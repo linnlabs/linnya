@@ -72,11 +72,14 @@ const BASE_COLUMNS: readonly BaseGridColumn[] = [
 function mountDialog(options: {
   readonly dialog: ActiveGenerationDialog;
   readonly availability: BaseGenerationAvailability;
+  readonly columns?: readonly BaseGridColumn[];
+  readonly listReferenceImageFields?: BaseGridTableSource['listReferenceImageFields'];
 }) {
   const created: Array<{ name: string; settings: BaseGenerationSettings; sampleLimit: number }> = [];
   const saved: Array<{ columnId: string; settings: BaseGenerationSettings }> = [];
   const availabilityRef = ref<BaseGenerationAvailability>(options.availability);
   const dialogRef = ref<ActiveGenerationDialog | null>(options.dialog);
+  const columns = options.columns ?? BASE_COLUMNS;
 
   const host = document.createElement('div');
   document.body.appendChild(host);
@@ -85,13 +88,14 @@ function mountDialog(options: {
       const table: BaseGridTableSource = {
         source: STUB_SOURCE,
         containerId: 'tbl_shape',
-        columnIds: BASE_COLUMNS.map(c => c.id),
+        columnIds: columns.map(c => c.id),
         generationAvailability: availabilityRef.value,
+        listReferenceImageFields: options.listReferenceImageFields,
       };
       return h(BaseGridGenerationDialog, {
         dialog: dialogRef.value,
         table,
-        allColumns: BASE_COLUMNS,
+        allColumns: columns,
         totalRowCount: 10,
         selectedRowIds: [],
         staleCount: 0,
@@ -466,5 +470,131 @@ describe('Image generation shape control and image_shape_mismatch feedback', () 
     } finally {
       unmount();
     }
+  });
+});
+
+describe('Image generation references from a linked table', () => {
+  const reference = { id: 'relation', label: '关联角色', type: 'relation', width: 160 } satisfies BaseGridColumn;
+  const portrait = { id: 'image-portrait', name: '角色定妆照' };
+  const concept = { id: 'image-concept', name: '概念图' };
+  const input = BASE_COLUMNS[0];
+  const createDialog: ActiveGenerationDialog = {
+    mode: 'create',
+    sourceColumn: input,
+    initialKind: 'image',
+    busy: false,
+    errorReason: null,
+    modelMissingKind: null,
+  };
+  const sourceLabel = '参考图列（可选）';
+  const fieldLabel = '关联表中的图片列';
+
+  function mountReferenceDialog(
+    fields: readonly (typeof portrait)[],
+    dialog: ActiveGenerationDialog = createDialog
+  ) {
+    return mountDialog({
+      dialog,
+      availability: { image: { shape: 'aspect_ratio' }, imageModelUnavailableReason: null },
+      columns: [...BASE_COLUMNS, reference],
+      listReferenceImageFields: async (containerId, columnId) => {
+        expect(containerId).toBe('tbl_shape');
+        expect(columnId).toBe(reference.id);
+        return fields;
+      },
+    });
+  }
+
+  function selectTrigger(label: string) {
+    return document.body.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  }
+
+  async function openSelect(label: string) {
+    const trigger = selectTrigger(label);
+    if (!trigger) throw new Error(`找不到选择器：${label}`);
+    trigger.click();
+    await nextTick();
+    const list = document.body.querySelector(`[role="listbox"][aria-label="${label}"]`);
+    if (!list) throw new Error(`找不到选项列表：${label}`);
+    return Array.from(list.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+  }
+
+  async function choose(options: HTMLButtonElement[], name: string) {
+    const option = options.find(item => item.textContent?.trim() === name);
+    if (!option) throw new Error(`找不到选项：${name}`);
+    option.click();
+    await nextTick();
+    await nextTick();
+  }
+
+  function createButton() {
+    const button = document.body.querySelector<HTMLButtonElement>('[data-generation-submit="true"]');
+    if (!button) throw new Error('找不到创建列按钮');
+    return button;
+  }
+
+  it('displays and submits the only linked image column without a second selection', async ({ onTestFinished }) => {
+    const { created, unmount } = mountReferenceDialog([portrait]);
+    onTestFinished(unmount);
+    await choose(await openSelect(sourceLabel), reference.label);
+    expect(document.body.textContent).toContain(portrait.name);
+    expect(selectTrigger(fieldLabel)).toBeNull();
+    createButton().click();
+    expect(created[0]?.settings).toMatchObject({
+      referenceColumnId: reference.id,
+      referenceFieldId: portrait.id,
+    });
+  });
+
+  it('requires a choice among named image columns and submits the chosen field ID', async ({ onTestFinished }) => {
+    const { created, unmount } = mountReferenceDialog([portrait, concept]);
+    onTestFinished(unmount);
+    await choose(await openSelect(sourceLabel), reference.label);
+    expect(createButton().disabled).toBe(true);
+    const options = await openSelect(fieldLabel);
+    expect(options.map(option => option.textContent?.trim())).toEqual([portrait.name, concept.name]);
+    await choose(options, concept.name);
+    createButton().click();
+    expect(created[0]?.settings).toMatchObject({
+      referenceColumnId: reference.id,
+      referenceFieldId: concept.id,
+    });
+  });
+
+  it('explains when the linked table has no image columns and blocks creation', async ({ onTestFinished }) => {
+    const { created, unmount } = mountReferenceDialog([]);
+    onTestFinished(unmount);
+    await choose(await openSelect(sourceLabel), reference.label);
+    expect(document.body.querySelector('[role="status"]')?.textContent).toContain('关联的表里没有图片列');
+    expect(createButton().disabled).toBe(true);
+    createButton().click();
+    expect(created).toHaveLength(0);
+  });
+
+  it('shows the saved reference by name and preserves its ID when saving again', async ({ onTestFinished }) => {
+    const settings = {
+      kind: 'image',
+      inputColumnIds: [input.id],
+      template: '{{1}}',
+      count: 1,
+      shape: { kind: 'aspect_ratio', aspectRatio: '1:1' },
+      referenceColumnId: reference.id,
+      referenceFieldId: concept.id,
+    } satisfies BaseGenerationSettings;
+    const column = { ...BASE_COLUMNS[1], generation: { revision: 1, settings } };
+    const { saved, unmount } = mountReferenceDialog([portrait, concept], {
+      mode: 'configure',
+      column,
+      busy: false,
+      errorReason: null,
+      modelMissingKind: null,
+    });
+    onTestFinished(unmount);
+    await nextTick();
+    await nextTick();
+    expect(selectTrigger(sourceLabel)?.textContent).toContain(reference.label);
+    expect(selectTrigger(fieldLabel)?.textContent).toContain(concept.name);
+    document.body.querySelector<HTMLButtonElement>('[data-generation-save="true"]')?.click();
+    expect(saved).toEqual([{ columnId: column.id, settings }]);
   });
 });

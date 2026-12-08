@@ -25,6 +25,7 @@ import {
   defaultSampleLimitForKind,
   estimateGenerationScopeRows,
   isValidPositiveImageSize,
+  listReferenceEligibleColumns,
   type GenerationImageShape,
   type GenerationImageShapeKind,
   type GenerationKind,
@@ -42,6 +43,7 @@ import {
   type GenerationPromptSegment,
 } from '../functions/gridGenerationPrompt';
 import type { ActiveGenerationBatch, ActiveGenerationDialog } from '../orchestration/useGridGeneration';
+import { useGridGenerationReferenceFields } from '../orchestration/useGridGenerationReferenceFields';
 import BaseGridGenerationImageFields from './BaseGridGenerationImageFields.vue';
 import BaseGridGenerationPromptEditor from './BaseGridGenerationPromptEditor.vue';
 import BaseGridGenerationRolloutPanel from './BaseGridGenerationRolloutPanel.vue';
@@ -191,6 +193,27 @@ const inputEligibleColumns = computed(() => {
     props.dialog && props.dialog.mode !== 'create' ? props.dialog.column.id : undefined;
   return props.allColumns.filter(col => col.id !== excludeId);
 });
+const referenceColumns = computed(() => listReferenceEligibleColumns(inputEligibleColumns.value));
+const referenceRelation = computed(() => {
+  const mode = props.dialog?.mode;
+  if (kind.value !== 'image' || (mode !== 'create' && mode !== 'configure')) return undefined;
+  return referenceColumns.value.find(
+    col => col.id === referenceColumnId.value && col.type === 'relation'
+  );
+});
+const referenceFields = useGridGenerationReferenceFields(
+  () => props.table,
+  () => referenceRelation.value
+);
+const selectedReferenceFieldId = computed(() => {
+  const result = referenceFields.value;
+  if (!referenceRelation.value || result?.status !== 'ready') return '';
+  if (result.fields.length === 1) return result.fields[0].id;
+  return result.fields.some(field => field.id === referenceFieldId.value) ? referenceFieldId.value : '';
+});
+const referenceSelectionBlocked = computed(
+  () => Boolean(referenceRelation.value && !selectedReferenceFieldId.value)
+);
 
 const defaultSampleCount = computed(() => defaultSampleLimitForKind(kind.value));
 const effectiveSampleLimit = computed(() =>
@@ -289,8 +312,15 @@ function onNameInput(val: string): void {
   columnName.value = val;
 }
 
+function onReferenceColumnChange(columnId: string): void {
+  if (columnId === referenceColumnId.value) return;
+  referenceColumnId.value = columnId;
+  referenceFieldId.value = '';
+}
+
 function buildValidatedSettings(): BaseGenerationSettings | null {
   validationError.value = null;
+  if (referenceSelectionBlocked.value) return null;
   if (props.dialog?.mode === 'create' && !columnName.value.trim()) {
     validationError.value = tGen('base.grid.generation.validationEmptyName');
     return null;
@@ -325,7 +355,7 @@ function buildValidatedSettings(): BaseGenerationSettings | null {
     imageShape: imageShape.value,
     imageCount: imageCount.value,
     referenceColumnId: referenceColumnId.value,
-    referenceFieldId: referenceFieldId.value,
+    referenceFieldId: selectedReferenceFieldId.value,
   });
 }
 
@@ -467,14 +497,14 @@ function handleRunRollout(): void {
           :unavailable-reason="unavailableModelReason"
           :image-count="imageCount"
           :reference-column-id="referenceColumnId"
-          :reference-field-id="referenceFieldId"
-          :all-columns="allColumns"
-          :exclude-column-id="dialog.mode !== 'create' ? dialog.column.id : undefined"
+          :reference-field-id="selectedReferenceFieldId"
+          :reference-columns="referenceColumns"
+          :reference-fields="referenceFields"
           :disabled="dialog.busy"
           :translate="translate"
           @update:shape="imageShape = $event"
           @update:image-count="imageCount = $event"
-          @update:reference-column-id="referenceColumnId = $event"
+          @update:reference-column-id="onReferenceColumnChange"
           @update:reference-field-id="referenceFieldId = $event"
         />
 
@@ -599,7 +629,10 @@ function handleRunRollout(): void {
             variant="primary"
             size="sm"
             :disabled="
-              dialog.busy || Boolean(unavailableModelReason) || (kind === 'image' && !imageShape)
+              dialog.busy ||
+              Boolean(unavailableModelReason) ||
+              (kind === 'image' && !imageShape) ||
+              referenceSelectionBlocked
             "
             data-generation-submit="true"
             @click="handleCreateSubmit"
@@ -624,7 +657,7 @@ function handleRunRollout(): void {
           <BaseButton
             variant="primary"
             size="sm"
-            :disabled="dialog.busy"
+            :disabled="dialog.busy || referenceSelectionBlocked"
             data-generation-save="true"
             @click="handleSaveConfigure"
           >

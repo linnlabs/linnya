@@ -8,7 +8,20 @@ import { ColumnFailure } from '../columnManagement/typePreview';
 import { requireColumn } from '../baseDocument/columns';
 import { readLayout } from '../baseDocument/content';
 import { commitLayout } from '../baseDocument/editLayout';
-import type { BaseLayout } from '../baseDocument/layout';
+import type { BaseColumn, BaseLayout } from '../baseDocument/layout';
+
+export function listReferenceImageFields(
+  db: PluginSqliteDatabasePort,
+  project: string,
+  reference: BaseColumn | undefined
+) {
+  if (reference?.type !== 'relation' || !reference.targetTagId) return [];
+  // 关系列保存的是目标标签。视图隐藏列或布局未绑定的共享字段也能作为参考图。
+  return createSemanticFieldPort(db, project, reference.targetTagId)
+    .list()
+    .filter(field => field.valueType === 'asset_refs')
+    .map(({ id, name }) => ({ id, name }));
+}
 
 export function checkSettings(
   db: PluginSqliteDatabasePort,
@@ -35,14 +48,7 @@ export function checkSettings(
     if (settings.referenceColumnId && !ref)
       throw new ColumnFailure('invalid_definition', '参考图字段已不在本表。');
     if (settings.referenceFieldId) {
-      if (
-        !ref ||
-        ref.type !== 'relation' ||
-        !ref.targetTagId ||
-        !createSemanticFieldPort(db, project, ref.targetTagId)
-          .list()
-          .some(f => f.id === settings.referenceFieldId && f.valueType === 'asset_refs')
-      )
+      if (!listReferenceImageFields(db, project, ref).some(f => f.id === settings.referenceFieldId))
         throw new ColumnFailure('invalid_definition', '关联参考图须指定目标标签上的图片字段。');
     } else if (ref && ref.type !== 'image')
       throw new ColumnFailure('invalid_definition', '参考图须来自图片列或关联记录的图片字段。');

@@ -3,9 +3,9 @@ import { readBackendPluginRendererContext } from '@plugin/backend/pluginIpcRunti
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { generationMessage } from '../../shared/features/generation/messages';
 import { basePluginMeta } from '../../shared/manifest/basePlugin';
-import { requireBaseProject } from '../features/baseDocument/content';
+import { readLayout, requireBaseProject } from '../features/baseDocument/content';
 import type { generationBatches } from '../features/generation/batches';
-import { configureGeneration } from '../features/generation/settings';
+import { configureGeneration, listReferenceImageFields } from '../features/generation/settings';
 import { readStale } from '../features/generation/selection';
 import type { BaseRowsFor } from '../features/rowWindow/runtime';
 export async function handleGeneration(
@@ -23,6 +23,10 @@ export async function handleGeneration(
   const msg = generationMessage.parse(payload);
   const project = requireBaseProject(db, msg.containerId);
   if (msg.op === 'listRecoverable') return batches.listRecoverable(db, msg.containerId);
+  if (msg.op === 'listReferenceImageFields') {
+    const reference = readLayout(db, msg.containerId).columns.find(c => c.columnId === msg.columnId);
+    return listReferenceImageFields(db, project, reference);
+  }
   if (msg.op === 'configure')
     return configureGeneration(
       db,

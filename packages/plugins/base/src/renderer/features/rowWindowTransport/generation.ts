@@ -10,6 +10,7 @@ import {
   generationStart,
   recoverableBatch,
   generationProgress,
+  referenceImageFields,
   stalePage,
 } from '../../../shared/features/generation/messages';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
@@ -27,6 +28,11 @@ async function request(payload: unknown, confirmed = false) {
     throw new Error(reply.userMessage?.fallback ?? reply.error);
   }
   return reply.data;
+}
+export async function readReferenceImageFields(containerId: string, columnId: string) {
+  return referenceImageFields.parse(
+    await request({ op: 'listReferenceImageFields', containerId, columnId })
+  );
 }
 export const generationOperations: BaseGenerationOperations = {
   async listRecoverable(containerId) {

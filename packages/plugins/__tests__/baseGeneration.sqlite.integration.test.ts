@@ -6,6 +6,7 @@ import type { GenerationExecution } from '@linnya/plugin-host-contract/backend/g
 import type { GenerationStart } from '@plugin/backend/pluginGeneration';
 import { broadcastRendererPluginMessage } from '@plugin/backend/pluginRendererPush';
 import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
+import { createSemanticFieldPort } from '@plugin/backend/semanticFields';
 import { duplicateWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/duplicateWorkspaceDocument';
 import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
 import { registerGeneratedProjectAssets } from 'src/domains/assets/features/generated-image-publication';
@@ -19,6 +20,7 @@ import {
   generationChanged,
   generationStart,
   generationProgress,
+  referenceImageFields,
   recoverableBatch,
 } from '../base/src/shared/features/generation/messages';
 
@@ -565,6 +567,50 @@ it('forwards the missing image model reason and appends project assets on a conf
     assetIds: ['frame', 'frame2'],
   });
   expect(linked()).toEqual([{ asset_id: 'frame' }, { asset_id: 'frame2' }]);
+});
+
+it('lists the target tag’s image fields through generation IPC and accepts their IDs in saved settings', async ({
+  onTestFinished,
+}) => {
+  const execute = vi.fn<GenerationExecution>(async () => {
+    throw new Error('读取或保存设置不应启动模型');
+  });
+  const s = await studio(execute);
+  onTestFinished(s.close);
+  const input = s.field('提示词', 'text');
+  const output = s.field('结果图', 'image');
+  const relation = s.field('角色', 'relation', s.tableId, s.otherId);
+  s.field('角色说明', 'text', s.otherId);
+  const choices = async () =>
+    referenceImageFields.parse(await s.invoke({ op: 'listReferenceImageFields', columnId: relation }));
+
+  expect(await choices()).toEqual([]);
+  const portrait = s.field('定妆照', 'image', s.otherId);
+  expect(await choices()).toEqual([{ id: portrait, name: '定妆照' }]);
+
+  const { tableTagId } = readLayout(s.db, s.otherId);
+  assert(tableTagId);
+  // 旧设置可能指向还未绑定到布局的共享字段，读取时仍须按后端的校验范围返回名称。
+  const concept = createSemanticFieldPort(s.db, s.projectId, tableTagId).create({
+    name: '概念图', valueType: 'asset_refs',
+  });
+  const fields = await choices();
+  expect(fields).toHaveLength(2);
+  expect(fields).toEqual(expect.arrayContaining([
+    { id: portrait, name: '定妆照' }, { id: concept.id, name: '概念图' },
+  ]));
+  const settings = {
+    kind: 'image',
+    shape: { kind: 'aspect_ratio', aspectRatio: '1:1' },
+    count: 1,
+    template: '{{1}}',
+    inputColumnIds: [input],
+    referenceColumnId: relation,
+    referenceFieldId: concept.id,
+  };
+  await s.invoke({ op: 'configure', columnId: output, expectedLayoutRevision: s.layout().revision, settings });
+  expect(s.layout().columns.find(column => column.columnId === output)?.generation?.settings).toEqual(settings);
+  expect(execute).not.toHaveBeenCalled();
 });
 
 it('marks only shots using the changed reference image and separates settings changes from input changes', async ({

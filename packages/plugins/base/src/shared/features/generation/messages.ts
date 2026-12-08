@@ -51,6 +51,9 @@ export const generationDefinition = z.strictObject({
 const table = { containerId: id };
 const target = { ...table, columnId: id };
 const batch = { ...table, batchId: id };
+const referenceImageField = z.strictObject({ id, name: z.string().min(1) });
+export type ReferenceImageField = z.infer<typeof referenceImageField>;
+export const referenceImageFields = z.array(referenceImageField);
 const scope = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('sample'), limit: count.optional() }),
   z.strictObject({ kind: z.literal('regenerateCell'), rowId: id }),
@@ -65,6 +68,7 @@ export const generationMessage = z.discriminatedUnion('op', [
     settings: settingsInputSchema,
   }),
   z.strictObject({ op: z.literal('listRecoverable'), ...table }),
+  z.strictObject({ op: z.literal('listReferenceImageFields'), ...target }),
   z.strictObject({ op: z.literal('submit'), ...target, viewId: id.optional(), scope }),
   z.strictObject({
     op: z.literal('stale'),

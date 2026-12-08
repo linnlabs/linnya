@@ -3,7 +3,7 @@ import { pickImages, uploadImageFiles } from './pickImages';
 import { errorToString } from '@linnya/foundation';
 import { isSafeClickableUrl } from '../grid';
 import type { BaseGridTableSource } from '../grid';
-import { readAssignableAgents, searchRelationTargets } from '../rowWindowTransport';
+import { readAssignableAgents, readReferenceImageFields, searchRelationTargets } from '../rowWindowTransport';
 import { isRecord } from '@linnya/foundation';
 
 /** 地址只编码不透明资产身份，归属与内容完整性由 Desktop 媒体协议核对。 */
@@ -24,6 +24,7 @@ export function gridResources(
       }
     },
     searchRelationTargets,
+    listReferenceImageFields: readReferenceImageFields,
     async listAssigneeCandidates(containerId) {
       const agents = await readAssignableAgents(containerId);
       return [
@@ -65,6 +66,7 @@ export function gridResources(
     | 'uploadImageFiles'
     | 'listProjectImageAssets'
     | 'searchRelationTargets'
+    | 'listReferenceImageFields'
     | 'listAssigneeCandidates'
     | 'openExternalUrl'
     | 'resolveAssetUrl'

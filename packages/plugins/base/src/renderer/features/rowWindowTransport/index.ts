@@ -57,6 +57,8 @@ import {
   writeReceiptSchema,
 } from '../../../shared/features/rowWindow/messages';
 
+export { readReferenceImageFields } from './generation';
+
 async function invoke(message: unknown) {
   const reply = await invokeRendererPluginIpc<unknown>(basePluginMeta.id, rowInvoke, message);
   if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);

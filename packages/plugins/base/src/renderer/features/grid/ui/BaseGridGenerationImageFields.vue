@@ -1,20 +1,16 @@
 <script setup lang="ts">
-import {
-  CustomSelect,
-  CustomTextInput,
-  type CustomSelectOption,
-} from '@linnya/renderer-ui';
+import { CustomSelect, type CustomSelectOption } from '@linnya/renderer-ui';
 import { computed } from 'vue';
 import {
   defaultGenerationTranslate,
   formatGenerationMessage,
   type GenerationMessageKey,
 } from '../definitions/generationMessages';
+import type { GenerationReferenceFields } from '../definitions/generationTypes';
 import type { GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   GENERATION_IMAGE_COUNTS,
-  listReferenceEligibleColumns,
   type GenerationImageShape,
   type GenerationImageShapeKind,
 } from '../functions/gridGeneration';
@@ -28,14 +24,13 @@ const props = withDefaults(
     imageCount: number;
     referenceColumnId: string;
     referenceFieldId: string;
-    allColumns: readonly BaseGridColumn[];
-    excludeColumnId?: string;
+    referenceColumns: readonly BaseGridColumn[];
+    referenceFields: GenerationReferenceFields | null;
     disabled?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
     unavailableReason: null,
-    excludeColumnId: undefined,
     disabled: false,
     translate: defaultGenerationTranslate,
   }
@@ -59,19 +54,16 @@ const imageCountOptions = computed<readonly CustomSelectOption<number>[]>(() =>
   GENERATION_IMAGE_COUNTS.map(n => ({ value: n, text: String(n) }))
 );
 
-const referenceColumns = computed(() =>
-  listReferenceEligibleColumns(props.allColumns, props.excludeColumnId)
-);
-
 const referenceColumnOptions = computed<readonly CustomSelectOption<string>[]>(() => [
   { value: '', text: tGen('base.grid.generation.referenceColumnNone') },
-  ...referenceColumns.value.map(col => ({ value: col.id, text: col.label })),
+  ...props.referenceColumns.map(col => ({ value: col.id, text: col.label })),
 ]);
 
-const selectedReferenceIsRelation = computed(() => {
-  if (!props.referenceColumnId) return false;
-  return referenceColumns.value.find(c => c.id === props.referenceColumnId)?.type === 'relation';
-});
+const referenceFieldOptions = computed<readonly CustomSelectOption<string>[]>(() =>
+  props.referenceFields?.status === 'ready'
+    ? props.referenceFields.fields.map(field => ({ value: field.id, text: field.name }))
+    : []
+);
 
 const SELECT_OPEN_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Enter', ' ']);
 
@@ -145,23 +137,36 @@ function handleSelectTriggerKeydownCapture(event: KeyboardEvent): void {
       <CustomSelect
         :model-value="referenceColumnId"
         :options="referenceColumnOptions"
+        :trigger-aria-label="tGen('base.grid.generation.referenceColumnLabel')"
         :disabled="disabled"
         use-portal-to-body
         @update:model-value="emit('update:referenceColumnId', $event)"
       />
     </label>
-    <label
-      v-if="selectedReferenceIsRelation"
-      class="base-grid-gen__field base-grid-gen__field--wide"
-    >
+    <div v-if="referenceFields" class="base-grid-gen__field base-grid-gen__field--wide">
       <span class="base-grid-gen__label">
-        {{ tGen('base.grid.generation.referenceFieldLabel') }}
+        {{ tGen('base.grid.generation.relatedImageColumnLabel') }}
       </span>
-      <CustomTextInput
+      <p v-if="referenceFields.status === 'loading'" class="base-grid-gen__hint" role="status">
+        {{ tGen('base.grid.generation.relatedImageColumnsLoading') }}
+      </p>
+      <p v-else-if="referenceFields.status === 'error'" class="base-grid-gen__hint" role="alert">
+        {{ tGen('base.grid.generation.relatedImageColumnsError') }}
+      </p>
+      <p v-else-if="referenceFieldOptions.length === 0" class="base-grid-gen__hint" role="status">
+        {{ tGen('base.grid.generation.relatedImageColumnsEmpty') }}
+      </p>
+      <span v-else-if="referenceFieldOptions.length === 1">{{ referenceFieldOptions[0].text }}</span>
+      <CustomSelect
+        v-else
         :model-value="referenceFieldId"
+        :options="referenceFieldOptions"
+        :placeholder="tGen('base.grid.generation.relatedImageColumnPlaceholder')"
+        :trigger-aria-label="tGen('base.grid.generation.relatedImageColumnLabel')"
         :disabled="disabled"
+        use-portal-to-body
         @update:model-value="emit('update:referenceFieldId', $event)"
       />
-    </label>
+    </div>
   </div>
 </template>

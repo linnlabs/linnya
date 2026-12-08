@@ -4,9 +4,14 @@ import type {
   BaseRecoverableGenerationBatch,
 } from '@plugin/base/shared';
 import type { ComputedRef } from 'vue';
+import type { ReferenceImageField } from '../../../../shared/features/generation/messages';
 import type { GridTranslateFn } from './gridMessages';
 import type { BaseGridColumn, BaseGridTableSource } from './gridTypes';
 import type { GenerationBatchStats, GenerationKind } from '../functions/gridGeneration';
+
+export type GenerationReferenceFields =
+  | { readonly status: 'loading' | 'error' }
+  | { readonly status: 'ready'; readonly fields: readonly ReferenceImageField[] };
 
 export interface ActiveGenerationBatch {
   readonly batchId: string | null;

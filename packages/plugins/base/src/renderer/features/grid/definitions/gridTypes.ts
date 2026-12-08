@@ -9,6 +9,7 @@ import type {
   BaseSort,
   BaseView,
 } from '@plugin/base/shared';
+import type { ReferenceImageField } from '../../../../shared/features/generation/messages';
 import type { BaseGridTaskPort } from './taskTypes';
 
 export type BaseGridRowHeight = BaseView['rowHeight'];
@@ -86,6 +87,10 @@ export interface BaseGridTableSource {
     containerId: string,
     columnId: string
   ) => Promise<readonly BaseGridRelationTargetTable[]>;
+  readonly listReferenceImageFields?: (
+    containerId: string,
+    columnId: string
+  ) => Promise<readonly ReferenceImageField[]>;
   readonly listAssigneeCandidates?: (
     containerId: string
   ) => Promise<readonly BaseGridAssigneeCandidate[]>;
