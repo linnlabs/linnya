@@ -123,9 +123,16 @@ describe('BaseGrid 底部统计行', () => {
     expect(c2Trigger).not.toBeNull();
     c2Trigger!.click();
     await nextTick();
-    const textOptions = Array.from(document.querySelectorAll<HTMLElement>('[data-summary-option]')).map(
-      el => el.dataset.summaryOption
-    );
+    const extractSummaryChoices = () =>
+      Array.from(document.querySelectorAll<HTMLElement>('[data-summary-menu="true"] [role="menuitem"]'))
+        .map(el =>
+          Array.from(el.classList)
+            .find(name => name.startsWith('base-grid__menu-opt--summary-'))
+            ?.slice('base-grid__menu-opt--summary-'.length)
+        )
+        .filter((choice): choice is string => Boolean(choice));
+
+    const textOptions = extractSummaryChoices();
     expect(textOptions).toEqual(['none', 'filled', 'unfilled']);
     // 关掉再点数字列 c1
     c2Trigger!.click();
@@ -136,13 +143,11 @@ describe('BaseGrid 底部统计行', () => {
     expect(c1Trigger).not.toBeNull();
     c1Trigger!.click();
     await nextTick();
-    const numberOptions = Array.from(document.querySelectorAll<HTMLElement>('[data-summary-option]')).map(
-      el => el.dataset.summaryOption
-    );
+    const numberOptions = extractSummaryChoices();
     expect(numberOptions).toEqual(['none', 'filled', 'unfilled', 'sum', 'average', 'min', 'max']);
 
     // 选择「求和」
-    const sumOpt = document.querySelector<HTMLButtonElement>('[data-summary-option="sum"]');
+    const sumOpt = document.querySelector<HTMLButtonElement>('.base-grid__menu-opt--summary-sum');
     sumOpt!.click();
     await vi.waitFor(() => {
       expect(statsCallCount).toBe(1);

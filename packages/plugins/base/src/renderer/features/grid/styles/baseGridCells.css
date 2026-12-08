@@ -323,15 +323,22 @@
   white-space: nowrap;
 }
 
-/* ---------- 浮层编辑器 ---------- */
+/* ---------- 浮层编辑器（复用 DROPDOWN_SURFACE_CLASSES 表面与 CustomSelect 选值行规格） ---------- */
 
-.base-grid__floating-editor {
+.base-grid__floating-editor[data-floating-editor='true'] {
+  box-sizing: border-box;
+  width: max-content;
   min-width: 240px;
-  max-width: 340px;
-  padding: var(--space-2);
+  max-width: min(340px, calc(100vw - var(--space-4)));
+  max-height: min(480px, calc(100vh - var(--space-4)));
+  overflow: auto;
+}
+
+.base-grid__floating-editor-inner {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  padding: var(--space-2);
 }
 
 .base-grid__offscreen-bar {
@@ -362,15 +369,115 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-0-5);
 }
 
-.base-grid__choice-group-title {
-  padding: var(--space-1) var(--space-2) var(--space-0-5);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
+.base-grid__picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.base-grid__picker-group-title {
+  flex-shrink: 0;
+  padding: var(--space-2) var(--space-1-5) var(--space-0-5);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  font-weight: var(--font-weight-regular);
+  cursor: default;
+}
+
+.base-grid__picker-option {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 26px;
+  padding: var(--space-0-5) var(--space-2-5) var(--space-0-5) var(--space-1-5);
+  border: none;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  appearance: none;
+  transition: background-color var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__picker-option--media {
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+}
+
+.base-grid__picker-option:hover,
+.base-grid__picker-option:focus-visible,
+.base-grid__picker-option--highlighted {
+  outline: none;
+  background-color: var(--color-bg-hover);
+}
+
+.base-grid__picker-option--selected {
+  color: var(--color-accent);
   font-weight: var(--font-weight-medium);
+  background-color: var(--color-accent-bg);
+}
+
+.base-grid__picker-option--selected:hover,
+.base-grid__picker-option--selected:focus-visible,
+.base-grid__picker-option--selected.base-grid__picker-option--highlighted {
+  background-color: var(--color-accent-bg-hover);
+}
+
+.base-grid__picker-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.base-grid__picker-option-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--space-4);
+  height: var(--space-4);
+  color: inherit;
+}
+
+.base-grid__picker-option-icon > svg {
+  display: block;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.base-grid__picker-option-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-grid__picker-option-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-left: var(--space-2);
+  color: inherit;
+}
+
+.base-grid__picker-option-check > svg {
+  display: block;
+  width: var(--space-4);
+  height: var(--space-4);
 }
 
 .base-grid__choice-check {

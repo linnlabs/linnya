@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import {
-  DropdownPanel,
-  NavList,
-  NavListItem,
+  CustomSelect,
+  DropdownTransition,
   createPointAnchor,
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
+  type CustomSelectClassNames,
+  type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { AddIcon, CopyIcon, DeleteIcon, FullscreenIcon } from '@linnya/renderer-ui/icons';
-import { computed, nextTick, ref, watch, type CSSProperties } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch, type CSSProperties } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -26,6 +27,10 @@ export interface GridOpenRowMenu {
   readonly point: { readonly x: number; readonly y: number } | null;
   readonly deleteRowCount: number;
 }
+
+const MENU_CLASS_NAMES: CustomSelectClassNames = Object.freeze({
+  options: 'base-grid__action-menu-options',
+});
 
 const props = withDefaults(
   defineProps<{
@@ -49,9 +54,30 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   return formatGridMessage(props.translate, key, params);
 }
 
-const panelRef = ref<{ element: HTMLDivElement | null } | null>(null);
+const layerRef = ref<HTMLElement | null>(null);
 const isOpen = computed(() => props.openMenu !== null);
-const floatingEl = computed(() => panelRef.value?.element ?? null);
+const anchorEl = computed(() => props.openMenu?.anchorEl ?? null);
+const retainedAnchorEl = shallowRef<HTMLElement | null>(null);
+let lastFocusTarget: HTMLElement | null = null;
+
+watch(
+  () => props.openMenu,
+  (menu, prev) => {
+    if (menu && !prev) {
+      retainedAnchorEl.value = menu.anchorEl;
+      lastFocusTarget =
+        menu.anchorEl ??
+        (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null);
+    } else if (menu) {
+      retainedAnchorEl.value = menu.anchorEl;
+      if (menu.anchorEl) lastFocusTarget = menu.anchorEl;
+    }
+  },
+  { flush: 'sync', immediate: true }
+);
+
 const anchorTarget = computed(() => {
   const menu = props.openMenu;
   if (!menu) return null;
@@ -62,7 +88,7 @@ const anchorTarget = computed(() => {
 
 const { style: anchoredStyle } = useAnchoredPosition({
   anchor: anchorTarget,
-  floating: floatingEl,
+  floating: layerRef,
   open: isOpen,
   placement: computed(() => ({
     side: 'bottom' as const,
@@ -77,6 +103,10 @@ const panelStyle = computed<CSSProperties>(() => ({
   zIndex: rendererUiOverlayLayer('portalMenu'),
 }));
 
+const optionsMaxHeight = computed(() =>
+  typeof window !== 'undefined' ? `${Math.max(200, window.innerHeight - 16)}px` : '360px'
+);
+
 const deleteMenuLabel = computed(() => {
   const count = props.openMenu?.deleteRowCount ?? 1;
   return count > 1
@@ -84,11 +114,65 @@ const deleteMenuLabel = computed(() => {
     : tGrid('base.grid.row.menuMoveToTrash');
 });
 
+const menuOptions = computed<readonly CustomSelectOption<GridRowMenuActionId>[]>(() => {
+  if (!props.openMenu) return [];
+  const items: CustomSelectOption<GridRowMenuActionId>[] = [
+    {
+      value: 'openDetail',
+      text: tGrid('base.grid.row.menuOpenDetail'),
+      iconComponent: FullscreenIcon,
+      className: 'base-grid__menu-opt--row-open-detail',
+    },
+  ];
+  if (props.canDuplicate) {
+    items.push({
+      value: 'duplicate',
+      text: tGrid('base.grid.row.menuDuplicate'),
+      iconComponent: CopyIcon,
+      className: 'base-grid__menu-opt--row-duplicate',
+    });
+  }
+  if (props.canInsertRows) {
+    items.push({
+      value: 'insertBelow',
+      text: tGrid('base.grid.row.menuInsertBelow'),
+      iconComponent: AddIcon,
+      className: 'base-grid__menu-opt--row-insert-below',
+    });
+  }
+  if (props.canDeleteRows) {
+    items.push(
+      { isSeparator: true },
+      {
+        value: 'delete',
+        text: deleteMenuLabel.value,
+        iconComponent: DeleteIcon,
+        variant: 'danger',
+        className: 'base-grid__menu-opt--row-delete',
+      }
+    );
+  }
+  return items;
+});
+
+function handleSelectOption(action: GridRowMenuActionId | null): void {
+  if (!action) return;
+  emit('selectAction', action);
+}
+
+function handleMenuClose(): void {
+  if (props.openMenu !== null) {
+    emit('close');
+  }
+}
+
 function closeAndRestoreFocus(): void {
-  const trigger = props.openMenu?.anchorEl;
-  emit('close');
-  if (trigger?.isConnected) {
-    void nextTick(() => trigger.focus({ preventScroll: true }));
+  const target = props.openMenu?.anchorEl ?? lastFocusTarget;
+  if (props.openMenu !== null) {
+    emit('close');
+  }
+  if (target?.isConnected) {
+    void nextTick(() => target.focus({ preventScroll: true }));
   }
 }
 
@@ -100,78 +184,39 @@ useEscapeLayer({
     closeAndRestoreFocus();
   },
 });
-
-function onDocumentPointerDown(event: PointerEvent): void {
-  const target = event.target;
-  if (!(target instanceof Node)) return;
-  if (panelRef.value?.element?.contains(target)) return;
-  if (props.openMenu?.anchorEl?.contains(target)) return;
-  emit('close');
-}
-
-watch(
-  isOpen,
-  (open, _prev, onCleanup) => {
-    if (!open || typeof document === 'undefined') return;
-    document.addEventListener('pointerdown', onDocumentPointerDown, true);
-    onCleanup(() => {
-      document.removeEventListener('pointerdown', onDocumentPointerDown, true);
-    });
-  },
-  { immediate: true }
-);
 </script>
 
 <template>
   <Teleport to="body">
-    <DropdownPanel
-      ref="panelRef"
-      :show="isOpen"
-      class="base-grid__row-menu"
-      :style="panelStyle"
-      data-row-menu-panel="true"
-      :data-row-menu-id="openMenu?.rowId"
-    >
-      <NavList role="menu" :aria-label="tGrid('base.grid.row.menuAria')">
-        <NavListItem
-          role="menuitem"
-          data-row-menu-action="open-detail"
-          @click="emit('selectAction', 'openDetail')"
-        >
-          <template #icon><FullscreenIcon /></template>
-          {{ tGrid('base.grid.row.menuOpenDetail') }}
-        </NavListItem>
-        <NavListItem
-          v-if="canDuplicate"
-          role="menuitem"
-          data-row-menu-action="duplicate"
-          @click="emit('selectAction', 'duplicate')"
-        >
-          <template #icon><CopyIcon /></template>
-          {{ tGrid('base.grid.row.menuDuplicate') }}
-        </NavListItem>
-        <NavListItem
-          v-if="canInsertRows"
-          role="menuitem"
-          data-row-menu-action="insert-below"
-          @click="emit('selectAction', 'insertBelow')"
-        >
-          <template #icon><AddIcon /></template>
-          {{ tGrid('base.grid.row.menuInsertBelow') }}
-        </NavListItem>
-        <template v-if="canDeleteRows">
-          <div class="base-grid__column-menu-divider" role="separator" />
-          <NavListItem
-            role="menuitem"
-            class="base-grid__menu-item--danger"
-            data-row-menu-action="delete"
-            @click="emit('selectAction', 'delete')"
-          >
-            <template #icon><DeleteIcon /></template>
-            {{ deleteMenuLabel }}
-          </NavListItem>
-        </template>
-      </NavList>
-    </DropdownPanel>
+    <DropdownTransition leave-only>
+      <div
+        v-if="openMenu !== null"
+        ref="layerRef"
+        class="base-grid__action-menu-layer"
+        :style="panelStyle"
+        data-row-menu-panel="true"
+        :data-row-menu-id="openMenu.rowId"
+        @contextmenu.prevent
+        @keydown.esc.capture.stop.prevent="closeAndRestoreFocus"
+      >
+        <CustomSelect
+          class="base-grid__action-menu"
+          :model-value="null"
+          :options="menuOptions"
+          :manual-mode="true"
+          :parent-is-open="isOpen"
+          :external-trigger-ref="retainedAnchorEl"
+          semantic-role="menu"
+          variant="minimal"
+          :bordered="false"
+          :enable-keyboard-nav="true"
+          :trigger-aria-label="tGrid('base.grid.row.menuAria')"
+          :options-max-height="optionsMaxHeight"
+          :class-names="MENU_CLASS_NAMES"
+          @update:model-value="handleSelectOption"
+          @close="handleMenuClose"
+        />
+      </div>
+    </DropdownTransition>
   </Teleport>
 </template>

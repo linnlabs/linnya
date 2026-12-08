@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import type { BaseColumnStatistics, BaseStatistic } from '@plugin/base/shared';
 import {
-  DropdownPanel,
-  anchoredMotionDirection,
+  CustomSelect,
+  DropdownTransition,
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
+  type CustomSelectClassNames,
+  type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import { CheckmarkIcon, ChevronIcon } from '@linnya/renderer-ui/icons';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, type CSSProperties } from 'vue';
+import { ChevronIcon } from '@linnya/renderer-ui/icons';
+import { computed, nextTick, ref, shallowRef, watch, type CSSProperties } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -25,6 +27,10 @@ import {
   type GridStatisticChoice,
 } from '../functions/gridStatistics';
 import type { GridStatisticsSnapshot } from '../orchestration/useGridStatistics';
+
+const SUMMARY_MENU_CLASS_NAMES: CustomSelectClassNames = Object.freeze({
+  options: 'base-grid__action-menu-options',
+});
 
 const props = withDefaults(
   defineProps<{
@@ -57,15 +63,22 @@ interface OpenSummaryMenu {
 }
 
 const openMenu = shallowRef<OpenSummaryMenu | null>(null);
-const menuPanelRef = ref<{ element: HTMLDivElement | null } | null>(null);
+const menuLayerRef = ref<HTMLElement | null>(null);
 
 const menuOpen = computed(() => openMenu.value !== null);
 const menuAnchorRef = computed(() => openMenu.value?.anchorEl ?? null);
-const menuFloatingEl = computed(() => menuPanelRef.value?.element ?? null);
+const retainedSummaryAnchorRef = shallowRef<HTMLElement | null>(null);
+watch(
+  menuAnchorRef,
+  next => {
+    if (next) retainedSummaryAnchorRef.value = next;
+  },
+  { flush: 'sync', immediate: true }
+);
 
-const { style: anchoredStyle, side: menuSide } = useAnchoredPosition({
+const { style: anchoredStyle } = useAnchoredPosition({
   anchor: menuAnchorRef,
-  floating: menuFloatingEl,
+  floating: menuLayerRef,
   open: menuOpen,
   placement: computed(() => ({
     side: 'top' as const,
@@ -80,45 +93,39 @@ const menuPanelStyle = computed<CSSProperties>(() => ({
   zIndex: rendererUiOverlayLayer('portalMenu'),
 }));
 
-const menuDirection = computed(() => anchoredMotionDirection(menuSide.value));
+const activeChoice = computed<GridStatisticChoice | null>(() => {
+  const col = openMenu.value?.column;
+  if (!col) return null;
+  return props.selectedStatistics[col.id] ?? 'none';
+});
 
-const menuChoices = computed(() => {
+const menuOptions = computed<readonly CustomSelectOption<GridStatisticChoice>[]>(() => {
   const col = openMenu.value?.column;
   if (!col) return [];
   const active = props.selectedStatistics[col.id] ?? 'none';
   return getAvailableStatisticsForColumn(col).map(choice => ({
-    choice,
-    label: getStatisticLabel(choice, props.translate),
+    value: choice,
+    text: getStatisticLabel(choice, props.translate),
     selected: active === choice,
+    className: `base-grid__menu-opt--summary-${choice}`,
   }));
 });
 
-function closeMenu(): void {
+function closeMenu(restoreFocus = false): void {
+  const trigger = openMenu.value?.anchorEl ?? retainedSummaryAnchorRef.value;
   openMenu.value = null;
+  if (restoreFocus && trigger?.isConnected) {
+    void nextTick(() => trigger.focus({ preventScroll: true }));
+  }
 }
 
 useEscapeLayer({
   active: menuOpen,
-  onEscape: () => {
-    closeMenu();
+  onEscape: event => {
+    event.preventDefault();
+    event.stopPropagation();
+    closeMenu(true);
   },
-});
-
-function onDocumentPointerDown(event: MouseEvent): void {
-  if (!openMenu.value) return;
-  const target = event.target;
-  if (!(target instanceof Node)) return;
-  if (menuPanelRef.value?.element?.contains(target)) return;
-  if (openMenu.value.anchorEl.contains(target)) return;
-  closeMenu();
-}
-
-onMounted(() => {
-  document.addEventListener('mousedown', onDocumentPointerDown, true);
-});
-
-onBeforeUnmount(() => {
-  document.removeEventListener('mousedown', onDocumentPointerDown, true);
 });
 
 function toggleColumnMenu(column: BaseGridColumn, event: MouseEvent): void {
@@ -132,10 +139,10 @@ function toggleColumnMenu(column: BaseGridColumn, event: MouseEvent): void {
   openMenu.value = { column, anchorEl: target };
 }
 
-function handleChoose(choice: GridStatisticChoice): void {
+function handleChoose(choice: GridStatisticChoice | null): void {
   const col = openMenu.value?.column;
   closeMenu();
-  if (!col) return;
+  if (!col || !choice) return;
   emit('selectStatistic', col.id, choice);
 }
 
@@ -274,37 +281,37 @@ function getColumnDisplay(column: BaseGridColumn): {
     </div>
 
     <Teleport to="body">
-      <DropdownPanel
-        ref="menuPanelRef"
-        :show="menuOpen"
-        :direction="menuDirection"
-        class="base-grid__summary-menu"
-        :style="menuPanelStyle"
-        role="menu"
-        :aria-label="
-          openMenu ? tGrid('base.grid.statistics.menuAria', { column: openMenu.column.label }) : ''
-        "
-        data-summary-menu="true"
-      >
-        <button
-          v-for="item in menuChoices"
-          :key="item.choice"
-          type="button"
-          class="base-grid__summary-menu-item"
-          :class="{ 'base-grid__summary-menu-item--selected': item.selected }"
-          role="menuitemradio"
-          :aria-checked="item.selected"
-          :data-summary-option="item.choice"
-          @click="handleChoose(item.choice)"
+      <DropdownTransition leave-only>
+        <div
+          v-if="openMenu !== null"
+          ref="menuLayerRef"
+          class="base-grid__action-menu-layer"
+          :style="menuPanelStyle"
+          data-summary-menu="true"
+          @contextmenu.prevent
+          @keydown.esc.capture.stop.prevent="closeMenu(true)"
         >
-          <span>{{ item.label }}</span>
-          <CheckmarkIcon
-            v-if="item.selected"
-            class="base-grid__summary-menu-check"
-            aria-hidden="true"
+          <CustomSelect
+            class="base-grid__action-menu"
+            :model-value="activeChoice"
+            :options="menuOptions"
+            :manual-mode="true"
+            :parent-is-open="menuOpen"
+            :external-trigger-ref="retainedSummaryAnchorRef"
+            semantic-role="menu"
+            variant="minimal"
+            :bordered="false"
+            :enable-keyboard-nav="true"
+            :show-selected-checkmark="true"
+            :trigger-aria-label="
+              tGrid('base.grid.statistics.menuAria', { column: openMenu.column.label })
+            "
+            :class-names="SUMMARY_MENU_CLASS_NAMES"
+            @update:model-value="handleChoose"
+            @close="closeMenu()"
           />
-        </button>
-      </DropdownPanel>
+        </div>
+      </DropdownTransition>
     </Teleport>
   </footer>
 </template>

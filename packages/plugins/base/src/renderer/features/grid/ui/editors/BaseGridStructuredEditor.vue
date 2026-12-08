@@ -5,8 +5,6 @@ import {
   BaseButton,
   CustomTextInput,
   MonthCalendar,
-  NavList,
-  NavListItem,
   RecurrenceFields,
   TagChip,
   localDateTimeToDate,
@@ -438,58 +436,71 @@ onMounted(() => {
       data-linnya-scrollbar="small"
     >
       <div class="base-grid__choice-create-section base-grid__choice-create-section--solo">
-        <NavList role="listbox">
-          <NavListItem
+        <div class="base-grid__picker-list" role="listbox">
+          <button
             v-for="(targetTable, index) in relationTargetTables"
             :key="targetTable.id"
+            type="button"
             role="option"
-            :selected="index === highlightedIndex"
+            class="base-grid__picker-option"
+            :class="{ 'base-grid__picker-option--highlighted': index === highlightedIndex }"
             :disabled="isRelationBusy"
+            aria-selected="false"
             data-relation-create-row="true"
             :data-relation-create-table-id="targetTable.id"
             @mouseenter="highlightedIndex = index"
             @click="triggerCreateLinkedRow(targetTable)"
           >
-            <template #icon>
+            <span class="base-grid__picker-option-icon" aria-hidden="true">
               <AddIcon />
-            </template>
-            <span class="base-grid__choice-create-label">
-              <span>{{ formatCreateLinkedRowLabel(targetTable, creatableRelationTitle) }}</span>
             </span>
-          </NavListItem>
-        </NavList>
+            <span class="base-grid__choice-create-label">
+              <span class="base-grid__picker-option-label">
+                {{ formatCreateLinkedRowLabel(targetTable, creatableRelationTitle) }}
+              </span>
+            </span>
+          </button>
+        </div>
       </div>
     </div>
     <div v-else-if="relationCandidates.length === 0" class="base-grid__popover-empty">
       {{ tGrid('base.grid.relation.empty') }}
     </div>
     <div v-else class="base-grid__choice-scroll" data-linnya-scrollbar="small">
-      <NavList role="listbox" aria-multiselectable="true">
-        <NavListItem
+      <div class="base-grid__picker-list" role="listbox" aria-multiselectable="true">
+        <button
           v-for="(candidate, index) in relationCandidates"
           :key="`${candidate.kind}:${candidate.id}`"
+          type="button"
           role="option"
-          :selected="index === highlightedIndex"
+          class="base-grid__picker-option"
+          :class="{
+            'base-grid__picker-option--highlighted': index === highlightedIndex,
+            'base-grid__picker-option--selected': isRelationTargetSelected(
+              candidate.kind,
+              candidate.id
+            ),
+          }"
           :aria-selected="isRelationTargetSelected(candidate.kind, candidate.id) ? 'true' : 'false'"
           :data-relation-candidate-id="candidate.id"
           :data-in-trash="candidate.inTrash ? 'true' : undefined"
           @mouseenter="highlightedIndex = index"
           @click="toggleRelationTarget(candidate)"
         >
-          <template #icon>
+          <span class="base-grid__picker-option-icon" aria-hidden="true">
             <LinkIcon />
-          </template>
+          </span>
           <span class="base-grid__relation-option-label">
-            <span>{{ candidate.title }}</span>
+            <span class="base-grid__picker-option-label">{{ candidate.title }}</span>
             <span v-if="candidate.inTrash" class="base-grid__relation-trash-tag">
               {{ tGrid('base.grid.relation.inTrash') }}
             </span>
           </span>
-          <template #trailing>
+          <span class="base-grid__picker-option-check" aria-hidden="true">
             <CheckmarkIcon v-if="isRelationTargetSelected(candidate.kind, candidate.id)" />
-          </template>
-        </NavListItem>
-      </NavList>
+          </span>
+        </button>
+      </div>
     </div>
 
     <div class="base-grid__popover-footer">
@@ -534,26 +545,34 @@ onMounted(() => {
       {{ tGrid('base.grid.assignee.empty') }}
     </div>
     <div v-else class="base-grid__choice-scroll" data-linnya-scrollbar="small">
-      <NavList role="listbox">
-        <NavListItem
+      <div class="base-grid__picker-list" role="listbox">
+        <button
           v-for="(candidate, index) in filteredAssignees"
           :key="actorIdentityKey(candidate.actor)"
+          type="button"
           role="option"
-          :selected="index === highlightedIndex"
-          :aria-selected="actorIdentityKey(candidate.actor) === currentActorKey ? 'true' : 'false'"
+          class="base-grid__picker-option"
+          :class="{
+            'base-grid__picker-option--highlighted': index === highlightedIndex,
+            'base-grid__picker-option--selected':
+              actorIdentityKey(candidate.actor) === currentActorKey,
+          }"
+          :aria-selected="
+            actorIdentityKey(candidate.actor) === currentActorKey ? 'true' : 'false'
+          "
           :data-assignee-key="actorIdentityKey(candidate.actor)"
           @mouseenter="highlightedIndex = index"
           @click="selectAssignee(candidate)"
         >
-          <template #icon>
+          <span class="base-grid__picker-option-icon" aria-hidden="true">
             <DocumentPersonIcon />
-          </template>
-          {{ candidate.label }}
-          <template #trailing>
+          </span>
+          <span class="base-grid__picker-option-label">{{ candidate.label }}</span>
+          <span class="base-grid__picker-option-check" aria-hidden="true">
             <CheckmarkIcon v-if="actorIdentityKey(candidate.actor) === currentActorKey" />
-          </template>
-        </NavListItem>
-      </NavList>
+          </span>
+        </button>
+      </div>
     </div>
 
     <div class="base-grid__popover-footer">

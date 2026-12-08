@@ -185,7 +185,9 @@ describe('choiceDisplay switching and rendering across grid, board, and detail',
       );
       statusHeader?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       await flushUi();
-      const tagItem = document.querySelector<HTMLElement>('[data-column-menu-choice-display="tag"]');
+      const tagItem = document.querySelector<HTMLElement>(
+        '.base-grid__menu-opt--choice-display-tag'
+      );
       expect(tagItem).not.toBeNull();
       tagItem?.click();
       await flushUi();
@@ -223,7 +225,7 @@ describe('choiceDisplay switching and rendering across grid, board, and detail',
       prioHeader?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       await flushUi();
       const symbolItem = document.querySelector<HTMLElement>(
-        '[data-column-menu-choice-display="symbol_text"]'
+        '.base-grid__menu-opt--choice-display-symbol_text'
       );
       expect(symbolItem).not.toBeNull();
       symbolItem?.click();

@@ -141,7 +141,6 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
   />
 
   <BaseGridColumnMenu
-    v-if="columnMenu.openMenu.value"
     :open-menu="columnMenu.openMenu.value"
     :query-actions="columnMenu.openMenuQueryActions.value"
     :column-actions="columnMenu.openMenuActions.value"
@@ -160,8 +159,7 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
   />
 
   <BaseGridRowMenu
-    v-if="openRowMenu"
-    :open-menu="openRowMenu"
+    :open-menu="openRowMenu ?? null"
     :can-duplicate="Boolean(canDuplicateRows)"
     :can-insert-rows="Boolean(canInsertRows)"
     :can-delete-rows="Boolean(canDeleteRows)"

@@ -5,8 +5,6 @@ import {
   CustomCheckbox,
   CustomTextInput,
   MonthCalendar,
-  NavList,
-  NavListItem,
   TimePicker,
 } from '@linnya/renderer-ui';
 import {
@@ -365,27 +363,34 @@ onMounted(() => {
       {{ tGrid('base.grid.choice.empty') }}
     </div>
 
-    <div v-else class="base-grid__choice-scroll" data-linnya-scrollbar="small">
+    <div
+      v-else
+      class="base-grid__choice-scroll"
+      role="listbox"
+      :aria-multiselectable="session.columnType === 'multi_select' ? 'true' : undefined"
+      data-linnya-scrollbar="small"
+    >
       <template v-for="group in statusGroupedOptions" :key="group.key">
-        <div v-if="group.heading" class="base-grid__choice-group-title">
+        <div v-if="group.heading" class="base-grid__picker-group-title" role="presentation">
           {{ group.heading }}
         </div>
-        <NavList
-          v-if="group.items.length > 0"
-          role="listbox"
-          :aria-multiselectable="session.columnType === 'multi_select' ? 'true' : undefined"
-        >
-          <NavListItem
+        <div v-if="group.items.length > 0" class="base-grid__picker-list">
+          <button
             v-for="entry in group.items"
             :key="entry.option.id"
+            type="button"
             role="option"
-            :selected="entry.flatIndex === highlightedIndex"
+            class="base-grid__picker-option"
+            :class="{
+              'base-grid__picker-option--highlighted': entry.flatIndex === highlightedIndex,
+              'base-grid__picker-option--selected': isOptionSelected(entry.option.id),
+            }"
             :aria-selected="isOptionSelected(entry.option.id) ? 'true' : 'false'"
             :data-option-id="entry.option.id"
             @mouseenter="highlightedIndex = entry.flatIndex"
             @click="selectOption(entry.option)"
           >
-            <template #icon>
+            <span class="base-grid__picker-option-icon" aria-hidden="true">
               <span
                 v-if="session.columnType === 'status'"
                 class="base-grid__status-graphic"
@@ -414,15 +419,17 @@ onMounted(() => {
                 class="base-grid__option-dot"
                 :style="{ backgroundColor: resolveOptionColorTokens(entry.option.color).dot }"
               />
-            </template>
-            {{ entry.option.name }}
-            <template #trailing>
-              <CheckmarkIcon
-                v-if="session.columnType !== 'multi_select' && isOptionSelected(entry.option.id)"
-              />
-            </template>
-          </NavListItem>
-        </NavList>
+            </span>
+            <span class="base-grid__picker-option-label">{{ entry.option.name }}</span>
+            <span
+              v-if="session.columnType !== 'multi_select'"
+              class="base-grid__picker-option-check"
+              aria-hidden="true"
+            >
+              <CheckmarkIcon v-if="isOptionSelected(entry.option.id)" />
+            </span>
+          </button>
+        </div>
       </template>
 
       <div
@@ -430,25 +437,31 @@ onMounted(() => {
         class="base-grid__choice-create-section"
         :class="{ 'base-grid__choice-create-section--solo': flatOrderedOptions.length === 0 }"
       >
-        <NavList role="listbox">
-          <NavListItem
+        <div class="base-grid__picker-list">
+          <button
+            type="button"
             role="option"
-            :selected="highlightedIndex === flatOrderedOptions.length"
+            class="base-grid__picker-option"
+            :class="{
+              'base-grid__picker-option--highlighted':
+                highlightedIndex === flatOrderedOptions.length,
+            }"
             :disabled="isBusy"
+            aria-selected="false"
             data-choice-create-option="true"
             @mouseenter="highlightedIndex = flatOrderedOptions.length"
             @click="triggerCreateOption"
           >
-            <template #icon>
+            <span class="base-grid__picker-option-icon" aria-hidden="true">
               <AddIcon />
-            </template>
+            </span>
             <span class="base-grid__choice-create-label">
               <span
                 class="base-grid__option-dot"
                 :style="{ backgroundColor: nextCreatedColorTokens.dot }"
                 aria-hidden="true"
               />
-              <span>
+              <span class="base-grid__picker-option-label">
                 {{
                   tGrid(
                     creatingOption
@@ -459,8 +472,8 @@ onMounted(() => {
                 }}
               </span>
             </span>
-          </NavListItem>
-        </NavList>
+          </button>
+        </div>
       </div>
     </div>
 

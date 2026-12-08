@@ -234,8 +234,8 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
       const headerCell = host.querySelector<HTMLElement>('.base-grid__header-cell[data-column-id="c_ai"]')!;
       gridRef.value?.openColumnMenu('c_ai', headerCell);
       await nextTick();
-      expect(document.querySelector('[data-column-menu-generation="stop"]')).toBeNull();
-      expect(document.querySelector('[data-column-menu-generation="retry"]')).toBeNull();
+      expect(document.querySelector('.base-grid__menu-opt--gen-stop')).toBeNull();
+      expect(document.querySelector('.base-grid__menu-opt--gen-retry')).toBeNull();
 
       // 打开批量弹窗在 stopping 期间提示待结算且禁用启动按钮
       gridRef.value?.openGenerationRunDialog(fixture.columns[1]);

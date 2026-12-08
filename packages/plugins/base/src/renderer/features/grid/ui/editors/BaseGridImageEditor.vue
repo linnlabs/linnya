@@ -5,8 +5,6 @@ import {
   CustomTextInput,
   IconButton,
   ImagePreviewModal,
-  NavList,
-  NavListItem,
 } from '@linnya/renderer-ui';
 import { AddIcon, CheckmarkIcon, DeleteIcon, ImageIcon } from '@linnya/renderer-ui/icons';
 import { computed, ref, shallowRef, watch } from 'vue';
@@ -282,7 +280,9 @@ function onManualAssetKeydown(event: KeyboardEvent): void {
       class="base-grid__image-library"
       data-image-library="true"
     >
-      <div class="base-grid__choice-group-title">{{ tGrid('base.grid.image.libraryTitle') }}</div>
+      <div class="base-grid__picker-group-title" role="presentation">
+        {{ tGrid('base.grid.image.libraryTitle') }}
+      </div>
       <CustomTextInput
         size="compact"
         :model-value="imageLibraryQuery"
@@ -298,32 +298,37 @@ function onManualAssetKeydown(event: KeyboardEvent): void {
         {{ tGrid('base.grid.image.libraryEmpty') }}
       </div>
       <div v-else class="base-grid__choice-scroll" data-linnya-scrollbar="small">
-        <NavList role="listbox">
-          <NavListItem
+        <div class="base-grid__picker-list" role="listbox">
+          <button
             v-for="candidate in imageLibraryItems"
             :key="candidate.assetId"
+            type="button"
             role="option"
+            class="base-grid__picker-option base-grid__picker-option--media"
+            :class="{
+              'base-grid__picker-option--selected': parsedAssets?.assetIds.includes(
+                candidate.assetId
+              ),
+            }"
             :aria-selected="parsedAssets?.assetIds.includes(candidate.assetId) ? 'true' : 'false'"
             :data-image-library-item="candidate.assetId"
             @click="appendAndCommitAssets([candidate.assetId])"
           >
-            <template #icon>
-              <span class="base-grid__thumb">
-                <img
-                  v-if="table.resolveAssetUrl?.(candidate.assetId)"
-                  class="base-grid__thumb-img"
-                  :src="table.resolveAssetUrl?.(candidate.assetId) ?? ''"
-                  :alt="candidate.label"
-                />
-                <ImageIcon v-else class="base-grid__thumb-fallback" />
-              </span>
-            </template>
-            {{ candidate.label }}
-            <template #trailing>
+            <span class="base-grid__thumb" aria-hidden="true">
+              <img
+                v-if="table.resolveAssetUrl?.(candidate.assetId)"
+                class="base-grid__thumb-img"
+                :src="table.resolveAssetUrl?.(candidate.assetId) ?? ''"
+                :alt="candidate.label"
+              />
+              <ImageIcon v-else class="base-grid__thumb-fallback" />
+            </span>
+            <span class="base-grid__picker-option-label">{{ candidate.label }}</span>
+            <span class="base-grid__picker-option-check" aria-hidden="true">
               <CheckmarkIcon v-if="parsedAssets?.assetIds.includes(candidate.assetId)" />
-            </template>
-          </NavListItem>
-        </NavList>
+            </span>
+          </button>
+        </div>
       </div>
     </div>
 

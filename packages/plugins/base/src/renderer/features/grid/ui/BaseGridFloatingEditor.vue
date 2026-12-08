@@ -2,7 +2,8 @@
 import type { JsonValue } from '@app/schemas';
 import {
   BaseButton,
-  DropdownPanel,
+  DROPDOWN_SURFACE_CLASSES,
+  DropdownTransition,
   createPointAnchor,
   rendererUiOverlayLayer,
   useAnchoredPosition,
@@ -64,8 +65,8 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   return formatGridMessage(props.translate, key, params);
 }
 
-const panelRef = ref<{ element: HTMLDivElement | null } | null>(null);
-const floatingEl = computed(() => panelRef.value?.element ?? null);
+const panelRef = ref<HTMLDivElement | null>(null);
+const floatingEl = computed(() => panelRef.value);
 
 const isChoiceOrDate = computed(
   () =>
@@ -158,10 +159,12 @@ function onDocumentPointerDown(event: PointerEvent): void {
   const target = event.target;
   if (!(target instanceof Node)) return;
   // 点击浮层本身或其内部门户子菜单（如 CustomSelect / TimePicker）时不关闭浮层。
-  if (panelRef.value?.element?.contains(target)) return;
+  if (panelRef.value?.contains(target)) return;
   if (
     target instanceof Element &&
-    target.closest('.linnya-dropdown-panel, .custom-select__options, .linnya-time-picker__panel')
+    target.closest(
+      `.${DROPDOWN_SURFACE_CLASSES.root}, .linnya-dropdown-panel, .custom-select__options, .linnya-time-picker__panel`
+    )
   ) {
     return;
   }
@@ -186,107 +189,121 @@ watch(
 
 <template>
   <Teleport to="body">
-    <DropdownPanel
-      ref="panelRef"
-      :show="true"
-      class="base-grid__floating-editor"
-      :style="panelStyle"
-      data-floating-editor="true"
-      :data-editor-column-id="session.columnId"
-      :data-offscreen-anchor="anchorState.offscreen ? 'true' : 'false'"
-      :data-offscreen-edge="anchorState.edge ?? undefined"
-      @mousedown.stop
-    >
-      <div v-if="anchorState.offscreen" class="base-grid__offscreen-bar" role="status">
-        <span class="base-grid__offscreen-text">
-          {{ tGrid('base.grid.editor.offscreenNotice') }}
-        </span>
-        <BaseButton
-          variant="ghost"
-          size="sm"
-          data-locate-edited-cell="true"
-          @click="emit('locateCell')"
-        >
-          {{ tGrid('base.grid.editor.locateCell') }}
-        </BaseButton>
-      </div>
+    <DropdownTransition>
+      <div
+        ref="panelRef"
+        :class="[
+          DROPDOWN_SURFACE_CLASSES.root,
+          DROPDOWN_SURFACE_CLASSES.panel,
+          'base-grid__floating-editor',
+        ]"
+        :style="panelStyle"
+        data-floating-editor="true"
+        :data-editor-column-id="session.columnId"
+        :data-offscreen-anchor="anchorState.offscreen ? 'true' : 'false'"
+        :data-offscreen-edge="anchorState.edge ?? undefined"
+        @mousedown.stop
+      >
+        <div class="base-grid__floating-editor-inner">
+          <div v-if="anchorState.offscreen" class="base-grid__offscreen-bar" role="status">
+            <span class="base-grid__offscreen-text">
+              {{ tGrid('base.grid.editor.offscreenNotice') }}
+            </span>
+            <BaseButton
+              variant="ghost"
+              size="sm"
+              data-locate-edited-cell="true"
+              @click="emit('locateCell')"
+            >
+              {{ tGrid('base.grid.editor.locateCell') }}
+            </BaseButton>
+          </div>
 
-      <BaseGridChoiceAndDateEditor
-        v-if="isChoiceOrDate"
-        :session="session"
-        :can-create-option="canCreateOption"
-        :creating-option="creatingOption"
-        :translate="translate"
-        @update:draft="emit('update:draft', $event)"
-        @update:draft-value="emit('update:draftValue', $event)"
-        @update:filter-query="emit('update:filterQuery', $event)"
-        @commit="emit('commit', $event)"
-        @commit-value="(val, reason) => emit('commitValue', val, reason)"
-        @create-option="emit('createOption', $event)"
-        @cancel="emit('cancel')"
-      />
+          <BaseGridChoiceAndDateEditor
+            v-if="isChoiceOrDate"
+            :session="session"
+            :can-create-option="canCreateOption"
+            :creating-option="creatingOption"
+            :translate="translate"
+            @update:draft="emit('update:draft', $event)"
+            @update:draft-value="emit('update:draftValue', $event)"
+            @update:filter-query="emit('update:filterQuery', $event)"
+            @commit="emit('commit', $event)"
+            @commit-value="(val, reason) => emit('commitValue', val, reason)"
+            @create-option="emit('createOption', $event)"
+            @cancel="emit('cancel')"
+          />
 
-      <BaseGridStructuredEditor
-        v-else
-        :session="session"
-        :table="table"
-        :creating-linked-row="creatingLinkedRow"
-        :translate="translate"
-        @update:draft-value="emit('update:draftValue', $event)"
-        @update:filter-query="emit('update:filterQuery', $event)"
-        @commit="emit('commit', $event)"
-        @commit-value="(val, reason) => emit('commitValue', val, reason)"
-        @create-linked-row="emit('createLinkedRow', $event)"
-        @cancel="emit('cancel')"
-      />
+          <BaseGridStructuredEditor
+            v-else
+            :session="session"
+            :table="table"
+            :creating-linked-row="creatingLinkedRow"
+            :translate="translate"
+            @update:draft-value="emit('update:draftValue', $event)"
+            @update:filter-query="emit('update:filterQuery', $event)"
+            @commit="emit('commit', $event)"
+            @commit-value="(val, reason) => emit('commitValue', val, reason)"
+            @create-linked-row="emit('createLinkedRow', $event)"
+            @cancel="emit('cancel')"
+          />
 
-      <p v-if="resolvedError && !session.conflict" class="base-grid__popover-error" role="alert">
-        {{ resolvedError }}
-      </p>
+          <p v-if="resolvedError && !session.conflict" class="base-grid__popover-error" role="alert">
+            {{ resolvedError }}
+          </p>
 
-      <div v-if="session.conflict" class="base-grid__popover-conflict" role="alert" data-conflict-panel="true">
-        <div class="base-grid__conflict-title">
-          {{
-            session.conflict.rowMissing
-              ? tGrid('base.grid.conflict.titleMissing')
-              : tGrid('base.grid.conflict.titleUpdated')
-          }}
-        </div>
-        <div
-          v-if="session.conflict.message"
-          class="base-grid__conflict-message"
-          data-conflict-message="true"
-        >
-          {{ session.conflict.message }}
-        </div>
-        <div v-if="!session.conflict.rowMissing" class="base-grid__conflict-row">
-          <span class="base-grid__conflict-label">{{ tGrid('base.grid.conflict.latestLabel') }}</span>
-          <span class="base-grid__conflict-value" data-conflict-latest="true">
-            {{ session.conflict.latestDisplay || tGrid('base.grid.conflict.emptyValue') }}
-          </span>
-        </div>
-        <div class="base-grid__conflict-actions">
-          <BaseButton
-            v-if="!session.conflict.rowMissing"
-            variant="primary"
-            size="sm"
-            :disabled="session.submitting"
-            data-conflict-action="use-mine"
-            @click="emit('resolveConflictUseMine')"
+          <div
+            v-if="session.conflict"
+            class="base-grid__popover-conflict"
+            role="alert"
+            data-conflict-panel="true"
           >
-            {{ tGrid('base.grid.conflict.useMine') }}
-          </BaseButton>
-          <BaseButton
-            variant="secondary"
-            size="sm"
-            :disabled="session.submitting"
-            data-conflict-action="use-latest"
-            @click="emit('resolveConflictUseLatest')"
-          >
-            {{ tGrid('base.grid.conflict.useLatest') }}
-          </BaseButton>
+            <div class="base-grid__conflict-title">
+              {{
+                session.conflict.rowMissing
+                  ? tGrid('base.grid.conflict.titleMissing')
+                  : tGrid('base.grid.conflict.titleUpdated')
+              }}
+            </div>
+            <div
+              v-if="session.conflict.message"
+              class="base-grid__conflict-message"
+              data-conflict-message="true"
+            >
+              {{ session.conflict.message }}
+            </div>
+            <div v-if="!session.conflict.rowMissing" class="base-grid__conflict-row">
+              <span class="base-grid__conflict-label">
+                {{ tGrid('base.grid.conflict.latestLabel') }}
+              </span>
+              <span class="base-grid__conflict-value" data-conflict-latest="true">
+                {{ session.conflict.latestDisplay || tGrid('base.grid.conflict.emptyValue') }}
+              </span>
+            </div>
+            <div class="base-grid__conflict-actions">
+              <BaseButton
+                v-if="!session.conflict.rowMissing"
+                variant="primary"
+                size="sm"
+                :disabled="session.submitting"
+                data-conflict-action="use-mine"
+                @click="emit('resolveConflictUseMine')"
+              >
+                {{ tGrid('base.grid.conflict.useMine') }}
+              </BaseButton>
+              <BaseButton
+                variant="secondary"
+                size="sm"
+                :disabled="session.submitting"
+                data-conflict-action="use-latest"
+                @click="emit('resolveConflictUseLatest')"
+              >
+                {{ tGrid('base.grid.conflict.useLatest') }}
+              </BaseButton>
+            </div>
+          </div>
         </div>
       </div>
-    </DropdownPanel>
+    </DropdownTransition>
   </Teleport>
 </template>

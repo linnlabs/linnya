@@ -23,22 +23,16 @@
   flex: 0 0 auto;
 }
 
-.base-grid__column-menu {
-  min-width: 180px;
-  max-width: 260px;
-  padding: var(--space-1);
+/* 手动定位的标准动作菜单（CustomSelect semantic-role="menu"）：随内容定宽，不截断长项，也不借用组件库内部类名。 */
+.base-grid__action-menu-layer {
+  position: fixed;
+  width: max-content;
 }
 
-.base-grid__column-menu-heading {
-  padding: var(--space-1) var(--space-2);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-  font-weight: var(--font-weight-medium);
-}
-
-.base-grid__menu-item--danger {
-  color: var(--color-error-text);
+.base-grid__action-menu-layer .base-grid__action-menu .base-grid__action-menu-options {
+  width: max-content;
+  min-width: 160px;
+  max-width: min(320px, calc(100vw - var(--space-4)));
 }
 
 .base-grid__dialog-body {

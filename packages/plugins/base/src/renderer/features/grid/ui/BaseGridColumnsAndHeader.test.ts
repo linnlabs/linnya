@@ -130,17 +130,17 @@ describe('header column type icons, column menu query shortcuts, and visible col
         .querySelector<HTMLElement>('.base-grid__header-cell[data-column-id="c_img"]')
         ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       await flushUi();
-      expect(document.querySelector('[data-column-menu-query="sortAsc"]')).toBeNull();
-      expect(document.querySelector('[data-column-menu-query="sortDesc"]')).toBeNull();
-      expect(document.querySelector('[data-column-menu-query="groupBy"]')).toBeNull();
-      expect(document.querySelector('[data-column-menu-query="filterBy"]')).not.toBeNull();
+      expect(document.querySelector('.base-grid__menu-opt--query-sortAsc')).toBeNull();
+      expect(document.querySelector('.base-grid__menu-opt--query-sortDesc')).toBeNull();
+      expect(document.querySelector('.base-grid__menu-opt--query-groupBy')).toBeNull();
+      expect(document.querySelector('.base-grid__menu-opt--query-filterBy')).not.toBeNull();
 
       // 3. 金额列菜单点击“按此列降序排序” -> 更新视图排序。
       host
         .querySelector<HTMLElement>('.base-grid__header-cell[data-column-id="c_num"]')
         ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       await flushUi();
-      document.querySelector<HTMLElement>('[data-column-menu-query="sortDesc"]')?.click();
+      document.querySelector<HTMLElement>('.base-grid__menu-opt--query-sortDesc')?.click();
       await flushUi();
       expect(sortsRef.value).toEqual([{ columnId: 'c_num', direction: 'desc' }]);
 
@@ -149,8 +149,8 @@ describe('header column type icons, column menu query shortcuts, and visible col
         .querySelector<HTMLElement>('.base-grid__header-cell[data-column-id="c_rel"]')
         ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       await flushUi();
-      expect(document.querySelector('[data-column-menu-query="sortAsc"]')).toBeNull();
-      document.querySelector<HTMLElement>('[data-column-menu-query="groupBy"]')?.click();
+      expect(document.querySelector('.base-grid__menu-opt--query-sortAsc')).toBeNull();
+      document.querySelector<HTMLElement>('.base-grid__menu-opt--query-groupBy')?.click();
       await flushUi();
       expect(groupRef.value).toEqual({ columnId: 'c_rel' });
 
@@ -159,7 +159,7 @@ describe('header column type icons, column menu query shortcuts, and visible col
         .querySelector<HTMLElement>('.base-grid__header-cell[data-column-id="c_date"]')
         ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       await flushUi();
-      document.querySelector<HTMLElement>('[data-column-menu-query="filterBy"]')?.click();
+      document.querySelector<HTMLElement>('.base-grid__menu-opt--query-filterBy')?.click();
       await flushUi();
       const filterRow = document.querySelector<HTMLElement>(
         '[data-toolbar-popover="filter"] [data-filter-field-id="c_date"]'

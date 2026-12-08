@@ -94,7 +94,7 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
       await nextTick();
       expect(document.querySelector('[data-row-menu-panel="true"]')).not.toBeNull();
       document
-        .querySelector<HTMLElement>('[data-row-menu-action="open-detail"]')
+        .querySelector<HTMLElement>('.base-grid__menu-opt--row-open-detail')
         ?.click();
       await flushUi();
       expect(ctx.openedDetails).toEqual(['r1']);
@@ -105,7 +105,7 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
         ?.click();
       await nextTick();
       document
-        .querySelector<HTMLElement>('[data-row-menu-action="duplicate"]')
+        .querySelector<HTMLElement>('.base-grid__menu-opt--row-duplicate')
         ?.click();
       await flushUi();
       expect(ctx.dupSpy).toHaveBeenCalledTimes(1);
@@ -124,7 +124,7 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
         ?.click();
       await nextTick();
       document
-        .querySelector<HTMLElement>('[data-row-menu-action="insert-below"]')
+        .querySelector<HTMLElement>('.base-grid__menu-opt--row-insert-below')
         ?.click();
       await flushUi();
       expect(ctx.addSpy).toHaveBeenCalledTimes(1);
@@ -136,7 +136,7 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
         .querySelector<HTMLButtonElement>(`[data-row-action="more"][data-row-id="${insertedId}"]`)
         ?.click();
       await nextTick();
-      document.querySelector<HTMLElement>('[data-row-menu-action="delete"]')?.click();
+      document.querySelector<HTMLElement>('.base-grid__menu-opt--row-delete')?.click();
       await flushUi();
       expect(ctx.delSpy).toHaveBeenCalledTimes(1);
       expect(ctx.getHandle().getPendingRowRestore()?.rows).toHaveLength(1);
@@ -164,12 +164,12 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
       const panel = document.querySelector<HTMLElement>('[data-row-menu-panel="true"]');
       expect(panel).not.toBeNull();
       expect(panel?.getAttribute('data-row-menu-id')).toBe('r0');
-      expect(panel?.querySelector('[data-row-menu-action="open-detail"]')).not.toBeNull();
-      expect(panel?.querySelector('[data-row-menu-action="duplicate"]')).not.toBeNull();
-      expect(panel?.querySelector('[data-row-menu-action="insert-below"]')).not.toBeNull();
-      expect(panel?.querySelector('[data-row-menu-action="delete"]')).not.toBeNull();
+      expect(panel?.querySelector('.base-grid__menu-opt--row-open-detail')).not.toBeNull();
+      expect(panel?.querySelector('.base-grid__menu-opt--row-duplicate')).not.toBeNull();
+      expect(panel?.querySelector('.base-grid__menu-opt--row-insert-below')).not.toBeNull();
+      expect(panel?.querySelector('.base-grid__menu-opt--row-delete')).not.toBeNull();
 
-      panel!.querySelector<HTMLElement>('[data-row-menu-action="duplicate"]')?.click();
+      panel!.querySelector<HTMLElement>('.base-grid__menu-opt--row-duplicate')?.click();
       await flushUi();
       expect(ctx.dupSpy).toHaveBeenCalledTimes(1);
       expect(ctx.getHandle().getActiveRowIndex()).toBe(1);

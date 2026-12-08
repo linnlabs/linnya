@@ -751,11 +751,6 @@
   pointer-events: auto;
 }
 
-.base-grid__row-menu {
-  min-width: 168px;
-  padding: var(--space-1);
-}
-
 /* 表格底部「＋ 新增一行」入口，横向滚动时保持贴左可见，不参与虚拟行号计算。 */
 .base-grid__add-row {
   position: relative;
@@ -931,45 +926,6 @@
   white-space: nowrap;
   color: var(--color-text-primary);
   font-weight: var(--font-weight-medium);
-}
-
-.base-grid__summary-menu {
-  min-width: 136px;
-  padding: var(--space-1);
-}
-
-.base-grid__summary-menu-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  width: 100%;
-  padding: var(--space-1-5) var(--space-2-5);
-  border: none;
-  border-radius: var(--radius-sm);
-  background-color: transparent;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-  text-align: left;
-  cursor: pointer;
-}
-
-.base-grid__summary-menu-item:hover,
-.base-grid__summary-menu-item:focus-visible {
-  background-color: var(--color-bg-hover);
-  outline: none;
-}
-
-.base-grid__summary-menu-item--selected {
-  color: var(--color-accent);
-  font-weight: var(--font-weight-medium);
-}
-
-.base-grid__summary-menu-check {
-  width: 14px;
-  height: 14px;
-  flex: 0 0 auto;
 }
 
 .base-grid__format-switch-row {

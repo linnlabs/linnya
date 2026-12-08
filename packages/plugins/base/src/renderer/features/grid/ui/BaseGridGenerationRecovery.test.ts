@@ -249,7 +249,7 @@ describe('BaseGrid recoverableGenerationBatches 合并与交互', () => {
       const headerCell = host.querySelector<HTMLElement>('.base-grid__header-cell[data-column-id="c_ai"]')!;
       gridRef.value?.openColumnMenu('c_ai', headerCell);
       await nextTick();
-      const menuStop = document.querySelector<HTMLElement>('[data-column-menu-generation="stop"]')!;
+      const menuStop = document.querySelector<HTMLElement>('.base-grid__menu-opt--gen-stop')!;
       expect(menuStop).not.toBeNull();
       menuStop.click();
 
@@ -358,7 +358,7 @@ describe('BaseGrid recoverableGenerationBatches 合并与交互', () => {
       const headerCell = host.querySelector<HTMLElement>('.base-grid__header-cell[data-column-id="c_ai"]')!;
       gridRef.value?.openColumnMenu('c_ai', headerCell);
       await nextTick();
-      document.querySelector<HTMLElement>('[data-column-menu-generation="stop"]')?.click();
+      document.querySelector<HTMLElement>('.base-grid__menu-opt--gen-stop')?.click();
       await vi.waitFor(() => {
         expect(
           host.querySelector('[data-generation-bar="true"]')?.getAttribute('data-generation-bar-state')

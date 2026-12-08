@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import type { BaseChoiceDisplay } from '@plugin/base/shared';
 import {
-  DropdownPanel,
-  NavList,
-  NavListItem,
+  CustomSelect,
+  DropdownTransition,
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
+  type CustomSelectClassNames,
+  type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import {
   ArrangeIcon,
   BulletListIcon,
-  CheckmarkIcon,
   ConvertIcon,
   DeleteIcon,
   EditIcon,
@@ -23,7 +23,18 @@ import {
   SettingsIcon,
   TextIcon,
 } from '@linnya/renderer-ui/icons';
-import { computed, nextTick, ref, watch, type CSSProperties } from 'vue';
+import {
+  computed,
+  defineComponent,
+  h,
+  markRaw,
+  nextTick,
+  ref,
+  shallowRef,
+  watch,
+  type Component,
+  type CSSProperties,
+} from 'vue';
 import {
   formatGenerationMessage,
   type GenerationMessageKey,
@@ -53,6 +64,24 @@ export type GridColumnGenerationAction =
   | 'configure'
   | 'stop'
   | 'retry';
+
+const HideColumnIcon = markRaw(
+  defineComponent({
+    name: 'BaseGridHideColumnIcon',
+    setup: () => () => h(EyeIcon, { visible: false }),
+  })
+);
+
+const ShowColumnIcon = markRaw(
+  defineComponent({
+    name: 'BaseGridShowColumnIcon',
+    setup: () => () => h(EyeIcon, { visible: true }),
+  })
+);
+
+const MENU_CLASS_NAMES: CustomSelectClassNames = Object.freeze({
+  options: 'base-grid__action-menu-options',
+});
 
 const props = withDefaults(
   defineProps<{
@@ -96,14 +125,22 @@ function tGen(
   return formatGenerationMessage(props.translate, key, params);
 }
 
-const panelRef = ref<{ element: HTMLDivElement | null } | null>(null);
+const layerRef = ref<HTMLElement | null>(null);
 const isOpen = computed(() => props.openMenu !== null);
 const anchorEl = computed(() => props.openMenu?.anchorEl ?? null);
-const floatingEl = computed(() => panelRef.value?.element ?? null);
+// 关闭瞬间 openMenu 立即置空，保留最近一次锚点供 CustomSelect / Esc 归还焦点。
+const retainedTriggerRef = shallowRef<HTMLElement | null>(null);
+watch(
+  anchorEl,
+  next => {
+    if (next) retainedTriggerRef.value = next;
+  },
+  { flush: 'sync', immediate: true }
+);
 
 const { style: anchoredStyle } = useAnchoredPosition({
   anchor: anchorEl,
-  floating: floatingEl,
+  floating: layerRef,
   open: isOpen,
   placement: computed(() => ({
     side: 'bottom' as const,
@@ -118,9 +155,216 @@ const panelStyle = computed<CSSProperties>(() => ({
   zIndex: rendererUiOverlayLayer('portalMenu'),
 }));
 
+const optionsMaxHeight = computed(() =>
+  typeof window !== 'undefined' ? `${Math.max(240, window.innerHeight - 16)}px` : '480px'
+);
+
+function resolveQueryActionIcon(actionId: GridColumnMenuQueryActionId): Component {
+  if (actionId === 'sortAsc' || actionId === 'sortDesc') return ArrangeIcon;
+  if (actionId === 'filterBy') return FilterIcon;
+  return BulletListIcon;
+}
+
+function resolveColumnActionIcon(actionId: GridColumnMenuActionId): Component {
+  if (actionId === 'rename') return EditIcon;
+  if (actionId === 'format') return SettingsIcon;
+  if (actionId === 'options') return OptionsIcon;
+  if (actionId === 'changeType') return ConvertIcon;
+  if (actionId === 'hide') return HideColumnIcon;
+  return DeleteIcon;
+}
+
+const menuAriaLabel = computed(() => {
+  const menu = props.openMenu;
+  if (!menu) return '';
+  if (menu.kind === 'hidden') return tGrid('base.grid.column.restoreHiddenTitle');
+  return tGrid('base.grid.column.menuAria', { column: menu.column.label });
+});
+
+const showSelectedCheckmark = computed(() => {
+  const menu = props.openMenu;
+  if (!menu || menu.kind !== 'column') return false;
+  return (
+    props.queryActions.some(item => Boolean(item.active)) ||
+    (props.canChangeChoiceDisplay && isChoiceDisplayColumnType(menu.column.type))
+  );
+});
+
+const menuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
+  const menu = props.openMenu;
+  if (!menu) return [];
+
+  if (menu.kind === 'hidden') {
+    return [
+      { isGroup: true, label: tGrid('base.grid.column.restoreHiddenTitle') },
+      ...props.hiddenColumns.map<CustomSelectOption<string>>(col => ({
+        value: `restore:${col.id}`,
+        text: col.label,
+        iconComponent: ShowColumnIcon,
+        className: `base-grid__menu-opt--restore-${col.id}`,
+      })),
+    ];
+  }
+
+  const sections: CustomSelectOption<string>[][] = [];
+
+  if (props.hasGenerationPort && menu.column.generation) {
+    const genSection: CustomSelectOption<string>[] = [];
+    if (props.generationHeaderState?.isRunning && !props.generationHeaderState?.isStopping) {
+      genSection.push({
+        value: 'gen:stop',
+        text: tGen('base.grid.generation.menuStop'),
+        iconComponent: RefreshIcon,
+        className: 'base-grid__menu-opt--gen-stop',
+      });
+    } else if (
+      !props.generationHeaderState?.isRunning &&
+      (props.generationHeaderState?.failedCount ?? 0) > 0
+    ) {
+      genSection.push({
+        value: 'gen:retry',
+        text: tGen('base.grid.generation.menuRetryFailed', {
+          count: props.generationHeaderState?.failedCount ?? 0,
+        }),
+        iconComponent: RefreshIcon,
+        className: 'base-grid__menu-opt--gen-retry',
+      });
+    }
+    genSection.push(
+      {
+        value: 'gen:run',
+        text: tGen('base.grid.generation.menuRun'),
+        iconComponent: RefreshIcon,
+        className: 'base-grid__menu-opt--gen-run',
+      },
+      {
+        value: 'gen:configure',
+        text: tGen('base.grid.generation.menuConfigure'),
+        iconComponent: SettingsIcon,
+        className: 'base-grid__menu-opt--gen-configure',
+      }
+    );
+    sections.push(genSection);
+  }
+
+  if (props.queryActions.length > 0) {
+    sections.push(
+      props.queryActions.map<CustomSelectOption<string>>(item => ({
+        value: `query:${item.id}`,
+        text: item.label,
+        iconComponent: resolveQueryActionIcon(item.id),
+        selected: Boolean(item.active),
+        className: `base-grid__menu-opt--query-${item.id}`,
+      }))
+    );
+  }
+
+  const normalColumnActions = props.columnActions.filter(item => !item.danger);
+  const dangerColumnActions = props.columnActions.filter(item => item.danger);
+
+  if (normalColumnActions.length > 0) {
+    sections.push(
+      normalColumnActions.map<CustomSelectOption<string>>(item => ({
+        value: `action:${item.id}`,
+        text: item.label,
+        iconComponent: resolveColumnActionIcon(item.id),
+        className: `base-grid__menu-opt--action-${item.id}`,
+      }))
+    );
+  }
+
+  if (props.canChangeChoiceDisplay && isChoiceDisplayColumnType(menu.column.type)) {
+    const currentDisplay = resolveColumnChoiceDisplay(menu.column);
+    sections.push([
+      { isGroup: true, label: tGrid('base.grid.column.menu.choiceDisplayTitle') },
+      {
+        value: 'choiceDisplay:symbol_text',
+        text: tGrid('base.grid.column.menu.choiceDisplaySymbolText'),
+        selected: currentDisplay === 'symbol_text',
+        className: 'base-grid__menu-opt--choice-display-symbol_text',
+      },
+      {
+        value: 'choiceDisplay:tag',
+        text: tGrid('base.grid.column.menu.choiceDisplayTag'),
+        selected: currentDisplay === 'tag',
+        className: 'base-grid__menu-opt--choice-display-tag',
+      },
+    ]);
+  }
+
+  if (props.canCreateAiColumn) {
+    sections.push([
+      { isGroup: true, label: tGen('base.grid.generation.menuSection') },
+      {
+        value: 'gen:createText',
+        text: tGen('base.grid.generation.menuCreateText'),
+        iconComponent: TextIcon,
+        className: 'base-grid__menu-opt--gen-createText',
+      },
+      {
+        value: 'gen:createImage',
+        text: tGen('base.grid.generation.menuCreateImage'),
+        iconComponent: ImageIcon,
+        className: 'base-grid__menu-opt--gen-createImage',
+      },
+    ]);
+  }
+
+  // 删除类动作始终归到最后一组并用分隔线隔开。
+  if (dangerColumnActions.length > 0) {
+    sections.push(
+      dangerColumnActions.map<CustomSelectOption<string>>(item => ({
+        value: `action:${item.id}`,
+        text: item.label,
+        iconComponent: resolveColumnActionIcon(item.id),
+        variant: 'danger',
+        className: `base-grid__menu-opt--action-${item.id}`,
+      }))
+    );
+  }
+
+  const flat: CustomSelectOption<string>[] = [];
+  sections.forEach((section, index) => {
+    if (index > 0) flat.push({ isSeparator: true });
+    flat.push(...section);
+  });
+  return flat;
+});
+
+function handleSelectOption(raw: string | null): void {
+  if (!raw) return;
+  if (raw.startsWith('restore:')) {
+    emit('restoreHiddenColumn', raw.slice('restore:'.length));
+    return;
+  }
+  if (raw.startsWith('query:')) {
+    emit('selectQueryAction', raw.slice('query:'.length) as GridColumnMenuQueryActionId);
+    return;
+  }
+  if (raw.startsWith('action:')) {
+    emit('selectColumnAction', raw.slice('action:'.length) as GridColumnMenuActionId);
+    return;
+  }
+  if (raw.startsWith('choiceDisplay:')) {
+    emit('selectChoiceDisplay', raw.slice('choiceDisplay:'.length) as BaseChoiceDisplay);
+    return;
+  }
+  if (raw.startsWith('gen:')) {
+    emit('selectGenerationAction', raw.slice('gen:'.length) as GridColumnGenerationAction);
+  }
+}
+
+function handleMenuClose(): void {
+  if (props.openMenu !== null) {
+    emit('close');
+  }
+}
+
 function closeAndRestoreFocus(): void {
-  const trigger = props.openMenu?.anchorEl;
-  emit('close');
+  const trigger = props.openMenu?.anchorEl ?? retainedTriggerRef.value;
+  if (props.openMenu !== null) {
+    emit('close');
+  }
   if (trigger?.isConnected) {
     void nextTick(() => trigger.focus({ preventScroll: true }));
   }
@@ -134,207 +378,39 @@ useEscapeLayer({
     closeAndRestoreFocus();
   },
 });
-
-function onDocumentPointerDown(event: PointerEvent): void {
-  const target = event.target;
-  if (!(target instanceof Node)) return;
-  if (panelRef.value?.element?.contains(target)) return;
-  if (props.openMenu?.anchorEl.contains(target)) return;
-  emit('close');
-}
-
-watch(
-  isOpen,
-  (open, _prev, onCleanup) => {
-    if (!open || typeof document === 'undefined') return;
-    document.addEventListener('pointerdown', onDocumentPointerDown, true);
-    onCleanup(() => {
-      document.removeEventListener('pointerdown', onDocumentPointerDown, true);
-    });
-  },
-  { immediate: true }
-);
 </script>
 
 <template>
   <Teleport to="body">
-    <DropdownPanel
-      ref="panelRef"
-      :show="isOpen"
-      class="base-grid__column-menu"
-      :style="panelStyle"
-      data-column-menu-panel="true"
-    >
-      <template v-if="openMenu?.kind === 'column'">
-        <NavList
-          role="menu"
-          :aria-label="tGrid('base.grid.column.menuAria', { column: openMenu.column.label })"
-        >
-          <template v-if="hasGenerationPort && openMenu.column.generation">
-            <NavListItem
-              v-if="generationHeaderState?.isRunning && !generationHeaderState?.isStopping"
-              role="menuitem"
-              data-column-menu-generation="stop"
-              @click="emit('selectGenerationAction', 'stop')"
-            >
-              <template #icon><RefreshIcon /></template>
-              {{ tGen('base.grid.generation.menuStop') }}
-            </NavListItem>
-            <NavListItem
-              v-else-if="
-                !generationHeaderState?.isRunning && (generationHeaderState?.failedCount ?? 0) > 0
-              "
-              role="menuitem"
-              data-column-menu-generation="retry"
-              @click="emit('selectGenerationAction', 'retry')"
-            >
-              <template #icon><RefreshIcon /></template>
-              {{
-                tGen('base.grid.generation.menuRetryFailed', {
-                  count: generationHeaderState?.failedCount ?? 0,
-                })
-              }}
-            </NavListItem>
-            <NavListItem
-              role="menuitem"
-              data-column-menu-generation="run"
-              @click="emit('selectGenerationAction', 'run')"
-            >
-              <template #icon><RefreshIcon /></template>
-              {{ tGen('base.grid.generation.menuRun') }}
-            </NavListItem>
-            <NavListItem
-              role="menuitem"
-              data-column-menu-generation="configure"
-              @click="emit('selectGenerationAction', 'configure')"
-            >
-              <template #icon><SettingsIcon /></template>
-              {{ tGen('base.grid.generation.menuConfigure') }}
-            </NavListItem>
-            <div class="base-grid__column-menu-divider" role="separator" />
-          </template>
-
-          <template v-if="queryActions.length > 0">
-            <NavListItem
-              v-for="item in queryActions"
-              :key="item.id"
-              role="menuitem"
-              :active="Boolean(item.active)"
-              :data-column-menu-query="item.id"
-              @click="emit('selectQueryAction', item.id)"
-            >
-              <template #icon>
-                <ArrangeIcon v-if="item.id === 'sortAsc' || item.id === 'sortDesc'" />
-                <FilterIcon v-else-if="item.id === 'filterBy'" />
-                <BulletListIcon v-else />
-              </template>
-              {{ item.label }}
-            </NavListItem>
-            <div
-              v-if="columnActions.length > 0 || (canChangeChoiceDisplay && isChoiceDisplayColumnType(openMenu.column.type))"
-              class="base-grid__column-menu-divider"
-              role="separator"
-            />
-          </template>
-
-          <NavListItem
-            v-for="item in columnActions"
-            :key="item.id"
-            role="menuitem"
-            :class="{ 'base-grid__menu-item--danger': item.danger }"
-            :data-column-menu-action="item.id"
-            @click="emit('selectColumnAction', item.id)"
-          >
-            <template #icon>
-              <EditIcon v-if="item.id === 'rename'" />
-              <SettingsIcon v-else-if="item.id === 'format'" />
-              <OptionsIcon v-else-if="item.id === 'options'" />
-              <ConvertIcon v-else-if="item.id === 'changeType'" />
-              <EyeIcon v-else-if="item.id === 'hide'" :visible="false" />
-              <DeleteIcon v-else />
-            </template>
-            {{ item.label }}
-          </NavListItem>
-
-          <template
-            v-if="canChangeChoiceDisplay && isChoiceDisplayColumnType(openMenu.column.type)"
-          >
-            <div class="base-grid__column-menu-divider" role="separator" />
-            <div class="base-grid__column-menu-heading">
-              {{ tGrid('base.grid.column.menu.choiceDisplayTitle') }}
-            </div>
-            <NavListItem
-              role="menuitemradio"
-              :aria-checked="resolveColumnChoiceDisplay(openMenu.column) === 'symbol_text'"
-              :active="resolveColumnChoiceDisplay(openMenu.column) === 'symbol_text'"
-              data-column-menu-choice-display="symbol_text"
-              @click="emit('selectChoiceDisplay', 'symbol_text')"
-            >
-              <template #icon>
-                <CheckmarkIcon
-                  v-if="resolveColumnChoiceDisplay(openMenu.column) === 'symbol_text'"
-                />
-              </template>
-              {{ tGrid('base.grid.column.menu.choiceDisplaySymbolText') }}
-            </NavListItem>
-            <NavListItem
-              role="menuitemradio"
-              :aria-checked="resolveColumnChoiceDisplay(openMenu.column) === 'tag'"
-              :active="resolveColumnChoiceDisplay(openMenu.column) === 'tag'"
-              data-column-menu-choice-display="tag"
-              @click="emit('selectChoiceDisplay', 'tag')"
-            >
-              <template #icon>
-                <CheckmarkIcon v-if="resolveColumnChoiceDisplay(openMenu.column) === 'tag'" />
-              </template>
-              {{ tGrid('base.grid.column.menu.choiceDisplayTag') }}
-            </NavListItem>
-          </template>
-
-          <template v-if="canCreateAiColumn">
-            <div class="base-grid__column-menu-divider" role="separator" />
-            <div class="base-grid__column-menu-heading">
-              {{ tGen('base.grid.generation.menuSection') }}
-            </div>
-            <NavListItem
-              role="menuitem"
-              data-column-menu-generation="createText"
-              @click="emit('selectGenerationAction', 'createText')"
-            >
-              <template #icon><TextIcon /></template>
-              {{ tGen('base.grid.generation.menuCreateText') }}
-            </NavListItem>
-            <NavListItem
-              role="menuitem"
-              data-column-menu-generation="createImage"
-              @click="emit('selectGenerationAction', 'createImage')"
-            >
-              <template #icon><ImageIcon /></template>
-              {{ tGen('base.grid.generation.menuCreateImage') }}
-            </NavListItem>
-          </template>
-        </NavList>
-      </template>
-
-      <template v-else-if="openMenu?.kind === 'hidden'">
-        <div class="base-grid__column-menu-heading">
-          {{ tGrid('base.grid.column.restoreHiddenTitle') }}
-        </div>
-        <NavList role="menu" :aria-label="tGrid('base.grid.column.restoreHiddenTitle')">
-          <NavListItem
-            v-for="col in hiddenColumns"
-            :key="col.id"
-            role="menuitem"
-            :data-restore-column-id="col.id"
-            @click="emit('restoreHiddenColumn', col.id)"
-          >
-            <template #icon>
-              <EyeIcon :visible="true" />
-            </template>
-            {{ col.label }}
-          </NavListItem>
-        </NavList>
-      </template>
-    </DropdownPanel>
+    <DropdownTransition leave-only>
+      <div
+        v-if="openMenu !== null"
+        ref="layerRef"
+        class="base-grid__action-menu-layer"
+        :style="panelStyle"
+        data-column-menu-panel="true"
+        @contextmenu.prevent
+        @keydown.esc.capture.stop.prevent="closeAndRestoreFocus"
+      >
+        <CustomSelect
+          class="base-grid__action-menu"
+          :model-value="null"
+          :options="menuOptions"
+          :manual-mode="true"
+          :parent-is-open="isOpen"
+          :external-trigger-ref="retainedTriggerRef"
+          semantic-role="menu"
+          variant="minimal"
+          :bordered="false"
+          :enable-keyboard-nav="true"
+          :show-selected-checkmark="showSelectedCheckmark"
+          :trigger-aria-label="menuAriaLabel"
+          :options-max-height="optionsMaxHeight"
+          :class-names="MENU_CLASS_NAMES"
+          @update:model-value="handleSelectOption"
+          @close="handleMenuClose"
+        />
+      </div>
+    </DropdownTransition>
   </Teleport>
 </template>

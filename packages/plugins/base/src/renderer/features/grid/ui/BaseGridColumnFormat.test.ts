@@ -127,7 +127,7 @@ describe('BaseGrid 列格式设置与单行文本编辑', () => {
     const c2Header = host.querySelector<HTMLElement>('.base-grid__header-cell[data-column-id="c2"]')!;
     c2Header.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     await nextTick();
-    expect(document.querySelector('[data-column-menu-action="format"]')).toBeNull();
+    expect(document.querySelector('.base-grid__menu-opt--action-format')).toBeNull();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await nextTick();
 
@@ -135,7 +135,7 @@ describe('BaseGrid 列格式设置与单行文本编辑', () => {
     const c1Header = host.querySelector<HTMLElement>('.base-grid__header-cell[data-column-id="c1"]')!;
     c1Header.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     await nextTick();
-    const formatBtn = document.querySelector<HTMLElement>('[data-column-menu-action="format"]');
+    const formatBtn = document.querySelector<HTMLElement>('.base-grid__menu-opt--action-format');
     expect(formatBtn).not.toBeNull();
     formatBtn!.click();
     await nextTick();

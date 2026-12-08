@@ -252,7 +252,7 @@ describe('BaseGrid AI column UI', () => {
       gridRef.value?.openColumnMenu('c0', headerCell);
       await nextTick();
       const createImageItem = document.querySelector<HTMLElement>(
-        '[data-column-menu-generation="createImage"]'
+        '.base-grid__menu-opt--gen-createImage'
       );
       expect(createImageItem).not.toBeNull();
       createImageItem?.click();
