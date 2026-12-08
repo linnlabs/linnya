@@ -22,9 +22,9 @@ export function duplicateRow(
       const layout = runtime.layoutFor(containerId);
       const original = records.read(rowId);
       if (!original || original.containerId !== containerId || original.inTrash)
-        return { ok: false, code: 'record_unavailable', message: '源行已不在这张表。' };
+        return { ok: false, code: 'record_unavailable', message: '要复制的记录已不在这张表中。' };
       if (original.revision !== expectedVersion)
-        return { ok: false, code: 'revision_conflict', message: '源行已更新，请刷新后再复制。' };
+        return { ok: false, code: 'revision_conflict', message: '要复制的记录已更改，请刷新后再复制。' };
       const tasks = taskBindings(db, projectId, containerId, layout);
       const cells: Record<string, SemanticRecordCellWrite> = {};
       for (const col of layout.columns) {
@@ -52,7 +52,7 @@ export function duplicateRow(
       });
       return created.kind === 'written'
         ? { ok: true, result: { rowId: created.receipt.id, version: created.receipt.revision } }
-        : { ok: false, code: created.kind, message: `复制行失败（${created.kind}）。` };
+        : { ok: false, code: created.kind, message: '未能复制这条记录。' };
     })();
   } catch (error) {
     if (error instanceof InputFailure || error instanceof TaskFailure)

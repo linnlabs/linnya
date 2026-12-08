@@ -196,7 +196,7 @@ export function createRecordWindowSource(
       const { layout, query } = queryFor(input);
       for (const id of columnIds) {
         if (!['text', 'url'].includes(requireColumn(layout, id).type))
-          throw new Error('查找只支持文本和网址列。');
+          throw new Error('只能在文字和网址列中查找。');
       }
       return records.find(query, { fieldIds: columnIds, text, fromIndex, limit });
     },
@@ -317,14 +317,14 @@ export function createRecordWindowSource(
         return {
           ok: false,
           code: 'version_conflict',
-          message: `行版本已变为 ${result.currentRevision}。`,
+          message: '这条记录刚在别处被修改，请刷新后再试。',
         };
       if (
         result.kind === 'record_unavailable' ||
         result.kind === 'container_unavailable' ||
         result.kind === 'target_unavailable'
       )
-        return { ok: false, code: 'not_found', message: '行、容器或引用目标已不在。' };
+        return { ok: false, code: 'not_found', message: '记录、所在的表或关联目标已不可用。' };
       return { ok: false, code: 'invalid_value', message: result.kind };
     },
   };

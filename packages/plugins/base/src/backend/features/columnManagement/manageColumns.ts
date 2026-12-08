@@ -1,5 +1,5 @@
 import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
-import { acceptsColumnFormat } from '../../../shared/features/columnManagement/messages';
+import { acceptsColumnFormat, duplicateColumnInUseMessage } from '../../../shared/features/columnManagement/messages';
 import { isDeepStrictEqual } from 'node:util';
 import { settingsSchema } from '../../../shared/features/generation/messages';
 import { checkSettings } from '../generation/settings';
@@ -36,16 +36,16 @@ function resolveField(
   target: BaseColumnTarget
 ) {
   const col = layout.columns.find(c => c.columnId === target.columnId);
-  if (!col) throw new ColumnFailure('field_not_available', '字段未绑定到当前表。');
+  if (!col) throw new ColumnFailure('field_not_available', '这张表中没有这一列。');
   const bindingTag = col.tagId ?? target.tagId;
-  if (!bindingTag) throw new ColumnFailure('invalid_tag', '首次管理已有字段时须指定所属标签 ID。');
+  if (!bindingTag) throw new ColumnFailure('invalid_tag', '请先指定这一列所属的标签。');
   const tags = readSemanticTagNames(db, target.tagId ? [bindingTag, target.tagId] : [bindingTag]);
   const tagId = tags.get(bindingTag)?.id;
   if (!tagId || (target.tagId && tags.get(target.tagId)?.id !== tagId))
-    throw new ColumnFailure('invalid_tag', '请指定字段绑定所属的标签 ID。');
+    throw new ColumnFailure('invalid_tag', '请核对这一列所属的标签。');
   const fields = createSemanticFieldPort(db, projectId, tagId);
   const field = fields.list().find(f => f.id === col.columnId);
-  if (!field) throw new ColumnFailure('field_not_available', '标签中已没有这个字段。');
+  if (!field) throw new ColumnFailure('field_not_available', '这个标签中已没有这一列。');
   return { col, field, fields, tagId };
 }
 export function previewColumnType(
@@ -107,7 +107,7 @@ function mutate(
           );
         }))
     )
-      throw new ColumnFailure('undo_conflict', '其他配置已引用副本列，请先移除引用。');
+      throw new ColumnFailure('undo_conflict', duplicateColumnInUseMessage);
     return {
       layout: next,
       result: { columnId, changeId: null, savedFiltersSkipped },
@@ -120,7 +120,7 @@ function mutate(
     let targetTagId: string | undefined;
     if (request.type === 'relation') {
       if (!request.targetTableId && !request.targetDocuments)
-        throw new ColumnFailure('invalid_definition', '关系列需要指定目标表 ID。');
+        throw new ColumnFailure('invalid_definition', '请选择要关联的表或项目文档。');
       if (request.targetTableId) {
         if (request.targetDocuments)
           throw new ColumnFailure('invalid_definition', '请选择项目文档或一张目标表。');
@@ -136,7 +136,7 @@ function mutate(
         .views.find(v => v.id === viewId)
         ?.visibleColumns.some(c => c.columnId === request.placement?.anchorColumnId)
     )
-      throw new ColumnFailure('invalid_placement', '插入位置须为当前视图中的可见列。');
+      throw new ColumnFailure('invalid_placement', '请选择当前视图中的可见列作为插入位置。');
     const fields = fieldsFor(tagId);
     const field = fields.create({
       name: request.name,
@@ -175,7 +175,7 @@ function mutate(
   }
   if (request.kind === 'format') {
     const col = readLayout(db, table).columns.find(c => c.columnId === request.columnId);
-    if (!col) throw new ColumnFailure('field_not_available', '字段未绑定到当前表。');
+    if (!col) throw new ColumnFailure('field_not_available', '这张表中没有这一列。');
     const { settings } = request;
     if (!['number', 'text'].includes(col.type) || !acceptsColumnFormat(col.type, settings))
       throw new ColumnFailure('invalid_definition', '数字格式用于数字列，单行或多行用于文字列。');
@@ -192,7 +192,7 @@ function mutate(
   }
   if (request.kind === 'display') {
     const active = readLayout(db, table).columns.find(c => c.columnId === request.columnId);
-    if (!active) throw new ColumnFailure('field_not_available', '字段未绑定到当前表。');
+    if (!active) throw new ColumnFailure('field_not_available', '这张表中没有这一列。');
     if (active.type !== 'select' && active.type !== 'status')
       throw new ColumnFailure('invalid_definition', '只有单选和状态列可切换选项显示方式。');
     return {

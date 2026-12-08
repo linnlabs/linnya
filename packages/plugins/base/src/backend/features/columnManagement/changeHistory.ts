@@ -44,10 +44,10 @@ export function undoColumnChange(
   const saved = db
     .prepare('SELECT * FROM base_column_changes WHERE change_id = ? AND node_id = ?')
     .get(changeId, table);
-  if (!saved) throw new ColumnFailure('change_not_found', '当前表中找不到可撤回的改动。');
+  if (!saved) throw new ColumnFailure('change_not_found', '这张表中没有可撤销的更改。');
   const history = entry.parse(saved);
   const col = columns.find(c => c.columnId === history.field_id);
-  if (!col) throw new ColumnFailure('undo_conflict', '字段绑定已移除。');
+  if (!col) throw new ColumnFailure('undo_conflict', '这一列已从表中移除。');
   if (history.is_duplicate) {
     const fields = fieldsFor(history.tag_id);
     fields.remove(col.columnId);
@@ -62,10 +62,10 @@ export function undoColumnChange(
   }
   const styleChanged = history.before_style !== history.after_style;
   if (styleChanged && (col.selectStyle ?? null) !== history.after_style)
-    throw new ColumnFailure('undo_conflict', '呈现类型已被后续操作修改。');
+    throw new ColumnFailure('undo_conflict', '这列的显示方式后来又改过，无法撤销先前的更改。');
   const fields = fieldsFor(history.tag_id);
   if (history.local_only && fields.list().find(f => f.id === col.columnId)?.valueType !== 'select')
-    throw new ColumnFailure('undo_conflict', '字段存储已变化，不能撤回呈现方式。');
+    throw new ColumnFailure('undo_conflict', '这列的类型已更改，无法撤销先前的显示设置。');
   const savedFiltersSkipped = history.local_only ? 0 : fields.undo(changeId).savedFiltersSkipped;
   saveDisplaySnapshot(db, fields, col.columnId);
   db.prepare('DELETE FROM base_column_changes WHERE change_id = ?').run(changeId);

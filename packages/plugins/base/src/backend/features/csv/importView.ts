@@ -130,7 +130,7 @@ export async function importCsv(
       ...req.createTypes,
     };
     const columns = planCsvColumns(layout, names, rows, { fields: req.fields, createTypes: types });
-    if (revision !== req.expectedRevision) throw new Error('布局已变化，请重新预检。');
+    if (revision !== req.expectedRevision) throw new Error('表格已更改，请重新预览导入内容。');
     const skipped: BaseCsvSkippedRow[] = [];
     if (req.skipInvalidRows || columns.some(c => c.proposed)) {
       // 新列与导入计划同时建立；严格导入遇到坏格时，表结构也应保持原样。
@@ -168,7 +168,7 @@ export async function importCsv(
       version = result.result.revision;
       return result.result.columnId;
     });
-    if (!ids.some(Boolean)) throw new Error('至少选择一个可导入的字段。');
+    if (!ids.some(Boolean)) throw new Error('请至少选择一列进行导入。');
     // 跳过清单随首次映射保存，断点重试时之前的坏行不会因选项变化而挤占偏移。
     const mapping = JSON.stringify(req.skipInvalidRows ? { ids, skipped } : ids);
     db.prepare('INSERT INTO base_csv_imports VALUES (?,?,?,?,0)').run(table, key, digest, mapping);
@@ -194,7 +194,7 @@ export async function importCsv(
     if (id === null) return null;
     const c = layout.columns.find(c => c.columnId === id);
     if (!c || c.generation || c.type === 'image')
-      throw new Error('导入字段已不可用，请核对已写入的行。');
+      throw new Error('要导入的列已不可用，请核对已导入的记录。');
     return c;
   });
   const decode = csvDecoder(db, project, runtime.access);

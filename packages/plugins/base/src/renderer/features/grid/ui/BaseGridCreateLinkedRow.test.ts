@@ -214,9 +214,9 @@ function createRelationGridHarness(options?: {
           return { ok: false, code: 'invalid_definition', message: options.failCreateMessage };
         }
         const entry = rowStore.get(req.rowId);
-        if (!entry) return { ok: false, code: 'record_unavailable', message: '来源行已不在表内。' };
+        if (!entry) return { ok: false, code: 'record_unavailable', message: '要建立关联的记录已不在这张表中。' };
         if (entry.version !== req.expectedVersion) {
-          return { ok: false, code: 'version_conflict', message: '来源行已变化，请刷新后重试。' };
+          return { ok: false, code: 'version_conflict', message: '要建立关联的记录已更改，请刷新后重试。' };
         }
         const targetRowId = `target_new_${createCalls.length}`;
         targetRows.push({

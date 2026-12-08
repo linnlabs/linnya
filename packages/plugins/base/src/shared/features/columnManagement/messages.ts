@@ -13,6 +13,9 @@ import type {
   BaseColumnChangeResult,
 } from '../../definitions/columnOperations';
 
+// 同一错误码也用于改名和改类型。CLI 保留可读原因，界面只为副本被引用的情况提示移除引用。
+export const duplicateColumnInUseMessage = '复制出的列仍在其他设置中使用，请先移除对这列的引用。';
+
 const id = z.string().min(1),
   name = z.string().trim().min(1),
   revision = z.int().nonnegative();

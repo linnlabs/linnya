@@ -130,7 +130,7 @@ export function planGeneration(
         )
           return;
         items.set(row.id, { revision: row.revision, inputs, originalSource: source });
-        if (items.size > 500) throw new Error('每次最多生成 500 行，请缩小选区或视图。');
+        if (items.size > 500) throw new Error('每次最多生成 500 条记录，请减少选中的记录或筛选当前视图。');
       }
       if (scope.kind === 'selected' || scope.kind === 'regenerateCell') {
         for (const id of scope.kind === 'selected' ? scope.rowIds : [scope.rowId]) {

@@ -36,9 +36,9 @@ function rowChanges(runtime: ReturnType<BaseRowsFor>, msg: RowMessage): Semantic
   }
   const rows = 'rows' in msg.request ? msg.request.rows : [msg.request];
   if (!rows.length || rows.length > atomicRowLimit)
-    throw new InputFailure('invalid_batch_size', '一次操作需要 1 至 500 行。');
+    throw new InputFailure('invalid_batch_size', '每次请选择 1 至 500 条记录。');
   const ids = new Set(rows.map(r => r.rowId));
-  if (ids.size !== rows.length) throw new InputFailure('invalid_input', '选区中有重复的行。');
+  if (ids.size !== rows.length) throw new InputFailure('invalid_input', '选区中有重复的记录。');
   const positions =
     'afterRowId' in msg.request
       ? positionsAfter(records, containerId, msg.request.afterRowId, ids)
@@ -46,9 +46,9 @@ function rowChanges(runtime: ReturnType<BaseRowsFor>, msg: RowMessage): Semantic
   return rows.map(({ rowId: id, expectedVersion: expectedRevision }, i) => {
     const row = records.read(id);
     if (!row || row.containerId !== containerId || (msg.op === 'deleteRows' && row.inTrash))
-      throw new InputFailure('record_unavailable', '目标行已不在这张表的活动选区。');
+      throw new InputFailure('record_unavailable', '所选记录已不在这张表中。');
     if (msg.op === 'restoreRows' && !row.inTrash)
-      throw new InputFailure('record_unavailable', '目标行已不在回收站。');
+      throw new InputFailure('record_unavailable', '所选记录已不在回收站。');
     if (positions) return { kind: 'move', id, expectedRevision, positionKey: positions[i] };
     return {
       kind: msg.op === 'restoreRow' || msg.op === 'restoreRows' ? 'restore' : 'trash',
@@ -72,7 +72,7 @@ export function editGridRows(
       return {
         ok: false,
         code: batch.failure.kind,
-        message: `行操作失败（${batch.failure.kind}）。`,
+        message: '未能保存对所选记录的更改。',
       };
     const rows = batch.receipts.map(({ id, revision }) => ({ rowId: id, version: revision }));
     if ('rows' in msg.request) return { ok: true, result: rows };

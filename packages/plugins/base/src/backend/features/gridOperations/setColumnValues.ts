@@ -13,7 +13,7 @@ export async function setColumnValues(
 ): Promise<BaseSetColumnReceipt> {
   const { containerId, columnId, rows, value } = request;
   if (new Set(rows.map(row => row.rowId)).size !== rows.length)
-    return { ok: false, code: 'duplicate_row', message: '批量改值不能重复指定同一行。' };
+    return { ok: false, code: 'duplicate_row', message: '批量修改时，每条记录只能选择一次。' };
   const items = rows.map(row => ({
     op: 'set',
     rowId: row.rowId,

@@ -24,7 +24,7 @@ function groupPasteRows(cells: readonly BaseGridCellInput[]) {
       return {
         ok: false as const,
         code: 'invalid_input',
-        message: '批次含有重复单元格或同一行的多个期望版本。',
+        message: '粘贴范围中有重复的单元格，或同一条记录的内容已更改。请重新选择范围后粘贴。',
         rowId,
         columnId,
       };
@@ -91,7 +91,7 @@ export function pasteCells(
   if (!grouped.ok) return reject(grouped.code, grouped.message, grouped.rowId, grouped.columnId);
   const { rows } = grouped;
   if (!rows.length || rows.length > atomicRowLimit)
-    return reject('invalid_batch_size', '一次粘贴需要 1 至 500 个不同的行。');
+    return reject('invalid_batch_size', '每次可粘贴到 1 至 500 条记录。');
   const prepare = createChangePreparation(runtime, table, runtime.layoutFor(table));
   const changes: SetChange[] = [];
   for (const row of rows) {
@@ -118,7 +118,7 @@ export function pasteCells(
     const written = new Map(
       batch.receipts.map(({ id, revision }) => {
         const row = runtime.access.records.read(id);
-        if (!row || row.revision !== revision) throw new Error('记录回执与事务中的行版本不一致。');
+        if (!row || row.revision !== revision) throw new Error('无法确认刚刚粘贴的内容，请刷新后核对记录。');
         return [id, row] as const;
       })
     );
@@ -128,7 +128,7 @@ export function pasteCells(
     const { failure, changeIndex } = result;
     return reject(
       failure.kind,
-      `格子未写入（${failure.kind}）。`,
+      '粘贴未成功，所选单元格均未更改。',
       changeIndex === null ? undefined : changes[changeIndex].id,
       'fieldId' in failure ? failure.fieldId : undefined
     );
@@ -138,7 +138,7 @@ export function pasteCells(
     ok: true,
     result: cells.map(({ rowId, columnId }) => {
       const row = result.written.get(rowId);
-      if (!row) throw new Error('提交回执缺少行。');
+      if (!row) throw new Error('无法确认这条记录的粘贴结果，请刷新后核对。');
       return {
         rowId,
         columnId,

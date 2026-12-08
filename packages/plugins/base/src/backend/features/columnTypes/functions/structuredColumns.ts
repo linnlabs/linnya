@@ -79,7 +79,7 @@ export const structuredColumns = {
   relation: defineColumnType('relation', {
     storage: 'object_refs',
     schema: relation,
-    expected: '按种类和 ID 唯一的对象引用列表',
+    expected: '各不重复的关联记录或文档',
     targets: ['text'],
     accepts: ({ targets }) =>
       new Set(targets.map(t => JSON.stringify([t.kind, t.id]))).size === targets.length,
@@ -91,7 +91,7 @@ export const structuredColumns = {
   image: defineColumnType('image', {
     storage: 'asset_refs',
     schema: assets,
-    expected: '不重复的资产 ID 列表，选定图片须在列表中',
+    expected: '各不重复的图片，封面须从这些图片中选择',
     targets: ['text'],
     empty: value => !value.assetIds.length,
     text: value =>

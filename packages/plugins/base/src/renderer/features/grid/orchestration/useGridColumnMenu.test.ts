@@ -205,7 +205,7 @@ describe('useGridColumnMenu', () => {
           if (confirmCalls === 1) {
             // 模拟别的端改了布局使版本升到 4，重新预览后应沿用新预览返回的 expectedLayoutRevision。
             harness.setRevision(4);
-            return { ok: false, code: 'preview_stale', message: '表布局已变化，请重新预览。' };
+            return { ok: false, code: 'preview_stale', message: '表格已更改，请重新预览。' };
           }
         }
         harness.applied.push(req);

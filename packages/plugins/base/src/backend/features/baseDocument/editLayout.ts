@@ -26,7 +26,7 @@ import { layoutSchema, applyViewChange, type ViewChange, type BaseColumn } from 
 
 export class LayoutRevisionConflict extends Error {
   constructor(readonly currentRevision: number) {
-    super(`布局版本冲突，当前版本 ${currentRevision}。`);
+    super('表格刚在别处被修改，请刷新后再试。');
   }
 }
 type LayoutEdit = ViewChange | { kind: 'bind'; columns: readonly BaseColumn[] };

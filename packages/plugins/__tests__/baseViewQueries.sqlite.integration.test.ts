@@ -257,7 +257,7 @@ it('pages search hits within a multi-select group in the same three-key order as
     expect(next).toEqual({ indices: [3, 4], version: first.version });
     expect(await source.locate(scope, ids[1])).toBe(4);
     await expect(source.find(query, { ...search, columnIds: [amount] })).rejects.toThrow(
-      '文本和网址'
+      '文字和网址'
     );
     await expect(source.groups(scope, tags)).rejects.toThrow('一层');
   } finally {

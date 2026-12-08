@@ -25,7 +25,7 @@ export function createLinkedRow(
         throw new InputFailure('invalid_definition', '目标表没有可写的标题列。');
       const row = records.read(rowId);
       if (!row || row.inTrash || row.containerId !== containerId)
-        throw new InputFailure('record_unavailable', '来源行已不在表内。');
+        throw new InputFailure('record_unavailable', '要建立关联的记录已不在这张表中。');
       const value = row.values[columnId];
       const targets =
         value && typeof value === 'object' && 'kind' in value && value.kind === 'relation'
@@ -38,7 +38,7 @@ export function createLinkedRow(
         positionKey: nextAppendKey(lastPositionKey(records, targetTableId)),
         cells: { [field]: { value: title } },
       });
-      if (created.kind !== 'written') throw new InputFailure(created.kind, '目标行创建失败。');
+      if (created.kind !== 'written') throw new InputFailure(created.kind, '未能在关联表中新建记录。');
       const targetRowId = created.receipt.id;
       // 版本冲突或已有边失效须撤销刚建的目标，因此失败穿出同一写事务后再转回执。
       const linked = records.write({
@@ -55,8 +55,8 @@ export function createLinkedRow(
         throw new InputFailure(
           linked.kind,
           linked.kind === 'revision_conflict'
-            ? '来源行已变化，请刷新后重试。'
-            : '关联失败，未创建目标行。'
+            ? '要建立关联的记录已更改，请刷新后重试。'
+            : '未能建立关联，关联表中没有新建记录。'
         );
       return { ok: true, result: { targetRowId, version: linked.receipt.revision } };
     })();

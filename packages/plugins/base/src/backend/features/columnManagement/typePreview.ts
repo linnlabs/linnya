@@ -15,7 +15,7 @@ export class ColumnFailure extends Error {
   }
 }
 export function stale(): never {
-  throw new ColumnFailure('preview_stale', '预览已过期，请重新预览后再确认。');
+  throw new ColumnFailure('preview_stale', '列设置或内容已更改，请重新预览后再确认。');
 }
 export function typePreview(
   fields: SemanticFieldPort,

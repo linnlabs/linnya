@@ -39,7 +39,7 @@ it('persists independent view layouts and reads a bounded, filtered reference wi
       rowHeight: 56,
     } satisfies Extract<Parameters<typeof editLayout>[4], { kind: 'update' }>['patch'];
     edit(2, { kind: 'update', id: 'review', patch });
-    expect(() => edit(2, { kind: 'remove', id: 'review' })).toThrow('版本冲突');
+    expect(() => edit(2, { kind: 'remove', id: 'review' })).toThrow('表格刚在别处被修改');
     expect(() =>
       edit(3, { kind: 'update', id: 'review', patch: { visibleColumns: [{ columnId: 'gone' }] } })
     ).toThrow('未绑定');

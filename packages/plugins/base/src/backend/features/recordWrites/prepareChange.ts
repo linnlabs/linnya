@@ -72,7 +72,7 @@ export function createChangePreparation(runtime: Runtime, table: string, layout:
     const row = item.op === 'add' ? null : runtime.access.records.read(item.rowId);
     if (item.op !== 'add') {
       if (!row || row.containerId !== table)
-        throw new InputFailure('record_unavailable', '目标行已不在这张表。');
+        throw new InputFailure('record_unavailable', '这条记录已不在这张表中。');
       if (item.op === 'restore' || item.op === 'delete')
         return {
           kind: item.op === 'delete' ? 'trash' : 'restore',
@@ -89,7 +89,7 @@ export function createChangePreparation(runtime: Runtime, table: string, layout:
     }
     const entries = Object.entries(item.cells).map(([field, value]) => {
       const col = columns.get(field);
-      if (!col) throw new InputFailure('invalid_cell', '此表没有绑定这个字段。', field);
+      if (!col) throw new InputFailure('invalid_cell', '这张表中没有这一列。', field);
       const context = contexts.get(field) ?? columnContext(runtime.access, col);
       contexts.set(field, context);
       const result = baseColumnTypes[col.type].parse(value, context);

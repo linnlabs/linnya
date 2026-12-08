@@ -95,7 +95,7 @@ export function readBaseBacklinks(
   rowId?: string
 ) {
   if (rowId !== undefined && records.read(rowId)?.containerId !== table)
-    throw new Error('目标行不属于这张表。');
+    throw new Error('这条记录不在这张表中。');
   const links = records.readBacklinks(
     rowId === undefined ? { kind: 'document', id: table } : { kind: 'record', id: rowId }
   );
