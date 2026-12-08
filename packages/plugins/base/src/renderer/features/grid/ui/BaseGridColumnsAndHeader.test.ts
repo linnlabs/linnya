@@ -253,4 +253,97 @@ describe('header column type icons, column menu query shortcuts, and visible col
       host.remove();
     }
   });
+
+  it('hides and restores visible columns without throwing on stale virtual column indices', async () => {
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400);
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(960);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(960);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      width: 960,
+      height: 400,
+      right: 960,
+      bottom: 400,
+      toJSON: () => ({}),
+    });
+
+    const source: BaseRowWindowSource = {
+      groups: async () => ({
+        groups: [{ key: null, count: 1 }],
+        version: { dataRevision: 1, definitionRevision: 1, orderRevision: 1 },
+      }),
+      readWindow: async () => ({
+        start: 0,
+        rows: [{ rowId: 'r0', version: 1, cells: { c_title: '行一', c_num: 10, c_date: '2026-12-08' } }],
+        nextCursor: null,
+      }),
+      count: async () => 1,
+      locate: async () => 0,
+      subscribe: () => () => {},
+      writeCell: async () => ({ ok: true, result: { rowId: 'r0', columnId: 'c_title', version: 2 } }),
+    };
+
+    const visibleColumnsRef = ref<readonly BaseGridColumn[]>(COLUMNS);
+    const tableRef = ref<BaseGridTableSource>({
+      source,
+      containerId: 'tbl_hide_shrink',
+      columnIds: COLUMNS.map(c => c.id),
+      sorts: [],
+    });
+    const runtimeErrors: unknown[] = [];
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          table: tableRef.value,
+          columns: visibleColumnsRef.value,
+        }),
+    });
+    app.config.errorHandler = err => {
+      runtimeErrors.push(err);
+    };
+
+    try {
+      app.mount(host);
+      await flushUi();
+      expect(host.querySelectorAll('.base-grid__header-cell[data-column-id]')).toHaveLength(
+        COLUMNS.length
+      );
+
+      // 连续隐藏列（缩短 scrollableColumns），再恢复全部列：不得触发越界异常。
+      visibleColumnsRef.value = COLUMNS.filter(col => col.id !== 'c_num');
+      tableRef.value = { ...tableRef.value, columnIds: visibleColumnsRef.value.map(c => c.id) };
+      await flushUi();
+      expect(runtimeErrors).toEqual([]);
+      expect(host.querySelector('.base-grid__header-cell[data-column-id="c_num"]')).toBeNull();
+      expect(host.querySelectorAll('.base-grid__header-cell[data-column-id]')).toHaveLength(
+        COLUMNS.length - 1
+      );
+
+      visibleColumnsRef.value = COLUMNS.slice(0, 2);
+      tableRef.value = { ...tableRef.value, columnIds: visibleColumnsRef.value.map(c => c.id) };
+      await flushUi();
+      expect(runtimeErrors).toEqual([]);
+      expect(host.querySelectorAll('.base-grid__header-cell[data-column-id]')).toHaveLength(2);
+
+      visibleColumnsRef.value = COLUMNS;
+      tableRef.value = { ...tableRef.value, columnIds: COLUMNS.map(c => c.id) };
+      await flushUi();
+      expect(runtimeErrors).toEqual([]);
+      expect(host.querySelectorAll('.base-grid__header-cell[data-column-id]')).toHaveLength(
+        COLUMNS.length
+      );
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
 });

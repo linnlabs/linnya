@@ -158,18 +158,23 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
   const virtualColumns = computed<readonly VirtualColumnEntry[]>(() => {
     const split = columnSplit.value;
     const frozenCount = split.frozenLeftColumns.length;
-    return columnVirtualizer.value.getVirtualItems().map(item => {
+    const entries: VirtualColumnEntry[] = [];
+    for (const item of columnVirtualizer.value.getVirtualItems()) {
+      // 列隐藏或删列使 scrollableColumns 立即缩短时，水平虚拟器在下一拍才同步新 count，
+      // 必须跳过越界的旧虚拟索引，避免同步读取 projectedColumnIds / 渲染阶段抛出异常。
       const column = split.scrollableColumns[item.index];
+      if (!column) continue;
       const registration = getColumnRegistration(column);
-      return {
+      entries.push({
         virtual: item,
         column,
         registration,
         columnIndex: item.index + frozenCount,
         offsetInTrack: item.start - split.pinnedLeftWidth,
         readonly: !registration.editable || Boolean(column.readonly),
-      };
-    });
+      });
+    }
+    return entries;
   });
 
   // 列宽拖动、列拖序、隐藏列或冻结列数变化会改变每列的宽度和起始偏移，必须通知水平虚拟器立即重测。
