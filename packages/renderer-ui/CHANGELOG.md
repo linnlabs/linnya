@@ -2,6 +2,10 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.31.0 - 2026-12-08
+
+- `/icons` 新增 `ArrowSortIcon`、`ChevronCircleIcon`、`GridIcon`、`GroupListIcon`、`LineSpacingIcon`、`NumberSymbolIcon`、`PersonIcon` 和 `StopCircleIcon`。Canvas 的网格排布菜单改用平台 `GridIcon`，从此版本起可从宿主加载同一字形。
+
 ## 3.30.0 - 2026-12-07
 
 - 新增可取消的浏览器空闲回调 `onBrowserIdle`，供宿主在项目树就绪后提前准备文档编辑器。现有插件的兼容范围继续生效。

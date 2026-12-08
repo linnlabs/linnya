@@ -13,6 +13,10 @@ theme/token/scroll 均由 package 唯一拥有；Editor 选区业务和 Citation
 - 改样式前后按[设计规范第 15 节“细节清单”](./design.md#15-细节清单)自查：间距、行高、字号的改动先量尺寸再动手；带边框控件的奇数内边距不要直接吸附；胶囊用 `--radius-full`；浮层 z-index 只用层级 token。
 - 插件 renderer 直接依赖 `@linnya/renderer-ui`；仍需要 Host 业务能力时使用按能力命名的窄 facade（例如 `subrunToolUi`），禁止通过通用 UI barrel 或 deep import Host 内部路径。
 
+### 排序与布局图标
+
+`ArrowSortIcon` 的 `direction` 默认是 `both`。已按该列排序时，调用方按当前顺序传 `up` 或 `down`。`GridIcon` 表示网格排布，`GroupListIcon` 表示分组列表，`LineSpacingIcon` 表示行距。这些图标继承 `currentColor`，纯图标按钮的操作名称由按钮的 `label` 提供。
+
 ### Linnya 品牌图标
 
 `LinnyaIcon` 从 `/icons` 入口消费。默认 `compact` 稿适用于小尺寸；32px 及以上使用
