@@ -375,7 +375,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
         activeDialog.value = {
           ...dlg,
           busy: false,
-          errorReason: receipt.message,
+          errorReason: receipt.code === 'similar_name' ? receipt.code : receipt.message,
           modelMissingKind: detectModelMissingKind(receipt.code),
         };
         return false;

@@ -180,6 +180,7 @@ const KNOWN_FAILURE_CODE_KEYS: Readonly<
   invalid_response: 'base.grid.generation.failureInvalidResponse',
   writeback_failed: 'base.grid.generation.failureWritebackFailed',
   invalid_request: 'base.grid.generation.failureInvalidRequest',
+  similar_name: 'base.grid.generation.validationSimilarName',
   user_interface_required: 'base.grid.generation.failureUserInterfaceRequired',
 };
 

@@ -20,6 +20,12 @@ function createGenerationGridFixture(options?: {
   readonly initialProgress?: BaseGenerationProgress;
   readonly staleRows?: readonly { rowId: string; inputsChanged: boolean; settingsChanged: boolean }[];
   readonly imageUnavailableReason?: string;
+  readonly applyColumnMutation?: NonNullable<BaseRowWindowSource['columnOperations']>['apply'];
+  readonly generationResources?: Pick<
+    BaseGridTableSource,
+    'generationAvailability' | 'listReferenceImageFields' | 'suggestGenerationColumnName'
+  >;
+  readonly additionalColumns?: readonly BaseGridColumn[];
 }) {
   const totalRows = options?.totalRows ?? 620;
   const createdMutations: unknown[] = [];
@@ -122,6 +128,7 @@ function createGenerationGridFixture(options?: {
       previewType: async () => ({ ok: false, code: 'unsupported', message: 'stub' }),
       async apply(mutation) {
         createdMutations.push(mutation);
+        if (options?.applyColumnMutation) return options.applyColumnMutation(mutation);
         return {
           ok: true,
           result: { columnId: 'c_new_ai', revision: 2, changeId: null },
@@ -174,12 +181,14 @@ function createGenerationGridFixture(options?: {
         settings: { kind: 'text', inputColumnIds: ['c0'], template: '总结 {{1}}' },
       },
     },
+    ...(options?.additionalColumns ?? []),
   ];
 
   const table: BaseGridTableSource = {
     source,
     containerId: 'tbl_ai',
     columnIds: columns.map(c => c.id),
+    ...options?.generationResources,
     ...(options?.imageUnavailableReason
       ? { generationAvailability: { imageModelUnavailableReason: options.imageUnavailableReason } }
       : {}),
@@ -218,6 +227,101 @@ function mockViewportGeometry() {
 }
 
 describe('BaseGrid AI column UI', () => {
+  it('preserves the entire image generation draft when column creation is rejected', async ({ onTestFinished }) => {
+    let rejectSave: (() => void) | undefined;
+    const reason = '表格已被修改，请刷新后重新提交。';
+    const relation = { id: 'role', label: '关联角色', type: 'relation', width: 160 } satisfies BaseGridColumn;
+    const suggest = vi.fn<NonNullable<BaseGridTableSource['suggestGenerationColumnName']>>(
+      async () => '生成图片'
+    );
+    const fixture = createGenerationGridFixture({
+      additionalColumns: [relation],
+      generationResources: {
+        generationAvailability: { image: { shape: 'aspect_ratio' }, imageModelUnavailableReason: null },
+        suggestGenerationColumnName: suggest,
+        listReferenceImageFields: async () => [
+          { id: 'pose', name: '角色定妆照' },
+          { id: 'concept', name: '概念图' },
+        ],
+      },
+      async applyColumnMutation() {
+        await new Promise<void>(resolve => { rejectSave = resolve; });
+        return { ok: false, code: 'version_conflict', message: reason };
+      },
+    });
+    const gridRef = ref<InstanceType<typeof BaseGrid> | null>(null);
+    const host = document.createElement('div');
+    document.body.append(host);
+    const app = createApp({
+      render: () => h(BaseGrid, { ref: gridRef, table: fixture.table, columns: fixture.columns }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_key: string, fallback: string) => fallback });
+    app.mount(host);
+    onTestFinished(() => { app.unmount(); host.remove(); });
+
+    function element<T extends HTMLElement = HTMLElement>(selector: string): T {
+      const result = document.querySelector<T>(selector);
+      if (!result) throw new Error(`未找到控件：${selector}`);
+      return result;
+    }
+    async function select(selector: string, text: string) {
+      element(selector).click();
+      await nextTick();
+      const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+      const option = options.find(item => item.textContent?.trim() === text);
+      if (!option) throw new Error(`未找到选项：${text}`);
+      option.click();
+      await nextTick();
+    }
+    const nameSelector = 'input[data-generation-name-input="true"]';
+    const ratio = '[data-generation-image-ratio-select="true"] button';
+    const imageCount = 'button[aria-label="每条记录的图片张数"]';
+    const refColumn = 'button[aria-label="参考图列（可选）"]';
+    const refField = 'button[aria-label="关联表中的图片列"]';
+    const firstBatch = '[data-generation-sample-one="true"] input';
+
+    gridRef.value?.openGenerationCreateDialog(fixture.columns[0], 'image');
+    await vi.waitFor(() => expect(element<HTMLInputElement>(nameSelector).value).toBe('生成图片'));
+    const name = element<HTMLInputElement>(nameSelector);
+    name.value = '分镜预览';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    const prompt = element('[data-generation-prompt-input]');
+    prompt.append(document.createTextNode(' 绘制夜景分镜'));
+    prompt.dispatchEvent(new Event('input', { bubbles: true }));
+    await select(ratio, '16:9');
+    await select(imageCount, '3');
+    await select(refColumn, '关联角色');
+    await select(refField, '概念图');
+    element(firstBatch).click();
+    await nextTick();
+
+    const submit = element<HTMLButtonElement>('[data-generation-submit="true"]');
+    submit.click();
+    await vi.waitFor(() => expect(submit.disabled).toBe(true));
+    if (!rejectSave) throw new Error('未发起建列请求');
+    rejectSave();
+    await vi.waitFor(() => expect(element('.modal-footer [role="alert"]').textContent).toContain(reason));
+    expect(element<HTMLInputElement>(nameSelector).value).toBe('分镜预览');
+    expect(prompt.textContent).toContain('绘制夜景分镜');
+    expect(element(ratio).textContent).toContain('16:9');
+    expect(element(imageCount).textContent?.trim()).toBe('3');
+    expect(element(refColumn).textContent).toContain('关联角色');
+    expect(element(refField).textContent).toContain('概念图');
+    expect(element<HTMLInputElement>(firstBatch).checked).toBe(true);
+    expect(submit.disabled).toBe(false);
+    expect(suggest).toHaveBeenCalledTimes(1);
+    expect(fixture.createdMutations).toHaveLength(1);
+    expect(fixture.createdMutations[0]).toMatchObject({
+      name: '分镜预览',
+      generation: {
+        inputColumnIds: ['c0'], template: '{{1}} 绘制夜景分镜', count: 3,
+        shape: { kind: 'aspect_ratio', aspectRatio: '16:9' },
+        referenceColumnId: 'role', referenceFieldId: 'concept',
+      },
+    });
+    expect(fixture.submitCalls).toHaveLength(0);
+  });
+
   it('支持从列头菜单建列并默认试跑 5 行或改试 1 行、铺开超 500 行分次说明、且缺图片模型原样显示原因并派发去配置事件', async () => {
     const backendReason = '当前工作区尚未在设置中配置图片生成模型（来自后端原样原因）。';
     const fixture = createGenerationGridFixture({

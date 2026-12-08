@@ -57,7 +57,7 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 
 `SemanticRecordPort` 由 Host 绑定项目和执行者。记录的字段以稳定 ID 寻址，领取对话和最后活动时间由 Host 维护。记录可以引用同项目的记录或文档，正向读取保留目标顺序，反查返回活动来源的记录与字段。目标进回收站时保留边，读到 `in_trash`，恢复后重新显示为活动目标。存储值、端口与全部结果类型见[记录合同](./backend/semanticRecords.ts)。
 
-`@plugin/backend/semanticFields` 的 `createSemanticFieldPort` 接受当前连接、项目 ID 与标签 ID。插件可列出该标签的字段，创建、改名、软删除字段，以及编辑单选和多选的选项。文档专属标签的新字段和副本字段使用局部名称，不同专属标签可以各建“状态”。本标签已有同名字段时返回 `name_conflict`，有相近名称时返回 `similar_name`，后者可经确认传 `allowSimilar`。普通标签及旧全局字段沿用工作区名称。字段 ID 在工作区唯一，显式复用一个 ID 的对象共享其定义。省略选项的类别或色相会保留已有设置，传 `null` 清除。见[字段管理合同](./backend/semanticFields.ts)。
+`@plugin/backend/semanticFields` 的 `createSemanticFieldPort` 接受当前连接、项目 ID 与标签 ID。插件可列出该标签的字段，创建、改名、软删除字段，以及编辑单选和多选的选项。文档专属标签的新字段和副本字段使用局部名称，不同专属标签可以各建“状态”。本标签已有同名字段时返回 `name_conflict`，有相近名称时返回 `similar_name`，后者可经确认传 `allowSimilar`。普通标签及旧全局字段沿用工作区名称。字段 ID 在工作区唯一，显式复用一个 ID 的对象共享其定义。省略选项的类别或色相会保留已有设置，传 `null` 清除。见[字段管理合同](./backend/semanticFields.ts)。 `findAvailableCreateName` 按候选顺序查找通过新建字段名称校验的名称，适用于表单默认值。查询与创建共用命名范围，创建仍以提交时的状态为准。
 
 整列改型先调用 `previewType`。`affected` 包含全部已填对象，`cleared` 包含转换失败与转为空的对象。样例仅来自当前项目中字段可见的活动对象，每类最多五个。确认时交回预览的定义水位与影响摘要。`preview_stale` 要求重新预览。成功返回的批次 ID 用于整批撤回，后来的编辑按语义层既有差量规则处理。新建字段与追加到标签共用事务，沿用定义新建入口的语义。
 

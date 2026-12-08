@@ -34,6 +34,11 @@ export async function readReferenceImageFields(containerId: string, columnId: st
     await request({ op: 'listReferenceImageFields', containerId, columnId })
   );
 }
+export async function suggestGenerationColumnName(containerId: string, candidates: readonly string[]) {
+  return z.string().min(1).nullable().parse(
+    await request({ op: 'suggestColumnName', containerId, candidates })
+  );
+}
 export const generationOperations: BaseGenerationOperations = {
   async listRecoverable(containerId) {
     return z.array(recoverableBatch).parse(await request({ op: 'listRecoverable', containerId }));

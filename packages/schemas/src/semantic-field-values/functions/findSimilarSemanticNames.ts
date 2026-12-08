@@ -1,5 +1,6 @@
 import { SemanticLayerError } from '../definitions/semanticFieldValue';
-import { semanticNameKey } from './normalizeSemanticName';
+import { cleanSemanticName, semanticNameKey } from './normalizeSemanticName';
+import { assertNotBuiltinFieldName } from './reservedSemanticNames';
 
 /** 比较时忽略空格、连字符、下划线与点：`to-do`、`to do`、`todo` 视为相近。 */
 function compactKey(name: string): string {
@@ -64,4 +65,32 @@ export function assertNewSemanticName(
       candidates: similar.map(item => ({ id: item.id, name: item.name })),
     });
   }
+}
+
+export function cleanNewSemanticPropertyName(candidate: string): string {
+  const name = cleanSemanticName(candidate);
+  if (name.includes('.')) {
+    throw new SemanticLayerError('reserved_name', '字段名不能含“.”：带点的名称留给插件声明的字段');
+  }
+  assertNotBuiltinFieldName(name);
+  return name;
+}
+
+export function findAvailableSemanticPropertyName(
+  candidates: readonly string[],
+  existing: readonly { readonly id: string; readonly name: string }[]
+): string | null {
+  for (const candidate of candidates) {
+    try {
+      const name = cleanNewSemanticPropertyName(candidate);
+      assertNewSemanticName('property', name, existing, false);
+      return name;
+    } catch (error) {
+      if (
+        !(error instanceof SemanticLayerError) ||
+        !['invalid_name', 'reserved_name', 'name_conflict', 'similar_name'].includes(error.code)
+      ) throw error;
+    }
+  }
+  return null;
 }

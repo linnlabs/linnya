@@ -35,6 +35,8 @@ export interface SemanticFieldPort {
   bindings(namespace: string): Readonly<Record<string, string>>;
   setBindings(namespace: string, roles: Readonly<Record<string, string>>): void;
   list(): readonly SemanticFieldDefinition[];
+  /** 按给定次序返回通过新建字段校验的第一个名称。只读取当前的命名范围。 */
+  findAvailableCreateName(candidates: readonly string[]): string | null;
   create(input: SemanticFieldCreate): SemanticFieldDefinition;
   rename(fieldId: string, name: string, allowSimilar?: boolean): SemanticFieldChange;
   remove(fieldId: string): SemanticFieldChange;

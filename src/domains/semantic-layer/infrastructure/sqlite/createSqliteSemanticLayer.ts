@@ -33,12 +33,13 @@ import {
 } from '../../definitions/semanticLayer';
 import {
   assertNewSemanticName,
+  cleanNewSemanticPropertyName,
+  findAvailableSemanticPropertyName,
   findSimilarSemanticNames,
   cleanSemanticName,
   semanticNameKey,
   editSemanticOptions,
   normalizeSemanticValue,
-  assertNotBuiltinFieldName,
   conformSemanticValue,
 } from '@app/schemas/semantic-field-values';
 import {
@@ -404,22 +405,22 @@ export function createSqliteSemanticLayer(
     db, now, newId, documents, tags, properties, resolveTag, resolveProperty, assertNewName: assertNewSemanticName,
   });
 
+  function newPropertyNameScope(tagId: string | null) {
+    // 旧字段可能按工作区名称使用。绑定标签不会改变其名称范围。
+    const local = tagId !== null && isDocumentRecordTag(db, tagId);
+    return { local, peers: propertyNamePeers(db, null, tagId, local) };
+  }
+
   function defineProperty(input: DefineSemanticPropertyInput, tagId: string | null = null): SemanticPropertyDefinition {
     return createWorkspaceWriteTransaction(db, (): SemanticPropertyDefinition => {
-      const name = cleanSemanticName(input.name);
-      // 带点的名称留给插件字段（`slides.pageCount`），用户和 Agent 新建的字段不能占用。
-      if (name.includes('.')) {
-        throw new SemanticLayerError('reserved_name', '字段名不能含“.”：带点的名称留给插件声明的字段');
-      }
-      assertNotBuiltinFieldName(name);
+      const name = cleanNewSemanticPropertyName(input.name);
       if (!SEMANTIC_VALUE_TYPES.includes(input.valueType)) {
         throw new SemanticLayerError('invalid_definition', `不支持的字段类型：${String(input.valueType)}`, {
           valueTypes: [...SEMANTIC_VALUE_TYPES],
         });
       }
-      // 只在创建时确定名称范围。旧字段可能被多个对象按工作区名称使用，绑定标签不会改变其名称键。
-      const local = tagId !== null && isDocumentRecordTag(db, tagId);
-      assertNewSemanticName('property', name, propertyNamePeers(db,null,tagId,local), input.allowSimilar === true);
+      const { local, peers } = newPropertyNameScope(tagId);
+      assertNewSemanticName('property', name, peers, input.allowSimilar === true);
       validateRelationTag(input.valueType,input.targetTagId,id => tags().some(tag => tag.id === id));
       const by = creator();
       const property: SemanticPropertyDefinition = {
@@ -539,6 +540,11 @@ export function createSqliteSemanticLayer(
     findSimilar(kind: 'tag' | 'property', name: string) {
       const existing = kind === 'tag' ? tags() : propertyNamePeers(db, null, null, false);
       return findSimilarSemanticNames(name, existing).map(item => ({ id: item.id, name: item.name }));
+    },
+
+    findAvailablePropertyName(tagId: string, candidates: readonly string[]) {
+      const { peers } = newPropertyNameScope(tagId);
+      return findAvailableSemanticPropertyName(candidates, peers);
     },
 
     defineProperty: (input: DefineSemanticPropertyInput) => defineProperty(input),

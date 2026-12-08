@@ -64,6 +64,20 @@ export function previewColumnType(
       .deferred()
   );
 }
+
+export function findAvailableColumnName(
+  db: PluginSqliteDatabasePort,
+  projectId: string,
+  containerId: string,
+  candidates: readonly string[]
+) {
+  return db.transaction(() => {
+    const layout = documentLayout(readStoredContent(db, containerId));
+    const tagId = tableTag(db, layout, undefined, 'new-column');
+    return createSemanticFieldPort(db, projectId, tagId).findAvailableCreateName(candidates);
+  }).deferred();
+}
+
 function mutate(
   db: PluginSqliteDatabasePort,
   projectId: string,

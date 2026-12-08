@@ -125,6 +125,7 @@ function handleSelectTriggerKeydownCapture(event: KeyboardEvent): void {
       <CustomSelect
         :model-value="imageCount"
         :options="imageCountOptions"
+        :trigger-aria-label="tGen('base.grid.generation.imageCountLabel')"
         :disabled="disabled"
         use-portal-to-body
         @update:model-value="emit('update:imageCount', $event)"

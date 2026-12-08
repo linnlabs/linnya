@@ -36,6 +36,9 @@ export function createSemanticFieldPort(db: Database.Database, projectId: string
       const byId = new Map(layer.listProperties().map(field => [field.id, field]));
       return fields.flatMap(f => byId.get(f.propertyId) ?? []).map(pluginField);
     }).deferred,
+    findAvailableCreateName: db.transaction((candidates: readonly string[]) =>
+      layer.findAvailablePropertyName(tag().id, candidates)
+    ).deferred,
     create: input => pluginField(layer.defineTagProperty(tagId, { ...input, valueType: requireSupportedFieldStorage(input.valueType) })),
     rename: createWorkspaceWriteTransaction(db, (fieldId, name, allowSimilar) =>
       apply({ op: 'rename_property', property: fieldId, name, allow_similar: allowSimilar })),

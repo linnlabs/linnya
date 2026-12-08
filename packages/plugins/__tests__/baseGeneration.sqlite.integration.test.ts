@@ -116,6 +116,47 @@ async function studio(execute: GenerationExecution) {
   };
 }
 
+it('suggests a valid generation column name and saves it without a second attempt', async ({ onTestFinished }) => {
+  const execute = vi.fn<GenerationExecution>(async () => {
+    throw new Error('建列不应启动生成');
+  });
+  const s = await studio(execute);
+  onTestFinished(s.close);
+  const input = s.field('标题', 'text');
+  const before = s.layout();
+  const { tableTagId } = before;
+  assert(tableTagId);
+  const fields = createSemanticFieldPort(s.db, s.projectId, tableTagId);
+  // 活动字段可属于该标签而未绑定到表布局，命名检查仍须包含它。
+  fields.create({ name: '生成图片', valueType: 'asset_refs' });
+  const candidates = ['标题 · 图片', '生成图片', '图 1'];
+  const name = z.string().parse(await s.invoke({ op: 'suggestColumnName', candidates }));
+
+  expect(name).toBe('图 1');
+  expect(fields.list()).toHaveLength(2);
+  expect(s.layout()).toEqual(before);
+  const saved = changeColumn(s.db, s.projectId, {
+    kind: 'create',
+    containerId: s.tableId,
+    viewId: null,
+    expectedLayoutRevision: before.revision,
+    type: 'image',
+    name,
+    generation: {
+      kind: 'image',
+      inputColumnIds: [input],
+      template: '{{1}}',
+      shape: { kind: 'aspect_ratio', aspectRatio: '1:1' },
+      count: 1,
+    },
+  });
+  expect(saved.ok).toBe(true);
+  expect(s.layout().columns).toEqual(expect.arrayContaining([
+    expect.objectContaining({ label: name, generation: expect.any(Object) }),
+  ]));
+  expect(execute).not.toHaveBeenCalled();
+});
+
 it('trials a row, confirms six rows, retries only the provider failure and regenerates only changed inputs', async ({
   onTestFinished,
 }) => {

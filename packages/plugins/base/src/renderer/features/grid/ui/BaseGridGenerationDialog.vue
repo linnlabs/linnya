@@ -24,6 +24,7 @@ import {
   defaultImageShapeForKind,
   defaultSampleLimitForKind,
   estimateGenerationScopeRows,
+  generationColumnNameCandidates,
   isValidPositiveImageSize,
   listReferenceEligibleColumns,
   type GenerationImageShape,
@@ -43,6 +44,7 @@ import {
   type GenerationPromptSegment,
 } from '../functions/gridGenerationPrompt';
 import type { ActiveGenerationBatch, ActiveGenerationDialog } from '../orchestration/useGridGeneration';
+import { useGridGenerationColumnName } from '../orchestration/useGridGenerationColumnName';
 import { useGridGenerationReferenceFields } from '../orchestration/useGridGenerationReferenceFields';
 import BaseGridGenerationImageFields from './BaseGridGenerationImageFields.vue';
 import BaseGridGenerationPromptEditor from './BaseGridGenerationPromptEditor.vue';
@@ -106,21 +108,25 @@ const validationError = ref<string | null>(null);
 const modelImageShapeKind = computed<GenerationImageShapeKind | null>(
   () => props.table.generationAvailability?.image?.shape ?? null
 );
+const createSource = computed(() =>
+  props.dialog?.mode === 'create' ? props.dialog.sourceColumn : null
+);
 
 watch(
-  () => props.dialog,
-  dlg => {
+  [
+    () => props.dialog?.mode,
+    () => props.dialog?.mode === 'create' ? props.dialog.sourceColumn.id : props.dialog?.column.id,
+    () => props.dialog?.mode === 'create' ? props.dialog.initialKind : undefined,
+  ],
+  () => {
+    // 进入新弹窗步骤才初始化草稿。提交状态和回执只更新提示及按钮状态。
+    const dlg = props.dialog;
     validationError.value = null;
     if (!dlg) return;
     if (dlg.mode === 'create') {
       kind.value = dlg.initialKind;
       nameTouched.value = false;
-      columnName.value = tGen(
-        dlg.initialKind === 'image'
-          ? 'base.grid.generation.defaultImageName'
-          : 'base.grid.generation.defaultTextName',
-        { column: dlg.sourceColumn.label }
-      );
+      columnName.value = '';
       inputColumnIds.value = [dlg.sourceColumn.id];
       promptSegments.value = [{ kind: 'column', columnId: dlg.sourceColumn.id }];
       imageShape.value = modelImageShapeKind.value
@@ -172,16 +178,13 @@ watch(modelImageShapeKind, nextShapeKind => {
   }
 });
 
-watch(kind, nextKind => {
-  if (props.dialog?.mode === 'create' && !nameTouched.value) {
-    columnName.value = tGen(
-      nextKind === 'image'
-        ? 'base.grid.generation.defaultImageName'
-        : 'base.grid.generation.defaultTextName',
-      { column: props.dialog.sourceColumn.label }
-    );
-  }
-});
+const { loading: nameLoading, error: nameError } = useGridGenerationColumnName(
+  () => props.table,
+  () => createSource.value && !nameTouched.value
+    ? generationColumnNameCandidates(kind.value, createSource.value.label, props.translate)
+    : null,
+  columnName
+);
 
 const kindTabs = computed(() => [
   { id: 'text', label: tGen('base.grid.generation.kindText') },
@@ -360,6 +363,7 @@ function buildValidatedSettings(): BaseGenerationSettings | null {
 }
 
 function handleCreateSubmit(): void {
+  if (nameLoading.value) return;
   const settings = buildValidatedSettings();
   if (!settings) return;
   emit('submitCreateAndSample', {
@@ -421,11 +425,12 @@ function handleRunRollout(): void {
           <span class="base-grid-gen__label">{{ tGen('base.grid.generation.columnNameLabel') }}</span>
           <CustomTextInput
             :model-value="columnName"
-            :placeholder="tGen('base.grid.generation.columnNamePlaceholder')"
+            :placeholder="tGen(nameLoading ? 'base.grid.generation.columnNameLoading' : 'base.grid.generation.columnNamePlaceholder')"
             :disabled="dialog.busy"
             data-generation-name-input="true"
             @update:model-value="onNameInput"
           />
+          <span v-if="nameError" class="base-grid__dialog-error" role="alert">{{ nameError }}</span>
         </label>
 
         <!-- 缺少模型配置时显示后端原因，由宿主打开模型设置。 -->
@@ -603,17 +608,17 @@ function handleRunRollout(): void {
         @open-model-settings="emit('openModelSettings', $event)"
       />
 
+    </div>
+
+    <template #footer>
       <p
-        v-if="validationError || (formattedDialogError && !unavailableModelReason)"
-        class="base-grid__dialog-error"
+        v-if="validationError || (formattedDialogError && dialog.errorReason !== unavailableModelReason)"
+        class="base-grid__dialog-error base-grid-gen__submit-error"
         role="alert"
         :data-linnya-tooltip="formattedDialogError?.tooltip"
       >
         {{ validationError ?? formattedDialogError?.text }}
       </p>
-    </div>
-
-    <template #footer>
       <div class="base-grid__dialog-footer">
         <BaseButton variant="secondary" size="sm" :disabled="dialog.busy" @click="emit('close')">
           {{
@@ -629,6 +634,7 @@ function handleRunRollout(): void {
             size="sm"
             :disabled="
               dialog.busy ||
+              nameLoading ||
               Boolean(unavailableModelReason) ||
               (kind === 'image' && !imageShape) ||
               referenceSelectionBlocked

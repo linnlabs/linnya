@@ -68,6 +68,11 @@ export const generationMessage = z.discriminatedUnion('op', [
     settings: settingsInputSchema,
   }),
   z.strictObject({ op: z.literal('listRecoverable'), ...table }),
+  z.strictObject({
+    op: z.literal('suggestColumnName'),
+    ...table,
+    candidates: z.array(z.string().min(1).max(300)).min(1).max(20),
+  }),
   z.strictObject({ op: z.literal('listReferenceImageFields'), ...target }),
   z.strictObject({ op: z.literal('submit'), ...target, viewId: id.optional(), scope }),
   z.strictObject({

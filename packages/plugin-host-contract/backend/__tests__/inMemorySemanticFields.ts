@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
-  assertEditedValueCanRevert, assertNewSemanticName, assertNotBuiltinFieldName, cleanSemanticName, editSemanticOptions, keepExistingOptions,
+  assertEditedValueCanRevert, assertNewSemanticName, assertNotBuiltinFieldName, cleanNewSemanticPropertyName,
+  cleanSemanticName, editSemanticOptions, findAvailableSemanticPropertyName, keepExistingOptions,
   scheduleSemanticValue, validateRoleBindings, validateRelationTag, normalizeSemanticValue, planSemanticTypeChange, requireSupportedFieldStorage, SemanticLayerError, translateSchemaChangeValue,
   type SemanticCreator, type SemanticPropertyDefinition, type SemanticValue, type SemanticValueType,
 } from '@app/schemas/semantic-field-values';
@@ -43,13 +44,15 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], owne
   const undone = new Set<string>();
   let revision = 0;
 
+  function namePeers(id: string | null, tagId: string) {
+    const local = localTags.has(tagId);
+    return Array.from(fields.values()).filter(f => !f.deleted && f.property.id !== id &&
+      (f.tagId === tagId || (!local && !localTags.has(f.tagId)))).map(f => f.property);
+  }
   function assertName(name: string, id: string, tagId: string, allowSimilar = false) {
     if (name.includes('.')) throw new SemanticLayerError('reserved_name', '字段名不能含点号');
     assertNotBuiltinFieldName(name);
-    const local = localTags.has(tagId);
-    const others = Array.from(fields.values()).filter(f => !f.deleted && f.property.id !== id &&
-      (f.tagId === tagId || (!local && !localTags.has(f.tagId)))).map(f => f.property);
-    assertNewSemanticName('property', name, others, allowSimilar);
+    assertNewSemanticName('property', name, namePeers(id, tagId), allowSimilar);
   }
   function valued(fieldId: string) {
     return Array.from(rows.read()).flatMap(row => {
@@ -112,11 +115,15 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], owne
         requireTag();
         return Array.from(fields.values()).filter(f => !f.deleted && f.tagId === tagId).map(f => definition(f.property));
       },
+      findAvailableCreateName(candidates) {
+        requireTag();
+        return findAvailableSemanticPropertyName(candidates, namePeers(null, tagId));
+      },
       create(input) {
         requireTag();
         const id = randomUUID();
-        const name = cleanSemanticName(input.name);
-        assertName(name, id, tagId, input.allowSimilar);
+        const name = cleanNewSemanticPropertyName(input.name);
+        assertNewSemanticName('property', name, namePeers(null, tagId), input.allowSimilar === true);
         const valueType = requireSupportedFieldStorage(input.valueType);
         validateRelationTag(valueType,input.targetTagId,id => byTag.has(id));
         const property = { id, name, valueType, createdBy:creator,...(input.targetTagId ? {targetTagId:input.targetTagId} : {}), ownerPluginId: null, createdAt: Date.now(),

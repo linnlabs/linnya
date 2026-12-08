@@ -4,6 +4,7 @@ import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { generationMessage } from '../../shared/features/generation/messages';
 import { basePluginMeta } from '../../shared/manifest/basePlugin';
 import { readLayout, requireBaseProject } from '../features/baseDocument/content';
+import { findAvailableColumnName } from '../features/columnManagement/manageColumns';
 import type { generationBatches } from '../features/generation/batches';
 import { configureGeneration, listReferenceImageFields } from '../features/generation/settings';
 import { readStale } from '../features/generation/selection';
@@ -23,6 +24,8 @@ export async function handleGeneration(
   const msg = generationMessage.parse(payload);
   const project = requireBaseProject(db, msg.containerId);
   if (msg.op === 'listRecoverable') return batches.listRecoverable(db, msg.containerId);
+  if (msg.op === 'suggestColumnName')
+    return findAvailableColumnName(db, project, msg.containerId, msg.candidates);
   if (msg.op === 'listReferenceImageFields') {
     const reference = readLayout(db, msg.containerId).columns.find(c => c.columnId === msg.columnId);
     return listReferenceImageFields(db, project, reference);

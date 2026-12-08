@@ -7,6 +7,8 @@ import {
   type BaseWindowRow,
 } from '@plugin/base/shared';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { formatGenerationMessage } from '../definitions/generationMessages';
+import type { GridTranslateFn } from '../definitions/gridMessages';
 
 export const GENERATION_DEFAULT_TEXT_SAMPLE = 5;
 export const GENERATION_DEFAULT_IMAGE_SAMPLE = 3;
@@ -19,6 +21,23 @@ export type GenerationKind = 'text' | 'image';
 export type GenerationRolloutScopeKind = 'empty' | 'selected' | 'all' | 'stale';
 export type GenerationImageShape = Extract<BaseGenerationSettings, { kind: 'image' }>['shape'];
 export type GenerationImageShapeKind = GenerationImageShape['kind'];
+
+export function generationColumnNameCandidates(
+  kind: GenerationKind,
+  column: string,
+  translate: GridTranslateFn
+): readonly string[] {
+  const image = kind === 'image';
+  const preferred = image ? 'base.grid.generation.defaultImageName' : 'base.grid.generation.defaultTextName';
+  const generated = image ? 'base.grid.generation.generatedImageName' : 'base.grid.generation.generatedTextName';
+  const numbered = image ? 'base.grid.generation.numberedImageName' : 'base.grid.generation.numberedTextName';
+  return [
+    formatGenerationMessage(translate, preferred, { column }),
+    formatGenerationMessage(translate, generated),
+    // 直接追加序号仍会包含原字段名，最后才使用较短的编号列名。
+    ...Array.from({ length: 12 }, (_, index) => formatGenerationMessage(translate, numbered, { number: index + 1 })),
+  ];
+}
 
 const POSITIVE_IMAGE_SIZE_RE = /^([1-9]\d*)x([1-9]\d*)$/u;
 

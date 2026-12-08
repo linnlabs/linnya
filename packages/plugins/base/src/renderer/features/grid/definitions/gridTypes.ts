@@ -91,6 +91,10 @@ export interface BaseGridTableSource {
     containerId: string,
     columnId: string
   ) => Promise<readonly ReferenceImageField[]>;
+  readonly suggestGenerationColumnName?: (
+    containerId: string,
+    candidates: readonly string[]
+  ) => Promise<string | null>;
   readonly listAssigneeCandidates?: (
     containerId: string
   ) => Promise<readonly BaseGridAssigneeCandidate[]>;
