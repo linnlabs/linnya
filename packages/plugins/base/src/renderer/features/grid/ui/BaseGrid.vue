@@ -40,6 +40,11 @@ import { useGridTasks } from '../orchestration/useGridTasks';
 import BaseGridFrozenLeftCell from './BaseGridFrozenLeftCell.vue';
 import BaseGridGroupRow from './BaseGridGroupRow.vue';
 import BaseGridHeader from './BaseGridHeader.vue';
+import BaseGridNewColumnPopover, {
+  type BaseGridAddColumnRequest,
+  type BaseGridNewColumnPlacement,
+  type BaseGridNewColumnSubmitPayload,
+} from './BaseGridNewColumnPopover.vue';
 import BaseGridOverlays from './BaseGridOverlays.vue';
 import BaseGridAddRowFooter from './BaseGridAddRowFooter.vue';
 import BaseGridBatchActionBar from './BaseGridBatchActionBar.vue';
@@ -56,11 +61,12 @@ const emit = defineEmits<{
   openModelSettings: [kind: GenerationKind];
   taskAction: [request: BaseGridTaskActionRequest];
   addRow: [];
-  addColumn: [];
+  addColumn: [request: BaseGridAddColumnRequest];
   importCsv: [];
   'update:order': [order: BaseViewOrder];
   'update:group': [group: BaseView['group']];
   'update:collapsedGroupKeys': [keys: readonly string[]];
+  'update:frozenColumnCount': [count: number];
   filterByColumn: [columnId: string];
 }>();
 
@@ -69,12 +75,15 @@ const props = withDefaults(
     table: BaseGridTableSource;
     columns?: readonly BaseGridColumn[];
     hiddenColumns?: readonly BaseGridColumn[];
+    frozenColumnCount?: number;
     groupColumnId?: string;
     groupDateUnit?: BaseGridDateGroupUnit;
     collapsedGroupKeys?: readonly string[];
     invalidReferences?: BaseView['invalidReferences'];
     editorRegistry?: GridCellEditorRegistry;
     rowHeight?: BaseGridRowHeight;
+    insertIndicator?: { readonly columnId: string; readonly side: 'left' | 'right' } | null;
+    addColumnActive?: boolean;
     prefetchEnabled?: boolean;
     clipboardWriter?: GridClipboardWriter;
     copyLimits?: GridCopyLimits;
@@ -91,12 +100,15 @@ const props = withDefaults(
   {
     columns: undefined,
     hiddenColumns: undefined,
+    frozenColumnCount: undefined,
     groupColumnId: undefined,
     groupDateUnit: undefined,
     collapsedGroupKeys: undefined,
     invalidReferences: undefined,
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     rowHeight: 36,
+    insertIndicator: null,
+    addColumnActive: false,
     prefetchEnabled: true,
     clipboardWriter: undefined,
     copyLimits: undefined,
@@ -116,7 +128,7 @@ const {
   viewportRef,
   resolvedColumns,
   columnSplit,
-  frozenLeftRegistration,
+  frozenLeftEntries,
   virtualColumns,
   horizontalMetrics,
   geometry,
@@ -200,6 +212,7 @@ const {
   table: computed(() => props.table),
   columns: computed(() => props.columns),
   hiddenColumns: computed(() => props.hiddenColumns ?? props.table.hiddenColumns),
+  frozenColumnCount: computed(() => props.frozenColumnCount),
   groupColumnId: computed(() => props.groupColumnId ?? props.table.groupColumnId),
   groupDateUnit: computed(() => props.groupDateUnit ?? props.table.groupDateUnit),
   collapsedGroupKeys: computed(() => props.collapsedGroupKeys),
@@ -646,6 +659,106 @@ function handleRowMenuAction(action: GridRowMenuActionId): void {
   }
 }
 
+const internalAddPopover = shallowRef<{
+  readonly anchorEl: HTMLElement;
+  readonly placement: BaseGridNewColumnPlacement | null;
+  readonly busy: boolean;
+  readonly error: string | null;
+  readonly similarName: string | null;
+} | null>(null);
+
+const effectiveInsertIndicator = computed(() => {
+  if (props.insertIndicator) return props.insertIndicator;
+  const placement = internalAddPopover.value?.placement;
+  return placement ? { columnId: placement.anchorColumnId, side: placement.side } : null;
+});
+
+const effectiveAddColumnActive = computed(
+  () =>
+    props.addColumnActive ||
+    Boolean(internalAddPopover.value && !internalAddPopover.value.placement)
+);
+
+function requestAddOrInsertColumn(request: BaseGridAddColumnRequest): void {
+  const hasHostListener = Boolean(currentInstance?.vnode.props?.onAddColumn);
+  if (hasHostListener) {
+    emit('addColumn', request);
+    return;
+  }
+  if (!columnMenu.hasColumnOperations.value) return;
+  if (
+    internalAddPopover.value &&
+    internalAddPopover.value.anchorEl === request.anchorEl &&
+    internalAddPopover.value.placement?.anchorColumnId === request.placement?.anchorColumnId &&
+    internalAddPopover.value.placement?.side === request.placement?.side
+  ) {
+    internalAddPopover.value = null;
+    return;
+  }
+  internalAddPopover.value = {
+    anchorEl: request.anchorEl,
+    placement: request.placement ?? null,
+    busy: false,
+    error: null,
+    similarName: null,
+  };
+}
+
+function handleHeaderAddColumn(anchorEl: HTMLElement): void {
+  requestAddOrInsertColumn({ anchorEl });
+}
+
+function closeInternalAddPopover(): void {
+  internalAddPopover.value = null;
+}
+
+async function submitInternalAddPopover(payload: BaseGridNewColumnSubmitPayload): Promise<void> {
+  const current = internalAddPopover.value;
+  const ops = props.table.source.columnOperations;
+  if (!current || !ops || current.busy) return;
+  internalAddPopover.value = { ...current, busy: true, error: null };
+  try {
+    const target = structureOps.currentLayoutTarget();
+    const receipt = await ops.apply({
+      kind: 'create',
+      containerId: props.table.containerId,
+      viewId: target.viewId,
+      expectedLayoutRevision: target.expectedLayoutRevision,
+      name: payload.name,
+      type: payload.type,
+      ...(payload.options ? { options: payload.options } : {}),
+      ...(payload.targetTableId === 'project:documents'
+        ? { targetDocuments: true }
+        : payload.targetTableId
+          ? { targetTableId: payload.targetTableId }
+          : {}),
+      ...(payload.placement ? { placement: payload.placement } : {}),
+      ...(payload.allowSimilar ? { allowSimilar: true } : {}),
+    });
+    if (!receipt.ok) {
+      internalAddPopover.value = {
+        ...current,
+        busy: false,
+        error: resolveGridText(props.translate, receipt.message),
+        similarName: receipt.code === 'similar_name' ? payload.name : null,
+      };
+      return;
+    }
+    structureOps.updateLayoutRevision(receipt.result.revision);
+    internalAddPopover.value = null;
+  } catch (error) {
+    internalAddPopover.value = {
+      ...current,
+      busy: false,
+      error:
+        error instanceof Error
+          ? resolveGridText(props.translate, error.message)
+          : tGrid('base.grid.column.operationsUnavailable'),
+      similarName: null,
+    };
+  }
+}
+
 function handleViewportScroll(): void {
   if (openRowMenu.value) openRowMenu.value = null;
   onViewportScroll();
@@ -664,6 +777,7 @@ defineExpose({
   <section
     class="base-grid"
     :data-row-height="props.rowHeight"
+    :data-multi-frozen="columnSplit.frozenLeftColumns.length > 1 ? 'true' : undefined"
     :data-clip-left="horizontalMetrics.hasLeftClip ? 'true' : 'false'"
     :data-clip-right="horizontalMetrics.hasRightClip ? 'true' : 'false'"
     :data-row-reorder-disabled="!rowReorderCheck.allowed ? 'true' : undefined"
@@ -721,14 +835,16 @@ defineExpose({
       <BaseGridHeader
         :resolved-columns="resolvedColumns"
         :column-split="columnSplit"
-        :frozen-left-registration="frozenLeftRegistration"
+        :frozen-left-entries="frozenLeftEntries"
         :virtual-columns="virtualColumns"
         :horizontal-metrics="horizontalMetrics"
         :column-drag="structureOps.columnDrag.value"
+        :insert-indicator="effectiveInsertIndicator"
         :can-resize-columns="canResizeColumns"
         :can-reorder-columns="canReorderColumns"
         :can-hide-columns="canHideColumns"
         :can-add-column="shouldShowAddColumn"
+        :add-column-active="effectiveAddColumnActive"
         :has-column-operations="columnMenu.hasColumnOperations.value"
         :has-generation-port="generation.hasGenerationPort.value"
         :has-task-port="tasks.hasTaskPort.value"
@@ -748,7 +864,7 @@ defineExpose({
         @reorder-start="structureOps.onColumnHeaderDragStart"
         @open-column-menu="columnMenu.openColumnMenu"
         @open-hidden-menu="columnMenu.openHiddenColumnsMenu"
-        @add-column="emit('addColumn')"
+        @add-column="handleHeaderAddColumn"
         @stop-generation="generation.stopBatch"
         @toggle-select-all-rows="rowSelection.toggleSelectAll"
       />
@@ -831,29 +947,67 @@ defineExpose({
           />
 
           <BaseGridFrozenLeftCell
-            v-if="columnSplit.frozenLeftColumn && frozenLeftRegistration"
+            v-for="frozenEntry in frozenLeftEntries"
+            :key="frozenEntry.column.id"
             :row-index="item.slot.index"
+            :col-index="frozenEntry.columnIndex"
+            :is-title-column="frozenEntry.isTitleColumn"
+            :is-last-frozen="frozenEntry.isLastFrozen"
             :record="item.record"
-            :column="columnSplit.frozenLeftColumn"
-            :registration="frozenLeftRegistration"
-            :width="columnSplit.frozenLeftWidth"
-            :sticky-left="columnSplit.rowNumberColumnWidth"
+            :column="frozenEntry.column"
+            :registration="frozenEntry.registration"
+            :width="frozenEntry.column.width"
+            :sticky-left="frozenEntry.stickyLeft"
             :row-height="props.rowHeight"
             :max-editor-height="maxEditorHeight"
             :open-upward="isEditorUpward(item.slot.physicalTop)"
             :table="props.table"
             :edit-session="editController.session.value"
-            :is-editing="isInlineEditingCell(item.record?.rowId, columnSplit.frozenLeftColumn.id)"
+            :is-editing="isInlineEditingCell(item.record?.rowId, frozenEntry.column.id)"
             :active-edit-error-message="activeEditErrorMessage"
-            :show-expand-button="shouldShowRowExpandButton(item.slot.index, item.record?.rowId)"
-            :is-active="isGridCellActive(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id)"
-            :is-selected="isGridCellSelected(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id, 0)"
+            :show-expand-button="
+              frozenEntry.isTitleColumn &&
+              shouldShowRowExpandButton(item.slot.index, item.record?.rowId)
+            "
+            :is-active="
+              isGridCellActive(item.slot.index, item.record?.rowId ?? null, frozenEntry.column.id)
+            "
+            :is-selected="
+              isGridCellSelected(
+                item.slot.index,
+                item.record?.rowId ?? null,
+                frozenEntry.column.id,
+                frozenEntry.columnIndex
+              )
+            "
             :is-row-checked="rowSelection.isChecked(item.record?.rowId)"
-            :is-fill-preview="isCellInFillPreview(item.slot.index, 0)"
-            :show-fill-handle="isFillHandleCell(item.slot.index, 0)"
-            :issue-message="getCellIssue(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id)?.message ?? null"
-            :plain-text="formatPlainCell(item.record, columnSplit.frozenLeftColumn, frozenLeftRegistration, '…')"
-            :is-rich-display="isRichCellDisplay(frozenLeftRegistration)"
+            :is-fill-preview="isCellInFillPreview(item.slot.index, frozenEntry.columnIndex)"
+            :is-image-drop-target="isCellImageDropTarget(item.slot.index, frozenEntry.column.id)"
+            :show-fill-handle="isFillHandleCell(item.slot.index, frozenEntry.columnIndex)"
+            :issue-message="
+              getCellIssue(item.slot.index, item.record?.rowId ?? null, frozenEntry.column.id)
+                ?.message ?? null
+            "
+            :plain-text="
+              formatPlainCell(
+                item.record,
+                frozenEntry.column,
+                frozenEntry.registration,
+                frozenEntry.isTitleColumn ? '…' : ''
+              )
+            "
+            :is-rich-display="isRichCellDisplay(frozenEntry.registration)"
+            :generation-badge="
+              getVisibleGenerationBadge(item.slot.index, frozenEntry.column, item.record)
+            "
+            :has-generation-port="generation.hasGenerationPort.value"
+            :is-generation-column-active="isGenerationColumnActive(frozenEntry.column.id)"
+            :is-hovered-or-active="isCellHoveredOrActive(item.slot.index, frozenEntry.column.id)"
+            :insert-indicator-side="
+              effectiveInsertIndicator?.columnId === frozenEntry.column.id
+                ? effectiveInsertIndicator.side
+                : null
+            "
             :translate="translate"
             @update:draft="editController.setDraft"
             @commit="handleEditorCommit"
@@ -863,6 +1017,9 @@ defineExpose({
             @blur-outside="handleEditorBlurOutside"
             @open-row-detail="handleOpenRowDetail"
             @fill-handle-mouse-down="onFillHandleMouseDown"
+            @retry-generation="(colId, rowId) => generation.retryFailed(colId, [rowId])"
+            @regenerate-cell="(colId, rowId) => generation.regenerateCell(colId, rowId)"
+            @open-model-settings="emit('openModelSettings', $event)"
           />
 
           <BaseGridVirtualTrack
@@ -890,6 +1047,7 @@ defineExpose({
             :get-visible-generation-badge="getVisibleGenerationBadge"
             :is-generation-column-active="isGenerationColumnActive"
             :is-cell-hovered-or-active="isCellHoveredOrActive"
+            :insert-indicator="effectiveInsertIndicator"
             @update:draft="editController.setDraft"
             @commit="handleEditorCommit"
             @cancel="handleEditorCancel"
@@ -996,6 +1154,20 @@ defineExpose({
       @select-row-menu-action="handleRowMenuAction"
       @close-batch-edit="closeBatchEditDialog"
       @submit-batch-edit="({ columnId, value }) => void batchSetCheckedColumnValues(columnId, value)"
+    />
+
+    <BaseGridNewColumnPopover
+      v-if="internalAddPopover"
+      :visible="true"
+      :anchor-el="internalAddPopover.anchorEl"
+      :placement="internalAddPopover.placement"
+      :busy="internalAddPopover.busy"
+      :error="internalAddPopover.error"
+      :similar-name="internalAddPopover.similarName"
+      :default-target-table-id="props.table.containerId"
+      :translate="translate"
+      @close="closeInternalAddPopover"
+      @submit="payload => void submitInternalAddPopover(payload)"
     />
   </section>
 </template>

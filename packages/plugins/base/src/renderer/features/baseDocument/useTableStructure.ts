@@ -1,27 +1,60 @@
-import { ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import {
   recordTableUndoStep,
-  type BaseGridCreateColumnSubmitPayload,
+  type BaseGridAddColumnRequest,
+  type BaseGridNewColumnPlacement,
+  type BaseGridNewColumnSubmitPayload,
   type BaseGridTableSource,
 } from '../grid';
+import type { BaseColumnChangeResult } from '../../../shared/definitions/columnOperations';
 import type { BaseCommandReceipt } from '../../../shared/definitions/view';
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
 import { appendTableRow, readRelationTables } from '../rowWindowTransport';
 
 export function useTableStructure(
   current: () => BaseGridTableSource,
-  translate: (key: string) => string
+  translate: (key: string) => string,
+  onColumnCreated?: (columnId: string) => void
 ) {
   const open = ref(false),
     busy = ref(false),
     error = ref('');
   const type = ref<BaseColumnTypeId>('text');
   const tables = ref<readonly { id: string; name: string }[]>([]);
-  function start() {
+  const anchorEl = shallowRef<HTMLElement | null>(null);
+  const placement = shallowRef<BaseGridNewColumnPlacement | null>(null);
+
+  const insertIndicator = computed(() =>
+    open.value && placement.value
+      ? { columnId: placement.value.anchorColumnId, side: placement.value.side }
+      : null
+  );
+  const addColumnActive = computed(() => open.value && !placement.value);
+
+  function close() {
+    open.value = false;
+    anchorEl.value = null;
+    placement.value = null;
+  }
+
+  function start(request?: BaseGridAddColumnRequest) {
+    const nextAnchor = request?.anchorEl ?? null;
+    const nextPlacement = request?.placement ?? null;
+    if (
+      open.value &&
+      anchorEl.value === nextAnchor &&
+      placement.value?.anchorColumnId === nextPlacement?.anchorColumnId &&
+      placement.value?.side === nextPlacement?.side
+    ) {
+      close();
+      return;
+    }
     type.value = 'text';
     error.value = '';
     similarName.value = undefined;
+    anchorEl.value = nextAnchor;
+    placement.value = nextPlacement;
     open.value = true;
   }
   watch(type, async (kind, _, onCleanup) => {
@@ -42,10 +75,10 @@ export function useTableStructure(
     }
   });
   const similarName = ref<string>();
-  async function submit(
-    operation: () => Promise<BaseCommandReceipt<unknown> | undefined>,
+  async function submit<T>(
+    operation: () => Promise<BaseCommandReceipt<T> | undefined>,
     name?: string
-  ) {
+  ): Promise<T | undefined> {
     if (busy.value) return;
     busy.value = true;
     error.value = '';
@@ -55,9 +88,11 @@ export function useTableStructure(
         similarName.value = result?.code === 'similar_name' ? name : undefined;
         throw new Error(result?.message ?? '当前表无法写入。');
       }
-      open.value = false;
+      close();
+      return result.result;
     } catch (e) {
       error.value = errorToString(e);
+      return;
     } finally {
       busy.value = false;
     }
@@ -74,10 +109,15 @@ export function useTableStructure(
       return receipt;
     });
   }
-  function addColumn(spec: BaseGridCreateColumnSubmitPayload) {
+  async function addColumn(spec: BaseGridNewColumnSubmitPayload) {
     const { source, containerId } = current();
     const layout = source.layoutTarget;
-    return submit(
+    const activePlacement =
+      spec.placement ??
+      (placement.value
+        ? { anchorColumnId: placement.value.anchorColumnId, side: placement.value.side }
+        : undefined);
+    const created = await submit<BaseColumnChangeResult>(
       async () =>
         layout &&
         source.columnOperations?.apply({
@@ -85,12 +125,16 @@ export function useTableStructure(
           ...(spec.targetTableId === 'project:documents'
             ? { targetTableId: undefined, targetDocuments: true }
             : {}),
+          ...(activePlacement ? { placement: activePlacement } : {}),
           containerId,
           ...layout,
           kind: 'create',
         }),
       spec.name
     );
+    if (created?.columnId) {
+      onColumnCreated?.(created.columnId);
+    }
   }
   return {
     open,
@@ -98,7 +142,12 @@ export function useTableStructure(
     error,
     type,
     tables,
+    anchorEl,
+    placement,
+    insertIndicator,
+    addColumnActive,
     start,
+    close,
     addColumn,
     addRow,
     similarName,

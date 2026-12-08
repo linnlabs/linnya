@@ -177,12 +177,22 @@ function getColumnDisplay(column: BaseGridColumn): {
     :data-statistics-loading="loading ? 'true' : undefined"
   >
     <div
-      v-if="columnSplit.frozenLeftColumn"
+      v-for="(frozenCol, frozenIdx) in columnSplit.frozenLeftColumns"
+      :key="frozenCol.id"
       class="base-grid__summary-cell base-grid__summary-cell--frozen-left"
-      :style="{ width: `${columnSplit.pinnedLeftWidth}px` }"
-      :data-summary-column-id="columnSplit.frozenLeftColumn.id"
+      :class="{
+        'base-grid__summary-cell--frozen-last':
+          frozenIdx === columnSplit.frozenLeftColumns.length - 1,
+        'base-grid__summary-cell--frozen-extra': frozenIdx > 0,
+        'base-grid__summary-cell--numeric': frozenIdx > 0 && frozenCol.type === 'number',
+      }"
+      :style="{
+        width: `${frozenIdx === 0 ? columnSplit.rowNumberColumnWidth + frozenCol.width : frozenCol.width}px`,
+      }"
+      :data-summary-column-id="frozenCol.id"
     >
       <span
+        v-if="frozenIdx === 0"
         class="base-grid__record-count"
         data-grid-record-count="true"
         :data-record-count="totalRecordCount"
@@ -192,30 +202,29 @@ function getColumnDisplay(column: BaseGridColumn): {
       <button
         v-if="hasStatisticsPort"
         type="button"
-        class="base-grid__summary-trigger base-grid__summary-trigger--compact"
+        class="base-grid__summary-trigger"
         :class="{
-          'base-grid__summary-trigger--active': Boolean(
-            selectedStatistics[columnSplit.frozenLeftColumn.id]
-          ),
+          'base-grid__summary-trigger--compact': frozenIdx === 0,
+          'base-grid__summary-trigger--active': Boolean(selectedStatistics[frozenCol.id]),
           'base-grid__summary-trigger--loading':
-            loading && Boolean(selectedStatistics[columnSplit.frozenLeftColumn.id]),
+            loading && Boolean(selectedStatistics[frozenCol.id]),
         }"
         :aria-label="
           tGrid('base.grid.statistics.columnTriggerAria', {
-            column: columnSplit.frozenLeftColumn.label,
+            column: frozenCol.label,
           })
         "
-        :aria-expanded="openMenu?.column.id === columnSplit.frozenLeftColumn.id"
-        :data-summary-column-trigger="columnSplit.frozenLeftColumn.id"
-        :data-summary-stat="selectedStatistics[columnSplit.frozenLeftColumn.id] ?? 'none'"
-        @click="toggleColumnMenu(columnSplit.frozenLeftColumn, $event)"
+        :aria-expanded="openMenu?.column.id === frozenCol.id"
+        :data-summary-column-trigger="frozenCol.id"
+        :data-summary-stat="selectedStatistics[frozenCol.id] ?? 'none'"
+        @click="toggleColumnMenu(frozenCol, $event)"
       >
-        <template v-if="getColumnDisplay(columnSplit.frozenLeftColumn).stat">
+        <template v-if="getColumnDisplay(frozenCol).stat">
           <span class="base-grid__summary-label">
-            {{ getColumnDisplay(columnSplit.frozenLeftColumn).label }}
+            {{ getColumnDisplay(frozenCol).label }}
           </span>
           <span class="base-grid__summary-value" data-summary-value="true">
-            {{ getColumnDisplay(columnSplit.frozenLeftColumn).valueText }}
+            {{ getColumnDisplay(frozenCol).valueText }}
           </span>
         </template>
         <span v-else class="base-grid__summary-placeholder">

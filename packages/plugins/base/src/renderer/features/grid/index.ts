@@ -192,6 +192,7 @@ export type {
 } from './functions/rowWindowCache';
 export {
   BASE_GRID_ACTION_COLUMN_WIDTH,
+  BASE_GRID_ROW_NUMBER_COLUMN_WIDTH,
   DEFAULT_COLUMN_FETCH_CHUNK_SIZE,
   DEFAULT_COLUMN_OVERSCAN,
   collectProjectedColumnIds,
@@ -200,6 +201,10 @@ export {
   computeScrollLeftToRevealColumn,
   splitGridColumns,
 } from './functions/columnLayout';
+export type {
+  FrozenColumnEntry,
+  VirtualColumnEntry,
+} from './orchestration/useGridColumnLayout';
 export type {
   HorizontalScrollMetrics,
   HorizontalScrollMetricsInput,
@@ -593,6 +598,12 @@ export { default as BaseGridColumnTypeIcon } from './ui/BaseGridColumnTypeIcon.v
 export { default as BaseGridColumnsPopover } from './ui/BaseGridColumnsPopover.vue';
 export { default as BaseGridCreateColumnDialog } from './ui/BaseGridCreateColumnDialog.vue';
 export type { BaseGridCreateColumnSubmitPayload } from './ui/BaseGridCreateColumnDialog.vue';
+export { default as BaseGridNewColumnPopover } from './ui/BaseGridNewColumnPopover.vue';
+export type {
+  BaseGridAddColumnRequest,
+  BaseGridNewColumnPlacement,
+  BaseGridNewColumnSubmitPayload,
+} from './ui/BaseGridNewColumnPopover.vue';
 export { default as BaseGridOptionListEditor } from './ui/BaseGridOptionListEditor.vue';
 export { default as BaseGridStructuredEditor } from './ui/editors/BaseGridStructuredEditor.vue';
 export { default as BaseGridFilterPopover } from './ui/BaseGridFilterPopover.vue';

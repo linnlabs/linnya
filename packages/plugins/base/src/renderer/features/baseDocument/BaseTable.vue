@@ -143,6 +143,24 @@ function saveCardFields(ids: readonly string[]) {
   if (props.view)
     emit('settings', { visibleColumns: cardFieldLayout(props.view, ids, allColumns.value[0]?.id) });
 }
+const pendingRevealColumnId = shallowRef<string | null>(null);
+watch(
+  [() => props.columns, pendingRevealColumnId],
+  ([cols, colId]) => {
+    if (!colId || !cols?.some(col => col.id === colId)) return;
+    if (grid.value?.revealColumnById(colId)) {
+      pendingRevealColumnId.value = null;
+    }
+  },
+  { flush: 'post' }
+);
+function onColumnCreated(columnId: string) {
+  pendingRevealColumnId.value = columnId;
+}
+function startEmptyAddColumn(event: MouseEvent) {
+  const anchorEl = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  structure.value?.start(anchorEl ? { anchorEl } : undefined);
+}
 const { find, closeFind } = useViewFind(
   activeView,
   () => grid.value?.getGroups(),
@@ -156,6 +174,7 @@ const { find, closeFind } = useViewFind(
     v-if="table?.source.columnOperations"
     :table="table"
     :translate="translate"
+    @column-created="onColumnCreated"
   />
   <BaseButton
     v-if="undoRemove && !grid?.getPendingColumnUndo()"
@@ -247,12 +266,16 @@ const { find, closeFind } = useViewFind(
         ref="grid"
         :key="groupWindowKey"
         :collapsed-group-keys="collapsedKeys"
+        :frozen-column-count="view?.frozenColumnCount"
+        :insert-indicator="structure?.insertIndicator ?? null"
+        :add-column-active="structure?.addColumnActive ?? false"
         @update:collapsed-group-keys="emit('settings', { collapsedGroupKeys: $event })"
+        @update:frozen-column-count="emit('settings', { frozenColumnCount: $event })"
         @update:group="saveGroup"
         @update:order="emit('settings', { order: $event })"
         @filter-by-column="toolbar?.openFilterForColumn($event)"
         :recoverable-generation-batches="batches"
-        @add-column="structure?.start()"
+        @add-column="structure?.start($event)"
         @add-row="structure?.addRow()"
         @import-csv="emit('importCsv')"
         @open-model-settings="emit('openModelSettings')"
@@ -287,7 +310,7 @@ const { find, closeFind } = useViewFind(
       <IconButton
         v-if="table?.source.columnOperations"
         :label="sharedComponentMessage('shared.dataGrid.addColumn')"
-        @click="structure?.start()"
+        @click="startEmptyAddColumn"
         ><AddIcon
       /></IconButton>
     </div>

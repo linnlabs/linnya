@@ -4,10 +4,12 @@ import { createApp, defineComponent, h, shallowRef } from 'vue';
 import {
   BASE_GRID_DEFAULT_COLUMN_WIDTH,
   BaseGrid,
-  BaseGridCreateColumnDialog,
+  BaseGridNewColumnPopover,
   BaseGridViewToolbar,
+  type BaseGridAddColumnRequest,
   type BaseGridColumn,
-  type BaseGridCreateColumnSubmitPayload,
+  type BaseGridNewColumnPlacement,
+  type BaseGridNewColumnSubmitPayload,
   type BaseGridRowHeight,
   type BaseGridTableSource,
   type GridClipboardPayload,
@@ -53,6 +55,10 @@ document.documentElement.dataset.linnyaUiTheme = parseTheme(params.get('theme'))
 installDevHostBlockColors();
 
 const rowHeightRef = shallowRef<BaseGridRowHeight>(parseRowHeight(params.get('rowHeight')));
+const rawFrozenCols = Number(params.get('frozenCols'));
+const frozenColumnCountRef = shallowRef<number | undefined>(
+  Number.isInteger(rawFrozenCols) && rawFrozenCols >= 1 ? rawFrozenCols : undefined
+);
 const prefetchEnabled = params.get('prefetch') !== '0';
 const readonlyColumnId = params.get('readonlyCol');
 const stalePreviewOnce = params.get('stalePreviewOnce') === '1';
@@ -129,8 +135,15 @@ const fixture = createDevGridFixture({
         ...(change.options ? { options: change.options } : {}),
         ...(change.targetTableId ? { targetTableId: change.targetTableId } : {}),
       };
-      allColumnsRef.value = [...allColumnsRef.value, created];
-      columnsRef.value = [...columnsRef.value, created];
+      const insertAt = (list: readonly BaseGridColumn[]) => {
+        if (!change.placement) return [...list, created];
+        const idx = list.findIndex(col => col.id === change.placement!.anchorColumnId);
+        if (idx < 0) return [...list, created];
+        const pos = idx + (change.placement.side === 'right' ? 1 : 0);
+        return [...list.slice(0, pos), created, ...list.slice(pos)];
+      };
+      allColumnsRef.value = insertAt(allColumnsRef.value);
+      columnsRef.value = insertAt(columnsRef.value);
     } else if (change.kind === 'rename') {
       const applyRename = (list: readonly BaseGridColumn[]) =>
         list.map(col => (col.id === change.columnId ? { ...col, label: change.name } : col));
@@ -554,11 +567,13 @@ const DevGridApp = defineComponent({
     };
 
     const createColOpenRef = shallowRef(false);
+    const createColAnchorRef = shallowRef<HTMLElement | null>(null);
+    const createColPlacementRef = shallowRef<BaseGridNewColumnPlacement | null>(null);
     const createColBusyRef = shallowRef(false);
     const createColErrorRef = shallowRef<string | null>(null);
     const toolbarRef = shallowRef<InstanceType<typeof BaseGridViewToolbar> | null>(null);
 
-    const handleCreateColumnSubmit = async (payload: BaseGridCreateColumnSubmitPayload) => {
+    const handleCreateColumnSubmit = async (payload: BaseGridNewColumnSubmitPayload) => {
       const ops = tableRef.value.source.columnOperations;
       if (!ops || createColBusyRef.value) return;
       createColBusyRef.value = true;
@@ -568,6 +583,14 @@ const DevGridApp = defineComponent({
           viewId: null,
           expectedLayoutRevision: 1,
         };
+        const placement =
+          payload.placement ??
+          (createColPlacementRef.value
+            ? {
+                anchorColumnId: createColPlacementRef.value.anchorColumnId,
+                side: createColPlacementRef.value.side,
+              }
+            : undefined);
         const receipt = await ops.apply({
           kind: 'create',
           containerId: tableRef.value.containerId,
@@ -576,6 +599,7 @@ const DevGridApp = defineComponent({
           type: payload.type,
           ...(payload.options ? { options: payload.options } : {}),
           ...(payload.targetTableId ? { targetTableId: payload.targetTableId } : {}),
+          ...(placement ? { placement } : {}),
           ...(payload.allowSimilar ? { allowSimilar: true } : {}),
         });
         if (!receipt.ok) {
@@ -583,6 +607,8 @@ const DevGridApp = defineComponent({
           return;
         }
         createColOpenRef.value = false;
+        createColAnchorRef.value = null;
+        createColPlacementRef.value = null;
       } finally {
         createColBusyRef.value = false;
       }
@@ -594,6 +620,15 @@ const DevGridApp = defineComponent({
         table: tableRef.value,
         columns: columnsRef.value,
         hiddenColumns: hiddenColumnsRef.value,
+        frozenColumnCount: frozenColumnCountRef.value,
+        insertIndicator:
+          createColOpenRef.value && createColPlacementRef.value
+            ? {
+                columnId: createColPlacementRef.value.anchorColumnId,
+                side: createColPlacementRef.value.side,
+              }
+            : null,
+        addColumnActive: createColOpenRef.value && !createColPlacementRef.value,
         activeDetailRowId: openDetailRowIdRef.value,
         groupColumnId: groupRef.value?.columnId,
         groupDateUnit: groupRef.value?.dateUnit,
@@ -606,6 +641,9 @@ const DevGridApp = defineComponent({
         showAddColumn: Boolean(tableRef.value.source.columnOperations),
         recoverableGenerationBatches: r8Enhanced?.recoverableBatches?.value,
         onOpenRowDetail: handleOpenDetail,
+        'onUpdate:frozenColumnCount': (nextCount: number) => {
+          frozenColumnCountRef.value = nextCount;
+        },
         'onUpdate:order': (nextOrder: BaseViewOrder) => {
           tableRef.value = { ...tableRef.value, sorts: nextOrder.sorts };
         },
@@ -623,13 +661,15 @@ const DevGridApp = defineComponent({
         onAddRow: () => {
           void gridRef.value?.insertRowBelowActive();
         },
-        onAddColumn: () => {
-          if (r8Flags.withAi) {
+        onAddColumn: (request: BaseGridAddColumnRequest) => {
+          if (r8Flags.withAi && !request.placement) {
             const first = columnsRef.value[0];
             if (first) gridRef.value?.openGenerationCreateDialog?.(first, 'text');
             return;
           }
           createColErrorRef.value = null;
+          createColAnchorRef.value = request.anchorEl;
+          createColPlacementRef.value = request.placement ?? null;
           createColOpenRef.value = true;
         },
       });
@@ -802,16 +842,20 @@ const DevGridApp = defineComponent({
               ]
             : []),
           splitBodyNode(),
-          h(BaseGridCreateColumnDialog, {
+          h(BaseGridNewColumnPopover, {
             visible: createColOpenRef.value,
+            anchorEl: createColAnchorRef.value,
+            placement: createColPlacementRef.value,
             busy: createColBusyRef.value,
             error: createColErrorRef.value,
             relationTables: [{ id: tableRef.value.containerId, name: '当前开发表' }],
             defaultTargetTableId: tableRef.value.containerId,
             onClose: () => {
               createColOpenRef.value = false;
+              createColAnchorRef.value = null;
+              createColPlacementRef.value = null;
             },
-            onSubmit: (payload: BaseGridCreateColumnSubmitPayload) => {
+            onSubmit: (payload: BaseGridNewColumnSubmitPayload) => {
               void handleCreateColumnSubmit(payload);
             },
           }),

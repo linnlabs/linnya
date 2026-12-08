@@ -85,6 +85,7 @@ export interface GridRuntimeOptions {
   readonly table: Ref<BaseGridTableSource>;
   readonly columns: Ref<readonly BaseGridColumn[] | undefined>;
   readonly hiddenColumns?: Ref<readonly BaseGridColumn[] | undefined>;
+  readonly frozenColumnCount?: Ref<number | undefined>;
   readonly groupColumnId?: Ref<string | undefined>;
   readonly groupDateUnit?: Ref<BaseGridDateGroupUnit | undefined>;
   readonly collapsedGroupKeys?: Ref<readonly string[] | undefined>;
@@ -135,6 +136,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   const columnLayout = useGridColumnLayout({
     table: options.table,
     columns: options.columns,
+    frozenColumnCount: options.frozenColumnCount,
     editorRegistry: options.editorRegistry,
     viewportRef,
     viewportWidth,
@@ -1381,10 +1383,18 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     grouping.isGrouped.value ? !grouping.loadingGroups.value : windowController.countLoaded.value
   );
 
+  function revealColumnById(columnId: string): boolean {
+    const colIndex = columnLayout.columnIndexById.value.get(columnId);
+    if (colIndex === undefined) return false;
+    viewportScroll.revealCell(null, colIndex);
+    return true;
+  }
+
   return {
     viewportRef,
     resolvedColumns: columnLayout.resolvedColumns,
     columnSplit: columnLayout.columnSplit,
+    frozenLeftEntries: columnLayout.frozenLeftEntries,
     frozenLeftRegistration: columnLayout.frozenLeftRegistration,
     virtualColumns: columnLayout.virtualColumns,
     horizontalMetrics: columnLayout.horizontalMetrics,
@@ -1471,7 +1481,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       getScrollMetrics: viewportScroll.getScrollMetrics,
       getHorizontalMetrics: () => columnLayout.horizontalMetrics.value,
       getMountedColumnCount: () =>
-        (columnLayout.columnSplit.value.frozenLeftColumn ? 1 : 0) +
+        columnLayout.columnSplit.value.frozenLeftColumns.length +
         columnLayout.virtualColumns.value.length +
         (columnLayout.columnSplit.value.addColumnWidth > 0 ? 1 : 0) +
         (columnLayout.columnSplit.value.taskColumnWidth > 0 ? 1 : 0),
@@ -1552,6 +1562,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       scrollToFraction: viewportScroll.scrollToFraction,
       scrollToRow: selectionAndKeyboard.scrollToRow,
       scrollToHorizontalFraction: viewportScroll.scrollToHorizontalFraction,
+      revealColumnById,
       stepRow: selectionAndKeyboard.stepRow,
       writeCellValue,
     },

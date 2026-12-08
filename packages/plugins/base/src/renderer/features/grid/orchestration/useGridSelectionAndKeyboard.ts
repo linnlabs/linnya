@@ -107,7 +107,9 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     if (!active) return false;
     const { renderFirst, renderLast } = options.rowWindow.value;
     if (active.rowIndex < renderFirst || active.rowIndex > renderLast) return false;
-    if (options.columnSplit.value.frozenLeftColumn?.id === active.columnId) return true;
+    if (options.columnSplit.value.frozenLeftColumns.some(col => col.id === active.columnId)) {
+      return true;
+    }
     return options.virtualColumnIds.value.includes(active.columnId);
   });
 

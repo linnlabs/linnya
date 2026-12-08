@@ -138,6 +138,7 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
         columnIndex,
         columns: options.resolvedColumns.value,
         frozenLeftWidth: options.columnSplit.value.pinnedLeftWidth,
+        frozenColumnCount: options.columnSplit.value.frozenLeftColumns.length,
         actionColumnWidth: options.columnSplit.value.isActionColumnSticky
           ? options.columnSplit.value.actionColumnWidth
           : 0,

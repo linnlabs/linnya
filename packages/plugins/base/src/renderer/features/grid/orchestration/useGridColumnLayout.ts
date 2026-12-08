@@ -21,6 +21,16 @@ import {
   type HorizontalScrollMetrics,
 } from '../functions/columnLayout';
 
+export interface FrozenColumnEntry {
+  readonly column: BaseGridColumn;
+  readonly registration: GridCellEditorRegistration;
+  readonly columnIndex: number;
+  readonly stickyLeft: number;
+  readonly isTitleColumn: boolean;
+  readonly isLastFrozen: boolean;
+  readonly readonly: boolean;
+}
+
 export interface VirtualColumnEntry {
   readonly virtual: VirtualItem;
   readonly column: BaseGridColumn;
@@ -33,6 +43,7 @@ export interface VirtualColumnEntry {
 export interface GridColumnLayoutOptions {
   readonly table: Ref<BaseGridTableSource>;
   readonly columns: Ref<readonly BaseGridColumn[] | undefined>;
+  readonly frozenColumnCount?: Ref<number | undefined>;
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly viewportRef: ShallowRef<HTMLDivElement | null>;
   readonly viewportWidth: ShallowRef<number>;
@@ -92,7 +103,9 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
       resolvedColumns.value,
       BASE_GRID_ACTION_COLUMN_WIDTH,
       hasTaskPort ? BASE_GRID_TASK_ACTION_COLUMN_WIDTH : 0,
-      false
+      false,
+      undefined,
+      options.frozenColumnCount?.value
     );
   });
 
@@ -116,14 +129,30 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
     );
   }
 
-  const frozenLeftRegistration = computed<GridCellEditorRegistration | null>(() => {
-    const column = columnSplit.value.frozenLeftColumn;
-    if (!column) return null;
-    return getColumnRegistration(column);
+  const frozenLeftEntries = computed<readonly FrozenColumnEntry[]>(() => {
+    const split = columnSplit.value;
+    const count = split.frozenLeftColumns.length;
+    return split.frozenLeftColumns.map((column, index) => {
+      const registration = getColumnRegistration(column);
+      return {
+        column,
+        registration,
+        columnIndex: index,
+        stickyLeft: split.frozenLeftOffsets[index] ?? split.rowNumberColumnWidth,
+        isTitleColumn: index === 0,
+        isLastFrozen: index === count - 1,
+        readonly: !registration.editable || Boolean(column.readonly),
+      };
+    });
   });
+
+  const frozenLeftRegistration = computed<GridCellEditorRegistration | null>(
+    () => frozenLeftEntries.value[0]?.registration ?? null
+  );
 
   const virtualColumns = computed<readonly VirtualColumnEntry[]>(() => {
     const split = columnSplit.value;
+    const frozenCount = split.frozenLeftColumns.length;
     return columnVirtualizer.value.getVirtualItems().map(item => {
       const column = split.scrollableColumns[item.index];
       const registration = getColumnRegistration(column);
@@ -131,16 +160,18 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
         virtual: item,
         column,
         registration,
-        columnIndex: item.index + 1,
+        columnIndex: item.index + frozenCount,
         offsetInTrack: item.start - split.pinnedLeftWidth,
         readonly: !registration.editable || Boolean(column.readonly),
       };
     });
   });
 
-  // 列宽拖动、列拖序或隐藏列会改变每列的宽度和起始偏移，必须通知水平虚拟器立即重测。
-  const columnLayoutSignature = computed(() =>
-    resolvedColumns.value.map(col => `${col.id}:${col.width}`).join('|')
+  // 列宽拖动、列拖序、隐藏列或冻结列数变化会改变每列的宽度和起始偏移，必须通知水平虚拟器立即重测。
+  const columnLayoutSignature = computed(
+    () =>
+      `${columnSplit.value.frozenLeftColumns.length}#` +
+      resolvedColumns.value.map(col => `${col.id}:${col.width}`).join('|')
   );
   watch(columnLayoutSignature, () => {
     columnVirtualizer.value.measure();
@@ -163,19 +194,19 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
     if (virtualIndices.length === 0 && split.scrollableColumns.length > 0) {
       const fallbackCount = Math.min(split.scrollableColumns.length, 10);
       return collectProjectedColumnIds(
-        split.frozenLeftColumn,
+        split.frozenLeftColumns,
         split.scrollableColumns,
         Array.from({ length: fallbackCount }, (_, index) => index)
       );
     }
-    return collectProjectedColumnIds(split.frozenLeftColumn, split.scrollableColumns, virtualIndices);
+    return collectProjectedColumnIds(split.frozenLeftColumns, split.scrollableColumns, virtualIndices);
   });
 
   const projectedColumnSignature = computed(() => projectedColumnIds.value.join('\u0000'));
 
   const visibleColumnIds = computed<readonly string[]>(() =>
     collectVisibleColumnIds(
-      columnSplit.value.frozenLeftColumn,
+      columnSplit.value.frozenLeftColumns,
       columnSplit.value.scrollableColumns,
       columnSplit.value.pinnedLeftWidth,
       columnSplit.value.isActionColumnSticky ? columnSplit.value.actionColumnWidth : 0,
@@ -194,6 +225,7 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
     columnById,
     allColumnIds,
     columnSplit,
+    frozenLeftEntries,
     frozenLeftRegistration,
     virtualColumns,
     horizontalMetrics,

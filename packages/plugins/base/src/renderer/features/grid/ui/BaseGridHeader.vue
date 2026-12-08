@@ -2,7 +2,6 @@
 import { CustomCheckbox, IconButton } from '@linnya/renderer-ui';
 import { AddIcon, EyeIcon, LoadingIcon, MoreIcon, StopCircleIcon } from '@linnya/renderer-ui/icons';
 import { shallowRef } from 'vue';
-import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
 import {
   formatGenerationMessage,
   type GenerationMessageKey,
@@ -16,7 +15,7 @@ import {
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import type { HorizontalScrollMetrics, SplitGridColumnsResult } from '../functions/columnLayout';
-import type { VirtualColumnEntry } from '../orchestration/useGridColumnLayout';
+import type { FrozenColumnEntry, VirtualColumnEntry } from '../orchestration/useGridColumnLayout';
 import type { GenerationHeaderState } from '../orchestration/useGridGeneration';
 import type { ColumnDragState } from '../orchestration/useGridStructureOps';
 import BaseGridColumnTypeIcon from './BaseGridColumnTypeIcon.vue';
@@ -25,14 +24,16 @@ const props = withDefaults(
   defineProps<{
     resolvedColumns: readonly BaseGridColumn[];
     columnSplit: SplitGridColumnsResult;
-    frozenLeftRegistration: GridCellEditorRegistration | null;
+    frozenLeftEntries: readonly FrozenColumnEntry[];
     virtualColumns: readonly VirtualColumnEntry[];
     horizontalMetrics: HorizontalScrollMetrics;
     columnDrag: ColumnDragState | null;
+    insertIndicator?: { readonly columnId: string; readonly side: 'left' | 'right' } | null;
     canResizeColumns: boolean;
     canReorderColumns: boolean;
     canHideColumns: boolean;
     canAddColumn?: boolean;
+    addColumnActive?: boolean;
     hasColumnOperations?: boolean;
     hasColumnQueryActions?: boolean;
     hasGenerationPort?: boolean;
@@ -50,7 +51,9 @@ const props = withDefaults(
     translate?: GridTranslateFn;
   }>(),
   {
+    insertIndicator: null,
     canAddColumn: false,
+    addColumnActive: false,
     hasColumnOperations: false,
     hasColumnQueryActions: true,
     hasGenerationPort: false,
@@ -85,7 +88,7 @@ const emit = defineEmits<{
   reorderStart: [columnId: string, event: MouseEvent];
   openColumnMenu: [columnId: string, anchorEl: HTMLElement];
   openHiddenMenu: [anchorEl: HTMLElement];
-  addColumn: [];
+  addColumn: [anchorEl: HTMLElement];
   stopGeneration: [columnId: string];
   toggleSelectAllRows: [];
 }>();
@@ -149,6 +152,18 @@ function onHiddenMenuButtonClick(event: MouseEvent): void {
   }
 }
 
+function onAddColumnClick(event: MouseEvent): void {
+  const trigger = event.currentTarget;
+  if (trigger instanceof HTMLElement) {
+    emit('addColumn', trigger);
+  }
+}
+
+function insertIndicatorSide(columnId: string): 'left' | 'right' | undefined {
+  if (!props.insertIndicator || props.insertIndicator.columnId !== columnId) return undefined;
+  return props.insertIndicator.side;
+}
+
 function onHeaderContextMenu(event: MouseEvent): void {
   const target = event.target;
   if (!(target instanceof Element)) return;
@@ -186,7 +201,7 @@ function onHeaderMouseDown(event: MouseEvent): void {
 
   if (!props.canReorderColumns) return;
   const headerCell = target.closest<HTMLElement>(
-    '.base-grid__header-cell--virtual[data-column-id]'
+    '.base-grid__header-cell--draggable[data-column-id]'
   );
   if (headerCell && headerCell.dataset.columnId) {
     emit('reorderStart', headerCell.dataset.columnId, event);
@@ -260,38 +275,130 @@ function onHeaderDoubleClick(event: MouseEvent): void {
       </div>
 
       <div
-        v-if="columnSplit.frozenLeftColumn && frozenLeftRegistration"
+        v-for="entry in frozenLeftEntries"
+        :key="entry.column.id"
         class="base-grid__header-cell base-grid__header-cell--frozen-left"
         :class="{
-          'base-grid__header-cell--numeric': frozenLeftRegistration.numeric,
+          'base-grid__header-cell--frozen-last': entry.isLastFrozen,
+          'base-grid__header-cell--numeric': entry.registration.numeric,
+          'base-grid__header-cell--draggable': canReorderColumns && !entry.isTitleColumn,
+          'base-grid__header-cell--dragging': columnDrag?.draggedColumnId === entry.column.id,
         }"
         role="columnheader"
-        aria-colindex="1"
-        :data-column-id="columnSplit.frozenLeftColumn.id"
-        :data-drop-side="dropIndicatorSide(columnDrag, columnSplit.frozenLeftColumn.id)"
+        :aria-colindex="entry.columnIndex + 1"
+        :data-column-id="entry.column.id"
+        data-frozen="true"
+        :data-frozen-last="entry.isLastFrozen ? 'true' : undefined"
+        :data-drop-side="dropIndicatorSide(columnDrag, entry.column.id)"
+        :data-insert-side="insertIndicatorSide(entry.column.id)"
         :style="{
-          width: `${columnSplit.frozenLeftWidth}px`,
-          left: `${columnSplit.rowNumberColumnWidth}px`,
+          width: `${entry.column.width}px`,
+          left: `${entry.stickyLeft}px`,
         }"
       >
         <BaseGridColumnTypeIcon
-          :type="columnSplit.frozenLeftColumn.type"
+          :type="entry.column.type"
           class="base-grid__header-type-icon"
         />
-        <span class="base-grid__header-label">{{ columnSplit.frozenLeftColumn.label }}</span>
+        <span class="base-grid__header-label">{{ entry.column.label }}</span>
         <span
-          v-if="shouldShowMenuTrigger(columnSplit.frozenLeftColumn.id, true)"
+          v-if="!entry.isTitleColumn && hasVisibleGenState(entry.column)"
+          class="base-grid-gen__header-meta"
+          :data-generation-header="entry.column.id"
+        >
+          <template v-if="resolveGenState(entry.column)?.isRunning">
+            <span
+              class="base-grid-gen__header-pill"
+              data-generation-header-progress="true"
+              :data-generation-header-stopping="
+                resolveGenState(entry.column)?.isStopping ? 'true' : undefined
+              "
+              :data-linnya-tooltip="
+                resolveGenState(entry.column)?.isStopping
+                  ? tGen('base.grid.generation.barStopping', {
+                      count: resolveGenState(entry.column)?.inFlightCount ?? 0,
+                    })
+                  : undefined
+              "
+            >
+              <LoadingIcon class="base-grid-gen__cell-spinner" aria-hidden="true" />
+              {{
+                tGen('base.grid.generation.headerProgress', {
+                  done: resolveGenState(entry.column)?.completed ?? 0,
+                  total: resolveGenState(entry.column)?.total ?? 0,
+                })
+              }}
+            </span>
+            <IconButton
+              v-if="!resolveGenState(entry.column)?.isStopping"
+              size="xs"
+              variant="ghost"
+              :label="tGen('base.grid.generation.headerStopAria', { column: entry.column.label })"
+              data-col-action="gen-stop"
+              :data-generation-header-stop="entry.column.id"
+              @click.stop="emit('stopGeneration', entry.column.id)"
+            >
+              <StopCircleIcon />
+            </IconButton>
+          </template>
+          <span
+            v-else-if="(resolveGenState(entry.column)?.failedCount ?? 0) > 0"
+            class="base-grid-gen__header-pill base-grid-gen__header-pill--error"
+            :aria-label="
+              tGen('base.grid.generation.headerFailedAria', {
+                column: entry.column.label,
+                count: resolveGenState(entry.column)?.failedCount ?? 0,
+              })
+            "
+            :data-linnya-tooltip="
+              tGen('base.grid.generation.headerFailedAria', {
+                column: entry.column.label,
+                count: resolveGenState(entry.column)?.failedCount ?? 0,
+              })
+            "
+            data-generation-header-failed="true"
+          >
+            {{
+              tGen('base.grid.generation.headerFailed', {
+                count: resolveGenState(entry.column)?.failedCount ?? 0,
+              })
+            }}
+          </span>
+          <span
+            v-else-if="(resolveGenState(entry.column)?.staleCount ?? 0) > 0"
+            class="base-grid-gen__header-pill base-grid-gen__header-pill--warn"
+            :aria-label="
+              tGen('base.grid.generation.headerStaleAria', {
+                column: entry.column.label,
+                count: resolveGenState(entry.column)?.staleCount ?? 0,
+              })
+            "
+            :data-linnya-tooltip="
+              tGen('base.grid.generation.headerStaleAria', {
+                column: entry.column.label,
+                count: resolveGenState(entry.column)?.staleCount ?? 0,
+              })
+            "
+            data-generation-header-stale="true"
+          >
+            {{
+              tGen('base.grid.generation.headerStale', {
+                count: resolveGenState(entry.column)?.staleCount ?? 0,
+              })
+            }}
+          </span>
+        </span>
+        <span
+          v-if="shouldShowMenuTrigger(entry.column.id, entry.isTitleColumn)"
           class="base-grid__header-actions"
         >
           <IconButton
             size="xs"
             variant="ghost"
-            :label="
-              tGrid('base.grid.column.menuAria', { column: columnSplit.frozenLeftColumn.label })
-            "
+            :label="tGrid('base.grid.column.menuAria', { column: entry.column.label })"
             data-col-action="menu"
-            :data-column-id="columnSplit.frozenLeftColumn.id"
-            @click.stop="onMenuButtonClick(columnSplit.frozenLeftColumn.id, $event)"
+            :data-column-id="entry.column.id"
+            @click.stop="onMenuButtonClick(entry.column.id, $event)"
           >
             <MoreIcon />
           </IconButton>
@@ -300,12 +407,10 @@ function onHeaderDoubleClick(event: MouseEvent): void {
           v-if="canResizeColumns"
           class="base-grid__col-resize-handle"
           data-col-resize-handle="true"
-          :data-column-id="columnSplit.frozenLeftColumn.id"
+          :data-column-id="entry.column.id"
           role="separator"
           aria-orientation="vertical"
-          :aria-label="
-            tGrid('base.grid.column.resizeAria', { column: columnSplit.frozenLeftColumn.label })
-          "
+          :aria-label="tGrid('base.grid.column.resizeAria', { column: entry.column.label })"
         />
       </div>
 
@@ -326,6 +431,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
           :aria-colindex="entry.columnIndex + 1"
           :data-column-id="entry.column.id"
           :data-drop-side="dropIndicatorSide(columnDrag, entry.column.id)"
+          :data-insert-side="insertIndicatorSide(entry.column.id)"
           :style="{
             width: `${entry.virtual.size}px`,
             transform: `translateX(${entry.offsetInTrack}px)`,
@@ -473,9 +579,10 @@ function onHeaderDoubleClick(event: MouseEvent): void {
           v-if="canAddColumn"
           size="xs"
           variant="ghost"
+          :active="addColumnActive"
           :label="tGrid('base.grid.column.addAria')"
           data-col-action="add-column"
-          @click.stop="emit('addColumn')"
+          @click.stop="onAddColumnClick"
         >
           <AddIcon />
         </IconButton>

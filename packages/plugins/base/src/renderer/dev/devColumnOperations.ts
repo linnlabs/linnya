@@ -4,6 +4,7 @@ import type {
   BaseColumnMutation,
   BaseColumnOperations,
   BaseColumnOption,
+  BaseColumnPlacement,
   BaseColumnPreview,
   BaseColumnTypeId,
 } from '@plugin/base/shared';
@@ -16,6 +17,7 @@ export type DevColumnChangeEvent =
       readonly type: BaseColumnTypeId;
       readonly options?: readonly BaseColumnOption[];
       readonly targetTableId?: string;
+      readonly placement?: BaseColumnPlacement;
     }
   | { readonly kind: 'rename'; readonly columnId: string; readonly name: string }
   | { readonly kind: 'remove'; readonly columnId: string }
@@ -160,6 +162,7 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
           type: request.type,
           ...(assignedOptions ? { options: assignedOptions } : {}),
           ...(request.targetTableId ? { targetTableId: request.targetTableId } : {}),
+          ...(request.placement ? { placement: request.placement } : {}),
         });
         return { ok: true, result: { columnId, revision, changeId: null } };
       }

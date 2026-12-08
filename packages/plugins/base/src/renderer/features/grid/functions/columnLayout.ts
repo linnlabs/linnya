@@ -11,13 +11,18 @@ export const DEFAULT_COLUMN_FETCH_CHUNK_SIZE = 8;
 const HORIZONTAL_CLIP_EPSILON_PX = 0.5;
 
 export interface SplitGridColumnsResult {
+  /** 兼容单列冻结调用方的首列引用（等同 frozenLeftColumns[0] ?? null）。 */
   readonly frozenLeftColumn: BaseGridColumn | null;
+  /** 从左数固定在左侧的可见数据列（至少 1 列，空表为空数组）。 */
+  readonly frozenLeftColumns: readonly BaseGridColumn[];
+  /** 每条冻结数据列相对于视口左沿的 sticky left 偏移（含行号列宽）。 */
+  readonly frozenLeftOffsets: readonly number[];
   readonly scrollableColumns: readonly BaseGridColumn[];
   /** 最左侧独立行号列宽（空表时为 0）。 */
   readonly rowNumberColumnWidth: number;
-  /** 冻结标题列宽度。 */
+  /** 左侧全部冻结数据列宽度之和。 */
   readonly frozenLeftWidth: number;
-  /** 左侧固定区总宽（行号列 + 冻结标题列）。 */
+  /** 左侧固定区总宽（行号列 + 全部冻结数据列）。 */
   readonly pinnedLeftWidth: number;
   readonly scrollableTotalWidth: number;
   /** 紧跟最后一个数据列之后的窄「＋」列宽。 */
@@ -54,6 +59,7 @@ export interface RevealColumnScrollInput {
   readonly columnIndex: number;
   readonly columns: readonly BaseGridColumn[];
   readonly frozenLeftWidth: number;
+  readonly frozenColumnCount?: number;
   readonly actionColumnWidth: number;
   readonly viewportWidth: number;
   readonly currentScrollLeft: number;
@@ -65,11 +71,14 @@ export function splitGridColumns(
   addColumnWidth: number = BASE_GRID_ACTION_COLUMN_WIDTH,
   taskColumnWidth = 0,
   isActionColumnSticky = false,
-  rowNumberColumnWidth: number = BASE_GRID_ROW_NUMBER_COLUMN_WIDTH
+  rowNumberColumnWidth: number = BASE_GRID_ROW_NUMBER_COLUMN_WIDTH,
+  frozenColumnCount?: number
 ): SplitGridColumnsResult {
   if (columns.length === 0) {
     return {
       frozenLeftColumn: null,
+      frozenLeftColumns: [],
+      frozenLeftOffsets: [],
       scrollableColumns: [],
       rowNumberColumnWidth: 0,
       frozenLeftWidth: 0,
@@ -82,23 +91,41 @@ export function splitGridColumns(
     };
   }
 
-  const frozenLeftColumn = columns[0];
-  const scrollableColumns = columns.slice(1);
+  const normalizedRowNumberWidth = Math.max(0, rowNumberColumnWidth);
+  const rawFrozen =
+    typeof frozenColumnCount === 'number' && Number.isFinite(frozenColumnCount)
+      ? Math.floor(frozenColumnCount)
+      : 1;
+  const resolvedFrozenCount = clamp(rawFrozen, 1, columns.length);
+  const frozenLeftColumns = columns.slice(0, resolvedFrozenCount);
+  const frozenLeftColumn = frozenLeftColumns[0] ?? null;
+  const scrollableColumns = columns.slice(resolvedFrozenCount);
+
+  const frozenLeftOffsets: number[] = [];
+  let stickyOffset = normalizedRowNumberWidth;
+  let frozenLeftWidth = 0;
+  for (const column of frozenLeftColumns) {
+    frozenLeftOffsets.push(stickyOffset);
+    stickyOffset += column.width;
+    frozenLeftWidth += column.width;
+  }
+
   let scrollableTotalWidth = 0;
   for (const column of scrollableColumns) {
     scrollableTotalWidth += column.width;
   }
 
-  const normalizedRowNumberWidth = Math.max(0, rowNumberColumnWidth);
   const normalizedAddWidth = Math.max(0, addColumnWidth);
   const normalizedTaskWidth = Math.max(0, taskColumnWidth);
 
   return {
     frozenLeftColumn,
+    frozenLeftColumns,
+    frozenLeftOffsets,
     scrollableColumns,
     rowNumberColumnWidth: normalizedRowNumberWidth,
-    frozenLeftWidth: frozenLeftColumn.width,
-    pinnedLeftWidth: normalizedRowNumberWidth + frozenLeftColumn.width,
+    frozenLeftWidth,
+    pinnedLeftWidth: normalizedRowNumberWidth + frozenLeftWidth,
     scrollableTotalWidth,
     addColumnWidth: normalizedAddWidth,
     taskColumnWidth: normalizedTaskWidth,
@@ -130,20 +157,32 @@ export function computeHorizontalScrollMetrics(
   };
 }
 
+function pushFrozenColumnIds(
+  target: string[],
+  frozenLeft: BaseGridColumn | readonly BaseGridColumn[] | null
+): void {
+  if (!frozenLeft) return;
+  if (Array.isArray(frozenLeft)) {
+    for (const column of frozenLeft) {
+      target.push(column.id);
+    }
+    return;
+  }
+  target.push((frozenLeft as BaseGridColumn).id);
+}
+
 /**
- * 汇总当前需要向数据源请求的列集合（冻结首列 + 按列块对齐的滚动列范围）。
+ * 汇总当前需要向数据源请求的列集合（全部左侧冻结列 + 按列块对齐的滚动列范围）。
  * 按 8 列分块对齐后，宽表横滚不会每移 1 列就发一次碎请求，同时仍远小于整行百列传输。
  */
 export function collectProjectedColumnIds(
-  frozenLeftColumn: BaseGridColumn | null,
+  frozenLeft: BaseGridColumn | readonly BaseGridColumn[] | null,
   scrollableColumns: readonly BaseGridColumn[],
   virtualScrollableIndices: readonly number[],
   chunkSize: number = DEFAULT_COLUMN_FETCH_CHUNK_SIZE
 ): readonly string[] {
   const result: string[] = [];
-  if (frozenLeftColumn) {
-    result.push(frozenLeftColumn.id);
-  }
+  pushFrozenColumnIds(result, frozenLeft);
   if (scrollableColumns.length === 0 || virtualScrollableIndices.length === 0) {
     return result;
   }
@@ -172,7 +211,7 @@ export function collectProjectedColumnIds(
  * 计算当前真正在可视区可见的数据列 ID（不含屏外缓冲列），供数据就绪判断使用。
  */
 export function collectVisibleColumnIds(
-  frozenLeftColumn: BaseGridColumn | null,
+  frozenLeft: BaseGridColumn | readonly BaseGridColumn[] | null,
   scrollableColumns: readonly BaseGridColumn[],
   frozenLeftWidth: number,
   stickyRightWidth: number,
@@ -180,9 +219,7 @@ export function collectVisibleColumnIds(
   scrollLeft: number
 ): readonly string[] {
   const result: string[] = [];
-  if (frozenLeftColumn) {
-    result.push(frozenLeftColumn.id);
-  }
+  pushFrozenColumnIds(result, frozenLeft);
   if (scrollableColumns.length === 0 || viewportWidth <= 0) {
     return result;
   }
@@ -206,25 +243,34 @@ export function collectVisibleColumnIds(
 
 /**
  * 计算把指定数据列滚入可视区所需的 scrollLeft。
- * 冻结首列（索引 0）始终可见，无需横向滚动。
+ * 左侧冻结列（0 .. frozenColumnCount - 1）始终可见，无需横向滚动。
  */
 export function computeScrollLeftToRevealColumn(input: RevealColumnScrollInput): number {
   const {
     columnIndex,
     columns,
     frozenLeftWidth,
+    frozenColumnCount,
     actionColumnWidth,
     viewportWidth,
     currentScrollLeft,
     maxScrollLeft,
   } = input;
 
-  if (columnIndex <= 0 || columnIndex >= columns.length || maxScrollLeft <= 0) {
+  const frozenCount = clamp(
+    typeof frozenColumnCount === 'number' && Number.isFinite(frozenColumnCount)
+      ? Math.floor(frozenColumnCount)
+      : 1,
+    1,
+    Math.max(1, columns.length)
+  );
+
+  if (columnIndex < frozenCount || columnIndex >= columns.length || maxScrollLeft <= 0) {
     return clamp(currentScrollLeft, 0, maxScrollLeft);
   }
 
   let offsetInScrollable = 0;
-  for (let i = 1; i < columnIndex; i += 1) {
+  for (let i = frozenCount; i < columnIndex; i += 1) {
     offsetInScrollable += columns[i].width;
   }
   const targetWidth = columns[columnIndex].width;

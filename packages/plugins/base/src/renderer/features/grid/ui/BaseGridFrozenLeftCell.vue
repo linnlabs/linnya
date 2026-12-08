@@ -10,12 +10,17 @@ import {
   type GridEditCommitReason,
   type GridEditSession,
 } from '../functions/cellEditors';
+import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
 import BaseGridCellDisplay from './BaseGridCellDisplay.vue';
 import BaseGridCellEditor from './BaseGridCellEditor.vue';
 import BaseGridCellSourceBadge from './BaseGridCellSourceBadge.vue';
+import BaseGridGenerationCellBadge from './BaseGridGenerationCellBadge.vue';
 
 const props = defineProps<{
   rowIndex: number;
+  colIndex: number;
+  isTitleColumn: boolean;
+  isLastFrozen: boolean;
   record: BaseWindowRow | undefined;
   column: BaseGridColumn;
   registration: GridCellEditorRegistration;
@@ -33,10 +38,16 @@ const props = defineProps<{
   isSelected: boolean;
   isRowChecked?: boolean;
   isFillPreview: boolean;
+  isImageDropTarget?: boolean;
   showFillHandle: boolean;
   issueMessage: string | null;
   plainText: string;
   isRichDisplay: boolean;
+  generationBadge?: GenerationCellState | null;
+  hasGenerationPort?: boolean;
+  isGenerationColumnActive?: boolean;
+  isHoveredOrActive?: boolean;
+  insertIndicatorSide?: 'left' | 'right' | null;
   translate: GridTranslateFn;
 }>();
 
@@ -49,6 +60,9 @@ const emit = defineEmits<{
   blurOutside: [event: FocusEvent];
   openRowDetail: [rowIndex: number, rowId: string];
   fillHandleMouseDown: [event: MouseEvent];
+  retryGeneration: [columnId: string, rowId: string];
+  regenerateCell: [columnId: string, rowId: string];
+  openModelSettings: [kind: GenerationKind];
 }>();
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
@@ -60,22 +74,27 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   <div
     class="base-grid__cell base-grid__cell--frozen-left"
     :class="{
+      'base-grid__cell--frozen-last': isLastFrozen,
       'base-grid__cell--numeric': registration.numeric,
       'base-grid__cell--pending': !record,
       'base-grid__cell--editing': isEditing,
       'base-grid__cell--row-checked': Boolean(isRowChecked),
     }"
     role="gridcell"
-    aria-colindex="1"
+    :aria-colindex="colIndex + 1"
     :tabindex="isActive ? 0 : -1"
     :aria-selected="isSelected ? 'true' : 'false'"
     :aria-readonly="!registration.editable || column.readonly ? 'true' : undefined"
     :data-row-index="rowIndex"
     :data-row-id="record?.rowId"
     :data-column-id="column.id"
+    data-frozen="true"
+    :data-frozen-last="isLastFrozen ? 'true' : undefined"
+    :data-insert-side="insertIndicatorSide ?? undefined"
     :data-active="isActive ? 'true' : undefined"
     :data-selected="isSelected ? 'true' : undefined"
     :data-fill-preview="isFillPreview ? 'true' : undefined"
+    :data-image-drop-active="isImageDropTarget ? 'true' : undefined"
     :data-issue="issueMessage ? 'true' : undefined"
     :data-text-single-line="
       column.type === 'text' && (column.settings?.multiline ?? column.multiline) === false
@@ -128,13 +147,24 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
       {{ plainText }}
     </span>
     <template v-else>{{ plainText }}</template>
+    <BaseGridGenerationCellBadge
+      v-if="generationBadge && record"
+      :state="generationBadge"
+      :can-regenerate="Boolean(hasGenerationPort)"
+      :retry-disabled="Boolean(isGenerationColumnActive)"
+      :show-hover-action="Boolean(isHoveredOrActive)"
+      :translate="translate"
+      @retry="emit('retryGeneration', column.id, record.rowId)"
+      @regenerate="emit('regenerateCell', column.id, record.rowId)"
+      @open-model-settings="emit('openModelSettings', $event)"
+    />
     <BaseGridCellSourceBadge
-      v-if="!isEditing && !column.generation && record?.sources?.[column.id]?.kind === 'run'"
+      v-else-if="!isEditing && !column.generation && record?.sources?.[column.id]?.kind === 'run'"
       :source="record.sources[column.id]"
       :translate="translate"
     />
     <span
-      v-if="showExpandButton && record"
+      v-if="isTitleColumn && showExpandButton && record"
       class="base-grid__row-expand"
       @mousedown.stop
       @dblclick.stop

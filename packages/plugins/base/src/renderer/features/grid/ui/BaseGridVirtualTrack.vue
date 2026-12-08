@@ -59,6 +59,7 @@ const props = defineProps<{
   ) => GenerationCellState | null;
   isGenerationColumnActive?: (columnId: string) => boolean;
   isCellHoveredOrActive: (rowIndex: number, columnId: string) => boolean;
+  insertIndicator?: { readonly columnId: string; readonly side: 'left' | 'right' } | null;
 }>();
 
 const emit = defineEmits<{
@@ -113,6 +114,9 @@ const emit = defineEmits<{
       :data-row-index="props.rowIndex"
       :data-row-id="props.record?.rowId"
       :data-column-id="entry.column.id"
+      :data-insert-side="
+        props.insertIndicator?.columnId === entry.column.id ? props.insertIndicator.side : undefined
+      "
       :data-active="
         props.isGridCellActive(props.rowIndex, props.record?.rowId ?? null, entry.column.id)
           ? 'true'

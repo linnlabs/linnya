@@ -187,4 +187,95 @@ describe('columnLayout', () => {
     );
     expect(visibleWithoutSticky).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5']);
   });
+
+  it('supports freezing multiple leading columns, computes cumulative sticky offsets, and skips scrolling for frozen columns', () => {
+    const columns = makeColumns(12);
+    const split = splitGridColumns(
+      columns,
+      BASE_GRID_ACTION_COLUMN_WIDTH,
+      0,
+      false,
+      BASE_GRID_ROW_NUMBER_COLUMN_WIDTH,
+      3
+    );
+    expect(split.frozenLeftColumns.map(c => c.id)).toEqual(['c0', 'c1', 'c2']);
+    expect(split.frozenLeftColumn?.id).toBe('c0');
+    expect(split.frozenLeftOffsets).toEqual([
+      BASE_GRID_ROW_NUMBER_COLUMN_WIDTH,
+      BASE_GRID_ROW_NUMBER_COLUMN_WIDTH + 180,
+      BASE_GRID_ROW_NUMBER_COLUMN_WIDTH + 180 + 140,
+    ]);
+    expect(split.frozenLeftWidth).toBe(180 + 140 + 140);
+    expect(split.pinnedLeftWidth).toBe(BASE_GRID_ROW_NUMBER_COLUMN_WIDTH + 460);
+    expect(split.scrollableColumns.map(c => c.id)).toEqual([
+      'c3',
+      'c4',
+      'c5',
+      'c6',
+      'c7',
+      'c8',
+      'c9',
+      'c10',
+      'c11',
+    ]);
+
+    // 冻结数超出列总数时钳制到总列数
+    const clamped = splitGridColumns(columns, BASE_GRID_ACTION_COLUMN_WIDTH, 0, false, 40, 99);
+    expect(clamped.frozenLeftColumns).toHaveLength(12);
+    expect(clamped.scrollableColumns).toHaveLength(0);
+
+    // 列投影和可见列都包含全部冻结列
+    const projected = collectProjectedColumnIds(
+      split.frozenLeftColumns,
+      split.scrollableColumns,
+      [0, 1],
+      4
+    );
+    expect(projected).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6']);
+
+    const visible = collectVisibleColumnIds(
+      split.frozenLeftColumns,
+      split.scrollableColumns,
+      split.pinnedLeftWidth,
+      0,
+      780,
+      0
+    );
+    // 可视滚动宽 = 780 - 500 = 280px -> c3, c4
+    expect(visible).toEqual(['c0', 'c1', 'c2', 'c3', 'c4']);
+
+    const metrics = computeHorizontalScrollMetrics({
+      frozenLeftWidth: split.pinnedLeftWidth,
+      scrollableTotalWidth: split.scrollableTotalWidth,
+      actionColumnWidth: split.actionColumnWidth,
+      viewportWidth: 800,
+      scrollLeft: 0,
+    });
+    // 冻结区内的第 2、3 列（索引 1、2）无需横向滚动
+    expect(
+      computeScrollLeftToRevealColumn({
+        columnIndex: 2,
+        columns,
+        frozenLeftWidth: split.pinnedLeftWidth,
+        frozenColumnCount: 3,
+        actionColumnWidth: 0,
+        viewportWidth: 800,
+        currentScrollLeft: 260,
+        maxScrollLeft: metrics.maxScrollLeft,
+      })
+    ).toBe(260);
+    // 第 4 列（索引 3，滚动区首列）滚回左沿对齐 0
+    expect(
+      computeScrollLeftToRevealColumn({
+        columnIndex: 3,
+        columns,
+        frozenLeftWidth: split.pinnedLeftWidth,
+        frozenColumnCount: 3,
+        actionColumnWidth: 0,
+        viewportWidth: 800,
+        currentScrollLeft: 260,
+        maxScrollLeft: metrics.maxScrollLeft,
+      })
+    ).toBe(0);
+  });
 });
