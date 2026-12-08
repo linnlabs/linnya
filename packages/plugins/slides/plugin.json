@@ -1,6 +1,6 @@
 {
   "id": "slides",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "name": "Slides",
   "description": "用 AI 规划、生成、编辑和检查演示文稿，并让 agents 沿源码协作。",
   "developer": "Linnya",
@@ -10,6 +10,11 @@
     "Slides 作为独立 runtime 插件分发、升级和卸载，主应用只保留通用平台能力。"
   ],
   "releaseNotes": [
+    {
+      "version": "1.2.2",
+      "title": "提前准备首个演示画面",
+      "description": "项目中有演示文稿时，在空闲时初始化绘图舞台，缩短第一次点击到可见画面的等待。"
+    },
     {
       "version": "1.2.1",
       "title": "加快首次打开演示文稿",
@@ -93,7 +98,7 @@
   ],
   "compat": {
     "minApp": "0.0.38",
-    "rendererUi": "^3.26.0"
+    "rendererUi": "^3.30.0"
   },
   "ownedTables": [
     "presentation_documents",

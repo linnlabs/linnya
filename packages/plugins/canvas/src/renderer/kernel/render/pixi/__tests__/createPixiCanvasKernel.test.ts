@@ -47,10 +47,15 @@ vi.mock('../readCanvasGpuMode', () => ({
 }));
 vi.mock('../PixiCanvasKernel', () => ({
   PixiCanvasKernel: class {
-    constructor(app: unknown) {
+    constructor(
+      private readonly app: Application, _options: unknown, _initial: unknown,
+      private readonly handBack: (app: Application) => void,
+    ) {
       if (state.constructFailure) throw state.constructFailure;
       state.received.push(app);
     }
+
+    destroy() { this.handBack(this.app); }
   },
 }));
 
@@ -72,7 +77,7 @@ const options = (width = 10, height = 10) => ({
 });
 
 it('离开项目释放未使用的预热应用；打开与预热重叠时只建一个上下文，接管后取消不误销毁', async () => {
-  // 首开标记是每个 renderer 会话自己的状态，独立载入一次模块模拟新进程。
+  // 独立载入一次模块模拟新窗口的停放槽与在用内核。
   vi.resetModules();
   const { createPixiCanvasKernel: open, prepareCanvasApplication: prepare } = await import('../createPixiCanvasKernel');
   const left = new AbortController();
@@ -89,6 +94,42 @@ it('离开项目释放未使用的预热应用；打开与预热重叠时只建�
   expect(state.init).toHaveBeenCalledTimes(2);
   expect(state.received).toHaveLength(1);
   expect(state.destroy).toHaveBeenCalledOnce();
+});
+
+it('切文档复用已用过的应用；离开项目清槽，回到项目能预热和接管新的应用', async () => {
+  vi.resetModules();
+  const { createPixiCanvasKernel: open, prepareCanvasApplication: prepare } = await import('../createPixiCanvasKernel');
+  const { setCanvasSurfaceRetention: retain } = await import('../../../canvasSurfaceRetention');
+  const { hasParkedCanvasApplication: parked } = await import('../parkedCanvasApplication');
+  const project = new AbortController();
+
+  const first = await open(options());
+  await prepare(project.signal);
+  expect(state.created).toBe(1);
+  first.destroy();
+  const second = await open(options());
+  expect(state.received[1]).toBe(state.received[0]);
+  second.destroy();
+  retain(false);
+  expect(parked()).toBe(false);
+  expect(state.destroy).toHaveBeenCalledOnce();
+
+  retain(true);
+  await prepare(new AbortController().signal);
+  expect(parked()).toBe(true);
+  const third = await open(options());
+  expect(state.created).toBe(2);
+  expect(state.received[2]).not.toBe(state.received[0]);
+  const history = await open(options());
+  expect(state.received[3]).not.toBe(state.received[2]);
+  // 主画布和历史预览各自持有正在使用的应用，停用只在各自关闭时回收。
+  retain(false);
+  expect(state.destroy).toHaveBeenCalledOnce();
+  third.destroy();
+  expect(state.destroy).toHaveBeenCalledTimes(2);
+  history.destroy();
+  expect(state.destroy).toHaveBeenCalledTimes(3);
+  expect(parked()).toBe(false);
 });
 
 it('kernel 构造抛错时销毁已初始化的 Pixi app 并保留原异常', async () => {

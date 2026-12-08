@@ -1,4 +1,5 @@
 import { onScopeDispose, type Ref } from 'vue';
+import { beginProjectFileNavigation } from '@/app/layout/orchestration/projectFileNavigationIntent';
 import {
   resolveDocumentTypeByNodeType,
 } from '@/app/plugins/registry';
@@ -162,6 +163,11 @@ export function useSidebarFileTreeOpen(options: UseWorkspaceSidebarFileOpenOptio
     const isCtrlOrCmd = (isMac && event.metaKey) || (!isMac && event.ctrlKey);
     const isPlainOpenClick = !event.shiftKey && !isCtrlOrCmd;
     const isKnownNonDocumentNode = nonDocumentNodeTypes.has(node.type);
+    const navigation = beginProjectFileNavigation();
+    if (navigation.ready && isPlainOpenClick && !isKnownNonDocumentNode) {
+      await navigation.ready;
+      if (!navigation.isCurrent()) return;
+    }
     const documentAvailability = resolveDocumentTypeByNodeType(
       node.type,
       options.enabledPluginsStore.enabledPluginIds,
