@@ -45,6 +45,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
 .base-grid__dialog-field {

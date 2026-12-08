@@ -244,7 +244,7 @@ function handleSubmit(): void {
       </p>
 
       <label class="base-grid__dialog-field">
-        <span class="base-grid__dialog-label">
+        <span class="base-grid__dialog-field-label">
           {{ tGrid('base.grid.batch.editColumnLabel') }}
         </span>
         <CustomSelect
@@ -259,7 +259,7 @@ function handleSubmit(): void {
 
       <div v-if="activeColumn" class="base-grid__dialog-field">
         <div class="base-grid__batch-edit-value-head">
-          <span class="base-grid__dialog-label">
+          <span class="base-grid__dialog-field-label">
             {{ tGrid('base.grid.batch.editValueLabel') }}
           </span>
           <CustomCheckbox

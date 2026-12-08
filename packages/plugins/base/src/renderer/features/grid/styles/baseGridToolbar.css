@@ -11,6 +11,8 @@
   border-bottom: var(--border-width-hairline) solid var(--color-border-light);
   background-color: var(--color-bg-default);
   font-family: var(--font-family-default);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   container-type: inline-size;
   container-name: base-grid-toolbar;
 }

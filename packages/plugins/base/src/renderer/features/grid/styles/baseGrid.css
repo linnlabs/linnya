@@ -938,8 +938,8 @@
   border-top: var(--border-width-hairline) solid var(--color-border-light);
   background-color: var(--color-bg-subtle);
   color: var(--color-text-secondary);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
 }

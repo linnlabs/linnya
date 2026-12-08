@@ -351,6 +351,9 @@
   max-width: min(340px, calc(100vw - var(--space-4)));
   max-height: min(480px, calc(100vh - var(--space-4)));
   overflow: auto;
+  font-family: var(--font-family-default);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
 .base-grid__floating-editor-inner {
