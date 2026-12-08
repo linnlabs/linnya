@@ -14,6 +14,10 @@ export interface BaseColumnFormat {
   readonly prefix?: string;
   readonly suffix?: string;
 }
+export interface BaseColumnPlacement {
+  readonly anchorColumnId: string;
+  readonly side: 'left' | 'right';
+}
 export interface BaseColumnTarget {
   readonly containerId: string;
   readonly columnId: string;
@@ -40,6 +44,7 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
       /** 普通文档按当前项目检索，不要求具备特定表的记录标签。 */
       readonly targetDocuments?: true;
       readonly viewId: string | null;
+      readonly placement?: BaseColumnPlacement;
       readonly type: BaseColumnTypeId;
       /** 界面可把生成设置和结果字段一次建好。 */
       readonly generation?: BaseGenerationSettings;

@@ -5,6 +5,7 @@ import { checkSettings } from '../generation/settings';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import { columnReceipt } from './receipt';
 import { tableTag } from './tableTag';
+import { placeColumn } from './placeColumn';
 import { saveDisplaySnapshot } from './displaySnapshot';
 import { readSemanticTagNames } from '@plugin/backend/semanticTags';
 import { presentedType } from './projection';
@@ -86,8 +87,6 @@ function mutate(
   }
   if (request.kind === 'create') {
     const viewId = request.viewId ?? layout.views[0]?.id;
-    if (viewId && !layout.views.some(v => v.id === viewId))
-      throw new ColumnFailure('view_unavailable', '目标视图已不存在。');
     const tagId = tableTag(db, layout, request.tagId, 'new-column');
     let targetTagId: string | undefined;
     if (request.type === 'relation') {
@@ -131,9 +130,7 @@ function mutate(
         settings: settingsSchema.parse(request.generation),
       };
     }
-    const views = layout.views.map(v =>
-      v.id === viewId ? { ...v, visibleColumns: [...v.visibleColumns, { columnId: field.id }] } : v
-    );
+    const views = placeColumn(layout.views, viewId, field.id, request.placement);
     return {
       layout: { ...layout, columns: [...layout.columns, column], views },
       result: { columnId: field.id, changeId: null },

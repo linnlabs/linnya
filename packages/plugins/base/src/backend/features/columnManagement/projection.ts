@@ -89,8 +89,12 @@ export function projectFields(
       grouped = group && active.get(group.columnId);
     const groupAvailable =
       group && keep(group.columnId, 'group', Boolean(grouped && validGroup(grouped, group)));
+    const visibleColumns = view.visibleColumns.filter(c => active.has(c.columnId));
     return {
       ...view,
+      ...(view.frozenColumnCount !== undefined && {
+        frozenColumnCount: visibleColumns.length ? Math.min(view.frozenColumnCount, visibleColumns.length) : undefined,
+      }),
       ...(view.coverColumnId &&
         active.get(view.coverColumnId)?.type !== 'image' && { coverColumnId: null }),
       ...(view.statistics && {
@@ -102,7 +106,7 @@ export function projectFields(
           )
         ),
       }),
-      visibleColumns: view.visibleColumns.filter(c => active.has(c.columnId)),
+      visibleColumns,
       filter,
       order: first ? { hasSort: true, sorts: [first, ...rest] } : { hasSort: false, sorts: [] },
       group: groupAvailable ? group : null,

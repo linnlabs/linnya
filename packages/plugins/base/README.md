@@ -22,7 +22,9 @@
 
 - [列类型登记表](./src/shared/definitions/columnTypes.ts)定义首批 13 个标识及登记项。每项声明底层存储、校验、排序键、文字投影和可转换的目标类型。显示类型和存储分开命名，状态可复用单选存储。
 - [行窗口数据源](./src/shared/definitions/rowWindow.ts)定义按容器、筛选、排序和可见列读取窗口、计数、按稳定行 ID 定位、订阅变更和带期望行版本的单格写入。行号从零开始，`limit` 为正的最大行数，游标从上一页末行之后继续。末页返回 `null`。变更通知后重取受影响的窗口，取消订阅使用 `subscribe` 返回的函数。
-- [视图与命令回执](./src/shared/definitions/view.ts)定义网格、看板和画廊的布局描述，列的顺序与宽度、筛选、排序、单层分组和三档行高。筛选使用记录合同的 `all` / `any` 条件树，根下可以再嵌套一层。未设排序的视图没有排序条件，手动行序归记录。通用回执按 `ok` 区分成功结果与错误码、说明。布局写入后，同一文档可以保存多个独立视图。
+- [视图与命令回执](./src/shared/definitions/view.ts)定义网格、看板和画廊的布局描述，列的顺序与宽度、筛选、排序、单层分组和四档行高。筛选使用记录合同的 `all` / `any` 条件树，根下可以再嵌套一层。未设排序的视图没有排序条件，手动行序归记录。通用回执按 `ok` 区分成功结果与错误码、说明。布局写入后，同一文档可以保存多个独立视图。
+
+建列可在当前视图指定 `placement.anchorColumnId` 和 `placement.side`（`left` / `right`），锚点须可见。其他视图将新列追加至末尾；各视图分别保留隐藏列的槽位。
 
 ## 列值与改型
 
@@ -296,7 +298,7 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 ### 视图顺序与行高
 
-`structure view-reorder TABLE REV --file conversation:/views.json` 接收按新顺序排列的全部视图 ID。拖动页签也会保存这个顺序。重复、遗漏、未知 ID 或布局版本冲突会保留原顺序。界面使用 `editTableView(containerId, expectedLayoutRevision, { kind: 'reorder', ids })`。`saveViewSettings` 的 `patch.rowHeight` 与 CLI 的 `structure view-update` 同样接受 36、56、88，只更新指定视图。
+`structure view-reorder TABLE REV --file conversation:/views.json` 接收按新顺序排列的全部视图 ID。拖动页签也会保存这个顺序。重复、遗漏、未知 ID 或布局版本冲突会保留原顺序。界面使用 `editTableView(containerId, expectedLayoutRevision, { kind: 'reorder', ids })`。`saveViewSettings` 的 `patch.rowHeight` 与 CLI 的 `structure view-update` 同样接受 36、56、88、128（低、中、高、超高），只更新指定视图。可选的 `frozenColumnCount` 为正整数，按当前显示顺序固定前几列，省略时固定第一列。隐藏或删除后按可见列数收窄，原设置保存在视图中；无可见列时没有固定列。
 
 表格、看板和画廊的工具条按当前视图保存筛选、排序和查找词。表格工具条提供行高和分组。看板在分列设置中选择单选或状态列，可以把一列收成窄条。画廊从卡片上方的分组菜单选择字段或取消分组，日期默认按日，读取已有视图时沿用保存的日、周或月粒度。看板和画廊分别保存自己的折叠键，重开表会恢复。
 

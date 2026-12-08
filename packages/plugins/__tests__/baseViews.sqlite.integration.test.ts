@@ -232,3 +232,22 @@ it('creates card views with three body fields and retains longer explicit layout
       ?.visibleColumns
   ).toEqual(choices);
 });
+
+it('旧视图沿用首列冻结，四档行高和冻结范围随视图保存', async () => {
+  const p = await baseProject();
+  try {
+    const { db, projectId, tableId } = p;
+    const read = () => readLayout(db, tableId);
+    const view = { id: 'sizing', name: '查看', type: 'grid', visibleColumns: [{ columnId: 'vendor' }, { columnId: 'price' }],
+      rowHeight: 36, filter: { kind: 'all', terms: [] }, order: { hasSort: false, sorts: [] }, group: null } as const;
+    editLayout(db, projectId, tableId, read().revision, { kind: 'add', view: { ...view, visibleColumns: [...view.visibleColumns],
+      filter: { kind: 'all', terms: [] }, order: { hasSort: false, sorts: [] } } });
+    expect(read().views[0].frozenColumnCount).toBeUndefined();
+    for (const rowHeight of [36, 56, 88, 128] as const) {
+      editLayout(db, projectId, tableId, read().revision, { kind: 'update', id: view.id, patch: { rowHeight, frozenColumnCount: 2 } });
+      expect(read().views[0]).toMatchObject({ rowHeight, frozenColumnCount: 2 });
+    }
+    editLayout(db, projectId, tableId, read().revision, { kind: 'update', id: view.id, patch: { visibleColumns: [{ columnId: 'vendor' }] } });
+    expect(read().views[0].frozenColumnCount).toBe(1);
+  } finally { p.close(); }
+});

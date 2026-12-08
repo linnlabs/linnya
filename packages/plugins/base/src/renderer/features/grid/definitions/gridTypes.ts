@@ -14,7 +14,7 @@ import type { BaseGridTaskPort } from './taskTypes';
 export type BaseGridRowHeight = BaseView['rowHeight'];
 export type BaseGridDateGroupUnit = NonNullable<NonNullable<BaseView['group']>['dateUnit']>;
 
-export const BASE_GRID_ROW_HEIGHTS: readonly BaseGridRowHeight[] = [36, 56, 88];
+export { BASE_ROW_HEIGHTS as BASE_GRID_ROW_HEIGHTS } from '@plugin/base/shared';
 export const BASE_GRID_HEADER_HEIGHT = 32;
 export const BASE_GRID_DEFAULT_COLUMN_WIDTH = 140;
 

@@ -50,6 +50,7 @@ export const createSpec = z.strictObject({
   targetTableId: id.optional(),
   targetDocuments: z.literal(true).optional(),
   viewId: id.nullable().default(null),
+  placement: z.strictObject({ anchorColumnId: id, side: z.enum(['left', 'right']) }).optional(),
   type,
   name,
   options: z.array(newOption).optional(),
