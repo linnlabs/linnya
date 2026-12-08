@@ -10,7 +10,7 @@ import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/wor
 import type { RecordContainerAccess } from '../../../features/records/definitions/recordStorage';
 import type { SqliteSemanticLayer } from '../createSqliteSemanticLayer';
 import { propertyNamePeers } from '../propertyNamePeers';
-import { recordSemanticObjectVersion } from '../semanticObjectStorage';
+import { createDuplicatedFieldPageWriter } from './storeDuplicatedFieldPage';
 import { isDocumentRecordTag } from './documentRecordTags';
 import { callingConversation, createRecordActivity } from './recordActivity';
 import { readSemanticValueRows } from './referenceValues';
@@ -79,23 +79,32 @@ export function createRecordFieldDuplicator(
       const activity = createRecordActivity(db);
       const ledger = createSqliteActionLedger(db);
       const at = Date.now();
+      const storePage = createDuplicatedFieldPageWriter(
+        db,
+        destination.id,
+        fieldId,
+        source.valueType,
+        at
+      );
       for (let offset = 0; offset < ids.length; offset += 512) {
         const rows = page.all(JSON.stringify(ids.slice(offset, offset + 512).map(row => row.id)));
-        for (const { row, values } of readSemanticValueRows(db, 'record', rows)) {
+        const changes = readSemanticValueRows(db, 'record', rows).map(({ row, values }) => {
           if (activity.revoked(row.id, conversation))
             throw new SemanticLayerError('claim_revoked', '该对话对记录的领取已被用户收回');
           if (conversation) activity.touch(row.id, at);
-          const revision = row.revision + 1;
-          recordSemanticObjectVersion(db, {
-            kind: 'record',
+          const value = copy(values[fieldId]);
+          return {
             id: row.id,
-            revision,
-            at,
-            tagIds: JSON.parse(row.tags),
-            previous: values,
-            values: { ...values, [destination.id]: copy(values[fieldId]) },
-          });
-          ledger.recordRecordAction(actor, {
+            revision: row.revision + 1,
+            tags: row.tags,
+            value,
+            values: { ...values, [destination.id]: value },
+          };
+        });
+        storePage(changes);
+        ledger.recordRecordActions(
+          actor,
+          changes.map(row => ({
             action: 'set_props',
             part: 'properties',
             projectId,
@@ -103,10 +112,10 @@ export function createRecordFieldDuplicator(
             documentType: doc.nodeType,
             recordId: row.id,
             fieldIds: [destination.id],
-            beforeRef: String(row.revision),
-            afterRef: String(revision),
-          });
-        }
+            beforeRef: String(row.revision - 1),
+            afterRef: String(row.revision),
+          }))
+        );
       }
       return destination.id;
     }

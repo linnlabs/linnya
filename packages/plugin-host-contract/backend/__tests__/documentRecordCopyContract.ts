@@ -76,6 +76,27 @@ export function defineDocumentRecordCopyContract(name: string, arrange: () => Co
     );
     expect(definitions.list()).toHaveLength(2);
   });
+  it(`${name}：复制关系保留原目标和反查，目标已回收仍可复制`, () => {
+    const { port, original, external, fields, sharedTag: tagId } = arrange();
+    const field = fields(tagId).create({ name: '引用', valueType: 'object_refs' });
+    const create = { kind: 'create', positionKey: 'a0', expectedRevision: 0 } as const;
+    const target = written(port.write({ ...create, containerId: external, cells: {} }));
+    const ref = { kind: 'record', id: target } as const;
+    const value = { kind: 'relation', targets: [ref] } as const;
+    const row = written(
+      port.write({ ...create, containerId: original, cells: { [field.id]: { value } } })
+    );
+    written(port.write({ kind: 'trash', id: target, expectedRevision: 1 }));
+    const copy = port.duplicateField({
+      tagId,
+      containerId: original,
+      fieldId: field.id,
+      name: '引用 副本',
+    });
+    expect(port.read(row)?.values[copy]).toEqual(value);
+    expect(port.readTargets(row, copy)).toEqual([{ target: ref, state: 'in_trash' }]);
+    expect(port.readBacklinks(ref)).toContainEqual({ id: row, fieldId: copy });
+  });
   it(`${name}：独立复制列、行来源和内外关系，两边改定义和撤回各自生效`, async () => {
     const { port, original, external, fields, duplicate } = arrange();
     const tag = port.readOwnedTagId(original);

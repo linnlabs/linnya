@@ -111,6 +111,10 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
               : '视图布局已变更，请刷新后重试。',
         };
       }
+      if (request.kind === 'duplicate') {
+        // 合成网格没有字段存储事务，不能交付现有列 ID 作为复制成功的回执。
+        return { ok: false, code: 'unavailable', message: '请在工作区文档中复制列。' };
+      }
       if (request.kind === 'confirm') {
         if (forceStaleOnce) {
           forceStaleOnce = false;
