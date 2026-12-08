@@ -292,9 +292,9 @@ body.project-overview-is-resizing {
   cursor: default;
 }
 
-/* 悬停用整份 --color-bg-hover（原来 55% 的淡版看不出来）；选中用选区色。 */
+/* 悬停层覆在选中底上，移开指针后仍保留选区。 */
 .project-overview__row:hover {
-  background-color: var(--color-bg-hover);
+  background-image: linear-gradient(var(--color-bg-hover), var(--color-bg-hover));
 }
 
 .project-overview__row.is-selected {

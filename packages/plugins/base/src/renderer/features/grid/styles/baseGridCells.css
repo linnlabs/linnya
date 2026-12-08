@@ -100,12 +100,12 @@
   gap: var(--space-1);
   max-width: 100%;
   min-width: 0;
-  color: var(--color-text-link);
+  color: var(--base-grid-selected-link, var(--color-text-link));
   text-decoration: none;
 }
 
 .base-grid__cell-link:hover {
-  color: var(--color-text-link-hover);
+  color: var(--base-grid-selected-link, var(--color-text-link-hover));
   text-decoration: underline;
 }
 
@@ -311,7 +311,7 @@
   gap: var(--space-1);
   padding: var(--space-0-5) var(--space-1-5);
   border-radius: var(--radius-sm);
-  color: var(--color-text-tertiary);
+  color: var(--base-grid-selected-secondary, var(--color-text-tertiary));
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
   cursor: pointer;

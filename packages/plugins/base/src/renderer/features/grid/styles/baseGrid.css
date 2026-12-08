@@ -68,6 +68,9 @@
 }
 
 .base-grid__row {
+  --base-grid-hover-layer: none;
+  --base-grid-selection-layer: none;
+
   position: absolute;
   top: 0;
   left: 0;
@@ -76,7 +79,6 @@
   align-items: stretch;
   box-sizing: border-box;
   border-bottom: var(--border-width-hairline) solid var(--color-border-light);
-  background-color: var(--color-bg-default);
   contain: layout style;
 }
 
@@ -86,7 +88,7 @@
 }
 
 .base-grid__row:hover {
-  background-color: var(--color-bg-hover);
+  --base-grid-hover-layer: linear-gradient(var(--color-bg-hover), var(--color-bg-hover));
 }
 
 .base-grid__scroll-track {
@@ -138,7 +140,7 @@
   justify-content: center;
   padding: 0;
   background-color: var(--color-bg-default);
-  color: var(--color-text-tertiary);
+  color: var(--base-grid-selected-secondary, var(--color-text-tertiary));
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
   font-weight: var(--font-weight-regular);
@@ -187,8 +189,28 @@
   background-color: transparent;
 }
 
-.base-grid__cell[data-selected='true'] {
-  background-color: var(--color-bg-selection);
+/* 冻结格要遮住滚到下方的文字。行、冻结格和选中格都从实底绘制，避免选区重复叠色。 */
+.base-grid__row,
+.base-grid__cell--frozen-left,
+.base-grid__cell--row-number,
+.base-grid__cell[data-selected='true'],
+.base-grid__cell[data-fill-preview='true'] {
+  background-color: var(--color-bg-default);
+  background-image: var(--base-grid-hover-layer), var(--base-grid-selection-layer);
+}
+
+.base-grid__row--checked,
+.base-grid__row--detail-open,
+.base-grid__cell[data-selected='true'],
+.base-grid__cell[data-fill-preview='true'] {
+  --base-grid-selection-layer: linear-gradient(var(--color-bg-selection), var(--color-bg-selection));
+  /* 次要文字与链接也要经得起悬停再叠一层。 */
+  --base-grid-selected-secondary: var(--color-text-secondary);
+  --base-grid-selected-link: color-mix(
+    in srgb,
+    var(--color-text-link-hover) 60%,
+    var(--color-text-primary)
+  );
 }
 
 .base-grid__cell[data-active='true'] {
@@ -201,17 +223,18 @@
 }
 
 .base-grid__cell[data-fill-preview='true'] {
-  background-color: var(--color-bg-selection);
   box-shadow: inset 0 0 0 var(--border-width-hairline) var(--color-accent);
 }
 
 .base-grid__cell[data-image-drop-active='true'] {
   background-color: var(--color-accent-bg-subtle);
+  background-image: none;
   box-shadow: inset 0 0 0 var(--focus-ring-width) var(--color-accent);
 }
 
 .base-grid__cell[data-issue='true'] {
   background-color: var(--color-error-bg-subtle);
+  background-image: none;
   box-shadow: inset 0 0 0 1.5px var(--color-error);
 }
 
@@ -231,16 +254,6 @@
   border: var(--border-width-hairline) solid var(--color-bg-default);
   background-color: var(--color-accent);
   cursor: crosshair;
-}
-
-.base-grid__row:hover .base-grid__cell--frozen-left,
-.base-grid__row:hover .base-grid__cell--row-number {
-  background-image: linear-gradient(var(--color-bg-hover), var(--color-bg-hover));
-}
-
-.base-grid__cell--frozen-left[data-selected='true'] {
-  background-color: var(--color-bg-default);
-  background-image: linear-gradient(var(--color-bg-selection), var(--color-bg-selection));
 }
 
 /* 左侧冻结区最末一列下有滚动列被遮挡时绘制边界细线；多列冻结时静止也标出冻结边界。 */
@@ -362,7 +375,7 @@
 }
 
 .base-grid__cell--pending {
-  color: var(--color-text-muted);
+  color: var(--base-grid-selected-secondary, var(--color-text-muted));
 }
 
 .base-grid__cell--editing {
@@ -786,26 +799,6 @@
 
 .base-grid__header-select--indeterminate .base-grid__header-select-check-icon {
   display: none;
-}
-
-.base-grid__row--detail-open {
-  background-color: var(--color-bg-selection);
-}
-
-.base-grid__row--detail-open .base-grid__cell--frozen-left,
-.base-grid__row--detail-open .base-grid__cell--row-number {
-  background-color: var(--color-bg-default);
-  background-image: linear-gradient(var(--color-bg-selection), var(--color-bg-selection));
-}
-
-.base-grid__row--checked {
-  background-color: var(--color-accent-bg-subtle);
-}
-
-.base-grid__row--checked .base-grid__cell--frozen-left,
-.base-grid__row--checked .base-grid__cell--row-number {
-  background-color: var(--color-bg-default);
-  background-image: linear-gradient(var(--color-accent-bg-subtle), var(--color-accent-bg-subtle));
 }
 
 .base-grid__batch-bar {
