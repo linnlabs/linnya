@@ -41,15 +41,13 @@ import {
 } from '../functions/gridColumnMenu';
 import { applyColumnSortToOrder } from '../functions/gridViewQuery';
 
-export type GridOpenColumnMenu =
-  | {
-      readonly kind: 'column';
-      readonly column: BaseGridColumn;
-      readonly columnIndex: number;
-      readonly isTitleColumn: boolean;
-      readonly anchorEl: HTMLElement;
-    }
-  | { readonly kind: 'hidden'; readonly anchorEl: HTMLElement };
+export interface GridOpenColumnMenu {
+  readonly kind: 'column';
+  readonly column: BaseGridColumn;
+  readonly columnIndex: number;
+  readonly isTitleColumn: boolean;
+  readonly anchorEl: HTMLElement;
+}
 
 export type GridActiveColumnDialog =
   | {
@@ -327,16 +325,6 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       return false;
     }
     openMenu.value = { kind: 'column', column, columnIndex: index, isTitleColumn, anchorEl };
-    return true;
-  }
-
-  function openHiddenColumnsMenu(anchorEl: HTMLElement): boolean {
-    if (!hasSaveViewColumns.value || options.hiddenColumns.value.length === 0) return false;
-    if (openMenu.value?.kind === 'hidden' && openMenu.value.anchorEl === anchorEl) {
-      closeMenu();
-      return false;
-    }
-    openMenu.value = { kind: 'hidden', anchorEl };
     return true;
   }
 
@@ -1444,7 +1432,6 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     undoBusy,
     hasColumnOperations,
     openColumnMenu,
-    openHiddenColumnsMenu,
     closeMenu,
     closeDialog,
     resetAll,

@@ -17,7 +17,6 @@ export const BOARD_MESSAGES_ZH = {
   'base.board.loadingCard': '正在读取…',
   'base.board.cardActionsAria': '卡片操作',
   'base.board.moveToLane': '移到「{lane}」',
-  'base.board.openDetail': '展开详情',
   'base.board.moveConflict': '版本冲突，卡片已回到原列：{reason}',
   'base.board.moveFailed': '移动卡片失败，已回到原列：{reason}',
   'base.board.reorderDisabledSorted': '当前视图已设置排序，无法拖动调整列内手动顺序',
@@ -50,7 +49,6 @@ export const BOARD_MESSAGES_EN: Readonly<Record<BoardMessageKey, string>> = {
   'base.board.loadingCard': 'Loading…',
   'base.board.cardActionsAria': 'Card actions',
   'base.board.moveToLane': 'Move to "{lane}"',
-  'base.board.openDetail': 'Open details',
   'base.board.moveConflict': 'Version conflict; card returned to original lane: {reason}',
   'base.board.moveFailed': 'Failed to move card; returned to original lane: {reason}',
   'base.board.reorderDisabledSorted':

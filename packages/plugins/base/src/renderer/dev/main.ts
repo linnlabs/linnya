@@ -416,7 +416,6 @@ const DevGridApp = defineComponent({
         gridRef.value?.restoreHiddenColumn(columnId) ?? Promise.resolve(false),
       openColumnMenu: (columnId, anchorEl) =>
         gridRef.value?.openColumnMenu(columnId, anchorEl) ?? false,
-      openHiddenColumnsMenu: anchorEl => gridRef.value?.openHiddenColumnsMenu(anchorEl) ?? false,
       openRenameDialog: column => gridRef.value?.openRenameDialog(column),
       openOptionsDialog: column => gridRef.value?.openOptionsDialog(column),
       openChangeTypeDialog: column => gridRef.value?.openChangeTypeDialog(column),

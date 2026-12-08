@@ -144,7 +144,6 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     :open-menu="columnMenu.openMenu.value"
     :query-actions="columnMenu.openMenuQueryActions.value"
     :column-actions="columnMenu.openMenuActions.value"
-    :hidden-columns="hiddenColumns"
     :can-create-ai-column="generation.canCreateAiColumn.value"
     :has-generation-port="generation.hasGenerationPort.value"
     :generation-header-state="openColumnGenHeaderState"
@@ -153,7 +152,6 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @select-query-action="columnMenu.triggerQueryAction"
     @select-column-action="columnMenu.triggerColumnAction"
     @select-generation-action="handleColumnGenerationAction"
-    @restore-hidden-column="columnMenu.restoreHidden"
   />
 
   <BaseGridRowMenu

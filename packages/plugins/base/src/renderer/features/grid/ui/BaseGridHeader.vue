@@ -5,7 +5,6 @@ import {
   AddIcon,
   ArrowSortIcon,
   ChevronIcon,
-  EyeIcon,
   LoadingIcon,
   StopCircleIcon,
 } from '@linnya/renderer-ui/icons';
@@ -47,8 +46,6 @@ const props = withDefaults(
     hasGenerationPort?: boolean;
     hasTaskPort?: boolean;
     getGenerationHeaderState?: (column: BaseGridColumn) => GenerationHeaderState | null;
-    hiddenColumnCount?: number;
-    canRestoreHiddenColumns?: boolean;
     activeMenuColumnId?: string | null;
     rowSelectAllChecked?: boolean;
     rowSelectAllIndeterminate?: boolean;
@@ -68,8 +65,6 @@ const props = withDefaults(
     hasGenerationPort: false,
     hasTaskPort: false,
     getGenerationHeaderState: undefined,
-    hiddenColumnCount: 0,
-    canRestoreHiddenColumns: false,
     activeMenuColumnId: null,
     rowSelectAllChecked: false,
     rowSelectAllIndeterminate: false,
@@ -100,7 +95,6 @@ const emit = defineEmits<{
     pressOptions?: { readonly onClick?: () => void },
   ];
   openColumnMenu: [columnId: string, anchorEl: HTMLElement];
-  openHiddenMenu: [anchorEl: HTMLElement];
   addColumn: [anchorEl: HTMLElement];
   stopGeneration: [columnId: string];
   toggleSelectAllRows: [];
@@ -156,13 +150,6 @@ function onMenuButtonKeyOpen(columnId: string, event: KeyboardEvent): void {
   const anchor = resolveMenuAnchorFromTarget(event.currentTarget);
   if (anchor) {
     emit('openColumnMenu', columnId, anchor);
-  }
-}
-
-function onHiddenMenuButtonClick(event: MouseEvent): void {
-  const trigger = event.currentTarget;
-  if (trigger instanceof HTMLElement) {
-    emit('openHiddenMenu', trigger);
   }
 }
 
@@ -620,7 +607,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
       </div>
 
       <div
-        v-if="columnSplit.addColumnWidth > 0"
+        v-if="canAddColumn && columnSplit.addColumnWidth > 0"
         class="base-grid__header-cell base-grid__header-cell--add-end"
         role="columnheader"
         :aria-colindex="resolvedColumns.length + 1"
@@ -629,17 +616,6 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         :style="{ width: `${columnSplit.addColumnWidth}px` }"
       >
         <IconButton
-          v-if="canRestoreHiddenColumns && hiddenColumnCount > 0"
-          size="xs"
-          variant="ghost"
-          :label="tGrid('base.grid.column.restoreHiddenAria', { count: hiddenColumnCount })"
-          data-col-action="restore-hidden"
-          @click.stop="onHiddenMenuButtonClick"
-        >
-          <EyeIcon :visible="true" />
-        </IconButton>
-        <IconButton
-          v-if="canAddColumn"
           size="xs"
           variant="ghost"
           :active="addColumnActive"
@@ -649,11 +625,6 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         >
           <AddIcon />
         </IconButton>
-        <span
-          v-else-if="!hasTaskPort && !(canRestoreHiddenColumns && hiddenColumnCount > 0)"
-          aria-hidden="true"
-          >+</span
-        >
       </div>
 
       <div

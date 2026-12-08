@@ -85,6 +85,7 @@ export type GridRenderedRowItem =
 export interface GridRuntimeOptions {
   readonly table: Ref<BaseGridTableSource>;
   readonly columns: Ref<readonly BaseGridColumn[] | undefined>;
+  readonly showAddColumn?: Ref<boolean>;
   readonly hiddenColumns?: Ref<readonly BaseGridColumn[] | undefined>;
   readonly frozenColumnCount?: Ref<number | undefined>;
   readonly groupColumnId?: Ref<string | undefined>;
@@ -143,6 +144,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   const columnLayout = useGridColumnLayout({
     table: options.table,
     columns: options.columns,
+    showAddColumn: options.showAddColumn,
     frozenColumnCount: options.frozenColumnCount,
     editorRegistry: options.editorRegistry,
     viewportRef,
@@ -1610,7 +1612,6 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       hideColumn: structureOps.hideColumn,
       restoreHiddenColumn: structureOps.restoreHiddenColumn,
       openColumnMenu: columnMenu.openColumnMenu,
-      openHiddenColumnsMenu: columnMenu.openHiddenColumnsMenu,
       openRenameDialog: columnMenu.openRenameDialog,
       openOptionsDialog: columnMenu.openOptionsDialog,
       openChangeTypeDialog: columnMenu.openChangeTypeDialog,

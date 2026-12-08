@@ -124,8 +124,9 @@ describe('BaseGrid formal page prop contract', () => {
       expect(relCell?.querySelector('[data-in-trash="true"]')).not.toBeNull();
       // 未传 resolveAssetUrl 时图片列回退显示占位图标而不报错
       expect(host.querySelector('.base-grid__thumb-fallback')).not.toBeNull();
-      // table.hiddenColumns 被接住并露出隐藏列恢复入口
-      expect(host.querySelector('[data-col-action="restore-hidden"]')).not.toBeNull();
+      // 恢复隐藏列统一只走工具栏「显示的列」，表头末尾不再重复挂隐藏列眼睛按钮；只读无新建列端口时也不出现假「+」
+      expect(host.querySelector('[data-col-action="restore-hidden"]')).toBeNull();
+      expect(host.querySelector('[data-header-add-column-cell="true"]')).toBeNull();
       // table.invalidReferences 渲染顶部状态提示
       expect(host.querySelector('[data-invalid-references="true"]')).not.toBeNull();
     } finally {

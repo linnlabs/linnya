@@ -1,3 +1,4 @@
+import type { JsonValue } from '@app/schemas';
 import type { BaseGridOperations } from '@plugin/base/shared';
 import {
   defaultGridMessageTranslate,
@@ -21,6 +22,7 @@ export async function executeRecordRowAction(input: {
   readonly operations: BaseGridOperations | undefined;
   readonly record: { readonly rowId: string; readonly version: number };
   readonly action: GridRecordActionId;
+  readonly insertCells?: Readonly<Record<string, JsonValue>>;
   readonly translate?: GridTranslateFn;
 }): Promise<ExecuteRecordRowActionResult> {
   const translate = input.translate ?? defaultGridMessageTranslate;
@@ -71,6 +73,7 @@ export async function executeRecordRowAction(input: {
       const receipt = await ops.addRow({
         containerId: input.containerId,
         afterRowId: input.record.rowId,
+        ...(input.insertCells ? { cells: input.insertCells } : {}),
       });
       if (!receipt.ok) {
         return { ok: false, message: resolveGridText(translate, receipt.message) };

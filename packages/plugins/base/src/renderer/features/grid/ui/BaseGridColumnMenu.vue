@@ -19,7 +19,6 @@ import {
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { BaseGridColumn } from '../definitions/gridTypes';
 import type {
   GridColumnMenuActionId,
   GridColumnMenuActionItem,
@@ -55,7 +54,6 @@ const props = withDefaults(
     openMenu: GridOpenColumnMenu | null;
     queryActions?: readonly GridColumnMenuQueryActionItem[];
     columnActions: readonly GridColumnMenuActionItem[];
-    hiddenColumns: readonly BaseGridColumn[];
     canCreateAiColumn?: boolean;
     hasGenerationPort?: boolean;
     generationHeaderState?: GenerationHeaderState | null;
@@ -75,7 +73,6 @@ const emit = defineEmits<{
   selectQueryAction: [action: GridColumnMenuQueryActionId];
   selectColumnAction: [action: GridColumnMenuActionId];
   selectGenerationAction: [action: GridColumnGenerationAction];
-  restoreHiddenColumn: [columnId: string];
 }>();
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
@@ -108,7 +105,7 @@ const { style: anchoredStyle } = useAnchoredPosition({
   open: isOpen,
   placement: computed(() => ({
     side: 'bottom' as const,
-    align: props.openMenu?.kind === 'hidden' ? ('end' as const) : ('start' as const),
+    align: 'start' as const,
     gap: 8,
     viewportMargin: 8,
   })),
@@ -126,30 +123,17 @@ const optionsMaxHeight = computed(() =>
 const menuAriaLabel = computed(() => {
   const menu = props.openMenu;
   if (!menu) return '';
-  if (menu.kind === 'hidden') return tGrid('base.grid.column.restoreHiddenTitle');
   return tGrid('base.grid.column.menuAria', { column: menu.column.label });
 });
 
 const showSelectedCheckmark = computed(() => {
-  const menu = props.openMenu;
-  if (!menu || menu.kind !== 'column') return false;
+  if (!props.openMenu) return false;
   return props.queryActions.some(item => Boolean(item.active));
 });
 
 const menuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
   const menu = props.openMenu;
   if (!menu) return [];
-
-  if (menu.kind === 'hidden') {
-    return [
-      { isGroup: true, label: tGrid('base.grid.column.restoreHiddenTitle') },
-      ...props.hiddenColumns.map<CustomSelectOption<string>>(col => ({
-        value: `restore:${col.id}`,
-        text: col.label,
-        className: `base-grid__menu-opt--restore-${col.id}`,
-      })),
-    ];
-  }
 
   const sections: CustomSelectOption<string>[][] = [];
   const actionById = new Map(props.columnActions.map(item => [item.id, item] as const));
@@ -307,10 +291,6 @@ const menuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
 
 function handleSelectOption(raw: string | null): void {
   if (!raw) return;
-  if (raw.startsWith('restore:')) {
-    emit('restoreHiddenColumn', raw.slice('restore:'.length));
-    return;
-  }
   if (raw.startsWith('query:')) {
     emit('selectQueryAction', raw.slice('query:'.length) as GridColumnMenuQueryActionId);
     return;

@@ -909,4 +909,120 @@ describe('BaseBoardView', () => {
       vi.restoreAllMocks();
     }
   });
+
+  it('卡片菜单与右键菜单在文案、顺序与分组上与表格/画廊对齐，「在下方新增」带上当前泳道分组值且支持 Esc 关闭', async () => {
+    const addRowSpy = vi.fn(async () => ({
+      ok: true as const,
+      result: { rowId: 'r_inserted', version: 1 },
+    }));
+    const duplicateRowSpy = vi.fn(async () => ({
+      ok: true as const,
+      result: { rowId: 'r_dup', version: 1 },
+    }));
+    const deleteRowSpy = vi.fn(async () => ({
+      ok: true as const,
+      result: { rowId: 'r_doing_0', version: 2 },
+    }));
+    const fixture = createLargeBoardSource(1);
+    const boardCols: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '任务标题', type: 'text', width: 180 },
+      {
+        id: 'c2',
+        label: '状态',
+        type: 'status',
+        width: 120,
+        options: [
+          { id: 'st_todo', name: '待办', category: 'todo', color: 'gray' },
+          { id: 'st_doing', name: '进行中', category: 'doing', color: 'blue' },
+        ],
+      },
+      { id: 'c1', label: '预算', type: 'number', width: 110 },
+    ];
+    const source: BaseRowWindowSource = {
+      ...fixture.source,
+      operations: {
+        writeCells: vi.fn(async () => ({ ok: true as const, result: [] })),
+        addRow: addRowSpy,
+        duplicateRow: duplicateRowSpy,
+        deleteRow: deleteRowSpy,
+        moveRow: vi.fn(async req => ({ ok: true as const, result: { rowId: req.rowId, version: 2 } })),
+        saveViewColumns: vi.fn(async () => ({ ok: true as const, result: { viewId: 'v1', revision: 2 } })),
+      },
+    };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseBoardView, {
+          table: {
+            containerId: 'tbl_board_menu_align',
+            columnIds: boardCols.map(c => c.id),
+            source,
+          },
+          columns: boardCols,
+          prefetchEnabled: false,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+      app.mount(host);
+      await nextTick();
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-board-card-row-id="st_doing_0"]')).not.toBeNull();
+      });
+
+      // 1. 卡片右键打开菜单，校验文案与分组顺序
+      const doingCard = host.querySelector<HTMLElement>('[data-board-card-row-id="st_doing_0"]')!;
+      doingCard.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 160 })
+      );
+      await nextTick();
+
+      const menuPanel = document.body.querySelector<HTMLElement>(
+        '[data-board-card-menu-panel="true"]'
+      )!;
+      expect(menuPanel).not.toBeNull();
+      const labels = Array.from(menuPanel.querySelectorAll<HTMLElement>('[role="menuitem"]')).map(
+        el => el.textContent?.trim()
+      );
+      expect(labels.slice(0, 3)).toEqual(['打开详情', '复制一行', '在下方新增']);
+      expect(labels[labels.length - 1]).toBe('移入回收站');
+
+      // 2. 点击「在下方新增」携带当前泳道 st_doing 的分组值
+      const insertBtn = Array.from(menuPanel.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+        el => el.textContent?.trim() === '在下方新增'
+      )!;
+      insertBtn.click();
+      await vi.waitFor(() => {
+        expect(addRowSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(addRowSpy).toHaveBeenCalledWith({
+        containerId: 'tbl_board_menu_align',
+        afterRowId: 'st_doing_0',
+        cells: { c2: 'st_doing' },
+      });
+
+      // 等 reloadBoard 刷新完毕后再测试按钮打开 + Esc 关闭与焦点归还
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await nextTick();
+      const menuBtn = host.querySelector<HTMLButtonElement>('[data-board-card-menu="st_doing_0"]')!;
+      expect(menuBtn).not.toBeNull();
+      menuBtn.click();
+      await nextTick();
+      expect(menuBtn.getAttribute('aria-expanded')).toBe('true');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+      await nextTick();
+      expect(menuBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(menuBtn);
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
 });

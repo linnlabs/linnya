@@ -133,6 +133,10 @@ const props = withDefaults(
   }
 );
 
+const shouldShowAddColumn = computed(
+  () => props.showAddColumn ?? Boolean(props.table.source.columnOperations)
+);
+
 const {
   viewportRef,
   resolvedColumns,
@@ -218,6 +222,7 @@ const {
 } = useGridRuntime({
   table: computed(() => props.table),
   columns: computed(() => props.columns),
+  showAddColumn: shouldShowAddColumn,
   hiddenColumns: computed(() => props.hiddenColumns ?? props.table.hiddenColumns),
   frozenColumnCount: computed(() => props.frozenColumnCount),
   groupColumnId: computed(() => props.groupColumnId ?? props.table.groupColumnId),
@@ -326,9 +331,6 @@ const canReorderColumns = computed(() => Boolean(props.table.source.operations?.
 const canHideColumns = computed(
   () => Boolean(props.table.source.operations?.saveViewColumns) && resolvedColumns.value.length > 1
 );
-const canRestoreHiddenColumns = computed(() =>
-  Boolean(props.table.source.operations?.saveViewColumns)
-);
 const rowActionAvailability = computed(() =>
   resolveRowActionAvailability(props.table.source.operations)
 );
@@ -385,9 +387,6 @@ function handleEmptyGuideImportCsv(): void {
     emptyGuideHint.value = tGrid('base.grid.emptyGuide.importCsvHint');
   }
 }
-const shouldShowAddColumn = computed(
-  () => props.showAddColumn ?? columnMenu.hasColumnOperations.value
-);
 const canDeleteRows = computed(() => rowActionAvailability.value.canDelete);
 const hasRowReorderPort = computed(() =>
   Boolean(props.table.source.operations?.moveRow || props.table.source.operations?.moveRows)
@@ -895,8 +894,6 @@ defineExpose({
         :has-generation-port="generation.hasGenerationPort.value"
         :has-task-port="tasks.hasTaskPort.value"
         :get-generation-header-state="generation.getColumnHeaderState"
-        :hidden-column-count="hiddenColumns.length"
-        :can-restore-hidden-columns="canRestoreHiddenColumns"
         :active-menu-column-id="activeMenuColumnId"
         :row-select-all-checked="rowSelection.allSelected.value"
         :row-select-all-indeterminate="rowSelection.indeterminate.value"
@@ -909,7 +906,6 @@ defineExpose({
         @resize-auto-fit="structureOps.autoFitColumnWidth"
         @reorder-start="structureOps.onColumnHeaderDragStart"
         @open-column-menu="columnMenu.openColumnMenu"
-        @open-hidden-menu="columnMenu.openHiddenColumnsMenu"
         @add-column="handleHeaderAddColumn"
         @stop-generation="generation.stopBatch"
         @toggle-select-all-rows="rowSelection.toggleSelectAll"

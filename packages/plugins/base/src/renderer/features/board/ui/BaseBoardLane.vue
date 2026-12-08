@@ -79,6 +79,7 @@ const emit = defineEmits<{
   cardClickCapture: [event: MouseEvent];
   openDetail: [rowId: string];
   openCardMenu: [event: MouseEvent, row: BaseWindowRow, laneKeyId: string];
+  openCardContextMenu: [event: MouseEvent, row: BaseWindowRow, laneKeyId: string];
   navigateCard: [
     laneIndex: number,
     cardIndex: number,
@@ -552,6 +553,9 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
             "
             @click.capture="emit('cardClickCapture', $event)"
             @click="item.row && emit('openDetail', item.row.rowId)"
+            @contextmenu.prevent="
+              item.row && emit('openCardContextMenu', $event, item.row, lane.keyId)
+            "
             @keydown="onCardKeydown($event, item.row, item.slot.index)"
           >
             <div :class="[BOARD_CLASSES.cardHead, 'base-board__card-head']">

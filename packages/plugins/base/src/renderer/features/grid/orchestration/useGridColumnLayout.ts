@@ -43,6 +43,7 @@ export interface VirtualColumnEntry {
 export interface GridColumnLayoutOptions {
   readonly table: Ref<BaseGridTableSource>;
   readonly columns: Ref<readonly BaseGridColumn[] | undefined>;
+  readonly showAddColumn?: Ref<boolean>;
   readonly frozenColumnCount?: Ref<number | undefined>;
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly viewportRef: ShallowRef<HTMLDivElement | null>;
@@ -99,9 +100,13 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
 
   const columnSplit = computed(() => {
     const hasTaskPort = Boolean(options.table.value.tasks);
+    const addColumnWidth =
+      (options.showAddColumn?.value ?? Boolean(options.table.value.source.columnOperations))
+        ? BASE_GRID_ACTION_COLUMN_WIDTH
+        : 0;
     return splitGridColumns(
       resolvedColumns.value,
-      BASE_GRID_ACTION_COLUMN_WIDTH,
+      addColumnWidth,
       hasTaskPort ? BASE_GRID_TASK_ACTION_COLUMN_WIDTH : 0,
       false,
       undefined,

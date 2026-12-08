@@ -8,8 +8,11 @@ import {
   DropdownTransition,
   IconButton,
   NotificationBar,
+  createPointAnchor,
   rendererUiOverlayLayer,
   useAnchoredPosition,
+  useEscapeLayer,
+  type CustomSelectClassNames,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
@@ -372,26 +375,55 @@ const dragController = useBoardDrag({
   },
 });
 
-// 卡片更多菜单（支持纯键盘“移到某列”和“展开详情”）。
-const cardMenu = ref<{ row: BaseWindowRow; currentLaneKeyId: string; anchor: HTMLElement } | null>(
-  null
-);
+const CARD_MENU_CLASS_NAMES: CustomSelectClassNames = Object.freeze({
+  options: 'base-grid__action-menu-options',
+});
+
+// 卡片更多菜单与右键菜单（核心记录动作与网格/画廊/详情对齐，再衔接看板移列与任务动作）。
+const cardMenu = ref<{
+  readonly row: BaseWindowRow;
+  readonly currentLaneKeyId: string;
+  readonly anchorEl: HTMLElement | null;
+  readonly point: { readonly x: number; readonly y: number } | null;
+} | null>(null);
 const cardMenuRef = ref<HTMLElement | null>(null);
-const cardMenuAnchor = computed(() => cardMenu.value?.anchor ?? null);
 const retainedCardMenuAnchor = shallowRef<HTMLElement | null>(null);
+let lastCardMenuFocusTarget: HTMLElement | null = null;
 watch(
-  cardMenuAnchor,
-  next => {
-    if (next) retainedCardMenuAnchor.value = next;
+  cardMenu,
+  (menu, prev) => {
+    if (menu && !prev) {
+      retainedCardMenuAnchor.value = menu.anchorEl;
+      lastCardMenuFocusTarget =
+        menu.anchorEl ??
+        (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null);
+    } else if (menu) {
+      retainedCardMenuAnchor.value = menu.anchorEl;
+      if (menu.anchorEl) lastCardMenuFocusTarget = menu.anchorEl;
+    }
   },
   { flush: 'sync', immediate: true }
 );
 const cardMenuOpen = computed(() => cardMenu.value !== null);
+const cardMenuAnchorTarget = computed(() => {
+  const menu = cardMenu.value;
+  if (!menu) return null;
+  if (menu.anchorEl) return menu.anchorEl;
+  if (menu.point) return createPointAnchor(menu.point.x, menu.point.y);
+  return null;
+});
 const { style: cardMenuAnchoredStyle } = useAnchoredPosition({
-  anchor: cardMenuAnchor,
+  anchor: cardMenuAnchorTarget,
   floating: cardMenuRef,
   open: cardMenuOpen,
-  placement: computed(() => ({ align: 'end' as const, side: 'bottom' as const, gap: 8 })),
+  placement: computed(() => ({
+    align: cardMenu.value?.anchorEl ? ('end' as const) : ('start' as const),
+    side: 'bottom' as const,
+    gap: 8,
+    viewportMargin: 8,
+  })),
 });
 const cardMenuStyle = computed<CSSProperties>(() => ({
   ...cardMenuAnchoredStyle.value,
@@ -443,18 +475,24 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
     }));
 
   const recordItems: CustomSelectOption<string>[] = [
-    { value: 'action:detail', text: tBoard('base.board.openDetail') },
+    {
+      value: 'action:detail',
+      text: formatGridMessage(props.translate, 'base.grid.row.menuOpenDetail'),
+      className: 'base-grid__menu-opt--row-open-detail',
+    },
   ];
   if (rowActionAvailability.value.canDuplicate) {
     recordItems.push({
       value: 'record:duplicate',
       text: formatGridMessage(props.translate, 'base.grid.row.menuDuplicate'),
+      className: 'base-grid__menu-opt--row-duplicate',
     });
   }
   if (rowActionAvailability.value.canInsertBelow) {
     recordItems.push({
       value: 'record:insertBelow',
       text: formatGridMessage(props.translate, 'base.grid.row.menuInsertBelow'),
+      className: 'base-grid__menu-opt--row-insert-below',
     });
   }
 
@@ -463,6 +501,7 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
       value: 'record:delete',
       text: formatGridMessage(props.translate, 'base.grid.row.menuMoveToTrash'),
       variant: 'danger',
+      className: 'base-grid__menu-opt--row-delete',
     });
   }
   if (reclaimAction?.visible) {
@@ -478,9 +517,9 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
   }
 
   const sections: CustomSelectOption<string>[][] = [];
-  if (taskItems.length > 0) sections.push(taskItems);
-  if (moves.length > 0) sections.push(moves);
   sections.push(recordItems);
+  if (moves.length > 0) sections.push(moves);
+  if (taskItems.length > 0) sections.push(taskItems);
   if (dangerItems.length > 0) sections.push(dangerItems);
 
   const flat: CustomSelectOption<string>[] = [];
@@ -493,16 +532,27 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
 
 async function runRecordAction(
   record: { readonly rowId: string; readonly version: number },
-  action: GridRecordActionId
+  action: GridRecordActionId,
+  laneKeyId?: string
 ): Promise<string | null> {
+  let insertCells: Record<string, string | null> | undefined;
+  if (action === 'insertBelow' && laneKeyId !== undefined) {
+    const groupCol = runtime.activeGroupColumn.value;
+    const lane = runtime.lanes.value.find(item => item.keyId === laneKeyId);
+    if (groupCol && lane && typeof lane.key === 'string') {
+      insertCells = { [groupCol.id]: lane.key };
+    }
+  }
   const res = await executeRecordRowAction({
     containerId: props.table.containerId,
     operations: props.table.source.operations,
     record,
     action,
+    insertCells,
     translate: props.translate,
   });
   if (!res.ok) {
+    runtime.noticeIsError.value = true;
     runtime.notice.value = res.message;
     return null;
   }
@@ -513,16 +563,42 @@ async function runRecordAction(
 function openCardMenu(event: MouseEvent, row: BaseWindowRow, laneKeyId: string): void {
   const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   if (!trigger) return;
-  if (cardMenu.value?.row.rowId === row.rowId) {
+  if (cardMenu.value?.row.rowId === row.rowId && cardMenu.value.anchorEl === trigger) {
     cardMenu.value = null;
     return;
   }
-  cardMenu.value = { row, currentLaneKeyId: laneKeyId, anchor: trigger };
+  cardMenu.value = { row, currentLaneKeyId: laneKeyId, anchorEl: trigger, point: null };
+}
+
+function openCardContextMenu(event: MouseEvent, row: BaseWindowRow, laneKeyId: string): void {
+  cardMenu.value = {
+    row,
+    currentLaneKeyId: laneKeyId,
+    anchorEl: null,
+    point: { x: event.clientX, y: event.clientY },
+  };
 }
 
 function closeCardMenu(): void {
   cardMenu.value = null;
 }
+
+function closeCardMenuAndRestoreFocus(): void {
+  const target = cardMenu.value?.anchorEl ?? lastCardMenuFocusTarget;
+  cardMenu.value = null;
+  if (target?.isConnected) {
+    void nextTick(() => target.focus({ preventScroll: true }));
+  }
+}
+
+useEscapeLayer({
+  active: cardMenuOpen,
+  onEscape: event => {
+    event.preventDefault();
+    event.stopPropagation();
+    closeCardMenuAndRestoreFocus();
+  },
+});
 
 function handleCardMenuSelect(value: string | null): void {
   const active = cardMenu.value;
@@ -533,7 +609,7 @@ function handleCardMenuSelect(value: string | null): void {
     return;
   }
   if (value === 'task:return') {
-    tasks.requestHumanAction(active.row, 'return', active.anchor);
+    tasks.requestHumanAction(active.row, 'return', active.anchorEl);
     return;
   }
   if (value === 'task:reclaim') {
@@ -545,15 +621,15 @@ function handleCardMenuSelect(value: string | null): void {
     return;
   }
   if (value === 'record:duplicate') {
-    void runRecordAction(active.row, 'duplicate');
+    void runRecordAction(active.row, 'duplicate', active.currentLaneKeyId);
     return;
   }
   if (value === 'record:insertBelow') {
-    void runRecordAction(active.row, 'insertBelow');
+    void runRecordAction(active.row, 'insertBelow', active.currentLaneKeyId);
     return;
   }
   if (value === 'record:delete') {
-    void runRecordAction(active.row, 'delete');
+    void runRecordAction(active.row, 'delete', active.currentLaneKeyId);
     return;
   }
   if (value.startsWith('move:')) {
@@ -833,6 +909,7 @@ onBeforeUnmount(() => {
           @card-click-capture="dragController.swallowClickAfterDrag"
           @open-detail="emit('openRowDetail', $event)"
           @open-card-menu="openCardMenu"
+          @open-card-context-menu="openCardContextMenu"
           @navigate-card="navigateCard"
           @create-card="(targetLane, title) => void handleCreateCardInLane(targetLane, title)"
           @toggle-collapse="toggleLaneCollapsed"
@@ -866,20 +943,27 @@ onBeforeUnmount(() => {
         <div
           v-if="cardMenu !== null"
           ref="cardMenuRef"
+          class="base-grid__action-menu-layer"
           :style="cardMenuStyle"
           data-board-card-menu-panel="true"
+          @contextmenu.prevent
+          @keydown.esc.capture.stop.prevent="closeCardMenuAndRestoreFocus"
         >
           <CustomSelect
+            class="base-grid__action-menu"
             :model-value="null"
             :options="cardMenuOptions"
             :manual-mode="true"
             :parent-is-open="cardMenu !== null"
+            :restore-focus-on-close="false"
             semantic-role="menu"
             variant="minimal"
             :bordered="false"
             :external-trigger-ref="retainedCardMenuAnchor"
             :enable-keyboard-nav="true"
-            options-max-height="320px"
+            :trigger-aria-label="tBoard('base.board.cardActionsAria')"
+            options-max-height="360px"
+            :class-names="CARD_MENU_CLASS_NAMES"
             @update:model-value="handleCardMenuSelect"
             @close="closeCardMenu"
           />
