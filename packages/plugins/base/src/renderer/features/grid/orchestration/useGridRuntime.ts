@@ -197,6 +197,18 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   }
 
   let notifyStatisticsDataChanged: (() => void) | null = null;
+  // 后端已删除但宿主布局尚未重载时暂存列 ID，避免旧投影立即触发 readWindow 抛出缺列错误。
+  const pendingRemovedColumnIds = new Set<string>();
+
+  watch(columnLayout.allColumnIds, ids => {
+    if (pendingRemovedColumnIds.size === 0) return;
+    const activeIds = new Set(ids);
+    for (const removedId of pendingRemovedColumnIds) {
+      if (!activeIds.has(removedId)) {
+        pendingRemovedColumnIds.delete(removedId);
+      }
+    }
+  });
 
   function applyConfirmedWriteUnified(
     rowId: string,
@@ -214,7 +226,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   function refreshActiveRows(): void {
     if (grouping.isGrouped.value) {
-      void grouping.reloadGroups();
+      if (!groupColumnIdRef.value || !pendingRemovedColumnIds.has(groupColumnIdRef.value)) {
+        void grouping.reloadGroups();
+      }
     } else {
       windowController.reset();
     }
@@ -250,7 +264,13 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         touchedStructuredInUndo = true;
       }
     },
-    onAfterApply: ({ structural, restoredDelete }) => {
+    onAfterApply: ({ structural, restoredDelete, removedColumnId, restoredColumnId }) => {
+      if (removedColumnId) {
+        pendingRemovedColumnIds.add(removedColumnId);
+      }
+      if (restoredColumnId) {
+        pendingRemovedColumnIds.delete(restoredColumnId);
+      }
       if (restoredDelete) {
         structureOps.clearPendingRowRestore();
       }
@@ -729,6 +749,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     onColumnDuplicated: columnId => {
       pendingRevealColumnId.value = columnId;
     },
+    onColumnRemoved: columnId => {
+      pendingRemovedColumnIds.add(columnId);
+    },
     onRecordColumnUndo: step => {
       undoHistory.recordStep(step);
     },
@@ -1173,12 +1196,17 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   function requestCurrentWindow(): void {
     const { visibleFirst, visibleLast, renderFirst, renderLast } = viewportScroll.rowWindow.value;
     if (renderLast < renderFirst) return;
+    const columnIds =
+      pendingRemovedColumnIds.size > 0
+        ? columnLayout.projectedColumnIds.value.filter(id => !pendingRemovedColumnIds.has(id))
+        : columnLayout.projectedColumnIds.value;
+    if (columnIds.length === 0) return;
     const payload = {
       visibleFirst,
       visibleLast,
       renderFirst,
       renderLast,
-      columnIds: columnLayout.projectedColumnIds.value,
+      columnIds,
     };
     if (grouping.isGrouped.value) {
       grouping.syncViewport(payload);
@@ -1211,6 +1239,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     pasteAndFill.clearIssues();
     structureOps.clearNotice();
     if (nextContainerId !== prevContainerId) {
+      pendingRemovedColumnIds.clear();
       columnMenu.resetAll();
     } else {
       // 同表布局变更会重建投影 source 对象；仅关闭已打开的列菜单，保留刚提交的列变更撤回入口与提示条。

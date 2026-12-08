@@ -142,6 +142,7 @@ export interface GridColumnMenuOptions {
     readonly anchorEl: HTMLElement;
   }) => void;
   readonly onColumnDuplicated?: (columnId: string) => void;
+  readonly onColumnRemoved?: (columnId: string) => void;
   readonly onRecordColumnUndo?: (step: TableUndoStep) => void;
   readonly onRestoreGridFocus?: () => void;
   readonly getLayoutTarget: () => BaseViewLayoutTarget;
@@ -583,6 +584,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
           },
         ]
       : [];
+    options.onColumnRemoved?.(column.id);
     finishCommittedColumnMutation(receipt.result, column.label, undoSteps);
     return true;
   }
@@ -783,6 +785,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
           },
         ]
       : [];
+    options.onColumnRemoved?.(dialog.column.id);
     finishCommittedColumnMutation(receipt.result, dialog.column.label, undoSteps);
     return true;
   }

@@ -58,8 +58,12 @@ async function flushUi(): Promise<void> {
   await nextTick();
 }
 
-function createHarness(options?: { readonly undoConflictOnSecondUndo?: boolean }) {
-  const containerId = 'tbl_batch_unified_undo';
+function createHarness(options?: {
+  readonly containerId?: string;
+  readonly undoConflictOnSecondUndo?: boolean;
+  readonly deferLayoutSync?: boolean;
+}) {
+  const containerId = options?.containerId ?? 'tbl_batch_unified_undo';
   let layoutRevision = 1;
   let changeSeq = 0;
 
@@ -69,6 +73,18 @@ function createHarness(options?: { readonly undoConflictOnSecondUndo?: boolean }
     { id: 'c_note', label: '备注', type: 'text', width: 160 },
   ];
   const columnsRef = ref<readonly BaseGridColumn[]>([...initialColumns]);
+  let backendColumns: readonly BaseGridColumn[] = [...initialColumns];
+  const readWindowErrors: Error[] = [];
+
+  const commitColumns = (next: readonly BaseGridColumn[]): void => {
+    backendColumns = [...next];
+    if (!options?.deferLayoutSync) {
+      columnsRef.value = [...next];
+    }
+  };
+  const syncDeferredLayout = (): void => {
+    columnsRef.value = [...backendColumns];
+  };
   interface MutableRow {
     rowId: string;
     version: number;
@@ -121,7 +137,7 @@ function createHarness(options?: { readonly undoConflictOnSecondUndo?: boolean }
         if (!snap) {
           return { ok: false as const, code: 'undo_conflict', message: '无法撤回该列变更。' };
         }
-        columnsRef.value = [...snap];
+        commitColumns(snap);
         layoutRevision += 1;
         return {
           ok: true as const,
@@ -129,7 +145,7 @@ function createHarness(options?: { readonly undoConflictOnSecondUndo?: boolean }
         };
       }
 
-      const prevSnapshot = [...columnsRef.value];
+      const prevSnapshot = [...backendColumns];
       const changeId =
         options?.undoConflictOnSecondUndo && mutation.kind === 'duplicate'
           ? 'chg_conflict'
@@ -138,16 +154,18 @@ function createHarness(options?: { readonly undoConflictOnSecondUndo?: boolean }
 
       if (mutation.kind === 'create') {
         const colId = `c_new_${changeSeq}`;
-        columnsRef.value = [
-          ...columnsRef.value,
+        commitColumns([
+          ...backendColumns,
           { id: colId, label: mutation.name, type: mutation.type, width: 140 },
-        ];
+        ]);
         layoutRevision += 1;
         return { ok: true as const, result: { columnId: colId, revision: layoutRevision, changeId } };
       }
       if (mutation.kind === 'rename') {
-        columnsRef.value = columnsRef.value.map(c =>
-          c.id === mutation.columnId ? { ...c, label: mutation.name } : c
+        commitColumns(
+          backendColumns.map(c =>
+            c.id === mutation.columnId ? { ...c, label: mutation.name } : c
+          )
         );
         layoutRevision += 1;
         return {
@@ -156,8 +174,10 @@ function createHarness(options?: { readonly undoConflictOnSecondUndo?: boolean }
         };
       }
       if (mutation.kind === 'format') {
-        columnsRef.value = columnsRef.value.map(c =>
-          c.id === mutation.columnId ? { ...c, format: mutation.settings } : c
+        commitColumns(
+          backendColumns.map(c =>
+            c.id === mutation.columnId ? { ...c, format: mutation.settings } : c
+          )
         );
         layoutRevision += 1;
         return {
@@ -166,17 +186,17 @@ function createHarness(options?: { readonly undoConflictOnSecondUndo?: boolean }
         };
       }
       if (mutation.kind === 'duplicate') {
-        const src = columnsRef.value.find(c => c.id === mutation.columnId)!;
+        const src = backendColumns.find(c => c.id === mutation.columnId)!;
         const dupId = `${src.id}_copy_${changeSeq}`;
-        columnsRef.value = [
-          ...columnsRef.value,
+        commitColumns([
+          ...backendColumns,
           { ...src, id: dupId, label: `${src.label} 副本` },
-        ];
+        ]);
         layoutRevision += 1;
         return { ok: true as const, result: { columnId: dupId, revision: layoutRevision, changeId } };
       }
       if (mutation.kind === 'remove') {
-        columnsRef.value = columnsRef.value.filter(c => c.id !== mutation.columnId);
+        commitColumns(backendColumns.filter(c => c.id !== mutation.columnId));
         layoutRevision += 1;
         return {
           ok: true as const,
@@ -193,6 +213,16 @@ function createHarness(options?: { readonly undoConflictOnSecondUndo?: boolean }
     subscribe: vi.fn(() => () => {}),
     count: vi.fn(async () => rowsStore.length),
     readWindow: vi.fn(async req => {
+      if (options?.deferLayoutSync) {
+        const liveIds = new Set(backendColumns.map(col => col.id));
+        for (const id of req.columnIds) {
+          if (!liveIds.has(id)) {
+            const err = new Error('此表没有绑定这个字段。');
+            readWindowErrors.push(err);
+            throw err;
+          }
+        }
+      }
       const start = req.window.kind === 'range' ? req.window.start : 0;
       const limit = req.window.limit;
       const slice = rowsStore.slice(start, start + limit);
@@ -288,7 +318,15 @@ function createHarness(options?: { readonly undoConflictOnSecondUndo?: boolean }
     columnIds: columnsRef.value.map(c => c.id),
   });
 
-  return { containerId, columnsRef, tableRef, rowsStore, columnMutations };
+  return {
+    containerId,
+    columnsRef,
+    tableRef,
+    rowsStore,
+    columnMutations,
+    readWindowErrors,
+    syncDeferredLayout,
+  };
 }
 
 describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
@@ -493,5 +531,96 @@ describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
     await flushUi();
     expect(harness.columnsRef.value.find(c => c.id === 'c_note')?.label).toBe('备注');
+  });
+
+  it('宿主布局异步重载期间删除列或撤销复制列时，readWindow 不请求已移除列并保留底部撤回浮层', async () => {
+    cleanups.push(stubGeometry());
+    const containerId = 'tbl_async_col_remove';
+    clearTableUndoHistory(containerId);
+    const harness = createHarness({ containerId, deferLayoutSync: true });
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    cleanups.push(() => host.remove());
+    cleanups.push(() => clearTableUndoHistory(containerId));
+
+    const gridRef = ref<InstanceType<typeof BaseGrid> | null>(null);
+    const app = createApp({
+      setup: () => () =>
+        h('div', [
+          h(BaseGridViewToolbar, {
+            columns: harness.columnsRef.value,
+            undoState: gridRef.value?.getUndoState(),
+            onUndo: () => {
+              void gridRef.value?.undo();
+            },
+            onRedo: () => {
+              void gridRef.value?.redo();
+            },
+          }),
+          h(BaseGrid, {
+            ref: gridRef,
+            table: harness.tableRef.value,
+            columns: harness.columnsRef.value,
+            externalBatchBar: true,
+          }),
+        ]),
+    });
+    provideTestLocalization(app);
+    app.mount(host);
+    cleanups.push(() => app.unmount());
+    await flushUi();
+
+    // 1. 删除列：布局未同步前立即触发刷新，readWindow 不得携带已删除列 c_note
+    host
+      .querySelector<HTMLButtonElement>(
+        '.base-grid__header-cell[data-column-id="c_note"] [data-col-action="menu"]'
+      )!
+      .click();
+    await flushUi();
+    document.querySelector<HTMLElement>('.base-grid__menu-opt--action-delete')!.click();
+    await flushUi();
+
+    expect(harness.readWindowErrors).toHaveLength(0);
+    expect(host.querySelector('[data-delete-undo-notice="delete-column"]')).not.toBeNull();
+    expect(
+      host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="undo"]')!.disabled
+    ).toBe(false);
+
+    // 异步布局推送到达后，底部撤回浮层仍保持可见
+    harness.syncDeferredLayout();
+    await flushUi();
+    expect(harness.columnsRef.value.map(c => c.id)).toEqual(['c_title', 'c_words']);
+    const colNotice = host.querySelector<HTMLElement>('[data-delete-undo-notice="delete-column"]');
+    expect(colNotice).not.toBeNull();
+
+    // 点击撤回恢复列
+    colNotice!.querySelector<HTMLButtonElement>('[data-grid-notice-action="delete-column"]')!.click();
+    await flushUi();
+    harness.syncDeferredLayout();
+    await flushUi();
+    expect(harness.columnsRef.value.map(c => c.id)).toEqual(['c_title', 'c_words', 'c_note']);
+    expect(harness.readWindowErrors).toHaveLength(0);
+
+    // 2. 复制列并完成布局同步，随后点击工具条撤销（延迟同步）：readWindow 不得请求已删副本列
+    host
+      .querySelector<HTMLButtonElement>(
+        '.base-grid__header-cell[data-column-id="c_note"] [data-col-action="menu"]'
+      )!
+      .click();
+    await flushUi();
+    document.querySelector<HTMLElement>('.base-grid__menu-opt--action-duplicate')!.click();
+    await flushUi();
+    harness.syncDeferredLayout();
+    await flushUi();
+    expect(harness.columnsRef.value).toHaveLength(4);
+
+    host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="undo"]')!.click();
+    await flushUi();
+    expect(harness.readWindowErrors).toHaveLength(0);
+    harness.syncDeferredLayout();
+    await flushUi();
+    expect(harness.columnsRef.value).toHaveLength(3);
+    expect(harness.readWindowErrors).toHaveLength(0);
   });
 });

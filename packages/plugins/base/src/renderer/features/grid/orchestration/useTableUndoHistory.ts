@@ -57,6 +57,8 @@ export interface UseTableUndoHistoryOptions {
   readonly onAfterApply?: (info: {
     readonly structural: boolean;
     readonly restoredDelete: boolean;
+    readonly removedColumnId?: string;
+    readonly restoredColumnId?: string;
   }) => void;
 }
 
@@ -176,6 +178,10 @@ interface ApplyOutcome {
   readonly pushToOppositeStack?: boolean;
   /** 永久冲突类错误（如 undo_conflict）不重新放回原栈，但展示错误提示。 */
   readonly discardOnFailure?: boolean;
+  /** 后端已移除但宿主布局尚未重载的列 ID，避免旧投影立即触发 readWindow 报错。 */
+  readonly removedColumnId?: string;
+  /** 后端已恢复的列 ID，用于解除暂挂移除过滤。 */
+  readonly restoredColumnId?: string;
 }
 
 /**
@@ -305,6 +311,8 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         skippedCount: 0,
         errorMessage: null,
         pushToOppositeStack: false,
+        ...(step.operation === 'duplicate' ? { removedColumnId: step.columnId } : {}),
+        ...(step.operation === 'remove' ? { restoredColumnId: step.columnId } : {}),
       };
     }
 
@@ -373,6 +381,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         skippedCount: 0,
         errorMessage: null,
         pushToOppositeStack: Boolean(receipt.result.changeId),
+        removedColumnId: step.columnId,
       };
     }
 
@@ -394,7 +403,12 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     }
     options.updateLayoutRevision?.(redoReceipt.result.revision);
     step.redoChangeId = null;
-    return { appliedCount: 1, skippedCount: 0, errorMessage: null };
+    return {
+      appliedCount: 1,
+      skippedCount: 0,
+      errorMessage: null,
+      restoredColumnId: step.columnId,
+    };
   }
 
   async function applyCellEntries(
@@ -899,6 +913,8 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     let restoredDelete = false;
     let pushToOppositeStack = true;
     let discardOnFailure = false;
+    let removedColumnId: string | undefined;
+    let restoredColumnId: string | undefined;
 
     try {
       if (step.kind === 'cellWrites') {
@@ -973,6 +989,8 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         conflictNotice = res.conflictNotice ?? null;
         pushToOppositeStack = res.pushToOppositeStack ?? true;
         discardOnFailure = res.discardOnFailure ?? false;
+        removedColumnId = res.removedColumnId;
+        restoredColumnId = res.restoredColumnId;
       }
 
       if (appliedCount > 0) {
@@ -1007,7 +1025,12 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       bucket.noticeIsError.value = resolvedNoticeIsError;
 
       if (appliedCount > 0 || structural) {
-        options.onAfterApply?.({ structural, restoredDelete });
+        options.onAfterApply?.({
+          structural,
+          restoredDelete,
+          ...(removedColumnId ? { removedColumnId } : {}),
+          ...(restoredColumnId ? { restoredColumnId } : {}),
+        });
       }
 
       return {

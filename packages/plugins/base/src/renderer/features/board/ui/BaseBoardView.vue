@@ -111,7 +111,8 @@ const undoHistory = useTableUndoHistory({
   containerId: computed(() => props.table.containerId),
   source: computed(() => props.table.source),
   translate: computed(() => props.translate),
-  onAfterApply: () => {
+  onAfterApply: ({ removedColumnId }) => {
+    if (removedColumnId && props.columns.some(col => col.id === removedColumnId)) return;
     void runtime.reloadBoard();
   },
 });
