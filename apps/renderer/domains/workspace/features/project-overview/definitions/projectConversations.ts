@@ -34,6 +34,9 @@ export interface ProjectConversationSort {
   readonly direction: 'asc' | 'desc';
 }
 
+/** 默认按最近活动倒序；与 Shell CLI 的默认顺序相同。 */
+export const DEFAULT_PROJECT_CONVERSATION_SORT: ProjectConversationSort = Object.freeze({ key: 'activity', direction: 'desc' });
+
 /**
  * 对话的写操作属于对话领域（历史列表、删除生命周期、标题），由页面装配层接好传进来；
  * 项目概览只负责展示和发起。返回 false 表示用户取消或失败（失败提示由实现给出）。
