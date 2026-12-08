@@ -5,6 +5,7 @@ import {
   BaseButton,
   DETAIL_PANE_CLASSES,
   IconButton,
+  InlineTextInput,
   NavList,
   NavListItem,
   SkeletonRows,
@@ -23,7 +24,7 @@ import {
 } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import {
-  BaseGridCellEditor,
+  BaseGridConflictPanel,
   BaseGridEditorPopover,
   BaseGridRowMenu,
   BaseTaskActionDialogs,
@@ -366,6 +367,16 @@ function finishEdit(done: boolean, columnId: string | undefined, reason: GridEdi
 function handleCommit(reason: GridEditCommitReason): void {
   const columnId = detail.editController.session.value?.columnId;
   void detail.editController.commitEdit().then(done => finishEdit(done, columnId, reason));
+}
+
+function handleTitleCommit(value: string): void {
+  const session = detail.editController.session.value;
+  if (!session) return;
+  if (session.draft !== value) detail.editController.setDraft(value);
+  const editorEl = panelRef.value?.querySelector<HTMLElement>('[data-detail-title-editor="true"]');
+  const reason: GridEditCommitReason =
+    editorEl && document.activeElement === editorEl ? 'enter' : 'blur';
+  handleCommit(reason);
 }
 
 function handleCommitValue(value: JsonValue, reason: GridEditCommitReason): void {
@@ -766,28 +777,17 @@ useEscapeLayer({
     :data-record-detail-row-id="rowId"
   >
     <div :class="[DETAIL_PANE_CLASSES.head, 'base-record-detail__head']">
-      <!-- 标题原位编辑：编辑框与阅读态同字号、同行高、同宽度与内边距，切换时文字不跳。 -->
+      <!-- 标题原位编辑：复用共享 InlineTextInput（multiline），与阅读态同字号、同行高、同宽度、同边框与内边距，切换零位移。 -->
       <h2 :class="[DETAIL_PANE_CLASSES.title, 'base-record-detail__title']" data-detail-title="true">
-        <BaseGridCellEditor
+        <InlineTextInput
           v-if="isEditingTitle && detail.titleEntry.value && detail.editController.session.value"
-          :draft="detail.editController.session.value.draft"
-          :input-mode="titleRegistration?.inputMode ?? 'text'"
-          :align="titleRegistration?.align ?? 'left'"
-          :error-message="titleEditError"
-          :conflict="detail.editController.session.value.conflict"
-          :submitting="detail.editController.session.value.submitting"
-          :field-label="detail.titleEntry.value.column.label"
-          :multiline="Boolean(titleRegistration?.supportsMultiline)"
-          layout="in-flow"
-          :max-editor-height="isExpanded ? 320 : 200"
-          :translate="translate"
+          :model-value="detail.editController.session.value.draft"
+          :multiline="true"
+          :aria-label="titleEditAria"
           data-detail-title-editor="true"
-          @update:draft="detail.editController.setDraft"
-          @commit="handleCommit"
+          @update:model-value="detail.editController.setDraft"
+          @commit="handleTitleCommit"
           @cancel="handleCancelEdit"
-          @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
-          @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
-          @blur-outside="handleBlurOutside"
         />
         <span
           v-else-if="titleEditable"
@@ -863,6 +863,21 @@ useEscapeLayer({
         </IconButton>
       </div>
     </div>
+
+    <BaseGridConflictPanel
+      v-if="isEditingTitle && detail.editController.session.value?.conflict"
+      :conflict="detail.editController.session.value.conflict"
+      :draft="detail.editController.session.value.draft"
+      :show-draft="true"
+      :submitting="detail.editController.session.value.submitting"
+      variant="embedded"
+      :translate="translate"
+      @use-mine="() => void detail.editController.resolveConflictUseMine()"
+      @use-latest="detail.editController.resolveConflictUseLatest"
+    />
+    <p v-else-if="isEditingTitle && titleEditError" class="base-record-detail__error" role="alert">
+      {{ titleEditError }}
+    </p>
 
     <p :class="[DETAIL_PANE_CLASSES.meta, 'base-record-detail__meta']" data-detail-position="true">
       {{ positionText }}

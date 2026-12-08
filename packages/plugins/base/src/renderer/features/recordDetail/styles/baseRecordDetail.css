@@ -16,19 +16,24 @@
 }
 
 /*
- * 标题：阅读态与原位编辑态共用同一个 h2，内边距与编辑框（BaseGridCellEditor 的 in-flow 布局）一致，
- * 负外边距让文字起点仍与下方位置行对齐。改这里的内边距要同步 baseGrid.css 的 in-flow 规则。
+ * 标题：阅读态与原位编辑态（@linnya/renderer-ui InlineTextInput multiline）共用同一个 h2，
+ * 阅读态预留相同的 1px 透明边框与 var(--space-1) var(--space-2) 内边距，负外边距让文字起点
+ * 与下方位置行对齐，进入和退出编辑时标题高度与文字位置均不跳动。
  */
 .base-record-detail__title {
   flex: 1 1 auto;
-  margin-left: calc(-1 * var(--space-1-5));
+  margin-left: calc(-1 * (var(--space-2) + 1px));
   font-weight: var(--font-weight-semibold);
 }
 
 .base-record-detail__title-text {
   display: block;
-  padding: var(--space-1) var(--space-1-5);
-  border-radius: var(--radius-sm);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-height-sm);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
 }
 
 .base-record-detail__title-text--editable {

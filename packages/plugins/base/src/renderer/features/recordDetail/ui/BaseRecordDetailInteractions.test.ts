@@ -207,7 +207,7 @@ describe('记录详情面板交互', () => {
     expect(emptyNote?.textContent?.trim()).toBe('未填写');
   });
 
-  it('标题原位编辑：Enter 提交，Esc 取消且焦点回到标题', async () => {
+  it('标题原位编辑：复用共享多行 InlineTextInput，Enter 提交，Shift+Enter 不换行不提交，Esc 取消且焦点回到标题', async () => {
     const { source, writes } = createSource({ rows: MULTI_ROWS });
     const { host, openRowId } = await mountPanel({
       table: tableFor(source, MULTI_COLUMNS),
@@ -218,11 +218,26 @@ describe('记录详情面板交互', () => {
     expect(trigger.getAttribute('aria-label')).toContain('章节审校');
     trigger.click();
     await nextTick();
-    const input = host.querySelector<HTMLInputElement | HTMLTextAreaElement>(
-      '[data-detail-title="true"] .base-grid__editor-input, [data-detail-title="true"] .base-grid__editor-textarea'
+    const input = host.querySelector<HTMLTextAreaElement>(
+      '[data-detail-title="true"] [data-detail-title-editor="true"]'
     )!;
     expect(input).not.toBeNull();
+    expect(input.tagName).toBe('TEXTAREA');
+    expect(input.classList.contains('linnya-inline-input')).toBe(true);
+    expect(input.classList.contains('linnya-inline-input--multiline')).toBe(true);
     expect(input.value).toBe('章节审校');
+
+    // Shift+Enter 既不换行也不提交。
+    const shiftEnter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(shiftEnter);
+    expect(shiftEnter.defaultPrevented).toBe(true);
+    expect(writes).toHaveLength(0);
+    expect(host.querySelector('[data-detail-title-editor="true"]')).not.toBeNull();
 
     // Esc 取消：不写入，面板保持打开，焦点回到标题触发器。
     input.value = '不要保存';
@@ -238,8 +253,8 @@ describe('记录详情面板交互', () => {
     // 再次进入，Enter 提交新标题。
     host.querySelector<HTMLElement>('[data-detail-title-trigger="true"]')!.click();
     await nextTick();
-    const input2 = host.querySelector<HTMLInputElement | HTMLTextAreaElement>(
-      '[data-detail-title="true"] .base-grid__editor-input, [data-detail-title="true"] .base-grid__editor-textarea'
+    const input2 = host.querySelector<HTMLTextAreaElement>(
+      '[data-detail-title="true"] [data-detail-title-editor="true"]'
     )!;
     input2.value = '章节终审';
     input2.dispatchEvent(new Event('input', { bubbles: true }));
