@@ -101,7 +101,13 @@ export interface GridRuntimeOptions {
   readonly onUpdateOrder?: (order: BaseViewOrder) => void;
   readonly onUpdateGroup?: (group: BaseView['group']) => void;
   readonly onUpdateCollapsedGroupKeys?: (keys: readonly string[]) => void;
+  readonly onUpdateFrozenColumnCount?: (count: number) => void;
   readonly onFilterByColumn?: (columnId: string) => void;
+  readonly onInsertColumn?: (request: {
+    readonly column: BaseGridColumn;
+    readonly side: 'left' | 'right';
+    readonly anchorEl: HTMLElement;
+  }) => void;
   readonly onOpenRowMenuFromHandle?: (
     rowIndex: number,
     record: BaseWindowRow | undefined,
@@ -690,16 +696,34 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     }
   }
 
+  const pendingRevealColumnId = shallowRef<string | null>(null);
+  watch(
+    [columnLayout.resolvedColumns, pendingRevealColumnId],
+    ([cols, colId]) => {
+      if (!colId || !cols.some(col => col.id === colId)) return;
+      if (revealColumnById(colId)) {
+        pendingRevealColumnId.value = null;
+      }
+    },
+    { flush: 'post' }
+  );
+
   const columnMenu = useGridColumnMenu({
     source: sourceRef,
     containerId: containerIdRef,
     resolvedColumns: columnLayout.resolvedColumns,
     hiddenColumns: hiddenColumnsRef,
+    frozenColumnCount: options.frozenColumnCount,
     sorts: sortsRef,
     groupColumnId: groupColumnIdRef,
     onUpdateOrder: options.onUpdateOrder,
     onUpdateGroup: options.onUpdateGroup,
+    onUpdateFrozenColumnCount: options.onUpdateFrozenColumnCount,
     onFilterByColumn: options.onFilterByColumn,
+    onInsertColumn: options.onInsertColumn,
+    onColumnDuplicated: columnId => {
+      pendingRevealColumnId.value = columnId;
+    },
     getLayoutTarget: structureOps.currentLayoutTarget,
     updateLayoutRevision: structureOps.updateLayoutRevision,
     hideColumn: structureOps.hideColumn,

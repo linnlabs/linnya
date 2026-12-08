@@ -272,7 +272,10 @@ function closePopover(restoreFocus = false): void {
   typePickerOpen.value = false;
   emit('close');
   if (restoreFocus && trigger?.isConnected) {
-    void nextTick(() => trigger.focus({ preventScroll: true }));
+    const focusTarget = trigger.matches('button, [tabindex]')
+      ? trigger
+      : (trigger.querySelector<HTMLElement>('[data-col-action="menu"]') ?? trigger);
+    void nextTick(() => focusTarget.focus({ preventScroll: true }));
   }
 }
 

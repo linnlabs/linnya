@@ -29,36 +29,68 @@ describe('gridColumnMenu pure rules', () => {
     expect(isOptionEditableColumnType('status')).toBe(true);
     expect(isOptionEditableColumnType('text')).toBe(false);
 
-    // 标题列不可隐藏，但具备 columnOperations 时支持改名、改类型与删除。
+    // 标题列不可隐藏、不可左侧插入；未多列冻结时不显示冻结项。
     expect(
       buildColumnMenuActions({
         column: titleColumn,
+        columnIndex: 0,
         isTitleColumn: true,
         visibleColumnCount: 3,
+        frozenColumnCount: 1,
         hasColumnOperations: true,
         hasSaveViewColumns: true,
       }).map(item => item.id)
-    ).toEqual(['rename', 'format', 'changeType', 'delete']);
+    ).toEqual(['edit', 'insertRight', 'duplicate', 'delete']);
 
-    // 状态列展示编辑选项；非标题列且总列数 > 1 时可隐藏。
+    // 已多列冻结时，冻结区内的标题列也提供“取消冻结”。
+    expect(
+      buildColumnMenuActions({
+        column: titleColumn,
+        columnIndex: 0,
+        isTitleColumn: true,
+        visibleColumnCount: 3,
+        frozenColumnCount: 2,
+        hasColumnOperations: true,
+        hasSaveViewColumns: true,
+      }).map(item => item.id)
+    ).toEqual(['edit', 'insertRight', 'duplicate', 'unfreeze', 'delete']);
+
+    // 非标题列具备编辑、左右插入、复制、隐藏、冻结到此列与删除。
     expect(
       buildColumnMenuActions({
         column: statusColumn,
+        columnIndex: 1,
         isTitleColumn: false,
         visibleColumnCount: 3,
+        frozenColumnCount: 1,
         hasColumnOperations: true,
         hasSaveViewColumns: true,
       }).map(item => item.id)
-    ).toEqual(['rename', 'options', 'changeType', 'hide', 'delete']);
+    ).toEqual(['edit', 'insertLeft', 'insertRight', 'duplicate', 'hide', 'freeze', 'delete']);
 
-    // 仅接入 saveViewColumns（无 columnOperations）时只提供隐藏动作。
+    // 已冻结到该列时，菜单项切换为“取消冻结”。
+    expect(
+      buildColumnMenuActions({
+        column: statusColumn,
+        columnIndex: 1,
+        isTitleColumn: false,
+        visibleColumnCount: 3,
+        frozenColumnCount: 2,
+        hasColumnOperations: true,
+        hasSaveViewColumns: true,
+      }).map(item => item.id)
+    ).toEqual(['edit', 'insertLeft', 'insertRight', 'duplicate', 'hide', 'unfreeze', 'delete']);
+
+    // 仅接入 saveViewColumns（无 columnOperations、无冻结回调）时只提供隐藏动作。
     expect(
       buildColumnMenuActions({
         column: numberColumn,
+        columnIndex: 1,
         isTitleColumn: false,
         visibleColumnCount: 2,
         hasColumnOperations: false,
         hasSaveViewColumns: true,
+        canChangeFreeze: false,
       }).map(item => item.id)
     ).toEqual(['hide']);
   });

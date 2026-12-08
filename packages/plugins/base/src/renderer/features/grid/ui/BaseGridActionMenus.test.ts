@@ -36,6 +36,7 @@ describe('BaseGridActionMenus (CustomSelect action menu contract)', () => {
     const openMenu = ref<GridOpenColumnMenu | null>({
       kind: 'column',
       column,
+      columnIndex: 1,
       isTitleColumn: false,
       anchorEl: trigger,
     });
@@ -47,22 +48,28 @@ describe('BaseGridActionMenus (CustomSelect action menu contract)', () => {
           h(BaseGridColumnMenu, {
             openMenu: openMenu.value,
             queryActions: [
-              { id: 'sortAsc', label: '按此列升序排序' },
-              { id: 'filterBy', label: '按此列筛选', active: true },
+              { id: 'sortAsc', label: '升序', active: true },
+              { id: 'sortDesc', label: '降序' },
+              { id: 'filterBy', label: '按此列筛选' },
+              { id: 'groupBy', label: '按此列分组' },
             ],
             columnActions: [
-              { id: 'rename', label: '重命名列' },
-              { id: 'hide', label: '隐藏此列' },
-              { id: 'delete', label: '删除此列', danger: true },
+              { id: 'edit', label: '编辑列' },
+              { id: 'insertLeft', label: '左侧插入' },
+              { id: 'insertRight', label: '右侧插入' },
+              { id: 'duplicate', label: '复制列' },
+              { id: 'hide', label: '隐藏列' },
+              { id: 'freeze', label: '冻结到此列' },
+              { id: 'delete', label: '删除列', danger: true },
             ],
             hiddenColumns: [],
-            canChangeChoiceDisplay: true,
             canCreateAiColumn: true,
             onClose: () => {
               openMenu.value = null;
             },
             onSelectColumnAction: action => triggered.push(`action:${action}`),
             onSelectQueryAction: action => triggered.push(`query:${action}`),
+            onSelectGenerationAction: action => triggered.push(`gen:${action}`),
           });
       },
     });
@@ -79,18 +86,37 @@ describe('BaseGridActionMenus (CustomSelect action menu contract)', () => {
       expect(menu).not.toBeNull();
       expect(panel!.querySelector('.linnya-nav-list')).toBeNull();
 
-      const items = Array.from(menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
-      expect(items.length).toBeGreaterThan(5);
+      // 菜单项不带图标
+      expect(menu!.querySelectorAll('.option-icon')).toHaveLength(0);
 
-      // 删除此列必须带 danger 样式且位于整个菜单最后一项，且前面有分隔线
+      const items = Array.from(menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      expect(items.map(el => el.textContent?.trim())).toEqual([
+        '编辑列',
+        '左侧插入',
+        '右侧插入',
+        '复制列',
+        '隐藏列',
+        '冻结到此列',
+        '升序',
+        '降序',
+        '按此列筛选',
+        '按此列分组',
+        '根据此列生成',
+        '删除列',
+      ]);
+
+      // 6 组由 5 条分隔线隔开
+      expect(menu!.querySelectorAll('[role="separator"]')).toHaveLength(5);
+
+      // 根据此列生成是带子菜单的父项
+      const genItem = menu!.querySelector<HTMLButtonElement>('.base-grid__menu-opt--gen-submenu')!;
+      expect(genItem.getAttribute('aria-haspopup')).toBe('menu');
+
+      // 删除列必须带 danger 样式且位于整个菜单最后一项，且前面有分隔线
       const lastItem = items[items.length - 1]!;
       expect(lastItem.classList.contains('base-grid__menu-opt--action-delete')).toBe(true);
       expect(lastItem.classList.contains('is-danger')).toBe(true);
       expect(lastItem.previousElementSibling?.getAttribute('role')).toBe('separator');
-
-      // 包含分组标题（显示方式 / 自动生成）
-      const groupTitles = Array.from(menu!.querySelectorAll<HTMLElement>('[role="presentation"]'));
-      expect(groupTitles.length).toBeGreaterThanOrEqual(2);
 
       // 方向键可在菜单项之间移动焦点
       items[0]!.focus();

@@ -22,11 +22,17 @@ import {
 } from './gridViewQuery';
 
 export type GridColumnMenuActionId =
+  | 'edit'
+  | 'insertLeft'
+  | 'insertRight'
+  | 'duplicate'
+  | 'hide'
+  | 'freeze'
+  | 'unfreeze'
   | 'rename'
   | 'format'
   | 'options'
   | 'changeType'
-  | 'hide'
   | 'delete';
 export type GridColumnMenuQueryActionId = 'sortAsc' | 'sortDesc' | 'filterBy' | 'groupBy';
 
@@ -375,36 +381,44 @@ export function buildColumnMenuQueryActions(params: {
 
 export function buildColumnMenuActions(params: {
   readonly column: BaseGridColumn;
+  readonly columnIndex?: number;
   readonly isTitleColumn: boolean;
   readonly visibleColumnCount: number;
+  readonly frozenColumnCount?: number;
   readonly hasColumnOperations: boolean;
   readonly hasSaveViewColumns: boolean;
+  readonly canChangeFreeze?: boolean;
   readonly translate?: GridTranslateFn;
 }): readonly GridColumnMenuActionItem[] {
   const translate = params.translate ?? defaultGridMessageTranslate;
   const items: GridColumnMenuActionItem[] = [];
+  const columnIndex = params.columnIndex ?? (params.isTitleColumn ? 0 : 1);
+  const effectiveFrozenCount = Math.min(
+    Math.max(1, Math.floor(params.frozenColumnCount ?? 1)),
+    Math.max(1, params.visibleColumnCount)
+  );
 
   if (params.hasColumnOperations) {
     items.push({
-      id: 'rename',
-      label: formatGridMessage(translate, 'base.grid.column.menu.rename'),
+      id: 'edit',
+      label: formatGridMessage(translate, 'base.grid.column.menu.edit'),
     });
-    if (isFormatEditableColumnType(params.column.type)) {
+    if (!params.isTitleColumn) {
       items.push({
-        id: 'format',
-        label: formatGridMessage(translate, 'base.grid.column.menu.format'),
+        id: 'insertLeft',
+        label: formatGridMessage(translate, 'base.grid.column.menu.insertLeft'),
       });
     }
-    if (isOptionEditableColumnType(params.column.type)) {
-      items.push({
-        id: 'options',
-        label: formatGridMessage(translate, 'base.grid.column.menu.editOptions'),
-      });
-    }
-    items.push({
-      id: 'changeType',
-      label: formatGridMessage(translate, 'base.grid.column.menu.changeType'),
-    });
+    items.push(
+      {
+        id: 'insertRight',
+        label: formatGridMessage(translate, 'base.grid.column.menu.insertRight'),
+      },
+      {
+        id: 'duplicate',
+        label: formatGridMessage(translate, 'base.grid.column.menu.duplicate'),
+      }
+    );
   }
 
   // 标题列固定在首列不可隐藏；且表格至少保留一列。
@@ -413,6 +427,20 @@ export function buildColumnMenuActions(params: {
       id: 'hide',
       label: formatGridMessage(translate, 'base.grid.column.menu.hide'),
     });
+  }
+
+  if (params.canChangeFreeze !== false && params.visibleColumnCount > 1) {
+    if (effectiveFrozenCount > 1 && columnIndex < effectiveFrozenCount) {
+      items.push({
+        id: 'unfreeze',
+        label: formatGridMessage(translate, 'base.grid.column.menu.unfreeze'),
+      });
+    } else if (columnIndex > 0) {
+      items.push({
+        id: 'freeze',
+        label: formatGridMessage(translate, 'base.grid.column.menu.freezeToHere'),
+      });
+    }
   }
 
   if (params.hasColumnOperations) {

@@ -24,6 +24,9 @@ import {
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
 import type { GridActiveColumnDialog } from '../orchestration/useGridColumnMenu';
+import BaseGridEditColumnDialog, {
+  type EditColumnDraftPatch,
+} from './BaseGridEditColumnDialog.vue';
 import BaseGridFormatColumnDialog, {
   type FormatColumnDraftPatch,
 } from './BaseGridFormatColumnDialog.vue';
@@ -41,6 +44,8 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   close: [];
+  'update:editDraft': [patch: EditColumnDraftPatch];
+  submitEdit: [allowSimilar: boolean];
   'update:renameDraft': [value: string];
   submitRename: [allowSimilar: boolean];
   submitRemove: [];
@@ -125,9 +130,25 @@ function onRenameKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
+  <!-- 统一编辑列对话框（列名、类型预览、格式、选项与显示方式） -->
+  <BaseGridEditColumnDialog
+    v-if="dialog?.kind === 'edit'"
+    :dialog="dialog"
+    :translate="translate"
+    @close="emit('close')"
+    @update:draft="emit('update:editDraft', $event)"
+    @select-target-type="emit('selectTargetType', $event)"
+    @refresh-type-preview="emit('refreshTypePreview')"
+    @add-option="emit('addOption')"
+    @remove-option="emit('removeOption', $event)"
+    @update-option="(key, patch) => emit('updateOption', key, patch)"
+    @move-option="(index, delta) => emit('moveOption', index, delta)"
+    @submit="emit('submitEdit', $event)"
+  />
+
   <!-- 列格式设置 -->
   <BaseGridFormatColumnDialog
-    v-if="dialog?.kind === 'format'"
+    v-else-if="dialog?.kind === 'format'"
     :dialog="dialog"
     :translate="translate"
     @close="emit('close')"

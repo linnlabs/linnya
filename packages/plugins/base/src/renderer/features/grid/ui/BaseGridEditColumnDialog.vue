@@ -1,0 +1,443 @@
+<script setup lang="ts">
+import {
+  BaseButton,
+  CustomSelect,
+  CustomTextInput,
+  Modal,
+  SegmentedTabs,
+  Switch,
+  type CustomSelectOption,
+  type SegmentedTabItem,
+} from '@linnya/renderer-ui';
+import type { BaseChoiceDisplay, BaseColumnTypeId } from '@plugin/base/shared';
+import { computed } from 'vue';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  type GridMessageKey,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
+import {
+  findRemovedExistingOptions,
+  formatPreviewSampleValue,
+  isChoiceDisplayColumnType,
+  isOptionEditableColumnType,
+  listColumnTypeSelectOptions,
+  type GridOptionCategory,
+  type GridOptionColor,
+} from '../functions/gridColumnMenu';
+import { formatNumberWithColumnFormat } from '../functions/numberFormat';
+import type { GridActiveColumnDialog } from '../orchestration/useGridColumnMenu';
+import BaseGridOptionListEditor from './BaseGridOptionListEditor.vue';
+
+type EditDialogState = Extract<GridActiveColumnDialog, { readonly kind: 'edit' }>;
+
+export interface EditColumnDraftPatch {
+  readonly draftName?: string;
+  readonly choiceDisplay?: BaseChoiceDisplay;
+  readonly multiline?: boolean;
+  readonly decimalPlaces?: number | null;
+  readonly useGrouping?: boolean;
+  readonly prefix?: string;
+  readonly suffix?: string;
+}
+
+const props = withDefaults(
+  defineProps<{
+    dialog: EditDialogState;
+    translate?: GridTranslateFn;
+  }>(),
+  {
+    translate: defaultGridMessageTranslate,
+  }
+);
+
+const emit = defineEmits<{
+  close: [];
+  'update:draft': [patch: EditColumnDraftPatch];
+  selectTargetType: [type: BaseColumnTypeId];
+  refreshTypePreview: [];
+  addOption: [];
+  removeOption: [key: string];
+  updateOption: [
+    key: string,
+    patch: Partial<{
+      readonly name: string;
+      readonly category: GridOptionCategory | '';
+      readonly color: GridOptionColor | '';
+    }>,
+  ];
+  moveOption: [index: number, delta: -1 | 1];
+  submit: [allowSimilar: boolean];
+}>();
+
+function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
+  return formatGridMessage(props.translate, key, params);
+}
+
+const isChangingType = computed(() => props.dialog.targetType !== props.dialog.column.type);
+const isNumberColumn = computed(
+  () => !isChangingType.value && props.dialog.column.type === 'number'
+);
+const isTextColumn = computed(() => !isChangingType.value && props.dialog.column.type === 'text');
+const showChoiceDisplay = computed(
+  () => !isChangingType.value && isChoiceDisplayColumnType(props.dialog.column.type)
+);
+const choiceOptionsColumnType = computed<'select' | 'multi_select' | 'status' | null>(() => {
+  if (isChangingType.value) return null;
+  return isOptionEditableColumnType(props.dialog.column.type) ? props.dialog.column.type : null;
+});
+
+const modalWidth = computed(() => (choiceOptionsColumnType.value ? '580px' : '460px'));
+
+const typeSelectOptions = computed<readonly CustomSelectOption<BaseColumnTypeId>[]>(() =>
+  listColumnTypeSelectOptions(props.translate).map(item => ({
+    value: item.value,
+    text: item.text,
+  }))
+);
+
+const decimalOptions = computed<readonly CustomSelectOption<string>[]>(() => [
+  { value: 'auto', text: tGrid('base.grid.column.format.decimalAuto') },
+  { value: '0', text: '0' },
+  { value: '1', text: '1' },
+  { value: '2', text: '2' },
+  { value: '3', text: '3' },
+  { value: '4', text: '4' },
+  { value: '6', text: '6' },
+  { value: '8', text: '8' },
+]);
+
+const selectedDecimalValue = computed<string>(() =>
+  props.dialog.decimalPlaces === null ? 'auto' : String(props.dialog.decimalPlaces)
+);
+
+const textModeTabs = computed<readonly SegmentedTabItem[]>(() => [
+  { id: 'single', label: tGrid('base.grid.column.format.textSingleLine') },
+  { id: 'multi', label: tGrid('base.grid.column.format.textMultiLine') },
+]);
+
+const selectedTextMode = computed<string>(() => (props.dialog.multiline ? 'multi' : 'single'));
+
+const choiceDisplayTabs = computed<readonly SegmentedTabItem[]>(() => [
+  { id: 'symbol_text', label: tGrid('base.grid.column.menu.choiceDisplaySymbolText') },
+  { id: 'tag', label: tGrid('base.grid.column.menu.choiceDisplayTag') },
+]);
+
+const numberPreviewText = computed(() =>
+  formatNumberWithColumnFormat(12345.678, {
+    settings: {
+      ...(props.dialog.decimalPlaces !== null
+        ? { decimalPlaces: props.dialog.decimalPlaces }
+        : {}),
+      useGrouping: props.dialog.useGrouping,
+      ...(props.dialog.prefix ? { prefix: props.dialog.prefix } : {}),
+      ...(props.dialog.suffix ? { suffix: props.dialog.suffix } : {}),
+    },
+  })
+);
+
+const removedExistingOptionNames = computed<readonly string[]>(() =>
+  findRemovedExistingOptions(props.dialog.column.options, props.dialog.drafts).map(opt => opt.name)
+);
+
+const changeTypeSummaryText = computed(() => {
+  if (!props.dialog.preview) return '';
+  if (props.dialog.preview.cleared > 0) {
+    return tGrid('base.grid.column.changeTypeSummary', {
+      affected: props.dialog.preview.affected,
+      cleared: props.dialog.preview.cleared,
+    });
+  }
+  return tGrid('base.grid.column.changeTypeNoLoss', {
+    affected: props.dialog.preview.affected,
+  });
+});
+
+const canSave = computed(() => {
+  if (props.dialog.busy || props.dialog.previewLoading) return false;
+  if (!props.dialog.draftName.trim()) return false;
+  if (isChangingType.value) {
+    return (
+      props.dialog.preview !== null && props.dialog.preview.type === props.dialog.targetType
+    );
+  }
+  return true;
+});
+
+function handleDecimalChange(raw: string): void {
+  if (raw === 'auto') {
+    emit('update:draft', { decimalPlaces: null });
+    return;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 20) {
+    emit('update:draft', { decimalPlaces: parsed });
+  }
+}
+
+function handleTextModeChange(raw: string): void {
+  emit('update:draft', { multiline: raw === 'multi' });
+}
+
+function handleChoiceDisplayChange(raw: string): void {
+  if (raw === 'symbol_text' || raw === 'tag') {
+    emit('update:draft', { choiceDisplay: raw });
+  }
+}
+
+function onNameKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Enter' || event.isComposing) return;
+  event.preventDefault();
+  if (canSave.value) {
+    emit('submit', props.dialog.allowSimilarPrompt);
+  }
+}
+</script>
+
+<template>
+  <Modal
+    :is-visible="true"
+    :title="tGrid('base.grid.column.editTitle', { column: dialog.column.label })"
+    :width="modalWidth"
+    @close="emit('close')"
+  >
+    <div class="base-grid__dialog-body" data-column-dialog="edit">
+      <label class="base-grid__dialog-field">
+        <span class="base-grid__dialog-field-label">
+          {{ tGrid('base.grid.column.createNameLabel') }}
+        </span>
+        <CustomTextInput
+          :model-value="dialog.draftName"
+          :placeholder="tGrid('base.grid.column.renamePlaceholder')"
+          :disabled="dialog.busy"
+          data-edit-col-name="true"
+          @update:model-value="val => emit('update:draft', { draftName: val })"
+          @keydown="onNameKeydown"
+        />
+      </label>
+
+      <label class="base-grid__dialog-field">
+        <span class="base-grid__dialog-field-label">
+          {{ tGrid('base.grid.column.createTypeLabel') }}
+        </span>
+        <CustomSelect
+          :model-value="dialog.targetType"
+          :options="typeSelectOptions"
+          :disabled="dialog.busy"
+          use-portal-to-body
+          options-max-height="min(460px, calc(100vh - 32px))"
+          data-edit-col-type="true"
+          @update:model-value="emit('selectTargetType', $event)"
+        />
+      </label>
+
+      <template v-if="isChangingType">
+        <p
+          v-if="dialog.previewStale"
+          class="base-grid__dialog-warning"
+          role="status"
+          data-preview-stale="true"
+        >
+          {{ tGrid('base.grid.column.changeTypeStale') }}
+        </p>
+
+        <p v-if="dialog.previewLoading" class="base-grid__dialog-hint" role="status">
+          {{ tGrid('base.grid.column.changeTypePreviewLoading') }}
+        </p>
+
+        <div
+          v-else-if="dialog.preview"
+          class="base-grid__type-preview"
+          data-type-preview="true"
+          :data-affected="dialog.preview.affected"
+          :data-cleared="dialog.preview.cleared"
+        >
+          <p class="base-grid__type-preview-summary">
+            {{ changeTypeSummaryText }}
+          </p>
+          <div v-if="dialog.preview.samples.length > 0" class="base-grid__type-preview-samples">
+            <div class="base-grid__type-preview-samples-title">
+              {{ tGrid('base.grid.column.changeTypeSamplesTitle') }}
+            </div>
+            <ul class="base-grid__type-preview-list">
+              <li
+                v-for="(sample, idx) in dialog.preview.samples"
+                :key="`${sample.object.id}:${idx}`"
+                class="base-grid__type-preview-item"
+              >
+                <span class="base-grid__type-preview-from">
+                  {{ formatPreviewSampleValue(sample.from, translate) }}
+                </span>
+                <span class="base-grid__type-preview-arrow" aria-hidden="true">→</span>
+                <span
+                  class="base-grid__type-preview-to"
+                  :class="{ 'base-grid__type-preview-to--cleared': sample.to === null }"
+                >
+                  {{
+                    sample.to === null
+                      ? tGrid('base.grid.column.changeTypeSampleCleared')
+                      : formatPreviewSampleValue(sample.to, translate)
+                  }}
+                </span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </template>
+
+      <template v-else>
+        <template v-if="isNumberColumn">
+          <label class="base-grid__dialog-field">
+            <span class="base-grid__dialog-field-label">
+              {{ tGrid('base.grid.column.format.decimalLabel') }}
+            </span>
+            <CustomSelect
+              :model-value="selectedDecimalValue"
+              :options="decimalOptions"
+              :disabled="dialog.busy"
+              use-portal-to-body
+              data-format-decimals="true"
+              @update:model-value="val => handleDecimalChange(String(val))"
+            />
+          </label>
+
+          <div class="base-grid__format-switch-row">
+            <span class="base-grid__dialog-field-label">
+              {{ tGrid('base.grid.column.format.groupingLabel') }}
+            </span>
+            <Switch
+              :model-value="dialog.useGrouping"
+              :disabled="dialog.busy"
+              :ariaLabel="tGrid('base.grid.column.format.groupingLabel')"
+              data-format-grouping="true"
+              @update:model-value="val => emit('update:draft', { useGrouping: val })"
+            />
+          </div>
+
+          <div class="base-grid__format-affix-grid">
+            <label class="base-grid__dialog-field">
+              <span class="base-grid__dialog-field-label">
+                {{ tGrid('base.grid.column.format.prefixLabel') }}
+              </span>
+              <CustomTextInput
+                :model-value="dialog.prefix"
+                :placeholder="tGrid('base.grid.column.format.prefixPlaceholder')"
+                :disabled="dialog.busy"
+                data-format-prefix="true"
+                @update:model-value="val => emit('update:draft', { prefix: val })"
+              />
+            </label>
+            <label class="base-grid__dialog-field">
+              <span class="base-grid__dialog-field-label">
+                {{ tGrid('base.grid.column.format.suffixLabel') }}
+              </span>
+              <CustomTextInput
+                :model-value="dialog.suffix"
+                :placeholder="tGrid('base.grid.column.format.suffixPlaceholder')"
+                :disabled="dialog.busy"
+                data-format-suffix="true"
+                @update:model-value="val => emit('update:draft', { suffix: val })"
+              />
+            </label>
+          </div>
+
+          <div class="base-grid__format-preview" data-format-preview="true">
+            <span class="base-grid__format-preview-label">
+              {{ tGrid('base.grid.column.format.previewLabel') }}
+            </span>
+            <span class="base-grid__format-preview-value">{{ numberPreviewText }}</span>
+          </div>
+        </template>
+
+        <template v-else-if="isTextColumn">
+          <div class="base-grid__dialog-field">
+            <span class="base-grid__dialog-field-label">
+              {{ tGrid('base.grid.column.format.textLinesLabel') }}
+            </span>
+            <SegmentedTabs
+              :model-value="selectedTextMode"
+              :tabs="textModeTabs"
+              :ariaLabel="tGrid('base.grid.column.format.textLinesLabel')"
+              data-format-text-mode="true"
+              @update:model-value="val => handleTextModeChange(String(val))"
+            />
+          </div>
+          <p class="base-grid__dialog-hint">
+            {{ tGrid('base.grid.column.format.textLinesHint') }}
+          </p>
+        </template>
+
+        <div v-if="showChoiceDisplay" class="base-grid__dialog-field">
+          <span class="base-grid__dialog-field-label">
+            {{ tGrid('base.grid.column.menu.choiceDisplayTitle') }}
+          </span>
+          <SegmentedTabs
+            :model-value="dialog.choiceDisplay"
+            :tabs="choiceDisplayTabs"
+            :ariaLabel="tGrid('base.grid.column.menu.choiceDisplayTitle')"
+            data-edit-col-choice-display="true"
+            @update:model-value="val => handleChoiceDisplayChange(String(val))"
+          />
+        </div>
+
+        <div v-if="choiceOptionsColumnType" class="base-grid__dialog-field">
+          <span class="base-grid__dialog-field-label">
+            {{ tGrid('base.grid.column.createOptionsLabel') }}
+          </span>
+          <BaseGridOptionListEditor
+            :column-type="choiceOptionsColumnType"
+            :drafts="dialog.drafts"
+            :busy="dialog.busy"
+            :removed-existing-names="removedExistingOptionNames"
+            :translate="translate"
+            @add-option="emit('addOption')"
+            @remove-option="emit('removeOption', $event)"
+            @update-option="(key, patch) => emit('updateOption', key, patch)"
+            @move-option="(index, delta) => emit('moveOption', index, delta)"
+          />
+        </div>
+      </template>
+
+      <p
+        v-if="dialog.error && !dialog.previewStale"
+        class="base-grid__dialog-error"
+        role="alert"
+      >
+        {{ dialog.error }}
+      </p>
+    </div>
+
+    <template #footer>
+      <div class="base-grid__dialog-footer">
+        <BaseButton variant="secondary" size="sm" :disabled="dialog.busy" @click="emit('close')">
+          {{ tGrid('base.grid.action.cancel') }}
+        </BaseButton>
+        <BaseButton
+          v-if="isChangingType"
+          variant="ghost"
+          size="sm"
+          :disabled="dialog.busy || dialog.previewLoading"
+          @click="emit('refreshTypePreview')"
+        >
+          {{ tGrid('base.grid.column.changeTypeRefreshPreview') }}
+        </BaseButton>
+        <BaseButton
+          variant="primary"
+          size="sm"
+          :disabled="!canSave"
+          data-edit-col-save="true"
+          @click="emit('submit', dialog.allowSimilarPrompt)"
+        >
+          {{
+            tGrid(
+              dialog.allowSimilarPrompt
+                ? 'base.grid.column.renameConfirmSimilar'
+                : 'base.grid.column.editSave'
+            )
+          }}
+        </BaseButton>
+      </div>
+    </template>
+  </Modal>
+</template>

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { BaseChoiceDisplay } from '@plugin/base/shared';
 import {
   CustomSelect,
   DropdownTransition,
@@ -9,34 +8,7 @@ import {
   type CustomSelectClassNames,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import {
-  ArrangeIcon,
-  BulletListIcon,
-  ConvertIcon,
-  DeleteIcon,
-  EditIcon,
-  EyeIcon,
-  FilterIcon,
-  ImageIcon,
-  OptionsIcon,
-  PlayPauseIcon,
-  RefreshIcon,
-  SettingsIcon,
-  StopCircleIcon,
-  TextIcon,
-} from '@linnya/renderer-ui/icons';
-import {
-  computed,
-  defineComponent,
-  h,
-  markRaw,
-  nextTick,
-  ref,
-  shallowRef,
-  watch,
-  type Component,
-  type CSSProperties,
-} from 'vue';
+import { computed, nextTick, ref, shallowRef, watch, type CSSProperties } from 'vue';
 import {
   formatGenerationMessage,
   type GenerationMessageKey,
@@ -48,13 +20,11 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
-import {
-  isChoiceDisplayColumnType,
-  resolveColumnChoiceDisplay,
-  type GridColumnMenuActionId,
-  type GridColumnMenuActionItem,
-  type GridColumnMenuQueryActionId,
-  type GridColumnMenuQueryActionItem,
+import type {
+  GridColumnMenuActionId,
+  GridColumnMenuActionItem,
+  GridColumnMenuQueryActionId,
+  GridColumnMenuQueryActionItem,
 } from '../functions/gridColumnMenu';
 import type { GridOpenColumnMenu } from '../orchestration/useGridColumnMenu';
 import type { GenerationHeaderState } from '../orchestration/useGridGeneration';
@@ -67,23 +37,18 @@ export type GridColumnGenerationAction =
   | 'stop'
   | 'retry';
 
-const HideColumnIcon = markRaw(
-  defineComponent({
-    name: 'BaseGridHideColumnIcon',
-    setup: () => () => h(EyeIcon, { visible: false }),
-  })
-);
-
-const ShowColumnIcon = markRaw(
-  defineComponent({
-    name: 'BaseGridShowColumnIcon',
-    setup: () => () => h(EyeIcon, { visible: true }),
-  })
-);
-
 const MENU_CLASS_NAMES: CustomSelectClassNames = Object.freeze({
   options: 'base-grid__action-menu-options',
 });
+
+const STRUCTURE_ACTION_ORDER: readonly GridColumnMenuActionId[] = [
+  'insertLeft',
+  'insertRight',
+  'duplicate',
+  'hide',
+  'freeze',
+  'unfreeze',
+];
 
 const props = withDefaults(
   defineProps<{
@@ -91,7 +56,6 @@ const props = withDefaults(
     queryActions?: readonly GridColumnMenuQueryActionItem[];
     columnActions: readonly GridColumnMenuActionItem[];
     hiddenColumns: readonly BaseGridColumn[];
-    canChangeChoiceDisplay?: boolean;
     canCreateAiColumn?: boolean;
     hasGenerationPort?: boolean;
     generationHeaderState?: GenerationHeaderState | null;
@@ -99,7 +63,6 @@ const props = withDefaults(
   }>(),
   {
     queryActions: () => [],
-    canChangeChoiceDisplay: false,
     canCreateAiColumn: false,
     hasGenerationPort: false,
     generationHeaderState: null,
@@ -111,7 +74,6 @@ const emit = defineEmits<{
   close: [];
   selectQueryAction: [action: GridColumnMenuQueryActionId];
   selectColumnAction: [action: GridColumnMenuActionId];
-  selectChoiceDisplay: [choiceDisplay: BaseChoiceDisplay];
   selectGenerationAction: [action: GridColumnGenerationAction];
   restoreHiddenColumn: [columnId: string];
 }>();
@@ -161,21 +123,6 @@ const optionsMaxHeight = computed(() =>
   typeof window !== 'undefined' ? `${Math.max(240, window.innerHeight - 16)}px` : '480px'
 );
 
-function resolveQueryActionIcon(actionId: GridColumnMenuQueryActionId): Component {
-  if (actionId === 'sortAsc' || actionId === 'sortDesc') return ArrangeIcon;
-  if (actionId === 'filterBy') return FilterIcon;
-  return BulletListIcon;
-}
-
-function resolveColumnActionIcon(actionId: GridColumnMenuActionId): Component {
-  if (actionId === 'rename') return EditIcon;
-  if (actionId === 'format') return SettingsIcon;
-  if (actionId === 'options') return OptionsIcon;
-  if (actionId === 'changeType') return ConvertIcon;
-  if (actionId === 'hide') return HideColumnIcon;
-  return DeleteIcon;
-}
-
 const menuAriaLabel = computed(() => {
   const menu = props.openMenu;
   if (!menu) return '';
@@ -186,10 +133,7 @@ const menuAriaLabel = computed(() => {
 const showSelectedCheckmark = computed(() => {
   const menu = props.openMenu;
   if (!menu || menu.kind !== 'column') return false;
-  return (
-    props.queryActions.some(item => Boolean(item.active)) ||
-    (props.canChangeChoiceDisplay && isChoiceDisplayColumnType(menu.column.type))
-  );
+  return props.queryActions.some(item => Boolean(item.active));
 });
 
 const menuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
@@ -202,21 +146,113 @@ const menuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
       ...props.hiddenColumns.map<CustomSelectOption<string>>(col => ({
         value: `restore:${col.id}`,
         text: col.label,
-        iconComponent: ShowColumnIcon,
         className: `base-grid__menu-opt--restore-${col.id}`,
       })),
     ];
   }
 
   const sections: CustomSelectOption<string>[][] = [];
+  const actionById = new Map(props.columnActions.map(item => [item.id, item] as const));
 
+  // 1. 编辑列
+  const editItem = actionById.get('edit');
+  if (editItem) {
+    sections.push([
+      {
+        value: `action:${editItem.id}`,
+        text: editItem.label,
+        className: `base-grid__menu-opt--action-${editItem.id}`,
+      },
+    ]);
+  }
+
+  // 2. 左侧插入 · 右侧插入 · 复制列 · 隐藏列 · 冻结到此列 / 取消冻结
+  const structureSection: CustomSelectOption<string>[] = [];
+  for (const id of STRUCTURE_ACTION_ORDER) {
+    const item = actionById.get(id);
+    if (item) {
+      structureSection.push({
+        value: `action:${item.id}`,
+        text: item.label,
+        className: `base-grid__menu-opt--action-${item.id}`,
+      });
+    }
+  }
+  // 兼容直接传入旧列动作（rename/format/options/changeType）的调用方。
+  for (const item of props.columnActions) {
+    if (
+      item.danger ||
+      item.id === 'edit' ||
+      STRUCTURE_ACTION_ORDER.includes(item.id)
+    ) {
+      continue;
+    }
+    structureSection.push({
+      value: `action:${item.id}`,
+      text: item.label,
+      className: `base-grid__menu-opt--action-${item.id}`,
+    });
+  }
+  if (structureSection.length > 0) {
+    sections.push(structureSection);
+  }
+
+  // 3. 升序 · 降序
+  const sortItems = props.queryActions.filter(
+    item => item.id === 'sortAsc' || item.id === 'sortDesc'
+  );
+  if (sortItems.length > 0) {
+    sections.push(
+      sortItems.map<CustomSelectOption<string>>(item => ({
+        value: `query:${item.id}`,
+        text: item.label,
+        selected: Boolean(item.active),
+        className: `base-grid__menu-opt--query-${item.id}`,
+      }))
+    );
+  }
+
+  // 4. 按此列筛选 · 按此列分组
+  const filterGroupItems = props.queryActions.filter(
+    item => item.id === 'filterBy' || item.id === 'groupBy'
+  );
+  if (filterGroupItems.length > 0) {
+    sections.push(
+      filterGroupItems.map<CustomSelectOption<string>>(item => ({
+        value: `query:${item.id}`,
+        text: item.label,
+        selected: Boolean(item.active),
+        className: `base-grid__menu-opt--query-${item.id}`,
+      }))
+    );
+  }
+
+  // 5. 根据此列生成 ›（子菜单：文本 / 图片）及生成列的停止 / 重试 / 运行 / 编辑设置
+  const genSection: CustomSelectOption<string>[] = [];
+  if (props.canCreateAiColumn) {
+    genSection.push({
+      value: 'gen:submenu',
+      text: tGen('base.grid.generation.menuSection'),
+      className: 'base-grid__menu-opt--gen-submenu',
+      children: [
+        {
+          value: 'gen:createText',
+          text: tGen('base.grid.generation.menuCreateTextShort'),
+          className: 'base-grid__menu-opt--gen-createText',
+        },
+        {
+          value: 'gen:createImage',
+          text: tGen('base.grid.generation.menuCreateImageShort'),
+          className: 'base-grid__menu-opt--gen-createImage',
+        },
+      ],
+    });
+  }
   if (props.hasGenerationPort && menu.column.generation) {
-    const genSection: CustomSelectOption<string>[] = [];
     if (props.generationHeaderState?.isRunning && !props.generationHeaderState?.isStopping) {
       genSection.push({
         value: 'gen:stop',
         text: tGen('base.grid.generation.menuStop'),
-        iconComponent: StopCircleIcon,
         className: 'base-grid__menu-opt--gen-stop',
       });
     } else if (
@@ -228,7 +264,6 @@ const menuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
         text: tGen('base.grid.generation.menuRetryFailed', {
           count: props.generationHeaderState?.failedCount ?? 0,
         }),
-        iconComponent: RefreshIcon,
         className: 'base-grid__menu-opt--gen-retry',
       });
     }
@@ -236,89 +271,26 @@ const menuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
       {
         value: 'gen:run',
         text: tGen('base.grid.generation.menuRun'),
-        iconComponent: PlayPauseIcon,
         className: 'base-grid__menu-opt--gen-run',
       },
       {
         value: 'gen:configure',
         text: tGen('base.grid.generation.menuConfigure'),
-        iconComponent: SettingsIcon,
         className: 'base-grid__menu-opt--gen-configure',
       }
     );
+  }
+  if (genSection.length > 0) {
     sections.push(genSection);
   }
 
-  if (props.queryActions.length > 0) {
-    sections.push(
-      props.queryActions.map<CustomSelectOption<string>>(item => ({
-        value: `query:${item.id}`,
-        text: item.label,
-        iconComponent: resolveQueryActionIcon(item.id),
-        selected: Boolean(item.active),
-        className: `base-grid__menu-opt--query-${item.id}`,
-      }))
-    );
-  }
-
-  const normalColumnActions = props.columnActions.filter(item => !item.danger);
+  // 6. 删除列（危险色，最后一组）
   const dangerColumnActions = props.columnActions.filter(item => item.danger);
-
-  if (normalColumnActions.length > 0) {
-    sections.push(
-      normalColumnActions.map<CustomSelectOption<string>>(item => ({
-        value: `action:${item.id}`,
-        text: item.label,
-        iconComponent: resolveColumnActionIcon(item.id),
-        className: `base-grid__menu-opt--action-${item.id}`,
-      }))
-    );
-  }
-
-  if (props.canChangeChoiceDisplay && isChoiceDisplayColumnType(menu.column.type)) {
-    const currentDisplay = resolveColumnChoiceDisplay(menu.column);
-    sections.push([
-      { isGroup: true, label: tGrid('base.grid.column.menu.choiceDisplayTitle') },
-      {
-        value: 'choiceDisplay:symbol_text',
-        text: tGrid('base.grid.column.menu.choiceDisplaySymbolText'),
-        selected: currentDisplay === 'symbol_text',
-        className: 'base-grid__menu-opt--choice-display-symbol_text',
-      },
-      {
-        value: 'choiceDisplay:tag',
-        text: tGrid('base.grid.column.menu.choiceDisplayTag'),
-        selected: currentDisplay === 'tag',
-        className: 'base-grid__menu-opt--choice-display-tag',
-      },
-    ]);
-  }
-
-  if (props.canCreateAiColumn) {
-    sections.push([
-      { isGroup: true, label: tGen('base.grid.generation.menuSection') },
-      {
-        value: 'gen:createText',
-        text: tGen('base.grid.generation.menuCreateText'),
-        iconComponent: TextIcon,
-        className: 'base-grid__menu-opt--gen-createText',
-      },
-      {
-        value: 'gen:createImage',
-        text: tGen('base.grid.generation.menuCreateImage'),
-        iconComponent: ImageIcon,
-        className: 'base-grid__menu-opt--gen-createImage',
-      },
-    ]);
-  }
-
-  // 删除类动作始终归到最后一组并用分隔线隔开。
   if (dangerColumnActions.length > 0) {
     sections.push(
       dangerColumnActions.map<CustomSelectOption<string>>(item => ({
         value: `action:${item.id}`,
         text: item.label,
-        iconComponent: resolveColumnActionIcon(item.id),
         variant: 'danger',
         className: `base-grid__menu-opt--action-${item.id}`,
       }))
@@ -347,12 +319,10 @@ function handleSelectOption(raw: string | null): void {
     emit('selectColumnAction', raw.slice('action:'.length) as GridColumnMenuActionId);
     return;
   }
-  if (raw.startsWith('choiceDisplay:')) {
-    emit('selectChoiceDisplay', raw.slice('choiceDisplay:'.length) as BaseChoiceDisplay);
-    return;
-  }
   if (raw.startsWith('gen:')) {
-    emit('selectGenerationAction', raw.slice('gen:'.length) as GridColumnGenerationAction);
+    const action = raw.slice('gen:'.length);
+    if (action === 'submenu') return;
+    emit('selectGenerationAction', action as GridColumnGenerationAction);
   }
 }
 
@@ -368,7 +338,10 @@ function closeAndRestoreFocus(): void {
     emit('close');
   }
   if (trigger?.isConnected) {
-    void nextTick(() => trigger.focus({ preventScroll: true }));
+    const focusTarget = trigger.matches('button, [tabindex]')
+      ? trigger
+      : (trigger.querySelector<HTMLElement>('[data-col-action="menu"]') ?? trigger);
+    void nextTick(() => focusTarget.focus({ preventScroll: true }));
   }
 }
 

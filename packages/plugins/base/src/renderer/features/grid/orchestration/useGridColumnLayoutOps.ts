@@ -235,7 +235,27 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
     return { columnId: el.dataset.columnId, placement };
   }
 
+  const COLUMN_DRAG_THRESHOLD_PX = 4;
+  let pendingColumnDrag: {
+    readonly columnId: string;
+    readonly startX: number;
+    readonly startY: number;
+    readonly onClick?: () => void;
+    startedDrag: boolean;
+  } | null = null;
+
   function onColumnDragMove(event: MouseEvent): void {
+    const press = pendingColumnDrag;
+    if (press && !press.startedDrag) {
+      const distance = Math.hypot(event.clientX - press.startX, event.clientY - press.startY);
+      if (distance < COLUMN_DRAG_THRESHOLD_PX) return;
+      press.startedDrag = true;
+      columnDrag.value = {
+        draggedColumnId: press.columnId,
+        targetColumnId: null,
+        placement: 'after',
+      };
+    }
     const current = columnDrag.value;
     if (!current) return;
     const hit = resolveHeaderDropTarget(event);
@@ -256,14 +276,24 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
 
   function onColumnDragUp(): void {
     cleanupColumnDragListeners();
+    const press = pendingColumnDrag;
+    pendingColumnDrag = null;
     const active = columnDrag.value;
     columnDrag.value = null;
+    if (press && !press.startedDrag) {
+      press.onClick?.();
+      return;
+    }
     if (active && active.targetColumnId && active.targetColumnId !== active.draggedColumnId) {
       void reorderColumns(active.draggedColumnId, active.targetColumnId, active.placement);
     }
   }
 
-  function onColumnHeaderDragStart(columnId: string, event: MouseEvent): void {
+  function onColumnHeaderDragStart(
+    columnId: string,
+    event: MouseEvent,
+    pressOptions?: { readonly onClick?: () => void }
+  ): void {
     if (event.button !== 0) return;
     if (columnId === options.allColumnIds.value[0]) {
       options.noticeMessage.value = formatGridMessage(
@@ -272,7 +302,14 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
       );
       return;
     }
-    columnDrag.value = { draggedColumnId: columnId, targetColumnId: null, placement: 'after' };
+    cleanupColumnDragListeners();
+    pendingColumnDrag = {
+      columnId,
+      startX: event.clientX,
+      startY: event.clientY,
+      onClick: pressOptions?.onClick,
+      startedDrag: false,
+    };
     if (typeof window !== 'undefined') {
       window.addEventListener('mousemove', onColumnDragMove);
       window.addEventListener('mouseup', onColumnDragUp);

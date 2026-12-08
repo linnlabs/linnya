@@ -123,24 +123,27 @@ describe('BaseGrid 列格式设置与单行文本编辑', () => {
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await nextTick();
 
-    // 2. 日期列菜单不应出现「格式」入口
+    // 2. 日期列的「编辑列」弹窗不应出现数字格式开关
     const c2Header = host.querySelector<HTMLElement>('.base-grid__header-cell[data-column-id="c2"]')!;
     c2Header.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     await nextTick();
-    expect(document.querySelector('.base-grid__menu-opt--action-format')).toBeNull();
+    document.querySelector<HTMLElement>('.base-grid__menu-opt--action-edit')?.click();
+    await nextTick();
+    expect(document.querySelector('[data-column-dialog="edit"]')).not.toBeNull();
+    expect(document.querySelector('[data-format-grouping="true"]')).toBeNull();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await nextTick();
 
-    // 3. 数字列菜单出现「格式」入口，设置千分位 + 前缀 + 后缀后保存
+    // 3. 数字列经「编辑列」设置千分位 + 前缀 + 后缀后保存，提交 kind=format
     const c1Header = host.querySelector<HTMLElement>('.base-grid__header-cell[data-column-id="c1"]')!;
     c1Header.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     await nextTick();
-    const formatBtn = document.querySelector<HTMLElement>('.base-grid__menu-opt--action-format');
-    expect(formatBtn).not.toBeNull();
-    formatBtn!.click();
+    const editBtn = document.querySelector<HTMLElement>('.base-grid__menu-opt--action-edit');
+    expect(editBtn).not.toBeNull();
+    editBtn!.click();
     await nextTick();
 
-    expect(document.querySelector('[data-column-dialog="format"]')).not.toBeNull();
+    expect(document.querySelector('[data-column-dialog="edit"]')).not.toBeNull();
     // 开启千分位
     const groupingSwitch = document.querySelector<HTMLElement>('[data-format-grouping="true"]');
     expect(groupingSwitch).not.toBeNull();
@@ -161,9 +164,9 @@ describe('BaseGrid 列格式设置与单行文本编辑', () => {
 
     expect(document.querySelector('[data-format-preview="true"]')?.textContent).toContain('¥12,345.678元');
 
-    document.querySelector<HTMLButtonElement>('[data-format-save="true"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-edit-col-save="true"]')!.click();
     await vi.waitFor(() => {
-      expect(document.querySelector('[data-column-dialog="format"]')).toBeNull();
+      expect(document.querySelector('[data-column-dialog="edit"]')).toBeNull();
       expect(mutations).toHaveLength(1);
     });
     expect(mutations[0]).toMatchObject({

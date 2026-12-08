@@ -247,9 +247,13 @@ describe('BaseGrid AI column UI', () => {
       app.mount(host);
       await nextTick();
 
-      // 1. 打开 c0 列头菜单，进入“根据此列生成图片…”验证缺图片模型原因原样呈现 + 去配置事件
+      // 1. 打开 c0 列头菜单，展开“根据此列生成”子菜单并进入“图片”验证缺图片模型原因原样呈现 + 去配置事件
       const headerCell = host.querySelector<HTMLElement>('.base-grid__header-cell[data-column-id="c0"]')!;
       gridRef.value?.openColumnMenu('c0', headerCell);
+      await nextTick();
+      const genSubmenu = document.querySelector<HTMLElement>('.base-grid__menu-opt--gen-submenu');
+      expect(genSubmenu).not.toBeNull();
+      genSubmenu?.click();
       await nextTick();
       const createImageItem = document.querySelector<HTMLElement>(
         '.base-grid__menu-opt--gen-createImage'

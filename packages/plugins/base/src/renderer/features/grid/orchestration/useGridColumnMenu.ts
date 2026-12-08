@@ -31,6 +31,7 @@ import {
   isOptionEditableColumnType,
   normalizeEditableColumnOptions,
   pickNextOptionColor,
+  resolveColumnChoiceDisplay,
   type EditableColumnOptionDraft,
   type GridColumnMenuActionId,
   type GridColumnMenuQueryActionId,
@@ -43,12 +44,32 @@ export type GridOpenColumnMenu =
   | {
       readonly kind: 'column';
       readonly column: BaseGridColumn;
+      readonly columnIndex: number;
       readonly isTitleColumn: boolean;
       readonly anchorEl: HTMLElement;
     }
   | { readonly kind: 'hidden'; readonly anchorEl: HTMLElement };
 
 export type GridActiveColumnDialog =
+  | {
+      readonly kind: 'edit';
+      readonly column: BaseGridColumn;
+      readonly draftName: string;
+      readonly allowSimilarPrompt: boolean;
+      readonly targetType: BaseColumnTypeId;
+      readonly previewLoading: boolean;
+      readonly preview: BaseColumnPreview | null;
+      readonly previewStale: boolean;
+      readonly drafts: readonly EditableColumnOptionDraft[];
+      readonly choiceDisplay: BaseChoiceDisplay;
+      readonly multiline: boolean;
+      readonly decimalPlaces: number | null;
+      readonly useGrouping: boolean;
+      readonly prefix: string;
+      readonly suffix: string;
+      readonly busy: boolean;
+      readonly error: string | null;
+    }
   | {
       readonly kind: 'rename';
       readonly column: BaseGridColumn;
@@ -107,11 +128,19 @@ export interface GridColumnMenuOptions {
   readonly containerId: Ref<string>;
   readonly resolvedColumns: ComputedRef<readonly BaseGridColumn[]>;
   readonly hiddenColumns: ComputedRef<readonly BaseGridColumn[]>;
+  readonly frozenColumnCount?: Ref<number | undefined>;
   readonly sorts?: Ref<readonly BaseSort[]>;
   readonly groupColumnId?: ComputedRef<string | undefined>;
   readonly onUpdateOrder?: (order: BaseViewOrder) => void;
   readonly onUpdateGroup?: (group: BaseView['group']) => void;
+  readonly onUpdateFrozenColumnCount?: (count: number) => void;
   readonly onFilterByColumn?: (columnId: string) => void;
+  readonly onInsertColumn?: (request: {
+    readonly column: BaseGridColumn;
+    readonly side: 'left' | 'right';
+    readonly anchorEl: HTMLElement;
+  }) => void;
+  readonly onColumnDuplicated?: (columnId: string) => void;
   readonly getLayoutTarget: () => BaseViewLayoutTarget;
   readonly updateLayoutRevision: (revision: number, viewId?: string) => void;
   readonly hideColumn: (columnId: string) => Promise<boolean>;
@@ -144,10 +173,13 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     if (!menu || menu.kind !== 'column') return [];
     return buildColumnMenuActions({
       column: menu.column,
+      columnIndex: menu.columnIndex,
       isTitleColumn: menu.isTitleColumn,
       visibleColumnCount: options.resolvedColumns.value.length,
+      frozenColumnCount: options.frozenColumnCount?.value,
       hasColumnOperations: hasColumnOperations.value,
       hasSaveViewColumns: hasSaveViewColumns.value,
+      canChangeFreeze: Boolean(options.onUpdateFrozenColumnCount),
       translate: getTranslate(),
     });
   });
@@ -235,10 +267,13 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     const isTitleColumn = index === 0;
     const actions = buildColumnMenuActions({
       column,
+      columnIndex: index,
       isTitleColumn,
       visibleColumnCount: options.resolvedColumns.value.length,
+      frozenColumnCount: options.frozenColumnCount?.value,
       hasColumnOperations: hasColumnOperations.value,
       hasSaveViewColumns: hasSaveViewColumns.value,
+      canChangeFreeze: Boolean(options.onUpdateFrozenColumnCount),
       translate: getTranslate(),
     });
     const queryActions = buildColumnMenuQueryActions({
@@ -258,7 +293,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       closeMenu();
       return false;
     }
-    openMenu.value = { kind: 'column', column, isTitleColumn, anchorEl };
+    openMenu.value = { kind: 'column', column, columnIndex: index, isTitleColumn, anchorEl };
     return true;
   }
 
@@ -270,6 +305,58 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     }
     openMenu.value = { kind: 'hidden', anchorEl };
     return true;
+  }
+
+  function openEditDialog(column: BaseGridColumn): void {
+    closeMenu();
+    previewGeneration += 1;
+    const settings = column.settings;
+    const decimalPlaces =
+      typeof settings?.decimalPlaces === 'number'
+        ? settings.decimalPlaces
+        : typeof column.decimalPlaces === 'number'
+          ? column.decimalPlaces
+          : null;
+    activeDialog.value = {
+      kind: 'edit',
+      column,
+      draftName: column.label,
+      allowSimilarPrompt: false,
+      targetType: column.type,
+      previewLoading: false,
+      preview: null,
+      previewStale: false,
+      drafts: createOptionDraftsFromColumn(column.options),
+      choiceDisplay: resolveColumnChoiceDisplay(column),
+      multiline: (settings?.multiline ?? column.multiline) === true,
+      decimalPlaces,
+      useGrouping: settings?.useGrouping === true,
+      prefix: settings?.prefix ?? '',
+      suffix: settings?.suffix ?? '',
+      busy: false,
+      error: null,
+    };
+  }
+
+  function updateEditDraft(
+    patch: Partial<{
+      readonly draftName: string;
+      readonly choiceDisplay: BaseChoiceDisplay;
+      readonly multiline: boolean;
+      readonly decimalPlaces: number | null;
+      readonly useGrouping: boolean;
+      readonly prefix: string;
+      readonly suffix: string;
+    }>
+  ): void {
+    const dialog = activeDialog.value;
+    if (!dialog || dialog.kind !== 'edit' || dialog.busy) return;
+    activeDialog.value = {
+      ...dialog,
+      ...patch,
+      ...(patch.draftName !== undefined ? { allowSimilarPrompt: false } : {}),
+      error: null,
+    };
   }
 
   function openRenameDialog(column: BaseGridColumn): void {
@@ -387,12 +474,51 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     return true;
   }
 
+  async function duplicateColumn(column: BaseGridColumn): Promise<boolean> {
+    const translate = getTranslate();
+    const target = options.getLayoutTarget();
+    if (!target.viewId) {
+      showNotice(formatGridMessage(translate, 'base.grid.column.duplicateUnavailable'), true);
+      return false;
+    }
+    const baseRequest = {
+      kind: 'duplicate' as const,
+      containerId: options.containerId.value,
+      columnId: column.id,
+      ...(column.tagId ? { tagId: column.tagId } : {}),
+      viewId: target.viewId,
+      expectedLayoutRevision: target.expectedLayoutRevision,
+    };
+    let receipt = await applyColumnMutation(baseRequest);
+    if (!receipt.ok && receipt.code === 'similar_name') {
+      receipt = await applyColumnMutation({ ...baseRequest, allowSimilar: true });
+    }
+    if (!receipt.ok) {
+      showNotice(resolveGridText(translate, receipt.message), true);
+      return false;
+    }
+    finishCommittedColumnMutation(receipt.result, `${column.label} 副本`);
+    options.onColumnDuplicated?.(receipt.result.columnId);
+    return true;
+  }
+
   async function triggerColumnAction(action: GridColumnMenuActionId): Promise<void> {
     const menu = openMenu.value;
     if (!menu || menu.kind !== 'column') return;
-    const { column } = menu;
+    const { column, columnIndex, anchorEl } = menu;
     closeMenu();
-    if (action === 'rename') openRenameDialog(column);
+    if (action === 'edit') openEditDialog(column);
+    else if (action === 'insertLeft') {
+      options.onInsertColumn?.({ column, side: 'left', anchorEl });
+    } else if (action === 'insertRight') {
+      options.onInsertColumn?.({ column, side: 'right', anchorEl });
+    } else if (action === 'duplicate') {
+      await duplicateColumn(column);
+    } else if (action === 'freeze') {
+      options.onUpdateFrozenColumnCount?.(columnIndex + 1);
+    } else if (action === 'unfreeze') {
+      options.onUpdateFrozenColumnCount?.(1);
+    } else if (action === 'rename') openRenameDialog(column);
     else if (action === 'format') openFormatDialog(column);
     else if (action === 'options') openOptionsDialog(column);
     else if (action === 'changeType') openChangeTypeDialog(column);
@@ -530,10 +656,10 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     return true;
   }
 
-  // ---------- 编辑选项 ----------
+  // ---------- 编辑选项（兼容独立 options 对话框与统一 edit 对话框）----------
   function addOptionDraft(): void {
     const dialog = activeDialog.value;
-    if (!dialog || dialog.kind !== 'options' || dialog.busy) return;
+    if (!dialog || (dialog.kind !== 'options' && dialog.kind !== 'edit') || dialog.busy) return;
     nextOptionDraftSeq += 1;
     const colType = isOptionEditableColumnType(dialog.column.type) ? dialog.column.type : 'select';
     activeDialog.value = {
@@ -610,7 +736,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
 
   function removeOptionDraft(key: string): void {
     const dialog = activeDialog.value;
-    if (!dialog || dialog.kind !== 'options' || dialog.busy) return;
+    if (!dialog || (dialog.kind !== 'options' && dialog.kind !== 'edit') || dialog.busy) return;
     activeDialog.value = {
       ...dialog,
       drafts: dialog.drafts.filter(item => item.key !== key),
@@ -627,7 +753,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     }>
   ): void {
     const dialog = activeDialog.value;
-    if (!dialog || dialog.kind !== 'options' || dialog.busy) return;
+    if (!dialog || (dialog.kind !== 'options' && dialog.kind !== 'edit') || dialog.busy) return;
     activeDialog.value = {
       ...dialog,
       drafts: dialog.drafts.map(item => (item.key === key ? { ...item, ...patch } : item)),
@@ -637,7 +763,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
 
   function moveOptionDraft(index: number, delta: -1 | 1): void {
     const dialog = activeDialog.value;
-    if (!dialog || dialog.kind !== 'options' || dialog.busy) return;
+    if (!dialog || (dialog.kind !== 'options' && dialog.kind !== 'edit') || dialog.busy) return;
     const nextIndex = index + delta;
     if (nextIndex < 0 || nextIndex >= dialog.drafts.length) return;
     const nextDrafts = dialog.drafts.slice();
@@ -677,7 +803,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     return true;
   }
 
-  // ---------- 改类型（先预览影响与清空数，再确认；preview_stale 自动重新预览）----------
+  // ---------- 改类型（兼容独立 changeType 对话框与统一 edit 对话框）----------
   async function requestTypePreview(
     column: BaseGridColumn,
     targetType: BaseColumnTypeId,
@@ -686,7 +812,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     const translate = getTranslate();
     const ops = options.source.value.columnOperations;
     const current = activeDialog.value;
-    if (!current || current.kind !== 'changeType') return false;
+    if (!current || (current.kind !== 'changeType' && current.kind !== 'edit')) return false;
     if (!ops) {
       activeDialog.value = {
         ...current,
@@ -716,7 +842,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       });
       if (myGeneration !== previewGeneration) return false;
       const latest = activeDialog.value;
-      if (!latest || latest.kind !== 'changeType') return false;
+      if (!latest || (latest.kind !== 'changeType' && latest.kind !== 'edit')) return false;
       if (!receipt.ok) {
         activeDialog.value = {
           ...latest,
@@ -736,7 +862,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     } catch (error) {
       if (myGeneration !== previewGeneration) return false;
       const latest = activeDialog.value;
-      if (!latest || latest.kind !== 'changeType') return false;
+      if (!latest || (latest.kind !== 'changeType' && latest.kind !== 'edit')) return false;
       activeDialog.value = {
         ...latest,
         previewLoading: false,
@@ -749,7 +875,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
 
   async function selectChangeTypeTarget(targetType: BaseColumnTypeId): Promise<void> {
     const dialog = activeDialog.value;
-    if (!dialog || dialog.kind !== 'changeType' || dialog.busy) return;
+    if (!dialog || (dialog.kind !== 'changeType' && dialog.kind !== 'edit') || dialog.busy) return;
     if (targetType === dialog.column.type) {
       previewGeneration += 1;
       activeDialog.value = {
@@ -767,9 +893,250 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
 
   async function refreshTypePreview(): Promise<boolean> {
     const dialog = activeDialog.value;
-    if (!dialog || dialog.kind !== 'changeType' || dialog.busy) return false;
+    if (!dialog || (dialog.kind !== 'changeType' && dialog.kind !== 'edit') || dialog.busy) {
+      return false;
+    }
     if (dialog.targetType === dialog.column.type) return false;
     return requestTypePreview(dialog.column, dialog.targetType);
+  }
+
+  async function submitEdit(allowSimilar = false): Promise<boolean> {
+    const dialog = activeDialog.value;
+    if (!dialog || dialog.kind !== 'edit' || dialog.busy || dialog.previewLoading) return false;
+    const translate = getTranslate();
+    const trimmedName = dialog.draftName.trim();
+    if (!trimmedName) {
+      activeDialog.value = {
+        ...dialog,
+        error: formatGridMessage(translate, 'base.grid.column.renameEmpty'),
+      };
+      return false;
+    }
+
+    const col = dialog.column;
+    const nameChanged = trimmedName !== col.label;
+    const typeChanged = dialog.targetType !== col.type;
+
+    if (typeChanged && (!dialog.preview || dialog.preview.type !== dialog.targetType)) {
+      await requestTypePreview(col, dialog.targetType);
+      return false;
+    }
+
+    let nextFormat: BaseColumnFormat | null = null;
+    if (!typeChanged && isFormatEditableColumnType(col.type)) {
+      const currentSettings = col.settings ?? {};
+      const currentMultiline = (currentSettings.multiline ?? col.multiline) === true;
+      const currentDecimals =
+        typeof currentSettings.decimalPlaces === 'number'
+          ? currentSettings.decimalPlaces
+          : typeof col.decimalPlaces === 'number'
+            ? col.decimalPlaces
+            : null;
+      const currentGrouping = currentSettings.useGrouping === true;
+      const currentPrefix = currentSettings.prefix ?? '';
+      const currentSuffix = currentSettings.suffix ?? '';
+      if (col.type === 'text' && dialog.multiline !== currentMultiline) {
+        nextFormat = { multiline: dialog.multiline };
+      } else if (
+        col.type === 'number' &&
+        (dialog.decimalPlaces !== currentDecimals ||
+          dialog.useGrouping !== currentGrouping ||
+          dialog.prefix !== currentPrefix ||
+          dialog.suffix !== currentSuffix)
+      ) {
+        nextFormat = {
+          ...(dialog.decimalPlaces !== null ? { decimalPlaces: dialog.decimalPlaces } : {}),
+          useGrouping: dialog.useGrouping,
+          ...(dialog.prefix.length > 0 ? { prefix: dialog.prefix } : {}),
+          ...(dialog.suffix.length > 0 ? { suffix: dialog.suffix } : {}),
+        };
+      }
+    }
+
+    const displayChanged =
+      !typeChanged &&
+      isChoiceDisplayColumnType(col.type) &&
+      dialog.choiceDisplay !== resolveColumnChoiceDisplay(col);
+
+    let normalizedOptions: readonly import('@plugin/base/shared').BaseColumnOption[] | null = null;
+    if (!typeChanged && isOptionEditableColumnType(col.type)) {
+      const initialDrafts = createOptionDraftsFromColumn(col.options);
+      const optionsChanged =
+        dialog.drafts.length !== initialDrafts.length ||
+        dialog.drafts.some((d, i) => {
+          const orig = initialDrafts[i];
+          return (
+            !orig ||
+            d.id !== orig.id ||
+            d.name.trim() !== orig.name ||
+            d.category !== orig.category ||
+            d.color !== orig.color
+          );
+        });
+      if (optionsChanged) {
+        const normalized = normalizeEditableColumnOptions(dialog.drafts, translate);
+        if (!normalized.ok) {
+          activeDialog.value = { ...dialog, error: normalized.message };
+          return false;
+        }
+        normalizedOptions = normalized.options;
+      }
+    }
+
+    if (!typeChanged && !nameChanged && !nextFormat && !displayChanged && !normalizedOptions) {
+      activeDialog.value = null;
+      return true;
+    }
+
+    activeDialog.value = { ...dialog, busy: true, previewStale: false, error: null };
+    let latestResult: BaseColumnChangeResult | null = null;
+    let lastUndoChangeId: string | null = null;
+    let currentColumn = col;
+
+    // 1. 若修改类型，优先执行 confirm 以使用预览对应的 expectedLayoutRevision。
+    if (typeChanged && dialog.preview) {
+      const receipt = await applyColumnMutation({
+        kind: 'confirm',
+        containerId: options.containerId.value,
+        columnId: currentColumn.id,
+        ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+        type: dialog.targetType,
+        confirmation: dialog.preview,
+        expectedLayoutRevision: dialog.preview.expectedLayoutRevision,
+      });
+      if (!receipt.ok) {
+        if (receipt.code === 'preview_stale') {
+          activeDialog.value = {
+            ...dialog,
+            busy: false,
+            preview: null,
+            previewStale: true,
+            error: formatGridMessage(translate, 'base.grid.column.changeTypeStale'),
+          };
+          await requestTypePreview(currentColumn, dialog.targetType, {
+            preserveStaleNotice: true,
+          });
+          return false;
+        }
+        activeDialog.value = {
+          ...dialog,
+          busy: false,
+          error: resolveGridText(translate, receipt.message),
+        };
+        return false;
+      }
+      options.updateLayoutRevision(receipt.result.revision);
+      latestResult = receipt.result;
+      if (receipt.result.changeId) lastUndoChangeId = receipt.result.changeId;
+      currentColumn = { ...currentColumn, type: dialog.targetType };
+    }
+
+    // 2. 重命名
+    if (nameChanged) {
+      const receipt = await applyColumnMutation({
+        kind: 'rename',
+        containerId: options.containerId.value,
+        columnId: currentColumn.id,
+        ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+        name: trimmedName,
+        ...(allowSimilar ? { allowSimilar: true } : {}),
+        expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+      });
+      if (!receipt.ok) {
+        activeDialog.value = {
+          ...dialog,
+          column: currentColumn,
+          busy: false,
+          allowSimilarPrompt: receipt.code === 'similar_name',
+          error: resolveGridText(translate, receipt.message),
+        };
+        return false;
+      }
+      options.updateLayoutRevision(receipt.result.revision);
+      latestResult = receipt.result;
+      if (receipt.result.changeId) lastUndoChangeId = receipt.result.changeId;
+      currentColumn = { ...currentColumn, label: trimmedName };
+    }
+
+    // 3. 格式
+    if (nextFormat) {
+      const receipt = await applyColumnMutation({
+        kind: 'format',
+        containerId: options.containerId.value,
+        columnId: currentColumn.id,
+        ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+        expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+        settings: nextFormat,
+      });
+      if (!receipt.ok) {
+        activeDialog.value = {
+          ...dialog,
+          column: currentColumn,
+          busy: false,
+          error: resolveGridText(translate, receipt.message),
+        };
+        return false;
+      }
+      options.updateLayoutRevision(receipt.result.revision);
+      latestResult = receipt.result;
+    }
+
+    // 4. 选项显示方式
+    if (displayChanged) {
+      const receipt = await applyColumnMutation({
+        kind: 'display',
+        containerId: options.containerId.value,
+        columnId: currentColumn.id,
+        ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+        choiceDisplay: dialog.choiceDisplay,
+        expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+      });
+      if (!receipt.ok) {
+        activeDialog.value = {
+          ...dialog,
+          column: currentColumn,
+          busy: false,
+          error: resolveGridText(translate, receipt.message),
+        };
+        return false;
+      }
+      options.updateLayoutRevision(receipt.result.revision);
+      latestResult = receipt.result;
+    }
+
+    // 5. 选项列表
+    if (normalizedOptions) {
+      const receipt = await applyColumnMutation({
+        kind: 'options',
+        containerId: options.containerId.value,
+        columnId: currentColumn.id,
+        ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+        options: normalizedOptions,
+        expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+      });
+      if (!receipt.ok) {
+        activeDialog.value = {
+          ...dialog,
+          column: currentColumn,
+          busy: false,
+          error: resolveGridText(translate, receipt.message),
+        };
+        return false;
+      }
+      options.updateLayoutRevision(receipt.result.revision);
+      latestResult = receipt.result;
+      if (receipt.result.changeId) lastUndoChangeId = receipt.result.changeId;
+    }
+
+    if (latestResult) {
+      finishCommittedColumnMutation(
+        { ...latestResult, changeId: lastUndoChangeId },
+        trimmedName
+      );
+    } else {
+      activeDialog.value = null;
+    }
+    return true;
   }
 
   async function confirmTypeChange(): Promise<boolean> {
@@ -842,7 +1209,11 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
         expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
       });
       if (!receipt.ok) {
-        notice.value = { isError: true, text: resolveGridText(translate, receipt.message) };
+        const message =
+          receipt.code === 'undo_conflict' && !receipt.message.trim()
+            ? formatGridMessage(translate, 'base.grid.column.undoConflictFallback')
+            : resolveGridText(translate, receipt.message);
+        notice.value = { isError: true, text: message };
         return false;
       }
       options.updateLayoutRevision(receipt.result.revision);
@@ -879,6 +1250,10 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     triggerQueryAction,
     setChoiceDisplay,
     restoreHidden,
+    openEditDialog,
+    updateEditDraft,
+    submitEdit,
+    duplicateColumn,
     openRenameDialog,
     openFormatDialog,
     openRemoveDialog,

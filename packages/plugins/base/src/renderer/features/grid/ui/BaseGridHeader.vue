@@ -1,7 +1,14 @@
 <script setup lang="ts">
+import type { BaseSort } from '@plugin/base/shared';
 import { CustomCheckbox, IconButton } from '@linnya/renderer-ui';
-import { AddIcon, EyeIcon, LoadingIcon, MoreIcon, StopCircleIcon } from '@linnya/renderer-ui/icons';
-import { shallowRef } from 'vue';
+import {
+  AddIcon,
+  ArrowSortIcon,
+  ChevronIcon,
+  EyeIcon,
+  LoadingIcon,
+  StopCircleIcon,
+} from '@linnya/renderer-ui/icons';
 import {
   formatGenerationMessage,
   type GenerationMessageKey,
@@ -27,6 +34,7 @@ const props = withDefaults(
     frozenLeftEntries: readonly FrozenColumnEntry[];
     virtualColumns: readonly VirtualColumnEntry[];
     horizontalMetrics: HorizontalScrollMetrics;
+    sorts?: readonly BaseSort[];
     columnDrag: ColumnDragState | null;
     insertIndicator?: { readonly columnId: string; readonly side: 'left' | 'right' } | null;
     canResizeColumns: boolean;
@@ -51,6 +59,7 @@ const props = withDefaults(
     translate?: GridTranslateFn;
   }>(),
   {
+    sorts: () => [],
     insertIndicator: null,
     canAddColumn: false,
     addColumnActive: false,
@@ -85,16 +94,17 @@ function tGen(
 const emit = defineEmits<{
   resizeStart: [columnId: string, currentWidth: number, event: MouseEvent];
   resizeAutoFit: [columnId: string];
-  reorderStart: [columnId: string, event: MouseEvent];
+  reorderStart: [
+    columnId: string,
+    event: MouseEvent,
+    pressOptions?: { readonly onClick?: () => void },
+  ];
   openColumnMenu: [columnId: string, anchorEl: HTMLElement];
   openHiddenMenu: [anchorEl: HTMLElement];
   addColumn: [anchorEl: HTMLElement];
   stopGeneration: [columnId: string];
   toggleSelectAllRows: [];
 }>();
-
-// 仅在悬停、聚焦或菜单打开的单个列头挂载菜单按钮，避免横向滚动期间批量创建/销毁图标组件。
-const interactiveColumnId = shallowRef<string | null>(null);
 
 function dropIndicatorSide(
   drag: ColumnDragState | null,
@@ -106,15 +116,18 @@ function dropIndicatorSide(
   return drag.placement;
 }
 
-function shouldShowMenuTrigger(columnId: string, isTitleColumn: boolean): boolean {
-  const hasAnyAction = isTitleColumn
+function hasColumnMenu(isTitleColumn: boolean): boolean {
+  return isTitleColumn
     ? props.hasColumnOperations || props.hasGenerationPort || props.hasColumnQueryActions
     : props.hasColumnOperations ||
-      props.canHideColumns ||
-      props.hasGenerationPort ||
-      props.hasColumnQueryActions;
-  if (!hasAnyAction) return false;
-  return interactiveColumnId.value === columnId || props.activeMenuColumnId === columnId;
+        props.canHideColumns ||
+        props.hasGenerationPort ||
+        props.hasColumnQueryActions;
+}
+
+function getSortDirection(columnId: string): 'asc' | 'desc' | null {
+  const match = props.sorts.find(sort => sort.columnId === columnId);
+  return match ? match.direction : null;
 }
 
 function resolveGenState(column: BaseGridColumn): GenerationHeaderState | null {
@@ -127,21 +140,22 @@ function hasVisibleGenState(column: BaseGridColumn): boolean {
   return state.isRunning || state.failedCount > 0 || state.staleCount > 0;
 }
 
-function updateInteractiveColumn(event: Event): void {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  const headerCell = target.closest<HTMLElement>('.base-grid__header-cell[data-column-id]');
-  interactiveColumnId.value = headerCell?.dataset.columnId ?? null;
-}
-
-function clearInteractiveColumn(): void {
-  interactiveColumnId.value = null;
+function resolveMenuAnchorFromTarget(target: EventTarget | null): HTMLElement | null {
+  if (!(target instanceof HTMLElement)) return null;
+  return target.closest<HTMLElement>('.base-grid__header-cell[data-column-id]') ?? target;
 }
 
 function onMenuButtonClick(columnId: string, event: MouseEvent): void {
-  const trigger = event.currentTarget;
-  if (trigger instanceof HTMLElement) {
-    emit('openColumnMenu', columnId, trigger);
+  const anchor = resolveMenuAnchorFromTarget(event.currentTarget);
+  if (anchor) {
+    emit('openColumnMenu', columnId, anchor);
+  }
+}
+
+function onMenuButtonKeyOpen(columnId: string, event: KeyboardEvent): void {
+  const anchor = resolveMenuAnchorFromTarget(event.currentTarget);
+  if (anchor) {
+    emit('openColumnMenu', columnId, anchor);
   }
 }
 
@@ -171,16 +185,12 @@ function onHeaderContextMenu(event: MouseEvent): void {
   const columnId = headerCell?.dataset.columnId;
   if (!headerCell || !columnId) return;
   const isTitle = columnId === props.columnSplit.frozenLeftColumn?.id;
-  const hasAnyAction = isTitle
-    ? props.hasColumnOperations || props.hasGenerationPort || props.hasColumnQueryActions
-    : props.hasColumnOperations ||
-      props.canHideColumns ||
-      props.hasGenerationPort ||
-      props.hasColumnQueryActions;
-  if (!hasAnyAction) return;
+  if (!hasColumnMenu(isTitle)) return;
   event.preventDefault();
   emit('openColumnMenu', columnId, headerCell);
 }
+
+let pointerHandledHeaderCell: HTMLElement | null = null;
 
 function onHeaderMouseDown(event: MouseEvent): void {
   const target = event.target;
@@ -199,13 +209,40 @@ function onHeaderMouseDown(event: MouseEvent): void {
     return;
   }
 
-  if (!props.canReorderColumns) return;
+  if (event.button !== 0 || !props.canReorderColumns) return;
   const headerCell = target.closest<HTMLElement>(
     '.base-grid__header-cell--draggable[data-column-id]'
   );
   if (headerCell && headerCell.dataset.columnId) {
-    emit('reorderStart', headerCell.dataset.columnId, event);
+    const colId = headerCell.dataset.columnId;
+    const canOpen = hasColumnMenu(false);
+    pointerHandledHeaderCell = headerCell;
+    emit('reorderStart', colId, event, {
+      onClick: canOpen
+        ? () => {
+            emit('openColumnMenu', colId, headerCell);
+          }
+        : undefined,
+    });
   }
+}
+
+function onHeaderClick(event: MouseEvent): void {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (target.closest('[data-col-action], [data-col-resize-handle="true"]')) return;
+  const headerCell = target.closest<HTMLElement>('.base-grid__header-cell[data-column-id]');
+  if (!headerCell) return;
+  if (pointerHandledHeaderCell === headerCell) {
+    pointerHandledHeaderCell = null;
+    return;
+  }
+  pointerHandledHeaderCell = null;
+  const columnId = headerCell.dataset.columnId;
+  if (!columnId) return;
+  const isTitle = columnId === props.columnSplit.frozenLeftColumn?.id;
+  if (!hasColumnMenu(isTitle)) return;
+  emit('openColumnMenu', columnId, headerCell);
 }
 
 function onHeaderDoubleClick(event: MouseEvent): void {
@@ -229,11 +266,9 @@ function onHeaderDoubleClick(event: MouseEvent): void {
       aria-rowindex="1"
       :style="{ width: `${horizontalMetrics.renderedRowWidth}px` }"
       @mousedown="onHeaderMouseDown"
+      @click="onHeaderClick"
       @dblclick="onHeaderDoubleClick"
       @contextmenu="onHeaderContextMenu"
-      @mouseover="updateInteractiveColumn"
-      @focusin="updateInteractiveColumn"
-      @mouseleave="clearInteractiveColumn"
     >
       <div
         v-if="columnSplit.rowNumberColumnWidth > 0"
@@ -280,7 +315,8 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         class="base-grid__header-cell base-grid__header-cell--frozen-left"
         :class="{
           'base-grid__header-cell--frozen-last': entry.isLastFrozen,
-          'base-grid__header-cell--numeric': entry.registration.numeric,
+          'base-grid__header-cell--interactive': hasColumnMenu(entry.isTitleColumn),
+          'base-grid__header-cell--menu-open': activeMenuColumnId === entry.column.id,
           'base-grid__header-cell--draggable': canReorderColumns && !entry.isTitleColumn,
           'base-grid__header-cell--dragging': columnDrag?.draggedColumnId === entry.column.id,
         }"
@@ -289,6 +325,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         :data-column-id="entry.column.id"
         data-frozen="true"
         :data-frozen-last="entry.isLastFrozen ? 'true' : undefined"
+        :data-menu-open="activeMenuColumnId === entry.column.id ? 'true' : undefined"
         :data-drop-side="dropIndicatorSide(columnDrag, entry.column.id)"
         :data-insert-side="insertIndicatorSide(entry.column.id)"
         :style="{
@@ -300,7 +337,16 @@ function onHeaderDoubleClick(event: MouseEvent): void {
           :type="entry.column.type"
           class="base-grid__header-type-icon"
         />
-        <span class="base-grid__header-label">{{ entry.column.label }}</span>
+        <span class="base-grid__header-title">
+          <span class="base-grid__header-label">{{ entry.column.label }}</span>
+          <ArrowSortIcon
+            v-if="getSortDirection(entry.column.id)"
+            :direction="getSortDirection(entry.column.id) === 'asc' ? 'up' : 'down'"
+            class="base-grid__header-sort-icon"
+            :data-header-sort="getSortDirection(entry.column.id)"
+            aria-hidden="true"
+          />
+        </span>
         <span
           v-if="!entry.isTitleColumn && hasVisibleGenState(entry.column)"
           class="base-grid-gen__header-meta"
@@ -388,21 +434,24 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             }}
           </span>
         </span>
-        <span
-          v-if="shouldShowMenuTrigger(entry.column.id, entry.isTitleColumn)"
-          class="base-grid__header-actions"
+        <button
+          v-if="hasColumnMenu(entry.isTitleColumn)"
+          type="button"
+          class="base-grid__header-menu-trigger"
+          :aria-label="tGrid('base.grid.column.menuAria', { column: entry.column.label })"
+          :aria-expanded="activeMenuColumnId === entry.column.id"
+          data-col-action="menu"
+          :data-column-id="entry.column.id"
+          @mousedown.stop
+          @click.stop="onMenuButtonClick(entry.column.id, $event)"
+          @keydown.down.prevent.stop="onMenuButtonKeyOpen(entry.column.id, $event)"
         >
-          <IconButton
-            size="xs"
-            variant="ghost"
-            :label="tGrid('base.grid.column.menuAria', { column: entry.column.label })"
-            data-col-action="menu"
-            :data-column-id="entry.column.id"
-            @click.stop="onMenuButtonClick(entry.column.id, $event)"
-          >
-            <MoreIcon />
-          </IconButton>
-        </span>
+          <ChevronIcon
+            direction="down"
+            class="base-grid__header-menu-chevron"
+            aria-hidden="true"
+          />
+        </button>
         <span
           v-if="canResizeColumns"
           class="base-grid__col-resize-handle"
@@ -423,13 +472,15 @@ function onHeaderDoubleClick(event: MouseEvent): void {
           :key="entry.column.id"
           class="base-grid__header-cell base-grid__header-cell--virtual"
           :class="{
-            'base-grid__header-cell--numeric': entry.registration.numeric,
+            'base-grid__header-cell--interactive': hasColumnMenu(false),
+            'base-grid__header-cell--menu-open': activeMenuColumnId === entry.column.id,
             'base-grid__header-cell--draggable': canReorderColumns,
             'base-grid__header-cell--dragging': columnDrag?.draggedColumnId === entry.column.id,
           }"
           role="columnheader"
           :aria-colindex="entry.columnIndex + 1"
           :data-column-id="entry.column.id"
+          :data-menu-open="activeMenuColumnId === entry.column.id ? 'true' : undefined"
           :data-drop-side="dropIndicatorSide(columnDrag, entry.column.id)"
           :data-insert-side="insertIndicatorSide(entry.column.id)"
           :style="{
@@ -441,7 +492,16 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             :type="entry.column.type"
             class="base-grid__header-type-icon"
           />
-          <span class="base-grid__header-label">{{ entry.column.label }}</span>
+          <span class="base-grid__header-title">
+            <span class="base-grid__header-label">{{ entry.column.label }}</span>
+            <ArrowSortIcon
+              v-if="getSortDirection(entry.column.id)"
+              :direction="getSortDirection(entry.column.id) === 'asc' ? 'up' : 'down'"
+              class="base-grid__header-sort-icon"
+              :data-header-sort="getSortDirection(entry.column.id)"
+              aria-hidden="true"
+            />
+          </span>
           <span
             v-if="hasVisibleGenState(entry.column)"
             class="base-grid-gen__header-meta"
@@ -529,21 +589,24 @@ function onHeaderDoubleClick(event: MouseEvent): void {
               }}
             </span>
           </span>
-          <span
-            v-if="shouldShowMenuTrigger(entry.column.id, false)"
-            class="base-grid__header-actions"
+          <button
+            v-if="hasColumnMenu(false)"
+            type="button"
+            class="base-grid__header-menu-trigger"
+            :aria-label="tGrid('base.grid.column.menuAria', { column: entry.column.label })"
+            :aria-expanded="activeMenuColumnId === entry.column.id"
+            data-col-action="menu"
+            :data-column-id="entry.column.id"
+            @mousedown.stop
+            @click.stop="onMenuButtonClick(entry.column.id, $event)"
+            @keydown.down.prevent.stop="onMenuButtonKeyOpen(entry.column.id, $event)"
           >
-            <IconButton
-              size="xs"
-              variant="ghost"
-              :label="tGrid('base.grid.column.menuAria', { column: entry.column.label })"
-              data-col-action="menu"
-              :data-column-id="entry.column.id"
-              @click.stop="onMenuButtonClick(entry.column.id, $event)"
-            >
-              <MoreIcon />
-            </IconButton>
-          </span>
+            <ChevronIcon
+              direction="down"
+              class="base-grid__header-menu-chevron"
+              aria-hidden="true"
+            />
+          </button>
           <span
             v-if="canResizeColumns"
             class="base-grid__col-resize-handle"

@@ -179,17 +179,22 @@ describe('choiceDisplay switching and rendering across grid, board, and detail',
           ?.getAttribute('data-choice-display')
       ).toBe('symbol_text');
 
-      // 1. 打开状态列菜单 -> 切换显示方式为“标签”。
+      // 1. 打开状态列菜单 -> 编辑列 -> 切换显示方式为“标签”并保存。
       const statusHeader = host.querySelector<HTMLElement>(
         '.base-grid__header-cell[data-column-id="c_status"]'
       );
       statusHeader?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       await flushUi();
-      const tagItem = document.querySelector<HTMLElement>(
-        '.base-grid__menu-opt--choice-display-tag'
+      document.querySelector<HTMLElement>('.base-grid__menu-opt--action-edit')?.click();
+      await flushUi();
+      const statusDisplayTabs = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('[data-edit-col-choice-display="true"] [role="tab"]')
       );
-      expect(tagItem).not.toBeNull();
-      tagItem?.click();
+      const tagTab = statusDisplayTabs.find(tab => tab.textContent?.trim() === '标签');
+      expect(tagTab).toBeDefined();
+      tagTab?.click();
+      await flushUi();
+      document.querySelector<HTMLButtonElement>('[data-edit-col-save="true"]')?.click();
       await flushUi();
 
       expect(appliedMutations).toContainEqual({
@@ -218,17 +223,22 @@ describe('choiceDisplay switching and rendering across grid, board, and detail',
           ?.getAttribute('data-choice-display')
       ).toBe('tag');
 
-      // 2. 打开优先级（单选）列菜单 -> 切换显示方式为“图形加文字”。
+      // 2. 打开优先级（单选）列菜单 -> 编辑列 -> 切换显示方式为“图形加文字”并保存。
       const prioHeader = host.querySelector<HTMLElement>(
         '.base-grid__header-cell[data-column-id="c_priority"]'
       );
       prioHeader?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       await flushUi();
-      const symbolItem = document.querySelector<HTMLElement>(
-        '.base-grid__menu-opt--choice-display-symbol_text'
+      document.querySelector<HTMLElement>('.base-grid__menu-opt--action-edit')?.click();
+      await flushUi();
+      const prioDisplayTabs = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('[data-edit-col-choice-display="true"] [role="tab"]')
       );
-      expect(symbolItem).not.toBeNull();
-      symbolItem?.click();
+      const symbolTab = prioDisplayTabs.find(tab => tab.textContent?.trim() === '图形加文字');
+      expect(symbolTab).toBeDefined();
+      symbolTab?.click();
+      await flushUi();
+      document.querySelector<HTMLButtonElement>('[data-edit-col-save="true"]')?.click();
       await flushUi();
 
       expect(appliedMutations).toContainEqual({

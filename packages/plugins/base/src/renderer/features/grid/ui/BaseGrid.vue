@@ -238,8 +238,21 @@ const {
   onUpdateCollapsedGroupKeys: keys => {
     emit('update:collapsedGroupKeys', keys);
   },
+  onUpdateFrozenColumnCount: count => {
+    emit('update:frozenColumnCount', count);
+  },
   onFilterByColumn: columnId => {
     emit('filterByColumn', columnId);
+  },
+  onInsertColumn: ({ column, side, anchorEl }) => {
+    requestAddOrInsertColumn({
+      anchorEl,
+      placement: {
+        anchorColumnId: column.id,
+        anchorColumnLabel: column.label,
+        side,
+      },
+    });
   },
   onOpenRowMenuFromHandle: (rowIndex, record, anchorEl) => {
     openRowActionMenu(rowIndex, record, anchorEl, null);
@@ -838,6 +851,7 @@ defineExpose({
         :frozen-left-entries="frozenLeftEntries"
         :virtual-columns="virtualColumns"
         :horizontal-metrics="horizontalMetrics"
+        :sorts="sorts"
         :column-drag="structureOps.columnDrag.value"
         :insert-indicator="effectiveInsertIndicator"
         :can-resize-columns="canResizeColumns"
