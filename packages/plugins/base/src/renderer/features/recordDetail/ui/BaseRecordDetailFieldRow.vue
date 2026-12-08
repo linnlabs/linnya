@@ -2,12 +2,12 @@
 import { IconButton } from '@linnya/renderer-ui';
 import { RefreshIcon } from '@linnya/renderer-ui/icons';
 import type { BaseWindowRow } from '@plugin/base/shared';
-import { computed, shallowRef } from 'vue';
+import { computed } from 'vue';
 import {
   BaseGridCellDisplay,
   BaseGridCellEditor,
+  BaseGridCellSourceBadge,
   BaseGridColumnTypeIcon,
-  formatCellSourceSummary,
   formatGenerationMessage,
   resolveCellEditorRegistration,
   resolveGridText,
@@ -23,6 +23,7 @@ import {
   formatRecordDetailMessage,
 } from '../definitions/recordDetailMessages';
 import type { BaseRecordDetailFieldEntry } from '../definitions/recordDetailTypes';
+import { isDetailFieldEmpty, isDetailFieldWide } from '../functions/recordDetailFields';
 
 const props = withDefaults(
   defineProps<{
@@ -87,36 +88,22 @@ const formattedPlain = computed(() =>
   })
 );
 
-const sourceSummary = computed(() =>
-  formatCellSourceSummary(props.record.sources?.[props.entry.column.id], props.translate)
+const isEmpty = computed(() => isDetailFieldEmpty(props.entry.column.type, formattedPlain.value));
+
+const isWideField = computed(() => isDetailFieldWide(props.entry.column, formattedPlain.value));
+
+// 与网格一致：只标 Agent 写入（非人工）且有值的格子；生成列另有“重新生成”入口。
+const showAgentSource = computed(
+  () =>
+    !props.entry.column.generation &&
+    !isEmpty.value &&
+    !isInlineEditing.value &&
+    props.record.sources?.[props.entry.column.id]?.kind === 'run'
 );
 
-const isHovered = shallowRef(false);
-const isFocused = shallowRef(false);
-const showSourcePill = computed(
-  () => Boolean(sourceSummary.value && (isHovered.value || isFocused.value) && !isInlineEditing.value)
+const canRegenerate = computed(() =>
+  Boolean(props.entry.column.generation && props.table.source.generation)
 );
-
-function onFieldFocusOut(event: FocusEvent): void {
-  const host = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-  const next = event.relatedTarget instanceof Node ? event.relatedTarget : null;
-  if (host && next && host.contains(next)) return;
-  isFocused.value = false;
-}
-
-const isWideField = computed<boolean>(() => {
-  const col = props.entry.column;
-  if (col.type === 'image') return true;
-  if (col.type === 'text') {
-    const colMultiline = col.settings?.multiline ?? col.multiline;
-    return (
-      colMultiline === true ||
-      formattedPlain.value.length >= 48 ||
-      formattedPlain.value.includes('\n')
-    );
-  }
-  return false;
-});
 
 const editErrorMessage = computed(() => {
   const raw = props.editSession?.errorMessage;
@@ -154,14 +141,22 @@ function onActivateKeydown(event: KeyboardEvent): void {
     :data-detail-field-id="entry.column.id"
     :data-detail-field-hidden="entry.hidden ? 'true' : undefined"
     :data-detail-field-wide="isWideField ? 'true' : undefined"
-    @mouseenter="isHovered = true"
-    @mouseleave="isHovered = false"
-    @focusin="isFocused = true"
-    @focusout="onFieldFocusOut"
   >
     <div class="base-record-detail__field-key">
       <BaseGridColumnTypeIcon :type="entry.column.type" class="base-record-detail__field-icon" />
       <span class="base-record-detail__field-name">{{ entry.column.label }}</span>
+      <!-- 重新生成放在字段名一行，悬停或键盘聚焦该字段时出现，不压在值上。 -->
+      <IconButton
+        v-if="canRegenerate"
+        size="xs"
+        variant="ghost"
+        class="base-record-detail__field-regenerate"
+        :label="formatGenerationMessage(translate, 'base.grid.generation.cellRegenerateAria')"
+        :data-detail-regenerate="entry.column.id"
+        @click.stop="emit('regenerateField', entry.column.id)"
+      >
+        <RefreshIcon />
+      </IconButton>
     </div>
 
     <div
@@ -194,7 +189,7 @@ function onActivateKeydown(event: KeyboardEvent): void {
             draft: editSession.draft,
           })
         "
-        :row-height="56"
+        layout="in-flow"
         :max-editor-height="expanded ? 320 : 200"
         :translate="translate"
         @update:draft="emit('update:draft', $event)"
@@ -204,6 +199,13 @@ function onActivateKeydown(event: KeyboardEvent): void {
         @resolve-conflict-use-latest="emit('resolveConflictUseLatest')"
         @blur-outside="emit('blurOutside', $event)"
       />
+      <span
+        v-else-if="isEmpty"
+        class="base-record-detail__field-empty"
+        data-detail-field-empty="true"
+      >
+        {{ formatRecordDetailMessage(translate, 'base.detail.emptyFieldValue') }}
+      </span>
       <BaseGridCellDisplay
         v-else-if="isRichDisplay"
         :column="entry.column"
@@ -216,40 +218,17 @@ function onActivateKeydown(event: KeyboardEvent): void {
         :translate="translate"
       />
       <span
-        v-else-if="formattedPlain"
+        v-else
         class="base-record-detail__field-plain"
         :class="{ 'base-record-detail__field-plain--numeric': registration.numeric }"
       >
         {{ formattedPlain }}
       </span>
-      <span v-else class="base-record-detail__field-empty">
-        {{ formatRecordDetailMessage(translate, 'base.detail.emptyFieldValue') }}
-      </span>
-      <span
-        v-if="showSourcePill && entry.column.generation && table.source.generation"
-        class="base-record-detail__field-actions"
-      >
-        <IconButton
-          size="xs"
-          variant="ghost"
-          :label="formatGenerationMessage(translate, 'base.grid.generation.cellRegenerateAria')"
-          :data-detail-regenerate="entry.column.id"
-          @click.stop="emit('regenerateField', entry.column.id)"
-        >
-          <RefreshIcon />
-        </IconButton>
-      </span>
-      <span
-        v-else-if="showSourcePill && sourceSummary"
-        class="base-record-detail__source-pill"
-        :class="`base-record-detail__source-pill--${sourceSummary.kind}`"
-        data-detail-field-source="true"
-        :data-detail-source-kind="sourceSummary.kind"
-        :data-linnya-tooltip="sourceSummary.detailText"
-        :aria-label="sourceSummary.detailText"
-      >
-        {{ sourceSummary.shortLabel }}
-      </span>
+      <BaseGridCellSourceBadge
+        v-if="showAgentSource"
+        :source="record.sources?.[entry.column.id]"
+        :translate="translate"
+      />
     </div>
   </div>
 </template>

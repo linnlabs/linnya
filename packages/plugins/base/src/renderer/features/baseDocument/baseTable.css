@@ -18,6 +18,20 @@
   min-height: 0;
 }
 
+/*
+ * 表格区：视图工具条 + 网格（或看板、画廊）与详情。它是放大查看时详情的定位容器（盖住工具条与网格），
+ * 也是判断详情并排还是浮起的尺寸容器。
+ */
+.base-document__table-area {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  container: base-table-area / inline-size;
+}
+
 .base-document__actions {
   display: flex;
   gap: var(--space-1);
@@ -30,6 +44,22 @@
 .base-document__grid-detail > :is(.base-grid, .base-board, .base-gallery) {
   flex: 1;
   min-width: 0;
+}
+
+/*
+ * 表格区放不下“网格最小可用宽 + 详情栏宽”时，详情改为浮在网格右侧，网格保持整宽不被挤窄。
+ * 860px = 网格最小可用宽 480px（行号 40 + 标题列与两列默认宽 3 × 140 = 460，再留 20 给下一列露头与竖滚动条）+ 详情栏 380px；
+ * 依据见 recordDetail README。用负外边距抵消详情在横向排布里占的宽度，不改定位方式，
+ * 放大查看（绝对定位）仍以表格区为容器。
+ */
+@container base-table-area (max-width: 859px) {
+  .base-document__grid-detail > .base-record-detail:not(.base-record-detail--expanded) {
+    position: relative;
+    z-index: 9;
+    max-width: 100%;
+    margin-left: calc(-1 * min(var(--base-record-detail-width), 100%));
+    box-shadow: var(--shadow-lg);
+  }
 }
 
 .base-document__tabs {

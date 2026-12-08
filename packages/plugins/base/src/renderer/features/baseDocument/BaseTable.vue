@@ -21,6 +21,7 @@ import {
   type BaseGridColumn,
   type GridCellEditorRegistry,
   type BaseGridRowHeight,
+  type GridRecordActionId,
 } from '../grid';
 import { baseText, gridMessage } from '../localization/messages';
 import type { BaseView } from '../../../shared/definitions/view';
@@ -102,6 +103,14 @@ function selectDetail(id: string) {
   detailRow.value = id;
 }
 const detailOpen = computed(() => Boolean(detailRow.value));
+// 详情“更多”菜单的动作交给网格执行：行菜单、撤销记录与移入回收站后的恢复提示都只有网格这一份。
+// 看板与画廊还没有这组动作，详情里也就不显示“更多”。
+function runGridRecordAction(
+  record: { readonly rowId: string; readonly version: number },
+  action: GridRecordActionId
+): Promise<string | null> {
+  return grid.value?.runRecordAction(record, action) ?? Promise.resolve(null);
+}
 const detailTable = computed(() => {
   const table = tableWindow.value;
   if (!table || !detailOpen.value) return;
@@ -189,7 +198,11 @@ const { find, closeFind } = useViewFind(
       {{ t({ ...baseText(`base.view.invalid.${ref.usage}`), params: { field: ref.label } }) }}
     </p>
   </template>
-  <template v-if="tableWindow && (tableWindow.columnIds.length || (view && view.type !== 'grid'))">
+  <!-- 工具条与网格同属表格区：放大查看的详情盖住整个表格区，窄时浮起的详情也以它的宽度判断。 -->
+  <div
+    v-if="tableWindow && (tableWindow.columnIds.length || (view && view.type !== 'grid'))"
+    class="base-document__table-area"
+  >
     <BaseGridViewToolbar
       ref="toolbar"
       :show-add-record="Boolean(tableWindow.source.operations?.addRow)"
@@ -299,11 +312,15 @@ const { find, closeFind } = useViewFind(
         :editor-registry="editorRegistry"
         :translate="translate"
         :restore-focus="restoreGridFocus"
+        :view-name="view?.name"
+        :hidden-fields-context="isGrid ? 'view' : 'cards'"
+        :run-record-action="isGrid ? runGridRecordAction : undefined"
         @select-row="selectDetail"
+        @add-column="anchorEl => structure?.start({ anchorEl })"
         @close="detailRow = null"
       />
     </div>
-  </template>
+  </div>
   <section v-else class="base-table">
     <div>
       <p>{{ emptyText }}</p>

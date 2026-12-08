@@ -12,10 +12,20 @@ import {
   useEscapeLayer,
   useHoverTooltipService,
 } from '@linnya/renderer-ui';
-import { ChevronIcon, CloseIcon, FullscreenIcon, LinkIcon, SidebarIcon } from '@linnya/renderer-ui/icons';
+import {
+  AddIcon,
+  ChevronIcon,
+  CloseIcon,
+  FullscreenIcon,
+  LinkIcon,
+  MoreIcon,
+  SidebarIcon,
+} from '@linnya/renderer-ui/icons';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import {
   BaseGridCellEditor,
+  BaseGridEditorPopover,
+  BaseGridRowMenu,
   BaseTaskActionDialogs,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   executeCreateLinkedRow,
@@ -26,6 +36,7 @@ import {
   recordTableUndoStep,
   resolveCellEditorRegistration,
   resolveGridText,
+  resolveRowActionAvailability,
   useGridTasks,
   waitForSyncedOptionId,
   type BaseGridColumn,
@@ -35,6 +46,9 @@ import {
   type CreateLinkedRowRequestPayload,
   type GridCellEditorRegistry,
   type GridEditCommitReason,
+  type GridRecordActionId,
+  type GridRowMenuActionId,
+  type GridRowMenuAnchor,
   type GridTranslateFn,
 } from '../../grid';
 import {
@@ -46,9 +60,13 @@ import type {
   BaseRecordDetailBacklinkItem,
   BaseRecordDetailBacklinkSource,
 } from '../definitions/recordDetailTypes';
+import {
+  resolveDetailPositionMessage,
+  shouldDetailCloseOnEscape,
+  shouldShowBacklinksSection,
+} from '../functions/recordDetailFields';
 import { useRecordDetail } from '../orchestration/useRecordDetail';
 import BaseRecordDetailFieldRow from './BaseRecordDetailFieldRow.vue';
-import BaseRecordDetailPopover from './BaseRecordDetailPopover.vue';
 import BaseRecordDetailTaskSection from './BaseRecordDetailTaskSection.vue';
 
 const props = withDefaults(
@@ -61,6 +79,18 @@ const props = withDefaults(
     expanded?: boolean;
     restoreFocus?: () => void;
     openExternalDocument?: (source: BaseRecordDetailBacklinkSource) => Promise<void> | void;
+    /** 当前视图名，位置行据此说明“在哪个列表里第几条”。 */
+    viewName?: string;
+    /** 隐藏字段的来由：表格视图里是被隐藏的列，看板与画廊里是没放到卡片上的字段。 */
+    hiddenFieldsContext?: 'view' | 'cards';
+    /**
+     * 执行网格行菜单里的同一组记录动作（复制、在下方新建、移入回收站）；返回新出现的记录 ID。
+     * 由持有网格的一方提供，不提供时头部不显示“更多”。
+     */
+    runRecordAction?: (
+      record: { readonly rowId: string; readonly version: number },
+      action: GridRecordActionId
+    ) => Promise<string | null>;
     translate?: GridTranslateFn;
   }>(),
   {
@@ -69,6 +99,9 @@ const props = withDefaults(
     expanded: undefined,
     restoreFocus: undefined,
     openExternalDocument: undefined,
+    viewName: undefined,
+    hiddenFieldsContext: 'view',
+    runRecordAction: undefined,
     translate: defaultRecordDetailTranslate,
   }
 );
@@ -79,6 +112,8 @@ const emit = defineEmits<{
   'update:expanded': [expanded: boolean];
   openExternalRecord: [source: BaseRecordDetailBacklinkSource];
   taskAction: [request: BaseGridTaskActionRequest];
+  /** 只有标题列的表在字段区空态里点“新建列”；锚点用来挂新建列弹层。 */
+  addColumn: [anchorEl: HTMLElement];
 }>();
 
 const localExpanded = shallowRef(false);
@@ -224,6 +259,14 @@ const isEditingTitle = computed(() => {
   );
 });
 
+// 标题本身就是触发器，可访问名称同时说出这是哪一列、现在写的是什么。
+const titleEditAria = computed(() =>
+  tDetail('base.detail.editTitleAria', {
+    field: detail.titleEntry.value?.column.label ?? '',
+    title: titleText.value,
+  })
+);
+
 const titleEditError = computed(() => {
   const raw = detail.editController.session.value?.errorMessage;
   return raw ? resolveGridText(props.translate, raw) : null;
@@ -236,8 +279,8 @@ const transientEditError = computed(() => {
 
 const positionText = computed(() => {
   const { index, total } = detail.nav.value;
-  if (index === null) return tDetail('base.detail.outOfView');
-  return tDetail('base.detail.position', { current: index + 1, total });
+  const message = resolveDetailPositionMessage({ viewName: props.viewName, index, total });
+  return tDetail(message.key, message.params);
 });
 
 function captureOriginFocus(): void {
@@ -296,27 +339,53 @@ function activateTitleEdit(): void {
   detail.editController.startEdit({ rowIndex: 0, column: entry.column });
 }
 
-function handleCommit(_reason: GridEditCommitReason): void {
-  void detail.editController.commitEdit().then(done => {
-    if (done) popoverAnchorEl.value = null;
+/**
+ * 编辑器卸载后焦点会掉到 body，键盘用户就找不到刚才那一项了；用键盘结束编辑（Enter、Esc、选中选项）时
+ * 把焦点还给该字段（标题就还给标题）。点外部提交时焦点已经去了用户点的地方，不抢回来。
+ */
+function focusDetailField(columnId: string): void {
+  void nextTick(() => {
+    const panel = panelRef.value;
+    if (!panel) return;
+    const target =
+      detail.titleEntry.value?.column.id === columnId
+        ? panel.querySelector<HTMLElement>('[data-detail-title-trigger="true"]')
+        : Array.from(panel.querySelectorAll<HTMLElement>('[data-detail-value-trigger]')).find(
+            el => el.dataset.detailValueTrigger === columnId
+          );
+    target?.focus({ preventScroll: true });
   });
 }
 
-function handleCommitValue(value: JsonValue, _reason: GridEditCommitReason): void {
-  void detail.editController.commitValue(value).then(done => {
-    if (done) popoverAnchorEl.value = null;
-  });
+function finishEdit(done: boolean, columnId: string | undefined, reason: GridEditCommitReason): void {
+  if (!done) return;
+  popoverAnchorEl.value = null;
+  if (columnId && reason !== 'blur') focusDetailField(columnId);
+}
+
+function handleCommit(reason: GridEditCommitReason): void {
+  const columnId = detail.editController.session.value?.columnId;
+  void detail.editController.commitEdit().then(done => finishEdit(done, columnId, reason));
+}
+
+function handleCommitValue(value: JsonValue, reason: GridEditCommitReason): void {
+  const columnId = detail.editController.session.value?.columnId;
+  void detail.editController.commitValue(value).then(done => finishEdit(done, columnId, reason));
 }
 
 function handleCancelEdit(): void {
+  const columnId = detail.editController.session.value?.columnId;
   detail.editController.cancelEdit();
   popoverAnchorEl.value = null;
+  if (columnId) focusDetailField(columnId);
 }
 
 function handleBlurOutside(): void {
-  void detail.editController.commitEdit().then(done => {
-    if (done) popoverAnchorEl.value = null;
-  });
+  handleCommit('blur');
+}
+
+function isInsidePopoverAnchor(target: Node): boolean {
+  return Boolean(popoverAnchorEl.value?.contains(target));
 }
 
 const allDetailColumns = computed(() => [
@@ -495,6 +564,64 @@ const hiddenFieldEntries = computed(() =>
   detail.fieldEntries.value.filter(entry => entry.hidden)
 );
 const hiddenFieldsExpanded = shallowRef(false);
+const hiddenFieldsToggleText = computed(() =>
+  tDetail(
+    props.hiddenFieldsContext === 'cards'
+      ? 'base.detail.offCardFieldsToggle'
+      : 'base.detail.hiddenFieldsToggle',
+    { count: hiddenFieldEntries.value.length }
+  )
+);
+
+// 只有标题列的表：字段区没有任何可填的项，给一句说明和“新建列”，而不是留一片空白。
+const hasNoFields = computed(() => detail.fieldEntries.value.length === 0);
+const canAddColumn = computed(() => Boolean(props.table.source.columnOperations));
+
+function requestAddColumn(event: MouseEvent): void {
+  const anchor = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  if (anchor) emit('addColumn', anchor);
+}
+
+const showBacklinks = computed(() =>
+  shouldShowBacklinksSection({
+    available: detail.backlinksAvailable.value,
+    count: detail.backlinks.value.length,
+    hasError: Boolean(detail.backlinksError.value),
+  })
+);
+
+// “更多”菜单与网格行菜单是同一个组件、同一组动作，执行交给持有网格的一方，不在详情里另写一份。
+const rowActionAvailability = computed(() =>
+  resolveRowActionAvailability(props.table.source.operations)
+);
+const showMoreMenu = computed(() => {
+  const availability = rowActionAvailability.value;
+  return Boolean(
+    props.runRecordAction &&
+      (availability.canDuplicate || availability.canInsertBelow || availability.canDelete)
+  );
+});
+const moreMenu = shallowRef<GridRowMenuAnchor | null>(null);
+
+function toggleMoreMenu(event: MouseEvent): void {
+  const rec = detail.record.value;
+  const anchorEl = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  if (!rec || moreMenu.value) {
+    moreMenu.value = null;
+    return;
+  }
+  moreMenu.value = { rowId: rec.rowId, anchorEl, point: null, deleteRowCount: 1 };
+}
+
+async function handleMoreAction(action: GridRowMenuActionId): Promise<void> {
+  moreMenu.value = null;
+  const rec = detail.record.value;
+  const run = props.runRecordAction;
+  if (!rec || !run || action === 'openDetail') return;
+  const createdRowId = await run({ rowId: rec.rowId, version: rec.version }, action);
+  // 复制或新建出来的那条直接在详情里打开，用户马上能填写。
+  if (createdRowId) emit('selectRow', createdRowId);
+}
 
 watch(
   () => props.table.containerId,
@@ -506,6 +633,7 @@ watch(
 watch(
   () => props.rowId,
   (nextId, prevId) => {
+    moreMenu.value = null;
     if (nextId && !prevId) {
       captureOriginFocus();
       void nextTick(() => {
@@ -594,9 +722,30 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onWindowKeydown);
 });
 
+/**
+ * 面板打开期间一直在浮层栈里，位置固定在打开时那一层：之后打开的字段浮层、菜单都在它上面，
+ * Esc 先关它们，不会连带关掉面板。（以前编辑时出栈、结束后重新入栈，会跑到刚关掉的浮层上面，
+ * 同一次 Esc 冒泡到栈时就把面板也关了。）
+ */
 useEscapeLayer({
-  active: computed(() => Boolean(props.rowId) && !detail.editController.session.value),
-  onEscape: requestClose,
+  active: computed(() => Boolean(props.rowId)),
+  onEscape: event => {
+    if (detail.editController.session.value) {
+      handleCancelEdit();
+      return;
+    }
+    if (
+      !shouldDetailCloseOnEscape({
+        panel: panelRef.value,
+        target: event.target,
+        expanded: isExpanded.value,
+      })
+    ) {
+      return;
+    }
+    event.preventDefault();
+    requestClose();
+  },
 });
 </script>
 
@@ -617,16 +766,10 @@ useEscapeLayer({
     :data-record-detail-row-id="rowId"
   >
     <div :class="[DETAIL_PANE_CLASSES.head, 'base-record-detail__head']">
-      <div
-        v-if="
-          detail.titleEntry.value &&
-          detail.record.value &&
-          isEditingTitle &&
-          detail.editController.session.value
-        "
-        class="base-record-detail__title-editor"
-      >
+      <!-- 标题原位编辑：编辑框与阅读态同字号、同行高、同宽度与内边距，切换时文字不跳。 -->
+      <h2 :class="[DETAIL_PANE_CLASSES.title, 'base-record-detail__title']" data-detail-title="true">
         <BaseGridCellEditor
+          v-if="isEditingTitle && detail.titleEntry.value && detail.editController.session.value"
           :draft="detail.editController.session.value.draft"
           :input-mode="titleRegistration?.inputMode ?? 'text'"
           :align="titleRegistration?.align ?? 'left'"
@@ -634,7 +777,11 @@ useEscapeLayer({
           :conflict="detail.editController.session.value.conflict"
           :submitting="detail.editController.session.value.submitting"
           :field-label="detail.titleEntry.value.column.label"
+          :multiline="Boolean(titleRegistration?.supportsMultiline)"
+          layout="in-flow"
+          :max-editor-height="isExpanded ? 320 : 200"
           :translate="translate"
+          data-detail-title-editor="true"
           @update:draft="detail.editController.setDraft"
           @commit="handleCommit"
           @cancel="handleCancelEdit"
@@ -642,24 +789,24 @@ useEscapeLayer({
           @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
           @blur-outside="handleBlurOutside"
         />
-      </div>
-      <h2
-        v-else
-        :class="[
-          DETAIL_PANE_CLASSES.title,
-          { 'base-record-detail__title-editable': titleEditable },
-        ]"
-        :tabindex="titleEditable ? 0 : undefined"
-        data-detail-title="true"
-        @click="activateTitleEdit"
-        @keydown.enter.prevent="activateTitleEdit"
-      >
-        {{ titleText || tDetail('base.detail.loading') }}
+        <span
+          v-else-if="titleEditable"
+          class="base-record-detail__title-text base-record-detail__title-text--editable"
+          role="button"
+          tabindex="0"
+          :aria-label="titleEditAria"
+          data-detail-title-trigger="true"
+          @click="activateTitleEdit"
+          @keydown.enter.prevent="activateTitleEdit"
+        >{{ titleText || tDetail('base.detail.loading') }}</span>
+        <span v-else class="base-record-detail__title-text">{{
+          titleText || tDetail('base.detail.loading')
+        }}</span>
       </h2>
 
       <div class="base-record-detail__head-actions">
         <IconButton
-          size="xs"
+          size="md"
           variant="ghost"
           :disabled="!detail.nav.value.canPrev"
           :label="tDetail('base.detail.prevAria')"
@@ -669,7 +816,7 @@ useEscapeLayer({
           <ChevronIcon direction="up" />
         </IconButton>
         <IconButton
-          size="xs"
+          size="md"
           variant="ghost"
           :disabled="!detail.nav.value.canNext"
           :label="tDetail('base.detail.nextAria')"
@@ -679,10 +826,21 @@ useEscapeLayer({
           <ChevronIcon direction="down" />
         </IconButton>
         <IconButton
-          size="xs"
+          v-if="showMoreMenu"
+          size="md"
           variant="ghost"
-          :active="isExpanded"
-          :aria-pressed="isExpanded"
+          :active="moreMenu !== null"
+          :aria-expanded="moreMenu !== null"
+          aria-haspopup="menu"
+          :label="tDetail('base.detail.moreAria')"
+          data-detail-more="true"
+          @click="toggleMoreMenu"
+        >
+          <MoreIcon />
+        </IconButton>
+        <IconButton
+          size="md"
+          variant="ghost"
           :label="
             isExpanded
               ? tDetail('base.detail.collapseToSidebarAria')
@@ -691,11 +849,11 @@ useEscapeLayer({
           data-detail-toggle-expand="true"
           @click="toggleExpanded"
         >
-          <SidebarIcon v-if="isExpanded" />
+          <SidebarIcon v-if="isExpanded" class="base-grid__right-pane-icon" />
           <FullscreenIcon v-else />
         </IconButton>
         <IconButton
-          size="xs"
+          size="md"
           variant="ghost"
           :label="tDetail('base.detail.closeAria')"
           data-detail-close="true"
@@ -764,6 +922,30 @@ useEscapeLayer({
         />
 
         <div class="base-record-detail__fields-wrap" data-detail-section="fields">
+          <div
+            v-if="hasNoFields"
+            class="base-record-detail__fields-empty"
+            data-detail-fields-empty="true"
+          >
+            <p class="base-record-detail__fields-empty-text">
+              {{
+                canAddColumn
+                  ? tDetail('base.detail.noFieldsHint')
+                  : tDetail('base.detail.noFieldsHintReadonly')
+              }}
+            </p>
+            <BaseButton
+              v-if="canAddColumn"
+              variant="outline"
+              size="sm"
+              data-detail-add-column="true"
+              @click="requestAddColumn"
+            >
+              <template #icon><AddIcon /></template>
+              {{ tDetail('base.detail.addColumn') }}
+            </BaseButton>
+          </div>
+
           <div v-if="visibleFieldEntries.length > 0" class="base-record-detail__fields">
             <BaseRecordDetailFieldRow
               v-for="entry in visibleFieldEntries"
@@ -790,7 +972,6 @@ useEscapeLayer({
             <BaseButton
               variant="plain"
               size="sm"
-              class="base-record-detail__hidden-toggle"
               data-detail-hidden-toggle="true"
               :aria-expanded="hiddenFieldsExpanded"
               @click="hiddenFieldsExpanded = !hiddenFieldsExpanded"
@@ -798,7 +979,7 @@ useEscapeLayer({
               <template #icon>
                 <ChevronIcon :direction="hiddenFieldsExpanded ? 'down' : 'right'" />
               </template>
-              {{ tDetail('base.detail.hiddenFieldsToggle', { count: hiddenFieldEntries.length }) }}
+              {{ hiddenFieldsToggleText }}
             </BaseButton>
             <div
               v-if="hiddenFieldsExpanded"
@@ -828,27 +1009,25 @@ useEscapeLayer({
           </div>
         </div>
 
-        <section :class="DETAIL_PANE_CLASSES.section" data-detail-section="backlinks">
+        <!-- 别的记录经关系列指向这一条时才出现；没有引用时不放空分区。 -->
+        <section
+          v-if="showBacklinks"
+          :class="DETAIL_PANE_CLASSES.section"
+          data-detail-section="backlinks"
+        >
           <h3 :class="DETAIL_PANE_CLASSES.label">
             {{ tDetail('base.detail.backlinksSection') }}
-            <span :class="DETAIL_PANE_CLASSES.labelCount" data-detail-backlinks-count="true">
+            <span
+              v-if="detail.backlinks.value.length > 0"
+              :class="DETAIL_PANE_CLASSES.labelCount"
+              data-detail-backlinks-count="true"
+            >
               {{ detail.backlinks.value.length }}
             </span>
           </h3>
 
-          <p v-if="!detail.backlinksAvailable.value" :class="DETAIL_PANE_CLASSES.note">
-            {{ tDetail('base.detail.backlinksUnavailable') }}
-          </p>
-          <p v-else-if="detail.backlinksError.value" :class="DETAIL_PANE_CLASSES.note" role="alert">
+          <p v-if="detail.backlinksError.value" :class="DETAIL_PANE_CLASSES.note" role="alert">
             {{ detail.backlinksError.value }}
-          </p>
-          <SkeletonRows
-            v-else-if="detail.backlinksLoading.value && detail.backlinks.value.length === 0"
-            :label="tDetail('base.detail.loading')"
-            :rows="2"
-          />
-          <p v-else-if="detail.backlinks.value.length === 0" :class="DETAIL_PANE_CLASSES.note">
-            {{ tDetail('base.detail.backlinksEmpty') }}
           </p>
           <NavList v-else role="list" :aria-label="tDetail('base.detail.backlinksSection')">
             <NavListItem
@@ -880,16 +1059,18 @@ useEscapeLayer({
       </template>
     </div>
 
-    <BaseRecordDetailPopover
+    <BaseGridEditorPopover
       v-if="detail.editController.session.value?.interactionMode === 'popover' && popoverAnchorEl"
       :session="detail.editController.session.value"
       :table="table"
-      :anchor-el="popoverAnchorEl"
+      :anchor="popoverAnchorEl"
+      :layer="isExpanded ? 'portalMenu' : 'popover'"
+      :keep-open-on-pointer-down="isInsidePopoverAnchor"
       :can-create-option="Boolean(table.source.columnOperations)"
       :creating-option="creatingInlineOption"
       :creating-linked-row="creatingLinkedRow"
-      :elevated="isExpanded"
       :translate="translate"
+      data-detail-floating-editor="true"
       @update:draft="detail.editController.setDraft"
       @update:draft-value="detail.editController.setDraftValue"
       @update:filter-query="detail.editController.setFilterQuery"
@@ -900,6 +1081,17 @@ useEscapeLayer({
       @cancel="handleCancelEdit"
       @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
       @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
+    />
+
+    <BaseGridRowMenu
+      :open-menu="moreMenu"
+      :can-open-detail="false"
+      :can-duplicate="rowActionAvailability.canDuplicate"
+      :can-insert-rows="rowActionAvailability.canInsertBelow"
+      :can-delete-rows="rowActionAvailability.canDelete"
+      :translate="translate"
+      @close="moreMenu = null"
+      @select-action="action => void handleMoreAction(action)"
     />
 
     <BaseTaskActionDialogs

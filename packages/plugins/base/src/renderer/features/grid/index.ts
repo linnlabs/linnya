@@ -151,6 +151,8 @@ export type {
   BaseGridScrollMetrics,
   BaseGridTableSource,
   BaseGridVisibleRowRange,
+  GridRecordActionId,
+  GridRowMenuActionId,
 } from './definitions/gridTypes';
 export {
   DEFAULT_MAX_PHYSICAL_BODY_HEIGHT,
@@ -257,11 +259,13 @@ export {
   planColumnHide,
   planColumnReorder,
   planRowDragReorder,
+  resolveRowActionAvailability,
 } from './functions/gridStructureOps';
 export type {
   ColumnHidePlan,
   ColumnReorderPlan,
   GridDropPlacement,
+  GridRowActionAvailability,
   ManualRowReorderCheck,
   RowDragReorderPlan,
 } from './functions/gridStructureOps';
@@ -527,9 +531,7 @@ export type {
 } from './functions/gridGrouping';
 export {
   formatAgentCellSourceTooltip,
-  formatCellSourceSummary,
 } from './functions/gridCellSource';
-export type { GridCellSourceSummary } from './functions/gridCellSource';
 export {
   CARD_MAX_VISIBLE_FIELDS,
   computeActualCardFieldsBlockHeight,
@@ -597,6 +599,9 @@ export { default as BaseGridChoiceAndDateEditor } from './ui/editors/BaseGridCho
 export { default as BaseGridColumnTypeIcon } from './ui/BaseGridColumnTypeIcon.vue';
 export { default as BaseGridColumnsPopover } from './ui/BaseGridColumnsPopover.vue';
 export { default as BaseGridCreateColumnDialog } from './ui/BaseGridCreateColumnDialog.vue';
+export { default as BaseGridEditorPopover } from './ui/BaseGridEditorPopover.vue';
+export { default as BaseGridRowMenu } from './ui/BaseGridRowMenu.vue';
+export type { GridRowMenuAnchor } from './ui/BaseGridRowMenu.vue';
 export type { BaseGridCreateColumnSubmitPayload } from './ui/BaseGridCreateColumnDialog.vue';
 export { default as BaseGridNewColumnPopover } from './ui/BaseGridNewColumnPopover.vue';
 export type {

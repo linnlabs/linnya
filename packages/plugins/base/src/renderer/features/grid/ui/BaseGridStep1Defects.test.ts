@@ -185,7 +185,8 @@ describe('Step 1 legacy defects verification', () => {
       detailApp.mount(detailHost);
       await nextTick();
       await vi.waitFor(() => {
-        expect(detailHost.querySelector('[data-detail-field-id="c2"] [data-image-add-trigger="true"]')).not.toBeNull();
+        // 详情里空字段统一显示“未填写”，点字段本身直接进入加图编辑。
+        expect(detailHost.querySelector('[data-detail-field-id="c2"] [data-detail-field-empty="true"]')).not.toBeNull();
       });
       detailHost.querySelector<HTMLElement>('[data-detail-value-trigger="c2"]')?.click();
       await vi.waitFor(() => {

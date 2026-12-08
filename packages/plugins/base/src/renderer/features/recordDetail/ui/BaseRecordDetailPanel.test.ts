@@ -211,8 +211,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
         panel.querySelector('[data-detail-field-id="c_date"] .base-grid__cell-date')?.textContent?.trim()
       ).toBe('2026-12-01');
 
-      // 静止态不常驻任何来源徽标，顶部标题也不出现含糊的“人工”标签；仅在悬停或聚焦字段时显示。
-      expect(panel.querySelectorAll('[data-detail-field-source="true"]')).toHaveLength(0);
+      // 来源标记与网格一致：人工写入不标；顶部标题也不出现含糊的“人工”标签。
       expect(panel.querySelector('[data-detail-title-source="true"]')).toBeNull();
 
       // 隐藏列默认折叠到底部“2 个隐藏字段”按钮下，点开后完整呈现并支持来源悬停与编辑。
@@ -230,15 +229,6 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       expect(hiddenField).not.toBeNull();
       expect(hiddenField.textContent).toContain('隐藏字段内容');
       expect(hiddenField.querySelector('[data-column-type-icon="text"]')).not.toBeNull();
-      hiddenField.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
-      await nextTick();
-      expect(
-        hiddenField.querySelector<HTMLElement>('[data-detail-field-source="true"]')?.dataset
-          .detailSourceKind
-      ).toBe('generation');
-      hiddenField.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
-      await nextTick();
-      expect(panel.querySelectorAll('[data-detail-field-source="true"]')).toHaveLength(0);
 
       // 被引用列表显示 r1 经“前置任务”字段指向 r0。
       await vi.waitFor(() => {
@@ -513,7 +503,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       expect(panel.parentElement).toBe(host);
       expect(panel.parentElement).not.toBe(document.body);
       expect(panel.getAttribute('aria-modal')).toBeNull();
-      expect(toggleBtn!.getAttribute('aria-pressed')).toBe('true');
+      expect(toggleBtn!.getAttribute('aria-label')).toBe('还原');
       expect(expandedEvents).toEqual([true]);
 
       // 2. Cmd/Ctrl+Enter 返回侧栏，再按一次回到整页

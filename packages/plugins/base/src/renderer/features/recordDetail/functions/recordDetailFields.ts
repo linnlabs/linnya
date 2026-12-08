@@ -1,4 +1,6 @@
+import type { BaseColumnTypeId } from '@plugin/base/shared';
 import type { BaseGridColumn } from '../../grid';
+import type { RecordDetailMessageKey } from '../definitions/recordDetailMessages';
 import type { BaseRecordDetailFieldEntry } from '../definitions/recordDetailTypes';
 
 /**
@@ -51,4 +53,79 @@ export function resolveBacklinkFieldLabel(
   if (trimmed) return trimmed;
   const matched = entries.find(entry => entry.column.id === fieldId);
   return matched ? matched.column.label : fieldId;
+}
+
+/**
+ * 字段在详情里算不算“未填写”：按网格同一套显示文字判断（各类型的空值都格式化为空串）。
+ * 勾选列的未勾选本身就是一个值，照常显示勾选框，不算未填写。
+ */
+export function isDetailFieldEmpty(type: BaseColumnTypeId, formattedText: string): boolean {
+  if (type === 'checkbox') return false;
+  return formattedText.trim() === '';
+}
+
+/** 放大查看两栏排布时独占一行的字段：图片，以及多行或较长的文字。 */
+export function isDetailFieldWide(column: BaseGridColumn, formattedText: string): boolean {
+  if (column.type === 'image') return true;
+  if (column.type !== 'text') return false;
+  const multiline = column.settings?.multiline ?? column.multiline;
+  return multiline === true || formattedText.length >= 48 || formattedText.includes('\n');
+}
+
+/**
+ * 位置行的参数：说明这条记录在哪个列表里排第几。没有视图名（旧格式的表只有一个隐式视图）时只给序号。
+ * index 为 null 表示记录不在当前视图的结果里（被筛选掉或已移入回收站）。
+ */
+export interface DetailPositionMessage {
+  readonly key: Extract<
+    RecordDetailMessageKey,
+    'base.detail.position' | 'base.detail.positionNoView' | 'base.detail.outOfView' | 'base.detail.outOfViewNoView'
+  >;
+  readonly params: Readonly<Record<string, string | number>>;
+}
+
+export function resolveDetailPositionMessage(input: {
+  readonly viewName: string | undefined;
+  readonly index: number | null;
+  readonly total: number;
+}): DetailPositionMessage {
+  const view = input.viewName?.trim();
+  if (input.index === null) {
+    return view
+      ? { key: 'base.detail.outOfView', params: { view } }
+      : { key: 'base.detail.outOfViewNoView', params: {} };
+  }
+  const params = { current: input.index + 1, total: input.total };
+  return view
+    ? { key: 'base.detail.position', params: { ...params, view } }
+    : { key: 'base.detail.positionNoView', params };
+}
+
+/**
+ * “关联到此记录”分区只在真有内容时出现：数据源能反查且至少有一条，或者反查失败需要就地说明。
+ * 没有引用时不放一个空分区，免得用户以为这里该填什么。
+ */
+export function shouldShowBacklinksSection(input: {
+  readonly available: boolean;
+  readonly count: number;
+  readonly hasError: boolean;
+}): boolean {
+  return input.available && (input.count > 0 || input.hasError);
+}
+
+/**
+ * 详情面板常驻在浮层栈里，Esc 是否由它关闭：焦点在面板内、焦点不在任何元素上，或放大查看盖住了表格时才关；
+ * 焦点在网格等别处时把 Esc 留给那里（例如网格清选区），不能顺手关掉详情。
+ */
+export function shouldDetailCloseOnEscape(input: {
+  readonly panel: HTMLElement | null;
+  readonly target: EventTarget | null;
+  readonly expanded: boolean;
+}): boolean {
+  if (input.expanded) return true;
+  const target = input.target;
+  if (!(target instanceof Node)) return true;
+  if (target.nodeType === Node.DOCUMENT_NODE) return true;
+  if (target instanceof HTMLElement && target === target.ownerDocument.body) return true;
+  return Boolean(input.panel?.contains(target));
 }

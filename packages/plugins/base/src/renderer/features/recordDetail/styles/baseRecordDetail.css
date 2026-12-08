@@ -4,8 +4,9 @@
  */
 
 .base-record-detail {
-  width: 380px;
-  max-width: 48vw;
+  /* 栏宽同时被表格区的窄宽浮起规则引用（负外边距），两处必须一致，所以写成变量。 */
+  --base-record-detail-width: 380px;
+  width: var(--base-record-detail-width);
   padding-top: var(--space-4);
   padding-right: var(--space-5);
   padding-bottom: var(--space-6);
@@ -14,21 +15,28 @@
   outline: none;
 }
 
-.base-record-detail__title-editable {
+/*
+ * 标题：阅读态与原位编辑态共用同一个 h2，内边距与编辑框（BaseGridCellEditor 的 in-flow 布局）一致，
+ * 负外边距让文字起点仍与下方位置行对齐。改这里的内边距要同步 baseGrid.css 的 in-flow 规则。
+ */
+.base-record-detail__title {
   flex: 1 1 auto;
+  margin-left: calc(-1 * var(--space-1-5));
+  font-weight: var(--font-weight-semibold);
+}
+
+.base-record-detail__title-text {
+  display: block;
+  padding: var(--space-1) var(--space-1-5);
   border-radius: var(--radius-sm);
+}
+
+.base-record-detail__title-text--editable {
   cursor: text;
 }
 
-.base-record-detail__title-editable:hover {
+.base-record-detail__title-text--editable:hover {
   background-color: var(--color-bg-hover);
-}
-
-.base-record-detail__title-editor {
-  position: relative;
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: var(--control-height-lg);
 }
 
 .base-record-detail__head-actions {
@@ -36,6 +44,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-0-5);
+  margin-top: var(--space-1);
 }
 
 .base-record-detail__trash-badge {
@@ -98,62 +107,42 @@
   margin-top: var(--space-2);
 }
 
-/* 与上方字段名（padding-left: var(--space-1-5)）左对齐，不因按钮默认横向内边距多缩进一层。 */
-.base-record-detail .base-record-detail__hidden-toggle {
-  gap: var(--space-1);
+/* 只有标题列的表：一句说明加“新建列”，与字段名同一起点。 */
+.base-record-detail__fields-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
   padding-left: var(--space-1-5);
-  padding-right: var(--space-2);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
 }
 
-/* 与网格单元格一致：来源徽标不常驻占位，仅在悬停或聚焦该字段时浮出。 */
-.base-record-detail__field-actions {
-  position: absolute;
-  top: 50%;
-  right: var(--space-1-5);
-  display: inline-flex;
-  align-items: center;
-  transform: translateY(-50%);
-}
-
-.base-record-detail__source-pill {
-  position: absolute;
-  top: 50%;
-  right: var(--space-1-5);
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--space-1-5);
-  transform: translateY(-50%);
-  border: var(--border-width-hairline) solid var(--color-border-light);
-  border-radius: var(--radius-full);
-  background-color: var(--color-bg-elevated);
+.base-record-detail__fields-empty-text {
+  margin: 0;
   color: var(--color-text-secondary);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-  white-space: nowrap;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
-.base-record-detail__source-pill--run {
-  border-color: var(--color-border-accent-light);
-  background-color: var(--color-accent-bg-subtle);
-  color: var(--color-accent);
+/* 生成列的“重新生成”跟在字段名后面，平时不占眼，悬停或键盘聚焦该字段时出现，不压在值上。 */
+.base-record-detail__field-regenerate {
+  margin-left: auto;
+  opacity: 0;
 }
 
-.base-record-detail__source-pill--generation {
-  border-color: var(--color-warning);
-  background-color: var(--color-warning-bg);
-  color: var(--color-warning-text);
+.base-record-detail__field:hover .base-record-detail__field-regenerate,
+.base-record-detail__field:focus-within .base-record-detail__field-regenerate {
+  opacity: 1;
 }
 
+/* 内边距与 in-flow 编辑框一致（单行正好 28px），进入编辑时文字不跳。 */
 .base-record-detail__field-value {
   position: relative;
   min-width: 0;
   min-height: var(--control-height-sm);
   display: flex;
   align-items: center;
-  padding: var(--space-0-5) var(--space-1-5);
+  padding: var(--space-1) var(--space-1-5);
   border-radius: var(--radius-sm);
   color: var(--color-text-primary);
   font-size: var(--font-size-body);
@@ -179,7 +168,7 @@
 }
 
 .base-record-detail__field-empty {
-  color: var(--color-text-muted);
+  color: var(--color-text-placeholder);
 }
 
 .base-record-detail__field-plain {
@@ -205,11 +194,11 @@
   white-space: nowrap;
 }
 
-/* ---------- 展开为整页形态：仅覆盖当前表所在文档区域，保留侧栏与对话区可见可用 ---------- */
-
-:has(> .base-record-detail--expanded) {
-  position: relative;
-}
+/*
+ * ---------- 放大查看：盖住所在表格区（视图工具条 + 网格），保留侧栏与对话区可见可用 ----------
+ * 定位容器由调用方给（多维表格文档里是 .base-document__table-area），面板自己不改父元素的定位，
+ * 否则会退回只盖住网格、工具条仍可点的形态。
+ */
 
 .base-record-detail--expanded {
   position: absolute;
