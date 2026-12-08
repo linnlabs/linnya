@@ -97,6 +97,28 @@ const isGridMounted = computed(() =>
   Boolean(isGrid.value && tableWindow.value?.columnIds.length)
 );
 const fallbackFloatingNotice = computed(() => {
+  const structureError =
+    structure.value && !structure.value.open && structure.value.error ? structure.value.error : '';
+  if (structureError) {
+    return {
+      isError: true,
+      kind: 'notice' as const,
+      text: structureError,
+      actionLabel: null,
+      onAction: null,
+      onDismiss: () => structure.value?.clearError(),
+    };
+  }
+  if (generationError.value) {
+    return {
+      isError: true,
+      kind: 'notice' as const,
+      text: generationError.value,
+      actionLabel: null,
+      onAction: null,
+      onDismiss: () => clearGenerationError(),
+    };
+  }
   if (isGridMounted.value) return null;
   const deletePrompt = tableUndo.deletePrompt.value;
   if (deletePrompt) {
@@ -176,7 +198,11 @@ const allColumns = computed(() => [
   ...(props.columns ?? []),
   ...(props.table?.hiddenColumns ?? []),
 ]);
-const { batches, error: generationError } = useRecoveredGeneration(() => props.table);
+const {
+  batches,
+  error: generationError,
+  clearError: clearGenerationError,
+} = useRecoveredGeneration(() => props.table);
 // 分组窗口缓存按组键建立，换粒度时旧的日键不能送入新的周查询。
 const groupWindowKey = computed(() =>
   JSON.stringify([props.view?.id, props.view?.group?.columnId, props.view?.group?.dateUnit])
@@ -242,12 +268,21 @@ const { find, closeFind } = useViewFind(
     :translate="translate"
     @column-created="onColumnCreated"
   />
-  <p v-if="generationError" role="alert">{{ generationError }}</p>
-  <template v-if="!table?.columnIds.length">
-    <p v-for="ref in table?.invalidReferences" :key="ref.usage + ref.columnId" role="status">
+  <div
+    v-if="!table?.columnIds.length && table?.invalidReferences?.length"
+    class="base-grid__invalid-refs"
+    role="status"
+    data-invalid-references="true"
+  >
+    <p
+      v-for="ref in table.invalidReferences"
+      :key="ref.usage + ref.columnId"
+      class="base-grid__invalid-ref-item"
+      :data-invalid-ref-usage="ref.usage"
+    >
       {{ t({ ...baseText(`base.view.invalid.${ref.usage}`), params: { field: ref.label } }) }}
     </p>
-  </template>
+  </div>
   <!-- 工具条与网格同属表格区：放大查看的详情盖住整个表格区，窄时浮起的详情也以它的宽度判断。 -->
   <div
     v-if="tableWindow && (tableWindow.columnIds.length || (view && view.type !== 'grid'))"

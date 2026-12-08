@@ -81,6 +81,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
   const getTranslate = (): GridTranslateFn =>
     options.translate?.value ?? defaultGridMessageTranslate;
   const noticeMessage = shallowRef<string | null>(null);
+  const noticeIsError = shallowRef<boolean>(true);
   const pendingRowRestore = shallowRef<GridPendingRowRestore | null>(null);
   const rowDrag = shallowRef<RowDragState | null>(null);
 
@@ -95,6 +96,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     getCachedRow: options.getCachedRow,
     getLoadedRowRange: options.getLoadedRowRange,
     noticeMessage,
+    noticeIsError,
     getTranslate,
   });
 
@@ -102,8 +104,14 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     pendingRowRestore.value = null;
   });
 
+  function setNotice(message: string | null, isError = true): void {
+    noticeIsError.value = isError;
+    noticeMessage.value = message;
+  }
+
   function clearNotice(): void {
     noticeMessage.value = null;
+    noticeIsError.value = true;
   }
 
   function clearPendingRowRestore(): void {
@@ -273,10 +281,13 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     if (targets.length === 0) return 0;
 
     if (targets.length > DEFAULT_MAX_ROW_STRUCTURE_BATCH) {
-      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteTooMany', {
-        maxRows: DEFAULT_MAX_ROW_STRUCTURE_BATCH,
-        count: targets.length,
-      });
+      setNotice(
+        formatGridMessage(translate, 'base.grid.row.deleteTooMany', {
+          maxRows: DEFAULT_MAX_ROW_STRUCTURE_BATCH,
+          count: targets.length,
+        }),
+        false
+      );
       return 0;
     }
 
@@ -350,10 +361,13 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     if (count <= 0 || options.rowCount.value <= 0) return 0;
 
     if (count > DEFAULT_MAX_ROW_STRUCTURE_BATCH) {
-      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteTooMany', {
-        maxRows: DEFAULT_MAX_ROW_STRUCTURE_BATCH,
-        count,
-      });
+      setNotice(
+        formatGridMessage(translate, 'base.grid.row.deleteTooMany', {
+          maxRows: DEFAULT_MAX_ROW_STRUCTURE_BATCH,
+          count,
+        }),
+        false
+      );
       return 0;
     }
 
@@ -469,7 +483,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     const translate = getTranslate();
     const allowedCheck = checkManualRowReorderAllowed(options.sorts.value, translate);
     if (!allowedCheck.allowed) {
-      noticeMessage.value = allowedCheck.reason;
+      setNotice(allowedCheck.reason, false);
       return false;
     }
 
@@ -483,7 +497,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       translate,
     });
     if (!plan.ok) {
-      noticeMessage.value = plan.message;
+      setNotice(plan.message, false);
       return false;
     }
     if (!plan.changed) return true;
@@ -615,7 +629,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       }
       const allowedCheck = checkManualRowReorderAllowed(options.sorts.value, getTranslate());
       if (!allowedCheck.allowed) {
-        noticeMessage.value = allowedCheck.reason;
+        setNotice(allowedCheck.reason, false);
         cleanupRowDragListeners();
         pendingRowHandlePress = null;
         return;
@@ -675,6 +689,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
 
   return {
     noticeMessage,
+    noticeIsError,
     pendingRowRestore,
     columnWidthPreview: columnOps.columnWidthPreview,
     columnDrag: columnOps.columnDrag,

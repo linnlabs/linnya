@@ -565,7 +565,6 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   const batchEditDialogOpen = shallowRef(false);
   const batchEditError = shallowRef<string | null>(null);
-  const batchEditNotice = shallowRef<string | null>(null);
   const canBatchEdit = computed(
     () =>
       typeof sourceRef.value.operations?.setColumnValues === 'function' &&
@@ -575,7 +574,6 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   function openBatchEditDialog(): void {
     if (!canBatchEdit.value || !rowSelection.hasSelection.value) return;
     batchEditError.value = null;
-    batchEditNotice.value = null;
     batchEditDialogOpen.value = true;
   }
 
@@ -583,10 +581,6 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     if (batchActionBusy.value) return;
     batchEditDialogOpen.value = false;
     batchEditError.value = null;
-  }
-
-  function clearBatchEditNotice(): void {
-    batchEditNotice.value = null;
   }
 
   async function batchSetCheckedColumnValues(
@@ -605,7 +599,6 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
     batchActionBusy.value = true;
     batchEditError.value = null;
-    batchEditNotice.value = null;
     try {
       const titleColId = columnLayout.allColumnIds.value[0];
       const fetchColumnIds =
@@ -709,7 +702,6 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         refreshActiveRows();
       }
       batchEditDialogOpen.value = false;
-      batchEditNotice.value = null;
       void nextTick(() => {
         viewportRef.value?.focus({ preventScroll: true });
       });
@@ -1528,10 +1520,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     canBatchEdit,
     batchEditDialogOpen,
     batchEditError,
-    batchEditNotice,
     openBatchEditDialog,
     closeBatchEditDialog,
-    clearBatchEditNotice,
     batchSetCheckedColumnValues,
     batchCopyCheckedRows,
     batchDeleteCheckedRows,

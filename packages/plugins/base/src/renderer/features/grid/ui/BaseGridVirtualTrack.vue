@@ -88,6 +88,17 @@ function getSourceDescriptionId(column: BaseGridColumn): string | undefined {
   if (!props.record || !shouldShowAgentSource(column)) return undefined;
   return `base-grid-src-${props.record.rowId}-${column.id}`;
 }
+
+function getIssueDescriptionId(column: BaseGridColumn): string | undefined {
+  const issue = props.getCellIssue(props.rowIndex, props.record?.rowId ?? null, column.id);
+  if (!issue) return undefined;
+  return `base-grid-issue-${props.record?.rowId ?? props.rowIndex}-${column.id}`;
+}
+
+function getDescribedByIds(column: BaseGridColumn): string | undefined {
+  const ids = [getSourceDescriptionId(column), getIssueDescriptionId(column)].filter(Boolean);
+  return ids.length > 0 ? ids.join(' ') : undefined;
+}
 function isPopoverEditingCell(columnId: string): boolean {
   const session = props.editSession;
   return Boolean(
@@ -119,7 +130,12 @@ function isPopoverEditingCell(columnId: string): boolean {
       }"
       role="gridcell"
       :aria-colindex="entry.columnIndex + 1"
-      :aria-describedby="getSourceDescriptionId(entry.column)"
+      :aria-describedby="getDescribedByIds(entry.column)"
+      :aria-invalid="
+        props.getCellIssue(props.rowIndex, props.record?.rowId ?? null, entry.column.id)
+          ? 'true'
+          : undefined
+      "
       :tabindex="
         props.isGridCellActive(props.rowIndex, props.record?.rowId ?? null, entry.column.id)
           ? 0
@@ -174,10 +190,6 @@ function isPopoverEditingCell(columnId: string): boolean {
         (entry.column.settings?.multiline ?? entry.column.multiline) === false
           ? 'true'
           : undefined
-      "
-      :title="
-        props.getCellIssue(props.rowIndex, props.record?.rowId ?? null, entry.column.id)?.message ??
-        undefined
       "
       :style="{
         width: `${entry.virtual.size}px`,
@@ -249,6 +261,15 @@ function isPopoverEditingCell(columnId: string): boolean {
         :description-id="getSourceDescriptionId(entry.column)"
         :translate="props.translate"
       />
+      <span
+        v-if="props.getCellIssue(props.rowIndex, props.record?.rowId ?? null, entry.column.id)"
+        :id="getIssueDescriptionId(entry.column)"
+        class="base-grid__sr-only"
+      >
+        {{
+          props.getCellIssue(props.rowIndex, props.record?.rowId ?? null, entry.column.id)?.message
+        }}
+      </span>
       <div
         v-if="props.isFillHandleCell(props.rowIndex, entry.columnIndex)"
         class="base-grid__fill-handle"

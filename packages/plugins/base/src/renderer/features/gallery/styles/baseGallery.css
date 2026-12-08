@@ -1,6 +1,7 @@
 /* 画廊视图样式：全部消费 @linnya/renderer-ui 语义与刻度令牌。 */
 
 .base-gallery {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -9,6 +10,13 @@
   background-color: var(--color-bg-default);
   color: var(--color-text-primary);
   font-family: var(--font-family-default);
+}
+
+.base-gallery__floating-notice-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--linnya-ui-layer-status);
+  pointer-events: none;
 }
 
 .base-gallery__config-bar {

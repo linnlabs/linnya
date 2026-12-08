@@ -11,6 +11,7 @@ const {
   open,
   busy,
   error,
+  clearError,
   type,
   tables,
   anchorEl,
@@ -27,10 +28,9 @@ const {
   key => props.translate(key),
   columnId => emit('columnCreated', columnId)
 );
-defineExpose({ start, addRow, insertIndicator, addColumnActive });
+defineExpose({ start, addRow, insertIndicator, addColumnActive, open, error, clearError });
 </script>
 <template>
-  <p v-if="error && !open" role="alert">{{ error }}</p>
   <BaseGridNewColumnPopover
     v-if="anchorEl"
     :visible="open"

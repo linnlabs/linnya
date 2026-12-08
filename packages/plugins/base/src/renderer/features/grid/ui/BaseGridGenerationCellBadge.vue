@@ -67,7 +67,6 @@ const formattedFailure = computed(() => {
     v-else-if="state.kind === 'failed'"
     class="base-grid-gen__cell-pill base-grid-gen__cell-pill--failed"
     data-generation-cell-state="failed"
-    :title="formattedFailure?.tooltip ?? state.reason"
     :data-linnya-tooltip="formattedFailure?.tooltip ?? state.reason"
   >
     <span class="base-grid-gen__cell-reason">
@@ -126,7 +125,6 @@ const formattedFailure = computed(() => {
     v-else-if="state.kind === 'manual_override'"
     class="base-grid-gen__cell-pill base-grid-gen__cell-pill--manual"
     data-generation-cell-state="manual_override"
-    :title="tGen('base.grid.generation.cellManualOverrideHint')"
     :data-linnya-tooltip="tGen('base.grid.generation.cellManualOverrideHint')"
   >
     <span>{{ tGen('base.grid.generation.cellManualOverride') }}</span>

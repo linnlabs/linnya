@@ -54,9 +54,13 @@ export function useViewActions(current: () => ViewActionTarget, select: (id?: st
     const newId = crypto.randomUUID();
     return save({ kind: 'duplicate', id, newId, name }, newId);
   }
+  function clearError() {
+    error.value = '';
+  }
   return {
     busy,
     error,
+    clearError,
     create,
     duplicate,
     reorder: (ids: readonly string[], active?: string) =>

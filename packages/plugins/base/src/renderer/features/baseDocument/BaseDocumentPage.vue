@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import { shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { useLocalization } from '@app/localization';
-import { MoreIcon } from '@linnya/renderer-ui/icons';
-import { BaseDropdown, IconButton, DROPDOWN_SURFACE_CLASSES } from '@linnya/renderer-ui';
-import { baseText } from '../localization/messages';
+import { CloseIcon, MoreIcon } from '@linnya/renderer-ui/icons';
+import {
+  BaseDropdown,
+  IconButton,
+  NotificationBar,
+  DROPDOWN_SURFACE_CLASSES,
+} from '@linnya/renderer-ui';
+import { baseText, gridMessage } from '../localization/messages';
 import TableViewActions from './TableViewActions.vue';
 import CsvTransfer from '../csv/CsvTransfer.vue';
 import BaseTable from './BaseTable.vue';
 import { openedTable } from './openedTable';
 import { useTableView } from './useTableView';
 const csv = shallowRef<InstanceType<typeof CsvTransfer> | null>(null);
+const viewActions = shallowRef<InstanceType<typeof TableViewActions> | null>(null);
 const { t } = useLocalization();
 const {
   openModelSettings,
@@ -22,13 +28,20 @@ const {
   detailSource,
   editorRegistry,
   actionError,
+  clearActionError,
   toolbarFilter,
 } = useTableView();
+const floatingError = computed(() => actionError.value || viewActions.value?.error || '');
+function dismissFloatingError() {
+  clearActionError();
+  viewActions.value?.clearError();
+}
 </script>
 <template>
   <section v-if="projection" class="base-document">
     <header class="base-document__tabs">
       <TableViewActions
+        ref="viewActions"
         :key="projection.table.containerId"
         :target="projection.actionTarget"
         :views="tabs"
@@ -64,10 +77,11 @@ const {
         </template>
       </BaseDropdown>
     </header>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="actionError" role="alert">{{ actionError }}</p>
+    <div v-if="error" class="base-document__error" role="alert">
+      <p class="base-document__error-text">{{ error }}</p>
+    </div>
     <BaseTable
-      v-if="!error"
+      v-else
       :key="projection.table.containerId"
       :initial-row-id="openedTable?.rowId"
       :view="projection.view"
@@ -85,5 +99,26 @@ const {
       :row-height="projection.rowHeight"
       :empty-text="t(baseText('base.document.empty'))"
     />
+    <div v-if="floatingError && !error" class="base-table__floating-notice-layer">
+      <NotificationBar
+        :visible="true"
+        :message="floatingError"
+        type="error"
+        position="container"
+        :right="16"
+      >
+        <template #actions>
+          <IconButton
+            size="xs"
+            variant="ghost"
+            :label="t(gridMessage('base.grid.action.close'))"
+            data-document-notice-dismiss="true"
+            @click="dismissFloatingError"
+          >
+            <CloseIcon />
+          </IconButton>
+        </template>
+      </NotificationBar>
+    </div>
   </section>
 </template>

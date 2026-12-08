@@ -84,6 +84,17 @@ const sourceDescriptionId = computed(() =>
     ? `base-grid-src-${props.record.rowId}-${props.column.id}`
     : undefined
 );
+
+const issueDescriptionId = computed(() =>
+  props.issueMessage
+    ? `base-grid-issue-${props.record?.rowId ?? props.rowIndex}-${props.column.id}`
+    : undefined
+);
+
+const describedByIds = computed(() => {
+  const ids = [sourceDescriptionId.value, issueDescriptionId.value].filter(Boolean);
+  return ids.length > 0 ? ids.join(' ') : undefined;
+});
 const isPopoverEditing = computed(() =>
   Boolean(
     props.editSession &&
@@ -108,7 +119,8 @@ const isPopoverEditing = computed(() =>
     }"
     role="gridcell"
     :aria-colindex="colIndex + 1"
-    :aria-describedby="sourceDescriptionId"
+    :aria-describedby="describedByIds"
+    :aria-invalid="issueMessage ? 'true' : undefined"
     :tabindex="isActive ? 0 : -1"
     :aria-selected="isSelected ? 'true' : 'false'"
     :aria-readonly="!registration.editable || column.readonly ? 'true' : undefined"
@@ -129,7 +141,6 @@ const isPopoverEditing = computed(() =>
         ? 'true'
         : undefined
     "
-    :title="issueMessage ?? undefined"
     :style="{ width: `${width}px`, left: `${stickyLeft}px` }"
   >
     <BaseGridCellEditor
@@ -226,6 +237,9 @@ const isPopoverEditing = computed(() =>
         <!-- 详情在右侧栏打开，用右侧栏图标；全屏图标只留给详情里的“放大查看”。 -->
         <SidebarIcon class="base-grid__right-pane-icon" />
       </IconButton>
+    </span>
+    <span v-if="issueMessage" :id="issueDescriptionId" class="base-grid__sr-only">
+      {{ issueMessage }}
     </span>
     <div
       v-if="showFillHandle"

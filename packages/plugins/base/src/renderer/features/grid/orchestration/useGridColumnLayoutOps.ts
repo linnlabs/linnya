@@ -43,6 +43,7 @@ export interface GridColumnLayoutOpsOptions {
   readonly getCachedRow: (rowIndex: number) => BaseWindowRow | undefined;
   readonly getLoadedRowRange: () => { readonly first: number; readonly last: number };
   readonly noticeMessage: ShallowRef<string | null>;
+  readonly noticeIsError: ShallowRef<boolean>;
   readonly getTranslate: () => GridTranslateFn;
 }
 
@@ -93,6 +94,7 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
     const translate = options.getTranslate();
     const saveViewColumns = options.source.value.operations?.saveViewColumns;
     if (!saveViewColumns) {
+      options.noticeIsError.value = true;
       options.noticeMessage.value = formatGridMessage(translate, unavailableKey);
       return false;
     }
@@ -105,6 +107,7 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
         visibleColumns,
       });
       if (!receipt.ok) {
+        options.noticeIsError.value = true;
         options.noticeMessage.value = resolveGridText(translate, receipt.message);
         return false;
       }
@@ -112,6 +115,7 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
       options.noticeMessage.value = null;
       return true;
     } catch (error) {
+      options.noticeIsError.value = true;
       options.noticeMessage.value =
         error instanceof Error
           ? resolveGridText(translate, error.message)
@@ -199,6 +203,7 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
       translate,
     });
     if (!plan.ok) {
+      options.noticeIsError.value = false;
       options.noticeMessage.value = plan.message;
       return false;
     }
@@ -296,6 +301,7 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
   ): void {
     if (event.button !== 0) return;
     if (columnId === options.allColumnIds.value[0]) {
+      options.noticeIsError.value = false;
       options.noticeMessage.value = formatGridMessage(
         options.getTranslate(),
         'base.grid.column.titlePinnedReorder'
@@ -320,6 +326,7 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
     const translate = options.getTranslate();
     const plan = planColumnHide(options.allColumnIds.value, columnId, translate);
     if (!plan.ok) {
+      options.noticeIsError.value = false;
       options.noticeMessage.value = plan.message;
       return false;
     }

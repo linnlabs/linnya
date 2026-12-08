@@ -17,6 +17,9 @@ import {
 } from '../functions/cellEditors';
 import BaseGridConflictPanel from './BaseGridConflictPanel.vue';
 
+let editorErrorIdSeq = 0;
+const editorErrorId = `base-grid-editor-error-${++editorErrorIdSeq}`;
+
 const props = withDefaults(
   defineProps<{
     draft: string;
@@ -223,7 +226,7 @@ onBeforeUnmount(() => {
       :disabled="submitting"
       :aria-label="fieldLabel"
       :aria-invalid="errorMessage || conflict ? 'true' : undefined"
-      :title="errorMessage ?? undefined"
+      :aria-describedby="errorMessage && !conflict ? editorErrorId : undefined"
       @input="onInput"
       @compositionstart="onCompositionStart"
       @compositionend="onCompositionEnd"
@@ -241,7 +244,7 @@ onBeforeUnmount(() => {
       :disabled="submitting"
       :aria-label="fieldLabel"
       :aria-invalid="errorMessage || conflict ? 'true' : undefined"
-      :title="errorMessage ?? undefined"
+      :aria-describedby="errorMessage && !conflict ? editorErrorId : undefined"
       @input="onInput"
       @compositionstart="onCompositionStart"
       @compositionend="onCompositionEnd"
@@ -250,6 +253,7 @@ onBeforeUnmount(() => {
     />
     <span
       v-if="errorMessage && !conflict"
+      :id="editorErrorId"
       class="base-grid__editor-error"
       role="alert"
     >

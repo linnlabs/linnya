@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
-import { BaseButton, IconButton, TagChip } from '@linnya/renderer-ui';
+import { BaseButton, IconButton, NotificationBar, TagChip } from '@linnya/renderer-ui';
 import {
   ChevronIcon,
   ClockIcon,
+  CloseIcon,
   ImageIcon,
   MoreIcon,
   ProgressCircleIcon,
@@ -607,10 +608,13 @@ function openCardContextMenu(event: MouseEvent, row: BaseWindowRow): void {
   };
 }
 
+const actionNotice = shallowRef<string | null>(null);
+
 async function runRecordAction(
   record: { readonly rowId: string; readonly version: number },
   action: GridRecordActionId
 ): Promise<string | null> {
+  actionNotice.value = null;
   const res = await executeRecordRowAction({
     containerId: props.table.containerId,
     operations: props.table.source.operations,
@@ -618,7 +622,10 @@ async function runRecordAction(
     action,
     translate: props.translate,
   });
-  if (!res.ok) return null;
+  if (!res.ok) {
+    actionNotice.value = res.message;
+    return null;
+  }
   void runtime.reloadGallery();
   if (isGrouped.value) {
     void grouping.reloadGroups();
@@ -1096,6 +1103,32 @@ onBeforeUnmount(() => {
         </div>
         </template>
       </div>
+    </div>
+
+    <div
+      v-if="actionNotice"
+      class="base-gallery__floating-notice-layer"
+      data-gallery-notice="true"
+    >
+      <NotificationBar
+        :visible="true"
+        :message="actionNotice"
+        type="error"
+        position="container"
+        :right="16"
+      >
+        <template #actions>
+          <IconButton
+            size="xs"
+            variant="ghost"
+            :label="formatGridMessage(translate, 'base.grid.action.close')"
+            data-gallery-notice-dismiss="true"
+            @click="actionNotice = null"
+          >
+            <CloseIcon />
+          </IconButton>
+        </template>
+      </NotificationBar>
     </div>
 
     <BaseGridRowMenu

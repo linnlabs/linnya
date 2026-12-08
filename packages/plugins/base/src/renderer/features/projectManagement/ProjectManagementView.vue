@@ -296,7 +296,9 @@ async function submitCreateTable(): Promise<void> {
               <span
                 class="base-management__cell base-management__cell--muted"
                 role="cell"
-                :title="table.updated === null ? undefined : historyDateTime(table.updated)"
+                :data-linnya-tooltip="
+                  table.updated === null ? undefined : historyDateTime(table.updated)
+                "
                 >{{ table.updated === null ? '' : historyTime(table.updated) }}</span
               >
               <span class="base-management__cell base-management__cell--muted" role="cell">{{

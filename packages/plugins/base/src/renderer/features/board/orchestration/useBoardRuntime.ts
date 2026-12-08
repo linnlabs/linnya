@@ -49,6 +49,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
   const revision = shallowRef(0);
   const loading = shallowRef(false);
   const notice = shallowRef<string | null>(null);
+  const noticeIsError = shallowRef<boolean>(true);
   const movingRowId = shallowRef<string | null>(null);
 
   const laneCaches = new Map<string, RowWindowCache>();
@@ -324,11 +325,13 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     readonly placement: 'before' | 'after';
   }): Promise<boolean> {
     if (!isManualOrder.value) {
+      noticeIsError.value = false;
       notice.value = formatBoardMessage(options.translate.value, 'base.board.reorderDisabledSorted');
       return false;
     }
     const moveRows = options.table.value.source.operations?.moveRows;
     if (!moveRows) {
+      noticeIsError.value = true;
       notice.value = formatBoardMessage(options.translate.value, 'base.board.reorderUnavailable');
       return false;
     }
@@ -455,6 +458,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
 
   function clearNotice(): void {
     notice.value = null;
+    noticeIsError.value = true;
   }
 
   function handleRowChange(change: BaseRowChange): void {
@@ -517,6 +521,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     loading,
     revision,
     notice,
+    noticeIsError,
     movingRowId,
     clearNotice,
     syncLaneViewport,

@@ -578,7 +578,7 @@ function handleRunRollout(): void {
         v-if="validationError || (formattedDialogError && !unavailableModelReason)"
         class="base-grid__dialog-error"
         role="alert"
-        :title="formattedDialogError?.tooltip"
+        :data-linnya-tooltip="formattedDialogError?.tooltip"
       >
         {{ validationError ?? formattedDialogError?.text }}
       </p>

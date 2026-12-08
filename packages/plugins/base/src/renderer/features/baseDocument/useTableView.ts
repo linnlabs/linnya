@@ -52,7 +52,7 @@ export function useTableView() {
       ? taskConnection.value?.revocationProject(request)
       : undefined
   );
-  const { save, saveError, filterDraft } = useViewSettings(async (id, revision) => {
+  const { save, saveError, clearSaveError, filterDraft } = useViewSettings(async (id, revision) => {
     if (document.value?.documentId === id && document.value.layout.revision < revision)
       await reloadLayout();
   });
@@ -268,6 +268,10 @@ export function useTableView() {
     },
     editorRegistry: display.registry,
     actionError: computed(() => actionError.value || saveError.value),
+    clearActionError() {
+      actionError.value = '';
+      clearSaveError();
+    },
     toolbarFilter: computed(() => {
       const draft = filterDraft.value,
         table = projection.value;

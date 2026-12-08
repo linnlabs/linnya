@@ -144,10 +144,14 @@ export function useTableStructure(
       onColumnCreated?.(created.columnId);
     }
   }
+  function clearError() {
+    error.value = '';
+  }
   return {
     open,
     busy,
     error,
+    clearError,
     type,
     tables,
     anchorEl,

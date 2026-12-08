@@ -7,6 +7,7 @@ import {
   CustomSelect,
   DropdownTransition,
   IconButton,
+  NotificationBar,
   rendererUiOverlayLayer,
   useAnchoredPosition,
   type CustomSelectOption,
@@ -312,9 +313,18 @@ const isFilteredEmptyBoard = computed(
     runtime.lanes.value.every(lane => lane.count === 0)
 );
 
-const activeNoticeText = computed(
-  () => tasks.taskNotice.value?.text ?? undoHistory.notice.value ?? runtime.notice.value
-);
+const activeNotice = computed<{ readonly text: string; readonly isError: boolean } | null>(() => {
+  if (tasks.taskNotice.value) {
+    return { text: tasks.taskNotice.value.text, isError: tasks.taskNotice.value.isError };
+  }
+  if (undoHistory.notice.value) {
+    return { text: undoHistory.notice.value, isError: undoHistory.noticeIsError.value };
+  }
+  if (runtime.notice.value) {
+    return { text: runtime.notice.value, isError: runtime.noticeIsError.value };
+  }
+  return null;
+});
 
 function clearActiveNotice(): void {
   tasks.clearNotice();
@@ -725,20 +735,29 @@ onBeforeUnmount(() => {
     />
 
     <div
-      v-if="activeNoticeText"
-      class="base-board__notice"
-      role="alert"
+      v-if="activeNotice"
+      class="base-board__floating-notice-layer"
       data-board-notice="true"
     >
-      <span>{{ activeNoticeText }}</span>
-      <IconButton
-        size="xs"
-        variant="ghost"
-        :label="tBoard('base.board.clearNoticeAria')"
-        @click="clearActiveNotice"
+      <NotificationBar
+        :visible="true"
+        :message="activeNotice.text"
+        :type="activeNotice.isError ? 'error' : 'info'"
+        position="container"
+        :right="16"
       >
-        <CloseIcon />
-      </IconButton>
+        <template #actions>
+          <IconButton
+            size="xs"
+            variant="ghost"
+            :label="tBoard('base.board.clearNoticeAria')"
+            data-board-notice-dismiss="true"
+            @click="clearActiveNotice"
+          >
+            <CloseIcon />
+          </IconButton>
+        </template>
+      </NotificationBar>
     </div>
 
     <div v-if="!runtime.hasGroupsPort.value" class="base-board__empty">

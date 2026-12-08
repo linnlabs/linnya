@@ -63,5 +63,8 @@ export function useViewSettings(refresh: (id: string, revision: number) => Promi
         saveError.value = errorToString(error);
       });
   }
-  return { save, saveError, filterDraft };
+  function clearSaveError() {
+    saveError.value = '';
+  }
+  return { save, saveError, clearSaveError, filterDraft };
 }

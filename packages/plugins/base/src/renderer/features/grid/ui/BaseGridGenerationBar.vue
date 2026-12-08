@@ -119,7 +119,6 @@ const formattedError = computed(() => {
         <span class="base-grid-gen__bar-sep" aria-hidden="true">·</span>
         <span
           class="base-grid-gen__bar-reason"
-          :title="formattedError.tooltip"
           :data-linnya-tooltip="formattedError.tooltip"
           data-generation-bar-reason="true"
         >

@@ -137,7 +137,6 @@ useEscapeLayer({
         :model-value="activeGroupColumn.id"
         :options="groupOptions"
         :display-text="groupDisplayText"
-        :title="tBoard('base.board.groupByLabel')"
         :trigger-aria-label="groupDisplayText"
         semantic-role="menu"
         variant="minimal"

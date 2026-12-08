@@ -48,7 +48,7 @@ const emit = defineEmits<{
 const floatingNotice = computed<GridStatusBannerModel | null>(() => {
   if (props.taskNotice) {
     return {
-      isError: true,
+      isError: props.taskNotice.isError,
       kind: 'task-notice',
       text: props.taskNotice.text,
       actionLabel: formatTaskMessage(props.translate, 'base.grid.task.clearNoticeAria'),

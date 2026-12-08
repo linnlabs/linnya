@@ -161,10 +161,8 @@ const {
   canBatchEdit,
   batchEditDialogOpen,
   batchEditError,
-  batchEditNotice,
   openBatchEditDialog,
   closeBatchEditDialog,
-  clearBatchEditNotice,
   batchSetCheckedColumnValues,
   batchCopyCheckedRows,
   batchDeleteCheckedRows,
@@ -485,19 +483,32 @@ function openGenerationRolloutById(columnId: string): void {
   if (col) generation.openRunDialog(col);
 }
 
-const statusBanner = computed(() =>
-  resolveGridStatusBanner({
+const activeCellIssueMessage = computed(() => {
+  const active = selectionState.value.active;
+  if (!active) return null;
+  return getCellIssue(active.rowIndex, active.rowId, active.columnId)?.message ?? null;
+});
+
+const statusBanner = computed(() => {
+  const resolvedStructure = imageUploadNotice.value
+    ? { text: imageUploadNotice.value, isError: true }
+    : statistics.notice.value
+      ? { text: statistics.notice.value, isError: true }
+      : rowSelection.noticeMessage.value
+        ? { text: rowSelection.noticeMessage.value, isError: false }
+        : structureOps.noticeMessage.value
+          ? { text: structureOps.noticeMessage.value, isError: structureOps.noticeIsError.value }
+          : null;
+  return resolveGridStatusBanner({
     translate: props.translate,
     copyState: copyController.state.value,
     cancelCopy: copyController.cancelCopy,
     dismissCopyError: copyController.dismissError,
     pasteState: pasteAndFill.state.value,
     clearPasteIssues: pasteAndFill.clearIssues,
-    structureNotice:
-      imageUploadNotice.value ??
-      statistics.notice.value ??
-      rowSelection.noticeMessage.value ??
-      structureOps.noticeMessage.value,
+    activeCellIssueMessage: activeCellIssueMessage.value,
+    structureNotice: resolvedStructure?.text ?? null,
+    structureNoticeIsError: resolvedStructure?.isError,
     clearStructureNotice: () => {
       clearImageUploadNotice();
       statistics.clearNotice();
@@ -507,18 +518,15 @@ const statusBanner = computed(() =>
     editTransientError: editController.transientError.value,
     clearEditTransientError: editController.clearTransientError,
     columnNotice: columnMenu.notice.value,
-    clearColumnNotice: () => {
-      columnMenu.clearNotice();
-      clearBatchEditNotice();
-    },
+    clearColumnNotice: columnMenu.clearNotice,
     undoNotice: undoHistory.notice.value,
     undoNoticeIsError: undoHistory.noticeIsError.value,
     clearUndoNotice: undoHistory.clearNotice,
     deletePrompt: undoHistory.deletePrompt.value,
     undoDeletePrompt: () => void undoHistory.undoDeletePrompt(),
     clearDeletePrompt: undoHistory.clearDeletePrompt,
-  })
-);
+  });
+});
 
 const activeEditErrorMessage = computed(() => {
   const raw = editController.session.value?.errorMessage;

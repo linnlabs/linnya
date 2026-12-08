@@ -342,7 +342,8 @@ describe('BaseGrid AI column UI', () => {
       )!;
       expect(failedCellPill.textContent).toContain('模型服务拒绝了本次请求');
       expect(failedCellPill.textContent).not.toContain('provider_rejected');
-      expect(failedCellPill.getAttribute('title')).toContain('provider_rejected');
+      expect(failedCellPill.getAttribute('title')).toBeNull();
+      expect(failedCellPill.getAttribute('data-linnya-tooltip')).toContain('provider_rejected');
 
       // 停止后（不再运行且仍有失败项）：整条仍中性，只有失败数那一段挂警示色。
       host.querySelector<HTMLButtonElement>('[data-generation-bar-stop="true"]')?.click();

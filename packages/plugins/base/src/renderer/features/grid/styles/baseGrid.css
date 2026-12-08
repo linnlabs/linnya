@@ -599,31 +599,6 @@
   line-height: var(--line-height-body);
 }
 
-.base-grid__status-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-1-5) var(--space-3);
-  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
-  background-color: var(--color-bg-subtle);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-}
-
-.base-grid__status-bar--error {
-  background-color: var(--color-error-bg-subtle);
-  color: var(--color-error-text);
-}
-
-.base-grid__status-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* 贴表格底部的浮动通知容器：不占表格文档流，避免删除撤回条或错误条推挤行位置。 */
 .base-grid__floating-notice-layer {
   position: absolute;

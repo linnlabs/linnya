@@ -51,8 +51,7 @@ defineExpose({ openImport: () => start('import') });
     <BaseButton size="sm" variant="ghost" @click="start('import')">{{ label('import') }}</BaseButton
     ><BaseButton size="sm" variant="ghost" @click="start('export')">{{
       label('export')
-    }}</BaseButton
-    ><span v-if="summary" class="base-csv__done" role="status">{{ summary }}</span>
+    }}</BaseButton>
   </div>
   <Modal
     v-if="mode"

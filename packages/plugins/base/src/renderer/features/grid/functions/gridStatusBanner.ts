@@ -17,7 +17,9 @@ export interface GridStatusBannerInput {
   readonly pasteState: GridPasteAndFillState;
   readonly clearPasteIssues: () => void;
   readonly structureNotice: string | null;
+  readonly structureNoticeIsError?: boolean;
   readonly clearStructureNotice: () => void;
+  readonly activeCellIssueMessage?: string | null;
   readonly editTransientError: string | null;
   readonly clearEditTransientError: () => void;
   readonly columnNotice: GridColumnMenuNotice | null;
@@ -57,16 +59,30 @@ export function resolveGridStatusBanner(input: GridStatusBannerInput): GridStatu
     };
   }
   if (input.pasteState.summaryMessage) {
+    const baseText = resolveGridText(translate, input.pasteState.summaryMessage);
+    const cellDetail = input.activeCellIssueMessage
+      ? resolveGridText(translate, input.activeCellIssueMessage)
+      : null;
+    const text =
+      cellDetail && !baseText.includes(cellDetail) ? `${baseText} · ${cellDetail}` : baseText;
     return {
       isError: true,
-      text: resolveGridText(translate, input.pasteState.summaryMessage),
+      text,
+      actionLabel: formatGridMessage(translate, 'base.grid.action.clearIssues'),
+      onAction: input.clearPasteIssues,
+    };
+  }
+  if (input.activeCellIssueMessage) {
+    return {
+      isError: true,
+      text: resolveGridText(translate, input.activeCellIssueMessage),
       actionLabel: formatGridMessage(translate, 'base.grid.action.clearIssues'),
       onAction: input.clearPasteIssues,
     };
   }
   if (input.structureNotice) {
     return {
-      isError: true,
+      isError: input.structureNoticeIsError ?? true,
       text: resolveGridText(translate, input.structureNotice),
       actionLabel: formatGridMessage(translate, 'base.grid.action.close'),
       onAction: input.clearStructureNotice,

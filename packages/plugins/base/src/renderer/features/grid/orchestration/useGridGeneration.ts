@@ -306,21 +306,6 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
       }
 
       if (started.status === 'cancelled') {
-        setBatch(
-          params.columnId,
-          buildBatchRecord({
-            batchId: null,
-            columnId: params.columnId,
-            columnLabel: params.columnLabel,
-            kind: params.kind,
-            isSample,
-            progress: { state: 'stopped', inFlightCount: 0, items: [] },
-            notice: formatGenerationMessage(
-              options.translate.value,
-              'base.grid.generation.barCancelled'
-            ),
-          })
-        );
         return false;
       }
 

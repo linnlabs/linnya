@@ -110,7 +110,6 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.failureUnknownTooltip': '错误代码：{code}',
   'base.grid.generation.barNothingToGenerate':
     '「{column}」当前范围没有可生成的行（已跳过 {skipped} 行）。',
-  'base.grid.generation.barCancelled': '本次生成未开始（已取消确认）。',
   'base.grid.generation.barOpenRollout': '铺开到更多行…',
   'base.grid.generation.barStop': '停止',
   'base.grid.generation.barRetryFailed': '重试失败项（{count}）',
@@ -233,7 +232,6 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.failureUnknownTooltip': 'Error code: {code}',
   'base.grid.generation.barNothingToGenerate':
     'Nothing to generate for "{column}" ({skipped} skipped).',
-  'base.grid.generation.barCancelled': 'Generation confirmation cancelled.',
   'base.grid.generation.barOpenRollout': 'Roll out to more rows…',
   'base.grid.generation.barStop': 'Stop',
   'base.grid.generation.barRetryFailed': 'Retry failed ({count})',

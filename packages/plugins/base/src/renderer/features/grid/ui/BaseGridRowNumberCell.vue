@@ -79,7 +79,7 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
       aria-haspopup="menu"
       :aria-expanded="isMenuOpen"
       :aria-label="tGrid('base.grid.row.handleMenuAria')"
-      :title="
+      :data-linnya-tooltip="
         hasRowReorderPort && !rowReorderAllowed
           ? (rowReorderReason ?? tGrid('base.grid.row.handleMenuAria'))
           : tGrid('base.grid.row.handleMenuAria')
