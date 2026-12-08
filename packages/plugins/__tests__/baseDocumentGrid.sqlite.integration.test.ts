@@ -108,7 +108,7 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
     await vi.waitFor(() =>
       expect(node.querySelector('[role="grid"]')?.getAttribute('aria-rowcount')).toBe('4')
     );
-    expect(node.querySelector('[role="columnheader"]')?.textContent).toContain('阶段');
+    expect(node.querySelector('[role="columnheader"][data-column-id]')?.textContent).toContain('阶段');
     await vi.waitFor(() =>
       expect(node.querySelector('[role=gridcell][data-column-id=stage]')?.textContent?.trim()).toBe(
         '待核实'
@@ -121,7 +121,7 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
     await vi.waitFor(() =>
       expect(node.querySelector('[role="grid"]')?.getAttribute('aria-rowcount')).toBe('3')
     );
-    const header = node.querySelector<HTMLElement>('[role="columnheader"]');
+    const header = node.querySelector<HTMLElement>('[role="columnheader"][data-column-id]');
     expect(header?.style.width).toBe('208px');
     expect(header?.textContent).toContain('报价');
     await vi.waitFor(() =>
@@ -143,6 +143,7 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
     );
     const origin = node.querySelector<HTMLElement>('[role=gridcell][data-column-id=price]');
     origin?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    origin?.closest('.base-grid__row')?.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
     await nextTick();
     const expand = node.querySelector<HTMLButtonElement>('[data-row-action="expand-detail"]');
     expect(expand).toBeTruthy();
@@ -546,7 +547,7 @@ it('refreshes two open pages from committed SQLite changes and preserves a draft
     if (!tag) throw new Error('缺少专属标签');
     createSemanticFieldPort(db, projectId, tag).rename(field, '已改名的说明');
     await vi.waitFor(() =>
-      expect(b.querySelector('[role=columnheader]')?.textContent).toContain('已改名的说明')
+      expect(b.querySelector('[role=columnheader][data-column-id]')?.textContent).toContain('已改名的说明')
     );
     expect(a.querySelector('input.base-grid__editor-input')).toBe(input);
     expect(document.activeElement).toBe(input);
@@ -560,7 +561,7 @@ it('refreshes two open pages from committed SQLite changes and preserves a draft
     a.querySelector<HTMLButtonElement>('[data-conflict-action=use-latest]')?.click();
     await vi.waitFor(() => {
       expect(cell(a)?.textContent?.trim()).toBe('另一页已确认');
-      expect(a.querySelector('[role=columnheader]')?.textContent).toContain('已改名的说明');
+      expect(a.querySelector('[role=columnheader][data-column-id]')?.textContent).toContain('已改名的说明');
     });
     close(a);
     await vi.waitFor(() => expect(listeners.size).toBe(1));
@@ -739,6 +740,9 @@ it('offers only rows of the relation target and reopens a grouped view with its 
         );
       await vi.waitFor(() => expect(linkedCell()?.textContent).toContain('待重连样本'));
       linkedCell()?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      linkedCell()
+        ?.closest('.base-grid__row')
+        ?.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
       await nextTick();
       node.querySelector<HTMLButtonElement>('[data-row-action="expand-detail"]')?.click();
       await vi.waitFor(() =>
