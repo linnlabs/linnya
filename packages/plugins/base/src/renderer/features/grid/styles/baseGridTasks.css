@@ -12,7 +12,8 @@
 }
 
 .base-grid[data-row-height='56'] .base-grid__cell--task-end:not(.base-grid__cell--editing),
-.base-grid[data-row-height='88'] .base-grid__cell--task-end:not(.base-grid__cell--editing) {
+.base-grid[data-row-height='88'] .base-grid__cell--task-end:not(.base-grid__cell--editing),
+.base-grid[data-row-height='128'] .base-grid__cell--task-end:not(.base-grid__cell--editing) {
   align-items: center;
   white-space: nowrap;
 }

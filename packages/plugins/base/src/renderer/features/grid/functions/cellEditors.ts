@@ -309,7 +309,8 @@ export function isDirectTypeStartKey(event: {
   return event.key.length === 1 && event.key !== ' ';
 }
 
-export function resolveRowHeightLineClamp(rowHeight: BaseGridRowHeight): 1 | 2 | 4 {
+export function resolveRowHeightLineClamp(rowHeight: BaseGridRowHeight): 1 | 2 | 4 | 6 {
+  if (rowHeight === 128) return 6;
   if (rowHeight === 88) return 4;
   if (rowHeight === 56) return 2;
   return 1;

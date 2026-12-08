@@ -158,8 +158,8 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
     await vi.waitFor(() => expect(document.activeElement).toBe(origin));
     node.querySelector<HTMLButtonElement>('[data-toolbar-row-height] button')?.click();
     await nextTick();
-    const tall = Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]')).find(item =>
-      item.textContent?.includes('宽松')
+    const tall = Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]')).find(
+      item => item.textContent?.trim() === '高'
     );
     expect(tall).toBeDefined();
     tall?.click();

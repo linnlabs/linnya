@@ -253,7 +253,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 56/88 两档行高统一顶对齐，保证每列首行基线一致，同时由内层 clamp 严格限定 2/4 行不渗入下边距。 */
+/* 56/88/128 三档高行统一顶对齐，保证每列首行基线与行号一致，同时由内层 clamp 严格限定 2/4/6 行不渗入下边距。 */
 .base-grid[data-row-height='56'] .base-grid__cell:not(.base-grid__cell--editing) {
   display: flex;
   align-items: flex-start;
@@ -261,7 +261,8 @@
   white-space: normal;
 }
 
-.base-grid[data-row-height='88'] .base-grid__cell:not(.base-grid__cell--editing) {
+.base-grid[data-row-height='88'] .base-grid__cell:not(.base-grid__cell--editing),
+.base-grid[data-row-height='128'] .base-grid__cell:not(.base-grid__cell--editing) {
   display: flex;
   align-items: flex-start;
   padding: var(--space-1) var(--space-2-5) var(--space-0-5);
@@ -269,7 +270,8 @@
 }
 
 .base-grid[data-row-height='56'] .base-grid__cell--numeric:not(.base-grid__cell--editing),
-.base-grid[data-row-height='88'] .base-grid__cell--numeric:not(.base-grid__cell--editing) {
+.base-grid[data-row-height='88'] .base-grid__cell--numeric:not(.base-grid__cell--editing),
+.base-grid[data-row-height='128'] .base-grid__cell--numeric:not(.base-grid__cell--editing) {
   justify-content: flex-end;
   white-space: nowrap;
 }
@@ -281,7 +283,8 @@
   line-height: var(--line-height-body);
 }
 
-.base-grid[data-row-height='88'] .base-grid__cell--row-number:not(.base-grid__cell--editing) {
+.base-grid[data-row-height='88'] .base-grid__cell--row-number:not(.base-grid__cell--editing),
+.base-grid[data-row-height='128'] .base-grid__cell--row-number:not(.base-grid__cell--editing) {
   align-items: flex-start;
   justify-content: center;
   padding: var(--space-1) 0 0;
@@ -305,6 +308,11 @@
 .base-grid[data-row-height='88'] .base-grid__cell-clamp {
   -webkit-line-clamp: 4;
   max-height: calc(var(--line-height-body) * 4);
+}
+
+.base-grid[data-row-height='128'] .base-grid__cell-clamp {
+  -webkit-line-clamp: 6;
+  max-height: calc(var(--line-height-body) * 6);
 }
 
 .base-grid .base-grid__cell[data-text-single-line='true'] .base-grid__cell-clamp {

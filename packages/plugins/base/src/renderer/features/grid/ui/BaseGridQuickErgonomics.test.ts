@@ -209,17 +209,27 @@ describe('shortcuts, row height switcher, and record count', () => {
       const items = Array.from(
         (menuLayer ?? document).querySelectorAll<HTMLElement>('[role="menuitem"]')
       );
-      expect(items.map(el => el.textContent?.trim())).toEqual([
-        '低（紧凑）',
-        '中（标准）',
-        '高（宽松）',
-      ]);
+      expect(items.map(el => el.textContent?.trim())).toEqual(['低', '中', '高', '超高']);
       items[2]?.click();
       await nextTick();
       expect(rowHeightRef.value).toBe(88);
       expect(host.querySelector<HTMLElement>('.base-grid')?.dataset.rowHeight).toBe('88');
       expect(rowHeightBtn?.textContent?.trim()).toBe('行高');
       expect(rowHeightBtn?.getAttribute('aria-label')).toContain('行高：高');
+
+      // 切换到“超高”档位（128px）。
+      rowHeightBtn?.click();
+      await nextTick();
+      const extraMenuId = rowHeightBtn?.getAttribute('aria-controls');
+      const extraMenuLayer = extraMenuId ? document.getElementById(extraMenuId) : document;
+      const extraItems = Array.from(
+        (extraMenuLayer ?? document).querySelectorAll<HTMLElement>('[role="menuitem"]')
+      );
+      extraItems[3]?.click();
+      await nextTick();
+      expect(rowHeightRef.value).toBe(128);
+      expect(host.querySelector<HTMLElement>('.base-grid')?.dataset.rowHeight).toBe('128');
+      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('行高：超高');
     } finally {
       app.unmount();
       host.remove();

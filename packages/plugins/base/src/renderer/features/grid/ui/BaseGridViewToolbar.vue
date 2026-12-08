@@ -321,18 +321,21 @@ const sortButtonTooltip = computed(() =>
 );
 
 const rowHeightOptions = computed<readonly CustomSelectOption<BaseGridRowHeight>[]>(() => [
-  { value: 36, text: tGrid('base.grid.toolbar.rowHeightOptionShort') },
-  { value: 56, text: tGrid('base.grid.toolbar.rowHeightOptionMedium') },
-  { value: 88, text: tGrid('base.grid.toolbar.rowHeightOptionTall') },
+  { value: 36, text: tGrid('base.grid.toolbar.rowHeightShort') },
+  { value: 56, text: tGrid('base.grid.toolbar.rowHeightMedium') },
+  { value: 88, text: tGrid('base.grid.toolbar.rowHeightTall') },
+  { value: 128, text: tGrid('base.grid.toolbar.rowHeightExtraTall') },
 ]);
 
 const rowHeightButtonTooltip = computed(() => {
   const shortLabel =
-    props.rowHeight === 88
-      ? tGrid('base.grid.toolbar.rowHeightTall')
-      : props.rowHeight === 56
-        ? tGrid('base.grid.toolbar.rowHeightMedium')
-        : tGrid('base.grid.toolbar.rowHeightShort');
+    props.rowHeight === 128
+      ? tGrid('base.grid.toolbar.rowHeightExtraTall')
+      : props.rowHeight === 88
+        ? tGrid('base.grid.toolbar.rowHeightTall')
+        : props.rowHeight === 56
+          ? tGrid('base.grid.toolbar.rowHeightMedium')
+          : tGrid('base.grid.toolbar.rowHeightShort');
   return tGrid('base.grid.toolbar.rowHeightActive', { label: shortLabel });
 });
 
@@ -605,7 +608,7 @@ function onFindKeydown(event: KeyboardEvent): void {
             :model-value="rowHeight"
             :options="rowHeightOptions"
             :show-selected-checkmark="true"
-            min-width="148px"
+            min-width="120px"
             data-toolbar-row-height="true"
             @select="onRowHeightSelect"
           >

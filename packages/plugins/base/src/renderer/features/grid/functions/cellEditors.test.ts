@@ -168,6 +168,7 @@ describe('cellEditors', () => {
     expect(resolveRowHeightLineClamp(36)).toBe(1);
     expect(resolveRowHeightLineClamp(56)).toBe(2);
     expect(resolveRowHeightLineClamp(88)).toBe(4);
+    expect(resolveRowHeightLineClamp(128)).toBe(6);
 
     const textReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'text');
     const numberReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'number');

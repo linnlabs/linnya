@@ -39,7 +39,7 @@ declare global {
 
 function parseRowHeight(raw: string | null): BaseGridRowHeight {
   const parsed = Number(raw);
-  if (parsed === 56 || parsed === 88) return parsed;
+  if (parsed === 56 || parsed === 88 || parsed === 128) return parsed;
   return 36;
 }
 
