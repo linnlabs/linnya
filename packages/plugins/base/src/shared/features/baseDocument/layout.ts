@@ -5,7 +5,7 @@ import { filterSchema, filterFields } from '../rowWindow/conditions';
 import { z } from 'zod';
 import { BASE_CHOICE_DISPLAYS } from '../../definitions/columnOperations';
 import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
-import { BASE_STATISTICS, type BaseView } from '../../definitions/view';
+import { BASE_ROW_HEIGHTS, BASE_STATISTICS, type BaseView } from '../../definitions/view';
 
 const id = z.string().min(1);
 const name = z.string().trim().min(1);
@@ -40,7 +40,8 @@ const viewSchema = z.strictObject({
     )
     .optional(),
   findText: z.string().optional(),
-  rowHeight: z.union([z.literal(36), z.literal(56), z.literal(88)]),
+  rowHeight: z.literal(BASE_ROW_HEIGHTS),
+  frozenColumnCount: z.int().positive().optional(),
 }) satisfies z.ZodType<BaseView>;
 
 // 绑定已有字段只描述本表的呈现；选项名称和存储类型仍由字段所有者解释。
@@ -75,6 +76,7 @@ export const viewSettingsSchema = editableView
     group: true,
     findText: true,
     rowHeight: true,
+    frozenColumnCount: true,
     coverColumnId: true,
     visibleColumns: true,
   })
@@ -91,6 +93,7 @@ export type ViewSettings = Partial<
     | 'coverColumnId'
     | 'visibleColumns'
     | 'rowHeight'
+    | 'frozenColumnCount'
   >
 >;
 const viewPatch = editableView.omit({ id: true }).partial();

@@ -50,6 +50,7 @@ export const createSpec = z.strictObject({
   targetTableId: id.optional(),
   targetDocuments: z.literal(true).optional(),
   viewId: id.nullable().default(null),
+  placement: z.strictObject({ anchorColumnId: id, side: z.enum(['left', 'right']) }).optional(),
   type,
   name,
   options: z.array(newOption).optional(),
@@ -74,6 +75,7 @@ export const mutation = z.discriminatedUnion('kind', [
     ...version,
   }),
   target.extend({ kind: z.literal('format'), settings: columnFormat, ...version }),
+  target.extend({ kind: z.literal('duplicate'), viewId: id, allowSimilar: z.boolean().optional(), ...version }),
   target.extend({ kind: z.literal('remove'), ...version }),
   target.extend({
     kind: z.literal('options'),

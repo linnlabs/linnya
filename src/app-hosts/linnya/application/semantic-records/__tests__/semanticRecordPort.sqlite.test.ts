@@ -101,7 +101,7 @@ it('另一连接已持写锁时，领取者仍可读窗口、行值、来源和�
       expect(port.readWindow({ query: { containerId, sort: { kind: 'manual' } }, fieldIds: [links], limit: 1 }))
         .toMatchObject({ rows: [claimed] });
       expect(port.read(id)).toEqual(claimed);
-      expect(port.readCellSource(id, links)).toEqual({ kind: 'user' });
+      expect(port.readCellSource(id, links)).toMatchObject({ kind: 'user' });
       expect(port.readTargets(id, links)).toEqual([{ target, state: 'active' }]);
       expect(port.readBacklinks(target)).toEqual([{ id, fieldId: links }]);
     }).immediate();
@@ -309,7 +309,7 @@ it('记录在容器回收、恢复和清空后保有正确的领取、附件、�
   const object = { kind: 'record', id } as const;
   const actionLedger = createSqliteActionLedger(db);
   const history = () => actionLedger.listObjectActions(project, object, 20);
-  expect(port.readCellSource(id, files)).toEqual({ kind: 'run', runId: 'job' });
+  expect(port.readCellSource(id, files)).toMatchObject({ kind: 'run', runId: 'job' });
   expect(history()).toMatchObject([{ action: 'create', runId: 'job', afterRef: '1' }]);
   expect(
     actionLedger.listDocumentChanges({ projectId: project, rootRunId: 'job', limit: 10 }).changes
@@ -356,7 +356,7 @@ it('记录在容器回收、恢复和清空后保有正确的领取、附件、�
     claimedByConversationId: 'dialog',
     values: { [files]: attachment },
   });
-  expect(port.readCellSource(id, text)).toEqual(source);
+  expect(port.readCellSource(id, text)).toMatchObject(source);
   expect(port.read(discarded.receipt.id)?.inTrash).toBe(true);
   expect(targets()[0].state).toBe('active');
   const groups = () => port.groups({containerId:otherContainerId},links,text).groups;
@@ -369,7 +369,7 @@ it('记录在容器回收、恢复和清空后保有正确的领取、附件、�
   db.prepare('UPDATE workspace_nodes SET deleted_at=NULL WHERE id=?').run(containerId);
   expect(port.count({ containerId }).total).toBe(1);
   layer.setValues({ projectId: project, ref: object, expectedRevision: 4 }, { [text]: '来源' });
-  expect(port.readCellSource(id, text)).toEqual({ kind: 'user' });
+  expect(port.readCellSource(id, text)).toMatchObject({ kind: 'user' });
   expect(port.read(id)?.revision).toBe(4);
   fields.remove(text);
   expect(port.readCellSource(id, text)).toBeNull();
@@ -463,7 +463,7 @@ it('插件命令和人可以用相同的意图键，字段创建者和格来源�
   });
   assert.equal(agent.kind, 'written');
   expect(agent.receipt.id).not.toBe(human.receipt.id);
-  expect(port.readCellSource(agent.receipt.id, text)).toEqual({ kind: 'run', runId: 'r' });
+  expect(port.readCellSource(agent.receipt.id, text)).toMatchObject({ kind: 'run', runId: 'r' });
   const patch = { kind: 'set', id: human.receipt.id, expectedRevision: 1 } as const;
   const edit = { idempotencyKey: 'price' };
   expect(port.write({ ...patch, cells: { [number]: { value: NaN } } }, edit)).toEqual({
@@ -582,7 +582,7 @@ it('插件在本身的事务内领取、写入说明和业务回执，抛错后�
   expect(changes).toEqual([id]);
   expect(port.read(id)).toMatchObject({revision:3,claimedByConversationId:'owner',values:{[text]:'已交付'}});
   expect(plugin.prepare('SELECT * FROM specimen_receipts').all()).toEqual([{record_id:id,revision:3}]);
-  expect(port.readCellSource(id,text)).toEqual({kind:'run',runId:'owner-run',toolCallId:'inspect'});
+  expect(port.readCellSource(id,text)).toMatchObject({kind:'run',runId:'owner-run',toolCallId:'inspect'});
   stop();
 });
 
@@ -629,7 +629,7 @@ it('只读命令可按当前 Agent 选行，改为申报写入后由实际 Shell
             record:() => { throw Error('不应登记文档变更'); }}}});
       expect(result.stdout).toBe('default');
     }
-    expect(port.readCellSource(id,text)).toEqual({kind:'run',runId:'owner-run',toolCallId:'accept'});
+    expect(port.readCellSource(id,text)).toMatchObject({kind:'run',runId:'owner-run',toolCallId:'accept'});
     expect(port.read(id)).toMatchObject({claimedByConversationId:'owner',revision:3});
   } finally { await clearBackendPluginClisForTests(); }
 });
@@ -656,6 +656,17 @@ it('Agent 直接调用已注册工具时，缓存的记录端口也从 Host 上�
     const registry = new ToolRegistry({strictInitialization:true});
     expect(await registry.executeTool('inspect_specimen',{}, {conversationId:'peer',runId:RunIdSchema.parse('peer-run'),parentToolCallId:ToolCallIdSchema.parse('inspect')}))
       .toMatchObject({success:true,result:'written'});
-    expect(port.readCellSource(id,text)).toEqual({kind:'run',runId:'peer-run',toolCallId:'inspect'});
+    expect(port.readCellSource(id,text)).toMatchObject({kind:'run',runId:'peer-run',toolCallId:'inspect'});
   } finally { tools.mockRestore(); hidden.mockRestore(); decorators.mockRestore(); }
+});
+
+it('旧来源没有写入时间时仍可读取，下一次写入才记录时间', () => {
+  const { db, port, containerId, text } = arrange();
+  const result = port.write({ kind: 'create', containerId, positionKey: 'a0', expectedRevision: 0, cells: { [text]: { value: '旧值' } } });
+  assert.equal(result.kind, 'written');
+  const { id, revision } = result.receipt;
+  db.prepare("UPDATE semantic_record_cell_sources SET source_json=json_remove(source_json, '$.writtenAt') WHERE record_id=? AND field_id=?").run(id, text);
+  expect(port.readCellSource(id, text)).toEqual({ kind: 'user' });
+  expect(port.write({ kind: 'set', id, expectedRevision: revision, cells: { [text]: { value: '旧值' } } })).toMatchObject({ receipt: { revision } });
+  expect(port.readCellSource(id, text)?.writtenAt).toEqual(expect.any(Number));
 });

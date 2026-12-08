@@ -88,10 +88,11 @@ export interface SemanticRecordGeneratedSource {
 export interface SemanticRecordCaller extends Pick<SemanticCreator, 'kind' | 'conversationId' | 'agentId'> {
   readonly runId: string | null;
 }
-export type SemanticRecordCellSource =
+/** 旧格子可能没有写入时刻；读回的 Unix 毫秒只由 Host 提供。 */
+export type SemanticRecordCellSource = { readonly writtenAt?: number } & (
   | { readonly kind: 'user' }
   | { readonly kind: 'run'; readonly runId: string; readonly toolCallId?: string }
-  | SemanticRecordGeneratedSource;
+  | SemanticRecordGeneratedSource);
 
 export interface SemanticRecordCellWrite {
   /** null 清空值。值与来源同提交；只换来源时交回原值，不占内容版本。 */
@@ -164,6 +165,8 @@ export interface SemanticRecordRelationTarget {
 
 /** 由宿主绑定项目和执行者后交付。同步调用以便断言、改值、来源和回执共享一次事务。 */
 export interface SemanticRecordPort {
+  /** 在容器的活动记录中复制一个标签字段；定义、独立选项和新格来源一起提交，可加入调用方写事务。 */
+  duplicateField(input: { containerId: string; tagId: string; fieldId: string; name: string; allowSimilar?: boolean }): string;
   /** 批量读取最后一次已提交写入的 Unix 毫秒。空容器为 null，不可见的身份省略。 */
   readLastWrittenAt(ids: readonly string[], by?: 'container' | 'owned_tag'): Readonly<Record<string,number|null>>;
   readCaller(): SemanticRecordCaller;

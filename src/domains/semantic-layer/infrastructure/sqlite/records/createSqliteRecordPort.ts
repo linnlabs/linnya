@@ -1,3 +1,4 @@
+import { createRecordFieldDuplicator } from './duplicateRecordField';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { callingConversation, createRecordActivity } from './recordActivity';
 import { recordPendingPurge } from './purgeRecords';
@@ -178,6 +179,7 @@ export function createSqliteRecordPort(
     return { kind: 'written', receipt: { id, revision } };
   }
   return {
+    duplicateField: createRecordFieldDuplicator(db, project, layer, access),
     readCaller: layer.readRecordCaller,
     readLastWrittenAt: rows.readLastWrittenAt,
     readOwnedTagId: container => active(container) ? readDocumentRecordTag(db, container) : null,

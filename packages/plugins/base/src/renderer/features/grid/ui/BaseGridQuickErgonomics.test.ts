@@ -196,12 +196,12 @@ describe('shortcuts, row height switcher, and record count', () => {
       expect(findInput).not.toBeNull();
       expect(document.activeElement).toBe(findInput);
 
-      // 5. 工具行行高三档切换（小 36 / 中 56 / 大 88）。
+      // 5. 切换行高后，用当前档位的文案和尺寸核对已保存的选择。
       const rowHeightBtn = host.querySelector<HTMLButtonElement>(
         '[data-toolbar-row-height="true"] button'
       );
       expect(rowHeightBtn?.textContent?.trim()).toBe('行高');
-      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('行高：小');
+      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('行高：低');
       rowHeightBtn?.click();
       await nextTick();
       const menuId = rowHeightBtn?.getAttribute('aria-controls');
@@ -210,16 +210,16 @@ describe('shortcuts, row height switcher, and record count', () => {
         (menuLayer ?? document).querySelectorAll<HTMLElement>('[role="menuitem"]')
       );
       expect(items.map(el => el.textContent?.trim())).toEqual([
-        '小（紧凑）',
+        '低（紧凑）',
         '中（标准）',
-        '大（宽松）',
+        '高（宽松）',
       ]);
       items[2]?.click();
       await nextTick();
       expect(rowHeightRef.value).toBe(88);
       expect(host.querySelector<HTMLElement>('.base-grid')?.dataset.rowHeight).toBe('88');
       expect(rowHeightBtn?.textContent?.trim()).toBe('行高');
-      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('行高：大');
+      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('行高：高');
     } finally {
       app.unmount();
       host.remove();

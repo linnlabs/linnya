@@ -2,7 +2,7 @@ import csvStyles from './features/csv/csvTransfer.css?url';
 import managementStyles from './features/projectManagement/management.css?url';
 import { managementContribution } from './features/projectManagement/contribution';
 import { registerMessageCatalogs } from '@app/localization';
-import { TableIcon } from '@linnya/renderer-ui/icons';
+import MultitableIcon from './icon/MultitableIcon.vue';
 import type { RendererPluginContribution } from '@plugin/renderer/pluginContribution';
 import { baseFileType, basePluginMeta } from '../shared/manifest/basePlugin';
 import BaseDocumentPage from './features/baseDocument/BaseDocumentPage.vue';
@@ -55,7 +55,7 @@ export const rendererPlugin: RendererPluginContribution = {
       createLabelText,
       defaultName: defaultNameText.fallback,
       defaultNameText,
-      iconComponent: TableIcon,
+      iconComponent: MultitableIcon,
       iconClass: 'base-table-icon',
       createPriority: 26,
       entityReferences: [

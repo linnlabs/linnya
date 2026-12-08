@@ -1,3 +1,4 @@
+import { SemanticRecordCellSourceSchema } from '@app/schemas/semantic-field-values';
 import { SemanticTargetSchema } from '@app/schemas/semantic-field-values';
 import { taskRow } from '../tasks/messages';
 import { filterSchema } from './conditions';
@@ -121,26 +122,7 @@ export const rowSchema = z.strictObject({
   version: index,
   cells: z.record(z.string(), JsonValueSchema),
   inTrash: z.boolean(),
-  sources: z.record(
-    id,
-    z
-      .discriminatedUnion('kind', [
-        z.strictObject({ kind: z.literal('user') }),
-        z.strictObject({
-          kind: z.literal('run'),
-          runId: z.string(),
-          toolCallId: z.string().optional(),
-        }),
-        z.strictObject({
-          kind: z.literal('generation'),
-          batchId: z.string(),
-          modelId: z.string(),
-          inputRevision: z.int(),
-          settingsRevision: z.int(),
-        }),
-      ])
-      .nullable()
-  ),
+  sources: z.record(id, SemanticRecordCellSourceSchema.nullable()),
   presentation: z
     .record(
       id,

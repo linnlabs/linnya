@@ -24,6 +24,7 @@ import { baseManifest, basePluginMeta } from '../shared/manifest/basePlugin';
 import { createBaseDocumentHook } from './features/baseDocument/documentHook';
 import {
   baseDocumentMigration,
+  columnDuplicationMigration,
   baseColumnChangeMigration,
 } from './features/baseDocument/migration';
 
@@ -76,6 +77,7 @@ export function createBaseBackendPlugin(
       csvMigration,
       creatorMigration,
       taskNoteTimeMigration,
+      columnDuplicationMigration,
     ],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),

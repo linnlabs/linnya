@@ -20,6 +20,83 @@ function written(result: SemanticRecordWriteResult) {
 }
 
 export function defineDocumentRecordCopyContract(name: string, arrange: () => CopyFixture) {
+  it(`${name}：在一个容器内复制多选字段，映射独立选项、重新归因并保留其他容器的行`, () => {
+    const { port, original, external, fields, sharedTag: tagId } = arrange();
+    const definitions = fields(tagId);
+    const source = definitions.create({
+      name: '归类',
+      valueType: 'multi_select',
+      options: [
+        { name: '甲', color: 'green' },
+        { name: '乙', category: 'done' },
+      ],
+    });
+    const originalValue = source.options.map(item => item.id).reverse();
+    const generated = {
+      kind: 'generation',
+      batchId: 'b',
+      inputRevision: 1,
+      settingsRevision: 1,
+      modelId: 'fixture',
+    } as const;
+    const create = (containerId: string) =>
+      written(
+        port.write({
+          kind: 'create',
+          containerId,
+          expectedRevision: 0,
+          positionKey: 'a0',
+          cells: { [source.id]: { value: originalValue, source: generated } },
+        })
+      );
+    const row = create(original),
+      other = create(external);
+    const input = { tagId, containerId: original, fieldId: source.id, name: '归类 副本' };
+    const id = port.duplicateField(input);
+    const dest = definitions.list().find(f => f.id === id);
+    assert(dest);
+    expect(dest.options).toMatchObject([
+      { name: '甲', color: 'green' },
+      { name: '乙', category: 'done' },
+    ]);
+    const values = dest.options.map(item => item.id).reverse();
+    expect(values.every(id => !originalValue.includes(id))).toBe(true);
+    expect(port.read(row)).toMatchObject({
+      revision: 2,
+      values: { [id]: values, [source.id]: originalValue },
+    });
+    expect(port.readCellSource(row, id)).toMatchObject({
+      kind: 'user',
+      writtenAt: expect.any(Number),
+    });
+    expect(port.readCellSource(row, source.id)).toMatchObject(generated);
+    expect(port.read(other)?.values).toEqual({ [source.id]: originalValue });
+    expect(() => port.duplicateField({ ...input, allowSimilar: true })).toThrowError(
+      expect.objectContaining({ code: 'name_conflict' })
+    );
+    expect(definitions.list()).toHaveLength(2);
+  });
+  it(`${name}：复制关系保留原目标和反查，目标已回收仍可复制`, () => {
+    const { port, original, external, fields, sharedTag: tagId } = arrange();
+    const field = fields(tagId).create({ name: '引用', valueType: 'object_refs' });
+    const create = { kind: 'create', positionKey: 'a0', expectedRevision: 0 } as const;
+    const target = written(port.write({ ...create, containerId: external, cells: {} }));
+    const ref = { kind: 'record', id: target } as const;
+    const value = { kind: 'relation', targets: [ref] } as const;
+    const row = written(
+      port.write({ ...create, containerId: original, cells: { [field.id]: { value } } })
+    );
+    written(port.write({ kind: 'trash', id: target, expectedRevision: 1 }));
+    const copy = port.duplicateField({
+      tagId,
+      containerId: original,
+      fieldId: field.id,
+      name: '引用 副本',
+    });
+    expect(port.read(row)?.values[copy]).toEqual(value);
+    expect(port.readTargets(row, copy)).toEqual([{ target: ref, state: 'in_trash' }]);
+    expect(port.readBacklinks(ref)).toContainEqual({ id: row, fieldId: copy });
+  });
   it(`${name}：独立复制列、行来源和内外关系，两边改定义和撤回各自生效`, async () => {
     const { port, original, external, fields, duplicate } = arrange();
     const tag = port.readOwnedTagId(original);
@@ -107,7 +184,10 @@ export function defineDocumentRecordCopyContract(name: string, arrange: () => Co
     const row = window.rows[0];
     expect(row.id).not.toBe(sample);
     expect(row.revision).toBe(1);
-    expect(port.readCellSource(row.id, fieldIds[text.id])).toEqual(generated);
+    expect(port.readCellSource(row.id, fieldIds[text.id])).toEqual(
+      port.readCellSource(sample, text.id)
+    );
+    expect(port.readCellSource(row.id, fieldIds[text.id])).toMatchObject(generated);
     expect(port.readTargets(row.id, fieldIds[self.id])).toEqual([
       { target: { kind: 'record', id: row.id }, state: 'active' },
     ]);

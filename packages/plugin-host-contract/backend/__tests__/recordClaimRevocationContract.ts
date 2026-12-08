@@ -49,8 +49,8 @@ export function defineRecordClaimRevocationContract(name: string, arrange: () =>
       });
       expect(port.read(id)).toMatchObject({ revision: 4, claimedByConversationId: null, lastActivityAt: null,
         values: { [text]: '已核对', [reason]: '重新安排', [state]: '待处理' } });
-      expect(port.readCellSource(id, text)).toEqual({ kind: 'run', runId: 'owner-run', toolCallId: 'inspect' });
-      expect(port.readCellSource(id, reason)).toEqual({ kind: 'user' });
+      expect(port.readCellSource(id, text)).toMatchObject({ kind: 'run', runId: 'owner-run', toolCallId: 'inspect' });
+      expect(port.readCellSource(id, reason)).toMatchObject({ kind: 'user' });
       const latest = { ...target, expectedRevision: 4 };
       expect(await withUserAction(latest, event => port.revokeClaim(event, { ...latest, cells: {} })))
         .toEqual({ kind: 'not_claimed', id, currentRevision: 4 });

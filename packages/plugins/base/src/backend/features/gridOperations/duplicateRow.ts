@@ -37,7 +37,10 @@ export function duplicateRow(
         if (value === undefined) continue;
         // 复制已有生成结果时保留模型与依据摘要。普通格子的来源由宿主记为本次复制者。
         const source = col.generation && records.readCellSource(rowId, id);
-        cells[id] = source?.kind === 'generation' ? { value, source } : { value };
+        if (source?.kind === 'generation') {
+          const { kind, batchId, modelId, inputRevision, settingsRevision } = source;
+          cells[id] = { value, source: { kind, batchId, modelId, inputRevision, settingsRevision } };
+        } else cells[id] = { value };
       }
       const positionKey = positionForDuplicate(records, containerId, rowId);
       const created = records.write({

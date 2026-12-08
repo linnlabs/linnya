@@ -207,7 +207,7 @@ it('inserts after stable rows, moves and deletes with versions, and pastes a rec
       rowId: a,
       version: 2,
       inTrash: false,
-      sources: { price: { kind: 'user' }, vendor: { kind: 'user' } },
+      sources: { price: { kind: 'user', writtenAt: expect.any(Number) }, vendor: { kind: 'user', writtenAt: expect.any(Number) } },
       presentation: { price: { sortKey: 8, text: '8.00' } },
       cells: { price: 8, vendor: '甲一' },
     });
@@ -347,7 +347,7 @@ it('keeps atomic paste intact and reports the committed prefix of an opted-in sp
       window: { kind: 'range', start: 0, limit: 52 },
     });
     expect(page.rows.find(r => r.rowId === target.rowId)?.sources).toEqual({
-      [columnId]: generated,
+      [columnId]: { ...generated, writtenAt: expect.any(Number) },
     });
   } finally {
     handlers.clear();

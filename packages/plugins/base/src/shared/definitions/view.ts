@@ -35,6 +35,8 @@ export type BaseViewOrder =
   | { readonly hasSort: false; readonly sorts: readonly [] }
   | { readonly hasSort: true; readonly sorts: readonly [BaseSort, ...BaseSort[]] };
 
+export const BASE_ROW_HEIGHTS = [36, 56, 88, 128] as const;
+
 export const BASE_STATISTICS = ['filled', 'unfilled', 'sum', 'average', 'min', 'max'] as const;
 export type BaseStatistic = (typeof BASE_STATISTICS)[number];
 export interface BaseView {
@@ -62,7 +64,9 @@ export interface BaseView {
   }[];
   /** 视图只保存查找词，命中序号和当前选择随窗口重新计算。 */
   readonly findText?: string;
-  readonly rowHeight: 36 | 56 | 88;
+  readonly rowHeight: (typeof BASE_ROW_HEIGHTS)[number];
+  /** 固定当前可见列的前缀；省略时只固定首列。 */
+  readonly frozenColumnCount?: number;
 }
 
 export type BaseCommandReceipt<Result, Code extends string = string> =

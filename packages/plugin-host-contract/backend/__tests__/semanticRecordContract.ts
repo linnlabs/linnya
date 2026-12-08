@@ -2,7 +2,7 @@ import { defineRecordSubscriptionScenarios } from './semanticRecordSubscriptionC
 import { defineRecordQueryScenarios } from './semanticRecordQueryContract.ts';
 import type { SemanticFieldPort } from '../semanticFields.ts';
 import assert from 'node:assert/strict';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   SemanticRecordChange, SemanticRecordObjectRef, SemanticRecordPort, SemanticRecordQuery, SemanticRecordWindowResult,
   SemanticRecordWriteResult,
@@ -75,7 +75,7 @@ export function defineSemanticRecordContract(name: string, arrange: () => Semant
       });
       expect(port.read(row.id)).toMatchObject({ ...updated, claimedByConversationId: null, values: { [text]: '乙' } });
       expect(port.read(row.id)?.values).not.toHaveProperty(number);
-      expect(port.readCellSource(row.id, text)).toEqual({ kind: 'user' });
+      expect(port.readCellSource(row.id, text)).toMatchObject({ kind: 'user' });
     });
 
     it('行被别人改出当前筛选后，凭行 ID 取得当前值和版本，再提交自己的编辑', () => {
@@ -222,7 +222,26 @@ export function defineSemanticRecordContract(name: string, arrange: () => Semant
       const result = port.writeBatch(valid, options);
       expect(result).toEqual({ kind: 'written', receipts: [first, { id: first.id, revision: first.revision + 1 }] });
       expect(port.writeBatch(valid, options)).toEqual(result);
-      expect(port.readCellSource(first.id, text)).toEqual(generated);
+      expect(port.readCellSource(first.id, text)).toMatchObject(generated);
+    });
+
+    it('同值接管来源只更新时间，幂等重放保留原写入时刻', () => {
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+      try {
+        const { text } = fixture;
+        const row = create('a0', { [text]: { value: '原值', source: generated } });
+        expect(port.readCellSource(row.id, text)).toEqual({ ...generated, writtenAt: Date.now() });
+        const patch = { kind: 'set', id: row.id, expectedRevision: row.revision, cells: { [text]: { value: '原值' } } } as const;
+        const forged = { ...generated, writtenAt: 1 };
+        expect(port.write({ ...patch, cells: { [text]: { value: '伪造时间', source: forged } } })).toEqual({ kind: 'invalid_cell', fieldId: text });
+        const at = Date.now() + 60_000;
+        clock.mockReturnValue(at);
+        const key = { idempotencyKey: 'take-over' };
+        expect(written(port.write(patch, key))).toEqual(row);
+        clock.mockReturnValue(at + 60_000);
+        expect(written(port.write(patch, key))).toEqual(row);
+        expect(port.readCellSource(row.id, text)).toEqual({ kind: 'user', writtenAt: at });
+      } finally { clock.mockRestore(); }
     });
 
     it('原子批接受 500 行，501 行整批拒绝', () => {
@@ -238,10 +257,10 @@ export function defineSemanticRecordContract(name: string, arrange: () => Semant
       const { text } = fixture;
       const first = create('a0', { [text]: { value: 'draft', source: generated } });
       const last = create('a1');
-      expect(port.readCellSource(first.id, text)).toEqual(generated);
+      expect(port.readCellSource(first.id, text)).toMatchObject(generated);
       const set = { kind: 'set', id: first.id, expectedRevision: first.revision } as const;
       expect(written(port.write({ ...set, cells: { [text]: { value: 'draft' } } }))).toEqual(first);
-      expect(port.readCellSource(first.id, text)).toEqual({ kind: 'user' });
+      expect(port.readCellSource(first.id, text)).toMatchObject({ kind: 'user' });
       const failure = port.write({ ...set, cells: { [text]: { value: 'discard', source: { ...generated, batchId: '字'.repeat(2048) } } } });
       expect(failure).toEqual({ kind: 'source_too_large', fieldId: text });
       const trashed = written(port.write({ kind: 'trash', id: first.id, expectedRevision: first.revision }));
@@ -251,7 +270,7 @@ export function defineSemanticRecordContract(name: string, arrange: () => Semant
       const restored = written(port.write({ kind: 'restore', id: first.id, expectedRevision: trashed.revision }));
       expect(restored.revision).toBeGreaterThan(trashed.revision);
       expect(port.read(first.id)).toMatchObject({ ...restored, positionKey: 'a0', inTrash: false, values: { [text]: 'draft' } });
-      expect(port.readCellSource(first.id, text)).toEqual({ kind: 'user' });
+      expect(port.readCellSource(first.id, text)).toMatchObject({ kind: 'user' });
       expect(page(port.readWindow({ query, fieldIds: [], limit: 2 })).rows.map(row => row.id)).toEqual([first.id, last.id]);
     });
   });

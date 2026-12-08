@@ -32,6 +32,7 @@ export interface SqliteActionLedger {
   /** 为一个入口绑定执行者；返回的端口不接受身份字段。 */
   recorderFor(actor: ActionActor, granularity: ActionLedgerGranularity): ActionLedgerRecorder;
   recordRecordAction(actor: ActionActor, entry: ActionLedgerRecordEntry): void;
+  recordRecordActions(actor: ActionActor, entries: readonly ActionLedgerRecordEntry[]): void;
   listObjectActions(projectId: string, object: {kind:'document'|'record';id:string}, limit: number, beforeEntryId?: number): ObjectActionEntry[];
   listDocumentChanges(query: ActionLedgerChangeQuery): ActionLedgerChangeList;
   /**
@@ -105,63 +106,61 @@ export function createSqliteActionLedger(
     LIMIT 1
   `);
 
-  const record = createWorkspaceWriteTransaction(
-    db,
-    (
-      actor: ActionActor,
-      granularity: ActionLedgerGranularity,
-      entry: ActionLedgerRecordEntry | ActionLedgerEntryInput
-    ) => {
-      const run =
-        actor.kind === 'run' || actor.kind === 'subrun'
-          ? actor
-          : actor.kind === 'external'
-            ? (actor.run ?? null)
-            : null;
-      const recordEntry = 'recordId' in entry;
-      assertOneOf(entry.action, recordEntry ? RECORD_ACTIONS : ACTIONS, 'action');
-      // owner 细账在自己的事务里先写；同一调用同一文档已有细账时，Host 粗账不再重复。
-      if (
-        granularity === 'coarse' &&
-        run?.toolCallId &&
-        hasFineEntryForCall.get(run.rootRunId, run.runId, run.toolCallId, entry.documentId)
-      ) {
-        return;
-      }
-      // 每次登记时查：端口可能早于运行记录写入就已绑定。
-      const agents = run ? readRunAgents(run) : { agentId: null, rootAgentId: null };
-      // 执行者自己没有运行、改动却出自另一次运行（用户批准运行 R 留下的待确认改动）时，对话与根运行记作者的：
-      // 按运行、按对话都能查到这批改动最终落地；运行编号仍为空，执行者仍是用户。
-      const authored =
-        !run && entry.authorRunId ? readStoredRunScope(db, entry.authorRunId) : undefined;
-      const insert = recordEntry ? (insertRecord ??= prepareInsert(true)) : insertDocument;
-      insert.run(
-        ...(recordEntry ? [entry.recordId, JSON.stringify(entry.fieldIds ?? [])] : []),
-        now(),
-        entry.projectId,
-        entry.documentId,
-        entry.documentType,
-        entry.action,
-        granularity,
-        entry.part ?? null,
-        entry.beforeRef ?? null,
-        entry.afterRef ?? null,
-        entry.summary ? JSON.stringify(entry.summary) : null,
-        actor.kind,
-        actor.kind === 'plugin' ? actor.pluginId : null,
-        entry.authorRunId ?? null,
-        run?.conversationId ?? authored?.conversationId ?? null,
-        run?.runId ?? null,
-        run?.rootRunId ?? authored?.rootRunId ?? null,
-        run?.parentRunId ?? null,
-        run?.toolCallId ?? null,
-        agents.agentId,
-        agents.rootAgentId,
-        run ? readExternalExecutor(run.rootRunId) : null
-      );
-      if (!recordEntry) pruneDocumentActions(db, entry.documentId);
+  function insertEntry(
+    actor: ActionActor,
+    granularity: ActionLedgerGranularity,
+    entry: ActionLedgerRecordEntry | ActionLedgerEntryInput
+  ) {
+    const run =
+      actor.kind === 'run' || actor.kind === 'subrun'
+        ? actor
+        : actor.kind === 'external'
+          ? (actor.run ?? null)
+          : null;
+    const recordEntry = 'recordId' in entry;
+    assertOneOf(entry.action, recordEntry ? RECORD_ACTIONS : ACTIONS, 'action');
+    // owner 细账在自己的事务里先写；同一调用同一文档已有细账时，Host 粗账不再重复。
+    if (
+      granularity === 'coarse' &&
+      run?.toolCallId &&
+      hasFineEntryForCall.get(run.rootRunId, run.runId, run.toolCallId, entry.documentId)
+    ) {
+      return;
     }
-  );
+    // 每次登记时查：端口可能早于运行记录写入就已绑定。
+    const agents = run ? readRunAgents(run) : { agentId: null, rootAgentId: null };
+    // 执行者自己没有运行、改动却出自另一次运行（用户批准运行 R 留下的待确认改动）时，对话与根运行记作者的：
+    // 按运行、按对话都能查到这批改动最终落地；运行编号仍为空，执行者仍是用户。
+    const authored =
+      !run && entry.authorRunId ? readStoredRunScope(db, entry.authorRunId) : undefined;
+    const insert = recordEntry ? (insertRecord ??= prepareInsert(true)) : insertDocument;
+    insert.run(
+      ...(recordEntry ? [entry.recordId, JSON.stringify(entry.fieldIds ?? [])] : []),
+      now(),
+      entry.projectId,
+      entry.documentId,
+      entry.documentType,
+      entry.action,
+      granularity,
+      entry.part ?? null,
+      entry.beforeRef ?? null,
+      entry.afterRef ?? null,
+      entry.summary ? JSON.stringify(entry.summary) : null,
+      actor.kind,
+      actor.kind === 'plugin' ? actor.pluginId : null,
+      entry.authorRunId ?? null,
+      run?.conversationId ?? authored?.conversationId ?? null,
+      run?.runId ?? null,
+      run?.rootRunId ?? authored?.rootRunId ?? null,
+      run?.parentRunId ?? null,
+      run?.toolCallId ?? null,
+      agents.agentId,
+      agents.rootAgentId,
+      run ? readExternalExecutor(run.rootRunId) : null
+    );
+    if (!recordEntry) pruneDocumentActions(db, entry.documentId);
+  }
+  const record = createWorkspaceWriteTransaction(db, insertEntry);
   return {
     recorderFor(actor, granularity) {
       assertOneOf(granularity, GRANULARITIES, 'granularity');
@@ -169,6 +168,9 @@ export function createSqliteActionLedger(
     },
 
     recordRecordAction: (actor, entry) => record(actor, 'fine', entry),
+    recordRecordActions: createWorkspaceWriteTransaction(db, (actor: ActionActor, entries: readonly ActionLedgerRecordEntry[]) => {
+      for (const entry of entries) insertEntry(actor, 'fine', entry);
+    }),
     listObjectActions(projectId, object, limit, beforeEntryId) {
       if (!Number.isInteger(limit) || limit < 1 || limit > ACTION_LEDGER_MAX_QUERY_LIMIT)
         throw new RangeError('账本分页大小无效');

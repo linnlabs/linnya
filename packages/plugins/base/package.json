@@ -48,7 +48,7 @@
     "zod": "4.6.7"
   },
   "peerDependencies": {
-    "@linnya/renderer-ui": "^3.30.0",
+    "@linnya/renderer-ui": "^3.31.0",
     "vue": ">=3.5.0 <4"
   },
   "devDependencies": {

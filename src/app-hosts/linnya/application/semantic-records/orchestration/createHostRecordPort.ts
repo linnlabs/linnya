@@ -59,6 +59,7 @@ export function createHostRecordPort(db: Database.Database, project: string): Se
   schedule(db, maintenance);
   return {
     ...port,
+    duplicateField: input => runPluginRecordWrite(() => port.duplicateField(input)),
     revokeClaim(event, { id, expectedRevision, cells }) {
       if (!consumeRecordClaimRevocation(event, { projectId: project, id, expectedRevision }))
         return { kind: 'user_interface_required' };

@@ -131,7 +131,7 @@ it('previews workspace values, rejects a stale confirmation and undoes a real co
     p.close();
   }
 });
-it('inserts into the selected view only; deletion disables saved references and undo restores widths, order and conditions', async () => {
+it('adds fields to each view; deletion disables saved references and undo restores widths, order and conditions', async () => {
   const p = await arrange();
   try {
     for (const id of ['all', 'quotes'])
@@ -167,7 +167,7 @@ it('inserts into the selected view only; deletion disables saved references and 
         documentName: '报价.base',
       });
     expect(open()?.content).toMatchObject({ columns: [{ columnId, type: 'status' }] });
-    expect(p.layout().views.map(v => v.visibleColumns)).toEqual([[], [{ columnId }]]);
+    expect(p.layout().views.map(v => v.visibleColumns)).toEqual([[{ columnId }], [{ columnId }]]);
     const opt = p.fields.list()[0].options[0];
     const updated = ok(
       p.apply({
@@ -308,9 +308,8 @@ it('adopts a pre-migration binding and restores its selected value from the save
         kind: 'bind',
         columns: [{ columnId: field.id, type: 'status' }],
       });
-      const migration = p.plugin.pluginMigrations?.find(m => m.version === 2);
-      assert(migration);
-      migration.up(db);
+      for (const migration of p.plugin.pluginMigrations ?? [])
+        if (migration.version > 1) migration.up(db);
       const options = {
         kind: 'options',
         columnId: field.id,
@@ -408,4 +407,29 @@ it('resolves a legacy relation target from its unique existing tag and refuses a
   } finally {
     p.close();
   }
+});
+
+it('在指定视图左右插列，在其他视图末尾追加，删列后收窄冻结范围', async () => {
+  const p = await arrange();
+  try {
+    const add = (name: string, placement?: { anchorColumnId: string; side: 'left' | 'right' }) =>
+      ok(p.apply({ ...p.target(), kind: 'create', viewId: p.layout().views[0]?.id ?? null, name, type: 'text', placement })).columnId;
+    const anchor = add('索引');
+    for (const id of ['first', 'second']) {
+      editLayout(p.db, p.projectId, p.containerId, p.layout().revision, { kind: 'add', view: {
+        id, name: id, type: 'grid', rowHeight: 36, frozenColumnCount: 3, visibleColumns: [{ columnId: anchor }],
+        filter: { kind: 'all', terms: [] }, order: { hasSort: false, sorts: [] }, group: null,
+      } });
+    }
+    const left = add('成本', { anchorColumnId: anchor, side: 'left' });
+    const right = add('作者', { anchorColumnId: anchor, side: 'right' });
+    expect(p.layout().views.map(view => view.visibleColumns.map(slot => slot.columnId))).toEqual([
+      [left, anchor, right], [anchor, left, right],
+    ]);
+    expect(p.apply({ ...p.target(), kind: 'create', viewId: 'first', name: '无效位置', type: 'text',
+      placement: { anchorColumnId: 'missing', side: 'left' } })).toMatchObject({ ok: false, code: 'invalid_placement' });
+    expect(p.fields.list().map(field => field.name)).not.toContain('无效位置');
+    ok(p.apply({ ...p.target(), kind: 'remove', columnId: left }));
+    expect(p.layout().views.map(view => view.frozenColumnCount)).toEqual([2, 2]);
+  } finally { p.close(); }
 });
