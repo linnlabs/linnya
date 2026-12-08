@@ -17,12 +17,30 @@ it('mounts the grid with named columns in the active language and keeps a column
   useLocalizationStore(pinia).setCurrentLocale('en-US');
   const table = createMemoryRowWindowSource({ rows: 3, columns: 1, delayMs: 0 });
   const count = vi.spyOn(table.source, 'count');
-  const render = (columnIds: readonly string[], view?: BaseView) =>
+  const render = (
+    columnIds: readonly string[],
+    view?: BaseView,
+    withColumnOps = false
+  ) =>
     renderToString(
       createSSRApp({
         render: () =>
           h(BaseTable, {
-            table: { ...table, columnIds },
+            table: {
+              ...table,
+              columnIds,
+              source: withColumnOps
+                ? {
+                    ...table.source,
+                    columnOperations: {
+                      apply: async () => ({
+                        ok: true,
+                        result: { columnId: 'c_new', layoutRevision: 2 },
+                      }),
+                    },
+                  }
+                : table.source,
+            },
             view,
             columns: [{ id: 'c0', label: 'Supplier', type: 'text', width: 170 }],
             rowHeight: 56,
@@ -36,10 +54,13 @@ it('mounts the grid with named columns in the active language and keeps a column
   expect(grid).toContain('Supplier');
   expect(grid).toContain('Height: Medium');
   expect(grid).toContain('aria-label="View toolbar"');
-  expect(grid).toContain('aria-label="Actions"');
+  expect(grid).toContain('aria-label="Row number"');
+  expect(grid).not.toContain('aria-label="Actions"');
   expect(grid).toContain('aria-label="Multidimensional table"');
   expect(count).toHaveBeenCalledOnce();
   expect(grid).toContain('data-toolbar-trigger="columns"');
+  const editableGrid = await render(table.columnIds, undefined, true);
+  expect(editableGrid).toContain('aria-label="Actions"');
   for (const type of ['kanban', 'gallery'] as const) {
     const cards = await render(table.columnIds, {
       id: type,
