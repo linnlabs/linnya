@@ -368,17 +368,16 @@
   box-shadow: inset 0 0 0 1.5px var(--color-warning);
 }
 
+.base-grid__conflict-layer {
+  pointer-events: auto;
+}
+
 .base-grid__conflict-panel {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 8;
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
   min-width: 240px;
   max-width: 340px;
-  margin-top: var(--space-1);
   padding: var(--space-2-5);
   border: var(--border-width-hairline) solid var(--color-border-light);
   border-radius: var(--radius-md);
@@ -389,13 +388,6 @@
   line-height: var(--line-height-footnote);
   white-space: normal;
   user-select: text;
-}
-
-.base-grid__conflict-panel--upward {
-  top: auto;
-  bottom: 100%;
-  margin-top: 0;
-  margin-bottom: var(--space-1);
 }
 
 .base-grid__conflict-title {

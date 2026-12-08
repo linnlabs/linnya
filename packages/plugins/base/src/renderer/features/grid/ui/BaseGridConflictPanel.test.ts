@@ -54,8 +54,10 @@ describe('BaseGridConflictPanel (shared inline and popover conflict resolution)'
     cleanups.push(() => app.unmount());
     await nextTick();
 
-    const panel = host.querySelector<HTMLElement>('[data-conflict-panel="true"]')!;
+    // 冲突面板通过 Teleport 锚定在 body 顶层，避免被虚拟行层叠上下文或新增行底栏遮挡
+    const panel = document.body.querySelector<HTMLElement>('[data-conflict-panel="true"]')!;
     expect(panel).not.toBeNull();
+    expect(host.contains(panel)).toBe(false);
     expect(panel.getAttribute('role')).toBe('alert');
     expect(panel.querySelector('[data-conflict-latest="true"]')?.textContent?.trim()).toBe('远端新值');
     expect(panel.querySelector('[data-conflict-draft="true"]')?.textContent?.trim()).toBe('本地草稿');

@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import { applyTextareaAutoResize } from '@linnya/renderer-ui';
-import { nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
+import {
+  applyTextareaAutoResize,
+  rendererUiOverlayLayer,
+  useAnchoredPosition,
+} from '@linnya/renderer-ui';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type CSSProperties } from 'vue';
 import {
   defaultGridMessageTranslate,
   type GridTranslateFn,
@@ -53,9 +57,26 @@ const emit = defineEmits<{
   blurOutside: [event: FocusEvent];
 }>();
 
-const shellRef = shallowRef<HTMLDivElement | null>(null);
+const shellRef = ref<HTMLDivElement | null>(null);
+const conflictLayerRef = ref<HTMLDivElement | null>(null);
 const inputRef = shallowRef<HTMLInputElement | null>(null);
 const textareaRef = shallowRef<HTMLTextAreaElement | null>(null);
+const conflictOpen = computed(() => Boolean(props.conflict));
+const { style: conflictAnchoredStyle } = useAnchoredPosition({
+  anchor: shellRef,
+  floating: conflictLayerRef,
+  open: conflictOpen,
+  placement: computed(() => ({
+    side: props.openUpward ? ('top' as const) : ('bottom' as const),
+    align: 'start' as const,
+    gap: 8,
+    viewportMargin: 8,
+  })),
+});
+const conflictLayerStyle = computed<CSSProperties>(() => ({
+  ...conflictAnchoredStyle.value,
+  zIndex: rendererUiOverlayLayer('portalMenu'),
+}));
 let isComposing = false;
 let isUnmounting = false;
 
@@ -134,7 +155,12 @@ function onKeydown(event: KeyboardEvent): void {
 function onBlur(event: FocusEvent): void {
   // 焦点切到冲突面板按钮、滚动回收 DOM 或输入法组合期间不中断编辑态，保证草稿不丢。
   const nextTarget = event.relatedTarget;
-  if (nextTarget instanceof Node && shellRef.value?.contains(nextTarget)) return;
+  if (
+    nextTarget instanceof Node &&
+    (shellRef.value?.contains(nextTarget) || conflictLayerRef.value?.contains(nextTarget))
+  ) {
+    return;
+  }
   if (isUnmounting || isComposing || props.submitting || props.conflict) return;
   emit('blurOutside', event);
 }
@@ -229,17 +255,26 @@ onBeforeUnmount(() => {
     >
       {{ errorMessage }}
     </span>
-    <BaseGridConflictPanel
-      v-if="conflict"
-      :conflict="conflict"
-      :draft="draft"
-      :show-draft="true"
-      :submitting="submitting"
-      variant="floating"
-      :open-upward="openUpward"
-      :translate="translate"
-      @use-latest="emit('resolveConflictUseLatest')"
-      @use-mine="emit('resolveConflictUseMine')"
-    />
+    <Teleport to="body">
+      <div
+        v-if="conflict"
+        ref="conflictLayerRef"
+        class="base-grid__conflict-layer"
+        :style="conflictLayerStyle"
+        @mousedown.stop
+        @keydown.esc.stop.prevent="emit('cancel')"
+      >
+        <BaseGridConflictPanel
+          :conflict="conflict"
+          :draft="draft"
+          :show-draft="true"
+          :submitting="submitting"
+          variant="floating"
+          :translate="translate"
+          @use-latest="emit('resolveConflictUseLatest')"
+          @use-mine="emit('resolveConflictUseMine')"
+        />
+      </div>
+    </Teleport>
   </div>
 </template>

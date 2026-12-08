@@ -15,7 +15,6 @@ const props = withDefaults(
     showDraft?: boolean;
     submitting?: boolean;
     variant?: 'floating' | 'embedded';
-    openUpward?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
@@ -23,7 +22,6 @@ const props = withDefaults(
     showDraft: false,
     submitting: false,
     variant: 'floating',
-    openUpward: false,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -40,11 +38,7 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 
 <template>
   <div
-    :class="
-      variant === 'embedded'
-        ? 'base-grid__popover-conflict'
-        : ['base-grid__conflict-panel', { 'base-grid__conflict-panel--upward': openUpward }]
-    "
+    :class="variant === 'embedded' ? 'base-grid__popover-conflict' : 'base-grid__conflict-panel'"
     role="alert"
     data-conflict-panel="true"
   >
