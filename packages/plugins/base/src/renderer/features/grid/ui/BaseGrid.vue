@@ -922,7 +922,7 @@ defineExpose({
             :can-add-row="canAddRowInGroup(item.section)"
             :adding-row="addingGroupKeyId === item.section.keyId"
             :flat-row-index="item.slot.index"
-            :row-height="props.rowHeight"
+            :row-height="item.slot.height"
             :content-width="horizontalMetrics.totalContentWidth"
             :physical-top="item.slot.physicalTop"
             :translate="translate"

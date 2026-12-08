@@ -8,6 +8,12 @@
   cursor: pointer;
 }
 
+.base-grid[data-row-height='56'] .base-grid__cell-checkbox,
+.base-grid[data-row-height='88'] .base-grid__cell-checkbox,
+.base-grid[data-row-height='128'] .base-grid__cell-checkbox {
+  height: var(--line-height-body);
+}
+
 /* 经 CustomCheckbox 公开的 classNames.root 禁用内部原生 input 抢点，避免覆盖组件内部类名。 */
 .base-grid__cell-checkbox-control {
   pointer-events: none;

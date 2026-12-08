@@ -306,6 +306,31 @@
   line-height: var(--line-height-body);
 }
 
+/* 56/88/128 高行模式下，行首复选框与拖动手柄与首行文字中线对齐，不留在整行垂直中点。 */
+.base-grid[data-row-height='56'] .base-grid__row-select {
+  top: calc(var(--space-1-5) + var(--line-height-body) / 2);
+}
+
+.base-grid[data-row-height='88'] .base-grid__row-select,
+.base-grid[data-row-height='128'] .base-grid__row-select {
+  top: calc(var(--space-1) + var(--line-height-body) / 2);
+}
+
+.base-grid[data-row-height='56'] .base-grid__row-drag-handle {
+  top: calc(var(--space-1-5) + var(--line-height-body) / 2);
+  bottom: auto;
+  height: var(--space-6);
+  transform: translateY(-50%);
+}
+
+.base-grid[data-row-height='88'] .base-grid__row-drag-handle,
+.base-grid[data-row-height='128'] .base-grid__row-drag-handle {
+  top: calc(var(--space-1) + var(--line-height-body) / 2);
+  bottom: auto;
+  height: var(--space-6);
+  transform: translateY(-50%);
+}
+
 .base-grid__cell-clamp {
   display: -webkit-box;
   width: 100%;

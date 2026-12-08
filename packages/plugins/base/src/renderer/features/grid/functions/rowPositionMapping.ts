@@ -7,6 +7,8 @@ import type { BaseGridRowHeight } from '../definitions/gridTypes';
  */
 export const DEFAULT_MAX_PHYSICAL_BODY_HEIGHT = 15_000_000;
 export const DEFAULT_ROW_OVERSCAN = 8;
+/** 分组组头始终维持紧凑单行高度，不随数据行高档位（56/88/128）拉高。 */
+export const BASE_GRID_GROUP_HEADER_HEIGHT = 36;
 
 const DOM_DELTA_LINE = 1;
 const DOM_DELTA_PAGE = 2;
@@ -17,11 +19,15 @@ export interface RowScrollGeometryInput {
   readonly rowHeight: BaseGridRowHeight;
   readonly viewportHeight: number;
   readonly maxPhysicalHeight?: number;
+  readonly groupHeaderIndices?: readonly number[];
+  readonly groupHeaderHeight?: number;
 }
 
 export interface RowScrollGeometry {
   readonly rowCount: number;
   readonly rowHeight: BaseGridRowHeight;
+  readonly groupHeaderIndices: readonly number[];
+  readonly groupHeaderHeight: number;
   readonly viewportHeight: number;
   readonly maxPhysicalHeight: number;
   readonly logicalTotalHeight: number;
@@ -48,6 +54,78 @@ export interface VirtualRowSlot {
   readonly index: number;
   readonly logicalTop: number;
   readonly physicalTop: number;
+  readonly height: number;
+}
+
+export interface RowVerticalBounds {
+  readonly top: number;
+  readonly height: number;
+}
+
+function hasDistinctGroupHeaders(geometry: Pick<RowScrollGeometry, 'groupHeaderIndices' | 'groupHeaderHeight' | 'rowHeight'>): boolean {
+  return geometry.groupHeaderIndices.length > 0 && geometry.groupHeaderHeight !== geometry.rowHeight;
+}
+
+function countGroupHeadersBefore(headerIndices: readonly number[], rowIndex: number): number {
+  let low = 0;
+  let high = headerIndices.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (headerIndices[mid] < rowIndex) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  return low;
+}
+
+export function rowBoundsAtIndex(geometry: RowScrollGeometry, rowIndex: number): RowVerticalBounds {
+  if (geometry.rowCount <= 0) return { top: 0, height: geometry.rowHeight };
+  const clampedIndex = clamp(Math.floor(rowIndex), 0, geometry.rowCount - 1);
+  if (!hasDistinctGroupHeaders(geometry)) {
+    return { top: clampedIndex * geometry.rowHeight, height: geometry.rowHeight };
+  }
+  const { groupHeaderIndices, groupHeaderHeight, rowHeight } = geometry;
+  const headersBefore = countGroupHeadersBefore(groupHeaderIndices, clampedIndex);
+  const top = clampedIndex * rowHeight + headersBefore * (groupHeaderHeight - rowHeight);
+  const isHeader =
+    headersBefore < groupHeaderIndices.length && groupHeaderIndices[headersBefore] === clampedIndex;
+  return { top, height: isHeader ? groupHeaderHeight : rowHeight };
+}
+
+export function rowIndexAtLogicalY(geometry: RowScrollGeometry, logicalY: number): number {
+  if (geometry.rowCount <= 0) return 0;
+  const maxIndex = geometry.rowCount - 1;
+  const clampedY = Math.max(0, logicalY);
+  if (!hasDistinctGroupHeaders(geometry)) {
+    return Math.min(maxIndex, Math.floor(clampedY / geometry.rowHeight));
+  }
+  const { groupHeaderIndices, groupHeaderHeight, rowHeight } = geometry;
+  const diff = groupHeaderHeight - rowHeight;
+  let low = 0;
+  let high = groupHeaderIndices.length - 1;
+  let lastHeaderBeforeOrAt = -1;
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    const headerTop = groupHeaderIndices[mid] * rowHeight + mid * diff;
+    if (headerTop <= clampedY) {
+      lastHeaderBeforeOrAt = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  if (lastHeaderBeforeOrAt < 0) {
+    return Math.min(maxIndex, Math.floor(clampedY / rowHeight));
+  }
+  const headerIndex = groupHeaderIndices[lastHeaderBeforeOrAt];
+  const headerTop = headerIndex * rowHeight + lastHeaderBeforeOrAt * diff;
+  const headerBottom = headerTop + groupHeaderHeight;
+  if (clampedY < headerBottom) {
+    return Math.min(maxIndex, headerIndex);
+  }
+  return Math.min(maxIndex, headerIndex + 1 + Math.floor((clampedY - headerBottom) / rowHeight));
 }
 
 export interface ComputedRowWindow {
@@ -67,7 +145,14 @@ export function computeRowScrollGeometry(input: RowScrollGeometryInput): RowScro
     1,
     Math.floor(input.maxPhysicalHeight ?? DEFAULT_MAX_PHYSICAL_BODY_HEIGHT)
   );
-  const logicalTotalHeight = rowCount * input.rowHeight;
+  const groupHeaderIndices = input.groupHeaderIndices ?? [];
+  const groupHeaderHeight = input.groupHeaderHeight ?? BASE_GRID_GROUP_HEADER_HEIGHT;
+  const distinctHeaderCount =
+    groupHeaderIndices.length > 0 && groupHeaderHeight !== input.rowHeight
+      ? groupHeaderIndices.length
+      : 0;
+  const logicalTotalHeight =
+    rowCount * input.rowHeight + distinctHeaderCount * (groupHeaderHeight - input.rowHeight);
   const logicalMaxScrollTop = Math.max(0, logicalTotalHeight - viewportHeight);
   const physicalTotalHeight = Math.min(logicalTotalHeight, maxPhysicalHeight);
   const physicalMaxScrollTop = Math.max(0, physicalTotalHeight - viewportHeight);
@@ -76,6 +161,8 @@ export function computeRowScrollGeometry(input: RowScrollGeometryInput): RowScro
   return {
     rowCount,
     rowHeight: input.rowHeight,
+    groupHeaderIndices,
+    groupHeaderHeight,
     viewportHeight,
     maxPhysicalHeight,
     logicalTotalHeight,
@@ -191,15 +278,12 @@ export function computeArithmeticRowWindow(
   const clampedPhysical = clamp(physicalScrollTop, 0, geometry.physicalMaxScrollTop);
   const safeOverscan = Math.max(0, Math.floor(overscan));
 
-  const visibleFirst = Math.min(
-    geometry.rowCount - 1,
-    Math.floor(clampedLogical / geometry.rowHeight)
-  );
-  const visibleLast = Math.min(
-    geometry.rowCount - 1,
-    Math.max(
-      visibleFirst,
-      Math.ceil((clampedLogical + geometry.viewportHeight) / geometry.rowHeight) - 1
+  const visibleFirst = rowIndexAtLogicalY(geometry, clampedLogical);
+  const visibleLast = Math.max(
+    visibleFirst,
+    rowIndexAtLogicalY(
+      geometry,
+      Math.max(clampedLogical, clampedLogical + geometry.viewportHeight - 1)
     )
   );
   const renderFirst = Math.max(0, visibleFirst - safeOverscan);
@@ -207,11 +291,11 @@ export function computeArithmeticRowWindow(
 
   const items: VirtualRowSlot[] = [];
   for (let index = renderFirst; index <= renderLast; index += 1) {
-    const logicalTop = index * geometry.rowHeight;
+    const { top: logicalTop, height } = rowBoundsAtIndex(geometry, index);
     const physicalTop = geometry.isScaled
       ? clampedPhysical + (logicalTop - clampedLogical)
       : logicalTop;
-    items.push({ index, logicalTop, physicalTop });
+    items.push({ index, logicalTop, physicalTop, height });
   }
 
   return {
@@ -259,8 +343,8 @@ export function computeScrollTopToRevealRow(
   if (geometry.rowCount <= 0 || geometry.viewportHeight <= 0) return 0;
   const clampedRow = clamp(Math.floor(targetRowIndex), 0, geometry.rowCount - 1);
   const clampedLogical = clamp(currentLogicalScrollTop, 0, geometry.logicalMaxScrollTop);
-  const rowTop = clampedRow * geometry.rowHeight;
-  const rowBottom = rowTop + geometry.rowHeight;
+  const { top: rowTop, height } = rowBoundsAtIndex(geometry, clampedRow);
+  const rowBottom = rowTop + height;
 
   if (rowTop < clampedLogical) {
     return clamp(rowTop, 0, geometry.logicalMaxScrollTop);

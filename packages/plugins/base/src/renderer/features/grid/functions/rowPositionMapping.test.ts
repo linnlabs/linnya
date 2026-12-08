@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BASE_GRID_GROUP_HEADER_HEIGHT,
   applyWheelLogicalDelta,
   computeArithmeticRowWindow,
   computeRowScrollGeometry,
@@ -8,6 +9,8 @@ import {
   normalizeWheelDeltaY,
   physicalToLogicalScrollTop,
   reconcileNativeScrollTop,
+  rowBoundsAtIndex,
+  rowIndexAtLogicalY,
   stepRowIndexByKeyboard,
 } from './rowPositionMapping';
 
@@ -205,5 +208,40 @@ describe('rowPositionMapping', () => {
         expect(win.visibleFirst).toBe(500_000 + i);
       }
     }
+  });
+
+  it('keeps group header rows at fixed 36px height without gaps when data rows are 88px or 128px', () => {
+    const geometry = computeRowScrollGeometry({
+      rowCount: 7,
+      rowHeight: 128,
+      viewportHeight: 400,
+      groupHeaderIndices: [0, 3],
+      groupHeaderHeight: BASE_GRID_GROUP_HEADER_HEIGHT,
+    });
+    expect(geometry.logicalTotalHeight).toBe(2 * 36 + 5 * 128);
+    expect(rowBoundsAtIndex(geometry, 0)).toEqual({ top: 0, height: 36 });
+    expect(rowBoundsAtIndex(geometry, 1)).toEqual({ top: 36, height: 128 });
+    expect(rowBoundsAtIndex(geometry, 2)).toEqual({ top: 164, height: 128 });
+    expect(rowBoundsAtIndex(geometry, 3)).toEqual({ top: 292, height: 36 });
+    expect(rowBoundsAtIndex(geometry, 4)).toEqual({ top: 328, height: 128 });
+    expect(rowBoundsAtIndex(geometry, 6)).toEqual({ top: 584, height: 128 });
+
+    expect(rowIndexAtLogicalY(geometry, 0)).toBe(0);
+    expect(rowIndexAtLogicalY(geometry, 35)).toBe(0);
+    expect(rowIndexAtLogicalY(geometry, 36)).toBe(1);
+    expect(rowIndexAtLogicalY(geometry, 292)).toBe(3);
+    expect(rowIndexAtLogicalY(geometry, 327)).toBe(3);
+    expect(rowIndexAtLogicalY(geometry, 328)).toBe(4);
+
+    const win = computeArithmeticRowWindow(geometry, 0, 0, 0);
+    expect(win.items.map(item => ({ i: item.index, top: item.physicalTop, h: item.height }))).toEqual([
+      { i: 0, top: 0, h: 36 },
+      { i: 1, top: 36, h: 128 },
+      { i: 2, top: 164, h: 128 },
+      { i: 3, top: 292, h: 36 },
+      { i: 4, top: 328, h: 128 },
+    ]);
+
+    expect(computeScrollTopToRevealRow(geometry, 0, 6)).toBe(584 + 128 - 400);
   });
 });

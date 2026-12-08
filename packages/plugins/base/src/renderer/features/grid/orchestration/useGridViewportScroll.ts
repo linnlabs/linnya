@@ -22,6 +22,7 @@ import {
   type SplitGridColumnsResult,
 } from '../functions/columnLayout';
 import {
+  BASE_GRID_GROUP_HEADER_HEIGHT,
   DEFAULT_ROW_OVERSCAN,
   applyWheelLogicalDelta,
   computeArithmeticRowWindow,
@@ -30,6 +31,8 @@ import {
   logicalToPhysicalScrollTop,
   normalizeWheelDeltaY,
   reconcileNativeScrollTop,
+  rowBoundsAtIndex,
+  rowIndexAtLogicalY,
 } from '../functions/rowPositionMapping';
 import { measureRuntimeMaxPhysicalBodyHeight } from './measureRuntimeScrollCap';
 
@@ -39,6 +42,7 @@ export interface GridViewportScrollOptions {
   readonly scrollLeft: ShallowRef<number>;
   readonly rowCount: Ref<number>;
   readonly rowHeight: Ref<BaseGridRowHeight>;
+  readonly groupHeaderIndices?: ComputedRef<readonly number[]>;
   readonly resolvedColumns: ComputedRef<readonly BaseGridColumn[]>;
   readonly columnSplit: ComputedRef<SplitGridColumnsResult>;
   readonly horizontalMetrics: ComputedRef<HorizontalScrollMetrics>;
@@ -64,6 +68,8 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
       rowHeight: options.rowHeight.value,
       viewportHeight: viewportHeight.value,
       maxPhysicalHeight: maxPhysicalBodyHeight.value,
+      groupHeaderIndices: options.groupHeaderIndices?.value,
+      groupHeaderHeight: BASE_GRID_GROUP_HEADER_HEIGHT,
     })
   );
 
@@ -227,8 +233,16 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
   watch(options.rowHeight, (nextHeight, prevHeight) => {
     if (nextHeight === prevHeight || prevHeight <= 0) return;
     // 切换行高档位时保持视口首行不变，避免滚动偏移按旧行高解释而跳到别的行。
-    const anchorRow = Math.floor(logicalScrollTop.value / prevHeight);
-    applyLogicalScrollTop(anchorRow * nextHeight);
+    const prevGeometry = computeRowScrollGeometry({
+      rowCount: options.rowCount.value,
+      rowHeight: prevHeight,
+      viewportHeight: viewportHeight.value,
+      maxPhysicalHeight: maxPhysicalBodyHeight.value,
+      groupHeaderIndices: options.groupHeaderIndices?.value,
+      groupHeaderHeight: BASE_GRID_GROUP_HEADER_HEIGHT,
+    });
+    const anchorRow = rowIndexAtLogicalY(prevGeometry, logicalScrollTop.value);
+    applyLogicalScrollTop(rowBoundsAtIndex(geometry.value, anchorRow).top);
   });
 
   onMounted(() => {

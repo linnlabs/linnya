@@ -236,12 +236,17 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     notifyStatisticsDataChanged?.();
   }
 
+  const groupHeaderIndices = computed<readonly number[]>(() =>
+    grouping.isGrouped.value ? grouping.sections.value.map(section => section.headerFlatIndex) : []
+  );
+
   const viewportScroll = useGridViewportScroll({
     viewportRef,
     viewportWidth,
     scrollLeft,
     rowCount: effectiveRowCount,
     rowHeight: options.rowHeight,
+    groupHeaderIndices,
     resolvedColumns: columnLayout.resolvedColumns,
     columnSplit: columnLayout.columnSplit,
     horizontalMetrics: columnLayout.horizontalMetrics,

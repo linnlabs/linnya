@@ -37,6 +37,7 @@ import {
   type GridSelectionState,
 } from '../functions/gridSelection';
 import {
+  rowBoundsAtIndex,
   stepRowIndexByKeyboard,
   type ComputedRowWindow,
   type RowKeyboardStepAction,
@@ -717,7 +718,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
         columnIndex: currentColIdx,
       });
     }
-    options.applyLogicalScrollTop(target * options.geometry.value.rowHeight);
+    options.applyLogicalScrollTop(rowBoundsAtIndex(options.geometry.value, target).top);
   }
 
   function selectRowFirstCell(rowIndex: number, preferredRowId?: string): void {
