@@ -846,6 +846,7 @@ defineExpose({
     <div v-if="resolvedColumns.length === 0" class="base-grid__empty">
       <BaseGridNoColumnsEmpty
         :can-add-column="shouldShowAddColumn"
+        :text="emptyText"
         :translate="translate"
         @add-column="
           anchorEl => {

@@ -11,6 +11,7 @@ import { withSavedRelativeDates } from './useViewSettings';
 import { useViewFind } from './useViewFind';
 import { preserveWindowScroll } from './windowScroll';
 import { useLocalization } from '@app/localization';
+import { useSharedComponentLocalization } from '@linnya/renderer-ui/localization';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { BaseButton, IconButton, NotificationBar } from '@linnya/renderer-ui';
 import {
@@ -87,6 +88,7 @@ watch(
 );
 onBeforeUnmount(() => emit('editing', false));
 const { t } = useLocalization();
+const { sharedComponentMessage } = useSharedComponentLocalization();
 const translate = (key: string) => t(gridMessage(key));
 const tableUndo = useTableUndoHistory({
   containerId: computed(() => props.table?.containerId ?? ''),
@@ -446,7 +448,7 @@ const { find, closeFind } = useViewFind(
           <IconButton
             size="xs"
             variant="ghost"
-            :label="formatGridMessage(translate, 'base.grid.action.close')"
+            :label="sharedComponentMessage('shared.modal.close')"
             data-grid-notice-dismiss="true"
             @click="fallbackFloatingNotice.onDismiss"
           >
@@ -459,6 +461,7 @@ const { find, closeFind } = useViewFind(
   <section v-else class="base-table">
     <BaseGridNoColumnsEmpty
       :can-add-column="Boolean(table?.source.columnOperations)"
+      :text="emptyText"
       :translate="translate"
       @add-column="startEmptyAddColumn"
     />
@@ -493,7 +496,7 @@ const { find, closeFind } = useViewFind(
           <IconButton
             size="xs"
             variant="ghost"
-            :label="formatGridMessage(translate, 'base.grid.action.close')"
+            :label="sharedComponentMessage('shared.modal.close')"
             data-grid-notice-dismiss="true"
             @click="fallbackFloatingNotice.onDismiss"
           >

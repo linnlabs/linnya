@@ -11,10 +11,12 @@ import {
 const props = withDefaults(
   defineProps<{
     canAddColumn?: boolean;
+    text?: string;
     translate?: GridTranslateFn;
   }>(),
   {
     canAddColumn: false,
+    text: undefined,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -37,9 +39,10 @@ function handleAddClick(event: MouseEvent): void {
   <div class="base-grid__no-columns-empty" role="status" data-no-columns-empty="true">
     <p class="base-grid__no-columns-empty-text">
       {{
-        canAddColumn
+        text ||
+        (canAddColumn
           ? tGrid('base.grid.noColumns.hint')
-          : tGrid('base.grid.noColumns.hintReadonly')
+          : tGrid('base.grid.noColumns.hintReadonly'))
       }}
     </p>
     <BaseButton
