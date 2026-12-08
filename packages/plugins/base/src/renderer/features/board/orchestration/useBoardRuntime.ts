@@ -267,11 +267,11 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
             });
 
       if (!receipt.ok) {
-        notice.value = formatBoardMessage(
-          options.translate.value,
-          receipt.code === 'version_conflict' ? 'base.board.moveConflict' : 'base.board.moveFailed',
-          { reason: receipt.message }
-        );
+        notice.value = receipt.code === 'version_conflict'
+          ? formatBoardMessage(options.translate.value, 'base.board.moveConflict')
+          : formatBoardMessage(options.translate.value, 'base.board.moveFailed', {
+              reason: receipt.message,
+            });
         await reloadBoard();
         return false;
       }

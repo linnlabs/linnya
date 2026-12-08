@@ -125,12 +125,12 @@ describe('BaseGridViewToolbar', () => {
 
       const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>('.base-grid-toolbar button'));
       expect(buttons.map(btn => btn.textContent?.trim() || btn.getAttribute('aria-label'))).toEqual([
-        '新增记录',
+        '新建记录',
         '显示的列',
         '筛选1',
         '分组',
         '排序',
-        '行高',
+        '记录高度',
         '撤销（⌘Z）',
         '重做（⇧⌘Z）',
         '查找',
@@ -202,7 +202,7 @@ describe('BaseGridViewToolbar', () => {
         '[data-toolbar-row-height="true"] button'
       );
       expect(rowHeightBtn?.querySelector('[data-icon="line-spacing"]')).not.toBeNull();
-      expect(rowHeightBtn?.textContent?.trim()).toBe('行高');
+      expect(rowHeightBtn?.textContent?.trim()).toBe('记录高度');
 
       // 5. 表内查找：打开、输入、显示命中计数、上一个/下一个、关闭。
       host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="find"]')?.click();
@@ -569,7 +569,7 @@ describe('BaseGridViewToolbar', () => {
       expect(rowHeightBtn!.classList.contains('linnya-toolbar-button')).toBe(true);
       expect(rowHeightBtn!.querySelector('[data-icon="line-spacing"]')).not.toBeNull();
       expect(rowHeightBtn!.querySelector('[data-icon="chevron"]')).toBeNull();
-      expect(rowHeightBtn!.getAttribute('aria-label')).toContain('行高');
+      expect(rowHeightBtn!.getAttribute('aria-label')).toContain('记录高度');
 
       const groupBtn = host.querySelector<HTMLButtonElement>(
         '[data-toolbar-group-menu="true"] button'

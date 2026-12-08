@@ -8,7 +8,7 @@ export const GALLERY_MESSAGES_ZH = {
   'base.gallery.aria': '画廊视图',
   'base.gallery.coverLabel': '封面图片',
   'base.gallery.coverNone': '无封面',
-  'base.gallery.coverClearAria': '取消封面列',
+  'base.gallery.coverClearAria': '取消封面图片',
   'base.gallery.cardFieldsLabel': '卡片字段',
   'base.gallery.cardFieldsCount': '卡片字段（{count}）',
   'base.gallery.emptyTable': '暂无记录',
@@ -22,7 +22,7 @@ export const GALLERY_MESSAGES_ZH = {
   'base.gallery.groupNone': '不分组',
   'base.gallery.groupClearAria': '取消分组',
   'base.gallery.groupToggleAria': '折叠或展开分组：{label}',
-  'base.gallery.groupCount': '{count}',
+  'base.gallery.groupCount': '{count} 条',
   'base.gallery.cardMenuAria': '更多记录操作',
 } as const;
 
@@ -32,7 +32,7 @@ export const GALLERY_MESSAGES_EN: Readonly<Record<GalleryMessageKey, string>> = 
   'base.gallery.aria': 'Gallery view',
   'base.gallery.coverLabel': 'Cover image',
   'base.gallery.coverNone': 'No cover',
-  'base.gallery.coverClearAria': 'Clear cover column',
+  'base.gallery.coverClearAria': 'Clear cover image',
   'base.gallery.cardFieldsLabel': 'Card fields',
   'base.gallery.cardFieldsCount': 'Card fields ({count})',
   'base.gallery.emptyTable': 'No records',
@@ -46,7 +46,7 @@ export const GALLERY_MESSAGES_EN: Readonly<Record<GalleryMessageKey, string>> = 
   'base.gallery.groupNone': 'None',
   'base.gallery.groupClearAria': 'Clear grouping',
   'base.gallery.groupToggleAria': 'Toggle group: {label}',
-  'base.gallery.groupCount': '{count}',
+  'base.gallery.groupCount': '{count} records',
   'base.gallery.cardMenuAria': 'More record actions',
 };
 

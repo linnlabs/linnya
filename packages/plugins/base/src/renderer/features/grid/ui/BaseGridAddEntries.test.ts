@@ -63,7 +63,7 @@ function createEditableGridFixture(): {
 }
 
 describe('BaseGrid header add-column and bottom add-row entries', () => {
-  it('表头末尾加号派发 addColumn 事件，表格底部「新增一行」派发 addRow 事件', async () => {
+  it('表头末尾加号派发 addColumn 事件，表格底部「新建记录」派发 addRow 事件', async () => {
     const { table, columns } = createEditableGridFixture();
     let addColumnCount = 0;
     let addRowCount = 0;
@@ -103,7 +103,7 @@ describe('BaseGrid header add-column and bottom add-row entries', () => {
       expect(addColumnCount).toBe(1);
 
       const addRowBtn = host.querySelector<HTMLButtonElement>('[data-grid-add-row="true"]')!;
-      expect(addRowBtn.textContent).toContain('新增一行');
+      expect(addRowBtn.textContent).toContain('新建记录');
       addRowBtn.click();
       expect(addRowCount).toBe(1);
     } finally {

@@ -133,9 +133,9 @@ describe('gridColumnMenu pure rules', () => {
       { columnId: 'f3', label: '阶段', usage: 'group' },
     ]);
     expect(notices.map(n => n.message)).toEqual([
-      '字段「优先级」的筛选已失效，当前结果已跳过此条件。',
-      '字段「截止日期」的排序已失效，当前结果已跳过此排序。',
-      '字段「阶段」的分组已失效，当前结果已跳过此分组。',
+      '列「优先级」的筛选条件已失效，已跳过。',
+      '列「截止日期」的排序已失效，已跳过。',
+      '列「阶段」的分组已失效，已跳过。',
     ]);
     expect(formatPreviewSampleValue(null)).toBe('（空）');
     expect(formatPreviewSampleValue(42)).toBe('42');

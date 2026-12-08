@@ -283,25 +283,18 @@ const boolOptions = computed<readonly CustomSelectOption<string>[]>(() => [
   { value: 'false', text: tGrid('base.grid.checkbox.no') },
 ]);
 
-const targetKindOptions = computed<readonly CustomSelectOption<'record' | 'document'>[]>(() => [
-  { value: 'record', text: tGrid('base.grid.filter.targetRecord') },
-  { value: 'document', text: tGrid('base.grid.filter.targetDocument') },
-]);
-
-const actorKindOptions = computed<readonly CustomSelectOption<'user' | 'agent' | 'external'>[]>(
-  () => [
-    { value: 'user', text: tGrid('base.grid.filter.actorUser') },
-    { value: 'agent', text: tGrid('base.grid.filter.actorAgent') },
-    { value: 'external', text: tGrid('base.grid.filter.actorExternal') },
-  ]
-);
-
-const assigneeCandidateSelectOptions = computed<readonly CustomSelectOption<string>[]>(() =>
-  assigneeCandidates.value.map(item => ({
+const assigneeCandidateSelectOptions = computed<readonly CustomSelectOption<string>[]>(() => {
+  if (!props.listAssigneeCandidates || !props.containerId) {
+    return [
+      { value: 'user:local', text: tGrid('base.grid.filter.actorLocal') },
+      { value: 'external', text: tGrid('base.grid.filter.actorExternal') },
+    ];
+  }
+  return assigneeCandidates.value.map(item => ({
     value: actorIdentityKey(item.actor),
     text: item.label,
-  }))
-);
+  }));
+});
 
 function operatorOptionsFor(column: BaseGridColumn | undefined): readonly CustomSelectOption<GridFilterOperator>[] {
   if (!column) return [];
@@ -322,6 +315,15 @@ function relationSelectOptionsFor(columnId: string): readonly CustomSelectOption
     value: `${item.kind}:${item.id}`,
     text: item.title,
   }));
+}
+
+function relationPlaceholder(draft: GridFilterDraftRow): string {
+  if (draft.targetId) return tGrid('base.grid.filter.targetUnavailable');
+  const candidates = relationCandidatesByCol.value[draft.fieldId];
+  if (!props.searchRelationTargets || !props.containerId || candidates?.length === 0) {
+    return tGrid('base.grid.filter.noTargets');
+  }
+  return tGrid('base.grid.filter.selectTargetPlaceholder');
 }
 
 function validationHintFor(draft: GridFilterDraftRow): string | null {
@@ -463,21 +465,6 @@ function setAssigneeCandidate(index: number, value: CustomSelectOptionValue): vo
   const kind = raw.slice(0, sep) === 'agent' ? 'agent' : 'user';
   const id = raw.slice(sep + 1);
   replaceDraft(index, { ...current, actorKind: kind, actorId: id });
-}
-
-function setActorKind(index: number, value: CustomSelectOptionValue): void {
-  const current = drafts.value[index];
-  if (!current) return;
-  const raw = String(value);
-  const actorKind: 'user' | 'agent' | 'external' =
-    raw === 'external' ? 'external' : raw === 'agent' ? 'agent' : 'user';
-  const actorId =
-    actorKind === 'external'
-      ? ''
-      : actorKind === 'user' && !current.actorId
-        ? 'local'
-        : current.actorId;
-  replaceDraft(index, { ...current, actorKind, actorId });
 }
 
 function currentAssigneeKey(draft: GridFilterDraftRow): string {
@@ -733,67 +720,32 @@ defineExpose({
               </div>
 
               <!-- 关系列：references -->
-              <template v-else-if="draft.kind === 'references'">
-                <CustomSelect
-                  v-if="searchRelationTargets && containerId && relationSelectOptionsFor(draft.fieldId).length > 0"
-                  :model-value="currentRelationKey(draft)"
-                  :options="relationSelectOptionsFor(draft.fieldId)"
-                  :placeholder="tGrid('base.grid.filter.selectTargetPlaceholder')"
-                  use-portal-to-body
-                  data-filter-relation-select="true"
-                  @update:model-value="setRelationCandidate(idx, $event)"
-                />
-                <div v-else class="base-grid-toolbar__filter-compound">
-                  <CustomSelect
-                    class="base-grid-toolbar__filter-kind"
-                    :model-value="draft.targetKind"
-                    :options="targetKindOptions"
-                    use-portal-to-body
-                    @update:model-value="
-                      patchDraft(idx, {
-                        targetKind: String($event) === 'document' ? 'document' : 'record',
-                      })
-                    "
-                  />
-                  <CustomTextInput
-                    size="compact"
-                    :model-value="draft.targetId"
-                    :placeholder="tGrid('base.grid.filter.targetIdPlaceholder')"
-                    data-filter-target-id="true"
-                    @update:model-value="patchDraft(idx, { targetId: $event })"
-                  />
-                </div>
-              </template>
+              <CustomSelect
+                v-else-if="draft.kind === 'references'"
+                :model-value="currentRelationKey(draft)"
+                :options="relationSelectOptionsFor(draft.fieldId)"
+                :placeholder="relationPlaceholder(draft)"
+                :disabled="!relationCandidatesByCol[draft.fieldId]?.length"
+                use-portal-to-body
+                data-filter-relation-select="true"
+                @update:model-value="setRelationCandidate(idx, $event)"
+              />
 
               <!-- 负责人列：actor_is -->
-              <template v-else-if="draft.kind === 'actor_is'">
-                <CustomSelect
-                  v-if="assigneeCandidateSelectOptions.length > 0"
-                  :model-value="currentAssigneeKey(draft)"
-                  :options="assigneeCandidateSelectOptions"
-                  :placeholder="tGrid('base.grid.filter.selectAssigneePlaceholder')"
-                  use-portal-to-body
-                  data-filter-assignee-select="true"
-                  @update:model-value="setAssigneeCandidate(idx, $event)"
-                />
-                <div v-else class="base-grid-toolbar__filter-compound">
-                  <CustomSelect
-                    class="base-grid-toolbar__filter-kind"
-                    :model-value="draft.actorKind"
-                    :options="actorKindOptions"
-                    use-portal-to-body
-                    @update:model-value="setActorKind(idx, $event)"
-                  />
-                  <CustomTextInput
-                    v-if="draft.actorKind !== 'external'"
-                    size="compact"
-                    :model-value="draft.actorId"
-                    :placeholder="tGrid('base.grid.filter.actorIdPlaceholder')"
-                    data-filter-actor-id="true"
-                    @update:model-value="patchDraft(idx, { actorId: $event })"
-                  />
-                </div>
-              </template>
+              <CustomSelect
+                v-else-if="draft.kind === 'actor_is'"
+                :model-value="currentAssigneeKey(draft)"
+                :options="assigneeCandidateSelectOptions"
+                :placeholder="tGrid(currentAssigneeKey(draft)
+                  ? 'base.grid.filter.assigneeUnavailable'
+                  : assigneeCandidateSelectOptions.length
+                    ? 'base.grid.filter.selectAssigneePlaceholder'
+                    : 'base.grid.assignee.empty')"
+                :disabled="!assigneeCandidateSelectOptions.length"
+                use-portal-to-body
+                data-filter-assignee-select="true"
+                @update:model-value="setAssigneeCandidate(idx, $event)"
+              />
 
               <!-- 日期列：单值与区间 -->
               <div

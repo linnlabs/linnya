@@ -233,6 +233,7 @@ function isPopoverEditingCell(columnId: string): boolean {
         :value="props.record.cells[entry.column.id]"
         :presentation-text="props.record.presentation?.[entry.column.id]?.text"
         :readonly="entry.readonly"
+        :can-choose-image="Boolean(props.table.pickImageAssets || props.table.listProjectImageAssets)"
         :resolve-asset-url="props.table.resolveAssetUrl"
         :open-external-url="props.table.openExternalUrl"
         :translate="props.translate"

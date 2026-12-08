@@ -734,7 +734,7 @@ function onFindKeydown(event: KeyboardEvent): void {
           </template>
 
           <div
-            v-if="findState.open"
+            v-if="findState.open && !findState.unavailable"
             class="base-grid-toolbar__find"
             data-toolbar-find-bar="true"
             @keydown="onFindKeydown"
@@ -744,12 +744,7 @@ function onFindKeydown(event: KeyboardEvent): void {
               class="base-grid-toolbar__find-input"
               size="compact"
               :model-value="findState.query"
-              :placeholder="
-                findState.unavailable
-                  ? tGrid('base.grid.find.unavailable')
-                  : tGrid('base.grid.find.placeholder')
-              "
-              :disabled="findState.unavailable"
+              :placeholder="tGrid('base.grid.find.placeholder')"
               data-toolbar-find-input="true"
               @update:model-value="emit('find:query', $event)"
             />
@@ -795,7 +790,7 @@ function onFindKeydown(event: KeyboardEvent): void {
           </div>
 
           <ToolbarButton
-            v-else
+            v-else-if="!findState.unavailable"
             :label="tGrid('base.grid.toolbar.findAria')"
             data-linnya-tooltip-placement="top"
             data-toolbar-trigger="find"

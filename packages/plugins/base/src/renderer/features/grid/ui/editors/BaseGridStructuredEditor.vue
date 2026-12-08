@@ -650,6 +650,5 @@ onMounted(() => {
     :table="table"
     :translate="translate"
     @commit-value="(val, reason) => emit('commitValue', val, reason)"
-    @cancel="emit('cancel')"
   />
 </template>

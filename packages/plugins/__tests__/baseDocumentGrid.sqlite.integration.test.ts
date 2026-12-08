@@ -308,7 +308,7 @@ it('opens a view with a deleted filter, names the skipped condition and keeps th
     vi.spyOn(workspace, 'subscribeWorkspaceMutations').mockReturnValue(() => {});
     await baseFileHandler.open(session);
     app.mount(node);
-    expect(node.querySelector('[role="status"]')?.textContent).toMatch(/复核摘要.*筛选已失效/u);
+    expect(node.querySelector('[role="status"]')?.textContent).toMatch(/复核摘要.*筛选条件已失效/u);
     expect(node.querySelector('.base-table')?.textContent).toContain('还没有列');
   } finally {
     app.unmount();
@@ -835,7 +835,7 @@ it('changes an open gallery from daily to monthly groups and restores its collap
     const month = '[data-gallery-group-key="s:2026-12"]';
     await vi.waitFor(() =>
       expect(node.querySelector(`${month} [data-gallery-group-count]`)?.textContent?.trim()).toBe(
-        '2'
+        '2 条'
       )
     );
     node.querySelector<HTMLButtonElement>(`${month} [data-gallery-group-toggle]`)?.click();

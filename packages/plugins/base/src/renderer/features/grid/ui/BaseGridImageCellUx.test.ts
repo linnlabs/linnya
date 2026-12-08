@@ -305,7 +305,7 @@ describe('BaseGrid 图片格大图预览与粘贴/拖入上传', () => {
     }
   });
 
-  it('图片格编辑浮层在无图时只显示一句空态文案，单元格标为 popover-editing 避免重复「添加图片」', async () => {
+  it('图片格编辑浮层在无图时只显示一句空态文案，单元格标为 popover-editing 避免重复「选择图片」', async () => {
     const fixture = createImageTestTable();
     const tableWithEmptyLibrary: BaseGridTableSource = {
       ...fixture.table,
@@ -360,7 +360,7 @@ describe('BaseGrid 图片格大图预览与粘贴/拖入上传', () => {
       // 浮层里仅保留一句空态文案，不重复出现“没有匹配的项目图片”
       expect(popover!.querySelectorAll('.base-grid__popover-empty')).toHaveLength(1);
       expect(popover!.querySelector('[data-image-library="true"]')).toBeNull();
-      // 打开浮层后单元格标记 popover-editing 以隐藏格内“+ 添加图片”触发器
+      // 打开浮层后单元格标记 popover-editing 以隐藏格内“+ 选择图片”触发器
       expect(r1ImgCell.getAttribute('data-popover-editing')).toBe('true');
     } finally {
       app.unmount();

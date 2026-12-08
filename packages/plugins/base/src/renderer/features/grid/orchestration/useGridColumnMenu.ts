@@ -987,7 +987,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       });
       if (!receipt.ok) {
         const message =
-          receipt.code === 'undo_conflict' && !receipt.message.trim()
+          receipt.code === 'undo_conflict'
             ? formatGridMessage(translate, 'base.grid.column.undoConflictFallback')
             : resolveGridText(translate, receipt.message);
         notice.value = { isError: true, text: message };

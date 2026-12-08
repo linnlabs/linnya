@@ -420,12 +420,6 @@
   font-weight: var(--font-weight-medium);
 }
 
-.base-grid__conflict-message {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-}
-
 .base-grid__conflict-row {
   display: flex;
   flex-direction: column;
@@ -898,7 +892,7 @@
   box-shadow: inset 0 calc(-1 * var(--focus-ring-width)) 0 0 var(--color-accent);
 }
 
-/* 表格底部「＋ 新增一行」入口，横向滚动时保持贴左可见，不参与虚拟行号计算。 */
+/* 表格底部「＋ 新建记录」横向滚动时保持贴左可见，不参与虚拟行号计算。 */
 .base-grid__add-row {
   position: relative;
   display: flex;

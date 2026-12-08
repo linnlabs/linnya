@@ -33,13 +33,13 @@ describe('gridMessages', () => {
       isGridMessageKey(key) ? GRID_MESSAGES_EN[key] : key;
     expect(
       formatGridMessage(enTranslate, 'base.grid.copy.progress', { loaded: 400, total: 1000 })
-    ).toBe('Preparing copy: 400 / 1000 rows');
+    ).toBe('Preparing to copy: 400 / 1000 records');
 
     // 宿主尚未登记新键（原样返回 key）时自动回退到网格内置中文模板。
     const passthrough = (key: string) => key;
     expect(
       formatGridMessage(passthrough, 'base.grid.copy.progress', { loaded: 400, total: 1000 })
-    ).toBe('正在准备复制内容：400 / 1000 行');
+    ).toBe('正在准备复制内容：400 / 1000 条');
 
     // 后端直接返回的自然语言错误原样保留。
     expect(resolveGridText(defaultGridMessageTranslate, '行版本已变化，请重新读取。')).toBe(

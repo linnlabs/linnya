@@ -36,6 +36,7 @@ const props = withDefaults(
     value: JsonValue | undefined;
     presentationText?: string;
     readonly?: boolean;
+    canChooseImage?: boolean;
     /** 为 true 时（如记录详情）多选与关系标签完整折行展示，不再截断成 +N。 */
     wrapChips?: boolean;
     resolveAssetUrl?: (assetId: string) => string | null;
@@ -334,7 +335,7 @@ function onUrlClick(event: MouseEvent): void {
       </span>
     </template>
     <span
-      v-else-if="!readonly"
+      v-else-if="!readonly && canChooseImage"
       class="base-grid__image-empty-trigger"
       data-image-add-trigger="true"
     >

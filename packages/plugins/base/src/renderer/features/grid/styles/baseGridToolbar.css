@@ -225,7 +225,6 @@
   min-width: 0;
 }
 
-.base-grid-toolbar__filter-compound,
 .base-grid-toolbar__filter-range {
   display: flex;
   align-items: center;
@@ -243,11 +242,6 @@
   align-items: center;
   gap: var(--space-1);
   flex: 1 1 0;
-  min-width: 0;
-}
-
-.base-grid-toolbar__filter-kind {
-  flex: 0 0 92px;
   min-width: 0;
 }
 

@@ -182,7 +182,7 @@ describe('BaseGrid 批量设值与单步撤销', () => {
     expect(taskOk).toBe(false);
     await nextTick();
     const taskErrText = document.querySelector('[data-batch-edit-error="true"]')?.textContent ?? '';
-    expect(taskErrText).toContain('任务操作');
+    expect(taskErrText).toContain('不能批量修改任务状态');
   });
 
   it('勾选超过 500 行时在弹窗中明示分批并按 500 行分批调用 setColumnValues，且支持整步撤销', async () => {

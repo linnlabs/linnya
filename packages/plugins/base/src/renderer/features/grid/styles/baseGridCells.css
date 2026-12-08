@@ -645,17 +645,6 @@
   border-top: var(--border-width-hairline) solid var(--color-border-light);
 }
 
-.base-grid__image-id-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-}
-
-.base-grid__image-id-input {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
 .base-grid__popover-error {
   margin: 0;
   color: var(--color-error-text);

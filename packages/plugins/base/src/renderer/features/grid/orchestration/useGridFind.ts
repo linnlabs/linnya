@@ -240,6 +240,7 @@ export function useGridFind(options: GridFindOptions) {
   }
 
   function openFind(): void {
+    if (unavailable.value) return;
     open.value = true;
     focusNonce.value += 1;
     if (queryText.value.trim()) void runSearch();

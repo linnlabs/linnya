@@ -49,9 +49,6 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
           : tGrid('base.grid.conflict.titleUpdated')
       }}
     </div>
-    <div v-if="conflict.message" class="base-grid__conflict-message" data-conflict-message="true">
-      {{ conflict.message }}
-    </div>
     <div v-if="!conflict.rowMissing" class="base-grid__conflict-row">
       <span class="base-grid__conflict-label">{{ tGrid('base.grid.conflict.latestLabel') }}</span>
       <span class="base-grid__conflict-value" data-conflict-latest="true">

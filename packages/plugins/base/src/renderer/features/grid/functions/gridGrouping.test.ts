@@ -68,7 +68,7 @@ describe('gridGrouping', () => {
       statusCategory: 'doing',
     });
     expect(formatGroupHeaderPresentation(null, statusCol)).toEqual({
-      label: '空值',
+      label: '未设置',
       isEmpty: true,
     });
     expect(
@@ -112,7 +112,7 @@ describe('gridGrouping', () => {
     expect(
       formatGroupHeaderPresentation(built.sections[3].key, relCol, undefined, built.sections[3].label)
     ).toEqual({
-      label: '空值',
+      label: '未设置',
       isEmpty: true,
     });
   });

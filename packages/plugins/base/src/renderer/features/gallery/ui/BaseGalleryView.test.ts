@@ -644,8 +644,8 @@ describe('BaseGalleryView', () => {
       const items = Array.from(menuPanel.querySelectorAll<HTMLElement>('[role="menuitem"]'));
       expect(items.map(el => el.textContent?.trim())).toEqual([
         '打开详情',
-        '复制一行',
-        '在下方新增',
+        '复制记录',
+        '在下方新建记录',
         '移入回收站',
       ]);
       expect(items[items.length - 1]!.classList.contains('is-danger')).toBe(true);

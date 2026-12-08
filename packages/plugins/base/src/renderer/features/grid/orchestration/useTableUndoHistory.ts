@@ -289,13 +289,10 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       });
       if (!receipt.ok) {
         if (receipt.code === 'undo_conflict') {
-          const message = receipt.message.trim()
-            ? resolveGridText(translate, receipt.message)
-            : formatGridMessage(translate, 'base.grid.column.undoConflictFallback');
           return {
             appliedCount: 0,
             skippedCount: 0,
-            errorMessage: message,
+            errorMessage: formatGridMessage(translate, 'base.grid.column.undoConflictFallback'),
             discardOnFailure: true,
           };
         }

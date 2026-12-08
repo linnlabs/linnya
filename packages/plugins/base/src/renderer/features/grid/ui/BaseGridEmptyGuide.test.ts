@@ -39,7 +39,7 @@ describe('BaseGrid 空表引导', () => {
     while (cleanups.length > 0) cleanups.pop()?.();
   });
 
-  it('0 行空表在表头下方显示添加一行、从剪贴板粘贴表格、导入 CSV 三个引导操作，不遮挡表头', async () => {
+  it('0 行空表在表头下方显示新建记录、从剪贴板粘贴表格、导入 CSV 三个引导操作，不遮挡表头', async () => {
     cleanups.push(stubViewportGeometry());
 
     const fixture = createDevGridFixture({ rows: 0, columns: 2, delayMs: 0 });
@@ -129,7 +129,7 @@ describe('BaseGrid 空表引导', () => {
     });
   });
 
-  it('点击空表引导「添加一行」可直接新建首行并退出空态', async () => {
+  it('点击空表引导「新建记录」可直接新建首行并退出空态', async () => {
     cleanups.push(stubViewportGeometry());
 
     const fixture = createDevGridFixture({ rows: 0, columns: 2, delayMs: 0 });

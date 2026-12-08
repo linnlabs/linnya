@@ -40,7 +40,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   commitValue: [value: JsonValue, reason: GridEditCommitReason];
-  cancel: [];
 }>();
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
@@ -54,7 +53,6 @@ const imageLibraryLoading = ref(false);
 const hasAnyProjectImages = ref(false);
 const imagePicking = ref(false);
 const isDragOver = shallowRef(false);
-const manualAssetIdDraft = ref('');
 const previewImage = shallowRef<{
   readonly src: string;
   readonly alt: string;
@@ -187,23 +185,6 @@ async function handlePickLocalImages(): Promise<void> {
   }
 }
 
-function handleAddManualAssetId(): void {
-  const trimmed = manualAssetIdDraft.value.trim();
-  if (!trimmed) return;
-  manualAssetIdDraft.value = '';
-  appendAndCommitAssets([trimmed]);
-}
-
-function onManualAssetKeydown(event: KeyboardEvent): void {
-  if (event.isComposing) return;
-  if (event.key === 'Enter') {
-    event.preventDefault();
-    handleAddManualAssetId();
-  } else if (event.key === 'Escape') {
-    event.preventDefault();
-    emit('cancel');
-  }
-}
 const hasCellImages = computed(() => Boolean(parsedAssets.value && parsedAssets.value.assetIds.length > 0));
 const showImageLibrarySection = computed(
   () =>
@@ -357,34 +338,6 @@ const showCellEmptyState = computed(() => !hasCellImages.value && !showLibraryNo
           </button>
         </div>
       </div>
-    </div>
-
-    <div
-      v-if="!table.pickImageAssets && !table.listProjectImageAssets"
-      class="base-grid__image-id-row"
-      data-image-manual-add="true"
-    >
-      <div class="base-grid__image-id-input">
-        <CustomTextInput
-          size="compact"
-          :model-value="manualAssetIdDraft"
-          :placeholder="tGrid('base.grid.image.assetIdPlaceholder')"
-          :disabled="session.submitting"
-          data-image-asset-input="true"
-          @update:model-value="manualAssetIdDraft = $event"
-          @keydown="onManualAssetKeydown"
-        />
-      </div>
-      <BaseButton
-        variant="secondary"
-        size="sm"
-        :disabled="session.submitting || !manualAssetIdDraft.trim()"
-        data-image-asset-confirm="true"
-        @click="handleAddManualAssetId"
-      >
-        <template #icon><AddIcon /></template>
-        {{ tGrid('base.grid.image.addConfirm') }}
-      </BaseButton>
     </div>
 
     <ImagePreviewModal

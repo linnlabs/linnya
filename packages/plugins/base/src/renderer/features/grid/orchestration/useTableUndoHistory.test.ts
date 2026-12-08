@@ -461,7 +461,7 @@ describe('useTableUndoHistory', () => {
       const undoConflict = await history.undo();
       expect(undoConflict.appliedCount).toBe(0);
       expect(undoConflict.skippedCount).toBe(2);
-      expect(undoConflict.notice).toContain('整批 2 行未恢复');
+      expect(undoConflict.notice).toContain('2 条记录均未恢复');
       expect(singleRestoreCalls).toBe(0);
       const idsAfterConflict = await readAllRowIds();
       expect(idsAfterConflict).toContain(r0.rowId);

@@ -12,7 +12,7 @@ export const VIEW_TABS_MESSAGES_ZH = {
   'base.viewTabs.duplicate': '复制',
   'base.viewTabs.delete': '删除',
   'base.viewTabs.deleteConfirmTitle': '删除视图',
-  'base.viewTabs.deleteConfirmMessage': '删除视图“{name}”后无法撤回，表内记录不会被删除。',
+  'base.viewTabs.deleteConfirmMessage': '删除视图“{name}”后无法撤销，表内记录会保留。',
   'base.viewTabs.deleteConfirmButton': '删除视图',
   'base.viewTabs.cancel': '取消',
   'base.viewTabs.addAria': '新建视图',
@@ -32,7 +32,7 @@ export const VIEW_TABS_MESSAGES_EN: Readonly<Record<ViewTabsMessageKey, string>>
   'base.viewTabs.delete': 'Delete',
   'base.viewTabs.deleteConfirmTitle': 'Delete view',
   'base.viewTabs.deleteConfirmMessage':
-    'Deleting view "{name}" cannot be undone. Records in the table will not be deleted.',
+    'Deleting view “{name}” can’t be undone. Records in the table will be kept.',
   'base.viewTabs.deleteConfirmButton': 'Delete view',
   'base.viewTabs.cancel': 'Cancel',
   'base.viewTabs.addAria': 'New view',

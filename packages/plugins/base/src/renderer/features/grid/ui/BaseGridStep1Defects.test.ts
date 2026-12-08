@@ -133,7 +133,7 @@ describe('Step 1 legacy defects verification', () => {
         expect(fixture.writes.some(w => w.rowId === 'r0' && w.columnId === 'c1' && w.value === true)).toBe(true);
       });
 
-      // 点击网格空图片格的“添加图片”入口直接弹出图片编辑器并可从图库添加
+      // 点击网格空图片格的“选择图片”入口直接弹出图片编辑器并可从图库添加
       await vi.waitFor(() => {
         expect(
           host.querySelector('[data-row-index="0"][data-column-id="c2"] [data-image-add-trigger="true"]')
@@ -168,6 +168,7 @@ describe('Step 1 legacy defects verification', () => {
       containerId: 'tbl_img',
       columnIds: columns.map(c => c.id),
       resolveAssetUrl: id => `data:image/svg+xml,<svg id="${id}"/>`,
+      pickImageAssets: async () => ['img_from_detail'],
     };
     const detailApp = createApp({
       render: () =>
@@ -190,15 +191,9 @@ describe('Step 1 legacy defects verification', () => {
       });
       detailHost.querySelector<HTMLElement>('[data-detail-value-trigger="c2"]')?.click();
       await vi.waitFor(() => {
-        expect(document.querySelector('[data-editor-type="image"] [data-image-asset-input="true"]')).not.toBeNull();
+        expect(document.querySelector('[data-editor-type="image"] [data-image-pick="true"]')).not.toBeNull();
       });
-      const assetEl = document.querySelector<HTMLElement>('[data-image-asset-input="true"]')!;
-      const input =
-        assetEl instanceof HTMLInputElement ? assetEl : assetEl.querySelector<HTMLInputElement>('input')!;
-      input.value = 'img_from_detail';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      await nextTick();
-      document.querySelector<HTMLButtonElement>('[data-image-asset-confirm="true"]')?.click();
+      document.querySelector<HTMLButtonElement>('[data-image-pick="true"]')?.click();
       await vi.waitFor(() => {
         expect(fixture.writes).toContainEqual({
           rowId: 'r1',

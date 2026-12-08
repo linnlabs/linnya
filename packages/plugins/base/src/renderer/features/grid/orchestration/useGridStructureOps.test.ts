@@ -255,7 +255,7 @@ describe('useGridStructureOps', () => {
     h.calls.nextRestoreFailure = { code: 'version_conflict', message: '版本冲突' };
     expect(await h.ops.restoreLastDeletedRows()).toBe(0);
     expect(h.ops.pendingRowRestore.value).toBeNull();
-    expect(h.ops.noticeMessage.value).toContain('整批 2 行未恢复');
+    expect(h.ops.noticeMessage.value).toContain('2 条记录均未恢复');
 
     // 未排序时只发一次原子 moveRows 把 [r0, r1] 移到 r2 之后，绝不前端循环调用 moveRow。
     expect(await h.ops.reorderRowsByIndices(0, 2, 'after')).toBe(true);
@@ -355,11 +355,11 @@ describe('useGridStructureOps', () => {
 
     expect(await ops.deleteSelectedRows()).toBe(0);
     expect(singleDeleteCalled).toBe(0);
-    expect(ops.noticeMessage.value).toContain('原子批量删除');
+    expect(ops.noticeMessage.value).toContain('不能一次将多条记录移入回收站');
 
     expect(await ops.reorderRowsByIndices(0, 2, 'after')).toBe(false);
     expect(singleMoveCalled).toBe(0);
-    expect(ops.noticeMessage.value).toContain('原子批量拖动');
+    expect(ops.noticeMessage.value).toContain('不能一次拖动多条记录');
     scope.stop();
   });
 });

@@ -424,7 +424,7 @@ describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
     expect(deleteNotice).not.toBeNull();
     expect(deleteNotice!.textContent).toContain('已将 1 条记录移入回收站');
 
-    // 点击底部浮层“撤回”恢复已删记录，浮层随之收起
+    // 点击底部浮层“撤销”恢复已删记录，浮层随之收起
     const restoreBtn = deleteNotice!.querySelector<HTMLButtonElement>('[data-grid-notice-action="delete-rows"]');
     expect(restoreBtn).not.toBeNull();
     restoreBtn!.click();
@@ -489,7 +489,7 @@ describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
     expect(colDeleteNotice).not.toBeNull();
     expect(colDeleteNotice!.textContent).toContain('已删除列“备注”');
 
-    // 点击浮层“撤回”恢复列
+    // 点击浮层“撤销”恢复列
     colDeleteNotice!.querySelector<HTMLButtonElement>('[data-grid-notice-action="delete-column"]')!.click();
     await flushUi();
     expect(harness.columnsRef.value.map(c => c.id)).toEqual(['c_title', 'c_words', 'c_note']);
@@ -522,7 +522,7 @@ describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
     toolbarUndoBtn.click();
     await flushUi();
     expect(host.querySelector('[data-grid-status-error="true"]')?.textContent).toContain(
-      '其他配置已引用副本列'
+      '无法撤销这次更改'
     );
 
     // 5. 继续按键盘 Ctrl+Z 撤销前一步重命名，验证撤销栈未卡死

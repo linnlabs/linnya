@@ -83,7 +83,7 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
     };
   }
 
-  it('普通表：点击行首 ⋮⋮ 手柄打开菜单并支持打开详情、复制一行（并定位到副本）、在下方新增与移入回收站', async () => {
+  it('普通表：点击行首 ⋮⋮ 手柄打开菜单并支持打开详情、复制记录（并定位到副本）、在下方新建记录与移入回收站', async () => {
     const ctx = await mountGrid();
     try {
       // 不再渲染行尾「⋮」单元格
@@ -104,7 +104,7 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
       await flushUi();
       expect(ctx.openedDetails).toEqual(['r1']);
 
-      // 2. 点击 r1 行首手柄 -> 复制一行 -> 调用 duplicateRow 并定位选中副本（索引 2）
+      // 2. 点击 r1 行首手柄 -> 复制记录 -> 调用 duplicateRow 并定位选中副本（索引 2）
       ctx.host
         .querySelector<HTMLButtonElement>('[data-row-action="handle"][data-row-id="r1"]')
         ?.click();
@@ -122,7 +122,7 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
       expect(ctx.getHandle().getActiveRowIndex()).toBe(2);
       expect(ctx.getHandle().getSelectionState().active?.rowId).toMatch(/^r_dup_/);
 
-      // 3. 在下方新增
+      // 3. 在下方新建记录
       const dupId = ctx.getHandle().getSelectionState().active!.rowId!;
       ctx.host
         .querySelector<HTMLButtonElement>(`[data-row-action="handle"][data-row-id="${dupId}"]`)
@@ -178,7 +178,7 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
       );
       expect(handleBtn0).not.toBeNull();
 
-      // 右键行 r0 弹出菜单并执行复制一行
+      // 右键行 r0 弹出菜单并执行复制记录
       const row0 = ctx.host.querySelector<HTMLElement>('.base-grid__row[data-row-id="r0"]')!;
       row0.dispatchEvent(
         new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 80 })
@@ -308,7 +308,7 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
       app.mount(host);
       await flushUi();
 
-      // 1. 鼠标点击底部「新增一行」：新行按排序落到对应位置且首格被选中并聚焦
+      // 1. 鼠标点击底部「新建记录」：新行按排序落到对应位置且首格被选中并聚焦
       const addRowBtn = host.querySelector<HTMLButtonElement>('[data-grid-add-row="true"]')!;
       expect(addRowBtn).not.toBeNull();
       addRowBtn.click();

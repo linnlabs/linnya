@@ -241,7 +241,7 @@ describe('useBoardRuntime', () => {
       targetLaneKeyId: doingKeyId,
     });
     expect(conflictOk).toBe(false);
-    expect(runtime.notice.value).toContain('行版本已变为 9');
+    expect(runtime.notice.value).toContain('记录在移动前已被修改，卡片已回到原分组');
     expect(runtime.lanes.value[2].count).toBe(1);
     expect(runtime.lanes.value[1].count).toBe(0);
 

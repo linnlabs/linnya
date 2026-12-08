@@ -910,7 +910,7 @@ describe('BaseBoardView', () => {
     }
   });
 
-  it('卡片菜单与右键菜单在文案、顺序与分组上与表格/画廊对齐，「在下方新增」带上当前泳道分组值且支持 Esc 关闭', async () => {
+  it('卡片菜单与右键菜单在文案、顺序与分组上与表格/画廊对齐，「在下方新建记录」带上当前泳道分组值且支持 Esc 关闭', async () => {
     const addRowSpy = vi.fn(async () => ({
       ok: true as const,
       result: { rowId: 'r_inserted', version: 1 },
@@ -989,12 +989,12 @@ describe('BaseBoardView', () => {
       const labels = Array.from(menuPanel.querySelectorAll<HTMLElement>('[role="menuitem"]')).map(
         el => el.textContent?.trim()
       );
-      expect(labels.slice(0, 3)).toEqual(['打开详情', '复制一行', '在下方新增']);
+      expect(labels.slice(0, 3)).toEqual(['打开详情', '复制记录', '在下方新建记录']);
       expect(labels[labels.length - 1]).toBe('移入回收站');
 
-      // 2. 点击「在下方新增」携带当前泳道 st_doing 的分组值
+      // 2. 点击「在下方新建记录」携带当前泳道 st_doing 的分组值
       const insertBtn = Array.from(menuPanel.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
-        el => el.textContent?.trim() === '在下方新增'
+        el => el.textContent?.trim() === '在下方新建记录'
       )!;
       insertBtn.click();
       await vi.waitFor(() => {
