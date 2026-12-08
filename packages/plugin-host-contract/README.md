@@ -199,7 +199,9 @@ Composer 的页面命令端口只开放引用增删和 `focusComposerInput()`。
 
 `renderer/pluginRuntime` 只读查询插件 `enabled` / `disabled` / `missing` 并订阅变化；App 从既有 enabledPluginsStore 和文档类型 registry 投影，不向插件暴露 store。变化携带卸载前后相关 nodeType，引用消费者只失效相关身份与派生预览；调用方关闭时取消订阅。编译期解析复用 Renderer catalog 的 `@plugin/renderer/*` facade 目录，artifact 仍须同时登记 Host provider、external URL 与协议具名导出。
 
-`DocumentHistoryCapability.restore` 的可选第二个参数为 `recordDocumentChange`，由历史面板请求绑定执行者。插件在真正写入新版本的同一个事务内登记一次，带上恢复前后的版本身份。
+`DocumentHistoryCapability.restore` 的可选第二个参数为 `recordDocumentChange`，由历史面板请求绑定执行者。插件在真正写入新版本的同一个事务内登记一次，带上恢复前后的版本身份。文档类型 hook 的 `createDocument` / `writeDocument` 参数也可带它，由文件工具绑定执行者，规则相同。
+
+`DocumentVersionSummary.change` 是插件给的这一版改动概要（新建共几页、改了 / 新增哪几页并删了几页、整体改动），相对提交当时的上一版；没有时界面只显示时间。“谁改的”由 Host 从行动账本按版本身份查出，插件不提供。
 
 `DocumentTypeContribution.historyClientSessionId(documentId)` 可在打开历史面板时提供当前文档编辑会话身份。Host 固定该身份并在用户确认恢复时通过通用 `clientSessionId` 字段透传；插件自己拥有会话注册及撤销栈，Core 不解释其格式。未提供回调或返回 null 时省略身份。
 

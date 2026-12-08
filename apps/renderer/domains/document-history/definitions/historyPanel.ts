@@ -3,13 +3,13 @@ import type {
   DocumentHistoryListResponse,
   DocumentHistoryRestoreResponse,
   DocumentVersionRestoreRequest,
-  DocumentVersionSummary,
+  DocumentHistoryEntry,
 } from '@app/schemas';
 
 export interface HistoryPanelState {
   readonly phase: 'loading' | 'ready' | 'restoring' | 'closed';
-  readonly recent: readonly DocumentVersionSummary[];
-  readonly earlier: readonly DocumentVersionSummary[];
+  readonly recent: readonly DocumentHistoryEntry[];
+  readonly earlier: readonly DocumentHistoryEntry[];
   readonly selectedId: string | null;
   readonly error: DocumentHistoryFailureCode | null;
   readonly restored: boolean;

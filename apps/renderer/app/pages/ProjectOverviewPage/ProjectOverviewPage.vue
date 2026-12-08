@@ -32,19 +32,12 @@
 import { computed, onBeforeUnmount, ref, toRef, watch } from 'vue';
 import { useLocalization } from '@app/localization';
 import { DocumentIcon } from '@linnya/renderer-ui/icons';
-import { useApplicationSurface, useConversationAgentChoices, useDocumentTypes } from '@/app/plugins/composables';
-import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
-import {
-  resolveConversationAgentChoiceTextPresentation,
-  resolveDocumentTypeTextPresentation,
-} from '@/app/plugins/functions/pluginContributionPresentation';
-import { listRetiredConversationAgentNames } from '@/domains/conversation/features/agent-choice';
-import { useConversationLocalization } from '@/domains/conversation/ui/useConversationLocalization';
+import { useApplicationSurface, useDocumentTypes } from '@/app/plugins/composables';
+import { useActorDisplayNames } from '@/app/workflows/actor-names/useActorDisplayNames';
+import { resolveDocumentTypeTextPresentation } from '@/app/plugins/functions/pluginContributionPresentation';
 import ProjectOverviewView from '@/domains/workspace/features/project-overview/ui/ProjectOverviewView.vue';
-import { resolveProjectOverviewAgentName } from '@/domains/workspace/features/project-overview/functions/projectOverviewPresentation';
 import { useProjectKnowledgeBaseModalStore } from '@/domains/workspace/features/project-overview/store/projectKnowledgeBaseModalStore';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store';
-import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import ReadonlyDocumentPreview from '@/app/workflows/document-preview/ui/ReadonlyDocumentPreview.vue';
 import { useProjectOverviewConversations } from './orchestration/useProjectOverviewConversations';
@@ -66,18 +59,15 @@ const knowledgeBaseAvailable = computed(() => Boolean(knowledgeSurface.value?.co
 const navigation = getWorkspaceNavigationPort();
 const openDocument = useProjectOverviewDocumentNavigation();
 const documentTypes = useDocumentTypes();
-const agentChoices = useConversationAgentChoices();
+const actorNames = useActorDisplayNames();
 const {
   actions: conversationActions,
   runningConversationIds,
   conversationHistoryKey,
 } = useProjectOverviewConversations(toRef(props, 'projectId'));
-const pluginsStore = useEnabledPluginsStore();
 const { t } = useLocalization();
-const { workspaceMessage } = useWorkspaceLocalization();
-const { conversationMessage } = useConversationLocalization();
 
-// 文档类型和插件名从插件注册表查；注册表变化（插件启停）时整体重算。
+// 文档类型从插件注册表查，Agent 与插件名见 useActorDisplayNames；注册表变化（插件启停）时整体重算。
 const presentation = computed<ProjectOverviewPresentation>(() => {
   const byNodeType = new Map<string, ProjectOverviewDocumentTypePresentation>(
     documentTypes.value.map(documentType => [documentType.nodeType, {
@@ -86,20 +76,11 @@ const presentation = computed<ProjectOverviewPresentation>(() => {
       iconClass: documentType.iconClass,
     }]),
   );
-  const pluginNames = new Map(pluginsStore.states.map(state => [state.meta.id, state.meta.name]));
-  // 已删除定义的旧 Agent 仍出现在历史对话与改动来源里，用可读的“已退役”名称代替注册表 ID。
-  const agentNames = new Map<string, string>([
-    ...listRetiredConversationAgentNames(conversationMessage),
-    ...agentChoices.value.map(choice => [
-      choice.agentId,
-      resolveConversationAgentChoiceTextPresentation(choice, t).pillText,
-    ] as const),
-  ]);
+  const names = actorNames.value;
   return {
     documentType: nodeType => byNodeType.get(nodeType) ?? { label: nodeType, iconComponent: DocumentIcon, iconClass: '' },
-    pluginName: pluginId => pluginNames.get(pluginId) ?? null,
-    // 默认 Agent 不进选择器，名字由项目概览统一给出（Linnya Agent）。
-    agentName: agentId => resolveProjectOverviewAgentName(agentId, agentNames, workspaceMessage),
+    pluginName: names.pluginName,
+    agentName: names.agentName,
   };
 });
 

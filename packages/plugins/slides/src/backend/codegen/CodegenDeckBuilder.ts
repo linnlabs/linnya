@@ -118,6 +118,7 @@ export class CodegenDeckBuilder {
           deckSource: source,
           ...(input.authorId ? { authorId: input.authorId } : {}),
           origin: 'codegen',
+          ...(input.recordDocumentChange ? { recordDocumentChange: input.recordDocumentChange } : {}),
         });
       } catch {
         failBuild(
@@ -354,6 +355,7 @@ export class CodegenDeckBuilder {
         origin: input.origin ?? 'codegen',
         ...(input.expectedDraftState ? { expectedDraftState: input.expectedDraftState } : {}),
         ...(input.manualEditReceipt ? { manualEditReceipt: input.manualEditReceipt } : {}),
+        ...(input.recordDocumentChange ? { recordDocumentChange: input.recordDocumentChange } : {}),
       });
     } catch (error) {
       if (
@@ -395,6 +397,7 @@ export class CodegenDeckBuilder {
         ...(inheritContext ? { revisionContext: 'inherit_base' as const } : {}),
         ...(input.expectedDraftState ? { expectedDraftState: input.expectedDraftState } : {}),
         ...(input.manualEditReceipt ? { manualEditReceipt: input.manualEditReceipt } : {}),
+        ...(input.recordDocumentChange ? { recordDocumentChange: input.recordDocumentChange } : {}),
       });
       return {
         versionId: version.revisionId,

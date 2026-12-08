@@ -43,15 +43,14 @@
             :disabled="state.phase === 'restoring'"
             @click="controller.select(version.versionId)"
           >
-            <span>{{ formatTime(version.createdAt) }}</span
-            ><small v-if="version.isCurrent">{{ message('history.current') }}</small>
-            <small v-if="version.restoredFrom">
-              {{
-                message('history.restoredFrom', {
-                  time: formatTime(version.restoredFrom.createdAt),
-                })
-              }}
-            </small>
+            <span class="document-history-version-time">
+              <span>{{ formatTime(version.createdAt) }}</span>
+              <small v-if="version.isCurrent">{{ message('history.current') }}</small>
+            </span>
+            <span v-if="describe(version).summary" class="document-history-version-summary">
+              {{ describe(version).summary }}
+            </span>
+            <small v-if="describe(version).conversation">{{ describe(version).conversation }}</small>
           </button>
           <details v-if="state.earlier.length">
             <summary>{{ message('history.earlier') }}</summary>
@@ -64,14 +63,11 @@
               :disabled="state.phase === 'restoring'"
               @click="controller.select(version.versionId)"
             >
-              {{ formatTime(version.createdAt) }}
-              <small v-if="version.restoredFrom">
-                {{
-                  message('history.restoredFrom', {
-                    time: formatTime(version.restoredFrom.createdAt),
-                  })
-                }}
-              </small>
+              <span>{{ formatTime(version.createdAt) }}</span>
+              <span v-if="describe(version).summary" class="document-history-version-summary">
+                {{ describe(version).summary }}
+              </span>
+              <small v-if="describe(version).conversation">{{ describe(version).conversation }}</small>
             </button>
           </details>
           <p v-if="!state.recent.length">{{ message('history.empty') }}</p>
@@ -124,6 +120,8 @@ import { createHistoryPanelState } from '../store/historyPanelState';
 import { createHistoryPanelController } from '../orchestration/createHistoryPanelController';
 import { historyPanelIpc } from '../infrastructure/historyPanelIpc';
 import { useHistoryMessages } from '../locales/historyMessages';
+import { describeDocumentVersion } from '../functions/describeDocumentVersion';
+import type { DocumentHistoryEntry, DocumentVersionAuthor } from '@app/schemas';
 
 const props = withDefaults(defineProps<{
   /** 默认显示；宿主用 useModalPresence 挂载时传入，关闭时先变为 false 播放离场，after-leave 后再卸载。 */
@@ -131,6 +129,8 @@ const props = withDefaults(defineProps<{
   documentId: string;
   previewComponent: Component;
   clientSessionId?: string;
+  /** 用户以外执行者的显示名（Agent、子任务、命令行调用方、插件）；名字来自插件与 Agent 注册表，由宿主给出。 */
+  nameAuthor: (author: DocumentVersionAuthor) => string;
 }>(), { isVisible: true });
 const emit = defineEmits<{ close: []; 'after-leave': [] }>();
 const { message, locale } = useHistoryMessages();
@@ -159,6 +159,17 @@ const formatTime = (timestamp: number) =>
   new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'medium' }).format(
     timestamp
   );
+// 恢复来源写到分钟，放得进“你 · 恢复自 …”一行。
+const formatSourceTime = (timestamp: number) =>
+  new Intl.DateTimeFormat(locale.value, {
+    month: locale.value.toLowerCase().startsWith('zh') ? 'long' : 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(timestamp);
+const describe = (entry: DocumentHistoryEntry) =>
+  describeDocumentVersion({ entry, nameAuthor: props.nameAuthor, message, formatSourceTime });
 function confirmRestore() {
   confirming.value = false;
   void controller.restore();

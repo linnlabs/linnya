@@ -325,6 +325,7 @@
       :document-id="historyPanelShown.documentId"
       :preview-component="historyPanelShown.previewComponent"
       :client-session-id="historyPanelShown.clientSessionId"
+      :name-author="documentVersionAuthorName"
       @close="closeDocumentHistory"
       @after-leave="onHistoryPanelAfterLeave"
     />
@@ -414,6 +415,7 @@ import { useConversationLocalization } from '@/domains/conversation/ui/useConver
 import { computeHeaderPaneGeometry } from '@/app/layout/functions/headerPaneGeometry';
 import { revealSidebarConversationHistory } from '@/app/layout/orchestration/revealSidebarConversationHistory';
 import { useDocumentHistoryPanel } from '@/app/layout/composables/useDocumentHistoryPanel';
+import { useDocumentVersionAuthorName } from '@/app/workflows/actor-names/useActorDisplayNames';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 import { projectConversationHeaderBreadcrumbSegments } from '@/domains/conversation/functions/conversationTitlePresentation';
 import { startDraftConversation } from '@/domains/conversation/services/orchestration/startDraftConversation';
@@ -465,6 +467,8 @@ const {
   onOpen: () => { showDocMenu.value = false; },
 });
 const { message: historyMessage } = useHistoryMessages();
+// 历史里“谁改的”与项目概览的来源列用同一套 Agent、插件名。
+const documentVersionAuthorName = useDocumentVersionAuthorName();
 // 历史与反向链接面板关闭后保留到离场动画结束再卸载；切换文档时离场的仍是原文档的面板。
 const historyPanelTarget = computed(() => (
   showDocumentHistory.value && activeDocumentId.value && historyPreviewComponent.value

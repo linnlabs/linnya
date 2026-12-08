@@ -156,6 +156,10 @@
     {
       "version": 11,
       "description": "Index current documents by creation time"
+    },
+    {
+      "version": 12,
+      "description": "Record what each revision changed"
     }
   ],
   "ownedFileTypes": [

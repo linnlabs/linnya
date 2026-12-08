@@ -2,6 +2,7 @@ import { DocumentHistoryListRequestSchema, DocumentVersionRestoreRequestSchema }
 import { DocumentHistoryError } from '@plugin/backend/documentHistory';
 import { getDocumentTypeBackendHook } from '@plugin/backend/documentTypeBackendHook';
 import { createDocumentHistoryOperations } from 'src/domains/document-history';
+import { readDocumentVersionAuthors } from 'src/app-hosts/linnya/application/document-version-authors';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
 import { Logger } from 'src/shared/logger';
 import type { DatabaseService } from 'src/electron-main/services/database';
@@ -21,6 +22,8 @@ export function registerDocumentHistoryRequests(databaseService: Pick<DatabaseSe
       return capability;
     },
     reportFailure: error => logger.error('Document history operation failed', error),
+    readVersionAuthors: (documentId, versionIds) =>
+      readDocumentVersionAuthors(databaseService.getDb(), documentId, versionIds),
   });
   registry.handle('document-history:list', request => operations.list(DocumentHistoryListRequestSchema.parse(request).documentId));
   registry.handle('document-history:restore', request => operations.restore(

@@ -8,11 +8,12 @@
  * - enabled 过滤必须在注册表层执行，避免禁用插件后仍能通过通用工具读写该类型内容。
  */
 
-import type { PluginToolContext } from '@linnya/plugin-host-contract/backend/toolRuntime';
 import type {
   DocumentTypeBackendCreateObservationParams,
+  DocumentTypeBackendCreateParams,
   DocumentTypeBackendCreateResult,
   DocumentTypeBackendDatabase,
+  DocumentTypeBackendDuplicateParams,
   DocumentTypeBackendDuplicateResult,
   DocumentTypeBackendEditorReadParams,
   DocumentTypeBackendEditorReadResult,
@@ -24,17 +25,21 @@ import type {
   DocumentTypeBackendReadResult,
   DocumentTypeBackendSystemViewSpec,
   DocumentTypeBackendToolReadData,
+  DocumentTypeBackendToolReadParams,
   DocumentTypeBackendToolReadResult,
   DocumentTypeBackendWriteObservationParams,
   DocumentTypeBackendWriteOperation,
+  DocumentTypeBackendWriteParams,
   DocumentTypeBackendWriteResult,
 } from '@linnya/plugin-host-contract/backend/documentTypeBackendHook';
 
 export type {
   DocumentTypeBackendContentType,
   DocumentTypeBackendCreateObservationParams,
+  DocumentTypeBackendCreateParams,
   DocumentTypeBackendCreateResult,
   DocumentTypeBackendDatabase,
+  DocumentTypeBackendDuplicateParams,
   DocumentTypeBackendDuplicateResult,
   DocumentTypeBackendEditorReadParams,
   DocumentTypeBackendEditorReadResult,
@@ -47,58 +52,18 @@ export type {
   DocumentTypeBackendStatement,
   DocumentTypeBackendSystemViewSpec,
   DocumentTypeBackendToolReadData,
+  DocumentTypeBackendToolReadParams,
   DocumentTypeBackendToolReadResult,
   DocumentTypeBackendTransaction,
   DocumentTypeBackendWriteObservationParams,
   DocumentTypeBackendWriteOperation,
+  DocumentTypeBackendWriteParams,
   DocumentTypeBackendWriteResult,
   DocumentTypeDiagnostic,
   DocumentTypeDiagnosticSeverity,
 } from '@linnya/plugin-host-contract/backend/documentTypeBackendHook';
 
-export interface DocumentTypeBackendCreateParams {
-  readonly context: PluginToolContext;
-  readonly projectId: string;
-  readonly parentId: string | null;
-  readonly name: string;
-  readonly content?: string;
-}
-
-export interface DocumentTypeBackendWriteParams {
-  readonly context: PluginToolContext;
-  readonly projectId: string;
-  readonly documentId: string;
-  readonly documentName: string;
-  readonly content: string;
-  /** edit_file 从当前 VFS 文本投影读到的稳定源版本身份。 */
-  readonly expectedSourceKey?: string;
-}
-
-export interface DocumentTypeBackendDuplicateParams {
-  readonly context: PluginToolContext;
-  readonly sourceDocumentId: string;
-  readonly projectId: string;
-  readonly parentId: string | null;
-  readonly name: string;
-}
-
-export interface DocumentTypeBackendToolReadParams {
-  readonly context: PluginToolContext;
-  /**
-   * 工具原始参数。
-   *
-   * 中文说明：
-   * - 通用读取工具仍只认识文档类型 hook；
-   * - 部分重型文档有参数化读取能力，
-   *   这些参数必须透传给插件 hook，避免 host 为某个插件保留专属分支。
-   */
-  readonly args?: Readonly<Record<string, unknown>>;
-  readonly documentId: string;
-  readonly documentName: string;
-  readonly maxChars: number;
-  readonly offsetChars: number;
-  readonly structureOnly: boolean;
-}
+// 参数类型只在合同包定义一份：Host 曾各复制一份，合同加字段时复制品没跟上，类型上会静默丢掉插件需要的字段。
 
 export interface DocumentTypeBackendHook {
   readonly preview?: import('@linnya/plugin-host-contract/backend/documentPreview').DocumentPreviewCapability;

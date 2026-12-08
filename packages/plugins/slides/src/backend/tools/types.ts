@@ -1,3 +1,4 @@
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import type {
   PresentationInspectionRequest,
   PresentationSourceKind,
@@ -25,6 +26,8 @@ export interface GeneratePresentationOptions {
   readonly parentId?: string;
   readonly authorId?: string;
   readonly conversationId?: string;
+  /** 入口绑定好执行者的账本登记口，随新建事务登记第一个版本。 */
+  readonly recordDocumentChange?: BackendPluginDocumentChangeRecorder;
 }
 
 export interface GeneratePresentationResult {

@@ -257,4 +257,44 @@ describe('Slides history retention transactions', () => {
       expect(db.pragma('foreign_key_check')).toEqual([]);
     } finally { clock.mockRestore(); }
   });
+
+  it('每一版记下改了哪几页，并在同一事务里把版本身份登记给入口', async () => {
+    db.prepare(`INSERT INTO workspace_nodes(id,project_id,type,name,created_at,updated_at)
+      VALUES ('pages','p','presentation','Pages',1,1)`).run();
+    const page = (title: string): DeckSpec['slides'][number] => ({
+      slideNumber: 0,
+      spec: { type: 'structured', elements: [{ type: 'title', content: title, position: { x: 0.5, y: 0.5, w: 9, h: 1 } }] },
+    });
+    const deckOf = (...titles: string[]): DeckSpec => ({
+      title: 'Pages', layout: '16x9',
+      slides: titles.map((title, index) => ({ ...page(title), slideNumber: index + 1 })),
+    });
+    const record = vi.fn();
+    const options = { pptxBuffer: Buffer.from('pptx'), deckSource: 'compose({ title: "Pages", slides: [] });', origin: 'codegen' as const, recordDocumentChange: record };
+    // 提交须在构建作用域里（与真实写入同一条路）。
+    await scope.run('pages', () => documents.createPresentation('pages', deckOf('封面', '背景', '结论'), options));
+    const commit = (deckSpec: DeckSpec) => scope.run('pages', async () => {
+      const current = await documents.getPresentation('pages');
+      if (!current) throw new Error('Expected the presentation');
+      return documents.commitPresentation('pages', deckSpec, {
+        ...options, baseRevisionId: current.currentRevisionId, baseRevision: current.currentRevision,
+      });
+    });
+    // 插入第 2 页、改写结论页；再删掉背景页；最后只改标题。
+    await commit(deckOf('封面', '市场', '背景', '结论（修订）'));
+    await commit(deckOf('封面', '市场', '结论（修订）'));
+    await commit({ ...deckOf('封面', '市场', '结论（修订）'), title: 'Renamed' });
+
+    const rows = history.list('pages');
+    expect(rows.map(row => row.change)).toEqual([
+      { kind: 'document' },
+      { kind: 'pages', changed: [], added: [], removedCount: 1 },
+      { kind: 'pages', changed: [4], added: [2], removedCount: 0 },
+      { kind: 'created', pageCount: 3 },
+    ]);
+    // 新建记 create、之后每次提交记 update；版本引用就是历史列表里的版本身份，Host 据此对上“谁改的”。
+    expect(record.mock.calls.map(([change]) => [change.action, change.afterRef])).toEqual(
+      [...rows].reverse().map((row, index) => [index === 0 ? 'create' : 'update', row.versionId]),
+    );
+  });
 });

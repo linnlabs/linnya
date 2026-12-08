@@ -1,3 +1,4 @@
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import { isDeckLayoutCurrent } from '@plugin/slides/shared/deckSpec';
 import { changeManualLayer } from '../functions/changeManualLayer.js';
 import { moveSlideInDeckSource } from '../functions/moveSlideInDeckSource.js';
@@ -105,12 +106,19 @@ export class PresentationManualEditingRuntime {
     return manualEditHistoryStatus(state);
   }
 
-  submit(command: SlidesManualEditCommand): Promise<SlidesManualEditCommandResult> {
+  /**
+   * recordDocumentChange 随命令一起传进排队的闭包，而不是在进入作用域时再读当前入口：
+   * 同一文稿的命令在 revision scope 里排队，轮到执行时的异步上下文不一定是发起这条命令的请求。
+   */
+  submit(
+    command: SlidesManualEditCommand,
+    recordDocumentChange?: BackendPluginDocumentChangeRecorder,
+  ): Promise<SlidesManualEditCommandResult> {
     this.recordTrace(command, 'request_received');
     const run = async (): Promise<SlidesManualEditCommandResult> => {
       this.recordTrace(command, 'scope_acquired');
       try {
-        return await this.submitInScope(command);
+        return await this.submitInScope(command, recordDocumentChange);
       } catch (error) {
         this.recordTrace(command, 'request_rejected', { outcome: 'infrastructure_failed' });
         throw error;
@@ -120,7 +128,8 @@ export class PresentationManualEditingRuntime {
   }
 
   private async submitInScope(
-    command: SlidesManualEditCommand
+    command: SlidesManualEditCommand,
+    recordDocumentChange: BackendPluginDocumentChangeRecorder | undefined,
   ): Promise<SlidesManualEditCommandResult> {
     const payloadDigest = createManualEditPayloadDigest(command);
     const receipt = await this.deps.presentationRepo.getManualEditReceipt(command.commandId);
@@ -312,6 +321,7 @@ export class PresentationManualEditingRuntime {
         },
         origin: 'edit',
         onProgress: buildPhase => this.recordTrace(command, 'build_progress', { path, buildPhase }),
+        ...(recordDocumentChange ? { recordDocumentChange } : {}),
       };
       this.recordTrace(command, 'semantic_build_started', { path });
       const result =
@@ -321,6 +331,7 @@ export class PresentationManualEditingRuntime {
               versionId: restoreVersion,
               expectedBase: command.expectedBase,
               receipt: { commandId: command.commandId, payloadDigest },
+              ...(recordDocumentChange ? { recordDocumentChange } : {}),
             })
           : projection.kind === 'projected'
             ? await this.deps.builder.commitManualEditFromProjectedDeckSpec({

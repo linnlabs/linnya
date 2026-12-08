@@ -1,12 +1,10 @@
-/* 左右与底部边距由 Modal 负责，这里只留正文上下间距。 */
-.document-history-content {
-  padding: var(--space-6) 0 0;
-}
 .document-history-footer {
   display: flex;
   justify-content: flex-end;
 }
 .document-history-content {
+  /* 左右与底部边距由 Modal 负责，这里只留正文上下间距。 */
+  padding: var(--space-6) 0 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -37,7 +35,8 @@
 .document-history-body {
   flex: 1;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  /* 每版多一行“执行者 · 改了什么”，列宽放到能容下常见的一行说明。 */
+  grid-template-columns: 280px minmax(0, 1fr);
   gap: var(--space-6);
   min-height: 380px;
 }
@@ -67,6 +66,14 @@
 }
 .document-history-version small {
   color: var(--color-text-secondary);
+}
+.document-history-version-time {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.document-history-version-summary {
+  color: var(--color-text-primary);
 }
 .document-history-preview {
   display: flex;

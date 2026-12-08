@@ -7,6 +7,7 @@ import type {
   SlidesSourceSliceTargetInput,
 } from '@plugin/slides/shared';
 import type { PresentationDraftRepositoryPort, PresentationRepositoryPort } from '../persistence';
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import type { PresentationDraftRecord } from '../persistence';
 import type {
   PresentationBuildFailure,
@@ -175,6 +176,7 @@ export interface CodegenPresentationBuilderPort {
     source: string;
     conversationId?: string;
     expectedBase?: CodegenDeckExpectedBase;
+    recordDocumentChange?: BackendPluginDocumentChangeRecorder;
   }): Promise<CodegenDeckBuildResult>;
   buildNewPresentation(input: {
     source: string;
@@ -182,6 +184,7 @@ export interface CodegenPresentationBuilderPort {
     parentId?: string;
     authorId?: string;
     conversationId?: string;
+    recordDocumentChange?: BackendPluginDocumentChangeRecorder;
   }): Promise<CodegenDeckCreateResult>;
 }
 
@@ -194,6 +197,7 @@ export interface CodegenInitialDraftCreatorPort {
     readonly parentId?: string;
     readonly authorId?: string;
     readonly conversationId?: string;
+    readonly recordDocumentChange?: BackendPluginDocumentChangeRecorder;
   }): Promise<{
     readonly shell: CodegenDeckCreateResult;
     readonly draft: PresentationDraftRecord;
@@ -219,4 +223,9 @@ export interface CodegenWriteContext extends CodegenToolContext {
   authorId?: string;
   /** 首次源码无法执行时，用于建立可见 presentation shell 的标题。 */
   requestedTitle?: string;
+  /**
+   * Host 按这次工具调用绑定好执行者的账本登记口，随新建或提交事务登记版本引用。
+   * 编译失败只存草稿、不产生版本，也就不登记，由 Host 的粗账记下这次调用。
+   */
+  recordDocumentChange?: BackendPluginDocumentChangeRecorder;
 }

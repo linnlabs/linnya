@@ -1,3 +1,4 @@
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import { Logger } from '@plugin/backend/workspaceRuntime';
 import { PresentationObjectTransferRuntime } from '../features/presentationManualEditing';
 import type { SlidesInsertedObject, SlidesImportedImage } from '@plugin/slides/shared/authoringEditing';
@@ -406,8 +407,9 @@ export class PptCoordinator {
 
   async submitManualEdit(
     command: SlidesManualEditCommand,
+    recordDocumentChange?: BackendPluginDocumentChangeRecorder,
   ): Promise<SlidesManualEditCommandResult> {
-    return this.codegenRuntime.submitManualEdit(command);
+    return this.codegenRuntime.submitManualEdit(command, recordDocumentChange);
   }
 
   /** 导入模板 */

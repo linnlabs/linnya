@@ -1,4 +1,5 @@
 import type { DeckSpec } from '@plugin/slides/shared';
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import type { ImageSourceResolverPort, SlidesEngineExecutionAdapter } from '@plugin/slides/backend-engine-core';
 import type { SandboxExecutionRequest, SandboxExecutionResult } from '@plugin/backend/sandboxRuntime';
 import type { PresentationCommitOptions, PresentationRepositoryPort } from '../../persistence/index.js';
@@ -12,6 +13,8 @@ export interface CodegenDeckCreateOptions {
   parentId?: string;
   authorId?: string;
   conversationId?: string;
+  /** 入口绑定好执行者的账本登记口，随提交事务登记新建；见 PresentationCreateOptions。 */
+  recordDocumentChange?: BackendPluginDocumentChangeRecorder;
 }
 
 export interface CodegenWorkspacePresentationPort {
@@ -56,6 +59,8 @@ export interface CodegenDeckBuildInput {
   expectedDraftState?: PresentationCommitOptions['expectedDraftState'];
   manualEditReceipt?: PresentationCommitOptions['manualEditReceipt'];
   origin?: 'codegen' | 'edit';
+  /** 入口绑定好执行者的账本登记口，随提交事务登记这一版。 */
+  recordDocumentChange?: PresentationCommitOptions['recordDocumentChange'];
 }
 
 export interface CodegenDeckExpectedBase {

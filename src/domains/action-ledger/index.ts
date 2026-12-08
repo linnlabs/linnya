@@ -12,6 +12,7 @@ export type {
   ActionLedgerRecorder,
   ActionRunActor,
   ActionRunAgents,
+  ActionLedgerVersionActor,
 } from './definitions/actionLedger';
 export { ACTION_LEDGER_MAX_QUERY_LIMIT, RUN_EXTERNAL_SENDER_METADATA_KEY } from './definitions/actionLedger';
 export { resolveToolRunActor, resolveToolWriteActor, type ToolRunIdentity } from './functions/resolveToolRunActor';

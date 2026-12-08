@@ -14,6 +14,7 @@ import {
   type ActionLedgerEntryInput,
   type ActionLedgerGranularity,
   type ActionLedgerRecorder,
+  type ActionLedgerVersionActor,
   type ActionRunActor,
   type ActionRunAgents,
 } from '../../definitions/actionLedger';
@@ -36,6 +37,22 @@ export interface SqliteActionLedger {
   summarizeProjectDocuments(projectId: string, documentIds?: readonly string[]): ActionLedgerDocumentSummary[];
   /** 每个对话在这个项目里改过多少份文档（去重）。只数发生在本项目的记录，文档仍在本项目。 */
   countDocumentsByConversation(projectId: string): ReadonlyMap<string, number>;
+  /**
+   * 一份文档里登记到这些版本引用（`afterRef`）的执行者，按版本引用给出；没有记录的版本不在结果里。
+   * 同一版本有多条时先取细账，再取最后一条：插件在提交事务里登记的细账才说得清是哪一版，
+   * 早期 Host 粗账记的是别的版本号，不能拿来顶替。
+   */
+  readVersionActors(documentId: string, versionRefs: readonly string[]): ReadonlyMap<string, ActionLedgerVersionActor>;
+}
+
+interface VersionActorRow {
+  readonly after_ref: string;
+  readonly actor_kind: string;
+  readonly plugin_id: string | null;
+  readonly conversation_id: string | null;
+  readonly agent_id: string | null;
+  readonly root_agent_id: string | null;
+  readonly external_executor: string | null;
 }
 
 interface SummaryRow {
@@ -234,6 +251,34 @@ export function createSqliteActionLedger(
         GROUP BY entry.conversation_id
       `).all(projectId);
       return new Map(rows.map(row => [row.conversation_id, row.document_count]));
+    },
+
+    readVersionActors(documentId, versionRefs) {
+      if (versionRefs.length === 0) return new Map();
+      const rows = db.prepare<[string, string], VersionActorRow>(`
+        WITH ranked AS (
+          SELECT entry.after_ref, entry.actor_kind,
+            CASE WHEN entry.project_id = node.project_id THEN entry.actor_plugin_id END AS plugin_id,
+            CASE WHEN entry.project_id = node.project_id THEN entry.conversation_id END AS conversation_id,
+            entry.agent_id, entry.root_agent_id, entry.external_executor,
+            ROW_NUMBER() OVER (
+              PARTITION BY entry.after_ref
+              ORDER BY entry.granularity = 'fine' DESC, entry.recorded_at DESC, entry.id DESC
+            ) AS version_rank
+          FROM workspace_nodes node JOIN action_ledger_entries entry ON entry.document_id = node.id
+          WHERE node.id = ? AND entry.after_ref IN (SELECT value FROM json_each(?))
+        )
+        SELECT after_ref, actor_kind, plugin_id, conversation_id, agent_id, root_agent_id, external_executor
+        FROM ranked WHERE version_rank = 1
+      `).all(documentId, JSON.stringify([...new Set(versionRefs)]));
+      return new Map(rows.map(row => [row.after_ref, {
+        actorKind: assertOneOf(row.actor_kind, ACTOR_KINDS, 'actor_kind'),
+        pluginId: row.plugin_id,
+        conversationId: row.conversation_id,
+        agentId: row.agent_id,
+        rootAgentId: row.root_agent_id,
+        externalExecutor: row.external_executor,
+      }]));
     },
   };
 }

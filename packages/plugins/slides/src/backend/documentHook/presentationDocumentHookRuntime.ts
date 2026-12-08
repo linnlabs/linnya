@@ -1,3 +1,4 @@
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import type { SlidesDraftStatus } from '@plugin/slides/shared';
 import type {
   CodegenDiagnostic,
@@ -43,6 +44,7 @@ export interface SlidesDocumentHookRuntime {
     readonly projectId: string;
     readonly parentId?: string;
     readonly title: string;
+    readonly recordDocumentChange?: BackendPluginDocumentChangeRecorder;
   }): Promise<SlidesDocumentHookCreateEmptyOutput>;
   writeSource(
     input: {
@@ -55,6 +57,8 @@ export interface SlidesDocumentHookRuntime {
       readonly projectId: string;
       readonly parentId?: string;
       readonly requestedTitle?: string;
+      /** Host 按这次调用绑定执行者的登记口；随新建或提交事务登记版本引用。 */
+      readonly recordDocumentChange?: BackendPluginDocumentChangeRecorder;
     }
   ): Promise<SlidesDocumentHookWriteOutput>;
   readSource(input: {
