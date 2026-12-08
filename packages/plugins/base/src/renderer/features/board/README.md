@@ -9,5 +9,5 @@
 3. **跨列改值与落位**：
    - 手动排序下跨列拖动优先调用原子接口 `source.operations.moveBoardCard`（携带 `expectedVersion` 与目标 `afterRowId`）一次提交分列值与位置；任一步失败时整张卡回到原列原位并给出明确提示，不再拆分两步提交。
    - 视图存在显式排序或数据源未提供 `moveBoardCard` 时，跨列移动调用 `source.writeCell`；同列手动排序调用 `source.operations.moveRows`，排序生效时禁止同列拖序并说明原因。
-4. **键盘可达性**：方向键在同列卡片及相邻非空列间移动焦点，回车打开记录详情（发出 `openRowDetail(rowId)`），卡片更多菜单与右键菜单提供与表格/画廊对齐的记录动作（「打开详情」「复制一行」「在下方新增」「移入回收站」）及「移到某列」。
-5. **配置事件**：修改分列字段或卡片展示字段时只向上发出 `update:groupColumnId` / `update:cardColumnIds`，不直接写视图持久化存储。
+4. **键盘可达性**：方向键在同列卡片及相邻非空列间移动焦点，回车打开记录详情（发出 `openRowDetail(rowId)`），卡片更多菜单与右键菜单提供与表格/画廊对齐的记录动作（「打开详情」「复制记录」「在下方新建记录」「移入回收站」）及移到其他分组的动作。
+5. **配置事件**：修改「分组依据」或卡片展示字段时只向上发出 `update:groupColumnId` / `update:cardColumnIds`，不直接写视图持久化存储。
