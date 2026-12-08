@@ -241,7 +241,7 @@ describe('gridFilterBuilder', () => {
     expect(formatRelativeDateSummary({ fieldId: 'c_date', period: 'next_days', days: 7 }, dateCol)).toBe(
       '日期 未来 7 天内'
     );
-    expect(formatRelativeDateSummary({ fieldId: 'c_dt', period: 'overdue' }, dtCol)).toBe('时刻 已过期');
+    expect(formatRelativeDateSummary({ fieldId: 'c_dt', period: 'overdue' }, dtCol)).toBe('时刻 已逾期');
 
     let seq = 0;
     const decomposed = decomposeFilterToDrafts(saved, ALL_COLUMNS, () => `r_${++seq}`);

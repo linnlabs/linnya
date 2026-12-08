@@ -1,3 +1,5 @@
+import { duplicateColumnInUseMessage } from '../../../../shared/features/columnManagement/messages';
+
 export type GridTranslateFn = (message: string) => string;
 
 /**
@@ -19,8 +21,8 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.copy.writeFailed': '写入剪贴板失败。',
   'base.grid.batch.emptyClipboard': '剪贴板里没有可粘贴的单元格内容。',
   'base.grid.batch.tooManyRows': '单次最多修改 {maxRows} 条记录，本次有 {rowCount} 条，未保存任何更改。请缩小范围或导入。',
-  'base.grid.batch.rowOutOfBounds': '找不到第 {row} 条记录，当前视图共 {total} 条。',
-  'base.grid.batch.colOutOfBounds': '第 {col} 列超出当前视图可见列数（共 {total} 列）',
+  'base.grid.batch.rowOutOfBounds': '当前视图只有 {total} 条记录，没有第 {row} 条。',
+  'base.grid.batch.colOutOfBounds': '第 {col} 列超出当前视图可见列数（共 {total} 列）。',
   'base.grid.batch.rowUnavailable': '第 {row} 条记录尚未加载，或已离开当前视图。',
   'base.grid.batch.readonlyColumn': '列“{column}”为只读，无法写入',
   'base.grid.batch.invalidCell': '{column}：{reason}',
@@ -91,7 +93,8 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.column.editSave': '保存',
   'base.grid.column.copyName': '{column} 副本',
   'base.grid.column.duplicateUnavailable': '这里不能复制列。',
-  'base.grid.column.undoConflictFallback': '这列已被修改或仍在使用，无法撤销这次更改。',
+  'base.grid.column.duplicateInUse': duplicateColumnInUseMessage,
+  'base.grid.column.undoConflictFallback': '这列后来有过改动，无法撤销先前的更改。',
   'base.grid.column.operationsUnavailable': '这里不能修改列。',
   'base.grid.column.renamePlaceholder': '输入新的列名称',
   'base.grid.column.renameEmpty': '列名称不能为空。',
@@ -175,7 +178,7 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.validation.invalidUrl': '请输入带协议的完整网址（如 https://example.com）',
   'base.grid.validation.invalidCheckbox': '勾选列仅支持是/否或 true/false',
   'base.grid.validation.invalidOption': '未找到匹配的选项“{value}”',
-  'base.grid.validation.structuredPasteUnsupported': '这一列不能粘贴纯文字。',
+  'base.grid.validation.structuredPasteUnsupported': '这一列只能粘贴空白内容来清空单元格。',
   'base.grid.checkbox.yes': '是',
   'base.grid.checkbox.no': '否',
   'base.grid.checkbox.toggleAria': '切换勾选：{column}',
@@ -263,8 +266,8 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.toolbar.columnsShowAll': '全部显示',
   'base.grid.toolbar.columnsPinned': '首列固定',
   'base.grid.toolbar.columnsDragAria': '拖动调整列顺序：{column}',
-  'base.grid.toolbar.rowHeight': '记录高度',
-  'base.grid.toolbar.rowHeightActive': '记录高度：{label}',
+  'base.grid.toolbar.rowHeight': '行高',
+  'base.grid.toolbar.rowHeightActive': '行高：{label}',
   'base.grid.toolbar.rowHeightShort': '低',
   'base.grid.toolbar.rowHeightMedium': '中',
   'base.grid.toolbar.rowHeightTall': '高',
@@ -320,7 +323,7 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.filter.rel.today': '今天',
   'base.grid.filter.rel.this_week': '本周',
   'base.grid.filter.rel.this_month': '本月',
-  'base.grid.filter.rel.overdue': '已过期',
+  'base.grid.filter.rel.overdue': '已逾期',
   'base.grid.filter.rel.next_days': '未来 N 天内',
   'base.grid.filter.rel.past_days': '过去 N 天内',
   'base.grid.filter.rel.next_daysSummary': '未来 {days} 天内',
@@ -378,7 +381,7 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.column.format.textLinesLabel': '显示与编辑行数',
   'base.grid.column.format.textSingleLine': '单行',
   'base.grid.column.format.textMultiLine': '多行',
-  'base.grid.column.format.textLinesHint': '选择单行后，调高记录高度也只显示和输入一行文字。',
+  'base.grid.column.format.textLinesHint': '选择单行后，调高行高也只显示和输入一行文字。',
   'base.grid.batch.editTitle': '批量修改 {count} 条记录',
   'base.grid.batch.editColumnLabel': '选择要修改的列',
   'base.grid.batch.editValueLabel': '设为以下值',
@@ -434,8 +437,8 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.batch.emptyClipboard': 'Clipboard has no cell content to paste.',
   'base.grid.batch.tooManyRows':
     'You can update up to {maxRows} records at once. This update includes {rowCount}, so nothing was saved. Select fewer records or use import.',
-  'base.grid.batch.rowOutOfBounds': 'Record {row} is outside the {total} records in this view.',
-  'base.grid.batch.colOutOfBounds': 'Column {col} exceeds visible column count ({total})',
+  'base.grid.batch.rowOutOfBounds': 'This view contains {total} records. Record {row} is outside that range.',
+  'base.grid.batch.colOutOfBounds': 'This view has {total} visible columns. Column {col} is outside that range.',
   'base.grid.batch.rowUnavailable': 'Record {row} hasn’t loaded or is no longer in this view.',
   'base.grid.batch.readonlyColumn': 'Column “{column}” is read-only',
   'base.grid.batch.invalidCell': '{column}: {reason}',
@@ -517,8 +520,9 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.column.editSave': 'Save',
   'base.grid.column.copyName': 'Copy of {column}',
   'base.grid.column.duplicateUnavailable': 'You can’t duplicate columns here.',
-  'base.grid.column.undoConflictFallback':
-    'This column has changed or is still in use, so the change can’t be undone.',
+  'base.grid.column.duplicateInUse':
+    'Other settings still use the duplicated column. Remove those references first.',
+  'base.grid.column.undoConflictFallback': 'This column has changed since then. Its earlier change can’t be undone.',
   'base.grid.column.operationsUnavailable': 'You can’t change columns here.',
   'base.grid.column.renamePlaceholder': 'Enter new column name',
   'base.grid.column.renameEmpty': 'Column name cannot be empty.',
@@ -604,7 +608,7 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.validation.invalidUrl': 'Enter a full URL with protocol (e.g. https://example.com)',
   'base.grid.validation.invalidCheckbox': 'Checkbox accepts true/false or yes/no',
   'base.grid.validation.invalidOption': 'Unknown option “{value}”',
-  'base.grid.validation.structuredPasteUnsupported': 'You can’t paste plain text into this column.',
+  'base.grid.validation.structuredPasteUnsupported': 'You can only paste blank content here to clear the cell.',
   'base.grid.checkbox.yes': 'Yes',
   'base.grid.checkbox.no': 'No',
   'base.grid.checkbox.toggleAria': 'Toggle checkbox: {column}',
@@ -696,8 +700,8 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.toolbar.columnsShowAll': 'Show all',
   'base.grid.toolbar.columnsPinned': 'Pinned',
   'base.grid.toolbar.columnsDragAria': 'Drag to reorder column: {column}',
-  'base.grid.toolbar.rowHeight': 'Record height',
-  'base.grid.toolbar.rowHeightActive': 'Record height: {label}',
+  'base.grid.toolbar.rowHeight': 'Row height',
+  'base.grid.toolbar.rowHeightActive': 'Row height: {label}',
   'base.grid.toolbar.rowHeightShort': 'Low',
   'base.grid.toolbar.rowHeightMedium': 'Medium',
   'base.grid.toolbar.rowHeightTall': 'High',
@@ -812,7 +816,7 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.column.format.textSingleLine': 'Single line',
   'base.grid.column.format.textMultiLine': 'Multi-line',
   'base.grid.column.format.textLinesHint':
-    'With single line selected, text stays on one line when you view or edit it, even in taller records.',
+    'With single line selected, text stays on one line when you view or edit it, even if you increase the row height.',
   'base.grid.batch.editTitle': 'Edit {count} selected records',
   'base.grid.batch.editColumnLabel': 'Column to update',
   'base.grid.batch.editValueLabel': 'New value',
@@ -927,6 +931,15 @@ export function resolveGridText(
     );
   }
   return interpolateGridMessage(message, params);
+}
+
+export function formatColumnUndoConflict(translate: GridTranslateFn, reason: string): string {
+  return formatGridMessage(
+    translate,
+    reason === duplicateColumnInUseMessage
+      ? 'base.grid.column.duplicateInUse'
+      : 'base.grid.column.undoConflictFallback'
+  );
 }
 
 export function defaultGridMessageTranslate(message: string): string {

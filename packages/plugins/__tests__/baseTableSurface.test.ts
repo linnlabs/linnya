@@ -52,7 +52,7 @@ it('mounts the grid with named columns in the active language and keeps a column
   expect(count).not.toHaveBeenCalled();
   const grid = await render(table.columnIds);
   expect(grid).toContain('Supplier');
-  expect(grid).toContain('Record height: Medium');
+  expect(grid).toContain('Row height: Medium');
   expect(grid).toContain('aria-label="View toolbar"');
   expect(grid).toContain('aria-label="Record number"');
   expect(grid).not.toContain('aria-label="Actions"');

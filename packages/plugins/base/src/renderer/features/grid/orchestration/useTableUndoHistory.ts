@@ -3,6 +3,7 @@ import type { BaseRowWindowSource } from '@plugin/base/shared';
 import { computed, onScopeDispose, shallowRef, watch, type Ref, type ShallowRef } from 'vue';
 import {
   defaultGridMessageTranslate,
+  formatColumnUndoConflict,
   formatGridMessage,
   resolveGridText,
   type GridTranslateFn,
@@ -292,7 +293,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           return {
             appliedCount: 0,
             skippedCount: 0,
-            errorMessage: formatGridMessage(translate, 'base.grid.column.undoConflictFallback'),
+            errorMessage: formatColumnUndoConflict(translate, receipt.message),
             discardOnFailure: true,
           };
         }

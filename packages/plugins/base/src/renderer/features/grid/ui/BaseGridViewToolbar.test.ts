@@ -130,7 +130,7 @@ describe('BaseGridViewToolbar', () => {
         '筛选1',
         '分组',
         '排序',
-        '记录高度',
+        '行高',
         '撤销（⌘Z）',
         '重做（⇧⌘Z）',
         '查找',
@@ -202,7 +202,7 @@ describe('BaseGridViewToolbar', () => {
         '[data-toolbar-row-height="true"] button'
       );
       expect(rowHeightBtn?.querySelector('[data-icon="line-spacing"]')).not.toBeNull();
-      expect(rowHeightBtn?.textContent?.trim()).toBe('记录高度');
+      expect(rowHeightBtn?.textContent?.trim()).toBe('行高');
 
       // 5. 表内查找：打开、输入、显示命中计数、上一个/下一个、关闭。
       host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="find"]')?.click();
@@ -510,7 +510,7 @@ describe('BaseGridViewToolbar', () => {
       });
 
       const row0 = popover?.querySelector<HTMLElement>('[data-filter-row-index="0"]');
-      await openSelectAndChoose(row0?.querySelector('[data-filter-row-op="true"]') ?? null, '已过期');
+      await openSelectAndChoose(row0?.querySelector('[data-filter-row-op="true"]') ?? null, '已逾期');
       expect(row0?.querySelector('[data-filter-relative-days="true"]')).toBeNull();
       expect(filterRef.value).toEqual({
         kind: 'all',
@@ -569,7 +569,7 @@ describe('BaseGridViewToolbar', () => {
       expect(rowHeightBtn!.classList.contains('linnya-toolbar-button')).toBe(true);
       expect(rowHeightBtn!.querySelector('[data-icon="line-spacing"]')).not.toBeNull();
       expect(rowHeightBtn!.querySelector('[data-icon="chevron"]')).toBeNull();
-      expect(rowHeightBtn!.getAttribute('aria-label')).toContain('记录高度');
+      expect(rowHeightBtn!.getAttribute('aria-label')).toContain('行高');
 
       const groupBtn = host.querySelector<HTMLButtonElement>(
         '[data-toolbar-group-menu="true"] button'

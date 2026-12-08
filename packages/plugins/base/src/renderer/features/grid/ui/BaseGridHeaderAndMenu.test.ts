@@ -102,7 +102,7 @@ function createHeaderMenuHarness(opts?: { readonly undoConflict?: boolean }) {
           return {
             ok: false,
             code: 'undo_conflict',
-            message: '其他配置已引用副本列，请先移除引用。',
+            message: '复制出的列仍在其他设置中使用，请先移除对这列的引用。',
           };
         }
         layoutRevision += 1;
@@ -459,7 +459,7 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     expect(await gridRef.value?.undoLastColumnChange()).toBe(false);
     await flushUi();
     const errorLayer = host.querySelector<HTMLElement>('[data-grid-status-error="true"]');
-    expect(errorLayer?.textContent).toContain('无法撤销这次更改');
+    expect(errorLayer?.textContent).toContain('请先移除对这列的引用');
   });
 
   it('supports keyboard-driven right insert, duplicate with same-table source refresh undo, and freeze/unfreeze', async () => {

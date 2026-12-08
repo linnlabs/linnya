@@ -389,7 +389,7 @@ describe('记录详情面板交互', () => {
     });
   });
 
-  it('只有标题列的表：字段区说明下一步并提供“新建字段”，只读来源只给说明', async () => {
+  it('只有标题列的表：字段区说明下一步并提供“新建列”，只读来源只给说明', async () => {
     const titleOnly: readonly BaseGridColumn[] = [{ id: 'c0', label: '名称', type: 'text', width: 180 }];
     const rows: readonly BaseWindowRow[] = [{ rowId: 'r0', version: 1, cells: { c0: '第一条' } }];
 
@@ -402,7 +402,7 @@ describe('记录详情面板交互', () => {
     const empty = a.host.querySelector<HTMLElement>('[data-detail-fields-empty="true"]')!;
     expect(empty).not.toBeNull();
     const addBtn = empty.querySelector<HTMLButtonElement>('[data-detail-add-column="true"]')!;
-    expect(addBtn.textContent).toContain('新建字段');
+    expect(addBtn.textContent).toContain('新建列');
     addBtn.click();
     await nextTick();
     expect(a.addColumnAnchors).toEqual([addBtn]);

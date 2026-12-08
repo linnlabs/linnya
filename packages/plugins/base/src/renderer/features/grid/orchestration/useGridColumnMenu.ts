@@ -15,6 +15,7 @@ import type {
 import { computed, shallowRef, type ComputedRef, type Ref } from 'vue';
 import {
   defaultGridMessageTranslate,
+  formatColumnUndoConflict,
   formatGridMessage,
   resolveGridText,
   type GridTranslateFn,
@@ -988,7 +989,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       if (!receipt.ok) {
         const message =
           receipt.code === 'undo_conflict'
-            ? formatGridMessage(translate, 'base.grid.column.undoConflictFallback')
+            ? formatColumnUndoConflict(translate, receipt.message)
             : resolveGridText(translate, receipt.message);
         notice.value = { isError: true, text: message };
         return false;

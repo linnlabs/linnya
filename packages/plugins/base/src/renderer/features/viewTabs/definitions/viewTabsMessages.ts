@@ -25,7 +25,7 @@ export type ViewTabsMessageKey = keyof typeof VIEW_TABS_MESSAGES_ZH;
 
 export const VIEW_TABS_MESSAGES_EN: Readonly<Record<ViewTabsMessageKey, string>> = {
   'base.viewTabs.aria': 'View tabs',
-  'base.viewTabs.menuAria': 'Actions for "{name}"',
+  'base.viewTabs.menuAria': 'Actions for “{name}”',
   'base.viewTabs.rename': 'Rename',
   'base.viewTabs.renamePlaceholder': 'Enter view name',
   'base.viewTabs.duplicate': 'Duplicate',

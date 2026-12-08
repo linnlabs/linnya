@@ -196,12 +196,12 @@ describe('shortcuts, row height switcher, and record count', () => {
       expect(findInput).not.toBeNull();
       expect(document.activeElement).toBe(findInput);
 
-      // 5. 切换记录高度后，用当前档位的文案和尺寸核对已保存的选择。
+      // 5. 切换行高后，用当前档位的文案和尺寸核对已保存的选择。
       const rowHeightBtn = host.querySelector<HTMLButtonElement>(
         '[data-toolbar-row-height="true"] button'
       );
-      expect(rowHeightBtn?.textContent?.trim()).toBe('记录高度');
-      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('记录高度：低');
+      expect(rowHeightBtn?.textContent?.trim()).toBe('行高');
+      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('行高：低');
       rowHeightBtn?.click();
       await nextTick();
       const menuId = rowHeightBtn?.getAttribute('aria-controls');
@@ -214,8 +214,8 @@ describe('shortcuts, row height switcher, and record count', () => {
       await nextTick();
       expect(rowHeightRef.value).toBe(88);
       expect(host.querySelector<HTMLElement>('.base-grid')?.dataset.rowHeight).toBe('88');
-      expect(rowHeightBtn?.textContent?.trim()).toBe('记录高度');
-      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('记录高度：高');
+      expect(rowHeightBtn?.textContent?.trim()).toBe('行高');
+      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('行高：高');
 
       // 切换到“超高”档位（128px）。
       rowHeightBtn?.click();
@@ -229,9 +229,9 @@ describe('shortcuts, row height switcher, and record count', () => {
       await nextTick();
       expect(rowHeightRef.value).toBe(128);
       expect(host.querySelector<HTMLElement>('.base-grid')?.dataset.rowHeight).toBe('128');
-      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('记录高度：超高');
+      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('行高：超高');
 
-      // 6. 键盘操作切换记录高度：打开记录高度菜单后通过 ArrowUp 移动焦点到“中”并激活，切换到 56px。
+      // 6. 键盘操作切换行高：打开行高菜单后通过 ArrowUp 移动焦点到“中”并激活，切换到 56px。
       rowHeightBtn?.click();
       await nextTick();
       await nextTick();
@@ -255,7 +255,7 @@ describe('shortcuts, row height switcher, and record count', () => {
       await nextTick();
       expect(rowHeightRef.value).toBe(56);
       expect(host.querySelector<HTMLElement>('.base-grid')?.dataset.rowHeight).toBe('56');
-      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('记录高度：中');
+      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('行高：中');
     } finally {
       app.unmount();
       host.remove();

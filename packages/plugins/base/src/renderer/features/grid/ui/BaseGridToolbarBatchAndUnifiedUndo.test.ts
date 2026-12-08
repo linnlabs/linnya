@@ -130,12 +130,12 @@ function createHarness(options?: {
           return {
             ok: false as const,
             code: 'undo_conflict',
-            message: '其他配置已引用副本列，请先移除引用。',
+            message: '复制出的列仍在其他设置中使用，请先移除对这列的引用。',
           };
         }
         const snap = columnSnapshots.get(mutation.changeId);
         if (!snap) {
-          return { ok: false as const, code: 'undo_conflict', message: '无法撤回该列变更。' };
+          return { ok: false as const, code: 'undo_conflict', message: '无法撤销这次列更改。' };
         }
         commitColumns(snap);
         layoutRevision += 1;
@@ -522,7 +522,7 @@ describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
     toolbarUndoBtn.click();
     await flushUi();
     expect(host.querySelector('[data-grid-status-error="true"]')?.textContent).toContain(
-      '无法撤销这次更改'
+      '请先移除对这列的引用'
     );
 
     // 5. 继续按键盘 Ctrl+Z 撤销前一步重命名，验证撤销栈未卡死
