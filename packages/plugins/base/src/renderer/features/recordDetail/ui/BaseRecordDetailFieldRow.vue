@@ -9,6 +9,7 @@ import {
   BaseGridCellSourceBadge,
   BaseGridColumnTypeIcon,
   formatGenerationMessage,
+  hasNonEmptyCellValue,
   resolveCellEditorRegistration,
   resolveGridText,
   shouldUseMultilineEditor,
@@ -97,8 +98,15 @@ const showAgentSource = computed(
   () =>
     !props.entry.column.generation &&
     !isEmpty.value &&
+    hasNonEmptyCellValue(rawValue.value) &&
     !isInlineEditing.value &&
     props.record.sources?.[props.entry.column.id]?.kind === 'run'
+);
+
+const sourceDescriptionId = computed(() =>
+  showAgentSource.value
+    ? `base-detail-src-${props.record.rowId}-${props.entry.column.id}`
+    : undefined
 );
 
 const canRegenerate = computed(() =>
@@ -168,6 +176,7 @@ function onActivateKeydown(event: KeyboardEvent): void {
       :tabindex="isEditable && !isInlineEditing ? 0 : undefined"
       :role="isEditable && !isInlineEditing ? 'button' : undefined"
       :aria-label="isEditable && !isInlineEditing ? entry.column.label : undefined"
+      :aria-describedby="sourceDescriptionId"
       :data-detail-value-trigger="entry.column.id"
       @click="onActivateClick"
       @keydown="onActivateKeydown"
@@ -227,6 +236,7 @@ function onActivateKeydown(event: KeyboardEvent): void {
       <BaseGridCellSourceBadge
         v-if="showAgentSource"
         :source="record.sources?.[entry.column.id]"
+        :description-id="sourceDescriptionId"
         :translate="translate"
       />
     </div>

@@ -1,10 +1,37 @@
-import { formatHistoryTime } from '@app/schemas';
+import { formatHistoryTime, type JsonValue } from '@app/schemas';
 import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
+
+/**
+ * 判断单元格是否具有非空展示值：空值（含空串、空数组、空关联/空图片/空周期/空参与者）不显示 Agent 来源小点。
+ */
+export function hasNonEmptyCellValue(value: JsonValue | undefined): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'string') return value.trim().length > 0;
+  if (typeof value === 'number' || typeof value === 'boolean') return true;
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === 'object') {
+    const record = value as Readonly<Record<string, JsonValue | undefined>>;
+    if (record.kind === 'relation') {
+      return Array.isArray(record.targets) && record.targets.length > 0;
+    }
+    if (record.kind === 'assets') {
+      return Array.isArray(record.assetIds) && record.assetIds.length > 0;
+    }
+    if (record.kind === 'schedule') {
+      return Boolean(record.start || record.end || record.rule);
+    }
+    if (record.kind === 'actor') {
+      return Boolean(record.id || record.actorId || record.label || record.name);
+    }
+    return Object.keys(record).length > 0;
+  }
+  return false;
+}
 
 /**
  * 网格单元格内“Agent 写入”来源小点的悬停提示文案：

@@ -2,6 +2,7 @@
 import type { BaseWindowRow } from '@plugin/base/shared';
 import { IconButton } from '@linnya/renderer-ui';
 import { SidebarIcon } from '@linnya/renderer-ui/icons';
+import { computed } from 'vue';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
 import { formatGridMessage, type GridMessageKey, type GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridColumn, BaseGridRowHeight, BaseGridTableSource } from '../definitions/gridTypes';
@@ -10,6 +11,7 @@ import {
   type GridEditCommitReason,
   type GridEditSession,
 } from '../functions/cellEditors';
+import { hasNonEmptyCellValue } from '../functions/gridCellSource';
 import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
 import BaseGridCellDisplay from './BaseGridCellDisplay.vue';
 import BaseGridCellEditor from './BaseGridCellEditor.vue';
@@ -68,12 +70,27 @@ const emit = defineEmits<{
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
   return formatGridMessage(props.translate, key, params);
 }
+
+const showAgentSource = computed(
+  () =>
+    !props.isEditing &&
+    !props.column.generation &&
+    props.record?.sources?.[props.column.id]?.kind === 'run' &&
+    hasNonEmptyCellValue(props.record.cells[props.column.id])
+);
+
+const sourceDescriptionId = computed(() =>
+  showAgentSource.value && props.record
+    ? `base-grid-src-${props.record.rowId}-${props.column.id}`
+    : undefined
+);
 </script>
 
 <template>
   <div
     class="base-grid__cell base-grid__cell--frozen-left"
     :class="{
+      'base-grid__cell--title': isTitleColumn,
       'base-grid__cell--frozen-last': isLastFrozen,
       'base-grid__cell--numeric': registration.numeric,
       'base-grid__cell--pending': !record,
@@ -82,6 +99,7 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
     }"
     role="gridcell"
     :aria-colindex="colIndex + 1"
+    :aria-describedby="sourceDescriptionId"
     :tabindex="isActive ? 0 : -1"
     :aria-selected="isSelected ? 'true' : 'false'"
     :aria-readonly="!registration.editable || column.readonly ? 'true' : undefined"
@@ -132,6 +150,23 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
       @resolve-conflict-use-latest="emit('resolveConflictUseLatest')"
       @blur-outside="emit('blurOutside', $event)"
     />
+    <span v-else-if="isTitleColumn" class="base-grid__title-content">
+      <BaseGridCellDisplay
+        v-if="record && isRichDisplay"
+        :column="column"
+        :registration="registration"
+        :value="record.cells[column.id]"
+        :presentation-text="record.presentation?.[column.id]?.text"
+        :readonly="Boolean(column.readonly)"
+        :resolve-asset-url="table.resolveAssetUrl"
+        :open-external-url="table.openExternalUrl"
+        :translate="translate"
+      />
+      <span v-else-if="rowHeight > 36 && !registration.numeric" class="base-grid__cell-clamp">
+        {{ plainText }}
+      </span>
+      <template v-else>{{ plainText }}</template>
+    </span>
     <BaseGridCellDisplay
       v-else-if="record && isRichDisplay"
       :column="column"
@@ -159,12 +194,13 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
       @open-model-settings="emit('openModelSettings', $event)"
     />
     <BaseGridCellSourceBadge
-      v-else-if="!isEditing && !column.generation && record?.sources?.[column.id]?.kind === 'run'"
-      :source="record.sources[column.id]"
+      v-else-if="showAgentSource && record"
+      :source="record.sources?.[column.id]"
+      :description-id="sourceDescriptionId"
       :translate="translate"
     />
     <span
-      v-if="isTitleColumn && showExpandButton && record"
+      v-if="isTitleColumn && record && !isEditing"
       class="base-grid__row-expand"
       @mousedown.stop
       @dblclick.stop

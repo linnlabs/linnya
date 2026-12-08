@@ -741,7 +741,7 @@
 .base-grid__header-select {
   position: absolute;
   top: 50%;
-  left: var(--space-4);
+  left: var(--space-7);
   z-index: 3;
   display: inline-flex;
   align-items: center;
@@ -834,11 +834,12 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 0;
+  left: var(--space-1-5);
   z-index: 4;
-  width: var(--space-3);
+  width: var(--space-5);
   padding: 0;
   border: 0;
+  border-radius: var(--radius-xs);
   background: transparent;
   cursor: grab;
   opacity: 0;

@@ -13,17 +13,55 @@
   pointer-events: none;
 }
 
+/* 标题列阅读态：左侧文字占满余宽并自然省略，行悬停/聚焦/选中时右端平稳让出展开详情按钮，不压字、不套盒。 */
+.base-grid__cell--title:not(.base-grid__cell--editing) {
+  display: flex;
+  align-items: center;
+}
+
+.base-grid__title-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .base-grid__row-expand {
-  position: absolute;
-  top: 50%;
-  right: var(--space-1-5);
-  z-index: 3;
+  --linnya-ui-icon-button-hover-bg: var(--linnya-ui-icon-button-hover-bg-raised);
+
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  transform: translateY(-50%);
-  border: var(--border-width-hairline) solid var(--color-border-light);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg-default);
+  width: 0;
+  margin-left: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__row:hover .base-grid__row-expand,
+.base-grid__row:focus-within .base-grid__row-expand,
+.base-grid__row[data-active-row='true'] .base-grid__row-expand,
+.base-grid__row[data-detail-open='true'] .base-grid__row-expand {
+  width: var(--space-5);
+  margin-left: var(--space-1);
+  overflow: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 读屏专用隐藏文案（供 aria-describedby 关联来源说明，不占布局）。 */
+.base-grid__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* Agent 写入来源小点：6px 圆点固定在格子右上角（距上、右各 4px），伪元素将悬停命中区扩到 18px。 */

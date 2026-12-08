@@ -108,12 +108,10 @@ describe('BaseGrid 独立行号列与行首鼠标/键盘交互', () => {
       expect(titleCell0.style.left).toBe(`${BASE_GRID_ROW_NUMBER_COLUMN_WIDTH}px`);
       expect(titleCell0.querySelector('[data-row-select-checkbox="true"]')).toBeNull();
       expect(titleCell0.querySelector('[data-row-drag-handle="true"]')).toBeNull();
-      expect(ctx.host.querySelector('[data-row-action="expand-detail"]')).toBeNull();
+      // 展开按钮常驻标题格右端容器，由 CSS :hover / :focus-within / [data-active-row] 控制显示与让宽。
+      expect(titleCell0.querySelector('.base-grid__row-expand [data-row-action="expand-detail"]')).not.toBeNull();
 
-      // 悬停第 2 行：标题格右端浮出展开按钮，点击打开详情。
-      const row1 = ctx.host.querySelector<HTMLElement>('.base-grid__row[data-row-index="1"]')!;
-      row1.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-      await nextTick();
+      // 点击第 2 行展开按钮打开详情。
       const expandBtn = ctx.host.querySelector<HTMLButtonElement>(
         '[data-row-action="expand-detail"][data-row-id="r1"]'
       );

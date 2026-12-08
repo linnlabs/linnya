@@ -944,6 +944,9 @@ defineExpose({
             :aria-rowindex="item.slot.index + 2"
             :data-row-index="item.slot.index"
             :data-row-id="item.record?.rowId"
+            :data-active-row="
+              selectionState.active?.rowIndex === item.slot.index ? 'true' : undefined
+            "
             :data-row-drop="getRowDropSide(item.slot.index)"
             :data-detail-open="
               props.activeDetailRowId && item.record?.rowId === props.activeDetailRowId

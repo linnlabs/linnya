@@ -1,8 +1,8 @@
 import { clamp } from '@linnya/foundation';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 
-/** 最左侧独立行号列宽（等宽数字、悬停切换勾选框与 ⋮⋮ 拖动手柄）。 */
-export const BASE_GRID_ROW_NUMBER_COLUMN_WIDTH = 40;
+/** 最左侧独立行号列宽（预留 6px 防侧栏分隔线冲突边距 + 20px 拖动手柄热区 + 勾选框）。 */
+export const BASE_GRID_ROW_NUMBER_COLUMN_WIDTH = 52;
 /** 紧跟最后一个数据列之后的窄「＋」列宽（随横向滚动移动，不固定贴在窗口右沿）。 */
 export const BASE_GRID_ACTION_COLUMN_WIDTH = 44;
 export const DEFAULT_COLUMN_OVERSCAN = 3;
