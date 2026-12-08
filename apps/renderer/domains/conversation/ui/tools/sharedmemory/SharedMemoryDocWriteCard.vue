@@ -8,7 +8,7 @@
       <div class="content-card">
         <div class="info-wrapper">
           <div class="doc-header">
-            <span class="doc-name" :title="docName">{{ docName }}</span>
+            <span class="doc-name" :title="docName"><MiddleTruncateText v-if="docName" :text="docName" /></span>
           </div>
           <div class="doc-meta">
             <span class="doc-meta-text" :title="metaText">{{ metaText }}</span>
@@ -26,6 +26,7 @@
 </template>
 
 <script setup lang="ts">
+import { MiddleTruncateText } from '@linnya/renderer-ui';
 import { ToolActivityIndicator } from '../../../shared/execution-presentation';
 import { computed } from 'vue';
 import { useConversationLocalization } from '../../useConversationLocalization';

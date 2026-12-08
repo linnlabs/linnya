@@ -8,7 +8,7 @@
     <header class="project-overview__top">
       <div class="project-overview__head">
         <div class="project-overview__heading">
-          <h1 class="project-overview__title" :title="displayProjectName">{{ displayProjectName }}</h1>
+          <h1 class="project-overview__title" :title="displayProjectName"><MiddleTruncateText :text="displayProjectName" /></h1>
           <p class="project-overview__stats">{{ page === 'files' ? statsText : conversationStatsText }}</p>
         </div>
         <BaseButton
@@ -307,7 +307,7 @@
                     @click.stop="openRow(sortedRows[item.index])"
                     @dblclick.stop
                   >
-                    {{ sortedRows[item.index]!.title }}
+                    <MiddleTruncateText :text="sortedRows[item.index]!.title" />
                   </button>
                 </div>
                 <div
@@ -417,7 +417,7 @@
         :aria-label="peekRow.title"
       >
         <header class="project-overview__peek-head">
-          <h2 class="project-overview__peek-title" :title="peekRow.title">{{ peekRow.title }}</h2>
+          <h2 class="project-overview__peek-title" :title="peekRow.title"><MiddleTruncateText :text="peekRow.title" /></h2>
           <div class="project-overview__peek-actions">
             <FilterMenu
               v-if="boardField !== null && !boardField.readonly && peekFieldOptions.length > 0"
@@ -464,7 +464,7 @@ import { computed, nextTick, onMounted, ref, shallowRef, toRef, watch } from 'vu
 import { useHistoryTime } from '@app/localization';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
-import { BaseButton, CustomTextInput, FilterConditionChip, FilterMenu, IconButton, SegmentedTabs, SkeletonRows, TagChip, useEscapeLayer, useTimer } from '@linnya/renderer-ui';
+import { BaseButton, CustomTextInput, FilterConditionChip, FilterMenu, IconButton, SegmentedTabs, SkeletonRows, TagChip, useEscapeLayer, useTimer, MiddleTruncateText } from '@linnya/renderer-ui';
 import type { CustomSelectOption, SegmentedTabItem } from '@linnya/renderer-ui';
 import type { SemanticSchemaOverview } from '@app/schemas';
 import { ChatIcon, ChevronIcon, CloseIcon, LibraryIcon, SaveIcon, SearchIcon } from '@linnya/renderer-ui/icons';

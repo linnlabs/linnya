@@ -49,7 +49,7 @@
         >
           <div :class="BOARD_CLASSES.cardHead">
             <button type="button" tabindex="-1" :class="BOARD_CLASSES.title" @click.stop="emit('open', row)">
-              {{ row.title }}
+              <MiddleTruncateText :text="row.title" />
             </button>
             <IconButton
               v-if="!readonly"
@@ -82,7 +82,7 @@
         :style="{ left: `${drag.x - drag.offsetX}px`, top: `${drag.y - drag.offsetY}px`, width: `${drag.width}px` }"
         aria-hidden="true"
       >
-        <span :class="BOARD_CLASSES.title">{{ drag.row.title }}</span>
+        <span :class="BOARD_CLASSES.title"><MiddleTruncateText :text="drag.row.title" /></span>
         <div v-if="drag.row.tags.length > 0" :class="BOARD_CLASSES.tags">
           <TagChip v-for="tag in drag.row.tags" :key="tag.id" :label="tag.name" />
         </div>
@@ -137,6 +137,7 @@ import {
   useFrameLoop,
   useTimer,
   type CustomSelectOption,
+  MiddleTruncateText,
 } from '@linnya/renderer-ui';
 import { MoreIcon, ProgressCircleIcon } from '@linnya/renderer-ui/icons';
 import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';

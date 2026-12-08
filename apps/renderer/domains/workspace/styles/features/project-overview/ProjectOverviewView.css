@@ -45,7 +45,6 @@
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-headline);
   color: var(--color-text-primary);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -844,7 +843,6 @@ body.project-overview-is-resizing {
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-primary);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -1025,7 +1023,6 @@ body.project-overview-is-resizing {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

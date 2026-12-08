@@ -25,7 +25,6 @@
   color: var(--color-text-primary);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .add-to-kb-body .kb-select-section {

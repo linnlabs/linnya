@@ -8,7 +8,7 @@
       <!-- subtitle：文档名 + 字符数 -->
       <div class="header-meta">
         <span class="subtitle" :title="`${headerName} · ${sizeText}`">
-          <span class="subtitle-filename">{{ headerName }}</span>
+          <span class="subtitle-filename"><MiddleTruncateText :text="headerName" /></span>
           <span class="subtitle-range">{{ sizeText }}</span>
         </span>
       </div>
@@ -37,6 +37,7 @@
 </template>
 
 <script setup lang="ts">
+import { MiddleTruncateText } from '@linnya/renderer-ui';
 import { ToolActivityIndicator } from '../../../shared/execution-presentation';
 import { computed } from 'vue';
 import { useConversationLocalization } from '../../useConversationLocalization';

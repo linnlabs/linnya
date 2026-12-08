@@ -121,7 +121,6 @@
   color: var(--color-text-primary);
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-medium);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

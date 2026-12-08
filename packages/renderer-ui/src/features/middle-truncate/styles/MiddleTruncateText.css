@@ -1,0 +1,49 @@
+/*
+ * 中间截断。CSS 没有原生的中间省略，通行做法是把名称拆成两段弹性子项：前段收缩并带省略号，尾段完整显示。
+ * 两段如果是真实元素，它们各自成块，innerText、复制和读屏都会在名称中间多出换行或空格，按文字查找也找不到。
+ * 所以 DOM 里只放一整段原文（__text），两段显示文字由 ::before / ::after 从 data-head、data-tail 读出来画：
+ * 原文透明地叠在上面，负责选中复制、读屏、页内查找和点击；伪元素的替代文字设为空，读屏不会重复念。
+ * white-space: pre 不能改成 nowrap：两段各自成块，nowrap 会吞掉前段末尾的空格，“Q4 review v3”会显示成“Q4 reviewv3”。
+ * 外层元素去掉自己的 text-overflow: ellipsis：根节点已经限制在外层宽度内，外层的省略号不会再出现，留着只会误导后来的人。
+ */
+.linnya-ui-middle-truncate {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: pre;
+  /* 下划线不会传进 inline-flex 这类原子行内盒：显式继承，链接里的名称仍带下划线。 */
+  text-decoration: inherit;
+}
+
+/*
+ * 前段最少留 2em，够画出一个字加省略号（短于 2em 的前段按自身宽度）；尾段只在连这 2em 都留不出时才收缩，
+ * 这时尾段末尾也出省略号，如 74px 宽的文档标签里显示“Q… v4-no…”，留下的正好是紧跟省略号、最能区分同名文档的版本号。
+ * 没有下限时前段会被挤到放不下省略号，只剩半个残字（“tv4-notes.md”）；降到 1em 则会画出半个省略号（“Q.v4-note…”）。
+ */
+.linnya-ui-middle-truncate::before {
+  content: attr(data-head) / '';
+  flex: 0 1 auto;
+  min-width: calc-size(max-content, min(size, 2em));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.linnya-ui-middle-truncate::after {
+  content: attr(data-tail) / '';
+  flex: 0 1 auto;
+  min-width: calc-size(max-content, min(size, 100% - 2em));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* 尾段自成一行：以全角左括号、书名号开头时收掉字形自带的左侧空白，省略号后不多留空隙。 */
+  text-spacing-trim: trim-start;
+}
+
+.linnya-ui-middle-truncate__text {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+  text-decoration: none;
+}

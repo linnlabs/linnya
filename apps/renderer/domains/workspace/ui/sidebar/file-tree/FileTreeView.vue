@@ -8,7 +8,7 @@
       @mouseenter="isHeaderHovered = true"
       @mouseleave="isHeaderHovered = false"
     >
-      <h2 class="project-title-text">{{ currentProjectName }}</h2>
+      <h2 class="project-title-text"><MiddleTruncateText :text="currentProjectName" /></h2>
       <div class="header-actions">
         <IconButton
           :label="workspaceMessage('workspace.sidebar.fileTree.newFolder')"
@@ -173,7 +173,7 @@
 <script setup>
 import { provide, ref, computed } from 'vue';
 import TreeItem from './TreeItem.vue';
-import { IconButton } from '@linnya/renderer-ui';
+import { IconButton, MiddleTruncateText } from '@linnya/renderer-ui';
 import { FolderAddIcon } from '@linnya/renderer-ui/icons';
 import { DocumentAddIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';

@@ -25,7 +25,7 @@
           </div>
 
           <div class="doc-info">
-            <div class="doc-title">{{ d.name }}</div>
+            <div class="doc-title"><MiddleTruncateText :text="d.name" /></div>
             <div class="doc-meta">
               <span class="doc-size">{{ d.sizeText }}</span>
               <span class="dot">·</span>
@@ -50,6 +50,7 @@
 </template>
 
 <script setup lang="ts">
+import { MiddleTruncateText } from '@linnya/renderer-ui';
 import { formatStorageBytes } from '@app/localization';
 import { ToolActivityIndicator } from '../../../shared/execution-presentation';
 import { computed } from 'vue';

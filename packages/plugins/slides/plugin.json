@@ -98,7 +98,7 @@
   ],
   "compat": {
     "minApp": "0.0.38",
-    "rendererUi": "^3.30.0"
+    "rendererUi": "^3.31.0"
   },
   "ownedTables": [
     "presentation_documents",

@@ -255,7 +255,7 @@
                     class="project-overview__type-icon project-conversations__doc-icon"
                     :class="presentation.documentType(document.node_type).iconClass"
                   />
-                  <span class="project-conversations__doc-name">{{ document.title }}</span>
+                  <span class="project-conversations__doc-name"><MiddleTruncateText :text="document.title" /></span>
                   <span class="project-conversations__doc-meta">
                     <template v-if="document.deleted">
                       {{ message('workspace.projectOverview.conversations.detail.documentDeleted') }}
@@ -340,6 +340,7 @@ import {
   InlineTextInput,
   SkeletonRows,
   type CustomSelectOption,
+  MiddleTruncateText,
 } from '@linnya/renderer-ui';
 import { ChatIcon, ChevronIcon, PinIcon, SearchIcon } from '@linnya/renderer-ui/icons';
 import {

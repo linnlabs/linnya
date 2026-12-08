@@ -12,7 +12,7 @@
       </HoverTooltip>
 
       <div class="project-nav-title" :title="projectName">
-        {{ projectName }}
+        <MiddleTruncateText :text="projectName" />
       </div>
 
       <div class="project-nav-tabs" role="group" :aria-label="layoutMessage('layout.sidebar.project.viewGroup')">
@@ -146,7 +146,7 @@ import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { SearchIcon } from '@linnya/renderer-ui/icons';
 import { ClockIcon, GlanceIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, DropdownTransition, HoverTooltip, IconButton, NavListItem, useAnchoredPosition, type NavListItemExposed } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, HoverTooltip, IconButton, NavListItem, useAnchoredPosition, MiddleTruncateText, type NavListItemExposed } from '@linnya/renderer-ui';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 
 export type WorkspaceSidebarMode = 'chat' | 'files';

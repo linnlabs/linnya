@@ -75,7 +75,6 @@
   font-weight: var(--font-weight-medium);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   line-height: var(--line-height-footnote);
 }
 
