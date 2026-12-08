@@ -125,7 +125,7 @@ const props = withDefaults(
     ariaLabel: undefined,
     showAddRow: undefined,
     showAddColumn: undefined,
-    showImportCsv: true,
+    showImportCsv: false,
     activeDetailRowId: null,
     recoverableGenerationBatches: undefined,
     externalBatchBar: false,
@@ -383,9 +383,6 @@ async function handleEmptyGuidePasteTable(): Promise<void> {
 function handleEmptyGuideImportCsv(): void {
   emptyGuideHint.value = null;
   emit('importCsv');
-  if (!currentInstance?.vnode.props?.onImportCsv) {
-    emptyGuideHint.value = tGrid('base.grid.emptyGuide.importCsvHint');
-  }
 }
 const canDeleteRows = computed(() => rowActionAvailability.value.canDelete);
 const hasRowReorderPort = computed(() =>

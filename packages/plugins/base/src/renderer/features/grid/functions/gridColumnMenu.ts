@@ -29,10 +29,6 @@ export type GridColumnMenuActionId =
   | 'hide'
   | 'freeze'
   | 'unfreeze'
-  | 'rename'
-  | 'format'
-  | 'options'
-  | 'changeType'
   | 'delete';
 export type GridColumnMenuQueryActionId = 'sortAsc' | 'sortDesc' | 'filterBy' | 'groupBy';
 

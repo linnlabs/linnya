@@ -162,21 +162,6 @@ const menuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
       });
     }
   }
-  // 兼容直接传入旧列动作（rename/format/options/changeType）的调用方。
-  for (const item of props.columnActions) {
-    if (
-      item.danger ||
-      item.id === 'edit' ||
-      STRUCTURE_ACTION_ORDER.includes(item.id)
-    ) {
-      continue;
-    }
-    structureSection.push({
-      value: `action:${item.id}`,
-      text: item.label,
-      className: `base-grid__menu-opt--action-${item.id}`,
-    });
-  }
   if (structureSection.length > 0) {
     sections.push(structureSection);
   }

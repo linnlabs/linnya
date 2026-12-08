@@ -145,15 +145,13 @@ describe('useGridColumnMenu', () => {
     });
 
     // 改名遇到 similar_name 时提示用户二次确认，再带 allowSimilar: true 提交成功。
-    menu.openRenameDialog(columns[1]);
-    menu.setRenameDraft('状态栏');
-    expect(await menu.submitRename(false)).toBe(false);
-    expect(menu.activeDialog.value?.kind).toBe('rename');
-    if (menu.activeDialog.value?.kind === 'rename') {
-      expect(menu.activeDialog.value.allowSimilarPrompt).toBe(true);
-    }
+    menu.openEditDialog(columns[1]);
+    menu.updateEditDraft({ draftName: '状态栏' });
+    expect(await menu.submitEdit(false)).toBe(false);
+    expect(menu.activeDialog.value?.kind).toBe('edit');
+    expect(menu.activeDialog.value?.allowSimilarPrompt).toBe(true);
 
-    expect(await menu.submitRename(true)).toBe(true);
+    expect(await menu.submitEdit(true)).toBe(true);
     expect(menu.activeDialog.value).toBeNull();
     expect(harness.applied[0]).toEqual({
       kind: 'rename',
@@ -166,14 +164,11 @@ describe('useGridColumnMenu', () => {
     });
 
     // 编辑选项保留稳定 ID 并提交规范化后的列表。
-    menu.openOptionsDialog(columns[1]);
+    menu.openEditDialog(columns[1]);
     menu.addOptionDraft();
-    const addedKey =
-      menu.activeDialog.value?.kind === 'options'
-        ? menu.activeDialog.value.drafts[2].key
-        : '';
+    const addedKey = menu.activeDialog.value?.drafts[2]?.key ?? '';
     menu.updateOptionDraft(addedKey, { name: '进行中', category: 'doing', color: 'blue' });
-    expect(await menu.submitOptions()).toBe(true);
+    expect(await menu.submitEdit(false)).toBe(true);
     expect(harness.applied[1]).toEqual({
       kind: 'options',
       containerId: 'base_1',
@@ -187,9 +182,8 @@ describe('useGridColumnMenu', () => {
       expectedLayoutRevision: 4,
     });
 
-    // 删除列后记录 changeId，点击撤回能回放 undo。
-    menu.openRemoveDialog(columns[1]);
-    expect(await menu.submitRemove()).toBe(true);
+    // 直接删除列后记录 changeId，点击撤回能回放 undo。
+    expect(await menu.removeColumnDirect(columns[1])).toBe(true);
     expect(menu.pendingUndo.value).toEqual({ changeId: 'chg_3', columnLabel: '状态' });
 
     expect(await menu.undoLastColumnChange()).toBe(true);
@@ -200,10 +194,6 @@ describe('useGridColumnMenu', () => {
       changeId: 'chg_3',
       expectedLayoutRevision: 6,
     });
-
-    // 恢复隐藏列委托给结构保存端口。
-    expect(await menu.restoreHidden('c3')).toBe(true);
-    expect(restoreHiddenColumn).toHaveBeenCalledWith('c3');
   });
 
   it('previews type change impact/cleared counts and automatically re-previews on preview_stale before confirming', async () => {
@@ -243,28 +233,24 @@ describe('useGridColumnMenu', () => {
       refreshWindow: vi.fn(),
     });
 
-    menu.openChangeTypeDialog(columns[2]);
+    menu.openEditDialog(columns[2]);
     await menu.selectChangeTypeTarget('number');
     expect(harness.getPreviewCalls()).toBe(1);
-    expect(menu.activeDialog.value?.kind).toBe('changeType');
-    if (menu.activeDialog.value?.kind === 'changeType') {
-      expect(menu.activeDialog.value.preview?.affected).toBe(12);
-      expect(menu.activeDialog.value.preview?.cleared).toBe(2);
-    }
+    expect(menu.activeDialog.value?.kind).toBe('edit');
+    expect(menu.activeDialog.value?.preview?.affected).toBe(12);
+    expect(menu.activeDialog.value?.preview?.cleared).toBe(2);
 
     // 首次确认收到 preview_stale：提示过期并自动重拉第 2 次预览，展示最新受影响数与清空数。
-    expect(await menu.confirmTypeChange()).toBe(false);
+    expect(await menu.submitEdit(false)).toBe(false);
     expect(harness.getPreviewCalls()).toBe(2);
-    expect(menu.activeDialog.value?.kind).toBe('changeType');
-    if (menu.activeDialog.value?.kind === 'changeType') {
-      expect(menu.activeDialog.value.previewStale).toBe(true);
-      expect(menu.activeDialog.value.preview?.affected).toBe(15);
-      expect(menu.activeDialog.value.preview?.cleared).toBe(3);
-      expect(menu.activeDialog.value.preview?.impactKey).toBe('impact_2');
-    }
+    expect(menu.activeDialog.value?.kind).toBe('edit');
+    expect(menu.activeDialog.value?.previewStale).toBe(true);
+    expect(menu.activeDialog.value?.preview?.affected).toBe(15);
+    expect(menu.activeDialog.value?.preview?.cleared).toBe(3);
+    expect(menu.activeDialog.value?.preview?.impactKey).toBe('impact_2');
 
     // 用户复核最新预览后再次确认，原样交回最新预览并使用 preview.expectedLayoutRevision（4）。
-    expect(await menu.confirmTypeChange()).toBe(true);
+    expect(await menu.submitEdit(false)).toBe(true);
     expect(menu.activeDialog.value).toBeNull();
     expect(harness.applied[0]).toEqual({
       kind: 'confirm',

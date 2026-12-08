@@ -342,4 +342,110 @@ describe('BaseGridNewColumnPopover (inline type list & placement)', () => {
       host.remove();
     }
   });
+
+  it('无锚点时以居中 Modal 打开并复用同一套类型选择与选项输入（支持鼠标与键盘操作）', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const visible = ref(true);
+    const submitted: BaseGridNewColumnSubmitPayload[] = [];
+    const typeChanges: string[] = [];
+
+    const app = createApp({
+      setup() {
+        return () =>
+          h(BaseGridNewColumnPopover, {
+            visible: visible.value,
+            anchorEl: null,
+            initialType: 'text',
+            onClose: () => {
+              visible.value = false;
+            },
+            'onUpdate:type': next => {
+              typeChanges.push(next);
+            },
+            onSubmit: payload => {
+              submitted.push(payload);
+            },
+          });
+      },
+    });
+    provideTestLocalization(app);
+
+    try {
+      app.mount(host);
+      await nextTick();
+      await nextTick();
+
+      // 无锚点走居中 Modal，不渲染锚定浮层
+      const modalBody = document.body.querySelector<HTMLElement>('[data-column-dialog="create"]');
+      expect(modalBody).not.toBeNull();
+      expect(document.body.querySelector('[data-new-column-popover="true"]')).toBeNull();
+
+      // 1. 鼠标切换类型为「状态」，共享同一套分组类型面板与多行选项输入
+      const typeTrigger = modalBody!.querySelector<HTMLButtonElement>(
+        '[data-new-col-type-trigger="true"]'
+      )!;
+      typeTrigger.click();
+      await nextTick();
+      const statusOpt = modalBody!.querySelector<HTMLButtonElement>(
+        '[data-new-col-type-option="status"]'
+      )!;
+      expect(statusOpt).not.toBeNull();
+      statusOpt.click();
+      await nextTick();
+      expect(typeChanges).toEqual(['status']);
+
+      const optionsTextarea = modalBody!.querySelector<HTMLTextAreaElement>(
+        '[data-create-col-options="true"] textarea, textarea[data-create-col-options="true"]'
+      )!;
+      expect(optionsTextarea).not.toBeNull();
+      expect(optionsTextarea.value).toContain('待办');
+
+      // 2. 键盘输入列名 + 追加选项后 Ctrl+Enter 提交
+      const nameInput = modalBody!.querySelector<HTMLInputElement>(
+        '[data-create-col-name="true"] input, input[data-create-col-name="true"]'
+      )!;
+      nameInput.value = '流程状态';
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+      optionsTextarea.value = '待办\n进行中\n待审核\n已完成';
+      optionsTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+
+      optionsTextarea.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })
+      );
+      await nextTick();
+
+      expect(submitted).toHaveLength(1);
+      expect(submitted[0]).toMatchObject({
+        name: '流程状态',
+        type: 'status',
+        allowSimilar: false,
+      });
+      expect(submitted[0]!.options?.map(o => o.name)).toEqual(['待办', '进行中', '待审核', '已完成']);
+      expect(submitted[0]!.options?.map(o => o.category)).toEqual(['todo', 'doing', 'review', 'done']);
+
+      // 3. 键盘展开类型面板后按 Esc 只收起类型列表，再按 Esc 关闭 Modal
+      typeTrigger.focus();
+      typeTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      await nextTick();
+      expect(modalBody!.querySelector('[data-new-col-type-panel="true"]')).not.toBeNull();
+
+      const searchInput = modalBody!.querySelector<HTMLInputElement>(
+        '[data-new-col-type-search="true"] input, input[data-new-col-type-search="true"]'
+      )!;
+      searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+      expect(modalBody!.querySelector('[data-new-col-type-panel="true"]')).toBeNull();
+      expect(visible.value).toBe(true);
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+      expect(visible.value).toBe(false);
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
 });

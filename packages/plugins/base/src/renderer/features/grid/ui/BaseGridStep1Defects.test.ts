@@ -219,9 +219,21 @@ describe('Step 1 legacy defects verification', () => {
       render: () =>
         h(BaseGridColumnDialogs, {
           dialog: {
-            kind: 'options',
+            kind: 'edit',
             column: { id: 'c2', label: '状态', type: 'status', width: 120 },
+            draftName: '状态',
+            allowSimilarPrompt: false,
+            targetType: 'status',
+            previewLoading: false,
+            preview: null,
+            previewStale: false,
             drafts: [{ key: 'k0', id: 'st_todo', name: '待办', category: 'todo', color: 'gray' }],
+            choiceDisplay: 'symbol_text',
+            multiline: false,
+            decimalPlaces: null,
+            useGrouping: false,
+            prefix: '',
+            suffix: '',
             busy: false,
             error: null,
           },

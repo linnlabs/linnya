@@ -66,6 +66,7 @@ describe('BaseGrid 空表引导', () => {
           ref: gridRef,
           table: tableRef.value,
           columns,
+          showImportCsv: true,
           onImportCsv: () => importCsvClicks.push(1),
         }),
     });

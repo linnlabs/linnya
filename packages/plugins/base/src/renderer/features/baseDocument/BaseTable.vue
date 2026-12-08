@@ -383,6 +383,7 @@ const { find, closeFind } = useViewFind(
         @add-column="structure?.start($event)"
         @add-row="void handleAddRow()"
         @clear-filter="clearActiveFilter"
+        :show-import-csv="true"
         @import-csv="emit('importCsv')"
         @open-model-settings="emit('openModelSettings')"
         @open-row-detail="detailRow = $event"

@@ -183,19 +183,12 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @close="columnMenu.closeDialog"
     @update:edit-draft="columnMenu.updateEditDraft"
     @submit-edit="columnMenu.submitEdit"
-    @update:rename-draft="columnMenu.setRenameDraft"
-    @submit-rename="columnMenu.submitRename"
-    @submit-remove="columnMenu.submitRemove"
     @add-option="columnMenu.addOptionDraft"
     @remove-option="columnMenu.removeOptionDraft"
     @update-option="columnMenu.updateOptionDraft"
     @move-option="columnMenu.moveOptionDraft"
-    @submit-options="columnMenu.submitOptions"
     @select-target-type="columnMenu.selectChangeTypeTarget"
     @refresh-type-preview="columnMenu.refreshTypePreview"
-    @confirm-type-change="columnMenu.confirmTypeChange"
-    @update:format-draft="columnMenu.updateFormatDraft"
-    @submit-format="columnMenu.submitFormat"
   />
 
   <BaseGridGenerationDialog

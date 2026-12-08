@@ -62,10 +62,7 @@ export interface BaseGridDevHandle {
   hideColumn(columnId: string): Promise<boolean>;
   restoreHiddenColumn(columnId: string): Promise<boolean>;
   openColumnMenu(columnId: string, anchorEl: HTMLElement): boolean;
-  openRenameDialog(column: BaseGridColumn): void;
-  openOptionsDialog(column: BaseGridColumn): void;
-  openChangeTypeDialog(column: BaseGridColumn): void;
-  openRemoveDialog(column: BaseGridColumn): void;
+  openEditDialog(column: BaseGridColumn): void;
   undoLastColumnChange(): Promise<boolean>;
   getColumnDialog(): GridActiveColumnDialog | null;
   getPendingColumnUndo(): GridColumnPendingUndo | null;

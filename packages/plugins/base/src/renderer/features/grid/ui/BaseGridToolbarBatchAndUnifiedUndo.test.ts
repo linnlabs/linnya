@@ -495,16 +495,16 @@ describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
     expect(harness.columnsRef.value.map(c => c.id)).toEqual(['c_title', 'c_words', 'c_note']);
     expect(host.querySelector('[data-delete-undo-notice]')).toBeNull();
 
-    // 2. 重命名列（进工具条撤销栈，不弹底部提示）
-    gridRef.value?.openRenameDialog(harness.columnsRef.value.find(c => c.id === 'c_note')!);
+    // 2. 重命名列（经统一编辑列对话框，进工具条撤销栈，不弹底部提示）
+    gridRef.value?.openEditDialog(harness.columnsRef.value.find(c => c.id === 'c_note')!);
     await flushUi();
     const renameInput = document.querySelector<HTMLInputElement>(
-      '[data-column-dialog="rename"] input'
+      '[data-column-dialog="edit"] [data-edit-col-name="true"] input, [data-column-dialog="edit"] input[data-edit-col-name="true"]'
     )!;
     renameInput.value = '详细备注';
     renameInput.dispatchEvent(new Event('input', { bubbles: true }));
     await nextTick();
-    renameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    document.querySelector<HTMLButtonElement>('[data-edit-col-save="true"]')!.click();
     await flushUi();
     expect(harness.columnsRef.value.find(c => c.id === 'c_note')?.label).toBe('详细备注');
     expect(host.querySelector('[data-delete-undo-notice]')).toBeNull();

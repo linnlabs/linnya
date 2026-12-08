@@ -5,6 +5,8 @@ import {
   Modal,
   PageSectionHeader,
   SegmentedTabs,
+  SkeletonBlock,
+  SkeletonRows,
 } from '@linnya/renderer-ui';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, ref, watch } from 'vue';
@@ -204,22 +206,22 @@ async function submitCreateTable(): Promise<void> {
                   :style="{ transform: `translateY(${slot.top}px)` }"
                 >
                   <span class="base-management__cell" role="cell">
-                    <span class="base-management__skeleton" />
+                    <SkeletonBlock width="68%" height="12px" />
                   </span>
                   <span class="base-management__cell" role="cell">
-                    <span class="base-management__skeleton base-management__skeleton--short" />
+                    <SkeletonBlock width="44%" height="12px" />
                   </span>
                   <span class="base-management__cell" role="cell">
-                    <span class="base-management__skeleton base-management__skeleton--short" />
+                    <SkeletonBlock width="44%" height="12px" />
                   </span>
                   <span class="base-management__cell" role="cell">
-                    <span class="base-management__skeleton base-management__skeleton--short" />
+                    <SkeletonBlock width="44%" height="12px" />
                   </span>
                   <span class="base-management__cell" role="cell">
-                    <span class="base-management__skeleton base-management__skeleton--short" />
+                    <SkeletonBlock width="44%" height="12px" />
                   </span>
                   <span class="base-management__cell" role="cell">
-                    <span class="base-management__skeleton" />
+                    <SkeletonBlock width="68%" height="12px" />
                   </span>
                 </div>
               </template>
@@ -308,6 +310,12 @@ async function submitCreateTable(): Promise<void> {
           </div>
         </div>
       </template>
+      <SkeletonRows
+        v-else-if="!error"
+        class="base-management__loading"
+        :label="label('tasks')"
+        :rows="6"
+      />
     </div>
 
     <Modal

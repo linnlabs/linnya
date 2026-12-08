@@ -19,9 +19,9 @@ import {
 } from '../functions/gridColumnMenu';
 import BaseGrid from './BaseGrid.vue';
 import BaseGridColumnDialogs from './BaseGridColumnDialogs.vue';
-import BaseGridCreateColumnDialog, {
+import BaseGridNewColumnPopover, {
   type BaseGridCreateColumnSubmitPayload,
-} from './BaseGridCreateColumnDialog.vue';
+} from './BaseGridNewColumnPopover.vue';
 import BaseGridViewToolbar from './BaseGridViewToolbar.vue';
 
 function createInteractiveChoiceSource(options: {
@@ -157,16 +157,17 @@ describe('option UX helpers', () => {
   });
 });
 
-describe('BaseGridCreateColumnDialog & BaseGridColumnDialogs option UX', () => {
-  it('prefills status defaults with color swatches, auto-cycles color on add, and emits structured options', async () => {
+describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option UX', () => {
+  it('prefills status defaults in centered modal mode and emits structured options', async () => {
     const submitted: BaseGridCreateColumnSubmitPayload[] = [];
     const host = document.createElement('div');
     document.body.appendChild(host);
 
     const app = createApp({
       render: () =>
-        h(BaseGridCreateColumnDialog, {
+        h(BaseGridNewColumnPopover, {
           visible: true,
+          anchorEl: null,
           initialType: 'status',
           onSubmit: (payload: BaseGridCreateColumnSubmitPayload) => {
             submitted.push(payload);
@@ -181,40 +182,16 @@ describe('BaseGridCreateColumnDialog & BaseGridColumnDialogs option UX', () => {
       const dialog = document.querySelector<HTMLElement>('[data-column-dialog="create"]');
       expect(dialog).not.toBeNull();
 
-      // 状态列默认预填 3 项，且每行颜色选择器都渲染色块。
-      const rows = dialog?.querySelectorAll<HTMLElement>('.base-grid__option-row') ?? [];
-      expect(rows).toHaveLength(3);
-      expect(
-        Array.from(rows).map(r => r.querySelector<HTMLInputElement>('[data-option-name-input] input, input[data-option-name-input]')?.value)
-      ).toEqual(['待办', '进行中', '已完成']);
-      expect(dialog?.querySelectorAll('[data-selected-color-swatch]')).toHaveLength(3);
-
-      // 打开颜色下拉应渲染色块元素，而非仅文字色名。
-      const colorTrigger = rows[0]?.querySelector<HTMLElement>(
-        '[data-option-color-select="true"] .select-trigger'
+      // 状态列默认预填 3 项，在多行文本框内与锚定浮层保持一致。
+      const optionsTextarea = dialog?.querySelector<HTMLTextAreaElement>(
+        '[data-create-col-options="true"] textarea, textarea[data-create-col-options="true"]'
       );
-      colorTrigger?.click();
-      await nextTick();
-      const panelId = colorTrigger?.getAttribute('aria-controls');
-      const colorPanel = panelId ? document.getElementById(panelId) : null;
-      expect(colorPanel?.querySelectorAll('[data-color-swatch]').length).toBeGreaterThan(5);
-      // 再次点击收起下拉。
-      colorTrigger?.click();
-      await nextTick();
+      expect(optionsTextarea).not.toBeNull();
+      expect(optionsTextarea!.value.split('\n')).toEqual(['待办', '进行中', '已完成']);
 
-      // 新增一项自动轮换取色（gray/blue/green 已占，自动取 orange）。
-      dialog?.querySelector<HTMLButtonElement>('[data-option-add="true"]')?.click();
-      await nextTick();
-      const rowsAfterAdd = dialog?.querySelectorAll<HTMLElement>('.base-grid__option-row') ?? [];
-      expect(rowsAfterAdd).toHaveLength(4);
-      expect(rowsAfterAdd[3]?.dataset.optionColor).toBe('orange');
-
-      // 填写新选项名与列名并提交。
-      const newOptInput = rowsAfterAdd[3]?.querySelector<HTMLInputElement>('input');
-      if (newOptInput) {
-        newOptInput.value = '待复核';
-        newOptInput.dispatchEvent(new Event('input', { bubbles: true }));
-      }
+      // 追加一项并填写列名后提交。
+      optionsTextarea!.value = '待办\n进行中\n已完成\n待复核';
+      optionsTextarea!.dispatchEvent(new Event('input', { bubbles: true }));
       const nameInput = dialog?.querySelector<HTMLInputElement>(
         '[data-create-col-name="true"] input, input[data-create-col-name="true"]'
       );
@@ -228,32 +205,28 @@ describe('BaseGridCreateColumnDialog & BaseGridColumnDialogs option UX', () => {
       await nextTick();
 
       expect(submitted).toHaveLength(1);
-      expect(submitted[0]).toEqual({
+      expect(submitted[0]).toMatchObject({
         name: '流程状态',
         type: 'status',
-        options: [
-          { name: '待办', category: 'todo', color: 'gray' },
-          { name: '进行中', category: 'doing', color: 'blue' },
-          { name: '已完成', category: 'done', color: 'green' },
-          { name: '待复核', category: 'todo', color: 'orange' },
-        ],
         allowSimilar: false,
       });
+      expect(submitted[0]!.options?.map(o => o.name)).toEqual(['待办', '进行中', '已完成', '待复核']);
     } finally {
       app.unmount();
       host.remove();
     }
   });
 
-  it('expands column type dropdown maxHeight so tail options like recurrence can be clicked directly', async () => {
+  it('lists all column types in grouped searchable picker so tail options like recurrence can be clicked directly', async () => {
     const typeChanges: string[] = [];
     const host = document.createElement('div');
     document.body.appendChild(host);
 
     const app = createApp({
       render: () =>
-        h(BaseGridCreateColumnDialog, {
+        h(BaseGridNewColumnPopover, {
           visible: true,
+          anchorEl: null,
           initialType: 'text',
           'onUpdate:type': (next: string) => {
             typeChanges.push(next);
@@ -266,16 +239,14 @@ describe('BaseGridCreateColumnDialog & BaseGridColumnDialogs option UX', () => {
       await nextTick();
 
       const trigger = document.querySelector<HTMLButtonElement>(
-        '[data-create-col-type="true"] .select-trigger'
+        '[data-new-col-type-trigger="true"]'
       );
       expect(trigger).not.toBeNull();
       trigger!.click();
       await nextTick();
 
-      const panelId = trigger!.getAttribute('aria-controls');
-      const panel = panelId ? document.getElementById(panelId) : null;
+      const panel = document.querySelector<HTMLElement>('[data-new-col-type-panel="true"]');
       expect(panel).not.toBeNull();
-      expect(panel!.style.maxHeight).toContain('460px');
 
       const options = Array.from(panel!.querySelectorAll<HTMLElement>('[role="option"]'));
       expect(options.length).toBeGreaterThanOrEqual(13);
@@ -288,7 +259,7 @@ describe('BaseGridCreateColumnDialog & BaseGridColumnDialogs option UX', () => {
     }
   });
 
-  it('warns in edit-options dialog when removing an existing option that cells may be using', async () => {
+  it('warns in unified edit-column dialog when removing an existing option that cells may be using', async () => {
     const column: BaseGridColumn = {
       id: 'c_status',
       label: '状态',
@@ -310,9 +281,21 @@ describe('BaseGridCreateColumnDialog & BaseGridColumnDialogs option UX', () => {
       render: () =>
         h(BaseGridColumnDialogs, {
           dialog: {
-            kind: 'options',
+            kind: 'edit',
             column,
+            draftName: column.label,
+            allowSimilarPrompt: false,
+            targetType: column.type,
+            previewLoading: false,
+            preview: null,
+            previewStale: false,
             drafts: draftsRef.value,
+            choiceDisplay: 'symbol_text',
+            multiline: false,
+            decimalPlaces: null,
+            useGrouping: false,
+            prefix: '',
+            suffix: '',
             busy: false,
             error: null,
           },

@@ -52,7 +52,6 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.sampleDefault': '默认试跑 {count} 行',
   'base.grid.generation.sampleOne': '仅试跑 1 行',
   'base.grid.generation.createColumn': '创建列',
-  'base.grid.generation.createAndSample': '建列并试跑 {count} 行',
   'base.grid.generation.createdSampleTitle': '已创建「{column}」',
   'base.grid.generation.createdSampleHint':
     '列已添加到表格，点击下方按钮开始试跑，确认效果后再铺开到更多行。',
@@ -94,8 +93,6 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.barContinueRemaining': '继续生成剩余 {count} 行',
   'base.grid.generation.barConsecutiveFailures':
     '「{column}」因连续失败暂停 · 完成 {done}/{total}',
-  'base.grid.generation.barFailedSuffix': ' · {count} 行失败',
-  'base.grid.generation.barSkippedSuffix': ' · {count} 行跳过',
   'base.grid.generation.barFailedCount': '{count} 行失败',
   'base.grid.generation.barSkippedCount': '{count} 行跳过',
   'base.grid.generation.failureModelNotConfiguredText': '未配置文字生成模型',
@@ -173,7 +170,6 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.sampleDefault': 'Default sample ({count} rows)',
   'base.grid.generation.sampleOne': 'Sample 1 row only',
   'base.grid.generation.createColumn': 'Create column',
-  'base.grid.generation.createAndSample': 'Create & sample {count} rows',
   'base.grid.generation.createdSampleTitle': 'Created "{column}"',
   'base.grid.generation.createdSampleHint':
     'Column added to the table. Click below to start a sample run before rolling out.',
@@ -216,8 +212,6 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.barContinueRemaining': 'Continue remaining ({count})',
   'base.grid.generation.barConsecutiveFailures':
     '"{column}" paused after consecutive failures · {done}/{total} done',
-  'base.grid.generation.barFailedSuffix': ' · {count} failed',
-  'base.grid.generation.barSkippedSuffix': ' · {count} skipped',
   'base.grid.generation.barFailedCount': '{count} failed',
   'base.grid.generation.barSkippedCount': '{count} skipped',
   'base.grid.generation.failureModelNotConfiguredText': 'Text generation model is not configured',
