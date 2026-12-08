@@ -1,82 +1,64 @@
+<!--
+  “显示的列”面板：放在工具条“显示的列”按钮（ToolbarMenuButton 的 panel 插槽）里。
+  显示的列可拖动排序（也支持 Alt+↑/↓），点一下切换显示；名称列固定在最前，不在这里。
+-->
 <template>
-  <BaseDropdown class="project-overview-columns">
-    <template #trigger="{ toggle, isOpen }">
-      <IconButton
-        :label="workspaceMessage('workspace.projectOverview.columns.button')"
-        size="md"
-        :active="isOpen"
-        aria-haspopup="dialog"
-        :aria-expanded="isOpen"
-        @click="toggle"
+  <div class="project-overview-columns">
+    <div class="project-overview-columns__label">
+      {{ workspaceMessage('workspace.projectOverview.columns.heading') }}
+    </div>
+    <div role="group">
+      <button
+        v-for="column in shownColumns"
+        :key="column.id"
+        type="button"
+        aria-pressed="true"
+        class="project-overview-columns__item"
+        :class="{
+          'is-dragging': draggingId === column.id,
+          'is-drop-target': dropTargetId === column.id && draggingId !== column.id,
+        }"
+        draggable="true"
+        @click="emit('toggle', column.id)"
+        @keydown.alt.up.prevent="moveBy(column.id, -1)"
+        @keydown.alt.down.prevent="moveBy(column.id, 1)"
+        @dragstart="handleDragStart($event, column.id)"
+        @dragover.prevent="dropTargetId = column.id"
+        @dragleave="handleDragLeave(column.id)"
+        @drop.prevent="handleDrop(column.id)"
+        @dragend="resetDrag"
       >
-        <OptionsIcon />
-      </IconButton>
-    </template>
-    <template #content="{ isOpen }">
-      <DropdownPanel
-        :show="isOpen"
-        class="project-overview-columns__panel"
-        role="dialog"
-        :aria-label="workspaceMessage('workspace.projectOverview.columns.button')"
-      >
-        <div class="project-overview-columns__label">
-          {{ workspaceMessage('workspace.projectOverview.columns.heading') }}
-        </div>
-        <div role="group">
-          <button
-            v-for="column in shownColumns"
-            :key="column.id"
-            type="button"
-            aria-pressed="true"
-            class="project-overview-columns__item"
-            :class="{
-              'is-dragging': draggingId === column.id,
-              'is-drop-target': dropTargetId === column.id && draggingId !== column.id,
-            }"
-            draggable="true"
-            @click="emit('toggle', column.id)"
-            @keydown.alt.up.prevent="moveBy(column.id, -1)"
-            @keydown.alt.down.prevent="moveBy(column.id, 1)"
-            @dragstart="handleDragStart($event, column.id)"
-            @dragover.prevent="dropTargetId = column.id"
-            @dragleave="handleDragLeave(column.id)"
-            @drop.prevent="handleDrop(column.id)"
-            @dragend="resetDrag"
-          >
-            <DragHandleIcon class="project-overview-columns__drag" />
-            <span class="project-overview-columns__name">{{ columnLabel(column.id) }}</span>
-            <CheckmarkIcon class="project-overview-columns__check" />
-          </button>
-        </div>
-        <template v-if="hiddenColumns.length > 0">
-          <div class="project-overview-columns__divider" />
-          <div role="group">
-            <button
-              v-for="column in hiddenColumns"
-              :key="column.id"
-              type="button"
-              aria-pressed="false"
-              class="project-overview-columns__item is-hidden"
-              @click="emit('toggle', column.id)"
-            >
-              <DragHandleIcon class="project-overview-columns__drag" />
-              <span class="project-overview-columns__name">{{ columnLabel(column.id) }}</span>
-            </button>
-          </div>
-        </template>
-        <div class="project-overview-columns__divider" />
-        <button type="button" class="project-overview-columns__reset" @click="emit('reset')">
-          {{ workspaceMessage('workspace.projectOverview.columns.reset') }}
+        <DragHandleIcon class="project-overview-columns__drag" />
+        <span class="project-overview-columns__name">{{ columnLabel(column.id) }}</span>
+        <CheckmarkIcon class="project-overview-columns__check" />
+      </button>
+    </div>
+    <template v-if="hiddenColumns.length > 0">
+      <div class="project-overview-columns__divider" />
+      <div role="group">
+        <button
+          v-for="column in hiddenColumns"
+          :key="column.id"
+          type="button"
+          aria-pressed="false"
+          class="project-overview-columns__item is-hidden"
+          @click="emit('toggle', column.id)"
+        >
+          <DragHandleIcon class="project-overview-columns__drag" />
+          <span class="project-overview-columns__name">{{ columnLabel(column.id) }}</span>
         </button>
-      </DropdownPanel>
+      </div>
     </template>
-  </BaseDropdown>
+    <div class="project-overview-columns__divider" />
+    <button type="button" class="project-overview-columns__reset" @click="emit('reset')">
+      {{ workspaceMessage('workspace.projectOverview.columns.reset') }}
+    </button>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { BaseDropdown, DropdownPanel, IconButton } from '@linnya/renderer-ui';
-import { CheckmarkIcon, DragHandleIcon, OptionsIcon } from '@linnya/renderer-ui/icons';
+import { CheckmarkIcon, DragHandleIcon } from '@linnya/renderer-ui/icons';
 import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';
 import type { ProjectOverviewColumnId, ProjectOverviewLayout } from '../definitions/projectOverview';
 import { projectOverviewColumnMessageKey } from '../functions/projectOverviewPresentation';

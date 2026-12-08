@@ -66,35 +66,6 @@
   color: var(--color-text-tertiary);
 }
 
-/* 工具条 */
-.project-overview__toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-top: var(--space-5);
-}
-
-/* 搜索框是组件库的 CustomTextInput（放大镜在前置图标位、清除用共享按钮），这里只管它在工具条里的宽度。 */
-.project-overview__search {
-  flex-shrink: 1;
-  width: 280px;
-  min-width: 160px;
-  margin-right: var(--space-2);
-  /* 输入框字号继承外层；工具条控件统一用 body 字号，与筛选按钮同一行对齐。 */
-  font-size: var(--font-size-body);
-}
-
-.project-overview__spacer {
-  flex: 1;
-}
-
-.project-overview__count {
-  margin-right: var(--space-2);
-  font-size: var(--font-size-footnote);
-  color: var(--color-text-tertiary);
-  white-space: nowrap;
-}
-
 .project-overview__hint {
   margin: var(--space-2) 0 0;
   font-size: var(--font-size-footnote);
@@ -114,102 +85,6 @@
 .project-overview-filter__menu .project-overview-filter__options {
   min-width: 180px;
   max-width: 320px;
-}
-
-/* 列设置 */
-.project-overview-columns {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.project-overview-columns__panel {
-  top: calc(100% + 4px);
-  right: 0;
-  width: 236px;
-  padding: var(--space-1-5);
-  box-shadow: var(--shadow-floating-panel);
-  color: var(--color-text-secondary);
-}
-
-.project-overview-columns__label {
-  padding: var(--space-1-5) var(--space-2) var(--space-1);
-  font-size: var(--font-size-footnote);
-  color: var(--color-text-tertiary);
-}
-
-.project-overview-columns__item,
-.project-overview-columns__reset {
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  width: 100%;
-  height: 30px;
-  padding: 0 var(--space-2) 0 var(--space-0-5);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font: inherit;
-  font-size: var(--font-size-body);
-  color: var(--color-text-secondary);
-  text-align: left;
-  cursor: pointer;
-}
-
-.project-overview-columns__item:hover,
-.project-overview-columns__reset:hover {
-  background-color: var(--color-bg-hover);
-}
-
-.project-overview-columns__item.is-hidden {
-  color: var(--color-text-tertiary);
-}
-
-.project-overview-columns__item.is-dragging {
-  opacity: 0.5;
-}
-
-.project-overview-columns__item.is-drop-target {
-  box-shadow: inset 0 2px 0 var(--color-accent);
-}
-
-.project-overview-columns__drag {
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-  margin-right: var(--space-1);
-  color: var(--color-text-tertiary);
-  cursor: grab;
-}
-
-.project-overview-columns__item.is-hidden .project-overview-columns__drag {
-  visibility: hidden;
-}
-
-.project-overview-columns__name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.project-overview-columns__check {
-  flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  color: var(--color-text-primary);
-}
-
-.project-overview-columns__divider {
-  height: 1px;
-  margin: var(--space-1) var(--space-2);
-  background-color: var(--color-border-light);
-}
-
-.project-overview-columns__reset {
-  padding-left: var(--space-2);
-  font-size: var(--font-size-footnote);
-  color: var(--color-text-tertiary);
 }
 
 /* 表格 */
@@ -248,60 +123,131 @@
   padding: 0 var(--space-2);
 }
 
+/* 表头：与多维表格列头同一字号字重（footnote、medium、次级色），文字左对齐（数字列也是）。 */
 .project-overview__header {
   position: sticky;
   top: 0;
   z-index: 1;
-  height: 32px;
+  height: var(--control-height-md);
   border-bottom: 1px solid var(--color-border-light);
   background-color: var(--color-bg-default);
+  font-size: var(--font-size-footnote);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-secondary);
 }
 
+/*
+ * 列头整格是菜单的触发区：每格向两侧各伸出 8px，正好铺满 16px 列间距，鼠标在列间空隙里也算点中某一列。
+ * 伸出量与列间距绑定在一起：改列间距时这里的 space-2 要跟着改。
+ */
 .project-overview__header-cell {
   position: relative;
   display: flex;
   align-items: center;
   min-width: 0;
   height: 100%;
+  margin: 0 calc(-1 * var(--space-2));
 }
 
-.project-overview__sort {
-  display: inline-flex;
+.project-overview__header-button {
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: var(--space-0-5);
+  gap: var(--space-1);
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
-  max-width: 100%;
-  padding: 0;
+  height: 100%;
+  padding: 0 var(--space-1) 0 var(--space-2);
   border: 0;
   background: transparent;
   font: inherit;
-  font-size: var(--font-size-body);
-  color: var(--color-text-tertiary);
+  color: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
-.project-overview__sort span {
+/*
+ * 悬停底色不铺满整格（用户 2026-12-08：“表头 hover 的按钮也不应该占满吧，没有边距吗”）：
+ * 与工具条按钮同一做法，四周留缝。上下各 4px（32px 表头含 1px 底线，底色 23px 高）；左右各收 2px，
+ * 底色离文字和箭头各 6px，相邻两列的底色之间留 4px。
+ * 底色画在伪元素上、层级 -1：表头是吸顶的层叠上下文，伪元素落在表头白底之上、文字之下。
+ */
+.project-overview__header-button::before {
+  position: absolute;
+  inset: var(--space-1) var(--space-0-5);
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  content: '';
+}
+
+.project-overview__header-button:hover::before,
+.project-overview__header-button.is-open::before {
+  background-color: var(--color-bg-hover);
+}
+
+.project-overview__header-button:focus-visible {
+  outline: none;
+}
+
+.project-overview__header-button:focus-visible::before {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.project-overview__header-label {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.project-overview__sort:hover,
-.project-overview__sort.is-sorted {
-  color: var(--color-text-secondary);
-}
-
-.project-overview__sort-icon {
-  flex-shrink: 0;
+/* 排序中的列：列名后一个 12px 的排序图标，朝上升序、朝下降序。 */
+.project-overview__header-sort {
+  flex: none;
   width: 12px;
   height: 12px;
 }
 
-/* 列宽手柄落在两列之间的空隙里，悬停时显示一条细线。 */
+/* 悬停列头才出现的 12px 下拉箭头，靠右；菜单打开时常显并转向上（设计规范 §10.1）。 */
+.project-overview__header-arrow {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  margin-left: auto;
+  color: var(--color-text-tertiary);
+  opacity: 0;
+}
+
+.project-overview__header-arrow svg {
+  width: 12px;
+  height: 12px;
+  transition: transform var(--duration-medium) var(--ease-standard);
+}
+
+.project-overview__header-button:hover .project-overview__header-arrow,
+.project-overview__header-button:focus-visible .project-overview__header-arrow,
+.project-overview__header-button.is-open .project-overview__header-arrow {
+  opacity: 1;
+}
+
+.project-overview__header-button.is-open .project-overview__header-arrow svg {
+  transform: rotate(180deg);
+}
+
+/*
+ * 列宽手柄落在两列之间的空隙正中，悬停时显示一条细线。
+ * 列头向右伸出了 8px，所以从列头右沿往回收 8px 再减去半个列间距，手柄位置与改版前相同。
+ */
 .project-overview__resize {
   position: absolute;
   top: 6px;
-  right: calc(var(--project-overview-column-gap) / -2 - 4px);
+  right: calc(var(--space-2) - var(--project-overview-column-gap) / 2 - 4px);
   bottom: 6px;
   z-index: 1;
   width: 8px;
@@ -346,12 +292,13 @@ body.project-overview-is-resizing {
   cursor: default;
 }
 
+/* 悬停用整份 --color-bg-hover（原来 55% 的淡版看不出来）；选中用选区色。 */
 .project-overview__row:hover {
-  background-color: color-mix(in srgb, var(--color-bg-hover) 55%, transparent);
+  background-color: var(--color-bg-hover);
 }
 
 .project-overview__row.is-selected {
-  background-color: var(--color-bg-active-subtle);
+  background-color: var(--color-bg-selection);
 }
 
 .project-overview__row:focus-visible {
@@ -373,15 +320,16 @@ body.project-overview-is-resizing {
   text-overflow: ellipsis;
 }
 
+/* 文件名与其他列同为 body 字号（原来用 prose，比别的列大一号）。 */
 .project-overview__cell--name {
-  font-size: var(--font-size-prose);
+  font-size: var(--font-size-body);
   color: var(--color-text-primary);
 }
 
 .project-overview__type-icon {
   flex-shrink: 0;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   margin-right: var(--space-2);
   color: var(--color-text-tertiary);
 }
@@ -555,11 +503,6 @@ body.project-overview-is-resizing {
   font-variant-numeric: tabular-nums;
 }
 
-.project-overview__pages + .project-overview__toolbar,
-.project-overview__saved + .project-overview__toolbar {
-  margin-top: var(--space-3);
-}
-
 /* 保存的筛选：全部文件 + 固定的筛选 + Agent 建议，在文件页工具条上方一排。 */
 .project-overview__saved {
   display: flex;
@@ -584,6 +527,12 @@ body.project-overview-is-resizing {
 .project-overview__saved-suggest {
   display: inline-flex;
   flex: none;
+}
+
+/* 与左边的页签、下面的工具条按钮同为 footnote 字号（BaseButton 默认 body，同一排差一号）。 */
+.project-overview__saved-suggest-text {
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
 }
 
 .project-overview__saved-suggest.is-active button {
@@ -699,26 +648,6 @@ body.project-overview-is-resizing {
 .project-overview-save__actions {
   justify-content: flex-end;
   margin-top: var(--space-3);
-}
-
-/* 工具条右侧：保存筛选 / 已改动、布局切换 */
-.project-overview__save-anchor {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.project-overview__changed {
-  margin: 0 var(--space-1);
-  font-size: var(--font-size-footnote);
-  color: var(--color-text-tertiary);
-  white-space: nowrap;
-}
-
-.project-overview__layout {
-  flex: none;
-  margin: 0 var(--space-1);
 }
 
 .project-overview__hint--error {
@@ -881,251 +810,4 @@ body.project-overview-is-resizing {
   .project-overview-peek-slide-leave-active {
     transition: none;
   }
-}
-
-/* 对话页：工具条在上，下面是对话表和右侧详情。 */
-.project-conversations {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.project-conversations__top {
-  padding-top: 0;
-}
-
-.project-conversations__top .project-overview__toolbar {
-  margin-top: var(--space-3);
-}
-
-.project-conversations__split {
-  display: flex;
-  flex: 1;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 0;
-  max-width: calc(var(--project-overview-content-width) + 2 * var(--project-overview-gutter));
-  margin: 0 auto;
-  padding: 0 var(--project-overview-gutter);
-  container-type: inline-size;
-}
-
-.project-conversations__main {
-  flex: 1;
-  min-width: 0;
-}
-
-/* 列宽来自本机偏好（内联变量），与文件页一样是固定宽度；总宽超出时由滚动区水平滚动。 */
-.project-conversations__table {
-  min-width: calc(var(--project-overview-table-min-width) + 2 * var(--space-2));
-  max-width: none;
-  padding: var(--space-3) 0 var(--space-8);
-}
-
-/* 最后一列的拖动手柄伸出行右缘 4px；对话表两侧没有留白，不裁掉会在列宽刚好放下时多出水平滚动。 */
-.project-conversations__table .project-overview__header {
-  overflow-x: clip;
-}
-
-.project-conversations__row {
-  position: relative;
-}
-
-.project-conversations__numeric {
-  justify-content: flex-end;
-  font-variant-numeric: tabular-nums;
-}
-
-.project-conversations__muted {
-  color: var(--color-text-tertiary);
-}
-
-.project-conversations__pin {
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-  margin-left: var(--space-1-5);
-  color: var(--color-text-tertiary);
-}
-
-.project-conversations__running {
-  color: var(--color-accent-text);
-}
-
-/* 详情栏的外观是组件库的 DETAIL_PANE_CLASSES；这里只定它在对话页里的宽度与间距。 */
-.project-conversations__detail {
-  width: 340px;
-  margin: var(--space-3) 0 var(--space-6) var(--space-6);
-}
-
-/* 窄窗口时先保证表格，详情栏收起；双击或点标题仍可打开对话。 */
-@container (max-width: 860px) {
-  .project-conversations__detail {
-    display: none;
-  }
-}
-
-.project-conversations__rename {
-  flex: 1;
-  min-width: 0;
-  margin-top: var(--space-0-5);
-}
-
-.project-conversations__quote {
-  display: -webkit-box;
-  margin: 0;
-  overflow: hidden;
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-prose);
-  color: var(--color-text-secondary);
-  white-space: pre-line;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-}
-
-.project-conversations__docs {
-  margin: 0 0 0 calc(-1 * var(--space-2));
-  padding: 0;
-  list-style: none;
-}
-
-.project-conversations__doc {
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  width: 100%;
-  height: 34px;
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  font: inherit;
-  font-size: var(--font-size-body);
-  color: var(--color-text-primary);
-  text-align: left;
-  cursor: pointer;
-}
-
-.project-conversations__doc:hover:not(:disabled) {
-  background-color: var(--color-bg-hover);
-}
-
-.project-conversations__doc:disabled {
-  color: var(--color-text-tertiary);
-  cursor: default;
-}
-
-.project-conversations__doc .project-conversations__doc-icon {
-  width: 16px;
-  height: 16px;
-}
-
-.project-conversations__doc-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.project-conversations__doc-meta {
-  flex-shrink: 0;
-  margin-left: var(--space-2);
-  font-size: var(--font-size-footnote);
-  color: var(--color-text-tertiary);
-}
-
-.project-conversations__storage {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1-5);
-  margin: 0;
-}
-
-.project-conversations__storage > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--font-size-body);
-}
-
-.project-conversations__storage dt {
-  color: var(--color-text-secondary);
-}
-
-.project-conversations__storage dd {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--color-text-tertiary);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Agent 名可能较长：名称在右侧换行，不挤掉左侧标签。 */
-.project-conversations__agents > div {
-  align-items: baseline;
-  gap: var(--space-3);
-}
-
-.project-conversations__agents dt {
-  flex-shrink: 0;
-}
-
-.project-conversations__agents dd {
-  min-width: 0;
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-
-.project-conversations__link {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: var(--font-size-footnote);
-  color: var(--color-text-secondary);
-  text-decoration: underline;
-  text-decoration-color: var(--color-border-hover);
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.project-conversations__link:hover:not(:disabled) {
-  color: var(--color-text-primary);
-}
-
-.project-conversations__link:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-.project-conversations__foot {
-  margin-top: var(--space-6);
-  padding-bottom: var(--space-6);
-}
-
-.project-conversations__open {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  height: var(--control-height-md);
-  padding: 0 var(--space-2-5);
-  border: 0;
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-subtle);
-  font: inherit;
-  font-size: var(--font-size-body);
-  color: var(--color-text-primary);
-  cursor: pointer;
-}
-
-.project-conversations__open:hover {
-  background-color: var(--color-bg-hover);
-}
-
-.project-conversations__open svg {
-  width: 16px;
-  height: 16px;
 }

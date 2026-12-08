@@ -22,7 +22,9 @@
           :aria-expanded="openMenu === 'suggestions'"
           @click="toggle('suggestions')"
         >
-          {{ activeSuggestion ? labels.suggestionActive(activeSuggestion.name) : labels.suggestions(suggestions.length) }}
+          <span class="project-overview__saved-suggest-text">
+            {{ activeSuggestion ? labels.suggestionActive(activeSuggestion.name) : labels.suggestions(suggestions.length) }}
+          </span>
         </BaseButton>
       </span>
     </template>
