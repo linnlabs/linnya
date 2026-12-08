@@ -327,11 +327,12 @@
 }
 
 .base-grid__cell:hover .base-grid__image-empty-trigger,
-.base-grid__cell--active .base-grid__image-empty-trigger {
+.base-grid__cell[data-active='true'] .base-grid__image-empty-trigger {
   opacity: 1;
 }
 
-.base-grid__cell--popover-editing .base-grid__image-empty-trigger {
+.base-grid__cell.base-grid__cell--popover-editing .base-grid__image-empty-trigger,
+.base-grid__cell.base-grid__cell--popover-editing:hover .base-grid__image-empty-trigger {
   opacity: 0;
   pointer-events: none;
 }
