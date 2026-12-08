@@ -22,7 +22,6 @@ const props = defineProps<{
   record: BaseWindowRow | undefined;
   virtualColumns: readonly VirtualColumnEntry[];
   scrollableTotalWidth: number;
-  isActionColumnSticky: boolean;
   rowHeight: BaseGridRowHeight;
   maxEditorHeight: number;
   openUpward: boolean;
@@ -85,11 +84,7 @@ const emit = defineEmits<{
 <template>
   <div
     class="base-grid__scroll-track"
-    :style="
-      props.isActionColumnSticky
-        ? { minWidth: `${props.scrollableTotalWidth}px` }
-        : { flex: '0 0 auto', width: `${props.scrollableTotalWidth}px` }
-    "
+    :style="{ flex: '0 0 auto', width: `${props.scrollableTotalWidth}px` }"
   >
     <div
       v-for="entry in props.virtualColumns"

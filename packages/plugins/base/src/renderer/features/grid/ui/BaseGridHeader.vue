@@ -300,11 +300,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
 
       <div
         class="base-grid__scroll-track"
-        :style="
-          columnSplit.isActionColumnSticky
-            ? { minWidth: `${columnSplit.scrollableTotalWidth}px` }
-            : { flex: '0 0 auto', width: `${columnSplit.scrollableTotalWidth}px` }
-        "
+        :style="{ flex: '0 0 auto', width: `${columnSplit.scrollableTotalWidth}px` }"
       >
         <div
           v-for="entry in virtualColumns"
@@ -444,21 +440,14 @@ function onHeaderDoubleClick(event: MouseEvent): void {
       </div>
 
       <div
-        class="base-grid__header-cell"
-        :class="
-          columnSplit.isActionColumnSticky
-            ? 'base-grid__header-cell--frozen-right'
-            : 'base-grid__header-cell--task-end'
-        "
+        v-if="columnSplit.addColumnWidth > 0"
+        class="base-grid__header-cell base-grid__header-cell--add-end"
         role="columnheader"
         :aria-colindex="resolvedColumns.length + 1"
         :aria-label="actionsLabel"
-        :data-task-column-sticky="hasTaskPort ? String(columnSplit.isActionColumnSticky) : undefined"
-        :style="{ width: `${columnSplit.actionColumnWidth}px` }"
+        data-header-add-column-cell="true"
+        :style="{ width: `${columnSplit.addColumnWidth}px` }"
       >
-        <span v-if="hasTaskPort" class="base-grid-task__header-label">
-          {{ formatTaskMessage(translate, 'base.grid.task.headerLabel') }}
-        </span>
         <IconButton
           v-if="canRestoreHiddenColumns && hiddenColumnCount > 0"
           size="xs"
@@ -484,6 +473,20 @@ function onHeaderDoubleClick(event: MouseEvent): void {
           aria-hidden="true"
           >+</span
         >
+      </div>
+
+      <div
+        v-if="hasTaskPort && columnSplit.taskColumnWidth > 0"
+        class="base-grid__header-cell base-grid__header-cell--task-end"
+        role="columnheader"
+        :aria-colindex="resolvedColumns.length + 2"
+        :aria-label="formatTaskMessage(translate, 'base.grid.task.headerLabel')"
+        :data-task-column-sticky="String(columnSplit.isActionColumnSticky)"
+        :style="{ width: `${columnSplit.taskColumnWidth}px` }"
+      >
+        <span class="base-grid-task__header-label">
+          {{ formatTaskMessage(translate, 'base.grid.task.headerLabel') }}
+        </span>
       </div>
     </div>
   </div>

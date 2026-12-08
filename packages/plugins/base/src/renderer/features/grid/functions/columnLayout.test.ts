@@ -19,56 +19,60 @@ function makeColumns(count: number): BaseGridColumn[] {
 }
 
 describe('columnLayout', () => {
-  it('splits first column as frozen title column and keeps remaining columns scrollable', () => {
+  it('splits first column as frozen title column and places non-sticky narrow add column after last data column', () => {
     const columns = makeColumns(100);
     const split = splitGridColumns(columns);
     expect(split.frozenLeftColumn?.id).toBe('c0');
     expect(split.frozenLeftWidth).toBe(180);
     expect(split.scrollableColumns).toHaveLength(99);
     expect(split.scrollableTotalWidth).toBe(99 * 140);
+    expect(split.addColumnWidth).toBe(BASE_GRID_ACTION_COLUMN_WIDTH);
+    expect(split.taskColumnWidth).toBe(0);
     expect(split.actionColumnWidth).toBe(BASE_GRID_ACTION_COLUMN_WIDTH);
+    expect(split.isActionColumnSticky).toBe(false);
   });
 
-  it('shows horizontal clip hairlines only on sides where scrolled content is hidden', () => {
+  it('tracks left clip hairline on scroll and keeps right clip disabled when trailing column is non-sticky', () => {
     // 1. 窄表放得下：两侧都不画遮挡细线，行宽撑满视口。
     const narrow = computeHorizontalScrollMetrics({
       frozenLeftWidth: 180,
       scrollableTotalWidth: 280,
-      actionColumnWidth: 72,
+      actionColumnWidth: BASE_GRID_ACTION_COLUMN_WIDTH,
       viewportWidth: 1280,
       scrollLeft: 0,
     });
     expect(narrow.renderedRowWidth).toBe(1280);
+    expect(narrow.totalContentWidth).toBe(180 + 280 + BASE_GRID_ACTION_COLUMN_WIDTH);
     expect(narrow.hasLeftClip).toBe(false);
     expect(narrow.hasRightClip).toBe(false);
 
-    // 2. 宽表在最左端：只有右侧有内容被挡住。
+    // 2. 宽表在最左端：不固定右侧列，两侧都不画遮挡细线。
     const wideStart = computeHorizontalScrollMetrics({
       frozenLeftWidth: 180,
       scrollableTotalWidth: 99 * 140,
-      actionColumnWidth: 72,
+      actionColumnWidth: BASE_GRID_ACTION_COLUMN_WIDTH,
       viewportWidth: 1280,
       scrollLeft: 0,
     });
     expect(wideStart.hasLeftClip).toBe(false);
-    expect(wideStart.hasRightClip).toBe(true);
+    expect(wideStart.hasRightClip).toBe(false);
 
-    // 3. 宽表在中段：左右两侧都被挡住。
+    // 3. 宽表在中段：仅左侧冻结列绘制遮挡细线。
     const wideMiddle = computeHorizontalScrollMetrics({
       frozenLeftWidth: 180,
       scrollableTotalWidth: 99 * 140,
-      actionColumnWidth: 72,
+      actionColumnWidth: BASE_GRID_ACTION_COLUMN_WIDTH,
       viewportWidth: 1280,
       scrollLeft: 500,
     });
     expect(wideMiddle.hasLeftClip).toBe(true);
-    expect(wideMiddle.hasRightClip).toBe(true);
+    expect(wideMiddle.hasRightClip).toBe(false);
 
-    // 4. 宽表滚到最右端：只有左侧被挡住。
+    // 4. 宽表滚到最右端：右侧「＋」列滚入视口，左侧仍被挡住。
     const wideEnd = computeHorizontalScrollMetrics({
       frozenLeftWidth: 180,
       scrollableTotalWidth: 99 * 140,
-      actionColumnWidth: 72,
+      actionColumnWidth: BASE_GRID_ACTION_COLUMN_WIDTH,
       viewportWidth: 1280,
       scrollLeft: wideStart.maxScrollLeft,
     });
@@ -76,7 +80,7 @@ describe('columnLayout', () => {
     expect(wideEnd.hasRightClip).toBe(false);
   });
 
-  it('projects frozen title column plus chunk-aligned scrollable columns and tracks visible columns separately', () => {
+  it('projects frozen title column plus chunk-aligned scrollable columns and tracks full viewport visible columns', () => {
     const split = splitGridColumns(makeColumns(100));
     const projected = collectProjectedColumnIds(
       split.frozenLeftColumn,
@@ -91,15 +95,15 @@ describe('columnLayout', () => {
       split.frozenLeftColumn,
       split.scrollableColumns,
       split.frozenLeftWidth,
-      split.actionColumnWidth,
+      0,
       600,
       0
     );
-    // 可视滚动宽 = 600 - 180 - 72 = 348px -> 覆盖前 3 个 140px 滚动列（c1, c2, c3）
+    // 可视滚动宽 = 600 - 180 = 420px -> 恰好覆盖前 3 个 140px 滚动列（c1, c2, c3）
     expect(visible).toEqual(['c0', 'c1', 'c2', 'c3']);
   });
 
-  it('computes scrollLeft to reveal target columns clear of both frozen edges', () => {
+  it('computes scrollLeft to reveal target columns cleanly without right-sticky occlusion', () => {
     const columns = makeColumns(20);
     const split = splitGridColumns(columns);
     const metrics = computeHorizontalScrollMetrics({
@@ -116,32 +120,32 @@ describe('columnLayout', () => {
         columnIndex: 0,
         columns,
         frozenLeftWidth: split.frozenLeftWidth,
-        actionColumnWidth: split.actionColumnWidth,
+        actionColumnWidth: 0,
         viewportWidth: 800,
         currentScrollLeft: 300,
         maxScrollLeft: metrics.maxScrollLeft,
       })
     ).toBe(300);
 
-    // 滚向右方不可见列，停在右操作列左侧边缘
+    // 滚向右方不可见列，停在视口右侧边缘
     const scrolledRight = computeScrollLeftToRevealColumn({
       columnIndex: 10,
       columns,
       frozenLeftWidth: split.frozenLeftWidth,
-      actionColumnWidth: split.actionColumnWidth,
+      actionColumnWidth: 0,
       viewportWidth: 800,
       currentScrollLeft: 0,
       maxScrollLeft: metrics.maxScrollLeft,
     });
-    // 列 10 右沿 = 180 + 10 * 140 = 1580，需要滚到 1580 - (800 - 72) = 852
-    expect(scrolledRight).toBe(852);
+    // 列 10 右沿 = 180 + 10 * 140 = 1580，需要滚到 1580 - 800 = 780
+    expect(scrolledRight).toBe(780);
 
     // 再向左回到列 2，停在左冻结列右侧边缘
     const scrolledBack = computeScrollLeftToRevealColumn({
       columnIndex: 2,
       columns,
       frozenLeftWidth: split.frozenLeftWidth,
-      actionColumnWidth: split.actionColumnWidth,
+      actionColumnWidth: 0,
       viewportWidth: 800,
       currentScrollLeft: scrolledRight,
       maxScrollLeft: metrics.maxScrollLeft,
@@ -150,9 +154,12 @@ describe('columnLayout', () => {
     expect(scrolledBack).toBe(140);
   });
 
-  it('non-sticky task column reserves horizontal scroll width without right clip or viewport occlusion', () => {
+  it('places narrow add column before task column and sums both into horizontal scroll width', () => {
     const columns = makeColumns(8);
-    const split = splitGridColumns(columns, 344, false);
+    const split = splitGridColumns(columns, BASE_GRID_ACTION_COLUMN_WIDTH, 368, false);
+    expect(split.addColumnWidth).toBe(BASE_GRID_ACTION_COLUMN_WIDTH);
+    expect(split.taskColumnWidth).toBe(368);
+    expect(split.actionColumnWidth).toBe(BASE_GRID_ACTION_COLUMN_WIDTH + 368);
     expect(split.isActionColumnSticky).toBe(false);
 
     const metrics = computeHorizontalScrollMetrics({
@@ -163,10 +170,10 @@ describe('columnLayout', () => {
       scrollLeft: 0,
       isActionColumnSticky: false,
     });
-    expect(metrics.totalContentWidth).toBe(180 + 7 * 140 + 344);
+    expect(metrics.totalContentWidth).toBe(180 + 7 * 140 + BASE_GRID_ACTION_COLUMN_WIDTH + 368);
     expect(metrics.hasRightClip).toBe(false);
 
-    // 非固定任务列不扣除视口右侧 344px，相邻滚动列保持完整可见。
+    // 非固定尾部列不扣除视口右侧宽度，相邻滚动列保持完整可见。
     const visibleWithoutSticky = collectVisibleColumnIds(
       split.frozenLeftColumn,
       split.scrollableColumns,

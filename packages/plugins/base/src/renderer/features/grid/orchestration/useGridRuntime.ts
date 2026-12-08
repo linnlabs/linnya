@@ -1429,7 +1429,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       getMountedColumnCount: () =>
         (columnLayout.columnSplit.value.frozenLeftColumn ? 1 : 0) +
         columnLayout.virtualColumns.value.length +
-        (columnLayout.columnSplit.value.actionColumnWidth > 0 ? 1 : 0),
+        (columnLayout.columnSplit.value.addColumnWidth > 0 ? 1 : 0) +
+        (columnLayout.columnSplit.value.taskColumnWidth > 0 ? 1 : 0),
       getActiveRowIndex: () => selectionAndKeyboard.selectionState.value.active?.rowIndex ?? 0,
       getSelectionState: () => selectionAndKeyboard.selectionState.value,
       getSelectionBounds: () => selectionAndKeyboard.selectionBounds.value,

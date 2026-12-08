@@ -145,10 +145,20 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
     }
   });
 
-  it('任务表：同样提供行尾更多菜单与行右键菜单，全部行操作可用', async () => {
+  it('任务表：「＋」与行尾「⋮」紧跟最后一个数据列且位于任务列之前，全部行操作可用', async () => {
     const ctx = await mountGrid({ withTasks: true });
     try {
-      // 任务表行尾应同时包含任务协作区和更多菜单按钮
+      // 表头顺序：滚动轨道 -> 「＋」列 -> 任务协作列
+      const headerRow = ctx.host.querySelector<HTMLElement>('.base-grid__header-row')!;
+      const headerChildren = Array.from(headerRow.children);
+      const trackIdx = headerChildren.findIndex(el => el.classList.contains('base-grid__scroll-track'));
+      const addIdx = headerChildren.findIndex(el => el.classList.contains('base-grid__header-cell--add-end'));
+      const taskIdx = headerChildren.findIndex(el => el.classList.contains('base-grid__header-cell--task-end'));
+      expect(trackIdx).toBeGreaterThanOrEqual(0);
+      expect(addIdx).toBe(trackIdx + 1);
+      expect(taskIdx).toBe(addIdx + 1);
+
+      // 任务表行尾应同时包含行尾更多菜单按钮（紧跟数据列）与任务协作区（在其后）
       const moreBtn0 = ctx.host.querySelector<HTMLButtonElement>(
         '[data-row-action="more"][data-row-id="r0"]'
       );
@@ -179,7 +189,7 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
     }
   });
 
-  it('窄视口下未打开菜单的活动行不强制显露右侧行操作，键盘移动到最后一列时滚出完整单元格且留出尾部空间', async () => {
+  it('窄视口下取消右侧固定列，表头「＋」与行尾「⋮」紧跟最后一个数据列并随横向滚动移动', async () => {
     const adapter = createDevGridFixture({ rows: 4, columns: 6, delayMs: 0 });
     const narrowCols: readonly BaseGridColumn[] = adapter.columnIds.map((id, idx) => ({
       id,
@@ -226,8 +236,9 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
       );
       await flushUi();
 
-      // 仅焦点在数据格、未打开行菜单时，行操作格不加 --row-actions-visible 避免遮挡数据内容
-      const actionCell = host.querySelector<HTMLElement>('.base-grid__row[data-row-index="0"] .base-grid__cell--frozen-right');
+      // 表头「＋」与行尾「⋮」紧跟数据列轨道，不再使用右侧固定列
+      expect(host.querySelector('.base-grid__cell--frozen-right')).toBeNull();
+      const actionCell = host.querySelector<HTMLElement>('.base-grid__row[data-row-index="0"] .base-grid__cell--row-end');
       expect(actionCell).not.toBeNull();
       expect(actionCell?.classList.contains('base-grid__cell--row-actions-visible')).toBe(false);
 
@@ -237,8 +248,11 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
       await flushUi();
 
       expect(gridHandle!.getSelectionState().active?.columnIndex).toBe(narrowCols.length - 1);
-      // 总宽 = 180 + 5 * 140 + 72 = 952，视口 480，滚到最后一列应保留尾部 72px 空间（scrollLeft = 472）
-      expect(viewport.scrollLeft).toBe(180 + 5 * 140 + 72 - 480);
+      // 最后一个数据列右沿 = 180 + 5 * 140 = 880，视口 480，滚到最后一列即完全可见（scrollLeft = 400）；
+      // 尾部窄「＋」列（44px）紧跟在后，横向可继续滚到 maxScrollLeft = 444。
+      expect(viewport.scrollLeft).toBe(180 + 5 * 140 - 480);
+      expect(gridHandle!.getHorizontalMetrics().maxScrollLeft).toBe(180 + 5 * 140 + 44 - 480);
+      expect(gridHandle!.getHorizontalMetrics().hasRightClip).toBe(false);
     } finally {
       app.unmount();
       host.remove();

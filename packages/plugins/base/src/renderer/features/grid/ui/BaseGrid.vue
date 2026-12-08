@@ -694,7 +694,7 @@ defineExpose({
       :tabindex="isActiveCellMounted ? -1 : 0"
       :aria-label="ariaLabel ?? translate('base.document.label')"
       :aria-rowcount="rowCount + 1"
-      :aria-colcount="resolvedColumns.length + 1"
+      :aria-colcount="resolvedColumns.length + (columnSplit.addColumnWidth > 0 ? 1 : 0) + (columnSplit.taskColumnWidth > 0 ? 1 : 0)"
       @scroll="handleViewportScroll"
       @wheel="onViewportWheel"
       @keydown="onViewportKeydown"
@@ -837,7 +837,6 @@ defineExpose({
             :record="item.record"
             :virtual-columns="virtualColumns"
             :scrollable-total-width="columnSplit.scrollableTotalWidth"
-            :is-action-column-sticky="columnSplit.isActionColumnSticky"
             :row-height="props.rowHeight"
             :max-editor-height="maxEditorHeight"
             :open-upward="isEditorUpward(item.slot.physicalTop)"
@@ -873,7 +872,8 @@ defineExpose({
 
           <BaseGridRowActionCell
             :col-index="resolvedColumns.length + 1"
-            :width="columnSplit.actionColumnWidth"
+            :add-column-width="columnSplit.addColumnWidth"
+            :task-column-width="columnSplit.taskColumnWidth"
             :is-sticky="columnSplit.isActionColumnSticky"
             :record="item.record"
             :has-task-port="tasks.hasTaskPort.value"

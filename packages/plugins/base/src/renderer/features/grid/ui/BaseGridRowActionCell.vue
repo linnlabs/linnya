@@ -13,7 +13,8 @@ import BaseGridTaskRowCell from './BaseGridTaskRowCell.vue';
 const props = withDefaults(
   defineProps<{
     colIndex: number;
-    width: number;
+    addColumnWidth: number;
+    taskColumnWidth: number;
     isSticky: boolean;
     record: BaseWindowRow | undefined;
     hasTaskPort: boolean;
@@ -42,30 +43,20 @@ function onMoreClick(event: MouseEvent): void {
 
 <template>
   <div
-    class="base-grid__cell"
-    :class="[
-      isSticky ? 'base-grid__cell--frozen-right' : 'base-grid__cell--task-end',
-      {
-        'base-grid__cell--row-actions-visible': (hasTaskPort && showTaskActions) || isMenuOpen,
-      },
-    ]"
+    v-if="addColumnWidth > 0"
+    class="base-grid__cell base-grid__cell--row-end"
+    :class="{
+      'base-grid__cell--row-end-with-task': hasTaskPort && taskColumnWidth > 0,
+      'base-grid__cell--row-actions-visible': isMenuOpen,
+    }"
     role="gridcell"
     :aria-colindex="colIndex"
-    :data-task-column-sticky="hasTaskPort ? String(isSticky) : undefined"
-    :style="{ width: `${width}px` }"
+    data-row-end-cell="true"
+    :style="{ width: `${addColumnWidth}px` }"
   >
-    <BaseGridTaskRowCell
-      v-if="hasTaskPort && record && taskState"
-      :state="taskState"
-      :busy="taskBusy"
-      :show-actions="showTaskActions"
-      :translate="translate"
-      @action="(kind, anchorEl) => emit('taskAction', kind, anchorEl)"
-    />
     <span
       v-if="record"
       class="base-grid__row-actions"
-      :class="{ 'base-grid__row-actions--task': hasTaskPort }"
       @mousedown.stop
       @dblclick.stop
     >
@@ -83,5 +74,26 @@ function onMoreClick(event: MouseEvent): void {
         <MoreIcon />
       </IconButton>
     </span>
+  </div>
+
+  <div
+    v-if="hasTaskPort && taskColumnWidth > 0"
+    class="base-grid__cell base-grid__cell--task-end"
+    :class="{
+      'base-grid__cell--row-actions-visible': showTaskActions,
+    }"
+    role="gridcell"
+    :aria-colindex="colIndex + 1"
+    :data-task-column-sticky="String(isSticky)"
+    :style="{ width: `${taskColumnWidth}px` }"
+  >
+    <BaseGridTaskRowCell
+      v-if="record && taskState"
+      :state="taskState"
+      :busy="taskBusy"
+      :show-actions="showTaskActions"
+      :translate="translate"
+      @action="(kind, anchorEl) => emit('taskAction', kind, anchorEl)"
+    />
   </div>
 </template>

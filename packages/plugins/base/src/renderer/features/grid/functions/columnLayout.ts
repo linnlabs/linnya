@@ -1,8 +1,8 @@
 import { clamp } from '@linnya/foundation';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 
-/** 行尾冻结操作列及表头最右槽位的固定预留宽度，出现行操作时不推动正文。 */
-export const BASE_GRID_ACTION_COLUMN_WIDTH = 72;
+/** 紧跟最后一个数据列之后的窄「＋ / ⋮」列宽（随横向滚动移动，不固定贴在窗口右沿）。 */
+export const BASE_GRID_ACTION_COLUMN_WIDTH = 44;
 export const DEFAULT_COLUMN_OVERSCAN = 3;
 export const DEFAULT_COLUMN_FETCH_CHUNK_SIZE = 8;
 
@@ -13,8 +13,13 @@ export interface SplitGridColumnsResult {
   readonly scrollableColumns: readonly BaseGridColumn[];
   readonly frozenLeftWidth: number;
   readonly scrollableTotalWidth: number;
+  /** 紧跟最后一个数据列之后的窄「＋ / ⋮」列宽。 */
+  readonly addColumnWidth: number;
+  /** 任务表的任务协作列宽（位于「＋」列之后）；普通表为 0。 */
+  readonly taskColumnWidth: number;
+  /** 尾部非数据列总宽（addColumnWidth + taskColumnWidth）。 */
   readonly actionColumnWidth: number;
-  /** 右侧列是否贴边固定；任务协作列较宽时不固定，避免遮挡相邻数据列。 */
+  /** 右侧列是否贴边固定；默认取消右侧固定操作列。 */
   readonly isActionColumnSticky: boolean;
 }
 
@@ -34,7 +39,7 @@ export interface HorizontalScrollMetrics {
   readonly scrollLeft: number;
   /** 左侧冻结列下是否有滚动列内容被挡住。 */
   readonly hasLeftClip: boolean;
-  /** 右侧冻结操作列下是否有滚动列内容被挡住。 */
+  /** 右侧固定列下是否有滚动列内容被挡住（非固定时恒为 false）。 */
   readonly hasRightClip: boolean;
 }
 
@@ -50,8 +55,9 @@ export interface RevealColumnScrollInput {
 
 export function splitGridColumns(
   columns: readonly BaseGridColumn[],
-  actionColumnWidth: number = BASE_GRID_ACTION_COLUMN_WIDTH,
-  isActionColumnSticky = true
+  addColumnWidth: number = BASE_GRID_ACTION_COLUMN_WIDTH,
+  taskColumnWidth = 0,
+  isActionColumnSticky = false
 ): SplitGridColumnsResult {
   if (columns.length === 0) {
     return {
@@ -59,8 +65,10 @@ export function splitGridColumns(
       scrollableColumns: [],
       frozenLeftWidth: 0,
       scrollableTotalWidth: 0,
+      addColumnWidth: 0,
+      taskColumnWidth: 0,
       actionColumnWidth: 0,
-      isActionColumnSticky,
+      isActionColumnSticky: false,
     };
   }
 
@@ -71,12 +79,17 @@ export function splitGridColumns(
     scrollableTotalWidth += column.width;
   }
 
+  const normalizedAddWidth = Math.max(0, addColumnWidth);
+  const normalizedTaskWidth = Math.max(0, taskColumnWidth);
+
   return {
     frozenLeftColumn,
     scrollableColumns,
     frozenLeftWidth: frozenLeftColumn.width,
     scrollableTotalWidth,
-    actionColumnWidth,
+    addColumnWidth: normalizedAddWidth,
+    taskColumnWidth: normalizedTaskWidth,
+    actionColumnWidth: normalizedAddWidth + normalizedTaskWidth,
     isActionColumnSticky,
   };
 }
@@ -85,7 +98,7 @@ export function computeHorizontalScrollMetrics(
   input: HorizontalScrollMetricsInput
 ): HorizontalScrollMetrics {
   const viewportWidth = Math.max(0, input.viewportWidth);
-  const isActionColumnSticky = input.isActionColumnSticky ?? true;
+  const isActionColumnSticky = input.isActionColumnSticky ?? false;
   const totalContentWidth =
     input.frozenLeftWidth + input.scrollableTotalWidth + input.actionColumnWidth;
   const renderedRowWidth = Math.max(viewportWidth, totalContentWidth);
@@ -143,13 +156,13 @@ export function collectProjectedColumnIds(
 }
 
 /**
- * 计算当前真正在左右冻结列之间可见的数据列 ID（不含屏外缓冲列），供数据就绪判断使用。
+ * 计算当前真正在可视区可见的数据列 ID（不含屏外缓冲列），供数据就绪判断使用。
  */
 export function collectVisibleColumnIds(
   frozenLeftColumn: BaseGridColumn | null,
   scrollableColumns: readonly BaseGridColumn[],
   frozenLeftWidth: number,
-  actionColumnWidth: number,
+  stickyRightWidth: number,
   viewportWidth: number,
   scrollLeft: number
 ): readonly string[] {
@@ -164,7 +177,7 @@ export function collectVisibleColumnIds(
   const visibleStart = scrollLeft;
   const visibleEnd = Math.max(
     visibleStart,
-    scrollLeft + Math.max(0, viewportWidth - frozenLeftWidth - actionColumnWidth)
+    scrollLeft + Math.max(0, viewportWidth - frozenLeftWidth - stickyRightWidth)
   );
   let offset = 0;
   for (const column of scrollableColumns) {
@@ -179,7 +192,7 @@ export function collectVisibleColumnIds(
 }
 
 /**
- * 计算把指定数据列滚入左右冻结列之间可视区所需的 scrollLeft。
+ * 计算把指定数据列滚入可视区所需的 scrollLeft。
  * 冻结首列（索引 0）始终可见，无需横向滚动。
  */
 export function computeScrollLeftToRevealColumn(input: RevealColumnScrollInput): number {
@@ -212,7 +225,11 @@ export function computeScrollLeftToRevealColumn(input: RevealColumnScrollInput):
     return clamp(colLeft - frozenLeftWidth, 0, maxScrollLeft);
   }
   if (colRight > visibleRight) {
-    return clamp(colRight - Math.max(frozenLeftWidth, viewportWidth - actionColumnWidth), 0, maxScrollLeft);
+    return clamp(
+      colRight - Math.max(frozenLeftWidth, viewportWidth - actionColumnWidth),
+      0,
+      maxScrollLeft
+    );
   }
   return clamp(currentScrollLeft, 0, maxScrollLeft);
 }

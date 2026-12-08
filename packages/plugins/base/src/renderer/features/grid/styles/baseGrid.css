@@ -83,7 +83,7 @@
 
 .base-grid__scroll-track {
   position: relative;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
   height: 100%;
 }
@@ -132,33 +132,36 @@
   z-index: 5;
 }
 
-/* 右侧行操作列不铺不透明遮挡层：未悬停时透明且透传点击，悬停当前行才浮出紧凑操作钮；横滚仍预留等宽尾部空间。 */
-.base-grid__cell--frozen-right {
-  position: sticky;
-  right: 0;
-  z-index: 2;
+/* 表头尾部「＋」格紧跟最后一个数据列之后，随横向滚动移动，不再固定贴在窗口右沿。 */
+.base-grid__header-cell--add-end {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
+  gap: var(--space-0-5);
   flex: 0 0 auto;
-  padding: 0 var(--space-2);
-  border-right: none;
-  background-color: transparent;
+  padding: 0 var(--space-0-5);
+  text-align: center;
+  border-right: var(--border-width-hairline) solid var(--color-border-light);
+  background-color: var(--color-bg-default);
   color: var(--color-text-muted);
-  pointer-events: none;
 }
 
-/* 表头尾部「+ 添加一列」随滚动轨道排在末列之后，窄文档栏下不遮盖右侧可见列表头。 */
-.base-grid__header-cell--frozen-right {
+/* 行尾「⋮」格紧跟最后一个数据列，与表头「＋」列对齐；未悬停时隐藏按钮不干扰视线。 */
+.base-grid__cell--row-end {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  text-align: center;
+  padding: 0 var(--space-0-5);
   border-right: none;
-  background-color: var(--color-bg-default);
+  background-color: transparent;
   color: var(--color-text-muted);
+}
+
+.base-grid__cell--row-end-with-task {
+  border-right: var(--border-width-hairline) solid var(--color-border-light);
 }
 
 .base-grid__cell[data-selected='true'] {
@@ -256,10 +259,11 @@
   white-space: nowrap;
 }
 
-.base-grid[data-row-height='56'] .base-grid__cell--frozen-right:not(.base-grid__cell--editing),
-.base-grid[data-row-height='88'] .base-grid__cell--frozen-right:not(.base-grid__cell--editing) {
+.base-grid[data-row-height='56'] .base-grid__cell--row-end:not(.base-grid__cell--editing),
+.base-grid[data-row-height='88'] .base-grid__cell--row-end:not(.base-grid__cell--editing) {
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
+  padding: 0 var(--space-0-5);
 }
 
 .base-grid__cell-clamp {
@@ -730,22 +734,8 @@
   transition: opacity var(--duration-micro) var(--ease-standard);
 }
 
-.base-grid[data-clip-right='true'] .base-grid__cell--frozen-right .base-grid__row-actions {
-  padding: var(--space-0-5);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-elevated);
-  box-shadow: var(--shadow-xs);
-}
-
-.base-grid__row-actions--task {
-  flex: 0 0 auto;
-  width: auto;
-  margin-left: var(--space-1);
-}
-
 .base-grid__row:hover .base-grid__row-actions,
-.base-grid__cell--frozen-right:focus-within .base-grid__row-actions,
-.base-grid__cell--task-end:focus-within .base-grid__row-actions,
+.base-grid__cell--row-end:focus-within .base-grid__row-actions,
 .base-grid__cell--row-actions-visible .base-grid__row-actions {
   opacity: 1;
   pointer-events: auto;

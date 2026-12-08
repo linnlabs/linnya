@@ -90,8 +90,9 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
     const hasTaskPort = Boolean(options.table.value.tasks);
     return splitGridColumns(
       resolvedColumns.value,
-      hasTaskPort ? BASE_GRID_TASK_ACTION_COLUMN_WIDTH : BASE_GRID_ACTION_COLUMN_WIDTH,
-      !hasTaskPort
+      BASE_GRID_ACTION_COLUMN_WIDTH,
+      hasTaskPort ? BASE_GRID_TASK_ACTION_COLUMN_WIDTH : 0,
+      false
     );
   });
 
