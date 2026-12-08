@@ -116,6 +116,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, type Component } from 'vue';
 import { ActionButtons, AlertDialog, BaseButton, Modal } from '@linnya/renderer-ui';
 import { RefreshIcon } from '@linnya/renderer-ui/icons';
+import { useHistoryTime } from '@app/localization';
 import { createHistoryPanelState } from '../store/historyPanelState';
 import { createHistoryPanelController } from '../orchestration/createHistoryPanelController';
 import { historyPanelIpc } from '../infrastructure/historyPanelIpc';
@@ -159,17 +160,10 @@ const formatTime = (timestamp: number) =>
   new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'medium' }).format(
     timestamp
   );
-// 恢复来源写到分钟，放得进“你 · 恢复自 …”一行。
-const formatSourceTime = (timestamp: number) =>
-  new Intl.DateTimeFormat(locale.value, {
-    month: locale.value.toLowerCase().startsWith('zh') ? 'long' : 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(timestamp);
+// 恢复来源用完整写法（带日期和钟点），才能和列表里那一版的时间对上；短写法的“12 分钟前”对不上。
+const { historyDateTime } = useHistoryTime();
 const describe = (entry: DocumentHistoryEntry) =>
-  describeDocumentVersion({ entry, nameAuthor: props.nameAuthor, message, formatSourceTime });
+  describeDocumentVersion({ entry, nameAuthor: props.nameAuthor, message, formatSourceTime: historyDateTime });
 function confirmRestore() {
   confirming.value = false;
   void controller.restore();
