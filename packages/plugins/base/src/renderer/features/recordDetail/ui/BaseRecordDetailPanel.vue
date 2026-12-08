@@ -2,11 +2,13 @@
 import type { JsonValue } from '@app/schemas';
 import { getWorkspaceNavigationPort } from '@plugin/renderer/workspaceNavigation';
 import {
+  BaseButton,
   DETAIL_PANE_CLASSES,
   IconButton,
   NavList,
   NavListItem,
   SkeletonRows,
+  isModalOverlayOpen,
   useEscapeLayer,
   useHoverTooltipService,
 } from '@linnya/renderer-ui';
@@ -486,6 +488,21 @@ function handleRegenerateField(columnId: string): void {
   });
 }
 
+const visibleFieldEntries = computed(() =>
+  detail.fieldEntries.value.filter(entry => !entry.hidden)
+);
+const hiddenFieldEntries = computed(() =>
+  detail.fieldEntries.value.filter(entry => entry.hidden)
+);
+const hiddenFieldsExpanded = shallowRef(false);
+
+watch(
+  () => props.table.containerId,
+  () => {
+    hiddenFieldsExpanded.value = false;
+  }
+);
+
 watch(
   () => props.rowId,
   (nextId, prevId) => {
@@ -498,20 +515,75 @@ watch(
     if (!nextId) {
       popoverAnchorEl.value = null;
       localExpanded.value = false;
+      hiddenFieldsExpanded.value = false;
     }
   },
   { immediate: true }
 );
 
+function isEditableKeyboardTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(
+    target.closest(
+      'input, textarea, select, [contenteditable="true"], [contenteditable=""], [role="textbox"]'
+    )
+  );
+}
+
 function onWindowKeydown(event: KeyboardEvent): void {
   if (!props.rowId || event.defaultPrevented) return;
-  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key !== 'Enter') {
+  if (event.isComposing || event.key === 'Process' || event.keyCode === 229) return;
+  // 正在编辑字段或上层存在模态浮层时，把按键留给当前编辑器/浮层。
+  if (detail.editController.session.value || isModalOverlayOpen()) return;
+
+  if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key === 'Enter') {
+    if (isEditableKeyboardTarget(event.target)) return;
+    event.preventDefault();
+    toggleExpanded();
     return;
   }
-  // 正在编辑多行文本框时把 Cmd/Ctrl+Enter 留给编辑器确认，避免误切换整页。
-  if (detail.editController.session.value) return;
-  event.preventDefault();
-  toggleExpanded();
+
+  if (isEditableKeyboardTarget(event.target)) return;
+
+  // ⌥↑ / ⌥↓（Alt+↑ / Alt+↓）全局切换上一条/下一条，不与表格方向键、系统键或单元格输入冲突。
+  if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+    if (event.key === 'ArrowUp') {
+      if (!detail.nav.value.canPrev) return;
+      event.preventDefault();
+      void detail.goPrev();
+      return;
+    }
+    if (event.key === 'ArrowDown') {
+      if (!detail.nav.value.canNext) return;
+      event.preventDefault();
+      void detail.goNext();
+      return;
+    }
+  }
+
+  // 焦点位于详情面板内时，K / J 切换上一条 / 下一条，避免在网格单元格直接键入字母时误触发。
+  if (
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    panelRef.value &&
+    event.target instanceof Node &&
+    panelRef.value.contains(event.target)
+  ) {
+    const lower = event.key.toLowerCase();
+    if (lower === 'k') {
+      if (!detail.nav.value.canPrev) return;
+      event.preventDefault();
+      void detail.goPrev();
+      return;
+    }
+    if (lower === 'j') {
+      if (!detail.nav.value.canNext) return;
+      event.preventDefault();
+      void detail.goNext();
+    }
+  }
 }
 
 onMounted(() => {
@@ -691,16 +763,10 @@ useEscapeLayer({
           @clear-notice="tasks.clearNotice"
         />
 
-        <section :class="DETAIL_PANE_CLASSES.section" data-detail-section="fields">
-          <h3 :class="DETAIL_PANE_CLASSES.label">
-            {{ tDetail('base.detail.fieldsSection') }}
-            <span :class="DETAIL_PANE_CLASSES.labelCount">
-              {{ detail.fieldEntries.value.length }}
-            </span>
-          </h3>
-          <div class="base-record-detail__fields">
+        <div class="base-record-detail__fields-wrap" data-detail-section="fields">
+          <div v-if="visibleFieldEntries.length > 0" class="base-record-detail__fields">
             <BaseRecordDetailFieldRow
-              v-for="entry in detail.fieldEntries.value"
+              v-for="entry in visibleFieldEntries"
               :key="entry.column.id"
               :entry="entry"
               :record="detail.record.value"
@@ -719,7 +785,48 @@ useEscapeLayer({
               @regenerate-field="handleRegenerateField"
             />
           </div>
-        </section>
+
+          <div v-if="hiddenFieldEntries.length > 0" class="base-record-detail__hidden-group">
+            <BaseButton
+              variant="plain"
+              size="sm"
+              class="base-record-detail__hidden-toggle"
+              data-detail-hidden-toggle="true"
+              :aria-expanded="hiddenFieldsExpanded"
+              @click="hiddenFieldsExpanded = !hiddenFieldsExpanded"
+            >
+              <template #icon>
+                <ChevronIcon :direction="hiddenFieldsExpanded ? 'down' : 'right'" />
+              </template>
+              {{ tDetail('base.detail.hiddenFieldsToggle', { count: hiddenFieldEntries.length }) }}
+            </BaseButton>
+            <div
+              v-if="hiddenFieldsExpanded"
+              class="base-record-detail__fields base-record-detail__fields--hidden"
+              data-detail-hidden-fields="true"
+            >
+              <BaseRecordDetailFieldRow
+                v-for="entry in hiddenFieldEntries"
+                :key="entry.column.id"
+                :entry="entry"
+                :record="detail.record.value"
+                :table="table"
+                :editor-registry="editorRegistry"
+                :edit-session="detail.editController.session.value"
+                :expanded="isExpanded"
+                :translate="translate"
+                @activate="anchor => activateField(entry.column, anchor)"
+                @update:draft="detail.editController.setDraft"
+                @commit="handleCommit"
+                @cancel="handleCancelEdit"
+                @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
+                @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
+                @blur-outside="handleBlurOutside"
+                @regenerate-field="handleRegenerateField"
+              />
+            </div>
+          </div>
+        </div>
 
         <section :class="DETAIL_PANE_CLASSES.section" data-detail-section="backlinks">
           <h3 :class="DETAIL_PANE_CLASSES.label">

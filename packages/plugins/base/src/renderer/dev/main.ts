@@ -594,6 +594,7 @@ const DevGridApp = defineComponent({
         table: tableRef.value,
         columns: columnsRef.value,
         hiddenColumns: hiddenColumnsRef.value,
+        activeDetailRowId: openDetailRowIdRef.value,
         groupColumnId: groupRef.value?.columnId,
         groupDateUnit: groupRef.value?.dateUnit,
         invalidReferences: initialInvalidReferences,

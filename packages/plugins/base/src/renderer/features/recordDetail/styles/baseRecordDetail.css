@@ -53,16 +53,21 @@
 .base-record-detail__fields {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.base-record-detail__fields--hidden {
+  margin-top: var(--space-2);
 }
 
 .base-record-detail__field {
-  display: grid;
-  grid-template-columns: 108px minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-2);
-  padding: var(--space-1) 0;
-  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-0-5);
+  padding: 0;
+  border-bottom: none;
 }
 
 .base-record-detail__field-key {
@@ -71,7 +76,15 @@
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
-  padding-top: var(--space-1);
+  padding-top: 0;
+  padding-left: var(--space-1-5);
+}
+
+.base-record-detail__field-icon {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-tertiary);
 }
 
 .base-record-detail__field-name {
@@ -81,15 +94,17 @@
   overflow-wrap: anywhere;
 }
 
-.base-record-detail__hidden-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg-subtle);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
+.base-record-detail__hidden-group {
+  margin-top: var(--space-2);
+}
+
+/* 与上方字段名（padding-left: var(--space-1-5)）左对齐，不因按钮默认横向内边距多缩进一层。 */
+.base-record-detail .base-record-detail__hidden-toggle {
+  gap: var(--space-1);
+  padding-left: var(--space-1-5);
+  padding-right: var(--space-2);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
 }
 
 /* 与网格单元格一致：来源徽标不常驻占位，仅在悬停或聚焦该字段时浮出。 */
@@ -223,13 +238,8 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: var(--space-8);
-  row-gap: var(--space-2);
+  row-gap: var(--space-3);
   align-items: start;
-}
-
-.base-record-detail--expanded .base-record-detail__field {
-  grid-template-columns: 120px minmax(0, 1fr);
-  padding: var(--space-1-5) 0;
 }
 
 .base-record-detail--expanded .base-record-detail__field--wide {

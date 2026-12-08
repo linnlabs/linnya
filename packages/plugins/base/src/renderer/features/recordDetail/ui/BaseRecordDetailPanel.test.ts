@@ -124,6 +124,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
             table,
             columns: visibleColumns,
             hiddenColumns,
+            activeDetailRowId: openRowId.value,
             onOpenRowDetail: (id: string) => {
               openRowId.value = id;
             },
@@ -187,13 +188,23 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
         expect(host.querySelector('[data-detail-title="true"]')?.textContent?.trim()).toBe('章节审校');
       });
 
-      // 校验使用 @linnya/renderer-ui 的 DETAIL_PANE_CLASSES 外观原语。
+      // 打开详情时，表格中对应行标出浅色选区底（data-detail-open="true"）。
+      expect(
+        host.querySelector('.base-grid__row[data-row-index="0"]')?.getAttribute('data-detail-open')
+      ).toBe('true');
+      expect(
+        host.querySelector('.base-grid__row[data-row-index="1"]')?.getAttribute('data-detail-open')
+      ).toBeNull();
+
+      // 校验使用 @linnya/renderer-ui 的 DETAIL_PANE_CLASSES 外观原语，可见字段名前带列类型图标。
       const panel = host.querySelector<HTMLElement>('[data-record-detail-panel="true"]')!;
       expect(panel.classList.contains(DETAIL_PANE_CLASSES.root)).toBe(true);
       expect(panel.querySelector(`.${DETAIL_PANE_CLASSES.head}`)).not.toBeNull();
       expect(panel.querySelector(`.${DETAIL_PANE_CLASSES.title}`)).not.toBeNull();
       expect(panel.querySelector(`.${DETAIL_PANE_CLASSES.body}`)).not.toBeNull();
       expect(panel.querySelector(`.${DETAIL_PANE_CLASSES.section}`)).not.toBeNull();
+      expect(panel.querySelector('[data-detail-field-id="c1"] [data-column-type-icon="number"]')).not.toBeNull();
+      expect(panel.querySelector('[data-detail-field-id="c_date"] [data-column-type-icon="date"]')).not.toBeNull();
 
       // 日期字段与网格使用完全相同的 ASCII 短横线显示文字，不出现连接号。
       expect(
@@ -204,10 +215,21 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       expect(panel.querySelectorAll('[data-detail-field-source="true"]')).toHaveLength(0);
       expect(panel.querySelector('[data-detail-title-source="true"]')).toBeNull();
 
-      // 隐藏列 c2 在详情面板里完整呈现并带隐藏标记；悬停后浮出生成来源徽标，离开即消失。
+      // 隐藏列默认折叠到底部“2 个隐藏字段”按钮下，点开后完整呈现并支持来源悬停与编辑。
+      expect(panel.querySelector('[data-detail-field-id="c2"]')).toBeNull();
+      const hiddenToggle = panel.querySelector<HTMLButtonElement>('[data-detail-hidden-toggle="true"]')!;
+      expect(hiddenToggle).not.toBeNull();
+      expect(hiddenToggle.getAttribute('aria-expanded')).toBe('false');
+      expect(hiddenToggle.textContent).toContain('2 个隐藏字段');
+
+      hiddenToggle.click();
+      await nextTick();
+      expect(hiddenToggle.getAttribute('aria-expanded')).toBe('true');
+
       const hiddenField = panel.querySelector<HTMLElement>('[data-detail-field-id="c2"]')!;
+      expect(hiddenField).not.toBeNull();
       expect(hiddenField.textContent).toContain('隐藏字段内容');
-      expect(hiddenField.querySelector('[data-detail-hidden-tag="true"]')).not.toBeNull();
+      expect(hiddenField.querySelector('[data-column-type-icon="text"]')).not.toBeNull();
       hiddenField.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
       await nextTick();
       expect(
@@ -242,6 +264,45 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       await nextTick();
       expect(openRowId.value).toBe('r0');
 
+      // 焦点在详情面板内时，按 J / K 切换下一条 / 上一条，并同步表格高亮行。
+      panel.focus();
+      panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+      await vi.waitFor(() => {
+        expect(openRowId.value).toBe('r1');
+        expect(host.querySelector('[data-detail-title="true"]')?.textContent?.trim()).toBe('下游任务');
+        expect(
+          host.querySelector('.base-grid__row[data-row-index="1"]')?.getAttribute('data-detail-open')
+        ).toBe('true');
+      });
+      panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true }));
+      await vi.waitFor(() => {
+        expect(openRowId.value).toBe('r0');
+      });
+
+      // 焦点回到表格单元格时，按 Alt+ArrowDown / Alt+ArrowUp 可直接切换详情记录；按 J 不抢占单元格键入。
+      const gridCell0 = host.querySelector<HTMLElement>('[data-row-id="r0"][data-column-id="c0"]')!;
+      gridCell0.focus();
+      gridCell0.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true })
+      );
+      await vi.waitFor(() => {
+        expect(openRowId.value).toBe('r1');
+      });
+      gridCell0.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true })
+      );
+      await vi.waitFor(() => {
+        expect(openRowId.value).toBe('r0');
+      });
+      gridCell0.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+      await nextTick();
+      expect(openRowId.value).toBe('r0');
+      const gridEditorInput = host.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+        '.base-grid .base-grid__editor-input, .base-grid .base-grid__editor-textarea'
+      );
+      gridEditorInput?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+
       // 点击“下一条”切换到 r1，再点“上一条”回到 r0。
       panel.querySelector<HTMLButtonElement>('[data-detail-nav="next"]')?.click();
       await vi.waitFor(() => {
@@ -253,12 +314,13 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
         expect(openRowId.value).toBe('r0');
       });
 
-      // 非编辑态按 Esc 关闭面板，并把焦点归还到原网格单元格。
+      // 非编辑态按 Esc 关闭面板，表格取消高亮并把焦点归还到原网格单元格。
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await nextTick();
       await nextTick();
       expect(openRowId.value).toBeNull();
       expect(host.querySelector('[data-record-detail-panel="true"]')).toBeNull();
+      expect(host.querySelector('[data-detail-open="true"]')).toBeNull();
       const focused = document.activeElement as HTMLElement | null;
       expect(focused?.getAttribute('role')).toBe('gridcell');
       expect(focused?.dataset.rowId).toBe('r0');

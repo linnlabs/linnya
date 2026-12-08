@@ -6,6 +6,7 @@ import { computed, shallowRef } from 'vue';
 import {
   BaseGridCellDisplay,
   BaseGridCellEditor,
+  BaseGridColumnTypeIcon,
   formatCellSourceSummary,
   formatGenerationMessage,
   resolveCellEditorRegistration,
@@ -159,14 +160,8 @@ function onActivateKeydown(event: KeyboardEvent): void {
     @focusout="onFieldFocusOut"
   >
     <div class="base-record-detail__field-key">
+      <BaseGridColumnTypeIcon :type="entry.column.type" class="base-record-detail__field-icon" />
       <span class="base-record-detail__field-name">{{ entry.column.label }}</span>
-      <span
-        v-if="entry.hidden"
-        class="base-record-detail__hidden-tag"
-        data-detail-hidden-tag="true"
-      >
-        {{ formatRecordDetailMessage(translate, 'base.detail.hiddenColumnTag') }}
-      </span>
     </div>
 
     <div

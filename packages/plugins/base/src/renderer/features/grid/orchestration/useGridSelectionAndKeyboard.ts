@@ -654,6 +654,8 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       return;
     }
 
+    if (event.altKey) return;
+
     const result = moveSelectionByKeyboard({
       state: selectionState.value,
       key: event.key,

@@ -259,6 +259,7 @@ const { find, closeFind } = useViewFind(
         @open-row-detail="detailRow = $event"
         :table="tableWindow"
         :hidden-columns="tableWindow.hiddenColumns"
+        :active-detail-row-id="detailRow"
         :editor-registry="editorRegistry"
         :columns="columns"
         :row-height="rowHeight"
