@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { BaseButton, IconButton } from '@linnya/renderer-ui';
-import { CloseIcon, LoadingIcon, RefreshIcon, SettingsIcon } from '@linnya/renderer-ui/icons';
+import { CloseIcon, LoadingIcon, RefreshIcon, SettingsIcon, StopCircleIcon } from '@linnya/renderer-ui/icons';
 import { computed } from 'vue';
 import {
   defaultGenerationTranslate,
@@ -147,6 +147,7 @@ const formattedError = computed(() => {
         data-generation-bar-stop="true"
         @click="emit('stop', batch.columnId)"
       >
+        <template #icon><StopCircleIcon /></template>
         {{ tGen('base.grid.generation.barStop') }}
       </BaseButton>
 

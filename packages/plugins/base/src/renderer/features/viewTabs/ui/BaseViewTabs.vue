@@ -10,11 +10,11 @@ import {
 } from '@linnya/renderer-ui';
 import {
   AddIcon,
-  DistributeIcon,
   ImageIcon,
   MoreIcon,
-  TableIcon,
 } from '@linnya/renderer-ui/icons';
+import BoardIcon from '../../../icon/BoardIcon.vue';
+import MultitableIcon from '../../../icon/MultitableIcon.vue';
 import { computed, nextTick, onBeforeUnmount, ref, type CSSProperties } from 'vue';
 import type { GridTranslateFn } from '../../grid';
 import {
@@ -425,10 +425,13 @@ function handleTabKeydown(event: KeyboardEvent, index: number): void {
           class="base-view-tabs__rename-wrap"
           data-view-tab-rename-wrap="true"
         >
-          <TableIcon v-if="view.type === 'grid'" class="base-view-tabs__icon" aria-hidden="true" />
-          <DistributeIcon
+          <MultitableIcon
+            v-if="view.type === 'grid'"
+            class="base-view-tabs__icon"
+            aria-hidden="true"
+          />
+          <BoardIcon
             v-else-if="view.type === 'kanban'"
-            direction="horizontal"
             class="base-view-tabs__icon"
             aria-hidden="true"
           />
@@ -458,14 +461,13 @@ function handleTabKeydown(event: KeyboardEvent, index: number): void {
             @dblclick="handleTabDoubleClick(view)"
             @keydown="handleTabKeydown($event, idx)"
           >
-            <TableIcon
+            <MultitableIcon
               v-if="view.type === 'grid'"
               class="base-view-tabs__icon"
               aria-hidden="true"
             />
-            <DistributeIcon
+            <BoardIcon
               v-else-if="view.type === 'kanban'"
-              direction="horizontal"
               class="base-view-tabs__icon"
               aria-hidden="true"
             />

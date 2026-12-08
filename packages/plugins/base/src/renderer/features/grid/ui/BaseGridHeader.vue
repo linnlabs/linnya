@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CustomCheckbox, IconButton } from '@linnya/renderer-ui';
-import { AddIcon, CloseIcon, EyeIcon, LoadingIcon, MoreIcon } from '@linnya/renderer-ui/icons';
+import { AddIcon, EyeIcon, LoadingIcon, MoreIcon, StopCircleIcon } from '@linnya/renderer-ui/icons';
 import { shallowRef } from 'vue';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
 import {
@@ -373,7 +373,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
                 :data-generation-header-stop="entry.column.id"
                 @click.stop="emit('stopGeneration', entry.column.id)"
               >
-                <CloseIcon />
+                <StopCircleIcon />
               </IconButton>
             </template>
             <span

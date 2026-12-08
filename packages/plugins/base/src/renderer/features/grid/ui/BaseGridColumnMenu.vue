@@ -19,8 +19,10 @@ import {
   FilterIcon,
   ImageIcon,
   OptionsIcon,
+  PlayPauseIcon,
   RefreshIcon,
   SettingsIcon,
+  StopCircleIcon,
   TextIcon,
 } from '@linnya/renderer-ui/icons';
 import {
@@ -214,7 +216,7 @@ const menuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
       genSection.push({
         value: 'gen:stop',
         text: tGen('base.grid.generation.menuStop'),
-        iconComponent: RefreshIcon,
+        iconComponent: StopCircleIcon,
         className: 'base-grid__menu-opt--gen-stop',
       });
     } else if (
@@ -234,7 +236,7 @@ const menuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
       {
         value: 'gen:run',
         text: tGen('base.grid.generation.menuRun'),
-        iconComponent: RefreshIcon,
+        iconComponent: PlayPauseIcon,
         className: 'base-grid__menu-opt--gen-run',
       },
       {

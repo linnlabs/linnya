@@ -1,6 +1,8 @@
 /* 视图工具条、排序浮层与分组网格组头样式（全部消费 @linnya/renderer-ui 令牌）。 */
 
 .base-grid-toolbar {
+  position: relative;
+  z-index: 2;
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
@@ -11,6 +13,14 @@
   font-family: var(--font-family-default);
   container-type: inline-size;
   container-name: base-grid-toolbar;
+}
+
+/*
+ * 工具条采用浮层通用的多层柔影，直接写在插件挂到 CommandBar 根元素的两级选择器上以压过单类规则，
+ * 不重定义 --shadow-command-bar 也不影响其他页面的命令条。
+ */
+.base-grid-toolbar .base-grid-toolbar__bar {
+  box-shadow: var(--shadow-floating-panel);
 }
 
 /* 只保留撑满、单行与窄宽横向滚动等摆放规则；表面、内边距与按钮间距完全交由 CommandBar 负责。 */

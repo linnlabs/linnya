@@ -50,6 +50,13 @@ describe('BaseViewTabs', () => {
       app.mount(host);
       await nextTick();
 
+      // 0. 表格与看板页签使用新图标，不再复用 TableIcon / DistributeIcon。
+      expect(
+        host.querySelector('[data-view-tab="v_grid"] [data-icon="multitable"]')
+      ).not.toBeNull();
+      expect(host.querySelector('[data-view-tab="v_board"] [data-icon="board"]')).not.toBeNull();
+      expect(host.querySelector('[data-icon="table"], [data-icon="distribute"]')).toBeNull();
+
       // 1. 仅当前页签显示菜单钮；切换页签派发 select 事件。
       expect(host.querySelector('[data-view-tab-menu="v_grid"]')).not.toBeNull();
       expect(host.querySelector('[data-view-tab-menu="v_board"]')).toBeNull();

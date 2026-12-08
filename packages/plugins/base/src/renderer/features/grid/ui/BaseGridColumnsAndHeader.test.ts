@@ -113,7 +113,7 @@ describe('header column type icons, column menu query shortcuts, and visible col
       app.mount(host);
       await flushUi();
 
-      // 1. 每个列头名称前都渲染对应列类型图标。
+      // 1. 每个列头名称前都渲染对应列类型图标（数字 / 单选 / 人员已切至新图标）。
       for (const col of COLUMNS) {
         const header = host.querySelector<HTMLElement>(
           `.base-grid__header-cell[data-column-id="${col.id}"]`
@@ -124,6 +124,12 @@ describe('header column type icons, column menu query shortcuts, and visible col
           `type icon for ${col.type} missing`
         ).not.toBeNull();
       }
+      expect(
+        host.querySelector('.base-grid__header-cell[data-column-id="c_num"] [data-icon="number-symbol"]')
+      ).not.toBeNull();
+      expect(
+        host.querySelector('.base-grid__header-cell [data-icon="sigma"]')
+      ).toBeNull();
 
       // 2. 图片列菜单仅显示“按此列筛选”（不可排序、不可分组）。
       host
