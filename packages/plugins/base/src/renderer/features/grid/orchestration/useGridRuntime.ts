@@ -1181,11 +1181,16 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     windowController.setPrefetchEnabled(enabled);
   });
 
-  watch([sourceRef, containerIdRef], () => {
+  watch([sourceRef, containerIdRef], ([, nextContainerId], [, prevContainerId]) => {
     copyController.cancelCopy();
     pasteAndFill.clearIssues();
     structureOps.clearNotice();
-    columnMenu.resetAll();
+    if (nextContainerId !== prevContainerId) {
+      columnMenu.resetAll();
+    } else {
+      // 同表布局变更会重建投影 source 对象；仅关闭已打开的列菜单，保留刚提交的列变更撤回入口与提示条。
+      columnMenu.closeMenu();
+    }
     editController.cancelEdit();
     viewportScroll.resetScrollPosition();
     selectionAndKeyboard.resetSelection();

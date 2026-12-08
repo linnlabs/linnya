@@ -230,6 +230,32 @@ describe('shortcuts, row height switcher, and record count', () => {
       expect(rowHeightRef.value).toBe(128);
       expect(host.querySelector<HTMLElement>('.base-grid')?.dataset.rowHeight).toBe('128');
       expect(rowHeightBtn?.getAttribute('aria-label')).toContain('行高：超高');
+
+      // 6. 键盘操作切换行高：打开行高菜单后通过 ArrowUp 移动焦点到“中”并激活，切换到 56px。
+      rowHeightBtn?.click();
+      await nextTick();
+      await nextTick();
+      const kbMenuId = rowHeightBtn?.getAttribute('aria-controls');
+      const kbMenuLayer = kbMenuId ? document.getElementById(kbMenuId) : document;
+      const kbMenuEl = (kbMenuLayer ?? document).querySelector<HTMLElement>('[role="menu"]')!;
+      const kbItems = Array.from(kbMenuEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      expect(kbItems).toHaveLength(4);
+      // 菜单打开后聚焦当前选中项“超高”（index 3）；按 2 次 ArrowUp 聚焦“中”（index 1）。
+      expect(document.activeElement).toBe(kbItems[3]);
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true })
+      );
+      await nextTick();
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true })
+      );
+      await nextTick();
+      expect(document.activeElement).toBe(kbItems[1]);
+      (document.activeElement as HTMLButtonElement).click();
+      await nextTick();
+      expect(rowHeightRef.value).toBe(56);
+      expect(host.querySelector<HTMLElement>('.base-grid')?.dataset.rowHeight).toBe('56');
+      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('行高：中');
     } finally {
       app.unmount();
       host.remove();

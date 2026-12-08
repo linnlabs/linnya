@@ -460,4 +460,135 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     const errorBar = host.querySelector<HTMLElement>('.base-grid__status-bar--error');
     expect(errorBar?.textContent).toContain('其他配置已引用副本列');
   });
+
+  it('supports keyboard-driven right insert, duplicate with same-table source refresh undo, and freeze/unfreeze', async () => {
+    cleanups.push(stubGeometry());
+    const harness = createHeaderMenuHarness();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    cleanups.push(() => host.remove());
+
+    const gridRef = shallowRef<InstanceType<typeof BaseGrid> | null>(null);
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          ref: gridRef,
+          table: harness.tableRef.value,
+          columns: harness.columnsRef.value,
+          frozenColumnCount: harness.frozenCountRef.value,
+          'onUpdate:frozenColumnCount': (count: number) => {
+            harness.frozenCountRef.value = count;
+          },
+        }),
+    });
+    provideTestLocalization(app);
+    app.mount(host);
+    cleanups.push(() => app.unmount());
+    await flushUi();
+
+    const activeMenuPanel = () =>
+      document.querySelector<HTMLElement>(
+        '[data-column-menu-panel="true"]:not(.linnya-dropdown-leave-active)'
+      );
+
+    async function pickMenuItemByKeyboard(
+      columnId: string,
+      targetClass: string
+    ): Promise<void> {
+      const trigger = host.querySelector<HTMLButtonElement>(
+        `.base-grid__header-cell[data-column-id="${columnId}"] [data-col-action="menu"]`
+      )!;
+      trigger.focus();
+      trigger.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+      );
+      await flushUi();
+      const panel = activeMenuPanel()!;
+      const menuEl = panel.querySelector<HTMLElement>('[role="menu"]') ?? panel;
+      const items = Array.from(menuEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      const targetIdx = items.findIndex(el => el.classList.contains(targetClass));
+      expect(targetIdx).toBeGreaterThanOrEqual(0);
+      // CustomSelect 打开菜单时自动聚焦首项（index 0），按 ArrowDown 逐项移动 roving focus 至目标项。
+      expect(document.activeElement).toBe(items[0]);
+      for (let i = 0; i < targetIdx; i++) {
+        (document.activeElement as HTMLElement).dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+        );
+        await nextTick();
+      }
+      expect(document.activeElement).toBe(items[targetIdx]);
+      // 原生 <button> 在浏览器中按 Enter/Space 触发 click；在 jsdom 中直接激活当前键盘聚焦项。
+      (document.activeElement as HTMLButtonElement).click();
+      await flushUi();
+    }
+
+    // 1. 键盘右侧插入：截稿 -> 右侧插入 -> 输入名称按 Enter 提交
+    await pickMenuItemByKeyboard('c_due', 'base-grid__menu-opt--action-insertRight');
+    const dueHeader = host.querySelector<HTMLElement>(
+      '.base-grid__header-cell[data-column-id="c_due"]'
+    )!;
+    expect(dueHeader.getAttribute('data-insert-side')).toBe('right');
+    expect(document.querySelector('[data-new-col-insert-hint="true"]')?.textContent?.trim()).toBe(
+      '插入到“截稿”右侧'
+    );
+    const nameInput = document.querySelector<HTMLInputElement>(
+      '[data-new-column-popover="true"] input[data-create-col-name="true"], [data-new-column-popover="true"] [data-create-col-name="true"] input'
+    )!;
+    nameInput.value = '审校人';
+    nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    nameInput.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    );
+    await flushUi();
+    expect(harness.columnsRef.value.map(c => c.label)).toEqual([
+      '标题',
+      '字数',
+      '截稿',
+      '审校人',
+      '备注',
+    ]);
+
+    // 2. 键盘复制列，并在同表布局刷新重建 source 对象后仍保留撤回条与撤回能力
+    await pickMenuItemByKeyboard('c_note', 'base-grid__menu-opt--action-duplicate');
+    expect(harness.columnsRef.value.map(c => c.label)).toEqual([
+      '标题',
+      '字数',
+      '截稿',
+      '审校人',
+      '备注',
+      '备注 副本',
+    ]);
+    // 模拟正式页 useTableView 布局刷新重建 source 对象（containerId 不变）
+    harness.tableRef.value = {
+      ...harness.tableRef.value,
+      source: {
+        ...harness.tableRef.value.source,
+        layoutTarget: { viewId: 'v_main', expectedLayoutRevision: 3 },
+      },
+    };
+    await flushUi();
+    expect(gridRef.value?.getPendingColumnUndo()?.changeId).toBeTruthy();
+    const undoBtn = Array.from(
+      host.querySelectorAll<HTMLButtonElement>('.base-grid__status-bar button')
+    ).find(b => b.textContent?.trim() === '撤回');
+    expect(undoBtn).toBeDefined();
+    undoBtn!.click();
+    await flushUi();
+    expect(harness.columnsRef.value.map(c => c.label)).toEqual([
+      '标题',
+      '字数',
+      '截稿',
+      '审校人',
+      '备注',
+    ]);
+
+    // 3. 键盘冻结到此列与取消冻结
+    await pickMenuItemByKeyboard('c_words', 'base-grid__menu-opt--action-freeze');
+    expect(harness.frozenCountRef.value).toBe(2);
+    expect(host.querySelectorAll('.base-grid__header-cell--frozen-left')).toHaveLength(2);
+    await pickMenuItemByKeyboard('c_words', 'base-grid__menu-opt--action-unfreeze');
+    expect(harness.frozenCountRef.value).toBe(1);
+    expect(host.querySelectorAll('.base-grid__header-cell--frozen-left')).toHaveLength(1);
+  });
 });
