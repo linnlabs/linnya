@@ -212,8 +212,6 @@
 }
 
 .base-gallery__card-menu-btn {
-  --linnya-ui-icon-button-hover-bg: var(--linnya-ui-icon-button-hover-bg-raised);
-
   flex: 0 0 auto;
   opacity: 0;
   transition: opacity var(--duration-micro) var(--ease-standard);

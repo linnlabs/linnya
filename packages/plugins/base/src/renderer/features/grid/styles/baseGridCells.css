@@ -27,8 +27,6 @@
 }
 
 .base-grid__row-expand {
-  --linnya-ui-icon-button-hover-bg: var(--linnya-ui-icon-button-hover-bg-raised);
-
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
