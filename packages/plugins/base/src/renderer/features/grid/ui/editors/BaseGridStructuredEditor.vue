@@ -9,7 +9,13 @@ import {
   TagChip,
   localDateTimeToDate,
 } from '@linnya/renderer-ui';
-import { AddIcon, CheckmarkIcon, DocumentPersonIcon, LinkIcon } from '@linnya/renderer-ui/icons';
+import {
+  AddIcon,
+  CheckmarkIcon,
+  DocumentPersonIcon,
+  LinkIcon,
+  SearchIcon,
+} from '@linnya/renderer-ui/icons';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -416,13 +422,17 @@ onMounted(() => {
 
     <CustomTextInput
       ref="searchInputRef"
+      type="search"
       size="compact"
       :model-value="session.filterQuery"
       :placeholder="tGrid('base.grid.relation.searchPlaceholder')"
+      :aria-label="tGrid('base.grid.relation.searchPlaceholder')"
       :disabled="isRelationBusy || !canSearchRelation"
       data-relation-search="true"
       @update:model-value="emit('update:filterQuery', $event)"
-    />
+    >
+      <template #icon><SearchIcon /></template>
+    </CustomTextInput>
 
     <div v-if="!canSearchRelation" class="base-grid__popover-empty">
       {{ tGrid('base.grid.relation.unavailable') }}
@@ -534,13 +544,17 @@ onMounted(() => {
   >
     <CustomTextInput
       ref="searchInputRef"
+      type="search"
       size="compact"
       :model-value="assigneeFilter"
       :placeholder="tGrid('base.grid.assignee.searchPlaceholder')"
+      :aria-label="tGrid('base.grid.assignee.searchPlaceholder')"
       :disabled="session.submitting"
       data-assignee-search="true"
       @update:model-value="assigneeFilter = $event"
-    />
+    >
+      <template #icon><SearchIcon /></template>
+    </CustomTextInput>
 
     <div v-if="filteredAssignees.length === 0" class="base-grid__popover-empty">
       {{ tGrid('base.grid.assignee.empty') }}

@@ -30,10 +30,13 @@ export interface GalleryViewportDemand {
 export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
   const totalRows = shallowRef(0);
   const revision = shallowRef(0);
+  const reloadToken = shallowRef(0);
   const loading = shallowRef(false);
   const errorMessage = shallowRef<string | null>(null);
+  const coverStatsFilled = shallowRef<number | null>(null);
 
   let loadGeneration = 0;
+  let coverStatsGeneration = 0;
   let unsubscribe: (() => void) | null = null;
   let lastDemand: GalleryViewportDemand | null = null;
 
@@ -107,12 +110,32 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
     return cache.isRangeLoaded(clampedFirst, clampedLast, requestedColumnIds.value);
   }
 
+  async function refreshCoverStats(): Promise<void> {
+    const coverCol = activeCoverColumn.value;
+    const statsFn = options.table.value.source.statistics;
+    const myGen = ++coverStatsGeneration;
+    if (!coverCol || !statsFn) {
+      coverStatsFilled.value = null;
+      return;
+    }
+    try {
+      const result = await statsFn(buildQuery());
+      if (myGen !== coverStatsGeneration) return;
+      coverStatsFilled.value = result.columns[coverCol.id]?.filled ?? 0;
+    } catch {
+      if (myGen !== coverStatsGeneration) return;
+      coverStatsFilled.value = null;
+    }
+  }
+
   async function reloadGallery(): Promise<void> {
     const myGen = ++loadGeneration;
+    reloadToken.value += 1;
     const query = buildQuery();
     cache.resetQuery(options.table.value.source, query);
     loading.value = true;
     errorMessage.value = null;
+    void refreshCoverStats();
     try {
       const count = await options.table.value.source.count(query);
       if (myGen !== loadGeneration) return;
@@ -155,6 +178,10 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
     { immediate: true, deep: true }
   );
 
+  watch(activeCoverColumn, () => {
+    void refreshCoverStats();
+  });
+
   watch(requestedColumnIds, () => {
     resyncLastDemand();
   });
@@ -165,6 +192,7 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
 
   onScopeDispose(() => {
     loadGeneration += 1;
+    coverStatsGeneration += 1;
     unsubscribe?.();
     unsubscribe = null;
   });
@@ -177,6 +205,8 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
     requestedColumnIds,
     totalRows,
     revision,
+    reloadToken,
+    coverStatsFilled,
     loading,
     errorMessage,
     syncViewport,

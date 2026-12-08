@@ -88,6 +88,15 @@ function getSourceDescriptionId(column: BaseGridColumn): string | undefined {
   if (!props.record || !shouldShowAgentSource(column)) return undefined;
   return `base-grid-src-${props.record.rowId}-${column.id}`;
 }
+function isPopoverEditingCell(columnId: string): boolean {
+  const session = props.editSession;
+  return Boolean(
+    session &&
+      session.interactionMode === 'popover' &&
+      props.record?.rowId === session.rowId &&
+      session.columnId === columnId
+  );
+}
 </script>
 
 <template>
@@ -106,6 +115,7 @@ function getSourceDescriptionId(column: BaseGridColumn): string | undefined {
           props.record?.rowId,
           entry.column.id
         ),
+        'base-grid__cell--popover-editing': isPopoverEditingCell(entry.column.id),
       }"
       role="gridcell"
       :aria-colindex="entry.columnIndex + 1"
@@ -137,6 +147,7 @@ function getSourceDescriptionId(column: BaseGridColumn): string | undefined {
           ? 'true'
           : undefined
       "
+      :data-popover-editing="isPopoverEditingCell(entry.column.id) ? 'true' : undefined"
       :data-selected="
         props.isGridCellSelected(
           props.rowIndex,

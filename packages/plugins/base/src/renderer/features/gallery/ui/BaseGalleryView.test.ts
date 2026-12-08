@@ -264,6 +264,77 @@ describe('BaseGalleryView', () => {
     }
   });
 
+  it('有图片列但全部卡片都没有封面图时，不渲染封面区和「暂无图片」占位', async () => {
+    const emptyCoverRows: readonly BaseWindowRow[] = [
+      { rowId: 'e0', version: 1, cells: { c0: '卡片一', c1: 'st_doing', c2: null, c3: 100 } },
+      {
+        rowId: 'e1',
+        version: 1,
+        cells: { c0: '卡片二', c1: 'st_doing', c2: { kind: 'assets', assetIds: [] }, c3: 200 },
+      },
+      { rowId: 'e2', version: 1, cells: { c0: '卡片三', c1: 'st_doing', c2: null, c3: 300 } },
+    ];
+    const source: BaseRowWindowSource = {
+      async count() {
+        return emptyCoverRows.length;
+      },
+      async locate() {
+        return 0;
+      },
+      async readWindow() {
+        return { start: 0, rows: [...emptyCoverRows], nextCursor: null };
+      },
+      async statistics() {
+        return {
+          count: emptyCoverRows.length,
+          columns: { c2: { filled: 0, unfilled: emptyCoverRows.length } },
+        };
+      },
+      async writeCell() {
+        return { ok: true, result: { rowId: 'e0', columnId: 'c0', version: 2 } };
+      },
+      subscribe() {
+        return () => undefined;
+      },
+    };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGalleryView, {
+          table: {
+            containerId: 'tbl_gallery_all_empty_covers',
+            columnIds: COLUMNS.map(col => col.id),
+            source,
+          },
+          columns: COLUMNS,
+          prefetchEnabled: false,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_key, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1080);
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(640);
+      app.mount(host);
+      await nextTick();
+
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-gallery-card-row-id="e0"]')).not.toBeNull();
+      });
+
+      expect(host.querySelectorAll('.base-gallery__card')).toHaveLength(3);
+      expect(host.querySelector('[data-gallery-card-cover]')).toBeNull();
+      expect(host.querySelector('[data-gallery-cover-placeholder]')).toBeNull();
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('不显示空值字段，11 个字段时截断上限并提示剩余项且行高留足标题与正文空间', async () => {
     const extraCols: BaseGridColumn[] = Array.from({ length: 11 }, (_, idx) => ({
       id: `f${idx}`,

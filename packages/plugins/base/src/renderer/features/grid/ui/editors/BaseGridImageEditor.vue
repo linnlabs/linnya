@@ -6,7 +6,7 @@ import {
   IconButton,
   ImagePreviewModal,
 } from '@linnya/renderer-ui';
-import { AddIcon, CheckmarkIcon, DeleteIcon, ImageIcon } from '@linnya/renderer-ui/icons';
+import { AddIcon, CheckmarkIcon, DeleteIcon, ImageIcon, SearchIcon } from '@linnya/renderer-ui/icons';
 import { computed, ref, shallowRef, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -51,6 +51,7 @@ const parsedAssets = computed(() => parseAssetsValue(props.session.draftValue));
 const imageLibraryQuery = ref('');
 const imageLibraryItems = ref<readonly BaseGridImageAssetCandidate[]>([]);
 const imageLibraryLoading = ref(false);
+const hasAnyProjectImages = ref(false);
 const imagePicking = ref(false);
 const isDragOver = shallowRef(false);
 const manualAssetIdDraft = ref('');
@@ -127,7 +128,14 @@ async function loadProjectImages(query: string): Promise<void> {
       containerId: props.table.containerId,
       query,
     });
-    if (myGen === imageLibraryGen) imageLibraryItems.value = items;
+    if (myGen === imageLibraryGen) {
+      imageLibraryItems.value = items;
+      if (!query.trim()) {
+        hasAnyProjectImages.value = items.length > 0;
+      } else if (items.length > 0) {
+        hasAnyProjectImages.value = true;
+      }
+    }
   } finally {
     if (myGen === imageLibraryGen) imageLibraryLoading.value = false;
   }
@@ -196,6 +204,20 @@ function onManualAssetKeydown(event: KeyboardEvent): void {
     emit('cancel');
   }
 }
+const hasCellImages = computed(() => Boolean(parsedAssets.value && parsedAssets.value.assetIds.length > 0));
+const showImageLibrarySection = computed(
+  () =>
+    Boolean(props.table.listProjectImageAssets) &&
+    (hasAnyProjectImages.value || imageLibraryQuery.value.trim().length > 0)
+);
+const showLibraryNoMatch = computed(
+  () =>
+    showImageLibrarySection.value &&
+    !imageLibraryLoading.value &&
+    imageLibraryItems.value.length === 0 &&
+    imageLibraryQuery.value.trim().length > 0
+);
+const showCellEmptyState = computed(() => !hasCellImages.value && !showLibraryNoMatch.value);
 </script>
 
 <template>
@@ -208,10 +230,10 @@ function onManualAssetKeydown(event: KeyboardEvent): void {
     @dragleave="onPopoverDragLeave"
     @drop="onPopoverDrop"
   >
-    <div v-if="!parsedAssets || parsedAssets.assetIds.length === 0" class="base-grid__popover-empty">
+    <div v-if="showCellEmptyState" class="base-grid__popover-empty">
       {{ tGrid('base.grid.image.empty') }}
     </div>
-    <div v-else class="base-grid__image-popover-list">
+    <div v-else-if="hasCellImages && parsedAssets" class="base-grid__image-popover-list">
       <div
         v-for="assetId in parsedAssets.assetIds"
         :key="assetId"
@@ -262,7 +284,11 @@ function onManualAssetKeydown(event: KeyboardEvent): void {
       </div>
     </div>
 
-    <div v-if="table.pickImageAssets" class="base-grid__popover-footer">
+    <div
+      v-if="table.pickImageAssets"
+      class="base-grid__popover-footer"
+      :class="{ 'base-grid__popover-footer--bare': !hasCellImages }"
+    >
       <BaseButton
         variant="secondary"
         size="sm"
@@ -276,7 +302,7 @@ function onManualAssetKeydown(event: KeyboardEvent): void {
     </div>
 
     <div
-      v-if="table.listProjectImageAssets"
+      v-if="showImageLibrarySection"
       class="base-grid__image-library"
       data-image-library="true"
     >
@@ -284,17 +310,18 @@ function onManualAssetKeydown(event: KeyboardEvent): void {
         {{ tGrid('base.grid.image.libraryTitle') }}
       </div>
       <CustomTextInput
+        type="search"
         size="compact"
         :model-value="imageLibraryQuery"
         :placeholder="tGrid('base.grid.image.librarySearchPlaceholder')"
+        :aria-label="tGrid('base.grid.image.librarySearchPlaceholder')"
         :disabled="session.submitting"
         data-image-library-search="true"
         @update:model-value="imageLibraryQuery = $event"
-      />
-      <div
-        v-if="!imageLibraryLoading && imageLibraryItems.length === 0"
-        class="base-grid__popover-empty"
       >
+        <template #icon><SearchIcon /></template>
+      </CustomTextInput>
+      <div v-if="showLibraryNoMatch" class="base-grid__popover-empty">
         {{ tGrid('base.grid.image.libraryEmpty') }}
       </div>
       <div v-else class="base-grid__choice-scroll" data-linnya-scrollbar="small">

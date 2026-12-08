@@ -84,6 +84,14 @@ const sourceDescriptionId = computed(() =>
     ? `base-grid-src-${props.record.rowId}-${props.column.id}`
     : undefined
 );
+const isPopoverEditing = computed(() =>
+  Boolean(
+    props.editSession &&
+      props.editSession.interactionMode === 'popover' &&
+      props.record?.rowId === props.editSession.rowId &&
+      props.editSession.columnId === props.column.id
+  )
+);
 </script>
 
 <template>
@@ -95,6 +103,7 @@ const sourceDescriptionId = computed(() =>
       'base-grid__cell--numeric': registration.numeric,
       'base-grid__cell--pending': !record,
       'base-grid__cell--editing': isEditing,
+      'base-grid__cell--popover-editing': isPopoverEditing,
       'base-grid__cell--row-checked': Boolean(isRowChecked),
     }"
     role="gridcell"
@@ -110,6 +119,7 @@ const sourceDescriptionId = computed(() =>
     :data-frozen-last="isLastFrozen ? 'true' : undefined"
     :data-insert-side="insertIndicatorSide ?? undefined"
     :data-active="isActive ? 'true' : undefined"
+    :data-popover-editing="isPopoverEditing ? 'true' : undefined"
     :data-selected="isSelected ? 'true' : undefined"
     :data-fill-preview="isFillPreview ? 'true' : undefined"
     :data-image-drop-active="isImageDropTarget ? 'true' : undefined"

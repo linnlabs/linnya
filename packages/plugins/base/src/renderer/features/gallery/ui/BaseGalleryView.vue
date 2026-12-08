@@ -179,7 +179,14 @@ const viewportHeight = shallowRef(640);
 const scrollTop = shallowRef(0);
 let resizeObserver: ResizeObserver | null = null;
 
-const hasCover = computed(() => runtime.activeCoverColumn.value !== null);
+const hasLoadedCoverInRows = shallowRef(false);
+const hasCover = computed(() => {
+  if (runtime.activeCoverColumn.value === null) return false;
+  if (runtime.coverStatsFilled.value !== null) {
+    return runtime.coverStatsFilled.value > 0;
+  }
+  return hasLoadedCoverInRows.value;
+});
 const columnsPerRow = computed(() =>
   computeGalleryColumnsPerRow(Math.max(0, viewportWidth.value - VIEWPORT_HORIZONTAL_PADDING_PX))
 );
@@ -310,6 +317,41 @@ const renderedGroupedSlots = computed(() => {
     };
   });
 });
+
+watch(
+  [() => runtime.reloadToken.value, () => runtime.activeCoverColumn.value?.id, isGrouped],
+  () => {
+    hasLoadedCoverInRows.value = false;
+  }
+);
+
+watch(
+  [renderedRows, renderedGroupedSlots, isGrouped, () => runtime.activeCoverColumn.value?.id],
+  () => {
+    if (!runtime.activeCoverColumn.value) {
+      hasLoadedCoverInRows.value = false;
+      return;
+    }
+    if (hasLoadedCoverInRows.value) return;
+    if (isGrouped.value) {
+      for (const slot of renderedGroupedSlots.value) {
+        if (slot.kind !== 'card-row') continue;
+        if (slot.items.some(card => card.coverTotalCount > 0)) {
+          hasLoadedCoverInRows.value = true;
+          return;
+        }
+      }
+      return;
+    }
+    for (const rowSlot of renderedRows.value) {
+      if (rowSlot.items.some(card => card.coverTotalCount > 0)) {
+        hasLoadedCoverInRows.value = true;
+        return;
+      }
+    }
+  },
+  { immediate: true }
+);
 
 function syncViewportDemand(): void {
   if (isGrouped.value) {

@@ -304,4 +304,69 @@ describe('BaseGrid 图片格大图预览与粘贴/拖入上传', () => {
       vi.restoreAllMocks();
     }
   });
+
+  it('图片格编辑浮层在无图时只显示一句空态文案，单元格标为 popover-editing 避免重复「添加图片」', async () => {
+    const fixture = createImageTestTable();
+    const tableWithEmptyLibrary: BaseGridTableSource = {
+      ...fixture.table,
+      pickImageAssets: async () => [],
+      listProjectImageAssets: async () => [],
+    };
+    const host = document.createElement('div');
+    host.style.width = '800px';
+    host.style.height = '320px';
+    document.body.appendChild(host);
+
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          table: tableWithEmptyLibrary,
+          columns: fixture.columns,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(320);
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(320);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 800,
+      height: 320,
+      top: 0,
+      left: 0,
+      right: 800,
+      bottom: 320,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    try {
+      app.mount(host);
+      await flushUi();
+
+      const r1ImgCell = host.querySelector<HTMLElement>(
+        '.base-grid__cell[data-row-index="1"][data-column-id="c_img"]'
+      )!;
+      r1ImgCell.querySelector<HTMLElement>('[data-image-add-trigger="true"]')?.dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, button: 0 })
+      );
+      await flushUi();
+
+      const popover = document.body.querySelector<HTMLElement>('[data-editor-type="image"]');
+      expect(popover).not.toBeNull();
+      // 浮层里仅保留一句空态文案，不重复出现“没有匹配的项目图片”
+      expect(popover!.querySelectorAll('.base-grid__popover-empty')).toHaveLength(1);
+      expect(popover!.querySelector('[data-image-library="true"]')).toBeNull();
+      // 打开浮层后单元格标记 popover-editing 以隐藏格内“+ 添加图片”触发器
+      expect(r1ImgCell.getAttribute('data-popover-editing')).toBe('true');
+    } finally {
+      app.unmount();
+      host.remove();
+      clearTableUndoHistory(fixture.table.containerId);
+      vi.restoreAllMocks();
+    }
+  });
 });

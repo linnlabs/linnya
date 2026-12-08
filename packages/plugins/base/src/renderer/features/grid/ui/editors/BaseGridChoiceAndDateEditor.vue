@@ -12,6 +12,7 @@ import {
   CheckmarkIcon,
   ClockIcon,
   ProgressCircleIcon,
+  SearchIcon,
   SubtractCircleIcon,
 } from '@linnya/renderer-ui/icons';
 import type { BaseColumnOption } from '@plugin/base/shared';
@@ -360,13 +361,17 @@ onMounted(() => {
   >
     <CustomTextInput
       ref="searchInputRef"
+      type="search"
       size="compact"
       :model-value="session.filterQuery"
       :placeholder="tGrid('base.grid.choice.searchPlaceholder')"
+      :aria-label="tGrid('base.grid.choice.searchPlaceholder')"
       :disabled="isBusy"
       data-choice-search="true"
       @update:model-value="emit('update:filterQuery', $event)"
-    />
+    >
+      <template #icon><SearchIcon /></template>
+    </CustomTextInput>
 
     <div v-if="flatOrderedOptions.length === 0 && !creatableOptionName" class="base-grid__popover-empty">
       {{ tGrid('base.grid.choice.empty') }}
