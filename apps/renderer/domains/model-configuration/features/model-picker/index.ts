@@ -11,6 +11,7 @@ export type {
 } from './definitions/conversationModelSelectOptions';
 export { buildConversationModelSelectOptions } from './functions/buildConversationModelSelectOptions';
 export { buildPurposeModelSelectOptions } from './functions/buildConversationModelSelectOptions';
+export { listPickerHiddenModelIds } from './functions/listPickerHiddenModelIds';
 export {
   activateModelPickerProviderModel,
   loadModelPicker,
