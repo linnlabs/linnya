@@ -216,7 +216,7 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
       const bar = host.querySelector<HTMLElement>('[data-generation-bar="true"]')!;
       expect(bar.getAttribute('data-generation-bar-state')).toBe('stopping');
       expect(bar.querySelector('.base-grid-gen__bar-text')?.textContent?.trim()).toBe(
-        '正在停止，还有 4 项待结算'
+        '正在收尾，还剩 4 项'
       );
       // stopping 期间禁用/隐藏继续、重试失败项、停止与关闭按钮
       expect(bar.querySelector('[data-generation-bar-stop="true"]')).toBeNull();
@@ -241,7 +241,7 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
       gridRef.value?.openGenerationRunDialog(fixture.columns[1]);
       await nextTick();
       expect(document.querySelector('[data-generation-rollout-stopping="true"]')?.textContent).toContain(
-        '正在停止，还有 4 项待结算'
+        '正在收尾，还剩 4 项'
       );
       expect(
         document.querySelector<HTMLButtonElement>('[data-generation-rollout-submit="true"]')?.disabled
@@ -270,7 +270,7 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
       await nextTick();
 
       expect(bar.querySelector('.base-grid-gen__bar-text')?.textContent?.trim()).toBe(
-        '正在停止，还有 1 项待结算'
+        '正在收尾，还剩 1 项'
       );
       expect(host.querySelector('[data-generation-header-progress="true"]')?.textContent).toContain('7/10');
       expect(host.querySelector('[data-generation-header-stop="c_ai"]')).toBeNull();
@@ -300,15 +300,15 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
         '「AI 摘要」已完成 8/10'
       );
       expect(bar.querySelector('[data-generation-bar-cancelled="true"]')?.textContent?.trim()).toBe(
-        '已停止，未生成 2 行'
+        '已停止，2 条未生成'
       );
       expect(bar.querySelector('[data-generation-bar-retry="true"]')).toBeNull();
       const continueBtn = bar.querySelector<HTMLButtonElement>('[data-generation-bar-continue="true"]')!;
-      expect(continueBtn.textContent?.trim()).toBe('继续生成剩余 2 行');
+      expect(continueBtn.textContent?.trim()).toBe('继续生成剩余 2 条');
       expect(host.querySelector('[data-row-id="r8"] [data-generation-cell-state="failed"]')).toBeNull();
       expect(host.querySelector('[data-generation-header="c_ai"]')).toBeNull();
 
-      // 4. 点击继续生成剩余 2 行 → resume 只作用于 r8、r9 → finished
+      // 4. 点击继续生成剩余 2 条 → resume 只作用于 r8、r9 → finished
       continueBtn.click();
       await vi.advanceTimersByTimeAsync(20);
       await nextTick();
@@ -368,7 +368,7 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
       const bar = host.querySelector<HTMLElement>('[data-generation-bar="true"]')!;
       expect(bar.getAttribute('data-generation-bar-state')).toBe('stopping');
       expect(bar.querySelector('.base-grid-gen__bar-text')?.textContent?.trim()).toBe(
-        '正在停止，还有 3 项待结算'
+        '正在收尾，还剩 3 项'
       );
       // stopping 期间即便已有失败项：列头也不显示成“失败 1”，单格重试按钮禁用，进度条不出现继续/重试按钮
       expect(host.querySelector('[data-generation-header-failed="true"]')).toBeNull();
@@ -402,10 +402,10 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
 
       // “未生成”只算 not_started（2 行），不含失败的 r4
       expect(bar.querySelector('[data-generation-bar-cancelled="true"]')?.textContent?.trim()).toBe(
-        '已停止，未生成 2 行'
+        '已停止，2 条未生成'
       );
       expect(bar.querySelector('[data-generation-bar-failed="true"]')?.textContent?.trim()).toBe(
-        '1 行失败'
+        '1 条失败'
       );
       expect(host.querySelector('[data-generation-header-failed="true"]')?.textContent?.trim()).toBe(
         '失败 1'
@@ -418,10 +418,10 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
       // 两个按钮同时出现
       const continueBtn = bar.querySelector<HTMLButtonElement>('[data-generation-bar-continue="true"]')!;
       const retryBtn = bar.querySelector<HTMLButtonElement>('[data-generation-bar-retry="true"]')!;
-      expect(continueBtn.textContent?.trim()).toBe('继续生成剩余 2 行');
+      expect(continueBtn.textContent?.trim()).toBe('继续生成剩余 2 条');
       expect(retryBtn.textContent?.trim()).toBe('重试失败项（1）');
 
-      // 点击“继续生成剩余 2 行”只处理 not_started（r8、r9），保留失败项 r4
+      // 点击“继续生成剩余 2 条”只处理 not_started（r8、r9），保留失败项 r4
       continueBtn.click();
       await vi.advanceTimersByTimeAsync(20);
       await nextTick();
@@ -456,10 +456,10 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
       GENERATION_MESSAGES_EN[key as keyof typeof GENERATION_MESSAGES_EN] ?? key;
     expect(
       formatGenerationMessage(undefined, 'base.grid.generation.barStopping', { count: 4 })
-    ).toBe('正在停止，还有 4 项待结算');
+    ).toBe('正在收尾，还剩 4 项');
     expect(
       formatGenerationMessage(enTranslate, 'base.grid.generation.barStopping', { count: 4 })
-    ).toBe('Stopping · 4 items still in flight');
+    ).toBe('Finishing up · 4 items remaining');
 
     const stats = computeGenerationBatchStats({
       state: 'stopping',

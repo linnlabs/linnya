@@ -591,24 +591,24 @@ describe('BaseGrid AI column UI', () => {
       });
 
       const bar = host.querySelector<HTMLElement>('[data-generation-bar="true"]')!;
-      // 中性显示“已停止，未生成 16 行”，绝不写成“16 行失败”，不挂警示色，不出现“重试失败项”。
+      // 中性显示“已停止，16 条未生成”，绝不写成“16 条失败”，不挂警示色，不出现“重试失败项”。
       expect(bar.getAttribute('role')).toBe('status');
       expect(bar.querySelector('[data-generation-bar-failed-alert="true"]')).toBeNull();
       expect(bar.querySelector('[data-generation-bar-failed="true"]')).toBeNull();
       expect(bar.querySelector('[data-generation-bar-cancelled="true"]')?.textContent?.trim()).toBe(
-        '已停止，未生成 16 行'
+        '已停止，16 条未生成'
       );
       expect(bar.querySelector('[data-generation-bar-retry="true"]')).toBeNull();
 
       // 未生成行 r2 在格子里不显示红色失败徽标。
       expect(host.querySelector('[data-row-id="r2"] [data-generation-cell-state="failed"]')).toBeNull();
 
-      // 进度条按钮为“继续生成剩余 16 行”，点击直接继续这些剩余行。
+      // 进度条按钮为“继续生成剩余 16 条”，点击直接继续这些剩余行。
       const continueBtn = bar.querySelector<HTMLButtonElement>(
         '[data-generation-bar-continue="true"]'
       )!;
       expect(continueBtn).not.toBeNull();
-      expect(continueBtn.textContent).toContain('继续生成剩余 16 行');
+      expect(continueBtn.textContent).toContain('继续生成剩余 16 条');
       continueBtn.click();
 
       await vi.waitFor(() => {

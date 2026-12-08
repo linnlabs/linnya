@@ -490,7 +490,7 @@ function handleRunRollout(): void {
               data-generation-sample-default="true"
               @update:model-value="sampleMode = $event"
             >
-              {{ tGen('base.grid.generation.sampleDefault', { count: defaultSampleCount }) }}
+              {{ tGen('base.grid.generation.sampleCount', { count: defaultSampleCount }) }}
             </CustomRadio>
             <CustomRadio
               :model-value="sampleMode"
@@ -499,7 +499,7 @@ function handleRunRollout(): void {
               data-generation-sample-one="true"
               @update:model-value="sampleMode = $event"
             >
-              {{ tGen('base.grid.generation.sampleOne') }}
+              {{ tGen('base.grid.generation.sampleCount', { count: 1 }) }}
             </CustomRadio>
           </div>
         </div>
@@ -541,7 +541,7 @@ function handleRunRollout(): void {
               data-generation-sample-default="true"
               @update:model-value="sampleMode = $event"
             >
-              {{ tGen('base.grid.generation.sampleDefault', { count: defaultSampleCount }) }}
+              {{ tGen('base.grid.generation.sampleCount', { count: defaultSampleCount }) }}
             </CustomRadio>
             <CustomRadio
               :model-value="sampleMode"
@@ -550,7 +550,7 @@ function handleRunRollout(): void {
               data-generation-sample-one="true"
               @update:model-value="sampleMode = $event"
             >
-              {{ tGen('base.grid.generation.sampleOne') }}
+              {{ tGen('base.grid.generation.sampleCount', { count: 1 }) }}
             </CustomRadio>
           </div>
         </div>
@@ -616,7 +616,7 @@ function handleRunRollout(): void {
             data-generation-start-sample="true"
             @click="handleRunSample"
           >
-            {{ tGen('base.grid.generation.startSample', { count: effectiveSampleLimit }) }}
+            {{ tGen('base.grid.generation.sampleCount', { count: effectiveSampleLimit }) }}
           </BaseButton>
         </template>
 
@@ -642,7 +642,7 @@ function handleRunRollout(): void {
             data-generation-run-sample="true"
             @click="handleRunSample"
           >
-            {{ tGen('base.grid.generation.runSample', { count: effectiveSampleLimit }) }}
+            {{ tGen('base.grid.generation.sampleCount', { count: effectiveSampleLimit }) }}
           </BaseButton>
           <BaseButton
             variant="primary"

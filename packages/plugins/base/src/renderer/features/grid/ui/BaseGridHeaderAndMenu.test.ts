@@ -308,7 +308,7 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
       new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
     );
     await flushUi();
-    expect(activeMenuPanel()!.querySelector('.base-grid__menu-opt--gen-createText')?.textContent?.trim()).toBe('文本');
+    expect(activeMenuPanel()!.querySelector('.base-grid__menu-opt--gen-createText')?.textContent?.trim()).toBe('文字');
     expect(activeMenuPanel()!.querySelector('.base-grid__menu-opt--gen-createImage')?.textContent?.trim()).toBe('图片');
 
     // 按 Escape 关闭菜单并归还焦点给列头按钮

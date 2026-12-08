@@ -261,7 +261,7 @@ describe('BaseGrid recoverableGenerationBatches 合并与交互', () => {
       });
       expect(host.querySelectorAll('[data-generation-bar="true"]')).toHaveLength(1);
       expect(host.querySelector('[data-generation-bar="true"]')?.textContent).toContain(
-        '正在停止，还有 2 项待结算'
+        '正在收尾，还剩 2 项'
       );
       expect(host.querySelector('[data-generation-header-stop="c_ai"]')).toBeNull();
     } finally {

@@ -164,7 +164,7 @@ function tGen(
       name="gen-run-sample"
       @update:model-value="emit('update:sampleMode', $event)"
     >
-      {{ tGen('base.grid.generation.sampleDefault', { count: defaultSampleCount }) }}
+      {{ tGen('base.grid.generation.sampleCount', { count: defaultSampleCount }) }}
     </CustomRadio>
     <CustomRadio
       :model-value="sampleMode"
@@ -172,7 +172,7 @@ function tGen(
       name="gen-run-sample"
       @update:model-value="emit('update:sampleMode', $event)"
     >
-      {{ tGen('base.grid.generation.sampleOne') }}
+      {{ tGen('base.grid.generation.sampleCount', { count: 1 }) }}
     </CustomRadio>
   </div>
 </template>

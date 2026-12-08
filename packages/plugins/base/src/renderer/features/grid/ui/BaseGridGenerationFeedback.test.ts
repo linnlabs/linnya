@@ -226,7 +226,7 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
     }
   });
 
-  it('列头状态按口径区分：用户停止未生成不标异常；真失败显示可读「失败 N」而非「!N」；过期显示「过期 N」', async () => {
+  it('列头状态按口径区分：用户停止未生成不标异常；真失败显示可读「失败 N」而非「!N」；过期显示「需要重新生成 N」', async () => {
     let currentProgress: BaseGenerationProgress = {
       state: 'stopped',
       inFlightCount: 0,
@@ -346,7 +346,7 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
       expect(failedPill.textContent?.trim()).not.toContain('!');
       expect(failedPill.getAttribute('data-linnya-tooltip')).toContain('2');
 
-      // 场景 3：无失败但有 2 行过期——列头显示可读「过期 2」（绝非孤零零的数字「2」）。
+      // 场景 3：无失败但有 2 行过期——列头显示可读「需要重新生成 2」（绝非孤零零的数字「2」）。
       currentProgress = {
         state: 'finished',
         inFlightCount: 0,
@@ -363,7 +363,7 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
         expect(host.querySelector('[data-generation-header-stale="true"]')).not.toBeNull();
       });
       const stalePill = host.querySelector<HTMLElement>('[data-generation-header-stale="true"]')!;
-      expect(stalePill.textContent?.trim()).toBe('过期 2');
+      expect(stalePill.textContent?.trim()).toBe('需要重新生成 2');
       expect(stalePill.getAttribute('data-linnya-tooltip')).toContain('2');
 
       // 场景 4：运行中——列头显示进度与停止钮，不显示失败角标。
