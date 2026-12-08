@@ -181,12 +181,22 @@ const { style: anchoredStyle, update: updatePosition } = useAnchoredPosition({
   open: visibleRef,
   anchor: anchorRef,
   floating: floatingEl,
-  placement: computed(() => ({
-    side: 'bottom' as const,
-    align: 'start' as const,
-    gap: 8,
-    viewportMargin: 8,
-  })),
+  placement: computed(() => {
+    const anchor = anchorRef.value;
+    const viewport = anchor?.closest('.base-grid__viewport');
+    const align =
+      anchor &&
+      viewport &&
+      viewport.getBoundingClientRect().right - anchor.getBoundingClientRect().left < 280
+        ? ('end' as const)
+        : ('start' as const);
+    return {
+      side: 'bottom' as const,
+      align,
+      gap: 8,
+      viewportMargin: 8,
+    };
+  }),
 });
 
 const panelStyle = computed<CSSProperties>(() => ({
