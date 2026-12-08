@@ -13,18 +13,12 @@
   container-name: base-grid-toolbar;
 }
 
-/* 单行布局：窄宽度分栏下绝不折成多行挤压表头，同时防止按钮文字被硬裁成半字。 */
+/* 只保留撑满、单行与窄宽横向滚动等摆放规则；表面、内边距与按钮间距完全交由 CommandBar 负责。 */
 .base-grid-toolbar__bar {
-  display: flex;
+  justify-content: flex-start;
   flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--space-1-5);
   width: 100%;
   min-width: 0;
-  min-height: var(--control-height-sm);
-  padding: 0;
-  border: none;
-  background-color: transparent;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -34,64 +28,9 @@
   display: none;
 }
 
-.base-grid-toolbar__filters {
-  display: inline-flex;
-  flex: 1 1 0;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 84px;
-  overflow: hidden;
-}
-
-.base-grid-toolbar__filters--solo {
-  flex: 0 0 auto;
+.base-grid-toolbar__rest {
+  flex: 1 1 auto;
   min-width: 0;
-  overflow: visible;
-}
-
-.base-grid-toolbar__filters > [data-toolbar-trigger='filter'] {
-  flex: 0 0 auto;
-}
-
-.base-grid-toolbar__filter-strip {
-  display: inline-flex;
-  flex: 1 1 0;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
-}
-
-.base-grid-toolbar__filter-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.base-grid-toolbar__filter-strip > * {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-
-.base-grid-toolbar__filter-strip--fade-left {
-  mask-image: linear-gradient(to right, transparent, currentColor var(--space-4));
-}
-
-.base-grid-toolbar__filter-strip--fade-right {
-  mask-image: linear-gradient(to left, transparent, currentColor var(--space-4));
-}
-
-.base-grid-toolbar__filter-strip--fade-left.base-grid-toolbar__filter-strip--fade-right {
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    currentColor var(--space-4),
-    currentColor calc(100% - var(--space-4)),
-    transparent
-  );
 }
 
 .base-grid-toolbar__view-controls {
@@ -129,21 +68,19 @@
   justify-content: center;
   padding: 0 var(--space-1-5);
   border-radius: var(--radius-full);
-  background-color: var(--color-accent-bg-subtle);
-  color: var(--color-accent);
+  background-color: var(--color-accent-bg-hover);
+  color: var(--color-accent-text);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
+  font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
 }
 
-/* 窄文档栏（如右侧 480px 分栏）收起带图标按钮的文字，保留图标与计数徽标，避免裁字。 */
+/* 主区宽度不足（≤640px）时整条只留图标，数量角标保留，避免折行或裁字。 */
 @container base-grid-toolbar (max-width: 640px) {
-  .base-grid-toolbar__btn-text--compact-hide {
+  .base-grid-toolbar__btn-text,
+  [data-toolbar-group-date-unit='true'] {
     display: none;
-  }
-
-  .base-grid-toolbar__filters {
-    min-width: 48px;
   }
 }
 

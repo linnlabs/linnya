@@ -173,6 +173,8 @@ const { find, closeFind } = useViewFind(
   <template v-if="tableWindow && (tableWindow.columnIds.length || (view && view.type !== 'grid'))">
     <BaseGridViewToolbar
       ref="toolbar"
+      :show-add-record="Boolean(tableWindow.source.operations?.addRow)"
+      @add-record="structure?.addRow()"
       :show-columns-button="isGrid"
       :visible-column-ids="tableWindow.columnIds"
       @update:visible-columns="

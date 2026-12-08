@@ -537,7 +537,7 @@ describe('inline option creation in BaseGrid cell editor popover', () => {
     expect(resolveOptionColorTokens('blue').dot).not.toBe(resolveOptionColorTokens('indigo').dot);
   });
 
-  it('keeps filter chips inside a horizontally scrollable single-row strip with overflow fade classes in narrow toolbars', async () => {
+  it('keeps active filter conditions inside the filter popover and surfaces count badge on the filter button without quick chips', async () => {
     const columns: readonly BaseGridColumn[] = [
       { id: 'c0', label: '名称', type: 'text', width: 160 },
       {
@@ -573,23 +573,11 @@ describe('inline option creation in BaseGrid cell editor popover', () => {
     try {
       app.mount(host);
       await nextTick();
-      const strip = host.querySelector<HTMLElement>('[data-toolbar-filter-strip="true"]')!;
-      expect(strip).not.toBeNull();
-      expect(strip.querySelectorAll('[data-toolbar-condition-chip="true"]')).toHaveLength(2);
-
-      Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 180 });
-      Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 460 });
-      strip.scrollLeft = 0;
-      strip.dispatchEvent(new Event('scroll'));
-      await nextTick();
-      expect(strip.classList.contains('base-grid-toolbar__filter-strip--fade-right')).toBe(true);
-      expect(strip.classList.contains('base-grid-toolbar__filter-strip--fade-left')).toBe(false);
-
-      strip.scrollLeft = 100;
-      strip.dispatchEvent(new Event('scroll'));
-      await nextTick();
-      expect(strip.classList.contains('base-grid-toolbar__filter-strip--fade-left')).toBe(true);
-      expect(strip.classList.contains('base-grid-toolbar__filter-strip--fade-right')).toBe(true);
+      expect(host.querySelector('[data-toolbar-filter-strip="true"]')).toBeNull();
+      expect(host.querySelector('[data-toolbar-condition-chip="true"]')).toBeNull();
+      const filterBtn = host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="filter"]');
+      expect(filterBtn?.classList.contains('linnya-toolbar-button--active')).toBe(true);
+      expect(host.querySelector('[data-toolbar-badge="filter"]')?.textContent?.trim()).toBe('2');
     } finally {
       app.unmount();
       host.remove();

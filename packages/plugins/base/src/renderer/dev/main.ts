@@ -745,6 +745,13 @@ const DevGridApp = defineComponent({
             ? [
                 h(BaseGridViewToolbar, {
                   ref: toolbarRef,
+                  showAddRecord: Boolean(tableRef.value.source.operations?.addRow),
+                  onAddRecord: () => {
+                    void tableRef.value.source.operations?.addRow({
+                      containerId: tableRef.value.containerId,
+                      afterRowId: null,
+                    });
+                  },
                   columns: [...columnsRef.value, ...hiddenColumnsRef.value],
                   visibleColumnIds: activeType === 'grid' ? columnsRef.value.map(c => c.id) : undefined,
                   filter: tableRef.value.filter,

@@ -3,8 +3,6 @@ import type { BaseFilter, BaseSort, BaseView, BaseViewOrder } from '@plugin/base
 import {
   CommandBar,
   CustomTextInput,
-  FilterConditionChip,
-  FilterMenu,
   IconButton,
   ToolbarButton,
   ToolbarGroup,
@@ -12,18 +10,19 @@ import {
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import {
-  ArrangeIcon,
-  BulletListIcon,
+  AddIcon,
+  ArrowSortIcon,
   ChevronIcon,
   CloseIcon,
-  DistributeIcon,
   EyeIcon,
   FilterIcon,
+  GroupListIcon,
+  LineSpacingIcon,
   RedoIcon,
   SearchIcon,
   UndoIcon,
 } from '@linnya/renderer-ui/icons';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -41,12 +40,7 @@ import type {
 import { actorIdentityKey } from '../functions/cellValueParsing';
 import {
   TOOLBAR_FILTER_ALL_VALUE,
-  applyToolbarDateTimeFilterSelection,
-  applyToolbarFilterMenuSelection,
-  buildToolbarFilterView,
   buildToolbarGroupMenu,
-  resolveDateTimeComparisonSelection,
-  type GridToolbarFilterMenuModel,
 } from '../functions/gridToolbarFilters';
 import {
   countFilterConditions,
@@ -57,7 +51,6 @@ import {
 import type { GridFindToolbarState } from '../orchestration/useGridFind';
 import type { GridUndoToolbarState } from '../orchestration/useTableUndoHistory';
 import BaseGridColumnsPopover from './BaseGridColumnsPopover.vue';
-import BaseGridDateTimeFilterPopover from './BaseGridDateTimeFilterPopover.vue';
 import BaseGridFilterPopover from './BaseGridFilterPopover.vue';
 import BaseGridSortPopover from './BaseGridSortPopover.vue';
 
@@ -65,6 +58,7 @@ const props = withDefaults(
   defineProps<{
     columns: readonly BaseGridColumn[];
     visibleColumnIds?: readonly string[];
+    showAddRecord?: boolean;
     showColumnsButton?: boolean;
     filter?: BaseView['filter'];
     sorts?: readonly BaseSort[];
@@ -80,6 +74,7 @@ const props = withDefaults(
   }>(),
   {
     visibleColumnIds: undefined,
+    showAddRecord: false,
     showColumnsButton: undefined,
     filter: undefined,
     sorts: () => [],
@@ -105,6 +100,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  addRecord: [];
   'update:filter': [filter: BaseFilter];
   'update:order': [order: BaseViewOrder];
   'update:group': [group: BaseView['group']];
@@ -124,21 +120,6 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 }
 
 const toolbarRootRef = ref<HTMLElement | null>(null);
-const filterStripRef = ref<HTMLDivElement | null>(null);
-const canScrollFiltersLeft = ref(false);
-const canScrollFiltersRight = ref(false);
-let filterStripObserver: ResizeObserver | null = null;
-
-function updateFilterStripFades(): void {
-  const el = filterStripRef.value;
-  if (!el) {
-    canScrollFiltersLeft.value = false;
-    canScrollFiltersRight.value = false;
-    return;
-  }
-  canScrollFiltersLeft.value = el.scrollLeft > 2;
-  canScrollFiltersRight.value = el.scrollWidth - el.clientWidth - el.scrollLeft > 2;
-}
 const filterPopoverOpen = ref(false);
 const filterAnchorEl = ref<HTMLElement | null>(null);
 const filterPopoverRef = ref<{ addConditionForColumn: (columnId: string) => void } | null>(null);
@@ -147,16 +128,11 @@ const sortAnchorEl = ref<HTMLElement | null>(null);
 const columnsPopoverOpen = ref(false);
 const columnsAnchorEl = ref<HTMLElement | null>(null);
 const findInputRef = ref<{ focus: () => void } | null>(null);
-const pendingDateTimeFilter = ref<{
-  readonly menu: GridToolbarFilterMenuModel;
-  readonly kind: 'lt' | 'gt';
-  readonly anchorEl: HTMLElement;
-} | null>(null);
 
 const normalizedFilter = computed(() => normalizeFilterToBaseFilter(props.filter));
 const filterCount = computed(() => countFilterConditions(normalizedFilter.value));
 
-// ---------- 关系目标标题与负责人名称缓存（供收起后的条件标签与嵌套组摘要展示可读名称）----------
+// ---------- 关系目标标题与负责人名称缓存（供筛选弹层内嵌套组摘要展示可读名称）----------
 const relationLabelMap = ref<Readonly<Record<string, string>>>({});
 const assigneeLabelMap = ref<Readonly<Record<string, string>>>({});
 const loadedRelationLabelCols = new Set<string>();
@@ -282,17 +258,6 @@ watch(
   { immediate: true, deep: true }
 );
 
-const filterView = computed(() =>
-  buildToolbarFilterView(
-    props.columns,
-    normalizedFilter.value,
-    props.translate,
-    summaryLabelResolvers.value
-  )
-);
-const hasFilterStrip = computed(
-  () => filterView.value.menus.length > 0 || filterView.value.chips.length > 0
-);
 const groupMenu = computed(() =>
   buildToolbarGroupMenu(props.columns, props.group, props.translate)
 );
@@ -321,6 +286,17 @@ const groupDateUnitButtonText = computed(() => {
   if (activeGroupDateUnit.value === 'month') return tGrid('base.grid.group.dateUnitMonth');
   return tGrid('base.grid.group.dateUnitDay');
 });
+const groupButtonTooltip = computed(() => {
+  if (!props.group) return groupMenu.value.label;
+  if (showGroupDateUnit.value) {
+    return tGrid('base.grid.toolbar.groupActiveDateUnitAria', {
+      text: groupMenu.value.activeText,
+      unit: groupDateUnitButtonText.value,
+    });
+  }
+  return groupMenu.value.activeText;
+});
+
 const sortCount = computed(() => props.sorts.length);
 const shouldShowColumnsButton = computed(
   () => (props.showColumnsButton ?? props.visibleColumnIds !== undefined) && props.columns.length > 0
@@ -333,13 +309,24 @@ const hiddenColumnCount = computed(() => {
   return props.columns.filter(col => !visibleSet.has(col.id)).length;
 });
 
+const filterButtonTooltip = computed(() =>
+  filterCount.value > 0
+    ? tGrid('base.grid.toolbar.filterActiveAria', { count: filterCount.value })
+    : tGrid('base.grid.toolbar.filter')
+);
+const sortButtonTooltip = computed(() =>
+  sortCount.value > 0
+    ? tGrid('base.grid.toolbar.sortActiveAria', { count: sortCount.value })
+    : tGrid('base.grid.toolbar.sort')
+);
+
 const rowHeightOptions = computed<readonly CustomSelectOption<BaseGridRowHeight>[]>(() => [
   { value: 36, text: tGrid('base.grid.toolbar.rowHeightOptionShort') },
   { value: 56, text: tGrid('base.grid.toolbar.rowHeightOptionMedium') },
   { value: 88, text: tGrid('base.grid.toolbar.rowHeightOptionTall') },
 ]);
 
-const rowHeightButtonText = computed(() => {
+const rowHeightButtonTooltip = computed(() => {
   const shortLabel =
     props.rowHeight === 88
       ? tGrid('base.grid.toolbar.rowHeightTall')
@@ -362,7 +349,6 @@ watch(
     closeFilterPopover();
     closeSortPopover();
     closeColumnsPopover();
-    closeDateTimeFilterPopover();
     void nextTick(() => {
       findInputRef.value?.focus();
     });
@@ -380,75 +366,17 @@ const findCounterText = computed(() => {
   );
 });
 
-function onFilterMenuSelect(menu: GridToolbarFilterMenuModel, value: string): void {
-  const dtKind = resolveDateTimeComparisonSelection(menu.column, value);
-  if (dtKind) {
-    closeSortPopover();
-    const anchor =
-      toolbarRootRef.value?.querySelector<HTMLElement>(
-        `[data-toolbar-filter-field="${menu.column.id}"]`
-      ) ?? toolbarRootRef.value;
-    if (anchor) {
-      pendingDateTimeFilter.value = { menu, kind: dtKind, anchorEl: anchor };
-      return;
-    }
-  }
-  pendingDateTimeFilter.value = null;
-  emit(
-    'update:filter',
-    applyToolbarFilterMenuSelection(
-      normalizedFilter.value,
-      menu.column,
-      value,
-      menu.boundTermIndex
-    )
-  );
-}
-
-function onDateTimeFilterConfirm(timestampMs: number): void {
-  const pending = pendingDateTimeFilter.value;
-  pendingDateTimeFilter.value = null;
-  if (!pending) return;
-  emit(
-    'update:filter',
-    applyToolbarDateTimeFilterSelection(
-      normalizedFilter.value,
-      pending.menu.column,
-      pending.kind,
-      timestampMs,
-      pending.menu.boundTermIndex
-    )
-  );
-}
-
-function closeDateTimeFilterPopover(): void {
-  pendingDateTimeFilter.value = null;
-}
-
-function onFilterMenuClear(menu: GridToolbarFilterMenuModel): void {
-  onFilterMenuSelect(menu, TOOLBAR_FILTER_ALL_VALUE);
-}
-
-function removeFilterChip(chip: { readonly termIndex: number; readonly relativeDateIndex?: number }): void {
-  if (chip.relativeDateIndex !== undefined) {
-    const nextRelativeDates = (normalizedFilter.value.relativeDates ?? []).filter(
-      (_, idx) => idx !== chip.relativeDateIndex
-    );
-    emit('update:filter', { ...normalizedFilter.value, relativeDates: nextRelativeDates });
-    return;
-  }
-  const terms = normalizedFilter.value.terms.filter((_, idx) => idx !== chip.termIndex);
-  emit('update:filter', { ...normalizedFilter.value, terms });
-}
-
 function onGroupSelect(columnId: string): void {
   if (columnId === TOOLBAR_FILTER_ALL_VALUE) {
     emit('update:group', null);
     return;
   }
   const col = props.columns.find(item => item.id === columnId);
-  if (col?.type === 'date') {
-    emit('update:group', { columnId, dateUnit: props.group?.columnId === columnId ? activeGroupDateUnit.value : 'day' });
+  if (col?.type === 'date' || col?.type === 'datetime') {
+    emit('update:group', {
+      columnId,
+      dateUnit: props.group?.columnId === columnId ? activeGroupDateUnit.value : 'day',
+    });
     return;
   }
   emit('update:group', { columnId });
@@ -470,7 +398,6 @@ function toggleFilterPopover(event: MouseEvent): void {
   if (!target) return;
   closeSortPopover();
   closeColumnsPopover();
-  closeDateTimeFilterPopover();
   filterAnchorEl.value = target;
   filterPopoverOpen.value = true;
 }
@@ -487,7 +414,6 @@ function openFilterForColumn(columnId: string): void {
   if (!anchor) return;
   closeSortPopover();
   closeColumnsPopover();
-  closeDateTimeFilterPopover();
   filterAnchorEl.value = anchor;
   filterPopoverOpen.value = true;
   void nextTick(() => {
@@ -505,7 +431,6 @@ function toggleSortPopover(event: MouseEvent): void {
   if (!target) return;
   closeFilterPopover();
   closeColumnsPopover();
-  closeDateTimeFilterPopover();
   sortAnchorEl.value = target;
   sortPopoverOpen.value = true;
 }
@@ -525,7 +450,6 @@ function toggleColumnsPopover(event: MouseEvent): void {
   if (!target) return;
   closeFilterPopover();
   closeSortPopover();
-  closeDateTimeFilterPopover();
   columnsAnchorEl.value = target;
   columnsPopoverOpen.value = true;
 }
@@ -546,6 +470,7 @@ function toggleFindBar(): void {
   }
   closeFilterPopover();
   closeSortPopover();
+  closeColumnsPopover();
   emit('find:open');
   void nextTick(() => {
     findInputRef.value?.focus();
@@ -565,282 +490,228 @@ function onFindKeydown(event: KeyboardEvent): void {
     emit('find:close');
   }
 }
-
-function attachFilterStripObserver(el: HTMLDivElement | null): void {
-  filterStripObserver?.disconnect();
-  filterStripObserver = null;
-  updateFilterStripFades();
-  if (el && typeof ResizeObserver !== 'undefined') {
-    filterStripObserver = new ResizeObserver(updateFilterStripFades);
-    filterStripObserver.observe(el);
-  }
-}
-
-watch(filterStripRef, el => {
-  attachFilterStripObserver(el);
-});
-
-watch(
-  () => [filterView.value.menus.length, filterView.value.chips.length] as const,
-  () => {
-    void nextTick(updateFilterStripFades);
-  }
-);
-
-onMounted(() => {
-  attachFilterStripObserver(filterStripRef.value);
-});
-
-onBeforeUnmount(() => {
-  filterStripObserver?.disconnect();
-  filterStripObserver = null;
-});
 </script>
 
 <template>
   <div ref="toolbarRootRef" class="base-grid-toolbar" data-base-grid-toolbar="true">
     <CommandBar :aria-label="tGrid('base.grid.toolbar.aria')" class="base-grid-toolbar__bar">
-      <ToolbarGroup
-        class="base-grid-toolbar__filters"
-        :class="{ 'base-grid-toolbar__filters--solo': !hasFilterStrip }"
-      >
+      <ToolbarGroup v-if="showAddRecord">
         <ToolbarButton
-          :active="filterPopoverOpen || filterCount > 0"
-          :label="tGrid('base.grid.toolbar.filter')"
+          :label="tGrid('base.grid.toolbar.addRecordAria')"
           data-linnya-tooltip-placement="top"
-          data-toolbar-trigger="filter"
-          @click="toggleFilterPopover"
+          data-toolbar-trigger="add-record"
+          @click="emit('addRecord')"
         >
-          <FilterIcon class="base-grid-toolbar__btn-icon" />
-          <span class="base-grid-toolbar__btn-text base-grid-toolbar__btn-text--compact-hide">
-            {{ tGrid('base.grid.toolbar.filter') }}
-          </span>
-          <span
-            v-if="filterCount > 0"
-            class="base-grid-toolbar__badge"
-            data-toolbar-badge="filter"
-          >
-            {{ filterCount }}
-          </span>
-        </ToolbarButton>
-
-        <div
-          v-if="hasFilterStrip"
-          ref="filterStripRef"
-          :class="[
-            'base-grid-toolbar__filter-strip',
-            {
-              'base-grid-toolbar__filter-strip--fade-left': canScrollFiltersLeft,
-              'base-grid-toolbar__filter-strip--fade-right': canScrollFiltersRight,
-            },
-          ]"
-          data-toolbar-filter-strip="true"
-          @scroll="updateFilterStripFades"
-        >
-          <FilterMenu
-            v-for="menu in filterView.menus"
-            :key="menu.column.id"
-            :label="menu.label"
-            :value-text="menu.valueText"
-            :active-text="menu.activeText"
-            :clear-label="tGrid('base.grid.filter.clearAria')"
-            :model-value="menu.modelValue"
-            :options="menu.options"
-            :data-toolbar-filter-field="menu.column.id"
-            @update:model-value="onFilterMenuSelect(menu, $event)"
-            @clear="onFilterMenuClear(menu)"
-          />
-
-          <FilterConditionChip
-            v-for="chip in filterView.chips"
-            :key="chip.key"
-            :text="chip.text"
-            :clear-label="tGrid('base.grid.filter.clearAria')"
-            data-toolbar-condition-chip="true"
-            @clear="removeFilterChip(chip)"
-          />
-        </div>
-      </ToolbarGroup>
-
-      <ToolbarGroup class="base-grid-toolbar__view-controls">
-        <ToolbarButton
-          :active="sortPopoverOpen || sortCount > 0"
-          :label="tGrid('base.grid.toolbar.sort')"
-          data-linnya-tooltip-placement="top"
-          data-toolbar-trigger="sort"
-          @click="toggleSortPopover"
-        >
-          <ArrangeIcon class="base-grid-toolbar__btn-icon" />
-          <span class="base-grid-toolbar__btn-text base-grid-toolbar__btn-text--compact-hide">
-            {{ tGrid('base.grid.toolbar.sort') }}
-          </span>
-          <span v-if="sortCount > 0" class="base-grid-toolbar__badge" data-toolbar-badge="sort">
-            {{ sortCount }}
-          </span>
-        </ToolbarButton>
-
-        <ToolbarMenuButton
-          v-if="showGroup"
-          :label="groupMenu.label"
-          tooltip=""
-          :active="Boolean(group)"
-          :model-value="groupMenu.modelValue"
-          :options="groupMenu.options"
-          :show-selected-checkmark="true"
-          min-width="180px"
-          data-toolbar-group-menu="true"
-          @select="onGroupSelect"
-        >
-          <BulletListIcon class="base-grid-toolbar__btn-icon" />
-          <span class="base-grid-toolbar__btn-text">{{ groupMenu.activeText }}</span>
-        </ToolbarMenuButton>
-
-        <ToolbarMenuButton
-          v-if="showGroupDateUnit"
-          :label="tGrid('base.grid.group.dateUnitAria')"
-          tooltip=""
-          :model-value="activeGroupDateUnit"
-          :options="groupDateUnitOptions"
-          :show-selected-checkmark="true"
-          min-width="112px"
-          data-toolbar-group-date-unit="true"
-          @select="onGroupDateUnitSelect"
-        >
-          <span class="base-grid-toolbar__btn-text">{{ groupDateUnitButtonText }}</span>
-        </ToolbarMenuButton>
-
-        <ToolbarMenuButton
-          v-if="rowHeight !== undefined"
-          :label="tGrid('base.grid.toolbar.rowHeight')"
-          tooltip=""
-          :model-value="rowHeight"
-          :options="rowHeightOptions"
-          :show-selected-checkmark="true"
-          min-width="148px"
-          data-toolbar-row-height="true"
-          @select="onRowHeightSelect"
-        >
-          <DistributeIcon direction="vertical" class="base-grid-toolbar__btn-icon" />
-          <span class="base-grid-toolbar__btn-text">{{ rowHeightButtonText }}</span>
-        </ToolbarMenuButton>
-
-        <ToolbarButton
-          v-if="shouldShowColumnsButton"
-          :active="columnsPopoverOpen || hiddenColumnCount > 0"
-          :label="tGrid('base.grid.toolbar.columns')"
-          data-linnya-tooltip-placement="top"
-          data-toolbar-trigger="columns"
-          @click="toggleColumnsPopover"
-        >
-          <EyeIcon :visible="true" class="base-grid-toolbar__btn-icon" />
-          <span class="base-grid-toolbar__btn-text base-grid-toolbar__btn-text--compact-hide">
-            {{ tGrid('base.grid.toolbar.columns') }}
-          </span>
-          <span
-            v-if="hiddenColumnCount > 0"
-            class="base-grid-toolbar__badge"
-            data-toolbar-badge="columns"
-          >
-            {{ effectiveVisibleColumnIds.length }}/{{ columns.length }}
+          <AddIcon class="base-grid-toolbar__btn-icon" />
+          <span class="base-grid-toolbar__btn-text">
+            {{ tGrid('base.grid.toolbar.addRecord') }}
           </span>
         </ToolbarButton>
       </ToolbarGroup>
 
-      <ToolbarGroup class="base-grid-toolbar__right">
-        <template v-if="undoState">
+      <ToolbarGroup class="base-grid-toolbar__rest">
+        <div class="base-grid-toolbar__view-controls">
           <ToolbarButton
-            :disabled="!undoState.canUndo || undoState.busy"
-            :label="tGrid('base.grid.toolbar.undoAria')"
+            v-if="shouldShowColumnsButton"
+            :active="columnsPopoverOpen || hiddenColumnCount > 0"
+            :label="tGrid('base.grid.toolbar.columns')"
             data-linnya-tooltip-placement="top"
-            data-toolbar-trigger="undo"
-            @click="emit('undo')"
+            data-toolbar-trigger="columns"
+            @click="toggleColumnsPopover"
           >
-            <UndoIcon class="base-grid-toolbar__btn-icon" />
+            <EyeIcon :visible="true" class="base-grid-toolbar__btn-icon" />
+            <span class="base-grid-toolbar__btn-text">
+              {{ tGrid('base.grid.toolbar.columns') }}
+            </span>
+            <span
+              v-if="hiddenColumnCount > 0"
+              class="base-grid-toolbar__badge"
+              data-toolbar-badge="columns"
+            >
+              {{ effectiveVisibleColumnIds.length }}/{{ columns.length }}
+            </span>
           </ToolbarButton>
-          <ToolbarButton
-            :disabled="!undoState.canRedo || undoState.busy"
-            :label="tGrid('base.grid.toolbar.redoAria')"
-            data-linnya-tooltip-placement="top"
-            data-toolbar-trigger="redo"
-            @click="emit('redo')"
-          >
-            <RedoIcon class="base-grid-toolbar__btn-icon" />
-          </ToolbarButton>
-        </template>
 
-        <div
-          v-if="findState.open"
-          class="base-grid-toolbar__find"
-          data-toolbar-find-bar="true"
-          @keydown="onFindKeydown"
-        >
-          <CustomTextInput
-            ref="findInputRef"
-            class="base-grid-toolbar__find-input"
-            size="compact"
-            :model-value="findState.query"
-            :placeholder="
-              findState.unavailable
-                ? tGrid('base.grid.find.unavailable')
-                : tGrid('base.grid.find.placeholder')
-            "
-            :disabled="findState.unavailable"
-            data-toolbar-find-input="true"
-            @update:model-value="emit('find:query', $event)"
-          />
-          <span
-            v-if="findCounterText"
-            class="base-grid-toolbar__find-counter"
-            data-toolbar-find-counter="true"
-          >
-            {{ findCounterText }}
-          </span>
-          <IconButton
-            size="xs"
-            variant="ghost"
-            :disabled="findState.matchCount === 0"
-            :label="tGrid('base.grid.find.prevAria')"
+          <ToolbarButton
+            :active="filterPopoverOpen || filterCount > 0"
+            :label="filterButtonTooltip"
             data-linnya-tooltip-placement="top"
-            data-toolbar-find-prev="true"
-            @click="emit('find:prev')"
+            data-toolbar-trigger="filter"
+            @click="toggleFilterPopover"
           >
-            <ChevronIcon direction="up" />
-          </IconButton>
-          <IconButton
-            size="xs"
-            variant="ghost"
-            :disabled="findState.matchCount === 0"
-            :label="tGrid('base.grid.find.nextAria')"
+            <FilterIcon class="base-grid-toolbar__btn-icon" />
+            <span class="base-grid-toolbar__btn-text">
+              {{ tGrid('base.grid.toolbar.filter') }}
+            </span>
+            <span
+              v-if="filterCount > 0"
+              class="base-grid-toolbar__badge"
+              data-toolbar-badge="filter"
+            >
+              {{ filterCount }}
+            </span>
+          </ToolbarButton>
+
+          <ToolbarMenuButton
+            v-if="showGroup"
+            :label="groupButtonTooltip"
+            :active="Boolean(group)"
+            :arrow="false"
+            :model-value="groupMenu.modelValue"
+            :options="groupMenu.options"
+            :show-selected-checkmark="true"
+            min-width="180px"
+            data-toolbar-group-menu="true"
+            @select="onGroupSelect"
+          >
+            <GroupListIcon class="base-grid-toolbar__btn-icon" />
+            <span class="base-grid-toolbar__btn-text">{{ groupMenu.activeText }}</span>
+          </ToolbarMenuButton>
+
+          <ToolbarMenuButton
+            v-if="showGroupDateUnit"
+            :label="tGrid('base.grid.group.dateUnitAria')"
+            :arrow="false"
+            :model-value="activeGroupDateUnit"
+            :options="groupDateUnitOptions"
+            :show-selected-checkmark="true"
+            min-width="112px"
+            data-toolbar-group-date-unit="true"
+            @select="onGroupDateUnitSelect"
+          >
+            <span class="base-grid-toolbar__btn-text">{{ groupDateUnitButtonText }}</span>
+          </ToolbarMenuButton>
+
+          <ToolbarButton
+            :active="sortPopoverOpen || sortCount > 0"
+            :label="sortButtonTooltip"
             data-linnya-tooltip-placement="top"
-            data-toolbar-find-next="true"
-            @click="emit('find:next')"
+            data-toolbar-trigger="sort"
+            @click="toggleSortPopover"
           >
-            <ChevronIcon direction="down" />
-          </IconButton>
-          <IconButton
-            size="xs"
-            variant="ghost"
-            :label="tGrid('base.grid.find.closeAria')"
-            data-linnya-tooltip-placement="top"
-            data-toolbar-find-close="true"
-            @click="emit('find:close')"
+            <ArrowSortIcon direction="both" class="base-grid-toolbar__btn-icon" />
+            <span class="base-grid-toolbar__btn-text">
+              {{ tGrid('base.grid.toolbar.sort') }}
+            </span>
+            <span v-if="sortCount > 0" class="base-grid-toolbar__badge" data-toolbar-badge="sort">
+              {{ sortCount }}
+            </span>
+          </ToolbarButton>
+
+          <ToolbarMenuButton
+            v-if="rowHeight !== undefined"
+            :label="rowHeightButtonTooltip"
+            :arrow="false"
+            :model-value="rowHeight"
+            :options="rowHeightOptions"
+            :show-selected-checkmark="true"
+            min-width="148px"
+            data-toolbar-row-height="true"
+            @select="onRowHeightSelect"
           >
-            <CloseIcon />
-          </IconButton>
+            <LineSpacingIcon class="base-grid-toolbar__btn-icon" />
+            <span class="base-grid-toolbar__btn-text">
+              {{ tGrid('base.grid.toolbar.rowHeight') }}
+            </span>
+          </ToolbarMenuButton>
         </div>
 
-        <ToolbarButton
-          v-else
-          :label="tGrid('base.grid.toolbar.find')"
-          data-linnya-tooltip-placement="top"
-          data-toolbar-trigger="find"
-          @click="toggleFindBar"
-        >
-          <SearchIcon class="base-grid-toolbar__btn-icon" />
-          <span class="base-grid-toolbar__btn-text base-grid-toolbar__btn-text--compact-hide">
-            {{ tGrid('base.grid.toolbar.find') }}
-          </span>
-        </ToolbarButton>
+        <div class="base-grid-toolbar__right">
+          <template v-if="undoState">
+            <ToolbarButton
+              :disabled="!undoState.canUndo || undoState.busy"
+              :label="tGrid('base.grid.toolbar.undoAria')"
+              data-linnya-tooltip-placement="top"
+              data-toolbar-trigger="undo"
+              @click="emit('undo')"
+            >
+              <UndoIcon class="base-grid-toolbar__btn-icon" />
+            </ToolbarButton>
+            <ToolbarButton
+              :disabled="!undoState.canRedo || undoState.busy"
+              :label="tGrid('base.grid.toolbar.redoAria')"
+              data-linnya-tooltip-placement="top"
+              data-toolbar-trigger="redo"
+              @click="emit('redo')"
+            >
+              <RedoIcon class="base-grid-toolbar__btn-icon" />
+            </ToolbarButton>
+          </template>
+
+          <div
+            v-if="findState.open"
+            class="base-grid-toolbar__find"
+            data-toolbar-find-bar="true"
+            @keydown="onFindKeydown"
+          >
+            <CustomTextInput
+              ref="findInputRef"
+              class="base-grid-toolbar__find-input"
+              size="compact"
+              :model-value="findState.query"
+              :placeholder="
+                findState.unavailable
+                  ? tGrid('base.grid.find.unavailable')
+                  : tGrid('base.grid.find.placeholder')
+              "
+              :disabled="findState.unavailable"
+              data-toolbar-find-input="true"
+              @update:model-value="emit('find:query', $event)"
+            />
+            <span
+              v-if="findCounterText"
+              class="base-grid-toolbar__find-counter"
+              data-toolbar-find-counter="true"
+            >
+              {{ findCounterText }}
+            </span>
+            <IconButton
+              size="xs"
+              variant="ghost"
+              :disabled="findState.matchCount === 0"
+              :label="tGrid('base.grid.find.prevAria')"
+              data-linnya-tooltip-placement="top"
+              data-toolbar-find-prev="true"
+              @click="emit('find:prev')"
+            >
+              <ChevronIcon direction="up" />
+            </IconButton>
+            <IconButton
+              size="xs"
+              variant="ghost"
+              :disabled="findState.matchCount === 0"
+              :label="tGrid('base.grid.find.nextAria')"
+              data-linnya-tooltip-placement="top"
+              data-toolbar-find-next="true"
+              @click="emit('find:next')"
+            >
+              <ChevronIcon direction="down" />
+            </IconButton>
+            <IconButton
+              size="xs"
+              variant="ghost"
+              :label="tGrid('base.grid.find.closeAria')"
+              data-linnya-tooltip-placement="top"
+              data-toolbar-find-close="true"
+              @click="emit('find:close')"
+            >
+              <CloseIcon />
+            </IconButton>
+          </div>
+
+          <ToolbarButton
+            v-else
+            :label="tGrid('base.grid.toolbar.findAria')"
+            data-linnya-tooltip-placement="top"
+            data-toolbar-trigger="find"
+            @click="toggleFindBar"
+          >
+            <SearchIcon class="base-grid-toolbar__btn-icon" />
+            <span class="base-grid-toolbar__btn-text">
+              {{ tGrid('base.grid.toolbar.find') }}
+            </span>
+          </ToolbarButton>
+        </div>
       </ToolbarGroup>
     </CommandBar>
 
@@ -879,17 +750,6 @@ onBeforeUnmount(() => {
       :translate="translate"
       @update:order="emit('update:order', $event)"
       @close="closeSortPopover"
-    />
-
-    <BaseGridDateTimeFilterPopover
-      v-if="pendingDateTimeFilter"
-      :anchor-el="pendingDateTimeFilter.anchorEl"
-      :column="pendingDateTimeFilter.menu.column"
-      :kind="pendingDateTimeFilter.kind"
-      :initial-timestamp-ms="pendingDateTimeFilter.menu.activeTimestampMs"
-      :translate="translate"
-      @confirm="onDateTimeFilterConfirm"
-      @close="closeDateTimeFilterPopover"
     />
   </div>
 </template>
