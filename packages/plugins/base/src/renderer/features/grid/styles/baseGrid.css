@@ -213,6 +213,15 @@
   );
 }
 
+/* 选中再悬停：按设计规范换成强调色悬停底，不在浅绿选中底上叠灰色悬停层（叠出来是脏绿）。 */
+.base-grid__row--checked:hover,
+.base-grid__row--detail-open:hover,
+.base-grid__row:hover .base-grid__cell[data-selected='true'],
+.base-grid__row:hover .base-grid__cell[data-fill-preview='true'] {
+  --base-grid-hover-layer: none;
+  --base-grid-selection-layer: linear-gradient(var(--color-accent-bg-hover), var(--color-accent-bg-hover));
+}
+
 .base-grid__cell[data-active='true'] {
   z-index: 1;
   box-shadow: inset 0 0 0 1.5px var(--color-accent);

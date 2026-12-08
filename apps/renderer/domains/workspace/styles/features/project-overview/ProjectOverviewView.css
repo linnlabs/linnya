@@ -301,6 +301,12 @@ body.project-overview-is-resizing {
   background-color: var(--color-bg-selection);
 }
 
+/* 选中再悬停换成强调色悬停底，不叠灰色悬停层。 */
+.project-overview__row.is-selected:hover {
+  background-image: none;
+  background-color: var(--color-accent-bg-hover);
+}
+
 .project-overview__row:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
