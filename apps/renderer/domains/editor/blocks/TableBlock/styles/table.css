@@ -15,7 +15,7 @@
 
 /* 整行浅底，比表头底色（4%）更浅；低优先级，选区、AI 列与用户底色都盖过它。表头不参与。 */
 :where(.ProseMirror table.table-block tr:hover) > td {
-  background-color: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
+  background-color: var(--color-bg-hover-subtle);
 }
 
 /* 收紧后仍放不下时在根块内容区横向滚动，右侧渐隐提示还有内容；滚到底后消失。 */

@@ -88,7 +88,10 @@
 }
 
 .base-grid__row:hover {
-  --base-grid-hover-layer: linear-gradient(var(--color-bg-hover), var(--color-bg-hover));
+  --base-grid-hover-layer: linear-gradient(
+    var(--color-bg-hover-subtle),
+    var(--color-bg-hover-subtle)
+  );
 }
 
 .base-grid__scroll-track {
