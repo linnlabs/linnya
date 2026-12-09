@@ -37,6 +37,10 @@ const props = withDefaults(
     columnDrag: ColumnDragState | null;
     insertIndicator?: { readonly columnId: string; readonly side: 'left' | 'right' } | null;
     canResizeColumns: boolean;
+    /** 正在按住拖动的列；只在拖动期间有值，用来把悬停短线换成贯穿表体的参考线。 */
+    resizingColumnId?: string | null;
+    /** 参考线长度：表头加可见表体高度，正好到视口底，不撑出滚动范围。 */
+    resizeGuideHeight?: number;
     canReorderColumns: boolean;
     canHideColumns: boolean;
     canAddColumn?: boolean;
@@ -58,6 +62,8 @@ const props = withDefaults(
   {
     sorts: () => [],
     insertIndicator: null,
+    resizingColumnId: null,
+    resizeGuideHeight: 0,
     canAddColumn: false,
     addColumnActive: false,
     hasColumnOperations: false,
@@ -188,8 +194,7 @@ function onHeaderMouseDown(event: MouseEvent): void {
   if (resizeHandle && resizeHandle.dataset.columnId) {
     if (!props.canResizeColumns) return;
     const colId = resizeHandle.dataset.columnId;
-    const headerCell = resizeHandle.closest<HTMLElement>('.base-grid__header-cell');
-    const width = headerCell ? Math.round(headerCell.getBoundingClientRect().width) : 140;
+    const width = Number(resizeHandle.dataset.columnWidth);
     event.preventDefault();
     event.stopPropagation();
     emit('resizeStart', colId, width, event);
@@ -251,7 +256,10 @@ function onHeaderDoubleClick(event: MouseEvent): void {
       class="base-grid__header-row"
       role="row"
       aria-rowindex="1"
-      :style="{ width: `${horizontalMetrics.totalContentWidth}px` }"
+      :style="{
+        width: `${horizontalMetrics.totalContentWidth}px`,
+        '--base-grid-resize-guide-height': `${resizeGuideHeight}px`,
+      }"
       @mousedown="onHeaderMouseDown"
       @click="onHeaderClick"
       @dblclick="onHeaderDoubleClick"
@@ -297,159 +305,170 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         </span>
       </div>
 
-      <div
-        v-for="entry in frozenLeftEntries"
-        :key="entry.column.id"
-        class="base-grid__header-cell base-grid__header-cell--frozen-left"
-        :class="{
-          'base-grid__header-cell--frozen-last': entry.isLastFrozen,
-          'base-grid__header-cell--interactive': hasColumnMenu(entry.isTitleColumn),
-          'base-grid__header-cell--menu-open': activeMenuColumnId === entry.column.id,
-          'base-grid__header-cell--draggable': canReorderColumns && !entry.isTitleColumn,
-          'base-grid__header-cell--dragging': columnDrag?.draggedColumnId === entry.column.id,
-        }"
-        role="columnheader"
-        :aria-colindex="entry.columnIndex + 1"
-        :data-column-id="entry.column.id"
-        data-frozen="true"
-        :data-frozen-last="entry.isLastFrozen ? 'true' : undefined"
-        :data-menu-open="activeMenuColumnId === entry.column.id ? 'true' : undefined"
-        :data-drop-side="dropIndicatorSide(columnDrag, entry.column.id)"
-        :data-insert-side="insertIndicatorSide(entry.column.id)"
-        :style="{
-          width: `${entry.column.width}px`,
-          left: `${entry.stickyLeft}px`,
-        }"
-      >
-        <BaseGridColumnTypeIcon
-          :type="entry.column.type"
-          class="base-grid__header-type-icon"
-        />
-        <span class="base-grid__header-title">
-          <span class="base-grid__header-label">{{ entry.column.label }}</span>
-          <ArrowSortIcon
-            v-if="getSortDirection(entry.column.id)"
-            :direction="getSortDirection(entry.column.id) === 'asc' ? 'up' : 'down'"
-            class="base-grid__header-sort-icon"
-            :data-header-sort="getSortDirection(entry.column.id)"
-            aria-hidden="true"
-          />
-        </span>
-        <span
-          v-if="!entry.isTitleColumn && hasVisibleGenState(entry.column)"
-          class="base-grid-gen__header-meta"
-          :data-generation-header="entry.column.id"
+      <template v-for="entry in frozenLeftEntries" :key="entry.column.id">
+        <div
+          class="base-grid__header-cell base-grid__header-cell--frozen-left"
+          :class="{
+            'base-grid__header-cell--frozen-last': entry.isLastFrozen,
+            'base-grid__header-cell--interactive': hasColumnMenu(entry.isTitleColumn),
+            'base-grid__header-cell--menu-open': activeMenuColumnId === entry.column.id,
+            'base-grid__header-cell--draggable': canReorderColumns && !entry.isTitleColumn,
+            'base-grid__header-cell--dragging': columnDrag?.draggedColumnId === entry.column.id,
+          }"
+          role="columnheader"
+          :aria-colindex="entry.columnIndex + 1"
+          :data-column-id="entry.column.id"
+          data-frozen="true"
+          :data-frozen-last="entry.isLastFrozen ? 'true' : undefined"
+          :data-menu-open="activeMenuColumnId === entry.column.id ? 'true' : undefined"
+          :data-drop-side="dropIndicatorSide(columnDrag, entry.column.id)"
+          :data-insert-side="insertIndicatorSide(entry.column.id)"
+          :style="{
+            width: `${entry.column.width}px`,
+            left: `${entry.stickyLeft}px`,
+          }"
         >
-          <template v-if="resolveGenState(entry.column)?.isRunning">
+          <BaseGridColumnTypeIcon
+            :type="entry.column.type"
+            class="base-grid__header-type-icon"
+          />
+          <span class="base-grid__header-title">
+            <span class="base-grid__header-label">{{ entry.column.label }}</span>
+            <ArrowSortIcon
+              v-if="getSortDirection(entry.column.id)"
+              :direction="getSortDirection(entry.column.id) === 'asc' ? 'up' : 'down'"
+              class="base-grid__header-sort-icon"
+              :data-header-sort="getSortDirection(entry.column.id)"
+              aria-hidden="true"
+            />
+          </span>
+          <span
+            v-if="!entry.isTitleColumn && hasVisibleGenState(entry.column)"
+            class="base-grid-gen__header-meta"
+            :data-generation-header="entry.column.id"
+          >
+            <template v-if="resolveGenState(entry.column)?.isRunning">
+              <span
+                class="base-grid-gen__header-pill"
+                data-generation-header-progress="true"
+                :data-generation-header-stopping="
+                  resolveGenState(entry.column)?.isStopping ? 'true' : undefined
+                "
+                :data-linnya-tooltip="
+                  resolveGenState(entry.column)?.isStopping
+                    ? tGen('base.grid.generation.barStopping', {
+                        count: resolveGenState(entry.column)?.inFlightCount ?? 0,
+                      })
+                    : undefined
+                "
+              >
+                <LoadingIcon class="base-grid-gen__cell-spinner" aria-hidden="true" />
+                {{
+                  tGen('base.grid.generation.headerProgress', {
+                    done: resolveGenState(entry.column)?.completed ?? 0,
+                    total: resolveGenState(entry.column)?.total ?? 0,
+                  })
+                }}
+              </span>
+              <IconButton
+                v-if="!resolveGenState(entry.column)?.isStopping"
+                size="xs"
+                variant="ghost"
+                :label="tGen('base.grid.generation.headerStopAria', { column: entry.column.label })"
+                data-col-action="gen-stop"
+                :data-generation-header-stop="entry.column.id"
+                @click.stop="emit('stopGeneration', entry.column.id)"
+              >
+                <StopCircleIcon />
+              </IconButton>
+            </template>
             <span
-              class="base-grid-gen__header-pill"
-              data-generation-header-progress="true"
-              :data-generation-header-stopping="
-                resolveGenState(entry.column)?.isStopping ? 'true' : undefined
+              v-else-if="(resolveGenState(entry.column)?.failedCount ?? 0) > 0"
+              class="base-grid-gen__header-pill base-grid-gen__header-pill--error"
+              :aria-label="
+                tGen('base.grid.generation.headerFailedAria', {
+                  column: entry.column.label,
+                  count: resolveGenState(entry.column)?.failedCount ?? 0,
+                })
               "
               :data-linnya-tooltip="
-                resolveGenState(entry.column)?.isStopping
-                  ? tGen('base.grid.generation.barStopping', {
-                      count: resolveGenState(entry.column)?.inFlightCount ?? 0,
-                    })
-                  : undefined
+                tGen('base.grid.generation.headerFailedAria', {
+                  column: entry.column.label,
+                  count: resolveGenState(entry.column)?.failedCount ?? 0,
+                })
               "
+              data-generation-header-failed="true"
             >
-              <LoadingIcon class="base-grid-gen__cell-spinner" aria-hidden="true" />
               {{
-                tGen('base.grid.generation.headerProgress', {
-                  done: resolveGenState(entry.column)?.completed ?? 0,
-                  total: resolveGenState(entry.column)?.total ?? 0,
+                tGen('base.grid.generation.headerFailed', {
+                  count: resolveGenState(entry.column)?.failedCount ?? 0,
                 })
               }}
             </span>
-            <IconButton
-              v-if="!resolveGenState(entry.column)?.isStopping"
-              size="xs"
-              variant="ghost"
-              :label="tGen('base.grid.generation.headerStopAria', { column: entry.column.label })"
-              data-col-action="gen-stop"
-              :data-generation-header-stop="entry.column.id"
-              @click.stop="emit('stopGeneration', entry.column.id)"
+            <span
+              v-else-if="(resolveGenState(entry.column)?.staleCount ?? 0) > 0"
+              class="base-grid-gen__header-pill base-grid-gen__header-pill--warn"
+              :aria-label="
+                tGen('base.grid.generation.headerStaleAria', {
+                  column: entry.column.label,
+                  count: resolveGenState(entry.column)?.staleCount ?? 0,
+                })
+              "
+              :data-linnya-tooltip="
+                tGen('base.grid.generation.headerStaleAria', {
+                  column: entry.column.label,
+                  count: resolveGenState(entry.column)?.staleCount ?? 0,
+                })
+              "
+              data-generation-header-stale="true"
             >
-              <StopCircleIcon />
-            </IconButton>
-          </template>
-          <span
-            v-else-if="(resolveGenState(entry.column)?.failedCount ?? 0) > 0"
-            class="base-grid-gen__header-pill base-grid-gen__header-pill--error"
-            :aria-label="
-              tGen('base.grid.generation.headerFailedAria', {
-                column: entry.column.label,
-                count: resolveGenState(entry.column)?.failedCount ?? 0,
-              })
-            "
-            :data-linnya-tooltip="
-              tGen('base.grid.generation.headerFailedAria', {
-                column: entry.column.label,
-                count: resolveGenState(entry.column)?.failedCount ?? 0,
-              })
-            "
-            data-generation-header-failed="true"
-          >
-            {{
-              tGen('base.grid.generation.headerFailed', {
-                count: resolveGenState(entry.column)?.failedCount ?? 0,
-              })
-            }}
+              {{
+                tGen('base.grid.generation.headerStale', {
+                  count: resolveGenState(entry.column)?.staleCount ?? 0,
+                })
+              }}
+            </span>
           </span>
-          <span
-            v-else-if="(resolveGenState(entry.column)?.staleCount ?? 0) > 0"
-            class="base-grid-gen__header-pill base-grid-gen__header-pill--warn"
-            :aria-label="
-              tGen('base.grid.generation.headerStaleAria', {
-                column: entry.column.label,
-                count: resolveGenState(entry.column)?.staleCount ?? 0,
-              })
-            "
-            :data-linnya-tooltip="
-              tGen('base.grid.generation.headerStaleAria', {
-                column: entry.column.label,
-                count: resolveGenState(entry.column)?.staleCount ?? 0,
-              })
-            "
-            data-generation-header-stale="true"
+          <button
+            v-if="hasColumnMenu(entry.isTitleColumn)"
+            type="button"
+            class="base-grid__header-menu-trigger"
+            :aria-label="tGrid('base.grid.column.menuAria', { column: entry.column.label })"
+            :aria-expanded="activeMenuColumnId === entry.column.id"
+            data-col-action="menu"
+            :data-column-id="entry.column.id"
+            @mousedown.stop
+            @click.stop="onMenuButtonClick(entry.column.id, $event)"
+            @keydown.down.prevent.stop="onMenuButtonKeyOpen(entry.column.id, $event)"
           >
-            {{
-              tGen('base.grid.generation.headerStale', {
-                count: resolveGenState(entry.column)?.staleCount ?? 0,
-              })
-            }}
-          </span>
-        </span>
-        <button
-          v-if="hasColumnMenu(entry.isTitleColumn)"
-          type="button"
-          class="base-grid__header-menu-trigger"
-          :aria-label="tGrid('base.grid.column.menuAria', { column: entry.column.label })"
-          :aria-expanded="activeMenuColumnId === entry.column.id"
-          data-col-action="menu"
-          :data-column-id="entry.column.id"
-          @mousedown.stop
-          @click.stop="onMenuButtonClick(entry.column.id, $event)"
-          @keydown.down.prevent.stop="onMenuButtonKeyOpen(entry.column.id, $event)"
-        >
-          <ChevronIcon
-            direction="down"
-            class="base-grid__header-menu-chevron"
-            aria-hidden="true"
-          />
-        </button>
+            <ChevronIcon
+              direction="down"
+              class="base-grid__header-menu-chevron"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+        <!--
+          列宽手柄不放进表头格：格子 overflow:hidden 会裁掉越过边线的一半。冻结列的手柄挂在紧跟自己格子的
+          零宽粘性锚点里，锚点的自然位置就是这条边线，和冻结格同样贴左，横向滚动时仍压在冻结边线上。
+        -->
         <span
           v-if="canResizeColumns"
-          class="base-grid__col-resize-handle"
-          data-col-resize-handle="true"
-          :data-column-id="entry.column.id"
-          role="separator"
-          aria-orientation="vertical"
-          :aria-label="tGrid('base.grid.column.resizeAria', { column: entry.column.label })"
-        />
-      </div>
+          class="base-grid__col-resize-anchor"
+          :style="{ left: `${entry.stickyLeft + entry.column.width}px` }"
+        >
+          <span
+            class="base-grid__col-resize-handle"
+            data-col-resize-handle="true"
+            :data-column-id="entry.column.id"
+            :data-column-width="entry.column.width"
+            :data-resizing="resizingColumnId === entry.column.id ? 'true' : undefined"
+            role="separator"
+            aria-orientation="vertical"
+            :aria-label="tGrid('base.grid.column.resizeAria', { column: entry.column.label })"
+          />
+        </span>
+      </template>
 
       <div
         class="base-grid__scroll-track"
@@ -595,16 +614,21 @@ function onHeaderDoubleClick(event: MouseEvent): void {
               aria-hidden="true"
             />
           </button>
-          <span
-            v-if="canResizeColumns"
-            class="base-grid__col-resize-handle"
-            data-col-resize-handle="true"
-            :data-column-id="entry.column.id"
-            role="separator"
-            aria-orientation="vertical"
-            :aria-label="tGrid('base.grid.column.resizeAria', { column: entry.column.label })"
-          />
         </div>
+        <!-- 滚动列的手柄与格子同在滚动轨道里随原生滚动移动；滚到冻结区下方时被冻结格（更高层级）盖住。 -->
+        <span
+          v-for="entry in canResizeColumns ? virtualColumns : []"
+          :key="`resize-${entry.column.id}`"
+          class="base-grid__col-resize-handle base-grid__col-resize-handle--virtual"
+          data-col-resize-handle="true"
+          :data-column-id="entry.column.id"
+          :data-column-width="entry.virtual.size"
+          :data-resizing="resizingColumnId === entry.column.id ? 'true' : undefined"
+          role="separator"
+          aria-orientation="vertical"
+          :aria-label="tGrid('base.grid.column.resizeAria', { column: entry.column.label })"
+          :style="{ transform: `translateX(${entry.offsetInTrack + entry.virtual.size}px)` }"
+        />
       </div>
 
       <div

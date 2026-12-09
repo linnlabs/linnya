@@ -752,6 +752,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     noticeIsError,
     pendingRowRestore,
     columnWidthPreview: columnOps.columnWidthPreview,
+    resizingColumnId: columnOps.resizingColumnId,
     columnDrag: columnOps.columnDrag,
     rowDrag,
     clearNotice,

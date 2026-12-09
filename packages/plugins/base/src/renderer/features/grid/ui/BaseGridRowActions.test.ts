@@ -223,7 +223,10 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
     try {
       // 表头顺序：行号列 -> 标题列 -> 滚动轨道 -> 「＋」列 -> 任务协作列
       const headerRow = ctx.host.querySelector<HTMLElement>('.base-grid__header-row')!;
-      const headerChildren = Array.from(headerRow.children);
+      // 冻结列的列宽手柄锚点是零宽粘性项，不占列位，比较列顺序时排除。
+      const headerChildren = Array.from(headerRow.children).filter(
+        el => !el.classList.contains('base-grid__col-resize-anchor')
+      );
       const rowNumIdx = headerChildren.findIndex(el =>
         el.classList.contains('base-grid__header-cell--row-number')
       );

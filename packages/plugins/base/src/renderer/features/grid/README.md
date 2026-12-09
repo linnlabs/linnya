@@ -44,6 +44,7 @@
    - 行勾选框与表头全选框在表格里是 14px（通过 `CustomCheckbox` 的 `classNames` 在表格作用域缩小，不改 renderer-ui 全局尺寸），整个 20px 的 label 都可点。
    - 拖动手柄悬停时叠在行号格最左侧（底色块 12×20，离格左沿 3px，与勾选框至少隔 3px），不推开数字和勾选框。它与编辑器块手柄一致：没有悬停提示（只保留无障碍名称）；悬停和按下时图标颜色与小圆角底色逐档加深。视图已排序等不能拖动的情况，原因放在点手柄打开的行菜单末尾，作为禁用项“拖动调整顺序”的说明。
    - 行拖动的放置指示线从行首铺到行尾，压过行号格与冻结列，横向滚动时整条可见。
+   - 列宽手柄不在表头格里（格子 `overflow: hidden` 会裁掉边线右侧一半）：冻结列的手柄挂在紧跟自己格子的零宽粘性锚点里，滚动列的手柄与格子同在滚动轨道里定位。可点区以列边线（发丝线中心）为中心左右各 4px；手柄不是格子的后代，指针在上面时两侧表头都没有悬停底色和菜单箭头。悬停只显示表头内一条 2px 主题色圆头竖线（上下各缩 6px）；按住拖动时换成贯穿表头和可见表体的 1px 参考线，长度等于表头加可见表体高度，松手即消失。表头行横向 `overflow: clip`，最后一列手柄越过内容右沿的部分不会撑宽横向滚动范围。
 11. **行详情展开入口**：悬停或选中行时在冻结首列右侧显示紧凑展开按钮（使用 `@linnya/renderer-ui` 的 `IconButton` + 翻转成右侧栏的 `SidebarIcon`；`FullscreenIcon` 只留给记录详情的“放大查看”），点击只向上发出 `openRowDetail(rowId)` 事件，不拦截单元格编辑也不耦合详情面板实现。
 12. **视图工具条与分组网格**：`BaseGridViewToolbar` 作为独立 UI 块导出，复用 `@linnya/renderer-ui` 的 `CommandBar`、`ToolbarButton`、`FilterMenu`、`FilterConditionChip`、`DropdownPanel`、`CustomSelect` 与 `CustomTextInput`，离散列筛选与单列非结构化分组均走 `FilterMenu`，其余/外部条件走 `FilterConditionChip` 展示与清除，排序支持最多三列标量字段，查找仅检索文本/网址列并在水位变化时重查；周期列编辑复用 `@linnya/renderer-ui` 的 `RecurrenceFields`（与一次性 `MonthCalendar`）；分组网格按 `source.groups` 扁平化为统一行高的组头行与数据行，折叠状态只在本地维护。
 13. **Agent 改动角标**：当前审阅组中未查看的改格在右上角常驻显示 6px 小点，悬停提示「Agent 写入 · 时间」。单格打开、记录详情打开和完成审阅都会更新角标。无审阅组时不显示。每格来源仍由行窗口照常返回。详见[Agent 改动审阅](../../../../README.md#agent-改动审阅)。

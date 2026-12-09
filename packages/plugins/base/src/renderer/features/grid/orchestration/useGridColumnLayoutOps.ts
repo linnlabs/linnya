@@ -52,6 +52,8 @@ export interface GridColumnLayoutOpsOptions {
  */
 export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
   const columnWidthPreview = shallowRef<ColumnWidthPreview | null>(null);
+  // 只在按住拖动期间有值。预览宽度会保留到持久化布局抵达，不能拿它判断“正在拖动”，参考线要在松手当下消失。
+  const resizingColumnId = shallowRef<string | null>(null);
   const columnDrag = shallowRef<ColumnDragState | null>(null);
 
   let confirmedLayoutTarget: BaseViewLayoutTarget | null = options.source.value.layoutTarget ?? null;
@@ -170,6 +172,7 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
     const preview = columnWidthPreview.value;
     const active = resizeState;
     resizeState = null;
+    resizingColumnId.value = null;
     if (!preview || !active || preview.width === active.startWidth) {
       columnWidthPreview.value = null;
       return;
@@ -191,6 +194,7 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
     if (event.button !== 0) return;
     savedResize = null;
     resizeState = { columnId, startX: event.clientX, startWidth: currentWidth };
+    resizingColumnId.value = columnId;
     columnWidthPreview.value = { columnId, width: clampColumnWidth(currentWidth) };
     if (typeof window !== 'undefined') {
       window.addEventListener('mousemove', onResizeMouseMove);
@@ -383,12 +387,14 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
     cleanupResizeListeners();
     cleanupColumnDragListeners();
     resizeState = null;
+    resizingColumnId.value = null;
     columnWidthPreview.value = null;
     columnDrag.value = null;
   });
 
   return {
     columnWidthPreview,
+    resizingColumnId,
     columnDrag,
     currentLayoutTarget,
     updateLayoutRevision,

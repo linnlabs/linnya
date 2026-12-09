@@ -14,12 +14,13 @@ import {
   resolveGridText,
   type GridMessageKey,
 } from '../definitions/gridMessages';
-import type {
-  BaseGridColumn,
-  BaseGridDateGroupUnit,
-  BaseGridRowHeight,
-  BaseGridTableSource,
-  GridRowMenuActionId,
+import {
+  BASE_GRID_HEADER_HEIGHT,
+  type BaseGridColumn,
+  type BaseGridDateGroupUnit,
+  type BaseGridRowHeight,
+  type BaseGridTableSource,
+  type GridRowMenuActionId,
 } from '../definitions/gridTypes';
 import type { BaseGridTaskActionRequest } from '../definitions/taskTypes';
 import {
@@ -901,6 +902,8 @@ defineExpose({
         :column-drag="structureOps.columnDrag.value"
         :insert-indicator="effectiveInsertIndicator"
         :can-resize-columns="canResizeColumns"
+        :resizing-column-id="structureOps.resizingColumnId.value"
+        :resize-guide-height="BASE_GRID_HEADER_HEIGHT + viewportHeight"
         :can-reorder-columns="canReorderColumns"
         :can-hide-columns="canHideColumns"
         :can-add-column="shouldShowAddColumn"

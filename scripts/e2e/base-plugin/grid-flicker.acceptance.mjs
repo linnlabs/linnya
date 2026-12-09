@@ -267,7 +267,7 @@ try {
   await wait('Boolean(flicker.read().cache)');
   // 等首次订阅补读结束，后续每项都从已填满的窗口开始。
   await wait(count(6));
-  const resize = `${heading(title)} [data-col-resize-handle]`;
+  const resize = `[data-col-resize-handle][data-column-id="${title}"]`;
   const startRevision = (await evaluate('flicker.read()')).layoutRevision;
   const width = await evaluate(
     `document.querySelector(${JSON.stringify(heading(title))}).getBoundingClientRect().width`

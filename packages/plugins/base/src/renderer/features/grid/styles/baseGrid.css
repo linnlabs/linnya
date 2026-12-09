@@ -49,6 +49,8 @@
   display: flex;
   align-items: stretch;
   min-width: 100%;
+  /* 最后一列的列宽手柄可点区越过内容右沿 4px，横向裁掉，避免它把横向滚动范围撑宽。 */
+  overflow-x: clip;
   height: var(--control-height-md);
   box-sizing: border-box;
   background-color: var(--color-bg-default);
@@ -826,19 +828,67 @@
   transform: rotate(180deg);
 }
 
+/*
+ * 列宽手柄：8px 宽的可点区以列右边线为中心左右各 4px，::after 是可见的线。手柄不放进表头格（格子
+ * overflow:hidden 会裁掉边线右侧那一半），也不是格子的后代，所以指针在拖动区上时两侧表头都不算悬停，
+ * 不出现悬停浅底和菜单箭头。边线是格子 border-right 的发丝线，可点区按发丝线中心对齐，线再在可点区里居中。
+ */
 .base-grid__col-resize-handle {
   position: absolute;
   top: 0;
-  right: 0;
   bottom: 0;
-  width: var(--space-1-5);
+  left: calc(-1 * var(--space-1) - var(--border-width-hairline) / 2);
+  width: var(--space-2);
   cursor: col-resize;
-  z-index: 6;
 }
 
-.base-grid__col-resize-handle:hover {
+/*
+ * 冻结列手柄的锚点：表头行里紧跟自己格子的零宽粘性项，不占宽度；
+ * 层级高于冻结格（5），与行号表头格（6）不重叠。
+ */
+.base-grid__col-resize-anchor {
+  position: sticky;
+  z-index: 6;
+  flex: 0 0 0;
+  width: 0;
+}
+
+/* 滚动列手柄直接在滚动轨道内定位（translateX 到列右边线），只需高于同轨道的表头格。 */
+.base-grid__col-resize-handle--virtual {
+  z-index: 1;
+}
+
+/* 悬停：表头内一条 2px 主题色实线，上下各内缩 6px，两端圆角；除这条线外不画任何底色。 */
+.base-grid__col-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: var(--space-1-5);
+  bottom: var(--space-1-5);
+  left: calc(50% - var(--focus-ring-width) / 2);
+  width: var(--focus-ring-width);
+  border-radius: var(--radius-full);
   background-color: var(--color-accent);
-  opacity: 0.45;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.base-grid__col-resize-handle:hover::after {
+  visibility: visible;
+}
+
+/*
+ * 拖动中：同一条线换成贯穿表头与可见表体的 1px 参考线，随预览宽度移动，松手即消失。
+ * 长度由表头行上的 --base-grid-resize-guide-height 给出（表头高 + 可见表体高），正好到视口底；
+ * 不要改成更长的固定值，表头是视口内的粘性元素，越过视口底的部分会撑出纵向滚动范围。
+ */
+.base-grid__col-resize-handle[data-resizing='true']::after {
+  top: 0;
+  bottom: auto;
+  left: calc(50% - 1px / 2);
+  width: 1px;
+  height: var(--base-grid-resize-guide-height);
+  border-radius: 0;
+  visibility: visible;
 }
 
 .base-grid__header-cell[data-drop-side='before'],
