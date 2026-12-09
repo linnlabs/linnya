@@ -4,16 +4,15 @@
     role="group"
     :aria-label="stageZoomMessage('slides.stageZoom.label')"
   >
-    <button
-      type="button"
-      class="stage-zoom-controls__button"
+    <IconButton
+      size="md"
+      class="stage-zoom-controls__out"
+      :label="stageZoomMessage('slides.stageZoom.zoomOut')"
       :disabled="zoomPercent <= STAGE_ZOOM_PERCENT_MIN"
-      :aria-label="stageZoomMessage('slides.stageZoom.zoomOut')"
-      :title="stageZoomMessage('slides.stageZoom.zoomOut')"
       @click="emit('setPercent', zoomPercent - STAGE_ZOOM_PERCENT_STEP)"
     >
-      <SubtractIcon class="stage-zoom-controls__icon" />
-    </button>
+      <SubtractIcon />
+    </IconButton>
     <CustomSlider
       class="stage-zoom-controls__slider"
       variant="compact"
@@ -24,38 +23,44 @@
       :aria-label="stageZoomMessage('slides.stageZoom.slider')"
       @update:model-value="emit('setPercent', $event)"
     />
-    <button
-      type="button"
-      class="stage-zoom-controls__button stage-zoom-controls__button--in"
+    <IconButton
+      size="md"
+      class="stage-zoom-controls__in"
+      :label="stageZoomMessage('slides.stageZoom.zoomIn')"
       :disabled="zoomPercent >= STAGE_ZOOM_PERCENT_MAX"
-      :aria-label="stageZoomMessage('slides.stageZoom.zoomIn')"
-      :title="stageZoomMessage('slides.stageZoom.zoomIn')"
       @click="emit('setPercent', zoomPercent + STAGE_ZOOM_PERCENT_STEP)"
     >
-      <AddIcon class="stage-zoom-controls__icon" />
-    </button>
-    <StageZoomMenu
-      :zoom-percent="zoomPercent"
-      :zoom-mode="zoomMode"
-      @action="emit('action', $event)"
-    />
+      <AddIcon />
+    </IconButton>
+    <!-- 底栏贴着窗口下沿，下方放不下，共享定位把菜单翻到按钮上方，从靠按钮的右下角长出来。 -->
+    <ToolbarMenuButton
+      class="stage-zoom-controls__menu"
+      :label="stageZoomMessage('slides.stageZoom.menu.label')"
+      :options="menuOptions"
+      min-width="128px"
+      align="end"
+      @select="selectMenuOption"
+    >
+      <span class="stage-zoom-controls__value">{{ zoomPercent }}%</span>
+    </ToolbarMenuButton>
   </div>
 </template>
 
 <script setup lang="ts">
-import { CustomSlider } from '@linnya/renderer-ui';
+import { computed } from 'vue';
+import { CustomSlider, IconButton, ToolbarMenuButton } from '@linnya/renderer-ui';
 import { AddIcon, SubtractIcon } from '@linnya/renderer-ui/icons';
 import type { StageZoomMenuAction, StageZoomMode } from '../definitions/stageZoomTypes';
+import { buildStageZoomMenuOptions, resolveStageZoomMenuAction } from '../functions/stageZoomMenu';
 import {
   STAGE_ZOOM_PERCENT_MAX,
   STAGE_ZOOM_PERCENT_MIN,
   STAGE_ZOOM_PERCENT_SLIDER_STEP,
   STAGE_ZOOM_PERCENT_STEP,
 } from '../functions/stageZoomPercent';
-import StageZoomMenu from './StageZoomMenu.vue';
 import { useStageZoomLocalization } from './useStageZoomLocalization';
 
-defineProps<{
+const props = defineProps<{
   zoomPercent: number;
   zoomMode: StageZoomMode;
 }>();
@@ -67,4 +72,16 @@ const emit = defineEmits<{
 }>();
 
 const { stageZoomMessage } = useStageZoomLocalization();
+
+const menuOptions = computed(() => buildStageZoomMenuOptions({
+  zoomMode: props.zoomMode,
+  zoomPercent: props.zoomPercent,
+  fitLabel: stageZoomMessage('slides.stageZoom.fit'),
+  formatPercent: percent => stageZoomMessage('slides.stageZoom.percent', { percent }),
+}));
+
+function selectMenuOption(value: string): void {
+  const action = resolveStageZoomMenuAction(value);
+  if (action) emit('action', action);
+}
 </script>

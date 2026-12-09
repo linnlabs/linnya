@@ -134,15 +134,7 @@
 1	SCALE-06-z-index	packages/plugins/slides/src/renderer/features/sourceSelection/ui/SourceSelectionPromptPopover.css
 4	SCALE-07-duration	packages/plugins/slides/src/renderer/features/sourceSelection/ui/SourceSelectionPromptPopover.css
 2	SCALE-08-easing	packages/plugins/slides/src/renderer/features/sourceSelection/ui/SourceSelectionPromptPopover.css
-1	SCALE-04-radius	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomControls.css
 2	SCALE-05-spacing	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomControls.css
-3	SCALE-07-duration	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomControls.css
-3	SCALE-08-easing	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomControls.css
-1	SCALE-01-font-size	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomMenu.css
-1	SCALE-04-radius	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomMenu.css
-2	SCALE-05-spacing	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomMenu.css
-2	SCALE-07-duration	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomMenu.css
-2	SCALE-08-easing	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomMenu.css
 1	SCALE-06-z-index	packages/plugins/slides/src/renderer/features/textEditing/ui/InlineTextEditor.css
 3	COLOR-01-base-palette	packages/plugins/slides/src/renderer/tool-cards/styles/PptPlanApprovalCard.css
 21	SCALE-01-font-size	packages/plugins/slides/src/renderer/tool-cards/styles/PptPlanApprovalCard.css
