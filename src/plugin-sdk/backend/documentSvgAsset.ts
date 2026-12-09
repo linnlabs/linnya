@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import type { PluginDocumentAssetStorageRoot } from '@linnya/plugin-host-contract/backend/documentImageAsset';
 import {
   PluginDocumentSvgAssetError,
   type PluginDocumentSvgAssetRuntimePort,
@@ -21,19 +22,30 @@ const DOCUMENT_SVG_MAX_BYTES = 64 * 1024;
 let runtimeByDatabase = new WeakMap<Database.Database, PluginDocumentSvgAssetRuntimePort>();
 
 export function createDocumentSvgAssetRuntime(
-  databaseValue: unknown
+  databaseValue: unknown,
+  storage?: PluginDocumentAssetStorageRoot
 ): PluginDocumentSvgAssetRuntimePort {
   const database = requirePluginHostDatabase(databaseValue, 'Document asset runtime');
+  // 与图片端口相同：显式数据根只给独立进程用，不进按库共享的缓存。
+  if (storage) return assembleDocumentSvgAssetRuntime(database, () => storage.appDataRoot);
   const cached = runtimeByDatabase.get(database);
   if (cached) return cached;
+  const runtime = assembleDocumentSvgAssetRuntime(database, getAppDataPath);
+  runtimeByDatabase.set(database, runtime);
+  return runtime;
+}
 
+function assembleDocumentSvgAssetRuntime(
+  database: Database.Database,
+  readAppDataRoot: () => string
+): PluginDocumentSvgAssetRuntimePort {
   let concreteRuntime: PluginDocumentSvgAssetRuntimePort | null = null;
   const readConcreteRuntime = (): PluginDocumentSvgAssetRuntimePort => {
     if (concreteRuntime) return concreteRuntime;
     const { storeId } = readManagedImageStoreBinding(database);
     concreteRuntime = createHostDocumentSvgAssetRuntime({
       svgAssets: createManagedSvgAssetRuntime({
-        appDataRoot: getAppDataPath(),
+        appDataRoot: readAppDataRoot(),
         storeId,
         maxSvgBytes: DOCUMENT_SVG_MAX_BYTES,
         ledger: createSqliteManagedSvgAssetLedger({ db: database }),
@@ -59,7 +71,6 @@ export function createDocumentSvgAssetRuntime(
       runWithSafeFailure(() => readConcreteRuntime().adoptCanonicalSvg(input)),
     readOwnedSvg: input => runWithSafeFailure(() => readConcreteRuntime().readOwnedSvg(input)),
   };
-  runtimeByDatabase.set(database, runtime);
   return runtime;
 }
 

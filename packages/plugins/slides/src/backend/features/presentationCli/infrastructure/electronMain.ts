@@ -11,6 +11,7 @@ import {
 import { parseSlidesCliArgs } from '../functions/parseSlidesCliArgs';
 import { createManagedSlidesRenderDirectory } from '../functions/createManagedSlidesRenderDirectory';
 import { openSlidesCliDatabase } from './openSlidesCliDatabase';
+import { resolveStandaloneDatabaseDataRoot } from '../functions/resolveStandaloneDatabaseDataRoot';
 
 redirectOperationalLogsToStderr();
 
@@ -109,11 +110,17 @@ async function main(): Promise<number> {
     import('../../slideRasterWorker'),
     import('../orchestration/executeSlidesCliCommand'),
   ]);
-  const databasePath = invocation.command.databasePath
+  const explicitDatabasePath = invocation.command.databasePath;
+  const databasePath = explicitDatabasePath
     ?? workspaceDatabasePathRuntime.getWorkspaceDatabasePath();
   const Database = databaseRuntime.getSlidesCliDatabaseConstructor();
   let db: ReturnType<typeof openSlidesCliDatabase>;
+  let assetStorage: { readonly appDataRoot: string } | undefined;
   try {
+    // 显式 --database 时图片跟着这个库所在的数据目录走；省略时库与数据目录同出当前运行域，不另外指定。
+    assetStorage = explicitDatabasePath
+      ? { appDataRoot: resolveStandaloneDatabaseDataRoot(explicitDatabasePath) }
+      : undefined;
     db = openSlidesCliDatabase(Database, databasePath);
   } catch (error) {
     const result = resultFromStartupError(error);
@@ -146,7 +153,7 @@ async function main(): Promise<number> {
       );
       workerRegistered = true;
     }
-    const runtime = new standaloneRuntimeModule.StandaloneSlidesCliExecutionRuntime(db, recordRasterDiagnostic);
+    const runtime = new standaloneRuntimeModule.StandaloneSlidesCliExecutionRuntime(db, recordRasterDiagnostic, assetStorage);
     const result = await executionModule.executeSlidesCliCommand(invocation.command, runtime);
     await writeResult(result);
     return result.exitCode;

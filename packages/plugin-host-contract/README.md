@@ -4,6 +4,8 @@
 
 Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件（目前只有知识库）借用工作区连接的 prepare/transaction 和产品映射的数据目录；连接覆盖整个工作区库，插件只能读写 manifest `ownedTables` 声明的表，运行时不按表拦截，新插件需要独立存储时不要用它。它不提供 exec、close 或任意路径。`vectorRuntime` 只创建产品已装配的本地向量进程，暴露按需就绪与停止，不开放 binary、端口或环境；目前同样只向知识库开放。两者的准入都沿 App 已准入的官方来源判定，不依赖插件自报 ID 或 builtin。`modelConfiguration` 仅返回当前实际消费的默认 OCR 角色和显示名；Host 不发布功能默认模型，用户显式用途选择由请求冻结，不把它混同于默认 capability，也不输出目录或凭据。
 
+`documentImageAsset` 与 `documentSvgAsset` 的工厂可选传 `storage.appDataRoot`：库里只存相对数据根的地址，没有宿主路径事实的独立进程（例如只读打开另一套库的独立 CLI）要按它打开的库给出数据根，不能沿用当前进程的；App 内调用省略，按库共享的缓存只服务省略的情况。
+
 ## 1. 边界
 
 本包拥有：

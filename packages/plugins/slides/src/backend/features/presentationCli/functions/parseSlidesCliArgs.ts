@@ -22,7 +22,8 @@ Font options:
   --target local          List fonts installed on this computer (supports --limit/--offset)
 
 Common options:
-  --database <path>       Workspace SQLite path (defaults to the active workspace)
+  --database <path>       <data directory>/workspace/workspace.sqlite to read; images come from
+                          that data directory (defaults to the active workspace)
   --slide <number>        Select one slide (1-based)
   --from <number>         Select range start (requires --to)
   --to <number>           Select range end (requires --from)

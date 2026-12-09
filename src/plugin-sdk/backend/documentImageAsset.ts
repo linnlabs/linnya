@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import {
   PluginDocumentImageAssetError,
+  type PluginDocumentAssetStorageRoot,
   type PluginDocumentImageAssetRuntimePort,
 } from '@linnya/plugin-host-contract/backend/documentImageAsset';
 import { LINNYA_FLOW_IMAGE_INGRESS_POLICY } from 'src/app-hosts/linnya/adapters/flow/incoming-events/definitions/flowImageIngressPolicy';
@@ -23,16 +24,27 @@ export function readDocumentImageAssetLimits() {
 }
 
 export function createDocumentImageAssetRuntime(
-  databaseValue: unknown
+  databaseValue: unknown,
+  storage?: PluginDocumentAssetStorageRoot
 ): PluginDocumentImageAssetRuntimePort {
   const database = requirePluginHostDatabase(databaseValue, 'Document asset runtime');
+  // 显式数据根只给独立进程用，它每个库只装配一次；不进按库共享的缓存，免得同一个库被两套数据根混用。
+  if (storage) return assembleDocumentImageAssetRuntime(database, () => storage.appDataRoot);
   const cached = runtimeByDatabase.get(database);
   if (cached) return cached;
+  const runtime = assembleDocumentImageAssetRuntime(database, getAppDataPath);
+  runtimeByDatabase.set(database, runtime);
+  return runtime;
+}
 
+function assembleDocumentImageAssetRuntime(
+  database: Database.Database,
+  readAppDataRoot: () => string
+): PluginDocumentImageAssetRuntimePort {
   let concreteRuntime: PluginDocumentImageAssetRuntimePort | null = null;
   const readConcreteRuntime = (): PluginDocumentImageAssetRuntimePort => {
     if (concreteRuntime) return concreteRuntime;
-    const appDataRoot = getAppDataPath();
+    const appDataRoot = readAppDataRoot();
     const { storeId } = readManagedImageStoreBinding(database);
     const managedPaths = createManagedImageStoragePaths(appDataRoot, storeId);
     concreteRuntime = createHostDocumentImageAssetRuntime({
@@ -72,7 +84,6 @@ export function createDocumentImageAssetRuntime(
     describeOwnedImage: input => runWithSafeFailure(() => readConcreteRuntime().describeOwnedImage(input)),
     readOwnedImage: input => runWithSafeFailure(() => readConcreteRuntime().readOwnedImage(input)),
   };
-  runtimeByDatabase.set(database, runtime);
   return runtime;
 }
 
@@ -81,6 +92,7 @@ export function resetDocumentImageAssetRuntimeCacheForTest(): void {
 }
 
 export type {
+  PluginDocumentAssetStorageRoot,
   PluginDocumentImageAsset,
   PluginDocumentImageAssetFailure,
   PluginDocumentImageAssetRuntimePort,

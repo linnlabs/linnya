@@ -57,6 +57,7 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 - `fonts` 输出不包含字体文件路径、PostScript name、face index、缓存位置或替代算法；OS/2 脚本元数据只代表候选，不代表完整覆盖某个自然语言。
 - `export --presentation <id>` 把最近一次构建成功的版本导出为可编辑的 `.pptx`，复用 App 的 `PptCoordinator.export`，与界面导出同一份文件。它只在 App 内可用（`linnya-slides` 或 `plugin_cli`），文件写进会话目录 `slides-exports/presentation-<presentation ID 哈希>/`，文件名取演示稿标题加 `-v<版本号>.pptx`，同名覆盖；先写临时文件再改名，失败不留半个文件。access plan 声明读取内部数据、写会话文件，只读档位拒绝。Standalone CLI 只读打开数据库，`export` 以参数错误拒绝。
 - standalone CLI 的 `--database` 可显式指定 workspace SQLite；省略时使用 CLI host 注入路径。它始终以只读连接打开数据库，不执行迁移或表写入。Agent bridge 明确拒绝该参数。
+- 库里只存图片、SVG 相对数据目录的地址，所以显式 `--database` 时图片与 SVG 从这个库所在的数据目录读，不用当前进程的数据目录；否则换库不换目录，整稿会报受管图片库不可用。库必须位于标准布局 `<数据目录>/workspace/workspace.sqlite`（开发 `_dev_data` 与正式版相同），别处的库推不出图片在哪，按参数错误（exit 2）拒绝。用 `--workspace` / `LINNYA_WORKSPACE_DIR` 移走过的工作区，库和会话附件不在同一个数据目录，`--database` 读不到其中的图片；有实际需要再加单独指定数据目录的参数。省略 `--database` 时库和数据目录都来自当前运行域，行为不变。
 
 完整参数以 `pnpm slides:cli -- --help` 为准。
 

@@ -1,5 +1,11 @@
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDocumentImageAssetRuntime } from '@plugin/backend/documentImageAsset';
+import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
+import { ensureManagedImageStoreBinding } from 'src/domains/assets/features/managed-image-store-binding';
 import type { DeckSpec } from '@plugin/slides/shared/deckSpec';
 import { hashPresentationSource } from '../../../features/presentationSourceHistory/functions/presentationSourceHash';
 import { PRESENTATION_DOCUMENT_SCHEMAS } from '../../../persistence/schemas/presentation.schema';
@@ -47,7 +53,7 @@ describe('StandaloneSlidesCliExecutionRuntime', () => {
         deleted_at INTEGER
       );
     `);
-    for (const ddl of [...PRESENTATION_DOCUMENT_SCHEMAS, ...PRESENTATION_IMAGE_BINDING_SCHEMAS]) {
+    for (const ddl of [...ASSET_LEDGER_SCHEMAS, ...PRESENTATION_DOCUMENT_SCHEMAS, ...PRESENTATION_IMAGE_BINDING_SCHEMAS]) {
       db.exec(ddl);
     }
     seedPresentation(db);
@@ -202,6 +208,45 @@ describe('StandaloneSlidesCliExecutionRuntime', () => {
     expect(db.prepare('SELECT COUNT(*) AS count FROM presentation_image_bindings').get()).toEqual({
       count: 0,
     });
+  });
+
+  it('显式 --database 时从这个库所在的数据目录读图，不读当前进程的数据目录', async () => {
+    // 真实接管一张图：字节写进临时数据目录的受管图片库，库里只记相对数据目录的地址。
+    const dataRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'slides-cli-data-root-'));
+    try {
+      ensureManagedImageStoreBinding({ db });
+      const adopted = await createDocumentImageAssetRuntime(db, { appDataRoot: dataRoot }).adoptImageBytes({
+        documentId: 'deck-1',
+        bytes: Buffer.from(PNG_DATA_URI.split(',')[1], 'base64'),
+        usageHint: 'slides:image',
+      });
+      db.prepare(`
+        INSERT INTO presentation_image_bindings (presentation_id, source_identity, asset_id, created_at)
+        VALUES ('deck-1', 'local_path:/photos/cover.png', ?, 1)
+      `).run(adopted.assetId);
+      updateDeckSpec(db, {
+        ...DECK_SPEC,
+        slides: [{
+          slideNumber: 1,
+          spec: {
+            type: 'structured',
+            elements: [{ type: 'image', src: { kind: 'local_path', path: '/photos/cover.png' }, position: { x: 1, y: 1, w: 2, h: 2 } }],
+          },
+        }],
+      });
+      const request = { presentationId: 'deck-1', selection: { kind: 'all' as const }, includeHeuristics: false };
+
+      const result = await new StandaloneSlidesCliExecutionRuntime(db, ignoreDiagnostics, { appDataRoot: dataRoot })
+        .inspectPresentation(request);
+      const image = result.renderModel.slides[0]?.elements.find(element => element.kind === 'image');
+      expect(image?.kind === 'image' ? image.assetRef : null).toEqual({ type: 'data', dataUri: adopted.dataUri });
+
+      // 旧行为的对照：不给数据目录时按当前进程的数据目录找，这个库的图片不在那里，整稿构建失败。
+      await expect(new StandaloneSlidesCliExecutionRuntime(db, ignoreDiagnostics).inspectPresentation(request))
+        .rejects.toMatchObject({ failure: { code: 'slides.asset.store_unavailable' } });
+    } finally {
+      await fs.rm(dataRoot, { recursive: true, force: true });
+    }
   });
 
   it('当前版本重建失败时 CLI 给出构建失败码与原因，不报内部错误', async () => {
