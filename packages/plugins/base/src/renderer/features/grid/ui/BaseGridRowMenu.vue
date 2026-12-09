@@ -46,11 +46,17 @@ const props = withDefaults(
     canDuplicate: boolean;
     canInsertRows: boolean;
     canDeleteRows: boolean;
+    /**
+     * 网格里不能手动拖动行顺序时的原因（例如视图已排序）。行首手柄不弹悬停提示，
+     * 原因改在点手柄打开的菜单里以禁用项说明给出；记录详情的“更多”不传。
+     */
+    reorderBlockedReason?: string | null;
     translate?: GridTranslateFn;
   }>(),
   {
     align: 'start',
     canOpenDetail: true,
+    reorderBlockedReason: null,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -155,6 +161,15 @@ const menuOptions = computed<readonly CustomSelectOption<GridRowMenuActionId>[]>
       text: deleteMenuLabel.value,
       variant: 'danger',
       className: 'base-grid__menu-opt--row-delete',
+    });
+  }
+  if (props.reorderBlockedReason) {
+    if (items.length > 0) items.push({ isSeparator: true });
+    items.push({
+      text: tGrid('base.grid.row.menuReorder'),
+      disabled: true,
+      disabledReason: props.reorderBlockedReason,
+      className: 'base-grid__menu-opt--row-reorder',
     });
   }
   return items;

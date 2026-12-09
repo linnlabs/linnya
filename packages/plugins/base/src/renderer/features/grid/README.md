@@ -9,7 +9,7 @@
 | [`definitions/`](./definitions) | 网格公开类型、本地文案键与中英文默认值表，以及按 `BaseColumnTypeId` 索引的列显示/编辑登记表接口 |
 | [`functions/rowPositionMapping.ts`](./functions/rowPositionMapping.ts) | 固定三档行高（36 / 56 / 88）下的算术行窗口计算、超长表物理高度比例映射、近处 1:1 滚轮增量与键盘步进 |
 | [`functions/rowWindowCache.ts`](./functions/rowWindowCache.ts) | 分块窗口缓存（默认每块 200 行）、同块合并请求、块数与单元预算上限淘汰、按滚动方向预取、筛选/排序条件透传与世代丢弃 |
-| [`functions/columnLayout.ts`](./functions/columnLayout.ts) | 首列标题左冻结、行尾操作列右冻结、可见列投影集合与单侧遮挡细线计算 |
+| [`functions/columnLayout.ts`](./functions/columnLayout.ts) | 行首留白槽与行号固定格宽（按最大行号位数加宽）、首列标题左冻结、行尾操作列右冻结、可见列投影集合与单侧遮挡细线计算 |
 | [`functions/gridSelection.ts`](./functions/gridSelection.ts) | 基于稳定 `rowId` / `columnId` 的活动格、跨窗口矩形选区、全选与键盘导航规则 |
 | [`functions/cellEditors.ts`](./functions/cellEditors.ts) 与 [`cellEditorRegistrations.ts`](./functions/cellEditorRegistrations.ts) | 按全部 13 种 `BaseColumnTypeId` 登记的显示/编辑/粘贴解析规则、多行截断与增高边界、草稿生命周期状态机、输入法组合保护与版本冲突流转 |
 | [`functions/cellValueParsing.ts`](./functions/cellValueParsing.ts) | 复用 `@app/schemas` 语义解析的数字、日期、日期时间、勾选、网址、选项色令牌与结构化值（关系、图片、交给谁、周期）格式化/解析纯函数 |
@@ -38,6 +38,11 @@
 7. **记录动作只有一份**：复制、在下方新建、移入回收站由 `useGridStructureOps` 执行；可用性由 `resolveRowActionAvailability` 按 `source.operations` 判断，网格行菜单与记录详情“更多”（经网格公开的 `runRecordAction`）共用同一组判断与执行。
 8. **列与行结构操作边界**：标题列固定在第一列，不可拖走、不可被其他列插到前面、不可隐藏；视图设有排序时禁止手动拖动行顺序并给出明确原因；列宽、列序、隐藏/恢复列走 `source.operations.saveViewColumns`，行新增走 `addRow`，多行删除与多行手动拖序走原子 `deleteRows` 与 `moveRows`（绝不前端逐行循环回退），删除后提供经 `restoreRow` 恢复的顶部横幅。
 9. **列头菜单与失效引用**：列改名、删除（提交后提供撤回）、编辑选项（`select`/`multi_select`/`status`）与改类型（先调用 `previewType` 展示受影响数、清空数与样例再确认；遇 `preview_stale` 自动重新预览）走 `source.columnOperations`；视图含 `invalidReferences` 时在网格顶部以 `role="status"` 明确提示。
-10. **行详情展开入口**：悬停或选中行时在冻结首列右侧显示紧凑展开按钮（使用 `@linnya/renderer-ui` 的 `IconButton` + 翻转成右侧栏的 `SidebarIcon`；`FullscreenIcon` 只留给记录详情的“放大查看”），点击只向上发出 `openRowDetail(rowId)` 事件，不拦截单元格编辑也不耦合详情面板实现。
-11. **视图工具条与分组网格**：`BaseGridViewToolbar` 作为独立 UI 块导出，复用 `@linnya/renderer-ui` 的 `CommandBar`、`ToolbarButton`、`FilterMenu`、`FilterConditionChip`、`DropdownPanel`、`CustomSelect` 与 `CustomTextInput`，离散列筛选与单列非结构化分组均走 `FilterMenu`，其余/外部条件走 `FilterConditionChip` 展示与清除，排序支持最多三列标量字段，查找仅检索文本/网址列并在水位变化时重查；周期列编辑复用 `@linnya/renderer-ui` 的 `RecurrenceFields`（与一次性 `MonthCalendar`）；分组网格按 `source.groups` 扁平化为统一行高的组头行与数据行，折叠状态只在本地维护。
-12. **Agent 改动角标**：当前审阅组中未查看的改格在右上角常驻显示 6px 小点，悬停提示「Agent 写入 · 时间」。单格打开、记录详情打开和完成审阅都会更新角标。无审阅组时不显示。每格来源仍由行窗口照常返回。详见[Agent 改动审阅](../../../../README.md#agent-改动审阅)。
+10. **行首：留白槽 + 行号区**：
+   - 最左侧行号固定格由两段组成：左侧 20px 留白槽放拖动手柄，右侧行号区放行号与勾选框；行号、行勾选框和表头全选框在行号区正中共用一条竖向中线。槽宽与行号区宽只在 `columnLayout.ts` 定义，样式通过网格根节点的 `--base-grid-row-gutter` 取槽宽。
+   - 行号区最窄 36px，放得下 4 位行号；视图记录总数超过 4 位时每多一位加宽 8px（`resolveRowNumberColumnWidth`），冻结首列偏移、表头与底部统计随之后移。
+   - 槽里不画横线、竖线，不铺悬停、选中、勾选、查找命中底色和行拖动放置指示线；这些都只从槽右沿开始画。行与表头行的分隔线画在各自下边框上，行号固定格向下多伸出一条细线的高度盖住它，再只在行号区重画。组头行与“新建记录”条用同宽的 `base-grid__row-gutter` 占住行首。固定格是实心底色，横向滚动时下面的列不会从槽里透出来。
+   - 拖动手柄与编辑器块手柄一致：没有悬停提示（只保留无障碍名称）；悬停和按下时图标颜色与小圆角底色逐档加深，底色块（16×24）不超出槽。视图已排序等不能拖动的情况，原因放在点手柄打开的行菜单末尾，作为禁用项“拖动调整顺序”的说明。
+11. **行详情展开入口**：悬停或选中行时在冻结首列右侧显示紧凑展开按钮（使用 `@linnya/renderer-ui` 的 `IconButton` + 翻转成右侧栏的 `SidebarIcon`；`FullscreenIcon` 只留给记录详情的“放大查看”），点击只向上发出 `openRowDetail(rowId)` 事件，不拦截单元格编辑也不耦合详情面板实现。
+12. **视图工具条与分组网格**：`BaseGridViewToolbar` 作为独立 UI 块导出，复用 `@linnya/renderer-ui` 的 `CommandBar`、`ToolbarButton`、`FilterMenu`、`FilterConditionChip`、`DropdownPanel`、`CustomSelect` 与 `CustomTextInput`，离散列筛选与单列非结构化分组均走 `FilterMenu`，其余/外部条件走 `FilterConditionChip` 展示与清除，排序支持最多三列标量字段，查找仅检索文本/网址列并在水位变化时重查；周期列编辑复用 `@linnya/renderer-ui` 的 `RecurrenceFields`（与一次性 `MonthCalendar`）；分组网格按 `source.groups` 扁平化为统一行高的组头行与数据行，折叠状态只在本地维护。
+13. **Agent 改动角标**：当前审阅组中未查看的改格在右上角常驻显示 6px 小点，悬停提示「Agent 写入 · 时间」。单格打开、记录详情打开和完成审阅都会更新角标。无审阅组时不显示。每格来源仍由行窗口照常返回。详见[Agent 改动审阅](../../../../README.md#agent-改动审阅)。

@@ -18,7 +18,7 @@ describe('BaseGrid 错误提示条、单元格标注与提示气泡', () => {
     { id: 'c1', label: '金额', type: 'number', width: 120 },
   ];
 
-  it('非错误防护提示走中性 NotificationBar，支持鼠标与键盘关闭；行首手柄只用 data-linnya-tooltip 不用原生 title', async () => {
+  it('非错误防护提示走中性 NotificationBar，支持鼠标与键盘关闭；行首手柄不弹提示，不能拖动的原因写在手柄菜单里', async () => {
     const adapter = createDevGridFixture({ rows: 3, columns: 2, delayMs: 0 });
     const table: BaseGridTableSource = {
       source: adapter.source,
@@ -53,11 +53,30 @@ describe('BaseGrid 错误提示条、单元格标注与提示气泡', () => {
       app.mount(host);
       await flushUi();
 
-      // 1. 行首手柄使用 data-linnya-tooltip，不再挂原生 title
+      // 1. 行首手柄与编辑器块手柄一致：没有悬停提示（共享提示与原生 title 都没有），只保留无障碍名称
       const handleBtn = host.querySelector<HTMLButtonElement>('[data-row-action="handle"]')!;
       expect(handleBtn).not.toBeNull();
       expect(handleBtn.getAttribute('title')).toBeNull();
-      expect(handleBtn.getAttribute('data-linnya-tooltip')).toBeTruthy();
+      expect(handleBtn.getAttribute('data-linnya-tooltip')).toBeNull();
+      expect(handleBtn.getAttribute('aria-label')).toBe('可拖动记录调整顺序，也可点击打开操作菜单。');
+
+      // 排序视图下点手柄：菜单末尾给出禁用的“拖动调整顺序”，说明里写清为什么不能拖
+      handleBtn.click();
+      await flushUi();
+      const reorderItem = document.body.querySelector<HTMLElement>(
+        '[data-row-menu-panel="true"] .base-grid__menu-opt--row-reorder'
+      );
+      expect(reorderItem).not.toBeNull();
+      expect(reorderItem!.getAttribute('aria-disabled')).toBe('true');
+      expect(reorderItem!.textContent).toContain('拖动调整顺序');
+      expect(reorderItem!.textContent).toContain('当前视图已应用排序。请清除排序后再拖动记录。');
+      reorderItem!.click();
+      await flushUi();
+      // 禁用项点了不触发任何动作，菜单仍开着；Esc 关掉后再继续
+      expect(document.body.querySelector('[data-row-menu-panel="true"]')).not.toBeNull();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await flushUi();
+      expect(handleBtn.getAttribute('aria-expanded')).toBe('false');
 
       // 2. 尝试在排序视图里拖动行序 -> 中性 info 通知条（不是红色错误），且不用裸 <p role="alert">
       const moved = await gridHandle!.reorderRowsByIndices(0, 1, 'after');

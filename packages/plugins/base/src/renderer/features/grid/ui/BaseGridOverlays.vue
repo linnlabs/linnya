@@ -49,6 +49,8 @@ const props = defineProps<{
   canDuplicateRows?: boolean;
   canInsertRows?: boolean;
   canDeleteRows?: boolean;
+  /** 行首手柄不能拖动时的原因；放进行菜单的禁用项说明，代替原来的悬停提示。 */
+  rowReorderBlockedReason?: string | null;
   batchEditOpen?: boolean;
   batchEditColumns?: readonly BaseGridColumn[];
   batchEditSelectedCount?: number;
@@ -159,6 +161,7 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     :can-duplicate="Boolean(canDuplicateRows)"
     :can-insert-rows="Boolean(canInsertRows)"
     :can-delete-rows="Boolean(canDeleteRows)"
+    :reorder-blocked-reason="rowReorderBlockedReason ?? null"
     :translate="translate"
     @close="emit('closeRowMenu')"
     @select-action="emit('selectRowMenuAction', $event)"

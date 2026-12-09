@@ -17,7 +17,6 @@ const props = defineProps<{
   isEditing: boolean;
   hasRowReorderPort: boolean;
   rowReorderAllowed: boolean;
-  rowReorderReason: string | null;
   isMenuOpen: boolean;
   translate: GridTranslateFn;
 }>();
@@ -80,11 +79,6 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
       aria-haspopup="menu"
       :aria-expanded="isMenuOpen"
       :aria-label="tGrid('base.grid.row.handleMenuAria')"
-      :data-linnya-tooltip="
-        hasRowReorderPort && !rowReorderAllowed
-          ? (rowReorderReason ?? tGrid('base.grid.row.handleMenuAria'))
-          : tGrid('base.grid.row.handleMenuAria')
-      "
       @click.stop="onHandleClick"
       @dblclick.stop
     >
