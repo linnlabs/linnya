@@ -19,8 +19,11 @@ import {
   DEFAULT_MAX_ROW_STRUCTURE_BATCH,
   checkManualRowReorderAllowed,
   planRowDragReorder,
+  isGroupRowMoveAllowed,
+  type GridRowMove,
   type GridDropPlacement,
 } from '../functions/gridStructureOps';
+import type { GridGroupSection } from '../functions/gridGrouping';
 import {
   useGridColumnLayoutOps,
   type ColumnDragState,
@@ -41,6 +44,11 @@ export interface GridPendingRowRestore {
   readonly rows: readonly { readonly rowId: string; readonly version: number }[];
 }
 
+interface GroupReorderScope {
+  readonly section: GridGroupSection;
+  readonly group: NonNullable<BaseRowQuery['group']>;
+}
+
 export interface GridStructureOpsOptions {
   readonly source: Ref<BaseRowWindowSource>;
   readonly containerId: Ref<string>;
@@ -56,6 +64,8 @@ export interface GridStructureOpsOptions {
   readonly getCachedRow: (rowIndex: number) => BaseWindowRow | undefined;
   readonly getLoadedRowRange: () => { readonly first: number; readonly last: number };
   readonly refreshWindow: () => void;
+  readonly getGroupReorderScope?: (rowIndex: number) => GroupReorderScope | undefined;
+  readonly beginRowMove?: (plan: GridRowMove) => ((confirmed: boolean) => void) | false | undefined;
   readonly focusRowById: (rowId: string) => Promise<void>;
   readonly onRowAdded?: (row: { readonly rowId: string; readonly version: number }) => void;
   readonly onRowsDeleted?: (
@@ -84,6 +94,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
   const noticeIsError = shallowRef<boolean>(true);
   const pendingRowRestore = shallowRef<GridPendingRowRestore | null>(null);
   const rowDrag = shallowRef<RowDragState | null>(null);
+  let reordering = false;
 
   const columnOps = useGridColumnLayoutOps({
     source: options.source,
@@ -120,7 +131,9 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
 
   async function resolveRowSnapshotsForRange(
     startRow: number,
-    endRow: number
+    endRow: number,
+    scope?: GroupReorderScope,
+    readCached = true
   ): Promise<readonly { readonly rowId: string; readonly version: number }[] | null> {
     const count = endRow - startRow + 1;
     if (count <= 0) return [];
@@ -131,13 +144,15 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       containerId: options.containerId.value,
       ...(options.filter.value ? { filter: options.filter.value } : {}),
       sorts: options.sorts.value,
+      ...(scope ? { group: scope.group } : {}),
     };
+    const groupStart = scope?.section.firstDataFlatIndex ?? 0;
 
     const snapshots: Array<{ readonly rowId: string; readonly version: number }> = [];
     for (let cursor = startRow; cursor <= endRow; cursor += STRUCTURE_FETCH_CHUNK_ROWS) {
       const chunkEnd = Math.min(endRow, cursor + STRUCTURE_FETCH_CHUNK_ROWS - 1);
-      let allCached = true;
-      for (let i = cursor; i <= chunkEnd; i += 1) {
+      let allCached = readCached;
+      for (let i = cursor; allCached && i <= chunkEnd; i += 1) {
         if (!options.getCachedRow(i)) {
           allCached = false;
           break;
@@ -154,7 +169,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       const page = await options.source.value.readWindow({
         ...query,
         columnIds: [firstColId],
-        window: { kind: 'range', start: cursor, limit: chunkEnd - cursor + 1 },
+        window: { kind: 'range', start: cursor - groupStart, limit: chunkEnd - cursor + 1 },
       });
       for (const row of page.rows) {
         snapshots.push({ rowId: row.rowId, version: row.version });
@@ -163,12 +178,26 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     return snapshots.length === count ? snapshots : null;
   }
 
-  async function resolveSingleRowId(rowIndex: number | null): Promise<string | null> {
+  async function resolveSingleRowId(rowIndex: number | null, scope?: GroupReorderScope): Promise<string | null> {
     if (rowIndex === null) return null;
     const cached = options.getCachedRow(rowIndex);
     if (cached) return cached.rowId;
-    const fetched = await resolveRowSnapshotsForRange(rowIndex, rowIndex);
+    const fetched = await resolveRowSnapshotsForRange(rowIndex, rowIndex, scope);
     return fetched?.[0]?.rowId ?? null;
+  }
+
+  async function resolveManualPredecessor(rowId: string): Promise<string | null> {
+    // 组头不是记录。移到组首时，从手动顺序查询组首记录的真实前一行。
+    const index = await options.source.value.locate({
+      containerId: options.containerId.value,
+      filter: options.filter.value,
+      sorts: options.sorts.value,
+    }, rowId);
+    if (index === null) throw new Error(formatGridMessage(getTranslate(), 'base.grid.row.reorderResolveFailed'));
+    if (index === 0) return null;
+    const rows = await resolveRowSnapshotsForRange(index - 1, index - 1, undefined, false);
+    if (!rows?.[0]) throw new Error(formatGridMessage(getTranslate(), 'base.grid.row.reorderResolveFailed'));
+    return rows[0].rowId;
   }
 
   // ---------- 新增一行（在指定行或当前行下方）----------
@@ -480,6 +509,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     targetRowIndex: number,
     placement: GridDropPlacement
   ): Promise<boolean> {
+    if (reordering) return false;
     const translate = getTranslate();
     const allowedCheck = checkManualRowReorderAllowed(options.sorts.value, translate);
     if (!allowedCheck.allowed) {
@@ -510,11 +540,15 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
 
     const moveStart = plan.movingRowIndices[0];
     const moveEnd = plan.movingRowIndices[plan.movingRowIndices.length - 1];
-    const [movingRows, initialAfterRowId, previousAfterRowId] = await Promise.all([
-      resolveRowSnapshotsForRange(moveStart, moveEnd),
-      resolveSingleRowId(plan.afterRowIndex),
-      moveStart > 0 ? resolveSingleRowId(moveStart - 1) : Promise.resolve(null),
-    ]);
+    const scope = options.getGroupReorderScope?.(draggedRowIndex);
+    const groupStart = scope?.section.firstDataFlatIndex;
+    if (scope && !isGroupRowMoveAllowed(
+      moveStart, moveEnd, scope.section, options.getGroupReorderScope?.(targetRowIndex)?.section
+    )) {
+      setNotice(formatGridMessage(translate, 'base.grid.row.dragWithinGroup'), false);
+      return false;
+    }
+    const movingRows = await resolveRowSnapshotsForRange(moveStart, moveEnd, scope);
     if (!movingRows || movingRows.length !== plan.movingRowIndices.length) {
       noticeMessage.value = formatGridMessage(translate, 'base.grid.row.reorderResolveFailed');
       return false;
@@ -525,8 +559,30 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       return false;
     }
 
+    if (reordering) return false;
+    let finish: ((confirmed: boolean) => void) | undefined;
+    let initialAfterRowId: string | null = null;
+    let previousAfterRowId: string | null = null;
     let movedReceipts: readonly { readonly rowId: string; readonly version: number }[] = [];
+    let confirmed = false;
+    reordering = true;
     try {
+      const atGroupStart = groupStart !== undefined && plan.afterRowIndex === groupStart - 1;
+      [initialAfterRowId, previousAfterRowId] = await Promise.all([
+        atGroupStart ? resolveSingleRowId(groupStart, scope) : resolveSingleRowId(plan.afterRowIndex, scope),
+        moveStart === groupStart ? Promise.resolve(movingRows[0].rowId) :
+          resolveSingleRowId(moveStart > 0 ? moveStart - 1 : null, scope),
+      ]);
+      if (plan.afterRowIndex !== null && initialAfterRowId === null) {
+        throw new Error(formatGridMessage(translate, 'base.grid.row.reorderResolveFailed'));
+      }
+      const pendingMove = options.beginRowMove?.({
+        first: moveStart, last: moveEnd, after: plan.afterRowIndex, section: scope?.section,
+      });
+      if (pendingMove === false) return false;
+      finish = pendingMove;
+      if (atGroupStart && initialAfterRowId) initialAfterRowId = await resolveManualPredecessor(initialAfterRowId);
+      if (moveStart === groupStart && previousAfterRowId) previousAfterRowId = await resolveManualPredecessor(previousAfterRowId);
       const receipt = operations.moveRows
         ? await operations.moveRows({
             containerId: options.containerId.value,
@@ -544,12 +600,16 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
         return false;
       }
       movedReceipts = Array.isArray(receipt.result) ? receipt.result : [receipt.result];
+      confirmed = true;
     } catch (error) {
       noticeMessage.value =
         error instanceof Error
           ? resolveGridText(translate, error.message)
           : formatGridMessage(translate, 'base.grid.row.reorderUnavailable');
       return false;
+    } finally {
+      reordering = false;
+      finish?.(confirmed);
     }
 
     noticeMessage.value = null;
@@ -562,7 +622,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       previousAfterRowId,
       nextAfterRowId: initialAfterRowId,
     });
-    options.refreshWindow();
+    if (!finish) options.refreshWindow();
     return true;
   }
 

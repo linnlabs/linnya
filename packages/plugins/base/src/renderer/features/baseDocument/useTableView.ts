@@ -41,15 +41,23 @@ export function useTableView() {
     document.value = value;
   });
 
-  const taskConnection = computed(() => {
-    const layout = document.value?.layout;
-    return layout?.taskTable
-      ? createTaskPort(DEFAULT_BLOCK_SIZE * DEFAULT_MAX_CACHED_BLOCKS, layout.taskTarget)
-      : undefined;
+  const taskContext = computed<{
+    readonly key: string;
+    readonly connection: ReturnType<typeof createTaskPort>;
+  } | undefined>(previous => {
+    const doc = document.value;
+    if (!doc?.layout.taskTable) return;
+    const key = JSON.stringify([doc.documentId, doc.layout.taskTarget]);
+    if (previous?.key === key) return previous;
+    // 行块跨布局版本保留时，按行身份存放的任务状态也要随窗口保留。
+    return {
+      key,
+      connection: createTaskPort(DEFAULT_BLOCK_SIZE * DEFAULT_MAX_CACHED_BLOCKS, doc.layout.taskTarget),
+    };
   });
   const transport = createBaseRendererRowSource(request =>
     document.value?.documentId === request.containerId
-      ? taskConnection.value?.revocationProject(request)
+      ? taskContext.value?.connection.revocationProject(request)
       : undefined
   );
   const { save, saveError, clearSaveError, filterDraft } = useViewSettings(async (id, revision) => {
@@ -69,16 +77,46 @@ export function useTableView() {
   const windowRevision = shallowRef(0);
   const reviewRevision = shallowRef(0);
   const tabs = computed(() => document.value?.layout.views ?? []);
+  const selectedView = computed(() => {
+    const layout = document.value?.layout;
+    if (!layout) return;
+    return viewProjection(
+      layout,
+      tabs.value.some(view => view.id === selected.value) ? selected.value : undefined
+    );
+  });
+  // 保存布局会推进写入修订号。行窗口的身份只由视图和实际查询决定。
+  const rowQuery = computed<{
+    readonly key: string;
+    readonly query: BaseRowQuery;
+    readonly updates: ReturnType<typeof createWindowUpdates>;
+    readonly listeners: Set<(change: BaseRowChange) => void>;
+  } | undefined>(previous => {
+    const containerId = document.value?.documentId;
+    if (!containerId) return;
+    const view = selectedView.value?.view;
+    const sorts = view?.order.sorts ?? [];
+    const key = JSON.stringify([containerId, view?.id, view?.filter, sorts, view?.group, taskContext.value?.key]);
+    if (previous?.key === key) return previous;
+    const asOf = Date.now();
+    return {
+      key,
+      query: { asOf, containerId, sorts, groupDateUnit: view?.group?.dateUnit, filter: atQueryTime(view?.filter, asOf) },
+      updates: createWindowUpdates(transport),
+      listeners: new Set<(change: BaseRowChange) => void>(),
+    };
+  });
+  const readError = shallowRef('');
+  watch(rowQuery, () => { readError.value = ''; });
   const projection = computed(() => {
     const doc = document.value;
-    if (!doc) return null;
+    const selectedLayout = selectedView.value;
+    const rows = rowQuery.value;
+    if (!doc || !selectedLayout || !rows) return null;
     const { layout, documentId: containerId } = doc;
     const resources = makeResources();
-    const { view, columns: bindings } = viewProjection(
-      layout,
-      tabs.value.some(v => v.id === selected.value) ? selected.value : undefined
-    );
-    const tasks = taskConnection.value;
+    const { view, columns: bindings } = selectedLayout;
+    const tasks = taskContext.value?.connection;
     // 编辑中只替换已提交的选项。更换整个数据源会让网格取消当前草稿。
     const optionUpdates = shallowRef(
       new Map<string, NonNullable<BaseColumnChangeResult['options']>>()
@@ -90,14 +128,10 @@ export function useTableView() {
         return options ? { ...col, options } : col;
       })
     );
-    const asOf = Date.now();
-    const query = {
-      asOf,
-      containerId,
-      sorts: view?.order.sorts ?? [],
-      groupDateUnit: view?.group?.dateUnit,
-      filter: atQueryTime(view?.filter, asOf),
-    };
+    const { query, updates, listeners, key: rowQueryKey } = rows;
+    function reportReadError(error: unknown) {
+      if (rowQuery.value === rows) readError.value = errorToString(error);
+    }
     const filter = query.filter;
     const filtersRows =
       filter &&
@@ -111,10 +145,6 @@ export function useTableView() {
     )?.columnId;
     const viewQuery = (input: BaseRowQuery) => ({ ...input, ...query });
     const { groups, find } = transport;
-    // 一次投影持有固定查询和错误状态。换视图后旧窗口的迟到响应不能覆盖新视图。
-    const error = shallowRef('');
-    const updates = createWindowUpdates(transport);
-    const listeners = new Set<(change: BaseRowChange) => void>();
     const source: BaseRowWindowSource = {
       ...transport,
       generation: {
@@ -154,13 +184,21 @@ export function useTableView() {
       },
       layoutTarget: { viewId: view?.id ?? null, expectedLayoutRevision: layout.revision },
       statistics: input => transport.statistics(viewQuery(input)),
-      groups: (input, columnId) => groups(viewQuery(input), columnId),
+      async groups(input, columnId) {
+        try {
+          return await groups(viewQuery(input), columnId);
+        } catch (error) {
+          reportReadError(error);
+          throw error;
+        }
+      },
       find: find && ((input, search) => find(viewQuery(input), search)),
       async count(input) {
         try {
           return await transport.count(viewQuery(input));
         } catch (e) {
-          error.value = errorToString(e);
+          reportReadError(e);
+          if (view?.type === 'grid' || !view) throw e;
           return 0;
         }
       },
@@ -171,13 +209,11 @@ export function useTableView() {
               reloadTargets
                 ? transport.readWindow({ ...request, ...viewQuery(request) })
                 : updates.read({ ...request, ...viewQuery(request) }),
-            e => {
-              error.value = errorToString(e);
-            }
+            reportReadError
           );
           return tasks ? tasks.accept(page) : page;
         } catch (e) {
-          error.value = errorToString(e);
+          reportReadError(e);
           throw e;
         }
       },
@@ -185,7 +221,7 @@ export function useTableView() {
         try {
           return await transport.locate(viewQuery(request), rowId);
         } catch (e) {
-          error.value = errorToString(e);
+          reportReadError(e);
           return null;
         }
       },
@@ -195,7 +231,7 @@ export function useTableView() {
       refresh(change: BaseTableChange) {
         const samePositions = updates.invalidate(change);
         if (change.rows?.length && (query.sorts.length || (samePositions && !filtersRows))) {
-          // 排序窗口本身按一次通知重排；手动窗口只让命中行对应的缓存块失效。
+          // 排序窗口合并成一次通知；手动窗口可用行版本跳过已由本地回执更新的写入。
           const rows = query.sorts.length ? change.rows.slice(0, 1) : change.rows;
           for (const row of rows) for (const notify of listeners) notify(row);
         } else windowRevision.value++;
@@ -221,6 +257,7 @@ export function useTableView() {
         ...resources,
         tasks: tasks?.port,
         generationAvailability: generation.availability,
+        rowQueryKey,
         ...query,
         hiddenColumns,
         columnIds: columns.map(c => c.id),
@@ -228,12 +265,11 @@ export function useTableView() {
         groupColumnId: view?.group?.columnId,
         invalidReferences: view?.invalidReferences,
       },
-      error,
     };
   });
   watch(projection, (_, previous) => previous?.table.closeImageCatalog());
   onScopeDispose(() => projection.value?.table.closeImageCatalog());
-  const { reloadLayout, reloadError, setEditing } = useTableNotifications(
+  const { reloadLayout, reloadError, clearReloadError, setEditing } = useTableNotifications(
     document,
     change => projection.value?.refresh(change),
     () => {
@@ -241,13 +277,13 @@ export function useTableView() {
       if (projection.value?.relationGroup) windowRevision.value++;
     },
     () => {
-      windowRevision.value++;
+      projection.value?.refresh({ rows: null, definitionChanged: true, relationTargetsChanged: false });
     },
     () => {
       reviewRevision.value++;
     }
   );
-  const error = computed(() => reloadError.value || projection.value?.error.value);
+  const error = computed(() => reloadError.value || readError.value);
   return {
     openModelSettings: generation.openSettings,
     tabs,
@@ -275,6 +311,8 @@ export function useTableView() {
     actionError: computed(() => actionError.value || saveError.value),
     clearActionError() {
       actionError.value = '';
+      readError.value = '';
+      clearReloadError();
       clearSaveError();
     },
     toolbarFilter: computed(() => {

@@ -328,7 +328,7 @@ describe('rowWindowCache', () => {
     expect(withPrefetch).toBeLessThan(withoutPrefetch / 2);
   });
 
-  it('forwards query.filter to readWindow and invalidates blocks on row change when filtered', async () => {
+  it('forwards a legacy filter to window reads', async () => {
     const controlled = createControlledSource(1000);
     const cache = new RowWindowCache({ blockSize: 200, prefetchEnabled: false });
     const filter = {
@@ -351,11 +351,7 @@ describe('rowWindowCache', () => {
     await Promise.resolve();
     expect(cache.getRow(0)?.rowId).toBe('r0');
 
-    // 筛选视图下任意行变更可能改变匹配集合，应触发全块失效并按同一筛选重取。
-    cache.handleRowChange({ containerId: 'sample', rowId: 'r999', version: 2 });
-    expect(cache.getRow(0)).toBeUndefined();
-    expect(controlled.pending).toHaveLength(2);
-    expect(controlled.pending[1].request.filter).toEqual(filter);
+
   });
 
   it('preserves and merges host presentation across column projection and confirmed cell writes', async () => {
@@ -431,14 +427,14 @@ describe('rowWindowCache', () => {
     expect(cache.getRow(0)?.presentation?.c11).toBeUndefined();
   });
 
-  it('invalidates cached blocks on row change for new BaseFilter tree and grouped queries', async () => {
+  it('forwards a grouped query and its filter to window reads', async () => {
     const controlled = createControlledSource(100);
     const cache = new RowWindowCache({ blockSize: 50, prefetchEnabled: false });
     const filter = {
       kind: 'all' as const,
       terms: [{ kind: 'equals' as const, fieldId: 'c2', value: '分组 2' }],
     };
-    cache.resetQuery(controlled.source, { containerId: 'sample', filter, sorts: [] });
+    cache.resetQuery(controlled.source, { containerId: 'sample', filter, sorts: [], group: { columnId: 'c2', key: '分组 2' } });
     cache.syncViewport({
       totalRows: 20,
       visibleFirst: 0,
@@ -451,10 +447,8 @@ describe('rowWindowCache', () => {
     await Promise.resolve();
     expect(cache.getRow(0)?.rowId).toBe('r0');
 
-    cache.handleRowChange({ containerId: 'sample', rowId: 'r99', version: 2 });
-    expect(cache.getRow(0)).toBeUndefined();
-    expect(controlled.pending).toHaveLength(2);
-    expect(controlled.pending[1].request.filter).toEqual(filter);
+    expect(controlled.pending[0].request.filter).toEqual(filter);
+    expect(controlled.pending[0].request.group).toEqual({ columnId: 'c2', key: '分组 2' });
   });
 
   it('merges per-cell sources across incremental column fetches and updates local writes to user', async () => {

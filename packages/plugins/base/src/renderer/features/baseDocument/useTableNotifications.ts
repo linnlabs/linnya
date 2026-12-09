@@ -17,6 +17,7 @@ export function useTableNotifications(
   const reloadError = shallowRef('');
   let generation = 0;
   let editing = false;
+  let refreshRowsAfterLayout = false;
   let pending: BaseTableChange | undefined;
   const empty = { rows: [], definitionChanged: false, relationTargetsChanged: false } as const;
   async function reloadLayout() {
@@ -30,8 +31,15 @@ export function useTableNotifications(
         receive({ ...empty, definitionChanged: true });
         return;
       }
-      document.value = { documentId: doc.documentId, layout };
-      windowChanged();
+      const previous = document.value.layout;
+      const fieldDefinitionsChanged = JSON.stringify(previous.columns) !== JSON.stringify(layout.columns);
+      if (JSON.stringify(previous) !== JSON.stringify(layout)) {
+        document.value = { documentId: doc.documentId, layout };
+      }
+      if (fieldDefinitionsChanged || refreshRowsAfterLayout) {
+        refreshRowsAfterLayout = false;
+        windowChanged();
+      }
       reloadError.value = '';
     } catch (error) {
       if (request === generation) reloadError.value = errorToString(error);
@@ -56,11 +64,11 @@ export function useTableNotifications(
       return;
     }
     if (change.relationTargetsChanged) relationsChanged();
+    const hasRowChanges = change.rows === null || change.rows.length > 0;
     if (change.definitionChanged) {
+      refreshRowsAfterLayout ||= hasRowChanges;
       void reloadLayout();
-      return;
-    }
-    if (change.rows === null || change.rows.length) rowsChanged(change);
+    } else if (hasRowChanges) rowsChanged(change);
   }
   function setEditing(value: boolean) {
     editing = value;
@@ -78,6 +86,7 @@ export function useTableNotifications(
         generation++;
         pending = undefined;
         editing = false;
+        refreshRowsAfterLayout = false;
         if (!id) return;
         // 登记后补读快照，覆盖文件打开与订阅建立之间已提交的字段和值。
         cleanup(
@@ -94,7 +103,7 @@ export function useTableNotifications(
             () => {
               // 初次登记与打开之间若有写入，审阅和布局分别读取最新快照。
               recordCommitted();
-              receive({ ...empty, definitionChanged: true });
+              receive({ ...empty, rows: null, definitionChanged: true });
             }
           )
         );
@@ -119,5 +128,5 @@ export function useTableNotifications(
     generation++;
     stopWorkspace?.();
   });
-  return { reloadLayout, reloadError, setEditing };
+  return { reloadLayout, reloadError, setEditing, clearReloadError: () => { reloadError.value = ''; } };
 }

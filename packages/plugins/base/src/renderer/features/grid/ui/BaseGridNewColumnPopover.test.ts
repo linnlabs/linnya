@@ -203,7 +203,7 @@ describe('BaseGridNewColumnPopover (inline type list & placement)', () => {
     try {
       app.mount(host);
       await vi.waitFor(() => {
-        expect(host.querySelectorAll('.base-grid__header-cell--frozen-left')).toHaveLength(2);
+        expect(host.querySelectorAll('.base-grid__row[data-row-id]')).toHaveLength(3);
       });
 
       const frozenHeaders = Array.from(

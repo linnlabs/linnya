@@ -1,139 +1,139 @@
 import type { JsonValue } from '@app/schemas';
-import type {
-  BaseRowQuery,
-  BaseRowWindowSource,
-  BaseSort,
-  BaseView,
-  BaseWindowRow,
-} from '@plugin/base/shared';
-import { onScopeDispose, shallowRef, type Ref } from 'vue';
-import { RowWindowCache, type RowWindowCacheStats } from '../functions/rowWindowCache';
+import type { BaseRowQuery, BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
+import { onScopeDispose, shallowRef, watch, type Ref } from 'vue';
+import { RowWindowCache, sameWindowDemand, type ViewportDemand } from '../functions/rowWindowCache';
+import { countFilterConditions } from '../functions/gridViewQuery';
 
-export interface RowWindowControllerOptions {
+interface RowWindowControllerOptions {
   readonly source: Ref<BaseRowWindowSource>;
-  readonly containerId: Ref<string>;
-  readonly filter: Ref<BaseView['filter'] | undefined>;
-  readonly sorts: Ref<readonly BaseSort[]>;
+  readonly query: Ref<BaseRowQuery>;
+  readonly identity: Ref<string | BaseRowWindowSource>;
+  readonly enabled: Ref<boolean>;
+  readonly windowRevision: Ref<number | undefined>;
   readonly prefetchEnabled: Ref<boolean>;
+  readonly viewportFor: (count: number) => ViewportDemand;
+  readonly onPublish: () => void;
+  readonly deferRefresh: () => boolean;
 }
 
-/**
- * 把框架无关的 RowWindowCache 接入 Vue 生命周期，负责计数查询、变更订阅与世代同步。
- */
+/** 行数与可见块组成同一份展示窗口。刷新期间，滚动仍由已发布窗口服务。 */
 export function useRowWindowController(options: RowWindowControllerOptions) {
   const rowCount = shallowRef(0);
   const countLoaded = shallowRef(false);
   const revision = shallowRef(0);
-  let countGeneration = 0;
-  let unsubscribe: (() => void) | null = null;
+  let active: RowWindowCache | undefined;
+  let loading: RowWindowCache | undefined;
+  let refreshPromise: Promise<void> | undefined;
 
-  const cache = new RowWindowCache({
-    prefetchEnabled: options.prefetchEnabled.value,
-    onUpdate: () => {
-      revision.value += 1;
+  function discardLoading(): void {
+    loading?.dispose();
+    loading = undefined;
+    refreshPromise = undefined;
+  }
+
+  async function load(cache: RowWindowCache, source: BaseRowWindowSource, query: BaseRowQuery) {
+    try {
+      const count = await source.count(query);
+      if (loading !== cache || options.deferRefresh()) return;
+      // 用户可在取数期间继续滚动。按提交那一刻的视口补齐窗口再替换。
+      let demand = options.viewportFor(count);
+      for (;;) {
+        const ready = await cache.loadViewport(demand);
+        if (loading !== cache || options.deferRefresh()) return;
+        const current = options.viewportFor(count);
+        if (sameWindowDemand(demand, current)) {
+          if (!ready) return;
+          break;
+        }
+        demand = current;
+      }
+      active?.dispose();
+      active = cache;
+      active.setPrefetchEnabled(options.prefetchEnabled.value);
+      loading = undefined;
+      rowCount.value = count;
+      countLoaded.value = true;
+      revision.value++;
+      options.onPublish();
+    } catch {
+      // 数据源负责报告读取错误；已显示的行仍可保留。
+    } finally {
+      if (loading === cache) discardLoading();
+    }
+  }
+
+  function refresh(): Promise<void> | undefined {
+    if (!options.enabled.value || options.deferRefresh()) return;
+    discardLoading();
+    const source = options.source.value;
+    const query = options.query.value;
+    const cache = new RowWindowCache({
+      prefetchEnabled: false,
+      onUpdate: () => {
+        if (active === cache) revision.value++;
+      },
+    });
+    cache.resetQuery(source, query);
+    loading = cache;
+    refreshPromise = load(cache, source, query);
+    return refreshPromise;
+  }
+
+  watch(
+    [options.enabled, options.identity, options.query, options.windowRevision],
+    () => {
+      if (options.enabled.value) void refresh();
+      else discardLoading();
     },
-  });
+    { immediate: true }
+  );
 
-  function buildQuery(): BaseRowQuery {
-    return {
-      containerId: options.containerId.value,
-      ...(options.filter.value ? { filter: options.filter.value } : {}),
-      sorts: options.sorts.value,
-    };
-  }
+  watch(
+    [options.source, () => options.query.value.containerId],
+    ([source, containerId], _, cleanup) => {
+      cleanup(
+        source.subscribe(containerId, change => {
+          if (!options.enabled.value || change.containerId !== containerId) return;
+          const query = options.query.value;
+          if (
+            query.sorts.length ||
+            countFilterConditions(query.filter) ||
+            !active?.includesVersion(change.rowId, change.version)
+          ) {
+            void refresh();
+          }
+        })
+      );
+    },
+    { immediate: true }
+  );
 
-  async function refreshCount(): Promise<void> {
-    const currentGeneration = countGeneration;
-    const count = await options.source.value.count(buildQuery());
-    if (currentGeneration !== countGeneration) return;
-    rowCount.value = count;
-    countLoaded.value = true;
-    revision.value += 1;
-  }
-
-  function resubscribe(): void {
-    if (unsubscribe) {
-      unsubscribe();
-      unsubscribe = null;
-    }
-    unsubscribe = options.source.value.subscribe(options.containerId.value, change => {
-      cache.handleRowChange(change);
-      void refreshCount();
-    });
-  }
-
-  function reset(): void {
-    countGeneration += 1;
-    countLoaded.value = false;
-    cache.setPrefetchEnabled(options.prefetchEnabled.value);
-    cache.resetQuery(options.source.value, buildQuery());
-    resubscribe();
-    void refreshCount();
-  }
-
-  function setPrefetchEnabled(enabled: boolean): void {
-    cache.setPrefetchEnabled(enabled);
-  }
-
-  function syncViewport(params: {
-    readonly visibleFirst: number;
-    readonly visibleLast: number;
-    readonly renderFirst: number;
-    readonly renderLast: number;
-    readonly columnIds: readonly string[];
-  }): void {
-    cache.syncViewport({
-      totalRows: rowCount.value,
-      ...params,
-    });
-  }
-
-  function getRow(index: number): BaseWindowRow | undefined {
-    return cache.getRow(index);
-  }
-
-  function isRangeLoaded(first: number, last: number, columnIds?: readonly string[]): boolean {
-    if (rowCount.value === 0) return true;
-    return cache.isRangeLoaded(first, last, columnIds);
-  }
-
-  function applyConfirmedCellWrite(
-    rowId: string,
-    columnId: string,
-    value: JsonValue,
-    version: number
-  ): boolean {
-    return cache.applyConfirmedCellWrite(rowId, columnId, value, version);
-  }
-
-  function getStats(): RowWindowCacheStats {
-    return cache.getStats();
-  }
-
-  cache.resetQuery(options.source.value, buildQuery());
-  resubscribe();
-  void refreshCount();
-
+  watch(options.prefetchEnabled, enabled => active?.setPrefetchEnabled(enabled));
   onScopeDispose(() => {
-    countGeneration += 1;
-    if (unsubscribe) {
-      unsubscribe();
-      unsubscribe = null;
-    }
-    cache.dispose();
+    discardLoading();
+    active?.dispose();
   });
 
   return {
     rowCount,
     countLoaded,
     revision,
-    reset,
-    refreshCount,
-    setPrefetchEnabled,
-    syncViewport,
-    getRow,
-    isRangeLoaded,
-    applyConfirmedCellWrite,
-    getStats,
+    refresh,
+    waitForRefresh: () => refreshPromise,
+    syncViewport(demand: ViewportDemand) {
+      active?.syncViewport(demand);
+    },
+    getRow(index: number): BaseWindowRow | undefined {
+      return active?.getRow(index);
+    },
+    isRangeLoaded(first: number, last: number, columns?: readonly string[]) {
+      return rowCount.value === 0 || Boolean(active?.isRangeLoaded(first, last, columns));
+    },
+    applyConfirmedCellWrite(rowId: string, columnId: string, value: JsonValue, version: number) {
+      return active?.applyConfirmedCellWrite(rowId, columnId, value, version) ?? false;
+    },
+    getStats: () => active?.getStats() ?? loading?.getStats() ?? emptyStats,
   };
 }
+
+const emptyStats = new RowWindowCache().getStats();

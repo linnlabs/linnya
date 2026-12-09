@@ -32,7 +32,7 @@ const {
   clearActionError,
   toolbarFilter,
 } = useTableView();
-const floatingError = computed(() => actionError.value || viewActions.value?.error || '');
+const floatingError = computed(() => error.value || actionError.value || viewActions.value?.error || '');
 function dismissFloatingError() {
   clearActionError();
   viewActions.value?.clearError();
@@ -78,11 +78,7 @@ function dismissFloatingError() {
         </template>
       </BaseDropdown>
     </header>
-    <div v-if="error" class="base-document__error" role="alert">
-      <p class="base-document__error-text">{{ error }}</p>
-    </div>
     <BaseTable
-      v-else
       :key="projection.table.containerId"
       :initial-row-id="openedTable?.rowId"
       :view="projection.view"
@@ -101,7 +97,7 @@ function dismissFloatingError() {
       :row-height="projection.rowHeight"
       :empty-text="t(baseText('base.document.empty'))"
     />
-    <div v-if="floatingError && !error" class="base-table__floating-notice-layer">
+    <div v-if="floatingError" class="base-table__floating-notice-layer">
       <NotificationBar
         :visible="true"
         :message="floatingError"

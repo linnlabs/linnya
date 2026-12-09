@@ -6,7 +6,7 @@ import type {
   BaseWindowRow,
 } from '@plugin/base/shared';
 import { useHoverTooltipService } from '@linnya/renderer-ui';
-import { computed, getCurrentInstance, nextTick, shallowRef } from 'vue';
+import { computed, getCurrentInstance, nextTick, onDeactivated, shallowRef } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
@@ -802,6 +802,17 @@ function handleViewportScroll(): void {
   if (openRowMenu.value) openRowMenu.value = null;
   onViewportScroll();
 }
+
+onDeactivated(() => {
+  editController.cancelEdit();
+  closeRowMenu();
+  columnMenu.closeMenu();
+  columnMenu.closeDialog();
+  generation.closeDialog();
+  tasks.cancelPendingDialog();
+  closeBatchEditDialog();
+  closeInternalAddPopover();
+});
 
 defineExpose({
   ...exposed,

@@ -74,6 +74,9 @@ export interface BaseGridTableSource {
   readonly sorts?: readonly BaseSort[];
   readonly asOf?: number;
   readonly viewId?: string | null;
+  /** 视图查询的身份，独立于布局写入所用的 source/layoutTarget 版本。 */
+  readonly rowQueryKey?: string;
+  readonly windowRevision?: number;
   readonly groupColumnId?: string;
   readonly groupDateUnit?: BaseGridDateGroupUnit;
   readonly statistics?: BaseView['statistics'];

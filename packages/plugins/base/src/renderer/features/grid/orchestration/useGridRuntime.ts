@@ -50,6 +50,7 @@ import {
   type CreateLinkedRowRequestPayload,
 } from '../functions/gridLinkedRow';
 import type { computeArithmeticRowWindow } from '../functions/rowPositionMapping';
+import type { ViewportDemand } from '../functions/rowWindowCache';
 import { cloneUndoJsonValue, type TableUndoCellEntry } from '../functions/tableUndoStack';
 import { useGridColumnLayout } from './useGridColumnLayout';
 import { useGridColumnMenu } from './useGridColumnMenu';
@@ -65,6 +66,7 @@ import { useGridStructureOps, type ColumnWidthPreview } from './useGridStructure
 import { useGridViewportScroll } from './useGridViewportScroll';
 import { waitForSyncedOptionId } from './useInlineOptionCreation';
 import { useRowWindowController } from './useRowWindowController';
+import { useOptimisticRowMove } from './useOptimisticRowMove';
 import { useTableUndoHistory } from './useTableUndoHistory';
 
 type GridRowSlot = ReturnType<typeof computeArithmeticRowWindow>['items'][number];
@@ -140,6 +142,11 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   const groupDateUnitRef = computed(
     () => options.groupDateUnit?.value ?? options.table.value.groupDateUnit
   );
+  const queryIdentity = computed(() => options.table.value.rowQueryKey ?? sourceRef.value);
+  const windowRevision = computed(() => options.table.value.windowRevision);
+  const wantsGrouping = computed(() => Boolean(groupColumnIdRef.value && sourceRef.value.groups));
+  const displayedGroupMode = shallowRef(false);
+  const displayGrouped = computed(() => displayedGroupMode.value);
   const viewIdRef = computed(
     () => options.table.value.viewId ?? options.table.value.source.layoutTarget?.viewId ?? null
   );
@@ -167,12 +174,27 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     );
   });
 
+  const flatQuery = computed<BaseRowQuery>(() => ({
+    containerId: containerIdRef.value,
+    filter: filterRef.value,
+    sorts: sortsRef.value,
+  }));
+  const optimisticMove = useOptimisticRowMove();
   const windowController = useRowWindowController({
     source: sourceRef,
-    containerId: containerIdRef,
-    filter: filterRef,
-    sorts: sortsRef,
+    query: flatQuery,
+    identity: queryIdentity,
+    windowRevision,
+    enabled: computed(() => !wantsGrouping.value),
     prefetchEnabled: options.prefetchEnabled,
+    viewportFor,
+    deferRefresh: optimisticMove.deferRefresh,
+    onPublish() {
+      optimisticMove.acceptWindow();
+      if (displayGrouped.value) grouping.release();
+      displayedGroupMode.value = false;
+      requestCurrentWindow();
+    },
   });
 
   const grouping = useGridGrouping({
@@ -187,20 +209,29 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     collapsedGroupKeys: collapsedGroupKeysRef,
     onCollapsedGroupKeysChange: options.onUpdateCollapsedGroupKeys,
     prefetchEnabled: options.prefetchEnabled,
+    identity: queryIdentity,
+    windowRevision,
+    viewportFor,
+    deferRefresh: optimisticMove.deferRefresh,
+    onPublish() {
+      optimisticMove.acceptWindow();
+      displayedGroupMode.value = true;
+      requestCurrentWindow();
+    },
   });
 
   const effectiveRowCount = computed(() =>
-    grouping.isGrouped.value ? grouping.totalFlatRows.value : windowController.rowCount.value
+    displayGrouped.value ? grouping.totalFlatRows.value : windowController.rowCount.value
   );
 
   const effectiveRevision = computed(() =>
-    grouping.isGrouped.value ? grouping.revision.value : windowController.revision.value
+    displayGrouped.value ? grouping.revision.value : windowController.revision.value
   );
 
   function getRowAtFlatIndex(flatIndex: number): BaseWindowRow | undefined {
-    return grouping.isGrouped.value
-      ? grouping.getDataRow(flatIndex)
-      : windowController.getRow(flatIndex);
+    return displayGrouped.value
+      ? grouping.getDataRow(flatIndex, optimisticMove.sourceIndex)
+      : windowController.getRow(optimisticMove.sourceIndex(flatIndex));
   }
 
   let notifyStatisticsDataChanged: (() => void) | null = null;
@@ -223,7 +254,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     value: JsonValue,
     version: number
   ): boolean {
-    const applied = grouping.isGrouped.value
+    const applied = displayGrouped.value
       ? grouping.applyConfirmedCellWrite(rowId, columnId, value, version)
       : windowController.applyConfirmedCellWrite(rowId, columnId, value, version);
     options.onCellWriteConfirmed?.(rowId, columnId, version);
@@ -232,19 +263,19 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   }
 
   function refreshActiveRows(): void {
-    if (grouping.isGrouped.value) {
-      if (!groupColumnIdRef.value || !pendingRemovedColumnIds.has(groupColumnIdRef.value)) {
+    if (wantsGrouping.value) {
+      if (!pendingRemovedColumnIds.has(groupColumnIdRef.value ?? '')) {
         void grouping.reloadGroups();
       }
     } else {
-      windowController.reset();
+      void windowController.refresh();
     }
     requestCurrentWindow();
     notifyStatisticsDataChanged?.();
   }
 
   const groupHeaderIndices = computed<readonly number[]>(() =>
-    grouping.isGrouped.value ? grouping.sections.value.map(section => section.headerFlatIndex) : []
+    displayGrouped.value ? grouping.sections.value.map(section => section.headerFlatIndex) : []
   );
 
   const viewportScroll = useGridViewportScroll({
@@ -371,7 +402,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     selectionBounds: selectionAndKeyboard.selectionBounds,
     getCachedRow: getRowAtFlatIndex,
     isRangeLoaded: (first, last, columnIds) =>
-      grouping.isGrouped.value
+      displayGrouped.value
         ? grouping.isRangeLoaded(first, last, columnIds)
         : windowController.isRangeLoaded(first, last, columnIds),
     clipboardWriter: options.clipboardWriter,
@@ -395,7 +426,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     activeCell: activeCellRef,
     getCachedRow: getRowAtFlatIndex,
     isRangeLoaded: (first, last, columnIds) =>
-      grouping.isGrouped.value
+      displayGrouped.value
         ? grouping.isRangeLoaded(first, last, columnIds)
         : windowController.isRangeLoaded(first, last, columnIds),
     applyConfirmedCellWrite: applyConfirmedWriteUnified,
@@ -427,7 +458,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       ...(filterRef.value ? { filter: filterRef.value } : {}),
       sorts: sortsRef.value,
     };
-    if (grouping.isGrouped.value && groupColumnIdRef.value) {
+    if (displayGrouped.value && groupColumnIdRef.value) {
       await grouping.reloadGroups();
       const colId = groupColumnIdRef.value;
       for (const section of grouping.sections.value) {
@@ -470,12 +501,12 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       return false;
     }
 
-    await windowController.refreshCount();
+    await windowController.waitForRefresh();
     const located = await sourceRef.value.locate(baseQuery, rowId);
     if (located === null) return false;
     // 并发 SSE 重置可能打断首次计数，若定位到的行号超出当前计数再补读一次计数，避免被旧行数钳制。
     if (located >= windowController.rowCount.value) {
-      await windowController.refreshCount();
+      await windowController.refresh();
     }
     if (columnIndex !== undefined) {
       selectionAndKeyboard.selectCellAt(located, columnIndex, rowId);
@@ -511,6 +542,17 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       last: viewportScroll.rowWindow.value.renderLast,
     }),
     refreshWindow: refreshActiveRows,
+    beginRowMove: plan => optimisticMove.begin(plan, refreshActiveRows),
+    getGroupReorderScope(rowIndex) {
+      if (!displayGrouped.value) return;
+      const groups = grouping.visibleRowGroups.value;
+      const row = grouping.resolveFlatRow(rowIndex);
+      if (!groups || row?.kind !== 'data') return;
+      return {
+        section: row.section,
+        group: { columnId: groups.columnId, key: row.section.key },
+      };
+    },
     focusRowById: async rowId => {
       await focusRowById(rowId);
     },
@@ -540,7 +582,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     filter: filterRef,
     sorts: sortsRef,
     resolvedColumns: columnLayout.resolvedColumns,
-    isGrouped: grouping.isGrouped,
+    isGrouped: displayGrouped,
     groupColumnId: groupColumnIdRef,
     groupSections: grouping.sections,
     expandGroup: grouping.expandGroup,
@@ -552,7 +594,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     containerId: containerIdRef,
     filter: filterRef,
     sorts: sortsRef,
-    isGrouped: grouping.isGrouped,
+    isGrouped: displayGrouped,
     groupColumnId: groupColumnIdRef,
     groupSections: grouping.sections,
     totalFlatRowCount: effectiveRowCount,
@@ -716,7 +758,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       if (committedEntries.length > 0) {
         undoHistory.recordStep({ kind: 'cellWrites', cells: committedEntries });
       }
-      if (isStructuredColumnType(targetColumn.type) || grouping.isGrouped.value) {
+      if (isStructuredColumnType(targetColumn.type) || displayGrouped.value) {
         refreshActiveRows();
       }
       batchEditDialogOpen.value = false;
@@ -1205,10 +1247,10 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   const renderedRows = computed<readonly GridRenderedRowItem[]>(() => {
     void effectiveRevision.value;
-    if (grouping.isGrouped.value) {
+    if (displayGrouped.value) {
       const out: GridRenderedRowItem[] = [];
       for (const slot of viewportScroll.rowWindow.value.items) {
-        const resolved = grouping.resolveFlatRow(slot.index);
+        const resolved = grouping.resolveFlatRow(slot.index, optimisticMove.sourceIndex);
         if (!resolved) continue;
         if (resolved.kind === 'group-header') {
           out.push({ kind: 'group-header', slot, section: resolved.section });
@@ -1227,30 +1269,30 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       kind: 'data' as const,
       slot,
       rowNumber: slot.index + 1,
-      record: windowController.getRow(slot.index),
+      record: getRowAtFlatIndex(slot.index),
     }));
   });
 
+  function windowColumns(): readonly string[] {
+    const ids = columnLayout.projectedColumnIds.value;
+    return pendingRemovedColumnIds.size ? ids.filter(id => !pendingRemovedColumnIds.has(id)) : ids;
+  }
+
+  function viewportFor(totalRows: number, sections?: readonly GridGroupSection[]): ViewportDemand {
+    const { visibleFirst, visibleLast, renderFirst, renderLast } = viewportScroll.windowFor(
+      totalRows, sections?.map(section => section.headerFlatIndex)
+    );
+    return { totalRows, visibleFirst, visibleLast, renderFirst, renderLast, columnIds: windowColumns() };
+  }
+
   function requestCurrentWindow(): void {
     const { visibleFirst, visibleLast, renderFirst, renderLast } = viewportScroll.rowWindow.value;
-    if (renderLast < renderFirst) return;
-    const columnIds =
-      pendingRemovedColumnIds.size > 0
-        ? columnLayout.projectedColumnIds.value.filter(id => !pendingRemovedColumnIds.has(id))
-        : columnLayout.projectedColumnIds.value;
-    if (columnIds.length === 0) return;
     const payload = {
-      visibleFirst,
-      visibleLast,
-      renderFirst,
-      renderLast,
-      columnIds,
+      totalRows: effectiveRowCount.value, visibleFirst, visibleLast, renderFirst, renderLast,
+      columnIds: windowColumns(),
     };
-    if (grouping.isGrouped.value) {
-      grouping.syncViewport(payload);
-    } else {
-      windowController.syncViewport(payload);
-    }
+    if (displayGrouped.value) grouping.syncViewport(payload);
+    else windowController.syncViewport(payload);
   }
 
   watch(
@@ -1261,18 +1303,14 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       () => viewportScroll.rowWindow.value.renderLast,
       columnLayout.projectedColumnSignature,
       effectiveRowCount,
-      grouping.isGrouped,
+      displayGrouped,
       grouping.sections,
     ],
     requestCurrentWindow,
     { immediate: true }
   );
 
-  watch(options.prefetchEnabled, enabled => {
-    windowController.setPrefetchEnabled(enabled);
-  });
-
-  watch([sourceRef, containerIdRef], ([, nextContainerId], [, prevContainerId]) => {
+  watch([containerIdRef, viewIdRef], ([nextContainerId], [prevContainerId]) => {
     copyController.cancelCopy();
     pasteAndFill.clearIssues();
     structureOps.clearNotice();
@@ -1280,22 +1318,16 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       pendingRemovedColumnIds.clear();
       columnMenu.resetAll();
     } else {
-      // 同表布局变更会重建投影 source 对象；仅关闭已打开的列菜单，保留刚提交的列变更撤回入口与提示条。
       columnMenu.closeMenu();
     }
     editController.cancelEdit();
-    viewportScroll.resetScrollPosition();
     selectionAndKeyboard.resetSelection();
-    windowController.reset();
-    requestCurrentWindow();
   });
 
   watch([filterRef, sortsRef], () => {
     copyController.cancelCopy();
     pasteAndFill.clearIssues();
     structureOps.clearNotice();
-    windowController.reset();
-    requestCurrentWindow();
     void selectionAndKeyboard.relocateSelectionByStableIds();
   });
 
@@ -1334,7 +1366,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   function isVisibleRangeLoaded(): boolean {
     const { visibleFirst, visibleLast } = viewportScroll.rowWindow.value;
-    return grouping.isGrouped.value
+    return displayGrouped.value
       ? grouping.isRangeLoaded(visibleFirst, visibleLast, columnLayout.visibleColumnIds.value)
       : windowController.isRangeLoaded(
           visibleFirst,
@@ -1399,7 +1431,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   }
 
   const totalRecordCount = computed(() =>
-    grouping.isGrouped.value
+    displayGrouped.value
       ? grouping.sections.value.reduce((acc, section) => acc + section.count, 0)
       : windowController.rowCount.value
   );
@@ -1426,15 +1458,15 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   function canAddRowInGroup(section: GridGroupSection): boolean {
     if (!sourceRef.value.operations?.addRow) return false;
-    return buildGroupNewRowCells(activeGroupColumn.value, section.key, groupDateUnitRef.value) !== null;
+    return buildGroupNewRowCells(grouping.displayedColumn.value, section.key, grouping.displayedDateUnit.value) !== null;
   }
 
   async function createRowInGroup(section: GridGroupSection): Promise<boolean> {
     const addRowFn = sourceRef.value.operations?.addRow;
     const cells = buildGroupNewRowCells(
-      activeGroupColumn.value,
+      grouping.displayedColumn.value,
       section.key,
-      groupDateUnitRef.value
+      grouping.displayedDateUnit.value
     );
     if (!addRowFn || !cells || addingGroupKeyId.value !== null) return false;
 
@@ -1508,7 +1540,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   }
 
   const isCountLoaded = computed(() =>
-    grouping.isGrouped.value ? !grouping.loadingGroups.value : windowController.countLoaded.value
+    displayGrouped.value || windowController.countLoaded.value
   );
 
   function revealColumnById(columnId: string): boolean {
@@ -1536,8 +1568,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     totalRecordCount,
     isCountLoaded,
     grouping,
-    activeGroupColumn,
-    groupDateUnit: groupDateUnitRef,
+    activeGroupColumn: grouping.displayedColumn,
+    groupDateUnit: grouping.displayedDateUnit,
     addingGroupKeyId,
     canAddRowInGroup,
     createRowInGroup,
@@ -1672,11 +1704,11 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       batchDeleteCheckedRows,
       batchSetCheckedColumnValues,
       getRequestCount: () =>
-        grouping.isGrouped.value
+        displayGrouped.value
           ? grouping.getAggregatedStats().totalRequests
           : windowController.getStats().totalRequests,
       getCacheStats: () =>
-        grouping.isGrouped.value ? grouping.getAggregatedStats() : windowController.getStats(),
+        displayGrouped.value ? grouping.getAggregatedStats() : windowController.getStats(),
       getUndoState: () => undoHistory.toolbarState.value,
       undo: () => undoHistory.undo(),
       redo: () => undoHistory.redo(),

@@ -1,7 +1,6 @@
 import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
 import type { JsonValue } from '@app/schemas';
 import type {
-  BaseRowChange,
   BaseRowQuery,
   BaseRowWindow,
   BaseRowWindowSource,
@@ -59,6 +58,13 @@ export interface ViewportDemand {
   readonly columnIds: readonly string[];
 }
 
+export type GridViewportDemand = Omit<ViewportDemand, 'totalRows'>;
+
+export function sameWindowDemand(a: GridViewportDemand, b: GridViewportDemand): boolean {
+  return a.renderFirst === b.renderFirst && a.renderLast === b.renderLast &&
+    a.columnIds.length === b.columnIds.length && a.columnIds.every((id, i) => id === b.columnIds[i]);
+}
+
 interface MutableCachedRow {
   rowId: string;
   version: number;
@@ -94,17 +100,12 @@ interface InFlightRequest {
   readonly priority: 'viewport' | 'prefetch';
   readonly generation: number;
   readonly prefetchEpoch: number;
+  readonly completion: Promise<void>;
 }
 
 interface QueuedPrefetchItem {
   readonly blockIndex: number;
   readonly columnIds: readonly string[];
-}
-
-function hasActiveFilter(filter: BaseRowQuery['filter']): boolean {
-  if (!filter) return false;
-  if ('conditions' in filter) return filter.conditions.length > 0;
-  return filter.terms.length > 0;
 }
 
 /**
@@ -316,6 +317,23 @@ export class RowWindowCache {
     this.pumpPrefetchQueue();
   }
 
+  /** 等待当前渲染区的全部块，供上层一次性接纳新行窗口。屏外预取不参与发布。 */
+  async loadViewport(demand: ViewportDemand): Promise<boolean> {
+    this.syncViewport(demand);
+    const pending: Promise<void>[] = [];
+    for (let index = this.protectedFirstBlock; index <= this.protectedLastBlock; index++) {
+      for (const request of this.inFlightByBlock.get(index) ?? []) pending.push(request.completion);
+    }
+    await Promise.all(pending);
+    return this.isRangeLoaded(demand.renderFirst, demand.renderLast, demand.columnIds);
+  }
+
+  includesVersion(rowId: string, version: number): boolean {
+    const location = this.rowLocationById.get(rowId);
+    const row = location && this.blocks.get(location.blockIndex)?.rows[location.offset];
+    return row?.rowId === rowId && row.version >= version;
+  }
+
   getRow(rowIndex: number): BaseWindowRow | undefined {
     if (rowIndex < 0) return undefined;
     const blockIndex = Math.floor(rowIndex / this.blockSize);
@@ -378,58 +396,6 @@ export class RowWindowCache {
     block.loadedColumns.add(columnId);
     this.onUpdate?.();
     return true;
-  }
-
-  /**
-   * 收到数据源变更通知后使受影响缓存失效并重取当前视口。
-   * 显式排序下整表顺序可能变化，因此整批失效；手动顺序下只失效命中的块，若版本已由本端回执更新则跳过无意义重取。
-   */
-  handleRowChange(change: BaseRowChange): void {
-    if (!this.query || change.containerId !== this.query.containerId) return;
-
-    const location = this.rowLocationById.get(change.rowId);
-    const hasDynamicView =
-      this.query.sorts.length > 0 ||
-      Boolean(this.query.group) ||
-      hasActiveFilter(this.query.filter);
-
-    if (!hasDynamicView && location) {
-      const block = this.blocks.get(location.blockIndex);
-      const row = block?.rows[location.offset];
-      if (row && row.rowId === change.rowId && row.version >= change.version) {
-        return;
-      }
-      if (block) {
-        this.deleteBlock(location.blockIndex);
-      }
-      if (this.lastDemand) {
-        this.syncViewport(this.lastDemand);
-      }
-      this.onUpdate?.();
-      return;
-    }
-
-    if (hasDynamicView) {
-      // 排序或筛选视图下字段变化可能改变行位置、可见性与游标，递增世代使全部旧块与旧游标失效。
-      this.generation += 1;
-      this.prefetchEpoch += 1;
-      this.blocks.clear();
-      this.rowLocationById.clear();
-      this.inFlightByBlock.clear();
-      this.prefetchQueue.length = 0;
-      this.prefetchInFlightCount = 0;
-      this.totalCachedCells = 0;
-      if (this.lastDemand) {
-        this.syncViewport(this.lastDemand);
-      }
-      this.onUpdate?.();
-      return;
-    }
-
-    // 手动顺序下未命中缓存行时，仅刷新当前视口内可能受新增/删除影响的边界块。
-    if (this.lastDemand) {
-      this.syncViewport(this.lastDemand);
-    }
   }
 
   getStats(): RowWindowCacheStats {
@@ -505,21 +471,6 @@ export class RowWindowCache {
 
     const reqGeneration = this.generation;
     const reqPrefetchEpoch = this.prefetchEpoch;
-    const inFlightRecord: InFlightRequest = {
-      blockIndex,
-      columns: new Set(missingColumns),
-      priority,
-      generation: reqGeneration,
-      prefetchEpoch: reqPrefetchEpoch,
-    };
-
-    const existingList = this.inFlightByBlock.get(blockIndex);
-    if (existingList) {
-      existingList.push(inFlightRecord);
-    } else {
-      this.inFlightByBlock.set(blockIndex, [inFlightRecord]);
-    }
-
     if (priority === 'viewport') {
       this.viewportRequests += 1;
     } else {
@@ -540,7 +491,7 @@ export class RowWindowCache {
       ? ({ kind: 'cursor', after: prevBlock.nextCursor, limit: this.blockSize } as const)
       : ({ kind: 'range', start, limit: this.blockSize } as const);
 
-    void source
+    const completion = source
       .readWindow({
         containerId: query.containerId,
         ...(query.filter ? { filter: query.filter } : {}),
@@ -560,6 +511,17 @@ export class RowWindowCache {
           if (priority === 'prefetch') this.pumpPrefetchQueue();
         }
       );
+    const inFlightRecord: InFlightRequest = {
+      blockIndex,
+      columns: new Set(missingColumns),
+      priority,
+      generation: reqGeneration,
+      prefetchEpoch: reqPrefetchEpoch,
+      completion,
+    };
+    const existingList = this.inFlightByBlock.get(blockIndex);
+    if (existingList) existingList.push(inFlightRecord);
+    else this.inFlightByBlock.set(blockIndex, [inFlightRecord]);
   }
 
   private finishInFlight(record: InFlightRequest): void {

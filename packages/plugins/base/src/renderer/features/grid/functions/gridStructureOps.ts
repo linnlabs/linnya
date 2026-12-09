@@ -1,5 +1,6 @@
 import { clamp } from '@linnya/foundation';
 import type { BaseGridOperations, BaseSort } from '@plugin/base/shared';
+import type { GridGroupSection } from './gridGrouping';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -281,4 +282,31 @@ export function planRowDragReorder(input: {
     beforeRowIndex,
     afterRowIndex,
   };
+}
+
+export interface GridRowMove {
+  readonly first: number;
+  readonly last: number;
+  readonly after: number | null;
+  readonly section?: { readonly keyId: string; readonly firstDataFlatIndex: number };
+}
+
+/** 把乐观顺序的位置映回已发布的窗口，无需为整表复制行或重建位置表。 */
+export function previousRowIndexForMove(index: number, { first, last, after }: GridRowMove): number {
+  const length = last - first + 1;
+  const slot = (after ?? -1) + 1;
+  const start = slot <= first ? slot : slot - length;
+  if (index >= start && index < start + length) return first + index - start;
+  if (start < first && index >= start + length && index <= last) return index - length;
+  if (start > first && index >= first && index < start) return index + length;
+  return index;
+}
+
+export function isGroupRowMoveAllowed(
+  first: number,
+  last: number,
+  source: GridGroupSection,
+  target: GridGroupSection | undefined
+): boolean {
+  return source.keyId === target?.keyId && first >= source.firstDataFlatIndex && last <= source.endFlatIndex;
 }

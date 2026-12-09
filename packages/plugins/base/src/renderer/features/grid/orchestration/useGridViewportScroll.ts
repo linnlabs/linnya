@@ -1,6 +1,7 @@
 import { clamp } from '@linnya/foundation';
 import {
   computed,
+  onActivated,
   onBeforeUnmount,
   onMounted,
   shallowRef,
@@ -63,17 +64,18 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
   let lastSyncedPhysicalScrollTop = 0;
   let resizeObserver: ResizeObserver | null = null;
 
-  const geometry = computed(() =>
-    computeRowScrollGeometry({
-      rowCount: options.rowCount.value,
+  function geometryFor(rowCount: number, groupHeaderIndices?: readonly number[]) {
+    return computeRowScrollGeometry({
+      rowCount,
       rowHeight: options.rowHeight.value,
       viewportHeight: viewportHeight.value,
       maxPhysicalHeight: maxPhysicalBodyHeight.value,
       bottomInset: options.bottomInset?.value,
-      groupHeaderIndices: options.groupHeaderIndices?.value,
+      groupHeaderIndices,
       groupHeaderHeight: BASE_GRID_GROUP_HEADER_HEIGHT,
-    })
-  );
+    });
+  }
+  const geometry = computed(() => geometryFor(options.rowCount.value, options.groupHeaderIndices?.value));
 
   const rowWindow = computed(() =>
     computeArithmeticRowWindow(
@@ -86,7 +88,7 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
 
   function syncViewportSize(): void {
     const el = options.viewportRef.value;
-    if (!el) return;
+    if (!el?.isConnected) return;
     viewportHeight.value = Math.max(0, el.clientHeight - BASE_GRID_HEADER_HEIGHT);
     options.viewportWidth.value = el.clientWidth;
     options.onViewportResized();
@@ -118,17 +120,6 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
       options.scrollLeft.value = el.scrollLeft;
     } else {
       options.scrollLeft.value = clamped;
-    }
-  }
-
-  function resetScrollPosition(): void {
-    logicalScrollTop.value = 0;
-    physicalScrollTop.value = 0;
-    options.scrollLeft.value = 0;
-    lastSyncedPhysicalScrollTop = 0;
-    if (options.viewportRef.value) {
-      options.viewportRef.value.scrollTop = 0;
-      options.viewportRef.value.scrollLeft = 0;
     }
   }
 
@@ -259,6 +250,8 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
     }
   });
 
+  onActivated(syncViewportSize);
+
   onBeforeUnmount(() => {
     if (resizeObserver) {
       resizeObserver.disconnect();
@@ -272,10 +265,17 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
     physicalScrollTop,
     geometry,
     rowWindow,
+    windowFor(rowCount: number, groupHeaderIndices?: readonly number[]) {
+      return computeArithmeticRowWindow(
+        geometryFor(rowCount, groupHeaderIndices),
+        logicalScrollTop.value,
+        physicalScrollTop.value,
+        DEFAULT_ROW_OVERSCAN
+      );
+    },
     syncViewportSize,
     applyLogicalScrollTop,
     applyScrollLeft,
-    resetScrollPosition,
     revealCell,
     onViewportScroll,
     onViewportWheel,

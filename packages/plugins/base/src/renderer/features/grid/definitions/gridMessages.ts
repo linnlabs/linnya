@@ -49,6 +49,7 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.row.addAtBottom': '新建记录',
   'base.grid.row.reorderBlockedSorted': '当前视图已应用排序。请清除排序后再拖动记录。',
   'base.grid.row.dragOutOfBounds': '请将记录拖至当前视图内。',
+  'base.grid.row.dragWithinGroup': '请在同一组内拖动记录以调整顺序。',
   'base.grid.row.dragTooMany': '单次最多拖动 {maxRows} 条记录，已选 {count} 条。请缩小选区。',
   'base.grid.row.insertUnavailable': '当前无法新建记录。',
   'base.grid.row.deleteUnavailable': '当前无法将记录移入回收站。',
@@ -471,6 +472,7 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.row.reorderBlockedSorted':
     'The view is sorted. Clear sorting before dragging records to reorder them.',
   'base.grid.row.dragOutOfBounds': 'Drop the records within this view.',
+  'base.grid.row.dragWithinGroup': 'Drag records within the same group to change their order.',
   'base.grid.row.dragTooMany':
     'You can move up to {maxRows} records at once. {count} selected. Narrow your selection.',
   'base.grid.row.insertUnavailable': 'Record creation is unavailable here.',

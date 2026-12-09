@@ -83,6 +83,74 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
     };
   }
 
+  const rowIds = (host: HTMLElement) =>
+    [...host.querySelectorAll<HTMLElement>('.base-grid__row')].map(row => row.dataset.rowId);
+
+  it('keeps the displayed records until a deletion refresh has both its new count and rows', async () => {
+    const ctx = await mountGrid();
+    try {
+      const { source, containerId } = ctx.adapter;
+      const readWindow = source.readWindow.bind(source);
+      let releaseRead: (() => void) | undefined;
+      const gate = new Promise<void>(resolve => { releaseRead = resolve; });
+      const read = vi.spyOn(source, 'readWindow').mockImplementationOnce(async query => {
+        await gate;
+        return readWindow(query);
+      });
+      const before = rowIds(ctx.host);
+      const removed = await source.operations?.deleteRow({ containerId, rowId: 'r0', expectedVersion: 1 });
+      expect(removed?.ok).toBe(true);
+      await vi.waitFor(() => expect(read).toHaveBeenCalled());
+      expect(before).toEqual(['r0', 'r1', 'r2', 'r3', 'r4']);
+      expect(rowIds(ctx.host)).toEqual(before);
+      releaseRead?.();
+      await vi.waitFor(() => expect(rowIds(ctx.host)).toEqual(['r1', 'r2', 'r3', 'r4']));
+    } finally {
+      ctx.unmount();
+    }
+  });
+
+  it('shows the dropped order during the move and rolls back with the rejection message', async () => {
+    const ctx = await mountGrid();
+    try {
+      const operations = ctx.adapter.source.operations;
+      if (!operations?.moveRows) throw new Error('missing fixture moveRows');
+      const moveRows = operations.moveRows.bind(operations);
+      const move = vi.spyOn(operations, 'moveRows');
+      const before = ['r0', 'r1', 'r2', 'r3', 'r4'];
+      const reordered = ['r2', 'r0', 'r1', 'r3', 'r4'];
+      let releaseMove: (() => void) | undefined;
+      const rejectGate = new Promise<void>(resolve => { releaseMove = resolve; });
+      move.mockImplementationOnce(async () => {
+        await rejectGate;
+        return { ok: false, code: 'version_conflict', message: '记录已被修改，请重试。' };
+      });
+      const rejected = ctx.getHandle().reorderRowsByIndices(2, 0, 'before');
+      await vi.waitFor(() => expect(rowIds(ctx.host)).toEqual(reordered));
+      expect(move).toHaveBeenCalledTimes(1);
+      releaseMove?.();
+      expect(await rejected).toBe(false);
+      await nextTick();
+      expect(rowIds(ctx.host)).toEqual(before);
+      expect(ctx.host.querySelector('[data-grid-status-error]')?.textContent)
+        .toContain('记录已被修改，请重试。');
+
+      const confirmGate = new Promise<void>(resolve => { releaseMove = resolve; });
+      move.mockImplementationOnce(async request => {
+        await confirmGate;
+        return moveRows(request);
+      });
+      const accepted = ctx.getHandle().reorderRowsByIndices(2, 0, 'before');
+      await vi.waitFor(() => expect(rowIds(ctx.host)).toEqual(reordered));
+      releaseMove?.();
+      expect(await accepted).toBe(true);
+      await flushUi();
+      expect(rowIds(ctx.host)).toEqual(reordered);
+    } finally {
+      ctx.unmount();
+    }
+  });
+
   it('普通表：点击行首 ⋮⋮ 手柄打开菜单并支持打开详情、复制记录（并定位到副本）、在下方新建记录与移入回收站', async () => {
     const ctx = await mountGrid();
     try {

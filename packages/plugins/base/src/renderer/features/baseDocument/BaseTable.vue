@@ -9,7 +9,6 @@ import { cardFieldLayout } from './cardFieldLayout';
 import { BaseRecordDetailPanel } from '../recordDetail';
 import { withSavedRelativeDates } from './useViewSettings';
 import { useViewFind } from './useViewFind';
-import { preserveWindowScroll } from './windowScroll';
 import { useLocalization } from '@app/localization';
 import { useSharedComponentLocalization } from '@linnya/renderer-ui/localization';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
@@ -84,10 +83,6 @@ watch(
   }
 );
 const restoreGridFocus = () => grid.value?.focusActiveCell();
-const { suppressNext: suppressWindowScrollRestore } = preserveWindowScroll(
-  grid,
-  () => props.windowRevision
-);
 watch(
   () => Boolean(grid.value?.getEditSession()),
   value => emit('editing', value),
@@ -174,7 +169,9 @@ watch(
   },
   { immediate: true, flush: 'sync' }
 );
-const tableWindow = computed(() => props.table && { ...props.table, sorts: windowSorts.value });
+const tableWindow = computed(() => props.table && (isGrid.value
+  ? { ...props.table, windowRevision: props.windowRevision }
+  : { ...props.table, sorts: windowSorts.value }));
 const detailOccurrence = shallowRef(0);
 function selectDetail(id: string) {
   // 同一行可在相邻的两个多选组出现；这次导航仍需要让面板重新接纳位置。
@@ -292,7 +289,6 @@ async function handleAddRow() {
   const created = await structure.value?.addRow();
   if (!created?.rowId) return;
   if (isGrid.value) {
-    suppressWindowScrollRestore();
     await grid.value?.focusRowById(created.rowId, { selectFirstCell: true });
   }
 }
@@ -409,47 +405,49 @@ const { find, closeFind } = useViewFind(
         @update:card-column-ids="saveCardFields"
         @clear-filter="clearActiveFilter"
       />
-      <BaseGrid
-        v-else
-        ref="grid"
-        :key="groupWindowKey"
-        :collapsed-group-keys="collapsedKeys"
-        :frozen-column-count="view?.frozenColumnCount"
-        :insert-indicator="structure?.insertIndicator ?? null"
-        :add-column-active="structure?.addColumnActive ?? false"
-        @update:collapsed-group-keys="emit('settings', { collapsedGroupKeys: $event })"
-        @update:frozen-column-count="emit('settings', { frozenColumnCount: $event })"
-        @update:group="saveGroup"
-        @update:order="emit('settings', { order: $event })"
-        @filter-by-column="toolbar?.openFilterForColumn($event)"
-        :recoverable-generation-batches="batches"
-        :bottom-inset="review.active.value ? BASE_REVIEW_SCROLL_INSET : 0"
-        @add-column="structure?.start($event)"
-        @add-row="void handleAddRow()"
-        @clear-filter="clearActiveFilter"
-        :show-import-csv="true"
-        @import-csv="emit('importCsv')"
-        @open-model-settings="emit('openModelSettings')"
-        @open-row-detail="selectDetail"
-        @open-cell="review.openCell"
-        :table="tableWindow"
-        :hidden-columns="tableWindow.hiddenColumns"
-        :active-detail-row-id="detailRow"
-        :editor-registry="editorRegistry"
-        :columns="columns"
-        :row-height="rowHeight"
-        :empty-text="emptyText"
-        :external-batch-bar="true"
-        :translate="translate"
-      >
-        <template v-if="review.active.value" #bottom-overlay>
-          <BaseAgentReviewBar
-            class="base-agent-review--grid"
-            :review="review"
-            :columns="reviewColumns"
-          />
-        </template>
-      </BaseGrid>
+      <!-- 画廊和看板切回时复用网格已发布的窗口，重新接纳期间仍有旧行可显示。 -->
+      <KeepAlive>
+        <BaseGrid
+          v-if="isGrid"
+          ref="grid"
+          :collapsed-group-keys="collapsedKeys"
+          :frozen-column-count="view?.frozenColumnCount"
+          :insert-indicator="structure?.insertIndicator ?? null"
+          :add-column-active="structure?.addColumnActive ?? false"
+          @update:collapsed-group-keys="emit('settings', { collapsedGroupKeys: $event })"
+          @update:frozen-column-count="emit('settings', { frozenColumnCount: $event })"
+          @update:group="saveGroup"
+          @update:order="emit('settings', { order: $event })"
+          @filter-by-column="toolbar?.openFilterForColumn($event)"
+          :recoverable-generation-batches="batches"
+          :bottom-inset="review.active.value ? BASE_REVIEW_SCROLL_INSET : 0"
+          @add-column="structure?.start($event)"
+          @add-row="void handleAddRow()"
+          @clear-filter="clearActiveFilter"
+          :show-import-csv="true"
+          @import-csv="emit('importCsv')"
+          @open-model-settings="emit('openModelSettings')"
+          @open-row-detail="selectDetail"
+          @open-cell="review.openCell"
+          :table="tableWindow"
+          :hidden-columns="tableWindow.hiddenColumns"
+          :active-detail-row-id="detailRow"
+          :editor-registry="editorRegistry"
+          :columns="columns"
+          :row-height="rowHeight"
+          :empty-text="emptyText"
+          :external-batch-bar="true"
+          :translate="translate"
+        >
+          <template v-if="review.active.value" #bottom-overlay>
+            <BaseAgentReviewBar
+              class="base-agent-review--grid"
+              :review="review"
+              :columns="reviewColumns"
+            />
+          </template>
+        </BaseGrid>
+      </KeepAlive>
       <BaseRecordDetailPanel
         v-if="detailRow && detailTable"
         :key="detailOccurrence"
