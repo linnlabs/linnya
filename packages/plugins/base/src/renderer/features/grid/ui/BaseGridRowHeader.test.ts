@@ -4,7 +4,10 @@ import { createApp, h, nextTick } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import { createDevGridFixture } from '../../../dev/devGridAdapter';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
-import { BASE_GRID_ROW_NUMBER_COLUMN_WIDTH } from '../functions/columnLayout';
+import {
+  BASE_GRID_ROW_NUMBER_COLUMN_WIDTH,
+  resolveRowNumberColumnWidth,
+} from '../functions/columnLayout';
 import BaseGrid from './BaseGrid.vue';
 
 async function flushUi(): Promise<void> {
@@ -14,8 +17,8 @@ async function flushUi(): Promise<void> {
 }
 
 describe('BaseGrid 独立行号列与行首鼠标/键盘交互', () => {
-  async function mountGrid(opts: { readonly groupColumnId?: string } = {}) {
-    const adapter = createDevGridFixture({ rows: 5, columns: 3, delayMs: 0 });
+  async function mountGrid(opts: { readonly groupColumnId?: string; readonly rows?: number } = {}) {
+    const adapter = createDevGridFixture({ rows: opts.rows ?? 5, columns: 3, delayMs: 0 });
     const moveSpy = vi.spyOn(adapter.source.operations!, 'moveRow');
     const moveRowsSpy = vi.spyOn(adapter.source.operations!, 'moveRows');
     const openedDetails: string[] = [];
@@ -78,10 +81,10 @@ describe('BaseGrid 独立行号列与行首鼠标/键盘交互', () => {
     };
   }
 
-  it('独立 40px 行号列位于首列之前，静止时不显示展开钮与表头全选，悬停时浮出标题格右端展开钮', async () => {
+  it('行号固定格（含行首留白槽）位于首列之前，静止时不显示展开钮与表头全选，悬停时浮出标题格右端展开钮', async () => {
     const ctx = await mountGrid();
     try {
-      // 表头行号格宽 40px，标题格左偏移 40px 且内部不再嵌套全选框。
+      // 表头行号格宽即行号固定格总宽，标题格左偏移同宽且内部不再嵌套全选框。
       const rowNumHeader = ctx.host.querySelector<HTMLElement>('[data-header-row-number-cell="true"]')!;
       const titleHeader = ctx.host.querySelector<HTMLElement>('.base-grid__header-cell--frozen-left')!;
       expect(rowNumHeader.style.width).toBe(`${BASE_GRID_ROW_NUMBER_COLUMN_WIDTH}px`);
@@ -92,7 +95,7 @@ describe('BaseGrid 独立行号列与行首鼠标/键盘交互', () => {
         rowNumHeader.querySelector('.base-grid__header-select')?.classList.contains('base-grid__header-select--visible')
       ).toBe(false);
 
-      // 底部统计首格对齐行号列 + 标题列总宽（40 + 200 = 240px）。
+      // 底部统计首格对齐行号固定格 + 标题列总宽。
       const footerFrozen = ctx.host.querySelector<HTMLElement>('.base-grid__summary-cell--frozen-left')!;
       expect(footerFrozen.style.width).toBe(`${BASE_GRID_ROW_NUMBER_COLUMN_WIDTH + 200}px`);
 
@@ -119,6 +122,34 @@ describe('BaseGrid 独立行号列与行首鼠标/键盘交互', () => {
       expandBtn!.click();
       await nextTick();
       expect(ctx.openedDetails).toEqual(['r1']);
+    } finally {
+      ctx.unmount();
+    }
+  });
+
+  it('记录数超过 4 位时行号固定格按位数加宽，表头、数据行、冻结首列偏移与底部统计同步', async () => {
+    const ctx = await mountGrid({ rows: 12_345 });
+    try {
+      const widened = resolveRowNumberColumnWidth(12_345);
+      expect(widened).toBeGreaterThan(BASE_GRID_ROW_NUMBER_COLUMN_WIDTH);
+      await vi.waitFor(() => {
+        const rowNumHeader = ctx.host.querySelector<HTMLElement>(
+          '[data-header-row-number-cell="true"]'
+        )!;
+        expect(rowNumHeader.style.width).toBe(`${widened}px`);
+      });
+      const titleHeader = ctx.host.querySelector<HTMLElement>('.base-grid__header-cell--frozen-left')!;
+      expect(titleHeader.style.left).toBe(`${widened}px`);
+      const rowNumberCell0 = ctx.host.querySelector<HTMLElement>(
+        '.base-grid__cell--row-number[data-row-index="0"]'
+      )!;
+      expect(rowNumberCell0.style.width).toBe(`${widened}px`);
+      const titleCell0 = ctx.host.querySelector<HTMLElement>(
+        '.base-grid__cell--frozen-left[data-row-index="0"]'
+      )!;
+      expect(titleCell0.style.left).toBe(`${widened}px`);
+      const footerFrozen = ctx.host.querySelector<HTMLElement>('.base-grid__summary-cell--frozen-left')!;
+      expect(footerFrozen.style.width).toBe(`${widened + 200}px`);
     } finally {
       ctx.unmount();
     }

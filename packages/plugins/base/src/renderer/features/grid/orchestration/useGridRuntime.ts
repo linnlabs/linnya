@@ -127,6 +127,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   const viewportWidth = shallowRef(0);
   const scrollLeft = shallowRef(0);
   const columnWidthPreviewRef = shallowRef<ColumnWidthPreview | null>(null);
+  // 行号固定格宽随最大行号位数变化；记录总数要等行窗口与分组建好后才算得出，这里先占位，下方同步写入。
+  const maxRowNumber = shallowRef(0);
 
   const sourceRef = computed(() => options.table.value.source);
   const containerIdRef = computed(() => options.table.value.containerId);
@@ -148,6 +150,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     columns: options.columns,
     showAddColumn: options.showAddColumn,
     frozenColumnCount: options.frozenColumnCount,
+    maxRowNumber,
     editorRegistry: options.editorRegistry,
     viewportRef,
     viewportWidth,
@@ -1399,6 +1402,13 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     grouping.isGrouped.value
       ? grouping.sections.value.reduce((acc, section) => acc + section.count, 0)
       : windowController.rowCount.value
+  );
+  watch(
+    totalRecordCount,
+    count => {
+      maxRowNumber.value = count;
+    },
+    { immediate: true }
   );
 
   function ensureRowActiveForDetail(rowIndex: number): void {

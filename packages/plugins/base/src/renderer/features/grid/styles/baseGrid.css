@@ -175,6 +175,33 @@
   z-index: 6;
 }
 
+/*
+ * 行号固定格 = 左侧留白槽（--base-grid-row-gutter，宽度在 columnLayout 定义）+ 行号区。
+ * 行与表头行的分隔线画在各自的下边框上；固定格向下多伸出一条细线的高度把它盖住，只在行号区重画，
+ * 所以槽里没有横线。悬停、选中、勾选与放置指示也只铺在行号区，槽里始终是实心默认底色：
+ * 拖动手柄像编辑器块手柄一样位于内容外侧，横向滚动时固定格仍挡住下面滚过的列。
+ * 不要把分隔线改回由行整条画：行会随横向滚动移动，槽下面就会露出线。
+ */
+.base-grid__header-cell--row-number {
+  margin-bottom: calc(-1 * var(--border-width-hairline));
+  background-image: linear-gradient(var(--color-border-light), var(--color-border-light));
+  background-repeat: no-repeat;
+  background-position: var(--base-grid-row-gutter) 100%;
+  background-size: calc(100% - var(--base-grid-row-gutter)) var(--border-width-hairline);
+}
+
+/* 组头行与表尾“新建记录”条没有行号固定格，用同宽的槽块占住行首，内容从槽之后开始。 */
+.base-grid__row-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  flex: 0 0 auto;
+  align-self: stretch;
+  width: var(--base-grid-row-gutter);
+  margin-bottom: calc(-1 * var(--border-width-hairline));
+  background-color: var(--color-bg-default);
+}
+
 .base-grid__cell--frozen-left,
 .base-grid__header-cell--frozen-left {
   position: sticky;
@@ -215,7 +242,6 @@
 /* 冻结格要遮住滚到下方的文字。行、冻结格和选中格都从实底绘制，避免选区重复叠色。 */
 .base-grid__row,
 .base-grid__cell--frozen-left,
-.base-grid__cell--row-number,
 .base-grid__cell[data-selected='true'],
 .base-grid__cell[data-fill-preview='true'] {
   background-color: var(--color-bg-default);
@@ -234,6 +260,31 @@
     var(--color-text-link-hover) 60%,
     var(--color-text-primary)
   );
+}
+
+/* 行号格的分隔线、放置指示、悬停与选中底都从槽右沿开始画（槽的规则见行号固定格说明）。 */
+.base-grid__cell--row-number {
+  --base-grid-row-drop-layer: none;
+  --base-grid-row-drop-y: 0;
+
+  margin-bottom: calc(-1 * var(--border-width-hairline));
+  background-color: var(--color-bg-default);
+  background-image:
+    linear-gradient(var(--color-border-light), var(--color-border-light)),
+    var(--base-grid-row-drop-layer),
+    var(--base-grid-hover-layer),
+    var(--base-grid-selection-layer);
+  background-repeat: no-repeat;
+  background-position:
+    var(--base-grid-row-gutter) 100%,
+    var(--base-grid-row-gutter) var(--base-grid-row-drop-y),
+    var(--base-grid-row-gutter) 0,
+    var(--base-grid-row-gutter) 0;
+  background-size:
+    calc(100% - var(--base-grid-row-gutter)) var(--border-width-hairline),
+    calc(100% - var(--base-grid-row-gutter)) var(--focus-ring-width),
+    calc(100% - var(--base-grid-row-gutter)) calc(100% - var(--border-width-hairline)),
+    calc(100% - var(--base-grid-row-gutter)) calc(100% - var(--border-width-hairline));
 }
 
 /* 选中再悬停：按设计规范换成强调色悬停底，不在浅绿选中底上叠灰色悬停层（叠出来是脏绿）。 */
@@ -448,17 +499,11 @@
 
 .base-grid[data-row-height='56'] .base-grid__row-drag-handle {
   top: calc(var(--space-1-5) + var(--line-height-body) / 2);
-  bottom: auto;
-  height: var(--space-6);
-  transform: translateY(-50%);
 }
 
 .base-grid[data-row-height='88'] .base-grid__row-drag-handle,
 .base-grid[data-row-height='128'] .base-grid__row-drag-handle {
   top: calc(var(--space-1) + var(--line-height-body) / 2);
-  bottom: auto;
-  height: var(--space-6);
-  transform: translateY(-50%);
 }
 
 .base-grid__cell-clamp {
@@ -859,11 +904,11 @@
   box-shadow: inset calc(-1 * var(--focus-ring-width)) 0 0 0 var(--color-accent);
 }
 
-/* 独立行号列：行号数字与悬停勾选框、表头全选框共用同一纵向中线（28px + 16px/2 = 36px）。 */
+/* 行号数字、悬停勾选框与表头全选框共用同一纵向中线：行号区（槽右沿到格右沿）的正中。 */
 .base-grid__row-number-index {
   position: absolute;
   top: 50%;
-  left: calc(var(--space-1-5) + var(--space-5) + var(--space-0-5) + var(--space-2));
+  left: calc(var(--base-grid-row-gutter) + (100% - var(--base-grid-row-gutter)) / 2);
   transform: translate(-50%, -50%);
   white-space: nowrap;
   pointer-events: none;
@@ -880,12 +925,12 @@
 .base-grid__header-select {
   position: absolute;
   top: 50%;
-  left: calc(var(--space-1-5) + var(--space-5) + var(--space-0-5));
+  left: calc(var(--base-grid-row-gutter) + (100% - var(--base-grid-row-gutter)) / 2);
   z-index: 3;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transform: translateY(-50%);
+  transform: translate(-50%, -50%);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--duration-micro) var(--ease-standard);
@@ -951,33 +996,42 @@
 
 .base-grid__row-drag-handle {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: var(--space-1-5);
+  top: 50%;
+  /* 手柄放在行首留白槽里居中；悬停底色块（16×24）比槽窄，不会画到槽外。 */
+  left: calc((var(--base-grid-row-gutter) - var(--space-4)) / 2);
   z-index: 4;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--space-5);
+  width: var(--space-4);
+  height: var(--space-6);
   padding: 0;
   border: 0;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--drag-handle-color);
   cursor: grab;
   opacity: 0;
   pointer-events: none;
+  transform: translateY(-50%);
   transition:
     opacity var(--duration-micro) var(--ease-standard),
-    color var(--duration-micro) var(--ease-standard);
+    color var(--duration-micro) var(--ease-standard),
+    background-color var(--duration-micro) var(--ease-standard);
 }
 
+/* 悬停与按下逐档加深图标和底色，与编辑器块拖动手柄同一套反馈；按下比悬停再深一档。 */
 .base-grid__row-drag-handle:hover {
   color: var(--drag-handle-hover-color);
+  background-color: var(--color-bg-hover);
+}
+
+.base-grid__row-drag-handle:active {
+  color: var(--drag-handle-active-color);
+  background-color: var(--color-bg-hover-strong);
 }
 
 .base-grid__row-drag-handle:active:not(.base-grid__row-drag-handle--reorder-disabled) {
-  color: var(--drag-handle-active-color);
   cursor: grabbing;
 }
 
@@ -1008,12 +1062,35 @@
   opacity: 0.6;
 }
 
-.base-grid__row[data-row-drop='before'] {
-  box-shadow: inset 0 var(--focus-ring-width) 0 0 var(--color-accent);
+/*
+ * 行拖动的放置指示线：画在行的最上层（压过冻结列），行号固定格层级更高、会把它盖住，
+ * 再由行号格从槽右沿重画同一条线，所以指示线从留白槽之后开始，横向滚动时也不会伸进槽里。
+ */
+.base-grid__row[data-row-drop]::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 3;
+  height: var(--focus-ring-width);
+  background-color: var(--color-accent);
+  pointer-events: none;
 }
 
-.base-grid__row[data-row-drop='after'] {
-  box-shadow: inset 0 calc(-1 * var(--focus-ring-width)) 0 0 var(--color-accent);
+.base-grid__row[data-row-drop='before']::after {
+  top: 0;
+}
+
+.base-grid__row[data-row-drop='after']::after {
+  bottom: 0;
+}
+
+.base-grid__row[data-row-drop] .base-grid__cell--row-number {
+  --base-grid-row-drop-layer: linear-gradient(var(--color-accent), var(--color-accent));
+}
+
+.base-grid__row[data-row-drop='after'] .base-grid__cell--row-number {
+  --base-grid-row-drop-y: calc(100% - var(--border-width-hairline));
 }
 
 /* 表格底部「＋ 新建记录」整行均为点击区，文字标签横向滚动时保持贴左可见，不参与虚拟行号计算。 */
@@ -1056,7 +1133,7 @@
 
 .base-grid__add-row-label {
   position: sticky;
-  left: 0;
+  left: var(--base-grid-row-gutter);
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);

@@ -7,6 +7,7 @@ import {
   collectVisibleColumnIds,
   computeHorizontalScrollMetrics,
   computeScrollLeftToRevealColumn,
+  resolveRowNumberColumnWidth,
   splitGridColumns,
 } from './columnLayout';
 
@@ -20,7 +21,24 @@ function makeColumns(count: number): BaseGridColumn[] {
 }
 
 describe('columnLayout', () => {
-  it('splits first column as frozen title column with leading 40px row-number column and non-sticky narrow add column after last data column', () => {
+  it('row-number column keeps its narrowest width up to 4-digit row numbers and widens one step per extra digit', () => {
+    // 空表、个位数到 9999 条记录：留白槽 + 最窄行号区，列宽不随记录数跨过 10、100、1000 来回跳。
+    expect(resolveRowNumberColumnWidth(0)).toBe(BASE_GRID_ROW_NUMBER_COLUMN_WIDTH);
+    expect(resolveRowNumberColumnWidth(7)).toBe(BASE_GRID_ROW_NUMBER_COLUMN_WIDTH);
+    expect(resolveRowNumberColumnWidth(9_999)).toBe(BASE_GRID_ROW_NUMBER_COLUMN_WIDTH);
+    // 第 5 位起每位加宽同样一档，冻结首列的 sticky 偏移随之后移。
+    const fiveDigits = resolveRowNumberColumnWidth(10_000);
+    const sixDigits = resolveRowNumberColumnWidth(123_456);
+    expect(fiveDigits).toBeGreaterThan(BASE_GRID_ROW_NUMBER_COLUMN_WIDTH);
+    expect(resolveRowNumberColumnWidth(99_999)).toBe(fiveDigits);
+    expect(sixDigits - fiveDigits).toBe(fiveDigits - BASE_GRID_ROW_NUMBER_COLUMN_WIDTH);
+    const split = splitGridColumns(makeColumns(3), undefined, 0, false, fiveDigits);
+    expect(split.rowNumberColumnWidth).toBe(fiveDigits);
+    expect(split.frozenLeftOffsets).toEqual([fiveDigits]);
+    expect(split.pinnedLeftWidth).toBe(fiveDigits + 180);
+  });
+
+  it('splits first column as frozen title column with leading row-number column and non-sticky narrow add column after last data column', () => {
     const columns = makeColumns(100);
     const split = splitGridColumns(columns);
     expect(split.rowNumberColumnWidth).toBe(BASE_GRID_ROW_NUMBER_COLUMN_WIDTH);

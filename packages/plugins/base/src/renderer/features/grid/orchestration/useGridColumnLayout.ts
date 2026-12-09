@@ -17,6 +17,7 @@ import {
   collectProjectedColumnIds,
   collectVisibleColumnIds,
   computeHorizontalScrollMetrics,
+  resolveRowNumberColumnWidth,
   splitGridColumns,
   type HorizontalScrollMetrics,
 } from '../functions/columnLayout';
@@ -45,6 +46,8 @@ export interface GridColumnLayoutOptions {
   readonly columns: Ref<readonly BaseGridColumn[] | undefined>;
   readonly showAddColumn?: Ref<boolean>;
   readonly frozenColumnCount?: Ref<number | undefined>;
+  /** 当前视图最大行号（视图内记录总数），决定行号固定格是否需要随位数加宽。 */
+  readonly maxRowNumber: Readonly<Ref<number>>;
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly viewportRef: ShallowRef<HTMLDivElement | null>;
   readonly viewportWidth: ShallowRef<number>;
@@ -109,7 +112,7 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
       addColumnWidth,
       hasTaskPort ? BASE_GRID_TASK_ACTION_COLUMN_WIDTH : 0,
       false,
-      undefined,
+      resolveRowNumberColumnWidth(options.maxRowNumber.value),
       options.frozenColumnCount?.value
     );
   });
@@ -177,10 +180,10 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
     return entries;
   });
 
-  // 列宽拖动、列拖序、隐藏列或冻结列数变化会改变每列的宽度和起始偏移，必须通知水平虚拟器立即重测。
+  // 列宽拖动、列拖序、隐藏列、冻结列数或行号位数变化会改变每列的宽度和起始偏移，必须通知水平虚拟器立即重测。
   const columnLayoutSignature = computed(
     () =>
-      `${columnSplit.value.frozenLeftColumns.length}#` +
+      `${columnSplit.value.rowNumberColumnWidth}#${columnSplit.value.frozenLeftColumns.length}#` +
       resolvedColumns.value.map(col => `${col.id}:${col.width}`).join('|')
   );
   watch(columnLayoutSignature, () => {
