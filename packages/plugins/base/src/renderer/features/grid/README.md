@@ -47,3 +47,11 @@
 11. **行详情展开入口**：悬停或选中行时在冻结首列右侧显示紧凑展开按钮（使用 `@linnya/renderer-ui` 的 `IconButton` + 翻转成右侧栏的 `SidebarIcon`；`FullscreenIcon` 只留给记录详情的“放大查看”），点击只向上发出 `openRowDetail(rowId)` 事件，不拦截单元格编辑也不耦合详情面板实现。
 12. **视图工具条与分组网格**：`BaseGridViewToolbar` 作为独立 UI 块导出，复用 `@linnya/renderer-ui` 的 `CommandBar`、`ToolbarButton`、`FilterMenu`、`FilterConditionChip`、`DropdownPanel`、`CustomSelect` 与 `CustomTextInput`，离散列筛选与单列非结构化分组均走 `FilterMenu`，其余/外部条件走 `FilterConditionChip` 展示与清除，排序支持最多三列标量字段，查找仅检索文本/网址列并在水位变化时重查；周期列编辑复用 `@linnya/renderer-ui` 的 `RecurrenceFields`（与一次性 `MonthCalendar`）；分组网格按 `source.groups` 扁平化为统一行高的组头行与数据行，折叠状态只在本地维护。
 13. **Agent 改动角标**：当前审阅组中未查看的改格在右上角常驻显示 6px 小点，悬停提示「Agent 写入 · 时间」。单格打开、记录详情打开和完成审阅都会更新角标。无审阅组时不显示。每格来源仍由行窗口照常返回。详见[Agent 改动审阅](../../../../README.md#agent-改动审阅)。
+
+## 行窗口发布
+
+- `useTableView` 用容器、视图和查询条件确定 `rowQueryKey`。`layoutTarget.expectedLayoutRevision` 只参与布局写入的并发校验。列宽、列序、可见列和行高变更继续使用已显示的行块。需要首次展示的列或行时，按虚拟窗口增量读取。列宽预览留到新布局回到 Renderer。
+- 筛选、排序、网格页签、写入后的失效通知和撤销重做走同一条刷新路径。`useRowWindowController` 在独立缓存准备新计数与当前渲染区的行块，完成后一起发布。准备期间继续显示已有窗口，查询切换会丢弃旧请求的结果。画廊或看板切回网格时，网格先接回上次发布的窗口，再处理当前视图的刷新。
+- `useGridGrouping` 用新组计数计算待发布的扁平布局，再读取命中当前渲染区的每个展开组。结构和行块一起发布，组切换期间沿用上一份展示。
+- 手动调序在发送移动前按落点映射已有行块。分组时仅在组内调序，组首以真实记录为写入锚点。写入确认后保留乐观顺序，等新窗口到齐再对齐服务端；写入失败撤掉映射，沿用网格错误提示。
+- 用 `node scripts/e2e/base-plugin/grid-flicker.acceptance.mjs` 在隐藏 Desktop 探针逐帧验收。可指定 `ACCEPTANCE_EVIDENCE_DIR` 保存每项的帧采样、修订号和缓存状态。
