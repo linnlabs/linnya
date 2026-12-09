@@ -35,6 +35,7 @@ import { setColumnValues } from '../../../backend/features/gridOperations/setCol
 import { setColumnInput } from '../../../shared/features/gridOperations/messages';
 import { writeRowBatch } from '../../../backend/features/recordWrites/batch';
 import type { BaseCommand } from './parse';
+import { createAgentChangeRecorder, reviewedRecordPort } from '../../../backend/features/agentReview';
 
 async function readInput(
   context: BackendPluginCliExecutionContext,
@@ -47,12 +48,17 @@ async function readInput(
 export async function executeBaseCommand(
   command: BaseCommand,
   context: BackendPluginCliExecutionContext,
-  rowsFor: BaseRowsFor,
+  openRows: BaseRowsFor,
   conversationRoot: string
 ) {
   const projectId = context.projectId;
   if (!projectId) throw new Error('需要当前会话的项目身份。');
   const db = baseDatabase(context.hostContext);
+  const recorder = createAgentChangeRecorder(context);
+  const rowsFor: BaseRowsFor = (database, project) => openRows(
+    database, project, false, undefined,
+    recorder && (records => reviewedRecordPort(database, records, recorder))
+  );
   context.signal.throwIfAborted();
   const cli = { db, project: projectId, conversationId: context.conversationId };
   function caller(records: ReturnType<BaseRowsFor>['access']['records']): TaskCaller {
@@ -170,13 +176,18 @@ export async function executeBaseCommand(
     };
   const file = command.file !== undefined ? await readInput(context, command.file) : undefined;
   context.signal.throwIfAborted();
-  if (command.kind === 'column')
+  if (command.kind === 'column') {
+    const message = command.message(table, file);
     return executeColumnMessage(
       db,
       projectId,
-      command.message(table, file),
-      context.recordDocumentChange
+      message,
+      context.recordDocumentChange,
+      recorder && message.op === 'columnChange' && message.request.kind === 'duplicate'
+        ? rowsFor(db, projectId).access.records.duplicateField
+        : undefined
     );
+  }
   if (command.kind === 'view') {
     const layout = readLayout(db, table);
     return {

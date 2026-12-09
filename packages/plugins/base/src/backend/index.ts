@@ -15,9 +15,11 @@ import { reviewMigration } from './features/tasks/reviews';
 import { rowChanged } from '../shared/features/rowWindow/messages';
 import { createRowSubscriptions } from './adapters/rowSubscriptions';
 import { projectTemplates } from './features/projectTemplates/initialize';
-import { rowIpc, workspaceDatabase } from './adapters/rowIpc';
+import { rowIpc } from './adapters/rowIpc';
+import { agentReviewMigration } from './features/agentReview';
+import { agentReviewChanged } from '../shared/features/agentReview/messages';
 import { createBaseRows } from './features/rowWindow/runtime';
-import { openBaseRecords, type OpenBaseRecords } from './adapters/baseHost';
+import { openBaseRecords, workspaceDatabase, type OpenBaseRecords } from './adapters/baseHost';
 import type { PluginBackendContribution } from '@plugin/backend/pluginContribution';
 import { createBaseCli } from '../cli';
 import { baseManifest, basePluginMeta } from '../shared/manifest/basePlugin';
@@ -60,7 +62,7 @@ export function createBaseBackendPlugin(
       { id: 'base-generation-batches', activate() {}, deactivate: batches.close },
       { id: 'base-row-subscriptions', activate() {}, deactivate: subscriptions.close },
     ],
-    rendererPush: { channels: [rowChanged, managementChanged, csvProgress, generationChanged] },
+    rendererPush: { channels: [rowChanged, managementChanged, csvProgress, generationChanged, agentReviewChanged] },
     // 磁盘安装的技能由宿主从制品目录发现，源码内联时须交付同一个资源根。
     skillResourceRoots: ['disk', 'disk-only'].includes(
       process.env.LINNYA_PLUGIN_BACKEND_LOADING ?? ''
@@ -78,6 +80,7 @@ export function createBaseBackendPlugin(
       creatorMigration,
       taskNoteTimeMigration,
       columnDuplicationMigration,
+      agentReviewMigration,
     ],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),

@@ -43,3 +43,13 @@ function isDatabase(db: unknown): db is PluginSqliteDatabasePort {
     typeof db.exec === 'function'
   );
 }
+export function workspaceDatabase(manager: unknown) {
+  if (
+    !manager ||
+    typeof manager !== 'object' ||
+    !('getServices' in manager) ||
+    typeof manager.getServices !== 'function'
+  )
+    throw new Error('缺少工作区服务。');
+  return baseDatabase(manager.getServices());
+}

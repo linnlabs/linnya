@@ -1,4 +1,4 @@
-import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
+import { createSemanticRecordPort, type SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import { acceptsColumnFormat, duplicateColumnInUseMessage } from '../../../shared/features/columnManagement/messages';
 import { isDeepStrictEqual } from 'node:util';
 import { settingsSchema } from '../../../shared/features/generation/messages';
@@ -78,11 +78,14 @@ export function findAvailableColumnName(
   }).deferred();
 }
 
+export type DuplicateField = SemanticRecordPort['duplicateField'];
+
 function mutate(
   db: PluginSqliteDatabasePort,
   projectId: string,
   layout: BaseLayout,
-  request: BaseColumnMutation
+  request: BaseColumnMutation,
+  duplicateField?: DuplicateField
 ): { layout: BaseLayout; result: Omit<BaseColumnChangeResult, 'revision'>; changed: boolean } {
   const table = request.containerId;
   const fieldsFor = (tag: string) => createSemanticFieldPort(db, projectId, tag);
@@ -232,7 +235,8 @@ function mutate(
     )
       throw new ColumnFailure('invalid_placement', '来源列须在目标视图中可见。');
     const name = `${original.label ?? field.name} 副本`;
-    const columnId = createSemanticRecordPort(db, projectId).duplicateField({
+    const duplicate = duplicateField ?? createSemanticRecordPort(db, projectId).duplicateField;
+    const columnId = duplicate({
       containerId: table,
       tagId,
       fieldId: field.id,
@@ -331,7 +335,8 @@ export function changeColumn(
   db: PluginSqliteDatabasePort,
   projectId: string,
   request: BaseColumnMutation,
-  recordChange?: BackendPluginDocumentChangeRecorder
+  recordChange?: BackendPluginDocumentChangeRecorder,
+  duplicateField?: DuplicateField
 ): BaseCommandReceipt<BaseColumnChangeResult> {
   return columnReceipt(() => {
     const saved = commitLayout(
@@ -339,7 +344,7 @@ export function changeColumn(
       projectId,
       request.containerId,
       request.expectedLayoutRevision,
-      layout => mutate(db, projectId, layout, request),
+      layout => mutate(db, projectId, layout, request, duplicateField),
       recordChange
     );
     return { ...saved.result, revision: saved.layout.revision };

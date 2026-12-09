@@ -44,19 +44,11 @@ import { basePluginMeta } from '../../shared/manifest/basePlugin';
 import { rowInvoke, rowMessageSchema } from '../../shared/features/rowWindow/messages';
 import type { BaseRowsFor } from '../features/rowWindow/runtime';
 import { readLayout, requireBaseProject } from '../features/baseDocument/content';
-import { baseDatabase } from './baseHost';
+import { workspaceDatabase } from './baseHost';
+import { agentReviewChannel } from '../../shared/features/agentReview/messages';
+import { handleAgentReview } from './agentReviewIpc';
 
 const messageSchema = z.union([rowMessageSchema, gridMessageSchema, columnMessage]);
-export function workspaceDatabase(manager: unknown) {
-  if (
-    !manager ||
-    typeof manager !== 'object' ||
-    !('getServices' in manager) ||
-    typeof manager.getServices !== 'function'
-  )
-    throw new Error('缺少工作区服务。');
-  return baseDatabase(manager.getServices());
-}
 function handleRowRequest(
   manager: unknown,
   rowsFor: BaseRowsFor,
@@ -189,8 +181,12 @@ export function rowIpc(
   csv: ReturnType<typeof csvIpc>
 ): BackendPluginIpcContribution {
   return {
-    channels: [rowInvoke, taskInvoke, generationChannel, managementChannel, csvChannel],
+    channels: [rowInvoke, taskInvoke, generationChannel, managementChannel, csvChannel, agentReviewChannel],
     register(manager, register) {
+      register(basePluginMeta.id, agentReviewChannel, (event, payload) => ({
+        success: true,
+        data: handleAgentReview(manager, event, payload),
+      }));
       register(basePluginMeta.id, csvChannel, async (event, payload) => ({
         success: true,
         data: await csv.handle(workspaceDatabase(manager), event, payload),

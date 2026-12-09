@@ -1,0 +1,48 @@
+import { broadcastRendererPluginMessage } from '@plugin/backend/pluginRendererPush';
+import { readBackendPluginRendererContext } from '@plugin/backend/pluginIpcRuntime';
+import { assertPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
+import { Logger } from '@plugin/backend/workspaceRuntime';
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
+import { agentReviewChanged, agentReviewMessage } from '../../shared/features/agentReview/messages';
+import { basePluginMeta } from '../../shared/manifest/basePlugin';
+import { agentReviewRepository, markReviewViewed } from '../features/agentReview';
+import { requireBaseProject } from '../features/baseDocument/content';
+import { workspaceDatabase } from './baseHost';
+
+const logger = new Logger('BaseAgentReview');
+
+export function handleAgentReview(manager: unknown, event: unknown, payload: unknown) {
+  const msg = agentReviewMessage.parse(payload);
+  assertPluginRuntimeEnabled({
+    pluginId: basePluginMeta.id,
+    pluginName: basePluginMeta.name,
+    action: '审阅 Agent 改动',
+  });
+  readBackendPluginRendererContext(event)?.signal.throwIfAborted();
+  const db = workspaceDatabase(manager);
+  const { containerId } = msg;
+  requireBaseProject(db, containerId);
+  const groups = agentReviewRepository(db, containerId);
+  if (msg.op === 'list') return groups.list();
+  const result = createWorkspaceWriteTransaction(db, () => {
+    const group = groups.find(msg.groupId);
+    if (!group) return 'unchanged';
+    if (msg.op === 'finish') {
+      if (group.version !== msg.version) return 'new_writes';
+      groups.remove(group.id);
+      return 'changed';
+    }
+    const viewed = markReviewViewed(group, msg);
+    if (!viewed) return 'unchanged';
+    groups.save(viewed);
+    return 'changed';
+  })();
+  if (result === 'changed') {
+    try {
+      broadcastRendererPluginMessage(basePluginMeta.id, agentReviewChanged, { containerId });
+    } catch (error) {
+      logger.error('审阅状态已提交，窗口通知投递失败', { containerId, error: String(error) });
+    }
+  }
+  return result !== 'new_writes';
+}
