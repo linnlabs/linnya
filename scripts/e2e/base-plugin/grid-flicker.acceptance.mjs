@@ -55,6 +55,37 @@ function installObserver() {
       { immediate: true, flush: 'sync' }
     );
   }
+  function readSelection(viewport, vm) {
+    const active = viewport?.querySelector('[role="gridcell"][data-active="true"]');
+    const handles = Array.from(viewport?.querySelectorAll('[data-fill-handle]') ?? []);
+    const state = vm?.exposed.getSelectionState();
+    const bounds = vm?.exposed.getSelectionBounds();
+    const rect = active?.getBoundingClientRect();
+    const style = active && getComputedStyle(active, '::before');
+    return {
+      stateIndex: state?.active?.rowIndex,
+      startRow: bounds?.startRow,
+      endRow: bounds?.endRow,
+      rowId: active?.dataset.rowId,
+      rowIndex: active ? Number(active.dataset.rowIndex) : undefined,
+      columnId: active?.dataset.columnId,
+      selected: viewport?.querySelectorAll('[data-selected="true"]').length ?? 0,
+      borders:
+        style &&
+        ['Top', 'Right', 'Bottom', 'Left'].map(side => parseFloat(style[`border${side}Width`])),
+      handles: handles.map(handle => {
+        const box = handle.getBoundingClientRect();
+        const cell = handle.closest('[role="gridcell"]');
+        return {
+          rowId: cell?.dataset.rowId,
+          rowIndex: Number(cell?.dataset.rowIndex),
+          columnId: cell?.dataset.columnId,
+          dx: rect ? box.left + box.width / 2 - rect.right : null,
+          dy: rect ? box.top + box.height / 2 - rect.bottom : null,
+        };
+      }),
+    };
+  }
   let widthColumn;
   function read() {
     const viewport = document.querySelector('.base-grid__viewport');
@@ -76,6 +107,8 @@ function installObserver() {
       layoutRevision: vm?.props.table.source.layoutTarget?.expectedLayoutRevision,
       cache: vm?.exposed.getCacheStats(),
       rowReads,
+      selection: readSelection(viewport, vm),
+      dragging: Boolean(viewport?.querySelector('.base-grid__row--dragging')),
       width: widthColumn && document.querySelector(widthColumn)?.getBoundingClientRect().width,
     };
   }
@@ -83,8 +116,12 @@ function installObserver() {
   let samples;
   let before;
   let started;
+  let released;
+  function onRelease() {
+    released = true;
+  }
   function take(now) {
-    samples.push({ ms: Math.round(now - started), ...read() });
+    samples.push({ ms: Math.round(now - started), released, ...read() });
     frame = requestAnimationFrame(take);
   }
   function start() {
@@ -93,16 +130,19 @@ function installObserver() {
   }
   window.flicker = {
     read,
-    arm(event, widthSelector) {
+    arm(event, widthSelector, trackDrag) {
       widthColumn = widthSelector;
       before = read();
       samples = [];
+      released = !trackDrag;
+      if (trackDrag) window.addEventListener('mouseup', onRelease, { capture: true, once: true });
       if (event) window.addEventListener(event, start, { capture: true, once: true });
       else start();
       return before;
     },
     stop() {
       cancelAnimationFrame(frame);
+      window.removeEventListener('mouseup', onRelease, true);
       return { before, samples, after: read() };
     },
   };
@@ -112,12 +152,21 @@ async function check(
   name,
   action,
   settled,
-  { event, firstIndex, layoutOnly = false, widthSelector } = {}
+  {
+    event,
+    firstIndex,
+    lastIndex,
+    layoutOnly = false,
+    widthSelector,
+    selection,
+    selectNewRow = false,
+  } = {}
 ) {
   try {
     await evidence.check(name, async () => {
+      const trackDrag = firstIndex !== undefined || lastIndex !== undefined;
       const before = await evaluate(
-        `flicker.arm(${JSON.stringify(event)}, ${JSON.stringify(widthSelector)})`
+        `flicker.arm(${JSON.stringify(event)}, ${JSON.stringify(widthSelector)}, ${trackDrag})`
       );
       await action();
       await wait(settled);
@@ -131,12 +180,45 @@ async function check(
         s => s.ids.length === 0 || s.placeholders || s.ids.includes(null)
       );
       assert.equal(failures.length, 0, JSON.stringify(failures.slice(0, 4)));
-      if (firstIndex !== undefined) {
-        const moved = before.ids[firstIndex];
+      if (trackDrag) {
+        const firstDropFrame = sample.samples.findIndex(s => s.released);
         assert.ok(
-          sample.samples.every(s => s.ids[0] === moved),
+          firstDropFrame > 0 && sample.samples.slice(0, firstDropFrame).some(s => s.dragging),
+          '拖动中或松手后缺少采样帧'
+        );
+        const moved = before.ids[firstIndex ?? lastIndex];
+        assert.ok(
+          sample.samples
+            .slice(firstDropFrame)
+            .every(s => s.ids.at(firstIndex === undefined ? -1 : 0) === moved),
           '松手后拖动行回到原位置'
         );
+      }
+      if (selection) {
+        const incorrect = sample.samples.filter(({ selection: box, ids }) => {
+          const visible = ids.includes(selection.rowId);
+          const handle = box.handles[0];
+          const followsSelection =
+            box.rowId === selection.rowId ||
+            (selectNewRow && box.rowId === sample.after.ids.at(-1)) ||
+            !visible;
+          return (
+            box.selected !== 1 ||
+            !box.rowId ||
+            !followsSelection ||
+            box.columnId !== selection.columnId ||
+            box.borders?.some(width => width <= 0) ||
+            box.rowIndex !== box.stateIndex ||
+            box.rowIndex !== box.startRow ||
+            box.rowIndex !== box.endRow ||
+            box.handles.length !== 1 ||
+            handle.rowId !== box.rowId ||
+            handle.columnId !== box.columnId ||
+            Math.abs(handle.dx) > 1 ||
+            Math.abs(handle.dy) > 1
+          );
+        });
+        assert.equal(incorrect.length, 0, JSON.stringify(incorrect.slice(0, 3)));
       }
       if (widthSelector) {
         assert.ok(
@@ -155,13 +237,13 @@ async function check(
   }
 }
 
-async function rowDrag(fromIndex, targetIndex) {
+async function rowDrag(fromIndex, targetIndex, after = false) {
   const handle = `${row(fromIndex)} [data-row-drag-handle]`;
   await run('hover', '--selector', `${row(fromIndex)} [role="gridcell"]`);
   const move = await evaluate(`(() => {
     const from = document.querySelector(${JSON.stringify(handle)}).getBoundingClientRect();
     const to = document.querySelector(${JSON.stringify(row(targetIndex))}).getBoundingClientRect();
-    return Math.round(to.top + to.height / 4 - (from.top + from.height / 2));
+    return Math.round(to.top + to.height * ${after ? 0.75 : 0.25} - (from.top + from.height / 2));
   })()`);
   return () => run('drag', '--selector', handle, `--by=0,${move}`, '--steps', '8');
 }
@@ -302,43 +384,61 @@ try {
   await run('click', 'text=低');
   await wait(`document.querySelector('.base-grid').dataset.rowHeight === '36' && ${count(6)}`);
 
+  const select = async (index, columnId = title) => {
+    await click(cell(index, columnId));
+    return (await evaluate('flicker.read()')).selection;
+  };
+  const groupSelection = await select(2);
   await click('[data-toolbar-group-menu]');
   await check(
     'group',
     () => run('click', 'text=标题'),
-    `flicker.read().groups === 3 && ${count(6)}`
+    `flicker.read().groups === 3 && ${count(6)}`,
+    { selection: groupSelection }
   );
-  const groupedMoved = (await evaluate('flicker.read()')).ids[1];
+  const groupedSelection = await select(2);
+  const groupedMoved = groupedSelection.rowId;
   await check(
     'reorder-within-group',
     await rowDrag(2, 1),
     `flicker.read().ids[0] === ${JSON.stringify(groupedMoved)} && ${count(6)}`,
-    { event: 'mouseup', firstIndex: 1 }
+    { firstIndex: 1, selection: groupedSelection }
   );
   await click('[data-toolbar-group-menu]');
   await check(
     'ungroup',
     () => run('click', 'text=不分组'),
-    `flicker.read().groups === 0 && ${count(6)}`
+    `flicker.read().groups === 0 && ${count(6)}`,
+    { selection: groupedSelection }
   );
 
   const first = (await evaluate('flicker.read()')).ids[0];
-  const moved = (await evaluate('flicker.read()')).ids[2];
+  const movedSelection = await select(2);
+  const moved = movedSelection.rowId;
   await check(
     'reorder',
     await rowDrag(2, 0),
     `flicker.read().ids[0] === ${JSON.stringify(moved)} && ${count(6)}`,
-    { event: 'mouseup', firstIndex: 2 }
+    { firstIndex: 2, selection: movedSelection }
   );
   await check(
     'undo',
     () => click(toolbar('undo')),
-    `flicker.read().ids[0] === ${JSON.stringify(first)} && ${count(6)}`
+    `flicker.read().ids[0] === ${JSON.stringify(first)} && ${count(6)}`,
+    { selection: movedSelection }
   );
   await check(
     'redo',
     () => click(toolbar('redo')),
-    `flicker.read().ids[0] === ${JSON.stringify(moved)} && ${count(6)}`
+    `flicker.read().ids[0] === ${JSON.stringify(moved)} && ${count(6)}`,
+    { selection: movedSelection }
+  );
+  const lastSelection = await select(0, note);
+  await check(
+    'reorder-to-last',
+    await rowDrag(0, 5, true),
+    `flicker.read().ids[5] === ${JSON.stringify(lastSelection.rowId)} && ${count(6)}`,
+    { selection: lastSelection, lastIndex: 0 }
   );
 
   await click(toolbar('columns'));
@@ -359,21 +459,25 @@ try {
   );
   await run('press', 'Escape');
 
+  const sortSelection = await select(0);
   await click(toolbar('sort'));
   await check(
     'sort',
     () => click('[data-sort-add]'),
-    `Boolean(document.querySelector('[data-header-sort]')) && ${count(6)}`
+    `Boolean(document.querySelector('[data-header-sort]')) && ${count(6)}`,
+    { selection: sortSelection }
   );
   if (!(await evaluate(`Boolean(document.querySelector('[data-sort-clear]'))`)))
     await click(toolbar('sort'));
   await check(
     'clear-sort',
     () => click('[data-sort-clear]'),
-    `!document.querySelector('[data-header-sort]') && ${count(6)}`
+    `!document.querySelector('[data-header-sort]') && ${count(6)}`,
+    { selection: sortSelection }
   );
   await run('press', 'Escape');
 
+  const filterSelection = await select(5);
   await click(toolbar('filter'));
   await click('[data-filter-add]');
   const input = 'input[data-filter-value-input]';
@@ -383,16 +487,27 @@ try {
       await click(input);
       await run('type', '乙组');
     },
-    count(2)
+    count(2),
+    { selection: filterSelection }
   );
-  await check('clear-filter', () => click('[data-filter-clear]'), count(6));
+  const resetFilterSelection = (await evaluate('flicker.read()')).selection;
+  await check('clear-filter', () => click('[data-filter-clear]'), count(6), {
+    selection: resetFilterSelection,
+  });
   await run('press', 'Escape');
 
-  await check('add-row', () => click(toolbar('add-record')), count(7));
+  const addSelection = await select(2);
+  await check('add-row', () => click(toolbar('add-record')), count(7), {
+    selection: addSelection,
+    selectNewRow: true,
+  });
   await run('press', 'Escape');
   await run('hover', '--selector', cell(6, title));
   await click(`${row(6)} [data-row-drag-handle]`);
-  await check('delete-row', () => click('.base-grid__menu-opt--row-delete'), count(6));
+  const deleteSelection = (await evaluate('flicker.read()')).selection;
+  await check('delete-row', () => click('.base-grid__menu-opt--row-delete'), count(6), {
+    selection: deleteSelection,
+  });
   await check(
     'edit-cell',
     async () => {
@@ -407,6 +522,23 @@ try {
     'agent-push',
     () => writeBatch([{ op: 'add', cells: { [title]: 'Agent 新增' } }]),
     `document.querySelector(${JSON.stringify(cell(6, title))})?.textContent.includes('Agent 新增') && ${count(7)}`
+  );
+
+  const agentSelection = await select(6, note);
+  const agentRow = await base(['read', 'row', tableId, agentSelection.rowId]);
+  await check(
+    'agent-push-move',
+    () =>
+      writeBatch([
+        {
+          op: 'move',
+          rowId: agentSelection.rowId,
+          revision: agentRow.version,
+          positionKey: '!',
+        },
+      ]),
+    `flicker.read().ids[0] === ${JSON.stringify(agentSelection.rowId)} && ${count(7)}`,
+    { selection: agentSelection }
   );
 
   const tab = name =>
