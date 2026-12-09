@@ -336,11 +336,14 @@
   line-height: var(--line-height-body);
 }
 
-/* 56/88/128 高行模式下，行首复选框与拖动手柄与首行文字中线对齐，不留在整行垂直中点。 */
+/* 56/88/128 高行模式下，行首行号、复选框与拖动手柄统一与首行文字中线对齐，不留在整行垂直中点。 */
+.base-grid[data-row-height='56'] .base-grid__row-number-index,
 .base-grid[data-row-height='56'] .base-grid__row-select {
   top: calc(var(--space-1-5) + var(--line-height-body) / 2);
 }
 
+.base-grid[data-row-height='88'] .base-grid__row-number-index,
+.base-grid[data-row-height='128'] .base-grid__row-number-index,
 .base-grid[data-row-height='88'] .base-grid__row-select,
 .base-grid[data-row-height='128'] .base-grid__row-select {
   top: calc(var(--space-1) + var(--line-height-body) / 2);
@@ -759,8 +762,13 @@
   box-shadow: inset calc(-1 * var(--focus-ring-width)) 0 0 0 var(--color-accent);
 }
 
-/* 独立行号列：悬停、聚焦、已勾选或行菜单展开时行号让位给勾选框与 ⋮⋮ 拖动手柄。 */
+/* 独立行号列：行号数字与悬停勾选框、表头全选框共用同一纵向中线（28px + 16px/2 = 36px）。 */
 .base-grid__row-number-index {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--space-1-5) + var(--space-5) + var(--space-0-5) + var(--space-2));
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -850,15 +858,30 @@
   bottom: 0;
   left: var(--space-1-5);
   z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: var(--space-5);
   padding: 0;
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
+  color: var(--drag-handle-color);
   cursor: grab;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--duration-micro) var(--ease-standard);
+  transition:
+    opacity var(--duration-micro) var(--ease-standard),
+    color var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__row-drag-handle:hover {
+  color: var(--drag-handle-hover-color);
+}
+
+.base-grid__row-drag-handle:active:not(.base-grid__row-drag-handle--reorder-disabled) {
+  color: var(--drag-handle-active-color);
+  cursor: grabbing;
 }
 
 .base-grid__row-drag-handle:focus-visible {
@@ -866,16 +889,10 @@
   outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
-.base-grid__row-drag-handle::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: var(--space-1);
-  height: var(--space-3);
-  transform: translate(-50%, -50%);
-  border-left: var(--border-width-hairline) dotted var(--color-text-muted);
-  border-right: var(--border-width-hairline) dotted var(--color-text-muted);
+.base-grid__row-drag-icon {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
 }
 
 .base-grid__row:hover .base-grid__row-drag-handle,

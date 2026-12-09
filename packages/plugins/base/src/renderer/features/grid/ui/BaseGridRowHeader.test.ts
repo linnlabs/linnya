@@ -184,6 +184,7 @@ describe('BaseGrid 独立行号列与行首鼠标/键盘交互', () => {
         '[data-row-drag-handle="true"][data-row-id="r0"]'
       )!;
       expect(handle0).not.toBeNull();
+      expect(handle0.querySelector('svg[data-icon="drag-handle"]')).not.toBeNull();
 
       // 1. 鼠标轻点（位移 < 4px）：打开 CustomSelect 行菜单，不触发拖动调序。
       handle0.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 6, clientY: 50 }));

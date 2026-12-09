@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { BaseWindowRow } from '@plugin/base/shared';
 import { CustomCheckbox } from '@linnya/renderer-ui';
+import { DragHandleIcon } from '@linnya/renderer-ui/icons';
 import {
   formatGridMessage,
   type GridMessageKey,
@@ -86,7 +87,9 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
       "
       @click.stop="onHandleClick"
       @dblclick.stop
-    />
+    >
+      <DragHandleIcon class="base-grid__row-drag-icon" />
+    </button>
     <span class="base-grid__row-number-index" data-row-number-index="true">
       {{ rowNumber }}
     </span>
