@@ -5,6 +5,7 @@ import type {
   BaseRowQuery,
   BaseRowWindowSource,
   BaseSort,
+  BaseVisibleRowGroups,
   BaseView,
   BaseWindowRow,
 } from '@plugin/base/shared';
@@ -114,6 +115,17 @@ export function useGridGrouping(options: GridGroupingOptions) {
   const layout = computed(() => buildGroupSections(aggregatedBuckets.value, collapsedKeyIds.value));
   const sections = computed<readonly GridGroupSection[]>(() => layout.value.sections);
   const totalFlatRows = computed(() => layout.value.totalFlatRows);
+
+  const visibleRowGroups = computed<BaseVisibleRowGroups | undefined>(() => {
+    const columnId = options.groupColumnId.value;
+    if (!isGrouped.value || !columnId) return;
+    return {
+      columnId,
+      keys: sections.value.flatMap(section =>
+        section.collapsed ? [] : section.subBuckets?.map(bucket => bucket.key) ?? [section.key]
+      ),
+    };
+  });
 
   function buildBaseQuery(): BaseRowQuery {
     return {
@@ -479,6 +491,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
     totalFlatRows,
     collapsedKeyIds,
     loadingGroups,
+    visibleRowGroups,
     revision,
     toggleGroupCollapsed,
     expandGroup,

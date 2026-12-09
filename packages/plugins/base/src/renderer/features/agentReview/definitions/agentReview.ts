@@ -1,10 +1,17 @@
 import type { InjectionKey } from 'vue';
+import type { BaseRowQuery, BaseVisibleRowGroups } from '../../../../shared/definitions/rowWindow';
 import type { BaseAgentRecord } from '../../../../shared/features/agentReview/messages';
 
 export interface BaseReviewTarget {
   readonly rowId: string;
   readonly kind: BaseAgentRecord['kind'];
   readonly columnId?: string;
+}
+
+export interface BaseReviewView {
+  readonly query: BaseRowQuery;
+  readonly columns: readonly string[];
+  readonly groups?: BaseVisibleRowGroups;
 }
 
 export const agentReviewMarkerKey: InjectionKey<

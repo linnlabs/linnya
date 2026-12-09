@@ -1156,6 +1156,9 @@ defineExpose({
       <div v-if="geometry.bottomInset" :style="{ height: `${geometry.bottomInset}px` }" aria-hidden="true" />
     </div>
 
+    <div v-if="$slots['bottom-overlay']" class="base-grid__bottom-overlay">
+      <slot name="bottom-overlay" />
+    </div>
     <BaseGridSummaryFooter
       v-if="resolvedColumns.length > 0"
       :column-split="columnSplit"

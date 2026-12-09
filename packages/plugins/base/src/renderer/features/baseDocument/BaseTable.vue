@@ -30,7 +30,12 @@ import { baseText, gridMessage } from '../localization/messages';
 import type { BaseView } from '../../../shared/definitions/view';
 import type { ViewSettings } from '../../../shared/features/baseDocument/layout';
 import TableStructureActions from './TableStructureActions.vue';
-import { BaseAgentReviewBar, useBaseAgentReview, BASE_REVIEW_SCROLL_INSET } from '../agentReview';
+import {
+  BaseAgentReviewBar,
+  useBaseAgentReview,
+  BASE_REVIEW_SCROLL_INSET,
+  type BaseReviewView,
+} from '../agentReview';
 const props = defineProps<{
   initialRowId?: string;
   windowRevision?: number;
@@ -176,15 +181,33 @@ function selectDetail(id: string) {
   if (id === detailRow.value) detailOccurrence.value++;
   detailRow.value = id;
 }
+const reviewView = computed<BaseReviewView | undefined>(() => {
+  const table = tableWindow.value;
+  if (!table) return;
+  return {
+    query: {
+      containerId: table.containerId,
+      filter: table.filter,
+      sorts: table.sorts ?? [],
+      asOf: table.asOf,
+      groupDateUnit: table.groupDateUnit,
+    },
+    columns: table.columnIds,
+    groups: activeView.value?.getVisibleRowGroups(),
+  };
+});
 const review = useBaseAgentReview({
   containerId: () => props.table?.containerId,
   port: () => props.table?.source.agentReview,
   recordRevision: () => props.reviewRevision,
+  view: () => reviewView.value,
   async reveal(target) {
-    if (target.kind === 'deleted') return 'viewed';
-    const located = await grid.value?.focusCellById(target.rowId, target.columnId);
-    if (located === 'blocked') return 'blocked';
-    if (located === 'focused') return 'viewed';
+    const handle = grid.value;
+    if (handle) {
+      const located = await handle.focusCellById(target.rowId, target.columnId);
+      if (located === 'blocked') return 'blocked';
+      return located === 'focused' ? 'viewed' : 'unavailable';
+    }
     selectDetail(target.rowId);
     return 'detail';
   },
@@ -418,7 +441,15 @@ const { find, closeFind } = useViewFind(
         :empty-text="emptyText"
         :external-batch-bar="true"
         :translate="translate"
-      />
+      >
+        <template v-if="review.active.value" #bottom-overlay>
+          <BaseAgentReviewBar
+            class="base-agent-review--grid"
+            :review="review"
+            :columns="reviewColumns"
+          />
+        </template>
+      </BaseGrid>
       <BaseRecordDetailPanel
         v-if="detailRow && detailTable"
         :key="detailOccurrence"
@@ -439,7 +470,7 @@ const { find, closeFind } = useViewFind(
         @close="detailRow = null"
       />
     </div>
-    <BaseAgentReviewBar v-if="review.active.value" :review="review" :columns="reviewColumns" />
+    <BaseAgentReviewBar v-if="!isGridMounted && review.active.value" :review="review" :columns="reviewColumns" />
     <div
       v-if="fallbackFloatingNotice"
       class="base-table__floating-notice-layer"

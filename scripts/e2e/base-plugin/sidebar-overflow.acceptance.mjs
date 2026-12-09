@@ -189,6 +189,16 @@ try {
   await run('open', tableId);
   await run('wait', '--selector', '.base-grid__row[data-row-index="1"]', '--state', 'visible');
 
+  await evidence.check('审阅组打开后，汇总栏仍可命中并使用列汇总菜单', async () => {
+    await run('wait', '--selector', '.base-agent-review__bar', '--state', 'visible');
+    const countText = (await run('eval', 'document.querySelector("[data-grid-record-count]")?.textContent.trim()')).value;
+    assert.match(countText, /共 2 条记录/u);
+    const triggerSelector = `[data-summary-column-trigger="${titleColId}"]`;
+    await run('click', '--selector', triggerSelector);
+    await run('wait', '--expr', `document.querySelector(${JSON.stringify(triggerSelector)})?.getAttribute('aria-expanded') === 'true'`);
+    await run('press', 'Escape');
+  });
+
   await evidence.check('详情面板标题使用多行 InlineTextInput 且阅读态与编辑态零位移', async () => {
     for (const rowIndex of [0, 1]) {
       await run(

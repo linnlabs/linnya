@@ -508,6 +508,7 @@ const DevGridApp = defineComponent({
       isAllVisibleLanesLoaded: () => boardRef.value?.isAllVisibleLanesLoaded() ?? false,
       getLaneMetrics: () => boardRef.value?.getLaneMetrics() ?? [],
       getLanes: () => boardRef.value?.getLanes() ?? [],
+      getVisibleRowGroups: () => boardRef.value?.getVisibleRowGroups(),
       startSyntheticDrag: (laneKeyId, cardIndex, targetLaneKeyId) =>
         boardRef.value?.startSyntheticDrag(laneKeyId, cardIndex, targetLaneKeyId) ?? false,
       cancelSyntheticDrag: () => boardRef.value?.cancelSyntheticDrag(),
@@ -542,6 +543,7 @@ const DevGridApp = defineComponent({
           isScaled: false,
         },
       getFindState: () => galleryRef.value?.getFindState() ?? emptyFindState,
+      getVisibleRowGroups: () => galleryRef.value?.getVisibleRowGroups(),
       openFind: () => galleryRef.value?.openFind(),
       closeFind: () => galleryRef.value?.closeFind(),
       setFindQuery: text => galleryRef.value?.setFindQuery(text),

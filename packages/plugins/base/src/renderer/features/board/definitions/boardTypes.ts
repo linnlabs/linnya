@@ -1,3 +1,4 @@
+import type { BaseVisibleRowGroups } from '@plugin/base/shared';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import type { BaseWindowRow } from '@plugin/base/shared';
 import type {
@@ -63,6 +64,7 @@ export interface BaseBoardExposedHandle {
   getCollapsedLaneKeys?(): readonly string[];
   startSyntheticDrag(laneKeyId: string, cardIndex: number, targetLaneKeyId: string): boolean;
   cancelSyntheticDrag(): void;
+  getVisibleRowGroups(): BaseVisibleRowGroups | undefined;
   getFindState(): GridFindToolbarState;
   openFind(): void;
   closeFind(): void;

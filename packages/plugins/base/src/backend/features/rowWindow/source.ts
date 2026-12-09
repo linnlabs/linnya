@@ -10,11 +10,11 @@ import { relationTitles } from './relationTitles';
 import { canGroup } from '../recordQuery/viewConditions';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { projectRow, readBaseBacklinks } from './presentation';
-import type { SemanticRecordPage } from '@plugin/backend/semanticRecords';
 import { z } from 'zod';
 import type {
   BaseRowWindowSource,
   BaseRowQuery,
+  BaseVisibleRowGroups,
   BaseRowWindowRequest,
   BaseWindowRow,
 } from '../../../shared/definitions/rowWindow';
@@ -25,6 +25,7 @@ import type { BaseLayout } from '../baseDocument/layout';
 import { baseColumnTypes } from '../columnTypes';
 import { compileRecordQuery } from '../recordQuery';
 import { subscribeTable } from './events';
+import { scanRecords } from './scanRecords';
 
 const natural = z.int().nonnegative();
 const cursorSchema = z.strictObject({
@@ -55,6 +56,7 @@ export function createRecordWindowSource(
   Required<
     Pick<BaseRowWindowSource, 'statistics' | 'readBacklinks' | 'groups' | 'find' | 'subscribeTable'>
   > & {
+    orderRows(input: BaseRowQuery, rowIds: readonly string[], groups?: BaseVisibleRowGroups): string[];
     delta(
       input: BaseRowWindowRequest,
       known: readonly Pick<BaseWindowRow, 'rowId' | 'version'>[]
@@ -70,25 +72,30 @@ export function createRecordWindowSource(
       input.filter,
       input.asOf
     );
-    if (!input.group) return { layout, query };
-    const { columnId, key } = input.group;
+    return { layout, query: groupQuery(input, layout, query, input.group) };
+  }
+  function groupQuery(
+    input: BaseRowQuery,
+    layout: BaseLayout,
+    query: ReturnType<typeof compileRecordQuery>,
+    group: BaseRowQuery['group']
+  ): ReturnType<typeof compileRecordQuery> {
+    if (!group) return query;
+    const { columnId, key } = group;
     const column = requireColumn(layout, columnId);
     if (!canGroup(column)) throw new Error(`${column.label ?? '此列'}不支持分组。`);
     if (input.groupDateUnit && key !== null) {
       if (column.type !== 'date' && column.type !== 'datetime')
         throw new Error('日期粒度仅用于日期或时刻列。');
       return {
-        layout,
-        query: {
-          ...query,
-          where: withinDateGroup(
-            query.where,
-            calendarCondition(columnId, column.type, key, input.groupDateUnit)
-          ),
-        },
+        ...query,
+        where: withinDateGroup(
+          query.where,
+          calendarCondition(columnId, column.type, key, input.groupDateUnit)
+        ),
       };
     }
-    return { layout, query: { ...query, group: { fieldId: columnId, key } } };
+    return { ...query, group: { fieldId: columnId, key } };
   }
   // 值、行版本和逐格来源须对应同一 SQLite 快照。
   function readPage(input: BaseRowWindowRequest, identitiesOnly = false) {
@@ -247,22 +254,33 @@ export function createRecordWindowSource(
     async locate(input, id) {
       const { query } = queryFor(input);
       // 端口只有行号到游标的定位；反查名次只分页取身份，不展开单元格。
-      let start = 0,
-        after: SemanticRecordPage['last'] = null;
-      do {
-        const page = records.readWindow({
-          query,
-          limit: 256,
-          fieldIds: [],
-          start: after ? { kind: 'after', cursor: after } : undefined,
-        });
-        if (page.kind !== 'page') throw new Error('定位期间查询已变化，请重试。');
-        const i = page.rows.findIndex(r => r.id === id);
-        if (i !== -1) return start + i;
-        start += page.rows.length;
-        after = page.hasNext ? page.last : null;
-      } while (after);
+      let index = 0;
+      for (const row of scanRecords(records, query, [])) {
+        if (row.id === id) return index;
+        index++;
+      }
       return null;
+    },
+    orderRows(input, rowIds, groups) {
+      return db
+        .transaction(() => {
+          const { query, layout } = queryFor(input);
+          const pending = new Set(rowIds);
+          const ordered: string[] = [];
+          const sections = groups
+            ? groups.keys.map(key => ({ columnId: groups.columnId, key }))
+            : [undefined];
+          // 一次分页查齐待审阅的身份。多选记录可出现在多个组中，只取第一个可见位置。
+          for (const group of sections) {
+            if (!pending.size) break;
+            for (const row of scanRecords(records, groupQuery(input, layout, query, group), [])) {
+              if (pending.delete(row.id)) ordered.push(row.id);
+              if (!pending.size) break;
+            }
+          }
+          return ordered;
+        })
+        .deferred();
     },
     subscribeTable(id, listener) {
       layoutFor(id);

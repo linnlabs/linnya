@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import assert from 'node:assert/strict';
-import { createApp, h } from 'vue';
+import { createApp, h, shallowRef } from 'vue';
 import { createPinia } from 'pinia';
 import { expect, it, vi } from 'vitest';
 import { registerMessageCatalogs, useLocalizationStore } from '@app/localization';
@@ -8,11 +8,24 @@ import { markReviewViewed } from '../base/src/backend/features/agentReview';
 import BaseTable from '../base/src/renderer/features/baseDocument/BaseTable.vue';
 import { createMemoryRowWindowSource } from '../base/src/renderer/dev/memoryRowWindowSource';
 import { baseMessages } from '../base/src/renderer/features/localization/messages';
+import type { BaseRowWindowSource } from '../base/src/shared/definitions/rowWindow';
+import type { BaseGridColumn, BaseGridTableSource } from '../base/src/renderer/features/grid';
 import {
   agentReviewMessage,
   type BaseAgentGroup,
   type BaseAgentReviewPort,
 } from '../base/src/shared/features/agentReview/messages';
+
+function orderFixtureRows(source: BaseRowWindowSource): BaseAgentReviewPort['orderRows'] {
+  return async (query, ids) => {
+    const window = await source.readWindow({
+      ...query,
+      columnIds: [],
+      window: { kind: 'range', start: 0, limit: Math.max(1, await source.count(query)) },
+    });
+    return window.rows.filter(row => ids.includes(row.rowId)).map(row => row.rowId);
+  };
+}
 
 it('selects review targets and clears markers when a cell or its record is opened', async () => {
   const now = Date.now();
@@ -45,6 +58,7 @@ it('selects review targets and clears markers when a cell or its record is opene
   });
   const memory = createMemoryRowWindowSource({ rows: 3, columns: 2, delayMs: 0 });
   const agentReview: BaseAgentReviewPort = {
+    orderRows: orderFixtureRows(memory.source),
     async list() {
       return current ? [current] : [];
     },
@@ -80,6 +94,9 @@ it('selects review targets and clears markers when a cell or its record is opene
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
     app.mount(root);
     await vi.waitFor(() => expect(root.querySelectorAll(dot)).toHaveLength(6));
+    await vi.waitFor(() =>
+      expect(root.querySelector('.base-agent-review__position')?.textContent).toBe('1 / 6')
+    );
     expect(root.querySelector('.base-agent-review__summary')?.textContent).toContain(
       'Agent modified 3 records · 6 cells'
     );
@@ -121,6 +138,109 @@ it('selects review targets and clears markers when a cell or its record is opene
       expect(root.querySelector('.base-agent-review')).toBeNull();
       expect(root.querySelectorAll(dot)).toHaveLength(0);
     });
+  } finally {
+    app.unmount();
+    root.remove();
+    vi.restoreAllMocks();
+  }
+});
+
+it('uses current row and column order for the review list and skips filtered or hidden changes', async () => {
+  const now = Date.now();
+  let group: BaseAgentGroup = {
+    id: 'review-order',
+    conversationId: 'editor',
+    runIds: ['draft'],
+    lastWriteAt: now,
+    version: 1,
+    records: ['r2', 'r0', 'r1'].map(rowId => ({
+      rowId,
+      title: rowId,
+      kind: 'updated',
+      version: 1,
+      viewed: false,
+      cells: ['c2', 'c0'].map(columnId => ({
+        columnId,
+        writtenAt: now,
+        version: 1,
+        viewed: false,
+      })),
+    })),
+  };
+  const memory = createMemoryRowWindowSource({ rows: 3, columns: 3, delayMs: 0 });
+  const update = vi.fn<BaseAgentReviewPort['update']>(async input => {
+    const msg = agentReviewMessage.parse(input);
+    assert(msg.op === 'view');
+    group = markReviewViewed(group, msg) ?? group;
+    return true;
+  });
+  const agentReview: BaseAgentReviewPort = {
+    orderRows: orderFixtureRows(memory.source),
+    async list() {
+      return [group];
+    },
+    subscribe() {
+      return () => {};
+    },
+    update,
+  };
+  const table = shallowRef<BaseGridTableSource>({
+    ...memory,
+    source: { ...memory.source, agentReview },
+  });
+  const pinia = createPinia();
+  registerMessageCatalogs(baseMessages);
+  useLocalizationStore(pinia).setCurrentLocale('en-US');
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const columns: BaseGridColumn[] = [
+    { id: 'c0', label: 'Title', width: 140, type: 'text' },
+    { id: 'c1', label: 'Number', width: 140, type: 'number' },
+    { id: 'c2', label: 'Status', width: 140, type: 'text' },
+  ];
+  const app = createApp({
+    render: () =>
+      h(BaseTable, {
+        table: table.value,
+        emptyText: 'No columns',
+        columns: columns.filter(column => table.value.columnIds.includes(column.id)),
+      }),
+  }).use(pinia);
+  const texts = (selector: string) =>
+    [...root.querySelectorAll(selector)].map(el => el.textContent?.trim());
+  const titles = '.base-agent-review__record-title';
+  try {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(960);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    app.mount(root);
+    const summary = '.base-agent-review__summary';
+    await vi.waitFor(() => expect(root.querySelector(summary)).toBeTruthy());
+    root.querySelector<HTMLButtonElement>(summary)?.click();
+    await vi.waitFor(() => expect(texts(titles)).toEqual(['r0', 'r1', 'r2']));
+    expect(texts('.base-agent-review__records li:first-child button')).toEqual(['Title', 'Status']);
+
+    table.value = { ...table.value, sorts: [{ columnId: 'c0', direction: 'desc' }] };
+    await vi.waitFor(() => expect(texts(titles)).toEqual(['r2', 'r1', 'r0']));
+    table.value = {
+      ...table.value,
+      columnIds: ['c0', 'c1'],
+      filter: { kind: 'all', terms: [{ kind: 'equals', fieldId: 'c0', value: '资料 2' }] },
+    };
+    await vi.waitFor(() => {
+      expect(texts(titles)).toEqual(['r1', 'r1', 'r2', 'r0']);
+      expect(texts('.base-agent-review__hidden h3')).toEqual(['Not shown in this view']);
+    });
+    expect(root.querySelector('.base-agent-review__hidden button')).toBeNull();
+    expect(texts('.base-agent-review__position')).toEqual(['1 / 6']);
+    expect(texts(summary)).toEqual(['Agent modified 3 records · 6 cells']);
+    root.querySelector<HTMLButtonElement>('button[aria-label="Previous change"]')?.click();
+    await vi.waitFor(() => {
+      expect(update).toHaveBeenCalledWith(expect.objectContaining({ rowId: 'r1', columnId: 'c0' }));
+      expect(
+        root.querySelector('[data-active="true"][data-row-id="r1"][data-column-id="c0"]')
+      ).toBeTruthy();
+    });
+    expect(root.querySelector('[data-record-detail-panel="true"]')).toBeNull();
   } finally {
     app.unmount();
     root.remove();

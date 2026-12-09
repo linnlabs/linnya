@@ -12,6 +12,11 @@
   max-block-size: calc(100% - 2 * var(--space-5));
 }
 
+.base-agent-review--grid {
+  inset-block-end: var(--space-2);
+  max-block-size: none;
+}
+
 .base-agent-review__bar,
 .base-agent-review__lead,
 .base-agent-review__summary {
@@ -87,10 +92,13 @@
   border-radius: var(--radius-sm);
   text-align: start;
   overflow-wrap: anywhere;
+}
+
+button.base-agent-review__entry {
   cursor: pointer;
 }
 
-.base-agent-review__entry:hover,
+button.base-agent-review__entry:hover,
 .base-agent-review__entry[aria-current='true'] {
   background-color: var(--color-bg-hover);
 }
@@ -113,4 +121,16 @@
 
 .base-agent-review__error {
   color: var(--color-error-text);
+}
+
+.base-agent-review__hidden {
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+.base-agent-review__visibility {
+  margin: 0 var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
 }

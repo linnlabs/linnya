@@ -24,6 +24,12 @@ export interface BaseRowQuery {
   readonly sorts: readonly BaseSort[];
 }
 
+/** 已展开的分组按视图遍历顺序排列。空列表表示当前无展开的组。 */
+export interface BaseVisibleRowGroups {
+  readonly columnId: string;
+  readonly keys: readonly SemanticRecordGroupKey[];
+}
+
 export interface BaseWindowRow {
   /** 任务表按窗口投影协作状态，普通表省略。 */
   readonly task?: BaseGridTaskRowState;

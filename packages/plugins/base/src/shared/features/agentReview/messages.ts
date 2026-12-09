@@ -1,5 +1,6 @@
 import { ConversationExternalSenderSchema } from '@app/schemas';
 import { z } from 'zod';
+import type { BaseRowQuery, BaseVisibleRowGroups } from '../../definitions/rowWindow';
 
 const id = z.string().min(1);
 const version = z.int().positive();
@@ -44,6 +45,11 @@ export const agentReviewChanged = 'base:agent-review-changed';
 export const agentReviewChangedSchema = table;
 
 export interface BaseAgentReviewPort {
+  orderRows(
+    query: Omit<BaseRowQuery, 'group'>,
+    rowIds: readonly string[],
+    groups?: BaseVisibleRowGroups
+  ): Promise<readonly string[]>;
   list(containerId: string): Promise<readonly BaseAgentGroup[]>;
   update(message: Exclude<z.infer<typeof agentReviewMessage>, { op: 'list' }>): Promise<boolean>;
   subscribe(containerId: string, receive: () => void): () => void;

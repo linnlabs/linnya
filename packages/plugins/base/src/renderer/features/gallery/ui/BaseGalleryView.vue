@@ -654,6 +654,7 @@ const exposedHandle: BaseGalleryExposedHandle = {
   isVisibleRangeLoaded,
   getScrollMetrics,
   getGroups: () => grouping.sections.value,
+  getVisibleRowGroups: () => grouping.visibleRowGroups.value,
   toggleGroupCollapsed: grouping.toggleGroupCollapsed,
   getFindState: () => galleryFind.state.value,
   openFind: galleryFind.openFind,

@@ -9,6 +9,7 @@ import {
   agentReviewMessage,
   baseAgentGroupsSchema,
 } from '../../../../shared/features/agentReview/messages';
+import { orderedRowIdsSchema, rowInvoke } from '../../../../shared/features/rowWindow/messages';
 import { basePluginMeta } from '../../../../shared/manifest/basePlugin';
 
 async function invoke(msg: z.infer<typeof agentReviewMessage>) {
@@ -18,6 +19,16 @@ async function invoke(msg: z.infer<typeof agentReviewMessage>) {
 }
 
 export const agentReviewTransport: BaseAgentReviewPort = {
+  async orderRows(request, rowIds, groups) {
+    const reply = await invokeRendererPluginIpc<unknown>(basePluginMeta.id, rowInvoke, {
+      op: 'orderRows',
+      request,
+      rowIds,
+      groups,
+    });
+    if (!reply.success) throw new Error(reply.error);
+    return orderedRowIdsSchema.parse(reply.data);
+  },
   async list(containerId: string) {
     return baseAgentGroupsSchema.parse(await invoke({ op: 'list', containerId }));
   },

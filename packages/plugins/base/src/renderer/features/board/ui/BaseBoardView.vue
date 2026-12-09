@@ -729,6 +729,14 @@ const exposedHandle: BaseBoardExposedHandle = {
       .map(lane => laneRefs.get(lane.keyId)?.getMetrics())
       .filter((item): item is NonNullable<typeof item> => Boolean(item)),
   getLanes: () => runtime.lanes.value,
+  getVisibleRowGroups() {
+    const columnId = runtime.activeGroupColumn.value?.id;
+    if (!columnId) return;
+    return {
+      columnId,
+      keys: runtime.lanes.value.filter(lane => lane.count && !isLaneCollapsed(lane.keyId)).map(lane => lane.key),
+    };
+  },
   toggleLaneCollapsed,
   getCollapsedLaneKeys: () => Array.from(collapsedLaneKeys.value),
   startSyntheticDrag(laneKeyId, cardIndex, targetLaneKeyId) {

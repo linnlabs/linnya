@@ -416,7 +416,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   async function focusRowById(
     rowId: string,
-    opts?: { readonly selectFirstCell?: boolean; readonly columnIndex?: number }
+    opts?: { readonly selectFirstCell?: boolean; readonly columnIndex?: number; readonly visibleOnly?: boolean }
   ): Promise<boolean> {
     const columnIndex = opts?.columnIndex ?? (opts?.selectFirstCell ? 0 : undefined);
     const baseQuery: BaseRowQuery = {
@@ -428,6 +428,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       await grouping.reloadGroups();
       const colId = groupColumnIdRef.value;
       for (const section of grouping.sections.value) {
+        if (opts?.visibleOnly && section.collapsed) continue;
         let foundInSection: number | null = null;
         if (section.subBuckets && section.subBuckets.length > 0) {
           for (const sub of section.subBuckets) {
@@ -449,6 +450,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         if (foundInSection !== null) {
           if (section.collapsed) grouping.expandGroup(section.keyId);
           const targetSection = grouping.sections.value.find(s => s.keyId === section.keyId);
+          if (opts?.visibleOnly && targetSection?.collapsed) continue;
           if (targetSection) {
             const targetFlat = targetSection.headerFlatIndex + 1 + foundInSection;
             if (columnIndex !== undefined) {
@@ -485,7 +487,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     if (editController.session.value && !(await editController.commitEdit())) return 'blocked';
     const columnIndex = columnId === undefined ? 0 : columnLayout.columnIndexById.value.get(columnId);
     if (columnIndex === undefined) return 'unavailable';
-    return await focusRowById(rowId, { columnIndex }) ? 'focused' : 'unavailable';
+    return await focusRowById(rowId, { columnIndex, visibleOnly: true }) ? 'focused' : 'unavailable';
   }
 
   const structureOps = useGridStructureOps({
@@ -1684,6 +1686,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       closeFind: gridFind.closeFind,
       toggleGroupCollapsed: grouping.toggleGroupCollapsed,
       getGroups: () => grouping.sections.value,
+      getVisibleRowGroups: () => grouping.visibleRowGroups.value,
       scrollToFraction: viewportScroll.scrollToFraction,
       scrollToRow: selectionAndKeyboard.scrollToRow,
       scrollToHorizontalFraction: viewportScroll.scrollToHorizontalFraction,

@@ -72,6 +72,7 @@ export interface BaseGridTableSource {
   readonly hiddenColumns?: readonly BaseGridColumn[];
   readonly filter?: BaseView['filter'];
   readonly sorts?: readonly BaseSort[];
+  readonly asOf?: number;
   readonly viewId?: string | null;
   readonly groupColumnId?: string;
   readonly groupDateUnit?: BaseGridDateGroupUnit;

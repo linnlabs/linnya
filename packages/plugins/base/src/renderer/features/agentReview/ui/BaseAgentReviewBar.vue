@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { useHistoryTime, useLocalization } from '@app/localization';
 import { BaseButton, CommandBar, ToolbarButton, ToolbarGroup } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
@@ -18,10 +18,17 @@ const { historyDateTime } = useHistoryTime();
 const text = (key: ReviewMessageKey, params?: Record<string, string | number>) =>
   t({ ...baseText(key), params });
 const expanded = ref(false);
-const recordsList = ref<HTMLUListElement | null>(null);
 const panelId = useId();
-const { groups, active, targets, index, focus, busy, error } = props.review;
-const position = computed(() => Math.max(1, index.value + 1));
+const { groups, active, targets, index, focus, busy, error, lists, hiddenCount, ordering } =
+  props.review;
+const position = computed(() => (targets.value.length ? Math.max(1, index.value + 1) : 0));
+const totalTargets = computed(() => targets.value.length + hiddenCount.value);
+const sections = computed(() =>
+  [
+    { hidden: false, rows: lists.value.visible },
+    { hidden: true, rows: lists.value.hidden },
+  ].filter(section => section.rows.length)
+);
 
 function actor(group: BaseAgentGroup) {
   if (!group.executor) return text('base.review.agent');
@@ -64,14 +71,8 @@ watch(error, value => {
 watch(active, group => {
   if (!group) expanded.value = false;
 });
-watch(focus, async target => {
-  if (!target) return;
-  // 回收条目在清单中查看，其余条目让出网格，避免展开的面板遮住刚定位的格子。
-  expanded.value = target.kind === 'deleted';
-  if (expanded.value) {
-    await nextTick();
-    recordsList.value?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
-  }
+watch(focus, target => {
+  if (target) expanded.value = false;
 });
 </script>
 
@@ -105,49 +106,76 @@ watch(focus, async target => {
           </button>
         </li>
       </ul>
-      <ul ref="recordsList" class="base-agent-review__records">
-        <li v-for="record in active.records" :key="record.rowId">
-          <template v-if="record.kind === 'updated'">
-            <span class="base-agent-review__record-title">{{
-              record.title ?? text('base.review.untitled')
-            }}</span>
-            <div class="base-agent-review__fields">
-              <button
-                v-for="cell in record.cells"
-                :key="cell.columnId"
-                type="button"
+      <p v-if="ordering" class="base-agent-review__visibility" role="status">
+        {{ text('base.review.ordering') }}
+      </p>
+      <template v-else-if="error !== 'orderFailed'">
+        <div
+          v-for="section in sections"
+          :key="String(section.hidden)"
+          :class="{ 'base-agent-review__hidden': section.hidden }"
+        >
+          <h3 v-if="section.hidden" class="base-agent-review__visibility">
+            {{ text('base.review.hidden') }}
+          </h3>
+          <ul class="base-agent-review__records">
+            <li v-for="record in section.rows" :key="record.rowId">
+              <template v-if="record.kind === 'updated'">
+                <span class="base-agent-review__record-title">{{
+                  record.title ?? text('base.review.untitled')
+                }}</span>
+                <div class="base-agent-review__fields">
+                  <component
+                    :is="section.hidden ? 'span' : 'button'"
+                    v-for="cell in record.cells"
+                    :key="cell.columnId"
+                    class="base-agent-review__entry"
+                    :type="section.hidden ? undefined : 'button'"
+                    :aria-current="
+                      !section.hidden &&
+                      focus?.rowId === record.rowId &&
+                      focus?.columnId === cell.columnId
+                        ? 'true'
+                        : undefined
+                    "
+                    :disabled="section.hidden ? undefined : busy"
+                    @click="
+                      !section.hidden &&
+                      review.reveal({
+                        rowId: record.rowId,
+                        kind: record.kind,
+                        columnId: cell.columnId,
+                      })
+                    "
+                  >
+                    {{ columns.get(cell.columnId) ?? cell.label ?? text('base.review.field') }}
+                    <small v-if="cell.viewed">{{ text('base.review.viewed') }}</small>
+                  </component>
+                </div>
+              </template>
+              <component
+                :is="section.hidden ? 'span' : 'button'"
+                v-else
                 class="base-agent-review__entry"
+                :type="section.hidden ? undefined : 'button'"
                 :aria-current="
-                  focus?.rowId === record.rowId && focus?.columnId === cell.columnId
-                    ? 'true'
-                    : undefined
+                  !section.hidden && focus?.rowId === record.rowId ? 'true' : undefined
                 "
-                :disabled="busy"
+                :disabled="section.hidden ? undefined : busy"
                 @click="
-                  review.reveal({ rowId: record.rowId, kind: record.kind, columnId: cell.columnId })
+                  !section.hidden && review.reveal({ rowId: record.rowId, kind: record.kind })
                 "
               >
-                {{ columns.get(cell.columnId) ?? cell.label ?? text('base.review.field') }}
-                <small v-if="cell.viewed">{{ text('base.review.viewed') }}</small>
-              </button>
-            </div>
-          </template>
-          <button
-            v-else
-            type="button"
-            class="base-agent-review__entry"
-            :aria-current="focus?.rowId === record.rowId ? 'true' : undefined"
-            :disabled="busy"
-            @click="review.reveal({ rowId: record.rowId, kind: record.kind })"
-          >
-            <span
-              >{{ text(`base.review.kind.${record.kind}`) }} ·
-              {{ record.title ?? text('base.review.untitled') }}</span
-            >
-            <small v-if="record.viewed">{{ text('base.review.viewed') }}</small>
-          </button>
-        </li>
-      </ul>
+                <span
+                  >{{ text(`base.review.kind.${record.kind}`) }} ·
+                  {{ record.title ?? text('base.review.untitled') }}</span
+                >
+                <small v-if="record.viewed">{{ text('base.review.viewed') }}</small>
+              </component>
+            </li>
+          </ul>
+        </div>
+      </template>
     </section>
     <CommandBar class="base-agent-review__bar" :aria-label="text('base.review.barLabel')">
       <ToolbarGroup class="base-agent-review__lead">
@@ -166,22 +194,29 @@ watch(focus, async target => {
       <ToolbarGroup>
         <ToolbarButton
           :label="text('base.review.previous')"
-          :disabled="busy"
+          :disabled="busy || ordering || !targets.length"
           @click="review.navigate(-1)"
         >
           <ChevronIcon direction="left" />
         </ToolbarButton>
         <span class="base-agent-review__position" aria-live="polite"
-          >{{ position }} / {{ targets.length }}</span
+          >{{ position }} / {{ totalTargets }}</span
         >
         <ToolbarButton
           :label="text('base.review.next')"
-          :disabled="busy"
+          :disabled="busy || ordering || !targets.length"
           @click="review.navigate(1)"
         >
           <ChevronIcon direction="right" />
         </ToolbarButton>
       </ToolbarGroup>
+      <span
+        v-if="!ordering && hiddenCount && error !== 'orderFailed'"
+        class="base-agent-review__visibility"
+        role="status"
+      >
+        {{ text('base.review.hiddenCount', { count: hiddenCount }) }}
+      </span>
       <ToolbarGroup>
         <BaseButton
           size="sm"

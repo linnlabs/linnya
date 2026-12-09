@@ -3,22 +3,54 @@ import type {
   BaseAgentGroup,
   BaseAgentReviewPort,
 } from '../../../../shared/features/agentReview/messages';
-import { agentReviewMarkerKey, type BaseReviewTarget } from '../definitions/agentReview';
-import { reviewTargets, targetIndex, unreadCellTimes } from '../functions/projectAgentReview';
+import {
+  agentReviewMarkerKey,
+  type BaseReviewTarget,
+  type BaseReviewView,
+} from '../definitions/agentReview';
+import {
+  projectReviewRecords,
+  reviewTargets,
+  targetIndex,
+  unreadCellTimes,
+} from '../functions/projectAgentReview';
 
 export function useBaseAgentReview(options: {
   containerId: () => string | undefined;
   port: () => BaseAgentReviewPort | undefined;
   recordRevision: () => number | undefined;
-  reveal: (target: BaseReviewTarget) => Promise<'viewed' | 'detail' | 'blocked'>;
+  view: () => BaseReviewView | undefined;
+  reveal: (target: BaseReviewTarget) => Promise<'viewed' | 'detail' | 'blocked' | 'unavailable'>;
 }) {
   const groups = shallowRef<readonly BaseAgentGroup[]>([]);
   const activeId = shallowRef<string>();
   const focus = shallowRef<BaseReviewTarget | null>(null);
   const busy = shallowRef(false);
-  const error = shallowRef<'loadFailed' | 'updateFailed' | 'newWrites' | null>(null);
+  const error = shallowRef<
+    'loadFailed' | 'updateFailed' | 'newWrites' | 'orderFailed' | 'targetUnavailable' | null
+  >(null);
+  const orderedRowIds = shallowRef<readonly string[] | null>(null);
   const active = computed(() => groups.value.find(group => group.id === activeId.value));
-  const targets = computed(() => reviewTargets(active.value));
+  const rowIdsKey = computed(() =>
+    JSON.stringify(
+      active.value?.records.filter(row => row.kind !== 'deleted').map(row => row.rowId) ?? []
+    )
+  );
+  const orderingKey = computed(() =>
+    JSON.stringify({ query: options.view()?.query, groups: options.view()?.groups })
+  );
+  const lists = computed(() =>
+    projectReviewRecords(
+      active.value?.records ?? [],
+      orderedRowIds.value ?? [],
+      options.view()?.columns ?? []
+    )
+  );
+  const targets = computed(() => reviewTargets(lists.value.visible));
+  const hiddenCount = computed(() => reviewTargets(lists.value.hidden).length);
+  const ordering = computed(() =>
+    Boolean(active.value && orderedRowIds.value === null && error.value !== 'orderFailed')
+  );
   const index = computed(() => targetIndex(targets.value, focus.value));
   const unread = computed(() => unreadCellTimes(active.value));
   provide(agentReviewMarkerKey, (rowId, columnId) => {
@@ -77,6 +109,29 @@ export function useBaseAgentReview(options: {
     });
   });
 
+  watch(
+    [activeId, rowIdsKey, orderingKey, options.recordRevision, options.port],
+    async (_, __, cleanup) => {
+      orderedRowIds.value = null;
+      const view = options.view(),
+        port = options.port(),
+        group = active.value;
+      if (!view || !port || !group) return;
+      const ids = group.records.filter(row => row.kind !== 'deleted').map(row => row.rowId);
+      let current = true;
+      cleanup(() => {
+        current = false;
+      });
+      if (error.value === 'orderFailed' || error.value === 'targetUnavailable') error.value = null;
+      try {
+        const ordered = ids.length ? await port.orderRows(view.query, ids, view.groups) : [];
+        if (current) orderedRowIds.value = ordered;
+      } catch {
+        if (current) error.value = 'orderFailed';
+      }
+    }
+  );
+
   function select(groupId: string | undefined) {
     if (groupId === activeId.value) return;
     activeId.value = groupId;
@@ -119,12 +174,16 @@ export function useBaseAgentReview(options: {
   }
   async function reveal(target: BaseReviewTarget) {
     const group = active.value;
-    if (!group || busy.value) return;
+    if (!group || busy.value || orderedRowIds.value === null) return;
     busy.value = true;
     error.value = null;
     try {
       const result = await options.reveal(target);
       if (result === 'blocked') return;
+      if (result === 'unavailable') {
+        error.value = 'targetUnavailable';
+        return;
+      }
       if (activeId.value === group.id) focus.value = target;
       if (result === 'viewed') await mark(group, target);
     } catch {
@@ -171,6 +230,9 @@ export function useBaseAgentReview(options: {
     active,
     focus,
     targets,
+    lists,
+    hiddenCount,
+    ordering,
     index,
     busy,
     error,

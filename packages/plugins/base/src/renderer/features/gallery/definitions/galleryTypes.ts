@@ -1,3 +1,4 @@
+import type { BaseVisibleRowGroups } from '@plugin/base/shared';
 import type {
   BaseGridColumn,
   GridFindToolbarState,
@@ -28,6 +29,7 @@ export interface BaseGalleryExposedHandle {
   getScrollMetrics(): BaseGalleryScrollMetrics;
   getGroups?(): readonly GridGroupSection[];
   toggleGroupCollapsed?(keyId: string): void;
+  getVisibleRowGroups(): BaseVisibleRowGroups | undefined;
   getFindState(): GridFindToolbarState;
   openFind(): void;
   closeFind(): void;

@@ -61,6 +61,8 @@ export const querySchema = z.strictObject({
   group: z.strictObject({ columnId: id, key: groupKey }).optional(),
   filter: filterSchema.optional(),
 });
+export const orderedRowIdsSchema = z.array(id);
+const visibleGroups = z.strictObject({ columnId: id, keys: z.array(groupKey) });
 const limit = z.int().positive();
 const windowSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('range'), start: index, limit }),
@@ -113,6 +115,12 @@ export const rowMessageSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('groups'), request: querySchema, columnId: id }),
   z.strictObject({ op: z.literal('find'), request: querySchema, search }),
   z.strictObject({ op: z.literal('count'), request: querySchema }),
+  z.strictObject({
+    op: z.literal('orderRows'),
+    request: querySchema.omit({ group: true }),
+    rowIds: orderedRowIdsSchema,
+    groups: visibleGroups.optional(),
+  }),
   z.strictObject({ op: z.literal('locate'), request: querySchema, rowId: id }),
   z.strictObject({ op: z.literal('write'), request: cellWrite }),
 ]);

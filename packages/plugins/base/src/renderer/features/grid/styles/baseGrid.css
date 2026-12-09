@@ -1072,6 +1072,13 @@
 }
 
 /* 表格底部统计行：固定贴底，与列宽对齐并跟随横向偏移，不随滚动重算。 */
+/* 用汇总栏前的零高度锚点固定浮层，保留上方滚动视口的原始尺寸。 */
+.base-grid__bottom-overlay {
+  position: relative;
+  flex: 0 0 0;
+  min-inline-size: 0;
+}
+
 .base-grid__summary-footer {
   flex: 0 0 auto;
   display: flex;

@@ -168,6 +168,8 @@ function handleRowRequest(
       return source.find(msg.request, msg.search);
     case 'count':
       return source.count(msg.request);
+    case 'orderRows':
+      return source.orderRows(msg.request, msg.rowIds, msg.groups);
     case 'locate':
       return source.locate(msg.request, msg.rowId);
     case 'write':

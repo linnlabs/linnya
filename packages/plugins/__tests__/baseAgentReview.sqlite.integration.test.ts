@@ -11,7 +11,77 @@ import { baseWorkspace } from './fixtures/baseProject';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
 import { handleAgentReview } from '../base/src/backend/adapters/agentReviewIpc';
+import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
+import type { BaseRowQuery } from '../base/src/shared/definitions/rowWindow';
 import { baseAgentGroupsSchema } from '../base/src/shared/features/agentReview/messages';
+
+it('orders a set of review records using the view filter and displayed group order', async ({
+  onTestFinished,
+}) => {
+  const p = await baseWorkspace();
+  onTestFinished(p.close);
+  const { db, tableId: containerId, projectId } = p;
+  const source = createBaseRows()(db, projectId).source;
+  const port = createSemanticRecordPort(db, projectId);
+  const rankField = changeColumn(db, projectId, {
+    kind: 'create',
+    containerId,
+    expectedLayoutRevision: readLayout(db, containerId).revision,
+    name: '优先级',
+    type: 'number',
+    viewId: null,
+  });
+  assert(rankField.ok);
+  const groupField = changeColumn(db, projectId, {
+    kind: 'create',
+    containerId,
+    expectedLayoutRevision: rankField.result.revision,
+    name: '标签',
+    type: 'multi_select',
+    viewId: null,
+    options: [{ name: '已提交' }, { name: '待补充' }],
+  });
+  assert(groupField.ok);
+  const rank = rankField.result.columnId,
+    tag = groupField.result.columnId;
+  const options = readLayout(db, containerId).columns.find(
+    column => column.columnId === tag
+  )?.options;
+  assert(options?.length === 2);
+  const [submitted, pending] = options.map(option => option.id);
+  const seeded = port.writeBatch(
+    [
+      { tags: [submitted, pending], number: 20 },
+      { tags: [pending], number: 40 },
+      { tags: [submitted], number: 10 },
+      { tags: [submitted], number: 80 },
+    ].map(({ tags, number }, index) => ({
+      kind: 'create',
+      containerId,
+      expectedRevision: 0,
+      positionKey: `row${index}`,
+      cells: { [rank]: { value: number }, [tag]: { value: tags } },
+    }))
+  );
+  assert(seeded.kind === 'written');
+  const [shared, inPending, inSubmitted, filtered] = seeded.receipts.map(receipt => receipt.id);
+  const input: BaseRowQuery = {
+    containerId,
+    sorts: [{ columnId: rank, direction: 'desc' }],
+    filter: { kind: 'all', terms: [{ kind: 'lt', fieldId: rank, value: 50 }] },
+  };
+  const requested = [filtered, inSubmitted, inPending, shared];
+  expect(source.orderRows(input, requested, { columnId: tag, keys: [pending, submitted] })).toEqual(
+    [inPending, shared, inSubmitted]
+  );
+  expect(source.orderRows(input, requested, { columnId: tag, keys: [submitted] })).toEqual([
+    shared,
+    inSubmitted,
+  ]);
+  expect(
+    source.orderRows({ ...input, sorts: [{ columnId: rank, direction: 'asc' }] }, requested)
+  ).toEqual([inSubmitted, shared, inPending]);
+});
 
 it('reviews actual Agent changes by conversation and executor across committed runs', async ({
   onTestFinished,
