@@ -1,3 +1,4 @@
+import { clamp } from '@linnya/foundation';
 import type { GradientPaint, NormalizedPaintPoint } from '../definitions/paint';
 
 /**
@@ -15,15 +16,11 @@ export function resolveGradientPosition(paint: GradientPaint, point: NormalizedP
     const cos = Math.cos(radians);
     const sin = Math.sin(radians);
     const extent = Math.abs(cos) + Math.abs(sin);
-    return clampUnit(((point.x - 0.5) * cos + (point.y - 0.5) * sin) / extent + 0.5);
+    return clamp(((point.x - 0.5) * cos + (point.y - 0.5) * sin) / extent + 0.5, 0, 1);
   }
   const center = paint.center ?? { x: 0.5, y: 0.5 };
   const radius = paint.radius ?? { x: 0.5, y: 0.5 };
   const dx = (point.x - center.x) / radius.x;
   const dy = (point.y - center.y) / radius.y;
-  return clampUnit(Math.sqrt(dx * dx + dy * dy));
-}
-
-function clampUnit(value: number): number {
-  return Math.min(1, Math.max(0, value));
+  return clamp(Math.sqrt(dx * dx + dy * dy), 0, 1);
 }
