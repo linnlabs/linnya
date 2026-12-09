@@ -11,6 +11,7 @@ import {
 import { hasNonEmptyCellValue } from '../functions/gridCellSource';
 import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
 import type { GridBatchCellIssue } from '../functions/gridPasteAndFill';
+import type { GridNormalizedBounds } from '../functions/gridSelection';
 import type { VirtualColumnEntry } from '../orchestration/useGridColumnLayout';
 import BaseGridCellDisplay from './BaseGridCellDisplay.vue';
 import BaseGridCellEditor from './BaseGridCellEditor.vue';
@@ -38,6 +39,8 @@ const props = defineProps<{
     columnId: string,
     columnIndex: number
   ) => boolean;
+  selectionBounds?: Pick<GridNormalizedBounds, 'startRow' | 'endRow' | 'startCol' | 'endCol'> | null;
+  fillPreviewBounds?: Pick<GridNormalizedBounds, 'startRow' | 'endRow' | 'startCol' | 'endCol'> | null;
   isCellInFillPreview: (rowIndex: number, columnIndex: number) => boolean;
   isCellImageDropTarget?: (rowIndex: number, columnId: string) => boolean;
   isFillHandleCell: (rowIndex: number, columnIndex: number) => boolean;
@@ -108,6 +111,26 @@ function isPopoverEditingCell(columnId: string): boolean {
       session.columnId === columnId
   );
 }
+
+function hasRectEdge(
+  bounds: Pick<GridNormalizedBounds, 'startRow' | 'endRow' | 'startCol' | 'endCol'> | null | undefined,
+  colIndex: number,
+  edge: 'top' | 'right' | 'bottom' | 'left'
+): 'true' | undefined {
+  if (!bounds) return undefined;
+  if (
+    props.rowIndex < bounds.startRow ||
+    props.rowIndex > bounds.endRow ||
+    colIndex < bounds.startCol ||
+    colIndex > bounds.endCol
+  ) {
+    return undefined;
+  }
+  if (edge === 'top') return props.rowIndex === bounds.startRow ? 'true' : undefined;
+  if (edge === 'right') return colIndex === bounds.endCol ? 'true' : undefined;
+  if (edge === 'bottom') return props.rowIndex === bounds.endRow ? 'true' : undefined;
+  return colIndex === bounds.startCol ? 'true' : undefined;
+}
 </script>
 
 <template>
@@ -174,9 +197,20 @@ function isPopoverEditingCell(columnId: string): boolean {
           ? 'true'
           : undefined
       "
+      :data-sel-top="hasRectEdge(props.selectionBounds, entry.columnIndex, 'top')"
+      :data-sel-right="hasRectEdge(props.selectionBounds, entry.columnIndex, 'right')"
+      :data-sel-bottom="hasRectEdge(props.selectionBounds, entry.columnIndex, 'bottom')"
+      :data-sel-left="hasRectEdge(props.selectionBounds, entry.columnIndex, 'left')"
+      :data-fill-handle-cell="
+        props.isFillHandleCell(props.rowIndex, entry.columnIndex) ? 'true' : undefined
+      "
       :data-fill-preview="
         props.isCellInFillPreview(props.rowIndex, entry.columnIndex) ? 'true' : undefined
       "
+      :data-fill-preview-top="hasRectEdge(props.fillPreviewBounds, entry.columnIndex, 'top')"
+      :data-fill-preview-right="hasRectEdge(props.fillPreviewBounds, entry.columnIndex, 'right')"
+      :data-fill-preview-bottom="hasRectEdge(props.fillPreviewBounds, entry.columnIndex, 'bottom')"
+      :data-fill-preview-left="hasRectEdge(props.fillPreviewBounds, entry.columnIndex, 'left')"
       :data-image-drop-active="
         props.isCellImageDropTarget?.(props.rowIndex, entry.column.id) ? 'true' : undefined
       "
@@ -242,9 +276,9 @@ function isPopoverEditingCell(columnId: string): boolean {
         v-else-if="props.rowHeight > 36 && !entry.registration.numeric"
         class="base-grid__cell-clamp"
       >{{ props.formatPlainCell(props.record, entry.column, entry.registration, '') }}</span>
-      <template v-else>{{
+      <span v-else class="base-grid__cell-plain">{{
         props.formatPlainCell(props.record, entry.column, entry.registration, '')
-      }}</template>
+      }}</span>
       <BaseGridGenerationCellBadge
         v-if="props.getVisibleGenerationBadge(props.rowIndex, entry.column, props.record) && props.record"
         :state="props.getVisibleGenerationBadge(props.rowIndex, entry.column, props.record)!"

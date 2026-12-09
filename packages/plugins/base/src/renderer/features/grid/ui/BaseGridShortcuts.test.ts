@@ -407,4 +407,75 @@ describe('BaseGrid keyboard shortcuts (Shift+Enter, Cmd+D, Cmd+E)', () => {
       ctx.unmount();
     }
   });
+
+  it('单格与跨冻结列多格选区正确标注外框边并在右下角单元格挂载填充柄', async () => {
+    const ctx = await mountGrid([
+      { rowId: 'r0', version: 1, cells: { c_title: '甲', c_num: 10, c_done: false, c_ro: '只读1' } },
+      { rowId: 'r1', version: 1, cells: { c_title: '乙', c_num: 20, c_done: true, c_ro: '只读2' } },
+    ]);
+    try {
+      const cell = (rowIdx: number, colId: string) =>
+        ctx.host.querySelector<HTMLElement>(
+          `.base-grid__cell[data-row-index="${rowIdx}"][data-column-id="${colId}"]`
+        )!;
+
+      // 单格选中冻结首列第 0 行：四边全开，填充柄落在本格且所在行抬升层级
+      cell(0, 'c_title').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+      await flushUi();
+
+      expect(cell(0, 'c_title').getAttribute('data-sel-top')).toBe('true');
+      expect(cell(0, 'c_title').getAttribute('data-sel-right')).toBe('true');
+      expect(cell(0, 'c_title').getAttribute('data-sel-bottom')).toBe('true');
+      expect(cell(0, 'c_title').getAttribute('data-sel-left')).toBe('true');
+      expect(cell(0, 'c_title').getAttribute('data-fill-handle-cell')).toBe('true');
+      expect(cell(0, 'c_title').querySelector('[data-fill-handle="true"]')).not.toBeNull();
+      expect(
+        ctx.host
+          .querySelector<HTMLElement>('.base-grid__row[data-row-index="0"]')!
+          .classList.contains('base-grid__row--has-fill-handle')
+      ).toBe(true);
+
+      // Shift+方向键扩展到跨冻结列与滚动列的 2x2 矩形选区 (row 0..1, col c_title..c_num)
+      ctx.viewport().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true })
+      );
+      ctx.viewport().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true })
+      );
+      await flushUi();
+
+      // 左上角 (0, c_title)：仅上、左有外框边，不再挂填充柄
+      expect(cell(0, 'c_title').getAttribute('data-sel-top')).toBe('true');
+      expect(cell(0, 'c_title').getAttribute('data-sel-left')).toBe('true');
+      expect(cell(0, 'c_title').getAttribute('data-sel-right')).toBeNull();
+      expect(cell(0, 'c_title').getAttribute('data-sel-bottom')).toBeNull();
+      expect(cell(0, 'c_title').querySelector('[data-fill-handle="true"]')).toBeNull();
+
+      // 右上角 (0, c_num)：仅上、右有外框边
+      expect(cell(0, 'c_num').getAttribute('data-sel-top')).toBe('true');
+      expect(cell(0, 'c_num').getAttribute('data-sel-right')).toBe('true');
+      expect(cell(0, 'c_num').getAttribute('data-sel-left')).toBeNull();
+      expect(cell(0, 'c_num').getAttribute('data-sel-bottom')).toBeNull();
+
+      // 左下角 (1, c_title)：仅下、左有外框边
+      expect(cell(1, 'c_title').getAttribute('data-sel-bottom')).toBe('true');
+      expect(cell(1, 'c_title').getAttribute('data-sel-left')).toBe('true');
+      expect(cell(1, 'c_title').getAttribute('data-sel-top')).toBeNull();
+      expect(cell(1, 'c_title').getAttribute('data-sel-right')).toBeNull();
+
+      // 右下角 (1, c_num)：下、右有外框边并挂载唯一填充柄，第 1 行抬升层级
+      expect(cell(1, 'c_num').getAttribute('data-sel-bottom')).toBe('true');
+      expect(cell(1, 'c_num').getAttribute('data-sel-right')).toBe('true');
+      expect(cell(1, 'c_num').getAttribute('data-fill-handle-cell')).toBe('true');
+      expect(cell(1, 'c_num').querySelector('[data-fill-handle="true"]')).not.toBeNull();
+      expect(ctx.host.querySelectorAll('[data-fill-handle="true"]')).toHaveLength(1);
+      expect(
+        ctx.host
+          .querySelector<HTMLElement>('.base-grid__row[data-row-index="1"]')!
+          .classList.contains('base-grid__row--has-fill-handle')
+      ).toBe(true);
+    } finally {
+      ctx.unmount();
+    }
+  });
 });

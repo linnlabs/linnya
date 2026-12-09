@@ -196,6 +196,7 @@ const {
   clearImageUploadNotice,
   onFillHandleMouseDown,
   getCellIssue,
+  fillPreviewBounds,
   isCellInFillPreview,
   isFillHandleCell,
   onViewportFocusIn,
@@ -946,6 +947,8 @@ defineExpose({
             class="base-grid__row"
             :class="{
               'base-grid__row--editing': isRowEditing(item.record?.rowId),
+              'base-grid__row--has-fill-handle':
+                !editController.session.value && selectionBounds?.endRow === item.slot.index,
               'base-grid__row--dragging': structureOps.rowDrag.value?.draggedRowIndex === item.slot.index,
               'base-grid__row--checked': rowSelection.isChecked(item.record?.rowId),
               'base-grid__row--detail-open': Boolean(
@@ -1024,6 +1027,8 @@ defineExpose({
               )
             "
             :is-row-checked="rowSelection.isChecked(item.record?.rowId)"
+            :selection-bounds="selectionBounds"
+            :fill-preview-bounds="fillPreviewBounds"
             :is-fill-preview="isCellInFillPreview(item.slot.index, frozenEntry.columnIndex)"
             :is-image-drop-target="isCellImageDropTarget(item.slot.index, frozenEntry.column.id)"
             :show-fill-handle="isFillHandleCell(item.slot.index, frozenEntry.columnIndex)"
@@ -1081,6 +1086,8 @@ defineExpose({
             :is-inline-editing-cell="isInlineEditingCell"
             :is-grid-cell-active="isGridCellActive"
             :is-grid-cell-selected="isGridCellSelected"
+            :selection-bounds="selectionBounds"
+            :fill-preview-bounds="fillPreviewBounds"
             :is-cell-in-fill-preview="isCellInFillPreview"
             :is-cell-image-drop-target="isCellImageDropTarget"
             :is-fill-handle-cell="isFillHandleCell"

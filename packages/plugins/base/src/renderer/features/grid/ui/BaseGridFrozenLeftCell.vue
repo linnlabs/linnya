@@ -13,6 +13,7 @@ import {
 } from '../functions/cellEditors';
 import { hasNonEmptyCellValue } from '../functions/gridCellSource';
 import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
+import type { GridNormalizedBounds } from '../functions/gridSelection';
 import BaseGridCellDisplay from './BaseGridCellDisplay.vue';
 import BaseGridCellEditor from './BaseGridCellEditor.vue';
 import BaseGridCellSourceBadge from './BaseGridCellSourceBadge.vue';
@@ -39,6 +40,8 @@ const props = defineProps<{
   isActive: boolean;
   isSelected: boolean;
   isRowChecked?: boolean;
+  selectionBounds?: Pick<GridNormalizedBounds, 'startRow' | 'endRow' | 'startCol' | 'endCol'> | null;
+  fillPreviewBounds?: Pick<GridNormalizedBounds, 'startRow' | 'endRow' | 'startCol' | 'endCol'> | null;
   isFillPreview: boolean;
   isImageDropTarget?: boolean;
   showFillHandle: boolean;
@@ -133,7 +136,24 @@ const isPopoverEditing = computed(() =>
     :data-active="isActive ? 'true' : undefined"
     :data-popover-editing="isPopoverEditing ? 'true' : undefined"
     :data-selected="isSelected ? 'true' : undefined"
+    :data-sel-top="isSelected && selectionBounds && rowIndex === selectionBounds.startRow ? 'true' : undefined"
+    :data-sel-right="isSelected && selectionBounds && colIndex === selectionBounds.endCol ? 'true' : undefined"
+    :data-sel-bottom="isSelected && selectionBounds && rowIndex === selectionBounds.endRow ? 'true' : undefined"
+    :data-sel-left="isSelected && selectionBounds && colIndex === selectionBounds.startCol ? 'true' : undefined"
+    :data-fill-handle-cell="showFillHandle ? 'true' : undefined"
     :data-fill-preview="isFillPreview ? 'true' : undefined"
+    :data-fill-preview-top="
+      isFillPreview && fillPreviewBounds && rowIndex === fillPreviewBounds.startRow ? 'true' : undefined
+    "
+    :data-fill-preview-right="
+      isFillPreview && fillPreviewBounds && colIndex === fillPreviewBounds.endCol ? 'true' : undefined
+    "
+    :data-fill-preview-bottom="
+      isFillPreview && fillPreviewBounds && rowIndex === fillPreviewBounds.endRow ? 'true' : undefined
+    "
+    :data-fill-preview-left="
+      isFillPreview && fillPreviewBounds && colIndex === fillPreviewBounds.startCol ? 'true' : undefined
+    "
     :data-image-drop-active="isImageDropTarget ? 'true' : undefined"
     :data-issue="issueMessage ? 'true' : undefined"
     :data-text-single-line="
@@ -204,7 +224,7 @@ const isPopoverEditing = computed(() =>
     <span v-else-if="rowHeight > 36 && !registration.numeric" class="base-grid__cell-clamp">
       {{ plainText }}
     </span>
-    <template v-else>{{ plainText }}</template>
+    <span v-else class="base-grid__cell-plain">{{ plainText }}</span>
     <BaseGridGenerationCellBadge
       v-if="generationBadge && record"
       :state="generationBadge"

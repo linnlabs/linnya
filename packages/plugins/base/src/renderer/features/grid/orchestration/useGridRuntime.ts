@@ -1178,6 +1178,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     pasteAndFill.handleNativePasteEvent(event);
   }
 
+  const fillPreviewBounds = computed(() => pasteAndFill.fillPreview.value?.targetBounds ?? null);
+
   function isFillHandleCell(rowIndex: number, columnIndex: number): boolean {
     if (editController.session.value) return false;
     const bounds = selectionAndKeyboard.selectionBounds.value;
@@ -1553,6 +1555,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     clearImageUploadNotice,
     onFillHandleMouseDown: pasteAndFill.onFillHandleMouseDown,
     getCellIssue: pasteAndFill.getCellIssue,
+    fillPreviewBounds,
     isCellInFillPreview: pasteAndFill.isCellInFillPreview,
     isFillHandleCell,
     onViewportFocusIn: selectionAndKeyboard.onViewportFocusIn,
