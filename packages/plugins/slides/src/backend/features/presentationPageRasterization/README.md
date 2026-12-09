@@ -10,6 +10,8 @@
 
 图表图片化也复用此能力：调用方构造只含一个 Chart 的透明临时页面，本 feature 不理解 PPTX 图表替换规则。
 
+`renderPixels` 是同一条渲染路径的像素出口：单页、`rgba` profile，交回已核对尺寸的非预乘像素，不经 PNG 编解码。inspect 判断照片、图表上文字的对比度时用它画“文字下方各层”的底图（调用方自己构造只含这些层的页面），资源物化、像素预算和错误码与 `render` 相同。
+
 Host 发送前的 `SlideRasterRequestError` 属于确定性的 `invalid_request`，必须映射为页级同类
 错误并携带原页码与 codec 生成的安全字段路径。不能因 worker 尚未返回 `SlideRasterResult`
 就把 admission 拒绝统一当作 `render_failed`。未知异常内容不得作为对外诊断；截图和导出
@@ -21,5 +23,6 @@ Host 发送前的 `SlideRasterRequestError` 属于确定性的 `invalid_request`
 
 - 资源物化：`orchestration/materializePresentationPage.test.ts`
 - 页级进度：`orchestration/PresentationPageRasterizationRuntime.test.ts`
+- 像素出口与 PNG 同源：raster worker smoke 用同一页分别取 PNG 与 `rgba`，逐像素比对
 - screenshot 整批复用：`../presentationScreenshot/orchestration/PresentationScreenshotRuntime.test.ts`
 - 真实 worker：`pnpm --dir packages/plugins/slides run smoke:raster-worker`

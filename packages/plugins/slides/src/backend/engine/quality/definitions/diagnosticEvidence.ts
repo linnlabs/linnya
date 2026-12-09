@@ -233,16 +233,26 @@ export const HueDriftEvidenceSchema = z.object({
 export const ColorContrastEvidenceSchema = z.object({
   kind: z.literal('color_contrast'),
   textNode: DiagnosticNodeRefSchema,
-  containerNode: DiagnosticNodeRefSchema,
+  /** 对比度最差那一点最上层的那一层；只压在页面背景图上时没有。 */
+  containerNode: DiagnosticNodeRefSchema.optional(),
   textColor: z.string().trim().min(1),
   backgroundColor: z.string().trim().min(1),
   contrastRatio: z.number().finite().nonnegative(),
   thresholdRatio: z.number().finite().positive(),
-  // 沿最终字行取样，每点按绘制顺序叠出文字下方的颜色；containerNode 与颜色取自对比度最差的那一点。
-  containerInference: z.literal('topmost_shape_under_text'),
+  // topmost_shape_under_text：沿最终字行取样，每点按绘制顺序叠出文字下方的颜色；
+  // rendered_backdrop：字压在照片、图表等上面，颜色读自只画文字下方各层的渲染底图。
+  containerInference: z.enum(['topmost_shape_under_text', 'rendered_backdrop']),
   sampleCount: z.number().int().positive(),
   belowThresholdSampleCount: z.number().int().positive(),
 }).strict().superRefine((evidence, context) => {
+  // 直接算出的颜色一定来自某个形状；只有读底图时才可能只压在页面背景图上。
+  if (evidence.containerInference === 'topmost_shape_under_text' && !evidence.containerNode) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['containerNode'],
+      message: 'topmost_shape_under_text requires containerNode',
+    });
+  }
   if (evidence.belowThresholdSampleCount > evidence.sampleCount) {
     context.addIssue({
       code: z.ZodIssueCode.custom,

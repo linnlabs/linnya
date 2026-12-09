@@ -36,7 +36,7 @@
 | `text_layout` | 最终或估算断行、内容尺寸与溢出事实；最终布局保留 `advanceSource`；表格内另给 `rows[row][column]`，自动断行末行孤字另给 paragraph 和 orphan text |
 | `scalar_metric / margin_balance / visual_anchor` | 页级指标、样本、阈值和比较方向 |
 | `font_inventory / font_resolution` | 字体解析清单或明确替换事实 |
-| `color_palette / hue_drift / color_contrast` | 色彩样本、跨页漂移或对比度推断；对比度另给取样点总数与低于阈值的点数 |
+| `color_palette / hue_drift / color_contrast` | 色彩样本、跨页漂移或对比度推断；对比度另给取样点总数与低于阈值的点数，`containerInference` 区分按形状推断（`topmost_shape_under_text`，必须带容器）与读渲染底图（`rendered_backdrop`，没垫东西的页面底可以不带容器） |
 | `image_aspect / chart_readability` | 图片比例，或图表身份通道与标签物理容量 |
 | `slide_similarity / content_presence / text_pattern` | 对应的窄业务测量与候选对象 |
 

@@ -16,6 +16,9 @@ const SOURCE = [
 const PNG_DATA_URI =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
+// 这里的用例不涉及照片上的文字，不会产生运行诊断。
+const ignoreDiagnostics = (): void => undefined;
+
 const DECK_SPEC: DeckSpec = {
   title: 'Standalone',
   layout: '16x9',
@@ -69,7 +72,7 @@ describe('StandaloneSlidesCliExecutionRuntime', () => {
   });
 
   it('复用生产渲染与诊断规则，并从 deck.js AST 给出页级源码位置', async () => {
-    const result = await new StandaloneSlidesCliExecutionRuntime(db).inspectPresentation({
+    const result = await new StandaloneSlidesCliExecutionRuntime(db, ignoreDiagnostics).inspectPresentation({
       presentationId: 'deck-1',
       selection: { kind: 'all' },
       includeHeuristics: false,
@@ -109,7 +112,7 @@ describe('StandaloneSlidesCliExecutionRuntime', () => {
       ],
     });
 
-    const result = await new StandaloneSlidesCliExecutionRuntime(db).inspectPresentation({
+    const result = await new StandaloneSlidesCliExecutionRuntime(db, ignoreDiagnostics).inspectPresentation({
       presentationId: 'deck-1',
       selection: { kind: 'all' },
       includeHeuristics: false,
@@ -147,7 +150,7 @@ describe('StandaloneSlidesCliExecutionRuntime', () => {
       ],
     });
 
-    const result = await new StandaloneSlidesCliExecutionRuntime(db).inspectPresentation({
+    const result = await new StandaloneSlidesCliExecutionRuntime(db, ignoreDiagnostics).inspectPresentation({
       presentationId: 'deck-1',
       selection: { kind: 'all' },
       includeHeuristics: false,
@@ -187,7 +190,7 @@ describe('StandaloneSlidesCliExecutionRuntime', () => {
     });
 
     await expect(
-      new StandaloneSlidesCliExecutionRuntime(db).inspectPresentation({
+      new StandaloneSlidesCliExecutionRuntime(db, ignoreDiagnostics).inspectPresentation({
         presentationId: 'deck-1',
         selection: { kind: 'all' },
         includeHeuristics: false,
@@ -221,7 +224,7 @@ describe('StandaloneSlidesCliExecutionRuntime', () => {
     );
 
     await expect(
-      new StandaloneSlidesCliExecutionRuntime(db).inspectPresentation({
+      new StandaloneSlidesCliExecutionRuntime(db, ignoreDiagnostics).inspectPresentation({
         presentationId: 'deck-1',
         selection: { kind: 'all' },
         includeHeuristics: false,

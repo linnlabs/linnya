@@ -55,6 +55,9 @@ describe('PresentationInspectionRuntime', () => {
       versionId: string,
       selectedModel: PresentationRenderModel,
     ) => createFeedback(presentationId, versionId, selectedModel));
+    const renderPagePixels = vi.fn(async () => {
+      throw new Error('blank slides need no backdrop');
+    });
     const runtime = new PresentationInspectionRuntime({
       loadSnapshot: vi.fn(async () => ({
         versionId: 'version-uuid-7',
@@ -67,6 +70,8 @@ describe('PresentationInspectionRuntime', () => {
         endLine: 20,
       }]])),
       buildFeedback,
+      // 空白页没有压在照片上的字，不应请求底图。
+      textBackdrops: { renderPagePixels, reportSkipped: vi.fn() },
     });
 
     const result = await runtime.inspect({
@@ -97,7 +102,9 @@ describe('PresentationInspectionRuntime', () => {
         focus: [{ startLine: 20, endLine: 24 }],
         sourceSpanUseCounts: expect.any(Map),
         sourceLocations: expect.any(Map),
+        textBackdrops: new Map(),
       },
     );
+    expect(renderPagePixels).not.toHaveBeenCalled();
   });
 });

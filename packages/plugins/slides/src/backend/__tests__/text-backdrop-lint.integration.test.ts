@@ -1,5 +1,6 @@
-import { beforeAll, describe, expect, it } from 'vitest';
-import type { LayoutSlideNode } from '@plugin/slides/shared';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { LayoutSlideNode, PresentationRenderModel } from '@plugin/slides/shared';
+import { resolveSlideRasterPixelSize } from '@plugin/slides/shared/slideRasterization';
 
 import { compileFlexInput } from '../codegen/compose/flex-layout/FlexLayoutCompiler';
 import { initYoga } from '../codegen/compose/flex-layout/YogaAdapter';
@@ -7,19 +8,26 @@ import { buildDeckSpecFromDirectInput } from '../codegen/compose/presentationCom
 import { RenderModelMapper } from '../engine/parser/RenderModelMapper';
 import { SpatialAnalyzer } from '../engine/quality/SpatialAnalyzer';
 import { applyTextLayoutToRenderModel } from '../engine/text/renderModelTextLayout';
+import { PresentationInspectionRuntime, type TextBackdropRenderingDeps } from '../features/presentationInspection';
+import { buildInspectionObservation } from '../features/presentationInspection/functions/buildInspectionObservation';
+import {
+  SlidesPageRasterizationError,
+  type PresentationPagePixelsRequest,
+} from '../features/presentationPageRasterization';
 import { buildToolFeedbackPayload } from '../tools/inspectFeedback/feedbackPayload';
 
 type SlideChild = LayoutSlideNode['children'][number];
 
 const WHITE_PAGE: SlideChild = { _type: 'Shape', position: 'absolute', x: 0, y: 0, width: 10, height: 5.625, fill: '#FFFFFF' };
 const CJK = /[　-鿿＀-￯]/;
+const analyzer = new SpatialAnalyzer();
 
 /**
- * 走生产链：deck 编译 → RenderModel → 最终排版 → quality → inspection 正式 finding 准入。
+ * 走生产链：deck 编译 → RenderModel → 最终排版。
  * 字宽用固定规则（汉字 1em、其他 0.55em），让断行可复算；行高与对齐沿用排版引擎。
  */
-async function inspect(children: SlideChild[]) {
-  const compiled = compileFlexInput({ title: 'backdrop', slides: [{ _type: 'Slide', children }] });
+function buildModel(slides: SlideChild[][]): PresentationRenderModel {
+  const compiled = compileFlexInput({ title: 'backdrop', slides: slides.map((children) => ({ _type: 'Slide', children })) });
   if (!compiled.input) throw new Error(compiled.error);
   const deckSpec = buildDeckSpecFromDirectInput(compiled.input);
   const model = new RenderModelMapper().fromGeneratedDeck('deck', 1, deckSpec.title, deckSpec, { width: 10, height: 5.625 });
@@ -29,11 +37,63 @@ async function inspect(children: SlideChild[]) {
       advances: clusters.map((cluster) => (style.fontSizePt / 72) * (CJK.test(cluster) ? 1 : 0.55)),
     }),
   }, { getMetrics: () => undefined });
-  const analyzer = new SpatialAnalyzer();
-  const payload = await buildToolFeedbackPayload('deck', 'revision-1', model, new Map(), {
+  return model;
+}
+
+/** quality → inspection 正式 finding 准入；不经底图渲染。 */
+async function inspect(children: SlideChild[]) {
+  const payload = await buildToolFeedbackPayload('deck', 'revision-1', buildModel([children]), new Map(), {
     spatialAnalyzer: { analyzeSpatial: async ({ slideNodes }) => analyzer.analyze([...slideNodes]) },
   });
   return payload.findings;
+}
+
+/**
+ * 走完整 inspection 编排：规划底图 → 页面光栅化（替身）→ quality → finding 准入 → 给 Agent 的观察文本。
+ */
+async function inspectWithBackdrops(slides: SlideChild[][], textBackdrops: TextBackdropRenderingDeps) {
+  const renderModel = buildModel(slides);
+  const runtime = new PresentationInspectionRuntime({
+    loadSnapshot: async () => ({ versionId: 'revision-1', renderModel }),
+    loadSourceLocations: async () => undefined,
+    buildFeedback: (presentationId, versionId, selected, editableTargets, options) => buildToolFeedbackPayload(
+      presentationId, versionId, selected, editableTargets, {
+        textBackdrops: options.textBackdrops,
+        spatialAnalyzer: { analyzeSpatial: async ({ slideNodes }) => analyzer.analyze([...slideNodes]) },
+      },
+    ),
+    textBackdrops,
+  });
+  return runtime.inspect({ presentationId: 'deck', selection: { kind: 'all' }, maxSlides: 20, includeHeuristics: false });
+}
+
+/**
+ * 页面光栅化替身：白纸上，把底图里每张图片画成“左半亮、右半暗”的照片。
+ * 只认图片和纯色形状，足够验证规划、取样和准入；真实 Konva 渲染由 raster worker smoke 与真机探针覆盖。
+ */
+function fakeRenderer(photo: { readonly light: readonly [number, number, number]; readonly dark: readonly [number, number, number] }) {
+  const requests: PresentationPagePixelsRequest[] = [];
+  const renderPagePixels = vi.fn(async (request: PresentationPagePixelsRequest) => {
+    requests.push(request);
+    const { widthPx, heightPx } = resolveSlideRasterPixelSize(request.profile);
+    const slideSize = request.source.renderModel.slideSize;
+    const rgba = new Uint8Array(widthPx * heightPx * 4).fill(255);
+    for (const node of request.source.renderModel.slides[0].elements) {
+      if (node.kind !== 'image') continue;
+      const left = Math.round((node.box.x / slideSize.width) * widthPx);
+      const right = Math.round(((node.box.x + node.box.w) / slideSize.width) * widthPx);
+      const top = Math.round((node.box.y / slideSize.height) * heightPx);
+      const bottom = Math.round(((node.box.y + node.box.h) / slideSize.height) * heightPx);
+      for (let y = top; y < bottom; y += 1) {
+        for (let x = left; x < right; x += 1) {
+          const color = x < (left + right) / 2 ? photo.light : photo.dark;
+          rgba.set([...color, 255], (y * widthPx + x) * 4);
+        }
+      }
+    }
+    return { slideNumber: request.slideNumber, widthPx, heightPx, rgba };
+  });
+  return { renderPagePixels, requests };
 }
 
 function findingsOf<C extends string>(findings: Awaited<ReturnType<typeof inspect>>, code: C) {
@@ -111,13 +171,146 @@ describe('对比度按文字实际压着的颜色判断', () => {
     expect(finding?.evidence).toMatchObject({ kind: 'color_contrast', backgroundColor: '#FFE680' });
   });
 
-  it('照片上的字与没压在任何形状上的字不判', async () => {
+  it('不经底图渲染时，照片上的字不猜颜色；没压在任何形状上的字不判', async () => {
     const findings = await inspect([
       { _type: 'Image', src: '/abs/photo.jpg', position: 'absolute', x: 0, y: 0, width: 10, height: 3, fitMode: 'cover' },
       { _type: 'Text', content: '照片上的白字', position: 'absolute', x: 1, y: 1, width: 4, height: 0.5, fontSize: 16, color: '#FFFFFF' },
       { _type: 'Text', content: '页面上的浅字', position: 'absolute', x: 1, y: 4, width: 4, height: 0.5, fontSize: 16, color: '#FAFAFA' },
     ]);
     expect(findingsOf(findings, 'text_contrast_low')).toEqual([]);
+  });
+});
+
+describe('照片上的字读渲染出的底图判断对比度', () => {
+  const PHOTO: SlideChild = { _type: 'Image', src: '/abs/photo.jpg', position: 'absolute', x: 0, y: 0, width: 10, height: 3, fitMode: 'cover' };
+  const ON_LIGHT_HALF: SlideChild = { _type: 'Text', content: '亮处的白字', position: 'absolute', x: 1, y: 1, width: 3, height: 0.5, fontSize: 16, color: '#FFFFFF' };
+  const ON_DARK_HALF: SlideChild = { _type: 'Text', content: '暗处的白字', position: 'absolute', x: 6, y: 1, width: 3, height: 0.5, fontSize: 16, color: '#FFFFFF' };
+  const PHOTO_SLIDE: SlideChild[] = [PHOTO, ON_LIGHT_HALF, ON_DARK_HALF];
+  const BRIGHT_LEFT_PHOTO = { light: [236, 236, 236], dark: [32, 32, 32] } as const;
+  const noSkips = () => vi.fn();
+
+  it('亮处的白字报出、暗处的不报；同一张照片上的字只画一张底图，图里没有文字', async () => {
+    const renderer = fakeRenderer(BRIGHT_LEFT_PHOTO);
+    const reportSkipped = noSkips();
+    // 第 1 页没有照片，不画；照片在第 2 页，验证选页后的页码对应。
+    const result = await inspectWithBackdrops(
+      [[WHITE_PAGE, { _type: 'Text', content: '白底黑字', position: 'absolute', x: 1, y: 1, width: 4, height: 0.5, fontSize: 16, color: '#111111' }], PHOTO_SLIDE],
+      { renderPagePixels: renderer.renderPagePixels, reportSkipped },
+    );
+
+    expect(renderer.requests).toHaveLength(1);
+    const [request] = renderer.requests;
+    expect(request.slideNumber).toBe(1);
+    expect(request.profile.format).toBe('rgba');
+    expect(request.source.renderModel.slides).toHaveLength(1);
+    expect(request.source.renderModel.slides[0].index).toBe(1);
+    expect(request.source.renderModel.slides[0].elements.map((node) => node.kind)).toEqual(['image']);
+    expect(reportSkipped).not.toHaveBeenCalled();
+
+    const contrast = findingsOf(result.feedback.findings, 'text_contrast_low');
+    expect(contrast).toHaveLength(1);
+    const [finding] = contrast;
+    expect(finding.slides).toEqual([2]);
+    expect(finding.evidence).toMatchObject({
+      kind: 'color_contrast',
+      textNode: { label: '亮处的白字' },
+      containerNode: { kind: 'image' },
+      containerInference: 'rendered_backdrop',
+      backgroundColor: '#ECECEC',
+    });
+    if (finding.evidence.kind !== 'color_contrast') throw new Error('expected contrast evidence');
+    expect(finding.evidence.belowThresholdSampleCount).toBe(finding.evidence.sampleCount);
+
+    // Agent 读到的观察文本标明这条是按渲染底图判断的。
+    const observation = buildInspectionObservation({
+      presentationId: 'deck',
+      versionId: result.versionId,
+      totalSlideCount: result.totalSlideCount,
+      shownSlideNumbers: result.requestedSlideNumbers,
+      truncated: result.truncated,
+      feedback: result.feedback,
+    });
+    expect(observation).toContain('backdrop=rendered');
+  });
+
+  it('暗照片上的白字不报', async () => {
+    const renderer = fakeRenderer({ light: [40, 40, 40], dark: [20, 20, 20] });
+    const result = await inspectWithBackdrops([PHOTO_SLIDE], { renderPagePixels: renderer.renderPagePixels, reportSkipped: noSkips() });
+    expect(renderer.requests).toHaveLength(1);
+    expect(findingsOf(result.feedback.findings, 'text_contrast_low')).toEqual([]);
+  });
+
+  it('每段字各垫一张磨砂卡时一页只画一张；盖住下层文字的卡片才另画', async () => {
+    const frostedCard = (x: number, y: number): SlideChild => (
+      { _type: 'Shape', position: 'absolute', x, y, width: 3, height: 0.9, fill: { color: '#FFFFFF', transparency: 70 } }
+    );
+    const caption = (content: string, x: number, y: number): SlideChild => (
+      { _type: 'Text', content, position: 'absolute', x: x + 0.2, y: y + 0.2, width: 2.6, height: 0.5, fontSize: 14, color: '#FFFFFF' }
+    );
+    const sideBySide = fakeRenderer(BRIGHT_LEFT_PHOTO);
+    await inspectWithBackdrops([[
+      PHOTO,
+      frostedCard(0.5, 0.5), caption('左边卡片', 0.5, 0.5),
+      frostedCard(6, 0.5), caption('右边卡片', 6, 0.5),
+    ]], { renderPagePixels: sideBySide.renderPagePixels, reportSkipped: noSkips() });
+    // 右边那张卡在左边文字之上，但碰不到它，画进同一张图不影响左边文字的底。
+    expect(sideBySide.requests).toHaveLength(1);
+    expect(sideBySide.requests[0].source.renderModel.slides[0].elements.map((node) => node.kind)).toEqual(['image', 'shape', 'shape']);
+
+    const stacked = fakeRenderer(BRIGHT_LEFT_PHOTO);
+    await inspectWithBackdrops([[
+      PHOTO,
+      frostedCard(0.5, 0.5), caption('下层卡片', 0.5, 0.5),
+      // 第二张卡盖住第一段文字：它画进图里会改掉第一段文字的底，必须分开画。
+      frostedCard(1, 0.6), caption('上层卡片', 1, 0.6),
+    ]], { renderPagePixels: stacked.renderPagePixels, reportSkipped: noSkips() });
+    expect(stacked.requests.map((request) => request.source.renderModel.slides[0].elements.length)).toEqual([3, 2]);
+  });
+
+  it('只压在纯色形状上的页面不画底图', async () => {
+    const renderer = fakeRenderer(BRIGHT_LEFT_PHOTO);
+    await inspectWithBackdrops([[
+      WHITE_PAGE,
+      { _type: 'Shape', position: 'absolute', x: 1, y: 1, width: 4, height: 1, fill: '#1F4F8A' },
+      { _type: 'Text', content: '深蓝卡片上的白字', position: 'absolute', x: 1.2, y: 1.2, width: 3.5, height: 0.5, fontSize: 14, color: '#FFFFFF' },
+    ]], { renderPagePixels: renderer.renderPagePixels, reportSkipped: noSkips() });
+    expect(renderer.renderPagePixels).not.toHaveBeenCalled();
+  });
+
+  it('照片读不到时跳过这一页并记下原因，其余页照常判断', async () => {
+    const renderer = fakeRenderer(BRIGHT_LEFT_PHOTO);
+    const reportSkipped = noSkips();
+    const renderPagePixels = vi.fn(async (request: PresentationPagePixelsRequest) => {
+      if (renderPagePixels.mock.calls.length === 1) {
+        throw new SlidesPageRasterizationError('slides.page-raster.resource_load_failed', 'image missing', 1);
+      }
+      return renderer.renderPagePixels(request);
+    });
+    const result = await inspectWithBackdrops([PHOTO_SLIDE, PHOTO_SLIDE], { renderPagePixels, reportSkipped });
+
+    expect(renderPagePixels).toHaveBeenCalledTimes(2);
+    expect(reportSkipped).toHaveBeenCalledExactlyOnceWith({ slideNumber: 1, textCount: 2, reason: 'resource_load_failed' });
+    expect(findingsOf(result.feedback.findings, 'text_contrast_low').map((finding) => finding.slides)).toEqual([[2]]);
+  });
+
+  it('宿主没有渲染进程时只试一次，记下没判的文字总数，inspect 照常返回', async () => {
+    const reportSkipped = noSkips();
+    const renderPagePixels = vi.fn(async (): Promise<never> => {
+      throw Object.assign(new Error('no hidden worker host'), { code: 'hidden_worker_unavailable' });
+    });
+    const result = await inspectWithBackdrops([PHOTO_SLIDE, PHOTO_SLIDE], { renderPagePixels, reportSkipped });
+
+    expect(renderPagePixels).toHaveBeenCalledOnce();
+    expect(reportSkipped).toHaveBeenCalledExactlyOnceWith({ slideNumber: 1, textCount: 4, reason: 'hidden_worker_unavailable' });
+    expect(findingsOf(result.feedback.findings, 'text_contrast_low')).toEqual([]);
+  });
+
+  it('其他渲染故障照常报错，不当成“没底图”掩盖过去', async () => {
+    const renderPagePixels = vi.fn(async (): Promise<never> => {
+      throw new SlidesPageRasterizationError('slides.page-raster.render_failed', 'worker crashed', 1);
+    });
+    await expect(inspectWithBackdrops([PHOTO_SLIDE], { renderPagePixels, reportSkipped: noSkips() }))
+      .rejects.toThrow('worker crashed');
   });
 });
 

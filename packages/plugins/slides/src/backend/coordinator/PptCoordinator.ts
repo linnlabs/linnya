@@ -60,6 +60,7 @@ import {
 import {
   buildSourceLocationMap,
   PresentationInspectionRuntime,
+  type TextBackdropRenderingDeps,
 } from '../features/presentationInspection';
 import type { PluginConversationFilePathResolverPort } from '@linnya/plugin-host-contract/backend/workspaceRuntime';
 import type { ConversationAwarePresentationImageSourceResolver } from '../features/presentationImageOwnership';
@@ -102,6 +103,8 @@ export interface PptCoordinatorRuntimeOptions {
   readonly commitExportArtifact?: PresentationExportRuntimePorts['commitArtifact'];
   readonly buildExecution: PresentationBuildExecutionPort;
   readonly manualEditTrace?: PresentationManualEditTracePort;
+  /** inspect 画照片、图表上文字的底图；测试进程没有 Chromium，由 harness 换成“环境不能渲染”。 */
+  readonly renderTextBackdropPixels?: TextBackdropRenderingDeps['renderPagePixels'];
 }
 
 export class PptCoordinator {
@@ -244,7 +247,14 @@ export class PptCoordinator {
         };
       },
     });
+    const inspectionLogger = new Logger('SlidesInspection');
+    const textBackdropRasterization = new PresentationPageRasterizationRuntime();
     this.inspectionRuntime = new PresentationInspectionRuntime({
+      textBackdrops: {
+        renderPagePixels: runtimeOptions.renderTextBackdropPixels
+          ?? (request => textBackdropRasterization.renderPixels(request)),
+        reportSkipped: event => inspectionLogger.warn('slides.inspect.text_backdrop_skipped', { ...event }),
+      },
       loadSnapshot: async nodeId => {
         const snapshot = await this.queryRuntime.getRenderModelSnapshot(nodeId);
         return {
@@ -295,6 +305,7 @@ export class PptCoordinator {
             ...(options.fontTarget ? { fontTarget: options.fontTarget } : {}),
             ...(options.direction ? { direction: options.direction } : {}),
             ...(options.readingMode ? { readingMode: options.readingMode } : {}),
+            textBackdrops: options.textBackdrops,
             spatialAnalyzer: this.engine,
           }
         ),

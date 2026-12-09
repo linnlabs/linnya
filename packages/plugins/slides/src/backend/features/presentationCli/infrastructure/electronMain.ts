@@ -131,7 +131,9 @@ async function main(): Promise<number> {
     // RenderModel/inspection 生成前等待字体解析和 cluster advance 就绪。
     await fontRuntime.initialize();
     await measurementRuntime.initialize();
-    if (invocation.command.kind === 'render') {
+    // render 出图；inspect 给照片、图表上的文字画底图判对比度。登记不启动窗口，第一次调用才启动，
+    // 没有照片的 inspect 不多花时间。
+    if (invocation.command.kind === 'render' || invocation.command.kind === 'inspect') {
       await hiddenWorkerRuntime.registerHiddenWorker(
         rasterWorkerModule.createSlidesRasterWorkerDefinition({
           logger: { debug: recordRasterDiagnostic, warn: recordRasterDiagnostic },
@@ -144,7 +146,7 @@ async function main(): Promise<number> {
       );
       workerRegistered = true;
     }
-    const runtime = new standaloneRuntimeModule.StandaloneSlidesCliExecutionRuntime(db);
+    const runtime = new standaloneRuntimeModule.StandaloneSlidesCliExecutionRuntime(db, recordRasterDiagnostic);
     const result = await executionModule.executeSlidesCliCommand(invocation.command, runtime);
     await writeResult(result);
     return result.exitCode;

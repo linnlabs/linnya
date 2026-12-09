@@ -1,5 +1,6 @@
 import {
   resolveSlideRasterPixelSize,
+  SLIDE_RASTER_PIXELS_FORMAT,
   type SlideRasterRequest,
   type SlideRasterSuccess,
 } from '@plugin/slides/shared/slideRasterization';
@@ -75,13 +76,16 @@ export async function renderSlideRasterToImageBitmap(
   }
 }
 
-export async function renderSlideRasterToPng(
+/** worker 的唯一出口：按 profile.format 交出 PNG 文件或原始像素。 */
+export async function renderSlideRasterResult(
   request: SlideRasterRequest,
   signal?: AbortSignal,
 ): Promise<SlideRasterSuccess> {
   const canvas = await renderSlideRasterToCanvas(request, signal);
   signal?.throwIfAborted();
-  const bytes = encodeCanvasAsPng(canvas);
+  const bytes = request.profile.format === SLIDE_RASTER_PIXELS_FORMAT
+    ? readCanvasPixels(canvas)
+    : encodeCanvasAsPng(canvas);
   return {
     status: 'success',
     requestId: request.requestId,
@@ -90,6 +94,15 @@ export async function renderSlideRasterToPng(
     heightPx: canvas.height,
     bytes,
   };
+}
+
+/** getImageData 给的是非预乘 RGBA，与合同一致；复制成普通 Uint8Array 才能经 IPC 结构化克隆。 */
+function readCanvasPixels(canvas: HTMLCanvasElement): Uint8Array {
+  const context = canvas.getContext('2d');
+  if (!context) {
+    throw new SlideRasterizationError('slides.raster.encode_failed', 'Canvas 2D context is unavailable');
+  }
+  return new Uint8Array(context.getImageData(0, 0, canvas.width, canvas.height).data);
 }
 
 const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';

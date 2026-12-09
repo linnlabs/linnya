@@ -40,7 +40,7 @@ execution-scoped bridge 寻址 enabled `pluginCli` contribution。`slidesPluginC
 render-model、inspection、quality 与 screenshot 编排。它不为缺失的元素级 source span 启动 sandbox/codegen；
 此时只关闭源码点选编辑能力，页级 `deck.js` 定位仍由轻量 JS AST 索引产生。
 
-standalone CLI 注册 `slides-raster` 时必须相对自身 `dist/cli/slides-cli.cjs` 计算 Slides artifact root，再从同一根加载 `dist/backend/raster-worker-preload.cjs` 与 `dist/raster-worker/worker.html`。禁止读取 cwd、用户 active root 或 `extraResources` 作为候选；Agent bridge 继续复用当前 App 已注册的 worker，不新增第二套定位规则。
+standalone CLI 在 `render` 和 `inspect` 时注册 `slides-raster`：render 出图，inspect 给照片、图表上的文字画底图判对比度。登记不启动窗口，第一次调用才启动，没有照片的 inspect 不多花时间；底图跳过等运行诊断与 raster 诊断一样写成 stderr 上的 JSON 行，不引入 workspace runtime 的 Logger。注册时必须相对自身 `dist/cli/slides-cli.cjs` 计算 Slides artifact root，再从同一根加载 `dist/backend/raster-worker-preload.cjs` 与 `dist/raster-worker/worker.html`。禁止读取 cwd、用户 active root 或 `extraResources` 作为候选；Agent bridge 继续复用当前 App 已注册的 worker，不新增第二套定位规则。
 
 CLI 的生产值依赖必须从所属 shared 模块的窄入口导入，不能从 `@plugin/slides/shared` 总 barrel 取值；类型导入不受此限制。否则新增与 inspect/render 无关的 authoring runtime 时，会被总 barrel 意外带入 standalone bundle，破坏 CLI 只读边界和体积门禁。
 跨包 schema 同样必须使用 `@app/schemas/*` 的公开窄入口；CLI 的构建图会拒绝根 schema barrel，避免仅因

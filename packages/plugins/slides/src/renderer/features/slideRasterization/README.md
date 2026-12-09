@@ -12,7 +12,7 @@ renderer 内 thumbnail raster 与主舞台共用图片、图表注册表，避�
 离屏 Konva 只能从 `functions/konvaRasterPrimitives.ts` 装配 Stage、Layer、Group 和实际使用的 shapes；禁止恢复
 `import Konva from 'konva'` 根入口，否则会把未使用的 shapes、filters 与 Transformer 带入 worker。
 
-`worker/workerEntry.ts` 是同一 raster core 的隔离宿主入口。它先用当前 Paint 真实完成 linear gradient slide 的 Konva 渲染和 PNG 编码，再发送 ready；每次请求先由 `assertSelfContainedRasterRequest()` 拒绝未物化图片，再调用 `renderSlideRasterToPng()`。worker HTML 使用 `default-src 'none'` CSP，preload 只暴露协议 bridge，不暴露 Node 或文件系统能力。
+`worker/workerEntry.ts` 是同一 raster core 的隔离宿主入口。它先用当前 Paint 真实完成 linear gradient slide 的 Konva 渲染和 PNG 编码，再发送 ready；每次请求先由 `assertSelfContainedRasterRequest()` 拒绝未物化图片，再调用 `renderSlideRasterResult()`：PNG 请求编码成文件，`rgba` 请求直接交出 canvas 的非预乘像素，供 backend inspect 读取字下底色。worker HTML 使用 `default-src 'none'` CSP，preload 只暴露协议 bridge，不暴露 Node 或文件系统能力。
 
 PNG 编码用同步的 `canvas.toDataURL`。Chromium 的 `toBlob` / `convertToBlob` 在窗口主线程上要等页面空闲才开始编码，最多等 1 秒，开始后最多再等 5.7 秒，hidden worker 窗口多数时候等不到空闲，所以不能改回异步写法。专用 Web Worker 线程里的 `convertToBlob` 直接编码，没有这个等待。
 

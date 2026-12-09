@@ -25,6 +25,7 @@ import {
   PresentationInspectionRuntime,
   buildSourceLocationMap,
 } from '../../presentationInspection';
+import { PresentationPageRasterizationRuntime } from '../../presentationPageRasterization';
 import {
   PresentationScreenshotRuntime,
   type PresentationScreenshotRequest,
@@ -37,13 +38,23 @@ import {
   type StandalonePresentationSnapshot,
 } from '../infrastructure/StandalonePresentationSnapshotReader';
 
+/**
+ * 独立 CLI 的运行诊断出口：stdout 只留命令结果，诊断由 electronMain 写成 stderr 上的 JSON 行。
+ * 不用 workspaceRuntime 的 Logger：那会把完整 workspace runtime 卷进 CLI 制品（见 verify-cli-bundle）。
+ */
+export type StandaloneSlidesCliDiagnosticReporter = (event: string, details: Readonly<Record<string, unknown>>) => void;
+
 export class StandaloneSlidesCliExecutionRuntime implements SlidesCliExecutionPort {
   private readonly snapshotReader: StandalonePresentationSnapshotReader;
   private readonly renderModelBuilder: GeneratedPresentationRenderModelBuilder;
   private readonly spatialAnalyzer = new SpatialAnalyzer();
   private readonly screenshotRuntime: PresentationScreenshotRuntime;
+  private readonly textBackdropRasterization = new PresentationPageRasterizationRuntime();
 
-  constructor(db: Database) {
+  constructor(
+    db: Database,
+    private readonly reportDiagnostic: StandaloneSlidesCliDiagnosticReporter,
+  ) {
     this.snapshotReader = new StandalonePresentationSnapshotReader(db);
     this.renderModelBuilder = new GeneratedPresentationRenderModelBuilder(
       createReadOnlyPresentationImageSourceResolver({
@@ -84,6 +95,10 @@ export class StandaloneSlidesCliExecutionRuntime implements SlidesCliExecutionPo
     const snapshot = await this.requireSnapshot(request.presentationId, 'inspect');
     const renderModel = await this.buildRenderModel(snapshot);
     const inspectionRuntime = new PresentationInspectionRuntime({
+      textBackdrops: {
+        renderPagePixels: pixelsRequest => this.textBackdropRasterization.renderPixels(pixelsRequest),
+        reportSkipped: event => this.reportDiagnostic('slides.inspect.text_backdrop_skipped', { ...event }),
+      },
       loadSnapshot: async () => ({
         versionId: snapshot.document.currentRevisionId,
         manualEditWarnings: snapshot.document.deckSpec.manualEditWarnings,
@@ -116,6 +131,7 @@ export class StandaloneSlidesCliExecutionRuntime implements SlidesCliExecutionPo
             ...(options.fontTarget ? { fontTarget: options.fontTarget } : {}),
             ...(options.direction ? { direction: options.direction } : {}),
             ...(options.readingMode ? { readingMode: options.readingMode } : {}),
+            textBackdrops: options.textBackdrops,
             spatialAnalyzer: {
               analyzeSpatial: async ({ slideNodes }) =>
                 this.spatialAnalyzer.analyze([...slideNodes]),

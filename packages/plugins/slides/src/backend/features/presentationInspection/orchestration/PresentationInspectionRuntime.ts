@@ -1,5 +1,4 @@
 import {
-  type PresentationInspectionFeedbackOptions,
   type PresentationInspectionRequest,
   type PresentationInspectionSnapshot,
   type PresentationRenderModel,
@@ -8,10 +7,12 @@ import {
 import { collectEditableTargetsBySlide } from '@plugin/slides/shared/renderModel/editableTargets';
 import type {
   DiagnosticToolFeedbackPayload,
+  PresentationInspectionBuildOptions,
   PresentationInspectionResult,
 } from '../definitions/presentationInspection';
 import { resolvePresentationInspectionSelection } from '../functions/resolvePresentationInspectionSelection';
 import { countSourceSpanUses } from '../functions/countSourceSpanUses';
+import { renderTextBackdrops, type TextBackdropRenderingDeps } from './renderTextBackdrops';
 
 export interface PresentationInspectionRuntimeDeps {
   readonly loadSnapshot: (
@@ -25,8 +26,10 @@ export interface PresentationInspectionRuntimeDeps {
     versionId: string,
     renderModel: PresentationRenderModel,
     editableTargetsBySlide: ReturnType<typeof collectEditableTargetsBySlide>,
-    options: PresentationInspectionFeedbackOptions,
+    options: PresentationInspectionBuildOptions,
   ) => Promise<DiagnosticToolFeedbackPayload>;
+  /** 照片、图表上的文字要读渲染出的底图才能判对比度。 */
+  readonly textBackdrops: TextBackdropRenderingDeps;
 }
 
 /**
@@ -53,6 +56,7 @@ export class PresentationInspectionRuntime {
       request.maxSlides,
     );
     const sourceLocations = await this.deps.loadSourceLocations(selected.renderModel);
+    const textBackdrops = await renderTextBackdrops(selected.renderModel, this.deps.textBackdrops);
     const feedback = await this.deps.buildFeedback(
       request.presentationId,
       snapshot.versionId,
@@ -61,6 +65,7 @@ export class PresentationInspectionRuntime {
       {
         includeHeuristics: request.includeHeuristics,
         sourceSpanUseCounts,
+        textBackdrops,
         ...(request.focus && request.focus.length > 0 ? { focus: request.focus } : {}),
         ...(sourceLocations ? { sourceLocations } : {}),
         ...(snapshot.fontTarget ? { fontTarget: snapshot.fontTarget } : {}),

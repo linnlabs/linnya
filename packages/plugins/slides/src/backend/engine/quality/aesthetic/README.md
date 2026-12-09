@@ -14,6 +14,7 @@ quality/aesthetic/
 ├── elementUtils.ts             ← abbreviateLabel / clusterByGranularity / r3
 ├── colorSampling.ts            ← samplePageChromaticColors / pickPrimaryHue
 ├── textBackdrop.ts             ← 文字底下实际颜色的逐点取样（供对比度规则）
+├── textContrast.ts             ← 对比度规则与底图渲染规划
 ├── chartReadability.ts         ← 图表身份与标签容量规则（纯函数）
 ├── lintRules.ts                ← 通用 lint 规则（纯函数）
 ├── directionRules.ts           ← theme.direction 贯彻检查（背景 / 字体 / 颜色）
@@ -29,7 +30,8 @@ quality/aesthetic/
 | `thresholds.ts` | 所有 lint 用到的阈值常量（带单位 + 经验来源 + 调高/调低影响注释） | 任何函数 / 类 |
 | `elementUtils.ts` | 与"元素几何 / 文本"相关的纯工具：`abbreviateLabel` / `clusterByGranularity` / `r3` | 任何 lint code 判定逻辑 |
 | `colorSampling.ts` | 把 slide 元素采样成 `ChromaticSample[]` + 提取主色 hue | lint issue 生成 |
-| `textBackdrop.ts` | 沿最终字行取样，按绘制顺序叠出文字底下的颜色，并给出最上层形状 | 阈值判定、猜照片或图表的像素 |
+| `textBackdrop.ts` | 沿最终字行取样：能算的按绘制顺序叠色；落在照片、图表上的点标为“要读底图”，交来底图时在字形带上求平均色；并给出最上层的层 | 阈值判定、猜照片或图表的像素 |
+| `textContrast.ts` | `lintTextContrast` 判定对比度并组 evidence；`planTextBackdropRenders` 列出哪些文字要画底图、哪些共用一张 | 调渲染、I/O |
 | `chartReadability.ts` | 从最终图例、轴和标签事实判断身份缺失与明显容量不足 | 标题语义猜测、完整 series data、I/O |
 | `directionRules.ts` | 生成稿声明 `theme.direction` 时，对照整页底色、字体与彩色是否还在声明里；`AestheticLintOptions.direction` 为空时不运行 | 评价方向本身、读取方向池 |
 | `lintRules.ts` | 通用规则纯函数：`(slideNumber, [slideSize], elements) → AestheticLintIssue[]`，或 deck-level `(info / aggregated) → ...` | 跨规则状态共享、I/O |
@@ -51,7 +53,7 @@ quality/aesthetic/
 - **不生成综合分**：不同规则维度不可加权成可靠的设计质量结论；消费者读取具体 code、evidence 与 metrics。
 - **不重新解析字体**：run 级字体规则只读取上游平台字体服务写入的 requested/resolved family、script、resolution 与真实 face 样式。Latin/CJK 分开统计；family substitution、unresolved 与 style substitution 分开提示；缺少正式解析事实时宁可跳过，不用元素级回退字符串猜。
 - **图表标签容量使用旋转事实**：`renderModelToLintInfo` 把最终类目轴角度投影到窄 `chartInfo`，未声明时为 0 度。`chartReadability` 按相邻旋转文字矩形沿类目轴的分离距离估计间距，横轴与竖轴共用规则；不能把旋转后的外接框重叠等同于文字相交。类目轴 finding 保留角度证据，外置数据标签合同不变。字号宽度和绘图区跨度仍是估算，因此保持 medium confidence 和现有容量余量，不把未命中视为完整标签或 Office 像素验收。
-- **对比度只判形状上的字**：`lintTextContrast` 按 `textBackdrop` 逐点取样，页面底只在半透明形状下面参与叠色（取 `SlideInfo.backgroundPaint`，背景是图片或未提供时该点不判）；一个点都没压在形状上的文字不判，范围与早先“包含文字的形状”规则一致。照片等像素未知的层不猜颜色。
+- **对比度只判压在东西上的字**：`lintTextContrast` 按 `textBackdrop` 逐点取样，页面底只在半透明形状下面参与叠色（取 `SlideInfo.backgroundPaint`）；一个点都没压在形状、图片或背景图上的文字不判，范围与早先“包含文字的形状”规则一致。照片、图表等像素未知的层不猜颜色：inspection 按 `planTextBackdropRenders` 画出文字下方各层的底图，经 `AestheticLintOptions.textBackdrops` 交进来再读像素；没交底图（规划之外的调用方、资源读不到、宿主不能渲染）时这些点不判。组合里的文字不规划底图：组内层序与页面顶层不在同一坐标系。
 
 旋转容量回归见 [`chart-label-capacity.test.ts`](../../../__tests__/chart-label-capacity.test.ts)：覆盖 generated mapper → lint → strict finding，以及无 I/O 的 ECharts SVG 标签输出。
 

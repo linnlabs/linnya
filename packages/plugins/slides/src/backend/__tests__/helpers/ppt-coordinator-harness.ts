@@ -86,6 +86,10 @@ export function createAgentPathCoordinator(db: Database.Database, placeholderIma
         return { pngBytes: ONE_BY_ONE_PNG, widthPx: 1, heightPx: 1 };
       },
     },
+    // 测试进程没有 Chromium，和无头 CLI 一样：照片、图表上的字不画底图、不判对比度。
+    async renderTextBackdropPixels() {
+      throw Object.assign(new Error('Chromium hidden workers require Linnya Desktop.'), { code: 'hidden_worker_unavailable' });
+    },
     // 真实 Brush 在 Renderer 的 WebGL Worker 里画，测试进程里没有：生成一张同像素尺寸的背景色 PNG，
     // 接管、binding 和清晰度检查照常按真实尺寸走。
     brushArtworkGenerator: {
