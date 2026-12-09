@@ -250,13 +250,17 @@
   );
 }
 
+.base-grid__cell[data-selected='true'],
+.base-grid__cell[data-fill-preview='true'] {
+  overflow: visible;
+}
+
 .base-grid__cell[data-active='true'] {
   z-index: 1;
 }
 
 .base-grid__cell[data-fill-handle-cell='true'] {
   z-index: 2;
-  overflow: visible;
 }
 
 .base-grid__cell--frozen-left[data-active='true'],
@@ -264,7 +268,7 @@
   z-index: 3;
 }
 
-/* 选区外框：单格与多格选区共用 2px 整数像素强调色实线与直角，避免 1.5px 亚像素发虚。 */
+/* 选区外框：单格与多格选区共用 2px 整数像素强调色实线与直角，右/下边覆盖网格线，多格拼接无断缝。 */
 .base-grid__cell:not(.base-grid__cell--editing):is(
     [data-sel-top='true'],
     [data-sel-right='true'],
@@ -273,7 +277,10 @@
   )::before {
   content: '';
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: calc(-1 * var(--border-width-hairline));
+  bottom: calc(-1 * var(--border-width-hairline));
+  left: 0;
   z-index: 2;
   box-sizing: border-box;
   border: 0 solid var(--color-accent);
@@ -305,7 +312,10 @@
   )::before {
   content: '';
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: calc(-1 * var(--border-width-hairline));
+  bottom: calc(-1 * var(--border-width-hairline));
+  left: 0;
   z-index: 2;
   box-sizing: border-box;
   border: 0 dashed var(--color-accent);
