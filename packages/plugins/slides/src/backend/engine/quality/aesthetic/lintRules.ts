@@ -1,3 +1,4 @@
+import { toHex } from '@linnya/color-core';
 import { hueName } from '@linnya/color-core/palette';
 import { hasDecorativeRole, isChromeTextRole } from '../SpatialSemantics';
 /**
@@ -21,6 +22,7 @@ import {
   type PresentationInfo,
   type SlideElementInfo,
   type SlideElementTextRunInfo,
+  type SlideInfo,
   type TextFontScript,
 } from '@plugin/slides/shared';
 import {
@@ -29,7 +31,8 @@ import {
   parseHex,
   wcagContrastRatio,
 } from '../colorUtils.js';
-import { clusterByGranularity, findContainingShape } from './elementUtils.js';
+import { clusterByGranularity } from './elementUtils.js';
+import { sampleTextBackdrop } from './textBackdrop.js';
 import { buildDiagnosticNodeRef } from '../functions/buildDiagnosticNodeRef.js';
 import type { ChromaticSample } from './colorSampling.js';
 import { resolveReadingModeFontFloor, type ReadingMode } from '@plugin/slides/shared/readingMode';
@@ -1116,11 +1119,15 @@ export function lintPrimaryHueDrift(
 }
 
 // ─── P1 Tier-1: Text Contrast (Rule 10) ────────────────────────────────────
+type PositionedSlideElement = SlideElementInfo & { position: NonNullable<SlideElementInfo['position']> };
+
 /**
- * 文本元素与其底层填充 WCAG 对比度 < 3.0 → warning。
+ * 文字与它底下实际颜色的 WCAG 对比度 < 3.0 → warning。
  *
- * 底层填充推断：找 bbox 完全包含该文本框、且面积最小的 shape（视为最贴近的容器），
- * 取其 `fill`。找不到则跳过——避免误用全局背景色（lint 不持有页面背景）。
+ * 底色沿最终字行取样（见 textBackdrop）：每点按绘制顺序找垫在字下的层，认得渐变、圆和多边形、
+ * 半透明叠层与页面底。早先按“包住文字框的最小纯色形状”找底色，渐变形状和比文字框小的圆形编号
+ * 都会被跳过，落到下层白卡上误报 1:1。照片等像素未知的点不判；文字整段都不在形状上也不判。
+ * 报告取对比度最差的一点，并给出有几个点低于阈值，便于区分“整段看不清”和“擦边一小段”。
  *
  * 为什么不分大小字体阈值？
  * - 当前 `textStyle.fontSize` 仅是首 run 字号，无法确切判断"主体字号"。
@@ -1130,27 +1137,31 @@ export function lintPrimaryHueDrift(
  */
 export function lintTextContrast(
   slideNumber: number,
+  slide: Pick<SlideInfo, 'backgroundPaint' | 'backgroundImage'>,
+  slideSize: { width: number; height: number },
   elements: SlideElementInfo[],
 ): AestheticLintIssue[] {
   const issues: AestheticLintIssue[] = [];
-  const shapes = elements.filter(
-    (e) => e.type === 'shape' && e.fill && e.position,
-  );
-  for (const text of elements) {
+  // 没有 zIndex 的导入元素按出现顺序绘制。
+  const ordered = elements
+    .map((element, index) => ({ element, order: element.zIndex ?? index }))
+    .filter((entry): entry is { element: PositionedSlideElement; order: number } => entry.element.position != null);
+  for (const { element: text, order: textOrder } of ordered) {
     // 淡化水印、压暗的巨型序号本来就不追求可读对比度。
     if (text.type !== 'text' || hasDecorativeRole(text.semanticRole)) continue;
-    if (!text.position || !text.textColor) continue;
-
+    if (!text.textColor) continue;
     const textRgb = parseHex(text.textColor);
     if (!textRgb) continue;
 
-    const container = findContainingShape(text, shapes);
-    if (!container || !container.fill) continue;
-    const bgRgb = parseHex(container.fill);
-    if (!bgRgb) continue;
-
-    const ratio = wcagContrastRatio(textRgb, bgRgb);
-    if (ratio >= TEXT_CONTRAST_MIN_RATIO) continue;
+    const layersBelow = ordered
+      .filter(({ order }) => order < textOrder)
+      .sort((left, right) => right.order - left.order)
+      .map(({ element }) => element);
+    const { sampleCount, samples } = sampleTextBackdrop(text, layersBelow, slide, slideSize);
+    const rated = samples.map((sample) => ({ sample, ratio: wcagContrastRatio(textRgb, sample.color) }));
+    const below = rated.filter(({ ratio }) => ratio < TEXT_CONTRAST_MIN_RATIO);
+    if (below.length === 0) continue;
+    const worst = below.reduce((left, right) => (right.ratio < left.ratio ? right : left));
 
     issues.push({
       code: 'text_contrast_low',
@@ -1160,12 +1171,14 @@ export function lintTextContrast(
       evidence: {
         kind: 'color_contrast',
         textNode: buildDiagnosticNodeRef(text),
-        containerNode: buildDiagnosticNodeRef(container),
+        containerNode: buildDiagnosticNodeRef(worst.sample.topShape),
         textColor: text.textColor,
-        backgroundColor: container.fill,
-        contrastRatio: ratio,
+        backgroundColor: toHex([worst.sample.color.r, worst.sample.color.g, worst.sample.color.b]).toUpperCase(),
+        contrastRatio: worst.ratio,
         thresholdRatio: TEXT_CONTRAST_MIN_RATIO,
-        containerInference: 'smallest_containing_shape',
+        containerInference: 'topmost_shape_under_text',
+        sampleCount,
+        belowThresholdSampleCount: below.length,
       },
     });
   }

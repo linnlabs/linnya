@@ -25,6 +25,7 @@ import type { QualityDiagnosticDraft } from './definitions';
 import { buildDiagnosticNodeRef } from './functions/buildDiagnosticNodeRef';
 import { buildFinalTextLineOccupancies } from './functions/buildTextLineOccupancy';
 import { lintGeneratedLayoutConstraints } from './generatedLayoutConstraints';
+import { lintTextContainerOverflow } from './textContainerOverflow';
 
 export type LayoutLintCode =
   | 'out_of_bounds'
@@ -36,7 +37,8 @@ export type LayoutLintCode =
   | 'text_single_glyph_last_line'
   | 'zero_sized_renderable'
   | 'layout_constraint_compressed'
-  | 'descendant_outside_computed_parent';
+  | 'descendant_outside_computed_parent'
+  | 'text_outside_container';
 
 export type LayoutLintIssue = Extract<QualityDiagnosticDraft, { code: LayoutLintCode }>;
 
@@ -127,6 +129,7 @@ export class LayoutLint {
         elements.filter((element) => element.type === 'table' && element.tableInfo != null),
       ));
       issues.push(...this.lintTextDecorationCollisions(slide.number, elements));
+      issues.push(...lintTextContainerOverflow(slide.number, info.slideSize, elements));
 
       issues.push(...this.lintOverlaps(slide.number, elements));
       issues.push(...this.lintOriginStacking(slide.number, elements));

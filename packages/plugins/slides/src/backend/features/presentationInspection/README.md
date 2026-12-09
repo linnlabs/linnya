@@ -47,7 +47,7 @@ observation 对节点与源码建立本地 handle，同一源码控制点只声�
 
 图表检查也遵守同一合同：`chart_identity_missing` 与 `chart_label_capacity_exceeded` 只投影图表节点、类别/系列数量、可见标签通道和容量比，不输出 series values。它们属于 P1，Agent 应先看 render 再调整图例、标签、尺寸或字号；inspection 不根据标题猜图表是否构成真正的价值桥、瀑布或其他业务语义。
 
-文本检查同样只消费 backend finalized layout。`text_single_glyph_last_line` 只在非显式换行的段落被自动断行、且末行只剩一个字素时产生 P1；`text_decoration_collision` 只在细装饰 Shape 穿过最终文字行的真实占位区域时产生，不拿整个文本框冒充文字区域。表格通过 `cell=rows[row][column]` 定位到源码数组。inspection 不重测字宽，不把规则升级成溢出，也不修改原文。
+文本检查同样只消费 backend finalized layout。`text_single_glyph_last_line` 只在非显式换行的段落被自动断行、且末行只剩一个字素时产生 P1；`text_decoration_collision` 只在细装饰 Shape 穿过最终文字行的真实占位区域时产生，不拿整个文本框冒充文字区域。表格通过 `cell=rows[row][column]` 定位到源码数组。`text_outside_container` 是 P1：最终字行越出垫在下面的卡片或胶囊，投影给出越出的边、最大越出量和越出行数（`lines=越出/总行`）；容器是并列形状推断出来的，先看 render 再改。`text_contrast_low` 的投影带 `below=低于阈值的取样点/总取样点`，区分整段看不清与擦边一小段。inspection 不重测字宽，不把规则升级成溢出，也不修改原文。
 
 最终文本布局的 finding 还投影 `advance=harfbuzz/pretext/heuristic`，便于识别测量来源。`text_overflow_risk` 的置信度由 quality 按该来源决定：真实字体测量为 P0，启发式为 P1；Agent 与 CLI 共用这一分级，不能仅因 `basis=finalized` 就提升置信度。只有旧 imported 盒估算的 finding 不提供 advance 来源。
 

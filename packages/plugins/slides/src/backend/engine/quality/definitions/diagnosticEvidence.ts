@@ -80,6 +80,29 @@ export const ParentOverflowEvidenceSchema = z.object({
   clipSemantics: z.enum(['visible', 'hidden']),
 }).strict();
 
+/**
+ * 文字的实际字行越出了垫在它下面的卡片、胶囊等形状。两者是并列节点，没有父子约束，
+ * 容器由“文字锚点落在形状里、且形状横向容得下文字内容区”推断，所以只作复核依据。
+ */
+export const ContainerOverflowEvidenceSchema = z.object({
+  kind: z.literal('container_overflow'),
+  textNode: DiagnosticNodeRefSchema,
+  containerNode: DiagnosticNodeRefSchema,
+  containerInference: z.literal('anchor_inside_backdrop_shape'),
+  overflowSides: z.array(DiagnosticSideSchema).min(1),
+  maxOverflowInches: z.number().finite().positive(),
+  actualLineCount: z.number().int().positive(),
+  overflowLineCount: z.number().int().positive(),
+}).strict().superRefine((evidence, context) => {
+  if (evidence.overflowLineCount > evidence.actualLineCount) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['overflowLineCount'],
+      message: 'overflowLineCount cannot exceed actualLineCount',
+    });
+  }
+});
+
 export const TextLayoutEvidenceSchema = z.object({
   kind: z.literal('text_layout'),
   issue: z.enum(['overflow', 'short_numeric_wrap', 'single_glyph_last_line']),
@@ -215,8 +238,19 @@ export const ColorContrastEvidenceSchema = z.object({
   backgroundColor: z.string().trim().min(1),
   contrastRatio: z.number().finite().nonnegative(),
   thresholdRatio: z.number().finite().positive(),
-  containerInference: z.literal('smallest_containing_shape'),
-}).strict();
+  // 沿最终字行取样，每点按绘制顺序叠出文字下方的颜色；containerNode 与颜色取自对比度最差的那一点。
+  containerInference: z.literal('topmost_shape_under_text'),
+  sampleCount: z.number().int().positive(),
+  belowThresholdSampleCount: z.number().int().positive(),
+}).strict().superRefine((evidence, context) => {
+  if (evidence.belowThresholdSampleCount > evidence.sampleCount) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['belowThresholdSampleCount'],
+      message: 'belowThresholdSampleCount cannot exceed sampleCount',
+    });
+  }
+});
 
 export const ImageAspectEvidenceSchema = z.object({
   kind: z.literal('image_aspect'),
@@ -323,6 +357,7 @@ export const DIAGNOSTIC_EVIDENCE_SCHEMAS = {
   origin_stacking: OriginStackingEvidenceSchema,
   constraint_delta: ConstraintDeltaEvidenceSchema,
   parent_overflow: ParentOverflowEvidenceSchema,
+  container_overflow: ContainerOverflowEvidenceSchema,
   text_layout: TextLayoutEvidenceSchema,
   scalar_metric: ScalarMetricSchema,
   visual_anchor: VisualAnchorEvidenceSchema,

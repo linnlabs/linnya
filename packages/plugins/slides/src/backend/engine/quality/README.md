@@ -13,6 +13,7 @@ quality/
 ├── README.md                    # 本说明
 ├── definitions/                 # DiagnosticFinding、evidence 与 code registry
 ├── LayoutLint.ts                # 出页、重叠、文本溢出等布局风险检查
+├── textContainerOverflow.ts     # 文字越出垫在下面的卡片或胶囊
 ├── AestheticLint.ts             # 审美规则编排与 aesthetic 子模块 re-export
 ├── HeuristicLint.ts             # probable-title、data-page-source 等启发式检查
 ├── SpatialAnalyzer.ts           # 元素空间关系分析
@@ -99,6 +100,8 @@ PresentationRenderModel
 - 新空间关系语义优先放 `SpatialSemantics.ts`，避免多个 lint 规则各自判断 overlap 是否合理。当前分类会综合 containment、显式组件 parent、线—节点邻接、z-order、opacity、semanticRole 和面积比例；调用方必须传递已有事实，不能退化为只传 kind/box。只有非 slide 的共同 parent 且至少一方为 Shape 时才表示组件装饰关系；另一个明确例外是较低 z-order 的 Shape 完整承载 Chart，此时 Shape 是图表面板。反向层叠、部分覆盖、同页普通顶层元素和组件内的 text-text 重叠都不能因此互相豁免。
 - Frame 编译后会扁平化。lint 与 inspect 都从 `authoringAncestorRefs` 派生最近的 `authoringFrameId`，独立于 render parent，空间分析保留 `svgGraphic` kind。Frame 背景与直属作者子节点按显式父子关系处理；同一可识别 Frame 中，较低层的 SVG 完整承载 Text 且两者都未旋转时归为承载关系。旋转后的轴对齐盒不能证明承载，因此不豁免。无 Frame、不同 Frame、反向层叠、部分覆盖及 text-text 仍接受原有重叠检查，不能仅凭几何相交认定是标签。
 - `origin_stacking` 只聚合同锚点且无法由上述语义解释的独立内容；Group 与显式背景/装饰不参与。Shape path 的外盒可以是共用 viewBox，不能把已声明的装饰路径当成定位失败。细盒的装饰推断仅适用于 Shape，不能豁免小字号文字或窄表格。两个 Text 共用锚点不等于父子容器。
+- `text_outside_container`（medium，派生 P1）：卡片、胶囊和上面的文字通常是并列的形状与文本框，文本框按内容自动长高，Frame 父框检查与 `text_overflow_risk` 都看不到“胶囊里折成两行”“正文最后一行掉出卡片”。规则在 [`textContainerOverflow.ts`](./textContainerOverflow.ts)：绘制在文字下方、有可见填充、不是细线也不是整页底的形状里，横向容得下文字内容区、且文字排版锚点（顶对齐取内容顶、居中取中线、底对齐取内容底）落在其中的，取其中最上层的一个当容器（与对比度取底色同一口径：圆柱侧面压在底面椭圆上，字在侧面上）；最终字行越出它的边就报告。行堆叠方向先扣掉半个行距（行框厚度的 1/12，单倍行距下即 0.1em），越出不到这么多时字身还在形状里；另一方向只吸收 0.01 英寸浮点误差。文字所在 Frame 的背景归 `descendant_outside_computed_parent`，这里跳过。容器是推断出来的，所以只给 medium。
+- `text_contrast_low` 沿最终字行取样（每行 1/4、1/2、3/4 宽处，各取字形带的上中下三点），每点按绘制顺序找垫在字下的层并叠色：认得纯色与线性、径向渐变（含色标透明度）、半透明形状和纯色或渐变的页面底；圆、三角等按真实几何判断，不看外接框；细线、卡片边只擦过字形带时不算底。照片、图表、表格、SVG 的像素拿不到，落在它们上面的点不判；一个点都没压在形状上的文字也不判。报告对比度最差的一点及低于阈值的点数。渐变取色与预览同一套几何，见 `@plugin/slides/shared/visual/paint` 的 `resolveGradientPosition`。
 - 两段文字最终排版的字行相交（交叠超过行粗细四分之一）时，`element_overlap` 不受 35% 盒覆盖门槛限制；两段都是实色且字号相差不到 2.5 倍时为 high-confidence 撞字，淡字（不透明度 ≤ 0.5）或展示大字压正文仍是 medium 复核。
 - 其余 `element_overlap` 仍是 medium-confidence 盒相交复核事实；例如表格压住页脚可有真实交集，但仅凭盒与 z-order 不足以证明具体字形被不透明内容遮住。它不因人工在某张图上确认遮挡而统一升级 high-confidence；规则优先级与最终可读性不能互相替代。
 - 面积覆盖率等数学上有界的几何派生值必须在 `SpatialSemantics` 的生产端消除浮点越界，再进入 strict evidence schema；CLI 和 Agent 投影不得各自修正数值。

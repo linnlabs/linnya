@@ -360,7 +360,9 @@ function formatEvidence(
     case 'hue_drift':
       return `stddev=${formatNumber(evidence.circularStdDevDegrees)}deg threshold=${formatNumber(evidence.thresholdDegrees)}deg samples=${evidence.primaryHues.map((sample) => `${sample.slideNumber}:${sample.hueName}`).join(',')}`;
     case 'color_contrast':
-      return `text=${node(evidence.textNode)} container=${node(evidence.containerNode)} colors=${evidence.textColor}/${evidence.backgroundColor} ratio=${formatNumber(evidence.contrastRatio)} threshold=${formatNumber(evidence.thresholdRatio)}`;
+      return `text=${node(evidence.textNode)} container=${node(evidence.containerNode)} colors=${evidence.textColor}/${evidence.backgroundColor} ratio=${formatNumber(evidence.contrastRatio)} threshold=${formatNumber(evidence.thresholdRatio)} below=${evidence.belowThresholdSampleCount}/${evidence.sampleCount}`;
+    case 'container_overflow':
+      return `text=${node(evidence.textNode)} container=${node(evidence.containerNode)} sides=${evidence.overflowSides.join(',')} overflow=${formatNumber(evidence.maxOverflowInches)}in lines=${evidence.overflowLineCount}/${evidence.actualLineCount}`;
     case 'image_resolution':
       return `node=${node(evidence.node)} fit=${evidence.fitMode} visible=${evidence.visibleWidthPx}x${evidence.visibleHeightPx}px ppi=${evidence.effectivePpi}/${evidence.targetPpi} ratio=${formatRatio(evidence.ratio)} threshold=${formatRatio(evidence.thresholdRatio)}`;
     case 'image_aspect':
@@ -401,6 +403,7 @@ function collectEvidenceNodes(evidence: DiagnosticEvidence): DiagnosticNodeRef[]
     case 'visual_anchor':
       return [evidence.largestNode, ...(evidence.maxTextNode ? [evidence.maxTextNode] : [])];
     case 'color_contrast':
+    case 'container_overflow':
       return [evidence.textNode, evidence.containerNode];
     case 'margin_balance':
     case 'font_inventory':

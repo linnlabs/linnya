@@ -108,7 +108,7 @@ export class AestheticLint {
       /* P1 Tier-1：颜色 / fit 通道 */
       const sampled = samplePageChromaticColors(positioned);
       aesthetic.push(...lintPaletteDiversity(slide.number, sampled));
-      aesthetic.push(...lintTextContrast(slide.number, positioned));
+      aesthetic.push(...lintTextContrast(slide.number, slide, info.slideSize, positioned));
       aesthetic.push(...lintImageAspect(slide.number, positioned));
       aesthetic.push(...lintImageResolution(slide.number, info.slideSize, positioned));
       aesthetic.push(...lintChartReadability(slide.number, positioned));

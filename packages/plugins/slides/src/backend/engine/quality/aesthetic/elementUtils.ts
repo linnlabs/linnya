@@ -10,38 +10,6 @@
 import type { SlideElementInfo } from '@plugin/slides/shared';
 
 /**
- * 在 shapes 中找到 bbox 完全包含 text bbox 的最小 shape——视为最贴近的容器。
- * 完全包含定义：四边都不小于 text 边界（带 0.01" 容差）。
- *
- * 仅用于 text contrast 规则推断"文字踩在哪个 shape 上"；找不到时返回 null
- * 而不是 page background，避免 lint 误用全局背景色（lint 不持有页面背景）。
- */
-export function findContainingShape(
-  text: SlideElementInfo,
-  shapes: SlideElementInfo[],
-): SlideElementInfo | null {
-  if (!text.position) return null;
-  const tp = text.position;
-  const TOL = 0.01;
-  let best: SlideElementInfo | null = null;
-  let bestArea = Infinity;
-  for (const s of shapes) {
-    if (!s.position) continue;
-    const sp = s.position;
-    if (sp.x > tp.x + TOL) continue;
-    if (sp.y > tp.y + TOL) continue;
-    if (sp.x + sp.w + TOL < tp.x + tp.w) continue;
-    if (sp.y + sp.h + TOL < tp.y + tp.h) continue;
-    const area = sp.w * sp.h;
-    if (area < bestArea) {
-      bestArea = area;
-      best = s;
-    }
-  }
-  return best;
-}
-
-/**
  * 为 Lint 消息生成简短标识：优先用 element 名称，其次用首 12 字文本，最后用 type。
  * 用于错误消息里"某元素"的可读引用，调试 / 复现都用这个 label 锁定元素。
  */

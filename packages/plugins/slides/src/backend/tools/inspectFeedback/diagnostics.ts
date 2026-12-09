@@ -198,6 +198,7 @@ function normalizeEvidenceNodes(
           : {}),
       };
     case 'color_contrast':
+    case 'container_overflow':
       return {
         ...evidence,
         textNode: normalizeNode(evidence.textNode, context),
@@ -266,6 +267,7 @@ function collectEvidenceNodeIds(evidence: DiagnosticEvidence): string[] {
       ids = [evidence.largestNode.nodeId, ...(evidence.maxTextNode ? [evidence.maxTextNode.nodeId] : [])];
       break;
     case 'color_contrast':
+    case 'container_overflow':
       ids = [evidence.textNode.nodeId, evidence.containerNode.nodeId];
       break;
     case 'content_presence':
