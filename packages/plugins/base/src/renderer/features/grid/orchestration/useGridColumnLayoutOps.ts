@@ -55,9 +55,19 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
   const columnDrag = shallowRef<ColumnDragState | null>(null);
 
   let confirmedLayoutTarget: BaseViewLayoutTarget | null = options.source.value.layoutTarget ?? null;
+  let savedResize: BaseViewLayoutTarget | null = null;
+
+  function acceptSavedWidth(target: BaseViewLayoutTarget | undefined): void {
+    if (!savedResize || !target) return;
+    if (target.viewId === savedResize.viewId &&
+        target.expectedLayoutRevision < savedResize.expectedLayoutRevision) return;
+    savedResize = null;
+    columnWidthPreview.value = null;
+  }
 
   watch(options.source, nextSource => {
     confirmedLayoutTarget = nextSource.layoutTarget ?? null;
+    acceptSavedWidth(nextSource.layoutTarget);
   });
 
   function currentLayoutTarget(): BaseViewLayoutTarget {
@@ -89,7 +99,8 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
     unavailableKey:
       | 'base.grid.column.resizeUnavailable'
       | 'base.grid.column.reorderUnavailable'
-      | 'base.grid.column.hideUnavailable'
+      | 'base.grid.column.hideUnavailable',
+    onSaved?: (target: BaseViewLayoutTarget) => void
   ): Promise<boolean> {
     const translate = options.getTranslate();
     const saveViewColumns = options.source.value.operations?.saveViewColumns;
@@ -111,7 +122,11 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
         options.noticeMessage.value = resolveGridText(translate, receipt.message);
         return false;
       }
-      updateLayoutRevision(receipt.result.revision, receipt.result.viewId);
+      const activeView = options.source.value.layoutTarget?.viewId ?? null;
+      if (activeView === target.viewId || activeView === receipt.result.viewId) {
+        updateLayoutRevision(receipt.result.revision, receipt.result.viewId);
+      }
+      onSaved?.({ viewId: receipt.result.viewId, expectedLayoutRevision: receipt.result.revision });
       options.noticeMessage.value = null;
       return true;
     } catch (error) {
@@ -124,13 +139,17 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
     }
   }
 
-  async function commitColumnWidth(columnId: string, rawWidth: number): Promise<boolean> {
+  async function commitColumnWidth(
+    columnId: string,
+    rawWidth: number,
+    onSaved?: (target: BaseViewLayoutTarget) => void
+  ): Promise<boolean> {
     const width = clampColumnWidth(rawWidth);
     const nextVisible: BaseView['visibleColumns'] = options.resolvedColumns.value.map(col => ({
       columnId: col.id,
       width: col.id === columnId ? width : col.width,
     }));
-    return persistVisibleColumns(nextVisible, 'base.grid.column.resizeUnavailable');
+    return persistVisibleColumns(nextVisible, 'base.grid.column.resizeUnavailable', onSaved);
   }
 
   function onResizeMouseMove(event: MouseEvent): void {
@@ -151,14 +170,26 @@ export function useGridColumnLayoutOps(options: GridColumnLayoutOpsOptions) {
     const preview = columnWidthPreview.value;
     const active = resizeState;
     resizeState = null;
-    columnWidthPreview.value = null;
-    if (preview && active && preview.width !== active.startWidth) {
-      void commitColumnWidth(preview.columnId, preview.width);
+    if (!preview || !active || preview.width === active.startWidth) {
+      columnWidthPreview.value = null;
+      return;
     }
+    // 拖动预览留到包含新宽度的布局抵达，避免松手与持久化之间先回到旧宽度。
+    void commitColumnWidth(preview.columnId, preview.width, saved => {
+      if (columnWidthPreview.value !== preview) return;
+      savedResize = saved;
+      acceptSavedWidth(options.source.value.layoutTarget);
+    }).then(ok => {
+      if (!ok && columnWidthPreview.value === preview) {
+        savedResize = null;
+        columnWidthPreview.value = null;
+      }
+    });
   }
 
   function onColumnResizeMouseDown(columnId: string, currentWidth: number, event: MouseEvent): void {
     if (event.button !== 0) return;
+    savedResize = null;
     resizeState = { columnId, startX: event.clientX, startWidth: currentWidth };
     columnWidthPreview.value = { columnId, width: clampColumnWidth(currentWidth) };
     if (typeof window !== 'undefined') {
