@@ -2,7 +2,10 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { readFile, stat } from 'node:fs/promises';
 
-const MAX_STANDALONE_CLI_BYTES = Math.floor(1.9 * 1024 * 1024);
+// 体积上限只兜底“误把大依赖打进来”；真正挡住编辑运行时的是下面的 FORBIDDEN_INPUTS。
+// 1.95 MiB：inspect 要画照片下面的底图判文字对比度（像素渲染与取样约 10 KB），原 1.9 MiB 已贴线，
+// 放宽到能装下这项检查并留约 40 KB 余量。再超时先查是不是混进了不该有的依赖，别直接再调。
+const MAX_STANDALONE_CLI_BYTES = Math.floor(1.95 * 1024 * 1024);
 
 const REQUIRED_EXTERNAL_IMPORTS = ['fontkit'];
 
