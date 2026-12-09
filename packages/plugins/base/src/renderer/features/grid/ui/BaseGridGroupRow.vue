@@ -87,8 +87,6 @@ const groupChoiceDisplay = computed(() =>
     }"
     @click="emit('toggle', section.keyId)"
   >
-    <!-- 组头也从行首留白槽之后开始：槽里不铺组头底色、不画分隔线，与数据行对齐。 -->
-    <span class="base-grid__row-gutter" aria-hidden="true" />
     <div class="base-grid__group-sticky" role="gridcell" aria-colindex="1">
       <IconButton
         size="xs"

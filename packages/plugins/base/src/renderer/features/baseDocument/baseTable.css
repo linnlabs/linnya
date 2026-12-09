@@ -15,7 +15,13 @@
   pointer-events: none;
 }
 
+/*
+ * 表格铺满编辑区左右，表头、格线与底部统计都贴边；浮在表格上下的 chrome（视图页签、工具条卡片、
+ * Agent 审阅条、底部统计文字）统一离边这一个距离，只在这里定义。页签、工具条、网格与审阅各 feature 只读这个变量。
+ */
 .base-document {
+  --base-document-chrome-inset: var(--space-3);
+
   position: relative;
   display: flex;
   flex-direction: column;

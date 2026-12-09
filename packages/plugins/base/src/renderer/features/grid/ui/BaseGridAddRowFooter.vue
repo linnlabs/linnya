@@ -32,7 +32,6 @@ function onKeydown(event: KeyboardEvent): void {
     @keydown="onKeydown"
     @click="emit('addRow')"
   >
-    <span class="base-grid__row-gutter" aria-hidden="true" />
     <span class="base-grid__add-row-label" data-grid-add-row-label="true">
       <AddIcon class="base-grid__add-row-icon" aria-hidden="true" />
       <span>{{ label }}</span>

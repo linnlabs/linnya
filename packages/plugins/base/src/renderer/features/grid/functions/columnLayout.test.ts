@@ -22,7 +22,7 @@ function makeColumns(count: number): BaseGridColumn[] {
 
 describe('columnLayout', () => {
   it('row-number column keeps its narrowest width up to 4-digit row numbers and widens one step per extra digit', () => {
-    // 空表、个位数到 9999 条记录：留白槽 + 最窄行号区，列宽不随记录数跨过 10、100、1000 来回跳。
+    // 空表、个位数到 9999 条记录：保持最窄宽度，列宽不随记录数跨过 10、100、1000 来回跳。
     expect(resolveRowNumberColumnWidth(0)).toBe(BASE_GRID_ROW_NUMBER_COLUMN_WIDTH);
     expect(resolveRowNumberColumnWidth(7)).toBe(BASE_GRID_ROW_NUMBER_COLUMN_WIDTH);
     expect(resolveRowNumberColumnWidth(9_999)).toBe(BASE_GRID_ROW_NUMBER_COLUMN_WIDTH);

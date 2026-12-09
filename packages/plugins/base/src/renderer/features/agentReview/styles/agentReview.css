@@ -12,8 +12,11 @@
   max-block-size: calc(100% - 2 * var(--space-5));
 }
 
+/* 表格里的审阅条与工具条卡片、底部统计文字同距离边（见 .base-document 的 chrome 内缩）。 */
 .base-agent-review--grid {
+  inset-inline-start: var(--base-document-chrome-inset);
   inset-block-end: var(--space-2);
+  max-inline-size: calc(100% - 2 * var(--base-document-chrome-inset));
   max-block-size: none;
 }
 

@@ -2,33 +2,27 @@ import { clamp } from '@linnya/foundation';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 
 /**
- * 行首留白槽宽。拖动手柄放在这里，像编辑器块手柄一样位于内容外侧：槽里不画格线、不铺悬停/选中底色，
- * 但它属于行号固定格本身（实心底色），横向滚动时下面的列文字不会从槽里透出来。
+ * 行号固定格最窄宽度：放得下 4 位题注字号行号，以及居中的 14px 勾选框与叠在左侧的拖动手柄
+ * （手柄底色块 12px + 左右各约 3px 间距，不推开数字与勾选框）。
  */
-export const BASE_GRID_ROW_GUTTER_WIDTH = 20;
-/** 行号区（槽右侧、数字与勾选框居中的那一段）最窄宽度：放得下 4 位行号和 16px 勾选框。 */
-export const BASE_GRID_ROW_NUMBER_MIN_WIDTH = 36;
+const ROW_NUMBER_MIN_WIDTH = 52;
 /** 最窄宽度能放下的行号位数；超出后每多一位加宽一档。 */
 const ROW_NUMBER_MIN_WIDTH_DIGITS = 4;
-/** 每多一位行号加宽的像素：脚注字号等宽数字约 7px，取 8px 让两侧留白不随位数变窄。 */
+/** 每多一位行号加宽的像素：题注字号等宽数字约 6.5px，取 8px 让左侧手柄与数字的间距不随位数变窄。 */
 const ROW_NUMBER_EXTRA_DIGIT_WIDTH = 8;
 
 /**
- * 按当前视图最大行号计算行号固定格总宽（留白槽 + 行号区）。
+ * 按当前视图最大行号计算行号固定格宽度。
  * 行号按视图内全部记录连续编号（分组时也不重排），所以传记录总数；4 位以内保持最窄宽度，
  * 避免普通表因为记录数跨过 10、100 时列宽来回跳。
  */
 export function resolveRowNumberColumnWidth(maxRowNumber: number): number {
   const digits = String(Math.max(1, Math.floor(maxRowNumber))).length;
   const extraDigits = Math.max(0, digits - ROW_NUMBER_MIN_WIDTH_DIGITS);
-  return (
-    BASE_GRID_ROW_GUTTER_WIDTH +
-    BASE_GRID_ROW_NUMBER_MIN_WIDTH +
-    extraDigits * ROW_NUMBER_EXTRA_DIGIT_WIDTH
-  );
+  return ROW_NUMBER_MIN_WIDTH + extraDigits * ROW_NUMBER_EXTRA_DIGIT_WIDTH;
 }
 
-/** 记录数不超过 4 位时的行号固定格总宽（留白槽 + 行号区）。 */
+/** 记录数不超过 4 位时的行号固定格宽度。 */
 export const BASE_GRID_ROW_NUMBER_COLUMN_WIDTH = resolveRowNumberColumnWidth(1);
 /** 紧跟最后一个数据列之后的窄「＋」列宽（随横向滚动移动，不固定贴在窗口右沿）。 */
 export const BASE_GRID_ACTION_COLUMN_WIDTH = 44;
@@ -45,7 +39,7 @@ export interface SplitGridColumnsResult {
   /** 每条冻结数据列相对于视口左沿的 sticky left 偏移（含行号列宽）。 */
   readonly frozenLeftOffsets: readonly number[];
   readonly scrollableColumns: readonly BaseGridColumn[];
-  /** 最左侧行号固定格总宽，含行首留白槽（空表时为 0）。 */
+  /** 最左侧行号固定格宽（空表时为 0）。 */
   readonly rowNumberColumnWidth: number;
   /** 左侧全部冻结数据列宽度之和。 */
   readonly frozenLeftWidth: number;

@@ -305,7 +305,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 - 提示服务由应用根组件调用 `useHoverTooltipService()` 启动；`IconButton`、`HoverTooltip`、`ToolbarButton` 等包内组件挂载时也会各自持有它，所以 Host 之外的使用方不需要额外接入。
 - 原生 `title` 仍保留给：截断文字的完整内容、链接的目标地址、带文字按钮的补充说明、色板的颜色名、`CustomSelect` 被截断选项的完整文字（悬停时现量，文字完整可见的选项不给提示，菜单里不该出现“悬停一会儿再弹一遍选项名”）。它们要么本来就是“文字的另一个版本”，要么不属于一排并列的图标控件，不必走共享服务。
 - 不要再给图标按钮写原生 `title`，也不要让同一个按钮同时有两层提示。
-- 拖动手柄是例外，不挂任何悬停提示，只保留 `aria-label`：编辑器块手柄和表格行首手柄都放在内容外侧的留白里，指针经过内容就会扫到它们，弹提示只会挡住内容。悬停时图标升到 `--drag-handle-hover-color` 并出现 `--color-bg-hover` 小圆角底，按下再深一档（`--drag-handle-active-color` + `--color-bg-hover-strong`）；底色块不超出所在留白。“现在为什么不能拖”这类说明放进点手柄打开的菜单，写成禁用项的说明。
+- 拖动手柄是例外，不挂任何悬停提示，只保留 `aria-label`：编辑器块手柄在内容外侧的留白里，表格行首手柄叠在行号格最左侧，指针经过内容就会扫到它们，弹提示只会挡住内容。悬停时图标升到 `--drag-handle-hover-color` 并出现 `--color-bg-hover` 小圆角底，按下再深一档（`--drag-handle-active-color` + `--color-bg-hover-strong`）；底色块不超出所在的留白或格子。“现在为什么不能拖”这类说明放进点手柄打开的菜单，写成禁用项的说明。
 
 **图片预览从缩略图展开。** `ImagePreviewModal` 接收可选的 `sourceElement`（缩略图或包着缩略图的按钮；用 `useImagePreviewSource()` 在点击处记录），用 View Transitions 把缩略图连续放大到中间（`--duration-long` + `--ease-standard`），关闭时缩回。缩略图与大图宽高比不同，两张快照都用 `object-fit: cover` 铺满过渡框，避免拉伸。没有缩略图、缩略图已离开屏幕、浏览器不支持或开启“减少动态效果”时退回淡入淡出。
 

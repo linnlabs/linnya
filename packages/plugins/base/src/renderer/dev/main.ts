@@ -15,6 +15,7 @@ import {
   type BaseGridTableSource,
   type GridClipboardPayload,
 } from '../features/grid';
+import '../features/baseDocument/baseTable.css';
 import '../features/grid/styles/baseGrid.css';
 import { BaseBoardView, type BaseBoardExposedHandle } from '../features/board';
 import '../features/board/styles/baseBoard.css';
@@ -783,9 +784,13 @@ const DevGridApp = defineComponent({
             ? galleryRef.value
             : gridRef.value;
 
+      // 套用产品文档容器的类，页签、工具条与网格才能读到统一的 chrome 内缩变量。
       return h(
         'div',
-        { style: { display: 'flex', flexDirection: 'column', height: '100%', width: '100%', minHeight: '0' } },
+        {
+          class: 'base-document',
+          style: { display: 'flex', flexDirection: 'column', height: '100%', width: '100%', minHeight: '0' },
+        },
         [
           ...(viewTabsHarness ? [viewTabsHarness.renderTabs()] : []),
           ...(showToolbar

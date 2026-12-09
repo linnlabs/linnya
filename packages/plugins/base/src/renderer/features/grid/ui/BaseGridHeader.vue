@@ -279,8 +279,9 @@ function onHeaderDoubleClick(event: MouseEvent): void {
           <CustomCheckbox
             :model-value="rowSelectAllChecked"
             :class-names="{
-              indicator: 'base-grid__header-select-indicator',
-              checkIcon: 'base-grid__header-select-check-icon',
+              item: 'base-grid__select-item',
+              indicator: 'base-grid__select-box base-grid__header-select-indicator',
+              checkIcon: 'base-grid__select-check base-grid__header-select-check-icon',
             }"
             :aria-label="
               rowSelectAllChecked

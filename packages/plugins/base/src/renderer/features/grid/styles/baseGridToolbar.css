@@ -7,7 +7,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: var(--space-1-5) var(--space-2-5);
+  padding: var(--space-1-5) var(--base-document-chrome-inset);
   border-bottom: var(--border-width-hairline) solid var(--color-border-light);
   background-color: var(--color-bg-default);
   font-family: var(--font-family-default);
@@ -524,7 +524,7 @@
 
 .base-grid__group-sticky {
   position: sticky;
-  left: var(--base-grid-row-gutter);
+  left: 0;
   z-index: 2;
   display: inline-flex;
   align-items: center;
@@ -559,13 +559,6 @@
 
 .base-grid__row[data-find-match='true'] .base-grid__cell {
   background-color: var(--color-warning-bg);
-}
-
-/* 行号格的命中底色只铺行号区，留白槽保持默认底色。 */
-.base-grid__row[data-find-match='true'] .base-grid__cell--row-number {
-  --base-grid-hover-layer: linear-gradient(var(--color-warning-bg), var(--color-warning-bg));
-
-  background-color: var(--color-bg-default);
 }
 
 .base-grid__row[data-find-match='true'] .base-grid__cell--frozen-left {

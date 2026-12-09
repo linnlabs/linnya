@@ -164,8 +164,8 @@
   padding: 0;
   background-color: var(--color-bg-default);
   color: var(--base-grid-selected-secondary, var(--color-text-tertiary));
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
   font-weight: var(--font-weight-regular);
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -173,33 +173,6 @@
 
 .base-grid__header-cell--row-number {
   z-index: 6;
-}
-
-/*
- * 行号固定格 = 左侧留白槽（--base-grid-row-gutter，宽度在 columnLayout 定义）+ 行号区。
- * 行与表头行的分隔线画在各自的下边框上；固定格向下多伸出一条细线的高度把它盖住，只在行号区重画，
- * 所以槽里没有横线。悬停、选中、勾选与放置指示也只铺在行号区，槽里始终是实心默认底色：
- * 拖动手柄像编辑器块手柄一样位于内容外侧，横向滚动时固定格仍挡住下面滚过的列。
- * 不要把分隔线改回由行整条画：行会随横向滚动移动，槽下面就会露出线。
- */
-.base-grid__header-cell--row-number {
-  margin-bottom: calc(-1 * var(--border-width-hairline));
-  background-image: linear-gradient(var(--color-border-light), var(--color-border-light));
-  background-repeat: no-repeat;
-  background-position: var(--base-grid-row-gutter) 100%;
-  background-size: calc(100% - var(--base-grid-row-gutter)) var(--border-width-hairline);
-}
-
-/* 组头行与表尾“新建记录”条没有行号固定格，用同宽的槽块占住行首，内容从槽之后开始。 */
-.base-grid__row-gutter {
-  position: sticky;
-  left: 0;
-  z-index: 3;
-  flex: 0 0 auto;
-  align-self: stretch;
-  width: var(--base-grid-row-gutter);
-  margin-bottom: calc(-1 * var(--border-width-hairline));
-  background-color: var(--color-bg-default);
 }
 
 .base-grid__cell--frozen-left,
@@ -242,6 +215,7 @@
 /* 冻结格要遮住滚到下方的文字。行、冻结格和选中格都从实底绘制，避免选区重复叠色。 */
 .base-grid__row,
 .base-grid__cell--frozen-left,
+.base-grid__cell--row-number,
 .base-grid__cell[data-selected='true'],
 .base-grid__cell[data-fill-preview='true'] {
   background-color: var(--color-bg-default);
@@ -260,31 +234,6 @@
     var(--color-text-link-hover) 60%,
     var(--color-text-primary)
   );
-}
-
-/* 行号格的分隔线、放置指示、悬停与选中底都从槽右沿开始画（槽的规则见行号固定格说明）。 */
-.base-grid__cell--row-number {
-  --base-grid-row-drop-layer: none;
-  --base-grid-row-drop-y: 0;
-
-  margin-bottom: calc(-1 * var(--border-width-hairline));
-  background-color: var(--color-bg-default);
-  background-image:
-    linear-gradient(var(--color-border-light), var(--color-border-light)),
-    var(--base-grid-row-drop-layer),
-    var(--base-grid-hover-layer),
-    var(--base-grid-selection-layer);
-  background-repeat: no-repeat;
-  background-position:
-    var(--base-grid-row-gutter) 100%,
-    var(--base-grid-row-gutter) var(--base-grid-row-drop-y),
-    var(--base-grid-row-gutter) 0,
-    var(--base-grid-row-gutter) 0;
-  background-size:
-    calc(100% - var(--base-grid-row-gutter)) var(--border-width-hairline),
-    calc(100% - var(--base-grid-row-gutter)) var(--focus-ring-width),
-    calc(100% - var(--base-grid-row-gutter)) calc(100% - var(--border-width-hairline)),
-    calc(100% - var(--base-grid-row-gutter)) calc(100% - var(--border-width-hairline));
 }
 
 /* 选中再悬停：按设计规范换成强调色悬停底，不在浅绿选中底上叠灰色悬停层（叠出来是脏绿）。 */
@@ -904,11 +853,14 @@
   box-shadow: inset calc(-1 * var(--focus-ring-width)) 0 0 0 var(--color-accent);
 }
 
-/* 行号数字、悬停勾选框与表头全选框共用同一纵向中线：行号区（槽右沿到格右沿）的正中。 */
+/*
+ * 行号数字、悬停勾选框与表头全选框共用同一纵向中线：行号格正中。
+ * 拖动手柄叠在格内最左侧（见 .base-grid__row-drag-handle），不参与居中，所以浮出时数字和勾选框都不动。
+ */
 .base-grid__row-number-index {
   position: absolute;
   top: 50%;
-  left: calc(var(--base-grid-row-gutter) + (100% - var(--base-grid-row-gutter)) / 2);
+  left: 50%;
   transform: translate(-50%, -50%);
   white-space: nowrap;
   pointer-events: none;
@@ -925,7 +877,7 @@
 .base-grid__header-select {
   position: absolute;
   top: 50%;
-  left: calc(var(--base-grid-row-gutter) + (100% - var(--base-grid-row-gutter)) / 2);
+  left: 50%;
   z-index: 3;
   display: inline-flex;
   align-items: center;
@@ -944,6 +896,31 @@
 .base-grid__header-select--visible {
   opacity: 1;
   pointer-events: auto;
+}
+
+/*
+ * 行勾选框与表头全选框在表格里缩到 14px（勾号按 16→14 等比缩成 10.5px），给 52px 行号格里叠在左侧的手柄留出间距；
+ * 只在表格作用域覆盖 CustomCheckbox，不改 renderer-ui 的全局尺寸。整个 20px 的 label 都可点，命中区不随视觉缩小。
+ */
+.base-grid .base-grid__select-item {
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+}
+
+.base-grid .base-grid__select-item input[type='checkbox'] {
+  width: 100%;
+  height: 100%;
+}
+
+.base-grid .base-grid__select-box {
+  width: 14px;
+  height: 14px;
+}
+
+.base-grid .base-grid__select-item .base-grid__select-check {
+  width: 10.5px;
+  height: 10.5px;
 }
 
 .base-grid__header-select--indeterminate .base-grid__header-select-indicator {
@@ -997,14 +974,17 @@
 .base-grid__row-drag-handle {
   position: absolute;
   top: 50%;
-  /* 手柄放在行首留白槽里居中；悬停底色块（16×24）比槽窄，不会画到槽外。 */
-  left: calc((var(--base-grid-row-gutter) - var(--space-4)) / 2);
+  /*
+   * 手柄叠在行号格最左侧，悬停底色块 12×20、离格左沿 3px；52px 宽的格里它与居中的 14px 勾选框之间留 4px。
+   * 改手柄或勾选框尺寸时同步核对这段间距与 columnLayout 的行号格最窄宽度。
+   */
+  left: 3px;
   z-index: 4;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--space-4);
-  height: var(--space-6);
+  width: var(--space-3);
+  height: var(--space-5);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -1063,15 +1043,15 @@
 }
 
 /*
- * 行拖动的放置指示线：画在行的最上层（压过冻结列），行号固定格层级更高、会把它盖住，
- * 再由行号格从槽右沿重画同一条线，所以指示线从留白槽之后开始，横向滚动时也不会伸进槽里。
+ * 行拖动的放置指示线：从行首（行号格左沿）铺到行尾，压过行号格与冻结列（行内层级最高的是 z-index 4 的固定格），
+ * 横向滚动时也是整条可见。表格铺满编辑区，线贴到左沿正好标出插入位置，比从行号格右沿起更不容易看漏。
  */
 .base-grid__row[data-row-drop]::after {
   content: '';
   position: absolute;
   right: 0;
   left: 0;
-  z-index: 3;
+  z-index: 5;
   height: var(--focus-ring-width);
   background-color: var(--color-accent);
   pointer-events: none;
@@ -1083,14 +1063,6 @@
 
 .base-grid__row[data-row-drop='after']::after {
   bottom: 0;
-}
-
-.base-grid__row[data-row-drop] .base-grid__cell--row-number {
-  --base-grid-row-drop-layer: linear-gradient(var(--color-accent), var(--color-accent));
-}
-
-.base-grid__row[data-row-drop='after'] .base-grid__cell--row-number {
-  --base-grid-row-drop-y: calc(100% - var(--border-width-hairline));
 }
 
 /* 表格底部「＋ 新建记录」整行均为点击区，文字标签横向滚动时保持贴左可见，不参与虚拟行号计算。 */
@@ -1133,7 +1105,7 @@
 
 .base-grid__add-row-label {
   position: sticky;
-  left: var(--base-grid-row-gutter);
+  left: 0;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
@@ -1184,7 +1156,7 @@
   flex: 0 0 auto;
   justify-content: space-between;
   gap: var(--space-1-5);
-  padding: 0 var(--space-2) 0 var(--space-3);
+  padding: 0 var(--space-2) 0 var(--base-document-chrome-inset);
   background-color: var(--color-bg-subtle);
   z-index: 2;
 }

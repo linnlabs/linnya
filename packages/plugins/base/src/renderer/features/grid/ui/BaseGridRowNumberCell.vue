@@ -26,6 +26,13 @@ const emit = defineEmits<{
   handleClick: [rowIndex: number, record: BaseWindowRow, anchorEl: HTMLElement | null];
 }>();
 
+// 与表头全选框共用表格作用域的 14px 勾选框尺寸（样式见 baseGrid.css）。
+const ROW_SELECT_CLASS_NAMES = Object.freeze({
+  item: 'base-grid__select-item',
+  indicator: 'base-grid__select-box',
+  checkIcon: 'base-grid__select-check',
+});
+
 let pendingShiftKey = false;
 
 function captureSelectModifier(event: MouseEvent): void {
@@ -99,6 +106,7 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
     >
       <CustomCheckbox
         :model-value="isRowChecked"
+        :class-names="ROW_SELECT_CLASS_NAMES"
         :aria-label="tGrid('base.grid.row.selectAria')"
         data-row-select-checkbox="true"
         :data-row-id="record.rowId"

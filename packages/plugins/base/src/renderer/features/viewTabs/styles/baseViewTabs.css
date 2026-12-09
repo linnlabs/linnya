@@ -6,7 +6,7 @@
   gap: var(--space-1);
   width: 100%;
   min-width: 0;
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--base-document-chrome-inset);
   box-sizing: border-box;
   border-bottom: var(--border-width-hairline) solid var(--color-border-light);
   background-color: var(--color-bg-default);

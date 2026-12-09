@@ -27,7 +27,6 @@ import {
   computeMultilineEditorMaxHeight,
   shouldOpenMultilineEditorUpward,
 } from '../functions/cellEditors';
-import { BASE_GRID_ROW_GUTTER_WIDTH } from '../functions/columnLayout';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import { formatInvalidReferenceNotices } from '../functions/gridColumnMenu';
 import { countFilterConditions } from '../functions/gridViewQuery';
@@ -136,9 +135,6 @@ const props = withDefaults(
     translate: defaultGridText,
   }
 );
-
-// 行首留白槽宽只在 columnLayout 定义一次，样式里的槽宽、数字与勾选框中线都从这个变量算。
-const gridRootStyle = Object.freeze({ '--base-grid-row-gutter': `${BASE_GRID_ROW_GUTTER_WIDTH}px` });
 
 const shouldShowAddColumn = computed(
   () => props.showAddColumn ?? Boolean(props.table.source.columnOperations)
@@ -819,7 +815,6 @@ defineExpose({
 <template>
   <section
     class="base-grid"
-    :style="gridRootStyle"
     :data-row-height="props.rowHeight"
     :data-multi-frozen="columnSplit.frozenLeftColumns.length > 1 ? 'true' : undefined"
     :data-clip-left="horizontalMetrics.hasLeftClip ? 'true' : 'false'"
