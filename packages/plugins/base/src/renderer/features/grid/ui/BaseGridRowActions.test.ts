@@ -348,7 +348,7 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
 
       const viewport = host.querySelector<HTMLElement>('.base-grid__viewport')!;
       // 激活首格并用键盘向右移动到最后一列（第 5 列）
-      host.querySelector<HTMLElement>('.base-grid__cell[data-row-index="0"][data-column-index="0"]')?.dispatchEvent(
+      host.querySelector<HTMLElement>('.base-grid__cell[data-row-index="0"][data-column-id]')!.dispatchEvent(
         new MouseEvent('mousedown', { bubbles: true, button: 0 })
       );
       await flushUi();

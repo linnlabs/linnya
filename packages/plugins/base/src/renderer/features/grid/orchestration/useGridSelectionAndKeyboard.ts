@@ -169,7 +169,12 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
   }
 
   function resetSelection(): void {
-    selectionState.value = createEmptySelectionState();
+    if (selectionState.value.active) selectionState.value = createEmptySelectionState();
+  }
+
+  function dismissCellSelection(): void {
+    resetSelection();
+    commitEditOnBlur();
   }
 
   function selectRangeBounds(bounds: {
@@ -200,32 +205,13 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     selectionState.value = { active: anchor, anchor, focus };
   }
 
-  watch(
-    [() => options.windowRevision.value, () => options.rowCount.value],
-    () => {
-      const current = selectionState.value;
-      if (
-        !current.active &&
-        options.rowCount.value > 0 &&
-        options.allColumnIds.value.length > 0
-      ) {
-        const firstRow = options.nearestDataIndex(0);
-        if (firstRow === null) return;
-        selectionState.value = selectSingleCell({
-          rowId: options.resolveRowIdAt(firstRow),
-          columnId: options.allColumnIds.value[0],
-          rowIndex: firstRow,
-          columnIndex: 0,
-        });
-        return;
-      }
-      const hydrated = hydrateSelectionRowIds(current, options.resolveRowIdAt);
-      if (hydrated !== current) {
-        selectionState.value = hydrated;
-      }
-    },
-    { immediate: true }
-  );
+  watch(options.windowRevision, () => {
+    const current = selectionState.value;
+    const hydrated = hydrateSelectionRowIds(current, options.resolveRowIdAt);
+    if (hydrated !== current) {
+      selectionState.value = hydrated;
+    }
+  });
 
   watch([isActiveCellMounted, () => selectionState.value.active?.rowIndex], ([mounted]) => {
     const viewport = options.viewportRef.value;
@@ -251,7 +237,9 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     if (viewport && nextTarget instanceof Node && viewport.contains(nextTarget)) {
       return;
     }
-    if (nextTarget === null && !isActiveCellMounted.value && viewport) {
+    if (
+      nextTarget === null && selectionState.value.active && !isActiveCellMounted.value && viewport
+    ) {
       viewport.focus({ preventScroll: true });
       return;
     }
@@ -412,7 +400,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
   ): Promise<void> {
     const target = options.editController.session.value;
     const committed = await options.editController.commitValue(nextValue);
-    if (!committed) return;
+    if (!committed || !selectionState.value.active) return;
     restoreSelectionToCommittedCell(target);
     advanceSelectionAfterCommit(reason);
   }
@@ -431,6 +419,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
         viewportHeight: options.geometry.value.viewportHeight,
         rowHeight: options.geometry.value.rowHeight,
         resolveRowId: options.resolveRowIdAt,
+        nearestDataIndex: options.nearestDataIndex,
       });
       if (moved.handled) {
         selectionState.value = moved.state;
@@ -442,9 +431,13 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
   }
 
   async function handleEditorCommit(reason: GridEditCommitReason): Promise<void> {
+    if (reason === 'blur') {
+      commitEditOnBlur();
+      return;
+    }
     const target = options.editController.session.value;
     const committed = await options.editController.commitEdit();
-    if (!committed) return;
+    if (!committed || !selectionState.value.active) return;
     restoreSelectionToCommittedCell(target);
     advanceSelectionAfterCommit(reason);
   }
@@ -468,15 +461,19 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     void focusActiveCellDom();
   }
 
-  function handleEditorBlurOutside(event: FocusEvent): void {
+  function commitEditOnBlur(): void {
     // 冲突尚未由用户二选一前，不得在失焦时静默覆盖对方改动。
-    if (options.editController.session.value?.conflict) return;
+    const session = options.editController.session.value;
+    if (session && !session.conflict) void options.editController.commitEdit();
+  }
+
+  function handleEditorBlurOutside(event: FocusEvent): void {
     const viewport = options.viewportRef.value;
     const nextTarget = event.relatedTarget;
     // 失焦目标为空（如拖动表格自身滚动条）或仍在网格容器内时保持草稿不提交。
     if (nextTarget === null) return;
     if (viewport && nextTarget instanceof Node && viewport.contains(nextTarget)) return;
-    void options.editController.commitEdit();
+    commitEditOnBlur();
   }
 
   function isGridShortcutBlocked(event: KeyboardEvent): boolean {
@@ -493,6 +490,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
   }
 
   function onViewportKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented) return;
     const primaryModKey = event.metaKey || event.ctrlKey;
     if (
       primaryModKey &&
@@ -535,6 +533,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       }
     }
 
+    const hasSelection = selectionBounds.value !== null;
     if (primaryModKey && !event.altKey && !event.shiftKey) {
       const lowerKey = event.key.toLowerCase();
       if (lowerKey === 'a') {
@@ -547,17 +546,19 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
         });
         return;
       }
-      if (lowerKey === 'c' && options.onCopyRequested) {
+      if (hasSelection && lowerKey === 'c' && options.onCopyRequested) {
         event.preventDefault();
         options.onCopyRequested();
         return;
       }
-      if (lowerKey === 'x' && options.onCutRequested && !offscreenSession) {
+      if (hasSelection && lowerKey === 'x' && options.onCutRequested && !offscreenSession) {
         event.preventDefault();
         options.onCutRequested();
         return;
       }
-      if (lowerKey === 'd' && !isGridShortcutBlocked(event) && options.onFillDownRequested) {
+      if (
+        hasSelection && lowerKey === 'd' && !isGridShortcutBlocked(event) && options.onFillDownRequested
+      ) {
         event.preventDefault();
         options.onFillDownRequested();
         return;
@@ -574,6 +575,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     }
 
     if (
+      hasSelection &&
       !offscreenSession &&
       !event.ctrlKey &&
       !event.metaKey &&
@@ -680,6 +682,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       viewportHeight: options.geometry.value.viewportHeight,
       rowHeight: options.geometry.value.rowHeight,
       resolveRowId: options.resolveRowIdAt,
+      nearestDataIndex: options.nearestDataIndex,
     });
     if (!result.handled) return;
 
@@ -788,6 +791,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     selectionBounds,
     isActiveCellMounted,
     resetSelection,
+    dismissCellSelection,
     selectRangeBounds,
     selectCellAt,
     selectRowForMenu,

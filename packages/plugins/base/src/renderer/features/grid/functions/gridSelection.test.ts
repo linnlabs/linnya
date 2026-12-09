@@ -4,7 +4,6 @@ import {
   extendSelectionTo,
   getSelectionBounds,
   hydrateSelectionRowIds,
-  isCellActive,
   isCellSelected,
   moveSelectionByKeyboard,
   reconcileSelectionAfterLocate,
@@ -17,6 +16,7 @@ const COLUMNS = ['c0', 'c1', 'c2', 'c3'] as const;
 describe('gridSelection', () => {
   it('navigates with arrow keys, Tab wrap, Home/End, and Ctrl+Home/End across 1M rows', () => {
     const resolveRowId = (rowIndex: number) => `r${rowIndex}`;
+    const nearestDataIndex = (rowIndex: number) => rowIndex;
     let state = selectSingleCell({ rowId: 'r0', columnId: 'c0', rowIndex: 0, columnIndex: 0 });
 
     // Tab 横移并在行尾自动换行到下一行首格
@@ -31,6 +31,7 @@ describe('gridSelection', () => {
         viewportHeight: 720,
         rowHeight: 36,
         resolveRowId,
+        nearestDataIndex,
       });
       expect(moved.handled).toBe(true);
       state = moved.state;
@@ -48,6 +49,7 @@ describe('gridSelection', () => {
       viewportHeight: 720,
       rowHeight: 36,
       resolveRowId,
+      nearestDataIndex,
     });
     expect(tabBack.state.active).toEqual({
       rowId: 'r0',
@@ -67,6 +69,7 @@ describe('gridSelection', () => {
       viewportHeight: 720,
       rowHeight: 36,
       resolveRowId,
+      nearestDataIndex,
     });
     expect(toHome.state.active?.columnId).toBe('c0');
     expect(toHome.state.active?.rowIndex).toBe(0);
@@ -82,6 +85,7 @@ describe('gridSelection', () => {
       viewportHeight: 720,
       rowHeight: 36,
       resolveRowId,
+      nearestDataIndex,
     });
     expect(toTableEnd.state.active).toEqual({
       rowId: 'r999999',
@@ -101,9 +105,30 @@ describe('gridSelection', () => {
       viewportHeight: 720,
       rowHeight: 36,
       resolveRowId,
+      nearestDataIndex,
     });
     expect(exitTail.handled).toBe(false);
   });
+
+  it.each(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])(
+    'starts a grouped grid selection at the first data cell on %s',
+    key => {
+      const moved = moveSelectionByKeyboard({
+        state: createEmptySelectionState(),
+        key,
+        shiftKey: false,
+        primaryModKey: false,
+        rowCount: 5,
+        columnIds: COLUMNS,
+        viewportHeight: 720,
+        rowHeight: 36,
+        resolveRowId: index => `r${index}`,
+        nearestDataIndex: () => 2,
+      });
+      expect(moved.state.active).toEqual({ rowId: 'r2', rowIndex: 2, columnId: 'c0', columnIndex: 0 });
+      expect(moved.revealRowIndex).toBe(2);
+    }
+  );
 
   it('maintains cross-window Shift range selection by stable rowId and columnId without mounted DOM', () => {
     // 起点在首屏 r5/c1，然后跨过数十万未加载行 Shift 扩选到 r500010/c2
@@ -139,22 +164,6 @@ describe('gridSelection', () => {
     expect(isCellSelected(state, 250_000, 'r250000', 'c2', 2, bounds)).toBe(true);
     expect(isCellSelected(state, 250_000, 'r250000', 'c0', 0, bounds)).toBe(false);
     expect(isCellSelected(state, 500_011, 'r500011', 'c1', 1, bounds)).toBe(false);
-
-    // 按 Escape 收回单格选区
-    const collapsed = moveSelectionByKeyboard({
-      state,
-      key: 'Escape',
-      shiftKey: false,
-      primaryModKey: false,
-      rowCount: 1_000_000,
-      columnIds: COLUMNS,
-      viewportHeight: 720,
-      rowHeight: 36,
-      resolveRowId: index => `r${index}`,
-    });
-    expect(collapsed.handled).toBe(true);
-    expect(getSelectionBounds(collapsed.state, COLUMNS)?.rowCount).toBe(1);
-    expect(isCellActive(collapsed.state, 500_010, 'r500010', 'c2')).toBe(true);
   });
 
   it('tracks active cell by stable rowId after sort/locate moves it to a new index', () => {

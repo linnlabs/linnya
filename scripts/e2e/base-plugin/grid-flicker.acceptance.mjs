@@ -24,6 +24,30 @@ const evaluate = async expression => (await run('eval', expression)).value;
 const wait = expression => run('wait', '--expr', expression);
 const click = selector => run('click', '--selector', selector);
 const count = n => `flicker.read().ids.filter(Boolean).length === ${n}`;
+const readSelection = () => evaluate('flicker.read().selection');
+
+async function checkUnselected(name, action = async () => {}) {
+  await evidence.check(name, async () => {
+    await action();
+    const selection = await readSelection();
+    evidence.json(name, selection);
+    await run('shot', '--selector', '.base-document');
+    assert.equal(selection.stateIndex, undefined);
+    assert.equal(selection.selected, 0);
+    assert.deepEqual(selection.handles, []);
+  });
+}
+
+async function clickBlank(selector, coordinates) {
+  const point = await evaluate(`(() => {
+    const target = document.querySelector(${JSON.stringify(selector)});
+    const [x, y] = (${coordinates})(target.getBoundingClientRect()).map(Math.round);
+    const hit = document.elementFromPoint(x, y);
+    return { x, y, isBlank: hit === target, hit: hit?.className };
+  })()`);
+  assert.ok(point.isBlank, JSON.stringify(point));
+  await run('click', '--at', `${point.x},${point.y}`);
+}
 
 // 在 Renderer 中采样，不将探针进程或 RPC 往返的时间算成渲染帧。
 function installObserver() {
@@ -324,10 +348,20 @@ try {
       group: null,
     })
   ).revision;
-  await base(['structure', 'view-add', tableId, String(revision), '--file', attachment], {
+  revision = (await base(['structure', 'view-add', tableId, String(revision), '--file', attachment], {
     id: 'gallery-flicker',
     name: '验收画廊',
     type: 'gallery',
+    rowHeight: 36,
+    visibleColumns: [{ columnId: title }],
+    filter: { kind: 'all', terms: [] },
+    order: { hasSort: false, sorts: [] },
+    group: null,
+  })).revision;
+  await base(['structure', 'view-add', tableId, String(revision), '--file', attachment], {
+    id: 'board-flicker',
+    name: '验收看板',
+    type: 'kanban',
     rowHeight: 36,
     visibleColumns: [{ columnId: title }],
     filter: { kind: 'all', terms: [] },
@@ -349,6 +383,71 @@ try {
   await wait('Boolean(flicker.read().cache)');
   // 等首次订阅补读结束，后续每项都从已填满的窗口开始。
   await wait(count(6));
+  const select = async (index, columnId = title) => {
+    await click(cell(index, columnId));
+    return readSelection();
+  };
+  await checkUnselected('open-without-selection');
+  await checkUnselected('clear-below-rows', async () => {
+    await select(2);
+    await clickBlank('.base-grid__viewport', rect => [
+      rect.left + 100,
+      (document.querySelector('[data-grid-add-row]').getBoundingClientRect().bottom + rect.bottom) / 2,
+    ]);
+  });
+  await checkUnselected('clear-right-of-columns', async () => {
+    await select(2);
+    await clickBlank(row(2), rect => {
+      const cells = [...document.querySelectorAll('.base-grid__row[data-row-index="2"] [role="gridcell"]')];
+      const right = Math.max(...cells.map(el => el.getBoundingClientRect().right));
+      return [(right + rect.right) / 2, rect.top + rect.height / 2];
+    });
+  });
+  await checkUnselected('clear-document-blank', async () => {
+    await select(2);
+    await clickBlank('[data-base-view-tabs]', rect => [
+      (document.querySelector('[data-view-tabs-add]').getBoundingClientRect().right + rect.right) / 2,
+      rect.top + rect.height / 2,
+    ]);
+  });
+  await checkUnselected('clear-on-escape', async () => {
+    const selected = await select(2);
+    assert.equal(selected.selected, 1);
+    await run('press', 'Escape');
+  });
+  await evidence.check('first-arrow-selects-first-cell', async () => {
+    await run('press', 'ArrowRight');
+    const selected = await readSelection();
+    assert.equal(selected.rowIndex, 0);
+    assert.equal(selected.columnId, title);
+    assert.equal(selected.selected, 1);
+  });
+  await checkUnselected('escape-cancels-edit-before-selection', async () => {
+    const selected = await select(2);
+    await run('press', 'Enter');
+    await run('wait', '--selector', '.base-grid__cell[data-active="true"] input', '--state', 'visible');
+    await run('press', 'Escape');
+    assert.equal((await readSelection()).rowId, selected.rowId);
+    assert.equal(await evaluate('Boolean(document.querySelector(\'.base-grid__cell[data-active="true"] input\'))'), false);
+    await run('press', 'Escape');
+  });
+  for (const [name, selector] of [
+    ['retain-on-column-header', heading(title)],
+    ['retain-on-toolbar', toolbar('sort')],
+  ]) {
+    await evidence.check(name, async () => {
+      const selected = await select(2);
+      await click(selector);
+      const retained = await readSelection();
+      evidence.json(name, retained);
+      await run('shot', '--selector', '.base-document');
+      assert.equal(retained.rowId, selected.rowId);
+      assert.equal(retained.columnId, selected.columnId);
+      assert.equal(retained.selected, 1);
+      assert.equal(retained.handles.length, 1);
+      await run('press', 'Escape');
+    });
+  }
   const resize = `[data-col-resize-handle][data-column-id="${title}"]`;
   const startRevision = (await evaluate('flicker.read()')).layoutRevision;
   const width = await evaluate(
@@ -384,10 +483,6 @@ try {
   await run('click', 'text=低');
   await wait(`document.querySelector('.base-grid').dataset.rowHeight === '36' && ${count(6)}`);
 
-  const select = async (index, columnId = title) => {
-    await click(cell(index, columnId));
-    return (await evaluate('flicker.read()')).selection;
-  };
   const groupSelection = await select(2);
   await click('[data-toolbar-group-menu]');
   await check(
@@ -548,8 +643,12 @@ try {
     () => evaluate(tab('备用表格')),
     `flicker.read().view === '${alternate}' && ${count(7)}`
   );
+  await checkUnselected('switch-tab-without-selection');
   const returnToGrid = () => evaluate(`document.querySelector('[data-view-tab-trigger]').click()`);
+  await select(3, note);
   await check('return-tab', returnToGrid, `flicker.read().view === '${viewId}' && ${count(7)}`);
+  await checkUnselected('return-tab-without-selection');
+  await select(4, note);
   await evaluate(tab('验收画廊'));
   await run('wait', '--selector', '[data-gallery-card-row-id]', '--state', 'visible');
   await check(
@@ -558,6 +657,14 @@ try {
     `flicker.read().view === '${viewId}' && ${count(7)}`,
     { event: 'click' }
   );
+  await checkUnselected('return-from-gallery-without-selection');
+  await select(4, note);
+  await evaluate(tab('验收看板'));
+  await run('wait', '--selector', '.base-board', '--state', 'visible');
+  await checkUnselected('return-from-board-without-selection', async () => {
+    await returnToGrid();
+    await wait(`flicker.read().view === '${viewId}' && ${count(7)}`);
+  });
   const logs = await run('logs', '--level', 'error');
   assert.equal(logs.total, 0, JSON.stringify(logs.entries));
 } catch (error) {

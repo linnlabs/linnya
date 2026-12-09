@@ -1584,6 +1584,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     sorts: sortsRef,
     selectionState: selectionAndKeyboard.selectionState,
     selectionBounds: selectionAndKeyboard.selectionBounds,
+    resetSelection: selectionAndKeyboard.resetSelection,
+    dismissCellSelection: selectionAndKeyboard.dismissCellSelection,
     onViewportScroll: viewportScroll.onViewportScroll,
     onViewportWheel: viewportScroll.onViewportWheel,
     onViewportKeydown: selectionAndKeyboard.onViewportKeydown,

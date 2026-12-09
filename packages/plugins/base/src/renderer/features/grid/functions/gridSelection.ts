@@ -38,6 +38,7 @@ export interface GridKeyboardMoveInput {
   readonly viewportHeight: number;
   readonly rowHeight: BaseGridRowHeight;
   readonly resolveRowId: (rowIndex: number) => string | null;
+  readonly nearestDataIndex: (rowIndex: number) => number | null;
 }
 
 export interface GridKeyboardMoveResult {
@@ -270,6 +271,7 @@ export function moveSelectionByKeyboard(input: GridKeyboardMoveInput): GridKeybo
     viewportHeight,
     rowHeight,
     resolveRowId,
+    nearestDataIndex,
   } = input;
 
   if (rowCount <= 0 || columnIds.length === 0) {
@@ -279,24 +281,29 @@ export function moveSelectionByKeyboard(input: GridKeyboardMoveInput): GridKeybo
   const maxRow = rowCount - 1;
   const maxCol = columnIds.length - 1;
 
-  if (key === 'Escape') {
-    if (isMultiCellSelection(state)) {
-      return {
-        handled: true,
-        state: collapseSelectionToActive(state),
-        revealRowIndex: state.active?.rowIndex ?? null,
-        revealColumnIndex: state.active?.columnIndex ?? null,
-      };
+  const base = state.active;
+  if (!base) {
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(key)) {
+      return { handled: false, state, revealRowIndex: null, revealColumnIndex: null };
     }
-    return { handled: false, state, revealRowIndex: null, revealColumnIndex: null };
+    // 首次方向键从第一条可见记录进入网格，避免把分组标题当成数据格。
+    const firstRow = nearestDataIndex(0);
+    if (firstRow === null) {
+      return { handled: false, state, revealRowIndex: null, revealColumnIndex: null };
+    }
+    return {
+      handled: true,
+      state: selectSingleCell({
+        rowId: resolveRowId(firstRow),
+        columnId: columnIds[0],
+        rowIndex: firstRow,
+        columnIndex: 0,
+      }),
+      revealRowIndex: firstRow,
+      revealColumnIndex: 0,
+    };
   }
 
-  const base: GridCellAddress = state.active ?? {
-    rowId: resolveRowId(0),
-    columnId: columnIds[0],
-    rowIndex: 0,
-    columnIndex: 0,
-  };
   const currentRow = clamp(base.rowIndex, 0, maxRow);
   const currentColIdx = columnIds.indexOf(base.columnId);
   const currentCol = currentColIdx >= 0 ? currentColIdx : clamp(base.columnIndex, 0, maxCol);

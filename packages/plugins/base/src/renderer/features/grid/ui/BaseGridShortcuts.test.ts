@@ -57,7 +57,7 @@ function createShortcutTestSource(initialRows: BaseWindowRow[]) {
         version: rows[idx].version + 1,
         cells: { ...rows[idx].cells, [req.columnId]: req.value },
       };
-      notify();
+      notify(req.rowId, rows[idx].version);
       return {
         ok: true,
         result: { rowId: req.rowId, columnId: req.columnId, version: rows[idx].version },
@@ -136,7 +136,7 @@ function createShortcutTestSource(initialRows: BaseWindowRow[]) {
   };
 }
 
-describe('BaseGrid keyboard shortcuts (Shift+Enter, Cmd+D, Cmd+E)', () => {
+describe('BaseGrid cell selection and keyboard shortcuts', () => {
   const columns: readonly BaseGridColumn[] = [
     { id: 'c_title', label: '标题', type: 'text', width: 160 },
     { id: 'c_num', label: '数量', type: 'number', width: 120 },
@@ -207,6 +207,88 @@ describe('BaseGrid keyboard shortcuts (Shift+Enter, Cmd+D, Cmd+E)', () => {
       },
     };
   }
+
+  it('opens with no selection, enters on an arrow, and clears only on blank clicks', async () => {
+    const ctx = await mountGrid([
+      { rowId: 'r0', version: 1, cells: { c_title: '第一行' } },
+      { rowId: 'r1', version: 1, cells: { c_title: '第二行' } },
+    ]);
+    try {
+      const viewport = ctx.viewport();
+      const grid = ctx.getHandle();
+      expect(grid.getSelectionBounds()).toBeNull();
+      expect(viewport.tabIndex).toBe(0);
+      viewport.focus();
+      await nextTick();
+      expect(grid.getSelectionState().active).toBeNull();
+      viewport.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+      );
+      await flushUi();
+      expect(grid.getSelectionState().active).toMatchObject({ rowId: 'r0', columnId: 'c_title' });
+
+      const pressMouse = (selector: string) =>
+        ctx.host.querySelector<HTMLElement>(selector)!.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, button: 0 })
+        );
+      pressMouse('.base-grid__header-cell[data-column-id="c_title"]');
+      pressMouse('[data-row-number-index]');
+      expect(grid.getSelectionState().active?.rowId).toBe('r0');
+      expect(viewport.querySelector('[data-fill-handle]')).not.toBeNull();
+
+      pressMouse('.base-grid__row[data-row-id="r0"]');
+      await nextTick();
+      expect(grid.getSelectionBounds()).toBeNull();
+      expect(viewport.querySelector('[data-fill-handle]')).toBeNull();
+      expect(await grid.copySelection()).toBeNull();
+      expect(await grid.clearSelection()).toBe(false);
+      expect(await grid.fillToCell(1, 0)).toBe(false);
+      expect(ctx.fixture.writeCellsCalls).toEqual([]);
+      await ctx.fixture.source.writeCell({
+        containerId: 'tbl_shortcuts',
+        rowId: 'r0',
+        columnId: 'c_title',
+        expectedVersion: 1,
+        value: '外部更新',
+      });
+      await flushUi();
+      expect(viewport.textContent).toContain('外部更新');
+      expect(grid.getSelectionState().active).toBeNull();
+    } finally {
+      ctx.unmount();
+    }
+  });
+
+  it('cancels the editor on Escape before dismissing the cell selection', async () => {
+    const ctx = await mountGrid([{ rowId: 'r0', version: 1, cells: { c_title: '保留原值' } }]);
+    try {
+      const viewport = ctx.viewport();
+      const grid = ctx.getHandle();
+      const cell = viewport.querySelector<HTMLElement>('[data-row-id="r0"][data-column-id="c_title"]')!;
+      const press = (target: Element, key: string) =>
+        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+      press(cell, 'Enter');
+      await flushUi();
+      const editor = viewport.querySelector<HTMLInputElement>('.base-grid__editor-input')!;
+      editor.value = '未提交的草稿';
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+
+      press(editor, 'Escape');
+      await flushUi();
+      expect(grid.getEditSession()).toBeNull();
+      expect(grid.getSelectionState().active?.rowId).toBe('r0');
+      expect(ctx.fixture.getRows()[0].cells.c_title).toBe('保留原值');
+      expect(document.activeElement).toBe(cell);
+
+      press(cell, 'Escape');
+      await flushUi();
+      expect(grid.getSelectionState().active).toBeNull();
+      expect(document.activeElement).toBe(viewport);
+    } finally {
+      ctx.unmount();
+    }
+  });
 
   it('Shift+Enter 在当前行下方插入一行并选中新行首格，⌘E 打开当前记录详情', async () => {
     const ctx = await mountGrid([

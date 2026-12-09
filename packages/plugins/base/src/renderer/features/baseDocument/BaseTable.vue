@@ -298,6 +298,12 @@ const { find, closeFind } = useViewFind(
   () => props.view,
   findText => emit('settings', { findText })
 );
+
+function dismissCellSelection() {
+  grid.value?.dismissCellSelection();
+}
+
+defineExpose({ dismissCellSelection });
 </script>
 <template>
   <TableStructureActions
@@ -326,6 +332,7 @@ const { find, closeFind } = useViewFind(
   <div
     v-if="tableWindow && (tableWindow.columnIds.length || (view && view.type !== 'grid'))"
     class="base-document__table-area"
+    @mousedown.left.self="dismissCellSelection"
   >
     <BaseGridViewToolbar
       ref="toolbar"
@@ -367,7 +374,7 @@ const { find, closeFind } = useViewFind(
       @find:next="activeView?.nextFindMatch()"
       @find:prev="activeView?.prevFindMatch()"
     />
-    <div class="base-document__grid-detail">
+    <div class="base-document__grid-detail" @mousedown.left.self="dismissCellSelection">
       <BaseBoardView
         ref="board"
         v-if="view?.type === 'kanban'"

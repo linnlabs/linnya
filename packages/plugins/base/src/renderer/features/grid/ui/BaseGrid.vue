@@ -186,6 +186,8 @@ const {
   sorts,
   selectionState,
   selectionBounds,
+  resetSelection,
+  dismissCellSelection,
   onViewportScroll,
   onViewportWheel,
   onViewportKeydown,
@@ -290,14 +292,19 @@ function onGridRootKeydown(event: KeyboardEvent): void {
     !event.metaKey &&
     !event.ctrlKey &&
     !event.altKey &&
+    !event.isComposing &&
     !isEditableEventTarget(event.target) &&
     editController.session.value === null &&
     openRowMenu.value === null &&
     columnMenu.openMenu.value === null &&
-    rowSelection.hasSelection.value
+    (rowSelection.hasSelection.value || selectionState.value.active)
   ) {
     event.preventDefault();
-    rowSelection.clearSelection();
+    if (rowSelection.hasSelection.value) rowSelection.clearSelection();
+    if (selectionState.value.active) {
+      resetSelection();
+      viewportRef.value?.focus({ preventScroll: true });
+    }
     return;
   }
   const mod = event.metaKey || event.ctrlKey;
@@ -806,6 +813,7 @@ function handleViewportScroll(): void {
 
 onDeactivated(() => {
   editController.cancelEdit();
+  resetSelection();
   closeRowMenu();
   columnMenu.closeMenu();
   columnMenu.closeDialog();
@@ -817,6 +825,7 @@ onDeactivated(() => {
 
 defineExpose({
   ...exposed,
+  dismissCellSelection,
   openGenerationCreateDialog: generation.openCreateDialog,
   openGenerationRunDialog: generation.openRunDialog,
   getGenerationBannerBatch: () => generation.activeBannerBatch.value,
@@ -832,6 +841,7 @@ defineExpose({
     :data-clip-left="horizontalMetrics.hasLeftClip ? 'true' : 'false'"
     :data-clip-right="horizontalMetrics.hasRightClip ? 'true' : 'false'"
     :data-row-reorder-disabled="!rowReorderCheck.allowed ? 'true' : undefined"
+    @mousedown.left.self="dismissCellSelection"
     @keydown="onGridRootKeydown"
   >
     <BaseGridBatchActionBar
@@ -885,6 +895,7 @@ defineExpose({
       :aria-colcount="resolvedColumns.length + (columnSplit.addColumnWidth > 0 ? 1 : 0) + (columnSplit.taskColumnWidth > 0 ? 1 : 0)"
       @scroll="handleViewportScroll"
       @wheel="onViewportWheel"
+      @mousedown.left.self="dismissCellSelection"
       @keydown="onViewportKeydown"
       @copy="onViewportCopy"
       @cut="onViewportCut"
@@ -937,6 +948,7 @@ defineExpose({
           width: `${horizontalMetrics.totalContentWidth}px`,
         }"
         @mousedown="onBodyMouseDown"
+        @mousedown.left.self="dismissCellSelection"
         @dblclick="onBodyDoubleClick"
         @contextmenu="handleBodyContextMenu"
         @mousemove="onBodyMouseMove"
@@ -993,6 +1005,7 @@ defineExpose({
               width: `${horizontalMetrics.totalContentWidth}px`,
               transform: `translateY(${item.slot.physicalTop}px)`,
             }"
+            @mousedown.left.self="dismissCellSelection"
           >
           <BaseGridRowNumberCell
             v-if="columnSplit.rowNumberColumnWidth > 0"
@@ -1166,7 +1179,12 @@ defineExpose({
         :label="tGrid('base.grid.row.addAtBottom')"
         @add-row="handleEmptyGuideAddRow"
       />
-      <div v-if="geometry.bottomInset" :style="{ height: `${geometry.bottomInset}px` }" aria-hidden="true" />
+      <div
+        v-if="geometry.bottomInset"
+        :style="{ height: `${geometry.bottomInset}px` }"
+        aria-hidden="true"
+        @mousedown.left.self="dismissCellSelection"
+      />
     </div>
 
     <div v-if="$slots['bottom-overlay']" class="base-grid__bottom-overlay">

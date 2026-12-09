@@ -16,6 +16,7 @@ import { openedTable } from './openedTable';
 import { useTableView } from './useTableView';
 const csv = shallowRef<InstanceType<typeof CsvTransfer> | null>(null);
 const viewActions = shallowRef<InstanceType<typeof TableViewActions> | null>(null);
+const table = shallowRef<InstanceType<typeof BaseTable> | null>(null);
 const { t } = useLocalization();
 const {
   openModelSettings,
@@ -39,10 +40,11 @@ function dismissFloatingError() {
 }
 </script>
 <template>
-  <section v-if="projection" class="base-document">
-    <header class="base-document__tabs">
+  <section v-if="projection" class="base-document" @mousedown.left.self="table?.dismissCellSelection()">
+    <header class="base-document__tabs" @mousedown.left.self="table?.dismissCellSelection()">
       <TableViewActions
         ref="viewActions"
+        @mousedown.left.self="table?.dismissCellSelection()"
         :key="projection.table.containerId"
         :target="projection.actionTarget"
         :views="tabs"
@@ -79,6 +81,7 @@ function dismissFloatingError() {
       </BaseDropdown>
     </header>
     <BaseTable
+      ref="table"
       :key="projection.table.containerId"
       :initial-row-id="openedTable?.rowId"
       :view="projection.view"
