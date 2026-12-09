@@ -156,6 +156,7 @@ export type SlidesCliErrorCode =
   | 'slides.cli.database_unavailable'
   | 'slides.cli.presentation_unavailable'
   | 'slides.cli.unresolved_draft'
+  | 'slides.cli.presentation_build_failed'
   | 'slides.cli.font_catalog_unavailable'
   | 'slides.cli.output_write_failed'
   | SlidesScreenshotErrorCode

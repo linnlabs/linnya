@@ -78,6 +78,7 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 - CLI 只生产普通 JPEG 检查图，不写 `assets`、`project_asset_links` 或 `conversation_event_asset_links`。调用方只消费成功 stdout 已给出的 locator，图片使用 `read_file(locator=...)`；reader 按真实内容识别媒体类型，图片不传 inode 或字符窗口。`read_file` 选中的 JPEG 会按原字节进入受管附件、模型输入和 Conversation 历史。
 - `export` 遇到未解决的 current draft 时返回 `slides.cli.unresolved_draft`（exit 3），说明最近一次构建成功的版本号和 `read_file` → `edit_file/write_file` 的恢复动作，不导出旧版本冒充最新稿。
 - App 和独立命令检查缺失文稿时，返回 `slides.cli.presentation_unavailable`（exit 3）；查询失败与缺稿分别处理。
+- 命令需要先把当前版本重建成 RenderModel；重建失败（例如只读重放时图片缺绑定）返回 `slides.cli.presentation_build_failed`（exit 3），stderr 带构建失败合同的 `build_failure_code`、summary、nextAction，有关联号时带 `reference_id`。它是有稳定 code 的业务结果，不归入 `slides.cli.internal_error`。
 - current draft 存在时，inspect/render 继续严格拒绝旧 compiled checkpoint，并返回 `slides.cli.unresolved_draft`（exit 3）。stderr 同时携带 draft 的稳定 `build_failure_code` 和 `read_file` → `edit_file/write_file` 恢复动作；旧短 error kind 只在只读 adapter 中映射，不能继续写入。
 
 `render --sheet` 同时返回 `contactSheet` JPEG 定位符，涵盖本次选中的页。`--columns 2` 设置列数（1–12，默认 3），`--grid` 在拼图页内标出真实英寸；两者均可单独开启拼图。页码沿用原稿，逐页 JPEG 不叠加网格。尺寸超出总像素预算时用 `--from/--to` 分批生成。
@@ -88,7 +89,7 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 | ---: | --- |
 | 0 | 成功或 help |
 | 2 | 参数错误；stderr 附 Node 参数解析的原因（例如 `Unknown option '--slides'`），调用方据此改正 |
-| 3 | workspace 数据库不可读，或 presentation 不存在、draft 未解决、查询不可用 |
+| 3 | workspace 数据库不可读，或 presentation 不存在、draft 未解决、当前版本无法重建、查询不可用 |
 | 4 | 栅格化、资源加载或 PNG 复核失败 |
 | 5 | 输出冲突或写入失败 |
 | 6 | Electron/display 或系统字体目录运行环境不可用 |

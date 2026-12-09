@@ -1,11 +1,12 @@
 import Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeckSpec } from '@plugin/slides/shared/deckSpec';
 import { hashPresentationSource } from '../../../features/presentationSourceHistory/functions/presentationSourceHash';
 import { PRESENTATION_DOCUMENT_SCHEMAS } from '../../../persistence/schemas/presentation.schema';
 import { PRESENTATION_IMAGE_BINDING_SCHEMAS } from '../../../persistence/schemas/presentationImageBinding.schema';
 import { StandalonePresentationSnapshotReader } from '../infrastructure/StandalonePresentationSnapshotReader';
 import { StandaloneSlidesCliExecutionRuntime } from './StandaloneSlidesCliExecutionRuntime';
+import { executeSlidesCliCommand } from './executeSlidesCliCommand';
 import { SlidesCliExitCode } from '../definitions/slidesCli';
 
 const SOURCE = [
@@ -201,6 +202,39 @@ describe('StandaloneSlidesCliExecutionRuntime', () => {
     expect(db.prepare('SELECT COUNT(*) AS count FROM presentation_image_bindings').get()).toEqual({
       count: 0,
     });
+  });
+
+  it('当前版本重建失败时 CLI 给出构建失败码与原因，不报内部错误', async () => {
+    updateDeckSpec(db, {
+      ...DECK_SPEC,
+      slides: [{
+        slideNumber: 1,
+        spec: {
+          type: 'structured',
+          elements: [{
+            type: 'image',
+            src: { kind: 'local_path', path: '/private/unbound-history.png' },
+            position: { x: 1, y: 1, w: 2, h: 2 },
+          }],
+        },
+      }],
+    });
+    const reportUnexpected = vi.fn();
+
+    const result = await executeSlidesCliCommand({
+      kind: 'inspect',
+      presentationId: 'deck-1',
+      request: { selection: { kind: 'all' }, includeHeuristics: false },
+    }, new StandaloneSlidesCliExecutionRuntime(db, ignoreDiagnostics), undefined, reportUnexpected);
+
+    // 缺绑定是有稳定 code 的构建结果：调用方要能读出哪类失败、怎么处理，而不是 exit 10 加一句“意外失败”。
+    expect(reportUnexpected).not.toHaveBeenCalled();
+    expect(result.exitCode).toBe(SlidesCliExitCode.PRESENTATION_UNAVAILABLE);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toMatch(
+      /^slides\.cli\.presentation_build_failed: The current presentation version could not be rebuilt; build_failure_code=slides\.asset\.local_source_unavailable\. This historical image /u,
+    );
+    expect(result.stderr).not.toContain('/private/unbound-history.png');
   });
 
   it('拒绝把 unresolved current draft 静默降级成旧 checkpoint', async () => {
