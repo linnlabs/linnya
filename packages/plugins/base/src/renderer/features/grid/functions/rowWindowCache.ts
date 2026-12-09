@@ -328,6 +328,13 @@ export class RowWindowCache {
     return this.isRangeLoaded(demand.renderFirst, demand.renderLast, demand.columnIds);
   }
 
+  getRowIndex(rowId: string): number | undefined {
+    const location = this.rowLocationById.get(rowId);
+    if (!location) return;
+    const block = this.blocks.get(location.blockIndex);
+    if (block && block.rows[location.offset]?.rowId === rowId) return block.start + location.offset;
+  }
+
   includesVersion(rowId: string, version: number): boolean {
     const location = this.rowLocationById.get(rowId);
     const row = location && this.blocks.get(location.blockIndex)?.rows[location.offset];

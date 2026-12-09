@@ -163,7 +163,7 @@ describe('gridSelection', () => {
 
     // 列顺序发生变化后依然按稳定 columnId 跟随。
     const reorderedColumns = ['c0', 'c2', 'c1', 'c3'];
-    const reconciled = reconcileSelectionAfterLocate(initial, located, 100, reorderedColumns);
+    const reconciled = reconcileSelectionAfterLocate(initial, ({ rowId }) => rowId ? located.get(rowId) : undefined, 100, reorderedColumns);
     expect(reconciled.active).toEqual({
       rowId: 'r10',
       columnId: 'c2',
@@ -174,7 +174,7 @@ describe('gridSelection', () => {
     // 活动行离开当前视图时，焦点落在可解释的相邻行并清空失效 ID。
     const removed = reconcileSelectionAfterLocate(
       reconciled,
-      new Map<string, number | null>([['r10', null]]),
+      ({ rowId }) => rowId === 'r10' ? null : undefined,
       30,
       reorderedColumns
     );

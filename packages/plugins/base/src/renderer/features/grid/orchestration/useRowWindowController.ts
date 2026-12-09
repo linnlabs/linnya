@@ -3,6 +3,8 @@ import type { BaseRowQuery, BaseRowWindowSource, BaseWindowRow } from '@plugin/b
 import { onScopeDispose, shallowRef, watch, type Ref } from 'vue';
 import { RowWindowCache, sameWindowDemand, type ViewportDemand } from '../functions/rowWindowCache';
 import { countFilterConditions } from '../functions/gridViewQuery';
+import type { PrepareGridSelection } from '../definitions/gridSelectionWindow';
+import { clamp } from '@linnya/foundation';
 
 interface RowWindowControllerOptions {
   readonly source: Ref<BaseRowWindowSource>;
@@ -12,6 +14,7 @@ interface RowWindowControllerOptions {
   readonly windowRevision: Ref<number | undefined>;
   readonly prefetchEnabled: Ref<boolean>;
   readonly viewportFor: (count: number) => ViewportDemand;
+  readonly prepareSelection: PrepareGridSelection;
   readonly onPublish: () => void;
   readonly deferRefresh: () => boolean;
 }
@@ -41,11 +44,23 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
         const ready = await cache.loadViewport(demand);
         if (loading !== cache || options.deferRefresh()) return;
         const current = options.viewportFor(count);
-        if (sameWindowDemand(demand, current)) {
-          if (!ready) return;
-          break;
+        if (!sameWindowDemand(demand, current)) {
+          demand = current;
+          continue;
         }
-        demand = current;
+        if (!ready) return;
+        const adoptSelection = await options.prepareSelection({
+          rowCount: count,
+          resolveRowId: index => cache.getRow(index)?.rowId ?? null,
+          locateRow: rowId =>
+            cache.getRowIndex(rowId) ??
+            (cache.isRangeLoaded(0, count - 1) ? null : source.locate(query, rowId)),
+          nearestDataIndex: index => (count ? clamp(index, 0, count - 1) : null),
+        });
+        if (loading !== cache || options.deferRefresh()) return;
+        const latest = options.viewportFor(count);
+        if (sameWindowDemand(demand, latest) && adoptSelection()) break;
+        demand = latest;
       }
       active?.dispose();
       active = cache;

@@ -291,11 +291,26 @@ export interface GridRowMove {
   readonly section?: { readonly keyId: string; readonly firstDataFlatIndex: number };
 }
 
-/** 把乐观顺序的位置映回已发布的窗口，无需为整表复制行或重建位置表。 */
-export function previousRowIndexForMove(index: number, { first, last, after }: GridRowMove): number {
-  const length = last - first + 1;
+function rowMoveDestination({ first, last, after }: GridRowMove): number {
   const slot = (after ?? -1) + 1;
-  const start = slot <= first ? slot : slot - length;
+  return slot <= first ? slot : slot - (last - first + 1);
+}
+
+/** 与读取乐观窗口的反向映射互逆，供已选中的原位置跟随同一行移动。 */
+export function nextRowIndexForMove(index: number, plan: GridRowMove): number {
+  const start = rowMoveDestination(plan);
+  return previousRowIndexForMove(index, {
+    first: start,
+    last: start + plan.last - plan.first,
+    after: start < plan.first ? plan.last : plan.first - 1,
+  });
+}
+
+/** 把乐观顺序的位置映回已发布的窗口，无需为整表复制行或重建位置表。 */
+export function previousRowIndexForMove(index: number, plan: GridRowMove): number {
+  const { first, last } = plan;
+  const length = last - first + 1;
+  const start = rowMoveDestination(plan);
   if (index >= start && index < start + length) return first + index - start;
   if (start < first && index >= start + length && index <= last) return index - length;
   if (start > first && index >= first && index < start) return index + length;

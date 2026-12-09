@@ -116,7 +116,7 @@ export function getSelectionBounds(
 }
 
 /**
- * 优先按稳定行 ID 与列 ID 判定活动格；在目标块尚未到货时回退到逻辑行号。
+ * 行号区分多选分组中同一记录的不同出现位置。窗口未到货时仍可定位到逻辑格。
  */
 export function isCellActive(
   state: GridSelectionState,
@@ -125,11 +125,10 @@ export function isCellActive(
   columnId: string
 ): boolean {
   const active = state.active;
-  if (!active || active.columnId !== columnId) return false;
-  if (active.rowId !== null && rowId !== null) {
-    return active.rowId === rowId;
-  }
-  return active.rowIndex === rowIndex;
+  return Boolean(
+    active && active.columnId === columnId && active.rowIndex === rowIndex &&
+    (active.rowId === null || rowId === null || active.rowId === rowId)
+  );
 }
 
 /**
@@ -189,9 +188,10 @@ export function hydrateSelectionRowIds(
  */
 export function reconcileSelectionAfterLocate(
   state: GridSelectionState,
-  locatedRowIndices: ReadonlyMap<string, number | null>,
+  locateAddress: (address: GridCellAddress) => number | null | undefined,
   rowCount: number,
-  columnIds: readonly string[]
+  columnIds: readonly string[],
+  nearestDataIndex = (index: number): number | null => clamp(index, 0, rowCount - 1)
 ): GridSelectionState {
   if (rowCount <= 0 || columnIds.length === 0 || !state.active) {
     return createEmptySelectionState();
@@ -206,27 +206,20 @@ export function reconcileSelectionAfterLocate(
 
   function reconcileAddress(address: GridCellAddress): GridCellAddress | null {
     const col = resolveColIndex(address.columnId, address.columnIndex);
-    if (address.rowId !== null && locatedRowIndices.has(address.rowId)) {
-      const nextRowIndex = locatedRowIndices.get(address.rowId) ?? null;
-      if (nextRowIndex === null) return null;
-      return {
-        rowId: address.rowId,
-        columnId: col.id,
-        rowIndex: clamp(nextRowIndex, 0, rowCount - 1),
-        columnIndex: col.index,
-      };
-    }
+    const nextRowIndex = locateAddress(address);
+    if (nextRowIndex === null) return null;
     return {
       rowId: address.rowId,
       columnId: col.id,
-      rowIndex: clamp(address.rowIndex, 0, rowCount - 1),
+      rowIndex: clamp(nextRowIndex ?? address.rowIndex, 0, rowCount - 1),
       columnIndex: col.index,
     };
   }
 
   const nextActive = reconcileAddress(state.active);
   if (!nextActive) {
-    const fallbackRow = clamp(state.active.rowIndex, 0, rowCount - 1);
+    const fallbackRow = nearestDataIndex(state.active.rowIndex);
+    if (fallbackRow === null) return createEmptySelectionState();
     const col = resolveColIndex(state.active.columnId, state.active.columnIndex);
     return selectSingleCell({
       rowId: null,
@@ -247,6 +240,23 @@ export function reconcileSelectionAfterLocate(
     anchor: nextAnchor,
     focus: nextFocus,
   };
+}
+
+export function mapSelectionRowIndices(
+  state: GridSelectionState,
+  mapIndex: (index: number) => number
+): GridSelectionState {
+  function moveAddress(address: GridCellAddress | null): GridCellAddress | null {
+    if (!address) return null;
+    const rowIndex = mapIndex(address.rowIndex);
+    return rowIndex === address.rowIndex ? address : { ...address, rowIndex };
+  }
+  const active = moveAddress(state.active);
+  const anchor = moveAddress(state.anchor);
+  const focus = moveAddress(state.focus);
+  return active === state.active && anchor === state.anchor && focus === state.focus
+    ? state
+    : { active, anchor, focus };
 }
 
 export function moveSelectionByKeyboard(input: GridKeyboardMoveInput): GridKeyboardMoveResult {

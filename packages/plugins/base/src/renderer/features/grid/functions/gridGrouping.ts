@@ -62,6 +62,28 @@ export type ResolvedGroupedFlatRow =
       readonly rowIndexInGroup: number;
     };
 
+/** 选中记录离开展示时，优先使用同位置后的第一条数据行，越过组头或折叠组。 */
+export function nearestGroupedDataIndex(sections: readonly GridGroupSection[], index: number): number | null {
+  let previous: number | null = null;
+  for (const section of sections) {
+    if (!section.visibleDataCount) continue;
+    if (index <= section.endFlatIndex) return Math.max(index, section.firstDataFlatIndex);
+    previous = section.endFlatIndex;
+  }
+  return previous;
+}
+
+export function locateAfterGroupCollapse(
+  previous: readonly GridGroupSection[],
+  next: readonly GridGroupSection[],
+  index: number
+): number | null {
+  const from = resolveGroupedFlatRow(previous, index);
+  if (from?.kind !== 'data') return null;
+  const target = next[from.section.groupIndex];
+  return target?.visibleDataCount ? target.firstDataFlatIndex + from.rowIndexInGroup : null;
+}
+
 export interface GridGroupHeaderPresentation {
   readonly label: string;
   readonly isEmpty: boolean;

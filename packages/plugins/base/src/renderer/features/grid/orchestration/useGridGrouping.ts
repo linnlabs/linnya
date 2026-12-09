@@ -11,11 +11,13 @@ import type {
 } from '@plugin/base/shared';
 import { computed, onScopeDispose, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
 import type { BaseGridColumn, BaseGridDateGroupUnit } from '../definitions/gridTypes';
+import type { PrepareGridSelection } from '../definitions/gridSelectionWindow';
 import {
   aggregateDateGroupBuckets,
   buildGroupSections,
   intersectExpandedGroupRanges,
   makeGroupCollapseSessionKey,
+  nearestGroupedDataIndex,
   readRememberedCollapsedGroupKeys,
   resolveGroupedFlatRow,
   writeRememberedCollapsedGroupKeys,
@@ -41,6 +43,8 @@ export interface GridGroupingOptions {
   readonly identity?: Ref<string | BaseRowWindowSource>;
   readonly windowRevision?: Ref<number | undefined>;
   readonly viewportFor?: (total: number, sections: readonly GridGroupSection[]) => ViewportDemand;
+  readonly prepareSelection?: PrepareGridSelection;
+  readonly onLocalLayoutChange?: (previous: readonly GridGroupSection[], next: readonly GridGroupSection[]) => void;
   readonly onPublish?: () => void;
   readonly deferRefresh?: () => boolean;
 }
@@ -266,6 +270,47 @@ export function useGridGrouping(options: GridGroupingOptions) {
     }
   }
 
+  function readGroupRow(window: GroupWindow, sections: readonly GridGroupSection[], flatIndex: number) {
+    const position = resolveGroupedFlatRow(sections, flatIndex);
+    if (position?.kind !== 'data') return;
+    const target = resolveSubBucketAt(position.section, position.rowIndexInGroup);
+    if (target) return window.caches.get(target.keyId)?.getRow(target.indexInSub);
+  }
+
+  async function locateGroupRow(
+    window: GroupWindow,
+    sections: readonly GridGroupSection[],
+    rowId: string,
+    { preferred, includeCollapsed = false }: { readonly preferred?: string; readonly includeCollapsed?: boolean } = {}
+  ): Promise<{ section: GridGroupSection; indexInGroup: number } | null> {
+    let cached: { section: GridGroupSection; indexInGroup: number } | undefined;
+    const unresolved: { section: GridGroupSection; key: SemanticRecordGroupKey; offset: number }[] = [];
+    for (const section of sections) {
+      if (section.collapsed && !includeCollapsed) continue;
+      const buckets = section.subBuckets ?? [{ ...section, startInSection: 0 }];
+      for (const bucket of buckets) {
+        const cache = window.caches.get(bucket.keyId);
+        const index = cache?.getRowIndex(rowId);
+        if (index !== undefined) {
+          const found = { section, indexInGroup: bucket.startInSection + index };
+          if (section.keyId === preferred) return found;
+          cached ??= found;
+        } else if (!cache?.isRangeLoaded(0, bucket.count - 1)) {
+          unresolved.push({ section, key: bucket.key, offset: bucket.startInSection });
+        }
+      }
+    }
+    // 即使另一组已加载同一条多选记录，也先确认原来选中的组内出现位置。
+    const preferredQueries = unresolved.filter(({ section }) => section.keyId === preferred);
+    const otherQueries = cached ? [] : unresolved.filter(({ section }) => section.keyId !== preferred);
+    if (!cached && unresolved.length && await window.source.locate(window.query, rowId) === null) return null;
+    for (const { section, key, offset } of [...preferredQueries, ...otherQueries]) {
+      const index = await window.source.locate({ ...window.query, group: { columnId: window.columnId, key } }, rowId);
+      if (index !== null) return { section, indexInGroup: offset + index };
+    }
+    return cached ?? null;
+  }
+
   async function reloadGroups(): Promise<void> {
     if (options.deferRefresh?.()) return;
     const columnId = options.groupColumnId.value;
@@ -299,12 +344,30 @@ export function useGridGrouping(options: GridGroupingOptions) {
           if (myGen !== groupsGeneration || options.deferRefresh?.()) return;
           const current = readCollapsedKeys();
           const currentLayout = layoutFor(next, current);
-          if (sameWindowDemand(demand, viewportFor(currentLayout.totalFlatRows, currentLayout.sections)) &&
-              current.size === collapsed.size && [...current].every(key => collapsed.has(key))) {
-            if (ready.some(loaded => !loaded)) return;
-            break;
+          if (!sameWindowDemand(demand, viewportFor(currentLayout.totalFlatRows, currentLayout.sections)) ||
+              !sameCollapsedKeys(current, collapsed)) {
+            collapsed = current;
+            continue;
           }
-          collapsed = current;
+          if (ready.some(loaded => !loaded)) return;
+          const adoptSelection = await options.prepareSelection?.({
+            rowCount: layout.totalFlatRows,
+            resolveRowId: index => readGroupRow(next, layout.sections, index)?.rowId ?? null,
+            async locateRow(rowId, previousIndex) {
+              const previous = active.value?.columnId === next.columnId
+                ? resolveGroupedFlatRow(sections.value, previousIndex)?.section.keyId
+                : undefined;
+              const located = await locateGroupRow(next, layout.sections, rowId, { preferred: previous });
+              return located ? located.section.firstDataFlatIndex + located.indexInGroup : null;
+            },
+            nearestDataIndex: index => nearestGroupedDataIndex(layout.sections, index),
+          });
+          if (myGen !== groupsGeneration || options.deferRefresh?.()) return;
+          const latest = readCollapsedKeys();
+          if (sameCollapsedKeys(latest, collapsed) &&
+              sameWindowDemand(demand, viewportFor(layout.totalFlatRows, layout.sections)) &&
+              (!adoptSelection || adoptSelection())) break;
+          collapsed = latest;
         }
       }
       dispose(active.value);
@@ -326,24 +389,28 @@ export function useGridGrouping(options: GridGroupingOptions) {
     }
   }
 
+  function applyCollapsedKeys(next: ReadonlySet<string>): void {
+    const previous = sections.value;
+    collapsedKeyIds.value = next;
+    options.onLocalLayoutChange?.(previous, sections.value);
+    revision.value++;
+    syncCurrentViewportToGroups();
+  }
+
   function toggleGroupCollapsed(keyId: string): void {
     const next = new Set(collapsedKeyIds.value);
     if (next.has(keyId)) next.delete(keyId);
     else next.add(keyId);
-    collapsedKeyIds.value = next;
+    applyCollapsedKeys(next);
     persistCollapsedKeys(next);
-    revision.value += 1;
-    syncCurrentViewportToGroups();
   }
 
   function expandGroup(keyId: string): void {
     if (!collapsedKeyIds.value.has(keyId)) return;
     const next = new Set(collapsedKeyIds.value);
     next.delete(keyId);
-    collapsedKeyIds.value = next;
+    applyCollapsedKeys(next);
     persistCollapsedKeys(next);
-    revision.value += 1;
-    syncCurrentViewportToGroups();
   }
 
   function syncViewport(params: GridViewportDemand): void {
@@ -508,9 +575,8 @@ export function useGridGrouping(options: GridGroupingOptions) {
     if (active.value?.columnId !== options.groupColumnId.value ||
         active.value?.dateUnit !== options.groupDateUnit?.value) return;
     const next = readCollapsedKeys();
-    if (next.size === collapsedKeyIds.value.size && [...next].every(key => collapsedKeyIds.value.has(key))) return;
-    collapsedKeyIds.value = next;
-    syncCurrentViewportToGroups();
+    if (sameCollapsedKeys(next, collapsedKeyIds.value)) return;
+    applyCollapsedKeys(next);
   });
 
   function release(): void {
@@ -548,9 +614,16 @@ export function useGridGrouping(options: GridGroupingOptions) {
     syncViewport,
     resolveFlatRow,
     getDataRow,
+    locateRow: (rowId: string, includeCollapsed: boolean) => active.value
+      ? locateGroupRow(active.value, sections.value, rowId, { includeCollapsed })
+      : Promise.resolve(null),
     isRangeLoaded,
     applyConfirmedCellWrite,
     reloadGroups,
     getAggregatedStats,
   };
+}
+
+function sameCollapsedKeys(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && [...a].every(key => b.has(key));
 }

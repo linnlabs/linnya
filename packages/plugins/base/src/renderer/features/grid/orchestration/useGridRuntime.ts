@@ -1,4 +1,5 @@
 import type { JsonValue } from '@app/schemas';
+import { clamp } from '@linnya/foundation';
 import { computed, nextTick, shallowRef, watch, type Ref } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
@@ -44,7 +45,12 @@ import {
   extractImageFilesFromDataTransfer,
   hasImageFilesInDataTransfer,
 } from '../functions/gridImageFiles';
-import { buildGroupNewRowCells, type GridGroupSection } from '../functions/gridGrouping';
+import {
+  buildGroupNewRowCells,
+  locateAfterGroupCollapse,
+  nearestGroupedDataIndex,
+  type GridGroupSection,
+} from '../functions/gridGrouping';
 import {
   executeCreateLinkedRow,
   type CreateLinkedRowRequestPayload,
@@ -179,7 +185,12 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     filter: filterRef.value,
     sorts: sortsRef.value,
   }));
-  const optimisticMove = useOptimisticRowMove();
+  const optimisticMove = useOptimisticRowMove({
+    sectionStart: keyId => grouping.sections.value.find(section =>
+      section.keyId === keyId && !section.collapsed
+    )?.firstDataFlatIndex,
+    moveSelection: moveIndex => selectionAndKeyboard.moveSelectionRows(moveIndex),
+  });
   const windowController = useRowWindowController({
     source: sourceRef,
     query: flatQuery,
@@ -188,6 +199,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     enabled: computed(() => !wantsGrouping.value),
     prefetchEnabled: options.prefetchEnabled,
     viewportFor,
+    prepareSelection: window => selectionAndKeyboard.prepareWindowSelection(window),
     deferRefresh: optimisticMove.deferRefresh,
     onPublish() {
       optimisticMove.acceptWindow();
@@ -212,7 +224,11 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     identity: queryIdentity,
     windowRevision,
     viewportFor,
+    prepareSelection: window => selectionAndKeyboard.prepareWindowSelection(window),
     deferRefresh: optimisticMove.deferRefresh,
+    onLocalLayoutChange(previous, next) {
+      selectionAndKeyboard.adoptGroupCollapse(address => locateAfterGroupCollapse(previous, next, address.rowIndex));
+    },
     onPublish() {
       optimisticMove.acceptWindow();
       displayedGroupMode.value = true;
@@ -350,10 +366,6 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   const selectionAndKeyboard = useGridSelectionAndKeyboard({
     viewportRef,
-    source: sourceRef,
-    containerId: containerIdRef,
-    filter: filterRef,
-    sorts: sortsRef,
     rowCount: effectiveRowCount,
     windowRevision: effectiveRevision,
     geometry: viewportScroll.geometry,
@@ -363,6 +375,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     columnById: columnLayout.columnById,
     columnSplit: columnLayout.columnSplit,
     virtualColumnIds,
+    nearestDataIndex: rowIndex => displayGrouped.value
+      ? nearestGroupedDataIndex(grouping.sections.value, rowIndex)
+      : effectiveRowCount.value ? clamp(rowIndex, 0, effectiveRowCount.value - 1) : null,
     resolveRowIdAt: rowIndex => getRowAtFlatIndex(rowIndex)?.rowId ?? null,
     onOpenCell: options.onOpenCell,
     revealCell: viewportScroll.revealCell,
@@ -460,45 +475,19 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     };
     if (displayGrouped.value && groupColumnIdRef.value) {
       await grouping.reloadGroups();
-      const colId = groupColumnIdRef.value;
-      for (const section of grouping.sections.value) {
-        if (opts?.visibleOnly && section.collapsed) continue;
-        let foundInSection: number | null = null;
-        if (section.subBuckets && section.subBuckets.length > 0) {
-          for (const sub of section.subBuckets) {
-            const idxInSub = await sourceRef.value.locate(
-              { ...baseQuery, group: { columnId: colId, key: sub.key } },
-              rowId
-            );
-            if (idxInSub !== null) {
-              foundInSection = sub.startInSection + idxInSub;
-              break;
-            }
-          }
-        } else {
-          foundInSection = await sourceRef.value.locate(
-            { ...baseQuery, group: { columnId: colId, key: section.key } },
-            rowId
-          );
-        }
-        if (foundInSection !== null) {
-          if (section.collapsed) grouping.expandGroup(section.keyId);
-          const targetSection = grouping.sections.value.find(s => s.keyId === section.keyId);
-          if (opts?.visibleOnly && targetSection?.collapsed) continue;
-          if (targetSection) {
-            const targetFlat = targetSection.headerFlatIndex + 1 + foundInSection;
-            if (columnIndex !== undefined) {
-              selectionAndKeyboard.selectCellAt(targetFlat, columnIndex, rowId);
-            } else {
-              selectionAndKeyboard.scrollToRow(targetFlat, rowId);
-            }
-            requestCurrentWindow();
-            return true;
-          }
-          break;
-        }
+      const located = await grouping.locateRow(rowId, !opts?.visibleOnly);
+      if (!located) return false;
+      if (located.section.collapsed) grouping.expandGroup(located.section.keyId);
+      const targetSection = grouping.sections.value.find(section => section.keyId === located.section.keyId);
+      if (!targetSection || targetSection.collapsed) return false;
+      const targetFlat = targetSection.firstDataFlatIndex + located.indexInGroup;
+      if (columnIndex !== undefined) {
+        selectionAndKeyboard.selectCellAt(targetFlat, columnIndex, rowId);
+      } else {
+        selectionAndKeyboard.scrollToRow(targetFlat, rowId);
       }
-      return false;
+      requestCurrentWindow();
+      return true;
     }
 
     await windowController.waitForRefresh();
@@ -1328,7 +1317,6 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     copyController.cancelCopy();
     pasteAndFill.clearIssues();
     structureOps.clearNotice();
-    void selectionAndKeyboard.relocateSelectionByStableIds();
   });
 
   async function writeCellValue(

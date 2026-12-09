@@ -284,6 +284,8 @@ describe('BaseGrid recoverableGenerationBatches 合并与交互', () => {
     try {
       await nextTick();
 
+      // 全部记录的生成范围依赖已发布的行数。
+      await vi.waitFor(() => expect(gridRef.value?.getTotalRecordCount()).toBe(6));
       // 本页发起批次 batch_shared
       gridRef.value?.openGenerationRunDialog(fixture.columns[1]);
       await nextTick();

@@ -1,10 +1,8 @@
 import { clamp } from '@linnya/foundation';
 import { isModalOverlayOpen } from '@linnya/renderer-ui';
-import type { BaseRowWindowSource, BaseSort, BaseView } from '@plugin/base/shared';
 import {
   computed,
   nextTick,
-  onBeforeUnmount,
   shallowRef,
   watch,
   type ComputedRef,
@@ -14,6 +12,7 @@ import {
 import type { JsonValue } from '@app/schemas';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
+import type { PrepareGridSelection } from '../definitions/gridSelectionWindow';
 import {
   isDirectTypeStartKey,
   isImeStartKey,
@@ -29,6 +28,7 @@ import {
   hydrateSelectionRowIds,
   isCellActive,
   isCellSelected,
+  mapSelectionRowIndices,
   moveSelectionByKeyboard,
   reconcileSelectionAfterLocate,
   selectAllCells,
@@ -62,10 +62,6 @@ export interface GridSelectionEditAdapter {
 
 export interface GridSelectionAndKeyboardOptions {
   readonly viewportRef: ShallowRef<HTMLDivElement | null>;
-  readonly source: Ref<BaseRowWindowSource>;
-  readonly containerId: Ref<string>;
-  readonly filter: Ref<BaseView['filter'] | undefined>;
-  readonly sorts: Ref<readonly BaseSort[]>;
   readonly rowCount: Ref<number>;
   readonly windowRevision: Ref<number>;
   readonly geometry: ComputedRef<RowScrollGeometry>;
@@ -75,6 +71,7 @@ export interface GridSelectionAndKeyboardOptions {
   readonly columnById: ComputedRef<ReadonlyMap<string, BaseGridColumn>>;
   readonly columnSplit: ComputedRef<SplitGridColumnsResult>;
   readonly virtualColumnIds: ComputedRef<readonly string[]>;
+  readonly nearestDataIndex: (rowIndex: number) => number | null;
   readonly resolveRowIdAt: (rowIndex: number) => string | null;
   readonly revealCell: (rowIndex: number | null, columnIndex: number | null) => void;
   readonly applyLogicalScrollTop: (nextLogical: number) => void;
@@ -97,7 +94,6 @@ export interface GridSelectionAndKeyboardOptions {
 export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOptions) {
   const selectionState = shallowRef<GridSelectionState>(createEmptySelectionState());
 
-  let locateGeneration = 0;
   let hadGridFocus = false;
 
   const selectionBounds = computed(() =>
@@ -135,41 +131,44 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     viewport.focus({ preventScroll: true });
   }
 
-  async function relocateSelectionByStableIds(): Promise<void> {
+  const prepareWindowSelection: PrepareGridSelection = async window => {
     const current = selectionState.value;
-    const rowIds = new Set<string>();
-    if (current.active?.rowId) rowIds.add(current.active.rowId);
-    if (current.anchor?.rowId) rowIds.add(current.anchor.rowId);
-    if (current.focus?.rowId) rowIds.add(current.focus.rowId);
-    if (rowIds.size === 0) return;
-
-    const myGeneration = ++locateGeneration;
-    const query = {
-      containerId: options.containerId.value,
-      ...(options.filter.value ? { filter: options.filter.value } : {}),
-      sorts: options.sorts.value,
-    };
-    const entries = await Promise.all(
-      Array.from(rowIds, async rowId => [rowId, await options.source.value.locate(query, rowId)] as const)
+    const columns = options.allColumnIds.value;
+    const endpoints = [current.active, current.anchor, current.focus];
+    // 多选分组里同一 rowId 可以出现多次，按端点位置去重。
+    const addressKey = (address: GridCellAddress) => `${address.rowIndex}:${address.rowId}`;
+    const unique = new Map(endpoints.flatMap(address =>
+      address?.rowId ? [[addressKey(address), { id: address.rowId, index: address.rowIndex }] as const] : []
+    ));
+    const located = new Map(await Promise.all([...unique].map(async ([key, { id, index }]) =>
+      [key, await window.locateRow(id, index)] as const
+    )));
+    const next = hydrateSelectionRowIds(
+      reconcileSelectionAfterLocate(
+        current, address => located.get(addressKey(address)), window.rowCount, columns, window.nearestDataIndex
+      ),
+      window.resolveRowId
     );
-    if (myGeneration !== locateGeneration) return;
+    return () => {
+      if (selectionState.value !== current || options.allColumnIds.value !== columns) return false;
+      selectionState.value = next;
+      return true;
+    };
+  };
 
-    const locatedMap = new Map(entries);
-    let effectiveCount = options.rowCount.value;
-    for (const idx of locatedMap.values()) {
-      if (idx !== null && idx + 1 > effectiveCount) effectiveCount = idx + 1;
-    }
+  function moveSelectionRows(moveIndex: (index: number) => number): void {
+    selectionState.value = mapSelectionRowIndices(selectionState.value, moveIndex);
+  }
 
-    selectionState.value = reconcileSelectionAfterLocate(
-      selectionState.value,
-      locatedMap,
-      effectiveCount,
-      options.allColumnIds.value
+  function adoptGroupCollapse(locateAddress: (address: GridCellAddress) => number | null): void {
+    selectionState.value = hydrateSelectionRowIds(
+      reconcileSelectionAfterLocate(selectionState.value, locateAddress,
+        options.rowCount.value, options.allColumnIds.value, options.nearestDataIndex),
+      options.resolveRowIdAt
     );
   }
 
   function resetSelection(): void {
-    locateGeneration += 1;
     selectionState.value = createEmptySelectionState();
   }
 
@@ -210,10 +209,12 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
         options.rowCount.value > 0 &&
         options.allColumnIds.value.length > 0
       ) {
+        const firstRow = options.nearestDataIndex(0);
+        if (firstRow === null) return;
         selectionState.value = selectSingleCell({
-          rowId: options.resolveRowIdAt(0),
+          rowId: options.resolveRowIdAt(firstRow),
           columnId: options.allColumnIds.value[0],
-          rowIndex: 0,
+          rowIndex: firstRow,
           columnIndex: 0,
         });
         return;
@@ -226,7 +227,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     { immediate: true }
   );
 
-  watch(isActiveCellMounted, mounted => {
+  watch([isActiveCellMounted, () => selectionState.value.active?.rowIndex], ([mounted]) => {
     const viewport = options.viewportRef.value;
     if (!viewport || !hadGridFocus) return;
     if (!mounted) {
@@ -782,10 +783,6 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     );
   }
 
-  onBeforeUnmount(() => {
-    locateGeneration += 1;
-  });
-
   return {
     selectionState,
     selectionBounds,
@@ -794,7 +791,9 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     selectRangeBounds,
     selectCellAt,
     selectRowForMenu,
-    relocateSelectionByStableIds,
+    prepareWindowSelection,
+    adoptGroupCollapse,
+    moveSelectionRows,
     focusActiveCellDom,
     onViewportFocusIn,
     onViewportFocusOut,

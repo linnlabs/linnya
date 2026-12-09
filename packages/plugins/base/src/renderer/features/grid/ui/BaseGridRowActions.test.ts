@@ -86,10 +86,28 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
   const rowIds = (host: HTMLElement) =>
     [...host.querySelectorAll<HTMLElement>('.base-grid__row')].map(row => row.dataset.rowId);
 
-  it('keeps the displayed records until a deletion refresh has both its new count and rows', async () => {
+  function expectSelection(host: HTMLElement, index: number, rowId: string, columnId: string): void {
+    const selected = host.querySelectorAll('[role="gridcell"][data-selected="true"]');
+    expect(selected).toHaveLength(1);
+    const cell = selected[0];
+    expect(cell.getAttribute('data-row-id')).toBe(rowId);
+    expect(cell.getAttribute('data-row-index')).toBe(String(index));
+    expect(cell.getAttribute('data-column-id')).toBe(columnId);
+    for (const edge of ['top', 'right', 'bottom', 'left']) {
+      expect(cell.getAttribute(`data-sel-${edge}`)).toBe('true');
+    }
+    const handles = host.querySelectorAll('[data-fill-handle]');
+    expect(handles).toHaveLength(1);
+    expect(handles[0].parentElement).toBe(cell);
+  }
+
+  it('publishes the selected cell together with the new rows after deleting a preceding record', async () => {
     const ctx = await mountGrid();
     try {
       const { source, containerId } = ctx.adapter;
+      expect(await ctx.getHandle().focusCellById('r2', 'c0')).toBe('focused');
+      await nextTick();
+      expectSelection(ctx.host, 2, 'r2', 'c0');
       const readWindow = source.readWindow.bind(source);
       let releaseRead: (() => void) | undefined;
       const gate = new Promise<void>(resolve => { releaseRead = resolve; });
@@ -103,20 +121,25 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
       await vi.waitFor(() => expect(read).toHaveBeenCalled());
       expect(before).toEqual(['r0', 'r1', 'r2', 'r3', 'r4']);
       expect(rowIds(ctx.host)).toEqual(before);
+      expectSelection(ctx.host, 2, 'r2', 'c0');
       releaseRead?.();
       await vi.waitFor(() => expect(rowIds(ctx.host)).toEqual(['r1', 'r2', 'r3', 'r4']));
+      expectSelection(ctx.host, 1, 'r2', 'c0');
     } finally {
       ctx.unmount();
     }
   });
 
-  it('shows the dropped order during the move and rolls back with the rejection message', async () => {
+  it('moves the outline and handle with the selected record on drop, confirmation and rollback', async () => {
     const ctx = await mountGrid();
     try {
       const operations = ctx.adapter.source.operations;
       if (!operations?.moveRows) throw new Error('missing fixture moveRows');
       const moveRows = operations.moveRows.bind(operations);
       const move = vi.spyOn(operations, 'moveRows');
+      expect(await ctx.getHandle().focusCellById('r2', 'c0')).toBe('focused');
+      await nextTick();
+      expectSelection(ctx.host, 2, 'r2', 'c0');
       const before = ['r0', 'r1', 'r2', 'r3', 'r4'];
       const reordered = ['r2', 'r0', 'r1', 'r3', 'r4'];
       let releaseMove: (() => void) | undefined;
@@ -128,10 +151,12 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
       const rejected = ctx.getHandle().reorderRowsByIndices(2, 0, 'before');
       await vi.waitFor(() => expect(rowIds(ctx.host)).toEqual(reordered));
       expect(move).toHaveBeenCalledTimes(1);
+      expectSelection(ctx.host, 0, 'r2', 'c0');
       releaseMove?.();
       expect(await rejected).toBe(false);
       await nextTick();
       expect(rowIds(ctx.host)).toEqual(before);
+      expectSelection(ctx.host, 2, 'r2', 'c0');
       expect(ctx.host.querySelector('[data-grid-status-error]')?.textContent)
         .toContain('记录已被修改，请重试。');
 
@@ -146,6 +171,13 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
       expect(await accepted).toBe(true);
       await flushUi();
       expect(rowIds(ctx.host)).toEqual(reordered);
+      expectSelection(ctx.host, 0, 'r2', 'c0');
+      expect(ctx.getHandle().getSelectionBounds()).toMatchObject({ startRow: 0, endRow: 0 });
+      ctx.host.querySelector('.base-grid__viewport')?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })
+      );
+      await nextTick();
+      expectSelection(ctx.host, 1, 'r0', 'c0');
     } finally {
       ctx.unmount();
     }

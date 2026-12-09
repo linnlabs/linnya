@@ -216,6 +216,12 @@ describe('grouping enhancements: add row in group, remembered collapse state, an
         host.querySelector('[data-group-key="s:st_doing"] [data-group-count]')?.textContent
       ).toContain('2');
 
+      const titleCell = () => host.querySelector<HTMLElement>('[data-row-id="r1"][data-column-id="c_title"]');
+      titleCell()?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+      await nextTick();
+      const selectedIndex = Number(titleCell()?.dataset.rowIndex);
+      expect(titleCell()?.dataset.selected).toBe('true');
+
       // 2. 折叠 st_todo 分组 -> 模拟切走再切回同一视图，折叠状态保持不变。
       host
         .querySelector<HTMLButtonElement>('[data-group-key="s:st_todo"] [data-group-toggle="true"]')
@@ -224,6 +230,11 @@ describe('grouping enhancements: add row in group, remembered collapse state, an
       expect(
         host.querySelector('[data-group-key="s:st_todo"]')?.getAttribute('data-collapsed')
       ).toBe('true');
+      expect(Number(titleCell()?.dataset.rowIndex)).toBe(selectedIndex - 1);
+      for (const edge of ['top', 'right', 'bottom', 'left']) {
+        expect(titleCell()?.getAttribute(`data-sel-${edge}`)).toBe('true');
+      }
+      expect(titleCell()?.querySelector('[data-fill-handle]')).not.toBeNull();
 
       visibleRef.value = false;
       await flushUi();

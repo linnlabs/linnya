@@ -1,9 +1,24 @@
 import { shallowRef } from 'vue';
-import { previousRowIndexForMove, type GridRowMove } from '../functions/gridStructureOps';
+import {
+  nextRowIndexForMove,
+  previousRowIndexForMove,
+  type GridRowMove,
+} from '../functions/gridStructureOps';
 
-export function useOptimisticRowMove() {
+export function useOptimisticRowMove(options: {
+  readonly sectionStart: (keyId: string) => number | undefined;
+  readonly moveSelection: (moveIndex: (index: number) => number) => void;
+}) {
   const move = shallowRef<GridRowMove>();
   let writing = false;
+
+  function moveSelection(plan: GridRowMove, project: typeof previousRowIndexForMove): void {
+    const section = plan.section;
+    const currentStart = section ? options.sectionStart(section.keyId) : 0;
+    if (currentStart === undefined) return;
+    const offset = currentStart - (section?.firstDataFlatIndex ?? 0);
+    options.moveSelection(index => project(index - offset, plan) + offset);
+  }
 
   return {
     deferRefresh() {
@@ -20,9 +35,13 @@ export function useOptimisticRowMove() {
       if (move.value) return false;
       writing = true;
       move.value = plan;
+      moveSelection(plan, nextRowIndexForMove);
       return confirmed => {
         writing = false;
-        if (!confirmed) move.value = undefined;
+        if (!confirmed) {
+          move.value = undefined;
+          moveSelection(plan, previousRowIndexForMove);
+        }
         reconcile();
       };
     },
