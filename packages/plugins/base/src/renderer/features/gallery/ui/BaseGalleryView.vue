@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAgentReviewMarker } from '../../agentReview';
 import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
 import { BaseButton, IconButton, NotificationBar, TagChip } from '@linnya/renderer-ui';
 import {
@@ -13,6 +14,7 @@ import {
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import {
   BaseGridCellDisplay,
+  BaseGridCellSourceBadge,
   BaseGridRowMenu,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   countFilterConditions,
@@ -58,6 +60,8 @@ import { useGalleryRuntime } from '../orchestration/useGalleryRuntime';
 import BaseGalleryConfigBar from './BaseGalleryConfigBar.vue';
 
 const VIEWPORT_HORIZONTAL_PADDING_PX = 32;
+
+const reviewMarker = useAgentReviewMarker();
 
 const props = withDefaults(
   defineProps<{
@@ -926,6 +930,12 @@ onBeforeUnmount(() => {
                 <div class="base-gallery__body">
                   <div class="base-gallery__title-row">
                     <h3 class="base-gallery__title">{{ formatCardTitle(item.row) }}</h3>
+                    <BaseGridCellSourceBadge
+                      v-if="item.row && reviewMarker(item.row.rowId) !== undefined"
+                      :written-at="reviewMarker(item.row.rowId)"
+                      :translate="translate"
+                      inline
+                    />
                     <IconButton
                       v-if="item.row"
                       size="xs"
@@ -1048,6 +1058,12 @@ onBeforeUnmount(() => {
             <div class="base-gallery__body">
               <div class="base-gallery__title-row">
                 <h3 class="base-gallery__title">{{ formatCardTitle(item.row) }}</h3>
+                <BaseGridCellSourceBadge
+                  v-if="item.row && reviewMarker(item.row.rowId) !== undefined"
+                  :written-at="reviewMarker(item.row.rowId)"
+                  :translate="translate"
+                  inline
+                />
                 <IconButton
                   v-if="item.row"
                   size="xs"

@@ -42,6 +42,7 @@ export interface GridViewportScrollOptions {
   readonly scrollLeft: ShallowRef<number>;
   readonly rowCount: Ref<number>;
   readonly rowHeight: Ref<BaseGridRowHeight>;
+  readonly bottomInset?: Ref<number>;
   readonly groupHeaderIndices?: ComputedRef<readonly number[]>;
   readonly resolvedColumns: ComputedRef<readonly BaseGridColumn[]>;
   readonly columnSplit: ComputedRef<SplitGridColumnsResult>;
@@ -68,6 +69,7 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
       rowHeight: options.rowHeight.value,
       viewportHeight: viewportHeight.value,
       maxPhysicalHeight: maxPhysicalBodyHeight.value,
+      bottomInset: options.bottomInset?.value,
       groupHeaderIndices: options.groupHeaderIndices?.value,
       groupHeaderHeight: BASE_GRID_GROUP_HEADER_HEIGHT,
     })
@@ -238,6 +240,7 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
       rowHeight: prevHeight,
       viewportHeight: viewportHeight.value,
       maxPhysicalHeight: maxPhysicalBodyHeight.value,
+      bottomInset: options.bottomInset?.value,
       groupHeaderIndices: options.groupHeaderIndices?.value,
       groupHeaderHeight: BASE_GRID_GROUP_HEADER_HEIGHT,
     });

@@ -23,6 +23,7 @@ const {
   selected,
   projection,
   windowRevision,
+  reviewRevision,
   setEditing,
   error,
   detailSource,
@@ -92,6 +93,7 @@ function dismissFloatingError() {
       @settings="projection.saveSettings"
       :table="projection.table"
       :window-revision="windowRevision"
+      :review-revision="reviewRevision"
       @editing="setEditing"
       :columns="projection.columns"
       :detail-source="detailSource"

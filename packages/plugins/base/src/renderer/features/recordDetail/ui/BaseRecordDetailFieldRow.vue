@@ -3,13 +3,13 @@ import { IconButton } from '@linnya/renderer-ui';
 import { RefreshIcon } from '@linnya/renderer-ui/icons';
 import type { BaseWindowRow } from '@plugin/base/shared';
 import { computed } from 'vue';
+import { useAgentReviewMarker } from '../../agentReview';
 import {
   BaseGridCellDisplay,
   BaseGridCellEditor,
   BaseGridCellSourceBadge,
   BaseGridColumnTypeIcon,
   formatGenerationMessage,
-  hasNonEmptyCellValue,
   resolveCellEditorRegistration,
   resolveGridText,
   shouldUseMultilineEditor,
@@ -44,6 +44,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   activate: [anchorEl: HTMLElement];
+  opened: [columnId: string];
   'update:draft': [value: string];
   commit: [reason: GridEditCommitReason];
   cancel: [];
@@ -93,18 +94,13 @@ const isEmpty = computed(() => isDetailFieldEmpty(props.entry.column.type, forma
 
 const isWideField = computed(() => isDetailFieldWide(props.entry.column, formattedPlain.value));
 
-// 与网格一致：只标 Agent 写入（非人工）且有值的格子；生成列另有“重新生成”入口。
-const showAgentSource = computed(
-  () =>
-    !props.entry.column.generation &&
-    !isEmpty.value &&
-    hasNonEmptyCellValue(rawValue.value) &&
-    !isInlineEditing.value &&
-    props.record.sources?.[props.entry.column.id]?.kind === 'run'
+const reviewMarker = useAgentReviewMarker();
+const writtenAt = computed(() => isInlineEditing.value
+  ? undefined
+  : reviewMarker(props.record.rowId, props.entry.column.id)
 );
-
 const sourceDescriptionId = computed(() =>
-  showAgentSource.value
+  writtenAt.value !== undefined
     ? `base-detail-src-${props.record.rowId}-${props.entry.column.id}`
     : undefined
 );
@@ -119,6 +115,7 @@ const editErrorMessage = computed(() => {
 });
 
 function onActivateClick(event: MouseEvent): void {
+  emit('opened', props.entry.column.id);
   if (!isEditable.value || isInlineEditing.value) return;
   const target = event.target;
   // 网址链接与图片大图预览按钮由自身处理点击，不切进编辑态。
@@ -136,6 +133,7 @@ function onActivateKeydown(event: KeyboardEvent): void {
   if (!isEditable.value || isInlineEditing.value) return;
   if (event.key === 'Enter' || (event.key === ' ' && props.entry.column.type === 'checkbox')) {
     event.preventDefault();
+    emit('opened', props.entry.column.id);
     const host = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
     if (host) emit('activate', host);
   }
@@ -235,8 +233,8 @@ function onActivateKeydown(event: KeyboardEvent): void {
         {{ formattedPlain }}
       </span>
       <BaseGridCellSourceBadge
-        v-if="showAgentSource"
-        :source="record.sources?.[entry.column.id]"
+        v-if="writtenAt !== undefined"
+        :written-at="writtenAt"
         :description-id="sourceDescriptionId"
         :translate="translate"
       />

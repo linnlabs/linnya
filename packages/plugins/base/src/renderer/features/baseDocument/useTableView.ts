@@ -67,6 +67,7 @@ export function useTableView() {
   const display = createStructuredDisplay(() => optionNames.value);
   const selected = shallowRef<string>();
   const windowRevision = shallowRef(0);
+  const reviewRevision = shallowRef(0);
   const tabs = computed(() => document.value?.layout.views ?? []);
   const projection = computed(() => {
     const doc = document.value;
@@ -241,6 +242,9 @@ export function useTableView() {
     },
     () => {
       windowRevision.value++;
+    },
+    () => {
+      reviewRevision.value++;
     }
   );
   const error = computed(() => reloadError.value || projection.value?.error.value);
@@ -250,6 +254,7 @@ export function useTableView() {
     selected,
     projection,
     windowRevision,
+    reviewRevision,
     setEditing(active: boolean) {
       if (!active) projection.value?.table.closeImageCatalog();
       setEditing(active);

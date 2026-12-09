@@ -1,3 +1,4 @@
+import { REVIEW_MESSAGES_ZH, REVIEW_MESSAGES_EN } from '../agentReview/definitions/reviewMessages';
 import {
   GENERATION_MESSAGES_ZH,
   GENERATION_MESSAGES_EN,
@@ -21,6 +22,7 @@ import manifest from '../../../../plugin.json';
 const [fileType] = manifest.ownedFileTypes;
 
 const zh = {
+  ...REVIEW_MESSAGES_ZH,
   ...VIEW_TABS_MESSAGES_ZH,
   'base.image.untitled': '未命名图片',
   'base.generation.checking': '正在检查生成配置…',
@@ -109,6 +111,7 @@ const zh = {
   'base.grid.readonlyType': '此类型的列当前无法直接编辑。',
 };
 const en: Record<keyof typeof zh, string> = {
+  ...REVIEW_MESSAGES_EN,
   ...VIEW_TABS_MESSAGES_EN,
   'base.image.untitled': 'Untitled image',
   'base.generation.checking': 'Checking generation settings…',

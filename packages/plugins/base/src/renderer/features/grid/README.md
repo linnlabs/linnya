@@ -40,4 +40,4 @@
 9. **列头菜单与失效引用**：列改名、删除（提交后提供撤回）、编辑选项（`select`/`multi_select`/`status`）与改类型（先调用 `previewType` 展示受影响数、清空数与样例再确认；遇 `preview_stale` 自动重新预览）走 `source.columnOperations`；视图含 `invalidReferences` 时在网格顶部以 `role="status"` 明确提示。
 10. **行详情展开入口**：悬停或选中行时在冻结首列右侧显示紧凑展开按钮（使用 `@linnya/renderer-ui` 的 `IconButton` + 翻转成右侧栏的 `SidebarIcon`；`FullscreenIcon` 只留给记录详情的“放大查看”），点击只向上发出 `openRowDetail(rowId)` 事件，不拦截单元格编辑也不耦合详情面板实现。
 11. **视图工具条与分组网格**：`BaseGridViewToolbar` 作为独立 UI 块导出，复用 `@linnya/renderer-ui` 的 `CommandBar`、`ToolbarButton`、`FilterMenu`、`FilterConditionChip`、`DropdownPanel`、`CustomSelect` 与 `CustomTextInput`，离散列筛选与单列非结构化分组均走 `FilterMenu`，其余/外部条件走 `FilterConditionChip` 展示与清除，排序支持最多三列标量字段，查找仅检索文本/网址列并在水位变化时重查；周期列编辑复用 `@linnya/renderer-ui` 的 `RecurrenceFields`（与一次性 `MonthCalendar`）；分组网格按 `source.groups` 扁平化为统一行高的组头行与数据行，折叠状态只在本地维护。
-12. **每格来源悬停显示**：当行窗口携带非空的 `sources[columnId]`（`user` / `run` / `generation`）时，仅在鼠标悬停该单元格且未处于格内编辑时按绝对定位浮出紧凑来源徽标并挂载 `data-linnya-tooltip` 详情；无来源或未悬停时不渲染节点、不常驻占列宽。
+12. **Agent 改动角标**：当前审阅组中未查看的改格在右上角常驻显示 6px 小点，悬停提示「Agent 写入 · 时间」。单格打开、记录详情打开和完成审阅都会更新角标。无审阅组时不显示。每格来源仍由行窗口照常返回。详见[Agent 改动审阅](../../../../README.md#agent-改动审阅)。

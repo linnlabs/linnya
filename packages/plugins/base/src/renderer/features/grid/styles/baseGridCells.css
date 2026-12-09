@@ -81,6 +81,12 @@
   pointer-events: auto;
 }
 
+.base-grid__cell-source-dot--inline {
+  position: relative;
+  inset: auto;
+  flex: none;
+}
+
 .base-grid__cell-source-dot::before {
   content: '';
   position: absolute;

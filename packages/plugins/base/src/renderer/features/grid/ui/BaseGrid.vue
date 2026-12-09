@@ -63,6 +63,7 @@ import BaseGridVirtualTrack from './BaseGridVirtualTrack.vue';
 
 const emit = defineEmits<{
   openRowDetail: [rowId: string];
+  openCell: [rowId: string, columnId: string];
   openModelSettings: [kind: GenerationKind];
   taskAction: [request: BaseGridTaskActionRequest];
   addRow: [];
@@ -91,6 +92,7 @@ const props = withDefaults(
     insertIndicator?: { readonly columnId: string; readonly side: 'left' | 'right' } | null;
     addColumnActive?: boolean;
     prefetchEnabled?: boolean;
+    bottomInset?: number;
     clipboardWriter?: GridClipboardWriter;
     copyLimits?: GridCopyLimits;
     pasteLimits?: GridPasteLimits;
@@ -118,6 +120,7 @@ const props = withDefaults(
     insertIndicator: null,
     addColumnActive: false,
     prefetchEnabled: true,
+    bottomInset: 0,
     clipboardWriter: undefined,
     copyLimits: undefined,
     pasteLimits: undefined,
@@ -232,6 +235,7 @@ const {
   editorRegistry: computed(() => props.editorRegistry),
   rowHeight: computed(() => props.rowHeight),
   prefetchEnabled: computed(() => props.prefetchEnabled),
+  bottomInset: computed(() => props.bottomInset),
   clipboardWriter: computed(() => props.clipboardWriter),
   copyLimits: props.copyLimits,
   pasteLimits: props.pasteLimits,
@@ -239,6 +243,7 @@ const {
   onCellWriteConfirmed: (rowId, columnId, version) => {
     generation.notifyCellWriteConfirmed(rowId, columnId, version);
   },
+  onOpenCell: (rowId, columnId) => emit('openCell', rowId, columnId),
   onOpenRowDetail: rowId => {
     emit('openRowDetail', rowId);
   },
@@ -914,7 +919,7 @@ defineExpose({
         class="base-grid__body"
         role="rowgroup"
         :style="{
-          height: `${geometry.physicalTotalHeight}px`,
+          height: `${geometry.physicalTotalHeight - geometry.bottomInset}px`,
           width: `${horizontalMetrics.totalContentWidth}px`,
         }"
         @mousedown="onBodyMouseDown"
@@ -1148,6 +1153,7 @@ defineExpose({
         :label="tGrid('base.grid.row.addAtBottom')"
         @add-row="handleEmptyGuideAddRow"
       />
+      <div v-if="geometry.bottomInset" :style="{ height: `${geometry.bottomInset}px` }" aria-hidden="true" />
     </div>
 
     <BaseGridSummaryFooter

@@ -110,6 +110,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: [];
   selectRow: [rowId: string];
+  rowOpened: [rowId: string];
+  cellOpened: [rowId: string, columnId: string];
   'update:expanded': [expanded: boolean];
   openExternalRecord: [source: BaseRecordDetailBacklinkSource];
   taskAction: [request: BaseGridTaskActionRequest];
@@ -153,6 +155,17 @@ const detail = useRecordDetail({
   translate: computed(() => props.translate),
   onSelectRow: nextRowId => emit('selectRow', nextRowId),
 });
+
+watch(
+  () => detail.record.value?.rowId,
+  id => { if (id && id === props.rowId) emit('rowOpened', id); },
+  { immediate: true }
+);
+
+function onReviewFieldOpened(columnId: string) {
+  const id = detail.record.value?.rowId;
+  if (id) emit('cellOpened', id, columnId);
+}
 
 const tasks = useGridTasks({
   table: computed(() => props.table),
@@ -972,6 +985,7 @@ useEscapeLayer({
               :edit-session="detail.editController.session.value"
               :expanded="isExpanded"
               :translate="translate"
+              @opened="onReviewFieldOpened"
               @activate="anchor => activateField(entry.column, anchor)"
               @update:draft="detail.editController.setDraft"
               @commit="handleCommit"
@@ -1011,6 +1025,7 @@ useEscapeLayer({
                 :edit-session="detail.editController.session.value"
                 :expanded="isExpanded"
                 :translate="translate"
+                @opened="onReviewFieldOpened"
                 @activate="anchor => activateField(entry.column, anchor)"
                 @update:draft="detail.editController.setDraft"
                 @commit="handleCommit"

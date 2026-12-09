@@ -80,6 +80,7 @@ export interface GridSelectionAndKeyboardOptions {
   readonly applyLogicalScrollTop: (nextLogical: number) => void;
   readonly editController: GridSelectionEditAdapter;
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
+  readonly onOpenCell?: (rowId: string, columnId: string) => void;
   readonly onCopyRequested?: () => void;
   readonly onCutRequested?: () => void;
   readonly onClearRequested?: () => void;
@@ -314,6 +315,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       ? extendSelectionTo(selectionState.value, target)
       : selectSingleCell(target);
     hadGridFocus = true;
+    if (hit.rowId) options.onOpenCell?.(hit.rowId, hit.columnId);
 
     const reg = resolveCellEditorRegistration(options.editorRegistry.value, hit.column.type);
     if (
@@ -362,6 +364,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       columnIndex: hit.columnIndex,
     };
     selectionState.value = selectSingleCell(target);
+    if (hit.rowId) options.onOpenCell?.(hit.rowId, hit.columnId);
     options.editController.startEdit({ rowIndex: hit.rowIndex, column: hit.column });
   }
 
@@ -370,6 +373,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     if (!active) return false;
     const column = options.columnById.value.get(active.columnId);
     if (!column) return false;
+    if (active.rowId) options.onOpenCell?.(active.rowId, active.columnId);
     const reg = resolveCellEditorRegistration(options.editorRegistry.value, column.type);
     if (reg.interactionMode === 'checkbox-toggle') {
       if (initialText !== undefined) return false;
@@ -727,18 +731,18 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     options.applyLogicalScrollTop(rowBoundsAtIndex(options.geometry.value, target).top);
   }
 
-  function selectRowFirstCell(rowIndex: number, preferredRowId?: string): void {
+  function selectCellAt(rowIndex: number, columnIndex: number, preferredRowId?: string): void {
     const count = options.rowCount.value;
-    const firstColId = options.allColumnIds.value[0];
-    if (count <= 0 || !firstColId) return;
+    const columnId = options.allColumnIds.value[columnIndex];
+    if (count <= 0 || !columnId) return;
     const target = clamp(Math.floor(rowIndex), 0, count - 1);
     selectionState.value = selectSingleCell({
       rowId: preferredRowId ?? options.resolveRowIdAt(target),
-      columnId: firstColId,
+      columnId,
       rowIndex: target,
-      columnIndex: 0,
+      columnIndex,
     });
-    options.revealCell(target, 0);
+    options.revealCell(target, columnIndex);
     hadGridFocus = true;
     void focusActiveCellDom();
   }
@@ -788,7 +792,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     isActiveCellMounted,
     resetSelection,
     selectRangeBounds,
-    selectRowFirstCell,
+    selectCellAt,
     selectRowForMenu,
     relocateSelectionByStableIds,
     focusActiveCellDom,

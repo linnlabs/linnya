@@ -93,12 +93,14 @@ export interface GridRuntimeOptions {
   readonly collapsedGroupKeys?: Ref<readonly string[] | undefined>;
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly rowHeight: Ref<BaseGridRowHeight>;
+  readonly bottomInset?: Ref<number>;
   readonly prefetchEnabled: Ref<boolean>;
   readonly clipboardWriter?: Ref<GridClipboardWriter | undefined>;
   readonly copyLimits?: GridCopyLimits;
   readonly pasteLimits?: GridPasteLimits;
   readonly translate?: Ref<GridTranslateFn>;
   readonly onCellWriteConfirmed?: (rowId: string, columnId: string, version: number) => void;
+  readonly onOpenCell?: (rowId: string, columnId: string) => void;
   readonly onOpenRowDetail?: (rowId: string) => void;
   readonly onUpdateOrder?: (order: BaseViewOrder) => void;
   readonly onUpdateGroup?: (group: BaseView['group']) => void;
@@ -248,6 +250,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     scrollLeft,
     rowCount: effectiveRowCount,
     rowHeight: options.rowHeight,
+    bottomInset: options.bottomInset,
     groupHeaderIndices,
     resolvedColumns: columnLayout.resolvedColumns,
     columnSplit: columnLayout.columnSplit,
@@ -327,6 +330,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     columnSplit: columnLayout.columnSplit,
     virtualColumnIds,
     resolveRowIdAt: rowIndex => getRowAtFlatIndex(rowIndex)?.rowId ?? null,
+    onOpenCell: options.onOpenCell,
     revealCell: viewportScroll.revealCell,
     applyLogicalScrollTop: viewportScroll.applyLogicalScrollTop,
     editController,
@@ -412,9 +416,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   async function focusRowById(
     rowId: string,
-    opts?: { readonly selectFirstCell?: boolean }
+    opts?: { readonly selectFirstCell?: boolean; readonly columnIndex?: number }
   ): Promise<boolean> {
-    const selectFirstCell = opts?.selectFirstCell ?? false;
+    const columnIndex = opts?.columnIndex ?? (opts?.selectFirstCell ? 0 : undefined);
     const baseQuery: BaseRowQuery = {
       containerId: containerIdRef.value,
       ...(filterRef.value ? { filter: filterRef.value } : {}),
@@ -447,8 +451,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
           const targetSection = grouping.sections.value.find(s => s.keyId === section.keyId);
           if (targetSection) {
             const targetFlat = targetSection.headerFlatIndex + 1 + foundInSection;
-            if (selectFirstCell) {
-              selectionAndKeyboard.selectRowFirstCell(targetFlat, rowId);
+            if (columnIndex !== undefined) {
+              selectionAndKeyboard.selectCellAt(targetFlat, columnIndex, rowId);
             } else {
               selectionAndKeyboard.scrollToRow(targetFlat, rowId);
             }
@@ -468,13 +472,20 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     if (located >= windowController.rowCount.value) {
       await windowController.refreshCount();
     }
-    if (selectFirstCell) {
-      selectionAndKeyboard.selectRowFirstCell(located, rowId);
+    if (columnIndex !== undefined) {
+      selectionAndKeyboard.selectCellAt(located, columnIndex, rowId);
     } else {
       selectionAndKeyboard.scrollToRow(located, rowId);
     }
     requestCurrentWindow();
     return true;
+  }
+
+  async function focusCellById(rowId: string, columnId?: string) {
+    if (editController.session.value && !(await editController.commitEdit())) return 'blocked';
+    const columnIndex = columnId === undefined ? 0 : columnLayout.columnIndexById.value.get(columnId);
+    if (columnIndex === undefined) return 'unavailable';
+    return await focusRowById(rowId, { columnIndex }) ? 'focused' : 'unavailable';
   }
 
   const structureOps = useGridStructureOps({
@@ -1002,7 +1013,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     if (!newRowId) return null;
     const active = selectionAndKeyboard.selectionState.value.active;
     if (active && active.rowId === newRowId) {
-      selectionAndKeyboard.selectRowFirstCell(active.rowIndex, newRowId);
+      selectionAndKeyboard.selectCellAt(active.rowIndex, 0, newRowId);
     } else {
       await focusRowById(newRowId, { selectFirstCell: true });
     }
@@ -1623,6 +1634,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       insertRowBelowActive: structureOps.insertRowBelowActive,
       insertRowBelowActiveAndSelectFirstCell,
       focusRowById,
+      focusCellById,
       duplicateRowAt: structureOps.duplicateRowAt,
       runRecordAction,
       deleteRowAt: structureOps.deleteRowAt,

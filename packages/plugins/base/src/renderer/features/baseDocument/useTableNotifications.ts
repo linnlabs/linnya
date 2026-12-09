@@ -11,7 +11,8 @@ export function useTableNotifications(
   document: ShallowRef<{ documentId: string; layout: BaseLayout } | null>,
   rowsChanged: (change: BaseTableChange) => void,
   relationsChanged: () => void,
-  windowChanged: () => void
+  windowChanged: () => void,
+  recordCommitted: () => void
 ) {
   const reloadError = shallowRef('');
   let generation = 0;
@@ -82,11 +83,19 @@ export function useTableNotifications(
         cleanup(
           subscribeRendererTable(
             id,
-            receive,
+            change => {
+              if (change.definitionChanged || change.rows === null || change.rows.length)
+                recordCommitted();
+              receive(change);
+            },
             error => {
               if (document.value?.documentId === id) reloadError.value = errorToString(error);
             },
-            () => receive({ ...empty, definitionChanged: true })
+            () => {
+              // 初次登记与打开之间若有写入，审阅和布局分别读取最新快照。
+              recordCommitted();
+              receive({ ...empty, definitionChanged: true });
+            }
           )
         );
       },

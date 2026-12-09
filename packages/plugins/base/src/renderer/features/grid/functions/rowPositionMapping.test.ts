@@ -172,6 +172,18 @@ describe('rowPositionMapping', () => {
     expect(logicalTop).toBe(0);
   });
 
+  it('scrolls the last change above the floating review bar without losing the last row', () => {
+    const geometry = computeRowScrollGeometry({
+      rowCount: 30, rowHeight: 36, viewportHeight: 600, bottomInset: 48,
+    });
+    const scrollTop = computeScrollTopToRevealRow(geometry, 0, 29);
+    const last = rowBoundsAtIndex(geometry, 29);
+    expect(scrollTop).toBe(geometry.logicalMaxScrollTop);
+    expect(last.top + last.height - scrollTop).toBe(geometry.viewportHeight - geometry.bottomInset);
+    const { items } = computeArithmeticRowWindow(geometry, scrollTop, scrollTop, 0);
+    expect(items[items.length - 1]?.index).toBe(29);
+  });
+
   it('normalizes wheel delta modes accurately', () => {
     expect(normalizeWheelDeltaY(120, 0, 36, 800)).toBe(120);
     expect(normalizeWheelDeltaY(3, 1, 36, 800)).toBe(108);

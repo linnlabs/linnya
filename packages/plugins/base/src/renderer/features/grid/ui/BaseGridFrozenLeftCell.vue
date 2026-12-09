@@ -11,7 +11,7 @@ import {
   type GridEditCommitReason,
   type GridEditSession,
 } from '../functions/cellEditors';
-import { hasNonEmptyCellValue } from '../functions/gridCellSource';
+import { useAgentReviewMarker } from '../../agentReview';
 import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
 import type { GridNormalizedBounds } from '../functions/gridSelection';
 import BaseGridCellDisplay from './BaseGridCellDisplay.vue';
@@ -74,16 +74,13 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   return formatGridMessage(props.translate, key, params);
 }
 
-const showAgentSource = computed(
-  () =>
-    !props.isEditing &&
-    !props.column.generation &&
-    props.record?.sources?.[props.column.id]?.kind === 'run' &&
-    hasNonEmptyCellValue(props.record.cells[props.column.id])
+const reviewMarker = useAgentReviewMarker();
+const writtenAt = computed(() => !props.isEditing && props.record
+  ? reviewMarker(props.record.rowId, props.column.id)
+  : undefined
 );
-
 const sourceDescriptionId = computed(() =>
-  showAgentSource.value && props.record
+  writtenAt.value !== undefined && props.record
     ? `base-grid-src-${props.record.rowId}-${props.column.id}`
     : undefined
 );
@@ -237,8 +234,8 @@ const isPopoverEditing = computed(() =>
       @open-model-settings="emit('openModelSettings', $event)"
     />
     <BaseGridCellSourceBadge
-      v-else-if="showAgentSource && record"
-      :source="record.sources?.[column.id]"
+      v-else-if="writtenAt !== undefined"
+      :written-at="writtenAt"
       :description-id="sourceDescriptionId"
       :translate="translate"
     />

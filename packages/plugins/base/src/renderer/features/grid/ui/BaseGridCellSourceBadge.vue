@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
 import { computed } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -9,7 +8,8 @@ import { formatAgentCellSourceTooltip } from '../functions/gridCellSource';
 
 const props = withDefaults(
   defineProps<{
-    source: SemanticRecordCellSource | null | undefined;
+    writtenAt: number | undefined;
+    inline?: boolean;
     descriptionId?: string;
     translate?: GridTranslateFn;
   }>(),
@@ -19,13 +19,14 @@ const props = withDefaults(
   }
 );
 
-const tooltipText = computed(() => formatAgentCellSourceTooltip(props.source, props.translate));
+const tooltipText = computed(() => formatAgentCellSourceTooltip(props.writtenAt, props.translate));
 </script>
 
 <template>
   <template v-if="tooltipText">
     <span
       class="base-grid__cell-source-dot"
+      :class="{ 'base-grid__cell-source-dot--inline': inline }"
       data-cell-source="true"
       data-cell-source-kind="run"
       :data-linnya-tooltip="tooltipText"

@@ -1,3 +1,4 @@
+import { agentReviewTransport } from '../agentReview';
 import { z } from 'zod';
 import { generationOperations } from './generation';
 import {
@@ -123,6 +124,7 @@ export function createBaseRendererRowSource(
   } {
   return {
     generation: generationOperations,
+    agentReview: agentReviewTransport,
     async readBacklinks(containerId, rowId) {
       return backlinksResult.parse(
         await invoke({ op: 'backlinks', request: { containerId, rowId } })

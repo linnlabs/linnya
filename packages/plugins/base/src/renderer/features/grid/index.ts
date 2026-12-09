@@ -535,7 +535,6 @@ export type {
 } from './functions/gridGrouping';
 export {
   formatAgentCellSourceTooltip,
-  hasNonEmptyCellValue,
 } from './functions/gridCellSource';
 export {
   CARD_MAX_VISIBLE_FIELDS,

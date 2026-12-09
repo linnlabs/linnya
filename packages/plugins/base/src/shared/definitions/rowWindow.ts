@@ -1,3 +1,4 @@
+import type { BaseAgentReviewPort } from '../features/agentReview/messages';
 import type { BaseGridTaskRowState } from './tasks';
 import type { BaseGenerationOperations } from './generation';
 import type {
@@ -224,6 +225,7 @@ export interface BaseColumnStatistics {
   };
 }
 export interface BaseRowWindowSource {
+  readonly agentReview?: BaseAgentReviewPort;
   statistics?(query: BaseRowQuery): Promise<{
     readonly count: number;
     readonly columns: Readonly<Record<string, BaseColumnStatistics>>;

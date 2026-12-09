@@ -19,6 +19,7 @@ export interface RowScrollGeometryInput {
   readonly rowHeight: BaseGridRowHeight;
   readonly viewportHeight: number;
   readonly maxPhysicalHeight?: number;
+  readonly bottomInset?: number;
   readonly groupHeaderIndices?: readonly number[];
   readonly groupHeaderHeight?: number;
 }
@@ -30,6 +31,7 @@ export interface RowScrollGeometry {
   readonly groupHeaderHeight: number;
   readonly viewportHeight: number;
   readonly maxPhysicalHeight: number;
+  readonly bottomInset: number;
   readonly logicalTotalHeight: number;
   readonly logicalMaxScrollTop: number;
   readonly physicalTotalHeight: number;
@@ -151,8 +153,11 @@ export function computeRowScrollGeometry(input: RowScrollGeometryInput): RowScro
     groupHeaderIndices.length > 0 && groupHeaderHeight !== input.rowHeight
       ? groupHeaderIndices.length
       : 0;
+  const bottomInset = Math.min(maxPhysicalHeight, input.bottomInset ?? 0);
   const logicalTotalHeight =
-    rowCount * input.rowHeight + distinctHeaderCount * (groupHeaderHeight - input.rowHeight);
+    rowCount * input.rowHeight +
+    distinctHeaderCount * (groupHeaderHeight - input.rowHeight) +
+    bottomInset;
   const logicalMaxScrollTop = Math.max(0, logicalTotalHeight - viewportHeight);
   const physicalTotalHeight = Math.min(logicalTotalHeight, maxPhysicalHeight);
   const physicalMaxScrollTop = Math.max(0, physicalTotalHeight - viewportHeight);
@@ -165,6 +170,7 @@ export function computeRowScrollGeometry(input: RowScrollGeometryInput): RowScro
     groupHeaderHeight,
     viewportHeight,
     maxPhysicalHeight,
+    bottomInset,
     logicalTotalHeight,
     logicalMaxScrollTop,
     physicalTotalHeight,
@@ -345,12 +351,13 @@ export function computeScrollTopToRevealRow(
   const clampedLogical = clamp(currentLogicalScrollTop, 0, geometry.logicalMaxScrollTop);
   const { top: rowTop, height } = rowBoundsAtIndex(geometry, clampedRow);
   const rowBottom = rowTop + height;
+  const visibleHeight = Math.max(1, geometry.viewportHeight - geometry.bottomInset);
 
   if (rowTop < clampedLogical) {
     return clamp(rowTop, 0, geometry.logicalMaxScrollTop);
   }
-  if (rowBottom > clampedLogical + geometry.viewportHeight) {
-    return clamp(rowBottom - geometry.viewportHeight, 0, geometry.logicalMaxScrollTop);
+  if (rowBottom > clampedLogical + visibleHeight) {
+    return clamp(rowBottom - visibleHeight, 0, geometry.logicalMaxScrollTop);
   }
   return clampedLogical;
 }

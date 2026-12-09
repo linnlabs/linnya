@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
-import { createApp, h, nextTick } from 'vue';
+import { createApp, h, nextTick, shallowRef } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import BaseGrid from './BaseGrid.vue';
+import { agentReviewMarkerKey } from '../../agentReview/definitions/agentReview';
 
 function createSourceWithCellSources(rows: readonly BaseWindowRow[]): BaseRowWindowSource {
   return {
@@ -31,7 +32,7 @@ function createSourceWithCellSources(rows: readonly BaseWindowRow[]): BaseRowWin
 }
 
 describe('BaseGrid cell source dot indicator', () => {
-  it('shows a corner dot only on run-sourced non-generation cells with HoverTooltip time, hides on user/generation/editing cells', async () => {
+  it('shows only unread review markers and keeps the Agent write tooltip', async () => {
     const now = Date.now();
     const rows: readonly BaseWindowRow[] = [
       {
@@ -89,6 +90,7 @@ describe('BaseGrid cell source dot indicator', () => {
 
     const host = document.createElement('div');
     document.body.appendChild(host);
+    const unread = shallowRef<ReadonlyMap<string, number>>(new Map());
     const app = createApp({
       render: () =>
         h(BaseGrid, {
@@ -101,6 +103,9 @@ describe('BaseGrid cell source dot indicator', () => {
           columns,
         }),
     });
+    app.provide(agentReviewMarkerKey, (rowId, columnId) => rowId === 'r0' && columnId
+      ? unread.value.get(columnId)
+      : undefined);
 
     try {
       vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
@@ -125,9 +130,10 @@ describe('BaseGrid cell source dot indicator', () => {
         expect(host.querySelector('.base-grid__cell[data-column-id="c3"]')).not.toBeNull();
       });
 
-      // 静止态即只在 kind === 'run' 的非生成列格（c1、c3）渲染 6px 小点，不渲染文字徽标。
-      const dots = Array.from(host.querySelectorAll<HTMLElement>('[data-cell-source="true"]'));
-      expect(dots).toHaveLength(2);
+      expect(host.querySelectorAll('[data-cell-source="true"]')).toHaveLength(0);
+      unread.value = new Map([['c1', now - 12 * 60_000], ['c5', now - 30_000]]);
+      await nextTick();
+      expect(host.querySelectorAll('[data-cell-source="true"]')).toHaveLength(2);
 
       const c0 = host.querySelector<HTMLElement>('.base-grid__cell[data-column-id="c0"]')!;
       const c1 = host.querySelector<HTMLElement>('.base-grid__cell[data-column-id="c1"]')!;
@@ -148,19 +154,8 @@ describe('BaseGrid cell source dot indicator', () => {
       expect(descId1).toBeTruthy();
       expect(host.querySelector(`#${descId1}`)?.textContent?.trim()).toBe('Agent 写入 · 12 分钟前');
 
-      // c3 无 writtenAt：只写“Agent 写入”，同样通过 aria-describedby 暴露。
-      const dot3 = c3.querySelector<HTMLElement>('[data-cell-source="true"]');
-      expect(dot3?.getAttribute('data-linnya-tooltip')).toBe('Agent 写入');
-      expect(dot3?.getAttribute('aria-hidden')).toBe('true');
-      expect(dot3?.getAttribute('aria-label')).toBeNull();
-      const descId3 = c3.getAttribute('aria-describedby');
-      expect(descId3).toBeTruthy();
-      expect(host.querySelector(`#${descId3}`)?.textContent?.trim()).toBe('Agent 写入');
-
-      // 人写的 c0、空来源 c2、生成列 c4 以及 Agent 清空/空白格 c5/c6 均不出现来源小点且不挂 aria-describedby。
-      for (const cell of [c0, c2, c4, c5, c6]) {
-        cell.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-        await nextTick();
+      expect(c5.querySelector('[data-cell-source="true"]')).not.toBeNull();
+      for (const cell of [c0, c2, c3, c4, c6]) {
         expect(cell.querySelector('[data-cell-source="true"]')).toBeNull();
         expect(cell.getAttribute('aria-describedby')).toBeNull();
       }
@@ -169,6 +164,9 @@ describe('BaseGrid cell source dot indicator', () => {
       c1.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
       await nextTick();
       expect(c1.querySelector('[data-cell-source="true"]')).toBeNull();
+      unread.value = new Map();
+      await nextTick();
+      expect(host.querySelectorAll('[data-cell-source="true"]')).toHaveLength(0);
     } finally {
       app.unmount();
       host.remove();

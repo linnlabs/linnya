@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAgentReviewMarker } from '../../agentReview';
 import type { BaseWindowRow } from '@plugin/base/shared';
 import { BOARD_CLASSES, BaseButton, CustomTextInput, IconButton, TagChip } from '@linnya/renderer-ui';
 import {
@@ -12,6 +13,7 @@ import {
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import {
   BaseGridCellDisplay,
+  BaseGridCellSourceBadge,
   resolveCellEditorRegistration,
   resolveColumnChoiceDisplay,
   resolveOptionColorTokens,
@@ -30,6 +32,8 @@ import {
   computeBoardCardSlotPitch,
   computeBoardLaneDynamicWindow,
 } from '../functions/boardModel';
+
+const reviewMarker = useAgentReviewMarker();
 
 const props = withDefaults(
   defineProps<{
@@ -567,6 +571,12 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
               >
                 {{ formatCardTitle(item.row) }}
               </button>
+              <BaseGridCellSourceBadge
+                v-if="item.row && reviewMarker(item.row.rowId) !== undefined"
+                :written-at="reviewMarker(item.row.rowId)"
+                :translate="translate"
+                inline
+              />
               <IconButton
                 v-if="item.row"
                 size="xs"

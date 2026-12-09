@@ -30,9 +30,11 @@ import { baseText, gridMessage } from '../localization/messages';
 import type { BaseView } from '../../../shared/definitions/view';
 import type { ViewSettings } from '../../../shared/features/baseDocument/layout';
 import TableStructureActions from './TableStructureActions.vue';
+import { BaseAgentReviewBar, useBaseAgentReview, BASE_REVIEW_SCROLL_INSET } from '../agentReview';
 const props = defineProps<{
   initialRowId?: string;
   windowRevision?: number;
+  reviewRevision?: number;
   emptyText: string;
   editorRegistry?: GridCellEditorRegistry;
   table?: BaseGridTableSource;
@@ -174,6 +176,22 @@ function selectDetail(id: string) {
   if (id === detailRow.value) detailOccurrence.value++;
   detailRow.value = id;
 }
+const review = useBaseAgentReview({
+  containerId: () => props.table?.containerId,
+  port: () => props.table?.source.agentReview,
+  recordRevision: () => props.reviewRevision,
+  async reveal(target) {
+    if (target.kind === 'deleted') return 'viewed';
+    const located = await grid.value?.focusCellById(target.rowId, target.columnId);
+    if (located === 'blocked') return 'blocked';
+    if (located === 'focused') return 'viewed';
+    selectDetail(target.rowId);
+    return 'detail';
+  },
+});
+const reviewColumns = computed(() =>
+  new Map(allColumns.value.map(column => [column.id, column.label]))
+);
 const detailOpen = computed(() => Boolean(detailRow.value));
 // 详情“更多”菜单的动作交给当前活动视图（表格/看板/画廊）执行，共享行操作与底部浮层撤回提示。
 function runActiveRecordAction(
@@ -343,7 +361,7 @@ const { find, closeFind } = useViewFind(
         :group-column-id="view.group?.columnId"
         :editor-registry="editorRegistry"
         :translate="translate"
-        @open-row-detail="detailRow = $event"
+        @open-row-detail="selectDetail"
         @update:group-column-id="emit('settings', { group: { columnId: $event } })"
         @update:card-column-ids="saveCardFields"
         @clear-filter="clearActiveFilter"
@@ -363,7 +381,7 @@ const { find, closeFind } = useViewFind(
         :cover-column-id="view.coverColumnId === undefined ? autoCover : view.coverColumnId"
         :editor-registry="editorRegistry"
         :translate="translate"
-        @open-row-detail="detailRow = $event"
+        @open-row-detail="selectDetail"
         @update:cover-column-id="emit('settings', { coverColumnId: $event })"
         @update:card-column-ids="saveCardFields"
         @clear-filter="clearActiveFilter"
@@ -382,13 +400,15 @@ const { find, closeFind } = useViewFind(
         @update:order="emit('settings', { order: $event })"
         @filter-by-column="toolbar?.openFilterForColumn($event)"
         :recoverable-generation-batches="batches"
+        :bottom-inset="review.active.value ? BASE_REVIEW_SCROLL_INSET : 0"
         @add-column="structure?.start($event)"
         @add-row="void handleAddRow()"
         @clear-filter="clearActiveFilter"
         :show-import-csv="true"
         @import-csv="emit('importCsv')"
         @open-model-settings="emit('openModelSettings')"
-        @open-row-detail="detailRow = $event"
+        @open-row-detail="selectDetail"
+        @open-cell="review.openCell"
         :table="tableWindow"
         :hidden-columns="tableWindow.hiddenColumns"
         :active-detail-row-id="detailRow"
@@ -413,10 +433,13 @@ const { find, closeFind } = useViewFind(
         :hidden-fields-context="isGrid ? 'view' : 'cards'"
         :run-record-action="runActiveRecordAction"
         @select-row="selectDetail"
+        @row-opened="review.openRecord"
+        @cell-opened="review.openCell"
         @add-column="anchorEl => structure?.start({ anchorEl })"
         @close="detailRow = null"
       />
     </div>
+    <BaseAgentReviewBar v-if="review.active.value" :review="review" :columns="reviewColumns" />
     <div
       v-if="fallbackFloatingNotice"
       class="base-table__floating-notice-layer"
@@ -465,6 +488,7 @@ const { find, closeFind } = useViewFind(
       :translate="translate"
       @add-column="startEmptyAddColumn"
     />
+    <BaseAgentReviewBar v-if="review.active.value" :review="review" :columns="reviewColumns" />
     <div
       v-if="fallbackFloatingNotice"
       class="base-table__floating-notice-layer"

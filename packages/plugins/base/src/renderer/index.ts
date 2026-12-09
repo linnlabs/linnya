@@ -1,3 +1,4 @@
+import agentReviewStyles from './features/agentReview/styles/agentReview.css?url';
 import csvStyles from './features/csv/csvTransfer.css?url';
 import managementStyles from './features/projectManagement/management.css?url';
 import { managementContribution } from './features/projectManagement/contribution';
@@ -29,6 +30,7 @@ export const rendererPlugin: RendererPluginContribution = {
     managementStyles,
     csvStyles,
     baseTableStyles,
+    agentReviewStyles,
     baseGridStyles,
     detailStyles,
     boardStyles,

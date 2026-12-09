@@ -8,7 +8,7 @@ import {
   type GridEditCommitReason,
   type GridEditSession,
 } from '../functions/cellEditors';
-import { hasNonEmptyCellValue } from '../functions/gridCellSource';
+import { useAgentReviewMarker } from '../../agentReview';
 import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
 import type { GridBatchCellIssue } from '../functions/gridPasteAndFill';
 import type { GridNormalizedBounds } from '../functions/gridSelection';
@@ -79,16 +79,15 @@ const emit = defineEmits<{
   openModelSettings: [kind: GenerationKind];
 }>();
 
-function shouldShowAgentSource(column: BaseGridColumn): boolean {
-  const rec = props.record;
-  if (!rec || column.generation) return false;
-  if (props.isInlineEditingCell(rec.rowId, column.id)) return false;
-  if (rec.sources?.[column.id]?.kind !== 'run') return false;
-  return hasNonEmptyCellValue(rec.cells[column.id]);
+const reviewMarker = useAgentReviewMarker();
+function getWrittenAt(column: BaseGridColumn) {
+  const record = props.record;
+  if (record && !props.isInlineEditingCell(record.rowId, column.id))
+    return reviewMarker(record.rowId, column.id);
 }
 
 function getSourceDescriptionId(column: BaseGridColumn): string | undefined {
-  if (!props.record || !shouldShowAgentSource(column)) return undefined;
+  if (!props.record || getWrittenAt(column) === undefined) return undefined;
   return `base-grid-src-${props.record.rowId}-${column.id}`;
 }
 
@@ -291,8 +290,8 @@ function hasRectEdge(
         @open-model-settings="emit('openModelSettings', $event)"
       />
       <BaseGridCellSourceBadge
-        v-else-if="shouldShowAgentSource(entry.column) && props.record"
-        :source="props.record.sources?.[entry.column.id]"
+        v-else-if="getWrittenAt(entry.column) !== undefined"
+        :written-at="getWrittenAt(entry.column)"
         :description-id="getSourceDescriptionId(entry.column)"
         :translate="props.translate"
       />
