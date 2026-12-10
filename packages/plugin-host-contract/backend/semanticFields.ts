@@ -3,11 +3,12 @@ import type { SemanticRecordObjectRef } from './semanticRecords';
 import type { PluginSqliteDatabaseLike } from './workspaceRuntime';
 
 export type { SemanticFieldStorageType } from '@app/schemas/semantic-field-values';
-export interface SemanticFieldDefinition extends Pick<SemanticPropertyDefinition, 'id' | 'name' | 'options' | 'ownerPluginId' | 'targetTagId' | 'createdBy' | 'optionCreators'> {
+export interface SemanticFieldDefinition extends Pick<SemanticPropertyDefinition, 'id' | 'name' | 'options' | 'ownerPluginId' | 'targetTagId' | 'generated' | 'createdBy' | 'optionCreators'> {
   readonly valueType: SemanticFieldStorageType;
 }
 export type SemanticFieldOptionInput = Omit<SemanticSelectOption, 'id'> & { readonly id?: string };
 export interface SemanticFieldCreate {
+  readonly generated?: 'sequence';
   readonly name: string;
   readonly valueType: SemanticFieldStorageType;
   readonly options?: readonly Omit<SemanticSelectOption, 'id'>[];

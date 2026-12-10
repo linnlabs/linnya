@@ -1,3 +1,4 @@
+import { readDocumentRecordTag } from '../../../../../domains/semantic-layer';
 import { withActionActor } from '../../../../../domains/action-ledger';
 import { z } from 'zod';
 import Database from 'better-sqlite3';
@@ -13,9 +14,17 @@ const documents = { read: (documentId: string) => readWorkspaceDocumentIdentity(
 const port = createSqliteRecordPort(db, project, createSqliteSemanticLayer(db, documents), {
   documents,
   acceptsRecords: type => type === 'collection',
-  tagIds: () => [],
+  tagIds: container => {
+    const tag = readDocumentRecordTag(db, container);
+    return tag ? [tag] : [];
+  },
 });
 process.on('message', (revision: unknown) => {
+  if (typeof revision === 'object' && revision && 'createIn' in revision && typeof revision.createIn === 'string') {
+    const result = port.write({kind:'create', positionKey:'a0', containerId:revision.createIn, expectedRevision:0, cells:{}});
+    process.send?.(result.kind === 'written' ? result.receipt.id : result.kind);
+    return;
+  }
   if (typeof revision !== 'number') {
     const request = z.object({kind:z.enum(['claim','release','revoke','deliver']),revision:z.number().int()}).parse(revision);
     const { kind, revision: expectedRevision } = request;

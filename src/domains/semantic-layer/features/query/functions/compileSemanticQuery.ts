@@ -127,7 +127,7 @@ function propertyCondition(property: SemanticPropertyDefinition, filter: Semanti
   const scoped = ([sql, params]: [string, unknown[]]): [string, unknown[]] => [`(${availableFor(property)} AND ${sql})`, params];
   const name = property.name;
   switch (property.valueType) {
-    case 'object_refs': case 'asset_refs': case 'actor': case 'schedule': {
+    case 'object_refs': case 'asset_refs': case 'file_links': case 'actor': case 'schedule': {
       if (filter.op !== 'empty' && filter.op !== 'not_empty') return unsupported(name,filter.op,property.valueType);
       return scoped([`json_type(value.property_values,'$."${safeId(property)}"') IS ${filter.op === 'empty' ? '' : 'NOT '}NULL`,[]]);
     }

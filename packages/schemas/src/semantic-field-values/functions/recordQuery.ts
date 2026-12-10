@@ -26,7 +26,7 @@ export function recordSortFields(sort: SemanticRecordQuery['sort'], field: Recor
   for (const entry of fields) {
     const type = field(entry.fieldId).valueType;
     if (
-      (isStructuredStorage(type) && type !== 'schedule') ||
+      (isStructuredStorage(type) && type !== 'schedule' && type !== 'file_links') ||
       type === 'multi_select' ||
       !['asc', 'desc'].includes(entry.direction)
     )
@@ -89,7 +89,7 @@ export function validateRecordCondition(field: RecordQueryField, term: SemanticR
       break;
     case 'contains':
     case 'not_contains':
-      if (type === 'text' || type === 'url') return;
+      if (type === 'text' || type === 'url' || (type === 'file_links' && term.kind === 'contains')) return;
       break;
     case 'gt':
     case 'lt':

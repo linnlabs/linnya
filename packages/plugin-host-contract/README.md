@@ -203,6 +203,8 @@ Backend runtime effect 可选实现同步、幂等的 `beginDeactivation`：只�
 
 任何实现都可在 Vitest 中注册 `defineSemanticRecordContract`。每个场景由调用方提供人类写入上下文的端口、同项目两个空容器，字段管理端口，以及二者共用的文本、数字和关系字段 ID。用例只经端口验证分页、冲突、回放、来源和事务结果。运行入口见[共用场景](./backend/__tests__/semanticRecordContract.ts)与[内存实现的接法](./backend/__tests__/semanticRecords.test.ts)。
 
+项目标签窗口 `readProjectSemanticObjectWindow(db, projectId, request)` 可以跨容器分页返回文档与记录。调用者用种类和 ID 识别对象，用返回的修订号写回原记录，收到 `stale_cursor` 时从第一页重新读取。字段端口可在容器专属标签创建由 Host 分配的数字编号，或创建保存有序本机文件地址的 `file_links` 列。完整读写语义见[语义层文档](../../src/domains/semantic-layer/README.md#项目标签窗口)。
+
 字段管理用例通过 `defineSemanticFieldContract` 注册。内存工厂的 `tags` 指定标签与容器的对应关系，`fields(tagId)` 取得字段管理端口，改型后的值可从同一工厂的记录端口读回。见[共用字段场景](./backend/__tests__/semanticFieldContract.ts)。
 
 ## 8. 变更纪律

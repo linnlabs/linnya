@@ -1,7 +1,7 @@
 import type { StructuredSemanticValue } from './structuredSemanticValue';
 
 export const SEMANTIC_VALUE_TYPES = [
-  'text', 'number', 'date', 'datetime', 'checkbox', 'select', 'multi_select', 'url', 'object_refs', 'asset_refs', 'actor', 'schedule',
+  'text', 'number', 'date', 'datetime', 'checkbox', 'select', 'multi_select', 'url', 'object_refs', 'asset_refs', 'file_links', 'actor', 'schedule',
 ] as const;
 export type SemanticValueType = (typeof SEMANTIC_VALUE_TYPES)[number];
 
@@ -34,6 +34,8 @@ export interface SemanticPropertyDefinition {
   readonly name: string;
   readonly valueType: SemanticValueType;
   readonly options: readonly SemanticSelectOption[];
+  /** 宿主在创建记录时分配的只读数值，列格式由消费方决定。 */
+  readonly generated?: 'sequence';
   readonly targetTagId?: string;
   readonly createdBy?: SemanticCreator;
   /** 以稳定选项 ID 查创建者，改名、排序和撤回沿用同一身份。 */

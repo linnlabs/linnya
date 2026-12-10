@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
+import { allocateRecordNumbers } from './recordSequences';
 import { stampRecordMove } from './containerWriteTimes';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { SemanticLayerError } from '../../../definitions/semanticLayer';
@@ -36,7 +37,7 @@ export function createRecordPositions(db: Database.Database, projectId: string, 
       const id = randomUUID();
       db.prepare('INSERT INTO semantic_records (id, container_id, position_key) VALUES (?, ?, ?)').run(id, containerId, key);
       if (initialize) initialize(id);
-      else recordSemanticObjectVersion(db, { kind: 'record', id, revision: 1, tagIds: [], values: {}, at: Date.now() });
+      else recordSemanticObjectVersion(db, { kind: 'record', id, revision: 1, tagIds: [], values: allocateRecordNumbers(db,containerId), at: Date.now() });
       if (key.length > 64) afterPosition(containerId, key);
       return { id, revision: 1 };
     }),

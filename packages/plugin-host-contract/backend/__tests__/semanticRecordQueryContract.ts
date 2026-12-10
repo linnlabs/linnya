@@ -1,3 +1,4 @@
+import { formatHostFileLocator } from '@app/schemas/file-locator';
 import assert from 'node:assert/strict';
 import { expect, it } from 'vitest';
 import type {
@@ -8,6 +9,30 @@ import type {
 import type { SemanticRecordContractFixture } from './semanticRecordContract.ts';
 
 export function defineRecordQueryScenarios(arrange: () => SemanticRecordContractFixture) {
+  it('多文件按首个文件名排序，可筛选任一文件名，目录名不参与筛选', () => {
+    const {fields, port, containerId} = arrange();
+    const fieldId = fields.create({name: '本机文件', valueType: 'file_links'}).id;
+    const add = (...paths: string[]) => {
+      const result = port.write({kind:'create', positionKey:'a0', containerId, expectedRevision:0, cells:{
+        [fieldId]:{value:{kind:'files',locators:paths.map(formatHostFileLocator)}}
+      }});
+      assert.equal(result.kind,'written');
+      return result.receipt.id;
+    };
+    const last = add('/a/Z.pdf','/b/合同 A.txt'), first = add('/合同/B.pdf'), empty = add();
+    const query = {containerId, sort:{kind:'field',fieldId,direction:'asc'}} as const;
+    const ids = (where: readonly SemanticRecordCondition[]) => {
+      const page = port.readWindow({query:{...query,where},fieldIds:[],limit:3});
+      assert.equal(page.kind,'page');
+      return page.rows.map(row => row.id);
+    };
+    expect(ids([])).toEqual([first,last,empty]);
+    expect(ids([{kind:'contains',fieldId,value:'合同 a'}])).toEqual([last]);
+    expect(ids([{kind:'contains',fieldId,value:'合同'}])).toEqual([last]);
+    expect(ids([{kind:'empty',fieldId}])).toEqual([empty]);
+    expect(ids([{kind:'not_empty',fieldId}])).toEqual([first,last]);
+  });
+
   it('按周期已存的下次时刻筛选与排序，到期含截止点，翻页沿用同一时刻', () => {
     const { fields, port, containerId } = arrange();
     const fieldId = fields.create({name:'复查周期',valueType:'schedule'}).id;

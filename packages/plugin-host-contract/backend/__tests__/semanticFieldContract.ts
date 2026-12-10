@@ -1,3 +1,4 @@
+import { formatHostFileLocator } from '@app/schemas/file-locator';
 import assert from 'node:assert/strict';
 import { describe, expect, it } from 'vitest';
 import type { SemanticFieldPort } from '../semanticFields.ts';
@@ -14,6 +15,27 @@ export interface SemanticFieldContractFixture {
 }
 export function defineSemanticFieldContract(name: string, arrange: () => SemanticFieldContractFixture) {
   describe(name, () => {
+    it('文件链接按原顺序保存，路径无需存在，重复项拒绝，改成文字再撤回可还原', () => {
+      const {fields,add,read,set} = arrange();
+      const f = fields.create({name:'文件',valueType:'file_links'});
+      const locators = [formatHostFileLocator('/样例/报价 单.pdf'),formatHostFileLocator('C:/合同/附件')];
+      const value = {kind:'files',locators} as const;
+      const id = add({[f.id]:value});
+      expect(read(id).values[f.id]).toEqual(value);
+      expect(()=>set(id,{[f.id]:{kind:'files',locators:[locators[0],locators[0]]}})).toThrow();
+      const change = fields.confirmType(f.id,'text',fields.previewType(f.id,'text'));
+      assert(change.kind==='changed');
+      expect(read(id).values[f.id]).toBe('/样例/报价 单.pdf\nC:\\合同\\附件');
+      const back = fields.confirmType(f.id,'file_links',fields.previewType(f.id,'file_links'));
+      assert(back.kind==='changed');
+      expect(read(id).values[f.id]).toEqual(value);
+      fields.undo(back.changeId);
+      fields.undo(change.changeId);
+      expect(read(id).values[f.id]).toEqual(value);
+      set(id,{[f.id]:{kind:'files',locators:[]}});
+      expect(read(id).values).not.toHaveProperty(f.id);
+    });
+
     it('新建、改名和删除之后仍能用原 ID 找回整列，标签外的操作不能影响这批数据', () => {
       const { fields, otherTag, add, read } = arrange();
       const { id } = fields.create({ name: '备注', valueType: 'text' });

@@ -120,7 +120,7 @@ export function createSqliteRecordPort(
       if (target.success) return { kind: 'target_unavailable', fieldId, target: target.data };
       if (
         error.code === 'readonly_property' &&
-        (fieldId === 'claimedByConversationId' || fieldId === 'lastActivityAt')
+        (error.details?.system === true || fieldId === 'claimedByConversationId' || fieldId === 'lastActivityAt')
       )
         return { kind: 'readonly_system_field', fieldId };
       return { kind: 'invalid_cell', fieldId };

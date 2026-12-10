@@ -562,6 +562,7 @@ export type WorkspaceMessageKey =
   | 'workspace.semanticSchema.type.multiSelect'
   | 'workspace.semanticSchema.type.url'
   | 'workspace.semanticSchema.type.object_refs'
+  | 'workspace.semanticSchema.type.file_links'
   | 'workspace.semanticSchema.type.asset_refs'
   | 'workspace.semanticSchema.type.actor'
   | 'workspace.semanticSchema.type.schedule'

@@ -34,6 +34,7 @@ export interface SemanticRecordTestRuntimeOptions {
 }
 
 interface State {
+  sequences: Map<string,{containerId:string; last:number}>;
   revoked: Set<string>;
   writtenAt: Map<string,number>;
   rows: Map<string, SemanticRecord>;
@@ -78,7 +79,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   }
   const receipts = new Map<string, { request: Request; result: SemanticRecordBatchResult }>();
   let state: State = {
-    revoked: new Set(), writtenAt: new Map(),
+    sequences:new Map(), revoked: new Set(), writtenAt: new Map(),
     rows: new Map(options.records?.map(row => [row.id, structuredClone(row)])), sources: new Map(), versions: new Map(),
   };
 
@@ -96,6 +97,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   const ownedTags = new Map(options.documents.filter(doc => doc.container && doc.ownsRecordTag).map(doc => [doc.id, randomUUID()]));
   const tags = [...options.tags ?? [], ...Array.from(ownedTags, ([containerId, id]) => ({id, containerIds:[containerId]}))];
   const fields = createInMemorySemanticFields(tags, ownedTags.values(), {
+    initializeSequence: (containerId,id,last) => { state.sequences.set(id,{containerId,last}); },
     changed: cells => notify(cells.flatMap(({id}) => {
       const row = state.rows.get(id);
       return row ? [{projectId, containerId: row.containerId, rowId: id}] : [];
@@ -208,6 +210,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
         const actor = value.actor;
         return actor.kind !== 'agent' || agents().some(entry => entry.id === actor.id && entry.assignable) ? null : invalid;
       }
+      case 'files': return null; // 地址格式由共享的字段规整入口校验。
       case 'schedule': return value.nextAt === null || Number.isSafeInteger(value.nextAt) ? null : invalid;
     }
   }
@@ -218,7 +221,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     const sources = new Map(store.sources.get(row.id));
     let changed = revoke || change.kind === 'create';
     for (const [fieldId, cell] of Object.entries(change.cells)) {
-      if (fieldId === 'claimedByConversationId' || fieldId === 'lastActivityAt') {
+      if (fields.property(fieldId)?.generated || fieldId === 'claimedByConversationId' || fieldId === 'lastActivityAt') {
         return { kind: 'readonly_system_field', fieldId };
       }
       const failure = validateValue(store, fieldId, cell.value);
@@ -238,6 +241,14 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       if (value === undefined) values.delete(fieldId);
       else values.set(fieldId, structuredClone(value));
       sources.set(fieldId, { ...structuredClone(source), writtenAt: Date.now() });
+    }
+    if (change.kind === 'create') {
+      for (const [id, sequence] of store.sequences) if (sequence.containerId === row.containerId) {
+        const last = sequence.last+1;
+        store.sequences.set(id,{containerId:row.containerId,last});
+        values.set(id,last);
+        sources.set(id,{...defaultSource(),writtenAt:Date.now()});
+      }
     }
     const updated = { ...row, ...(revoke ? { claimedByConversationId: null, lastActivityAt: null } : {}), values: Object.fromEntries(values), revision: row.revision + Number(changed) };
     store.rows.set(row.id, updated);
@@ -337,7 +348,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       return { kind: 'rejected', changeIndex: null, failure };
     }
     // 行、来源和水位都只替换、从不原地改。最后一起发布，前面成功的项才不会从失败批次漏出。
-    const draft = { revoked:new Set(state.revoked), writtenAt:new Map(state.writtenAt), rows: new Map(state.rows), sources: new Map(state.sources), versions: new Map(state.versions) };
+    const draft = { sequences:new Map(state.sequences), revoked:new Set(state.revoked), writtenAt:new Map(state.writtenAt), rows: new Map(state.rows), sources: new Map(state.sources), versions: new Map(state.versions) };
     const written: SemanticRecordWriteReceipt[] = [];
     const facts: RecordNotificationFact[] = [];
     for (const [changeIndex, change] of changes.entries()) {
@@ -381,12 +392,17 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       const field = definitions.list().find(item => item.id === fieldId);
       if (!field || !fields.hasTag(tagId,containerId)) throw new SemanticLayerError('field_not_available', '字段不在容器的活动标签中');
       fields.assertName(name, fieldId, tagId, allowSimilar);
-      const rows = [...state.rows.values()].filter(row => row.containerId === containerId && !row.inTrash && row.values[fieldId] !== undefined);
+      const rows = [...state.rows.values()].filter(row => row.containerId === containerId && (!row.inTrash || field.generated) && row.values[fieldId] !== undefined);
       const conversation = caller().conversationId;
       if (conversation && rows.some(row => state.revoked.has(JSON.stringify([row.id,conversation]))))
         throw new SemanticLayerError('claim_revoked', '该对话对记录的领取已被用户收回');
       const dest = definitions.create({name, valueType: field.valueType, targetTagId: field.targetTagId,
         options: field.options.map(({name, color, category}) => ({name, color, category})), allowSimilar:true});
+      const sequence = state.sequences.get(fieldId);
+      if (sequence) {
+        fields.markSequence(dest.id);
+        state.sequences.set(dest.id,{...sequence});
+      }
       const copy = duplicateFieldValue(field,dest);
       const writtenAt = Date.now();
       for (const row of rows) {
@@ -409,6 +425,10 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       documents.set(documentId,{...doc,id:documentId});
       ownedTags.set(documentId,newTag);
       const columns = fields.copyTag(tag,newTag,documentId,source);
+      for (const [field,copy] of columns) {
+        const sequence = state.sequences.get(field);
+        if (sequence?.containerId === source) state.sequences.set(copy,{containerId:documentId,last:sequence.last});
+      }
       for (const [index,row] of originals.entries()) {
         const id = fresh[index];
         const values = Object.fromEntries(Object.entries(row.values).flatMap(([field,value]) => {

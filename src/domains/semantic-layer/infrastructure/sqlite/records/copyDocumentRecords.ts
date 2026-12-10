@@ -75,6 +75,8 @@ function copyDefinitions(
     SELECT @id,creator_json,COALESCE((SELECT value FROM json_each(@localTags) WHERE key=target_tag_id),target_tag_id) FROM semantic_field_metadata WHERE field_id=@field`);
   const options = db.prepare(`INSERT INTO semantic_option_creators(field_id,option_id,creator_json)
     SELECT ?,option_id,creator_json FROM semantic_option_creators WHERE field_id=?`);
+  const sequence = db.prepare(`INSERT INTO semantic_record_sequences(field_id,container_id,last_number)
+    SELECT ?,?,last_number FROM semantic_record_sequences WHERE field_id=? AND container_id=?`);
   const member = db.prepare(
     'INSERT INTO semantic_tag_fields(tag_id,property_id,position,default_json) VALUES(?,?,?,?)'
   );
@@ -90,6 +92,7 @@ function copyDefinitions(
         property.run({ id, source: field.propertyId });
         metadata.run({ id, localTags, field: field.propertyId });
         options.run(id, field.propertyId);
+        sequence.run(id, copy.destination, field.propertyId, copy.source);
       }
       const value = field.defaultValue;
       collectAssets(value, assets);

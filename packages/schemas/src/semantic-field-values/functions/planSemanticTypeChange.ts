@@ -1,6 +1,13 @@
 import { SEMANTIC_VALUE_TYPES, SemanticLayerError, type SemanticFieldStorageType, type SemanticPropertyDefinition, type SemanticValue, type SemanticValueType } from '../definitions/semanticFieldValue';
 import { convertSemanticValue, optionsForConversion, semanticValueText } from './convertSemanticValue';
 
+// 达到这个规模的同步改型会占满 SQLite 的普通保存等待时间。
+export const DEFERRED_RETYPE_SIZE = 100_000;
+export function requireInteractiveRetypeSize(filled: number) {
+  if (filled >= DEFERRED_RETYPE_SIZE) throw new SemanticLayerError('invalid_definition',
+    '这一列已有十万或更多对象填写，暂不支持交互式整列改型。原字段和值已保留。');
+}
+
 export function requireSupportedFieldStorage(storage: SemanticFieldStorageType): SemanticValueType {
   const type = SEMANTIC_VALUE_TYPES.find(candidate => candidate === storage);
   if (!type) throw new SemanticLayerError('invalid_definition', `尚不支持此字段存储：${storage}`);
@@ -12,6 +19,7 @@ export function planSemanticTypeChange<Ref>(
   property: SemanticPropertyDefinition, toType: SemanticValueType, rows: readonly { ref: Ref; value: SemanticValue }[],
   defaults: readonly SemanticValue[], newId: () => string, visible: (ref: Ref) => boolean = () => true,
 ) {
+  requireInteractiveRetypeSize(rows.length);
   if (property.valueType === toType) throw new SemanticLayerError('invalid_definition', `“${property.name}”已经是这个类型`);
   const texts = [...rows.map(row => semanticValueText(property, row.value)), ...defaults.map(value => semanticValueText(property, value))];
   const toOptions = optionsForConversion(property, toType, texts, newId);

@@ -1,3 +1,4 @@
+import { hostFileLocatorName } from '@app/schemas/file-locator';
 import {
   compileRecordWhere,
   type SemanticTarget,
@@ -27,6 +28,8 @@ export function relationTargets(value: SemanticRecordValue | undefined) {
     : [];
 }
 export function scalarValue(value: SemanticRecordValue | undefined, field: RecordQueryField) {
+  if (typeof value === 'object' && 'kind' in value && value.kind === 'files')
+    return value.locators.length ? foldRecordText(hostFileLocatorName(value.locators[0])) : null;
   if (typeof value === 'object' && 'kind' in value && value.kind === 'schedule') return value.nextAt;
   if (typeof value === 'string') {
     if (field.valueType === 'datetime') return semanticInstantMillis(value);
@@ -77,6 +80,8 @@ function matches(
       return value !== undefined;
     case 'contains':
     case 'not_contains':
+      if (typeof value === 'object' && 'kind' in value && value.kind === 'files')
+        return value.locators.some(locator => foldRecordText(hostFileLocatorName(locator)).includes(foldRecordText(t.value)));
       return (
         (typeof key === 'string' && key.includes(foldRecordText(t.value))) ===
         (t.kind === 'contains')

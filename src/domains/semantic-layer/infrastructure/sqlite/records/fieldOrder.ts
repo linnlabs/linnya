@@ -7,12 +7,13 @@ import type {
 import type { SemanticRecordWindowVersion } from '@linnya/plugin-host-contract/backend/semanticRecords';
 import type { RecordOrderColumn } from '../../../features/records/functions/recordSeek';
 
-export function recordFieldVisible(rowId: string): string {
+export function recordFieldVisible(rowId: string, kindSql = "'record'"): string {
   return `EXISTS (SELECT 1 FROM semantic_object_tags t JOIN semantic_tag_fields f ON f.tag_id=t.tag_id
     JOIN semantic_tags tag ON tag.id=t.tag_id AND tag.deleted_at IS NULL
-    WHERE t.object_kind='record' AND t.object_id=${rowId} AND f.property_id=?)`;
+    WHERE t.object_kind=${kindSql} AND t.object_id=${rowId} AND f.property_id=?)`;
 }
 export function scalarKey(type: string, expression: string): string {
+  if (type === 'file_links') return `semantic_file_name(json_extract(${expression},'$.locators[0]'))`;
   if (type === 'schedule') return `json_extract(${expression},'$.nextAt')`;
   if (type === 'datetime') return `semantic_instant_ms(${expression})`;
   if (type === 'text' || type === 'url') return `semantic_fold(${expression})`;
@@ -29,7 +30,7 @@ export const positionOrder: readonly RecordOrderColumn[] = [
   { sql: 'position_key', desc: false },
   { sql: 'id', desc: false },
 ];
-function sortKey(field: RecordQueryField, index: number) {
+export function sortKey(field: RecordQueryField, index: number) {
   return field.valueType === 'select'
     ? `(SELECT key FROM json_each(?) WHERE value ->> '$.id'=cell${index})`
     : scalarKey(field.valueType, `cell${index}`);

@@ -22,6 +22,7 @@ const TYPE_KEYS: Record<SemanticValueTypeValue, WorkspaceMessageKey> = {
   multi_select: 'workspace.semanticSchema.type.multiSelect',
   url: 'workspace.semanticSchema.type.url',
   object_refs: 'workspace.semanticSchema.type.object_refs',
+  file_links: 'workspace.semanticSchema.type.file_links',
   asset_refs: 'workspace.semanticSchema.type.asset_refs',
   actor: 'workspace.semanticSchema.type.actor',
   schedule: 'workspace.semanticSchema.type.schedule',

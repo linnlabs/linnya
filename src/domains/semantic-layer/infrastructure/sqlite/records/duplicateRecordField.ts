@@ -54,6 +54,8 @@ export function createRecordFieldDuplicator(
         options: source.options.map(({ name, color, category }) => ({ name, color, category })),
         allowSimilar: true,
       });
+      if (source.generated) db.prepare(`INSERT INTO semantic_record_sequences(field_id,container_id,last_number)
+        SELECT ?,container_id,last_number FROM semantic_record_sequences WHERE field_id=?`).run(destination.id,fieldId);
       const copy = duplicateFieldValue(source, destination);
       if (member.defaultValue !== undefined)
         db.prepare(
@@ -65,7 +67,7 @@ export function createRecordFieldDuplicator(
           `SELECT r.id FROM semantic_records r
       JOIN semantic_object_values v ON v.object_kind='record' AND v.object_id=r.id
       JOIN semantic_object_tags t ON t.object_kind='record' AND t.object_id=r.id AND t.tag_id=?
-      WHERE r.container_id=? AND r.deleted_at IS NULL AND json_type(v.property_values,?) IS NOT NULL`
+      WHERE r.container_id=? ${source.generated ? '' : 'AND r.deleted_at IS NULL'} AND json_type(v.property_values,?) IS NOT NULL`
         )
         .all(tagId, containerId, '$.' + JSON.stringify(fieldId));
       const page = db.prepare<

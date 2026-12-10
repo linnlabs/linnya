@@ -20,6 +20,48 @@ function written(result: SemanticRecordWriteResult) {
 }
 
 export function defineDocumentRecordCopyContract(name: string, arrange: () => CopyFixture) {
+  it(`${name}：补编号按创建先后，批次回滚和重放不占号，回收与整表复制保留号码`, async () => {
+    const {port, original, external, fields, duplicate} = arrange();
+    const tag = port.readOwnedTagId(original);
+    assert(tag);
+    const definitions = fields(tag);
+    const create = (containerId: string, positionKey='a0') => ({
+      kind:'create', containerId, positionKey, expectedRevision:0, cells:{},
+    } as const);
+    const a = written(port.write(create(original,'a9')));
+    const b = written(port.write(create(original,'a1')));
+    const seq = definitions.create({name:'编号',valueType:'number',generated:'sequence'});
+    expect(definitions.list()).toContainEqual(seq);
+    expect([port.read(a)?.values[seq.id],port.read(b)?.values[seq.id]]).toEqual([1,2]);
+    const first = port.read(a);
+    assert(first);
+    const move = port.write({kind:'move',id:a,positionKey:'Z9',expectedRevision:first.revision});
+    expect(move).toMatchObject({kind:'written',receipt:{revision:first.revision}});
+    expect(port.read(a)?.values[seq.id]).toBe(1);
+    expect(() => definitions.previewType(seq.id,'text')).toThrow();
+    const row = port.read(b);
+    assert(row);
+    const set = {kind:'set',id:b,expectedRevision:row.revision,cells:{[seq.id]:{value:null}}} as const;
+    expect(port.writeBatch([create(original),set])).toMatchObject({kind:'rejected',failure:{kind:'readonly_system_field'}});
+    const key = {idempotencyKey:'third'};
+    const c = written(port.write(create(original),key));
+    expect(written(port.write(create(original),key))).toBe(c);
+    expect(port.read(c)?.values[seq.id]).toBe(3);
+    const trash = port.write({kind:'trash',id:b,expectedRevision:row.revision});
+    assert(trash.kind==='written');
+    const d = written(port.write(create(original)));
+    expect(port.read(d)?.values[seq.id]).toBe(4);
+    written(port.write({kind:'restore',id:b,expectedRevision:trash.receipt.revision}));
+    expect(port.read(b)?.values[seq.id]).toBe(2);
+    expect(port.read(written(port.write(create(external))))?.values).not.toHaveProperty(seq.id);
+    const copied = await duplicate(original);
+    const own = port.readOwnedTagId(copied.documentId);
+    assert(own);
+    expect(fields(own).list().find(f=>f.id === copied.fieldIds[seq.id])?.generated).toBe('sequence');
+    expect(port.read(written(port.write(create(copied.documentId))))?.values[copied.fieldIds[seq.id]]).toBe(5);
+    expect(port.read(written(port.write(create(original))))?.values[seq.id]).toBe(5);
+  });
+
   it(`${name}：在一个容器内复制多选字段，映射独立选项、重新归因并保留其他容器的行`, () => {
     const { port, original, external, fields, sharedTag: tagId } = arrange();
     const definitions = fields(tagId);

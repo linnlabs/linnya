@@ -1,3 +1,4 @@
+import { createSemanticFieldPort } from '@plugin/backend/semanticFields';
 import type { SemanticRecordCellWrite } from '@plugin/backend/semanticRecords';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import type { BaseGridRowTarget, BaseRowEditReceipt } from '../../../shared/definitions/rowWindow';
@@ -26,9 +27,14 @@ export function duplicateRow(
       if (original.revision !== expectedVersion)
         return { ok: false, code: 'revision_conflict', message: '要复制的记录已更改，请刷新后再复制。' };
       const tasks = taskBindings(db, projectId, containerId, layout);
+      const tag = records.readOwnedTagId(containerId);
+      const fields = tag ? createSemanticFieldPort(db, projectId, tag).list() : [];
+      const generated = new Set(fields.filter(field => field.generated).map(field => field.id));
       const cells: Record<string, SemanticRecordCellWrite> = {};
       for (const col of layout.columns) {
         const id = col.columnId;
+        // 复制行与新增行一样，由 Host 在同一次写入分配新的编号。
+        if (generated.has(id)) continue;
         if (id === tasks?.status.columnId) {
           cells[id] = { value: optionFor(tasks, 'todo') };
           continue;

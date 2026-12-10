@@ -1,3 +1,4 @@
+import { formatHostFileLocator, hostFileLocatorPath } from '../../file-locator';
 import { parseSemanticCalendarDay, parseSemanticCheckbox, parseSemanticNumber, semanticInstantMillis } from '../../semantic-value-parsing';
 import { isStructuredStorage, normalizeSemanticValue } from './normalizeSemanticValue';
 import {
@@ -22,7 +23,8 @@ const optionKey = (name: string) => name.normalize('NFKC').trim().toLowerCase();
 
 /** 值的文字形式：改类型统一先转成文字再按目标类型解析，也用作预览样例。 */
 export function semanticValueText(property: SemanticPropertyDefinition, value: SemanticValue): string {
-  if (typeof value === 'object' && 'kind' in value) return JSON.stringify(value);
+  if (typeof value === 'object' && 'kind' in value)
+    return value.kind === 'files' ? value.locators.map(hostFileLocatorPath).join('\n') : JSON.stringify(value);
   const optionName = (id: string) => property.options.find(option => option.id === id)?.name ?? '';
   switch (property.valueType) {
     case 'checkbox':
@@ -91,6 +93,16 @@ export function convertSemanticValue(
 ): ConversionOutcome {
   // 身份、归属和时间表都不能从一段显示文字推断。转出时只有文字能完整保留原结构。
   if (isStructuredStorage(from.valueType)) return toType === 'text' ? { kind: 'converted', value: semanticValueText(from, value) } : { kind: 'failed' };
+  if (from.valueType === 'text' && toType === 'file_links' && typeof value === 'string') {
+    const paths = value.split(/\r?\n/u).filter(path => path.length > 0);
+    if (!paths.length) return { kind: 'emptied' };
+    try {
+      const locators = [...new Set(paths.map(formatHostFileLocator))];
+      return { kind: 'converted', value: { kind: 'files', locators } };
+    } catch {
+      return { kind: 'failed' };
+    }
+  }
   if (isStructuredStorage(toType)) return { kind: 'failed' };
   if (from.valueType === 'select' && toType === 'multi_select' && typeof value === 'string') {
     return { kind: 'converted', value: [value] };

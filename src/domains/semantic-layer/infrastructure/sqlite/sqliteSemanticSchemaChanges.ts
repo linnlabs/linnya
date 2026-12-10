@@ -27,7 +27,7 @@ import {
   convertSemanticValue,
   keepExistingOptions,
   editSemanticOptions,
-  planSemanticTypeChange,
+  DEFERRED_RETYPE_SIZE, requireInteractiveRetypeSize, planSemanticTypeChange,
   assertEditedValueCanRevert,
   reconstructLegacySchemaChangeValue,
   translateSchemaChangeValue,
@@ -317,9 +317,19 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     };
   }
 
+  function requireInteractivePropertyType(idOrName: string) {
+    const property = editableProperty(idOrName);
+    if (property.generated) throw new SemanticLayerError('readonly_property', '自动编号字段不能改型');
+    // 独立预览和直接确认在申请写锁前就能拒绝大列。事务内再按当前数据检查，防止预览过期。
+    const oversized = db.prepare(`SELECT 1 FROM semantic_object_values
+      WHERE json_type(property_values, ?) IS NOT NULL LIMIT 1 OFFSET ?`).get('$.' + JSON.stringify(property.id), DEFERRED_RETYPE_SIZE - 1);
+    if (oversized) requireInteractiveRetypeSize(DEFERRED_RETYPE_SIZE);
+    return property;
+  }
+
   /** 预览改类型：逐个已填的值试转，不写库。 */
   function typePreview(idOrName: string, toType: SemanticValueType, projectId?: string, expectedImpact?: string) {
-    const property = editableProperty(idOrName);
+    const property = requireInteractivePropertyType(idOrName);
     const rows = valuedWith.all(property.id).map(row => ({
       ref: { kind: row.object_kind, id: row.object_id }, value: readSemanticValues(db, { kind: row.object_kind, id: row.object_id }, row.property_values)[property.id],
     }));
@@ -494,6 +504,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
   });
 
   return {
+    requireInteractivePropertyType,
     renameTag(idOrName: string, name: string, options: { readonly allowSimilar?: boolean } = {}): SemanticSchemaChange {
       return rename('tag', idOrName, name, options.allowSimilar === true);
     },
@@ -586,6 +597,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
 
     /** 改类型：能转的换成新类型的值，转不了与变空的清除；原值全部记进这批改动，撤回时恢复。 */
     changePropertyType(idOrName: string, toType: SemanticValueType, expectedImpact?: string): SemanticSchemaChange {
+      if (!db.inTransaction) requireInteractivePropertyType(idOrName);
       return createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
         const { property, preview, outcomes } = typePreview(idOrName, toType, undefined, expectedImpact);
         const at = now();

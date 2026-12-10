@@ -1,17 +1,17 @@
-import type { SemanticRecordPort } from '@linnya/plugin-host-contract/backend/semanticRecords';
+import type { SemanticRecordPort, SemanticObjectWindowRequest } from '@linnya/plugin-host-contract/backend/semanticRecords';
 import { consumeRecordClaimRevocation } from './recordClaimRevocationEvent';
 import { adaptDocumentTypeBackendDatabase } from '../../../plugin-registry/documentTypeBackendDatabaseAdapter';
 import { runPluginRecordRead, runPluginRecordWrite } from './pluginRecordActor';
 import type Database from 'better-sqlite3';
 import {
-  createSqliteRecordPort,
+  createSqliteRecordPort, readProjectObjectWindow,
   readDocumentRecordTag,
   resolveDocumentRecordLayout,
   SemanticLayerError,
   createRecordPositionMaintenance,
 } from 'src/domains/semantic-layer';
-import { readWorkspaceDocumentIdentity } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
-import { getDocumentTypeBackendHook } from 'src/plugin-sdk/backend/documentTypeBackendHook';
+import { readWorkspaceDocumentIdentity, activeWorkspaceDocumentProjects } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
+import { getDocumentTypeBackendHook, listDocumentTypeBackendHooks } from 'src/plugin-sdk/backend/documentTypeBackendHook';
 import { getLogger } from 'src/shared/logger';
 import { createHostSemanticLayer } from '../../semantic-schema/orchestration/createHostSemanticLayer';
 import { pauseRecordWrites, RECORD_CHUNK_SIZE } from './recordWriteChunks';
@@ -86,4 +86,9 @@ export function createHostRecordPort(db: Database.Database, project: string): Se
       return result;
     },
   };
+}
+
+export function readHostSemanticObjectWindow(db: Database.Database, project: string, request: SemanticObjectWindowRequest) {
+  const types = listDocumentTypeBackendHooks().filter(hook => hook.ownsRecordTag || hook.readRecordTagIds).map(hook=>hook.docType);
+  return readProjectObjectWindow(db,createHostSemanticLayer(db),activeWorkspaceDocumentProjects,types,project,request);
 }

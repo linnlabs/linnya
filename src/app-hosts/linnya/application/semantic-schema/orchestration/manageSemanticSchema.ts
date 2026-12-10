@@ -141,6 +141,7 @@ export function readSemanticSchemaOverview(db: Database.Database): SemanticSchem
       id: property.id,
       name: property.name,
       value_type: property.valueType,
+      ...(property.generated && { generated: property.generated }),
       options: property.options.map(option => ({ id: option.id, name: option.name })),
       owner_plugin_id: property.ownerPluginId,
       tag_ids: tags.filter(tag => tag.fields.some(field => field.propertyId === property.id)).map(tag => tag.id),
@@ -289,6 +290,7 @@ export function previewSemanticSchemaOperation(db: Database.Database, operation:
 /** 执行一次改动：语义层的改动和保存的筛选的改写在同一事务里；筛选改写前后的定义附在这批改动上。 */
 export function applySemanticSchemaOperation(db: Database.Database, operation: SemanticSchemaOperation, expectedImpact?: string): SemanticSchemaChangeItem {
   const layer = layerOf(db);
+  if (operation.op === 'change_property_type' && !db.inTransaction) layer.requireInteractivePropertyType(operation.property);
   const change = createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
     const rewrite = rewriteFor(layer, operation);
     const result = runOperation(layer, operation, expectedImpact);

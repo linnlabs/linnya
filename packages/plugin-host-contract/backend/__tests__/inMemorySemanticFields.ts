@@ -17,6 +17,7 @@ interface Batch {
   before: FieldState; after: FieldState; cells: readonly CellChange[];
 }
 interface Rows {
+  initializeSequence(containerId: string, fieldId: string, last: number): void;
   changed(cells: readonly CellChange[]): void;
   read(): Iterable<SemanticRecord>;
   visible(row: SemanticRecord): boolean;
@@ -86,6 +87,7 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], owne
     }
     function impact(fieldId: string, toType: SemanticValueType) {
       const before = requireField(fieldId);
+      if (before.property.generated) throw new SemanticLayerError('readonly_property', '自动编号字段不能改型');
       const values = valued(fieldId);
       const hash = createHash('sha256').update(JSON.stringify([fieldId, toType]));
       for (const row of values) hash.update(JSON.stringify([row.ref.kind, row.ref.id, row.value]));
@@ -126,9 +128,18 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], owne
         assertNewSemanticName('property', name, namePeers(null, tagId), input.allowSimilar === true);
         const valueType = requireSupportedFieldStorage(input.valueType);
         validateRelationTag(valueType,input.targetTagId,id => byTag.has(id));
-        const property = { id, name, valueType, createdBy:creator,...(input.targetTagId ? {targetTagId:input.targetTagId} : {}), ownerPluginId: null, createdAt: Date.now(),
+        const container = byTag.get(tagId)?.values().next().value;
+        if (input.generated && (valueType !== 'number' || !container || !localTags.has(tagId)))
+          throw new SemanticLayerError('invalid_definition', '自动编号需要容器专属标签的数字字段');
+        const property = { id, name, valueType, ...(input.generated ? {generated:input.generated} : {}), createdBy:creator,...(input.targetTagId ? {targetTagId:input.targetTagId} : {}), ownerPluginId: null, createdAt: Date.now(),
           options: editSemanticOptions(valueType, [], input.options ?? [], randomUUID) };
         fields.set(id, { tagId, property, deleted: false });
+        if (input.generated && container) {
+          const existing = [...rows.read()].filter(row => row.containerId === container);
+          const cells = existing.map((row,index) => ({ id:row.id, before:undefined, after:index+1 }));
+          rows.apply(id,cells);
+          rows.initializeSequence(container,id,cells.length);
+        }
         revision++;
         for (const option of property.options) optionCreators.set(JSON.stringify([id,option.id]),creator);
         rows.changed([]);
@@ -251,7 +262,12 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], owne
   function textFields(container: string) {
     return [...byTag].flatMap(([id,containers]) => containers.has(container) ? port(id).list().filter(f => f.valueType === 'text' || f.valueType === 'url').map(f => f.id) : []);
   }
-  return { port, assertName, copyTag, textFields, property: (id: string) => { const entry = fields.get(id); return entry && !entry.deleted ? entry.property : undefined; }, revision: () => revision, available,
+  function markSequence(id: string) {
+    const entry = fields.get(id);
+    if (!entry) throw new Error('复制的编号字段不存在');
+    fields.set(id,{...entry,property:{...entry.property,generated:'sequence'}});
+  }
+  return { port, markSequence, assertName, copyTag, textFields, property: (id: string) => { const entry = fields.get(id); return entry && !entry.deleted ? entry.property : undefined; }, revision: () => revision, available,
     targetTag: (id: string) => fields.get(id)?.property.targetTagId,
     hasTag: (id: string,container: string) => byTag.get(id)?.has(container) === true || Array.from(copiedLayoutTags).some(([local,layout]) => layout === id && byTag.get(local)?.has(container)),
     normalize(id: string, value: SemanticRecordValue | null) {

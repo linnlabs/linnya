@@ -23,7 +23,7 @@ export function coerceCliValue(property: SemanticPropertyDefinition, raw: string
   const value = raw.trim();
   if (value === '') return null;
   switch (property.valueType) {
-    case 'actor': case 'schedule': case 'object_refs': case 'asset_refs': {
+    case 'actor': case 'schedule': case 'object_refs': case 'asset_refs': case 'file_links': {
       try { return JSON.parse(value); }
       catch { throw new SemanticLayerError('invalid_value','结构字段需要合法 JSON'); }
     }

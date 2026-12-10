@@ -1,3 +1,4 @@
+import { hostFileLocatorName } from '@app/schemas/file-locator';
 import {findWorkspaceDefinition} from '../../../functions/findWorkspaceDefinition';
 import { readSemanticValueRows } from '../../../infrastructure/sqlite/records/referenceValues';
 import type Database from 'better-sqlite3';
@@ -14,6 +15,8 @@ export function registerSemanticFold(db: Database.Database): void {
   if (registered.has(db)) return;
   db.function('semantic_fold', { deterministic: true }, (value: unknown) =>
     typeof value === 'string' ? value.normalize('NFKC').toLowerCase() : value);
+  db.function('semantic_file_name', { deterministic: true }, (value: unknown) =>
+    typeof value === 'string' ? hostFileLocatorName(value).normalize('NFKC').toLowerCase() : null);
   db.function('semantic_instant_ms', { deterministic: true }, semanticInstantMillis);
   registered.add(db);
 }

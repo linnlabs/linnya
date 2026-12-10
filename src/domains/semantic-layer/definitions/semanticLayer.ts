@@ -65,6 +65,7 @@ export interface SemanticDocumentPort {
 }
 
 export interface DefineSemanticPropertyInput {
+  readonly generated?: 'sequence';
   readonly name: string;
   readonly valueType: SemanticValueType;
   /** 单选、多选的选项名；ID 由语义层生成。 */

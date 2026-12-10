@@ -38,8 +38,8 @@ export function fieldMetadata(db: Database.Database) {
   }
   const metadata = new Map(
     db
-      .prepare<[], { field_id: string; creator_json: string; target_tag_id: string | null }>(
-        'SELECT * FROM semantic_field_metadata'
+      .prepare<[], { field_id: string; creator_json: string; target_tag_id: string | null; sequence_id: string | null }>(
+        'SELECT m.*,s.field_id AS sequence_id FROM semantic_field_metadata m LEFT JOIN semantic_record_sequences s ON s.field_id=m.field_id'
       )
       .all()
       .map(row => [row.field_id, row])
@@ -53,6 +53,7 @@ export function fieldMetadata(db: Database.Database) {
     });
     return {
       ...property,
+      ...(row?.sequence_id ? { generated: 'sequence' as const } : {}),
       ...(row ? { createdBy: JSON.parse(row.creator_json) } : {}),
       ...(property.valueType === 'object_refs' && row?.target_tag_id
         ? { targetTagId: row.target_tag_id }

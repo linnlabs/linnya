@@ -51,6 +51,12 @@ export const SEMANTIC_LAYER_SCHEMAS = [
     PRIMARY KEY(source_table,object_kind,object_id,entry_key)
   ) WITHOUT ROWID`,
   ...recordTables,
+  `CREATE TABLE IF NOT EXISTS semantic_record_sequences (
+  field_id TEXT PRIMARY KEY REFERENCES semantic_properties(id) ON DELETE CASCADE,
+  container_id TEXT NOT NULL REFERENCES workspace_nodes(id) ON DELETE CASCADE,
+  last_number INTEGER NOT NULL CHECK(last_number >= 0)
+) WITHOUT ROWID`,
+  'CREATE INDEX IF NOT EXISTS idx_semantic_sequences_container ON semantic_record_sequences(container_id)',
   ...referenceTables,
   ...containerWriteTimeSchema,
   ...documentRecordTagTables,

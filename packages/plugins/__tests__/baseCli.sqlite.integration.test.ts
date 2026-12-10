@@ -1,5 +1,6 @@
 import { attachProjectCli } from './fixtures/baseCli';
 import { createSemanticFieldPort } from '@plugin/backend/semanticFields';
+import { commitLayout } from '../base/src/backend/features/baseDocument/editLayout';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
 import { setTimeout as nextTurn } from 'node:timers/promises';
 import {
@@ -926,6 +927,18 @@ it('copies ordinary, relation, asset and generated cells next to the original th
     if (!generatedField.ok) throw new Error(generatedField.message);
     const generated = generatedField.result.columnId;
     const { records } = createBaseRows()(p.db, p.projectId).access;
+    const ownTag = records.readOwnedTagId(table);
+    if (!ownTag) throw new Error('夹具需要容器专属标签');
+    const serial = createSemanticFieldPort(p.db, p.projectId, ownTag).create({
+      name: '编号', valueType: 'number', generated: 'sequence',
+    });
+    // 用列设置的正式保存入口把 Host 字段放进当前布局；复制通过真正的 CLI 发起。
+    commitLayout(p.db, p.projectId, table, revision++, layout => ({
+      layout: { ...layout, columns: [...layout.columns, {
+        tagId: ownTag, columnId: serial.id, type: 'number', label: '编号', options: [],
+      }] },
+      result: null, changed: true,
+    }));
     const target = records.write({
       kind: 'create',
       containerId: p.otherId,
@@ -991,7 +1004,8 @@ it('copies ordinary, relation, asset and generated cells next to the original th
     expect(await p.command(['read', 'rows', table])).toMatchObject({
       rows: [{ rowId: id }, { rowId: copy.rowId }, { rowId: tail }],
     });
-    expect(records.read(copy.rowId)?.values).toEqual(records.read(id)?.values);
+    expect(records.read(id)?.values[serial.id]).toBe(1);
+    expect(records.read(copy.rowId)?.values).toEqual({ ...records.read(id)?.values, [serial.id]: 3 });
     expect(await p.command(['read', 'row', table, copy.rowId])).toMatchObject({
       sources: { [generated]: source, [title]: { kind: 'user' } },
     });

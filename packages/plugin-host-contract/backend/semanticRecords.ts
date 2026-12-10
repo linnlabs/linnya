@@ -1,5 +1,6 @@
 import type { SemanticCreator, SemanticRecordNotification } from '@app/schemas/semantic-field-values';
 export type { SemanticRecordNotification } from '@app/schemas/semantic-field-values';
+import type { HostFileLocator } from '@app/schemas/file-locator';
 import type { ScheduledTaskSchedule } from '@app/schemas/scheduled-tasks';
 import type { RecordClaimRevocationOptions } from '@app/schemas';
 
@@ -12,6 +13,7 @@ export interface SemanticRecordObjectRef {
 export type SemanticRecordValue =
   | string | number | boolean | readonly string[]
   | { readonly kind: 'relation'; readonly targets: readonly SemanticRecordObjectRef[] }
+  | { readonly kind: 'files'; readonly locators: readonly HostFileLocator[] }
   | { readonly kind: 'assets'; readonly assetIds: readonly string[]; readonly selectedAssetId: string | null }
   | {
     readonly kind: 'actor';
@@ -199,6 +201,36 @@ export interface SemanticRecordPort {
   /** 1 至 500 项共用一份写前断言；按顺序应用，任一失败全部回滚。 */
   writeBatch(changes: readonly SemanticRecordChange[], options?: SemanticRecordWriteOptions): SemanticRecordBatchResult;
 }
+
+/** 按任一活动标签汇集项目中的原对象。不同种类允许同 ID，游标只适用于同一查询与快照。 */
+export interface SemanticObjectWindowCursor {
+  readonly version: string;
+  readonly keys: readonly (string | number)[];
+}
+export interface SemanticObjectWindowRequest {
+  readonly tagIds: readonly string[];
+  readonly fieldIds: readonly string[];
+  readonly where?: import('@app/schemas/semantic-field-values').SemanticRecordWhere;
+  readonly sort?: readonly import('@app/schemas/semantic-field-values').SemanticRecordSortField[];
+  readonly limit: number;
+  readonly start?: {readonly kind:'before'|'after'; readonly cursor:SemanticObjectWindowCursor};
+}
+export interface ProjectSemanticObject {
+  readonly object: SemanticRecordObjectRef;
+  /** 记录的原容器；文档归自身。 */
+  readonly documentId: string;
+  readonly revision: number;
+  readonly values: Readonly<Record<string,SemanticRecordValue>>;
+}
+export type SemanticObjectWindowResult = {readonly kind:'stale_cursor'} | {
+  readonly kind:'page'; readonly rows: readonly ProjectSemanticObject[];
+  readonly first: SemanticObjectWindowCursor | null; readonly last: SemanticObjectWindowCursor | null;
+  readonly hasPrevious:boolean; readonly hasNext:boolean;
+};
+export declare function readProjectSemanticObjectWindow(
+  database: import('./documentTypeBackendHook').DocumentTypeBackendReadDatabase,
+  projectId:string, request:SemanticObjectWindowRequest,
+): SemanticObjectWindowResult;
 
 /** 数据库来自当前工作区，执行者取 Host 的调用上下文。 */
 export declare function createSemanticRecordPort(

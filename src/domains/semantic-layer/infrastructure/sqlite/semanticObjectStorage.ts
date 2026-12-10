@@ -15,6 +15,36 @@ export function semanticObjectColumns(kind: SemanticObjectKind, id: string) {
   return [kind, id, kind === 'document' ? id : null, kind === 'conversation' ? id : null, kind === 'record' ? id : null] as const;
 }
 
+/** 单个连接的固定写语句随连接回收。整列改型对每行使用同一组 SQL。 */
+function prepareVersionStatements(db: Database.Database) {
+  return {
+    current: db.prepare(`
+    INSERT INTO semantic_object_values (object_kind, object_id, document_id, conversation_id, record_id, revision, property_values, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, jsonb(?), ?)
+    ON CONFLICT (object_kind, object_id) DO UPDATE SET
+      revision = excluded.revision, property_values = excluded.property_values, updated_at = excluded.updated_at
+  `),
+    snapshot: db.prepare(`
+    INSERT INTO semantic_object_versions (object_kind, object_id, document_id, conversation_id, record_id, revision, tag_ids_json, property_values, recorded_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, jsonb(?), ?)
+  `),
+    claim: db.prepare(`INSERT INTO semantic_record_claim_versions SELECT record_id, ?, claimed_by FROM semantic_record_activity
+      WHERE record_id=? AND claimed_by IS NOT NULL`),
+    pruneClaim: db.prepare('DELETE FROM semantic_record_claim_versions WHERE record_id=? AND revision<=?'),
+    prune: db.prepare('DELETE FROM semantic_object_versions WHERE object_kind = ? AND object_id = ? AND revision <= ?'),
+  };
+}
+const preparedVersions = new WeakMap<Database.Database, ReturnType<typeof prepareVersionStatements>>();
+
+function versionStatements(db: Database.Database) {
+  let statements = preparedVersions.get(db);
+  if (!statements) {
+    statements = prepareVersionStatements(db);
+    preparedVersions.set(db, statements);
+  }
+  return statements;
+}
+
 /**
  * 写入对象当前值并留一份版本快照，只保留最近 {@link KEPT_SEMANTIC_VERSIONS} 个版本。
  * 调用方在事务里先算好新版本号和值；标签增删由调用方自己处理。
@@ -30,23 +60,15 @@ export function recordSemanticObjectVersion(db: Database.Database, input: {
 }): void {
   const current = storeReferenceCells(db, input, input.values, input.previous ?? {});
   const columns = semanticObjectColumns(input.kind, input.id);
-  db.prepare(`
-    INSERT INTO semantic_object_values (object_kind, object_id, document_id, conversation_id, record_id, revision, property_values, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, jsonb(?), ?)
-    ON CONFLICT (object_kind, object_id) DO UPDATE SET
-      revision = excluded.revision, property_values = excluded.property_values, updated_at = excluded.updated_at
-  `).run(...columns, input.revision, JSON.stringify(current), input.at);
-  db.prepare(`
-    INSERT INTO semantic_object_versions (object_kind, object_id, document_id, conversation_id, record_id, revision, tag_ids_json, property_values, recorded_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, jsonb(?), ?)
-  `).run(...columns, input.revision, JSON.stringify(input.tagIds), JSON.stringify(input.values), input.at);
+  const statements = versionStatements(db);
+  statements.current.run(...columns, input.revision, JSON.stringify(current), input.at);
+  statements.snapshot.run(...columns, input.revision, JSON.stringify(input.tagIds), JSON.stringify(input.values), input.at);
   if (input.kind === 'record') {
     if (input.previous) attributeChangedCells(db,input.id,input.previous,input.values,input.at);
-    db.prepare(`INSERT INTO semantic_record_claim_versions SELECT record_id, ?, claimed_by FROM semantic_record_activity
-      WHERE record_id=? AND claimed_by IS NOT NULL`).run(input.revision,input.id);
-    db.prepare('DELETE FROM semantic_record_claim_versions WHERE record_id=? AND revision<=?').run(input.id,input.revision-KEPT_SEMANTIC_VERSIONS);
+    statements.claim.run(input.revision,input.id);
+    statements.pruneClaim.run(input.id,input.revision-KEPT_SEMANTIC_VERSIONS);
   }
-  db.prepare('DELETE FROM semantic_object_versions WHERE object_kind = ? AND object_id = ? AND revision <= ?')
+  statements.prune
     .run(input.kind, input.id, input.revision - KEPT_SEMANTIC_VERSIONS);
 }
 

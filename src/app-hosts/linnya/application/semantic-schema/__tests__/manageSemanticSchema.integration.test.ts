@@ -196,6 +196,23 @@ describe('删除与改类型', () => {
     expect(preview.samples.failed).toEqual([{ document: expect.objectContaining({ title: 'b.md' }), from: '约 2019', to: null }]);
   });
 
+  it('改型与保存的筛选在同一批次，撤回同时恢复筛选、字段类型和原值', () => {
+    const { status, board, store, research, a, db } = seed();
+    const before = store.read(research, board.id).definition;
+    const operation = { op: 'change_property_type', property: status.id, value_type: 'text' } as const;
+    const { change } = ok('apply', { action: 'apply', operation });
+    expect(change.saved_filter_count).toBe(1);
+    expect(store.read(research, board.id).definition).toMatchObject({ where: [], layout: {kind:'table'} });
+    const layer = createSqliteSemanticLayer(db, {read: id => readWorkspaceDocumentIdentity(db,id)});
+    const read = () => layer.readObject(research, { kind:'document', id:a });
+    expect(read().values[status.id]).toBe('读完');
+    const changed = read().revision;
+    ok('undo', {action:'undo', change_id: change.id});
+    expect(store.read(research, board.id).definition).toEqual(before);
+    expect(read().values[status.id]).toBe(status.options[1].id);
+    expect(read().revision).toBeGreaterThan(changed);
+  });
+
   it('编辑选项：预览给出被删的选项与受影响的文档，筛选里用到被删选项的条件去掉', () => {
     const { status, board, store, research } = seed();
     const operation: SemanticSchemaOperation = { op: 'update_options', property: status.id, options: [{ id: status.options[0].id, name: '待读' }] };

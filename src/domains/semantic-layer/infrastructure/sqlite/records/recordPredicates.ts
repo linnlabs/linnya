@@ -20,19 +20,20 @@ export interface Predicate {
   params: RecordSqlValue[];
 }
 const path = (id: string) => `$.${JSON.stringify(id)}`;
-const valueSource = (row: string) =>
-  `FROM semantic_object_values v WHERE v.object_kind='record' AND v.object_id=${row}`;
+const valueSource = (row: string, kindSql = "'record'") =>
+  `FROM semantic_object_values v WHERE v.object_kind=${kindSql} AND v.object_id=${row}`;
 export function recordPredicate(
   field: RecordQueryFields,
   row: string,
-  t: SemanticRecordCondition
+  t: SemanticRecordCondition,
+  kindSql = "'record'",
 ): Predicate {
   const def = field(t.fieldId);
   validateRecordCondition(def, t);
-  const visible = recordFieldVisible(row);
+  const visible = recordFieldVisible(row, kindSql);
   if (t.kind === 'references')
     return {
-      sql: `(${visible} AND ${row} IN (SELECT source_id FROM semantic_relations WHERE target_kind=? AND target_id=? AND field_id=? AND source_kind='record'))`,
+      sql: `(${visible} AND ${row} IN (SELECT source_id FROM semantic_relations WHERE target_kind=? AND target_id=? AND field_id=? AND source_kind=${kindSql}))`,
       params: [t.fieldId, t.target.kind, t.target.id, t.fieldId],
     };
   const raw = '(v.property_values ->> ?)';
@@ -73,7 +74,9 @@ export function recordPredicate(
     }
     case 'contains':
     case 'not_contains':
-      comparison = `coalesce(instr(${key},?),0) ${t.kind === 'contains' ? '>' : '='} 0`;
+      comparison = def.valueType === 'file_links'
+        ? `EXISTS (SELECT 1 FROM json_each(${raw},'$.locators') file WHERE instr(semantic_file_name(file.value),?) > 0)`
+        : `coalesce(instr(${key},?),0) ${t.kind === 'contains' ? '>' : '='} 0`;
       args.push(foldRecordText(t.value));
       break;
     case 'between':
@@ -88,7 +91,7 @@ export function recordPredicate(
     }
   }
   return {
-    sql: `(${visible} AND EXISTS (SELECT 1 ${valueSource(row)} AND ${comparison}))`,
+    sql: `(${visible} AND EXISTS (SELECT 1 ${valueSource(row,kindSql)} AND ${comparison}))`,
     params: args,
   };
 }
@@ -101,15 +104,10 @@ export function groupExpression(field: RecordQueryFields, row: string, id: strin
     params: [id, path(id)],
   };
 }
-export function recordFilters(
-  query: SemanticRecordSelection,
-  field: RecordQueryFields,
-  row: string,
-  relationFilter: (id:string,key:SemanticRecordGroupKey)=>Predicate
-): Predicate {
-  const filter = compileRecordWhere(
-    query.where,
-    t => recordPredicate(field, row, t),
+export function objectFilters(where: SemanticRecordSelection['where'], field: RecordQueryFields, row:string, kindSql = "'record'") {
+  return compileRecordWhere(
+    where,
+    t => recordPredicate(field, row, t, kindSql),
     (kind, parts) => ({
       sql: parts.length
         ? `(${parts.map(p => p.sql).join(kind === 'all' ? ' AND ' : ' OR ')})`
@@ -119,6 +117,15 @@ export function recordFilters(
       params: parts.flatMap(p => p.params),
     })
   );
+}
+
+export function recordFilters(
+  query: SemanticRecordSelection,
+  field: RecordQueryFields,
+  row: string,
+  relationFilter: (id:string,key:SemanticRecordGroupKey)=>Predicate
+): Predicate {
+  const filter = objectFilters(query.where, field, row);
   const group = query.group;
   if (!group) return filter;
   const def = field(group.fieldId);

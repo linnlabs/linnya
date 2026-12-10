@@ -71,6 +71,7 @@ export const SemanticSchemaPropertyItemSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   value_type: SemanticValueTypeSchema,
+  generated: z.literal('sequence').optional(),
   options: z.array(Named),
   /** 插件声明的字段只读。 */
   owner_plugin_id: z.string().min(1).nullable(),

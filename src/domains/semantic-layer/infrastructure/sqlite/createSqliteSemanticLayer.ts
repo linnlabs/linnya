@@ -1,3 +1,4 @@
+import { allocateRecordNumbers, initializeRecordSequence } from './records/recordSequences';
 import { propertyNamePeers } from './propertyNamePeers';
 import { isDocumentRecordTag } from './records/documentRecordTags';
 import { assertDistinctFieldNames } from '../../functions/assertDistinctFieldNames';
@@ -212,6 +213,7 @@ export function createSqliteSemanticLayer(
       if (seen.has(property.id)) {
         throw new SemanticLayerError('invalid_definition', `字段“${property.name}”重复`);
       }
+      if (property.generated && field.defaultValue != null) throw new SemanticLayerError('invalid_definition', '自动编号字段不能设置默认值');
       seen.add(property.id);
       return { property, defaultValue: normalizeSemanticValue(property, field.defaultValue) };
     });
@@ -301,6 +303,8 @@ export function createSqliteSemanticLayer(
         });
       }
       const next = change(current);
+      if (action === 'create' && write.ref.kind === 'record')
+        Object.assign(next.values, allocateRecordNumbers(db, document.containerId));
       const sameTags = next.tagIds.length === current.tagIds.length &&
         next.tagIds.every(id => current.tagIds.includes(id));
       const previousOwner = next.claimedBy === undefined ? null : activity.claimant(write.ref.id);
@@ -381,6 +385,7 @@ export function createSqliteSemanticLayer(
           { fieldId: key, available: available.map(item => item.name) }
         );
       }
+      if (property.generated) throw new SemanticLayerError('readonly_property', '自动编号由宿主分配', {fieldId:property.id, system:true});
       if (property.ownerPluginId) {
         throw new SemanticLayerError('readonly_property', `字段“${property.name}”由插件维护，只读`, { fieldId:key });
       }
@@ -421,6 +426,7 @@ export function createSqliteSemanticLayer(
       }
       const { local, peers } = newPropertyNameScope(tagId);
       assertNewSemanticName('property', name, peers, input.allowSimilar === true);
+      if (input.generated && (!tagId || input.valueType !== 'number')) throw new SemanticLayerError('invalid_definition', '自动编号需要专属标签的数字字段');
       validateRelationTag(input.valueType,input.targetTagId,id => tags().some(tag => tag.id === id));
       const by = creator();
       const property: SemanticPropertyDefinition = {
@@ -572,6 +578,10 @@ export function createSqliteSemanticLayer(
       const property = defineProperty(input, tagId);
       db.prepare(`INSERT INTO semantic_tag_fields (tag_id, property_id, position)
         SELECT ?, ?, coalesce(max(position) + 1, 0) FROM semantic_tag_fields WHERE tag_id = ?`).run(tagId, property.id, tagId);
+      if (input.generated) {
+        initializeRecordSequence(db, tagId, property.id, now());
+        return {...property, generated:input.generated};
+      }
       return property;
     }),
 
@@ -616,8 +626,15 @@ export function createSqliteSemanticLayer(
      * 也要期望版本、也入账；只保留最近 50 个版本，更早的报错。已删除的标签不会被恢复。
      */
     restoreObject(write: SemanticObjectWrite, toRevision: number): SemanticObjectState {
-      return commit(write, 'set_props', () => {
-        if (toRevision === 0) return { tagIds: [], values: {}, claimedBy: null };
+      return commit(write, 'set_props', current => {
+        // 旧快照可能早于编号列的建立；撤回内容保留此行后来分配的号码（含软删除列）。
+        const generated: Values = {};
+        if (write.ref.kind === 'record') {
+          const fields = db.prepare<[string],{field_id:string}>(`SELECT s.field_id FROM semantic_record_sequences s
+            JOIN semantic_records r ON r.container_id=s.container_id WHERE r.id=?`).all(write.ref.id);
+          for (const {field_id} of fields) if (current.values[field_id] !== undefined) generated[field_id] = current.values[field_id];
+        }
+        if (toRevision === 0) return { tagIds: [], values: generated, claimedBy: null };
         const row = db.prepare<[string, string, number], { tag_ids_json: string; property_values: string }>(`
           SELECT tag_ids_json, json(property_values) AS property_values FROM semantic_object_versions
           WHERE object_kind = ? AND object_id = ? AND revision = ?
@@ -638,7 +655,7 @@ export function createSqliteSemanticLayer(
         return {
           ...(write.ref.kind === 'record' ? { claimedBy: activity.previous(write.ref.id,toRevision) } : {}),
           tagIds: (JSON.parse(row.tag_ids_json) as string[]).filter(id => active.has(id)),
-          values,
+          values: {...values,...generated},
         };
       });
     },

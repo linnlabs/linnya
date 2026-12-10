@@ -25,3 +25,4 @@ export { copyDocumentRecords } from './infrastructure/sqlite/records/copyDocumen
 export { listTrashedRecords, restoreTrashedRecord } from './infrastructure/sqlite/records/recordTrash';
 export { planRecordPurge, reservePurgeRecords, purgeRecordBatch } from './infrastructure/sqlite/records/purgeRecords';
 export { rememberPurgeHistory, purgeSchemaChangeHistoryBatch, forgetPurgeHistory } from './infrastructure/sqlite/purgeSchemaChangeHistory';
+export { readProjectObjectWindow } from './infrastructure/sqlite/records/projectObjectWindow';

@@ -1,4 +1,5 @@
 import { tmpdir } from 'node:os';
+import { createDocumentRecordTag } from 'src/domains/semantic-layer';
 import { withPluginRecordActor } from '../orchestration/pluginRecordActor';
 import { createSqliteActionLedger, currentActionActor, withActionActor, readStoredCommandActor } from 'src/domains/action-ledger';
 import { adaptDocumentTypeBackendDatabase } from 'src/app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
@@ -174,7 +175,7 @@ it('八个独立进程争写、争领、争收回与交付，各十二轮每轮�
   const dir = mkdtempSync(join(tmpdir(), 'record-race-'));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, 'workspace.sqlite');
-  const { port, containerId, text, project } = arrange(path);
+  const { db, layer, port, containerId, otherContainerId, text, project } = arrange(path);
   const created = port.write({
     kind: 'create',
     containerId,
@@ -196,6 +197,26 @@ it('八个独立进程争写、争领、争收回与交付，各十二轮每轮�
         expect(await response(worker)).toBe('ready');
       })
     );
+    const ownTag = createDocumentRecordTag(db, layer, otherContainerId);
+    const definitions = createSemanticFieldPort(db, project, ownTag);
+    const sequence = definitions.create({name:'并发编号',valueType:'number',generated:'sequence'});
+    const createInOther = (worker: ChildProcess) => {
+      const reply = response(worker);
+      worker.send({createIn:otherContainerId});
+      return reply;
+    };
+    const ids = await Promise.all(workers.map(createInOther));
+    const numbered = ids.map(id => {
+      assert(typeof id === 'string');
+      return { id, number:port.read(id)?.values[sequence.id] };
+    });
+    expect(numbered.map(row => row.number).sort()).toEqual([1,2,3,4,5,6,7,8]);
+    const highest = numbered.find(row => row.number === 8);
+    assert(highest);
+    db.prepare('DELETE FROM semantic_records WHERE id=?').run(highest.id);
+    const ninth = await createInOther(workers[0]);
+    assert(typeof ninth === 'string');
+    expect(port.read(ninth)?.values[sequence.id]).toBe(9);
     for (let revision = 1; revision <= 12; revision++) {
       const results = await Promise.all(
         workers.map(child => {
