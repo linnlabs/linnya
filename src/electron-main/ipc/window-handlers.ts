@@ -1,13 +1,13 @@
 /**
- * @file src/main/ipc/window-handlers.js
+ * @file src/electron-main/ipc/window-handlers.ts
  * @description 处理所有与窗口控制和应用状态相关的IPC请求。
  */
 
 import { ipcMain, BrowserWindow } from 'electron';
 
-function registerWindowHandlers() {
+function registerWindowHandlers(): void {
   // === 窗口操作 ===
-  ipcMain.on('window-action', (event, action) => {
+  ipcMain.on('window-action', (event, action: unknown) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (window) {
       switch (action) {

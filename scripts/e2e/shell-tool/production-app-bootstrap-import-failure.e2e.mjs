@@ -61,7 +61,7 @@ async function buildFixture(projectRoot) {
   await mkdir(distMainRoot, { recursive: true });
   await runChecked(process.execPath, [
     'scripts/build/run-esbuild.mjs',
-    'src/electron-main/index.js',
+    'src/electron-main/index.ts',
     '--bundle',
     '--platform=node',
     '--format=cjs',
@@ -73,7 +73,7 @@ async function buildFixture(projectRoot) {
     '--external:yoga-layout',
     '--external:harfbuzzjs',
     // 保留生产动态 import，但故意不提供目标文件，直接验证入口的 rejection owner。
-    '--external:./app-lifecycle.js',
+    '--external:./app-lifecycle.ts',
   ]);
   await writeFile(path.join(projectRoot, 'package.json'), JSON.stringify({
     name: 'linnya-production-app-bootstrap-import-failure-e2e',
@@ -94,6 +94,8 @@ async function runFailingPrimary(electronBinary, projectRoot, userDataRoot, atte
         ...process.env,
         NODE_ENV: 'development',
         LINNYA_DEV_MODE: 'true',
+        LINNYA_DEV_INSTANCE_ROOT: projectRoot,
+        APP_VERSION: '1.0.0',
       },
     },
   );
@@ -113,6 +115,7 @@ async function runFailingPrimary(electronBinary, projectRoot, userDataRoot, atte
     1,
     `attempt ${attempt} must settle bootstrap failure exactly once: ${result.stderr}`,
   );
+  assert.match(result.stderr, /Cannot find module [^\n]*app-lifecycle\.ts/u);
   assert.doesNotMatch(result.stderr, /unhandled(?:Rejection| promise rejection)/iu);
   await waitFor(`attempt ${attempt} 后所有冻结 Electron 后代退出`, async () => {
     const alive = await Promise.all(

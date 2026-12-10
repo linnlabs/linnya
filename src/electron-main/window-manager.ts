@@ -1,9 +1,16 @@
 /**
- * @file src/main/window-manager.js
+ * @file src/electron-main/window-manager.ts
  * @description 负责创建和管理浏览器窗口。
  */
 
 import { app, BrowserWindow, dialog, Menu, ipcMain } from 'electron';
+import type { BrowserWindowConstructorOptions, IpcMainEvent, MessageBoxOptions } from 'electron';
+import type {
+  MainWindowCloseConfiguration, MainWindowCloseIntent, MainWindowCloseLifecycle,
+  MainWindowCloseLifecyclePorts, MainWindowCloseOutcome,
+} from './app-lifecycle/definitions/mainWindowCloseLifecycle';
+import type { WindowCloseDecisionHost } from './app-lifecycle/definitions/windowCloseDecisionHost';
+import type { WindowClosePreparationHost } from './app-lifecycle/definitions/windowClosePreparationHost';
 import { HTML_CANVAS_BLINK_FEATURES } from './desktop-capabilities/html-canvas/definitions/htmlCanvasWindowPreferences.js';
 import { randomUUID } from 'node:crypto';
 import path from 'path';
@@ -27,6 +34,7 @@ import {
   WindowClosePreparationResultMessageSchema,
   WindowCloseRendererReadyMessageSchema,
   WindowCloseRequestIdSchema,
+  type WindowClosePrompt,
 } from '../shared/app-lifecycle/definitions/windowCloseProtocol.ts';
 import {
   WINDOW_FOCUS_STATE_CHANNEL,
@@ -45,14 +53,14 @@ const preloadPath = path.join(__dirname, '../..', 'dist/main/preload.js');
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
 
 // 主窗口实例引用
-let mainWindow = null;
+let mainWindow: BrowserWindow | null = null;
 let windowClosePermitted = false;
 let readWindowClosePermission = () => windowClosePermitted;
-let mainWindowCloseLifecycle = null;
-let requestAppShutdown = null;
+let mainWindowCloseLifecycle: MainWindowCloseLifecycle | null = null;
+let requestAppShutdown: NonNullable<MainWindowCloseConfiguration['requestShutdown']> | null = null;
 let canAcceptWindowRequest = () => true;
-let windowClosePreparationHost = null;
-let windowCloseDecisionHost = null;
+let windowClosePreparationHost: WindowClosePreparationHost | null = null;
+let windowCloseDecisionHost: WindowCloseDecisionHost | null = null;
 // 界面在这段时间内没把弹窗画出来，就当它没有响应，改用系统框。
 const CLOSE_DECISION_PRESENTATION_TIMEOUT_MS = 2_000;
 let windowCloseProtocolInstalled = false;
@@ -64,7 +72,7 @@ function readLiveMainWindow() {
 }
 
 /** 弹窗在窗口里，窗口最小化或藏在后面时要先露出来。 */
-function bringWindowToFront(targetWindow) {
+function bringWindowToFront(targetWindow: BrowserWindow) {
   if (targetWindow.isMinimized()) targetWindow.restore();
   targetWindow.show();
   targetWindow.focus();
@@ -74,7 +82,7 @@ function bringWindowToFront(targetWindow) {
  * 退出前的询问先用应用内弹窗；界面没就绪、没响应或已经消失时改用系统框，保证一定能回答、一定能退出。
  * Cmd+Q 也可能发生在窗口已销毁后，此时系统框不挂在窗口上。
  */
-async function askCloseDecision(prompt, nativeDialog) {
+async function askCloseDecision(prompt: WindowClosePrompt, nativeDialog: Pick<MessageBoxOptions, 'message' | 'detail' | 'title' | 'buttons'>) {
   const targetWindow = readLiveMainWindow();
   if (targetWindow && windowCloseDecisionHost) {
     bringWindowToFront(targetWindow);
@@ -82,13 +90,14 @@ async function askCloseDecision(prompt, nativeDialog) {
     if (answer !== 'unavailable') return answer;
     console.warn(`[Main Process] 界面没有响应退出询问，改用系统对话框 (${prompt.kind})`);
   }
-  const options = { type: 'warning', defaultId: 0, cancelId: 0, noLink: true, ...nativeDialog };
+  const options: MessageBoxOptions = { type: 'warning', defaultId: 0, cancelId: 0, noLink: true, ...nativeDialog };
   const liveWindow = readLiveMainWindow();
   const result = liveWindow ? await dialog.showMessageBox(liveWindow, options) : await dialog.showMessageBox(options);
   return result.response === 1 ? 'proceed' : 'return';
 }
 
-async function requestExecutingCommandsCloseDecision(_intent, { hasExecutingCommands = true, scheduledRunningCount = 0 } = {}) {
+const requestExecutingCommandsCloseDecision: MainWindowCloseLifecyclePorts['requestExecutingCommandsDecision'] = async (_intent, activity) => {
+  const { hasExecutingCommands, scheduledRunningCount } = activity ?? { hasExecutingCommands: true, scheduledRunningCount: 0 };
   // 安装更新的任务确认由更新入口负责；这里只处理普通关闭。
   const decision = await askCloseDecision(
     {
@@ -105,9 +114,9 @@ async function requestExecutingCommandsCloseDecision(_intent, { hasExecutingComm
     },
   );
   return decision === 'proceed' ? 'stop_and_close' : 'return';
-}
+};
 
-async function requestClosePreparationFailureDecision({ stage, intent, error }) {
+const requestClosePreparationFailureDecision: MainWindowCloseLifecyclePorts['requestPreparationFailureDecision'] = async ({ stage, intent, error }) => {
   console.error(`[Main Process] 关闭准备失败 (${stage}):`, error);
   const decision = await askCloseDecision(
     stage === 'activity_query' ? { kind: 'activity_unknown' } : { kind: 'save_failed', intent },
@@ -121,7 +130,7 @@ async function requestClosePreparationFailureDecision({ stage, intent, error }) 
     },
   );
   return decision === 'proceed' ? 'close_anyway' : 'return';
-}
+};
 
 function prepareRendererForClose() {
   const contents = readLiveMainWindow()?.webContents;
@@ -136,7 +145,7 @@ function prepareRendererForClose() {
   return windowClosePreparationHost.prepare();
 }
 
-function isCurrentMainFrameEvent(event) {
+function isCurrentMainFrameEvent(event: Pick<IpcMainEvent, 'sender' | 'senderFrame'>) {
   const targetWindow = readLiveMainWindow();
   if (!targetWindow || event.sender !== targetWindow.webContents) return false;
   return event.senderFrame === targetWindow.webContents.mainFrame;
@@ -190,7 +199,7 @@ function configureMainWindowCloseLifecycle({
   },
   isWindowClosePermitted = () => windowClosePermitted,
   canAcceptWindowRequests = () => true,
-}) {
+}: MainWindowCloseConfiguration): void {
   installWindowCloseProtocol();
   requestAppShutdown = requestShutdown;
   canAcceptWindowRequest = canAcceptWindowRequests;
@@ -206,7 +215,7 @@ function configureMainWindowCloseLifecycle({
   });
 }
 
-function prepareMainWindowForAppShutdown(intent = 'ordinary_exit') {
+function prepareMainWindowForAppShutdown(intent: MainWindowCloseIntent = 'ordinary_exit'): Promise<MainWindowCloseOutcome> {
   if (!mainWindowCloseLifecycle) {
     if (!readLiveMainWindow()) return Promise.resolve('ready_to_quit');
     return Promise.reject(new Error('主窗口关闭生命周期尚未配置'));
@@ -240,7 +249,7 @@ function revealMainWindow() {
   mainWindow.focus();
 }
 
-function isAllowedMainWindowNavigation(targetUrl) {
+function isAllowedMainWindowNavigation(targetUrl: string) {
   if (process.env.NODE_ENV !== 'development') {
     return targetUrl.startsWith('file://');
   }
@@ -273,7 +282,7 @@ function createWindow() {
    *   AppHeader 包含自定义的窗口控制按钮
    */
   const recordingEndpoint = developmentRecordingEndpoint();
-  const windowConfig = {
+  const windowConfig: BrowserWindowConstructorOptions = {
     width: 1400,
     height: 900,
     // 左栏达到 500px 时，仍要给文档主 pane 保留 480px；双 pane 放不下时由布局层临时收起右栏。
@@ -330,7 +339,7 @@ function createWindow() {
       targetWindow.setTitle(developmentTitle);
     });
   }
-  const publishWindowFocusState = (focused) => {
+  const publishWindowFocusState = (focused: boolean) => {
     if (targetContents.isDestroyed()) return;
     const message = WindowFocusStateMessageSchema.parse({
       schema_version: 1,
@@ -399,11 +408,11 @@ function createWindow() {
     // 开发环境使用Vite服务
     // 清除缓存，确保加载最新的前端代码
     mainWindow.webContents.session.clearCache().then(() => {
-      mainWindow.loadURL(DEV_SERVER_URL);
+      targetWindow.loadURL(DEV_SERVER_URL);
     }).catch(err => {
       console.error('[Main Process] Failed to clear cache:', err);
       // 即使清除缓存失败，也尝试加载URL
-      mainWindow.loadURL(DEV_SERVER_URL);
+      targetWindow.loadURL(DEV_SERVER_URL);
     });
     // --- 移除: 不再自动打开 ---
     // mainWindow.webContents.openDevTools(); // 开发环境下自动打开开发工具
@@ -494,4 +503,4 @@ export {
   permitMainWindowCloseForAppShutdown,
   prepareMainWindowForAppShutdown,
   revealMainWindow,
-}; 
+};

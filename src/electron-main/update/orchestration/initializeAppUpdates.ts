@@ -5,7 +5,7 @@ import type { DistributionIdentity } from '../../../shared/distribution-identity
 import type { AppShutdownRequestOutcome } from '../../app-lifecycle/definitions/appShutdownLifecycle';
 import { APP_UPDATE_STATE_CHANNEL } from '../../../shared/update/definitions/updateMessage';
 import { store } from '../../store/index.js';
-import { getMainWindow } from '../../window-manager.js';
+import { getMainWindow } from '../../window-manager.ts';
 import type { AppUpdateActivityPort } from '../definitions/appUpdatePorts';
 import { shouldCheckForAppUpdates } from '../functions/shouldCheckForAppUpdates';
 import { type AppUpdateController, createAppUpdateController } from './createAppUpdateController';
