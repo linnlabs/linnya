@@ -83,6 +83,14 @@ it('appends linked targets atomically and keeps same-project document choices di
     query: '出版',
   });
   expect(choices.map(c => [c.kind, c.id])).toEqual(targets.map(d => ['document', d.id]));
+  // 不限目标的列同时列本项目各表的记录：任务的依据可以一半是文档、一半是人物卡。
+  expect(
+    relationCandidates(p.db, p.projectId, records, {
+      containerId: p.tableId,
+      columnId: docs,
+      query: '复核',
+    })
+  ).toEqual([{ kind: 'record', id: b.targetRowId, title: '复核', subtitle: expect.any(String) }]);
   expect(
     records.write({
       kind: 'set',

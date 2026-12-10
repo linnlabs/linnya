@@ -1017,7 +1017,8 @@ it('hands the claimant readable inputs and outputs: documents with titles and wo
     viewId: null,
     name: '依据',
     type: 'relation',
-    targetTableId: table,
+    // 依据不限目标：同一格里既有章纲文档又有人物卡记录，回执两类都要展开。
+    targetDocuments: true,
   });
   assert(created.ok, JSON.stringify(created));
   const inputs = created.result.columnId;
@@ -1037,7 +1038,13 @@ it('hands the claimant readable inputs and outputs: documents with titles and wo
   const brief = seed({ [r.status]: p.done, [r.instructions]: '主角在雨夜进城' });
   const task = seed({
     [r.status]: p.todo,
-    [inputs]: { kind: 'relation', targets: [{ kind: 'record', id: brief }] },
+    [inputs]: {
+      kind: 'relation',
+      targets: [
+        { kind: 'document', id: p.otherId },
+        { kind: 'record', id: brief },
+      ],
+    },
     [r.outputs]: { kind: 'relation', targets: [{ kind: 'document', id: p.otherId }] },
   });
   const claim = () =>
@@ -1049,6 +1056,12 @@ it('hands the claimant readable inputs and outputs: documents with titles and wo
     ok: true,
     result: {
       inputs: [
+        {
+          target: { kind: 'document', id: p.otherId },
+          state: 'active',
+          title: expect.any(String),
+          locator: workspaceLocator,
+        },
         {
           target: { kind: 'record', id: brief },
           state: 'active',

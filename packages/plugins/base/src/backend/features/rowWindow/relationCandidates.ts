@@ -34,7 +34,15 @@ export function acceptsRelationTable(
   );
 }
 
-function documentCandidates(db: PluginSqliteDatabasePort, projectId: string, query: string) {
+/** 候选上限：选择器一次只列这么多，靠继续打字缩小。 */
+const candidateLimit = 50;
+
+function documentCandidates(
+  db: PluginSqliteDatabasePort,
+  projectId: string,
+  query: string,
+  limit: number
+) {
   const text = query.trim().toLocaleLowerCase();
   const matches = [];
   for (const nodeType of ['document', 'canvas', 'presentation']) {
@@ -42,28 +50,26 @@ function documentCandidates(db: PluginSqliteDatabasePort, projectId: string, que
       const node = readWorkspaceDocumentIdentity(db, id);
       if (node && node.deletedAt === null && node.name.toLocaleLowerCase().includes(text))
         matches.push({ kind: 'document' as const, id, title: node.name, subtitle: nodeType });
-      if (matches.length === 50) return matches;
+      if (matches.length === limit) return matches;
     }
   }
   return matches;
 }
-export function relationCandidates(
+
+function recordCandidates(
   db: PluginSqliteDatabasePort,
   projectId: string,
   records: SemanticRecordPort,
-  request: { containerId: string; columnId: string; query: string }
+  query: string,
+  tag: string | undefined,
+  limit: number
 ) {
-  const column = readLayout(db, request.containerId).columns.find(
-    c => c.columnId === request.columnId
-  );
-  if (column?.type !== 'relation') return [];
-  if (!column.targetTagId) return documentCandidates(db, projectId, request.query);
   const matches: { kind: 'record'; id: string; title: string; subtitle: string }[] = [];
-  const text = request.query.trim();
+  const text = query.trim();
   // 目标由字段定义决定；客户端不能用另一个表 ID 扩大搜索范围。
   for (const table of relationTables(db, projectId)) {
     const layout = readLayout(db, table.id);
-    if (!acceptsRelationTable(layout, column.targetTagId)) continue;
+    if (tag && !acceptsRelationTable(layout, tag)) continue;
     const title = titleField(layout.columns);
     if (text && !title) continue;
     const result = records.readWindow({
@@ -73,7 +79,7 @@ export function relationCandidates(
         where: text && title ? [{ kind: 'contains', fieldId: title, value: text }] : undefined,
       },
       fieldIds: title ? [title] : [],
-      limit: 50 - matches.length,
+      limit: limit - matches.length,
     });
     if (result.kind !== 'page') throw new Error('无法读取关系候选行。');
     for (const row of result.rows) {
@@ -84,7 +90,43 @@ export function relationCandidates(
         subtitle: table.name,
       });
     }
-    if (matches.length === 50) break;
+    if (matches.length === limit) break;
   }
   return matches;
+}
+
+/**
+ * 关系格选择器的候选。
+ *
+ * 字段限定了目标标签时只列那一类记录；不限目标的字段（建列时选“项目里的文档和记录”）
+ * 同时列项目文档和本项目所有表的记录。任务的依据常常一半是文档（章纲）、一半是记录（人物卡），
+ * 只能选文档时 Agent 只好拆成两列，领取回执又只带绑定依据的那一列。
+ * 两类合起来仍只给 50 条：记录至少留一半位置，避免文档多的项目里空查询看不到任何记录。
+ */
+export function relationCandidates(
+  db: PluginSqliteDatabasePort,
+  projectId: string,
+  records: SemanticRecordPort,
+  request: { containerId: string; columnId: string; query: string }
+) {
+  const column = readLayout(db, request.containerId).columns.find(
+    c => c.columnId === request.columnId
+  );
+  if (column?.type !== 'relation') return [];
+  if (column.targetTagId)
+    return recordCandidates(
+      db,
+      projectId,
+      records,
+      request.query,
+      column.targetTagId,
+      candidateLimit
+    );
+  const documents = documentCandidates(db, projectId, request.query, candidateLimit);
+  const rows = recordCandidates(db, projectId, records, request.query, undefined, candidateLimit);
+  const rowCount = Math.min(
+    rows.length,
+    Math.max(candidateLimit / 2, candidateLimit - documents.length)
+  );
+  return [...documents.slice(0, candidateLimit - rowCount), ...rows.slice(0, rowCount)];
 }

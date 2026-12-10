@@ -174,7 +174,7 @@
 
 表类型声明 `ownsRecordTag`。宿主在新节点的写事务中创建专属标签，插件读出 ID 保存到布局，首列无需选择标签。复制时宿主在目标节点上创建独立字段、复制记录与角色绑定。插件在同一事务内按字段映射保存完整列清单（含隐藏列）、每个视图的列宽与次序、筛选树、排序、分组和只读展示快照。选项保留原 ID，自关联列指向副本标签。源表已删字段在副本中保留独立的失效提示，原表的撤回不会重新启用它。回收和恢复保留标签与布局，永久删除随节点级联清除本表布局与撤回凭据。
 
-有专属标签时，建列只需表 ID、字段规格与布局版本。旧表只有一种字段标签时自动沿用，多标签或未绑定的旧表可在建列规格中传 `tagId`。已有字段首次管理仍可用 `--tag`。关联表记录时提供当前项目的 `targetTableId`，由插件解析目标表的活动标签；关联普通项目文档时使用 `targetDocuments: true`。旧目标表归属不明确时返回 `invalid_tag`。标签约束对所有带该标签的对象生效，旧表共用标签时也遵循这条规则。字段改型合同只接受目标存储类型，改成关系时无法同时指定目标标签。
+有专属标签时，建列只需表 ID、字段规格与布局版本。旧表只有一种字段标签时自动沿用，多标签或未绑定的旧表可在建列规格中传 `tagId`。已有字段首次管理仍可用 `--tag`。关联表记录时提供当前项目的 `targetTableId`，由插件解析目标表的活动标签；不限目标时使用 `targetDocuments: true`：这一列可同时关联项目文档和本项目任意表的记录，任务的依据通常是这种列（章纲是文档、人物卡是记录）。旧目标表归属不明确时返回 `invalid_tag`。标签约束对所有带该标签的对象生效，旧表共用标签时也遵循这条规则。字段改型合同只接受目标存储类型，改成关系时无法同时指定目标标签。
 
 角色由字段端口按标签保存在 `base` 命名空间。`read column-roles` 读取当前绑定，`structure column-roles` 用当前布局版本更新状态、执行者、到期以及任务约定的其他字段角色。值是活动字段 ID，传 `null` 解除，省略的角色保留。其他插件有各自的命名空间。删除字段后，`removedBindings` 列出所属标签下本插件失效的角色与字段 ID，之后读取角色会跳过它。撤回后，以宿主仍保存的映射为准；期间重新指派的角色不会被插件快照覆盖。使用同一旧标签的表共享该标签的角色约定。
 
@@ -352,6 +352,6 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 选中多行后，批量编辑栏可以把一个值写到同一列。`operations.setColumnValues({containerId,columnId,rows,value})` 及 `write set-column TABLE FIELD --file conversation:/changes.json` 可给 1–500 行设置相同值。文件包含 `rows`（每项有 `rowId`、`expectedVersion`）和 `value`。多选传完整的选项名或 ID 数组，负责人传执行者值。命令行的 `FIELD` 可用字段 ID 或本表列名。成功按输入顺序返回行 ID 和新版本。版本冲突会返回 `revision_conflict` 和首个冲突的 `rowId`，整批未写入。绑定为任务状态的字段保留任务动作约束。
 
-命令行用 `write link-new TABLE ROW VERSION FIELD TARGET_TABLE "标题"` 新建并追加一个关联目标。页面数据源提供相同的事务操作， `source.operations.createLinkedRow({containerId,rowId,columnId,expectedVersion,targetTableId,title})`。`readRelationTables(containerId,columnId)` 只给出符合字段目标标签的表；新目标的标题和来源行追加的边一起提交，成功回执给出 `targetRowId` 和来源行的 `version`。建关系列时也可选择“项目文档”，搜索本项目的 Markdown、画布和演示文稿，回收的文档不参与候选。
+命令行用 `write link-new TABLE ROW VERSION FIELD TARGET_TABLE "标题"` 新建并追加一个关联目标。页面数据源提供相同的事务操作， `source.operations.createLinkedRow({containerId,rowId,columnId,expectedVersion,targetTableId,title})`。`readRelationTables(containerId,columnId)` 只给出符合字段目标标签的表；新目标的标题和来源行追加的边一起提交，成功回执给出 `targetRowId` 和来源行的 `version`。建关系列时也可选择“项目里的文档和记录”，候选同时列本项目的 Markdown、画布、演示文稿和所有表的记录，共 50 条，记录至少占一半；回收的文档不参与候选，这种列不提供“新建一行”。
 
 概览页可调用 Renderer 导出的 `createProjectTable(projectId,name)` 在项目根目录创建普通表。成功从 `data.documentId` 打开；同名时宿主返回错误，新表按文档生命周期建立标题列和默认视图。
