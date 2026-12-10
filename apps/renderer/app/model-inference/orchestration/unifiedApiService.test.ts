@@ -9,7 +9,7 @@ import {
 } from '@linnlabs/linnkit/contracts';
 
 const mocks = vi.hoisted(() => ({
-  apiFetch: vi.fn(),
+  apiFetch: vi.fn<typeof fetch>(),
   getApiBaseUrl: vi.fn(),
 }));
 
@@ -72,6 +72,34 @@ beforeEach(() => {
   mocks.getApiBaseUrl.mockResolvedValue('http://workspace.local');
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+
+it('两种生成入口复用编辑请求，后台通道与补全提示只随缓冲入口发送', async () => {
+  const params = {
+    ...request, context_before: null, context_after: '', chunk_index: 0,
+    run_lane: 'auxiliary', event_visibility: 'none', intent_confidence: 0,
+  } satisfies Parameters<typeof generateText>[0];
+  for (const generate of [generateText, generateTextStream]) {
+    respondWith([transportEnd('complete')]);
+    await generate(params);
+  }
+  const options = {
+    mode: 'agent', promptKey: 'default', model_id: 'scripted-model', persist: false,
+    context_after: '', chunk_index: 0, turn_id: turnId,
+  };
+  const expectedOptions = [
+    { ...options, run_lane: 'auxiliary', event_visibility: 'none', intentConfidence: 0 }, options,
+  ];
+  for (const [index, [url, init]] of mocks.apiFetch.mock.calls.entries()) {
+    expect(url).toBe('http://workspace.local/api/v1/conversation/next');
+    expect(typeof init?.body).toBe('string');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      conversation_id: conversationId,
+      new_events: [{ type: 'user_input', source: 'editor', turn_id: turnId, content: request.prompt, timestamp: expect.any(Number) }],
+      options: expectedOptions[index],
+    });
+  }
+  expect(mocks.apiFetch).toHaveBeenCalledTimes(2);
 });
 
 describe('一次性生成 generateText', () => {

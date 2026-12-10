@@ -14,6 +14,7 @@
  */
 
 import { getApiBaseUrl, apiFetch } from '../../../shared/services/aiService/common';
+import { createEditorGenerationRequest } from '../functions/createEditorGenerationRequest';
 import { determineModelId } from './determineModelId';
 import { readGenerationEventStream } from './readGenerationEventStream';
 import { useAiSettingsStore } from '../../../shared/stores/aiSettings';
@@ -24,6 +25,24 @@ function resolveReasoningEffort(requestParams) {
     return requestParams.reasoning_effort;
   }
   return readPrimaryReasoningEffort() ?? undefined;
+}
+
+async function openGenerationStream(requestParams, responseMode, signal) {
+  const modelId = requestParams.model_id ?? determineModelId(requestParams.prompt_key ?? 'default');
+  const effort = resolveReasoningEffort(requestParams);
+  const baseUrl = await getApiBaseUrl();
+  const body = createEditorGenerationRequest(requestParams, responseMode, modelId, effort);
+  const response = await apiFetch(`${baseUrl}/api/v1/conversation/next`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(detail || `HTTP ${response.status}`);
+  }
+  return response.body;
 }
 
 /**
@@ -48,121 +67,11 @@ function resolveReasoningEffort(requestParams) {
  * @returns {Promise<{generated_text: string}>} AI生成的响应
  */
 export async function generateText(requestParams, signal = null) {
-  const {
-    prompt,
-    prompt_key = 'default',
-    mode = 'agent',
-    model_id,
-    context_before,
-    context_after,
-    current_block_content,
-    document_fragment,
-    fences,
-    conversationHistory,
-    conversationId,
-    turn_id,
-    // Review（审阅）扩展字段：仅当 prompt_key === 'review' 时使用
-    review_run_id,
-    agent_id,
-    chunk_index,
-    total_chunks,
-    review_background,
-    review_goal,
-    enableTools,
-    availableTools,
-    persist,
-    history_mode,
-    run_lane,
-    event_visibility,
-    // 自动补全增强字段
-    completion_length_hint,
-    recent_rejections,
-    behavior_summary,
-    intent_key,
-    intent_confidence,
-    intent_constraints,
-  } = requestParams;
-
-  const finalModelId = model_id ?? determineModelId(prompt_key);
-  const reasoning_effort = resolveReasoningEffort(requestParams);
-  const baseUrl = await getApiBaseUrl();
-  const url = `${baseUrl}/api/v1/conversation/next`;
-
-  // 🔥 新架构：使用统一的 ConversationNextRequest 格式
-  const requestBody = {
-    conversation_id: conversationId,
-    new_events: [{
-      type: 'user_input',
-      content: prompt,
-      timestamp: Date.now(),
-      ...(turn_id !== null && turn_id !== undefined && { turn_id }),
-      source: 'editor'  // 🔥 修复：使用合法的enum值 'user' | 'editor' | 'system'
-    }],
-    options: {
-      // ⚠️ 关键：Review 必须使用 agent 模式，否则后端会禁用工具（无法落库批注）
-      mode,
-      promptKey: prompt_key,  // 🔥 修复：使用驼峰式promptKey，与conversationService保持一致
-      ...(turn_id !== null && turn_id !== undefined && { turn_id }),
-      ...(finalModelId !== null && finalModelId !== undefined && { model_id: finalModelId }),
-      ...(reasoning_effort !== null && reasoning_effort !== undefined && { reasoning_effort }),
-      // 🔥 修复：过滤掉null值，schema不接受null（只接受string或undefined）
-      ...(context_before !== null && context_before !== undefined && { context_before }),
-      ...(context_after !== null && context_after !== undefined && { context_after }),
-      ...(current_block_content !== null && current_block_content !== undefined && { current_block_content }),
-      ...(document_fragment !== null && document_fragment !== undefined && { document_fragment }),
-      ...(fences !== null && fences !== undefined && { fences }),
-      ...(conversationHistory && { conversationHistory }),
-      // Review 的扩展字段（不做 null 透传，保持 schema 严格）
-      ...(review_run_id !== null && review_run_id !== undefined && { review_run_id }),
-      ...(agent_id !== null && agent_id !== undefined && { agent_id }),
-      ...(chunk_index !== null && chunk_index !== undefined && { chunk_index }),
-      ...(total_chunks !== null && total_chunks !== undefined && { total_chunks }),
-      ...(review_background !== null && review_background !== undefined && { review_background }),
-      ...(review_goal !== null && review_goal !== undefined && { review_goal }),
-
-      ...(enableTools !== null && enableTools !== undefined && { enableTools }),
-      ...(availableTools !== null && availableTools !== undefined && { availableTools }),
-      ...(persist !== null && persist !== undefined ? { persist } : { persist: false }), // 默认不落库
-      ...(history_mode !== null && history_mode !== undefined && { history_mode }),
-      ...(run_lane !== null && run_lane !== undefined && { run_lane }),
-      ...(event_visibility !== null && event_visibility !== undefined && { event_visibility }),
-      // 自动补全增强字段
-      ...(completion_length_hint !== null && completion_length_hint !== undefined && { completionLengthHint: completion_length_hint }),
-      ...(recent_rejections !== null && recent_rejections !== undefined && { recentRejections: recent_rejections }),
-      ...(behavior_summary !== null && behavior_summary !== undefined && { behaviorSummary: behavior_summary }),
-      ...(intent_key !== null && intent_key !== undefined && { intentKey: intent_key }),
-      ...(intent_confidence !== null && intent_confidence !== undefined && { intentConfidence: intent_confidence }),
-      ...(intent_constraints !== null && intent_constraints !== undefined && { intentConstraints: intent_constraints }),
-    }
-  };
-
-  console.log(`[UnifiedAPI] 发送非流式请求到 ${url}:`, requestBody);
-
   try {
-    // 🔥 修复：后端只支持SSE流式响应，所以我们需要在内部使用流式API，但缓冲完整结果
-    const response = await apiFetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(requestBody),
-      signal: signal
-    });
-
-    if (!response.ok) {
-      let errorDetails;
-      try {
-        const errorText = await response.text();
-        errorDetails = errorText || `HTTP ${response.status}`;
-      } catch (e) {
-        errorDetails = `HTTP ${response.status}`;
-      }
-      throw new Error(errorDetails);
-    }
-
+    const body = await openGenerationStream(requestParams, 'buffered', signal);
     // 后端只回 SSE：读完整条流再返回全文。失败（运行报错、未正常收尾）由读取模块抛出，不能当成空文字成功。
     let generatedText = '';
-    await readGenerationEventStream(response.body, (event) => {
+    await readGenerationEventStream(body, (event) => {
       if (event.type === 'final_answer_chunk') {
         generatedText += event.chunk;
       } else if (event.type === 'final_answer_reset') {
@@ -216,99 +125,8 @@ export async function generateTextStream(requestParams, callbacks = {}, signal =
   const aiSettings = useAiSettingsStore();
   aiSettings.isProgrammaticallyDisabled = true;
   
-  const {
-    prompt,
-    prompt_key = 'default',
-    mode = 'agent',
-    model_id,
-    context_before,
-    context_after,
-    current_block_content,
-    document_fragment,
-    fences,
-    conversationHistory,
-    conversationId,  // 🔥 新增：支持conversationId参数
-    turn_id,
-    // Review（审阅）扩展字段：仅当 prompt_key === 'review' 时使用
-    review_run_id,
-    agent_id,
-    chunk_index,
-    total_chunks,
-    review_background,
-    review_goal,
-    enableTools,
-    availableTools,
-    persist,
-    history_mode,
-  } = requestParams;
-
-  const finalModelId = model_id ?? determineModelId(prompt_key);
-  const reasoning_effort = resolveReasoningEffort(requestParams);
-  const baseUrl = await getApiBaseUrl();
-  const url = `${baseUrl}/api/v1/conversation/next`;
-
-  // 🔥 新架构：使用统一的 ConversationNextRequest 格式
-  const requestBody = {
-    conversation_id: conversationId,
-    new_events: [{
-      type: 'user_input',
-      content: prompt,
-      timestamp: Date.now(),
-      ...(turn_id !== null && turn_id !== undefined && { turn_id }),
-      source: 'editor'  // 🔥 修复：使用合法的enum值 'user' | 'editor' | 'system'
-    }],
-    options: {
-      // ⚠️ 关键：Review 必须使用 agent 模式，否则后端会禁用工具（无法落库批注）
-      mode,
-      promptKey: prompt_key,  // 🔥 修复：使用驼峰式promptKey，与conversationService保持一致
-      ...(turn_id !== null && turn_id !== undefined && { turn_id }),
-      ...(finalModelId !== null && finalModelId !== undefined && { model_id: finalModelId }),
-      ...(reasoning_effort !== null && reasoning_effort !== undefined && { reasoning_effort }),
-      // 🔥 修复：过滤掉null值，schema不接受null（只接受string或undefined）
-      ...(context_before !== null && context_before !== undefined && { context_before }),
-      ...(context_after !== null && context_after !== undefined && { context_after }),
-      ...(current_block_content !== null && current_block_content !== undefined && { current_block_content }),
-      ...(document_fragment !== null && document_fragment !== undefined && { document_fragment }),
-      ...(fences !== null && fences !== undefined && { fences }),
-      ...(conversationHistory && { conversationHistory }),
-      // Review 的扩展字段（不做 null 透传，保持 schema 严格）
-      ...(review_run_id !== null && review_run_id !== undefined && { review_run_id }),
-      ...(agent_id !== null && agent_id !== undefined && { agent_id }),
-      ...(chunk_index !== null && chunk_index !== undefined && { chunk_index }),
-      ...(total_chunks !== null && total_chunks !== undefined && { total_chunks }),
-      ...(review_background !== null && review_background !== undefined && { review_background }),
-      ...(review_goal !== null && review_goal !== undefined && { review_goal }),
-
-      ...(enableTools !== null && enableTools !== undefined && { enableTools }),
-      ...(availableTools !== null && availableTools !== undefined && { availableTools }),
-      ...(persist !== null && persist !== undefined ? { persist } : { persist: false }), // 默认不落库
-      ...(history_mode !== null && history_mode !== undefined && { history_mode }),
-    }
-  };
-
-  console.log(`[UnifiedAPI] 发送流式请求到 ${url}:`, requestBody);
-
   try {
-    const response = await apiFetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(requestBody),
-      signal: signal
-    });
-
-    if (!response.ok) {
-      let errorDetails;
-      try {
-        const errorText = await response.text();
-        errorDetails = errorText || `HTTP ${response.status}`;
-      } catch (e) {
-        errorDetails = `HTTP ${response.status}`;
-      }
-      throw new Error(errorDetails);
-    }
-
+    const body = await openGenerationStream(requestParams, 'stream', signal);
     // 调用连接建立回调
     callbacks.onOpen?.();
     console.log(`[UnifiedAPI] SSE流连接已建立`);
@@ -318,7 +136,7 @@ export async function generateTextStream(requestParams, callbacks = {}, signal =
      * 运行报错或未收尾时读取模块抛错，走下方 catch：回调 onError 并抛出，与 HTTP 失败同一合同。
      */
     let finalAnswer;
-    await readGenerationEventStream(response.body, (event) => {
+    await readGenerationEventStream(body, (event) => {
       if (event.type === 'summarization_start') {
         callbacks.onSummarizationStart?.(event);
       } else if (event.type === 'summarization_end') {
