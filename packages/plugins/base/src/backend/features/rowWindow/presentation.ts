@@ -14,7 +14,8 @@ import type { BaseColumn } from '../baseDocument/layout';
 import { columnContext } from '../baseDocument/columns';
 import { baseColumnTypes } from '../columnTypes';
 
-const stateText = {
+/** 关系目标不再活动时附在标题后的说明；任务回执的前置、产出说明也用这一份。 */
+export const relationStateText = {
   active: '',
   in_trash: '（已移入回收站）',
   dangling: '（目标已删除）',
@@ -59,7 +60,7 @@ export function projectRowValues(
       col.type === 'relation'
         ? access.records
             .readTargets(row.id, col.columnId)
-            .map(edge => `${title(edge)}${stateText[edge.state]}`)
+            .map(edge => `${title(edge)}${relationStateText[edge.state]}`)
             .join('、')
         : rule.displayText(value, ctx);
     presentation[col.columnId] = { text, sortKey: rule.sortKey(value, ctx) };

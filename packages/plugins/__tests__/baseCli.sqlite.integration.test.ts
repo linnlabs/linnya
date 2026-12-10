@@ -1268,3 +1268,23 @@ it('lets an agent write cells by column name and option name, and reads option n
     await p.close();
   }
 });
+
+it('names the existing column when a new column name is too similar', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    const add = (revision: string, name: string, expected = 0) =>
+      p.command(
+        ['structure', 'column-add', p.tableId, revision, '--file', p.locator],
+        { name, type: 'text' },
+        expected
+      );
+    await add('0', '角色甲');
+    // 试用里 Agent 只看到“已有相近字段”，不知道是哪个，只能盲加 --allow-similar。
+    expect(await add('1', '角色乙', 1)).toMatchObject({
+      code: 'similar_name',
+      message: expect.stringMatching(/：「角色甲」$/u),
+    });
+  } finally {
+    await p.close();
+  }
+});

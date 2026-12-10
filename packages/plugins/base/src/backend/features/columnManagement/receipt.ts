@@ -1,5 +1,10 @@
 import type { BaseCommandReceipt } from '../../../shared/definitions/view';
 import { LayoutRevisionConflict } from '../baseDocument/editLayout';
+import { z } from 'zod';
+
+const similarCandidates = z.object({
+  details: z.object({ candidates: z.array(z.object({ name: z.string() })).min(1) }),
+});
 export function columnReceipt<T>(run: () => T, confirming = false): BaseCommandReceipt<T> {
   try {
     return { ok: true, result: run() };
@@ -18,7 +23,12 @@ export function columnReceipt<T>(run: () => T, confirming = false): BaseCommandR
       'code' in error &&
       typeof error.code === 'string'
     ) {
-      return { ok: false, code: error.code, message: error.message };
+      // similar_name 的候选名在宿主错误的 details 里；拼进说明，调用方才知道和哪个字段相近。
+      const similar = similarCandidates.safeParse(error);
+      const names = similar.success
+        ? `：${similar.data.details.candidates.map(c => `「${c.name}」`).join('、')}`
+        : '';
+      return { ok: false, code: error.code, message: error.message + names };
     }
     throw error;
   }

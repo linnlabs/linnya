@@ -155,9 +155,10 @@ it('checks a real task against prerequisites, deliverable occupancy and conversa
     });
   const claim = (id: string, who = 'editor') =>
     cli(['task', 'claim', table, id, String(records.read(id)?.revision), 'attempt'], who);
+  // 说明里带前置的标题、行 ID 和当前状态，Agent 不用再逐条读行。
   expect(await claim(candidate)).toMatchObject({
     code: 'prerequisites_incomplete',
-    message: expect.stringContaining(prereq),
+    message: expect.stringContaining(`（${prereq}）当前「排队」`),
   });
   const set = (id: string, field: string, value: SemanticRecordValue) => {
     const row = records.read(id);

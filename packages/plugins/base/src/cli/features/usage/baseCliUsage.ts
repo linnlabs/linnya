@@ -22,7 +22,7 @@ mine 返回当前可信对话正在处理的行、最后活动时间。waiting �
 task claim TABLE ROW 行version 幂等键
 task release TABLE ROW 行version 幂等键
 task submit TABLE ROW 行version 幂等键 "交付说明"
-claim 成功回执的 inputs、outputs 列出依据和产出：文档带 title、locator（workspace:/ 地址，可直接 read_file），表记录带 title、所在 table 和按列名的 fields，单格超过 1000 字截断，完整内容用 read row。claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy。submit 需要同一对话仍拥有进行中任务；失败码 not_claimant 或 claim_revoked。release 由原对话释放，状态回到待办。
+claim 成功回执的 inputs、outputs 列出依据和产出：文档带 title、locator（workspace:/ 地址，可直接 read_file），表记录带 title、所在 table 和按列名的 fields，单格超过 1000 字截断，完整内容用 read row。claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy；后两者的说明给出相关行的标题、ID 和当前状态。submit 需要同一对话仍拥有进行中任务；失败码 not_claimant 或 claim_revoked。release 由原对话释放，状态回到待办。
 放回待办、取消、通过、退回只能由界面上的人操作，Agent 和外部命令调用 task reclaim / approve / return 收到 user_interface_required。人把进行中的任务改到其他状态时，原领取结束，之后 submit 或 release 收到 claim_revoked。版本过期先重新读取；重送原请求须沿用原键、版本和内容。
 任务表由状态角色启用，角色可选 assignee、due、priority、inputs、outputs、prerequisites、instructions。write add / write batch 登记时默认取第一个 todo 类别的选项。需要变更状态时使用任务命令。到期和优先级由人填写。
 
@@ -55,7 +55,7 @@ structure column-delete TABLE FIELD 布局revision [--tag 标签ID]
 structure column-options TABLE FIELD 布局revision --file conversation:/options.json [--tag 标签ID]
 structure column-confirm TABLE FIELD 布局revision 目标列类型 --file conversation:/preview.json [--tag 标签ID]
 structure column-undo TABLE 布局revision changeId
-column.json 示例：{"viewId":"quotes","type":"status","name":"阶段","options":[{"name":"待办","category":"todo","color":"blue"}]}。select、multi_select 和 status 新建时至少提供一个选项。表有专属标签时直接建列，旧表已有唯一字段标签时自动沿用。归属未定的旧表在规格中写 tagId，可用 read column-tags 查询。关系列规格写 targetTableId（本项目目标表节点 ID），或写 targetDocuments:true 以选择项目文档。省略 viewId 用首视图。placement 可写 {"anchorColumnId":"字段ID","side":"left"} 或 right；其余视图在末尾追加。创建与改名遇到相似名称时，确认后可用 allowSimilar:true 或 --allow-similar。旧绑定首次管理时用 --tag 指定所属标签。列类型：${BASE_COLUMN_TYPE_IDS.join('/')}。
+column.json 示例：{"viewId":"quotes","type":"status","name":"阶段","options":[{"name":"待办","category":"todo","color":"blue"}]}。select、multi_select 和 status 新建时至少提供一个选项。表有专属标签时直接建列，旧表已有唯一字段标签时自动沿用。归属未定的旧表在规格中写 tagId，可用 read column-tags 查询。关系列规格写 targetTableId（本项目目标表节点 ID），或写 targetDocuments:true 以选择项目文档。省略 viewId 用首视图。placement 可写 {"anchorColumnId":"字段ID","side":"left"} 或 right；其余视图在末尾追加。创建与改名遇到相似名称时返回 similar_name，说明末尾列出相近的已有列名；确认不是同一列后可用 allowSimilar:true 或 --allow-similar。旧绑定首次管理时用 --tag 指定所属标签。列类型：${BASE_COLUMN_TYPE_IDS.join('/')}。
 read structure 的 columns[].label 是显示名，columnId 用于读写。不同普通表可以各建“状态”和“标签”。同一专属标签内已有同名字段时返回 name_conflict，读取本表结构后复用或另取列名。allowSimilar 仅允许近似名称。普通标签和旧全局字段仍按工作区名称判重。
 options.json 是完整的有序选项数组。保留选项必须带原 id（从 read structure 的 columns[].options 读取）；新项省略 id，移除一项也会清掉共享对象中相应的选择。类别 ${SEMANTIC_OPTION_CATEGORIES.join('/')}；颜色 ${SEMANTIC_OPTION_COLORS.join('/')}。已有选项省略类别或颜色表示保留，null 表示清除。
 整列影响覆盖整个工作区。先 read column-preview，看 result.affected、cleared 和当前项目的 samples；确认后将原 result 对象保存到 preview.json，再用 result.expectedLayoutRevision、相同 FIELD 和目标类型运行 column-confirm。遇到 preview_stale 必须重新预览并确认新影响。改名、删除、选项修改、改型返回 changeId，可在原表传当前布局 revision 撤回；建列返回 columnId，新建无撤回批次。删除使各视图的对应条件失效，read rows 的 invalidReferences 说明被跳过的筛选、排序及分组。
