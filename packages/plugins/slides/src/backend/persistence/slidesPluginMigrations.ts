@@ -581,4 +581,15 @@ export const slidesPluginMigrations: readonly PluginMigrationDefinition[] = [
     // 建索引要把每行的 created_at 读一遍（同样要越过行内 PPTX），只在升级时付一次。
     up: db => { db.exec(PRESENTATION_DOCUMENTS_CREATED_AT_INDEX); },
   },
+  {
+    version: 12,
+    description: 'Record what each revision changed',
+    up: db => {
+      const columns = readAll(db, 'PRAGMA table_info(presentation_revisions)');
+      // 新库由最终 schema 建表，已有库补列；旧版本当时没有记下改了哪几页，不回填猜测，历史里只显示时间。
+      if (!columns.some(row => isSqliteNameRow(row) && row.name === 'change_json')) {
+        db.exec('ALTER TABLE presentation_revisions ADD COLUMN change_json TEXT');
+      }
+    },
+  },
 ] as const;

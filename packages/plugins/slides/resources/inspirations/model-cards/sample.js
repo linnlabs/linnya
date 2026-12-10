@@ -89,8 +89,8 @@ const CONTENT = {
     ticks: ["〈1 月〉", "〈2 月〉", "〈3 月〉", "〈4 月〉", "〈5 月〉", "〈6 月〉", "〈7 月〉", "〈8 月〉", "〈9 月〉", "〈10 月〉", "〈11 月〉", "〈12 月〉"],  // 时间轴的刻度，6–12 个
     keyTicks: [3, 9],  // 关键刻度（从 0 数），实底
     lanes: [
-      { name: "〈泳道一〉", steps: [{ at: 0, text: "〈步骤〉" }, { at: 3, text: "〈步骤〉" }, { at: 6, text: "〈步骤〉" }, { at: 9, text: "〈步骤〉" }] },  // name 4 字内；at 是第几个刻度；text 5 字内
-      { name: "〈泳道二〉", steps: [{ at: 1, text: "〈步骤〉" }, { at: 4, text: "〈步骤〉" }, { at: 7, text: "〈步骤〉" }, { at: 10, text: "〈步骤〉" }] },
+      { name: "〈泳道〉", steps: [{ at: 0, text: "〈步骤〉" }, { at: 3, text: "〈步骤〉" }, { at: 6, text: "〈步骤〉" }, { at: 9, text: "〈步骤〉" }] },  // name 4 字内；at 是第几个刻度；text 5 字内
+      { name: "〈泳道〉", steps: [{ at: 1, text: "〈步骤〉" }, { at: 4, text: "〈步骤〉" }, { at: 7, text: "〈步骤〉" }, { at: 10, text: "〈步骤〉" }] },
     ],
     takeaway: "〈一句话：这张图说明什么〉",  // 40 字内
   },
@@ -376,7 +376,8 @@ CONTENT.lanes.lanes.forEach(function (lane, li) {
   const y = laneY[li];
   lanes.add(
     createShape({ role: "background", x: L, y: y - 0.12, w: CW, h: 0.68, fill: C.paper, border: { color: C.rule, width: 0.75 } }),
-    createText({ content: lane.name, role: "label", x: L + 0.06, y: y - 0.06, fontSize: 10.5, fontWeight: "bold", fontFamily: SANS, color: C.deep, writingMode: "vertical-rl" }),
+    // 竖排泳道名贴着泳道框顶写：4 个字约 0.58 英寸，框高 0.68，起笔再低就越出框底。
+    createText({ content: lane.name, role: "label", x: L + 0.06, y: y - 0.1, fontSize: 10.5, fontWeight: "bold", fontFamily: SANS, color: C.deep, writingMode: "vertical-rl" }),
   );
   lane.steps.forEach(function (step, si) {
     const x = LANE.x + step.at * TICK_W;

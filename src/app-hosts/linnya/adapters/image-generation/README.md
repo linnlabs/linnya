@@ -20,6 +20,9 @@ capability、写安全 outbound diagnostics，并把结果投影为 Provider-neu
 - 通用兼容接口强制 `b64_json`；把 AI SDK `GeneratedFile` 投影为字节；
 - 通过 `describeImageGenerationModel` 告诉工具层当前模型接尺寸还是宽高比、能否带参考图；
 - 写入不含 prompt、credential、base URL、Provider body 的安全诊断快照；
+- Provider 调用失败（用户取消除外）时写一条诊断日志：安全分类，加上 Provider 拒绝（HTTP ≥ 400）时
+  `@linnlabs/linnkit-provider-ai-sdk` 脱敏限长的说明 `provider_error_excerpt`，与文字推理同一规则。
+  说明可能回显请求原文，所以只进日志，不进诊断快照、失败合同和界面；
 - 把 SDK/transport 错误收敛为稳定 Image Generation failure。
 
 不负责：

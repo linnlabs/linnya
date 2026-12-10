@@ -27,7 +27,11 @@ import { resolveImageSources } from '../engine/assets/imageSourceResolver';
 import { materializePresentationPptx } from '../features/presentationBuildExecution';
 import JSZip from 'jszip';
 
-/** 同一真实源码/编译/SQLite 流程验证批量原子性、撤销分支、压缩和可复跑的编辑延迟。 */
+/**
+ * 同一真实源码/编译/SQLite 流程验证批量原子性、撤销分支、压缩和可复跑的编辑延迟。
+ * 上限 60 秒：30 页真实编译走两百多次提交，96 步与 50 步撤销各有要证明的事，不能减。
+ * 实测（2026-12）本机约 5 秒、本地 CI 负载下 8–10 秒，GitHub 测试机 16–30 秒，原 30 秒上限已被偶发撞上。
+ */
 it('30 页连续编辑、批量与源码撤销在历史压缩后仍保持一致', async () => {
   const db = new Database(':memory:');
   db.pragma('foreign_keys = ON');
@@ -264,4 +268,4 @@ slide${i}.add(shape${i});`).join('\n') + `\ncompose({ title: '30 page editing', 
     expect(insertedXml).toContain('algn="r"');
     expect(Object.keys(zip.files).some(name => /^ppt\/media\/image/u.test(name))).toBe(true);
   } finally { await history.dispose(); db.close(); }
-}, 30000);
+}, 60_000);

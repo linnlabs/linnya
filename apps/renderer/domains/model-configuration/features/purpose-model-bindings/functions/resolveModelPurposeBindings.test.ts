@@ -30,10 +30,12 @@ const emptySelections: ModelPurposeSelections = {
 function context(
   models: readonly ModelCatalogItem[],
   selections: Partial<ModelPurposeSelections> = {},
+  pickerHiddenModelIds: ReadonlySet<string> = new Set(),
 ): ModelPurposeResolutionContext {
   return {
     models,
     selections: { ...emptySelections, ...selections },
+    pickerHiddenModelIds,
   };
 }
 

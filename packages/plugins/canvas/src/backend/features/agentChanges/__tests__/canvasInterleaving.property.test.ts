@@ -8,7 +8,8 @@ import { createCanvasHistoryRuntime } from '../../../orchestration/history/creat
 
 const colors: readonly CanvasColor[] = ['white', 'red', 'orange', 'yellow', 'green', 'cyan', 'purple'];
 const step = fc.record({ source: fc.constantFrom('user', 'A', 'B'), cardId: fc.constantFrom('c1', 'c2'), field: fc.constantFrom('color', 'label'), value: fc.integer({ min: 0, max: 6 }) });
-it('selectively withdraws arbitrary interleaved fields and undoes/redoes only that user action', () => {
+// 每个种子独立缩减反例。把 60 轮分给四个用例，避免 CI 争用时全部真实 SQLite 操作挤在同一个 5 秒限额内。
+it.each([20261103, 20261104, 20261105, 20261106])('selectively withdraws interleaved fields and undoes/redoes only that user action (seed %i)', seed => {
   fc.assert(fc.property(fc.array(step, { minLength: 1, maxLength: 24 }), actions => {
     fc.pre(actions.some(action => action.source === 'A'));
     const database = new Database(':memory:');
@@ -49,5 +50,5 @@ it('selectively withdraws arbitrary interleaved fields and undoes/redoes only th
       history.undo({ documentId: 'canvas', viewId: 'view', direction: 'redo', requestId: 'redo-withdraw' }, 102);
       expect(values()).toEqual(expected);
     } finally { database.close(); }
-  }), { seed: 20261103, numRuns: 60 });
+  }), { seed, numRuns: 15 });
 });

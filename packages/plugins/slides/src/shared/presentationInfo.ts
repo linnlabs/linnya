@@ -92,7 +92,7 @@ export interface SlideElementParagraphInfo {
 export interface SlideElementShapeVisual {
   /** OOXML `a:prstGeom@prst`，例如 'rect' | 'roundRect' | 'ellipse' | 'triangle'。 */
   shapeKind?: string;
-  /** imported OOXML `a:custGeom` 回读后的规范化几何。 */
+  /** 规范化几何：RenderModel 路径总是提供；imported OOXML 只在 `a:custGeom` 回读时提供。 */
   geometry?: ResolvedShapeGeometry;
   /** shape 原生填充；导入的 solid / linear / radial / noFill 都保留语义。 */
   paint?: Paint;

@@ -1,9 +1,12 @@
 /**
- * @file src/main/app-lifecycle.js
+ * @file src/electron-main/app-lifecycle.ts
  * @description 管理 Electron 应用的生命周期事件，作为应用的启动协调器。
  */
 
 import { app, BrowserWindow, clipboard, dialog, session, systemPreferences } from 'electron';
+import { errorToString } from '@linnya/foundation';
+import type { AppServerProcessIdentity } from '../infra/adapters/app-server-process';
+import type { AppServerHealthController } from './app-server-health/orchestration/createAppServerHealthController';
 import os from 'node:os';
 import {
   configureMainWindowCloseLifecycle,
@@ -11,12 +14,13 @@ import {
   isCurrentMainFrameEvent,
   permitMainWindowCloseForAppShutdown,
   prepareMainWindowForAppShutdown,
-} from './window-manager.js';
-import { registerIpcHandlers } from './ipc/index.js';
+} from './window-manager.ts';
+import { registerIpcHandlers } from './ipc/index.ts';
 import { registerPluginProtocolHandler } from './plugins/loader/pluginProtocol.ts';
 import { registerMediaProtocolHandler } from './protocols/mediaProtocol.ts';
 import {
   RequiredBundledPluginSeedError,
+  type PluginRuntimeEnvironmentResult,
 } from './plugins/loader/pluginRuntimeBootstrap.ts';
 import {
   prepareElectronPluginRuntimeEnvironment,
@@ -54,11 +58,13 @@ import { resolveAppVersion } from './app-lifecycle/functions/resolveAppVersion.t
 import { resolveDesktopBackendConfiguration } from './app-lifecycle/functions/resolveDesktopBackendConfiguration.ts';
 import {
   createElectronAppServerRuntime,
+  type ElectronAppServerRuntime,
   registerBackendRendererRequestIpcHandlers,
 } from './app-server-runtime/index.ts';
 import { readDirectPluginDirsFromEnv } from './plugins/loader/pluginLayout.ts';
 import {
   createDataUpgradeWindowController,
+  type DataUpgradeWindowController,
   createElectronDataUpgradeWindowPort,
 } from './data-upgrade-window/index.ts';
 import { registerCommandPermissionSettingsHandlers } from './ipc/handlers/commands/command-permission-settings-ipc.ts';
@@ -154,14 +160,14 @@ export function initialize() {
   });
   mainEventLoopResponsiveness.start();
   
-  let appServerRuntime;
-  let appServerIdentity;
+  let appServerRuntime: ElectronAppServerRuntime | undefined;
+  let appServerIdentity: AppServerProcessIdentity | undefined;
   // 数据格式升级超过 1 秒才显示的“正在升级数据”窗口；whenReady 后创建。
-  let dataUpgradeWindow;
+  let dataUpgradeWindow: DataUpgradeWindowController | undefined;
   // 此事实只由 supervisor 的真实退出通知写入，RPC 超时不能把仍存活的任务视为已结束。
   let appServerExited = false;
   // 后台服务停止、卡住与重新启动的唯一 owner；App Server 启动前创建，退出事实由下方 waitForExit 交给它。
-  let appServerHealth;
+  let appServerHealth: AppServerHealthController | undefined;
   // 托管 Electron 的启动器（开发会话、探针）负责重开时，正常收口后改用约定退出码通知它。
   let launcherRelaunchRequested = false;
   const appShutdownLifecycle = createAppShutdownLifecycle({
@@ -178,7 +184,7 @@ export function initialize() {
             appServerHealth?.dispose();
             // 普通退出在用户确认后保存前台运行断点，避免关闭 RPC 后模型请求仍持有 Backend。
             // 更新安装已在确认阶段暂停；启动失败或已退出的 Backend 无法处理活动 RPC。
-            if (intent === 'ordinary_exit' && appServerIdentity && !appServerExited) {
+            if (intent === 'ordinary_exit' && appServerRuntime && appServerIdentity && !appServerExited) {
               await appServerRuntime.activity.pauseAgentRuns();
             }
           },
@@ -230,7 +236,7 @@ export function initialize() {
   // 当Electron完成初始化并准备创建窗口时
   app.whenReady().then(async () => {
     logger.info('🚀 [APP-LIFECYCLE] START | app.whenReady() has resolved.'); // +++ 日志
-    let pluginRuntime;
+    let pluginRuntime: PluginRuntimeEnvironmentResult;
     try {
       pluginRuntime = prepareElectronPluginRuntimeEnvironment();
       logger.info(
@@ -277,15 +283,15 @@ export function initialize() {
           // 系统弹窗可能一直无人处理，不能挡住 App Server 启动。
           void systemPreferences.askForMediaAccess('microphone').then(
             granted => logger.info(`[Main Process] askForMediaAccess 返回: ${granted}`),
-            e => logger.warn('[Main Process] 请求麦克风权限时出错: ' + (e && e.message)),
+            e => logger.warn('[Main Process] 请求麦克风权限时出错: ' + errorToString(e)),
           );
         }
       } catch (e) {
-        logger.warn('[Main Process] 请求麦克风权限时出错: ' + (e && e.message));
+        logger.warn('[Main Process] 请求麦克风权限时出错: ' + errorToString(e));
       }
 
       try {
-        session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+        session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
           if (shouldAllowRendererPermission(permission)) {
             logger.info(`[Permission] 允许 ${permission} 权限: ` + JSON.stringify(details));
             callback(true);
@@ -294,11 +300,11 @@ export function initialize() {
           // 其他权限默认拒绝；桌面端当前只需要音频采集与剪贴板写入。
           callback(false);
         });
-        session.defaultSession.setPermissionCheckHandler((wc, permission) => {
+        session.defaultSession.setPermissionCheckHandler((_wc, permission) => {
           return shouldAllowRendererPermission(permission);
         });
       } catch (e) {
-        logger.warn('[Main Process] 设置 renderer permission handler 出错: ' + (e && e.message));
+        logger.warn('[Main Process] 设置 renderer permission handler 出错: ' + errorToString(e));
       }
     }
     // 在后端服务启动前冻结路径；缺少发布资产是构建错误，不能启动一个空目录运行时。
@@ -381,14 +387,15 @@ export function initialize() {
         configuredApiPort: process.env.LINNYA_API_PORT,
         rendererUrl: process.env.VITE_DEV_SERVER_URL,
       });
-      dataUpgradeWindow = createDataUpgradeWindowController({
+      const upgradeWindow = createDataUpgradeWindowController({
         port: createElectronDataUpgradeWindowPort({
           locale: app.getLocale(),
           isClosePermitted: () => appShutdownLifecycle.isWindowClosePermitted(),
           onFailure: error => logger.warn('[DataUpgradeWindow] 升级窗口更新失败', error),
         }),
       });
-      appServerRuntime = await createElectronAppServerRuntime({
+      dataUpgradeWindow = upgradeWindow;
+      const runtime = await createElectronAppServerRuntime({
         backendConfiguration,
         backendFacts: backendBootstrap,
         commandHostEnvironment: commandHostProcessEnvironment,
@@ -403,11 +410,12 @@ export function initialize() {
           if (progress.state !== 'progress') {
             logger.info('[App Server] 数据库启动阶段', progress);
           }
-          dataUpgradeWindow.handleProgress(progress);
+          upgradeWindow.handleProgress(progress);
         },
       });
-      appServerHealth = initializeAppServerHealth({
-        ping: () => appServerRuntime.process.ping(),
+      appServerRuntime = runtime;
+      const health = initializeAppServerHealth({
+        ping: () => runtime.process.ping(),
         readAppServerPid: () => (appServerExited ? undefined : appServerIdentity?.pid),
         // 重开只在退出已提交后武装：用户为未保存文档选择留下时不能留下一个“下次退出就重开”的标记。
         relaunchApp: async () => {
@@ -418,14 +426,15 @@ export function initialize() {
           return outcome === 'shutdown_committed';
         },
       });
-      const startup = appServerRuntime.start();
-      void appServerRuntime.process.waitForExit().then(exit => {
+      appServerHealth = health;
+      const startup = runtime.start();
+      void runtime.process.waitForExit().then(exit => {
         appServerExited = true;
         if (!exit.expected) logger.error('[App Server] 后台进程意外退出', exit);
-        appServerHealth.handleExit(exit);
+        health.handleExit(exit);
       });
       appServerIdentity = await startup;
-      appServerHealth.start();
+      health.start();
       await dataUpgradeWindow.settle();
       logger.info('✅ [APP-LIFECYCLE] STEP 1 (END) | App Server ready.', {
         pid: appServerIdentity.pid,
@@ -450,9 +459,10 @@ export function initialize() {
       registerCommandApprovalHandlers({ host: appServerRuntime.commands.approval });
       registerCommandCardControlHandlers({ host: appServerRuntime.commands.card });
       registerCommandProtectedInputHandler({ host: appServerRuntime.commands.card });
+      const { apiPort, rendererSessionToken } = appServerIdentity;
       registerIpcHandlers({
-        getPort: () => appServerIdentity.apiPort,
-        getToken: () => appServerIdentity.rendererSessionToken,
+        getPort: () => apiPort,
+        getToken: () => rendererSessionToken,
       });
       registerMediaProtocolHandler(appServerIdentity);
       logger.info('✅ [APP-LIFECYCLE] STEP 2 (END) | IPC gateways registered.');

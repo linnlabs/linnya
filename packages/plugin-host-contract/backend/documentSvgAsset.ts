@@ -1,3 +1,5 @@
+import type { PluginDocumentAssetStorageRoot } from './documentImageAsset';
+
 export interface PluginDocumentSvgAsset {
   readonly assetId: string;
   readonly mediaType: 'image/svg+xml';
@@ -37,7 +39,8 @@ export class PluginDocumentSvgAssetError extends Error {
   }
 }
 
-/** 以当前 workspace 数据库装配文档 SVG 接管端口。 */
+/** 以当前 workspace 数据库装配文档 SVG 接管端口；`storage` 的含义与图片端口相同。 */
 export declare function createDocumentSvgAssetRuntime(
-  databaseValue: unknown
+  databaseValue: unknown,
+  storage?: PluginDocumentAssetStorageRoot
 ): PluginDocumentSvgAssetRuntimePort;

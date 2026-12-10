@@ -47,6 +47,7 @@ import {
 } from '../features/presentationSvgGraphicOwnership';
 import { createPresentationSvgGraphicFallbackRasterizer } from '../features/presentationSvgGraphicFallback';
 import { PptCoordinator } from './PptCoordinator';
+import type { TextBackdropRenderingDeps } from '../features/presentationInspection';
 import type { PluginConversationFilePathResolverPort } from '@linnya/plugin-host-contract/backend/workspaceRuntime';
 import type { PresentationBuildExecutionPort } from '../features/presentationBuildExecution';
 import { createPresentationBuildDeckAssembler } from '../features/presentationBuildExecution/orchestration/createPresentationBuildDeckAssembler';
@@ -61,6 +62,7 @@ export function createPptCoordinator(
     readonly svgGraphicFallbackRasterizer?: SvgGraphicFallbackRasterizerPort;
     readonly brushArtworkGenerator?: BrushArtworkGeneratorPort;
     readonly buildExecution: PresentationBuildExecutionPort;
+    readonly renderTextBackdropPixels?: TextBackdropRenderingDeps['renderPagePixels'];
   }
 ): PptCoordinator {
   const deckAssemblerLogger = new Logger('DeckAssembler');
@@ -177,6 +179,7 @@ export function createPptCoordinator(
       svgGraphicRuntime,
       buildExecution: options.buildExecution,
       manualEditTrace: manualEditTraceLogger,
+      ...(options.renderTextBackdropPixels ? { renderTextBackdropPixels: options.renderTextBackdropPixels } : {}),
     }
   );
 }

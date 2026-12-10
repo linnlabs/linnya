@@ -42,6 +42,7 @@ const OPTIONAL_AGENT_ID = ConversationSelectedAgentIdSchema.parse('registry_opti
 const unavailableMessage: DocumentTypeUnavailableMessageResolver = {
   disabled: ({ pluginName }) => `当前插件已停用：${pluginName}`,
   missing: ({ pluginName }) => `安装后可打开：${pluginName}`,
+  loading: ({ pluginName }) => `插件还在加载：${pluginName}`,
   loadFailed: ({ pluginName }) => `前端入口加载失败：${pluginName}`,
   unknown: ({ nodeType }) => `未知文档类型：${nodeType}`,
   fallback: () => '文档类型不可用',
@@ -479,7 +480,7 @@ describe('renderer plugin registry enabled filtering', () => {
       label: '启用但未加载导图',
       extension: '.map',
     });
-    expect(buildDocumentTypeUnavailableMessage(availability, unavailableMessage)).toBeNull();
+    expect(buildDocumentTypeUnavailableMessage(availability, unavailableMessage)).toContain('插件还在加载');
   });
 
   it('renderer contribution 注册中途失败时不留下半注册的文档类型和工具卡', () => {

@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { connectCdp, findPage } from '../../dev-attach/cdp.mjs';
 import { capturePageFrames } from '../infrastructure/capturePageFrames.mjs';
+import { sampleLongFrames } from '../infrastructure/sampleLongFrames.mjs';
 import { observePage } from '../infrastructure/observePage.mjs';
 import {
   copyRendererLog,
@@ -9,7 +10,11 @@ import {
   openJournal,
   writeJson,
 } from '../infrastructure/recordingFiles.mjs';
-import { profile, recordingFiles as files } from '../definitions/recording.mjs';
+import {
+  cpuSampleIntervalUs,
+  profile,
+  recordingFiles as files,
+} from '../definitions/recording.mjs';
 
 async function clock(cdp) {
   const before = performance.timeOrigin + performance.now();
@@ -51,6 +56,11 @@ export async function recordWindow(
     instanceRoot,
     platform: process.platform,
     profile,
+    cpuSampling: {
+      intervalUs: cpuSampleIntervalUs,
+      overhead:
+        '录制期间定期采样渲染线程，可能增加延迟。样本数用于排列热点，实际额外耗时需关闭录制对照测量。',
+    },
     segments: [],
     gaps: [],
     errors: [],
@@ -67,6 +77,8 @@ export async function recordWindow(
   const segmentFor = time =>
     manifest.segments.findLast(s => s.start <= time)?.id ?? manifest.segments[0]?.id ?? null;
   const locate = time => ({ ms: time - requestedAt, segment: segmentFor(time) });
+  let sampler;
+  let longFrames = [];
   let scroll;
   function flushScroll() {
     if (scroll) journals.actions.append(scroll);
@@ -131,7 +143,10 @@ export async function recordWindow(
       (owner.visibilityChanges ??= []).push({ ms: row.ms, state: entry.state });
     }
     if (stream === 'action') appendAction({ ...row, endMs: origin + entry.end - requestedAt });
-    if (stream === 'timing') journals.timing.append(row);
+    if (stream === 'timing') {
+      journals.timing.append(row);
+      if (row.kind === 'long-animation-frame') longFrames.push(row);
+    }
   }
   async function attach(port, target, reason) {
     const page = await findPage(port, new URL(target).origin);
@@ -143,6 +158,8 @@ export async function recordWindow(
     const segment = manifest.segments.at(-1);
     if (!segment || firstAfterAttach) throw Error('主文档观察器未就绪');
     segment.clockStart = sample;
+    sampler = await sampleLongFrames(connection, requestedAt);
+    segment.cpuClockUncertaintyMs = sampler.clockUncertaintyMs;
     writer = await capturePageFrames(
       connection,
       directory,
@@ -174,6 +191,14 @@ export async function recordWindow(
       await stopObserving?.(disconnected);
     } catch (error) {
       recordError(error);
+    }
+    try {
+      if (sampler && !disconnected) await sampler.stop(longFrames, journals.cpu);
+    } catch (error) {
+      recordError(error);
+    } finally {
+      sampler = undefined;
+      longFrames = [];
     }
     try {
       if (writer) {
@@ -275,7 +300,7 @@ export async function recordWindow(
   }
   try {
     await writeJson(directory, 'manifest.json', manifest);
-    for (const name of ['actions', 'timing', 'log'])
+    for (const name of ['actions', 'timing', 'cpu', 'log'])
       journals[name] = await openJournal(join(directory, files[name]), recordError);
     await attach(port, target, 'start');
     manifest.source = await source;

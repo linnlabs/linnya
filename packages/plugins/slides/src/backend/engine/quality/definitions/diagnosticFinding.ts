@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import {
   ColorContrastEvidenceSchema,
+  ContainerOverflowEvidenceSchema,
   ColorPaletteEvidenceSchema,
   ChartIdentityEvidenceSchema,
   ChartLabelCapacityEvidenceSchema,
@@ -62,6 +63,7 @@ const FINDING_EVIDENCE_SCHEMA_BY_CODE = {
   zero_sized_renderable: NodeSizeEvidenceSchema,
   layout_constraint_compressed: ConstraintDeltaEvidenceSchema,
   descendant_outside_computed_parent: ParentOverflowEvidenceSchema,
+  text_outside_container: ContainerOverflowEvidenceSchema,
   font_size_below_floor: ScalarMetricSchema.extend({ metric: z.literal('font_size') }),
   font_size_tier_overload: ScalarMetricSchema.extend({ metric: z.literal('font_size_tiers') }),
   font_family_inconsistent: FontInventoryEvidenceSchema.extend({ assessment: z.literal('inconsistent_families') }),
@@ -187,6 +189,7 @@ const DIAGNOSTIC_FINDING_BRANCHES = [
   findingBranch('zero_sized_renderable'),
   findingBranch('layout_constraint_compressed'),
   findingBranch('descendant_outside_computed_parent'),
+  findingBranch('text_outside_container'),
   findingBranch('font_size_below_floor'),
   findingBranch('font_size_tier_overload'),
   findingBranch('font_family_inconsistent'),

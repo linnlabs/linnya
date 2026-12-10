@@ -1,10 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Logger } from 'src/shared/logger';
 import type { ModelConfig } from 'src/domains/model-catalog';
 import { ImageGenerationFailure } from 'src/domains/image-generation';
 import { createInMemoryProviderOutboundDiagnostics } from 'src/domains/provider-diagnostics/features/provider-outbound';
 import { buildModelImageGenerationRoute } from '@app/schemas/model-inference';
 import { ModelRequestCredentialError } from '../../model-request-auth';
+import { generateImageWithAiSdk } from '../capabilities/ai-sdk/orchestration/generateImageWithAiSdk';
 import { createImageGenerationPort } from './createImageGenerationPort';
+
+afterEach(() => vi.restoreAllMocks());
 
 function geminiImageModel(): ModelConfig {
   return {
@@ -131,6 +135,69 @@ describe('createImageGenerationPort', () => {
       retryable: false,
     });
     expect(String(failure)).not.toContain('sensitive provider response');
+  });
+
+  it('Provider 拒绝请求时，脱敏后的拒绝说明只进诊断日志，不进失败、快照与界面', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    const diagnostics = createInMemoryProviderOutboundDiagnostics();
+    // 走真实 AI SDK 图片 capability：受控服务返回 400，SDK 自己构造 APICallError。
+    const controlledFetch: typeof fetch = async () => new Response(JSON.stringify({
+      error: {
+        message: 'Model seedream-model is not enabled for key sk-live1234567890abcdef',
+        param: 'prompt=机密提示词',
+      },
+    }), { status: 400, headers: { 'content-type': 'application/json' } });
+    const port = createImageGenerationPort({
+      catalog: { async initialize() {}, getModel: () => imageModel() },
+      credentialResolver: { resolve: async () => ({ profile: 'bearer', secret: 'image-secret' }) },
+      invoke: (input, request) => generateImageWithAiSdk(input, request, { fetch: controlledFetch }),
+      outbound_diagnostics: diagnostics,
+    });
+
+    const failure = await port.generate({
+      modelId: 'image-model',
+      prompt: '机密提示词',
+      shape: { kind: 'size', size: '2048x2048' },
+      count: 1,
+    }).then(() => undefined, (error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ImageGenerationFailure);
+    expect(failure).toMatchObject({ kind: 'provider', code: 'provider_http_400', retryable: false });
+    expect(warn).toHaveBeenCalledExactlyOnceWith('图片生成 Provider 调用失败', {
+      attempt_id: expect.any(String),
+      endpoint_id: 'volcengine',
+      endpoint_model_id: 'seedream-model',
+      failure_kind: 'provider',
+      failure_code: 'provider_http_400',
+      retryable: false,
+      provider_error_excerpt: 'Model seedream-model is not enabled for key [redacted]',
+    });
+    const logged = JSON.stringify(warn.mock.calls);
+    for (const secret of ['sk-live', '机密提示词', 'image-secret']) expect(logged).not.toContain(secret);
+    expect(String(failure)).not.toContain('not enabled');
+    expect(JSON.stringify(diagnostics.readLatest())).not.toContain('not enabled');
+  });
+
+  it('用户取消图片生成不写失败日志', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    const controller = new AbortController();
+    const port = createImageGenerationPort({
+      catalog: { async initialize() {}, getModel: () => imageModel() },
+      credentialResolver: { resolve: async () => ({ profile: 'bearer', secret: 'image-secret' }) },
+      invoke: async () => {
+        controller.abort();
+        throw new Error('aborted');
+      },
+    });
+
+    await expect(port.generate({
+      modelId: 'image-model',
+      prompt: '测试',
+      shape: { kind: 'size', size: '2048x2048' },
+      count: 1,
+      signal: controller.signal,
+    })).rejects.toMatchObject({ kind: 'aborted', code: 'request_aborted' });
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('非法图片数量在读取目录和调用 Provider 前失败', async () => {

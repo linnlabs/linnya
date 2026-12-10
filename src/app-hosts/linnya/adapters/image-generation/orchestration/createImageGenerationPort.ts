@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { projectProviderErrorExcerpt } from '@linnlabs/linnkit-provider-ai-sdk';
+import { Logger } from 'src/shared/logger';
 import type { ModelConfig } from 'src/domains/model-catalog';
 import { modelCatalog as defaultCatalog } from 'src/domains/model-catalog';
 import {
@@ -33,6 +35,8 @@ export interface CreateImageGenerationPortDependencies {
   readonly invoke?: typeof generateImageWithAiSdk;
   readonly outbound_diagnostics?: ProviderOutboundDiagnosticsPort;
 }
+
+const logger = new Logger('ImageGeneration');
 
 export function createImageGenerationPort(
   dependencies: CreateImageGenerationPortDependencies = {}
@@ -92,8 +96,9 @@ export function createImageGenerationPort(
         }
       }
 
+      const attemptId = randomUUID();
       const attempt = beginProviderOutboundAttempt(outboundDiagnostics, {
-        attempt_id: randomUUID(),
+        attempt_id: attemptId,
         operation: 'image_generation',
         route: {
           model_id: request.modelId,
@@ -137,6 +142,23 @@ export function createImageGenerationPort(
           },
         });
         if (error instanceof ImageGenerationFailure) throw error;
+        // 分类只剩 provider_http_<状态码>，同一请求被反复拒绝时看不出原因；与文字生成同一做法，
+        // 把 package 脱敏限长后的拒绝说明只写进诊断日志。服务方可能在说明里回显请求原文，
+        // 所以它不进 outbound 快照、失败合同和界面。用户取消不是失败，不记。
+        if (failure.kind !== 'aborted') {
+          const providerErrorExcerpt = projectProviderErrorExcerpt(error);
+          logger.warn('图片生成 Provider 调用失败', {
+            attempt_id: attemptId,
+            endpoint_id: route.endpoint_id,
+            endpoint_model_id: route.endpoint_model_id,
+            failure_kind: failure.kind,
+            failure_code: failure.code,
+            retryable: failure.retryable,
+            ...(providerErrorExcerpt === undefined
+              ? {}
+              : { provider_error_excerpt: providerErrorExcerpt }),
+          });
+        }
         throw new ImageGenerationFailure(
           failure.kind,
           failure.code,

@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const windowManagerPath = path.resolve(process.cwd(), 'src/electron-main/window-manager.js');
-const exportHandlersPath = path.resolve(process.cwd(), 'src/electron-main/ipc/export-handlers.js');
+const windowManagerPath = path.resolve(process.cwd(), 'src/electron-main/window-manager.ts');
+const exportHandlersPath = path.resolve(process.cwd(), 'src/electron-main/ipc/export-handlers.ts');
 const pdfRuntimePath = path.resolve(
   process.cwd(),
   'src/electron-main/desktop-capabilities/pdf-document/createElectronPdfDocumentRuntime.ts',

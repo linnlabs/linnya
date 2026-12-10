@@ -4,6 +4,8 @@
 
 Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件（目前只有知识库）借用工作区连接的 prepare/transaction 和产品映射的数据目录；连接覆盖整个工作区库，插件只能读写 manifest `ownedTables` 声明的表，运行时不按表拦截，新插件需要独立存储时不要用它。它不提供 exec、close 或任意路径。`vectorRuntime` 只创建产品已装配的本地向量进程，暴露按需就绪与停止，不开放 binary、端口或环境；目前同样只向知识库开放。两者的准入都沿 App 已准入的官方来源判定，不依赖插件自报 ID 或 builtin。`modelConfiguration` 仅返回当前实际消费的默认 OCR 角色和显示名；Host 不发布功能默认模型，用户显式用途选择由请求冻结，不把它混同于默认 capability，也不输出目录或凭据。
 
+`documentImageAsset` 与 `documentSvgAsset` 的工厂可选传 `storage.appDataRoot`：库里只存相对数据根的地址，没有宿主路径事实的独立进程（例如只读打开另一套库的独立 CLI）要按它打开的库给出数据根，不能沿用当前进程的；App 内调用省略，按库共享的缓存只服务省略的情况。
+
 ## 1. 边界
 
 本包拥有：
@@ -239,7 +241,9 @@ Composer 的页面命令端口只开放引用增删和 `focusComposerInput()`。
 
 `renderer/pluginRuntime` 只读查询插件 `enabled` / `disabled` / `missing` 并订阅变化；App 从既有 enabledPluginsStore 和文档类型 registry 投影，不向插件暴露 store。变化携带卸载前后相关 nodeType，引用消费者只失效相关身份与派生预览；调用方关闭时取消订阅。编译期解析复用 Renderer catalog 的 `@plugin/renderer/*` facade 目录，artifact 仍须同时登记 Host provider、external URL 与协议具名导出。
 
-`DocumentHistoryCapability.restore` 的可选第二个参数为 `recordDocumentChange`，由历史面板请求绑定执行者。插件在真正写入新版本的同一个事务内登记一次，带上恢复前后的版本身份。
+`DocumentHistoryCapability.restore` 的可选第二个参数为 `recordDocumentChange`，由历史面板请求绑定执行者。插件在真正写入新版本的同一个事务内登记一次，带上恢复前后的版本身份。文档类型 hook 的 `createDocument` / `writeDocument` 参数也可带它，由文件工具绑定执行者，规则相同。
+
+`DocumentVersionSummary.change` 是插件给的这一版改动概要（新建共几页、改了 / 新增哪几页并删了几页、整体改动），相对提交当时的上一版；没有时界面只显示时间。“谁改的”由 Host 从行动账本按版本身份查出，插件不提供。
 
 `DocumentTypeContribution.historyClientSessionId(documentId)` 可在打开历史面板时提供当前文档编辑会话身份。Host 固定该身份并在用户确认恢复时通过通用 `clientSessionId` 字段透传；插件自己拥有会话注册及撤销栈，Core 不解释其格式。未提供回调或返回 null 时省略身份。
 

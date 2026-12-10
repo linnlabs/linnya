@@ -7,7 +7,7 @@ import {
 } from '@plugin/slides/shared/slideRasterization';
 import { SlideRasterizationError } from '../definitions/slideRasterizationError';
 import { assertSelfContainedRasterRequest } from '../functions/assertSelfContainedRasterRequest';
-import { renderSlideRasterToPng } from '../orchestration/renderSlideRaster';
+import { renderSlideRasterResult } from '../orchestration/renderSlideRaster';
 
 declare global {
   interface Window {
@@ -54,7 +54,7 @@ async function rasterizeWithSignal(
   try {
     signal.throwIfAborted();
     assertSelfContainedRasterRequest(request);
-    return await renderSlideRasterToPng(request, signal);
+    return await renderSlideRasterResult(request, signal);
   } catch (error) {
     if (signal.aborted) throw error;
     const code = error instanceof SlideRasterizationError

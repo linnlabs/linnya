@@ -202,6 +202,7 @@ export function createPresentationDocumentTypeBackendHook(
           projectId: params.projectId,
           ...(params.parentId ? { parentId: params.parentId } : {}),
           title: params.name,
+          ...(params.recordDocumentChange ? { recordDocumentChange: params.recordDocumentChange } : {}),
         });
         return {
           documentId: result.nodeId,
@@ -221,6 +222,7 @@ export function createPresentationDocumentTypeBackendHook(
           projectId: params.projectId,
           ...(params.parentId ? { parentId: params.parentId } : {}),
           requestedTitle: params.name,
+          ...(params.recordDocumentChange ? { recordDocumentChange: params.recordDocumentChange } : {}),
         }
       );
       runtime.renameCreatedNodeToRequestedFileName({
@@ -252,6 +254,7 @@ export function createPresentationDocumentTypeBackendHook(
         {
           conversationId,
           projectId: params.projectId,
+          ...(params.recordDocumentChange ? { recordDocumentChange: params.recordDocumentChange } : {}),
         }
       );
       return {

@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia';
 import { isValidReasoningEffort, type ReasoningEffort } from '@linnlabs/linnkit/contracts';
 
 import { useModelCatalogStore } from '../../model-catalog/store/modelCatalogStore';
+import { listPickerHiddenModelIds, useModelPickerReadModel } from '../../model-picker';
 import type { ModelBindingSlot, ModelPurposeSelections } from '../definitions/modelPurposeBindings';
 import {
   AUXILIARY_MODEL_PURPOSE_KEYS,
@@ -44,6 +45,7 @@ function createResolutionContext(): ModelPurposeResolutionContext {
       imageGenerationModelId: bindings.imageGenerationModelId,
       transcriptionModelId: bindings.transcriptionModelId,
     },
+    pickerHiddenModelIds: listPickerHiddenModelIds(useModelPickerReadModel().snapshot.value),
   };
 }
 

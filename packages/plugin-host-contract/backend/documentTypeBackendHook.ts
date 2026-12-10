@@ -57,6 +57,11 @@ export interface DocumentTypeBackendCreateParams {
   readonly parentId: string | null;
   readonly name: string;
   readonly content?: string;
+  /**
+   * 行动账本细账登记口，执行者与项目已由 Host 按这次工具调用绑定。插件在自己的提交事务里登记新建，
+   * 带上自己的版本引用（`afterRef`），文档历史据此说出这一版是谁建的；登记过后 Host 不再补粗账。
+   */
+  readonly recordDocumentChange?: import('./documentChange').BackendPluginDocumentChangeRecorder;
 }
 
 export interface DocumentTypeBackendWriteParams {
@@ -67,6 +72,8 @@ export interface DocumentTypeBackendWriteParams {
   readonly content: string;
   /** edit_file 从当前 VFS 文本投影读到的稳定源版本身份。 */
   readonly expectedSourceKey?: string;
+  /** 同 {@link DocumentTypeBackendCreateParams.recordDocumentChange}：插件在提交事务里登记这次更新和版本引用。 */
+  readonly recordDocumentChange?: import('./documentChange').BackendPluginDocumentChangeRecorder;
 }
 
 export interface DocumentTypeBackendDuplicateParams {
@@ -122,6 +129,7 @@ export interface DocumentTypeBackendToolReadResult {
 
 export interface DocumentTypeBackendToolReadParams {
   readonly context: import('./toolRuntime').PluginToolContext;
+  /** 工具原始参数：部分重型文档有参数化读取能力，原样透传给插件，Host 不为某个插件保留专属分支。 */
   readonly args?: Readonly<Record<string, unknown>>;
   readonly documentId: string;
   readonly documentName: string;

@@ -32,10 +32,11 @@
 | `node_bounds / node_size` | 哪个节点、最终几何、阈值与违反方向 |
 | `node_overlap / origin_stacking` | 哪些节点、相交或共同锚点、设计意图证据；`text_decoration_collision` 的相交区域来自细装饰形状与最终文字行占位，而不是整个文本框 |
 | `constraint_delta / parent_overflow` | 哪个父约束、声明值与最终值、直接后果 |
+| `container_overflow` | 哪段文字越出了推断出的哪个垫底形状、越出哪几条边、最大越出量与越出行数 |
 | `text_layout` | 最终或估算断行、内容尺寸与溢出事实；最终布局保留 `advanceSource`；表格内另给 `rows[row][column]`，自动断行末行孤字另给 paragraph 和 orphan text |
 | `scalar_metric / margin_balance / visual_anchor` | 页级指标、样本、阈值和比较方向 |
 | `font_inventory / font_resolution` | 字体解析清单或明确替换事实 |
-| `color_palette / hue_drift / color_contrast` | 色彩样本、跨页漂移或对比度推断 |
+| `color_palette / hue_drift / color_contrast` | 色彩样本、跨页漂移或对比度推断；对比度另给取样点总数与低于阈值的点数，`containerInference` 区分按形状推断（`topmost_shape_under_text`，必须带容器）与读渲染底图（`rendered_backdrop`，没垫东西的页面底可以不带容器） |
 | `image_aspect / chart_readability` | 图片比例，或图表身份通道与标签物理容量 |
 | `slide_similarity / content_presence / text_pattern` | 对应的窄业务测量与候选对象 |
 

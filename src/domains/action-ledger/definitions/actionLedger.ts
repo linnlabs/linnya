@@ -140,6 +140,19 @@ export interface ActionLedgerDocumentSummary {
 }
 
 /**
+ * 登记到某个版本引用（`afterRef`）的执行者，供文档历史说出这一版是谁改的。
+ * 插件与对话身份只在改动发生在文档当前项目时给出，与按运行查询同一可见规则。
+ */
+export interface ActionLedgerVersionActor {
+  readonly actorKind: ActionActorKind;
+  readonly pluginId: string | null;
+  readonly conversationId: string | null;
+  readonly agentId: string | null;
+  readonly rootAgentId: string | null;
+  readonly externalExecutor: string | null;
+}
+
+/**
  * 运行执行者的两个 Agent（注册表 ID），登记时由账本按运行记录查出，owner 与调用方都不能提供。
  *
  * - `agentId`：执行这次运行的 Agent。子运行时是子 Agent，它没有面向用户的名字。

@@ -8,6 +8,7 @@ import {
 import { HeuristicLint } from '../../engine/quality/HeuristicLint.js';
 import { renderModelToLintInfo } from '../../engine/quality/renderModelToLintInfo.js';
 import type { SlidesEngineExecutionAdapter } from '../../engine/types.js';
+import type { TextBackdropRasters } from '../../engine/quality/definitions';
 import type {
   InspectBackgroundSummary,
   InspectPageSummary,
@@ -37,6 +38,8 @@ export interface BuildToolFeedbackPayloadOptions {
   direction?: PresentationInspectionFeedbackOptions['direction'];
   /** 生成稿的阅读方式；留空时字号沿用固定下限。 */
   readingMode?: PresentationInspectionFeedbackOptions['readingMode'];
+  /** 照片、图表上的文字渲染出的底图；留空时这些字不判对比度。 */
+  textBackdrops?: TextBackdropRasters;
   spatialAnalyzer: Pick<SlidesEngineExecutionAdapter, 'analyzeSpatial'>;
 }
 
@@ -52,6 +55,7 @@ export async function buildToolFeedbackPayload(
     fontTarget: options.fontTarget,
     direction: options.direction,
     readingMode: options.readingMode,
+    textBackdrops: options.textBackdrops,
   });
 
   if (options.includeHeuristics) {

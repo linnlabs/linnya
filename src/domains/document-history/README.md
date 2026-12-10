@@ -45,6 +45,23 @@ Core 面板管理列表、实际时间、恢复确认和冲突刷新，插件组
 来源快照不参与排序、时间锚点或保留计算，也不要求来源永久保留；普通修改不继承标注。
 Slides 是首个完整接入者。Markdown 本轮只迁移保留规则，不额外开放历史 UI。
 
+## 每一版是谁改的、改了什么
+
+历史列表的每一行（`DocumentHistoryEntry`）在版本摘要上多两项，来源不同：
+
+- **改了什么**（`change`）：文档类型在提交这一版时自己记下，放在版本摘要里。目前有新建共几页、改了/新增了哪几页与删了几页、
+  不落在具体页的整体改动三种。说明相对**提交当时的上一版**；历史清理后列表里相邻两版可能不再是提交时的父子，
+  说明仍按提交时讲，界面不据此重算。早于记录的版本没有这一项。
+- **谁改的**（`author`）：Host 按版本身份查[行动账本](../action-ledger/README.md)里登记到这一版（`afterRef`）的记录，
+  合上对话标题后放进列表回应，文档类型不能提供。执行者种类、Agent 与子任务发起者的约定与项目概览一致；
+  对话标题只给 Agent 运行，经命令行的改动落在工具会话里，不给标题。账本没有这一版的记录时省略，界面只显示时间。
+  装配在 [`document-version-authors`](../../app-hosts/linnya/application/document-version-authors/)，
+  经 `createDocumentHistoryOperations` 的 `readVersionAuthors` 端口接入，本 domain 不直接依赖账本。
+
+要让历史说得出“谁改的”，文档类型须在每个产生版本的提交事务里登记细账，`afterRef` 用版本身份：
+Agent 写入与新建由 Host 文件工具经 `recordDocumentChange` 交给插件（见[文档类型](../../../docs/plugins/guides/05-document-types.md)），
+插件界面里的人工编辑用界面请求的登记口，历史面板恢复用 restore 的登记口。Slides 已全部接入；Canvas 的界面编辑与恢复已接入。
+
 ## 跨类型版本 Diff 与纯文本投影
 
 - **共享 Diff 内核与分发边界**：纯文本与 GNU unified line diff 内核位于 `@linnya/text-diff-core`（[Text Diff Core](../../../packages/text-diff-core/README.md)），内置 `2 MiB` / `40,000` 行输入预算、超时控制与可区分的 `\ No newline at end of file` / 换行归一化策略；Core 只拥有策略解析、统一报告包装（`@app/schemas/document-version-diff`）与字节预算，不读取任何文档私有存储或增量编解码格式。

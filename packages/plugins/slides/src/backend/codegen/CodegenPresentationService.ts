@@ -270,6 +270,7 @@ export class CodegenPresentationService {
           conversationId: ctx.conversationId,
           ...(ctx.parentId ? { parentId: ctx.parentId } : {}),
           ...(ctx.authorId ? { authorId: ctx.authorId } : {}),
+          ...(ctx.recordDocumentChange ? { recordDocumentChange: ctx.recordDocumentChange } : {}),
         });
       } catch (error) {
         const failure = normalizeBuildFailure(error);
@@ -286,6 +287,7 @@ export class CodegenPresentationService {
               ...(ctx.parentId ? { parentId: ctx.parentId } : {}),
               ...(ctx.authorId ? { authorId: ctx.authorId } : {}),
               ...(ctx.conversationId ? { conversationId: ctx.conversationId } : {}),
+              ...(ctx.recordDocumentChange ? { recordDocumentChange: ctx.recordDocumentChange } : {}),
             });
             const draftStatus = toSlidesDraftStatus(pending.draft);
             const buildFailure = buildSavedInitialDraftFailure(
@@ -356,6 +358,7 @@ export class CodegenPresentationService {
         source,
         conversationId: ctx.conversationId,
         baseDocument: current.document,
+        ...(ctx.recordDocumentChange ? { recordDocumentChange: ctx.recordDocumentChange } : {}),
       });
     } catch (error) {
       const savedDraft = readSavedDraftFailure(error, presentationId, this.deps.draftRepo);
@@ -553,6 +556,7 @@ export class CodegenPresentationService {
     source: string;
     conversationId?: string;
     baseDocument: PresentationDocumentRecord;
+    recordDocumentChange?: CodegenWriteContext['recordDocumentChange'];
   }): Promise<{
     versionId: string;
     versionNumber: number;
@@ -572,6 +576,7 @@ export class CodegenPresentationService {
           revision: input.baseDocument.currentRevision,
           sourceHash: input.baseDocument.sourceHash,
         },
+        ...(input.recordDocumentChange ? { recordDocumentChange: input.recordDocumentChange } : {}),
       });
       this.deps.draftRepo?.delete(input.nodeId);
       return buildResult;

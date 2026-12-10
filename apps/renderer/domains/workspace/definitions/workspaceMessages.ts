@@ -58,7 +58,7 @@ export type WorkspaceMessageKey =
   | 'workspace.sidebar.node.pluginDisabled'
   | 'workspace.sidebar.node.unavailable.disabled'
   | 'workspace.sidebar.node.unavailable.missing'
-  | 'workspace.sidebar.node.pluginLoading'
+  | 'workspace.sidebar.node.unavailable.loading'
   | 'workspace.sidebar.node.unavailable.loadFailed'
   | 'workspace.sidebar.node.unavailable.unknown'
   | 'workspace.sidebar.node.unavailable.fallback'

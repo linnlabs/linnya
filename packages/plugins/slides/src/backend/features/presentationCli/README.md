@@ -40,7 +40,7 @@ execution-scoped bridge 寻址 enabled `pluginCli` contribution。`slidesPluginC
 render-model、inspection、quality 与 screenshot 编排。它不为缺失的元素级 source span 启动 sandbox/codegen；
 此时只关闭源码点选编辑能力，页级 `deck.js` 定位仍由轻量 JS AST 索引产生。
 
-standalone CLI 注册 `slides-raster` 时必须相对自身 `dist/cli/slides-cli.cjs` 计算 Slides artifact root，再从同一根加载 `dist/backend/raster-worker-preload.cjs` 与 `dist/raster-worker/worker.html`。禁止读取 cwd、用户 active root 或 `extraResources` 作为候选；Agent bridge 继续复用当前 App 已注册的 worker，不新增第二套定位规则。
+standalone CLI 在 `render` 和 `inspect` 时注册 `slides-raster`：render 出图，inspect 给照片、图表上的文字画底图判对比度。登记不启动窗口，第一次调用才启动，没有照片的 inspect 不多花时间；底图跳过等运行诊断与 raster 诊断一样写成 stderr 上的 JSON 行，不引入 workspace runtime 的 Logger。注册时必须相对自身 `dist/cli/slides-cli.cjs` 计算 Slides artifact root，再从同一根加载 `dist/backend/raster-worker-preload.cjs` 与 `dist/raster-worker/worker.html`。禁止读取 cwd、用户 active root 或 `extraResources` 作为候选；Agent bridge 继续复用当前 App 已注册的 worker，不新增第二套定位规则。
 
 CLI 的生产值依赖必须从所属 shared 模块的窄入口导入，不能从 `@plugin/slides/shared` 总 barrel 取值；类型导入不受此限制。否则新增与 inspect/render 无关的 authoring runtime 时，会被总 barrel 意外带入 standalone bundle，破坏 CLI 只读边界和体积门禁。
 跨包 schema 同样必须使用 `@app/schemas/*` 的公开窄入口；CLI 的构建图会拒绝根 schema barrel，避免仅因
@@ -57,6 +57,7 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 - `fonts` 输出不包含字体文件路径、PostScript name、face index、缓存位置或替代算法；OS/2 脚本元数据只代表候选，不代表完整覆盖某个自然语言。
 - `export --presentation <id>` 把最近一次构建成功的版本导出为可编辑的 `.pptx`，复用 App 的 `PptCoordinator.export`，与界面导出同一份文件。它只在 App 内可用（`linnya-slides` 或 `plugin_cli`），文件写进会话目录 `slides-exports/presentation-<presentation ID 哈希>/`，文件名取演示稿标题加 `-v<版本号>.pptx`，同名覆盖；先写临时文件再改名，失败不留半个文件。access plan 声明读取内部数据、写会话文件，只读档位拒绝。Standalone CLI 只读打开数据库，`export` 以参数错误拒绝。
 - standalone CLI 的 `--database` 可显式指定 workspace SQLite；省略时使用 CLI host 注入路径。它始终以只读连接打开数据库，不执行迁移或表写入。Agent bridge 明确拒绝该参数。
+- 库里只存图片、SVG 相对数据目录的地址，所以显式 `--database` 时图片与 SVG 从这个库所在的数据目录读，不用当前进程的数据目录；否则换库不换目录，整稿会报受管图片库不可用。库必须位于标准布局 `<数据目录>/workspace/workspace.sqlite`（开发 `_dev_data` 与正式版相同），别处的库推不出图片在哪，按参数错误（exit 2）拒绝。用 `--workspace` / `LINNYA_WORKSPACE_DIR` 移走过的工作区，库和会话附件不在同一个数据目录，`--database` 读不到其中的图片；有实际需要再加单独指定数据目录的参数。省略 `--database` 时库和数据目录都来自当前运行域，行为不变。
 
 完整参数以 `pnpm slides:cli -- --help` 为准。
 
@@ -78,6 +79,7 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 - CLI 只生产普通 JPEG 检查图，不写 `assets`、`project_asset_links` 或 `conversation_event_asset_links`。调用方只消费成功 stdout 已给出的 locator，图片使用 `read_file(locator=...)`；reader 按真实内容识别媒体类型，图片不传 inode 或字符窗口。`read_file` 选中的 JPEG 会按原字节进入受管附件、模型输入和 Conversation 历史。
 - `export` 遇到未解决的 current draft 时返回 `slides.cli.unresolved_draft`（exit 3），说明最近一次构建成功的版本号和 `read_file` → `edit_file/write_file` 的恢复动作，不导出旧版本冒充最新稿。
 - App 和独立命令检查缺失文稿时，返回 `slides.cli.presentation_unavailable`（exit 3）；查询失败与缺稿分别处理。
+- 命令需要先把当前版本重建成 RenderModel；重建失败（例如只读重放时图片缺绑定）返回 `slides.cli.presentation_build_failed`（exit 3），stderr 带构建失败合同的 `build_failure_code`、summary、nextAction，有关联号时带 `reference_id`。它是有稳定 code 的业务结果，不归入 `slides.cli.internal_error`。
 - current draft 存在时，inspect/render 继续严格拒绝旧 compiled checkpoint，并返回 `slides.cli.unresolved_draft`（exit 3）。stderr 同时携带 draft 的稳定 `build_failure_code` 和 `read_file` → `edit_file/write_file` 恢复动作；旧短 error kind 只在只读 adapter 中映射，不能继续写入。
 
 `render --sheet` 同时返回 `contactSheet` JPEG 定位符，涵盖本次选中的页。`--columns 2` 设置列数（1–12，默认 3），`--grid` 在拼图页内标出真实英寸；两者均可单独开启拼图。页码沿用原稿，逐页 JPEG 不叠加网格。尺寸超出总像素预算时用 `--from/--to` 分批生成。
@@ -88,7 +90,7 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 | ---: | --- |
 | 0 | 成功或 help |
 | 2 | 参数错误；stderr 附 Node 参数解析的原因（例如 `Unknown option '--slides'`），调用方据此改正 |
-| 3 | workspace 数据库不可读，或 presentation 不存在、draft 未解决、查询不可用 |
+| 3 | workspace 数据库不可读，或 presentation 不存在、draft 未解决、当前版本无法重建、查询不可用 |
 | 4 | 栅格化、资源加载或 PNG 复核失败 |
 | 5 | 输出冲突或写入失败 |
 | 6 | Electron/display 或系统字体目录运行环境不可用 |
@@ -104,7 +106,7 @@ Linux 下 Electron CLI 的 presentation 命令需要 `DISPLAY` 或 `WAYLAND_DISP
 ## 构建与验证
 
 - `build:cli` 构建 Electron entry，并把 Yoga、HarfBuzz loader 与指向 backend 单一 MathJax runtime 的窄 bridge 放到同一 `dist/cli`。构建同时读取 esbuild
-  metafile：raw entry 不得超过 1.9 MiB、不得内联 MathJax、`fontkit` 或其 Brotli 字典，并且必须保留明确的
+  metafile：raw entry 不得超过 1.95 MiB、不得内联 MathJax、`fontkit` 或其 Brotli 字典，并且必须保留明确的
   `fontkit` external import；依赖图不得出现 TypeScript compiler、PPT 作者/变更链、完整 workspace runtime、完整
   Slides coordinator/codegen 或其他内置插件源码。entry 只启用 syntax-only 压缩，保留函数名和可诊断结构；metafile 只用于构建门禁，不进入 artifact。
 - `pnpm run dev:electron` 会在启动 Electron 前通过根脚本 `build:slides-cli` 重建该 bundle；修改

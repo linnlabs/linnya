@@ -252,14 +252,14 @@ describe('DeckViewer document transition', () => {
     await nextTick();
 
     expect(host.querySelector('.slide-stage-stub')).not.toBeNull();
-    const trigger = host.querySelector<HTMLButtonElement>('.stage-zoom-menu__trigger');
+    const trigger = host.querySelector<HTMLButtonElement>('.stage-zoom-controls__menu > button');
     if (!trigger) throw new Error('Zoom percentage trigger missing');
     trigger.click();
     await nextTick();
     // 菜单移到 body，关闭后旧菜单层还要播退场（期间 inert）：只认还能交互的那一层。
     // jsdom 不把 inert 属性反映成 HTML 特性，按祖先链上的属性判断。
     const insideInert = (element: HTMLElement | null): boolean => element !== null && (element.inert || insideInert(element.parentElement));
-    const livePanel = () => [...document.body.querySelectorAll<HTMLElement>('.stage-zoom-menu__panel')]
+    const livePanel = () => [...document.body.querySelectorAll<HTMLElement>('.linnya-toolbar-menu-button__layer')]
       .find(panel => !insideInert(panel)) ?? null;
     const option = (label: string) => {
       const found = [...livePanel()?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []]
@@ -274,7 +274,7 @@ describe('DeckViewer document transition', () => {
     expect(livePanel()).toBeNull();
 
     // 加减按钮按 5% 步进，并在上限处禁用。
-    const zoomIn = host.querySelector<HTMLButtonElement>('.stage-zoom-controls__button--in');
+    const zoomIn = host.querySelector<HTMLButtonElement>('.stage-zoom-controls__in');
     zoomIn?.click();
     await nextTick();
     expect(uiStore.zoomLevel).toBeCloseTo(1.55);

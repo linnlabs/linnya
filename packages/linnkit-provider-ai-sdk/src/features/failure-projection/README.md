@@ -68,3 +68,5 @@ SDK `interrupted` 表示没有供应商完成信号，投影为可重试 `provid
 - 不读取 URL、请求体、响应头或 Error message；只进 `failure_projected` 诊断，canonical failure、UI 与 Audit 不变。
 
 这是尽力脱敏：Provider 若在说明里引用请求原文，短片段仍可能进入诊断日志，因此长度上限保持很小。
+
+`projectProviderErrorExcerpt` 经 package 入口公开，Host 的图片生成 adapter 用同一函数给自己的失败日志取说明，不另写一套脱敏规则。

@@ -32,6 +32,7 @@ export class InitialPresentationDraftCreator implements CodegenInitialDraftCreat
       ...(input.parentId ? { parentId: input.parentId } : {}),
       ...(input.authorId ? { authorId: input.authorId } : {}),
       ...(input.conversationId ? { conversationId: input.conversationId } : {}),
+      ...(input.recordDocumentChange ? { recordDocumentChange: input.recordDocumentChange } : {}),
     });
 
     try {

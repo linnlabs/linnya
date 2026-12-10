@@ -21,6 +21,7 @@
 - `external-run-attention/`：外部入口（Linnya CLI）发起的运行停下来等用户批准或回答时，叫用户一声；等待状态读 `conversation-activity`，不另存。
 - `document-backlinks/`：“被引用”弹窗按每一处列出（正式、待接受、可能提及）与“设为引用”；合成引用索引、Workspace 身份与 Markdown 正文，Host 内部通道，不进插件门面。
 - `markdown-block-extraction/`：块菜单“抽成新笔记”的预览与一次事务完成的抽出，合成 Markdown 拆分规则、Workspace 建文档与引用索引；Host 内部通道，不进插件门面。
+- `document-version-authors/`：文档历史每一版是谁改的；按版本身份读行动账本（细账优先），带上运行所在对话的标题，供 `document-history:list` 合成。
 - `project-overview/`：项目概览的一张表，合成 VFS 文档与位置、行动账本的新建者和最近修改、对话标题与 Markdown 待审阅数。
 - `storage-space/`：设置页的受管存储聚合盘点与精准清理委托；不枚举逐对话详情，见相邻 README。
 - `run-document-changes/`：按会话所属项目读行动账本，列出一轮回复的根运行（含子运行）改过的文档，并带上各文档 owner 的当前状态（Markdown 待审阅数）；不执行接受、撤回或恢复。

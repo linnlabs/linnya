@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { copyFile, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -43,15 +43,6 @@ function startProcess(file, args, { cwd, env, timeoutMs = 60_000 }) {
   return { child, completion, isClosed: () => closed };
 }
 
-async function readOptionalText(filePath) {
-  try {
-    return await readFile(filePath, 'utf8');
-  } catch (error) {
-    if (error?.code === 'ENOENT') return '';
-    throw error;
-  }
-}
-
 async function main() {
   const isolated = await createIsolatedRunRoot('production-app-startup-failure');
   const frozenDescendants = new Map();
@@ -80,11 +71,20 @@ async function main() {
       ),
       path.join(distMainRoot, 'harfbuzzRuntimeLoader.cjs'),
     );
+    // 原生错误框需要用户选择才能退出。只替代这一选择，保留真实的启动失败与资源回收链。
+    await writeFile(path.join(projectRoot, 'fixture.cjs'), `
+const { dialog } = require('electron');
+dialog.showMessageBox = async options => {
+  process.stderr.write('E2E_STARTUP_DIALOG ' + options.detail + '\\n');
+  return { response: options.cancelId };
+};
+require('./dist/main/main.cjs');
+`);
     await writeFile(path.join(projectRoot, 'package.json'), JSON.stringify({
       name: 'linnya-production-app-startup-failure-e2e',
       version: '1.0.0',
       private: true,
-      main: 'dist/main/main.cjs',
+      main: 'fixture.cjs',
     }), 'utf8');
     await symlink(path.join(repositoryRoot, 'node_modules'), path.join(projectRoot, 'node_modules'));
 
@@ -102,7 +102,8 @@ async function main() {
           ...process.env,
           NODE_ENV: 'development',
           LINNYA_DEV_MODE: 'true',
-          LINNYA_API_PORT: '31873',
+          APP_VERSION: '1.0.0',
+          LINNYA_DEV_INSTANCE_ROOT: isolated.path,
         },
       },
     );
@@ -118,8 +119,8 @@ async function main() {
 
     assert.equal(result.signal, null, `startup failure was force-killed: ${result.stderr}`);
     assert.equal(result.code, 1, `startup failure must exit 1: ${result.stderr} ${result.stdout}`);
-    const backendLog = await readOptionalText(path.join(userDataRoot, 'logs', 'backend.log'));
-    const lifecycleEvidence = `${backendLog}\n${result.stderr}\n${result.stdout}`;
+    const lifecycleEvidence = `${result.stderr}\n${result.stdout}`;
+    assert.match(result.stderr, /E2E_STARTUP_DIALOG [\s\S]*App Server bundle 缺少运行文件: .*app-server-entry\.cjs/u);
     assert.match(lifecycleEvidence, /STEP 1 \(FAILED\)|启动失败，开始收口已创建资源/u);
     assert.doesNotMatch(lifecycleEvidence, /STEP 3 \(START\).*Creating main browser window/u);
     assert.ok(frozenDescendants.size > 0, 'must freeze Electron helper instances before root exit');

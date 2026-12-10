@@ -80,6 +80,7 @@ export function useDocumentOperations(
     getDocumentTypeUnavailableMessage(availability, {
       disabled: ({ documentType, pluginName }) => workspaceMessage('workspace.sidebar.node.unavailable.disabled', { documentType, pluginName }),
       missing: ({ documentType, pluginName }) => workspaceMessage('workspace.sidebar.node.unavailable.missing', { documentType, pluginName }),
+      loading: ({ documentType, pluginName }) => workspaceMessage('workspace.sidebar.node.unavailable.loading', { documentType, pluginName }),
       loadFailed: ({ documentType, pluginName }) => workspaceMessage('workspace.sidebar.node.unavailable.loadFailed', { documentType, pluginName }),
       unknown: ({ nodeType }) => workspaceMessage('workspace.sidebar.node.unavailable.unknown', { nodeType }),
       fallback: () => workspaceMessage('workspace.sidebar.node.unavailable.fallback'),
@@ -97,7 +98,7 @@ export function useDocumentOperations(
         enabledPluginsStore.states,
       );
       if (availability.state === 'loading') {
-        notificationStore.show(workspaceMessage('workspace.sidebar.node.pluginLoading', { pluginName: availability.pluginName }), 'info');
+        notificationStore.show(unavailableDocumentTypeMessage(availability), 'info');
         return;
       }
       if (availability.state !== 'enabled') {

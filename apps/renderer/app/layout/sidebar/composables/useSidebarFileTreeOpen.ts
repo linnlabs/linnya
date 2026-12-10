@@ -103,6 +103,7 @@ export function useSidebarFileTreeOpen(options: UseWorkspaceSidebarFileOpenOptio
     getDocumentTypeUnavailableMessage(availability, {
       disabled: ({ documentType, pluginName }) => options.workspaceMessage('workspace.sidebar.node.unavailable.disabled', { documentType, pluginName }),
       missing: ({ documentType, pluginName }) => options.workspaceMessage('workspace.sidebar.node.unavailable.missing', { documentType, pluginName }),
+      loading: ({ documentType, pluginName }) => options.workspaceMessage('workspace.sidebar.node.unavailable.loading', { documentType, pluginName }),
       loadFailed: ({ documentType, pluginName }) => options.workspaceMessage('workspace.sidebar.node.unavailable.loadFailed', { documentType, pluginName }),
       unknown: ({ nodeType }) => options.workspaceMessage('workspace.sidebar.node.unavailable.unknown', { nodeType }),
       fallback: () => options.workspaceMessage('workspace.sidebar.node.unavailable.fallback'),
@@ -175,7 +176,7 @@ export function useSidebarFileTreeOpen(options: UseWorkspaceSidebarFileOpenOptio
     );
 
     if (isPlainOpenClick && documentAvailability.state === 'loading') {
-      options.notificationStore.show(options.workspaceMessage('workspace.sidebar.node.pluginLoading', { pluginName: documentAvailability.pluginName }), 'info');
+      options.notificationStore.show(unavailableDocumentTypeMessage(documentAvailability), 'info');
       return;
     }
     if (

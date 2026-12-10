@@ -47,6 +47,8 @@ export const PRESENTATION_DOCUMENT_SCHEMAS = [
     origin TEXT NOT NULL CHECK (origin IN ('create', 'codegen', 'edit', 'relayout', 'repair', 'restore')),
     restored_from_version_id TEXT,
     restored_from_created_at INTEGER,
+    -- 提交这一版时记下的改动概要（DocumentVersionChange JSON），相对提交当时的父版本；早于记录的版本为 NULL。
+    change_json TEXT,
 
     FOREIGN KEY (node_id) REFERENCES presentation_documents(node_id) ON DELETE CASCADE,
     FOREIGN KEY (parent_revision_id) REFERENCES presentation_revisions(id),

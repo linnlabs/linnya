@@ -63,6 +63,16 @@ export async function verifyWindowRecording(up, name, run) {
     await run('scroll', '#scrollbox', '--dy', '130');
     await run('reload');
     await run('click', '#animate');
+    await evaluate(
+      cdp,
+      `setTimeout(function recordedTimer() {
+      const start = performance.now();
+      while (performance.now() - start < 180) {}
+      document.body.style.background = 'blue';
+    }, 0); void 0;
+    //# sourceURL=recording-fixture.js`
+    );
+    await waitFor(() => evaluate(cdp, "document.body.style.background === 'blue'"), '耗时定时器');
     await sleep(180);
   } finally {
     cdp.close();
@@ -151,6 +161,13 @@ export async function verifyWindowRecording(up, name, run) {
   const complete = await query('show', 'take');
   assert.equal(complete.actions[0].firstInSegment, true);
   assert.equal(complete.actions[0].beforeFirstImageReceived, true);
+  const timer = complete.longFrames.find(
+    f => f.segment === 2 && f.functions?.[0]?.name === 'recordedTimer'
+  );
+  assert.ok(timer, JSON.stringify(complete.longFrames));
+  assert.equal(timer.functions[0].source, 'recording-fixture.js');
+  assert.ok(timer.functions[0].samples > 1);
+  assert.ok(complete.manifest.cpuSampling.overhead);
   const number = complete.actions.find(
     a => a.target?.selector === '#verify' && a.kind === 'click'
   ).number;
@@ -168,6 +185,7 @@ export async function verifyWindowRecording(up, name, run) {
   assert.ok((await readFile(sheet.artifacts[0].path)).length > 0);
   return {
     segments: manifest.segments.length,
+    timer: timer.functions[0],
     clickMs: click.ms,
     visibleMs: changed.ms,
     logMs: log.ms,

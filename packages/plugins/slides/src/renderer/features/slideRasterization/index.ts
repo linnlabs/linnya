@@ -17,5 +17,5 @@ export {
 export {
   renderSlideRasterToCanvas,
   renderSlideRasterToImageBitmap,
-  renderSlideRasterToPng,
+  renderSlideRasterResult,
 } from './orchestration/renderSlideRaster';

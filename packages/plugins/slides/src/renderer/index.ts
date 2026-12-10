@@ -29,7 +29,6 @@ import deckFilmstripStylesheet from './features/deckNavigator/ui/DeckFilmstrip.c
 import slideGridViewStylesheet from './features/deckNavigator/ui/SlideGridView.css?url';
 import slideThumbnailStylesheet from './features/deckNavigator/ui/SlideThumbnail.css?url';
 import stageZoomControlsStylesheet from './features/stageZoom/ui/StageZoomControls.css?url';
-import stageZoomMenuStylesheet from './features/stageZoom/ui/StageZoomMenu.css?url';
 import slideStageStylesheet from './ui/preview/SlideStage.css?url';
 import slidesStatusStateStylesheet from './ui/shared/SlidesStatusState.css?url';
 import presentationExportModalStylesheet from './features/presentationExport/ui/PresentationExportModal.css?url';
@@ -106,7 +105,6 @@ const slidesStylesheets = [
   slideGridViewStylesheet,
   slideThumbnailStylesheet,
   stageZoomControlsStylesheet,
-  stageZoomMenuStylesheet,
   slideStageStylesheet,
   slidesStatusStateStylesheet,
   presentationExportModalStylesheet,

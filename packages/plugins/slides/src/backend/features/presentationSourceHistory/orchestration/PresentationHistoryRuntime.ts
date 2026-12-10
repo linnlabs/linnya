@@ -165,6 +165,7 @@ export class PresentationHistoryRuntime {
   async commitDeferredRestore(input: {
     documentId: string; versionId: string; expectedBase: SlidesManualEditExpectedBase;
     receipt: { commandId: string; payloadDigest: string };
+    recordDocumentChange?: BackendPluginDocumentChangeRecorder;
   }): Promise<{ versionId: string; versionNumber: number; deckSpec: DeckSpec }> {
     return this.deps.scope.run(input.documentId, async () => {
       const version = this.requireVersion(input.documentId, input.versionId);
@@ -174,6 +175,7 @@ export class PresentationHistoryRuntime {
         deferPptx: true, deckSource: source, baseRevisionId: input.expectedBase.revisionId,
         baseRevision: input.expectedBase.revision, expectedDraftState: 'absent', origin: 'edit',
         revisionContext: { versionId: version.versionId }, manualEditReceipt: input.receipt,
+        ...(input.recordDocumentChange ? { recordDocumentChange: input.recordDocumentChange } : {}),
     });
     return { versionId: result.revisionId, versionNumber: result.revision, deckSpec };
     });

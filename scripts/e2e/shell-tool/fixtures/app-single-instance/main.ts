@@ -8,7 +8,7 @@ import {
   createWindow,
   revealMainWindow,
   permitMainWindowCloseForAppShutdown,
-} from '../../../../../src/electron-main/window-manager.js';
+} from '../../../../../src/electron-main/window-manager.ts';
 
 const runRoot = process.env.LINNYA_SINGLE_INSTANCE_RUN_ROOT;
 if (!runRoot || !path.isAbsolute(runRoot)) {

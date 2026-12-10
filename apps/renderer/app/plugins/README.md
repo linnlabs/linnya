@@ -7,9 +7,9 @@ Renderer 插件运行时属于 app-level orchestration：它连接主进程提�
 - `loader/runtimeRendererPluginLoader.ts` 是运行时插件集合同步的唯一编排入口。App 启动、插件商店安装/卸载和插件 API 就绪通知都调用同一个入口。
 - 每次调用代表一个完整的“当前期望插件集合”快照。loader 必须按调用顺序串行提交这些快照，不能合并并发调用；否则安装后立即卸载等后续状态可能丢失。
 - 前一次同步失败只影响对应调用方，不能阻断后续快照。诊断状态按真正开始执行的同步编号，不允许并发任务互相覆盖。
-- 文档类型查询在首次登记前和快照排队、导入期间返回 `loading`。已登记的类型可以打开；只有队列结算后仍未登记的启用类型才报加载失败。文件树和项目概览在用户点击尚未就绪的文档时显示加载提示。
 - 单个入口的 `import` 有超时（`RENDERER_PLUGIN_ENTRY_IMPORT_TIMEOUT_MS`，30 秒，覆盖开发态 Vite 冷启动转换）。超时按 `reason: 'import-timeout'` 记入该轮 failures，继续处理后续入口并结束本轮同步，App 启动链与串行队列不会被一个不返回的入口堵住；迟到的模块结果直接丢弃。
 - 终态为 failed 时，App 底部的 `RendererPluginLoadFailureNotice` 列出未加载的插件并提供重试；重试由 App 注入，重新走一次 loader 快照与文件处理器同步，提示本身不操作 registry。
+- 已启用插件的文档类型还没注册时，要看入口同步结束了没有：有同步在排队或进行中（包括启动后首轮跑完之前）时，availability 是 `loading`，文件树显示普通文档图标、不打错误日志，点击提示“插件还在加载”；同步全部结束后仍未注册才是 `load-failed`。启动时后端插件状态读到之前，插件文档的类型还认不出（`unknown`），文件树同样等同步结束才按“不支持”显示。登记状态由串行同步队列维护，registry 读取队列状态；组件经 `useRendererPluginEntriesSyncPending` 读取。启用态刷新与 loader 排队之间还有一小段空档（插件变更后先刷新商店条目和诊断再同步），这段里新启用、且本次运行从未加载过的插件仍会被判成 `load-failed`，出现实际问题再处理。
 - `registry.ts` 只负责 contribution 注册、激活状态和各窄 registry 的一致提交/回滚，不负责协调多个外部同步请求。
 - 插件 `activate` / `deactivate` 只能在 loader 的串行同步范围内执行。UI 和具体 domain 不得直接操作 registry 生命周期。
 - 内置Host port装配以页面为生命周期；开发服务器在热更新将重执行`App.vue`时，先整页重载以重建全部port与registry。不能只跳过重复注册而保留旧adapter，也不能调用测试清理门面模拟产品dispose。修改这些装配依赖前先保存草稿；普通组件与CSS仍保留自己的HMR边界，规则见[开发启动热更新](../../../../scripts/development/features/renderer-bootstrap-hmr/README.md)。

@@ -19,7 +19,7 @@ export type {
   AiSdkLanguageDiagnostic,
   AiSdkLanguageDiagnosticSink,
 } from './definitions/aiSdkLanguageDiagnostic';
-export { classifyAiSdkFailure } from './features/failure-projection';
+export { classifyAiSdkFailure, projectProviderErrorExcerpt } from './features/failure-projection';
 export type {
   AiSdkFailurePhase,
   AiSdkFailureProjection,

@@ -43,3 +43,8 @@ export type {
   DiagnosticSourceRef,
   DiagnosticVerification,
 } from './diagnosticValues';
+export type {
+  TextBackdropRaster,
+  TextBackdropRasters,
+  TextBackdropRenderPlan,
+} from './textBackdropRaster';

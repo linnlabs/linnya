@@ -146,6 +146,7 @@ async function runBundledPluginRefresh() {
  */
 export async function ensureFreshBuild({
   root = repoRoot,
+  buildLock = join(instancesRoot, 'build'),
   build = true,
   requireBundledPlugins = false,
   runBuildCommand = runBuild,
@@ -160,7 +161,7 @@ export async function ensureFreshBuild({
   if (!build) {
     throw new ProbeError('BUILD_STALE', `开发产物已过期：${first.reason}`, '去掉 --no-build 让探针自动构建，或先运行 pnpm run dev:electron --build-only');
   }
-  return withLifecycleLock(join(instancesRoot, 'build'), async () => {
+  return withLifecycleLock(buildLock, async () => {
     const current = freshnessOf();
     if (!current.stale) return { rebuilt: false, waitedForOtherBuild: true };
     const started = Date.now();

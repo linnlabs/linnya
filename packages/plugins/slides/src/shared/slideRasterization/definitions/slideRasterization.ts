@@ -3,10 +3,16 @@ import type {
   SlideRenderModel,
 } from '../../renderModel';
 
-/** Phase 6 首版只允许无损 PNG，避免不同调用方静默改变截图像素。 */
+/** 截图、导出与图片化一律用无损 PNG，避免不同调用方静默改变发布出去的像素。 */
 export const SLIDE_RASTER_FORMAT = 'png' as const;
+/**
+ * 未压缩、非预乘的 RGBA，行优先、每像素 4 字节，只给 backend 直接读像素用（inspect 取字下底色）。
+ * 插件 backend 没有图片解码能力，让 worker 交出 canvas 像素，比在 backend 再写一个 PNG 解码器简单可靠；
+ * 这种结果不落盘、不发布。
+ */
+export const SLIDE_RASTER_PIXELS_FORMAT = 'rgba' as const;
 
-export type SlideRasterFormat = typeof SLIDE_RASTER_FORMAT;
+export type SlideRasterFormat = typeof SLIDE_RASTER_FORMAT | typeof SLIDE_RASTER_PIXELS_FORMAT;
 
 export interface SlideRasterProfile {
   id: string;
@@ -55,6 +61,7 @@ export interface SlideRasterSuccess {
   format: SlideRasterFormat;
   widthPx: number;
   heightPx: number;
+  /** png：完整 PNG 文件；rgba：widthPx × heightPx × 4 字节像素。 */
   bytes: Uint8Array;
 }
 

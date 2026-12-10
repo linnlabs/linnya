@@ -125,6 +125,9 @@ export const createSlidesDocumentHookRuntime: SlidesDocumentHookRuntimeFactory =
           ...(writeContext.requestedTitle
             ? { requestedTitle: writeContext.requestedTitle }
             : {}),
+          ...(writeContext.recordDocumentChange
+            ? { recordDocumentChange: writeContext.recordDocumentChange }
+            : {}),
         }
       );
       return {

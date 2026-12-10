@@ -1,6 +1,6 @@
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
-import { DocumentVersionListSchema, type DocumentVersionSummary } from '@app/schemas';
+import { DocumentVersionChangeSchema, DocumentVersionListSchema, type DocumentVersionSummary } from '@app/schemas';
 import { DocumentHistoryError } from '@plugin/backend/documentHistory';
 import type { DeckSpec } from '@plugin/slides/shared';
 import type { PresentationSourceCompactionPlan, PresentationStoredSourceRevision } from '../definitions/presentationSourceRevision';
@@ -18,20 +18,23 @@ export class PresentationHistoryRepository {
   constructor(private readonly db: Database.Database) {}
 
   list(nodeId: string): DocumentVersionSummary[] {
-    const rows = this.db.prepare<[string], Omit<DocumentVersionSummary, 'isCurrent' | 'restoredFrom'> & {
-      isCurrent: number; restoredFromId: string | null; restoredFromTime: number | null;
+    const rows = this.db.prepare<[string], Omit<DocumentVersionSummary, 'isCurrent' | 'restoredFrom' | 'change'> & {
+      isCurrent: number; restoredFromId: string | null; restoredFromTime: number | null; changeJson: string | null;
     }>(`
       SELECT r.id AS versionId, r.revision AS "order", r.created_at AS createdAt,
              r.id = d.current_revision_id AS isCurrent,
-             r.restored_from_version_id AS restoredFromId, r.restored_from_created_at AS restoredFromTime
+             r.restored_from_version_id AS restoredFromId, r.restored_from_created_at AS restoredFromTime,
+             r.change_json AS changeJson
       FROM presentation_revisions r JOIN presentation_documents d ON d.node_id = r.node_id
       WHERE r.node_id = ? ORDER BY r.revision DESC
     `).all(nodeId);
-    return DocumentVersionListSchema.parse(rows.map(({ restoredFromId, restoredFromTime, ...row }) => ({
+    // 早于记录的版本没有改动概要。
+    return DocumentVersionListSchema.parse(rows.map(({ restoredFromId, restoredFromTime, changeJson, ...row }) => ({
       ...row, isCurrent: row.isCurrent === 1,
       ...(restoredFromId === null ? {} : {
         restoredFrom: { versionId: restoredFromId, createdAt: restoredFromTime },
       }),
+      ...(changeJson === null ? {} : { change: DocumentVersionChangeSchema.parse(JSON.parse(changeJson)) }),
     })));
   }
 

@@ -6,7 +6,7 @@
  */
 
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -61,6 +61,18 @@ app.whenReady().then(() => {
     stdio: 'inherit',
     env: environment,
   });
+
+  // 用真实发行入口加载本次编译的主程序。缺少插件 ID 应由 command mode 拒绝，
+  // 能同时证明 loader 找到了相邻字节码，且启动没有误入桌面窗口生命周期。
+  const command = spawnSync(electronPath, [
+    path.join(rootDir, 'dist/main/loader.cjs'),
+    `--user-data-dir=${path.join(tempDirectory, 'profile')}`,
+    '--linnya-plugin-cli',
+  ], { cwd: tempDirectory, env: environment, encoding: 'utf8', timeout: 30_000 });
+  assert.ifError(command.error);
+  assert.equal(command.status, 2, command.stderr);
+  assert.match(command.stderr, /plugin\.cli\.command_unavailable/u);
+  assert.equal(command.stdout.trim(), '');
 
   const result = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
   assert.deepEqual(result.fixture, {

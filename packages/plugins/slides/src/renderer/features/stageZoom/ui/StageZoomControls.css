@@ -1,4 +1,4 @@
-/* 缩放组放在宿主工具栏里，与相邻按钮同用扁平样式，不自带背景或阴影。 */
+/* 按钮外观归 renderer-ui（IconButton 与 ToolbarMenuButton），这里只管组内排列；底栏本身扁平，不加命令条表面。 */
 .stage-zoom-controls {
   display: flex;
   align-items: center;
@@ -6,53 +6,17 @@
   flex-shrink: 0;
 }
 
-.stage-zoom-controls .stage-zoom-controls__button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--color-text-tertiary);
-  cursor: pointer;
-  outline: none;
-  transition:
-    background-color 0.16s ease,
-    color 0.16s ease,
-    box-shadow 0.16s ease;
-}
-
-.stage-zoom-controls .stage-zoom-controls__icon {
-  width: 16px;
-  height: 16px;
-}
-
-.stage-zoom-controls .stage-zoom-controls__button:hover:not(:disabled) {
-  background-color: var(--color-bg-hover);
-  color: var(--color-text-secondary);
-}
-
-.stage-zoom-controls .stage-zoom-controls__button:active:not(:disabled) {
-  background-color: var(--color-accent-bg);
-  color: var(--color-accent);
-}
-
-.stage-zoom-controls .stage-zoom-controls__button:focus-visible {
-  box-shadow: 0 0 0 2px var(--color-border-focus);
-}
-
-.stage-zoom-controls .stage-zoom-controls__button:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 .stage-zoom-controls .stage-zoom-controls__slider {
   flex-shrink: 0;
   width: 88px;
   margin: 0 4px;
+}
+
+/* 等宽数字、右对齐，宽度按最宽的“300%”留足，缩放变化时按钮不跳动。 */
+.stage-zoom-controls .stage-zoom-controls__value {
+  min-width: 4ch;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 /*
@@ -64,11 +28,11 @@
     display: none;
   }
 
-  .stage-zoom-controls .stage-zoom-menu {
+  .stage-zoom-controls .stage-zoom-controls__menu {
     order: 1;
   }
 
-  .stage-zoom-controls .stage-zoom-controls__button--in {
+  .stage-zoom-controls .stage-zoom-controls__in {
     order: 2;
   }
 }

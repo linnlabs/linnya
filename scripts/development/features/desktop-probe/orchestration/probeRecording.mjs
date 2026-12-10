@@ -6,13 +6,13 @@ import { measureCurve } from '../functions/animationMetrics.mjs';
 import { evaluate, unwrapCdpResult } from '../infrastructure/cdpClient.mjs';
 import { writeArtifact } from '../infrastructure/instanceStore.mjs';
 import { performAction } from './probeActions.mjs';
-import { capturePage } from './probeObservation.mjs';
+import { captureViewport } from './probeObservation.mjs';
 import { resolveTarget } from './probePage.mjs';
 
 async function call(cdp, objectId, fn, values = []) {
   return unwrapCdpResult(await cdp.send('Runtime.callFunctionOn', {
     objectId, functionDeclaration: fn.toString(),
-    arguments: values.map(value => ({ value })), returnByValue: true, awaitPromise: true,
+    arguments: values.map(value => ({ value })), returnByValue: true,
   }));
 }
 
@@ -106,6 +106,12 @@ async function freezeAnimations(cdp, target) {
       count: states.length,
       seek(time) {
         for (const { animation } of states) animation.currentTime = time;
+        const element = anchor ?? document.querySelector(selector);
+        const { left, top, width, height } = element.getBoundingClientRect();
+        return {
+          viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
+          clip: [left - 4, top - 4, width + 8, height + 8],
+        };
       },
       restore() {
         for (const state of states) {
@@ -128,18 +134,35 @@ async function recordFrames(cdp, session, target, values, action) {
   const times = (values.at ?? '0,40,80,160,300').split(',').map(value =>
     numberOption(value, '--at', { max: 10_000 }));
   if (times.length > 12) usage('定格拼图最多 12 帧');
-  await performAction(cdp, action, false);
-  const controller = await freezeAnimations(cdp, target);
+  // 先启动调试域，再触发过渡。大页面登记已加载脚本的时间可能长过动效本身。
+  await cdp.send('Debugger.enable');
+  let controller, breakpoint;
+  const paused = Promise.withResolvers();
+  const off = cdp.onEvent(event => {
+    if (event.method === 'Debugger.paused') paused.resolve();
+  });
   const frames = [];
   try {
+    await performAction(cdp, action, false);
+    controller = await freezeAnimations(cdp, target);
     const count = await call(cdp, controller, function () { return this.count; });
     if (!count) throw new ProbeError('NOT_FOUND', '目标上没有 CSS 或 WAAPI 动效', 'JS 驱动的动效请用 record curve');
+    // 定格 WAAPI 只停了合成动效。暂停页面脚本才能保住 Vue 在定时器里移除的离场节点；
+    // 此时只能同步读取几何和设置动画时间，不能再等页面 rAF 或 Promise。
+    breakpoint = cdp.send('Runtime.evaluate', { expression: 'debugger;' }, 60_000);
+    await Promise.race([paused.promise, breakpoint.then(() => { throw Error('未能暂停页面脚本'); })]);
     for (const t of times) {
-      await call(cdp, controller, function (t) { this.seek(t); }, [t]);
-      frames.push({ t, ...await capturePage(cdp, { target, pad: 4, settle: false }) });
+      const { viewport, clip } = await call(cdp, controller, function (t) { return this.seek(t); }, [t]);
+      frames.push({ t, ...await captureViewport(cdp, viewport, clip) });
     }
   } finally {
-    await call(cdp, controller, function () { this.restore(); });
+    try {
+      if (controller) await call(cdp, controller, function () { this.restore(); });
+    } finally {
+      off();
+      await cdp.send('Debugger.disable');
+      await breakpoint;
+    }
   }
   return {
     frames: frames.map(frame => ({ t: frame.t, sha256: createHash('sha256').update(frame.buffer).digest('hex') })),

@@ -6,9 +6,9 @@ import type {
 } from './slideRasterization';
 
 export const SLIDES_RASTER_WORKER_ID = 'slides-raster';
-// v3 增加 transparentBackground，供原子 SVG fallback 保留 alpha。
+// v4 增加 rgba 像素输出，供 inspect 读取字下底色（v3 增加了 transparentBackground）。
 // 旧 preload 必须在 ready 阶段失败，不能把当前请求误报为 invalid_request。
-export const SLIDES_RASTER_WORKER_PROTOCOL_VERSION = 3 as const;
+export const SLIDES_RASTER_WORKER_PROTOCOL_VERSION = 4 as const;
 export const SLIDES_RASTER_WORKER_REQUEST_CHANNEL = 'slides:raster-worker:request';
 export const SLIDES_RASTER_WORKER_RESPONSE_CHANNEL = 'slides:raster-worker:response';
 export const SLIDES_RASTER_WORKER_READY_CHANNEL = 'slides:raster-worker:ready';

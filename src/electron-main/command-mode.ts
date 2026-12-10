@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { app } from 'electron';
 import {
   LINNYA_PLUGIN_CLI_COMMAND_MODE_MARKER,
@@ -15,7 +16,7 @@ import { readPluginRuntimeEnabled } from './commands/production-runtime/function
 
 const COMMAND_MODE_INVALID_REQUEST_EXIT_CODE = 2;
 
-function resolvePluginCliEntry(pluginId) {
+function resolvePluginCliEntry(pluginId: string): string | null {
   if (!readPluginRuntimeEnabled({
     databasePath: process.env[LINNYA_PLUGIN_RUNTIME_DATABASE_PATH_ENV] ?? '',
     pluginId,
@@ -47,7 +48,7 @@ function resolvePluginCliEntry(pluginId) {
 /**
  * 内部 Plugin CLI 模式只接受宿主发现的插件 ID。真实脚本路径由宿主决定，不能由调用方传入。
  */
-export function tryStartPluginCliMode() {
+export function tryStartPluginCliMode(): boolean {
   const markerIndex = process.argv.indexOf(LINNYA_PLUGIN_CLI_COMMAND_MODE_MARKER);
   if (markerIndex < 0) {
     return false;
@@ -67,6 +68,6 @@ export function tryStartPluginCliMode() {
     pluginCliDirectory: path.dirname(cliEntry),
     hostAppRoot: app.getAppPath(),
   });
-  require(cliEntry);
+  createRequire(__filename)(cliEntry);
   return true;
 }

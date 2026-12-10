@@ -3,7 +3,22 @@ import { registerMessageCatalogs, useLocalization } from '@/app/localization';
 const zh = {
   'history.title': '历史版本',
   'history.current': '当前版本',
-  'history.restoredFrom': '恢复自 {time} 的版本',
+  'history.summary': '{who} · {what}',
+  'history.actor.you': '你',
+  'history.fromConversation': '来自对话《{title}》',
+  'history.pageSeparator': '、',
+  'history.change.separator': '，',
+  'history.change.created': '新建，共 {count} 页',
+  'history.change.changed': '改了第 {pages} 页',
+  'history.change.changedCount': '改了 {count} 页',
+  'history.change.manualChanged': '手动改了第 {pages} 页',
+  'history.change.manualChangedCount': '手动改了 {count} 页',
+  'history.change.added': '新增第 {pages} 页',
+  'history.change.addedCount': '新增 {count} 页',
+  'history.change.removed': '删了 {count} 页',
+  'history.change.document': '改了整体设置',
+  'history.change.manualDocument': '手动改了整体设置',
+  'history.change.restoredFrom': '恢复自 {time}',
   'history.earlier': '更早版本',
   'history.loading': '正在加载历史版本…',
   'history.empty': '暂无历史版本',
@@ -33,7 +48,22 @@ const zh = {
 const en: Record<keyof typeof zh, string> = {
   'history.title': 'Version history',
   'history.current': 'Current version',
-  'history.restoredFrom': 'Restored from {time}',
+  'history.summary': '{who} · {what}',
+  'history.actor.you': 'You',
+  'history.fromConversation': 'From conversation “{title}”',
+  'history.pageSeparator': ', ',
+  'history.change.separator': '; ',
+  'history.change.created': 'created, {count} pages',
+  'history.change.changed': 'changed p. {pages}',
+  'history.change.changedCount': 'changed {count} pages',
+  'history.change.manualChanged': 'edited p. {pages}',
+  'history.change.manualChangedCount': 'edited {count} pages',
+  'history.change.added': 'added p. {pages}',
+  'history.change.addedCount': 'added {count} pages',
+  'history.change.removed': 'removed {count} pages',
+  'history.change.document': 'changed document settings',
+  'history.change.manualDocument': 'edited document settings',
+  'history.change.restoredFrom': 'restored from {time}',
   'history.earlier': 'Earlier versions',
   'history.loading': 'Loading version history…',
   'history.empty': 'No version history',
@@ -68,11 +98,12 @@ const en: Record<keyof typeof zh, string> = {
   'history.error.restore_failed': 'Restore failed. The current document was not replaced.',
 };
 registerMessageCatalogs({ owner: 'document-history', catalogs: { 'zh-CN': zh, 'en-US': en } });
+export type HistoryMessageKey = keyof typeof zh;
 export function useHistoryMessages() {
   const locale = useLocalization();
   return {
     locale: locale.currentLocale,
-    message: (key: keyof typeof zh, params?: Readonly<Record<string, string | number>>) =>
+    message: (key: HistoryMessageKey, params?: Readonly<Record<string, string | number>>) =>
       locale.message(key, zh[key], params),
   };
 }

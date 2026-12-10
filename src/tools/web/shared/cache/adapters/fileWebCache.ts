@@ -128,7 +128,8 @@ function fileNameForKey(key: string): string {
 export class FileWebCache implements WebCachePort {
   readonly namespace: string;
   private writeQueue: Promise<void> = Promise.resolve();
-  private writesSincePrune = Number.POSITIVE_INFINITY;
+  // 两个目录各有配额，首次写入也要检查上次运行留下的文件。
+  private readonly writesSincePrune = { search: Number.POSITIVE_INFINITY, document: Number.POSITIVE_INFINITY };
 
   constructor(
     private readonly rootDir: string,
@@ -229,9 +230,9 @@ export class FileWebCache implements WebCachePort {
       throw error;
     }
 
-    this.writesSincePrune += 1;
-    if (this.writesSincePrune >= 25) {
-      this.writesSincePrune = 0;
+    this.writesSincePrune[kind] += 1;
+    if (this.writesSincePrune[kind] >= 25) {
+      this.writesSincePrune[kind] = 0;
       await this.prune(kind);
     }
   }

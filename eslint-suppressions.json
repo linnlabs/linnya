@@ -9,11 +9,6 @@
       "count": 1
     }
   },
-  "apps/renderer/app/model-inference/orchestration/unifiedApiService.js": {
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
   "apps/renderer/app/plugins/composables.ts": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 10
@@ -316,11 +311,6 @@
       "count": 2
     }
   },
-  "apps/renderer/domains/editor/blocks/BaseBlock.js": {
-    "no-unused-vars": {
-      "count": 3
-    }
-  },
   "apps/renderer/domains/editor/blocks/CodeBlock/keyboard/CodeBlockKeys.js": {
     "no-unused-vars": {
       "count": 2
@@ -398,11 +388,6 @@
     }
   },
   "apps/renderer/domains/editor/blocks/ListItemBlock.js": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/blocks/QuoteBlock.js": {
     "no-unused-vars": {
       "count": 1
     }

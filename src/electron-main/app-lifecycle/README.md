@@ -26,7 +26,7 @@ Desktop 从 supervisor 的 `waitForExit()` 接纳 App Server 已退出事实。�
 
 命令执行 owner 的退出收口属于本目录与 [Electron Command Hosts](../commands/README.md) 的组合合同；具体命令终态仍由 Commands owner 提供，窗口层不能自行猜测。
 
-诊断日志也属于 App owner 生命周期。`app-lifecycle.js` 在任何业务日志写入前确定正式日志路径并启用唯一文件 writer，退出时负责 drain。App Server 和 Worker 都只生产严格日志 envelope：App Server 通过非阻塞 reverse RPC、Worker 通过所属 owner 转发，不能自行打开第二个日志文件或让日志反压阻塞业务事件循环。
+诊断日志也属于 App owner 生命周期。`app-lifecycle.ts` 在任何业务日志写入前确定正式日志路径并启用唯一文件 writer，退出时负责 drain。App Server 和 Worker 都只生产严格日志 envelope：App Server 通过非阻塞 reverse RPC、Worker 通过所属 owner 转发，不能自行打开第二个日志文件或让日志反压阻塞业务事件循环。
 
 控制台只是独立的诊断输出端，不决定业务或文件日志是否成功。共享 Logger 的所有等级统一写 stderr，避免转发器安装前的初始化日志污染 App Server 的 stdout control protocol。进程级输出端同时处理同步写入异常、write 回调和 stream error，失败后停止继续写入，文件 writer 仍独立工作。这个策略覆盖启动终端退出后的重复 `EPIPE`，不依赖 Electron 全局 console 的错误策略，也不安装全局异常吞噬器。文件 sink 失败的单次告警同样使用这个输出端，避免双重失败再次触发未捕获异常。自动化启动 App 时应把长期进程的 stdout/stderr 接到有生命周期管理的终端或文件，不能遗留无人读取的临时管道。
 

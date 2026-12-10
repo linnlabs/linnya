@@ -1,8 +1,9 @@
 import type { SandboxJsonValue, SandboxProfile } from './types.js';
+import type { SandboxProfileRegistrationOptions } from '@linnya/plugin-host-contract/backend/sandboxRuntime';
 
-export interface SandboxProfileRegistrationOptions {
-  readonly replace?: boolean;
-}
+export type {
+  SandboxProfileRegistrationOptions,
+} from '@linnya/plugin-host-contract/backend/sandboxRuntime';
 
 export class SandboxProfileRegistry {
   private readonly profiles = new Map<string, SandboxProfile<SandboxJsonValue | undefined>>();

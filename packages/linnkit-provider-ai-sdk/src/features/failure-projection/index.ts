@@ -4,6 +4,7 @@ export {
 } from './functions/classifyAiSdkFailure';
 export { projectAiSdkFailureObservation } from './functions/projectAiSdkFailureObservation';
 export { projectAiSdkFinishReason } from './functions/projectAiSdkFinishReason';
+export { projectProviderErrorExcerpt } from './functions/projectProviderErrorExcerpt';
 export { projectAiSdkInvalidToolCall } from './functions/projectAiSdkInvalidToolCall';
 export { AiSdkToolCallError } from './definitions/aiSdkToolCallError';
 export {

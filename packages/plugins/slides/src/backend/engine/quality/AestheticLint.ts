@@ -50,13 +50,14 @@ import {
   lintImageResolution,
   lintPaletteDiversity,
   lintPrimaryHueDrift,
-  lintTextContrast,
   lintTextDensity,
   lintVisualAnchor,
   lintUnusedContentArea,
   lintWhitespace,
 } from './aesthetic/lintRules.js';
 import { analyzeSlideRepetition } from './aesthetic/repetition.js';
+import { lintTextContrast } from './aesthetic/textContrast.js';
+import type { TextBackdropRasters } from './definitions/textBackdropRaster.js';
 import type { DirectionDeclaration } from '@plugin/slides/shared/designDirection';
 import type { ReadingMode } from '@plugin/slides/shared/readingMode';
 import { lintDirectionCarryThrough } from './aesthetic/directionRules.js';
@@ -81,6 +82,8 @@ export interface AestheticLintOptions {
   readonly direction?: DirectionDeclaration;
   /** 生成稿的阅读方式，决定字号下限；导入稿和改稿留空，沿用固定下限。 */
   readonly readingMode?: ReadingMode;
+  /** 压在照片、图表上的文字渲染出的底图（见 planTextBackdropRenders）；留空时这些字不判对比度。 */
+  readonly textBackdrops?: TextBackdropRasters;
 }
 
 export class AestheticLint {
@@ -108,7 +111,7 @@ export class AestheticLint {
       /* P1 Tier-1：颜色 / fit 通道 */
       const sampled = samplePageChromaticColors(positioned);
       aesthetic.push(...lintPaletteDiversity(slide.number, sampled));
-      aesthetic.push(...lintTextContrast(slide.number, positioned));
+      aesthetic.push(...lintTextContrast(slide.number, slide, info.slideSize, positioned, options.textBackdrops));
       aesthetic.push(...lintImageAspect(slide.number, positioned));
       aesthetic.push(...lintImageResolution(slide.number, info.slideSize, positioned));
       aesthetic.push(...lintChartReadability(slide.number, positioned));

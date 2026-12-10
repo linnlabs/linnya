@@ -1,3 +1,4 @@
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import type {
   DeckSpec,
   SlidesManualEditCommand,
@@ -121,8 +122,11 @@ export class PresentationCodegenRuntime {
     return this.codegenDeckBuilder;
   }
 
-  submitManualEdit(command: SlidesManualEditCommand): Promise<SlidesManualEditCommandResult> {
-    return this.getManualEditingRuntime().submit(command);
+  submitManualEdit(
+    command: SlidesManualEditCommand,
+    recordDocumentChange?: BackendPluginDocumentChangeRecorder,
+  ): Promise<SlidesManualEditCommandResult> {
+    return this.getManualEditingRuntime().submit(command, recordDocumentChange);
   }
 
   readManualEditHistory(documentId: string): Promise<SlidesManualEditHistoryStatus> {
@@ -166,6 +170,7 @@ export class PresentationCodegenRuntime {
       ...(options.conversationId ? { conversationId: options.conversationId } : {}),
       ...(options.parentId ? { parentId: options.parentId } : {}),
       ...(options.authorId ? { authorId: options.authorId } : {}),
+      ...(options.recordDocumentChange ? { recordDocumentChange: options.recordDocumentChange } : {}),
     });
     return { nodeId: result.nodeId, versionId: result.versionId };
   }

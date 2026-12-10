@@ -17,3 +17,8 @@ export function enqueueRendererPluginSync(sync: () => Promise<void>): Promise<vo
   tail = done.catch(() => undefined);
   return done;
 }
+
+export function resetRendererPluginSyncQueueForTest(): void {
+  tail = undefined;
+  pendingSnapshots.value = 0;
+}

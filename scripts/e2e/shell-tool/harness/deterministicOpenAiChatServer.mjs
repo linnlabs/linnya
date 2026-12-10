@@ -395,6 +395,8 @@ export async function startDeterministicOpenAiChatServer(
       observations.push(Object.freeze({
         sessionId,
         sequence,
+        // 本机收到请求的时刻。运行开始后才会请求模型，场景用它作“这一轮已经开始”的可靠时间点。
+        receivedAt: Date.now(),
         requestBytes,
         messageCount: body.messages.length,
         toolCount: body.tools.length,

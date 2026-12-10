@@ -80,6 +80,29 @@ export const ParentOverflowEvidenceSchema = z.object({
   clipSemantics: z.enum(['visible', 'hidden']),
 }).strict();
 
+/**
+ * 文字的实际字行越出了垫在它下面的卡片、胶囊等形状。两者是并列节点，没有父子约束，
+ * 容器由“文字锚点落在形状里、且形状横向容得下文字内容区”推断，所以只作复核依据。
+ */
+export const ContainerOverflowEvidenceSchema = z.object({
+  kind: z.literal('container_overflow'),
+  textNode: DiagnosticNodeRefSchema,
+  containerNode: DiagnosticNodeRefSchema,
+  containerInference: z.literal('anchor_inside_backdrop_shape'),
+  overflowSides: z.array(DiagnosticSideSchema).min(1),
+  maxOverflowInches: z.number().finite().positive(),
+  actualLineCount: z.number().int().positive(),
+  overflowLineCount: z.number().int().positive(),
+}).strict().superRefine((evidence, context) => {
+  if (evidence.overflowLineCount > evidence.actualLineCount) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['overflowLineCount'],
+      message: 'overflowLineCount cannot exceed actualLineCount',
+    });
+  }
+});
+
 export const TextLayoutEvidenceSchema = z.object({
   kind: z.literal('text_layout'),
   issue: z.enum(['overflow', 'short_numeric_wrap', 'single_glyph_last_line']),
@@ -210,13 +233,34 @@ export const HueDriftEvidenceSchema = z.object({
 export const ColorContrastEvidenceSchema = z.object({
   kind: z.literal('color_contrast'),
   textNode: DiagnosticNodeRefSchema,
-  containerNode: DiagnosticNodeRefSchema,
+  /** 对比度最差那一点最上层的那一层；只压在页面背景图上时没有。 */
+  containerNode: DiagnosticNodeRefSchema.optional(),
   textColor: z.string().trim().min(1),
   backgroundColor: z.string().trim().min(1),
   contrastRatio: z.number().finite().nonnegative(),
   thresholdRatio: z.number().finite().positive(),
-  containerInference: z.literal('smallest_containing_shape'),
-}).strict();
+  // topmost_shape_under_text：沿最终字行取样，每点按绘制顺序叠出文字下方的颜色；
+  // rendered_backdrop：字压在照片、图表等上面，颜色读自只画文字下方各层的渲染底图。
+  containerInference: z.enum(['topmost_shape_under_text', 'rendered_backdrop']),
+  sampleCount: z.number().int().positive(),
+  belowThresholdSampleCount: z.number().int().positive(),
+}).strict().superRefine((evidence, context) => {
+  // 直接算出的颜色一定来自某个形状；只有读底图时才可能只压在页面背景图上。
+  if (evidence.containerInference === 'topmost_shape_under_text' && !evidence.containerNode) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['containerNode'],
+      message: 'topmost_shape_under_text requires containerNode',
+    });
+  }
+  if (evidence.belowThresholdSampleCount > evidence.sampleCount) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['belowThresholdSampleCount'],
+      message: 'belowThresholdSampleCount cannot exceed sampleCount',
+    });
+  }
+});
 
 export const ImageAspectEvidenceSchema = z.object({
   kind: z.literal('image_aspect'),
@@ -323,6 +367,7 @@ export const DIAGNOSTIC_EVIDENCE_SCHEMAS = {
   origin_stacking: OriginStackingEvidenceSchema,
   constraint_delta: ConstraintDeltaEvidenceSchema,
   parent_overflow: ParentOverflowEvidenceSchema,
+  container_overflow: ContainerOverflowEvidenceSchema,
   text_layout: TextLayoutEvidenceSchema,
   scalar_metric: ScalarMetricSchema,
   visual_anchor: VisualAnchorEvidenceSchema,

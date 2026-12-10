@@ -39,7 +39,7 @@ Renderer IPC、产品 HTTP 请求、外部控制桥以及已注册插件的后�
 
 插件命令（[插件命令指南](../../../docs/plugins/guides/21-plugin-cli.md#3-backend-contribution)）申报写内部数据时，`execute` 上下文带 `recordDocumentChange`：插件在自己的提交事务里登记改了哪份文档，同步写入同一个数据库连接，随插件事务提交或回滚。执行者由入口确定（`plugin_cli` 工具按工具上下文，Shell 桥按运行记录），项目按这次调用解析出的项目绑定，插件只给文档、部分、版本引用与计数，因此记为细账。
 
-插件界面请求（`plugin:invoke`，[IPC 指南](../../../docs/plugins/guides/10-ipc.md)）由 Host 创建插件事件，带同一种登记口：执行者取注册表绑定的入口身份（用户），项目按文档所在的工作区节点得出，不属于项目的文档不记。用户批准某次运行留下的待确认改动时，插件另给自己记下的发起运行作为作者。当前接入的是画布：命令行的 `apply` / `arrange`，以及界面上的编辑、撤销重做、撤回与批准。
+插件界面请求（`plugin:invoke`，[IPC 指南](../../../docs/plugins/guides/10-ipc.md)）由 Host 创建插件事件，带同一种登记口：执行者取注册表绑定的入口身份（用户），项目按文档所在的工作区节点得出，不属于项目的文档不记。用户批准某次运行留下的待确认改动时，插件另给自己记下的发起运行作为作者。当前接入的是画布：命令行的 `apply` / `arrange`，以及界面上的编辑、撤销重做、撤回与批准；Slides：界面上的人工编辑与撤销重做。
 
 ## 记什么
 
@@ -84,6 +84,11 @@ Host 在这里给每次成功写入记一条**粗账**（文档、运行、时�
 owner 在自己的提交事务里登记的是**细账**，可带部分、版本引用和计数。同一工具调用对同一文档已有细账时，
 Host 不再记粗账，查询结果不会重复列出。只有粗账的文档类型没有逐处的改动记录，不能据此按运行撤回。
 
+文件工具把同一执行者的细账端口经 `recordDocumentChange` 交给插件的 `createDocument` / `writeDocument`
+（[`fileToolActionLedger`](../../tools/workspace/shared/fileToolActionLedger.ts)），项目由分发口按这次请求绑定。
+插件在新建或提交版本的事务里登记，`afterRef` 用自己的版本身份，[文档历史](../document-history/README.md)据此说出每一版是谁改的；
+编译失败只存草稿等没有产生版本的写入不登记，仍由粗账记下这次调用。Slides 已接入。
+
 ## 查询
 
 Agent 通过 [Shell 内建命令](../../app-hosts/linnya/application/core-cli/README.md) 查询；对话界面经
@@ -102,6 +107,9 @@ Agent 通过 [Shell 内建命令](../../app-hosts/linnya/application/core-cli/RE
 
 `summarizeProjectDocuments(projectId, documentIds?)` 给项目概览用：每份有账的文档一项，最早一条若是新建则给出新建者，
 另给最近一条。插件、对话身份与按运行查询一样，只在改动发生在当前项目时可见。
+
+`readVersionActors(documentId, versionRefs)` 给文档历史用：每个版本引用一项，同一版本有多条时先取细账、再取最后一条；
+没有记录的版本不在结果里。插件、对话身份的可见规则同上。
 
 ## 保留与删除
 
