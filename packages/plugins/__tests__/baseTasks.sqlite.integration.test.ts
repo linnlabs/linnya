@@ -1016,7 +1016,7 @@ it('hands the claimant readable inputs and outputs: documents with titles and wo
     name: '依据',
     type: 'relation',
     // 依据不限目标：同一格里既有章纲文档又有人物卡记录，回执两类都要展开。
-    targetDocuments: true,
+    anyTarget: true,
   });
   assert(created.ok, JSON.stringify(created));
   const inputs = created.result.columnId;

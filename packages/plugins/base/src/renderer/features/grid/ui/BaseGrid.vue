@@ -769,8 +769,8 @@ async function submitInternalAddPopover(payload: BaseGridNewColumnSubmitPayload)
       name: payload.name,
       type: payload.type,
       ...(payload.options ? { options: payload.options } : {}),
-      ...(payload.targetTableId === 'project:documents'
-        ? { targetDocuments: true }
+      ...(payload.targetTableId === 'project:any'
+        ? { anyTarget: true }
         : payload.targetTableId
           ? { targetTableId: payload.targetTableId }
           : {}),

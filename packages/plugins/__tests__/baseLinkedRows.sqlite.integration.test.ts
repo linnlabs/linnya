@@ -18,7 +18,7 @@ it('appends linked targets atomically and keeps same-project document choices di
   function field(
     table: string,
     name: string,
-    spec: { type: 'relation' | 'text'; targetTableId?: string; targetDocuments?: true }
+    spec: { type: 'relation' | 'text'; targetTableId?: string; anyTarget?: true }
   ) {
     const r = changeColumn(p.db, p.projectId, {
       kind: 'create',
@@ -33,7 +33,7 @@ it('appends linked targets atomically and keeps same-project document choices di
   }
   const title = field(p.otherId, '资料标题', { type: 'text' });
   const link = field(p.tableId, '关联资料', { type: 'relation', targetTableId: p.otherId });
-  const docs = field(p.tableId, '项目文档', { type: 'relation', targetDocuments: true });
+  const docs = field(p.tableId, '项目文档', { type: 'relation', anyTarget: true });
   const source = records.write({
     kind: 'create',
     containerId: p.tableId,

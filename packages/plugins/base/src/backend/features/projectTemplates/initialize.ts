@@ -58,7 +58,7 @@ export function initializeTemplate(
             type: f.type,
             options: f.options,
             ...(f.anyTarget
-              ? { targetDocuments: true as const }
+              ? { anyTarget: true as const }
               : { targetTableId: f.target ? tables.get(f.target) : undefined }),
             allowSimilar: true,
           });

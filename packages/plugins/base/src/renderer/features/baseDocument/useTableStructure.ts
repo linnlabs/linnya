@@ -71,7 +71,7 @@ export function useTableStructure(
       if (active)
         tables.value = [
           ...list,
-          { id: 'project:documents', name: translate('base.document.projectDocuments') },
+          { id: 'project:any', name: translate('base.document.anyProjectTarget') },
         ];
     } catch (e) {
       if (active) error.value = errorToString(e);
@@ -125,8 +125,8 @@ export function useTableStructure(
         layout &&
         source.columnOperations?.apply({
           ...spec,
-          ...(spec.targetTableId === 'project:documents'
-            ? { targetTableId: undefined, targetDocuments: true }
+          ...(spec.targetTableId === 'project:any'
+            ? { targetTableId: undefined, anyTarget: true }
             : {}),
           ...(activePlacement ? { placement: activePlacement } : {}),
           containerId,

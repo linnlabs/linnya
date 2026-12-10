@@ -51,7 +51,7 @@ const version = { expectedLayoutRevision: revision };
 export const createSpec = z.strictObject({
   tagId: id.optional(),
   targetTableId: id.optional(),
-  targetDocuments: z.literal(true).optional(),
+  anyTarget: z.literal(true).optional(),
   viewId: id.nullable().default(null),
   placement: z.strictObject({ anchorColumnId: id, side: z.enum(['left', 'right']) }).optional(),
   type,

@@ -41,8 +41,8 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
       readonly tagId?: string;
       /** 关系列按目标表的标签核验引用。 */
       readonly targetTableId?: string;
-      /** 普通文档按当前项目检索，不要求具备特定表的记录标签。 */
-      readonly targetDocuments?: true;
+      /** 不限目标：同一格可关联本项目的文档和任意表的记录（例如任务依据：章纲文档加人物卡记录），不要求目标带特定表的记录标签。 */
+      readonly anyTarget?: true;
       readonly viewId: string | null;
       readonly placement?: BaseColumnPlacement;
       readonly type: BaseColumnTypeId;

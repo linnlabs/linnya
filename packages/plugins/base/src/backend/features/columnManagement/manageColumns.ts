@@ -136,15 +136,15 @@ function mutate(
     const tagId = tableTag(db, layout, request.tagId, 'new-column');
     let targetTagId: string | undefined;
     if (request.type === 'relation') {
-      if (!request.targetTableId && !request.targetDocuments)
-        throw new ColumnFailure('invalid_definition', '请选择要关联的表或项目文档。');
+      if (!request.targetTableId && !request.anyTarget)
+        throw new ColumnFailure('invalid_definition', '请选择要关联的表，或选不限目标（项目里的文档和记录）。');
       if (request.targetTableId) {
-        if (request.targetDocuments)
-          throw new ColumnFailure('invalid_definition', '请选择项目文档或一张目标表。');
+        if (request.anyTarget)
+          throw new ColumnFailure('invalid_definition', '不限目标和指定目标表只能选一个。');
         requireBaseProject(db, request.targetTableId, projectId);
         targetTagId = tableTag(db, documentLayout(readStoredContent(db, request.targetTableId)));
       }
-    } else if (request.targetTableId || request.targetDocuments) {
+    } else if (request.targetTableId || request.anyTarget) {
       throw new ColumnFailure('invalid_definition', '只有关系列可以指定目标表。');
     }
     if (
