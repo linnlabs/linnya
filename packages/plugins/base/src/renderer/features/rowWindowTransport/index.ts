@@ -156,7 +156,19 @@ export function createBaseRendererRowSource(
     },
     operations: {
       async moveBoardCard(request) {
-        return rowEditSchema.parse(await invoke({ op: 'moveBoardCard', request }));
+        const message = { op: 'moveBoardCard', request };
+        const revocation = claimRevocation?.(request);
+        if (!revocation) return rowEditSchema.parse(await invoke(message));
+        // 拖到别的泳道结束领取：与改状态格同一授权方式，改值、结束领取、落位在后端一个事务里完成。
+        const { projectId, ...claimEnd } = revocation;
+        const reply = await invokeRendererPluginClaimRevocation<unknown>(
+          basePluginMeta.id,
+          rowInvoke,
+          { projectId, id: request.rowId, expectedRevision: request.expectedVersion, ...claimEnd },
+          { ...message, claimEnd }
+        );
+        if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
+        return rowEditSchema.parse(reply.data);
       },
       async addRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'addRow', request }));

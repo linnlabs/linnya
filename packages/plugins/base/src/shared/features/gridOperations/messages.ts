@@ -1,3 +1,4 @@
+import { claimEndOptions } from '../tasks/messages';
 import { JsonValueSchema } from '@app/schemas';
 import { z } from 'zod';
 import { viewChangeSchema, visibleColumnSchema, viewSettingsSchema } from '../baseDocument/layout';
@@ -18,6 +19,7 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('moveBoardCard'),
     request: container.extend({ ...cell.shape, afterRowId: id.nullable() }),
+    claimEnd: claimEndOptions.optional(),
   }),
   z.strictObject({
     op: z.literal('saveViewSettings'),

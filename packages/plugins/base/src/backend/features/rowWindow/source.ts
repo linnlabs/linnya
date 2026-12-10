@@ -3,8 +3,7 @@ import { calendarGroups, calendarCondition, withinDateGroup } from '../recordQue
 import { firstDueTime } from '../../../shared/features/rowWindow/filter';
 import { readAt } from './readAt';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
-import { saveReview } from '../tasks/reviews';
-import { statusEditProblem } from '../tasks/statusEdit';
+import { endClaimByStatusEdit, statusEditProblem } from '../tasks/statusEdit';
 import { gridTaskProjection } from '../tasks/gridProjection';
 import { relationTitles } from './relationTitles';
 import { canGroup } from '../recordQuery/viewConditions';
@@ -307,25 +306,22 @@ export function createRecordWindowSource(
         cells: { [columnId]: { value: parsed.value } },
       };
       const result = problem
-        ? createWorkspaceWriteTransaction(db, () => {
-            const revoked = records.revokeClaim(event, { ...change, ...claimEnd });
-            if (revoked.kind === 'written') {
-              const label = col.options?.find(option => option.id === parsed.value)?.name;
-              const reason = label
-                ? `用户将状态改为「${label}」，领取结束。`
-                : '用户清空状态，领取结束。';
-              saveReview(
-                db,
+        ? createWorkspaceWriteTransaction(db, () =>
+            endClaimByStatusEdit(
+              db,
+              records,
+              event,
+              {
                 containerId,
                 rowId,
-                revoked.receipt.revision,
-                'reclaim',
-                reason,
-                crypto.randomUUID()
-              );
-            }
-            return revoked;
-          })()
+                expectedRevision: expectedVersion,
+                columnId,
+                value: parsed.value,
+                label: col.options?.find(option => option.id === parsed.value)?.name,
+              },
+              claimEnd
+            )
+          )()
         : records.write({ kind: 'set', ...change });
       if (result.kind === 'written') {
         const version = result.receipt.revision;

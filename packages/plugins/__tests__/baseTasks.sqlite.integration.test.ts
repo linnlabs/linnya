@@ -8,6 +8,7 @@ import type { SemanticRecordValue } from '@plugin/backend/semanticRecords';
 import { createBackendPluginRendererEvent } from 'src/plugin-sdk/backend/pluginIpcRuntime';
 import { createHostSemanticLayer } from 'src/app-hosts/linnya/application/semantic-schema';
 import { claimEndNotice } from '../base/src/shared/features/tasks/claimEndNotice';
+import { moveBoardCard } from '../base/src/backend/features/gridOperations/moveBoardCard';
 import { dispatchRecordClaimRevocation } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
 import { latestPageReviews } from '../base/src/backend/features/tasks/reviews';
 import { withActionActor } from 'src/domains/action-ledger';
@@ -846,6 +847,30 @@ it('keeps ownership and status together when a person reclaims or edits a task',
   expect(await p.cli(['task', 'cancel', p.table, dropped, '4', 'agent-cancel'])).toMatchObject({
     code: 'user_interface_required',
   });
+  // 看板把进行中的卡片拖到待审核：改值、结束领取、通知与落位一次提交；没有授权的拖动整卡回滚。
+  const dragged = p.seed({ [p.roles.status]: p.todo });
+  expect(await p.cli(['task', 'claim', p.table, dragged, '1', 'take-dragged'])).toMatchObject({
+    ok: true,
+    result: { version: 3 },
+  });
+  const lane = { containerId: p.table, rowId: dragged, columnId: p.roles.status, expectedVersion: 3, value: p.review, afterRowId: null };
+  const runtime = () => p.rowsFor(p.db, p.projectId, true, p.event);
+  expect(moveBoardCard(p.db, runtime(), lane)).toMatchObject({ ok: false });
+  expect(p.records.read(dragged)).toMatchObject({ revision: 3, claimedByConversationId: 'editor' });
+  const dragEnd = { notice: claimEndNotice(dragged, { kind: 'status', label: '校稿' }), stopActiveRun: true };
+  expect(
+    await click(dragged, 3, () => moveBoardCard(p.db, runtime(), lane, { event: p.event, claimEnd: dragEnd }), dragEnd)
+  ).toMatchObject({ ok: true });
+  expect(p.records.read(dragged)).toMatchObject({
+    claimedByConversationId: null,
+    values: { [p.roles.status]: p.review },
+  });
+  expect(latestPageReviews(p.db, p.table, [dragged]).get(dragged)?.note).toBe('用户将状态改为「校稿」，领取结束。');
+  expect(
+    p.db
+      .prepare('SELECT notice FROM conversation_claim_revocation_notices WHERE record_id = ?')
+      .all(dragged)
+  ).toEqual([{ notice: dragEnd.notice }]);
   const manual = p.seed({ [p.roles.status]: p.doing });
   expect(p.ui({ ...request, rowId: manual, revision: 1, key: 'manual' })).toMatchObject({
     ok: true,
