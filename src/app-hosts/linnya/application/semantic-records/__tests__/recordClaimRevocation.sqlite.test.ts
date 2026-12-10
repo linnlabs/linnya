@@ -50,7 +50,7 @@ it('实际插件 handler 在自己的事务中收回领取，外层回滚撤掉�
   setPluginRuntimeStateForTests({ enabledPluginIds: [pluginId] });
   cleanup.push(clearPluginRuntimeStateForTests, () => clearBackendPluginIpcHandlersForPlugin(pluginId));
   const registry = createBackendRendererRequestRegistry();
-  registerPluginInvokeRequest(registry, () => db);
+  registerPluginInvokeRequest(registry, () => db, async () => {});
   const plugin = adaptDocumentTypeBackendDatabase(db);
   plugin.prepare('CREATE TABLE review_receipts(id TEXT PRIMARY KEY)').run();
   registerBackendPluginIpcHandler(pluginId, channel, (event, abort) => plugin.transaction(() => {

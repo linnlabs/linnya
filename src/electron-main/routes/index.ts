@@ -132,6 +132,7 @@ import {
 import { AgentRunnerService } from '../../app-hosts/linnya/adapters/flow/flow.agent-runner.service';
 import { FlowOrchestrator } from '../../app-hosts/linnya/adapters/flow/flow.orchestrator';
 import { PendingUserInputRegistry } from 'src/app-hosts/linnya/adapters/flow/pending-user-inputs/pendingUserInputRegistry';
+import type { CancelClaimRevocationRun } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
 import {
   createForegroundAgentRunActivity,
   type ForegroundAgentRunActivityPort,
@@ -276,6 +277,7 @@ export interface RouteDependencies {
     register(tasks: ScheduledTasks, lifecycle: ScheduledTaskSchedulerLifecycle): void;
   };
   readonly projectDeletionRegistration: { register(deletion: ProjectDeletionUseCasePort): void };
+  readonly registerClaimRevocationCancel: (cancel: CancelClaimRevocationRun) => void;
   readonly agentToolEnvironment?: AgentToolEnvironment;
   readonly commandApprovalControl: CommandApprovalControlEndpointPort;
   readonly externalCommandApproval: ExternalCommandApprovalPort;
@@ -880,6 +882,9 @@ export async function configureRoutes(
       pendingUserInputs
     );
     flowOrchestrator = initializedFlowOrchestrator;
+    dependencies.registerClaimRevocationCancel(async (runId, conversationId) => {
+      await initializedFlowOrchestrator.cancelRun(runId, conversationId, 'record_claim_revoked');
+    });
     agentRunActivity = createForegroundAgentRunActivity({
       supervisor: agentRuntime.supervisor,
       flow: initializedFlowOrchestrator,

@@ -1,4 +1,4 @@
-import { parseUserFacingMessage } from '@app/schemas';
+import { parseUserFacingMessage, type RecordClaimRevocationTargets } from '@app/schemas';
 import { isObjectLike } from '@linnya/foundation';
 /**
  * @file pluginIpcClient.ts
@@ -50,9 +50,9 @@ export function invokeRendererPluginGeneration(pluginId: string, channel: string
 }
 
 export function invokeRendererPluginClaimRevocation<T>(pluginId: string, channel: string,
-  target: import('@app/schemas').RecordClaimRevocationTarget, payload: unknown): Promise<RendererPluginIpcResult<T>>;
+  target: RecordClaimRevocationTargets, payload: unknown): Promise<RendererPluginIpcResult<T>>;
 export function invokeRendererPluginClaimRevocation(pluginId: string, channel: string,
-  target: import('@app/schemas').RecordClaimRevocationTarget, payload: unknown): Promise<RendererPluginIpcResult<unknown>> {
+  target: RecordClaimRevocationTargets, payload: unknown): Promise<RendererPluginIpcResult<unknown>> {
   return invokeWithResult(() => window.electronAPI.invokePluginClaimRevocation(pluginId, channel, target, payload), pluginId, channel);
 }
 

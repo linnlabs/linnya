@@ -81,7 +81,7 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
   registerProjectOverviewRequests(input.runtimeOwner, input.registry);
 
   registerRegisteredBackendPluginIpcHandlers(input.runtimeOwner);
-  registerPluginInvokeRequest(input.registry, () => database.getDb());
+  registerPluginInvokeRequest(input.registry, () => database.getDb(), input.runtimeOwner.getClaimRevocationCancel());
   await registerPluginsHandlers({
     runtimeOwner: input.runtimeOwner,
     ipc,

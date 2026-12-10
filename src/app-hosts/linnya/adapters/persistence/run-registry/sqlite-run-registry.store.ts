@@ -324,6 +324,15 @@ export class SQLiteRunRegistryStore implements RunRegistryStore {
     return row ? mapRowToRunRecord(row) : null;
   }
 
+  readExecutingForegroundRootId(conversationId: string): RunRecord['runId'] | null {
+    const rows = this.db.prepare<[string], { id: string }>(`SELECT id FROM runs
+      WHERE conversation_id = ? AND parent_run_id IS NULL
+        AND status IN ('pending', 'running', 'awaiting_user')
+        AND json_extract(metadata_json, '$.lane') = 'foreground'`).all(conversationId);
+    if (rows.length > 1) throw new Error(`Conversation ${conversationId} has multiple active foreground runs`);
+    return rows[0] ? RunIdSchema.parse(rows[0].id) : null;
+  }
+
   async list(filter: ListRunsFilter = {}): Promise<{ runs: RunRecord[]; nextCursor?: string }> {
     const predicates: string[] = [];
     const parameters: Array<string | number> = [];

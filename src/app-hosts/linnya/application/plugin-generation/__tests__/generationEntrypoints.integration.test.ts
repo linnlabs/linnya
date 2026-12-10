@@ -33,7 +33,7 @@ it('同一后端从已准入的界面、普通 IPC 和命令进入，只有界�
     setPluginRuntimeStateForTests({ enabledPluginIds: [pluginId] });
     registerBackendPluginIpcHandler(pluginId, channel, generate);
     const registry = createBackendRendererRequestRegistry();
-    registerPluginInvokeRequest(registry, () => db);
+    registerPluginInvokeRequest(registry, () => db, async () => {});
     const args = [{ pluginId, channel, payload: {} }];
     const context = { rendererSessionId: 'fixture-window', signal: new AbortController().signal };
     expect(await registry.invoke('plugin:invoke', args, context)).toBe('user_interface_required');
