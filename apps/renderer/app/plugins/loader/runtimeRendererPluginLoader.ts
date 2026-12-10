@@ -14,6 +14,7 @@ import {
   hasRendererPlugin,
   listActiveRendererPluginIds,
   registerRendererPlugin,
+  setRendererPluginEntriesSyncPending,
   unregisterRendererPluginContribution,
 } from '../registry';
 import { isRecord } from '@linnya/foundation';
@@ -206,6 +207,7 @@ export interface RuntimeRendererPluginLoaderDiagnostics {
 
 let rendererPluginLoaderRunId = 0;
 let rendererPluginSyncTail: Promise<void> = Promise.resolve();
+let pendingRendererPluginSyncCount = 0;
 let latestRendererPluginLoaderDiagnostics: RuntimeRendererPluginLoaderDiagnostics = {
   runId: 0,
   status: 'idle',
@@ -884,7 +886,16 @@ async function syncRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOp
  * 前一次失败只反馈给对应调用方，不会阻断后续同步。
  */
 export function loadRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOptions = {}): Promise<void> {
-  const sync = rendererPluginSyncTail.then(() => syncRuntimeRendererPlugins(options));
+  // 排队时就同步置“同步中”：调用方刚刷新完启用态，新启用的插件在这一轮跑完前属于加载中，
+  // 不能被文件树判成加载失败；最后一轮结束（成功或失败）才解除。
+  pendingRendererPluginSyncCount += 1;
+  setRendererPluginEntriesSyncPending(true);
+  const sync = rendererPluginSyncTail
+    .then(() => syncRuntimeRendererPlugins(options))
+    .finally(() => {
+      pendingRendererPluginSyncCount -= 1;
+      if (pendingRendererPluginSyncCount === 0) setRendererPluginEntriesSyncPending(false);
+    });
   rendererPluginSyncTail = sync.catch(() => undefined);
   return sync;
 }

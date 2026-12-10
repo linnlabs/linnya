@@ -103,6 +103,7 @@ export function useSidebarFileTreeOpen(options: UseWorkspaceSidebarFileOpenOptio
     getDocumentTypeUnavailableMessage(availability, {
       disabled: ({ documentType, pluginName }) => options.workspaceMessage('workspace.sidebar.node.unavailable.disabled', { documentType, pluginName }),
       missing: ({ documentType, pluginName }) => options.workspaceMessage('workspace.sidebar.node.unavailable.missing', { documentType, pluginName }),
+      loading: ({ documentType, pluginName }) => options.workspaceMessage('workspace.sidebar.node.unavailable.loading', { documentType, pluginName }),
       loadFailed: ({ documentType, pluginName }) => options.workspaceMessage('workspace.sidebar.node.unavailable.loadFailed', { documentType, pluginName }),
       unknown: ({ nodeType }) => options.workspaceMessage('workspace.sidebar.node.unavailable.unknown', { nodeType }),
       fallback: () => options.workspaceMessage('workspace.sidebar.node.unavailable.fallback'),

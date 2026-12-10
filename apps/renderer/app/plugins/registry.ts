@@ -52,6 +52,15 @@ export type DocumentNodeTypeAvailability =
       extension?: string;
     }
   | {
+      // 插件已启用、入口同步还没结束：正常的过渡态，不是错误，界面不显示错误图标。
+      state: 'loading';
+      nodeType: string;
+      pluginId: PluginId;
+      pluginName: string;
+      label: string;
+      extension?: string;
+    }
+  | {
       state: 'load-failed';
       nodeType: string;
       pluginId: PluginId;
@@ -140,6 +149,13 @@ const documentRuntimeLoaders = new Map<string, DocumentRuntimeLoaderRegistration
 const conversationAgentChoices = new Map<string, ConversationAgentChoiceRegistration>();
 const activeRendererPlugins = new Set<PluginId>();
 const rendererPluginRegistryRevision = ref(0);
+/**
+ * 运行时插件入口同步是否还没结束（有排队或进行中的一轮，或启动后还一轮都没跑完）。
+ * 启动时后端启用态先到、loader 后跑，这段时间“已启用但未注册”是正常的加载中；
+ * 只有同步结束后仍未注册才算加载失败。初值为 true 就是为了覆盖首轮之前这段。
+ * 由 loader 写入（loader → registry 是允许的依赖方向），文件树等 computed 读取时自动跟踪。
+ */
+const rendererPluginEntriesSyncPending = ref(true);
 const loadFailedDocumentTypeDiagnosticsLastLoggedAt = new Map<string, number>();
 
 declare global {
@@ -163,6 +179,16 @@ function readRendererPluginActiveState(pluginId: PluginId): boolean {
 
 export function useRendererPluginRegistryRevision(): Readonly<Ref<number>> {
   return rendererPluginRegistryRevision;
+}
+
+/** 只由 runtime renderer loader 调用：同步排队时置 true，全部同步结束（成功或失败）后置 false。 */
+export function setRendererPluginEntriesSyncPending(pending: boolean): void {
+  rendererPluginEntriesSyncPending.value = pending;
+}
+
+/** 在 computed 里读取会自动跟踪；Vue 组件经 composables 的 useRendererPluginEntriesSyncPending 使用。 */
+export function readRendererPluginEntriesSyncPending(): boolean {
+  return rendererPluginEntriesSyncPending.value;
 }
 
 function unregisterToolCardsForPlugin(pluginId: PluginId): void {
@@ -669,6 +695,16 @@ export function resolveDocumentTypeByNodeType(
   }
 
   if (owned.pluginState.state === 'enabled') {
+    if (rendererPluginEntriesSyncPending.value) {
+      return {
+        state: 'loading',
+        nodeType,
+        pluginId: owned.pluginState.meta.id,
+        pluginName: owned.pluginState.meta.name,
+        label: owned.ownedFileType.label,
+        extension: owned.ownedFileType.extension,
+      };
+    }
     logEnabledPluginDocumentTypeLoadFailed({
       nodeType,
       pluginState: owned.pluginState,
@@ -814,5 +850,7 @@ export function clearRendererPluginRegistryForTest(): void {
   conversationAgentChoices.clear();
   activeRendererPlugins.clear();
   clearRegisteredDocumentTypesForTest();
+  // 清空后回到启动时的样子：还没有任何一轮入口同步结束。
+  rendererPluginEntriesSyncPending.value = true;
   bumpRendererPluginRegistryRevision();
 }

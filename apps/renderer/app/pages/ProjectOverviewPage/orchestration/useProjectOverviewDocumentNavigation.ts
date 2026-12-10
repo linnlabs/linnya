@@ -22,6 +22,7 @@ export function useProjectOverviewDocumentNavigation() {
       notifications.show(getDocumentTypeUnavailableMessage(availability, {
         disabled: params => workspaceMessage('workspace.sidebar.node.unavailable.disabled', params),
         missing: params => workspaceMessage('workspace.sidebar.node.unavailable.missing', params),
+        loading: params => workspaceMessage('workspace.sidebar.node.unavailable.loading', params),
         loadFailed: params => workspaceMessage('workspace.sidebar.node.unavailable.loadFailed', params),
         unknown: params => workspaceMessage('workspace.sidebar.node.unavailable.unknown', params),
         fallback: () => workspaceMessage('workspace.sidebar.node.unavailable.fallback'),

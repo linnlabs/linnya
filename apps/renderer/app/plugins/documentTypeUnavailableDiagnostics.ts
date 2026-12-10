@@ -61,7 +61,9 @@ export function logUnavailableDocumentTypeDiagnostics(
     ? loader.sync?.failures.find((failure) => failure.entry.pluginId === pluginId) ?? null
     : null;
 
-  console.error(`[${options.source}] document-type-unavailable-diagnostics`, {
+  // 加载中是正常过渡态（用户在插件入口同步结束前点了文件），留诊断但不算错误。
+  const log = options.availability.state === 'loading' ? console.info : console.error;
+  log(`[${options.source}] document-type-unavailable-diagnostics`, {
     documentId: options.documentId,
     nodeType: options.nodeType,
     node: options.node ?? null,

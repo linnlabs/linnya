@@ -20,6 +20,7 @@ import {
   requireActiveConversationSubrunWorker,
   resolveDocumentTypeByActiveType,
   resolveDocumentTypeByNodeType,
+  setRendererPluginEntriesSyncPending,
 } from './registry';
 import {
   clearConversationReferenceKindsForTest,
@@ -42,6 +43,7 @@ const OPTIONAL_AGENT_ID = ConversationSelectedAgentIdSchema.parse('registry_opti
 const unavailableMessage: DocumentTypeUnavailableMessageResolver = {
   disabled: ({ pluginName }) => `当前插件已停用：${pluginName}`,
   missing: ({ pluginName }) => `安装后可打开：${pluginName}`,
+  loading: ({ pluginName }) => `插件还在加载：${pluginName}`,
   loadFailed: ({ pluginName }) => `前端入口加载失败：${pluginName}`,
   unknown: ({ nodeType }) => `未知文档类型：${nodeType}`,
   fallback: () => '文档类型不可用',
@@ -449,7 +451,10 @@ describe('renderer plugin registry enabled filtering', () => {
     expect(buildDocumentTypeUnavailableMessage(missing, unavailableMessage)).toContain('安装后可打开');
   });
 
-  it('已启用插件声明 ownedFileTypes 但 renderer contribution 未注册时暴露加载失败状态', () => {
+  it('已启用插件声明 ownedFileTypes 但入口同步结束后仍未注册时暴露加载失败状态', () => {
+    // 同步进行中的“加载中”由 loader 测试覆盖；这里只看同步已结束的口径。
+    setRendererPluginEntriesSyncPending(false);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const availability = resolveDocumentTypeByNodeType('registry-test-unloaded-enabled-map', new Set([
       'registry-test-unloaded-enabled-plugin',
     ]), [
@@ -481,6 +486,7 @@ describe('renderer plugin registry enabled filtering', () => {
     });
     expect(buildDocumentTypeUnavailableMessage(availability, unavailableMessage)).toContain('前端入口加载失败');
     expect(buildDocumentTypeUnavailableMessage(availability, unavailableMessage)).not.toContain('安装后可打开');
+    error.mockRestore();
   });
 
   it('renderer contribution 注册中途失败时不留下半注册的文档类型和工具卡', () => {

@@ -7,6 +7,8 @@ const message = {
     `${documentType}/${pluginName}/disabled`,
   missing: ({ documentType, pluginName }: { documentType: string; pluginName: string }) =>
     `${documentType}/${pluginName}/missing`,
+  loading: ({ documentType, pluginName }: { documentType: string; pluginName: string }) =>
+    `${documentType}/${pluginName}/loading`,
   loadFailed: ({ documentType, pluginName }: { documentType: string; pluginName: string }) =>
     `${documentType}/${pluginName}/loadFailed`,
   unknown: ({ nodeType }: { nodeType: string }) => `${nodeType}/unknown`,

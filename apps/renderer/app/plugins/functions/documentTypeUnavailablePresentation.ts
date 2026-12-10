@@ -4,6 +4,7 @@ import type { DocumentTypeContribution } from '../types';
 export interface DocumentTypeUnavailableMessageResolver {
   readonly disabled: (params: { documentType: string; pluginName: string }) => string;
   readonly missing: (params: { documentType: string; pluginName: string }) => string;
+  readonly loading: (params: { documentType: string; pluginName: string }) => string;
   readonly loadFailed: (params: { documentType: string; pluginName: string }) => string;
   readonly unknown: (params: { nodeType: string }) => string;
   readonly fallback: () => string;
@@ -40,6 +41,12 @@ export function buildDocumentTypeUnavailableMessage(
   }
   if (availability.state === 'missing') {
     return message.missing({
+      documentType: resolveUnavailableDocumentTypeLabel(availability, resolveDocumentTypeLabel),
+      pluginName: availability.pluginName,
+    });
+  }
+  if (availability.state === 'loading') {
+    return message.loading({
       documentType: resolveUnavailableDocumentTypeLabel(availability, resolveDocumentTypeLabel),
       pluginName: availability.pluginName,
     });
