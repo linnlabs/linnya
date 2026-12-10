@@ -21,6 +21,7 @@ import {
   RunIdSchema,
   ToolCallIdSchema,
 } from '@linnlabs/linnkit/contracts';
+import { createClaimRevocationInput } from '../../../../flow/pending-user-inputs/claimRevocationInputs';
 import { toolObservationTruncationFixture } from './toolObservationTruncationFixture';
 
 export interface UiProjectionFixture {
@@ -615,6 +616,13 @@ const unroutedUiProjectionFixtures = [
         }
       ),
     ],
+  },
+  {
+    name: 'interface notice after claim revocation',
+    runId: 'run_claim_revocation',
+    events: [createClaimRevocationInput(conversationId, 'turn_claim_revocation', {
+      id: 'evt_claim_revocation_notice', notice: '任务「第04章」的领取已结束。',
+    })],
   },
 ] satisfies readonly UnroutedUiProjectionFixture[];
 

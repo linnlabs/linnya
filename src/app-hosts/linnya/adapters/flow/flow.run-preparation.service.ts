@@ -1,3 +1,4 @@
+import { isClaimRevocationNotice } from '@app/schemas';
 import type {
   ConversationNextRequest,
   RuntimeEvent,
@@ -31,7 +32,7 @@ function selectHistoryBeforeReplacement(
 
   const targetIndex = history.findIndex(event => event.id === targetId);
   const target = targetIndex >= 0 ? history[targetIndex] : undefined;
-  if (!target || target.type !== 'user_input') {
+  if (!target || target.type !== 'user_input' || isClaimRevocationNotice(target.metadata)) {
     throw new Error(
       `[FlowRunPreparationService] replacement target ${targetId} is not a user_input fact`
     );

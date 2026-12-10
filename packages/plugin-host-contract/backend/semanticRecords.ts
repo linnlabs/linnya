@@ -1,6 +1,7 @@
 import type { SemanticCreator, SemanticRecordNotification } from '@app/schemas/semantic-field-values';
 export type { SemanticRecordNotification } from '@app/schemas/semantic-field-values';
 import type { ScheduledTaskSchedule } from '@app/schemas/scheduled-tasks';
+import type { RecordClaimRevocationOptions } from '@app/schemas';
 
 /** 两种对象可以同 ID，关系和版本断言都必须保留种类。 */
 export interface SemanticRecordObjectRef {
@@ -102,7 +103,7 @@ export interface SemanticRecordCellWrite {
 }
 
 type CellWrites = Readonly<Record<string, SemanticRecordCellWrite>>;
-export interface SemanticRecordClaimRevocation {
+export interface SemanticRecordClaimRevocation extends Readonly<RecordClaimRevocationOptions> {
   readonly id: string;
   readonly expectedRevision: number;
   readonly cells: CellWrites;

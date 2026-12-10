@@ -18,6 +18,6 @@ export declare function invokeRendererPluginIpc<T>(
 /** 从生成或重试按钮调用。Host 自己确认插件后端提交的项目与项数，返回原 handler 的结果。 */
 export declare function invokeRendererPluginGeneration<T>(pluginId: string, channel: string, payload: unknown): Promise<RendererPluginIpcResult<T>>;
 
-/** 在用户实际点击或按键时调用；本次后端事件只能收回指定项目、行和版本的领取。 */
+/** 在用户实际点击或按键时调用；一次可授权一行或一批行，每行的通知和停答选项随行授权。 */
 export declare function invokeRendererPluginClaimRevocation<T>(pluginId: string, channel: string,
-  target: import('@app/schemas').RecordClaimRevocationTarget, payload: unknown): Promise<RendererPluginIpcResult<T>>;
+  target: import('@app/schemas').RecordClaimRevocationTargets, payload: unknown): Promise<RendererPluginIpcResult<T>>;

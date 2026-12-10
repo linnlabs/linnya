@@ -382,6 +382,7 @@ export function readTurnIndex(
       WHERE conversation_id = ?
         AND ${VISIBLE_ROW_SQL}
         AND message_type = 'user_input'
+        AND json_extract(payload_json, '$.input_source') IS NULL
       ORDER BY sort_seq ASC
     `)
     .all(conversationId);

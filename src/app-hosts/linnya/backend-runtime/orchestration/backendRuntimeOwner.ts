@@ -62,6 +62,7 @@ import {
 import type { DatabaseStartupProgressPort } from '../../../../electron-main/services/database/databaseStartupProgress';
 import type { PluginRemoteWork } from '../../../../features/plugins/install/orchestration/createPluginRemoteWork';
 import type { ProjectDeletionUseCasePort } from '../../application/project-deletion';
+import type { CancelClaimRevocationRun } from '../../application/semantic-records/orchestration/recordClaimRevocationEvent';
 import type {
   ForegroundAgentRunActivityPort,
   ForegroundAgentRunPauseSettlement,
@@ -129,6 +130,7 @@ export class BackendRuntimeOwner {
   private sandboxAppOwnerEnded = false;
   private agentRunActivity: ForegroundAgentRunActivityPort | null = null;
   private projectDeletion: ProjectDeletionUseCasePort | null = null;
+  private claimRevocationCancel: CancelClaimRevocationRun | null = null;
   private pluginRemoteWork: PluginRemoteWork | null = null;
   private shutdownSettlement: Promise<void> | null = null;
 
@@ -312,6 +314,7 @@ export class BackendRuntimeOwner {
     // 收口开始后不再对外报告或暂停 Agent run；Flow 与数据库即将随路由一起释放。
     this.agentRunActivity = null;
     this.projectDeletion = null;
+    this.claimRevocationCancel = null;
 
     const stopStage = async (name: string, stop: () => Promise<void>): Promise<boolean> => {
       try {
@@ -518,6 +521,15 @@ export class BackendRuntimeOwner {
   getProjectDeletion(): ProjectDeletionUseCasePort {
     if (!this.projectDeletion) throw new Error('Project deletion lifecycle is not initialized');
     return this.projectDeletion;
+  }
+
+  registerClaimRevocationCancel(cancel: CancelClaimRevocationRun): void {
+    this.claimRevocationCancel = cancel;
+  }
+
+  getClaimRevocationCancel(): CancelClaimRevocationRun {
+    if (!this.claimRevocationCancel) throw new Error('Claim revocation cancellation is not initialized');
+    return this.claimRevocationCancel;
   }
 
   registerSandboxOwnerLifecycle(lifecycle: SandboxAppOwnerLifecyclePort): void {

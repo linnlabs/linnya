@@ -26,12 +26,16 @@ import { createSqliteRecordCollection } from './createSqliteRecordCollection';
 import { createRecordBatchWriter } from './recordBatchWriter';
 import { canReadContainer } from './recordPositions';
 
+type OnClaimRevoked = (conversationId: string, receipt: { id: string; revision: number }) => void;
+
 export function createSqliteRecordPort(
   db: Database.Database,
   project: string,
   layer: SqliteSemanticLayer,
   access: RecordContainerAccess & { tagIds(containerId: string): readonly string[] }
-): Omit<SemanticRecordPort, 'revokeClaim'> & { revokeClaim(change: SemanticRecordClaimRevocation): SemanticRecordWriteResult } {
+): Omit<SemanticRecordPort, 'revokeClaim'> & {
+  revokeClaim(change: SemanticRecordClaimRevocation, onWritten?: OnClaimRevoked): SemanticRecordWriteResult;
+} {
   const activity = createRecordActivity(db);
   const rows = createSqliteRecordCollection(db, project, access);
   const lookup = db.prepare<
@@ -128,7 +132,7 @@ export function createSqliteRecordPort(
     if (!row || !active(row.containerId) || (change.kind === 'claim' && row.revision === change.expectedRevision)) return null;
     return { kind: 'claim_revoked', id: change.id, currentRevision: row.revision } as const;
   }
-  function apply(change: SemanticRecordChange, revoke = false): SemanticRecordWriteResult {
+  function apply(change: SemanticRecordChange, revocation?: { onWritten?: OnClaimRevoked }): SemanticRecordWriteResult {
     if (change.kind === 'create' || change.kind === 'move') {
       if (!change.positionKey) return { kind: 'invalid_position' };
     }
@@ -156,7 +160,6 @@ export function createSqliteRecordPort(
     const inTrash = row.deleted_at !== null;
     if (inTrash && (change.kind === 'set' || change.kind === 'move'))
       return { kind: 'record_unavailable', id };
-    if (revoke && !row.claimedByConversationId) return { kind: 'not_claimed', id, currentRevision: row.revision };
     // 写批已持锁；后续业务拒绝会随保存点一起撤销本次续时。释放本身会清空活动列。
     const at = Date.now();
     if (change.kind !== 'release' && change.kind !== 'trash' &&
@@ -166,7 +169,14 @@ export function createSqliteRecordPort(
       const {revision} = layer.setRecordClaim({ref,projectId:project,expectedRevision:row.revision},change.kind === 'claim');
       return {kind:'written',receipt:{id,revision}};
     }
-    if (change.kind === 'set') return cells(change, revoke);
+    if (change.kind === 'set') {
+      if (!revocation) return cells(change);
+      const owner = row.claimedByConversationId;
+      if (!owner) return { kind: 'not_claimed', id, currentRevision: row.revision };
+      const result = cells(change, true);
+      if (result.kind === 'written') revocation.onWritten?.(owner, result.receipt);
+      return result;
+    }
     if (change.kind === 'move') {
       const receipt = rows.move(id,row.revision,change.positionKey);
       if (change.positionKey !== row.positionKey) layer.recordLifecycleAction(project,id,'move',row.revision,row.revision);
@@ -190,7 +200,8 @@ export function createSqliteRecordPort(
     locate: rows.locate,
     readWindow: rows.readWindow,
     ...createRecordBatchWriter(db, project, actual, apply, revokedFailure),
-    revokeClaim: createWorkspaceWriteTransaction(db, (change: SemanticRecordClaimRevocation) => apply({ ...change, kind: 'set' }, true)),
+    revokeClaim: createWorkspaceWriteTransaction(db, (change: SemanticRecordClaimRevocation, onWritten?: OnClaimRevoked) =>
+      apply({ ...change, kind: 'set' }, { onWritten })),
     // 行身份、可见性和值来自同一读快照，浏览不参与活动时间的写事务。
     read: db.transaction((id: string) => {
       const row = lookup.get(id);

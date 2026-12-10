@@ -7,8 +7,7 @@ import { ConversationUserMessageMetadataSchema } from '@app/schemas';
 
 /**
  * @description
- * 投影 user_input 事件（使用事件中的原始 message id）：历史回放，以及运行中实时送达的插话
- * （SSE 只回传插话，运行起点的输入由客户端发送时自己先显示）。
+ * 使用事实 ID 投影用户输入和通知。首问由 Host 接纳回执确认，补充输入由 Runtime SSE 送达。
  */
 export function projectUserInputEvent(
   state: MessageProjectionState,
@@ -29,6 +28,7 @@ export function projectUserInputEvent(
       activity: event.metadata?.activity,
       extension: event.metadata?.extension,
       sender: event.metadata?.sender,
+      input_source: event.metadata?.input_source,
       delivery: event.delivery,
       ui: event.metadata?.ui,
       turn_id: event.turn_id,

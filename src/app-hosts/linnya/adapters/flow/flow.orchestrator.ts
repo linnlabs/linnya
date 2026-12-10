@@ -23,6 +23,8 @@ import type {
 } from '@app/schemas';
 import { isRetiredDeepResearchAgentId } from '@app/schemas';
 import { PendingUserInputRegistry } from './pending-user-inputs/pendingUserInputRegistry';
+import type { ClaimRevocationNoticeStore } from '../persistence/claim-revocation-notices';
+import type { RoutedFlowIncomingEventBatch } from './incoming-events/definitions/flowIncomingEventBatch';
 import {
   generateRuntimeEventId,
   ExecutionIdSchema,
@@ -119,7 +121,8 @@ export class FlowOrchestrator {
     private readonly persistenceCoordinator: EventPersistenceCoordinator,
     private readonly incomingEventPreparer: FlowIncomingEventPreparer,
     private readonly runtime: FlowRuntimePort,
-    private readonly pendingUserInputs: PendingUserInputRegistry = new PendingUserInputRegistry()
+    private readonly pendingUserInputs: PendingUserInputRegistry = new PendingUserInputRegistry(),
+    private readonly claimRevocationNotices?: Pick<ClaimRevocationNoticeStore, 'pending'>,
   ) {
     this.runPreparationService = new FlowRunPreparationService(
       historyHandler,
@@ -558,6 +561,7 @@ export class FlowOrchestrator {
           request,
           preparedIncomingBatch.events,
           async () => {
+            let committedIncoming: RoutedFlowIncomingEventBatch | undefined;
             // run/claim 必须在 lifecycle gate 释放前成为可观察 owner；否则删除可能在
             // admission 和 owner 注册之间插入，漏掉刚启动的工作。
             if (command.kind === 'resume') {
@@ -590,9 +594,11 @@ export class FlowOrchestrator {
                         agentSpec: runnableDefinitionToAgentSpec(definition),
                         lane: runLane,
                         visibility: eventVisibility,
+                        claimRevocationNotices: this.claimRevocationNotices,
                         signal,
                       });
                       recoveryInputs = admitted.descriptor;
+                      committedIncoming = admitted.incoming;
                       replacedPausedRunId = admitted.replacedRunId;
                       incomingCommitted = true;
                       runAccepted = true;
@@ -638,13 +644,14 @@ export class FlowOrchestrator {
               lane: runLane,
               visibility: eventVisibility,
             });
-            const incomingBatch = hostSession.routeIncomingEventBatch(preparedIncomingBatch);
+            const incomingBatch = committedIncoming ?? hostSession.routeIncomingEventBatch(preparedIncomingBatch);
             const hostPorts = hostSession.createRunnerHostPorts();
             await hostSession.openRootRunSession(resolvedRunHandle.runId);
             return { resolvedRunHandle, incomingBatch, hostPorts };
           }
         );
-        const { resolvedRunHandle, incomingBatch, hostPorts } = admittedRun;
+        const { resolvedRunHandle, hostPorts } = admittedRun;
+        let { incomingBatch } = admittedRun;
         if (shouldPersist && this.runtime.runDescriptors) {
           if (command.kind === 'resume') {
             recoveryInputs =
@@ -660,9 +667,19 @@ export class FlowOrchestrator {
          * - run 行必须先由 linnkit RunSupervisor 注册，保证 SQLite `runs.id`
          *   与 runtime root runId 是同一个事实。
          */
-        if (resumeClaim && recoveryInputs) {
+        if (command.kind === 'resume' && resumeClaim && recoveryInputs) {
           const admission = this.runtime.runAdmissionCommit;
           if (!admission) throw new Error('Durable interaction admission is unavailable');
+          const notices = recoveryInputs.options?.run_lane !== 'auxiliary' && recoveryInputs.options?.event_visibility !== 'none'
+            ? this.claimRevocationNotices?.pending(conversationId, resolvedRunHandle.runId)
+            : undefined;
+          // 最后一个工具等待响应时，恢复会直接走模型，Linnkit 不再进入 ToolNode。
+          // 响应本身就是这批的最后一个结果，通知和响应一并提交才能保留同一送达语义。
+          if (notices?.length && await this.agentRunner.willResumeInteractionToModel?.(
+            resolvedRunHandle.runId, command.interaction.checkpointRevision,
+          )) {
+            incomingBatch = hostSession.appendClaimRevocationNotices(incomingBatch, turnId, notices);
+          }
           await resumeClaim.activate({
             executionId: hostSession.sequencer.getExecutionId(),
             inputEventIds: incomingBatch.events.map(event => event.id),
@@ -677,8 +694,8 @@ export class FlowOrchestrator {
           await resumeClaim.activate({ executionId: hostSession.sequencer.getExecutionId() });
           runAccepted = true;
         }
-        hostSession.publishCommittedIncomingEvents(incomingBatch);
         hostSession.emitCommittedUserInputs(request, incomingBatch);
+        hostSession.publishCommittedIncomingEvents(incomingBatch);
         // 回执之后的 draft/旧断点维护不撤销已提交的用户输入；恢复数据仍以新 run 为 owner。
         try {
           await this.incomingEventPreparer.releaseCommittedDrafts(incomingBatch);

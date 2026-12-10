@@ -125,6 +125,7 @@ RunEventPersistence 的首个写入错误会阻止后续写入；drain 将错误
 - `flow.router.ts` 的 `POST /runs/:runId/steer`、`.../steer/:inputId/withdraw`、`.../steer/drain` 只给 Desktop Renderer；`FlowOrchestrator.steerRun` 只接纳本对话 `pending / running / awaiting_user` 的前台 root run，其余返回 `accepted=false`，由客户端改发新消息。
 - AgentRunner 在 start、continue、resume 三处把同一个 registry 的 `portFor(runId)` 交给 Linnkit。Linnkit 在一批工具结算后取走插话，写成 `user_input`（`delivery=mid_run`），与工具边界同一次提交；提交成功才确认送达，失败时退回待送达。
 - run 停下时没送达的由 Renderer 调 drain 一次取回，Host 不自行转成下一次 run。
+- 领取结束通知的待送达队列由 `persistence/claim-revocation-notices` 持久化。运行中并入插话端口；新 run 接纳把待送达通知和首问写进同一事务。两处提交同步写已送达标记，用户草稿的撤回和 drain 只处理普通插话。
 - 用户可见语义（送达时机、等待用户、暂停与结束后的去向）见 [08 §3.8](../../../../../docs/conversation-platform/08-lifecycle.md#38-运行中插话)。
 
 ## 6. 身份与并发

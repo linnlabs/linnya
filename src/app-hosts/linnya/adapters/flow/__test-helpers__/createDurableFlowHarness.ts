@@ -31,6 +31,7 @@ import { FlowIncomingEventPreparer } from '../incoming-events/orchestration/prep
 import { AgentRunnerService } from '../flow.agent-runner.service';
 import { FlowOrchestrator } from '../flow.orchestrator';
 import { PendingUserInputRegistry } from '../pending-user-inputs/pendingUserInputRegistry';
+import { createClaimRevocationNoticeStore } from '../../persistence/claim-revocation-notices';
 import type { BaseTool, ToolRuntimePort } from 'src/tools/types';
 import { createRegisteredChildRunInvoker } from '../../child-runs/registeredSubagentInvoker';
 import { createLinnyaChildRunInvoker } from '../../child-runs/childRunInvokerFactory';
@@ -152,8 +153,10 @@ export async function createDurableFlowHarness(
   });
   // 与生产装配一致：路由写入、Graph 在工具批次结算后取用，两边共用同一份待送达列表。
   const pendingUserInputs = new PendingUserInputRegistry();
+  const claimRevocationNotices = createClaimRevocationNoticeStore(db);
   const runner = new AgentRunnerService(engine, database, {
     pendingUserInputs,
+    claimRevocationNotices,
     ...createAgentRunnerRuntimeHarness({
       costCollector: runtime.costCollector,
       registeredChildRunInvoker: createRegisteredChildRunInvoker({
@@ -188,7 +191,8 @@ export async function createDurableFlowHarness(
     persistence,
     new FlowIncomingEventPreparer({ kind: 'disabled' }),
     runtime,
-    pendingUserInputs
+    pendingUserInputs,
+    claimRevocationNotices
   );
   return {
     flow,
