@@ -43,6 +43,7 @@ import type {
   BaseRowWindowRequest,
   BaseWindowRow,
 } from '../../../shared/definitions/rowWindow';
+import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import {
   changesSchema,
@@ -113,7 +114,10 @@ export async function readCurrentLayout(containerId: string) {
     .parse(await invoke({ op: 'layout', request: { containerId } }));
 }
 export function createBaseRendererRowSource(
-  revocationProject?: (request: BaseCellWrite) => string | undefined
+  /** 这次写格会结束对话领取时，返回授权所需的项目和结束选项；不结束领取返回 undefined。 */
+  claimRevocation?: (
+    request: BaseCellWrite
+  ) => ({ readonly projectId: string } & BaseClaimEndOptions) | undefined
 ): BaseRowWindowSource &
   Required<
     Pick<BaseRowWindowSource, 'statistics' | 'groups' | 'find' | 'subscribeTable' | 'generation'>
@@ -152,7 +156,19 @@ export function createBaseRendererRowSource(
     },
     operations: {
       async moveBoardCard(request) {
-        return rowEditSchema.parse(await invoke({ op: 'moveBoardCard', request }));
+        const message = { op: 'moveBoardCard', request };
+        const revocation = claimRevocation?.(request);
+        if (!revocation) return rowEditSchema.parse(await invoke(message));
+        // 拖到别的泳道结束领取：与改状态格同一授权方式，改值、结束领取、落位在后端一个事务里完成。
+        const { projectId, ...claimEnd } = revocation;
+        const reply = await invokeRendererPluginClaimRevocation<unknown>(
+          basePluginMeta.id,
+          rowInvoke,
+          { projectId, id: request.rowId, expectedRevision: request.expectedVersion, ...claimEnd },
+          { ...message, claimEnd }
+        );
+        if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
+        return rowEditSchema.parse(reply.data);
       },
       async addRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'addRow', request }));
@@ -217,9 +233,10 @@ export function createBaseRendererRowSource(
     },
     async writeCell(request) {
       const message = { op: 'write', request };
-      const projectId = revocationProject?.(request);
-      if (projectId) {
-        // 收回授权只在当前点击内有效，不能先异步读取领取者或角色。
+      const revocation = claimRevocation?.(request);
+      if (revocation) {
+        const { projectId, ...claimEnd } = revocation;
+        // 结束领取的授权只在当前点击内有效，不能先异步读取领取者或角色。
         const reply = await invokeRendererPluginClaimRevocation<unknown>(
           basePluginMeta.id,
           rowInvoke,
@@ -227,8 +244,9 @@ export function createBaseRendererRowSource(
             projectId,
             id: request.rowId,
             expectedRevision: request.expectedVersion,
+            ...claimEnd,
           },
-          message
+          { ...message, claimEnd }
         );
         if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
         return writeReceiptSchema.parse(reply.data);

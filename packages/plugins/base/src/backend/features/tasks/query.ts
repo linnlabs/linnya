@@ -5,7 +5,10 @@ import type {
   SemanticRecord,
   SemanticRecordCursor,
   SemanticRecordPort,
+  SemanticRecordRelationTarget,
 } from '@plugin/backend/semanticRecords';
+import { relationStateText } from '../rowWindow/presentation';
+import { relationTitles } from '../rowWindow/relationTitles';
 import { listWorkspaceDocumentIds } from '@plugin/backend/workspaceDocumentProjection';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { readLayout } from '../baseDocument/content';
@@ -20,6 +23,7 @@ import {
   type TaskCaller,
 } from './functions/taskRules';
 import { latestPageReviews } from './reviews';
+import { describeNoCandidate } from './functions/noCandidate';
 
 export function taskScope(
   db: PluginSqliteDatabasePort,
@@ -40,6 +44,18 @@ export function taskScope(
       throw new TaskFailure('not_task_table', '请先将本表的状态角色绑定到带类别的单选列。');
     return result;
   }
+  const title = relationTitles(db, records);
+  function describeBlocker(edge: SemanticRecordRelationTarget) {
+    const label = `「${title(edge)}」（${edge.target.id}）`;
+    if (edge.state !== 'active') return label + relationStateText[edge.state];
+    const prerequisite = edge.target.kind === 'record' ? records.read(edge.target.id) : null;
+    const target = prerequisite && bindings(prerequisite.containerId);
+    if (!prerequisite || !target) return `${label}不是任务行`;
+    const status = target.status.options?.find(
+      o => o.id === prerequisite.values[target.status.columnId]
+    );
+    return `${label}当前${status ? `「${status.name}」` : '未设状态'}`;
+  }
   function claimProblem(row: SemanticRecord, fields: TaskBindings, caller: TaskCaller) {
     const problem = candidateProblem(fields, row, caller);
     if (problem) return problem;
@@ -52,10 +68,11 @@ export function taskScope(
           return !prerequisite || !target || categoryOf(target, prerequisite) !== 'done';
         })
       : [];
+    // 回执带上前置的标题和当前状态，Agent 不用再逐条读行才知道卡在哪；行 ID 留着供后续命令使用。
     if (blockers.length)
       return new TaskFailure(
         'prerequisites_incomplete',
-        `前置未完成或已不可用：${blockers.map(b => b.target.id).join('、')}`
+        `前置未完成或已不可用：${blockers.map(describeBlocker).join('、')}`
       );
     const output = fields.roles.outputs;
     for (const edge of output ? records.readTargets(row.id, output.columnId) : []) {
@@ -72,7 +89,7 @@ export function taskScope(
         )
           return new TaskFailure(
             'output_busy',
-            `产出 ${edge.target.id} 正由任务 ${other.id} 使用。`
+            `产出「${title(edge)}」（${edge.target.id}）正由任务「${title({ target: { kind: 'record', id: other.id }, state: 'active' })}」（${other.id}）使用。`
           );
       }
     }
@@ -94,10 +111,14 @@ export function queryTasks(
     .transaction(() => {
       const scope = taskScope(db, project, records);
       const results = [];
+      // 只在 next 用：记下待办为什么被挡、扫过哪些任务表，没有候选时据此说明原因。
+      const blocked = new Map<string, { count: number; example: string }>();
+      const scanned: { id: string; fields: TaskBindings }[] = [];
       const tables = table ? [table] : scope.tables;
       for (const id of tables) {
         const fields = table ? scope.requireBindings(id) : scope.bindings(id);
         if (!fields) continue;
+        scanned.push({ id, fields });
         const categories =
           mode === 'mine' ? ['doing'] : mode === 'waiting' ? ['review', 'todo'] : ['todo'];
         const options =
@@ -143,8 +164,17 @@ export function queryTasks(
               (caller.kind === 'user' || row.claimedByConversationId !== caller.conversationId)
             )
               continue;
-            if ((mode === 'list' || mode === 'next') && scope.claimProblem(row, fields, caller))
-              continue;
+            if (mode === 'list' || mode === 'next') {
+              const problem = scope.claimProblem(row, fields, caller);
+              if (problem) {
+                const seen = blocked.get(problem.code);
+                blocked.set(problem.code, {
+                  count: (seen?.count ?? 0) + 1,
+                  example: seen?.example ?? problem.message,
+                });
+                continue;
+              }
+            }
             const review = reviews.get(row.id) ?? null;
             if (mode === 'waiting' && !waitingForUser(status, assigned, review?.action)) continue;
             const priority =
@@ -187,7 +217,29 @@ export function queryTasks(
           compare(a.due, b.due) ||
           compare(a.task.rowId, b.task.rowId)
       );
-      return mode === 'next' ? (results[0]?.task ?? null) : results.map(item => item.task);
+      if (mode !== 'next') return results.map(item => item.task);
+      if (results[0]) return results[0].task;
+      const countIn = (category: string) =>
+        scanned.reduce((total, { id, fields }) => {
+          const optionIds =
+            fields.status.options?.filter(o => o.category === category).map(o => o.id) ?? [];
+          if (!optionIds.length) return total;
+          return (
+            total +
+            records.count({
+              containerId: id,
+              where: {
+                kind: 'all',
+                terms: [{ kind: 'any_of', fieldId: fields.status.columnId, optionIds }],
+              },
+            }).total
+          );
+        }, 0);
+      return describeNoCandidate({
+        blocked,
+        inProgress: countIn('doing'),
+        inReview: countIn('review'),
+      });
     })
     .deferred();
 }

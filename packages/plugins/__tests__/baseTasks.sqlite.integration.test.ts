@@ -7,6 +7,8 @@ import { z } from 'zod';
 import type { SemanticRecordValue } from '@plugin/backend/semanticRecords';
 import { createBackendPluginRendererEvent } from 'src/plugin-sdk/backend/pluginIpcRuntime';
 import { createHostSemanticLayer } from 'src/app-hosts/linnya/application/semantic-schema';
+import { claimEndNotice } from '../base/src/shared/features/tasks/claimEndNotice';
+import { moveBoardCard } from '../base/src/backend/features/gridOperations/moveBoardCard';
 import { dispatchRecordClaimRevocation } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
 import { latestPageReviews } from '../base/src/backend/features/tasks/reviews';
 import { withActionActor } from 'src/domains/action-ledger';
@@ -51,6 +53,7 @@ async function tasks() {
       { name: '写作中', category: 'doing' },
       { name: '校稿', category: 'review' },
       { name: '定稿', category: 'done' },
+      { name: '弃稿', category: 'canceled' },
     ],
   });
   const instructions = add({ name: '提纲', type: 'text' }),
@@ -66,7 +69,7 @@ async function tasks() {
     roles,
   });
   assert(enabled.ok);
-  const [todo, doing, review, done] =
+  const [todo, doing, review, done, canceled] =
     layout()
       .columns.find(c => c.columnId === status)
       ?.options?.map(o => o.id) ?? [];
@@ -134,6 +137,7 @@ async function tasks() {
     doing,
     review,
     done,
+    canceled,
     layout,
   };
 }
@@ -151,9 +155,10 @@ it('checks a real task against prerequisites, deliverable occupancy and conversa
     });
   const claim = (id: string, who = 'editor') =>
     cli(['task', 'claim', table, id, String(records.read(id)?.revision), 'attempt'], who);
+  // 说明里带前置的标题、行 ID 和当前状态，Agent 不用再逐条读行。
   expect(await claim(candidate)).toMatchObject({
     code: 'prerequisites_incomplete',
-    message: expect.stringContaining(prereq),
+    message: expect.stringContaining(`（${prereq}）当前「排队」`),
   });
   const set = (id: string, field: string, value: SemanticRecordValue) => {
     const row = records.read(id);
@@ -656,7 +661,10 @@ it('projects human review controls even when the status column is hidden', async
   expect(owned.task).toMatchObject({
     claimantLabel: 'editor',
     claimedByOther: true,
-    actions: { reclaim: { visible: true, disabled: false } },
+    actions: {
+      reclaim: { visible: true, disabled: false },
+      cancel: { visible: true, disabled: false },
+    },
   });
   expect(owned.task?.actions).not.toHaveProperty('claim');
   expect(
@@ -687,7 +695,7 @@ it('explains why a claimed task blocks the entire paste, including preceding ord
   expect(receipt).toEqual({
     ok: false,
     code: 'user_interface_required',
-    message: '整批未写入，请先收回标出的任务，再重新粘贴。',
+    message: '整批未写入：标出的任务正由对话进行中，请先逐条改它们的状态，再重新粘贴。',
     cells: [
       { rowId: ordinary, columnId: status, code: 'rolled_back' },
       { rowId: claimed, columnId: status, code: 'user_interface_required' },
@@ -742,11 +750,16 @@ it('keeps ownership and status together when a person reclaims or edits a task',
         ...(action === 'return' ? ['再核对'] : []),
       ])
     ).toMatchObject({ code: 'user_interface_required' });
-  const click = <T>(id: string, expectedRevision: number, apply: () => T) =>
+  const click = <T>(
+    id: string,
+    expectedRevision: number,
+    apply: () => T,
+    claimEnd?: { notice: string; stopActiveRun: boolean }
+  ) =>
     withActionActor({ kind: 'user' }, () =>
       dispatchRecordClaimRevocation(
         p.event,
-        { projectId: p.projectId, id, expectedRevision },
+        { projectId: p.projectId, id, expectedRevision, ...claimEnd },
         new AbortController().signal,
         async () => apply()
       )
@@ -789,6 +802,94 @@ it('keeps ownership and status together when a person reclaims or edits a task',
     action: 'reclaim',
     version: 4,
   });
+  // 取消任务：同样结束领取，但任务停在取消，原对话交不了也领不回。
+  const dropped = p.seed({ [p.roles.status]: p.todo });
+  expect(await p.cli(['task', 'claim', p.table, dropped, '1', 'take-dropped'])).toMatchObject({
+    ok: true,
+    result: { version: 3 },
+  });
+  // 结束领取时界面拼好的通知随授权和后端提交各带一份，Host 存进原领取对话的待送达通知。
+  // 领取者 editor 是工作区里的真实对话，Host 才有收通知的对象。
+  p.db
+    .prepare(
+      'INSERT OR IGNORE INTO conversations (conversation_id, title, project_id, created_at, last_event_at) VALUES (?, ?, ?, 1, 1)'
+    )
+    .run('editor', '写手', p.projectId);
+  const claimEnd = { notice: claimEndNotice(dropped, { kind: 'cancel' }), stopActiveRun: false };
+  expect(
+    await click(
+      dropped,
+      3,
+      () =>
+        p.ui({ ...request, action: 'cancel', rowId: dropped, revision: 3, key: 'drop', claimEnd }),
+      claimEnd
+    )
+  ).toMatchObject({ ok: true, result: { version: 4 } });
+  expect(
+    p.db
+      .prepare(
+        'SELECT conversation_id AS conversationId, notice FROM conversation_claim_revocation_notices WHERE record_id = ?'
+      )
+      .all(dropped)
+  ).toEqual([{ conversationId: 'editor', notice: claimEnd.notice }]);
+  expect(p.records.read(dropped)).toMatchObject({
+    claimedByConversationId: null,
+    values: { [p.roles.status]: p.canceled },
+  });
+  expect(latestPageReviews(p.db, p.table, [dropped]).get(dropped)).toMatchObject({
+    action: 'cancel',
+    note: '用户取消任务。',
+  });
+  expect(
+    await p.cli(['task', 'submit', p.table, dropped, '3', 'deliver-dropped', '写完了'])
+  ).toMatchObject({ code: 'claim_revoked' });
+  expect(await p.cli(['task', 'claim', p.table, dropped, '4', 'retake-dropped'])).toMatchObject({
+    code: 'not_todo',
+  });
+  expect(await p.cli(['task', 'cancel', p.table, dropped, '4', 'agent-cancel'])).toMatchObject({
+    code: 'user_interface_required',
+  });
+  // 看板把进行中的卡片拖到待审核：改值、结束领取、通知与落位一次提交；没有授权的拖动整卡回滚。
+  const dragged = p.seed({ [p.roles.status]: p.todo });
+  expect(await p.cli(['task', 'claim', p.table, dragged, '1', 'take-dragged'])).toMatchObject({
+    ok: true,
+    result: { version: 3 },
+  });
+  const lane = {
+    containerId: p.table,
+    rowId: dragged,
+    columnId: p.roles.status,
+    expectedVersion: 3,
+    value: p.review,
+    afterRowId: null,
+  };
+  const runtime = () => p.rowsFor(p.db, p.projectId, true, p.event);
+  expect(moveBoardCard(p.db, runtime(), lane)).toMatchObject({ ok: false });
+  expect(p.records.read(dragged)).toMatchObject({ revision: 3, claimedByConversationId: 'editor' });
+  const dragEnd = {
+    notice: claimEndNotice(dragged, { kind: 'status', label: '校稿' }),
+    stopActiveRun: true,
+  };
+  expect(
+    await click(
+      dragged,
+      3,
+      () => moveBoardCard(p.db, runtime(), lane, { event: p.event, claimEnd: dragEnd }),
+      dragEnd
+    )
+  ).toMatchObject({ ok: true });
+  expect(p.records.read(dragged)).toMatchObject({
+    claimedByConversationId: null,
+    values: { [p.roles.status]: p.review },
+  });
+  expect(latestPageReviews(p.db, p.table, [dragged]).get(dragged)?.note).toBe(
+    '用户将状态改为「校稿」，领取结束。'
+  );
+  expect(
+    p.db
+      .prepare('SELECT notice FROM conversation_claim_revocation_notices WHERE record_id = ?')
+      .all(dragged)
+  ).toEqual([{ notice: dragEnd.notice }]);
   const manual = p.seed({ [p.roles.status]: p.doing });
   expect(p.ui({ ...request, rowId: manual, revision: 1, key: 'manual' })).toMatchObject({
     ok: true,
@@ -901,4 +1002,119 @@ it('rejects bulk status changes on unclaimed tasks without touching either row',
   } finally {
     p.close();
   }
+});
+
+it('hands the claimant readable inputs and outputs: documents with titles and workspace locators, records with their table and fields', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const { table, records, roles: r, cli, seed, db, projectId } = p;
+  const created = changeColumn(db, projectId, {
+    kind: 'create',
+    containerId: table,
+    expectedLayoutRevision: p.layout().revision,
+    viewId: null,
+    name: '依据',
+    type: 'relation',
+    // 依据不限目标：同一格里既有章纲文档又有人物卡记录，回执两类都要展开。
+    targetDocuments: true,
+  });
+  assert(created.ok, JSON.stringify(created));
+  const inputs = created.result.columnId;
+  assert(
+    setRoles(db, projectId, {
+      containerId: table,
+      expectedLayoutRevision: p.layout().revision,
+      roles: { ...r, inputs },
+    }).ok
+  );
+  const destTag = readLayout(db, p.otherId).tableTagId;
+  assert(destTag);
+  createHostSemanticLayer(db).tagObject(
+    { projectId, ref: { kind: 'document', id: p.otherId }, expectedRevision: 0 },
+    [destTag]
+  );
+  const brief = seed({ [r.status]: p.done, [r.instructions]: '主角在雨夜进城' });
+  const task = seed({
+    [r.status]: p.todo,
+    [inputs]: {
+      kind: 'relation',
+      targets: [
+        { kind: 'document', id: p.otherId },
+        { kind: 'record', id: brief },
+      ],
+    },
+    [r.outputs]: { kind: 'relation', targets: [{ kind: 'document', id: p.otherId }] },
+  });
+  const claim = () =>
+    cli(['task', 'claim', table, task, String(records.read(task)?.revision), 'start']);
+  const workspaceLocator = expect.stringMatching(/^workspace:\/.+\.base$/u);
+  const claimed = await claim();
+  // 写手凭回执就能开工：依据行带所在表和各列显示文字（选项给名字），产出文档带标题和地址。
+  expect(claimed).toMatchObject({
+    ok: true,
+    result: {
+      inputs: [
+        {
+          target: { kind: 'document', id: p.otherId },
+          state: 'active',
+          title: expect.any(String),
+          locator: workspaceLocator,
+        },
+        {
+          target: { kind: 'record', id: brief },
+          state: 'active',
+          title: '主角在雨夜进城',
+          table: { id: table, name: expect.any(String), locator: workspaceLocator },
+          fields: { 交付环节: '定稿', 提纲: '主角在雨夜进城' },
+        },
+      ],
+      outputs: [
+        {
+          target: { kind: 'document', id: p.otherId },
+          state: 'active',
+          title: expect.any(String),
+          locator: workspaceLocator,
+        },
+      ],
+    },
+  });
+  // 同一幂等键重送时回放保存的回执，可读信息不丢。
+  expect(await cli(['task', 'claim', table, task, '1', 'start'])).toEqual(claimed);
+});
+
+it('explains why task next has no candidate and tells the agent to stop instead of polling', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const { table, roles: r, cli, seed } = p;
+  expect(await cli(['task', 'next', table])).toMatchObject({
+    result: { task: null, reason: expect.stringContaining('表里没有待办任务'), inProgress: 0 },
+  });
+  const chapterOne = seed({ [r.status]: p.review, [r.instructions]: '第01章' });
+  seed({ [r.status]: p.doing, [r.instructions]: '第03章' });
+  seed({
+    [r.status]: p.todo,
+    [r.instructions]: '第02章',
+    [r.prerequisites]: { kind: 'relation', targets: [{ kind: 'record', id: chapterOne }] },
+  });
+  // 试用里写手拿到 null 后轮询了 6 分钟；现在回执说清卡在哪，并要求结束本轮。
+  expect(await cli(['task', 'next', table])).toMatchObject({
+    ok: true,
+    result: {
+      task: null,
+      reason:
+        '当前没有你能领的任务：1 条待办前置未完成，1 条进行中，1 条待审核。不要轮询等待；结束本轮，把原因告诉用户，等人推进后再继续。',
+      blocked: {
+        prerequisites_incomplete: {
+          count: 1,
+          example: expect.stringContaining(`「第01章」（${chapterOne}）当前「校稿」`),
+        },
+      },
+      inProgress: 1,
+      inReview: 1,
+    },
+  });
 });

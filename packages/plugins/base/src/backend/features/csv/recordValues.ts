@@ -9,7 +9,7 @@ import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { z } from 'zod';
 import { titleField, recordTitle } from '../rowWindow/relationTitles';
-import { relationTables } from '../rowWindow/relationCandidates';
+import { acceptsRelationTable, relationTables } from '../rowWindow/relationCandidates';
 import { readLayout } from '../baseDocument/content';
 import type { BaseColumn } from '../baseDocument/layout';
 import { columnContext } from '../baseDocument/columns';
@@ -25,7 +25,8 @@ function relationIndex(
   const index = new Map<string, string | null>();
   for (const table of relationTables(db, project)) {
     const layout = readLayout(db, table.id);
-    if (!tag || !(layout.tableTagId === tag || layout.columns.some(c => c.tagId === tag))) continue;
+    // 不限目标的关系列按全部表的标题找；同名记录在不同表时视为不唯一。
+    if (tag && !acceptsRelationTable(layout, tag)) continue;
     const field = titleField(layout.columns);
     if (!field) continue;
     for (const row of scanRecords(records, { containerId: table.id, sort: { kind: 'manual' } }, [

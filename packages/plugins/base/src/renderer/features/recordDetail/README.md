@@ -12,7 +12,7 @@
 | [`orchestration/useRecordDetail.ts`](./orchestration/useRecordDetail.ts) | 读取当前记录全部列（含隐藏列）、按当前视图顺序切换上下条、经 `source.readBacklinks` 读取被引用列表，以及复用网格 `useGridEditController` 执行就地编辑与版本冲突处理 |
 | [`ui/BaseRecordDetailPanel.vue`](./ui/BaseRecordDetailPanel.vue) | 基于 `@linnya/renderer-ui` `DETAIL_PANE_CLASSES` 的详情栏根组件：标题原位编辑、头部导航与“更多”、字段区、被引用分区、字段浮层 |
 | [`ui/BaseRecordDetailFieldRow.vue`](./ui/BaseRecordDetailFieldRow.vue) | 单列字段项（12px 列类型图标与字段名在上、字段值在下），直接复用网格的 `GridCellEditorRegistry`、`BaseGridCellDisplay`、`BaseGridCellEditor`（`layout="in-flow"`）与 `BaseGridCellSourceBadge` |
-| [`ui/BaseRecordDetailTaskSection.vue`](./ui/BaseRecordDetailTaskSection.vue) | 任务分区：认领人、最近活动、通过 / 退回 / 收回与退回说明表单 |
+| [`ui/BaseRecordDetailTaskSection.vue`](./ui/BaseRecordDetailTaskSection.vue) | 任务分区：认领人、最近活动、通过 / 退回 / 放回待办 / 取消任务与退回说明表单 |
 | [`styles/baseRecordDetail.css`](./styles/baseRecordDetail.css) | 栏宽变量、字段单列排布、标题与字段值的原位编辑外观、空态（不覆写或复制 `.linnya-ui-detail-pane*`） |
 
 字段的浮层编辑（单选、多选、状态、日期、关系、图片、交给谁、周期）直接用网格的 `BaseGridEditorPopover`，“更多”菜单直接用网格的 `BaseGridRowMenu`，本目录不再各有一份。

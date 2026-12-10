@@ -270,6 +270,26 @@ export function useGridEditController(options: GridEditControllerOptions) {
       return true;
     }
 
+    const request = {
+      containerId: options.containerId.value,
+      rowId: current.rowId,
+      columnId: current.columnId,
+      expectedVersion: current.expectedVersion,
+      value: prepared.value,
+    };
+    const confirm = options.source.value.confirmCellWrite;
+    if (confirm) {
+      // 确认框等人操作，不能算进写入计时。确认框一弹出就抢走编辑器焦点，编辑器失焦按取消处理、推进会话代数；
+      // 若拿开框前的代数比对，人点了确认也会被静默丢弃（真机上改状态格确认后状态不变）。
+      // 所以先把会话交出去，视同编辑器已关闭；不确认就停在关闭状态，确认后按这次提交继续写。
+      sessionGeneration += 1;
+      invalidatePendingAttempts();
+      session.value = null;
+      const confirmed = await confirm(request);
+      // 确认框是模态的，期间一般不会开新编辑；若布局刷新等已开启别的会话，以新会话为准，不再写这一格。
+      if (!confirmed || session.value !== null) return false;
+    }
+
     const myGeneration = sessionGeneration;
     commitAttemptId += 1;
     const myAttempt = commitAttemptId;
@@ -277,15 +297,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
 
     let writeResult: TimedResult<Awaited<ReturnType<BaseRowWindowSource['writeCell']>>>;
     try {
-      writeResult = await runWithTimeout(() =>
-        options.source.value.writeCell({
-          containerId: options.containerId.value,
-          rowId: current.rowId,
-          columnId: current.columnId,
-          expectedVersion: current.expectedVersion,
-          value: prepared.value,
-        })
-      );
+      writeResult = await runWithTimeout(() => options.source.value.writeCell(request));
     } catch (error) {
       if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) return false;
       session.value = {

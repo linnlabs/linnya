@@ -57,7 +57,9 @@ export function initializeTemplate(
             name: f.name,
             type: f.type,
             options: f.options,
-            targetTableId: f.target ? tables.get(f.target) : undefined,
+            ...(f.anyTarget
+              ? { targetDocuments: true as const }
+              : { targetTableId: f.target ? tables.get(f.target) : undefined }),
             allowSimilar: true,
           });
           if (!result.ok) throw new Error(`${result.code} · ${result.message}`);
@@ -110,19 +112,14 @@ export function initializeTemplate(
             }),
           }).revision;
         }
+        if (spec.example === undefined) continue;
         step = `${spec.name} · 示例记录`;
-        const todo = columns
-          .find(c => c.columnId === roles.status)
-          ?.options?.find(o => o.category === 'todo');
         const result = records.write({
           kind: 'create',
           expectedRevision: 0,
           containerId: id,
           positionKey: '0000000001',
-          cells: {
-            [columns[0].columnId]: { value: spec.example },
-            ...(todo && roles.status ? { [roles.status]: { value: todo.id } } : {}),
-          },
+          cells: { [columns[0].columnId]: { value: spec.example } },
         });
         if (result.kind !== 'written') throw new Error(result.kind);
       }

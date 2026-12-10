@@ -27,7 +27,7 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.batch.readonlyColumn': '列“{column}”为只读，无法写入',
   'base.grid.batch.invalidCell': '{column}：{reason}',
   'base.grid.batch.summaryRejected': '整批未写入：发现 {count} 处问题（首处：{first}）',
-  'base.grid.batch.claimedTaskRejected': '整批未写入，请先收回标出的任务',
+  'base.grid.batch.claimedTaskRejected': '整批未写入：标出的任务正由对话进行中，请先逐条改它们的状态',
   'base.grid.batch.atomicRollbackRejected': '整批未写入：{reason}',
   'base.grid.batch.writeUnavailable': '当前不支持批量修改单元格。',
   'base.grid.batch.writeFailed': '批量写入失败，未写入任何单元格。',
@@ -405,7 +405,7 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.batch.editConflictRow': '记录「{row}」已被其他操作改动，整批未写入。',
   'base.grid.batch.editConflictGeneric': '部分记录已被其他操作改动，整批未写入。',
   'base.grid.batch.editPartialConflictRow': '前 {committed} 条记录已更新。记录「{row}」已被修改，第 {chunk} 批已停止。',
-  'base.grid.batch.editTaskStatusRequired': '当前不支持批量修改任务状态。请使用任务菜单中的「通过」「退回」或「收回」。',
+  'base.grid.batch.editTaskStatusRequired': '当前不支持批量修改任务状态。请逐条改状态，或使用任务菜单中的「通过」「退回」「放回待办」「取消任务」。',
   'base.grid.emptyGuide.title': '暂无记录',
   'base.grid.emptyGuide.description': '可通过新建记录、粘贴表格或导入 CSV 添加数据。',
   'base.grid.emptyGuide.addRow': '新建记录',
@@ -445,7 +445,7 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.batch.readonlyColumn': 'Column “{column}” is read-only',
   'base.grid.batch.invalidCell': '{column}: {reason}',
   'base.grid.batch.summaryRejected': 'Nothing written: {count} issue(s) found (first: {first})',
-  'base.grid.batch.claimedTaskRejected': 'Nothing was written. Reclaim the highlighted task first.',
+  'base.grid.batch.claimedTaskRejected': 'Nothing was written. The highlighted tasks are in progress in a conversation; change their status one by one first.',
   'base.grid.batch.atomicRollbackRejected': 'Nothing was written: {reason}',
   'base.grid.batch.writeUnavailable': 'Bulk editing of cells is unavailable here.',
   'base.grid.batch.writeFailed': 'Batch write failed. Nothing was written.',
@@ -847,7 +847,7 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.batch.editPartialConflictRow':
     'The first {committed} records were updated. Batch {chunk} stopped because “{row}” changed.',
   'base.grid.batch.editTaskStatusRequired':
-    'Task statuses cannot be edited in bulk here. Use Approve, Return, or Reclaim in the task menu.',
+    'Task statuses cannot be edited in bulk here. Change them one by one, or use Approve, Return, Move to To Do or Cancel task in the task menu.',
   'base.grid.emptyGuide.title': 'No records',
   'base.grid.emptyGuide.description':
     'Records can be added by creating a record, pasting a table, or importing a CSV file.',

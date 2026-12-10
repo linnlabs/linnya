@@ -18,9 +18,11 @@ export interface GridTaskNotice {
   readonly text: string;
 }
 
+/** 待确认的“结束领取”动作：放回待办或取消任务。 */
 export interface PendingTaskReclaim {
   readonly row: BaseWindowRow;
   readonly state: BaseGridTaskRowState;
+  readonly action: 'reclaim' | 'cancel';
 }
 
 export interface PendingTaskReturn {
@@ -58,7 +60,7 @@ export function formatTaskLastActivity(
 /**
  * 任务表协作与人工审核编排：
  * - 只读取端口提供的动作状态，不在前端推断任务状态机或权限规则；
- * - 统一收口“收回二次确认”“退回必填意见”与“通过”的执行流程，供网格、详情面板与看板共享。
+ * - 统一收口“放回待办 / 取消任务二次确认”“退回必填意见”与“通过”的执行流程，供网格、详情面板与看板共享。
  */
 export function useGridTasks(options: UseGridTasksOptions) {
   const busyRowId = shallowRef<string | null>(null);
@@ -109,7 +111,8 @@ export function useGridTasks(options: UseGridTasksOptions) {
   async function executeTaskAction(
     row: BaseWindowRow,
     action: BaseGridTaskActionKind,
-    note?: string
+    note?: string,
+    stopActiveRun?: boolean
   ): Promise<boolean> {
     const trimmedNote = note?.trim() ?? '';
     const request: BaseGridTaskActionRequest = {
@@ -118,6 +121,7 @@ export function useGridTasks(options: UseGridTasksOptions) {
       version: row.version,
       action,
       ...(trimmedNote.length > 0 ? { note: trimmedNote } : {}),
+      ...(stopActiveRun ? { stopActiveRun } : {}),
     };
     options.onEmitAction?.(request);
 
@@ -167,7 +171,7 @@ export function useGridTasks(options: UseGridTasksOptions) {
   }
 
   /**
-   * 入口动作分发：通过直接执行；收回弹出确认框；退回打开意见输入浮层（详情面板可走就地表单直接调 `executeTaskAction`）。
+   * 入口动作分发：通过直接执行；放回待办和取消任务弹出确认框；退回打开意见输入浮层（详情面板可走就地表单直接调 `executeTaskAction`）。
    */
   function requestHumanAction(
     row: BaseWindowRow,
@@ -181,9 +185,9 @@ export function useGridTasks(options: UseGridTasksOptions) {
       void executeTaskAction(row, 'approve');
       return;
     }
-    if (action === 'reclaim') {
+    if (action === 'reclaim' || action === 'cancel') {
       pendingReturn.value = null;
-      pendingReclaim.value = { row, state };
+      pendingReclaim.value = { row, state, action };
       return;
     }
     pendingReclaim.value = null;
@@ -196,11 +200,11 @@ export function useGridTasks(options: UseGridTasksOptions) {
     };
   }
 
-  async function confirmReclaim(): Promise<boolean> {
+  async function confirmReclaim(choice: { readonly stopActiveRun: boolean }): Promise<boolean> {
     const target = pendingReclaim.value;
     if (!target) return false;
     pendingReclaim.value = null;
-    return executeTaskAction(target.row, 'reclaim');
+    return executeTaskAction(target.row, target.action, undefined, choice.stopActiveRun);
   }
 
   async function submitPendingReturn(): Promise<boolean> {

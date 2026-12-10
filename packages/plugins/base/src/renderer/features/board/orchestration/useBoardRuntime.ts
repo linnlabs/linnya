@@ -244,6 +244,22 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       }
     }
 
+    // 对话正领着这张卡片时，换到进行中以外的泳道会结束领取，先让人确认。
+    const confirm = options.table.value.source.confirmCellWrite;
+    if (
+      confirm &&
+      !(await confirm({
+        containerId: options.table.value.containerId,
+        rowId: params.row.rowId,
+        columnId: col.id,
+        expectedVersion: params.row.version,
+        value: params.targetLaneKey,
+      }))
+    ) {
+      await reloadBoard();
+      return false;
+    }
+
     movingRowId.value = params.row.rowId;
     notice.value = null;
     try {

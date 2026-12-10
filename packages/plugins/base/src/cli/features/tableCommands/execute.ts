@@ -34,8 +34,13 @@ import { projectRow } from '../../../backend/features/rowWindow/presentation';
 import { setColumnValues } from '../../../backend/features/gridOperations/setColumnValues';
 import { setColumnInput } from '../../../shared/features/gridOperations/messages';
 import { writeRowBatch } from '../../../backend/features/recordWrites/batch';
+import { resolveColumn } from '../../../backend/features/recordWrites/prepareChange';
 import type { BaseCommand } from './parse';
-import { createAgentChangeRecorder, reviewedRecordPort } from '../../../backend/features/agentReview';
+import { withDisplayText } from './readableRows';
+import {
+  createAgentChangeRecorder,
+  reviewedRecordPort,
+} from '../../../backend/features/agentReview';
 
 async function readInput(
   context: BackendPluginCliExecutionContext,
@@ -55,10 +60,14 @@ export async function executeBaseCommand(
   if (!projectId) throw new Error('需要当前会话的项目身份。');
   const db = baseDatabase(context.hostContext);
   const recorder = createAgentChangeRecorder(context);
-  const rowsFor: BaseRowsFor = (database, project) => openRows(
-    database, project, false, undefined,
-    recorder && (records => reviewedRecordPort(database, records, recorder))
-  );
+  const rowsFor: BaseRowsFor = (database, project) =>
+    openRows(
+      database,
+      project,
+      false,
+      undefined,
+      recorder && (records => reviewedRecordPort(database, records, recorder))
+    );
   context.signal.throwIfAborted();
   const cli = { db, project: projectId, conversationId: context.conversationId };
   function caller(records: ReturnType<BaseRowsFor>['access']['records']): TaskCaller {
@@ -72,7 +81,7 @@ export async function executeBaseCommand(
     };
   }
   if (command.kind === 'taskAction' && isHumanAction(command.request.action))
-    throw new TaskFailure('user_interface_required', '请在界面上收回或审核任务。');
+    throw new TaskFailure('user_interface_required', '请在界面上改任务状态或审核任务。');
   if (command.kind === 'taskProject') {
     const { records } = rowsFor(db, projectId).access;
     return {
@@ -240,7 +249,11 @@ export async function executeBaseCommand(
     case 'setColumn':
       return setColumnValues(
         runtime,
-        { containerId: table, columnId: command.columnId, ...setColumnInput.parse(file) },
+        {
+          containerId: table,
+          columnId: resolveColumn(runtime.layoutFor(table), command.columnId).columnId,
+          ...setColumnInput.parse(file),
+        },
         { kind: 'cli', conversationId: context.conversationId },
         context.signal
       );
@@ -321,14 +334,16 @@ export async function executeBaseCommand(
           },
         };
       }
+      const page = await runtime.source.readWindow({
+        ...scoped,
+        columnIds: columns.map(c => c.columnId),
+        window: command.window,
+      });
       return {
         ok: true as const,
         result: {
-          ...(await runtime.source.readWindow({
-            ...scoped,
-            columnIds: columns.map(c => c.columnId),
-            window: command.window,
-          })),
+          ...page,
+          ...withDisplayText(page.rows, columns, runtime.access),
           ...notices,
         },
       };
@@ -344,17 +359,24 @@ export async function executeBaseCommand(
               code: 'record_unavailable',
               message: '目标行已不在这张表。',
             };
-          return {
-            ok: true as const,
-            result: {
-              ...projectRow(
+          const {
+            columnLabels,
+            rows: [projected],
+          } = withDisplayText(
+            [
+              projectRow(
                 row,
                 layout.columns,
                 runtime.access,
                 relationTitles(db, runtime.access.records)
               ),
-              positionKey: row.positionKey,
-            },
+            ],
+            layout.columns,
+            runtime.access
+          );
+          return {
+            ok: true as const,
+            result: { ...projected, positionKey: row.positionKey, columnLabels },
           };
         })
         .deferred();

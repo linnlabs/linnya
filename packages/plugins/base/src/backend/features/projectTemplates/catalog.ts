@@ -8,7 +8,10 @@ interface Field {
   type: BaseColumnTypeId;
   role?: BaseColumnRole;
   options?: readonly BaseColumnOption[];
+  /** 关系列的目标表（同一模板里的表名）。 */
   target?: string;
+  /** 关系列不限目标：同一格可关联项目文档和任意表的记录。 */
+  anyTarget?: true;
 }
 interface View {
   name: string;
@@ -21,15 +24,27 @@ interface Table {
   name: string;
   fields: readonly Field[];
   views: readonly View[];
-  example: string;
+  /** 新建后放一条示例记录，标题写在第一列；任务表不放，见 tasks()。 */
+  example?: string;
 }
 const field = (name: string, type: BaseColumnTypeId = 'text'): Field => ({ name, type });
 const relation = (name: string, target: string): Field => ({ name, type: 'relation', target });
+const link = (name: string, role: BaseColumnRole): Field => ({
+  name,
+  type: 'relation',
+  role,
+  anyTarget: true,
+});
 const grid = (name: string): View => ({ name, type: 'grid' });
+/**
+ * 任务表随模板一起建好依据、产出、前置三列并绑定角色，Agent 登记任务时直接填。
+ * 试用里这三列都靠 Agent 自己加，还把依据拆成文档、人物两列。
+ * 依据和产出不限目标：依据常是章纲文档加人物卡记录，产出可能是文档也可能是记录。
+ * 不放示例任务：待办的示例会被 Agent 当成真任务先领走，放成已完成又像是有了进度。
+ */
 function tasks(): Table {
   return {
     name: '任务',
-    example: '核对第一份材料',
     fields: [
       field('标题'),
       {
@@ -47,6 +62,9 @@ function tasks(): Table {
       { name: '负责人', type: 'assignee', role: 'assignee' },
       { name: '截止', type: 'date', role: 'due' },
       { name: '说明', type: 'text', role: 'instructions' },
+      link('依据', 'inputs'),
+      link('产出', 'outputs'),
+      { name: '前置', type: 'relation', role: 'prerequisites', target: '任务' },
     ],
     views: [
       grid('任务'),

@@ -1,19 +1,23 @@
 import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import { replayHandoff, saveHandoff } from './handoffs';
+import { describeHandoffTargets } from './handoffTargets';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { requireBaseProject } from '../baseDocument/content';
 import { isHumanAction, transition, type TaskCaller } from './functions/taskRules';
 import { TaskFailure } from './functions/resolveTaskBindings';
 import { taskScope } from './query';
+import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
 import { priorReview, latestPageReviews, saveReview } from './reviews';
 export interface TaskAction {
-  action: 'claim' | 'release' | 'submit' | 'approve' | 'return' | 'reclaim';
+  action: 'claim' | 'release' | 'submit' | 'approve' | 'return' | 'reclaim' | 'cancel';
   rowId: string;
   revision: number;
   key: string;
   note: string;
+  /** 放回待办、取消任务时 Renderer 授权用的结束选项，原样交给 Host。 */
+  claimEnd?: BaseClaimEndOptions;
 }
 function changeOwnership(
   records: SemanticRecordPort,
@@ -44,7 +48,7 @@ export function actOnTask(
     const { action, rowId, revision, key, note } = request;
     if (isHumanAction(action)) {
       if (caller.kind !== 'user')
-        throw new TaskFailure('user_interface_required', '请在界面上收回或审核任务。');
+        throw new TaskFailure('user_interface_required', '请在界面上改任务状态或审核任务。');
       if (action === 'return' && !note.trim())
         throw new TaskFailure('note_required', '请填写退回意见。');
       const previous = priorReview(db, table, key);
@@ -78,13 +82,18 @@ export function actOnTask(
     const status = transition(action, fields, row, caller);
     if (row.revision !== revision)
       throw new TaskFailure('revision_conflict', `任务已变更，当前版本 ${row.revision}。`);
-    // 收回标记只能由当前版本的显式领取清除。先领取再写进行中，二者仍共用外层事务。
+    // 领取结束标记只能由当前版本的显式领取清除。先领取再写进行中，二者仍共用外层事务。
     const statusRevision =
       action === 'claim' ? changeOwnership(records, 'claim', rowId, revision) : revision;
     const cells = { [fields.status.columnId]: { value: status } };
     const result =
-      action === 'reclaim' && row.claimedByConversationId
-        ? records.revokeClaim(event, { id: rowId, expectedRevision: revision, cells })
+      (action === 'reclaim' || action === 'cancel') && row.claimedByConversationId
+        ? records.revokeClaim(event, {
+            id: rowId,
+            expectedRevision: revision,
+            cells,
+            ...request.claimEnd,
+          })
         : records.write(
             {
               kind: 'set',
@@ -115,7 +124,7 @@ export function actOnTask(
           : changeOwnership(records, 'release', rowId, result.receipt.revision);
       const review = latestPageReviews(db, table, [rowId]).get(rowId);
       const edges = (col?: { columnId: string }) =>
-        col ? [...records.readTargets(rowId, col.columnId)] : [];
+        col ? describeHandoffTargets(db, access, records.readTargets(rowId, col.columnId)) : [];
       const saved = {
         ...(action === 'claim' && caller.agentId ? { agentId: caller.agentId } : {}),
         rowId,

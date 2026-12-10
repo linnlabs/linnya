@@ -66,6 +66,7 @@ function createHumanTaskFixture() {
         lastActivityAt: now - 5 * 60_000,
         actions: {
           reclaim: { visible: true, disabled: false },
+          cancel: { visible: true, disabled: false },
           approve: { visible: false, disabled: false },
           return: { visible: false, disabled: false },
         },
@@ -253,18 +254,27 @@ describe('Human task actions: reclaim / approve / return', () => {
         RECLAIM_DISABLED_REASON
       );
 
-      // 进行中可收回：点击收回弹出 AlertDialog 说明原领取者后续提交会被拒，确认后才执行 reclaim。
+      // 进行中：人只按结果改状态。“取消任务”确认框的“取消”按钮改叫“返回”，选返回不执行任何动作。
       const doingRow = host.querySelector<HTMLElement>('[data-task-row="r_doing_reclaimable"]')!;
       expect(doingRow.querySelector('[data-task-claimant="true"]')?.textContent).toContain('写作 Agent');
+      const dialogButton = (text: string) =>
+        Array.from(document.body.querySelectorAll<HTMLButtonElement>('.alert-dialog-footer button')).find(
+          btn => btn.textContent?.trim() === text
+        );
+      doingRow.querySelector<HTMLButtonElement>('[data-task-action="cancel"]')?.click();
+      await nextTick();
+      expect(document.body.textContent).toContain('任务改为取消，不会再被领取');
+      expect(dialogButton('取消')).toBeUndefined();
+      dialogButton('返回')!.click();
+      await nextTick();
+      expect(portCalls).toHaveLength(0);
+
+      // 放回待办：确认框说明任何对话都能重新领取，确认后才执行 reclaim。
       doingRow.querySelector<HTMLButtonElement>('[data-task-action="reclaim"]')?.click();
       await nextTick();
-
       expect(portCalls).toHaveLength(0);
-      const alertText = document.body.textContent ?? '';
-      expect(alertText).toContain('原领取者之后的提交会被拒绝');
-      const confirmBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(
-        btn => btn.textContent?.trim() === '确认收回'
-      )!;
+      expect(document.body.textContent).toContain('任何对话都可以重新领取');
+      const confirmBtn = dialogButton('放回待办')!;
       expect(confirmBtn).toBeDefined();
       confirmBtn.click();
 

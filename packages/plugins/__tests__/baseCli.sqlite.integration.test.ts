@@ -450,7 +450,9 @@ it('retains per-cell authors and values across trash and versioned restore throu
         columnIds: [first],
         window: { kind: 'range', start: 0, limit: 1 },
       });
-    expect((await page()).rows[0].sources).toEqual({ [first]: { kind: 'user', writtenAt: expect.any(Number) } });
+    expect((await page()).rows[0].sources).toEqual({
+      [first]: { kind: 'user', writtenAt: expect.any(Number) },
+    });
     await p.command(
       ['write', 'set', table, id, String(revision), first, JSON.stringify('报价单')],
       undefined,
@@ -1160,6 +1162,143 @@ it('keeps a calendar view relative across local dates and its cursor anchored to
     expect(page.parse(await p.command(read)).rows.map(r => r.cells[label])).toEqual(['0']);
   } finally {
     now.mockRestore();
+    await p.close();
+  }
+});
+
+it('lets an agent write cells by column name and option name, and reads option names back', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    const table = p.tableId;
+    const created = z.object({ columnId: z.string() });
+    const addColumn = async (revision: number, spec: unknown) =>
+      created.parse(
+        await p.command(
+          ['structure', 'column-add', table, String(revision), '--file', p.locator],
+          spec
+        )
+      ).columnId;
+    const name = await addColumn(0, { name: '名称', type: 'text' });
+    const stage = await addColumn(1, {
+      name: '阶段',
+      type: 'status',
+      options: [
+        { name: '待办', category: 'todo' },
+        { name: '进行中', category: 'doing' },
+        { name: '完成', category: 'done' },
+      ],
+    });
+    const tags = await addColumn(2, {
+      name: '标签',
+      type: 'multi_select',
+      options: [{ name: '科技' }, { name: '生活' }],
+    });
+    const structure = z
+      .object({
+        columns: z.array(
+          z.object({
+            columnId: z.string(),
+            options: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
+          })
+        ),
+      })
+      .parse(await p.command(['read', 'structure', table]));
+    const optionId = (columnId: string, label: string) => {
+      const found = structure.columns
+        .find(col => col.columnId === columnId)
+        ?.options?.find(option => option.name === label);
+      if (!found) throw new Error(`缺少选项 ${label}`);
+      return found.id;
+    };
+
+    // 试用里的写法：键用列名、值用选项名，宿主收到的仍是字段和选项 ID。
+    const written = receipt.parse(
+      await p.command(
+        ['write', 'batch', table, '--file', p.locator],
+        [
+          {
+            op: 'add',
+            cells: { 名称: '候鸟观察', 阶段: '进行中', 标签: ['科技', optionId(tags, '生活')] },
+          },
+        ]
+      )
+    ).receipts[0];
+    const labels = { [name]: '名称', [stage]: '阶段', [tags]: '标签' };
+    expect(await p.command(['read', 'rows', table])).toMatchObject({
+      columnLabels: labels,
+      rows: [
+        {
+          rowId: written.id,
+          cells: {
+            [name]: '候鸟观察',
+            [stage]: optionId(stage, '进行中'),
+            [tags]: [optionId(tags, '科技'), optionId(tags, '生活')],
+          },
+          presentation: { [stage]: { text: '进行中' }, [tags]: { text: '科技、生活' } },
+        },
+      ],
+    });
+    const page = z
+      .object({ rows: z.tuple([z.object({ presentation: z.record(z.string(), z.unknown()) })]) })
+      .parse(await p.command(['read', 'rows', table]));
+    // 文字原值就是显示文字，不重复输出。
+    expect(page.rows[0].presentation).not.toHaveProperty(name);
+
+    await p.command([
+      'write',
+      'set',
+      table,
+      written.id,
+      String(written.revision),
+      '阶段',
+      '"完成"',
+    ]);
+    const changed = await p.command(['write', 'set-column', table, '标签', '--file', p.locator], {
+      rows: [{ rowId: written.id, expectedVersion: written.revision + 1 }],
+      value: ['生活'],
+    });
+    expect(changed).toMatchObject([{ rowId: written.id, version: written.revision + 2 }]);
+    expect(await p.command(['read', 'row', table, written.id])).toMatchObject({
+      columnLabels: labels,
+      cells: { [stage]: optionId(stage, '完成'), [tags]: [optionId(tags, '生活')] },
+      presentation: { [stage]: { text: '完成' }, [tags]: { text: '生活' } },
+    });
+
+    // 对不上时回执列出现有列名或选项名，调用方照着改正即可，不用再读结构。
+    const wrongColumn = z
+      .object({ code: z.string(), message: z.string() })
+      .parse(await p.command(['write', 'add', table, '--file', p.locator], { 进度: '待办' }, 1));
+    expect(wrongColumn.code).toBe('invalid_cell');
+    expect(wrongColumn.message).toBe(
+      '这张表中没有「进度」这一列。现有的列：「名称」、「阶段」、「标签」。'
+    );
+    const wrongOption = z
+      .object({ code: z.string(), message: z.string() })
+      .parse(await p.command(['write', 'add', table, '--file', p.locator], { 阶段: '已取消' }, 1));
+    expect(wrongOption.code).toBe('invalid_cell');
+    expect(wrongOption.message).toContain('「待办」、「进行中」、「完成」');
+    expect(await p.command(['read', 'statistics', table])).toMatchObject({ count: 1 });
+  } finally {
+    await p.close();
+  }
+});
+
+it('names the existing column when a new column name is too similar', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    const add = (revision: string, name: string, expected = 0) =>
+      p.command(
+        ['structure', 'column-add', p.tableId, revision, '--file', p.locator],
+        { name, type: 'text' },
+        expected
+      );
+    await add('0', '角色甲');
+    // 试用里 Agent 只看到“已有相近字段”，不知道是哪个，只能盲加 --allow-similar。
+    expect(await add('1', '角色乙', 1)).toMatchObject({
+      code: 'similar_name',
+      message: expect.stringMatching(/：「角色甲」$/u),
+    });
+  } finally {
     await p.close();
   }
 });

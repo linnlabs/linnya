@@ -140,7 +140,12 @@ function handleRowRequest(
     case 'duplicateRow':
       return duplicateRow(runtime, msg.request);
     case 'moveBoardCard':
-      return moveBoardCard(db, runtime, msg.request);
+      return moveBoardCard(
+        db,
+        runtime,
+        msg.request,
+        msg.claimEnd ? { event, claimEnd: msg.claimEnd } : undefined
+      );
     case 'moveRows':
     case 'deleteRows':
     case 'restoreRows':
@@ -173,7 +178,7 @@ function handleRowRequest(
     case 'locate':
       return source.locate(msg.request, msg.rowId);
     case 'write':
-      return source.writeCell(msg.request);
+      return source.writeCell(msg.request, msg.claimEnd);
   }
 }
 export function rowIpc(

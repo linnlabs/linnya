@@ -9,11 +9,25 @@ const optionIndex = (id: string, column: BaseColumnContext) =>
   column.options.findIndex(item => item.id === id);
 const optionText = (id: string, column: BaseColumnContext) =>
   column.options[optionIndex(id, column)].label;
+// Agent 和人记得的是选项名。写入时先认 ID，再认唯一同名的选项；重名或找不到时原样交给校验报错。
+const optionId = (input: unknown, column: BaseColumnContext) => {
+  if (typeof input !== 'string' || optionIndex(input, column) >= 0) return input;
+  const named = column.options.filter(item => item.label === input);
+  return named.length === 1 ? named[0].id : input;
+};
+// 报错时带上现有选项名，调用方不用再读一次结构才知道能填什么。
+const optionNames = (column: BaseColumnContext) => {
+  const names = column.options.slice(0, 20).map(item => `「${item.label}」`);
+  return names.length
+    ? `${names.join('、')}${column.options.length > 20 ? ' 等' : ''}`
+    : '（此列还没有选项）';
+};
 const choiceTargets = ['select', 'multi_select', 'status', 'text'] as const;
 const choiceRule = {
   storage: 'select',
   schema: z.string(),
-  expected: '此列已有的选项 ID',
+  expected: column => `一个现有选项的名称或 ID：${optionNames(column)}`,
+  input: optionId,
   targets: choiceTargets,
   empty: emptyText,
   accepts: (id, column) => optionIndex(id, column) >= 0,
@@ -81,7 +95,9 @@ export const scalarColumns = {
   multi_select: defineColumnType('multi_select', {
     storage: 'multi_select',
     schema: z.array(z.string()),
-    expected: '不重复的现有选项 ID 列表',
+    expected: column => `不重复的现有选项名称或 ID 列表：${optionNames(column)}`,
+    input: (input, column) =>
+      Array.isArray(input) ? input.map(item => optionId(item, column)) : input,
     targets: choiceTargets,
     empty: ids => !ids.length,
     accepts: (ids, column) =>

@@ -131,7 +131,7 @@ it('reports malformed cell inputs before a write and recognises intentional clea
     url: '/relative',
     select: '未登记',
     multi_select: ['a', 'a'],
-    status: '通过',
+    status: '已取消',
     relation: {
       kind: 'relation',
       targets: [
@@ -147,6 +147,16 @@ it('reports malformed cell inputs before a write and recognises intentional clea
       nextAt: null,
     },
   };
+  // 选项名是合法输入，校验前换成选项 ID；ID 优先，找不到的名称照样报错。
+  expect(baseColumnTypes.status.parse('通过', column('status'))).toEqual({ ok: true, value: 'a' });
+  expect(baseColumnTypes.multi_select.parse(['通过', 'z'], column('multi_select'))).toEqual({
+    ok: true,
+    value: ['a', 'z'],
+  });
+  expect(baseColumnTypes.select.parse('已取消', column('select'))).toEqual({
+    ok: false,
+    message: '此列需要一个现有选项的名称或 ID：「待审」、「通过」。',
+  });
   for (const id of BASE_COLUMN_TYPE_IDS) {
     expect(baseColumnTypes[id].validate(bad[id], column(id)).ok).toBe(false);
     expect(baseColumnTypes[id].parse(null, column(id))).toEqual({ ok: true, value: null });

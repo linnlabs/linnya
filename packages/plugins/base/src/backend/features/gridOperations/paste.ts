@@ -104,7 +104,7 @@ export function pasteCells(
         // 这里还在准备原子批次。提示应让用户知道标出的任务和普通行都没有写入。
         const message =
           error.code === 'user_interface_required'
-            ? '整批未写入，请先收回标出的任务，再重新粘贴。'
+            ? '整批未写入：标出的任务正由对话进行中，请先逐条改它们的状态，再重新粘贴。'
             : error.message;
         return reject(error.code, message, row.rowId, error.fieldId);
       }

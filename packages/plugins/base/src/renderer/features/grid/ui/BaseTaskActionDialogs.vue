@@ -2,6 +2,7 @@
 import {
   AlertDialog,
   BaseButton,
+  CustomCheckbox,
   CustomTextarea,
   DropdownPanel,
   anchoredMotionDirection,
@@ -43,7 +44,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  confirmReclaim: [];
+  confirmReclaim: [choice: { stopActiveRun: boolean }];
   'update:returnDraft': [value: string];
   submitReturn: [];
   cancel: [];
@@ -56,12 +57,28 @@ function tTask(
   return formatTaskMessage(props.translate, key, params);
 }
 
+// 默认不停：通知会在它这批工具做完后送到，它自己会停下写回；只有用户想立刻打断才勾选。
+// 每次打开确认框都从不勾选开始，不沿用上一次的选择。
+const stopActiveRun = ref(false);
+watch(
+  () => props.pendingReclaim,
+  () => {
+    stopActiveRun.value = false;
+  }
+);
+
+// 放回待办与取消任务共用一个确认框，只换文案；取消任务时“取消”按钮改叫“返回”，免得两个“取消”并列。
+const isCancelTask = computed(() => props.pendingReclaim?.action === 'cancel');
 const reclaimTitle = computed(() => {
   const claimant = props.pendingReclaim?.state.claimantLabel;
-  if (claimant) {
-    return tTask('base.grid.task.reclaimTitleClaimed', { claimant });
+  if (isCancelTask.value) {
+    return claimant
+      ? tTask('base.grid.task.cancelTaskTitleClaimed', { claimant })
+      : tTask('base.grid.task.cancelTaskTitle');
   }
-  return tTask('base.grid.task.reclaimTitle');
+  return claimant
+    ? tTask('base.grid.task.reclaimTitleClaimed', { claimant })
+    : tTask('base.grid.task.reclaimTitle');
 });
 
 const returnPopoverOpen = computed(() => Boolean(props.showReturnPopover && props.pendingReturn));
@@ -146,13 +163,21 @@ useEscapeLayer({
     :is-dangerous-action="true"
     default-action="cancel"
     :title="reclaimTitle"
-    :message="tTask('base.grid.task.reclaimMessage')"
-    :confirm-text="tTask('base.grid.task.reclaimConfirm')"
-    :cancel-text="tTask('base.grid.task.cancel')"
-    @confirm="emit('confirmReclaim')"
+    :message="tTask(isCancelTask ? 'base.grid.task.cancelTaskMessage' : 'base.grid.task.reclaimMessage')"
+    :confirm-text="tTask(isCancelTask ? 'base.grid.task.cancelTaskConfirm' : 'base.grid.task.reclaimConfirm')"
+    :cancel-text="tTask(isCancelTask ? 'base.grid.task.back' : 'base.grid.task.cancel')"
+    @confirm="emit('confirmReclaim', { stopActiveRun })"
     @cancel="emit('cancel')"
     @close="emit('cancel')"
-  />
+  >
+    <CustomCheckbox
+      v-if="pendingReclaim.state.claimantLabel"
+      v-model="stopActiveRun"
+      data-task-stop-run="true"
+    >
+      {{ tTask('base.grid.task.stopActiveRun') }}
+    </CustomCheckbox>
+  </AlertDialog>
 
   <Teleport to="body">
     <DropdownPanel

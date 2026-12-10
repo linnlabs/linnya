@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useLocalization } from '@app/localization';
 import { CloseIcon, MoreIcon } from '@linnya/renderer-ui/icons';
 import {
+  AlertDialog,
+  CustomCheckbox,
   BaseDropdown,
   IconButton,
   NotificationBar,
@@ -32,7 +34,17 @@ const {
   actionError,
   clearActionError,
   toolbarFilter,
+  pendingStatusChange,
 } = useTableView();
+// 与放回待办的确认框一致：默认不停，每次打开重新从不勾选开始。
+const stopStatusChangeRun = ref(false);
+watch(pendingStatusChange, () => {
+  stopStatusChangeRun.value = false;
+});
+const statusChangeTarget = computed(() => {
+  const pending = pendingStatusChange.value;
+  return pending?.status || t(baseText('base.grid.task.statusChangeCleared'));
+});
 const floatingError = computed(() => error.value || actionError.value || viewActions.value?.error || '');
 function dismissFloatingError() {
   clearActionError();
@@ -100,6 +112,25 @@ function dismissFloatingError() {
       :row-height="projection.rowHeight"
       :empty-text="t(baseText('base.document.empty'))"
     />
+    <AlertDialog
+      v-if="pendingStatusChange"
+      :visible="true"
+      :is-confirmation="true"
+      :is-dangerous-action="true"
+      default-action="cancel"
+      :title="t({ ...baseText('base.grid.task.statusChangeTitle'), params: { status: statusChangeTarget, claimant: pendingStatusChange.claimant } })"
+      :message="t(baseText('base.grid.task.statusChangeMessage'))"
+      :confirm-text="t({ ...baseText('base.grid.task.statusChangeConfirm'), params: { status: statusChangeTarget } })"
+      :cancel-text="t(baseText('base.grid.task.cancel'))"
+      data-task-status-change-dialog="true"
+      @confirm="pendingStatusChange.resolve({ stopActiveRun: stopStatusChangeRun })"
+      @cancel="pendingStatusChange.resolve(null)"
+      @close="pendingStatusChange.resolve(null)"
+    >
+      <CustomCheckbox v-model="stopStatusChangeRun" data-task-stop-run="true">
+        {{ t(baseText('base.grid.task.stopActiveRun')) }}
+      </CustomCheckbox>
+    </AlertDialog>
     <div v-if="floatingError" class="base-table__floating-notice-layer">
       <NotificationBar
         :visible="true"

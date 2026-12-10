@@ -342,6 +342,7 @@ describe('BaseBoardView', () => {
         lastActivityAt: Date.now() - 60_000,
         actions: {
           reclaim: { visible: true, disabled: false },
+          cancel: { visible: true, disabled: false },
           approve: { visible: false, disabled: false },
           return: { visible: false, disabled: false },
         },
@@ -499,28 +500,32 @@ describe('BaseBoardView', () => {
         );
       });
 
-      // 进行中卡片菜单含“收回”且位于分隔线后的最后一组；点击弹出 AlertDialog 确认后执行 reclaim。
+      // 进行中卡片菜单：“放回待办”在任务组，“取消任务”是危险操作，固定在分隔线后的最后一组。
       host.querySelector<HTMLButtonElement>('[data-board-card-menu="r_doing"]')?.click();
       await nextTick();
       const doingMenu = document.body.querySelector<HTMLElement>('[data-board-card-menu-panel="true"]')!;
-      expect(doingMenu.textContent).toContain('收回');
+      expect(doingMenu.textContent).toContain('放回待办');
       const doingItems = Array.from(doingMenu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
       const lastDoingItem = doingItems[doingItems.length - 1]!;
-      expect(lastDoingItem.textContent?.trim()).toBe('收回');
+      expect(lastDoingItem.textContent?.trim()).toBe('取消任务');
       expect(lastDoingItem.classList.contains('is-danger')).toBe(true);
       expect(lastDoingItem.previousElementSibling?.getAttribute('role')).toBe('separator');
-      const reclaimOpt = lastDoingItem;
+      const reclaimOpt = doingItems.find(item => item.textContent?.trim() === '放回待办')!;
+      expect(reclaimOpt.classList.contains('is-danger')).toBe(false);
       reclaimOpt.click();
       await nextTick();
 
-      expect(document.body.textContent).toContain('原领取者之后的提交会被拒绝');
-      const confirmBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(
-        btn => btn.textContent?.trim() === '确认收回'
+      expect(document.body.textContent).toContain('原领取的对话会收到通知');
+      // 勾选“同时停下”后，选择随放回待办一起交给任务端口。
+      document.body.querySelector<HTMLInputElement>('[data-task-stop-run="true"] input')!.click();
+      await nextTick();
+      const confirmBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.alert-dialog-footer button')).find(
+        btn => btn.textContent?.trim() === '放回待办'
       )!;
       confirmBtn.click();
       await vi.waitFor(() => {
         expect(taskCalls).toContainEqual(
-          expect.objectContaining({ rowId: 'r_doing', action: 'reclaim' })
+          expect.objectContaining({ rowId: 'r_doing', action: 'reclaim', stopActiveRun: true })
         );
       });
     } finally {
