@@ -209,6 +209,8 @@ pnpm run build:main
 
 源码开发可用 `pnpm run build:linnya-runtime` 同时构建 Backend、固定 runtime 辅助产物和 CLI bundle，再用 `pnpm linnya:runtime --workspace <绝对路径>` 启动前台 Host。这个入口不启动 Electron，也不代表安装器已经把 CLI 发布到系统 `PATH`。完整使用与能力限制见 [`apps/linnya-cli/README.md`](../../apps/linnya-cli/README.md)。
 
+macOS 签名时，V8 的只读编译缓存数据由外层 App 的资源签名封存。打包钩子逐文件核对缓存摘要；若把缓存当作独立可执行文件再签名，会修改缓存字节或遇到只读权限错误。
+
 正式 Desktop 安装器还涉及原生资源、签名、公证、SBOM、NOTICE 和三平台验收。普通贡献者不需要发布凭据；本地构建通过不等于产物可以发布。
 
 源码运行、社区安装包和官方发行是三个不同身份。普通 `build:electron*` 或 ad-hoc

@@ -754,6 +754,7 @@ defineExpose({
               >
                 <div class="base-grid-toolbar__filter-date-cell">
                   <CustomTextInput
+                    control-class="base-table-text-control"
                     size="compact"
                     :model-value="draft.minText"
                     :placeholder="tGrid('base.grid.date.placeholder')"
@@ -768,6 +769,7 @@ defineExpose({
                 <span class="base-grid-toolbar__filter-tilde" aria-hidden="true">~</span>
                 <div class="base-grid-toolbar__filter-date-cell">
                   <CustomTextInput
+                    control-class="base-table-text-control"
                     size="compact"
                     :model-value="draft.maxText"
                     :placeholder="tGrid('base.grid.date.placeholder')"
@@ -785,6 +787,7 @@ defineExpose({
                 class="base-grid-toolbar__filter-date-cell"
               >
                 <CustomTextInput
+                  control-class="base-table-text-control"
                   size="compact"
                   :model-value="draft.textValue"
                   :placeholder="tGrid('base.grid.date.placeholder')"
@@ -806,6 +809,7 @@ defineExpose({
               >
                 <div class="base-grid-toolbar__filter-date-cell">
                   <CustomTextInput
+                    control-class="base-table-text-control"
                     size="compact"
                     :model-value="draft.minText"
                     :placeholder="tGrid('base.grid.datetime.placeholder')"
@@ -824,6 +828,7 @@ defineExpose({
                 </div>
                 <div class="base-grid-toolbar__filter-date-cell">
                   <CustomTextInput
+                    control-class="base-table-text-control"
                     size="compact"
                     :model-value="draft.maxText"
                     :placeholder="tGrid('base.grid.datetime.placeholder')"
@@ -849,6 +854,7 @@ defineExpose({
                 class="base-grid-toolbar__filter-date-cell"
               >
                 <CustomTextInput
+                  control-class="base-table-text-control"
                   size="compact"
                   :model-value="draft.textValue"
                   :placeholder="tGrid('base.grid.datetime.placeholder')"
@@ -872,6 +878,7 @@ defineExpose({
                 class="base-grid-toolbar__filter-range"
               >
                 <CustomTextInput
+                  control-class="base-table-text-control"
                   size="compact"
                   :model-value="draft.minText"
                   :placeholder="tGrid('base.grid.filter.minPlaceholder')"
@@ -880,6 +887,7 @@ defineExpose({
                 />
                 <span class="base-grid-toolbar__filter-tilde" aria-hidden="true">~</span>
                 <CustomTextInput
+                  control-class="base-table-text-control"
                   size="compact"
                   :model-value="draft.maxText"
                   :placeholder="tGrid('base.grid.filter.maxPlaceholder')"
@@ -890,6 +898,7 @@ defineExpose({
 
               <!-- 文本 / 网址 / 数字单值 -->
               <CustomTextInput
+                control-class="base-table-text-control"
                 v-else
                 size="compact"
                 :model-value="draft.textValue"

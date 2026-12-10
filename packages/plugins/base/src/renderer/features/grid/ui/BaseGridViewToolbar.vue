@@ -740,6 +740,7 @@ function onFindKeydown(event: KeyboardEvent): void {
             @keydown="onFindKeydown"
           >
             <CustomTextInput
+              control-class="base-table-text-control"
               ref="findInputRef"
               class="base-grid-toolbar__find-input"
               size="compact"

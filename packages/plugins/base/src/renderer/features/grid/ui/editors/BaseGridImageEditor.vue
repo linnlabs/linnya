@@ -291,6 +291,7 @@ const showCellEmptyState = computed(() => !hasCellImages.value && !showLibraryNo
         {{ tGrid('base.grid.image.libraryTitle') }}
       </div>
       <CustomTextInput
+        control-class="base-table-text-control"
         type="search"
         size="compact"
         :model-value="imageLibraryQuery"

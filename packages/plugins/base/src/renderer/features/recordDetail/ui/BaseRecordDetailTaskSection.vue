@@ -333,6 +333,7 @@ function handleReturnKeydown(event: KeyboardEvent): void {
           {{ tTask('base.grid.task.returnNoteLabel') }}
         </label>
         <CustomTextarea
+          control-class="base-table-text-control"
           size="compact"
           :rows="2"
           :auto-grow="true"

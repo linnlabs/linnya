@@ -1,3 +1,9 @@
+/* 表格弹窗和搜索框可挂载到文档外，字号随控件走。 */
+:is(input, textarea).base-table-text-control {
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
 .base-table {
   position: relative;
   display: grid;

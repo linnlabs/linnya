@@ -458,6 +458,7 @@ defineExpose({
 
   <div ref="nameHostRef" class="base-grid__new-col-name">
     <CustomTextInput
+      control-class="base-table-text-control"
       :model-value="name"
       :placeholder="tGrid('base.grid.column.createNameLabel')"
       :aria-label="tGrid('base.grid.column.createNameLabel')"
@@ -498,6 +499,7 @@ defineExpose({
   >
     <div ref="typeSearchHostRef" class="base-grid__new-col-type-search">
       <CustomTextInput
+        control-class="base-table-text-control"
         :model-value="typeSearch"
         type="search"
         size="compact"
@@ -571,6 +573,7 @@ defineExpose({
       {{ tGrid('base.grid.column.createOptionsLabel') }}
     </span>
     <CustomTextarea
+      control-class="base-table-text-control"
       :model-value="optionsText"
       :rows="3"
       :placeholder="tGrid('base.grid.column.createOptionsPlaceholder')"

@@ -194,6 +194,7 @@ function handleSwitchToModelShape(): void {
       @update:model-value="handleSizeSelect"
     />
     <CustomTextInput
+      control-class="base-table-text-control"
       v-if="showCustomSizeInput"
       :model-value="shape.size"
       :placeholder="tGen('base.grid.generation.imageSizeCustomPlaceholder')"

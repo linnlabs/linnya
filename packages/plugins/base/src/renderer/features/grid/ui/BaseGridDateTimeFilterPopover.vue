@@ -184,6 +184,7 @@ useEscapeLayer({
     >
       <div class="base-grid-toolbar__datetime-title">{{ headingText }}</div>
       <CustomTextInput
+        control-class="base-table-text-control"
         ref="inputRef"
         size="compact"
         :model-value="draft"

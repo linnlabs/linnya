@@ -424,6 +424,7 @@ function handleRunRollout(): void {
         <label v-if="dialog.mode === 'create'" class="base-grid-gen__field">
           <span class="base-grid-gen__label">{{ tGen('base.grid.generation.columnNameLabel') }}</span>
           <CustomTextInput
+            control-class="base-table-text-control"
             :model-value="columnName"
             :placeholder="tGen(nameLoading ? 'base.grid.generation.columnNameLoading' : 'base.grid.generation.columnNamePlaceholder')"
             :disabled="dialog.busy"

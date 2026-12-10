@@ -527,6 +527,9 @@
         "NSMicrophoneUsageDescription": "我们需要访问您的麦克风来进行录音",
         "NSCameraUseContinuityCameraDeviceType": true
       },
+      "signIgnore": [
+        "/Contents/Resources/app[.]asar[.]unpacked/dist/main/commands/compile-cache/darwin-arm64/[^/]+/[0-9a-f]{8}$"
+      ],
       "hardenedRuntime": true,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",

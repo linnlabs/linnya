@@ -196,6 +196,7 @@ useEscapeLayer({
         </span>
       </div>
       <CustomTextarea
+        control-class="base-table-text-control"
         size="compact"
         :rows="2"
         :auto-grow="true"

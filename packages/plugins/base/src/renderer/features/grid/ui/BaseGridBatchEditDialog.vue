@@ -275,6 +275,7 @@ function handleSubmit(): void {
 
         <template v-if="!clearValue">
           <CustomTextarea
+            control-class="base-table-text-control"
             v-if="activeColumn.type === 'text' && (activeColumn.settings?.multiline ?? activeColumn.multiline) === true"
             :model-value="textDraft"
             :placeholder="tGrid('base.grid.batch.editTextPlaceholder')"
@@ -284,6 +285,7 @@ function handleSubmit(): void {
             @update:model-value="val => (textDraft = val)"
           />
           <CustomTextInput
+            control-class="base-table-text-control"
             v-else-if="activeColumn.type === 'text'"
             :model-value="textDraft"
             :placeholder="tGrid('base.grid.batch.editTextPlaceholder')"
@@ -293,6 +295,8 @@ function handleSubmit(): void {
           />
 
           <CustomTextInput
+
+            control-class="base-table-text-control"
             v-else-if="activeColumn.type === 'number'"
             :model-value="numberDraft"
             :placeholder="tGrid('base.grid.batch.editNumberPlaceholder')"

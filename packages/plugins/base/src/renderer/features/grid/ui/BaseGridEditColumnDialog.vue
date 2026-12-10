@@ -208,6 +208,7 @@ function onNameKeydown(event: KeyboardEvent): void {
           {{ tGrid('base.grid.column.createNameLabel') }}
         </span>
         <CustomTextInput
+          control-class="base-table-text-control"
           :model-value="dialog.draftName"
           :placeholder="tGrid('base.grid.column.renamePlaceholder')"
           :disabled="dialog.busy"
@@ -321,6 +322,7 @@ function onNameKeydown(event: KeyboardEvent): void {
                 {{ tGrid('base.grid.column.format.prefixLabel') }}
               </span>
               <CustomTextInput
+                control-class="base-table-text-control"
                 :model-value="dialog.prefix"
                 :placeholder="tGrid('base.grid.column.format.prefixPlaceholder')"
                 :disabled="dialog.busy"
@@ -333,6 +335,7 @@ function onNameKeydown(event: KeyboardEvent): void {
                 {{ tGrid('base.grid.column.format.suffixLabel') }}
               </span>
               <CustomTextInput
+                control-class="base-table-text-control"
                 :model-value="dialog.suffix"
                 :placeholder="tGrid('base.grid.column.format.suffixPlaceholder')"
                 :disabled="dialog.busy"

@@ -421,6 +421,8 @@ onMounted(() => {
     </div>
 
     <CustomTextInput
+
+      control-class="base-table-text-control"
       ref="searchInputRef"
       type="search"
       size="compact"
@@ -543,6 +545,7 @@ onMounted(() => {
     @keydown="onAssigneeKeydown"
   >
     <CustomTextInput
+      control-class="base-table-text-control"
       ref="searchInputRef"
       type="search"
       size="compact"

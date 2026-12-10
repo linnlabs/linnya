@@ -332,6 +332,7 @@ async function submitCreateTable(): Promise<void> {
         <label class="base-management__create-field">
           <span class="base-management__create-label">{{ createLabel('newTableNameLabel') }}</span>
           <CustomTextInput
+            control-class="base-table-text-control"
             ref="createNameInputRef"
             :model-value="createTableName"
             :placeholder="createLabel('newTableNamePlaceholder')"

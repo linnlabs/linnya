@@ -639,6 +639,7 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
           @keydown="handleComposerKeydown"
         >
           <CustomTextInput
+            control-class="base-table-text-control"
             :model-value="draftCardTitle"
             size="compact"
             :placeholder="formatBoardMessage(translate, 'base.board.addCardPlaceholder')"

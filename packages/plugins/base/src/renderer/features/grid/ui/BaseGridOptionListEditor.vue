@@ -111,6 +111,7 @@ const removedWarningText = computed(() => {
       >
         <div class="base-grid__option-name">
           <CustomTextInput
+            control-class="base-table-text-control"
             size="compact"
             :model-value="item.name"
             :placeholder="tGrid('base.grid.column.optionsNamePlaceholder')"

@@ -360,6 +360,7 @@ onMounted(() => {
     @keydown="onChoiceKeydown"
   >
     <CustomTextInput
+      control-class="base-table-text-control"
       ref="searchInputRef"
       type="search"
       size="compact"
@@ -516,6 +517,7 @@ onMounted(() => {
     :data-editor-type="session.columnType"
   >
     <CustomTextInput
+      control-class="base-table-text-control"
       ref="dateInputRef"
       size="compact"
       :model-value="session.draft"
