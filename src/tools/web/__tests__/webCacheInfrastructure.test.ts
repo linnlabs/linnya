@@ -194,6 +194,28 @@ describe('Web M4 缓存基础合同', () => {
     expect((await cache.readDocument('k0')).state).toBe('miss');
   });
 
+  it('混合写入时查询与正文分别回到各自的条数配额', async () => {
+    const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'linnya-web-cache-mixed-'));
+    tempRoots.push(root);
+    const cache = new FileWebCache(root, { maxEntries: 8 });
+    const document = createLadderResult();
+    const writeDocument = (key: number) => cache.writeDocument({ key: String(key), value: document, ttlMs: 60_000 });
+    const writeSearch = (key: number) => cache.writeSearch({ key: String(key), value: [], ttlMs: 60_000 });
+
+    // 若两类共用计数器，第一个周期恰好由查询触发，正文就错过了自己的裁剪。
+    await writeSearch(0);
+    for (let index = 0; index < 24; index += 1) await writeDocument(index);
+    await writeSearch(1);
+    await writeDocument(24);
+    await writeDocument(25);
+    for (let index = 2; index < 26; index += 1) await writeSearch(index);
+
+    expect(await fsp.readdir(path.join(root, 'document'))).toHaveLength(8);
+    expect(await fsp.readdir(path.join(root, 'search'))).toHaveLength(8);
+    expect((await cache.readDocument('25')).state).toBe('fresh');
+    expect((await cache.readSearch('25')).state).toBe('fresh');
+  });
+
   it('文件 cache hit 保持常数级读取，p95 不超过 100ms', async () => {
     const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'linnya_web_cache_latency_'));
     tempRoots.push(root);
