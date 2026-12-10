@@ -36,7 +36,7 @@
 | --- | --- | --- |
 | 文字、网址、数字、勾选 | 与列同名的存储。网址带协议，数字有限，勾选用布尔值。 | 文字和网址按 NFKC 折叠后的小写文字排序，数字按数值，勾选显示是或否。 |
 | 日期、日期时间 | 日历日，或带时区且最多精确到毫秒的时刻。 | 保留原时区文字，时刻按绝对毫秒排序。 |
-| 单选、状态、多选 | 单选和状态用 `select`，多选用 `multi_select`。写稳定选项 ID。 | 显示选项名，单选和状态按定义次序排序。多选保留选择顺序。 |
+| 单选、状态、多选 | 单选和状态用 `select`，多选用 `multi_select`。存稳定选项 ID；写入也接受本列唯一的选项名，校验前换成 ID。 | 显示选项名，单选和状态按定义次序排序。多选保留选择顺序。 |
 | 关系、图片 | `object_refs` 保存带种类的目标，`asset_refs` 保存资产 ID 及选定图片。 | 显示身份、保留次序，并标出选定图片。多选、关系和图片没有单值排序键。 |
 | 交给谁、周期 | `actor` 保存执行者身份，`schedule` 保存时间表和下次时刻。不重复用空时间表，每天、工作日、每周、每月复用现有时间表。 | 执行者按种类与 ID 排序，周期按下次时刻排序。 |
 
@@ -185,6 +185,12 @@
 关系通过 `readTargets` 显示当前状态，目标进入回收站时保留身份并显示“已移入回收站”。小表引用的缓存键包含可见关系状态。`read backlinks TABLE [ROW]` 使用记录端口的 `readBacklinks` 查当前项目可见的来源记录，省略行 ID 时查询表文档。整列改型使用字段端口的真实预览；结构化值转文字保留 JSON，文字转结构化值的清空数量在确认前交付。
 
 [结构化列 SQLite 业务测试](../__tests__/baseStructuredColumns.sqlite.integration.test.ts)通过字段端口创建列，并将真实标签、记录窗口、语义值写入与引用反查装配到测试上下文。在项目内写行、查反向引用、读取小表和预览改型使用同一份数据。测试与磁盘插件使用同一记录门面。
+
+## 命令行按名称读写
+
+`write add`、`write batch`、`write set` 的格子键可用字段 ID 或本表列名，`write set-column` 的 `FIELD` 同样。单选、状态和多选的值可用选项 ID 或本列唯一的选项名。都先认 ID，再认唯一同名项；找不到或重名时 `invalid_cell` 的说明列出现有列名或选项名。解析在[写入准备](./src/backend/features/recordWrites/prepareChange.ts)和列类型登记项的 `input` 步骤里完成，宿主收到的仍是 ID。
+
+`read rows` 和 `read row` 额外返回 `columnLabels`（字段 ID 到列名），并在 `presentation` 里补上选项等与原值不同的显示文字。这只在[命令行输出](./src/cli/features/tableCommands/readableRows.ts)里补；网格用的行窗口只给结构化格带文字，由界面按选项定义显示。
 
 ## 每格来源
 
@@ -344,7 +350,7 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 在数字或文本列的列头菜单设置格式，或用 `structure column-format TABLE FIELD REV --file conversation:/format.json` 替换本表列的显示设置。数字支持 `decimalPlaces`（0–20）、`useGrouping`、`prefix`、`suffix`，文字支持 `multiline`。例如给金额设两位小数、千分位及货币前缀后，`presentation` 提供格式化文字，`cells`、排序、统计和 CSV 继续使用存储原值。百分号和“万”按单位文字显示，数值换算由录入者决定。传空对象恢复默认格式。
 
-选中多行后，批量编辑栏可以把一个值写到同一列。`operations.setColumnValues({containerId,columnId,rows,value})` 及 `write set-column TABLE FIELD --file conversation:/changes.json` 可给 1–500 行设置相同值。文件包含 `rows`（每项有 `rowId`、`expectedVersion`）和 `value`。多选传完整选项 ID 数组，负责人传执行者值。成功按输入顺序返回行 ID 和新版本。版本冲突会返回 `revision_conflict` 和首个冲突的 `rowId`，整批未写入。绑定为任务状态的字段保留任务动作约束。
+选中多行后，批量编辑栏可以把一个值写到同一列。`operations.setColumnValues({containerId,columnId,rows,value})` 及 `write set-column TABLE FIELD --file conversation:/changes.json` 可给 1–500 行设置相同值。文件包含 `rows`（每项有 `rowId`、`expectedVersion`）和 `value`。多选传完整的选项名或 ID 数组，负责人传执行者值。命令行的 `FIELD` 可用字段 ID 或本表列名。成功按输入顺序返回行 ID 和新版本。版本冲突会返回 `revision_conflict` 和首个冲突的 `rowId`，整批未写入。绑定为任务状态的字段保留任务动作约束。
 
 命令行用 `write link-new TABLE ROW VERSION FIELD TARGET_TABLE "标题"` 新建并追加一个关联目标。页面数据源提供相同的事务操作， `source.operations.createLinkedRow({containerId,rowId,columnId,expectedVersion,targetTableId,title})`。`readRelationTables(containerId,columnId)` 只给出符合字段目标标签的表；新目标的标题和来源行追加的边一起提交，成功回执给出 `targetRowId` 和来源行的 `version`。建关系列时也可选择“项目文档”，搜索本项目的 Markdown、画布和演示文稿，回收的文档不参与候选。
 

@@ -62,9 +62,26 @@ export class InputFailure extends Error {
     super(message);
   }
 }
+/**
+ * 按格子键找本表的列：先认字段 ID，再认本表唯一的列名。
+ * Agent 记得的是列名，只收 ID 时它要先读结构、再自己写映射脚本。
+ * 找不到或重名时把现有列名放进报错，调用方据此改正，不用再读一次结构。
+ */
+export function resolveColumn(layout: BaseLayout, key: string) {
+  const byId = layout.columns.find(col => col.columnId === key);
+  if (byId) return byId;
+  const named = layout.columns.filter(col => col.label === key);
+  if (named.length === 1) return named[0];
+  throw new InputFailure(
+    'invalid_cell',
+    named.length
+      ? `这张表有 ${named.length} 列都叫「${key}」，请改用字段 ID。`
+      : `这张表中没有「${key}」这一列。现有的列：${layout.columns.map(col => `「${col.label}」`).join('、')}。`,
+    key
+  );
+}
 export function createChangePreparation(runtime: Runtime, table: string, layout: BaseLayout) {
   const position = appendPositions(runtime.access.records, table);
-  const columns = new Map(layout.columns.map(col => [col.columnId, col]));
   // 每批用同一份字段选项解析所有输入，避免每一格都向宿主重新读取定义。
   const contexts = new Map<string, ReturnType<typeof columnContext>>();
   return (raw: unknown): SemanticRecordChange => {
@@ -87,9 +104,9 @@ export function createChangePreparation(runtime: Runtime, table: string, layout:
           positionKey: position(item.positionKey),
         };
     }
-    const entries = Object.entries(item.cells).map(([field, value]) => {
-      const col = columns.get(field);
-      if (!col) throw new InputFailure('invalid_cell', '这张表中没有这一列。', field);
+    const entries = Object.entries(item.cells).map(([key, value]) => {
+      const col = resolveColumn(layout, key);
+      const field = col.columnId;
       const context = contexts.get(field) ?? columnContext(runtime.access, col);
       contexts.set(field, context);
       const result = baseColumnTypes[col.type].parse(value, context);
