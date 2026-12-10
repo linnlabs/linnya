@@ -1,6 +1,7 @@
 import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import { replayHandoff, saveHandoff } from './handoffs';
+import { describeHandoffTargets } from './handoffTargets';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { requireBaseProject } from '../baseDocument/content';
@@ -123,7 +124,7 @@ export function actOnTask(
           : changeOwnership(records, 'release', rowId, result.receipt.revision);
       const review = latestPageReviews(db, table, [rowId]).get(rowId);
       const edges = (col?: { columnId: string }) =>
-        col ? [...records.readTargets(rowId, col.columnId)] : [];
+        col ? describeHandoffTargets(db, access, records.readTargets(rowId, col.columnId)) : [];
       const saved = {
         ...(action === 'claim' && caller.agentId ? { agentId: caller.agentId } : {}),
         rowId,

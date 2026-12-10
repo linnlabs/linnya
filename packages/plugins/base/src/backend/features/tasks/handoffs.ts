@@ -21,6 +21,11 @@ export const handoffMigration: PluginMigrationDefinition = {
 const edge = z.object({
   target: SemanticTargetSchema,
   state: z.enum(['active', 'in_trash', 'dangling', 'hidden', 'tag_mismatch']),
+  // 活动目标的可读信息（见 handoffTargets.ts）。2026-12-10 之前保存的回执没有这些键，重放时照旧只给身份。
+  title: z.string().optional(),
+  locator: z.string().optional(),
+  table: z.object({ id: z.string(), name: z.string(), locator: z.string().optional() }).optional(),
+  fields: z.record(z.string(), z.string()).optional(),
 });
 const receipt = z.object({
   agentId: z.string().optional(),

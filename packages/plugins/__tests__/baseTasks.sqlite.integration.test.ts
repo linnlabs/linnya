@@ -819,7 +819,8 @@ it('keeps ownership and status together when a person reclaims or edits a task',
     await click(
       dropped,
       3,
-      () => p.ui({ ...request, action: 'cancel', rowId: dropped, revision: 3, key: 'drop', claimEnd }),
+      () =>
+        p.ui({ ...request, action: 'cancel', rowId: dropped, revision: 3, key: 'drop', claimEnd }),
       claimEnd
     )
   ).toMatchObject({ ok: true, result: { version: 4 } });
@@ -853,19 +854,36 @@ it('keeps ownership and status together when a person reclaims or edits a task',
     ok: true,
     result: { version: 3 },
   });
-  const lane = { containerId: p.table, rowId: dragged, columnId: p.roles.status, expectedVersion: 3, value: p.review, afterRowId: null };
+  const lane = {
+    containerId: p.table,
+    rowId: dragged,
+    columnId: p.roles.status,
+    expectedVersion: 3,
+    value: p.review,
+    afterRowId: null,
+  };
   const runtime = () => p.rowsFor(p.db, p.projectId, true, p.event);
   expect(moveBoardCard(p.db, runtime(), lane)).toMatchObject({ ok: false });
   expect(p.records.read(dragged)).toMatchObject({ revision: 3, claimedByConversationId: 'editor' });
-  const dragEnd = { notice: claimEndNotice(dragged, { kind: 'status', label: '校稿' }), stopActiveRun: true };
+  const dragEnd = {
+    notice: claimEndNotice(dragged, { kind: 'status', label: '校稿' }),
+    stopActiveRun: true,
+  };
   expect(
-    await click(dragged, 3, () => moveBoardCard(p.db, runtime(), lane, { event: p.event, claimEnd: dragEnd }), dragEnd)
+    await click(
+      dragged,
+      3,
+      () => moveBoardCard(p.db, runtime(), lane, { event: p.event, claimEnd: dragEnd }),
+      dragEnd
+    )
   ).toMatchObject({ ok: true });
   expect(p.records.read(dragged)).toMatchObject({
     claimedByConversationId: null,
     values: { [p.roles.status]: p.review },
   });
-  expect(latestPageReviews(p.db, p.table, [dragged]).get(dragged)?.note).toBe('用户将状态改为「校稿」，领取结束。');
+  expect(latestPageReviews(p.db, p.table, [dragged]).get(dragged)?.note).toBe(
+    '用户将状态改为「校稿」，领取结束。'
+  );
   expect(
     p.db
       .prepare('SELECT notice FROM conversation_claim_revocation_notices WHERE record_id = ?')
@@ -983,4 +1001,71 @@ it('rejects bulk status changes on unclaimed tasks without touching either row',
   } finally {
     p.close();
   }
+});
+
+it('hands the claimant readable inputs and outputs: documents with titles and workspace locators, records with their table and fields', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const { table, records, roles: r, cli, seed, db, projectId } = p;
+  const created = changeColumn(db, projectId, {
+    kind: 'create',
+    containerId: table,
+    expectedLayoutRevision: p.layout().revision,
+    viewId: null,
+    name: '依据',
+    type: 'relation',
+    targetTableId: table,
+  });
+  assert(created.ok, JSON.stringify(created));
+  const inputs = created.result.columnId;
+  assert(
+    setRoles(db, projectId, {
+      containerId: table,
+      expectedLayoutRevision: p.layout().revision,
+      roles: { ...r, inputs },
+    }).ok
+  );
+  const destTag = readLayout(db, p.otherId).tableTagId;
+  assert(destTag);
+  createHostSemanticLayer(db).tagObject(
+    { projectId, ref: { kind: 'document', id: p.otherId }, expectedRevision: 0 },
+    [destTag]
+  );
+  const brief = seed({ [r.status]: p.done, [r.instructions]: '主角在雨夜进城' });
+  const task = seed({
+    [r.status]: p.todo,
+    [inputs]: { kind: 'relation', targets: [{ kind: 'record', id: brief }] },
+    [r.outputs]: { kind: 'relation', targets: [{ kind: 'document', id: p.otherId }] },
+  });
+  const claim = () =>
+    cli(['task', 'claim', table, task, String(records.read(task)?.revision), 'start']);
+  const workspaceLocator = expect.stringMatching(/^workspace:\/.+\.base$/u);
+  const claimed = await claim();
+  // 写手凭回执就能开工：依据行带所在表和各列显示文字（选项给名字），产出文档带标题和地址。
+  expect(claimed).toMatchObject({
+    ok: true,
+    result: {
+      inputs: [
+        {
+          target: { kind: 'record', id: brief },
+          state: 'active',
+          title: '主角在雨夜进城',
+          table: { id: table, name: expect.any(String), locator: workspaceLocator },
+          fields: { 交付环节: '定稿', 提纲: '主角在雨夜进城' },
+        },
+      ],
+      outputs: [
+        {
+          target: { kind: 'document', id: p.otherId },
+          state: 'active',
+          title: expect.any(String),
+          locator: workspaceLocator,
+        },
+      ],
+    },
+  });
+  // 同一幂等键重送时回放保存的回执，可读信息不丢。
+  expect(await cli(['task', 'claim', table, task, '1', 'start'])).toEqual(claimed);
 });

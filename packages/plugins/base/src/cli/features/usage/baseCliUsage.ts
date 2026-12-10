@@ -22,7 +22,7 @@ mine 返回当前可信对话正在处理的行、最后活动时间。waiting �
 task claim TABLE ROW 行version 幂等键
 task release TABLE ROW 行version 幂等键
 task submit TABLE ROW 行version 幂等键 "交付说明"
-claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy。submit 需要同一对话仍拥有进行中任务；失败码 not_claimant 或 claim_revoked。release 由原对话释放，状态回到待办。
+claim 成功回执的 inputs、outputs 列出依据和产出：文档带 title、locator（workspace:/ 地址，可直接 read_file），表记录带 title、所在 table 和按列名的 fields，单格超过 1000 字截断，完整内容用 read row。claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy。submit 需要同一对话仍拥有进行中任务；失败码 not_claimant 或 claim_revoked。release 由原对话释放，状态回到待办。
 放回待办、取消、通过、退回只能由界面上的人操作，Agent 和外部命令调用 task reclaim / approve / return 收到 user_interface_required。人把进行中的任务改到其他状态时，原领取结束，之后 submit 或 release 收到 claim_revoked。版本过期先重新读取；重送原请求须沿用原键、版本和内容。
 任务表由状态角色启用，角色可选 assignee、due、priority、inputs、outputs、prerequisites、instructions。write add / write batch 登记时默认取第一个 todo 类别的选项。需要变更状态时使用任务命令。到期和优先级由人填写。
 
