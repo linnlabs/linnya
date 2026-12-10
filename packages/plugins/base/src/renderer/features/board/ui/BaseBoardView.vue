@@ -438,13 +438,14 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
   const active = cardMenu.value;
   if (!active) return [];
 
-  // 任务审核/收回入口仅在卡片菜单里按端口动作状态呈现；危险操作（移入回收站、收回）按规范固定在最后一组。
+  // 任务审核、放回待办与取消入口仅在卡片菜单里按端口动作状态呈现；危险操作（移入回收站、取消任务）按规范固定在最后一组。
   const taskState = tasks.getRowState(active.row);
   const taskItems: CustomSelectOption<string>[] = [];
   const dangerItems: CustomSelectOption<string>[] = [];
   const approveAction = taskState?.actions.approve;
   const returnAction = taskState?.actions.return;
   const reclaimAction = taskState?.actions.reclaim;
+  const cancelAction = taskState?.actions.cancel;
   if (approveAction?.visible) {
     taskItems.push({
       value: 'task:approve',
@@ -505,13 +506,23 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
     });
   }
   if (reclaimAction?.visible) {
-    dangerItems.push({
+    taskItems.push({
       value: 'task:reclaim',
       text: formatTaskMessage(props.translate, 'base.grid.task.actionReclaim'),
-      variant: 'danger',
       disabled: reclaimAction.disabled,
       ...(reclaimAction.disabled && reclaimAction.disabledReason
         ? { disabledReason: reclaimAction.disabledReason }
+        : {}),
+    });
+  }
+  if (cancelAction?.visible) {
+    dangerItems.push({
+      value: 'task:cancel',
+      text: formatTaskMessage(props.translate, 'base.grid.task.actionCancelTask'),
+      variant: 'danger',
+      disabled: cancelAction.disabled,
+      ...(cancelAction.disabled && cancelAction.disabledReason
+        ? { disabledReason: cancelAction.disabledReason }
         : {}),
     });
   }
@@ -612,8 +623,8 @@ function handleCardMenuSelect(value: string | null): void {
     tasks.requestHumanAction(active.row, 'return', active.anchorEl);
     return;
   }
-  if (value === 'task:reclaim') {
-    tasks.requestHumanAction(active.row, 'reclaim');
+  if (value === 'task:reclaim' || value === 'task:cancel') {
+    tasks.requestHumanAction(active.row, value === 'task:reclaim' ? 'reclaim' : 'cancel');
     return;
   }
   if (value === 'action:detail') {

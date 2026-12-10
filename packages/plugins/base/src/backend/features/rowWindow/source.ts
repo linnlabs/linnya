@@ -312,8 +312,8 @@ export function createRecordWindowSource(
             if (revoked.kind === 'written') {
               const label = col.options?.find(option => option.id === parsed.value)?.name;
               const reason = label
-                ? `用户将状态改为「${label}」，收回领取。`
-                : '用户清空状态，收回领取。';
+                ? `用户将状态改为「${label}」，领取结束。`
+                : '用户清空状态，领取结束。';
               saveReview(
                 db,
                 containerId,

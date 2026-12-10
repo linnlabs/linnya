@@ -52,10 +52,10 @@ export function candidateProblem(bindings: TaskBindings, row: SemanticRecord, ca
   return null;
 }
 export function isHumanAction(action: string) {
-  return action === 'reclaim' || action === 'approve' || action === 'return';
+  return action === 'reclaim' || action === 'cancel' || action === 'approve' || action === 'return';
 }
 export function transition(
-  action: 'claim' | 'release' | 'submit' | 'approve' | 'return' | 'reclaim',
+  action: 'claim' | 'release' | 'submit' | 'approve' | 'return' | 'reclaim' | 'cancel',
   bindings: TaskBindings,
   row: SemanticRecord,
   caller: TaskCaller
@@ -64,17 +64,23 @@ export function transition(
   if (action === 'claim') return optionFor(bindings, 'doing');
   if (action === 'submit' || action === 'release') {
     if (category !== 'doing' || !row.claimedByConversationId)
-      throw new TaskFailure('claim_revoked', '任务已被收回或已离开进行中。');
+      throw new TaskFailure(
+        'claim_revoked',
+        '任务已被人改为其他状态（放回待办、取消或其他），你的领取已结束。'
+      );
     if (caller.kind === 'user' || row.claimedByConversationId !== caller.conversationId)
       throw new TaskFailure('not_claimant', '需要领取这条任务的对话。');
     return optionFor(bindings, action === 'submit' ? 'review' : 'todo');
   }
   if (caller.kind !== 'user')
-    throw new TaskFailure('user_interface_required', '收回、通过和退回需要宿主确认的人类操作。');
-  if (action === 'reclaim') {
+    throw new TaskFailure(
+      'user_interface_required',
+      '放回待办、取消、通过和退回需要宿主确认的人类操作。'
+    );
+  if (action === 'reclaim' || action === 'cancel') {
     if (category !== 'doing')
-      throw new TaskFailure('not_in_progress', '只有进行中的任务可以收回。');
-    return optionFor(bindings, 'todo');
+      throw new TaskFailure('not_in_progress', '只有进行中的任务可以放回待办或取消。');
+    return optionFor(bindings, action === 'reclaim' ? 'todo' : 'canceled');
   }
   if (row.claimedByConversationId)
     throw new TaskFailure('already_claimed', '请先由领取对话交付，仍被领取的行不能审核。');

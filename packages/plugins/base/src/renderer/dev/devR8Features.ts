@@ -229,7 +229,7 @@ export function enhanceDevPresetForR8(params: {
               return {
                 ok: false as const,
                 code: 'user_interface_required',
-                message: '请在任务的状态格中直接确认收回领取。',
+                message: '对话正在做这条任务，请在状态格中确认改状态。',
                 cells: req.cells.map(c => ({
                   rowId: c.rowId,
                   columnId: c.columnId,

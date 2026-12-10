@@ -279,4 +279,9 @@ export interface BaseRowWindowSource {
   ): () => void;
   subscribe(containerId: string, listener: (change: BaseRowChange) => void): () => void;
   writeCell(request: BaseCellWrite): Promise<BaseCellWriteReceipt>;
+  /**
+   * 人直接改格子前的确认。任务表里对话正领着的行，状态改到进行中以外会结束领取，
+   * 数据源在这里弹确认；返回 false 表示人选择不改。调用方须在计时写入之前等待它。
+   */
+  confirmCellWrite?(request: BaseCellWrite): Promise<boolean>;
 }

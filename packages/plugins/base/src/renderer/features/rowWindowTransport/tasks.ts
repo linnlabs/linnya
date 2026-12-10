@@ -53,7 +53,7 @@ export function createTaskPort(maxRows: number, target?: { projectId: string; st
         ...(note ? { note } : {}),
       };
       const reply =
-        action === 'reclaim' && target
+        (action === 'reclaim' || action === 'cancel') && target
           ? await invokeRendererPluginClaimRevocation<unknown>(
               basePluginMeta.id,
               taskInvoke,
@@ -74,9 +74,14 @@ export function createTaskPort(maxRows: number, target?: { projectId: string; st
   function revocationProject(request: BaseCellWrite) {
     if (target?.statusId !== request.columnId) return;
     const row = states.get(request.rowId);
-    // 无领取者的普通状态编辑也用于拖动。只有同一版本的投影才能排除收回的可能。
+    // 无领取者的普通状态编辑也用于拖动。只有同一版本的投影才能排除结束领取的可能。
     if (row?.version === request.expectedVersion && row.task.claimantLabel === null) return;
     return target.projectId;
   }
-  return { port, accept, revocationProject };
+  /** 同一版本的投影显示有对话领着这一行时返回领取者名，用于人直接改状态前的确认。 */
+  function claimantAt(rowId: string, version: number) {
+    const row = states.get(rowId);
+    return row?.version === version ? (row.task.claimantLabel ?? undefined) : undefined;
+  }
+  return { port, accept, revocationProject, claimantAt };
 }

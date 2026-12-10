@@ -3,6 +3,7 @@ import { computed, shallowRef } from 'vue';
 import { useLocalization } from '@app/localization';
 import { CloseIcon, MoreIcon } from '@linnya/renderer-ui/icons';
 import {
+  AlertDialog,
   BaseDropdown,
   IconButton,
   NotificationBar,
@@ -32,7 +33,12 @@ const {
   actionError,
   clearActionError,
   toolbarFilter,
+  pendingStatusChange,
 } = useTableView();
+const statusChangeTarget = computed(() => {
+  const pending = pendingStatusChange.value;
+  return pending?.status || t(baseText('base.grid.task.statusChangeCleared'));
+});
 const floatingError = computed(() => error.value || actionError.value || viewActions.value?.error || '');
 function dismissFloatingError() {
   clearActionError();
@@ -99,6 +105,21 @@ function dismissFloatingError() {
       :editor-registry="editorRegistry"
       :row-height="projection.rowHeight"
       :empty-text="t(baseText('base.document.empty'))"
+    />
+    <AlertDialog
+      v-if="pendingStatusChange"
+      :visible="true"
+      :is-confirmation="true"
+      :is-dangerous-action="true"
+      default-action="cancel"
+      :title="t({ ...baseText('base.grid.task.statusChangeTitle'), params: { status: statusChangeTarget, claimant: pendingStatusChange.claimant } })"
+      :message="t(baseText('base.grid.task.statusChangeMessage'))"
+      :confirm-text="t({ ...baseText('base.grid.task.statusChangeConfirm'), params: { status: statusChangeTarget } })"
+      :cancel-text="t(baseText('base.grid.task.cancel'))"
+      data-task-status-change-dialog="true"
+      @confirm="pendingStatusChange.resolve(true)"
+      @cancel="pendingStatusChange.resolve(false)"
+      @close="pendingStatusChange.resolve(false)"
     />
     <div v-if="floatingError" class="base-table__floating-notice-layer">
       <NotificationBar

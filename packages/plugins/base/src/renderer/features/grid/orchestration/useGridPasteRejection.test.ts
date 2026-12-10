@@ -118,7 +118,7 @@ describe('useGridPasteAndFill batch rejection summary', () => {
   it('tells the user the whole batch was not written when a multi-row paste hits a claimed task', async () => {
     const { controller, scope } = createController(createRejectionSource('claimed'), 0);
     expect(await controller.pasteClipboardData({ text: '已完成\n已完成' })).toBe(false);
-    expect(controller.state.value.summaryMessage).toBe('整批未写入，请先收回标出的任务');
+    expect(controller.state.value.summaryMessage).toBe('整批未写入：标出的任务正由对话进行中，请先逐条改它们的状态');
     expect(controller.getCellIssue(0, 'r_normal', 'c2')).toBeNull();
     expect(controller.getCellIssue(1, 'r_claimed', 'c2')?.message).toBe(
       '请在任务的状态格中直接确认收回领取。'

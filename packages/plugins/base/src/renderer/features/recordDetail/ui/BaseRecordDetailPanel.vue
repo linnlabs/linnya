@@ -227,6 +227,12 @@ function handleDetailRequestReclaim(): void {
   tasks.requestHumanAction(rec, 'reclaim');
 }
 
+function handleDetailRequestCancel(): void {
+  const rec = detail.record.value;
+  if (!rec) return;
+  tasks.requestHumanAction(rec, 'cancel');
+}
+
 async function handleDetailSubmitReturn(note: string): Promise<boolean> {
   const rec = detail.record.value;
   if (!rec) return false;
@@ -946,6 +952,7 @@ useEscapeLayer({
           :translate="translate"
           @approve="handleDetailApprove"
           @request-reclaim="handleDetailRequestReclaim"
+          @request-cancel="handleDetailRequestCancel"
           @clear-notice="tasks.clearNotice"
         />
 

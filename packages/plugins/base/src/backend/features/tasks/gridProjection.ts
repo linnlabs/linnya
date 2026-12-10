@@ -72,6 +72,11 @@ export function gridTaskProjection(
         lastActivityAt: row.lastActivityAt,
         actions: {
           reclaim: state(caller.kind === 'user' && status === 'doing'),
+          cancel: state(
+            caller.kind === 'user' &&
+              status === 'doing' &&
+              !!fields.status.options?.some(o => o.category === 'canceled')
+          ),
           approve: state(
             caller.kind === 'user' && status === 'review',
             owner ? '任务仍由对话领取。' : undefined

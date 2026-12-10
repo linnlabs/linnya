@@ -1,6 +1,10 @@
 import type { BaseWindowRow } from './rowWindow';
 
-export type BaseGridTaskActionKind = 'reclaim' | 'approve' | 'return';
+/**
+ * 人对任务的界面动作。`reclaim` 是“放回待办”，`cancel` 是“取消任务”：产品里只有状态，
+ * 两者都只是把进行中的任务改到对应状态，并同时结束对话的领取。内部名沿用 reclaim 以兼容已存的审核记录。
+ */
+export type BaseGridTaskActionKind = 'reclaim' | 'cancel' | 'approve' | 'return';
 
 export type BaseGridTaskNoteKind = 'return' | 'submit';
 
@@ -34,6 +38,8 @@ export interface BaseGridTaskRowState {
   readonly actions: {
     /** 界面审核能力由数据源显式交付，旧数据源可省略。 */
     readonly reclaim?: BaseGridTaskActionState;
+    /** 状态列有“取消”类别的选项时才显示。 */
+    readonly cancel?: BaseGridTaskActionState;
     readonly approve?: BaseGridTaskActionState;
     readonly return?: BaseGridTaskActionState;
   };

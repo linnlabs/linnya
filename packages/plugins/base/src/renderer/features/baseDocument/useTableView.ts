@@ -24,6 +24,13 @@ import { gridColumns } from './gridColumns';
 import { createBaseRendererRowSource } from '../rowWindowTransport';
 import { openedTable } from './openedTable';
 
+export interface PendingStatusChange {
+  readonly claimant: string;
+  /** 新状态名；清空状态时为空串。 */
+  readonly status: string;
+  readonly resolve: (confirmed: boolean) => void;
+}
+
 export function useTableView() {
   const { t } = useLocalization();
   const actionError = shallowRef('');
@@ -55,11 +62,37 @@ export function useTableView() {
       connection: createTaskPort(DEFAULT_BLOCK_SIZE * DEFAULT_MAX_CACHED_BLOCKS, doc.layout.taskTarget),
     };
   });
-  const transport = createBaseRendererRowSource(request =>
+  const rowSource = createBaseRendererRowSource(request =>
     document.value?.documentId === request.containerId
       ? taskContext.value?.connection.revocationProject(request)
       : undefined
   );
+  // 人直接改状态格或拖动看板卡片时，若对话正领着这条任务且新状态离开进行中，先确认再写：
+  // 改状态会结束领取，和“放回待办 / 取消任务”按钮是同一件事，不能悄悄发生。
+  const pendingStatusChange = shallowRef<PendingStatusChange | null>(null);
+  const transport: typeof rowSource = {
+    ...rowSource,
+    async confirmCellWrite(request) {
+      const doc = document.value;
+      const target = doc?.documentId === request.containerId ? doc.layout.taskTarget : undefined;
+      const claimant =
+        target?.statusId === request.columnId
+          ? taskContext.value?.connection.claimantAt(request.rowId, request.expectedVersion)
+          : undefined;
+      if (!claimant) return true;
+      const option = doc?.layout.columns
+        .find(col => col.columnId === request.columnId)
+        ?.options?.find(o => o.id === request.value);
+      if (option?.category === 'doing') return true;
+      pendingStatusChange.value?.resolve(false);
+      const confirmed = await new Promise<boolean>(resolve => {
+        pendingStatusChange.value = { claimant, status: option?.name ?? '', resolve };
+      });
+      pendingStatusChange.value = null;
+      return confirmed;
+    },
+  };
+
   const { save, saveError, clearSaveError, filterDraft } = useViewSettings(async (id, revision) => {
     if (document.value?.documentId === id && document.value.layout.revision < revision)
       await reloadLayout();
@@ -285,6 +318,7 @@ export function useTableView() {
   );
   const error = computed(() => reloadError.value || readError.value);
   return {
+    pendingStatusChange,
     openModelSettings: generation.openSettings,
     tabs,
     selected,

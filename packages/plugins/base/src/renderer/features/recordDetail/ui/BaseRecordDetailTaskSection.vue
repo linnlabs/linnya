@@ -40,6 +40,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   approve: [];
   requestReclaim: [];
+  requestCancel: [];
   clearNotice: [];
 }>();
 
@@ -84,18 +85,24 @@ const activityText = computed(() =>
 );
 
 const reclaimAction = computed(() => props.state.actions.reclaim);
+const cancelAction = computed(() => props.state.actions.cancel);
 const approveAction = computed(() => props.state.actions.approve);
 const returnAction = computed(() => props.state.actions.return);
 
 const hasAnyHumanAction = computed(() =>
-  Boolean(reclaimAction.value?.visible || approveAction.value?.visible || returnAction.value?.visible)
+  Boolean(
+    reclaimAction.value?.visible ||
+      cancelAction.value?.visible ||
+      approveAction.value?.visible ||
+      returnAction.value?.visible
+  )
 );
 
 // 直接汇总端口返回的不可用原因并去重，界面不自行推断权限或状态机规则。
 const visibleDisabledReasons = computed<readonly string[]>(() => {
   const seen = new Set<string>();
   const list: string[] = [];
-  for (const act of [approveAction.value, returnAction.value, reclaimAction.value]) {
+  for (const act of [approveAction.value, returnAction.value, reclaimAction.value, cancelAction.value]) {
     const reason = act?.visible && act.disabled ? act.disabledReason?.trim() : '';
     if (reason && !seen.has(reason)) {
       seen.add(reason);
@@ -231,13 +238,23 @@ function handleReturnKeydown(event: KeyboardEvent): void {
         <BaseButton
           v-if="reclaimAction?.visible"
           size="sm"
-          variant="ghost"
-          tone="danger"
+          variant="secondary"
           :disabled="busy || reclaimAction.disabled"
           data-detail-task-action="reclaim"
           @click="emit('requestReclaim')"
         >
           {{ tTask('base.grid.task.actionReclaim') }}
+        </BaseButton>
+        <BaseButton
+          v-if="cancelAction?.visible"
+          size="sm"
+          variant="ghost"
+          tone="danger"
+          :disabled="busy || cancelAction.disabled"
+          data-detail-task-action="cancel"
+          @click="emit('requestCancel')"
+        >
+          {{ tTask('base.grid.task.actionCancelTask') }}
         </BaseButton>
       </div>
 

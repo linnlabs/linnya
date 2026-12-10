@@ -270,6 +270,27 @@ export function useGridEditController(options: GridEditControllerOptions) {
       return true;
     }
 
+    const request = {
+      containerId: options.containerId.value,
+      rowId: current.rowId,
+      columnId: current.columnId,
+      expectedVersion: current.expectedVersion,
+      value: prepared.value,
+    };
+    const confirm = options.source.value.confirmCellWrite;
+    if (confirm) {
+      // 确认框等人操作，不能算进写入计时；人选择不改时按取消编辑处理。
+      const generationBeforeConfirm = sessionGeneration;
+      const confirmed = await confirm(request);
+      if (generationBeforeConfirm !== sessionGeneration) return false;
+      if (!confirmed) {
+        sessionGeneration += 1;
+        invalidatePendingAttempts();
+        session.value = null;
+        return false;
+      }
+    }
+
     const myGeneration = sessionGeneration;
     commitAttemptId += 1;
     const myAttempt = commitAttemptId;
@@ -277,15 +298,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
 
     let writeResult: TimedResult<Awaited<ReturnType<BaseRowWindowSource['writeCell']>>>;
     try {
-      writeResult = await runWithTimeout(() =>
-        options.source.value.writeCell({
-          containerId: options.containerId.value,
-          rowId: current.rowId,
-          columnId: current.columnId,
-          expectedVersion: current.expectedVersion,
-          value: prepared.value,
-        })
-      );
+      writeResult = await runWithTimeout(() => options.source.value.writeCell(request));
     } catch (error) {
       if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) return false;
       session.value = {

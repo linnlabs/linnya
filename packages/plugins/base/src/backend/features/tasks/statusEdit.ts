@@ -4,7 +4,7 @@ import type { BaseLayout } from '../baseDocument/layout';
 import { taskBindings } from './bindings';
 import { categoryOf } from './functions/taskRules';
 
-/** 人可以直接改状态；离开进行中时必须同时清除领取者，否则下一位执行者永远领不到。 */
+/** 人可以直接改状态；离开进行中时必须同时结束领取，否则下一位执行者永远领不到。 */
 export function statusEditProblem(
   db: PluginSqliteDatabasePort,
   project: string,
@@ -20,5 +20,5 @@ export function statusEditProblem(
     Object.prototype.hasOwnProperty.call(values, id) &&
     !bindings.status.options?.some(o => o.category === 'doing' && o.id === values[id])
   )
-    return { fieldId: id, message: '请在任务的状态格中直接确认收回领取。' };
+    return { fieldId: id, message: '对话正在做这条任务，请在状态格中确认改状态。' };
 }

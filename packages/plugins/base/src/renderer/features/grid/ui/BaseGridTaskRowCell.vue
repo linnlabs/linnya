@@ -52,12 +52,18 @@ const activityText = computed(() =>
 );
 
 const reclaimAction = computed(() => props.state.actions.reclaim);
+const cancelAction = computed(() => props.state.actions.cancel);
 const approveAction = computed(() => props.state.actions.approve);
 const returnAction = computed(() => props.state.actions.return);
 
 // 动作可见性严格以端口状态为准，待办/已完成/已取消无动作时不挂载操作区。
 const hasAnyHumanAction = computed(() =>
-  Boolean(reclaimAction.value?.visible || approveAction.value?.visible || returnAction.value?.visible)
+  Boolean(
+    reclaimAction.value?.visible ||
+      cancelAction.value?.visible ||
+      approveAction.value?.visible ||
+      returnAction.value?.visible
+  )
 );
 
 function triggerAction(kind: BaseGridHumanTaskActionKind, event: MouseEvent): void {
@@ -135,13 +141,28 @@ function triggerAction(kind: BaseGridHumanTaskActionKind, event: MouseEvent): vo
       >
         <BaseButton
           size="sm"
-          variant="ghost"
-          tone="danger"
+          variant="secondary"
           :disabled="busy || reclaimAction.disabled"
           data-task-action="reclaim"
           @click.stop="triggerAction('reclaim', $event)"
         >
           {{ tTask('base.grid.task.actionReclaim') }}
+        </BaseButton>
+      </span>
+      <span
+        v-if="cancelAction?.visible"
+        class="base-grid-task__action-wrap"
+        :data-linnya-tooltip="cancelAction.disabled ? cancelAction.disabledReason : undefined"
+      >
+        <BaseButton
+          size="sm"
+          variant="ghost"
+          tone="danger"
+          :disabled="busy || cancelAction.disabled"
+          data-task-action="cancel"
+          @click.stop="triggerAction('cancel', $event)"
+        >
+          {{ tTask('base.grid.task.actionCancelTask') }}
         </BaseButton>
       </span>
     </div>

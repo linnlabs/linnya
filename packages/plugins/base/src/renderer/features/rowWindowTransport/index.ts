@@ -219,7 +219,7 @@ export function createBaseRendererRowSource(
       const message = { op: 'write', request };
       const projectId = revocationProject?.(request);
       if (projectId) {
-        // 收回授权只在当前点击内有效，不能先异步读取领取者或角色。
+        // 结束领取的授权只在当前点击内有效，不能先异步读取领取者或角色。
         const reply = await invokeRendererPluginClaimRevocation<unknown>(
           basePluginMeta.id,
           rowInvoke,

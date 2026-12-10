@@ -51,6 +51,7 @@ async function tasks() {
       { name: '写作中', category: 'doing' },
       { name: '校稿', category: 'review' },
       { name: '定稿', category: 'done' },
+      { name: '弃稿', category: 'canceled' },
     ],
   });
   const instructions = add({ name: '提纲', type: 'text' }),
@@ -66,7 +67,7 @@ async function tasks() {
     roles,
   });
   assert(enabled.ok);
-  const [todo, doing, review, done] =
+  const [todo, doing, review, done, canceled] =
     layout()
       .columns.find(c => c.columnId === status)
       ?.options?.map(o => o.id) ?? [];
@@ -134,6 +135,7 @@ async function tasks() {
     doing,
     review,
     done,
+    canceled,
     layout,
   };
 }
@@ -656,7 +658,10 @@ it('projects human review controls even when the status column is hidden', async
   expect(owned.task).toMatchObject({
     claimantLabel: 'editor',
     claimedByOther: true,
-    actions: { reclaim: { visible: true, disabled: false } },
+    actions: {
+      reclaim: { visible: true, disabled: false },
+      cancel: { visible: true, disabled: false },
+    },
   });
   expect(owned.task?.actions).not.toHaveProperty('claim');
   expect(
@@ -687,7 +692,7 @@ it('explains why a claimed task blocks the entire paste, including preceding ord
   expect(receipt).toEqual({
     ok: false,
     code: 'user_interface_required',
-    message: '整批未写入，请先收回标出的任务，再重新粘贴。',
+    message: '整批未写入：标出的任务正由对话进行中，请先逐条改它们的状态，再重新粘贴。',
     cells: [
       { rowId: ordinary, columnId: status, code: 'rolled_back' },
       { rowId: claimed, columnId: status, code: 'user_interface_required' },
@@ -788,6 +793,34 @@ it('keeps ownership and status together when a person reclaims or edits a task',
   expect(latestPageReviews(p.db, p.table, [other]).get(other)).toMatchObject({
     action: 'reclaim',
     version: 4,
+  });
+  // 取消任务：同样结束领取，但任务停在取消，原对话交不了也领不回。
+  const dropped = p.seed({ [p.roles.status]: p.todo });
+  expect(await p.cli(['task', 'claim', p.table, dropped, '1', 'take-dropped'])).toMatchObject({
+    ok: true,
+    result: { version: 3 },
+  });
+  expect(
+    await click(dropped, 3, () =>
+      p.ui({ ...request, action: 'cancel', rowId: dropped, revision: 3, key: 'drop' })
+    )
+  ).toMatchObject({ ok: true, result: { version: 4 } });
+  expect(p.records.read(dropped)).toMatchObject({
+    claimedByConversationId: null,
+    values: { [p.roles.status]: p.canceled },
+  });
+  expect(latestPageReviews(p.db, p.table, [dropped]).get(dropped)).toMatchObject({
+    action: 'cancel',
+    note: '用户取消任务。',
+  });
+  expect(
+    await p.cli(['task', 'submit', p.table, dropped, '3', 'deliver-dropped', '写完了'])
+  ).toMatchObject({ code: 'claim_revoked' });
+  expect(await p.cli(['task', 'claim', p.table, dropped, '4', 'retake-dropped'])).toMatchObject({
+    code: 'not_todo',
+  });
+  expect(await p.cli(['task', 'cancel', p.table, dropped, '4', 'agent-cancel'])).toMatchObject({
+    code: 'user_interface_required',
   });
   const manual = p.seed({ [p.roles.status]: p.doing });
   expect(p.ui({ ...request, rowId: manual, revision: 1, key: 'manual' })).toMatchObject({

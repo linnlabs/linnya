@@ -52,7 +52,11 @@ export function handleTaskRequest(
               ...request,
               note:
                 ('note' in request && request.note) ||
-                (request.action === 'reclaim' ? '用户收回任务。' : ''),
+                (request.action === 'reclaim'
+                  ? '用户放回待办。'
+                  : request.action === 'cancel'
+                    ? '用户取消任务。'
+                    : ''),
             },
             event
           );

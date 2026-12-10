@@ -19,11 +19,11 @@ export interface DevTaskPortOptions {
   readonly now?: () => number;
 }
 
-const RECLAIM_LOCKED_REASON = '宿主目前只允许领取对话释放任务，用户暂时不能收回他人的领取。';
+const RECLAIM_LOCKED_REASON = '宿主目前只允许领取对话释放任务，用户暂时不能放回他人领取的任务。';
 
 /**
  * 开发页任务表假端口：覆盖五种状态（待办/进行中/待审核/已完成/已取消）、
- * 人的三类动作（收回/通过/退回）、端口禁态原因、被其他对话抢先冲突与 5 条倒序交付/退回说明样例。
+ * 人的动作（放回待办/取消任务/通过/退回）、端口禁态原因、被其他对话抢先冲突与 5 条倒序交付/退回说明样例。
  */
 export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort {
   const nowFn = options.now ?? (() => Date.now());
@@ -147,7 +147,7 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
 
     // 严格跟随行本身的状态列（网格 5 状态与看板 5 列均保持状态和动作完全一致）。
     if (statusId === 'st_doing') {
-      // 第二条进行中行（网格 r6 / 看板 r7）演示端口返回「收回暂不可用」的禁态原因。
+      // 第二条进行中行（网格 r6 / 看板 r7）演示端口返回「放回待办暂不可用」的禁态原因。
       const isLockedSample = idx === 6 || idx === 7;
       return {
         claimantLabel: isLockedSample ? '研究 Agent' : idx <= 2 ? '写作 Agent' : '分镜 Agent',
@@ -252,7 +252,7 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
         return { ok: true, version, rowState: buildRowState(req.rowId, nextRec) };
       }
 
-      return { ok: false, code: 'unsupported', message: '界面仅支持收回、通过与退回操作。' };
+      return { ok: false, code: 'unsupported', message: '界面仅支持放回待办、取消任务、通过与退回操作。' };
     },
   };
 }

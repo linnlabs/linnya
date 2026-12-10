@@ -72,7 +72,7 @@ export async function executeBaseCommand(
     };
   }
   if (command.kind === 'taskAction' && isHumanAction(command.request.action))
-    throw new TaskFailure('user_interface_required', '请在界面上收回或审核任务。');
+    throw new TaskFailure('user_interface_required', '请在界面上改任务状态或审核任务。');
   if (command.kind === 'taskProject') {
     const { records } = rowsFor(db, projectId).access;
     return {
