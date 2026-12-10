@@ -5,6 +5,7 @@ import { ConversationUiSpecSchema } from './presentation';
 import { UserQuoteSchema } from './user-quote';
 import { ConversationMessageIdSchema } from './message-identity';
 import { ConversationExternalSenderSchema } from './external-sender';
+import { RECORD_CLAIM_REVOCATION_INPUT_SOURCE } from '../record-claim-revocation';
 
 /** 外部活动只表达运行归属，不参与消息 identity 或视觉轮次分组。 */
 export const ConversationActivityBindingSchema = z.object({
@@ -147,9 +148,11 @@ export const ConversationUserMessagePayloadSchema = z.object({
   extension: ConversationMessageExtensionSchema.optional(),
   /** 经外部入口送达时的发件人；没有即用户本人输入。 */
   sender: ConversationExternalSenderSchema.optional(),
+  /** Host 送达的界面通知，Renderer 发起的 user_input 不接纳此来源。 */
+  input_source: z.literal(RECORD_CLAIM_REVOCATION_INPUT_SOURCE).optional(),
   agent_work: ConversationAgentWorkSchema.optional(),
   context_usage: ConversationContextUsageSchema.optional(),
-  /** 运行中途送达的插话；它属于一次运行的中间，编辑或重新生成会连同整次运行一起删掉，所以不提供。 */
+  /** 补充输入与已有用户轮次共用运行，编辑和重新生成从该轮首问发起。 */
   delivery: z.literal('mid_run').optional(),
 }).strict();
 export type ConversationUserMessagePayload = z.infer<typeof ConversationUserMessagePayloadSchema>;

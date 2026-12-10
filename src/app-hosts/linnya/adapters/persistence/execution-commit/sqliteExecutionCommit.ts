@@ -6,6 +6,7 @@ import { SQLiteEventStore } from '../event-store';
 import { SqliteCheckpointer } from '../checkpointer';
 import { SQLiteRunRegistryStore } from '../run-registry';
 import { SqliteRunDescriptorStore } from '../run-descriptors';
+import { createClaimRevocationNoticeStore, type ClaimRevocationNoticeStore } from '../claim-revocation-notices';
 
 export type CheckpointWriter = NonNullable<
   execution.EventBusEventPersistenceOptions['checkpointWriter']
@@ -17,12 +18,14 @@ export class SqliteExecutionCommit {
   private readonly checkpoints: SqliteCheckpointer;
   private readonly runs: SQLiteRunRegistryStore;
   private readonly descriptors: SqliteRunDescriptorStore;
+  private readonly claimRevocationNotices: ClaimRevocationNoticeStore;
 
   constructor(private readonly db: Database.Database) {
     this.events = new SQLiteEventStore(db);
     this.checkpoints = new SqliteCheckpointer(db);
     this.runs = new SQLiteRunRegistryStore(db);
     this.descriptors = new SqliteRunDescriptorStore(db);
+    this.claimRevocationNotices = createClaimRevocationNoticeStore(db);
   }
 
   forExecution(runId: string, executionId: string): CheckpointWriter {
@@ -50,6 +53,7 @@ export class SqliteExecutionCommit {
           this.events.appendEventInTransaction(session, persisted.event, {
             eventStoreId: graph.requireEventStoreId(persisted.eventStoreId),
           });
+          this.claimRevocationNotices.markDeliveredInTransaction(persisted.event);
         }
         this.checkpoints.saveInTransaction(checkpointKey, checkpoint);
         this.descriptors.markCheckpointCommittedInTransaction(runId);

@@ -78,6 +78,7 @@ export interface FlowAgentRunExecution extends PromiseLike<FlowExecutionResult> 
 /** Flow orchestration 只依赖 runner 的单一执行能力，不认识具体 GraphExecutor 实现。 */
 export interface FlowAgentRunnerPort {
   readCheckpointRevision?(runId: string): Promise<number | null>;
+  willResumeInteractionToModel?(runId: string, checkpointRevision: number): Promise<boolean>;
   prepareRecoveryInputs?(request: FlowRunInputPreparation): Promise<RunDescriptor>;
   run(request: FlowAgentRunRequest): FlowAgentRunExecution;
   /** 终态/被替换的 run 同时释放断点与可信读取基线；等待用户时不调用。 */

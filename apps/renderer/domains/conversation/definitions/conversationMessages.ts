@@ -246,6 +246,7 @@ export type ConversationMessageKey =
   | 'conversation.attention.awaitingAnswer'
   | 'conversation.attention.untitled'
   | 'conversation.userMessage.sender.external'
+  | 'conversation.userMessage.sender.interfaceNotice'
   | 'conversation.userMessage.sender.externalNamed'
   | 'conversation.userMessage.image.gallery'
   | 'conversation.userMessage.image.edit'

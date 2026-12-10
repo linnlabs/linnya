@@ -38,7 +38,7 @@ export type { HostSchemaMigration, MigrationFunction } from './types';
 export const HOST_SCHEMA_BASELINE_VERSION = 61;
 
 /** 当前 Host Schema 版本。修改既有表或数据语义时必须递增。 */
-export const SCHEMA_VERSION = 84;
+export const SCHEMA_VERSION = 85;
 
 /**
  * v61 基线之后的受支持迁移。
@@ -79,4 +79,6 @@ export const migrations: readonly HostSchemaMigration[] = [
   { fromVersion: 81, migrate: migrateV81ToV82ActionLedgerExternalExecutor },
   { fromVersion: 82, migrate: migrateV82ToV83SemanticRecords },
   { fromVersion: 83, migrate: migrateV83ToV84RecordWriteTimes },
+  // 旧 Host 严格解析 UI payload，无法读取已送达通知的来源字段。新表由 provider 建立，无需改写旧行。
+  { fromVersion: 84, migrate() {} },
 ];

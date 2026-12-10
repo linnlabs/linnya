@@ -52,7 +52,7 @@ clamp。正数小于 1% 显示为 `<1%`，避免伪装成 0%。
 面板底部通过共享组件的无标题详情区展示 Conversation 创建时间与用户消息数。创建时间来自当前 Conversation 实体；
 用户消息数优先消费后端历史 metadata 保留在 Conversation read model / 历史列表中的 `user_message_count`，避免长对话
 只统计当前消息窗口。新会话尚未取得历史 metadata 时，使用当前 live 投影中的 `user_input` 数量，metadata 到达后
-自动切换到全量计数。
+自动切换到全量计数。两处计数都排除界面操作通知。
 
 圆环的未使用轨道消费 `--color-border-light` 并使用更细描边，已用弧线略粗且保留圆头；二者通过明度和线宽共同建立
 层级。圆环视觉直径为 16px，按钮热区保持 24px；与发送按钮使用标准 `--spacing-sm` 间距，不为了视觉变轻缩小

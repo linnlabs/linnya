@@ -182,6 +182,8 @@ features/user-input-admission/ 校验后 commitUserInput()
 
 `ConversationUserInputCommittedEventSchema` 是 app-level ack，**不是 RuntimeEvent**，也不进 EventStore。`persist=false` 的请求不产生 ack。
 
+领取结束通知的事件 ID 由 Host 在撤回事务内预分配，通知的接收者始终是原领取对话。工具批次边界或下一次新 run 接纳提交后，该 ID 成为 `user_input` 事实及其 `message_id`。live 和 reload 共用它。来源字段 `input_source=record_claim_revocation` 用于展示，通知没有发问 command、首问回执或视觉轮次锚点。`run_id` 与 `turn_id` 来自送达的前台根运行。
+
 ### 5.2 HITL 恢复凭证（[INV-13](./00-invariants.md#inv-13--command-身份不能泄漏到-read-model)）
 
 response command 的 `runId / interactionId / toolCallId / checkpointRevision / resumeToken` 属于控制面与 `RunSupervisor.claimResume()` 的校验职责。工具消息的 `tool_call_id` 位于 payload 顶层；`interaction` 不重复工具身份。

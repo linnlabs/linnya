@@ -10,15 +10,19 @@ import type { runSupervisor } from '@linnlabs/linnkit/runtime-kernel';
 import { SQLiteRunRegistryStore } from '../run-registry';
 import { SqliteRunDescriptorStore } from '../run-descriptors';
 import { SQLiteEventStore } from '../event-store';
+import { isClaimRevocationNotice } from '@app/schemas';
+import { createClaimRevocationNoticeStore, type ClaimRevocationNoticeStore } from '../claim-revocation-notices';
 
 export class SqliteRunAdmissionCommit implements RunAdmissionCommitPort {
   private readonly runs: SQLiteRunRegistryStore;
   private readonly descriptors: SqliteRunDescriptorStore;
   private readonly events: SQLiteEventStore;
+  private readonly claimRevocationNotices: ClaimRevocationNoticeStore;
   constructor(private readonly db: Database.Database) {
     this.runs = new SQLiteRunRegistryStore(db);
     this.descriptors = new SqliteRunDescriptorStore(db);
     this.events = new SQLiteEventStore(db);
+    this.claimRevocationNotices = createClaimRevocationNoticeStore(db);
   }
 
   async start(input: Parameters<RunAdmissionCommitPort['start']>[0]): Promise<void> {
@@ -61,19 +65,22 @@ export class SqliteRunAdmissionCommit implements RunAdmissionCommitPort {
       conversationId: record.conversationId,
       startedAt: record.startedAt,
     };
+    let events = incoming.events;
     if (incoming.replaceTargetId) {
-      const event = incoming.events[0];
-      if (incoming.events.length !== 1 || !event || event.type !== 'user_input')
+      const [event, ...supplements] = events;
+      if (!event || event.type !== 'user_input' || isClaimRevocationNotice(event.metadata)
+        || supplements.some(item => item.type !== 'user_input' || !isClaimRevocationNotice(item.metadata)))
         throw new Error('Replacement requires one user input');
       this.events.replaceUserInputInTransaction(session, incoming.replaceTargetId, event, {
         assetCommits: incoming.assetCommitsByEventId.get(event.id),
       });
-      return;
+      events = supplements;
     }
-    for (const event of incoming.events) {
+    for (const event of events) {
       this.events.appendEventInTransaction(session, event, {
         assetCommits: incoming.assetCommitsByEventId.get(event.id),
       });
+      this.claimRevocationNotices.markDeliveredInTransaction(event);
     }
   }
 }

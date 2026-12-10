@@ -12,11 +12,7 @@ export const cleanup: (() => void)[] = [];
 afterEach(() => {
   for (const close of cleanup.splice(0).reverse()) close();
 });
-export function arrange(path = ':memory:') {
-  const service = new DatabaseService(path);
-  service.initialize();
-  cleanup.push(() => service.close());
-  const db = service.getDb();
+export function arrangeRecords(db: ReturnType<DatabaseService['getDb']>) {
   const project = createProjectLifecycle(db).create({ name: '样品管理' });
   const workspace = new WorkspaceService(db);
   const layer = createHostSemanticLayer(db);
@@ -46,8 +42,14 @@ export function arrange(path = ':memory:') {
     links,
     project,
     db,
-    service,
   };
+}
+
+export function arrange(path = ':memory:') {
+  const service = new DatabaseService(path);
+  service.initialize();
+  cleanup.push(() => service.close());
+  return { ...arrangeRecords(service.getDb()), service };
 }
 
 export function claimFixture(agentId = 'reviewer') {

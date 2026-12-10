@@ -1,4 +1,5 @@
 import type { RuntimeEvent, RuntimeEventId } from '@linnlabs/linnkit/contracts';
+import { isClaimRevocationNotice } from '@app/schemas';
 
 /**
  * 解析当前 execution 应修订的用户消息。
@@ -12,11 +13,11 @@ export function resolveExecutionUserMessageId(
 ): RuntimeEventId | undefined {
   for (let index = newEvents.length - 1; index >= 0; index -= 1) {
     const event = newEvents[index];
-    if (event?.type === 'user_input') return event.id;
+    if (event?.type === 'user_input' && !isClaimRevocationNotice(event.metadata)) return event.id;
   }
   for (let index = history.length - 1; index >= 0; index -= 1) {
     const event = history[index];
-    if (event?.type === 'user_input') return event.id;
+    if (event?.type === 'user_input' && !isClaimRevocationNotice(event.metadata)) return event.id;
   }
   return undefined;
 }

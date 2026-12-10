@@ -95,6 +95,7 @@ function projectUserInput(event: Extract<RuntimeEvent, { type: 'user_input' }>):
     activity: readActivityBinding(event.metadata),
     extension: event.metadata?.extension,
     sender: event.metadata?.sender,
+    input_source: event.metadata?.input_source,
     delivery: event.delivery,
   }));
 
