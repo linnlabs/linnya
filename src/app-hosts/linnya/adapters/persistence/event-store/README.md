@@ -158,7 +158,7 @@ HTTP 窄入口由 `features/conversation/client-notices` 拥有，只接纳错�
 
 `readRunToolDeliveries` 只投影指定 conversation/run/tool 的新式正式工具参数与成功 data，用于 Host 结果接回。它不扫描 observation 或从最终答案补造产物；生命周期判断仍属于 RunRegistry，Workspace 保存版本仍属于文档 owner。消费方业务状态不进入 EventStore。
 
-`projection.ts` 是不初始化 EventStore 的公开只读入口。`readConversationProjectId` 直接查询正式会话项目归属，未知或无项目会话返回 null；不从 metadata、当前导航项目或运行历史推断。插件经 `@plugin/backend/conversationProjection` 消费，用于发送前再次核对会话与文档边界，不获得事件正文或会话写入能力。
+`projection.ts` 是不初始化 EventStore 的公开只读入口。`readConversationProjectId` 直接查询正式会话项目归属，未知或无项目会话返回 null；不从 metadata、当前导航项目或运行历史推断。插件经 `@plugin/backend/conversationProjection` 消费，用于发送前再次核对会话与文档边界，不获得事件正文或会话写入能力。`readProjectConversationTitles` 按项目批量读对话标题，只给仍属于该项目的对话；项目概览与插件（例如表格任务行显示“哪个 Agent 在哪个对话里做”）共用这一份读法，标题原样返回，显示规则由各界面决定。
 
 
 ## 对话命令权限
