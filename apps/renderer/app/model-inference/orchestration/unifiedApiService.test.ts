@@ -9,6 +9,7 @@ import {
 } from '@linnlabs/linnkit/contracts';
 
 const mocks = vi.hoisted(() => ({
+  aiSettings: { isProgrammaticallyDisabled: false },
   apiFetch: vi.fn<typeof fetch>(),
   getApiBaseUrl: vi.fn(),
 }));
@@ -16,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../../shared/services/aiService/common', () => mocks);
 vi.mock('./determineModelId', () => ({ determineModelId: () => 'scripted-model' }));
 vi.mock('../../../shared/stores/aiSettings', () => ({
-  useAiSettingsStore: () => ({ isProgrammaticallyDisabled: false }),
+  useAiSettingsStore: () => mocks.aiSettings,
 }));
 vi.mock('@/domains/model-configuration', () => ({ readPrimaryReasoningEffort: () => undefined }));
 
@@ -123,6 +124,19 @@ describe('一次性生成 generateText', () => {
 });
 
 describe('流式生成 generateTextStream', () => {
+  it('取得本地 API 地址失败后恢复编辑器补全，并向调用方报告一次错误', async () => {
+    const unavailable = new Error('本地 API 尚未就绪');
+    mocks.getApiBaseUrl.mockImplementationOnce(async () => {
+      expect(mocks.aiSettings.isProgrammaticallyDisabled).toBe(true);
+      throw unavailable;
+    });
+    const onError = vi.fn();
+    await expect(generateTextStream(request, { onError })).rejects.toThrow(unavailable.message);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(unavailable);
+    expect(mocks.apiFetch).not.toHaveBeenCalled();
+    expect(mocks.aiSettings.isProgrammaticallyDisabled).toBe(false);
+  });
+
   it('成功时逐段回调正文，收尾后回调一次 onStreamEnd', async () => {
     respondWith([chunk(0, 'Hello'), chunk(1, ' world'), finalAnswer('Hello world'), transportEnd('complete')], 5);
     const chunks: string[] = [];
