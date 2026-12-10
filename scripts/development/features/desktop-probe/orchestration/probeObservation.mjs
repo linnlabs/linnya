@@ -28,6 +28,11 @@ export async function capturePage(cdp, { target, clip, pad = 0, device = false, 
     const box = await locateTarget(cdp, target, { hit: false });
     [left, top, width, height] = [box.left - pad, box.top - pad, box.width + 2 * pad, box.height + 2 * pad];
   }
+  const result = await captureViewport(cdp, viewport, [left, top, width, height], { device, jpeg });
+  return { ...result, settled, timing: { ...result.timing, settleMs } };
+}
+
+export async function captureViewport(cdp, viewport, [left, top, width, height], { device = false, jpeg = false } = {}) {
   const x = Math.max(0, Math.floor(left));
   const y = Math.max(0, Math.floor(top));
   width = Math.min(viewport.width, Math.ceil(left + width)) - x;
@@ -40,14 +45,14 @@ export async function capturePage(cdp, { target, clip, pad = 0, device = false, 
     clip: { x, y, width, height, scale: device ? 1 : 1 / viewport.dpr },
     captureBeyondViewport: false,
   });
-  const timing = { settleMs, captureMs: Math.round(performance.now() - captureStarted) };
+  const timing = { captureMs: Math.round(performance.now() - captureStarted) };
   const buffer = Buffer.from(response.data, 'base64');
   if (jpeg) {
     const { loadImage } = await import('@napi-rs/canvas');
     const image = await loadImage(buffer);
-    return { buffer, format, width: image.width, height: image.height, settled, timing };
+    return { buffer, format, width: image.width, height: image.height, timing };
   }
-  return { buffer, format, width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20), settled, timing };
+  return { buffer, format, width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20), timing };
 }
 
 export async function shotPage(cdp, session, options) {
