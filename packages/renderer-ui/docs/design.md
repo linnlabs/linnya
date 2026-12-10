@@ -301,6 +301,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 采用方式：
 
 - `IconButton` 的 `label` 自动成为提示；需要附加快捷键等内容时传 `tooltip-text`（如“上一个 (Shift+Enter)”），`label` 仍是可访问名称。
+- 禁用时要说明原因的按钮（“窗口过窄”“文稿就绪后才能新建”），用 `HoverTooltip` 包住、按钮传 `:tooltip="false"`。Chromium 不向禁用控件派发指针事件，按钮自己的提示在禁用时出不来；`HoverTooltip` 让直接包住的禁用控件让出指针事件，由外层接住悬停并显示禁用光标。
 - 自己写样式的图标按钮（编辑器工具条、批注面板按钮、窗口控制）保留原生 `<button>`，把原来的 `:title="…"` 换成 `:data-linnya-tooltip="…"`，同时必须有 `aria-label`（`title` 原本兼任可访问名称，去掉后要补上）。可选的 `data-linnya-tooltip-placement`（`top` / `bottom`）与 `data-linnya-tooltip-offset` 调整落点。
 - 提示服务由应用根组件调用 `useHoverTooltipService()` 启动；`IconButton`、`HoverTooltip`、`ToolbarButton` 等包内组件挂载时也会各自持有它，所以 Host 之外的使用方不需要额外接入。
 - 原生 `title` 仍保留给：截断文字的完整内容、链接的目标地址、带文字按钮的补充说明、色板的颜色名、`CustomSelect` 被截断选项的完整文字（悬停时现量，文字完整可见的选项不给提示，菜单里不该出现“悬停一会儿再弹一遍选项名”）。它们要么本来就是“文字的另一个版本”，要么不属于一排并列的图标控件，不必走共享服务。

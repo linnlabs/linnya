@@ -4,18 +4,24 @@
     :aria-label="deckNavigatorMessage('slides.navigator.toolbar.label')"
   >
     <div class="deck-navigator__toolbar">
-      <button
-        type="button"
-        class="deck-navigator__button deck-navigator__insert"
-        :class="{ 'deck-navigator__insert--pending': pending }"
-        :disabled="!availability.available || pending"
-        :aria-busy="pending"
-        :aria-label="deckNavigatorMessage('slides.navigator.insertBlankSlide')"
-        :title="insertTitle"
-        @click="insertAfterCurrentSlide"
-      >
-        <AddIcon class="deck-navigator__icon" />
-      </button>
+      <!--
+        可访问名称固定为动作名；不可用或插入中的原因放在悬停提示里。
+        禁用按钮收不到指针事件，提示挂在外层 HoverTooltip 上才能在禁用时出现。
+      -->
+      <HoverTooltip :text="insertTitle">
+        <IconButton
+          size="md"
+          class="deck-navigator__insert"
+          :class="{ 'deck-navigator__insert--pending': pending }"
+          :label="deckNavigatorMessage('slides.navigator.insertBlankSlide')"
+          :tooltip="false"
+          :disabled="!availability.available || pending"
+          :aria-busy="pending"
+          @click="insertAfterCurrentSlide"
+        >
+          <AddIcon />
+        </IconButton>
+      </HoverTooltip>
 
       <div class="deck-navigator__trailing">
         <!-- 宿主放入的视图控件（如舞台缩放）排在视图切换左侧，用细线分组。 -->
@@ -55,20 +61,16 @@
           </button>
         </div>
 
-        <button
+        <IconButton
           v-if="deckViewMode === 'slide'"
-          type="button"
-          class="deck-navigator__button deck-navigator__collapse"
+          size="md"
+          class="deck-navigator__collapse"
+          :label="collapseLabel"
           :aria-expanded="!filmstripCollapsed"
-          :aria-label="collapseLabel"
-          :title="collapseLabel"
           @click="uiStore.toggleFilmstrip()"
         >
-          <ChevronIcon
-            class="deck-navigator__icon"
-            :direction="filmstripCollapsed ? 'up' : 'down'"
-          />
-        </button>
+          <ChevronIcon :direction="filmstripCollapsed ? 'up' : 'down'" />
+        </IconButton>
       </div>
     </div>
 
@@ -97,6 +99,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
+import { HoverTooltip, IconButton } from '@linnya/renderer-ui';
 import { AddIcon, ChevronIcon } from '@linnya/renderer-ui/icons';
 import { useSlidesUiStore } from '../../../store/slidesUiStore';
 import { useManualEditSubmission } from '../../manualEditing/submission';
