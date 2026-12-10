@@ -61,6 +61,12 @@ export async function readRecordings([command, id = 'latest', ...extra], options
     .map((row, i) => ({ ...row, number: i + 1 }));
   if (command === 'show') {
     const timing = await rows(directory, files.timing);
+    const longFrames = timing.filter(t => t.kind === 'long-animation-frame');
+    if (manifest.attachments?.cpu) {
+      const samples = await rows(directory, files.cpu);
+      const byFrame = new Map(samples.map(row => [`${row.segment}/${row.at}`, row.functions]));
+      for (const frame of longFrames) frame.functions = byFrame.get(`${frame.segment}/${frame.at}`);
+    }
     const firstActions = new Map();
     for (const action of actions) {
       if (!firstActions.has(action.segment)) firstActions.set(action.segment, action.number);
@@ -75,6 +81,7 @@ export async function readRecordings([command, id = 'latest', ...extra], options
       manifest,
       directory,
       health,
+      longFrames,
       actions: actions.map(a => ({
         ...a,
         firstInSegment: firstActions.get(a.segment) === a.number,
