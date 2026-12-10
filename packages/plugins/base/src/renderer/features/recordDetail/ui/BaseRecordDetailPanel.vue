@@ -949,6 +949,7 @@ useEscapeLayer({
               : null
           "
           :submit-return="handleDetailSubmitReturn"
+          :open-conversation="table.tasks?.openConversation"
           :translate="translate"
           @approve="handleDetailApprove"
           @request-reclaim="handleDetailRequestReclaim"

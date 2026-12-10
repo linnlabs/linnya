@@ -6,9 +6,23 @@ import type {
 import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
 import { TaskFailure, type TaskBindings } from './resolveTaskBindings';
 type Category = NonNullable<SemanticSelectOption['category']>;
+/**
+ * 对话里的执行线：主 Agent 的各次根运行（用户每发一条消息起一次）算同一条线 `main`，
+ * 每个子运行各是一条线（取子运行 ID）。外部终端的命令由对话里的根运行执行，也算 `main`。
+ * 领取仍归对话（宿主只认对话），执行线只用来防同一对话里并行的子 Agent 互相交付或放弃。
+ */
+export const mainLine = 'main';
+export function executionLine(identity: { kind: string; runId: string | null }) {
+  return identity.kind === 'subrun' && identity.runId ? identity.runId : mainLine;
+}
 export type TaskCaller =
   | { kind: 'user' }
-  | { kind: 'agent' | 'external'; conversationId: string; agentId?: string | null };
+  | {
+      kind: 'agent' | 'external';
+      conversationId: string;
+      agentId?: string | null;
+      line: string;
+    };
 export function optionFor(bindings: TaskBindings, category: Category) {
   const option = bindings.status.options?.find(o => o.category === category);
   if (!option)
@@ -54,22 +68,56 @@ export function candidateProblem(bindings: TaskBindings, row: SemanticRecord, ca
 export function isHumanAction(action: string) {
   return action === 'reclaim' || action === 'cancel' || action === 'approve' || action === 'return';
 }
+/** 进行中、仍由调用方所在对话领取；否则说明领取已经结束或不属于这个对话。 */
+function requireConversationClaim(bindings: TaskBindings, row: SemanticRecord, caller: TaskCaller) {
+  if (categoryOf(bindings, row) !== 'doing' || !row.claimedByConversationId)
+    throw new TaskFailure(
+      'claim_revoked',
+      '任务已被人改为其他状态（放回待办、取消或其他），你的领取已结束。'
+    );
+  if (caller.kind === 'user' || row.claimedByConversationId !== caller.conversationId)
+    throw new TaskFailure('not_claimant', '需要领取这条任务的对话。');
+  return caller;
+}
+/**
+ * 主 Agent 显式接手同一对话里子 Agent 领取的任务。子 Agent 中途结束、卡住或做偏时，
+ * 主 Agent 不能直接替它交付，必须先接手，让“谁在做”有一条明确的交接记录。
+ */
+export function requireTakeover(
+  bindings: TaskBindings,
+  row: SemanticRecord,
+  caller: TaskCaller,
+  holderLine: string
+) {
+  const agent = requireConversationClaim(bindings, row, caller);
+  if (agent.line !== mainLine)
+    throw new TaskFailure(
+      'main_agent_required',
+      '只有对话里的主 Agent 能接手子 Agent 领取的任务。'
+    );
+  if (holderLine === mainLine)
+    throw new TaskFailure('not_held_by_subagent', '这条任务已由主 Agent 持有，可直接交付或放弃。');
+  return agent;
+}
 export function transition(
   action: 'claim' | 'release' | 'submit' | 'approve' | 'return' | 'reclaim' | 'cancel',
   bindings: TaskBindings,
   row: SemanticRecord,
-  caller: TaskCaller
+  caller: TaskCaller,
+  /** 当前领取所在的执行线；交付和放弃只认这条线。 */
+  holderLine: string
 ) {
   const category = categoryOf(bindings, row);
   if (action === 'claim') return optionFor(bindings, 'doing');
   if (action === 'submit' || action === 'release') {
-    if (category !== 'doing' || !row.claimedByConversationId)
+    const agent = requireConversationClaim(bindings, row, caller);
+    if (holderLine !== agent.line)
       throw new TaskFailure(
-        'claim_revoked',
-        '任务已被人改为其他状态（放回待办、取消或其他），你的领取已结束。'
+        'not_claimant',
+        agent.line === mainLine
+          ? '这条任务由本对话里的子 Agent 领取，只有它能交付或放弃；要接着做，先用 task takeover 接手。'
+          : '这条任务不是你这个子 Agent 领取的（由主 Agent 或其他子 Agent 持有），只有持有者能交付或放弃。'
       );
-    if (caller.kind === 'user' || row.claimedByConversationId !== caller.conversationId)
-      throw new TaskFailure('not_claimant', '需要领取这条任务的对话。');
     return optionFor(bindings, action === 'submit' ? 'review' : 'todo');
   }
   if (caller.kind !== 'user')

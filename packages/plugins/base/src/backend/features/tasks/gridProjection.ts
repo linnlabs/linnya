@@ -1,12 +1,13 @@
 import type { SemanticRecord, SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import { listProjectAgents, type ProjectAgentEntry } from '@plugin/backend/projectReadRuntime';
+import { readProjectConversationTitles } from '@plugin/backend/conversationProjection';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
-import type { BaseGridTaskRowState } from '../../../shared/definitions/tasks';
-import { categoryOf, type TaskCaller } from './functions/taskRules';
+import type { BaseGridTaskHandler, BaseGridTaskRowState } from '../../../shared/definitions/tasks';
+import { categoryOf, executionLine, type TaskCaller } from './functions/taskRules';
 import { taskBindings } from './bindings';
+import { createDeliveryReader, createHolderReader } from './handoffs';
 import { readLayout } from '../baseDocument/content';
 import type { BaseLayout } from '../baseDocument/layout';
-import { z } from 'zod';
 
 export function handoffCaller(records: SemanticRecordPort): TaskCaller {
   const caller = records.readCaller();
@@ -15,6 +16,7 @@ export function handoffCaller(records: SemanticRecordPort): TaskCaller {
     kind: caller.kind === 'external' ? 'external' : 'agent',
     conversationId: caller.conversationId,
     agentId: caller.agentId,
+    line: executionLine(caller),
   };
 }
 export function gridTaskBindings(
@@ -27,6 +29,31 @@ export function gridTaskBindings(
     ? taskBindings(db, project, table, layout)
     : null;
 }
+
+/**
+ * “谁在哪个对话里做”的读法：Agent 名按项目目录取当前显示名，对话标题按宿主只读投影取。
+ * 同一页里同一个对话、同一个 Agent 只查一次。
+ */
+function createHandlerNames(db: PluginSqliteDatabasePort, project: string) {
+  let agents: readonly ProjectAgentEntry[] | undefined;
+  const titles = new Map<string, string | null>();
+  return {
+    agent(agentId: string | null) {
+      if (!agentId) return null;
+      agents ??= listProjectAgents(project);
+      return agents.find(a => a.id === agentId)?.displayName ?? agentId;
+    },
+    title(conversationId: string) {
+      if (!titles.has(conversationId))
+        titles.set(
+          conversationId,
+          readProjectConversationTitles(db, project, [conversationId]).get(conversationId) ?? null
+        );
+      return titles.get(conversationId) ?? null;
+    },
+  };
+}
+
 export function gridTaskProjection(
   db: PluginSqliteDatabasePort,
   project: string,
@@ -37,10 +64,9 @@ export function gridTaskProjection(
   const fields = gridTaskBindings(db, project, table, layout);
   if (!fields) return;
   const caller = handoffCaller(records);
-  let agents: readonly ProjectAgentEntry[] | undefined;
-  const readClaim = db.prepare(
-    `SELECT json_extract(receipt_json,'$.agentId') AS agentId FROM base_task_handoffs WHERE table_id=? AND row_id=? AND action='claim' AND conversation_id=? ORDER BY version DESC LIMIT 1`
-  );
+  const names = createHandlerNames(db, project);
+  const readHolder = createHolderReader(db, table);
+  const readDelivery = createDeliveryReader(db, table);
   return {
     fieldIds: [
       fields.status.columnId,
@@ -49,17 +75,30 @@ export function gridTaskProjection(
     row(row: SemanticRecord): BaseGridTaskRowState {
       const owner = row.claimedByConversationId,
         other = !!owner && (caller.kind === 'user' || owner !== caller.conversationId);
-      let label = owner;
-      if (owner) {
-        // 指派对象可以和领取者不同。用领取当时记录的 Agent 身份查当前项目目录。
-        const fact = readClaim.get(table, row.id, owner);
-        const agent = fact && z.object({ agentId: z.string().nullable() }).parse(fact).agentId;
-        if (typeof agent === 'string') {
-          agents ??= listProjectAgents(project);
-          label = agents.find(a => a.id === agent)?.displayName ?? agent;
-        }
-      }
       const status = categoryOf(fields, row);
+      // 指派对象可以和领取者不同。进行中看当前持有者（领取或主 Agent 接手），交付后看最近一次交付，
+      // 人要能从这一行回到那个对话看过程。
+      let handler: BaseGridTaskHandler | undefined;
+      if (owner) {
+        const holder = readHolder(row.id, owner);
+        handler = {
+          kind: 'claimed',
+          agentLabel: names.agent(holder?.agentId ?? null),
+          conversationId: owner,
+          conversationTitle: names.title(owner),
+          at: holder?.at ?? null,
+        };
+      } else if (status === 'review' || status === 'done') {
+        const delivery = readDelivery(row.id);
+        if (delivery)
+          handler = {
+            kind: 'delivered',
+            agentLabel: names.agent(delivery.agentId),
+            conversationId: delivery.conversationId,
+            conversationTitle: names.title(delivery.conversationId),
+            at: delivery.at,
+          };
+      }
       const state = (visible: boolean, disabledReason?: string) => ({
         visible,
         disabled: !!disabledReason,
@@ -67,9 +106,10 @@ export function gridTaskProjection(
       });
       return {
         rowId: row.id,
-        claimantLabel: label,
+        claimantLabel: owner ? (handler?.agentLabel ?? owner) : null,
         claimedByOther: other,
         lastActivityAt: row.lastActivityAt,
+        ...(handler ? { handler } : {}),
         actions: {
           reclaim: state(caller.kind === 'user' && status === 'doing'),
           cancel: state(

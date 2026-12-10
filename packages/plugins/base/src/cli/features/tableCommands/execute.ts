@@ -14,6 +14,7 @@ import { readStale } from '../../../backend/features/generation/selection';
 import { actOnTask } from '../../../backend/features/tasks/actions';
 import { TaskFailure } from '../../../backend/features/tasks/functions/resolveTaskBindings';
 import { queryTasks } from '../../../backend/features/tasks/query';
+import { handoffCaller } from '../../../backend/features/tasks/gridProjection';
 import {
   isHumanAction,
   type TaskCaller,
@@ -71,14 +72,10 @@ export async function executeBaseCommand(
   context.signal.throwIfAborted();
   const cli = { db, project: projectId, conversationId: context.conversationId };
   function caller(records: ReturnType<BaseRowsFor>['access']['records']): TaskCaller {
-    const identity = records.readCaller();
-    if (!identity.conversationId || identity.conversationId !== context.conversationId)
+    const identity = handoffCaller(records);
+    if (identity.kind === 'user' || identity.conversationId !== context.conversationId)
       throw new TaskFailure('conversation_required', '任务命令需要宿主提供当前对话。');
-    return {
-      kind: identity.kind === 'external' ? 'external' : 'agent',
-      conversationId: identity.conversationId,
-      agentId: identity.agentId,
-    };
+    return identity;
   }
   if (command.kind === 'taskAction' && isHumanAction(command.request.action))
     throw new TaskFailure('user_interface_required', '请在界面上改任务状态或审核任务。');

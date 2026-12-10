@@ -26,6 +26,8 @@ const props = withDefaults(
     busy?: boolean;
     notice?: GridTaskNotice | null;
     submitReturn?: (note: string) => Promise<boolean>;
+    /** 打开领取或交付这条任务的对话；未提供时只显示对话名。 */
+    openConversation?: (conversationId: string) => Promise<void>;
     translate?: GridTranslateFn;
   }>(),
   {
@@ -33,6 +35,7 @@ const props = withDefaults(
     busy: false,
     notice: null,
     submitReturn: undefined,
+    openConversation: undefined,
     translate: defaultTaskTranslate,
   }
 );
@@ -82,6 +85,16 @@ function tTask(
 
 const activityText = computed(() =>
   formatTaskLastActivity(props.state.lastActivityAt, props.translate)
+);
+
+const handler = computed(() => props.state.handler ?? null);
+const handlerConversation = computed(() =>
+  handler.value
+    ? (handler.value.conversationTitle ?? tTask('base.grid.task.untitledConversation'))
+    : ''
+);
+const handlerTime = computed(() =>
+  handler.value ? formatTaskLastActivity(handler.value.at, props.translate) : ''
 );
 
 const reclaimAction = computed(() => props.state.actions.reclaim);
@@ -164,7 +177,49 @@ function handleReturnKeydown(event: KeyboardEvent): void {
 
     <div class="base-detail-task">
       <div class="base-detail-task__facts">
-        <div class="base-detail-task__fact-row">
+        <template v-if="handler">
+          <div class="base-detail-task__fact-row">
+            <span class="base-detail-task__fact-label">
+              {{
+                handler.kind === 'claimed'
+                  ? tTask('base.grid.task.claimantLabel')
+                  : tTask('base.grid.task.deliveredByLabel')
+              }}
+            </span>
+            <span class="base-detail-task__fact-value" data-detail-task-claimant="true">
+              <DocumentPersonIcon class="base-grid-task__icon" aria-hidden="true" />
+              <template v-if="handler.agentLabel">
+                <span>{{ handler.agentLabel }}</span>
+                <span class="base-detail-task__separator" aria-hidden="true">·</span>
+              </template>
+              <button
+                v-if="openConversation"
+                type="button"
+                class="base-detail-task__conversation"
+                :data-linnya-tooltip="tTask('base.grid.task.openConversation')"
+                data-detail-task-conversation="true"
+                @click="openConversation(handler.conversationId)"
+              >
+                {{ handlerConversation }}
+              </button>
+              <span v-else data-detail-task-conversation="true">{{ handlerConversation }}</span>
+            </span>
+          </div>
+          <div v-if="handler.at !== null" class="base-detail-task__fact-row">
+            <span class="base-detail-task__fact-label">
+              {{
+                handler.kind === 'claimed'
+                  ? tTask('base.grid.task.claimedAtLabel')
+                  : tTask('base.grid.task.deliveredAtLabel')
+              }}
+            </span>
+            <span class="base-detail-task__fact-value" data-detail-task-handled-at="true">
+              <ClockIcon class="base-grid-task__icon" aria-hidden="true" />
+              <span>{{ handlerTime }}</span>
+            </span>
+          </div>
+        </template>
+        <div v-else class="base-detail-task__fact-row">
           <span class="base-detail-task__fact-label">
             {{ tTask('base.grid.task.claimantLabel') }}
           </span>
@@ -173,7 +228,7 @@ function handleReturnKeydown(event: KeyboardEvent): void {
             <span>{{ state.claimantLabel ?? tTask('base.grid.task.unclaimed') }}</span>
           </span>
         </div>
-        <div class="base-detail-task__fact-row">
+        <div v-if="!handler || handler.kind === 'claimed'" class="base-detail-task__fact-row">
           <span class="base-detail-task__fact-label">
             {{ tTask('base.grid.task.lastActivityLabel') }}
           </span>

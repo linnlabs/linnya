@@ -20,4 +20,6 @@ metadata:
 
 暂时无法继续时，从原对话执行 `task release TABLE ROW 行version 幂等键`。任务回到待办，其他符合指派的对话可领取。
 
+**派子 Agent 做任务时。** 领取、交付和放弃要由同一个 Agent 完成：让子 Agent 自己 `task claim` 和 `task submit`，幂等键带上自己的区分（例如章节名），不要几个子 Agent 共用同一个键。子 Agent 领取的任务，主 Agent 不能直接替它交付或放弃（返回 `not_claimant`）。子 Agent 已经结束却没交付、或你要接着它的进度做时，先 `task takeover TABLE ROW 行version 幂等键` 接手，回执和领取一样带依据与产出，之后由你交付或放弃。
+
 复制现有任务用 `write duplicate`，副本从待办开始。统一改标签或指派用 `write set-column`，每行须带当前版本。领取权和任务状态仍走 `task` 命令。登记已有产出文档时，用关系值里的 `document` 目标；产出是目标表中的新记录时，`write link-new` 可一起创建和关联。改列、视图、筛选、统计及 CSV 映射见 `base-tables` 和 `linnya-base --help`。

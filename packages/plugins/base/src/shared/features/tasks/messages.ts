@@ -30,6 +30,15 @@ export const taskRow = z.strictObject({
   claimantLabel: z.string().nullable(),
   claimedByOther: z.boolean().optional(),
   lastActivityAt: z.number().nullable(),
+  handler: z
+    .strictObject({
+      kind: z.enum(['claimed', 'delivered']),
+      agentLabel: z.string().nullable(),
+      conversationId: id,
+      conversationTitle: z.string().nullable(),
+      at: z.number().nullable(),
+    })
+    .optional(),
   actions: z.strictObject({
     reclaim: button.optional(),
     cancel: button.optional(),

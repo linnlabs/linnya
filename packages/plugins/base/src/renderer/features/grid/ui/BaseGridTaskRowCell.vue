@@ -40,6 +40,18 @@ function tTask(
 }
 
 const claimantText = computed(() => {
+  const handler = props.state.handler;
+  // 行尾只有一行宽度：进行中给“Agent · 对话标题”，交付后给“Agent 已交付”，时间放在右边。
+  if (handler) {
+    const conversation = handler.conversationTitle ?? tTask('base.grid.task.untitledConversation');
+    // 外部终端没有登记的 Agent 时只剩对话，交付后用“对话 已交付”。
+    const agent = handler.agentLabel ?? conversation;
+    return handler.kind === 'delivered'
+      ? tTask('base.grid.task.handlerDelivered', { agent })
+      : handler.agentLabel
+        ? tTask('base.grid.task.handlerInConversation', { agent, conversation })
+        : conversation;
+  }
   const label = props.state.claimantLabel;
   if (!label) return tTask('base.grid.task.unclaimed');
   return props.state.claimedByOther
@@ -48,7 +60,12 @@ const claimantText = computed(() => {
 });
 
 const activityText = computed(() =>
-  formatTaskLastActivity(props.state.lastActivityAt, props.translate)
+  formatTaskLastActivity(
+    props.state.handler?.kind === 'delivered' && props.state.handler.at !== null
+      ? props.state.handler.at
+      : props.state.lastActivityAt,
+    props.translate
+  )
 );
 
 const reclaimAction = computed(() => props.state.actions.reclaim);
@@ -89,7 +106,7 @@ function triggerAction(kind: BaseGridHumanTaskActionKind, event: MouseEvent): vo
         class="base-grid-task__claimant"
         :class="{
           'base-grid-task__claimant--other': state.claimedByOther,
-          'base-grid-task__claimant--empty': !state.claimantLabel,
+          'base-grid-task__claimant--empty': !state.claimantLabel && !state.handler,
         }"
         data-task-claimant="true"
         :data-linnya-tooltip="claimantText"

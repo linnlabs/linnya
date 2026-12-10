@@ -23,6 +23,17 @@ export interface BaseGridTaskActionState {
   readonly disabledReason?: string;
 }
 
+export interface BaseGridTaskHandler {
+  readonly kind: 'claimed' | 'delivered';
+  /** 项目目录里的 Agent 显示名；外部终端没有登记的 Agent 时为 null，界面只显示对话。 */
+  readonly agentLabel: string | null;
+  readonly conversationId: string;
+  /** 对话标题；对话已删除或不在本项目时为 null，界面改用“对话”。 */
+  readonly conversationTitle: string | null;
+  /** 领取、接手或交付的时刻（Unix 毫秒）；早期交接记录没有时刻时为 null。 */
+  readonly at: number | null;
+}
+
 /**
  * 单行任务运行态投影：全部由宿主或后端端口交付，界面只负责展示与派发，不在前端判断任务状态机或权限规则。
  */
@@ -34,6 +45,11 @@ export interface BaseGridTaskRowState {
   readonly claimedByOther?: boolean;
   /** 最近活动时间戳（Unix 毫秒），无活动时为 null。 */
   readonly lastActivityAt: number | null;
+  /**
+   * 谁在哪个对话里做这条任务：进行中时是当前领取，交付后是最近一次交付。
+   * 同名 Agent（例如两个都叫“Linnya Agent”的写手）只能靠对话区分，交付后人也要能回到那个对话看过程。
+   */
+  readonly handler?: BaseGridTaskHandler;
   readonly notes?: readonly BaseGridTaskNoteEntry[];
   readonly actions: {
     /** 界面审核能力由数据源显式交付，旧数据源可省略。 */
@@ -88,4 +104,6 @@ export interface BaseGridTaskPort {
   readonly executeAction?: (
     request: BaseGridTaskActionRequest
   ) => Promise<BaseGridTaskActionReceipt>;
+  /** 可选：打开领取或交付这条任务的对话（在表所属项目里打开）；未提供时界面只显示对话名。 */
+  readonly openConversation?: (conversationId: string) => Promise<void>;
 }

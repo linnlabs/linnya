@@ -106,15 +106,40 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
     return [];
   }
 
+  // 试用里两个写手都显示“Linnya Agent”，这里用对话标题区分。
+  function devHandler(rowId: string, rec: DevTaskRecord): BaseGridTaskRowState['handler'] {
+    const idx = Number(rowId.slice(1));
+    const now = nowFn();
+    if (rec.statusId === 'st_doing' && rec.claimantLabel)
+      return {
+        kind: 'claimed',
+        agentLabel: 'Linnya Agent',
+        conversationId: `conv-${rowId}`,
+        conversationTitle: idx % 2 === 0 ? '写第二章 · 雨夜进城' : '写第三章 · 密信',
+        at: now - (idx % 2 === 0 ? 26 : 41) * 60_000,
+      };
+    if (rec.statusId === 'st_review' || rec.statusId === 'st_done')
+      return {
+        kind: 'delivered',
+        agentLabel: 'Linnya Agent',
+        conversationId: `conv-${rowId}`,
+        conversationTitle: idx % 3 === 0 ? null : '写第一章 · 开篇',
+        at: now - (rec.statusId === 'st_review' ? 4 : 95) * 60_000,
+      };
+    return undefined;
+  }
+
   function buildRowState(rowId: string, rec: DevTaskRecord): BaseGridTaskRowState {
     const isDoing = rec.statusId === 'st_doing';
     const isReview = rec.statusId === 'st_review';
     const claimedByOther = rec.claimedByOther && Boolean(rec.claimantLabel);
     const notes = ensureSeedNotes(rowId);
 
+    const handler = devHandler(rowId, rec);
     return {
       rowId,
-      claimantLabel: rec.claimantLabel,
+      ...(handler ? { handler } : {}),
+      claimantLabel: handler?.kind === 'claimed' ? handler.agentLabel : rec.claimantLabel,
       claimedByOther,
       lastActivityAt: rec.lastActivityAt,
       actions: {
@@ -179,6 +204,10 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
   return {
     getRowState(row) {
       return buildRowState(row.rowId, resolveRecord(row));
+    },
+    // 独立页没有对话，把目标留在地址栏，方便核对点的是哪个对话。
+    async openConversation(conversationId) {
+      location.hash = new URLSearchParams({ conversationId }).toString();
     },
     async readNotes(_containerId, rowId) {
       return [...ensureSeedNotes(rowId)];

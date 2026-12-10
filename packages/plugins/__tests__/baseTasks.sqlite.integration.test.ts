@@ -84,27 +84,25 @@ async function tasks() {
     assert(result.kind === 'written', JSON.stringify(result));
     return result.receipt.id;
   }
-  async function cli(argv: string[], conversationId = 'editor', external = false) {
+  /** subrun 给出时，命令由这个对话里主运行派出的子运行执行。 */
+  async function cli(argv: string[], conversationId = 'editor', external = false, subrun?: string) {
     const command = commandLine.prepare({
       argv,
       conversationRoot: process.cwd(),
       invocationId: 'tasks',
     });
     assert(command?.status === 'ready');
-    const run = {
-      kind: 'run' as const,
-      runId: `run-${conversationId}`,
-      rootRunId: `run-${conversationId}`,
-      parentRunId: null,
-      toolCallId: null,
-      conversationId,
-    };
-    const result = await withActionActor(external ? { kind: 'external', run } : run, () =>
+    const root = `run-${conversationId}`;
+    const run = subrun
+      ? { kind: 'subrun' as const, runId: subrun, rootRunId: root, parentRunId: root }
+      : { kind: 'run' as const, runId: root, rootRunId: root, parentRunId: null };
+    const actor = { ...run, toolCallId: null, conversationId };
+    const result = await withActionActor(external ? { kind: 'external', run: actor } : actor, () =>
       command.plan.execute({
         hostContext: p.context,
         projectId,
         conversationId,
-        agentRunId: `run-${conversationId}`,
+        agentRunId: run.runId,
         externalSender: external ? { entry: 'linnya_cli', name: '编辑' } : undefined,
         signal: new AbortController().signal,
       })
@@ -1117,4 +1115,91 @@ it('explains why task next has no candidate and tells the agent to stop instead 
       inReview: 1,
     },
   });
+});
+
+it('lets only the claiming subagent deliver within one conversation, makes the main agent take over explicitly and shows who handled the row', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  p.db
+    .prepare(
+      'INSERT INTO conversations(conversation_id,title,project_id,created_at,last_event_at) VALUES(?,?,?,1,1)'
+    )
+    .run('editor', '写第二章 · 雨夜进城', p.projectId);
+  const row = p.seed({ [p.roles.status]: p.todo });
+  const version = () => String(p.records.read(row)?.revision);
+  const as = (subrun: string | undefined, ...argv: string[]) =>
+    p.cli(['task', ...argv], 'editor', false, subrun);
+  const handler = async () =>
+    (
+      await p.rowsFor(p.db, p.projectId, true).source.readWindow({
+        containerId: p.table,
+        sorts: [],
+        columnIds: [],
+        window: { kind: 'range', start: 0, limit: 1 },
+      })
+    ).rows[0].task?.handler;
+  const before = version();
+  expect(await as('sub-a', 'claim', p.table, row, before, 'claim-ch2')).toMatchObject({
+    ok: true,
+    result: { action: 'claim', line: 'sub-a' },
+  });
+  // 并行的子 Agent 常用同样的键；B 不能借 A 的回执以为自己领到了。
+  expect(await as('sub-b', 'claim', p.table, row, before, 'claim-ch2')).toMatchObject({
+    code: 'idempotency_conflict',
+  });
+  expect(await as('sub-b', 'claim', p.table, row, version(), 'claim-b')).toMatchObject({
+    code: 'already_claimed',
+  });
+  // 人在表里看到的是“哪个对话在做”，同名 Agent 靠对话标题区分。
+  expect(await handler()).toMatchObject({
+    kind: 'claimed',
+    agentLabel: null,
+    conversationId: 'editor',
+    conversationTitle: '写第二章 · 雨夜进城',
+    at: expect.any(Number),
+  });
+  // 另一个子 Agent 和主 Agent 都不能替 A 交付或放弃。
+  expect(await as('sub-b', 'submit', p.table, row, version(), 'submit-b', '写完了')).toMatchObject({
+    code: 'not_claimant',
+  });
+  expect(await as(undefined, 'release', p.table, row, version(), 'release-main')).toMatchObject({
+    code: 'not_claimant',
+    message: expect.stringContaining('task takeover'),
+  });
+  // 只有主 Agent 能接手；接手不改行版本，重送拿回原回执。
+  expect(await as('sub-b', 'takeover', p.table, row, version(), 'takeover-b')).toMatchObject({
+    code: 'main_agent_required',
+  });
+  const held = version();
+  const takeover = {
+    ok: true,
+    result: { action: 'takeover', line: 'main', inputs: [], outputs: [] },
+  };
+  expect(await as(undefined, 'takeover', p.table, row, held, 'takeover-main')).toMatchObject(
+    takeover
+  );
+  expect(version()).toBe(held);
+  expect(await as(undefined, 'takeover', p.table, row, held, 'takeover-main')).toMatchObject(
+    takeover
+  );
+  expect(await as(undefined, 'takeover', p.table, row, held, 'takeover-again')).toMatchObject({
+    code: 'not_held_by_subagent',
+  });
+  // A 回来也交不了；主 Agent 交付后，行显示最近一次交付的对话。
+  expect(await as('sub-a', 'submit', p.table, row, held, 'submit-a', '写完了')).toMatchObject({
+    code: 'not_claimant',
+  });
+  expect(
+    await as(undefined, 'submit', p.table, row, held, 'submit-main', '主 Agent 收尾')
+  ).toMatchObject({ ok: true, result: { action: 'submit' } });
+  expect(await handler()).toMatchObject({
+    kind: 'delivered',
+    conversationId: 'editor',
+    conversationTitle: '写第二章 · 雨夜进城',
+  });
+  // 对话转到别的项目后，这里不再给它的标题。
+  p.db.prepare('UPDATE conversations SET project_id = NULL').run();
+  expect(await handler()).toMatchObject({ kind: 'delivered', conversationTitle: null });
 });

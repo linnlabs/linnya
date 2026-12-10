@@ -16,6 +16,7 @@ export function parseTaskCommand(action: string, args: readonly string[]) {
       return { kind: 'taskList', action, table, viewId } as const;
     }
     case 'claim':
+    case 'takeover':
     case 'release':
     case 'reclaim':
     case 'cancel':
