@@ -72,7 +72,8 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.scopeAll': '当前视图的全部记录',
   'base.grid.generation.scopeStale': '需要重新生成（{count} 条）',
   'base.grid.generation.estimatedRows': '本次将生成 {count} 条记录',
-  'base.grid.generation.overBatchLimitNotice': '所选范围有 {count} 条记录。每次最多生成 {limit} 条，需要分次确认。',
+  'base.grid.generation.overBatchLimitNotice':
+    '所选范围有 {count} 条记录。每次最多生成 {limit} 条，需要分次确认。',
   'base.grid.generation.startRollout': '生成 {count} 条记录',
   'base.grid.generation.startRolloutCapped': '生成记录（本次最多 {limit} 条）',
   'base.grid.generation.openModelSettings': '配置模型',
@@ -96,8 +97,7 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.barStoppedDone': '「{column}」已完成 {done}/{total}',
   'base.grid.generation.barStoppedRemaining': '已停止，{count} 条未生成',
   'base.grid.generation.barContinueRemaining': '继续生成剩余 {count} 条',
-  'base.grid.generation.barConsecutiveFailures':
-    '「{column}」因连续失败暂停 · 完成 {done}/{total}',
+  'base.grid.generation.barConsecutiveFailures': '「{column}」因连续失败暂停 · 完成 {done}/{total}',
   'base.grid.generation.barFailedCount': '{count} 条失败',
   'base.grid.generation.barSkippedCount': '已跳过 {count} 条',
   'base.grid.generation.failureModelNotConfiguredText': '未配置文字生成模型',
@@ -110,7 +110,9 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.failureInvalidRequest': '无法生成。请检查此列的生成设置。',
   'base.grid.generation.failureUserInterfaceRequired': '请在当前界面中发起生成',
   'base.grid.generation.failureUnknownTooltip': '错误代码：{code}',
-  'base.grid.generation.barNothingToGenerate': '「{column}」在所选范围内没有可生成的记录（已跳过 {skipped} 条）。',
+  'base.grid.generation.failureSeeDiagnosticLog': '原因见诊断日志',
+  'base.grid.generation.barNothingToGenerate':
+    '「{column}」在所选范围内没有可生成的记录（已跳过 {skipped} 条）。',
   'base.grid.generation.barOpenRollout': '生成其余记录…',
   'base.grid.generation.barStop': '停止',
   'base.grid.generation.barRetryFailed': '重试失败项（{count}）',
@@ -176,18 +178,21 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.relatedImageColumnPlaceholder': 'Select an image column',
   'base.grid.generation.relatedImageColumnsLoading': 'Loading image columns from the linked table…',
   'base.grid.generation.relatedImageColumnsEmpty': 'The linked table has no image columns.',
-  'base.grid.generation.relatedImageColumnsError': 'Could not load image columns from the linked table.',
+  'base.grid.generation.relatedImageColumnsError':
+    'Could not load image columns from the linked table.',
   'base.grid.generation.sampleSectionLabel': 'Initial generation',
   'base.grid.generation.sampleCount': 'First {count} records',
   'base.grid.generation.sampleOne': 'First record',
   'base.grid.generation.createColumn': 'Create column',
   'base.grid.generation.createdSampleTitle': 'Initial generation · {column}',
-  'base.grid.generation.createdSampleHint': 'Generate the first batch and review the results before generating the remaining records.',
+  'base.grid.generation.createdSampleHint':
+    'Generate the first batch and review the results before generating the remaining records.',
   'base.grid.generation.sampleLater': 'Defer generation',
   'base.grid.generation.startSample': 'Generate initial records',
   'base.grid.generation.saveSettings': 'Save settings',
   'base.grid.generation.samplePreviewTitle': 'Initial generation results ({done}/{total})',
-  'base.grid.generation.samplePreviewHint': 'After reviewing the initial results, select a generation scope for the remaining records.',
+  'base.grid.generation.samplePreviewHint':
+    'After reviewing the initial results, select a generation scope for the remaining records.',
   'base.grid.generation.scopeLabel': 'Records to generate',
   'base.grid.generation.scopeEmpty': 'Empty cells',
   'base.grid.generation.scopeSelected': 'Selected records ({count})',
@@ -200,7 +205,8 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.startRolloutCapped': 'Generate records (up to {limit} in this batch)',
   'base.grid.generation.openModelSettings': 'Configure model',
   'base.grid.generation.validationEmptyName': 'Enter a column name.',
-  'base.grid.generation.validationSimilarName': 'The column name is similar to an existing field name. Please choose a different name.',
+  'base.grid.generation.validationSimilarName':
+    'The column name is similar to an existing field name. Please choose a different name.',
   'base.grid.generation.validationEmptyPrompt': 'Enter a prompt.',
   'base.grid.generation.validationNoInputs': 'Select at least one input column.',
   'base.grid.generation.validationInvalidImageSize':
@@ -214,7 +220,8 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.headerStaleAria': '“{column}” has {count} cells that need regeneration',
   'base.grid.generation.headerFailedAria': '"{column}" has {count} failed cell(s)',
   'base.grid.generation.barRunning': 'Generating "{column}" · {done}/{total} done',
-  'base.grid.generation.barStopping': 'Generation is stopping. {count} items are still being processed.',
+  'base.grid.generation.barStopping':
+    'Generation is stopping. {count} items are still being processed.',
   'base.grid.generation.barFinished': '"{column}" finished · {done}/{total} done',
   'base.grid.generation.barStopped': '"{column}" stopped · {done}/{total} done',
   'base.grid.generation.barStoppedDone': '"{column}" · {done}/{total} done',
@@ -230,10 +237,14 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.failureNetwork': 'The network connection failed. Retry later.',
   'base.grid.generation.failureProviderRejected': 'Model provider rejected the request',
   'base.grid.generation.failureInvalidResponse': 'Model returned an invalid response',
-  'base.grid.generation.failureWritebackFailed': 'The generated result could not be saved to the table.',
-  'base.grid.generation.failureInvalidRequest': 'Generation could not start. Review the column’s generation settings.',
-  'base.grid.generation.failureUserInterfaceRequired': 'User interaction is required to start generation',
+  'base.grid.generation.failureWritebackFailed':
+    'The generated result could not be saved to the table.',
+  'base.grid.generation.failureInvalidRequest':
+    'Generation could not start. Review the column’s generation settings.',
+  'base.grid.generation.failureUserInterfaceRequired':
+    'User interaction is required to start generation',
   'base.grid.generation.failureUnknownTooltip': 'Error code: {code}',
+  'base.grid.generation.failureSeeDiagnosticLog': 'See the diagnostic log for the reason',
   'base.grid.generation.barNothingToGenerate':
     'There are no records to generate for “{column}” in this range ({skipped} skipped).',
   'base.grid.generation.barOpenRollout': 'Generate remaining records…',
@@ -246,7 +257,8 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.cellStaleInputs': 'The inputs have changed and require regeneration.',
   'base.grid.generation.cellStaleSettings': 'The settings have changed and require regeneration.',
   'base.grid.generation.cellManualOverride': 'Manual edit',
-  'base.grid.generation.cellManualOverrideHint': 'Batch generation will skip this manually edited cell.',
+  'base.grid.generation.cellManualOverrideHint':
+    'Batch generation will skip this manually edited cell.',
   'base.grid.generation.cellRegenerateAria': 'Regenerate cell',
 };
 

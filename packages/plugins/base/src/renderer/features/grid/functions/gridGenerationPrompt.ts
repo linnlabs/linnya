@@ -225,17 +225,31 @@ export function formatGenerationFailureReason(
   const knownKey = KNOWN_FAILURE_CODE_KEYS[candidate];
   if (knownKey) {
     const text = formatGenerationMessage(translate, knownKey);
-    const codeHint = formatGenerationMessage(translate, 'base.grid.generation.failureUnknownTooltip', {
-      code: candidate,
-    });
-    return { text, tooltip: `${text} · ${codeHint}`, rawCode: candidate };
+    const codeHint = formatGenerationMessage(
+      translate,
+      'base.grid.generation.failureUnknownTooltip',
+      {
+        code: candidate,
+      }
+    );
+    // 服务商的拒绝说明可能带账户信息，Host 只把脱敏后的原话写进诊断日志，界面只给错误码。
+    // 不指明去哪看，用户只看到“拒绝了”无从排查，所以在提示末尾指向诊断日志。
+    const logHint =
+      candidate === 'provider_rejected'
+        ? ` · ${formatGenerationMessage(translate, 'base.grid.generation.failureSeeDiagnosticLog')}`
+        : '';
+    return { text, tooltip: `${text} · ${codeHint}${logHint}`, rawCode: candidate };
   }
 
   if (MACHINE_CODE_RE.test(candidate)) {
     const text = formatGenerationMessage(translate, 'base.grid.generation.cellFailed');
-    const tooltip = formatGenerationMessage(translate, 'base.grid.generation.failureUnknownTooltip', {
-      code: candidate,
-    });
+    const tooltip = formatGenerationMessage(
+      translate,
+      'base.grid.generation.failureUnknownTooltip',
+      {
+        code: candidate,
+      }
+    );
     return { text, tooltip, rawCode: candidate };
   }
 

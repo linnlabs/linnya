@@ -217,7 +217,7 @@ describe('gridGeneration pure functions', () => {
   it('将已知/未知失败代码和后端 message 转换为人类可读文案与悬停错误码', () => {
     expect(formatGenerationFailureReason('provider_rejected', defaultGenerationTranslate)).toEqual({
       text: '模型服务拒绝了本次请求',
-      tooltip: '模型服务拒绝了本次请求 · 错误代码：provider_rejected',
+      tooltip: '模型服务拒绝了本次请求 · 错误代码：provider_rejected · 原因见诊断日志',
       rawCode: 'provider_rejected',
     });
 
@@ -232,14 +232,18 @@ describe('gridGeneration pure functions', () => {
       rawCode: 'provider_rejected',
     });
 
-    expect(formatGenerationFailureReason('image_shape_mismatch', defaultGenerationTranslate)).toEqual({
+    expect(
+      formatGenerationFailureReason('image_shape_mismatch', defaultGenerationTranslate)
+    ).toEqual({
       text: '图片尺寸形式与当前模型不匹配。请更换尺寸形式或图片模型后重试。',
       tooltip:
         '图片尺寸形式与当前模型不匹配。请更换尺寸形式或图片模型后重试。 · 错误代码：image_shape_mismatch',
       rawCode: 'image_shape_mismatch',
     });
 
-    expect(formatGenerationFailureReason('upstream_rate_cap_99', defaultGenerationTranslate)).toEqual({
+    expect(
+      formatGenerationFailureReason('upstream_rate_cap_99', defaultGenerationTranslate)
+    ).toEqual({
       text: '生成失败',
       tooltip: '错误代码：upstream_rate_cap_99',
       rawCode: 'upstream_rate_cap_99',
