@@ -67,6 +67,7 @@ import {
   shouldShowBacklinksSection,
 } from '../functions/recordDetailFields';
 import { useRecordDetail } from '../orchestration/useRecordDetail';
+import { useRecordDetailWidth } from '../orchestration/useRecordDetailWidth';
 import BaseRecordDetailFieldRow from './BaseRecordDetailFieldRow.vue';
 import BaseRecordDetailTaskSection from './BaseRecordDetailTaskSection.vue';
 
@@ -143,6 +144,7 @@ function tDetail(
 useHoverTooltipService();
 
 const panelRef = ref<HTMLElement | null>(null);
+const detailWidth = useRecordDetailWidth(panelRef, () => isExpanded.value);
 const popoverAnchorEl = ref<HTMLElement | null>(null);
 let savedFocusTarget: HTMLElement | null = null;
 
@@ -786,15 +788,40 @@ useEscapeLayer({
     :class="[
       DETAIL_PANE_CLASSES.root,
       'base-record-detail',
-      { 'base-record-detail--expanded': isExpanded },
+      {
+        'base-record-detail--expanded': isExpanded,
+        'base-record-detail--floating': detailWidth.floating.value,
+        'base-record-detail--resizing': detailWidth.resizing.value,
+      },
     ]"
+    :style="isExpanded ? undefined : { '--base-record-detail-width': `${detailWidth.width.value}px` }"
     :role="isExpanded ? 'region' : 'complementary'"
     tabindex="-1"
     :aria-label="tDetail('base.detail.aria')"
     data-record-detail-panel="true"
     :data-record-detail-expanded="isExpanded ? 'true' : 'false'"
     :data-record-detail-row-id="rowId"
+    :data-record-detail-floating="detailWidth.floating.value ? 'true' : undefined"
   >
+    <!-- 左缘调宽把手：往左拖变宽，双击回到初始宽；放大查看时铺满表格区，不需要。 -->
+    <div
+      v-if="!isExpanded"
+      class="base-record-detail__resize-handle"
+      role="separator"
+      aria-orientation="vertical"
+      tabindex="0"
+      :aria-label="tDetail('base.detail.resizeAria')"
+      :aria-valuemin="detailWidth.bounds.min"
+      :aria-valuemax="detailWidth.bounds.max"
+      :aria-valuenow="detailWidth.width.value"
+      data-detail-resize-handle="true"
+      @pointerdown="detailWidth.onPointerDown"
+      @pointermove="detailWidth.onPointerMove"
+      @pointerup="detailWidth.onPointerEnd"
+      @pointercancel="detailWidth.onPointerEnd"
+      @keydown="detailWidth.onKeydown"
+      @dblclick="detailWidth.resetWidth"
+    />
     <div :class="[DETAIL_PANE_CLASSES.head, 'base-record-detail__head']">
       <!-- 标题原位编辑：复用共享 InlineTextInput（multiline），与阅读态同字号、同行高、同宽度、同边框与内边距，切换零位移。 -->
       <h2 :class="[DETAIL_PANE_CLASSES.title, 'base-record-detail__title']" data-detail-title="true">
@@ -957,7 +984,13 @@ useEscapeLayer({
           @clear-notice="tasks.clearNotice"
         />
 
-        <div class="base-record-detail__fields-wrap" data-detail-section="fields">
+        <section
+          :class="[DETAIL_PANE_CLASSES.section, 'base-record-detail__fields-wrap']"
+          data-detail-section="fields"
+        >
+          <h3 v-if="!hasNoFields" :class="DETAIL_PANE_CLASSES.label">
+            {{ tDetail('base.detail.fieldsSection') }}
+          </h3>
           <div
             v-if="hasNoFields"
             class="base-record-detail__fields-empty"
@@ -1045,7 +1078,7 @@ useEscapeLayer({
               />
             </div>
           </div>
-        </div>
+        </section>
 
         <!-- 别的记录经关系列指向这一条时才出现；没有引用时不放空分区。 -->
         <section

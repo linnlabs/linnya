@@ -488,10 +488,10 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       expect(panel.dataset.recordDetailExpanded).toBe('false');
       expect(panel.classList.contains('base-record-detail--expanded')).toBe(false);
 
-      // 多行长文本与图片字段标记通栏（wide），普通短字段不标记
+      // 多行长文本标记通栏（wide），普通短字段不标记；没放图的图片列只有一行“未填写”，也不通栏
       expect(host.querySelector('[data-detail-field-id="c1"]')?.getAttribute('data-detail-field-wide')).toBeNull();
       expect(host.querySelector('[data-detail-field-id="c3"]')?.getAttribute('data-detail-field-wide')).toBe('true');
-      expect(host.querySelector('[data-detail-field-id="c4"]')?.getAttribute('data-detail-field-wide')).toBe('true');
+      expect(host.querySelector('[data-detail-field-id="c4"]')?.getAttribute('data-detail-field-wide')).toBeNull();
 
       // 1. 点击顶栏展开按钮 -> 整页形态，仍保留在文档视图容器内（不 teleport 到 body，不遮挡侧栏与对话区）
       const toggleBtn = host.querySelector<HTMLButtonElement>('[data-detail-toggle-expand="true"]');

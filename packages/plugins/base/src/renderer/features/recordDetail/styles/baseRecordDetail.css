@@ -4,8 +4,14 @@
  */
 
 .base-record-detail {
-  /* 栏宽同时被表格区的窄宽浮起规则引用（负外边距），两处必须一致，所以写成变量。 */
+  /*
+   * 栏宽：初始 380px，查看者拖动左缘把手后由面板行内样式覆盖（见 useRecordDetailWidth）。
+   * 浮起时的负外边距也读这个变量，所以写成变量而不是直接写 width。
+   */
   --base-record-detail-width: 380px;
+  /* 字段与任务事实共用的标签列宽，两处对齐成一张属性表。 */
+  --base-record-detail-label-width: 104px;
+  position: relative;
   width: var(--base-record-detail-width);
   padding-top: var(--space-4);
   padding-right: var(--space-5);
@@ -44,6 +50,73 @@
   background-color: var(--color-bg-hover);
 }
 
+/*
+ * 侧栏形态：标题与上下条按钮固定在顶部，只有正文滚动，长记录滚到底也随时能切换或关闭。
+ * 正文向两侧外扩再补回内边距，让滚动条贴着面板右缘、字段悬停底色和焦点环不被裁掉。
+ */
+.base-record-detail:not(.base-record-detail--expanded) {
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.base-record-detail:not(.base-record-detail--expanded) > .base-record-detail__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 calc(-1 * var(--space-5)) 0 calc(-1 * var(--space-6));
+  padding: 0 var(--space-5) var(--space-6) var(--space-6);
+}
+
+/*
+ * 窄的表格区放不下“网格最窄可用宽 + 详情栏宽”时（由 useRecordDetailWidth 判断），详情浮在网格右侧，
+ * 网格保持整宽不被挤窄。用负外边距抵消详情在横向排布里占的宽度，不改定位方式，
+ * 放大查看（绝对定位）仍以调用方给的表格区为容器。
+ */
+.base-record-detail--floating {
+  z-index: 9;
+  max-width: 100%;
+  margin-left: calc(-1 * min(var(--base-record-detail-width), 100%));
+  box-shadow: var(--shadow-lg);
+}
+
+/* 左缘调宽把手：贴着面板分隔线，悬停、键盘聚焦或拖动中显示一条主题色竖线。 */
+.base-record-detail__resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  width: var(--space-1-5);
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.base-record-detail__resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--focus-ring-width);
+  background-color: var(--color-accent);
+  opacity: 0;
+  transition: opacity var(--duration-short) var(--ease-standard);
+  pointer-events: none;
+}
+
+.base-record-detail__resize-handle:hover::after,
+.base-record-detail__resize-handle:focus-visible::after,
+.base-record-detail--resizing .base-record-detail__resize-handle::after {
+  opacity: 1;
+}
+
+/* 拖动中不选中文字，指针离开把手也保持调宽光标。 */
+.base-record-detail--resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
 .base-record-detail__head-actions {
   flex: 0 0 auto;
   display: inline-flex;
@@ -67,30 +140,35 @@
 .base-record-detail__fields {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
+  gap: var(--space-0-5);
 }
 
 .base-record-detail__fields--hidden {
   margin-top: var(--space-2);
 }
 
+/*
+ * 属性行：左列字段名、右列值，与任务事实同一套列宽。字段名一行高与值的单行高一致（28px），
+ * 值换成多行时字段名仍对齐第一行。长文本与图片（isDetailFieldWide）改成名在上、值在下，占满整宽阅读。
+ */
 .base-record-detail__field {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-0-5);
-  padding: 0;
-  border-bottom: none;
+  display: grid;
+  grid-template-columns: var(--base-record-detail-label-width) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  align-items: start;
+}
+
+.base-record-detail__field--wide {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-0-5);
 }
 
 .base-record-detail__field-key {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
-  padding-top: 0;
+  min-height: var(--control-height-sm);
   padding-left: var(--space-1-5);
 }
 
@@ -140,9 +218,13 @@
   opacity: 1;
 }
 
-/* 内边距与 in-flow 编辑框一致（单行正好 28px），进入编辑时文字不跳。 */
+/*
+ * 内边距与 in-flow 编辑框一致（单行正好 28px），进入编辑时文字不跳；border-box 让 28px 包含内边距，
+ * 否则阅读态是 36px、编辑态 28px，点开就跳 8px，也和左列字段名（28px）对不齐。
+ */
 .base-record-detail__field-value {
   position: relative;
+  box-sizing: border-box;
   min-width: 0;
   min-height: var(--control-height-sm);
   display: flex;

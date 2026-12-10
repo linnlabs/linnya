@@ -92,7 +92,10 @@ const formattedPlain = computed(() =>
 
 const isEmpty = computed(() => isDetailFieldEmpty(props.entry.column.type, formattedPlain.value));
 
-const isWideField = computed(() => isDetailFieldWide(props.entry.column, formattedPlain.value));
+// 空值只有一行“未填写”，不必名在上、值在下占整宽（例如没放图的图片列）。
+const isWideField = computed(
+  () => !isEmpty.value && isDetailFieldWide(props.entry.column, formattedPlain.value)
+);
 
 const reviewMarker = useAgentReviewMarker();
 const writtenAt = computed(() => isInlineEditing.value

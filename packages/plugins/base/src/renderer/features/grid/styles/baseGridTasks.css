@@ -116,29 +116,50 @@
 .base-detail-task__facts {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-0-5);
 }
 
+/*
+ * 与下方字段行同一套“左标签、右值”的属性行：标签列宽、标签与值的字号、值的起点都和
+ * .base-record-detail__field 一致（标签列宽变量由详情面板给出），整栏读起来是一张表，不必左右来回找值。
+ */
 .base-detail-task__fact-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--base-record-detail-label-width) minmax(0, 1fr);
+  column-gap: var(--space-2);
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+}
+
+.base-detail-task__fact-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding-left: var(--space-1-5);
+  color: var(--color-text-secondary);
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
 }
 
-.base-detail-task__fact-label {
-  color: var(--color-text-tertiary);
+.base-detail-task__fact-icon {
   flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-tertiary);
 }
 
 .base-detail-task__fact-value {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--space-1);
+  min-width: 0;
+  padding: 0 var(--space-1-5);
   color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* 对话标题是去看过程的入口，沿用网址格的链接色与悬停下划线。 */
@@ -271,12 +292,12 @@
 }
 
 /* 详情面板内的退回意见与交付说明记录列表（按时间倒序、最多展开 3 条） */
+/* 说明与意见是任务协作里的一小节：标题和各分区标题同一种写法，不再另画分隔线。 */
 .base-detail-task__notes {
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);
-  padding-top: var(--space-1-5);
-  border-top: var(--border-width-hairline) solid var(--color-border-light);
+  margin-top: var(--space-2);
 }
 
 .base-detail-task__notes-head {
@@ -286,16 +307,15 @@
 }
 
 .base-detail-task__notes-heading {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-  font-weight: var(--font-weight-medium);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
 }
 
 .base-detail-task__notes-count {
   color: var(--color-text-tertiary);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
   font-variant-numeric: tabular-nums;
 }
 
@@ -308,13 +328,13 @@
   list-style: none;
 }
 
+/* 无框线卡片：只用浅底和圆角区分每条意见，不画描边，免得一列框线把面板切得很碎。 */
 .base-detail-task__note-item {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-1-5) var(--space-2);
-  border: var(--border-width-hairline) solid var(--color-border-light);
-  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
   background-color: var(--color-bg-subtle);
 }
 

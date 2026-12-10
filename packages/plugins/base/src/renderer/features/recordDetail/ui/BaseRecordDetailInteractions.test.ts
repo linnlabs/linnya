@@ -417,4 +417,31 @@ describe('记录详情面板交互', () => {
     expect(emptyReadonly).not.toBeNull();
     expect(emptyReadonly.querySelector('[data-detail-add-column="true"]')).toBeNull();
   });
+
+  it('左缘把手调宽：键盘调整并记到本机，关掉再打开沿用上次宽度，双击回到初始宽', async () => {
+    window.localStorage.removeItem('linnya.base.recordDetail.width');
+    const { source } = createSource({ rows: MULTI_ROWS });
+    const table = tableFor(source, MULTI_COLUMNS);
+    const first = await mountPanel({ table, columns: MULTI_COLUMNS });
+    const handle = first.host.querySelector<HTMLElement>('[data-detail-resize-handle="true"]')!;
+    const panel = first.host.querySelector<HTMLElement>('[data-record-detail-panel="true"]')!;
+    expect(handle.getAttribute('aria-valuenow')).toBe('380');
+
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await nextTick();
+    expect(handle.getAttribute('aria-valuenow')).toBe('396');
+    expect(panel.style.getPropertyValue('--base-record-detail-width')).toBe('396px');
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    await nextTick();
+    expect(handle.getAttribute('aria-valuenow')).toBe('720');
+    expect(window.localStorage.getItem('linnya.base.recordDetail.width')).toBe('720');
+
+    const second = await mountPanel({ table, columns: MULTI_COLUMNS });
+    const reopened = second.host.querySelector<HTMLElement>('[data-detail-resize-handle="true"]')!;
+    expect(reopened.getAttribute('aria-valuenow')).toBe('720');
+    reopened.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await nextTick();
+    expect(reopened.getAttribute('aria-valuenow')).toBe('380');
+    expect(window.localStorage.getItem('linnya.base.recordDetail.width')).toBe('380');
+  });
 });

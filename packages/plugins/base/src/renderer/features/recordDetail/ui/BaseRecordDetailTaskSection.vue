@@ -180,6 +180,7 @@ function handleReturnKeydown(event: KeyboardEvent): void {
         <template v-if="handler">
           <div class="base-detail-task__fact-row">
             <span class="base-detail-task__fact-label">
+              <DocumentPersonIcon class="base-detail-task__fact-icon" aria-hidden="true" />
               {{
                 handler.kind === 'claimed'
                   ? tTask('base.grid.task.claimantLabel')
@@ -187,7 +188,6 @@ function handleReturnKeydown(event: KeyboardEvent): void {
               }}
             </span>
             <span class="base-detail-task__fact-value" data-detail-task-claimant="true">
-              <DocumentPersonIcon class="base-grid-task__icon" aria-hidden="true" />
               <template v-if="handler.agentLabel">
                 <span>{{ handler.agentLabel }}</span>
                 <span class="base-detail-task__separator" aria-hidden="true">·</span>
@@ -207,6 +207,7 @@ function handleReturnKeydown(event: KeyboardEvent): void {
           </div>
           <div v-if="handler.at !== null" class="base-detail-task__fact-row">
             <span class="base-detail-task__fact-label">
+              <ClockIcon class="base-detail-task__fact-icon" aria-hidden="true" />
               {{
                 handler.kind === 'claimed'
                   ? tTask('base.grid.task.claimedAtLabel')
@@ -214,33 +215,33 @@ function handleReturnKeydown(event: KeyboardEvent): void {
               }}
             </span>
             <span class="base-detail-task__fact-value" data-detail-task-handled-at="true">
-              <ClockIcon class="base-grid-task__icon" aria-hidden="true" />
               <span>{{ handlerTime }}</span>
             </span>
           </div>
         </template>
         <div v-else class="base-detail-task__fact-row">
           <span class="base-detail-task__fact-label">
+            <DocumentPersonIcon class="base-detail-task__fact-icon" aria-hidden="true" />
             {{ tTask('base.grid.task.claimantLabel') }}
           </span>
           <span class="base-detail-task__fact-value" data-detail-task-claimant="true">
-            <DocumentPersonIcon class="base-grid-task__icon" aria-hidden="true" />
             <span>{{ state.claimantLabel ?? tTask('base.grid.task.unclaimed') }}</span>
           </span>
         </div>
         <div v-if="!handler || handler.kind === 'claimed'" class="base-detail-task__fact-row">
           <span class="base-detail-task__fact-label">
+            <ClockIcon class="base-detail-task__fact-icon" aria-hidden="true" />
             {{ tTask('base.grid.task.lastActivityLabel') }}
           </span>
           <span class="base-detail-task__fact-value" data-detail-task-activity="true">
-            <ClockIcon class="base-grid-task__icon" aria-hidden="true" />
             <span>{{ activityText }}</span>
           </span>
         </div>
       </div>
 
+      <!-- 有经手人时上面的“领取者”一行已经说清是谁，不再重复一条提示。 -->
       <p
-        v-if="state.claimedByOther && state.claimantLabel"
+        v-if="state.claimedByOther && state.claimantLabel && !handler"
         class="base-detail-task__other-banner"
         role="status"
         data-detail-task-claimed-other="true"
