@@ -426,3 +426,50 @@ describe('useGridEditController IPC failure and hang recovery', () => {
     expect(refreshCount).toBe(1);
   });
 });
+
+describe('useGridEditController confirmation before write', () => {
+  const column: BaseGridColumn = { id: 'c0', label: '标题', type: 'text', width: 160 };
+
+  function setup(confirmCellWrite: BaseRowWindowSource['confirmCellWrite']) {
+    const mock = createConflictSource();
+    const cachedRow: { rowId: string; version: number; cells: Record<string, JsonValue> } = {
+      rowId: 'r0',
+      version: 1,
+      cells: { c0: '初始值' },
+    };
+    const controller = useGridEditController({
+      source: ref({ ...mock.source, confirmCellWrite }),
+      containerId: ref('sample'),
+      registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+      getRow: () => cachedRow,
+      applyConfirmedWrite: (_rowId, colId, value, version) => {
+        cachedRow.cells[colId] = value;
+        cachedRow.version = version;
+      },
+    });
+    return { mock, controller };
+  }
+
+  it('写入人确认过的值，即使确认框弹出时编辑器因失焦被取消', async () => {
+    let answer: (confirmed: boolean) => void = () => {};
+    const { mock, controller } = setup(() => new Promise<boolean>(resolve => (answer = resolve)));
+    controller.startEdit({ rowIndex: 0, column });
+    controller.setDraft('完成');
+    const committing = controller.commitEdit();
+    await Promise.resolve();
+    // 真机顺序：确认框抢走焦点，编辑器按取消收尾；之后人点确认。
+    controller.cancelEdit();
+    answer(true);
+    expect(await committing).toBe(true);
+    expect(mock.getState()).toEqual({ rowVersion: 2, cellValue: '完成' });
+  });
+
+  it('人选择不改时不写，编辑器保持关闭', async () => {
+    const { mock, controller } = setup(async () => false);
+    controller.startEdit({ rowIndex: 0, column });
+    controller.setDraft('完成');
+    expect(await controller.commitEdit()).toBe(false);
+    expect(controller.session.value).toBeNull();
+    expect(mock.getState()).toEqual({ rowVersion: 1, cellValue: '初始值' });
+  });
+});
