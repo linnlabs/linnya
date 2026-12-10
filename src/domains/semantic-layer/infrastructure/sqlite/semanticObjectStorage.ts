@@ -72,6 +72,30 @@ export function recordSemanticObjectVersion(db: Database.Database, input: {
     .run(input.kind, input.id, input.revision - KEPT_SEMANTIC_VERSIONS);
 }
 
+/** 页内记录共用一组 SQL。调用方在同一事务写当前值，页中的 id、revision、tags、values 用于保留快照。 */
+export function createRecordVersionPageWriter(db: Database.Database) {
+  const snapshot =
+    db.prepare(`INSERT INTO semantic_object_versions(object_kind,object_id,record_id,revision,tag_ids_json,property_values,recorded_at)
+    SELECT 'record',value->>'id',value->>'id',value->>'revision',value->>'tags',jsonb(value->'values'),? FROM json_each(?)`);
+  const claim =
+    db.prepare(`INSERT INTO semantic_record_claim_versions(record_id,revision,claimed_by) SELECT a.record_id,p.value->>'revision',a.claimed_by
+    FROM json_each(?) p CROSS JOIN semantic_record_activity a ON a.record_id=p.value->>'id' WHERE a.claimed_by IS NOT NULL`);
+  const prune = (table: string, key: string, condition: string) =>
+    db.prepare(`DELETE FROM ${table} WHERE ${condition} (${key},revision) IN (
+    SELECT old.${key},old.revision FROM json_each(?) p CROSS JOIN ${table} old ON old.${key}=p.value->>'id'
+    WHERE ${condition} old.revision <= (p.value->>'revision')-${KEPT_SEMANTIC_VERSIONS})`);
+  const pruneValues = prune('semantic_object_versions', 'object_id', "object_kind='record' AND");
+  const pruneClaims = prune('semantic_record_claim_versions', 'record_id', '');
+  return (rowsJson: string, at: number, needsPruning: boolean): void => {
+    snapshot.run(at, rowsJson);
+    claim.run(rowsJson);
+    if (needsPruning) {
+      pruneValues.run(rowsJson);
+      pruneClaims.run(rowsJson);
+    }
+  };
+}
+
 /**
  * 当前写入的操作者。运行、子运行和带运行的外部调用都记到发起它的对话、运行、Agent 与根运行 Agent；
  * 没有登记操作者时算用户。标签/字段的创建者与结构改动记录共用这一份规则。

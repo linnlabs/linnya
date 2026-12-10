@@ -414,7 +414,7 @@
     },
     "compression": "maximum",
     "asar": true,
-    "afterPack": "build/after-pack-command-runner-compile-cache.cjs",
+    "afterPack": "scripts/build/commands/after-pack-command-runner-compile-cache.cjs",
     "afterSign": "build/after-sign-runtime-assets.cjs",
     "asarUnpack": [
       "**/dist/main/app-server-*.cjs",

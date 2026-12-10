@@ -80,10 +80,9 @@ describe('BaseGrid row detail expand trigger', () => {
       await flushUi();
 
       // 展开按钮常驻 DOM 由 CSS :hover / :focus-within / [data-active-row] 控制显现，不依赖鼠标专属 v-if。
-      const row0El = await vi.waitFor(() => {
+      await vi.waitFor(() => {
         const el = host.querySelector<HTMLElement>('.base-grid__row[data-row-index="0"]');
         expect(el).not.toBeNull();
-        return el!;
       });
       const row0Btn = host.querySelector<HTMLButtonElement>(
         '[data-row-action="expand-detail"][data-row-id="rec_alpha"]'

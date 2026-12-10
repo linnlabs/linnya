@@ -33,11 +33,11 @@ async function copyFiles() {
       ['build', 'build'],
       [
         'scripts/build/commands/after-pack-command-runner-compile-cache.cjs',
-        'build/after-pack-command-runner-compile-cache.cjs',
+        'scripts/build/commands/after-pack-command-runner-compile-cache.cjs',
       ],
       [
         'scripts/build/commands/command-runner-compile-cache-utils.cjs',
-        'build/command-runner-compile-cache-utils.cjs',
+        'scripts/build/commands/command-runner-compile-cache-utils.cjs',
       ]
     ];
 
