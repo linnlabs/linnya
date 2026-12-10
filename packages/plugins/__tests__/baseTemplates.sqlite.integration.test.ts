@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { setTimeout as nextTurn } from 'node:timers/promises';
 import { it, expect, onTestFinished, vi } from 'vitest';
+import { z } from 'zod';
+import { attachProjectCli } from './fixtures/baseCli';
 import { baseWorkspace } from './fixtures/baseProject';
 import {
   listWorkspaceDocumentIds,
@@ -12,6 +14,7 @@ import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
 import { projectManagement } from '../base/src/backend/features/projectManagement/overview';
 import * as catalog from '../base/src/backend/features/projectTemplates/catalog';
 import { initializeTemplate } from '../base/src/backend/features/projectTemplates/initialize';
+import { taskBindings } from '../base/src/backend/features/tasks/bindings';
 it.each(['novel', 'research'] as const)(
   'initializes %s with independent tables, working task roles and views',
   async key => {
@@ -26,7 +29,8 @@ it.each(['novel', 'research'] as const)(
       p.projectId,
       createSemanticRecordPort(p.db, p.projectId)
     );
-    expect(result.tasks).toMatchObject([{ category: 'todo', table: '任务.base' }]);
+    // 任务表不放示例：新项目里没有可领的任务，Agent 不会先领走一条假任务。
+    expect(result.tasks).toEqual([]);
     const table = result.tables.find(t =>
       readLayout(p.db, t.id).columns.some(c => c.type === 'status')
     );
@@ -44,7 +48,7 @@ it.each(['novel', 'research'] as const)(
     for (const [i, value] of [
       null,
       ...status.options
-        .slice(1)
+        .slice()
         .reverse()
         .map(o => o.id),
     ].entries()) {
@@ -74,7 +78,20 @@ it.each(['novel', 'research'] as const)(
     expect(
       result.tables.filter(t => t.total).every(t => t.creator === `base.template.${key}`)
     ).toBe(true);
-    expect(result.tables.filter(t => t.total)).toHaveLength(key === 'novel' ? 5 : 6);
+    expect(result.tables.filter(t => t.total)).toHaveLength(key === 'novel' ? 4 : 5);
+    // 任务表带好依据、产出、前置三列并绑定角色，登记任务时直接填，不必再加列。
+    const taskTable = result.tables.find(t => t.name === '任务.base');
+    assert(taskTable);
+    const taskLayout = readLayout(p.db, taskTable.id);
+    const roles = taskBindings(p.db, p.projectId, taskTable.id, taskLayout)?.roles;
+    expect([roles?.inputs?.label, roles?.outputs?.label, roles?.prerequisites?.label]).toEqual([
+      '依据',
+      '产出',
+      '前置',
+    ]);
+    const byLabel = new Map(taskLayout.columns.map(c => [c.label, c]));
+    expect(byLabel.get('依据')?.targetTagId).toBeUndefined();
+    expect(byLabel.get('前置')?.targetTagId).toBe(taskLayout.tableTagId);
   }
 );
 it('rolls back all earlier template documents when a later table name is already used', async ({
@@ -114,5 +131,66 @@ it('reports an exact field name collision in a template and rolls back the proje
     definition.mockRestore();
     await nextTurn(0);
     p.close();
+  }
+});
+
+it('lets an agent register a novel chapter task with an outline document and a character card, then claim it with both inputs', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    initializeTemplate(p.db, p.projectId, 'novel');
+    const tasks = 'workspace:/任务.base';
+    // 任务命令按对话认领，这里模拟写手 Agent 在对话 base-test 里运行。
+    const writer = {
+      kind: 'run' as const,
+      runId: 'run-writer',
+      rootRunId: 'run-writer',
+      parentRunId: null,
+      toolCallId: null,
+      conversationId: 'base-test',
+    };
+    const task = (argv: string[]) => p.command(['task', ...argv], undefined, 0, false, writer);
+    // 新项目里没有示例任务可领，Agent 不会先领走一条假任务。
+    expect(await task(['next', tasks])).toMatchObject({ task: null });
+    const outline = p.context.workspaceService.createNode({
+      type: 'document',
+      name: '第一章章纲',
+      projectId: p.projectId,
+    });
+    const hero = z
+      .object({ rows: z.tuple([z.object({ rowId: z.string() })]) })
+      .parse(await p.command(['read', 'rows', 'workspace:/人物.base'])).rows[0].rowId;
+    // 试用里大纲 Agent 的写法：按列名登记，章纲文档和人物卡放进同一格依据，不再拆列。
+    const added = z
+      .object({ receipts: z.tuple([z.object({ id: z.string(), revision: z.number() })]) })
+      .parse(
+        await p.command(
+          ['write', 'batch', tasks, '--file', p.locator],
+          [
+            {
+              op: 'add',
+              cells: {
+                标题: '写第一章',
+                依据: {
+                  kind: 'relation',
+                  targets: [
+                    { kind: 'document', id: outline.id },
+                    { kind: 'record', id: hero },
+                  ],
+                },
+              },
+            },
+          ]
+        )
+      ).receipts[0];
+    expect(await task(['next', tasks])).toMatchObject({ rowId: added.id });
+    expect(await task(['claim', tasks, added.id, String(added.revision), 'start'])).toMatchObject({
+      inputs: [
+        { target: { kind: 'document', id: outline.id }, title: '第一章章纲' },
+        { target: { kind: 'record', id: hero }, title: '主角', fields: { 姓名: '主角' } },
+      ],
+    });
+  } finally {
+    await nextTurn(0);
+    await p.close();
   }
 });
