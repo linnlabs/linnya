@@ -245,6 +245,11 @@ test('随包副本过期时返回直接修复提示，不要求重建开发产�
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+// 夹具模拟自己的源码、构建命令和锁；本机同时启动真实 Desktop 时不参与它的构建排队。
+function ensureFixtureBuild({ root, ...options }) {
+  return ensureFreshBuild({ root, buildLock: join(root, '.git', 'probe-build'), ...options });
+}
+
 test('随包模式缺少整个 extraResources/plugins 时先生成，开发模式不要求', async () => {
   const root = mkdtempSync(join(tmpdir(), 'probe-bundled-missing-'));
   try {
@@ -258,8 +263,8 @@ test('随包模式缺少整个 extraResources/plugins 时先生成，开发模�
       stale: true, kind: 'bundled', reason: '缺少 extraResources/plugins',
       hint: 'pnpm run package:plugins:official && pnpm run prepare:extra-resources',
     });
-    await assert.rejects(ensureFreshBuild({ root, build: false, requireBundledPlugins: true }), /随包插件产物已过期：缺少 extraResources\/plugins/u);
-    const result = await ensureFreshBuild({ root, requireBundledPlugins: true, refreshBundledPlugins: async () => {
+    await assert.rejects(ensureFixtureBuild({ root, build: false, requireBundledPlugins: true }), /随包插件产物已过期：缺少 extraResources\/plugins/u);
+    const result = await ensureFixtureBuild({ root, requireBundledPlugins: true, refreshBundledPlugins: async () => {
       mkdirSync(join(root, 'extraResources/plugins'), { recursive: true });
     } });
     assert.equal(result.bundledPluginsRefreshed, true);
@@ -288,7 +293,7 @@ test('默认启动发现随包副本过期时自动完整刷新并清掉旧副�
     execFileSync('touch', ['-t', '202601010101', bundled]);
 
     let refreshCount = 0;
-    const result = await ensureFreshBuild({
+    const result = await ensureFixtureBuild({
       root,
       refreshBundledPlugins: async () => {
         refreshCount += 1;
@@ -332,7 +337,7 @@ test('工作区与随包副本同时过期时一次启动完成两阶段刷新',
 
     let buildCount = 0;
     let refreshCount = 0;
-    const result = await ensureFreshBuild({
+    const result = await ensureFixtureBuild({
       root,
       runBuildCommand: async () => {
         buildCount += 1;
