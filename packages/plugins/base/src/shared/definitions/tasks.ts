@@ -52,6 +52,18 @@ export interface BaseGridTaskActionRequest {
   readonly action: BaseGridTaskActionKind;
   /** 退回需要非空意见，下一次领取时交给执行者。 */
   readonly note?: string;
+  /** 只对放回待办和取消任务有效：结束领取时是否同时停掉原对话当前的回复。 */
+  readonly stopActiveRun?: boolean;
+}
+
+/**
+ * 人结束对话领取时随撤回一起交给 Host 的选项。
+ * Host 把通知送进原领取对话（运行中在下一批工具做完后，空闲时在下一次回复开始时），
+ * 并要求 Renderer 授权与后端提交带同一份选项，所以两端必须原样转交，不能各自重拼文案。
+ */
+export interface BaseClaimEndOptions {
+  readonly notice: string;
+  readonly stopActiveRun: boolean;
 }
 
 export type BaseGridTaskActionReceipt =

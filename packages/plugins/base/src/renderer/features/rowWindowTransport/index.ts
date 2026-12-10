@@ -43,6 +43,7 @@ import type {
   BaseRowWindowRequest,
   BaseWindowRow,
 } from '../../../shared/definitions/rowWindow';
+import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import {
   changesSchema,
@@ -113,7 +114,10 @@ export async function readCurrentLayout(containerId: string) {
     .parse(await invoke({ op: 'layout', request: { containerId } }));
 }
 export function createBaseRendererRowSource(
-  revocationProject?: (request: BaseCellWrite) => string | undefined
+  /** 这次写格会结束对话领取时，返回授权所需的项目和结束选项；不结束领取返回 undefined。 */
+  claimRevocation?: (
+    request: BaseCellWrite
+  ) => ({ readonly projectId: string } & BaseClaimEndOptions) | undefined
 ): BaseRowWindowSource &
   Required<
     Pick<BaseRowWindowSource, 'statistics' | 'groups' | 'find' | 'subscribeTable' | 'generation'>
@@ -217,8 +221,9 @@ export function createBaseRendererRowSource(
     },
     async writeCell(request) {
       const message = { op: 'write', request };
-      const projectId = revocationProject?.(request);
-      if (projectId) {
+      const revocation = claimRevocation?.(request);
+      if (revocation) {
+        const { projectId, ...claimEnd } = revocation;
         // 结束领取的授权只在当前点击内有效，不能先异步读取领取者或角色。
         const reply = await invokeRendererPluginClaimRevocation<unknown>(
           basePluginMeta.id,
@@ -227,8 +232,9 @@ export function createBaseRendererRowSource(
             projectId,
             id: request.rowId,
             expectedRevision: request.expectedVersion,
+            ...claimEnd,
           },
-          message
+          { ...message, claimEnd }
         );
         if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
         return writeReceiptSchema.parse(reply.data);

@@ -7,12 +7,15 @@ const reviewTarget = z.strictObject({
   revision: z.int().nonnegative(),
   key: id,
 });
+/** 结束领取时 Renderer 已按同一份选项取得 Host 授权；后端原样转交，Host 校验两边一致。 */
+export const claimEndOptions = z.strictObject({ notice: z.string().min(1), stopActiveRun: z.boolean() });
+const claimEnd = { claimEnd: claimEndOptions.optional() };
 /** 审核身份由后端从 Renderer 会话提取；请求中没有身份参数。 */
 export const taskMessage = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('waiting'), projectId: id }),
   z.strictObject({ action: z.literal('notes'), table: id, rowId: id }),
-  reviewTarget.extend({ action: z.literal('reclaim'), note: z.string().trim().optional() }),
-  reviewTarget.extend({ action: z.literal('cancel'), note: z.string().trim().optional() }),
+  reviewTarget.extend({ action: z.literal('reclaim'), note: z.string().trim().optional(), ...claimEnd }),
+  reviewTarget.extend({ action: z.literal('cancel'), note: z.string().trim().optional(), ...claimEnd }),
   reviewTarget.extend({ action: z.literal('approve') }),
   reviewTarget.extend({ action: z.literal('return'), note: z.string().trim() }),
 ]);

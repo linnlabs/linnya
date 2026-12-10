@@ -3,7 +3,12 @@ import {
   invokeRendererPluginClaimRevocation,
 } from '@plugin/renderer/pluginIpcClient';
 import type { BaseCellWrite, BaseRowWindow } from '../../../shared/definitions/rowWindow';
-import type { BaseGridTaskRowState, BaseGridTaskPort } from '../../../shared/definitions/tasks';
+import type {
+  BaseClaimEndOptions,
+  BaseGridTaskRowState,
+  BaseGridTaskPort,
+} from '../../../shared/definitions/tasks';
+import { claimEndNotice } from '../../../shared/features/tasks/claimEndNotice';
 import { taskInvoke, taskNotesReply, taskReply } from '../../../shared/features/tasks/messages';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 
@@ -40,10 +45,15 @@ export function createTaskPort(maxRows: number, target?: { projectId: string; st
       if (!result.ok) throw new Error(result.message);
       return result.result;
     },
-    async executeAction({ containerId: table, rowId, version: revision, action, note }) {
-      const intent = JSON.stringify([table, rowId, revision, action, note]);
+    async executeAction({ containerId: table, rowId, version: revision, action, note, stopActiveRun }) {
+      const intent = JSON.stringify([table, rowId, revision, action, note, stopActiveRun]);
       const key = pending.get(intent) ?? crypto.randomUUID();
       pending.set(intent, key);
+      const endsClaim = (action === 'reclaim' || action === 'cancel') && target;
+      // Host 要求授权目标与后端提交带同一份结束选项，所以文案只在这里拼一次，两边都转交它。
+      const claimEnd: BaseClaimEndOptions | undefined = endsClaim
+        ? { notice: claimEndNotice(rowId, { kind: action }), stopActiveRun: stopActiveRun ?? false }
+        : undefined;
       const payload = {
         table,
         rowId,
@@ -51,13 +61,14 @@ export function createTaskPort(maxRows: number, target?: { projectId: string; st
         action,
         key,
         ...(note ? { note } : {}),
+        ...(claimEnd ? { claimEnd } : {}),
       };
       const reply =
-        (action === 'reclaim' || action === 'cancel') && target
+        endsClaim && claimEnd
           ? await invokeRendererPluginClaimRevocation<unknown>(
               basePluginMeta.id,
               taskInvoke,
-              { projectId: target.projectId, id: rowId, expectedRevision: revision },
+              { projectId: target.projectId, id: rowId, expectedRevision: revision, ...claimEnd },
               payload
             )
           : await invokeRendererPluginIpc<unknown>(basePluginMeta.id, taskInvoke, payload);

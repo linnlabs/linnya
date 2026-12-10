@@ -7,6 +7,7 @@ import { requireBaseProject } from '../baseDocument/content';
 import { isHumanAction, transition, type TaskCaller } from './functions/taskRules';
 import { TaskFailure } from './functions/resolveTaskBindings';
 import { taskScope } from './query';
+import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
 import { priorReview, latestPageReviews, saveReview } from './reviews';
 export interface TaskAction {
   action: 'claim' | 'release' | 'submit' | 'approve' | 'return' | 'reclaim' | 'cancel';
@@ -14,6 +15,8 @@ export interface TaskAction {
   revision: number;
   key: string;
   note: string;
+  /** 放回待办、取消任务时 Renderer 授权用的结束选项，原样交给 Host。 */
+  claimEnd?: BaseClaimEndOptions;
 }
 function changeOwnership(
   records: SemanticRecordPort,
@@ -84,7 +87,12 @@ export function actOnTask(
     const cells = { [fields.status.columnId]: { value: status } };
     const result =
       (action === 'reclaim' || action === 'cancel') && row.claimedByConversationId
-        ? records.revokeClaim(event, { id: rowId, expectedRevision: revision, cells })
+        ? records.revokeClaim(event, {
+            id: rowId,
+            expectedRevision: revision,
+            cells,
+            ...request.claimEnd,
+          })
         : records.write(
             {
               kind: 'set',

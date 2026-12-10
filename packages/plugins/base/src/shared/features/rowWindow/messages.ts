@@ -1,6 +1,6 @@
 import { SemanticRecordCellSourceSchema } from '@app/schemas/semantic-field-values';
 import { SemanticTargetSchema } from '@app/schemas/semantic-field-values';
-import { taskRow } from '../tasks/messages';
+import { claimEndOptions, taskRow } from '../tasks/messages';
 import { filterSchema } from './conditions';
 import { JsonValueSchema } from '@app/schemas';
 import { z } from 'zod';
@@ -122,7 +122,7 @@ export const rowMessageSchema = z.discriminatedUnion('op', [
     groups: visibleGroups.optional(),
   }),
   z.strictObject({ op: z.literal('locate'), request: querySchema, rowId: id }),
-  z.strictObject({ op: z.literal('write'), request: cellWrite }),
+  z.strictObject({ op: z.literal('write'), request: cellWrite, claimEnd: claimEndOptions.optional() }),
 ]);
 export const rowSchema = z.strictObject({
   task: taskRow.optional(),

@@ -7,6 +7,7 @@ import { z } from 'zod';
 import type { SemanticRecordValue } from '@plugin/backend/semanticRecords';
 import { createBackendPluginRendererEvent } from 'src/plugin-sdk/backend/pluginIpcRuntime';
 import { createHostSemanticLayer } from 'src/app-hosts/linnya/application/semantic-schema';
+import { claimEndNotice } from '../base/src/shared/features/tasks/claimEndNotice';
 import { dispatchRecordClaimRevocation } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
 import { latestPageReviews } from '../base/src/backend/features/tasks/reviews';
 import { withActionActor } from 'src/domains/action-ledger';
@@ -747,11 +748,16 @@ it('keeps ownership and status together when a person reclaims or edits a task',
         ...(action === 'return' ? ['再核对'] : []),
       ])
     ).toMatchObject({ code: 'user_interface_required' });
-  const click = <T>(id: string, expectedRevision: number, apply: () => T) =>
+  const click = <T>(
+    id: string,
+    expectedRevision: number,
+    apply: () => T,
+    claimEnd?: { notice: string; stopActiveRun: boolean }
+  ) =>
     withActionActor({ kind: 'user' }, () =>
       dispatchRecordClaimRevocation(
         p.event,
-        { projectId: p.projectId, id, expectedRevision },
+        { projectId: p.projectId, id, expectedRevision, ...claimEnd },
         new AbortController().signal,
         async () => apply()
       )
@@ -800,11 +806,29 @@ it('keeps ownership and status together when a person reclaims or edits a task',
     ok: true,
     result: { version: 3 },
   });
+  // 结束领取时界面拼好的通知随授权和后端提交各带一份，Host 存进原领取对话的待送达通知。
+  // 领取者 editor 是工作区里的真实对话，Host 才有收通知的对象。
+  p.db
+    .prepare(
+      'INSERT OR IGNORE INTO conversations (conversation_id, title, project_id, created_at, last_event_at) VALUES (?, ?, ?, 1, 1)'
+    )
+    .run('editor', '写手', p.projectId);
+  const claimEnd = { notice: claimEndNotice(dropped, { kind: 'cancel' }), stopActiveRun: false };
   expect(
-    await click(dropped, 3, () =>
-      p.ui({ ...request, action: 'cancel', rowId: dropped, revision: 3, key: 'drop' })
+    await click(
+      dropped,
+      3,
+      () => p.ui({ ...request, action: 'cancel', rowId: dropped, revision: 3, key: 'drop', claimEnd }),
+      claimEnd
     )
   ).toMatchObject({ ok: true, result: { version: 4 } });
+  expect(
+    p.db
+      .prepare(
+        'SELECT conversation_id AS conversationId, notice FROM conversation_claim_revocation_notices WHERE record_id = ?'
+      )
+      .all(dropped)
+  ).toEqual([{ conversationId: 'editor', notice: claimEnd.notice }]);
   expect(p.records.read(dropped)).toMatchObject({
     claimedByConversationId: null,
     values: { [p.roles.status]: p.canceled },

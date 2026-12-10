@@ -18,17 +18,20 @@ import type {
   BaseRowQuery,
   BaseTableChange,
   BaseRowChange,
+  BaseCellWrite,
 } from '../../../shared/definitions/rowWindow';
 import { viewProjection } from '../../../shared/features/baseDocument/viewProjection';
 import { gridColumns } from './gridColumns';
 import { createBaseRendererRowSource } from '../rowWindowTransport';
 import { openedTable } from './openedTable';
+import { claimEndNotice } from '../../../shared/features/tasks/claimEndNotice';
 
 export interface PendingStatusChange {
   readonly claimant: string;
   /** 新状态名；清空状态时为空串。 */
   readonly status: string;
-  readonly resolve: (confirmed: boolean) => void;
+  /** 确认时带上是否同时停掉原对话当前的回复；取消时传 null。 */
+  readonly resolve: (choice: { readonly stopActiveRun: boolean } | null) => void;
 }
 
 export function useTableView() {
@@ -62,11 +65,30 @@ export function useTableView() {
       connection: createTaskPort(DEFAULT_BLOCK_SIZE * DEFAULT_MAX_CACHED_BLOCKS, doc.layout.taskTarget),
     };
   });
-  const rowSource = createBaseRendererRowSource(request =>
-    document.value?.documentId === request.containerId
-      ? taskContext.value?.connection.revocationProject(request)
-      : undefined
-  );
+  function statusOption(request: BaseCellWrite) {
+    return document.value?.layout.columns
+      .find(col => col.columnId === request.columnId)
+      ?.options?.find(o => o.id === request.value);
+  }
+  // 确认框里“同时停下”的选择按行和版本暂存，紧接着的写格取走它；没经过确认框的结束领取不停答。
+  const stopChoices = new Map<string, boolean>();
+  const choiceKey = (request: BaseCellWrite) => `${request.rowId}:${request.expectedVersion}`;
+  const rowSource = createBaseRendererRowSource(request => {
+    if (document.value?.documentId !== request.containerId) return;
+    const projectId = taskContext.value?.connection.revocationProject(request);
+    if (!projectId) return;
+    const option = statusOption(request);
+    const stopActiveRun = stopChoices.get(choiceKey(request)) ?? false;
+    stopChoices.delete(choiceKey(request));
+    return {
+      projectId,
+      notice: claimEndNotice(
+        request.rowId,
+        option ? { kind: 'status', label: option.name } : { kind: 'cleared' }
+      ),
+      stopActiveRun,
+    };
+  });
   // 人直接改状态格或拖动看板卡片时，若对话正领着这条任务且新状态离开进行中，先确认再写：
   // 改状态会结束领取，和“放回待办 / 取消任务”按钮是同一件事，不能悄悄发生。
   const pendingStatusChange = shallowRef<PendingStatusChange | null>(null);
@@ -80,16 +102,16 @@ export function useTableView() {
           ? taskContext.value?.connection.claimantAt(request.rowId, request.expectedVersion)
           : undefined;
       if (!claimant) return true;
-      const option = doc?.layout.columns
-        .find(col => col.columnId === request.columnId)
-        ?.options?.find(o => o.id === request.value);
+      const option = statusOption(request);
       if (option?.category === 'doing') return true;
-      pendingStatusChange.value?.resolve(false);
-      const confirmed = await new Promise<boolean>(resolve => {
+      pendingStatusChange.value?.resolve(null);
+      const choice = await new Promise<{ readonly stopActiveRun: boolean } | null>(resolve => {
         pendingStatusChange.value = { claimant, status: option?.name ?? '', resolve };
       });
       pendingStatusChange.value = null;
-      return confirmed;
+      if (!choice) return false;
+      stopChoices.set(choiceKey(request), choice.stopActiveRun);
+      return true;
     },
   };
 

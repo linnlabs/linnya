@@ -1138,7 +1138,7 @@ useEscapeLayer({
       :show-return-popover="false"
       :busy="Boolean(tasks.busyRowId.value)"
       :translate="translate"
-      @confirm-reclaim="() => void tasks.confirmReclaim()"
+      @confirm-reclaim="choice => void tasks.confirmReclaim(choice)"
       @cancel="tasks.cancelPendingDialog"
     />
   </aside>

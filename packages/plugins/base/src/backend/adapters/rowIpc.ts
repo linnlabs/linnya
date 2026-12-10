@@ -173,7 +173,7 @@ function handleRowRequest(
     case 'locate':
       return source.locate(msg.request, msg.rowId);
     case 'write':
-      return source.writeCell(msg.request);
+      return source.writeCell(msg.request, msg.claimEnd);
   }
 }
 export function rowIpc(

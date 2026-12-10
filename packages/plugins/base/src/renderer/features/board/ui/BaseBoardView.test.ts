@@ -515,14 +515,17 @@ describe('BaseBoardView', () => {
       reclaimOpt.click();
       await nextTick();
 
-      expect(document.body.textContent).toContain('原领取者之后的提交会被拒绝');
+      expect(document.body.textContent).toContain('原领取的对话会收到通知');
+      // 勾选“同时停下”后，选择随放回待办一起交给任务端口。
+      document.body.querySelector<HTMLInputElement>('[data-task-stop-run="true"] input')!.click();
+      await nextTick();
       const confirmBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.alert-dialog-footer button')).find(
         btn => btn.textContent?.trim() === '放回待办'
       )!;
       confirmBtn.click();
       await vi.waitFor(() => {
         expect(taskCalls).toContainEqual(
-          expect.objectContaining({ rowId: 'r_doing', action: 'reclaim' })
+          expect.objectContaining({ rowId: 'r_doing', action: 'reclaim', stopActiveRun: true })
         );
       });
     } finally {

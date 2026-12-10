@@ -111,7 +111,8 @@ export function useGridTasks(options: UseGridTasksOptions) {
   async function executeTaskAction(
     row: BaseWindowRow,
     action: BaseGridTaskActionKind,
-    note?: string
+    note?: string,
+    stopActiveRun?: boolean
   ): Promise<boolean> {
     const trimmedNote = note?.trim() ?? '';
     const request: BaseGridTaskActionRequest = {
@@ -120,6 +121,7 @@ export function useGridTasks(options: UseGridTasksOptions) {
       version: row.version,
       action,
       ...(trimmedNote.length > 0 ? { note: trimmedNote } : {}),
+      ...(stopActiveRun ? { stopActiveRun } : {}),
     };
     options.onEmitAction?.(request);
 
@@ -198,11 +200,11 @@ export function useGridTasks(options: UseGridTasksOptions) {
     };
   }
 
-  async function confirmReclaim(): Promise<boolean> {
+  async function confirmReclaim(choice: { readonly stopActiveRun: boolean }): Promise<boolean> {
     const target = pendingReclaim.value;
     if (!target) return false;
     pendingReclaim.value = null;
-    return executeTaskAction(target.row, target.action);
+    return executeTaskAction(target.row, target.action, undefined, choice.stopActiveRun);
   }
 
   async function submitPendingReturn(): Promise<boolean> {

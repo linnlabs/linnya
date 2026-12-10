@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useLocalization } from '@app/localization';
 import { CloseIcon, MoreIcon } from '@linnya/renderer-ui/icons';
 import {
   AlertDialog,
+  CustomCheckbox,
   BaseDropdown,
   IconButton,
   NotificationBar,
@@ -35,6 +36,11 @@ const {
   toolbarFilter,
   pendingStatusChange,
 } = useTableView();
+// 与放回待办的确认框一致：默认不停，每次打开重新从不勾选开始。
+const stopStatusChangeRun = ref(false);
+watch(pendingStatusChange, () => {
+  stopStatusChangeRun.value = false;
+});
 const statusChangeTarget = computed(() => {
   const pending = pendingStatusChange.value;
   return pending?.status || t(baseText('base.grid.task.statusChangeCleared'));
@@ -117,10 +123,14 @@ function dismissFloatingError() {
       :confirm-text="t({ ...baseText('base.grid.task.statusChangeConfirm'), params: { status: statusChangeTarget } })"
       :cancel-text="t(baseText('base.grid.task.cancel'))"
       data-task-status-change-dialog="true"
-      @confirm="pendingStatusChange.resolve(true)"
-      @cancel="pendingStatusChange.resolve(false)"
-      @close="pendingStatusChange.resolve(false)"
-    />
+      @confirm="pendingStatusChange.resolve({ stopActiveRun: stopStatusChangeRun })"
+      @cancel="pendingStatusChange.resolve(null)"
+      @close="pendingStatusChange.resolve(null)"
+    >
+      <CustomCheckbox v-model="stopStatusChangeRun" data-task-stop-run="true">
+        {{ t(baseText('base.grid.task.stopActiveRun')) }}
+      </CustomCheckbox>
+    </AlertDialog>
     <div v-if="floatingError" class="base-table__floating-notice-layer">
       <NotificationBar
         :visible="true"

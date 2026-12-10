@@ -290,7 +290,7 @@ export function createRecordWindowSource(
       layoutFor(id);
       return subscribeTable(records, id, event => event.rows?.forEach(listener));
     },
-    async writeCell(request) {
+    async writeCell(request, claimEnd) {
       const { containerId, rowId, columnId, value, expectedVersion } = request;
       const layout = layoutFor(containerId);
       const row = records.read(rowId),
@@ -308,7 +308,7 @@ export function createRecordWindowSource(
       };
       const result = problem
         ? createWorkspaceWriteTransaction(db, () => {
-            const revoked = records.revokeClaim(event, change);
+            const revoked = records.revokeClaim(event, { ...change, ...claimEnd });
             if (revoked.kind === 'written') {
               const label = col.options?.find(option => option.id === parsed.value)?.name;
               const reason = label

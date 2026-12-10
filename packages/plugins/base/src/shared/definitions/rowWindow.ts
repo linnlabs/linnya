@@ -1,5 +1,5 @@
 import type { BaseAgentReviewPort } from '../features/agentReview/messages';
-import type { BaseGridTaskRowState } from './tasks';
+import type { BaseClaimEndOptions, BaseGridTaskRowState } from './tasks';
 import type { BaseGenerationOperations } from './generation';
 import type {
   SemanticRecordCellSource,
@@ -278,7 +278,11 @@ export interface BaseRowWindowSource {
     onError: (error: unknown) => void
   ): () => void;
   subscribe(containerId: string, listener: (change: BaseRowChange) => void): () => void;
-  writeCell(request: BaseCellWrite): Promise<BaseCellWriteReceipt>;
+  /**
+   * 写一格。改状态结束对话领取时，后端额外收到 Renderer 授权用的同一份结束选项（通知文案、是否停答），
+   * 原样交给 Host；Renderer 端由传输层自己决定，调用方不传第二个参数。
+   */
+  writeCell(request: BaseCellWrite, claimEnd?: BaseClaimEndOptions): Promise<BaseCellWriteReceipt>;
   /**
    * 人直接改格子前的确认。任务表里对话正领着的行，状态改到进行中以外会结束领取，
    * 数据源在这里弹确认；返回 false 表示人选择不改。调用方须在计时写入之前等待它。
