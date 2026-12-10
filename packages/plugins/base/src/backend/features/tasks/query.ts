@@ -23,6 +23,7 @@ import {
   type TaskCaller,
 } from './functions/taskRules';
 import { latestPageReviews } from './reviews';
+import { describeNoCandidate } from './functions/noCandidate';
 
 export function taskScope(
   db: PluginSqliteDatabasePort,
@@ -110,10 +111,14 @@ export function queryTasks(
     .transaction(() => {
       const scope = taskScope(db, project, records);
       const results = [];
+      // 只在 next 用：记下待办为什么被挡、扫过哪些任务表，没有候选时据此说明原因。
+      const blocked = new Map<string, { count: number; example: string }>();
+      const scanned: { id: string; fields: TaskBindings }[] = [];
       const tables = table ? [table] : scope.tables;
       for (const id of tables) {
         const fields = table ? scope.requireBindings(id) : scope.bindings(id);
         if (!fields) continue;
+        scanned.push({ id, fields });
         const categories =
           mode === 'mine' ? ['doing'] : mode === 'waiting' ? ['review', 'todo'] : ['todo'];
         const options =
@@ -159,8 +164,17 @@ export function queryTasks(
               (caller.kind === 'user' || row.claimedByConversationId !== caller.conversationId)
             )
               continue;
-            if ((mode === 'list' || mode === 'next') && scope.claimProblem(row, fields, caller))
-              continue;
+            if (mode === 'list' || mode === 'next') {
+              const problem = scope.claimProblem(row, fields, caller);
+              if (problem) {
+                const seen = blocked.get(problem.code);
+                blocked.set(problem.code, {
+                  count: (seen?.count ?? 0) + 1,
+                  example: seen?.example ?? problem.message,
+                });
+                continue;
+              }
+            }
             const review = reviews.get(row.id) ?? null;
             if (mode === 'waiting' && !waitingForUser(status, assigned, review?.action)) continue;
             const priority =
@@ -203,7 +217,29 @@ export function queryTasks(
           compare(a.due, b.due) ||
           compare(a.task.rowId, b.task.rowId)
       );
-      return mode === 'next' ? (results[0]?.task ?? null) : results.map(item => item.task);
+      if (mode !== 'next') return results.map(item => item.task);
+      if (results[0]) return results[0].task;
+      const countIn = (category: string) =>
+        scanned.reduce((total, { id, fields }) => {
+          const optionIds =
+            fields.status.options?.filter(o => o.category === category).map(o => o.id) ?? [];
+          if (!optionIds.length) return total;
+          return (
+            total +
+            records.count({
+              containerId: id,
+              where: {
+                kind: 'all',
+                terms: [{ kind: 'any_of', fieldId: fields.status.columnId, optionIds }],
+              },
+            }).total
+          );
+        }, 0);
+      return describeNoCandidate({
+        blocked,
+        inProgress: countIn('doing'),
+        inReview: countIn('review'),
+      });
     })
     .deferred();
 }

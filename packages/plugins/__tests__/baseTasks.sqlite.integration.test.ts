@@ -1070,3 +1070,38 @@ it('hands the claimant readable inputs and outputs: documents with titles and wo
   // 同一幂等键重送时回放保存的回执，可读信息不丢。
   expect(await cli(['task', 'claim', table, task, '1', 'start'])).toEqual(claimed);
 });
+
+it('explains why task next has no candidate and tells the agent to stop instead of polling', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const { table, roles: r, cli, seed } = p;
+  expect(await cli(['task', 'next', table])).toMatchObject({
+    result: { task: null, reason: expect.stringContaining('表里没有待办任务'), inProgress: 0 },
+  });
+  const chapterOne = seed({ [r.status]: p.review, [r.instructions]: '第01章' });
+  seed({ [r.status]: p.doing, [r.instructions]: '第03章' });
+  seed({
+    [r.status]: p.todo,
+    [r.instructions]: '第02章',
+    [r.prerequisites]: { kind: 'relation', targets: [{ kind: 'record', id: chapterOne }] },
+  });
+  // 试用里写手拿到 null 后轮询了 6 分钟；现在回执说清卡在哪，并要求结束本轮。
+  expect(await cli(['task', 'next', table])).toMatchObject({
+    ok: true,
+    result: {
+      task: null,
+      reason:
+        '当前没有你能领的任务：1 条待办前置未完成，1 条进行中，1 条待审核。不要轮询等待；结束本轮，把原因告诉用户，等人推进后再继续。',
+      blocked: {
+        prerequisites_incomplete: {
+          count: 1,
+          example: expect.stringContaining(`「第01章」（${chapterOne}）当前「校稿」`),
+        },
+      },
+      inProgress: 1,
+      inReview: 1,
+    },
+  });
+});
