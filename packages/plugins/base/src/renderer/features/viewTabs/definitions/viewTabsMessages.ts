@@ -1,8 +1,5 @@
-import {
-  defaultGridMessageTranslate,
-  interpolateGridMessage,
-  type GridTranslateFn,
-} from '../../grid';
+import type { GridTranslateFn } from '../../grid/messages';
+import { viewMessages } from '../../../shared/functions/viewMessages';
 
 export const VIEW_TABS_MESSAGES_ZH = {
   'base.viewTabs.aria': '视图页签',
@@ -41,19 +38,9 @@ export const VIEW_TABS_MESSAGES_EN: Readonly<Record<ViewTabsMessageKey, string>>
   'base.viewTabs.createGallery': 'Gallery view',
 };
 
-export function formatViewTabsMessage(
-  translate: GridTranslateFn | undefined,
-  key: ViewTabsMessageKey,
-  params?: Readonly<Record<string, string | number>>
-): string {
-  const fromHost = translate ? translate(key) : key;
-  const template = fromHost && fromHost !== key ? fromHost : VIEW_TABS_MESSAGES_ZH[key];
-  return interpolateGridMessage(template, params);
+const defaults = viewMessages(VIEW_TABS_MESSAGES_ZH);
+export const defaultViewTabsTranslate = defaults.translate;
+export function formatViewTabsMessage(translate: GridTranslateFn | undefined, key: ViewTabsMessageKey,
+  params?: Readonly<Record<string, string | number>>) {
+  return defaults.format(translate && (id => translate(id) || id), key, params);
 }
-
-export const defaultViewTabsTranslate: GridTranslateFn = key => {
-  if (Object.prototype.hasOwnProperty.call(VIEW_TABS_MESSAGES_ZH, key)) {
-    return VIEW_TABS_MESSAGES_ZH[key as ViewTabsMessageKey];
-  }
-  return defaultGridMessageTranslate(key);
-};

@@ -16,7 +16,6 @@ const GALLERY_GROUP_SECTION_GAP_PX = 12;
 // 封面高度 148px + 底边线 1px；正文基础高度含卡片上下边框(2) + 内边距(20) + 标题行高(20) + 余量(6)。
 const GALLERY_COVER_HEIGHT_PX = 149;
 const GALLERY_BODY_BASE_HEIGHT_PX = 48;
-const DEFAULT_MAX_CARD_FIELDS = 3;
 
 export function isGalleryImageColumn(column: BaseGridColumn): column is BaseGalleryImageColumn {
   return column.type === 'image';
@@ -44,28 +43,7 @@ export function resolveGalleryCoverColumn(
   return imageCols[0];
 }
 
-export function resolveGalleryCardColumns(
-  columns: readonly BaseGridColumn[],
-  coverColumnId: string | null,
-  requestedCardColumnIds?: readonly string[]
-): readonly BaseGridColumn[] {
-  const titleId = columns[0]?.id ?? null;
-  const eligible = columns.filter(col => col.id !== titleId && col.id !== coverColumnId);
-  if (requestedCardColumnIds !== undefined) {
-    const byId = new Map(eligible.map(col => [col.id, col]));
-    const picked: BaseGridColumn[] = [];
-    const seen = new Set<string>();
-    for (const id of requestedCardColumnIds) {
-      if (seen.has(id)) continue;
-      const col = byId.get(id);
-      if (!col) continue;
-      seen.add(id);
-      picked.push(col);
-    }
-    return picked;
-  }
-  return eligible.slice(0, DEFAULT_MAX_CARD_FIELDS);
-}
+export { resolveCardFields as resolveGalleryCardColumns } from '../../../shared/functions/cardFields';
 
 /**
  * 取图片列单元格的封面资产 ID（优先 `selectedAssetId`，否则取第一张）与总张数。

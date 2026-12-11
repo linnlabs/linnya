@@ -1,5 +1,6 @@
-import { resolveBoardCardColumns, resolveBoardGroupColumn } from '../board';
-import { resolveGalleryCardColumns, resolveGalleryCoverColumn } from '../gallery';
+import { resolveCardFields } from '../../shared/functions/cardFields';
+import { resolveBoardGroupColumn } from '../board';
+import { resolveGalleryCoverColumn } from '../gallery';
 import type { BaseGridColumn } from '../grid';
 import type { BaseView } from '../../../shared/definitions/view';
 
@@ -19,12 +20,10 @@ export function cardFieldLayout(
 export function initialCardFields(columns: readonly BaseGridColumn[], type: BaseView['type']) {
   const [title] = columns;
   if (!title || type === 'grid') return columns.map(c => ({ columnId: c.id }));
-  const fields =
+  const excluded =
     type === 'kanban'
-      ? resolveBoardCardColumns(columns, resolveBoardGroupColumn(columns, undefined)?.id ?? null)
-      : resolveGalleryCardColumns(
-          columns,
-          resolveGalleryCoverColumn(columns, undefined)?.id ?? null
-        );
+      ? resolveBoardGroupColumn(columns, undefined)
+      : resolveGalleryCoverColumn(columns, undefined);
+  const fields = resolveCardFields(columns, excluded?.id ?? null);
   return [title, ...fields].map(c => ({ columnId: c.id }));
 }

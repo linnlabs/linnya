@@ -1,3 +1,4 @@
+import { ensureBuiltinBackendPluginsRegistered } from 'src/app-hosts/linnya/plugin-registry/builtin';
 import assert from 'node:assert/strict';
 import {createSemanticRecordPort} from 'src/plugin-sdk/backend/semanticRecords';
 import {registerDocumentTypeBackendHook,unregisterDocumentTypeBackendHook} from 'src/plugin-sdk/backend/documentTypeBackendHook';
@@ -24,6 +25,7 @@ const connections: DatabaseService[] = [];
 afterEach(clearPluginRuntimeStateForTests);
 afterEach(() => connections.splice(0).forEach(database => database.close()));
 function arrange() {
+  ensureBuiltinBackendPluginsRegistered({ requireComplete: true });
   const database = new DatabaseService(':memory:');
   connections.push(database);
   database.initialize();
@@ -158,6 +160,12 @@ it('无归属的附件、未知执行者与过密周期都整次拒绝，移走�
   setPluginRuntimeStateForTests({enabledPluginIds:['platform']});
   set(row,{[assignee.id]:{kind:'actor',actor:{kind:'agent',id:'default'}}});
   expect(read(row).values[assignee.id]).toEqual({kind:'actor',actor:{kind:'agent',id:'default'}});
+  // 已有指派保留身份，同一端口的下一次写入必须看见最新启停状态。
+  setPluginRuntimeStateForTests({ installedPluginIds: ['platform'], enabledPluginIds: [] });
+  expect(() => set(add({}), { [assignee.id]: { kind: 'actor', actor: { kind: 'agent', id: 'default' } } }))
+    .toThrow(expect.objectContaining({ code: 'invalid_value' }));
+  expect(read(row).values[assignee.id]).toEqual({kind:'actor',actor:{kind:'agent',id:'default'}});
+  setPluginRuntimeStateForTests({enabledPluginIds:['platform']});
   const before = read(row);
   db.prepare("INSERT INTO assets(id,uri,storage_status,created_at) VALUES ('other','asset:other','local',1)").run();
   for (const patch of [

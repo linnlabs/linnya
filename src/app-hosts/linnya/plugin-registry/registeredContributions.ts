@@ -54,3 +54,7 @@ export function getRegisteredBackendPluginRendererPushChannels(
 export function getEnabledProjectTemplates() {
   return backendPluginRegistry.getProjectTemplates(resolveEnabledIds());
 }
+
+export function readEnabledAgentDefinitions(enabledIds?: ReadonlySet<PluginId>) {
+  return backendPluginRegistry.getAgentDefinitions(resolveEnabledIds(enabledIds));
+}

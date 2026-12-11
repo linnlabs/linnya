@@ -16,7 +16,7 @@ export type ColumnRule<T> = {
   storage: BaseStorageKind;
   schema: z.ZodType<T>;
   expected: string | ((column: BaseColumnContext) => string);
-  targets: readonly BaseColumnTypeId[];
+
   accepts?: (value: T, column: BaseColumnContext) => boolean;
   empty?: (value: T) => boolean;
   text: (value: T, column: BaseColumnContext) => string;
@@ -63,9 +63,6 @@ export function defineColumnType<Id extends BaseColumnTypeId, T extends StoredCe
     sortKey(input, column) {
       const value = checked(input, column);
       return value === null || !rule.sort ? null : rule.sort(value, column);
-    },
-    canConvertTo(target) {
-      return target === id || rule.targets.includes(target);
     },
   };
   return { ...definition, parse, sortable: rule.sort !== null };

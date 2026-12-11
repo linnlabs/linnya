@@ -80,7 +80,7 @@ export const structuredColumns = {
     storage: 'object_refs',
     schema: relation,
     expected: '各不重复的关联记录或文档',
-    targets: ['text'],
+
     accepts: ({ targets }) =>
       new Set(targets.map(t => JSON.stringify([t.kind, t.id]))).size === targets.length,
     empty: value => !value.targets.length,
@@ -92,7 +92,7 @@ export const structuredColumns = {
     storage: 'asset_refs',
     schema: assets,
     expected: '各不重复的图片，封面须从这些图片中选择',
-    targets: ['text'],
+
     empty: value => !value.assetIds.length,
     text: value =>
       value.assetIds.map(id => (id === value.selectedAssetId ? `${id}（选定）` : id)).join('、'),
@@ -102,7 +102,7 @@ export const structuredColumns = {
     storage: 'actor',
     schema: actor,
     expected: '用户、Agent 或外部执行者',
-    targets: ['text'],
+
     text: ({ actor }) =>
       actor.kind === 'external'
         ? '外部 Agent'
@@ -115,7 +115,7 @@ export const structuredColumns = {
     storage: 'schedule',
     schema: recurrence,
     expected: '有效的时间表及下次时刻',
-    targets: ['text'],
+
     text: recurrenceText,
     sort: value => value.nextAt,
   }),

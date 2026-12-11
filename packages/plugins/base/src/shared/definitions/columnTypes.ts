@@ -43,7 +43,6 @@ export interface BaseColumnTypeDefinition<Id extends BaseColumnTypeId = BaseColu
   validate(value: JsonValue, column: BaseColumnContext): BaseValidationResult;
   sortKey(value: JsonValue, column: BaseColumnContext): string | number | null;
   displayText(value: JsonValue, column: BaseColumnContext): string;
-  canConvertTo(target: BaseColumnTypeId): boolean;
 }
 
 /** 每个标识恰好登记一次，登记项的身份由键约束。 */

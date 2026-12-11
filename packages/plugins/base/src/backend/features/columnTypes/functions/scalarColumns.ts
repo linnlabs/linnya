@@ -22,13 +22,12 @@ const optionNames = (column: BaseColumnContext) => {
     ? `${names.join('、')}${column.options.length > 20 ? ' 等' : ''}`
     : '（此列还没有选项）';
 };
-const choiceTargets = ['select', 'multi_select', 'status', 'text'] as const;
 const choiceRule = {
   storage: 'select',
   schema: z.string(),
   expected: column => `一个现有选项的名称或 ID：${optionNames(column)}`,
   input: optionId,
-  targets: choiceTargets,
+
   empty: emptyText,
   accepts: (id, column) => optionIndex(id, column) >= 0,
   text: optionText,
@@ -44,7 +43,7 @@ export const scalarColumns = {
     storage: 'text',
     schema: z.string().max(10_000),
     expected: '不超过 10000 字符的文字',
-    targets: ['number', 'date', 'datetime', 'checkbox', 'url', ...choiceTargets],
+
     empty: emptyText,
     text: String,
     sort: foldText,
@@ -53,7 +52,7 @@ export const scalarColumns = {
     storage: 'number',
     schema: z.number(),
     expected: '有限数字',
-    targets: ['checkbox', ...choiceTargets],
+
     text: String,
     sort: value => value,
   }),
@@ -61,7 +60,7 @@ export const scalarColumns = {
     storage: 'date',
     schema: daySchema,
     expected: 'YYYY-MM-DD 日历日',
-    targets: ['datetime', ...choiceTargets],
+
     text: String,
     sort: String,
   }),
@@ -69,7 +68,7 @@ export const scalarColumns = {
     storage: 'datetime',
     schema: instantSchema,
     expected: '带时区、最多精确到毫秒的 ISO 时刻',
-    targets: ['date', ...choiceTargets],
+
     text: String,
     sort: semanticInstantMillis,
   }),
@@ -77,7 +76,7 @@ export const scalarColumns = {
     storage: 'checkbox',
     schema: z.boolean(),
     expected: '布尔值',
-    targets: ['number', ...choiceTargets],
+
     text: value => (value ? '是' : '否'),
     sort: Number,
   }),
@@ -85,7 +84,7 @@ export const scalarColumns = {
     storage: 'url',
     schema: z.string().refine(text => text === '' || URL.canParse(text)),
     expected: '带协议的完整网址',
-    targets: choiceTargets,
+
     empty: emptyText,
     text: String,
     sort: foldText,
@@ -98,7 +97,7 @@ export const scalarColumns = {
     expected: column => `不重复的现有选项名称或 ID 列表：${optionNames(column)}`,
     input: (input, column) =>
       Array.isArray(input) ? input.map(item => optionId(item, column)) : input,
-    targets: choiceTargets,
+
     empty: ids => !ids.length,
     accepts: (ids, column) =>
       new Set(ids).size === ids.length && ids.every(id => optionIndex(id, column) >= 0),

@@ -1,3 +1,4 @@
+import { ensureBuiltinBackendPluginsRegistered } from 'src/app-hosts/linnya/plugin-registry/builtin';
 import {
   registerDocumentTypeBackendHook,
   unregisterDocumentTypeBackendHook,
@@ -24,6 +25,7 @@ export async function baseWorkspace(path = ':memory:', schemaVersion?: number, h
     installedPluginIds: ['platform', 'base'],
     enabledPluginIds: ['platform', 'base'],
   });
+  ensureBuiltinBackendPluginsRegistered({ requireComplete: true });
   const plugin = createBaseBackendPlugin();
   databaseService.initialize({
     lifecycleBootstrap(db) {

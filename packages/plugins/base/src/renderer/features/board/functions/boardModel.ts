@@ -10,7 +10,6 @@ import {
 import { defaultBoardTranslate, formatBoardMessage } from '../definitions/boardMessages';
 import type { BaseBoardLane, BaseBoardSelectableColumn } from '../definitions/boardTypes';
 
-const DEFAULT_MAX_CARD_FIELDS = 3;
 export const BOARD_CARD_GAP_PX = 8;
 // 看板卡片固定头部基础高度：上下内边距（10+8）+ 标题操作行（24）+ 底部余量（6）。
 const BOARD_CARD_BASE_HEIGHT_PX = 48;
@@ -108,28 +107,7 @@ export function buildBoardLanes(
 /**
  * 解析卡片主体展示列（排除首列标题列与当前分列依据列）。
  */
-export function resolveBoardCardColumns(
-  columns: readonly BaseGridColumn[],
-  groupColumnId: string | null,
-  requestedCardColumnIds?: readonly string[]
-): readonly BaseGridColumn[] {
-  const titleId = columns[0]?.id ?? null;
-  const eligible = columns.filter(col => col.id !== titleId && col.id !== groupColumnId);
-  if (requestedCardColumnIds !== undefined) {
-    const byId = new Map(eligible.map(col => [col.id, col]));
-    const picked: BaseGridColumn[] = [];
-    const seen = new Set<string>();
-    for (const id of requestedCardColumnIds) {
-      if (seen.has(id)) continue;
-      const col = byId.get(id);
-      if (!col) continue;
-      seen.add(id);
-      picked.push(col);
-    }
-    return picked;
-  }
-  return eligible.slice(0, DEFAULT_MAX_CARD_FIELDS);
-}
+export { resolveCardFields as resolveBoardCardColumns } from '../../../shared/functions/cardFields';
 
 /**
  * 按单张卡片实际可见的非空字段数与省略行精确计算卡片高度；

@@ -1,8 +1,4 @@
-import {
-  defaultGridMessageTranslate,
-  interpolateGridMessage,
-  type GridTranslateFn,
-} from '../../grid';
+import { viewMessages } from '../../../shared/functions/viewMessages';
 
 export const RECORD_DETAIL_MESSAGES_ZH = {
   'base.detail.aria': '记录详情',
@@ -71,19 +67,4 @@ export const RECORD_DETAIL_MESSAGES_EN: Readonly<Record<RecordDetailMessageKey, 
   'base.detail.backlinkCrossTableMeta': '{table} · {field}',
 };
 
-export function formatRecordDetailMessage(
-  translate: GridTranslateFn | undefined,
-  key: RecordDetailMessageKey,
-  params?: Readonly<Record<string, string | number>>
-): string {
-  const translated = translate ? translate(key) : key;
-  const template = translated !== key ? translated : RECORD_DETAIL_MESSAGES_ZH[key];
-  return interpolateGridMessage(template, params);
-}
-
-export const defaultRecordDetailTranslate: GridTranslateFn = key => {
-  if (Object.prototype.hasOwnProperty.call(RECORD_DETAIL_MESSAGES_ZH, key)) {
-    return RECORD_DETAIL_MESSAGES_ZH[key as RecordDetailMessageKey];
-  }
-  return defaultGridMessageTranslate(key);
-};
+export const { format: formatRecordDetailMessage, translate: defaultRecordDetailTranslate } = viewMessages(RECORD_DETAIL_MESSAGES_ZH);

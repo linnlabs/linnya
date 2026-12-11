@@ -1,8 +1,4 @@
-import {
-  defaultGridMessageTranslate,
-  interpolateGridMessage,
-  type GridTranslateFn,
-} from '../../grid';
+import { viewMessages } from '../../../shared/functions/viewMessages';
 
 export const GALLERY_MESSAGES_ZH = {
   'base.gallery.aria': '画廊视图',
@@ -50,19 +46,4 @@ export const GALLERY_MESSAGES_EN: Readonly<Record<GalleryMessageKey, string>> = 
   'base.gallery.cardMenuAria': 'More record actions',
 };
 
-export function formatGalleryMessage(
-  translate: GridTranslateFn | undefined,
-  key: GalleryMessageKey,
-  params?: Readonly<Record<string, string | number>>
-): string {
-  const translated = translate ? translate(key) : key;
-  const template = translated !== key ? translated : GALLERY_MESSAGES_ZH[key];
-  return interpolateGridMessage(template, params);
-}
-
-export const defaultGalleryTranslate: GridTranslateFn = key => {
-  if (Object.prototype.hasOwnProperty.call(GALLERY_MESSAGES_ZH, key)) {
-    return GALLERY_MESSAGES_ZH[key as GalleryMessageKey];
-  }
-  return defaultGridMessageTranslate(key);
-};
+export const { format: formatGalleryMessage, translate: defaultGalleryTranslate } = viewMessages(GALLERY_MESSAGES_ZH);

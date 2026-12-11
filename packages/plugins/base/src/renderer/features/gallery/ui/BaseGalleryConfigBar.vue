@@ -1,18 +1,14 @@
 <script setup lang="ts">
-import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
+import { useCardFieldPicker } from '../../../shared/orchestration/useCardFieldPicker';
 import {
   CustomCheckbox,
   DropdownPanel,
   FilterMenu,
   ToolbarButton,
-
-  rendererUiOverlayLayer,
-  useAnchoredPosition,
-  useEscapeLayer,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { OptionsIcon } from '@linnya/renderer-ui/icons';
-import { computed, ref, type CSSProperties } from 'vue';
+import { computed } from 'vue';
 import type { BaseGridColumn, GridTranslateFn } from '../../grid';
 import {
   defaultGalleryTranslate,
@@ -87,70 +83,11 @@ function onGroupClear(): void {
   emit('update:groupColumnId', null);
 }
 
-const titleId = computed(() => props.allColumns[0]?.id ?? null);
-const configurableColumns = computed(() =>
-  props.allColumns.filter(
-    col => col.id !== titleId.value && col.id !== props.activeCoverColumn?.id
-  )
+const { configurableColumns, selectedCardIds, fieldsOpen, fieldsTriggerEl, fieldsPanelRef,
+  fieldsPanelStyle, toggleFieldsPopover, toggleCardColumn } = useCardFieldPicker(
+  () => props.allColumns, () => props.activeCoverColumn?.id, () => props.cardColumns,
+  ids => emit('update:cardColumnIds', ids)
 );
-const selectedCardIds = computed(() => new Set(props.cardColumns.map(col => col.id)));
-
-const fieldsOpen = ref(false);
-const fieldsTriggerEl = ref<HTMLElement | null>(null);
-const fieldsPanelRef = ref<{ element: HTMLDivElement | null } | null>(null);
-const fieldsFloatingEl = computed(() => fieldsPanelRef.value?.element ?? null);
-
-const { style: anchoredStyle } = useAnchoredPosition({
-  open: fieldsOpen,
-  anchor: fieldsTriggerEl,
-  floating: fieldsFloatingEl,
-  placement: computed(() => ({
-    side: 'bottom' as const,
-    align: 'start' as const,
-    gap: 8,
-    viewportMargin: 8,
-  })),
-});
-
-const fieldsPanelStyle = computed<CSSProperties>(() => ({
-  ...anchoredStyle.value,
-  zIndex: rendererUiOverlayLayer('popover'),
-}));
-
-function toggleFieldsPopover(event: MouseEvent): void {
-  if (fieldsOpen.value) {
-    fieldsOpen.value = false;
-    return;
-  }
-  const el = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-  if (!el) return;
-  fieldsTriggerEl.value = el;
-  fieldsOpen.value = true;
-}
-
-function toggleCardColumn(columnId: string): void {
-  const nextIds = configurableColumns.value
-    .filter(col =>
-      col.id === columnId ? !selectedCardIds.value.has(col.id) : selectedCardIds.value.has(col.id)
-    )
-    .map(col => col.id);
-  emit('update:cardColumnIds', nextIds);
-}
-
-useBasePopoverPress({
-    active: () => fieldsOpen.value,
-    boundaries: () => [fieldsTriggerEl.value, fieldsFloatingEl.value],
-    onOutside: () => { fieldsOpen.value = false; },
-});
-
-
-
-useEscapeLayer({
-  active: fieldsOpen,
-  onEscape: () => {
-    fieldsOpen.value = false;
-  },
-});
 </script>
 
 <template>

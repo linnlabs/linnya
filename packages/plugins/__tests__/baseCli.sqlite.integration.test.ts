@@ -286,6 +286,58 @@ it('keeps stale edits and missing relation targets out of atomic batches, and re
   });
 });
 
+it('uses the same field conversion for CLI preview, confirmation and undo of true and false', async () => {
+  const p = await attachProjectCli(await legacyBaseWorkspace());
+  try {
+    const { createHostSemanticLayer } = await import(
+      'src/app-hosts/linnya/application/semantic-schema'
+    );
+    const tag = createHostSemanticLayer(p.db).defineTag({ name: '验收' });
+    const table = 'workspace:/报价.base';
+    const { columnId } = z
+      .object({ columnId: z.string() })
+      .parse(
+        await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
+          name: '完成',
+          type: 'checkbox',
+          tagId: tag.id,
+        })
+      );
+    const ids: string[] = [];
+    for (const value of [true, false]) {
+      const added = await p.command(['write', 'add', table, '--file', p.locator], {
+        [columnId]: value,
+      });
+      ids.push(receipt.parse(added).receipts[0].id);
+    }
+    const read = () =>
+      Promise.all(
+        ids.map(async id => {
+          const response = await p.command(['read', 'row', table, id]);
+          return z.object({ cells: z.record(z.string(), z.unknown()) }).parse(response).cells[
+            columnId
+          ];
+        })
+      );
+    expect(await read()).toEqual([true, false]);
+    const preview = await p.command(['read', 'column-preview', table, columnId, 'number']);
+    expect(preview).toMatchObject({ affected: 2, cleared: 2 });
+    const { changeId } = z
+      .object({ changeId: z.string() })
+      .parse(
+        await p.command(
+          ['structure', 'column-confirm', table, columnId, '1', 'number', '--file', p.locator],
+          preview
+        )
+      );
+    expect(await read()).toEqual([null, null]);
+    await p.command(['structure', 'column-undo', table, '2', changeId]);
+    expect(await read()).toEqual([true, false]);
+  } finally {
+    p.close();
+  }
+});
+
 it('manages shared columns through the CLI bridge and confirms a real SQLite record conversion from a staged preview', async () => {
   const p = await attachProjectCli(await legacyBaseWorkspace());
   try {

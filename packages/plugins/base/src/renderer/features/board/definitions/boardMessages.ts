@@ -1,8 +1,4 @@
-import {
-  defaultGridMessageTranslate,
-  interpolateGridMessage,
-  type GridTranslateFn,
-} from '../../grid';
+import { viewMessages } from '../../../shared/functions/viewMessages';
 
 export const BOARD_MESSAGES_ZH = {
   'base.board.aria': '看板视图',
@@ -68,19 +64,4 @@ export const BOARD_MESSAGES_EN: Readonly<Record<BoardMessageKey, string>> = {
   'base.board.expandLaneAria': 'Expand group “{lane}”',
 };
 
-export function formatBoardMessage(
-  translate: GridTranslateFn | undefined,
-  key: BoardMessageKey,
-  params?: Readonly<Record<string, string | number>>
-): string {
-  const translated = translate ? translate(key) : key;
-  const template = translated !== key ? translated : BOARD_MESSAGES_ZH[key];
-  return interpolateGridMessage(template, params);
-}
-
-export const defaultBoardTranslate: GridTranslateFn = key => {
-  if (Object.prototype.hasOwnProperty.call(BOARD_MESSAGES_ZH, key)) {
-    return BOARD_MESSAGES_ZH[key as BoardMessageKey];
-  }
-  return defaultGridMessageTranslate(key);
-};
+export const { format: formatBoardMessage, translate: defaultBoardTranslate } = viewMessages(BOARD_MESSAGES_ZH);

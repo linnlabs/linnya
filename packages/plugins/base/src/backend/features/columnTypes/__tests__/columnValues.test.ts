@@ -7,13 +7,13 @@ import {
   BASE_COLUMN_TYPE_IDS,
   type BaseColumnTypeId,
 } from '../../../../shared/definitions/columnTypes';
-import { baseColumnTypes, convertBaseCell, type ConversionColumn } from '..';
+import { baseColumnTypes } from '..';
 
 const options = [
   { id: 'z', label: '待审' },
   { id: 'a', label: '通过' },
 ];
-const column = (type: BaseColumnTypeId): ConversionColumn => ({ columnId: 'field', type, options });
+const column = (type: BaseColumnTypeId) => ({ columnId: 'field', type, options });
 const recordsForTest = () =>
   createSemanticRecordTestRuntime({
     projectId: 'project',
@@ -175,109 +175,6 @@ it('reports malformed cell inputs before a write and recognises intentional clea
     value: oneOff,
   });
   expect(baseColumnTypes.recurrence.sortKey(oneOff, column('recurrence'))).toBe(0);
-});
-
-it('preserves field option identity and distinguishes unsupported, destructive and timezone-dependent conversions', () => {
-  const changed = { ...column('status'), options: [{ id: 'other', label: '通过' }] };
-  expect(convertBaseCell(column('select'), changed, 'a').kind).toBe('cleared');
-  const fewerOptions = { ...column('multi_select'), options: [options[1]] };
-  expect(convertBaseCell(column('multi_select'), fewerOptions, ['z', 'a'])).toMatchObject({
-    kind: 'converted',
-    value: ['a'],
-    loss: expect.stringContaining('z'),
-  });
-  expect(convertBaseCell(column('multi_select'), column('status'), ['z', 'a']).kind).toBe(
-    'cleared'
-  );
-  expect(convertBaseCell(column('status'), column('multi_select'), 'z')).toEqual({
-    kind: 'converted',
-    value: ['z'],
-    loss: null,
-  });
-  expect(convertBaseCell(column('text'), column('status'), '待审')).toEqual({
-    kind: 'converted',
-    value: 'z',
-    loss: null,
-  });
-  expect(convertBaseCell(column('text'), column('image'), 'cover').kind).toBe('unsupported');
-  expect(convertBaseCell(column('image'), column('text'), samples.image.value)).toMatchObject({
-    kind: 'converted',
-    value: JSON.stringify(samples.image.value),
-    loss: expect.any(String),
-  });
-  expect(convertBaseCell(column('status'), column('text'), 'removed').kind).toBe('invalid_source');
-  expect(convertBaseCell(column('datetime'), column('date'), samples.datetime.value)).toMatchObject(
-    { kind: 'converted', value: '2026-12-01', loss: expect.any(String) }
-  );
-  expect(convertBaseCell(column('date'), column('datetime'), '2026-06-03').kind).toBe(
-    'timezone_required'
-  );
-  expect(
-    convertBaseCell(column('date'), column('datetime'), '2026-06-03', () => '+08:00')
-  ).toMatchObject({ kind: 'converted', value: '2026-06-03T00:00:00+08:00' });
-});
-
-it('applies exactly the previewed number or clearing to each quote and leaves the whole batch untouched on conflict', () => {
-  const records = recordsForTest();
-  const originals = [
-    '42',
-    '00123',
-    '面议',
-    '9007199254740993',
-    '1.0000000000000001',
-    '12,34',
-    '1,234.50',
-  ];
-  const created = records.writeBatch(
-    originals.map((value, i) => ({
-      kind: 'create',
-      containerId: 'table',
-      expectedRevision: 0,
-      positionKey: String(i),
-      cells: { quote: { value } },
-    }))
-  );
-  if (created.kind !== 'written') throw new Error(created.failure.kind);
-  const preview = created.receipts.map(row =>
-    convertBaseCell(column('text'), column('number'), records.read(row.id)?.values.quote)
-  );
-  expect(preview.map(item => item.kind)).toEqual([
-    'converted',
-    'converted',
-    'cleared',
-    'cleared',
-    'cleared',
-    'cleared',
-    'converted',
-  ]);
-  expect(preview[0]).toEqual({ kind: 'converted', value: 42, loss: null });
-  expect(preview[1]).toMatchObject({ kind: 'converted', value: 123, loss: expect.any(String) });
-  const changes = created.receipts.map(({ id, revision }, i) => {
-    const item = preview[i];
-    if (item.kind !== 'converted' && item.kind !== 'cleared') throw new Error(item.message);
-    return {
-      kind: 'set',
-      id,
-      expectedRevision: revision,
-      cells: { quote: { value: item.value } },
-    } as const;
-  });
-  expect(records.writeBatch([changes[0], { ...changes[1], expectedRevision: 0 }])).toMatchObject({
-    kind: 'rejected',
-    changeIndex: 1,
-    failure: { kind: 'revision_conflict' },
-  });
-  expect(records.read(changes[0].id)?.values.quote).toBe('42');
-  expect(records.writeBatch(changes).kind).toBe('written');
-  expect(changes.map(({ id }) => records.read(id)?.values.quote ?? null)).toEqual([
-    42,
-    123,
-    null,
-    null,
-    null,
-    null,
-    1234.5,
-  ]);
 });
 
 it('lets the record owner reject a relation to a trashed row without leaving the preceding row behind', () => {

@@ -729,7 +729,7 @@ export function getRegisteredBackendPluginRendererPushChannels(
 
 export function getRegisteredAgentDefinitions(enabledIds?: ReadonlySet<PluginId>) {
   ensureBuiltinBackendPluginsRegistered({ requireComplete: true });
-  return backendPluginRegistry.getAgentDefinitions(resolveEnabledIds(enabledIds));
+  return registeredContributions.readEnabledAgentDefinitions(enabledIds);
 }
 
 /** 恢复只读取已启用 artifact 的版本身份，不把 migration 或插件内部实现交给 Flow。 */
