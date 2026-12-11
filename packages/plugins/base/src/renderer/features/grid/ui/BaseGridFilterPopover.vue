@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
-import type { BaseFilter } from '@plugin/base/shared';
+import { isNumberStorageColumn, type BaseFilter } from '@plugin/base/shared';
 import {
   BaseButton,
   CustomCheckbox,
@@ -141,6 +141,11 @@ let nextDraftSeq = 0;
 const makeDraftId = (): string => `flt_${++nextDraftSeq}`;
 
 const colById = computed(() => new Map(props.columns.map(col => [col.id, col])));
+/** 货币、百分比等数字存储的列与数字列共用区间输入。 */
+function isNumberField(fieldId: string): boolean {
+  const col = colById.value.get(fieldId);
+  return col !== undefined && isNumberStorageColumn(col.type);
+}
 const matchKind = ref<BaseFilter['kind']>(props.filter.kind);
 const drafts = ref<GridFilterDraftRow[]>([]);
 const preservedGroups = ref<GridConditionGroup[]>([]);
@@ -862,7 +867,7 @@ defineExpose({
 
               <!-- 数字区间 -->
               <div
-                v-else-if="colById.get(draft.fieldId)?.type === 'number' && draft.kind === 'between'"
+                v-else-if="isNumberField(draft.fieldId) && draft.kind === 'between'"
                 class="base-grid-toolbar__filter-range"
               >
                 <CustomTextInput

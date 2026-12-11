@@ -1,5 +1,5 @@
 import type { JsonValue } from '@app/schemas';
-import type { BaseWindowRow } from '@plugin/base/shared';
+import { isNumberStorageColumn, type BaseWindowRow } from '@plugin/base/shared';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
   defaultGridMessageTranslate,
@@ -665,7 +665,7 @@ export function planFillCellChanges(input: {
       }
       const rawSourceValue = sourceRow.cells[sourceCol.id];
       const hasCorruptNumberValue =
-        column.type === 'number' &&
+        isNumberStorageColumn(column.type) &&
         rawSourceValue !== null &&
         rawSourceValue !== undefined &&
         (typeof rawSourceValue !== 'number' || !Number.isFinite(rawSourceValue));

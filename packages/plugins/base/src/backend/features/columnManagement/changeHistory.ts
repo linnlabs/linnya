@@ -5,7 +5,10 @@ import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { SemanticFieldPort } from '@plugin/backend/semanticFields';
 import type { BaseColumn } from '../baseDocument/layout';
 import { ColumnFailure } from './typePreview';
-const style = z.enum(['status', 'select']).nullable();
+import { chosenDisplayType } from './projection';
+import { BASE_COLUMN_STORAGE, BASE_COLUMN_TYPE_IDS } from '../../../shared/definitions/columnTypes';
+// 列存本表选定的显示类型；早期只记状态与单选，null 表示当时没有记录。
+const style = z.enum(BASE_COLUMN_TYPE_IDS).nullable();
 const entry = z.object({
   field_id: z.string(),
   tag_id: z.string(),
@@ -33,8 +36,8 @@ export function rememberChange(
     col.columnId,
     tagId,
     Number(local),
-    col.selectStyle ?? null,
-    after.selectStyle ?? null,
+    chosenDisplayType(col),
+    chosenDisplayType(after),
     previousGeneration ? JSON.stringify(previousGeneration) : null
   );
 }
@@ -73,23 +76,42 @@ export function undoColumnChange(
   if (generation && col.generation)
     throw new ColumnFailure('undo_conflict', '这列后来配置了生成设置，无法撤销先前的改型。');
   const styleChanged = history.before_style !== history.after_style;
-  if (styleChanged && (col.selectStyle ?? null) !== history.after_style)
+  if (styleChanged && chosenDisplayType(col) !== history.after_style)
     throw new ColumnFailure('undo_conflict', '这列的显示方式后来又改过，无法撤销先前的更改。');
   const fields = fieldsFor(history.tag_id);
-  if (history.local_only && fields.list().find(f => f.id === col.columnId)?.valueType !== 'select')
+  const localStorage = history.after_style && BASE_COLUMN_STORAGE[history.after_style];
+  if (
+    history.local_only &&
+    fields.list().find(f => f.id === col.columnId)?.valueType !== localStorage
+  )
     throw new ColumnFailure('undo_conflict', '这列的类型已更改，无法撤销先前的显示设置。');
   const savedFiltersSkipped = history.local_only ? 0 : (commit ? commit() : fields.undo(changeId)).savedFiltersSkipped;
   saveDisplaySnapshot(db, fields, col.columnId);
   db.prepare('DELETE FROM base_column_changes WHERE change_id = ?').run(changeId);
   return {
     columns: styleChanged || generation
-      ? columns.map(c => c === col ? {
-          ...col,
-          ...(styleChanged && { selectStyle: history.before_style ?? undefined }),
-          ...(generation && { generation }),
-        } : c)
+      ? columns.map(c => (c === col ? restoreColumn(col, styleChanged, history.before_style, generation) : c))
       : columns,
     columnId: col.columnId,
     savedFiltersSkipped,
+  };
+}
+
+/** 撤回时回到改型前选定的显示类型；旧的 selectStyle 一并去掉，避免它盖过恢复的值。 */
+function restoreColumn(
+  col: BaseColumn,
+  styleChanged: boolean,
+  before: z.infer<typeof style>,
+  generation: BaseColumn['generation']
+): BaseColumn {
+  if (!styleChanged) return generation ? { ...col, generation } : col;
+  const rest: BaseColumn = { ...col };
+  delete rest.selectStyle;
+  delete rest.displayType;
+  return {
+    ...rest,
+    // 与 type 相同的显示类型是多余的，不写，撤回后的正文与改型前逐字一致。
+    ...(before && before !== rest.type && { displayType: before }),
+    ...(generation && { generation }),
   };
 }

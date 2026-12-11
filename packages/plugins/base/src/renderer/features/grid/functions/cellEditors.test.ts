@@ -21,11 +21,12 @@ import {
 } from './cellEditors';
 
 describe('cellEditors', () => {
-  it('registers all 13 column types and degrades unregistered types in custom registries to readonly', () => {
+  it('registers every column type and degrades unregistered types in custom registries to readonly', () => {
     for (const typeId of BASE_COLUMN_TYPE_IDS) {
       const reg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, typeId);
       expect(reg.typeId).toBe(typeId);
-      expect(reg.editable).toBe(true);
+      // 自动编号只由系统分配号码，格子不可编辑。
+      expect(reg.editable).toBe(typeId !== 'autonumber');
     }
 
     const textReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'text');

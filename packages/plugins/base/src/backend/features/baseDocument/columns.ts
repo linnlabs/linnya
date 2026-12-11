@@ -12,7 +12,7 @@ export function columnContext(access: BaseRecordAccess, col: BaseColumn) {
     if (!access.optionsFor) throw new Error('当前宿主未提供共享字段选项。');
     return { columnId: col.columnId, label: col.label, options: access.optionsFor(col.columnId) };
   }
-  return { columnId: col.columnId, label: col.label, options: [] };
+  return { columnId: col.columnId, label: col.label, options: [], settings: col.settings };
 }
 export {
   viewProjection,

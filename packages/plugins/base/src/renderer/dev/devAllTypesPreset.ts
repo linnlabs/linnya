@@ -2,14 +2,15 @@ import { sleep } from '@linnya/foundation';
 import type { JsonValue } from '@app/schemas';
 import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
-import type {
-  BaseColumnOption,
-  BaseColumnStatistics,
-  BaseGridOperations,
-  BaseRowChange,
-  BaseRowQuery,
-  BaseRowWindowSource,
-  BaseWindowRow,
+import {
+  isNumberStorageColumn,
+  type BaseColumnOption,
+  type BaseColumnStatistics,
+  type BaseGridOperations,
+  type BaseRowChange,
+  type BaseRowQuery,
+  type BaseRowWindowSource,
+  type BaseWindowRow,
 } from '@plugin/base/shared';
 import type { BaseGridColumn, BaseGridTableSource } from '../features/grid';
 import {
@@ -67,6 +68,13 @@ export function createAllTypesDevPreset(options: {
     { id: 'c10', label: '交给谁', type: 'assignee', width: 140, tagId: 'tag_dev' },
     { id: 'c11', label: '检查周期', type: 'recurrence', width: 196, tagId: 'tag_dev' },
     { id: 'c12', label: '候选图片', type: 'image', width: 132, tagId: 'tag_dev' },
+    { id: 'c13', label: '合同号', type: 'autonumber', width: 112, settings: { prefix: 'HT-', digits: 4 }, tagId: 'tag_dev' },
+    { id: 'c14', label: '报价', type: 'currency', width: 128, tagId: 'tag_dev' },
+    { id: 'c15', label: '完成度', type: 'percent', width: 104, tagId: 'tag_dev' },
+    { id: 'c16', label: '评分', type: 'rating', width: 132, tagId: 'tag_dev' },
+    { id: 'c17', label: '联系电话', type: 'phone', width: 160, tagId: 'tag_dev' },
+    { id: 'c18', label: '邮箱', type: 'email', width: 200, tagId: 'tag_dev' },
+    { id: 'c19', label: '配色', type: 'color', width: 200, tagId: 'tag_dev' },
   ];
 
   const columnIds = columns.map(c => c.id);
@@ -155,6 +163,14 @@ export function createAllTypesDevPreset(options: {
       c10: { kind: 'actor', actor: assignee },
       c11: schedule,
       c12: assets,
+      // 七种显示列的示例：每 7 行一轮，覆盖空值、负金额、超过 100% 的百分比、没评与满分、几种颜色。
+      c13: index + 1,
+      c14: [12800, -12, 1234.5, null, 0.5, 99999.99, 360][index % 7],
+      c15: [0.25, 1.2, null, 0, 0.756, -0.05, 1][index % 7],
+      c16: [4, null, 5, 0, 3, 1, 2][index % 7],
+      c17: ['+86 138 0013 8000', null, '021-6234 5678', '(415) 555-0132', null, '0755 8888 6666', '13900000000'][index % 7],
+      c18: ['zhou.ning@example.com', 'lin@studio.cn', null, 'ops@linnya.dev', 'a.very.long.address@subdomain.example.org', null, 'hr@example.com'][index % 7],
+      c19: ['#1F6FEB', '#1F6FEB, #F2C94C, #E5484D', null, '#FFFFFF, #111111', '#2DA44E', '#8250DF, #BF3989', null][index % 7],
     };
   }
 
@@ -664,7 +680,7 @@ export function createAllTypesDevPreset(options: {
           const val = rowSnapshotById(rowId).cells[col.id];
           if (val !== null && val !== undefined && val !== '') {
             filled += 1;
-            if (col.type === 'number' && typeof val === 'number') {
+            if (isNumberStorageColumn(col.type) && typeof val === 'number') {
               sum += val;
               if (val < min) min = val;
               if (val > max) max = val;
@@ -675,7 +691,7 @@ export function createAllTypesDevPreset(options: {
         statsByCol[col.id] = {
           filled,
           unfilled: count - filled,
-          ...(col.type === 'number'
+          ...(isNumberStorageColumn(col.type)
             ? {
                 numeric: {
                   sum,

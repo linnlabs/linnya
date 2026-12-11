@@ -9,7 +9,7 @@ import {
   type CustomSelectOption,
   type SegmentedTabItem,
 } from '@linnya/renderer-ui';
-import type { BaseChoiceDisplay, BaseColumnTypeId } from '@plugin/base/shared';
+import type { BaseChoiceDisplay, BaseColumnFormat, BaseColumnTypeId } from '@plugin/base/shared';
 import { computed } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -21,6 +21,7 @@ import {
   findRemovedExistingOptions,
   formatPreviewSampleValue,
   isChoiceDisplayColumnType,
+  isDisplaySettingsColumnType,
   isOptionEditableColumnType,
   listColumnTypeSelectOptions,
   type GridOptionCategory,
@@ -28,6 +29,7 @@ import {
 } from '../functions/gridColumnMenu';
 import { formatNumberWithColumnFormat } from '../functions/numberFormat';
 import type { GridActiveColumnDialog } from '../orchestration/useGridColumnMenu';
+import BaseGridDisplayTypeSettings from './BaseGridDisplayTypeSettings.vue';
 import BaseGridOptionListEditor from './BaseGridOptionListEditor.vue';
 
 type EditDialogState = Extract<GridActiveColumnDialog, { readonly kind: 'edit' }>;
@@ -40,6 +42,7 @@ export interface EditColumnDraftPatch {
   readonly useGrouping?: boolean;
   readonly prefix?: string;
   readonly suffix?: string;
+  readonly typeSettings?: BaseColumnFormat;
 }
 
 const props = withDefaults(
@@ -80,6 +83,10 @@ const isNumberColumn = computed(
   () => !isChangingType.value && props.dialog.column.type === 'number'
 );
 const isTextColumn = computed(() => !isChangingType.value && props.dialog.column.type === 'text');
+const displaySettingsType = computed(() => {
+  const type = props.dialog.column.type;
+  return !isChangingType.value && isDisplaySettingsColumnType(type) ? type : null;
+});
 const showChoiceDisplay = computed(
   () => !isChangingType.value && isChoiceDisplayColumnType(props.dialog.column.type)
 );
@@ -91,7 +98,7 @@ const choiceOptionsColumnType = computed<'select' | 'multi_select' | 'status' | 
 const modalWidth = computed(() => (choiceOptionsColumnType.value ? '580px' : '460px'));
 
 const typeSelectOptions = computed<readonly CustomSelectOption<BaseColumnTypeId>[]>(() =>
-  listColumnTypeSelectOptions(props.translate).map(item => ({
+  listColumnTypeSelectOptions(props.dialog.column.type, props.translate).map(item => ({
     value: item.value,
     text: item.text,
   }))
@@ -225,7 +232,7 @@ function onNameKeydown(event: KeyboardEvent): void {
         <CustomSelect
           :model-value="dialog.targetType"
           :options="typeSelectOptions"
-          :disabled="dialog.busy"
+          :disabled="dialog.busy || dialog.column.type === 'autonumber'"
           use-portal-to-body
           options-max-height="min(460px, calc(100vh - 32px))"
           data-edit-col-type="true"
@@ -370,6 +377,15 @@ function onNameKeydown(event: KeyboardEvent): void {
             {{ tGrid('base.grid.column.format.textLinesHint') }}
           </p>
         </template>
+
+        <BaseGridDisplayTypeSettings
+          v-if="displaySettingsType"
+          :type="displaySettingsType"
+          :settings="dialog.typeSettings"
+          :disabled="dialog.busy"
+          :translate="translate"
+          @update:settings="val => emit('update:draft', { typeSettings: val })"
+        />
 
         <div v-if="showChoiceDisplay" class="base-grid__dialog-field">
           <span class="base-grid__dialog-field-label">

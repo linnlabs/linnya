@@ -65,7 +65,16 @@ const samples: Record<BaseColumnTypeId, Sample> = {
     text: '每月最后一天 09:00',
     key: null,
   },
+  currency: { value: 1234.5, text: '1234.50 CNY', key: 1234.5 },
+  percent: { value: 0.25, text: '25%', key: 0.25 },
+  rating: { value: 4, text: '4/5', key: 4 },
+  autonumber: { value: 12, text: '12', key: 12 },
+  phone: { value: '+86 138 0000 0000', text: '+86 138 0000 0000', key: '+86 138 0000 0000' },
+  email: { value: 'Ann@Example.org', text: 'Ann@Example.org', key: 'ann@example.org' },
+  color: { value: '#1F6FEB, #F2C94C', text: '#1F6FEB, #F2C94C', key: '#1f6feb, #f2c94c' },
 };
+// 自动编号只由系统分配，人和 Agent 的写入（含清空）一律拒绝，单独验证。
+const WRITABLE_TYPE_IDS = BASE_COLUMN_TYPE_IDS.filter(id => id !== 'autonumber');
 
 it('round-trips all columns on a review record and projects names, order and instants from stored values', ({
   onTestFinished,
@@ -75,7 +84,7 @@ it('round-trips all columns on a review record and projects names, order and ins
   const nextAt = new Date(2028, 1, 29, 9).getTime();
   const records = recordsForTest();
   const cells: Record<string, SemanticRecordCellWrite> = {};
-  for (const id of BASE_COLUMN_TYPE_IDS) {
+  for (const id of WRITABLE_TYPE_IDS) {
     const parsed = baseColumnTypes[id].parse(samples[id].value, column(id));
     if (!parsed.ok) throw new Error(parsed.message);
     cells[id] = { value: parsed.value };
@@ -89,7 +98,7 @@ it('round-trips all columns on a review record and projects names, order and ins
   });
   if (write.kind !== 'written') throw new Error(write.kind);
   const row = records.read(write.receipt.id);
-  for (const id of BASE_COLUMN_TYPE_IDS) {
+  for (const id of WRITABLE_TYPE_IDS) {
     const type = baseColumnTypes[id];
     const parsed = type.parse(row?.values[id], column(id));
     if (!parsed.ok) throw new Error(parsed.message);
@@ -146,6 +155,13 @@ it('reports malformed cell inputs before a write and recognises intentional clea
       schedule: { kind: 'hourly', every_hours: 1, minute: 60 },
       nextAt: null,
     },
+    currency: '一千块',
+    percent: '25‰',
+    rating: 6,
+    autonumber: 3,
+    phone: 13800000000,
+    email: 'ann@localhost',
+    color: 'rgba(0, 0, 0, 0.5)',
   };
   // 选项名是合法输入，校验前换成选项 ID；ID 优先，找不到的名称照样报错。
   expect(baseColumnTypes.status.parse('通过', column('status'))).toEqual({ ok: true, value: 'a' });
@@ -157,7 +173,7 @@ it('reports malformed cell inputs before a write and recognises intentional clea
     ok: false,
     message: '此列需要一个现有选项的名称或 ID：「待审」、「通过」。',
   });
-  for (const id of BASE_COLUMN_TYPE_IDS) {
+  for (const id of WRITABLE_TYPE_IDS) {
     expect(baseColumnTypes[id].validate(bad[id], column(id)).ok).toBe(false);
     expect(baseColumnTypes[id].parse(null, column(id))).toEqual({ ok: true, value: null });
   }
@@ -169,6 +185,8 @@ it('reports malformed cell inputs before a write and recognises intentional clea
   ] as const) {
     expect(baseColumnTypes[id].parse(input, column(id))).toEqual({ ok: true, value: null });
   }
+  expect(baseColumnTypes.autonumber.validate(bad.autonumber, column('autonumber')).ok).toBe(false);
+  expect(baseColumnTypes.autonumber.parse(null, column('autonumber')).ok).toBe(false);
   const oneOff = { kind: 'schedule', schedule: null, nextAt: 0 };
   expect(baseColumnTypes.recurrence.parse(oneOff, column('recurrence'))).toEqual({
     ok: true,

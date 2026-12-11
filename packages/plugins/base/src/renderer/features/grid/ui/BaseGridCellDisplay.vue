@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
-import { CustomCheckbox, ImagePreviewModal, TagChip } from '@linnya/renderer-ui';
+import { CustomCheckbox, ImagePreviewModal, TagChip, useTimer } from '@linnya/renderer-ui';
 import {
   AddIcon,
+  CheckmarkIcon,
   ClockIcon,
+  CopyIcon,
   DocumentPersonIcon,
   ExternalLinkIcon,
   ImageIcon,
@@ -12,6 +14,12 @@ import {
   SubtractCircleIcon,
 } from '@linnya/renderer-ui/icons';
 import { computed, shallowRef } from 'vue';
+import StarIcon from '../../../icon/StarIcon.vue';
+import {
+  isRatingValue,
+  ratingMaxOf,
+  splitStoredColors,
+} from '../../../../shared/features/displayColumns/displayValues';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
 import {
   defaultGridMessageTranslate,
@@ -119,6 +127,42 @@ const assetsModel = computed(() => {
 });
 
 const safeUrl = computed(() => (isSafeClickableUrl(props.value) ? props.value : null));
+
+/** 评分：已评到的星实心。改型留下的小数或超出上限的旧值不是评分，交给纯文字显示。 */
+const ratingModel = computed(() => {
+  const max = ratingMaxOf(props.column.settings);
+  const value = typeof props.value === 'number' ? props.value : null;
+  if (value !== null && !isRatingValue(value, props.column.settings)) return null;
+  return {
+    stars: Array.from({ length: max }, (_, index) => ({
+      score: index + 1,
+      filled: value !== null && index < value,
+    })),
+  };
+});
+
+/** 颜色：规范色值才画色块，认不出的旧文字只显示文字。 */
+const colorItems = computed(() =>
+  typeof props.value === 'string' && props.value
+    ? splitStoredColors(props.value).map(text => ({
+        text,
+        swatch: /^#[0-9A-F]{6}$/u.test(text) ? text : null,
+      }))
+    : []
+);
+
+// 电话、邮箱点击是复制，不拨号也不写信（mailto 要宿主放行新协议，有实际需要再加）。
+const copied = shallowRef(false);
+// “已复制”的勾只停一会儿，告诉人点到了；格子卸载时计时随之取消。
+const copiedReset = useTimer();
+async function copyValue(): Promise<void> {
+  if (!formattedText.value) return;
+  await navigator.clipboard.writeText(formattedText.value);
+  copied.value = true;
+  copiedReset.start(() => {
+    copied.value = false;
+  }, 1500);
+}
 
 interface ImagePreviewState {
   readonly src: string;
@@ -350,6 +394,72 @@ function onUrlClick(event: MouseEvent): void {
       :source-element="imagePreview.sourceElement"
       @close="closeImagePreview"
     />
+  </span>
+
+  <!-- 评分：一排星，点星由网格经登记项的 resolveClickValue 写入 -->
+  <span
+    v-else-if="displayKind === 'rating' && ratingModel"
+    class="base-grid__cell-rating"
+    data-cell-kind="rating"
+    :data-readonly="readonly ? 'true' : undefined"
+    :aria-label="formattedText || undefined"
+    :title="readonly ? undefined : tGrid('base.grid.rating.clearHint')"
+  >
+    <span
+      v-for="star in ratingModel.stars"
+      :key="star.score"
+      class="base-grid__rating-star"
+      :class="{ 'base-grid__rating-star--filled': star.filled }"
+      :data-rating-star="readonly ? undefined : star.score"
+      :aria-label="tGrid('base.grid.rating.starAria', { score: star.score })"
+    >
+      <StarIcon :filled="star.filled" />
+    </span>
+  </span>
+
+  <!-- 颜色：色块加色值，一格可有几种颜色 -->
+  <span
+    v-else-if="displayKind === 'color'"
+    class="base-grid__cell-chips"
+    :class="{ 'base-grid__cell-chips--wrap': wrapChips }"
+    data-cell-kind="color"
+  >
+    <span
+      v-for="(item, idx) in wrapChips ? colorItems : colorItems.slice(0, 2)"
+      :key="`${idx}:${item.text}`"
+      class="base-grid__color-item"
+    >
+      <span
+        v-if="item.swatch"
+        class="base-grid__color-swatch"
+        :style="{ backgroundColor: item.swatch }"
+        aria-hidden="true"
+      />
+      <span class="base-grid__color-text">{{ item.text }}</span>
+    </span>
+    <span v-if="!wrapChips && colorItems.length > 2" class="base-grid__cell-overflow">
+      +{{ colorItems.length - 2 }}
+    </span>
+  </span>
+
+  <!-- 电话、邮箱：点击复制 -->
+  <span
+    v-else-if="(displayKind === 'phone' || displayKind === 'email') && formattedText"
+    class="base-grid__cell-copyable"
+    :data-cell-kind="displayKind"
+  >
+    <button
+      type="button"
+      class="base-grid__cell-copy"
+      data-cell-copy="true"
+      :aria-label="tGrid('base.grid.copyValue.aria', { value: formattedText })"
+      :title="copied ? tGrid('base.grid.copyValue.done') : undefined"
+      @click.stop="copyValue"
+    >
+      <span class="base-grid__cell-copy-text">{{ formattedText }}</span>
+      <CheckmarkIcon v-if="copied" class="base-grid__cell-copy-icon" data-copied="true" />
+      <CopyIcon v-else class="base-grid__cell-copy-icon" />
+    </button>
   </span>
 
   <span v-else class="base-grid__cell-plain">{{ formattedText }}</span>

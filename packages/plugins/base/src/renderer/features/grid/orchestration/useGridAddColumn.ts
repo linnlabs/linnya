@@ -93,6 +93,7 @@ export function useGridAddColumn(options: {
         name: payload.name,
         type: payload.type,
         ...(payload.options ? { options: payload.options } : {}),
+        ...(payload.settings ? { settings: payload.settings } : {}),
         ...(payload.targetTableId === 'project:any'
           ? { anyTarget: true }
           : payload.targetTableId

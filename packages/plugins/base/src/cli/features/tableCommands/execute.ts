@@ -1,4 +1,5 @@
 import { createLinkedRow } from '../../../backend/features/rowWindow/createLinkedRow';
+import { isFindableColumn } from '../../../shared/definitions/columnTypes';
 import { duplicateRow } from '../../../backend/features/gridOperations/duplicateRow';
 import { readCursorTime } from '../../../backend/features/rowWindow/source';
 import { atQueryTime } from '../../../shared/features/rowWindow/filter';
@@ -320,7 +321,7 @@ export async function executeBaseCommand(
       if (command.kind === 'find') {
         const columnIds =
           command.columnIds ??
-          columns.filter(c => c.type === 'text' || c.type === 'url').map(c => c.columnId);
+          columns.filter(c => isFindableColumn(c.type)).map(c => c.columnId);
         if (!columnIds.length)
           throw new Error(
             '此视图没有可查找的可见文本或网址列，请用 --field 指定表中的文本或网址列。'

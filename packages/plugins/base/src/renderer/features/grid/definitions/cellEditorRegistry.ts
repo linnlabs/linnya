@@ -22,7 +22,11 @@ export type GridCellDisplayKind =
   | 'relation'
   | 'assignee'
   | 'recurrence'
-  | 'image';
+  | 'image'
+  | 'rating'
+  | 'color'
+  | 'phone'
+  | 'email';
 
 export interface GridCellDisplayContext {
   readonly column?: BaseGridColumn;
@@ -54,6 +58,11 @@ export interface GridCellEditorRegistration {
   toDraft(value: JsonValue | undefined, context?: GridCellDisplayContext): string;
   parseDraft(draft: string, context?: GridCellParseContext): GridCellParseResult;
   parsePaste?(text: string, context?: GridCellParseContext): GridCellParseResult;
+  /**
+   * 格子显示里可直接点选取值的部件（例如评分的星）。点中返回要写入的值（null 清格），
+   * 没点中返回 undefined，交回网格按普通选中处理。
+   */
+  resolveClickValue?(target: Element, current: JsonValue | undefined): JsonValue | undefined;
 }
 
 export type GridCellEditorRegistry = Readonly<

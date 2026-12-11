@@ -24,6 +24,15 @@ import {
   parseUrlCellInput,
 } from './cellValueParsing';
 import { formatNumberWithColumnFormat } from './numberFormat';
+import {
+  autonumberCellEditorRegistration,
+  colorCellEditorRegistration,
+  currencyCellEditorRegistration,
+  emailCellEditorRegistration,
+  percentCellEditorRegistration,
+  phoneCellEditorRegistration,
+  ratingCellEditorRegistration,
+} from './displayColumnRegistrations';
 
 function stringifyFallback(value: JsonValue | undefined): string {
   if (value === undefined || value === null) return '';
@@ -350,6 +359,13 @@ export const DEFAULT_GRID_CELL_EDITOR_REGISTRY: GridCellEditorRegistry = {
   image: imageCellEditorRegistration,
   assignee: assigneeCellEditorRegistration,
   recurrence: recurrenceCellEditorRegistration,
+  currency: currencyCellEditorRegistration,
+  percent: percentCellEditorRegistration,
+  phone: phoneCellEditorRegistration,
+  email: emailCellEditorRegistration,
+  rating: ratingCellEditorRegistration,
+  autonumber: autonumberCellEditorRegistration,
+  color: colorCellEditorRegistration,
 };
 
 /**

@@ -1,4 +1,5 @@
 import { viewStatistics } from '../recordQuery/statistics';
+import { isFindableColumn } from '../../../shared/definitions/columnTypes';
 import { calendarGroups, calendarCondition, withinDateGroup } from '../recordQuery/dateGroups';
 import { firstDueTime } from '../../../shared/features/rowWindow/filter';
 import { readAt } from './readAt';
@@ -197,7 +198,7 @@ export function createRecordWindowSource(
     async find(input, { columnIds, text, fromIndex, limit }) {
       const { layout, query } = queryFor(input);
       for (const id of columnIds) {
-        if (!['text', 'url'].includes(requireColumn(layout, id).type))
+        if (!isFindableColumn(requireColumn(layout, id).type))
           throw new Error('只能在文字和网址列中查找。');
       }
       return records.find(query, { fieldIds: columnIds, text, fromIndex, limit });

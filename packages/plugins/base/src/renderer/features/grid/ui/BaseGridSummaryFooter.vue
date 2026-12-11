@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import type { BaseColumnStatistics, BaseStatistic } from '@plugin/base/shared';
+import {
+  isNumberStorageColumn,
+  type BaseColumnStatistics,
+  type BaseStatistic,
+} from '@plugin/base/shared';
 import {
   CustomSelect,
   DropdownTransition,
@@ -184,7 +188,7 @@ function getColumnDisplay(column: BaseGridColumn): {
         'base-grid__summary-cell--frozen-last':
           frozenIdx === columnSplit.frozenLeftColumns.length - 1,
         'base-grid__summary-cell--frozen-extra': frozenIdx > 0,
-        'base-grid__summary-cell--numeric': frozenIdx > 0 && frozenCol.type === 'number',
+        'base-grid__summary-cell--numeric': frozenIdx > 0 && isNumberStorageColumn(frozenCol.type),
       }"
       :style="{
         width: `${frozenIdx === 0 ? columnSplit.rowNumberColumnWidth + frozenCol.width : frozenCol.width}px`,
@@ -247,7 +251,7 @@ function getColumnDisplay(column: BaseGridColumn): {
           :key="entry.column.id"
           class="base-grid__summary-cell base-grid__summary-cell--virtual"
           :class="{
-            'base-grid__summary-cell--numeric': entry.column.type === 'number',
+            'base-grid__summary-cell--numeric': isNumberStorageColumn(entry.column.type),
           }"
           :style="{
             width: `${entry.virtual.size}px`,

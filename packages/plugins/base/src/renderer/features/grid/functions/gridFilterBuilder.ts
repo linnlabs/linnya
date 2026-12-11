@@ -1,8 +1,14 @@
 import type { SemanticRecordCondition } from '@app/schemas/semantic-field-values';
 import {
+  isNumberStorageColumn,
   type BaseFilter,
   type BaseRelativeDateCondition,
 } from '@plugin/base/shared';
+import type { JsonValue } from '@app/schemas';
+import {
+  DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  resolveCellEditorRegistration,
+} from './cellEditorRegistrations';
 import {
   defaultGridMessageTranslate,
   type GridTranslateFn,
@@ -29,6 +35,16 @@ import {
 
 import type { GridFilterDraftRow } from '../definitions/gridFilterDraft';
 import { compileFilterDraftEntry } from './gridFilterConditionCompiler';
+
+/** 数字存储的列按格子草稿的写法回显筛选值（百分比 0.25 显示 25），与编译时的解析对称。 */
+function conditionValueText(column: BaseGridColumn | undefined, value: JsonValue): string {
+  if (column && typeof value === 'number' && isNumberStorageColumn(column.type))
+    return resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, column.type).toDraft(
+      value,
+      { column }
+    );
+  return String(value);
+}
 export type { CompileFilterDraftResult, CompileFilterEntryResult, GridFilterDraftRow } from '../definitions/gridFilterDraft';
 export { compileFilterDraftEntry, compileFilterDraftToCondition } from './gridFilterConditionCompiler';
 
@@ -193,7 +209,7 @@ export function conditionToFilterDraft(
       if (column?.type === 'datetime' && typeof condition.value === 'string') {
         return { ...base, textValue: formatDateTimeDisplay(condition.value) };
       }
-      return { ...base, textValue: String(condition.value) };
+      return { ...base, textValue: conditionValueText(column, condition.value) };
     case 'not_equals':
     case 'gt':
     case 'lt':
@@ -206,7 +222,7 @@ export function conditionToFilterDraft(
       if (column?.type === 'datetime' && typeof condition.value === 'string') {
         return { ...base, textValue: formatDateTimeDisplay(condition.value) };
       }
-      return { ...base, textValue: String(condition.value) };
+      return { ...base, textValue: conditionValueText(column, condition.value) };
     case 'contains':
     case 'not_contains':
       return { ...base, textValue: condition.value };
@@ -216,11 +232,11 @@ export function conditionToFilterDraft(
         minText:
           column?.type === 'datetime' && typeof condition.min === 'string'
             ? formatDateTimeDisplay(condition.min)
-            : String(condition.min),
+            : conditionValueText(column, condition.min),
         maxText:
           column?.type === 'datetime' && typeof condition.max === 'string'
             ? formatDateTimeDisplay(condition.max)
-            : String(condition.max),
+            : conditionValueText(column, condition.max),
       };
     case 'any_of':
     case 'none_of':

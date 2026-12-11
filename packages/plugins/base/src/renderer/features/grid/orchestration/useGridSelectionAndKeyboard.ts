@@ -57,6 +57,11 @@ export interface GridSelectionEditAdapter {
   commitEdit(): Promise<boolean>;
   commitValue(nextValue: JsonValue): Promise<boolean>;
   toggleCheckboxCell(params: { readonly rowIndex: number; readonly column: BaseGridColumn }): Promise<boolean>;
+  clickCellValue(params: {
+    readonly rowIndex: number;
+    readonly column: BaseGridColumn;
+    readonly target: Element;
+  }): Promise<boolean> | null;
   resolveConflictUseMine(): Promise<boolean>;
   resolveConflictUseLatest(): boolean;
   isEditingCell(rowId: string | null, columnId: string): boolean;
@@ -321,6 +326,22 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
         rowIndex: hit.rowIndex,
         column: hit.column,
       });
+      void focusActiveCellDom();
+      return;
+    }
+
+    // 点评分的星这类可直接取值的部件：写值后仍停在这格，不进入编辑态。
+    const clicked =
+      !event.shiftKey && eventTarget
+        ? options.editController.clickCellValue({
+            rowIndex: hit.rowIndex,
+            column: hit.column,
+            target: eventTarget,
+          })
+        : null;
+    if (clicked) {
+      event.preventDefault();
+      void clicked;
       void focusActiveCellDom();
       return;
     }

@@ -27,7 +27,8 @@ import { readLayout, readStoredContent, requireBaseProject } from '../baseDocume
 import { commitLayout, LayoutRevisionConflict } from '../baseDocument/editLayout';
 import { baseColumnTypes } from '../columnTypes';
 import { readColumnChange, rememberChange, undoColumnChange } from './changeHistory';
-import { ColumnFailure, typePreview, stale } from './typePreview';
+import { assertRetypable, ColumnFailure, typePreview, stale } from './typePreview';
+import { BASE_COLUMN_FORMAT_KEYS } from '../../../shared/definitions/columnTypes';
 
 function resolveField(
   db: PluginSqliteDatabasePort,
@@ -152,6 +153,8 @@ function mutate(
     } else if (request.targetTableId || request.anyTarget) {
       throw new ColumnFailure('invalid_definition', '只有关系列可以指定目标表。');
     }
+    if (request.settings && !acceptsColumnFormat(request.type, request.settings))
+      throw new ColumnFailure('invalid_definition', '这些显示设置不适用于此列类型。');
     if (
       request.placement &&
       !readLayout(db, table)
@@ -164,6 +167,8 @@ function mutate(
       name: request.name,
       targetTagId,
       valueType: baseColumnTypes[request.type].storage,
+      // 自动编号的号码由 Core 在新增行的同一写事务里分配；建列时已有的行按创建时间各编一个号。
+      ...(request.type === 'autonumber' && { generated: 'sequence' as const }),
       options: request.options,
       allowSimilar: request.allowSimilar,
     });
@@ -173,6 +178,7 @@ function mutate(
       type: request.type,
       label: field.name,
       tagId,
+      ...(request.settings && { settings: request.settings }),
     };
     if (request.generation) {
       const active = readLayout(db, table);
@@ -199,8 +205,11 @@ function mutate(
     const col = readLayout(db, table).columns.find(c => c.columnId === request.columnId);
     if (!col) throw new ColumnFailure('field_not_available', '这张表中没有这一列。');
     const { settings } = request;
-    if (!['number', 'text'].includes(col.type) || !acceptsColumnFormat(col.type, settings))
-      throw new ColumnFailure('invalid_definition', '数字格式用于数字列，单行或多行用于文字列。');
+    if (!BASE_COLUMN_FORMAT_KEYS[col.type] || !acceptsColumnFormat(col.type, settings))
+      throw new ColumnFailure(
+        'invalid_definition',
+        '这些显示设置不适用于此列：数字格式用于数字列，单行或多行用于文字列，币种用于货币列，评分上限用于评分列，前缀和位数用于自动编号列。'
+      );
     return {
       layout: {
         ...layout,
@@ -254,6 +263,7 @@ function mutate(
       label: name,
       type: original.type,
       selectStyle: original.selectStyle,
+      displayType: original.displayType,
       choiceDisplay: original.choiceDisplay,
       settings: original.settings,
       ...(original.generation && {
@@ -305,7 +315,8 @@ function mutate(
         stale();
       const storage = baseColumnTypes[type].storage;
       if (storage === field.valueType) {
-        if (storage !== 'select' || presentedType(col, field) === type) stale();
+        // 同存储只改本表显示（状态与单选、数字与货币/百分比/评分、文字与电话/邮箱/颜色），值不动。
+        if (presentedType(col, field) === type) stale();
         const preview = typePreview(fields, field, col, type, layout.revision);
         if (
           preview.impactKey !== confirmation.impactKey ||
@@ -324,7 +335,9 @@ function mutate(
       delete next.generation;
       // 正文保留原呈现格式及其关联目标；活动布局始终从当前字段投影目标。
       // 复制表把目标 ID 保存在正文里，清掉它会让撤回后的原始布局缺一项。
-      if (type === 'select' || type === 'status') next.selectStyle = type;
+      // 记下选定的显示类型，跨存储改型后撤回也能回到它；旧的 selectStyle 并入这里。
+      delete next.selectStyle;
+      next.displayType = type;
       break;
     }
   }
@@ -372,7 +385,8 @@ export function applyColumnMutation(
         undo => save({ undo })
       );
     }
-    const { fields, field } = resolveField(db, projectId, layout, request);
+    const { fields, field, col } = resolveField(db, projectId, layout, request);
+    assertRetypable(col, field, request.type);
     const storage = baseColumnTypes[request.type].storage;
     if (storage === field.valueType) return save();
     return fields.withTypeConfirmation(field.id, storage, request.confirmation, confirm =>

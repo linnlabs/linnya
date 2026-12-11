@@ -17,6 +17,7 @@ export type DevColumnChangeEvent =
       readonly type: BaseColumnTypeId;
       readonly options?: readonly BaseColumnOption[];
       readonly targetTableId?: string;
+      readonly settings?: BaseColumnFormat;
       readonly placement?: BaseColumnPlacement;
     }
   | { readonly kind: 'rename'; readonly columnId: string; readonly name: string }
@@ -161,6 +162,7 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
           name: request.name,
           type: request.type,
           ...(assignedOptions ? { options: assignedOptions } : {}),
+          ...(request.settings ? { settings: request.settings } : {}),
           ...(request.targetTableId ? { targetTableId: request.targetTableId } : {}),
           ...(request.placement ? { placement: request.placement } : {}),
         });

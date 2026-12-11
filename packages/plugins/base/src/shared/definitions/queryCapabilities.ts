@@ -40,4 +40,14 @@ export const BASE_COLUMN_QUERY_CAPABILITIES: Readonly<
   image: { comparisons: empty, sortable: false, groupable: false },
   // 周期的早于、晚于和排序均比较下次执行时刻，已到期使用本次查询固定的 asOf。
   recurrence: { comparisons: [...empty, 'lt', 'gt', 'due'], sortable: true, groupable: false },
+  // 货币、百分比、评分只换数字的显示，查询规则同数字；电话、邮箱同文字。
+  currency: ordered,
+  percent: ordered,
+  rating: ordered,
+  phone: text,
+  email: text,
+  // 每行一个号码，按号码分组没有意义。
+  autonumber: { comparisons: ordered.comparisons, sortable: true, groupable: false },
+  // 一格是一套配色：按色值文字排序，筛选只认“包含某个色值”和空值。
+  color: { comparisons: [...empty, 'contains', 'not_contains'], sortable: true, groupable: false },
 };

@@ -21,7 +21,7 @@
 
 ## 关键不变量
 
-1. **同一套显示与编辑器**：所有 13 种列类型均通过 `GridCellEditorRegistry`、`BaseGridCellDisplay`、`BaseGridCellEditor`、`BaseGridChoiceAndDateEditor` 与 `BaseGridStructuredEditor` 呈现和编辑，不另建第二套编辑器。
+1. **同一套显示与编辑器**：所有 20 种列类型均通过 `GridCellEditorRegistry`、`BaseGridCellDisplay`、`BaseGridCellEditor`、`BaseGridChoiceAndDateEditor`、`BaseGridColorEditor` 与 `BaseGridStructuredEditor` 呈现和编辑，不另建第二套编辑器。
 2. **完整列与隐藏列**：标题列固定在顶部，其余可见字段排成属性表：左列字段名（带 12px 类型图标，列宽 104px 与任务事实共用），右列值，单行值高 28px 与原位编辑框一致；多行长文本和有图的图片列改为名在上、值在下占满整宽；隐藏字段默认折叠到底部按钮下（表格视图写“N 个隐藏字段”，看板与画廊写“N 个未显示在卡片上的字段”），按需展开查看与编辑；“被引用”区块紧随字段区末尾。
 3. **外观、快捷键与浮层栈**：容器结构严格绑定 `@linnya/renderer-ui` 的 `DETAIL_PANE_CLASSES`；面板打开期间一直登记在 `useEscapeLayer` 浮层栈里（编辑时也不出栈），之后打开的字段浮层、菜单都压在它上面，`Esc` 先关它们。面板这一层收到 `Esc` 时：正在原位编辑就只取消编辑并把焦点还给该字段；否则只有焦点在面板里（或焦点落在页面空白处、或处于放大查看）才关闭面板，焦点在表格里按 `Esc` 留给表格自己处理。关闭时调用 `restoreFocus`（或回退到打开前的网格单元格）归还焦点；上一条 / 下一条记录支持面板内 `K` / `J` 与文档内 `Alt+ArrowUp` / `Alt+ArrowDown`（编辑或模态浮层打开时不拦截），放大 / 还原支持 `Cmd/Ctrl+Enter`。
 4. **数据源隔离**：只通过 `BaseRowWindowSource`（`locate`、`count`、`readWindow`、`writeCell`、`readBacklinks`、`subscribe`）工作；编辑当前记录期间收到的远端变更推迟到提交或取消后再刷新，守住草稿与版本冲突语义。

@@ -1,7 +1,7 @@
 import { validateRecordCondition } from '@app/schemas/semantic-field-values';
 import {
   BASE_COLUMN_QUERY_CAPABILITIES,
-  type BaseColumnTypeId,
+  BASE_COLUMN_STORAGE,
   type BaseFilter,
 } from '@plugin/base/shared';
 import { describe, expect, it } from 'vitest';
@@ -20,21 +20,6 @@ import {
 } from './gridFilterBuilder';
 import { countFilterConditions, formatRelativeDateSummary } from './gridViewQuery';
 
-const STORAGE_BY_TYPE: Readonly<Record<BaseColumnTypeId, Parameters<typeof validateRecordCondition>[0]['valueType']>> = {
-  text: 'text',
-  url: 'url',
-  number: 'number',
-  date: 'date',
-  datetime: 'datetime',
-  checkbox: 'checkbox',
-  select: 'select',
-  status: 'select',
-  multi_select: 'multi_select',
-  relation: 'object_refs',
-  assignee: 'actor',
-  image: 'asset_refs',
-  recurrence: 'schedule',
-};
 
 const ALL_COLUMNS: readonly BaseGridColumn[] = [
   { id: 'c_text', label: '标题', type: 'text', width: 160 },
@@ -121,7 +106,7 @@ describe('gridFilterBuilder', () => {
         expect(() =>
           validateRecordCondition(
             {
-              valueType: STORAGE_BY_TYPE[col.type],
+              valueType: BASE_COLUMN_STORAGE[col.type],
               options: (col.options ?? []).map(o => ({ id: o.id ?? o.name, name: o.name })),
             },
             compiled.condition

@@ -1,6 +1,9 @@
+import type { JsonValue } from '@app/schemas';
 import type { SemanticRecordCondition } from '@app/schemas/semantic-field-values';
 import {
   BASE_COLUMN_QUERY_CAPABILITIES,
+  isFindableColumn,
+  isNumberStorageColumn,
   type BaseColumnTypeId,
   type BaseFilter,
   type BaseRelativeDateCondition,
@@ -19,6 +22,20 @@ import {
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { formatDateTimeDisplay, formatLocalIsoInstant } from './cellValueParsing';
+import {
+  DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  resolveCellEditorRegistration,
+} from './cellEditorRegistrations';
+
+/** 条件摘要里的数值按格子的显示写（25%、¥1,234.50、HT-0012），和表里看到的一致。 */
+function summaryValueText(column: BaseGridColumn | undefined, value: JsonValue): string {
+  if (column && typeof value === 'number' && isNumberStorageColumn(column.type))
+    return resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, column.type).formatDisplay(
+      value,
+      { column }
+    );
+  return String(value);
+}
 
 export const MAX_VIEW_SORTS = 3;
 
@@ -66,27 +83,6 @@ export function isRollingRelativeDatePeriod(
   return period === 'next_days' || period === 'past_days';
 }
 
-/**
- * 直接从共享 `BASE_COLUMN_QUERY_CAPABILITIES` 投影各列可用比较清单，避免前端另行维护一份能力表。
- */
-export const GRID_COLUMN_COMPARISONS: Readonly<
-  Record<BaseColumnTypeId, readonly GridConditionKind[]>
-> = {
-  text: BASE_COLUMN_QUERY_CAPABILITIES.text.comparisons,
-  url: BASE_COLUMN_QUERY_CAPABILITIES.url.comparisons,
-  number: BASE_COLUMN_QUERY_CAPABILITIES.number.comparisons,
-  date: BASE_COLUMN_QUERY_CAPABILITIES.date.comparisons,
-  datetime: BASE_COLUMN_QUERY_CAPABILITIES.datetime.comparisons,
-  checkbox: BASE_COLUMN_QUERY_CAPABILITIES.checkbox.comparisons,
-  select: BASE_COLUMN_QUERY_CAPABILITIES.select.comparisons,
-  status: BASE_COLUMN_QUERY_CAPABILITIES.status.comparisons,
-  multi_select: BASE_COLUMN_QUERY_CAPABILITIES.multi_select.comparisons,
-  relation: BASE_COLUMN_QUERY_CAPABILITIES.relation.comparisons,
-  assignee: BASE_COLUMN_QUERY_CAPABILITIES.assignee.comparisons,
-  image: BASE_COLUMN_QUERY_CAPABILITIES.image.comparisons,
-  recurrence: BASE_COLUMN_QUERY_CAPABILITIES.recurrence.comparisons,
-};
-
 export function getAvailableComparisonsForColumn(
   typeId: BaseColumnTypeId
 ): readonly GridConditionKind[] {
@@ -103,9 +99,9 @@ export function isColumnSortable(typeId: BaseColumnTypeId): boolean {
   return BASE_COLUMN_QUERY_CAPABILITIES[typeId].sortable;
 }
 
-/** 表内查找仅覆盖文本与网址列（与后端 `source.find` 合同一致）。 */
+/** 表内查找覆盖文字与网址存储的列（含电话、邮箱、颜色），与后端 `source.find` 合同一致。 */
 export function isColumnFindable(typeId: BaseColumnTypeId): boolean {
-  return typeId === 'text' || typeId === 'url';
+  return isFindableColumn(typeId);
 }
 
 export function isConditionGroup(term: GridFilterTerm): term is GridConditionGroup {
@@ -184,7 +180,7 @@ export function formatUnixMsForDisplay(timestampMs: number): string {
 }
 
 function defaultScalarValue(column: BaseGridColumn): string | number {
-  if (column.type === 'number') return 0;
+  if (isNumberStorageColumn(column.type)) return 0;
   if (column.type === 'recurrence') return Date.now();
   if (column.type === 'select' || column.type === 'status') {
     return column.options?.[0]?.id ?? '';
@@ -216,7 +212,7 @@ export function createConditionForOperator(
     case 'lt':
       return { kind, fieldId, value: defaultScalarValue(column) };
     case 'between': {
-      const seed = column.type === 'number' ? 0 : '';
+      const seed = isNumberStorageColumn(column.type) ? 0 : '';
       return { kind: 'between', fieldId, min: seed, max: seed };
     }
     case 'any_of':
@@ -327,11 +323,11 @@ export function formatConditionSummary(
     const minText =
       column?.type === 'datetime' && typeof condition.min === 'string'
         ? formatDateTimeDisplay(condition.min)
-        : String(condition.min);
+        : summaryValueText(column, condition.min);
     const maxText =
       column?.type === 'datetime' && typeof condition.max === 'string'
         ? formatDateTimeDisplay(condition.max)
-        : String(condition.max);
+        : summaryValueText(column, condition.max);
     return `${fieldLabel} ${opLabel} ${minText} ~ ${maxText}`;
   }
   if (condition.kind === 'any_of' || condition.kind === 'none_of') {
@@ -381,5 +377,5 @@ export function formatConditionSummary(
     (column?.type === 'select' || column?.type === 'status') && typeof condition.value === 'string'
       ? column.options?.find(o => o.id === condition.value)?.name
       : undefined;
-  return `${fieldLabel} ${opLabel} ${optionName ?? String(condition.value)}`;
+  return `${fieldLabel} ${opLabel} ${optionName ?? summaryValueText(column, condition.value)}`;
 }

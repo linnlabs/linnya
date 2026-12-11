@@ -477,7 +477,6 @@ export type {
   PreparedEditCommit,
 } from './functions/cellEditors';
 export {
-  GRID_COLUMN_COMPARISONS,
   GRID_RELATIVE_DATE_PERIODS,
   MAX_VIEW_SORTS,
   applyColumnSortToOrder,

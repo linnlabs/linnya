@@ -21,10 +21,11 @@ import type { GridEditCommitReason, GridEditSession } from '../functions/cellEdi
 import type { CreateLinkedRowRequestPayload } from '../functions/gridLinkedRow';
 import BaseGridConflictPanel from './BaseGridConflictPanel.vue';
 import BaseGridChoiceAndDateEditor from './editors/BaseGridChoiceAndDateEditor.vue';
+import BaseGridColorEditor from './editors/BaseGridColorEditor.vue';
 import BaseGridStructuredEditor from './editors/BaseGridStructuredEditor.vue';
 
 /**
- * 单选、多选、状态、日期与结构化列的浮层编辑器表面。网格格子与记录详情的字段共用这一份：
+ * 单选、多选、状态、日期、颜色与结构化列的浮层编辑器表面。网格格子与记录详情的字段共用这一份：
  * 宽度、内边距、展开方向、点外部提交、Esc 只关本层都在这里，两处不各写一套。
  * 锚点由调用方给：网格按格子（滚出视口时换成视口边缘的点），详情按字段。
  * 调用方的 data-* 属性落在浮层表面上。
@@ -155,6 +156,14 @@ defineExpose({ update });
             @commit-value="(val, reason) => emit('commitValue', val, reason)"
             @create-option="emit('createOption', $event)"
             @cancel="emit('cancel')"
+          />
+
+          <BaseGridColorEditor
+            v-else-if="session.columnType === 'color'"
+            :session="session"
+            :translate="translate"
+            @update:draft-value="emit('update:draftValue', $event)"
+            @commit-value="(val, reason) => emit('commitValue', val, reason)"
           />
 
           <BaseGridStructuredEditor

@@ -2,6 +2,7 @@ import type { JsonValue } from '@app/schemas';
 import {
   BASE_COLUMN_TYPE_IDS,
   type BaseChoiceDisplay,
+  type BaseColumnFormat,
   type BaseColumnOption,
   type BaseColumnTypeId,
   type BaseSort,
@@ -131,6 +132,13 @@ export const COLUMN_TYPE_LABEL_KEYS: Readonly<Record<BaseColumnTypeId, GridMessa
   image: 'base.grid.columnType.image',
   assignee: 'base.grid.columnType.assignee',
   recurrence: 'base.grid.columnType.recurrence',
+  currency: 'base.grid.columnType.currency',
+  percent: 'base.grid.columnType.percent',
+  phone: 'base.grid.columnType.phone',
+  email: 'base.grid.columnType.email',
+  rating: 'base.grid.columnType.rating',
+  autonumber: 'base.grid.columnType.autonumber',
+  color: 'base.grid.columnType.color',
 };
 
 export const OPTION_CATEGORY_LABEL_KEYS: Readonly<Record<GridOptionCategory, GridMessageKey>> = {
@@ -171,6 +179,47 @@ export function isChoiceDisplayColumnType(type: BaseColumnTypeId): type is 'sele
 
 export function isFormatEditableColumnType(type: BaseColumnTypeId): type is 'number' | 'text' {
   return type === 'number' || type === 'text';
+}
+
+/** 带专属显示设置（币种、小数位、评分上限、编号前缀与位数）的列类型，设置面板按类型渲染。 */
+export type DisplaySettingsColumnType = 'currency' | 'percent' | 'rating' | 'autonumber';
+export function isDisplaySettingsColumnType(
+  type: BaseColumnTypeId
+): type is DisplaySettingsColumnType {
+  return type === 'currency' || type === 'percent' || type === 'rating' || type === 'autonumber';
+}
+
+/**
+ * 本类型认的显示设置，键按固定次序排列，可直接比较是否改动。
+ * 只取本类型的键：改型前留下的其他类型设置（例如数字列的千分位）不算本列当前的设置。
+ * 不补默认值，没设过的键保持缺省，免得打开再保存就被当成一次改动。
+ */
+export function displaySettingsOf(
+  type: DisplaySettingsColumnType,
+  settings: BaseColumnFormat = {}
+): BaseColumnFormat {
+  const decimals = settings.decimalPlaces !== undefined ? { decimalPlaces: settings.decimalPlaces } : {};
+  switch (type) {
+    case 'currency':
+      return { ...(settings.currency ? { currency: settings.currency } : {}), ...decimals };
+    case 'percent':
+      return decimals;
+    case 'rating':
+      return settings.ratingMax !== undefined ? { ratingMax: settings.ratingMax } : {};
+    case 'autonumber':
+      return {
+        ...(settings.prefix ? { prefix: settings.prefix } : {}),
+        ...(settings.digits !== undefined ? { digits: settings.digits } : {}),
+      };
+  }
+}
+
+export function sameDisplaySettings(
+  type: DisplaySettingsColumnType,
+  a: BaseColumnFormat | undefined,
+  b: BaseColumnFormat | undefined
+): boolean {
+  return JSON.stringify(displaySettingsOf(type, a)) === JSON.stringify(displaySettingsOf(type, b));
 }
 
 /**
@@ -296,9 +345,13 @@ export function findRemovedExistingOptions(
 }
 
 export function listColumnTypeSelectOptions(
+  currentType: BaseColumnTypeId,
   translate: GridTranslateFn = defaultGridMessageTranslate
 ): readonly { readonly value: BaseColumnTypeId; readonly text: string }[] {
-  return BASE_COLUMN_TYPE_IDS.map(type => ({
+  // 自动编号的号码只能在建列时由系统分配，不能从别的类型改过来；只有它本身是自动编号时才列出（且不能改走）。
+  return BASE_COLUMN_TYPE_IDS.filter(
+    type => type !== 'autonumber' || type === currentType
+  ).map(type => ({
     value: type,
     text: formatGridMessage(translate, COLUMN_TYPE_LABEL_KEYS[type]),
   }));

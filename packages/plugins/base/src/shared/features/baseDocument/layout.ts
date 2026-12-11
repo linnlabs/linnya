@@ -51,7 +51,10 @@ const columnSchema = z
     tagId: id.optional(),
     targetTagId: id.optional(),
     choiceDisplay: z.enum(BASE_CHOICE_DISPLAYS).optional(),
+    // 旧键：只有状态与单选共用存储时记的显示方式。新写入一律用 displayType，读取两者都认。
     selectStyle: z.enum(['status', 'select']).optional(),
+    // 本表最近选定的显示类型，跨存储改型保留，撤回改型时据此回到原来的显示（例如货币）。
+    displayType: z.enum(BASE_COLUMN_TYPE_IDS).optional(),
     options: z.array(fieldOption).optional(),
     type: z.enum(BASE_COLUMN_TYPE_IDS),
     label: name.optional(),

@@ -28,12 +28,15 @@ import {
   createNextOptionDraft,
   createOptionDraftsFromColumn,
   findOptionByName,
+  displaySettingsOf,
   isChoiceDisplayColumnType,
+  isDisplaySettingsColumnType,
   isFormatEditableColumnType,
   isOptionEditableColumnType,
   normalizeEditableColumnOptions,
   pickNextOptionColor,
   resolveColumnChoiceDisplay,
+  sameDisplaySettings,
   type EditableColumnOptionDraft,
   type GridColumnMenuActionId,
   type GridColumnMenuQueryActionId,
@@ -66,6 +69,8 @@ export interface GridActiveColumnDialog {
   readonly useGrouping: boolean;
   readonly prefix: string;
   readonly suffix: string;
+  /** 货币、百分比、评分、自动编号的显示设置草稿；其他类型不用。 */
+  readonly typeSettings: BaseColumnFormat;
   readonly busy: boolean;
   readonly error: string | null;
 }
@@ -183,6 +188,9 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
 
   function extractColumnFormatSnapshot(column: BaseGridColumn): BaseColumnFormat {
     const currentSettings = column.settings ?? {};
+    if (isDisplaySettingsColumnType(column.type)) {
+      return displaySettingsOf(column.type, currentSettings);
+    }
     if (column.type === 'text') {
       return { multiline: (currentSettings.multiline ?? column.multiline) === true };
     }
@@ -312,6 +320,9 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       useGrouping: settings?.useGrouping === true,
       prefix: settings?.prefix ?? '',
       suffix: settings?.suffix ?? '',
+      typeSettings: isDisplaySettingsColumnType(column.type)
+        ? displaySettingsOf(column.type, settings)
+        : {},
       busy: false,
       error: null,
     };
@@ -326,6 +337,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       readonly useGrouping: boolean;
       readonly prefix: string;
       readonly suffix: string;
+      readonly typeSettings: BaseColumnFormat;
     }>
   ): void {
     const dialog = activeDialog.value;
@@ -734,6 +746,12 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
           ...(dialog.prefix.length > 0 ? { prefix: dialog.prefix } : {}),
           ...(dialog.suffix.length > 0 ? { suffix: dialog.suffix } : {}),
         };
+      }
+    }
+
+    if (!typeChanged && isDisplaySettingsColumnType(col.type)) {
+      if (!sameDisplaySettings(col.type, dialog.typeSettings, col.settings)) {
+        nextFormat = displaySettingsOf(col.type, dialog.typeSettings);
       }
     }
 

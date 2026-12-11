@@ -5,6 +5,16 @@ import type { BaseGridColumn } from '../definitions/gridTypes';
 export const BATCH_SET_COLUMN_CHUNK_SIZE = 500;
 export const BATCH_SET_COLUMN_MAX_ROWS = 5000;
 
+/** 批量编辑时用一个文本框、按格子登记项解析草稿的列类型。 */
+export const REGISTRATION_DRAFT_COLUMN_TYPES: readonly BaseColumnTypeId[] = [
+  'currency',
+  'percent',
+  'phone',
+  'email',
+  'rating',
+  'color',
+];
+
 export const BATCH_SET_SUPPORTED_COLUMN_TYPES: ReadonlySet<BaseColumnTypeId> = new Set<BaseColumnTypeId>([
   'text',
   'number',
@@ -14,6 +24,8 @@ export const BATCH_SET_SUPPORTED_COLUMN_TYPES: ReadonlySet<BaseColumnTypeId> = n
   'status',
   'multi_select',
   'assignee',
+  // 以下列在批量编辑里写一段文字，按格子同一套规则解析（百分比 25 即 25%）。
+  ...REGISTRATION_DRAFT_COLUMN_TYPES,
 ]);
 
 export function isBatchEditableColumn(

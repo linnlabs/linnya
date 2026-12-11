@@ -15,6 +15,7 @@ import { computed, shallowRef, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
+  resolveGridText,
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
@@ -29,8 +30,13 @@ import {
 } from '../functions/cellValueParsing';
 import {
   BATCH_SET_COLUMN_CHUNK_SIZE,
+  REGISTRATION_DRAFT_COLUMN_TYPES,
   listBatchEditableColumns,
 } from '../functions/gridBatchSetValues';
+import {
+  DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  resolveCellEditorRegistration,
+} from '../functions/cellEditorRegistrations';
 
 const props = withDefaults(
   defineProps<{
@@ -61,6 +67,7 @@ const editableColumns = computed(() => listBatchEditableColumns(props.columns));
 const selectedColumnId = shallowRef<string>(editableColumns.value[0]?.id ?? '');
 const clearValue = shallowRef(false);
 const textDraft = shallowRef('');
+const registrationDraft = shallowRef('');
 const numberDraft = shallowRef('');
 const dateDraft = shallowRef<Date | null>(null);
 const checkboxDraft = shallowRef(true);
@@ -213,8 +220,18 @@ function handleSubmit(): void {
       resolvedValue = hit ? (hit.actor as unknown as JsonValue) : null;
       break;
     }
-    default:
-      return;
+    default: {
+      if (!REGISTRATION_DRAFT_COLUMN_TYPES.includes(col.type)) return;
+      const parsed = resolveCellEditorRegistration(
+        DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+        col.type
+      ).parseDraft(registrationDraft.value, { column: col, translate: props.translate });
+      if (!parsed.ok) {
+        localError.value = resolveGridText(props.translate, parsed.message);
+        return;
+      }
+      resolvedValue = parsed.value;
+    }
   }
 
   emit('submit', { columnId: col.id, value: resolvedValue });
@@ -382,6 +399,20 @@ function handleSubmit(): void {
             use-portal-to-body
             data-batch-edit-input="assignee"
             @update:model-value="val => (assigneeDraftKey = String(val))"
+          />
+
+          <CustomTextInput
+            v-else-if="REGISTRATION_DRAFT_COLUMN_TYPES.includes(activeColumn.type)"
+            control-class="base-table-text-control"
+            :model-value="registrationDraft"
+            :disabled="submitting"
+            :data-batch-edit-input="activeColumn.type"
+            @update:model-value="
+              val => {
+                registrationDraft = val;
+                localError = null;
+              }
+            "
           />
         </template>
       </div>

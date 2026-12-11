@@ -1,4 +1,9 @@
-import type { BaseColumnStatistics, BaseStatistic } from '@plugin/base/shared';
+import {
+  isNumberStorageColumn,
+  type BaseColumnStatistics,
+  type BaseStatistic,
+} from '@plugin/base/shared';
+import { formatCurrency, formatPercent } from '../../../../shared/features/displayColumns/displayValues';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -34,7 +39,7 @@ const STATISTIC_LABEL_KEYS: Readonly<Record<GridStatisticChoice, GridMessageKey>
 export function getAvailableStatisticsForColumn(
   column: Pick<BaseGridColumn, 'type'>
 ): readonly GridStatisticChoice[] {
-  return column.type === 'number' ? NUMBER_STATISTIC_CHOICES : GENERAL_STATISTIC_CHOICES;
+  return isNumberStorageColumn(column.type) ? NUMBER_STATISTIC_CHOICES : GENERAL_STATISTIC_CHOICES;
 }
 
 export function isStatisticAllowedForColumn(
@@ -42,7 +47,7 @@ export function isStatisticAllowedForColumn(
   stat: BaseStatistic
 ): boolean {
   if (stat === 'filled' || stat === 'unfilled') return true;
-  return column.type === 'number';
+  return isNumberStorageColumn(column.type);
 }
 
 export function getStatisticLabel(
@@ -55,6 +60,24 @@ export function getStatisticLabel(
 export interface FormattedStatisticCell {
   readonly label: string;
   readonly valueText: string;
+}
+
+/**
+ * 合计和均值沿用列的显示：货币带币种、百分比带 %。
+ * 评分和自动编号的均值不是一个评分或号码，按普通数字显示，不套星形或前缀。
+ */
+function statisticNumberText(
+  value: number,
+  column: Pick<BaseGridColumn, 'type' | 'settings' | 'decimalPlaces'>,
+  options?: { readonly average?: boolean }
+): string {
+  if (column.type === 'currency') return formatCurrency(value, column.settings);
+  if (column.type === 'percent') return formatPercent(value, column.settings);
+  return formatNumberWithColumnFormat(
+    value,
+    column.type === 'number' ? column : undefined,
+    options?.average ? { fallbackMaxFractionDigits: 2 } : undefined
+  );
 }
 
 export function formatStatisticCellDisplay(input: {
@@ -78,7 +101,7 @@ export function formatStatisticCellDisplay(input: {
       if (!numeric) return { label, valueText: '—' };
       return {
         label,
-        valueText: formatNumberWithColumnFormat(numeric.sum, input.column),
+        valueText: statisticNumberText(numeric.sum, input.column),
       };
     }
     case 'average': {
@@ -86,9 +109,7 @@ export function formatStatisticCellDisplay(input: {
       if (!numeric || numeric.average === null) return { label, valueText: '—' };
       return {
         label,
-        valueText: formatNumberWithColumnFormat(numeric.average, input.column, {
-          fallbackMaxFractionDigits: 2,
-        }),
+        valueText: statisticNumberText(numeric.average, input.column, { average: true }),
       };
     }
     case 'min': {
@@ -96,7 +117,7 @@ export function formatStatisticCellDisplay(input: {
       if (!numeric || numeric.min === null) return { label, valueText: '—' };
       return {
         label,
-        valueText: formatNumberWithColumnFormat(numeric.min, input.column),
+        valueText: statisticNumberText(numeric.min, input.column),
       };
     }
     case 'max': {
@@ -104,7 +125,7 @@ export function formatStatisticCellDisplay(input: {
       if (!numeric || numeric.max === null) return { label, valueText: '—' };
       return {
         label,
-        valueText: formatNumberWithColumnFormat(numeric.max, input.column),
+        valueText: statisticNumberText(numeric.max, input.column),
       };
     }
   }

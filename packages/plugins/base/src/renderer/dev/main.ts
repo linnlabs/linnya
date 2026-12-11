@@ -135,6 +135,7 @@ const fixture = createDevGridFixture({
         type: change.type,
         width: BASE_GRID_DEFAULT_COLUMN_WIDTH,
         ...(change.options ? { options: change.options } : {}),
+        ...(change.settings ? { settings: change.settings } : {}),
         ...(change.targetTableId ? { targetTableId: change.targetTableId } : {}),
       };
       const insertAt = (list: readonly BaseGridColumn[]) => {
@@ -597,6 +598,7 @@ const DevGridApp = defineComponent({
           name: payload.name,
           type: payload.type,
           ...(payload.options ? { options: payload.options } : {}),
+          ...(payload.settings ? { settings: payload.settings } : {}),
           ...(payload.targetTableId ? { targetTableId: payload.targetTableId } : {}),
           ...(placement ? { placement } : {}),
           ...(payload.allowSimilar ? { allowSimilar: true } : {}),

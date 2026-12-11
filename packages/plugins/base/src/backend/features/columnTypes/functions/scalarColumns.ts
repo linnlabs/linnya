@@ -23,7 +23,6 @@ const optionNames = (column: BaseColumnContext) => {
     : '（此列还没有选项）';
 };
 const choiceRule = {
-  storage: 'select',
   schema: z.string(),
   expected: column => `一个现有选项的名称或 ID：${optionNames(column)}`,
   input: optionId,
@@ -40,7 +39,6 @@ export const instantSchema = z.string().refine(text => semanticInstantMillis(tex
 
 export const scalarColumns = {
   text: defineColumnType('text', {
-    storage: 'text',
     schema: z.string().max(10_000),
     expected: '不超过 10000 字符的文字',
 
@@ -49,7 +47,6 @@ export const scalarColumns = {
     sort: foldText,
   }),
   number: defineColumnType('number', {
-    storage: 'number',
     schema: z.number(),
     expected: '有限数字',
 
@@ -57,7 +54,6 @@ export const scalarColumns = {
     sort: value => value,
   }),
   date: defineColumnType('date', {
-    storage: 'date',
     schema: daySchema,
     expected: 'YYYY-MM-DD 日历日',
 
@@ -65,7 +61,6 @@ export const scalarColumns = {
     sort: String,
   }),
   datetime: defineColumnType('datetime', {
-    storage: 'datetime',
     schema: instantSchema,
     expected: '带时区、最多精确到毫秒的 ISO 时刻',
 
@@ -73,7 +68,6 @@ export const scalarColumns = {
     sort: semanticInstantMillis,
   }),
   checkbox: defineColumnType('checkbox', {
-    storage: 'checkbox',
     schema: z.boolean(),
     expected: '布尔值',
 
@@ -81,7 +75,6 @@ export const scalarColumns = {
     sort: Number,
   }),
   url: defineColumnType('url', {
-    storage: 'url',
     schema: z.string().refine(text => text === '' || URL.canParse(text)),
     expected: '带协议的完整网址',
 
@@ -92,7 +85,6 @@ export const scalarColumns = {
   select: defineColumnType('select', choiceRule),
   status: defineColumnType('status', choiceRule),
   multi_select: defineColumnType('multi_select', {
-    storage: 'multi_select',
     schema: z.array(z.string()),
     expected: column => `不重复的现有选项名称或 ID 列表：${optionNames(column)}`,
     input: (input, column) =>

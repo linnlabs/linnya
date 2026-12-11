@@ -77,7 +77,6 @@ function recurrenceText({ schedule, nextAt }: z.infer<typeof recurrence>): strin
 
 export const structuredColumns = {
   relation: defineColumnType('relation', {
-    storage: 'object_refs',
     schema: relation,
     expected: '各不重复的关联记录或文档',
 
@@ -89,7 +88,6 @@ export const structuredColumns = {
     sort: null,
   }),
   image: defineColumnType('image', {
-    storage: 'asset_refs',
     schema: assets,
     expected: '各不重复的图片，封面须从这些图片中选择',
 
@@ -99,7 +97,6 @@ export const structuredColumns = {
     sort: null,
   }),
   assignee: defineColumnType('assignee', {
-    storage: 'actor',
     schema: actor,
     expected: '用户、Agent 或外部执行者',
 
@@ -112,7 +109,6 @@ export const structuredColumns = {
     sort: ({ actor }) => (actor.kind === 'external' ? 'external' : `${actor.kind}:${actor.id}`),
   }),
   recurrence: defineColumnType('recurrence', {
-    storage: 'schedule',
     schema: recurrence,
     expected: '有效的时间表及下次时刻',
 

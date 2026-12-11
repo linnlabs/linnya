@@ -31,10 +31,10 @@ read structure TABLE
 read view TABLE VIEW
 read rows TABLE [--view VIEW] [--group-key JSON] [--start 0 | --cursor TOKEN] [--limit 50]
 read statistics TABLE [--view VIEW]
-返回筛选后的 count 和各字段 filled、unfilled；数字列的 numeric 含 sum、average、min、max。view-update 的 statistics 对象按字段 ID 指定一个指标，传空对象清除。
+返回筛选后的 count 和各字段 filled、unfilled；数字、货币、百分比、评分列的 numeric 含 sum、average、min、max（百分比按存储的小数计）。view-update 的 statistics 对象按字段 ID 指定一个指标，传空对象清除。
 read groups TABLE [--view VIEW]
 read find TABLE 搜索文字 [--view VIEW] [--field FIELD ...] [--group-key JSON] [--start 0] [--limit 50]
-read view 返回视图配置、失效引用和表 revision。日期/时刻的 group.dateUnit 可设 day、week、month；组键分别为本地 YYYY-MM-DD、ISO 周 YYYY-Www（周一起算）、YYYY-MM，空值用 null。groups 返回当前分组列的 groups 与 version；多选行可以属于多个组。--group-key 传返回的原始 JSON 键，例如 '"open"'、42 或 null。find 默认在可见文本和网址列中查子串，重复 --field 可指定查找列；indices 为当前视图或组内从零起的行号。用最后命中序号加一作为下一页的 --start，少于 limit 个即末页。比较 version，水位变化时从头查。
+read view 返回视图配置、失效引用和表 revision。日期/时刻的 group.dateUnit 可设 day、week、month；组键分别为本地 YYYY-MM-DD、ISO 周 YYYY-Www（周一起算）、YYYY-MM，空值用 null。groups 返回当前分组列的 groups 与 version；多选行可以属于多个组。--group-key 传返回的原始 JSON 键，例如 '"open"'、42 或 null。find 默认在可见的文本、网址、电话、邮箱、颜色列中查子串，重复 --field 可指定查找列；indices 为当前视图或组内从零起的行号。用最后命中序号加一作为下一页的 --start，少于 limit 个即末页。比较 version，水位变化时从头查。
 read row TABLE ROW
 read backlinks TABLE [ROW]  省略 ROW 查引用表文档的来源。fieldLabel 为来源列名，source 给出可打开的项目、表和行。
 backlinks 返回引用目标行的来源记录 ID 和 fieldId，省略 ROW 查询表文档。read rows 与 read row 的原值见 cells（按字段 ID），columnLabels 给出各字段 ID 的列名；选项、关系、执行者等与原值不同的显示文字见 presentation。
@@ -49,14 +49,14 @@ structure column-add TABLE 布局revision --file conversation:/column.json [--al
 structure column-duplicate TABLE FIELD 布局revision VIEW [--tag 标签ID] [--allow-similar]
 复制字段定义、格式、生成设置与所有活动行的值，返回可整体撤回的 changeId。目标视图在来源列右侧插入，其他视图末尾追加；不会触发生成。
 structure column-format TABLE FIELD 布局revision --file conversation:/format.json
-完整替换列的显示设置，传 {} 恢复默认。数字可设 decimalPlaces（0–20）、useGrouping、prefix、suffix；文字可设 multiline。数据及 CSV 原值保留。
+完整替换列的显示设置，传 {} 恢复默认。数字可设 decimalPlaces（0–20）、useGrouping、prefix、suffix；文字可设 multiline；货币可设 currency（CNY/USD/EUR/GBP/JPY/HKD，默认 CNY）与 decimalPlaces（默认 2）；百分比可设 decimalPlaces；评分可设 ratingMax（3–10，默认 5）；自动编号可设 prefix 与 digits（补零位数 1–10）。数据及 CSV 原值保留。
 structure column-display TABLE FIELD 布局revision symbol_text|tag  设置本表单选或状态列的图形加文字或标签外观，read structure 读取 choiceDisplay。
 structure column-rename TABLE FIELD 布局revision 新名 [--tag 标签ID] [--allow-similar]
 structure column-delete TABLE FIELD 布局revision [--tag 标签ID]
 structure column-options TABLE FIELD 布局revision --file conversation:/options.json [--tag 标签ID]
 structure column-confirm TABLE FIELD 布局revision 目标列类型 --file conversation:/preview.json [--tag 标签ID]
 structure column-undo TABLE 布局revision changeId
-column.json 示例：{"viewId":"quotes","type":"status","name":"阶段","options":[{"name":"待办","category":"todo","color":"blue"}]}。select、multi_select 和 status 新建时至少提供一个选项。表有专属标签时直接建列，旧表已有唯一字段标签时自动沿用。归属未定的旧表在规格中写 tagId，可用 read column-tags 查询。关系列规格写 targetTableId（本项目目标表节点 ID），或写 anyTarget:true 建不限目标的关系列，同一格可同时关联项目文档和任意表的记录（适合任务的依据：章纲文档加人物卡记录）。省略 viewId 用首视图。placement 可写 {"anchorColumnId":"字段ID","side":"left"} 或 right；其余视图在末尾追加。创建与改名遇到相似名称时返回 similar_name，说明末尾列出相近的已有列名；确认不是同一列后可用 allowSimilar:true 或 --allow-similar。旧绑定首次管理时用 --tag 指定所属标签。列类型：${BASE_COLUMN_TYPE_IDS.join('/')}。
+column.json 示例：{"viewId":"quotes","type":"status","name":"阶段","options":[{"name":"待办","category":"todo","color":"blue"}]}。select、multi_select 和 status 新建时至少提供一个选项。表有专属标签时直接建列，旧表已有唯一字段标签时自动沿用。归属未定的旧表在规格中写 tagId，可用 read column-tags 查询。关系列规格写 targetTableId（本项目目标表节点 ID），或写 anyTarget:true 建不限目标的关系列，同一格可同时关联项目文档和任意表的记录（适合任务的依据：章纲文档加人物卡记录）。省略 viewId 用首视图。货币、百分比、评分、自动编号可在规格里带 settings，写法同 column-format；自动编号建列时已有行按创建时间编号，例如 {"type":"autonumber","name":"合同号","settings":{"prefix":"HT-","digits":4}}，它不能改成别的类型，别的列也不能改成自动编号。placement 可写 {"anchorColumnId":"字段ID","side":"left"} 或 right；其余视图在末尾追加。创建与改名遇到相似名称时返回 similar_name，说明末尾列出相近的已有列名；确认不是同一列后可用 allowSimilar:true 或 --allow-similar。旧绑定首次管理时用 --tag 指定所属标签。列类型：${BASE_COLUMN_TYPE_IDS.join('/')}。
 read structure 的 columns[].label 是显示名，columnId 用于读写。不同普通表可以各建“状态”和“标签”。同一专属标签内已有同名字段时返回 name_conflict，读取本表结构后复用或另取列名。allowSimilar 仅允许近似名称。普通标签和旧全局字段仍按工作区名称判重。
 options.json 是完整的有序选项数组。保留选项必须带原 id（从 read structure 的 columns[].options 读取）；新项省略 id，移除一项也会清掉共享对象中相应的选择。类别 ${SEMANTIC_OPTION_CATEGORIES.join('/')}；颜色 ${SEMANTIC_OPTION_COLORS.join('/')}。已有选项省略类别或颜色表示保留，null 表示清除。
 整列影响覆盖整个工作区。先 read column-preview，看 result.affected、cleared 和当前项目的 samples；确认后将原 result 对象保存到 preview.json，再用 result.expectedLayoutRevision、相同 FIELD 和目标类型运行 column-confirm。遇到 preview_stale 必须重新预览并确认新影响。改名、删除、选项修改、改型返回 changeId，可在原表传当前布局 revision 撤回；建列返回 columnId，新建无撤回批次。删除使各视图的对应条件失效，read rows 的 invalidReferences 说明被跳过的筛选、排序及分组。
@@ -70,7 +70,7 @@ view.json 示例：{"id":"quotes","name":"报价","type":"grid","visibleColumns"
 三种视图分别保存 filter、order 和 findText。表格工具条可设置行高和分组；看板用 group 指定分列字段，画廊用 group 组织卡片。三个视图分别保存 collapsedGroupKeys；更换分组字段或日期粒度会清空旧折叠键。
 patch.json 只写修改项，例如 {"name":"待复核","rowHeight":56}。列宽最小 64，行高 36/56/88/128（低、中、高、超高）。frozenColumnCount 是固定在左侧的可见列数，传正整数，默认 1，最多固定当前可见列。布局类型 grid/kanban/gallery。画廊 coverColumnId 传图片列 ID，建视图时省略自动取首个图片列，传 null 关闭封面。卡片字段使用本视图的 visibleColumns；新建时省略它会选标题和最多三个正文字段，显式传入可选更多。group 可写 {"columnId":"stage"}，支持标量或多选的原值键。隐藏列从 visibleColumns 移除。手动排序用 {"hasSort":false,"sorts":[]}。sorts 最多三个不同标量列，方向 asc/desc，空值始终最后。filter 的 kind 为 all 或 any，terms 可有一层子组，例如 {"kind":"any","terms":[{"fieldId":"price","kind":"between","min":20,"max":80}]}。
 日期与时刻列可在根或一层子组的 relativeDates 里保存相对条件，例如 {"kind":"all","terms":[],"relativeDates":[{"fieldId":"deadline","period":"next_days","days":7}]}。period 可选 today、this_week、this_month、overdue、next_days、past_days；后两种必须传正整数 days。以查询开始的本地时刻为准，周一起算，翻页沿用首窗时刻。日期滚动范围含今天共 N 天；时刻滚动范围从当前时刻向前或向后 N 个日历日。
-所有列支持 empty/not_empty。文本、网址支持 equals/not_equals/contains/not_contains；数字、日期、时刻支持 equals/not_equals/gt/lt/between。以上单值条件使用 value。勾选用 checked（false 含空）或 equals（false 不含空）。单选、状态支持 equals；这两类和多选均支持 any_of/none_of 并传 optionIds 数组。关系用 references 并传 target:{kind,id}；执行者用 actor_is 并传 actor:{kind,id}，external 仅传 kind。图片只支持空值判断。周期支持 gt/lt（value 为下次时刻的 Unix 毫秒）与 due（asOf 为 Unix 毫秒；保存的视图在查询开始时取当前时刻）。周期可排序，空时刻排最后。关系可分组，--group-key 原样传回组键；目标不可用时键为 {"kind":"unavailable"}。多选不能排序，执行者与附件不能排序或分组。
+所有列支持 empty/not_empty。文本、网址、电话、邮箱支持 equals/not_equals/contains/not_contains，颜色支持 contains/not_contains；数字、货币、百分比（按小数，0.25 即 25%）、评分、自动编号（按号码）、日期、时刻支持 equals/not_equals/gt/lt/between。以上单值条件使用 value。勾选用 checked（false 含空）或 equals（false 不含空）。单选、状态支持 equals；这两类和多选均支持 any_of/none_of 并传 optionIds 数组。关系用 references 并传 target:{kind,id}；执行者用 actor_is 并传 actor:{kind,id}，external 仅传 kind。图片只支持空值判断。周期支持 gt/lt（value 为下次时刻的 Unix 毫秒）与 due（asOf 为 Unix 毫秒；保存的视图在查询开始时取当前时刻）。周期可排序，空时刻排最后。关系可分组，--group-key 原样传回组键；目标不可用时键为 {"kind":"unavailable"}。多选不能排序，执行者与附件不能排序或分组。
 
 read generation-stale TABLE FIELD [--view VIEW] [--offset 0] [--limit 100]
 AI 列配置在 read structure 的 columns[].generation。用 read row 读取结果和 sources；read generation-stale 每页扫描 1–500 行，使用 nextOffset 续查，返回 inputsChanged 和 settingsChanged。命令行可准备输入列，生成结果列只读。开始或重试生成必须由人在表格界面确认，命令行会收到 user_interface_required。
@@ -87,7 +87,7 @@ write restore TABLE ROW 行version
 delete 将行移入回收站；恢复时用 read row 返回的当前版本。要一起恢复多行，用 write batch --mode atomic 传 1–500 个 {"op":"restore","rowId":"行ID","revision":回收后的版本}。任一行版本过期时整批不写。命令行写入不进入界面撤销栈。
 write move TABLE ROW 行version 新位置键
 write batch TABLE --file conversation:/rows.json [--mode auto|atomic|chunked]
-cells.json 示例：{"供应商":"甲","报价":12.5,"阶段":"待审"}。键用字段 ID 或本表列名，列名重名时须用 ID。数字与布尔值使用 JSON 原类型，文本使用双引号，null 清格。单选和状态用选项名或 ID，多选用名称或 ID 列表；名称找不到时回执列出现有选项。日期用 YYYY-MM-DD，时刻带时区。
+cells.json 示例：{"供应商":"甲","报价":12.5,"阶段":"待审"}。键用字段 ID 或本表列名，列名重名时须用 ID。数字与布尔值使用 JSON 原类型，文本使用双引号，null 清格。单选和状态用选项名或 ID，多选用名称或 ID 列表；名称找不到时回执列出现有选项。日期用 YYYY-MM-DD，时刻带时区。货币写数字，也认 "¥1,234.50"；百分比写小数 0.25 或带百分号的 "25%"；评分写 0 到上限的整数，也认 "4/5"；电话写文字；邮箱须有 @ 和带点的域名；颜色写 "#1F6FEB"、"#abc" 或 "rgb(31,111,235)"，几种颜色用逗号分开或写成数组，不收带透明度的写法。自动编号由系统在新增行时分配，写入和清空都会被拒绝。read rows 的 presentation 给出 "1234.50 CNY"、"25%"、"4/5"、"HT-0012" 这类显示文字。
 关系列用 {"kind":"relation","targets":[{"kind":"document","id":"目标ID"}]}（亦可引用 record）；图片用 {"kind":"assets","assetIds":["图片ID"],"selectedAssetId":null}；执行者用 {"kind":"actor","actor":{"kind":"external"}} 或带 id 的 user/agent；周期用 {"kind":"schedule","schedule":{"kind":"daily","time":"09:00"},"nextAt":null}，亦支持 weekdays、weekly（weekdays 为升序 1–7）、monthly（day 为 1–28 或 last），不重复时 schedule 为 null。亦支持 once、hourly、cron 时间表；有效性与最短间隔由宿主检验。宿主计算 nextAt，读回的是保存后的时刻。附件须是本项目已登记的资产，agent ID 须已注册。
 普通表可自由改状态。要同时登记状态和领取者，把两个字段放在同一个 op:set 的 cells 中，共用一个行版本；同版本的另一笔写入会返回 revision_conflict。绑定状态角色的任务表需用 task 命令。
 rows.json 是操作数组，例如 [{"op":"add","cells":{"price":12}},{"op":"add","cells":{"price":8}}]。已有行可写 {"op":"set","rowId":"行ID","revision":1,"cells":{"price":10}}、{"op":"delete","rowId":"行ID","revision":1} 或 {"op":"move","rowId":"行ID","revision":1,"positionKey":"0000000005"}。新增默认追加，也可指定 positionKey。位置键为非空字符串，按字节顺序排列，同键按行 ID 排。

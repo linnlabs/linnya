@@ -4,9 +4,20 @@ import {
   SEMANTIC_OPTION_CATEGORIES,
   SEMANTIC_OPTION_COLORS,
 } from '@app/schemas/semantic-field-values';
-import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
-import { BASE_CHOICE_DISPLAYS, BASE_COLUMN_ROLES } from '../../definitions/columnOperations';
+import {
+  BASE_COLUMN_FORMAT_KEYS,
+  BASE_COLUMN_TYPE_IDS,
+  type BaseColumnTypeId,
+} from '../../definitions/columnTypes';
+import {
+  BASE_AUTONUMBER_MAX_DIGITS,
+  BASE_CHOICE_DISPLAYS,
+  BASE_COLUMN_ROLES,
+  BASE_CURRENCY_CODES,
+  BASE_RATING_MAX_RANGE,
+} from '../../definitions/columnOperations';
 import type {
+  BaseColumnFormat,
   BaseColumnMutation,
   BaseColumnPreview,
   BaseColumnTypeTarget,
@@ -38,14 +49,16 @@ export const columnFormat = z.strictObject({
   multiline: z.boolean().optional(),
   decimalPlaces: z.int().min(0).max(20).optional(),
   useGrouping: z.boolean().optional(),
-  prefix: z.string().optional(),
+  prefix: z.string().max(40).optional(),
   suffix: z.string().optional(),
-});
-// 格式跟随本表的呈现类型，外部改型时会按新的类型重新投影。
-export function acceptsColumnFormat(type: string, settings: z.infer<typeof columnFormat>) {
-  return Object.keys(settings).every(key =>
-    key === 'multiline' ? type === 'text' : type === 'number'
-  );
+  currency: z.enum(BASE_CURRENCY_CODES).optional(),
+  ratingMax: z.int().min(BASE_RATING_MAX_RANGE.min).max(BASE_RATING_MAX_RANGE.max).optional(),
+  digits: z.int().min(1).max(BASE_AUTONUMBER_MAX_DIGITS).optional(),
+}) satisfies z.ZodType<BaseColumnFormat>;
+// 格式跟随本表的呈现类型，外部改型时会按新的类型重新投影。各类型能带的键见 BASE_COLUMN_FORMAT_KEYS。
+export function acceptsColumnFormat(type: BaseColumnTypeId, settings: z.infer<typeof columnFormat>) {
+  const allowed: readonly string[] = BASE_COLUMN_FORMAT_KEYS[type] ?? [];
+  return Object.keys(settings).every(key => allowed.includes(key));
 }
 const version = { expectedLayoutRevision: revision };
 export const createSpec = z.strictObject({
@@ -57,6 +70,8 @@ export const createSpec = z.strictObject({
   type,
   name,
   options: z.array(newOption).optional(),
+  // 建列时一并保存的显示设置；是否适用于该类型由建列时核对（refine 过的对象不能再 extend）。
+  settings: columnFormat.optional(),
   allowSimilar: z.boolean().optional(),
 });
 export const mutation = z.discriminatedUnion('kind', [

@@ -1,5 +1,9 @@
 import { semanticInstantMillis } from '@app/schemas';
-import { BASE_COLUMN_QUERY_CAPABILITIES } from '@plugin/base/shared';
+import {
+  BASE_COLUMN_QUERY_CAPABILITIES,
+  BASE_COLUMN_STORAGE,
+  isNumberStorageColumn,
+} from '@plugin/base/shared';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -16,8 +20,22 @@ import {
   parseDateCellInput,
   parseDateTimeCellInput,
   parseInstantToLocalDate,
-  parseNumberCellInput,
 } from './cellValueParsing';
+import {
+  DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  resolveCellEditorRegistration,
+} from './cellEditorRegistrations';
+
+/**
+ * 数字存储的列按格子的写法解析筛选值：百分比输入 25 比较 0.25，货币认 ¥1,234，编号认 HT-0012。
+ * 这样筛选框里写的和格子里看到的是同一种写法。
+ */
+function parseColumnNumber(column: BaseGridColumn, text: string) {
+  return resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, column.type).parseDraft(
+    text,
+    { column }
+  );
+}
 import {
   parseRelativeDatePeriodFromOperator,
   supportsRelativeDateFilter,
@@ -140,7 +158,7 @@ export function compileFilterDraftToCondition(
           condition: { kind: 'equals', fieldId: column.id, value: draft.boolValue },
         };
       }
-      if (column.type === 'text' || column.type === 'url') {
+      if (BASE_COLUMN_STORAGE[column.type] === 'text' || BASE_COLUMN_STORAGE[column.type] === 'url') {
         if (draft.textValue.length === 0) {
           return {
             ok: false,
@@ -152,14 +170,14 @@ export function compileFilterDraftToCondition(
           condition: { kind: termKind, fieldId: column.id, value: draft.textValue },
         };
       }
-      if (column.type === 'number') {
+      if (isNumberStorageColumn(column.type)) {
         if (!draft.textValue.trim()) {
           return {
             ok: false,
             message: formatGridMessage(translate, 'base.grid.filter.incompleteHint'),
           };
         }
-        const parsed = parseNumberCellInput(draft.textValue);
+        const parsed = parseColumnNumber(column, draft.textValue);
         if (!parsed.ok || typeof parsed.value !== 'number') {
           return {
             ok: false,
@@ -265,15 +283,15 @@ export function compileFilterDraftToCondition(
     }
 
     case 'between': {
-      if (column.type === 'number') {
+      if (isNumberStorageColumn(column.type)) {
         if (!draft.minText.trim() || !draft.maxText.trim()) {
           return {
             ok: false,
             message: formatGridMessage(translate, 'base.grid.filter.incompleteHint'),
           };
         }
-        const minRes = parseNumberCellInput(draft.minText);
-        const maxRes = parseNumberCellInput(draft.maxText);
+        const minRes = parseColumnNumber(column, draft.minText);
+        const maxRes = parseColumnNumber(column, draft.maxText);
         if (!minRes.ok || typeof minRes.value !== 'number') {
           return {
             ok: false,

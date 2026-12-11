@@ -43,7 +43,8 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  activate: [anchorEl: HTMLElement];
+  /** target 是点中的元素，评分的星这类可直接取值的部件按它写值。键盘激活不带。 */
+  activate: [anchorEl: HTMLElement, target?: Element];
   opened: [columnId: string];
   'update:draft': [value: string];
   commit: [reason: GridEditCommitReason];
@@ -129,7 +130,7 @@ function onActivateClick(event: MouseEvent): void {
     return;
   }
   const host = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-  if (host) emit('activate', host);
+  if (host) emit('activate', host, target instanceof Element ? target : undefined);
 }
 
 function onActivateKeydown(event: KeyboardEvent): void {

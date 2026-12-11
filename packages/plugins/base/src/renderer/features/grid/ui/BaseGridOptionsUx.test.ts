@@ -296,6 +296,7 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
             useGrouping: false,
             prefix: '',
             suffix: '',
+            typeSettings: {},
             busy: false,
             error: null,
           },

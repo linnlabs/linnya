@@ -6,7 +6,12 @@ import {
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { CheckmarkIcon, ChevronIcon, SearchIcon } from '@linnya/renderer-ui/icons';
-import type { BaseColumnOption, BaseColumnPlacement, BaseColumnTypeId } from '@plugin/base/shared';
+import type {
+  BaseColumnFormat,
+  BaseColumnOption,
+  BaseColumnPlacement,
+  BaseColumnTypeId,
+} from '@plugin/base/shared';
 import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import {
   GRID_MESSAGES_EN,
@@ -19,6 +24,8 @@ import {
 import {
   COLUMN_TYPE_LABEL_KEYS,
   createDefaultStatusOptionDrafts,
+  displaySettingsOf,
+  isDisplaySettingsColumnType,
   isOptionEditableColumnType,
   normalizeEditableColumnOptions,
   pickNextOptionColor,
@@ -27,12 +34,15 @@ import {
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
 import BaseGridColumnTypeIcon from './BaseGridColumnTypeIcon.vue';
+import BaseGridDisplayTypeSettings from './BaseGridDisplayTypeSettings.vue';
 
 export interface BaseGridCreateColumnSubmitPayload {
   readonly name: string;
   readonly type: BaseColumnTypeId;
   readonly options?: readonly BaseColumnOption[];
   readonly targetTableId?: string;
+  /** 货币、百分比、评分、自动编号的显示设置；自动编号的前缀和位数要在建列时定，存量行按它编号。 */
+  readonly settings?: BaseColumnFormat;
   readonly allowSimilar: boolean;
 }
 
@@ -62,7 +72,22 @@ const COLUMN_TYPE_GROUPS: readonly ColumnTypeGroupDef[] = [
   {
     id: 'basic',
     labelKey: 'base.grid.columnTypeGroup.basic',
-    types: ['text', 'number', 'date', 'datetime', 'checkbox', 'url'],
+    // §8.12：货币、百分比、评分跟在数字后，电话、邮箱跟在链接后，颜色和自动编号放在基础组末尾。
+    types: [
+      'text',
+      'number',
+      'currency',
+      'percent',
+      'rating',
+      'date',
+      'datetime',
+      'checkbox',
+      'url',
+      'phone',
+      'email',
+      'color',
+      'autonumber',
+    ],
   },
   {
     id: 'choice',
@@ -125,6 +150,7 @@ const type = ref<BaseColumnTypeId>(props.initialType);
 const optionsText = ref('');
 const autoFilledStatusOptions = shallowRef(false);
 const targetTableId = ref(props.defaultTargetTableId);
+const typeSettings = ref<BaseColumnFormat>({});
 const localError = ref<string | null>(null);
 const typePickerOpen = shallowRef(false);
 const typeSearch = ref('');
@@ -225,6 +251,7 @@ function resetState(): void {
     autoFilledStatusOptions.value = false;
   }
   targetTableId.value = props.defaultTargetTableId;
+  typeSettings.value = {};
   localError.value = null;
   typePickerOpen.value = false;
   typeSearch.value = '';
@@ -294,6 +321,8 @@ function selectColumnType(nextType: BaseColumnTypeId): void {
   if (props.busy) return;
   const changed = nextType !== type.value;
   type.value = nextType;
+  // 不同类型的设置互不通用（货币的小数位与百分比的不是一回事），换类型就从头设。
+  if (changed) typeSettings.value = {};
   if (nextType === 'status') {
     if (!optionsText.value.trim()) {
       optionsText.value = defaultStatusOptionsLines();
@@ -417,10 +446,14 @@ function handleSubmit(): void {
   }
 
   localError.value = null;
+  const settings = isDisplaySettingsColumnType(type.value)
+    ? displaySettingsOf(type.value, typeSettings.value)
+    : {};
   emit('submit', {
     name: trimmedName,
     type: type.value,
     ...(resolvedOptions ? { options: resolvedOptions } : {}),
+    ...(Object.keys(settings).length > 0 ? { settings } : {}),
     ...(type.value === 'relation' && targetTableId.value
       ? { targetTableId: targetTableId.value }
       : {}),
@@ -601,6 +634,15 @@ defineExpose({
       @update:model-value="targetTableId = $event"
     />
   </label>
+
+  <BaseGridDisplayTypeSettings
+    v-if="isDisplaySettingsColumnType(type) && !typePickerOpen"
+    :type="type"
+    :settings="typeSettings"
+    :disabled="busy"
+    :translate="translate"
+    @update:settings="typeSettings = $event"
+  />
 
   <p v-if="displayError" class="base-grid__dialog-error" role="alert">
     {{ displayError }}

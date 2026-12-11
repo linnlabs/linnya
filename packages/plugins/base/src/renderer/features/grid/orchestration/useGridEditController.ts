@@ -413,8 +413,32 @@ export function useGridEditController(options: GridEditControllerOptions) {
     if (!reg.editable || reg.interactionMode !== 'checkbox-toggle') return false;
     const row = options.getRow(params.rowIndex);
     if (!row) return false;
-    const beforeValue = cloneUndoJsonValue(row.cells[params.column.id]);
-    const nextValue = !Boolean(row.cells[params.column.id]);
+    return writeDirectValue(row, params.column, !Boolean(row.cells[params.column.id]));
+  }
+
+  /**
+   * 格子显示里可直接点选的部件（评分的星）：按登记项算出要写的值，直接提交，不进入编辑态。
+   * 返回 null 表示没点中这类部件，调用方按普通选中处理。
+   */
+  function clickCellValue(params: {
+    readonly rowIndex: number;
+    readonly column: BaseGridColumn;
+    readonly target: Element;
+  }): Promise<boolean> | null {
+    if (params.column.readonly) return null;
+    const reg = resolveCellEditorRegistration(options.registry.value, params.column.type);
+    const row = options.getRow(params.rowIndex);
+    if (!reg.editable || !reg.resolveClickValue || !row) return null;
+    const next = reg.resolveClickValue(params.target, row.cells[params.column.id]);
+    return next === undefined ? null : writeDirectValue(row, params.column, next);
+  }
+
+  async function writeDirectValue(
+    row: BaseWindowRow,
+    column: BaseGridColumn,
+    nextValue: JsonValue
+  ): Promise<boolean> {
+    const beforeValue = cloneUndoJsonValue(row.cells[column.id]);
     transientError.value = null;
 
     try {
@@ -422,7 +446,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
         options.source.value.writeCell({
           containerId: options.containerId.value,
           rowId: row.rowId,
-          columnId: params.column.id,
+          columnId: column.id,
           expectedVersion: row.version,
           value: nextValue,
         })
@@ -436,10 +460,10 @@ export function useGridEditController(options: GridEditControllerOptions) {
         transientError.value = resolveGridText(getTranslate(), receipt.message);
         return false;
       }
-      options.applyConfirmedWrite(row.rowId, params.column.id, nextValue, receipt.result.version);
+      options.applyConfirmedWrite(row.rowId, column.id, nextValue, receipt.result.version);
       options.onCellWriteCommitted?.({
         rowId: row.rowId,
-        columnId: params.column.id,
+        columnId: column.id,
         beforeValue,
         afterValue: nextValue,
         baseVersion: row.version,
@@ -498,6 +522,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
     commitEdit,
     commitValue,
     toggleCheckboxCell,
+    clickCellValue,
     resolveConflictUseMine,
     resolveConflictUseLatest,
     isEditingCell,

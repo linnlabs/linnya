@@ -1,0 +1,218 @@
+import { expect, it } from 'vitest';
+import { z } from 'zod';
+import { readLayout } from '../base/src/backend/features/baseDocument/content';
+import { importCsv } from '../base/src/backend/features/csv/importView';
+import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
+import { attachProjectCli } from './fixtures/baseCli';
+import { exportCsv } from './fixtures/baseCsvExport';
+import { baseWorkspace } from './fixtures/baseProject';
+
+const receipt = z.object({
+  receipts: z.tuple([z.object({ id: z.string(), revision: z.number() })]),
+});
+const created = z.object({ columnId: z.string() });
+const row = z.object({
+  version: z.number(),
+  cells: z.record(z.string(), z.unknown()),
+  presentation: z.record(z.string(), z.object({ text: z.string() })).optional(),
+});
+
+/** 七种显示列的共用步骤：按 CLI 建列、加行、读行。 */
+async function displayFixture() {
+  const p = await attachProjectCli(await baseWorkspace());
+  const { db, tableId, command, locator } = p;
+  const revision = () => String(readLayout(db, tableId).revision);
+  return {
+    ...p,
+    revision,
+    addColumn: async (spec: object) =>
+      created.parse(
+        await command(['structure', 'column-add', tableId, revision(), '--file', locator], spec)
+      ).columnId,
+    addRow: async (cells: object) =>
+      receipt.parse(await command(['write', 'add', tableId, '--file', locator], cells)).receipts[0],
+    readRow: async (id: string) => row.parse(await command(['read', 'row', tableId, id])),
+  };
+}
+
+it('numbers existing rows when an auto-number column is added, numbers new rows next, and rejects every manual write', async () => {
+  const p = await displayFixture();
+  try {
+    const { db, projectId, tableId, command, locator, addColumn, addRow } = p;
+    const readCells = p.readRow;
+
+    const name = await addColumn({ name: '名称', type: 'text' });
+    const first = await addRow({ [name]: '框架协议' });
+    const second = await addRow({ [name]: '补充协议' });
+
+    // 建列时给已有的行按顺序编号；前缀和位数只影响显示，存的是号码。
+    const contract = await addColumn({
+      name: '编号',
+      type: 'autonumber',
+      settings: { prefix: 'HT-', digits: 4 },
+    });
+    const firstRead = await readCells(first.id);
+    expect(firstRead.cells[contract]).toBe(1);
+    // Agent 读到的是显示文字 HT-0001，写回仍用号码。
+    expect(firstRead.presentation?.[contract]?.text).toBe('HT-0001');
+    expect((await readCells(second.id)).cells[contract]).toBe(2);
+    expect(readLayout(db, tableId).columns.find(c => c.columnId === contract)).toMatchObject({
+      type: 'autonumber',
+      settings: { prefix: 'HT-', digits: 4 },
+    });
+
+    // 新增的行在同一次写入里拿到下一个号码。
+    const third = await addRow({ [name]: '保密协议' });
+    expect((await readCells(third.id)).cells[contract]).toBe(3);
+
+    // 复制行得新号码；删行不收回号码，恢复时号码不变。
+    const copy = z
+      .object({ rowId: z.string() })
+      .parse(
+        await command(['write', 'duplicate', tableId, second.id, String((await readCells(second.id)).version)])
+      );
+    expect((await readCells(copy.rowId)).cells[contract]).toBe(4);
+    await command(['write', 'delete', tableId, copy.rowId, String((await readCells(copy.rowId)).version)]);
+    const renewed = await addRow({ [name]: '续签' });
+    expect((await readCells(renewed.id)).cells[contract]).toBe(5);
+    await command(['write', 'restore', tableId, copy.rowId, String((await readCells(copy.rowId)).version)]);
+    expect((await readCells(copy.rowId)).cells[contract]).toBe(4);
+
+    // Agent 命令：写入、清空、新增时带号码都拒绝，原值不动。
+    const { version } = await readCells(third.id);
+    const rejected = z.object({ message: z.string() });
+    for (const value of ['9', 'null']) {
+      const failure = rejected.parse(
+        await command(
+          ['write', 'set', tableId, third.id, String(version), contract, value],
+          undefined,
+          1
+        )
+      );
+      expect(failure.message).toContain('自动编号');
+    }
+    rejected.parse(
+      await command(['write', 'add', tableId, '--file', locator], { [contract]: 7 }, 1)
+    );
+    expect((await readCells(third.id)).cells[contract]).toBe(3);
+
+    // 人在表格里写同样拒绝。
+    const { source } = createBaseRows()(db, projectId);
+    expect(
+      await source.writeCell({
+        containerId: tableId,
+        rowId: first.id,
+        columnId: contract,
+        expectedVersion: (await readCells(first.id)).version,
+        value: 5,
+      })
+    ).toMatchObject({ ok: false });
+
+    // 号码不能改成别的类型，别的列也不能改成自动编号。
+    await command(['read', 'column-preview', tableId, contract, 'number'], undefined, 1);
+    await command(['read', 'column-preview', tableId, name, 'autonumber'], undefined, 1);
+  } finally {
+    await p.close();
+  }
+}, 60000);
+
+it('stores what people type in the six writable display columns in one canonical form, retypes same-storage columns without touching values and round-trips them through CSV', async () => {
+  const p = await displayFixture();
+  try {
+    const { db, projectId, tableId, command, locator, addColumn, addRow, readRow, revision } = p;
+    const amount = await addColumn({ name: '金额', type: 'number' });
+    const share = await addColumn({ name: '占比', type: 'percent', settings: { decimalPlaces: 1 } });
+    const score = await addColumn({ name: '评分', type: 'rating', settings: { ratingMax: 10 } });
+    const phone = await addColumn({ name: '电话', type: 'phone' });
+    const mail = await addColumn({ name: '邮箱', type: 'email' });
+    const tint = await addColumn({ name: '色板', type: 'color' });
+
+    const written = await addRow({
+      [amount]: -12.5,
+      [share]: '120%',
+      [score]: '8/10',
+      [phone]: '  +86 138 0000 0000 ',
+      [mail]: 'ann@example.org',
+      [tint]: ['#abc', 'rgb(31, 111, 235)'],
+    });
+    const before = await readRow(written.id);
+    expect(before.cells).toMatchObject({
+      [amount]: -12.5,
+      [share]: 1.2,
+      [score]: 8,
+      [phone]: '+86 138 0000 0000',
+      [mail]: 'ann@example.org',
+      [tint]: '#AABBCC, #1F6FEB',
+    });
+    expect(before.presentation?.[share]?.text).toBe('120%');
+    expect(before.presentation?.[score]?.text).toBe('8/10');
+
+    // 每种列的错写法都整行不收，说明里写清该怎么写。
+    const rejected = z.object({ message: z.string() });
+    for (const [columnId, value, hint] of [
+      [score, 11, '0 到 10'],
+      [mail, 'ann@localhost', '邮箱'],
+      [tint, 'rgba(0, 0, 0, 0.5)', '色值'],
+      [share, '二成', '百分号'],
+    ] as const) {
+      const failure = rejected.parse(
+        await command(['write', 'add', tableId, '--file', locator], { [columnId]: value }, 1)
+      );
+      expect(failure.message).toContain(hint);
+    }
+
+    // 数字改货币只换显示：预览不清任何值，确认后原值不动，显示带上币种；撤回回到数字。
+    const preview = z
+      .object({ affected: z.number(), cleared: z.number(), expectedLayoutRevision: z.number() })
+      .passthrough()
+      .parse(await command(['read', 'column-preview', tableId, amount, 'currency']));
+    expect(preview).toMatchObject({ cleared: 0 });
+    const { changeId } = z.object({ changeId: z.string() }).parse(
+      await command(
+        ['structure', 'column-confirm', tableId, amount, String(preview.expectedLayoutRevision), 'currency', '--file', locator],
+        preview
+      )
+    );
+    const asCurrency = await readRow(written.id);
+    expect(asCurrency.cells[amount]).toBe(-12.5);
+    expect(asCurrency.presentation?.[amount]?.text).toBe('-12.50 CNY');
+    await command(['structure', 'column-format', tableId, amount, revision(), '--file', locator], {
+      currency: 'USD',
+      decimalPlaces: 0,
+    });
+    expect((await readRow(written.id)).presentation?.[amount]?.text).toBe('-12.5 USD');
+    await command(['structure', 'column-undo', tableId, revision(), changeId]);
+    const undone = readLayout(db, tableId).columns.find(c => c.columnId === amount);
+    expect(undone?.type).toBe('number');
+    expect((await readRow(written.id)).cells[amount]).toBe(-12.5);
+
+    // CSV：百分比写成带 % 的文字，导回同一张表得到同一个小数；评分写号码，颜色写规范色值。
+    const runtime = createBaseRows()(db, projectId);
+    const exported = await exportCsv(db, runtime, tableId);
+    const [header, line] = exported.text.replace(/^\uFEFF/u, '').trim().split(/\r?\n/u);
+    expect(header).toContain('占比');
+    expect(line).toContain('120%');
+    expect(line).toContain(',8,');
+    expect(line).toContain('"#AABBCC, #1F6FEB"');
+    const imported = await importCsv(db, projectId, runtime, {
+      containerId: tableId,
+      key: 'display-columns-round-trip',
+      createColumns: [],
+      expectedRevision: runtime.layoutFor(tableId).revision,
+      text: exported.text,
+    });
+    expect(imported).toMatchObject({ ok: true, committed: 1 });
+    const rows = await runtime.source.readWindow({
+      containerId: tableId,
+      columnIds: [share, score, tint],
+      sorts: [],
+      window: { kind: 'range', start: 0, limit: 10 },
+    });
+    expect(rows.rows.map(r => r.cells)).toEqual([
+      { [share]: 1.2, [score]: 8, [tint]: '#AABBCC, #1F6FEB' },
+      { [share]: 1.2, [score]: 8, [tint]: '#AABBCC, #1F6FEB' },
+    ]);
+  } finally {
+    await p.close();
+  }
+}, 60000);

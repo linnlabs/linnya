@@ -9,6 +9,7 @@ import { viewProjection } from '../baseDocument/columns';
 import { relationTitles } from '../rowWindow/relationTitles';
 import type { SemanticRecordCursor } from '@plugin/backend/semanticRecords';
 import { csvLine } from './delimitedText';
+import { baseColumnTypes } from '../columnTypes';
 export function openCsvExport(
   db: PluginSqliteDatabasePort,
   runtime: ReturnType<BaseRowsFor>,
@@ -64,7 +65,9 @@ export function openCsvExport(
         };
         if ((c.type === 'select' || c.type === 'status') && typeof value === 'string')
           return option(value);
-        if (typeof value !== 'object') return String(value);
+        // 标量按列类型写文字：百分比写成 25%、自动编号带前缀，其余写存储原值。
+        if (typeof value !== 'object')
+          return baseColumnTypes[c.type].csvText(value, { columnId: c.columnId, options: [], settings: c.settings });
         if (!('kind' in value)) return JSON.stringify(value.map(option));
         if (value.kind === 'relation')
           return JSON.stringify(

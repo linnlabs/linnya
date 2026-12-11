@@ -7,12 +7,26 @@ import type { BaseCommandReceipt } from './view';
 export type BaseColumnOption = Omit<SemanticSelectOption, 'id'> & { readonly id?: string };
 export const BASE_CHOICE_DISPLAYS = ['symbol_text', 'tag'] as const;
 export type BaseChoiceDisplay = (typeof BASE_CHOICE_DISPLAYS)[number];
+/** 货币列可选的币种。一列一种币种，不做汇率换算。 */
+export const BASE_CURRENCY_CODES = ['CNY', 'USD', 'EUR', 'GBP', 'JPY', 'HKD'] as const;
+export type BaseCurrencyCode = (typeof BASE_CURRENCY_CODES)[number];
+export const BASE_RATING_MAX_RANGE = { min: 3, max: 10, default: 5 } as const;
+/** 自动编号最多补到 10 位，再长的号码人已经读不过来。 */
+export const BASE_AUTONUMBER_MAX_DIGITS = 10;
+/** 各列类型能用哪些键见 BASE_COLUMN_FORMAT_KEYS。 */
 export interface BaseColumnFormat {
   readonly multiline?: boolean;
   readonly decimalPlaces?: number;
   readonly useGrouping?: boolean;
+  /** 数字列的单位前缀；自动编号的号码前缀（例如 `HT-`）。 */
   readonly prefix?: string;
   readonly suffix?: string;
+  /** 货币列的币种，省略时为人民币。 */
+  readonly currency?: BaseCurrencyCode;
+  /** 评分上限，3–10，省略时为 5。 */
+  readonly ratingMax?: number;
+  /** 自动编号补零到几位，省略时不补零。 */
+  readonly digits?: number;
 }
 export interface BaseColumnPlacement {
   readonly anchorColumnId: string;
@@ -50,6 +64,8 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
       readonly generation?: BaseGenerationSettings;
       readonly name: string;
       readonly options?: readonly Omit<SemanticSelectOption, 'id'>[];
+      /** 建列时一并保存显示设置，例如评分上限、编号前缀；可用的键随类型而定。 */
+      readonly settings?: BaseColumnFormat;
       readonly allowSimilar?: boolean;
     }
   | (BaseColumnTarget & {

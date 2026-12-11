@@ -7,17 +7,37 @@ import {
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { BaseColumn, BaseLayout } from '../baseDocument/layout';
 import type { BaseView } from '../../../shared/definitions/view';
-import { BASE_COLUMN_TYPE_IDS } from '../../../shared/definitions/columnTypes';
-import { baseColumnTypes } from '../columnTypes';
+import {
+  BASE_COLUMN_STORAGE,
+  BASE_COLUMN_TYPE_IDS,
+  isNumberStorageColumn,
+  type BaseColumnTypeId,
+} from '../../../shared/definitions/columnTypes';
 
 type FieldDisplay = Pick<
   SemanticFieldDefinition,
-  'id' | 'valueType' | 'name' | 'options' | 'targetTagId'
+  'id' | 'valueType' | 'name' | 'options' | 'targetTagId' | 'generated'
 >;
-export function presentedType(col: BaseColumn, field: Pick<SemanticFieldDefinition, 'valueType'>) {
-  if (field.valueType === 'select')
-    return col.selectStyle ?? (col.type === 'status' ? 'status' : 'select');
-  const type = BASE_COLUMN_TYPE_IDS.find(id => baseColumnTypes[id].storage === field.valueType);
+/**
+ * 本表最近一次选定的显示类型。`selectStyle` 是只有状态与单选同存储时留下的旧键名，读取时一并认。
+ * 它跨存储改型保留：货币改成文字再撤回，仍回到货币而不是普通数字。
+ */
+export function chosenDisplayType(col: BaseColumn): BaseColumnTypeId {
+  return col.displayType ?? col.selectStyle ?? col.type;
+}
+/**
+ * 按字段当前的存储决定这一列怎么显示。
+ * 自动编号以 Core 的 `generated` 为准，不看本表记的类型：号码只认宿主分配。
+ * 本表选定的显示类型与存储相符时沿用它，否则（其他入口改了存储）取该存储的基础类型。
+ */
+export function presentedType(
+  col: BaseColumn,
+  field: Pick<SemanticFieldDefinition, 'valueType' | 'generated'>
+): BaseColumnTypeId {
+  if (field.generated === 'sequence') return 'autonumber';
+  const chosen = chosenDisplayType(col);
+  if (BASE_COLUMN_STORAGE[chosen] === field.valueType && chosen !== 'autonumber') return chosen;
+  const type = BASE_COLUMN_TYPE_IDS.find(id => BASE_COLUMN_STORAGE[id] === field.valueType);
   if (!type) throw new Error(`未知字段存储：${field.valueType}`);
   return type;
 }
@@ -100,9 +120,13 @@ export function projectFields(
       ...(view.statistics && {
         statistics: Object.fromEntries(
           Object.entries(view.statistics).filter(
-            ([id, metric]) =>
-              active.has(id) &&
-              (metric === 'filled' || metric === 'unfilled' || active.get(id)?.type === 'number')
+            ([id, metric]) => {
+              const col = active.get(id);
+              return (
+                col !== undefined &&
+                (metric === 'filled' || metric === 'unfilled' || isNumberStorageColumn(col.type))
+              );
+            }
           )
         ),
       }),

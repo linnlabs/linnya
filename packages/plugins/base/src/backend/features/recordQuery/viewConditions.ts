@@ -8,6 +8,7 @@ import { resolveFilter } from '../../../shared/features/rowWindow/filter';
 import type { BaseView } from '../../../shared/definitions/view';
 import type { BaseColumn, ViewChange } from '../baseDocument/layout';
 import { baseColumnTypes } from '../columnTypes';
+import { isNumberStorageColumn } from '../../../shared/definitions/columnTypes';
 
 export const canGroup = (col: BaseColumn) => BASE_COLUMN_QUERY_CAPABILITIES[col.type].groupable;
 export const canSort = (col: BaseColumn) => BASE_COLUMN_QUERY_CAPABILITIES[col.type].sortable;
@@ -78,7 +79,7 @@ export function validateViewChange(columns: readonly BaseColumn[], change: ViewC
   const fields = new Map(columns.map(c => [c.columnId, c]));
   for (const [id, metric] of Object.entries(spec.statistics ?? {})) {
     const field = fields.get(id);
-    if (!field || (metric !== 'filled' && metric !== 'unfilled' && field.type !== 'number'))
+    if (!field || (metric !== 'filled' && metric !== 'unfilled' && !isNumberStorageColumn(field.type)))
       throw new Error('统计须选择活动列，求和、平均、最小及最大值仅用于数字列。');
   }
   if (spec.order) checkSorts(fields, spec.order.sorts);

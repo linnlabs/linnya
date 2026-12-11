@@ -677,3 +677,187 @@
   flex: 0 0 auto;
   margin-left: var(--space-1);
 }
+
+/* ---------- 评分、颜色、电话与邮箱 ---------- */
+
+.base-grid__cell-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.base-grid__rating-star {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: var(--space-4);
+  height: var(--space-4);
+  color: var(--color-text-placeholder);
+}
+
+/* 已评到的星用内容色板的黄色；未评的星保持弱化描边，空格子也能看出可以点。 */
+.base-grid__rating-star--filled {
+  color: var(--block-text-yellow, var(--color-warning));
+}
+
+.base-grid__rating-star[data-rating-star] {
+  cursor: pointer;
+}
+
+.base-grid__rating-star[data-rating-star]:hover {
+  color: var(--block-text-yellow, var(--color-warning));
+}
+
+.base-grid__rating-star > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.base-grid__color-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+/*
+ * 色块一圈细边：暗色主题下深色块会和底色混在一起，浅色主题下白色块同理，
+ * 所以两边都加，暗色更明显。
+ */
+.base-grid__color-swatch {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.32));
+}
+
+.base-grid__color-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-footnote);
+}
+
+.base-grid__cell-copyable {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.base-grid__cell-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: copy;
+}
+
+.base-grid__cell-copy-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-grid__cell-copy-icon {
+  flex: 0 0 auto;
+  width: var(--space-3);
+  height: var(--space-3);
+  color: var(--color-text-tertiary);
+  opacity: 0;
+}
+
+.base-grid__cell-copy:hover .base-grid__cell-copy-icon,
+.base-grid__cell-copy-icon[data-copied='true'] {
+  opacity: 1;
+}
+
+/* 颜色编辑器：色块本身就是取色器入口，原生取色控件盖在上面但不可见。 */
+.base-grid__color-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.base-grid__color-editor-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.base-grid__color-editor-pick,
+.base-grid__color-editor-add {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  padding: var(--space-1) var(--space-1-5);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.base-grid__color-editor-pick {
+  flex: 1 1 auto;
+}
+
+.base-grid__color-editor-pick:hover,
+.base-grid__color-editor-add:hover {
+  background-color: var(--color-bg-hover);
+}
+
+.base-grid__color-editor-add {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+}
+
+.base-grid__color-editor-add > svg {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+.base-grid__color-editor-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.base-grid__color-editor-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.base-grid__color-editor-remove:hover {
+  background-color: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.base-grid__color-editor-remove > svg {
+  width: var(--space-3);
+  height: var(--space-3);
+}

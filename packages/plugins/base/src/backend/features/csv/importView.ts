@@ -14,7 +14,7 @@ import type { BaseRowsFor } from '../rowWindow/runtime';
 import { changeColumn } from '../columnManagement/manageColumns';
 import { writeRowBatch } from '../recordWrites/batch';
 import { csvDecoder } from './recordValues';
-import { planCsvColumns } from './columnMapping';
+import { csvImportable, planCsvColumns } from './columnMapping';
 import { parseCsv } from './delimitedText';
 
 type Runtime = ReturnType<BaseRowsFor>;
@@ -65,7 +65,7 @@ export function previewCsv(
   return {
     revision: layout.revision,
     targets: layout.columns
-      .filter(c => !c.generation && c.type !== 'image')
+      .filter(csvImportable)
       .map(c => ({ fieldId: c.columnId, label: c.label ?? c.columnId, type: c.type })),
     count: rows.length,
     sample: rows.slice(0, 20),
@@ -196,7 +196,7 @@ export async function importCsv(
   const columns = ids.map(id => {
     if (id === null) return null;
     const c = layout.columns.find(c => c.columnId === id);
-    if (!c || c.generation || c.type === 'image')
+    if (!c || !csvImportable(c))
       throw new Error('要导入的列已不可用，请核对已导入的记录。');
     return c;
   });

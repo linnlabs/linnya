@@ -9,12 +9,19 @@ import {
   ImageIcon,
   LinkIcon,
   NumberSymbolIcon,
+  NumberedListIcon,
   PersonIcon,
   ProgressCircleIcon,
   RefreshIcon,
   TagIcon,
   TextIcon,
 } from '@linnya/renderer-ui/icons';
+import CurrencyIcon from '../../../icon/CurrencyIcon.vue';
+import MailIcon from '../../../icon/MailIcon.vue';
+import PaletteIcon from '../../../icon/PaletteIcon.vue';
+import PercentIcon from '../../../icon/PercentIcon.vue';
+import PhoneIcon from '../../../icon/PhoneIcon.vue';
+import StarIcon from '../../../icon/StarIcon.vue';
 
 defineProps<{
   type: BaseColumnTypeId;
@@ -43,5 +50,16 @@ defineProps<{
     :data-column-type-icon="type"
     aria-hidden="true"
   />
+  <CurrencyIcon v-else-if="type === 'currency'" :data-column-type-icon="type" aria-hidden="true" />
+  <PercentIcon v-else-if="type === 'percent'" :data-column-type-icon="type" aria-hidden="true" />
+  <PhoneIcon v-else-if="type === 'phone'" :data-column-type-icon="type" aria-hidden="true" />
+  <MailIcon v-else-if="type === 'email'" :data-column-type-icon="type" aria-hidden="true" />
+  <StarIcon v-else-if="type === 'rating'" :data-column-type-icon="type" aria-hidden="true" />
+  <NumberedListIcon
+    v-else-if="type === 'autonumber'"
+    :data-column-type-icon="type"
+    aria-hidden="true"
+  />
+  <PaletteIcon v-else-if="type === 'color'" :data-column-type-icon="type" aria-hidden="true" />
   <RefreshIcon v-else :data-column-type-icon="type" aria-hidden="true" />
 </template>

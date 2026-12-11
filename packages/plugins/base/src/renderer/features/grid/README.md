@@ -11,13 +11,13 @@
 | [`functions/rowWindowCache.ts`](./functions/rowWindowCache.ts) | 分块窗口缓存（默认每块 200 行）、同块合并请求、块数与单元预算上限淘汰、按滚动方向预取、筛选/排序条件透传与世代丢弃 |
 | [`functions/columnLayout.ts`](./functions/columnLayout.ts) | 行号固定格宽（按最大行号位数加宽）、首列标题左冻结、行尾操作列右冻结、可见列投影集合与单侧遮挡细线计算 |
 | [`functions/gridSelection.ts`](./functions/gridSelection.ts) | 基于稳定 `rowId` / `columnId` 的活动格、跨窗口矩形选区、全选与键盘导航规则 |
-| [`functions/cellEditors.ts`](./functions/cellEditors.ts) 与 [`cellEditorRegistrations.ts`](./functions/cellEditorRegistrations.ts) | 按全部 13 种 `BaseColumnTypeId` 登记的显示/编辑/粘贴解析规则、多行截断与增高边界、草稿生命周期状态机、输入法组合保护与版本冲突流转 |
+| [`functions/cellEditors.ts`](./functions/cellEditors.ts) 与 [`cellEditorRegistrations.ts`](./functions/cellEditorRegistrations.ts) | 按全部 20 种 `BaseColumnTypeId` 登记的显示/编辑/粘贴解析规则、多行截断与增高边界、草稿生命周期状态机、输入法组合保护与版本冲突流转 |
 | [`functions/cellValueParsing.ts`](./functions/cellValueParsing.ts) | 复用 `@app/schemas` 语义解析的数字、日期、日期时间、勾选、网址、选项色令牌与结构化值（关系、图片、交给谁、周期）格式化/解析纯函数 |
 | [`functions/gridFloatingEditorAnchor.ts`](./functions/gridFloatingEditorAnchor.ts) | 浮层编辑器在目标格滚出视口或被虚拟滚动回收后的视口边缘锚定计算 |
 | [`functions/gridClipboard.ts`](./functions/gridClipboard.ts) | TSV 与 HTML 选区序列化（保留引号、换行、空格子、前导零）、对外公式中性化及单次复制上限校验 |
 | [`functions/gridPasteAndFill.ts`](./functions/gridPasteAndFill.ts) 与 [`gridClipboardParsing.ts`](./functions/gridClipboardParsing.ts) | TSV/HTML 矩阵解析、活动格/选区展开、非文本列按共享语义规则解析与向下/向右类型化填充规划，以及整批原子校验与逐格问题收集 |
 | [`functions/gridStructureOps.ts`](./functions/gridStructureOps.ts) | 列宽钳制（最窄 64px）与已加载行自适应估算、首列固定下的列拖序与隐藏校验、无排序约束下的行手动拖序规划 |
-| [`functions/gridColumnMenu.ts`](./functions/gridColumnMenu.ts) | 列头菜单动作生成、13 种列类型及选项类别/颜色选项、编辑选项归一化校验与视图失效引用提示格式化 |
+| [`functions/gridColumnMenu.ts`](./functions/gridColumnMenu.ts) | 列头菜单动作生成、20 种列类型及选项类别/颜色选项、四种显示设置列（货币、百分比、评分、自动编号）的设置归一、编辑选项归一化校验与视图失效引用提示格式化 |
 | [`orchestration/`](./orchestration) | 按职责拆分的编排模块：滚动与窗口（`useGridViewportScroll`、`useRowWindowController`、`measureRuntimeScrollCap`）、列布局（`useGridColumnLayout`）、选区与键盘（`useGridSelectionAndKeyboard`）、就地编辑与异常/冲突恢复（`useGridEditController`）、跨窗口复制（`useGridCopyController`）、粘贴与填充（`useGridPasteAndFill`）、列/行交互操作（`useGridStructureOps`）、列头菜单与列管理对话框（`useGridColumnMenu`）以及薄入口组合器 `useGridRuntime` |
 | [`ui/`](./ui) | 组合各网格视图的 `BaseGrid.vue`、`BaseGridHeader.vue`、`BaseGridStatusBanners.vue`、`BaseGridCellDisplay.vue`、`BaseGridCellEditor.vue`（`layout="in-flow"` 供记录详情原位编辑）、`BaseGridEditorPopover.vue`（网格与详情共用的浮层编辑表面）、`BaseGridFloatingEditor.vue`（网格格子锚定与滚出视口处理）、`BaseGridRowMenu.vue`（网格行菜单与详情“更多”共用）、`ui/editors/`、`BaseGridColumnMenu.vue` 与 `BaseGridColumnDialogs.vue` |
 | [`styles/`](./styles) | `baseGrid.css`、`baseGridCells.css` 与 `baseGridColumnMenu.css`，全部消费 `@linnya/renderer-ui` 语义与刻度令牌 |
@@ -29,8 +29,8 @@
 3. **选区与草稿独立于 DOM**：活动格、跨窗口选区与就地编辑草稿均按稳定的 `rowId` + `columnId` 保存在外层状态中；虚拟滚动卸载行 DOM 时不丢选区、不丢草稿。
    - 打开文档或切换视图后没有选区。网格视口仍可接收键盘焦点，首次方向键选中第一条可见记录的首列。行窗口更新只补齐已有选区的行 ID。
    - 从空白处按下鼠标左键会取消单元格选区，手柄拖动松手仍保留选区。表头、行号格、工具条、详情和编辑浮层继续各自处理交互。编辑中的 `Esc` 先退出编辑，再按 `Esc` 取消选区。
-4. **全 13 种列类型显示、就地编辑与滚出视口规则**：
-   - 全部 13 种 `BaseColumnTypeId` 均在 `DEFAULT_GRID_CELL_EDITOR_REGISTRY` 按类型登记：文本、数字、网址走格内文本输入（网址显示为安全协议可点击链接）；勾选支持单击与空格键即时切换；单选、多选、状态（默认“图形 + 文字”）、日期、日期时间、关系（搜索目标表并标出回收站目标）、交给谁、周期（显示直接使用宿主 `presentation` 文字，不在网格重算业务规则）与图片（缩略图、切封面与移除，不含上传入口）走浮层编辑器。
+4. **全 20 种列类型显示、就地编辑与滚出视口规则**：
+   - 全部 20 种 `BaseColumnTypeId` 均在 `DEFAULT_GRID_CELL_EDITOR_REGISTRY` 按类型登记。货币、百分比、电话、邮箱、评分、自动编号、颜色七种只换显示的列在 [`displayColumnRegistrations.ts`](./functions/displayColumnRegistrations.ts) 登记，取值规则与后端共用 `shared/features/displayColumns`：货币、百分比、电话、邮箱、评分走格内文本输入（百分比草稿写百分数，输 25 得 25%）；评分显示星形，点星直接写分、再点当前星清空（登记项的 `resolveClickValue`）；电话、邮箱旁的按钮复制原文；颜色走浮层编辑器（色块即系统取色器，也可直接输入色值）；自动编号不可编辑。其余：文本、数字、网址走格内文本输入（网址显示为安全协议可点击链接）；勾选支持单击与空格键即时切换；单选、多选、状态（默认“图形 + 文字”）、日期、日期时间、关系（搜索目标表并标出回收站目标）、交给谁、周期（显示直接使用宿主 `presentation` 文字，不在网格重算业务规则）与图片（缩略图、切封面与移除，不含上传入口）走浮层编辑器。
    - 浮层编辑表面 `BaseGridEditorPopover` 由网格格子与记录详情字段共用：宽度、内边距、按实际落点翻转的展开方向、点外部提交草稿（冲突待处理时除外）、`Esc` 只关本层（经 `useEscapeLayer`）都只在这里实现一份。
    - 浮层编辑器挂在网格根节点并传送到 `body`，独立于虚拟化行 DOM；正在编辑的格子滚出视口或被回收时，浮层保持挂载、草稿与筛选关键字不丢失、自动锚定到对应视口边缘并提供「定位回此格」按钮，用户仍可直接确认提交或按 `Esc` 放弃。
 5. **输入法、多行编辑与版本冲突**：组合输入期间阻止 `Enter`、`Tab` 与 `Escape` 触发提交或取消；多行文本在格内展开自动增高 `<textarea>`（上限为视口主体一半，`Shift+Enter` 换行、`Enter` 提交）；提交遇到 `version_conflict` 时按容器无筛选重读远端最新值与版本，保留草稿并由用户明确选择「用我的」或「用最新的」。

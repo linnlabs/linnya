@@ -1,5 +1,6 @@
 import type { SemanticRecordPort, SemanticRecordQuery } from '@plugin/backend/semanticRecords';
 import type { BaseColumn } from '../baseDocument/layout';
+import { isNumberStorageColumn } from '../../../shared/definitions/columnTypes';
 import { setImmediate } from 'node:timers/promises';
 import { scanRecordPages } from '../rowWindow/scanRecords';
 
@@ -13,7 +14,7 @@ export async function viewStatistics(
   const totals = columns.map(col => ({
     id: col.columnId,
     filled: 0,
-    number: col.type === 'number' ? { sum: 0, min: Infinity, max: -Infinity } : null,
+    number: isNumberStorageColumn(col.type) ? { sum: 0, min: Infinity, max: -Infinity } : null,
   }));
   let count = 0;
   // 游标绑定记录、定义及排序水位，页间让出后端线程时不会拼接不同版本的结果。
