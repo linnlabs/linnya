@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEnabledPluginsStore } from './enabledPluginsStore';
 
-// 诊断和商店条目只供展示与排查；这里验证它们读失败时，renderer 插件同步仍按启用态进行。
+// 插件变更后，renderer 同步只依赖启用态；商店条目只供展示。两边各自失败，互不连累。
 
 function pluginState(id: string, state: PluginStateView['state']): PluginStateView {
   return {
@@ -19,7 +19,7 @@ interface PluginsTestApi {
   readonly diagnostics: ReturnType<typeof vi.fn<() => Promise<unknown>>>;
   readonly storeList: ReturnType<typeof vi.fn<() => Promise<unknown>>>;
   readonly onChanged: (callback: () => void) => () => void;
-  /** 模拟 Host 推送一次插件变更。 */
+  /** 模拟 Host 推送一次插件变更：全部插件变为启用。 */
   readonly emitChanged: () => void;
 }
 
@@ -28,10 +28,7 @@ function createPluginsApi(initialStates: PluginStateView[]): PluginsTestApi {
   const listeners = new Set<() => void>();
   return {
     list: vi.fn<() => Promise<unknown>>(async () => ({ success: true, data: states })),
-    // 诊断 IPC 本身抛错：这是本测试要覆盖的故障。
-    diagnostics: vi.fn<() => Promise<unknown>>(async () => {
-      throw new Error('diagnostics ipc failed');
-    }),
+    diagnostics: vi.fn<() => Promise<unknown>>(async () => ({ success: true, data: [] })),
     storeList: vi.fn<() => Promise<unknown>>(async () => ({
       success: true,
       data: { items: states, remoteServiceEnabled: false },
@@ -61,23 +58,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('enabledPluginsStore 诊断读取失败', () => {
-  it('启动：诊断 IPC 抛错不影响读启用态，错误只记在 diagnosticsError', async () => {
-    const api = createPluginsApi([pluginState('slides', 'enabled'), pluginState('mindmap', 'disabled')]);
-    installPluginsApi(api);
-    const store = useEnabledPluginsStore();
-
-    // App 先 initialize 拿启用态并加载插件，之后才读诊断。
-    await store.initialize();
-    expect(Array.from(store.enabledPluginIds)).toEqual(['slides']);
-    expect(api.diagnostics).not.toHaveBeenCalled();
-
-    await expect(store.refreshDiagnostics()).rejects.toThrow();
-    expect(store.diagnosticsError?.code).toBe('pluginOperationUnknown');
-    expect(Array.from(store.enabledPluginIds)).toEqual(['slides']);
-  });
-
-  it('插件变更：诊断和商店条目都读失败时，renderer 同步仍按新启用态执行', async () => {
+describe('enabledPluginsStore 插件变更刷新', () => {
+  it('商店条目读失败时，renderer 同步仍按新启用态执行，且不读后端诊断', async () => {
     const api = createPluginsApi([pluginState('slides', 'enabled'), pluginState('mindmap', 'disabled')]);
     installPluginsApi(api);
     const store = useEnabledPluginsStore();
@@ -96,15 +78,10 @@ describe('enabledPluginsStore 诊断读取失败', () => {
 
     await vi.waitFor(() => expect(store.storeItemsError).not.toBeNull());
     expect(syncedEnabledIds).toEqual([['slides', 'mindmap']]);
-    // 商店条目先失败，同一段里的诊断不再读；两者都不影响上面的同步。
-    api.storeList.mockResolvedValue({ success: true, data: { items: store.states, remoteServiceEnabled: false } });
-    api.emitChanged();
-    await vi.waitFor(() => expect(store.diagnosticsError).not.toBeNull());
-    expect(store.storeItemsError).toBeNull();
-    expect(syncedEnabledIds).toHaveLength(2);
+    expect(api.diagnostics).not.toHaveBeenCalled();
   });
 
-  it('插件变更：renderer 同步失败时，商店条目和诊断照常刷新', async () => {
+  it('renderer 同步失败时，商店条目照常刷新到新状态', async () => {
     const api = createPluginsApi([pluginState('slides', 'disabled')]);
     installPluginsApi(api);
     const store = useEnabledPluginsStore();
@@ -118,16 +95,20 @@ describe('enabledPluginsStore 诊断读取失败', () => {
     });
     api.emitChanged();
 
-    await vi.waitFor(() => expect(store.diagnosticsError).not.toBeNull());
-    expect(api.storeList).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(api.storeList).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(store.isStoreItemsLoading).toBe(false));
+    expect(store.storeItemsError).toBeNull();
     expect(store.storeItems.map(item => [item.meta.id, item.state])).toEqual([['slides', 'enabled']]);
+    // 后端诊断只在启动日志里读一次，插件变更不再读。
+    expect(api.diagnostics).not.toHaveBeenCalled();
   });
 
-  it('插件变更：启用态读失败时不做 renderer 同步', async () => {
+  it('启用态读失败时不做 renderer 同步，也不刷新商店条目', async () => {
     const api = createPluginsApi([pluginState('slides', 'disabled')]);
     installPluginsApi(api);
     const store = useEnabledPluginsStore();
     await store.initialize();
+    await store.refreshStoreItems();
     api.list.mockRejectedValue(new Error('list ipc failed'));
 
     const afterRefresh = vi.fn();
@@ -136,6 +117,6 @@ describe('enabledPluginsStore 诊断读取失败', () => {
 
     await vi.waitFor(() => expect(store.error).not.toBeNull());
     expect(afterRefresh).not.toHaveBeenCalled();
-    expect(api.storeList).not.toHaveBeenCalled();
+    expect(api.storeList).toHaveBeenCalledTimes(1);
   });
 });

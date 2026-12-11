@@ -163,13 +163,14 @@ onMounted(async () => {
   await logBackendPluginDiagnostics();
 });
 
-// 后端插件诊断只供排查，放在插件加载之后读：读失败记在 store 的 diagnosticsError 并打日志，
-// 不能让一次诊断 IPC 出错把整轮插件加载挡掉。
+// 后端插件诊断只进排查日志：启动时在插件加载之后读一次，渲染端不保存，插件变更后也不再读。
+// 读失败只打日志，不能影响已经加载的插件。
 async function logBackendPluginDiagnostics() {
+  const pluginsApi = window.electronAPI?.plugins;
+  if (!pluginsApi) return;
   try {
-    await enabledPluginsStore.refreshDiagnostics();
     console.info('[App.vue] plugin-runtime-diagnostics-loaded', {
-      diagnostics: enabledPluginsStore.diagnostics,
+      result: await pluginsApi.diagnostics(),
     });
   } catch (error) {
     console.warn('[App.vue] plugin-runtime-diagnostics-read-failed', { error });
