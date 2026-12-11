@@ -51,7 +51,6 @@ export function useGridStatistics(options: UseGridStatisticsOptions) {
   const requestCount = shallowRef(0);
 
   let requestSeq = 0;
-  let dirtySinceLastFetch = true;
   let unsubRow: (() => void) | null = null;
   let lastContainerId = options.containerId.value;
   let lastViewId = options.getLayoutTarget().viewId;
@@ -72,7 +71,6 @@ export function useGridStatistics(options: UseGridStatisticsOptions) {
         lastContainerId = containerId;
         lastViewId = viewId;
         snapshot.value = null;
-        dirtySinceLastFetch = true;
         selectedMap.value = normalizeActiveStatisticsMap(saved, cols);
         return;
       }
@@ -99,10 +97,10 @@ export function useGridStatistics(options: UseGridStatisticsOptions) {
     loading.value = true;
     requestCount.value += 1;
     try {
-      const result = await statsFn(rowQuery.value);
+      const result = await statsFn(rowQuery.value, Object.keys(selectedMap.value));
       if (seq !== requestSeq) return;
       snapshot.value = result;
-      dirtySinceLastFetch = false;
+      notice.value = null;
     } catch (error) {
       if (seq !== requestSeq) return;
       notice.value = formatGridMessage(getTranslate(), 'base.grid.statistics.loadFailed', {
@@ -116,8 +114,12 @@ export function useGridStatistics(options: UseGridStatisticsOptions) {
   }
 
   function scheduleRefresh(immediate = false): void {
-    dirtySinceLastFetch = true;
-    if (!hasStatisticsPort.value || !hasActiveStatistics.value) return;
+    requestSeq++;
+    if (!hasStatisticsPort.value || !hasActiveStatistics.value) {
+      refreshTimer.cancel();
+      loading.value = false;
+      return;
+    }
     if (immediate) {
       refreshTimer.cancel();
       void fetchStatisticsNow();
@@ -133,6 +135,7 @@ export function useGridStatistics(options: UseGridStatisticsOptions) {
     JSON.stringify({
       containerId: options.containerId.value,
       filter: options.filter.value ?? null,
+      columns: Object.keys(selectedMap.value).sort(),
     })
   );
 
@@ -183,10 +186,6 @@ export function useGridStatistics(options: UseGridStatisticsOptions) {
     }
     selectedMap.value = next;
     notice.value = null;
-
-    if (choice !== 'none' && (snapshot.value === null || dirtySinceLastFetch)) {
-      scheduleRefresh(true);
-    }
 
     const saveFn = options.source.value.operations?.saveViewStatistics;
     if (!saveFn) {

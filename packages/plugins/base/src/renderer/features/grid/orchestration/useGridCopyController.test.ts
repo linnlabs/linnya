@@ -1,5 +1,5 @@
 import { computed, effectScope, ref, shallowRef } from 'vue';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { DEFAULT_GRID_CELL_EDITOR_REGISTRY } from '../functions/cellEditors';
@@ -120,8 +120,7 @@ describe('useGridCopyController', () => {
 
     // 依次释放 3 个块，确认每块到达都推进进度且只有全部取齐才写入剪贴板。
     deferred.flushNext();
-    await Promise.resolve();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(controller.state.value.loadedRows).toBe(200));
     progressSnapshots.push({
       active: controller.state.value.active,
       loaded: controller.state.value.loadedRows,
@@ -130,8 +129,7 @@ describe('useGridCopyController', () => {
     expect(delivered).toHaveLength(0);
 
     deferred.flushNext();
-    await Promise.resolve();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(controller.state.value.loadedRows).toBe(400));
     expect(delivered).toHaveLength(0);
 
     deferred.flushNext();

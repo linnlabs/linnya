@@ -1,3 +1,4 @@
+import { nextTick } from 'vue';
 import type {
   BaseRowWindowSource,
   BaseWindowRow,
@@ -183,6 +184,7 @@ describe('useGridGrouping and useGridFind', () => {
     await Promise.resolve();
     await Promise.resolve();
 
+    await nextTick();
     // 先把 done 组折叠；查找命中 done 组第 2 行，切到第 2 条命中时应自动展开 done 并跳到对应扁平行。
     const doneKeyId = serializeGroupKey('done');
     result.grouping.toggleGroupCollapsed(doneKeyId);

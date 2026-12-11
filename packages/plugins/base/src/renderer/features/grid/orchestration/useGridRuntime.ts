@@ -287,6 +287,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     isGrouped: displayGrouped,
     groupColumnId: groupColumnIdRef,
     groupSections: grouping.sections,
+    totalRecordCount,
     totalFlatRowCount: effectiveRowCount,
     allColumnIds: columnLayout.allColumnIds,
     getCachedRowAtFlatIndex: getRowAtFlatIndex,
@@ -360,6 +361,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     translate: options.translate,
   });
   notifyStatisticsDataChanged = statistics.notifyDataChanged;
+  // 整批外部写入只有窗口修订号，没有逐行事件；滚动不改变这个修订号。
+  watch(() => options.table.value.windowRevision, statistics.notifyDataChanged);
 
   watch(structureOps.columnWidthPreview, preview => {
     columnWidthPreviewRef.value = preview;

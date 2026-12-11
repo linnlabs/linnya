@@ -164,13 +164,10 @@ export function createRecordWindowSource(
     };
   }
   return {
-    async statistics(input) {
-      return db
-        .transaction(() => {
-          const { query, layout } = queryFor(input);
-          return viewStatistics(records, query, layout.columns);
-        })
-        .deferred();
+    async statistics(input, columnIds) {
+      const { query, layout } = queryFor(input);
+      const columns = columnIds?.map(id => requireColumn(layout, id)) ?? layout.columns;
+      return viewStatistics(records, query, columns);
     },
     async groups(input, columnId) {
       if (input.group) throw new Error('只支持一层分组，请从整个视图读取组列表。');

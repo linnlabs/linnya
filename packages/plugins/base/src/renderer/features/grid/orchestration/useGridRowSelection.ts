@@ -33,6 +33,7 @@ export interface UseGridRowSelectionOptions {
   readonly isGrouped: ComputedRef<boolean>;
   readonly groupColumnId: Ref<string | undefined>;
   readonly groupSections: ComputedRef<readonly GridGroupSection[]>;
+  readonly totalRecordCount: ComputedRef<number>;
   readonly totalFlatRowCount: ComputedRef<number>;
   readonly allColumnIds: ComputedRef<readonly string[]>;
   readonly getCachedRowAtFlatIndex: (flatIndex: number) => BaseWindowRow | undefined;
@@ -48,16 +49,7 @@ export function useGridRowSelection(options: UseGridRowSelectionOptions) {
   const getTranslate = (): GridTranslateFn =>
     options.translate?.value ?? defaultGridMessageTranslate;
 
-  const totalDataRowCount = computed<number>(() => {
-    if (!options.isGrouped.value) {
-      return Math.max(0, options.totalFlatRowCount.value);
-    }
-    let total = 0;
-    for (const section of options.groupSections.value) {
-      total += section.count;
-    }
-    return total;
-  });
+  const totalDataRowCount = options.totalRecordCount;
 
   const selectedCount = computed<number>(() =>
     countCheckedRows(state.value, totalDataRowCount.value)
@@ -304,46 +296,20 @@ export function useGridRowSelection(options: UseGridRowSelectionOptions) {
     // mode === 'all'：全选当前视图（排除 excludedIds），按块拉齐
     const excluded = new Set(state.value.excludedIds);
     const result: BaseWindowRow[] = [];
-    if (!options.isGrouped.value) {
-      const total = totalDataRowCount.value;
-      for (let start = 0; start < total; start += COPY_FETCH_CHUNK_ROWS) {
-        const limit = Math.min(COPY_FETCH_CHUNK_ROWS, total - start);
-        const page = await options.source.value.readWindow({
-          ...baseQuery,
-          columnIds: colIds,
-          window: { kind: 'range', start, limit },
-        });
-        for (const row of page.rows) {
-          if (!excluded.has(row.rowId)) result.push(row);
-        }
-        if (page.rows.length < limit) break;
+    const total = totalDataRowCount.value;
+    for (let start = 0; start < total; start += COPY_FETCH_CHUNK_ROWS) {
+      const limit = Math.min(COPY_FETCH_CHUNK_ROWS, total - start);
+      const page = await options.source.value.readWindow({
+        ...baseQuery,
+        columnIds: colIds,
+        window: { kind: 'range', start, limit },
+      });
+      for (const row of page.rows) {
+        if (!excluded.has(row.rowId)) result.push(row);
       }
-      return result;
+      if (page.rows.length < limit) break;
     }
 
-    const groupColId = options.groupColumnId.value;
-    if (!groupColId) return result;
-    for (const section of options.groupSections.value) {
-      const subBuckets =
-        section.subBuckets && section.subBuckets.length > 0
-          ? section.subBuckets
-          : [{ key: section.key, count: section.count }];
-      for (const bucket of subBuckets) {
-        for (let start = 0; start < bucket.count; start += COPY_FETCH_CHUNK_ROWS) {
-          const limit = Math.min(COPY_FETCH_CHUNK_ROWS, bucket.count - start);
-          const page = await options.source.value.readWindow({
-            ...baseQuery,
-            columnIds: colIds,
-            group: { columnId: groupColId, key: bucket.key },
-            window: { kind: 'range', start, limit },
-          });
-          for (const row of page.rows) {
-            if (!excluded.has(row.rowId)) result.push(row);
-          }
-          if (page.rows.length < limit) break;
-        }
-      }
-    }
     return result;
   }
 

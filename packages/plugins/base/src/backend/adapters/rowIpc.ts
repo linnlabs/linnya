@@ -166,7 +166,7 @@ function handleRowRequest(
     case 'window':
       return source.readWindow(msg.request);
     case 'statistics':
-      return source.statistics(msg.request);
+      return source.statistics(msg.request, msg.columnIds);
     case 'groups':
       return source.groups(msg.request, msg.columnId);
     case 'find':

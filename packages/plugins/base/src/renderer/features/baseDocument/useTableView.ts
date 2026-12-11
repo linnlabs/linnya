@@ -237,7 +237,7 @@ export function useTableView() {
         };
       },
       layoutTarget: { viewId: view?.id ?? null, expectedLayoutRevision: layout.revision },
-      statistics: input => transport.statistics(viewQuery(input)),
+      statistics: (input, columnIds) => transport.statistics(viewQuery(input), columnIds),
       async groups(input, columnId) {
         try {
           return await groups(viewQuery(input), columnId);

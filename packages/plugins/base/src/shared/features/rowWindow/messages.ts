@@ -111,7 +111,7 @@ export const rowMessageSchema = z.discriminatedUnion('op', [
     known: z.array(z.strictObject({ rowId: id, version: index })),
   }),
   z.strictObject({ op: z.literal('window'), request: windowRequestSchema }),
-  z.strictObject({ op: z.literal('statistics'), request: querySchema }),
+  z.strictObject({ op: z.literal('statistics'), request: querySchema, columnIds: z.array(id).optional() }),
   z.strictObject({ op: z.literal('groups'), request: querySchema, columnId: id }),
   z.strictObject({ op: z.literal('find'), request: querySchema, search }),
   z.strictObject({ op: z.literal('count'), request: querySchema }),

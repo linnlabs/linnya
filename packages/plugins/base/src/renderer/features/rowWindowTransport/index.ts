@@ -233,8 +233,8 @@ export function createBaseRendererRowSource(
     async readWindow(request) {
       return pageSchema.parse(await invoke({ op: 'window', request }));
     },
-    async statistics(request) {
-      return statisticsResult.parse(await invoke({ op: 'statistics', request }));
+    async statistics(request, columnIds) {
+      return statisticsResult.parse(await invoke({ op: 'statistics', request, columnIds }));
     },
     async groups(request, columnId) {
       return groupsResult.parse(await invoke({ op: 'groups', request, columnId }));

@@ -58,6 +58,7 @@ interface GroupWindow {
   readonly column: BaseGridColumn | undefined;
   readonly dateUnit: BaseGridDateGroupUnit | undefined;
   readonly buckets: readonly GridGroupBucket[];
+  readonly recordCount: number;
   readonly caches: Map<string, RowWindowCache>;
 }
 
@@ -323,10 +324,10 @@ export function useGridGrouping(options: GridGroupingOptions) {
     const query = rowQuery.value;
     loadingGroups.value = true;
     try {
-      const reply = await groupsFn(query, columnId);
+      const [reply, recordCount] = await Promise.all([groupsFn(query, columnId), source.count(query)]);
       if (myGen !== groupsGeneration || options.deferRefresh?.()) return;
       const next: GroupWindow = {
-        source, query, columnId, column: options.groupColumn?.value,
+        source, query, recordCount, columnId, column: options.groupColumn?.value,
         dateUnit: options.groupDateUnit?.value, buckets: reply.groups, caches: new Map(),
       };
       loading = next;
@@ -600,6 +601,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
     isGrouped,
     sections,
     totalFlatRows,
+    recordCount: computed(() => active.value?.recordCount ?? 0),
     displayedColumn,
     displayedDateUnit,
     release,

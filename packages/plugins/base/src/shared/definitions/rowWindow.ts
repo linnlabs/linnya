@@ -232,7 +232,7 @@ export interface BaseColumnStatistics {
 }
 export interface BaseRowWindowSource {
   readonly agentReview?: BaseAgentReviewPort;
-  statistics?(query: BaseRowQuery): Promise<{
+  statistics?(query: BaseRowQuery, columnIds?: readonly string[]): Promise<{
     readonly count: number;
     readonly columns: Readonly<Record<string, BaseColumnStatistics>>;
   }>;

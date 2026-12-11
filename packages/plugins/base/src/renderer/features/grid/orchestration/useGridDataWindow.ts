@@ -294,7 +294,7 @@ export function useGridDataWindow(
 
   const totalRecordCount = computed(() =>
     displayGrouped.value
-      ? grouping.sections.value.reduce((acc, section) => acc + section.count, 0)
+      ? grouping.recordCount.value
       : windowController.rowCount.value
   );
   watch(
