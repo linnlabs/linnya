@@ -3,11 +3,11 @@ import { duplicateRow } from '../../../backend/features/gridOperations/duplicate
 import { readCursorTime } from '../../../backend/features/rowWindow/source';
 import { atQueryTime } from '../../../shared/features/rowWindow/filter';
 import { newView } from '../../../backend/features/baseDocument/newView';
-import { exportCsv } from '../../../backend/features/csv/exportView';
+import { openCsvExport } from '../../../backend/features/csv/exportView';
 import { importCsv, previewCsv } from '../../../backend/features/csv/importView';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { writeFile } from 'node:fs/promises';
+import { link, open, readFile, unlink, writeFile } from 'node:fs/promises';
 import { formatConversationFileLocator } from '@app/schemas/file-locator';
 import { relationTitles } from '../../../backend/features/rowWindow/relationTitles';
 import { readStale } from '../../../backend/features/generation/selection';
@@ -20,7 +20,6 @@ import {
   type TaskCaller,
 } from '../../../backend/features/tasks/functions/taskRules';
 import { executeColumnMessage } from '../../../backend/features/columnManagement/executeMessage';
-import { readFile } from 'node:fs/promises';
 import { parseFileLocator } from '@app/schemas/file-locator';
 import type { BackendPluginCliExecutionContext } from '@plugin/backend/pluginCli';
 import { resolveWorkspaceDocumentPath } from '@plugin/backend/workspaceDocumentProjection';
@@ -98,27 +97,34 @@ export async function executeBaseCommand(
   }
   const table = tableId(command.table, projectId);
   if (command.kind === 'csvExport') {
-    const { text, count, unresolvedAssetIds } = await exportCsv(
-      db,
-      rowsFor(db, projectId),
-      table,
-      command.viewId,
-      context.signal
-    );
-    const name = `table-${randomUUID()}.csv`;
-    await writeFile(path.join(conversationRoot, name), text, {
-      flag: 'wx',
-      signal: context.signal,
-    });
-    return {
-      ok: true as const,
-      result: {
-        file: formatConversationFileLocator(name),
-        count,
-        bytes: Buffer.byteLength(text),
-        unresolvedAssetIds,
-      },
-    };
+    const csv = openCsvExport(db, rowsFor(db, projectId), table, command.viewId, context.signal);
+    const name = 'table-' + randomUUID() + '.csv';
+    const file = path.join(conversationRoot, name);
+    const staged = file + '.tmp';
+    const handle = await open(staged, 'wx');
+    try {
+      let bytes: number;
+      try {
+        await writeFile(handle, csv.chunks, { signal: context.signal });
+        bytes = (await handle.stat()).size;
+      } finally {
+        await handle.close();
+      }
+      context.signal?.throwIfAborted();
+      // link 保留原来的独占创建合同，任何失败都不会公布不完整的 CSV。
+      await link(staged, file);
+      return {
+        ok: true as const,
+        result: {
+          file: formatConversationFileLocator(name),
+          count: csv.count,
+          bytes,
+          unresolvedAssetIds: csv.unresolvedAssetIds,
+        },
+      };
+    } finally {
+      await unlink(staged);
+    }
   }
   if (command.kind === 'csvPreview' || command.kind === 'csvImport') {
     if (!context.stageConversationFile) throw new Error('当前宿主没有交付会话文件读取能力。');

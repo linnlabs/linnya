@@ -1,3 +1,4 @@
+import { openCsvExport } from '../base/src/backend/features/csv/exportView';
 import * as rendererPush from '@plugin/backend/pluginRendererPush';
 import { createBackendPluginRendererEvent } from 'src/plugin-sdk/backend/pluginIpcRuntime';
 import { csvIpc } from '../base/src/backend/adapters/csvIpc';
@@ -11,7 +12,7 @@ import { baseWorkspace } from './fixtures/baseProject';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
-import { exportCsv } from '../base/src/backend/features/csv/exportView';
+import { exportCsv } from './fixtures/baseCsvExport';
 import { importCsv, previewCsv } from '../base/src/backend/features/csv/importView';
 import { csvLine, parseCsv } from '../base/src/backend/features/csv/delimitedText';
 import type { BaseColumnMutation } from '../base/src/shared/definitions/columnOperations';
@@ -494,3 +495,39 @@ it('acknowledges a desktop CSV job, stops at a committed checkpoint, and resumes
   expect(p.runtime.access.records.count({ containerId: p.tableId }).total).toBe(1000);
   session.abort();
 });
+
+it.each(['data', 'layout', 'cancel'])(
+  'stops a paginated export between SQLite pages after %s changes',
+  async change => {
+    const p = await csvWorkspace();
+    try {
+      const { runtime, tableId, db } = p;
+      const title = p.add(tableId, { name: '标题', type: 'text' });
+      const addRows = (start: number, count: number) => {
+        const result = runtime.access.records.writeBatch(
+          Array.from({ length: count }, (_, offset) => ({
+            kind: 'create' as const,
+            expectedRevision: 0 as const,
+            containerId: tableId,
+            positionKey: String(start + offset).padStart(5, '0'),
+            cells: { [title]: { value: 'row-' + (start + offset) } },
+          }))
+        );
+        expect(result).toMatchObject({ kind: 'written' });
+      };
+      addRows(0, 257);
+      const controller = new AbortController();
+      const csv = openCsvExport(db, runtime, tableId, undefined, controller.signal);
+      await csv.chunks.next();
+      await csv.chunks.next();
+      expect(csv.count).toBe(256);
+      if (change === 'cancel') controller.abort();
+      else if (change === 'layout') p.add(tableId, { name: '备注', type: 'text' });
+      else addRows(257, 1);
+      await expect(csv.chunks.next()).rejects.toThrow();
+      expect(csv.count).toBe(256);
+    } finally {
+      p.close();
+    }
+  }
+);

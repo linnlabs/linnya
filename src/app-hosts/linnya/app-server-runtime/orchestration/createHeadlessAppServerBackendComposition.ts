@@ -233,7 +233,7 @@ export function createHeadlessAppServerBackendComposition(input: {
       webPageRenderer: createDesktopWebPageRendererRpcClient(mailbox),
     }),
     backendRpcHandlers,
-    exportArtifactCommit: createExportArtifactCommitRpcClient(mailbox),
+    exportArtifactCommit: createExportArtifactCommitRpcClient(mailbox, input.mailboxRoot),
     fileReveal: createDesktopFileRevealRpcClient(input.rpc),
     pluginCredentialRuntime: createStoredPluginCredentialRuntimePort(credentialStorage),
     dispose() {

@@ -9,7 +9,7 @@ import { viewProjection } from '../baseDocument/columns';
 import { relationTitles } from '../rowWindow/relationTitles';
 import type { SemanticRecordCursor } from '@plugin/backend/semanticRecords';
 import { csvLine } from './delimitedText';
-export async function exportCsv(
+export function openCsvExport(
   db: PluginSqliteDatabasePort,
   runtime: ReturnType<BaseRowsFor>,
   table: string,
@@ -18,7 +18,8 @@ export async function exportCsv(
 ) {
   signal?.throwIfAborted();
   const { records } = runtime.access;
-  const assetIds = new Set<string>();
+  const missing = new Set<string>();
+  let count = 0;
   const { names, columns, query, revision } = db
     .transaction(() => {
       const layout = runtime.layoutFor(table);
@@ -38,7 +39,7 @@ export async function exportCsv(
     })
     .deferred();
   const fieldIds = columns.map(c => c.columnId);
-  const rows: (string | { assets: readonly string[] })[][] = [];
+
   let after: SemanticRecordCursor | null = null;
   // 每页使用同一版查询游标。写入发生后发出的新水位会使旧游标失效，避免导出混合版本。
   const pageFor = db.transaction(() => {
@@ -51,6 +52,7 @@ export async function exportCsv(
     });
     if (page.kind !== 'page') throw new Error('表格在导出期间已更改，请重新导出。');
     const title = relationTitles(db, records);
+    const assetIds = new Set<string>();
     const values = page.rows.map(row =>
       columns.map(c => {
         const value = row.values[c.columnId];
@@ -83,31 +85,43 @@ export async function exportCsv(
         return JSON.stringify(value);
       })
     );
-    return { values, next: page.hasNext ? page.last : null };
-  }).deferred;
-  do {
-    signal?.throwIfAborted();
-    const page = pageFor();
-    rows.push(...page.values);
-    after = page.next;
-    await setImmediate();
-  } while (after);
-  signal?.throwIfAborted();
-  const filenames = assetIds.size
-    ? listProjectAssetOriginalNames(runtime.projectId, [...assetIds])
-    : {};
-  const missing = [...assetIds].filter(id => filenames[id] === undefined);
-  const text =
-    '\uFEFF' +
-    csvLine(names) +
-    rows
+    // 每页解析一次资产名，随页释放行值；跨页只保存需要报告的失效资产。
+    const filenames = assetIds.size
+      ? listProjectAssetOriginalNames(runtime.projectId, [...assetIds])
+      : {};
+    for (const id of assetIds) if (filenames[id] === undefined) missing.add(id);
+    const text = values
       .map(row =>
         csvLine(
-          row.map(v =>
-            typeof v === 'string' ? v : JSON.stringify(v.assets.flatMap(id => filenames[id] ?? []))
+          row.map(value =>
+            typeof value === 'string'
+              ? value
+              : JSON.stringify(value.assets.flatMap(id => filenames[id] ?? []))
           )
         )
       )
       .join('');
-  return { text, count: rows.length, unresolvedAssetIds: missing };
+    return { text, count: values.length, next: page.hasNext ? page.last : null };
+  }).deferred;
+  async function* chunks(): AsyncGenerator<Uint8Array, void> {
+    yield Buffer.from('\uFEFF' + csvLine(names));
+    do {
+      signal?.throwIfAborted();
+      const page = pageFor();
+      count += page.count;
+      after = page.next;
+      if (page.count) yield Buffer.from(page.text);
+      if (after) await setImmediate();
+    } while (after);
+    signal?.throwIfAborted();
+  }
+  return {
+    chunks: chunks(),
+    get count() {
+      return count;
+    },
+    get unresolvedAssetIds() {
+      return [...missing];
+    },
+  };
 }

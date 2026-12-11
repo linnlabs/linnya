@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
-import { exportCsv } from '../base/src/backend/features/csv/exportView';
+import { exportCsv } from './fixtures/baseCsvExport';
 import { baseWorkspace } from './fixtures/baseProject';
 import { attachProjectCli } from './fixtures/baseCli';
 

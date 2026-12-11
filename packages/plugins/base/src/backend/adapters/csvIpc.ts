@@ -1,6 +1,6 @@
 import { readBackendPluginRendererContext } from '@plugin/backend/pluginIpcRuntime';
 import { assertPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
-import { commitExportArtifact } from '@plugin/backend/exportArtifact';
+import { commitExportArtifactStream } from '@plugin/backend/exportArtifact';
 import { broadcastRendererPluginMessage } from '@plugin/backend/pluginRendererPush';
 import { errorToString } from '@linnya/foundation';
 import { setImmediate } from 'node:timers/promises';
@@ -8,7 +8,7 @@ import type { z } from 'zod';
 import { csvMessage, csvProgress, type csvTransferStatus } from '../../shared/features/csv/messages';
 import { basePluginMeta } from '../../shared/manifest/basePlugin';
 import type { BaseRowsFor } from '../features/rowWindow/runtime';
-import { exportCsv } from '../features/csv/exportView';
+import { openCsvExport } from '../features/csv/exportView';
 import { importCsv, previewCsv } from '../features/csv/importView';
 import { requireBaseProject } from '../features/baseDocument/content';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
@@ -65,16 +65,17 @@ export function csvIpc(rowsFor: BaseRowsFor) {
               broadcastRendererPluginMessage(basePluginMeta.id, csvProgress, { key: msg.key, committed }));
             transfer.status = { state: 'finished', result };
           } else {
-            const { text, count, unresolvedAssetIds } = await exportCsv(db, runtime, msg.containerId, msg.viewId, controller.signal);
+            const csv = openCsvExport(db, runtime, msg.containerId, msg.viewId, controller.signal);
             controller.signal.throwIfAborted();
-            const file = await commitExportArtifact({
+            const file = await commitExportArtifactStream({
               pluginId: basePluginMeta.id,
               targetToken: msg.targetToken,
               extension: 'csv',
               mediaType: 'text/csv',
-              bytes: new TextEncoder().encode(text),
+              chunks: csv.chunks,
+              signal: controller.signal,
             });
-            transfer.status = { state: 'finished', result: { count, ...file, unresolvedAssetIds } };
+            transfer.status = { state: 'finished', result: { count: csv.count, ...file, unresolvedAssetIds: csv.unresolvedAssetIds } };
           }
         } catch (error) {
           transfer.status = { state: 'failed', message: errorToString(error) };
