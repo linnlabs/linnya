@@ -111,6 +111,18 @@ function matchesRemoteDownloadAndExecute(scan: CommandRiskLexicalScan): boolean 
   return false;
 }
 
+/**
+ * 注销 WSL 发行版会连同它的虚拟磁盘删掉其中全部文件，与格式化同级。
+ * 管理选项只认第一个参数：`wsl echo --unregister` 是在 Linux 里执行 echo，不是注销。
+ * 旧工具 wslconfig 的 /unregister、/u 是同一个操作；--list、--terminate、--shutdown 只查询或停进程。
+ */
+function isWslDistributionRemoval(executable: string, executableTokens: readonly string[]): boolean {
+  const firstArgument = executableTokens[1] ?? '';
+  if (executable === 'wsl') return /^--unregister$/iu.test(firstArgument);
+  if (executable === 'wslconfig') return /^\/(?:unregister|u)$/iu.test(firstArgument);
+  return false;
+}
+
 /** PowerShell 5.1 里裸写的 curl/wget 是 Invoke-WebRequest 别名；bash/sh/wsl 脚本里的 curl 是真正的 curl。 */
 function isBarePowerShellWebAlias(params: {
   readonly executable: string;
@@ -266,6 +278,7 @@ export function matchesWindowsRiskRule(
             && nonOptionArguments(executableTokens).length > 0
             && !hasFlag(executableTokens, '/?')
           )
+          || isWslDistributionRemoval(executable, executableTokens)
         )
       ));
     case 'system_service':

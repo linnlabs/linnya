@@ -103,6 +103,8 @@ Windows 标准档没有文件写入边界（Job Object 只管进程树），装�
 | `windows.delete.posix-rm` | 与 macOS `macos.delete.rm` 同一判断（`rm`/`rmdir`/`unlink` 带目标），只作用于 POSIX 段 |
 | `windows.delete.posix-find-delete` | 与 macOS `macos.delete.find-delete` 同一判断，只作用于 POSIX 段 |
 
+管理选项里 `wsl --unregister <发行版>`（含旧工具 `wslconfig /unregister`、`/u`）会连同虚拟磁盘删掉整个发行版，归入 `windows.system-or-disk-impact.disk`，只认第一个参数；`--list`、`--terminate`、`--shutdown` 不命中。
+
 `git clean -f`、`mv`、`cp -f`、`git push`、`scp` 本来就不区分 Shell，展开后由已有 Windows 规则命中；POSIX 段里的 `curl` 不是 PowerShell 5.1 的 Invoke-WebRequest 别名，按真正的 curl 判断上传；下载后交给 `bash`/`sh`/`zsh` 执行也算下载执行。
 
 仍不覆盖：`node -e`、Python 脚本、PowerShell 的 .NET 删除调用、脚本文件内容等规则本来不扫的写法，这属于 Windows 缺写入边界的问题，不靠继续扩规则解决。
