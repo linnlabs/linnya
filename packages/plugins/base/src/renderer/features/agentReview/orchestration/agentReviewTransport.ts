@@ -9,8 +9,8 @@ import {
   agentReviewMessage,
   baseAgentGroupSummariesSchema,
   baseAgentRecordsSchema,
+  baseAgentReviewPageSchema,
 } from '../../../../shared/features/agentReview/messages';
-import { orderedRowIdsSchema, rowInvoke } from '../../../../shared/features/rowWindow/messages';
 import { basePluginMeta } from '../../../../shared/manifest/basePlugin';
 
 async function invoke(msg: z.infer<typeof agentReviewMessage>) {
@@ -20,21 +20,22 @@ async function invoke(msg: z.infer<typeof agentReviewMessage>) {
 }
 
 export const agentReviewTransport: BaseAgentReviewPort = {
-  async orderRows(request, rowIds, groups) {
-    const reply = await invokeRendererPluginIpc<unknown>(basePluginMeta.id, rowInvoke, {
-      op: 'orderRows',
-      request,
-      rowIds,
-      groups,
-    });
-    if (!reply.success) throw new Error(reply.error);
-    return orderedRowIdsSchema.parse(reply.data);
-  },
   async list(containerId: string) {
     return baseAgentGroupSummariesSchema.parse(await invoke({ op: 'list', containerId }));
   },
-  async page(containerId, groupId, offset) {
-    return baseAgentRecordsSchema.parse(await invoke({ op: 'page', containerId, groupId, offset }));
+  async page(containerId, groupId, offset, view) {
+    const query = view?.query
+      ? {
+          sorts: [...view.query.sorts],
+          filter: view.query.filter,
+          asOf: view.query.asOf,
+          groupDateUnit: view.query.groupDateUnit,
+        }
+      : undefined;
+    const groups = view?.groups && { columnId: view.groups.columnId, keys: [...view.groups.keys] };
+    return baseAgentReviewPageSchema.parse(await invoke({
+      op: 'page', containerId, groupId, offset, query, groups,
+    }));
   },
   async rows(containerId, groupId, rowIds) {
     return baseAgentRecordsSchema.parse(await invoke({ op: 'rows', containerId, groupId, rowIds: [...rowIds] }));

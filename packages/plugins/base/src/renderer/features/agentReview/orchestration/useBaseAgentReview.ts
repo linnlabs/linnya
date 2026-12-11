@@ -40,11 +40,6 @@ export function useBaseAgentReview(options: {
   >(null);
   const orderedRowIds = shallowRef<readonly string[] | null>(null);
   const active = computed(() => groups.value.find(group => group.id === activeId.value));
-  const rowIdsKey = computed(() =>
-    JSON.stringify(
-      records.value.filter(row => row.kind !== 'deleted').map(row => row.rowId)
-    )
-  );
   const orderingKey = computed(() =>
     JSON.stringify({ query: options.view()?.query, groups: options.view()?.groups })
   );
@@ -122,11 +117,15 @@ export function useBaseAgentReview(options: {
       records.value = [];
       return;
     }
+    orderedRowIds.value = null;
     try {
-      const next = await port.page(id, group.id, recordOffset.value);
-      if (ticket === pageRequest) records.value = next;
+      const next = await port.page(id, group.id, recordOffset.value, options.view());
+      if (ticket !== pageRequest) return;
+      records.value = next.records;
+      orderedRowIds.value = next.visibleRowIds;
+      if (error.value === 'orderFailed') error.value = null;
     } catch {
-      if (ticket === pageRequest) error.value = 'loadFailed';
+      if (ticket === pageRequest) error.value = 'orderFailed';
     }
   }
 
@@ -150,14 +149,18 @@ export function useBaseAgentReview(options: {
       const previous = new Map(groups.value.map(group => [group.id, group.version]));
       const newestWrite = next.find(group => previous.get(group.id) !== group.version);
       groups.value = next;
-      if (newestWrite) select(newestWrite.id);
-      else if (!active.value) select(next[0]?.id);
+      const changedGroup = newestWrite
+        ? select(newestWrite.id)
+        : !active.value && select(next[0]?.id);
       if (error.value === 'loadFailed') error.value = null;
       loaded = true;
       const openedRow = pendingOpenedRow;
       pendingOpenedRow = undefined;
-      resetMarkers();
-      void loadPage();
+      if (!changedGroup) {
+        resetMarkers();
+        recordOffset.value = Math.min(recordOffset.value, Math.max(0, pageCount.value - 1) * REVIEW_PAGE_SIZE);
+        void loadPage();
+      }
       if (openedRow && active.value) void mark(active.value, { rowId: openedRow });
     } catch {
       if (request === readRequest) error.value = 'loadFailed';
@@ -188,37 +191,19 @@ export function useBaseAgentReview(options: {
     );
   });
 
-  watch(
-    [activeId, rowIdsKey, orderingKey, options.recordRevision, options.port],
-    async (_, __, cleanup) => {
-      orderedRowIds.value = null;
-      const view = options.view(),
-        port = options.port(),
-        group = active.value;
-      if (!view || !port || !group) return;
-      const ids = records.value.filter(row => row.kind !== 'deleted').map(row => row.rowId);
-      let current = true;
-      cleanup(() => {
-        current = false;
-      });
-      if (error.value === 'orderFailed' || error.value === 'targetUnavailable') error.value = null;
-      try {
-        const ordered = ids.length ? await port.orderRows(view.query, ids, view.groups) : [];
-        if (current) orderedRowIds.value = ordered;
-      } catch {
-        if (current) error.value = 'orderFailed';
-      }
-    }
-  );
+  watch([orderingKey, options.recordRevision], () => {
+    if (active.value) void loadPage();
+  });
 
   function select(groupId: string | undefined) {
-    if (groupId === activeId.value) return;
+    if (groupId === activeId.value) return false;
     activeId.value = groupId;
     focus.value = null;
     records.value = [];
     recordOffset.value = 0;
     resetMarkers();
     void loadPage();
+    return true;
   }
 
   async function mark(group: BaseAgentGroupSummary, target: { rowId: string; columnId?: string }) {

@@ -187,18 +187,23 @@ it('一千条来源共享一个目标，只改其中一条时目标版本保持�
 it('按 300 字段工作区实测，500 行批写共用定义快照且 200 行窗口一次读取来源', () => {
   const statements: string[] = [];
   const { db, layer, access, tag, number, query } = arrange(sql => statements.push(sql));
+  let displayFields = [number];
   for (let table = 0; table < 20; table++) {
     const fields = Array.from({ length: 15 }, (_, column) => ({
       propertyId: layer.defineProperty({ name: `工作区字段 ${table}-${column}`, valueType: 'text', allowSimilar: true }).id,
     }));
     layer.defineTag({ name: `工作区标签 ${table}`, fields, allowSimilar: true });
+    if (table === 0) {
+      displayFields = [number, ...fields.slice(0, 14).map(field => field.propertyId)];
+      layer.setTagFields(tag, displayFields.map(propertyId => ({ propertyId })));
+    }
   }
   const records = createSqliteRecordPort(db, 'p', layer, { ...access, tagIds: () => [tag] });
   statements.length = 0;
   const started = performance.now();
   const receipt = records.writeBatch(Array.from({ length: 500 }, (_, i) => ({
     kind: 'create', containerId: query.containerId, positionKey: String(i).padStart(4, '0'),
-    expectedRevision: 0, cells: { [number]: { value: i } },
+    expectedRevision: 0, cells: Object.fromEntries(displayFields.map(field => [field, { value: field === number ? i : String(i) }])),
   })));
   assert(receipt.kind === 'written');
   const writeElapsed = performance.now() - started;
@@ -207,8 +212,9 @@ it('按 300 字段工作区实测，500 行批写共用定义快照且 200 行�
   statements.length = 0;
   const ids = receipt.receipts.slice(300).map(row => row.id);
   expect(records.locateRow(query, ids[199], true)).toMatchObject({ kind: 'located', index: 499 });
-  const sources = records.readCellSources(query.containerId, ids, [number]);
+  const sources = records.readCellSources(query.containerId, ids, displayFields);
   expect(sources.size).toBe(200);
+  expect(sources.get(ids[0])?.size).toBe(15);
   expect(statements.filter(sql => sql.includes('SELECT s.record_id,s.field_id,s.source_json'))).toHaveLength(1);
   console.info(`500 行批写耗时 ${writeElapsed.toFixed(1)} ms，完整字段目录扫描 ${catalogReads} 次`);
 });

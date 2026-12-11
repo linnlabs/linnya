@@ -192,7 +192,7 @@ export function rowIpc(
     register(manager, register) {
       register(basePluginMeta.id, agentReviewChannel, (event, payload) => ({
         success: true,
-        data: handleAgentReview(manager, event, payload),
+        data: handleAgentReview(manager, event, payload, rowsFor),
       }));
       register(basePluginMeta.id, csvChannel, async (event, payload) => ({
         success: true,

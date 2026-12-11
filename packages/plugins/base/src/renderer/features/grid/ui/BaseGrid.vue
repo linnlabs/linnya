@@ -4,15 +4,13 @@ import type {
   BaseRecoverableGenerationBatch,
   BaseView,
   BaseViewOrder,
-  BaseWindowRow,
 } from '@plugin/base/shared';
 import { useHoverTooltipService } from '@linnya/renderer-ui';
-import { computed, getCurrentInstance, nextTick, onDeactivated, shallowRef } from 'vue';
+import { computed, onDeactivated } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
   formatGridMessage,
-  resolveGridText,
   type GridMessageKey,
 } from '../definitions/gridMessages';
 import {
@@ -21,20 +19,19 @@ import {
   type BaseGridDateGroupUnit,
   type BaseGridRowHeight,
   type BaseGridTableSource,
-  type GridRowMenuActionId,
 } from '../definitions/gridTypes';
 import type { BaseGridTaskActionRequest } from '../definitions/taskTypes';
 import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
-  computeMultilineEditorMaxHeight,
-  shouldOpenMultilineEditorUpward,
 } from '../functions/cellEditors';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import { formatInvalidReferenceNotices } from '../functions/gridColumnMenu';
 import { countFilterConditions } from '../functions/gridViewQuery';
-import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
+import type { GenerationKind } from '../functions/gridGeneration';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
-import { resolveGridStatusBanner } from '../functions/gridStatusBanner';
+import { useGridStatusBanner } from '../orchestration/useGridStatusBanner';
+import { useGridEmptyTableActions } from '../orchestration/useGridEmptyTableActions';
+import { useGridRowMenu } from '../orchestration/useGridRowMenu';
 import {
   checkManualRowReorderAllowed,
   resolveRowActionAvailability,
@@ -44,9 +41,8 @@ import { useGridGeneration } from '../orchestration/useGridGeneration';
 import { useGridHoverState } from '../orchestration/useGridHoverState';
 import { useGridRuntime } from '../orchestration/useGridRuntime';
 import { useGridTasks } from '../orchestration/useGridTasks';
-import BaseGridFrozenLeftCell from './BaseGridFrozenLeftCell.vue';
-import BaseGridGroupRow from './BaseGridGroupRow.vue';
 import BaseGridHeader from './BaseGridHeader.vue';
+import BaseGridRows from './BaseGridRows.vue';
 import BaseGridNewColumnPopover, {
   type BaseGridAddColumnRequest,
 } from './BaseGridNewColumnPopover.vue';
@@ -57,10 +53,6 @@ import BaseGridEmptyGuide from './BaseGridEmptyGuide.vue';
 import BaseGridNoColumnsEmpty from './BaseGridNoColumnsEmpty.vue';
 import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
 import BaseGridSummaryFooter from './BaseGridSummaryFooter.vue';
-import BaseGridRowActionCell from './BaseGridRowActionCell.vue';
-import BaseGridRowNumberCell from './BaseGridRowNumberCell.vue';
-import type { GridOpenRowMenu } from './BaseGridRowMenu.vue';
-import BaseGridVirtualTrack from './BaseGridVirtualTrack.vue';
 
 const emit = defineEmits<{
   openRowDetail: [rowId: string];
@@ -141,92 +133,7 @@ const shouldShowAddColumn = computed(
   () => props.showAddColumn ?? Boolean(props.table.source.columnOperations)
 );
 
-const {
-  viewportRef,
-  resolvedColumns,
-  columnSplit,
-  frozenLeftEntries,
-  virtualColumns,
-  horizontalMetrics,
-  geometry,
-  viewportHeight,
-  physicalScrollTop,
-  scrollLeft,
-  rowWindow,
-  renderedRows,
-  rowCount,
-  totalRecordCount,
-  isCountLoaded,
-  grouping,
-  activeGroupColumn,
-  groupDateUnit,
-  addingGroupKeyId,
-  canAddRowInGroup,
-  createRowInGroup,
-  gridFind,
-  rowSelection,
-  batchActionBusy,
-  canBatchEdit,
-  batchEditDialogOpen,
-  batchEditError,
-  openBatchEditDialog,
-  closeBatchEditDialog,
-  batchSetCheckedColumnValues,
-  batchCopyCheckedRows,
-  batchDeleteCheckedRows,
-  isActiveCellMounted,
-  editController,
-  copyController,
-  pasteAndFill,
-  structureOps,
-  undoHistory,
-  columnMenu,
-  statistics,
-  hiddenColumns,
-  sorts,
-  selectionState,
-  selectionBounds,
-  resetSelection,
-  dismissCellSelection,
-  onViewportScroll,
-  onViewportWheel,
-  onViewportKeydown,
-  onViewportCopy,
-  onViewportCut,
-  onViewportPaste,
-  onBodyDragOver,
-  onBodyDragLeave,
-  onBodyDrop,
-  isCellImageDropTarget,
-  imageUploadNotice,
-  clearImageUploadNotice,
-  onFillHandleMouseDown,
-  getCellIssue,
-  fillPreviewBounds,
-  isCellInFillPreview,
-  isFillHandleCell,
-  onViewportFocusIn,
-  onViewportFocusOut,
-  onBodyMouseDown,
-  consumePointerHandledRowHandle,
-  onBodyDoubleClick,
-  handleEditorCommit,
-  commitDirectValueAndMove,
-  handleEditorCancel,
-  creatingInlineOption,
-  createInlineOption,
-  creatingLinkedRow,
-  createLinkedRowInSession,
-  locateEditedCell,
-  handleConflictUseMine,
-  handleConflictUseLatest,
-  handleEditorBlurOutside,
-  isGridCellActive,
-  isGridCellSelected,
-  ensureRowActiveForDetail,
-  selectRowForMenu,
-  exposed,
-} = useGridRuntime({
+const grid = useGridRuntime({
   table: computed(() => props.table),
   columns: computed(() => props.columns),
   showAddColumn: shouldShowAddColumn,
@@ -280,6 +187,73 @@ const {
   },
 });
 
+const {
+  viewportRef,
+  resolvedColumns,
+  columnSplit,
+  frozenLeftEntries,
+  virtualColumns,
+  horizontalMetrics,
+  geometry,
+  viewportHeight,
+  physicalScrollTop,
+  scrollLeft,
+  rowWindow,
+  renderedRows,
+  rowCount,
+  totalRecordCount,
+  isCountLoaded,
+  gridFind,
+  rowSelection,
+  batchActionBusy,
+  canBatchEdit,
+  batchEditDialogOpen,
+  batchEditError,
+  openBatchEditDialog,
+  closeBatchEditDialog,
+  batchSetCheckedColumnValues,
+  batchCopyCheckedRows,
+  batchDeleteCheckedRows,
+  isActiveCellMounted,
+  editController,
+  pasteAndFill,
+  structureOps,
+  undoHistory,
+  columnMenu,
+  statistics,
+  hiddenColumns: resolvedHiddenColumns,
+  sorts,
+  selectionState,
+  selectionBounds,
+  resetSelection,
+  dismissCellSelection,
+  onViewportScroll,
+  onViewportWheel,
+  onViewportKeydown,
+  onViewportCopy,
+  onViewportCut,
+  onViewportPaste,
+  onBodyDragOver,
+  onBodyDragLeave,
+  onBodyDrop,
+  onViewportFocusIn,
+  onViewportFocusOut,
+  onBodyMouseDown,
+  onBodyDoubleClick,
+  handleEditorCommit,
+  commitDirectValueAndMove,
+  handleEditorCancel,
+  creatingInlineOption,
+  createInlineOption,
+  creatingLinkedRow,
+  createLinkedRowInSession,
+  locateEditedCell,
+  handleConflictUseMine,
+  handleConflictUseLatest,
+  exposed,
+} = grid;
+
+
 
 function onGridRootKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented) return;
@@ -332,10 +306,6 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   return formatGridMessage(props.translate, key, params);
 }
 
-const maxEditorHeight = computed(() =>
-  computeMultilineEditorMaxHeight(viewportHeight.value, props.rowHeight)
-);
-
 const canResizeColumns = computed(() => Boolean(props.table.source.operations?.saveViewColumns));
 const canReorderColumns = computed(() => Boolean(props.table.source.operations?.saveViewColumns));
 const canHideColumns = computed(
@@ -356,44 +326,9 @@ const showEmptyGuide = computed(
 const shouldShowAddRow = computed(
   () => (props.showAddRow ?? canInsertRows.value) && !showEmptyGuide.value
 );
-const emptyGuideHint = shallowRef<string | null>(null);
-const currentInstance = getCurrentInstance();
+const { emptyGuideHint, handleEmptyGuideAddRow, handleEmptyGuidePasteTable, handleEmptyGuideImportCsv } =
+  useGridEmptyTableActions(grid, () => props.translate, () => emit('addRow'), () => emit('importCsv'));
 
-function handleEmptyGuideAddRow(): void {
-  emptyGuideHint.value = null;
-  const hasHostListener = Boolean(currentInstance?.vnode.props?.onAddRow);
-  if (hasHostListener) {
-    emit('addRow');
-  } else {
-    void exposed.insertRowBelowActiveAndSelectFirstCell();
-  }
-}
-
-async function handleEmptyGuidePasteTable(): Promise<void> {
-  emptyGuideHint.value = null;
-  try {
-    const readText =
-      typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function'
-        ? navigator.clipboard.readText.bind(navigator.clipboard)
-        : null;
-    if (readText) {
-      const text = await readText();
-      if (text && text.trim().length > 0) {
-        await pasteAndFill.pasteClipboardData({ text });
-        return;
-      }
-    }
-  } catch {
-    // 剪贴板读取被拒时引导用户直接使用快捷键粘贴。
-  }
-  viewportRef.value?.focus({ preventScroll: true });
-  emptyGuideHint.value = tGrid('base.grid.emptyGuide.pasteHint');
-}
-
-function handleEmptyGuideImportCsv(): void {
-  emptyGuideHint.value = null;
-  emit('importCsv');
-}
 const canDeleteRows = computed(() => rowActionAvailability.value.canDelete);
 const hasRowReorderPort = computed(() =>
   Boolean(props.table.source.operations?.moveRow || props.table.source.operations?.moveRows)
@@ -416,7 +351,6 @@ const {
   hoveredCell,
   onBodyMouseMove,
   onBodyMouseLeave,
-  shouldShowRowDragHandle,
   shouldShowRowExpandButton,
 } = useGridHoverState({
   hasRowReorderPort,
@@ -425,7 +359,15 @@ const {
   isRowEditing,
 });
 
-const allColumns = computed(() => [...resolvedColumns.value, ...hiddenColumns.value]);
+function isRowEditing(rowId: string | undefined): boolean {
+  return Boolean(rowId && editController.session.value?.rowId === rowId);
+}
+
+function isRowActive(rowIndex: number): boolean {
+  return selectionState.value.active?.rowIndex === rowIndex;
+}
+
+const allColumns = computed(() => [...resolvedColumns.value, ...resolvedHiddenColumns.value]);
 const selectedRowIds = computed<readonly string[]>(() => {
   if (
     rowSelection.state.value.mode === 'explicit' &&
@@ -459,243 +401,16 @@ const tasks = useGridTasks({
   onEmitAction: req => emit('taskAction', req),
 });
 
-function isCellHoveredOrActive(rowIndex: number, columnId: string): boolean {
-  const h = hoveredCell.value;
-  if (h && h.rowIndex === rowIndex && h.columnId === columnId) return true;
-  const active = selectionState.value.active;
-  return Boolean(active && active.rowIndex === rowIndex && active.columnId === columnId);
-}
-
-function getVisibleGenerationBadge(
-  rowIndex: number,
-  column: BaseGridColumn,
-  record: BaseWindowRow | undefined
-): GenerationCellState | null {
-  if (!column.generation || !record || isInlineEditingCell(record.rowId, column.id)) return null;
-  const state = generation.getCellState(column, record);
-  if (state.kind !== 'idle') return state;
-  if (generation.hasGenerationPort.value && isCellHoveredOrActive(rowIndex, column.id)) {
-    return state;
-  }
-  return null;
-}
-
-function isGenerationColumnActive(columnId: string): boolean {
-  return generation.getColumnBatch(columnId)?.stats.isRunning ?? false;
-}
-
 function openGenerationRolloutById(columnId: string): void {
   const col = allColumns.value.find(c => c.id === columnId);
   if (col) generation.openRunDialog(col);
 }
 
-const activeCellIssueMessage = computed(() => {
-  const active = selectionState.value.active;
-  if (!active) return null;
-  return getCellIssue(active.rowIndex, active.rowId, active.columnId)?.message ?? null;
-});
+const statusBanner = useGridStatusBanner(grid, () => props.translate);
 
-const statusBanner = computed(() => {
-  const resolvedStructure = imageUploadNotice.value
-    ? { text: imageUploadNotice.value, isError: true }
-    : statistics.notice.value
-      ? { text: statistics.notice.value, isError: true }
-      : rowSelection.noticeMessage.value
-        ? { text: rowSelection.noticeMessage.value, isError: false }
-        : structureOps.noticeMessage.value
-          ? { text: structureOps.noticeMessage.value, isError: structureOps.noticeIsError.value }
-          : null;
-  return resolveGridStatusBanner({
-    translate: props.translate,
-    copyState: copyController.state.value,
-    cancelCopy: copyController.cancelCopy,
-    dismissCopyError: copyController.dismissError,
-    pasteState: pasteAndFill.state.value,
-    clearPasteIssues: pasteAndFill.clearIssues,
-    activeCellIssueMessage: activeCellIssueMessage.value,
-    structureNotice: resolvedStructure?.text ?? null,
-    structureNoticeIsError: resolvedStructure?.isError,
-    clearStructureNotice: () => {
-      clearImageUploadNotice();
-      statistics.clearNotice();
-      rowSelection.clearNotice();
-      structureOps.clearNotice();
-    },
-    editTransientError: editController.transientError.value,
-    clearEditTransientError: editController.clearTransientError,
-    columnNotice: columnMenu.notice.value,
-    clearColumnNotice: columnMenu.clearNotice,
-    undoNotice: undoHistory.notice.value,
-    undoNoticeIsError: undoHistory.noticeIsError.value,
-    clearUndoNotice: undoHistory.clearNotice,
-    deletePrompt: undoHistory.deletePrompt.value,
-    undoDeletePrompt: () => void undoHistory.undoDeletePrompt(),
-    clearDeletePrompt: undoHistory.clearDeletePrompt,
-  });
-});
-
-const activeEditErrorMessage = computed(() => {
-  const raw = editController.session.value?.errorMessage;
-  return raw ? resolveGridText(props.translate, raw) : null;
-});
-
-function formatPlainCell(
-  record: BaseWindowRow | undefined,
-  column: BaseGridColumn,
-  registration: GridCellEditorRegistration,
-  pendingPlaceholder: string
-): string {
-  if (!record) return pendingPlaceholder;
-  return registration.formatDisplay(record.cells[column.id], {
-    column,
-    presentationText: record.presentation?.[column.id]?.text,
-    translate: props.translate,
-  });
-}
-
-function isRichCellDisplay(registration: GridCellEditorRegistration): boolean {
-  const kind = registration.displayKind;
-  return kind !== undefined && kind !== 'text' && kind !== 'number';
-}
-
-function isInlineEditingCell(rowId: string | undefined, columnId: string): boolean {
-  const session = editController.session.value;
-  return Boolean(
-    session &&
-      session.interactionMode === 'inline-text' &&
-      rowId &&
-      session.rowId === rowId &&
-      session.columnId === columnId
-  );
-}
-
-function isRowEditing(rowId: string | undefined): boolean {
-  const session = editController.session.value;
-  return Boolean(session && rowId && session.rowId === rowId);
-}
-
-function isRowActive(rowIndex: number): boolean {
-  return selectionState.value.active?.rowIndex === rowIndex;
-}
-
-function isRowTaskActionsVisible(rowIndex: number): boolean {
-  if (hoveredRowIndex.value === rowIndex || isRowActive(rowIndex)) return true;
-  const bounds = selectionBounds.value;
-  return Boolean(bounds && rowIndex >= bounds.startRow && rowIndex <= bounds.endRow);
-}
-
-function getRowDropSide(rowIndex: number): 'before' | 'after' | undefined {
-  const drag = structureOps.rowDrag.value;
-  if (!drag || drag.targetRowIndex !== rowIndex || drag.draggedRowIndex === rowIndex) {
-    return undefined;
-  }
-  return drag.placement;
-}
-
-function isEditorUpward(physicalTop: number): boolean {
-  return shouldOpenMultilineEditorUpward({
-    cellPhysicalTop: physicalTop,
-    physicalScrollTop: physicalScrollTop.value,
-    viewportHeight: viewportHeight.value,
-    rowHeight: props.rowHeight,
-    maxEditorHeight: maxEditorHeight.value,
-  });
-}
-
-function handleOpenRowDetail(rowIndex: number, rowId: string): void {
-  ensureRowActiveForDetail(rowIndex);
-  emit('openRowDetail', rowId);
-}
-
-const openRowMenu = shallowRef<GridOpenRowMenu | null>(null);
-
-function resolveMenuDeleteRowCount(rowIndex: number): number {
-  const bounds = selectionBounds.value;
-  if (bounds && bounds.rowCount > 1 && rowIndex >= bounds.startRow && rowIndex <= bounds.endRow) {
-    return bounds.rowCount;
-  }
-  return 1;
-}
-
-function openRowActionMenu(
-  rowIndex: number,
-  record: BaseWindowRow | undefined,
-  anchorEl: HTMLElement | null,
-  point: { readonly x: number; readonly y: number } | null
-): void {
-  if (!record) return;
-  columnMenu.closeMenu();
-  if (anchorEl && openRowMenu.value?.rowId === record.rowId && openRowMenu.value.anchorEl === anchorEl) {
-    openRowMenu.value = null;
-    return;
-  }
-  selectRowForMenu(rowIndex, record.rowId);
-  openRowMenu.value = {
-    rowIndex,
-    rowId: record.rowId,
-    anchorEl,
-    point,
-    deleteRowCount: resolveMenuDeleteRowCount(rowIndex),
-  };
-}
-
-function handleRowHandleClick(
-  rowIndex: number,
-  record: BaseWindowRow,
-  anchorEl: HTMLElement | null
-): void {
-  if (consumePointerHandledRowHandle(anchorEl)) return;
-  openRowActionMenu(rowIndex, record, anchorEl, null);
-}
-
-function closeRowMenu(): void {
-  openRowMenu.value = null;
-}
-
-function handleBodyContextMenu(event: MouseEvent): void {
-  const target = event.target;
-  if (!(target instanceof HTMLElement)) return;
-  if (target.closest('input, textarea, [contenteditable="true"]')) return;
-  const rowEl = target.closest<HTMLElement>('.base-grid__row[data-row-index]');
-  if (!rowEl) return;
-  const rawIdx = rowEl.getAttribute('data-row-index');
-  if (rawIdx === null) return;
-  const rowIndex = Number(rawIdx);
-  if (!Number.isSafeInteger(rowIndex)) return;
-  const item = renderedRows.value.find(
-    entry => entry.kind === 'data' && entry.slot.index === rowIndex
-  );
-  if (!item || item.kind !== 'data' || !item.record) return;
-  event.preventDefault();
-  openRowActionMenu(rowIndex, item.record, null, { x: event.clientX, y: event.clientY });
-}
-
-function restoreGridFocusAfterRowMenu(): void {
-  void nextTick(() => {
-    exposed.focusActiveCell();
-  });
-}
-
-function handleRowMenuAction(action: GridRowMenuActionId): void {
-  const menu = openRowMenu.value;
-  openRowMenu.value = null;
-  if (!menu) return;
-  if (action === 'openDetail') {
-    handleOpenRowDetail(menu.rowIndex, menu.rowId);
-    return;
-  }
-  if (action === 'duplicate') {
-    void structureOps.duplicateRowAt(menu.rowIndex).finally(restoreGridFocusAfterRowMenu);
-    return;
-  }
-  if (action === 'insertBelow') {
-    void structureOps.insertRowBelowIndex(menu.rowIndex).finally(restoreGridFocusAfterRowMenu);
-    return;
-  }
-  if (action === 'delete') {
-    void structureOps.deleteRowAt(menu.rowIndex).finally(restoreGridFocusAfterRowMenu);
-  }
-}
+const { openRowMenu, openRowActionMenu, handleOpenRowDetail, handleRowHandleClick,
+  closeRowMenu, handleBodyContextMenu, handleRowMenuAction } =
+  useGridRowMenu(grid, rowId => emit('openRowDetail', rowId));
 
 const {
   internalAddPopover, effectiveInsertIndicator, effectiveAddColumnActive, requestAddOrInsertColumn,
@@ -846,15 +561,25 @@ defineExpose({
         @toggle-select-all-rows="rowSelection.toggleSelectAll"
       />
 
-      <div
-        class="base-grid__body"
-        role="rowgroup"
-        :style="{
-          height: `${geometry.physicalTotalHeight - geometry.bottomInset}px`,
-          width: `${horizontalMetrics.totalContentWidth}px`,
-        }"
+      <BaseGridRows
+        :grid="grid"
+        :table="props.table"
+        :row-height="props.rowHeight"
+        :active-detail-row-id="props.activeDetailRowId"
+        :translate="translate"
+        :generation="generation"
+        :tasks="tasks"
+        :hovered-cell="hoveredCell"
+        :hovered-row-index="hoveredRowIndex"
+        :open-row-menu="openRowMenu"
+        :insert-indicator="effectiveInsertIndicator"
+        :row-reorder-allowed="rowReorderCheck.allowed"
+        :has-row-reorder-port="hasRowReorderPort"
+        :is-row-editing="isRowEditing"
+        :should-show-row-expand-button="shouldShowRowExpandButton"
+        :handle-open-row-detail="handleOpenRowDetail"
+        :handle-row-handle-click="handleRowHandleClick"
         @mousedown="onBodyMouseDown"
-        @mousedown.left.self="dismissCellSelection"
         @dblclick="onBodyDoubleClick"
         @contextmenu="handleBodyContextMenu"
         @mousemove="onBodyMouseMove"
@@ -862,210 +587,8 @@ defineExpose({
         @dragover="onBodyDragOver"
         @dragleave="onBodyDragLeave"
         @drop="onBodyDrop"
-      >
-        <template v-for="item in renderedRows" :key="item.slot.index">
-          <BaseGridGroupRow
-            v-if="item.kind === 'group-header'"
-            :section="item.section"
-            :group-column="activeGroupColumn"
-            :date-unit="groupDateUnit"
-            :can-add-row="canAddRowInGroup(item.section)"
-            :adding-row="addingGroupKeyId === item.section.keyId"
-            :flat-row-index="item.slot.index"
-            :row-height="item.slot.height"
-            :content-width="horizontalMetrics.totalContentWidth"
-            :physical-top="item.slot.physicalTop"
-            :translate="translate"
-            @toggle="grouping.toggleGroupCollapsed"
-            @add-row="section => void createRowInGroup(section)"
-          />
-          <div
-            v-else
-            class="base-grid__row"
-            :class="{
-              'base-grid__row--editing': isRowEditing(item.record?.rowId),
-              'base-grid__row--has-fill-handle':
-                !editController.session.value && selectionBounds?.endRow === item.slot.index,
-              'base-grid__row--dragging': structureOps.rowDrag.value?.draggedRowIndex === item.slot.index,
-              'base-grid__row--checked': rowSelection.isChecked(item.record?.rowId),
-              'base-grid__row--detail-open': Boolean(
-                props.activeDetailRowId && item.record?.rowId === props.activeDetailRowId
-              ),
-            }"
-            role="row"
-            :aria-rowindex="item.slot.index + 2"
-            :data-row-index="item.slot.index"
-            :data-row-id="item.record?.rowId"
-            :data-active-row="
-              selectionState.active?.rowIndex === item.slot.index ? 'true' : undefined
-            "
-            :data-row-drop="getRowDropSide(item.slot.index)"
-            :data-detail-open="
-              props.activeDetailRowId && item.record?.rowId === props.activeDetailRowId
-                ? 'true'
-                : undefined
-            "
-            :data-find-match="gridFind.state.value.activeFlatRowIndex === item.slot.index ? 'true' : undefined"
-            :style="{
-              height: `${props.rowHeight}px`,
-              width: `${horizontalMetrics.totalContentWidth}px`,
-              transform: `translateY(${item.slot.physicalTop}px)`,
-            }"
-            @mousedown.left.self="dismissCellSelection"
-          >
-          <BaseGridRowNumberCell
-            v-if="columnSplit.rowNumberColumnWidth > 0"
-            :row-index="item.slot.index"
-            :row-number="item.rowNumber"
-            :record="item.record"
-            :width="columnSplit.rowNumberColumnWidth"
-            :is-row-checked="rowSelection.isChecked(item.record?.rowId)"
-            :is-editing="isRowEditing(item.record?.rowId)"
-            :has-row-reorder-port="hasRowReorderPort"
-            :row-reorder-allowed="rowReorderCheck.allowed"
-            :is-menu-open="Boolean(item.record && openRowMenu?.rowId === item.record.rowId)"
-            :translate="translate"
-            @toggle-row-select="(rowIdx, rowId, shift) => void rowSelection.toggleRow(rowIdx, rowId, shift)"
-            @handle-click="handleRowHandleClick"
-          />
-
-          <BaseGridFrozenLeftCell
-            v-for="frozenEntry in frozenLeftEntries"
-            :key="frozenEntry.column.id"
-            :row-index="item.slot.index"
-            :col-index="frozenEntry.columnIndex"
-            :is-title-column="frozenEntry.isTitleColumn"
-            :is-last-frozen="frozenEntry.isLastFrozen"
-            :record="item.record"
-            :column="frozenEntry.column"
-            :registration="frozenEntry.registration"
-            :width="frozenEntry.column.width"
-            :sticky-left="frozenEntry.stickyLeft"
-            :row-height="props.rowHeight"
-            :max-editor-height="maxEditorHeight"
-            :open-upward="isEditorUpward(item.slot.physicalTop)"
-            :table="props.table"
-            :edit-session="editController.session.value"
-            :is-editing="isInlineEditingCell(item.record?.rowId, frozenEntry.column.id)"
-            :active-edit-error-message="activeEditErrorMessage"
-            :show-expand-button="
-              frozenEntry.isTitleColumn &&
-              shouldShowRowExpandButton(item.slot.index, item.record?.rowId)
-            "
-            :is-active="
-              isGridCellActive(item.slot.index, item.record?.rowId ?? null, frozenEntry.column.id)
-            "
-            :is-selected="
-              isGridCellSelected(
-                item.slot.index,
-                item.record?.rowId ?? null,
-                frozenEntry.column.id,
-                frozenEntry.columnIndex
-              )
-            "
-            :is-row-checked="rowSelection.isChecked(item.record?.rowId)"
-            :selection-bounds="selectionBounds"
-            :fill-preview-bounds="fillPreviewBounds"
-            :is-fill-preview="isCellInFillPreview(item.slot.index, frozenEntry.columnIndex)"
-            :is-image-drop-target="isCellImageDropTarget(item.slot.index, frozenEntry.column.id)"
-            :show-fill-handle="isFillHandleCell(item.slot.index, frozenEntry.columnIndex)"
-            :issue-message="
-              getCellIssue(item.slot.index, item.record?.rowId ?? null, frozenEntry.column.id)
-                ?.message ?? null
-            "
-            :plain-text="
-              formatPlainCell(
-                item.record,
-                frozenEntry.column,
-                frozenEntry.registration,
-                frozenEntry.isTitleColumn ? '…' : ''
-              )
-            "
-            :is-rich-display="isRichCellDisplay(frozenEntry.registration)"
-            :generation-badge="
-              getVisibleGenerationBadge(item.slot.index, frozenEntry.column, item.record)
-            "
-            :has-generation-port="generation.hasGenerationPort.value"
-            :is-generation-column-active="isGenerationColumnActive(frozenEntry.column.id)"
-            :is-hovered-or-active="isCellHoveredOrActive(item.slot.index, frozenEntry.column.id)"
-            :insert-indicator-side="
-              effectiveInsertIndicator?.columnId === frozenEntry.column.id
-                ? effectiveInsertIndicator.side
-                : null
-            "
-            :translate="translate"
-            @update:draft="editController.setDraft"
-            @commit="handleEditorCommit"
-            @cancel="handleEditorCancel"
-            @resolve-conflict-use-mine="handleConflictUseMine"
-            @resolve-conflict-use-latest="handleConflictUseLatest"
-            @blur-outside="handleEditorBlurOutside"
-            @open-row-detail="handleOpenRowDetail"
-            @fill-handle-mouse-down="onFillHandleMouseDown"
-            @retry-generation="(colId, rowId) => generation.retryFailed(colId, [rowId])"
-            @regenerate-cell="(colId, rowId) => generation.regenerateCell(colId, rowId)"
-            @open-model-settings="emit('openModelSettings', $event)"
-          />
-
-          <BaseGridVirtualTrack
-            :row-index="item.slot.index"
-            :record="item.record"
-            :virtual-columns="virtualColumns"
-            :scrollable-total-width="columnSplit.scrollableTotalWidth"
-            :row-height="props.rowHeight"
-            :max-editor-height="maxEditorHeight"
-            :open-upward="isEditorUpward(item.slot.physicalTop)"
-            :table="props.table"
-            :edit-session="editController.session.value"
-            :active-edit-error-message="activeEditErrorMessage"
-            :has-generation-port="generation.hasGenerationPort.value"
-            :translate="translate"
-            :is-inline-editing-cell="isInlineEditingCell"
-            :is-grid-cell-active="isGridCellActive"
-            :is-grid-cell-selected="isGridCellSelected"
-            :selection-bounds="selectionBounds"
-            :fill-preview-bounds="fillPreviewBounds"
-            :is-cell-in-fill-preview="isCellInFillPreview"
-            :is-cell-image-drop-target="isCellImageDropTarget"
-            :is-fill-handle-cell="isFillHandleCell"
-            :get-cell-issue="getCellIssue"
-            :format-plain-cell="formatPlainCell"
-            :is-rich-cell-display="isRichCellDisplay"
-            :get-visible-generation-badge="getVisibleGenerationBadge"
-            :is-generation-column-active="isGenerationColumnActive"
-            :is-cell-hovered-or-active="isCellHoveredOrActive"
-            :insert-indicator="effectiveInsertIndicator"
-            @update:draft="editController.setDraft"
-            @commit="handleEditorCommit"
-            @cancel="handleEditorCancel"
-            @resolve-conflict-use-mine="handleConflictUseMine"
-            @resolve-conflict-use-latest="handleConflictUseLatest"
-            @blur-outside="handleEditorBlurOutside"
-            @fill-handle-mouse-down="onFillHandleMouseDown"
-            @retry-generation="(colId, rowId) => generation.retryFailed(colId, [rowId])"
-            @regenerate-cell="(colId, rowId) => generation.regenerateCell(colId, rowId)"
-            @open-model-settings="emit('openModelSettings', $event)"
-          />
-
-          <BaseGridRowActionCell
-            v-if="tasks.hasTaskPort.value && columnSplit.taskColumnWidth > 0"
-            :col-index="resolvedColumns.length + 1"
-            :add-column-width="columnSplit.addColumnWidth"
-            :task-column-width="columnSplit.taskColumnWidth"
-            :is-sticky="columnSplit.isActionColumnSticky"
-            :record="item.record"
-            :has-task-port="tasks.hasTaskPort.value"
-            :task-state="item.record ? tasks.getRowState(item.record) : null"
-            :task-busy="Boolean(item.record && tasks.busyRowId.value === item.record.rowId)"
-            :show-task-actions="isRowTaskActionsVisible(item.slot.index)"
-            :translate="translate"
-            @task-action="
-              (kind, anchorEl) => item.record && tasks.requestHumanAction(item.record, kind, anchorEl)
-            "
-          />
-          </div>
-        </template>
-      </div>
+        @open-model-settings="emit('openModelSettings', $event)"
+      />
       <BaseGridEmptyGuide
         v-if="showEmptyGuide"
         :has-active-filter="hasActiveFilter"
@@ -1118,7 +641,7 @@ defineExpose({
       :visible-first-row="rowWindow.visibleFirst"
       :visible-last-row="rowWindow.visibleLast"
       :all-columns="allColumns"
-      :hidden-columns="hiddenColumns"
+      :hidden-columns="resolvedHiddenColumns"
       :total-row-count="rowCount"
       :selected-row-ids="selectedRowIds"
       :edit-controller="editController"

@@ -16,10 +16,8 @@ import {
   applyWheelLogicalDelta,
   computeArithmeticRowWindow,
   computeRowScrollGeometry,
-  logicalToPhysicalScrollTop,
-  scrollRowViewport,
+  useRowViewportPosition,
   normalizeWheelDeltaY,
-  reconcileNativeScrollTop,
   type RowWindowCacheStats,
 } from '../grid';
 import {
@@ -111,11 +109,8 @@ export function useManagementTaskWindow(
     Math.min(MAX_BACKEND_WINDOW_LIMIT, options.blockSize ?? MANAGEMENT_WINDOW_BLOCK_SIZE)
   );
   const measuredViewportHeight = shallowRef(MANAGEMENT_DEFAULT_VIEWPORT_HEIGHT);
-  const logicalScrollTop = shallowRef(0);
-  const physicalScrollTop = shallowRef(0);
   const cacheRevision = shallowRef(0);
 
-  let lastSyncedPhysicalScrollTop = 0;
   let resizeObserver: ResizeObserver | null = null;
   let primedWindow: PrimedManagementWindow | null = null;
 
@@ -179,6 +174,9 @@ export function useManagementTaskWindow(
     })
   );
 
+  const { logicalScrollTop, physicalScrollTop, applyLogicalScrollTop, syncNativeScrollTop } =
+    useRowViewportPosition(geometry, options.viewportRef);
+
   const rowWindow = computed(() =>
     computeArithmeticRowWindow(
       geometry.value,
@@ -210,20 +208,10 @@ export function useManagementTaskWindow(
     });
   }
 
-  function applyLogicalScrollTop(next: number): void {
-    const { logical, physical } = scrollRowViewport(geometry.value, options.viewportRef.value, next);
-    logicalScrollTop.value = logical;
-    lastSyncedPhysicalScrollTop = physical;
-    physicalScrollTop.value = physical;
-  }
+
 
   function resetScrollToTop(): void {
-    logicalScrollTop.value = 0;
-    physicalScrollTop.value = 0;
-    lastSyncedPhysicalScrollTop = 0;
-    if (options.viewportRef.value) {
-      options.viewportRef.value.scrollTop = 0;
-    }
+    applyLogicalScrollTop(0);
   }
 
   function resetCache(resetOptions?: {
@@ -257,17 +245,7 @@ export function useManagementTaskWindow(
   function onViewportScroll(): void {
     const el = options.viewportRef.value;
     if (!el) return;
-    const reconciled = reconcileNativeScrollTop({
-      geometry: geometry.value,
-      currentLogicalScrollTop: logicalScrollTop.value,
-      lastSyncedPhysicalScrollTop,
-      actualPhysicalScrollTop: el.scrollTop,
-    });
-    logicalScrollTop.value = reconciled.logicalScrollTop;
-    physicalScrollTop.value = reconciled.physicalScrollTop;
-    if (reconciled.syncedFromNative) {
-      lastSyncedPhysicalScrollTop = reconciled.physicalScrollTop;
-    }
+    syncNativeScrollTop(el.scrollTop);
   }
 
   function onViewportWheel(event: WheelEvent): void {
@@ -299,10 +277,7 @@ export function useManagementTaskWindow(
         resizeObserver.observe(el);
       }
       if (logicalScrollTop.value > 0) {
-        const targetPhysical = logicalToPhysicalScrollTop(geometry.value, logicalScrollTop.value);
-        el.scrollTop = targetPhysical;
-        lastSyncedPhysicalScrollTop = el.scrollTop;
-        physicalScrollTop.value = el.scrollTop;
+        applyLogicalScrollTop(logicalScrollTop.value);
       }
       syncViewportToCache();
     },

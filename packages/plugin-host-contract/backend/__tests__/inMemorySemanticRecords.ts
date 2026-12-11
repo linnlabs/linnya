@@ -510,10 +510,10 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       return sortedRecords(availableRows(state), query, schema).map(row => row.id).filter(id => pending.has(id));
     },
     readCellSources(container, ids, fields) {
-      const result = new Map<string, Record<string, SemanticRecordCellSource>>();
+      const result = new Map<string, ReadonlyMap<string, SemanticRecordCellSource>>();
       for (const id of ids) {
         if (record(state, id)?.containerId !== container) continue;
-        result.set(id, Object.fromEntries(fields.flatMap(field => {
+        result.set(id, new Map(fields.flatMap(field => {
           const source = state.sources.get(id)?.get(field);
           return source ? [[field, structuredClone(source)]] : [];
         })));

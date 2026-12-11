@@ -9,9 +9,13 @@ import { agentReviewRepository, markReviewViewed } from '../features/agentReview
 import { requireBaseProject } from '../features/baseDocument/content';
 import { workspaceDatabase } from './baseHost';
 
+import { createBaseRows, type BaseRowsFor } from '../features/rowWindow/runtime';
+
 const logger = new Logger('BaseAgentReview');
 
-export function handleAgentReview(manager: unknown, event: unknown, payload: unknown) {
+export function handleAgentReview(
+  manager: unknown, event: unknown, payload: unknown, rowsFor: BaseRowsFor = createBaseRows()
+) {
   const msg = agentReviewMessage.parse(payload);
   assertPluginRuntimeEnabled({
     pluginId: basePluginMeta.id,
@@ -21,10 +25,15 @@ export function handleAgentReview(manager: unknown, event: unknown, payload: unk
   readBackendPluginRendererContext(event)?.signal.throwIfAborted();
   const db = workspaceDatabase(manager);
   const { containerId } = msg;
-  requireBaseProject(db, containerId);
+  const project = requireBaseProject(db, containerId);
   const groups = agentReviewRepository(db, containerId);
   if (msg.op === 'list') return groups.summaries();
-  if (msg.op === 'page') return groups.page(msg.groupId, msg.offset);
+  if (msg.op === 'page') {
+    const { query } = msg;
+    return db.transaction(() => groups.page(msg.groupId, msg.offset, query && (rowIds =>
+      rowsFor(db, project).source.orderRows({ containerId, ...query }, rowIds, msg.groups)
+    ))).deferred();
+  }
   if (msg.op === 'rows') return groups.readRecords(msg.groupId, msg.rowIds);
   const result = createWorkspaceWriteTransaction(db, () => {
     if (msg.op === 'finish') {

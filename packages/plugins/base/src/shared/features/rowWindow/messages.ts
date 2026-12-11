@@ -62,7 +62,7 @@ export const querySchema = z.strictObject({
   filter: filterSchema.optional(),
 });
 export const orderedRowIdsSchema = z.array(id);
-const visibleGroups = z.strictObject({ columnId: id, keys: z.array(groupKey) });
+export const visibleGroups = z.strictObject({ columnId: id, keys: z.array(groupKey) });
 const limit = z.int().positive();
 const windowSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('range'), start: index, limit }),

@@ -1,3 +1,4 @@
+import { agentReviewRecordsMigration } from '../base/src/backend/features/agentReview';
 import { createAgentChangeRecorder } from '../base/src/backend/features/agentReview/orchestration/recordAgentChanges';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import assert from 'node:assert/strict';
@@ -15,7 +16,7 @@ import { changeColumn } from '../base/src/backend/features/columnManagement/mana
 import { handleAgentReview } from '../base/src/backend/adapters/agentReviewIpc';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import type { BaseRowQuery } from '../base/src/shared/definitions/rowWindow';
-import { baseAgentGroupSummariesSchema, baseAgentRecordsSchema } from '../base/src/shared/features/agentReview/messages';
+import { baseAgentGroupSummariesSchema, baseAgentRecordsSchema, baseAgentReviewPageSchema } from '../base/src/shared/features/agentReview/messages';
 
 it('orders a set of review records using the view filter and displayed group order', async ({
   onTestFinished,
@@ -122,7 +123,7 @@ it('reviews actual Agent changes by conversation and executor across committed r
   const request = (value: object) =>
     handleAgentReview({ getServices: () => context }, undefined, { containerId: table, ...value });
   const groups = () => baseAgentGroupSummariesSchema.parse(request({ op: 'list' })).map(group => ({
-    ...group, records: baseAgentRecordsSchema.parse(request({ op: 'page', groupId: group.id, offset: 0 })),
+    ...group, records: baseAgentReviewPageSchema.parse(request({ op: 'page', groupId: group.id, offset: 0 })).records,
   }));
   expect(groups()).toEqual([]);
 
@@ -284,6 +285,8 @@ it('reviews actual Agent changes by conversation and executor across committed r
 it('keeps 10,000 review records in bounded pages with a lightweight group summary', async ({ onTestFinished }) => {
   const p = await baseWorkspace();
   onTestFinished(p.close);
+  const notify = vi.spyOn(push, 'broadcastRendererPluginMessage').mockImplementation(() => {});
+  onTestFinished(() => notify.mockRestore());
   const recorder = createAgentChangeRecorder({
     hostContext: p.context, projectId: p.projectId, conversationId: 'batch', agentRunId: 'batch-run',
     signal: new AbortController().signal,
@@ -300,8 +303,28 @@ it('keeps 10,000 review records in bounded pages with a lightweight group summar
   const [group] = baseAgentGroupSummariesSchema.parse(request({ op: 'list' }));
   expect(group.counts).toEqual({ added: 0, updated: 10000, deleted: 0, cells: 10000 });
   expect(request({ op: 'list' })).not.toEqual([expect.objectContaining({ records: expect.any(Array) })]);
-  expect(baseAgentRecordsSchema.parse(request({ op: 'page', groupId: group.id, offset: 9800 }))).toHaveLength(200);
+  expect(baseAgentReviewPageSchema.parse(request({ op: 'page', groupId: group.id, offset: 9800 })).records).toHaveLength(200);
   expect(request({ op: 'view', groupId: group.id, rowId: '09999', columnId: 'test', version: group.version })).toBe(true);
   expect(baseAgentRecordsSchema.parse(request({ op: 'rows', groupId: group.id, rowIds: ['09999'] })))
     .toMatchObject([{ rowId: '09999', cells: [{ viewed: true }] }]);
+});
+
+it('preserves old review groups, counts, and viewed cells through the split-table migration', async ({ onTestFinished }) => {
+  const p = await baseWorkspace(':memory:', 9);
+  onTestFinished(p.close);
+  const group = {
+    id: 'old-group', conversationId: 'old-conv', runIds: ['old-run'], lastWriteAt: 1, version: 2,
+    records: [{ rowId: 'old-row', kind: 'updated', viewed: false, version: 2,
+      cells: [{ columnId: 'old-column', viewed: true, version: 2, writtenAt: 1 }] }],
+  };
+  p.db.prepare('INSERT INTO base_agent_review_groups VALUES (?,?,?,?)')
+    .run(p.tableId, group.id, 'old-source', JSON.stringify(group));
+  createWorkspaceWriteTransaction(p.db, () => agentReviewRecordsMigration.up(p.db))();
+  const request = (message: object) =>
+    handleAgentReview({ getServices: () => p.context }, {}, { containerId: p.tableId, ...message });
+  expect(baseAgentGroupSummariesSchema.parse(request({ op: 'list' }))).toMatchObject([
+    { id: 'old-group', version: 2, counts: { added: 0, updated: 1, deleted: 0, cells: 1 } },
+  ]);
+  expect(baseAgentReviewPageSchema.parse(request({ op: 'page', groupId: group.id, offset: 0 })).records)
+    .toEqual(group.records);
 });

@@ -210,13 +210,11 @@ export function createSqliteRecordPort(
     locateRow: rows.locateRow,
     orderRowIds: rows.orderRowIds,
     readCellSources: db.transaction((containerId: string, ids: readonly string[], fields: readonly string[]) => {
-      const sources = new Map<string, Record<string, ReturnType<typeof cellSource.parse>>>();
+      const sources = new Map<string, Map<string, ReturnType<typeof cellSource.parse>>>();
       if (!ids.length || !fields.length || !active(containerId)) return sources;
       for (const item of sourcesFor.all(JSON.stringify(ids), containerId, JSON.stringify(fields))) {
-        const row = sources.get(item.record_id) ?? {};
-        Object.defineProperty(row, item.field_id, {
-          value: cellSource.parse(JSON.parse(item.source_json)), enumerable: true, configurable: true,
-        });
+        const row = sources.get(item.record_id) ?? new Map();
+        row.set(item.field_id, cellSource.parse(JSON.parse(item.source_json)));
         sources.set(item.record_id, row);
       }
       return sources;

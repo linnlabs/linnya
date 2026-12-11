@@ -1,5 +1,6 @@
 import { ConversationExternalSenderSchema } from '@app/schemas';
 import { z } from 'zod';
+import { querySchema, visibleGroups } from '../rowWindow/messages';
 import type { BaseRowQuery, BaseVisibleRowGroups } from '../../definitions/rowWindow';
 
 const id = z.string().min(1);
@@ -34,6 +35,10 @@ export const baseAgentGroupSummarySchema = baseAgentGroupHeaderSchema.extend({
 });
 export const baseAgentGroupSummariesSchema = z.array(baseAgentGroupSummarySchema);
 export const baseAgentRecordsSchema = z.array(baseAgentRecordSchema);
+export const baseAgentReviewPageSchema = z.strictObject({
+  records: baseAgentRecordsSchema,
+  visibleRowIds: z.array(id),
+});
 export type BaseAgentGroupSummary = z.infer<typeof baseAgentGroupSummarySchema>;
 export const REVIEW_PAGE_SIZE = 200;
 export type BaseAgentGroup = z.infer<typeof baseAgentGroupSchema>;
@@ -44,7 +49,11 @@ const table = z.strictObject({ containerId: id });
 const group = table.extend({ groupId: id, version });
 export const agentReviewMessage = z.discriminatedUnion('op', [
   table.extend({ op: z.literal('list') }),
-  table.extend({ op: z.literal('page'), groupId: id, offset: z.int().nonnegative() }),
+  table.extend({
+    op: z.literal('page'), groupId: id, offset: z.int().nonnegative(),
+    query: querySchema.omit({ containerId: true, group: true }).optional(),
+    groups: visibleGroups.optional(),
+  }),
   table.extend({ op: z.literal('rows'), groupId: id, rowIds: z.array(id).max(REVIEW_PAGE_SIZE) }),
   group.extend({ op: z.literal('view'), rowId: id, columnId: id.optional() }),
   group.extend({ op: z.literal('finish') }),
@@ -54,13 +63,11 @@ export const agentReviewChanged = 'base:agent-review-changed';
 export const agentReviewChangedSchema = table;
 
 export interface BaseAgentReviewPort {
-  orderRows(
-    query: Omit<BaseRowQuery, 'group'>,
-    rowIds: readonly string[],
-    groups?: BaseVisibleRowGroups
-  ): Promise<readonly string[]>;
   list(containerId: string): Promise<readonly BaseAgentGroupSummary[]>;
-  page(containerId: string, groupId: string, offset: number): Promise<readonly BaseAgentRecord[]>;
+  page(containerId: string, groupId: string, offset: number, view?: {
+    readonly query: Omit<BaseRowQuery, 'group'>;
+    readonly groups?: BaseVisibleRowGroups;
+  }): Promise<z.infer<typeof baseAgentReviewPageSchema>>;
   rows(containerId: string, groupId: string, rowIds: readonly string[]): Promise<readonly BaseAgentRecord[]>;
   update(message: Extract<z.infer<typeof agentReviewMessage>, { op: 'view' | 'finish' }>): Promise<boolean>;
   subscribe(containerId: string, receive: () => void): () => void;

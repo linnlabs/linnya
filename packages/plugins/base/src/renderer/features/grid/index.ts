@@ -166,7 +166,6 @@ export {
   computeRowScrollGeometry,
   computeScrollTopToRevealRow,
   logicalToPhysicalScrollTop,
-  scrollRowViewport,
   normalizeWheelDeltaY,
   physicalToLogicalScrollTop,
   reconcileNativeScrollTop,
@@ -623,3 +622,5 @@ export { default as BaseGridFilterPopover } from './ui/BaseGridFilterPopover.vue
 export { default as BaseGridViewToolbar } from './ui/BaseGridViewToolbar.vue';
 export type { GridToolbarBatchSelection } from './ui/BaseGridViewToolbar.vue';
 export { default as BaseTaskActionDialogs } from './ui/BaseTaskActionDialogs.vue';
+
+export { useRowViewportPosition } from './orchestration/useRowViewportPosition';

@@ -64,3 +64,8 @@
 网格批量选择动作、格内创建引用值、图片拖放上传和列新建分别由
 `useGridBatchActions`、`useGridInlineCreation`、`useGridImageDrop` 和 `useGridAddColumn` 编排。
 视图行查询和记录变更订阅来自行窗口运输层，Base 浮层的外部按压、可编辑目标判断由 Renderer 共用逻辑提供。
+
+
+`useGridDataWindow` 管理普通与分组行窗口的切换、缓存和虚拟投影，`useGridRecordActions`
+沿同一窗口定位、打开和新增记录。 `BaseGridRows.vue` 负责记录行及格子的展示和交互，菜单和空表操作各有入口。
+网格与项目管理任务窗口共用逻辑行滚动的写入与原生事件回读。

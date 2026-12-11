@@ -102,7 +102,8 @@ export async function executeBaseCommand(
       db,
       rowsFor(db, projectId),
       table,
-      command.viewId
+      command.viewId,
+      context.signal
     );
     const name = `table-${randomUUID()}.csv`;
     await writeFile(path.join(conversationRoot, name), text, {

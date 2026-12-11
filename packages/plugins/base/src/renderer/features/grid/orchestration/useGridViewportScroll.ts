@@ -1,3 +1,4 @@
+import { useRowViewportPosition } from './useRowViewportPosition';
 import { clamp } from '@linnya/foundation';
 import {
   computed,
@@ -29,9 +30,7 @@ import {
   computeArithmeticRowWindow,
   computeRowScrollGeometry,
   computeScrollTopToRevealRow,
-  scrollRowViewport,
   normalizeWheelDeltaY,
-  reconcileNativeScrollTop,
   rowBoundsAtIndex,
   rowIndexAtLogicalY,
 } from '../functions/rowPositionMapping';
@@ -57,11 +56,7 @@ export interface GridViewportScrollOptions {
 export function useGridViewportScroll(options: GridViewportScrollOptions) {
   const viewportHeight = shallowRef(0);
   const maxPhysicalBodyHeight = shallowRef(15_000_000);
-  const logicalScrollTop = shallowRef(0);
-  const physicalScrollTop = shallowRef(0);
 
-  // 记下最近一次程序写回的物理 scrollTop，避免原生 scroll 回调按比例反算覆盖近处滚轮的精确行位置。
-  let lastSyncedPhysicalScrollTop = 0;
   let resizeObserver: ResizeObserver | null = null;
 
   function geometryFor(rowCount: number, groupHeaderIndices?: readonly number[]) {
@@ -76,6 +71,9 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
     });
   }
   const geometry = computed(() => geometryFor(options.rowCount.value, options.groupHeaderIndices?.value));
+
+  const { logicalScrollTop, physicalScrollTop, applyLogicalScrollTop, syncNativeScrollTop } =
+    useRowViewportPosition(geometry, options.viewportRef);
 
   const rowWindow = computed(() =>
     computeArithmeticRowWindow(
@@ -94,12 +92,7 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
     options.onViewportResized();
   }
 
-  function applyLogicalScrollTop(next: number): void {
-    const { logical, physical } = scrollRowViewport(geometry.value, options.viewportRef.value, next);
-    logicalScrollTop.value = logical;
-    lastSyncedPhysicalScrollTop = physical;
-    physicalScrollTop.value = physical;
-  }
+
 
   function applyScrollLeft(nextScrollLeft: number): void {
     const el = options.viewportRef.value;
@@ -145,17 +138,7 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
     if (!el) return;
     options.scrollLeft.value = el.scrollLeft;
 
-    const reconciled = reconcileNativeScrollTop({
-      geometry: geometry.value,
-      currentLogicalScrollTop: logicalScrollTop.value,
-      lastSyncedPhysicalScrollTop,
-      actualPhysicalScrollTop: el.scrollTop,
-    });
-    logicalScrollTop.value = reconciled.logicalScrollTop;
-    physicalScrollTop.value = reconciled.physicalScrollTop;
-    if (reconciled.syncedFromNative) {
-      lastSyncedPhysicalScrollTop = reconciled.physicalScrollTop;
-    }
+    syncNativeScrollTop(el.scrollTop);
   }
 
   function onViewportWheel(event: WheelEvent): void {

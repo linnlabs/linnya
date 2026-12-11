@@ -191,7 +191,7 @@ export interface SemanticRecordPort {
   /** 只在所给身份中筛选并按当前视图排序，不投影单元格。 */
   orderRowIds(query: SemanticRecordQuery, ids: readonly string[]): readonly string[];
   readCellSources(containerId: string, recordIds: readonly string[], fieldIds: readonly string[]):
-    ReadonlyMap<string, Readonly<Record<string, SemanticRecordCellSource>>>;
+    ReadonlyMap<string, ReadonlyMap<string, SemanticRecordCellSource>>;
   /** 按标量、多选项或关系目标汇总。关系组可指定目标的显示文本字段，组键可原样交回 selection.group。 */
   groups(query: Omit<SemanticRecordQuery, 'sort' | 'group'>, fieldId: string, displayFieldId?: string): {
     readonly groups: readonly { readonly key: SemanticRecordGroupKey; readonly count: number; readonly label?: string|null }[];

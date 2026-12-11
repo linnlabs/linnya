@@ -16,11 +16,11 @@ function parseRecord(value: unknown) {
   return baseAgentRecordSchema.parse(JSON.parse(jsonRow.parse(value).record_json));
 }
 export function agentReviewRepository(db: PluginSqliteDatabasePort, table: string) {
-  function readRecords(id: string, rowIds?: readonly string[]) {
-    const filter = rowIds ? ' AND row_id IN (SELECT value FROM json_each(?))' : '';
-    return db.prepare(`SELECT record_json FROM base_agent_review_records
-      WHERE node_id=? AND group_id=?${filter} ORDER BY row_id`)
-      .all(table, id, ...(rowIds ? [JSON.stringify(rowIds)] : [])).map(parseRecord);
+  function readRecords(id: string, rowIds: readonly string[]) {
+    if (!rowIds.length) return [];
+    return db.prepare(`SELECT row.record_json FROM json_each(?) wanted
+      CROSS JOIN base_agent_review_records row ON row.node_id=? AND row.group_id=? AND row.row_id=wanted.value
+      ORDER BY wanted.key`).all(JSON.stringify([...new Set(rowIds)]), table, id).map(parseRecord);
   }
   function header(id: string) {
     const row = db.prepare('SELECT record_json FROM base_agent_review_groups WHERE node_id=? AND group_id=?')
@@ -40,9 +40,22 @@ export function agentReviewRepository(db: PluginSqliteDatabasePort, table: strin
           return { ...parseHeader({ record_json }), counts: { added, updated, deleted, cells } };
         });
     },
-    page(id: string, offset: number) {
-      return db.prepare(`SELECT record_json FROM base_agent_review_records WHERE node_id=? AND group_id=?
-        ORDER BY row_id LIMIT ? OFFSET ?`).all(table, id, REVIEW_PAGE_SIZE, offset).map(parseRecord);
+    page(id: string, offset: number, order?: (rowIds: readonly string[]) => readonly string[]) {
+      if (!order) return {
+        records: db.prepare(`SELECT record_json FROM base_agent_review_records WHERE node_id=? AND group_id=?
+          ORDER BY row_id LIMIT ? OFFSET ?`).all(table, id, REVIEW_PAGE_SIZE, offset).map(parseRecord),
+        visibleRowIds: [],
+      };
+      const identity = z.object({ row_id: z.string(), deleted: z.number() });
+      const entries = db.prepare(`SELECT row_id, json_extract(record_json,'$.kind')='deleted' AS deleted
+        FROM base_agent_review_records WHERE node_id=? AND group_id=? ORDER BY row_id`)
+        .all(table, id).map(value => identity.parse(value));
+      // 先按整组可见顺序排身份，再仅投影这一页。前页被筛掉的记录不会挡住后页的可见改动。
+      const visible = order(entries.filter(row => !row.deleted).map(row => row.row_id));
+      const included = new Set(visible);
+      const hidden = entries.filter(row => !included.has(row.row_id)).map(row => row.row_id);
+      const ids = [...visible, ...hidden].slice(offset, offset + REVIEW_PAGE_SIZE);
+      return { records: readRecords(id, ids), visibleRowIds: ids.filter(row => included.has(row)) };
     },
     find(id: string, rowIds: readonly string[]) {
       const group = header(id);
