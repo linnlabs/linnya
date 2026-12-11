@@ -175,6 +175,8 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], owne
         return { definitionRevision: revision, impactKey: input.impactKey, affected: preview.total, cleared: preview.failed + preview.emptied,
           samples: samples.map(({ ref, from, to }) => ({ object: ref, from, to })) };
       },
+      withTypeConfirmation(field,storage,confirmation,run) { return run(() => this.confirmType(field,storage,confirmation)); },
+      withUndo(id,run) { return run(() => this.undo(id)); },
       confirmType(fieldId, storage, confirmation) {
         if (confirmation.definitionRevision !== revision) return { kind: 'preview_stale' };
         const toType = requireSupportedFieldStorage(storage);

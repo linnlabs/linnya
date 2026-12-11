@@ -28,7 +28,7 @@ export const semanticObjectTables = Object.entries(contents).map(([suffix, { fie
     quarantineKey: suffix === 'tags' ? 'tag_id' : suffix === 'versions' ? 'CAST(revision AS TEXT)' : "''",
     quarantineColumns: suffix === 'tags' ? 'tag_id, created_at' : suffix === 'values' ? 'revision, property_values, updated_at' : 'revision, tag_ids_json, property_values, recorded_at',
     currentSchema: `CREATE TABLE IF NOT EXISTS ${table} (${identity},
-      record_id TEXT REFERENCES semantic_records(id) ON DELETE CASCADE, ${fields}, ${check}, ${primary}) WITHOUT ROWID`,
+      record_id TEXT REFERENCES semantic_records(id) ON DELETE CASCADE, ${fields}${suffix === 'versions' ? ', retype_token TEXT' : ''}, ${check}, ${primary}) WITHOUT ROWID`,
     // 原表在本次升级后留存一个版本。新库同形但为空，运行时只有一套读写入口。
     archiveSchema: `CREATE TABLE IF NOT EXISTS ${archive} (${identity}, ${fields}, ${legacyCheck}, ${primary}) WITHOUT ROWID`,
     indexes: [...indexes(table, kinds), ...indexes(archive, ['document', 'conversation'])],

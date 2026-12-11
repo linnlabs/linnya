@@ -5,7 +5,7 @@ import { requireSupportedFieldStorage } from '@app/schemas/semantic-field-values
 import type { SemanticFieldPort } from '@linnya/plugin-host-contract/backend/semanticFields';
 import { SemanticLayerError, type SemanticPropertyDefinition } from 'src/domains/semantic-layer';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
-import { applySemanticSchemaOperation, undoSemanticSchemaChange } from './manageSemanticSchema';
+import { applySemanticSchemaOperation, withSemanticSchemaOperation, withSemanticSchemaUndo } from './manageSemanticSchema';
 
 function pluginField({localName: _local, ...field}: SemanticPropertyDefinition) {
   return field;
@@ -28,6 +28,55 @@ export function createSemanticFieldPort(db: Database.Database, projectId: string
     layer.attachToChange(change.id, 'fieldTagId', tagId);
     return { changeId: change.id };
   }
+  const withTypeConfirmation: SemanticFieldPort['withTypeConfirmation'] = (
+    fieldId,
+    toType,
+    confirmation,
+    run
+  ) => {
+    requireField(fieldId);
+    const stale = () => ({ kind: 'preview_stale' }) as const;
+    if (
+      typeof confirmation.impactKey !== 'string' ||
+      confirmation.definitionRevision !== layer.readDefinitionRevision()
+    )
+      return run(stale);
+    return withSemanticSchemaOperation(
+      db,
+      {
+        op: 'change_property_type',
+        property: fieldId,
+        value_type: requireSupportedFieldStorage(toType),
+      },
+      confirmation.impactKey,
+      commit =>
+        run(
+          createWorkspaceWriteTransaction(db, () => {
+            requireField(fieldId);
+            if (confirmation.definitionRevision !== layer.readDefinitionRevision()) return stale();
+            const change = commit();
+            layer.attachToChange(change.id, 'fieldTagId', tagId);
+            return { kind: 'changed' as const, changeId: change.id };
+          })
+        )
+    );
+  };
+  const withUndo: SemanticFieldPort['withUndo'] = (id, run) => {
+    function check() {
+      tag();
+      if (layer.readChange(id).attachments.fieldTagId !== tagId)
+        throw new SemanticLayerError('change_not_found', '改动不属于当前标签');
+    }
+    check();
+    return withSemanticSchemaUndo(db, id, commit =>
+      run(
+        createWorkspaceWriteTransaction(db, () => {
+          check();
+          return { savedFiltersSkipped: commit().savedFiltersSkipped };
+        })
+      )
+    );
+  };
   return {
     bindings: namespace => Object.fromEntries(layer.listBindings(tag().id).filter(item => item.namespace === namespace).map(item => [item.role,item.fieldId])),
     setBindings: (namespace,roles) => layer.setBindings(tagId,namespace,roles),
@@ -52,21 +101,15 @@ export function createSemanticFieldPort(db: Database.Database, projectId: string
       return { definitionRevision: layer.readDefinitionRevision(), impactKey, affected: preview.total, cleared: preview.failed + preview.emptied,
         samples: samples.flatMap(({ ref, from, to }) => ref.kind === 'conversation' ? [] : [{ object: { kind: ref.kind, id: ref.id }, from, to }]) };
     }).deferred,
-    confirmType: createWorkspaceWriteTransaction(db, (fieldId, toType, confirmation) => {
-      if (typeof confirmation.impactKey !== 'string' || confirmation.definitionRevision !== layer.readDefinitionRevision()) return { kind: 'preview_stale' };
+    withTypeConfirmation, withUndo,
+    confirmType(fieldId,toType,confirmation) {
       try {
-        const valueType = requireSupportedFieldStorage(toType);
-        return { kind: 'changed', ...apply({ op: 'change_property_type', property: fieldId, value_type: valueType }, confirmation.impactKey) };
+        return withTypeConfirmation(fieldId,toType,confirmation,commit=>commit());
       } catch (error) {
-        if (error instanceof SemanticLayerError && error.code === 'revision_conflict') return { kind: 'preview_stale' };
+        if (error instanceof SemanticLayerError && error.code==='revision_conflict') return {kind:'preview_stale'};
         throw error;
       }
-    }),
-    undo: createWorkspaceWriteTransaction(db, changeId => {
-      tag();
-      if (layer.readChange(changeId).attachments.fieldTagId !== tagId) throw new SemanticLayerError('change_not_found', '改动不属于当前标签');
-      const { savedFiltersSkipped } = undoSemanticSchemaChange(db, changeId);
-      return { savedFiltersSkipped };
-    }),
+    },
+    undo: id => withUndo(id,commit=>commit()),
   };
 }

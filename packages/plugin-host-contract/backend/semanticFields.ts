@@ -46,6 +46,10 @@ export interface SemanticFieldPort {
   confirmType(fieldId: string, toType: SemanticFieldStorageType, confirmation: SemanticFieldConfirmation):
     | { readonly kind: 'changed'; readonly changeId: string }
     | { readonly kind: 'preview_stale' };
+  /** 先准备列值与快照，再在调用方的布局写事务内消费提交函数。 */
+  withTypeConfirmation<T>(fieldId: string, toType: SemanticFieldStorageType, confirmation: SemanticFieldConfirmation,
+    run: (commit: () => ReturnType<SemanticFieldPort['confirmType']>) => T): T;
+  withUndo<T>(changeId: string, run: (commit: () => ReturnType<SemanticFieldPort['undo']>) => T): T;
   /** 同时撤回这批定义、受影响的值和仍可恢复的保存筛选。 */
   undo(changeId: string): { readonly savedFiltersSkipped: number };
 }

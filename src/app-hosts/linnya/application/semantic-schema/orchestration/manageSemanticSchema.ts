@@ -115,13 +115,11 @@ export function readSemanticSchemaOverview(db: Database.Database): SemanticSchem
     JOIN workspace_nodes node ON node.id = object_tag.document_id AND node.deleted_at IS NULL
     GROUP BY object_tag.tag_id
   `).all().map(row => [row.tag_id, row.count]));
-  const valueCounts = new Map<string, number>();
-  for (const row of db.prepare<[], { property_values: string }>(`
-    SELECT json(value.property_values) AS property_values FROM semantic_object_values value
-    JOIN workspace_nodes node ON node.id = value.document_id AND node.deleted_at IS NULL
-  `).all()) {
-    for (const id of Object.keys(JSON.parse(row.property_values) as object)) valueCounts.set(id, (valueCounts.get(id) ?? 0) + 1);
-  }
+  const valueCounts = new Map(db.prepare<[], { id: string; count: number }>(`
+    SELECT cell.key AS id, COUNT(*) AS count FROM semantic_object_values v
+    JOIN workspace_nodes node ON node.id=v.document_id AND node.deleted_at IS NULL
+    CROSS JOIN json_each(v.property_values) cell GROUP BY cell.key
+  `).all().map(row => [row.id,row.count]));
   const titles = conversationTitles(db, [
     ...tags.map(tag => tag.createdBy?.conversationId ?? null),
     ...changes.map(change => change.actor.conversationId),
@@ -224,14 +222,13 @@ function rewriteFor(layer: SqliteSemanticLayer, operation: SemanticSchemaOperati
   }
 }
 
-function runOperation(layer: SqliteSemanticLayer, operation: SemanticSchemaOperation, expectedImpact?: string): SemanticSchemaChange {
+function runOperation(layer: SqliteSemanticLayer, operation: Exclude<SemanticSchemaOperation,{op:'change_property_type'}>): SemanticSchemaChange {
   switch (operation.op) {
     case 'rename_tag': return layer.renameTag(operation.tag, operation.name, { allowSimilar: operation.allow_similar });
     case 'merge_tags': return layer.mergeTags(operation.source, operation.target);
     case 'delete_tag': return layer.deleteTag(operation.tag);
     case 'rename_property': return layer.renameProperty(operation.property, operation.name, { allowSimilar: operation.allow_similar });
     case 'delete_property': return layer.deleteProperty(operation.property);
-    case 'change_property_type': return layer.changePropertyType(operation.property, operation.value_type, expectedImpact);
     case 'update_options': return layer.updatePropertyOptions(operation.property, operation.options);
   }
 }
@@ -288,12 +285,16 @@ export function previewSemanticSchemaOperation(db: Database.Database, operation:
 }
 
 /** 执行一次改动：语义层的改动和保存的筛选的改写在同一事务里；筛选改写前后的定义附在这批改动上。 */
-export function applySemanticSchemaOperation(db: Database.Database, operation: SemanticSchemaOperation, expectedImpact?: string): SemanticSchemaChangeItem {
+export function withSemanticSchemaOperation<T>(
+  db: Database.Database,
+  operation: SemanticSchemaOperation,
+  expectedImpact: string | undefined,
+  run: (commit: () => SemanticSchemaChangeItem) => T
+): T {
   const layer = layerOf(db);
-  if (operation.op === 'change_property_type' && !db.inTransaction) layer.requireInteractivePropertyType(operation.property);
-  const change = createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
+  const finish = (commit: () => SemanticSchemaChange): SemanticSchemaChange => {
     const rewrite = rewriteFor(layer, operation);
-    const result = runOperation(layer, operation, expectedImpact);
+    const result = commit();
     if (rewrite === null) return result;
     const store = createSqliteSavedFilterStore(db);
     const records: SavedFilterRecord[] = [];
@@ -305,28 +306,62 @@ export function applySemanticSchemaOperation(db: Database.Database, operation: S
     }
     if (records.length) layer.attachToChange(result.id, SAVED_FILTERS_KEY, records);
     return layer.readChange(result.id);
-  })();
-  return changeItem(change, conversationTitles(db, [change.actor.conversationId]));
+  };
+  const prepared = (commit: () => SemanticSchemaChange) =>
+    run(
+      createWorkspaceWriteTransaction(db, () => {
+        const change = finish(commit);
+        return changeItem(change, conversationTitles(db, [change.actor.conversationId]));
+      })
+    );
+  return operation.op === 'change_property_type'
+    ? layer.prepareTypeChange(operation.property, operation.value_type, expectedImpact, prepared)
+    : prepared(() => runOperation(layer, operation));
+}
+
+export function applySemanticSchemaOperation(
+  db: Database.Database,
+  operation: SemanticSchemaOperation,
+  expectedImpact?: string
+) {
+  return withSemanticSchemaOperation(db, operation, expectedImpact, commit => commit());
 }
 
 /** 整批撤回；保存的筛选之后又被改过的不恢复，返回跳过的个数。 */
-export function undoSemanticSchemaChange(db: Database.Database, changeId: string): { change: SemanticSchemaChangeItem; savedFiltersSkipped: number } {
+export function withSemanticSchemaUndo<T>(
+  db: Database.Database,
+  changeId: string,
+  run: (commit: () => { change: SemanticSchemaChangeItem; savedFiltersSkipped: number }) => T
+): T {
   const layer = layerOf(db);
-  return createWorkspaceWriteTransaction(db, () => {
-    const { change } = layer.undoChange(changeId);
-    const store = createSqliteSavedFilterStore(db);
-    const current = new Map(store.listAll().map(item => [item.filter.id, item.filter.definition]));
-    let skipped = 0;
-    for (const record of savedFilterRecords(change)) {
-      const definition = current.get(record.id);
-      if (!definition || JSON.stringify(definition) !== JSON.stringify(record.after)) {
-        skipped += 1;
-        continue;
-      }
-      store.replaceDefinition(record.project_id, record.id, record.before);
-    }
-    return { change: changeItem(change, conversationTitles(db, [change.actor.conversationId])), savedFiltersSkipped: skipped };
-  })();
+  return layer.prepareUndo(changeId, commit =>
+    run(
+      createWorkspaceWriteTransaction(db, () => {
+        const change = commit();
+        const store = createSqliteSavedFilterStore(db);
+        const current = new Map(
+          store.listAll().map(item => [item.filter.id, item.filter.definition])
+        );
+        let skipped = 0;
+        for (const record of savedFilterRecords(change)) {
+          const definition = current.get(record.id);
+          if (!definition || JSON.stringify(definition) !== JSON.stringify(record.after)) {
+            skipped += 1;
+            continue;
+          }
+          store.replaceDefinition(record.project_id, record.id, record.before);
+        }
+        return {
+          change: changeItem(change, conversationTitles(db, [change.actor.conversationId])),
+          savedFiltersSkipped: skipped,
+        };
+      })
+    )
+  );
+}
+
+export function undoSemanticSchemaChange(db: Database.Database, changeId: string) {
+  return withSemanticSchemaUndo(db, changeId, commit => commit());
 }
 
 function failure(error: SemanticLayerError): SemanticSchemaManageResult {

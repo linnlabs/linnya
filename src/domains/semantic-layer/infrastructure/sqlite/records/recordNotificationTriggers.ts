@@ -46,7 +46,7 @@ export function recordNotificationTriggers(documents: RecordDocumentChangeSource
   on('purge', 'BEFORE DELETE ON main.semantic_records', row('OLD.id', true));
   for (const event of ['INSERT', 'UPDATE']) {
     for (const table of ['semantic_record_cell_sources', 'semantic_record_activity']) {
-      on(`${table}_${event}`, `AFTER ${event} ON main.${table}`, row('NEW.record_id'));
+      on(`${table}_${event}`, `AFTER ${event} ON main.${table}`, row('NEW.record_id'), "NOT EXISTS(SELECT 1 FROM semantic_retype_publications WHERE state='publishing')");
     }
     on(
       `definitions_${event}`,

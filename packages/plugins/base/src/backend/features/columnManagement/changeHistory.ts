@@ -38,18 +38,22 @@ export function rememberChange(
     previousGeneration ? JSON.stringify(previousGeneration) : null
   );
 }
+export function readColumnChange(db: PluginSqliteDatabasePort, table: string, changeId: string) {
+  const saved = db
+    .prepare('SELECT * FROM base_column_changes WHERE change_id = ? AND node_id = ?')
+    .get(changeId, table);
+  if (!saved) throw new ColumnFailure('change_not_found', '这张表中没有可撤销的更改。');
+  return entry.parse(saved);
+}
+
 export function undoColumnChange(
   db: PluginSqliteDatabasePort,
   table: string,
   changeId: string,
   columns: BaseColumn[],
-  fieldsFor: (tag: string) => SemanticFieldPort
+  fieldsFor: (tag: string) => SemanticFieldPort, commit?: () => ReturnType<SemanticFieldPort['undo']>
 ) {
-  const saved = db
-    .prepare('SELECT * FROM base_column_changes WHERE change_id = ? AND node_id = ?')
-    .get(changeId, table);
-  if (!saved) throw new ColumnFailure('change_not_found', '这张表中没有可撤销的更改。');
-  const history = entry.parse(saved);
+  const history = readColumnChange(db,table,changeId);
   const col = columns.find(c => c.columnId === history.field_id);
   if (!col) throw new ColumnFailure('undo_conflict', '这一列已从表中移除。');
   if (history.is_duplicate) {
@@ -74,7 +78,7 @@ export function undoColumnChange(
   const fields = fieldsFor(history.tag_id);
   if (history.local_only && fields.list().find(f => f.id === col.columnId)?.valueType !== 'select')
     throw new ColumnFailure('undo_conflict', '这列的类型已更改，无法撤销先前的显示设置。');
-  const savedFiltersSkipped = history.local_only ? 0 : fields.undo(changeId).savedFiltersSkipped;
+  const savedFiltersSkipped = history.local_only ? 0 : (commit ? commit() : fields.undo(changeId)).savedFiltersSkipped;
   saveDisplaySnapshot(db, fields, col.columnId);
   db.prepare('DELETE FROM base_column_changes WHERE change_id = ?').run(changeId);
   return {

@@ -19,7 +19,7 @@
 
 ## 插件字段管理
 
-Host 在 `@plugin/backend/semanticFields` 提供标签范围的字段端口。字段按 ID 定址，工作区复用同一字段的所有对象计入改型影响。插件确认改型时，Host 在写事务中核对定义版本及预览的值，再调用与界面相同的改型与保存筛选编排。改名、删字段、改选项和确认改型的回执都带批次 ID，端口只能撤回经该标签端口登记的批次。见[字段管理合同](../../../../../packages/plugin-host-contract/backend/semanticFields.ts)。
+Host 在 `@plugin/backend/semanticFields` 提供标签范围的字段端口。字段按 ID 定址，工作区复用同一字段的所有对象计入改型影响。插件通过 `withTypeConfirmation` 或 `withUndo` 在布局写事务前准备值和历史快照。回调内的提交函数复核目标字段，并让布局、保存筛选和字段改动随同一事务生效。改名、删字段、改选项和确认改型的回执都带批次 ID，端口只能撤回经该标签端口登记的批次。见[字段管理合同](../../../../../packages/plugin-host-contract/backend/semanticFields.ts)。
 
 ## 保存的筛选
 

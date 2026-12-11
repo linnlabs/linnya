@@ -50,6 +50,26 @@ export const SEMANTIC_LAYER_SCHEMAS = [
     property_values BLOB, created_at INTEGER, updated_at INTEGER, recorded_at INTEGER,
     PRIMARY KEY(source_table,object_kind,object_id,entry_key)
   ) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS semantic_retype_publications(token TEXT PRIMARY KEY, state TEXT NOT NULL CHECK(state IN ('preparing','publishing','published','abandoned'))) WITHOUT ROWID`,
+  'CREATE INDEX IF NOT EXISTS idx_semantic_versions_retype ON semantic_object_versions(retype_token) WHERE retype_token IS NOT NULL',
+  `CREATE TABLE IF NOT EXISTS semantic_retype_cells (
+    token TEXT NOT NULL REFERENCES semantic_retype_publications(token) ON DELETE CASCADE,
+    kind TEXT NOT NULL,id TEXT NOT NULL,before_json TEXT NOT NULL,after_json TEXT,
+    document_id TEXT REFERENCES workspace_nodes(id) ON DELETE CASCADE,
+    conversation_id TEXT REFERENCES conversations(conversation_id) ON DELETE CASCADE,
+    record_id TEXT REFERENCES semantic_records(id) ON DELETE CASCADE,
+    PRIMARY KEY(token,kind,id)) WITHOUT ROWID`,
+  ...['document_id','conversation_id','record_id'].map(column =>
+    `CREATE INDEX IF NOT EXISTS idx_semantic_retype_cells_${column} ON semantic_retype_cells(${column}) WHERE ${column} IS NOT NULL`),
+  // 写入实际版本时可以取代同一版本号的未发布草稿。已经发布的快照仍由原有唯一键保护。
+  `CREATE TRIGGER IF NOT EXISTS semantic_displace_draft_version BEFORE INSERT ON semantic_object_versions BEGIN
+    DELETE FROM semantic_object_versions WHERE object_kind=NEW.object_kind AND object_id=NEW.object_id
+      AND revision=NEW.revision AND retype_token IS NOT NULL AND NOT EXISTS (SELECT 1 FROM semantic_retype_publications b WHERE b.token=semantic_object_versions.retype_token AND b.state='published');
+  END`,
+  `CREATE INDEX IF NOT EXISTS idx_semantic_retype_state ON semantic_retype_publications(state)`,
+  `CREATE VIEW IF NOT EXISTS semantic_published_versions AS
+    SELECT h.object_kind,h.object_id,h.revision,h.tag_ids_json,h.property_values,h.recorded_at FROM semantic_object_versions h
+    WHERE h.retype_token IS NULL OR EXISTS(SELECT 1 FROM semantic_retype_publications b WHERE b.token=h.retype_token AND b.state='published')`,
   ...recordTables,
   `CREATE TABLE IF NOT EXISTS semantic_record_sequences (
   field_id TEXT PRIMARY KEY REFERENCES semantic_properties(id) ON DELETE CASCADE,

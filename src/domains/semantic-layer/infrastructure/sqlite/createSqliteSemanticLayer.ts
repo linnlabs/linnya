@@ -673,7 +673,7 @@ export function createSqliteSemanticLayer(
         }
         if (toRevision === 0) return { tagIds: [], values: generated, claimedBy: null };
         const row = db.prepare<[string, string, number], { tag_ids_json: string; property_values: string }>(`
-          SELECT tag_ids_json, json(property_values) AS property_values FROM semantic_object_versions
+          SELECT tag_ids_json, json(property_values) AS property_values FROM semantic_published_versions
           WHERE object_kind = ? AND object_id = ? AND revision = ?
         `).get(write.ref.kind, write.ref.id, toRevision);
         if (!row) {

@@ -23,6 +23,7 @@ export function columnReceipt<T>(run: () => T, confirming = false): BaseCommandR
       'code' in error &&
       typeof error.code === 'string'
     ) {
+      if (confirming && error.code==='revision_conflict') return {ok:false,code:'preview_stale',message:error.message};
       // similar_name 的候选名在宿主错误的 details 里；拼进说明，调用方才知道和哪个字段相近。
       const similar = similarCandidates.safeParse(error);
       const names = similar.success

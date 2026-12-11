@@ -38,7 +38,7 @@ export function initializeRecordSequence(
   const existing = db
     .prepare<[string], { id: string; first_at: number }>(
       `
-    SELECT r.id, (SELECT recorded_at FROM semantic_object_versions WHERE object_kind='record'
+    SELECT r.id, (SELECT recorded_at FROM semantic_published_versions WHERE object_kind='record'
       AND object_id=r.id ORDER BY revision LIMIT 1) AS first_at FROM semantic_records r WHERE container_id=?
   `
     )

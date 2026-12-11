@@ -63,7 +63,7 @@ function listItems(text: string): string[] {
 export function optionsForConversion(
   from: SemanticPropertyDefinition,
   toType: SemanticValueType,
-  texts: readonly string[],
+  texts: Iterable<string>,
   newId: () => string
 ): SemanticSelectOption[] {
   if (toType !== 'select' && toType !== 'multi_select') return [];
@@ -72,14 +72,17 @@ export function optionsForConversion(
   const names = new Map<string, string>();
   for (const text of texts) {
     const items = toType === 'multi_select' ? listItems(text) : [text.trim()].filter(Boolean);
-    for (const item of items) if (!names.has(optionKey(item))) names.set(optionKey(item), item);
-  }
-  if (names.size > MAX_GENERATED_OPTIONS) {
-    throw new SemanticLayerError(
-      'invalid_definition',
-      `“${from.name}”有 ${names.size} 种不同的值，超过 ${MAX_GENERATED_OPTIONS} 个，不适合改成${toType === 'select' ? '单选' : '多选'}`,
-      { distinctValues: names.size, limit: MAX_GENERATED_OPTIONS }
-    );
+    for (const item of items) {
+      const key = optionKey(item);
+      if (!names.has(key)) names.set(key, item);
+      if (names.size > MAX_GENERATED_OPTIONS) {
+        throw new SemanticLayerError(
+          'invalid_definition',
+          `“${from.name}”的不同值超过 ${MAX_GENERATED_OPTIONS} 个，不适合改成${toType === 'select' ? '单选' : '多选'}`,
+          { minimumDistinctValues: names.size, limit: MAX_GENERATED_OPTIONS }
+        );
+      }
+    }
   }
   return [...names.values()].map(name => ({ id: newId(), name }));
 }

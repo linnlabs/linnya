@@ -11,7 +11,7 @@ import { saveDisplaySnapshot } from './displaySnapshot';
 import { readSemanticTagNames } from '@plugin/backend/semanticTags';
 import { presentedType } from './projection';
 import { randomUUID } from 'node:crypto';
-import { createSemanticFieldPort } from '@plugin/backend/semanticFields';
+import { createSemanticFieldPort, type SemanticFieldPort } from '@plugin/backend/semanticFields';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import type { BaseCommandReceipt } from '../../../shared/definitions/view';
@@ -24,9 +24,9 @@ import type {
 import type { BaseLayout, BaseColumn } from '../baseDocument/layout';
 import { documentLayout, storedLayoutSchema } from '../../../shared/features/baseDocument/layout';
 import { readLayout, readStoredContent, requireBaseProject } from '../baseDocument/content';
-import { commitLayout } from '../baseDocument/editLayout';
+import { commitLayout, LayoutRevisionConflict } from '../baseDocument/editLayout';
 import { baseColumnTypes } from '../columnTypes';
-import { rememberChange, undoColumnChange } from './changeHistory';
+import { readColumnChange, rememberChange, undoColumnChange } from './changeHistory';
 import { ColumnFailure, typePreview, stale } from './typePreview';
 
 function resolveField(
@@ -80,12 +80,14 @@ export function findAvailableColumnName(
 
 export type DuplicateField = SemanticRecordPort['duplicateField'];
 
+type Prepared = { confirm?: () => ReturnType<SemanticFieldPort['confirmType']>; undo?: () => ReturnType<SemanticFieldPort['undo']> };
+
 function mutate(
   db: PluginSqliteDatabasePort,
   projectId: string,
   layout: BaseLayout,
   request: BaseColumnMutation,
-  duplicateField?: DuplicateField
+  duplicateField?: DuplicateField, prepared?: Prepared
 ): { layout: BaseLayout; result: Omit<BaseColumnChangeResult, 'revision'>; changed: boolean } {
   const table = request.containerId;
   const fieldsFor = (tag: string) => createSemanticFieldPort(db, projectId, tag);
@@ -95,7 +97,7 @@ function mutate(
       table,
       request.changeId,
       layout.columns,
-      fieldsFor
+      fieldsFor,prepared?.undo
     );
     const views = removedCopy
       ? layout.views.map(view => ({
@@ -311,7 +313,7 @@ function mutate(
         local = true;
         changeId = randomUUID();
       } else {
-        const change = fields.confirmType(field.id, storage, confirmation);
+        const change = prepared?.confirm ? prepared.confirm() : fields.confirmType(field.id, storage, confirmation);
         if (change.kind === 'preview_stale') stale();
         changeId = change.changeId;
       }
@@ -344,14 +346,35 @@ export function changeColumn(
   duplicateField?: DuplicateField
 ): BaseCommandReceipt<BaseColumnChangeResult> {
   return columnReceipt(() => {
-    const saved = commitLayout(
-      db,
-      projectId,
-      request.containerId,
-      request.expectedLayoutRevision,
-      layout => mutate(db, projectId, layout, request, duplicateField),
-      recordChange
+    const save = (prepared?: Prepared) => {
+      const saved = commitLayout(
+        db,
+        projectId,
+        request.containerId,
+        request.expectedLayoutRevision,
+        layout => mutate(db, projectId, layout, request, duplicateField, prepared),
+        recordChange
+      );
+      return { ...saved.result, revision: saved.layout.revision };
+    };
+    if (request.kind !== 'confirm' && request.kind !== 'undo') return save();
+    requireBaseProject(db, request.containerId, projectId);
+    const layout = documentLayout(readStoredContent(db, request.containerId));
+    if (layout.revision !== request.expectedLayoutRevision)
+      throw new LayoutRevisionConflict(layout.revision);
+    if (request.kind === 'undo') {
+      const change = readColumnChange(db, request.containerId, request.changeId);
+      if (change.local_only || change.is_duplicate) return save();
+      return createSemanticFieldPort(db, projectId, change.tag_id).withUndo(
+        request.changeId,
+        undo => save({ undo })
+      );
+    }
+    const { fields, field } = resolveField(db, projectId, layout, request);
+    const storage = baseColumnTypes[request.type].storage;
+    if (storage === field.valueType) return save();
+    return fields.withTypeConfirmation(field.id, storage, request.confirmation, confirm =>
+      save({ confirm })
     );
-    return { ...saved.result, revision: saved.layout.revision };
   }, request.kind === 'confirm');
 }

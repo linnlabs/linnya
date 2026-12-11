@@ -476,7 +476,8 @@ it('清掉记录在整列改型历史中的旧格值，同一批次中的其他�
       .prepare<
         [string],
         { data: string }
-      >('SELECT undo_json AS data FROM semantic_schema_changes WHERE id=?')
+      >(`SELECT json_group_array(json_object('id',e.id,'before',e.before_json)) data FROM semantic_schema_changes c
+        JOIN semantic_retype_cells e ON e.token=c.undo_json->>'historyToken' WHERE c.id=?`)
       .get(change.id)?.data;
   expect(delta()).toContain('将被移除的旧值');
   expect(

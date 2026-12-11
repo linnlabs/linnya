@@ -116,3 +116,34 @@ export function createSemanticActorReader(db: Database.Database): () => Semantic
     };
   };
 }
+
+/** 大列的未来版本按页准备，发布前只有修订变化的对象需要从最新快照重算。 */
+export function prepareRetypeVersionWriter(db: Database.Database) {
+  const history = (where: string) => db.prepare(`INSERT INTO semantic_object_versions
+    (object_kind,object_id,document_id,conversation_id,record_id,revision,tag_ids_json,property_values,recorded_at,retype_token)
+    SELECT v.object_kind,v.object_id,v.document_id,v.conversation_id,v.record_id,v.revision+1,
+      coalesce(h.tag_ids_json,(SELECT json_group_array(t.tag_id ORDER BY t.created_at,t.tag_id) FROM semantic_object_tags t
+        JOIN semantic_tags tag ON tag.id=t.tag_id AND tag.deleted_at IS NULL WHERE t.object_kind=p.kind AND t.object_id=p.id)),
+      CASE WHEN p.after IS NULL THEN jsonb_remove(coalesce(h.property_values,v.property_values),@path)
+        ELSE jsonb_set(coalesce(h.property_values,v.property_values),@path,jsonb(p.after)) END,@at,@token
+    FROM retype_stage.cells p CROSS JOIN semantic_object_values v ON (v.object_kind,v.object_id)=(p.kind,p.id)
+    LEFT JOIN semantic_object_versions h ON (h.object_kind,h.object_id,h.revision)=(p.kind,p.id,v.revision)
+    WHERE p.apply_cell AND ${where}`);
+  return {
+    page: history('v.revision=p.revision AND p.seq BETWEEN @first AND @last'),
+    edited: history('v.revision<>p.revision'),
+  };
+}
+
+export function pruneRetypeVersions(db: Database.Database, records: boolean, edited: boolean) {
+  if (!edited && !db.prepare('SELECT 1 FROM retype_stage.cells WHERE apply_cell AND revision>=? LIMIT 1').get(KEPT_SEMANTIC_VERSIONS)) return;
+  const expired = `FROM retype_stage.cells p CROSS JOIN semantic_object_values v ON (v.object_kind,v.object_id)=(p.kind,p.id)
+    WHERE p.apply_cell AND v.revision>${KEPT_SEMANTIC_VERSIONS}`;
+  if (!db.prepare(`SELECT 1 ${expired} LIMIT 1`).get()) return;
+  db.exec(`DELETE FROM semantic_object_versions WHERE (object_kind,object_id,revision) IN (
+    SELECT old.object_kind,old.object_id,old.revision FROM (SELECT p.kind,p.id,v.revision ${expired}) cur
+    CROSS JOIN semantic_object_versions old ON (old.object_kind,old.object_id)=(cur.kind,cur.id) AND old.revision<=cur.revision-${KEPT_SEMANTIC_VERSIONS})`);
+  if (records) db.exec(`DELETE FROM semantic_record_claim_versions WHERE (record_id,revision) IN (
+    SELECT old.record_id,old.revision FROM (SELECT p.id,v.revision ${expired} AND p.kind='record') cur
+    CROSS JOIN semantic_record_claim_versions old ON old.record_id=cur.id AND old.revision<=cur.revision-${KEPT_SEMANTIC_VERSIONS})`);
+}

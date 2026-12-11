@@ -8,8 +8,10 @@ export function planRecordPurge(
   containers: string[],
   selection: 'all' | 'containers' | { id: string }
 ) {
-  const contained = `SELECT r.id,r.container_id,r.changed_revision FROM json_each(@containers) c JOIN semantic_records r ON r.container_id=c.value`;
-  const explicit = `SELECT r.id,r.container_id,r.changed_revision FROM semantic_records r JOIN (${documents}) d ON d.id=r.container_id
+  // 整列结构改动推进对象内容版本，回收与恢复推进行水位。清空确认需要比对两者。
+  const version = "(SELECT v.revision FROM semantic_object_values v WHERE v.object_kind='record' AND v.object_id=r.id) AS content_revision";
+  const contained = `SELECT r.id,r.container_id,r.changed_revision,${version} FROM json_each(@containers) c JOIN semantic_records r ON r.container_id=c.value`;
+  const explicit = `SELECT r.id,r.container_id,r.changed_revision,${version} FROM semantic_records r JOIN (${documents}) d ON d.id=r.container_id
     WHERE d.project_id=@project AND r.deleted_at IS NOT NULL`;
   const sql =
     typeof selection === 'object'
@@ -26,7 +28,7 @@ export function planRecordPurge(
   return db
     .prepare<
       unknown[],
-      { id: string; container_id: string; changed_revision: number }
+      { id: string; container_id: string; changed_revision: number; content_revision: number | null }
     >(`${sql} ORDER BY 1`)
     .all(params);
 }

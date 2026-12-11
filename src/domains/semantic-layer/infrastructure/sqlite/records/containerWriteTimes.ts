@@ -15,7 +15,7 @@ export const containerWriteTimeSchema = [
     ['INSERT', 'UPDATE'].map(
       event =>
         `CREATE TRIGGER IF NOT EXISTS semantic_stamp_${table}_${event} AFTER ${event} ON ${table}
-      BEGIN ${stamp('(SELECT container_id FROM semantic_records WHERE id=NEW.record_id)')}; END`
+      WHEN NOT EXISTS(SELECT 1 FROM semantic_retype_publications WHERE state='publishing') BEGIN ${stamp('(SELECT container_id FROM semantic_records WHERE id=NEW.record_id)')}; END`
     )
   ),
 ];

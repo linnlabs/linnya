@@ -24,10 +24,12 @@ export type UndoData =
     readonly kind: 'change_property_type'; readonly propertyId: string;
     readonly from: { readonly valueType: SemanticValueType; readonly options: readonly SemanticSelectOption[]; readonly targetTagId?: string };
     readonly to: { readonly valueType: SemanticValueType; readonly options: readonly SemanticSelectOption[] };
-    readonly values: readonly ObjectValueChange[];
+    /** 新批次按对象保存差量，旧批次的 values 数组由 SQLite 在撤回时展开。 */
+    readonly historyToken?: string;
+    readonly values?: readonly ObjectValueChange[];
     /** 迁移前的改动没有这一项。 */
     readonly defaults?: readonly DefaultChange[];
-    readonly reverted?: RevertAdjustments;
+    readonly reverted?: RevertAdjustments | { readonly historyToken: string; readonly defaults: readonly DefaultChange[] };
   }
   | {
     readonly kind: 'update_options'; readonly propertyId: string;

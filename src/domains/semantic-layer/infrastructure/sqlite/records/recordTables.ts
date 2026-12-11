@@ -51,7 +51,7 @@ export const recordTables = [
         INSERT INTO semantic_record_definition_clock VALUES (1, 1) ON CONFLICT(id) DO UPDATE SET revision = revision + 1;
       END`)),
   ...['INSERT', 'UPDATE'].map(event => `CREATE TRIGGER IF NOT EXISTS semantic_record_content_${event}
-    AFTER ${event} ON semantic_object_values WHEN NEW.object_kind = 'record' BEGIN
+    AFTER ${event} ON semantic_object_values WHEN NEW.object_kind = 'record' AND NOT EXISTS(SELECT 1 FROM semantic_retype_publications WHERE state='publishing') BEGIN
       UPDATE semantic_record_containers SET data_revision = data_revision + 1
       WHERE id = (SELECT container_id FROM semantic_records WHERE id = NEW.record_id);
       UPDATE semantic_records SET changed_revision=(SELECT data_revision FROM semantic_record_containers WHERE id=semantic_records.container_id)
