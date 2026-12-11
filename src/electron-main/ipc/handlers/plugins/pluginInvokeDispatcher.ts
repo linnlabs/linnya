@@ -104,7 +104,7 @@ function classifyPluginInvokeError(params: {
 }
 
 export async function dispatchPluginInvoke(
-  event: unknown,
+  eventForPlugin: (pluginId: string) => unknown,
   request: unknown,
   dependencies: PluginInvokeDispatchDependencies,
 ): Promise<PluginInvokeDispatchResult> {
@@ -160,7 +160,7 @@ export async function dispatchPluginInvoke(
         },
       });
     }
-    const result = await dependencies.invokeHandler(pluginId, channel, event, payload);
+    const result = await dependencies.invokeHandler(pluginId, channel, eventForPlugin(pluginId), payload);
     if (traceId) {
       logger.info('[plugin:invoke] dispatch completed', {
         traceId,

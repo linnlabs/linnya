@@ -10,7 +10,7 @@ import { baseWorkspace } from './fixtures/baseProject';
 import { duplicateWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/duplicateWorkspaceDocument';
 import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
-import { readLayout } from '../base/src/backend/features/baseDocument/content';
+import { readLayout, readStoredContent } from '../base/src/backend/features/baseDocument/content';
 import {
   changeColumn,
   previewColumnType,
@@ -335,6 +335,19 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     db.prepare('DELETE FROM workspace_nodes WHERE id=?').run(table);
     expect(() => readLayout(db, table)).toThrow('正文');
     expect(readLayout(db, copy.nodeId)).toEqual(copyLayout);
+    // 副本在正文中保存了关联目标。撤回还要还原原始布局，包含列宽、条件与目标标签。
+    const beforeRetype = readStoredContent(db, copy.nodeId);
+    const typeTarget = { containerId: copy.nodeId, columnId: copiedLink, type: 'text' } as const;
+    const confirm = ok(previewColumnType(db, projectId, typeTarget));
+    const converted = ok(changeColumn(db, projectId, {
+      ...typeTarget, kind: 'confirm', expectedLayoutRevision: copyLayout.revision, confirmation: confirm,
+    }));
+    expect(readLayout(db, copy.nodeId).columns[0].targetTagId).toBeUndefined();
+    assert(converted.changeId);
+    ok(changeColumn(db, projectId, {
+      kind: 'undo', containerId: copy.nodeId, changeId: converted.changeId, expectedLayoutRevision: converted.revision,
+    }));
+    expect(readStoredContent(db, copy.nodeId)).toEqual({ ...beforeRetype, revision: converted.revision + 1 });
   } finally {
     p.close();
   }

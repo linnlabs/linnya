@@ -10,6 +10,8 @@ export type BackendPluginIpcHandler = (
 
 /** Host 创建的本地上下文；跨进程只传会话 ID，绝不把 Electron 对象交给插件。 */
 export interface BackendPluginRendererContext {
+  /** Host 按已分派的 IPC 目标固定插件身份。 */
+  readonly pluginId?: string;
   readonly rendererSessionId: string;
   /** 随本次调用超时或会话关闭而中止。 */
   readonly signal: AbortSignal;

@@ -1,5 +1,6 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { setTimeout as delay } from 'node:timers/promises';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { expect, it } from 'vitest';
@@ -42,6 +43,35 @@ it('争用期间主连接可读，拿到锁后按新修订执行一次，取消�
     expect(current()).toBe(2);
   } finally {
     writer.close();
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+it('已知本次发布持锁期间等待提交，其他写者仍遵守工作区的锁超时', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'workspace-publish-'));
+  const file = join(directory, 'workspace.sqlite');
+  const db = new Database(file, { timeout: 30 });
+  const publisher = new Database(file);
+  try {
+    db.pragma('journal_mode = WAL');
+    db.exec('CREATE TABLE notes(value INTEGER)');
+    publisher.exec('BEGIN IMMEDIATE');
+    let publishing = true;
+    const save = () => db.prepare('INSERT INTO notes VALUES(1)').run().changes;
+    const pending = waitForWorkspaceWrite(db, save, undefined, () => publishing);
+    await delay(100);
+    publisher.exec('COMMIT');
+    publishing = false;
+    expect(await pending).toBe(1);
+    publisher.exec('BEGIN IMMEDIATE');
+    await expect(
+      waitForWorkspaceWrite(db, save, undefined, () => publishing)
+    ).rejects.toMatchObject({ code: 'SQLITE_BUSY' });
+    publisher.exec('COMMIT');
+    expect(db.prepare('SELECT count(*) FROM notes').pluck().get()).toBe(1);
+  } finally {
+    publisher.close();
     db.close();
     rmSync(directory, { recursive: true, force: true });
   }

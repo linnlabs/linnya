@@ -30,7 +30,8 @@ import { relationCandidates, relationTables } from '../features/rowWindow/relati
 import { taskInvoke } from '../../shared/features/tasks/messages';
 import { handleTaskRequest } from './taskIpc';
 import type { createRowSubscriptions } from './rowSubscriptions';
-import { columnMessage } from '../../shared/features/columnManagement/messages';
+import { runRendererFieldWork } from '@plugin/backend/semanticFields';
+import { columnMessage, isColumnFieldWork } from '../../shared/features/columnManagement/messages';
 import { executeColumnMessage } from '../features/columnManagement/executeMessage';
 import { z } from 'zod';
 import { readBackendPluginRendererContext } from '@plugin/backend/pluginIpcRuntime';
@@ -124,7 +125,9 @@ function handleRowRequest(
     msg.op === 'columnPreview' ||
     msg.op === 'columnChange'
   )
-    return executeColumnMessage(db, projectId, msg, context?.recordDocumentChange);
+    return isColumnFieldWork(msg)
+      ? runRendererFieldWork(db, event, msg)
+      : executeColumnMessage(db, projectId, msg, context?.recordDocumentChange);
   const runtime = rowsFor(db, projectId, true, event);
   const { source } = runtime;
   switch (msg.op) {

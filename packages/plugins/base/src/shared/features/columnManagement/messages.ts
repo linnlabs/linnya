@@ -143,3 +143,12 @@ export const setRolesResult = z.discriminatedUnion('ok', [
   rejected,
   z.strictObject({ ok: z.literal(true), result: z.strictObject({ roles, revision }) }),
 ]);
+
+/** 只把列菜单的预览、确认和撤回交给字段线程，布局与字段沿用同一个事务。 */
+type ChangeMessage = Extract<ColumnMessage, { op: 'columnChange' }>;
+type ColumnFieldWork = Extract<ColumnMessage, { op:'columnPreview' }>
+  | (ChangeMessage & { request: Extract<ChangeMessage['request'], { kind:'confirm' | 'undo' }> });
+export function isColumnFieldWork(message: ColumnMessage): message is ColumnFieldWork {
+  return message.op === 'columnPreview' || (message.op === 'columnChange' &&
+    (message.request.kind === 'confirm' || message.request.kind === 'undo'));
+}

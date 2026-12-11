@@ -38,7 +38,7 @@ describe('dispatchPluginInvoke', () => {
   it('插件未安装时返回 missing 诊断，不继续触发 handler', async () => {
     const invokeHandler = vi.fn();
 
-    const result = await dispatchPluginInvoke({}, {
+    const result = await dispatchPluginInvoke(() => ({}), {
       pluginId: 'slides',
       channel: 'slides:preview',
     }, createDependencies({
@@ -60,7 +60,7 @@ describe('dispatchPluginInvoke', () => {
   });
 
   it('插件禁用时返回 disabled 诊断', async () => {
-    const result = await dispatchPluginInvoke({}, {
+    const result = await dispatchPluginInvoke(() => ({}), {
       pluginId: 'slides',
       channel: 'slides:preview',
     }, createDependencies({
@@ -78,7 +78,7 @@ describe('dispatchPluginInvoke', () => {
   });
 
   it('channel 未声明时返回 permission_denied 诊断', async () => {
-    const result = await dispatchPluginInvoke({}, {
+    const result = await dispatchPluginInvoke(() => ({}), {
       pluginId: 'slides',
       channel: 'slides:export',
     }, createDependencies({
@@ -98,7 +98,7 @@ describe('dispatchPluginInvoke', () => {
   });
 
   it('handler 未注册时返回 missing_handler 诊断', async () => {
-    const result = await dispatchPluginInvoke({}, {
+    const result = await dispatchPluginInvoke(() => ({}), {
       pluginId: 'slides',
       channel: 'slides:preview',
     }, createDependencies({
@@ -118,7 +118,7 @@ describe('dispatchPluginInvoke', () => {
   });
 
   it('handler 崩溃时返回 crash 诊断并保留插件/channel', async () => {
-    const result = await dispatchPluginInvoke({}, {
+    const result = await dispatchPluginInvoke(() => ({}), {
       pluginId: 'slides',
       channel: 'slides:preview',
     }, createDependencies({
@@ -140,12 +140,12 @@ describe('dispatchPluginInvoke', () => {
   });
 
   it('请求不是对象或缺少 pluginId/channel 时返回 validation 诊断', async () => {
-    await expect(dispatchPluginInvoke({}, null, createDependencies())).resolves.toMatchObject({
+    await expect(dispatchPluginInvoke(() => ({}), null, createDependencies())).resolves.toMatchObject({
       success: false,
       diagnostic: { code: 'validation' },
     });
 
-    await expect(dispatchPluginInvoke({}, { pluginId: 'slides' }, createDependencies())).resolves.toMatchObject({
+    await expect(dispatchPluginInvoke(() => ({}), { pluginId: 'slides' }, createDependencies())).resolves.toMatchObject({
       success: false,
       diagnostic: { code: 'validation' },
     });
@@ -154,8 +154,8 @@ describe('dispatchPluginInvoke', () => {
   it('合法请求会调用插件 handler 并透传 payload', async () => {
     const invokeHandler = vi.fn(() => ({ success: true, data: 'preview' }));
 
-    const result = await dispatchPluginInvoke({ sender: 'renderer' }, {
-      pluginId: 'slides',
+    const result = await dispatchPluginInvoke(pluginId => ({ sender: 'renderer', pluginId }), {
+      pluginId: ' slides ',
       channel: 'slides:preview',
       payload: { documentId: 'deck-1' },
     }, createDependencies({ invokeHandler }));
@@ -164,7 +164,7 @@ describe('dispatchPluginInvoke', () => {
     expect(invokeHandler).toHaveBeenCalledWith(
       'slides',
       'slides:preview',
-      { sender: 'renderer' },
+      { sender: 'renderer', pluginId: 'slides' },
       { documentId: 'deck-1' },
     );
   });
@@ -178,7 +178,7 @@ describe('dispatchPluginInvoke', () => {
       },
     }));
 
-    const result = await dispatchPluginInvoke({}, {
+    const result = await dispatchPluginInvoke(() => ({}), {
       pluginId: 'fixture-plugin',
       channel: 'fixture:preview',
       payload: {

@@ -1,0 +1,382 @@
+import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
+import { acceptsColumnFormat, duplicateColumnInUseMessage } from '../../../shared/features/columnManagement/messages';
+import { isDeepStrictEqual } from 'node:util';
+import { settingsSchema } from '../../../shared/features/generation/messages';
+import { checkSettings } from '../generation/settings';
+import { basePluginMeta } from '../../../shared/manifest/basePlugin';
+import { columnReceipt } from './receipt';
+import { tableTag } from './tableTag';
+import { placeColumn } from './placeColumn';
+import { saveDisplaySnapshot } from './displaySnapshot';
+import { readSemanticTagNames } from '@plugin/backend/semanticTags';
+import { presentedType } from './projection';
+import { randomUUID } from 'node:crypto';
+import { createSemanticFieldPort, type SemanticFieldPort } from '@plugin/backend/semanticFields';
+import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
+import type { BaseCommandReceipt } from '../../../shared/definitions/view';
+import type {
+  BaseColumnChangeResult,
+  BaseColumnMutation,
+  BaseColumnTypeTarget,
+  BaseColumnTarget,
+} from '../../../shared/definitions/columnOperations';
+import type { BaseLayout, BaseColumn } from '../baseDocument/layout';
+import { documentLayout, storedLayoutSchema } from '../../../shared/features/baseDocument/layout';
+import { readLayout, readStoredContent, requireBaseProject } from '../baseDocument/content';
+import { commitLayout, LayoutRevisionConflict } from '../baseDocument/editLayout';
+import { baseColumnTypes } from '../columnTypes';
+import { readColumnChange, rememberChange, undoColumnChange } from './changeHistory';
+import { ColumnFailure, typePreview, stale } from './typePreview';
+
+function resolveField(
+  db: PluginSqliteDatabasePort,
+  projectId: string,
+  layout: BaseLayout,
+  target: BaseColumnTarget
+) {
+  const col = layout.columns.find(c => c.columnId === target.columnId);
+  if (!col) throw new ColumnFailure('field_not_available', '这张表中没有这一列。');
+  const bindingTag = col.tagId ?? target.tagId;
+  if (!bindingTag) throw new ColumnFailure('invalid_tag', '请先指定这一列所属的标签。');
+  const tags = readSemanticTagNames(db, target.tagId ? [bindingTag, target.tagId] : [bindingTag]);
+  const tagId = tags.get(bindingTag)?.id;
+  if (!tagId || (target.tagId && tags.get(target.tagId)?.id !== tagId))
+    throw new ColumnFailure('invalid_tag', '请核对这一列所属的标签。');
+  const fields = createSemanticFieldPort(db, projectId, tagId);
+  const field = fields.list().find(f => f.id === col.columnId);
+  if (!field) throw new ColumnFailure('field_not_available', '这个标签中已没有这一列。');
+  return { col, field, fields, tagId };
+}
+export function previewColumnType(
+  db: PluginSqliteDatabasePort,
+  projectId: string,
+  request: BaseColumnTypeTarget
+) {
+  return columnReceipt(() =>
+    db
+      .transaction(() => {
+        requireBaseProject(db, request.containerId, projectId);
+        const layout = documentLayout(readStoredContent(db, request.containerId));
+        const { col, field, fields } = resolveField(db, projectId, layout, request);
+        return typePreview(fields, field, col, request.type, layout.revision);
+      })
+      .deferred()
+  );
+}
+
+export function findAvailableColumnName(
+  db: PluginSqliteDatabasePort,
+  projectId: string,
+  containerId: string,
+  candidates: readonly string[]
+) {
+  return db.transaction(() => {
+    const layout = documentLayout(readStoredContent(db, containerId));
+    const tagId = tableTag(db, layout, undefined, 'new-column');
+    return createSemanticFieldPort(db, projectId, tagId).findAvailableCreateName(candidates);
+  }).deferred();
+}
+
+export type DuplicateField = SemanticRecordPort['duplicateField'];
+
+type Mutation = Exclude<BaseColumnMutation, { kind: 'duplicate' }>
+  | (Extract<BaseColumnMutation, { kind: 'duplicate' }> & { duplicateField: DuplicateField });
+
+type Prepared = { confirm?: () => ReturnType<SemanticFieldPort['confirmType']>; undo?: () => ReturnType<SemanticFieldPort['undo']> };
+
+function mutate(
+  db: PluginSqliteDatabasePort,
+  projectId: string,
+  layout: BaseLayout,
+  request: Mutation,
+  prepared?: Prepared
+): { layout: BaseLayout; result: Omit<BaseColumnChangeResult, 'revision'>; changed: boolean } {
+  const table = request.containerId;
+  const fieldsFor = (tag: string) => createSemanticFieldPort(db, projectId, tag);
+  if (request.kind === 'undo') {
+    const { columns, columnId, savedFiltersSkipped, removedCopy } = undoColumnChange(
+      db,
+      table,
+      request.changeId,
+      layout.columns,
+      fieldsFor,prepared?.undo
+    );
+    const views = removedCopy
+      ? layout.views.map(view => ({
+          ...view,
+          visibleColumns: view.visibleColumns.filter(slot => slot.columnId !== columnId),
+          ...(view.columnSlots && {
+            columnSlots: view.columnSlots.filter(slot => slot.columnId !== columnId),
+          }),
+          ...(view.statistics && {
+            statistics: Object.fromEntries(
+              Object.entries(view.statistics).filter(([id]) => id !== columnId)
+            ),
+          }),
+        }))
+      : layout.views;
+    const next = { ...layout, columns, views };
+    if (
+      removedCopy &&
+      (!storedLayoutSchema.safeParse(next).success ||
+        columns.some(col => {
+          const settings = col.generation?.settings;
+          return (
+            settings?.inputColumnIds.includes(columnId) ||
+            (settings?.kind === 'image' &&
+              (settings.referenceColumnId === columnId || settings.referenceFieldId === columnId))
+          );
+        }))
+    )
+      throw new ColumnFailure('undo_conflict', duplicateColumnInUseMessage);
+    return {
+      layout: next,
+      result: { columnId, changeId: null, savedFiltersSkipped },
+      changed: true,
+    };
+  }
+  if (request.kind === 'create') {
+    const viewId = request.viewId ?? layout.views[0]?.id;
+    const tagId = tableTag(db, layout, request.tagId, 'new-column');
+    let targetTagId: string | undefined;
+    if (request.type === 'relation') {
+      if (!request.targetTableId && !request.anyTarget)
+        throw new ColumnFailure('invalid_definition', '请选择要关联的表，或选不限目标（项目里的文档和记录）。');
+      if (request.targetTableId) {
+        if (request.anyTarget)
+          throw new ColumnFailure('invalid_definition', '不限目标和指定目标表只能选一个。');
+        requireBaseProject(db, request.targetTableId, projectId);
+        targetTagId = tableTag(db, documentLayout(readStoredContent(db, request.targetTableId)));
+      }
+    } else if (request.targetTableId || request.anyTarget) {
+      throw new ColumnFailure('invalid_definition', '只有关系列可以指定目标表。');
+    }
+    if (
+      request.placement &&
+      !readLayout(db, table)
+        .views.find(v => v.id === viewId)
+        ?.visibleColumns.some(c => c.columnId === request.placement?.anchorColumnId)
+    )
+      throw new ColumnFailure('invalid_placement', '请选择当前视图中的可见列作为插入位置。');
+    const fields = fieldsFor(tagId);
+    const field = fields.create({
+      name: request.name,
+      targetTagId,
+      valueType: baseColumnTypes[request.type].storage,
+      options: request.options,
+      allowSimilar: request.allowSimilar,
+    });
+    saveDisplaySnapshot(db, fields, field.id);
+    const column: BaseColumn = {
+      columnId: field.id,
+      type: request.type,
+      label: field.name,
+      tagId,
+    };
+    if (request.generation) {
+      const active = readLayout(db, table);
+      checkSettings(
+        db,
+        projectId,
+        { ...active, columns: [...active.columns, column] },
+        field.id,
+        request.generation
+      );
+      column.generation = {
+        revision: layout.revision + 1,
+        settings: settingsSchema.parse(request.generation),
+      };
+    }
+    const views = placeColumn(layout.views, viewId, field.id, request.placement);
+    return {
+      layout: { ...layout, columns: [...layout.columns, column], views },
+      result: { columnId: field.id, changeId: null },
+      changed: true,
+    };
+  }
+  if (request.kind === 'format') {
+    const col = readLayout(db, table).columns.find(c => c.columnId === request.columnId);
+    if (!col) throw new ColumnFailure('field_not_available', '这张表中没有这一列。');
+    const { settings } = request;
+    if (!['number', 'text'].includes(col.type) || !acceptsColumnFormat(col.type, settings))
+      throw new ColumnFailure('invalid_definition', '数字格式用于数字列，单行或多行用于文字列。');
+    return {
+      layout: {
+        ...layout,
+        columns: layout.columns.map(c =>
+          c.columnId === col.columnId ? { ...c, type: col.type, settings } : c
+        ),
+      },
+      result: { columnId: col.columnId, changeId: null },
+      changed: !isDeepStrictEqual(col.settings ?? {}, settings),
+    };
+  }
+  if (request.kind === 'display') {
+    const active = readLayout(db, table).columns.find(c => c.columnId === request.columnId);
+    if (!active) throw new ColumnFailure('field_not_available', '这张表中没有这一列。');
+    if (active.type !== 'select' && active.type !== 'status')
+      throw new ColumnFailure('invalid_definition', '只有单选和状态列可切换选项显示方式。');
+    return {
+      layout: {
+        ...layout,
+        columns: layout.columns.map(c =>
+          c.columnId === active.columnId ? { ...c, choiceDisplay: request.choiceDisplay } : c
+        ),
+      },
+      result: { columnId: active.columnId, changeId: null },
+      changed: active.choiceDisplay !== request.choiceDisplay,
+    };
+  }
+  const { col, field, fields, tagId } = resolveField(db, projectId, layout, request);
+  if (request.kind === 'duplicate') {
+    const active = readLayout(db, table);
+    const original = active.columns.find(c => c.columnId === field.id);
+    if (
+      !original ||
+      !active.views
+        .find(v => v.id === request.viewId)
+        ?.visibleColumns.some(c => c.columnId === field.id)
+    )
+      throw new ColumnFailure('invalid_placement', '来源列须在目标视图中可见。');
+    const name = `${original.label ?? field.name} 副本`;
+    const columnId = request.duplicateField({
+      containerId: table,
+      tagId,
+      fieldId: field.id,
+      name,
+      allowSimilar: request.allowSimilar,
+    });
+    const definition = saveDisplaySnapshot(db, fields, columnId);
+    const column: BaseColumn = {
+      columnId,
+      tagId,
+      label: name,
+      type: original.type,
+      selectStyle: original.selectStyle,
+      choiceDisplay: original.choiceDisplay,
+      settings: original.settings,
+      ...(original.generation && {
+        generation: { settings: original.generation.settings, revision: layout.revision + 1 },
+      }),
+    };
+    const views = placeColumn(
+      layout.views,
+      request.viewId,
+      columnId,
+      { anchorColumnId: field.id, side: 'right' },
+      field.id
+    );
+    const changeId = randomUUID();
+    db.prepare(
+      'INSERT INTO base_column_changes(change_id,node_id,field_id,tag_id,local_only,is_duplicate) VALUES(?,?,?,?,0,1)'
+    ).run(changeId, table, columnId, tagId);
+    return {
+      layout: { ...layout, columns: [...layout.columns, column], views },
+      result: { columnId, changeId, options: definition?.options },
+      changed: true,
+    };
+  }
+  const next: BaseColumn = request.kind === 'confirm' ? { ...col, tagId } : { ...col, tagId, label: field.name };
+  let removedBindings: BaseColumnChangeResult['removedBindings'];
+  let changeId: string,
+    local = false;
+  let previousGeneration: BaseColumn['generation'];
+  switch (request.kind) {
+    case 'rename':
+      changeId = fields.rename(field.id, request.name, request.allowSimilar).changeId;
+      next.label = request.name;
+      break;
+    case 'remove': {
+      const before = fields.bindings(basePluginMeta.id);
+      changeId = fields.remove(field.id).changeId;
+      const after = fields.bindings(basePluginMeta.id);
+      removedBindings = Object.entries(before)
+        .filter(([role, id]) => id === field.id && !after[role])
+        .map(([role, fieldId]) => ({ role, fieldId }));
+      break;
+    }
+    case 'options':
+      changeId = fields.updateOptions(field.id, request.options).changeId;
+      break;
+    case 'confirm': {
+      const { type, confirmation } = request;
+      if (confirmation.type !== type || confirmation.expectedLayoutRevision !== layout.revision)
+        stale();
+      const storage = baseColumnTypes[type].storage;
+      if (storage === field.valueType) {
+        if (storage !== 'select' || presentedType(col, field) === type) stale();
+        const preview = typePreview(fields, field, col, type, layout.revision);
+        if (
+          preview.impactKey !== confirmation.impactKey ||
+          preview.definitionRevision !== confirmation.definitionRevision
+        )
+          stale();
+        local = true;
+        changeId = randomUUID();
+      } else {
+        const change = prepared?.confirm ? prepared.confirm() : fields.confirmType(field.id, storage, confirmation);
+        if (change.kind === 'preview_stale') stale();
+        changeId = change.changeId;
+      }
+      if (col.generation?.settings.kind === presentedType(col, field)) previousGeneration = col.generation;
+      // 普通改型（即使改回旧类型）不能恢复旧指令；仅显式撤回读取这次操作的凭据。
+      delete next.generation;
+      // 正文保留原呈现格式及其关联目标；活动布局始终从当前字段投影目标。
+      // 复制表把目标 ID 保存在正文里，清掉它会让撤回后的原始布局缺一项。
+      if (type === 'select' || type === 'status') next.selectStyle = type;
+      break;
+    }
+  }
+  const updated = saveDisplaySnapshot(db, fields, field.id);
+  rememberChange(db, table, changeId, col, tagId, next, local, previousGeneration);
+  return {
+    layout: { ...layout, columns: layout.columns.map(c => (c === col ? next : c)) },
+    result: {
+      columnId: field.id,
+      changeId,
+      removedBindings,
+      ...(request.kind === 'options' && { options: updated?.options }),
+    },
+    changed: true,
+  };
+}
+export function applyColumnMutation(
+  db: PluginSqliteDatabasePort,
+  projectId: string,
+  request: Mutation,
+  recordChange?: BackendPluginDocumentChangeRecorder
+): BaseCommandReceipt<BaseColumnChangeResult> {
+  return columnReceipt(() => {
+    const save = (prepared?: Prepared) => {
+      const saved = commitLayout(
+        db,
+        projectId,
+        request.containerId,
+        request.expectedLayoutRevision,
+        layout => mutate(db, projectId, layout, request, prepared),
+        recordChange
+      );
+      return { ...saved.result, revision: saved.layout.revision };
+    };
+    if (request.kind !== 'confirm' && request.kind !== 'undo') return save();
+    requireBaseProject(db, request.containerId, projectId);
+    const layout = documentLayout(readStoredContent(db, request.containerId));
+    if (layout.revision !== request.expectedLayoutRevision)
+      throw new LayoutRevisionConflict(layout.revision);
+    if (request.kind === 'undo') {
+      const change = readColumnChange(db, request.containerId, request.changeId);
+      if (change.local_only || change.is_duplicate) return save();
+      return createSemanticFieldPort(db, projectId, change.tag_id).withUndo(
+        request.changeId,
+        undo => save({ undo })
+      );
+    }
+    const { fields, field } = resolveField(db, projectId, layout, request);
+    const storage = baseColumnTypes[request.type].storage;
+    if (storage === field.valueType) return save();
+    return fields.withTypeConfirmation(field.id, storage, request.confirmation, confirm =>
+      save({ confirm })
+    );
+  }, request.kind === 'confirm');
+}

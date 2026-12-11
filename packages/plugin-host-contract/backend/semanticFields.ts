@@ -55,3 +55,8 @@ export interface SemanticFieldPort {
 }
 
 export declare function createSemanticFieldPort(database: PluginSqliteDatabaseLike, projectId: string, tagId: string): SemanticFieldPort;
+
+/** 当前插件的 dist/backend/field-work.cjs 在工作区字段线程中执行；payload 和结果由插件解码。 */
+export declare function runRendererFieldWork(database: PluginSqliteDatabaseLike, event: unknown, payload: unknown): Promise<unknown>;
+export type PluginFieldWorkerEntry = (database: import('./toolRuntime').PluginSqliteDatabasePort,
+  payload: unknown, recordChange: import('./documentChange').BackendPluginDocumentChangeRecorder) => unknown;

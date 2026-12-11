@@ -22,6 +22,7 @@
       ],
       "requiredOutputs": [
         "dist/backend/index.cjs",
+        "dist/backend/field-work.cjs",
         "dist/cli/base-cli.cjs",
         "dist/renderer/index.js"
       ]

@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
-import { SemanticSchemaManageResultSchema, type SemanticSchemaManageRequest } from '@app/schemas';
+import {
+  SemanticSchemaManageResultSchema,
+  WorkspaceDocumentUpdatedEventSchema,
+  type SemanticSchemaManageRequest,
+} from '@app/schemas';
 import type { ActionActor } from 'src/domains/action-ledger';
 import { notifyCommittedRecordDefinition } from 'src/domains/semantic-layer';
 import { waitForWorkspaceWrite } from 'src/infra/sqlite/waitForWorkspaceWrite';
@@ -13,8 +17,16 @@ import type {
 
 export type SchemaWorkerInput = {
   readonly actor: ActionActor;
+  readonly publishing: Int32Array<SharedArrayBuffer>;
   readonly cancelled: Int32Array<SharedArrayBuffer>;
   readonly work:
+    | {
+        entry: 'plugin';
+        pluginId: string;
+        artifactDirectory: string;
+        entryPath: string;
+        payload: unknown;
+      }
     | { entry: 'management'; request: SemanticSchemaManageRequest }
     | { entry: 'cli'; command: SchemaCliWork; projectId: string | null };
 };
@@ -22,6 +34,18 @@ export type SchemaWorkerInput = {
 const reply = z.object({
   changed: z.boolean(),
   result: z.union([
+    z.object({
+      pluginResult: z.unknown(),
+      documents: z.array(
+        WorkspaceDocumentUpdatedEventSchema.pick({
+          projectId: true,
+          documentId: true,
+          nodeType: true,
+          versionNumber: true,
+          mutationKind: true,
+        })
+      ),
+    }),
     SemanticSchemaManageResultSchema,
     z.object({ exitCode: z.number(), stdout: z.string(), stderr: z.string() }),
   ]),
@@ -39,7 +63,11 @@ export function createSchemaWorker(db: Database.Database, script: string) {
   const stopping = new AbortController();
   const pending = new Map<
     string,
-    { resolve(value: z.infer<typeof reply>): void; reject(reason: Error): void }
+    {
+      publishing: Int32Array<SharedArrayBuffer>;
+      resolve(value: z.infer<typeof reply>): void;
+      reject(reason: Error): void;
+    }
   >();
   let drained: (() => void) | undefined;
   let shutdown: Promise<void> | undefined;
@@ -74,6 +102,7 @@ export function createSchemaWorker(db: Database.Database, script: string) {
     const lifetime = signal ? AbortSignal.any([signal, stopping.signal]) : stopping.signal;
     lifetime.throwIfAborted();
     const id = randomUUID();
+    const publishing = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
     const cancelled = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
     const abort = () => {
       Atomics.store(cancelled, 0, 1);
@@ -82,8 +111,8 @@ export function createSchemaWorker(db: Database.Database, script: string) {
     try {
       const jobs = (queue ??= startQueue());
       const response = await new Promise<z.infer<typeof reply>>((resolve, reject) => {
-        pending.set(id, { resolve, reject });
-        void jobs.addJob(id, { work, actor, cancelled }).catch(reject);
+        pending.set(id, { publishing, resolve, reject });
+        void jobs.addJob(id, { work, actor, cancelled, publishing }).catch(reject);
       });
       return response.result;
     } catch (error) {
@@ -102,6 +131,15 @@ export function createSchemaWorker(db: Database.Database, script: string) {
   };
   const owner = {
     cli,
+    async plugin(
+      work: Extract<SchemaWorkerInput['work'], { entry: 'plugin' }>,
+      actor: ActionActor,
+      signal: AbortSignal
+    ) {
+      const result = await run(work, actor, signal);
+      if (!('pluginResult' in result)) throw new Error('插件字段作业返回了错误的响应种类');
+      return result;
+    },
     async manage(request: SemanticSchemaManageRequest, signal?: AbortSignal) {
       const result = await run({ entry: 'management', request }, { kind: 'user' }, signal);
       if (!('ok' in result)) throw new Error('字段管理返回了错误的响应种类');
@@ -111,7 +149,11 @@ export function createSchemaWorker(db: Database.Database, script: string) {
     async write<T>(operation: () => T, signal?: AbortSignal) {
       const lifetime = signal ? AbortSignal.any([signal, stopping.signal]) : stopping.signal;
       lifetime.throwIfAborted();
-      return pending.size ? waitForWorkspaceWrite(db, operation, lifetime) : operation();
+      if (!pending.size) return operation();
+      return waitForWorkspaceWrite(db, operation, lifetime, () => {
+        for (const job of pending.values()) if (Atomics.load(job.publishing, 0)) return true;
+        return false;
+      });
     },
     stop() {
       return (shutdown ??= (async () => {

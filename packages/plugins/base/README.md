@@ -175,6 +175,10 @@
 
 存储改型先预览全工作区受影响数、清空数和当前项目的活动样例。确认交回原预览，若返回 `preview_stale` 须重新查看影响再确认。状态与单选之间的切换只改本表呈现，受影响值为零。已提交的改名、删除、改选项和改型可凭原表的 `changeId` 撤回；新建字段的合同不产生撤回批次，可用删除并保留删除回执。四种结构化列使用宿主的原生存储。
 
+列菜单的预览、确认和撤回经 `dist/backend/field-work.cjs` 在工作区字段线程执行。插件在同一连接上复核布局修订、改字段值、保存展示快照、布局与撤回凭据，并登记此次文档修改。线程提交后，Host 把字段和文档通知送回现有订阅。视图中的列顺序、生成设置和格式可随撤回恢复，布局修订号继续递增。复制表的原关联目标保留在正文，活动列的关联约束始终取当前字段。
+
+百万条实机回归使用隔离的隐藏 Desktop。把新实例的 `probe up` JSON 交给 `scripts/benchmark/seedColumnMenuRetype.ts`，第二个参数为夹具信息输出路径。用 `probe open benchmark-million-quotes` 打开表后，运行 `scripts/benchmark/column-menu-retype.mjs`，依次传入 up JSON、夹具信息和截图及测量文件的输出前缀。`--verify-rollback` 会在撤回的文档细账写入阶段注入失败，并在核对恢复前的状态后重新从工具栏撤回。
+
 网格从 `source.columnOperations` 取得标签列表、改型预览和列变更入口，确认和撤回带当前布局版本。CLI 的 `read column-tags`、`read column-preview` 与 `structure column-*` 走同一后端，参数和会话文件样例见 `linnya-base --help`。文档 Hook 只能读取插件保存的展示快照，打开页面和 `read structure` 会通过完整连接重新读取宿主定义。其他入口改动字段后，离线文本投影可能落后于实时结构。
 
 ## 表标签与角色绑定

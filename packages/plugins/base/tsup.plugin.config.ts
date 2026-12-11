@@ -29,7 +29,7 @@ const options: Options = {
 export default defineConfig([
   {
     ...options,
-    entry: { index: 'src/backend/index.ts' },
+    entry: { index: 'src/backend/index.ts', 'field-work': 'src/backend/features/columnManagement/fieldWork.ts' },
     outDir: 'dist/backend',
     ...createTsupBundleTrace({ buildTarget: 'plugin-base/backend', repositoryRoot }),
   },

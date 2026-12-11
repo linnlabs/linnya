@@ -1,3 +1,4 @@
+import { executePluginFieldWork } from 'src/app-hosts/linnya/adapters/semantic-schema-worker/executePluginFieldWork';
 import { parentPort, workerData } from 'node:worker_threads';
 import { withActionActor } from 'src/domains/action-ledger';
 import { manageSemanticSchema } from 'src/app-hosts/linnya/application/semantic-schema/orchestration/manageSemanticSchema';
@@ -20,6 +21,10 @@ function execute() {
   });
   try {
     const { work } = input;
+    if (work.entry === 'plugin')
+      return withActionActor(input.actor, () =>
+        executePluginFieldWork(db, work, input.actor, check, input.publishing)
+      );
     const result = withActionActor(input.actor, () =>
       work.entry === 'management'
         ? manageSemanticSchema(db, work.request, check)

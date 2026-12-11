@@ -24,7 +24,7 @@ export default defineConfig({
   // 普通 npm 运行时依赖仍保持 external，由 Desktop 的生产依赖树统一安装。
   noExternal: [
     // 字段线程在独立 Node 中运行，安装版只给它外置的原生 SQLite。
-    'zod', 'croner', 'fractional-indexing', 'diff-match-patch',
+    'zod', 'uuid', 'croner', 'fractional-indexing', 'diff-match-patch',
     /^@app\/schemas(?:\/|$)/u,
     /^@linnya\/foundation(?:\/|$)/u,
     '@linnlabs/linnkit-provider-ai-sdk',
