@@ -23,3 +23,4 @@ export { getActionLedgerSchemaProviders } from './infrastructure/sqlite/schemaPr
 export { currentActionActor, recordScopedDocumentAction, withActionActor } from './infrastructure/actionActorScope';
 export { describeTrashActor, readRecordTrashActors, unknownTrashActor } from './infrastructure/sqlite/trashActors';
 export { readRecordCreations } from './infrastructure/sqlite/readRecordCreations';
+export { readRecordValueChanges } from './infrastructure/sqlite/readRecordValueChanges';

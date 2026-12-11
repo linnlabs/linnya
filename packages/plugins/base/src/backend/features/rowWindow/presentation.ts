@@ -22,6 +22,15 @@ export const relationStateText = {
   hidden: '（不可见）',
   tag_mismatch: '（目标标签已变更）',
 } satisfies Record<SemanticRecordRelationTarget['state'], string>;
+/** 仅格式化展示投影，原数值仍用于排序、编辑及 CSV；单位后缀不会缩放数值。 */
+export function formatNumberCell(value: number, settings: NonNullable<BaseColumn['settings']>) {
+  const { prefix = '', suffix = '', decimalPlaces, useGrouping = false } = settings;
+  const precision =
+    decimalPlaces === undefined
+      ? { maximumSignificantDigits: 21 }
+      : { minimumFractionDigits: decimalPlaces, maximumFractionDigits: decimalPlaces };
+  return prefix + new Intl.NumberFormat('en-US', { useGrouping, ...precision }).format(value) + suffix;
+}
 export function projectRowValues(
   row: SemanticRecord,
   columns: readonly BaseColumn[],
@@ -44,14 +53,7 @@ export function projectRowValues(
     const value = cells[col.columnId];
     const rule = baseColumnTypes[col.type];
     if (col.type === 'number' && typeof value === 'number' && col.settings) {
-      const { prefix = '', suffix = '', decimalPlaces, useGrouping = false } = col.settings;
-      const precision =
-        decimalPlaces === undefined
-          ? { maximumSignificantDigits: 21 }
-          : { minimumFractionDigits: decimalPlaces, maximumFractionDigits: decimalPlaces };
-      // 仅格式化展示投影，原数值仍用于排序、编辑及 CSV；单位后缀不会缩放数值。
-      const text = new Intl.NumberFormat('en-US', { useGrouping, ...precision }).format(value);
-      presentation[col.columnId] = { text: prefix + text + suffix, sortKey: value };
+      presentation[col.columnId] = { text: formatNumberCell(value, col.settings), sortKey: value };
       continue;
     }
     if (value === null || !isStructuredStorage(rule.storage)) continue;

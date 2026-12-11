@@ -166,6 +166,39 @@ export interface SemanticRecordRelationTarget {
   readonly state: 'active' | 'in_trash' | 'dangling' | 'hidden' | 'tag_mismatch';
 }
 
+/** 改动记录里的执行者，只给身份；显示名由读取方按 Agent 目录和对话标题取。 */
+export interface SemanticRecordHistoryActor {
+  readonly kind: 'user' | 'run' | 'subrun' | 'plugin' | 'external';
+  readonly conversationId: string | null;
+  readonly agentId: string | null;
+  /** 子运行没有面向用户的名字，读取方用根运行的 Agent 说“XX 的子任务”。 */
+  readonly rootAgentId: string | null;
+  /** 外部调用方自报的名称（如 Codex），宿主核实不了，只用于显示。 */
+  readonly externalExecutor: string | null;
+  readonly pluginId: string | null;
+}
+export interface SemanticRecordHistoryChange {
+  readonly fieldId: string;
+  /** null 表示当时未设置。值按当时的字段定义存放，恢复时按当前定义校验。 */
+  readonly before: SemanticRecordValue | null;
+  readonly after: SemanticRecordValue | null;
+}
+export interface SemanticRecordHistoryEntry {
+  /** 账本条目编号，翻页时作为 before 交回。 */
+  readonly entryId: number;
+  readonly at: number;
+  readonly action: 'create' | 'set_props' | 'trash' | 'restore' | 'revoke_claim';
+  readonly actor: SemanticRecordHistoryActor;
+  readonly fieldIds: readonly string[];
+  /** 改前或改后的版本快照已超出保留范围（每行最近 50 版）时为 null，只剩改了哪些字段。 */
+  readonly changes: readonly SemanticRecordHistoryChange[] | null;
+}
+export interface SemanticRecordHistoryPage {
+  readonly entries: readonly SemanticRecordHistoryEntry[];
+  /** 还有更早的账目时给出下一页的游标，否则为 null。 */
+  readonly nextBefore: number | null;
+}
+
 /** 由宿主绑定项目和执行者后交付。同步调用以便断言、改值、来源和回执共享一次事务。 */
 export interface SemanticRecordPort {
   /** 在容器的活动记录中复制一个标签字段；定义、独立选项和新格来源一起提交，可加入调用方写事务。 */
@@ -204,6 +237,16 @@ export interface SemanticRecordPort {
   readTargets(id: string, fieldId: string): readonly SemanticRecordRelationTarget[];
   readBacklinks(target: SemanticRecordObjectRef): readonly { readonly id: string; readonly fieldId: string }[];
   readCellSource(id: string, fieldId: string): SemanticRecordCellSource | null;
+  /**
+   * 一行的改动记录，新的在前，每页 1 至 200 条账目。只改手动行序的移动不算改值，不在结果里，但仍推进游标，
+   * 所以一页可能少于 limit 条。行不可见时返回空页。
+   */
+  readHistory(id: string, page: { readonly limit: number; readonly before?: number }): SemanticRecordHistoryPage;
+  /**
+   * 各行最后一次改值（新建或改格子）的 Unix 毫秒，按账本取。移动、领取、回收和改列定义都不算，
+   * 所以能拿来判断“这行在某张卡改过之后有没有再动”。不可见或没有账目的行省略。
+   */
+  readValuesChangedAt(ids: readonly string[]): ReadonlyMap<string, number>;
   /** 仅接受本次界面操作的原始事件。清除领取和写入格子共用一个版本，可加入插件外层事务。 */
   revokeClaim(event: unknown, change: SemanticRecordClaimRevocation): SemanticRecordWriteResult;
   write(change: SemanticRecordChange, options?: SemanticRecordWriteOptions): SemanticRecordWriteResult;

@@ -190,6 +190,10 @@ export interface ObjectActionEntry {
   readonly runId: string | null;
   readonly conversationId: string | null;
   readonly pluginId: string | null;
+  /** 运行执行者的 Agent、根运行 Agent 与外部调用方自报名称；与运行身份一样，转移项目后对新项目隐藏。 */
+  readonly agentId: string | null;
+  readonly rootAgentId: string | null;
+  readonly externalExecutor: string | null;
   readonly part: string | null;
   readonly beforeRef: string | null;
   readonly afterRef: string | null;

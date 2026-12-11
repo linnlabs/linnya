@@ -66,9 +66,12 @@ import {
   shouldDetailCloseOnEscape,
   shouldShowBacklinksSection,
 } from '../functions/recordDetailFields';
+import type { RecordHistoryChangeView } from '../functions/recordHistoryView';
 import { useRecordDetail } from '../orchestration/useRecordDetail';
+import { useRecordHistory } from '../orchestration/useRecordHistory';
 import { useRecordDetailWidth } from '../orchestration/useRecordDetailWidth';
 import BaseRecordDetailFieldRow from './BaseRecordDetailFieldRow.vue';
+import BaseRecordDetailHistory from './BaseRecordDetailHistory.vue';
 import BaseRecordDetailTaskSection from './BaseRecordDetailTaskSection.vue';
 
 const props = withDefaults(
@@ -156,6 +159,16 @@ const detail = useRecordDetail({
   editorRegistry: computed(() => props.editorRegistry),
   translate: computed(() => props.translate),
   onSelectRow: nextRowId => emit('selectRow', nextRowId),
+});
+
+const history = useRecordHistory({
+  table: computed(() => props.table),
+  rowId: computed(() => props.rowId),
+  version: computed(() => detail.record.value?.version ?? null),
+  columns: computed(() => detail.allFieldEntries.value.map(entry => entry.column)),
+  canEdit: column =>
+    !column.readonly && resolveCellEditorRegistration(props.editorRegistry, column.type).editable,
+  translate: computed(() => props.translate),
 });
 
 watch(
@@ -547,6 +560,39 @@ async function handleCreateInlineOption(rawName: string): Promise<void> {
     }
   } finally {
     creatingInlineOption.value = false;
+  }
+}
+
+/**
+ * 恢复旧值与手动改这一格走同一条写入路径：带当前版本写入、记一步撤销，冲突时在字段上提示。
+ * 写入成功后行版本变化，改动记录随之重读，恢复本身记成最新一条。
+ */
+async function handleHistoryRestore(change: RecordHistoryChangeView): Promise<void> {
+  const restore = change.restore;
+  if (!restore) return;
+  const { column, value } = restore;
+  const reg = resolveCellEditorRegistration(props.editorRegistry, column.type);
+  if (reg.interactionMode === 'checkbox-toggle') {
+    // 勾选列只能切换；当前值已经等于旧值时不写。
+    if (Boolean(detail.record.value?.cells[column.id]) !== Boolean(value))
+      await detail.editController.toggleCheckboxCell({ rowIndex: 0, column });
+    return;
+  }
+  popoverAnchorEl.value = null;
+  if (!detail.editController.startEdit({ rowIndex: 0, column })) return;
+  await detail.editController.commitValue(value);
+}
+
+async function handleHistoryConversation(conversationId: string): Promise<void> {
+  const projectId = history.projectId.value;
+  if (!projectId) return;
+  try {
+    await getWorkspaceNavigationPort().openConversation({
+      conversationId,
+      scope: { kind: 'project', projectId },
+    });
+  } catch {
+    // 非宿主环境未注册导航端口时静默降级，与“被引用”打开来源表一致。
   }
 }
 
@@ -1127,6 +1173,17 @@ useEscapeLayer({
             </NavListItem>
           </NavList>
         </section>
+
+        <BaseRecordDetailHistory
+          v-if="history.available.value && (history.entries.value.length > 0 || history.error.value)"
+          :entries="history.entries.value"
+          :truncated="history.truncated.value"
+          :error="history.error.value"
+          :can-open-conversation="history.projectId.value !== null"
+          :translate="translate"
+          @restore="change => void handleHistoryRestore(change)"
+          @open-conversation="id => void handleHistoryConversation(id)"
+        />
       </template>
     </div>
 

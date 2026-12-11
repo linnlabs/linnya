@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import type { JsonValue } from '@app/schemas';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
-import type { BaseGridOperations, BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
+import type {
+  BaseGridOperations,
+  BaseRowHistory,
+  BaseRowWindowSource,
+  BaseWindowRow,
+} from '@plugin/base/shared';
 import { createApp, h, nextTick, ref } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BaseGridColumn, BaseGridTableSource, GridRecordActionId } from '../../grid';
@@ -24,6 +29,7 @@ interface FixtureOptions {
   readonly backlinks?: 'none' | 'empty' | 'one';
   readonly withColumnOperations?: boolean;
   readonly operations?: BaseGridOperations;
+  readonly history?: BaseRowHistory;
 }
 
 function createSource(options: FixtureOptions): {
@@ -33,6 +39,7 @@ function createSource(options: FixtureOptions): {
   const rows = options.rows.map(r => ({ ...r, cells: { ...r.cells } }));
   const writes: WriteRecord[] = [];
   const backlinks = options.backlinks ?? 'none';
+  const history = options.history;
   const source: BaseRowWindowSource = {
     async readWindow(req) {
       const start = req.window.kind === 'range' ? req.window.start : 0;
@@ -82,6 +89,7 @@ function createSource(options: FixtureOptions): {
         }
       : {}),
     ...(options.operations ? { operations: options.operations } : {}),
+    ...(history ? { readHistory: vi.fn(async () => history) } : {}),
   };
   return { source, writes };
 }
@@ -386,6 +394,50 @@ describe('记录详情面板交互', () => {
         c.host.querySelector('[data-detail-section="backlinks"] [data-detail-backlinks-count="true"]')
           ?.textContent?.trim()
       ).toBe('1');
+    });
+  });
+
+  it('改动记录：倒序显示谁把哪列从什么改成什么；“恢复这个值”带当前版本写回旧值并重读记录', async () => {
+    const actor = { kind: 'user', name: null, conversationId: null } as const;
+    const history: BaseRowHistory = {
+      projectId: 'p1',
+      truncated: true,
+      entries: [
+        {
+          entryId: 3,
+          at: Date.now(),
+          action: 'set_props',
+          actor: { kind: 'agent', name: '设定 Agent', conversationId: 'conv-1' },
+          columnIds: ['c_note', 'c_tags'],
+          changes: [
+            { columnId: 'c_note', label: '备注', beforeText: '旧备注', afterText: '', before: '旧备注', restorable: true },
+            { columnId: 'c_tags', label: '标签', beforeText: '（已不适用的旧值）', afterText: '紧急', before: ['gone'], restorable: false },
+          ],
+        },
+        { entryId: 1, at: Date.now(), action: 'create', actor, columnIds: [], changes: [] },
+      ],
+    };
+    const { source, writes } = createSource({ rows: MULTI_ROWS, history });
+    const { host } = await mountPanel({ table: tableFor(source, MULTI_COLUMNS), columns: MULTI_COLUMNS });
+    await vi.waitFor(() => {
+      expect(host.querySelectorAll('[data-detail-history-entry="true"]')).toHaveLength(2);
+    });
+    const [latest, first] = host.querySelectorAll('[data-detail-history-entry="true"]');
+    expect(latest.textContent).toContain('设定 Agent');
+    expect(latest.querySelector('[data-detail-history-conversation="true"]')).not.toBeNull();
+    expect(latest.querySelector('[data-detail-history-change="c_note"]')?.textContent).toMatch(/旧备注\s*→\s*未填写/);
+    // 旧值已不合当前列定义时不给恢复。
+    expect(latest.querySelector('[data-detail-history-change="c_tags"] [data-detail-history-restore="true"]')).toBeNull();
+    expect(first.querySelector('[data-detail-history-summary="true"]')?.textContent?.trim()).toBe('新建了这一行');
+    expect(host.querySelector('[data-detail-history-truncated="true"]')).not.toBeNull();
+
+    latest.querySelector<HTMLButtonElement>('[data-detail-history-change="c_note"] [data-detail-history-restore="true"]')!.click();
+    await vi.waitFor(() => {
+      expect(writes).toEqual([{ rowId: 'r0', columnId: 'c_note', value: '旧备注' }]);
+    });
+    // 写入成功后行版本变了，改动记录随之重读。
+    await vi.waitFor(() => {
+      expect(source.readHistory).toHaveBeenCalledTimes(2);
     });
   });
 

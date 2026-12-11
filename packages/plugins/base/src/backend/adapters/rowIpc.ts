@@ -138,6 +138,8 @@ function handleRowRequest(
       return relationCandidates(db, projectId, runtime.access.records, msg.request);
     case 'backlinks':
       return source.readBacklinks(msg.request.containerId, msg.request.rowId);
+    case 'history':
+      return source.readHistory(msg.request.containerId, msg.request.rowId);
     case 'createLinkedRow':
       return createLinkedRow(runtime, msg.request);
     case 'duplicateRow':

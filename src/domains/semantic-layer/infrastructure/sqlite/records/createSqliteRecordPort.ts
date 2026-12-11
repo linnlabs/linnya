@@ -17,7 +17,8 @@ import type {
   SemanticRecordPort,
   SemanticRecordWriteResult,
 } from '@linnya/plugin-host-contract/backend/semanticRecords';
-import { currentActionActor } from '../../../../action-ledger';
+import { currentActionActor, readRecordValueChanges } from '../../../../action-ledger';
+import { readRecordHistory } from './recordHistory';
 import type { SqliteSemanticLayer } from '../createSqliteSemanticLayer';
 import type { RecordContainerAccess } from '../../../features/records/definitions/recordStorage';
 import { cellSource, generatedSource } from '../../../features/records/definitions/recordReceipts';
@@ -242,6 +243,17 @@ export function createSqliteRecordPort(
         values: layer.readObject(project, { kind: 'record', id }).values,
       };
     }).deferred,
+    readHistory: db.transaction((id: string, page: { readonly limit: number; readonly before?: number }) => {
+      const row = lookup.get(id);
+      if (!row || !active(row.containerId)) return { entries: [], nextBefore: null };
+      return readRecordHistory(db, project, id, page);
+    }).deferred,
+    readValuesChangedAt: db.transaction((ids: readonly string[]) =>
+      readRecordValueChanges(db, ids.filter(id => {
+        const row = lookup.get(id);
+        return !!row && active(row.containerId);
+      }))
+    ).deferred,
     readCellSource: db.transaction((id: string, fieldId: string) => {
       const row = lookup.get(id);
       if (!row || !active(row.containerId)) return null;
