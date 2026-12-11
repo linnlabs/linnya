@@ -17,6 +17,7 @@ import {
 } from './commandRiskLexicalFacts';
 
 import { isLinnyaScheduleMutation } from './linnyaScheduleMutation';
+import { isPosixFindDelete, isPosixRemoval } from './posixFileDeletion';
 
 const rules = [
   { id: 'macos.persistent-automation.linnya-schedules', platform: 'macos', category: 'persistent_automation', priority: 610, matcher: 'linnya_schedules' },
@@ -161,20 +162,11 @@ export function matchesMacosRiskRule(
       return facts.some(isLinnyaScheduleMutation);
     case 'delete_rm':
       return facts.some((fact, index) => (
-        (fact.executable === 'rm' || fact.executable === 'rmdir' || fact.executable === 'unlink')
-        && (
-          nonOptionArguments(fact.executableTokens).length > 0
-          || fact.originalTokens[0]?.toLocaleLowerCase('en-US') === 'xargs'
-          // 未加引号的 $(...) / `...` 被扫描成紧随其后的 substitution 段，删除目标在那里。
-          || scan.segments[index + 1]?.separatorBefore === 'substitution'
-        )
-        && !hasFlag(fact.executableTokens, '--help', '--version')
+        isPosixRemoval(fact, scan.segments[index + 1])
         && !isConversationLocalFileRemoval(fact, scan, scope)
       ));
     case 'delete_find':
-      return facts.some(({ executable, executableTokens }) => (
-        executable === 'find' && hasFlag(executableTokens, '-delete')
-      ));
+      return facts.some(isPosixFindDelete);
     case 'delete_git_clean':
       return facts.some(({ executable, executableTokens }) => (
         extractGitSubcommand(executable, executableTokens) === 'clean'

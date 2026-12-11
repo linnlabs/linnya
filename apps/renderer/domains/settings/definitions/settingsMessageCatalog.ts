@@ -132,9 +132,13 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.commandPermission.confirmExpansion.standard.title': '开启标准权限',
   'settings.commandPermission.confirmExpansion.standard.message':
     'Linnya 将能够在无需逐条许可的情况下，在这台计算机上运行普通命令、访问互联网，以及在允许范围内创建和编辑文件。\n\nLinnya 会拦截常见高风险命令并等待您的审批，但无法识别所有脚本和外部工具行为。\n\n这包括但不限于：',
+  'settings.commandPermission.confirmExpansion.standard.messageWithoutWriteBoundary':
+    'Linnya 将能够在无需逐条许可的情况下，在这台计算机上运行普通命令、访问互联网，以及创建和编辑文件。在这台计算机上，标准权限不限制写入位置：命令可以修改您的账户能修改的任何文件。\n\nLinnya 会拦截常见高风险命令并等待您的审批，但无法识别所有脚本和外部工具行为。\n\n这包括但不限于：',
   'settings.commandPermission.confirmExpansion.standard.files.title': '文件和文件夹',
   'settings.commandPermission.confirmExpansion.standard.files.scope':
     '读取文件，以及在允许范围内创建或修改文件',
+  'settings.commandPermission.confirmExpansion.standard.files.scopeWithoutWriteBoundary':
+    '读取文件，以及创建或修改您的账户能修改的任何文件',
   'settings.commandPermission.confirmExpansion.standard.files.riskyOperations':
     '常见的上传、删除、剪切或移动操作会等待审批',
   'settings.commandPermission.confirmExpansion.standard.commands.title': '终端命令',
@@ -710,9 +714,13 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.commandPermission.confirmExpansion.standard.title': 'Enable standard permissions',
       'settings.commandPermission.confirmExpansion.standard.message':
         'Linnya will be able to run ordinary commands, access the internet, and create or edit files within allowed locations without asking for each action.\n\nLinnya will stop common high-risk commands for your approval, but it cannot identify every script or external tool behavior.\n\nThis includes, but is not limited to:',
+      'settings.commandPermission.confirmExpansion.standard.messageWithoutWriteBoundary':
+        'Linnya will be able to run ordinary commands, access the internet, and create or edit files without asking for each action. On this computer, standard permissions do not limit where commands can write: commands can change any file your account can change.\n\nLinnya will stop common high-risk commands for your approval, but it cannot identify every script or external tool behavior.\n\nThis includes, but is not limited to:',
       'settings.commandPermission.confirmExpansion.standard.files.title': 'Files and folders',
       'settings.commandPermission.confirmExpansion.standard.files.scope':
         'Read files and create or modify files within allowed locations',
+      'settings.commandPermission.confirmExpansion.standard.files.scopeWithoutWriteBoundary':
+        'Read files and create or modify any file your account can change',
       'settings.commandPermission.confirmExpansion.standard.files.riskyOperations':
         'Common upload, delete, cut, or move operations will require approval',
       'settings.commandPermission.confirmExpansion.standard.commands.title': 'Terminal commands',

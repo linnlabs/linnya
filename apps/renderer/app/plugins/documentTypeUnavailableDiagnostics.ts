@@ -69,12 +69,12 @@ export function logUnavailableDocumentTypeDiagnostics(
     node: options.node ?? null,
     availability: options.availability,
     pluginId,
+    // 后端插件诊断在记录时已写进后端日志，渲染端不保存，这里不重复带；排查时按时间对照后端日志。
     enabledPlugins: {
       hasLoaded: options.enabledPluginsStore.hasLoaded,
       enabledPluginIds: Array.from(options.enabledPluginsStore.enabledPluginIds ?? []),
       states: options.enabledPluginsStore.states,
       error: options.enabledPluginsStore.error,
-      diagnostics: options.enabledPluginsStore.diagnostics,
     },
     rendererRegistry: describeRendererPluginRegistryForDiagnostics(),
     rendererLoader: {

@@ -160,7 +160,22 @@ onMounted(async () => {
   }
   
   await trackInitialDocumentRegistration(initializeDocumentPlugins());
+  await logBackendPluginDiagnostics();
 });
+
+// 后端插件诊断只进排查日志：启动时在插件加载之后读一次，渲染端不保存，插件变更后也不再读。
+// 读失败只打日志，不能影响已经加载的插件。
+async function logBackendPluginDiagnostics() {
+  const pluginsApi = window.electronAPI?.plugins;
+  if (!pluginsApi) return;
+  try {
+    console.info('[App.vue] plugin-runtime-diagnostics-loaded', {
+      result: await pluginsApi.diagnostics(),
+    });
+  } catch (error) {
+    console.warn('[App.vue] plugin-runtime-diagnostics-read-failed', { error });
+  }
+}
 
 async function initializeDocumentPlugins() {
   // 中文说明：必须先读取后端插件启用态，再按这份启用态加载 renderer contribution。
@@ -173,7 +188,6 @@ async function initializeDocumentPlugins() {
     console.info('[App.vue] plugin-runtime-state-loaded', {
       enabledPluginIds: Array.from(enabledPluginsStore.enabledPluginIds),
       pluginStates: enabledPluginsStore.states,
-      diagnostics: enabledPluginsStore.diagnostics,
     });
     await loadRuntimeRendererPlugins();
     console.info('[App.vue] plugin-runtime-renderer-loaded', {

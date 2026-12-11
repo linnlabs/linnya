@@ -1,5 +1,6 @@
 import { confirm } from '@shared/composables/confirmDialog';
 import type { SettingsMessageResolver } from '../../../definitions/settingsMessages';
+import { standardPermissionLimitsWriteLocations } from '../functions/standardPermissionWriteBoundary';
 
 export function confirmPermissionLevelExpansion(
   settingsMessage: SettingsMessageResolver,
@@ -13,16 +14,21 @@ export function confirmPermissionLevelExpansion(
   const prefix = level === 'standard'
     ? 'settings.commandPermission.confirmExpansion.standard'
     : 'settings.commandPermission.confirmExpansion.fullAccess';
+  const limitsWriteLocations = standardPermissionLimitsWriteLocations(navigator.userAgent);
 
   return confirm({
     title: options.title ?? settingsMessage(`${prefix}.title`),
-    message: settingsMessage(`${prefix}.message`),
+    message: level === 'standard' && !limitsWriteLocations
+      ? settingsMessage('settings.commandPermission.confirmExpansion.standard.messageWithoutWriteBoundary')
+      : settingsMessage(`${prefix}.message`),
     sections: level === 'standard'
       ? [
         {
           title: settingsMessage('settings.commandPermission.confirmExpansion.standard.files.title'),
           items: [
-            settingsMessage('settings.commandPermission.confirmExpansion.standard.files.scope'),
+            settingsMessage(limitsWriteLocations
+              ? 'settings.commandPermission.confirmExpansion.standard.files.scope'
+              : 'settings.commandPermission.confirmExpansion.standard.files.scopeWithoutWriteBoundary'),
             settingsMessage('settings.commandPermission.confirmExpansion.standard.files.riskyOperations'),
           ],
         },

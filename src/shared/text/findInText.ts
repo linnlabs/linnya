@@ -21,11 +21,13 @@ function compactText(text: string): CompactText {
   for (const char of text) {
     const next = index + char.length;
     const normalized = char.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
-    for (const unit of normalized) {
-      compact += unit;
+    // compact.indexOf 返回 UTF-16 下标，偏移表必须逐个 UTF-16 单元记。按码点记的话，
+    // 表情、扩展区汉字这类代理对之后的命中会整体错位，续读和摘录都从错的位置开始。
+    for (let unit = 0; unit < normalized.length; unit += 1) {
       starts.push(index);
       ends.push(next);
     }
+    compact += normalized;
     index = next;
   }
   return { compact, starts, ends };

@@ -89,8 +89,10 @@ export const CommandRiskRuleCatalogSchema = z.object({
     'system_or_disk_impact',
     'persistent_automation',
   ];
+  // delete_rm / delete_find 是 POSIX Shell 的判断，两个平台都用：Windows 上只作用于
+  // bash/sh/zsh/wsl 内联脚本展开出的段（见 rules/windows.ts）。
   const macosOnlyMatchers = new Set<CommandRiskRuleMatcher>([
-    'delete_rm', 'delete_find', 'move_macos',
+    'move_macos',
   ]);
   const windowsOnlyMatchers = new Set<CommandRiskRuleMatcher>([
     'delete_powershell', 'delete_cmd', 'move_powershell', 'upload_powershell_web',

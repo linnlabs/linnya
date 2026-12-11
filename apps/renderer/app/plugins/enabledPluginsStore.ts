@@ -1,6 +1,5 @@
 import { isObjectLike } from '@linnya/foundation';
 import type {
-  PluginDiagnosticView,
   PluginId,
   PluginMeta,
   PluginRemoteInstallResult,
@@ -22,11 +21,6 @@ import {
 interface PluginIpcSuccess {
   success: true;
   data: PluginStateView[];
-}
-
-interface PluginDiagnosticsIpcSuccess {
-  success: true;
-  data: readonly PluginDiagnosticView[];
 }
 
 interface PluginStoreListIpcSuccess {
@@ -55,7 +49,6 @@ interface PluginIpcFailure {
 }
 
 type PluginListIpcResult = PluginIpcSuccess | PluginIpcFailure;
-type PluginDiagnosticsIpcResult = PluginDiagnosticsIpcSuccess | PluginIpcFailure;
 type PluginStoreListIpcResult = PluginStoreListIpcSuccess | PluginIpcFailure;
 type PluginStoreDetailIpcResult = PluginStoreDetailIpcSuccess | PluginIpcFailure;
 type PluginRemoteInstallIpcResult = PluginRemoteInstallIpcSuccess | PluginIpcFailure;
@@ -95,17 +88,6 @@ function isPluginStateView(value: unknown): value is PluginStateView {
     (record.runtimeUnavailable === undefined || record.runtimeUnavailable === true) &&
     (record.pendingRestartVersion === undefined || typeof record.pendingRestartVersion === 'string') &&
     (record.awaitingMigration === undefined || typeof record.awaitingMigration === 'boolean')
-  );
-}
-
-function isPluginDiagnosticView(value: unknown): value is PluginDiagnosticView {
-  if (!isObjectLike(value)) return false;
-  return (
-    (value.level === 'error' || value.level === 'warn' || value.level === 'info') &&
-    (typeof value.pluginId === 'string' || value.pluginId === null) &&
-    (typeof value.capability === 'string' || value.capability === null) &&
-    typeof value.message === 'string' &&
-    typeof value.at === 'number'
   );
 }
 
@@ -348,27 +330,6 @@ function parsePluginRemoteUpdateCheckResult(result: unknown): PluginRemoteUpdate
   return { success: true, data: record.data };
 }
 
-function parsePluginDiagnosticsResult(result: unknown): PluginDiagnosticsIpcResult {
-  if (!isObjectLike(result)) {
-    return { success: false, error: createPluginRuntimeError('pluginDiagnosticsResponseInvalid') };
-  }
-
-  if (result.success !== true) {
-    return {
-      success: false,
-      error: result.error === undefined
-        ? createPluginRuntimeError('pluginDiagnosticsReadFailed')
-        : normalizePluginRuntimeUserError(result.error),
-    };
-  }
-
-  if (!Array.isArray(result.data) || !result.data.every(isPluginDiagnosticView)) {
-    return { success: false, error: createPluginRuntimeError('pluginDiagnosticsSchemaInvalid') };
-  }
-
-  return { success: true, data: result.data };
-}
-
 function parsePluginMutationResult(result: unknown): PluginMutationResult {
   if (!isObjectLike(result)) {
     return { success: false, error: createPluginRuntimeError('pluginMutationResponseInvalid') };
@@ -408,8 +369,6 @@ export const useEnabledPluginsStore = defineStore('enabledPlugins', () => {
   const storePresentationByPluginId = ref(new Map<PluginId, PluginStoreListItem>());
   const storeDetailsByPluginId = ref<Record<PluginId, PluginStoreDetail>>({});
   const storeDetailError = ref<PluginRuntimeUserError | null>(null);
-  const diagnostics = ref<PluginDiagnosticView[]>([]);
-  const diagnosticsError = ref<PluginRuntimeUserError | null>(null);
 
   const stateByPluginId = computed(
     () => new Map(states.value.map(state => [state.meta.id, state]))
@@ -463,27 +422,6 @@ export const useEnabledPluginsStore = defineStore('enabledPlugins', () => {
       throw caught;
     } finally {
       isLoading.value = false;
-    }
-  }
-
-  async function refreshDiagnostics(): Promise<void> {
-    const pluginsApi = window.electronAPI?.plugins;
-    if (!pluginsApi) {
-      diagnostics.value = [];
-      diagnosticsError.value = null;
-      return;
-    }
-
-    try {
-      const result = parsePluginDiagnosticsResult(await pluginsApi.diagnostics());
-      if (!result.success) {
-        throwPluginRuntimeError(result.error);
-      }
-      diagnostics.value = [...result.data];
-      diagnosticsError.value = null;
-    } catch (caught) {
-      diagnosticsError.value = readPluginStoreError(caught);
-      throw caught;
     }
   }
 
@@ -646,10 +584,11 @@ export const useEnabledPluginsStore = defineStore('enabledPlugins', () => {
     await runMutation(() => pluginsApi.setEnabled(pluginId, enabled));
   }
 
+  // 启动只读启用态：它是 renderer 插件同步唯一需要的输入。后端插件诊断不进 store，
+  // 由 App 在插件加载之后读一次写进日志。
   async function initialize(): Promise<void> {
     seedFromRegisteredRendererPlugins();
     await refresh();
-    await refreshDiagnostics();
   }
 
   function subscribeToBackendChanges(
@@ -662,13 +601,24 @@ export const useEnabledPluginsStore = defineStore('enabledPlugins', () => {
       void (async () => {
         try {
           await refresh();
-          if (hasLoadedStoreItems.value) {
-            await refreshStoreItems();
-          }
-          await refreshDiagnostics();
+        } catch (caught) {
+          // 启用态读不到，renderer 同步和商店展示都没有新状态可依据，本轮到此为止。
+          console.warn('[enabledPluginsStore] 插件变更后启用态刷新失败:', caught);
+          return;
+        }
+        // 启用态读到后，renderer 同步与商店条目各刷各的、各记各的失败：商店条目读失败
+        // 不能让已启用插件不加载，插件同步失败也不能让商店停在旧状态。
+        // renderer 同步排在前面，缩短“插件已启用、入口还没排队同步”的空档。
+        try {
           await options.afterRefresh?.();
         } catch (caught) {
-          console.warn('[enabledPluginsStore] 插件变更刷新失败:', caught);
+          console.warn('[enabledPluginsStore] 插件变更后 renderer 同步失败:', caught);
+        }
+        if (!hasLoadedStoreItems.value) return;
+        try {
+          await refreshStoreItems();
+        } catch (caught) {
+          console.warn('[enabledPluginsStore] 插件变更后商店条目刷新失败:', caught);
         }
       })();
     });
@@ -701,8 +651,6 @@ export const useEnabledPluginsStore = defineStore('enabledPlugins', () => {
     storeItemsError,
     storeDetailsByPluginId,
     storeDetailError,
-    diagnostics,
-    diagnosticsError,
     enabledPluginIds,
     seedFromRegisteredRendererPlugins,
     isPluginEnabled,
@@ -710,7 +658,6 @@ export const useEnabledPluginsStore = defineStore('enabledPlugins', () => {
     refresh,
     refreshStoreItems,
     loadStoreDetail,
-    refreshDiagnostics,
     initialize,
     checkPluginRemoteUpdate,
     installPluginFromRemote,
