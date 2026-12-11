@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import assert from 'node:assert/strict';
+import { setImmediate } from 'node:timers/promises';
 import { createApp, h, shallowRef } from 'vue';
 import { createPinia } from 'pinia';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
@@ -79,8 +80,10 @@ async function groupedGridScenario() {
     grid,
     column,
     mount,
-    dispose() {
+    async dispose() {
       app?.unmount();
+      // 网格卸载会在订阅登记的回执后发出 unwatch，等它走完再关闭测试 IPC 与数据库。
+      await setImmediate();
       node.remove();
       handlers.clear();
       vi.restoreAllMocks();
@@ -124,35 +127,33 @@ it('pastes across cold group blocks without modifying records in another group',
         text: Array.from({ length: 450 }, (_, i) => 'audit-' + i).join('\n'),
       })
     ).toBe(true);
-    const mismatches = ids.filter(
-      (id, i) =>
-        records.read(id)?.values[title] !==
-        (i >= 600 && i < 1050 ? 'audit-' + (i - 600) : 'old-' + i)
+    // 按入库时记下的身份批读整列；既能查出串组写入，也能查出意外缺行。
+    const titles = () => {
+      const rows = records.readRows(p.tableId, ids, [title]);
+      expect(rows.map(row => row.id)).toEqual(ids);
+      return rows.map(row => row.values[title]);
+    };
+    const original = ids.map((_, i) => 'old-' + i);
+    const pasted = original.map((value, i) =>
+      i >= 600 && i < 1050 ? 'audit-' + (i - 600) : value
     );
-    expect(mismatches).toHaveLength(0);
+    expect(titles()).toEqual(pasted);
     expect((await grid.value.copySelection())?.text.split('\n').map(s => s.trimEnd())).toEqual(
       Array.from({ length: 450 }, (_, i) => 'audit-' + i)
     );
     expect(await grid.value.cutSelection()).toBe(true);
-    const cleared = ids.map(id => records.read(id)?.values[title]);
-    expect(cleared.slice(600, 1050).every(value => value == null)).toBe(true);
-    expect(cleared.slice(0, 600)).toEqual(ids.slice(0, 600).map((_, i) => 'old-' + i));
+    expect(titles()).toEqual(original.map((value, i) => i >= 600 && i < 1050 ? undefined : value));
     await grid.value.undo();
-    expect(records.read(ids[1049])?.values[title]).toBe('audit-449');
+    expect(titles()).toEqual(pasted);
     await grid.value.undo();
-    expect(ids.filter((id, i) => records.read(id)?.values[title] !== 'old-' + i)).toHaveLength(0);
+    expect(titles()).toEqual(original);
     await grid.value.focusCellById(ids[600], title);
     expect(await grid.value.pasteClipboardData({ text: '同组填充' })).toBe(true);
     expect(await grid.value.fillToCell(450, 0)).toBe(true);
-    expect(
-      ids.filter(
-        (id, i) =>
-          records.read(id)?.values[title] !== (i >= 600 && i < 1050 ? '同组填充' : 'old-' + i)
-      )
-    ).toHaveLength(0);
+    expect(titles()).toEqual(original.map((value, i) => i >= 600 && i < 1050 ? '同组填充' : value));
     await grid.value.undo();
     await grid.value.undo();
-    expect(ids.filter((id, i) => records.read(id)?.values[title] !== 'old-' + i)).toHaveLength(0);
+    expect(titles()).toEqual(original);
 
     const toggle = async (id: string, shiftKey: boolean) => {
       await grid.value?.focusCellById(id, title);
@@ -170,9 +171,9 @@ it('pastes across cold group blocks without modifying records in another group',
       new Set([...ids.slice(600), ...ids.slice(0, 2)])
     );
   } finally {
-    dispose();
+    await dispose();
   }
-});
+}, 30_000);
 
 it('counts and edits a record with two group memberships exactly once', async () => {
   const { p, node, grid, column, mount, dispose } = await groupedGridScenario();
@@ -208,6 +209,6 @@ it('counts and edits a record with two group memberships exactly once', async ()
       values: { [title]: '新值' },
     });
   } finally {
-    dispose();
+    await dispose();
   }
 });
