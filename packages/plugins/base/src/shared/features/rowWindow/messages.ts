@@ -1,5 +1,5 @@
 import { SemanticRecordCellSourceSchema } from '@app/schemas/semantic-field-values';
-import { SemanticTargetSchema } from '@app/schemas/semantic-field-values';
+import { SEMANTIC_OPTION_COLORS, SemanticTargetSchema } from '@app/schemas/semantic-field-values';
 import { claimEndOptions, taskRow } from '../tasks/messages';
 import { filterSchema } from './conditions';
 import { JsonValueSchema } from '@app/schemas';
@@ -91,6 +91,10 @@ export const backlinksResult = z.array(
         rowId: id,
         tableName: z.string(),
         rowTitle: z.string(),
+        side: z
+          .object({ text: z.string(), color: z.enum(SEMANTIC_OPTION_COLORS).nullable() })
+          .optional(),
+        staleSince: index.nullable().optional(),
       })
       .optional(),
   })

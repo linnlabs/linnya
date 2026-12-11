@@ -9,6 +9,7 @@ import type {
 import type { BaseColumnOperations } from './columnOperations';
 export type * from './columnOperations';
 import type { JsonValue } from '@app/schemas';
+import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
 import type { BaseCommandReceipt, BaseSort, BaseView } from './view';
 
 export interface BaseRowQuery {
@@ -216,6 +217,13 @@ export interface BaseRowBacklink {
     readonly rowId: string;
     readonly tableName: string;
     readonly rowTitle: string;
+    /** 行尾摘要：任务表是状态，其他表是标题后第一列；选项带颜色。空值时省略。 */
+    readonly side?: { readonly text: string; readonly color: SemanticSelectOption['color'] };
+    /**
+     * 这张卡最后一次改值的时刻，且来源行在那之后没再改过值；否则为 null。
+     * 只在按记录反查时比较；旧数据源可省略。
+     */
+    readonly staleSince?: number | null;
   };
 }
 

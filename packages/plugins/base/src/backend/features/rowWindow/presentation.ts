@@ -1,7 +1,3 @@
-import { readWorkspaceDocumentIdentity } from '@plugin/backend/workspaceDocumentProjection';
-import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
-import { recordTitle, titleField } from './relationTitles';
-import type { BaseLayout } from '../baseDocument/layout';
 import { JsonValueSchema } from '@app/schemas';
 import { isStructuredStorage } from '@app/schemas/semantic-field-values';
 import type {
@@ -87,44 +83,4 @@ export function projectRow(
     columns.map(({ columnId }) => [columnId, sourcesByRow.get(row.id)?.get(columnId) ?? null])
   );
   return { ...projectRowValues(row, columns, access, title), inTrash: row.inTrash, sources };
-}
-
-/** 行 ID 由外部传入，先核对归属。反查本身交给宿主裁剪当前项目可见的来源。 */
-export function readBaseBacklinks(
-  db: PluginSqliteDatabasePort,
-  projectId: string,
-  records: Pick<SemanticRecordPort, 'read' | 'readBacklinks'>,
-  layoutFor: (id: string) => BaseLayout,
-  table: string,
-  rowId?: string
-) {
-  if (rowId !== undefined && records.read(rowId)?.containerId !== table)
-    throw new Error('这条记录不在这张表中。');
-  const links = records.readBacklinks(
-    rowId === undefined ? { kind: 'document', id: table } : { kind: 'record', id: rowId }
-  );
-  const tables = new Map<string, { name: string; columns: BaseLayout['columns'] }>();
-  return links.map(link => {
-    const row = records.read(link.id);
-    if (!row || row.inTrash) return link;
-    let source = tables.get(row.containerId);
-    if (!source) {
-      const node = readWorkspaceDocumentIdentity(db, row.containerId);
-      if (node?.projectId !== projectId || node.deletedAt !== null || node.nodeType !== 'base')
-        return link;
-      source = { name: node.name, columns: layoutFor(row.containerId).columns };
-      tables.set(row.containerId, source);
-    }
-    return {
-      ...link,
-      fieldLabel: source.columns.find(c => c.columnId === link.fieldId)?.label ?? '来源字段',
-      source: {
-        projectId,
-        containerId: row.containerId,
-        rowId: row.id,
-        tableName: source.name,
-        rowTitle: recordTitle(row, titleField(source.columns)) ?? '未命名记录',
-      },
-    };
-  });
 }

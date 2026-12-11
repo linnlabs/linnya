@@ -8,7 +8,8 @@ import { gridTaskProjection } from '../tasks/gridProjection';
 import { relationTitles } from './relationTitles';
 import { canGroup } from '../recordQuery/viewConditions';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
-import { projectRow, readBaseBacklinks } from './presentation';
+import { projectRow } from './presentation';
+import { readBaseBacklinks } from './backlinks';
 import { readRowHistory } from './history';
 import { z } from 'zod';
 import type {
@@ -205,7 +206,7 @@ export function createRecordWindowSource(
     },
     async readBacklinks(containerId, rowId) {
       layoutFor(containerId);
-      return readBaseBacklinks(db, projectId, records, layoutFor, containerId, rowId);
+      return readBaseBacklinks(db, projectId, access, layoutFor, containerId, rowId);
     },
     async readHistory(containerId, rowId) {
       return readRowHistory(db, projectId, access, layoutFor(containerId), containerId, rowId);

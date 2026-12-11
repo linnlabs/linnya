@@ -201,6 +201,7 @@ it('projects project-scoped references, assets, actors and computed recurrence f
         rowId: from,
         tableName: '报价.base',
         rowTitle: '未命名记录',
+        staleSince: null,
       },
     };
     expect(await run(['read', 'backlinks', dest, to])).toEqual({

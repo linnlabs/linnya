@@ -156,6 +156,7 @@ describe('useRecordDetail', () => {
         title: '引用方任务',
         inSameTable: true,
         navigable: true,
+        staleSince: null,
       },
       {
         rowId: 'ext_doc_row_9',
@@ -164,6 +165,7 @@ describe('useRecordDetail', () => {
         title: 'ext_doc_row_9',
         inSameTable: false,
         navigable: false,
+        staleSince: null,
       },
     ]);
 
