@@ -77,7 +77,8 @@ export const displayColumns = {
     csv: (value, column) => formatAutonumber(value, column.settings),
   }),
   phone: defineColumnType('phone', {
-    schema: z.string().max(200),
+    schema: z.string(),
+    writeAccepts: value => value.length <= 200,
     expected: '不超过 200 字的电话号码',
     input: raw => (typeof raw === 'string' ? normalizePhone(raw) : raw),
 
@@ -86,17 +87,18 @@ export const displayColumns = {
     sort: foldText,
   }),
   email: defineColumnType('email', {
-    schema: z.string().max(320),
+    schema: z.string(),
     expected: '有 @ 和带点域名的邮箱，例如「name@example.com」',
     input: raw => (typeof raw === 'string' ? raw.trim() : raw),
-    writeAccepts: isEmailText,
+    writeAccepts: value => value.length <= 320 && isEmailText(value),
 
     empty: emptyText,
     text: String,
     sort: foldText,
   }),
   color: defineColumnType('color', {
-    schema: z.string().max(2_000),
+    schema: z.string(),
+    writeAccepts: value => value.length <= 2_000,
     expected: '色值，例如「#1F6FEB」「#abc」「rgb(31,111,235)」，几种颜色用逗号分开；不收带透明度的写法',
     // 认数组或逗号分开的文字，统一存成「#1F6FEB, #F2C94C」；任何一项认不出就整格不收。
     input: raw => {

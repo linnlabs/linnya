@@ -63,12 +63,16 @@ export function defineColumnType<Id extends BaseColumnTypeId, T extends StoredCe
     return { ok: false, message: expected(column) };
   }
   /** 读取存储值。存储层已经保证类型，这里不重复新写入才有的约束。 */
-  function read(input: JsonValue, column: BaseColumnContext): T | null {
+  function readStored(input: JsonValue, column: BaseColumnContext): T | null | undefined {
     if (input === null) return null;
     const parsed = rule.schema.safeParse(input);
-    if (!parsed.success || (rule.accepts && !rule.accepts(parsed.data, column)))
-      throw new Error(expected(column));
+    if (!parsed.success || (rule.accepts && !rule.accepts(parsed.data, column))) return undefined;
     return rule.empty?.(parsed.data) ? null : parsed.data;
+  }
+  function read(input: JsonValue, column: BaseColumnContext): T | null {
+    const value = readStored(input, column);
+    if (value === undefined) throw new Error(expected(column));
+    return value;
   }
   const definition: BaseColumnTypeDefinition<Id> = {
     id,
@@ -91,8 +95,9 @@ export function defineColumnType<Id extends BaseColumnTypeId, T extends StoredCe
     ...definition,
     parse,
     /** 给人看的一行文字，空格子返回空串；见 ColumnRule.label。 */
-    labelText(input: JsonValue, column: BaseColumnContext): string {
-      const value = read(input, column);
+    storedLabel(input: JsonValue, column: BaseColumnContext): string | undefined {
+      const value = readStored(input, column);
+      if (value === undefined) return undefined;
       if (value === null) return '';
       return (rule.label ?? rule.text)(value, column);
     },

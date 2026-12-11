@@ -333,3 +333,55 @@ it('shows old display-column values in row history the way cells show them and r
     await p.close();
   }
 }, 60000);
+
+it.each([
+  { type: 'phone', text: '7'.repeat(201) },
+  { type: 'email', text: 'a'.repeat(309) + '@example.org' },
+  { type: 'color', text: Array(223).fill('#123456').join(', ') },
+])('keeps long text readable after a display-only retype to $type and rejects new oversized writes', async ({ type, text }) => {
+  const p = await displayFixture();
+  try {
+    const { command, tableId, locator, revision } = p;
+    await p.addColumn({ name: '标题', type: 'text' });
+    const field = await p.addColumn({ name: '资料', type: 'text' });
+    const previousText = text + ' ';
+    const { id, revision: rowVersion } = await p.addRow({ [field]: previousText });
+    await command(['write', 'set', tableId, id, String(rowVersion), field, JSON.stringify(text)]);
+    const preview = await command(['read', 'column-preview', tableId, field, type]);
+    expect(preview).toMatchObject({ cleared: 0 });
+    const { changeId } = z.object({ changeId: z.string() }).parse(
+      await command(['structure', 'column-confirm', tableId, field, revision(), type, '--file', locator], preview)
+    );
+    const current = await p.readRow(id);
+    expect(current.cells[field]).toBe(text);
+    const runtime = createBaseRows()(p.db, p.projectId);
+    const history = await runtime.source.readHistory(tableId, id);
+    expect(history.entries.flatMap(entry => entry.changes ?? [])).toContainEqual(
+      expect.objectContaining({ columnId: field, beforeText: previousText, afterText: text, restorable: false })
+    );
+    const csv = await exportCsv(p.db, runtime, tableId);
+    expect(csv.text).toContain(text);
+    expect(await command(['write', 'set', tableId, id, String(current.version), field, JSON.stringify(text)], undefined, 1))
+      .toMatchObject({ code: 'invalid_cell' });
+    await command(['structure', 'column-undo', tableId, revision(), changeId]);
+    expect((await p.readRow(id)).cells[field]).toBe(text);
+  } finally {
+    await p.close();
+  }
+});
+
+it('shows a system-generated number as the source summary of a backlink', async () => {
+  const p = await displayFixture();
+  try {
+    const name = await p.addColumn({ name: '标题', type: 'text' });
+    await p.addColumn({ name: '编号', type: 'autonumber', settings: { prefix: 'T-', digits: 3 } });
+    const related = await p.addColumn({ name: '关联', type: 'relation', targetTableId: p.tableId });
+    const target = await p.addRow({ [name]: '目标' });
+    await p.addRow({ [name]: '来源', [related]: { kind: 'relation', targets: [{ kind: 'record', id: target.id }] } });
+    expect(await p.command(['read', 'backlinks', p.tableId, target.id])).toMatchObject([
+      { source: { rowTitle: '来源', side: { text: 'T-002', color: null } } },
+    ]);
+  } finally {
+    await p.close();
+  }
+});

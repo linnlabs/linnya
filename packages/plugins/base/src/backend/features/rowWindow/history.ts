@@ -60,15 +60,16 @@ function changesOf(
     const col = columns.get(change.fieldId);
     if (!col) return [];
     const before = cells.text(change.before, col);
+    const beforeValue = JsonValueSchema.parse(change.before);
     return [
       {
         columnId: col.columnId,
         label: col.label ?? null,
         beforeText: before.text,
         afterText: cells.text(change.after, col).text,
-        before: JsonValueSchema.parse(change.before),
+        before: beforeValue,
         // 旧值已不合当前列定义时不能原样写回。
-        restorable: before.fits,
+        restorable: before.fits && cells.canRestore(beforeValue, col),
       },
     ];
   });

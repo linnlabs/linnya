@@ -1,7 +1,7 @@
 import { listProjectAgents, type ProjectAgentEntry } from '@plugin/backend/projectReadRuntime';
 import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
 import type { SemanticRecordValue } from '@plugin/backend/semanticRecords';
-import { JsonValueSchema } from '@app/schemas';
+import { JsonValueSchema, type JsonValue } from '@app/schemas';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import { columnContext } from '../baseDocument/columns';
 import type { BaseColumn } from '../baseDocument/layout';
@@ -26,7 +26,8 @@ export function createCellText(
     const json = JsonValueSchema.parse(value);
     const rule = baseColumnTypes[col.type];
     const ctx = columnContext(access, col);
-    if (!rule.validate(json, ctx).ok) return { text: '（已不适用的旧值）', fits: false };
+    const label = rule.storedLabel(json, ctx);
+    if (label === undefined) return { text: '（已不适用的旧值）', fits: false };
     if (col.type === 'number' && typeof value === 'number' && col.settings)
       return { text: formatNumberCell(value, col.settings), fits: true };
     if (typeof value === 'object' && 'kind' in value) {
@@ -42,9 +43,13 @@ export function createCellText(
         if (name) return { text: name, fits: true };
       }
     }
-    return { text: rule.labelText(json, ctx), fits: true };
+    return { text: label, fits: true };
   }
-  return { text, agentName };
+  // 历史里的值可以显示，但恢复会新写一笔，仍须满足当前列的写入规则。
+  function canRestore(value: JsonValue, col: BaseColumn) {
+    return baseColumnTypes[col.type].validate(value, columnContext(access, col)).ok;
+  }
+  return { text, agentName, canRestore };
 }
 
 /** Agent 名按项目目录取当前显示名，同一次读取只查一次。 */
