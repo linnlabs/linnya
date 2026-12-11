@@ -1,16 +1,17 @@
 <script setup lang="ts">
+import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
 import {
   BaseButton,
   CustomTextInput,
   DropdownPanel,
   MonthCalendar,
   TimePicker,
-  containsWithControlledPopups,
+
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
 } from '@linnya/renderer-ui';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, type CSSProperties } from 'vue';
+import { computed, nextTick, onMounted, ref, type CSSProperties } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -146,24 +147,18 @@ function onInputKeydown(event: KeyboardEvent): void {
   }
 }
 
-function onDocumentMouseDown(event: MouseEvent): void {
-  const target = event.target instanceof Node ? event.target : null;
-  if (!target) return;
-  if (props.anchorEl.contains(target)) return;
-  if (floatingEl.value && containsWithControlledPopups(floatingEl.value, target)) return;
-  emit('close');
-}
+useBasePopoverPress({
+    boundaries: () => [props.anchorEl, floatingEl.value],
+    onOutside: () => emit('close'),
+});
+
 
 onMounted(() => {
-  document.addEventListener('mousedown', onDocumentMouseDown, true);
   void nextTick(() => {
     inputRef.value?.focus();
   });
 });
 
-onBeforeUnmount(() => {
-  document.removeEventListener('mousedown', onDocumentMouseDown, true);
-});
 
 useEscapeLayer({
   active: computed(() => true),

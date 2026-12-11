@@ -22,7 +22,7 @@ export type UndoData =
   | { readonly kind: 'delete_property'; readonly propertyId: string }
   | {
     readonly kind: 'change_property_type'; readonly propertyId: string;
-    readonly from: { readonly valueType: SemanticValueType; readonly options: readonly SemanticSelectOption[] };
+    readonly from: { readonly valueType: SemanticValueType; readonly options: readonly SemanticSelectOption[]; readonly targetTagId?: string };
     readonly to: { readonly valueType: SemanticValueType; readonly options: readonly SemanticSelectOption[] };
     readonly values: readonly ObjectValueChange[];
     /** 迁移前的改动没有这一项。 */

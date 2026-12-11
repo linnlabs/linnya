@@ -1,5 +1,5 @@
+import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import type {
-  BaseRowQuery,
   BaseRowWindowSource,
   BaseSort,
   BaseView,
@@ -95,13 +95,7 @@ export function useGridRowSelection(options: UseGridRowSelectionOptions) {
     return isRowChecked(state.value, rowId);
   }
 
-  function buildBaseQuery(): BaseRowQuery {
-    return {
-      containerId: options.containerId.value,
-      ...(options.filter.value ? { filter: options.filter.value } : {}),
-      sorts: options.sorts.value,
-    };
-  }
+  const rowQuery = computed(() => buildViewRowQuery({ containerId: options.containerId.value, filter: options.filter.value, sorts: options.sorts.value }));
 
   async function resolveRowIdsForFlatRange(
     startFlat: number,
@@ -139,7 +133,7 @@ export function useGridRowSelection(options: UseGridRowSelectionOptions) {
           fetchEnd += 1;
         }
         const page = await options.source.value.readWindow({
-          ...buildBaseQuery(),
+          ...rowQuery.value,
           columnIds: [idColumn],
           window: { kind: 'range', start: cursor, limit: fetchEnd - cursor + 1 },
         });
@@ -193,7 +187,7 @@ export function useGridRowSelection(options: UseGridRowSelectionOptions) {
         const hitEnd = Math.min(endInGroup, bEnd);
         if (hitStart <= hitEnd) {
           const page = await options.source.value.readWindow({
-            ...buildBaseQuery(),
+            ...rowQuery.value,
             columnIds: [idColumn],
             group: { columnId: groupColId, key: bucket.key },
             window: { kind: 'range', start: hitStart - bStart, limit: hitEnd - hitStart + 1 },
@@ -260,7 +254,7 @@ export function useGridRowSelection(options: UseGridRowSelectionOptions) {
     }
 
     const colIds = params.columnIds.length > 0 ? params.columnIds : options.allColumnIds.value;
-    const baseQuery = buildBaseQuery();
+    const baseQuery = rowQuery.value;
 
     if (state.value.mode === 'explicit') {
       const targetIds = state.value.selectedIds;

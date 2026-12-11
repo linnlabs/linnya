@@ -1,4 +1,3 @@
-import { clamp } from '@linnya/foundation';
 import type { BaseRowWindow, BaseRowWindowSource } from '@plugin/base/shared';
 import {
   computed,
@@ -18,6 +17,7 @@ import {
   computeArithmeticRowWindow,
   computeRowScrollGeometry,
   logicalToPhysicalScrollTop,
+  scrollRowViewport,
   normalizeWheelDeltaY,
   reconcileNativeScrollTop,
   type RowWindowCacheStats,
@@ -210,22 +210,11 @@ export function useManagementTaskWindow(
     });
   }
 
-  function applyLogicalScrollTop(nextLogical: number): void {
-    const el = options.viewportRef.value;
-    const currentGeometry = geometry.value;
-    const clampedLogical = clamp(nextLogical, 0, currentGeometry.logicalMaxScrollTop);
-    logicalScrollTop.value = clampedLogical;
-
-    const targetPhysical = logicalToPhysicalScrollTop(currentGeometry, clampedLogical);
-    if (el) {
-      el.scrollTop = targetPhysical;
-      const actualPhysical = el.scrollTop;
-      lastSyncedPhysicalScrollTop = actualPhysical;
-      physicalScrollTop.value = actualPhysical;
-    } else {
-      lastSyncedPhysicalScrollTop = targetPhysical;
-      physicalScrollTop.value = targetPhysical;
-    }
+  function applyLogicalScrollTop(next: number): void {
+    const { logical, physical } = scrollRowViewport(geometry.value, options.viewportRef.value, next);
+    logicalScrollTop.value = logical;
+    lastSyncedPhysicalScrollTop = physical;
+    physicalScrollTop.value = physical;
   }
 
   function resetScrollToTop(): void {

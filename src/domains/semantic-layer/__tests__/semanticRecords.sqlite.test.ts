@@ -7,16 +7,19 @@ import { generateKeyBetween } from 'fractional-indexing';
 import { afterEach, expect, it } from 'vitest';
 import type { SemanticRecordQuery, SemanticRecordWindowResult } from '@linnya/plugin-host-contract/backend/semanticRecords';
 import { createRecordPositionMaintenance, createSqliteRecordCollection, createSqliteSemanticLayer, type SemanticDocumentPort } from '..';
+import { createSqliteRecordPort } from '../infrastructure/sqlite/records/createSqliteRecordPort';
 import { SEMANTIC_LAYER_SCHEMAS } from '../infrastructure/sqlite/semanticLayer.schema';
 
 const databases: Database.Database[] = [];
 afterEach(() => databases.splice(0).forEach(db => db.close()));
-function arrange() {
-  const db = new Database(':memory:');
+function arrange(trace?: (sql: string) => void) {
+  const db = new Database(':memory:', { verbose: trace });
   databases.push(db);
   db.pragma('foreign_keys = ON');
   db.exec(`CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY, projectId TEXT, nodeType TEXT, deletedAt INTEGER);
     CREATE TABLE conversations(conversation_id TEXT PRIMARY KEY);
+    CREATE TABLE projects(id TEXT PRIMARY KEY);
+    INSERT INTO projects VALUES ('p');
     INSERT INTO workspace_nodes VALUES ('book','p','collection',NULL), ('other','p','collection',NULL), ('note','p','note',NULL)`);
   for (const ddl of [...SEMANTIC_LAYER_SCHEMAS,...ACTION_LEDGER_SCHEMAS]) db.exec(ddl);
   const read = db.prepare<[string], NonNullable<ReturnType<SemanticDocumentPort['read']>>>('SELECT projectId,nodeType,deletedAt FROM workspace_nodes WHERE id=?');
@@ -179,4 +182,52 @@ it('一千条来源共享一个目标，只改其中一条时目标版本保持�
   expect(layer.readBacklinks('p',ref)).toHaveLength(999);
   expect(collection.count(selection).total).toBe(999);
   expect(layer.readObject('p',ref).revision).toBe(target.revision);
+});
+
+it('按 300 字段工作区实测，500 行批写共用定义快照且 200 行窗口一次读取来源', () => {
+  const statements: string[] = [];
+  const { db, layer, access, tag, number, query } = arrange(sql => statements.push(sql));
+  for (let table = 0; table < 20; table++) {
+    const fields = Array.from({ length: 15 }, (_, column) => ({
+      propertyId: layer.defineProperty({ name: `工作区字段 ${table}-${column}`, valueType: 'text', allowSimilar: true }).id,
+    }));
+    layer.defineTag({ name: `工作区标签 ${table}`, fields, allowSimilar: true });
+  }
+  const records = createSqliteRecordPort(db, 'p', layer, { ...access, tagIds: () => [tag] });
+  statements.length = 0;
+  const started = performance.now();
+  const receipt = records.writeBatch(Array.from({ length: 500 }, (_, i) => ({
+    kind: 'create', containerId: query.containerId, positionKey: String(i).padStart(4, '0'),
+    expectedRevision: 0, cells: { [number]: { value: i } },
+  })));
+  assert(receipt.kind === 'written');
+  const writeElapsed = performance.now() - started;
+  const catalogReads = statements.filter(sql => /FROM semantic_properties\s+WHERE deleted_at IS NULL/i.test(sql)).length;
+  expect(catalogReads).toBe(1);
+  statements.length = 0;
+  const ids = receipt.receipts.slice(300).map(row => row.id);
+  expect(records.locateRow(query, ids[199], true)).toMatchObject({ kind: 'located', index: 499 });
+  const sources = records.readCellSources(query.containerId, ids, [number]);
+  expect(sources.size).toBe(200);
+  expect(statements.filter(sql => sql.includes('SELECT s.record_id,s.field_id,s.source_json'))).toHaveLength(1);
+  console.info(`500 行批写耗时 ${writeElapsed.toFixed(1)} ms，完整字段目录扫描 ${catalogReads} 次`);
+});
+
+it('改为文本后清除实际目标绑定，显式撤回才恢复；目标容器清除后释放专属标签', () => {
+  const { db, layer } = arrange();
+  const destination = layer.defineTag({ name: '受控目标' });
+  db.prepare('INSERT INTO semantic_record_container_tags VALUES (?,?)').run('other', destination.id);
+  const relation = layer.defineProperty({ name: '受控关系', valueType: 'object_refs', targetTagId: destination.id });
+  layer.defineTag({ name: '来源表格标签', fields: [{ propertyId: relation.id }] });
+  const convert = () => db.transaction(() => layer.changePropertyType(relation.id, 'text'))();
+  const first = convert();
+  expect(db.prepare('SELECT target_tag_id FROM semantic_field_metadata WHERE field_id=?').get(relation.id))
+    .toEqual({ target_tag_id: null });
+  layer.undoChange(first.id);
+  expect(db.prepare('SELECT target_tag_id FROM semantic_field_metadata WHERE field_id=?').get(relation.id))
+    .toEqual({ target_tag_id: destination.id });
+  convert();
+  db.prepare('DELETE FROM workspace_nodes WHERE id=?').run('other');
+  expect(db.prepare('SELECT deleted_at FROM semantic_tags WHERE id=?').get(destination.id))
+    .toEqual({ deleted_at: expect.any(Number) });
 });

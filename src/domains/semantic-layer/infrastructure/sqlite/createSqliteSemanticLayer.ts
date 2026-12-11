@@ -160,11 +160,31 @@ export function createSqliteSemanticLayer(
     ORDER BY object_tag.created_at, object_tag.tag_id
   `);
 
+  // 批写不会改定义。快照只在本次同步事务中有效，回滚或下一次写入从库重读。
+  let definitions: {
+    properties?: SemanticPropertyDefinition[];
+    tags?: SemanticTagDefinition[];
+    propertyById?: Map<string, SemanticPropertyDefinition>;
+    tagById?: Map<string, SemanticTagDefinition>;
+  } | undefined;
+  function withRecordDefinitions<T>(run: () => T): T {
+    if (definitions) return run();
+    definitions = {};
+    try {
+      return run();
+    } finally {
+      definitions = undefined;
+    }
+  }
   function properties(): SemanticPropertyDefinition[] {
-    return listPropertyRows.all().map(toProperty).map(fieldMetadata(db));
+    if (definitions?.properties) return definitions.properties;
+    const result = listPropertyRows.all().map(toProperty).map(fieldMetadata(db));
+    if (definitions) definitions.properties = result;
+    return result;
   }
 
   function tags(): SemanticTagDefinition[] {
+    if (definitions?.tags) return definitions.tags;
     const fieldsByTag = new Map<string, SemanticTagField[]>();
     for (const row of listTagFieldRows.all()) {
       const fields = fieldsByTag.get(row.tag_id) ?? [];
@@ -173,13 +193,29 @@ export function createSqliteSemanticLayer(
         : { propertyId: row.property_id, defaultValue: JSON.parse(row.default_json) as SemanticValue });
       fieldsByTag.set(row.tag_id, fields);
     }
-    return listTagRows.all().map(row => {
+    const result = listTagRows.all().map(row => {
       const createdBy = toCreator(row);
       return {
         id: row.id, name: row.name, createdAt: row.created_at, fields: fieldsByTag.get(row.id) ?? [],
         ...(createdBy ? { createdBy } : {}),
       };
     });
+    if (definitions) definitions.tags = result;
+    return result;
+  }
+
+  function propertyById() {
+    if (definitions?.propertyById) return definitions.propertyById;
+    const result = new Map(properties().map(property => [property.id, property]));
+    if (definitions) definitions.propertyById = result;
+    return result;
+  }
+
+  function tagById() {
+    if (definitions?.tagById) return definitions.tagById;
+    const result = new Map(tags().map(tag => [tag.id, tag]));
+    if (definitions) definitions.tagById = result;
+    return result;
   }
 
   function resolveProperty(all: readonly SemanticPropertyDefinition[], idOrName: string): SemanticPropertyDefinition {
@@ -240,9 +276,9 @@ export function createSqliteSemanticLayer(
   }
 
   function project(ref: SemanticObjectRef, revision: number, draft: ObjectDraft): SemanticObjectState {
-    const allTags = tags();
-    const allProperties = new Map(properties().map(property => [property.id, property]));
-    const objectTags = draft.tagIds.flatMap(id => allTags.filter(tag => tag.id === id));
+    const allTags = tagById();
+    const allProperties = propertyById();
+    const objectTags = draft.tagIds.flatMap(id => allTags.get(id) ?? []);
     const fields = new Map<string, SemanticObjectField>();
     for (const tag of objectTags) {
       for (const field of tag.fields) {
@@ -348,19 +384,19 @@ export function createSqliteSemanticLayer(
   }
 
   function taggedDraft(write: SemanticObjectWrite, current: ObjectDraft, tagIdsOrNames: readonly string[], idsOnly = false) {
-    const all = tags();
+    const byId = idsOnly ? tagById() : null;
     const adding = tagIdsOrNames.map(item => {
-      if (!idsOnly) return resolveTag(all,item);
-      const tag = all.find(t=>t.id===item);
+      if (!byId) return resolveTag(tags(),item);
+      const tag = byId.get(item);
       if (!tag) throw new SemanticLayerError('unknown_tag','记录容器的标签已不可用');
       return tag;
     }).filter(tag => !current.tagIds.includes(tag.id));
     const values = { ...current.values };
-    const allProperties = properties();
+    const allProperties = propertyById();
     for (const tag of adding) {
       for (const field of tag.fields) {
         if (field.defaultValue === undefined || values[field.propertyId] !== undefined) continue;
-        const property = allProperties.find(item => item.id === field.propertyId);
+        const property = allProperties.get(field.propertyId);
         const value = property && references.admit(write.projectId,property,normalizeSemanticValue(property,field.defaultValue),options.references,now());
         if (value !== undefined) values[field.propertyId] = value;
       }
@@ -445,6 +481,7 @@ export function createSqliteSemanticLayer(
   }
 
   return {
+    withRecordDefinitions,
     ...schemaChanges,
     readRecordCaller() {
       const {kind,conversationId,runId,agentId} = readActor();

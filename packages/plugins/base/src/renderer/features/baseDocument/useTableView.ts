@@ -177,12 +177,11 @@ export function useTableView() {
       new Map<string, NonNullable<BaseColumnChangeResult['options']>>()
     );
     const { columns, hiddenColumns } = gridColumns(layout, bindings, view);
-    const liveColumns = computed(() =>
+    const liveColumns = () =>
       columns.map(col => {
         const options = optionUpdates.value.get(col.id);
         return options ? { ...col, options } : col;
-      })
-    );
+      });
     const { query, updates, listeners, key: rowQueryKey } = rows;
     function reportReadError(error: unknown) {
       if (rowQuery.value === rows) readError.value = errorToString(error);
@@ -304,7 +303,7 @@ export function useTableView() {
         save(containerId, view?.id ?? null, layout.revision, patch),
       revision: layout.revision,
       get columns() {
-        return liveColumns.value;
+        return liveColumns();
       },
       rowHeight: view?.rowHeight ?? 36,
       table: {

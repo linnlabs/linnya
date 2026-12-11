@@ -21,6 +21,7 @@ type Entry = Pick<BaseRecoverableGenerationBatch, 'columnId' | 'kind' | 'viewId'
   containerId: string;
   handle: GenerationBatch;
   confirmations: number;
+  expiry?: ReturnType<typeof setTimeout>;
   stopRequested: boolean;
   skipped: ReadonlyMap<string, BaseGenerationItem>;
 };
@@ -57,13 +58,19 @@ export function generationBatches(
   // 原页面仍可读取已结束批次的总结；重开表只扫描还能操作的句柄。
   const discoverable = new Map<string, Entry>();
   function track(batchId: string, entry: Entry) {
+    clearTimeout(entry.expiry);
     discoverable.set(batchId, entry);
     void entry.handle.settled().then(() => {
       if (!discoverable.has(batchId)) return;
       const progress = entry.handle.progress();
       const actions = actionsFor(progress, entry.stopRequested);
-      if (!actions.stop && progress.state !== 'stopping' && !actions.resume && !actions.retry)
+      if (!actions.stop && progress.state !== 'stopping' && !actions.resume && !actions.retry) {
         discoverable.delete(batchId);
+        // 用户切走后不会主动 release。已结束的批次只暂存总结，仍能继续或重试的批次留给恢复入口。
+        entry.expiry = setTimeout(() => {
+          if (!entry.confirmations) entries.delete(batchId);
+        }, 10 * 60_000).unref();
+      }
       // 连续失败可能中断停止中的批次，不会产生写回通知。结算后要让各页重新读取可用动作。
       if (entry.stopRequested) changed(entry.containerId);
     });
@@ -156,6 +163,7 @@ export function generationBatches(
           const { state } = entry.handle.progress();
           if (entry.confirmations || state === 'running' || state === 'stopping')
             throw new Error('请在批次结束后释放进度。');
+          clearTimeout(entry.expiry);
           entries.delete(msg.batchId);
           discoverable.delete(msg.batchId);
           changed(entry.containerId);
@@ -184,7 +192,10 @@ export function generationBatches(
       const jobs = [...entries.values()];
       entries.clear();
       discoverable.clear();
-      for (const job of jobs) job.handle.abort();
+      for (const job of jobs) {
+        clearTimeout(job.expiry);
+        job.handle.abort();
+      }
       await Promise.all(jobs.map(job => job.handle.settled()));
     },
   };

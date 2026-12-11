@@ -1,3 +1,7 @@
+import * as rendererPush from '@plugin/backend/pluginRendererPush';
+import { createBackendPluginRendererEvent } from 'src/plugin-sdk/backend/pluginIpcRuntime';
+import { csvIpc } from '../base/src/backend/adapters/csvIpc';
+import { csvTransferStatus } from '../base/src/shared/features/csv/messages';
 import * as projectReadRuntime from '@plugin/backend/projectReadRuntime';
 import { listProjectAssetOriginalNames } from 'src/app-hosts/linnya/application/document-assets/projectReads';
 import { registerDocumentAssetOwnership } from '@plugin/backend/documentAssetOwnership';
@@ -33,6 +37,20 @@ async function csvWorkspace() {
   };
   return { ...p, runtime, add };
 }
+it('allows corrected input to reuse an intent after strict preflight commits zero rows', async ({ onTestFinished }) => {
+  const p = await csvWorkspace();
+  onTestFinished(p.close);
+  const { db, projectId, tableId, runtime, add } = p;
+  add(tableId, { name: '成本', type: 'number' });
+  const request = { containerId: tableId, key: 'same-intent', createColumns: [],
+    expectedRevision: runtime.layoutFor(tableId).revision };
+  expect(await importCsv(db, projectId, runtime, { ...request, text: '成本\n坏值' }))
+    .toMatchObject({ ok: false, committed: 0, failedRow: 2 });
+  expect(db.prepare('SELECT intent FROM base_csv_imports WHERE table_id=?').all(tableId)).toEqual([]);
+  expect(await importCsv(db, projectId, runtime, { ...request, text: '成本\n42' }))
+    .toMatchObject({ ok: true, committed: 1 });
+});
+
 it('preflights by name, resumes an interrupted chunk and exports only visible sorted matching rows', async ({
   onTestFinished,
 }) => {
@@ -438,4 +456,41 @@ it('remaps matched headers and resumes valid rows with typed columns and the ori
   assert(labels?.options);
   expect(labels.options.map(o => o.name)).toEqual(['甲', '乙']);
   expect(result.rows[0].values[labels.columnId]).toEqual(labels.options.map(o => o.id));
+});
+
+it('acknowledges a desktop CSV job, stops at a committed checkpoint, and resumes with the same key', async ({ onTestFinished }) => {
+  const p = await csvWorkspace();
+  onTestFinished(p.close);
+  p.add(p.tableId, { name: '金额', type: 'number' });
+  const session = new AbortController(), request = new AbortController();
+  const event = createBackendPluginRendererEvent({
+    rendererSessionId: 'audit-csv', signal: request.signal, sessionSignal: session.signal,
+  });
+  const jobs = csvIpc(createBaseRows());
+  onTestFinished(() => jobs.close());
+  const send = (op: string, payload = {}) => jobs.handle(p.db, event, {
+    op, containerId: p.tableId, key: 'same-job', ...payload,
+  });
+  const files = { expectedRevision: p.runtime.layoutFor(p.tableId).revision, createColumns: [],
+    text: '金额\n' + Array.from({ length: 1000 }, (_, i) => String(i)).join('\n') };
+  let cancelAtFirstCheckpoint = true;
+  const progress = vi.spyOn(rendererPush, 'broadcastRendererPluginMessage').mockImplementation(() => {
+    if (cancelAtFirstCheckpoint) void send('cancel');
+  });
+  onTestFinished(() => progress.mockRestore());
+  await expect(send('import', files)).resolves.toBeNull();
+  expect(await send('status')).toEqual({ state: 'running' });
+  await vi.waitFor(async () => {
+    const status = csvTransferStatus.parse(await send('status'));
+    expect(status).toMatchObject({ state: 'finished', result: { ok: false, committed: 50, total: 1000 } });
+  }, { interval: 2 });
+  expect(p.runtime.access.records.count({ containerId: p.tableId }).total).toBe(50);
+  cancelAtFirstCheckpoint = false;
+  await send('release');
+  await send('import', files);
+  await vi.waitFor(async () => {
+    expect(await send('status')).toMatchObject({ state: 'finished', result: { ok: true, committed: 1000 } });
+  }, { timeout: 5000 });
+  expect(p.runtime.access.records.count({ containerId: p.tableId }).total).toBe(1000);
+  session.abort();
 });

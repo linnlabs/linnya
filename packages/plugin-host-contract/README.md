@@ -47,7 +47,9 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 
 ### 项目内的记录存储
 
-`@plugin/backend/semanticRecords` 提供 `createSemanticRecordPort(database, projectId)`。文档类型通过 `readRecordTagIds` 声明容器能力，在新行创建时提供标签。可部分完成的导入调用 `writeSemanticRecordChunks`，失败回执另带之前已提交的行数。
+`@plugin/backend/semanticRecords` 提供 `createSemanticRecordPort(database, projectId)`。文档类型通过 `readRecordTagIds` 声明容器能力，在新行创建时提供标签。可部分完成的导入调用 `writeSemanticRecordChunks`，失败回执另带之前已提交的行数。 按身份定位和对指定行排序遵守同一记录查询合同。窗口来源可以一次读取某个容器的所选行与字段。
+桌面请求的取消信号绑定本次调用，已接纳并提供独立查询入口的任务可使用 Renderer 会话信号。
+`@plugin/renderer/workspaceNavigation` 提供受检外链打开，`@plugin/renderer/imageAssetSource` 将受管图片身份映射为桌面地址。
 
 记录端口的 `subscribe` 用 `null` 监听当前项目，传容器 ID 则只接收该容器的变化。每次提交后异步交付一次，事件含项目 ID、各容器去重的行 ID 和工作区定义变化标志。移动、回收、恢复、清空或单个容器一次超过 100 行时，`rowIds` 为 `null`，调用方重取窗口。定义变化也会送达容器订阅。关闭页面时调用返回的取消函数。订阅范围是当前 Host 连接的存续期。
 

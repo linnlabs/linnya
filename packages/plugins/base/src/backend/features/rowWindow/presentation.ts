@@ -77,11 +77,12 @@ export function projectRow(
   row: SemanticRecord,
   columns: readonly BaseColumn[],
   access: BaseRecordAccess,
-  title: (edge: SemanticRecordRelationTarget) => string
+  title: (edge: SemanticRecordRelationTarget) => string,
+  sourcesByRow: ReturnType<SemanticRecordPort['readCellSources']>
 ) {
   // 清空格子也会留下来源；只查本次窗口请求的字段。
   const sources = Object.fromEntries(
-    columns.map(({ columnId }) => [columnId, access.records.readCellSource(row.id, columnId)])
+    columns.map(({ columnId }) => [columnId, sourcesByRow.get(row.id)?.[columnId] ?? null])
   );
   return { ...projectRowValues(row, columns, access, title), inTrash: row.inTrash, sources };
 }

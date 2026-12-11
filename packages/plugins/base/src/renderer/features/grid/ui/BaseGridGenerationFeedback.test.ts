@@ -32,7 +32,7 @@ function mockViewportGeometry(): void {
 
 describe('BaseGrid AI 生成列反馈与过期刷新', () => {
   it('改写依据列后立即按受影响行刷新过期标记且不重扫整列；无关列不查；外部编辑单行刷新', async () => {
-    const staleCalls: { columnId: string; offset: number; limit: number }[] = [];
+    const staleCalls: { columnId: string; offset?: number; limit?: number; rowIds?: readonly string[] }[] = [];
     const staleByRow = new Map<string, { inputsChanged: boolean; settingsChanged: boolean }>([
       ['r0', { inputsChanged: true, settingsChanged: false }],
     ]);
@@ -94,6 +94,16 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
           settings: { kind: 'text', inputColumnIds: ['c0'], template: '总结 {{1}}' },
         },
       },
+      {
+        id: 'c_second',
+        label: 'AI 标题',
+        type: 'text',
+        width: 200,
+        generation: {
+          revision: 1,
+          settings: { kind: 'text', inputColumnIds: ['c0'], template: '拟标题 {{1}}' },
+        },
+      },
     ];
     const generation: BaseGenerationOperations = {
       configure: async () => ({ revision: 2 }),
@@ -105,8 +115,11 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
       cancelItem: async () => {},
       release: async () => {},
       async stale(target) {
-        staleCalls.push({ columnId: target.columnId, offset: target.offset, limit: target.limit });
-        const slice = rows.slice(target.offset, target.offset + target.limit);
+        const rowIds = 'rowIds' in target ? target.rowIds : null;
+        staleCalls.push('rowIds' in target ? { columnId: target.columnId, rowIds: target.rowIds }
+          : { columnId: target.columnId, offset: target.offset, limit: target.limit });
+        const slice = 'rowIds' in target ? rows.filter(row => rowIds?.includes(row.rowId))
+          : rows.slice(target.offset, target.offset + target.limit);
         const hits = slice
           .map(r => {
             const info = staleByRow.get(r.rowId);
@@ -115,7 +128,7 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
           .filter((item): item is NonNullable<typeof item> => item !== null);
         return {
           rows: hits,
-          nextOffset: target.offset + target.limit < rows.length ? target.offset + target.limit : null,
+          nextOffset: 'limit' in target && target.offset + target.limit < rows.length ? target.offset + target.limit : null,
         };
       },
     };
@@ -185,9 +198,13 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
       await nextTick();
 
       await vi.waitFor(() => {
-        expect(host.querySelector('[data-row-id="r0"] [data-generation-cell-state="stale"]')).not.toBeNull();
+        expect(host.querySelector('[data-row-id="r0"] [data-column-id="c_ai"] [data-generation-cell-state="stale"], [data-row-id="r0"] [data-column-id="c_ai"][data-generation-cell-state="stale"]')).not.toBeNull();
       });
       expect(host.querySelector('[data-row-id="r1"] [data-generation-cell-state="stale"]')).toBeNull();
+      expect(staleCalls).toEqual(expect.arrayContaining([
+        { columnId: 'c_ai', offset: 0, limit: 500 },
+        { columnId: 'c_second', offset: 0, limit: 500 },
+      ]));
       const initialCallCount = staleCalls.length;
 
       // 1. 改写无关列 c1：即使同步触发 subscribe，也不发任何过期查询。
@@ -197,17 +214,18 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
       });
       expect(staleCalls.length).toBe(initialCallCount);
 
-      // 2. 改写依据列 c0（r1）：立即按受影响行 offset=1, limit=1 查过期并出现“依据已变”。
+      // 2. 改写依据列 c0（r1）：立即按受影响行 r1 查过期并出现“依据已变”。
       await gridRef.value?.writeCellValue(1, 'c0', '章节 2（已改）');
       await vi.waitFor(() => {
         expect(host.querySelector('[data-row-id="r1"] [data-generation-cell-state="stale"]')).not.toBeNull();
       });
       expect(staleCalls.slice(initialCallCount)).toEqual([
-        { columnId: 'c_ai', offset: 1, limit: 1 },
+        { columnId: 'c_ai', rowIds: ['r1'] },
+        { columnId: 'c_second', rowIds: ['r1'] },
       ]);
       expect(host.querySelector('[data-row-id="r0"] [data-generation-cell-state="stale"]')).not.toBeNull();
 
-      // 3. 模拟详情面板等外部途径修改 r2：仅查询 offset=2, limit=1。
+      // 3. 模拟详情面板等外部途径修改 r2：仅查询 r2。
       const beforeExternal = staleCalls.length;
       staleByRow.set('r2', { inputsChanged: true, settingsChanged: false });
       for (const fn of listeners) {
@@ -217,7 +235,8 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
         expect(host.querySelector('[data-row-id="r2"] [data-generation-cell-state="stale"]')).not.toBeNull();
       });
       expect(staleCalls.slice(beforeExternal)).toEqual([
-        { columnId: 'c_ai', offset: 2, limit: 1 },
+        { columnId: 'c_ai', rowIds: ['r2'] },
+        { columnId: 'c_second', rowIds: ['r2'] },
       ]);
     } finally {
       app.unmount();

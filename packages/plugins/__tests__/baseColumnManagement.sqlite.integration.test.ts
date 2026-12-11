@@ -17,7 +17,7 @@ import {
   changeColumn,
   previewColumnType,
 } from '../base/src/backend/features/columnManagement/manageColumns';
-import { readLayout } from '../base/src/backend/features/baseDocument/content';
+import { readLayout, readStoredContent } from '../base/src/backend/features/baseDocument/content';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
 import type { BaseCommandReceipt } from '../base/src/shared/definitions/view';
 import type { BaseColumnMutation } from '../base/src/shared/definitions/columnOperations';
@@ -50,6 +50,37 @@ async function arrange() {
     fields: createSemanticFieldPort(db, projectId, tagId),
   };
 }
+it('removes generation from stored columns on conversion, restoring it only through explicit undo', async ({ onTestFinished }) => {
+  const p = await arrange();
+  onTestFinished(p.close);
+  const { columnId: input } = ok(p.apply({
+    ...p.target(), kind: 'create', name: '小节内容', type: 'text', viewId: null,
+  }));
+  const generation = { kind: 'text', inputColumnIds: [input], template: '总结 {{1}}' } as const;
+  const { columnId } = ok(p.apply({
+    ...p.target(), kind: 'create', name: '摘要结果', type: 'text', viewId: null, generation,
+  }));
+  const stored = () => {
+    const content = readStoredContent(p.db, p.containerId);
+    assert(content.formatVersion === 2);
+    return content.columns.find(column => column.columnId === columnId);
+  };
+  const change = (type: 'text' | 'number') => {
+    const target = { containerId: p.containerId, columnId, type };
+    const confirmation = ok(previewColumnType(p.db, p.projectId, target));
+    return ok(p.apply({ ...p.target(), ...target, kind: 'confirm', confirmation }));
+  };
+  const first = change('number');
+  expect(stored()?.generation).toBeUndefined();
+  assert(first.changeId);
+  ok(p.apply({ ...p.target(), kind: 'undo', changeId: first.changeId }));
+  expect(stored()?.generation?.settings).toEqual(generation);
+  change('number');
+  change('text');
+  expect(stored()?.generation).toBeUndefined();
+  expect(p.layout().columns.find(column => column.columnId === columnId)?.generation).toBeUndefined();
+});
+
 it('previews workspace values, rejects a stale confirmation and undoes a real conversion without losing later edits', async () => {
   const p = await arrange();
   try {

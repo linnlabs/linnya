@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
 import {
   AlertDialog,
   BaseButton,
@@ -13,7 +14,7 @@ import {
 import {
   computed,
   nextTick,
-  onBeforeUnmount,
+
   ref,
   watch,
   type ComponentPublicInstance,
@@ -117,37 +118,27 @@ function handleReturnKeydown(event: KeyboardEvent): void {
   }
 }
 
-function onDocumentMouseDown(event: MouseEvent): void {
-  if (!returnPopoverOpen.value) return;
-  const target = event.target;
-  if (!(target instanceof Node)) return;
-  if (returnPanelEl.value?.contains(target)) return;
-  if (returnAnchorEl.value?.contains(target)) return;
-  emit('cancel');
-}
+useBasePopoverPress({
+    active: () => returnPopoverOpen.value,
+    boundaries: () => [returnPanelEl.value, returnAnchorEl.value],
+    onOutside: () => emit('cancel'),
+});
+
 
 watch(
   returnPopoverOpen,
   open => {
     if (typeof document === 'undefined') return;
     if (open) {
-      document.addEventListener('mousedown', onDocumentMouseDown, true);
       void nextTick(() => {
         const textarea = returnPanelEl.value?.querySelector<HTMLTextAreaElement>('textarea');
         textarea?.focus({ preventScroll: true });
       });
-    } else {
-      document.removeEventListener('mousedown', onDocumentMouseDown, true);
     }
   },
   { immediate: true }
 );
 
-onBeforeUnmount(() => {
-  if (typeof document !== 'undefined') {
-    document.removeEventListener('mousedown', onDocumentMouseDown, true);
-  }
-});
 
 useEscapeLayer({
   active: returnPopoverOpen,

@@ -18,3 +18,10 @@ export type {
 export {
   getWorkspaceNavigationPort,
 } from '@/shared/ports/workspaceNavigationPort';
+
+export async function openRendererExternalLink(url: string): Promise<boolean> {
+  if (!URL.canParse(url)) return false;
+  const protocol = new URL(url).protocol;
+  if (protocol !== 'http:' && protocol !== 'https:' && protocol !== 'mailto:') return false;
+  return (await window.electronAPI?.openExternalUrl(url))?.success === true;
+}

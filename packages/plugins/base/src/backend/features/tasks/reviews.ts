@@ -40,6 +40,14 @@ export function latestPageReviews(
     })
   );
 }
+export function latestReturnedRowIds(db: PluginSqliteDatabasePort, table: string): string[] {
+  return db.prepare(`SELECT h.row_id FROM base_task_reviews h
+    WHERE h.table_id=? AND h.action='return'
+      AND NOT EXISTS(SELECT 1 FROM base_task_reviews newer WHERE newer.table_id=h.table_id
+        AND newer.row_id=h.row_id AND newer.version>h.version)`).all(table)
+    .map(row => z.object({ row_id: z.string() }).parse(row).row_id);
+}
+
 export function saveReview(
   db: PluginSqliteDatabasePort,
   table: string,

@@ -1,3 +1,4 @@
+import { generationDefinition } from '../../../shared/features/generation/messages';
 import { saveDisplaySnapshot } from './displaySnapshot';
 import { z } from 'zod';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
@@ -11,6 +12,7 @@ const entry = z.object({
   is_duplicate: z.union([z.literal(0), z.literal(1)]),
   local_only: z.union([z.literal(0), z.literal(1)]),
   before_style: style,
+  before_generation: z.string().nullable(),
   after_style: style,
 });
 export function rememberChange(
@@ -20,10 +22,11 @@ export function rememberChange(
   col: BaseColumn,
   tagId: string,
   after: BaseColumn,
-  local: boolean
+  local: boolean,
+  previousGeneration?: BaseColumn['generation']
 ) {
   db.prepare(
-    'INSERT INTO base_column_changes(change_id,node_id,field_id,tag_id,local_only,before_style,after_style) VALUES(?,?,?,?,?,?,?)'
+    'INSERT INTO base_column_changes(change_id,node_id,field_id,tag_id,local_only,before_style,after_style,before_generation) VALUES(?,?,?,?,?,?,?,?)'
   ).run(
     changeId,
     table,
@@ -31,7 +34,8 @@ export function rememberChange(
     tagId,
     Number(local),
     col.selectStyle ?? null,
-    after.selectStyle ?? null
+    after.selectStyle ?? null,
+    previousGeneration ? JSON.stringify(previousGeneration) : null
   );
 }
 export function undoColumnChange(
@@ -60,6 +64,10 @@ export function undoColumnChange(
       removedCopy: true,
     };
   }
+  const generation = history.before_generation === null
+    ? undefined : generationDefinition.parse(JSON.parse(history.before_generation));
+  if (generation && col.generation)
+    throw new ColumnFailure('undo_conflict', '这列后来配置了生成设置，无法撤销先前的改型。');
   const styleChanged = history.before_style !== history.after_style;
   if (styleChanged && (col.selectStyle ?? null) !== history.after_style)
     throw new ColumnFailure('undo_conflict', '这列的显示方式后来又改过，无法撤销先前的更改。');
@@ -70,10 +78,12 @@ export function undoColumnChange(
   saveDisplaySnapshot(db, fields, col.columnId);
   db.prepare('DELETE FROM base_column_changes WHERE change_id = ?').run(changeId);
   return {
-    columns: styleChanged
-      ? columns.map(c =>
-          c === col ? { ...col, selectStyle: history.before_style ?? undefined } : c
-        )
+    columns: styleChanged || generation
+      ? columns.map(c => c === col ? {
+          ...col,
+          ...(styleChanged && { selectStyle: history.before_style ?? undefined }),
+          ...(generation && { generation }),
+        } : c)
       : columns,
     columnId: col.columnId,
     savedFiltersSkipped,

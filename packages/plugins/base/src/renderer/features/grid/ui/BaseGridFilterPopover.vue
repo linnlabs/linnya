@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
 import type { BaseFilter } from '@plugin/base/shared';
 import {
   BaseButton,
@@ -10,7 +11,7 @@ import {
   IconButton,
   SimpleDatePicker,
   TimePicker,
-  containsWithControlledPopups,
+
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
@@ -20,7 +21,7 @@ import {
 import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
 import {
   computed,
-  onBeforeUnmount,
+
   onMounted,
   ref,
   shallowRef,
@@ -124,21 +125,12 @@ const panelStyle = computed<CSSProperties>(() => ({
   zIndex: rendererUiOverlayLayer('popover'),
 }));
 
-function onDocumentMouseDown(event: MouseEvent): void {
-  const target = event.target instanceof Node ? event.target : null;
-  if (!target) return;
-  if (props.anchorEl.contains(target)) return;
-  if (floatingEl.value && containsWithControlledPopups(floatingEl.value, target)) return;
-  if (
-    target instanceof Element &&
-    target.closest(
-      '.sdp-panel, .linnya-time-picker__panel, .custom-select__options, .linnya-dropdown-panel'
-    )
-  ) {
-    return;
-  }
-  emit('close');
-}
+useBasePopoverPress({
+    boundaries: () => [props.anchorEl, floatingEl.value],
+    keepOpen: target => target instanceof Element && Boolean(target.closest('.sdp-panel, .linnya-time-picker__panel, .custom-select__options, .linnya-dropdown-panel')),
+    onOutside: () => emit('close'),
+});
+
 
 useEscapeLayer({
   active: computed(() => true),
@@ -260,13 +252,9 @@ watch(
 );
 
 onMounted(() => {
-  document.addEventListener('mousedown', onDocumentMouseDown, true);
   void loadAssigneeCandidates();
 });
 
-onBeforeUnmount(() => {
-  document.removeEventListener('mousedown', onDocumentMouseDown, true);
-});
 
 // ---------- 下拉选项投影 ----------
 const matchKindOptions = computed<readonly CustomSelectOption<BaseFilter['kind']>[]>(() => [

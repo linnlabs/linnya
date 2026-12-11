@@ -226,6 +226,10 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
       .run(valueType, JSON.stringify(options), propertyId);
   }
 
+  function setRelationTarget(propertyId: string, tagId: string | null) {
+    db.prepare('UPDATE semantic_field_metadata SET target_tag_id=? WHERE field_id=?').run(tagId,propertyId);
+  }
+
   function propertyDefaults(propertyId: string): { readonly tagId: string; readonly value: SemanticValue }[] {
     return defaultsOf.all(propertyId).map(row => ({ tagId: row.tag_id, value: JSON.parse(row.default_json) as SemanticValue }));
   }
@@ -419,6 +423,12 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
           : { ...property, options: undo.before };
         // 改动之后才写入的值与默认值是按改后的定义写的：按回退后的定义转换，放不下的清除。
         const revert = (value: SemanticValue) => translateSchemaChangeValue(undo.kind, value, property, reverted);
+        if (undo.kind === 'change_property_type') {
+          const target = undo.from.targetTagId;
+          if (target && !context.tags().some(tag => tag.id === target))
+            throw new SemanticLayerError('undo_conflict', '原关系目标标签已不可用，无法撤回改型');
+          setRelationTarget(property.id, target ?? null);
+        }
         writeOptions(property.id, reverted.valueType, reverted.options);
         const restoredDefaults = restoreDefaults(property.id, undo.defaults ?? []);
         const adjustedDefaults = rewriteDefaults(property.id, revert, restoredDefaults);
@@ -602,6 +612,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
         const { property, preview, outcomes } = typePreview(idOrName, toType, undefined, expectedImpact);
         const at = now();
         registerOptionCreators(db,property.id,property.options,preview.toOptions,actor());
+        if (toType !== 'object_refs' && property.targetTagId) setRelationTarget(property.id, null);
         writeOptions(property.id, toType, preview.toOptions);
         const defaults = rewriteDefaults(property.id, value => {
           const outcome = convertSemanticValue(property, value, toType, preview.toOptions);
@@ -619,7 +630,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
           },
           {
             kind: 'change_property_type', propertyId: property.id,
-            from: { valueType: property.valueType, options: property.options },
+            from: { valueType: property.valueType, options: property.options, targetTagId: property.targetTagId },
             to: { valueType: toType, options: preview.toOptions },
             values: outcomes.map(({ row, outcome }) => ({
               kind: row.ref.kind, id: row.ref.id, before: row.value,

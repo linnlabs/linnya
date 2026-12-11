@@ -67,15 +67,19 @@ export function readStale(
   db: PluginSqliteDatabasePort,
   project: string,
   port: SemanticRecordPort,
-  target: Target & { offset: number; limit: number }
+  target: Target & ({ offset: number; limit: number } | { rowIds: readonly string[] })
 ): BaseStalePage {
   return db
     .transaction(() => {
       const { config, query, fields } = inspect(db, project, target);
       const rows: BaseStalePage['rows'][number][] = [];
       let scanned = 0;
-      for (const row of windowRows(port, query, fields, target.offset)) {
-        if (scanned === target.limit) return { rows, nextOffset: target.offset + scanned };
+      const candidates = 'rowIds' in target
+        ? port.readRows(target.containerId, port.orderRowIds(query, target.rowIds), fields)
+        : windowRows(port, query, fields, target.offset);
+      for (const row of candidates) {
+        if ('limit' in target && scanned === target.limit)
+          return { rows, nextOffset: target.offset + scanned };
         scanned++;
         const source = port.readCellSource(row.id, target.columnId);
         if (source?.kind !== 'generation') continue;

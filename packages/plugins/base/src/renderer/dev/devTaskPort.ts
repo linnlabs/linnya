@@ -106,7 +106,7 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
     return [];
   }
 
-  // 试用里两个写手都显示“Linnya Agent”，这里用对话标题区分。
+  // 相同的执行者显示名需要用对话标题区分。
   function devHandler(rowId: string, rec: DevTaskRecord): BaseGridTaskRowState['handler'] {
     const idx = Number(rowId.slice(1));
     const now = nowFn();

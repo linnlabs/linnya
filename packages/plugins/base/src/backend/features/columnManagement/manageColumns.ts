@@ -277,6 +277,7 @@ function mutate(
   let removedBindings: BaseColumnChangeResult['removedBindings'];
   let changeId: string,
     local = false;
+  let previousGeneration: BaseColumn['generation'];
   switch (request.kind) {
     case 'rename':
       changeId = fields.rename(field.id, request.name, request.allowSimilar).changeId;
@@ -314,12 +315,16 @@ function mutate(
         if (change.kind === 'preview_stale') stale();
         changeId = change.changeId;
       }
+      if (col.generation?.settings.kind === presentedType(col, field)) previousGeneration = col.generation;
+      // 普通改型（即使改回旧类型）不能恢复旧指令；仅显式撤回读取这次操作的凭据。
+      delete next.generation;
+      if (type !== 'relation') delete next.targetTagId;
       if (type === 'select' || type === 'status') next.selectStyle = type;
       break;
     }
   }
   const updated = saveDisplaySnapshot(db, fields, field.id);
-  rememberChange(db, table, changeId, col, tagId, next, local);
+  rememberChange(db, table, changeId, col, tagId, next, local, previousGeneration);
   return {
     layout: { ...layout, columns: layout.columns.map(c => (c === col ? next : c)) },
     result: {

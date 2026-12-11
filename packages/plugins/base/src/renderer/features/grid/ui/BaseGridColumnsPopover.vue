@@ -1,16 +1,17 @@
 <script setup lang="ts">
+import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
 import type { BaseView } from '@plugin/base/shared';
 import {
   BaseButton,
   CustomCheckbox,
   DropdownPanel,
-  containsWithControlledPopups,
+
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
 } from '@linnya/renderer-ui';
 import { DragHandleIcon } from '@linnya/renderer-ui/icons';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, type CSSProperties } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, type CSSProperties } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -202,14 +203,12 @@ function dropSideFor(columnId: string): 'before' | 'after' | undefined {
   return cur.placement;
 }
 
-function onDocumentMouseDown(event: MouseEvent): void {
-  if (dragState.value) return;
-  const target = event.target instanceof Node ? event.target : null;
-  if (!target) return;
-  if (props.anchorEl.contains(target)) return;
-  if (floatingEl.value && containsWithControlledPopups(floatingEl.value, target)) return;
-  emit('close');
-}
+useBasePopoverPress({
+    active: () => !dragState.value,
+    boundaries: () => [props.anchorEl, floatingEl.value],
+    onOutside: () => emit('close'),
+});
+
 
 useEscapeLayer({
   active: computed(() => true),
@@ -221,12 +220,8 @@ useEscapeLayer({
   },
 });
 
-onMounted(() => {
-  document.addEventListener('mousedown', onDocumentMouseDown, true);
-});
 
 onBeforeUnmount(() => {
-  document.removeEventListener('mousedown', onDocumentMouseDown, true);
   cleanupDragListeners();
 });
 </script>

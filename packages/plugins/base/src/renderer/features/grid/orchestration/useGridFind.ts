@@ -1,3 +1,4 @@
+import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import type { SemanticRecordWindowVersion } from '@plugin/backend/semanticRecords';
 import type { BaseRowQuery, BaseRowWindowSource, BaseSort, BaseView } from '@plugin/base/shared';
 import { computed, onScopeDispose, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
@@ -104,13 +105,7 @@ export function useGridFind(options: GridFindOptions) {
     focusNonce: focusNonce.value,
   }));
 
-  function buildBaseQuery(): BaseRowQuery {
-    return {
-      containerId: options.containerId.value,
-      ...(options.filter.value ? { filter: options.filter.value } : {}),
-      sorts: options.sorts.value,
-    };
-  }
+  const rowQuery = computed(() => buildViewRowQuery({ containerId: options.containerId.value, filter: options.filter.value, sorts: options.sorts.value }));
 
   async function collectHitsForQuery(
     findFn: NonNullable<BaseRowWindowSource['find']>,
@@ -183,7 +178,7 @@ export function useGridFind(options: GridFindOptions) {
 
     loading.value = true;
     try {
-      const baseQuery = buildBaseQuery();
+      const baseQuery = rowQuery.value;
       const collected: GridFindMatch[] = [];
       let truncated = false;
 

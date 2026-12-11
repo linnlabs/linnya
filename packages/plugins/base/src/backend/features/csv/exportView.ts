@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises';
 import { atQueryTime } from '../../../shared/features/rowWindow/filter';
 import { readWorkspaceDocumentIdentity } from '@plugin/backend/workspaceDocumentProjection';
 import { listProjectAssetOriginalNames } from '@plugin/backend/projectReadRuntime';
@@ -12,8 +13,10 @@ export async function exportCsv(
   db: PluginSqliteDatabasePort,
   runtime: ReturnType<BaseRowsFor>,
   table: string,
-  viewId?: string
+  viewId?: string,
+  signal?: AbortSignal
 ) {
+  signal?.throwIfAborted();
   const { records } = runtime.access;
   const assetIds = new Set<string>();
   // 记录顺序、选项名和关系标题共用读快照；收集全部附件后按项目一次取回上传原名。
@@ -71,6 +74,8 @@ export async function exportCsv(
       return { names, rows };
     })
     .deferred();
+  await setImmediate();
+  signal?.throwIfAborted();
   const filenames = assetIds.size
     ? listProjectAssetOriginalNames(runtime.projectId, [...assetIds])
     : {};

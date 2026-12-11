@@ -216,6 +216,7 @@ const rendererHostShims = new Map<string, string>([
     'unregisterSettingsContribution',
   ])],
   ['/plugin-renderer/imageAssetSource.js', buildNamedHostShim('@plugin/renderer/imageAssetSource', [
+    'resolveRendererAssetImageUrl',
     'canLoadRendererLocalImageAsDataUrl',
     'canStatRendererLocalImage',
     'loadRendererLocalImageAsDataUrl',
@@ -227,6 +228,7 @@ const rendererHostShims = new Map<string, string>([
     'resolveRendererFontFamily',
   ])],
   ['/plugin-renderer/workspaceNavigation.js', buildNamedHostShim('@plugin/renderer/workspaceNavigation', [
+    'openRendererExternalLink',
     'getWorkspaceNavigationPort',
   ])],
   ['/plugin-renderer/interactiveTool.js', buildNamedHostShim('@plugin/renderer/interactiveTool', [

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isEditableEventTarget } from '../../../shared/functions/isEditableEventTarget';
 import type {
   BaseRecoverableGenerationBatch,
   BaseView,
@@ -38,6 +39,7 @@ import {
   checkManualRowReorderAllowed,
   resolveRowActionAvailability,
 } from '../functions/gridStructureOps';
+import { useGridAddColumn } from '../orchestration/useGridAddColumn';
 import { useGridGeneration } from '../orchestration/useGridGeneration';
 import { useGridHoverState } from '../orchestration/useGridHoverState';
 import { useGridRuntime } from '../orchestration/useGridRuntime';
@@ -47,8 +49,6 @@ import BaseGridGroupRow from './BaseGridGroupRow.vue';
 import BaseGridHeader from './BaseGridHeader.vue';
 import BaseGridNewColumnPopover, {
   type BaseGridAddColumnRequest,
-  type BaseGridNewColumnPlacement,
-  type BaseGridNewColumnSubmitPayload,
 } from './BaseGridNewColumnPopover.vue';
 import BaseGridOverlays from './BaseGridOverlays.vue';
 import BaseGridAddRowFooter from './BaseGridAddRowFooter.vue';
@@ -280,10 +280,6 @@ const {
   },
 });
 
-function isEditableEventTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return Boolean(target.closest('input, textarea, [contenteditable="true"]'));
-}
 
 function onGridRootKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented) return;
@@ -701,110 +697,20 @@ function handleRowMenuAction(action: GridRowMenuActionId): void {
   }
 }
 
-const internalAddPopover = shallowRef<{
-  readonly anchorEl: HTMLElement;
-  readonly placement: BaseGridNewColumnPlacement | null;
-  readonly busy: boolean;
-  readonly error: string | null;
-  readonly similarName: string | null;
-} | null>(null);
-
-const effectiveInsertIndicator = computed(() => {
-  if (props.insertIndicator) return props.insertIndicator;
-  const placement = internalAddPopover.value?.placement;
-  return placement ? { columnId: placement.anchorColumnId, side: placement.side } : null;
+const {
+  internalAddPopover, effectiveInsertIndicator, effectiveAddColumnActive, requestAddOrInsertColumn,
+  handleHeaderAddColumn, closeInternalAddPopover, submitInternalAddPopover,
+} = useGridAddColumn({
+  get table() { return props.table; },
+  get translate() { return props.translate; },
+  get insertIndicator() { return props.insertIndicator; },
+  get addColumnActive() { return props.addColumnActive; },
+  onAddColumn: request => emit('addColumn', request),
+  hasColumnOperations: () => columnMenu.hasColumnOperations.value,
+  currentLayoutTarget: structureOps.currentLayoutTarget,
+  updateLayoutRevision: structureOps.updateLayoutRevision,
+  recordStep: undoHistory.recordStep,
 });
-
-const effectiveAddColumnActive = computed(
-  () =>
-    props.addColumnActive ||
-    Boolean(internalAddPopover.value && !internalAddPopover.value.placement)
-);
-
-function requestAddOrInsertColumn(request: BaseGridAddColumnRequest): void {
-  const hasHostListener = Boolean(currentInstance?.vnode.props?.onAddColumn);
-  if (hasHostListener) {
-    emit('addColumn', request);
-    return;
-  }
-  if (!columnMenu.hasColumnOperations.value) return;
-  if (
-    internalAddPopover.value &&
-    internalAddPopover.value.anchorEl === request.anchorEl &&
-    internalAddPopover.value.placement?.anchorColumnId === request.placement?.anchorColumnId &&
-    internalAddPopover.value.placement?.side === request.placement?.side
-  ) {
-    internalAddPopover.value = null;
-    return;
-  }
-  internalAddPopover.value = {
-    anchorEl: request.anchorEl,
-    placement: request.placement ?? null,
-    busy: false,
-    error: null,
-    similarName: null,
-  };
-}
-
-function handleHeaderAddColumn(anchorEl: HTMLElement): void {
-  requestAddOrInsertColumn({ anchorEl, fromHeader: true });
-}
-
-function closeInternalAddPopover(): void {
-  internalAddPopover.value = null;
-}
-
-async function submitInternalAddPopover(payload: BaseGridNewColumnSubmitPayload): Promise<void> {
-  const current = internalAddPopover.value;
-  const ops = props.table.source.columnOperations;
-  if (!current || !ops || current.busy) return;
-  internalAddPopover.value = { ...current, busy: true, error: null };
-  try {
-    const target = structureOps.currentLayoutTarget();
-    const receipt = await ops.apply({
-      kind: 'create',
-      containerId: props.table.containerId,
-      viewId: target.viewId,
-      expectedLayoutRevision: target.expectedLayoutRevision,
-      name: payload.name,
-      type: payload.type,
-      ...(payload.options ? { options: payload.options } : {}),
-      ...(payload.targetTableId === 'project:any'
-        ? { anyTarget: true }
-        : payload.targetTableId
-          ? { targetTableId: payload.targetTableId }
-          : {}),
-      ...(payload.placement ? { placement: payload.placement } : {}),
-      ...(payload.allowSimilar ? { allowSimilar: true } : {}),
-    });
-    if (!receipt.ok) {
-      internalAddPopover.value = {
-        ...current,
-        busy: false,
-        error: resolveGridText(props.translate, receipt.message),
-        similarName: receipt.code === 'similar_name' ? payload.name : null,
-      };
-      return;
-    }
-    structureOps.updateLayoutRevision(receipt.result.revision);
-    undoHistory.recordStep({
-      kind: 'columnCreate',
-      columnId: receipt.result.columnId,
-      columnLabel: payload.name,
-    });
-    internalAddPopover.value = null;
-  } catch (error) {
-    internalAddPopover.value = {
-      ...current,
-      busy: false,
-      error:
-        error instanceof Error
-          ? resolveGridText(props.translate, error.message)
-          : tGrid('base.grid.column.operationsUnavailable'),
-      similarName: null,
-    };
-  }
-}
 
 function handleViewportScroll(): void {
   if (openRowMenu.value) openRowMenu.value = null;

@@ -23,9 +23,10 @@ export const csvMessage = z.discriminatedUnion('op', [
   container.extend({
     op: z.literal('export'),
     targetToken: z.string().min(1),
+    key: z.string().min(1).max(180),
     viewId: z.string().optional(),
   }),
-  container.extend({ op: z.literal('cancel'), key: z.string() }),
+  container.extend({ op: z.enum(['cancel', 'status', 'release']), key: z.string().min(1).max(180) }),
   source.extend({ op: z.literal('preview') }),
   importRequest.extend({ op: z.literal('import') }),
 ]);
@@ -60,3 +61,9 @@ export const csvImportResult = z.object({
   skipped: z.array(z.object({ row: z.int(), reason: z.string() })),
   failedRow: z.number().nullable().optional(),
 });
+
+export const csvTransferStatus = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('running') }),
+  z.object({ state: z.literal('finished'), result: z.union([csvImportResult, exportedCsv]) }),
+  z.object({ state: z.literal('failed'), message: z.string() }),
+]);

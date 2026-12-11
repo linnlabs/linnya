@@ -1,3 +1,5 @@
+import { createAgentChangeRecorder } from '../base/src/backend/features/agentReview/orchestration/recordAgentChanges';
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -13,7 +15,7 @@ import { changeColumn } from '../base/src/backend/features/columnManagement/mana
 import { handleAgentReview } from '../base/src/backend/adapters/agentReviewIpc';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import type { BaseRowQuery } from '../base/src/shared/definitions/rowWindow';
-import { baseAgentGroupsSchema } from '../base/src/shared/features/agentReview/messages';
+import { baseAgentGroupSummariesSchema, baseAgentRecordsSchema } from '../base/src/shared/features/agentReview/messages';
 
 it('orders a set of review records using the view filter and displayed group order', async ({
   onTestFinished,
@@ -119,7 +121,9 @@ it('reviews actual Agent changes by conversation and executor across committed r
   const initial = seed.receipts;
   const request = (value: object) =>
     handleAgentReview({ getServices: () => context }, undefined, { containerId: table, ...value });
-  const groups = () => baseAgentGroupsSchema.parse(request({ op: 'list' }));
+  const groups = () => baseAgentGroupSummariesSchema.parse(request({ op: 'list' })).map(group => ({
+    ...group, records: baseAgentRecordsSchema.parse(request({ op: 'page', groupId: group.id, offset: 0 })),
+  }));
   expect(groups()).toEqual([]);
 
   async function command(
@@ -185,7 +189,7 @@ it('reviews actual Agent changes by conversation and executor across committed r
       .map(cell => cell.columnId)
   ).toEqual([notes]);
   request(viewRow);
-  expect(groups()[0].records[0].cells.every(cell => cell.viewed)).toBe(true);
+  expect(groups()[0].records.find(row => row.rowId === record.rowId)!.cells.every(cell => cell.viewed)).toBe(true);
 
   function set(rowId: string, value: string | null, columnId = notes) {
     const row = port.read(rowId);
@@ -196,9 +200,9 @@ it('reviews actual Agent changes by conversation and executor across committed r
   expect(groups()[0].runIds).toEqual(['run-first']);
   expect((await command(set(record.rowId, null), '计划', 'run-second')).ok).toBe(true);
   expect(groups()[0]).toMatchObject({ id: first.id, runIds: ['run-first', 'run-second'] });
-  expect(groups()[0].records[0].cells.find(cell => cell.columnId === notes)?.viewed).toBe(false);
+  expect(groups()[0].records.find(row => row.rowId === record.rowId)!.cells.find(cell => cell.columnId === notes)?.viewed).toBe(false);
   request(viewRow);
-  expect(groups()[0].records[0].cells.find(cell => cell.columnId === notes)?.viewed).toBe(false);
+  expect(groups()[0].records.find(row => row.rowId === record.rowId)!.cells.find(cell => cell.columnId === notes)?.viewed).toBe(false);
   expect(request({ op: 'finish', groupId: first.id, version: first.version })).toBe(false);
 
   const userRow = initial[12];
@@ -275,4 +279,29 @@ it('reviews actual Agent changes by conversation and executor across committed r
     runIds: ['run-reopened'],
   });
   expect(groups().find(group => group.conversationId === '计划')?.id).not.toBe(first.id);
+});
+
+it('keeps 10,000 review records in bounded pages with a lightweight group summary', async ({ onTestFinished }) => {
+  const p = await baseWorkspace();
+  onTestFinished(p.close);
+  const recorder = createAgentChangeRecorder({
+    hostContext: p.context, projectId: p.projectId, conversationId: 'batch', agentRunId: 'batch-run',
+    signal: new AbortController().signal,
+  });
+  assert(recorder);
+  for (let batch = 0; batch < 200; batch++) {
+    const payload = Array.from({ length: 50 }, (_, i) => ({
+      rowId: String(batch * 50 + i).padStart(5, '0'), kind: 'updated' as const,
+      cells: [{ columnId: 'test', writtenAt: 1, label: '试验列' }],
+    }));
+    createWorkspaceWriteTransaction(p.db, () => recorder(p.db, p.tableId, payload, batch + 1))();
+  }
+  const request = (message: object) => handleAgentReview({ getServices: () => p.context }, {}, { containerId: p.tableId, ...message });
+  const [group] = baseAgentGroupSummariesSchema.parse(request({ op: 'list' }));
+  expect(group.counts).toEqual({ added: 0, updated: 10000, deleted: 0, cells: 10000 });
+  expect(request({ op: 'list' })).not.toEqual([expect.objectContaining({ records: expect.any(Array) })]);
+  expect(baseAgentRecordsSchema.parse(request({ op: 'page', groupId: group.id, offset: 9800 }))).toHaveLength(200);
+  expect(request({ op: 'view', groupId: group.id, rowId: '09999', columnId: 'test', version: group.version })).toBe(true);
+  expect(baseAgentRecordsSchema.parse(request({ op: 'rows', groupId: group.id, rowIds: ['09999'] })))
+    .toMatchObject([{ rowId: '09999', cells: [{ viewed: true }] }]);
 });

@@ -92,9 +92,12 @@ export async function importCsv(
   const { containerId: table, key } = req,
     { names, rows } = parseCsv(req.text);
   const create = new Set(req.createColumns);
-  const fields = Object.entries(req.fields ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const compareNames = ([a]: readonly [string, unknown], [b]: readonly [string, unknown]) =>
+    a < b ? -1 : a > b ? 1 : 0;
+  const fields = Object.entries(req.fields ?? {}).sort(compareNames);
   // 无显式映射时沿用原摘要，升级前未完成的导入仍能用原键继续。
-  const intent = [
+  const typeEntries = Object.entries(req.createTypes ?? {});
+  const digestFor = (entries: typeof typeEntries) => createHash('sha256').update(JSON.stringify([
     req.text,
     [...create].sort(),
     req.viewId ?? null,
@@ -102,13 +105,13 @@ export async function importCsv(
     ...(req.createTypes || req.skipInvalidRows
       ? [
           {
-            types: Object.entries(req.createTypes ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+            types: entries,
             skipInvalidRows: req.skipInvalidRows === true,
           },
         ]
       : []),
-  ];
-  const digest = createHash('sha256').update(JSON.stringify(intent)).digest('hex');
+  ])).digest('hex');
+  const digest = digestFor([...typeEntries].sort(compareNames));
   const read = () =>
     db
       .prepare(
@@ -120,8 +123,10 @@ export async function importCsv(
     const previous = read();
     if (previous) {
       const value = saved.parse(previous);
-      if (value.digest !== digest) throw new Error('此幂等键已用于不同文件或映射。');
-      return value;
+      // 已落库的旧导入保留重试能力；新键的摘要与本机区域设置无关。
+      if (value.digest !== digest && value.digest !== digestFor([...typeEntries].sort(([a], [b]) => a.localeCompare(b))))
+        throw new Error('此幂等键已用于不同文件或映射。');
+      return { mapping: value.mapping, committed: value.committed };
     }
     const layout = runtime.layoutFor(table),
       revision = layout.revision;
@@ -132,24 +137,22 @@ export async function importCsv(
     const columns = planCsvColumns(layout, names, rows, { fields: req.fields, createTypes: types });
     if (revision !== req.expectedRevision) throw new Error('表格已更改，请重新预览导入内容。');
     const skipped: BaseCsvSkippedRow[] = [];
-    if (req.skipInvalidRows || columns.some(c => c.proposed)) {
-      // 新列与导入计划同时建立；严格导入遇到坏格时，表结构也应保持原样。
-      for (const issue of csvCellIssues(rows, columns, csvDecoder(db, project, runtime.access))) {
-        const reason = `CSV 列「${issue.column}」：${issue.reason}`;
-        if (!req.skipInvalidRows)
-          return {
-            ok: false as const,
-            committed: 0,
-            total: rows.length,
-            failedRow: issue.row,
-            message: reason,
-            skipped: [],
-          };
-        const last = skipped[skipped.length - 1];
-        if (last?.row === issue.row)
-          skipped[skipped.length - 1] = { row: issue.row, reason: `${last.reason}；${reason}` };
-        else skipped.push({ row: issue.row, reason });
-      }
+    // 首次严格导入先校验文件；零行失败时表结构与幂等键均保持原样。
+    for (const issue of csvCellIssues(rows, columns, csvDecoder(db, project, runtime.access))) {
+      const reason = `CSV 列「${issue.column}」：${issue.reason}`;
+      if (!req.skipInvalidRows)
+        return {
+          ok: false as const,
+          committed: 0,
+          total: rows.length,
+          failedRow: issue.row,
+          message: reason,
+          skipped: [],
+        };
+      const last = skipped[skipped.length - 1];
+      if (last?.row === issue.row)
+        skipped[skipped.length - 1] = { row: issue.row, reason: `${last.reason}；${reason}` };
+      else skipped.push({ row: issue.row, reason });
     }
     let version = revision;
     const ids = columns.map(({ column, match, proposed, name }) => {
@@ -174,7 +177,7 @@ export async function importCsv(
     db.prepare('INSERT INTO base_csv_imports VALUES (?,?,?,?,0)').run(table, key, digest, mapping);
     return { mapping, committed: 0 };
   })();
-  if ('ok' in state) return state;
+  if (state.ok === false) return state;
   const idList = z.array(z.string().nullable());
   const { ids, skipped } = z
     .union([

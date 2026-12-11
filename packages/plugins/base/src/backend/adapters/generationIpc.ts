@@ -37,7 +37,7 @@ export async function handleGeneration(
       msg,
       readBackendPluginRendererContext(event)?.recordDocumentChange
     );
-  if (msg.op === 'submit' || msg.op === 'stale') {
+  if (msg.op === 'submit' || msg.op === 'stale' || msg.op === 'staleRows') {
     const port = rowsFor(db, project).access.records;
     return msg.op === 'submit'
       ? batches.start(db, project, port, event, msg)

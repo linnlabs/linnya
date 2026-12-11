@@ -7,7 +7,8 @@ import {
   agentReviewChangedSchema,
   type BaseAgentReviewPort,
   agentReviewMessage,
-  baseAgentGroupsSchema,
+  baseAgentGroupSummariesSchema,
+  baseAgentRecordsSchema,
 } from '../../../../shared/features/agentReview/messages';
 import { orderedRowIdsSchema, rowInvoke } from '../../../../shared/features/rowWindow/messages';
 import { basePluginMeta } from '../../../../shared/manifest/basePlugin';
@@ -30,9 +31,15 @@ export const agentReviewTransport: BaseAgentReviewPort = {
     return orderedRowIdsSchema.parse(reply.data);
   },
   async list(containerId: string) {
-    return baseAgentGroupsSchema.parse(await invoke({ op: 'list', containerId }));
+    return baseAgentGroupSummariesSchema.parse(await invoke({ op: 'list', containerId }));
   },
-  async update(msg: Exclude<z.infer<typeof agentReviewMessage>, { op: 'list' }>) {
+  async page(containerId, groupId, offset) {
+    return baseAgentRecordsSchema.parse(await invoke({ op: 'page', containerId, groupId, offset }));
+  },
+  async rows(containerId, groupId, rowIds) {
+    return baseAgentRecordsSchema.parse(await invoke({ op: 'rows', containerId, groupId, rowIds: [...rowIds] }));
+  },
+  async update(msg) {
     return z.boolean().parse(await invoke(msg));
   },
   subscribe(containerId: string, receive: () => void) {

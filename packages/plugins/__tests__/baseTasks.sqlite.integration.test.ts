@@ -224,6 +224,24 @@ it('checks a real task against prerequisites, deliverable occupancy and conversa
   expect(await claim(fresh, 'other')).toMatchObject({ ok: true });
 });
 
+it('applies task ownership and todo defaults to CLI linked-row creation in the same transaction', async ({ onTestFinished }) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const id = p.seed({ [p.roles.status]: p.todo });
+  const claim = await p.cli(['task', 'claim', p.table, id, String(p.records.read(id)?.revision), 'claim-link'], 'owner');
+  expect(claim.ok).toBe(true);
+  const revision = p.records.read(id)?.revision;
+  // 使用自关联字段，目标行也是任务。先验证会话隔离，随后由领取者创建并核对目标初态。
+  const args = ['write', 'link-new', p.table, id, String(revision), p.roles.prerequisites, p.table, '关联任务'];
+  expect(await p.cli(args, 'other')).toMatchObject({ ok: false, code: 'already_claimed' });
+  expect(p.records.count({ containerId: p.table }).total).toBe(1);
+  expect(p.records.read(id)?.revision).toBe(revision);
+  const success = await p.cli(args, 'owner');
+  expect(success.ok).toBe(true);
+  const { targetRowId } = z.object({ targetRowId: z.string() }).parse(success.result);
+  expect(p.records.read(targetRowId)?.values[p.roles.status]).toBe(p.todo);
+});
+
 it('preserves the inactivity timestamp when the owning conversation lists its tasks', async ({
   onTestFinished,
 }) => {

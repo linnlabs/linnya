@@ -24,7 +24,6 @@ import type { BaseLayout } from '../baseDocument/layout';
 import { baseColumnTypes } from '../columnTypes';
 import { compileRecordQuery } from '../recordQuery';
 import { subscribeTable } from './events';
-import { scanRecords } from './scanRecords';
 
 const natural = z.int().nonnegative();
 const cursorSchema = z.strictObject({
@@ -215,11 +214,12 @@ export function createRecordWindowSource(
         .transaction(() => {
           const { start, nextCursor, rows, columns, tasks } = readPage(input);
           const title = relationTitles(db, records);
+          const sources = records.readCellSources(input.containerId, rows.map(r => r.id), columns.map(c => c.columnId));
           return {
             start,
             nextCursor,
             rows: rows.map(row => ({
-              ...projectRow(row, columns, access, title),
+              ...projectRow(row, columns, access, title, sources),
               ...(tasks ? { task: tasks.row(row) } : {}),
             })),
           };
@@ -233,16 +233,14 @@ export function createRecordWindowSource(
           const reusable = new Map(known.map(row => [row.rowId, row.version]));
           // 行身份顺序必须重新查询。筛选、排序可能让其他行进入本窗，只有缺少投影的行才展开格子。
           const title = relationTitles(db, records);
-          const updates = rows
-            .filter(row => reusable.get(row.id) !== row.revision)
-            .map(({ id }) => {
-              const row = records.read(id);
-              if (!row) throw new Error('无法读取当前窗口的记录。');
-              return {
-                ...projectRow(row, columns, access, title),
-                ...(tasks ? { task: tasks.row(row) } : {}),
-              };
-            });
+          const changed = rows.filter(row => reusable.get(row.id) !== row.revision);
+          const sources = records.readCellSources(input.containerId, changed.map(r => r.id), columns.map(c => c.columnId));
+          const fields = [...new Set([...columns.map(c => c.columnId), ...(tasks?.fieldIds ?? [])])];
+          const updates = records.readRows(input.containerId, changed.map(r => r.id), fields)
+            .map(row => ({
+              ...projectRow(row, columns, access, title, sources),
+              ...(tasks ? { task: tasks.row(row) } : {}),
+            }));
           return { start, nextCursor, rowIds: rows.map(row => row.id), updates };
         })
         .deferred();
@@ -252,13 +250,8 @@ export function createRecordWindowSource(
     },
     async locate(input, id) {
       const { query } = queryFor(input);
-      // 端口只有行号到游标的定位；反查名次只分页取身份，不展开单元格。
-      let index = 0;
-      for (const row of scanRecords(records, query, [])) {
-        if (row.id === id) return index;
-        index++;
-      }
-      return null;
+      const location = records.locateRow(query, id, true);
+      return location.kind === 'located' ? location.index ?? null : null;
     },
     orderRows(input, rowIds, groups) {
       return db
@@ -269,12 +262,12 @@ export function createRecordWindowSource(
           const sections = groups
             ? groups.keys.map(key => ({ columnId: groups.columnId, key }))
             : [undefined];
-          // 一次分页查齐待审阅的身份。多选记录可出现在多个组中，只取第一个可见位置。
+          // 多选记录可出现在多个组中，只取第一个可见位置。
           for (const group of sections) {
             if (!pending.size) break;
-            for (const row of scanRecords(records, groupQuery(input, layout, query, group), [])) {
-              if (pending.delete(row.id)) ordered.push(row.id);
-              if (!pending.size) break;
+            for (const id of records.orderRowIds(groupQuery(input, layout, query, group), [...pending])) {
+              pending.delete(id);
+              ordered.push(id);
             }
           }
           return ordered;

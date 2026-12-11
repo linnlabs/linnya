@@ -24,6 +24,7 @@ import { cellSource, generatedSource } from '../../../features/records/definitio
 import { recordCaller } from '../../../features/records/functions/recordRequestIdentity';
 import { createSqliteRecordCollection } from './createSqliteRecordCollection';
 import { createRecordBatchWriter } from './recordBatchWriter';
+import { projectRecordRows } from './recordProjection';
 import { canReadContainer } from './recordPositions';
 
 type OnClaimRevoked = (conversationId: string, receipt: { id: string; revision: number }) => void;
@@ -55,6 +56,14 @@ export function createSqliteRecordPort(
   const sourceFor = db.prepare<[string, string, string], { source_json: string }>(
     `SELECT source_json FROM semantic_record_cell_sources s JOIN semantic_properties p ON p.id=s.field_id AND p.deleted_at IS NULL
      WHERE s.record_id=? AND s.field_id=? AND ${recordFieldVisible('s.record_id')}`
+  );
+  const sourcesFor = db.prepare<[string, string, string], { record_id: string; field_id: string; source_json: string }>(
+    `SELECT s.record_id,s.field_id,s.source_json FROM json_each(?) ids
+     CROSS JOIN semantic_records r ON r.id=ids.value AND r.container_id=?
+     CROSS JOIN semantic_record_cell_sources s ON s.record_id=r.id
+     JOIN semantic_properties p ON p.id=s.field_id AND p.deleted_at IS NULL
+     WHERE s.field_id IN (SELECT value FROM json_each(?))
+       AND ${recordFieldVisible('s.record_id', "'record'", 's.field_id')}`
   );
   const active = (id: string) => canReadContainer(access, project, id);
   function actual(assertion: SemanticRecordAssertion) {
@@ -198,8 +207,29 @@ export function createSqliteRecordPort(
     groups: rows.groups,
     count: rows.count,
     locate: rows.locate,
+    locateRow: rows.locateRow,
+    orderRowIds: rows.orderRowIds,
+    readCellSources: db.transaction((containerId: string, ids: readonly string[], fields: readonly string[]) => {
+      const sources = new Map<string, Record<string, ReturnType<typeof cellSource.parse>>>();
+      if (!ids.length || !fields.length || !active(containerId)) return sources;
+      for (const item of sourcesFor.all(JSON.stringify(ids), containerId, JSON.stringify(fields))) {
+        const row = sources.get(item.record_id) ?? {};
+        Object.defineProperty(row, item.field_id, {
+          value: cellSource.parse(JSON.parse(item.source_json)), enumerable: true, configurable: true,
+        });
+        sources.set(item.record_id, row);
+      }
+      return sources;
+    }).deferred,
     readWindow: rows.readWindow,
-    ...createRecordBatchWriter(db, project, actual, apply, revokedFailure),
+    readRows: db.transaction((container: string, ids: readonly string[], fields: readonly string[]) => {
+      if (!ids.length || !active(container)) return [];
+      const visible = db.prepare<[string, string], { id: string }>(`SELECT r.id FROM json_each(?) requested
+        CROSS JOIN semantic_records r ON r.id=requested.value AND r.container_id=? AND r.deleted_at IS NULL
+        ORDER BY requested.key`).all(JSON.stringify(ids), container);
+      return projectRecordRows(db, container, visible.map(row => row.id), fields);
+    }).deferred,
+    ...createRecordBatchWriter(db, project, actual, layer.withRecordDefinitions, apply, revokedFailure),
     revokeClaim: createWorkspaceWriteTransaction(db, (change: SemanticRecordClaimRevocation, onWritten?: OnClaimRevoked) =>
       apply({ ...change, kind: 'set' }, { onWritten })),
     // 行身份、可见性和值来自同一读快照，浏览不参与活动时间的写事务。

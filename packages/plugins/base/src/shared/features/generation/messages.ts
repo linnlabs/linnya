@@ -82,6 +82,7 @@ export const generationMessage = z.discriminatedUnion('op', [
     offset: z.int().nonnegative(),
     limit: count,
   }),
+  z.strictObject({ op: z.literal('staleRows'), ...target, viewId: id.optional(), rowIds: ids.max(500) }),
   z.strictObject({ op: z.literal('retry'), ...batch, rowIds: ids.max(500) }),
   z.strictObject({ op: z.literal('cancelItem'), ...batch, rowId: id }),
   z.strictObject({ op: z.enum(['stop', 'progress', 'release', 'resume']), ...batch }),

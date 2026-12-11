@@ -1,5 +1,8 @@
+import { useBaseRowSubscription } from '../../rowWindowTransport/useBaseRowSubscription';
+import { useFrameBatch } from '@linnya/renderer-ui';
+import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import { errorToString } from '@linnya/foundation';
-import type { BaseRowChange, BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
+import type { BaseRowChange, BaseWindowRow } from '@plugin/base/shared';
 import { computed, onScopeDispose, shallowRef, watch, type ComputedRef } from 'vue';
 import { RowWindowCache, type BaseGridColumn, type BaseGridTableSource } from '../../grid';
 import {
@@ -37,7 +40,6 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
 
   let loadGeneration = 0;
   let coverStatsGeneration = 0;
-  let unsubscribe: (() => void) | null = null;
   let lastDemand: GalleryViewportDemand | null = null;
 
   const cache = new RowWindowCache({
@@ -68,13 +70,7 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
     return [...ids];
   });
 
-  function buildQuery(): BaseRowQuery {
-    return {
-      containerId: options.table.value.containerId,
-      ...(options.table.value.filter ? { filter: options.table.value.filter } : {}),
-      sorts: options.table.value.sorts ?? [],
-    };
-  }
+  const rowQuery = computed(() => buildViewRowQuery(options.table.value));
 
   function syncViewport(demand: GalleryViewportDemand): void {
     lastDemand = demand;
@@ -119,7 +115,7 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
       return;
     }
     try {
-      const result = await statsFn(buildQuery());
+      const result = await statsFn(rowQuery.value);
       if (myGen !== coverStatsGeneration) return;
       coverStatsFilled.value = result.columns[coverCol.id]?.filled ?? 0;
     } catch {
@@ -131,7 +127,7 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
   async function reloadGallery(): Promise<void> {
     const myGen = ++loadGeneration;
     reloadToken.value += 1;
-    const query = buildQuery();
+    const query = rowQuery.value;
     cache.resetQuery(options.table.value.source, query);
     loading.value = true;
     errorMessage.value = null;
@@ -150,19 +146,14 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
     }
   }
 
+  const reloadFrame = useFrameBatch(() => { void reloadGallery(); });
+
   function handleRowChange(change: BaseRowChange): void {
     if (change.containerId !== options.table.value.containerId) return;
-    void reloadGallery();
+    reloadFrame.request();
   }
 
-  function bindSubscription(): void {
-    unsubscribe?.();
-    unsubscribe = null;
-    unsubscribe = options.table.value.source.subscribe(
-      options.table.value.containerId,
-      handleRowChange
-    );
-  }
+  useBaseRowSubscription(options.table, handleRowChange);
 
   watch(
     [
@@ -172,7 +163,7 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
       () => options.table.value.sorts,
     ],
     () => {
-      bindSubscription();
+      reloadFrame.cancel();
       void reloadGallery();
     },
     { immediate: true, deep: true }
@@ -193,8 +184,6 @@ export function useGalleryRuntime(options: UseGalleryRuntimeOptions) {
   onScopeDispose(() => {
     loadGeneration += 1;
     coverStatsGeneration += 1;
-    unsubscribe?.();
-    unsubscribe = null;
   });
 
   return {

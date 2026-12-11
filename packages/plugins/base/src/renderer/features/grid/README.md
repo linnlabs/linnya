@@ -19,7 +19,7 @@
 | [`functions/gridStructureOps.ts`](./functions/gridStructureOps.ts) | 列宽钳制（最窄 64px）与已加载行自适应估算、首列固定下的列拖序与隐藏校验、无排序约束下的行手动拖序规划 |
 | [`functions/gridColumnMenu.ts`](./functions/gridColumnMenu.ts) | 列头菜单动作生成、13 种列类型及选项类别/颜色选项、编辑选项归一化校验与视图失效引用提示格式化 |
 | [`orchestration/`](./orchestration) | 按职责拆分的编排模块：滚动与窗口（`useGridViewportScroll`、`useRowWindowController`、`measureRuntimeScrollCap`）、列布局（`useGridColumnLayout`）、选区与键盘（`useGridSelectionAndKeyboard`）、就地编辑与异常/冲突恢复（`useGridEditController`）、跨窗口复制（`useGridCopyController`）、粘贴与填充（`useGridPasteAndFill`）、列/行交互操作（`useGridStructureOps`）、列头菜单与列管理对话框（`useGridColumnMenu`）以及薄入口组合器 `useGridRuntime` |
-| [`ui/`](./ui) | 薄壳 `BaseGrid.vue`、`BaseGridHeader.vue`、`BaseGridStatusBanners.vue`、`BaseGridCellDisplay.vue`、`BaseGridCellEditor.vue`（`layout="in-flow"` 供记录详情原位编辑）、`BaseGridEditorPopover.vue`（网格与详情共用的浮层编辑表面）、`BaseGridFloatingEditor.vue`（网格格子锚定与滚出视口处理）、`BaseGridRowMenu.vue`（网格行菜单与详情“更多”共用）、`ui/editors/`、`BaseGridColumnMenu.vue` 与 `BaseGridColumnDialogs.vue` |
+| [`ui/`](./ui) | 组合各网格视图的 `BaseGrid.vue`、`BaseGridHeader.vue`、`BaseGridStatusBanners.vue`、`BaseGridCellDisplay.vue`、`BaseGridCellEditor.vue`（`layout="in-flow"` 供记录详情原位编辑）、`BaseGridEditorPopover.vue`（网格与详情共用的浮层编辑表面）、`BaseGridFloatingEditor.vue`（网格格子锚定与滚出视口处理）、`BaseGridRowMenu.vue`（网格行菜单与详情“更多”共用）、`ui/editors/`、`BaseGridColumnMenu.vue` 与 `BaseGridColumnDialogs.vue` |
 | [`styles/`](./styles) | `baseGrid.css`、`baseGridCells.css` 与 `baseGridColumnMenu.css`，全部消费 `@linnya/renderer-ui` 语义与刻度令牌 |
 
 ## 关键不变量
@@ -59,3 +59,8 @@
 - 手动调序在发送移动前按落点映射已有行块，同时重定位活动格与选区起点、终点。分组时仅在组内调序，组首以真实记录为写入锚点。写入确认后保留乐观顺序，等新窗口到齐再对齐服务端；写入失败撤掉映射并还原选区坐标，沿用网格错误提示。
 - 行窗口发布时用新缓存和查询定位选区端点，与行数据同批提交。分组按组内位置换算扁平行号，多选记录优先保留原组选中的出现位置。若记录从视图移除，选中相邻的数据行。网格的活动格、外框、填充柄和操作范围共用这份已接纳的选区。
 - 用 `node scripts/e2e/base-plugin/grid-flicker.acceptance.mjs` 在隐藏 Desktop 探针逐帧验收。可指定 `ACCEPTANCE_EVIDENCE_DIR` 保存每项的帧采样、修订号和缓存状态。
+
+
+网格批量选择动作、格内创建引用值、图片拖放上传和列新建分别由
+`useGridBatchActions`、`useGridInlineCreation`、`useGridImageDrop` 和 `useGridAddColumn` 编排。
+视图行查询和记录变更订阅来自行窗口运输层，Base 浮层的外部按压、可编辑目标判断由 Renderer 共用逻辑提供。

@@ -16,7 +16,7 @@ import { rowChanged } from '../shared/features/rowWindow/messages';
 import { createRowSubscriptions } from './adapters/rowSubscriptions';
 import { projectTemplates } from './features/projectTemplates/initialize';
 import { rowIpc } from './adapters/rowIpc';
-import { agentReviewMigration } from './features/agentReview';
+import { agentReviewMigration, agentReviewRecordsMigration } from './features/agentReview';
 import { agentReviewChanged } from '../shared/features/agentReview/messages';
 import { createBaseRows } from './features/rowWindow/runtime';
 import { openBaseRecords, workspaceDatabase, type OpenBaseRecords } from './adapters/baseHost';
@@ -27,6 +27,7 @@ import { createBaseDocumentHook } from './features/baseDocument/documentHook';
 import {
   baseDocumentMigration,
   columnDuplicationMigration,
+  columnGenerationUndoMigration,
   baseColumnChangeMigration,
 } from './features/baseDocument/migration';
 
@@ -81,6 +82,8 @@ export function createBaseBackendPlugin(
       taskNoteTimeMigration,
       columnDuplicationMigration,
       agentReviewMigration,
+      agentReviewRecordsMigration,
+      columnGenerationUndoMigration,
     ],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),

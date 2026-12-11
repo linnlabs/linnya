@@ -39,7 +39,7 @@ export function createRecordWindows(
   db: Database.Database,
   projectId: string,
   access: RecordContainerAccess
-): Pick<SemanticRecordPort, 'readWindow' | 'count' | 'locate' | 'groups' | 'find'> {
+): Pick<SemanticRecordPort, 'readWindow' | 'count' | 'locate' | 'locateRow' | 'orderRowIds' | 'groups' | 'find'> {
   let relationReader: ReturnType<typeof createRecordRelationGroups> | undefined;
   const relations = () => relationReader ??= createRecordRelationGroups(db,projectId,access);
   const selection = () => createRecordSelection(db,relations);
@@ -119,6 +119,33 @@ export function createRecordWindows(
           })
           .deferred()
       ),
+    orderRowIds: (query, ids) => db.transaction(() => {
+      const mark = version(query.containerId);
+      const s = selection().select(query, query.sort, mark);
+      return db.prepare<unknown[], Hit>(`SELECT r.id ${s.from}
+        AND r.id IN (SELECT value FROM json_each(?)) ORDER BY ${orderSql(s.order)}`)
+        .all(...s.params, JSON.stringify(ids)).map(row => row.id);
+    }).deferred(),
+    locateRow: (query, id, rank) =>
+      queryResult(() => db.transaction(() => {
+        const mark = version(query.containerId);
+        const s = selection().select(query, query.sort, mark);
+        const key = recordQueryIdentity(projectId, query, s.membership);
+        const anchor = db.prepare<unknown[], RecordSqlValue[]>(
+          `SELECT ${s.order.map(c => c.sql).join(',')} ${s.from} AND r.id=?`
+        ).raw().get(...s.params, id);
+        let index: number | undefined;
+        if (anchor && rank) {
+          index = 0;
+          for (const range of recordSeek(s.order, anchor, true, false)) {
+            const result = db.prepare<unknown[], { total: number }>(
+              `SELECT count(*) AS total ${s.from} AND ${range.sql}`
+            ).get(...s.params, ...range.params);
+            index += result?.total ?? 0;
+          }
+        }
+        return { kind: 'located', cursor: cursor(key, mark, anchor ? { id } : undefined), version: mark, index } as const;
+      }).deferred()),
     readWindow: ({ query, limit, start, fieldIds }) =>
       queryResult(() =>
         db

@@ -1,17 +1,18 @@
 <script setup lang="ts">
+import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
 import {
   CustomCheckbox,
   DropdownPanel,
   FilterMenu,
   ToolbarButton,
-  containsWithControlledPopups,
+
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { OptionsIcon } from '@linnya/renderer-ui/icons';
-import { computed, onBeforeUnmount, onMounted, ref, type CSSProperties } from 'vue';
+import { computed, ref, type CSSProperties } from 'vue';
 import type { BaseGridColumn, GridTranslateFn } from '../../grid';
 import {
   defaultGalleryTranslate,
@@ -136,23 +137,13 @@ function toggleCardColumn(columnId: string): void {
   emit('update:cardColumnIds', nextIds);
 }
 
-function onDocumentMouseDown(event: MouseEvent): void {
-  if (!fieldsOpen.value) return;
-  const target = event.target instanceof Node ? event.target : null;
-  if (!target) return;
-  if (fieldsTriggerEl.value?.contains(target)) return;
-  if (fieldsFloatingEl.value && containsWithControlledPopups(fieldsFloatingEl.value, target)) {
-    return;
-  }
-  fieldsOpen.value = false;
-}
+useBasePopoverPress({
+    active: () => fieldsOpen.value,
+    boundaries: () => [fieldsTriggerEl.value, fieldsFloatingEl.value],
+    onOutside: () => { fieldsOpen.value = false; },
+});
 
-onMounted(() => {
-  document.addEventListener('mousedown', onDocumentMouseDown, true);
-});
-onBeforeUnmount(() => {
-  document.removeEventListener('mousedown', onDocumentMouseDown, true);
-});
+
 
 useEscapeLayer({
   active: fieldsOpen,

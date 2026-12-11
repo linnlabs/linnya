@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isEditableEventTarget } from '../../../shared/functions/isEditableEventTarget';
 import type { BaseWindowRow } from '@plugin/base/shared';
 import {
   BOARD_CLASSES,
@@ -279,10 +280,6 @@ const boardFind = useGridFind({
   },
 });
 
-function isEditableBoardTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return Boolean(target.closest('input, textarea, [contenteditable="true"]'));
-}
 
 function onBoardRootKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented) return;
@@ -294,7 +291,7 @@ function onBoardRootKeydown(event: KeyboardEvent): void {
     boardFind.openFind();
     return;
   }
-  if (isEditableBoardTarget(event.target)) return;
+  if (isEditableEventTarget(event.target)) return;
   if (lowerKey === 'z') {
     event.preventDefault();
     if (event.shiftKey) void undoHistory.redo();

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatCardField } from '../../grid';
+import { isEditableEventTarget } from '../../../shared/functions/isEditableEventTarget';
 import { useAgentReviewMarker } from '../../agentReview';
 import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
 import { BaseButton, IconButton, NotificationBar, TagChip } from '@linnya/renderer-ui';
@@ -412,12 +414,7 @@ function formatCardTitle(row: BaseWindowRow | undefined): string {
 }
 
 function formatFieldPlain(row: BaseWindowRow, column: BaseGridColumn): string {
-  const reg = getRegistration(column);
-  return reg.formatDisplay(row.cells[column.id], {
-    column,
-    presentationText: row.presentation?.[column.id]?.text,
-    translate: props.translate,
-  });
+  return formatCardField(row, column, getRegistration(column), props.translate);
 }
 
 function scrollToRow(rowIndex: number): void {
@@ -550,10 +547,6 @@ const galleryFind = useGridFind({
   scrollToFlatRow: scrollToRow,
 });
 
-function isEditableGalleryTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return Boolean(target.closest('input, textarea, [contenteditable="true"]'));
-}
 
 function onGalleryRootKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented) return;
@@ -565,7 +558,7 @@ function onGalleryRootKeydown(event: KeyboardEvent): void {
     galleryFind.openFind();
     return;
   }
-  if (isEditableGalleryTarget(event.target)) return;
+  if (isEditableEventTarget(event.target)) return;
   if (lowerKey === 'z') {
     event.preventDefault();
     if (event.shiftKey) void undoHistory.redo();

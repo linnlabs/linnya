@@ -34,24 +34,31 @@ function placementGap(
 ) {
   if (afterRowId !== null && moving.has(afterRowId))
     throw new InputFailure('invalid_position', '请选择一条未选中的记录作为移动位置。');
-  let lower: string | null = afterRowId === null ? '' : null;
+  const query = { containerId, sort: { kind: 'manual' as const } };
+  let lower = '';
   let after: SemanticRecordCursor | null = null;
+  if (afterRowId !== null) {
+    const anchor = records.read(afterRowId);
+    const located = records.locateRow(query, afterRowId);
+    if (!anchor || located.kind !== 'located' || !located.cursor)
+      throw new InputFailure('record_unavailable', '指定的前一条记录已不在这张表中。');
+    lower = anchor.positionKey;
+    after = located.cursor;
+  }
   do {
     const page: SemanticRecordWindowResult = records.readWindow({
-      query: { containerId, sort: { kind: 'manual' } },
+      query,
       fieldIds: [],
-      limit: 256,
+      limit: Math.min(256, moving.size + 1),
       start: after ? { kind: 'after', cursor: after } : undefined,
     });
     if (page.kind !== 'page') throw new InputFailure('order_changed', '记录顺序已改变，请刷新后重试。');
     for (const row of page.rows) {
       if (moving.has(row.id)) continue;
-      if (lower !== null) return { lower, upper: row.positionKey };
-      if (row.id === afterRowId) lower = row.positionKey;
+      return { lower, upper: row.positionKey };
     }
     after = page.hasNext ? page.last : null;
   } while (after);
-  if (lower === null) throw new InputFailure('record_unavailable', '指定的前一条记录已不在这张表中。');
   return { lower, upper: null };
 }
 

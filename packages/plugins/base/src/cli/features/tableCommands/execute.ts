@@ -262,7 +262,7 @@ export async function executeBaseCommand(
         expectedVersion: command.expectedVersion,
         targetTableId: tableId(command.targetTable, projectId),
         title: command.title,
-      });
+      }, { conversationId: context.conversationId });
     case 'duplicateRow':
       return duplicateRow(runtime, {
         containerId: table,
@@ -365,7 +365,8 @@ export async function executeBaseCommand(
                 row,
                 layout.columns,
                 runtime.access,
-                relationTitles(db, runtime.access.records)
+                relationTitles(db, runtime.access.records),
+                runtime.access.records.readCellSources(table, [row.id], layout.columns.map(c => c.columnId))
               ),
             ],
             layout.columns,

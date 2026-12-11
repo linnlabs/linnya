@@ -23,18 +23,22 @@ export function handleAgentReview(manager: unknown, event: unknown, payload: unk
   const { containerId } = msg;
   requireBaseProject(db, containerId);
   const groups = agentReviewRepository(db, containerId);
-  if (msg.op === 'list') return groups.list();
+  if (msg.op === 'list') return groups.summaries();
+  if (msg.op === 'page') return groups.page(msg.groupId, msg.offset);
+  if (msg.op === 'rows') return groups.readRecords(msg.groupId, msg.rowIds);
   const result = createWorkspaceWriteTransaction(db, () => {
-    const group = groups.find(msg.groupId);
-    if (!group) return 'unchanged';
     if (msg.op === 'finish') {
+      const group = groups.header(msg.groupId);
+      if (!group) return 'unchanged';
       if (group.version !== msg.version) return 'new_writes';
       groups.remove(group.id);
       return 'changed';
     }
+    const group = groups.find(msg.groupId, [msg.rowId]);
+    if (!group) return 'unchanged';
     const viewed = markReviewViewed(group, msg);
     if (!viewed) return 'unchanged';
-    groups.save(viewed);
+    groups.saveRecords(group.id, viewed.records, [msg.rowId]);
     return 'changed';
   })();
   if (result === 'changed') {

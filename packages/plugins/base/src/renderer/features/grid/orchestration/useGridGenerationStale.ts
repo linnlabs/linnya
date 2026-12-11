@@ -1,5 +1,4 @@
 import { useTimer } from '@linnya/renderer-ui';
-import type { BaseRowQuery } from '@plugin/base/shared';
 import { onScopeDispose, shallowRef, watch, type ComputedRef } from 'vue';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import type { GenerationStaleInfo } from '../functions/gridGeneration';
@@ -25,37 +24,12 @@ export function findDependentGenerationColumns(
   });
 }
 
-/**
- * 合并连续行偏移，使单行写入只发 `limit: 1`，相邻多行粘贴只发极少区段查询而不重扫整列。
- */
-function groupContiguousOffsets(
-  entries: readonly { readonly rowId: string; readonly offset: number }[]
-): readonly { readonly offset: number; readonly rowIds: readonly string[] }[] {
-  if (entries.length === 0) return [];
-  const sorted = [...entries].sort((a, b) => a.offset - b.offset);
-  const ranges: { offset: number; rowIds: string[] }[] = [];
-  for (const entry of sorted) {
-    const last = ranges[ranges.length - 1];
-    if (last && entry.offset === last.offset + last.rowIds.length) {
-      last.rowIds.push(entry.rowId);
-    } else if (!last || entry.offset !== last.offset + last.rowIds.length - 1) {
-      ranges.push({ offset: entry.offset, rowIds: [entry.rowId] });
-    }
-  }
-  return ranges;
-}
-
-/**
- * 管理生成列过期状态：
- * - 初始化与批次结束时按列同步；
- * - 依据列写回成功时仅按受影响行通过 `source.locate + generation.stale({ offset, limit: 1 })` 精确刷新，
- *   绝不整列重扫。
- */
 export function useGridGenerationStale(options: UseGridGenerationStaleOptions) {
   const staleByColumn = shallowRef<ReadonlyMap<string, ReadonlyMap<string, GenerationStaleInfo>>>(
     new Map()
   );
-  let staleGen = 0;
+  let viewGeneration = 0;
+  const requests = new Map<string, Map<string, GenerationStaleInfo | undefined>>();
   let disposed = false;
 
   const pendingByColumn = new Map<string, Set<string>>();
@@ -77,15 +51,6 @@ export function useGridGenerationStale(options: UseGridGenerationStaleOptions) {
     }
   }
 
-  function buildBaseQuery(): BaseRowQuery {
-    const tbl = options.table.value;
-    return {
-      containerId: tbl.containerId,
-      ...(tbl.filter ? { filter: tbl.filter } : {}),
-      sorts: tbl.sorts ?? [],
-    };
-  }
-
   function applyColumnRowUpdates(
     columnId: string,
     checkedRowIds: readonly string[],
@@ -96,6 +61,7 @@ export function useGridGenerationStale(options: UseGridGenerationStaleOptions) {
     let changed = false;
     for (const rowId of checkedRowIds) {
       const hit = hitsByRowId.get(rowId);
+      requests.get(columnId)?.set(rowId, hit);
       const prev = nextCol.get(rowId);
       if (hit) {
         if (
@@ -127,69 +93,24 @@ export function useGridGenerationStale(options: UseGridGenerationStaleOptions) {
       return;
     }
 
-    const snapshot = new Map<string, string[]>();
-    const allRowIds = new Set<string>();
-    for (const [colId, rowSet] of pendingByColumn.entries()) {
-      const ids = [...rowSet];
-      if (ids.length === 0) continue;
-      snapshot.set(colId, ids);
-      for (const id of ids) allRowIds.add(id);
-    }
+    const snapshot = [...pendingByColumn];
     pendingByColumn.clear();
     externalQueuedVersionByRow.clear();
-    if (snapshot.size === 0) return;
-
-    const baseQuery = buildBaseQuery();
-    const offsetByRowId = new Map<string, number | null>();
-    await Promise.all(
-      [...allRowIds].map(async rowId => {
-        try {
-          const idx = await tbl.source.locate(baseQuery, rowId);
-          offsetByRowId.set(rowId, idx);
-        } catch {
-          offsetByRowId.set(rowId, null);
-        }
-      })
-    );
-    if (disposed) return;
-
     const viewId = tbl.source.layoutTarget?.viewId ?? undefined;
-    await Promise.all(
-      [...snapshot.entries()].map(async ([columnId, rowIds]) => {
-        const located: { readonly rowId: string; readonly offset: number }[] = [];
-        const missing: string[] = [];
-        for (const rowId of rowIds) {
-          const offset = offsetByRowId.get(rowId);
-          if (typeof offset === 'number' && offset >= 0) {
-            located.push({ rowId, offset });
-          } else {
-            missing.push(rowId);
-          }
+    const view = viewGeneration;
+    await Promise.all(snapshot.map(async ([columnId, ids]) => {
+      const rowIds = [...ids];
+      for (let offset = 0; offset < rowIds.length; offset += 500) {
+        const batch = rowIds.slice(offset, offset + 500);
+        try {
+          const page = await gen.stale({ containerId: tbl.containerId, columnId, viewId, rowIds: batch });
+          if (disposed || view !== viewGeneration) return;
+          applyColumnRowUpdates(columnId, batch, new Map(page.rows.map(row => [row.rowId, row])));
+        } catch {
+          // 查询失败时保留该批次的原状态。
         }
-        const hitsByRowId = new Map<string, GenerationStaleInfo>();
-        for (const range of groupContiguousOffsets(located)) {
-          try {
-            const page = await gen.stale({
-              containerId: tbl.containerId,
-              columnId,
-              ...(viewId ? { viewId } : {}),
-              offset: range.offset,
-              limit: range.rowIds.length,
-            });
-            for (const row of page.rows) {
-              hitsByRowId.set(row.rowId, {
-                inputsChanged: row.inputsChanged,
-                settingsChanged: row.settingsChanged,
-              });
-            }
-          } catch {
-            // 单行过期查询失败时保留上次状态，不阻断表格交互。
-          }
-        }
-        if (disposed) return;
-        applyColumnRowUpdates(columnId, [...located.map(e => e.rowId), ...missing], hitsByRowId);
-      })
-    );
+      }
+    }));
   }
 
   function scheduleRowCheck(columnId: string, rowId: string): void {
@@ -232,23 +153,24 @@ export function useGridGenerationStale(options: UseGridGenerationStaleOptions) {
   }
 
   async function refreshStaleForColumn(columnId: string): Promise<void> {
-    const gen = options.table.value.source.generation;
+    const { source, containerId } = options.table.value;
+    const gen = source.generation;
     if (!gen) return;
-    const myGen = ++staleGen;
+    const view = viewGeneration;
+    const request = new Map<string, GenerationStaleInfo | undefined>();
+    requests.set(columnId, request);
     const rowsMap = new Map<string, GenerationStaleInfo>();
     let offset: number | null = 0;
     try {
       while (offset !== null) {
         const page = await gen.stale({
-          containerId: options.table.value.containerId,
+          containerId,
           columnId,
-          ...(options.table.value.source.layoutTarget?.viewId
-            ? { viewId: options.table.value.source.layoutTarget.viewId }
-            : {}),
+          viewId: source.layoutTarget?.viewId ?? undefined,
           offset,
           limit: 500,
         });
-        if (myGen !== staleGen || disposed) return;
+        if (requests.get(columnId) !== request || view !== viewGeneration || disposed) return;
         for (const row of page.rows) {
           rowsMap.set(row.rowId, {
             inputsChanged: row.inputsChanged,
@@ -258,11 +180,18 @@ export function useGridGenerationStale(options: UseGridGenerationStaleOptions) {
         offset = page.nextOffset;
         if (rowsMap.size >= 5000) break;
       }
+      // 全列分页期间收到的精确行更新更新鲜，不能被先前读出的分页覆盖。
+      for (const [id, hit] of request) {
+        if (hit) rowsMap.set(id, hit);
+        else rowsMap.delete(id);
+      }
       const next = new Map(staleByColumn.value);
       next.set(columnId, rowsMap);
       staleByColumn.value = next;
     } catch {
       // 过期查询失败时保留上次状态，不阻断表格交互。
+    } finally {
+      if (requests.get(columnId) === request) requests.delete(columnId);
     }
   }
 
@@ -277,7 +206,7 @@ export function useGridGenerationStale(options: UseGridGenerationStaleOptions) {
 
   // 监听来自详情面板等外部途径的行变更，按受影响的单行刷新生成列过期状态。
   watch(
-    () => [options.table.value.source, options.table.value.containerId] as const,
+    [() => options.table.value.source, () => options.table.value.containerId] as const,
     ([source, containerId]) => {
       unsubscribeExternal?.();
       unsubscribeExternal = null;
@@ -296,12 +225,22 @@ export function useGridGenerationStale(options: UseGridGenerationStaleOptions) {
   );
 
   watch(
-    () =>
-      options.allColumns.value
+    [
+      () => options.table.value.containerId,
+      () => options.table.value.source.layoutTarget?.viewId,
+      () => JSON.stringify(options.table.value.filter),
+      () => options.allColumns.value
         .filter(c => Boolean(c.generation))
         .map(c => `${c.id}:${c.generation?.revision ?? 0}`)
         .join(','),
+    ] as const,
     () => {
+      viewGeneration++;
+      requests.clear();
+      staleByColumn.value = new Map();
+      pendingByColumn.clear();
+      handledVersionByRow.clear();
+      externalQueuedVersionByRow.clear();
       refreshAllStaleColumns();
     },
     { immediate: true }
@@ -317,7 +256,7 @@ export function useGridGenerationStale(options: UseGridGenerationStaleOptions) {
 
   onScopeDispose(() => {
     disposed = true;
-    staleGen += 1;
+    requests.clear();
     flushTimer.cancel();
     pendingByColumn.clear();
     handledVersionByRow.clear();

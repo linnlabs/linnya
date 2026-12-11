@@ -1,7 +1,9 @@
+import { useBaseRowSubscription } from '../../rowWindowTransport/useBaseRowSubscription';
+import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import type { JsonValue } from '@app/schemas';
 import { errorToString } from '@linnya/foundation';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
-import type { BaseRowChange, BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
+import type { BaseRowChange, BaseWindowRow } from '@plugin/base/shared';
 import { computed, onScopeDispose, shallowRef, watch, type ComputedRef } from 'vue';
 import {
   RowWindowCache,
@@ -55,7 +57,6 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
   const laneCaches = new Map<string, RowWindowCache>();
   const laneDemands = new Map<string, LaneViewportDemand>();
   let loadGeneration = 0;
-  let unsubscribe: (() => void) | null = null;
 
   const groupableColumns = computed(() => listBoardGroupableColumns(options.columns.value));
   const activeGroupColumn = computed(() =>
@@ -88,13 +89,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     return buildBoardLanes(col, buckets.value, options.translate.value);
   });
 
-  function buildBaseQuery(): BaseRowQuery {
-    return {
-      containerId: options.table.value.containerId,
-      ...(options.table.value.filter ? { filter: options.table.value.filter } : {}),
-      sorts: options.table.value.sorts ?? [],
-    };
-  }
+  const rowQuery = computed(() => buildViewRowQuery(options.table.value));
 
   function ensureLaneCache(lane: BaseBoardLane): RowWindowCache {
     const existing = laneCaches.get(lane.keyId);
@@ -108,7 +103,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     });
     if (col) {
       cache.resetQuery(options.table.value.source, {
-        ...buildBaseQuery(),
+        ...rowQuery.value,
         group: { columnId: col.id, key: lane.key },
       });
     }
@@ -174,7 +169,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     }
     loading.value = true;
     try {
-      const reply = await groupsFn(buildBaseQuery(), col.id);
+      const reply = await groupsFn(rowQuery.value, col.id);
       if (myGen !== loadGeneration) return;
       buckets.value = reply.groups;
       revision.value += 1;
@@ -425,7 +420,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
         } else {
           try {
             const page = await options.table.value.source.readWindow({
-              ...buildBaseQuery(),
+              ...rowQuery.value,
               group: { columnId: col.id, key: params.lane.key },
               columnIds: [col.id],
               window: { kind: 'range', start: lastIndex, limit: 1 },
@@ -483,14 +478,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     void reloadBoard();
   }
 
-  function bindSubscription(): void {
-    unsubscribe?.();
-    unsubscribe = null;
-    unsubscribe = options.table.value.source.subscribe(
-      options.table.value.containerId,
-      handleRowChange
-    );
-  }
+  useBaseRowSubscription(options.table, handleRowChange);
 
   watch(
     [
@@ -501,7 +489,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       activeGroupColumn,
     ],
     () => {
-      bindSubscription();
+
       void reloadBoard();
     },
     { immediate: true, deep: true }
@@ -519,8 +507,6 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
 
   onScopeDispose(() => {
     loadGeneration += 1;
-    unsubscribe?.();
-    unsubscribe = null;
     laneCaches.clear();
   });
 

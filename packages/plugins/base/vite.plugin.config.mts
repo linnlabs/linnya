@@ -21,6 +21,10 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: /^@app\/schemas$/,
+        replacement: path.resolve(repositoryRoot, 'packages/schemas/src/index.ts'),
+      },
+      {
         find: /^@app\/schemas\/(.+)$/,
         replacement: path.resolve(repositoryRoot, 'packages/schemas/src/$1'),
       },

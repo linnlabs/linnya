@@ -19,7 +19,7 @@ import type { TaskBindings } from '../tasks/functions/resolveTaskBindings';
 import { waitingForUser, assignedTo, categoryOf, fieldValue } from '../tasks/functions/taskRules';
 import { taskScope } from '../tasks/query';
 import { submissionNotes } from '../tasks/handoffs';
-import { latestPageReviews } from '../tasks/reviews';
+import { latestPageReviews, latestReturnedRowIds } from '../tasks/reviews';
 import { creatorLabel } from './creator';
 
 type TaskWithActor = Omit<ManagementPage['tasks'][number], 'assignee'> & {
@@ -109,12 +109,15 @@ function tableTasks(
   return (filter: ManagementFilter, start: number, limit: number) => {
     const rows: TaskWithActor[] = [];
     // 退回给人的待办取决于插件活动。只有这类表的待处理窗口需要在记录筛选后核对活动。
-    const checkReturns =
-      filter === 'waiting' &&
-      fields.roles.assignee &&
-      db
-        .prepare("SELECT 1 FROM base_task_reviews WHERE table_id=? AND action='return' LIMIT 1")
-        .get(id);
+    const todo = filter === 'waiting' && fields.roles.assignee ? queryFor(['todo']) : null;
+    const assignee = fields.roles.assignee;
+    const checkReturns = todo && assignee && (() => {
+      const ids = latestReturnedRowIds(db, id);
+      if (!ids.length) return false;
+      const visible = records.orderRowIds(todo, ids);
+      return records.readRows(id, visible, [assignee.columnId])
+        .some(row => assignedTo(fieldValue(row, assignee))?.kind === 'user');
+    })();
     const query = queryFor(
       filter === 'all'
         ? []

@@ -166,6 +166,7 @@ export {
   computeRowScrollGeometry,
   computeScrollTopToRevealRow,
   logicalToPhysicalScrollTop,
+  scrollRowViewport,
   normalizeWheelDeltaY,
   physicalToLogicalScrollTop,
   reconcileNativeScrollTop,
@@ -543,6 +544,7 @@ export {
   hasCardFieldValue,
   resolveVisibleCardFields,
 } from './functions/cardFieldDisplay';
+export { formatCardField } from './functions/cardFieldDisplay';
 export type { ResolvedCardFields } from './functions/cardFieldDisplay';
 export { useGridEditController } from './orchestration/useGridEditController';
 export type { GridEditControllerOptions } from './orchestration/useGridEditController';

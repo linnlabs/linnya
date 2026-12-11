@@ -145,3 +145,11 @@ export function computeCardFieldsBlockHeight(
     blockHeight: computeActualCardFieldsBlockHeight(cappedFieldCount, hasOverflowRow),
   };
 }
+
+export function formatCardField(
+  row: BaseWindowRow, column: BaseGridColumn, registration: GridCellEditorRegistration, translate: GridTranslateFn
+): string {
+  return registration.formatDisplay(row.cells[column.id], {
+    column, presentationText: row.presentation?.[column.id]?.text, translate,
+  });
+}

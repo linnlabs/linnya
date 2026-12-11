@@ -1,3 +1,4 @@
+import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import type { JsonValue } from '@app/schemas';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import type {
@@ -139,13 +140,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
     };
   });
 
-  function buildBaseQuery(): BaseRowQuery {
-    return {
-      containerId: options.containerId.value,
-      ...(options.filter.value ? { filter: options.filter.value } : {}),
-      sorts: options.sorts.value,
-    };
-  }
+  const rowQuery = computed(() => buildViewRowQuery({ containerId: options.containerId.value, filter: options.filter.value, sorts: options.sorts.value }));
 
   function dispose(window: GroupWindow | undefined): void {
     for (const cache of window?.caches.values() ?? []) cache.dispose();
@@ -323,7 +318,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
       loadingGroups.value = false;
       return;
     }
-    const query = buildBaseQuery();
+    const query = rowQuery.value;
     loadingGroups.value = true;
     try {
       const reply = await groupsFn(query, columnId);
@@ -562,7 +557,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
     unsubscribe = options.source.value.subscribe(options.containerId.value, handleRowChange);
   }
 
-  const querySignature = computed(() => JSON.stringify(buildBaseQuery()));
+  const querySignature = computed(() => JSON.stringify(rowQuery.value));
   watch(
     [options.identity ?? options.source, querySignature, collapseSessionKey,
       () => options.windowRevision?.value],

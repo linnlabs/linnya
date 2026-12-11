@@ -3,10 +3,9 @@ import { computed, ref, useId, watch } from 'vue';
 import { useHistoryTime, useLocalization } from '@app/localization';
 import { BaseButton, CommandBar, ToolbarButton, ToolbarGroup } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
-import type { BaseAgentGroup } from '../../../../shared/features/agentReview/messages';
+import type { BaseAgentGroupSummary } from '../../../../shared/features/agentReview/messages';
 import { baseText } from '../../localization/messages';
 import type { ReviewMessageKey } from '../definitions/reviewMessages';
-import { countAgentChanges } from '../functions/projectAgentReview';
 import type { useBaseAgentReview } from '../orchestration/useBaseAgentReview';
 
 const props = defineProps<{
@@ -19,7 +18,7 @@ const text = (key: ReviewMessageKey, params?: Record<string, string | number>) =
   t({ ...baseText(key), params });
 const expanded = ref(false);
 const panelId = useId();
-const { groups, active, targets, index, focus, busy, error, lists, hiddenCount, ordering } =
+const { groups, active, targets, index, focus, busy, error, lists, hiddenCount, ordering, pageCount, pageIndex } =
   props.review;
 const position = computed(() => (targets.value.length ? Math.max(1, index.value + 1) : 0));
 const totalTargets = computed(() => targets.value.length + hiddenCount.value);
@@ -30,7 +29,7 @@ const sections = computed(() =>
   ].filter(section => section.rows.length)
 );
 
-function actor(group: BaseAgentGroup) {
+function actor(group: BaseAgentGroupSummary) {
   if (!group.executor) return text('base.review.agent');
   return group.executor.name
     ? text('base.review.cliNamed', { name: group.executor.name })
@@ -39,8 +38,8 @@ function actor(group: BaseAgentGroup) {
 function countLabel(unit: 'records' | 'cells', count: number) {
   return text(`base.review.${unit}.${count === 1 ? 'one' : 'many'}`, { count });
 }
-function describe(group: BaseAgentGroup) {
-  const counts = countAgentChanges(group);
+function describe(group: BaseAgentGroupSummary) {
+  const { counts } = group;
   const parts: string[] = [];
   if (counts.updated)
     parts.push(
@@ -176,6 +175,13 @@ watch(focus, target => {
           </ul>
         </div>
       </template>
+      <ToolbarGroup v-if="pageCount > 1">
+        <ToolbarButton :label="text('base.review.previousPage')" :disabled="busy || pageIndex === 0"
+          @click="review.changePage(-1)"><ChevronIcon direction="left" /></ToolbarButton>
+        <span class="base-agent-review__position">{{ pageIndex + 1 }} / {{ pageCount }}</span>
+        <ToolbarButton :label="text('base.review.nextPage')" :disabled="busy || pageIndex + 1 >= pageCount"
+          @click="review.changePage(1)"><ChevronIcon direction="right" /></ToolbarButton>
+      </ToolbarGroup>
     </section>
     <CommandBar class="base-agent-review__bar" :aria-label="text('base.review.barLabel')">
       <ToolbarGroup class="base-agent-review__lead">

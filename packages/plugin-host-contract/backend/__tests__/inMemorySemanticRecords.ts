@@ -480,12 +480,46 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       const row = record(state, id);
       return row ? structuredClone(project(row)) : null;
     },
+    readRows(container, ids, fieldIds) {
+      return ids.flatMap(id => {
+        const row = record(state, id);
+        if (!row || row.inTrash || row.containerId !== container) return [];
+        const value = project(row);
+        return [structuredClone({
+          ...value, values: Object.fromEntries(Object.entries(value.values).filter(([field]) => fieldIds.includes(field))),
+        })];
+      });
+    },
     readWindow(request) {
       if (!activeContainer(request.query.containerId)) return {kind:'invalid_query'};
       return queryResult(() => recordWindow(availableRows(state),projectId,schema,version(state,request.query.containerId),request));
     },
     count(query) { return { total: selectedRows(availableRows(state), query,schema).length, version: { ...version(state, query.containerId) } }; },
     locate(query, index) { return activeContainer(query.containerId) ? queryResult(() => locateRecord(availableRows(state),projectId,schema,query,version(state,query.containerId),index)) : {kind:'invalid_query'}; },
+    locateRow(query, id, rank) {
+      if (!activeContainer(query.containerId)) return {kind:'invalid_query'};
+      return queryResult(() => {
+        const index = sortedRecords(availableRows(state), query, schema).findIndex(row => row.id === id);
+        const mark = version(state, query.containerId);
+        return { ...locateRecord(availableRows(state),projectId,schema,query,mark,index < 0 ? Number.MAX_SAFE_INTEGER : index),
+          index: rank && index >= 0 ? index : undefined };
+      });
+    },
+    orderRowIds(query, ids) {
+      const pending = new Set(ids);
+      return sortedRecords(availableRows(state), query, schema).map(row => row.id).filter(id => pending.has(id));
+    },
+    readCellSources(container, ids, fields) {
+      const result = new Map<string, Record<string, SemanticRecordCellSource>>();
+      for (const id of ids) {
+        if (record(state, id)?.containerId !== container) continue;
+        result.set(id, Object.fromEntries(fields.flatMap(field => {
+          const source = state.sources.get(id)?.get(field);
+          return source ? [[field, structuredClone(source)]] : [];
+        })));
+      }
+      return result;
+    },
     find(query,search) { if (!activeContainer(query.containerId)) invalidRecordQuery('容器不可用');
       return {indices:findRecords(availableRows(state),schema,query,search),version:version(state,query.containerId)}; },
     groups(query,id,displayField) { if (!activeContainer(query.containerId)) invalidRecordQuery('容器不可用');

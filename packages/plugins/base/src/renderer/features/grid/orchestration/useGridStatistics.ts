@@ -1,8 +1,8 @@
+import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import { errorToString } from '@linnya/foundation';
 import { useTimer } from '@linnya/renderer-ui';
 import type {
   BaseColumnStatistics,
-  BaseRowQuery,
   BaseRowWindowSource,
   BaseSort,
   BaseStatistic,
@@ -87,13 +87,7 @@ export function useGridStatistics(options: UseGridStatisticsOptions) {
 
   const hasActiveStatistics = computed(() => Object.keys(selectedMap.value).length > 0);
 
-  function buildStatisticsQuery(): BaseRowQuery {
-    return {
-      containerId: options.containerId.value,
-      ...(options.filter.value ? { filter: options.filter.value } : {}),
-      sorts: options.sorts.value,
-    };
-  }
+  const rowQuery = computed(() => buildViewRowQuery({ containerId: options.containerId.value, filter: options.filter.value, sorts: options.sorts.value }));
 
   async function fetchStatisticsNow(): Promise<void> {
     const statsFn = options.source.value.statistics;
@@ -105,7 +99,7 @@ export function useGridStatistics(options: UseGridStatisticsOptions) {
     loading.value = true;
     requestCount.value += 1;
     try {
-      const result = await statsFn(buildStatisticsQuery());
+      const result = await statsFn(rowQuery.value);
       if (seq !== requestSeq) return;
       snapshot.value = result;
       dirtySinceLastFetch = false;

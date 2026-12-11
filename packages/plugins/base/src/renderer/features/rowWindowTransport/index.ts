@@ -198,7 +198,24 @@ export function createBaseRendererRowSource(
         return rowEditSchema.parse(await invoke({ op: 'deleteRow', request }));
       },
       async writeCellChunks(request) {
-        return chunkReceiptSchema.parse(await invoke({ op: 'writeCellChunks', request }));
+        const rows = new Map<string, Array<(typeof request.cells)[number]>>();
+        for (const cell of request.cells) {
+          const row = rows.get(cell.rowId);
+          if (row) row.push(cell);
+          else rows.set(cell.rowId, [cell]);
+        }
+        // 同一行所有格子必须在同一版提交；IPC 每次只等一小批。
+        const pending = [...rows.values()];
+        let committedRows = 0;
+        for (let i = 0; i < pending.length; i += 50) {
+          const receipt = chunkReceiptSchema.parse(await invoke({
+            op: 'writeCellChunks',
+            request: { ...request, cells: pending.slice(i, i + 50).flat() },
+          }));
+          if (!receipt.ok) return { ...receipt, committedRows: committedRows + receipt.committedRows };
+          committedRows += receipt.result.committedRows;
+        }
+        return { ok: true, result: { committedRows } };
       },
       saveViewStatistics({ statistics, ...target }) {
         return saveViewSettings({ ...target, patch: { statistics } });

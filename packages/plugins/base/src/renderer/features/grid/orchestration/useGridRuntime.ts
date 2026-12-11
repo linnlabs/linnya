@@ -1,13 +1,8 @@
 import type { JsonValue } from '@app/schemas';
 import { clamp } from '@linnya/foundation';
-import { computed, nextTick, shallowRef, watch, type Ref } from 'vue';
+import { computed, shallowRef, watch, type Ref } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
-import {
-  defaultGridMessageTranslate,
-  formatGridMessage,
-  resolveGridText,
-  type GridTranslateFn,
-} from '../definitions/gridMessages';
+import type { GridTranslateFn } from '../definitions/gridMessages';
 import type {
   BaseGridColumn,
   BaseGridDateGroupUnit,
@@ -16,20 +11,10 @@ import type {
   GridRecordActionId,
 } from '../definitions/gridTypes';
 import {
-  BATCH_SET_COLUMN_CHUNK_SIZE,
-  BATCH_SET_COLUMN_MAX_ROWS,
-  chunkBatchRows,
-  formatBatchConflictRowLabel,
-  listBatchEditableColumns,
-} from '../functions/gridBatchSetValues';
-import {
-  DEFAULT_GRID_COPY_LIMITS,
   type GridClipboardWriter,
   type GridCopyLimits,
 } from '../functions/gridClipboard';
-import { findOptionByName } from '../functions/gridColumnMenu';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
-import { DEFAULT_MAX_ROW_STRUCTURE_BATCH } from '../functions/gridStructureOps';
 import type {
   BaseRowQuery,
   BaseView,
@@ -37,13 +22,10 @@ import type {
   BaseWindowRow,
 } from '@plugin/base/shared';
 import {
-  appendAssetsToValue,
   isStructuredColumnType,
-  parseAssetsValue,
 } from '../functions/cellValueParsing';
 import {
   extractImageFilesFromDataTransfer,
-  hasImageFilesInDataTransfer,
 } from '../functions/gridImageFiles';
 import {
   buildGroupNewRowCells,
@@ -51,26 +33,24 @@ import {
   nearestGroupedDataIndex,
   type GridGroupSection,
 } from '../functions/gridGrouping';
-import {
-  executeCreateLinkedRow,
-  type CreateLinkedRowRequestPayload,
-} from '../functions/gridLinkedRow';
 import type { computeArithmeticRowWindow } from '../functions/rowPositionMapping';
 import type { ViewportDemand } from '../functions/rowWindowCache';
-import { cloneUndoJsonValue, type TableUndoCellEntry } from '../functions/tableUndoStack';
+import { cloneUndoJsonValue } from '../functions/tableUndoStack';
+import { useGridBatchActions } from './useGridBatchActions';
 import { useGridColumnLayout } from './useGridColumnLayout';
 import { useGridColumnMenu } from './useGridColumnMenu';
 import { useGridCopyController } from './useGridCopyController';
 import { useGridEditController } from './useGridEditController';
 import { useGridFind } from './useGridFind';
 import { useGridGrouping } from './useGridGrouping';
+import { useGridImageDrop } from './useGridImageDrop';
 import { useGridPasteAndFill } from './useGridPasteAndFill';
 import { useGridRowSelection } from './useGridRowSelection';
 import { useGridSelectionAndKeyboard } from './useGridSelectionAndKeyboard';
 import { useGridStatistics } from './useGridStatistics';
 import { useGridStructureOps, type ColumnWidthPreview } from './useGridStructureOps';
 import { useGridViewportScroll } from './useGridViewportScroll';
-import { waitForSyncedOptionId } from './useInlineOptionCreation';
+import { useGridInlineCreation } from './useGridInlineCreation';
 import { useRowWindowController } from './useRowWindowController';
 import { useOptimisticRowMove } from './useOptimisticRowMove';
 import { useTableUndoHistory } from './useTableUndoHistory';
@@ -592,196 +572,12 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     translate: options.translate,
   });
 
-  const batchActionBusy = shallowRef(false);
-
-  async function batchCopyCheckedRows(): Promise<boolean> {
-    if (batchActionBusy.value || !rowSelection.hasSelection.value) return false;
-    batchActionBusy.value = true;
-    try {
-      const maxRows = options.copyLimits?.maxRows ?? DEFAULT_GRID_COPY_LIMITS.maxRows;
-      const rows = await rowSelection.resolveCheckedRows({
-        columnIds: columnLayout.allColumnIds.value,
-        maxRows,
-        limitErrorKey: 'base.grid.batch.copyTooMany',
-      });
-      if (!rows || rows.length === 0) return false;
-      const payload = await copyController.copyRows(rows, columnLayout.resolvedColumns.value);
-      return payload !== null;
-    } finally {
-      batchActionBusy.value = false;
-    }
-  }
-
-  const batchEditDialogOpen = shallowRef(false);
-  const batchEditError = shallowRef<string | null>(null);
-  const canBatchEdit = computed(
-    () =>
-      typeof sourceRef.value.operations?.setColumnValues === 'function' &&
-      listBatchEditableColumns(columnLayout.resolvedColumns.value).length > 0
-  );
-
-  function openBatchEditDialog(): void {
-    if (!canBatchEdit.value || !rowSelection.hasSelection.value) return;
-    batchEditError.value = null;
-    batchEditDialogOpen.value = true;
-  }
-
-  function closeBatchEditDialog(): void {
-    if (batchActionBusy.value) return;
-    batchEditDialogOpen.value = false;
-    batchEditError.value = null;
-  }
-
-  async function batchSetCheckedColumnValues(
-    columnId: string,
-    value: JsonValue
-  ): Promise<boolean> {
-    if (batchActionBusy.value || !rowSelection.hasSelection.value) return false;
-    const translate = options.translate?.value ?? defaultGridMessageTranslate;
-    const setColumnValues = sourceRef.value.operations?.setColumnValues;
-    if (!setColumnValues) {
-      batchEditError.value = formatGridMessage(translate, 'base.grid.batch.editUnavailable');
-      return false;
-    }
-    const targetColumn = columnLayout.columnById.value.get(columnId);
-    if (!targetColumn) return false;
-
-    batchActionBusy.value = true;
-    batchEditError.value = null;
-    try {
-      const titleColId = columnLayout.allColumnIds.value[0];
-      const fetchColumnIds =
-        titleColId && titleColId !== columnId ? [titleColId, columnId] : [columnId];
-      const rows = await rowSelection.resolveCheckedRows({
-        columnIds: fetchColumnIds,
-        maxRows: BATCH_SET_COLUMN_MAX_ROWS,
-        limitErrorKey: 'base.grid.batch.editTooMany',
-      });
-      if (!rows || rows.length === 0) {
-        if (rowSelection.noticeMessage.value) {
-          batchEditError.value = rowSelection.noticeMessage.value;
-          rowSelection.clearNotice();
-        }
-        return false;
-      }
-
-      const chunks = chunkBatchRows(rows, BATCH_SET_COLUMN_CHUNK_SIZE);
-      const committedEntries: TableUndoCellEntry[] = [];
-      let committedCount = 0;
-
-      for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex += 1) {
-        const chunk = chunks[chunkIndex];
-        const receipt = await setColumnValues({
-          containerId: containerIdRef.value,
-          columnId,
-          rows: chunk.map(row => ({ rowId: row.rowId, expectedVersion: row.version })),
-          value,
-        });
-
-        if (!receipt.ok) {
-          if (committedEntries.length > 0) {
-            undoHistory.recordStep({ kind: 'cellWrites', cells: committedEntries });
-            if (isStructuredColumnType(targetColumn.type)) {
-              refreshActiveRows();
-            } else {
-              notifyStatisticsDataChanged?.();
-            }
-          }
-          if (receipt.code === 'task_action_required') {
-            batchEditError.value = formatGridMessage(
-              translate,
-              'base.grid.batch.editTaskStatusRequired'
-            );
-          } else if (
-            receipt.code === 'version_conflict' ||
-            receipt.code === 'revision_conflict' ||
-            receipt.code === 'not_found'
-          ) {
-            const rowLabel = formatBatchConflictRowLabel({
-              rowId: receipt.rowId,
-              rows: chunk,
-              titleColumnId: titleColId,
-            });
-            if (committedCount > 0 && rowLabel) {
-              batchEditError.value = formatGridMessage(
-                translate,
-                'base.grid.batch.editPartialConflictRow',
-                { committed: committedCount, chunk: chunkIndex + 1, row: rowLabel }
-              );
-            } else if (rowLabel) {
-              batchEditError.value = formatGridMessage(
-                translate,
-                'base.grid.batch.editConflictRow',
-                { row: rowLabel }
-              );
-            } else {
-              batchEditError.value = formatGridMessage(
-                translate,
-                'base.grid.batch.editConflictGeneric'
-              );
-            }
-          } else {
-            batchEditError.value = resolveGridText(translate, receipt.message);
-          }
-          return false;
-        }
-
-        const versionByRowId = new Map(receipt.result.map(item => [item.rowId, item.version] as const));
-        for (const row of chunk) {
-          const nextVersion = versionByRowId.get(row.rowId) ?? row.version + 1;
-          const beforeValue = cloneUndoJsonValue(row.cells[columnId] ?? null);
-          const afterValue = cloneUndoJsonValue(value);
-          committedEntries.push({
-            rowId: row.rowId,
-            columnId,
-            beforeValue,
-            afterValue,
-            baseVersion: row.version,
-            version: nextVersion,
-          });
-          applyConfirmedWriteUnified(row.rowId, columnId, afterValue, nextVersion);
-          committedCount += 1;
-        }
-      }
-
-      if (committedEntries.length > 0) {
-        undoHistory.recordStep({ kind: 'cellWrites', cells: committedEntries });
-      }
-      if (isStructuredColumnType(targetColumn.type) || displayGrouped.value) {
-        refreshActiveRows();
-      }
-      batchEditDialogOpen.value = false;
-      void nextTick(() => {
-        viewportRef.value?.focus({ preventScroll: true });
-      });
-      return true;
-    } finally {
-      batchActionBusy.value = false;
-    }
-  }
-
-  async function batchDeleteCheckedRows(): Promise<number> {
-    if (batchActionBusy.value || !rowSelection.hasSelection.value) return 0;
-    batchActionBusy.value = true;
-    try {
-      const idCol = columnLayout.allColumnIds.value[0];
-      const rows = await rowSelection.resolveCheckedRows({
-        columnIds: idCol ? [idCol] : [],
-        maxRows: DEFAULT_MAX_ROW_STRUCTURE_BATCH,
-        limitErrorKey: 'base.grid.row.deleteTooMany',
-      });
-      if (!rows || rows.length === 0) return 0;
-      const deletedCount = await structureOps.deleteRowsBySnapshots(
-        rows.map(row => ({ rowId: row.rowId, version: row.version }))
-      );
-      if (deletedCount > 0) {
-        rowSelection.clearSelection();
-      }
-      return deletedCount;
-    } finally {
-      batchActionBusy.value = false;
-    }
-  }
+  const batch = useGridBatchActions({
+    sourceRef, containerIdRef, displayGrouped, viewportRef, rowSelection, columnLayout, copyController,
+    structureOps, undoHistory, applyConfirmedWriteUnified, refreshActiveRows,
+    notifyStatisticsDataChanged: () => notifyStatisticsDataChanged?.(),
+    copyLimits: options.copyLimits, translate: options.translate,
+  });
 
   const pendingRevealColumnId = shallowRef<string | null>(null);
   watch(
@@ -856,184 +652,12 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     if (live) editController.syncSessionColumn(live);
   });
 
-  const creatingInlineOption = shallowRef(false);
-  const creatingLinkedRow = shallowRef(false);
-
-  async function createLinkedRowInSession(
-    payload: CreateLinkedRowRequestPayload
-  ): Promise<boolean> {
-    const session = editController.session.value;
-    if (!session || session.columnType !== 'relation' || creatingLinkedRow.value) return false;
-    creatingLinkedRow.value = true;
-    try {
-      const translate = options.translate?.value ?? defaultGridMessageTranslate;
-      const outcome = await executeCreateLinkedRow({
-        table: options.table.value,
-        session,
-        targetTableId: payload.targetTableId,
-        title: payload.title,
-        translate,
-        applyConfirmedWrite: applyConfirmedWriteUnified,
-        recordUndoStep: step => undoHistory.recordStep(step),
-        refreshAfterWrite: () => {
-          refreshActiveRows();
-        },
-      });
-      if (!outcome.ok) {
-        editController.setSessionError(outcome.message);
-        return false;
-      }
-      editController.cancelEdit();
-      void nextTick(() => {
-        viewportRef.value?.focus({ preventScroll: true });
-      });
-      return true;
-    } catch (error) {
-      const translate = options.translate?.value ?? defaultGridMessageTranslate;
-      const reason = error instanceof Error && error.message.trim() ? error.message.trim() : '';
-      editController.setSessionError(
-        reason
-          ? formatGridMessage(translate, 'base.grid.edit.submitFailed', {
-              reason: resolveGridText(translate, reason),
-            })
-          : formatGridMessage(translate, 'base.grid.edit.submitUnknownError')
-      );
-      return false;
-    } finally {
-      creatingLinkedRow.value = false;
-    }
-  }
-
-  async function createInlineOption(rawName: string): Promise<boolean> {
-    const session = editController.session.value;
-    if (!session || creatingInlineOption.value) return false;
-    const liveCol = columnLayout.columnById.value.get(session.columnId) ?? session.column;
-    if (!liveCol) return false;
-    const trimmed = rawName.trim();
-    if (!trimmed) return false;
-
-    const existing = findOptionByName(liveCol.options, trimmed);
-    if (existing?.id) {
-      if (session.columnType === 'multi_select') {
-        const cur = Array.isArray(session.draftValue)
-          ? session.draftValue.filter((id): id is string => typeof id === 'string')
-          : [];
-        if (!cur.includes(existing.id)) {
-          editController.setDraftValue([...cur, existing.id]);
-        }
-        editController.setFilterQuery('');
-        return true;
-      }
-      await selectionAndKeyboard.commitDirectValueAndMove(existing.id, 'enter');
-      return true;
-    }
-
-    const snapshotRowIndex = session.rowIndex;
-    const snapshotRowId = session.rowId;
-    const snapshotColId = session.columnId;
-    const snapshotColType = session.columnType;
-    const snapshotVersion = session.expectedVersion;
-    const snapshotMultiIds = Array.isArray(session.draftValue)
-      ? session.draftValue.filter((id): id is string => typeof id === 'string')
-      : [];
-
-    creatingInlineOption.value = true;
-    try {
-      const appended = await columnMenu.appendOptionToColumn(liveCol, trimmed);
-      if (!appended.ok) {
-        editController.setSessionError(appended.message);
-        return false;
-      }
-
-      const readOptionIdNow = (): string | null => {
-        const col = columnLayout.columnById.value.get(snapshotColId);
-        const found = findOptionByName(col?.options, trimmed);
-        return typeof found?.id === 'string' && found.id.length > 0 ? found.id : null;
-      };
-
-      // 先看是否已同步更新（开发页 / 立即回写宿主）。
-      let createdId = readOptionIdNow();
-      if (!createdId) {
-        await nextTick();
-        createdId = readOptionIdNow();
-      }
-
-      if (createdId && editController.session.value?.rowId === snapshotRowId) {
-        if (snapshotColType === 'multi_select') {
-          const nextIds = snapshotMultiIds.includes(createdId)
-            ? snapshotMultiIds
-            : [...snapshotMultiIds, createdId];
-          editController.setDraftValue(nextIds);
-          editController.setFilterQuery('');
-          return true;
-        }
-        await selectionAndKeyboard.commitDirectValueAndMove(createdId, 'enter');
-        return true;
-      }
-
-      // 正式页在编辑会话开启期间可能暂缓重读布局：先结束当前会话放行布局刷新，再等待新选项 ID 落位并写入/重开。
-      if (editController.session.value?.rowId === snapshotRowId) {
-        editController.cancelEdit();
-      }
-
-      createdId = await waitForSyncedOptionId({
-        getOptions: () => columnLayout.columnById.value.get(snapshotColId)?.options,
-        watchSource: columnLayout.resolvedColumns,
-        optionName: trimmed,
-      });
-
-      if (!createdId) {
-        const translate = options.translate?.value ?? defaultGridMessageTranslate;
-        columnMenu.showNotice(
-          formatGridMessage(translate, 'base.grid.choice.createOptionSyncFailed'),
-          true
-        );
-        return false;
-      }
-
-      const updatedCol = columnLayout.columnById.value.get(snapshotColId);
-      if (snapshotColType === 'multi_select') {
-        const nextIds = snapshotMultiIds.includes(createdId)
-          ? snapshotMultiIds
-          : [...snapshotMultiIds, createdId];
-        if (updatedCol && editController.startEdit({ rowIndex: snapshotRowIndex, column: updatedCol })) {
-          editController.setDraftValue(nextIds);
-          editController.setFilterQuery('');
-          return true;
-        }
-        const liveRow = getRowAtFlatIndex(snapshotRowIndex);
-        const receipt = await sourceRef.value.writeCell({
-          containerId: containerIdRef.value,
-          rowId: snapshotRowId,
-          columnId: snapshotColId,
-          expectedVersion: liveRow?.version ?? snapshotVersion,
-          value: nextIds,
-        });
-        if (receipt.ok) {
-          applyConfirmedWriteUnified(snapshotRowId, snapshotColId, nextIds, receipt.result.version);
-          return true;
-        }
-        return false;
-      }
-
-      const liveRow = getRowAtFlatIndex(snapshotRowIndex);
-      const receipt = await sourceRef.value.writeCell({
-        containerId: containerIdRef.value,
-        rowId: snapshotRowId,
-        columnId: snapshotColId,
-        expectedVersion: liveRow?.version ?? snapshotVersion,
-        value: createdId,
-      });
-      if (receipt.ok) {
-        applyConfirmedWriteUnified(snapshotRowId, snapshotColId, createdId, receipt.result.version);
-        refreshActiveRows();
-        return true;
-      }
-      return false;
-    } finally {
-      creatingInlineOption.value = false;
-    }
-  }
+  const { creatingInlineOption, creatingLinkedRow, createLinkedRowInSession, createInlineOption } =
+    useGridInlineCreation({
+      table: options.table, translate: options.translate, sourceRef, containerIdRef, editController,
+      selectionAndKeyboard, viewportRef, columnMenu, columnLayout, undoHistory, getRowAtFlatIndex,
+      applyConfirmedWriteUnified, refreshActiveRows,
+    });
 
   function isEditingDomInput(): boolean {
     const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
@@ -1105,108 +729,16 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     });
   }
 
-  const imageDropTarget = shallowRef<{ readonly rowIndex: number; readonly columnId: string } | null>(
-    null
-  );
-  const imageUploadNotice = shallowRef<string | null>(null);
-
-  function clearImageUploadNotice(): void {
-    imageUploadNotice.value = null;
-  }
-
-  function resolveEditableImageCellFromEvent(
-    event: DragEvent
-  ): { readonly rowIndex: number; readonly column: BaseGridColumn } | null {
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) return null;
-    const cellEl = target.closest<HTMLElement>('.base-grid__cell[data-row-index][data-column-id]');
-    if (!cellEl) return null;
-    const rawRowIdx = cellEl.getAttribute('data-row-index');
-    const columnId = cellEl.getAttribute('data-column-id');
-    if (rawRowIdx === null || !columnId) return null;
-    const rowIndex = Number(rawRowIdx);
-    if (!Number.isSafeInteger(rowIndex) || rowIndex < 0) return null;
-    const column = columnLayout.columnById.value.get(columnId);
-    if (!column || column.type !== 'image' || column.readonly) return null;
-    return { rowIndex, column };
-  }
-
-  async function uploadImagesToCell(
-    rowIndex: number,
-    column: BaseGridColumn,
-    files: readonly File[]
-  ): Promise<boolean> {
-    if (column.type !== 'image' || column.readonly || files.length === 0) return false;
-    const translate = options.translate?.value ?? defaultGridMessageTranslate;
-    const uploader = options.table.value.uploadImageFiles;
-    if (!uploader) {
-      imageUploadNotice.value = formatGridMessage(translate, 'base.grid.image.uploadUnavailable');
-      return false;
-    }
-    const row = getRowAtFlatIndex(rowIndex);
-    if (!row) return false;
-    try {
-      const uploadedIds = await uploader({
-        containerId: containerIdRef.value,
-        rowId: row.rowId,
-        columnId: column.id,
-        files,
-      });
-      if (!uploadedIds || uploadedIds.length === 0) return false;
-      const nextValue = appendAssetsToValue(parseAssetsValue(row.cells[column.id]), uploadedIds);
-      if (nextValue === null) return false;
-      const ok = await writeCellValue(rowIndex, column.id, nextValue);
-      if (ok) {
-        imageUploadNotice.value = null;
-      }
-      return ok;
-    } catch (error) {
-      imageUploadNotice.value = formatGridMessage(translate, 'base.grid.image.uploadFailed', {
-        reason: error instanceof Error ? resolveGridText(translate, error.message) : String(error),
-      });
-      return false;
-    }
-  }
-
-  function onBodyDragOver(event: DragEvent): void {
-    const cell = resolveEditableImageCellFromEvent(event);
-    if (!cell || !hasImageFilesInDataTransfer(event.dataTransfer)) {
-      if (imageDropTarget.value) imageDropTarget.value = null;
-      return;
-    }
-    event.preventDefault();
-    if (event.dataTransfer) {
-      event.dataTransfer.dropEffect = 'copy';
-    }
-    const cur = imageDropTarget.value;
-    if (!cur || cur.rowIndex !== cell.rowIndex || cur.columnId !== cell.column.id) {
-      imageDropTarget.value = { rowIndex: cell.rowIndex, columnId: cell.column.id };
-    }
-  }
-
-  function onBodyDragLeave(event: DragEvent): void {
-    const current = event.currentTarget;
-    const related = event.relatedTarget;
-    if (current instanceof HTMLElement && related instanceof Node && current.contains(related)) {
-      return;
-    }
-    imageDropTarget.value = null;
-  }
-
-  function onBodyDrop(event: DragEvent): void {
-    const cell = resolveEditableImageCellFromEvent(event);
-    imageDropTarget.value = null;
-    if (!cell) return;
-    const files = extractImageFilesFromDataTransfer(event.dataTransfer);
-    if (files.length === 0) return;
-    event.preventDefault();
-    void uploadImagesToCell(cell.rowIndex, cell.column, files);
-  }
-
-  function isCellImageDropTarget(rowIndex: number, columnId: string): boolean {
-    const target = imageDropTarget.value;
-    return Boolean(target && target.rowIndex === rowIndex && target.columnId === columnId);
-  }
+  const {
+    imageUploadNotice, clearImageUploadNotice, uploadImagesToCell,
+    onBodyDragOver, onBodyDragLeave, onBodyDrop, isCellImageDropTarget,
+  } = useGridImageDrop({
+    table: options.table,
+    translate: options.translate,
+    columnById: columnLayout.columnById,
+    getRow: getRowAtFlatIndex,
+    writeCell: writeCellValue,
+  });
 
   function onViewportPaste(event: ClipboardEvent): void {
     if (isEditingDomInput()) return;
@@ -1563,15 +1095,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     createRowInGroup,
     gridFind,
     rowSelection,
-    batchActionBusy,
-    canBatchEdit,
-    batchEditDialogOpen,
-    batchEditError,
-    openBatchEditDialog,
-    closeBatchEditDialog,
-    batchSetCheckedColumnValues,
-    batchCopyCheckedRows,
-    batchDeleteCheckedRows,
+    ...batch,
     isActiveCellMounted: selectionAndKeyboard.isActiveCellMounted,
     editController,
     copyController,
@@ -1683,16 +1207,16 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       getCheckedRowCount: () => rowSelection.selectedCount.value,
       getBatchSelectionState: () => ({
         count: rowSelection.selectedCount.value,
-        canEdit: canBatchEdit.value,
+        canEdit: batch.canBatchEdit.value,
         canDelete: Boolean(options.table.value.source.operations?.deleteRow),
-        busy: batchActionBusy.value || rowSelection.busy.value,
+        busy: batch.batchActionBusy.value || rowSelection.busy.value,
       }),
-      openBatchEditDialog,
+      openBatchEditDialog: batch.openBatchEditDialog,
       clearCheckedRows: rowSelection.clearSelection,
       toggleSelectAllRows: rowSelection.toggleSelectAll,
-      batchCopyCheckedRows,
-      batchDeleteCheckedRows,
-      batchSetCheckedColumnValues,
+      batchCopyCheckedRows: batch.batchCopyCheckedRows,
+      batchDeleteCheckedRows: batch.batchDeleteCheckedRows,
+      batchSetCheckedColumnValues: batch.batchSetCheckedColumnValues,
       getRequestCount: () =>
         displayGrouped.value
           ? grouping.getAggregatedStats().totalRequests

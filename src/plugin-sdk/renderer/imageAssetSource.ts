@@ -136,3 +136,9 @@ export async function statRendererLocalImage(
     };
   }
 }
+
+export function resolveRendererAssetImageUrl(assetId: string): string {
+  const bytes = new TextEncoder().encode(assetId);
+  const encoded = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `media://load/asset-image/${encoded}`;
+}

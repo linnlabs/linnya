@@ -34,3 +34,11 @@ export const columnDuplicationMigration: PluginMigrationDefinition = {
     db.exec('ALTER TABLE base_column_changes ADD COLUMN is_duplicate INTEGER NOT NULL DEFAULT 0');
   },
 };
+
+export const columnGenerationUndoMigration: PluginMigrationDefinition = {
+  version: 11,
+  description: 'Retain generation settings for explicit column conversion undo',
+  up(db) {
+    db.exec('ALTER TABLE base_column_changes ADD COLUMN before_generation TEXT');
+  },
+};

@@ -64,7 +64,7 @@ export class InputFailure extends Error {
 }
 /**
  * 按格子键找本表的列：先认字段 ID，再认本表唯一的列名。
- * Agent 记得的是列名，只收 ID 时它要先读结构、再自己写映射脚本。
+ * 接受能唯一解析的列名，命令不需要先读取结构再生成名称到 ID 的映射。
  * 找不到或重名时把现有列名放进报错，调用方据此改正，不用再读一次结构。
  */
 export function resolveColumn(layout: BaseLayout, key: string) {

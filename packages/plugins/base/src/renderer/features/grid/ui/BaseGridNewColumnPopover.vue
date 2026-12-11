@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
 import {
   BaseButton,
   DropdownPanel,
   Modal,
-  containsWithControlledPopups,
+
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
@@ -12,8 +13,8 @@ import type { BaseColumnTypeId } from '@plugin/base/shared';
 import {
   computed,
   nextTick,
-  onBeforeUnmount,
-  onMounted,
+
+
   ref,
   shallowRef,
   watch,
@@ -148,20 +149,13 @@ function handleSubmit(): void {
   formRef.value?.submit();
 }
 
-function onDocumentMouseDown(event: MouseEvent): void {
-  if (!isAnchoredVisible.value) return;
-  const target = event.target instanceof Node ? event.target : null;
-  if (!target) return;
-  if (props.anchorEl?.contains(target)) return;
-  if (floatingEl.value && containsWithControlledPopups(floatingEl.value, target)) return;
-  if (
-    target instanceof Element &&
-    target.closest('.custom-select__options, .linnya-dropdown-panel')
-  ) {
-    return;
-  }
-  closePopover(false);
-}
+useBasePopoverPress({
+    active: () => isAnchoredVisible.value,
+    boundaries: () => [props.anchorEl, floatingEl.value],
+    keepOpen: target => target instanceof Element && Boolean(target.closest('.custom-select__options, .linnya-dropdown-panel')),
+    onOutside: () => closePopover(false),
+});
+
 
 useEscapeLayer({
   active: isAnchoredVisible,
@@ -175,13 +169,7 @@ useEscapeLayer({
   },
 });
 
-onMounted(() => {
-  document.addEventListener('mousedown', onDocumentMouseDown, true);
-});
 
-onBeforeUnmount(() => {
-  document.removeEventListener('mousedown', onDocumentMouseDown, true);
-});
 </script>
 
 <template>

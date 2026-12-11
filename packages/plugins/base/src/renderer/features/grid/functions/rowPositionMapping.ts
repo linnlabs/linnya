@@ -361,3 +361,14 @@ export function computeScrollTopToRevealRow(
   }
   return clampedLogical;
 }
+
+/** 浏览器可能取整滚动像素，交还实际位置供两个虚拟窗口同步。 */
+export function scrollRowViewport(
+  geometry: RowScrollGeometry, viewport: HTMLElement | null | undefined, requested: number
+) {
+  const logical = clamp(requested, 0, geometry.logicalMaxScrollTop);
+  const target = logicalToPhysicalScrollTop(geometry, logical);
+  if (!viewport) return { logical, physical: target };
+  viewport.scrollTop = target;
+  return { logical, physical: viewport.scrollTop };
+}

@@ -15,7 +15,7 @@ const blockedLabels: Readonly<Record<string, string>> = {
 
 /**
  * 说明为什么现在没有可领的任务，并明确告诉 Agent 结束本轮。
- * 试用里 Agent 拿到 null 后用 shell 循环轮询了约 6 分钟、47 次工具调用；
+ * 用结构化原因区分暂时被占用和没有可领任务，避免无意义地轮询。
  * Linnya 没有“任务可领时通知对话”的机制，等待只会空耗，应由人推进后再叫它。
  */
 export function describeNoCandidate({ blocked, inProgress, inReview }: NoCandidateFacts) {

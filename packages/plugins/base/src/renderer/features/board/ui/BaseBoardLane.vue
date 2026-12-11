@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatCardField } from '../../grid';
 import { useAgentReviewMarker } from '../../agentReview';
 import type { BaseWindowRow } from '@plugin/base/shared';
 import { BOARD_CLASSES, BaseButton, CustomTextInput, IconButton, TagChip } from '@linnya/renderer-ui';
@@ -284,12 +285,7 @@ function isRichDisplay(reg: GridCellEditorRegistration): boolean {
 }
 
 function formatFieldPlain(row: BaseWindowRow, column: BaseGridColumn): string {
-  const reg = getRegistration(column);
-  return reg.formatDisplay(row.cells[column.id], {
-    column,
-    presentationText: row.presentation?.[column.id]?.text,
-    translate: props.translate,
-  });
+  return formatCardField(row, column, getRegistration(column), props.translate);
 }
 
 function cardDropSide(cardIndex: number): 'before' | 'after' | undefined {

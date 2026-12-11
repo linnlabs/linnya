@@ -1,3 +1,6 @@
+import { useBaseRowSubscription } from '../../rowWindowTransport/useBaseRowSubscription';
+import { useFrameBatch } from '@linnya/renderer-ui';
+import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import { errorToString } from '@linnya/foundation';
 import type { JsonValue } from '@app/schemas';
 import type { BaseRowBacklink, BaseRowChange, BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
@@ -71,7 +74,6 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
   let loadGeneration = 0;
   let backlinksGeneration = 0;
   let pendingRefresh = false;
-  let unsubscribe: (() => void) | null = null;
   let preloadedSwitch: {
     readonly row: BaseWindowRow;
     readonly index: number;
@@ -81,13 +83,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
   const sourceRef = computed(() => options.table.value.source);
   const containerIdRef = computed(() => options.table.value.containerId);
 
-  function buildViewQuery(): BaseRowQuery {
-    return {
-      containerId: options.table.value.containerId,
-      ...(options.table.value.filter ? { filter: options.table.value.filter } : {}),
-      sorts: options.table.value.sorts ?? [],
-    };
-  }
+  const rowQuery = computed(() => buildViewRowQuery(options.table.value));
 
   function applyConfirmedWrite(
     rowId: string,
@@ -289,7 +285,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     isStale.value = markStale && record.value !== null && record.value.rowId !== targetRowId;
 
     const colIds = allColumnIds.value;
-    const viewQuery = buildViewQuery();
+    const viewQuery = rowQuery.value;
     const containerQuery: BaseRowQuery = {
       containerId: options.table.value.containerId,
       sorts: [],
@@ -361,7 +357,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     const nextIdx = current.index + delta;
     if (nextIdx < 0 || nextIdx >= current.total) return false;
 
-    const viewQuery = buildViewQuery();
+    const viewQuery = rowQuery.value;
     try {
       const win = await options.table.value.source.readWindow({
         ...viewQuery,
@@ -379,6 +375,8 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     }
   }
 
+  const reloadFrame = useFrameBatch(() => { if (options.rowId.value) void loadBacklinks(options.rowId.value); });
+
   function handleRowChange(change: BaseRowChange): void {
     const activeId = options.rowId.value;
     if (!activeId || change.containerId !== options.table.value.containerId) return;
@@ -395,18 +393,10 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
       return;
     }
     // 其他行的关系改动可能影响当前记录的“被引用”列表，温和刷新反查。
-    void loadBacklinks(activeId);
+    reloadFrame.request();
   }
 
-  function bindSubscription(): void {
-    unsubscribe?.();
-    unsubscribe = null;
-    if (!options.rowId.value) return;
-    unsubscribe = options.table.value.source.subscribe(
-      options.table.value.containerId,
-      handleRowChange
-    );
-  }
+  useBaseRowSubscription(options.table, handleRowChange, () => Boolean(options.rowId.value));
 
   watch(
     () => editController.session.value,
@@ -432,7 +422,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
         editController.cancelEdit();
         pendingRefresh = false;
       }
-      bindSubscription();
+      reloadFrame.cancel();
       if (!nextRowId) {
         loadGeneration += 1;
         backlinksGeneration += 1;
@@ -451,8 +441,6 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
   onScopeDispose(() => {
     loadGeneration += 1;
     backlinksGeneration += 1;
-    unsubscribe?.();
-    unsubscribe = null;
   });
 
   return {

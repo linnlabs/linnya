@@ -25,6 +25,7 @@ export function createRecordBatchWriter(
   db: Database.Database,
   project: string,
   actual: (assertion: SemanticRecordAssertion) => number | null,
+  withDefinitions: <T>(run: () => T) => T,
   apply: (change: SemanticRecordChange) => SemanticRecordWriteResult,
   revokedFailure: (change: SemanticRecordChange) => Extract<SemanticRecordWriteResult, { kind: 'claim_revoked' }> | null,
 ): Pick<SemanticRecordPort, 'write' | 'writeBatch'> {
@@ -90,7 +91,7 @@ export function createRecordBatchWriter(
           : { kind: 'rejected', changeIndex: null, failure: { kind: 'idempotency_conflict' } };
       let result: SemanticRecordBatchResult;
       try {
-        result = run(changes, assertions);
+        result = withDefinitions(() => run(changes, assertions));
       } catch (error) {
         // 内层保存点撤掉本批的行和水位，外层仍持锁，失败回执与成功回执有同样的重放保证。
         if (!(error instanceof Rejected)) throw error;

@@ -9,7 +9,8 @@ import {
   searchRelationTargets,
   suggestGenerationColumnName,
 } from '../rowWindowTransport';
-import { isRecord } from '@linnya/foundation';
+import { resolveRendererAssetImageUrl } from '@plugin/renderer/imageAssetSource';
+import { openRendererExternalLink } from '@plugin/renderer/workspaceNavigation';
 
 /** 地址只编码不透明资产身份，归属与内容完整性由 Desktop 媒体协议核对。 */
 export function gridResources(
@@ -45,22 +46,12 @@ export function gridResources(
     resolveAssetUrl(id) {
       const thumbnail = catalog.thumbnail(id);
       if (thumbnail !== undefined) return thumbnail;
-      const bytes = new TextEncoder().encode(id);
-      return `media://load/asset-image/${btoa(String.fromCharCode(...bytes))
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=+$/, '')}`;
+      return resolveRendererAssetImageUrl(id);
     },
     async openExternalUrl(url) {
       if (!isSafeClickableUrl(url)) return;
-      const system = 'electronAPI' in window ? window.electronAPI : undefined;
-      if (!isRecord(system) || typeof system.openExternalUrl !== 'function') {
-        report(translate('base.document.linkUnavailable'));
-        return;
-      }
       try {
-        const result: unknown = await system.openExternalUrl(url);
-        if (!isRecord(result) || result.success !== true)
+        if (!(await openRendererExternalLink(url)))
           report(translate('base.document.linkUnavailable'));
       } catch {
         report(translate('base.document.linkUnavailable'));

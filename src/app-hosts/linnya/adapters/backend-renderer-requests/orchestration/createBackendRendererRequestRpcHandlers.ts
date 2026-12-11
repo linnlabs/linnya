@@ -31,11 +31,11 @@ export function createBackendRendererRequestRpcHandlers(input: {
   readonly mailboxRoot: string;
 }): AppServerRpcHandlerRegistry {
   const sessions = new Map<string, AbortController>();
-  function contextFor(id: string | null) {
+  function contextFor(id: string | null, requestSignal: AbortSignal) {
     if (id === null) return undefined;
     let controller = sessions.get(id);
     if (!controller) { controller = new AbortController(); sessions.set(id, controller); }
-    return { rendererSessionId: id, signal: controller.signal };
+    return { rendererSessionId: id, sessionSignal: controller.signal, signal: AbortSignal.any([controller.signal, requestSignal]) };
   }
   return new Map<string, AppServerRpcHandler>([
     [BACKEND_RENDERER_REQUEST_LIST_RPC_METHOD, () => [...input.registry.listChannels()]],
@@ -45,10 +45,10 @@ export function createBackendRendererRequestRpcHandlers(input: {
       sessions.delete(id);
       return null;
     }],
-    [BACKEND_RENDERER_REQUEST_INVOKE_RPC_METHOD, async payload => {
+    [BACKEND_RENDERER_REQUEST_INVOKE_RPC_METHOD, async (payload, { signal }) => {
       const request = parseBackendRendererRequestRpcRequest(payload);
       // 在第一次 await 前登记；加载大 mailbox 途中关闭窗口也能取消同一上下文。
-      const context = contextFor(request.renderer_session_id);
+      const context = contextFor(request.renderer_session_id, signal);
       const args = request.args.kind === 'inline'
         ? request.args.values.map(decodeBackendRendererRequestValue)
         : await readBackendRendererRequestMailbox({
@@ -57,7 +57,9 @@ export function createBackendRendererRequestRpcHandlers(input: {
           token: request.token,
           expectedChannel: request.channel,
         });
+      signal.throwIfAborted();
       const result = await input.registry.invoke(request.channel, args, context);
+      signal.throwIfAborted();
       if (!shouldUseBackendRendererRequestMailbox([result])) {
         const encoded = encodeBackendRendererRequestValue(result);
         if (Buffer.byteLength(JSON.stringify(encoded), 'utf8') <= BACKEND_RENDERER_REQUEST_INLINE_MAX_BYTES) {

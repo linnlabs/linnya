@@ -1,6 +1,6 @@
 import { csvMapping } from './csvPresentation';
 import { computed, onScopeDispose, ref, shallowRef } from 'vue';
-import { errorToString } from '@linnya/foundation';
+import { errorToString, sleep } from '@linnya/foundation';
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
 import { requestExportArtifactTarget } from '@plugin/renderer/exportArtifact';
@@ -10,6 +10,7 @@ import {
   csvPreview,
   exportedCsv,
   csvImportResult,
+  csvTransferStatus,
 } from '../../../shared/features/csv/messages';
 import type { BaseCsvPreview, BaseCsvSkippedRow } from '../../../shared/definitions/csv';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
@@ -112,6 +113,23 @@ export function useCsvTransfer(
       if (ticket === generation) busy.value = false;
     }
   }
+  let transferKey: string | undefined;
+  async function transfer(op: 'import' | 'export', jobKey: string, request: object) {
+    transferKey = jobKey;
+    try {
+      await invoke(op, { ...request, key: jobKey });
+      for (;;) {
+        const reply = csvTransferStatus.parse(await invoke('status', { key: jobKey }));
+        if (reply.state === 'finished') return reply.result;
+        if (reply.state === 'failed') throw new Error(reply.message);
+        await sleep(200);
+      }
+    } finally {
+      if (transferKey === jobKey) transferKey = undefined;
+      // 会话关闭时后端已经释放任务，无须把清理失败盖过实际操作回执。
+      void invoke('release', { key: jobKey }).catch(() => undefined);
+    }
+  }
   async function run() {
     if (busy.value) return;
     busy.value = true;
@@ -127,7 +145,7 @@ export function useCsvTransfer(
         });
         if (answer.status === 'cancelled') return;
         const result = exportedCsv.parse(
-          await invoke('export', { viewId: props.viewId, targetToken: answer.target.token })
+          await transfer('export', crypto.randomUUID(), { viewId: props.viewId, targetToken: answer.target.token })
         );
         summary.value = `${result.fileName} · ${result.count} ${label('rows')}`;
         if (result.unresolvedAssetIds.length)
@@ -136,9 +154,8 @@ export function useCsvTransfer(
         writing.value = true;
         off = subscribe();
         const result = csvImportResult.parse(
-          await invoke('import', {
+          await transfer('import', key, {
             text,
-            key,
             // IPC 只接收可结构化复制的值，不能把 Vue 代理数组交给 Preload。
             createColumns: [],
             ...csvMapping(choices.value),
@@ -180,7 +197,7 @@ export function useCsvTransfer(
     });
   async function cancel() {
     try {
-      if (busy.value && key) await invoke('cancel', { key });
+      if (transferKey) await invoke('cancel', { key: transferKey });
       else mode.value = undefined;
     } catch (e) {
       error.value = errorToString(e);
@@ -193,7 +210,7 @@ export function useCsvTransfer(
   onScopeDispose(() => {
     generation++;
     off?.();
-    if (busy.value && mode.value === 'import' && key) void cancel();
+    if (transferKey) void cancel();
   });
   return {
     mode,

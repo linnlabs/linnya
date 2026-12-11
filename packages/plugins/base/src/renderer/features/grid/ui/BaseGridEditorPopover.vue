@@ -1,15 +1,16 @@
 <script setup lang="ts">
+import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
 import type { JsonValue } from '@app/schemas';
 import {
   DROPDOWN_SURFACE_CLASSES,
   DropdownTransition,
-  containsWithControlledPopups,
+
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
   type AnchoredAnchor,
 } from '@linnya/renderer-ui';
-import { computed, ref, watch, type CSSProperties } from 'vue';
+import { computed, ref, type CSSProperties } from 'vue';
 import {
   defaultGridMessageTranslate,
   resolveGridText,
@@ -110,37 +111,14 @@ useEscapeLayer({
   },
 });
 
-function onDocumentPointerDown(event: PointerEvent): void {
-  const target = event.target;
-  if (!(target instanceof Node)) return;
-  // 点浮层本身或它传送出去的子面板（选择器选项、时间面板等）不算点外部。
-  if (panelRef.value && containsWithControlledPopups(panelRef.value, target)) return;
-  if (
-    target instanceof Element &&
-    target.closest(
-      `.${DROPDOWN_SURFACE_CLASSES.root}, .linnya-dropdown-panel, .custom-select__options, .linnya-time-picker__panel`
-    )
-  ) {
-    return;
-  }
-  if (props.keepOpenOnPointerDown?.(target)) return;
-  // 冲突待处理时草稿不能自动提交，要用户在冲突面板里选。
-  if (props.session.conflict) return;
-  // 点外部提交草稿（与格内文字编辑失焦提交一致），不丢掉已选的值。
-  emit('commit', 'blur');
-}
-
-watch(
-  () => true,
-  (_active, _prev, onCleanup) => {
-    if (typeof document === 'undefined') return;
-    document.addEventListener('pointerdown', onDocumentPointerDown, true);
-    onCleanup(() => {
-      document.removeEventListener('pointerdown', onDocumentPointerDown, true);
-    });
-  },
-  { immediate: true }
-);
+useBasePopoverPress({
+    type: 'pointerdown',
+    active: () => !props.session.conflict,
+    boundaries: () => [panelRef.value],
+    keepOpen: target => Boolean(props.keepOpenOnPointerDown?.(target) ||
+      (target instanceof Element && target.closest(`.${DROPDOWN_SURFACE_CLASSES.root}, .linnya-dropdown-panel, .custom-select__options, .linnya-time-picker__panel`))),
+    onOutside: () => emit('commit', 'blur'),
+});
 
 defineExpose({ update });
 </script>

@@ -179,10 +179,19 @@ export interface SemanticRecordPort {
   readOwnedTagId(containerId: string): string | null;
   /** 按稳定身份读当前版与所有可见值，不受筛选、排序或窗口影响。 */
   read(id: string): SemanticRecord | null;
+  /** 指定容器中的活动行，保持传入身份的顺序。 */
+  readRows(containerId: string, ids: readonly string[], fields: readonly string[]): readonly SemanticRecord[];
   readWindow(request: SemanticRecordWindowRequest): SemanticRecordWindowResult;
   count(query: Omit<SemanticRecordQuery, 'sort'>): { readonly total: number; readonly version: SemanticRecordWindowVersion };
   /** 从 0 开始，超出结果集返回空锚点；命中时以 at 取包含该行的一窗。 */
   locate(query: SemanticRecordQuery, index: number): SemanticRecordLocation;
+  /** 按行身份定位同一查询的锚点。只在需要显示行号时计算名次。 */
+  locateRow(query: SemanticRecordQuery, id: string, rank?: boolean):
+    SemanticRecordLocation & { readonly index?: number };
+  /** 只在所给身份中筛选并按当前视图排序，不投影单元格。 */
+  orderRowIds(query: SemanticRecordQuery, ids: readonly string[]): readonly string[];
+  readCellSources(containerId: string, recordIds: readonly string[], fieldIds: readonly string[]):
+    ReadonlyMap<string, Readonly<Record<string, SemanticRecordCellSource>>>;
   /** 按标量、多选项或关系目标汇总。关系组可指定目标的显示文本字段，组键可原样交回 selection.group。 */
   groups(query: Omit<SemanticRecordQuery, 'sort' | 'group'>, fieldId: string, displayFieldId?: string): {
     readonly groups: readonly { readonly key: SemanticRecordGroupKey; readonly count: number; readonly label?: string|null }[];

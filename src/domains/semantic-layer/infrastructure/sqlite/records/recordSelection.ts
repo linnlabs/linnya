@@ -41,14 +41,14 @@ export function createRecordSelection(db: Database.Database, relations: () => Re
     mark?: SemanticRecordWindowVersion
   ) {
     const fields = sort && recordSortFields(sort, field);
-    const indexed = fields?.length && mark;
-    const order = indexed
+    const indexed = fields?.length && mark
       ? prepareFieldOrder(db, query.containerId, fields, field, mark)
-      : positionOrder;
+      : null;
+    const order = indexed?.order ?? positionOrder;
     const filters = recordFilters(query, field, 'r.id', (id,key) => relations().filter(query.containerId,id,key));
     return {
       membership: filters.membership,
-      from: `FROM ${indexed ? 'temp.semantic_window_order' : 'semantic_records'} r WHERE r.container_id=? AND r.deleted_at IS NULL AND ${filters.sql}`,
+      from: `FROM ${indexed ? `temp.${indexed.table}` : 'semantic_records'} r WHERE r.container_id=? AND r.deleted_at IS NULL AND ${filters.sql}`,
       params: [query.containerId, ...filters.params],
       order,
     };

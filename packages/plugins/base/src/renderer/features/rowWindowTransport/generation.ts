@@ -72,6 +72,6 @@ export const generationOperations: BaseGenerationOperations = {
     await request({ op: 'release', containerId, batchId });
   },
   async stale(target) {
-    return stalePage.parse(await request({ op: 'stale', ...target }));
+    return stalePage.parse(await request({ op: 'rowIds' in target ? 'staleRows' : 'stale', ...target }));
   },
 };

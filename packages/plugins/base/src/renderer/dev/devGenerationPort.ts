@@ -391,22 +391,15 @@ export function createDevGenerationController(
     async stale(target) {
       const map = staleByCol.get(target.columnId);
       const total = options.getRowCount();
-      const end = Math.min(total, target.offset + target.limit);
-      const rows: { rowId: string; inputsChanged: boolean; settingsChanged: boolean }[] = [];
-      if (map) {
-        for (let i = target.offset; i < end; i += 1) {
-          const rowId = `r${i}`;
-          const info = map.get(rowId);
-          if (info) {
-            rows.push({
-              rowId,
-              inputsChanged: info.inputsChanged,
-              settingsChanged: info.settingsChanged,
-            });
-          }
-        }
-      }
-      return { rows, nextOffset: end < total ? end : null };
+      const end = 'limit' in target ? Math.min(total, target.offset + target.limit) : total;
+      const ids = 'rowIds' in target
+        ? target.rowIds
+        : Array.from({ length: Math.max(0, end - target.offset) }, (_, i) => `r${i + target.offset}`);
+      const rows = ids.flatMap(rowId => {
+        const info = map?.get(rowId);
+        return info ? [{ rowId, ...info }] : [];
+      });
+      return { rows, nextOffset: 'limit' in target && end < total ? end : null };
     },
   };
 

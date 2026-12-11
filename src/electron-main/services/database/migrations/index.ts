@@ -1,3 +1,4 @@
+import { migrateV86ToV87RelationTargets } from './v86-to-v87-relation-targets';
 import { migrateV82ToV83SemanticRecords } from './v82-to-v83-semantic-records';
 import { migrateV83ToV84RecordWriteTimes } from './v83-to-v84-record-write-times';
 import { migrateV78ToV79ConversationCommandPermissions } from './v78-to-v79-conversation-command-permissions';
@@ -38,7 +39,7 @@ export type { HostSchemaMigration, MigrationFunction } from './types';
 export const HOST_SCHEMA_BASELINE_VERSION = 61;
 
 /** 当前 Host Schema 版本。修改既有表或数据语义时必须递增。 */
-export const SCHEMA_VERSION = 86;
+export const SCHEMA_VERSION = 87;
 
 /**
  * v61 基线之后的受支持迁移。
@@ -83,4 +84,5 @@ export const migrations: readonly HostSchemaMigration[] = [
   { fromVersion: 84, migrate() {} },
   // 旧 Host 不识别文件链接，也不能维护编号水位。新表由 provider 建立，旧行在新增编号字段时才分配。
   { fromVersion: 85, migrate() {} },
+  { fromVersion: 86, migrate: migrateV86ToV87RelationTargets },
 ];

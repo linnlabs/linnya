@@ -90,7 +90,9 @@ export interface BaseGenerationOperations {
   cancelItem(containerId: string, batchId: string, rowId: string): Promise<void>;
   release(containerId: string, batchId: string): Promise<void>;
   stale(
-    target: BaseGenerationTarget & { viewId?: string; offset: number; limit: number }
+    target: BaseGenerationTarget & { viewId?: string } & (
+      { offset: number; limit: number } | { rowIds: readonly string[] }
+    )
   ): Promise<BaseStalePage>;
 }
 /** 分页按当前视图的行号推进；只返回依据或指令已变的生成值。 */

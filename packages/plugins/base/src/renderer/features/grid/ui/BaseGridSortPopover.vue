@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
 import type { BaseSort, BaseViewOrder } from '@plugin/base/shared';
 import {
   BaseButton,
   CustomSelect,
   DropdownPanel,
   IconButton,
-  containsWithControlledPopups,
+
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
@@ -13,7 +14,7 @@ import {
   type CustomSelectOptionValue,
 } from '@linnya/renderer-ui';
 import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
-import { computed, onBeforeUnmount, onMounted, ref, type CSSProperties } from 'vue';
+import { computed, ref, type CSSProperties } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -69,20 +70,12 @@ const panelStyle = computed<CSSProperties>(() => ({
   zIndex: rendererUiOverlayLayer('popover'),
 }));
 
-function onDocumentMouseDown(event: MouseEvent): void {
-  const target = event.target instanceof Node ? event.target : null;
-  if (!target) return;
-  if (props.anchorEl.contains(target)) return;
-  if (floatingEl.value && containsWithControlledPopups(floatingEl.value, target)) return;
-  emit('close');
-}
+useBasePopoverPress({
+    boundaries: () => [props.anchorEl, floatingEl.value],
+    onOutside: () => emit('close'),
+});
 
-onMounted(() => {
-  document.addEventListener('mousedown', onDocumentMouseDown, true);
-});
-onBeforeUnmount(() => {
-  document.removeEventListener('mousedown', onDocumentMouseDown, true);
-});
+
 
 useEscapeLayer({
   active: computed(() => true),

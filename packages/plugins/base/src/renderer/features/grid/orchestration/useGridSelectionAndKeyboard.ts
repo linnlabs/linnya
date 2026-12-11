@@ -1,3 +1,4 @@
+import { isEditableEventTarget } from '../../../shared/functions/isEditableEventTarget';
 import { clamp } from '@linnya/foundation';
 import { isModalOverlayOpen } from '@linnya/renderer-ui';
 import {
@@ -480,8 +481,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     if (event.isComposing || event.key === 'Process' || event.keyCode === 229) return true;
     if (options.editController.session.value !== null) return true;
     if (
-      event.target instanceof HTMLElement &&
-      event.target.closest('input, textarea, [contenteditable="true"]')
+      isEditableEventTarget(event.target)
     ) {
       return true;
     }

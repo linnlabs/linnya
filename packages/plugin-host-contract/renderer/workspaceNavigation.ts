@@ -46,3 +46,6 @@ export interface WorkspaceNavigationPort {
 }
 
 export declare function getWorkspaceNavigationPort(): WorkspaceNavigationPort;
+
+/** 仅打开 http、https 和 mailto 链接，由宿主负责平台调用。 */
+export declare function openRendererExternalLink(url: string): Promise<boolean>;
