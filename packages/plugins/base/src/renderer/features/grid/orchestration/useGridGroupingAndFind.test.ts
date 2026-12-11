@@ -4,7 +4,7 @@ import type {
   BaseWindowRow,
 } from '@plugin/base/shared';
 import { computed, effectScope, ref } from 'vue';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { serializeGroupKey } from '../functions/gridGrouping';
 import { useGridFind } from './useGridFind';
@@ -99,6 +99,72 @@ describe('useGridGrouping and useGridFind', () => {
       section: { key: 'done' },
     });
     scope.stop();
+  });
+
+  it('evicts offscreen groups across the table and reloads the correct row on return', async () => {
+    const keys = Array.from({ length: 65 }, (_, i) => 'group-' + i);
+    const source: BaseRowWindowSource = {
+      groups: async () => ({
+        groups: keys.map(key => ({ key, count: 1 })),
+        version: { dataRevision: 1, definitionRevision: 1, orderRevision: 1 },
+      }),
+      count: async () => keys.length,
+      readWindow: async request => ({
+        start: 0,
+        nextCursor: null,
+        rows: [
+          {
+            rowId: String(request.group?.key),
+            version: 1,
+            cells: { title: String(request.group?.key) },
+          },
+        ],
+      }),
+      locate: async () => null,
+      subscribe: () => () => {},
+      writeCell: async () => ({ ok: false, code: 'not_found', message: 'unused' }),
+    };
+    const scope = effectScope();
+    try {
+      const grouping = scope.run(() =>
+        useGridGrouping({
+          source: ref(source),
+          containerId: ref('table'),
+          filter: ref(),
+          sorts: ref([]),
+          groupColumnId: computed(() => 'group'),
+          prefetchEnabled: ref(false),
+        })
+      );
+      if (!grouping) throw new Error('expected grouping');
+      await vi.waitFor(() => expect(grouping.totalFlatRows.value).toBe(2 * keys.length));
+      const visit = async (i: number) => {
+        const index = 2 * i + 1;
+        grouping.syncViewport({
+          visibleFirst: index,
+          visibleLast: index,
+          renderFirst: index,
+          renderLast: index,
+          columnIds: ['title'],
+        });
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        expect(grouping.getDataRow(index)?.rowId).toBe(keys[i]);
+      };
+      for (const i of keys.keys()) await visit(i);
+      expect(grouping.getAggregatedStats()).toMatchObject({
+        cachedBlocks: 60,
+        totalRequests: 65,
+        evictedBlocks: 5,
+      });
+      await visit(0);
+      expect(grouping.getAggregatedStats()).toMatchObject({
+        cachedBlocks: 60,
+        totalRequests: 66,
+        evictedBlocks: 6,
+      });
+    } finally {
+      scope.stop();
+    }
   });
 
   it('finds only text/url columns, restarts on version watermark change, and expands collapsed group on jump', async () => {

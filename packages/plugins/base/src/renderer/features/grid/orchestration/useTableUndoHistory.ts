@@ -12,6 +12,7 @@ import {
   TABLE_UNDO_MAX_STEPS,
   createTableUndoStackState,
   pushTableUndoStep,
+  releaseTableUndoStep,
   syncRowVersionAcrossStacks,
   type TableUndoCellEntry,
   type TableUndoRowVersion,
@@ -411,7 +412,6 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
 
   async function applyCellEntries(
     bucket: TableUndoBucket,
-    activeStep: TableUndoStep,
     entries: readonly TableUndoCellEntry[],
     direction: 'undo' | 'redo'
   ): Promise<ApplyOutcome> {
@@ -484,7 +484,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
             options.onApplyConfirmedCellWrite?.(item.rowId, item.columnId, item.value, item.version);
           }
           for (const [rowId, ver] of versionByRow.entries()) {
-            syncRowVersionAcrossStacks(bucket.state, rowId, ver.from, ver.to, activeStep);
+            syncRowVersionAcrossStacks(bucket.state, rowId, ver.from, ver.to);
           }
           appliedCount += chunk.length;
           continue;
@@ -518,7 +518,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
             for (const item of rowTry.result) {
               options.onApplyConfirmedCellWrite?.(item.rowId, item.columnId, item.value, item.version);
             }
-            syncRowVersionAcrossStacks(bucket.state, rowId, fromVer, toVer, activeStep);
+            syncRowVersionAcrossStacks(bucket.state, rowId, fromVer, toVer);
             appliedCount += rowEntries.length;
           } else if (isConflictFailureCode(rowTry.code)) {
             skippedCount += rowEntries.length;
@@ -565,7 +565,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         }
       }
       if (anyWritten) {
-        syncRowVersionAcrossStacks(bucket.state, rowId, initialVer, currentVer, activeStep);
+        syncRowVersionAcrossStacks(bucket.state, rowId, initialVer, currentVer);
       }
     }
 
@@ -574,7 +574,6 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
 
   async function applyDeleteRows(
     bucket: TableUndoBucket,
-    activeStep: TableUndoStep,
     rows: readonly TableUndoRowVersion[]
   ): Promise<ApplyOutcome> {
     const ops = options.source.value?.operations;
@@ -606,7 +605,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         for (let i = 0; i < batch.result.length; i += 1) {
           const res = batch.result[i];
           const src = candidates[i];
-          if (src) syncRowVersionAcrossStacks(bucket.state, res.rowId, src.version, res.version, activeStep);
+          if (src) syncRowVersionAcrossStacks(bucket.state, res.rowId, src.version, res.version);
         }
         return { appliedCount: candidates.length, skippedCount, errorMessage };
       }
@@ -629,7 +628,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         expectedVersion: row.version,
       });
       if (receipt.ok) {
-        syncRowVersionAcrossStacks(bucket.state, row.rowId, row.version, receipt.result.version, activeStep);
+        syncRowVersionAcrossStacks(bucket.state, row.rowId, row.version, receipt.result.version);
         appliedCount += 1;
       } else if (isConflictFailureCode(receipt.code)) {
         skippedCount += 1;
@@ -642,7 +641,6 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
 
   async function applyRestoreRows(
     bucket: TableUndoBucket,
-    activeStep: TableUndoStep,
     rows: readonly TableUndoRowVersion[]
   ): Promise<ApplyOutcome> {
     if (rows.length === 0) {
@@ -680,7 +678,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
             const res = batch.result[i];
             const src = rows[i];
             if (src) {
-              syncRowVersionAcrossStacks(bucket.state, res.rowId, src.version, res.version, activeStep);
+              syncRowVersionAcrossStacks(bucket.state, res.rowId, src.version, res.version);
             }
           }
           return { appliedCount: batch.result.length, skippedCount: 0, errorMessage: null };
@@ -726,9 +724,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         bucket.state,
         single.rowId,
         single.version,
-        receipt.result.version,
-        activeStep
-      );
+        receipt.result.version);
       return { appliedCount: 1, skippedCount: 0, errorMessage: null };
     }
     if (isConflictFailureCode(receipt.code)) {
@@ -783,7 +779,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       for (let i = 0; i < results.length; i += 1) {
         const res = results[i];
         const src = step.rows[i];
-        if (src) syncRowVersionAcrossStacks(bucket.state, res.rowId, src.version, res.version, step);
+        if (src) syncRowVersionAcrossStacks(bucket.state, res.rowId, src.version, res.version);
       }
       return { appliedCount: step.rows.length, skippedCount: 0, errorMessage: null };
     }
@@ -830,7 +826,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         });
       }
       if (receipt.ok) {
-        syncRowVersionAcrossStacks(bucket.state, step.rowId, step.version, receipt.result.version, step);
+        syncRowVersionAcrossStacks(bucket.state, step.rowId, step.version, receipt.result.version);
         options.onApplyConfirmedCellWrite?.(
           step.rowId,
           step.columnId,
@@ -868,7 +864,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       value: targetValue,
     });
     if (receipt.ok) {
-      syncRowVersionAcrossStacks(bucket.state, step.rowId, step.version, receipt.result.version, step);
+      syncRowVersionAcrossStacks(bucket.state, step.rowId, step.version, receipt.result.version);
       options.onApplyConfirmedCellWrite?.(
         step.rowId,
         step.columnId,
@@ -916,7 +912,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
 
     try {
       if (step.kind === 'cellWrites') {
-        const res = await applyCellEntries(bucket, step, step.cells, direction);
+        const res = await applyCellEntries(bucket, step.cells, direction);
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -924,15 +920,15 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       } else if (step.kind === 'pasteAppend') {
         structural = true;
         if (direction === 'undo') {
-          const cellRes = await applyCellEntries(bucket, step, step.existingCells, 'undo');
-          const rowRes = await applyDeleteRows(bucket, step, step.createdRows);
+          const cellRes = await applyCellEntries(bucket, step.existingCells, 'undo');
+          const rowRes = await applyDeleteRows(bucket, step.createdRows);
           appliedCount = cellRes.appliedCount + rowRes.appliedCount;
           skippedCount = cellRes.skippedCount + rowRes.skippedCount;
           errorMessage = cellRes.errorMessage ?? rowRes.errorMessage;
           conflictNotice = cellRes.conflictNotice ?? rowRes.conflictNotice ?? null;
         } else {
-          const rowRes = await applyRestoreRows(bucket, step, step.createdRows);
-          const cellRes = await applyCellEntries(bucket, step, step.existingCells, 'redo');
+          const rowRes = await applyRestoreRows(bucket, step.createdRows);
+          const cellRes = await applyCellEntries(bucket, step.existingCells, 'redo');
           appliedCount = rowRes.appliedCount + cellRes.appliedCount;
           skippedCount = rowRes.skippedCount + cellRes.skippedCount;
           errorMessage = rowRes.errorMessage ?? cellRes.errorMessage;
@@ -942,8 +938,8 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         structural = true;
         const res =
           direction === 'undo'
-            ? await applyDeleteRows(bucket, step, step.rows)
-            : await applyRestoreRows(bucket, step, step.rows);
+            ? await applyDeleteRows(bucket, step.rows)
+            : await applyRestoreRows(bucket, step.rows);
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -953,8 +949,8 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         restoredDelete = direction === 'undo';
         const res =
           direction === 'undo'
-            ? await applyRestoreRows(bucket, step, step.rows)
-            : await applyDeleteRows(bucket, step, step.rows);
+            ? await applyRestoreRows(bucket, step.rows)
+            : await applyDeleteRows(bucket, step.rows);
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
@@ -993,9 +989,12 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
 
       if (appliedCount > 0) {
         if (pushToOppositeStack) targetStack.push(step);
+        else releaseTableUndoStep(bucket.state, step);
       } else if (errorMessage && !discardOnFailure) {
         // 非冲突传输/不支持类错误保留在原栈，避免丢步。
         sourceStack.push(step);
+      } else {
+        releaseTableUndoStep(bucket.state, step);
       }
 
       let resolvedNotice: string | null = null;

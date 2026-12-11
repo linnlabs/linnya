@@ -51,7 +51,8 @@ export function useGridDataWindow(
   const sourceRef = computed(() => options.table.value.source);
   const containerIdRef = computed(() => options.table.value.containerId);
   const filterRef = computed(() => options.table.value.filter);
-  const sortsRef = computed(() => options.table.value.sorts ?? []);
+  const emptySorts = [] as const;
+  const sortsRef = computed(() => options.table.value.sorts ?? emptySorts);
   const groupColumnIdRef = computed(
     () => options.groupColumnId?.value ?? options.table.value.groupColumnId
   );
@@ -90,7 +91,10 @@ export function useGridDataWindow(
     );
   });
 
-  const flatQuery = computed(() => buildViewRowQuery(options.table.value));
+  // 列宽、行高等布局保存会替换 table 对象，只有查询维度变化才应重新取行。
+  const flatQuery = computed(() => buildViewRowQuery({
+    containerId: containerIdRef.value, filter: filterRef.value, sorts: sortsRef.value,
+  }));
   const optimisticMove = useOptimisticRowMove({
     sectionStart: keyId =>
       grouping.sections.value.find(section => section.keyId === keyId && !section.collapsed)

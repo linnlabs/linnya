@@ -1,3 +1,4 @@
+import { emptyGroupCacheStats, GroupRowWindowCaches } from '../functions/groupRowWindowCaches';
 import type { GridRecordAddress } from '../functions/readGridRange';
 import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import type { JsonValue } from '@app/schemas';
@@ -59,7 +60,7 @@ interface GroupWindow {
   readonly dateUnit: BaseGridDateGroupUnit | undefined;
   readonly buckets: readonly GridGroupBucket[];
   readonly recordCount: number;
-  readonly caches: Map<string, RowWindowCache>;
+  readonly caches: GroupRowWindowCaches;
 }
 
 export type GridGroupedFlatEntry =
@@ -151,15 +152,19 @@ export function useGridGrouping(options: GridGroupingOptions) {
 
   function ensureCacheForKey(window: GroupWindow, keyId: string, key: SemanticRecordGroupKey): RowWindowCache {
     const existing = window.caches.get(keyId);
-    if (existing) return existing;
+    if (existing) {
+      window.caches.touch(keyId, existing);
+      return existing;
+    }
     const cache = new RowWindowCache({
       prefetchEnabled: active.value === window && options.prefetchEnabled.value,
       onUpdate: () => {
+        window.caches.trim();
         if (active.value === window) revision.value++;
       },
     });
     cache.resetQuery(window.source, { ...window.query, group: { columnId: window.columnId, key } });
-    window.caches.set(keyId, cache);
+    window.caches.touch(keyId, cache);
     return cache;
   }
 
@@ -220,6 +225,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
       else cache.syncViewport(viewport);
     };
 
+    window.caches.visible.clear();
     const overlaps = intersectExpandedGroupRanges(nextSections, renderFirst, renderLast);
     for (const item of overlaps) {
       const visStart = Math.max(visibleFirst, item.section.firstDataFlatIndex);
@@ -259,6 +265,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
         columnIds,
       });
     }
+    window.caches.trim();
     return pending;
   }
 
@@ -328,7 +335,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
       if (myGen !== groupsGeneration || options.deferRefresh?.()) return;
       const next: GroupWindow = {
         source, query, recordCount, columnId, column: options.groupColumn?.value,
-        dateUnit: options.groupDateUnit?.value, buckets: reply.groups, caches: new Map(),
+        dateUnit: options.groupDateUnit?.value, buckets: reply.groups, caches: new GroupRowWindowCaches(),
       };
       loading = next;
       let collapsed = readCollapsedKeys();
@@ -494,35 +501,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
   }
 
   function getAggregatedStats(): RowWindowCacheStats {
-    let cachedBlocks = 0;
-    let cachedCells = 0;
-    let viewportRequests = 0;
-    let prefetchRequests = 0;
-    let totalRequests = 0;
-    let mergedHits = 0;
-    let droppedStaleResponses = 0;
-    let evictedBlocks = 0;
-    for (const cache of active.value?.caches.values() ?? []) {
-      const s = cache.getStats();
-      cachedBlocks += s.cachedBlocks;
-      cachedCells += s.cachedCells;
-      viewportRequests += s.viewportRequests;
-      prefetchRequests += s.prefetchRequests;
-      totalRequests += s.totalRequests;
-      mergedHits += s.mergedHits;
-      droppedStaleResponses += s.droppedStaleResponses;
-      evictedBlocks += s.evictedBlocks;
-    }
-    return {
-      cachedBlocks,
-      cachedCells,
-      viewportRequests,
-      prefetchRequests,
-      totalRequests,
-      mergedHits,
-      droppedStaleResponses,
-      evictedBlocks,
-    };
+    return active.value?.caches.getStats() ?? emptyGroupCacheStats();
   }
 
   function flushPendingRowChanges(): void {

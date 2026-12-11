@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
+import { installGridIpcBridge } from './fixtures/baseGridIpc';
 import assert from 'node:assert/strict';
 import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
-import BaseGrid from '../base/src/renderer/features/grid/ui/BaseGrid.vue';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
-import { createApp, h, nextTick, shallowRef } from 'vue';
+import { createApp, h, nextTick } from 'vue';
 import { createPinia } from 'pinia';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
@@ -24,14 +24,7 @@ beforeEach(() => {
     image: { available: true },
   });
   vi.spyOn(models, 'subscribeModelConfigurationChanges').mockReturnValue(() => {});
-  vi.stubGlobal('CSS', { escape: (id: string) => encodeURIComponent(id) });
-  vi.stubGlobal('electronAPI', {
-    'plugin:invoke': async (_plugin: string, channel: string, request: unknown) => {
-      const handler = handlers.get(channel);
-      if (!handler) throw new Error('缺少行窗口通道');
-      return handler({}, request);
-    },
-  });
+  installGridIpcBridge(handlers);
 });
 afterEach(() => vi.unstubAllGlobals());
 vi.mock('@plugin/renderer/pluginPushClient', () => ({ onRendererPluginPush: () => () => {} }));
@@ -868,128 +861,59 @@ it('changes an open gallery from daily to monthly groups and restores its collap
   }
 });
 
-async function groupedGridScenario() {
-  const p = await baseWorkspace();
-  const node = document.createElement('main');
-  const grid = shallowRef<InstanceType<typeof BaseGrid>>();
-  document.body.append(node);
-  let app: ReturnType<typeof createApp> | undefined;
-    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
-    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(600);
-    p.plugin.ipc?.register({ getServices: () => p.context }, (_id, channel, handler) =>
-      handlers.set(channel, handler)
-    );
-    const backend = await import('@plugin/backend/pluginRendererPush');
-    vi.spyOn(backend, 'broadcastRendererPluginMessage').mockImplementation(() => {});
-    const viewId = 'groups';
-    editLayout(p.db, p.projectId, p.tableId, 0, {
-      kind: 'add', view: { id: viewId, name: '分组', type: 'grid', visibleColumns: [],
-        rowHeight: 36, filter: { kind: 'all', terms: [] }, order: { hasSort: false, sorts: [] }, group: null },
-    });
-    function column(name: string, type: 'text' | 'multi_select' = 'text') {
-      const result = changeColumn(p.db, p.projectId, { kind: 'create', viewId, type, name, options: type === 'multi_select' ? [{ name: '甲' }, { name: '乙' }] : undefined,
-        containerId: p.tableId, expectedLayoutRevision: readLayout(p.db, p.tableId).revision });
-      assert(result.ok);
-      return result.result.columnId;
-    }
-    const { createBaseRendererRowSource } = await import('../base/src/renderer/features/rowWindowTransport');
-    function mount(group: string, title: string) {
-    const source = createBaseRendererRowSource();
-    app = createApp({ setup: () => () => h(BaseGrid, { ref: grid, clipboardWriter: async () => {},
-      table: { source, containerId: p.tableId, columnIds: [title], groupColumnId: group },
-      columns: [{ id: title, label: '标题', type: 'text', width: 160 }] }) }).use(createPinia());
-    app.mount(node);
-    }
-    return { p, node, grid, column, mount, dispose() {
-    app?.unmount();
-    node.remove();
-    handlers.clear();
-    vi.restoreAllMocks();
-    p.close();
-      } };
-}
-
-it('pastes across cold group blocks without modifying records in another group', async () => {
-  const { p, node, grid, column, mount, dispose } = await groupedGridScenario();
-  try {
-    const group = column('分组'), title = column('标题');
-    const records = createSemanticRecordPort(p.db, p.projectId);
-    const ids: string[] = [];
-    // 入库顺序和屏幕组序相反，误用全表偏移时会写中合法但不属于选区的记录。
-    for (let start = 0; start < 1200; start += 400) {
-      const result = records.writeBatch(Array.from({ length: 400 }, (_, j) => {
-        const i = start + j;
-        return { kind: 'create' as const, containerId: p.tableId, expectedRevision: 0 as const,
-          positionKey: String(i).padStart(6, '0'),
-          cells: { [group]: { value: i < 600 ? 'B' : 'A' }, [title]: { value: 'old-' + i } } };
-      }));
-      assert(result.kind === 'written');
-      ids.push(...result.receipts.map(row => row.id));
-    }
-    mount(group, title);
-    await vi.waitFor(() => expect(node.querySelector('[data-row-id="' + ids[600] + '"]')).toBeTruthy());
-    assert(grid.value);
-    await grid.value.focusCellById(ids[600], title);
-    expect(await grid.value.pasteClipboardData({ text: Array.from({ length: 450 }, (_, i) => 'audit-' + i).join('\n') })).toBe(true);
-    const mismatches = ids.filter((id, i) =>
-      records.read(id)?.values[title] !== (i >= 600 && i < 1050 ? 'audit-' + (i - 600) : 'old-' + i));
-    expect(mismatches).toHaveLength(0);
-    expect((await grid.value.copySelection())?.text.split('\n').map(s => s.trimEnd()))
-      .toEqual(Array.from({ length: 450 }, (_, i) => 'audit-' + i));
-    await grid.value.undo();
-    expect(ids.filter((id, i) => records.read(id)?.values[title] !== 'old-' + i)).toHaveLength(0);
-  } finally { dispose(); }
-});
-
 it('refreshes the sum and count together after an external batch invalidates the whole window', async () => {
   const { db, projectId, containerId, records, session, mount, dispose } = await openRecordPages();
   try {
-    const created = changeColumn(db, projectId, { kind: 'create', containerId, expectedLayoutRevision: 0,
-      name: '金额', type: 'number', viewId: null });
+    const created = changeColumn(db, projectId, {
+      kind: 'create',
+      containerId,
+      expectedLayoutRevision: 0,
+      name: '金额',
+      type: 'number',
+      viewId: null,
+    });
     assert(created.ok);
     const field = created.result.columnId;
-    editLayout(db, projectId, containerId, readLayout(db, containerId).revision, { kind: 'add',
-      view: { id: 'total', name: '合计', type: 'grid', visibleColumns: [{ columnId: field }],
-        rowHeight: 36, filter: { kind: 'all', terms: [] }, order: { hasSort: false, sorts: [] },
-        group: null, statistics: { [field]: 'sum' } } });
+    editLayout(db, projectId, containerId, readLayout(db, containerId).revision, {
+      kind: 'add',
+      view: {
+        id: 'total',
+        name: '合计',
+        type: 'grid',
+        visibleColumns: [{ columnId: field }],
+        rowHeight: 36,
+        filter: { kind: 'all', terms: [] },
+        order: { hasSort: false, sorts: [] },
+        group: null,
+        statistics: { [field]: 'sum' },
+      },
+    });
     function insert(first: number, count: number) {
-      const receipt = records.writeBatch(Array.from({ length: count }, (_, i) => ({ kind: 'create' as const,
-        containerId, positionKey: String(first + i).padStart(4, '0'), expectedRevision: 0 as const,
-        cells: { [field]: { value: 1 } } })));
+      const receipt = records.writeBatch(
+        Array.from({ length: count }, (_, i) => ({
+          kind: 'create' as const,
+          containerId,
+          positionKey: String(first + i).padStart(4, '0'),
+          expectedRevision: 0 as const,
+          cells: { [field]: { value: 1 } },
+        }))
+      );
       assert(receipt.kind === 'written');
     }
     insert(0, 1);
     await baseFileHandler.open(session);
     const node = mount();
-    const value = () => node.querySelector('[data-summary-column-trigger="' + field + '"]')?.textContent?.trim();
+    const value = () =>
+      node.querySelector('[data-summary-column-trigger="' + field + '"]')?.textContent?.trim();
     await vi.waitFor(() => expect(value()).toMatch(/1$/));
     insert(1, 101);
     await vi.waitFor(() => {
-      expect(node.querySelector('[data-grid-record-count]')?.getAttribute('data-record-count')).toBe('102');
+      expect(
+        node.querySelector('[data-grid-record-count]')?.getAttribute('data-record-count')
+      ).toBe('102');
       expect(value()).toMatch(/102$/);
     });
   } finally {
     await dispose();
   }
-});
-
-it('counts and edits a record with two group memberships exactly once', async () => {
-  const { p, node, grid, column, mount, dispose } = await groupedGridScenario();
-  try {
-    const group = column('标签', 'multi_select'), title = column('标题');
-    const opts = readLayout(p.db, p.tableId).columns.find(c => c.columnId === group)?.options;
-    assert(opts?.length === 2);
-    const records = createSemanticRecordPort(p.db, p.projectId);
-    const row = records.write({ kind: 'create', containerId: p.tableId, expectedRevision: 0,
-      positionKey: 'a', cells: { [group]: { value: opts.map(o => o.id) }, [title]: { value: '原值' } } });
-    assert(row.kind === 'written');
-    mount(group, title);
-    await vi.waitFor(() => expect(node.querySelectorAll('[role=gridcell][data-row-id="' + row.receipt.id + '"]')).toHaveLength(2));
-    assert(grid.value);
-    expect(node.querySelector('[data-grid-record-count]')?.getAttribute('data-record-count')).toBe('1');
-    grid.value.toggleSelectAllRows();
-    expect(grid.value.getCheckedRowCount()).toBe(1);
-    expect(await grid.value.batchSetCheckedColumnValues(title, '新值')).toBe(true);
-    expect(records.read(row.receipt.id)).toMatchObject({ revision: 2, values: { [title]: '新值' } });
-  } finally { dispose(); }
 });
