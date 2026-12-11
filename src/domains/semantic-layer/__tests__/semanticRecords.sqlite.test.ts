@@ -13,7 +13,12 @@ import { SEMANTIC_LAYER_SCHEMAS } from '../infrastructure/sqlite/semanticLayer.s
 const databases: Database.Database[] = [];
 afterEach(() => databases.splice(0).forEach(db => db.close()));
 function arrange(trace?: (sql: string) => void) {
-  const db = new Database(':memory:', { verbose: trace });
+  const db = new Database(':memory:', {
+    verbose: trace && (message => {
+      assert(typeof message === 'string');
+      trace(message);
+    }),
+  });
   databases.push(db);
   db.pragma('foreign_keys = ON');
   db.exec(`CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY, projectId TEXT, nodeType TEXT, deletedAt INTEGER);
