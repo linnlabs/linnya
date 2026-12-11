@@ -78,15 +78,8 @@ export const percentCellEditorRegistration: GridCellEditorRegistration = {
     if (draft.trim() === '') return { ok: true, value: null };
     return parsedNumber(parsePercentText(draft, 'percent'), 'base.grid.validation.invalidPercent');
   },
-  /**
-   * 粘贴的文字带 % 的按百分数；不带的按存储的小数（0.25 即 25%），与命令写入一致。
-   * 填充柄从数字、货币列拖到百分比列也走这里，按小数读才能保持原值不变。
-   * 粘贴没有像 CSV 导入那样逐列提问的位置；网格里复制出去的百分比带 %，复制回来不受影响。
-   */
-  parsePaste(text) {
-    if (text.trim() === '') return { ok: true, value: null };
-    return parsedNumber(parsePercentText(text, 'fraction'), 'base.grid.validation.invalidPercent');
-  },
+  // 不另设 parsePaste：粘贴不带 % 的数和在格子里输入一样按百分数读（25 即 25%），就是屏幕上看到的数。
+  // 数字类列之间的填充照抄存储值，不经过这里；网格复制出去的百分比带 %，复制回来不受影响。
 };
 
 export const phoneCellEditorRegistration: GridCellEditorRegistration = {

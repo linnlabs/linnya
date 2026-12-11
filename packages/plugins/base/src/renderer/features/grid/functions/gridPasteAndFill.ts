@@ -675,14 +675,26 @@ export function planFillCellChanges(input: {
           value: rawSourceValue === undefined ? null : cloneJsonValue(rawSourceValue),
         };
       }
-      const sourceReg = resolveCellEditorRegistration(input.registry, sourceCol.type);
-      const draft = sourceReg.toDraft(rawSourceValue, {
-        column: sourceCol,
-        presentationText: sourceRow.presentation?.[sourceCol.id]?.text,
-        translate,
-      });
-      const parseFn = targetReg.parsePaste ?? targetReg.parseDraft;
-      const parsed = parseFn(draft, { column, translate });
+      // 数字存储的列之间（数字、货币、百分比、评分、自动编号）照抄存储的数：各列草稿写法不同
+      // （百分比草稿写百分数），按源列草稿转写会差一百倍。改用目标列自己的草稿往返一次，
+      // 值不变，目标列的规则（例如评分只收范围内的整数）照常校验。
+      const sameNumber =
+        isNumberStorageColumn(sourceCol.type) &&
+        isNumberStorageColumn(column.type) &&
+        typeof rawSourceValue === 'number';
+      const parsed = sameNumber
+        ? targetReg.parseDraft(targetReg.toDraft(rawSourceValue, { column, translate }), {
+            column,
+            translate,
+          })
+        : (targetReg.parsePaste ?? targetReg.parseDraft)(
+            resolveCellEditorRegistration(input.registry, sourceCol.type).toDraft(rawSourceValue, {
+              column: sourceCol,
+              presentationText: sourceRow.presentation?.[sourceCol.id]?.text,
+              translate,
+            }),
+            { column, translate }
+          );
       if (!parsed.ok) {
         return {
           ok: false,

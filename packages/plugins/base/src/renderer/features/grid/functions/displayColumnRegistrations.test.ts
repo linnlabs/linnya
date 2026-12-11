@@ -33,13 +33,14 @@ describe('display column cells', () => {
     expect(r.parseDraft(r.toDraft(1234.5))).toEqual({ ok: true, value: 1234.5 });
   });
 
-  it('treats a typed percent as a percentage but pasted plain numbers as stored fractions', () => {
+  it('reads typed and pasted plain numbers in a percent cell as percentages', () => {
     const r = reg('percent');
     expect(r.toDraft(0.25)).toBe('25');
     expect(r.parseDraft('25')).toEqual({ ok: true, value: 0.25 });
     expect(r.parseDraft('14.3%')).toEqual({ ok: true, value: 0.143 });
-    expect(r.parsePaste?.('0.25')).toEqual({ ok: true, value: 0.25 });
-    expect(r.parsePaste?.('120%')).toEqual({ ok: true, value: 1.2 });
+    const paste = r.parsePaste ?? r.parseDraft;
+    expect(paste('25')).toEqual({ ok: true, value: 0.25 });
+    expect(paste('120%')).toEqual({ ok: true, value: 1.2 });
     expect(r.formatDisplay(1.2, { column: column('percent') })).toBe('120%');
     expect(r.formatDisplay(1 / 3, { column: column('percent') })).toBe('33.33%');
     expect(r.formatDisplay(0.5, { column: column('percent', { decimalPlaces: 1 }) })).toBe('50.0%');

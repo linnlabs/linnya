@@ -290,3 +290,42 @@ it('does not guess whether plain numbers in a percent column are 25% or 0.25%: p
     await p.close();
   }
 }, 60000);
+
+it('shows old display-column values in row history as column text and restores them without touching the auto number', async () => {
+  const p = await displayFixture();
+  try {
+    const { db, projectId, tableId, addColumn, addRow, readRow } = p;
+    const share = await addColumn({ name: '占比', type: 'percent' });
+    const score = await addColumn({ name: '评分', type: 'rating' });
+    const contract = await addColumn({ name: '编号', type: 'autonumber', settings: { prefix: 'HT-', digits: 4 } });
+    const { id } = await addRow({ [share]: '25%', [score]: 3 });
+    const { source } = createBaseRows()(db, projectId);
+    const write = async (columnId: string, value: number) =>
+      expect(
+        await source.writeCell({
+          containerId: tableId,
+          rowId: id,
+          columnId,
+          expectedVersion: (await readRow(id)).version,
+          value,
+        })
+      ).toMatchObject({ ok: true });
+    await write(share, 0.4);
+    await write(score, 5);
+
+    const history = await source.readHistory(tableId, id);
+    const change = (columnId: string) =>
+      history.entries.flatMap(entry => entry.changes ?? []).find(c => c.columnId === columnId);
+    expect(change(share)).toMatchObject({ beforeText: '25%', afterText: '40%', before: 0.25, restorable: true });
+    expect(change(score)).toMatchObject({ beforeText: '3/5', afterText: '5/5', before: 3, restorable: true });
+
+    // 恢复就是按当前版本写回旧值；自动编号不在改动里，号码不动。
+    await write(share, 0.25);
+    const restored = await readRow(id);
+    expect(restored.cells[share]).toBe(0.25);
+    expect(restored.cells[contract]).toBe(1);
+    expect(restored.presentation?.[contract]?.text).toBe('HT-0001');
+  } finally {
+    await p.close();
+  }
+}, 60000);

@@ -441,4 +441,41 @@ describe('gridPasteAndFill', () => {
       ]);
     }
   });
+  it('keeps the stored number when the fill handle moves values between number-storage columns of different display types', () => {
+    const numberColumns: readonly BaseGridColumn[] = [
+      { id: 'p1', label: '占比', type: 'percent', width: 120 },
+      { id: 'p2', label: '目标占比', type: 'percent', width: 120 },
+      { id: 'n', label: '数字', type: 'number', width: 120 },
+      { id: 'cur', label: '金额', type: 'currency', width: 120 },
+      { id: 'score', label: '评分', type: 'rating', width: 120 },
+    ];
+    const rows: readonly BaseWindowRow[] = [
+      { rowId: 'r0', version: 1, cells: { p1: 0.25, p2: null, n: 4, cur: 1234.5, score: null } },
+    ];
+    const fill = (from: number, to: number) =>
+      planFillCellChanges({
+        sourceBounds: { startRow: 0, endRow: 0, startCol: from, endCol: from },
+        targetBounds: { startRow: 0, endRow: 0, startCol: to, endCol: to },
+        visibleRowCount: rows.length,
+        visibleColumns: numberColumns,
+        registry: DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+        getSourceRow: idx => rows[idx],
+        getTargetRow: idx => rows[idx],
+      });
+    const value = (from: number, to: number) => {
+      const result = fill(from, to);
+      if (!result.ok) throw new Error(`fill ${from}->${to} rejected`);
+      return result.changes[0]?.value;
+    };
+    // 百分比之间、百分比与数字和货币之间照抄存储的小数，不经草稿写法放大一百倍。
+    expect(value(0, 1)).toBe(0.25);
+    expect(value(0, 2)).toBe(0.25);
+    expect(value(2, 0)).toBe(4);
+    expect(value(3, 0)).toBe(1234.5);
+    expect(value(0, 3)).toBe(0.25);
+    // 评分仍按自己的规则校验：整数 4 可以填，0.25 和 1234.5 不是评分。
+    expect(value(2, 4)).toBe(4);
+    expect(fill(0, 4).ok).toBe(false);
+    expect(fill(3, 4).ok).toBe(false);
+  });
 });
