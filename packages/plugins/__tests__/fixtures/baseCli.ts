@@ -2,6 +2,7 @@ import { expect, vi } from 'vitest';
 import { z } from 'zod';
 import type { legacyBaseWorkspace } from './baseProject';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as push from '@plugin/backend/pluginRendererPush';
 import {
@@ -18,7 +19,7 @@ import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversatio
 export async function attachProjectCli<
   Project extends Awaited<ReturnType<typeof legacyBaseWorkspace>>,
 >(p: Project) {
-  const dir = await mkdtemp(join(process.cwd(), '.base-cli-test-'));
+  const dir = await mkdtemp(join(tmpdir(), 'linnya-base-cli-test-'));
   const send = vi.spyOn(push, 'broadcastRendererPluginMessage').mockImplementation(() => {});
   const locator = 'conversation:/input.json';
   const name = 'input.json',

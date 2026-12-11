@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { adaptDocumentTypeBackendDatabase } from 'src/app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
 import type { ViewChange } from '../base/src/backend/features/baseDocument/layout';
@@ -311,7 +312,7 @@ it('rolls back the shared field when the document cannot save and rejects anothe
 });
 
 it('adopts a pre-migration binding and restores its selected value from the saved receipt after reopening the SQLite file', async () => {
-  const directory = await mkdtemp(join(process.cwd(), '.base-fields-test-'));
+  const directory = await mkdtemp(join(tmpdir(), 'linnya-base-fields-test-'));
   const path = join(directory, 'workspace.sqlite');
   async function upgradeAndClose() {
     const p = await legacyBaseWorkspace(path, 1);
