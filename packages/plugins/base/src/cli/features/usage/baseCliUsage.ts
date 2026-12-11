@@ -9,11 +9,11 @@ const usage = `linnya-base — 在当前 App 的已授权项目中操作多维�
 建空表先用宿主 write_file，参数 {"locator":"workspace:/选题库.base","content":""}。新表已有“标题”文本列与“表格”视图，用 read structure 取 ID。已有表直接读取。规格文件写在当前会话目录，命令用 conversation:/文件名 引用。
 TABLE 用表的节点 ID 或 workspace:/ 路径。视图和行用稳定 ID；写格子时字段可用字段 ID 或本表列名，单选、状态、多选的值可用选项名或 ID。数据命令成功时从 JSON 的 result 取结果，失败时看 code 和 message。先用 read structure 查看字段绑定、视图和布局 revision；read rows 和 read row 返回行 version。以下每行以 linnya-base 开头。
 
-csv preview TABLE --file conversation:/rows.csv [--fields JSON] [--create-types JSON]
-csv import TABLE --file conversation:/rows.csv --revision 预检revision --key 原幂等键 [--create 未匹配列名 ...] [--fields JSON] [--create-types JSON] [--skip-invalid] [--view VIEW]
+csv preview TABLE --file conversation:/rows.csv [--fields JSON] [--create-types JSON] [--percent-plain JSON]
+csv import TABLE --file conversation:/rows.csv --revision 预检revision --key 原幂等键 [--create 未匹配列名 ...] [--fields JSON] [--create-types JSON] [--percent-plain JSON] [--skip-invalid] [--view VIEW]
 csv export TABLE [--view VIEW]
 表头默认按目标表的列名匹配。要改映已匹配列或指定异名列，预检和导入都传 --fields '{"CSV表头":"目标字段ID"}'，把目标 ID 设为 null 会跳过该表头，其余列仍按名称匹配。
-预检返回按名称匹配的字段、前 20 行及错误数。--create-types '{"数量":"number","标签":"multi_select"}' 可为未知表头指定 text、number、date、select、multi_select。选项从文件值收集，多选用 JSON 名称数组。--create 仍可新建文本列。--skip-invalid 跳过整行，result.skipped 给出源行号和原因；默认遇到坏格停止。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
+预检返回按名称匹配的字段、前 20 行及错误数。--create-types '{"数量":"number","标签":"multi_select"}' 可为未知表头指定 text、number、date、select、multi_select。选项从文件值收集，多选用 JSON 名称数组。--create 仍可新建文本列。写进百分比列的 CSV 列里，带 % 的格子按百分数读；预检的 columns[].plainPercentCells 大于 0 表示有不带 % 的数，导入前必须用 --percent-plain '{"占比":"percent"}' 指定按百分数（25 即 25%），或用 "fraction" 指定按小数（0.25 即 25%），不指定会拒绝导入。--skip-invalid 跳过整行，result.skipped 给出源行号和原因；默认遇到坏格停止。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
 
 task list TABLE [--view VIEW] / task next TABLE [--view VIEW]
 列出符合当前执行者的待办，next 取第一条。没有可领的任务时 next 返回 {task:null, reason, blocked, inProgress, inReview}：reason 说明几条被前置、指派或产出挡住，几条进行中、待审核，blocked 按失败码给数量和一条示例。这时不要轮询等待，结束本轮并把原因告诉用户。先按指派，再按优先选项顺序、到期日、行 ID。前置未完成、产出文档正在使用、已领取的任务均不会入选。具名 Agent 指派按宿主提供的当前 Agent ID 匹配；外部终端使用外部执行者身份。

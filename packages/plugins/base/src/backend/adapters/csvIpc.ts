@@ -33,7 +33,11 @@ export function csvIpc(rowsFor: BaseRowsFor) {
       const ctx = readBackendPluginRendererContext(event);
       ctx?.signal.throwIfAborted();
       if (msg.op === 'preview') {
-        return previewCsv(db, project, rowsFor(db, project), msg.containerId, msg.text, msg.fields, msg.createTypes);
+        return previewCsv(db, project, rowsFor(db, project), msg.containerId, msg.text, {
+          fields: msg.fields,
+          createTypes: msg.createTypes,
+          percentPlain: msg.percentPlain,
+        });
       }
       const key = JSON.stringify([ctx?.rendererSessionId, msg.containerId, msg.key]);
       const previous = jobs.get(key);

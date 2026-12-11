@@ -45,10 +45,11 @@ export function planCsvColumns(
 ) {
   const fields = new Map(Object.entries(mapping.fields ?? {})),
     types = new Map(Object.entries(mapping.createTypes ?? {}));
-  for (const name of [...fields.keys(), ...types.keys()])
+  const readings = Object.keys(mapping.percentPlain ?? {});
+  for (const name of [...fields.keys(), ...types.keys(), ...readings])
     if (!names.includes(name)) throw new Error(`CSV 中没有列 ${name}。`);
   const used = new Set<string>();
-  return names.map((name, index) => {
+  const planned = names.map((name, index) => {
     const fieldId = fields.get(name),
       type = types.get(name);
     const matches = layout.columns.filter(c =>
@@ -70,4 +71,9 @@ export function planCsvColumns(
       column: match && !csvImportable(match) ? null : (match ?? proposed),
     };
   });
+  // 读法只对写进百分比列的 CSV 列有意义；指到别的列多半是列名写错，不悄悄忽略。
+  for (const name of readings)
+    if (planned.find(entry => entry.name === name)?.column?.type !== 'percent')
+      throw new Error(`只有导入到百分比列的 CSV 列才能指定不带 % 的读法：${name}。`);
+  return planned;
 }

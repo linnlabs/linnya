@@ -1,4 +1,4 @@
-import { csvFields, csvCreateTypes } from '../../../shared/features/csv/messages';
+import { csvFields, csvCreateTypes, csvPercentPlain } from '../../../shared/features/csv/messages';
 import { parseTaskCommand } from '../tasks/parse';
 import { groupKey } from '../../../shared/features/rowWindow/messages';
 import { parseColumnCommand } from '../columns/parse';
@@ -37,6 +37,7 @@ export function parseBaseCommand(argv: readonly string[]) {
           create: { type: 'string', multiple: true },
           fields: { type: 'string' },
           'create-types': { type: 'string' },
+          'percent-plain': { type: 'string' },
           'skip-invalid': { type: 'boolean' },
           key: { type: 'string' },
           revision: { type: 'string' },
@@ -51,8 +52,12 @@ export function parseBaseCommand(argv: readonly string[]) {
         values['create-types'] === undefined
           ? undefined
           : csvCreateTypes.parse(JSON.parse(values['create-types']));
+      const percentPlain =
+        values['percent-plain'] === undefined
+          ? undefined
+          : csvPercentPlain.parse(JSON.parse(values['percent-plain']));
       if (action === 'preview')
-        return { kind: 'csvPreview', table, file: input, fields, createTypes } as const;
+        return { kind: 'csvPreview', table, file: input, fields, createTypes, percentPlain } as const;
       return {
         kind: 'csvImport',
         table,
@@ -60,6 +65,7 @@ export function parseBaseCommand(argv: readonly string[]) {
         key: id.max(180).parse(values.key),
         expectedRevision: index.parse(values.revision),
         createTypes,
+        percentPlain,
         skipInvalidRows: values['skip-invalid'],
         createColumns: values.create ?? [],
         fields,

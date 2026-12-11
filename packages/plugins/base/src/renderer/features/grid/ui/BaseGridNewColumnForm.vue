@@ -72,7 +72,7 @@ const COLUMN_TYPE_GROUPS: readonly ColumnTypeGroupDef[] = [
   {
     id: 'basic',
     labelKey: 'base.grid.columnTypeGroup.basic',
-    // §8.12：货币、百分比、评分跟在数字后，电话、邮箱跟在链接后，颜色和自动编号放在基础组末尾。
+    // 货币、百分比、评分跟在数字后，电话、邮箱跟在链接后，颜色和自动编号放在基础组末尾。
     types: [
       'text',
       'number',

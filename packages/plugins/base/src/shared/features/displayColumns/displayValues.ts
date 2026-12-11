@@ -95,13 +95,19 @@ export function percentFromFraction(fraction: number): number {
   return Number((fraction * 100).toPrecision(15));
 }
 
+/** 末尾带半角或全角百分号。 */
+export function hasPercentMark(raw: string): boolean {
+  return /[%％]$/u.test(raw.trim());
+}
+
 /**
  * 带 `%` 的一律按百分数。不带的怎么理解由调用方决定：
- * 格子里输入 25 是 25%；命令行、导入里 0.25 按存储的小数理解（导入预览暂不逐列提问）。
+ * 格子里输入和粘贴 25 是 25%；命令行写入里 0.25 按存储的小数理解；
+ * CSV 导入遇到不带 % 的数不猜，由人或 Agent 逐列选（`percentPlain`）。
  */
 export function parsePercentText(raw: string, plain: 'percent' | 'fraction'): number | undefined {
   const text = raw.trim();
-  const marked = /[%％]$/u.test(text);
+  const marked = hasPercentMark(text);
   const number = parseSemanticNumber(marked ? text.slice(0, -1).trim() : text);
   if (number === undefined) return undefined;
   return marked || plain === 'percent' ? fractionFromPercent(number) : number;

@@ -12,7 +12,12 @@ import {
   csvImportResult,
   csvTransferStatus,
 } from '../../../shared/features/csv/messages';
-import type { BaseCsvPreview, BaseCsvSkippedRow } from '../../../shared/definitions/csv';
+import {
+  CSV_PERCENT_READINGS,
+  type BaseCsvPercentReading,
+  type BaseCsvPreview,
+  type BaseCsvSkippedRow,
+} from '../../../shared/definitions/csv';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 export function useCsvTransfer(
   props: { containerId: string; viewId?: string },
@@ -22,6 +27,7 @@ export function useCsvTransfer(
     preview = shallowRef<BaseCsvPreview>(),
     initial = shallowRef<BaseCsvPreview>(),
     choices = shallowRef<Record<string, string>>({}),
+    percentReadings = shallowRef<Record<string, BaseCsvPercentReading>>({}),
     skipInvalid = ref(false),
     skipped = shallowRef<readonly BaseCsvSkippedRow[]>([]),
     writing = ref(false),
@@ -33,6 +39,13 @@ export function useCsvTransfer(
     fileName = ref('');
   // 只有真正在写入时才显示进度和“停止导入”；读文件做预检时 preview 已清空，不算导入中。
   const importing = computed(() => writing.value);
+  // 写进百分比列的列里有不带 % 的数而还没选读法时不能导入，见 BaseCsvMapping.percentPlain。
+  const percentPending = computed(
+    () =>
+      preview.value?.columns.some(c => c.plainPercentCells > 0 && !percentReadings.value[c.name]) ??
+      false
+  );
+  const mapping = () => csvMapping(choices.value, percentReadings.value, initial.value);
   let text = '',
     key = '',
     generation = 0;
@@ -51,6 +64,7 @@ export function useCsvTransfer(
     preview.value = undefined;
     initial.value = undefined;
     choices.value = {};
+    percentReadings.value = {};
     skipped.value = [];
     skipInvalid.value = false;
     mappingValid.value = false;
@@ -72,6 +86,7 @@ export function useCsvTransfer(
     error.value = '';
     initial.value = undefined;
     choices.value = {};
+    percentReadings.value = {};
     skipped.value = [];
     skipInvalid.value = false;
     mappingValid.value = false;
@@ -100,7 +115,7 @@ export function useCsvTransfer(
     busy.value = true;
     try {
       const result = csvPreview.parse(
-        await invoke('preview', { text, ...csvMapping(choices.value) })
+        await invoke('preview', { text, ...mapping() })
       );
       if (ticket === generation) {
         preview.value = result;
@@ -112,6 +127,13 @@ export function useCsvTransfer(
     } finally {
       if (ticket === generation) busy.value = false;
     }
+  }
+  /** 读法不改变哪些格子读得出，不必重新预检；换一个幂等键，免得和上一次未完成的导入撞摘要。 */
+  function setPercentReading(name: string, value: unknown) {
+    const reading = CSV_PERCENT_READINGS.find(r => r === value);
+    if (!reading || importing.value || committed.value > 0) return;
+    percentReadings.value = { ...percentReadings.value, [name]: reading };
+    key = crypto.randomUUID();
   }
   let transferKey: string | undefined;
   async function transfer(op: 'import' | 'export', jobKey: string, request: object) {
@@ -158,7 +180,7 @@ export function useCsvTransfer(
             text,
             // IPC 只接收可结构化复制的值，不能把 Vue 代理数组交给 Preload。
             createColumns: [],
-            ...csvMapping(choices.value),
+            ...mapping(),
             skipInvalidRows: skipInvalid.value,
             expectedRevision: preview.value.revision,
             viewId: props.viewId,
@@ -217,6 +239,9 @@ export function useCsvTransfer(
     preview,
     initial,
     choices,
+    percentReadings,
+    percentPending,
+    setPercentReading,
     skipInvalid,
     skipped,
     setChoice,

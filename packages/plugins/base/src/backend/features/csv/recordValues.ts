@@ -15,6 +15,8 @@ import type { BaseColumn } from '../baseDocument/layout';
 import { columnContext } from '../baseDocument/columns';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import { baseColumnTypes } from '../columnTypes';
+import type { BaseCsvPercentReading } from '../../../shared/definitions/csv';
+import { parsePercentText } from '../../../shared/features/displayColumns/displayValues';
 
 function relationIndex(
   db: PluginSqliteDatabasePort,
@@ -68,7 +70,8 @@ export function csvDecoder(
     return { kind: 'document' as const, id };
   }
   const relations = new Map<string | undefined, Map<string, string | null>>();
-  return (col: BaseColumn, raw: string) => {
+  /** `percent` 是这一 CSV 列里不带 % 的数怎么读；没指定时按存储的小数，只有续传升级前的导入会走到。 */
+  return (col: BaseColumn, raw: string, percent: BaseCsvPercentReading = 'fraction') => {
     if (raw === '') return null;
     const ctx = columnContext(access, col);
     const option = (name: string) => {
@@ -84,6 +87,10 @@ export function csvDecoder(
         break;
       case 'checkbox':
         value = parseSemanticCheckbox(raw);
+        break;
+      case 'percent':
+        // 认不出的原样交给列校验，说明里写清该怎么写。
+        value = parsePercentText(raw, percent) ?? raw;
         break;
       case 'select':
       case 'status':

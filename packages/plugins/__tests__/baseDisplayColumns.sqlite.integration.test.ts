@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
-import { importCsv } from '../base/src/backend/features/csv/importView';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { importCsv, previewCsv } from '../base/src/backend/features/csv/importView';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { attachProjectCli } from './fixtures/baseCli';
 import { exportCsv } from './fixtures/baseCsvExport';
@@ -212,6 +214,78 @@ it('stores what people type in the six writable display columns in one canonical
       { [share]: 1.2, [score]: 8, [tint]: '#AABBCC, #1F6FEB' },
       { [share]: 1.2, [score]: 8, [tint]: '#AABBCC, #1F6FEB' },
     ]);
+  } finally {
+    await p.close();
+  }
+}, 60000);
+
+it('does not guess whether plain numbers in a percent column are 25% or 0.25%: preview counts them, import writes nothing until a reading is chosen, and the reading binds the import key', async () => {
+  const p = await displayFixture();
+  try {
+    const { db, projectId, tableId, command, directory, addColumn } = p;
+    const share = await addColumn({ name: '占比', type: 'percent' });
+    const runtime = createBaseRows()(db, projectId);
+    const text = '标题,占比\n甲,25\n乙,12.5%\n丙,\n';
+    const shares = async () =>
+      (
+        await runtime.source.readWindow({
+          containerId: tableId,
+          columnIds: [share],
+          sorts: [],
+          window: { kind: 'range', start: 0, limit: 20 },
+        })
+      ).rows.map(r => r.cells[share] ?? null);
+    const request = (key: string, percentPlain?: Record<string, 'percent' | 'fraction'>) => ({
+      containerId: tableId,
+      key,
+      createColumns: [],
+      expectedRevision: runtime.layoutFor(tableId).revision,
+      text,
+      ...(percentPlain && { percentPlain }),
+    });
+
+    // 预检只数不带 % 的非空格子；两种读法下都读得出数，所以不算有错。
+    const preview = previewCsv(db, projectId, runtime, tableId, text);
+    expect(preview.invalidCells).toBe(0);
+    expect(preview.columns.find(c => c.name === '占比')).toMatchObject({
+      fieldId: share,
+      plainPercentCells: 1,
+    });
+    expect(preview.columns.find(c => c.name === '标题')?.plainPercentCells).toBe(0);
+
+    // 没选读法：整次导入被拒，一行都不写。读法指到非百分比列多半是写错了列名，也拒绝。
+    const refused = await importCsv(db, projectId, runtime, request('percent-unread'));
+    expect(refused).toMatchObject({ ok: false, committed: 0 });
+    expect(refused.message).toContain('「占比」有 1 格不带 %');
+    expect(await shares()).toEqual([]);
+    expect(() =>
+      previewCsv(db, projectId, runtime, tableId, text, { percentPlain: { 标题: 'percent' } })
+    ).toThrow('只有导入到百分比列');
+
+    // 按百分数：25 是 25%；带 % 的格子不论选哪种都按百分数。
+    expect(
+      await importCsv(db, projectId, runtime, request('percent-read', { 占比: 'percent' }))
+    ).toMatchObject({ ok: true, committed: 3 });
+    expect(await shares()).toEqual([0.25, 0.125, null]);
+
+    // 同一个键换读法续传会被拒绝，免得前后两半按不同读法写进同一张表。
+    await expect(
+      importCsv(db, projectId, runtime, request('percent-read', { 占比: 'fraction' }))
+    ).rejects.toThrow('此幂等键已用于不同文件或映射');
+
+    // Agent 走命令行：不带 --percent-plain 被拒；按小数读时 25 是 2500%。
+    await writeFile(join(directory, 'rows.csv'), text);
+    const cli = (key: string, extra: string[] = [], exitCode = 0) =>
+      command(
+        ['csv', 'import', tableId, '--file', 'conversation:/rows.csv', '--revision',
+          String(runtime.layoutFor(tableId).revision), '--key', key, ...extra],
+        undefined,
+        exitCode
+      );
+    expect(await cli('percent-cli-unread', [], 1)).toMatchObject({ code: 'csv_import_failed' });
+    expect(await shares()).toEqual([0.25, 0.125, null]);
+    await cli('percent-cli', ['--percent-plain', JSON.stringify({ 占比: 'fraction' })]);
+    expect(await shares()).toEqual([0.25, 0.125, null, 25, 0.125, null]);
   } finally {
     await p.close();
   }

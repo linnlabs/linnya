@@ -19,6 +19,9 @@ const {
   preview,
   initial,
   choices,
+  percentReadings,
+  percentPending,
+  setPercentReading,
   skipInvalid,
   skipped,
   setChoice,
@@ -43,6 +46,14 @@ const columnRows = computed(() =>
       )
     : []
 );
+/** 预检按当前映射算出的、每个 CSV 列里不带 % 的百分比格子数；只有大于 0 的列要选读法。 */
+const plainPercentCells = computed(
+  () => new Map((preview.value?.columns ?? []).map(c => [c.name, c.plainPercentCells]))
+);
+const percentReadingOptions = computed(() => [
+  { value: 'percent', text: label('percentAsPercent') },
+  { value: 'fraction', text: label('percentAsFraction') },
+]);
 const completed = computed(() => !!summary.value && !!skipped.value.length);
 defineExpose({ openImport: () => start('import') });
 </script>
@@ -110,17 +121,36 @@ defineExpose({ openImport: () => start('import') });
           </ul>
           <section class="base-csv__section">
             <h3 class="base-csv__heading">{{ label('columns') }}</h3>
-            <div v-for="row in columnRows" :key="row.name" class="base-csv__field">
-              <span class="base-csv__label base-csv__column-name">{{ row.name }}</span>
-              <CustomSelect
-                :model-value="row.choice"
-                :options="row.options"
-                :disabled="busy || committed > 0"
-                :trigger-aria-label="row.name"
-                :use-portal-to-body="true"
-                @update:model-value="value => setChoice(row.name, value)"
-              />
-            </div>
+            <template v-for="row in columnRows" :key="row.name">
+              <div class="base-csv__field">
+                <span class="base-csv__label base-csv__column-name">{{ row.name }}</span>
+                <CustomSelect
+                  :model-value="row.choice"
+                  :options="row.options"
+                  :disabled="busy || committed > 0"
+                  :trigger-aria-label="row.name"
+                  :use-portal-to-body="true"
+                  @update:model-value="value => setChoice(row.name, value)"
+                />
+              </div>
+              <div
+                v-if="(plainPercentCells.get(row.name) ?? 0) > 0"
+                class="base-csv__field base-csv__percent-reading"
+              >
+                <span class="base-csv__label">
+                  {{ plainPercentCells.get(row.name) }} {{ label('percentPlainCells') }}
+                </span>
+                <CustomSelect
+                  :model-value="percentReadings[row.name] ?? null"
+                  :options="percentReadingOptions"
+                  :placeholder="label('percentChoose')"
+                  :disabled="busy || committed > 0"
+                  :trigger-aria-label="`${row.name} · ${label('percentPlainCells')}`"
+                  :use-portal-to-body="true"
+                  @update:model-value="value => setPercentReading(row.name, value)"
+                />
+              </div>
+            </template>
           </section>
           <section class="base-csv__section">
             <h3 class="base-csv__heading">{{ label('sample') }}</h3>
@@ -157,7 +187,10 @@ defineExpose({ openImport: () => start('import') });
         :is-primary-action-disabled="
           busy ||
           (mode === 'import' &&
-            (!preview || !mappingValid || (preview.invalidCells > 0 && !skipInvalid)))
+            (!preview ||
+              !mappingValid ||
+              percentPending ||
+              (preview.invalidCells > 0 && !skipInvalid)))
         "
         :is-secondary-action-disabled="busy && !importing"
         @primary-click="run"

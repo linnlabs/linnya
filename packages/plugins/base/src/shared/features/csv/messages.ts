@@ -1,16 +1,18 @@
 import { z } from 'zod';
 import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
-import { CSV_CREATE_TYPES } from '../../definitions/csv';
+import { CSV_CREATE_TYPES, CSV_PERCENT_READINGS } from '../../definitions/csv';
 import type { BaseCsvPreview, BaseCsvImportRequest } from '../../definitions/csv';
 export const csvProgress = 'base:csv-progress';
 export const csvChannel = 'base:csv';
 const container = z.strictObject({ containerId: z.string().min(1) });
 export const csvFields = z.record(z.string().min(1), z.string().min(1).nullable());
 export const csvCreateTypes = z.record(z.string().min(1), z.enum(CSV_CREATE_TYPES));
+export const csvPercentPlain = z.record(z.string().min(1), z.enum(CSV_PERCENT_READINGS));
 const source = container.extend({
   text: z.string(),
   fields: csvFields.optional(),
   createTypes: csvCreateTypes.optional(),
+  percentPlain: csvPercentPlain.optional(),
 });
 const importRequest = source.extend({
   viewId: z.string().optional(),
@@ -42,6 +44,7 @@ export const csvPreview = z.object({
       fieldId: z.string().nullable(),
       type: z.enum(BASE_COLUMN_TYPE_IDS),
       action: z.enum(['match', 'createOrSkip', 'skip']),
+      plainPercentCells: z.number(),
     })
   ),
   sample: z.array(z.array(z.string())),

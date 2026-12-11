@@ -172,7 +172,7 @@ it('round trips quoted option names, dates and unique relation titles and skips 
   expect(pre).toMatchObject({
     invalidCells: 0,
     columns: expect.arrayContaining([
-      { name: '凭证', action: 'skip', fieldId: expect.any(String), type: 'image' },
+      { name: '凭证', action: 'skip', fieldId: expect.any(String), type: 'image', plainPercentCells: 0 },
     ]),
   });
   expect(
@@ -309,7 +309,7 @@ it('imports exported headers into independently named fields and ties the mappin
   });
   const text = csvLine(['选题', '标签']) + csvLine(['季节', '["春","夏"]']);
   const fields = { 选题: title, 标签: flags };
-  const preview = previewCsv(db, projectId, runtime, tableId, text, fields);
+  const preview = previewCsv(db, projectId, runtime, tableId, text, { fields });
   expect(preview.columns.map(c => c.fieldId)).toEqual([title, flags]);
   expect(preview.invalidCells).toBe(0);
   const req = {
@@ -331,7 +331,7 @@ it('imports exported headers into independently named fields and ties the mappin
     importCsv(db, projectId, runtime, { ...req, fields: { 选题: title } })
   ).rejects.toThrow('幂等键');
   expect(() =>
-    previewCsv(db, projectId, runtime, tableId, text, { 标签: title, 选题: title })
+    previewCsv(db, projectId, runtime, tableId, text, { fields: { 标签: title, 选题: title } })
   ).toThrow('同一目标字段');
 });
 
@@ -403,7 +403,7 @@ it('remaps matched headers and resumes valid rows with typed columns and the ori
       状态: 'select',
       标签: 'multi_select',
     } as const;
-  const pre = previewCsv(db, projectId, runtime, tableId, text, fields, createTypes);
+  const pre = previewCsv(db, projectId, runtime, tableId, text, { fields, createTypes });
   expect(pre.issues.map(i => [i.row, i.column])).toEqual([
     [6, '成本'],
     [54, '出版日'],

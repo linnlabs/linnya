@@ -18,7 +18,7 @@ import { defineColumnType } from './defineColumnType';
 import { foldText } from './scalarColumns';
 
 /**
- * 只换显示的七种列（§3.9）。存储沿用数字或文字，所以排序、筛选、统计和 Core 的改型规则都不变；
+ * 只换显示的七种列。存储沿用数字或文字，所以排序、筛选、统计和 Core 的改型规则都不变；
  * 这里只交代写入时认什么、给 Agent 看什么文字、CSV 写什么。
  */
 

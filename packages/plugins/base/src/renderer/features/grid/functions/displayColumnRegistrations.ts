@@ -79,8 +79,9 @@ export const percentCellEditorRegistration: GridCellEditorRegistration = {
     return parsedNumber(parsePercentText(draft, 'percent'), 'base.grid.validation.invalidPercent');
   },
   /**
-   * 粘贴的文字带 % 的按百分数；不带的按存储的小数（0.25 即 25%），与导入一致。
-   * §3.9 要求这时让人选“0.25 是 25% 还是 0.25%”，现有粘贴流程没有逐列提问的位置，先按小数处理。
+   * 粘贴的文字带 % 的按百分数；不带的按存储的小数（0.25 即 25%），与命令写入一致。
+   * 填充柄从数字、货币列拖到百分比列也走这里，按小数读才能保持原值不变。
+   * 粘贴没有像 CSV 导入那样逐列提问的位置；网格里复制出去的百分比带 %，复制回来不受影响。
    */
   parsePaste(text) {
     if (text.trim() === '') return { ok: true, value: null };

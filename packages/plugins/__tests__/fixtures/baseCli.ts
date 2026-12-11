@@ -93,6 +93,8 @@ export async function attachProjectCli<
     ...p,
     command,
     locator,
+    /** 会话目录；要交给命令的非 JSON 文件（例如 CSV）写在这里，用 conversation:/文件名 引用。 */
+    directory: dir,
     send,
     async close() {
       await clearBackendPluginClisForTests();

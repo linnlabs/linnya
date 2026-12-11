@@ -16,6 +16,7 @@ import { writeRowBatch } from '../recordWrites/batch';
 import { csvDecoder } from './recordValues';
 import { csvImportable, planCsvColumns } from './columnMapping';
 import { parseCsv } from './delimitedText';
+import { hasPercentMark } from '../../../shared/features/displayColumns/displayValues';
 
 type Runtime = ReturnType<BaseRowsFor>;
 export const csvMigration: PluginMigrationDefinition = {
@@ -30,18 +31,27 @@ export const csvMigration: PluginMigrationDefinition = {
 function* csvCellIssues(
   rows: string[][],
   columns: ReturnType<typeof planCsvColumns>,
-  decode: ReturnType<typeof csvDecoder>
+  decode: ReturnType<typeof csvDecoder>,
+  percentPlain: BaseCsvMapping['percentPlain']
 ) {
   for (const [i, row] of rows.entries()) {
     for (const [j, { column, name }] of columns.entries()) {
       if (!column) continue;
       try {
-        decode(column, row[j]);
+        decode(column, row[j], percentPlain?.[name]);
       } catch (error) {
         yield { row: i + 2, column: name, reason: errorToString(error) };
       }
     }
   }
+}
+/** 每个 CSV 列里写进百分比列、又不带 % 的非空格子数；只有这些格子要选读法。 */
+function plainPercentCells(rows: string[][], columns: ReturnType<typeof planCsvColumns>) {
+  return columns.map(({ column }, j) =>
+    column?.type === 'percent'
+      ? rows.filter(row => row[j] && !hasPercentMark(row[j])).length
+      : 0
+  );
 }
 export function previewCsv(
   db: PluginSqliteDatabasePort,
@@ -49,16 +59,17 @@ export function previewCsv(
   runtime: Runtime,
   table: string,
   text: string,
-  fields?: BaseCsvMapping['fields'],
-  createTypes?: BaseCsvMapping['createTypes']
+  mapping: BaseCsvMapping = {}
 ): BaseCsvPreview {
   const { names, rows } = parseCsv(text);
   const layout = runtime.layoutFor(table);
-  const planned = planCsvColumns(layout, names, rows, { fields, createTypes });
+  const planned = planCsvColumns(layout, names, rows, mapping);
   const decode = csvDecoder(db, project, runtime.access);
+  const plain = plainPercentCells(rows, planned);
   let invalidCells = 0;
   const issues: BaseCsvPreview['issues'][number][] = [];
-  for (const issue of csvCellIssues(rows, planned, decode)) {
+  // 还没选读法的百分比格子按小数试读：两种读法下能不能读成数是一样的，不算有错。
+  for (const issue of csvCellIssues(rows, planned, decode, mapping.percentPlain)) {
     invalidCells++;
     if (issues.length < 20) issues.push(issue);
   }
@@ -71,11 +82,12 @@ export function previewCsv(
     sample: rows.slice(0, 20),
     issues,
     invalidCells,
-    columns: planned.map(({ name, match, column, proposed }) => ({
+    columns: planned.map(({ name, match, column, proposed }, j) => ({
       name,
       fieldId: match?.columnId ?? null,
       type: match?.type ?? proposed?.type ?? 'text',
       action: match ? (column ? 'match' : 'skip') : 'createOrSkip',
+      plainPercentCells: plain[j],
     })),
   };
 }
@@ -110,6 +122,8 @@ export async function importCsv(
           },
         ]
       : []),
+    // 读法只在指定时进摘要，升级前未完成的导入仍能用原键继续；换读法续传会被拒绝。
+    ...(req.percentPlain ? [{ percentPlain: Object.entries(req.percentPlain).sort(compareNames) }] : []),
   ])).digest('hex');
   const digest = digestFor([...typeEntries].sort(compareNames));
   const read = () =>
@@ -134,11 +148,29 @@ export async function importCsv(
       ...Object.fromEntries([...create].map(name => [name, 'text' as const])),
       ...req.createTypes,
     };
-    const columns = planCsvColumns(layout, names, rows, { fields: req.fields, createTypes: types });
+    const columns = planCsvColumns(layout, names, rows, {
+      fields: req.fields,
+      createTypes: types,
+      percentPlain: req.percentPlain,
+    });
     if (revision !== req.expectedRevision) throw new Error('表格已更改，请重新预览导入内容。');
+    // 0.25 可能是 25% 也可能是 0.25%，猜错了整列差一百倍，所以没选读法就不开始写。
+    const plain = plainPercentCells(rows, columns);
+    const unread = columns.findIndex(({ name }, j) => plain[j] > 0 && !req.percentPlain?.[name]);
+    if (unread >= 0) {
+      const count = plain[unread];
+      return {
+        ok: false as const,
+        committed: 0,
+        total: rows.length,
+        failedRow: null,
+        message: `CSV 列「${names[unread]}」有 ${count} 格不带 %，请选这些数按百分数（25 即 25%）还是按小数（0.25 即 25%）读。`,
+        skipped: [],
+      };
+    }
     const skipped: BaseCsvSkippedRow[] = [];
     // 首次严格导入先校验文件；零行失败时表结构与幂等键均保持原样。
-    for (const issue of csvCellIssues(rows, columns, csvDecoder(db, project, runtime.access))) {
+    for (const issue of csvCellIssues(rows, columns, csvDecoder(db, project, runtime.access), req.percentPlain)) {
       const reason = `CSV 列「${issue.column}」：${issue.reason}`;
       if (!req.skipInvalidRows)
         return {
@@ -212,7 +244,7 @@ export async function importCsv(
           columns.flatMap((col, j) => {
             if (!col) return [];
             try {
-              return [[col.columnId, decode(col, row[j])]];
+              return [[col.columnId, decode(col, row[j], req.percentPlain?.[names[j]])]];
             } catch (error) {
               throw new Error(`CSV 列「${names[j]}」：${errorToString(error)}`);
             }

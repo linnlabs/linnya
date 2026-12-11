@@ -1,7 +1,7 @@
 <!--
  * packages/plugins/base/src/renderer/icon/CurrencyIcon.vue
  * “货币（¥）”图标组件。
- * 图标库还没有这个图形，先按 renderer-ui 图标的线宽与视框在插件内画。
+ * 图标库还没有这个图形，收录后改用库里的；先按 renderer-ui 图标的线宽与视框在插件内画。
 -->
 <template>
   <svg

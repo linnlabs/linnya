@@ -31,6 +31,12 @@
   color: var(--color-text-primary);
 }
 
+/* 百分比读法挂在它所属的映射行下面，名称缩进一级、用次级色，读起来是上一行的补充。 */
+.base-csv__percent-reading .base-csv__label {
+  padding-inline-start: var(--space-4);
+  color: var(--color-text-tertiary);
+}
+
 .base-csv__value {
   display: flex;
   align-items: center;
