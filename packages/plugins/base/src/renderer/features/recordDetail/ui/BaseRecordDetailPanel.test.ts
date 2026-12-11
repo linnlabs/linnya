@@ -346,20 +346,26 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
         return rowId === 'r_target' ? 0 : null;
       },
       async readBacklinks() {
-        return [
-          {
-            id: 'r_cross_1',
+        const scenes = Array.from({ length: 7 }, (_, index) => {
+          const row = index + 1;
+          return {
+            id: 'r_cross_' + row,
             fieldId: '8f13c2a4-5b91-4d00-9f12-001122334455',
             fieldLabel: '关联人物',
             source: {
               projectId: 'proj_1',
               containerId: 'doc_scenes',
-              rowId: 'r_cross_1',
+              rowId: 'r_cross_' + row,
               tableName: '分镜表',
-              rowTitle: '第 1 场 开场独白',
+              rowTitle: row === 1 ? '第 1 场 开场独白' : '分镜 ' + row,
+              ...(row === 7 && {
+                staleSince: 1720000000000,
+                side: { text: '待审核', color: 'blue' as const },
+              }),
             },
-          },
-        ];
+          };
+        });
+        return [...scenes, { ...scenes[0], fieldId: 'other', fieldLabel: '依据' }];
       },
       subscribe() {
         return () => {};
@@ -410,7 +416,23 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       });
 
       expect(item.textContent).toContain('第 1 场 开场独白');
-      expect(item.textContent).toContain('分镜表 · 关联人物');
+      const groups = host.querySelectorAll<HTMLElement>('[data-detail-backlink-group]');
+      expect(groups).toHaveLength(2);
+      expect(groups[0].querySelector('h4')?.textContent).toContain('分镜表 · 关联人物');
+      expect(groups[1].querySelector('h4')?.textContent).toContain('分镜表 · 依据');
+      const rows = () => groups[0].querySelectorAll<HTMLElement>('[data-detail-backlink-row]');
+      expect(rows()).toHaveLength(5);
+      expect(rows()[0].dataset.detailBacklinkRow).toBe('r_cross_7');
+      expect(rows()[0].textContent).toMatch(/改后未动.*待审核/s);
+      const more = groups[0].querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+      expect(more.textContent).toContain('查看全部 7 条');
+      more.click();
+      await nextTick();
+      expect(rows()).toHaveLength(7);
+      expect(groups[1].querySelectorAll('[data-detail-backlink-row]')).toHaveLength(1);
+      more.click();
+      await nextTick();
+      expect(rows()).toHaveLength(5);
       expect(item.textContent).not.toContain('8f13c2a4-5b91-4d00-9f12-001122334455');
       expect(item.getAttribute('aria-disabled')).not.toBe('true');
 

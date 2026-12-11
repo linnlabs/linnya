@@ -6,8 +6,6 @@ import {
   DETAIL_PANE_CLASSES,
   IconButton,
   InlineTextInput,
-  NavList,
-  NavListItem,
   SkeletonRows,
   isModalOverlayOpen,
   useEscapeLayer,
@@ -18,7 +16,6 @@ import {
   ChevronIcon,
   CloseIcon,
   FullscreenIcon,
-  LinkIcon,
   MoreIcon,
   SidebarIcon,
 } from '@linnya/renderer-ui/icons';
@@ -71,6 +68,7 @@ import { useRecordDetail } from '../orchestration/useRecordDetail';
 import { useRecordHistory } from '../orchestration/useRecordHistory';
 import { useRecordDetailWidth } from '../orchestration/useRecordDetailWidth';
 import BaseRecordDetailFieldRow from './BaseRecordDetailFieldRow.vue';
+import BaseRecordDetailBacklinks from './BaseRecordDetailBacklinks.vue';
 import BaseRecordDetailHistory from './BaseRecordDetailHistory.vue';
 import BaseRecordDetailTaskSection from './BaseRecordDetailTaskSection.vue';
 
@@ -1135,53 +1133,14 @@ useEscapeLayer({
           </div>
         </section>
 
-        <!-- 别的记录经关系列指向这一条时才出现；没有引用时不放空分区。 -->
-        <section
+        <BaseRecordDetailBacklinks
           v-if="showBacklinks"
-          :class="DETAIL_PANE_CLASSES.section"
-          data-detail-section="backlinks"
-        >
-          <h3 :class="DETAIL_PANE_CLASSES.label">
-            {{ tDetail('base.detail.backlinksSection') }}
-            <span
-              v-if="detail.backlinks.value.length > 0"
-              :class="DETAIL_PANE_CLASSES.labelCount"
-              data-detail-backlinks-count="true"
-            >
-              {{ detail.backlinks.value.length }}
-            </span>
-          </h3>
-
-          <p v-if="detail.backlinksError.value" :class="DETAIL_PANE_CLASSES.note" role="alert">
-            {{ detail.backlinksError.value }}
-          </p>
-          <NavList v-else role="list" :aria-label="tDetail('base.detail.backlinksSection')">
-            <NavListItem
-              v-for="item in detail.backlinks.value"
-              :key="`${item.source?.containerId ?? ''}:${item.rowId}:${item.fieldId}`"
-              role="listitem"
-              :disabled="!item.navigable"
-              :data-detail-backlink-row="item.rowId"
-              :data-detail-backlink-table="item.source?.containerId"
-              @click="item.navigable && void handleBacklinkClick(item)"
-            >
-              <template #icon><LinkIcon /></template>
-              {{ item.title }}
-              <template #trailing>
-                <span class="base-record-detail__backlink-meta">
-                  {{
-                    item.tableName
-                      ? tDetail('base.detail.backlinkCrossTableMeta', {
-                          table: item.tableName,
-                          field: item.fieldLabel,
-                        })
-                      : tDetail('base.detail.backlinkFieldPrefix', { field: item.fieldLabel })
-                  }}
-                </span>
-              </template>
-            </NavListItem>
-          </NavList>
-        </section>
+          :key="rowId ?? ''"
+          :items="detail.backlinks.value"
+          :error="detail.backlinksError.value"
+          :translate="translate"
+          @open="handleBacklinkClick"
+        />
 
         <BaseRecordDetailHistory
           v-if="history.available.value && (history.entries.value.length > 0 || history.error.value)"

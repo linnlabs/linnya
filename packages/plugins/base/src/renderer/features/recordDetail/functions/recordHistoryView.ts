@@ -1,4 +1,4 @@
-import { formatHistoryTime } from '@app/schemas';
+import { formatDetailTime } from './formatDetailTime';
 import type { BaseRowHistory, BaseRowHistoryActor, BaseRowHistoryChange } from '@plugin/base/shared';
 import type { BaseGridColumn, GridTranslateFn } from '../../grid';
 import {
@@ -60,7 +60,7 @@ export function buildRecordHistoryView(
       key: entry.entryId,
       who: actorText(entry.actor, t),
       conversationId: entry.actor.conversationId,
-      when: formatHistoryTime(entry.at, { locale: documentLocale() }),
+      when: formatDetailTime(entry.at),
       summary: summaryOf(entry, labelOf, t),
       changes,
     };
@@ -97,10 +97,4 @@ function actorText(
     case 'external':
       return actor.name ?? t('base.detail.historyExternal');
   }
-}
-
-function documentLocale() {
-  return typeof document !== 'undefined' && document.documentElement.lang
-    ? document.documentElement.lang
-    : 'zh-CN';
 }

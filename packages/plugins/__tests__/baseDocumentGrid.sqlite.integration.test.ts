@@ -395,6 +395,7 @@ it('keeps the open source cell readable when a referenced row is trashed in anot
           projectId: p.projectId,
           containerId: p.tableId,
           rowId: from.receipt.id,
+          staleSince: null,
           tableName: '报价.base',
           rowTitle: '未命名记录',
         },

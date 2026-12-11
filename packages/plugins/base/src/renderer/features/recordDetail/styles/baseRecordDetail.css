@@ -279,7 +279,33 @@
   line-height: var(--line-height-footnote);
 }
 
+.base-record-detail__backlink-group + .base-record-detail__backlink-group {
+  margin-top: var(--space-3);
+}
+
+.base-record-detail__backlink-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-record-detail__backlink-stale {
+  color: var(--color-warning-text);
+  font-size: var(--font-size-footnote);
+}
+
+.base-record-detail__backlink-group p {
+  margin: var(--space-1) 0;
+}
+
 .base-record-detail__backlink-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 12em;
   color: var(--color-text-tertiary);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
@@ -334,7 +360,7 @@
   align-items: start;
   margin-top: var(--space-1);
   font-size: var(--font-size-body);
-  line-height: 20px;
+  line-height: var(--line-height-body);
 }
 
 .base-record-detail__history-column {
