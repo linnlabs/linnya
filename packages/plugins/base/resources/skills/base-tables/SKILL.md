@@ -15,6 +15,8 @@ metadata:
 4. **改值。** `read row TABLE ROW` 返回当前 `version`；`read rows` 和 `read row` 的 `columnLabels` 给出字段 ID 对应的列名，选项格的选项名在 `presentation`。单格用 `write set TABLE ROW VERSION 列名 JSON值`。一次改状态和领取人或多个标签，用上述批量命令，操作改为 `{"op":"set","rowId":"行ID","revision":1,"cells":{"状态":"写作中","领取者":"当前执行者名称"}}`，把 `1` 换成读到的版本。遇 `revision_conflict` 先重读评估，已有他人领取就停止。普通状态列可自由编辑；绑定状态角色的任务表返回 `task_action_required` 时使用 `base-tasks` 技能。
 5. **视图与验收。** 只要求建表填行时，默认表格就能打开和读写，核对后即可交付。需要看板时，用 `structure view-add TABLE REV --file conversation:/view.json`，规格为 `{"id":"board","name":"进度","type":"kanban","filter":{"kind":"all","terms":[]},"group":{"columnId":"状态字段ID"},"order":{"hasSort":false,"sorts":[]},"rowHeight":36}`。`read rows TABLE [--view VIEW]` 核对实际值、`read groups` 核对分列数量。按当前视图汇总用 `read statistics TABLE --view VIEW`。
 
+向用户汇报建表、建列、填行或改值的结果时，表 ID、行 ID 和 revision 只取自这一轮读到的 `ok: true` 回执；命令没执行或失败时如实说还没做成，不要凭推测给出这些值。
+
 按需查看 `linnya-base <命令> --help`：
 
 - `write duplicate` 复制一行；`write set-column` 给多行设同一值，带每行版本，任一冲突整批回滚。
