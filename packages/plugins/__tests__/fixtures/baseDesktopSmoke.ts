@@ -113,13 +113,20 @@ function main() {
       columns: z.array(
         z.object({
           columnId: z.string(),
+          label: z.string(),
           options: z.array(z.object({ id: z.string() })).optional(),
         })
       ),
     })
     .parse(command(['read', 'structure', documentId]));
-  const [text, price, status] = layout.columns.map(c => c.columnId);
-  const options = layout.columns[2].options;
+  // 按列名取列：新建的空表首列是自带的“标题”，列位置不等于 create 建列的顺序。
+  const columnNamed = (label: string) => {
+    const column = layout.columns.find(c => c.label === label);
+    assert(column, `表里缺少“${label}”列`);
+    return column;
+  };
+  const [text, price, status] = ['品名', '金额', '阶段'].map(label => columnNamed(label).columnId);
+  const options = columnNamed('阶段').options;
   assert(options?.length === 2);
   if (action === 'populate') {
     const rows = Array.from({ length: 200 }, (_, i) => ({
