@@ -1,5 +1,6 @@
 import { clamp } from '@linnya/foundation';
 import type { BaseGridRowHeight } from '../definitions/gridTypes';
+import type { GridRowAxis } from '../definitions/gridRowAxis';
 
 export interface GridCellAddress {
   /** 行的稳定业务身份；键盘远跳至尚未加载的窗口时暂为 null，数据到货后立即回填。 */
@@ -33,12 +34,12 @@ export interface GridKeyboardMoveInput {
   readonly key: string;
   readonly shiftKey: boolean;
   readonly primaryModKey: boolean;
-  readonly rowCount: number;
+  /** 上下移动只在可停留的数据行之间走，分组视图跳过组头和折叠组。 */
+  readonly rowAxis: GridRowAxis;
   readonly columnIds: readonly string[];
   readonly viewportHeight: number;
   readonly rowHeight: BaseGridRowHeight;
   readonly resolveRowId: (rowIndex: number) => string | null;
-  readonly nearestDataIndex: (rowIndex: number) => number | null;
 }
 
 export interface GridKeyboardMoveResult {
@@ -266,19 +267,19 @@ export function moveSelectionByKeyboard(input: GridKeyboardMoveInput): GridKeybo
     key,
     shiftKey,
     primaryModKey,
-    rowCount,
+    rowAxis,
     columnIds,
     viewportHeight,
     rowHeight,
     resolveRowId,
-    nearestDataIndex,
   } = input;
 
-  if (rowCount <= 0 || columnIds.length === 0) {
+  if (rowAxis.count <= 0 || columnIds.length === 0) {
     return { handled: false, state, revealRowIndex: null, revealColumnIndex: null };
   }
 
-  const maxRow = rowCount - 1;
+  // 行在“序号”空间里计算（第几条可停留的数据行），最后再换回扁平行号。
+  const maxOrdinal = rowAxis.count - 1;
   const maxCol = columnIds.length - 1;
 
   const base = state.active;
@@ -287,10 +288,7 @@ export function moveSelectionByKeyboard(input: GridKeyboardMoveInput): GridKeybo
       return { handled: false, state, revealRowIndex: null, revealColumnIndex: null };
     }
     // 首次方向键从第一条可见记录进入网格，避免把分组标题当成数据格。
-    const firstRow = nearestDataIndex(0);
-    if (firstRow === null) {
-      return { handled: false, state, revealRowIndex: null, revealColumnIndex: null };
-    }
+    const firstRow = rowAxis.flatIndexOf(0);
     return {
       handled: true,
       state: selectSingleCell({
@@ -304,21 +302,21 @@ export function moveSelectionByKeyboard(input: GridKeyboardMoveInput): GridKeybo
     };
   }
 
-  const currentRow = clamp(base.rowIndex, 0, maxRow);
+  const current = rowAxis.ordinalOf(base.rowIndex);
   const currentColIdx = columnIds.indexOf(base.columnId);
   const currentCol = currentColIdx >= 0 ? currentColIdx : clamp(base.columnIndex, 0, maxCol);
   const pageSize = Math.max(1, Math.floor(viewportHeight / rowHeight));
 
-  let nextRow = currentRow;
+  let next = current;
   let nextCol = currentCol;
   let extend = shiftKey;
 
   switch (key) {
     case 'ArrowUp':
-      nextRow = primaryModKey ? 0 : Math.max(0, currentRow - 1);
+      next = primaryModKey ? 0 : Math.max(0, current - 1);
       break;
     case 'ArrowDown':
-      nextRow = primaryModKey ? maxRow : Math.min(maxRow, currentRow + 1);
+      next = primaryModKey ? maxOrdinal : Math.min(maxOrdinal, current + 1);
       break;
     case 'ArrowLeft':
       nextCol = primaryModKey ? 0 : Math.max(0, currentCol - 1);
@@ -327,26 +325,26 @@ export function moveSelectionByKeyboard(input: GridKeyboardMoveInput): GridKeybo
       nextCol = primaryModKey ? maxCol : Math.min(maxCol, currentCol + 1);
       break;
     case 'PageUp':
-      nextRow = Math.max(0, currentRow - pageSize);
+      next = Math.max(0, current - pageSize);
       break;
     case 'PageDown':
-      nextRow = Math.min(maxRow, currentRow + pageSize);
+      next = Math.min(maxOrdinal, current + pageSize);
       break;
     case 'Home':
       nextCol = 0;
-      if (primaryModKey) nextRow = 0;
+      if (primaryModKey) next = 0;
       break;
     case 'End':
       nextCol = maxCol;
-      if (primaryModKey) nextRow = maxRow;
+      if (primaryModKey) next = maxOrdinal;
       break;
     case 'Tab': {
       extend = false;
       if (shiftKey) {
         if (currentCol > 0) {
           nextCol = currentCol - 1;
-        } else if (currentRow > 0) {
-          nextRow = currentRow - 1;
+        } else if (current > 0) {
+          next = current - 1;
           nextCol = maxCol;
         } else {
           // 抵达表首格时放行 Shift+Tab，不制造键盘陷阱。
@@ -354,8 +352,8 @@ export function moveSelectionByKeyboard(input: GridKeyboardMoveInput): GridKeybo
         }
       } else if (currentCol < maxCol) {
         nextCol = currentCol + 1;
-      } else if (currentRow < maxRow) {
-        nextRow = currentRow + 1;
+      } else if (current < maxOrdinal) {
+        next = current + 1;
         nextCol = 0;
       } else {
         // 抵达表尾格时放行 Tab，让焦点自然移出网格。
@@ -366,6 +364,8 @@ export function moveSelectionByKeyboard(input: GridKeyboardMoveInput): GridKeybo
     default:
       return { handled: false, state, revealRowIndex: null, revealColumnIndex: null };
   }
+
+  const nextRow = rowAxis.flatIndexOf(next);
 
   const target: GridCellAddress = {
     rowId: resolveRowId(nextRow),

@@ -13,6 +13,7 @@ import {
   nearestGroupedDataIndex,
 } from '../functions/gridGrouping';
 import { cloneUndoJsonValue } from '../functions/tableUndoStack';
+import { createFlatRowAxis, createGroupedRowAxis } from '../functions/gridRowAxis';
 import { useGridBatchActions } from './useGridBatchActions';
 import { useGridColumnMenu } from './useGridColumnMenu';
 import { useGridCopyController } from './useGridCopyController';
@@ -98,6 +99,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   const virtualColumnIds = computed(() =>
     columnLayout.virtualColumns.value.map(entry => entry.column.id)
   );
+  const rowAxis = computed(() => displayGrouped.value
+    ? createGroupedRowAxis(grouping.sections.value)
+    : createFlatRowAxis(effectiveRowCount.value));
 
   const selectionAndKeyboard = useGridSelectionAndKeyboard({
     viewportRef,
@@ -113,6 +117,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     nearestDataIndex: rowIndex => displayGrouped.value
       ? nearestGroupedDataIndex(grouping.sections.value, rowIndex)
       : effectiveRowCount.value ? clamp(rowIndex, 0, effectiveRowCount.value - 1) : null,
+    rowAxis,
     resolveRowIdAt: rowIndex => getRowAtFlatIndex(rowIndex)?.rowId ?? null,
     onOpenCell: options.onOpenCell,
     revealCell: viewportScroll.revealCell,

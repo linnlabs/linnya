@@ -14,6 +14,7 @@ import type { JsonValue } from '@app/schemas';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import type { PrepareGridSelection } from '../definitions/gridSelectionWindow';
+import type { GridRowAxis } from '../definitions/gridRowAxis';
 import {
   isDirectTypeStartKey,
   isImeStartKey,
@@ -73,6 +74,8 @@ export interface GridSelectionAndKeyboardOptions {
   readonly columnSplit: ComputedRef<SplitGridColumnsResult>;
   readonly virtualColumnIds: ComputedRef<readonly string[]>;
   readonly nearestDataIndex: (rowIndex: number) => number | null;
+  /** 键盘上下移动用的可停留行；分组时跳过组头和折叠组。 */
+  readonly rowAxis: ComputedRef<GridRowAxis>;
   readonly resolveRowIdAt: (rowIndex: number) => string | null;
   readonly revealCell: (rowIndex: number | null, columnIndex: number | null) => void;
   readonly applyLogicalScrollTop: (nextLogical: number) => void;
@@ -415,12 +418,11 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
         key,
         shiftKey,
         primaryModKey: false,
-        rowCount: options.rowCount.value,
+        rowAxis: options.rowAxis.value,
         columnIds: options.allColumnIds.value,
         viewportHeight: options.geometry.value.viewportHeight,
         rowHeight: options.geometry.value.rowHeight,
         resolveRowId: options.resolveRowIdAt,
-        nearestDataIndex: options.nearestDataIndex,
       });
       if (moved.handled) {
         selectionState.value = moved.state;
@@ -677,12 +679,11 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       key: event.key,
       shiftKey: event.shiftKey,
       primaryModKey: event.metaKey || event.ctrlKey,
-      rowCount: options.rowCount.value,
+      rowAxis: options.rowAxis.value,
       columnIds: options.allColumnIds.value,
       viewportHeight: options.geometry.value.viewportHeight,
       rowHeight: options.geometry.value.rowHeight,
       resolveRowId: options.resolveRowIdAt,
-      nearestDataIndex: options.nearestDataIndex,
     });
     if (!result.handled) return;
 
@@ -694,19 +695,19 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
   }
 
   function stepRow(action: RowKeyboardStepAction): number {
-    const count = options.rowCount.value;
+    const axis = options.rowAxis.value;
     const columnIds = options.allColumnIds.value;
-    if (count <= 0 || columnIds.length === 0) return -1;
-    const currentRow = selectionState.value.active?.rowIndex ?? 0;
-    const currentColIdx = selectionState.value.active?.columnIndex ?? 0;
+    if (axis.count <= 0 || columnIds.length === 0) return -1;
+    const active = selectionState.value.active;
+    const currentColIdx = active?.columnIndex ?? 0;
     const currentColId = columnIds[currentColIdx] ?? columnIds[0];
-    const nextRow = stepRowIndexByKeyboard(
-      currentRow,
-      count,
+    const nextRow = axis.flatIndexOf(stepRowIndexByKeyboard(
+      active ? axis.ordinalOf(active.rowIndex) : 0,
+      axis.count,
       options.geometry.value.viewportHeight,
       options.geometry.value.rowHeight,
       action
-    );
+    ));
     selectionState.value = selectSingleCell({
       rowId: options.resolveRowIdAt(nextRow),
       columnId: currentColId,
