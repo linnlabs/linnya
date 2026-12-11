@@ -160,7 +160,21 @@ onMounted(async () => {
   }
   
   await trackInitialDocumentRegistration(initializeDocumentPlugins());
+  await logBackendPluginDiagnostics();
 });
+
+// 后端插件诊断只供排查，放在插件加载之后读：读失败记在 store 的 diagnosticsError 并打日志，
+// 不能让一次诊断 IPC 出错把整轮插件加载挡掉。
+async function logBackendPluginDiagnostics() {
+  try {
+    await enabledPluginsStore.refreshDiagnostics();
+    console.info('[App.vue] plugin-runtime-diagnostics-loaded', {
+      diagnostics: enabledPluginsStore.diagnostics,
+    });
+  } catch (error) {
+    console.warn('[App.vue] plugin-runtime-diagnostics-read-failed', { error });
+  }
+}
 
 async function initializeDocumentPlugins() {
   // 中文说明：必须先读取后端插件启用态，再按这份启用态加载 renderer contribution。
@@ -173,7 +187,6 @@ async function initializeDocumentPlugins() {
     console.info('[App.vue] plugin-runtime-state-loaded', {
       enabledPluginIds: Array.from(enabledPluginsStore.enabledPluginIds),
       pluginStates: enabledPluginsStore.states,
-      diagnostics: enabledPluginsStore.diagnostics,
     });
     await loadRuntimeRendererPlugins();
     console.info('[App.vue] plugin-runtime-renderer-loaded', {

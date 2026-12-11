@@ -646,10 +646,11 @@ export const useEnabledPluginsStore = defineStore('enabledPlugins', () => {
     await runMutation(() => pluginsApi.setEnabled(pluginId, enabled));
   }
 
+  // 启动只读启用态：它是 renderer 插件同步唯一需要的输入。诊断只供排查，由 App 在插件加载之后
+  // 另行读取，诊断 IPC 出错不能让整轮插件不加载。
   async function initialize(): Promise<void> {
     seedFromRegisteredRendererPlugins();
     await refresh();
-    await refreshDiagnostics();
   }
 
   function subscribeToBackendChanges(
@@ -662,13 +663,26 @@ export const useEnabledPluginsStore = defineStore('enabledPlugins', () => {
       void (async () => {
         try {
           await refresh();
+        } catch (caught) {
+          // 启用态读不到，renderer 同步和商店展示都没有新状态可依据，本轮到此为止。
+          console.warn('[enabledPluginsStore] 插件变更后启用态刷新失败:', caught);
+          return;
+        }
+        // 启用态读到后，renderer 同步与商店展示数据（条目、诊断）各刷各的、各记各的失败：
+        // 展示数据读失败不能让已启用插件不加载，插件同步失败也不能让商店停在旧状态。
+        // renderer 同步排在前面，缩短“插件已启用、入口还没排队同步”的空档。
+        try {
+          await options.afterRefresh?.();
+        } catch (caught) {
+          console.warn('[enabledPluginsStore] 插件变更后 renderer 同步失败:', caught);
+        }
+        try {
           if (hasLoadedStoreItems.value) {
             await refreshStoreItems();
           }
           await refreshDiagnostics();
-          await options.afterRefresh?.();
         } catch (caught) {
-          console.warn('[enabledPluginsStore] 插件变更刷新失败:', caught);
+          console.warn('[enabledPluginsStore] 插件变更后商店条目或诊断刷新失败:', caught);
         }
       })();
     });
