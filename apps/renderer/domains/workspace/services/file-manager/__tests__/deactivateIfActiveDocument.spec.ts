@@ -144,8 +144,8 @@ describe('file-manager deactivateIfActiveDocument', () => {
 
     it('过期的自动打开退出后，同一文档的下一次打开才能发布正文', async () => {
         const fm = await import('../index');
-        const started = Promise.withResolvers<void>();
-        const continueOpen = Promise.withResolvers<void>();
+        let onStarted!: () => void;
+        const started = new Promise<void>(resolve => { onStarted = resolve; });
         const automatic = new AbortController();
         const target = { documentId: 'table-1', type: 'base' };
         fm.registerFileTypeHandler({
@@ -153,21 +153,22 @@ describe('file-manager deactivateIfActiveDocument', () => {
             deferSetFilePathUntilOpen: true,
             async open(session) {
                 if (session.openSignal === automatic.signal) {
-                    started.resolve();
-                    await continueOpen.promise;
+                    onStarted();
+                    await new Promise<void>(resolve => {
+                        automatic.signal.addEventListener('abort', () => resolve(), { once: true });
+                    });
                 }
                 fm.throwIfFileSessionOpenCancelled(session);
             },
         });
         const first = fm.activateFileSession({ ...target, openSignal: automatic.signal });
         const cancelled = expect(first).rejects.toBeInstanceOf(fm.FileSessionOpenCancelledError);
-        await started.promise;
+        await started;
         expect(fm.getActiveFileSession()?.documentId).toBe(target.documentId);
         expect(fm.isFileSessionOpen(target.documentId, target.type)).toBe(false);
 
         automatic.abort();
         const selected = fm.activateFileSession(target);
-        continueOpen.resolve();
         await cancelled;
         await selected;
 
