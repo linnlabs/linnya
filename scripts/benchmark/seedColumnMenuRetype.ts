@@ -4,67 +4,94 @@ import { resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import Database from 'better-sqlite3';
 import { z } from 'zod';
-import { installWorkspaceMutationPublisher } from '../../src/features/workspace/orchestration/workspaceMutationPublisherRegistry';
 import { createHostSemanticLayer } from '../../src/app-hosts/linnya/application/semantic-schema';
-import { initialLayout } from '../../packages/plugins/base/src/backend/features/baseDocument/initialLayout';
-import { changeColumn } from '../../packages/plugins/base/src/backend/features/columnManagement/manageColumns';
-import { readStoredContent } from '../../packages/plugins/base/src/backend/features/baseDocument/content';
+import {
+  connectCdp,
+  evaluate,
+  findPage,
+} from '../development/features/desktop-probe/infrastructure/cdpClient.mjs';
 import { seedSemanticRetypeRecords } from './seedSemanticRetypeRecords';
 
-// 入参是新建隐藏 Desktop 探针的 up JSON。本夹具只写系统临时目录里的空表格工作区。
+// 只在新建的隐藏探针里造百万条合成记录。表和列通过真实的工作区、插件请求创建。
 const probe = z
-  .object({ workspaceDb: z.string() })
+  .object({ workspaceDb: z.string(), cdpPort: z.number(), viteUrl: z.string() })
   .parse(JSON.parse(readFileSync(process.argv[2], 'utf8')));
 assert(resolve(probe.workspaceDb).startsWith(resolve(tmpdir(), 'linnya-dev-probe') + sep));
+const page = await findPage(probe.cdpPort, probe.viteUrl);
+const cdp = await connectCdp(page.webSocketDebuggerUrl);
 const db = new Database(probe.workspaceDb, { fileMustExist: true });
 try {
   assert.equal(db.prepare('SELECT COUNT(*) FROM semantic_records').pluck().get(), 0);
   const project = z
     .string()
     .parse(db.prepare('SELECT id FROM projects ORDER BY created_at LIMIT 1').pluck().get());
-  const table = 'benchmark-million-quotes';
-  const layer = createHostSemanticLayer(db);
-  const tag = layer.defineTag({ name: '百万记录基准' }).id;
-  db.prepare(
-    "INSERT INTO workspace_nodes(id,project_id,type,name,created_at,updated_at) VALUES (?,?,'base','报价.base',1,1)"
-  ).run(table, project);
-  const layout = initialLayout(db, project, tag);
-  db.prepare('INSERT INTO base_documents(node_id,content_json) VALUES(?,?)').run(
-    table,
-    JSON.stringify(layout)
+  const create = { projectId: project, type: 'base', name: '报价.base', nameConflict: 'reject' };
+  const created = await evaluate(
+    cdp,
+    'window.electronAPI["workspace:create-document"](' + JSON.stringify(create) + ')'
   );
-  // 夹具在独立进程建表，布局通知没有订阅者；正式操作仍经 Desktop 的发布器。
-  installWorkspaceMutationPublisher(() => undefined);
-  const added = changeColumn(db, project, {
-    containerId: table,
-    tagId: tag,
-    expectedLayoutRevision: 0,
-    kind: 'create',
-    name: '报价',
-    type: 'text',
-    viewId: 'grid',
-    generation: {
-      kind: 'text',
-      inputColumnIds: [layout.columns[0].columnId],
-      template: '报价 {{1}}',
+  const {
+    data: { documentId: table },
+  } = z
+    .object({ success: z.literal(true), data: z.object({ documentId: z.string() }) })
+    .parse(created);
+  const stored = db.prepare('SELECT content_json FROM base_documents WHERE node_id=?').pluck();
+  const readLayout = (): unknown => JSON.parse(z.string().parse(stored.get(table)));
+  const layout = z
+    .object({
+      tableTagId: z.string(),
+      revision: z.number(),
+      columns: z.array(z.object({ columnId: z.string() })).nonempty(),
+    })
+    .parse(readLayout());
+  const tag = layout.tableTagId;
+  const message = {
+    op: 'columnChange',
+    request: {
+      containerId: table,
+      tagId: tag,
+      expectedLayoutRevision: layout.revision,
+      kind: 'create',
+      name: '报价',
+      type: 'text',
+      viewId: 'grid',
+      generation: {
+        kind: 'text',
+        inputColumnIds: [layout.columns[0].columnId],
+        template: '报价 {{1}}',
+      },
     },
-  });
-  assert(added.ok);
-  const column = added.result.columnId;
+  };
+  const added = await evaluate(
+    cdp,
+    'window.electronAPI["plugin:invoke"]("base","base:rows",' + JSON.stringify(message) + ')'
+  );
+  const {
+    data: {
+      result: { columnId: column },
+    },
+  } = z
+    .object({
+      success: z.literal(true),
+      data: z.object({ ok: z.literal(true), result: z.object({ columnId: z.string() }) }),
+    })
+    .parse(added);
   db.prepare('INSERT INTO semantic_record_containers(id) VALUES(?)').run(table);
   const writer = 'benchmark-unrelated-note';
   db.prepare(
     "INSERT INTO workspace_nodes(id,project_id,type,name,created_at,updated_at) VALUES (?,?,'document','并发备注',1,1)"
   ).run(writer, project);
-  layer.tagObject(
+  createHostSemanticLayer(db).tagObject(
     { projectId: project, ref: { kind: 'document', id: writer }, expectedRevision: 0 },
     [tag]
   );
   seedSemanticRetypeRecords(db, table, tag, column, 1, 1_000_000);
   writeFileSync(
     process.argv[3],
-    JSON.stringify({ project, table, column, layout: readStoredContent(db, table) }, null, 2)
+    JSON.stringify({ project, table, column, layout: readLayout() }, null, 2)
   );
+  console.log(table);
 } finally {
   db.close();
+  cdp.close();
 }

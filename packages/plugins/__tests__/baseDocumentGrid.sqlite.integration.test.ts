@@ -2,8 +2,10 @@
 import { installGridIpcBridge } from './fixtures/baseGridIpc';
 import assert from 'node:assert/strict';
 import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
+import * as semanticFields from '@plugin/backend/semanticFields';
+import { run as runColumnFieldWork } from '../base/src/backend/features/columnManagement/fieldWork';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
-import { createApp, h, nextTick } from 'vue';
+import { createApp, nextTick } from 'vue';
 import { createPinia } from 'pinia';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
@@ -287,6 +289,14 @@ it('opens a view with a deleted filter, names the skipped condition and keeps th
     });
     // 先冻结文档 Hook 的旧响应，再经真实 IPC 打开。页面必须拿到最新字段定义。
     const content = readBaseContent(p.db, p.tableId);
+    // 此用例的旧表在内存库里，工作线程无法打开它。经原行通道调用同一列作业入口；
+    // 独立 Desktop 基准覆盖真正的用户请求分派和线程连接。预览不得登记文档修改。
+    vi.spyOn(semanticFields, 'runRendererFieldWork').mockImplementationOnce(
+      async (_db, _event, payload) =>
+        runColumnFieldWork(p.db, payload, () => {
+          throw new Error('列预览写入了文档');
+        })
+    );
     expect(
       await ops.previewType({ containerId: p.tableId, columnId, type: 'number' })
     ).toMatchObject({ ok: true, result: { affected: 0, cleared: 0 } });

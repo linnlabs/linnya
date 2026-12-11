@@ -52,17 +52,17 @@ function withRetypeSnapshots<T>(
       ).run(item.token);
     }
   }
-  db.transaction(() => {
+  createWorkspaceWriteTransaction(db, () => {
     db.exec("UPDATE semantic_retype_publications SET state='abandoned' WHERE state='preparing'");
     db.prepare("INSERT INTO semantic_retype_publications VALUES(?,'preparing')").run(token);
-  }).immediate();
+  })();
   try {
     clean();
-    const writePage = db.transaction((range: { first: number; last: number }) => {
+    const writePage = createWorkspaceWriteTransaction(db, (range: { first: number; last: number }) => {
       check();
       versions.page.run({ ...range, path, at, token });
       saveCells.run({ ...range, token });
-    }).immediate;
+    });
     for (const range of retypePageRanges(db)) writePage(range);
     return commit((edited, write) => {
       check();

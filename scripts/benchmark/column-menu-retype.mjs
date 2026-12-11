@@ -20,7 +20,6 @@ const {
   layout: seedLayout,
 } = JSON.parse(readFileSync(fixtureFile, 'utf8'));
 assert(resolve(probe.workspaceDb).startsWith(resolve(tmpdir(), 'linnya-dev-probe') + sep));
-assert.equal(table, 'benchmark-million-quotes');
 const db = new Database(probe.workspaceDb, { readonly: true, fileMustExist: true });
 const page = await findPage(probe.cdpPort, probe.viteUrl);
 const cdp = await connectCdp(page.webSocketDebuggerUrl);
@@ -202,8 +201,9 @@ try {
           .pluck()
           .get(table);
       const beforeText = projection();
+      const quotedTable = testDb.prepare('SELECT quote(?)').pluck().get(table);
       testDb.exec(
-        "CREATE TRIGGER bench_reject_column_ledger BEFORE INSERT ON action_ledger_entries WHEN NEW.document_id='benchmark-million-quotes' BEGIN SELECT RAISE(ABORT,'bench_reject_column_ledger'); END"
+        `CREATE TRIGGER bench_reject_column_ledger BEFORE INSERT ON action_ledger_entries WHEN NEW.document_id=${quotedTable} BEGIN SELECT RAISE(ABORT,'bench_reject_column_ledger'); END`
       );
       const message = {
         op: 'columnChange',
