@@ -281,6 +281,100 @@
   white-space: nowrap;
 }
 
+/* ---------- 改动记录：每条一组“谁 · 何时”，下面逐列“旧值 → 新值”；恢复按钮悬停或键盘聚焦时出现 ---------- */
+.base-record-detail__history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.base-record-detail__history-entry {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border-light);
+}
+
+.base-record-detail__history-entry:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.base-record-detail__history-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-1-5);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.base-record-detail__history-actor {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-record-detail__history-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-link);
+  font: inherit;
+  cursor: pointer;
+}
+
+.base-record-detail__history-change {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: start;
+  margin-top: var(--space-1);
+  font-size: var(--font-size-body);
+  line-height: 20px;
+}
+
+.base-record-detail__history-column {
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-record-detail__history-values {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.base-record-detail__history-old {
+  color: var(--color-text-tertiary);
+  text-decoration: line-through;
+  text-decoration-color: var(--color-border-hover);
+}
+
+.base-record-detail__history-arrow {
+  margin: 0 var(--space-1);
+  color: var(--color-text-tertiary);
+}
+
+.base-record-detail__history-restore {
+  opacity: 0;
+}
+
+.base-record-detail__history-change:hover .base-record-detail__history-restore,
+.base-record-detail__history-restore:focus-visible {
+  opacity: 1;
+}
+
+.base-record-detail__history-tail {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+}
+
 /*
  * ---------- 放大查看：盖住所在表格区（视图工具条 + 网格），保留侧栏与对话区可见可用 ----------
  * 定位容器由调用方给（多维表格文档里是 .base-document__table-area），面板自己不改父元素的定位，

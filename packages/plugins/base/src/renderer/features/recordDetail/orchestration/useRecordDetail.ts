@@ -155,6 +155,8 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
         navigable: true,
         ...(inSameTable ? {} : { tableName: link.source.tableName }),
         source: link.source,
+        ...(link.source.side ? { side: link.source.side } : {}),
+        staleSince: link.source.staleSince ?? null,
       };
     }
 
@@ -167,6 +169,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
         title: link.id,
         inSameTable: false,
         navigable: false,
+        staleSince: null,
       };
     }
 
@@ -184,6 +187,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
           title: link.id,
           inSameTable: false,
           navigable: false,
+          staleSince: null,
         };
       }
       const win = await options.table.value.source.readWindow({
@@ -209,6 +213,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
         title: formatted || untitled,
         inSameTable: true,
         navigable: true,
+        staleSince: null,
       };
     } catch {
       return {
@@ -218,6 +223,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
         title: link.id,
         inSameTable: false,
         navigable: false,
+        staleSince: null,
       };
     }
   }

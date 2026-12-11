@@ -1,5 +1,5 @@
 import { SemanticRecordCellSourceSchema } from '@app/schemas/semantic-field-values';
-import { SemanticTargetSchema } from '@app/schemas/semantic-field-values';
+import { SEMANTIC_OPTION_COLORS, SemanticTargetSchema } from '@app/schemas/semantic-field-values';
 import { claimEndOptions, taskRow } from '../tasks/messages';
 import { filterSchema } from './conditions';
 import { JsonValueSchema } from '@app/schemas';
@@ -91,11 +91,49 @@ export const backlinksResult = z.array(
         rowId: id,
         tableName: z.string(),
         rowTitle: z.string(),
+        side: z
+          .object({ text: z.string(), color: z.enum(SEMANTIC_OPTION_COLORS).nullable() })
+          .optional(),
+        staleSince: index.nullable().optional(),
       })
       .optional(),
   })
 );
+const historyText = z.string();
+export const historyResult = z.object({
+  projectId: id,
+  entries: z.array(
+    z.object({
+      entryId: index,
+      at: index,
+      action: z.enum(['create', 'set_props', 'trash', 'restore', 'revoke_claim']),
+      actor: z.object({
+        kind: z.enum(['user', 'agent', 'plugin', 'external']),
+        name: z.string().nullable(),
+        conversationId: id.nullable(),
+      }),
+      columnIds: z.array(id),
+      changes: z
+        .array(
+          z.object({
+            columnId: id,
+            label: z.string().nullable(),
+            beforeText: historyText,
+            afterText: historyText,
+            before: JsonValueSchema.nullable(),
+            restorable: z.boolean(),
+          })
+        )
+        .nullable(),
+    })
+  ),
+  truncated: z.boolean(),
+});
 export const rowMessageSchema = z.discriminatedUnion('op', [
+  z.strictObject({
+    op: z.literal('history'),
+    request: z.strictObject({ containerId: id, rowId: id }),
+  }),
   z.strictObject({
     op: z.literal('backlinks'),
     request: z.strictObject({ containerId: id, rowId: id.optional() }),

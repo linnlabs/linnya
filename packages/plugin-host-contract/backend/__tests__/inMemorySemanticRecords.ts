@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type {
   SemanticRecord, SemanticRecordCaller, SemanticRecordAssertion, SemanticRecordBatchResult, SemanticRecordCellSource, SemanticRecordChange,
-  SemanticRecordObjectRef, SemanticRecordPort, SemanticRecordValue, SemanticRecordWindowVersion,
+  SemanticRecordHistoryEntry, SemanticRecordObjectRef, SemanticRecordPort, SemanticRecordValue, SemanticRecordWindowVersion,
   SemanticRecordWriteFailure, SemanticRecordWriteOptions, SemanticRecordWriteReceipt, SemanticRecordWriteResult,
 } from '../semanticRecords.ts';
 import { sortedRecords, findRecords, groupRecords, locateRecord, recordWindow } from './semanticRecordWindows.ts';
@@ -40,6 +40,8 @@ interface State {
   rows: Map<string, SemanticRecord>;
   sources: Map<string, ReadonlyMap<string, SemanticRecordCellSource>>;
   versions: Map<string, SemanticRecordWindowVersion>;
+  /** 每行的改动记录，旧的在前；条目编号全表递增，模拟宿主账本的翻页游标。 */
+  history: Map<string, readonly SemanticRecordHistoryEntry[]>;
 }
 interface Request {
   command: 'write' | 'batch';
@@ -81,7 +83,24 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   let state: State = {
     sequences:new Map(), revoked: new Set(), writtenAt: new Map(),
     rows: new Map(options.records?.map(row => [row.id, structuredClone(row)])), sources: new Map(), versions: new Map(),
+    history: new Map(),
   };
+  let nextEntryId = 1;
+  function logHistory(store: State, id: string, action: SemanticRecordHistoryEntry['action'],
+    before: Readonly<Record<string, SemanticRecordValue>>, after: Readonly<Record<string, SemanticRecordValue>>) {
+    const { kind, conversationId, agentId } = caller();
+    const fieldIds = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+      .filter(field => !isDeepStrictEqual(before[field], after[field]));
+    const entry: SemanticRecordHistoryEntry = {
+      entryId: nextEntryId++, at: Date.now(), action,
+      actor: { kind, conversationId, agentId, rootAgentId: agentId, externalExecutor: null, pluginId: null },
+      fieldIds,
+      changes: fieldIds.map(fieldId => ({
+        fieldId, before: structuredClone(before[fieldId] ?? null), after: structuredClone(after[fieldId] ?? null),
+      })),
+    };
+    store.history.set(id, [...(store.history.get(id) ?? []), entry]);
+  }
 
   const interaction = createRecordClaimInteraction(new AsyncLocalStorage<RevocationRequest>());
   const listeners = new Set<{ container: string | null; receive(event: SemanticRecordNotification): void }>();
@@ -252,6 +271,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     }
     const updated = { ...row, ...(revoke ? { claimedByConversationId: null, lastActivityAt: null } : {}), values: Object.fromEntries(values), revision: row.revision + Number(changed) };
     store.rows.set(row.id, updated);
+    if (changed) logHistory(store, row.id, change.kind === 'create' ? 'create' : revoke ? 'revoke_claim' : 'set_props', row.values, updated.values);
     store.sources.set(row.id, sources);
     if (changed) advance(store, row.containerId, 'dataRevision');
     return { kind: 'written', receipt: { id: row.id, revision: updated.revision } };
@@ -309,6 +329,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     } else if (row.inTrash !== (change.kind === 'trash')) {
       const revision = row.revision + 1;
       store.rows.set(row.id, { ...row, inTrash: change.kind === 'trash', revision });
+      logHistory(store, row.id, change.kind, row.values, row.values);
       advance(store, row.containerId, 'dataRevision');
       return { kind: 'written', receipt: { id: row.id, revision } };
     }
@@ -348,7 +369,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       return { kind: 'rejected', changeIndex: null, failure };
     }
     // 行、来源和水位都只替换、从不原地改。最后一起发布，前面成功的项才不会从失败批次漏出。
-    const draft = { sequences:new Map(state.sequences), revoked:new Set(state.revoked), writtenAt:new Map(state.writtenAt), rows: new Map(state.rows), sources: new Map(state.sources), versions: new Map(state.versions) };
+    const draft = { sequences:new Map(state.sequences), revoked:new Set(state.revoked), writtenAt:new Map(state.writtenAt), rows: new Map(state.rows), sources: new Map(state.sources), versions: new Map(state.versions), history: new Map(state.history) };
     const written: SemanticRecordWriteReceipt[] = [];
     const facts: RecordNotificationFact[] = [];
     for (const [changeIndex, change] of changes.entries()) {
@@ -534,6 +555,19 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       return selectedRows(availableRows(state), {},schema).flatMap(row => Object.entries(row.values)
         .filter(([, value]) => relationTargets(value).some(ref => ref.kind === target.kind && ref.id === target.id))
         .map(([fieldId]) => ({ id: row.id, fieldId })));
+    },
+    readHistory(id, page) {
+      if (!record(state, id)) return { entries: [], nextBefore: null };
+      const all = [...(state.history.get(id) ?? [])].reverse()
+        .filter(entry => page.before === undefined || entry.entryId < page.before);
+      const entries = all.slice(0, page.limit);
+      return { entries: structuredClone(entries), nextBefore: all.length > page.limit ? entries[entries.length - 1].entryId : null };
+    },
+    readValuesChangedAt(ids) {
+      return new Map(ids.flatMap(id => {
+        const last = record(state, id) ? [...(state.history.get(id) ?? [])].reverse().find(entry => entry.fieldIds.length > 0) : undefined;
+        return last ? [[id, last.at] as const] : [];
+      }));
     },
     readCellSource(id, fieldId) {
       const row = record(state,id);

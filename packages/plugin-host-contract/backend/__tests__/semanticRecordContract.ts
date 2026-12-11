@@ -4,7 +4,7 @@ import type { SemanticFieldPort } from '../semanticFields.ts';
 import assert from 'node:assert/strict';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
-  SemanticRecordChange, SemanticRecordObjectRef, SemanticRecordPort, SemanticRecordQuery, SemanticRecordWindowResult,
+  SemanticRecordChange, SemanticRecordHistoryEntry, SemanticRecordObjectRef, SemanticRecordPort, SemanticRecordQuery, SemanticRecordWindowResult,
   SemanticRecordWriteResult,
 } from '../semanticRecords.ts';
 
@@ -272,6 +272,38 @@ export function defineSemanticRecordContract(name: string, arrange: () => Semant
       expect(port.read(first.id)).toMatchObject({ ...restored, positionKey: 'a0', inTrash: false, values: { [text]: 'draft' } });
       expect(port.readCellSource(first.id, text)).toMatchObject({ kind: 'user' });
       expect(page(port.readWindow({ query, fieldIds: [], limit: 2 })).rows.map(row => row.id)).toEqual([first.id, last.id]);
+    });
+
+    it('改动记录倒序列出谁改了哪列、从什么改成什么；移动不入记录，回收恢复不算改值', () => {
+      const { text, number } = fixture;
+      const row = create('a0', { [text]: { value: '甲' } });
+      const blank = create('a1');
+      const edited = written(port.write({ kind: 'set', id: row.id, expectedRevision: row.revision,
+        cells: { [text]: { value: '乙' }, [number]: { value: 3 } } }));
+      const moved = written(port.write({ kind: 'move', id: row.id, expectedRevision: edited.revision, positionKey: 'a2' }));
+      const changedAt = port.readValuesChangedAt([row.id, blank.id]);
+      const trashed = written(port.write({ kind: 'trash', id: row.id, expectedRevision: moved.revision }));
+      written(port.write({ kind: 'restore', id: row.id, expectedRevision: trashed.revision }));
+      // 分页取完：每页按 before 接着往旧翻，直到 nextBefore 为空。
+      const entries: SemanticRecordHistoryEntry[] = [];
+      for (let before: number | undefined; ;) {
+        const next = port.readHistory(row.id, { limit: 2, before });
+        entries.push(...next.entries);
+        if (next.nextBefore === null) break;
+        before = next.nextBefore;
+      }
+      expect(entries.map(entry => entry.action)).toEqual(['restore', 'trash', 'set_props', 'create']);
+      expect(entries.map(entry => entry.entryId)).toEqual([...entries.map(entry => entry.entryId)].sort((a, b) => b - a));
+      expect(entries[0]).toMatchObject({ fieldIds: [], actor: { kind: 'user' } });
+      expect(new Set(entries[2].fieldIds)).toEqual(new Set([text, number]));
+      expect(entries[2].changes).toEqual(expect.arrayContaining([
+        { fieldId: text, before: '甲', after: '乙' }, { fieldId: number, before: null, after: 3 },
+      ]));
+      expect(entries[3].changes).toEqual([{ fieldId: text, before: null, after: '甲' }]);
+      // 只有真改过值的行有时刻；回收恢复之后最后改值时刻不变。
+      expect([...changedAt.keys()]).toEqual([row.id]);
+      expect(port.readValuesChangedAt([row.id, blank.id])).toEqual(changedAt);
+      expect(port.readHistory('missing', { limit: 5 })).toEqual({ entries: [], nextBefore: null });
     });
   });
 }

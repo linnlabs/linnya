@@ -49,6 +49,7 @@ import {
   changesSchema,
   deltaSchema,
   backlinksResult,
+  historyResult,
   countSchema,
   statisticsResult,
   groupsResult,
@@ -133,6 +134,9 @@ export function createBaseRendererRowSource(
       return backlinksResult.parse(
         await invoke({ op: 'backlinks', request: { containerId, rowId } })
       );
+    },
+    async readHistory(containerId, rowId) {
+      return historyResult.parse(await invoke({ op: 'history', request: { containerId, rowId } }));
     },
     columnOperations: {
       async readRoles(request) {

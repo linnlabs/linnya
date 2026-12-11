@@ -198,7 +198,11 @@ export function createSqliteActionLedger(
           `SELECT ${record ? 'e.field_ids' : "'[]'"} AS fields,e.id AS entryId,e.recorded_at AS recordedAt,e.actor_kind AS actorKind,e.action,e.part,
         CASE WHEN e.project_id=n.project_id THEN e.run_id END AS runId,
         CASE WHEN e.project_id=n.project_id THEN e.conversation_id END AS conversationId,
-        CASE WHEN e.project_id=n.project_id THEN e.actor_plugin_id END AS pluginId,e.before_ref AS beforeRef,e.after_ref AS afterRef
+        CASE WHEN e.project_id=n.project_id THEN e.actor_plugin_id END AS pluginId,
+        CASE WHEN e.project_id=n.project_id THEN e.agent_id END AS agentId,
+        CASE WHEN e.project_id=n.project_id THEN e.root_agent_id END AS rootAgentId,
+        CASE WHEN e.project_id=n.project_id THEN e.external_executor END AS externalExecutor,
+        e.before_ref AS beforeRef,e.after_ref AS afterRef
         FROM ${record ? 'action_ledger_record_entries' : 'action_ledger_entries'} e JOIN workspace_nodes n ON n.id=e.document_id
         WHERE e.${record ? 'record_id' : 'document_id'}=? AND n.project_id=? ${beforeEntryId === undefined ? '' : 'AND e.id<?'} ORDER BY e.id DESC LIMIT ?`
         )

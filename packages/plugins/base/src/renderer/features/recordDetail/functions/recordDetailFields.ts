@@ -1,7 +1,11 @@
 import type { BaseColumnTypeId } from '@plugin/base/shared';
 import type { BaseGridColumn } from '../../grid';
 import type { RecordDetailMessageKey } from '../definitions/recordDetailMessages';
-import type { BaseRecordDetailFieldEntry } from '../definitions/recordDetailTypes';
+import type {
+  BaseRecordDetailBacklinkGroup,
+  BaseRecordDetailBacklinkItem,
+  BaseRecordDetailFieldEntry,
+} from '../definitions/recordDetailTypes';
 
 /**
  * 合并可见列与隐藏列（按可见列在先、隐藏列在后且按 `id` 去重），保证详情面板完整展示全部列。
@@ -128,4 +132,34 @@ export function shouldDetailCloseOnEscape(input: {
   if (target.nodeType === Node.DOCUMENT_NODE) return true;
   if (target instanceof HTMLElement && target === target.ownerDocument.body) return true;
   return Boolean(input.panel?.contains(target));
+}
+
+/** 每组先显示的行数，其余点“查看全部”展开。 */
+export const BACKLINK_GROUP_PREVIEW = 5;
+
+/**
+ * 被引用按“来源表 · 关系列”分组：同一张表经不同关系列指过来，含义不同（例如“依据”和“涉及人物”），分开列。
+ * 组按首次出现的先后排；组内改后未动的行排前，其余保持宿主给的顺序。
+ */
+export function groupBacklinks(
+  items: readonly BaseRecordDetailBacklinkItem[]
+): BaseRecordDetailBacklinkGroup[] {
+  const groups = new Map<string, BaseRecordDetailBacklinkItem[]>();
+  for (const item of items) {
+    const key = `${item.source?.containerId ?? ''}:${item.fieldId}`;
+    const list = groups.get(key);
+    if (list) list.push(item);
+    else groups.set(key, [item]);
+  }
+  return [...groups].map(([key, list]) => {
+    const stale = list.filter(item => item.staleSince !== null);
+    return {
+      key,
+      tableName: list[0].source?.tableName ?? null,
+      fieldLabel: list[0].fieldLabel,
+      items: [...stale, ...list.filter(item => item.staleSince === null)],
+      staleCount: stale.length,
+      staleSince: stale[0]?.staleSince ?? null,
+    };
+  });
 }

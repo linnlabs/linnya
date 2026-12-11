@@ -9,6 +9,7 @@ import type {
 import type { BaseColumnOperations } from './columnOperations';
 export type * from './columnOperations';
 import type { JsonValue } from '@app/schemas';
+import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
 import type { BaseCommandReceipt, BaseSort, BaseView } from './view';
 
 export interface BaseRowQuery {
@@ -216,7 +217,47 @@ export interface BaseRowBacklink {
     readonly rowId: string;
     readonly tableName: string;
     readonly rowTitle: string;
+    /** 行尾摘要：任务表是状态，其他表是标题后第一列；选项带颜色。空值时省略。 */
+    readonly side?: { readonly text: string; readonly color: SemanticSelectOption['color'] };
+    /**
+     * 这张卡最后一次改值的时刻，且来源行在那之后没再改过值；否则为 null。
+     * 只在按记录反查时比较；旧数据源可省略。
+     */
+    readonly staleSince?: number | null;
   };
+}
+
+/** 改动记录里的“谁”：Agent 带当前显示名和所在对话，插件带插件 ID，外部执行者带自报名称。 */
+export interface BaseRowHistoryActor {
+  readonly kind: 'user' | 'agent' | 'plugin' | 'external';
+  readonly name: string | null;
+  readonly conversationId: string | null;
+}
+/** 一列的改前改后。显示文字按列的当前定义算好；before 是可原样写回的旧值。 */
+export interface BaseRowHistoryChange {
+  readonly columnId: string;
+  readonly label: string | null;
+  readonly beforeText: string;
+  readonly afterText: string;
+  readonly before: JsonValue | null;
+  /** 旧值已不符合当前列定义（选项被删、列改了类型）时不能恢复。 */
+  readonly restorable: boolean;
+}
+export interface BaseRowHistoryEntry {
+  readonly entryId: number;
+  readonly at: number;
+  readonly action: 'create' | 'set_props' | 'trash' | 'restore' | 'revoke_claim';
+  readonly actor: BaseRowHistoryActor;
+  readonly columnIds: readonly string[];
+  /** 该版快照已被宿主清掉时为 null，只知道改了哪些列。 */
+  readonly changes: readonly BaseRowHistoryChange[] | null;
+}
+export interface BaseRowHistory {
+  /** 记录所在项目；“打开对话”按项目范围打开。 */
+  readonly projectId: string;
+  readonly entries: readonly BaseRowHistoryEntry[];
+  /** 还有更早的账目没有列出。 */
+  readonly truncated: boolean;
 }
 
 /** 行号从零起算。定位和窗口使用同一个排序；通知使已缓存的旧窗口失效。 */
@@ -241,6 +282,8 @@ export interface BaseRowWindowSource {
   readonly columnOperations?: BaseColumnOperations;
   /** 省略行 ID 时查询表文档本身的被引用记录。 */
   readBacklinks?(containerId: string, rowId?: string): Promise<readonly BaseRowBacklink[]>;
+  /** 一行最近的改动记录，倒序。 */
+  readHistory?(containerId: string, rowId: string): Promise<BaseRowHistory>;
   readonly operations?: BaseGridOperations;
   readonly layoutTarget?: BaseViewLayoutTarget;
   groups?(

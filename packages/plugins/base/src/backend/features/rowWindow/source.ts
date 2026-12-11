@@ -9,7 +9,9 @@ import { gridTaskProjection } from '../tasks/gridProjection';
 import { relationTitles } from './relationTitles';
 import { canGroup } from '../recordQuery/viewConditions';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
-import { projectRow, readBaseBacklinks } from './presentation';
+import { projectRow } from './presentation';
+import { readBaseBacklinks } from './backlinks';
+import { readRowHistory } from './history';
 import { z } from 'zod';
 import type {
   BaseRowWindowSource,
@@ -53,7 +55,7 @@ export function createRecordWindowSource(
   event?: unknown
 ): BaseRowWindowSource &
   Required<
-    Pick<BaseRowWindowSource, 'statistics' | 'readBacklinks' | 'groups' | 'find' | 'subscribeTable'>
+    Pick<BaseRowWindowSource, 'statistics' | 'readBacklinks' | 'readHistory' | 'groups' | 'find' | 'subscribeTable'>
   > & {
     orderRows(input: BaseRowQuery, rowIds: readonly string[], groups?: BaseVisibleRowGroups): string[];
     delta(
@@ -205,7 +207,10 @@ export function createRecordWindowSource(
     },
     async readBacklinks(containerId, rowId) {
       layoutFor(containerId);
-      return readBaseBacklinks(db, projectId, records, layoutFor, containerId, rowId);
+      return readBaseBacklinks(db, projectId, access, layoutFor, containerId, rowId);
+    },
+    async readHistory(containerId, rowId) {
+      return readRowHistory(db, projectId, access, layoutFor(containerId), containerId, rowId);
     },
     async readWindow(input) {
       return db
