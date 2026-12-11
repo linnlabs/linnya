@@ -141,8 +141,13 @@ export function useBaseAgentReview(options: {
   let readRequest = 0;
   let loaded = false;
   let pendingOpenedRow: string | undefined;
-  async function refresh(containerId: string, port: BaseAgentReviewPort) {
+  async function refresh(
+    containerId: string,
+    port: BaseAgentReviewPort,
+    viewedStateMayHaveChanged = true
+  ) {
     const request = ++readRequest;
+    if (viewedStateMayHaveChanged && active.value) resetMarkers();
     try {
       const next = await port.list(containerId);
       if (request !== readRequest) return;
@@ -157,7 +162,7 @@ export function useBaseAgentReview(options: {
       const openedRow = pendingOpenedRow;
       pendingOpenedRow = undefined;
       if (!changedGroup) {
-        resetMarkers();
+        if (newestWrite) resetMarkers();
         recordOffset.value = Math.min(recordOffset.value, Math.max(0, pageCount.value - 1) * REVIEW_PAGE_SIZE);
         void loadPage();
       }
@@ -191,7 +196,13 @@ export function useBaseAgentReview(options: {
     );
   });
 
-  watch([orderingKey, options.recordRevision], () => {
+  // CLI 写入与普通记录共用提交通知。同步摘要可发现新组，同一帧的多次交付合并为一次读取。
+  const refreshAfterRecordWrite = useFrameBatch(() => {
+    const id = options.containerId(), port = options.port();
+    if (id && port) void refresh(id, port, false);
+  });
+  watch(options.recordRevision, () => refreshAfterRecordWrite.request());
+  watch(orderingKey, () => {
     if (active.value) void loadPage();
   });
 

@@ -17,7 +17,7 @@
   },
   "dependsOn": ["platform"],
   "compat": { "minApp": "0.3.0", "rendererUi": "^3.31.0" },
-  "ownedTables": ["base_documents", "base_column_changes", "base_field_display", "base_task_reviews", "base_task_handoffs", "base_csv_imports", "base_agent_review_groups"],
+  "ownedTables": ["base_documents", "base_column_changes", "base_field_display", "base_task_reviews", "base_task_handoffs", "base_csv_imports", "base_agent_review_groups", "base_agent_review_records"],
   "ownedFileTypes": [{ "nodeType": "base", "extension": ".base", "label": "多维表格" }],
-  "migrations": [{ "version": 1, "description": "Base document content" }, { "version": 2, "description": "Column change receipts" }, { "version": 3, "description": "Task review activity" }, { "version": 4, "description": "Task handoff receipts" }, { "version": 5, "description": "Resumable CSV imports" }, { "version": 6, "description": "Table creation provenance" }, { "version": 7, "description": "Task note timestamps" }, { "version": 8, "description": "Column duplication receipts" }, { "version": 9, "description": "Agent change review groups" }]
+  "migrations": [{ "version": 1, "description": "Base document content" }, { "version": 2, "description": "Column change receipts" }, { "version": 3, "description": "Task review activity" }, { "version": 4, "description": "Task handoff receipts" }, { "version": 5, "description": "Resumable CSV imports" }, { "version": 6, "description": "Table creation provenance" }, { "version": 7, "description": "Task note timestamps" }, { "version": 8, "description": "Column duplication receipts" }, { "version": 9, "description": "Agent change review groups" }, { "version": 10, "description": "Store review records independently" }, { "version": 11, "description": "Retain generation settings for explicit column conversion undo" }]
 }

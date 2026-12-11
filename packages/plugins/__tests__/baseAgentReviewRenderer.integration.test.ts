@@ -12,18 +12,51 @@ import type { BaseRowWindowSource } from '../base/src/shared/definitions/rowWind
 import type { BaseGridColumn, BaseGridTableSource } from '../base/src/renderer/features/grid';
 import {
   agentReviewMessage,
+  REVIEW_PAGE_SIZE,
   type BaseAgentGroup,
   type BaseAgentReviewPort,
 } from '../base/src/shared/features/agentReview/messages';
 
-function orderFixtureRows(source: BaseRowWindowSource): BaseAgentReviewPort['orderRows'] {
-  return async (query, ids) => {
-    const window = await source.readWindow({
-      ...query,
-      columnIds: [],
-      window: { kind: 'range', start: 0, limit: Math.max(1, await source.count(query)) },
-    });
-    return window.rows.filter(row => ids.includes(row.rowId)).map(row => row.rowId);
+function fixtureReviewPort(
+  source: BaseRowWindowSource,
+  read: () => BaseAgentGroup | null,
+  update: BaseAgentReviewPort['update']
+): BaseAgentReviewPort {
+  return {
+    async list() {
+      const current = read();
+      if (!current) return [];
+      const { records, ...header } = current;
+      const counts = { added: 0, updated: 0, deleted: 0, cells: 0 };
+      for (const record of records) {
+        counts[record.kind]++;
+        counts.cells += record.cells.length;
+      }
+      return [{ ...header, counts }];
+    },
+    async page(_containerId, _groupId, offset, view) {
+      const records = read()?.records ?? [];
+      const byId = new Map(records.map(record => [record.rowId, record]));
+      const query = view?.query;
+      const window = query && await source.readWindow({
+        ...query,
+        columnIds: [],
+        window: { kind: 'range', start: 0, limit: Math.max(1, await source.count(query)) },
+      });
+      const visible = (window?.rows ?? []).map(row => byId.get(row.rowId))
+        .filter(record => record !== undefined && record.kind !== 'deleted');
+      const visibleIds = new Set(visible.map(record => record.rowId));
+      const page = [...visible, ...records.filter(record => !visibleIds.has(record.rowId))]
+        .slice(offset, offset + REVIEW_PAGE_SIZE);
+      return { records: page, visibleRowIds: page.map(record => record.rowId).filter(id => visibleIds.has(id)) };
+    },
+    async rows(_containerId, _groupId, ids) {
+      return (read()?.records ?? []).filter(record => ids.includes(record.rowId));
+    },
+    subscribe() {
+      return () => {};
+    },
+    update,
   };
 }
 
@@ -52,21 +85,12 @@ it('selects review targets and clears markers when a cell or its record is opene
   let current: BaseAgentGroup | null = group;
   const update = vi.fn<BaseAgentReviewPort['update']>(async input => {
     const msg = agentReviewMessage.parse(JSON.parse(JSON.stringify(input)));
-    assert(current && msg.op !== 'list');
+    assert(current && (msg.op === 'finish' || msg.op === 'view'));
     current = msg.op === 'finish' ? null : (markReviewViewed(current, msg) ?? current);
     return true;
   });
   const memory = createMemoryRowWindowSource({ rows: 3, columns: 2, delayMs: 0 });
-  const agentReview: BaseAgentReviewPort = {
-    orderRows: orderFixtureRows(memory.source),
-    async list() {
-      return current ? [current] : [];
-    },
-    subscribe() {
-      return () => {};
-    },
-    update,
-  };
+  const agentReview = fixtureReviewPort(memory.source, () => current, update);
   const table = { ...memory, source: { ...memory.source, agentReview } };
   registerMessageCatalogs(baseMessages);
   const pinia = createPinia();
@@ -174,16 +198,7 @@ it('uses current row and column order for the review list and skips filtered or 
     group = markReviewViewed(group, msg) ?? group;
     return true;
   });
-  const agentReview: BaseAgentReviewPort = {
-    orderRows: orderFixtureRows(memory.source),
-    async list() {
-      return [group];
-    },
-    subscribe() {
-      return () => {};
-    },
-    update,
-  };
+  const agentReview = fixtureReviewPort(memory.source, () => group, update);
   const table = shallowRef<BaseGridTableSource>({
     ...memory,
     source: { ...memory.source, agentReview },
