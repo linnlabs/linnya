@@ -142,6 +142,11 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     },
   });
 
+  function locateClipboardRow(index: number) {
+    if (!displayGrouped.value) return { index: optimisticMove.sourceIndex(index) };
+    const entry = grouping.resolveFlatRow(index, optimisticMove.sourceIndex);
+    return entry?.kind === 'data' ? entry.address : undefined;
+  }
   const copyController = useGridCopyController({
     source: sourceRef,
     containerId: containerIdRef,
@@ -150,6 +155,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     resolvedColumns: columnLayout.resolvedColumns,
     editorRegistry: options.editorRegistry,
     selectionBounds: selectionAndKeyboard.selectionBounds,
+    locateRow: locateClipboardRow,
     getCachedRow: getRowAtFlatIndex,
     isRangeLoaded: (first, last, columnIds) =>
       displayGrouped.value
@@ -174,6 +180,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     editorRegistry: options.editorRegistry,
     selectionBounds: selectionAndKeyboard.selectionBounds,
     activeCell: activeCellRef,
+    locateRow: locateClipboardRow,
     getCachedRow: getRowAtFlatIndex,
     isRangeLoaded: (first, last, columnIds) =>
       displayGrouped.value

@@ -1,3 +1,4 @@
+import { readGridRange, type GridRecordAddress } from '../functions/readGridRange';
 import type { JsonValue } from '@app/schemas';
 import type {
   BaseGridCellInput,
@@ -74,6 +75,7 @@ export interface GridPasteAndFillOptions {
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly selectionBounds: ComputedRef<GridNormalizedBounds | null>;
   readonly activeCell: ComputedRef<GridCellAddress | null>;
+  readonly locateRow?: (index: number) => GridRecordAddress | undefined;
   readonly getCachedRow: (rowIndex: number) => BaseWindowRow | undefined;
   readonly isRangeLoaded: (first: number, last: number, columnIds?: readonly string[]) => boolean;
   readonly applyConfirmedCellWrite: (
@@ -220,14 +222,8 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
         continue;
       }
 
-      const page = await options.source.value.readWindow({
-        ...query,
-        columnIds,
-        window: { kind: 'range', start: cursor, limit: chunkLen },
-      });
-      for (let i = 0; i < page.rows.length; i += 1) {
-        rowsByIndex.set(cursor + i, page.rows[i]);
-      }
+      const rows = await readGridRange(options.source.value, query, columnIds, cursor, chunkLen, options.locateRow);
+      rows.forEach((row, i) => { if (row) rowsByIndex.set(cursor + i, row); });
     }
 
     return rowsByIndex;

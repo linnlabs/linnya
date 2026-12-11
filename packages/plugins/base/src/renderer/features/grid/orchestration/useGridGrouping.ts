@@ -1,3 +1,4 @@
+import type { GridRecordAddress } from '../functions/readGridRange';
 import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import type { JsonValue } from '@app/schemas';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
@@ -67,6 +68,7 @@ export type GridGroupedFlatEntry =
       readonly section: GridGroupSection;
       readonly rowIndexInGroup: number;
       readonly record: BaseWindowRow | undefined;
+      readonly address?: GridRecordAddress;
     };
 
 /**
@@ -427,6 +429,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
       kind: 'data',
       section: resolved.section,
       rowIndexInGroup: resolved.rowIndexInGroup,
+      address: subTarget && active.value ? { index: subTarget.indexInSub, group: { columnId: active.value.columnId, key: subTarget.key } } : undefined,
       record: subTarget ? cache?.getRow(subTarget.indexInSub) : undefined,
     };
   }

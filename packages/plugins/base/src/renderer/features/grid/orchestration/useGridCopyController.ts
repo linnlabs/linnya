@@ -1,3 +1,4 @@
+import { readGridRange, type GridRecordAddress } from '../functions/readGridRange';
 import type {
   BaseRowQuery,
   BaseRowWindowSource,
@@ -42,6 +43,7 @@ export interface GridCopyControllerOptions {
   readonly resolvedColumns: ComputedRef<readonly BaseGridColumn[]>;
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly selectionBounds: ComputedRef<GridNormalizedBounds | null>;
+  readonly locateRow?: (index: number) => GridRecordAddress | undefined;
   readonly getCachedRow: (rowIndex: number) => BaseWindowRow | undefined;
   readonly isRangeLoaded: (first: number, last: number, columnIds?: readonly string[]) => boolean;
   readonly clipboardWriter?: Ref<GridClipboardWriter | undefined>;
@@ -220,15 +222,11 @@ export function useGridCopyController(options: GridCopyControllerOptions) {
           continue;
         }
 
-        const page = await source.readWindow({
-          ...query,
-          columnIds,
-          window: { kind: 'range', start, limit: chunkLen },
-        });
+        const rows = await readGridRange(source, query, columnIds, start, chunkLen, options.locateRow);
         if (jobId !== activeJobId) return null;
 
         for (let i = 0; i < chunkLen; i += 1) {
-          collected[start - bounds.startRow + i] = page.rows[i];
+          collected[start - bounds.startRow + i] = rows[i];
         }
         loadedRows += chunkLen;
         state.value = { active: true, loadedRows, totalRows, errorMessage: null };
