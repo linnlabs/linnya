@@ -1,13 +1,6 @@
 <script setup lang="ts">
-import { useCardFieldPicker } from '../../../shared/orchestration/useCardFieldPicker';
-import {
-  CustomCheckbox,
-  CustomSelect,
-  DropdownPanel,
-  ToolbarButton,
-  type CustomSelectOption,
-} from '@linnya/renderer-ui';
-import { OptionsIcon } from '@linnya/renderer-ui/icons';
+import BaseCardFieldPicker from '../../../shared/ui/BaseCardFieldPicker.vue';
+import { CustomSelect, type CustomSelectOption } from '@linnya/renderer-ui';
 import { computed } from 'vue';
 import type { BaseGridColumn, GridTranslateFn } from '../../grid';
 import {
@@ -35,10 +28,7 @@ const emit = defineEmits<{
   'update:cardColumnIds': [columnIds: readonly string[]];
 }>();
 
-function tBoard(
-  key: BoardMessageKey,
-  params?: Readonly<Record<string, string | number>>
-): string {
+function tBoard(key: BoardMessageKey, params?: Readonly<Record<string, string | number>>): string {
   return formatBoardMessage(props.translate, key, params);
 }
 
@@ -54,12 +44,6 @@ const groupDisplayText = computed(() =>
 function handleGroupSelect(value: string | null): void {
   if (value !== null) emit('update:groupColumnId', value);
 }
-
-const { configurableColumns, selectedCardIds, fieldsOpen, fieldsTriggerEl, fieldsPanelRef,
-  fieldsPanelStyle, toggleFieldsPopover, toggleCardColumn } = useCardFieldPicker(
-  () => props.allColumns, () => props.activeGroupColumn?.id, () => props.cardColumns,
-  ids => emit('update:cardColumnIds', ids)
-);
 </script>
 
 <template>
@@ -85,41 +69,14 @@ const { configurableColumns, selectedCardIds, fieldsOpen, fieldsTriggerEl, field
       />
     </div>
 
-    <div v-if="configurableColumns.length > 0" class="base-board__config-fields">
-      <ToolbarButton
-        :active="fieldsOpen"
-        :label="tBoard('base.board.cardFieldsLabel')"
-        data-board-fields-trigger="true"
-        @click="toggleFieldsPopover"
-      >
-        <OptionsIcon class="base-board__btn-icon" />
-        <span class="base-board__btn-text">
-          {{ tBoard('base.board.cardFieldsCount', { count: cardColumns.length }) }}
-        </span>
-      </ToolbarButton>
-
-      <Teleport to="body">
-        <DropdownPanel
-          v-if="fieldsOpen"
-          ref="fieldsPanelRef"
-          :show="true"
-          direction="down"
-          class="base-board__fields-popover"
-          :style="fieldsPanelStyle"
-          data-board-fields-popover="true"
-        >
-          <div
-            v-for="col in configurableColumns"
-            :key="col.id"
-            class="base-board__field-toggle"
-            :data-board-field-toggle="col.id"
-            @click="toggleCardColumn(col.id)"
-          >
-            <CustomCheckbox :model-value="selectedCardIds.has(col.id)" />
-            <span>{{ col.label }}</span>
-          </div>
-        </DropdownPanel>
-      </Teleport>
-    </div>
+    <BaseCardFieldPicker
+      view="board"
+      :columns="allColumns"
+      :excluded-id="activeGroupColumn?.id"
+      :selected="cardColumns"
+      :label="tBoard('base.board.cardFieldsLabel')"
+      :count-label="tBoard('base.board.cardFieldsCount', { count: cardColumns.length })"
+      @change="emit('update:cardColumnIds', $event)"
+    />
   </div>
 </template>

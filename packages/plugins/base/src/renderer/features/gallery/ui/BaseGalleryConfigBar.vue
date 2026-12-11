@@ -1,13 +1,6 @@
 <script setup lang="ts">
-import { useCardFieldPicker } from '../../../shared/orchestration/useCardFieldPicker';
-import {
-  CustomCheckbox,
-  DropdownPanel,
-  FilterMenu,
-  ToolbarButton,
-  type CustomSelectOption,
-} from '@linnya/renderer-ui';
-import { OptionsIcon } from '@linnya/renderer-ui/icons';
+import BaseCardFieldPicker from '../../../shared/ui/BaseCardFieldPicker.vue';
+import { FilterMenu, type CustomSelectOption } from '@linnya/renderer-ui';
 import { computed } from 'vue';
 import type { BaseGridColumn, GridTranslateFn } from '../../grid';
 import {
@@ -82,12 +75,6 @@ function onGroupSelect(value: string): void {
 function onGroupClear(): void {
   emit('update:groupColumnId', null);
 }
-
-const { configurableColumns, selectedCardIds, fieldsOpen, fieldsTriggerEl, fieldsPanelRef,
-  fieldsPanelStyle, toggleFieldsPopover, toggleCardColumn } = useCardFieldPicker(
-  () => props.allColumns, () => props.activeCoverColumn?.id, () => props.cardColumns,
-  ids => emit('update:cardColumnIds', ids)
-);
 </script>
 
 <template>
@@ -128,41 +115,14 @@ const { configurableColumns, selectedCardIds, fieldsOpen, fieldsTriggerEl, field
       @clear="onGroupClear"
     />
 
-    <div v-if="configurableColumns.length > 0" class="base-gallery__config-fields">
-      <ToolbarButton
-        :active="fieldsOpen"
-        :label="tGallery('base.gallery.cardFieldsLabel')"
-        data-gallery-fields-trigger="true"
-        @click="toggleFieldsPopover"
-      >
-        <OptionsIcon class="base-gallery__btn-icon" />
-        <span class="base-gallery__btn-text">
-          {{ tGallery('base.gallery.cardFieldsCount', { count: cardColumns.length }) }}
-        </span>
-      </ToolbarButton>
-
-      <Teleport to="body">
-        <DropdownPanel
-          v-if="fieldsOpen"
-          ref="fieldsPanelRef"
-          :show="true"
-          direction="down"
-          class="base-gallery__fields-popover"
-          :style="fieldsPanelStyle"
-          data-gallery-fields-popover="true"
-        >
-          <div
-            v-for="col in configurableColumns"
-            :key="col.id"
-            class="base-gallery__field-toggle"
-            :data-gallery-field-toggle="col.id"
-            @click="toggleCardColumn(col.id)"
-          >
-            <CustomCheckbox :model-value="selectedCardIds.has(col.id)" />
-            <span>{{ col.label }}</span>
-          </div>
-        </DropdownPanel>
-      </Teleport>
-    </div>
+    <BaseCardFieldPicker
+      view="gallery"
+      :columns="allColumns"
+      :excluded-id="activeCoverColumn?.id"
+      :selected="cardColumns"
+      :label="tGallery('base.gallery.cardFieldsLabel')"
+      :count-label="tGallery('base.gallery.cardFieldsCount', { count: cardColumns.length })"
+      @change="emit('update:cardColumnIds', $event)"
+    />
   </div>
 </template>

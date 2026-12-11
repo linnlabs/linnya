@@ -1,3 +1,5 @@
+@import '../../../shared/ui/cardFieldPicker.css';
+
 /*
  * 看板视图布局伴随样式。列、卡片、拖放态与浮动卡片外观全部复用 @linnya/renderer-ui 的 BOARD_CLASSES
  * （.linnya-ui-board*），此处只声明容器高度、配置条、列内虚拟滚动容器与卡片字段排布。
@@ -51,10 +53,6 @@
 .base-board__group-select .base-board__group-trigger:focus-visible {
   outline: var(--focus-ring-width) solid var(--color-focus-ring);
   outline-offset: var(--focus-ring-offset);
-}
-
-.base-board__config-fields {
-  position: relative;
 }
 
 .base-board__btn-icon {
@@ -287,31 +285,6 @@
   height: var(--space-2);
   border-radius: var(--radius-full);
   flex-shrink: 0;
-}
-
-.base-board__fields-popover {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 200px;
-  max-height: 280px;
-  overflow-y: auto;
-  padding: var(--space-2);
-}
-
-.base-board__field-toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-1-5);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font-size: var(--font-size-body);
-  color: var(--color-text-primary);
-}
-
-.base-board__field-toggle:hover {
-  background-color: var(--color-bg-hover);
 }
 
 .base-board__lane-footer {

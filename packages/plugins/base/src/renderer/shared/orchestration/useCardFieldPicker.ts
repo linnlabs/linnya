@@ -73,7 +73,6 @@ export function useCardFieldPicker(
     configurableColumns,
     selectedCardIds,
     fieldsOpen,
-    fieldsTriggerEl,
     fieldsPanelRef,
     fieldsPanelStyle,
     toggleFieldsPopover,
