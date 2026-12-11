@@ -337,6 +337,7 @@ export class BackendRuntimeOwner {
       this.scheduledScheduler = null;
       this.scheduledTasks = null;
     });
+    const schemaWorkStopped = this.services?.schemaWorker.stop();
     const startupMaintenanceStopped = this.serviceInitializer.stopStartupMaintenance();
     const pluginRemoteWorkStopped = this.pluginRemoteWork?.stop();
     const pluginTasksStopped = stopBackendPluginRuntimeEffects();
@@ -383,6 +384,7 @@ export class BackendRuntimeOwner {
     }
 
     // 两类 App owner 已经收口后再停 worker，避免退出期间后台 owner 交叉产生新工作。
+    await stopStage('字段管理线程', async () => { await schemaWorkStopped; });
     await stopStage('后台任务队列', () => QueueManager.getInstance().shutdown());
     const pluginsStopped = await stopStage('插件运行资源', async () => {
       await pluginTasksStopped;
@@ -447,7 +449,7 @@ export class BackendRuntimeOwner {
   hasActiveKnowledgeIngestion(): boolean {
     if (!this.services || this.shutdownSettlement) return false;
     // wire 的历史字段仍叫 knowledge_ingestion_active；来源已变为正式插件活动聚合。
-    return hasActiveBackendPluginWork() || QueueManager.getInstance().hasActiveTasks();
+    return this.services.schemaWorker.hasActiveWork() || hasActiveBackendPluginWork() || QueueManager.getInstance().hasActiveTasks();
   }
 
   /** Agent runtime 在会话路由装配后才注册；此前没有可报告的前台 run。 */

@@ -1,4 +1,5 @@
 // pnpm exec tsx scripts/benchmark/semantic-field-retype.ts
+import { seedSemanticRetypeRecords } from './seedSemanticRetypeRecords';
 import assert from 'node:assert/strict';
 import { fork, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
@@ -13,26 +14,7 @@ import {
   createHostSemanticLayer,
   manageSemanticSchema,
 } from '../../src/app-hosts/linnya/application/semantic-schema';
-import { createCoreCli } from '../../src/app-hosts/linnya/application/core-cli/orchestration/createCoreCli';
-import { createVisionForegroundMask } from '../../src/app-hosts/linnya/adapters/foreground-mask';
-
-async function cli(db: Database.Database, projectId: string, argv: string[]) {
-  const unused = () => {
-    throw new Error('此基准只调用标签与字段命令');
-  };
-  const port = createCoreCli(db, 4000, { readFile: unused }, createVisionForegroundMask(), {
-    runs: { readCandidates: unused },
-    approvals: { readControlPending: unused },
-  });
-  const prepared = port.prepare({ argv, invocationId: 'measurement', conversationRoot: tmpdir() });
-  if (prepared.status === 'completed') return prepared.result;
-  return prepared.plan.execute({
-    projectId,
-    conversationId: 'probe',
-    hostContext: {},
-    signal: new AbortController().signal,
-  });
-}
+import { runBenchmarkCli as cli } from './runBenchmarkCli';
 
 async function child(path: string, project: string) {
   const db = new Database(path, { fileMustExist: true });
@@ -182,26 +164,6 @@ async function measure() {
     const records = process.argv.includes('--records');
     const kind = records ? 'record' : 'document';
     if (records) db.prepare("INSERT INTO semantic_record_containers(id) VALUES('writer')").run();
-    const seedRecords = db.transaction((first: number, last: number) => {
-      db.prepare(
-        `WITH RECURSIVE n(i) AS (SELECT CAST(? AS INTEGER) UNION ALL SELECT i+1 FROM n WHERE i<?)
-        INSERT INTO semantic_records(id,container_id,position_key) SELECT 'r'||i,'writer','k'||i FROM n`
-      ).run(first, last);
-      const slice = 'FROM semantic_records WHERE CAST(substr(id,2) AS INTEGER)>=?';
-      db.prepare(
-        `INSERT INTO semantic_object_tags(object_kind,object_id,record_id,tag_id,created_at)
-        SELECT 'record',id,id,?,1 ${slice}`
-      ).run(tag.id, first);
-      db.prepare(
-        `INSERT INTO semantic_object_values(object_kind,object_id,record_id,revision,property_values,updated_at)
-        SELECT 'record',id,id,1,jsonb_object(?,CASE WHEN substr(id,-1)='0' THEN '面议' ELSE '1200' END),1 ${slice}`
-      ).run(field.id, first);
-      db.prepare(
-        `INSERT INTO semantic_object_versions(object_kind,object_id,record_id,revision,tag_ids_json,property_values,recorded_at)
-        SELECT 'record',object_id,record_id,1,json_array(?),property_values,1 FROM semantic_object_values
-        WHERE object_kind='record' AND CAST(substr(object_id,2) AS INTEGER)>=?`
-      ).run(tag.id, first);
-    });
     // 同一条 SELECT 的快照必须同时看到正确的定义、能转换的值和应清空的值。
     const observe = db.prepare<
       [string, string, string],
@@ -222,7 +184,8 @@ async function measure() {
       [1, 100_000],
       [100_001, 1_000_000],
     ]) {
-      (records ? seedRecords : seed)(first, count);
+      if (records) seedSemanticRetypeRecords(db, 'writer', tag.id, field.id, first, count);
+      else seed(first, count);
       if (first === 1) {
         // 等待第一批草稿已落库，再中断进程；下一次正式确认必须能认领并回收残留草稿。
         const started = reply(worker);

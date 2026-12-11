@@ -6,5 +6,6 @@
  */
 export interface QueueWorkerRuntime {
   readonly pluginBootstrapScriptPath: string;
+  readonly semanticSchemaScriptPath: string;
   readonly audioProcessingScriptPath: string;
 }

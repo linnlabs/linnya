@@ -1,4 +1,5 @@
-import { createHostSemanticLayer } from '../../semantic-schema';
+import { executeSchemaCliWork, type SchemaCliExecution, type SchemaCliWork } from './executeSchemaCliWork';
+import { createHostSemanticLayer, readSemanticSchemaOverview } from '../../semantic-schema';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import type {
@@ -10,6 +11,7 @@ import type {
 import { readStoredCommandActor, withActionActor, type ActionActor } from 'src/domains/action-ledger';
 import { createDocumentReferenceOperations } from 'src/domains/document-references';
 import {
+  isSemanticRetypeChange,
   runSemanticQuery,
   assertDistinctFieldNames,
   findWorkspaceDefinition,
@@ -58,13 +60,7 @@ import { coerceCliValue, coerceQueryFilter, displayValue, findProperty } from '.
 import { savedFilterFromQuery } from '../functions/savedFilterFromQuery';
 import { projectSavedFilterConditionKey, SemanticSchemaChangeSummarySchema, type SemanticSchemaOperation } from '@app/schemas';
 import { createSqliteSavedFilterStore } from '../../../adapters/persistence/saved-filters';
-import {
-  applySemanticSchemaOperation,
-  previewSemanticSchemaOperation,
-  readSemanticSchemaOverview,
-  undoSemanticSchemaChange,
-} from '../../semantic-schema';
-import { formatSchemaApplied, formatSchemaChanges, formatSchemaPreview, schemaChangeText } from '../functions/formatSchemaChanges';
+import { formatSchemaChanges, schemaChangeText } from '../functions/formatSchemaChanges';
 
 export const SEMANTIC_CLI_COMMANDS = ['schema', 'props', 'query', 'links'] as const;
 export type SemanticCliCommand = (typeof SEMANTIC_CLI_COMMANDS)[number];
@@ -135,6 +131,10 @@ function tagFields(raw: readonly RawTagField[], properties: readonly SemanticPro
   });
 }
 
+function retypeOperation(operation: Extract<SchemaManageOperation, { op: 'change_property_type' }>): SemanticSchemaOperation {
+  return { op: 'change_property_type', property: operation.property, value_type: operation.valueType };
+}
+
 /** 命令行的选项写法对应到已有选项：旧名=新名 改名，与已有同名的保留，其余新建。 */
 function contractOperation(layer: SqliteSemanticLayer, operation: SchemaManageOperation): SemanticSchemaOperation {
   switch (operation.op) {
@@ -144,7 +144,7 @@ function contractOperation(layer: SqliteSemanticLayer, operation: SchemaManageOp
     case 'rename_property':
       return { op: 'rename_property', property: operation.property, name: operation.name, allow_similar: operation.allowSimilar };
     case 'delete_property': return operation;
-    case 'change_property_type': return { op: 'change_property_type', property: operation.property, value_type: operation.valueType };
+    case 'change_property_type': return retypeOperation(operation);
     case 'update_options': {
       const property = findProperty(layer.listProperties(), operation.property);
       if (!property) throw new SemanticLayerError('unknown_property', `没有字段“${operation.property}”`);
@@ -173,16 +173,12 @@ function projectConversationIds(db: Database.Database, projectId: string | null,
   ).all(projectId, JSON.stringify(wanted)).map(row => row.conversation_id));
 }
 
-/** 标签与字段是工作区级定义；命令行输出里的文档、值、筛选与对话只取当前项目的。 */
 function executeSchema(runtime: Runtime, projectId: string | null, command: Exclude<SchemaCommand, { kind: 'help' }>): BackendPluginCliResult {
   const { layer } = runtime;
   switch (command.kind) {
     case 'manage': {
       const operation = contractOperation(layer, command.operation);
-      if (!command.confirmed) {
-        return ok(formatSchemaPreview(command.operation, previewSemanticSchemaOperation(runtime.db, operation), projectId));
-      }
-      return ok(formatSchemaApplied(applySemanticSchemaOperation(runtime.db, operation)));
+      return executeSchemaCliWork(runtime.db, projectId, { ...command, resolved: operation });
     }
     case 'changes': {
       const changes = readSemanticSchemaOverview(runtime.db).changes.slice(0, command.limit);
@@ -195,9 +191,7 @@ function executeSchema(runtime: Runtime, projectId: string | null, command: Excl
         if (change.undoneAt !== null) throw new SemanticLayerError('already_undone', '这批改动已经撤回过了');
         return ok(`将撤回：${schemaChangeText(SemanticSchemaChangeSummarySchema.parse(change.summary))}。标签、字段、文档上的标签与值和保存的筛选一起回到改动前。确认后加 --yes 执行。\n`);
       }
-      const { change, savedFiltersSkipped } = undoSemanticSchemaChange(runtime.db, command.changeId);
-      const skipped = savedFiltersSkipped ? `；${savedFiltersSkipped} 个保存的筛选之后又被改过，没有恢复` : '';
-      return ok(`已撤回：${schemaChangeText(change.summary)}${skipped}。\n`);
+      return executeSchemaCliWork(runtime.db, projectId, command);
     }
     case 'list':
       return command.json ? json(schemaJson(layer.listTags(), layer.listProperties())) : ok(formatSchema(layer.listTags(), layer.listProperties()));
@@ -435,6 +429,7 @@ function parse(command: SemanticCliCommand, argv: readonly string[]) {
 /** prepare 只解析参数；读写数据库在通过父 Shell 权限校验后才发生。写命令需要 Shell 写权限。 */
 export function prepareSemanticCli(input: {
   readonly db: Database.Database;
+  readonly schemaExecution?: SchemaCliExecution;
   readonly command: SemanticCliCommand;
   readonly argv: readonly string[];
   readonly maxOutputCharacters: number;
@@ -458,6 +453,20 @@ export function prepareSemanticCli(input: {
       access: access(write),
       async execute(context) {
         context.signal.throwIfAborted();
+        const execution = input.schemaExecution;
+        if (execution) {
+          const dispatch = (work: SchemaCliWork) =>
+            execution.cli(work, context.projectId ?? null, actorFor(input.db, context), context.signal);
+          if (command.kind === 'manage' && command.operation.op === 'change_property_type')
+            return dispatch({ ...command, resolved: retypeOperation(command.operation) });
+          if (command.kind === 'undo' && command.confirmed && isSemanticRetypeChange(input.db, command.changeId))
+            return dispatch(command);
+        }
+        // props 的无修订预览及选项预览都会试写后回滚，同样需要取得写锁。
+        const needsWriter = write || command.kind === 'write'
+          || (command.kind === 'manage' && command.operation.op === 'update_options');
+        const run = (operation: () => BackendPluginCliResult) =>
+          execution && needsWriter ? execution.write(operation, context.signal) : operation();
         const runtime = createRuntime(input.db, input.maxOutputCharacters);
         if (
           command.kind === 'list' || command.kind === 'add-field' || command.kind === 'add-tag' || command.kind === 'set-fields'
@@ -465,11 +474,11 @@ export function prepareSemanticCli(input: {
         ) {
           // 标签与字段改动记下是谁做的（新建标签的来源、改动批次的执行者）。
           // 没有所属项目的对话只看到工作区级的定义与个数，不列任何项目里的文档、筛选或对话。
-          return guarded(() => withActionActor(actorFor(input.db, context), () => executeSchema(runtime, context.projectId ?? null, command)));
+          return run(() => guarded(() => withActionActor(actorFor(input.db, context), () => executeSchema(runtime, context.projectId ?? null, command))));
         }
         const { projectId } = context;
         if (!projectId) return fail(2, '当前对话没有所属项目。');
-        return guarded(() => {
+        return run(() => guarded(() => {
           switch (command.kind) {
             case 'get':
             case 'write':
@@ -479,7 +488,7 @@ export function prepareSemanticCli(input: {
             case 'links':
               return executeLinks(runtime, projectId, command.path, command.limit);
           }
-        });
+        }));
       },
     },
   };

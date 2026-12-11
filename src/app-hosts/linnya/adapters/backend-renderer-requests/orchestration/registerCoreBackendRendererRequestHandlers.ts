@@ -1,3 +1,4 @@
+import { workspaceSchemaWorker } from '../../semantic-schema-worker/schemaWorker';
 import { getEnabledProjectTemplates } from '../../../plugin-registry/registeredContributions';
 import { registerProjectTrashRequests } from './registerProjectTrashRequests';
 import { registerScheduledTaskRequests } from './registerScheduledTaskRequests';
@@ -78,7 +79,7 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
   registerConversationRunDocumentChangesRequests(input.runtimeOwner, input.registry);
   const tasks = input.runtimeOwner.getScheduledTasks();
   if (tasks) registerScheduledTaskRequests(tasks, input.registry);
-  registerProjectOverviewRequests(input.runtimeOwner, input.registry);
+  registerProjectOverviewRequests(database.getDb(), input.registry, workspaceSchemaWorker(database.getDb()));
 
   registerRegisteredBackendPluginIpcHandlers(input.runtimeOwner);
   registerPluginInvokeRequest(input.registry, () => database.getDb(), input.runtimeOwner.getClaimRevocationCancel());

@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import type { ProjectSavedFiltersRequest, ProjectSavedFiltersResult } from '@app/schemas';
+import type { ProjectSavedFilter, ProjectSavedFiltersRequest, ProjectSavedFiltersResult } from '@app/schemas';
 import { createSqliteSavedFilterStore } from '../../../adapters/persistence/saved-filters';
 
 /**
@@ -36,4 +36,13 @@ export function handleProjectSavedFilters(
       break;
   }
   return { filters: store.list(projectId), saved_id: savedId };
+}
+
+/** 活跃的列表直接读取；过期建议需要删除时，交给 Host 等到写锁再完成这个请求。 */
+export async function listProjectSavedFilters(
+  db: Database.Database, projectId: string,
+  withWrite: (run: () => ProjectSavedFilter[]) => Promise<ProjectSavedFilter[]>,
+): Promise<ProjectSavedFiltersResult> {
+  const filters = await createSqliteSavedFilterStore(db).listAfterCleanup(projectId, withWrite);
+  return { filters, saved_id: null };
 }

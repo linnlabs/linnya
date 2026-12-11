@@ -9,6 +9,10 @@ import {
   type SemanticChangeActor,
 } from '../../features/schema-changes/definitions/semanticSchemaChanges';
 
+export function isSemanticRetypeChange(db: Database.Database, id: string): boolean {
+  return Boolean(db.prepare("SELECT 1 FROM semantic_schema_changes WHERE id=? AND kind='change_property_type'").get(id));
+}
+
 export interface ChangeRow {
   readonly id: string;
   readonly kind: string;

@@ -1,3 +1,4 @@
+import { workspaceSchemaWorker } from '../../../semantic-schema-worker/schemaWorker';
 import type { ScheduledTasks } from '../../../../application/scheduled-tasks';
 import { createCoreCli } from '../../../../application/core-cli';
 import { createNodePhysicalFileReader } from '../../../file-read';
@@ -168,6 +169,10 @@ export async function createCommandProductionScope(input: {
     createVisionForegroundMask(),
     createConversationActivityPorts(input.db, input.approvalHost),
     input.readScheduledTasks,
+    {
+      cli: (...args) => workspaceSchemaWorker(input.db).cli(...args),
+      write: (write, signal) => workspaceSchemaWorker(input.db).write(write, signal),
+    },
   );
   const pluginCliToolRuntime = createPluginCliToolRuntime({
     dependencies: pluginCliInvocationDependencies,

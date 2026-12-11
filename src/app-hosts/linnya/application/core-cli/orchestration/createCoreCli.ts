@@ -1,3 +1,4 @@
+import type { SchemaCliExecution } from './executeSchemaCliWork';
 import type Database from 'better-sqlite3';
 import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
 import { describeLinnyaCommandElsewhere, findLinnyaCommand, formatLinnyaCommandOverview } from '@app/schemas/linnya-commands';
@@ -40,6 +41,7 @@ export function createCoreCli(
   foregroundMask: ForegroundMaskPort,
   activity: ConversationActivityPorts,
   readScheduledTasks?: () => ScheduledTasks | undefined,
+  schemaExecution?: SchemaCliExecution,
 ): BackendPluginCliContribution {
   return {
     prepare({ argv, conversationRoot }) {
@@ -50,7 +52,7 @@ export function createCoreCli(
       if (command === 'palette') return preparePaletteCli({ db, argv: args, conversationRoot, fileReader });
       if (command === 'image') return prepareImageCli({ argv: args, conversationRoot, fileReader, foregroundMask });
       const semantic = SEMANTIC_CLI_COMMANDS.find(name => name === command);
-      if (semantic) return prepareSemanticCli({ db, command: semantic, argv: args, maxOutputCharacters });
+      if (semantic) return prepareSemanticCli({ db, command: semantic, argv: args, maxOutputCharacters, schemaExecution });
       if (argv.length === 1 && command === '--help') {
         return { status: 'completed', result: { exitCode: 0, stdout: CORE_HELP + '\n', stderr: '' } };
       }

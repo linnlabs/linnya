@@ -322,9 +322,10 @@ export function withSemanticSchemaOperation<T>(
 export function applySemanticSchemaOperation(
   db: Database.Database,
   operation: SemanticSchemaOperation,
-  expectedImpact?: string
+  expectedImpact?: string,
+  checkCancellation?: () => void
 ) {
-  return withSemanticSchemaOperation(db, operation, expectedImpact, commit => commit());
+  return withSemanticSchemaOperation(db, operation, expectedImpact, commit => commitSchemaWork(db, commit, checkCancellation));
 }
 
 /** 整批撤回；保存的筛选之后又被改过的不恢复，返回跳过的个数。 */
@@ -360,8 +361,19 @@ export function withSemanticSchemaUndo<T>(
   );
 }
 
-export function undoSemanticSchemaChange(db: Database.Database, changeId: string) {
-  return withSemanticSchemaUndo(db, changeId, commit => commit());
+// 取消可能在最后一段 SQL 执行期间到达。发布与筛选写入同事务，提交前仍可整体回滚。
+function commitSchemaWork<T>(db: Database.Database, commit: () => T, check?: () => void): T {
+  if (!check) return commit();
+  return createWorkspaceWriteTransaction(db, () => {
+    check();
+    const result = commit();
+    check();
+    return result;
+  })();
+}
+
+export function undoSemanticSchemaChange(db: Database.Database, changeId: string, checkCancellation?: () => void) {
+  return withSemanticSchemaUndo(db, changeId, commit => commitSchemaWork(db, commit, checkCancellation));
 }
 
 function failure(error: SemanticLayerError): SemanticSchemaManageResult {
@@ -375,7 +387,7 @@ function failure(error: SemanticLayerError): SemanticSchemaManageResult {
 }
 
 /** 界面入口。执行者由 Renderer 请求入口绑定为用户。 */
-export function manageSemanticSchema(db: Database.Database, request: SemanticSchemaManageRequest): SemanticSchemaManageResult {
+export function manageSemanticSchema(db: Database.Database, request: SemanticSchemaManageRequest, checkCancellation?: () => void): SemanticSchemaManageResult {
   try {
     switch (request.action) {
       case 'read':
@@ -385,7 +397,7 @@ export function manageSemanticSchema(db: Database.Database, request: SemanticSch
       case 'preview':
         return { ok: true, action: 'preview', preview: previewSemanticSchemaOperation(db, request.operation) };
       case 'apply': {
-        const change = applySemanticSchemaOperation(db, request.operation);
+        const change = applySemanticSchemaOperation(db, request.operation, undefined, checkCancellation);
         return { ok: true, action: 'apply', change, overview: readSemanticSchemaOverview(db) };
       }
       case 'set_tag_fields': {
@@ -401,7 +413,7 @@ export function manageSemanticSchema(db: Database.Database, request: SemanticSch
           ...(removedBindings.length ? { removed_bindings: removedBindings } : {}) };
       }
       case 'undo': {
-        const { change, savedFiltersSkipped } = undoSemanticSchemaChange(db, request.change_id);
+        const { change, savedFiltersSkipped } = undoSemanticSchemaChange(db, request.change_id, checkCancellation);
         return { ok: true, action: 'undo', change, overview: readSemanticSchemaOverview(db), saved_filters_skipped: savedFiltersSkipped };
       }
     }

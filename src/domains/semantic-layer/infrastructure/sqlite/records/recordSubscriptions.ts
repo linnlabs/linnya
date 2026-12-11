@@ -19,6 +19,13 @@ interface Subscriber {
 }
 const byConnection = new WeakMap<Database.Database, Set<Subscriber>>();
 
+const definitionUpdates = new WeakMap<Database.Database, () => void>();
+
+/** 工作线程已提交的定义变更，与主连接触发器共用订阅投递和监听者异常隔离。 */
+export function notifyCommittedRecordDefinition(db: Database.Database) {
+  definitionUpdates.get(db)?.();
+}
+
 export function installRecordSubscriptions(
   db: Database.Database,
   documents: RecordDocumentChangeSource
@@ -26,6 +33,24 @@ export function installRecordSubscriptions(
   if (!(db instanceof WorkspaceDatabase)) throw new Error('订阅需要 Host 工作区主连接');
   const listeners = new Set<Subscriber>();
   const pending = new Map<number, Subscriber[]>();
+  function deliver(
+    audience: Subscriber[],
+    definition: boolean,
+    facts: (RecordNotificationFact & { nodeType: string })[]
+  ) {
+    for (const sub of audience) {
+      if (!listeners.has(sub)) continue;
+      try {
+        const visible = facts.filter(
+          f => !f.nodeType || (sub.project === f.projectId && sub.acceptsRecords(f.nodeType))
+        );
+        const event = recordNotification(sub.project, sub.container, definition, visible);
+        if (event) void Promise.resolve(sub.receive(event)).catch(() => undefined);
+      } catch {
+        /* 展示故障不能中断其他订阅或写入。 */
+      }
+    }
+  }
   function flush() {
     const commits = [...pending];
     pending.clear();
@@ -37,18 +62,7 @@ export function installRecordSubscriptions(
       return { facts, audience, definition: facts.some(row => !row.containerId) };
     });
     for (const { facts, audience, definition } of deliveries) {
-      for (const sub of audience) {
-        if (!listeners.has(sub)) continue;
-        try {
-          const visible = facts.filter(
-            f => !f.nodeType || (sub.project === f.projectId && sub.acceptsRecords(f.nodeType))
-          );
-          const event = recordNotification(sub.project, sub.container, definition, visible);
-          if (event) void Promise.resolve(sub.receive(event)).catch(() => undefined);
-        } catch {
-          /* 展示故障不能中断其他订阅或写入。 */
-        }
-      }
+      deliver(audience, definition, facts);
     }
   }
   // 微任务通常继承写入方的运行身份；展示回调应在 Host 通知上下文中执行。
@@ -67,6 +81,11 @@ export function installRecordSubscriptions(
     "SELECT project AS projectId,container AS containerId,nullif(row_id,'') AS rowId,node_type AS nodeType FROM temp.record_notice_facts WHERE batch=?"
   );
   const clear = db.prepare('DELETE FROM temp.record_notice_facts WHERE batch=?');
+  const external = AsyncResource.bind((audience: Subscriber[]) => deliver(audience, true, []));
+  definitionUpdates.set(db, () => {
+    const audience = [...listeners];
+    if (audience.length) queueMicrotask(() => external(audience));
+  });
   byConnection.set(db, listeners);
 }
 

@@ -10,4 +10,4 @@ Host `QueueManager` 只装配 AudioProcessingQueue。知识库的摄入、图谱
 正式 Host `plugin-runtime.worker.cjs` 先在受限 artifact 范围安装依赖解析，再加载目标 Worker；原生 SQLite、PDF.js、Canvas、Sharp、Jieba 由 Host 现有生产依赖提供。
 Worker 内联的数据库口只打开被冻结的工作区连接，不能迁移或选择任意数据库路径；模型请求经现有消息通道返回 Host，目录与凭据不进入插件。
 
-`resolveQueueWorkerRuntime` 只检查 Audio 与插件 bootstrap 两个 Host 产物。开发启动等待这两个文件，三个知识库 Worker 的产物就绪由插件 package metadata 的 requiredOutputs 管理。
+`resolveQueueWorkerRuntime` 检查 Audio、插件 bootstrap 与字段改型三个 Host 产物。字段改型线程由工作区 Host 按需创建，与音频及插件队列独立。开发启动等待这三个文件，三个知识库 Worker 的产物就绪由插件 package metadata 的 requiredOutputs 管理。
