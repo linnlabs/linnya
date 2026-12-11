@@ -128,12 +128,16 @@ const assetsModel = computed(() => {
 
 const safeUrl = computed(() => (isSafeClickableUrl(props.value) ? props.value : null));
 
-/** 评分：已评到的星实心。改型留下的小数或超出上限的旧值不是评分，交给纯文字显示。 */
+/**
+ * 评分：已评到的星实心。改型留下的小数或超出上限的旧值不是评分，交给纯文字显示。
+ * `empty` 是没评：和 0 分不同，样式上平时不画星，见 baseGridCells.css。
+ */
 const ratingModel = computed(() => {
   const max = ratingMaxOf(props.column.settings);
   const value = typeof props.value === 'number' ? props.value : null;
   if (value !== null && !isRatingValue(value, props.column.settings)) return null;
   return {
+    empty: value === null,
     stars: Array.from({ length: max }, (_, index) => ({
       score: index + 1,
       filled: value !== null && index < value,
@@ -400,6 +404,7 @@ function onUrlClick(event: MouseEvent): void {
   <span
     v-else-if="displayKind === 'rating' && ratingModel"
     class="base-grid__cell-rating"
+    :class="{ 'base-grid__cell-rating--empty': ratingModel.empty }"
     data-cell-kind="rating"
     :data-readonly="readonly ? 'true' : undefined"
     :aria-label="formattedText || undefined"

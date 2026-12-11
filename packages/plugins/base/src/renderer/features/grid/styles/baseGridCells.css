@@ -697,7 +697,22 @@
   color: var(--color-text-placeholder);
 }
 
-/* 已评到的星用内容色板的黄色；未评的星保持弱化描边，空格子也能看出可以点。 */
+/*
+ * 没评（空）和 0 分要分得开：空格子平时不画星，指针移到这一格上、或选中这一格时才露出可点的弱化空星；
+ * 0 分照常显示一排空星。只读的空格子不露出星。visibility 保留占位，星出现时格子内容不挪动。
+ */
+.base-grid__cell-rating--empty .base-grid__rating-star {
+  visibility: hidden;
+}
+
+.base-grid__cell:hover .base-grid__cell-rating--empty:not([data-readonly]) .base-grid__rating-star,
+.base-grid__cell[data-active='true'] .base-grid__cell-rating--empty:not([data-readonly]) .base-grid__rating-star,
+.base-grid__cell[data-selected='true'] .base-grid__cell-rating--empty:not([data-readonly]) .base-grid__rating-star,
+.base-grid__cell-rating--empty:not([data-readonly]):hover .base-grid__rating-star {
+  visibility: visible;
+}
+
+/* 已评到的星用内容色板的黄色；未评到的星保持弱化描边。 */
 .base-grid__rating-star--filled {
   color: var(--block-text-yellow, var(--color-warning));
 }

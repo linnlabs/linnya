@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   currencyAgentText,
   formatAutonumber,
+  formatCurrency,
+  formatPercent,
   isEmailText,
   isRatingValue,
   joinColors,
@@ -38,6 +40,7 @@ export const displayColumns = {
     input: fromText(parseCurrencyText),
 
     text: (value, column) => currencyAgentText(value, column.settings),
+    label: (value, column) => formatCurrency(value, column.settings),
     sort: value => value,
   }),
   percent: defineColumnType('percent', {
@@ -47,6 +50,7 @@ export const displayColumns = {
     input: fromText(raw => parsePercentText(raw, 'fraction')),
 
     text: percentAgentText,
+    label: (value, column) => formatPercent(value, column.settings),
     sort: value => value,
     csv: percentAgentText,
   }),

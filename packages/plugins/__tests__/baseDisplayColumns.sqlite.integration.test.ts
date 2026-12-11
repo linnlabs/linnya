@@ -291,14 +291,15 @@ it('does not guess whether plain numbers in a percent column are 25% or 0.25%: p
   }
 }, 60000);
 
-it('shows old display-column values in row history as column text and restores them without touching the auto number', async () => {
+it('shows old display-column values in row history the way cells show them and restores them without touching the auto number', async () => {
   const p = await displayFixture();
   try {
     const { db, projectId, tableId, addColumn, addRow, readRow } = p;
-    const share = await addColumn({ name: '占比', type: 'percent' });
+    const share = await addColumn({ name: '占比', type: 'percent', settings: { decimalPlaces: 1 } });
     const score = await addColumn({ name: '评分', type: 'rating' });
+    const amount = await addColumn({ name: '金额', type: 'currency' });
     const contract = await addColumn({ name: '编号', type: 'autonumber', settings: { prefix: 'HT-', digits: 4 } });
-    const { id } = await addRow({ [share]: '25%', [score]: 3 });
+    const { id } = await addRow({ [share]: '25%', [score]: 3, [amount]: 1234.5 });
     const { source } = createBaseRows()(db, projectId);
     const write = async (columnId: string, value: number) =>
       expect(
@@ -312,11 +313,14 @@ it('shows old display-column values in row history as column text and restores t
       ).toMatchObject({ ok: true });
     await write(share, 0.4);
     await write(score, 5);
+    await write(amount, -12);
 
     const history = await source.readHistory(tableId, id);
     const change = (columnId: string) =>
       history.entries.flatMap(entry => entry.changes ?? []).find(c => c.columnId === columnId);
-    expect(change(share)).toMatchObject({ beforeText: '25%', afterText: '40%', before: 0.25, restorable: true });
+    // 和格子同一种写法：货币带符号和千分位，百分比按列的小数位；评分是文字，写成 3/5。
+    expect(change(share)).toMatchObject({ beforeText: '25.0%', afterText: '40.0%', before: 0.25, restorable: true });
+    expect(change(amount)).toMatchObject({ beforeText: '¥1,234.50', afterText: '-¥12.00', before: 1234.5 });
     expect(change(score)).toMatchObject({ beforeText: '3/5', afterText: '5/5', before: 3, restorable: true });
 
     // 恢复就是按当前版本写回旧值；自动编号不在改动里，号码不动。

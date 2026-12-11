@@ -28,6 +28,11 @@ export type ColumnRule<T> = {
   systemOnly?: (column: BaseColumnContext) => string;
   empty?: (value: T) => boolean;
   text: (value: T, column: BaseColumnContext) => string;
+  /**
+   * 给人看的一行文字，和网格格子的写法一致（货币 `¥1,234.50`、百分比按列的小数位）。
+   * 详情里不在网格窗口中的格子（改动记录的旧值、被引用摘要）用它；省略时与给 Agent 的 `text` 相同。
+   */
+  label?: (value: T, column: BaseColumnContext) => string;
   sort: ((value: T, column: BaseColumnContext) => string | number | null) | null;
   /** 校验前把人能读懂的输入换成存储身份，例如选项名换成选项 ID；无法唯一对应时原样交给校验报错。 */
   input?: (raw: unknown, column: BaseColumnContext) => unknown;
@@ -85,6 +90,12 @@ export function defineColumnType<Id extends BaseColumnTypeId, T extends StoredCe
   return {
     ...definition,
     parse,
+    /** 给人看的一行文字，空格子返回空串；见 ColumnRule.label。 */
+    labelText(input: JsonValue, column: BaseColumnContext): string {
+      const value = read(input, column);
+      if (value === null) return '';
+      return (rule.label ?? rule.text)(value, column);
+    },
     /** CSV 导出读存储值，空格子返回空串。 */
     csvText(input: JsonValue, column: BaseColumnContext): string {
       const value = read(input, column);

@@ -12,6 +12,11 @@
   /* 字段与任务事实共用的标签列宽，两处对齐成一张属性表。 */
   --base-record-detail-label-width: 104px;
   position: relative;
+  /*
+   * 与网格表头（.base-grid__header）同层：视图工具条（z-index 2）的浮层柔影向下落约 20px，
+   * 表头盖在阴影上面，详情头部也要盖住，两边顶沿才是同一条线。浮起形态另有更高的层级。
+   */
+  z-index: 4;
   width: var(--base-record-detail-width);
   padding-top: var(--space-4);
   padding-right: var(--space-5);

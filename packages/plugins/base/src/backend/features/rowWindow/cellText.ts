@@ -42,7 +42,7 @@ export function createCellText(
         if (name) return { text: name, fits: true };
       }
     }
-    return { text: rule.displayText(json, ctx), fits: true };
+    return { text: rule.labelText(json, ctx), fits: true };
   }
   return { text, agentName };
 }
