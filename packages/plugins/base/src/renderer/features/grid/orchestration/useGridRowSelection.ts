@@ -13,7 +13,7 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import { COPY_FETCH_CHUNK_ROWS } from '../functions/gridClipboard';
-import type { GridGroupSection } from '../functions/gridGrouping';
+import { readGridRange, type GridRecordAddress } from '../functions/readGridRange';
 import {
   applyRangeRowChecked,
   countCheckedRows,
@@ -32,7 +32,7 @@ export interface UseGridRowSelectionOptions {
   readonly sorts: Ref<readonly BaseSort[]>;
   readonly isGrouped: ComputedRef<boolean>;
   readonly groupColumnId: Ref<string | undefined>;
-  readonly groupSections: ComputedRef<readonly GridGroupSection[]>;
+  readonly locateRow: (flatIndex: number) => GridRecordAddress | undefined;
   readonly totalRecordCount: ComputedRef<number>;
   readonly totalFlatRowCount: ComputedRef<number>;
   readonly allColumnIds: ComputedRef<readonly string[]>;
@@ -87,7 +87,13 @@ export function useGridRowSelection(options: UseGridRowSelectionOptions) {
     return isRowChecked(state.value, rowId);
   }
 
-  const rowQuery = computed(() => buildViewRowQuery({ containerId: options.containerId.value, filter: options.filter.value, sorts: options.sorts.value }));
+  const rowQuery = computed(() =>
+    buildViewRowQuery({
+      containerId: options.containerId.value,
+      filter: options.filter.value,
+      sorts: options.sorts.value,
+    })
+  );
 
   async function resolveRowIdsForFlatRange(
     startFlat: number,
@@ -98,96 +104,39 @@ export function useGridRowSelection(options: UseGridRowSelectionOptions) {
     const idColumn = options.allColumnIds.value[0];
     if (!idColumn) return [];
 
-    if (!options.isGrouped.value) {
-      const count = high - low + 1;
-      if (count > MAX_SHIFT_SELECT_ROWS) {
-        noticeMessage.value = formatGridMessage(getTranslate(), 'base.grid.batch.rangeTooLarge', {
-          maxRows: MAX_SHIFT_SELECT_ROWS,
-        });
-        return [];
-      }
-      const ids: string[] = [];
-      let cursor = low;
-      while (cursor <= high) {
-        const cached = options.getCachedRowAtFlatIndex(cursor);
-        if (cached) {
-          ids.push(cached.rowId);
-          cursor += 1;
-          continue;
-        }
-        // 连续拉取未命中缓存的区间段
-        let fetchEnd = cursor;
-        while (
-          fetchEnd < high &&
-          fetchEnd - cursor + 1 < COPY_FETCH_CHUNK_ROWS &&
-          !options.getCachedRowAtFlatIndex(fetchEnd + 1)
-        ) {
-          fetchEnd += 1;
-        }
-        const page = await options.source.value.readWindow({
-          ...rowQuery.value,
-          columnIds: [idColumn],
-          window: { kind: 'range', start: cursor, limit: fetchEnd - cursor + 1 },
-        });
-        for (const row of page.rows) {
-          ids.push(row.rowId);
-        }
-        cursor = fetchEnd + 1;
-      }
-      return ids;
+    if (!options.isGrouped.value && high - low + 1 > MAX_SHIFT_SELECT_ROWS) {
+      noticeMessage.value = formatGridMessage(getTranslate(), 'base.grid.batch.rangeTooLarge', {
+        maxRows: MAX_SHIFT_SELECT_ROWS,
+      });
+      return [];
     }
-
-    // 分组模式：遍历命中的分组段，跳过分组头本身，只收集数据行 ID
     const ids: string[] = [];
-    const groupColId = options.groupColumnId.value;
-    for (const section of options.groupSections.value) {
-      if (section.collapsed || section.count === 0) continue;
-      const firstRowFlat = section.headerFlatIndex + 1;
-      const lastRowFlat = section.headerFlatIndex + section.count;
-      const overlapStart = Math.max(low, firstRowFlat);
-      const overlapEnd = Math.min(high, lastRowFlat);
-      if (overlapStart > overlapEnd) continue;
-
-      const startInGroup = overlapStart - firstRowFlat;
-      const endInGroup = overlapEnd - firstRowFlat;
-      let missing = false;
-      const localIds: string[] = [];
-      for (let flatIdx = overlapStart; flatIdx <= overlapEnd; flatIdx += 1) {
-        const cached = options.getCachedRowAtFlatIndex(flatIdx);
-        if (cached) {
-          localIds.push(cached.rowId);
-        } else {
-          missing = true;
-          break;
-        }
-      }
-      if (!missing) {
-        ids.push(...localIds);
+    let cursor = low;
+    while (cursor <= high) {
+      const cached = options.getCachedRowAtFlatIndex(cursor);
+      if (cached) {
+        ids.push(cached.rowId);
+        cursor++;
         continue;
       }
-
-      if (!groupColId) continue;
-      const subBuckets =
-        section.subBuckets && section.subBuckets.length > 0
-          ? section.subBuckets
-          : [{ key: section.key, count: section.count }];
-      let bucketOffset = 0;
-      for (const bucket of subBuckets) {
-        const bStart = bucketOffset;
-        const bEnd = bucketOffset + bucket.count - 1;
-        const hitStart = Math.max(startInGroup, bStart);
-        const hitEnd = Math.min(endInGroup, bEnd);
-        if (hitStart <= hitEnd) {
-          const page = await options.source.value.readWindow({
-            ...rowQuery.value,
-            columnIds: [idColumn],
-            group: { columnId: groupColId, key: bucket.key },
-            window: { kind: 'range', start: hitStart - bStart, limit: hitEnd - hitStart + 1 },
-          });
-          for (const row of page.rows) ids.push(row.rowId);
-        }
-        bucketOffset += bucket.count;
-      }
+      // 与剪贴板共享屏幕坐标映射，组头、日期子组和拖动后的顺序均以当前展示为准。
+      let end = cursor + 1;
+      while (
+        end <= high &&
+        end - cursor < COPY_FETCH_CHUNK_ROWS &&
+        !options.getCachedRowAtFlatIndex(end)
+      )
+        end++;
+      const rows = await readGridRange(
+        options.source.value,
+        rowQuery.value,
+        [idColumn],
+        cursor,
+        end - cursor,
+        options.locateRow
+      );
+      for (const row of rows) if (row) ids.push(row.rowId);
+      cursor = end;
     }
     return ids;
   }

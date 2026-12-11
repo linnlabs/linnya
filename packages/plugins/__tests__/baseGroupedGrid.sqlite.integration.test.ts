@@ -133,8 +133,42 @@ it('pastes across cold group blocks without modifying records in another group',
     expect((await grid.value.copySelection())?.text.split('\n').map(s => s.trimEnd())).toEqual(
       Array.from({ length: 450 }, (_, i) => 'audit-' + i)
     );
+    expect(await grid.value.cutSelection()).toBe(true);
+    const cleared = ids.map(id => records.read(id)?.values[title]);
+    expect(cleared.slice(600, 1050).every(value => value == null)).toBe(true);
+    expect(cleared.slice(0, 600)).toEqual(ids.slice(0, 600).map((_, i) => 'old-' + i));
+    await grid.value.undo();
+    expect(records.read(ids[1049])?.values[title]).toBe('audit-449');
     await grid.value.undo();
     expect(ids.filter((id, i) => records.read(id)?.values[title] !== 'old-' + i)).toHaveLength(0);
+    await grid.value.focusCellById(ids[600], title);
+    expect(await grid.value.pasteClipboardData({ text: '同组填充' })).toBe(true);
+    expect(await grid.value.fillToCell(450, 0)).toBe(true);
+    expect(
+      ids.filter(
+        (id, i) =>
+          records.read(id)?.values[title] !== (i >= 600 && i < 1050 ? '同组填充' : 'old-' + i)
+      )
+    ).toHaveLength(0);
+    await grid.value.undo();
+    await grid.value.undo();
+    expect(ids.filter((id, i) => records.read(id)?.values[title] !== 'old-' + i)).toHaveLength(0);
+
+    const toggle = async (id: string, shiftKey: boolean) => {
+      await grid.value?.focusCellById(id, title);
+      const selector = '[data-row-select-checkbox][data-row-id="' + id + '"] input';
+      await vi.waitFor(() => expect(node.querySelector(selector)).toBeTruthy());
+      node
+        .querySelector(selector)
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey }));
+    };
+    await toggle(ids[600], false);
+    await toggle(ids[1], true);
+    // A 的 600 条、B 的前两条，跳过两组之间的组头。
+    await vi.waitFor(() => expect(grid.value?.getCheckedRowCount()).toBe(602));
+    expect(new Set(grid.value.getCheckedRowSelection().selectedIds)).toEqual(
+      new Set([...ids.slice(600), ...ids.slice(0, 2)])
+    );
   } finally {
     dispose();
   }

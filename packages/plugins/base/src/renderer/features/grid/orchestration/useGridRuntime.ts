@@ -142,7 +142,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     },
   });
 
-  function locateClipboardRow(index: number) {
+  function locateDisplayedRow(index: number) {
     if (!displayGrouped.value) return { index: optimisticMove.sourceIndex(index) };
     const entry = grouping.resolveFlatRow(index, optimisticMove.sourceIndex);
     return entry?.kind === 'data' ? entry.address : undefined;
@@ -155,7 +155,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     resolvedColumns: columnLayout.resolvedColumns,
     editorRegistry: options.editorRegistry,
     selectionBounds: selectionAndKeyboard.selectionBounds,
-    locateRow: locateClipboardRow,
+    locateRow: locateDisplayedRow,
     getCachedRow: getRowAtFlatIndex,
     isRangeLoaded: (first, last, columnIds) =>
       displayGrouped.value
@@ -180,7 +180,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     editorRegistry: options.editorRegistry,
     selectionBounds: selectionAndKeyboard.selectionBounds,
     activeCell: activeCellRef,
-    locateRow: locateClipboardRow,
+    locateRow: locateDisplayedRow,
     getCachedRow: getRowAtFlatIndex,
     isRangeLoaded: (first, last, columnIds) =>
       displayGrouped.value
@@ -286,7 +286,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     sorts: sortsRef,
     isGrouped: displayGrouped,
     groupColumnId: groupColumnIdRef,
-    groupSections: grouping.sections,
+    locateRow: locateDisplayedRow,
     totalRecordCount,
     totalFlatRowCount: effectiveRowCount,
     allColumnIds: columnLayout.allColumnIds,
