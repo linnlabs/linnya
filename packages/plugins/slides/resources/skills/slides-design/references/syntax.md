@@ -262,7 +262,9 @@ Text，并在添加 SVG 之后挂载以形成覆盖层。
 inline 的最小结构是：`createSvgGraphic({ source: '<svg viewBox="0 0 100 50">…</svg>', width: 6, height: 3, altText: '流程关系示意图' })`。精确 source 联合、工厂签名与字段以生成的 `.d.ts` 为准。
 
 完整可执行写法见 [`svg-graphic.js`](./examples/svg-graphic.js)：共享颜色常量同时生成 SVG 与 theme，
-用 JavaScript 展开重复图元，并把 SVG 与原生 Text 放进带 `editKey` 的 Frame，便于整体移动或删除。
+给页面声明文稿内唯一的 `slideKey`，给每幅图的 Frame 声明页内唯一的 `editKey`。
+例如同页并排两幅图，两个 Frame 可分别用 `beforeDiagram` 和 `afterDiagram`。用函数复用一幅图的画法时，将不同的 key 传进函数。
+每个 Frame 先添加 SVG，再添加原生 Text 标签，便于识别承载关系和整体移动。
 采用同一创作约定：Frame 与 SVG 外框同尺寸，viewBox 宽高取英寸尺寸 × 100，
 例如 9 × 3.6 英寸对应 900 × 360。这样没有 contain 留白，标签位置与尺寸用 SVG 坐标除以 100，
 并相对该 Frame 定位；字号仍为 pt。根 SVG 只声明 viewBox，避免 width/height/preserveAspectRatio

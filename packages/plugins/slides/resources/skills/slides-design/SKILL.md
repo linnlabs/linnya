@@ -4,7 +4,7 @@ description: Plan, create, edit, inspect, and visually verify Linnya Slides thro
 metadata:
   author: linnya
   pluginId: slides
-  version: "7.22"
+  version: "7.23"
 ---
 
 # Slides Design
@@ -51,7 +51,7 @@ Slides 是“代码及文件”：Workspace 中的 `.slides` 是正式文档，`
 9. 做质量验收：直接消费低 token observation 时可用 `ppt_inspect`；需要完整机器 JSON、Shell 管道、脚本聚合或自动化时可用 `linnya-slides inspect --presentation <id>`。两者共享同一套检查事实，按当前消费方式选择；同一次验收不要求重复执行。先确认 `buildStatus` 和 `versionId`，按 P0 → P1 → P2 查看；同级先处理 root group，`shared-source` 表示同一源码控制点可一次处理多处后果。再用 `read_file` 定位当前源码；修改后必须在新 `versionId` 上复验，最后 render。P2 是设计复核，不要求机械清零。只在比较已经知道的源码对象时使用 `ppt_inspect.focus` 或 CLI `--source-range start:end`；最多四个范围，消费其紧凑的横纵间隙/相交事实，不要求全页距离矩阵。
 10. 需要确认像素效果时才 render。迭代中的新建或大改可以先看代表页，局部修改只看受影响页面；准备完成时，新建或整稿改版应在最终 revision 上检查全部页面，页数多时用显式范围分批，局部修改则在最终 revision 上重新检查全部受影响页面。每次 render 从成功 stdout JSON 确认 `presentation.versionId`，再直接读取 `slides[].locator`；CLI 不会代替 Agent 自动选页。同一 `presentation.versionId + slideNumber` 的检查图最多读取一次，收齐后先汇总页面问题再合并编辑；若 `read_file` 返回 `attachment_status=already_attached`，说明相同像素已在当前 run，无需重试。编辑后只读取新 report 中受影响页的 locator，不原样重放同一批图片。
 
-对象选择遵循语义优先：文字、原生数学公式、数据图表、表格、照片和简单可编辑几何继续使用 Text/Formula、Chart、Table、Image、Shape；复杂流程、架构或机制示意图在“整体编辑即可”时使用 `createSvgGraphic()`；需要手绘插画、笔触、纸面边框或水彩时使用 `createBrushArtwork()`。Brush 通过有序 layers 组合 stroke、watercolor/wash/mass、hatch、field 与几何 marks；复杂画面优先用多个语义图层和不同质感，不要把排线当成唯一纹理。它仍是带显式纯色背景的不透明图片资产，不是透明贴图：背景色应与所在纯色区域一致，下面是照片、渐变或纹理时不要叠加使用。文字和标签用原生 Text 覆盖；块公式和段内公式都使用正式 Formula 语义，不要画成 Brush、SVG 或图片。精确合同见 [`syntax.md`](./references/syntax.md)。
+对象选择遵循语义优先：文字、原生数学公式、数据图表、表格、照片和简单可编辑几何继续使用 Text/Formula、Chart、Table、Image、Shape；复杂流程、架构或机制示意图在“整体编辑即可”时使用 `createSvgGraphic()`；需要手绘插画、笔触、纸面边框或水彩时使用 `createBrushArtwork()`。Brush 通过有序 layers 组合 stroke、watercolor/wash/mass、hatch、field 与几何 marks；复杂画面优先用多个语义图层和不同质感，不要把排线当成唯一纹理。它仍是带显式纯色背景的不透明图片资产，不是透明贴图：背景色应与所在纯色区域一致，下面是照片、渐变或纹理时不要叠加使用。文字和标签用原生 Text 覆盖。SVG 与标签同放在带独立 `editKey` 的 Frame 内，先加图再加字。块公式和段内公式都使用正式 Formula 语义，不要画成 Brush、SVG 或图片。精确合同见 [`syntax.md`](./references/syntax.md)。
 
 图表可通过轴、标签、逐系列样式、单点高亮、堆叠和显式双轴组合表达分析重点；只读取 [`syntax.md` 的 Chart 合同](./references/syntax.md#9-chart) 与相关原子示例，不机械套用示例版式。图表 `chartStyle` 与表格 `border` 是跨预览/PPTX 的正式语义，不改写成 `chartOptions`、`tableOptions` 或其他底层引擎字段。
 
