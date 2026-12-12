@@ -1180,4 +1180,115 @@ describe('runtime renderer plugin loader', () => {
       error.mockRestore();
     }
   });
+
+  it('并发读取插件入口清单与装载宿主模块，且并发导入多插件时仍严格按入口顺序注册与激活', async () => {
+    const hostGate = createDeferred<void>();
+    const entriesGate = createDeferred<unknown>();
+    const importFirst = createDeferred<unknown>();
+    const importSecond = createDeferred<unknown>();
+    const events: string[] = [];
+
+    const sync = loadRuntimeRendererPlugins({
+      async installHostModules() {
+        events.push('host:start');
+        await hostGate.promise;
+        events.push('host:done');
+      },
+      async rendererEntriesApi() {
+        events.push('entries:start');
+        const result = await entriesGate.promise;
+        events.push('entries:done');
+        return result;
+      },
+      importEntry(entryUrl) {
+        events.push(`import:${entryUrl}`);
+        if (entryUrl.includes('first')) return importFirst.promise;
+        if (entryUrl.includes('second')) return importSecond.promise;
+        throw new Error(`unexpected import: ${entryUrl}`);
+      },
+    });
+
+    // 宿主模块装载与入口清单 IPC 必须并发发起，互不阻塞，且均未完成前不会触发任何插件 import。
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(events).toEqual(['host:start', 'entries:start']);
+
+    entriesGate.resolve({
+      success: true,
+      data: [
+        { pluginId: 'parallel-first', version: '1.0.0', rendererUiRange: '^3.0.0', entryUrl: 'plugin://parallel-first/index.js', cssUrls: [] },
+        { pluginId: 'parallel-second', version: '1.0.0', rendererUiRange: '^3.0.0', entryUrl: 'plugin://parallel-second/index.js', cssUrls: [] },
+        { pluginId: 'parallel-incompatible', version: '1.0.0', rendererUiRange: '^99.0.0', entryUrl: 'plugin://parallel-incompatible/index.js', cssUrls: [] },
+      ],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(events).not.toContain('import:plugin://parallel-first/index.js');
+
+    hostGate.resolve(undefined);
+    await vi.waitFor(() => {
+      expect(events).toContain('import:plugin://parallel-first/index.js');
+      expect(events).toContain('import:plugin://parallel-second/index.js');
+    });
+    // 不兼容插件不得提前触发 import。
+    expect(events).not.toContain('import:plugin://parallel-incompatible/index.js');
+
+    // 第二个插件先解析完成，仍必须等待第一个插件先完成注册与激活，保持确定性顺序。
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      importSecond.resolve({
+        rendererPlugin: {
+          meta: { id: 'parallel-second', name: 'Second', version: '1.0.0', description: 'test', developer: 'Test', builtin: false },
+          activate() { events.push('activate:second'); },
+        },
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(events).not.toContain('activate:second');
+
+      importFirst.resolve({
+        rendererPlugin: {
+          meta: { id: 'parallel-first', name: 'First', version: '1.0.0', description: 'test', developer: 'Test', builtin: false },
+          activate() { events.push('activate:first'); },
+        },
+      });
+
+      await sync;
+      expect(events.filter((item) => item.startsWith('activate:'))).toEqual(['activate:first', 'activate:second']);
+      expect(listActiveRendererPluginIds()).toEqual(['parallel-first', 'parallel-second']);
+      expect(getRuntimeRendererPluginLoaderDiagnostics().sync?.failures.map((f) => f.entry.pluginId)).toEqual(['parallel-incompatible']);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('并发导入时单个插件失败完全隔离，不阻塞相邻插件注册激活', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await loadRuntimeRendererPlugins({
+        installHostModules() {},
+        rendererEntriesApi: async () => ({
+          success: true,
+          data: [
+            { pluginId: 'parallel-broken', version: '1.0.0', rendererUiRange: '^3.0.0', entryUrl: 'plugin://parallel-broken/index.js', cssUrls: [] },
+            { pluginId: 'parallel-healthy', version: '1.0.0', rendererUiRange: '^3.0.0', entryUrl: 'plugin://parallel-healthy/index.js', cssUrls: [] },
+          ],
+        }),
+        importEntry: async (entryUrl) => {
+          if (entryUrl.includes('broken')) throw new Error('broken plugin import');
+          return {
+            rendererPlugin: {
+              meta: { id: 'parallel-healthy', name: 'Healthy', version: '1.0.0', description: 'test', developer: 'Test', builtin: false },
+            },
+          };
+        },
+      });
+      expect(hasRendererPlugin('parallel-broken')).toBe(false);
+      expect(hasRendererPlugin('parallel-healthy')).toBe(true);
+      expect(listActiveRendererPluginIds()).toEqual(['parallel-healthy']);
+      expect(getRuntimeRendererPluginLoaderDiagnostics().sync?.failures).toHaveLength(1);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 });
