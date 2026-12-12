@@ -540,7 +540,7 @@ it('round trips file links as one absolute path per line and rejects relative pa
   const { db, projectId, runtime, tableId } = p;
   const text =
     csvLine(['附件']) +
-    csvLine(['/Users/me/合同/报价单.pdf\n/Volumes/备份盘/素材']) +
+    csvLine(['/Users/me/合同/报价单.pdf\n/Volumes/example/素材']) +
     csvLine(['合同/报价单.pdf']);
   const createTypes = { 附件: 'file' } as const;
   const pre = previewCsv(db, projectId, runtime, tableId, text, { createTypes });
@@ -569,11 +569,11 @@ it('round trips file links as one absolute path per line and rejects relative pa
     kind: 'files',
     locators: [
       'file:///Users/me/%E5%90%88%E5%90%8C/%E6%8A%A5%E4%BB%B7%E5%8D%95.pdf',
-      'file:///Volumes/%E5%A4%87%E4%BB%BD%E7%9B%98/%E7%B4%A0%E6%9D%90',
+      'file:///Volumes/example/%E7%B4%A0%E6%9D%90',
     ],
   });
   const exported = await exportCsv(db, runtime, tableId);
   expect(parseCsv(exported.text).rows).toEqual([
-    ['/Users/me/合同/报价单.pdf\n/Volumes/备份盘/素材'],
+    ['/Users/me/合同/报价单.pdf\n/Volumes/example/素材'],
   ]);
 });

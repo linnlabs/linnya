@@ -10,7 +10,7 @@ export interface FileLinkRelocation {
   readonly toPrefix: HostFileLocator;
 }
 
-// file:///Users/a/x.pdf 按“/”拆开是 ['file:', '', '', 'Users', 'a', 'x.pdf']，前三段是协议和空主机。
+// file:///Users/me/x.pdf 按“/”拆开是 ['file:', '', '', 'Users', 'me', 'x.pdf']，前三段是协议和空主机。
 // 前缀至少要留下一段真正的文件夹，换整个磁盘根目录的范围太大，不推。
 const MIN_PREFIX_SEGMENTS = 4;
 

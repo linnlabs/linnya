@@ -426,14 +426,14 @@ describe('隔离 Preload → Main 文件链接', () => {
 
   it('断开的卷、卷内缺失、访问受限和目录元数据有独立回执', async () => {
     const f = setup();
-    const external = locator('/Volumes/Disk/a.pdf');
+    const external = locator('/Volumes/example/a.pdf');
     const directory = locator('/docs');
     await f.grant(external, pdf, directory);
     expect(f.realpath).not.toHaveBeenCalled();
     expect(f.stat).not.toHaveBeenCalled();
     f.realpath.mockRejectedValueOnce(missing);
     f.stat.mockImplementation(async target => {
-      if (target === '/Volumes/Disk') throw missing;
+      if (target === '/Volumes/example') throw missing;
       if (target === '/docs') return { ...file, isDirectory: () => true, isFile: () => false };
       throw Object.assign(new Error(), { code: 'EPERM' });
     });

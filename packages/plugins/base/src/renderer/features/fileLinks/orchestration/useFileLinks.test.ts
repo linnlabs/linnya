@@ -273,18 +273,18 @@ describe('文件列：等你确认', () => {
 describe('文件列：整批修复', () => {
   it('重新选择后问要不要整批换：确认后查到的换成新路径，查不到的保持原样并列出，整批能撤回', async () => {
     const oldDir = '/Users/me/项目/合同';
-    const newDir = '/Volumes/备份盘/项目/合同';
+    const newDir = '/Volumes/example/项目/合同';
     const names = ['北辰.pdf', '华东.pdf', '西南.pdf', '东北.pdf'];
     const disk = new Map(names.slice(0, 3).map(name => [loc(`${newDir}/${name}`), ready] as const));
     const host = createFakeHost(disk);
-    const table = createTable([...names.map(name => [`${oldDir}/${name}`]), ['/Users/other/无关.pdf']]);
+    const table = createTable([...names.map(name => [`${oldDir}/${name}`]), ['/Users/you/无关.pdf']]);
     const { controller } = startFileLinks({ port: host.port, table });
 
     // 第一行已经在弹出列表里重新选好了（选择框选中的文件 Host 直接授权）。
     table.rows[0].cells[COLUMN] = { kind: 'files', locators: [loc(`${newDir}/北辰.pdf`)] };
     controller.runtime.offerRepair({ columnId: COLUMN, rowId: 'r0', from: loc(`${oldDir}/北辰.pdf`), to: loc(`${newDir}/北辰.pdf`) });
     await settle();
-    expect(controller.repairDialog.value).toEqual({ step: 'ask', fromFolder: '/Users/me', toFolder: '/Volumes/备份盘', count: 3 });
+    expect(controller.repairDialog.value).toEqual({ step: 'ask', fromFolder: '/Users/me', toFolder: '/Volumes/example', count: 3 });
 
     controller.confirmRepair();
     expect(host.confirmations).toEqual([[loc(`${newDir}/华东.pdf`), loc(`${newDir}/西南.pdf`), loc(`${newDir}/东北.pdf`)]]);
@@ -300,7 +300,7 @@ describe('文件列：整批修复', () => {
       [`${newDir}/华东.pdf`],
       [`${newDir}/西南.pdf`],
       [`${oldDir}/东北.pdf`],
-      ['/Users/other/无关.pdf'],
+      ['/Users/you/无关.pdf'],
     ]);
 
     controller.finishRepair(true);
@@ -318,7 +318,7 @@ describe('文件列：整批修复', () => {
       columnId: COLUMN,
       rowId: 'r0',
       from: loc('/Users/me/项目/合同/a.pdf'),
-      to: loc('/Volumes/盘/项目/合同/a.pdf'),
+      to: loc('/Volumes/example/项目/合同/a.pdf'),
     });
     await settle();
     controller.confirmRepair();

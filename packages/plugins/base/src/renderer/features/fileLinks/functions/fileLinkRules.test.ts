@@ -67,35 +67,35 @@ describe('整批修复', () => {
   const cell = (rowId: string, ...paths: string[]) => ({ rowId, version: 1, locators: paths.map(loc) });
 
   it('按重新选好的文件推出“哪个文件夹搬到了哪里”，文件名不同或位置太浅就不推', () => {
-    const relocation = inferRelocation(loc('/Users/me/项目/合同/北辰.pdf'), loc('/Volumes/备份盘/项目/合同/北辰.pdf'));
-    expect(relocation).toEqual({ fromPrefix: loc('/Users/me'), toPrefix: loc('/Volumes/备份盘') });
-    expect(inferRelocation(loc('/Users/me/项目/合同/北辰.pdf'), loc('/Volumes/备份盘/项目/合同/北辰-终版.pdf'))).toBeNull();
+    const relocation = inferRelocation(loc('/Users/me/项目/合同/北辰.pdf'), loc('/Volumes/example/项目/合同/北辰.pdf'));
+    expect(relocation).toEqual({ fromPrefix: loc('/Users/me'), toPrefix: loc('/Volumes/example') });
+    expect(inferRelocation(loc('/Users/me/项目/合同/北辰.pdf'), loc('/Volumes/example/项目/合同/北辰-终版.pdf'))).toBeNull();
     // 有一边是磁盘根目录时不推：换整个根的范围太大，会把不相干的文件一起换掉。
-    expect(inferRelocation(loc('/Users/北辰.pdf'), loc('/北辰.pdf'))).toBeNull();
+    expect(inferRelocation(loc('/项目/北辰.pdf'), loc('/北辰.pdf'))).toBeNull();
   });
 
   it('只换在原文件夹里的链接；新位置上查到的换，查不到的保持原路径并列出来', () => {
-    const relocation = inferRelocation(loc('/Users/me/项目/合同/北辰.pdf'), loc('/Volumes/备份盘/项目/合同/北辰.pdf'));
+    const relocation = inferRelocation(loc('/Users/me/项目/合同/北辰.pdf'), loc('/Volumes/example/项目/合同/北辰.pdf'));
     expect(relocation).not.toBeNull();
     if (!relocation) return;
     const plan = planRepair(
       [
-        cell('r2', '/Users/me/项目/合同/华东.pdf', '/Users/other/无关.pdf'),
+        cell('r2', '/Users/me/项目/合同/华东.pdf', '/Users/you/无关.pdf'),
         cell('r3', '/Users/me/项目/合同/西南.pdf'),
-        cell('r4', '/Users/other/无关2.pdf'),
+        cell('r4', '/Users/you/无关2.pdf'),
       ],
       relocation
     );
     expect(plan?.linkCount).toBe(2);
     expect(plan?.cells.map(c => c.rowId)).toEqual(['r2', 'r3']);
     if (!plan) return;
-    const result = applyRepair(plan, new Set([loc('/Volumes/备份盘/项目/合同/华东.pdf')]));
+    const result = applyRepair(plan, new Set([loc('/Volumes/example/项目/合同/华东.pdf')]));
     expect(result.writes).toEqual([
       {
         rowId: 'r2',
         version: 1,
-        before: [loc('/Users/me/项目/合同/华东.pdf'), loc('/Users/other/无关.pdf')],
-        after: [loc('/Volumes/备份盘/项目/合同/华东.pdf'), loc('/Users/other/无关.pdf')],
+        before: [loc('/Users/me/项目/合同/华东.pdf'), loc('/Users/you/无关.pdf')],
+        after: [loc('/Volumes/example/项目/合同/华东.pdf'), loc('/Users/you/无关.pdf')],
         replaced: 1,
       },
     ]);
@@ -107,11 +107,11 @@ describe('粘贴文字进文件格', () => {
   const parse = (text: string) => fileCellEditorRegistration.parsePaste?.(text, { translate: defaultFileLinkTranslate });
 
   it('收绝对路径（一行一个、访达带引号、file: 地址、Windows 盘符），存成文件链接', () => {
-    expect(parse('"/Users/me/合同/报价单.pdf"\nfile:///Volumes/%E7%B4%A0%E6%9D%90\nC:\\Users\\me\\a.docx')).toEqual({
+    expect(parse('"/Users/me/合同/报价单.pdf"\nfile:///Volumes/example/%E7%B4%A0%E6%9D%90\nC:\\Users\\me\\a.docx')).toEqual({
       ok: true,
       value: {
         kind: 'files',
-        locators: [loc('/Users/me/合同/报价单.pdf'), loc('/Volumes/素材'), loc('C:\\Users\\me\\a.docx')],
+        locators: [loc('/Users/me/合同/报价单.pdf'), loc('/Volumes/example/素材'), loc('C:\\Users\\me\\a.docx')],
       },
     });
     expect(parse('')).toEqual({ ok: true, value: null });
@@ -125,9 +125,9 @@ describe('粘贴文字进文件格', () => {
   });
 
   it('复制出去是一行一个完整路径，粘回来得到同样的值', () => {
-    const value = { kind: 'files', locators: [loc('/Users/me/a b.pdf'), loc('/Volumes/盘/c')] };
+    const value = { kind: 'files', locators: [loc('/Users/me/a b.pdf'), loc('/Volumes/example/c')] };
     const text = fileCellEditorRegistration.toDraft(value);
-    expect(text).toBe('/Users/me/a b.pdf\n/Volumes/盘/c');
+    expect(text).toBe('/Users/me/a b.pdf\n/Volumes/example/c');
     expect(parse(text)).toEqual({ ok: true, value });
   });
 });

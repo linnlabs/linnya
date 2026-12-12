@@ -217,9 +217,9 @@ it('accepts absolute paths for file columns, keeps the order once per file and r
       ],
     },
   });
-  expect(baseColumnTypes.file.parse(['/Volumes/盘/片子.mov'], file)).toEqual({
+  expect(baseColumnTypes.file.parse(['/Volumes/example/片子.mov'], file)).toEqual({
     ok: true,
-    value: { kind: 'files', locators: ['file:///Volumes/%E7%9B%98/%E7%89%87%E5%AD%90.mov'] },
+    value: { kind: 'files', locators: ['file:///Volumes/example/%E7%89%87%E5%AD%90.mov'] },
   });
   // 存储形状里写路径也认；任何一项认不出就整格拒绝，不悄悄丢掉。
   expect(baseColumnTypes.file.parse({ kind: 'files', locators: ['/tmp/a', 'file:///tmp/b'] }, file)).toEqual({
