@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { listWorkingTreePaths } from '../source-analysis/listWorkingTreePaths';
 
 import {
   analyzeImport,
@@ -50,29 +51,12 @@ type CliOptions = {
 
 const defaultBaselinePath = path.join(repoRoot, '.baseline/agent-deep-import-baseline.txt');
 
-function walk(dir: string, out: string[]): void {
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
-  for (const entry of entries) {
-    if (entry.name.startsWith('.')) continue;
-
-    const full = path.join(dir, entry.name);
-    const relativePath = rel(full);
-    if (isIgnoredGuardPath(relativePath)) {
-      continue;
-    }
-
-    if (entry.isDirectory()) {
-      if (IGNORE_DIRS.has(entry.name)) continue;
-      walk(full, out);
-      continue;
-    }
-
-    if (entry.isFile()) {
-      if (isProductionSource(relativePath) || isSourceTextGuardFile(relativePath)) {
-        out.push(full);
-      }
-    }
-  }
+function isScannableProductionSource(file: string): boolean {
+  if (!isProductionSource(file) || isIgnoredGuardPath(file)) return false;
+  const segments = file.split('/');
+  if (segments.some(segment => segment.startsWith('.'))) return false;
+  if (segments.slice(0, -1).some(segment => IGNORE_DIRS.has(segment))) return false;
+  return fs.lstatSync(path.join(repoRoot, file)).isFile();
 }
 
 /**
@@ -263,18 +247,12 @@ export function analyzeLine(
   return analyzeImport(normalizedFilePath, line, importPath, isStatic, trimmedPreview, options);
 }
 
-function collectViolations(options: AnalyzeImportOptions): Violation[] {
-  const files: string[] = [];
-  walk(repoRoot, files);
-
+function collectViolations(files: readonly string[], options: AnalyzeImportOptions): Violation[] {
   const violations: Violation[] = [];
-  for (const file of files) {
-    const relativeFilePath = rel(file);
-    if (isIgnoredGuardPath(relativeFilePath) || !isProductionSource(relativeFilePath)) {
-      continue;
-    }
+  for (const relativeFilePath of files) {
+    if (!isScannableProductionSource(relativeFilePath)) continue;
 
-    const content = fs.readFileSync(file, 'utf8');
+    const content = fs.readFileSync(path.join(repoRoot, relativeFilePath), 'utf8');
     violations.push(...analyzeSourceText(relativeFilePath, content));
 
     const imports = extractImportsFromSource(relativeFilePath, content);
@@ -286,19 +264,6 @@ function collectViolations(options: AnalyzeImportOptions): Violation[] {
   return violations;
 }
 
-function officialPluginRootDirs(): string[] {
-  const pluginsRoot = path.join(repoRoot, 'packages/plugins');
-  if (!fs.existsSync(pluginsRoot)) {
-    return [];
-  }
-
-  return fs.readdirSync(pluginsRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => path.join(pluginsRoot, entry.name))
-    .filter((pluginRoot) => fs.existsSync(path.join(pluginRoot, 'tsconfig.json')))
-    .sort();
-}
-
 function isAllowedPluginHostTypesShim(relativeFilePath: string): boolean {
   return (
     /^packages\/plugins\/[^/]+\/host-types\/rendererEnv\.d\.ts$/.test(relativeFilePath)
@@ -306,47 +271,30 @@ function isAllowedPluginHostTypesShim(relativeFilePath: string): boolean {
   );
 }
 
-function collectPluginHostTypesShimViolations(): Violation[] {
+function collectPluginHostTypesShimViolations(files: readonly string[], pluginConfigs: readonly string[]): Violation[] {
   const violations: Violation[] = [];
 
-  for (const pluginRoot of officialPluginRootDirs()) {
-    const hostTypesRoot = path.join(pluginRoot, 'host-types');
-    if (!fs.existsSync(hostTypesRoot)) {
-      continue;
-    }
-
-    const files: string[] = [];
-    walk(hostTypesRoot, files);
+  for (const config of pluginConfigs) {
+    const pluginRoot = path.posix.dirname(config);
     for (const file of files) {
-      const relativeFilePath = rel(file);
-      if (isAllowedPluginHostTypesShim(relativeFilePath)) {
+      if (file === `${pluginRoot}/src/backend/hostImports.d.ts` || file === `${pluginRoot}/host-types/rendererHostImports.d.ts`) {
+        violations.push(createSourceViolation(
+          'PLUGIN-GUARD-17-no-plugin-host-types-mirror',
+          file,
+          1,
+          'hostImports/rendererHostImports mirrors are removed; use packages/plugin-host-contract.',
+        ));
         continue;
       }
+      if (!file.startsWith(`${pluginRoot}/host-types/`) || isAllowedPluginHostTypesShim(file) || !isScannableProductionSource(file)) continue;
 
       violations.push(createSourceViolation(
         'PLUGIN-GUARD-17-no-plugin-host-types-mirror',
-        relativeFilePath,
+        file,
         1,
         'host-types may only contain environment shims; SDK mirrors must live in packages/plugin-host-contract.',
       ));
     }
-  }
-
-  const resurrectedMirrorFiles = [
-    ...officialPluginRootDirs().map((pluginRoot) => path.join(pluginRoot, 'src/backend/hostImports.d.ts')),
-    ...officialPluginRootDirs().map((pluginRoot) => path.join(pluginRoot, 'host-types/rendererHostImports.d.ts')),
-  ];
-  for (const file of resurrectedMirrorFiles) {
-    if (!fs.existsSync(file)) {
-      continue;
-    }
-
-    violations.push(createSourceViolation(
-      'PLUGIN-GUARD-17-no-plugin-host-types-mirror',
-      rel(file),
-      1,
-      'hostImports/rendererHostImports mirrors are removed; use packages/plugin-host-contract.',
-    ));
   }
 
   return violations;
@@ -410,13 +358,11 @@ function isAllowedPluginTsconfigPathTarget(target: string): boolean {
   );
 }
 
-function collectPluginTsconfigContractViolations(): Violation[] {
+function collectPluginTsconfigContractViolations(pluginConfigs: readonly string[]): Violation[] {
   const violations: Violation[] = [];
 
-  for (const pluginRoot of officialPluginRootDirs()) {
-    const tsconfigPath = path.join(pluginRoot, 'tsconfig.json');
-    const relativeTsconfigPath = rel(tsconfigPath);
-    const paths = readTsconfigPaths(tsconfigPath);
+  for (const relativeTsconfigPath of pluginConfigs) {
+    const paths = readTsconfigPaths(path.join(repoRoot, relativeTsconfigPath));
 
     const backendPath = paths['@plugin/backend/*'];
     if (!pointsOnlyTo(backendPath, 'packages/plugin-host-contract/backend/*.ts')) {
@@ -480,10 +426,11 @@ function collectPluginTsconfigContractViolations(): Violation[] {
   return violations;
 }
 
-export function collectPluginContractGuardViolations(): Violation[] {
+export function collectPluginContractGuardViolations(files = listWorkingTreePaths()): Violation[] {
+  const pluginConfigs = files.filter(file => /^packages\/plugins\/[^/]+\/tsconfig\.json$/.test(file));
   return [
-    ...collectPluginHostTypesShimViolations(),
-    ...collectPluginTsconfigContractViolations(),
+    ...collectPluginHostTypesShimViolations(files, pluginConfigs),
+    ...collectPluginTsconfigContractViolations(pluginConfigs),
   ];
 }
 
@@ -997,11 +944,13 @@ function parseCliOptions(args: string[]): CliOptions {
 
 export function main(args: string[] = process.argv.slice(2)): void {
   const options = parseCliOptions(args);
+  // 未暂存的新源码也需要过门禁，本机忽略的实验副本不属于扫描输入。
+  const files = listWorkingTreePaths();
   const violations = [
-    ...collectViolations({
+    ...collectViolations(files, {
       includeRuntimePluginPackageRules: options.includeRuntimePluginPackageRules,
     }),
-    ...collectPluginContractGuardViolations(),
+    ...collectPluginContractGuardViolations(files),
   ];
 
   if (options.emitBaseline) {
@@ -1018,7 +967,7 @@ export function main(args: string[] = process.argv.slice(2)): void {
   let hasError = false;
 
   for (const dir of FORBIDDEN_AGENT_DIRS) {
-    if (fs.existsSync(path.join(repoRoot, dir))) {
+    if (files.some(file => file === dir || file.startsWith(`${dir}/`))) {
       hasError = true;
       console.error(`[AGENT-GUARD-00-legacy-dir] forbidden directory exists: ${dir}`);
     }
