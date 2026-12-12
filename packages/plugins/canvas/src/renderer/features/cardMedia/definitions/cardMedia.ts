@@ -7,7 +7,7 @@ import type {
   DocumentReferencePresentation,
   WorkspaceMutationEvent,
 } from '@app/schemas';
-import type { CanvasCard, CanvasCardId } from '@plugin/canvas/shared';
+import type { CanvasCard, CanvasCardId, CanvasTextDocument } from '@plugin/canvas/shared';
 /** 成功资源在短任务窗口合批，给120Hz场景留一帧内的通知预算；不在绘制RAF中编排。 */
 export const CANVAS_CONTENT_NOTIFICATION_INTERVAL_MS = 8;
 export const CANVAS_DOCUMENT_PREVIEW_CONCURRENCY = 4;
@@ -81,6 +81,8 @@ export interface CanvasCardContentIdentity {
 export interface CanvasCardContent {
   /** scale 是出图像素与卡片 CSS 像素之比；文档卡正文里的图片按它取档。 */
   create(card: CanvasCard, signal: AbortSignal, scale: number): Promise<HTMLElement>;
+  /** 卡面和锁定阅读器共用同一份资产读取权限与显示缓存。 */
+  prepareText(content: CanvasTextDocument, signal: AbortSignal): Promise<DocumentFragment>;
   stageImage(asset: DocumentImageAsset): Promise<void>;
   releaseStagedImages(assetIds: readonly string[]): void;
   resolveImageSource(source: string): Promise<string>;

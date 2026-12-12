@@ -287,6 +287,7 @@ export class EditFileTool extends BaseTool {
           inode: node.inode,
           documentId: node.id,
           node: toFileToolEntry(node),
+          ...(write.changed !== undefined ? { changed: write.changed } : {}),
           ...(write.textMetrics ? { text_metrics: write.textMetrics } : {}),
           replaced: replacement.count,
           changes,

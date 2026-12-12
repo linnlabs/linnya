@@ -2,7 +2,7 @@ import { createWorkspaceWriteTransaction } from '../../../../../../infra/sqlite/
 import type Database from 'better-sqlite3';
 import { v4 as uuidv4 } from 'uuid';
 
-import { DocumentVersionListSchema } from '@app/schemas';
+import { DocumentVersionListSchema, type DocumentVersionSummary } from '@app/schemas';
 import { planDocumentVersionRetention } from 'src/domains/document-history';
 import type {
   MarkdownDocumentVersion,
@@ -10,6 +10,29 @@ import type {
 } from '../../definitions/documentVersion';
 import { MarkdownDocumentVersionReader } from './markdownDocumentVersionReader';
 import { createMarkdownReadDatabase } from '../../../../infrastructure/sqlite/markdownReadDatabaseAdapter';
+
+interface VersionMetadata {
+  readonly versionId: string;
+  readonly order: number;
+  readonly createdAt: number;
+  readonly sourceId: string | null;
+  readonly sourceCreatedAt: number | null;
+}
+
+/** 列表、对比和恢复共用实际保留的身份，仅读取元数据。 */
+export function listMarkdownVersions(db: Database.Database, documentId: string): DocumentVersionSummary[] {
+  const rows = db.prepare<[string], VersionMetadata>(`
+    SELECT v.id AS versionId, v.version_number AS "order", v.created_at AS createdAt,
+           r.source_id AS sourceId, r.source_created_at AS sourceCreatedAt
+    FROM document_versions v LEFT JOIN markdown_version_restores r ON r.version_id = v.id
+    WHERE v.node_id = ? ORDER BY v.version_number DESC
+  `).all(documentId);
+  return DocumentVersionListSchema.parse(rows.map(({ sourceId, sourceCreatedAt, ...row }, index) => ({
+    ...row,
+    isCurrent: index === 0,
+    ...(sourceId === null ? {} : { restoredFrom: { versionId: sourceId, createdAt: sourceCreatedAt } }),
+  })));
+}
 
 /** `document_versions` 的唯一 SQLite 访问边界。 */
 export class MarkdownDocumentVersionRepository extends MarkdownDocumentVersionReader {
@@ -52,6 +75,12 @@ export class MarkdownDocumentVersionRepository extends MarkdownDocumentVersionRe
     return this.listVersionsStmt;
   }
 
+  recordRestoration(versionId: string, source: MarkdownDocumentVersion): void {
+    this.db.prepare(`
+      INSERT INTO markdown_version_restores(version_id, source_id, source_created_at) VALUES (?, ?, ?)
+    `).run(versionId, source.id, source.created_at);
+  }
+
   private getDeleteVersionStmt(): Database.Statement<[string, string]> {
     this.deleteVersionStmt ??= this.db.prepare<[string, string]>(
       'DELETE FROM document_versions WHERE node_id = ? AND id = ?'
@@ -75,6 +104,7 @@ export class MarkdownDocumentVersionRepository extends MarkdownDocumentVersionRe
       input.authorId
     );
 
+    // 常规保存只需要编号和时间，沿用预编译查询，避免每次自动保存都关联恢复来源。
     const rows = this.getListVersionsStmt().all(input.nodeId);
     const versions = DocumentVersionListSchema.parse(rows.map((row, index) => ({
       ...row, isCurrent: index === 0,

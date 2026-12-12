@@ -21,7 +21,8 @@ function formatExternalCoreCliHelp(allowed: readonly string[]): string {
     'Linnya external core_cli (model-less subset)',
     `Allowed subcommands: ${allowed.join(', ')}`,
     'Usage: linnya tools call core_cli --project ID --args-json \'{"argv":["<subcommand>",...]}\'',
-    'Run ["history","--help"] or ["diff","--help"] for subcommand options.',
+    'Run ["<subcommand>","--help"] for options.',
+    ...(allowed.includes('restore') ? ['Restore requires --to <order>, --yes and internal write access.'] : []),
   ].join('\n');
 }
 

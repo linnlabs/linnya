@@ -104,6 +104,7 @@ export type PptWriteOutput =
     }
   | {
       type: 'update';
+      changed: boolean;
       buildStatus: 'ready' | 'draft';
       presentationId: string;
       title: string;

@@ -105,12 +105,16 @@ describe('Workspace document Editor provider integration', () => {
       const documentId = workspaceService.createDocument(projectId, '编辑.md', null, 'document');
       new MarkdownDocumentService(db).createDocument(documentId, markdownDocument('before'));
       const registry = createBackendRendererRequestRegistry();
-      const resolveProvider = createWorkspaceDocumentEditorProviderResolver({ db, mutationPublisher: createRecordingPublisher([]) });
+      const events: WorkspaceMutationEvent[] = [];
+      const resolveProvider = createWorkspaceDocumentEditorProviderResolver({ db, mutationPublisher: createRecordingPublisher(events) });
       registry.handle('workspace:save-document', () => writeWorkspaceEditorDocument({
         documentId, workspaceService, resolveProvider, content: markdownDocument('after'),
       }));
-      await registry.invoke('workspace:save-document', []);
-      await registry.invoke('workspace:save-document', []);
+      await expect(registry.invoke('workspace:save-document', [])).resolves.toMatchObject({ versionNumber: 2, changed: true });
+      const saved = new MarkdownDocumentService(db).getLatestVersion(documentId);
+      await expect(registry.invoke('workspace:save-document', [])).resolves.toMatchObject({ versionNumber: 2, changed: false });
+      expect(new MarkdownDocumentService(db).getLatestVersion(documentId)).toEqual(saved);
+      expect(events).toHaveLength(1);
       expect(createSqliteActionLedger(db).listDocumentChanges({ projectId, limit: 5 }).changes)
         .toEqual([expect.objectContaining({ documentId, actorKind: 'user', actions: ['update'], entryCount: 1 })]);
     } finally {

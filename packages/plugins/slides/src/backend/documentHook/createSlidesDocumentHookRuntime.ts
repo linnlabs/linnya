@@ -135,6 +135,7 @@ export const createSlidesDocumentHookRuntime: SlidesDocumentHookRuntimeFactory =
         }
       );
       return {
+        ...(result.type === 'update' ? { changed: result.changed } : {}),
         presentationId: result.presentationId,
         versionId: result.versionId,
         versionNumber: result.versionNumber,

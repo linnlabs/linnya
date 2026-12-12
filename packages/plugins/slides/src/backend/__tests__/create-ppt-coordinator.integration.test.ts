@@ -250,6 +250,31 @@ describe('createPptCoordinator — image source resolver integration', () => {
     expect(localAdoptionCount).toBe(1); // 历史预览和恢复不下载、不重新接管已经删除的原图。
   });
 
+  it('重复写入成功源码不占版本，真正改动仍可恢复', async () => {
+    db.prepare('INSERT INTO projects(id,name,created_at,updated_at) VALUES (?,?,?,?)').run('p', 'History', 1, 1);
+    const coordinator = createPptCoordinator(db, { buildExecution: createInProcessPresentationBuildExecution() });
+    const service = coordinator.getCodegenPresentationService();
+    const history = coordinator.history;
+    if (!history) throw new Error('Missing history');
+    const context = { projectId: 'p', conversationId: 'writer' };
+    const source = 'const slide = createSlide();\ncompose({ title: "First", slides: [slide] });';
+    const first = await service.write({ source }, context);
+    const presentation_id = first.presentationId;
+    const before = history.list(presentation_id);
+    const repeated = await service.write({ presentation_id, source }, context);
+    expect(history.list(presentation_id)).toEqual(before);
+    expect(repeated).toMatchObject({ buildStatus: 'ready', changed: false, versionId: first.versionId, versionNumber: 1 });
+    await expect(service.write({ presentation_id, source, expected_source_key: 'compiled:stale' }, context))
+      .rejects.toMatchObject({ errorCode: 9 });
+    // 页面相同而标题变化，仍是一次真实的文档修改。
+    const second = await service.write({ presentation_id, source: source.replace('First', 'Second') }, context);
+    expect(second.versionNumber).toBe(2);
+    const restored = await history.restore({ documentId: presentation_id, versionId: first.versionId, expectedCurrentVersionId: second.versionId });
+    expect(restored).toMatchObject({ order: 3, restoredFrom: { versionId: first.versionId } });
+    await service.write({ presentation_id, source: source.replace('\n', '\r\n') }, context);
+    expect(history.list(presentation_id)[0]).toEqual(restored);
+  });
+
   it('历史重放使用当时注入的主题，而不是该次输出或当前主题', async () => {
     db.prepare('INSERT INTO projects(id,name,created_at,updated_at) VALUES (?,?,?,?)').run('theme-p', 'Theme', 1, 1);
     coordinator = createPptCoordinator(db, { buildExecution: createInProcessPresentationBuildExecution() });

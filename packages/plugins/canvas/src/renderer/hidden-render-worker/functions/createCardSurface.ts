@@ -1,8 +1,8 @@
-import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core/readonly';
-import { documentPreviewImageSourceKey, JsonValueSchema } from '@app/schemas';
+import { documentPreviewImageSourceKey } from '@app/schemas';
 import type { CanvasCard, CanvasTextDocument } from '../../../shared';
 import type { CanvasWorkerRequest, CanvasRenderRequest } from '../../../shared/rendering';
 import {
+  createInertCanvasText,
   hydrateCanvasManagedImages,
   hydrateCanvasDocumentTags,
   installCanvasCardInk,
@@ -32,9 +32,7 @@ export function appendCardText(
   content: CanvasTextDocument,
   request: CanvasWorkerRequest
 ): void {
-  // 普通文档里的 img 即使未挂载也会加载占位地址。先在模板的惰性文档中核对并替换全部图片，缺图时整段正文都不接入窗口。
-  const inertDocument = element.ownerDocument.createElement('template').content.ownerDocument;
-  const fragment = createMarkdownDocumentFragment(JsonValueSchema.parse(content), inertDocument);
+  const fragment = createInertCanvasText(content, element.ownerDocument);
   hydrateCanvasManagedImages(fragment, request.assets);
   element.append(fragment);
   hydrateCanvasDocumentTags(element, request.documents);

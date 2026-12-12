@@ -31,10 +31,12 @@
       @close="dismissedDetail = detailCard.id"
     />
     <CanvasLockedCardReader
-      v-if="lockedReaderCard"
+      v-if="lockedReaderCard && parts"
       :key="lockedReaderCard.id"
       :card="lockedReaderCard"
+      :prepare-text="parts.content.prepareText"
       :camera="camera"
+      @error="report"
       @visible="(id, shown) => surface?.setDetailVisible(id, shown)"
       @close="closeLockedReader"
     />

@@ -40,6 +40,8 @@ export interface WorkspaceDocumentFileWriteRequest {
 }
 
 export interface WorkspaceDocumentFileWriteResult {
+  /** 由正文 owner 确认，未报告时不能从版本号或待审数量推断。 */
+  readonly changed?: boolean;
   readonly observation: string;
   /** 仅 provider 能证明已保存的完整 current 文本时提供；插件不按请求正文猜测。 */
   readonly textMetrics?: TextCharacterMetrics;

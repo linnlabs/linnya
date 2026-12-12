@@ -10,6 +10,16 @@ export const HISTORY_USAGE = `Usage:
 export const DIFF_USAGE = `Usage:
   linnya diff <workspace:/path> [--from <order|versionId|current>] [--to <order|versionId|current>] [--mode normalized|raw | --raw] [--line-endings normalize|preserve] [--context <0..20>] [--out] [--json]`;
 
+export const RESTORE_USAGE = `Usage:
+  linnya restore <workspace:/path> --to <order> --yes [--json]
+  Check history first. Restore a retained earlier version as a new current version.
+  Confirm only at the user's request. This replaces current content and clears failed drafts.
+  Resolve pending text edits in the app first. Versions outside the latest five may be pruned.`;
+
+export type RestoreCliCommand =
+  | { readonly kind: 'help' }
+  | { readonly kind: 'run'; readonly documentPath: string; readonly order: number };
+
 export type HistoryCliCommand =
   | { readonly kind: 'help' }
   | { readonly kind: 'run'; readonly documentPath: string; readonly limit: number };
@@ -195,4 +205,31 @@ export function parseDiffCommand(argv: readonly string[]): DiffCliCommand {
     contextLines,
     out,
   };
+}
+
+export function parseRestoreCommand(argv: readonly string[]): RestoreCliCommand {
+  if (argv.includes('--help') || argv.includes('-h')) return { kind: 'help' };
+  let documentPath: string | undefined;
+  let order: number | undefined;
+  let confirmed = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (token === '--to' || token === '--to-version') {
+      if (order !== undefined) throw new Error('Provide exactly one --to version');
+      const target = parseVersionTargetToken(requireValue(argv, index, token), token);
+      if (target.kind !== 'order') throw new Error('--to requires a positive version order from history');
+      order = target.order;
+      index += 1;
+    } else if (token === '--yes') {
+      confirmed = true;
+    } else if (token !== '--json') {
+      if (token.startsWith('-')) throw new Error(`Unknown option: ${token}`);
+      if (documentPath) throw new Error(`Unexpected extra argument: ${token}`);
+      documentPath = normalizeDocumentPath(token);
+    }
+  }
+  if (!documentPath) throw new Error('Missing <workspace:/path>');
+  if (order === undefined) throw new Error('Missing --to <order>');
+  if (!confirmed) throw new Error('Restoring replaces the current document. Explicit confirmation with --yes is required.');
+  return { kind: 'run', documentPath, order };
 }

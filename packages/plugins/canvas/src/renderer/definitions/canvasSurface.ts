@@ -35,7 +35,7 @@ export interface CanvasSurfacePorts {
   markDirty(dirty: boolean): void;
   subscribeRestored(listener: (message: CanvasRestoredMessage) => void): () => void;
   /** scale 是出图像素与卡片 CSS 像素之比，文档卡据此取够清晰的图片。 */
-  createContent?(card: CanvasCard, signal: AbortSignal, scale: number): Promise<HTMLElement>;
+  createContent(card: CanvasCard, signal: AbortSignal, scale: number): Promise<HTMLElement>;
   readContentIdentity?(card: CanvasCard): CanvasCardContentIdentity;
   /** 见 CanvasCardContent.referencesVisible。 */
   readReferencesVisible?(card: CanvasCard): boolean | null;

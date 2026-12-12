@@ -1,14 +1,11 @@
+import { CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS } from '@app/schemas/linnya-commands';
 import type { ConversationExternalSender } from '@app/schemas';
 import type { CommandRunPermissionSnapshotV1 } from '@app/schemas/commands';
 import type { ActionActor } from 'src/domains/action-ledger';
 
 import type { PluginCliBridgeFailureCode } from '../../plugin-cli-shell-bridge';
 
-/**
- * 外部无模型 core_cli 首期允许放行的 Core CLI 子命令白名单。
- * 其余内建 Shell 命令须待各自权限与暴露面评审后再逐项加入。
- */
-export const CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS = Object.freeze(['history', 'diff'] as const);
+export { CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS };
 
 export type CoreCliExternalAllowedSubcommand = (typeof CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS)[number];
 

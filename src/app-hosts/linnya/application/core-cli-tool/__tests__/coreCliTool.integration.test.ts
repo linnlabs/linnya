@@ -219,7 +219,7 @@ describe('core_cli 工具：外部命令行调用安全无模型 Core CLI 子集
     expect(executeSpy).not.toHaveBeenCalled();
 
     const helpData = parseData(await harness.run({ argv: ['--help'] }));
-    expect(helpData.stdout).toContain('Allowed subcommands: history, diff');
+    expect(helpData.stdout).toContain('Allowed subcommands: history, diff, restore');
   });
 
   it('core_cli 绝不进入 Linnya Agent 默认工具清单', () => {

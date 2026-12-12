@@ -3,6 +3,8 @@
 成功版本保存 deck.js 的 checkpoint/patch，当前文稿单独保存最新物化结果。失败 draft 不是成功历史。
 本 feature 拥有源码编码、重放、稀疏链计划与恢复编排；仓储拥有 SQL，Core 拥有时间保留规则。
 
+普通源码写入在校验读取基线后，按入库的换行规则逐字比较当前成功源码，保留编辑身份标记。相同则成功返回当前版本与 `changed=false`，不编译、不更新时间、不记账或启动维护。失败草稿是当前可编辑内容，仍走构建以便重试或修复。显式历史恢复和人工撤销使用各自的提交路径，不能被普通写入去重吞掉。
+
 ## 链不变量
 
 - revisionId 是不可变身份，revision 是严格递增的序号；允许序号有空洞，不重新编号。
@@ -39,7 +41,7 @@ draft base 必保；存在失败草稿时仍可压缩源码，但暂停资产释
 其他文档、项目或会话仍引用的图片不会被此次释放删除。Brush 同样复用图片资产链，不另存历史位图。
 
 历史列表查询只读取元数据列，不读取再丢弃 checkpoint/patch。
-恢复只有统一 history 入口：请求带目标 versionId 和 expectedCurrentVersionId，编译前与提交时均校验 current。
+历史面板、`linnya restore` 和外部 `core_cli` 共用 history 的恢复入口。请求带目标 versionId 和 expectedCurrentVersionId，编译前与提交时均校验 current。
 恢复使用该历史版本主题、只读资产解析及正式编译链，随后新建 origin=restore 的成功版本、清除旧 draft，
 同步更新 VFS 文本快照并发布标准 workspace.document.updated；不把 current 指针倒回旧版本。
 恢复来源的版本 ID 与时间随新 revision 同事务保存，不设来源外键，避免阻止旧版本清理；来源被清理后仍能显示原时间。

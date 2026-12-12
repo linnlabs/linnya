@@ -1,5 +1,4 @@
-import { JsonValueSchema, type DocumentPreviewResult } from '@app/schemas';
-import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core/readonly';
+import type { DocumentPreviewResult } from '@app/schemas';
 import type {
   CanvasCardContent,
   CanvasCardMediaPort,
@@ -12,6 +11,7 @@ import { createCanvasImageSources } from './createCanvasImageSources';
 import { createCanvasDocumentPreviews } from './createCanvasDocumentPreviews';
 import { canvasReferencedDocuments } from '../functions/canvasReferencedDocuments';
 import {
+  createInertCanvasText,
   hydrateCanvasDocumentTags,
   hydrateCanvasManagedImages,
   createCanvasImageSurface,
@@ -147,6 +147,19 @@ export function createCanvasCardContent(
 ): CanvasCardContent {
   const metadata = createCanvasReferenceMetadata(port);
   const images = createCanvasImageSources(documentId, port);
+  const prepareText: CanvasCardContent['prepareText'] = async (content, signal) => {
+    const fragment = createInertCanvasText(content, document);
+    const assets: Record<string, string> = {};
+    await Promise.all(
+      Array.from(fragment.querySelectorAll('img'), async img => {
+        const assetId = img.getAttribute('data-asset-id');
+        if (assetId) assets[assetId] = await images.read(assetId);
+      })
+    );
+    signal.throwIfAborted();
+    hydrateCanvasManagedImages(fragment, assets);
+    return fragment;
+  };
   const previewImages = createPreviewImagePin(port);
   const notifications = createCanvasContentNotifications();
   const changed = notifications.changed;
@@ -159,6 +172,7 @@ export function createCanvasCardContent(
     previews.refresh();
   });
   return {
+    prepareText,
     stageImage: images.stage,
     releaseStagedImages: images.release,
     resolveImageSource: images.resolve,
@@ -167,17 +181,8 @@ export function createCanvasCardContent(
       const element = document.createElement('div');
       element.className = 'markdown-document-content canvas-card-content';
       if (card.type === 'text') {
-        element.append(
-          createMarkdownDocumentFragment(JsonValueSchema.parse(card.data.content), document)
-        );
-        const assets: Record<string, string> = {},
-          presentations: Record<string, { title: string; nodeType: string | null }> = {};
-        await Promise.all(
-          Array.from(element.querySelectorAll('img'), async img => {
-            const assetId = img.getAttribute('data-asset-id');
-            if (assetId) assets[assetId] = await images.read(assetId);
-          })
-        );
+        const fragment = await prepareText(card.data.content, signal);
+        const presentations: Record<string, { title: string; nodeType: string | null }> = {};
         await Promise.all(
           canvasReferencedDocuments(card).map(async id => {
             const reference = await metadata.read(id);
@@ -189,7 +194,7 @@ export function createCanvasCardContent(
           })
         );
         signal.throwIfAborted();
-        hydrateCanvasManagedImages(element, assets);
+        element.append(fragment);
         hydrateDocumentTags(element, presentations, port.typeIcon);
       }
       if (card.type === 'image') {

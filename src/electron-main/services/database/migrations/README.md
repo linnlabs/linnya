@@ -21,6 +21,8 @@ v75→v76 为行动账本加 `agent_id`，从仍在的运行记录回填，运�
 
 v76→v77 建立可读对话的全文索引（FTS5 trigram，外部内容指向可读消息视图，合同见 [06 Read model §8](../../../../../docs/conversation-platform/06-read-model.md#8-可读对话)），并从已有 UI 消息整体重建一次。同一版本新增 `conversation_storage_usage`（对话占用的测量缓存，随对话级联删除），表由 schema provider 建立，不需要迁移步骤。索引只是投影，丢失或损坏时可用 `rebuild` 恢复。
 
+[Markdown 整篇恢复](../../../../domains/markdown/README.md#整篇历史恢复)的 `markdown_version_restores` 由 schema provider 在启动时补建空表。已有版本无需回填，不提升数据库版本。
+
 语义层的标签与字段表（[语义层](../../../../domains/semantic-layer/README.md)）在 v77 内由 schema provider 建立，已有库启动时补建空表，不提升版本、没有迁移步骤。
 
 v77→v78 给 `semantic_tags` 加 `created_by_kind`、`created_conversation_id`、`created_agent_id`，标签管理里显示是谁在哪个对话里新建的；已有标签来源留空。还没有这张表的库跳过，随后由 provider 按当前 DDL 建表。同一版本新增 `semantic_schema_changes`（标签与字段改动的批次，供整批撤回），由 provider 建立。

@@ -453,8 +453,8 @@ Agent 使用同一工具时完全一致。CLI 会等待 run 和工具卡都完�
 
 Slides 的无模型交稿流程：`write_file` 写 `.slides` 源码（回执带编译诊断）→ `plugin_cli` 运行
 `inspect` 拿诊断、`render` 拿每页截图 → `edit_file` 修改后重复 → `plugin_cli` 运行 `export`
-得到可在 PowerPoint 里编辑的 `.pptx`。用户在编辑器里调过之后，`plugin_cli` 运行 `history` 找最近一次源码写入的版本，
-再用 `diff --from-version <n>` 对比到当前版，报告逐项列出编辑器改了哪页哪个对象、改前改后的值，完整 diff 在 `conversation_files` 里。每次写入都是演示稿历史里的一版；`export` 导出最近一次构建成功的版本，
+得到可在 PowerPoint 里编辑的 `.pptx`。用户在编辑器里调过之后，`core_cli` 运行 `history` 找最近一次源码写入的版本，
+再用 `diff --from <n>` 对比到当前版，报告逐项列出编辑器改了哪页哪个对象、改前改后的值。加 `--out` 后完整 diff 在 `conversation_files` 里。重复写回与当前正式版完全一致的源码返回 `data.changed: false`，不增加版本。`export` 导出最近一次构建成功的版本，
 源码还有未通过的草稿时拒绝并说明。Slides 子命令、报告与退出码见
 [`presentationCli/README.md`](../../packages/plugins/slides/src/backend/features/presentationCli/README.md)。
 
@@ -506,20 +506,32 @@ CLI 与 Host 都要升级并重启 Host；旧协议会明确拒绝，不做双�
 `tools call` 不要求 Linnya 配置任何模型：新安装不预置模型，`linnya models` 为空时照样能读写文档。
 这时 `send` 会以 `capability_unavailable`（退出码 7）拒绝，并提示改用 `tools call` 或请用户在设置里添加模型。
 
+### 查询、比较和恢复文档版本
+
+外部 Agent 用 `linnya tools call core_cli --project ID --args-json` 传入含 `argv` 的对象。路径也可用同一项目下的 Workspace inode。子命令和参数与对话 Shell 共用，`argv` 里省略开头的 `linnya`。返回值见 `tool.payload.data.stdout` 中的 JSON。
+
+- 先用 `history <文档路径> [--limit N]` 取仍保留的已提交版本。界面会精选恢复点，命令行按编号降序列出，默认最多 50 条。清理会留下编号空洞，使用实际的 `order`。
+- 用 `diff <文档路径> --from <编号> [--to <编号>]` 比较，省略终点表示当前版。加 `--raw` 核对原始投影，结果看 `stats.changed`。
+- 仅在用户明确要求时执行恢复。例如 `linnya tools call core_cli --project ID --args-json '{"argv":["restore","workspace:/deck.slides","--to","1","--yes"]}'`。`--yes` 确认替换当前内容，仍须通过会话的内部数据写权限检查。新版本立即生效，返回 `current.order`、`current.versionId` 与 `current.restoredFrom`。再查 `history` 可见 `revisionKind: restore` 与来源身份和时间。普通写回无法留下恢复来源。
+
+演示稿恢复会清掉失败草稿。Markdown 只能恢复已提交正文，有待审修改时先请用户在应用中处理。画布沿用应用内的分组撤回和带编辑会话的恢复流程。保留策略不变，最近五版之外的版本可能被间隔清理。
+
+查不到文档、已删除或跨项目返回 `document_not_found`，目标不存在或已清理返回 `version_not_found`。目标就是当前版、恢复期间当前版已换或 Markdown 仍有待审修改时返回 `version_conflict`。停止写入并核对历史，不猜编号。具体失败码见 [Core CLI](../../src/app-hosts/linnya/application/core-cli/README.md#文档历史比较与恢复)。
+
 ### 与对话 Shell 里的 `linnya` 是同一棵命令树
 
-Linnya Agent 在对话的 Shell 里也有 `linnya`：`history`、`diff`、`changes`、`conversations`、`schema`、`props`、`query`、`links`、`palette`、`image`、`schedules`
+Linnya Agent 在对话的 Shell 里也有 `linnya`：`history`、`diff`、`restore`、`changes`、`conversations`、`schema`、`props`、`query`、`links`、`palette`、`image`、`schedules`
 （见 [Agent Shell 内建 CLI](../../src/app-hosts/linnya/application/core-cli/README.md)）。两边命令集不同，但共用一份命令目录
-（`@app/schemas/linnya-commands`）：`linnya --help` 末尾的 “All linnya commands” 在两种环境一字不差，写明每条命令在哪里可用；其中 `history` 与 `diff` 同时支持经 `linnya tools call core_cli` 在外部无模型入口调用。
+（`@app/schemas/linnya-commands`）：`linnya --help` 末尾的 “All linnya commands” 在两种环境一字不差，写明每条命令在哪里可用；其中 `history`、`diff` 与 `restore` 同时支持经 `linnya tools call core_cli` 在外部无模型入口调用。
 
 在终端里调用仅限 Shell 的命令（例如 `linnya changes`）返回用法错误（退出码 2），`message` 说明它只在 Linnya 对话里可用，
-并提示用 `linnya send` 请 Linnya Agent 去做；无模型的跨类型版本查询与 Diff 请走 `linnya tools call core_cli --args-json '{"argv":["history|diff", ...]}'`。
+并提示用 `linnya send` 请 Linnya Agent 去做；无模型的版本查询、对比与恢复请走 [core_cli](#查询比较和恢复文档版本)。
 
 ### 3.2 与 Slides CLI 的区别
 
 | 入口                                            | 适用调用方              | 当前职责                                                                            | 是否依赖正在运行的 Linnya                                            |
 | ----------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `linnya ...`                                    | 外部 Agent、脚本、人    | 启动源码 Runtime、Conversation 控制、五个 Workspace 工具、`core_cli`（`history / diff`）与 `plugin_cli`；可读写 `.slides` 源码，并经 `plugin_cli` 运行 Slides `inspect / render / export / fonts` | 普通命令依赖 Desktop 或 CLI Runtime；`runtime start` 不依赖 Electron |
+| `linnya ...`                                    | 外部 Agent、脚本、人    | 启动源码 Runtime、Conversation 控制、五个 Workspace 工具、`core_cli`（`history / diff / restore`）与 `plugin_cli`；可读写 `.slides` 源码，并经 `plugin_cli` 运行 Slides `inspect / render / export / fonts` | 普通命令依赖 Desktop 或 CLI Runtime；`runtime start` 不依赖 Electron |
 | `linnya-slides ...`                             | Linnya Agent 的 `shell` | 通过当前 Shell 的临时 bridge 执行 Slides `inspect / render / export / fonts`        | 是，而且只能在受管 Shell execution 内使用                            |
 | `pnpm slides:cli -- ...` / 插件 `entry.command` | 外部 Agent、人、CI      | Standalone Slides 只读诊断、检查图与字体查询                                        | 否；自行提供数据库和输出目录                                         |
 

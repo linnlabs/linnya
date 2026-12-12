@@ -263,6 +263,7 @@ export class WriteFileTool extends BaseTool {
           created_folders: [],
           documentId: node.id,
           node: toFileToolEntry(node),
+          ...(write.changed !== undefined ? { changed: write.changed } : {}),
           ...(write.textMetrics ? { text_metrics: write.textMetrics } : {}),
         },
         appendDocumentDiagnosticsObservation(

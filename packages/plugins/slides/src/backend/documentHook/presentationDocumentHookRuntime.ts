@@ -26,6 +26,7 @@ export interface SlidesDocumentHookReadOutput {
 }
 
 export interface SlidesDocumentHookWriteOutput {
+  readonly changed?: boolean;
   readonly presentationId: string;
   readonly versionId: string;
   readonly versionNumber: number;

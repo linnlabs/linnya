@@ -1,6 +1,7 @@
 export {
   MarkdownDocumentService,
 } from './infrastructure/sqlite/markdownDocumentService';
+export { listMarkdownVersions } from './infrastructure/sqlite/markdownDocumentVersionRepository';
 export { MarkdownDocumentVersionReader } from './infrastructure/sqlite/markdownDocumentVersionReader';
 export type { MarkdownDocumentVersion as DocumentVersion } from './definitions/documentVersion';
 export {

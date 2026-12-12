@@ -13,12 +13,7 @@ import { createMarkdownReadDatabase } from '../../../infrastructure/sqlite/markd
 import { MarkdownPendingRevisionReader } from '../../pending-revisions';
 import { parseMarkdownDocJson, validateMarkdownDocJson } from '../../normalization';
 import { flattenMarkdownDocumentBlocks, serializeMarkdownBlocks } from '../../../shared/markdownBlockProjection';
-
-interface MarkdownVersionMetadataRow {
-  readonly id: string;
-  readonly version_number: number;
-  readonly created_at: number;
-}
+import { listMarkdownVersions } from '../../document-storage';
 
 interface MarkdownVersionContentRow {
   readonly version_number: number;
@@ -71,21 +66,11 @@ export function createMarkdownVersionDiffCapability(
   const readDb = createMarkdownReadDatabase(db);
   const pendingReader = new MarkdownPendingRevisionReader(readDb);
 
-  const readRetainedRows = (documentId: string): DocumentDiffVersionEntry[] => {
-    const rows = db.prepare<[string], MarkdownVersionMetadataRow>(`
-      SELECT id, version_number, created_at
-      FROM document_versions
-      WHERE node_id = ?
-      ORDER BY version_number DESC
-    `).all(documentId);
-
-    return rows.map((row, index) => ({
-      versionId: row.id,
-      order: row.version_number,
-      createdAt: Math.max(0, Math.trunc(row.created_at)),
-      isCurrent: index === 0,
+  const readRetainedRows = (documentId: string): DocumentDiffVersionEntry[] =>
+    listMarkdownVersions(db, documentId).map(version => ({
+      ...version,
+      ...(version.restoredFrom ? { revisionKind: 'restore' } : {}),
     }));
-  };
 
   const readInTransaction = <T>(fn: () => T): T => db.transaction(fn).deferred();
 

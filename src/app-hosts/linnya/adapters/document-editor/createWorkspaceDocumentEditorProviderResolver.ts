@@ -101,6 +101,7 @@ function createMarkdownEditorProvider(params: {
           });
         },
       });
+      if (!result.changed) return result;
       params.mutationPublisher.publish(createWorkspaceDocumentUpdatedEvent({
         node: {
           id: identity.documentId,

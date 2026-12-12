@@ -30,8 +30,8 @@ Core 拥有统一的历史选择、保留规则与文档类型分发；不读取
 
 ## 实施边界
 
-后端通过 document type hook 的可选 `history` 能力分发 `document-history:list/restore`。
-list 只返回选中的元数据；restore 携带 expectedCurrentVersionId，插件负责在编译前和提交事务中校验。
+后端通过内建 Markdown 能力与文档类型 hook 的可选 `history` 能力分发 `document-history:list/restore`。
+面板 list 只返回选中的元数据；restore 携带 expectedCurrentVersionId，插件负责在编译前和提交事务中校验。
 历史面板的恢复沿用 Host 绑定的用户身份。Slides 和 Canvas 在新版本提交事务内，把实际改前、改后的版本 ID 登记为一次文档更新。账本写入失败会回滚恢复；画布重试已提交的请求或恢复前后内容相同时不重复登记。
 停用、缺失和版本冲突使用标准错误码，不能转发到其他文档类型或覆盖新版本。
 
@@ -43,7 +43,9 @@ Core 面板管理列表、实际时间、恢复确认和冲突刷新，插件组
 恢复新建版本，恢复前的成功版本因此仍在最近五条内，可立即再次恢复；后续继续保存时也受保留规则约束。
 版本摘要可携带 `restoredFrom`（来源版本身份和当时的提交时间）；列表主时间仍为本次恢复时间，另行标注“恢复自……”。
 来源快照不参与排序、时间锚点或保留计算，也不要求来源永久保留；普通修改不继承标注。
-Slides 是首个完整接入者。Markdown 本轮只迁移保留规则，不额外开放历史 UI。
+面板与 Core CLI 通过 [Host 装配](../../app-hosts/linnya/adapters/document-history/createWorkspaceDocumentHistoryOperations.ts) 调用同一个 restore。面板带用户看到的版本身份；命令行按项目内路径定位，在完整的保留列表中精确选择 order，用同一快照的当前身份提交。不能恢复当前版，不能用列表下标或相邻版本代替已经清理的目标。命令行的执行者与写权限由命令桥绑定，不借用界面身份。
+
+Slides 复用源码恢复；[Markdown](../markdown/README.md#整篇历史恢复) 支持恢复已提交正文，有待审修订时拒绝，仍不开放整篇历史 UI。要求真实编辑会话的类型（如画布）由原恢复入口拒绝没有会话的调用。
 
 ## 每一版是谁改的、改了什么
 
