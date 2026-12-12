@@ -67,7 +67,14 @@ export class PresentationHistoryRepository {
     for (const asset of assets) insert.run(versionId, asset.assetId, asset.kind);
   }
 
-  /** 人工文本与位移编辑不会改变资产身份，直接继承 base 可避免为了发现引用而组装 PPTX。 */
+  listRevisionAssets(versionId: string): readonly PresentationRevisionAsset[] {
+    return this.db.prepare<[string], PresentationRevisionAsset>(`
+      SELECT asset_id AS assetId, asset_kind AS kind
+      FROM presentation_revision_assets WHERE revision_id = ?
+    `).all(versionId);
+  }
+
+  /** 人工文本与位移编辑、复制都沿用已保存版本的资产身份与主题。 */
   inheritContext(baseVersionId: string, versionId: string): void {
     const inserted = this.db.prepare(`
       INSERT INTO presentation_revision_contexts(revision_id, theme_json)

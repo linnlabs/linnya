@@ -6,6 +6,8 @@ import type {
 } from '@plugin/slides/shared/svgGraphic';
 import type { PluginConversationFilePathResolverPort } from '@linnya/plugin-host-contract/backend/workspaceRuntime';
 
+export const SLIDES_SVG_USAGE_HINT = 'slides:svg-graphic';
+
 export interface PresentationSvgGraphicBinding {
   readonly presentationId: string;
   readonly sourceIdentity: string;

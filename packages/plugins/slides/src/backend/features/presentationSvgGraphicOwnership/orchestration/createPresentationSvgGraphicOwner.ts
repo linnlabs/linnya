@@ -33,8 +33,7 @@ import type {
   SvgGraphicAssetReadContext,
   SvgGraphicOwnershipContext,
 } from '../definitions/presentationSvgGraphicBinding';
-
-const SLIDES_SVG_USAGE_HINT = 'slides:svg-graphic';
+import { SLIDES_SVG_USAGE_HINT } from '../definitions/presentationSvgGraphicBinding';
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 
 export interface PresentationSvgGraphicOwnerDependencies {

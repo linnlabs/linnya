@@ -7,6 +7,7 @@ import type { SlidesDocumentHookRuntime } from './presentationDocumentHookRuntim
 
 function makeRuntime(): SlidesDocumentHookRuntime {
   return {
+    duplicatePresentation: vi.fn(() => ({ documentId: 'slides-copy' })),
     createEmptyPresentation: vi.fn(async () => ({
       nodeId: 'slides-empty',
       versionId: 'version-empty',
@@ -39,14 +40,6 @@ function makeRuntime(): SlidesDocumentHookRuntime {
     })),
     renameCreatedNodeToRequestedFileName: vi.fn(),
   };
-}
-
-function makeRuntimeWithReadOutput(
-  readSourceOutput: Awaited<ReturnType<SlidesDocumentHookRuntime['readSource']>>
-): SlidesDocumentHookRuntime {
-  const runtime = makeRuntime();
-  vi.mocked(runtime.readSource).mockResolvedValue(readSourceOutput);
-  return runtime;
 }
 
 describe('createPresentationDocumentTypeBackendHook.createDocument', () => {
@@ -276,7 +269,7 @@ describe('createPresentationDocumentTypeBackendHook.readProjectCharCount', () =>
 });
 
 describe('createPresentationDocumentTypeBackendHook.duplicateDocument', () => {
-  it('duplicates the latest source through the source creation path', async () => {
+  it('copies the saved presentation even when called with an Agent context', async () => {
     const runtime = makeRuntime();
     const hook = createPresentationDocumentTypeBackendHook(() => runtime);
 
@@ -288,46 +281,14 @@ describe('createPresentationDocumentTypeBackendHook.duplicateDocument', () => {
       name: '复制演示.slides',
     });
 
-    expect(result).toEqual({ documentId: 'slides-from-source' });
-    expect(runtime.readSource).toHaveBeenCalledWith({
-      presentationId: 'slides-source',
-      conversationId: 'conversation-1',
-    });
-    expect(runtime.writeSource).toHaveBeenCalledWith(
-      { source: 'const slide = createSlide();' },
-      {
-        conversationId: 'conversation-1',
-        projectId: 'project-1',
-        parentId: 'folder-1',
-        requestedTitle: '复制演示.slides',
-      }
-    );
-    expect(runtime.renameCreatedNodeToRequestedFileName).toHaveBeenCalledWith({
-      nodeId: 'slides-from-source',
-      fileName: '复制演示.slides',
-    });
-  });
-
-  it('returns null when source code is unavailable', async () => {
-    const runtime = makeRuntimeWithReadOutput({
-      type: 'deck_unchanged',
-      file: {
-        presentationId: 'slides-source',
-        title: 'Source Deck',
-      },
-    });
-    const hook = createPresentationDocumentTypeBackendHook(() => runtime);
-
-    const result = await hook.duplicateDocument?.({
-      context: { conversationId: 'conversation-1' },
+    expect(result).toEqual({ documentId: 'slides-copy' });
+    expect(runtime.duplicatePresentation).toHaveBeenCalledWith({
       sourceDocumentId: 'slides-source',
       projectId: 'project-1',
-      parentId: null,
+      parentId: 'folder-1',
       name: '复制演示.slides',
     });
-
-    expect(result).toBeNull();
+    expect(runtime.readSource).not.toHaveBeenCalled();
     expect(runtime.writeSource).not.toHaveBeenCalled();
-    expect(runtime.renameCreatedNodeToRequestedFileName).not.toHaveBeenCalled();
   });
 });

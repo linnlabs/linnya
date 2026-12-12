@@ -3,7 +3,6 @@ import { sliceTextWindow } from '@app/schemas/document-view';
 import type {
   DocumentTypeBackendCreateResult,
   DocumentTypeDiagnostic,
-  DocumentTypeBackendDuplicateResult,
   DocumentTypeBackendHook,
   DocumentTypeBackendReadResult,
   DocumentTypeBackendToolReadData,
@@ -269,32 +268,8 @@ export function createPresentationDocumentTypeBackendHook(
         diagnostics: mapWriteDiagnostics(result),
       };
     },
-    async duplicateDocument(params): Promise<DocumentTypeBackendDuplicateResult | null> {
-      const runtime = createRuntime(params.context);
-      const conversationId = readRequiredConversationId(params.context);
-      const read = await runtime.readSource({
-        presentationId: params.sourceDocumentId,
-        conversationId,
-      });
-      if (read.type !== 'text' || typeof read.file.content !== 'string') {
-        return null;
-      }
-      const result = await runtime.writeSource(
-        {
-          source: read.file.content,
-        },
-        {
-          conversationId,
-          projectId: params.projectId,
-          ...(params.parentId ? { parentId: params.parentId } : {}),
-          requestedTitle: params.name,
-        }
-      );
-      runtime.renameCreatedNodeToRequestedFileName({
-        nodeId: result.presentationId,
-        fileName: params.name,
-      });
-      return { documentId: result.presentationId };
+    duplicateDocument({ context, sourceDocumentId, projectId, parentId, name }) {
+      return createRuntime(context).duplicatePresentation({ sourceDocumentId, projectId, parentId, name });
     },
     async readDocument(params): Promise<DocumentTypeBackendToolReadResult | null> {
       const runtime = createRuntime(params.context);

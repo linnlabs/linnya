@@ -1,4 +1,5 @@
 import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
+import type { DocumentTypeBackendDuplicateParams, DocumentTypeBackendDuplicateResult } from '@plugin/backend/documentTypeBackendHook';
 import type { SlidesDraftStatus } from '@plugin/slides/shared';
 import type {
   CodegenDiagnostic,
@@ -40,6 +41,9 @@ export interface SlidesDocumentHookCreateEmptyOutput {
 }
 
 export interface SlidesDocumentHookRuntime {
+  duplicatePresentation(
+    input: Pick<DocumentTypeBackendDuplicateParams, 'sourceDocumentId' | 'projectId' | 'parentId' | 'name'>,
+  ): DocumentTypeBackendDuplicateResult | null;
   createEmptyPresentation(input: {
     readonly projectId: string;
     readonly parentId?: string;

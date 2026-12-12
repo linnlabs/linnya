@@ -1,3 +1,5 @@
+export const SLIDES_IMAGE_USAGE_HINT = 'slides:image';
+
 export interface PresentationImageBinding {
   readonly presentationId: string;
   readonly sourceIdentity: string;

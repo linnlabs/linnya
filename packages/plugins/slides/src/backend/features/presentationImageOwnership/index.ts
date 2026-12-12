@@ -12,3 +12,4 @@ export {
   type ReadOnlyPresentationImageSourceResolverDependencies,
   type PresentationImageSourceResolverDependencies,
 } from './orchestration/createPresentationImageSourceResolver';
+export { SLIDES_IMAGE_USAGE_HINT } from './definitions/presentationImageBinding';

@@ -28,6 +28,7 @@ import type {
   PresentationImageBindingReaderPort,
   PresentationImageBindingRepositoryPort,
 } from '../definitions/presentationImageBinding';
+import { SLIDES_IMAGE_USAGE_HINT } from '../definitions/presentationImageBinding';
 import {
   createPresentationBuildFailure,
   PresentationBuildFailureError,
@@ -37,7 +38,6 @@ import {
 } from '../../presentationBuildFailure';
 
 const CONVERSATION_ROOT_ENV = 'LINNYA_CONVERSATION_ROOT';
-const SLIDES_IMAGE_USAGE_HINT = 'slides:image';
 
 export interface ConversationAwarePresentationImageSourceResolver extends ImageSourceResolverPort {
   bindConversationFilePathResolver(resolver: PluginConversationFilePathResolverPort): void;
