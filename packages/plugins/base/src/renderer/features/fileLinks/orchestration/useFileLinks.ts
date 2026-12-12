@@ -7,7 +7,7 @@ import {
 } from '@app/schemas';
 import { useTimer } from '@linnya/renderer-ui';
 import type { LocalFileLinksPort } from '@plugin/renderer/localFileLinks';
-import { computed, onScopeDispose, shallowReactive, shallowRef, watch } from 'vue';
+import { computed, onScopeDispose, reactive, shallowRef, watch } from 'vue';
 import type { BaseColumnTypeId } from '../../../../shared/definitions/columnTypes';
 import type { BaseRowWindowSource } from '../../../../shared/definitions/rowWindow';
 import { resolveGridText, type GridTranslateFn } from '../../grid/messages';
@@ -89,7 +89,10 @@ export function useFileLinks(options: UseFileLinksOptions) {
   const text = () => createFileLinkText(options.translate(), options.platform);
 
   // ---------- 状态：只查渲染到的格子 ----------
-  const entries = shallowReactive(new Map<HostFileLocator, FileLinkStatusEntry>());
+  // 用 reactive 而不是 shallowReactive：打包后插件只能拿到 Host 开放的 Vue 导出（pluginProtocol 白名单），
+  // 里面没有 shallowReactive。reactive 的 Map 同样按键追踪，格子只在自己的状态变了才重绘；
+  // 条目每次整体替换、从不就地修改，深层代理不带来额外行为。
+  const entries = reactive(new Map<HostFileLocator, FileLinkStatusEntry>());
   const epoch = shallowRef(0);
   const queued = new Map<HostFileLocator, 'cached' | 'refresh'>();
   const inFlight = new Set<HostFileLocator>();
