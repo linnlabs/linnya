@@ -351,6 +351,12 @@ Markdown Surface 在滚动 shell 外提供文档局部视口，并通过 Revisio
 AppLayout 的 `.content-area` 规则必须限定到 `> .main-container > .content-area`，不能命中
 AnswerMessage 等 domain 内部的同名局部 class。
 
+侧栏按钮收放时只有 `.content-area` 的 `margin-left` 一段位移过渡。`Sidebar` 与 Header 里的侧栏延伸不自带位移动画，
+它们的 `right` 用 CSS 锚点（`anchor-name: --app-layout-content`）贴在 `.content-area` 左缘上，在同一次排版里跟着正文走，
+所以两条边同一帧起步、逐帧重合，快速反向也一样；自己只做淡入淡出。显隐由 AppLayout 上的 `app-layout--sidebar-collapsed`
+驱动（`display` 用 `allow-discrete`，滑出播完才隐藏），不用 Vue `<transition>`。为什么不用 `<transition>`、`transform` 或 `left`
+过渡，见 `styles/layout-transitions.css` 的注释。改动这一块后运行 `pnpm -s probe accept sidebar-toggle`。
+
 `useSidebarAnimationEvents` 以真实 `transitionend` 结束正常动效事务；拖拽侧栏时 CSS 已进入
 `panel-resizing` 并取消 transition，因此在手势结束且最终宽度提交到 DOM 后主动结束事务。过渡没走完又点一次时，浏览器用新的
 margin 过渡接替旧的，并对旧的派发 `transitioncancel`；这时新过渡仍在跑，事务不结束，否则 Header 与右栏的二次过渡会被提前放开。批注位置的逐帧计算

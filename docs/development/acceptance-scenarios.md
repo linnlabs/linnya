@@ -41,6 +41,7 @@ pnpm exec cross-env LINNYA_CONVERSATION_E2E_SCENARIO=sidebar-resize pnpm run tes
 
 项目概览、通用菜单、表格拖动或探针本身的改动，先运行 `pnpm -s probe accept overview`。
 标题栏、侧栏宽度、更新入口或界面文案长度的改动，运行 `pnpm -s probe accept header`，按侧栏宽度、语言、更新状态、全屏和窗口宽度组合扫标题栏几何不变量；断言读元素矩形，截图只作证据。
+侧栏收放、正文随侧栏变宽变窄的改动，运行 `pnpm -s probe accept sidebar-toggle`，检查侧栏右缘、标题栏侧栏延伸与正文左缘逐帧重合（含途中反向）。
 冷启动、首动效或统一性能观测与预算相关改动，运行 `pnpm -s probe accept perf`，在隐藏隔离窗口采集冷启动各阶段耗时、首帧、LoAF 归因与首开/二开指标，并按 Host/插件既有预算定义输出结构化 JSON 与验收清单。
 这一命令已经自动生成具名业务断言、截图、菜单定格、逐步拖动采样、操作步骤和进程清理结果。
 其他业务仍按上表选择对应入口；不要把概览场景通过当成对话、文档编辑或数据迁移已验收。

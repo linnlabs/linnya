@@ -1,13 +1,11 @@
 <template>
   <header class="app-header">
-    <!-- 侧边栏扩展区域 - 当sidebar展开时显示 -->
-    <transition :name="sidebarTransitionName">
-      <div
-        v-show="uiStore.sidebarVisible"
-        class="sidebar-extension"
-        :style="{ width: `${uiStore.sidebarWidth}px` }"
-      />
-    </transition>
+    <!-- 侧边栏在 Header 里的延伸：位置与显隐和真实 Sidebar 走同一套规则（右缘贴正文左缘，见 layout-transitions.css）。
+         不要改成 width 收缩，否则关闭瞬间会留下一个很窄的背景条。 -->
+    <div
+      class="sidebar-extension"
+      :style="{ width: `${uiStore.sidebarWidth}px` }"
+    />
 
     <!-- 左侧区域：功能按钮 + 标题（左对齐） -->
     <HeaderLeftSection
@@ -73,9 +71,4 @@ onUnmounted(() => {
     cleanupListener();
   }
 });
-
-// 计算侧边栏过渡名称，与 AppLayout 保持一致。
-// 中文说明：Header 上的侧边栏背景必须和真实 Sidebar 同步滑出；
-// 如果这里使用 width 收缩，会在关闭瞬间留下一个很窄的背景条。
-const sidebarTransitionName = 'sidebar-fade';
 </script>
