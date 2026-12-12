@@ -400,6 +400,16 @@ describe('ModelRegistrationSettingsPage', () => {
     return form;
   }
 
+  async function selectOllamaModel(trigger: HTMLButtonElement, modelName: string): Promise<void> {
+    trigger.click();
+    await nextTick();
+    const option = Array.from(document.querySelectorAll<HTMLButtonElement>('.select-option'))
+      .find(candidate => candidate.textContent?.trim() === modelName);
+    if (!option) throw new Error('Discovered local model not found');
+    option.click();
+    await flushUi();
+  }
+
   it('首屏展示常用 Provider、其他供应商和自定义 API 入口', async () => {
     app = createApp(ModelRegistrationSettingsPage);
     app.use(createPinia());
@@ -787,13 +797,7 @@ describe('ModelRegistrationSettingsPage', () => {
       expect(mocks.listModels).toHaveBeenLastCalledWith(serviceUrl, expect.any(AbortSignal));
       expect(trigger.disabled).toBe(false);
     });
-    trigger.click();
-    await nextTick();
-    const option = Array.from(document.querySelectorAll<HTMLButtonElement>('.select-option'))
-      .find(candidate => candidate.textContent?.trim() === models[0]);
-    if (!option) throw new Error('Discovered local model not found');
-    option.click();
-    await flushUi();
+    await selectOllamaModel(trigger, models[0]);
 
     // 注册成功后，错误访问默认服务会失败，但表单应继续使用当前地址的已发现列表。
     mocks.listModels.mockRejectedValue(new Error('Default service is unavailable'));
@@ -835,6 +839,42 @@ describe('ModelRegistrationSettingsPage', () => {
     await nextTick();
     const choices = Array.from(document.querySelectorAll('.select-option'), candidate => candidate.textContent?.trim());
     expect(choices).toEqual(expect.arrayContaining(models));
+  });
+
+  it('Ollama 已保存但目录同步失败时，提示只重试同步', async () => {
+    const form = await openLocalOllama();
+    const trigger = form.querySelector<HTMLButtonElement>('.add-model-select-control .select-trigger');
+    const submit = form.querySelector<HTMLButtonElement>('.add-model-submit button');
+    if (!trigger || !submit) throw new Error('Local Ollama form controls not found');
+    await selectOllamaModel(trigger, 'qwen3:8b');
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      mocks.loadModels.mockRejectedValueOnce(new Error('Catalog unavailable'));
+      submit.click();
+      await vi.waitFor(() => {
+        expect(form.textContent).toContain('settings.addModel.ollama.savedSyncFailed');
+      });
+      expect(mocks.registerOllama).toHaveBeenCalledOnce();
+      expect(submit.disabled).toBe(true);
+      const retry = form.querySelector<HTMLButtonElement>('.add-model-sync-retry');
+      if (!retry) throw new Error('Catalog synchronization retry not found');
+      expect(retry.textContent?.trim()).toBe('settings.addModel.ollama.retrySync');
+
+      retry.click();
+      await vi.waitFor(() => {
+        expect(submit.textContent?.trim()).toBe('settings.addModel.submit.success');
+      });
+      expect(form.textContent).not.toContain('settings.addModel.ollama.savedSyncFailed');
+      expect(mocks.loadModels).toHaveBeenCalledTimes(2);
+      expect(mocks.loadModelPicker).toHaveBeenCalledTimes(2);
+      expect(mocks.registerOllama).toHaveBeenCalledOnce();
+      expect(mocks.listModels).toHaveBeenCalledOnce();
+      expect(logError).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+      logError.mockRestore();
+    }
   });
 
   it('缺嵌入模型的引导直达自定义 API 嵌入表单；返回后再进自定义仍从对话模型开始', async () => {

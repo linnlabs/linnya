@@ -84,13 +84,26 @@
         size="lg"
         block
         :disabled="
-          status.isSubmitting || !form.endpointModelId || Boolean(refreshError) || status.success
+          status.isSubmitting || isSynchronizing || !form.endpointModelId || Boolean(refreshError) || status.success
         "
         @click="submit"
       >
         {{ submitText }}
       </BaseButton>
       <SettingsFeedback kind="error" :message="status.error || ''" />
+      <SettingsFeedback
+        v-if="catalogSyncFailed"
+        :message="settingsMessage('settings.addModel.ollama.savedSyncFailed')"
+      />
+      <BaseButton
+        v-if="catalogSyncFailed"
+        class="add-model-sync-retry"
+        variant="plain"
+        :disabled="status.isSubmitting || isSynchronizing"
+        @click="synchronizeSavedModel"
+      >
+        {{ settingsMessage('settings.addModel.ollama.retrySync') }}
+      </BaseButton>
     </div>
   </div>
 </template>
@@ -121,6 +134,8 @@ const status = reactive<OllamaRegistrationFormStatus>({
   success: false,
   error: null,
 });
+const isSynchronizing = ref(false);
+const catalogSyncFailed = ref(false);
 const form = ref<OllamaModelRegistrationFormValues>(createInitialForm());
 const { availableModels, modelsLoading, refreshError, refreshModels, handleUrlBlur } =
   useOllamaModelDiscovery(form, settingsMessage);
@@ -172,6 +187,22 @@ function showSuccess(): void {
   }, 3000);
 }
 
+async function synchronizeSavedModel(): Promise<void> {
+  isSynchronizing.value = true;
+  try {
+    await props.refreshModelCatalog();
+    catalogSyncFailed.value = false;
+    showSuccess();
+  } catch (error: unknown) {
+    console.warn('[CustomModelRegistration] Ollama 模型已保存，目录同步失败', {
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    });
+    catalogSyncFailed.value = true;
+  } finally {
+    isSynchronizing.value = false;
+  }
+}
+
 async function submit(): Promise<void> {
   status.isSubmitting = true;
   status.success = false;
@@ -184,8 +215,6 @@ async function submit(): Promise<void> {
     }
     // 注册只更新 Linnya 的模型目录，保留当前服务地址及其已发现的列表。
     form.value = createInitialForm(form.value.serviceUrl);
-    await props.refreshModelCatalog();
-    showSuccess();
   } catch (error: unknown) {
     console.error('[CustomModelRegistration] Ollama 模型注册失败', {
       errorName: error instanceof Error ? error.name : 'UnknownError',
@@ -194,9 +223,13 @@ async function submit(): Promise<void> {
       error instanceof OllamaModelRegistrationError
         ? error.message
         : settingsMessage('settings.addModel.error.unknown');
+    return;
   } finally {
     status.isSubmitting = false;
   }
+
+  // Host 已保存，后续同步和重试只读取本地目录。
+  await synchronizeSavedModel();
 }
 
 watch(

@@ -347,6 +347,7 @@ Provider 状态。Cloud 的模型来自正式 Catalog，用户只填写 Key，�
 `GET /api/tags`。App Server 校验模型名列表，失败只返回状态与固定说明，调用端断开时取消上游请求。
 表单修改地址时立即清除旧列表和选中的模型，并取消当前发现，仅当前请求可更新结果。
 注册成功后清理模型输入并重读 Linnya 目录，保留当前服务地址和已发现的模型列表。
+本地目录同步失败时显示已保存状态，重试同步只重读目录。
 自定义 API 的 `/api/v1/custom-api-onboarding/discover` 使用独立的格式与容量探测合同。
 注册时 Renderer 提交 Provider Catalog 给出的
 `provider_connection_definition_id`、HTTP(S) 服务根地址、模型 ID、展示名和 token

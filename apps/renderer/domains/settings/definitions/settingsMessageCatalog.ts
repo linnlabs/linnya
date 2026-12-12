@@ -432,6 +432,8 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.addModel.ollama.model.placeholder': '请选择模型',
   'settings.addModel.ollama.model.selectTitle': '选择 Ollama 模型',
   'settings.addModel.ollama.refreshTitle': '刷新模型列表',
+  'settings.addModel.ollama.savedSyncFailed': '模型已保存，但本地模型目录同步失败。请点击下方的“重试同步”。',
+  'settings.addModel.ollama.retrySync': '重试同步',
   'settings.addModel.discover.button': '获取可用模型',
   'settings.addModel.discover.fetching': '获取中...',
   'settings.addModel.discover.empty': '未找到可用模型',
@@ -1042,6 +1044,9 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.addModel.ollama.model.placeholder': 'Choose a model',
       'settings.addModel.ollama.model.selectTitle': 'Choose Ollama model',
       'settings.addModel.ollama.refreshTitle': 'Refresh model list',
+      'settings.addModel.ollama.savedSyncFailed':
+        'The model was saved, but the local model catalog did not sync. Select Retry sync below.',
+      'settings.addModel.ollama.retrySync': 'Retry sync',
       'settings.addModel.discover.button': 'Fetch available models',
       'settings.addModel.discover.fetching': 'Fetching...',
       'settings.addModel.discover.empty': 'No available models found',
