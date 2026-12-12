@@ -8,37 +8,19 @@ import {
   createAiSdkInferenceCapability,
   createAiSdkLanguageModelRegistry,
   type AiSdkInferenceCapabilityInvocation,
-  type AiSdkInferenceCapabilityId,
   type AiSdkInferenceRoute,
-  type AiSdkInferenceSurface,
 } from '@linnlabs/linnkit-provider-ai-sdk';
+import {
+  collectProviderSurfaceEvents as collect,
+  providerSurfaceEventStream,
+  providerSurfaceRoute as route,
+  type ProviderSurfaceConformanceRoute,
+} from '../fixtures/providerSurfaceCodecFixture';
 
-interface ConformanceRoute extends AiSdkInferenceRoute {
-  readonly credential_profile: 'api_key' | 'bearer';
-}
+type ConformanceRoute = ProviderSurfaceConformanceRoute;
 
 function eventStream(lines: readonly Record<string, unknown>[]): Response {
-  return new Response(`${lines.map(line => `data: ${JSON.stringify(line)}\n\n`).join('')}data: [DONE]\n\n`, {
-    status: 200,
-    headers: { 'content-type': 'text/event-stream' },
-  });
-}
-
-function route(
-  capabilityId: AiSdkInferenceCapabilityId,
-  surface: AiSdkInferenceSurface,
-  authProfile: 'api_key' | 'bearer'
-): ConformanceRoute {
-  return {
-    model_id: `model-${surface}`,
-    request_profile: surface,
-    capability_id: capabilityId,
-    endpoint_id: `fixture-${surface}`,
-    endpoint_model_id: `provider-model-${surface}`,
-    surface,
-    base_url: 'https://fixture.invalid/v1',
-    credential_profile: authProfile,
-  };
+  return providerSurfaceEventStream(lines.map(line => JSON.stringify(line)), true);
 }
 
 function firstRequest(resolvedRoute: AiSdkInferenceRoute): CanonicalInferenceRequest {
@@ -50,12 +32,6 @@ function firstRequest(resolvedRoute: AiSdkInferenceRoute): CanonicalInferenceReq
     sampling: { temperature: 0, max_output_tokens: 64 },
     invocation: { trace_id: 'trace-round-trip', attempt_id: 'attempt-1' },
   };
-}
-
-async function collect(stream: AsyncIterable<CanonicalInferenceEvent>): Promise<CanonicalInferenceEvent[]> {
-  const events: CanonicalInferenceEvent[] = [];
-  for await (const event of stream) events.push(event);
-  return events;
 }
 
 function replayParts(events: readonly CanonicalInferenceEvent[]): CanonicalAssistantReplayPart[] {
