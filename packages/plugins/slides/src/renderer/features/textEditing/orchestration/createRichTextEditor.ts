@@ -5,6 +5,7 @@ import { keymap } from '@tiptap/pm/keymap';
 import { baseKeymap } from '@tiptap/pm/commands';
 import { history, undo, redo, closeHistory } from '@tiptap/pm/history';
 import { Slice } from '@tiptap/pm/model';
+import { nextTick } from 'vue';
 import type { SlidesEditableTextContent, SlidesTextStylePatch } from '@plugin/slides/shared/authoringEditing';
 import type { TextEditingTarget } from '../definitions/textEditingTypes';
 import type { InlineTextSelection } from '../definitions/richTextEditor';
@@ -79,13 +80,18 @@ export function createRichTextEditor(options: {
     },
     handleDOMEvents: {
       compositionstart() { options.compositionStart(); return false; },
-
     },
   });
-  // 注册在 PM 的事件处理器之后，使最终 DOM mutation 先被其正式 observer 接纳。
-  view.dom.addEventListener('compositionend', () => {
-    queueMicrotask(() => { if (!view.isDestroyed) { options.update(documentToTextContent(view.state.doc)); options.compositionEnd(); reportSelection(); } });
-  });
+  // PM 在自己的 compositionend 处理器里安排最后一次 DOM 观察结果的提交。
+  // 正文只由 dispatchTransaction 交给 Vue。等本轮更新后再结算失焦、读取选区；
+  // 取消组字时可能没有正文事务，仍须结束输入法会话。
+  view.dom.addEventListener('compositionend', finishComposition);
+  async function finishComposition(): Promise<void> {
+    await nextTick();
+    if (view.isDestroyed || view.composing) return;
+    options.compositionEnd();
+    reportSelection();
+  }
   function reportSelection(): void {
     const { from, to, empty } = view.state.selection;
     if (empty || view.composing || view.state.doc.textBetween(from, to, '', '\n') === '') { options.selection(null); return; }
@@ -105,6 +111,10 @@ export function createRichTextEditor(options: {
     applyStyle(patch: SlidesTextStylePatch) {
       if (!view.composing && !view.state.selection.empty) view.dispatch(closeHistory(patchSelectedTextStyle(view.state, patch)));
     },
-    destroy() { options.selection(null); view.destroy(); },
+    destroy() {
+      view.dom.removeEventListener('compositionend', finishComposition);
+      options.selection(null);
+      view.destroy();
+    },
   };
 }

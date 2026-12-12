@@ -54,7 +54,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { applyTextareaAutoResize } from '@linnya/renderer-ui';
 import {
   CloseIcon,
@@ -82,7 +82,6 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const targetLabel = computed(() =>
   props.targets.length === 1 ? '1 个元素' : `${props.targets.length} 个元素`,
 );
-const isVisible = computed(() => props.position !== null && props.targets.length > 0);
 
 const promptStyle = computed(() => {
   const position = props.position;
@@ -141,36 +140,19 @@ function handleDocumentPointerDown(event: PointerEvent): void {
 }
 
 watch(
-  () => props.targets.map((target) => target.elementId).join('\u0000'),
-  async (nextValue) => {
-    if (!nextValue || props.disabled) {
-      return;
-    }
-    await nextTick();
-    textareaRef.value?.focus();
+  [textareaRef, () => props.targets.map((target) => target.elementId).join('\u0000')],
+  ([textarea, targets]) => {
+    if (!textarea || !targets || props.disabled) return;
+    textarea.focus();
     resizeTextarea();
   },
-  { immediate: true },
+  { flush: 'post' },
 );
 
-watch(
-  isVisible,
-  async (visible) => {
-    if (!visible) {
-      document.removeEventListener('pointerdown', handleDocumentPointerDown, { capture: true });
-      return;
-    }
-    await nextTick();
-    textareaRef.value?.focus();
-    resizeTextarea();
-    setTimeout(() => {
-      document.addEventListener('pointerdown', handleDocumentPointerDown, { capture: true });
-    }, 0);
-  },
-  { immediate: true },
-);
-
-onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', handleDocumentPointerDown, { capture: true });
-});
+// 打开浮层的按压已经过 document 捕获阶段。只在表单挂载期间监听，关闭后不能再补挂。
+watch(formRef, (form, _previous, onCleanup) => {
+  if (!form) return;
+  document.addEventListener('pointerdown', handleDocumentPointerDown, true);
+  onCleanup(() => document.removeEventListener('pointerdown', handleDocumentPointerDown, true));
+}, { flush: 'post' });
 </script>

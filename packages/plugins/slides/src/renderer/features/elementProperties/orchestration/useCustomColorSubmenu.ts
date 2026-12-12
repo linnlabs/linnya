@@ -1,5 +1,5 @@
-import { useAnchoredPosition } from '@linnya/renderer-ui';
-import { computed, nextTick, onBeforeUnmount, ref, type Ref } from 'vue';
+import { useAnchoredPosition, useTimer } from '@linnya/renderer-ui';
+import { computed, nextTick, ref, type Ref } from 'vue';
 
 /** 表单子菜单需要保留正在输入/拖动的草稿；不能沿用选项菜单「离开即关」的焦点规则。 */
 export function useCustomColorSubmenu(options: {
@@ -12,7 +12,7 @@ export function useCustomColorSubmenu(options: {
 }) {
   const open = ref(false);
   let pinned = false;
-  let closeTimer: ReturnType<typeof setTimeout> | null = null;
+  const closeTimer = useTimer();
   // 横向取整个色板、纵向取“自定义颜色”这一行：子菜单贴着色板外沿 4px，顶边与这一行对齐，右侧放不下翻到左侧。
   const anchor = computed(() => {
     const surface = options.surface.value;
@@ -34,10 +34,7 @@ export function useCustomColorSubmenu(options: {
     // 与其他菜单一样以窗口为界：两侧都放不下时平移进窗口，可以盖住色板，取消／返回入口始终可见。
     placement: { side: 'right', align: 'start', gap: 4 },
   });
-  function keepOpen(): void {
-    if (closeTimer !== null) clearTimeout(closeTimer);
-    closeTimer = null;
-  }
+  const keepOpen = closeTimer.cancel;
   function close(returnFocus = false): void {
     keepOpen();
     pinned = false;
@@ -45,9 +42,7 @@ export function useCustomColorSubmenu(options: {
     if (returnFocus) options.trigger.value?.focus({ preventScroll: true });
   }
   function scheduleClose(): void {
-    keepOpen();
-    closeTimer = setTimeout(() => {
-      closeTimer = null;
+    closeTimer.start(() => {
       if (!pinned && !options.panel.value?.contains(document.activeElement)) close();
     }, 200);
   }
@@ -71,6 +66,5 @@ export function useCustomColorSubmenu(options: {
       event.preventDefault(); event.stopPropagation(); close(true);
     }
   }
-  onBeforeUnmount(keepOpen);
   return { open, style, show, close, keepOpen, scheduleClose, handleRowKeydown };
 }

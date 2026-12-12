@@ -769,66 +769,6 @@
       "count": 13
     }
   },
-  "packages/plugins/slides/src/renderer/features/deckNavigator/orchestration/scheduleThumbnailWork.ts": {
-    "no-restricted-globals": {
-      "count": 2
-    }
-  },
-  "packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckFilmstrip.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/slides/src/renderer/features/documentBuildFailure/ui/SlidesDraftFailureLog.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/slides/src/renderer/features/documentRuntime/orchestration/usePresentedFrame.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/slides/src/renderer/features/editingCommands/orchestration/useDelayedSaveStatus.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/slides/src/renderer/features/elementProperties/orchestration/useCustomColorSubmenu.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/slides/src/renderer/features/konvaPreview/orchestration/useKonvaRasterScale.ts": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "packages/plugins/slides/src/renderer/features/renderVisualResources/orchestration/useReadySlideVisualResources.ts": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "packages/plugins/slides/src/renderer/features/sourceSelection/ui/SourceSelectionPromptPopover.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/slides/src/renderer/features/stageZoom/orchestration/useSlideStageViewport.ts": {
-    "no-restricted-properties": {
-      "count": 2
-    }
-  },
-  "packages/plugins/slides/src/renderer/features/textEditing/orchestration/createRichTextEditor.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/slides/src/renderer/ports/registerSlidesRendererPorts.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
   "packages/renderer-ui/src/features/feedback/ui/Skeleton.vue": {
     "vue/multi-word-component-names": {
       "count": 1

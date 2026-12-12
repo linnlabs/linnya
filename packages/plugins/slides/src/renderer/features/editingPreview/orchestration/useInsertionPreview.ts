@@ -1,5 +1,5 @@
 import { computed, type Ref } from 'vue';
-import { useReadySlideVisualResources } from '../../renderVisualResources';
+import { useReadySlideVisualResources } from '../../renderVisualResources/stage';
 import type { EditingInsertionPreview } from '../definitions/editingInsertionPreview';
 import { createInsertionPreviewSlide, retainPendingInsertionFrame } from '../functions/projectInsertionPreview';
 

@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import { watch } from 'vue';
 import { useSlidesManualSelectionStore } from '../features/manualEditing/selection';
 import { IMAGE_EDITING_MESSAGE_CATALOG } from '../features/imageEditing';
@@ -152,9 +153,10 @@ export function registerSlidesRendererPorts(): void {
       const ready = () => store.currentDeckId === documentId && store.deckPreview !== null;
       if (ready()) return true;
       return new Promise<boolean>(resolve => {
-        const finish = (result: boolean) => { stop(); clearTimeout(timer); resolve(result); };
+        const timer = createTimer();
+        const finish = (result: boolean) => { stop(); timer.cancel(); resolve(result); };
         const stop = watch(ready, value => { if (value) finish(true); }, { flush: 'sync' });
-        const timer = setTimeout(() => finish(false), timeoutMs);
+        timer.start(() => finish(false), timeoutMs);
       });
     },
     async focusReference({ documentId, referenceId }): Promise<DocumentReferenceFocusResult> {

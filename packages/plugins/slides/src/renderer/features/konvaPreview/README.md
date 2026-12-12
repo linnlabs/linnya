@@ -10,7 +10,8 @@
 
 ```text
 konvaPreview/
-├── index.ts                         # feature 对外导出入口
+├── index.ts                         # 前台和离屏栅格 Worker 共用的绘制规则
+├── stage.ts                         # 仅前台舞台使用的响应式控制和缩放调度
 ├── README.md                        # 本说明
 ├── functions/
 │   ├── builders/                    # RenderNode -> Konva config 的纯 builder 层

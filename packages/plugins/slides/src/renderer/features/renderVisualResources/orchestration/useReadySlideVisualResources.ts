@@ -1,6 +1,6 @@
+import { onBrowserIdle } from '@linnya/renderer-ui';
 import {
   computed,
-  onScopeDispose,
   shallowRef,
   watch,
   type ComputedRef,
@@ -31,7 +31,7 @@ export interface UseReadySlideVisualResourcesOptions {
   allSlides: Readonly<Ref<readonly SlideRenderModel[]>>;
   loadResources?: typeof loadSlideVisualResources;
   prewarmAdjacent?: boolean;
-  schedulePrewarm?: (work: () => void) => void;
+  schedulePrewarm?: typeof onBrowserIdle;
 }
 
 /**
@@ -45,17 +45,10 @@ export function useReadySlideVisualResources(
   const frame = shallowRef<ReadySlideVisualFrame | null>(null);
   const preparing = shallowRef(false);
   const preparationFailed = shallowRef(false);
-  let requestId = 0;
-  let activeController: AbortController | null = null;
 
   watch(
     [options.targetSlide, () => options.display?.value] as const,
-    ([slide, display]) => {
-      requestId += 1;
-      const currentRequestId = requestId;
-      activeController?.abort();
-      activeController = null;
-
+    ([slide, display], _previous, onCleanup) => {
       if (!slide) {
         frame.value = null;
         preparing.value = false;
@@ -65,7 +58,8 @@ export function useReadySlideVisualResources(
 
       const startedAt = performance.now();
       const controller = new AbortController();
-      activeController = controller;
+      // 页面、显示档位变化或视图卸载时，同时撤销当前消费者与尚未开始的邻页预热。
+      onCleanup(() => controller.abort());
       preparing.value = true;
       preparationFailed.value = false;
       void loadResources(slide, {
@@ -74,22 +68,23 @@ export function useReadySlideVisualResources(
         display,
         signal: controller.signal,
       }).then((resources) => {
-        if (controller.signal.aborted || currentRequestId !== requestId) return;
+        if (controller.signal.aborted) return;
         logSlidesVerbose('RenderVisualResources', 'frame resources ready', { slideId: slide.slideId,
           elapsedMs: performance.now() - startedAt, images: resources.imageResources.size, charts: resources.chartResources.size });
         frame.value = { slide, ...resources };
         preparing.value = false;
         preparationFailed.value = false;
-        activeController = null;
         if (options.prewarmAdjacent !== false) {
-          const schedule = options.schedulePrewarm ?? scheduleIdlePrewarm;
-          schedule(() => prewarmAdjacentSlides(slide, options.allSlides.value, loadResources, display));
+          const schedule = options.schedulePrewarm ?? onBrowserIdle;
+          const cancelPrewarm = schedule(() =>
+            prewarmAdjacentSlides(slide, options.allSlides.value, loadResources, display)
+          );
+          onCleanup(cancelPrewarm);
         }
       }).catch((error: unknown) => {
-        if (controller.signal.aborted || currentRequestId !== requestId) return;
+        if (controller.signal.aborted) return;
         preparing.value = false;
         preparationFailed.value = frame.value?.slide !== slide;
-        activeController = null;
         warnSlides('RenderVisualResources', '准备页面视觉资源失败', {
           slideId: slide.slideId,
           error,
@@ -99,12 +94,6 @@ export function useReadySlideVisualResources(
     { immediate: true, flush: 'sync' },
   );
 
-  onScopeDispose(() => {
-    requestId += 1;
-    activeController?.abort();
-    activeController = null;
-  });
-
   return {
     displayedSlide: computed(() => frame.value?.slide ?? null),
     imageResources: computed(() => frame.value?.imageResources ?? EMPTY_IMAGE_RESOURCES),
@@ -112,10 +101,6 @@ export function useReadySlideVisualResources(
     preparing,
     preparationFailed,
   };
-}
-
-function scheduleIdlePrewarm(work: () => void): void {
-  globalThis.requestIdleCallback(work);
 }
 
 function prewarmAdjacentSlides(
