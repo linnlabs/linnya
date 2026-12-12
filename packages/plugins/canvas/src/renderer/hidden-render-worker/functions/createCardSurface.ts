@@ -1,6 +1,6 @@
 import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core/readonly';
 import { documentPreviewImageSourceKey, JsonValueSchema } from '@app/schemas';
-import type { CanvasCard } from '../../../shared';
+import type { CanvasCard, CanvasTextDocument } from '../../../shared';
 import type { CanvasWorkerRequest, CanvasRenderRequest } from '../../../shared/rendering';
 import {
   hydrateCanvasManagedImages,
@@ -23,14 +23,21 @@ export async function createCardSurface(
     installTypography(element, request);
   }
   if (card.type !== 'document') installCanvasCardInk(element, card.color, request.theme === 'dark');
-  if (card.type === 'text') {
-    element.append(
-      createMarkdownDocumentFragment(JsonValueSchema.parse(card.data.content), document)
-    );
-    hydrateCanvasManagedImages(element, request.assets);
-    hydrateCanvasDocumentTags(element, request.documents);
-  }
+  if (card.type === 'text') appendCardText(element, card.data.content, request);
   return element;
+}
+
+export function appendCardText(
+  element: HTMLElement,
+  content: CanvasTextDocument,
+  request: CanvasWorkerRequest
+): void {
+  // 普通文档里的 img 即使未挂载也会加载占位地址。先在模板的惰性文档中核对并替换全部图片，缺图时整段正文都不接入窗口。
+  const inertDocument = element.ownerDocument.createElement('template').content.ownerDocument;
+  const fragment = createMarkdownDocumentFragment(JsonValueSchema.parse(content), inertDocument);
+  hydrateCanvasManagedImages(fragment, request.assets);
+  element.append(fragment);
+  hydrateCanvasDocumentTags(element, request.documents);
 }
 
 async function createSurfaceElement(

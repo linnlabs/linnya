@@ -306,6 +306,7 @@ const {
 
 const contextWindowUsage = useContextWindowUsagePresentation({
   conversationId: computed(() => conversationSelectors.activeConversation.value?.id ?? null),
+  historyLoadingConversationId: computed(() => conversationState.historyLoadingConversationId),
   modelId: modelBindings.effectivePrimaryModelId,
   agentId: computed(() => conversationSelectors.activeConversation.value?.selectedAgentId ?? null),
   revision: conversationSelectors.activeMessageWindowRevision,

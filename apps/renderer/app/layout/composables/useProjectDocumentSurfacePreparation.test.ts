@@ -35,6 +35,11 @@ const layoutState = reactive({
 });
 const enabledTypes = ref<DocumentTypeContribution[]>([]);
 const syncPending = ref(false);
+const historyLoader = reactive({ isLoading: false });
+
+vi.mock('@/domains/conversation/history/loader', () => ({
+  useHistoryLoader: () => historyLoader,
+}));
 
 vi.mock('@/domains/workspace/tree', () => ({
   useWorkspaceTree: () => treeState,
@@ -102,11 +107,55 @@ afterEach(() => {
   layoutState.activeDocument = null;
   enabledTypes.value = [];
   syncPending.value = false;
+  historyLoader.isLoading = false;
   setPerfObservabilityEnabledOverrideForTest(null);
   resetRendererPerfCollectorForTest();
 });
 
 describe('useProjectDocumentSurfacePreparation', () => {
+  it('历史首开撤回已排的空闲准备，切项目后只恢复新项目的任务', async () => {
+    const prepare = vi.fn(async () => {});
+    const drawing = vi.fn(async () => {});
+    enabledTypes.value = [
+      createContribution({
+        pluginId: 'platform', nodeType: 'document', activeDocumentType: 'editor', prepareSurface: prepare,
+      }),
+      createContribution({
+        pluginId: 'drawing', nodeType: 'drawing', activeDocumentType: 'drawing', prepareSurface: drawing,
+      }),
+    ];
+    navigationState.currentProjectId = 'project-a';
+    treeState.loadedProjectId = 'project-a';
+    treeState.flatProjectTree = [{ id: '1', type: 'drawing' }];
+    const scope = effectScope();
+    scope.run(useProjectDocumentSurfacePreparation);
+    try {
+      expect(idleCallbacks).toHaveLength(1);
+      historyLoader.isLoading = true;
+      await nextTick();
+      expect(idleCallbacks).toHaveLength(0);
+      navigationState.currentProjectId = 'project-b';
+      treeState.loadedProjectId = 'project-b';
+      treeState.flatProjectTree = [{ id: '2', type: 'document' }];
+      await nextTick();
+      expect(idleCallbacks).toHaveLength(0);
+      historyLoader.isLoading = false;
+      await nextTick();
+      expect(prepare).not.toHaveBeenCalled();
+      expect(idleCallbacks).toHaveLength(1);
+      idleCallbacks.shift()?.();
+      expect(prepare).toHaveBeenCalledOnce();
+      expect(drawing).not.toHaveBeenCalled();
+      historyLoader.isLoading = true;
+      await nextTick();
+      historyLoader.isLoading = false;
+      await nextTick();
+      expect(idleCallbacks).toHaveLength(0);
+    } finally {
+      scope.stop();
+    }
+  });
+
   it('首轮注册完成时优先准备最后点击的页面，其余可见类型仍按空闲帧串行准备', async () => {
     let finishRegistration!: () => void;
     let finishOpening!: () => void;
@@ -136,6 +185,8 @@ describe('useProjectDocumentSurfacePreparation', () => {
       expect(prepare).not.toHaveBeenCalled();
       expect(selected).not.toHaveBeenCalled();
 
+      // 历史加载期间只暂停后台工作，已点击的文档仍在注册结束时直接准备。
+      historyLoader.isLoading = true;
       syncPending.value = false;
       await nextTick();
       expect(selected).toHaveBeenCalledOnce();
@@ -146,6 +197,7 @@ describe('useProjectDocumentSurfacePreparation', () => {
       syncPending.value = true;
       await nextTick();
       finishOpening();
+      historyLoader.isLoading = false;
       await vi.waitFor(() => expect(idleCallbacks).toHaveLength(1));
       idleCallbacks.shift()?.();
       expect(prepare).toHaveBeenCalledOnce();
