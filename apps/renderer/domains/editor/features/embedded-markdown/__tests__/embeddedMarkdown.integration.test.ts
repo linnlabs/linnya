@@ -48,7 +48,7 @@ describe('embedded Markdown surface', () => {
   });
 
   it('只读与重新编辑使用同一正文，不需要 Workspace 保存会话', () => {
-    const { handle, element } = mount('- 第一项\n- 第二项');
+    const { handle, element, onUpdate } = mount('- 第一项\n- 第二项');
     const insertion = handle.captureInsertion();
     handle.setEditable(false);
     expect(element.querySelector('[contenteditable="false"]')).not.toBeNull();
@@ -58,6 +58,7 @@ describe('embedded Markdown surface', () => {
     handle.setEditable(true);
     expect(element.querySelector('[contenteditable="true"]')).not.toBeNull();
     expect(handle.readMarkdown()).toContain('第一项');
+    expect(onUpdate).not.toHaveBeenCalled();
   });
 
   it('焦点移入表面内的标签控件不结束编辑，从该控件移到外部才通知保存', () => {
