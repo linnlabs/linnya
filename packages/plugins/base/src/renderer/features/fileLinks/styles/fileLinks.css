@@ -38,7 +38,7 @@
 
 .file-link-chip__name {
   overflow: hidden;
-  text-overflow: ellipsis;
+  /* 文件名截中间（MiddleTruncateText），保住扩展名和末尾版本号；外层只负责约束宽度。 */
   white-space: nowrap;
 }
 
@@ -125,8 +125,9 @@
 }
 
 .file-links-list__name {
+  display: block;
   overflow: hidden;
-  text-overflow: ellipsis;
+  /* 文件名截中间（MiddleTruncateText），保住扩展名和末尾版本号；外层只负责约束宽度。 */
   white-space: nowrap;
   color: var(--color-text-primary);
 }
