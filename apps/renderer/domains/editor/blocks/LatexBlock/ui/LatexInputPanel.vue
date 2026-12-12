@@ -1,4 +1,10 @@
 <template>
+  <Teleport
+    v-if="latexStore.isPanelVisible && latexStore.targetNodeId === null && latexStore.referenceElement"
+    :to="latexStore.referenceElement"
+  >
+    <LatexBlockPreview :source="latexStore.currentSource" @mousedown.prevent @activate="handleSubmit" />
+  </Teleport>
   <!-- 进出场用共享的下拉过渡：从贴着公式的那个角长出来，翻到上方时原点跟着换。 -->
   <DropdownTransition>
     <div
@@ -37,7 +43,8 @@ import { ref, computed, watch, nextTick } from 'vue';
 import { useLatexEditorStore } from '../store/latexEditor';
 import { useLatexEditorActions } from '../runtime';
 import { NodeFinder } from '../../../extensions/position/NodeFinder';
-import SymbolPalette from './SymbolPalette.vue'; // ++ 导入符号面板组件 ++
+import SymbolPalette from './SymbolPalette.vue';
+import LatexBlockPreview from './LatexBlockPreview.vue';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 import { applyTextareaAutoResize, BaseButton, DropdownTransition, useAnchoredPosition, useFrameBatch } from '@linnya/renderer-ui';
 
@@ -133,7 +140,7 @@ const restoreEditorFocus = (editor, nodeIdToFocusAfter) => {
         editor.commands.focus(); // Fallback
       }
     } else {
-      editor.commands.focus();
+      editor.view.focus();
     }
   });
 };
@@ -162,27 +169,11 @@ const handleSubmit = async () => {
 const handleCancel = async () => {
   const editor = latexStore.editorInstance;
   const nodeId = latexStore.targetNodeId;
-  const originalSourceValue = latexStore.originalSource;
-  const currentSourceValue = latexStore.currentSource;
-
-  if (nodeId && editor) {
-    const nodeFinder = new NodeFinder(editor);
-    const nodeInfo = nodeFinder.findNodeById(nodeId);
-
-    if (nodeInfo) {
-      if (originalSourceValue === '' && currentSourceValue === '') {
-        if (nodeInfo.node.type.name === 'inlineLatex') {
-          editor.chain().focus().deleteRange({ from: nodeInfo.pos, to: nodeInfo.pos + nodeInfo.node.nodeSize }).run();
-        } else if (nodeInfo.node.type.name === 'latexBlock') {
-          if (editor.commands.setBaseBlock) {
-            editor.chain().focus().setTextSelection(nodeInfo.pos + 1).setBaseBlock().run();
-          } else {
-            console.warn('[LatexInputPanel] setBaseBlock command not available for cancel revert.');
-          }
-        } else {
-          console.warn(`[LatexInputPanel] Unknown node type (${nodeInfo.node.type.name}) encountered during cancel for empty node.`);
-        }
-      }
+  // 行内公式仍在插入时就有节点。新建块只有预览，取消时保留原选区即可。
+  if (nodeId && editor && !latexStore.originalSource && !latexStore.currentSource) {
+    const nodeInfo = new NodeFinder(editor).findNodeById(nodeId);
+    if (nodeInfo?.node.type.name === 'inlineLatex') {
+      editor.chain().focus().deleteRange({ from: nodeInfo.pos, to: nodeInfo.pos + nodeInfo.node.nodeSize }).run();
     }
   }
 

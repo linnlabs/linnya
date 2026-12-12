@@ -11,7 +11,6 @@ export const useLatexEditorStore = defineStore('latexEditor', () => {
   const referenceElement = ref(null); // DOM element for Floating UI
   // Editor/ProseMirror 依赖对象身份，技术实例不能被深层响应式代理。
   const editorInstance = shallowRef(null);
-  const pendingOpenNodeId = ref(null); // ++ 新增：用于意图驱动的自动打开 ++
 
   // --- Computed for validation (needed for submit) ---
   const isSourceValid = computed(() => isLatexSourceValid(currentSource.value));
@@ -20,7 +19,7 @@ export const useLatexEditorStore = defineStore('latexEditor', () => {
 
   /**
    * 显示 LaTeX 编辑面板
-   * @param {string} nodeId - 目标节点的 ID
+   * @param {string | null} nodeId - 编辑已有公式时传节点 ID，新建块预览传 null
    * @param {string} initialSource - 初始 LaTeX 源码
    * @param {HTMLElement | null} refEl - 用于定位的参考 DOM 元素
    * @param {Object | null} editor - 编辑器实例
@@ -39,21 +38,6 @@ export const useLatexEditorStore = defineStore('latexEditor', () => {
       }
     }
     isPanelVisible.value = true;
-  }
-
-  /**
-   * ++ 新增：设置待打开面板的节点ID ++
-   * @param {string} nodeId
-   */
-  function setPendingOpenNodeId(nodeId) {
-    pendingOpenNodeId.value = nodeId;
-  }
-
-  /**
-   * ++ 新增：清除待打开面板的节点ID ++
-   */
-  function clearPendingOpenNodeId() {
-    pendingOpenNodeId.value = null;
   }
 
   /**
@@ -100,7 +84,6 @@ export const useLatexEditorStore = defineStore('latexEditor', () => {
     originalSource,
     referenceElement,
     editorInstance,
-    pendingOpenNodeId, // ++ 导出状态
     // Computed (readonly)
     isSourceValid,
     getEditor,
@@ -111,7 +94,5 @@ export const useLatexEditorStore = defineStore('latexEditor', () => {
     updateSource,
     setReferenceElement,
     setEditor,
-    setPendingOpenNodeId, // ++ 导出
-    clearPendingOpenNodeId, // ++ 导出
   };
 });

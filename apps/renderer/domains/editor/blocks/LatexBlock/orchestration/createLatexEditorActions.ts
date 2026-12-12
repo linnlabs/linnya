@@ -1,17 +1,23 @@
-import { NodeSelection } from 'prosemirror-state';
+import { NodeSelection, Selection } from 'prosemirror-state';
 import { sleep } from '@linnya/foundation';
 import type { useLatexEditorStore } from '../store/latexEditor';
+import { discardLatexBlockDraft, submitLatexBlockDraft } from './latexBlockDraft';
 
 export function createLatexEditorActions(store: ReturnType<typeof useLatexEditorStore>) {
-  async function hidePanel(): Promise<void> {
+  function closePanel() {
+    const editor = store.getEditor();
+    if (editor && store.targetNodeId === null) discardLatexBlockDraft(editor);
     store.setPanelVisible(false);
+  }
+  async function hidePanel(): Promise<void> {
+    closePanel();
     await sleep(10);
     store.resetHiddenPanel();
     store.updateSource('');
   }
   async function cancelEdit(): Promise<void> {
     store.updateSource(store.originalSource);
-    store.setPanelVisible(false);
+    closePanel();
     await sleep(10);
     store.resetHiddenPanel();
   }
@@ -28,6 +34,8 @@ export function createLatexEditorActions(store: ReturnType<typeof useLatexEditor
       console.warn('[LatexStore] Submission aborted: Invalid LaTeX source.');
       return false;
     }
+
+    if (nodeId === null) return submitLatexBlockDraft(editor, source);
 
     const { state } = editor;
     const { tr, selection } = state;
@@ -53,13 +61,7 @@ export function createLatexEditorActions(store: ReturnType<typeof useLatexEditor
       const endPos = pos + nodeSize;
       const mappedEndPos = tr.mapping.map(endPos);
 
-      // --- 修改开始：使用 Selection.near 查找合适的光标位置 ---
-      const { Selection } = await import('prosemirror-state'); // 动态导入 Selection
-      const $pos = tr.doc.resolve(mappedEndPos);
-      const newSelection = Selection.near($pos); // 使用 Selection.near
-      tr.setSelection(newSelection);
-      // --- 修改结束 ---
-
+      tr.setSelection(Selection.near(tr.doc.resolve(mappedEndPos)));
       tr.scrollIntoView();
 
       editor.view.dispatch(tr);
