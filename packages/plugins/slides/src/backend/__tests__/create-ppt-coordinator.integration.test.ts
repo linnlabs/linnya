@@ -253,7 +253,7 @@ describe('createPptCoordinator — image source resolver integration', () => {
 
   it('重复写入成功源码不占版本，真正改动仍可恢复', async () => {
     db.prepare('INSERT INTO projects(id,name,created_at,updated_at) VALUES (?,?,?,?)').run('p', 'History', 1, 1);
-    const coordinator = createPptCoordinator(db, { buildExecution: createInProcessPresentationBuildExecution() });
+    coordinator = createPptCoordinator(db, { buildExecution: createInProcessPresentationBuildExecution() });
     const service = coordinator.getCodegenPresentationService();
     const history = coordinator.history;
     if (!history) throw new Error('Missing history');
