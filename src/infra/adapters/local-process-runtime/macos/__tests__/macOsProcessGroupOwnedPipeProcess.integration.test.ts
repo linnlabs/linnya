@@ -113,22 +113,45 @@ describe.skipIf(globalThis.process.platform !== 'darwin')(
 
     it('并发停止只执行一条收树链，忽略 TERM 的后代会在有限时间内归零', async () => {
       const runRoot = await createRunRoot();
+      const runToken = randomUUID();
       const ownedProcess = await createMacOsProcessGroupOwnedPipeProcess({
         executablePath: globalThis.process.execPath,
-        argv: [fixturePath, runRoot, randomUUID(), 'ignore-term'],
+        argv: [fixturePath, runRoot, runToken, 'ignore-term'],
         cwd: runRoot,
         environment: readHostEnvironment(),
       });
       const stdout = collect(ownedProcess.stdout);
       const stderr = collect(ownedProcess.stderr);
 
-      const firstStop = ownedProcess.stopAndWaitForTreeEmpty();
-      const secondStop = ownedProcess.stopAndWaitForTreeEmpty();
-      expect(secondStop).toBe(firstStop);
-      await expect(firstStop).resolves.toMatchObject({ status: 'succeeded' });
-      await expect(ownedProcess.rootExit).resolves.toMatchObject({ signal: 'SIGTERM' });
-      await Promise.all([stdout, stderr]);
-      await expect(ownedProcess.release()).resolves.toEqual({ status: 'succeeded' });
+      try {
+        // 启动闸门只保证 watchdog 就绪。身份文件在注册信号处理器前写入，首个心跳才证明孙进程已能忽略 TERM。
+        const grandchildPid = await vi.waitFor(async () => {
+          const heartbeat = await fsp.readFile(path.join(runRoot, 'grandchild.heartbeat.log'), 'utf8');
+          const [token, role, pid] = heartbeat.split('\t', 3);
+          expect([token, role]).toEqual([runToken, 'grandchild']);
+          expect(Number(pid)).toBeGreaterThan(0);
+          return Number(pid);
+        }, { timeout: 3_000 });
+
+        const startedAt = performance.now();
+        const firstStop = ownedProcess.stopAndWaitForTreeEmpty();
+        const secondStop = ownedProcess.stopAndWaitForTreeEmpty();
+        expect(secondStop).toBe(firstStop);
+        await expect(firstStop).resolves.toEqual({ status: 'succeeded' });
+        const elapsedMs = performance.now() - startedAt;
+
+        // 父子进程捕获 TERM 后主动 exit(0)，只有孙进程要等宽限期结束才被强杀。
+        await expect(ownedProcess.rootExit).resolves.toEqual({ exitCode: 0, signal: null });
+        for (const role of ['parent', 'child']) {
+          await expect(fsp.readFile(path.join(runRoot, `${role}.terminated`), 'utf8')).resolves.toBe('SIGTERM');
+        }
+        expect(elapsedMs).toBeGreaterThanOrEqual(350);
+        expect(elapsedMs).toBeLessThan(1_500);
+        expect(() => globalThis.process.kill(grandchildPid, 0)).toThrow(/ESRCH/u);
+        await Promise.all([stdout, stderr]);
+      } finally {
+        await expect(ownedProcess.release()).resolves.toEqual({ status: 'succeeded' });
+      }
     });
 
     it('可信 executable 不存在时在 readiness 前失败，不把 wrapper 当成用户进程成功', async () => {
