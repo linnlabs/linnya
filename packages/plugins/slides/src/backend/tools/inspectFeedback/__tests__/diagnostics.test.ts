@@ -91,8 +91,14 @@ describe('collectFindings', () => {
       feedback,
     });
     expect(JSON.parse(JSON.stringify(report))).toMatchObject({
-      findings: [{ ...findings[0], priority }],
+      findings: [{
+        ...findings[0],
+        priority,
+        message: expect.stringMatching(/第 1 页.*Deep Canopy.*横向、纵向.*1\.3 英寸.*1\.2 英寸/u),
+      }],
     });
+    expect(report.findings[0].message).toContain(source === 'heuristic' ? '估算' : '排版后');
+    expect(findings[0]).not.toHaveProperty('message');
   });
 
   it('把 pair overlap 规范化为 scene node，并保留双方精确源码位置', () => {

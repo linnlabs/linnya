@@ -1,7 +1,7 @@
 import { open, stat } from 'node:fs/promises';
 import type { PresentationRenderModel, RenderAssetRef } from '@plugin/slides/shared/renderModel';
 import { visitRenderNodes } from '@plugin/slides/shared/renderModel/renderModelTraversal';
-import { readRasterImageDimensions, type ImageDimensions } from './imageSizing';
+import { readRasterImageDimensions, type ImageDimensions } from './rasterImageDimensions';
 
 /** 多数 PNG/WebP 头在前几十字节，JPEG 的 SOF 常在 EXIF 之后；先读前 256KB，读不到再读整份。 */
 const HEADER_PROBE_BYTES = 256 * 1024;

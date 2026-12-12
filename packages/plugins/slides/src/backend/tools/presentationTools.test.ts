@@ -1066,9 +1066,12 @@ describe('PptInspectTool diagnostic findings', () => {
 
     expect(cliResult.exitCode).toBe(SlidesCliExitCode.SUCCESS);
     expect(toolInspection.feedback.findings).toEqual(cliInspection.feedback.findings);
+    expect(sourceFinding).not.toHaveProperty('message');
+    expect(cliReport.schemaVersion).toBe(11);
     expect(cliReport.findings).toHaveLength(1);
     expect(finding).toEqual({
       ...sourceFinding,
+      message: expect.stringMatching(/第 1 页.*Quarterly Review.*右边 0\.6 英寸/u),
       action: expect.any(String),
       scope: policy.scope,
       category: policy.category,

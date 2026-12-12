@@ -18,6 +18,7 @@ import {
   resolveReadingModeFontFloor,
   type ReadingMode,
 } from '@plugin/slides/shared';
+import { inspectFindings } from './inspectFindings';
 
 const run = promisify(execFile);
 const repoRoot = path.resolve(import.meta.dirname, '../../..');
@@ -243,24 +244,6 @@ function analyzeSpec(deck: Record<string, unknown>) {
     imageAreaShare: slides.length > 0 ? imageArea / slides.length : 0,
     topLeftTitleShare: contentPages > 0 ? topLeft / contentPages : 0,
     pageKinds: Object.fromEntries([...kinds.entries()].sort((a, b) => b[1] - a[1])),
-  };
-}
-
-function inspectFindings(stdout: string) {
-  const line = stdout.split('\n').find(candidate => candidate.startsWith('{"kind"'));
-  if (!line) throw new Error('inspect returned no report');
-  const report = JSON.parse(line) as {
-    findingSummary: { p0Count: number; p1Count: number; p2Count: number };
-    findings: { code: string }[];
-  };
-  return {
-    report: line,
-    findings: {
-      p0: report.findingSummary.p0Count,
-      p1: report.findingSummary.p1Count,
-      p2: report.findingSummary.p2Count,
-      fontFloor: report.findings.filter(finding => finding.code === 'font_size_below_floor').length,
-    },
   };
 }
 

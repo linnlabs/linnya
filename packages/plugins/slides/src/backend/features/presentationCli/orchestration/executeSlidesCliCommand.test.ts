@@ -200,12 +200,18 @@ describe('executeSlidesCliCommand', () => {
     expect(result.exitCode).toBe(SlidesCliExitCode.SUCCESS);
     const report = JSON.parse(result.stdout);
     expect(report.presentation.versionId).toBe('version-uuid-7');
-    expect(report.schemaVersion).toBe(10);
+    expect(report).toMatchObject({
+      kind: 'linnya.slides.inspection-report',
+      schemaVersion: 11,
+      cliVersion: SLIDES_CLI_VERSION,
+    });
     expect(report).not.toHaveProperty('mode');
     expect(report).not.toHaveProperty('pages');
     expect(report.buildStatus).toEqual({ state: 'ready' });
     expect(report.findings[0]).toMatchObject({
       code: 'empty_slide',
+      message: '第 1 页，页面内可渲染元素为 0 个。',
+      action: expect.stringContaining('确认空白页是否有意'),
       confidence: 'high',
       priority: 'P2',
       evidence: {

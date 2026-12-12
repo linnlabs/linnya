@@ -16,7 +16,7 @@
 
 ## 先定视觉系统，再写页面
 
-新建文稿或整体改版时，根据已批准的视觉方向，在动手写第一页之前定下这四件事，并把结论写进 `compose({ theme })`：
+新建文稿时先用封面样张展示视觉系统，等用户批准计划后再做内页。整体改版时先确认计划再动手。把以下选择写进 `compose({ theme })`。
 
 1. **主色与语义色**：一个主色，一到两个强调色，一组中性灰，以及含义稳定的语义色（例如"好/差"）。颜色一旦有含义就不要挪作装饰。
 2. **字体**：标题族与正文族各一个（`theme.fonts` 要求两者同时提供）。文稿默认面向 Windows 与 Mac 的 PowerPoint，只从 CLI `fonts list --script <latin|eastAsian>` 列出的 Office 通用字体里选；PingFang SC、Songti SC 这类 Mac 专属字体会被 `font_not_deliverable` 报出。用户明确只在本机放映时，写 `theme.fontTarget: 'local'`，再用 `--target local` 查本机字体。

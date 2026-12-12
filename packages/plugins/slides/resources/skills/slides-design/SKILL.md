@@ -4,7 +4,7 @@ description: Plan, create, edit, inspect, and visually verify Linnya Slides thro
 metadata:
   author: linnya
   pluginId: slides
-  version: "7.21"
+  version: "7.24"
 ---
 
 # Slides Design
@@ -13,10 +13,10 @@ Slides 是“代码及文件”：Workspace 中的 `.slides` 是正式文档，`
 
 ## 先判断任务类型
 
-- 新建文稿，或重做整份文稿的叙事、页序、视觉系统：先做好封面，再提交带封面样张的逐页计划并等待批准。
+- 新建文稿或整稿改版须先提交逐页计划。新建时先做封面样张，随计划提交。
 - 已有文稿的局部内容、数据或样式修改：理解相关 source 后直接修改，不重复审批。
 - 只查看、诊断或渲染：直接执行相应检查，不进入建稿审批。
-- 导出 PPTX：用户要文件时说明产品界面“更多”菜单的导出入口，不要自行导出；不要虚构命令、工具结果或文件地址。
+- 用户要 PPTX 时，Linnya 内置 Agent 说明产品界面“更多”菜单的导出入口，不要自行导出。外部 Agent 用 `linnya tools call plugin_cli` 调用 `export`，见 [cli.md](./references/cli.md)。独立只读 CLI 不能导出。不要虚构命令、工具结果或文件地址。
 
 ## Slides流程
 
@@ -32,10 +32,10 @@ Slides 是“代码及文件”：Workspace 中的 `.slides` 是正式文档，`
 5. 向用户提交一份计划，明确目的、受众、标题、视觉方向、样子和逐页主要内容。视觉方向回答三件事：`concept` 说明整稿遵循什么设计理念以及为什么，`composition` 说明构图、信息密度与页面节奏，`signature` 只声明一个整稿核心视觉记忆点。逐页内容里用一句话写明这一页的视觉主角，例如“何尊内底铭文拓片”“三条限制因素曲线并排”；并列的一组页各写各的看点，不写成同一句。
 - 拿到了 `ppt_direction` 的方向时，用自己的话把它写进这三项，不提方向是怎么来的。
 - 若你有 `ppt_plan` 工具：用它提交 `title`、可选 `audience`、`visualDirection: { concept, composition, signature }`、`look: { presentation, palette, fonts }` 和逐页 `pages[{title, content}]`。`look.presentation` 是封面所在文稿的 locator，`palette`、`fonts` 与 `direction` 对象一致；卡片会显示真实封面、色块和字体。页数由 `pages` 自动推导，不传 `pageCount`。observation 说封面样张没能显示时，先修好封面再提交一次。
-- 若无 `ppt_plan` 工具：直接在对话中按相同结构输出标题、受众、三项视觉方向、配色与字体、总页数和逐页计划，并说明封面已写入哪个文稿；不能省略视觉方向或改用另一套自由格式。
-- 两种分支都必须停止建稿，等待用户明确批准。
-- 用户调整内容计划或视觉方向后，先改封面、配色和字体，再更新同一份计划并再次等待批准。
-- 编辑已有文稿或局部改版不做封面样张，提交计划时不传 `look`。
+- 若无 `ppt_plan` 工具，在对话中按相同结构给出标题、受众、三项视觉方向、配色与字体、总页数和逐页计划。新建时说明封面在哪份文稿。
+- 新建和整稿改版都要在提交计划后停下，等待用户明确批准。用户暂时无法回复时，保留计划待确认。
+- 用户调整计划时，同步更新已有样张、配色和字体，重新提交计划并等待批准。
+- 已有文稿整稿改版不做封面样张，提交计划时不传 `look`。
 
 ### 创建与编辑
 1. 先了解现有材料与 source。普通文本部分读取使用 1-based 行号：`offset` 是起始行，`limit` 是最多行数；复制到 `edit_file.old_string` 时去掉展示行号与 `|`。只有显式 `view="document"` 的结构化读取才使用 `offset_chars/max_chars`。
@@ -51,7 +51,7 @@ Slides 是“代码及文件”：Workspace 中的 `.slides` 是正式文档，`
 9. 做质量验收：直接消费低 token observation 时可用 `ppt_inspect`；需要完整机器 JSON、Shell 管道、脚本聚合或自动化时可用 `linnya-slides inspect --presentation <id>`。两者共享同一套检查事实，按当前消费方式选择；同一次验收不要求重复执行。先确认 `buildStatus` 和 `versionId`，按 P0 → P1 → P2 查看；同级先处理 root group，`shared-source` 表示同一源码控制点可一次处理多处后果。再用 `read_file` 定位当前源码；修改后必须在新 `versionId` 上复验，最后 render。P2 是设计复核，不要求机械清零。只在比较已经知道的源码对象时使用 `ppt_inspect.focus` 或 CLI `--source-range start:end`；最多四个范围，消费其紧凑的横纵间隙/相交事实，不要求全页距离矩阵。
 10. 需要确认像素效果时才 render。迭代中的新建或大改可以先看代表页，局部修改只看受影响页面；准备完成时，新建或整稿改版应在最终 revision 上检查全部页面，页数多时用显式范围分批，局部修改则在最终 revision 上重新检查全部受影响页面。每次 render 从成功 stdout JSON 确认 `presentation.versionId`，再直接读取 `slides[].locator`；CLI 不会代替 Agent 自动选页。同一 `presentation.versionId + slideNumber` 的检查图最多读取一次，收齐后先汇总页面问题再合并编辑；若 `read_file` 返回 `attachment_status=already_attached`，说明相同像素已在当前 run，无需重试。编辑后只读取新 report 中受影响页的 locator，不原样重放同一批图片。
 
-对象选择遵循语义优先：文字、原生数学公式、数据图表、表格、照片和简单可编辑几何继续使用 Text/Formula、Chart、Table、Image、Shape；复杂流程、架构或机制示意图在“整体编辑即可”时使用 `createSvgGraphic()`；需要手绘插画、笔触、纸面边框或水彩时使用 `createBrushArtwork()`。Brush 通过有序 layers 组合 stroke、watercolor/wash/mass、hatch、field 与几何 marks；复杂画面优先用多个语义图层和不同质感，不要把排线当成唯一纹理。它仍是带显式纯色背景的不透明图片资产，不是透明贴图：背景色应与所在纯色区域一致，下面是照片、渐变或纹理时不要叠加使用。文字和标签用原生 Text 覆盖；块公式和段内公式都使用正式 Formula 语义，不要画成 Brush、SVG 或图片。精确合同见 [`syntax.md`](./references/syntax.md)。
+对象选择遵循语义优先：文字、原生数学公式、数据图表、表格、照片和简单可编辑几何继续使用 Text/Formula、Chart、Table、Image、Shape；复杂流程、架构或机制示意图在“整体编辑即可”时使用 `createSvgGraphic()`；需要手绘插画、笔触、纸面边框或水彩时使用 `createBrushArtwork()`。Brush 通过有序 layers 组合 stroke、watercolor/wash/mass、hatch、field 与几何 marks；复杂画面优先用多个语义图层和不同质感，不要把排线当成唯一纹理。它仍是带显式纯色背景的不透明图片资产，不是透明贴图：背景色应与所在纯色区域一致，下面是照片、渐变或纹理时不要叠加使用。文字和标签用原生 Text 覆盖。SVG 与标签同放在带独立 `editKey` 的 Frame 内，先加图再加字。块公式和段内公式都使用正式 Formula 语义，不要画成 Brush、SVG 或图片。精确合同见 [`syntax.md`](./references/syntax.md)。
 
 图表可通过轴、标签、逐系列样式、单点高亮、堆叠和显式双轴组合表达分析重点；只读取 [`syntax.md` 的 Chart 合同](./references/syntax.md#9-chart) 与相关原子示例，不机械套用示例版式。图表 `chartStyle` 与表格 `border` 是跨预览/PPTX 的正式语义，不改写成 `chartOptions`、`tableOptions` 或其他底层引擎字段。
 

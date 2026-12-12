@@ -29,7 +29,7 @@ import type {
 } from '../../presentationScreenshot';
 
 export const SLIDES_CLI_REPORT_KIND = 'linnya.slides.inspection-report' as const;
-export const SLIDES_CLI_REPORT_VERSION = 10 as const;
+export const SLIDES_CLI_REPORT_VERSION = 11 as const;
 export const SLIDES_CLI_FONT_CHECK_KIND = 'linnya.slides.font-check' as const;
 export const SLIDES_CLI_FONT_LIST_KIND = 'linnya.slides.font-list' as const;
 export const SLIDES_CLI_FONT_REPORT_VERSION = 2 as const;
@@ -37,7 +37,7 @@ export const SLIDES_CLI_RENDER_REPORT_KIND = 'linnya.slides.render-report' as co
 export const SLIDES_CLI_RENDER_REPORT_VERSION = 1 as const;
 export const SLIDES_CLI_EXPORT_REPORT_KIND = 'linnya.slides.export-report' as const;
 export const SLIDES_CLI_EXPORT_REPORT_VERSION = 1 as const;
-export const SLIDES_CLI_VERSION = '1.13.0' as const;
+export const SLIDES_CLI_VERSION = '1.14.0' as const;
 
 export const SlidesCliExitCode = {
   SUCCESS: 0,
@@ -177,6 +177,8 @@ export class SlidesCliError extends Error {
 
 /** CLI 审计投影补充 registry 派生维度；finding 事实本身不重复存储它们。 */
 export type SlidesCliDiagnosticFinding = DiagnosticFinding & {
+  /** 仅供阅读的证据说明，机器判断仍读 code 和 evidence。 */
+  readonly message: string;
   readonly action: string;
   readonly scope: DiagnosticScope;
   readonly category: DiagnosticCategory;

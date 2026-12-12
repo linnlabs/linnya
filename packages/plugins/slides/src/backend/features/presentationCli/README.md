@@ -2,7 +2,7 @@
 
 跨插件的 CLI 所有权、active artifact、宿主执行、启停和验收规范见 [插件 CLI 与宿主受控执行](../../../../../../../docs/plugins/guides/21-plugin-cli.md)。本文件只描述 Slides 自己的 parser、领域操作、JSON 报告和截图产物。
 
-`presentationCli` 是 Slides CLI 领域 feature。它提供 `render`、`inspect`、`export` 和 `fonts` 子命令；`export` 只在 App 内可用。跨文档类型的版本历史、对比和恢复统一由宿主 Core CLI 提供（`linnya history` / `linnya diff` / `linnya restore` 及外部 `core_cli` 工具）。
+`presentationCli` 是 Slides CLI 领域 feature。它提供 `render`、`inspect`、`export` 和 `fonts` 子命令。用户需要 PPTX 时，外部 Agent 通过 `linnya tools call plugin_cli` 导出，Linnya 内置 Agent 按 [Slides 技能](../../../../resources/skills/slides-design/SKILL.md) 引导用户使用“更多”菜单。独立只读 CLI 不提供导出。跨文档类型的版本历史、对比和恢复统一由宿主 Core CLI 提供（`linnya history` / `linnya diff` / `linnya restore` 及外部 `core_cli` 工具）。
 
 ## 与 Linnya CLI 的区别
 
@@ -55,7 +55,7 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 - `fonts check --family <name>` 做不受候选分页影响的精确字体族检查。结果保留请求名称，并在命中时返回规范 family、脚本候选、regular/bold/italic 与 monospace；另带 `office`，按 `shared/fontDelivery` 字体表给出 Windows 与 Mac 版 PowerPoint 的交付状态（`core/cloud/unavailable`）和替换方向。本机已安装不代表可交付。
 - `fonts list --script <latin|eastAsian|complex>` 默认 `--target office`，列 Office 通用字体表并逐项标 `installedHere`，不分页。`--target local` 按脚本发现本机候选，默认 30 项、最多 100 项，以 `--offset` 继续分页；结果稳定排序、按 family 去重，并过滤点号前缀的系统内部 UI 字体。
 - `fonts` 输出不包含字体文件路径、PostScript name、face index、缓存位置或替代算法；OS/2 脚本元数据只代表候选，不代表完整覆盖某个自然语言。
-- `export --presentation <id>` 把最近一次构建成功的版本导出为可编辑的 `.pptx`，复用 App 的 `PptCoordinator.export`，与界面导出同一份文件。它只在 App 内可用（`linnya-slides` 或 `plugin_cli`），文件写进会话目录 `slides-exports/presentation-<presentation ID 哈希>/`，文件名取演示稿标题加 `-v<版本号>.pptx`，同名覆盖；先写临时文件再改名，失败不留半个文件。access plan 声明读取内部数据、写会话文件，只读档位拒绝。Standalone CLI 只读打开数据库，`export` 以参数错误拒绝。
+- `export --presentation <id>` 把最近一次构建成功的版本导出为可编辑的 `.pptx`，复用 App 的 `PptCoordinator.export`，与界面导出同一份文件。两个受管入口（`linnya-slides` 和 `plugin_cli`）共用这项能力，文件写进会话目录 `slides-exports/presentation-<presentation ID 哈希>/`，文件名取演示稿标题加 `-v<版本号>.pptx`，同名覆盖；先写临时文件再改名，失败不留半个文件。access plan 声明读取内部数据、写会话文件，只读档位拒绝。Standalone CLI 只读打开数据库，`export` 以参数错误拒绝。
 - standalone CLI 的 `--database` 可显式指定 workspace SQLite；省略时使用 CLI host 注入路径。它始终以只读连接打开数据库，不执行迁移或表写入。Agent bridge 明确拒绝该参数。
 - 库里只存图片、SVG 相对数据目录的地址，所以显式 `--database` 时图片与 SVG 从这个库所在的数据目录读，不用当前进程的数据目录；否则换库不换目录，整稿会报受管图片库不可用。库必须位于标准布局 `<数据目录>/workspace/workspace.sqlite`（开发 `_dev_data` 与正式版相同），别处的库推不出图片在哪，按参数错误（exit 2）拒绝。用 `--workspace` / `LINNYA_WORKSPACE_DIR` 移走过的工作区，库和会话附件不在同一个数据目录，`--database` 读不到其中的图片；有实际需要再加单独指定数据目录的参数。省略 `--database` 时库和数据目录都来自当前运行域，行为不变。
 
@@ -70,7 +70,8 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 - 经 `plugin_cli` 调用时成功与否看工具结果：插件退出码非 0 时工具为 error，`linnya` CLI 以退出码 8 结束，stderr 带本 CLI 的错误码与说明。
 - `inspect` 的 stdout 是单行紧凑 JSON 文档；运行日志全部写 stderr。
 - standalone Electron command 必须等待 stdout/stderr 写入完成后退出，保证大型 inspection 报告仍是完整 JSON；调用方不需要按行拼接残缺片段。
-- inspection report schema v10 与 `ppt_inspect` 共享 finding、源码定位、可选 focus 和 projection 契约，并在 `manualEditWarnings` 报告当前未应用或被移除的人工记录。CLI 保留完整 evidence/source/remediation，并序列化同源 priority、summary 与 root group finding IDs；Agent observation 只做低 token 文本投影，二者都不得自行重算分级、根因或几何关系。
+- CLI 1.14.0 将 inspection report 从 v10 升到 v11。每条 `findings[]` 新增必填的 `message`，由 CLI 根据页码、对象和 evidence 生成，说明观察到的差异。`action` 仍只给处置建议。按版本读取报告的脚本应识别 v11，统计继续读取 `findingSummary` 和结构化字段，不解析文案。其他命令的报告版本不变。
+- inspection report schema v11 与 `ppt_inspect` 共享 finding、源码定位、可选 focus 和 projection 契约，并在 `manualEditWarnings` 报告当前未应用或被移除的人工记录。CLI 保留完整 evidence/source/remediation，并序列化同源 priority、summary 与 root group finding IDs；Agent observation 只做低 token 文本投影，二者都不得自行重算分级、根因或几何关系。
 - 图表身份与标签容量也只通过标准 `chart_identity_missing / chart_label_capacity_exceeded` finding 出现；CLI 不另建图表诊断字段，Agent 与 CLI 在同一版本和页选择下必须得到相同 code、evidence 与 P1 派生结果。
 - 表格单元格末行孤字只通过标准 `text_single_glyph_last_line` finding 出现，evidence 用从 0 开始的 `tableCell.rowIndex/columnIndex` 对应 `rows[row][column]`；CLI 不展开整个表格或复制单元格全文。
 - 同一 App 中的 CLI bridge 与 `ppt_inspect` 必须调用同一个 `PptCoordinator.inspectPresentation`；standalone CLI 通过同一个 `PresentationInspectionRuntime` 生成事实。输出形态可以分别面向机器与 Agent，但同一版本、页选择、focus 和 heuristics 参数下的 finding 与 focus 事实必须一致。

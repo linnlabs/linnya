@@ -1,6 +1,19 @@
 # Slides CLI：Agent 使用合同
 
-`linnya-slides` 是通用 Shell 可调用的 Slides 检查与像素渲染入口。它不创建或编辑文稿；内容变更仍通过 Workspace 文件工具写 deck.js。它的 `export` 子命令给外部 Agent 经 linnya 命令行取 PPTX 文件用；在 Linnya 里用户要文件时，说明产品界面“更多”菜单的导出入口，不要自行导出。
+`linnya-slides` 是 Linnya 受管 Shell 中的 Slides 命令。外部 Agent 通过 `linnya tools call plugin_cli` 运行同一套命令。创建或编辑文稿仍用 Workspace 文件工具写 deck.js。
+
+## 用户需要 PPTX 文件时
+
+- Linnya 内置 Agent 说明产品界面“更多”菜单的导出入口，不要自行导出。
+- 外部 Agent 连接正在运行的 Linnya，在目标项目中调用 `plugin_cli` 导出可编辑的 PPTX。需要内部数据访问和会话文件写入权限。将下例中的项目和文稿 ID 换成实际值。
+
+```sh
+linnya tools call plugin_cli --project '<project-id>' --args-json '{"plugin_id":"slides","argv":["export","--presentation","<presentation-id>"]}'
+```
+
+成功后核对报告中的文稿版本，从回执的 `conversation_files` 取对应文件的 `path` 交付。若有未解决的草稿，先修复并重新验收。独立只读 Slides CLI 不能导出。
+
+## 质量检查
 
 质量检查有两个等价入口：`ppt_inspect` 适合直接消费精简 observation，`linnya-slides inspect` 适合取得完整机器 JSON 后用 Shell、脚本或 benchmark 处理。两者共享同一套 inspection 事实和问题分级，按消费方式选择即可，不要求重复执行。
 
@@ -123,8 +136,10 @@ pl8f2a-1 同色系·染纸·绿 bg#e8eddf sf#f4f6ee ink#1f2a1e mu#5a6656 ac#4f7a
 ## Shell 与输出
 
 - `fonts check` 同时给出本机安装事实 `installed` 和 PowerPoint 交付事实 `office.status`：`core` 两端都有，`cloud` 需要 Microsoft 365 或 Office 2021 及以上联网下载，`unavailable` 会被替换，`office.alternatives` 是替换方向。`fonts list` 默认列 Office 通用字体，`installedHere=false` 表示本机预览用替代字体，放映端仍是原字体。
-- `inspect` 是只读命令。stdout 是一个紧凑 JSON report，运行日志在 stderr。
-- 有意的压叠（去背主体压过色块或大字、文字压在磨砂卡或渐变上）也会报 `element_overlap`，确认是有意的就不用改；真溢出和越界照常修。
+- `inspect` 是只读命令。stdout 是一个紧凑 JSON report，运行日志在 stderr。外部 Agent 经 `plugin_cli` 调用成功后，解析回执中 `tool.payload.data.stdout` 的 JSON 字符串。`tool.content` 中的长报告可能只显示开头。
+- 示意图里同一张 SVG 与多个文字标签都报 `element_overlap` 时，先检查分组。给页面声明 `slideKey`，每幅图用一个带页内唯一 `editKey` 的 Frame。先加 SVG，再把原生 Text 加到同一个 Frame，标签框完整放在 SVG 外框内，保持不旋转。只写 `createFrame()` 可能无法识别归属。见 [示例](./examples/svg-graphic.js)。
+- 结合 render 复核有意叠放。标签之间撞字、局部遮挡和越界仍需检查。不要把需要阅读的标签标成装饰字来消除提示。
+- `inspect` 的报告版本为 `schemaVersion: 11`。每条 `findings[]` 的 `message` 说明受影响的页、对象和检查结果，`action` 给出下一步建议。脚本按 `code`、`evidence` 和 `priority` 判断，保留 `confidence` 和 `severity`，不要解析说明文字。元素框重叠不一定遮住文字，需结合渲染图确认。
 - `inspect` 返回 `buildStatus + findingSummary + rootGroups + findings`，可选源码范围查询另返回 `focus`；不返回综合分、passed 或美学 blocker，也不复制 `read_file` 已能提供的页面结构。`focus` 只给匹配节点和每页、每对范围最近节点的横纵 `gap/overlap`，不输出全页距离矩阵。先处理 P0 确定性问题，再复核 P1；P2 要结合 render 判断。`shared_source` 根因组表示多条 finding 指向同一作者源码控制点，可优先一次修正，不代表视觉规则替用户决定设计。
 - `render` 会向当前 Conversation 工作目录写 JPEG 检查图，因此调用 Shell 时传 `requires_write_access: true`。Agent 模式不要传 `--output`、`--overwrite` 或 `--database`。
 - Shell 返回 `completed` 只表示进程已结束；仍要确认真实 process exit code 为 0。长任务若返回 process handle，用 `process` 跟进到终态。

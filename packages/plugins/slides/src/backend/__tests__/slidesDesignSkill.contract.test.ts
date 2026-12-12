@@ -37,7 +37,8 @@ describe('slides-design Skill 产品合同', () => {
     expect(body).toContain('presentation_id');
     expect(body).toContain('details.presentationId');
     // export 子命令给外部 Agent 取文件；Linnya 里的 Agent 仍引导用户走界面导出，不自行导出。
-    expect(body).toContain('说明产品界面“更多”菜单的导出入口，不要自行导出');
+    expect(body).toContain('Linnya 内置 Agent 说明产品界面“更多”菜单的导出入口，不要自行导出');
+    expect(body).toMatch(/外部 Agent.*linnya tools call plugin_cli.*`export`/u);
   });
 
   it('资源地图将语法说明、类型真值、设计建议与可执行示例分开', () => {

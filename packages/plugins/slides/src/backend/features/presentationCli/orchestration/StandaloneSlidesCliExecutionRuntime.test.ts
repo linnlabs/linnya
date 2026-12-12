@@ -95,6 +95,51 @@ describe('StandaloneSlidesCliExecutionRuntime', () => {
     });
   });
 
+  it('inspect v11 逐条解释文本框相交与字号超限，建议和结构化证据仍可分别读取', async () => {
+    updateDeckSpec(db, {
+      ...DECK_SPEC,
+      slides: [{
+        slideNumber: 1,
+        spec: {
+          type: 'structured',
+          elements: [12, 14, 16, 18, 20].map((fontSize, index) => ({
+            type: 'text',
+            content: `标签${index + 1}`,
+            style: { fontSize },
+            position: { x: index === 1 ? 1.5 : 1, y: Math.max(index, 1), w: 3, h: 0.7 },
+          })),
+        },
+      }],
+    });
+
+    const result = await executeSlidesCliCommand({
+      kind: 'inspect',
+      format: 'pretty',
+      presentationId: 'deck-1',
+      request: { selection: { kind: 'all' }, includeHeuristics: false },
+    }, new StandaloneSlidesCliExecutionRuntime(db, ignoreDiagnostics));
+
+    expect(result.exitCode).toBe(SlidesCliExitCode.SUCCESS);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      schemaVersion: 11,
+      findings: expect.arrayContaining([
+        expect.objectContaining({
+          code: 'element_overlap',
+          message: expect.stringMatching(/第 1 页.*标签1.*标签2.*重叠.*英寸.*83\.333%/u),
+          action: expect.stringContaining('复核'),
+          evidence: expect.objectContaining({ smallerCoveredRatio: expect.closeTo(5 / 6) }),
+        }),
+        expect.objectContaining({
+          code: 'font_size_tier_overload',
+          message: expect.stringMatching(/第 1 页.*5 档.*12、14、16、18、20 pt.*4 档/u),
+          action: expect.stringContaining('合并'),
+          priority: 'P2',
+          evidence: expect.objectContaining({ actual: 5, threshold: 4 }),
+        }),
+      ]),
+    });
+  });
+
   it('从持久化 DeckSpec 构建 RenderModel 时保留 canonical Paint', async () => {
     const backgroundPaint = { type: 'solid' as const, color: '#FBF8F2' };
     const shapePaint = { type: 'solid' as const, color: '#EEF2EE' };

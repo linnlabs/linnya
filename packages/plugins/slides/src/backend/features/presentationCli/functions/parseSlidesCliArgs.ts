@@ -2,18 +2,22 @@ import { parseArgs } from 'node:util';
 import type { ConversationFileLocator } from '@app/schemas/file-locator';
 import { isSlideRasterSquareEnvelopeWithinBudget } from '@plugin/slides/shared/slideRasterization';
 import {
+  SLIDES_CLI_REPORT_VERSION,
   SlidesCliError,
   SlidesCliExitCode,
   type SlidesCliCommand,
   type SlidesCliInvocation,
 } from '../definitions/slidesCli';
 
+export const STANDALONE_EXPORT_ERROR =
+  'The standalone Slides CLI cannot export. Use linnya tools call plugin_cli with a running Linnya instance.';
+
 const HELP = `Linnya Slides CLI
 
 Usage:
   slides render --presentation <id> --output <directory> [options]
   slides inspect --presentation <id> [options]
-  slides export --presentation <id>        (inside Linnya only)
+  slides export --presentation <id>        (plugin_cli or Linnya managed shell)
   slides fonts list --script <latin|eastAsian|complex> [--target <office|local>] [--limit <number>] [--offset <number>]
   slides fonts check --family <name>
 
@@ -40,9 +44,12 @@ Render options:
   --overwrite             Replace selected files in a standalone output directory
 
 Export:
-  Writes the latest successful version as an editable .pptx into the conversation directory
-  (slides-exports/). Available through linnya-slides in Linnya's shell or the plugin_cli tool of
-  the linnya command; the standalone CLI reads the database read-only and cannot export.
+  External agents: use linnya tools call plugin_cli with plugin_id "slides" and
+  argv ["export", "--presentation", "<id>"] to deliver a requested editable .pptx.
+  Writes the current version to slides-exports/ in the conversation directory.
+  Use conversation_files[].path from the receipt. An unresolved draft blocks export.
+  Linnya's built-in agents should direct users to the More menu for export.
+  The standalone Slides CLI is read-only and cannot export.
 
 Inspect options:
   --max-slides <number>   Limit returned pages and mark the report truncated
@@ -59,7 +66,8 @@ Automation contract:
   render: stdout is one compact JSON report containing the presentation version and JPEG locators.
   exit status: a non-zero exit code means the command failed; do not pipe render through
   tail/|| true when checking whether rendering succeeded.
-  inspect: stdout is one compact JSON report; operational logs go to stderr.
+  inspect: stdout is one compact JSON report (schema v${SLIDES_CLI_REPORT_VERSION}). Operational logs go to stderr.
+  Each finding describes the evidence in message and gives the recommended next step in action.
   export: stdout is one compact JSON report with the version number and the .pptx locator.
   Linux execution requires DISPLAY or WAYLAND_DISPLAY (for CI, run under Xvfb).
 `;
@@ -205,7 +213,7 @@ function parseExportCommand(
     throw usageError('export accepts only --presentation and --format');
   }
   if (!resolveManagedExportOutput) {
-    throw usageError('export is available only inside Linnya (linnya-slides, or the plugin_cli tool of the linnya command)');
+    throw usageError(STANDALONE_EXPORT_ERROR);
   }
   const presentationId = requireNonEmpty(presentation, '--presentation');
   return {
