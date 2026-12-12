@@ -8,4 +8,4 @@ export function findFirstBaseBlockTextSelectionPos(state: EditorState | null | u
 export function shouldSkipInitialEditorFocus(editor: Editor | null | undefined): boolean;
 export function keepPlacedSelectionOnInitialFocus(editor: Editor): void;
 export function focusFirstEditableBlock(editor: Editor): boolean;
-export function scheduleInitialEditorFocus(params: { editor: Editor; onComplete?: () => void }): ReturnType<typeof setTimeout>;
+export function scheduleInitialEditorFocus(params: { editor: Editor; onComplete?: () => void }): () => void;

@@ -245,6 +245,7 @@ watch(
     if (newValue) {
       inputText.value = "";
       nextTick(() => {
+        if (!inputRef.value || !props.isVisible) return;
         // 1. 先更新容器宽度和位置
         updateHorizontalPosition();
         
@@ -254,11 +255,8 @@ watch(
           autoResizeTextarea();
         }
 
-        setTimeout(() => {
-          document.addEventListener("click", handleClickOutside, {
-            capture: true,
-          });
-        }, 0);
+        // 打开动作已经经过捕获阶段，后续外部点击才会进入监听。
+        document.addEventListener("click", handleClickOutside, true);
         // Add resize listener when visible
         window.addEventListener("resize", updateHorizontalPosition);
       });

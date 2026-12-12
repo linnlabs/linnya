@@ -1,3 +1,4 @@
+import { onNextFrame } from '@linnya/renderer-ui';
 import type { BlockVisibilityManager } from './useBlockVisibilityManager';
 import {
   getRootBlockNodeViewLifecycleEntries,
@@ -166,21 +167,21 @@ export function setupShellBlockVisibilityBridgeLifecycle(
   options: ShellBlockVisibilityLifecycleOptions
 ): () => void {
   const bridge = createShellBlockVisibilityBridge(options);
-  let refreshRaf: number | null = null;
+  let cancelRefresh: (() => void) | null = null;
 
   function scheduleRefresh(reason = 'unknown'): void {
     logShellVisibilityBridgeStage('schedule', [
       `reason=${reason}`,
-      `framePending=${refreshRaf !== null}`,
+      `framePending=${cancelRefresh !== null}`,
       `observed=${bridge.getObservedCount()}`,
     ]);
-    if (refreshRaf !== null) return;
-    refreshRaf = requestAnimationFrame(() => {
+    if (cancelRefresh) return;
+    cancelRefresh = onNextFrame(() => {
       logShellVisibilityBridgeStage('raf:start', [
         `reason=${reason}`,
         `observedBefore=${bridge.getObservedCount()}`,
       ]);
-      refreshRaf = null;
+      cancelRefresh = null;
       bridge.refresh();
       logShellVisibilityBridgeStage('raf:end', [
         `reason=${reason}`,
@@ -199,10 +200,7 @@ export function setupShellBlockVisibilityBridgeLifecycle(
   return () => {
     eventBus?.off?.('file-content-loaded', scheduleFileContentLoaded);
     eventBus?.off?.('pending-revisions-loaded', schedulePendingRevisionsLoaded);
-    if (refreshRaf !== null) {
-      cancelAnimationFrame(refreshRaf);
-      refreshRaf = null;
-    }
+    cancelRefresh?.();
     bridge.cleanup();
   };
 }

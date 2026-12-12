@@ -21,13 +21,9 @@ function createFrameHarness(): FrameHarness {
   return {
     scheduler: {
       request(callback) {
-        const id = nextId;
-        nextId += 1;
+        const id = nextId++;
         callbacks.set(id, callback);
-        return id;
-      },
-      cancel(id) {
-        callbacks.delete(id);
+        return () => { callbacks.delete(id); };
       },
       now() {
         return now;

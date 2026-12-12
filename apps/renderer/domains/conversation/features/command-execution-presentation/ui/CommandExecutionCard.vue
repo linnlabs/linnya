@@ -113,7 +113,8 @@
 
 <script setup lang="ts">
 import { IconButton } from '@linnya/renderer-ui';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { useActionFeedback } from '../../../ui/composables/useActionFeedback';
 import type { ToolCardPresentation, ToolUiExecutionIdentity } from '@linnya/plugin-host-contract/renderer/toolUi';
 
 import { useConversationLocalization } from '../../../ui/useConversationLocalization';
@@ -151,8 +152,7 @@ const controlStore = useCommandCardControlStore();
 const protectedInputVisible = ref(false);
 const protectedInputSubmitting = ref(false);
 const protectedInputFailureCode = ref<string>();
-const copyFeedback = ref<'idle' | 'copied' | 'failed'>('idle');
-let copyFeedbackTimer: ReturnType<typeof setTimeout> | undefined;
+const { feedback: copyFeedback, show: showCopyFeedback } = useActionFeedback<'idle' | 'copied' | 'failed'>('idle');
 const display = useCommandExecutionDisplay({
   presentation: () => props.presentation,
   conversationId: () => props.conversationId,
@@ -319,23 +319,15 @@ const copyButtonTitle = computed(() => {
   }
   return conversationMessage('conversation.tool.command.copy');
 });
-function settleCopyFeedback(next: 'copied' | 'failed'): void {
-  copyFeedback.value = next;
-  if (copyFeedbackTimer !== undefined) clearTimeout(copyFeedbackTimer);
-  copyFeedbackTimer = setTimeout(() => {
-    copyFeedback.value = 'idle';
-    copyFeedbackTimer = undefined;
-  }, 2_000);
-}
 async function copyCommandAndOutput(): Promise<void> {
   try {
     await navigator.clipboard.writeText(
       projectCommandClipboardText(commandText.value, data.value.observation)
     );
-    settleCopyFeedback('copied');
+    showCopyFeedback('copied', 2000);
   } catch (error: unknown) {
     console.error('[CommandExecutionCard] 复制命令和输出失败:', error);
-    settleCopyFeedback('failed');
+    showCopyFeedback('failed', 2000);
   }
 }
 const incompleteText = computed(() => {
@@ -344,8 +336,5 @@ const incompleteText = computed(() => {
   );
   const title = conversationMessage('conversation.tool.command.outputIncomplete');
   return reasons.length === 0 ? title : `${title}：${reasons.join('；')}`;
-});
-onBeforeUnmount(() => {
-  if (copyFeedbackTimer !== undefined) clearTimeout(copyFeedbackTimer);
 });
 </script>

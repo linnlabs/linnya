@@ -41,6 +41,7 @@ import {
 import { ensureUpdateLocalizationRegistered } from './update/orchestration/ensureUpdateLocalizationRegistered'
 import { ensureWindowCloseLocalizationRegistered } from './lifecycle/orchestration/ensureWindowCloseLocalizationRegistered'
 import { ensureBackendHealthLocalizationRegistered, startBackendHealthLifecycle } from './backend-health'
+import { resolveCurrentSystemMessage } from './system/functions/resolveCurrentSystemMessage'
 import { ensureSystemLocalizationRegistered } from './system/orchestration/ensureSystemLocalizationRegistered'
 import { ensurePluginStoreLocalizationRegistered } from '../domains/plugin-store/orchestration/ensurePluginStoreLocalizationRegistered'
 import { ensureWorkspaceLocalizationRegistered } from '../domains/workspace/orchestration/ensureWorkspaceLocalizationRegistered'
@@ -107,6 +108,10 @@ const rootComponent = conversationFixtureId === 'conversation-virtualizer-spike'
           ? executionNoticeFixture.ConversationExecutionNoticeFixturePage
           : App
 
+// 入口依赖求值和首次挂载连在一起会阻塞主线程。趁还没有应用状态和订阅时让出一次任务，
+// 保持后面的装配、挂载和首帧握手连续执行。
+await window.scheduler.yield()
+
 const app = createApp(rootComponent)
 const pinia = createPinia()
 pinia.use(createPersistedState({ debug: import.meta.env.DEV }))
@@ -171,6 +176,11 @@ app.config.globalProperties.$uiStore = uiStore
 
 if (!isConversationFixture) {
   if (window.electronAPI) installGenerationConfirmation(window.electronAPI)
+  // 在首帧握手前订阅，只有 Main 发起的恢复才提示，普通启动和刷新不提示。
+  const stopRecoveryNotice = window.electronAPI?.onWindowRendererRecovered?.(() => {
+    useNotificationStore().show(resolveCurrentSystemMessage('system.window.recovered'), 'info', 6000)
+  })
+  if (stopRecoveryNotice) app.onUnmount(stopRecoveryNotice)
   // 夹具不启动业务后台任务，避免模型请求、知识库请求和 SSE 干扰逐帧测量。
   startModelCatalogLifecycle().then(() => {
     app.onUnmount(syncScheduledDefaultModel())

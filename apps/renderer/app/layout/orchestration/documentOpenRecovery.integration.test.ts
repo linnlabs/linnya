@@ -11,8 +11,9 @@ import {
   deactivateFileSession, getActiveFileSession, registerFileTypeHandler, requestSave,
   type FileSessionDescriptor,
 } from '@/domains/workspace/services/file-manager';
+import { registerWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import { useLayoutStore } from '../store/layoutStore';
-import { installDocumentTabsSync } from './documentTabs';
+import { closeDocumentTabIds, closeOtherDocumentTabIds, installDocumentTabsSync } from './documentTabs';
 import { createWorkspaceNavigation } from './workspaceNavigation';
 
 const ready = vi.hoisted(() => vi.fn<(surface: unknown, options: { signal: AbortSignal }) => Promise<void>>());
@@ -45,6 +46,7 @@ let watchers: ReturnType<typeof effectScope>;
 beforeEach(() => {
   vi.resetAllMocks();
   setActivePinia(createPinia());
+  registerWorkspaceNavigationPort(navigation);
   useFileStore().setAutoSaveInterval(0);
   useNavigationScope().enterProject(request.projectId);
   for (const type of ['editor', 'deferred']) registerFileTypeHandler({ type, open, save });
@@ -150,4 +152,51 @@ it('无会话时关闭、切换不误报，显式保存则失败并提示', asyn
   expect(await requestSave('manual')).toBe(false);
   expect(useNotificationStore().isVisible).toBe(true);
   expect(useNotificationStore().type).toBe('error');
+});
+
+it('最后一个标签在保存成功后才移除并关闭编辑器', async () => {
+  await navigation.openDocument(request);
+  const original = tabs();
+  const pending = closeDocumentTabIds(request.projectId, [request.documentId]);
+  const beforeSave = tabs();
+  await pending;
+  expect(beforeSave).toEqual(original);
+  expect(save).toHaveBeenCalledOnce();
+  expect(tabs()).toEqual({ tabs: [], recent: [], closed: original.tabs });
+  expect(useLayoutStore().state.activeDocument).toBeNull();
+  expect(getActiveFileSession()).toBeNull();
+  expect(useNotificationStore().isVisible).toBe(false);
+});
+
+it('关闭时保存失败保留标签、编辑器、未保存内容和关闭历史，并提示失败', async () => {
+  await navigation.openDocument(request);
+  useFileStore().setDirty(true);
+  const original = tabs();
+  save.mockResolvedValueOnce(false);
+  await closeDocumentTabIds(request.projectId, [request.documentId]);
+  expect(tabs()).toEqual(original);
+  expect(useLayoutStore().state.activeDocument?.id).toBe(request.documentId);
+  expect(getActiveFileSession()?.documentId).toBe(request.documentId);
+  expect(useFileStore().isDirty).toBe(true);
+  expect(useNotificationStore()).toMatchObject({ isVisible: true, type: 'error' });
+});
+
+it('批量关闭被保存拒绝时保留具体错误，重试成功后才切换到剩余标签', async () => {
+  await navigation.openDocument(request);
+  await navigation.openDocument({ ...request, documentId: 'second' });
+  await navigation.openDocument({ ...request, documentId: 'third' });
+  const original = tabs();
+  save.mockImplementationOnce(async () => {
+    useNotificationStore().show('文档已被修改', 'error');
+    return false;
+  });
+  await closeOtherDocumentTabIds(request.projectId, request.documentId);
+  expect(tabs()).toEqual(original);
+  expect(useNotificationStore().message).toBe('文档已被修改');
+  expect(useLayoutStore().state.activeDocument?.id).toBe('third');
+  expect(getActiveFileSession()?.documentId).toBe('third');
+  await closeOtherDocumentTabIds(request.projectId, request.documentId);
+  expect(tabs().recent).toEqual([request.documentId]);
+  expect(tabs().closed.map(tab => tab.id)).toEqual(['second', 'third']);
+  expect(getActiveFileSession()?.documentId).toBe(request.documentId);
 });

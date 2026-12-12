@@ -13,6 +13,7 @@ import {
   resolveIconButtonElement,
   useAnchoredPosition,
   useModalPresence,
+  useTimer,
   type AnchoredAnchor,
 } from '@linnya/renderer-ui';
 import { useAssistantStore } from '../../store/assistantStore';
@@ -94,9 +95,8 @@ export function useSidebarChatList(
   const isHistoryRevealPulseActive = ref(false);
   const pendingRevealPulseKey = ref<number | null>(null);
   const isConversationListExpanded = ref(false);
-  let loadConversationsTimer: ReturnType<typeof setTimeout> | null = null;
-  let revealPulseTimer: ReturnType<typeof setTimeout> | null = null;
-  let revealFlushTimer: ReturnType<typeof setTimeout> | null = null;
+  const loadConversationsTimer = useTimer();
+  const revealPulseTimer = useTimer();
 
   const activeConversationId = computed(() => assistantStore.activeConversationId);
   const scopeKey = computed(() => {
@@ -113,7 +113,6 @@ export function useSidebarChatList(
   const isLoading = computed(() => historyListStore.isLoadingByScope(props.scope));
   const error = computed(() => historyListStore.errorByScope(props.scope));
   const hasLoaded = computed(() => historyListStore.hasLoadedScope(props.scope));
-  const isLoadInFlight = computed(() => isLoading.value);
   // 已加载的空列表也是正式结果；后台刷新不能用五行骨架替换它、改变抽屉目标高度。
   const shouldShowInitialLoading = computed(() => isLoading.value && !hasLoaded.value);
 
@@ -185,12 +184,6 @@ export function useSidebarChatList(
     batchSelectedConversationIds.value.includes(conversationId)
   );
 
-  const flushPendingHistoryRevealPulse = (): void => {
-    if (pendingRevealPulseKey.value === null) return;
-    pendingRevealPulseKey.value = null;
-    triggerHistoryRevealPulse();
-  };
-
   const loadConversations = async (options: LoadConversationsOptions): Promise<void> => {
     const requestKey = listRequestKey.value;
     await historyListStore.loadScopeList(props.scope, {
@@ -200,7 +193,6 @@ export function useSidebarChatList(
     });
 
     if (requestKey === listRequestKey.value) {
-      flushPendingHistoryRevealPulse();
       void nextTick(() => {
         emit('display-change');
       });
@@ -208,37 +200,13 @@ export function useSidebarChatList(
   };
 
   const scheduleLoadConversations = (options: LoadConversationsOptions, delayMs: number): void => {
-    if (loadConversationsTimer) {
-      clearTimeout(loadConversationsTimer);
-      loadConversationsTimer = null;
-    }
-
     if (delayMs <= 0) {
+      loadConversationsTimer.cancel();
       void loadConversations(options);
       return;
     }
 
-    loadConversationsTimer = setTimeout(() => {
-      loadConversationsTimer = null;
-      void loadConversations(options);
-    }, delayMs);
-  };
-
-  const triggerHistoryRevealPulse = (): void => {
-    if (revealPulseTimer) {
-      clearTimeout(revealPulseTimer);
-      revealPulseTimer = null;
-    }
-    if (revealFlushTimer) {
-      clearTimeout(revealFlushTimer);
-      revealFlushTimer = null;
-    }
-
-    isHistoryRevealPulseActive.value = true;
-    revealPulseTimer = setTimeout(() => {
-      isHistoryRevealPulseActive.value = false;
-      revealPulseTimer = null;
-    }, 1000);
+    loadConversationsTimer.start(() => void loadConversations(options), delayMs);
   };
 
   const expandConversationList = (): void => {
@@ -616,18 +584,6 @@ export function useSidebarChatList(
   });
 
   onUnmounted(() => {
-    if (loadConversationsTimer) {
-      clearTimeout(loadConversationsTimer);
-      loadConversationsTimer = null;
-    }
-    if (revealPulseTimer) {
-      clearTimeout(revealPulseTimer);
-      revealPulseTimer = null;
-    }
-    if (revealFlushTimer) {
-      clearTimeout(revealFlushTimer);
-      revealFlushTimer = null;
-    }
     document.removeEventListener('pointerdown', handleDocumentPointerDown, true);
     window.removeEventListener('resize', closeMoreMenu);
     window.removeEventListener('resize', closeContextMenu);
@@ -689,14 +645,21 @@ export function useSidebarChatList(
       if (nextKey === undefined || nextKey === previousKey) return;
       isConversationListExpanded.value = true;
       pendingRevealPulseKey.value = nextKey;
-
-      if (revealFlushTimer) clearTimeout(revealFlushTimer);
-      revealFlushTimer = setTimeout(() => {
-        revealFlushTimer = null;
-        if (isLoadInFlight.value) return;
-        flushPendingHistoryRevealPulse();
-      }, 0);
     },
+  );
+
+  // 列表展开和加载可以在同一轮触发。等当前作用域的行挂载后才开始高亮。
+  watch(
+    [pendingRevealPulseKey, isLoading],
+    ([key, loading]) => {
+      if (key === null || loading) return;
+      pendingRevealPulseKey.value = null;
+      isHistoryRevealPulseActive.value = true;
+      revealPulseTimer.start(() => {
+        isHistoryRevealPulseActive.value = false;
+      }, 1000);
+    },
+    { flush: 'post' },
   );
 
   return {

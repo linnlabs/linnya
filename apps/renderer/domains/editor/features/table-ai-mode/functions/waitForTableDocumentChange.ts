@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import { isRecord } from '@linnya/foundation';
 
 export interface TableTransactionEventSource {
@@ -22,12 +23,12 @@ export function runAndWaitForTableDocumentChange(
 ): Promise<boolean> {
   return new Promise((resolve, reject) => {
     let settled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    const timer = createTimer();
     const finish = (operationSucceeded: boolean) => {
       if (settled) return;
       settled = true;
       source.off('transaction', onTransaction);
-      if (timer) clearTimeout(timer);
+      timer.cancel();
       resolve(operationSucceeded);
     };
     const onTransaction = (payload: unknown) => {
@@ -35,7 +36,7 @@ export function runAndWaitForTableDocumentChange(
     };
 
     source.on('transaction', onTransaction);
-    timer = setTimeout(() => finish(true), timeoutMs);
+    timer.start(() => finish(true), timeoutMs);
 
     try {
       if (!operation()) finish(false);
@@ -43,7 +44,7 @@ export function runAndWaitForTableDocumentChange(
       if (!settled) {
         settled = true;
         source.off('transaction', onTransaction);
-        clearTimeout(timer);
+        timer.cancel();
       }
       reject(error);
     }

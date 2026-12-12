@@ -1,13 +1,13 @@
 import type PptxGenJS from 'pptxgenjs';
 import {
   resolveTextLayoutContract,
-  type Box,
   type TextAutoFitPolicy,
   type TextBoxInsets,
   type TextLayoutContract,
   type TextLayoutProfile,
   type TextWrapPolicy,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/textLayout';
+import type { Box } from '@plugin/slides/shared/deckSpec';
 
 const POINTS_PER_INCH = 72;
 

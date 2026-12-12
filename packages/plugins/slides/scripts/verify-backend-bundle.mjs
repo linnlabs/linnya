@@ -17,9 +17,7 @@ import {
 } from './build/copyYogaRuntime.mjs';
 
 // App Server 入口只负责编排、查询与持久化；PPTX 生成依赖属于 build Worker。
-// Worker 必需的两份纯身份 schema 随插件内联，增加约 50 KiB；ppt_direction 的视觉方向池与
-// inspect 的方向贯彻检查在 App Server 运行，约 95 KiB（池内中文按 \u 转义计）；仍禁止整套物化栈回流。
-// 插件清单合同新增数据存储声明与应用面槽位（插件全生命周期），随 plugin-host-contract 内联约 1.4 KiB。
+// ppt_direction 的视觉方向池与 inspect 的方向贯彻检查在 App Server 运行，仍禁止整套物化栈回流。
 // 2026-11 外部命令行导出 PPTX（export 子命令的编排、文件名、原子写入、帮助文本与参数报错原因）增加约 6.4 KiB，
 // 当时余量 4.7 KiB，故由 2.31 MiB 放宽到 2.32 MiB；导出仍复用 coordinator.export，未带入新依赖。
 // 2026-11 灵感（内置灵感的读取与校验、按场景发放、交给 Agent 的用法说明）增加约 11 KiB，当时已无余量，
@@ -34,8 +32,10 @@ const MAX_BACKEND_ENTRY_BYTES = 2.35 * 1024 * 1024;
 // 1.4 KiB，故由 1.6 MiB 放宽到 1.65 MiB；再放宽同样要先确认增量是正常功能代码。
 // 2026-11 灵感声明（direction.inspiration 的身份 schema）与插件清单的 coreAgentTools 合同（随
 // @app/schemas 内联，约 0.6 KiB）合起来超出 18 字节，都是正常功能代码，故放宽到 1.66 MiB。
-// Worker 为什么要带整份插件清单 schema 还没查，收回预算时从这里入手。
-const MAX_PRESENTATION_BUILD_WORKER_BYTES = 1.66 * 1024 * 1024;
+// 2026-12 Worker 改走 shared 语义子入口，不再经根桶卷入清单 schema、semver 与 Acorn，实测
+// 1.40 MiB（减少约 242 KiB），故收紧到 1.50 MiB：约 100 KiB 余量够正常功能增长（以往每项数 KiB），
+// 依赖回流（数百 KiB 起）仍会被拦下。
+const MAX_PRESENTATION_BUILD_WORKER_BYTES = 1.5 * 1024 * 1024;
 // TypeScript compiler artifact约 6.3 MiB；MathJax/STIX2 作为 backend、build Worker 与 CLI
 // 共用的单一自包含 runtime 约 1.8 MiB。13.5 MiB 为当前完整制品保留约 10% 漂移空间，
 // 不能通过再次内联 MathJax、复制 runtime 或顺带打入新依赖来消耗。
@@ -46,12 +46,22 @@ const TYPESCRIPT_INPUT_PATTERN =
 const PRESENTATION_BUILD_WORKER_ONLY_INPUT_PATTERNS = Object.freeze([
   /node_modules\/(?:\.pnpm\/pptxgenjs@[^/]+\/node_modules\/)?pptxgenjs\//u,
   /node_modules\/(?:\.pnpm\/pptx-automizer@[^/]+\/node_modules\/)?pptx-automizer\//u,
-  /packages\/plugins\/slides\/src\/backend\/engine\/(?:DeckAssembler|PreparedDeckAssembler|FreeformCompiler|FreeformPptxCompiler|StructuredCompiler)\.ts$/u,
-  /packages\/plugins\/slides\/src\/backend\/engine\/patch\/PatchCompiler\.ts$/u,
-  /packages\/plugins\/slides\/src\/backend\/features\/presentationBuildExecution\/functions\/materializePresentationPptx\.ts$/u,
+  // 构建和开发监听都在插件目录运行，metafile 的源码键相对该目录生成。
+  /^src\/backend\/engine\/(?:DeckAssembler|PreparedDeckAssembler|FreeformCompiler|FreeformPptxCompiler|StructuredCompiler)\.ts$/u,
+  /^src\/backend\/engine\/patch\/PatchCompiler\.ts$/u,
+  /^src\/backend\/features\/presentationBuildExecution\/functions\/materializePresentationPptx\.ts$/u,
 ]);
 const TYPESCRIPT_RUNTIME_RELATIVE_DIR = 'node_modules/typescript';
 const YOGA_RUNTIME_RELATIVE_DIR = 'node_modules/yoga-layout';
+
+// Worker 与主入口共用一次构建。只检查 Worker 自己的输入，包含贡献 0 字节的转导出模块。
+const FORBIDDEN_BUILD_WORKER_INPUTS = Object.freeze([
+  /(?:^|\/slides\/)src\/shared\/(?:index|pluginMeta|agentIdentity)\.ts$/u,
+  /(?:^|\/)schemas\/src\/(?:plugins\/manifest|conversation\/selected-agent)\.ts$/u,
+  /(?:^|\/)plugin\.json$/u,
+  /(?:^|\/)node_modules\/semver\//u,
+  /(?:^|\/)node_modules\/acorn\//u,
+]);
 
 /** Backend 门禁同时约束启动入口依赖图和完整自包含 runtime，而不是只看 zip。 */
 export async function verifySlidesBackendBundle({ backendDir, bundlePath, metafilePath }) {
@@ -74,19 +84,7 @@ export async function verifySlidesBackendBundle({ backendDir, bundlePath, metafi
   }
 
   const metafile = JSON.parse(rawMetafile);
-  const entryOutput = findEntryOutput(metafile.outputs, bundlePath);
-  const inputPaths = Object.keys(entryOutput.inputs ?? {}).map(normalizePath);
-  if (inputPaths.some(inputPath => TYPESCRIPT_INPUT_PATTERN.test(inputPath))) {
-    throw new Error('Slides backend entry eagerly bundles the TypeScript compiler.');
-  }
-  const misplacedBuildInputs = inputPaths.filter(inputPath =>
-    PRESENTATION_BUILD_WORKER_ONLY_INPUT_PATTERNS.some(pattern => pattern.test(inputPath))
-  );
-  if (misplacedBuildInputs.length > 0) {
-    throw new Error(
-      `Slides backend entry bundles presentation build Worker inputs: ${misplacedBuildInputs.join(', ')}`
-    );
-  }
+  verifySlidesBackendDependencies({ metafile, bundlePath, presentationBuildWorkerPath });
 
   const runtimeDir = path.join(backendDir, TYPESCRIPT_RUNTIME_RELATIVE_DIR);
   const runtimeSummary = await verifyPackagedTypeScriptRuntime(runtimeDir);
@@ -109,10 +107,45 @@ export async function verifySlidesBackendBundle({ backendDir, bundlePath, metafi
 
   process.stdout.write(
     `[slides-backend] bundle guard passed: entry=${formatMiB(bundleStats.size)} / ${formatMiB(MAX_BACKEND_ENTRY_BYTES)}, ` +
+      `worker=${formatMiB(workerStats.size)} / ${formatMiB(MAX_PRESENTATION_BUILD_WORKER_BYTES)}, ` +
       `backend=${formatMiB(backendBytes)} / ${formatMiB(MAX_BACKEND_DIRECTORY_BYTES)}, ` +
       `typescript=${runtimeSummary.packageVersion}/${formatMiB(runtimeSummary.compilerBytes)}, libs=${runtimeSummary.standardLibFiles.length}, ` +
       `yoga=${yogaSummary.packageVersion}, modules=${yogaSummary.moduleFiles.length}\n`
   );
+}
+
+export function verifySlidesBackendDependencies({ metafile, bundlePath, presentationBuildWorkerPath }) {
+  verifyPresentationBuildWorkerDependencies(findEntryOutput(metafile.outputs, presentationBuildWorkerPath));
+  const entryOutput = findEntryOutput(metafile.outputs, bundlePath);
+  const inputPaths = Object.keys(entryOutput.inputs ?? {}).map(normalizePath);
+  if (inputPaths.some(inputPath => TYPESCRIPT_INPUT_PATTERN.test(inputPath))) {
+    throw new Error('Slides backend entry eagerly bundles the TypeScript compiler.');
+  }
+  const misplacedBuildInputs = inputPaths.filter(inputPath =>
+    PRESENTATION_BUILD_WORKER_ONLY_INPUT_PATTERNS.some(pattern => pattern.test(inputPath))
+  );
+  if (misplacedBuildInputs.length > 0) {
+    throw new Error(
+      `Slides backend entry bundles presentation build Worker inputs: ${misplacedBuildInputs.join(', ')}`
+    );
+  }
+}
+
+function verifyPresentationBuildWorkerDependencies(output) {
+  const inputs = Object.keys(output.inputs).map(normalizePath);
+  // 每类只报一个命中路径，避免整棵 semver 依赖树淹没可定位的源码入口。
+  const forbidden = FORBIDDEN_BUILD_WORKER_INPUTS
+    .map(pattern => inputs.find(inputPath => pattern.test(inputPath)))
+    .filter(Boolean);
+  // 身份依赖也可能变成裸 import。Worker 没有 Host 模块解析器，不能依赖宿主提供这些入口。
+  for (const { external, path: specifier } of output.imports) {
+    if (external && /^(?:@app\/schemas|@plugin\/slides\/shared|acorn|semver)(?:\/|$)/u.test(specifier)) {
+      forbidden.push(specifier);
+    }
+  }
+  if (forbidden.length > 0) {
+    throw new Error(`Slides presentation build worker has forbidden dependencies: ${forbidden.join(', ')}`);
+  }
 }
 
 async function verifyPresentationBuildWorkerRuntime(workerPath) {

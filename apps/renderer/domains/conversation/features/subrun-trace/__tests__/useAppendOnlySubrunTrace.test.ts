@@ -32,6 +32,21 @@ async function flushAdmission(): Promise<void> {
 }
 
 describe('useAppendOnlySubrunTrace', () => {
+  it('本轮接纳前卸载子运行卡，不再把事件交给旧卡', async () => {
+    const scope = effectScope();
+    const onEvents = vi.fn();
+    scope.run(() => useAppendOnlySubrunTrace({
+      subrunTrace: () => buckets([traceEvent('event-1')]),
+      version: () => 0,
+      subrunId: () => 'subrun-1',
+      onReset: vi.fn(),
+      onEvents,
+    }));
+    scope.stop();
+    await flushAdmission();
+    expect(onEvents).not.toHaveBeenCalled();
+  });
+
   it('初始 bucket 在 reactive flush 之后完整接纳', async () => {
     const source = ref<SubrunTraceBucketMap>(buckets([traceEvent('event-1')]));
     const projected: string[] = [];

@@ -153,8 +153,11 @@ export function createConversationExecutionRuntimeFactory(input: {
           evaluator: sandboxEvaluatorRuntime.launch,
           platformRuntime: commandRuntimeFacts.platformRuntime,
           utilityProcessFork: input.sandboxUtilityProcessFork,
-          // Slides 人工编辑每次都要整稿求值；常备一个已启动的 Utility，空闲 5 分钟后退役。
-          utilityPrewarm: { idleMs: SANDBOX_UTILITY_PREWARM_IDLE_MS },
+          // 只有 macOS owner 能交付一次性 stdin；Windows Job 保持 Utility 预热和原启动协议。
+          utilityPrewarm: {
+            idleMs: SANDBOX_UTILITY_PREWARM_IDLE_MS,
+            evaluator: commandRuntimeFacts.platformRuntime.platform === 'darwin',
+          },
         });
         return Object.freeze({
           command: commandScope,

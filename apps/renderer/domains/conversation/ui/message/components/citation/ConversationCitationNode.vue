@@ -41,7 +41,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onUnmounted, watch } from 'vue';
+import { ref, computed, watch } from 'vue';
+import { useTimer } from '@linnya/renderer-ui';
 import type { ConversationCitation } from '@app/schemas';
 import { useConversationLocalization } from '../../../useConversationLocalization';
 import ConversationCitationPopover from './ConversationCitationPopover.vue';
@@ -95,7 +96,7 @@ const displayIndexText = computed(() => {
 
 
 // 用于延迟隐藏弹窗（让用户可以移动到弹窗上）
-let hideTimer: ReturnType<typeof setTimeout> | null = null;
+const hideTimer = useTimer();
 const HIDE_DELAY = 150;
 
 // ============================================================================
@@ -132,22 +133,14 @@ watch([showPopover, knowledgeSourceId], ([visible, sourceId], _previous, onClean
 // 方法
 // ============================================================================
 
-function clearHideTimer(): void {
-  if (hideTimer) {
-    clearTimeout(hideTimer);
-    hideTimer = null;
-  }
-}
-
 function scheduleHide(): void {
-  clearHideTimer();
-  hideTimer = setTimeout(() => {
+  hideTimer.start(() => {
     showPopover.value = false;
   }, HIDE_DELAY);
 }
 
 function handleMouseEnter(): void {
-  clearHideTimer();
+  hideTimer.cancel();
   showPopover.value = true;
 }
 
@@ -156,7 +149,7 @@ function handleMouseLeave(): void {
 }
 
 function handlePopoverMouseEnter(): void {
-  clearHideTimer();
+  hideTimer.cancel();
 }
 
 function handlePopoverMouseLeave(): void {
@@ -174,8 +167,4 @@ function handleClick(): void {
 // ============================================================================
 // 生命周期
 // ============================================================================
-
-onUnmounted(() => {
-  clearHideTimer();
-});
 </script>

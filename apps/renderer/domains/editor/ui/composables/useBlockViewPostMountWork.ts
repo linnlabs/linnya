@@ -1,3 +1,4 @@
+import { createTimer, onNextFrame } from '@linnya/renderer-ui';
 import type { ComputedRef } from 'vue';
 
 interface EditorPerfBenchmarkControl {
@@ -32,7 +33,7 @@ export interface BlockViewPostMountWorkOptions {
 const BLOCK_VIEW_POST_MOUNT_BATCH_SIZE = 12;
 const BLOCK_VIEW_POST_MOUNT_BATCH_BUDGET_MS = 8;
 const blockViewPostMountQueue: BlockViewPostMountJob[] = [];
-let blockViewPostMountFlushTimer: number | null = null;
+const blockViewPostMountFlushTimer = createTimer();
 
 function readBenchmarkControl(): EditorPerfBenchmarkControl {
   if (typeof window === 'undefined') return {};
@@ -59,11 +60,8 @@ export function checkBlockViewInViewportSync(el: HTMLElement): boolean {
 }
 
 function scheduleBlockViewPostMountFlush(): void {
-  if (typeof window === 'undefined' || blockViewPostMountFlushTimer !== null) return;
-  blockViewPostMountFlushTimer = window.setTimeout(() => {
-    blockViewPostMountFlushTimer = null;
-    flushBlockViewPostMountQueue();
-  }, 0);
+  if (typeof window === 'undefined') return;
+  blockViewPostMountFlushTimer.startIfIdle(flushBlockViewPostMountQueue, 0);
 }
 
 function enqueueBlockViewPostMountJob(job: BlockViewPostMountJob): void {
@@ -94,7 +92,7 @@ function flushBlockViewPostMountQueue(): void {
   }
 }
 
-export function runBlockViewPostMountWork(options: BlockViewPostMountWorkOptions): void {
+export function runBlockViewPostMountWork(options: BlockViewPostMountWorkOptions): (() => void) | undefined {
   logBlockViewMountMicrotask(options.blockId.value, 'postWork:start');
   const el = options.getRootBlockOuterEl();
   if (!el || options.isUnmounted()) {
@@ -117,7 +115,7 @@ export function runBlockViewPostMountWork(options: BlockViewPostMountWorkOptions
     return;
   }
 
-  requestAnimationFrame(() => {
+  const cancelFrame = onNextFrame(() => {
     if (options.isUnmounted()) return;
     if (!options.shouldMountBlockChrome.value && el && checkBlockViewInViewportSync(el)) {
       if (readBenchmarkControl().disableInitialBlockChromeMount) {
@@ -128,27 +126,32 @@ export function runBlockViewPostMountWork(options: BlockViewPostMountWorkOptions
     }
   });
   logBlockViewMountMicrotask(options.blockId.value, 'postWork:end');
+  return cancelFrame;
 }
 
-export function scheduleBlockViewPostMountWork(options: BlockViewPostMountWorkOptions): void {
+export function scheduleBlockViewPostMountWork(options: BlockViewPostMountWorkOptions): (() => void) | undefined {
   if (readBenchmarkControl().disableBlockViewPostMountWork) {
     logBlockViewMountMicrotask(options.blockId.value, 'mounted:skip-post-work');
     return;
   }
 
   const mountedBlockId = options.blockId.value;
+  // 队列在宏任务里运行，二次视口检查还会再跨一帧。卸载和换块时两个阶段都要失效。
+  let cancelled = false;
+  let cancelFrame: (() => void) | undefined;
   enqueueBlockViewPostMountJob({
     blockId: mountedBlockId,
-    isCancelled: () => options.isUnmounted() || options.blockId.value !== mountedBlockId,
-    run: () => runBlockViewPostMountWork(options),
+    isCancelled: () => cancelled || options.isUnmounted() || options.blockId.value !== mountedBlockId,
+    run: () => { cancelFrame = runBlockViewPostMountWork(options); },
   });
   logBlockViewMountMicrotask(options.blockId.value, 'mounted:queued-post-work');
+  return () => {
+    cancelled = true;
+    cancelFrame?.();
+  };
 }
 
 export function clearBlockViewPostMountQueueForTest(): void {
   blockViewPostMountQueue.splice(0);
-  if (blockViewPostMountFlushTimer !== null && typeof window !== 'undefined') {
-    window.clearTimeout(blockViewPostMountFlushTimer);
-  }
-  blockViewPostMountFlushTimer = null;
+  blockViewPostMountFlushTimer.cancel();
 }

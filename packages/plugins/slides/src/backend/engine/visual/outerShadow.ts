@@ -1,5 +1,7 @@
 import type { Document as XmlDocument, Element as XmlElement } from '@xmldom/xmldom';
-import { DEFAULT_SHADOW_OPACITY, toPptxHexColor, type ShapeShadow } from '@plugin/slides/shared';
+import { DEFAULT_SHADOW_OPACITY } from '@plugin/slides/shared/renderModel';
+import { toPptxHexColor } from '@plugin/slides/shared/visual';
+import type { ShapeShadow } from '@plugin/slides/shared/deckSpec';
 
 const POINT_TO_EMU = 12_700;
 const OOXML_ANGLE_UNIT = 60_000;

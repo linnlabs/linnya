@@ -2,7 +2,7 @@
 
 前端调试与本机界面验收优先用 `pnpm -s probe`。探针运行当前 checkout 的真实 Electron、Preload、App Server 和 Vite。默认窗口隐藏，使用独立的临时 profile、Workspace、插件目录、CLI 连接文件、端口和 Vite 缓存。可以和同一目录的 `dev:electron` 同时运行。
 
-需要 macOS、Node 24 和已安装的工作区依赖。`up` / `restart` 启动前比对 Main、Preload、Backend 产物与会进入这些产物的源码，并检查磁盘插件声明的 `linnya.development.requiredOutputs` 是否齐全；开发模式的 backend 实际从插件工作区 `packages/plugins/<id>/dist` 加载，`extraResources/plugins/<id>` 只作为 seed 和“从随包重装”的来源，因此两份产物分开检查。没有声明 `requiredOutputs` 的开发插件不参与这项插件产物检查。工作区构建产物缺失或过期时会先运行 `pnpm run dev:electron --build-only`；随包副本缺失或过期时，默认会在构建锁内运行 `pnpm run package:plugins:official` 与 `pnpm run prepare:extra-resources`，后者按完整官方插件集重置 `extraResources/plugins`，清掉孤儿副本后重新生成；只有重建后仍不新鲜才报 `BUILD_STALE`。`--mode bundled` 时整个 `extraResources/plugins` 缺失（且未用 `LINNYA_PROBE_BUNDLED_PLUGIN_ROOT` 指定替代目录）也按随包副本缺失处理，先生成再启动；否则 Desktop 会缺少随包插件，旧资料里的插件因不在可信装配清单而让启动失败。显式 `--no-build` 保持只读并直接报告 `BUILD_STALE`。结果的 `build` 报告是否重建、原因与耗时，构建输出写入当前 worktree 探针临时目录的 `build.log`。同一 worktree 的多个实例同时启动只构建一次。Renderer、样式和测试文件不触发重建，由 Vite 热更新（`CI` 环境下探针关闭 Vite 文件监听，避免新建检出的文件系统元数据扫描在中途触发整页重载）。复用已运行的实例时只提示 `buildStale`，用 `restart` 载入新构建。Renderer 与 Backend 产物不同步导致 RPC 被拒时，启动立即失败为 `BUILD_MISMATCH`，不等超时。重启保留 Workspace 和 profile，并优先复用 Renderer 端口。端口被其他进程占用时 Vite 会选新端口，依赖 origin 的界面偏好会按新页面初始化。
+需要 macOS、Node 24 和已安装的工作区依赖。`up` / `restart` 启动前比对 Main、Preload、Backend 产物与会进入这些产物的源码，检查 Headless Node 运行时的 `extraResources/headless-node-runtime/<平台>/<架构>/runtime-manifest.json` 是否存在（下载中断时主产物已经生成，只缺这份清单，再次启动会因 ENOENT 失败），并检查磁盘插件声明的 `linnya.development.requiredOutputs` 是否齐全；开发模式的 backend 实际从插件工作区 `packages/plugins/<id>/dist` 加载，`extraResources/plugins/<id>` 只作为 seed 和“从随包重装”的来源，因此两份产物分开检查。没有声明 `requiredOutputs` 的开发插件不参与这项插件产物检查。工作区构建产物缺失或过期时会先运行 `pnpm run dev:electron --build-only`；随包副本缺失或过期时，默认会在构建锁内运行 `pnpm run package:plugins:official` 与 `pnpm run prepare:extra-resources`，后者按完整官方插件集重置 `extraResources/plugins`，清掉孤儿副本后重新生成；只有重建后仍不新鲜才报 `BUILD_STALE`。`--mode bundled` 时整个 `extraResources/plugins` 缺失（且未用 `LINNYA_PROBE_BUNDLED_PLUGIN_ROOT` 指定替代目录）也按随包副本缺失处理，先生成再启动；否则 Desktop 会缺少随包插件，旧资料里的插件因不在可信装配清单而让启动失败。显式 `--no-build` 保持只读并直接报告 `BUILD_STALE`。结果的 `build` 报告是否重建、原因与耗时，构建输出写入当前 worktree 探针临时目录的 `build.log`。同一 worktree 的多个实例同时启动只构建一次。Renderer、样式和测试文件不触发重建，由 Vite 热更新（`CI` 环境下探针关闭 Vite 文件监听，避免新建检出的文件系统元数据扫描在中途触发整页重载）。复用已运行的实例时只提示 `buildStale`，用 `restart` 载入新构建。Renderer 与 Backend 产物不同步导致 RPC 被拒时，启动立即失败为 `BUILD_MISMATCH`，不等超时。重启保留 Workspace 和 profile，并优先复用 Renderer 端口。端口被其他进程占用时 Vite 会选新端口，依赖 origin 的界面偏好会按新页面初始化。
 
 ## 从快照到回归
 
@@ -20,6 +20,7 @@
 | --- | --- |
 | `up` / `restart` | `--name <实例>`、`--window hidden\|inactive\|visible`、`--mode dev\|bundled`、`--size 1400x900`、`--fresh`、`--no-build`。默认 `dev` 加载当前工作区的开发插件。仅在停止后用 `up --fresh` 清空隔离数据。用 `restart` 应用新启动选项。 |
 | `up --explore` / `restart --explore` | 启用探索模式。Main 记录系统打开与原生弹窗请求，独立的 Vite 实例在 Vue 模板上标记源码位置。读取用 `effects`、`source-ledger` 和 `discover`。用法与拦截清单见[入口探索](./exploration.md)。 |
+| `effects` / `reply-message-box` | `effects [--since <cursor>]` 读取探针系统调用。用 `up --message-boxes manual` 或 `restart --message-boxes manual` 让带父窗口的消息框等待作答，再用 `reply-message-box <id> <按钮编号>` 选择按钮。 |
 | `seed s2\|s4` / `explore sidebar\|overview\|settings` | 用唯一 `--name` 创建停止的合成种子，或用 `--from <种子名>` 分叉执行专项检查和可见入口遍历。用 `--max-actions` 和 `--max-seconds` 限制整个试点。输出覆盖账本、文案候选、逐状态整窗 PNG 和分组索引。见[入口探索](./exploration.md#最小-l0-试点)。 |
 | `LINNYA_PROBE_BUNDLED_PLUGIN_ROOT=<目录> up` | 用指定目录代替 `extraResources/plugins` 作为随包插件来源，验收不随包分发的插件（例如从插件市场远程安装）。目录结构与 `extraResources/plugins` 相同；配合 `LINNYA_DEV_PLUGIN_CATALOG_*` 与 `scripts/e2e/plugin-remote/serve-dev-plugin-catalog.mjs` 使用。 |
 | `up --clone-data <目录>` | 停止状态下把一份 Linnya 数据目录（含 `workspace/workspace.sqlite`，如 `_dev_data`）以 APFS 写时复制克隆进实例，替换实例原有 Workspace；归 AppData 根的会话附件与受管图片（`ConversationAttachments/`）、`config/`、`skills/` 和开发数据状态文件放进实例的 `_dev_data/`，引用图片的文稿才能打开。同卷克隆瞬时完成，几乎不占空间。只读源目录，不打开源库。跳过基准结果、对话工作目录、日志、缓存与运行锁。模型凭据在 Electron profile 里，不随数据克隆，克隆实例里用户配置的模型显示缺少凭据；需要真实模型的 Agent 试跑在日常开发实例里做。源库正在写入时在副本上做 `quick_check`，不一致则报 `CLONE_INCONSISTENT`。 |
@@ -40,7 +41,7 @@
 | `accept overview` | 自动启动新的隐藏隔离实例，验收知识库导航、项目概览、菜单定格、逐步列宽与 Slides 打开。自动保存截图、采样、步骤、断言及进程清理结果，成功后清理实例。输出 `manifest` 为独立的验收清单。它覆盖这条业务链，不代表所有界面或发布验收通过。 |
 | `accept settings-transition` | 在隔离窗口录制设置弹窗进出场，检查中间帧与离场节点清理，保存两张时间拼图。 |
 | `accept sidebar-toggle` | 在隔离窗口点左侧栏按钮收起、展开，以及收放途中约 120ms 反向，逐帧（rAF）读侧栏右缘、标题栏侧栏延伸右缘与正文左缘，任一帧相差超过 1px 即失败；每种情况的逐帧数据存入证据。读的是主线程几何，合成线程上的领先只能靠录屏逐帧看。随后打开夹具 Markdown，检查编辑焦点：编辑器里有光标时鼠标点按钮，焦点和光标留在原处、接着用真实按键敲的字（含空格）落在原处；焦点不在编辑器时不被拉进编辑器；键盘聚焦按钮后空格、回车都能收放，焦点留在按钮上。 |
-| `accept header` | 标题栏几何不变量扫描：对话页与文档页 × 窗口 1400/980 × 非全屏/全屏 × 中/英文 × 更新入口无更新/下载中/重启更新/正在重启 × 侧栏收起与 200–500 七档，共 448 组，约 3–4 分钟。每组读元素矩形判定：左侧按钮、更新入口、标题和右侧按钮互不重叠；不伸进分隔线拖动热区；三点命中不被遮挡；处在非拖动区；更新按钮文字不截断、标题截断时至少露出 3 个字宽；不压到窗口按钮；连续测量稳定。失败列出每组条件与涉及的元素和像素，并附该组标题栏截图。全屏由 Main 发出系统全屏事件、经产品自己的处理器通知 Renderer，隐藏窗口不真的进入全屏；真实全屏动画和原生窗口按钮仍走 macOS 真机验收。 |
+| `accept header` | 标题栏几何不变量扫描：对话页与文档页 × 窗口 1400/980 × 非全屏/全屏 × 中/英文 × 更新入口无更新/下载中/重启更新/正在重启 × 侧栏收起与 200–500 七档，共 448 组，约 3–4 分钟。每组读元素矩形判定：左侧按钮、更新入口、标题和右侧按钮互不重叠；不伸进分隔线拖动热区；三点命中不被遮挡（禁用控件被自己的 `.tooltip-trigger` 外壳接住算命中，见 [HoverTooltip](../../../../packages/renderer-ui/src/features/feedback/styles/HoverTooltip.css)）；处在非拖动区；更新按钮文字不截断、标题截断时至少露出 3 个字宽；不压到窗口按钮；连续测量稳定。失败列出每组条件与涉及的元素和像素，并附该组标题栏截图。全屏由 Main 发出系统全屏事件、经产品自己的处理器通知 Renderer，隐藏窗口不真的进入全屏；真实全屏动画和原生窗口按钮仍走 macOS 真机验收。 |
 | `accept perf` | 隐藏窗口冷启动与首动效性能回归场景：在隔离数据实例上记录冷启动各阶段耗时、首帧与 `linnya:startup:*` 标记/测量；开发态测量前先在 Node 侧经 Vite 预热场景模块转换缓存（不加载进 Renderer，冷编译耗时作为无预算信息单列）；复用 `dev-recording` 的 LoAF 与 V8 采样归因（仅交互期间挂载，不留常驻录制），测量设置弹窗冷开、左侧栏首次/二次收放及 Canvas/Slides 首开与二开；跑完后读取 `window.__LINNYA_PERF__` 统一收集口并按既有 Host/插件预算定义输出结构化 JSON 与 `perf` 门结论（超预算时返回 `PERF_BUDGET_EXCEEDED` 并退出非零，同时保证清理全部自有进程）。 |
 
 `--name` 适用于每条命令。负数参数使用等号，如 `--by=-60,0`。默认隐藏模式仍使用真实页面绘制和 CDP 可信输入。探针主窗口禁用 Electron 后台绘制节流，保证长时间隐藏后仍能快速抓图。隐藏和 `inactive` 模式会模拟应用收到的窗口焦点通知，悬停提示可用，系统前台应用保持不变。`--window inactive` 适合人眼旁观，`visible` 允许正常激活窗口。系统菜单、原生对话框、输入法候选窗和系统拖放需走对应的桌面验收。
@@ -67,6 +68,18 @@
 - 场景脚本复用 CDP 与动作模块。交互回归继续走真实应用的正式导航、读写和持久化合同。
 
 探针位于开发脚本层，产品代码与安装包不依赖它。Electron 升级时先跑玩具验收检查窗口拦截、调试协议与截图行为。
+
+### 原生消息框
+
+隐藏探针、探索模式或显式传入 `--message-boxes` 的探针会模拟 `dialog.showMessageBox`。默认选择取消按钮。隐藏探针即使没有启用探索模式，也会记录消息框请求和结果。需要读取内容后再选按钮时，启动或重启实例并传 `--message-boxes manual`。
+
+1. `pnpm -s probe up --name recovery --message-boxes manual` 启动隐藏实例。触发消息框后运行 `pnpm -s probe effects --name recovery`。
+2. 找到 `dialog.showMessageBox` 记录。带父窗口时，`args[0].windowId` 是父窗口编号，`args[1]` 包含类型、标题、正文、说明和按钮。按 `buttons` 的顺序从 0 编号，运行 `pnpm -s probe reply-message-box --name recovery <id> <编号>`。
+3. 再读 `effects`，同一个 `id` 的 `dialog.showMessageBox.result` 会记录结果和按钮编号。手动选择为 `answered`，默认取消为 `canceled`。若应用通过 `AbortSignal` 撤回，结果为 `aborted`，返回取消按钮编号，迟到的作答会被拒绝。
+
+无父窗口的消息框在手动模式下也自动取消，启动失败时可以直接退出。用 `restart --message-boxes cancel` 恢复自动作答。本文的模拟只用于隔离探针会话。
+
+`node scripts/development/features/desktop-probe/acceptance/renderer-recovery.acceptance.mjs` 在真实隐藏实例中连续触发两次渲染进程崩溃，读取恢复消息并选择重新加载，再验证窗口恢复响应时撤回消息框。标准输出包含事件与消息框记录。
 
 业务回归按[业务验收入口](../../../../docs/development/acceptance-scenarios.md)选取，不用重复创建执行框架。
 

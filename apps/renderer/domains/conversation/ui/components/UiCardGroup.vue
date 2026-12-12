@@ -48,7 +48,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { useActionFeedback } from '../composables/useActionFeedback';
 import type { BaseMessage } from '../../types';
 import type { ConversationCardGroupHeader } from '../../definitions/conversationPresentation';
 import UiCardGroupHeader from './UiCardGroupHeader.vue';
@@ -201,13 +202,11 @@ const bodyBindings = computed(() => ({
 }));
 
 // 复制按钮状态
-const showCopiedText = ref(false);
-let copiedFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
+const { feedback: showCopiedText, show: showCopied } = useActionFeedback(false);
 
 // 另存为文档按钮状态
 const isSavingAsDocument = ref(false);
-const showSavedText = ref(false);
-let savedFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
+const { feedback: showSavedText, show: showSaveStatus, resetAfter: scheduleSavedFeedbackReset } = useActionFeedback(false);
 type SaveStatus = 'saved' | 'saving' | 'empty' | 'failed';
 const SAVE_STATUS_MESSAGE_KEYS: Readonly<Record<SaveStatus, ConversationMessageKey>> = {
   saved: 'conversation.turn.saveStatus.saved',
@@ -223,22 +222,6 @@ const savedStatusText = computed(() => {
 function handleMouseEnterActions(): void {
   showCopiedText.value = false;
   showSavedText.value = false;
-}
-
-function scheduleCopiedFeedbackReset(): void {
-  if (copiedFeedbackTimer) clearTimeout(copiedFeedbackTimer);
-  copiedFeedbackTimer = setTimeout(() => {
-    showCopiedText.value = false;
-    copiedFeedbackTimer = null;
-  }, 2000);
-}
-
-function scheduleSavedFeedbackReset(delayMs: number): void {
-  if (savedFeedbackTimer) clearTimeout(savedFeedbackTimer);
-  savedFeedbackTimer = setTimeout(() => {
-    showSavedText.value = false;
-    savedFeedbackTimer = null;
-  }, delayMs);
 }
 
 /**
@@ -281,8 +264,7 @@ const copyGroupAnswers = async (): Promise<void> => {
       }
     }
 
-    showCopiedText.value = true;
-    scheduleCopiedFeedbackReset();
+    showCopied(true, 2000);
   } catch (err) {
     console.error('[UiCardGroup] 复制失败:', err);
   }
@@ -297,7 +279,7 @@ const saveAsDocument = async (): Promise<void> => {
   try {
     isSavingAsDocument.value = true;
     savedStatus.value = 'saving';
-    showSavedText.value = true;
+    showSaveStatus(true);
 
     const content = groupAnswerContent.value;
     if (!content.trim()) {
@@ -343,11 +325,6 @@ const saveAsDocument = async (): Promise<void> => {
     isSavingAsDocument.value = false;
   }
 };
-
-onUnmounted(() => {
-  if (copiedFeedbackTimer) clearTimeout(copiedFeedbackTimer);
-  if (savedFeedbackTimer) clearTimeout(savedFeedbackTimer);
-});
 
 const toggle = () => {
   const nextExpanded = !isExpanded.value;

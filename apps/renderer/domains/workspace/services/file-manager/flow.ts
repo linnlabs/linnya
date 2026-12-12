@@ -3,6 +3,7 @@
  *
  * file-manager 的可测试编排函数集合（纯编排，不直接依赖 store / vue）。
  */
+import { FileSessionSaveFailedError } from './definitions/fileSession';
 
 /**
  * 保存(view-switch) → deactivate → action 的严格顺序编排。
@@ -21,7 +22,7 @@ export async function runSaveDeactivateThen(params: {
     const throwOnSaveFailure = params.throwOnSaveFailure !== false;
     const ok = await params.save();
     if (!ok && throwOnSaveFailure) {
-        throw new Error('[file-manager] runSaveDeactivateThen: save failed');
+        throw new FileSessionSaveFailedError();
     }
     await params.deactivate();
     await params.action();

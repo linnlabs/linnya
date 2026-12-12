@@ -74,7 +74,8 @@ export function dragMoveBlock(options = {}) {
         return false;
       }
 
-      // 使用requestAnimationFrame替代setTimeout，确保DOM更新后再定位光标
+    // 移块事务先更新文档，虚拟化握手只保证目标已挂载，不能证明复用的 DOM 已移到新位置。
+    // 保留原来的帧边界，避免按移动前的位置恢复光标。
       requestAnimationFrame(() => {
         void positionCursorAtBlockEndWithHandshake(editor, sourceId, {
           temporaryPinMs: 800,

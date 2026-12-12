@@ -31,6 +31,7 @@ import {
   APP_SERVER_HEALTH_STATE_CHANNEL,
   type AppServerHealthState,
 } from '../../../shared/app-server-health/definitions/appServerHealthMessage';
+import type { LinnyaLocale } from '@linnya/plugin-host-contract/renderer/localization';
 import type { ExportArtifactTargetRequest } from '@linnya/plugin-host-contract/renderer/exportArtifact';
 import {
   WINDOW_CLOSE_DECISION_DISMISS_CHANNEL,
@@ -56,6 +57,8 @@ import {
 } from '../../../shared/app-lifecycle/definitions/windowFocusProtocol';
 import {
   WINDOW_FIRST_PAINT_READY_CHANNEL,
+  WINDOW_LOCALE_SYNC_CHANNEL,
+  WINDOW_RENDERER_RECOVERED_CHANNEL,
   WINDOW_THEME_SYNC_CHANNEL,
   isMainWindowThemePreference,
   type MainWindowThemePreference,
@@ -257,6 +260,16 @@ export function buildSystemPreloadApi(ipcRenderer: IpcRenderer) {
     /** 首帧绘制提交后通知主进程揭示以 show: false 创建的主窗口。 */
     markWindowFirstPaintReady: () => {
       sendWindowFirstPaintReady(ipcRenderer);
+    },
+
+    syncWindowLocale: (locale: LinnyaLocale) => {
+      ipcRenderer.send(WINDOW_LOCALE_SYNC_CHANNEL, locale);
+    },
+
+    onWindowRendererRecovered: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.once(WINDOW_RENDERER_RECOVERED_CHANNEL, listener);
+      return () => { ipcRenderer.removeListener(WINDOW_RENDERER_RECOVERED_CHANNEL, listener); };
     },
 
     // --- 文件对话框（通用能力，当前由主进程实现）---

@@ -1,4 +1,4 @@
-import { PPTX_DEFAULT_TEXT_INSET, type TextBoxInsets, type TextWrapPolicy } from '@plugin/slides/shared';
+import { PPTX_DEFAULT_TEXT_INSET, type TextBoxInsets, type TextWrapPolicy } from '@plugin/slides/shared/textLayout';
 import type { FlexProps, LayoutTextNode } from './LayoutTypes.js';
 
 /** 将作者的简写在编译边界归一化；省略的边沿用 PowerPoint 默认值。 */

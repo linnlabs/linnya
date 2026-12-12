@@ -209,6 +209,15 @@ export async function runProbeCommand(parsed) {
     const since = numberOption(values.since ?? '0', '--since', { integer: true });
     return readProbeEffects(probeStatus(values.name), since);
   }
+  if (command === 'reply-message-box') {
+    if (positionals.length !== 2) usage('reply-message-box 需要请求 ID 和从 0 开始的按钮编号');
+    const [id, button] = positionals;
+    const response = numberOption(button, '按钮编号', { integer: true });
+    const replied = await evaluateMain(requireReady(values.name),
+      `globalThis.__linnyaProbeReplyToMessageBox?.(${JSON.stringify(id)}, ${response}) ?? false`);
+    if (!replied) usage('消息框未在等待作答，或按钮编号无效', '运行 pnpm -s probe effects 查看请求及结果');
+    return { id, response };
+  }
   if (command === 'fixture') {
     const { installFixture } = await import('./probeFixtures.mjs');
     return installFixture(requireReady(values.name), positionals, { connectPage: () => connectProbePage(values.name) });

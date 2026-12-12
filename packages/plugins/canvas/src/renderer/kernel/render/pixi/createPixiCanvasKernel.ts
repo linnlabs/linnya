@@ -1,5 +1,7 @@
 // Pixi 的静态 uniform polyfill 支持严格 CSP；不放开 script-src unsafe-eval。
 import 'pixi.js/unsafe-eval';
+import { sleep } from '@linnya/foundation';
+import { nextFrame } from '@linnya/renderer-ui';
 import { Application } from 'pixi.js';
 import { canvasSurfaceRetentionSignal } from '../../canvasSurfaceRetention';
 import type { CanvasKernel } from '../../definitions/canvasKernel';
@@ -45,22 +47,31 @@ async function warmAndPark(signal: AbortSignal): Promise<void> {
 
 /** Pixi 应用的初始化入口；外部只看到 CanvasKernel 与业务快照。 */
 export async function createPixiCanvasKernel(options: CanvasKernelOptions): Promise<CanvasKernel> {
-  const width = options.width ?? options.host.clientWidth;
-  const height = options.height ?? options.host.clientHeight;
-  // 画布页面的绘图缓冲一开始就按窗口宽度分配，收放侧栏不再重新分配（见 CanvasBackingSize）。
-  const bufferWidth = Math.max(
-    1,
-    options.reserveWindowWidth ? Math.max(width, readCanvasWindowWidth()) : width
-  );
-  const resolution = options.resolution ?? devicePixelRatio;
+  // 销毁会延迟交还应用。切换项目后，即使新项目也有画布，旧视图也不能占用新项目的停放槽。
+  const lifetime = canvasSurfaceRetentionSignal();
   // 上一张画布关闭时停放的应用已有上下文和编译好的着色器，接上它就不再同步等 GPU（见 parkedCanvasApplication）。
   openingOrActive++;
   let app: Application | undefined;
   try {
     // 预热失败由调用它的宿主记录。实际打开仍有一次正常创建的机会。
-    if (preparing) await preparing.catch(() => undefined);
+    if (preparing) {
+      await preparing.catch(() => undefined);
+      // 首击赶上预热时，直接接管会把链接着色器和场景装配串成一个长任务。
+      // 只让出任务仍可能落在同一帧，等到帧回调再把装配排到绘制之后。切回画布无需等待。
+      await nextFrame();
+      await sleep(0);
+    }
     const parked = takeParkedCanvasApplication();
     app = parked ?? (await initCanvasApplication());
+    // 接管前可能让出过主线程，按此时的视口分配缓冲。
+    const width = options.width ?? options.host.clientWidth;
+    const height = options.height ?? options.host.clientHeight;
+    // 画布页面的绘图缓冲一开始就按窗口宽度分配，收放侧栏不再重新分配（见 CanvasBackingSize）。
+    const bufferWidth = Math.max(
+      1,
+      options.reserveWindowWidth ? Math.max(width, readCanvasWindowWidth()) : width
+    );
+    const resolution = options.resolution ?? devicePixelRatio;
     // 先问 GPU 再改尺寸：停放的应用此刻缓冲还是 1×1、GPU 进程空闲，同步询问立即返回；
     // 改尺寸后再问，就要等 GPU 进程把缓冲重新分配完（复杂画布实测约 30 ms 的冻结）。
     const gpu = readCanvasGpuMode(app.renderer);
@@ -70,19 +81,17 @@ export async function createPixiCanvasKernel(options: CanvasKernelOptions): Prom
       app,
       options,
       { width, height, bufferWidth, software: gpu.software },
-      returnCanvasApplication
+      returned => {
+        // 延迟交还也算在用，避免同一帧卸载中的画布与空闲准备各建一份上下文。
+        openingOrActive--;
+        parkCanvasApplication(returned, lifetime);
+      }
     );
   } catch (error) {
     openingOrActive--;
     app?.destroy(true, { children: true, texture: true, textureSource: true });
     throw error;
   }
-}
-
-/** 延迟交还也算在用，避免同一帧卸载中的画布与空闲准备各建一份上下文。 */
-function returnCanvasApplication(app: Application): void {
-  openingOrActive--;
-  parkCanvasApplication(app);
 }
 
 async function initCanvasApplication(): Promise<Application> {

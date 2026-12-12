@@ -1,3 +1,4 @@
+import { nextTick } from 'vue';
 import { generateMessageId } from '@shared/utils/idUtils';
 import { parseCoordinateRange } from '../../../blocks/TableBlock/position/tableCoordinateUtils';
 import type {
@@ -47,7 +48,7 @@ function replaceActiveColumnRefs(
   };
   if (scheduleHighlights) {
     // InputRule 运行在 TipTap 事务处理中，高亮事务必须推迟到当前事务完成后。
-    globalThis.setTimeout(() => applyHighlights(request), 0);
+    void nextTick(() => applyHighlights(request));
   } else {
     applyHighlights(request);
   }

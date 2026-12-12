@@ -35,7 +35,7 @@ src/app-hosts/linnya/adapters/sandbox/production-runtime/
 SandboxService
  → SandboxRunnerPort
  → App Host Sandbox production scope
- → 宿主注入的一次性 Utility fork adapter（可预热一个已 ready 的 Utility，仍只承接一轮）
+ → 宿主注入的一次性 Utility fork adapter（可预热一个 Utility，macOS 可连同其 Evaluator 一起预热）
  → 一次性 Utility process
  → shared local-process runtime
  → 随包无界面 Node evaluator
@@ -58,7 +58,7 @@ LICENSE 或 bundle 任一不合法时，runner 安装直接失败。禁止回退
 
 ## 4. 请求和结果
 
-请求包含 workload profile、source、身份 token、大小预算和 capability。source、globals 等敏感内容不能通过 argv/env 传给 evaluator，而应写入受限 mailbox。argv 只包含 heap flag、固定入口、协议版本、随机 run token 和 heap 上限；请求文件采用临时文件 + 原子 rename，读取端校验 token、schema、source 大小和文件完整提交标记。
+请求包含 workload profile、source、身份 token、大小预算和 capability。source、globals 等敏感内容不能通过 argv/env 传给 evaluator，而应写入受限 mailbox。argv 只包含 heap flag、固定入口、协议版本、随机 run token（预热时为等待标记）和 heap 上限。预热时由 Utility 在 start 后通过一次性 stdin 交付 token 和运行目录。请求文件在同目录原子发布，读取端校验 token、schema、source 大小和堆上限。
 
 结果至少区分：业务结果、业务错误、取消、超时、owner end、runtime failure 和 cleanup status。结果文件合法不代表进程已经清理；只有 output drain、tree empty 和 resource release 均结算后，Service 才返回最终结果。
 

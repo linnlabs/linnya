@@ -1,3 +1,4 @@
+import { onNextFrame } from '@linnya/renderer-ui'
 import { Extension } from '@tiptap/core'
 import {
   clearSearchCommand,
@@ -17,11 +18,13 @@ import {
 } from '../keyboard/FindReplaceKeys.js'
 import { positionTextSelectionWithHandshake, scrollEditorToBlock, findRootBlockIdAtDocumentPosition } from '../../RenderVirtualization'
 
-function focusAndScrollToMatch(match, view) {
+function focusAndScrollToMatch(match, view, storage) {
   if (!match || !view || view.isDestroyed) return
 
   view.focus()
-  requestAnimationFrame(() => {
+  storage.cancelScroll?.()
+  storage.cancelScroll = onNextFrame(() => {
+    storage.cancelScroll = null
     if (view.isDestroyed) return
     const editor = {
         get state() {
@@ -53,7 +56,7 @@ export const FindReplaceExtension = Extension.create({
   },
 
   addStorage() {
-    return { handlerIds: [] }
+    return { handlerIds: [], cancelScroll: null }
   },
 
   onCreate() {
@@ -81,6 +84,7 @@ export const FindReplaceExtension = Extension.create({
   },
 
   onDestroy() {
+    this.storage.cancelScroll?.()
     const registry = this.editor.storage.keyboardRegistry
     if (registry) {
       for (const id of this.storage.handlerIds) registry.unregister(id)
@@ -103,7 +107,7 @@ export const FindReplaceExtension = Extension.create({
         const nextIndex = (pluginState.activeIndex + 1) % pluginState.matches.length
         this.options.store.setActiveMatchIndex(nextIndex)
         setActiveMatchCommand(nextIndex)(state, dispatch)
-        focusAndScrollToMatch(getPluginState(this.editor.state)?.matches[nextIndex], view)
+        focusAndScrollToMatch(getPluginState(this.editor.state)?.matches[nextIndex], view, this.storage)
         return true
       },
       findPrev: () => ({ state, dispatch, view }) => {
@@ -115,7 +119,7 @@ export const FindReplaceExtension = Extension.create({
           : pluginState.activeIndex - 1
         this.options.store.setActiveMatchIndex(previousIndex)
         setActiveMatchCommand(previousIndex)(state, dispatch)
-        focusAndScrollToMatch(getPluginState(this.editor.state)?.matches[previousIndex], view)
+        focusAndScrollToMatch(getPluginState(this.editor.state)?.matches[previousIndex], view, this.storage)
         return true
       },
       replaceCurrent: replaceTerm => ({ state, dispatch }) => {

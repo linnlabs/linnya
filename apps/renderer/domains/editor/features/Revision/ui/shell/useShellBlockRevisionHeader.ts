@@ -1,3 +1,4 @@
+import { useFrameBatch } from '@linnya/renderer-ui'
 import { computed, onBeforeUnmount, watch, type Ref } from 'vue'
 import type { Editor } from '@tiptap/core'
 import {
@@ -100,7 +101,7 @@ export function useShellBlockRevisionHeader(
   const renderVirtualizationEngine = options.renderVirtualizationEngine
   const { currentLocale, editorMessage } = useEditorLocalization()
   const { historyTime, now: historyClock } = useHistoryTime()
-  let refreshRaf: number | null = null
+  const refreshFrame = useFrameBatch(syncNow)
 
   const revisionStore = computed<RevisionStore | null>(() => {
     const editor = options.editor.value
@@ -120,7 +121,6 @@ export function useShellBlockRevisionHeader(
     logShellRevisionHeaderStage('sync:start', [
       `rendered=${renderedBlockIds.size}`,
     ])
-    refreshRaf = null
 
     const editor = options.editor.value
     const store = revisionStore.value
@@ -272,11 +272,10 @@ export function useShellBlockRevisionHeader(
 
   function scheduleSync(): void {
     logShellRevisionHeaderStage('schedule', [
-      `framePending=${refreshRaf !== null}`,
+      `framePending=${refreshFrame.pending}`,
       `rendered=${renderedBlockIds.size}`,
     ])
-    if (refreshRaf !== null) return
-    refreshRaf = requestAnimationFrame(syncNow)
+    refreshFrame.request()
   }
 
   function installEditorListeners(editor: EditorWithOptionalEventBus): () => void {
@@ -325,10 +324,6 @@ export function useShellBlockRevisionHeader(
 
   onBeforeUnmount(() => {
     unsubscribeRenderWindow()
-    if (refreshRaf !== null) {
-      cancelAnimationFrame(refreshRaf)
-      refreshRaf = null
-    }
     clearRenderedHeaders(readMountedEditorViewDom(options.editor.value))
   })
 }

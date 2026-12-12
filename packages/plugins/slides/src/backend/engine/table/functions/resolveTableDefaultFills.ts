@@ -1,5 +1,6 @@
 import { contrastRatio, mixColors, parseColor, toHex } from '@linnya/color-core';
-import { TABLE_DEFAULT_BACKGROUND_FILL, type StructuredSlideSpec } from '@plugin/slides/shared';
+import { TABLE_DEFAULT_BACKGROUND_FILL } from '@plugin/slides/shared/renderModel';
+import type { StructuredSlideSpec } from '@plugin/slides/shared/deckSpec';
 import type { TableDefaultFills } from '../definitions/tableDefaultFills';
 
 /** 表头底色里主题强调色的占比：浅到正文色在上面仍清楚，又看得出属于这套配色。 */

@@ -1,4 +1,4 @@
-import { MathFormulaError, type MathFormulaErrorCode } from '@plugin/slides/shared';
+import { MathFormulaError, type MathFormulaErrorCode } from '@plugin/slides/shared/mathFormula';
 
 export class MathFormulaCompileError extends MathFormulaError {
   constructor(

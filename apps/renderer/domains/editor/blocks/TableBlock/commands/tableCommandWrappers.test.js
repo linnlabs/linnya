@@ -52,7 +52,6 @@ function createChainEditor(runResult) {
 
 describe('table command wrappers', () => {
   afterEach(() => {
-    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -71,14 +70,12 @@ describe('table command wrappers', () => {
   });
 
   it('clears command executing state even when column insertion is rejected by the editor command', () => {
-    vi.useFakeTimers();
     const { editor } = createChainEditor(false);
     const setCommandExecuting = vi.fn();
 
     expect(addColumnAfter(editor, setCommandExecuting)).toBe(false);
     expect(setCommandExecuting).toHaveBeenCalledWith(true);
 
-    vi.runAllTimers();
     expect(setCommandExecuting).toHaveBeenLastCalledWith(false);
   });
 

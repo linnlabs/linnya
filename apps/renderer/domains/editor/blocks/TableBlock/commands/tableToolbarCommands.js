@@ -60,9 +60,7 @@ export const addColumnBefore = (editor, setCommandExecuting) => {
     );
   } finally {
     if (typeof setCommandExecuting === 'function') {
-      setTimeout(() => {
-        setCommandExecuting(false);
-      }, 0);
+      setCommandExecuting(false);
     }
   }
 };
@@ -94,9 +92,7 @@ export const addColumnAfter = (editor, setCommandExecuting) => {
     );
   } finally {
     if (typeof setCommandExecuting === 'function') {
-      setTimeout(() => {
-        setCommandExecuting(false);
-      }, 0);
+      setCommandExecuting(false);
     }
   }
 };

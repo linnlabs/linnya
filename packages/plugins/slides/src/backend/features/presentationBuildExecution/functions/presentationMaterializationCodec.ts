@@ -6,8 +6,9 @@ import type {
   SvgGraphicOwnedAssetRef,
   SvgGraphicResolvedAsset,
 } from '@plugin/slides/shared';
-import { isMathFormulaSource, isSlideLayout } from '@plugin/slides/shared';
-import { parseShapeGeometrySpec } from '@plugin/slides/shared';
+import { isMathFormulaSource } from '@plugin/slides/shared/mathFormula';
+import { isSlideLayout } from '@plugin/slides/shared/deckSpec';
+import { parseShapeGeometrySpec } from '@plugin/slides/shared/shapeGeometry';
 import type { SandboxJsonObject } from '@plugin/backend/sandboxRuntime';
 
 import type {

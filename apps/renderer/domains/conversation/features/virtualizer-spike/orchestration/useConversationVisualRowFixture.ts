@@ -232,22 +232,33 @@ export function useConversationVisualRowFixture(
         : 'web search card missing',
     });
 
-    let subagentHeader: HTMLElement | null = null;
-    for (let frame = 0; frame < 30 && !subagentHeader; frame += 1) {
-      await waitForVirtualizerSpikeFrame();
-      subagentHeader = scroller?.querySelector<HTMLElement>('.deep-trace__header') ?? null;
+    const subagentRowIndex = rows.value.findIndex(row => row.payload.id === 'visual-card-subagent');
+    if (subagentRowIndex >= 0) {
+      virtualizer.value.scrollToIndex(subagentRowIndex, { align: 'center' });
+      await waitForVirtualizerSpikeFrames(4);
     }
+    const subagentRow = scroller?.querySelector<HTMLElement>(
+      '[data-visual-row-key="msg_visual-card-subagent"]',
+    );
+    // 正式父卡由工具外壳折叠，展开后直接显示子任务的紧凑进度。
+    const subagentHeader = subagentRow?.querySelector<HTMLElement>(
+      '.tool-calls-message.is-collapsed .tool-card__header',
+    );
     const subagentMeasurementsBefore = measurementCount;
     subagentHeader?.click();
-    await waitForVirtualizerSpikeFrames(4);
-    const subagentBody = scroller?.querySelector<HTMLElement>('.deep-trace__body') ?? null;
+    let visibleTraceRows = 0;
+    for (let frame = 0; frame < 30; frame += 1) {
+      await waitForVirtualizerSpikeFrame();
+      visibleTraceRows = Array.from(subagentRow?.querySelectorAll('.deep-trace__row') ?? [])
+        .filter(element => element.getClientRects().length > 0).length;
+      if (visibleTraceRows > 0 && measurementCount > subagentMeasurementsBefore) break;
+    }
     results.push({
       label: 'subagent lazy expansion',
       passed: !!subagentHeader
-        && !!subagentBody
-        && subagentBody.style.display !== 'none'
+        && visibleTraceRows > 0
         && measurementCount > subagentMeasurementsBefore,
-      detail: `${subagentHeader ? 'header found' : 'header missing'}, ${measurementCount - subagentMeasurementsBefore} measurements`,
+      detail: `${subagentHeader ? 'header found' : 'header missing'}, ${visibleTraceRows} visible steps, ${measurementCount - subagentMeasurementsBefore} measurements`,
     });
 
     measurementSnapshot.value = measurementCount;

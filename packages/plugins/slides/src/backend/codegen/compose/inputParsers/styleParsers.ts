@@ -15,15 +15,15 @@ import type {
 } from '@plugin/slides/shared';
 import { DirectionDeclarationSchema } from '@plugin/slides/shared/designDirection/definitions/directionContract';
 import { isReadingMode } from '@plugin/slides/shared/readingMode';
+import { isFontDeliveryTarget } from '@plugin/slides/shared/fontDelivery';
 import {
-  isFontDeliveryTarget,
   normalizeGradientPaint,
   normalizeOpaqueColor,
   normalizePaint,
   normalizeStrokePaint,
   normalizeThemeSpecColors,
-  parseTextLineSpacingInput,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/visual';
+import { parseTextLineSpacingInput } from '@plugin/slides/shared/textLayout';
 import {
   isFiniteNumber,
   isNonEmptyString,

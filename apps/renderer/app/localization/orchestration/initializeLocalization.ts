@@ -21,6 +21,7 @@ export function initializeLocalization(options: InitializeLocalizationOptions): 
     () => store.currentLocale,
     (locale) => {
       syncDocumentLocale(options.document, locale);
+      options.document.defaultView?.electronAPI?.syncWindowLocale?.(locale);
     },
     { immediate: true },
   );

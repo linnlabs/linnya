@@ -150,12 +150,19 @@ chunk/thought/subrun 的 50 ms 高频合并名单。投影器只按 Host 提供�
 
 > 教训 8：可见页面不是运行态 owner。修复方向是保留 owner 状态，**不是**放宽 seal 校验。
 
-破坏性 cleanup 只允许发生在：
+### 4.1 终态投影的保留范围
 
-1. 已确认不会再收到事件的 conversation 生命周期终点
-2. 全局 reset
+[回收规则](../../apps/renderer/domains/conversation/functions/settledProjectionRetention.ts)只在一次执行收尾时检查。
+本轮的 `user_input_committed` 确认用户输入已落盘。[Host 收尾](../../src/app-hosts/linnya/adapters/flow/flow.host-session.service.ts)
+等待持久化完成后依次发送 `run_status` 和 `transport_end`。投影核对同一轮、同一 run 和 execution 的终态与连接结束，
+并确认没有其它在途 run，才把会话列入保留范围。断流、等待审批、暂停待恢复、缺少本轮回执都不能单独触发回收。
 
-且必须**同时取消 pending commit**（否则 50 ms 后的定时器会把已废弃快照写回）。仅删除历史事实不自动证明后台 run 已终止。
+按完成顺序最多保留两篇已结算投影，当前显示的会话优先占一个名额。新输入接纳后退出原来的保留顺序。
+超过上限时跳过在读、仍未结束或正在回放历史缓冲的会话。回收同时释放 reducer、引用工作区、消息索引和
+`conversation.messages`，保留会话记录。重开沿用[历史窗口](./06-read-model.md)，不把历史行写回 live 槽。
+
+终态缓存淘汰、确认删除和全局 reset 都必须**同时取消 pending commit**，避免定时器把已废弃快照写回。
+仅删除历史事实不自动证明后台 run 已终止。
 
 ---
 

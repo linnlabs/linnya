@@ -16,6 +16,10 @@ Desktop 从 supervisor 的 `waitForExit()` 接纳 App Server 已退出事实。�
 
 退出前的三种询问（任务仍在运行、无法确认任务、保存失败）用应用内弹窗，文案归 Renderer。主进程发出询问后，界面 2 秒内没有回报“弹窗已经画出来”、没有就绪、失去响应或已经消失时，撤回应用内询问并改用系统框，保证一定能回答、一定能退出；弹窗画出来以后不限时等用户。两条路径的默认都是返回。规则在 `orchestration/createWindowCloseDecisionHost.ts`。
 
+主窗口的页面恢复由 [createWindowRendererRecovery](./orchestration/createWindowRendererRecovery.ts) 管理，与后台服务的重启分开。非正常退出时在原窗口完整重载，距上次崩溃不足 60 秒则暂停自动重载，由用户选择重新加载或退出。退出仍经统一关窗流程，用户取消退出后保留恢复入口。每次渲染进程消失都释放该页面的保存与确认握手，正常退出和应用退出准备期间不自动重载。
+
+窗口报告无响应后再等 10 秒。恢复响应会取消计时并撤回已显示的原生对话框。选择等待后如果仍卡住，可以再次选择。只有用户明确选择重新加载才终止卡住的进程，复用退出事件重载一次，这次主动结束不计作崩溃。原生提示由 [Main 文案表](./functions/describeRendererRecoveryDialog.ts) 按主窗口同步的界面语言提供，首次同步前使用系统语言。恢复通知只在新页面首帧握手后发给当前主窗口。
+
 主进程还负责在后端和 worker 启动前冻结默认模型配置路径。完整 App 验收和企业部署可以通过 `MODEL_REGISTRY_DEFAULTS_PATH` 提供已经存在的绝对路径；相对路径或不存在的路径会明确阻止启动。未显式配置时，发布态只读取 `app.getAppPath()/dist/domains/model-catalog/default_models.json`，开发态只读取启动 cwd 所代表仓库根下的源码资产。`app.getAppPath()` 在 `electron dist/main/main.cjs` 开发命令中是 bundle 入口目录，不能当作仓库根；这里不搜索父目录、不维护候选路径，也不建立第二套模型目录或缺失文件回退。
 
 产品版本同样由 App owner 在启动时解析一次：发布包使用 `app.getVersion()`；源码运行必须使用

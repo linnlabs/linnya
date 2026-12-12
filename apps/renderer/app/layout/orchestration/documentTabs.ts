@@ -14,6 +14,9 @@ import {
   type DocumentTabsState,
 } from '@/app/document-tabs';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
+import { useNotificationStore } from '@/app/notification';
+import { resolveCurrentWorkspaceMessage } from '@/domains/workspace/functions/resolveCurrentWorkspaceMessage';
+import { FileSessionSaveFailedError } from '@/domains/workspace/services/file-manager';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 
 /**
@@ -33,16 +36,36 @@ function openTab(tab: DocumentTab): Promise<void> {
 
 /** 关闭后：当前标签被关且还有剩余就切到最近用过的，一个不剩就关掉文档区域。 */
 async function applyCloseResult(projectId: string, result: DocumentTabsCloseResult): Promise<void> {
-  useDocumentTabsStore().update(projectId, () => result.state);
-  if (!result.activeClosed) return;
-  if (result.nextActive) {
-    await openTab(result.nextActive);
+  const store = useDocumentTabsStore();
+  if (!result.activeClosed) {
+    store.update(projectId, () => result.state);
     return;
   }
-  const layoutStore = useLayoutStore();
-  if (layoutStore.state.activeDocument?.projectId === projectId) {
-    await getWorkspaceNavigationPort().closeWorkspaceDocument();
+
+  const layout = useLayoutStore();
+  const notifications = useNotificationStore();
+  const revision = notifications.presentationRevision;
+  try {
+    if (result.nextActive) {
+      await openTab(result.nextActive);
+      // 导航被后一次点击接管时也会正常返回，不能把取消当成切换成功。
+      const active = layout.state.activeDocument;
+      if (layout.documentOpening || active?.projectId !== projectId || active.id !== result.nextActive.id) return;
+    } else if (layout.state.activeDocument?.projectId === projectId) {
+      await getWorkspaceNavigationPort().closeWorkspaceDocument();
+    }
+  } catch (error) {
+    if (!(error instanceof FileSessionSaveFailedError)) throw error;
+    // 文档处理器可能已经给出具体原因，只有静默拒绝保存时才需要通用提示。
+    if (notifications.presentationRevision === revision || notifications.type !== 'error') {
+      notifications.show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error');
+    }
+    return;
   }
+
+  // 切换会同步更新最近访问和文件名，不能用保存前的快照覆盖它们。
+  const ids = result.closedTabs.map(tab => tab.id);
+  store.update(projectId, state => closeDocumentTabs(state, ids).state);
 }
 
 function readState(projectId: string): DocumentTabsState {

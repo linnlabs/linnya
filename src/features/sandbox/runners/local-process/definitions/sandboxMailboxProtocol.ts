@@ -11,7 +11,7 @@ export const SANDBOX_MAILBOX_RESULT_FILE_NAME = 'result.json';
 export const SANDBOX_MAILBOX_REQUEST_MAX_BYTES = 2 * 1024 * 1024;
 export const SANDBOX_MAILBOX_RESULT_MAX_BYTES = 4 * 1024 * 1024;
 
-const SandboxRunTokenSchema = z.string().regex(/^[a-f0-9]{32}$/u);
+export const SandboxRunTokenSchema = z.string().regex(/^[a-f0-9]{32}$/u);
 
 const PositiveSafeIntegerSchema = z.number().int().positive().safe();
 const NonNegativeFiniteNumberSchema = z.number().nonnegative().finite();

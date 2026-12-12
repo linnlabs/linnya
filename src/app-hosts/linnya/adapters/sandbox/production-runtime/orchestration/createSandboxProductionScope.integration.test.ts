@@ -325,6 +325,7 @@ describe('Sandbox production scope', () => {
 
 describe('Sandbox production scope Utility 预热', () => {
   afterEach(async () => {
+    loggerErrorMock.mockReset();
     await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })));
   });
 
@@ -372,6 +373,85 @@ describe('Sandbox production scope Utility 预热', () => {
     await scope.endOwnerAndWait();
   });
 
+  it.each(['成功', '失败', '取消'])('start 与预热死亡交叉时最多用原 mailbox 冷启动一次（%s）', async outcome => {
+    const storageRoot = await createStorageRoot();
+    const abort = new AbortController();
+    const harness = createUtilityForkHarness(controller => {
+      configureCompletingUtility(controller);
+      if (harness.forkCount === 2) {
+        controller.onHostPayload(() => {
+          controller.publish(FAILED_PREWARM);
+          if (outcome === '取消') abort.abort();
+          queueMicrotask(() => controller.emitExit(0));
+        });
+      } else if (harness.forkCount === 3 && outcome === '失败') {
+        controller.onHostPayload(() => controller.emitExit(1));
+      }
+    });
+    const scope = createScope(storageRoot, harness.port, undefined, { idleMs: 60_000, evaluator: true });
+    await scope.execute(createRequest());
+    const result = await scope.execute(createRequest(), { abortSignal: abort.signal });
+    expect(result.success).toBe(outcome === '成功');
+    expect(payloadKinds(harness.controllers[1])).toEqual(['sandbox_start']);
+    if (outcome === '取消') {
+      expect(result.error?.message).toContain('宿主取消');
+      expect(harness.forkCount).toBe(3);
+    } else {
+      expect(harness.forkCount).toBe(4);
+      expect(harness.controllers[2]?.hostPayloads).toEqual(harness.controllers[1]?.hostPayloads);
+    }
+    expect(payloadKinds(harness.controllers[harness.forkCount - 1])).toEqual([]);
+    expect(loggerErrorMock).toHaveBeenCalledTimes(1);
+    expect(loggerErrorMock).toHaveBeenCalledWith('[SandboxRuntime] prewarm failed', expect.objectContaining({
+      reason: 'evaluator_exit', platform: 'darwin', signal: 'SIGKILL', lifetimeMs: 321, consecutiveFailures: 1,
+    }));
+    await scope.endOwnerAndWait();
+    expect(await readdir(storageRoot)).toEqual([]);
+  });
+
+  it('已发出 start 但 Utility 意外退出，不能推断 Evaluator 未执行并重放', async () => {
+    const storageRoot = await createStorageRoot();
+    const harness = createUtilityForkHarness(configureCompletingUtility);
+    const scope = createScope(storageRoot, harness.port, undefined, { idleMs: 60_000, evaluator: true });
+    await scope.execute(createRequest());
+    harness.controllers[1]?.onHostPayload(() => harness.controllers[1]?.emitExit(1));
+    await expect(scope.execute(createRequest())).resolves.toMatchObject({ success: false });
+    expect(harness.forkCount).toBe(3);
+    expect(payloadKinds(harness.controllers[2])).toEqual([]);
+    await scope.endOwnerAndWait();
+  });
+
+  it('成功使用预热才清零，连续三次空闲退出后停止补充，后续请求仍能现场运行', async () => {
+    const storageRoot = await createStorageRoot();
+    const harness = createUtilityForkHarness(configureCompletingUtility);
+    const scope = createScope(storageRoot, harness.port, undefined, { idleMs: 60_000, evaluator: true });
+    await scope.execute(createRequest());
+    harness.controllers[1]?.emitExit(1);
+    await scope.execute(createRequest());
+    await scope.execute(createRequest());
+    for (let consecutiveFailures = 1; consecutiveFailures <= 3; consecutiveFailures += 1) {
+      const idle = harness.controllers[harness.forkCount - 1];
+      if (consecutiveFailures === 2) {
+        idle?.publish(FAILED_PREWARM);
+        idle?.emitExit(0);
+      } else {
+        idle?.emitExit(42);
+      }
+      expect(loggerErrorMock).toHaveBeenLastCalledWith('[SandboxRuntime] prewarm failed', expect.objectContaining({
+        ...(consecutiveFailures === 2 ? { reason: 'evaluator_exit', signal: 'SIGKILL' } : { reason: 'utility_exit', exitCode: 42 }),
+        platform: 'darwin', lifetimeMs: expect.any(Number),
+        consecutiveFailures, prewarmDisabled: consecutiveFailures === 3,
+      }));
+      await expect(scope.execute(createRequest())).resolves.toMatchObject({ success: true });
+    }
+    expect(loggerErrorMock).toHaveBeenCalledTimes(4);
+    const count = harness.forkCount;
+    expect(payloadKinds(harness.controllers[harness.forkCount - 1])).toEqual(['sandbox_start']);
+    await expect(scope.execute(createRequest())).resolves.toMatchObject({ success: true });
+    expect(harness.forkCount).toBe(count + 1);
+    await scope.endOwnerAndWait();
+  });
+
   it('预热的 Utility 空闲到期后按 owner end 退役，不再补充', async () => {
     const storageRoot = await createStorageRoot();
     const harness = createUtilityForkHarness(configureCompletingUtility);
@@ -392,6 +472,11 @@ describe('Sandbox production scope Utility 预热', () => {
   });
 });
 
+const FAILED_PREWARM: SandboxUtilityChildPayload = {
+  kind: 'sandbox_prewarm_failed', rootExit: { exitCode: null, signal: 'SIGKILL' },
+  lifetimeMs: 321, settlementFailures: ['control_stream_failed'],
+};
+
 interface FakeUtilityController {
   readonly process: SandboxUtilityProcessLike;
   readonly hostPayloads: readonly SandboxUtilityHostPayload[];
@@ -399,6 +484,7 @@ interface FakeUtilityController {
   readonly terminalPublished: boolean;
   onHostPayload(handler: (payload: SandboxUtilityHostPayload) => void | Promise<void>): void;
   onKill(handler: (killCount: number) => void): void;
+  publish(payload: SandboxUtilityChildPayload): void;
   publishReady(): void;
   publishCompletedRun(runToken: string): void;
   publishTerminal(runToken: string, input: {
@@ -494,6 +580,7 @@ function createFakeUtilityController(
     get terminalPublished() { return terminalPublished; },
     onHostPayload(handler) { hostPayloadHandler = handler; },
     onKill(handler) { killHandler = handler; },
+    publish,
     publishReady() {
       publish({ kind: 'sandbox_utility_ready', utilityPid: UTILITY_PID });
     },
@@ -538,7 +625,7 @@ function createScope(
   storageRoot: string,
   utilityProcessFork: SandboxUtilityProcessForkPort,
   removeRunDirectory?: (runDirectory: string) => Promise<void>,
-  utilityPrewarm?: { readonly idleMs: number },
+  utilityPrewarm?: { readonly idleMs: number; readonly evaluator?: boolean },
 ) {
   return createSandboxProductionScope({
     storageRoot,

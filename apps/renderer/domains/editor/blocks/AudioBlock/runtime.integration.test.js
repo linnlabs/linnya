@@ -64,7 +64,12 @@ describe('音频内容、设备和媒体流程', () => {
     vi.stubGlobal('navigator', { mediaDevices: { getUserMedia, enumerateDevices } });
     const actions = useAudioDeviceActions(),
       state = useAudioDeviceStore();
-    const devices = await actions.getAvailableMicrophoneDevices();
+    const [devices, concurrent] = await Promise.all([
+      actions.getAvailableMicrophoneDevices(),
+      actions.getAvailableMicrophoneDevices(),
+    ]);
+    expect(concurrent).toEqual(devices);
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(devices.success).toBe(true);
     expect(state.availableMicrophoneDevices).toHaveLength(1);
     expect(stop).toHaveBeenCalledTimes(1);

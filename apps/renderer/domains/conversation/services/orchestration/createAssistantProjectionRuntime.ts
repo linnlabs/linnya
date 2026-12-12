@@ -22,6 +22,10 @@ import {
 } from '@linnlabs/linnkit/contracts';
 import type { ConversationUserInputCommittedEvent } from '@app/schemas';
 import { mapCommittedUserInputToMessage } from '../../functions/committedUserInput';
+import {
+  isPersistedProjectionEnd,
+  selectSettledProjectionsToRelease,
+} from '../../functions/settledProjectionRetention';
 import { useInteractiveRunStore } from '../../features/interactive-run';
 import {
   findWindowLiveMessageConflict,
@@ -57,6 +61,8 @@ export function createAssistantProjectionRuntime() {
    * 直接订阅，也避免 Vue 深代理递归 JSON payload 和高频 Map 更新。
    */
   const messageProjectionStates = new Map<string, MessageProjectionState>();
+  // 只记结算顺序，不另存消息或 reducer 引用。导航和历史加载不驱动回收。
+  const settledConversationIds = new Set<string>();
   /**
    * 历史加载 SSE 缓冲是运行期队列，不参与 UI 响应式渲染。
    * 用普通 Map 可以避免 Vue 对 SSEEvent 联合类型做深层解包，保持类型边界清晰。
@@ -244,6 +250,11 @@ export function createAssistantProjectionRuntime() {
       } else {
         commitPipeline.flush(targetConversationId, projectionResult.newState);
       }
+      if (event.type === 'transport_end' && isPersistedProjectionEnd(
+        event, interactiveRunStore.snapshotFor(targetConversationId), projectionResult.newState,
+      )) {
+        retainSettledProjection(targetConversationId);
+      }
       if (event.type === 'error' && projectionResult.error) {
         // Runtime error 的用户文案由唯一投影器归一化；interactive run 只持有会话级展示状态。
         interactiveRunStore.recordRuntimeError(event, projectionResult.error);
@@ -336,6 +347,8 @@ export function createAssistantProjectionRuntime() {
     }
 
     admitProjectionStateOrThrow(conversationId, projectionState, conversation);
+    settledConversationIds.delete(conversationId);
+    projectionState.committedTurnId = event.turn_id;
     messageProjectionStates.set(conversationId, projectionState);
     commitPipeline.flush(conversationId, projectionState);
     return message;
@@ -349,12 +362,32 @@ export function createAssistantProjectionRuntime() {
      * 调用方还必须先确认该 conversation 不会再收到事件；仅删除历史事实并不等于 run 已终止。
      */
     commitPipeline.discard(conversationId);
+    settledConversationIds.delete(conversationId);
     messageProjectionStates.delete(conversationId);
     historyLoadingSseBuffers.delete(conversationId);
   };
 
+  function retainSettledProjection(conversationId: string): void {
+    settledConversationIds.add(conversationId);
+    const expired = selectSettledProjectionsToRelease(
+      Array.from(settledConversationIds, id => ({
+        id,
+        run: interactiveRunStore.snapshotFor(id),
+        hasTransport: interactiveRunStore.hasTransport(id),
+        buffering: historyLoadingSseBuffers.has(id),
+      })),
+      conversationState.activeConversationId,
+    );
+    for (const id of expired) {
+      // reducer 与 Vue 的 live 数组分别持有消息。一起释放，保留列表身份、标题和项目归属。
+      cleanupConversationProjection(id);
+      conversationState.clearLiveMessages(id);
+    }
+  }
+
   const resetAllProjectionStates = (): void => {
     commitPipeline.discardAll();
+    settledConversationIds.clear();
     messageProjectionStates.clear();
     historyLoadingSseBuffers.clear();
   };
@@ -385,6 +418,7 @@ export function createAssistantProjectionRuntime() {
     );
     if (!committedConversation) return;
     admitProjectionStateOrThrow(conversationId, newProjectionState, committedConversation);
+    settledConversationIds.delete(conversationId);
     messageProjectionStates.set(conversationId, newProjectionState);
     commitPipeline.flush(conversationId, newProjectionState);
   };
@@ -409,6 +443,7 @@ export function createAssistantProjectionRuntime() {
     const committedConversation = conversationState.conversations[convIndex];
     if (!committedConversation) return;
     admitProjectionStateOrThrow(targetId, projectionState, committedConversation);
+    settledConversationIds.delete(targetId);
     commitPipeline.flush(targetId, projectionState);
   };
 
@@ -476,16 +511,9 @@ export function createAssistantProjectionRuntime() {
   ): void => {
     if (!conversationId || !metadata) return;
 
-    let projectionState = messageProjectionStates.get(conversationId);
-    if (!projectionState) {
-      const baseConversation = conversationState.conversations.find(
-        conversation => conversation.id === conversationId
-      );
-      if (!baseConversation) {
-        return;
-      }
-      projectionState = createInitialProjectionState(baseConversation);
-    }
+    // projectionActions 已合并到会话记录。仅打开历史不需要重新创建空的 live 工作区。
+    const projectionState = messageProjectionStates.get(conversationId);
+    if (!projectionState) return;
 
     const updatedState: MessageProjectionState = {
       ...projectionState,

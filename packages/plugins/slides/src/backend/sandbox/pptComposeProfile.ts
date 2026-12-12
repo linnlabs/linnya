@@ -18,7 +18,7 @@ import type {
   SandboxPreparedExecution,
   SandboxProfile,
 } from '@plugin/backend/sandboxRuntime';
-import { isFlexComposeInput } from '@plugin/slides/shared';
+import { isFlexComposeInput } from '@plugin/slides/shared/flexComposeContract';
 
 // ─── Profile 返回值：codegen-source compose 模式 ────────────────────────
 

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
 import { effectScope, nextTick, reactive, ref } from 'vue';
+import { openDocumentTab, removeDocumentTabs, useDocumentTabsStore } from '@/app/document-tabs';
 import type { DocumentTypeContribution } from '@/app/plugins/types';
 import {
   getRendererPerfCollector,
@@ -87,6 +89,10 @@ function createContribution(options: {
   };
 }
 
+beforeEach(() => {
+  setActivePinia(createPinia());
+});
+
 afterEach(() => {
   idleCallbacks.length = 0;
   treeState.flatProjectTree = [];
@@ -116,6 +122,8 @@ describe('useProjectDocumentSurfacePreparation', () => {
     });
     syncPending.value = true;
     enabledTypes.value = [documentType];
+    navigationState.currentProjectId = 'project-a';
+    treeState.loadedProjectId = 'project-a';
     treeState.flatProjectTree = [{ id: '1', type: 'document' }, { id: '2', type: 'drawing' }];
     const scope = effectScope();
     scope.run(useProjectDocumentSurfacePreparation);
@@ -225,21 +233,65 @@ describe('useProjectDocumentSurfacePreparation', () => {
     });
     expect(hitSamples.map(item => item.details?.outcome)).toEqual(['hit', 'in-flight']);
 
-    // 切到纯文本项目：正在读取期间保留资格，读取完成且不含 canvas 后释放留存。
+    // 新项目根树还在读取时就撤销旧项目的资格，不能再启动尚未轮到的准备。
     retentionCalls.length = 0;
     layoutState.activeDocument = null;
     navigationState.currentProjectId = 'project-b';
     treeState.loadingProjectId = 'project-b';
     treeState.flatProjectTree = [];
     await nextTick();
-    expect(retentionCalls).toEqual([]);
+    expect(retentionCalls).toContainEqual({ type: 'canvas', retain: false });
+    expect(idleCallbacks).toHaveLength(0);
 
     treeState.loadingProjectId = null;
     treeState.loadedProjectId = 'project-b';
     treeState.flatProjectTree = [{ id: 'n3', type: 'document' }];
     await nextTick();
-    expect(retentionCalls).toContainEqual({ type: 'canvas', retain: false });
+    expect(retentionCalls.every(call => !call.retain)).toBe(true);
+    expect(idleCallbacks).toHaveLength(0);
 
     scope.stop();
+  });
+
+  it('折叠目录后可切回已打开的文档，删除最后一个标签对应的文档后释放，重新出现才再准备', async () => {
+    const tabs = useDocumentTabsStore();
+    const retain = vi.fn();
+    const prepare = vi.fn(async (signal: AbortSignal) => signal.throwIfAborted());
+    const drawing = { id: 'n1', type: 'drawing', projectId: 'project-a' };
+    enabledTypes.value = [createContribution({
+      pluginId: 'drawing', nodeType: 'drawing', activeDocumentType: 'drawing',
+      prepareSurface: prepare, setSurfaceRetention: retain,
+    })];
+    navigationState.currentProjectId = drawing.projectId;
+    treeState.loadedProjectId = drawing.projectId;
+    treeState.flatProjectTree = [drawing];
+    const scope = effectScope();
+    scope.run(useProjectDocumentSurfacePreparation);
+    try {
+      idleCallbacks.shift()?.();
+      layoutState.activeDocument = drawing;
+      tabs.update(drawing.projectId, state => openDocumentTab(state, {
+        ...drawing, displayName: null, parentId: 'folder',
+      }));
+      await nextTick();
+      layoutState.activeDocument = null;
+      treeState.flatProjectTree = [];
+      await nextTick();
+      expect(prepare.mock.calls[0]?.[0].aborted).toBe(true);
+      expect(retain).toHaveBeenLastCalledWith(true);
+
+      tabs.update(drawing.projectId, state => removeDocumentTabs(state, [drawing.id]));
+      await nextTick();
+      expect(retain).toHaveBeenLastCalledWith(false);
+      expect(idleCallbacks).toHaveLength(0);
+
+      treeState.flatProjectTree = [drawing];
+      await vi.waitFor(() => expect(idleCallbacks).toHaveLength(1));
+      idleCallbacks.shift()?.();
+      expect(prepare).toHaveBeenCalledTimes(2);
+      expect(retain).toHaveBeenLastCalledWith(true);
+    } finally {
+      scope.stop();
+    }
   });
 });

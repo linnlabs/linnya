@@ -132,6 +132,26 @@ export default [
     files: ['packages/plugins/slides/src/backend/sandbox/pptComposeProfile.ambient.d.ts'],
     rules: { '@typescript-eslint/no-unused-vars': 'off' },
   },
+  {
+    // 编辑时就提示构建路径的值导入。其他与 Host 共用的模块由构建门禁按实际 Worker 依赖图检查。
+    files: [
+      'packages/plugins/slides/src/backend/features/presentationBuildExecution/{functions,infrastructure}/**/*.ts',
+      'packages/plugins/slides/src/backend/codegen/compose/**/*.ts',
+      'packages/plugins/slides/src/backend/engine/{assets,chart,mathFormula,pptx,shape,svgGraphic,table,visual}/**/*.ts',
+      'packages/plugins/slides/src/backend/engine/{*Compiler,PreparedDeckAssembler,text/textLayoutPptxOptions}.ts',
+      'packages/plugins/slides/src/backend/sandbox/pptComposeProfile.ts',
+    ],
+    ignores: ['**/__tests__/**', '**/*.test.ts', '**/*.spec.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [{
+          name: '@plugin/slides/shared',
+          allowTypeImports: true,
+          message: '构建 Worker 只能从 @plugin/slides/shared/* 语义子入口导入运行时值，避免加载插件清单和 Agent 身份。',
+        }],
+      }],
+    },
+  },
   // ESLint 不检查排版：Vue 只启用防错规则（essential），再加几条有语义的规则。
   ...vuePlugin.configs['flat/essential'],
   {

@@ -2,9 +2,9 @@
  * 面板定位 Composable
  * 封装面板位置重算、窗口 resize 防抖和 Editor owner 视口尺寸监听
  */
-import { nextTick, onBeforeUnmount, watchEffect, type Ref } from 'vue'
+import { nextTick, watchEffect, type Ref } from 'vue'
 import type { Editor } from '@tiptap/vue-3'
-import { useTimer } from '@linnya/renderer-ui'
+import { useTimer, useFrameBatch } from '@linnya/renderer-ui'
 import type { AnnotationPanelPositionManagerLike } from '../features/Annotation/definitions/injectionKeys'
 import {
   ANNOTATION_LAYOUT_RECALC_REASON,
@@ -21,7 +21,6 @@ export interface PanelPositioningOptions {
  */
 export function usePanelPositioning(options: PanelPositioningOptions) {
   const { editor, panelPositionManager } = options
-  let ownerResizeFrameId: number | null = null
 
   // window.resize 防抖：缩放停止 200ms 后重算一次；组件卸载时由 useTimer 自动取消。
   const resizeRecalculationTimer = useTimer()
@@ -34,17 +33,12 @@ export function usePanelPositioning(options: PanelPositioningOptions) {
     }, 200)
   }
 
-  const scheduleOwnerResizeRecalculation = () => {
-    if (ownerResizeFrameId !== null) return
-
-    ownerResizeFrameId = window.requestAnimationFrame(() => {
-      ownerResizeFrameId = null
-      void requestAnnotationLayoutRecalculation(
-        panelPositionManager,
-        ANNOTATION_LAYOUT_RECALC_REASON.RESIZE
-      )
-    })
-  }
+  const ownerResize = useFrameBatch(() => {
+    void requestAnnotationLayoutRecalculation(
+      panelPositionManager,
+      ANNOTATION_LAYOUT_RECALC_REASON.RESIZE
+    )
+  })
 
   // 使用 watchEffect 监听 editor 并添加/移除监听器
   watchEffect((onCleanup) => {
@@ -64,7 +58,7 @@ export function usePanelPositioning(options: PanelPositioningOptions) {
         const layoutViewport = currentPanelPositionManager.getLayoutViewportElement?.()
         if (!layoutViewport) return
 
-        ownerResizeObserver = new ResizeObserver(scheduleOwnerResizeRecalculation)
+        ownerResizeObserver = new ResizeObserver(ownerResize.request)
         ownerResizeObserver.observe(layoutViewport)
       })
 
@@ -72,19 +66,10 @@ export function usePanelPositioning(options: PanelPositioningOptions) {
       onCleanup(() => {
         isCleanedUp = true
         ownerResizeObserver?.disconnect()
+        ownerResize.cancel()
         window.removeEventListener('resize', debouncedRecalculatePositions)
         resizeRecalculationTimer.cancel() // 取消任何待处理的调用
       })
-    }
-  })
-
-  // 在组件卸载前清理
-  onBeforeUnmount(() => {
-    window.removeEventListener('resize', debouncedRecalculatePositions)
-    resizeRecalculationTimer.cancel()
-    if (ownerResizeFrameId !== null) {
-      window.cancelAnimationFrame(ownerResizeFrameId)
-      ownerResizeFrameId = null
     }
   })
 

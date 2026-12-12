@@ -48,8 +48,7 @@ export function prepareConversationDeletionCommit(input: {
       conversationState.setHistoryLoadingConversation(null);
     }
     useConversationProjectionActions().cleanupConversationProjection(conversationId);
-    interactiveRunStore.abortTransport(conversationId);
-    interactiveRunStore.synchronizeSnapshot(conversationId, undefined);
+    interactiveRunStore.forgetConversation(conversationId);
 
     if (assistantStore.selectedConversationId === conversationId) {
       assistantStore.setSelectedConversation(null);

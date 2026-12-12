@@ -21,6 +21,13 @@ export interface FileSessionDescriptor {
   openSignal?: AbortSignal;
 }
 
+export class FileSessionSaveFailedError extends Error {
+  constructor() {
+    super('[file-manager] runSaveDeactivateThen: save failed');
+    this.name = 'FileSessionSaveFailedError';
+  }
+}
+
 export class FileSessionOpenCancelledError extends Error {
   constructor(session: FileSessionDescriptor) {
     super(`[file-manager] 文件打开动作已取消: ${session.type}:${session.documentId}`);

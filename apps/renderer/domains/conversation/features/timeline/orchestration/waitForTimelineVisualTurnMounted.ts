@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import { watch, type Ref } from 'vue';
 import type {
   ConversationCompleteVisualTurnId,
@@ -32,13 +33,13 @@ export function waitForTimelineVisualTurnMounted(
   return new Promise<void>((resolve, reject) => {
     let settled = false;
     let stopWatching = (): void => undefined;
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    const timeout = createTimer();
 
     const finish = (error?: Error): void => {
       if (settled) return;
       settled = true;
       stopWatching();
-      if (timeoutId !== null) clearTimeout(timeoutId);
+      timeout.cancel();
       signal.removeEventListener('abort', handleAbort);
       if (error) reject(error);
       else resolve();
@@ -52,7 +53,7 @@ export function waitForTimelineVisualTurnMounted(
       },
       { flush: 'post' },
     );
-    timeoutId = setTimeout(() => {
+    timeout.start(() => {
       finish(new Error(`timeline visual turn did not become ready: ${visualTurnId}`));
     }, timeoutMs);
     signal.addEventListener('abort', handleAbort, { once: true });

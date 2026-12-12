@@ -3,10 +3,8 @@
  * 依赖 typeGuards 和 styleParsers（parseTextStyle 用于表格单元格样式）。
  */
 
-import {
-  normalizeBrushArtworkSourceRef,
-  type ImageSourceInput,
-} from '@plugin/slides/shared';
+import { normalizeBrushArtworkSourceRef } from '@plugin/slides/shared/brushArtwork';
+import type { ImageSourceInput } from '@plugin/slides/shared/deckSpec';
 import type {
   ChartSeries,
   ChartType,

@@ -20,6 +20,8 @@ export interface DocumentTabsState {
 
 export interface DocumentTabsCloseResult {
   readonly state: DocumentTabsState;
+  /** 导航期间其他标签可能变化，提交时只移除这次选中的标签。 */
+  readonly closedTabs: readonly DocumentTab[];
   /** 关掉的标签里是否包含当前标签。 */
   readonly activeClosed: boolean;
   /** 当前标签被关闭后应切到的标签；没有剩余标签时为 null。 */

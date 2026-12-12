@@ -9,6 +9,8 @@
  * - 通过 window.__EDITOR_MEMORY_PERF__ 手动查看历史，方便压测 10000 pending 场景。
  */
 
+import { createRepeatingTimer } from '@linnya/renderer-ui'
+
 export interface EditorMemorySample {
   label: string
   usedJSHeapMB: number | null
@@ -48,7 +50,7 @@ const MEMORY_BUDGET_MB = 600
 const WARN_THROTTLE_MS = 30000
 
 const history: EditorMemorySample[] = []
-let monitorTimer: number | null = null
+const monitorTimer = createRepeatingTimer()
 let lastWarnAt = 0
 
 function roundMB(bytes: number | null): number | null {
@@ -104,17 +106,14 @@ export function clearEditorMemoryHistory(): void {
 }
 
 export function startEditorMemoryMonitor(intervalMs = DEFAULT_INTERVAL_MS): void {
-  stopEditorMemoryMonitor()
   const safeInterval = Math.max(1000, Math.floor(intervalMs))
-  monitorTimer = window.setInterval(() => {
+  monitorTimer.start(() => {
     sampleEditorMemory('interval')
   }, safeInterval)
 }
 
 export function stopEditorMemoryMonitor(): void {
-  if (monitorTimer === null) return
-  window.clearInterval(monitorTimer)
-  monitorTimer = null
+  monitorTimer.stop()
 }
 
 if (typeof window !== 'undefined') {

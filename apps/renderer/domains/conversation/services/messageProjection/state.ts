@@ -57,6 +57,8 @@ export interface RunProjectionState {
 export interface MessageProjectionState {
   /** 对话对象 */
   conversation: Conversation;
+  /** 只由首问的持久化回执赋值，不能从历史行或临时消息推断。 */
+  committedTurnId?: string;
   /**
    * 消息 ID 到 messages 下标的索引。
    *

@@ -52,16 +52,19 @@ import {
   normalizePaint,
   normalizeShapeStyleColors,
   normalizeTextStyleColors,
-  normalizeSlideLayout,
-  resolveSlideSizeInches,
+} from '@plugin/slides/shared/visual';
+import { normalizeSlideLayout, resolveSlideSizeInches } from '@plugin/slides/shared/deckSpec';
+import {
   parseShapeGeometrySpec,
   parseImageMaskShape,
   ShapeGeometryError,
-  isGeneratedLayoutConstraintEvidence,
+} from '@plugin/slides/shared/shapeGeometry';
+import { isGeneratedLayoutConstraintEvidence } from '@plugin/slides/shared/generatedLayoutConstraints';
+import {
   isSlidesAuthoringObjectRef,
   isSlidesAuthoringAncestorRefs,
-  normalizeMathFormulaSource,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/authoringEditing';
+import { normalizeMathFormulaSource } from '@plugin/slides/shared/mathFormula';
 import { readImageCropInput, readImageFocusInput } from '@plugin/slides/shared/deckSpec/imageFraming';
 import { readImageAdjustInput, type ImageAdjust } from '@plugin/slides/shared/deckSpec/imageAdjust';
 import { isRecord, isNonEmptyString, isFiniteNumber } from './inputParsers/typeGuards.js';

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import sharp from 'sharp';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   WorkspaceLlmImageResolutionError,
   type WorkspaceLlmImageReference,
@@ -24,6 +24,7 @@ const databases: Database.Database[] = [];
 const STORE_ID = '25aa551d-d0d9-4aa8-b47a-279692fd2c88';
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const db of databases.splice(0)) db.close();
   await Promise.all(roots.splice(0).map(root => fsp.rm(root, { recursive: true, force: true })));
 });
@@ -303,6 +304,38 @@ describe('workspace LLM image resolver', () => {
       'attachment_integrity_failed',
       'managed_path_escape',
     );
+  });
+
+  it('内容根和分片目录链接越界时，不访问目标，也不把断链当成缺图', async () => {
+    for (const level of ['content', 'shard']) {
+      const fixture = await createFixture();
+      const asset = await addAsset({ ...fixture, assetId: 'linked-directory' });
+      const directory = level === 'content' ? fixture.contentRoot : path.dirname(asset.localPath);
+      const outside = path.join(await fsp.realpath(fixture.workspaceRoot), 'other-store');
+      await fsp.rename(directory, outside);
+      await fsp.symlink(outside, directory, 'junction');
+      const realpath = vi.spyOn(fsp, 'realpath');
+      const lstat = vi.spyOn(fsp, 'lstat');
+      const read = () => fixture.resolver.resolveImages([asset.reference]);
+      await expectResolutionFailure(read(), 'attachment_integrity_failed', 'managed_path_escape');
+      await fsp.unlink(path.join(outside, path.relative(directory, asset.localPath)));
+      await expectResolutionFailure(read(), 'attachment_integrity_failed', 'managed_path_escape');
+      expect(realpath.mock.calls.every(([entry]) => entry === fixture.workspaceRoot)).toBe(true);
+      expect(lstat.mock.calls.some(([entry]) => String(entry).startsWith(outside))).toBe(false);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('受管目录内的末段链接不是普通文件，目标缺失仍按缺图处理', async () => {
+    const fixture = await createFixture();
+    const asset = await addAsset({ ...fixture, assetId: 'linked-file' });
+    const target = path.join(fixture.contentRoot, 'other.png');
+    await fsp.rename(asset.localPath, target);
+    await fsp.symlink(target, asset.localPath, 'file');
+    const read = () => fixture.resolver.resolveImages([asset.reference]);
+    await expectResolutionFailure(read(), 'attachment_unavailable', 'file_not_regular');
+    await fsp.unlink(target);
+    await expectResolutionFailure(read(), 'attachment_unavailable', 'file_missing');
   });
 
   it('逐项拒绝 durable、长度、hash、MIME、尺寸与解码不一致', async () => {

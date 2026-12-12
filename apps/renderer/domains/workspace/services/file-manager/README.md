@@ -94,6 +94,7 @@ File Manager 需要同时面对多个“并发入口”：
 3. **保存/自动保存**  
    - 根据 `activeSession.type` 找到对应 handler 执行 `save()`；保存前的业务收尾由文档 owner 负责
    - 窗口关闭、AI 调用和转移前使用 `saveBeforeAction`。它与切换时的 `saveDeactivateThen` 都在队列内判断是否需要保存。无会话且没有修改时直接继续，有会话时即使未标脏也执行保存钩子。
+   - 切换前保存被拒绝时，`saveDeactivateThen` 默认抛出 `FileSessionSaveFailedError`，保留原会话并中止后续动作。标签关闭流程据此保留标签，并优先展示文档处理器给出的失败原因。
    - 自动保存由模块内部的统一定时器（基于 `fileStore.autoSaveInterval`）触发
 
 4. **标记脏状态**  

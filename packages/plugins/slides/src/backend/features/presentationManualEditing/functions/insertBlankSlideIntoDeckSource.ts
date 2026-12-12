@@ -1,4 +1,5 @@
 import type ts from 'typescript';
+import { createSlideListInsertion } from './slideListSource.js';
 import {
   getSlidesTypeScriptRuntime,
   type SlidesTypeScriptRuntime,
@@ -86,9 +87,11 @@ export function insertBlankSlideIntoDeckSource(
   const declaration = `const ${variableName} = createSlide({ slideKey: ${JSON.stringify(slideKey)}, `
     + `background: { color: ${JSON.stringify(input.backgroundColor)} } });`;
 
+  const newline = deckSourceNewline(source);
+  const declarationInsertion = createDeclarationInsertion(sourceFile, anchor, declaration, newline);
   const insertions = [
-    createArrayInsertion(sourceFile, slideList.array, input.index, variableName),
-    createDeclarationInsertion(sourceFile, anchor, declaration),
+    createSlideListInsertion(sourceFile, slideList.array, input.index, variableName, newline),
+    declarationInsertion,
   ].sort((left, right) => right.offset - left.offset);
   const nextSource = insertions.reduce(
     (text, insertion) => text.slice(0, insertion.offset) + insertion.text + text.slice(insertion.offset),
@@ -109,7 +112,7 @@ export function insertBlankSlideIntoDeckSource(
     return { fromLine: location.line + (atLineStart ? 1 : 2), count: insertion.text.split('\n').length - 1 };
   });
   // 同一行中间插入声明无法只用行号无损重映射 sourceSpan，交回正式编译器。
-  const declarationOffset = createDeclarationInsertion(sourceFile, anchor, declaration).offset;
+  const declarationOffset = declarationInsertion.offset;
   const line = sourceFile.getLineAndCharacterOfPosition(declarationOffset).line;
   const prefix = source.slice(sourceFile.getPositionOfLineAndCharacter(line, 0), declarationOffset);
   const orderedDeclarations = slideList.elements.map(element => findSlideDeclarationStatement(typescript, sourceFile, element.text));
@@ -117,7 +120,7 @@ export function insertBlankSlideIntoDeckSource(
   const canProject = declarationsFollowDisplay && slideList.evaluatingStatement === compose.statement
     && compose.input.properties.every(property => !typescript.isSpreadAssignment(property)
       && property.name !== undefined && !typescript.isComputedPropertyName(property.name))
-    && (source[declarationOffset] === '\n' || prefix.trim().length === 0);
+    && prefix.trim().length === 0;
   return { source: nextSource, slideKey, variableName, canProject, lineShifts };
 }
 
@@ -269,61 +272,28 @@ function pickUnusedSlideNames(source: string): { readonly variableName: string; 
   }
 }
 
+export function deckSourceNewline(source: string): string {
+  return source.match(/\r?\n/u)?.[0] ?? '\n';
+}
+
+/** 页块只拥有末条语句所在行的换行。行尾块注释可能跨行，不能把声明插进注释中。 */
+export function slideStatementLineEnd(source: string, previous: ts.Statement, nextStart: number): number | undefined {
+  const comments = getSlidesTypeScriptRuntime().getTrailingCommentRanges(source, previous.end);
+  const lineBreak = source.indexOf('\n', comments?.[comments.length - 1]?.end ?? previous.end);
+  return lineBreak !== -1 && lineBreak < nextStart ? lineBreak + 1 : undefined;
+}
+
 function createDeclarationInsertion(
   sourceFile: ts.SourceFile,
   anchor: ts.Statement,
   declaration: string,
+  newline: string,
 ): SourceInsertion {
-  const anchorIndex = sourceFile.statements.indexOf(anchor);
-  const previous = anchorIndex > 0 ? sourceFile.statements[anchorIndex - 1] : undefined;
+  const previous = sourceFile.statements[sourceFile.statements.indexOf(anchor) - 1];
   const anchorStart = anchor.getStart(sourceFile);
-  if (!previous) {
-    return { offset: anchorStart, text: `${declaration}\n\n` };
-  }
-  // 保留上一条语句的行尾注释，以及属于下一页的前置注释和空行。
-  const lineBreak = sourceFile.text.indexOf('\n', previous.end);
-  return lineBreak !== -1 && lineBreak < anchorStart
-    ? { offset: lineBreak, text: `\n\n${declaration}` }
-    : { offset: anchorStart, text: `${declaration}\n` };
-}
-
-function createArrayInsertion(
-  sourceFile: ts.SourceFile,
-  array: ts.ArrayLiteralExpression,
-  index: number,
-  variableName: string,
-): SourceInsertion {
-  const elements = array.elements;
-  const first = elements[0];
-  if (!first) {
-    return { offset: array.elements.pos, text: variableName };
-  }
-  const firstStart = first.getStart(sourceFile);
-  const multiline = lineOf(sourceFile, array.getStart(sourceFile)) !== lineOf(sourceFile, firstStart);
-  const indent = multiline ? readLineIndent(sourceFile, firstStart) : '';
-  const following = elements[index];
-  if (following) {
-    return {
-      offset: following.getStart(sourceFile),
-      text: multiline ? `${variableName},\n${indent}` : `${variableName}, `,
-    };
-  }
-  const last = elements[elements.length - 1];
-  return {
-    offset: last ? last.end : firstStart,
-    text: multiline ? `,\n${indent}${variableName}` : `, ${variableName}`,
-  };
-}
-
-function lineOf(sourceFile: ts.SourceFile, position: number): number {
-  return sourceFile.getLineAndCharacterOfPosition(position).line;
-}
-
-function readLineIndent(sourceFile: ts.SourceFile, position: number): string {
-  const { line, character } = sourceFile.getLineAndCharacterOfPosition(position);
-  const lineStart = sourceFile.getPositionOfLineAndCharacter(line, 0);
-  const prefix = sourceFile.text.slice(lineStart, lineStart + character);
-  return /^[\t ]*$/u.test(prefix) ? prefix : '';
+  // 新页自带一个行尾，原有的空行和下一页注释不参与增删。文件头保留在首个声明之前。
+  const offset = previous ? slideStatementLineEnd(sourceFile.text, previous, anchorStart) : undefined;
+  return { offset: offset ?? anchorStart, text: declaration + newline };
 }
 
 function readPropertyName(

@@ -1,4 +1,5 @@
-import { parseSlidesManualEdits, type FlexComposeInput, type LayoutNode, type SlidesManualSlideEdits } from '@plugin/slides/shared';
+import { parseSlidesManualEdits, type SlidesManualSlideEdits } from '@plugin/slides/shared/authoringEditing';
+import type { FlexComposeInput, LayoutNode } from '@plugin/slides/shared/flexComposeContract';
 import type { ParseCodegenDiagnostic } from '../../writeDiagnostics/definitions/codegenDiagnostic.js';
 
 /** 先严格解析值，再解析目标；失联只停用目标，绝不吞掉非法人工值。 */

@@ -5,7 +5,7 @@ import {
   PPTX_DEFAULT_TEXT_INSET,
   type TextBoxInsets,
   multipleLineHeightEm,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/textLayout';
 import { readLayoutTextPadding } from './TextBoxSizing';
 import type { LayoutTextNode } from './LayoutTypes.js';
 

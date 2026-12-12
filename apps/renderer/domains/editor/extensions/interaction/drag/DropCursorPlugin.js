@@ -6,6 +6,7 @@
  * 提供拖拽指示器的创建、显示、隐藏和位置计算功能
  */
 
+import { createFrameBatch } from '@linnya/renderer-ui'
 import { Extension } from '@tiptap/core'
 import { Plugin } from 'prosemirror-state'
 
@@ -17,7 +18,7 @@ const ROOT_BLOCK_INNER_SELECTOR = '.root-block';
 const VIEWPORT_SAMPLE_Y_OFFSETS = [0, -32, 32];
 const DRAG_PERF_HISTORY_LIMIT = 80;
 const dragPerfHistory = [];
-let pendingDragOverFrame = 0;
+const dragOverFrame = createFrameBatch(processDragOverSample);
 let pendingDragOverSample = null;
 let pendingDragOverEventCount = 0;
 
@@ -175,10 +176,7 @@ export function cleanupDropIndicator() {
 }
 
 function cancelPendingDragOverFrame() {
-  if (pendingDragOverFrame && typeof cancelAnimationFrame === 'function') {
-    cancelAnimationFrame(pendingDragOverFrame);
-  }
-  pendingDragOverFrame = 0;
+  dragOverFrame.cancel();
   pendingDragOverSample = null;
   pendingDragOverEventCount = 0;
 }
@@ -210,7 +208,6 @@ export function getDropPosition(event) {
 function processDragOverSample() {
   const sample = pendingDragOverSample;
   const eventCount = pendingDragOverEventCount;
-  pendingDragOverFrame = 0;
   pendingDragOverSample = null;
   pendingDragOverEventCount = 0;
 
@@ -241,14 +238,7 @@ function scheduleDragOverFrame(sample) {
   pendingDragOverSample = sample;
   pendingDragOverEventCount += 1;
 
-  if (pendingDragOverFrame) return;
-
-  if (typeof requestAnimationFrame !== 'function') {
-    processDragOverSample();
-    return;
-  }
-
-  pendingDragOverFrame = requestAnimationFrame(processDragOverSample);
+  dragOverFrame.request();
 }
 
 /**

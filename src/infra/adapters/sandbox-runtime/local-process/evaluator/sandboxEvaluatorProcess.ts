@@ -1,4 +1,9 @@
 import {
+  SANDBOX_EVALUATOR_START_MAX_BYTES,
+  SANDBOX_EVALUATOR_WAIT_FOR_START,
+  SandboxEvaluatorStartSchema,
+} from '../../../../../features/sandbox/runners/local-process/definitions/sandboxEvaluatorInvocation.js';
+import {
   SANDBOX_CONTROL_PROTOCOL_VERSION,
   type SandboxControlFrameKind,
 } from '../../../../../features/sandbox/runners/local-process/definitions/sandboxControlProtocol.js';
@@ -27,6 +32,13 @@ interface SandboxEvaluatorInvocation {
   readonly maximumHeapMb: number;
 }
 
+class SandboxEvaluatorInvocationError extends Error {
+  constructor() {
+    super('sandbox evaluator invocation is invalid');
+    this.name = 'SandboxEvaluatorInvocationError';
+  }
+}
+
 void runSandboxEvaluatorProcess(process.argv).then(
   () => exitSandboxEvaluatorProcess(0),
   error => exitSandboxEvaluatorProcess(
@@ -40,7 +52,7 @@ void runSandboxEvaluatorProcess(process.argv).then(
 );
 
 async function runSandboxEvaluatorProcess(argv: readonly string[]): Promise<void> {
-  const invocation = parseSandboxEvaluatorInvocation(argv);
+  const invocation = await parseSandboxEvaluatorInvocation(argv);
   const runDirectory = process.cwd();
   await writeControlFrame('ready', invocation.runToken);
   const request = await readSandboxRequestMailbox({
@@ -62,23 +74,35 @@ async function runSandboxEvaluatorProcess(argv: readonly string[]): Promise<void
   await writeControlFrame('result_committed', invocation.runToken);
 }
 
-class SandboxEvaluatorInvocationError extends Error {
-  constructor() {
-    super('sandbox evaluator invocation is invalid');
-    this.name = 'SandboxEvaluatorInvocationError';
+/** 先收完唯一一条启动消息并关闭输入，再进入本轮私有目录。EOF 前不读取源码、不发 ready。 */
+async function readDeferredStart(): Promise<string> {
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  for await (const chunk of process.stdin) {
+    if (!Buffer.isBuffer(chunk)) throw new SandboxEvaluatorInvocationError();
+    bytes += chunk.length;
+    if (bytes > SANDBOX_EVALUATOR_START_MAX_BYTES) throw new SandboxEvaluatorInvocationError();
+    chunks.push(chunk);
   }
+  const message = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+  const start = SandboxEvaluatorStartSchema.parse(JSON.parse(message));
+  process.chdir(start.runDirectory);
+  return start.runToken;
 }
 
-function parseSandboxEvaluatorInvocation(argv: readonly string[]): SandboxEvaluatorInvocation {
+async function parseSandboxEvaluatorInvocation(argv: readonly string[]): Promise<SandboxEvaluatorInvocation> {
   if (argv.length !== 5) throw new SandboxEvaluatorInvocationError();
   const protocolVersion = argv[2];
   if (protocolVersion !== String(SANDBOX_MAILBOX_PROTOCOL_VERSION)) {
     throw new SandboxEvaluatorInvocationError();
   }
   try {
+    const maximumHeapMb = parseSandboxHeapLimitMb(Number(argv[4]));
     return {
-      runToken: parseSandboxRunToken(argv[3]),
-      maximumHeapMb: parseSandboxHeapLimitMb(Number(argv[4])),
+      runToken: argv[3] === SANDBOX_EVALUATOR_WAIT_FOR_START
+        ? await readDeferredStart()
+        : parseSandboxRunToken(argv[3]),
+      maximumHeapMb,
     };
   } catch {
     throw new SandboxEvaluatorInvocationError();

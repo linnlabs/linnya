@@ -357,6 +357,7 @@ export function createWindowsJobOwnedPipeProcessLauncher(
 ): LaunchOwnedPipeProcess {
   return async (launch, options = {}) => {
     throwIfLaunchAborted(options);
+    if (options.pipeStdin) throw new Error('Windows Job launcher does not support piped stdin');
     const nativeProcess = await prepare({
       executablePath: launch.executablePath,
       argv: [...launch.argv],

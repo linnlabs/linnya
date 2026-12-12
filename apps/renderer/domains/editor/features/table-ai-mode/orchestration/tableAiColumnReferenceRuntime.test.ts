@@ -1,3 +1,4 @@
+import { nextTick } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import type { StartTableAiModeSessionInput } from '../definitions/tableAiMode';
@@ -46,7 +47,6 @@ describe('tableAiColumnReferenceRuntime', () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -61,8 +61,7 @@ describe('tableAiColumnReferenceRuntime', () => {
     expect(refs.A?.color).not.toBe(refs.B?.color);
   });
 
-  it('InputRule 延迟事件携带创建它的 sessionId', () => {
-    vi.useFakeTimers();
+  it('InputRule 延迟事件携带创建它的 sessionId', async () => {
     const store = useTableAiModeStore();
     const applyHighlights = vi.spyOn(tableAiHighlightRuntime, 'applyColumnReferenceHighlights');
 
@@ -72,7 +71,8 @@ describe('tableAiColumnReferenceRuntime', () => {
     store.completeClosing('session-1');
     store.startSession(sessionInput('session-2'));
 
-    vi.runAllTimers();
+    expect(applyHighlights).not.toHaveBeenCalled();
+    await nextTick();
 
     expect(applyHighlights).toHaveBeenCalledOnce();
     expect(applyHighlights.mock.calls[0]?.[0].sessionId).toBe('session-1');

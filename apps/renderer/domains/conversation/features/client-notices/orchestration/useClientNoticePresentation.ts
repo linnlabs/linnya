@@ -1,3 +1,4 @@
+import { useRepeatingTimer } from '@linnya/renderer-ui';
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import type { BaseMessage } from '../../../types';
 import { refreshCurrentWindow } from '../../../message-window/orchestration/messageWindowLoader';
@@ -26,16 +27,15 @@ export function useClientNoticePresentation(deps: {
     });
   }
   watch(deps.conversationId, synchronizeVisible);
-  let timer: ReturnType<typeof setInterval> | undefined;
+  const timer = useRepeatingTimer();
   onMounted(() => {
     void synchronizeVisible();
     window.addEventListener('online', synchronizeVisible);
     // 仅补送未确认产品事实；不发送用户消息，不恢复 Agent，不拥有模型重试策略。
-    timer = setInterval(synchronizeVisible, 15_000);
+    timer.start(synchronizeVisible, 15_000);
   });
   onBeforeUnmount(() => {
     window.removeEventListener('online', synchronizeVisible);
-    if (timer) clearInterval(timer);
   });
   return { localNotices };
 }

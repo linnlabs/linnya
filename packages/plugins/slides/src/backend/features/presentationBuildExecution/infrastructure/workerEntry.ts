@@ -1,6 +1,6 @@
 import { inspect } from 'node:util';
 import { parentPort } from 'node:worker_threads';
-import { MathFormulaError } from '@plugin/slides/shared';
+import { MathFormulaError } from '@plugin/slides/shared/mathFormula';
 
 import { typecheckCodegenSource } from '../../../sandbox/codegenTypecheck';
 import { PRESENTATION_BUILD_WORKER_PROTOCOL_VERSION } from '../definitions/presentationBuildWorkerProtocol';

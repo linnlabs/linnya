@@ -1,3 +1,4 @@
+import { createTimer, type Timer } from '@linnya/renderer-ui'
 import type { RenderVirtualizationOwner } from '../definitions/renderVirtualizationOwner'
 import type { RootBlockRenderMode } from '../view/rootBlockRenderMode'
 
@@ -40,7 +41,7 @@ export interface RootBlockRuntimeRegistryDebugSnapshot {
 interface HydratedHandleWaiter {
   resolve: (handle: RootBlockRuntimeHandle) => void
   reject: (error: Error) => void
-  timeoutHandle: ReturnType<typeof setTimeout>
+  timer: Timer
 }
 
 type RootBlockRuntimeRegistryListener = (event: RootBlockRuntimeRegistryEvent) => void
@@ -126,18 +127,17 @@ export class RootBlockRuntimeRegistry {
     if (currentHandle) return Promise.resolve(currentHandle)
 
     return new Promise((resolve, reject) => {
-      const timeoutHandle = setTimeout(() => {
+      const timer = createTimer()
+      timer.start(() => {
         const waiters = this.hydratedHandleWaiters.get(blockId)
         if (waiters) {
-          waiters.forEach((waiter) => {
-            if (waiter.timeoutHandle === timeoutHandle) waiters.delete(waiter)
-          })
+          waiters.delete(waiter)
           if (waiters.size === 0) this.hydratedHandleWaiters.delete(blockId)
         }
         reject(new Error(`等待 rootBlock runtime hydrated 超时: ${blockId}`))
       }, Math.max(1, timeoutMs))
 
-      const waiter: HydratedHandleWaiter = { resolve, reject, timeoutHandle }
+      const waiter: HydratedHandleWaiter = { resolve, reject, timer }
       const waiters = this.hydratedHandleWaiters.get(blockId) ?? new Set<HydratedHandleWaiter>()
       waiters.add(waiter)
       this.hydratedHandleWaiters.set(blockId, waiters)
@@ -189,7 +189,7 @@ export class RootBlockRuntimeRegistry {
 
     this.hydratedHandleWaiters.delete(blockId)
     waiters.forEach((waiter) => {
-      clearTimeout(waiter.timeoutHandle)
+      waiter.timer.cancel()
       waiter.resolve(handle)
     })
   }
@@ -197,7 +197,7 @@ export class RootBlockRuntimeRegistry {
   private rejectHydratedWaiters(error: Error): void {
     this.hydratedHandleWaiters.forEach((waiters) => {
       waiters.forEach((waiter) => {
-        clearTimeout(waiter.timeoutHandle)
+        waiter.timer.cancel()
         waiter.reject(error)
       })
     })

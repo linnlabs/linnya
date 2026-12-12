@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import { z } from 'zod';
 
+import type { OwnedProcessRootExit } from '../../../../../shared/process-runtime/index.js';
 import type {
   SandboxControlFrameKind,
   SandboxControlProtocolSnapshot,
@@ -40,16 +41,34 @@ export interface SandboxEvaluatorLaunch {
   readonly environment: Readonly<Record<string, string>>;
 }
 
+export interface SandboxEvaluatorPrewarm {
+  readonly maximumHeapMb: number;
+  readonly evaluator: SandboxEvaluatorLaunch;
+}
+
+export interface SandboxUtilityStartRequest extends SandboxEvaluatorPrewarm {
+  readonly runToken: string;
+  readonly runDirectory: string;
+  readonly timeoutMs: number;
+  readonly idleTimeoutMs: number;
+}
+
+/** 预热只在空环境的 macOS runner 启用。Utility argv 不允许携带环境、请求或运行目录。 */
+export function parseSandboxEvaluatorPrewarm(value: unknown): SandboxEvaluatorPrewarm {
+  if (!isRecord(value)) throw new Error('sandbox evaluator prewarm must be an object');
+  requireExactKeys(value, ['executablePath', 'entryPath', 'maximumHeapMb']);
+  return {
+    maximumHeapMb: parseSandboxHeapLimitMb(value.maximumHeapMb),
+    evaluator: parseEvaluatorLaunch({
+      executablePath: value.executablePath,
+      entryPath: value.entryPath,
+      environment: {},
+    }),
+  };
+}
+
 export type SandboxUtilityHostPayload =
-  | {
-      readonly kind: 'sandbox_start';
-      readonly runToken: string;
-      readonly runDirectory: string;
-      readonly timeoutMs: number;
-      readonly idleTimeoutMs: number;
-      readonly maximumHeapMb: number;
-      readonly evaluator: SandboxEvaluatorLaunch;
-    }
+  | ({ readonly kind: 'sandbox_start' } & SandboxUtilityStartRequest)
   | {
       readonly kind: 'sandbox_cancel';
       readonly runToken: string;
@@ -58,6 +77,12 @@ export type SandboxUtilityHostPayload =
 
 export type SandboxUtilityChildPayload =
   | { readonly kind: 'sandbox_utility_ready'; readonly utilityPid: number }
+  | {
+      readonly kind: 'sandbox_prewarm_failed';
+      readonly lifetimeMs: number;
+      readonly rootExit?: OwnedProcessRootExit;
+      readonly settlementFailures: readonly SandboxUtilitySettlementFailure[];
+    }
   | {
       readonly kind: 'sandbox_evaluator_frame';
       readonly runToken: string;
@@ -68,10 +93,7 @@ export type SandboxUtilityChildPayload =
       readonly kind: 'sandbox_terminal';
       readonly runToken: string;
       readonly cause: SandboxUtilityTerminationCause;
-      readonly rootExit?: {
-        readonly exitCode: number | null;
-        readonly signal: string | null;
-      };
+      readonly rootExit?: OwnedProcessRootExit;
       readonly control: SandboxControlProtocolSnapshot;
       readonly stderrBytes: number;
       readonly stderrTail: string;
@@ -159,6 +181,15 @@ export function parseSandboxUtilityChildPayload(value: unknown): SandboxUtilityC
     requireExactKeys(value, ['kind', 'utilityPid']);
     return { kind, utilityPid: parsePositiveSafeInteger(Reflect.get(value, 'utilityPid')) };
   }
+  if (kind === 'sandbox_prewarm_failed') {
+    requireExactKeys(value, ['kind', 'lifetimeMs', 'rootExit', 'settlementFailures'], ['rootExit']);
+    return {
+      kind,
+      lifetimeMs: parseNonNegativeSafeInteger(Reflect.get(value, 'lifetimeMs')),
+      ...parseOptionalRootExit(Reflect.get(value, 'rootExit')),
+      settlementFailures: parseSettlementFailures(Reflect.get(value, 'settlementFailures')),
+    };
+  }
   const runToken = parseSandboxRunToken(Reflect.get(value, 'runToken'));
   if (kind === 'sandbox_evaluator_frame') {
     requireExactKeys(value, ['kind', 'runToken', 'frame', 'evaluatorPid']);
@@ -215,7 +246,7 @@ function parseEvaluatorLaunch(value: unknown): SandboxEvaluatorLaunch {
   };
 }
 
-function parseOptionalRootExit(value: unknown): { readonly rootExit?: { readonly exitCode: number | null; readonly signal: string | null } } {
+function parseOptionalRootExit(value: unknown): { readonly rootExit?: OwnedProcessRootExit } {
   if (value === undefined) return {};
   if (!isRecord(value)) throw new Error('sandbox utility root exit is invalid');
   requireExactKeys(value, ['exitCode', 'signal']);

@@ -1,6 +1,7 @@
 // src/renderer/app/services/editorService.js
 // 该文件封装了与编辑器状态和文件内容交互的核心业务逻辑。
 
+import { scheduleEditorIdleTask } from '../ui/scheduling/editorIdleScheduler';
 import { nextTick } from 'vue';
 import { countTextUnitsZhEn } from '@app/schemas';
 import { useEditorDocumentSettingsStore } from '../features/DocumentSettings';
@@ -34,17 +35,31 @@ import { resetOutlinePresence } from '../features/outline/store/useOutlineRuntim
 // 中文备注：文本长度口径必须统一，禁止在各处复制粘贴不同实现。
 // 这里统一使用 @app/schemas 的文本单位合同：中文按“字”，英文/数字按“词”。
 
+// 原子替换文档会复用 Editor。每个实例只统计最后装入的一份正文。
+const pendingCharacterCounts = new WeakMap();
+
 /** 装载必须可等待：文件切换直到基线、Pending 和 UI 状态全部安装后才完成。 */
 export async function loadDocumentFromDatabase({ editor, stores, documentId, documentName, throwIfCancelled }) {
   const { fileStore, notificationStore, annotationStore: annotationStoreRef } = stores;
   const editorDocumentSettings = useEditorDocumentSettingsStore();
   const scheduleCharacterCount = () => {
-    const idle = typeof requestIdleCallback === 'function' ? requestIdleCallback : setTimeout;
-    idle(() => {
+    pendingCharacterCounts.get(editor)?.();
+    const release = () => {
+      editor.off('destroy', cancel);
+      pendingCharacterCounts.delete(editor);
+    };
+    const task = scheduleEditorIdleTask(() => {
+      release();
       if (!editor.isDestroyed && fileStore.currentFilePath === documentId) {
         editorDocumentSettings.setCharacterCount(countTextUnitsZhEn(editor.getText()));
       }
     });
+    const cancel = () => {
+      task.cancel();
+      release();
+    };
+    pendingCharacterCounts.set(editor, cancel);
+    editor.on('destroy', cancel);
   };
   const session = beginMarkdownDocumentSession(editor, documentId, {
     setDirty: dirty => fileStore.setDirty(dirty),

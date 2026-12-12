@@ -1,4 +1,5 @@
 import type { Readable } from 'node:stream';
+import { isDeepStrictEqual } from 'node:util';
 
 import type {
   LaunchOwnedPipeProcess,
@@ -10,13 +11,15 @@ import {
 } from '../../../../../shared/process-runtime/index.js';
 import type {
   SandboxControlProtocolSnapshot,
+  SandboxControlFrameStateMachine,
 } from '../definitions/sandboxControlProtocol.js';
 import {
   buildSandboxEvaluatorInvocationArgv,
 } from '../definitions/sandboxEvaluatorInvocation.js';
 import type {
   SandboxUtilityChildPayload,
-  SandboxEvaluatorLaunch,
+  SandboxEvaluatorPrewarm,
+  SandboxUtilityStartRequest,
   SandboxUtilitySettlementFailure,
   SandboxUtilityTerminationCause,
 } from '../definitions/sandboxUtilityTransport.js';
@@ -28,17 +31,9 @@ import { readSandboxResultMailbox } from '../functions/sandboxMailboxFiles.js';
 const SANDBOX_STDERR_TAIL_MAX_BYTES = 64 * 1024;
 const SANDBOX_POST_TREE_DRAIN_DEADLINE_MS = 2_000;
 
-interface SandboxUtilityStartRequest {
-  readonly runToken: string;
-  readonly runDirectory: string;
-  readonly timeoutMs: number;
-  readonly idleTimeoutMs: number;
-  readonly maximumHeapMb: number;
-  readonly evaluator: SandboxEvaluatorLaunch;
-}
-
 export interface SandboxUtilityProcessRun {
   start(): Promise<void>;
+  activate(request: SandboxUtilityStartRequest, cancelled: boolean): void;
   terminate(cause: Exclude<SandboxUtilityTerminationCause, 'natural'>): void;
 }
 
@@ -52,7 +47,7 @@ interface PromiseFact<T> {
  * 只把互不等价的生命周期事实结算为一个 terminal，禁止用 root exit 冒充整树已空。
  */
 export function runSandboxUtilityProcess(input: {
-  readonly request: SandboxUtilityStartRequest;
+  readonly request: SandboxUtilityStartRequest | SandboxEvaluatorPrewarm;
   readonly platform: NodeJS.Platform;
   readonly launchOwnedProcess: LaunchOwnedPipeProcess;
   readonly publish: (payload: SandboxUtilityChildPayload) => Promise<void>;
@@ -64,6 +59,11 @@ export function runSandboxUtilityProcess(input: {
   const settlementFailures = new Set<SandboxUtilitySettlementFailure>();
   let terminationCause: Exclude<SandboxUtilityTerminationCause, 'natural'> | undefined;
   let process: OwnedPipeProcess | undefined;
+  let request = 'runToken' in input.request ? input.request : undefined;
+  const prewarming = !request;
+  const startedAt = performance.now();
+  let rootExitedAt: number | undefined;
+  let startDelivered = false;
   let started = false;
   let settled = false;
   let stopPromise: Promise<void> | undefined;
@@ -83,15 +83,45 @@ export function runSandboxUtilityProcess(input: {
 
   function resetIdleTimer(): void {
     if (idleTimer) clearTimeout(idleTimer);
-    if (controlSnapshot.completed || settled) return;
-    idleTimer = setTimeout(() => terminate('idle_timed_out'), input.request.idleTimeoutMs);
+    if (!request || controlSnapshot.completed || settled) return;
+    idleTimer = setTimeout(() => terminate('idle_timed_out'), request.idleTimeoutMs);
   }
 
   function armExecutionTimeout(): void {
-    if (timeoutTimer || terminationCause || settled) return;
+    if (!request || timeoutTimer || terminationCause || settled) return;
     // VM 的 timeout 从 Evaluator 确认 started 后计算。Utility 的外层期限只是给 VM
     // 结果提交留出宽限，不能把 Electron/Job 的冷启动时间算进用户代码预算。
-    timeoutTimer = setTimeout(() => terminate('timed_out'), input.request.timeoutMs);
+    timeoutTimer = setTimeout(() => terminate('timed_out'), request.timeoutMs);
+  }
+
+  // start 可能先于平台交付进程，也可能在预热完成后才来。仅后到的一方写入并关闭管道。
+  function deliverStart(): void {
+    if (!process || !request || terminationCause) return;
+    if (!process.stdin?.writable || !process.stdout.readable) {
+      terminate('transport_failed');
+      return;
+    }
+    // 一旦开始写入，即使没有收到 ready 也不能断言对端未执行，禁止再次交付。
+    startDelivered = true;
+    process.stdin.end(JSON.stringify({ runToken: request.runToken, runDirectory: request.runDirectory }));
+  }
+
+  function activate(start: SandboxUtilityStartRequest, cancelled: boolean): void {
+    if (request) throw new Error('sandbox evaluator cannot accept start');
+    // 堆上限在 Node 启动时已固定，不能在接单时重新解释；可执行文件和环境同理。
+    if (start.maximumHeapMb !== input.request.maximumHeapMb
+      || !isDeepStrictEqual(start.evaluator, input.request.evaluator)) {
+      throw new Error('sandbox evaluator start does not match prewarm');
+    }
+    // 空闲退出与 Host 的 start 可以交叉。让原有收口流程确认未交付，不能抛错切断 ACK 通道。
+    if (settled || terminationCause) return;
+    request = start;
+    if (cancelled) {
+      terminate('cancelled');
+      return;
+    }
+    resetIdleTimer();
+    deliverStart();
   }
 
   function completeExecutionDeadline(): void {
@@ -152,12 +182,14 @@ export function runSandboxUtilityProcess(input: {
   }
 
   async function observeControl(stream: Readable): Promise<void> {
-    const machine = createSandboxControlFrameStateMachine({
-      platform: input.platform,
-      runToken: input.request.runToken,
-    });
+    let machine: SandboxControlFrameStateMachine | undefined;
     try {
       for await (const chunk of stream) {
+        if (!request) throw new Error('sandbox evaluator emitted output before start');
+        machine ??= createSandboxControlFrameStateMachine({
+          platform: input.platform,
+          runToken: request.runToken,
+        });
         const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         const frames = machine.accept(bytes);
         controlSnapshot = machine.snapshot();
@@ -171,12 +203,14 @@ export function runSandboxUtilityProcess(input: {
           resetIdleTimer();
           await input.publish({
             kind: 'sandbox_evaluator_frame',
-            runToken: input.request.runToken,
+            runToken: request.runToken,
             frame: frame.kind,
             evaluatorPid: frame.pid,
           });
         }
       }
+      if (!request && terminationCause === 'owner_ended') return;
+      if (!machine) throw new Error('sandbox evaluator closed without control frames');
       controlSnapshot = machine.finish();
     } catch {
       recordFailure('control_stream_failed');
@@ -185,9 +219,26 @@ export function runSandboxUtilityProcess(input: {
   }
 
   async function publishTerminal(rootExit?: OwnedProcessRootExit): Promise<void> {
+    if (prewarming && !startDelivered && terminationCause === 'transport_failed') {
+      await input.publish({
+        kind: 'sandbox_prewarm_failed',
+        // 退出后 watchdog 和管道的收口仍可能持续一段时间，不计入进程寿命。
+        lifetimeMs: Math.round((rootExitedAt ?? performance.now()) - startedAt),
+        ...(rootExit ? { rootExit } : {}),
+        settlementFailures: Object.freeze([...settlementFailures]),
+      });
+      return;
+    }
+    // 空闲退役没有业务请求或 token，不能向 Host 伪造 terminal。
+    if (!request) {
+      if (terminationCause !== 'owner_ended' || settlementFailures.size > 0) {
+        throw new Error('sandbox evaluator prewarm failed');
+      }
+      return;
+    }
     await input.publish({
       kind: 'sandbox_terminal',
-      runToken: input.request.runToken,
+      runToken: request.runToken,
       cause: terminationCause ?? 'natural',
       ...(rootExit ? { rootExit } : {}),
       control: controlSnapshot,
@@ -212,12 +263,13 @@ export function runSandboxUtilityProcess(input: {
           executablePath: input.request.evaluator.executablePath,
           argv: buildSandboxEvaluatorInvocationArgv({
             entryPath: input.request.evaluator.entryPath,
-            runToken: input.request.runToken,
+            runToken: request?.runToken,
             maximumHeapMb: input.request.maximumHeapMb,
           }),
-          cwd: input.request.runDirectory,
+          // 等待 start 时没有业务目录。只装载绝对路径的可信入口，交付身份后再切入私有目录。
+          cwd: request?.runDirectory ?? '/',
           environment: input.request.evaluator.environment,
-        }, { abortSignal: abortController.signal });
+        }, { abortSignal: abortController.signal, pipeStdin: prewarming });
       } catch (error) {
         if (!terminationCause) {
           terminationCause = 'transport_failed';
@@ -235,13 +287,21 @@ export function runSandboxUtilityProcess(input: {
 
       if (terminationCause) void stopOwnedProcess();
       const ownedProcess = process;
+      if (prewarming) {
+        ownedProcess.stdin?.once('error', () => terminate('transport_failed'));
+        deliverStart();
+      }
       const controlTask = observeControl(ownedProcess.stdout);
       const stderrTask = observeStderr(ownedProcess.stderr);
       const rootExitFact = observePromise(ownedProcess.rootExit);
       const rootCloseFact = observePromise(ownedProcess.rootClose);
       void rootExitFact.then(fact => {
+        rootExitedAt = performance.now();
         if (fact.status === 'failed') {
           recordFailure('root_exit_failed');
+          terminate('transport_failed');
+        } else if (!request) {
+          // 根进程退出可能早于管道关闭和整树清理，期间不能再向它交付运行身份。
           terminate('transport_failed');
         }
       });
@@ -270,11 +330,11 @@ export function runSandboxUtilityProcess(input: {
       if (rootExit.status === 'failed') recordFailure('root_exit_failed');
       if (rootClose.status === 'failed') recordFailure('root_close_failed');
 
-      if (controlSnapshot.completed) {
+      if (controlSnapshot.completed && request) {
         try {
           await readSandboxResultMailbox({
-            runDirectory: input.request.runDirectory,
-            runToken: input.request.runToken,
+            runDirectory: request.runDirectory,
+            runToken: request.runToken,
           });
         } catch {
           recordFailure('result_mailbox_failed');
@@ -288,7 +348,7 @@ export function runSandboxUtilityProcess(input: {
     }
   }
 
-  return Object.freeze({ start, terminate });
+  return Object.freeze({ start, activate, terminate });
 }
 
 async function observePromise<T>(promise: Promise<T>): Promise<PromiseFact<T>> {

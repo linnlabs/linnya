@@ -9,11 +9,16 @@ import { registerMediaHandlers } from './media-ipc';
 type IpcHandler = (event: object, input: unknown) => Promise<unknown>;
 const handlers = new Map<string, IpcHandler>();
 
+const picker = vi.hoisted(() => ({
+  sourceWindow: vi.fn<() => object | null>(() => ({})),
+  showOpenDialog: vi.fn<() => Promise<{ canceled: boolean; filePaths: string[] }>>(),
+}));
+
 vi.mock('electron', () => ({
   app: { getPath: () => os.tmpdir() },
   ipcMain: { handle: (channel: string, handler: IpcHandler) => handlers.set(channel, handler) },
-  BrowserWindow: {},
-  dialog: {},
+  BrowserWindow: { fromWebContents: picker.sourceWindow },
+  dialog: { showOpenDialog: picker.showOpenDialog },
 }));
 
 const mediaReads = [
@@ -49,10 +54,10 @@ afterEach(async () => {
   await fs.rm(sandbox, { recursive: true, force: true });
 });
 
-function invoke(channel: string, filePath: string): Promise<unknown> {
+function invoke(channel: string, input: unknown): Promise<unknown> {
   const handler = handlers.get(channel);
   if (!handler) throw new Error(`未登记媒体 IPC ${channel}`);
-  return handler({}, filePath);
+  return handler({}, input);
 }
 
 async function writeFile(filePath: string): Promise<string> {
@@ -137,5 +142,37 @@ describe('media read IPC', () => {
     expect(realpath).toHaveBeenCalledExactlyOnceWith(resources);
     expect(lstat).toHaveBeenCalledExactlyOnceWith(realLink);
     expect(readFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('菜单选择并插入图片', () => {
+  const pick = () => invoke('media:pick-and-embed-image', { documentNodeId: 'article' });
+
+  it('用户取消选择时不返回失败消息', async () => {
+    picker.showOpenDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] });
+    await expect(pick()).resolves.toEqual({ canceled: true, success: false });
+  });
+
+  it('选中的图片已丢失时返回失败，编辑器不能按用户取消处理', async () => {
+    const missing = path.join(workspace, 'ResourceLibrary', 'missing.png');
+    picker.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [missing] });
+    await expect(pick()).resolves.toMatchObject({
+      canceled: false, success: false, userMessage: { key: 'system.media.file.notFound' },
+    });
+  });
+
+  it('窗口已关闭时返回对话框失败', async () => {
+    picker.sourceWindow.mockReturnValueOnce(null);
+    await expect(pick()).resolves.toMatchObject({
+      canceled: false, success: false, userMessage: { key: 'system.media.dialog.sourceWindowMissing' },
+    });
+  });
+
+  it('选择可读图片时返回文档内地址', async () => {
+    const file = await writeFile(path.join(sandbox, 'picked.png'));
+    picker.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [file] });
+    await expect(pick()).resolves.toMatchObject({
+      canceled: false, success: true, locator: expect.stringContaining('doc-image'), fileName: 'picked.png',
+    });
   });
 });

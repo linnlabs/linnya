@@ -44,7 +44,7 @@ describe('insertBlankSlideIntoDeckSource', () => {
     expect(result.source).toBe(TWO_SLIDE_SOURCE
       .replace(
         'coverSlide.add(createText("Cover")); // cover title\n',
-        'coverSlide.add(createText("Cover")); // cover title\n\n'
+        'coverSlide.add(createText("Cover")); // cover title\n'
           + 'const blankSlide1 = createSlide({ slideKey: "blank-slide-1", background: { color: "#0B0B0F" } });\n',
       )
       .replace('slides: [coverSlide, closingSlide]', 'slides: [coverSlide, blankSlide1, closingSlide]'));
@@ -69,7 +69,6 @@ compose({ title: "Demo", slides });
 
     expect(result.source).toBe(`const a = createSlide();
 const b = createSlide();
-
 const blankSlide1 = createSlide({ slideKey: "blank-slide-1", background: { color: "#0B0B0F" } });
 const slides = [
   a,
@@ -90,7 +89,6 @@ compose({ slides: [a] });
 
     expect(result.source).toBe(`// deck header
 const blankSlide1 = createSlide({ slideKey: "blank-slide-1", background: { color: "#0B0B0F" } });
-
 const a = createSlide();
 compose({ slides: [blankSlide1, a] });
 `);

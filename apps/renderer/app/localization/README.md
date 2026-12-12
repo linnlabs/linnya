@@ -8,7 +8,7 @@
 
 本模块负责：
 
-- 保存并切换 Renderer 当前语言，同步 `document` 的语言属性；
+- 保存并切换 Renderer 当前语言，同步 `document` 的语言属性和桌面主窗口恢复对话框的语言；
 - 按 owner 注册、注销并查询 message catalog，拒绝不同 owner 的同语言 key 冲突；
 - 按“当前语言 → fallback 语言 → 调用方 fallback”解析 `LocalizedText`；
 - 为 Vue 组件和非 Vue 调用方提供同一套解析入口；

@@ -1,3 +1,4 @@
+import { useTimer } from '@linnya/renderer-ui';
 import {
   onBeforeUnmount,
   ref,
@@ -49,16 +50,13 @@ export function useSettledConversationContentWidth(
   const committedWidthPx = ref(DEFAULT_CONVERSATION_ESTIMATION_WIDTH_PX);
   const isChanging = ref(false);
   let resizeObserver: ResizeObserver | null = null;
-  let settleTimer: ReturnType<typeof setTimeout> | null = null;
+  const settleTimer = useTimer();
   let pendingContentColumnWidthPx: number | null = null;
   let observedContentColumnWidthPx: number | null = null;
   let bindingRevision = 0;
 
   const cancelPendingCommit = (): void => {
-    if (settleTimer !== null) {
-      clearTimeout(settleTimer);
-      settleTimer = null;
-    }
+    settleTimer.cancel();
     pendingContentColumnWidthPx = null;
     isChanging.value = false;
   };
@@ -72,9 +70,7 @@ export function useSettledConversationContentWidth(
   const scheduleSettledCommit = (element: HTMLElement, revision: number): void => {
     // ResizeObserver 已经完成当前帧布局；这里只读取列宽，避免动画每帧再读取 computed style。
     pendingContentColumnWidthPx = element.clientWidth;
-    if (settleTimer !== null) clearTimeout(settleTimer);
-    settleTimer = setTimeout(() => {
-      settleTimer = null;
+    settleTimer.start(() => {
       if (revision !== bindingRevision || input.contentColumnRef.value !== element) return;
       const contentColumnWidthPx = pendingContentColumnWidthPx;
       if (contentColumnWidthPx !== null) {

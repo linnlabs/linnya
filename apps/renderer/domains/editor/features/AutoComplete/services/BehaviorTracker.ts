@@ -8,6 +8,7 @@
  * - 低开销、高性能
  */
 
+import { createRepeatingTimer } from '@linnya/renderer-ui'
 import type {
   BehaviorEvent,
   BehaviorEventType,
@@ -19,14 +20,14 @@ import { DEFAULT_BEHAVIOR_WINDOW_CONFIG } from '../types/behaviorTracking'
 export class BehaviorTracker {
   private events: BehaviorEvent[] = []
   private config: Required<BehaviorWindowConfig>
-  private cleanupTimer: ReturnType<typeof setInterval> | null = null
+  private readonly cleanupTimer = createRepeatingTimer()
 
   constructor(config?: BehaviorWindowConfig) {
     this.config = {
       ...DEFAULT_BEHAVIOR_WINDOW_CONFIG,
       ...config,
     }
-    this.startCleanupTimer()
+    this.cleanupTimer.start(() => this.cleanup(), this.config.cleanupIntervalMs)
   }
 
   /**
@@ -141,29 +142,6 @@ export class BehaviorTracker {
   }
 
   /**
-   * 启动自动清理定时器
-   */
-  private startCleanupTimer(): void {
-    if (this.cleanupTimer) {
-      clearInterval(this.cleanupTimer)
-    }
-
-    this.cleanupTimer = setInterval(() => {
-      this.cleanup()
-    }, this.config.cleanupIntervalMs)
-  }
-
-  /**
-   * 停止自动清理定时器
-   */
-  private stopCleanupTimer(): void {
-    if (this.cleanupTimer) {
-      clearInterval(this.cleanupTimer)
-      this.cleanupTimer = null
-    }
-  }
-
-  /**
    * 清空所有事件
    */
   clear(): void {
@@ -174,7 +152,7 @@ export class BehaviorTracker {
    * 销毁追踪器（清理资源）
    */
   destroy(): void {
-    this.stopCleanupTimer()
+    this.cleanupTimer.stop()
     this.clear()
   }
 

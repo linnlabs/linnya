@@ -9,6 +9,7 @@
  * - 调用方只传 blockId 和意图，不需要知道 RenderVirtualization 的内部 state。
  */
 
+import { createTimer, type Timer } from '@linnya/renderer-ui'
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
 import { NodeSelection, TextSelection, type EditorState, type Transaction } from 'prosemirror-state'
 import {
@@ -90,7 +91,7 @@ type ScrollToBlockFailure = ScrollToBlockResult & { ok: false }
 const SCROLL_HANDSHAKE_KEEP_ALIVE_REASON: RenderVirtualizationKeepAliveReason = 'scroll-handshake'
 const temporaryHandshakeReleaseTimers = new WeakMap<
   ScrollHandshakeEditor,
-  Map<string, ReturnType<typeof globalThis.setTimeout>>
+  Map<string, Timer>
 >()
 
 function locateRootBlockById(state: EditorState, blockId: string): RootBlockLocateResult | null {
@@ -180,7 +181,7 @@ function clearTemporaryHandshakeRelease(
   const timer = timersByBlockId?.get(blockId)
   if (!timer) return false
 
-  globalThis.clearTimeout(timer)
+  timer.cancel()
   timersByBlockId?.delete(blockId)
   if (timersByBlockId?.size === 0) {
     temporaryHandshakeReleaseTimers.delete(editor)
@@ -195,9 +196,10 @@ function scheduleTemporaryHandshakeRelease(
   keepAlivePort?: RenderVirtualizationKeepAlivePort | null
 ): void {
   clearTemporaryHandshakeRelease(editor, blockId)
-  const timersByBlockId = temporaryHandshakeReleaseTimers.get(editor) ?? new Map<string, ReturnType<typeof globalThis.setTimeout>>()
+  const timersByBlockId = temporaryHandshakeReleaseTimers.get(editor) ?? new Map<string, Timer>()
   temporaryHandshakeReleaseTimers.set(editor, timersByBlockId)
-  const timer = globalThis.setTimeout(() => {
+  const timer = createTimer()
+  timer.start(() => {
     timersByBlockId.delete(blockId)
     if (timersByBlockId.size === 0) {
       temporaryHandshakeReleaseTimers.delete(editor)

@@ -1,7 +1,10 @@
 import { readSystemSlideKey } from '../../../sandbox/authoringIdentity/index.js';
 import type ts from 'typescript';
 import { isSlidesAuthoringKey } from '@plugin/slides/shared';
-import { readSlideSourceStructure, SlidesSlideInsertionSourceError } from './insertBlankSlideIntoDeckSource.js';
+import {
+  deckSourceNewline, readSlideSourceStructure, slideStatementLineEnd, SlidesSlideInsertionSourceError,
+} from './insertBlankSlideIntoDeckSource.js';
+import { createSlideListInsertion, removeOrMoveSlideListEntry } from './slideListSource.js';
 import { rewriteSlideManualEdits } from './writeManualEditsToDeckSource.js';
 import { SLIDES_MANUAL_EDIT_SOURCE_MAX_BYTES } from '../definitions/manualEditSourceLimits.js';
 
@@ -33,8 +36,7 @@ export function rewriteSlideStructureInDeckSource(
   const nextStart = nextStatement.getStart(sourceFile);
   const previous = sourceFile.statements[sourceFile.statements.indexOf(nextStatement) - 1];
   if (!previous) throw invalid('页面边界无效。');
-  const lineBreak = source.indexOf('\n', previous.end);
-  const end = lineBreak !== -1 && lineBreak < nextStart ? lineBreak + 1 : previous.end;
+  const end = slideStatementLineEnd(source, previous, nextStart) ?? previous.end;
   // 源码分页与显示页序必须一致；不跨过其他页面复制任意代码。
   if (end <= start || list.evaluatingStatement.getStart(sourceFile) < end) {
     throw invalid('源码页面声明顺序与页面列表不一致，请让 AI 整理源码后重试。');
@@ -72,7 +74,7 @@ export function rewriteSlideStructureInDeckSource(
   if (slideKey !== undefined && !isSlidesAuthoringKey(slideKey)) throw invalid('页面作者身份无效。');
 
   let replacement: string;
-  let names: string[] = list.elements.map(entry => entry.text);
+  let result: string;
   let copiedSlideKey: string | undefined;
   if (input.op === 'duplicate_slide') {
     let sequence = 1;
@@ -80,18 +82,24 @@ export function rewriteSlideStructureInDeckSource(
     const variable = `copiedSlide${sequence}`;
     copiedSlideKey = `copied-slide-${sequence}`;
     const constructor = declaration.initializer.getText(sourceFile);
-    const body = source.slice(statement.end, end);
-    // 原页变量在副本块内绑定到新页，页内 const/let/helper 不会与原块重名。
-    replacement = source.slice(start, end)
-      + `\nconst ${variable} = ${constructor};\n{\nconst ${identifier.text} = ${variable};${body}\n`
-      + `${variable}.slideKey = ${JSON.stringify(copiedSlideKey)};\n}\n\n`;
-    names.splice(input.index + 1, 0, variable);
+    const newline = deckSourceNewline(source);
+    const body = source.slice(statement.end, end).replace(/\r?\n$/u, '');
+    // 副本自带一个行尾，不向原页或下一页借空行。块内同名变量指向副本，保留作者的局部声明。
+    replacement = source.slice(start, end) + [
+      `const ${variable} = ${constructor};`,
+      '{',
+      `const ${identifier.text} = ${variable};${body}`,
+      `${variable}.slideKey = ${JSON.stringify(copiedSlideKey)};`,
+      '}',
+      '',
+    ].join(newline);
+    const insertion = createSlideListInsertion(sourceFile, list.array, input.index + 1, variable, newline);
+    result = source.slice(0, insertion.offset) + insertion.text + source.slice(insertion.offset);
   } else {
     replacement = '';
-    names = names.filter((_entry, index) => index !== input.index);
+    result = removeOrMoveSlideListEntry(sourceFile, list.elements, input.index);
   }
   // 先替换靠后的数组，再替换页面块，原始 AST offset 始终有效。
-  let result = source.slice(0, list.array.getStart(sourceFile)) + `[${names.join(', ')}]` + source.slice(list.array.end);
   result = result.slice(0, start) + replacement + result.slice(end);
   if (slideKey) result = rewriteSlideManualEdits(result, slideKey, copiedSlideKey);
   if (Buffer.byteLength(result, 'utf8') > SLIDES_MANUAL_EDIT_SOURCE_MAX_BYTES) throw invalid('编辑后的 deck.js 超过源码大小上限。');

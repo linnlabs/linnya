@@ -9,6 +9,7 @@
  * - 这里提供当前挂载表、订阅事件，以及等待某个 blockId hydrated 的 Promise。
  */
 
+import { createTimer, type Timer } from '@linnya/renderer-ui'
 import type { RootBlockRenderMode } from '../view/rootBlockRenderMode'
 import type { RenderVirtualizationOwner } from '../definitions/renderVirtualizationOwner'
 
@@ -28,7 +29,7 @@ export interface RootBlockNodeViewLifecycleEvent extends RootBlockNodeViewLifecy
 interface HydratedWaiter {
   resolve: (dom: HTMLElement) => void
   reject: (error: Error) => void
-  timeoutHandle: ReturnType<typeof setTimeout>
+  timer: Timer
 }
 
 interface RootBlockNodeViewLifecycleRegistryState {
@@ -74,7 +75,7 @@ function settleHydratedWaiters(
   if (!waiters) return
   state.hydratedWaiters.delete(blockId)
   waiters.forEach((waiter) => {
-    clearTimeout(waiter.timeoutHandle)
+    waiter.timer.cancel()
     waiter.resolve(dom)
   })
 }
@@ -164,18 +165,17 @@ export function awaitHydratedRootBlockNodeView(
   if (current?.mode === 'hydrated') return Promise.resolve(current.dom)
 
   return new Promise((resolve, reject) => {
-    const timeoutHandle = setTimeout(() => {
+    const timer = createTimer()
+    timer.start(() => {
       const waiters = state.hydratedWaiters.get(blockId)
       if (waiters) {
-        waiters.forEach((waiter) => {
-          if (waiter.timeoutHandle === timeoutHandle) waiters.delete(waiter)
-        })
+        waiters.delete(waiter)
         if (waiters.size === 0) state.hydratedWaiters.delete(blockId)
       }
       reject(new Error(`等待 rootBlock hydrated 超时: ${blockId}`))
     }, Math.max(1, timeoutMs))
 
-    const waiter: HydratedWaiter = { resolve, reject, timeoutHandle }
+    const waiter: HydratedWaiter = { resolve, reject, timer }
     const waiters = state.hydratedWaiters.get(blockId) ?? new Set<HydratedWaiter>()
     waiters.add(waiter)
     state.hydratedWaiters.set(blockId, waiters)
@@ -194,7 +194,7 @@ function resetRootBlockNodeViewLifecycleState(
   state.entriesByBlockId.clear()
   state.hydratedWaiters.forEach((waiters) => {
     waiters.forEach((waiter) => {
-      clearTimeout(waiter.timeoutHandle)
+      waiter.timer.cancel()
       waiter.reject(new Error('RootBlock NodeView 生命周期注册表已重置'))
     })
   })
@@ -276,18 +276,17 @@ export function awaitLegacyHydratedRootBlockNodeViewForTest(
   if (current?.mode === 'hydrated') return Promise.resolve(current.dom)
 
   return new Promise((resolve, reject) => {
-    const timeoutHandle = setTimeout(() => {
+    const timer = createTimer()
+    timer.start(() => {
       const waiters = legacyLifecycleState.hydratedWaiters.get(blockId)
       if (waiters) {
-        waiters.forEach((waiter) => {
-          if (waiter.timeoutHandle === timeoutHandle) waiters.delete(waiter)
-        })
+        waiters.delete(waiter)
         if (waiters.size === 0) legacyLifecycleState.hydratedWaiters.delete(blockId)
       }
       reject(new Error(`等待 rootBlock hydrated 超时: ${blockId}`))
     }, Math.max(1, timeoutMs))
 
-    const waiter: HydratedWaiter = { resolve, reject, timeoutHandle }
+    const waiter: HydratedWaiter = { resolve, reject, timer }
     const waiters = legacyLifecycleState.hydratedWaiters.get(blockId) ?? new Set<HydratedWaiter>()
     waiters.add(waiter)
     legacyLifecycleState.hydratedWaiters.set(blockId, waiters)

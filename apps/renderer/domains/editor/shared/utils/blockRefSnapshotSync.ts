@@ -12,6 +12,7 @@
  * - 不涉及 UI 渲染、不涉及 workspace 工具协议（低耦合）
  */
 
+import { createTimer } from '@linnya/renderer-ui';
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from 'prosemirror-model';
 import { registerBlockRefSnapshot } from '@/shared/block-references/orchestration/registerBlockRefSnapshot';
@@ -58,7 +59,7 @@ function collectRootBlockIds(editor: Editor): string[] {
 export function setupBlockRefSnapshotSync(options: SetupBlockRefSnapshotSyncOptions): () => void {
   const { editor, getDocumentId, debounceMs = 300 } = options;
 
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timer = createTimer();
   let destroyed = false;
 
   const syncOnce = async () => {
@@ -73,11 +74,7 @@ export function setupBlockRefSnapshotSync(options: SetupBlockRefSnapshotSyncOpti
 
   const scheduleSync = () => {
     if (destroyed) return;
-    if (timer) {
-      clearTimeout(timer);
-    }
-    timer = setTimeout(() => {
-      timer = null;
+    timer.start(() => {
       syncOnce().catch((e) => {
         // 中文说明：快照同步失败不应打断用户编辑，仅记录错误以便排查
         console.warn('[blockRefSnapshotSync] 同步 ref 快照失败：', e);
@@ -112,10 +109,7 @@ export function setupBlockRefSnapshotSync(options: SetupBlockRefSnapshotSyncOpti
 
   return () => {
     destroyed = true;
-    if (timer) {
-      clearTimeout(timer);
-      timer = null;
-    }
+    timer.cancel();
 
     editor.off('update', onUpdate);
     if (editor.eventBus && typeof editor.eventBus.off === 'function') {

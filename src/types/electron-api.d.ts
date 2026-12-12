@@ -51,6 +51,7 @@ import type {
   WindowCloseRequestId,
   WindowCloseRequestMessage,
 } from '../shared/app-lifecycle/definitions/windowCloseProtocol';
+import type { LinnyaLocale } from '@linnya/plugin-host-contract/renderer/localization';
 import type { MainWindowThemePreference } from '../shared/app-lifecycle/definitions/mainWindowPresentation';
 
 interface SystemOperationFailureFields {
@@ -216,8 +217,10 @@ declare global {
       windowAction: (action: 'minimize' | 'maximize' | 'close') => void;
       onWindowMaximizedState: (callback: (isMaximized: boolean) => void) => () => void;
       onWindowFocusState: (callback: (focused: boolean) => void) => () => void;
+      syncWindowLocale: (locale: LinnyaLocale) => void;
       syncWindowThemePreference: (preference: MainWindowThemePreference) => void;
       markWindowFirstPaintReady: () => void;
+      onWindowRendererRecovered: (callback: () => void) => () => void;
       onWindowCloseRequest: (callback: (request: WindowCloseRequestMessage) => void) => () => void;
       markWindowCloseRendererReady: () => void;
       completeWindowClosePreparation: (

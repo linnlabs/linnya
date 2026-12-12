@@ -23,6 +23,18 @@ try {
   const up = await run('up', '--entry', 'toy', '--size', '960x640');
   assert.ok(readSession(root).processes.some(entry => entry.pid === up.electron.pid));
   assert.ok(!Object.hasOwn(up, 'processes'));
+  const messageBox = await run('eval', '--main', `(async () => {
+    const { BrowserWindow, dialog } = require('electron');
+    const [window] = BrowserWindow.getAllWindows();
+    const result = await dialog.showMessageBox(window, {
+      type: 'info', title: 'Probe fixture', message: 'Hidden message box', buttons: ['OK', 'Cancel'], cancelId: 1,
+    });
+    return { ...result, visible: window.isVisible() };
+  })()`);
+  assert.deepEqual(messageBox.value, { response: 1, checkboxChecked: false, visible: false });
+  const defaultEffects = await run('effects');
+  assert.deepEqual(defaultEffects.entries.map(entry => entry.method), ['dialog.showMessageBox', 'dialog.showMessageBox.result']);
+  assert.equal(defaultEffects.entries[1].outcome, 'canceled');
   const store = new URL('../infrastructure/instanceStore.mjs', import.meta.url);
   const holder = spawn(process.execPath, ['--input-type=module', '-e',
     `import { withLifecycleLock } from ${JSON.stringify(store.href)};
@@ -109,7 +121,7 @@ try {
   await run('wait', '--expr', 'document.querySelector("#input").value === "Synthetic clipboard"');
   await run('eval', 'navigator.clipboard.writeText("Synthetic API text")');
   await run('eval', '--main', 'new (require("electron").Notification)({title:"Probe fixture"}).show()');
-  const isolatedEffects = await run('effects');
+  const isolatedEffects = await run('effects', '--since', String(defaultEffects.cursor));
   assert.deepEqual(isolatedEffects.entries.map(entry => [entry.method, entry.args]), [
     ['renderer.clipboard.copy', []], ['renderer.clipboard.cut', []], ['renderer.clipboard.paste', []],
     ['renderer.clipboard.writeText', []], ['Notification.show', []],

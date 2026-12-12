@@ -167,8 +167,11 @@ class FloatingToolbarView {
     }
 
     this.mouseDownInsideEditor = false;
-    // 使用 setTimeout 让 ProseMirror 先完成选区事务，再读取最新 selection
-    setTimeout(() => {
+    // mouseup 捕获时浏览器可能还未发 selectionchange；重复点击原选区又可能完全没有事务。
+    // 两条路径没有共同的完成事件，保留跨任务读取，避免浮条读到旧选区。
+    clearTimeout(this.selectionTimer);
+    this.selectionTimer = setTimeout(() => {
+      this.selectionTimer = null;
       if (!this.editorView) return;
 
       const newKey = this.getSelectionKey(this.editorView.state.selection);
@@ -228,6 +231,7 @@ class FloatingToolbarView {
   }
 
   destroy() {
+    clearTimeout(this.selectionTimer);
     // 清理事件监听
     if (this.editorView && this.editorView.dom) {
       this.editorView.dom.removeEventListener('mousedown', this.handleMouseDown, true);

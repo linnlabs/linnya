@@ -22,19 +22,20 @@ const evaluatorBundle = path.join(
   'dist/main/sandbox/sandboxEvaluatorProcess.cjs',
 );
 
-async function runEvaluator(runDirectory, runToken, maximumHeapMb) {
+async function runEvaluator(runDirectory, runToken, maximumHeapMb, start) {
   const child = spawn(nodeExecutable, [
     `--max-old-space-size=${maximumHeapMb}`,
     evaluatorBundle,
     '1',
-    runToken,
+    start ? '--wait-for-start' : runToken,
     String(maximumHeapMb),
   ], {
     cwd: runDirectory,
     env: {},
     windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: [start ? 'pipe' : 'ignore', 'pipe', 'pipe'],
   });
+  if (start) child.stdin.end(JSON.stringify(start));
   const stdoutChunks = [];
   const stderrChunks = [];
   child.stdout.on('data', chunk => { stdoutChunks.push(Buffer.from(chunk)); });
@@ -125,6 +126,23 @@ async function main() {
     assert.deepEqual(mismatch.stdout.trimEnd().split('\n').map(line => JSON.parse(line).kind), [
       'ready',
     ]);
+    await assert.rejects(access(path.join(mismatchDirectory, 'result.json')),
+      error => error?.code === 'ENOENT');
+
+    // 预热输入不能附带源码，也不能用另一个 token 读取已发布的 mailbox。
+    const start = { runToken, runDirectory: mismatchDirectory };
+    const extra = await runEvaluator(runDirectory, runToken, 64, { ...start, source: 'return 1;' });
+    assert.equal(extra.code, 2);
+    assert.equal(extra.stdout, '');
+    assert.equal(extra.stderr, 'sandbox.evaluator.invalid_request\n');
+    const wrongToken = await runEvaluator(runDirectory, runToken, 64, {
+      ...start, runToken: randomBytes(16).toString('hex'),
+    });
+    assert.equal(wrongToken.code, 1);
+    assert.match(wrongToken.stderr, /mailbox_token_mismatch/u);
+    const wrongHeap = await runEvaluator(runDirectory, runToken, 128, start);
+    assert.equal(wrongHeap.code, 1);
+    assert.match(wrongHeap.stderr, /heap_limit_mismatch/u);
     await assert.rejects(access(path.join(mismatchDirectory, 'result.json')),
       error => error?.code === 'ENOENT');
 

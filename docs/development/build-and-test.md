@@ -61,7 +61,9 @@ Windows 整机卸载复用 NSIS 升级卸载的暂存与恢复：普通卸载必
 对话命令权限使用 `pnpm run test:conversation-command-permissions:electron` 验证 Desktop 入口、SQLite 回读、
 完全访问确认以及全局收紧。每次启动隔离的 Electron profile 和 Workspace，并记录截图证据。
 
-macOS 的 `test:shell-tool:production-command-approval-dom` 使用真实 Renderer/Preload，覆盖可见凭据路径的三档权限、本次批准与保存规则。两类 E2E 都会重建 command runner，须顺序运行，不能共享 `dist/main/commands` 并发构建。
+macOS 的 `test:shell-tool:production-command-approval-dom` 使用真实 Renderer/Preload，覆盖可见凭据路径的三档权限、本次批准与保存规则。
+窗口默认隐藏（`LINNYA_PROBE_WINDOW=hidden`），可用 `LINNYA_PROBE_WINDOW=visible` 显示窗口，或用 `LINNYA_PROBE_WINDOW=inactive` 显示但不激活窗口。
+两类 E2E 都会重建 command runner，须顺序运行，不能共享 `dist/main/commands` 并发构建。
 
 Shell 生产场景的[夹具打包参数](../../scripts/e2e/shell-tool/harness/shellFixtureExternals.mjs)复用
 [Desktop Main 的外部依赖清单](../../scripts/build/definitions/desktopEsbuildTargets.mjs)。同一入口包含 Agent 和命令链路时，额外保留 `node-pty` 与 `tiktoken`。

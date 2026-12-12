@@ -215,6 +215,7 @@ async function openOwnedWrapperStartGate(startGate: Writable): Promise<void> {
 function createOwnedProcess(input: {
   readonly processGroupId: number;
   readonly watchdogPid: number;
+  readonly stdin?: Writable;
   readonly stdout: Readable;
   readonly stderr: Readable;
   readonly ownerPipe: Writable;
@@ -331,6 +332,7 @@ function createOwnedProcess(input: {
   });
 
   return Object.freeze({
+    stdin: input.stdin,
     stdout: input.stdout,
     stderr: input.stderr,
     rootExit: input.rootExit,
@@ -366,7 +368,7 @@ export const createMacOsProcessGroupOwnedPipeProcess: LaunchOwnedPipeProcess = a
     detached: true,
     shell: false,
     windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe'],
+    stdio: [options.pipeStdin ? 'pipe' : 'ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe'],
   });
   const root = observeRoot(child);
   let processGroupId: number | undefined;
@@ -483,6 +485,7 @@ export const createMacOsProcessGroupOwnedPipeProcess: LaunchOwnedPipeProcess = a
   ownedProcess = createOwnedProcess({
     processGroupId,
     watchdogPid,
+    stdin: child.stdin ?? undefined,
     ...pipes,
     ...root,
     abortSignal: options.abortSignal,

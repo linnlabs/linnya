@@ -1,4 +1,4 @@
-import type { Readable } from 'node:stream';
+import type { Readable, Writable } from 'node:stream';
 
 export interface OwnedPipeProcessLaunch {
   readonly executablePath: string;
@@ -9,6 +9,8 @@ export interface OwnedPipeProcessLaunch {
 
 export interface OwnedPipeProcessLaunchOptions {
   readonly abortSignal?: AbortSignal;
+  /** 仅需要在启动后交付输入的调用方显式申请，普通进程仍然关闭 stdin。 */
+  readonly pipeStdin?: boolean;
 }
 
 export interface OwnedProcessRootExit {
@@ -54,6 +56,7 @@ export class OwnedPipeProcessStartupCleanupError extends Error {
  * 审批、输出存储或 Sandbox 协议，两个业务只能在各自边界上组合这些事实。
  */
 export interface OwnedPipeProcess {
+  readonly stdin?: Writable;
   readonly stdout: Readable;
   readonly stderr: Readable;
   readonly rootExit: Promise<OwnedProcessRootExit>;

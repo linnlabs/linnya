@@ -32,14 +32,25 @@ const measureSource = `() => {
     return 'none';
   };
   // 左、中、右三点都要点到自己：只查中心点会漏掉被遮住一半的按钮。
+  // 唯一的例外是禁用的控件：它被自己的 HoverTooltip 外壳接住算命中正确。renderer-ui 的 HoverTooltip.css
+  // 对 .tooltip-trigger > :disabled 设了 pointer-events: none，让外层 .tooltip-trigger 接住悬停去显示
+  // “为什么不能用”的提示，点击落在外壳上什么也不触发，这是有意的设计；外壳与控件严丝合缝，于是三点都会
+  // 命中外壳而不是控件本身。只认“这个禁用元素的直接父节点就是 .tooltip-trigger”这一种情况：非禁用元素被
+  // 外壳挡住、禁用元素被别的东西挡住，照旧报失败。
+  const tooltipShell = element => {
+    if (!element.matches(':disabled')) return null;
+    const parent = element.parentElement;
+    return parent?.classList.contains('tooltip-trigger') ? parent : null;
+  };
   const hits = element => {
     const r = element.getBoundingClientRect();
     const y = r.top + r.height / 2;
+    const shell = tooltipShell(element);
     const missedHits = [];
     let coveredBy;
     for (const x of [r.left + 2, r.left + r.width / 2, r.right - 2]) {
       const top = document.elementFromPoint(x, y);
-      if (top && (top === element || element.contains(top))) continue;
+      if (top && (top === element || element.contains(top) || top === shell)) continue;
       missedHits.push(Math.round(x));
       coveredBy ??= describe(top);
     }
