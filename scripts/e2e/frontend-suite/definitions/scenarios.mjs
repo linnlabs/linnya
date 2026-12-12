@@ -41,6 +41,7 @@ export const extended = [
   desktop('scheduled-tasks', 'scheduled-tasks/ui', []),
   desktop('base-grid', 'base-plugin/grid-flicker', ['base']),
   desktop('canvas-lifecycle', 'canvas-plugin/bundled-lifecycle', ['canvas'], { bundled: true }),
+  desktop('canvas-document-fade', 'canvas-plugin/document-fade', ['canvas']),
   desktop('document-projection', 'bundled-plugins/document-projection', ['slides', 'canvas'], { bundled: true }),
   desktop('canvas-upgrade', 'plugin-remote/stateful-upgrade', ['canvas'], { bundled: true, cli: true }),
   ...['canvas', 'slides'].flatMap(plugin => [

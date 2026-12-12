@@ -37,6 +37,7 @@
 | bundled-plugins/document-projection | 编排，随包 Slides 开关与 Canvas 文档投影，先准备磁盘制品 |
 | bundled-plugins/fixed-read-run-isolation | 编排，Canvas、Slides 各走停用和卸载，含冷启动 |
 | canvas-plugin/bundled-lifecycle | 编排，随包画布启停、重启、重装 |
+| canvas-plugin/document-fade | 直接，长文卡换稿叠化期间未变文字的亮度不掉档 |
 | canvas-plugin/managed-images | 适配，复用首开和锁定阅读两张图比对，继续验证改宽落盘 |
 | conversation-live/benchmark | 新增，按 Benchmark 回执打开历史并核对合成回答 |
 | conversation-live/live-run | 直接，回环模型的长轮次、审批和暂停，已有独立 CI |
