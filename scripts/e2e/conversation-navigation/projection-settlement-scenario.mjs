@@ -10,6 +10,10 @@ export async function runProjectionSettlementReplay({
       '/apps/renderer/domains/conversation/store/assistantStore.ts'
     );
     const assistantStore = useAssistantStore();
+    const { useConversationProjectionActions } = await import(
+      '/apps/renderer/domains/conversation/projectionActions.ts'
+    );
+    const { handleSseEvent } = useConversationProjectionActions();
     const { useInteractiveRunStore } = await import(
       '/apps/renderer/domains/conversation/features/interactive-run/index.ts'
     );
@@ -134,7 +138,7 @@ export async function runProjectionSettlementReplay({
     ];
     const results = [];
     for (const event of events) {
-      results.push(await assistantStore.handleSseEvent(conversationId, event));
+      results.push(await handleSseEvent(conversationId, event));
     }
     // 高频 projection 按产品约定在 50ms commit window 内合并；等待正式提交后再读 Vue 快照。
     await new Promise(resolveCommit => setTimeout(resolveCommit, 100));
@@ -228,7 +232,7 @@ export async function runProjectionSettlementReplay({
   }
   await assertRendererHealthy(cdp, rendererErrors, '脱敏投影回放完成后');
 
-  // 工具结果仍未结算时，真实 Renderer 必须按同一 run 的控制态停掉标题与步骤动画。
+  // 工具结果未结算时，卡片动效和常驻状态行都要跟随同一 run 的控制态。
   for (const state of ['running', 'pausing', 'paused', 'awaiting_user', 'reconnecting', 'cancelling', 'running']) {
     await evaluate(cdp, `(async () => {
       const { useInteractiveRunStore } = await import(
@@ -245,19 +249,26 @@ export async function runProjectionSettlementReplay({
       const titles = ${JSON.stringify(replay.progressMessageIds)}.map(id => document.querySelector(
         '[data-conversation-message-id="' + id + '"] .tool-card__name-text'
       ));
-      const expectedAnimation = ${JSON.stringify(state === 'running' ? 'conversation-execution-shimmer' : 'none')};
-      const titlesMatch = titles.every(title => title && getComputedStyle(title).animationName === expectedAnimation);
+      const running = ${state === 'running'};
+      // 纯文本的扫光动画由蒙版承担；slot 文本仍由标题本身承担。
+      const titlesMatch = titles.every(title => {
+        if (!title) return false;
+        const mask = title.querySelector('.execution-progress-text__shimmer-mask');
+        const shimmer = mask ? 'conversation-execution-shimmer-mask' : 'conversation-execution-shimmer';
+        return getComputedStyle(mask ?? title).animationName === (running ? shimmer : 'none');
+      });
       const headerLoading = document.querySelector('.tool-card__loading');
       const control = document.querySelector('.ai-assistant-input .send-button');
       const expectedAction = ${JSON.stringify(state === 'paused' || state === 'pausing' || state === 'awaiting_user' ? '恢复' : '暂停')};
       const activeStep = document.querySelector('.deep-trace__row.is-active');
       const spinner = document.querySelector('.tool-activity__spinner');
-      const waiting = document.querySelector('.conversation-visual-row__waiting-indicator');
+      const runStatus = document.querySelector('[data-run-status-row]');
+      const still = ${['pausing', 'paused', 'awaiting_user', 'cancelling'].includes(state)};
       return control?.getAttribute('aria-label') === expectedAction
         && titlesMatch
         && !document.querySelector('.ai-assistant-input .animate-spin')
         && !headerLoading && !spinner && !activeStep
-        && ${state === 'running' ? 'true' : '!waiting'};
+        && runStatus?.classList.contains('is-still') === still;
     })()`), `未结算普通工具与 Subagent 的 ${state} 展示与控制态一致`);
   }
 
@@ -266,15 +277,21 @@ export async function runProjectionSettlementReplay({
   try {
     await waitFor(() => evaluate(cdp, `(() => {
       const titles = document.querySelectorAll('.tool-card__name-text.execution-progress-text--shimmer');
-      return titles.length === 2 && Array.from(titles).every(title => getComputedStyle(title).animationName === 'none');
+      return titles.length === 2 && Array.from(titles).every(title => {
+        const mask = title.querySelector('.execution-progress-text__shimmer-mask');
+        return getComputedStyle(title).animationName === 'none'
+          && (!mask || getComputedStyle(mask).animationName === 'none');
+      });
     })()`), '减少动态效果设置停掉工具文字动画');
   } finally {
     await cdp.send('Emulation.setEmulatedMedia', { features: [] });
   }
 
   const ordinaryFailure = await evaluate(cdp, `(async () => {
-    const { useAssistantStore } = await import('/apps/renderer/domains/conversation/store/assistantStore.ts');
-    return useAssistantStore().handleSseEvent('e2e-conversation-a', {
+    const { useConversationProjectionActions } = await import(
+      '/apps/renderer/domains/conversation/projectionActions.ts'
+    );
+    return useConversationProjectionActions().handleSseEvent('e2e-conversation-a', {
       type: 'tool_output', id: 'e2e-sanitized-read-file-output', timestamp: Date.now(),
       conversation_id: 'e2e-conversation-a', turn_id: 'e2e-sanitized-root-turn',
       run_id: 'e2e-sanitized-projection-run', execution_id: 'e2e-sanitized-projection-execution',
@@ -286,11 +303,34 @@ export async function runProjectionSettlementReplay({
     throw new Error(`普通工具终态未被接纳: ${JSON.stringify(ordinaryFailure)}`);
   }
 
+  const readTailGeometry = () => evaluate(cdp, `(async () => {
+    await new Promise(resolveFrame => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
+    const canvas = document.querySelector('.conversation-message-canvas');
+    const tails = Array.from(document.querySelectorAll('.conversation-visual-row__tail'));
+    const statusRows = document.querySelectorAll('[data-run-status-row]');
+    return {
+      canvasHeight: canvas instanceof HTMLElement ? canvas.getBoundingClientRect().height : null,
+      canvasScrollHeight: canvas instanceof HTMLElement ? canvas.scrollHeight : null,
+      tailCount: tails.length,
+      tailHeight: tails.at(-1)?.getBoundingClientRect().height ?? null,
+      statusCount: statusRows.length,
+      statusInTail: tails.at(-1)?.contains(statusRows[0]) === true,
+    };
+  })()`);
+  const beforeSettlement = await readTailGeometry();
+  if (
+    beforeSettlement.tailCount !== 1
+    || beforeSettlement.tailHeight !== 42
+    || beforeSettlement.statusCount !== 1
+    || !beforeSettlement.statusInTail
+  ) {
+    throw new Error(`父工具结算前 tail geometry 异常: ${JSON.stringify(beforeSettlement)}`);
+  }
   const parentFailure = await evaluate(cdp, `(async () => {
-    const { useAssistantStore } = await import(
-      '/apps/renderer/domains/conversation/store/assistantStore.ts'
+    const { useConversationProjectionActions } = await import(
+      '/apps/renderer/domains/conversation/projectionActions.ts'
     );
-    return useAssistantStore().handleSseEvent('e2e-conversation-a', {
+    return useConversationProjectionActions().handleSseEvent('e2e-conversation-a', {
       type: 'tool_output',
       id: 'e2e-sanitized-subagent-output',
       timestamp: Date.now(),
@@ -311,59 +351,30 @@ export async function runProjectionSettlementReplay({
   await waitFor(
     () => evaluate(
       cdp,
-      `Boolean(document.querySelector('.conversation-visual-row__waiting-indicator'))`,
+      `document.querySelector('[data-run-status-text]')?.textContent === '正在分析结果'`,
     ),
-    '父工具结束后共享 waiting owner 接管尾部',
-  );
-
-  const readTailGeometry = () => evaluate(cdp, `(async () => {
-    await new Promise(resolveFrame => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
-    const canvas = document.querySelector('.conversation-message-canvas');
-    const tails = Array.from(document.querySelectorAll('.conversation-visual-row__tail'));
-    const indicator = document.querySelector('.conversation-visual-row__waiting-indicator');
-    return {
-      canvasHeight: canvas instanceof HTMLElement ? canvas.getBoundingClientRect().height : null,
-      canvasScrollHeight: canvas instanceof HTMLElement ? canvas.scrollHeight : null,
-      tailCount: tails.length,
-      tailHeight: tails.at(-1)?.getBoundingClientRect().height ?? null,
-      indicatorCount: document.querySelectorAll('.conversation-visual-row__waiting-indicator').length,
-      indicatorVisible: indicator?.classList.contains('is-visible') === true,
-    };
-  })()`);
-  const beforeIndicator = await readTailGeometry();
-  if (
-    beforeIndicator.tailCount !== 1
-    || beforeIndicator.tailHeight !== 42
-    || beforeIndicator.indicatorCount !== 1
-  ) {
-    throw new Error(`等待图标显示前 tail geometry 异常: ${JSON.stringify(beforeIndicator)}`);
-  }
-
-  await waitFor(
-    () => evaluate(
-      cdp,
-      `document.querySelector('.conversation-visual-row__waiting-indicator')?.classList.contains('is-visible') === true`,
-    ),
-    '通用等待图标按 3 秒策略显示',
+    '工具全部返回后状态行显示正在分析结果',
     6_000,
   );
-  const afterIndicator = await readTailGeometry();
+  const afterSettlement = await readTailGeometry();
   if (
-    afterIndicator.tailCount !== beforeIndicator.tailCount
-    || afterIndicator.tailHeight !== beforeIndicator.tailHeight
-    || afterIndicator.canvasHeight !== beforeIndicator.canvasHeight
-    || afterIndicator.canvasScrollHeight !== beforeIndicator.canvasScrollHeight
+    afterSettlement.statusCount !== 1
+    || !afterSettlement.statusInTail
+    || afterSettlement.tailCount !== beforeSettlement.tailCount
+    || afterSettlement.tailHeight !== beforeSettlement.tailHeight
+    || afterSettlement.canvasHeight !== beforeSettlement.canvasHeight
+    || afterSettlement.canvasScrollHeight !== beforeSettlement.canvasScrollHeight
   ) {
     throw new Error(
-      `等待图标显隐改变了 tail geometry: before=${JSON.stringify(beforeIndicator)}, after=${JSON.stringify(afterIndicator)}`,
+      `运行状态文字更新改变了 tail geometry: before=${JSON.stringify(beforeSettlement)}, after=${JSON.stringify(afterSettlement)}`,
     );
   }
 
   const terminal = await evaluate(cdp, `(async () => {
-    const { useAssistantStore } = await import(
-      '/apps/renderer/domains/conversation/store/assistantStore.ts'
+    const { useConversationProjectionActions } = await import(
+      '/apps/renderer/domains/conversation/projectionActions.ts'
     );
-    return useAssistantStore().handleSseEvent('e2e-conversation-a', {
+    return useConversationProjectionActions().handleSseEvent('e2e-conversation-a', {
       type: 'run_status',
       id: 'e2e-sanitized-run-completed',
       timestamp: Date.now(),
@@ -383,20 +394,20 @@ export async function runProjectionSettlementReplay({
         '/apps/renderer/domains/conversation/store/assistantStore.ts'
       );
       return useAssistantStore().activeConversationIsStreaming === false
-        && !document.querySelector('.conversation-visual-row__waiting-indicator');
+        && !document.querySelector('[data-run-status-row]');
     })()`),
-    'run 终态释放 waiting owner',
+    'run 终态释放状态行',
   );
   const afterTerminal = await readTailGeometry();
   if (
     afterTerminal.tailCount !== 1
-    || afterTerminal.indicatorCount !== 0
-    || afterTerminal.tailHeight !== beforeIndicator.tailHeight
-    || afterTerminal.canvasHeight !== beforeIndicator.canvasHeight
-    || afterTerminal.canvasScrollHeight !== beforeIndicator.canvasScrollHeight
+    || afterTerminal.statusCount !== 0
+    || afterTerminal.tailHeight !== beforeSettlement.tailHeight
+    || afterTerminal.canvasHeight !== beforeSettlement.canvasHeight
+    || afterTerminal.canvasScrollHeight !== beforeSettlement.canvasScrollHeight
   ) {
     throw new Error(
-      `run 终态没有稳定释放 waiting owner: before=${JSON.stringify(beforeIndicator)}, terminal=${JSON.stringify(afterTerminal)}`,
+      `run 终态没有稳定释放状态行: before=${JSON.stringify(beforeSettlement)}, terminal=${JSON.stringify(afterTerminal)}`,
     );
   }
   await assertRendererHealthy(cdp, rendererErrors, '脱敏投影终态收尾后');
