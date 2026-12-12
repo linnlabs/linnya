@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import type { Container } from 'pixi.js';
 import type { CanvasCamera, CanvasCard, CanvasCardId } from '../../../../shared';
 import type { CanvasSceneMotionPlan } from '../../motion';
@@ -36,7 +37,7 @@ export class CanvasSceneMotion {
   private readonly translucent = new Set<CanvasCardId>();
   private readonly changed: CanvasCardId[] = [];
   private camera: CameraMotion | undefined;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly timer = createTimer();
   private enabled = true;
   constructor(
     private readonly options: {
@@ -130,7 +131,6 @@ export class CanvasSceneMotion {
     }
   }
   private readonly pulse = () => {
-    this.timer = undefined;
     this.changed.length = 0;
     const now = performance.now();
     let opacityChanged = false;
@@ -150,14 +150,10 @@ export class CanvasSceneMotion {
     this.schedule();
   };
   private schedule(): void {
-    if ((this.cards.size || this.camera) && this.timer === undefined)
-      this.timer = setTimeout(this.pulse, 8);
+    if (this.cards.size || this.camera) this.timer.startIfIdle(this.pulse, 8);
   }
   private stopTimer(): void {
-    if (!this.cards.size && !this.camera) {
-      clearTimeout(this.timer);
-      this.timer = undefined;
-    }
+    if (!this.cards.size && !this.camera) this.timer.cancel();
   }
   private advanceCamera(now: number): boolean {
     const motion = this.camera;
@@ -255,8 +251,7 @@ export class CanvasSceneMotion {
     return { sceneTransitions: this.cards.size, cameraTransition: this.camera !== undefined };
   }
   dispose(): void {
-    clearTimeout(this.timer);
-    this.timer = undefined;
+    this.timer.cancel();
     this.camera = undefined;
     this.cards.clear();
     this.translucent.clear();

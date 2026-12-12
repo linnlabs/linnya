@@ -138,10 +138,8 @@ function mockKernel(previewCleared = vi.fn(), drag: FakeDrag = { ids: [], positi
       readStats: unexpected,
       destroy: () => canvas.remove(),
     };
-    // GPU状态在await kernel返回前的微任务发出；文档/编辑依赖此时还没装配。
-    queueMicrotask(() =>
-      options.onIntent?.({ kind: 'render-status', limited: false, phase: 'ready', message: null })
-    );
+    // 内核在创建完成时直接回报，文档和编辑依赖此时还没装配。
+    options.onIntent?.({ kind: 'render-status', limited: false, phase: 'ready', message: null });
     return kernel;
   });
 }

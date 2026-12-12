@@ -102,7 +102,7 @@ async function assembleCanvasSurface(
     viewport,
   });
   function handleIntent(intent: CanvasKernelIntent): Promise<void> {
-    // GPU 状态的首个通知来自初始化微任务，早于后续 DOM/编辑能力的安装。
+    // 内核装配完成就回报 GPU 状态，早于后续 DOM/编辑能力的安装。
     if (intent.kind === 'render-status') {
       state.setRenderNotice(intent.message);
       return Promise.resolve();

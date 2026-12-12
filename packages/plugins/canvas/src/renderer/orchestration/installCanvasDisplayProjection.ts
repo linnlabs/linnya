@@ -1,5 +1,5 @@
 import { createTimer } from '@linnya/renderer-ui';
-import { watch } from 'vue';
+import { nextTick, watch } from 'vue';
 import type { CanvasCard, CanvasElement } from '@plugin/canvas/shared';
 import type { CanvasKernel, CanvasAppearance } from '../kernel';
 import type { CanvasDocumentSession } from '../features/canvasDocument';
@@ -36,10 +36,10 @@ export function installCanvasDisplayProjection(options: {
       options.report(failure);
       return;
     }
-    // 一批身份请求返回只重排一次地图标题，不让每个目标分别重绘整个场景。
+    // 同批引用变化等本轮视图更新后一起读取，标题与缩略图使用同一份最新投影。
     if (scheduled) return;
     scheduled = true;
-    queueMicrotask(() => {
+    void nextTick(() => {
       scheduled = false;
       if (disposed) return;
       if (options.ports.readDocumentTitles)

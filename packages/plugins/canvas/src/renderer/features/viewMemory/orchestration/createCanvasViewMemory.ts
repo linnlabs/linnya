@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import type { CanvasCamera } from '@plugin/canvas/shared';
 import { parseCanvasViewMemory, rememberCanvasView } from '../functions/canvasViewMemory';
 
@@ -6,14 +7,13 @@ const writeDelayMs = 400;
 
 /**
  * 视口属于本机浏览习惯，不进入画布内容，也不跨设备同步。
- * 平移缩放会连续产生相机，合并到停顿后写一次；关闭画布时立即写入最后位置。
+ * 平移缩放会连续产生相机，每个写入窗口只记最后一次；关闭画布时立即写入最后位置。
  */
 export function createCanvasViewMemory(documentId: string) {
   let pending: CanvasCamera | null = null;
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timer = createTimer();
   const flush = () => {
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
+    timer.cancel();
     if (!pending) return;
     const camera = pending;
     pending = null;
@@ -37,7 +37,7 @@ export function createCanvasViewMemory(documentId: string) {
     },
     remember(camera: CanvasCamera): void {
       pending = camera;
-      if (timer === null) timer = setTimeout(flush, writeDelayMs);
+      timer.startIfIdle(flush, writeDelayMs);
     },
     flush,
   };

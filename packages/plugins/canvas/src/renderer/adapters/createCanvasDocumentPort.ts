@@ -1,3 +1,4 @@
+import { sleep } from '@linnya/foundation';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
 import {
   CANVAS_PLUGIN_ID,
@@ -19,7 +20,7 @@ export function createCanvasDocumentPort(): CanvasDocumentPort {
       const response = await request('canvas:changes', { documentId, afterSequence });
       // 通道解码和插件DTO校验都可能遍历一整批正文；不能在同一微任务链连续占住主线程。
       // 校验仍是端口返回前的必要步骤，调用方拿到的永远是已验证的完整响应。
-      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      await sleep(0);
       return CanvasSynchronizationSchema.parse(response);
     },
     commit: input =>

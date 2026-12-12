@@ -1,4 +1,5 @@
-import { onScopeDispose, ref, watch, type Ref } from 'vue';
+import { useTimer } from '@linnya/renderer-ui';
+import { ref, watch, type Ref } from 'vue';
 
 export type CanvasSaveStatus = 'saved' | 'saving' | 'failed';
 
@@ -11,29 +12,23 @@ export function useCanvasSaveStatus(
   unsaved: Readonly<Ref<boolean>>
 ): Readonly<Ref<CanvasSaveStatus>> {
   const shown = ref<CanvasSaveStatus>(unsaved.value ? 'failed' : 'saved');
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const clear = () => {
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
-  };
+  const timer = useTimer();
   watch(
     [saving, unsaved],
     ([busy, failed]) => {
       if (failed) {
-        clear();
+        timer.cancel();
         shown.value = 'failed';
       } else if (!busy) {
-        clear();
+        timer.cancel();
         shown.value = 'saved';
-      } else if (timer === null && shown.value !== 'saving') {
-        timer = setTimeout(() => {
-          timer = null;
+      } else if (shown.value !== 'saving') {
+        timer.startIfIdle(() => {
           if (saving.value && !unsaved.value) shown.value = 'saving';
         }, CANVAS_SAVE_STATUS_DELAY_MS);
       }
     },
     { immediate: true }
   );
-  onScopeDispose(clear);
   return shown;
 }
