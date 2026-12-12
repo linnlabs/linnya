@@ -10,7 +10,6 @@
   - 全局快捷键：useGlobalKeyboardShortcuts
   - 主题管理：useThemeManager
   - 侧边栏动画事件：useSidebarAnimationEvents
-  - 点按钮收放侧栏时的 Markdown 端点布局：useSidebarToggleEndpointLayout
   - 内容区左边距：useContentAreaStyle
   - 全局模态框：GlobalModals.vue
   - 全局样式：styles/index.css
@@ -37,7 +36,6 @@
     <div class="main-container">
       <!-- 内容区域 -->
       <div 
-        ref="contentArea"
         class="content-area" 
         :style="contentAreaStyle" 
         @transitionend="emitSidebarTransitionEnd"
@@ -141,7 +139,6 @@ import {
   useThemeManager, 
   useFontSmoothingManager,
   useSidebarAnimationEvents,
-  useSidebarToggleEndpointLayout,
   useContentAreaStyle,
   useStartupNavigationScope,
   useSidebarSelectionVisibility,
@@ -209,8 +206,6 @@ useFontSmoothingManager();
 useStartupNavigationScope();
 useSidebarSelectionVisibility();
 const { isSidebarAnimating, emitSidebarTransitionEnd } = useSidebarAnimationEvents();
-const contentArea = ref<HTMLElement | null>(null);
-useSidebarToggleEndpointLayout(contentArea);
 const { contentAreaStyle } = useContentAreaStyle();
 
 // 启动时初始化逻辑
