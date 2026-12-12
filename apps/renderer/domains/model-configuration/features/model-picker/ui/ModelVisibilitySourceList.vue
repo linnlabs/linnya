@@ -26,6 +26,7 @@
                 class="model-visibility-source-tab"
                 :data-model-source-id="source.id"
                 :aria-pressed="source.id === selectedSourceId"
+                :title="source.displayName"
                 @click="emit('select', source.id)"
               >
                 <span class="model-visibility-source-name">{{ source.displayName }}</span>
@@ -55,6 +56,7 @@
                   class="model-visibility-source-tab"
                   :data-model-source-id="source.id"
                   :aria-pressed="source.id === selectedSourceId"
+                  :title="source.displayName"
                   @click="emit('select', source.id)"
                 >
                   <span class="model-visibility-source-name">{{ source.displayName }}</span>
@@ -81,6 +83,7 @@
                   class="model-visibility-source-tab"
                   :data-model-source-id="unassignedSource.id"
                   :aria-pressed="unassignedSource.id === selectedSourceId"
+                  :title="unassignedSource.displayName"
                   @click="emit('select', unassignedSource.id)"
                 >
                   <span class="model-visibility-source-name">{{
