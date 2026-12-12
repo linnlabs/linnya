@@ -355,7 +355,9 @@ AnswerMessage 等 domain 内部的同名局部 class。
 它们的 `right` 用 CSS 锚点（`anchor-name: --app-layout-content`）贴在 `.content-area` 左缘上，在同一次排版里跟着正文走，
 所以两条边同一帧起步、逐帧重合，快速反向也一样；自己只做淡入淡出。显隐由 AppLayout 上的 `app-layout--sidebar-collapsed`
 驱动（`display` 用 `allow-discrete`，滑出播完才隐藏），不用 Vue `<transition>`。为什么不用 `<transition>`、`transform` 或 `left`
-过渡，见 `styles/layout-transitions.css` 的注释。改动这一块后运行 `pnpm -s probe accept sidebar-toggle`。
+过渡，见 `styles/layout-transitions.css` 的注释。侧栏按钮按 renderer-ui design.md §8 的约定鼠标按下不取得焦点，
+编辑器里的光标和选区收放后原样保留，键盘聚焦按钮时焦点照常留在按钮上。改动这一块后运行 `pnpm -s probe accept sidebar-toggle`，
+它同时检查边缘对齐和这几条焦点规则。
 
 `useSidebarAnimationEvents` 以真实 `transitionend` 结束正常动效事务；拖拽侧栏时 CSS 已进入
 `panel-resizing` 并取消 transition，因此在手势结束且最终宽度提交到 DOM 后主动结束事务。过渡没走完又点一次时，浏览器用新的

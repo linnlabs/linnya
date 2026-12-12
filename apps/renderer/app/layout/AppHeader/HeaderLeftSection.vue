@@ -3,10 +3,13 @@
     <!-- 功能按钮 -->
     <div class="function-buttons">
       <HoverTooltip :text="layoutMessage('layout.header.sidebar')" placement="bottom">
+        <!-- 鼠标按下不取得焦点：Chromium 默认会把焦点给按钮，编辑器里的光标就没了，接着敲的字丢掉，敲到空格还会再收放一次。
+             键盘 Tab 到按钮再按空格或回车不经过 mousedown，焦点照常留在按钮上。约定见 renderer-ui design.md §8。 -->
         <IconButton
           :label="layoutMessage('layout.header.sidebar')"
           :tooltip="false"
           class="sidebar-toggle"
+          @mousedown.prevent
           @click="toggleSidebar"
           :class="{ active: uiStore.sidebarVisible }"
         >
