@@ -11,7 +11,7 @@ import type {
   ShapeStyle,
 } from '@plugin/slides/shared';
 import type { ThemeChartPalette } from '@plugin/slides/shared';
-import { resolveVisualShadowOffset } from '@plugin/slides/shared';
+import { resolveVisualShadowOffset } from '@plugin/slides/shared/visual';
 import type {
   EditableTarget,
   SlidesAuthoringEditProjection,

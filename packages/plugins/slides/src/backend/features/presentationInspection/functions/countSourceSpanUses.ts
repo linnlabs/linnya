@@ -1,8 +1,5 @@
-import {
-  buildSlideSourceSpanLocusKey,
-  type PresentationRenderModel,
-  visitRenderNodes,
-} from '@plugin/slides/shared';
+import { buildSlideSourceSpanLocusKey } from '@plugin/slides/shared/documentSource';
+import { type PresentationRenderModel, visitRenderNodes } from '@plugin/slides/shared/renderModel';
 
 /**
  * 从完整快照统计静态创建位置生成了多少 RenderNode。

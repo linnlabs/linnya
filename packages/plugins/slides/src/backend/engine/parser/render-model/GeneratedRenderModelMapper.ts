@@ -1,4 +1,8 @@
-import { isEditableTextContent, readCopyableAuthoringValue } from '@plugin/slides/shared/authoringEditing';
+import {
+  isEditableTextContent,
+  readCopyableAuthoringValue,
+  buildSlidesAuthoringRenderNodeId,
+} from '@plugin/slides/shared/authoringEditing';
 import type {
   FreeformElement,
   TextEffects,
@@ -11,8 +15,7 @@ import type {
   SvgGraphicResolvedAsset,
   TextStyle,
 } from '@plugin/slides/shared';
-import { resolveImageMaskShape, resolveShapeGeometry } from '@plugin/slides/shared';
-import { buildSlidesAuthoringRenderNodeId } from '@plugin/slides/shared';
+import { resolveImageMaskShape, resolveShapeGeometry } from '@plugin/slides/shared/shapeGeometry';
 import type {
   GroupRenderNode,
   RenderNode,

@@ -23,7 +23,7 @@ import {
   flattenSlideElements,
   type PresentationInfo,
   type SlideElementInfo,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/presentationInfo';
 import type { AestheticLintIssue } from './AestheticLint.js';
 import { buildDiagnosticNodeRef } from './functions/buildDiagnosticNodeRef.js';
 

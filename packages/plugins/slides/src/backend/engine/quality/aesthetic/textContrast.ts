@@ -4,7 +4,7 @@ import {
   type PresentationInfo,
   type SlideElementInfo,
   type SlideInfo,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/presentationInfo';
 import { parseHex, wcagContrastRatio, type RgbColor } from '../colorUtils.js';
 import type {
   TextBackdropRasters,

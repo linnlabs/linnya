@@ -10,7 +10,7 @@ import type {
 import {
   BULLET_HANGING_INDENT_INCHES,
   PPTX_DEFAULT_TEXT_INSET,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/textLayout';
 import {
   classifyDominantScript,
   collectRequiredGlyphCodePoints,

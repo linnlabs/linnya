@@ -15,13 +15,13 @@
 import { hueDistance, toHex } from '@linnya/color-core';
 import { excludedHueRanges, hueName, hueRangeLabel, isColorExcluded, type HueRange } from '@linnya/color-core/palette';
 import { VISIBLE_HUE_MIN_CHROMA, directionSourceId, type DirectionDeclaration } from '@plugin/slides/shared/designDirection';
+import { assessFontDelivery } from '@plugin/slides/shared/fontDelivery';
 import {
-  assessFontDelivery,
   flattenSlideElements,
   type PresentationInfo,
   type SlideElementInfo,
   type SlideInfo,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/presentationInfo';
 import { colorDistance, isNeutralColor, parseHex, toOklch, type RgbColor } from '../colorUtils.js';
 import type { AestheticLintIssue } from './types.js';
 

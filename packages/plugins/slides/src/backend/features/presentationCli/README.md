@@ -107,9 +107,11 @@ Linux 下 Electron CLI 的 presentation 命令需要 `DISPLAY` 或 `WAYLAND_DISP
 ## 构建与验证
 
 - `build:cli` 构建 Electron entry，并把 Yoga、HarfBuzz loader 与指向 backend 单一 MathJax runtime 的窄 bridge 放到同一 `dist/cli`。构建同时读取 esbuild
-  metafile：raw entry 不得超过 1.95 MiB、不得内联 MathJax、`fontkit` 或其 Brotli 字典，并且必须保留明确的
+  metafile：raw entry 不得超过 1.40 MiB、不得内联 MathJax、`fontkit` 或其 Brotli 字典，并且必须保留明确的
   `fontkit` external import；依赖图不得出现 TypeScript compiler、PPT 作者/变更链、完整 workspace runtime、完整
-  Slides coordinator/codegen 或其他内置插件源码。entry 只启用 syntax-only 压缩，保留函数名和可诊断结构；metafile 只用于构建门禁，不进入 artifact。
+  Slides coordinator/codegen 或其他内置插件源码。独立入口只回放已接管的 SVG 和自包含图片，使用系统文字测量。
+  构建图禁止 Slides shared 总入口、插件清单及其 schema、semver、XML 准入、ZIP 编解码和浏览器 Pretext。
+  保留 inspect 源码定位使用的 Acorn 和共享像素渲染路径。entry 只启用 syntax-only 压缩，保留函数名和可诊断结构；metafile 只用于构建门禁，不进入 artifact。
 - `pnpm run dev:electron` 会在启动 Electron 前通过根脚本 `build:slides-cli` 重建该 bundle；修改
   CLI 或其 host runtime 后应重启开发会话，让命令入口与当前源码、数据库 schema 保持同一版本。
 - Slides 完整 `build`、plugin zip、SHA512 和 `extraResources` 验证都包含 CLI entry、Yoga 与 HarfBuzz loader。

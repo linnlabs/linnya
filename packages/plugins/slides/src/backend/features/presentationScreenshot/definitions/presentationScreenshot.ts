@@ -1,7 +1,5 @@
-import type {
-  PresentationRenderModel,
-  PresentationSourceKind,
-} from '@plugin/slides/shared';
+import type { PresentationSourceKind } from '@plugin/slides/shared';
+import type { PresentationPageRasterSource } from '../../presentationPageRasterization';
 
 export type PresentationScreenshotSelection =
   | { readonly kind: 'all' }
@@ -51,11 +49,8 @@ export interface PresentationScreenshotSourceIdentity {
   readonly sourceKind: PresentationSourceKind;
 }
 
-export interface PresentationScreenshotSource {
+export interface PresentationScreenshotSource extends PresentationPageRasterSource {
   readonly identity: PresentationScreenshotSourceIdentity;
-  readonly renderModel: PresentationRenderModel;
-  /** imported/patched deck 的 embedded part 来源；generated data URI 不需要它。 */
-  readonly sourcePackageBytes?: Uint8Array;
 }
 
 export interface PresentationScreenshotSlide {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { normalizeBrushArtworkIntent } from '@plugin/slides/shared';
+import { normalizeBrushArtworkIntent } from '@plugin/slides/shared/brushArtwork';
 import {
   BRUSH_ARTWORK_IDENTITY_NAMESPACE,
   type BrushArtworkMaterializationIdentityInput,

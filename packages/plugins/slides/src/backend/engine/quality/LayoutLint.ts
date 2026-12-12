@@ -1,15 +1,17 @@
 import {
   resolveLineHeightEm,
-  EMU_PER_INCH,
   PPTX_DEFAULT_TEXT_INSET,
-  flattenSlideElements,
   segmentClusters,
+  type TextLayoutResult,
+} from '@plugin/slides/shared/textLayout';
+import { EMU_PER_INCH } from '@plugin/slides/shared/deckSpec';
+import {
+  flattenSlideElements,
   type SlideElementTableCellTextInfo,
   type SlideElementParagraphInfo,
   type PresentationInfo,
   type SlideElementInfo,
-  type TextLayoutResult,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/presentationInfo';
 import { defaultTextMeasureService } from '@plugin/backend/textMeasurement';
 import type { TextMeasureInput } from '@plugin/backend/textMeasurement';
 import {

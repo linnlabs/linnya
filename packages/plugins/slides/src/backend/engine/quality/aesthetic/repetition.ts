@@ -18,7 +18,7 @@ import {
   flattenSlideElements,
   type PresentationInfo,
   type SlideElementInfo,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/presentationInfo';
 import { r3 } from './elementUtils.js';
 import { SIMILARITY_THRESHOLD } from './thresholds.js';
 import type { AestheticLintIssue, SlideRepetitionPair } from './types.js';

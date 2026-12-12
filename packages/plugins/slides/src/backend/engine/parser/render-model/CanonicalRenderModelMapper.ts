@@ -4,7 +4,7 @@ import type {
   StructuredSlideSpec,
   TextStyle,
 } from '@plugin/slides/shared';
-import { isPresetShapeName, resolveShapeGeometry } from '@plugin/slides/shared';
+import { isPresetShapeName, resolveShapeGeometry } from '@plugin/slides/shared/shapeGeometry';
 import type {
   CanonicalElement,
   CanonicalSlide,

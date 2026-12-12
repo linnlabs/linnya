@@ -12,8 +12,10 @@ export { PresentationSvgGraphicBindingRepository } from './infrastructure/sqlite
 export {
   createPresentationSvgGraphicOwner,
   createReadOnlyPresentationSvgGraphicOwner,
-  createReadOnlyPresentationSvgGraphicAssetResolver,
-  type PresentationSvgGraphicAssetReaderDependencies,
   type PresentationSvgGraphicOwnerDependencies,
 } from './orchestration/createPresentationSvgGraphicOwner';
+export {
+  createReadOnlyPresentationSvgGraphicAssetResolver,
+  type PresentationSvgGraphicAssetReaderDependencies,
+} from './assetReader';
 export { SLIDES_SVG_USAGE_HINT } from './definitions/presentationSvgGraphicBinding';

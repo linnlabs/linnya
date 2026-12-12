@@ -22,10 +22,10 @@ import type {
 import {
   CHART_DEFAULT_LABEL_FONT_SIZE_PT,
   resolveTableCellLayouts,
-  resolveSlidesAuthoringFrameNodeId,
   TABLE_DEFAULT_CELL_PADDING,
   visitRenderNodes,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/renderModel';
+import { resolveSlidesAuthoringFrameNodeId } from '@plugin/slides/shared/authoringEditing';
 
 export function renderModelToLintInfo(model: PresentationRenderModel): PresentationInfo {
   return {

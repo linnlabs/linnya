@@ -1,6 +1,5 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import JSZip from 'jszip';
 import {
   inspectImageBytes,
   type PluginImageInspectionResult,
@@ -11,7 +10,10 @@ import type {
   SlideRenderModel,
 } from '@plugin/slides/shared';
 import { SLIDES_RASTER_MAX_OUTPUT_PIXELS } from '@plugin/slides/shared/slideRasterization';
-import { SlidesPageRasterizationError } from '../definitions/presentationPageRasterization';
+import {
+  SlidesPageRasterizationError,
+  type ReadPresentationPackagePart,
+} from '../definitions/presentationPageRasterization';
 import {
   createPresentationImageDataUri,
   parsePresentationImageDataUri,
@@ -25,42 +27,42 @@ const PAGE_RASTER_RESOURCE_POLICY = Object.freeze({
 
 export interface MaterializePresentationPageInput {
   readonly slide: SlideRenderModel;
-  readonly sourcePackageBytes?: Uint8Array;
+  readonly readPackagePart?: ReadPresentationPackagePart;
 }
 
 export async function materializePresentationPage(
   input: MaterializePresentationPageInput,
 ): Promise<SlideRenderModel> {
-  const packageReader = new EmbeddedPackageImageReader(input.sourcePackageBytes);
+  const { readPackagePart } = input;
   return {
     ...input.slide,
     background: {
       ...input.slide.background,
       imageSrc: input.slide.background.imageSrc
-        ? await materializeRawSource(input.slide.background.imageSrc, packageReader)
+        ? await materializeRawSource(input.slide.background.imageSrc, readPackagePart)
         : undefined,
     },
     elements: await Promise.all(input.slide.elements.map(node => (
-      materializeRenderNode(node, packageReader)
+      materializeRenderNode(node, readPackagePart)
     ))),
   };
 }
 
 async function materializeRenderNode(
   node: RenderNode,
-  packageReader: EmbeddedPackageImageReader,
+  readPackagePart?: ReadPresentationPackagePart,
 ): Promise<RenderNode> {
   if (node.kind === 'image') {
     return {
       ...node,
-      assetRef: await materializeAssetRef(node.assetRef, packageReader),
+      assetRef: await materializeAssetRef(node.assetRef, readPackagePart),
     };
   }
   if (node.kind === 'group') {
     return {
       ...node,
       children: await Promise.all(node.children.map(child => (
-        materializeRenderNode(child, packageReader)
+        materializeRenderNode(child, readPackagePart)
       ))),
     };
   }
@@ -69,7 +71,7 @@ async function materializeRenderNode(
 
 async function materializeAssetRef(
   assetRef: RenderAssetRef,
-  packageReader: EmbeddedPackageImageReader,
+  readPackagePart?: ReadPresentationPackagePart,
 ): Promise<RenderAssetRef> {
   switch (assetRef.type) {
     case 'data':
@@ -77,7 +79,7 @@ async function materializeAssetRef(
     case 'embedded':
       return {
         type: 'data',
-        dataUri: await materializeRawSource(assetRef.partPath, packageReader),
+        dataUri: await materializeRawSource(assetRef.partPath, readPackagePart),
       };
     case 'managed':
       throw resourceError('Editor image references require the self-contained render model for rasterization');
@@ -88,7 +90,7 @@ async function materializeAssetRef(
 
 async function materializeRawSource(
   source: string,
-  packageReader: EmbeddedPackageImageReader,
+  readPackagePart?: ReadPresentationPackagePart,
 ): Promise<string> {
   if (source.startsWith('data:')) {
     return await inspectDataUri(source);
@@ -99,7 +101,7 @@ async function materializeRawSource(
 
   const bytes = path.isAbsolute(source)
     ? await readLocalImage(source)
-    : await packageReader.read(source);
+    : await readEmbeddedImage(source, readPackagePart);
   const inspected = await inspectPresentationImage(bytes);
   return createPresentationImageDataUri(inspected.mediaType, bytes);
 }
@@ -143,32 +145,21 @@ async function inspectPresentationImage(
   }
 }
 
-class EmbeddedPackageImageReader {
-  private packagePromise: Promise<JSZip> | null = null;
-
-  constructor(private readonly sourcePackageBytes: Uint8Array | undefined) {}
-
-  async read(partPath: string): Promise<Uint8Array> {
-    if (!this.sourcePackageBytes) {
-      throw resourceError('Presentation image requires a source presentation package');
-    }
-    const packagePath = resolveEmbeddedImagePartPath(partPath);
-    const zip = await this.readPackage();
-    const entry = zip.file(packagePath);
-    if (!entry) {
-      throw resourceError('Presentation embedded image part was not found');
-    }
-    const bytes = await entry.async('uint8array');
-    if (bytes.byteLength > PAGE_RASTER_RESOURCE_POLICY.maxImageBytes) {
-      throw resourceError('Presentation embedded image exceeds the byte limit');
-    }
-    return bytes;
+async function readEmbeddedImage(
+  partPath: string,
+  readPackagePart?: ReadPresentationPackagePart,
+): Promise<Uint8Array> {
+  if (!readPackagePart) {
+    throw resourceError('Presentation image requires a source presentation package');
   }
-
-  private readPackage(): Promise<JSZip> {
-    this.packagePromise ??= JSZip.loadAsync(this.sourcePackageBytes ?? new Uint8Array());
-    return this.packagePromise;
+  const bytes = await readPackagePart(resolveEmbeddedImagePartPath(partPath));
+  if (!bytes) {
+    throw resourceError('Presentation embedded image part was not found');
   }
+  if (bytes.byteLength > PAGE_RASTER_RESOURCE_POLICY.maxImageBytes) {
+    throw resourceError('Presentation embedded image exceeds the byte limit');
+  }
+  return bytes;
 }
 
 function resourceError(message: string): SlidesPageRasterizationError {

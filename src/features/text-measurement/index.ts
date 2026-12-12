@@ -15,10 +15,8 @@ export {
 export { HeuristicMeasureAdapter } from './adapters/HeuristicMeasureAdapter.js';
 export {
   createSystemTextMeasurementRuntime,
-} from './infrastructure/system/createSystemTextMeasurementRuntime.js';
-export type {
-  SystemTextMeasurementRuntime,
-} from './infrastructure/system/createSystemTextMeasurementRuntime.js';
+  type SystemTextMeasurementRuntime,
+} from './system.js';
 export {
   buildCanvasFontShorthand,
   resolveFontFamily,

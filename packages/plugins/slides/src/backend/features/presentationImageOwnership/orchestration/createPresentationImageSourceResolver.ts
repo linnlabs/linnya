@@ -21,7 +21,7 @@ import {
   type BrushArtworkIntent,
   type BrushArtworkPixelSize,
   type BrushArtworkSourceRef,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/brushArtwork';
 import type { PluginConversationFilePathResolverPort } from '@linnya/plugin-host-contract/backend/workspaceRuntime';
 import type {
   PresentationImageBinding,

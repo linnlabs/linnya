@@ -1,8 +1,5 @@
-import {
-  PPTX_DEFAULT_TEXT_INSET,
-  type SlideElementInfo,
-} from '@plugin/slides/shared';
-import { resolveVerticalLineColumn } from '@plugin/slides/shared/textLayout';
+import { PPTX_DEFAULT_TEXT_INSET, resolveVerticalLineColumn } from '@plugin/slides/shared/textLayout';
+import type { SlideElementInfo } from '@plugin/slides/shared/presentationInfo';
 
 export interface FinalTextLineOccupancy {
   readonly paragraphIndex: number;

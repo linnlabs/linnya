@@ -10,13 +10,10 @@ import {
   createSlidesEngineExecutionContext,
   type SlidesEngineExecutionAdapter,
 } from '../../engine/types.js';
-import {
-  buildNodeToolCapabilities,
-  buildSlideTools,
-  summarizeSlideTextLayoutProvenance,
-  resolveSlidesAuthoringFrameNodeId,
-} from '@plugin/slides/shared';
-import { visitRenderNodes } from '@plugin/slides/shared';
+import { buildNodeToolCapabilities, buildSlideTools } from '@plugin/slides/shared/toolCapabilities';
+import { summarizeSlideTextLayoutProvenance } from '@plugin/slides/shared/textLayout';
+import { resolveSlidesAuthoringFrameNodeId } from '@plugin/slides/shared/authoringEditing';
+import { visitRenderNodes } from '@plugin/slides/shared/renderModel';
 import type {
   ReferenceFrameInfo,
   SceneGraphNodeSummary,

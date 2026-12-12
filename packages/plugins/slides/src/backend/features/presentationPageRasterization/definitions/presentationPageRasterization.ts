@@ -1,10 +1,12 @@
 import type { PresentationRenderModel } from '@plugin/slides/shared';
 import type { SlideRasterProfile } from '@plugin/slides/shared/slideRasterization';
 
+export type ReadPresentationPackagePart = (packagePath: string) => Promise<Uint8Array | undefined>;
+
 export interface PresentationPageRasterSource {
   readonly renderModel: PresentationRenderModel;
   /** imported/patched deck 的 embedded part 来源；generated data URI 不需要它。 */
-  readonly sourcePackageBytes?: Uint8Array;
+  readonly readPackagePart?: ReadPresentationPackagePart;
 }
 
 export interface PresentationPageRasterRequest {
