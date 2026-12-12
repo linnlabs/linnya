@@ -1,3 +1,4 @@
+import { useTimer } from '@linnya/renderer-ui';
 import { computed, onBeforeUnmount, watch, type ComputedRef, type Ref } from 'vue';
 import { useNotificationStore } from '@/app/notification';
 import { useConversationLocalization } from '../../../ui/useConversationLocalization';
@@ -39,7 +40,7 @@ export function useRunDocumentChanges(input: {
     return getRunDocumentChangesCacheEntry(runDocumentChangesCacheKey(input.conversationId, input.rootRunIds.value));
   });
   let disposed = false;
-  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  const refreshTimer = useTimer();
   let stopWatching: (() => void) | null = null;
 
   function refresh(target: RunDocumentChangesCacheEntry): void {
@@ -55,9 +56,7 @@ export function useRunDocumentChanges(input: {
   }
 
   function scheduleRefresh(): void {
-    if (refreshTimer !== null) clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(() => {
-      refreshTimer = null;
+    refreshTimer.start(() => {
       const target = entry.value;
       if (!disposed && target && input.enabled.value) refresh(target);
     }, REFRESH_DEBOUNCE_MS);
@@ -80,7 +79,6 @@ export function useRunDocumentChanges(input: {
 
   onBeforeUnmount(() => {
     disposed = true;
-    if (refreshTimer !== null) clearTimeout(refreshTimer);
     stopWatching?.();
   });
 

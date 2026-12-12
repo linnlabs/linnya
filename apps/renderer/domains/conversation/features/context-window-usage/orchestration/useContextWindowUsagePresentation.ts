@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import { computed, ref, shallowRef, watch, type ComputedRef } from 'vue';
 import { ConversationContextUsageSchema } from '@app/schemas';
 import { apiFetch, getApiBaseUrl } from '@shared/services/aiService/common';
@@ -33,10 +34,10 @@ export function useContextWindowUsagePresentation(sources: ContextWindowUsageSou
       if (busy && !changedScope) return;
       if (changedScope || changes !== previous[3]) estimate.value = { status: 'loading' };
       const controller = new AbortController();
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timer = createTimer();
       onCleanup(() => {
         controller.abort();
-        clearTimeout(timer);
+        timer.cancel();
       });
 
       async function refresh(id: string, model: string) {
@@ -59,7 +60,7 @@ export function useContextWindowUsagePresentation(sources: ContextWindowUsageSou
         }
         // 外部 CLI 运行没有本输入框的 SSE transport。只观察当前会话，服务端复用未变历史的估算。
         if (!controller.signal.aborted && !busy) {
-          timer = setTimeout(() => void refresh(id, model), 4_000);
+          timer.start(() => void refresh(id, model), 4_000);
         }
       }
       void refresh(conversationId, modelId);

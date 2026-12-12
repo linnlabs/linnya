@@ -1,3 +1,4 @@
+import { useTimer } from '@linnya/renderer-ui';
 import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue';
 import type { MessageWindowStatus } from '../../../message-window';
 import type { BaseMessage } from '../../../types';
@@ -38,7 +39,7 @@ export function useTimelineTurnIndex(
   const indexedRevision = ref<number | null>(null);
   const status = ref<TimelineTurnIndexLoadStatus>('idle');
   const visibleUserMessages = shallowRef<BaseMessage[]>([]);
-  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  const retryTimer = useTimer();
   let requestToken = 0;
 
   const visibleUserSignature = computed(() => JSON.stringify(
@@ -66,21 +67,13 @@ export function useTimelineTurnIndex(
     { immediate: true },
   );
 
-  const clearRetry = (): void => {
-    if (retryTimer === null) return;
-    clearTimeout(retryTimer);
-    retryTimer = null;
-  };
-
   const canReadTurnIndex = (conversationId: string): boolean => (
     params.windowConversationId.value === conversationId
     && params.windowStatus.value === 'ready'
   );
 
   const scheduleRetry = (conversationId: string): void => {
-    clearRetry();
-    retryTimer = setTimeout(() => {
-      retryTimer = null;
+    retryTimer.start(() => {
       if (params.conversationId.value === conversationId && canReadTurnIndex(conversationId)) {
         void refresh(conversationId);
       }
@@ -98,7 +91,7 @@ export function useTimelineTurnIndex(
         scheduleRetry(conversationId);
         return;
       }
-      clearRetry();
+      retryTimer.cancel();
       indexedConversationId.value = conversationId;
       indexedRevision.value = dto.revision;
       indexedMarkers.value = projectTimelineMarkersFromTurnIndex(dto.turns);
@@ -114,7 +107,7 @@ export function useTimelineTurnIndex(
     () => params.conversationId.value,
     (conversationId) => {
       requestToken += 1;
-      clearRetry();
+      retryTimer.cancel();
       indexedMarkers.value = null;
       indexedConversationId.value = null;
       indexedRevision.value = null;
@@ -156,7 +149,6 @@ export function useTimelineTurnIndex(
 
   onScopeDispose(() => {
     requestToken += 1;
-    clearRetry();
   });
 
   return { markers, status, refresh };

@@ -10,7 +10,7 @@
         class="copy-button"
         type="button"
         @click="copyCode"
-        :data-linnya-tooltip="conversationMessage('conversation.code.copy')"
+        :data-linnya-tooltip="conversationMessage(copied ? 'conversation.code.copied' : 'conversation.code.copy')"
         :aria-label="conversationMessage('conversation.code.copy')"
       >
         <CopyIcon />
@@ -26,6 +26,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useActionFeedback } from '../../composables/useActionFeedback';
 import { getLowlight } from '@/domains/editor/code-highlighting';
 import { CopyIcon } from '@linnya/renderer-ui/icons';
 import { useConversationLocalization } from '../../useConversationLocalization';
@@ -189,28 +190,11 @@ const displayLanguage = computed(() => {
   return result;
 });
 
-/**
- * 功能 (What): 复制代码到剪贴板
- * 输入 (Input): event - 鼠标点击事件
- * 输出 (Output): 无
- * 副作用 (Side-effects): 修改系统剪贴板内容，显示临时提示
- */
-const copyCode = async (event: MouseEvent) => {
+const { feedback: copied, show: showCopied } = useActionFeedback(false);
+const copyCode = async () => {
   try {
     await navigator.clipboard.writeText(props.code);
-    
-    // 显示复制成功提示
-    const button = event.target as HTMLElement;
-    const copyButton = button.closest('.copy-button') as HTMLElement;
-    if (copyButton) {
-      const originalTitle = copyButton.getAttribute('title');
-      copyButton.setAttribute('title', conversationMessage('conversation.code.copied'));
-      setTimeout(() => {
-        if (copyButton && copyButton.isConnected) {
-          copyButton.setAttribute('title', originalTitle || conversationMessage('conversation.code.copy'));
-        }
-      }, 2000);
-    }
+    showCopied(true, 2000);
   } catch (err) {
     console.error('[SmartCodeBlock] 复制失败:', err);
   }

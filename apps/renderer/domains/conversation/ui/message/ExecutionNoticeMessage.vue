@@ -33,7 +33,8 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { useRepeatingTimer } from '@linnya/renderer-ui';
+import { computed, ref, watch } from 'vue';
 import {
   ExecutionProgressText,
   useMessageExecutionActivity,
@@ -56,23 +57,19 @@ const presentation = computed(() =>
     isExecutionNoticeExecuting(props.message.metadata, activity.value)
   )
 );
-let timer: ReturnType<typeof setInterval> | undefined;
-function stopTimer(): void {
-  if (timer !== undefined) clearInterval(timer);
-  timer = undefined;
-}
+const timer = useRepeatingTimer();
 watch(
   () => presentation.value.active,
   active => {
-    stopTimer();
     if (active) {
       now.value = Date.now();
-      timer = setInterval(() => {
+      timer.start(() => {
         now.value = Date.now();
       }, 1000);
+    } else {
+      timer.stop();
     }
   },
   { immediate: true }
 );
-onBeforeUnmount(stopTimer);
 </script>

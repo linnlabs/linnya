@@ -35,3 +35,5 @@ tail 首行固定 42px。主时间线（`showsRunDocumentChanges`）在本轮结
 状态与打开方式见 [`features/run-document-changes`](../../features/run-document-changes/README.md)。
 
 回答复制/转存的离屏真实渲染宿主跟随 `ConversationMessageCanvas` 存续，因为它服务 visual-row 操作，而不是虚拟列表。画布只通过 `ui/tools/knowledge/clipboard/index.ts` 的窄公开出口消费既有能力，不依赖该 feature 内部目录。新增完整消息 surface 时应复用画布公开入口，不应自行复制 provider。
+
+离屏复制与转存等到所有回答根节点齐全、连续两帧正文相同后才读取，最多等 30 帧。画布卸载时终止采样，尚未开始读取的请求以 `AbortError` 结束。反馈的寿命更短，跟随发起操作的消息行。复制和转存各用一份 [useActionFeedback](../composables/useActionFeedback.ts)，防止虚拟行被回收后，迟到的异步结果重启计时。

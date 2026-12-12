@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { createApp, defineComponent, h, nextTick, ref, type App } from 'vue';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useStreamingRevealContent, type StreamingRevealEnvironment } from './useStreamingRevealContent';
 
@@ -11,14 +11,14 @@ function createFakeEnvironment() {
   let hidden = false;
   const frames = new Map<number, (nowMs: number) => void>();
   const visibilityListeners = new Set<() => void>();
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    const handle = nextHandle++;
+    frames.set(handle, callback);
+    return handle;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (handle: number) => { frames.delete(handle); });
   const environment: StreamingRevealEnvironment = {
     now: () => nowMs,
-    requestFrame: callback => {
-      const handle = nextHandle++;
-      frames.set(handle, callback);
-      return handle;
-    },
-    cancelFrame: handle => { frames.delete(handle); },
     isHidden: () => hidden,
     onVisibilityChange: callback => {
       visibilityListeners.add(callback);
@@ -47,6 +47,7 @@ describe('useStreamingRevealContent', () => {
   afterEach(() => {
     app?.unmount();
     app = null;
+    vi.unstubAllGlobals();
   });
 
   function setup(initial: { content: string; streaming?: boolean; enabled?: boolean }) {

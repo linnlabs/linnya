@@ -1,3 +1,4 @@
+import { createTimer, type Timer } from '@linnya/renderer-ui';
 import type { useConversationState } from '../../store/conversationState';
 import type { MessageProjectionState } from '../messageProjection';
 import type { Conversation } from '../../types';
@@ -46,17 +47,16 @@ export function createProjectionCommitPipeline(
   deps: ProjectionCommitPipelineDeps
 ): ProjectionCommitPipeline {
   const pendingProjectionStates = new Map<string, MessageProjectionState>();
-  const commitTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const commitTimers = new Map<string, Timer>();
 
   const discard = (conversationId: string): void => {
-    const timer = commitTimers.get(conversationId);
-    if (timer) clearTimeout(timer);
+    commitTimers.get(conversationId)?.cancel();
     commitTimers.delete(conversationId);
     pendingProjectionStates.delete(conversationId);
   };
 
   const discardAll = (): void => {
-    for (const timer of commitTimers.values()) clearTimeout(timer);
+    for (const timer of commitTimers.values()) timer.cancel();
     commitTimers.clear();
     pendingProjectionStates.clear();
   };
@@ -79,7 +79,8 @@ export function createProjectionCommitPipeline(
     pendingProjectionStates.set(conversationId, state);
     if (commitTimers.has(conversationId)) return;
 
-    const timer = setTimeout(() => {
+    const timer = createTimer();
+    timer.start(() => {
       try {
         const latest = pendingProjectionStates.get(conversationId);
         if (!latest) return;
@@ -97,10 +98,7 @@ export function createProjectionCommitPipeline(
           }
         }
       } finally {
-        pendingProjectionStates.delete(conversationId);
-        const activeTimer = commitTimers.get(conversationId);
-        if (activeTimer) clearTimeout(activeTimer);
-        commitTimers.delete(conversationId);
+        discard(conversationId);
       }
     }, COMMIT_DELAY_MS);
 

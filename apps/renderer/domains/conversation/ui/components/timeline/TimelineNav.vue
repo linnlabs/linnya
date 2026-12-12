@@ -50,6 +50,7 @@
 </template>
 
 <script setup lang="ts">
+import { useTimer } from '@linnya/renderer-ui';
 import { ref, computed, nextTick, onMounted, onUnmounted, watch, toRef, type CSSProperties, type Ref } from 'vue';
 import type { TimelineMarker } from '../../../features/timeline';
 import TimelineDot from './TimelineDot.vue';
@@ -108,7 +109,7 @@ const { updateTurnPositions, visualTurnPositions, calculatedPositions } = useTim
   markers,
   trackHeight
 );
-const { activeVisualTurnId, scheduleScrollSync, setActiveVisualTurn, cleanup } = useTimelineSync({
+const { activeVisualTurnId, scheduleScrollSync, setActiveVisualTurn } = useTimelineSync({
   scrollContainer: scrollContainerRef as Ref<HTMLElement | null>,
   onActiveChange: ensureActiveMarkerVisible,
 });
@@ -163,7 +164,7 @@ const markersWithPositions = computed<TimelineMarkerWithPosition[]>(() => {
 // 工具提示状态：悬停中的标记点即提示的锚点，为 null 时不显示。
 const tooltipAnchor = ref<HTMLElement | null>(null);
 const tooltipText = ref('');
-let tooltipHideTimer: number | null = null;
+const tooltipHideTimer = useTimer();
 let detachScrollListener: (() => void) | null = null;
 
 /**
@@ -244,10 +245,7 @@ function ensureActiveMarkerVisible(visualTurnId: ConversationVisualTurnId | null
  * 处理标记点悬浮
  */
 function handleDotHover(marker: TimelineMarkerWithPosition, event: MouseEvent) {
-  if (tooltipHideTimer) {
-    clearTimeout(tooltipHideTimer);
-    tooltipHideTimer = null;
-  }
+  tooltipHideTimer.cancel();
 
   // mouseenter 不冒泡，target 就是标记点按钮本身；放哪一侧、要不要翻转交给提示里的共享定位。
   if (!(event.target instanceof HTMLElement)) return;
@@ -266,9 +264,8 @@ function handleDotHover(marker: TimelineMarkerWithPosition, event: MouseEvent) {
  * 处理标记点离开
  */
 function handleDotLeave() {
-  tooltipHideTimer = window.setTimeout(() => {
+  tooltipHideTimer.start(() => {
     tooltipAnchor.value = null;
-    tooltipHideTimer = null;
   }, 100);
 }
 
@@ -452,14 +449,10 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  cleanup();
   cancelVisualAnimation();
   if (resizeObserver) {
     resizeObserver.disconnect();
     resizeObserver = null;
-  }
-  if (tooltipHideTimer) {
-    clearTimeout(tooltipHideTimer);
   }
   
   // 🆕 清理滚动监听器

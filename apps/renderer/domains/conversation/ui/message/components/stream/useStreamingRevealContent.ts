@@ -1,3 +1,4 @@
+import { useFrameLoop } from '@linnya/renderer-ui';
 import { onBeforeUnmount, shallowRef, watch, type Ref } from 'vue';
 import {
   DEFAULT_STREAM_REVEAL_PACER_CONFIG,
@@ -6,11 +7,9 @@ import {
   type StreamRevealPacerConfig,
 } from './streamRevealPacer';
 
-/** 时钟、逐帧调度与页面可见性：独立成接口，测试里替换成确定性实现。 */
+/** 时钟与页面可见性：独立成接口，测试里替换成确定性实现。 */
 export interface StreamingRevealEnvironment {
   now(): number;
-  requestFrame(callback: (nowMs: number) => void): number;
-  cancelFrame(handle: number): void;
   isHidden(): boolean;
   /** 返回取消订阅函数。 */
   onVisibilityChange(callback: () => void): () => void;
@@ -19,8 +18,6 @@ export interface StreamingRevealEnvironment {
 function createBrowserEnvironment(): StreamingRevealEnvironment {
   return {
     now: () => performance.now(),
-    requestFrame: callback => window.requestAnimationFrame(callback),
-    cancelFrame: handle => window.cancelAnimationFrame(handle),
     isHidden: () => document.visibilityState === 'hidden',
     onVisibilityChange: callback => {
       document.addEventListener('visibilitychange', callback);
@@ -55,26 +52,18 @@ export function useStreamingRevealContent(input: UseStreamingRevealContentInput)
   let latest = input.content();
   const revealedContent = shallowRef(latest);
   pacer.reset(latest.length, environment.now());
-  let frameHandle: number | null = null;
-
-  const stopLoop = (): void => {
-    if (frameHandle === null) return;
-    environment.cancelFrame(frameHandle);
-    frameHandle = null;
-  };
 
   const showAll = (): void => {
-    stopLoop();
+    loop.stop();
     pacer.reset(latest.length, environment.now());
     revealedContent.value = latest;
   };
 
-  const onFrame = (nowMs: number): void => {
-    frameHandle = null;
+  const loop = useFrameLoop(nowMs => {
     const end = clampToCodePointBoundary(latest, pacer.advance(nowMs));
     if (end !== revealedContent.value.length) revealedContent.value = latest.slice(0, end);
-    if (pacer.shown < pacer.received) frameHandle = environment.requestFrame(onFrame);
-  };
+    return pacer.shown < pacer.received;
+  });
 
   watch(
     () => [input.content(), input.isStreaming(), input.enabled()] as const,
@@ -86,9 +75,7 @@ export function useStreamingRevealContent(input: UseStreamingRevealContentInput)
         return;
       }
       pacer.receive(text.length, environment.now());
-      if (frameHandle === null && pacer.shown < pacer.received) {
-        frameHandle = environment.requestFrame(onFrame);
-      }
+      if (pacer.shown < pacer.received) loop.start();
     },
     { flush: 'sync' },
   );
@@ -97,10 +84,7 @@ export function useStreamingRevealContent(input: UseStreamingRevealContentInput)
     if (environment.isHidden()) showAll();
   });
 
-  onBeforeUnmount(() => {
-    stopLoop();
-    stopVisibility();
-  });
+  onBeforeUnmount(stopVisibility);
 
   return { revealedContent };
 }

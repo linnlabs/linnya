@@ -1,3 +1,4 @@
+import { createFrameLoop } from '@linnya/renderer-ui';
 import {
   computed,
   nextTick,
@@ -366,7 +367,6 @@ export function useTanstackConversationVirtualizer(params: {
 
     return new Promise<boolean>((resolve, reject) => {
       let settled = false;
-      let frameId: number | null = null;
       let currentIndex = initialIndex;
       let previousTargetOffset: number | null = null;
       let stableFrameCount = 0;
@@ -375,7 +375,7 @@ export function useTanstackConversationVirtualizer(params: {
       const finish = (result: boolean, error?: Error): void => {
         if (settled) return;
         settled = true;
-        if (frameId !== null) window.cancelAnimationFrame(frameId);
+        verification.stop();
         signal?.removeEventListener('abort', handleAbort);
         activeTimelineScrollCleanups.delete(cancelForUnmount);
         if (error) reject(error);
@@ -392,7 +392,7 @@ export function useTanstackConversationVirtualizer(params: {
         else virtualizer.value.scrollToIndex(index, { align: 'start' });
       };
 
-      const verify = (now: number): void => {
+      const verification = createFrameLoop(now => {
         const latestIndex = targetIndex();
         if (latestIndex < 0) {
           finish(false);
@@ -423,8 +423,7 @@ export function useTanstackConversationVirtualizer(params: {
           finish(false, new Error(`conversation scroll did not settle: ${target.kind === 'turn' ? target.visualTurnId : 'end'}`));
           return;
         }
-        frameId = window.requestAnimationFrame(verify);
-      };
+      });
 
       activeTimelineScrollCleanups.add(cancelForUnmount);
       signal?.addEventListener('abort', handleAbort, { once: true });
@@ -433,7 +432,7 @@ export function useTanstackConversationVirtualizer(params: {
         return;
       }
       issueScroll(initialIndex);
-      frameId = window.requestAnimationFrame(verify);
+      verification.start();
     });
   };
 

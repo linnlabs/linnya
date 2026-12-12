@@ -1,8 +1,8 @@
+import { useTimer } from '@linnya/renderer-ui';
 import {
   createTextVNode,
   defineComponent,
   h,
-  onBeforeUnmount,
   shallowRef,
   watch,
 } from 'vue';
@@ -32,17 +32,9 @@ export default defineComponent({
   },
   setup(props) {
     const state = shallowRef(createStreamingTextState(props.text, props.animateInitial));
-    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const clearFallback = () => {
-      if (fallbackTimer === null) return;
-      clearTimeout(fallbackTimer);
-      fallbackTimer = null;
-    };
+    const fallbackTimer = useTimer();
     const armFallback = () => {
-      clearFallback();
-      fallbackTimer = setTimeout(() => {
-        fallbackTimer = null;
+      fallbackTimer.start(() => {
         state.value = settleAllStreamingTextSegments(state.value);
       }, SETTLE_FALLBACK_MS);
     };
@@ -55,12 +47,10 @@ export default defineComponent({
         if (updated === state.value) return;
         state.value = updated;
         if (updated.segments.some(segment => segment.fading)) armFallback();
-        else clearFallback();
+        else fallbackTimer.cancel();
       },
       { flush: 'sync' },
     );
-
-    onBeforeUnmount(clearFallback);
 
     return () => {
       const current = state.value;

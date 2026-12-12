@@ -24,34 +24,9 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/conversation/features/client-notices/orchestration/useClientNoticePresentation.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/features/command-execution-presentation/ui/CommandExecutionCard.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/features/context-window-usage/orchestration/useContextWindowUsagePresentation.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/conversation/features/reference-mention/extension/ConversationReferenceSuggestionExtension.ts": {
     "linnya-reuse/no-tippy-import": {
       "count": 2
-    }
-  },
-  "apps/renderer/domains/conversation/features/run-document-changes/orchestration/useRunDocumentChanges.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/features/subrun-card/orchestration/createSubrunMessageAdmissionScheduler.ts": {
-    "no-restricted-globals": {
-      "count": 1
     }
   },
   "apps/renderer/domains/conversation/features/subrun-trace/__tests__/subrunTrace.test.ts": {
@@ -61,34 +36,6 @@
   },
   "apps/renderer/domains/conversation/features/subrun-trace/orchestration/useAppendOnlySubrunTrace.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/features/timeline/orchestration/useTimelineTurnIndex.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/features/timeline/orchestration/waitForTimelineVisualTurnMounted.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/features/virtualizer-spike/functions/recordVirtualizerSpikeFrames.ts": {
-    "no-restricted-globals": {
-      "count": 5
-    }
-  },
-  "apps/renderer/domains/conversation/features/virtualizer-spike/orchestration/useConversationVirtualizerSpike.ts": {
-    "no-restricted-properties": {
-      "count": 4
-    }
-  },
-  "apps/renderer/domains/conversation/features/virtualizer-spike/ui/VirtualizerSpikeMessage.vue": {
-    "no-restricted-properties": {
       "count": 1
     }
   },
@@ -117,129 +64,13 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/conversation/services/orchestration/projectionCommitPipeline.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/AiAssistantInput/AiAssistantInputFooter.vue": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/conversation/ui/Message.vue": {
     "vue/multi-word-component-names": {
       "count": 1
     }
   },
-  "apps/renderer/domains/conversation/ui/components/UiCardGroup.vue": {
-    "no-restricted-globals": {
-      "count": 2
-    }
-  },
-  "apps/renderer/domains/conversation/ui/components/timeline/TimelineNav.vue": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/components/timeline/composables/useTimelineSync.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    },
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/conversationView/composables/useConversationScrollController.ts": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/conversationView/composables/useSettledConversationContentWidth.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/conversationView/composables/useStreamingScrollGlide.ts": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/conversationView/composables/useTanstackConversationVirtualizer.ts": {
-    "no-restricted-properties": {
-      "count": 2
-    }
-  },
-  "apps/renderer/domains/conversation/ui/conversationView/composables/useTimelineLayoutReserveAnimation.ts": {
-    "no-restricted-properties": {
-      "count": 2
-    }
-  },
-  "apps/renderer/domains/conversation/ui/message/ExecutionNoticeMessage.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/message/ThoughtMessage.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/message/UserMessage.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/conversation/ui/message/components/SmartCodeBlock.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    },
     "vue/no-v-html": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/message/components/citation/ConversationCitationNode.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/message/components/stream/ConversationMathBlockNode.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/message/components/stream/StreamingText.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/message/components/stream/createMarkdownParseScheduler.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/message/components/stream/useStreamingRevealContent.ts": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/messageCanvas/components/ConversationVisualRowActions.vue": {
-    "no-restricted-properties": {
-      "count": 2
-    }
-  },
-  "apps/renderer/domains/conversation/ui/sidebarChatList/useSidebarChatList.ts": {
-    "no-restricted-globals": {
-      "count": 3
-    }
-  },
-  "apps/renderer/domains/conversation/ui/tools/image/ImageRenderer.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/tools/knowledge/clipboard/orchestration/useRenderedAnswerTransferHost.ts": {
-    "no-restricted-globals": {
       "count": 1
     }
   },
