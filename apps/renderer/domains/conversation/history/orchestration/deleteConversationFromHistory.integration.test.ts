@@ -181,6 +181,7 @@ function expectConversationFactsPresent(conversationId: string): void {
   );
   expect(useConversationState().conversations.some(conversation => conversation.id === conversationId)).toBe(true);
   expect(useConversationProjection().messageProjectionStates.has(conversationId)).toBe(true);
+  expect(useInteractiveRunStore().transportGenerationFor(conversationId)).toBe(1);
   expect(useInteractiveRunStore().snapshotFor(conversationId)).toMatchObject({
     conversationId,
     status: 'starting',
@@ -237,6 +238,7 @@ describe('deleteConversationFromHistory', () => {
     expect(useMessageWindowStore().conversationId).toBeNull();
     expect(useConversationProjection().messageProjectionStates.has('conversation-active')).toBe(false);
     expect(useInteractiveRunStore().snapshotFor('conversation-active')).toBeUndefined();
+    expect(useInteractiveRunStore().transportGenerationFor('conversation-active')).toBe(0);
     expect(runController.signal.aborted).toBe(true);
     expect(useConversationTitleCandidateStore().getCandidate('conversation-active')).toBeNull();
     expect(useNavigationScope().isCurrentScopeDraft).toBe(true);
@@ -297,6 +299,7 @@ describe('deleteConversationFromHistory', () => {
     expect(useHistoryList().getConversationsByScope(assistantScope)).toHaveLength(0);
     expect(useConversationState().activeConversationId).toBeNull();
     expect(useConversationProjection().messageProjectionStates.has('conversation-delete-retry')).toBe(false);
+    expect(useInteractiveRunStore().transportGenerationFor('conversation-delete-retry')).toBe(0);
   });
 
   it('重试仍失败时保留 cleanup 状态和全部本地事实', async () => {

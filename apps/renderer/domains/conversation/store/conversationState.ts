@@ -324,6 +324,13 @@ export const useConversationState = defineStore('conversationState', () => {
     }))
   });
 
+  /** 历史窗口与会话元数据各有自己的生命周期，回收实时正文时仍需保留。 */
+  function clearLiveMessages(conversationId: string): void {
+    const index = conversations.value.findIndex(item => item.id === conversationId);
+    const conversation = conversations.value[index];
+    if (conversation) replaceConversationRecord(index, { ...conversation, messages: [] });
+  }
+
   /** 编排提交已经确定的记录，保持原数组身份和位置。 */
   function replaceConversationRecord(index: number, conversation: Conversation): void { conversations.value[index] = conversation; }
   function appendConversationRecord(conversation: Conversation): void { conversations.value.push(conversation); }
@@ -340,7 +347,7 @@ export const useConversationState = defineStore('conversationState', () => {
     inputText,
     historyLoadingConversationId,
     
-    replaceConversationRecord, appendConversationRecord, removeConversationRecordAt,
+    clearLiveMessages, replaceConversationRecord, appendConversationRecord, removeConversationRecordAt,
     // 基础操作
     createNewConversation,
     createConversation, // 新增的 createConversation 方法

@@ -99,6 +99,13 @@ export const useInteractiveRunStore = defineStore('conversationInteractiveRun', 
     latestTransportByConversation.delete(conversationId);
   };
 
+  /** 只有确认删除才丢弃代次。普通断流和历史重开仍要隔离旧的窗口刷新标记。 */
+  const forgetConversation = (conversationId: string): void => {
+    abortTransport(conversationId);
+    runsByConversation.value.delete(conversationId);
+    transportGenerations.value.delete(conversationId);
+  };
+
   const isLatestTransport = (conversationId: string, controller: AbortController): boolean =>
     latestTransportByConversation.get(conversationId) === controller;
   const hasTransport = (conversationId: string): boolean =>
@@ -197,6 +204,7 @@ export const useInteractiveRunStore = defineStore('conversationInteractiveRun', 
     beginContinuation,
     observeEvent,
     snapshotFor,
+    forgetConversation,
     abortTransport,
     releaseTransport,
     isLatestTransport,
