@@ -18,6 +18,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { VGroup, VImage, VRect } from '../konvaComponents';
 import type { MathFormulaRenderNode } from '../../../../types/render';
 import type { LoadedRenderImage } from '../../../../features/renderImageResources';
 import {

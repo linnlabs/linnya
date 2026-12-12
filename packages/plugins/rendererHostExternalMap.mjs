@@ -21,6 +21,7 @@ export const hostRendererExternalUrls = Object.freeze({
   '@plugin/renderer/imageAssetSource': 'plugin://host/plugin-renderer/imageAssetSource.js',
   '@plugin/renderer/interactiveTool': 'plugin://host/plugin-renderer/interactiveTool.js',
   '@plugin/renderer/pageContextProvider': 'plugin://host/plugin-renderer/pageContextProvider.js',
+  '@plugin/renderer/perfObservability': 'plugin://host/plugin-renderer/perfObservability.js',
   '@plugin/renderer/pluginDocumentCreationPort': 'plugin://host/plugin-renderer/pluginDocumentCreationPort.js',
   '@plugin/renderer/pluginIpcClient': 'plugin://host/plugin-renderer/pluginIpcClient.js',
   '@plugin/renderer/pluginPushClient': 'plugin://host/plugin-renderer/pluginPushClient.js',

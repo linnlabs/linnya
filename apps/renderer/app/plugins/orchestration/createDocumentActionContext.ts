@@ -4,7 +4,7 @@ import type { DocumentReferencePresentation } from '@app/schemas';
 export type DocumentActionTarget = Omit<DocumentActionMenuContext, 'readMarkdownSnapshot'>;
 export interface DocumentActionSnapshotPort {
   readPresentation(target: DocumentActionTarget): Promise<DocumentReferencePresentation>;
-  readActiveMarkdown(target: DocumentActionTarget): string | null;
+  readActiveMarkdown(target: DocumentActionTarget): string | null | Promise<string | null>;
   readPersistedMarkdown(target: DocumentActionTarget): Promise<string>;
 }
 
@@ -19,8 +19,9 @@ export function createDocumentActionContext(
     ...frozen,
     async readMarkdownSnapshot(signal: AbortSignal) {
       signal.throwIfAborted();
-      // 同步捕获当前目标的未保存内容，之后的 await 不能换成另一个 editor。
-      const active = port.readActiveMarkdown(frozen);
+      // 同步捕获当前目标的未保存内容（或在返回 Promise 前先锁定不可变 doc），之后的 await 不能换成另一个 editor。
+      const activePromise = port.readActiveMarkdown(frozen);
+      const active = await activePromise;
       const presentation = await port.readPresentation(frozen);
       signal.throwIfAborted();
       if (presentation.status !== 'available' || presentation.nodeType !== 'document') {

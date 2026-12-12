@@ -31,8 +31,5 @@
 /* 导入修订标记样式 */
 @import './RevisionMark.css';
 
-/* 导入 LLM 请求调试面板样式 */
-@import './LlmRequestDebugPanel.css';
-
 /* 导入AI提示框样式 */
 /* AiPromptInput.css 已移除 - 样式已集成到 AiWriting.vue 组件中 */

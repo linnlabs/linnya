@@ -29,7 +29,7 @@ export interface PersistenceStats {
  * 宿主持久化端口。
  *
  * 中文备注：
- * - `EventPersistenceCoordinator` 的根因耦合点，不是“需要一个 HistoryRepository”，
+ * - `EventPersistenceCoordinator` 的依赖边界不是整个 EventStore，
  *   而是“需要一个能写 run session 的宿主持久化适配器”；
  * - conversation admission 已拆成独立 port，生产环境必须经过 lifecycle gate，不能因为
  *   EventStore 也有 ensureConversation 就从这里绕过目录和 cleanup barrier。

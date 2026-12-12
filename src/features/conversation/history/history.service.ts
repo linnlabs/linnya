@@ -1,34 +1,3 @@
-/**
- * @file src/features/conversation/history/history.service.ts
- * @description 对话历史管理业务逻辑层（Application Service Layer）
- *
- * 功能 (What):
- * 实现历史记录管理的业务逻辑，包括：
- * - 会话列表的查询和过滤
- * - 会话事件的分页读取
- * - 会话元数据的获取
- * - 会话标题的更新
- * - 会话的删除
- *
- * 输入 (Input):
- * - HistoryRepository 实例（通过构造函数注入）
- * - 各种业务请求参数
- *
- * 输出 (Output):
- * - 处理后的业务数据
- * - 操作结果（成功/失败）
- *
- * 副作用 (Side-effects):
- * - 通过 Repository 层间接操作数据库
- * - 可能抛出业务异常
- *
- * 设计原则:
- * - 单一职责：只负责业务逻辑，不直接操作数据库
- * - 依赖注入：依赖 Repository 抽象而非具体实现
- * - 错误处理：统一的错误处理和日志记录
- */
-
-import { HistoryRepository } from './history.repository';
 import type {
   ListConversationsQuery,
   ListConversationsResponse,
@@ -36,7 +5,7 @@ import type {
   ReadEventsResponse,
   ConversationMetadata,
 } from './history.schemas';
-import type { OriginConversationInput } from '../../../app-hosts/linnya/adapters/persistence/event-store';
+import type { IEventStore, ConversationListItem, OriginConversationInput } from '../../../app-hosts/linnya/adapters/persistence/event-store';
 import type {
   ConversationSubrunTraceResponse,
   SubrunTraceQuery,
@@ -45,7 +14,7 @@ import type {
   UiMessagesRefreshResponse,
   UiMessagesUnavailableResponse,
 } from './ui-messages.schemas';
-import type { RunFinalAnswerResult } from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
+import type { createSqliteUiMessagesReader, RunFinalAnswerResult } from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
 import { Logger } from '../../../shared/logger';
 import { decodeConversationListCursor } from '../../../app-hosts/linnya/adapters/persistence/event-store/conversation-list-cursor';
 import { RUNTIME_EVENT_TYPES_NEVER_REPLAYED_TO_UI } from '@linnlabs/linnkit/runtime-kernel/events';
@@ -84,44 +53,35 @@ function normalizeReadDirection(value: ReadEventsQuery['direction']): 'forward' 
   return value === 'forward' ? 'forward' : 'backward';
 }
 
-/**
- * 历史记录服务类
- *
- * 功能 (What): 提供历史记录管理的业务逻辑接口
- */
+// 只投影两个响应共有的公开字段。mode 仅属于元数据，定时任务折叠信息仅属于列表。
+function projectHistoryItem(item: ConversationListItem) {
+  return {
+    conversation_id: item.conversation_id,
+    title: item.title,
+    created_at: item.created_at,
+    last_event_at: item.last_event_at,
+    event_count: item.total_events,
+    preview_text: item.preview_text,
+    user_message_count: item.user_message_count,
+    project_id: item.project_id ?? null,
+    is_pinned: item.is_pinned,
+    pinned_at: item.pinned_at,
+    selected_agent_id: item.selected_agent_id,
+    ...(item.origin ? { origin: item.origin } : {}),
+  };
+}
+
 export class HistoryService {
-  /**
-   * 构造函数
-   *
-   * 功能 (What): 初始化服务，注入 Repository 依赖
-   *
-   * @param repository - 历史记录仓库实例
-   */
   constructor(
-    private readonly repository: HistoryRepository,
+    private readonly eventStore: Pick<IEventStore,
+      'listConversations' | 'readEvents' | 'getConversationMetadata' | 'updateTitle' |
+      'updatePinned' | 'updateSelectedAgent' | 'materializeOriginConversation'>,
+    private readonly ui: ReturnType<typeof createSqliteUiMessagesReader>,
     private readonly deletion: ConversationDeletionPort,
     private readonly cleanupStatus: ConversationCleanupStatusPort,
     readonly readContextUsage: (conversationId: string, modelId: string) => Promise<ConversationContextUsage | null>,
   ) {}
 
-  /**
-   * 获取会话列表
-   *
-   * 功能 (What): 获取分页的会话列表，支持搜索功能
-   *
-   * 输入 (Input):
-   * @param query - 查询参数
-   *   - limit: 每页数量，默认 30，最大 100
-   *   - cursor: opaque string keyset 游标
-   *   - search: 搜索关键词（可选）
-   *
-   * 输出 (Output):
-   * @returns Promise<ListConversationsResponse> 会话列表响应，包含分页信息
-   *
-   * 副作用 (Side-effects):
-   * - 通过 Repository 读取数据库
-   * - 记录日志信息
-   */
   async listConversations(query: ListConversationsQuery): Promise<ListConversationsResponse> {
     logger.info('Listing conversations', { query });
 
@@ -135,18 +95,18 @@ export class HistoryService {
         projectId: query.projectId?.trim() || undefined,
       };
 
-      // 调用 Repository 获取数据
-      const result = await this.repository.listConversations(normalizedQuery);
+      const result = await this.eventStore.listConversations(normalizedQuery);
       const pendingCleanupIds = await this.cleanupStatus.readPendingConversationIds(
         result.conversations.map(conversation => conversation.conversation_id),
       );
       const projectedResult: ListConversationsResponse = {
-        ...result,
-        conversations: result.conversations.map(conversation => (
-          pendingCleanupIds.has(conversation.conversation_id)
-            ? { ...conversation, cleanup_pending: true }
-            : conversation
-        )),
+        conversations: result.conversations.map(item => ({
+          ...projectHistoryItem(item),
+          ...(item.scheduled_task ? { scheduled_task: item.scheduled_task } : {}),
+          ...(pendingCleanupIds.has(item.conversation_id) ? { cleanup_pending: true } : {}),
+        })),
+        next_cursor: result.nextCursor,
+        has_more: result.hasMore,
       };
 
       logger.info('Conversations listed successfully', {
@@ -161,35 +121,11 @@ export class HistoryService {
     }
   }
 
-  /**
-   * 读取会话事件
-   *
-   * 功能 (What): 获取指定会话的事件历史，支持分页和方向控制
-   *
-   * 输入 (Input):
-   * @param conversationId - 会话ID
-   * @param query - 查询参数
-   *   - limit: 每页数量，默认 50，最大 200
-   *   - cursor: 游标（事件序号）
-   *   - direction: 分页方向，'forward' 或 'backward'
-   *
-   * 输出 (Output):
-   * @returns Promise<ReadEventsResponse> 事件列表响应，包含分页信息
-   *
-   * 副作用 (Side-effects):
-   * - 通过 Repository 读取数据库
-   * - 记录日志信息
-   *
-   * @throws Error 如果 conversationId 为空
-   */
   async readConversationEvents(
     conversationId: string,
     query: ReadEventsQuery
   ): Promise<ReadEventsResponse> {
-    // 参数验证
-    if (!conversationId || conversationId.trim().length === 0) {
-      throw new Error('conversationId is required');
-    }
+    assertConversationId(conversationId);
 
     try {
       // 参数验证和归一化
@@ -200,10 +136,15 @@ export class HistoryService {
         excludeTypes: RUNTIME_EVENT_TYPES_NEVER_REPLAYED_TO_UI,
       };
 
-      // 调用 Repository 获取数据
-      const result = await this.repository.readEvents(conversationId, normalizedQuery);
+      const result = await this.eventStore.readEvents(conversationId, normalizedQuery);
 
-      return result;
+      return {
+        events: result.events,
+        next_cursor: result.nextCursor,
+        has_more: result.hasMore,
+        // 此接口的 revision 表示本页条数，不是全量事件数或窗口版本。
+        revision: result.events.length,
+      };
     } catch (error) {
       logger.error('Failed to read conversation events', { conversationId, error });
       throw error;
@@ -216,7 +157,7 @@ export class HistoryService {
     scope?: ConversationUiWindowCollapseScope,
   ): Promise<UiMessagesRefreshResponse> {
     assertConversationId(conversationId);
-    return this.repository.readUiMessagesRefresh(conversationId, query, scope);
+    return this.ui.readWindowRefresh(conversationId, query, scope);
   }
 
   async readUiMessagesTail(
@@ -225,7 +166,7 @@ export class HistoryService {
     scope?: ConversationUiWindowCollapseScope,
   ): Promise<UiMessagesWindowResponse> {
     assertConversationId(conversationId);
-    return this.repository.readUiMessagesTail(conversationId, limit, scope);
+    return this.ui.readTail(conversationId, limit, scope);
   }
 
   async readUiMessagesBefore(
@@ -235,7 +176,7 @@ export class HistoryService {
     scope?: ConversationUiWindowCollapseScope,
   ): Promise<UiMessagesWindowResponse> {
     assertConversationId(conversationId);
-    return this.repository.readUiMessagesBefore(conversationId, cursor, limit, scope);
+    return this.ui.readBefore(conversationId, cursor, limit, scope);
   }
 
   async readUiMessagesAfter(
@@ -245,7 +186,7 @@ export class HistoryService {
     scope?: ConversationUiWindowCollapseScope,
   ): Promise<UiMessagesWindowResponse> {
     assertConversationId(conversationId);
-    return this.repository.readUiMessagesAfter(conversationId, cursor, limit, scope);
+    return this.ui.readAfter(conversationId, cursor, limit, scope);
   }
 
   async readUiMessagesAround(
@@ -255,18 +196,15 @@ export class HistoryService {
     scope?: ConversationUiWindowCollapseScope,
   ): Promise<UiMessagesWindowResponse> {
     assertConversationId(conversationId);
-    return this.repository.readUiMessagesAround(conversationId, anchorMessageId, limit, scope);
+    return this.ui.readAround(conversationId, anchorMessageId, limit, scope);
   }
 
-  /**
-   * HTTP 窗口端点专用：投影仍是 pending、而启动维护上次重建这段对话失败时改答 unavailable，
-   * 界面据此停止等待并说明无法显示。CLI 直接使用上面的读取方法，合同里没有这个状态。
-   */
+  // 只有 HTTP 窗口需要把重建失败投影为 unavailable，CLI 仍直接读取 preparing。
   async resolveUiProjectionAvailability<T extends { readonly status: string; readonly conversation_id: string }>(
     result: T,
   ): Promise<T | UiMessagesUnavailableResponse> {
     if (result.status !== 'preparing') return result;
-    return await this.repository.hasUiProjectionRebuildFailure(result.conversation_id)
+    return this.ui.hasProjectionRebuildFailure(result.conversation_id)
       ? { status: 'unavailable', conversation_id: result.conversation_id }
       : result;
   }
@@ -279,12 +217,12 @@ export class HistoryService {
     if (runId.trim().length === 0) {
       throw new Error('runId is required');
     }
-    return this.repository.readRunFinalAnswer(conversationId, runId);
+    return this.ui.readRunFinalAnswer(conversationId, runId);
   }
 
   async readTurnIndex(conversationId: string): Promise<ConversationTurnIndexResponse> {
     assertConversationId(conversationId);
-    return this.repository.readTurnIndex(conversationId);
+    return this.ui.readTurnIndex(conversationId);
   }
 
   async readSubrunTrace(
@@ -294,37 +232,16 @@ export class HistoryService {
     options: Pick<SubrunTraceQuery, 'kinds' | 'limit' | 'cursor'>,
   ): Promise<ConversationSubrunTraceResponse> {
     assertConversationId(conversationId);
-    return this.repository.readSubrunTrace(conversationId, parentToolCallId, subrunId, options);
+    return this.ui.readSubrunTrace(conversationId, parentToolCallId, subrunId, options);
   }
 
-  /**
-   * 获取会话元数据
-   *
-   * 功能 (What): 获取指定会话的元数据信息
-   *
-   * 输入 (Input):
-   * @param conversationId - 会话ID
-   *
-   * 输出 (Output):
-   * @returns Promise<ConversationMetadata | null> 会话元数据，如果不存在返回 null
-   *
-   * 副作用 (Side-effects):
-   * - 通过 Repository 读取数据库
-   * - 记录日志信息
-   *
-   * @throws Error 如果 conversationId 为空
-   */
   async getConversationMetadata(conversationId: string): Promise<ConversationMetadata | null> {
-    // 参数验证
-    if (!conversationId || conversationId.trim().length === 0) {
-      throw new Error('conversationId is required');
-    }
+    assertConversationId(conversationId);
 
     logger.info('Getting conversation metadata', { conversationId });
 
     try {
-      // 调用 Repository 获取数据
-      const metadata = await this.repository.getMetadata(conversationId);
+      const metadata = await this.eventStore.getConversationMetadata(conversationId);
 
       if (metadata) {
         logger.info('Metadata retrieved successfully', { conversationId });
@@ -332,36 +249,19 @@ export class HistoryService {
         logger.warn('Conversation not found', { conversationId });
       }
 
-      return metadata;
+      return metadata && {
+        ...projectHistoryItem(metadata),
+        current_revision: metadata.total_events,
+        mode: metadata.mode,
+      };
     } catch (error) {
       logger.error('Failed to get conversation metadata', { conversationId, error });
       throw error;
     }
   }
 
-  /**
-   * 更新会话标题
-   *
-   * 功能 (What): 修改指定会话的标题
-   *
-   * 输入 (Input):
-   * @param conversationId - 会话ID
-   * @param title - 新标题（将被 trim 处理）
-   *
-   * 输出 (Output):
-   * @returns Promise<boolean> 更新是否成功
-   *
-   * 副作用 (Side-effects):
-   * - 通过 Repository 更新数据库
-   * - 记录日志信息
-   *
-   * @throws Error 如果 conversationId 为空或 title 为空
-   */
   async updateConversationTitle(conversationId: string, title: string): Promise<boolean> {
-    // 参数验证
-    if (!conversationId || conversationId.trim().length === 0) {
-      throw new Error('conversationId is required');
-    }
+    assertConversationId(conversationId);
 
     const trimmedTitle = title.trim();
     if (trimmedTitle.length === 0) {
@@ -371,8 +271,7 @@ export class HistoryService {
     logger.info('Updating conversation title', { conversationId, title: trimmedTitle });
 
     try {
-      // 调用 Repository 更新数据
-      const success = await this.repository.updateTitle(conversationId, trimmedTitle);
+      const success = await this.eventStore.updateTitle(conversationId, trimmedTitle);
 
       if (success) {
         logger.info('Title updated successfully', { conversationId });
@@ -387,27 +286,19 @@ export class HistoryService {
     }
   }
 
-  /**
-   * 更新会话置顶状态。
-   *
-   * 中文备注：
-   * - 置顶影响历史列表排序，是用户可感知的持久化偏好；
-   * - 取消置顶时清空 pinned_at，避免旧时间戳在后续排序里产生歧义。
-   */
   async updateConversationPinned(
     conversationId: string,
     pinned: boolean,
   ): Promise<{ success: boolean; isPinned: boolean; pinnedAt?: number }> {
-    if (!conversationId || conversationId.trim().length === 0) {
-      throw new Error('conversationId is required');
-    }
+    assertConversationId(conversationId);
 
+    // 取消置顶必须清空旧时间戳，避免影响后续分页排序。
     const pinnedAt = pinned ? Date.now() : null;
 
     logger.info('Updating conversation pinned state', { conversationId, pinned, pinnedAt });
 
     try {
-      const success = await this.repository.updatePinned(conversationId, pinned, pinnedAt);
+      const success = await this.eventStore.updatePinned(conversationId, pinned, pinnedAt);
 
       if (success) {
         logger.info('Pinned state updated successfully', { conversationId, pinned });
@@ -431,46 +322,25 @@ export class HistoryService {
     selectedAgentId: ConversationSelectedAgentId | null,
     projectId: string | null,
   ): Promise<boolean> {
-    if (!conversationId || conversationId.trim().length === 0) {
-      throw new Error('conversationId is required');
-    }
+    assertConversationId(conversationId);
 
-    return this.repository.updateSelectedAgent(conversationId, selectedAgentId, projectId);
+    return this.eventStore.updateSelectedAgent(conversationId, selectedAgentId, projectId);
   }
 
-  /** 外部入口（Linnya CLI）新建会话：第一次运行前写入身份行、标题与入口标记。 */
+  // CLI 首次运行前要先落下身份行、标题与入口标记。
   async materializeOriginConversation(input: OriginConversationInput): Promise<void> {
     if (!input.conversationId.trim()) throw new Error('conversationId is required');
     if (!input.title.trim()) throw new Error('title cannot be empty');
-    return this.repository.materializeOriginConversation(input);
+    return this.eventStore.materializeOriginConversation(input);
   }
 
-  /**
-   * 删除会话
-   *
-   * 功能 (What): 删除指定的会话及其所有事件
-   *
-   * 输入 (Input):
-   * @param conversationId - 会话ID
-   *
-   * 输出 (Output):
-   * @returns Promise<boolean> 删除是否成功
-   *
-   * 副作用 (Side-effects):
-   * - 通过 App 级生命周期工作流停止活动并删除目录、批准和对话事实（不可逆操作）
-   * - 记录日志信息
-   *
-   * @throws Error 如果 conversationId 为空
-   */
   async deleteConversation(conversationId: string): Promise<boolean> {
-    // 参数验证
-    if (!conversationId || conversationId.trim().length === 0) {
-      throw new Error('conversationId is required');
-    }
+    assertConversationId(conversationId);
 
     logger.info('Deleting conversation', { conversationId });
 
     try {
+      // App 生命周期要先阻止新运行并清理工作目录，不能从历史接口直删事实。
       const success = await this.deletion.requestDeletion(conversationId);
 
       if (success) {
@@ -487,9 +357,7 @@ export class HistoryService {
   }
 
   async retryPendingCleanup(conversationId: string): Promise<ConversationCleanupRetryOutcome> {
-    if (!conversationId || conversationId.trim().length === 0) {
-      throw new Error('conversationId is required');
-    }
+    assertConversationId(conversationId);
     return this.cleanupStatus.retryPending(conversationId);
   }
 }

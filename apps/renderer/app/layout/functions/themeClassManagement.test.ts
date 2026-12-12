@@ -12,6 +12,7 @@ class TestThemeElement {
   readonly style = {
     backgroundColor: '',
     color: '',
+    colorScheme: '',
   };
 
   setAttribute(name: string, value: string): void {
@@ -76,6 +77,7 @@ describe('themeClassManagement', () => {
     const body = new TestThemeElement();
     root.style.backgroundColor = 'red';
     root.style.color = 'blue';
+    root.style.colorScheme = 'dark';
     body.style.backgroundColor = 'green';
     body.style.color = 'yellow';
 
@@ -83,6 +85,7 @@ describe('themeClassManagement', () => {
 
     expect(root.style.backgroundColor).toBe('');
     expect(root.style.color).toBe('');
+    expect(root.style.colorScheme).toBe('');
     expect(body.style.backgroundColor).toBe('');
     expect(body.style.color).toBe('');
   });

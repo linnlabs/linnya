@@ -73,7 +73,6 @@
     transform var(--duration-medium) var(--ease-standard),
     box-shadow var(--duration-medium) var(--ease-standard),
     border-radius var(--duration-medium) var(--ease-standard);
-  will-change: height;
 }
 
 .outline-sidebar.no-scroll {

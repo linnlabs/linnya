@@ -10,6 +10,7 @@ import { registerKnowledgeBaseModelConfigurationPorts } from './registrations/re
 import { disposeKnowledgeBaseRuntime, useKnowledgeBase } from './runtime.js';
 import { disposeKnowledgeGraphProgress } from './features/graph-progress/runtime';
 import { startKnowledgeRequestSession, stopKnowledgeRequestSession } from './services/knowledgeRequestSession';
+import { KNOWLEDGE_PERF_BUDGETS } from './observability/knowledgePerfBudgets';
 
 let releaseModelImpact: (() => void) | null = null;
 
@@ -25,6 +26,7 @@ function deactivate(): void {
 /** 应用槽由产品组合根授信；贡献只拥有自己的页面、命令与启停资源。 */
 export const knowledgeRendererPlugin: RendererPluginContribution = {
   meta: knowledgePluginMeta,
+  performanceBudgets: KNOWLEDGE_PERF_BUDGETS,
   stylesheets: [knowledgeStylesheet],
   activate() {
     ensureKnowledgeBaseLocalizationRegistered();

@@ -24,8 +24,8 @@ import {
 } from '../../../shared/utils/pathManager';
 import { resolveEvidenceFromBundles } from '../../../domains/evidence';
 import type { ToolContext } from '../../types';
-import { BaiduQianfanProvider } from '../websearch/providers/baiduQianfan';
-import { MetasoReaderProvider } from '../webread/providers/metaso';
+import { createWebSearchProviderFromConfig } from '../websearch/providers/factory';
+import { createWebReadProviderFromConfig } from '../webread/providers/factory';
 import { installWebReadConfigReader } from '../webread/ports/webReadConfigReader';
 import { WebSearchTool } from '../websearch/WebSearchTool';
 import { WebReadTool } from '../webread/WebReadTool';
@@ -56,10 +56,12 @@ const createLocalReadProviderMock = vi.hoisted(() => vi.fn());
 const createLocalRenderProviderMock = vi.hoisted(() => vi.fn());
 const createReadProviderMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../websearch/providers/factory', () => ({
+vi.mock(import('../websearch/providers/factory'), async importOriginal => ({
+  ...await importOriginal(),
   createWebSearchProvider: createSearchProviderMock,
 }));
-vi.mock('../webread/providers/factory', () => ({
+vi.mock(import('../webread/providers/factory'), async importOriginal => ({
+  ...await importOriginal(),
   createLocalWebReadProvider: createLocalReadProviderMock,
   createLocalRenderWebReadProvider: createLocalRenderProviderMock,
   createWebReadProvider: createReadProviderMock,
@@ -123,13 +125,13 @@ describe('Web Phase 1 本地优先读取业务 E2E', () => {
   async function prepareBusinessContext(): Promise<ToolContext> {
     tempRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'linnya_web_business_'));
     setWorkspaceRoot(tempRoot);
-    const searchProvider = new BaiduQianfanProvider(
+    const searchProvider = createWebSearchProviderFromConfig(
       createSearchService({
         serviceId: 'baidu_qianfan',
         apiBase: `${fixture.baseUrl}/v2`,
       })
     );
-    const readProvider = new MetasoReaderProvider(createReadService(`${fixture.baseUrl}/api/v1`));
+    const readProvider = createWebReadProviderFromConfig(createReadService(`${fixture.baseUrl}/api/v1`));
     createSearchProviderMock.mockReturnValue(searchProvider);
     createLocalReadProviderMock.mockReturnValue({
       name: 'local_http',
@@ -288,6 +290,23 @@ describe('Web Phase 1 本地优先读取业务 E2E', () => {
     } finally {
       harness.restore();
     }
+  });
+
+  it.each([
+    [7, 'week'], [31, 'semiyear'], [181, 'year'], [366, undefined],
+  ] as const)('千帆请求与条件报告一致，不能缩短 %i 天的查询范围', async (recencyDays, range) => {
+    const provider = createWebSearchProviderFromConfig(
+      createSearchService({ serviceId: 'baidu_qianfan', apiBase: `${fixture.baseUrl}/v2` })
+    );
+    const params = { query: '时间范围', recencyDays };
+    await provider.search(params);
+    const request = fixture.latestSearchRequest;
+    expect(isRecord(request) && request['search_recency_filter']).toBe(range);
+    expect(provider.describeConditions?.(params)).toMatchObject([{
+      condition: 'recency_days',
+      execution: range ? 'applied' : 'unsupported',
+      ...(range ? { detail: `as past ${range}` } : {}),
+    }]);
   });
 
   it('搜索 → 去重引用 → 读取正文 → 两类 Evidence 均可回放', async () => {

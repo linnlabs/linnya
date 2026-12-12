@@ -1,10 +1,2 @@
-export type BackendHealthMessageKey =
-  | 'backendHealth.restarting'
-  | 'backendHealth.stopped'
-  | 'backendHealth.unresponsive'
-  | 'backendHealth.actions.restart'
-  | 'backendHealth.actions.restartBackend'
-  | 'backendHealth.actions.openLogFolder'
-  | 'backendHealth.restartConfirm.title'
-  | 'backendHealth.restartConfirm.message'
-  | 'backendHealth.restartFailed';
+import type { BackendHealthMessageKey } from './backendHealthMessageCatalog';
+export type { BackendHealthMessageKey };

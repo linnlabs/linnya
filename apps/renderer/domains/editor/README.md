@@ -18,7 +18,6 @@
 - 复制给外部应用的文字与“查看 Markdown 原文”：[external-markdown](./features/external-markdown/README.md)
 - 块菜单“抽成新笔记”：[note-extraction](./features/note-extraction/README.md)
 - Revision / Pending 性能链路：[Revision](./features/Revision/README.md)
-- Provider outbound 开发调试面：[ProviderOutboundDebug](./features/ProviderOutboundDebug/README.md)
 
 ### 独立文件编辑
 
@@ -155,8 +154,7 @@ apps/renderer/domains/editor/
 │   ├── plugins/
 │   ├── position/
 │   └── revision/               # 修订相关扩展
-│       ├── RevisionMark.ts
-│       └── RevisionTrackingExtension.ts
+│       └── RevisionMark.ts
 ├── features/                   # 编辑器特性模块（组合多个扩展/服务/UI）
 │   ├── AiWriting/
 │   ├── Annotation/

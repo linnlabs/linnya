@@ -19,6 +19,7 @@
  * 否则切页重挂载会先画透明占位，再替换图片而产生闪烁。
  */
 import { computed } from 'vue';
+import { VImage, VRect } from '../konvaComponents';
 import type { ChartRenderNode } from '../../../../types/render';
 import type { LoadedRenderChart } from '../../../../features/renderChartResources';
 import {

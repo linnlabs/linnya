@@ -9,6 +9,7 @@ import {
   providerSurfaceInvocation as invocation,
   providerSurfaceRoute as route,
 } from '../fixtures/providerSurfaceCodecFixture';
+import { continuationProducer } from '../__test-helpers__/providerConformanceHarness';
 
 describe('Google Generative AI codec conformance', () => {
   it('投影 thought signature、文本和 raw usage', async () => {
@@ -62,13 +63,7 @@ describe('Google Generative AI codec conformance', () => {
           text: 'google reasoning',
           continuation: [{
             schema_version: 2,
-            producer: {
-              model_id: resolvedRoute.model_id,
-              endpoint_id: resolvedRoute.endpoint_id,
-              api_surface: resolvedRoute.surface,
-              capability_id: resolvedRoute.capability_id,
-              endpoint_model_id: resolvedRoute.endpoint_model_id,
-            },
+            producer: continuationProducer(resolvedRoute),
             kind: 'ai-sdk:google-part',
             payload: {
               target: 'reasoning',
@@ -87,13 +82,7 @@ describe('Google Generative AI codec conformance', () => {
           text: 'google answer',
           continuation: [{
             schema_version: 2,
-            producer: {
-              model_id: resolvedRoute.model_id,
-              endpoint_id: resolvedRoute.endpoint_id,
-              api_surface: resolvedRoute.surface,
-              capability_id: resolvedRoute.capability_id,
-              endpoint_model_id: resolvedRoute.endpoint_model_id,
-            },
+            producer: continuationProducer(resolvedRoute),
             kind: 'ai-sdk:google-part',
             payload: {
               target: 'text',

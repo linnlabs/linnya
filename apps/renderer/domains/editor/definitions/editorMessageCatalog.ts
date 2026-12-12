@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { EditorMessageKey } from './editorMessages';
 
 export const EDITOR_MESSAGE_FALLBACKS = {
   'editor.figureCaption.edit': '编辑题注',
@@ -25,8 +24,6 @@ export const EDITOR_MESSAGE_FALLBACKS = {
   'editor.menu.insertImage': '插入图片',
   'editor.menu.insertTable': '插入表格',
   'editor.menu.insertAudio': '插入录音',
-  'editor.menu.debug': '调试',
-  'editor.menu.viewLatestProviderOutboundAttempt': '查看最近一次 Provider 请求',
   'editor.menu.heading.level1': '一级标题',
   'editor.menu.heading.level2': '二级标题',
   'editor.menu.heading.level3': '三级标题',
@@ -375,13 +372,6 @@ export const EDITOR_MESSAGE_FALLBACKS = {
   'editor.debugPanel.documentStructureLogged': '文档结构已输出到控制台',
   'editor.debugPanel.analyzingCurrentNode': '正在分析当前节点...',
   'editor.debugPanel.currentNodeLogged': '当前节点信息已输出到控制台',
-  'editor.providerOutboundDebug.title': 'Provider 请求调试',
-  'editor.providerOutboundDebug.overviewTab': '请求概览',
-  'editor.providerOutboundDebug.snapshotTab': '安全快照',
-  'editor.providerOutboundDebug.loading': '加载中...',
-  'editor.providerOutboundDebug.empty': '暂无 Provider 请求快照',
-  'editor.providerOutboundDebug.noData': '// 暂无数据',
-  'editor.providerOutboundDebug.loadFailed': '加载 Provider 请求快照失败，请查看控制台日志',
   'editor.annotation.toast.creating': '正在创建批注...',
   'editor.annotation.toast.created': '批注创建成功',
   'editor.annotation.error.confirmFailed': '确认批注失败',
@@ -869,7 +859,9 @@ export const EDITOR_MESSAGE_FALLBACKS = {
   'editor.documentReference.notice.copied': '已复制引用，可粘贴到任意文档',
   'editor.documentReference.notice.copyFailed': '复制引用失败，请重试',
   'editor.documentReference.return': '回到“{title}”',
-} as const satisfies Readonly<Record<EditorMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type EditorMessageKey = keyof typeof EDITOR_MESSAGE_FALLBACKS;
 
 export const EDITOR_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'editor',
@@ -899,8 +891,6 @@ export const EDITOR_MESSAGE_CATALOG: MessageCatalogContribution = {
       'editor.menu.insertImage': 'Insert image',
       'editor.menu.insertTable': 'Insert table',
       'editor.menu.insertAudio': 'Insert recording',
-      'editor.menu.debug': 'Debug',
-      'editor.menu.viewLatestProviderOutboundAttempt': 'View latest Provider request',
       'editor.menu.heading.level1': 'Heading 1',
       'editor.menu.heading.level2': 'Heading 2',
       'editor.menu.heading.level3': 'Heading 3',
@@ -1244,13 +1234,6 @@ export const EDITOR_MESSAGE_CATALOG: MessageCatalogContribution = {
       'editor.debugPanel.documentStructureLogged': 'Document structure logged to the console',
       'editor.debugPanel.analyzingCurrentNode': 'Analyzing current node...',
       'editor.debugPanel.currentNodeLogged': 'Current node info logged to the console',
-      'editor.providerOutboundDebug.title': 'Provider outbound debug',
-      'editor.providerOutboundDebug.overviewTab': 'Overview',
-      'editor.providerOutboundDebug.snapshotTab': 'Safe snapshot',
-      'editor.providerOutboundDebug.loading': 'Loading...',
-      'editor.providerOutboundDebug.empty': 'No Provider attempt snapshot',
-      'editor.providerOutboundDebug.noData': '// No data',
-      'editor.providerOutboundDebug.loadFailed': 'Failed to load Provider attempt snapshot. Check the console logs.',
       'editor.annotation.toast.creating': 'Creating annotation...',
       'editor.annotation.toast.created': 'Annotation created',
       'editor.annotation.error.confirmFailed': 'Failed to confirm annotation',
@@ -1738,6 +1721,6 @@ export const EDITOR_MESSAGE_CATALOG: MessageCatalogContribution = {
       'editor.documentReference.notice.copied': 'Link copied. Paste it into any document.',
       'editor.documentReference.notice.copyFailed': 'Unable to copy the link. Please try again.',
       'editor.documentReference.return': 'Back to “{title}”',
-    },
+    } satisfies Partial<Record<EditorMessageKey, string>>,
   },
 };

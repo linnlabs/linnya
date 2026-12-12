@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { SystemMessageKey } from './systemMessages';
 
 export const SYSTEM_MESSAGE_FALLBACKS = {
   'system.media.dialog.openFailed': '无法打开文件选择窗口，请稍后重试。',
@@ -83,7 +82,9 @@ export const SYSTEM_MESSAGE_FALLBACKS = {
   'system.memoryDiagnostics.marker.placeholder': '输入阶段说明',
   'system.memoryDiagnostics.marker.add': '添加',
   'system.memoryDiagnostics.export.saved': '内存诊断报告已导出。',
-} as const satisfies Readonly<Record<SystemMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type SystemMessageKey = keyof typeof SYSTEM_MESSAGE_FALLBACKS;
 
 export const SYSTEM_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'app-system',

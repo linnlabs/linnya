@@ -2,19 +2,9 @@ import type { Editor } from '@tiptap/core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
-  applyUpdatePendingRevision,
-  batchApplyUpdatePendingRevisions,
   batchApplyNonInsertPendingRevisions,
 } = vi.hoisted(() => ({
-  applyUpdatePendingRevision: vi.fn(),
-  batchApplyUpdatePendingRevisions: vi.fn(),
   batchApplyNonInsertPendingRevisions: vi.fn(),
-}))
-
-const {
-  applyDeletePendingRevision,
-} = vi.hoisted(() => ({
-  applyDeletePendingRevision: vi.fn(),
 }))
 
 const {
@@ -25,14 +15,8 @@ const {
   batchApplyInsertPendingRevisions: vi.fn(),
 }))
 
-vi.mock('../updatePendingRevisionApplier', () => ({
-  applyUpdatePendingRevision,
-  batchApplyUpdatePendingRevisions,
+vi.mock('../nonInsertPendingRevisionBatchApplier', () => ({
   batchApplyNonInsertPendingRevisions,
-}))
-
-vi.mock('../deletePendingRevisionApplier', () => ({
-  applyDeletePendingRevision,
 }))
 
 vi.mock('../insertPendingRevisionApplier', () => ({
@@ -59,10 +43,7 @@ import { applyPendingRevisionsToEditor } from '../applyPendingRevisions'
 
 describe('applyPendingRevisionsToEditor', () => {
   beforeEach(() => {
-    vi.mocked(applyUpdatePendingRevision).mockReset()
-    vi.mocked(batchApplyUpdatePendingRevisions).mockReset()
     vi.mocked(batchApplyNonInsertPendingRevisions).mockReset()
-    vi.mocked(applyDeletePendingRevision).mockReset()
     vi.mocked(applyInsertPendingRevision).mockReset()
     vi.mocked(batchApplyInsertPendingRevisions).mockReset()
 
@@ -74,12 +55,6 @@ describe('applyPendingRevisionsToEditor', () => {
         blockId: revision.blockId,
       }))
     )
-    vi.mocked(applyDeletePendingRevision).mockImplementation((_editor, revision) => ({
-      id: revision.id,
-      success: true,
-      operation: 'delete',
-      blockId: revision.blockId,
-    }))
     vi.mocked(batchApplyInsertPendingRevisions).mockImplementation(async (_editor, revisions) =>
       revisions.map((revision) => ({
         id: revision.id,
@@ -149,7 +124,6 @@ describe('applyPendingRevisionsToEditor', () => {
       'd1',
       'u4',
     ])
-    expect(applyDeletePendingRevision).not.toHaveBeenCalled()
     expect(batchApplyInsertPendingRevisions).not.toHaveBeenCalled()
     expect(result.successIds).toEqual(['u1', 'u2', 'u3', 'd1', 'u4'])
     expect(result.failedIds).toEqual([])

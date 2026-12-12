@@ -9,20 +9,14 @@ import './pages/styles/index.css'
 import './update/styles/index.css'
 import './backend-health/styles/index.css'
 import './plugins/styles/RendererPluginLoadFailureNotice.css'
-import '../domains/editor/styles/index.css'
+// 对话代码块共用 highlight-github.css 的 --syntax-* 变量，仅保留这 738B 语法色 token 在首屏；
+// 编辑器主体样式、浮动工具条样式与 KaTeX/mhchem 改为随各自异步 chunk 按需加载。
+import '../domains/editor/styles/tokens/syntax-highlight.css'
 import '../domains/settings/styles/index.css'
 import '../domains/skills/styles/index.css'
 import '../domains/conversation/styles/index.css'
 import '../domains/workspace/styles/index.css'
 import '../domains/plugin-store/styles/index.css'
-import '../domains/editor/features/floating-toolbar/styles/FloatingToolbar.css'
-import '../domains/editor/features/floating-toolbar/styles/TextSelectionToolbar.css'
-import '../domains/editor/features/citation/ui/styles/WebManualCitationForm.css'
-// KaTeX 基础样式（会话侧自研渲染层使用 renderToString 输出的 DOM 结构）
-import 'katex/dist/katex.min.css'
-// KaTeX 扩展：支持 \ce{ } 化学公式（mhchem 会在运行时向 katex 注册宏）
-import 'katex/contrib/mhchem'
-import VueKonva from 'vue-konva'
 import App from './App.vue'
 // 导入注册自动高度指令的函数
 import { registerAutoResizeDirective } from '../domains/editor/features/Annotation/utils/autoResize';
@@ -31,9 +25,12 @@ import {
   migrateLegacyEditorDocumentSettings,
 } from '../domains/editor/features/DocumentSettings';
 import { ensureCoreSettingsContributionsRegistered } from '../domains/settings/registry/registerCoreSettingsContributions';
+import { onNextPaint } from '@linnya/renderer-ui'
 import {
   applyThemeToDom,
   normalizeStoredTheme,
+  resolveThemePreference,
+  SYSTEM_DARK_COLOR_SCHEME_QUERY,
 } from './layout/functions/themeClassManagement'
 import { ensureLayoutLocalizationRegistered } from './layout/orchestration/ensureLayoutLocalizationRegistered'
 import { initializeLocalization } from './localization'
@@ -71,6 +68,11 @@ import { startScheduledConversationHistorySync } from './workflows/scheduled-tas
 import { startConversationActivityLifecycle } from '../domains/conversation/features/conversation-activity'
 import { startScheduledTasksAppLifecycle } from '../domains/scheduled-tasks'
 import { useUpdateActions } from './update/runtime'
+import {
+  ensureHostPerfBudgetsRegistered,
+  isPerfObservabilityEnabled,
+  recordPerfSample,
+} from '../shared/observability'
 
 const conversationFixtureId = import.meta.env.DEV
   ? new window.URLSearchParams(window.location.search).get('fixture')
@@ -141,8 +143,8 @@ if (conversationFixtureId === 'conversation-visual-row') {
   installConversationVisualRowFixtureHost()
 }
 ensureConversationObservabilityRegistered()
+ensureHostPerfBudgetsRegistered()
 ensureConversationWindowCollapseScopeRegistered()
-app.use(VueKonva)
 provideSharedComponentLocalization(app)
 provideHoverTooltipWindowFocus(app)
 initializeLocalization({ document })
@@ -152,16 +154,19 @@ registerAutoResizeDirective(app);
 // 提供全局引用
 window.__APP_INSTANCE__ = app
 
-// 确保 uiStore 被初始化
+// 确保 uiStore 被初始化，并在首帧挂载前按系统浅/深色解析 'system' 偏好，避免短暂写出无效主题属性。
 const uiStore = useUIStore()
-const initialTheme = normalizeStoredTheme(uiStore.theme)
-applyThemeToDom(initialTheme, {
+const initialThemePreference = normalizeStoredTheme(uiStore.theme)
+const systemPrefersDark = window.matchMedia?.(SYSTEM_DARK_COLOR_SCHEME_QUERY).matches ?? false
+applyThemeToDom(resolveThemePreference(initialThemePreference, systemPrefersDark), {
   root: document.documentElement,
   body: document.body,
 })
-if (initialTheme !== uiStore.theme) {
-  uiStore.setTheme(initialTheme)
+if (initialThemePreference !== uiStore.theme) {
+  uiStore.setTheme(initialThemePreference)
 }
+window.electronAPI?.syncWindowThemePreference?.(initialThemePreference)
+performance.mark('linnya:startup:theme-applied')
 app.config.globalProperties.$uiStore = uiStore
 
 if (!isConversationFixture) {
@@ -196,6 +201,30 @@ if (!isConversationFixture) {
 }
 
 app.mount('#app')
+
+if (window.electronAPI && typeof window.electronAPI.markWindowFirstPaintReady === 'function') {
+  onNextPaint(() => {
+    performance.mark('linnya:startup:first-paint-ready')
+    try {
+      const measureEntry = performance.measure(
+        'linnya:startup:to-first-paint',
+        'linnya:startup:theme-applied',
+        'linnya:startup:first-paint-ready',
+      )
+      if (isPerfObservabilityEnabled() && measureEntry && Number.isFinite(measureEntry.duration)) {
+        recordPerfSample({
+          owner: 'startup',
+          step: 'to-first-paint',
+          durationMs: measureEntry.duration,
+        })
+      }
+    } catch (error) {
+      // 忽略清理 mark 后的测量异常
+      void error
+    }
+    window.electronAPI.markWindowFirstPaintReady()
+  })
+}
 
 if (!isConversationFixture) {
   const dispose = startScheduledNotificationNavigation()

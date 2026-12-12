@@ -152,6 +152,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
+import './styles/WebManualCitationForm.css'
 import {
   ActionButtons,
   DraggablePanel,

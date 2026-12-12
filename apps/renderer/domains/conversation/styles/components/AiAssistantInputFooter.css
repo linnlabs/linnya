@@ -307,7 +307,6 @@
   transform: translate(-50%, -50%) scale(1);
   display: block;
   transition: opacity var(--duration-medium) var(--ease-standard), transform var(--duration-medium) var(--ease-standard);
-  will-change: opacity, transform;
 }
 
 .ai-assistant-input-footer .agent-choice-trigger-icon--default {

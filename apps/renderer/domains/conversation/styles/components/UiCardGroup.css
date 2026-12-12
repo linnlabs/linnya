@@ -129,43 +129,68 @@
   transition: color var(--duration-medium) var(--ease-standard);
 }
 
-/* 流光必须独立覆盖在实色文字上；切换文字填充模式会在完成帧造成整组 header 闪烁。 */
-.ui-card-group .ui-card-header-text::after {
-  content: attr(data-header-text);
+/*
+ * 流光必须独立覆盖在实色文字上，避免切换文字填充模式在完成帧造成整组 header 闪烁；
+ * 使用静态渐变蒙版窗口配合内层反向 transform 抵消，保持字形扫光观感并完全运行于合成器线程。
+ */
+.ui-card-group .ui-card-header-shimmer {
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    90deg,
-    var(--color-text-placeholder) 40%,
-    var(--color-text-primary) 50%,
-    var(--color-text-placeholder) 60%
-  );
-  background-size: 300% auto;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
+  overflow: hidden;
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--duration-short) var(--ease-enter);
 }
 
-.ui-card-group .ui-card-header-text.is-streaming::after {
-  opacity: 1;
-  animation: ui-card-group-shine 2.5s linear infinite;
+.ui-card-group .ui-card-header-shimmer-mask {
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(
+    90deg,
+    transparent 20%,
+    var(--color-black) 50%,
+    transparent 80%
+  );
 }
 
-@keyframes ui-card-group-shine {
+.ui-card-group .ui-card-header-shimmer-mask::before {
+  content: attr(data-header-text);
+  display: block;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.ui-card-group .ui-card-header-text.is-streaming .ui-card-header-shimmer {
+  opacity: 1;
+}
+
+.ui-card-group .ui-card-header-text.is-streaming .ui-card-header-shimmer-mask {
+  animation: ui-card-group-shine-mask 2.5s linear infinite;
+}
+
+.ui-card-group .ui-card-header-text.is-streaming .ui-card-header-shimmer-mask::before {
+  animation: ui-card-group-shine-text 2.5s linear infinite;
+}
+
+@keyframes ui-card-group-shine-mask {
   0% {
-    background-position: 100% center;
+    transform: translateX(-100%);
   }
 
-  80% {
-    background-position: 0% center;
-  }
-
+  80%,
   100% {
-    background-position: 0% center;
+    transform: translateX(100%);
+  }
+}
+
+@keyframes ui-card-group-shine-text {
+  0% {
+    transform: translateX(100%);
+  }
+
+  80%,
+  100% {
+    transform: translateX(-100%);
   }
 }
 
@@ -174,8 +199,12 @@
     color: var(--color-text-primary);
   }
 
-  .ui-card-group .ui-card-header-text.is-streaming::after {
+  .ui-card-group .ui-card-header-text.is-streaming .ui-card-header-shimmer {
     opacity: 0;
+  }
+
+  .ui-card-group .ui-card-header-text.is-streaming .ui-card-header-shimmer-mask,
+  .ui-card-group .ui-card-header-text.is-streaming .ui-card-header-shimmer-mask::before {
     animation: none;
   }
 }

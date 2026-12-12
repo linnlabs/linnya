@@ -30,6 +30,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { VGroup, VLine, VRect } from '../konvaComponents';
 import type { TableRenderNode, TextRenderNode } from '../../../../types/render';
 import {
   buildTableBorderSegments,

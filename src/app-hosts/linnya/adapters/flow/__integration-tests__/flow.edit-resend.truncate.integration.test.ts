@@ -11,7 +11,7 @@ import {
   EventPersistenceCoordinator,
 } from 'src/app-hosts/linnya/adapters/flow/flow.persistence';
 import { createDirectFlowConversationAdmissionPort } from 'src/app-hosts/linnya/adapters/flow/__test-helpers__/createDirectFlowConversationAdmissionPort';
-import { HistoryRepository } from 'src/features/conversation/history/history.repository';
+import { readEventHistory } from '../../persistence/event-store/functions/readEventHistory';
 import type {
   ConversationListItem,
   IEventStore,
@@ -295,13 +295,12 @@ describe('Flow edit resend truncate regression', () => {
     replacementContent,
   }) => {
     const eventStore = new UniqueIdEventStore();
-    const historyRepository = new HistoryRepository(eventStore);
     const historyHandler = new HistoryHandlerService(
-      createFlowHistoryAccessPort(historyRepository),
+      createFlowHistoryAccessPort(eventStore),
     );
     const persistenceCoordinator = new EventPersistenceCoordinator({
-      persistencePort: createConversationPersistencePort(historyRepository),
-      conversationAdmission: createDirectFlowConversationAdmissionPort(historyRepository),
+      persistencePort: createConversationPersistencePort(eventStore),
+      conversationAdmission: createDirectFlowConversationAdmissionPort(eventStore),
     });
     const unusedAgentRunner = {
       run(): never {
@@ -329,7 +328,7 @@ describe('Flow edit resend truncate regression', () => {
       () => {},
     );
 
-    const firstHistory = await historyRepository.readFrom(conversationId, 0);
+    const firstHistory = await readEventHistory(eventStore, conversationId, 0);
     const firstUserInputs = firstHistory.events.filter(
       (event): event is Extract<RuntimeEvent, { type: 'user_input' }> => event.type === 'user_input',
     );
@@ -354,7 +353,7 @@ describe('Flow edit resend truncate regression', () => {
       stepCount: 0,
     });
 
-    const history = await historyRepository.readFrom(conversationId, 0);
+    const history = await readEventHistory(eventStore, conversationId, 0);
     const userInputs = history.events.filter(
       (event): event is Extract<RuntimeEvent, { type: 'user_input' }> => event.type === 'user_input',
     );
@@ -379,13 +378,12 @@ describe('Flow edit resend truncate regression', () => {
         '原始内容',
         { attachments: [attachment], timestamp: 1000 },
       ));
-      const historyRepository = new HistoryRepository(eventStore);
       const historyHandler = new HistoryHandlerService(
-        createFlowHistoryAccessPort(historyRepository),
+        createFlowHistoryAccessPort(eventStore),
       );
       const persistenceCoordinator = new EventPersistenceCoordinator({
-        persistencePort: createConversationPersistencePort(historyRepository),
-        conversationAdmission: createDirectFlowConversationAdmissionPort(historyRepository),
+        persistencePort: createConversationPersistencePort(eventStore),
+        conversationAdmission: createDirectFlowConversationAdmissionPort(eventStore),
       });
       const unusedAgentRunner = {
         run(): never {
@@ -412,7 +410,7 @@ describe('Flow edit resend truncate regression', () => {
         () => {},
       );
 
-      const history = await historyRepository.readFrom(conversationId);
+      const history = await readEventHistory(eventStore, conversationId);
       const restored = history.events.find(event => event.id === messageId);
       expect(restored?.type === 'user_input' ? restored.attachments : undefined)
         .toEqual([attachment]);

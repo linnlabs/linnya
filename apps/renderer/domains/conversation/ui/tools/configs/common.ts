@@ -68,15 +68,6 @@ const AskQuestionsCard = defineAsyncComponent(
   () => import('../questionnaire/QuestionnaireCard.vue')
 );
 const NoopToolContent = defineAsyncComponent(() => import('../NoopToolContent.vue'));
-const SharedMemoryDocListCard = defineAsyncComponent(
-  () => import('../sharedmemory/SharedMemoryDocListCard.vue')
-);
-const SharedMemoryDocReadCard = defineAsyncComponent(
-  () => import('../sharedmemory/SharedMemoryDocReadCard.vue')
-);
-const SharedMemoryDocWriteCard = defineAsyncComponent(
-  () => import('../sharedmemory/SharedMemoryDocWriteCard.vue')
-);
 const TaskStateCard = defineAsyncComponent(() => import('../taskstate/TaskStateCard.vue'));
 const AgentTodoCard = defineAsyncComponent(() => import('../todo/AgentTodoCard.vue'));
 const ToolOutputReadCard = defineAsyncComponent(
@@ -281,9 +272,11 @@ export const commonToolConfigs: Record<string, ToolUiConfig> = {
 
   // ---------------------------------------------------------------------------
   // SharedMemory（历史 / Deep Research 内部产物回放）
+  // 三个工具都只渲染标题行（hideContent）：历史卡片正文从不挂载，因此复用空正文占位，
+  // presentation 仍由 projector 提供标题与紧凑步骤。
   // ---------------------------------------------------------------------------
   'sharedmemory_list': {
-    component: SharedMemoryDocListCard,
+    component: NoopToolContent,
     activity: 'search',
     icon: BulletListIcon,
     presentation: projectSharedMemoryListPresentation,
@@ -291,7 +284,7 @@ export const commonToolConfigs: Record<string, ToolUiConfig> = {
     layout: { fullWidth: true, hideContent: true },
   },
   'sharedmemory_read': {
-    component: SharedMemoryDocReadCard,
+    component: NoopToolContent,
     activity: 'read',
     icon: ReadIcon,
     presentation: projectConversationArtifactReadPresentation,
@@ -299,7 +292,7 @@ export const commonToolConfigs: Record<string, ToolUiConfig> = {
     layout: { fullWidth: true, hideContent: true },
   },
   'sharedmemory_write': {
-    component: SharedMemoryDocWriteCard,
+    component: NoopToolContent,
     activity: 'edit',
     icon: EditIcon,
     presentation: projectSharedMemoryWritePresentation,

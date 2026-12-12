@@ -51,6 +51,7 @@ import type {
   WindowCloseRequestId,
   WindowCloseRequestMessage,
 } from '../shared/app-lifecycle/definitions/windowCloseProtocol';
+import type { MainWindowThemePreference } from '../shared/app-lifecycle/definitions/mainWindowPresentation';
 
 interface SystemOperationFailureFields {
   error?: string;
@@ -102,6 +103,7 @@ declare global {
 
     electronAPI: {
       developmentRecording?: import('../shared/development-recording/definitions/recordingControl').DevelopmentRecordingControl;
+      perfObservabilityEnabled?: true;
       'document-references:deletion-preview': (request: {
         nodeIds: readonly string[];
       }) => Promise<unknown>;
@@ -214,6 +216,8 @@ declare global {
       windowAction: (action: 'minimize' | 'maximize' | 'close') => void;
       onWindowMaximizedState: (callback: (isMaximized: boolean) => void) => () => void;
       onWindowFocusState: (callback: (focused: boolean) => void) => () => void;
+      syncWindowThemePreference: (preference: MainWindowThemePreference) => void;
+      markWindowFirstPaintReady: () => void;
       onWindowCloseRequest: (callback: (request: WindowCloseRequestMessage) => void) => () => void;
       markWindowCloseRendererReady: () => void;
       completeWindowClosePreparation: (

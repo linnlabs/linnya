@@ -1,8 +1,7 @@
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { getWebFailureKind } from '../../../src/tools/web/shared/webFailure';
-import { DuckDuckGoProvider } from '../../../src/tools/web/websearch/providers/duckDuckGo';
-import { ParallelFreeProvider } from '../../../src/tools/web/websearch/providers/parallelFree';
+import { createWebSearchProviderFromConfig } from '../../../src/tools/web/websearch/providers/factory';
 import type { WebSearchProvider, WebSearchResult } from '../../../src/tools/web/websearch/providers/types';
 import { WEB_RELIABILITY_CASES } from './cases';
 import {
@@ -45,7 +44,7 @@ function parseOptions(args: string[]): RunnerOptions {
 }
 
 function createProvider(id: FreeSearchProviderId): WebSearchProvider {
-  return id === 'parallel_free' ? new ParallelFreeProvider() : new DuckDuckGoProvider();
+  return createWebSearchProviderFromConfig({ serviceId: id, baseUrl: '' });
 }
 
 function evaluateResults(results: WebSearchResult[]): Pick<FreeSearchAttempt,

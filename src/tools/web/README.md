@@ -195,14 +195,7 @@ src/tools/web/websearch/
 │   └── normalizeUrl.ts
 └── providers/
     ├── types.ts
-    ├── factory.ts
-    ├── baiduQianfan.ts
-    ├── serper.ts
-    ├── parallelFree.ts
-    ├── duckDuckGo.ts
-    ├── searxng.ts
-    ├── jina.ts
-    └── tavily.ts
+    └── factory.ts
 
 src/tools/web/webread/
 ├── index.ts
@@ -235,8 +228,6 @@ src/tools/web/webread/
 └── providers/
     ├── types.ts
     ├── factory.ts
-    ├── metaso.ts
-    ├── jina.ts
     ├── localHttp.ts
     └── localRender.ts
 
@@ -284,6 +275,10 @@ src/infra/adapters/image-search/
 ```
 
 ### 4.2 搜索服务目录与凭据边界
+
+搜索和托管阅读各自的 `providers/factory.ts` 按服务 ID 选择唯一适配器，集中声明请求条件、结果映射和展示身份。上游协议解析仍归 infra，带网页策略的本地 HTTP 和浏览器渲染保留独立实现。
+
+`src/infra/adapters/web-config/` 复用配置存储流程。搜索与阅读仍有独立的 namespace、校验和槽位更新规则。每次保存轮到执行时才读当前值，避免连续切换覆盖上一条已保存的凭据。旧偏好文件仅按各自的版本读取非敏感字段。
 
 搜索引擎不是模型 Provider。服务地址、环境变量名和展示身份由
 `websearch/definitions/webSearchService.ts` 统一拥有；用户选择与 BYOK 凭据由
@@ -342,8 +337,6 @@ src/tools/web/webread/
 ├── providers/
 │   ├── types.ts
 │   ├── factory.ts
-│   ├── metaso.ts
-│   ├── jina.ts
 │   ├── localHttp.ts
 │   └── localRender.ts
 └── ports/
@@ -402,7 +395,7 @@ Reader 服务地址与环境变量名由 Web Read 自己的静态服务定义拥
 实现参考：
 
 - tool：`src/tools/web/webread/WebReadTool.ts`
-- provider：`src/tools/web/webread/providers/metaso.ts`
+- provider：`src/tools/web/webread/providers/factory.ts`
 - infra adapter：`src/infra/adapters/web-read/metasoReaderAdapter.ts`
 
 ### 5.4 返回结构（要点）

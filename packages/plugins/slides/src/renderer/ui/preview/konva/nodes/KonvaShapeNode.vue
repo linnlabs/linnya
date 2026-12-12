@@ -18,7 +18,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, type Component } from 'vue';
+import { VEllipse, VGroup, VLine, VPath, VRect } from '../konvaComponents';
 import type { ShapeRenderNode, TextRenderNode } from '../../../../types/render';
 import KonvaTextNode from './KonvaTextNode.vue';
 import {
@@ -39,11 +40,11 @@ const groupConfig = computed(() => buildShapeGroupConfig(props.node));
 const backdropConfig = computed(() => props.node.backdrop ? buildShapeBackdropConfig(props.node) : undefined);
 const instruction = computed(() => buildShapeRenderInstruction(props.node));
 
-const PRIMITIVE_TO_VUE_COMPONENT: Record<KonvaShapePrimitive, string> = {
-  rect: 'v-rect',
-  ellipse: 'v-ellipse',
-  line: 'v-line',
-  path: 'v-path',
+const PRIMITIVE_TO_VUE_COMPONENT: Record<KonvaShapePrimitive, Component> = {
+  rect: VRect,
+  ellipse: VEllipse,
+  line: VLine,
+  path: VPath,
 };
 
 const primitiveComponent = computed(() => PRIMITIVE_TO_VUE_COMPONENT[instruction.value.primitive]);

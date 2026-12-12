@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { PluginStoreMessageKey } from './pluginStoreMessages';
 
 export const PLUGIN_STORE_MESSAGE_FALLBACKS = {
   'pluginStore.title': '插件',
@@ -181,7 +180,9 @@ export const PLUGIN_STORE_MESSAGE_FALLBACKS = {
   'pluginStore.data.failure.interrupted': '手动停止或意外退出',
   'pluginStore.data.failure.diskFull': '磁盘空间不足',
   'pluginStore.data.failure.unknown': '清理过程中发生意外错误',
-} as const satisfies Readonly<Record<PluginStoreMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type PluginStoreMessageKey = keyof typeof PLUGIN_STORE_MESSAGE_FALLBACKS;
 
 export const PLUGIN_STORE_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'plugin-store',

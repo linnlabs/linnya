@@ -1,5 +1,5 @@
 <template>
-  <component :is="props.embedded ? 'v-group' : 'v-layer'"
+  <component :is="props.embedded ? VGroup : VLayer"
     :__use-strict-mode="true"
     :config="layerConfig"
   >
@@ -25,6 +25,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { VGroup, VImage, VLayer, VRect } from '../konvaComponents';
 import type { SlideBackgroundModel } from '../../../../types/render';
 import type { LoadedRenderImage } from '../../../../features/renderImageResources';
 import {

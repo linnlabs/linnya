@@ -33,7 +33,7 @@ it('磁盘插件使用同一 Vue 的作用域释放、只读状态与已注册�
     const vue = require(workerData.vuePath);
     const now = vue.readonly(vue.ref(0));
     globalThis.__LINNYA_RENDERER_PLUGIN_HOST_MODULES__ = { vue, modules: { '@app/localization': { useHistoryTime: () => ({ now }) } } };
-    const plugin = 'export { useHistoryTime } from '+JSON.stringify(workerData.localizationUrl)+'; import { effectScope, readonly, ref, watch, resolveDirective } from '+JSON.stringify(workerData.shimUrl)+'; export { effectScope, readonly, ref, watch, resolveDirective };';
+    const plugin = 'export { useHistoryTime } from '+JSON.stringify(workerData.localizationUrl)+'; import { effectScope, onUpdated, readonly, ref, watch, resolveDirective } from '+JSON.stringify(workerData.shimUrl)+'; export { effectScope, onUpdated, readonly, ref, watch, resolveDirective };';
     (async () => {
       const api = await import('data:text/javascript;base64,'+Buffer.from(plugin).toString('base64'));
       const state = api.ref(0);

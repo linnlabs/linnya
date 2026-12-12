@@ -8,11 +8,12 @@ import {
   WEB_READ_SERVICE_DEFINITIONS,
   type WebReadServiceRequest,
 } from '../definitions/webReadService';
-import { JinaReaderProvider } from './jina';
+import { jinaReaderFetch, type JinaReaderEngine, type JinaReaderResult } from '../../../../infra/adapters/web-read/jinaReaderAdapter';
+import { metasoReaderFetch, type MetasoReaderResult } from '../../../../infra/adapters/web-read/metasoReaderAdapter';
+import { createWebReadResult } from '../functions/createWebReadResult';
 import { LocalHttpProvider } from './localHttp';
 import { LocalRenderProvider } from './localRender';
-import { MetasoReaderProvider } from './metaso';
-import type { WebReadProvider } from './types';
+import type { WebReadParams, WebReadProvider } from './types';
 
 const logger = new Logger('WebReadProviderFactory');
 
@@ -82,16 +83,62 @@ export function createWebReadProvider(
   return createWebReadProviderFromConfig(selectedConfig);
 }
 
+function managedReader(
+  name: string,
+  fetch: (params: WebReadParams) => Promise<MetasoReaderResult | JinaReaderResult>,
+): WebReadProvider {
+  return {
+    name,
+    async read(params) {
+      const result = await fetch(params);
+      return createWebReadResult({
+        url: params.url,
+        status: 200,
+        contentType: 'text/markdown',
+        title: result.title,
+        content: result.content,
+        contentFormat: 'markdown',
+        extractor: name,
+        renderMode: 'managed',
+        provider: name,
+        maxChars: params.maxChars,
+        rawLength: result.charCount,
+        latencyMs: result.tookMs,
+        // 只有 Jina 返回最终地址和计费信息；零 token 与未报告不同。
+        ...('url' in result ? {
+          finalUrl: result.url,
+          publishedAt: result.publishedAt,
+          tokenCount: result.tokenCount,
+          ...(result.tokenCount !== undefined
+            ? { estimatedCost: result.tokenCount * 0.05 / 1_000_000 }
+            : {}),
+        } : {}),
+      });
+    },
+  };
+}
+
+export function createJinaReaderProvider(
+  { baseUrl: apiBase, apiKey }: WebReadServiceRequest,
+  engine: JinaReaderEngine = 'direct',
+): WebReadProvider {
+  if (!apiKey) throw new Error('Jina Reader API Key 未配置。');
+  return managedReader(`jina_reader_${engine}`, ({ url, signal }) =>
+    jinaReaderFetch({ apiBase, apiKey, request: { url, engine }, signal }));
+}
+
+const readers: Record<WebReadCredentialReaderId, (config: WebReadServiceRequest) => WebReadProvider> = {
+  jina_reader: createJinaReaderProvider,
+  metaso_reader({ baseUrl: apiBase, apiKey }) {
+    if (!apiKey) throw new Error('秘塔 Reader API Key 未配置。');
+    return managedReader('metaso_reader', ({ url, signal }) =>
+      metasoReaderFetch({ apiBase, apiKey, request: { url }, signal }));
+  },
+};
+
 export function createWebReadProviderFromConfig(config: WebReadServiceRequest): WebReadProvider {
-  switch (config.serviceId) {
-    case 'metaso_reader':
-      return new MetasoReaderProvider(config);
-    case 'jina_reader':
-      return new JinaReaderProvider(config);
-    default:
-      throw new WebReadConfigurationError(
-        'invalid_config',
-        `不支持的 Web Read serviceId: "${config.serviceId}"。`,
-      );
+  if (!Object.prototype.hasOwnProperty.call(readers, config.serviceId)) {
+    throw new WebReadConfigurationError('invalid_config', `不支持的 Web Read serviceId: "${config.serviceId}"。`);
   }
+  return readers[config.serviceId](config);
 }

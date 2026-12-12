@@ -260,6 +260,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 
 - 优先只动画 `opacity` 与 `transform`；需要动画高度时使用 grid `0fr → 1fr` 等不触发逐帧布局的方式。
 - `transition` 只列出状态变化时真正改变的属性，不写 `transition: all`：`all` 会让布局、字号和主题切换时的颜色一起被动画，切换主题时界面会出现不同步的渐变。
+- 非合成器动效棘轮（`MOTION-02-non-compositor-motion`，由 `pnpm run guard:renderer-style-scale` 强制只减不增）：禁止新增触发布局重排的 `transition`（`width`/`height`/`top`/`left`/`margin`/`padding`/`flex`/`gap`/`font-size`/`line-height`/`border-width` 等）与 `backdrop-filter` 过渡；禁止声明布局属性或模糊半径的 `will-change`（仅允许短时过渡类按需使用 `transform`/`opacity`）；循环（`infinite`）`@keyframes` 必须走合成器属性（`transform`/`opacity`），禁止驱动 `background-position`、`box-shadow`、`offset-distance`、`backdrop-filter` 或布局属性。存量项登记在 `.baseline/renderer-style-scale.txt` 中逐步清零，不得扩张。
 - 动效必须可以被打断：快速重复触发时从当前状态继续，而不是跳回起点。
 - 延迟不是时长：防抖延迟（引用标记悬停的 60ms）、跑马灯的起始延迟、入场动画里文字比遮罩晚出现的错峰延迟、两道循环光束的相位差不套时长 token，在声明后写 `/* scale-exempt: 原因 */`；与淡出同步的 `visibility` 延迟则写成同一个 `--duration-*`，保证两者一起被“减少动态效果”归零。
 - 循环动画（`infinite`：旋转、脉冲、微光、跑马灯）的周期由动画本身决定，不套时长刻度，也不要求使用 `--ease-*`。
@@ -500,7 +501,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 | `COLOR-02-raw-color-literal` | 十六进制、`rgb()` / `rgba()`、`hsl()` 等色彩字面量（含自定义属性定义）；纯黑、纯白及其透明度的遮罩与投影、`url(#id)` 不计。内容色板与 token owner 文件在扫描外，外观设置的主题预览插画 `theme-preview.css` 是唯一按文件列出的例外 |
 | `MOTION-01-transition-all` | `transition` / `transition-property` 中的 `all` |
 
-**有意的例外。** 开发期诊断与试验页面（`LlmRequestDebugPanel`、虚拟列表试验页、`debug.css`）不扫描。其它不在刻度上的有意取值，在声明后写 `/* scale-exempt: 原因 */`，该声明不计数；目前用于图标字形的 `font-size`（取色样本、空态图标、关闭 ×）、根字号，以及防抖、错峰、起始与相位延迟。原因必须写明白，评审时按原因判断是否成立，不要用它压计数。
+**有意的例外。** 开发期诊断与试验页面（虚拟列表试验页、`debug.css`）不扫描。其它不在刻度上的有意取值，在声明后写 `/* scale-exempt: 原因 */`，该声明不计数；目前用于图标字形的 `font-size`（取色样本、空态图标、关闭 ×）、根字号，以及防抖、错峰、起始与相位延迟。原因必须写明白，评审时按原因判断是否成立，不要用它压计数。
 
 每个文件每条规则的数量记录在 `.baseline/renderer-style-scale.txt`，只允许减少：新增写死值会让 `pnpm run lint:style` 失败；减少后运行 `pnpm run guard:renderer-style-scale:update` 收紧基线。自定义属性的定义不在统计范围内，局部变量如果表达刻度值，应从 token 派生。
 

@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { ConversationMessageKey } from './conversationMessages';
 
 export const CONVERSATION_MESSAGE_FALLBACKS = {
   'conversation.clientNotice.operation.send': '发送消息失败',
@@ -831,7 +830,9 @@ export const CONVERSATION_MESSAGE_FALLBACKS = {
   'conversation.startupSubtitle.goodStory': '好的故事，需要一个好的开始。',
   'conversation.startupSubtitle.thinkingRoots': '让思考生根发芽。',
   'conversation.startupSubtitle.thinkingBranches': '让思考枝繁叶茂。',
-} as const satisfies Readonly<Record<ConversationMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type ConversationMessageKey = keyof typeof CONVERSATION_MESSAGE_FALLBACKS;
 
 export const CONVERSATION_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'conversation',
@@ -1728,6 +1729,6 @@ export const CONVERSATION_MESSAGE_CATALOG: MessageCatalogContribution = {
       'conversation.startupSubtitle.goodStory': 'A good story needs a good beginning.',
       'conversation.startupSubtitle.thinkingRoots': 'Let your thinking take root.',
       'conversation.startupSubtitle.thinkingBranches': 'Let your thinking branch out.',
-    },
+    } satisfies Partial<Record<ConversationMessageKey, string>>,
   },
 };

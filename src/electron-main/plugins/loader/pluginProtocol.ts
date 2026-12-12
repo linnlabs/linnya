@@ -36,6 +36,7 @@ const vueHostExportNames = [
   'useId',
   'defineComponent',
   'onMounted',
+  'onUpdated',
   'onActivated',
   'onDeactivated',
   'KeepAlive',
@@ -178,6 +179,13 @@ const rendererHostShims = new Map<string, string>([
   ['/plugin-renderer/pageContextProvider.js', buildNamedHostShim('@plugin/renderer/pageContextProvider', [
     'registerRendererPageContextProvider',
     'unregisterRendererPageContextProvider',
+  ])],
+  ['/plugin-renderer/perfObservability.js', buildNamedHostShim('@plugin/renderer/perfObservability', [
+    'isRendererPerfObservabilityEnabled',
+    'recordPluginPerfSample',
+    'markPluginPerf',
+    'measurePluginPerf',
+    'startPluginPerfSpan',
   ])],
   ['/plugin-renderer/toolRefreshPort.js', buildNamedHostShim('@plugin/renderer/toolRefreshPort', [
     'registerRendererToolRefreshHandler',

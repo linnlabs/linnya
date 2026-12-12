@@ -4,6 +4,7 @@ import type {
 } from '@plugin/renderer/pluginContribution';
 import { defineAsyncComponent, type Component } from 'vue';
 import { onBrowserIdle } from '@linnya/renderer-ui';
+import { startPluginPerfSpan } from '@plugin/renderer/perfObservability';
 import {
   SLIDES_ACTIVE_DOCUMENT_TYPE,
   SLIDES_DOCUMENT_TYPE,
@@ -43,6 +44,7 @@ import elementPropertyStylesheet from './features/elementProperties/ui/ElementPr
 import imageEditingStylesheet from './features/imageEditing/ui/ImageEditingControls.css?url';
 import manualResizeStylesheet from './features/manualEditing/ui/ManualResizeHandles.css?url';
 import inlineTextEditorStylesheet from './features/textEditing/ui/InlineTextEditor.css?url';
+import { SLIDES_PERF_BUDGETS } from './observability/slidesPerfBudgets';
 
 export { presentationToolConfigs } from './tool-cards/presentation';
 export {
@@ -70,21 +72,34 @@ const SlidesPage = defineAsyncComponent(async () => {
 });
 
 async function prepareSlidesSurface(signal: AbortSignal): Promise<void> {
-  const page = await loadSlidesPageModule();
-  if (signal.aborted || !needsStagePreparation) return;
-  // 模块下载和求值结束时可能已经开始处理新输入，等新的空闲时机再触发原生绘图初始化。
-  await new Promise<void>(resolve => {
-    const cancelIdle = onBrowserIdle(finish);
-    function finish() {
-      cancelIdle();
-      signal.removeEventListener('abort', finish);
-      resolve();
+  const span = startPluginPerfSpan(SLIDES_PLUGIN_ID, 'prepare-surface');
+  try {
+    const page = await loadSlidesPageModule();
+    if (signal.aborted || !needsStagePreparation) {
+      span.cancel();
+      return;
     }
-    signal.addEventListener('abort', finish, { once: true });
-  });
-  if (signal.aborted || !needsStagePreparation) return;
-  page.prepareSlideStage();
-  needsStagePreparation = false;
+    // 模块下载和求值结束时可能已经开始处理新输入，等新的空闲时机再触发原生绘图初始化。
+    await new Promise<void>(resolve => {
+      const cancelIdle = onBrowserIdle(finish);
+      function finish() {
+        cancelIdle();
+        signal.removeEventListener('abort', finish);
+        resolve();
+      }
+      signal.addEventListener('abort', finish, { once: true });
+    });
+    if (signal.aborted || !needsStagePreparation) {
+      span.cancel();
+      return;
+    }
+    page.prepareSlideStage();
+    needsStagePreparation = false;
+    span.end({ status: 'completed' });
+  } catch (error) {
+    span.cancel();
+    throw error;
+  }
 }
 
 const slidesStylesheets = [
@@ -117,6 +132,7 @@ const slidesStylesheets = [
 
 export const slidesRendererPlugin: RendererPluginContribution = {
   meta: SLIDES_PLUGIN_META,
+  performanceBudgets: SLIDES_PERF_BUDGETS,
   stylesheets: slidesStylesheets,
   activate: registerSlidesRendererPorts,
   deactivate: unregisterSlidesRendererPorts,
