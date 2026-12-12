@@ -4,13 +4,11 @@ import { isOllamaModelFetchError } from '@shared/services/aiService/ollamaModelF
 import { OllamaModelDiscoveryError } from '../definitions/ollamaModelDiscoveryError';
 import type { OllamaModelDiscoveryPort } from '../definitions/ollamaModelRegistrationGateway';
 
-const listOllamaModels: (serviceUrl: string) => Promise<string[]> = fetchOllamaModels;
-
 export function createOllamaModelDiscoveryPort(): OllamaModelDiscoveryPort {
   return {
-    async listModels(serviceUrl): Promise<readonly string[]> {
+    async listModels(serviceUrl, signal): Promise<readonly string[]> {
       try {
-        return await listOllamaModels(serviceUrl);
+        return await fetchOllamaModels(serviceUrl, signal);
       } catch (error) {
         if (!isOllamaModelFetchError(error)) throw error;
         throw new OllamaModelDiscoveryError({

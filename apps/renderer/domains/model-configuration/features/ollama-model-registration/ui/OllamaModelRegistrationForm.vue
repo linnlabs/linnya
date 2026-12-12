@@ -96,7 +96,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import type { CustomSelectOption } from '@linnya/renderer-ui';
 import { RefreshIcon } from '@linnya/renderer-ui/icons';
 import { BaseButton, CustomSelect, IconButton, useTimer } from '@linnya/renderer-ui';
@@ -107,16 +107,14 @@ import type {
   OllamaRegistrationFormStatus,
 } from '../definitions/ollamaModelRegistrationForm';
 import type { OllamaModelRegistrationIssue } from '../definitions/ollamaModelRegistrationResult';
-import { resolveOllamaModelDiscoveryErrorPresentation } from '../functions/ollamaModelDiscoveryErrorPresentation';
 import { OllamaModelRegistrationError } from '../definitions/ollamaModelRegistrationGateway';
-import { createOllamaModelDiscoveryPort } from '../infrastructure/ollamaModelDiscoveryPort';
 import { registerOllamaModel } from '../orchestration/registerOllamaModel';
+import { useOllamaModelDiscovery } from '../orchestration/useOllamaModelDiscovery';
 
 const props = defineProps<{
   readonly providerConnectionDefinitionId: string;
   readonly refreshModelCatalog: () => Promise<void>;
 }>();
-const discoveryPort = createOllamaModelDiscoveryPort();
 const { settingsMessage } = useSettingsLocalization();
 const status = reactive<OllamaRegistrationFormStatus>({
   isSubmitting: false,
@@ -124,11 +122,8 @@ const status = reactive<OllamaRegistrationFormStatus>({
   error: null,
 });
 const form = ref<OllamaModelRegistrationFormValues>(createInitialForm());
-const availableModels = ref<string[]>([]);
-const modelsLoading = ref(false);
-const refreshError = ref<string | null>(null);
-const previousUrl = ref('');
-const refreshTimer = useTimer();
+const { availableModels, modelsLoading, refreshError, refreshModels, handleUrlBlur } =
+  useOllamaModelDiscovery(form, settingsMessage);
 const successTimer = useTimer();
 
 const submitText = computed(() => {
@@ -204,37 +199,6 @@ async function submit(): Promise<void> {
   }
 }
 
-async function refreshModels(): Promise<void> {
-  if (!form.value.serviceUrl) {
-    refreshError.value = settingsMessage('settings.addModel.ollama.urlRequired');
-    availableModels.value = [];
-    return;
-  }
-  modelsLoading.value = true;
-  refreshError.value = null;
-  availableModels.value = [];
-  form.value.endpointModelId = '';
-  try {
-    const models = await discoveryPort.listModels(form.value.serviceUrl);
-    availableModels.value = [...models];
-    if (models.length === 0) {
-      refreshError.value = settingsMessage('settings.addModel.ollama.noModels');
-    }
-    previousUrl.value = form.value.serviceUrl;
-  } catch (error: unknown) {
-    refreshError.value = resolveOllamaModelDiscoveryErrorPresentation(error, settingsMessage);
-  } finally {
-    modelsLoading.value = false;
-  }
-}
-
-function handleUrlBlur(): void {
-  if (form.value.serviceUrl === previousUrl.value) return;
-  refreshTimer.start(() => {
-    void refreshModels();
-  }, 500);
-}
-
 watch(
   () => form.value.endpointModelId,
   endpointModelId => {
@@ -243,9 +207,4 @@ watch(
     }
   }
 );
-
-onMounted(() => {
-  previousUrl.value = form.value.serviceUrl;
-  void refreshModels();
-});
 </script>
