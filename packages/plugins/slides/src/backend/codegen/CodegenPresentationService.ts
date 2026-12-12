@@ -383,23 +383,24 @@ export class CodegenPresentationService {
       const savedDraft = readSavedDraftFailure(error, presentationId, this.deps.draftRepo);
       if (!savedDraft) throw error;
 
+      const savedSource = savedDraft.draft.deckSource;
       this.readStateRegistry.invalidateAllForDeck(presentationId);
       this.recordFullRead(
         ctx.conversationId,
         presentationId,
         draftSourceKey(savedDraft.draft),
-        source
+        savedSource
       );
       return {
         type: 'update',
-        changed: true,
+        changed: savedSource !== current.source,
         buildStatus: 'draft',
         presentationId,
         title: current.document.title,
         versionId: current.document.currentRevisionId,
         versionNumber: current.document.currentRevision,
-        source,
-        structuredPatch: buildStructuredPatch(current.source, source),
+        source: savedSource,
+        structuredPatch: buildStructuredPatch(current.source, savedSource),
         originalSource: current.source,
         slideCount: current.document.slideCount,
         parseWarnings: [],

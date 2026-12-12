@@ -168,6 +168,18 @@ describe('createPresentationDocumentTypeBackendHook.createDocument', () => {
 });
 
 describe('createPresentationDocumentTypeBackendHook.writeDocument', () => {
+  it('相同草稿重试仍失败时说明不能预览，不能把成功版本当作当前正文', () => {
+    const hook = createPresentationDocumentTypeBackendHook(makeRuntime);
+    const observation = hook.formatWriteObservation?.({
+      path: '/broken.slides',
+      inode: 'slides-1',
+      operation: 'write',
+      result: { changed: false, toolResultData: { buildStatus: 'draft', versionId: 'v1' } },
+    });
+    expect(observation).toContain('源码无变化');
+    expect(observation).toContain('不可预览');
+  });
+
   it('writes source without using readSource as an authorization step', async () => {
     const runtime = makeRuntime();
     const hook = createPresentationDocumentTypeBackendHook(() => runtime);

@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import JSZip from 'jszip';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readPersistedWorkspaceVfsNode } from 'src/features/workspace/vfs';
 import { unpackViewBlock } from '../../renderer/features/documentRuntime/functions/unpackViewBlock';
 import { createPptCoordinator, type PptCoordinator } from '@plugin/slides/backend-coordinator';
 import type {
@@ -273,6 +274,61 @@ describe('createPptCoordinator — image source resolver integration', () => {
     expect(restored).toMatchObject({ order: 3, restoredFrom: { versionId: first.versionId } });
     await service.write({ presentation_id, source: source.replace('\n', '\r\n') }, context);
     expect(history.list(presentation_id)[0]).toEqual(restored);
+  });
+
+  it('已有稿件按实际正文修改时间同步草稿、节点与快照，重试相同源码不推进时间', async () => {
+    db.prepare('INSERT INTO projects(id,name,created_at,updated_at) VALUES (?,?,?,?)').run('p', 'Draft', 1, 1);
+    coordinator = createPptCoordinator(db, { buildExecution: createInProcessPresentationBuildExecution() });
+    const service = coordinator.getCodegenPresentationService();
+    const context = { projectId: 'p', conversationId: 'writer' };
+    const source = 'const slide = createSlide();\ncompose({ title: "First", slides: [slide] });';
+    const first = await service.write({ source }, context);
+    const presentation_id = first.presentationId;
+    const broken = 'interface Broken { x: number; }\n' + source;
+    const fixed = source.replace('First', 'Fixed');
+    const clock = vi.spyOn(Date, 'now');
+    const write = (text: string, time: number) => {
+      clock.mockReturnValue(time);
+      return service.write({ presentation_id, source: text }, context);
+    };
+    function expectProjection(text: string, updatedAt: number) {
+      expect(readPersistedWorkspaceVfsNode(db, presentation_id)?.updated_at).toBe(updatedAt);
+      expect(db.prepare('SELECT text, updated_at FROM workspace_node_text_snapshots WHERE node_id = ?')
+        .get(presentation_id)).toEqual({ text, updated_at: updatedAt });
+    }
+
+    try {
+      const start = Date.now();
+      const failed = await write(broken, start + 1000);
+      expect(failed).toMatchObject({
+        changed: true, buildStatus: 'draft', versionId: first.versionId,
+        draftStatus: { updatedAt: start + 1000 }, buildFailure: { draftSaved: true },
+      });
+      expectProjection(broken, start + 1000);
+
+      const retried = await write(broken.replaceAll('\n', '\r\n'), start + 2000);
+      expect(retried).toMatchObject({
+        changed: false, buildStatus: 'draft', versionId: first.versionId, structuredPatch: [],
+        draftStatus: { updatedAt: start + 1000 }, buildFailure: { code: 'slides.codegen.typecheck' },
+      });
+      expectProjection(broken, start + 1000);
+
+      const revised = broken.replace('Broken', 'StillBroken');
+      expect(await write(revised, start + 3000)).toMatchObject({
+        changed: true, buildStatus: 'draft', versionId: first.versionId, draftStatus: { updatedAt: start + 3000 },
+      });
+      expectProjection(revised, start + 3000);
+
+      const saved = await write(fixed, start + 4000);
+      expect(saved).toMatchObject({ changed: true, buildStatus: 'ready', versionNumber: 2 });
+      expectProjection(fixed, start + 4000);
+      expect(await write(fixed, start + 5000)).toMatchObject({
+        changed: false, buildStatus: 'ready', versionId: saved.versionId,
+      });
+      expectProjection(fixed, start + 4000);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('历史重放使用当时注入的主题，而不是该次输出或当前主题', async () => {
