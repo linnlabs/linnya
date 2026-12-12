@@ -56,11 +56,46 @@ export async function exerciseSettingsCoverage(run, check) {
     await ready(model);
     const chatId = await run.evaluate(`[...document.querySelectorAll(${JSON.stringify(model)})]
       .find(row => row.querySelector('.settings-list-row-title')?.textContent.trim() === 'probe-l0-model')?.dataset.modelId`);
-    await click('打开回环模型详情', css(`[data-model-id=${JSON.stringify(chatId)}] .settings-list-row-main`));
+    const row = `[data-model-id=${JSON.stringify(chatId)}]`;
+    const openDetails = () => click('打开回环模型详情', css(`${row} .settings-list-row-main`));
+    await openDetails();
     await ready('.model-details-footer');
+    // 先取消名称与限额的草稿，后续辅助模型仍须使用原来的合成名称。
+    for (const [label, selector, text] of [
+      ['演练显示名称', '.model-details-content input[placeholder="请输入自定义名称（必填）"]', '合成模型草稿'],
+      ['演练模型名称', '.model-details-content input[placeholder="例如：gpt-4o"]', 'probe-model-draft'],
+      ['演练上下文限额', '#model-context-window-tokens', '8192'],
+      ['演练输出限额', '#model-max-output-tokens', '2048'],
+    ]) {
+      await run.reveal(css(selector));
+      await run.fill(label, css(selector), text);
+    }
+    await press('取消模型详情草稿', 'Escape');
+    await openDetails();
     const visionSwitch = css('[role=dialog] label.switch-control:has(input[aria-label="支持视觉识别"])');
+    await run.reveal(visionSwitch);
     await click('给合成模型开启视觉输入能力', visionSwitch);
     await click('保存合成视觉能力', { name: '保存并关闭', role: 'button' });
+    const visibility = css(`${row} label.switch-control`);
+    const isVisible = `document.querySelector(${JSON.stringify(visibility.selector + ' input')})?.checked`;
+    await click('隐藏回环模型', visibility);
+    await run.match(`${isVisible} === false`, '模型选择器隐藏合成模型');
+    await click('恢复回环模型可见性', visibility);
+    await run.match(`${isVisible} === true`, '模型选择器重新显示合成模型');
+  });
+
+  await check('编辑并取消回环供应商草稿', async () => {
+    const dialog = '.provider-connection-edit-content';
+    await click('打开回环供应商编辑', css('.model-visibility-models .model-visibility-provider-edit'));
+    await ready(dialog);
+    await run.fill('演练供应商名称', css(`${dialog} input[placeholder="例如：linnya.com"]`), 'Probe Provider Draft');
+    await click('打开草稿的协议选择器', css(`${dialog} .select-trigger`));
+    await click('将草稿切换到另一种兼容格式', option('openai_responses'));
+    await run.fill('演练回环地址', css(`${dialog} input[placeholder="例如：https://api.openai.com/v1"]`), 'http://127.0.0.1:1/v1');
+    await run.fill('演练供应商密钥', css(`${dialog} input[type="password"]`), 'probe-draft-only');
+    // 地址和密钥只用于触发表单监听。取消避免产品验证提交的连接信息。
+    await click('取消供应商编辑', css('.provider-connection-edit-footer .linnya-ui-button--secondary'));
+    await run.match('document.querySelector(".model-visibility-models h4")?.textContent.trim() === "Probe Local Provider"', '保留回环供应商原名');
   });
 
   await check('选择辅助与图像生成模型', async () => {

@@ -16,7 +16,7 @@ export function entryRestriction(entry, scope) {
     // 本地连接表单一挂载就会读取目录，还可从云端供应商的连接方式单选组进入。
     if (/^Ollama(?:\s+本地|$)/iu.test(name) || menuValue === 'ollama' || context.kind === 'ollama') return 'local-runtime';
     if (menuValue === 'en' || /^English$/u.test(name)) return 'fixed-locale';
-    if (name === '刷新修复') return 'requires-provider-refresh';
+    if (name === '刷新修复' || name === '获取新模型') return 'requires-provider-refresh';
     if (context.registrationRequest || /测试|检测连接|获取可用模型|刷新模型|检查更新|同步模型|验证连接|Test connection/iu.test(name) ||
       /DirectProviderOnboardingForm|DirectProviderCredentialModal|CustomCapabilityModelRegistrationForm/u.test(owners) &&
         entry.role === 'button' && /^(添加|测试|保存|验证|连接|注册)/u.test(name)) return 'external-network';
