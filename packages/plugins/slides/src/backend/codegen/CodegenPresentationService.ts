@@ -351,6 +351,25 @@ export class CodegenPresentationService {
 
     const current = await this.readCurrentSourceForWrite(presentationId);
     this.assertExpectedSourceKey(presentationId, input.expected_source_key, current.sourceKey);
+    // 比较的是实际可编辑源码。失败草稿即使原样重试也需要重新构建，不能冒充成功版本。
+    if (current.sourceOrigin === 'compiled' && normalizeLineEndings(source) === current.source) {
+      this.recordFullRead(ctx.conversationId, presentationId, current.sourceKey, current.source);
+      return {
+        type: 'update',
+        changed: false,
+        buildStatus: 'ready',
+        presentationId,
+        title: current.document.title,
+        versionId: current.document.currentRevisionId,
+        versionNumber: current.document.currentRevision,
+        source: current.source,
+        originalSource: current.source,
+        structuredPatch: [],
+        slideCount: current.document.slideCount,
+        parseWarnings: [],
+        diagnostics: [],
+      };
+    }
     let buildResult: Awaited<ReturnType<typeof this.tryPersistCompiledOrDraft>>;
     try {
       buildResult = await this.tryPersistCompiledOrDraft({
@@ -373,6 +392,7 @@ export class CodegenPresentationService {
       );
       return {
         type: 'update',
+        changed: true,
         buildStatus: 'draft',
         presentationId,
         title: current.document.title,
@@ -397,6 +417,7 @@ export class CodegenPresentationService {
     );
     return {
       type: 'update',
+      changed: true,
       buildStatus: 'ready',
       presentationId,
       title: buildResult.deckSpec.title,

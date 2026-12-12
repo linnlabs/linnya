@@ -827,6 +827,7 @@ export const WorkspaceWriteFileResultSchema = z
         locator: WorkspaceFileLocatorSchema,
         inode: NonEmptyStringSchema,
         operation: z.enum(['create', 'update']),
+        changed: z.boolean().optional(),
         // 历史回执没有此字段；新写入明确列出此次新增的目录身份，已有目录不重复列入。
         created_folders: z
           .array(
@@ -910,6 +911,7 @@ export const WorkspaceEditFileResultSchema = z
         documentId: NonEmptyStringSchema,
         node: WorkspaceFileEntrySchema,
         text_metrics: TextCharacterMetricsSchema.optional(),
+        changed: z.boolean().optional(),
         replaced: PositiveIntegerSchema,
         changes: z
           .array(

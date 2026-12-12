@@ -2,6 +2,7 @@ import { createBackendRendererRequestRegistry } from 'src/app-hosts/linnya/adapt
 import { syncBackendPluginRuntimeEffects } from 'src/app-hosts/linnya/plugin-registry/runtimeEffectRuntime';
 import { transferWorkspaceNode } from 'src/features/workspace/node-transfer/orchestration/transferWorkspaceNode';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { WorkspaceWriteFileResultSchema } from '@app/schemas';
 import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
 
 import { createProjectLifecycle } from 'src/domains/projects';
@@ -28,6 +29,7 @@ beforeEach(() => {
   workspace = new WorkspaceService(database.getDb());
   projectId = createProjectLifecycle(database.getDb()).create({ name: 'Ledger' });
   let version = 0;
+  let lastWrite: string | undefined;
   registerDocumentTypeBackendHook({
     docType: pluginType,
     displayName: 'Ledger fixture',
@@ -36,7 +38,11 @@ beforeEach(() => {
     createDocument: async ({ projectId: target, parentId, name }) => ({
       documentId: workspace.createDocument(target, name, parentId, pluginType),
     }),
-    writeDocument: async () => ({ versionNumber: (version += 1) }),
+    writeDocument: async ({ content }) => {
+      if (content === lastWrite) return { versionNumber: version, changed: false };
+      lastWrite = content;
+      return { versionNumber: (version += 1) };
+    },
   });
 });
 
@@ -74,7 +80,8 @@ describe('文件工具的 Host 粗账', () => {
     const write = new WriteFileTool();
     await write.run({ locator: 'workspace:/notes/plan.md', content: '# Plan\n\nFirst draft.' }, contextFor({ runId: 'run-a', callId: 'c1' }));
     await write.run({ locator: 'workspace:/notes/plan.md', content: '# Plan\n\nSecond draft.' }, contextFor({ runId: 'run-a', callId: 'c2' }));
-    await write.run({ locator: 'workspace:/notes/plan.md', content: '# Plan\n\nSecond draft.' }, contextFor({ runId: 'run-a', callId: 'c3' }));
+    const repeated = await write.run({ locator: 'workspace:/notes/plan.md', content: '# Plan\n\nSecond draft.' }, contextFor({ runId: 'run-a', callId: 'c3' }));
+    expect(WorkspaceWriteFileResultSchema.parse(JSON.parse(repeated)).data.changed).toBe(false);
     expect(rowCount()).toBe(2);
     await new EditFileTool().run(
       { locator: 'workspace:/notes/plan.md', old_string: 'Second draft.', new_string: 'Third draft.' },
@@ -105,6 +112,8 @@ describe('文件工具的 Host 粗账', () => {
     await write.run({ locator: 'workspace:/deck.ledger-fixture', content: 'v1' }, contextFor({ runId: 'run-b', callId: 'p1' }));
     await write.run({ locator: 'workspace:/deck.ledger-fixture', content: 'v2' }, contextFor({ runId: 'run-b', callId: 'p2' }));
 
+    const repeated = await write.run({ locator: 'workspace:/deck.ledger-fixture', content: 'v2' }, contextFor({ runId: 'run-b', callId: 'p3' }));
+    expect(WorkspaceWriteFileResultSchema.parse(JSON.parse(repeated)).data.changed).toBe(false);
     expect(changes('run-b').changes).toEqual([
       expect.objectContaining({ documentType: pluginType, actions: ['create', 'update'], entryCount: 2 }),
     ]);

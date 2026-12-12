@@ -160,6 +160,9 @@ function formatWriteObservation(params: {
   readonly operation: 'write' | 'edit';
 }): string {
   const buildStatus = readString(params.result.toolResultData, 'buildStatus');
+  if (params.result.changed === false) {
+    return `Slides 文件源码无变化，沿用当前版本：${params.path}；version_id: ${readString(params.result.toolResultData, 'versionId')}。`;
+  }
   if (params.operation === 'edit') {
     return buildStatus === 'draft'
       ? `已更新 Slides 文件：${params.path}；源码已保存，但 PPT 编译失败；当前不可预览，请根据下方错误修复源码。`
@@ -257,6 +260,7 @@ export function createPresentationDocumentTypeBackendHook(
         }
       );
       return {
+        changed: result.changed,
         toolResultData: {
           presentationId: result.presentationId,
           versionId: result.versionId,

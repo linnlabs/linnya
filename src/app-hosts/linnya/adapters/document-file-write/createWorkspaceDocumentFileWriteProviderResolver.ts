@@ -98,21 +98,25 @@ function createMarkdownFileWriteProvider(params: {
       params.resultCommit?.prepare();
       const formatResult = (
         write: Awaited<ReturnType<typeof writeMarkdownDocumentFromText>>
-      ): WorkspaceDocumentFileWriteResult => ({
-        textMetrics: write.textMetrics,
-        observation: buildMarkdownFileWriteObservation({
-          operation: request.operation,
-          path: request.identity.path,
-          replacedCount: request.replacedCount,
-          editedCount: write.edits.length,
-          pendingCount: write.pendingCount,
-          citationSourceCount: write.citationSourceCount,
-          cancelledCount: write.cancelledCount,
-          createdAnnotationCount: write.createdAnnotationIds.length,
-          updatedAnnotationCount: write.updatedAnnotationIds.length,
-          deletedAnnotationCount: write.deletedAnnotationIds.length,
-        }),
-      });
+      ) => {
+        const changed = hasMarkdownWriteChanges(write);
+        return {
+          changed,
+          textMetrics: write.textMetrics,
+          observation: buildMarkdownFileWriteObservation({
+            operation: request.operation,
+            path: request.identity.path,
+            replacedCount: request.replacedCount,
+            changed,
+            pendingCount: write.pendingCount,
+            citationSourceCount: write.citationSourceCount,
+            cancelledCount: write.cancelledCount,
+            createdAnnotationCount: write.createdAnnotationIds.length,
+            updatedAnnotationCount: write.updatedAnnotationIds.length,
+            deletedAnnotationCount: write.deletedAnnotationIds.length,
+          }),
+        };
+      };
       const snapshot = captureSnapshot(request.identity.documentId);
       if (request.expectedSourceKey !== undefined && request.expectedSourceKey !== snapshot.sourceKey) throw new MarkdownFileWriteConflictError();
       const imageInput = await prepareMarkdownImageInput({
@@ -150,9 +154,10 @@ function createMarkdownFileWriteProvider(params: {
         },
         touchDocumentUpdatedAt: workspaceMutation.touchDocumentUpdatedAt,
         commitResult: write => {
-          params.resultCommit?.commit(formatResult(write));
+          const result = formatResult(write);
+          params.resultCommit?.commit(result);
           // 与正文、pending 同事务；规范化后无变化的写入不算改动。
-          if (hasMarkdownWriteChanges(write)) {
+          if (result.changed) {
             params.actionLedger?.record({
               projectId: request.identity.projectId,
               documentId: request.identity.documentId,
@@ -162,7 +167,8 @@ function createMarkdownFileWriteProvider(params: {
           }
         },
       });
-      if (hasMarkdownWriteChanges(write)) {
+      const result = formatResult(write);
+      if (result.changed) {
         const hasAnnotationChanges =
           write.createdAnnotationIds.length > 0 ||
           write.updatedAnnotationIds.length > 0 ||
@@ -180,7 +186,7 @@ function createMarkdownFileWriteProvider(params: {
         );
       }
 
-      return formatResult(write);
+      return result;
     },
   };
 }
@@ -202,7 +208,7 @@ function buildMarkdownFileWriteObservation(params: {
   readonly operation: 'edit' | 'write';
   readonly path: string;
   readonly replacedCount?: number;
-  readonly editedCount: number;
+  readonly changed: boolean;
   readonly pendingCount: number;
   readonly citationSourceCount: number;
   readonly cancelledCount: number;
@@ -212,11 +218,7 @@ function buildMarkdownFileWriteObservation(params: {
 }): string {
   const facts: string[] = [];
   // pendingCount 是文档当前总数，不能用它证明这次请求改变了正文或批注。
-  if (
-    params.editedCount === 0 && params.cancelledCount === 0 &&
-    params.createdAnnotationCount === 0 && params.updatedAnnotationCount === 0 &&
-    params.deletedAnnotationCount === 0
-  ) {
+  if (!params.changed) {
     facts.push('本次规范化后正文和批注无变化');
   }
   if (params.cancelledCount > 0) facts.push(`已撤回 ${params.cancelledCount} 块正文修订`);
@@ -266,13 +268,15 @@ function createPluginFileWriteProvider(params: {
       });
       // 插件写入是异步边界，粗账在插件提交成功后另行写入。插件已在提交事务里登记细账时，
       // 账本按同一调用同一文档跳过这条；没登记（例如编译失败只存了草稿）时由它记下这次写入。
-      params.actionLedger?.record({
-        projectId: request.identity.projectId,
-        documentId: request.identity.documentId,
-        documentType: request.identity.documentType,
-        action: 'update',
-        ...(result.versionNumber !== undefined ? { afterRef: String(result.versionNumber) } : {}),
-      });
+      if (result.changed !== false) {
+        params.actionLedger?.record({
+          projectId: request.identity.projectId,
+          documentId: request.identity.documentId,
+          documentType: request.identity.documentType,
+          action: 'update',
+          ...(result.versionNumber !== undefined ? { afterRef: String(result.versionNumber) } : {}),
+        });
+      }
       const observation = params.enabledHook?.formatWriteObservation
         ? params.enabledHook.formatWriteObservation({
             path: request.identity.path,
@@ -283,11 +287,14 @@ function createPluginFileWriteProvider(params: {
               ? { replacedCount: request.replacedCount }
               : {}),
           })
-        : request.operation === 'edit'
-          ? `已编辑 ${params.registeredHook.displayName} 文件：${request.identity.path}，替换 ${request.replacedCount ?? 0} 处。version_number: ${result.versionNumber}。`
-          : `已写入 ${params.registeredHook.displayName} 文件：${request.identity.path}。version_number: ${result.versionNumber}。`;
+        : result.changed === false
+          ? `${params.registeredHook.displayName} 文件无变化：${request.identity.path}。`
+          : request.operation === 'edit'
+            ? `已编辑 ${params.registeredHook.displayName} 文件：${request.identity.path}，替换 ${request.replacedCount ?? 0} 处。version_number: ${result.versionNumber}。`
+            : `已写入 ${params.registeredHook.displayName} 文件：${request.identity.path}。version_number: ${result.versionNumber}。`;
       return {
         observation,
+        changed: result.changed,
         ...(result.diagnostics ? { diagnostics: result.diagnostics } : {}),
       };
     },

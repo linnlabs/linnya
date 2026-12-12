@@ -148,6 +148,8 @@ current Markdown 投影按连续 mark 范围输出强调，Citation atom 与相�
 
 ## Pending 与 Editor 提交
 
+编辑器普通保存与当前版本的规范化完整 JSON 相同时沿用原版本，不推进时间，不发布版本事件，也不改动待审修订。文件工具以正文提议、撤销与批注的实际变化决定回执，已有待审数量不能代表这一次有修改。
+
 正文 Pending 接受时保留目标基线 rootBlock 已接纳的批注；正文导入器默认补出的空 annotations
 不得覆盖 Annotation 用例的事实。文件写入新增或修改的批注仍通过独立 Annotation 用例提交，
 不会因随后接受该块的正文修订而丢失。

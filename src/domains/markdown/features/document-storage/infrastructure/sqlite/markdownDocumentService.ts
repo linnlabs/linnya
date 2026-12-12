@@ -51,6 +51,8 @@ import {
 } from '../../../normalization/runtime';
 import { MarkdownDocumentContentError } from '../../definitions/markdownDocumentContentError';
 
+import { prepareDocumentVersion } from '../../functions/prepareDocumentVersion';
+
 export class MarkdownDocumentService {
   private db: Database.Database;
   private readonly versionRepository: MarkdownDocumentVersionRepository;
@@ -134,7 +136,7 @@ export class MarkdownDocumentService {
 
   private saveNewVersionInternal(
     nodeId: string,
-    contentInput: unknown,
+    prepared: ReturnType<typeof prepareDocumentVersion>,
     authorId: string | null = null,
     options?: { readonly deferReconcile?: boolean },
   ): {
@@ -144,9 +146,7 @@ export class MarkdownDocumentService {
     readonly hasIncomingImageAssets: boolean;
   } {
     return this.runInTransaction(() => {
-      const parsedInput = typeof contentInput === 'string' ? JSON.parse(contentInput) : contentInput;
-      const documentContent = validateMarkdownDocJson(parseMarkdownDocJson(parsedInput));
-      assertMarkdownDocumentBlockIdentities(documentContent);
+      const { documentContent, normalizedContentJson } = prepared;
       assertMarkdownImagesMaterialized(documentContent);
       const hasIncomingImageAssets = collectImageAssetIds(documentContent).length > 0;
       if (hasIncomingImageAssets && !getMarkdownImageOwnership(this.db)) {
@@ -156,7 +156,6 @@ export class MarkdownDocumentService {
       const incomingReferences = collectMarkdownDocumentReferences(documentContent);
       if (incomingReferences.length && !getMarkdownDocumentReferences(this.db)) throw new Error('Markdown document reference port is not bound to this database.');
       const retainedReferences = this.readRetainedDocumentReferences(nodeId, incomingReferences);
-      const normalizedContentJson = JSON.stringify(documentContent);
       const now = Date.now();
       const saved = this.versionRepository.save({
         nodeId,
@@ -181,7 +180,7 @@ export class MarkdownDocumentService {
    * 校验和规范化；这样 Renderer、VFS 和后端工具看到的是同一份正式结构。
    */
   saveNewVersion(nodeId: string, contentJson: string, authorId: string | null = null): MarkdownDocumentVersion {
-    return this.saveNewVersionInternal(nodeId, contentJson, authorId).saved;
+    return this.saveNewVersionInternal(nodeId, prepareDocumentVersion(contentJson), authorId).saved;
   }
 
   // ========== 复杂块管理 ==========
@@ -193,7 +192,7 @@ export class MarkdownDocumentService {
    */
   createDocument(documentNodeId: string, content: unknown): string {
     return this.runInTransaction(() => {
-      const { saved, documentContent } = this.saveNewVersionInternal(documentNodeId, content);
+      const { saved, documentContent } = this.saveNewVersionInternal(documentNodeId, prepareDocumentVersion(content));
       this.imageBlockProjection.syncDocumentProjection(documentNodeId, documentContent);
       return saved.id;
     });
@@ -233,7 +232,7 @@ export class MarkdownDocumentService {
    */
   private updateDocumentInternal(
     documentNodeId: string,
-    content: unknown,
+    content: ReturnType<typeof prepareDocumentVersion>,
     options?: { readonly deferReconcile?: boolean },
   ): {
     readonly version: MarkdownDocumentVersion;
@@ -281,7 +280,20 @@ export class MarkdownDocumentService {
   }
 
   updateDocument(documentNodeId: string, content: unknown): MarkdownDocumentVersion {
-    return this.updateDocumentInternal(documentNodeId, content).version;
+    return this.updateDocumentInternal(documentNodeId, prepareDocumentVersion(content)).version;
+  }
+
+  /** 编辑器自动保存按完整正文比较；审阅决定和显式恢复另有事务语义。 */
+  saveEditorDocument(documentId: string, content: unknown) {
+    return this.runInTransaction(() => {
+      const previous = this.getLatestVersion(documentId);
+      const prepared = prepareDocumentVersion(content);
+      if (previous?.content_json === prepared.normalizedContentJson) {
+        return { version: previous, previous, changed: false };
+      }
+      const { version } = this.updateDocumentInternal(documentId, prepared);
+      return { version, previous, changed: true };
+    });
   }
 
   // ========== Block 附加数据一致性约束 ==========
@@ -570,7 +582,7 @@ export class MarkdownDocumentService {
       let retainedReferences: readonly import('@app/schemas').DocumentReferenceInput[] = [];
       let committedDoc = workingDoc;
       if (docMutated) {
-        const updated = this.updateDocumentInternal(documentId, workingDoc, { deferReconcile: true });
+        const updated = this.updateDocumentInternal(documentId, prepareDocumentVersion(workingDoc), { deferReconcile: true });
         committedDoc = updated.documentContent;
         retainedReferences = updated.retainedReferences;
         if (updated.hasIncomingImageAssets) anyIncomingImageAssets = true;
@@ -647,7 +659,7 @@ export class MarkdownDocumentService {
       let docMutated = false;
 
       if (params.updatedDocument) {
-        const updated = this.updateDocumentInternal(documentId, params.updatedDocument, {
+        const updated = this.updateDocumentInternal(documentId, prepareDocumentVersion(params.updatedDocument), {
           deferReconcile: true,
         });
         committedDoc = updated.documentContent;

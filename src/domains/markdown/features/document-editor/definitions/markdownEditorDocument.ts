@@ -9,5 +9,6 @@ export interface MarkdownEditorDocumentReadResult {
 }
 
 export interface MarkdownEditorDocumentWriteResult {
+  readonly changed: boolean;
   readonly versionNumber: number;
 }

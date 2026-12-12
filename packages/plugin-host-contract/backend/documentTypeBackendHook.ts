@@ -46,6 +46,8 @@ export interface DocumentTypeBackendCreateResult {
 }
 
 export interface DocumentTypeBackendWriteResult {
+  /** 由正文 owner 确认，未报告时不能从版本号或待审数量推断。 */
+  readonly changed?: boolean;
   readonly versionNumber?: number;
   readonly toolResultData?: Record<string, unknown>;
   readonly diagnostics?: readonly DocumentTypeDiagnostic[];

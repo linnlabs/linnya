@@ -23,6 +23,7 @@ export interface WorkspaceEditorDocumentReadResult {
 }
 
 export interface WorkspaceEditorDocumentWriteResult {
+  readonly changed?: boolean;
   readonly versionNumber?: number;
 }
 
