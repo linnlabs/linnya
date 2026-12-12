@@ -26,14 +26,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, provide, ref, watch } from 'vue';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
+import { documentPaneFollowsSidebarTransition } from '@/app/layout/functions/workspacePaneGeometry';
 import { useEditorDocumentSettingsStore } from '@/domains/editor/features/DocumentSettings';
 import EditorCommandBar from '@/domains/editor/ui/EditorCommandBar.vue';
 import EditorCommandBarToggle from '@/domains/editor/ui/EditorCommandBarToggle.vue';
 import OutlineSidebar from '@/domains/editor/features/outline/OutlineSidebar.vue';
 import OutlineToggleButton from '@/domains/editor/features/outline/OutlineToggleButton.vue';
 import { useCommandBarDockMorph } from '@/domains/editor/features/command-bar-dock';
+import { EDITOR_WIDTH_TRANSITION_ACTIVE_KEY } from '@/domains/editor/features/width-transition-layout';
 import { CharacterCount } from '@linnya/renderer-ui';
 import DocumentSurface from './DocumentSurface.vue';
 
@@ -82,4 +84,13 @@ useCommandBarDockMorph({
 const bodyStyle = computed(() => ({
   '--document-pane-command-bar-height': `${commandBarHeight.value}px`,
 }));
+
+/**
+ * 侧栏按钮收放的 300ms 里，文档在主栏时正文每帧都按新宽度换行。告诉编辑器宽度正在过渡：
+ * 视口附近的块照常逐帧重排，屏幕外的块暂不排版，过渡结束再一次排到最终宽度（见编辑器 width-transition-layout）。
+ * 拖拽分割条不在此列，那是逐帧硬夹紧的实时布局。
+ */
+provide(EDITOR_WIDTH_TRANSITION_ACTIVE_KEY, computed(() => (
+  layoutStore.sidebarTransitionActive && documentPaneFollowsSidebarTransition(layoutState.value)
+)));
 </script>

@@ -352,6 +352,11 @@ AnswerMessage 等 domain 内部的同名局部 class。
 margin 过渡接替旧的，并对旧的派发 `transitioncancel`；这时新过渡仍在跑，事务不结束，否则 Header 与右栏的二次过渡会被提前放开。批注位置的逐帧计算
 只由 EditorContext 响应 `sidebar-anim-start/end`，AppLayout 不再建立第二套 300ms rAF 重算。
 
+`layoutStore.sidebarTransitionActive` 只在按钮收放的 CSS 过渡期间为真，拖拽不算（拖拽是逐帧硬夹紧的实时布局）；由 `useSidebarAnimationEvents` 维护。
+`DocumentPane` 把它与 `documentPaneFollowsSidebarTransition`（文档在主栏时宽度随侧栏变；在右栏时不变）合起来，通过编辑器的
+[width-transition-layout](../../domains/editor/features/width-transition-layout/README.md) 注入键告诉编辑器“宽度正在过渡”：
+正文仍逐帧按当时宽度换行，只是屏幕外的块暂不排版，过渡结束再一次排到最终宽度并保持阅读位置。
+
 侧栏宽度手势由 `sidebarResizing` 明确起止；一整次拖动只发一对布局事务事件，松手、取消或卸载后结束拖动态，不能每帧重复“结束”。持久化适配器只写真正改变的偏好；`workspaceStageWidth` 等未持久化测量字段不应引发重复存储写入。完整 App 性能复演使用 `LINNYA_CONVERSATION_E2E_SCENARIO=sidebar-resize node scripts/e2e/conversation-navigation/run-electron-conversation-navigation-e2e.mjs`，可用 `LINNYA_RESIZE_TRACE` 指定本地 trace 输出路径。
 
 文件树、项目列表、对话历史等具体 UI 仍在对应 domain 内。app/layout 不应该深入操作 workspace domain 内部树结构；确实涉及跨 domain 的同步，例如 conversationId 影响 VFS runtime context，应放在 app-level composable：

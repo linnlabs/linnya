@@ -34,3 +34,4 @@
 @import './revision/BlockChromeHostRevisionToolbar.css';
 @import './figure-caption/FigureCaption.css';
 @import '../../features/reading-typography/ui/readingTypographyPanel.css';
+@import '../../features/width-transition-layout/styles/widthTransitionLayout.css';
