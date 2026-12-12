@@ -65,7 +65,7 @@ export async function exploreFrontier(run, { pilot, seed, inventory, frontier, q
       // 菜单退场期间仍能扫到选项。此时外层已回到根路径，不能用空路径覆盖曾经打开菜单的步骤。
       const losesTrigger = entry.menuValue !== null && !path.length;
       if (!prior || !losesTrigger && prior.path.length > path.length) {
-        pending.set(key, { key, state, path, ids, destructive, label: describe(target),
+        pending.set(key, { key, state, path, ids, destructive, activeTab: scene.activeTab, label: describe(target),
           priority: frontierPriority(target) });
       }
     }
@@ -104,6 +104,11 @@ export async function exploreFrontier(run, { pilot, seed, inventory, frontier, q
         if (back) current = (await perform(run, back, current, 'back')).after;
       }
       if (pilot !== 'sidebar') current = await landing();
+    }
+    // 设置的起点是已装配回环夹具的模型管理页。关闭、重开设置会保留上次页签，空路径也要恢复起点。
+    if (pilot === 'settings' && job.activeTab && job.activeTab !== current.activeTab && !usable(choices(current).get(job.key))) {
+      const tab = [...choices(current).values()].find(item => item.entry.context.tab === job.activeTab);
+      if (replayable(tab)) current = (await perform(run, tab, current, 'tab')).after;
     }
     for (let index = 0; index < route.length - 1; index++) {
       const available = choices(current);

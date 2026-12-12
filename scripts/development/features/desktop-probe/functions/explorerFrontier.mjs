@@ -13,7 +13,8 @@ export function entryRestriction(entry, scope) {
     if (/接受风险|确认开启|关闭保护|允许所有/u.test(name)) return 'permission';
     if (context.kind === 'provider-account' || /登录|授权登录|连接账户|授权并|退出登录|OAuth|sign in/iu.test(name) ||
       /ProviderAccountModelRegistrationForm/u.test(owners)) return 'external-account';
-    if (/^Ollama$/iu.test(name) || menuValue === 'ollama') return 'local-runtime';
+    // 本地连接表单一挂载就会读取目录，还可从云端供应商的连接方式单选组进入。
+    if (/^Ollama(?:\s+本地|$)/iu.test(name) || menuValue === 'ollama' || context.kind === 'ollama') return 'local-runtime';
     if (menuValue === 'en' || /^English$/u.test(name)) return 'fixed-locale';
     if (context.registrationRequest || /测试|检测连接|获取可用模型|刷新模型|检查更新|同步模型|验证连接|Test connection/iu.test(name) ||
       /DirectProviderOnboardingForm|CustomCapabilityModelRegistrationForm/u.test(owners) &&

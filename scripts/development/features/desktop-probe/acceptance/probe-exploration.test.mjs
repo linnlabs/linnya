@@ -86,6 +86,8 @@ test('前沿区分禁用、危险和外部请求，重复行只在代表状态�
   expect(candidates([...entries, other])[1].blocked).toBeUndefined();
   const submit = { ...row, context: { owners: [], registrationRequest: true } };
   expect([...frontierCandidates({ entries: [submit] }, 'settings', catalog).values()][0].blocked).toBe('external-network');
+  const connection = { ...row, role: 'radio', name: 'Ollama 本地 连接本机或局域网中的 Ollama 服务' };
+  expect([...frontierCandidates({ entries: [connection] }, 'settings', catalog).values()][0].blocked).toBe('local-runtime');
 });
 
 test('只计实际触发的监听，未复原或耗尽预算保留分母，外部前置单列', () => {
