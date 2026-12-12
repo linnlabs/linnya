@@ -10,6 +10,7 @@ import { warmCanvasGraphicsPipeline } from '../warmCanvasGraphicsPipeline';
 // 真实像素与打开耗时由 Electron 门禁和探针覆盖。
 const state = vi.hoisted(() => ({
   destroy: vi.fn(),
+  resize: vi.fn(),
   init: vi.fn(async () => undefined),
   destroyStageChild: vi.fn(),
   contextLost: false,
@@ -25,7 +26,7 @@ vi.mock('pixi.js', () => {
         return state.contextLost;
       },
     };
-    readonly resize = vi.fn();
+    readonly resize = state.resize;
   }
   return {
     WebGLRenderer,
@@ -86,9 +87,15 @@ it('离开项目释放未使用的预热应用；打开与预热重叠时只建�
   expect(state.destroy).toHaveBeenCalledOnce();
 
   const next = new AbortController();
+  const host = document.createElement('div');
+  const width = vi.spyOn(host, 'clientWidth', 'get').mockReturnValue(30);
   const preparing = prepare(next.signal);
-  const opening = open(options(30, 40));
-  await Promise.all([preparing, opening]);
+  const opening = open({ host, height: 40, resolution: 2 });
+  await preparing;
+  // 链接完成与接管之间，侧栏可能已改变视口。接管不能沿用最初的尺寸。
+  width.mockReturnValue(60);
+  await opening;
+  expect(state.resize).toHaveBeenLastCalledWith(60, 40, 2);
   next.abort();
   expect(state.created).toBe(2);
   expect(state.init).toHaveBeenCalledTimes(2);
@@ -125,6 +132,8 @@ it('切文档复用已用过的应用；离开项目清槽，回到项目能预�
   // 主画布和历史预览各自持有正在使用的应用，停用只在各自关闭时回收。
   retain(false);
   expect(state.destroy).toHaveBeenCalledOnce();
+  // 新项目也有画布。旧视图延迟交还时，不能因为新项目重新获准留存就把旧的应用停回来。
+  retain(true);
   third.destroy();
   expect(state.destroy).toHaveBeenCalledTimes(2);
   history.destroy();
