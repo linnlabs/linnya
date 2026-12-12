@@ -29,9 +29,6 @@
 @import './RawRenderer.css';
 @import './RawTextRenderer.css';
 @import './ImageReadCard.css';
-@import './SharedMemoryDocListCard.css';
-@import './SharedMemoryDocReadCard.css';
-@import './SharedMemoryDocWriteCard.css';
 @import './SubrunCard.css';
 @import './SubrunProgressCard.css';
 @import './SubrunDetailSurface.css';
