@@ -43,7 +43,6 @@ const RELEASE_DEADLINE_MS = 5_000;
 const HANDSHAKE_INITIAL_POLL_MS = 1;
 const HANDSHAKE_MAX_POLL_MS = 10;
 const READY_FRAME_MAX_BYTES = 64;
-const GRACE_NO_ROOT_INITIAL_WAIT_MS = 5;
 const GRACE_ROOT_EXIT_WAIT_MS = 40;
 const GRACE_POLL_INITIAL_MS = 15;
 const GRACE_POLL_MAX_MS = 40;
@@ -389,12 +388,9 @@ async function waitForOnlyWatchdogRemaining(input: {
   readonly rootExitPromise?: Promise<OwnedProcessRootExit>;
 }): Promise<GraceWatchdogWaitOutcome> {
   const initialRemaining = input.deadline - Date.now();
-  if (initialRemaining > 0) {
-    if (input.rootExitPromise) {
-      await waitUntilEither(input.rootExitPromise, Math.min(GRACE_ROOT_EXIT_WAIT_MS, initialRemaining));
-    } else {
-      await sleep(Math.min(GRACE_NO_ROOT_INITIAL_WAIT_MS, initialRemaining));
-    }
+  // 根进程已退出时直接探测，和 watchdog 处理 TERM 重叠，不给每条短命令增加固定延迟。
+  if (input.rootExitPromise && initialRemaining > 0) {
+    await waitUntilEither(input.rootExitPromise, Math.min(GRACE_ROOT_EXIT_WAIT_MS, initialRemaining));
   }
 
   let pollMs = GRACE_POLL_INITIAL_MS;
@@ -406,10 +402,8 @@ async function waitForOnlyWatchdogRemaining(input: {
     if (members === null) {
       return 'listing_failed';
     }
-    if (members.length === 0) {
-      return 'empty';
-    }
-    if (members.every(pid => pid === input.watchdogPid)) {
+    // exec 期间 pgrep 可能漏报同组进程，空列表不能代替上面的内核树空确认。
+    if (members.length === 1 && members[0] === input.watchdogPid) {
       return 'only_watchdog';
     }
     const remaining = input.deadline - Date.now();
@@ -436,8 +430,6 @@ function createOwnedProcess(input: {
   const backendFailure = deferred<Error>();
   const treeEmpty = deferred<OwnedProcessTreeStopResult>();
   let watchdogPid: number | undefined;
-  let rootExited = false;
-  let rootExitMembersPromise: Promise<readonly number[] | null> | undefined;
   let ownerWriterClosed = false;
   let acceptingInput = true;
   let stopPromise: Promise<OwnedProcessTreeStopResult> | undefined;
@@ -459,19 +451,10 @@ function createOwnedProcess(input: {
     await input.ownerWriter.close();
   }
 
-  function startRootExitMemberProbe(): Promise<readonly number[] | null> {
-    if (!rootExitMembersPromise) {
-      rootExitMembersPromise = isMacOsProcessGroupAlive(input.processGroupId)
-        ? listMacOsProcessGroupMembers(input.processGroupId)
-        : Promise.resolve([]);
-    }
-    return rootExitMembersPromise;
-  }
-
-  async function waitForGroupEmptyWithKillFallback(): Promise<void> {
+  async function waitForGroupEmptyWithKillFallback(waitMs = WATCHDOG_TREE_DEADLINE_MS): Promise<void> {
     if (!await waitForMacOsProcessGroupEmpty(
       input.processGroupId,
-      WATCHDOG_TREE_DEADLINE_MS,
+      waitMs,
     )) {
       signalMacOsProcessGroupIfAlive(input.processGroupId, 'SIGKILL');
       if (!await waitForMacOsProcessGroupEmpty(
@@ -496,64 +479,35 @@ function createOwnedProcess(input: {
         }
 
         const currentWatchdogPid = watchdogPid;
-        if (currentWatchdogPid === undefined) {
-          // 尚未收到可信 watchdog ready 帧（如启动失败回滚）：保持保守 EOF 路径。
+        // 根退出时，正在 exec 的 nohup 后代可能从 pgrep 快照中短暂消失。
+        // 先让 watchdog 向整组发送 TERM，不能依据快照跳过。保留 FIFO 让宿主崩溃时仍能触发 EOF。
+        if (currentWatchdogPid === undefined || !writeOwnerCommand('T\n')) {
           await closeOwnerWriter();
           await waitForGroupEmptyWithKillFallback();
           return { status: 'succeeded' as const };
         }
 
-        if (rootExited) {
-          const members = await startRootExitMemberProbe();
-          if (members === null) {
-            await closeOwnerWriter();
-            await waitForGroupEmptyWithKillFallback();
-            return { status: 'succeeded' as const };
-          }
-          if (members.every(pid => pid === currentWatchdogPid)) {
-            writeOwnerCommand('R\n');
-            await closeOwnerWriter();
-            await waitForGroupEmptyWithKillFallback();
-            return { status: 'succeeded' as const };
-          }
-          // 仍有后代存活（例如 nohup 后台进程）：走协同 TERM -> 快退或宽限后 KILL。
-        }
-
-        // 先保持 owner FIFO 打开再发送 T，使 Utility 若在宽限期内意外崩溃仍能由 EOF 触发
-        // watchdog 自主 TERM -> 0.4s -> KILL 生命线。
-        if (!writeOwnerCommand('T\n')) {
-          await closeOwnerWriter();
-          await waitForGroupEmptyWithKillFallback();
-          return { status: 'succeeded' as const };
-        }
-
+        const graceDeadline = Date.now() + WATCHDOG_FORCE_DELAY_MS;
         const graceOutcome = await waitForOnlyWatchdogRemaining({
           processGroupId: input.processGroupId,
           watchdogPid: currentWatchdogPid,
-          deadline: Date.now() + WATCHDOG_FORCE_DELAY_MS,
-          rootExitPromise: rootExited ? undefined : rootExit.promise,
+          deadline: graceDeadline,
+          rootExitPromise: rootExit.settled ? undefined : rootExit.promise,
         });
 
         if (graceOutcome === 'empty') {
           await closeOwnerWriter();
           return { status: 'succeeded' as const };
         }
-        if (graceOutcome === 'only_watchdog') {
-          writeOwnerCommand('R\n');
-          await closeOwnerWriter();
-          await waitForGroupEmptyWithKillFallback();
-          return { status: 'succeeded' as const };
-        }
-        if (graceOutcome === 'listing_failed') {
-          await closeOwnerWriter();
-          await waitForGroupEmptyWithKillFallback();
-          return { status: 'succeeded' as const };
-        }
-
-        // 宽限期满仍有后代存活（例如忽略 SIGTERM）：通知 watchdog 立即对整组发送 SIGKILL。
-        writeOwnerCommand('K\n');
+        // R 只解除 watchdog，不证明组已空。若忽略 TERM 的后代恰好被漏报，
+        // owner 接管剩余宽限期，到原定时刻仍未清空就直接 KILL，不再等已解除的 watchdog。
+        const releaseRequested = graceOutcome === 'only_watchdog' && writeOwnerCommand('R\n');
+        if (graceOutcome === 'grace_expired') writeOwnerCommand('K\n');
+        // 查询失败或通信中断时仍走 EOF，由 watchdog 自主收树。
         await closeOwnerWriter();
-        await waitForGroupEmptyWithKillFallback();
+        await waitForGroupEmptyWithKillFallback(
+          releaseRequested ? Math.max(0, graceDeadline - Date.now()) : WATCHDOG_TREE_DEADLINE_MS,
+        );
         return { status: 'succeeded' as const };
       } catch (error) {
         await closeOwnerWriter().catch(() => undefined);
@@ -572,11 +526,6 @@ function createOwnedProcess(input: {
     rootExit,
     backendFailure,
     onRootExit() {
-      rootExited = true;
-      if (stopPromise) return;
-      if (watchdogPid !== undefined) {
-        void startRootExitMemberProbe();
-      }
       void stopAndWaitForTreeEmpty();
     },
   });

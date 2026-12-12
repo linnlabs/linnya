@@ -9,6 +9,7 @@ import { SandboxManager } from '@anthropic-ai/sandbox-runtime';
 import type { CommandPermissionLevel } from '@app/schemas/commands';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import * as processGroup from '../../../local-process-runtime/macos';
 import { createMacOsSandboxedOwnedPtyCommandProcess } from '../createMacOsSandboxedOwnedPtyCommandProcess';
 
 const execFileAsync = promisify(execFile);
@@ -616,12 +617,61 @@ describe.skipIf(globalThis.process.platform !== 'darwin')(
       const exitedAt = performance.now();
       await expect(owned.treeEmpty).resolves.toEqual({ status: 'succeeded' });
       const elapsedMs = performance.now() - exitedAt;
-      // 旧实现 SIGHUP 杀死 watchdog 后必等 1500 ms WATCHDOG_TREE_DEADLINE_MS；
-      // 修复后 watchdog 屏蔽 HUP 并在收到 SIGTERM 后立即放行，远低于 1500 ms 且低于 300 ms。
+      // 保留真实的快速退出路径。$! 只证明已派生子进程，下面另测 nohup 确实就绪的路径。
       expect(elapsedMs).toBeLessThan(300);
       await expect(processIsAlive(bgPid)).resolves.toBe(false);
       await transcript.complete;
       await expect(owned.release()).resolves.toEqual({ status: 'succeeded' });
+    });
+
+    it.each([
+      { behavior: '响应 TERM 时及时回收', ignoreTerm: false },
+      { behavior: '忽略 TERM 时保留宽限期并强制回收', ignoreTerm: true },
+    ])('根退出时成员快照漏报已就绪的 nohup 后代，$behavior', async ({ ignoreTerm }) => {
+      const { cwd } = await createRunRoot();
+      // 由 nohup 启动的进程自己报 PID，确保 HUP 处理已经生效。根进程等测试放行再退出。
+      const owned = await createMacOsSandboxedOwnedPtyCommandProcess({
+        executablePath: '/bin/zsh',
+        argv: ['-f', '-c', `
+          coproc /usr/bin/nohup /bin/sh -c '${ignoreTerm ? 'trap "" TERM;' : ''} echo "$$"; exec /bin/sleep 5' 2>/dev/null
+          read -rp bg || exit 1
+          echo "__NOHUP__\${bg}__hi__"
+          read -r
+        `],
+        cwd,
+        conversationRoot: cwd,
+        environment: readHostEnvironment(),
+        permissionLevel: 'standard',
+        terminalSize: { columns: 80, rows: 24 },
+      });
+      const transcript = observeTranscript(owned.terminal);
+      const listMembers = processGroup.listMacOsProcessGroupMembers;
+      const probe = vi.spyOn(processGroup, 'listMacOsProcessGroupMembers');
+      try {
+        const match = await transcript.waitFor(/__NOHUP__(\d+)__hi__/u);
+        const pid = Number(match[1]);
+        // 重放 exec 窗口的一次漏报。进程、信号、后续查询和树空确认都走真实平台。
+        probe.mockImplementationOnce(async groupId => {
+          const members = await listMembers(groupId);
+          return members === null ? null : members.filter(member => member !== pid);
+        });
+        await owned.interact({ type: 'submit', input: 'exit' });
+        await expect(owned.rootExit).resolves.toMatchObject({ exitCode: 0 });
+        const exitedAt = performance.now();
+        await expect(owned.treeEmpty).resolves.toEqual({ status: 'succeeded' });
+        const elapsedMs = performance.now() - exitedAt;
+        await expect(processIsAlive(pid)).resolves.toBe(false);
+        if (ignoreTerm) {
+          expect(elapsedMs).toBeGreaterThanOrEqual(350);
+          expect(elapsedMs).toBeLessThan(1_500);
+        } else {
+          expect(elapsedMs).toBeLessThan(300);
+        }
+        await transcript.complete;
+      } finally {
+        probe.mockRestore();
+        await expect(owned.release()).resolves.toEqual({ status: 'succeeded' });
+      }
     });
 
     it('PTY 忽略 SIGTERM（含忽略 SIGHUP 的子孙）在宽限期后仍会被 watchdog 经 SIGKILL 强杀', async () => {

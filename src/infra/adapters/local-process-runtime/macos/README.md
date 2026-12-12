@@ -22,7 +22,7 @@ macOS adapter 为一次命令创建独立进程组，并用系统策略和 owner
 - App owner end：停止所有属于 conversation/App owner 的 execution。
 - `ESRCH` 表示目标已经不存在；`EPERM`、未知错误和观察超时不能默认为成功。
 
-owner pipe 是同组 watchdog 的生命线。关闭它（EOF）时 watchdog 对整组发送 TERM，0.4 秒后
+普通 pipe 路径的 owner pipe 是同组 watchdog 的生命线。关闭它（EOF）时 watchdog 对整组发送 TERM，0.4 秒后
 KILL 整组和自己；Utility 崩溃、cancel、timeout 和仍有后代的自然退出都走这条路径。根进程自然
 退出时，owner 在 `exit` 回调当下立即发起单次 `/usr/bin/pgrep -g`（与 stdout/stderr 排空重叠；
 若 `kill(-pgid, 0)` 已返回 `ESRCH` 则直接跳过）列出组成员：只剩 ready 帧报告的 watchdog 时，
@@ -44,9 +44,9 @@ SRT/Seatbelt 是 macOS 的强制文件边界，策略创建和 spawn 失败时�
 
 PTY wrapper 在隔离 stdio 并设置 `trap '' TERM HUP` 后经 `ready.fifo` 回报 `R<watchdog pid>`，主进程确认 ready 帧与 `gate.fifo` 后才 unlink 临时目录并放行用户命令。`trap '' TERM HUP` 防止 PTY 会话首领退出时的内核 `SIGHUP` 提前杀掉 watchdog，从而及时收掉 `nohup` 或忽略 `HUP` 的后台后代而不退化到 1.5 秒兜底。owner FIFO 同时承担控制通道与崩溃生命线：
 
-- 自然退出且组内只剩 watchdog 时，owner 写入 `R` 后关闭通道，watchdog 立即退出；
-- 运行中取消或根退出后仍有后代存活时，owner 保持通道打开并先写入 `T` 让 watchdog 发送 `SIGTERM`，在 0.4 秒宽限期内一旦确认只剩 watchdog 便写入 `R` 立即收口，宽限期满仍有后代存活（如忽略 `SIGTERM`）则写入 `K` 立即 `SIGKILL` 整组；
-- Utility 崩溃（内核关闭 FIFO 触发 EOF）、ready 帧尚未就绪或成员列表不可用时，仍走自主 `TERM -> 0.4 秒 -> KILL` 与 owner `SIGKILL` 兜底路径。
+- 根退出和运行中取消都先写入 `T`，由 watchdog 向整组发送 `SIGTERM`。根退出后直接开始查询，运行中取消则先短暂等待根退出。后台进程切换可执行文件时，`pgrep -g` 可能暂时漏报，不能根据一次列表跳过 TERM。
+- 列表只见 watchdog 时可写 `R` 让它退出。owner 继续用 `kill(-pgid, 0)` 确认整组消失。若仍有漏报的后代，沿用从发出 `T` 起算的 0.4 秒宽限期，届时仍未清空就由 owner 直接发 `SIGKILL`。空列表本身也不能证明树空。
+- 宽限期满仍看得到后代时，owner 写 `K` 让 watchdog 强杀整组。Utility 崩溃、启动未就绪或列表查询失败时保留 FIFO 的 EOF 自主回收路径。未发出解除指令时，owner 最多等 1.5 秒再直接强杀。直接强杀后仍需确认组空。
 
 Sandbox evaluator 使用同一个 pipe owner，但 executable 是随包签名的无界面 Node CLI，不是
 Linnya/Electron GUI Main。Node 必须成为独立 PGID root；Utility 被强杀后 owner pipe 关闭，
