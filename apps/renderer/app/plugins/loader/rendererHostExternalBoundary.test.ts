@@ -2,6 +2,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  beginProjectFileNavigation,
+  trackInitialDocumentRegistration,
+} from '@/app/layout/orchestration/projectFileNavigationIntent';
 import { hostRendererExternalUrls } from '../../../../../packages/plugins/rendererHostExternalMap.mjs';
 import {
   rendererUiPluginRuntimeEntries,
@@ -352,13 +356,14 @@ describe('renderer plugin host external boundary', () => {
     }
   });
 
-  it('安装宿主表不加载编辑器，磁盘插件首次导入后可同步创建和替换正文', async () => {
+  it('没有打开请求时按需加载编辑器，磁盘插件首次导入后可同步创建和替换正文', async () => {
     const specifier = '@plugin/renderer/embeddedMarkdownEditor';
     const load = vi.fn(() => vi.importActual(specifier));
     vi.doMock(specifier, load);
     try {
       const { installRendererPluginHostModules } = await import('./hostModuleProvider');
       installRendererPluginHostModules();
+      await vi.dynamicImportSettled();
       expect(load).not.toHaveBeenCalled();
 
       const url = moduleUrl(await readProtocolShim(rendererSdkUrl(specifier)));
@@ -376,6 +381,32 @@ describe('renderer plugin host external boundary', () => {
       expect(result).toMatchObject({ markdown: '新稿' });
       expect(load).toHaveBeenCalledOnce();
     } finally {
+      delete window.__LINNYA_RENDERER_PLUGIN_HOST_MODULES__;
+      vi.doUnmock(specifier);
+    }
+  });
+
+  it('文件等待注册时并行预热编辑器，预热失败不影响插件导入其他能力', async () => {
+    const specifier = '@plugin/renderer/embeddedMarkdownEditor';
+    const failure = new Error('编辑器加载失败');
+    const load = vi.fn(async () => { throw failure; });
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.doMock(specifier, load);
+    let finishRegistration!: () => void;
+    const ready = trackInitialDocumentRegistration(new Promise<void>(resolve => { finishRegistration = resolve; }));
+    try {
+      const { installRendererPluginHostModules } = await import('./hostModuleProvider');
+      beginProjectFileNavigation('drawing');
+      installRendererPluginHostModules();
+      await vi.dynamicImportSettled();
+      expect(load).toHaveBeenCalledOnce();
+      const url = moduleUrl(await readProtocolShim(rendererSdkUrl('@plugin/renderer/documentPreview')));
+      const preview: unknown = await import(/* @vite-ignore */ url);
+      expect(preview).toHaveProperty('mountDocumentPreview', expect.any(Function));
+    } finally {
+      finishRegistration();
+      await ready;
+      warning.mockRestore();
       delete window.__LINNYA_RENDERER_PLUGIN_HOST_MODULES__;
       vi.doUnmock(specifier);
     }

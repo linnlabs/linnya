@@ -12,6 +12,7 @@ import {
 } from '../../../../../scripts/build/renderer-ui-runtime/rendererUiRuntimeEntryCatalog.mjs';
 
 import * as appLocalization from '@app/localization';
+import { readPendingProjectFileNodeType } from '@/app/layout/orchestration/projectFileNavigationIntent';
 import * as aiInvocationPort from '@plugin/renderer/aiInvocationPort';
 import * as composerCommandPort from '@plugin/renderer/composerCommandPort';
 import * as conversationSubrunInvocationPort from '@plugin/renderer/conversationSubrunInvocationPort';
@@ -45,6 +46,7 @@ import * as workspaceNavigation from '@plugin/renderer/workspaceNavigation';
 import * as workspaceRuntime from '@plugin/renderer/workspaceRuntime';
 
 const hostModuleGlobalKey = '__LINNYA_RENDERER_PLUGIN_HOST_MODULES__';
+const loadEmbeddedMarkdownEditor = () => import('@plugin/renderer/embeddedMarkdownEditor');
 
 interface RendererPluginHostModules {
   readonly vue: typeof vue;
@@ -91,7 +93,7 @@ export function installRendererPluginHostModules(): void {
       '@plugin/renderer/documentMutationPort': documentMutationPort,
       '@plugin/renderer/documentReferenceRuntimePort': documentReferenceRuntimePort,
       // 由协议模块在插件页面首次导入时等待实现，插件拿到的仍是同步编辑器和原始组件。
-      '@plugin/renderer/embeddedMarkdownEditor': () => import('@plugin/renderer/embeddedMarkdownEditor'),
+      '@plugin/renderer/embeddedMarkdownEditor': loadEmbeddedMarkdownEditor,
       '@plugin/renderer/referenceLinkUi': () => import('@plugin/renderer/referenceLinkUi'),
       '@plugin/renderer/subrunToolUi': () => import('@plugin/renderer/subrunToolUi'),
       '@plugin/renderer/exportArtifact': exportArtifact,
@@ -122,4 +124,11 @@ export function installRendererPluginHostModules(): void {
   };
 
   window[hostModuleGlobalKey] = modules;
+
+  // 插件页面的静态导入会等待编辑器实现。只在已有文件等待打开时并行预热，避免与对话首屏争用。
+  if (readPendingProjectFileNodeType()) {
+    void loadEmbeddedMarkdownEditor().catch((error: unknown) => {
+      console.warn('[renderer-plugin-loader] embedded editor preload failed', error);
+    });
+  }
 }
