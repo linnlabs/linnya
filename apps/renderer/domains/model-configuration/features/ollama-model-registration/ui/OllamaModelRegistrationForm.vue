@@ -144,11 +144,11 @@ const modelOptions = computed<CustomSelectOption[]>(() => {
   return availableModels.value.map(modelName => ({ value: modelName, text: modelName }));
 });
 
-function createInitialForm(): OllamaModelRegistrationFormValues {
+function createInitialForm(serviceUrl = 'http://localhost:11434'): OllamaModelRegistrationFormValues {
   return {
     endpointModelId: '',
     displayName: '',
-    serviceUrl: 'http://localhost:11434',
+    serviceUrl,
     contextWindowTokens: '32768',
     maxOutputTokens: '4096',
   };
@@ -182,10 +182,10 @@ async function submit(): Promise<void> {
       status.error = resolveRegistrationIssue(result.issue);
       return;
     }
-    form.value = createInitialForm();
+    // 注册只更新 Linnya 的模型目录，保留当前服务地址及其已发现的列表。
+    form.value = createInitialForm(form.value.serviceUrl);
     await props.refreshModelCatalog();
     showSuccess();
-    await refreshModels();
   } catch (error: unknown) {
     console.error('[CustomModelRegistration] Ollama 模型注册失败', {
       errorName: error instanceof Error ? error.name : 'UnknownError',

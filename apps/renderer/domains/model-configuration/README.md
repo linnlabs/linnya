@@ -122,7 +122,7 @@ Feature 之间只能依赖对方的
 `orchestration/`，不要塞进任意一个 store。
 
 `ModelRegistrationSettingsPage`
-只拥有页面级“供应商品牌 → 接入方式”选择状态。首次进入时先展示 OpenAI、OpenCode Go、Ollama Cloud、Kimi、Claude 五个常见供应商，并提供“其他供应商”下拉和“自定义 API”入口；选择后进入现有接入详情，保留顶部 Provider 下拉。已连接品牌仍显示“已连接”，不从首屏或下拉过滤；选择已配置 connection 后复用设置壳导航到该连接的模型管理，不再注册。一个品牌只有一条 connection 时直接进入 setup 或管理，多条时用
+只拥有页面级“供应商品牌 → 接入方式”选择状态。首次进入时先展示 OpenAI、OpenCode Go、Ollama Cloud、Kimi、Claude 五个常见供应商，并提供“其他供应商”下拉和“自定义 API”入口；选择后进入现有接入详情，保留顶部 Provider 下拉。已连接品牌仍显示“已连接”，不从首屏或下拉过滤。已配置的 API Key 和账号接入导航到该连接的模型管理，本地服务继续使用发现表单添加模型。一个品牌只有一条 connection 时直接进入 setup 或管理，多条时用
 `SettingsChoiceGroup` 展示带说明与标签的选择卡。页面按 connection setup
 schema 只挂载当前选择对应的 API-Key、账号授权、本地 runtime 或自定义表单，并只把
 `provider_connection_definition_id`
@@ -346,6 +346,7 @@ Provider 状态。Cloud 的模型来自正式 Catalog，用户只填写 Key，�
 拥有本地模型发现、表单和窄提交流程。刷新通过 `POST /api/v1/ollama/tags` 查询所填服务的
 `GET /api/tags`。App Server 校验模型名列表，失败只返回状态与固定说明，调用端断开时取消上游请求。
 表单修改地址时立即清除旧列表和选中的模型，并取消当前发现，仅当前请求可更新结果。
+注册成功后清理模型输入并重读 Linnya 目录，保留当前服务地址和已发现的模型列表。
 自定义 API 的 `/api/v1/custom-api-onboarding/discover` 使用独立的格式与容量探测合同。
 注册时 Renderer 提交 Provider Catalog 给出的
 `provider_connection_definition_id`、HTTP(S) 服务根地址、模型 ID、展示名和 token
