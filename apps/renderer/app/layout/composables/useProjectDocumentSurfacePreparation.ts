@@ -4,7 +4,20 @@ import { useNavigationScope } from '@/app/navigation';
 import { useCreatableDocumentTypes } from '@/app/plugins/composables';
 import type { DocumentTypeContribution } from '@/app/plugins/types';
 import { useWorkspaceTree } from '@/domains/workspace/tree';
+import {
+  DEFAULT_SURFACE_PREPARATION_CONCURRENCY,
+  createDocumentSurfacePreparationQueue,
+  type SurfacePreparationTarget,
+} from '../orchestration/documentSurfacePreparationQueue';
 import { useLayoutStore } from '../store/layoutStore';
+
+type PreparableDocumentTypeContribution = DocumentTypeContribution & SurfacePreparationTarget;
+
+function isPreparableDocumentType(
+  type: DocumentTypeContribution,
+): type is PreparableDocumentTypeContribution {
+  return typeof type.prepareSurface === 'function';
+}
 
 /** 按已展开的项目树准备文档类型。只消费已有节点，不发起树读取或文档会话。 */
 export function useProjectDocumentSurfacePreparation(): void {
@@ -15,6 +28,21 @@ export function useProjectDocumentSurfacePreparation(): void {
   const layout = useLayoutStore();
   const usedTypes = new Set<string>();
   let previousProject: string | null = null;
+  let lastRecordedOpenKey: string | null = null;
+
+  const preparationQueue = createDocumentSurfacePreparationQueue<PreparableDocumentTypeContribution>({
+    maxConcurrency: DEFAULT_SURFACE_PREPARATION_CONCURRENCY,
+    // 空闲回调没有超时；前台交互优先，真正打开文档也不依赖该回调执行。
+    scheduleIdle: onBrowserIdle,
+    runPrepare: async (type, signal) => {
+      // 文档窗格本身也是异步模块，首个插件文档可与编辑器一同载入。
+      await Promise.all([import('../document/DocumentPane.vue'), type.prepareSurface(signal)]);
+    },
+    onPrepareError: (type, error) => {
+      console.warn('[document-surface] 准备编辑器失败', type.nodeType, error);
+    },
+  });
+
   watch(() => ({
     project: navigation.currentProjectId,
     loading: tree.loadingProjectId,
@@ -28,7 +56,21 @@ export function useProjectDocumentSurfacePreparation(): void {
     }
     if (project !== previousProject) usedTypes.clear();
     previousProject = project;
-    if (active && active.projectId === project) usedTypes.add(active.type);
+    if (active && active.projectId === project) {
+      usedTypes.add(active.type);
+      const openKey = `${active.projectId}:${active.id}:${active.type}`;
+      if (openKey !== lastRecordedOpenKey) {
+        lastRecordedOpenKey = openKey;
+        const matchedType = types.find(
+          type => type.activeDocumentType === active.type && isPreparableDocumentType(type),
+        );
+        if (matchedType) {
+          preparationQueue.recordDocumentOpen(matchedType);
+        }
+      }
+    } else if (!active) {
+      lastRecordedOpenKey = null;
+    }
     // 新项目的根节点尚未返回时保留停放槽；两个都有画布的项目可以直接交接。
     if (project && loading === project && loaded !== project) return;
     for (const type of types) {
@@ -37,30 +79,21 @@ export function useProjectDocumentSurfacePreparation(): void {
       ));
     }
   }, { immediate: true, flush: 'post' });
-  const pending = new Map<DocumentTypeContribution, AbortController>();
-  watch(() => enabled.value.filter(type => type.prepareSurface && visibleTypes.value.has(type.nodeType)), types => {
-    for (const [type, controller] of pending) {
-      if (types.includes(type)) continue;
-      controller.abort();
-      pending.delete(type);
-    }
-    for (const type of types) {
-      const prepare = type.prepareSurface;
-      if (!prepare || pending.has(type)) continue;
-      const controller = new AbortController();
-      pending.set(type, controller);
-      // 空闲回调没有超时；前台交互优先，真正打开文档也不依赖该回调执行。
-      const cancel = onBrowserIdle(() => {
-        // 文档窗格本身也是异步模块，首个插件文档可与编辑器一同载入。
-        void Promise.all([import('../document/DocumentPane.vue'), prepare(controller.signal)]).catch(error => {
-          if (!controller.signal.aborted) console.warn('[document-surface] 准备编辑器失败', type.nodeType, error);
-        });
-      });
-      controller.signal.addEventListener('abort', cancel, { once: true });
-    }
-  }, { immediate: true, flush: 'post' });
+
+  watch(
+    () => enabled.value.filter(
+      (type): type is PreparableDocumentTypeContribution => (
+        isPreparableDocumentType(type) && visibleTypes.value.has(type.nodeType)
+      ),
+    ),
+    (types) => {
+      preparationQueue.syncTargets(types);
+    },
+    { immediate: true, flush: 'post' },
+  );
+
   onScopeDispose(() => {
-    for (const controller of pending.values()) controller.abort();
+    preparationQueue.dispose();
     for (const type of enabled.value) type.setSurfaceRetention?.(false);
   });
 }

@@ -1,4 +1,8 @@
-/* 普通工具标题、Subrun 标题与步骤共用同一条扫光，尺寸与布局留给业务表面。 */
+/*
+ * 普通工具标题、Subrun 标题与步骤共用同一条扫光，尺寸与布局留给业务表面。
+ * 纯文本默认走静态蒙版窗口 + 内层反向 transform 抵消，保持字形扫光观感并在合成器线程运行；
+ * 仅在传入非纯文本 slot 时回退到 background-clip: text。
+ */
 .execution-progress-text--shimmer {
   background: linear-gradient(
     90deg,
@@ -15,6 +19,58 @@
   animation: conversation-execution-shimmer 2.6s ease-in-out infinite;
 }
 
+/* 仅在宿主未声明 display 时让行内 span 成为 inline-block，保证多行文本包含块含行高且不覆盖 inline-flex 等宿主布局。 */
+:where(.execution-progress-text--composited) {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: baseline;
+}
+
+.execution-progress-text--shimmer.execution-progress-text--composited {
+  position: relative;
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  -webkit-text-fill-color: var(--color-text-placeholder);
+  animation: none;
+}
+
+.execution-progress-text__shimmer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  white-space: inherit;
+  text-overflow: inherit;
+}
+
+.execution-progress-text__shimmer-mask {
+  position: absolute;
+  inset: 0;
+  white-space: inherit;
+  text-overflow: inherit;
+  mask-image: linear-gradient(
+    90deg,
+    transparent 44%,
+    var(--color-black) 50%,
+    transparent 56%
+  );
+  animation: conversation-execution-shimmer-mask 2.6s ease-in-out infinite;
+}
+
+.execution-progress-text__shimmer-mask::before {
+  content: attr(data-shimmer-text);
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  white-space: inherit;
+  text-overflow: inherit;
+  color: var(--color-text-primary);
+  -webkit-text-fill-color: var(--color-text-primary);
+  animation: conversation-execution-shimmer-text 2.6s ease-in-out infinite;
+}
+
 .execution-progress-text--pulse {
   animation: conversation-execution-pulse 1.5s ease-in-out infinite;
 }
@@ -26,6 +82,26 @@
 
   100% {
     background-position: -100% 0;
+  }
+}
+
+@keyframes conversation-execution-shimmer-mask {
+  0% {
+    transform: translateX(-50%);
+  }
+
+  100% {
+    transform: translateX(150%);
+  }
+}
+
+@keyframes conversation-execution-shimmer-text {
+  0% {
+    transform: translateX(50%);
+  }
+
+  100% {
+    transform: translateX(-150%);
   }
 }
 
@@ -41,10 +117,20 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .execution-progress-text--shimmer {
+  .execution-progress-text--shimmer,
+  .execution-progress-text--shimmer.execution-progress-text--composited {
     animation: none;
     background: none;
     -webkit-text-fill-color: currentcolor;
+  }
+
+  .execution-progress-text__shimmer {
+    display: none;
+  }
+
+  .execution-progress-text__shimmer-mask,
+  .execution-progress-text__shimmer-mask::before {
+    animation: none;
   }
 
   .execution-progress-text--pulse {

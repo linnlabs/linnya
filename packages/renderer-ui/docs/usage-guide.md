@@ -13,6 +13,10 @@ theme/token/scroll 均由 package 唯一拥有；Editor 选区业务和 Citation
 - 改样式前后按[设计规范第 15 节“细节清单”](./design.md#15-细节清单)自查：间距、行高、字号的改动先量尺寸再动手；带边框控件的奇数内边距不要直接吸附；胶囊用 `--radius-full`；浮层 z-index 只用层级 token。
 - 插件 renderer 直接依赖 `@linnya/renderer-ui`；仍需要 Host 业务能力时使用按能力命名的窄 facade（例如 `subrunToolUi`），禁止通过通用 UI barrel 或 deep import Host 内部路径。
 
+### 排序与布局图标
+
+`ArrowSortIcon` 的 `direction` 默认是 `both`。已按该列排序时，调用方按当前顺序传 `up` 或 `down`。`GridIcon` 表示网格排布，`GroupListIcon` 表示分组列表，`LineSpacingIcon` 表示行距。这些图标继承 `currentColor`，纯图标按钮的操作名称由按钮的 `label` 提供。
+
 ### Linnya 品牌图标
 
 `LinnyaIcon` 从 `/icons` 入口消费。默认 `compact` 稿适用于小尺寸；32px 及以上使用
@@ -344,6 +348,7 @@ domain/feature 命名空间；`.tt-tag-chip*`、`.checkbox-*` 与 `.radio-*` 都
 ```
 
 - 编辑中只有一种外观：28px 高、主题色细描边、不透明底色、主文字色，字体继承所在位置。
+- `multiline` 为真时渲染自动折行增高的 `<textarea>`（外观与单行一致，用于可能折行的标题原位重命名）：回车提交、`Shift+Enter` 既不换行也不提交，粘贴的换行符会自动剔除，Esc 取消、失焦提交、输入法组字规则与单行一致。
 - `variant="inline"`（默认）嵌在列表行里，从被替换文字的起点开始占满剩余宽度，与行首图标保持原有间距。
 - `variant="floating"` 浮在画布等内容上：宽度随文字在 96–280px 间伸缩、文字居中，带浮层阴影；位置由宿主决定。
 - 回车与失焦发出 `commit`，Esc 发出 `cancel`；一次编辑只结束一次，提交后宿主卸载或移走焦点不会再次提交。

@@ -1,3 +1,7 @@
+import { defineProjectTemplateContract } from '@linnya/plugin-host-contract/backend/__tests__/projectTemplateContract';
+import { backendPluginRegistry } from 'src/app-hosts/linnya/plugin-registry/registry';
+import { getEnabledProjectTemplates } from 'src/app-hosts/linnya/plugin-registry/registeredContributions';
+import { clearPluginRuntimeStateForTests, setPluginRuntimeStateForTests } from 'src/app-hosts/linnya/plugin-registry/pluginRuntimeState';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createProjectLifecycle, PROJECT_SCHEMAS } from 'src/domains/projects';
@@ -26,6 +30,7 @@ describe('Project Renderer gateway → Backend IPC → SQLite', () => {
         catalog: createSqliteProjectDeletionCatalog(db, createProjectLifecycle(db)),
         conversations: { requestDeletion: vi.fn(async () => true) },
       }),
+      getEnabledProjectTemplates,
     );
     vi.stubGlobal('window', {
       electronAPI: {
@@ -35,8 +40,29 @@ describe('Project Renderer gateway → Backend IPC → SQLite', () => {
   });
 
   afterEach(() => {
+    clearPluginRuntimeStateForTests();
     vi.unstubAllGlobals();
     db.close();
+  });
+
+  defineProjectTemplateContract('项目 IPC 与 SQLite', (pluginId, templates) => {
+    backendPluginRegistry.register({ meta: { id: pluginId, name: 'Archive', description: '', version: '1', developer: 'Fixture', builtin: false }, projectTemplates: templates });
+    function setEnabled(id: string, enabled: boolean) {
+      setPluginRuntimeStateForTests({ installedPluginIds: [id], enabledPluginIds: enabled ? [id] : [] });
+    }
+    setEnabled(pluginId, true);
+    return { setEnabled, readName: id => createProjectLifecycle(db).get(id).name,
+      async list() {
+        const result = await projectGateway.listTemplates();
+        if (!result.success) throw Error(result.error);
+        return result.data;
+      },
+      async create(input) {
+        const result = await projectGateway.create(input);
+        if (!result.success) throw Error(result.error);
+        return result.data;
+      },
+    };
   });
 
   it('creates, lists, renames and deletes ordinary projects through the existing Desktop channels', async () => {

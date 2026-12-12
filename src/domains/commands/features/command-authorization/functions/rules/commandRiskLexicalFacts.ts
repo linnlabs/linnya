@@ -25,17 +25,20 @@ function isKnownWrapper(params: {
   readonly platform: 'macos' | 'windows';
   readonly shellSemantics: CommandRiskLexicalSegment['shellSemantics'];
 }): boolean {
-  if (params.platform === 'windows') {
-    return params.executable === 'cmd'
-      || (params.shellSemantics === 'cmd' && params.executable === 'call');
-  }
-  return [
+  if (
+    params.platform === 'windows'
+    && (
+      params.executable === 'cmd'
+      || (params.shellSemantics === 'cmd' && params.executable === 'call')
+    )
+  ) return true;
+  return params.shellSemantics === 'zsh' && [
     'env', 'sudo', 'doas', 'command', 'builtin', 'nohup', 'exec', 'time',
     'noglob', 'nice', 'xargs',
   ].includes(params.executable);
 }
 
-function executableLookupKey(
+export function executableLookupKey(
   token: string,
   platform: 'macos' | 'windows',
   shellSemantics?: CommandRiskLexicalSegment['shellSemantics'],
@@ -112,6 +115,10 @@ function findXargsCommand(tokens: readonly string[], start: number): number {
 /**
  * wrapper 只影响“真正执行的是哪个字面量命令”，不能抹掉原 segment。系统提权等
  * 规则仍会检查 originalTokens，其他规则使用 executableTokens 看穿常见 wrapper。
+ *
+ * POSIX wrapper（env、sudo、xargs 等）和保留字按段自己的语法识别，不按平台：Windows 上
+ * `bash -c`、`wsl` 展开出的 Git Bash / WSL 脚本同样是 POSIX Shell，`wsl sudo rm -rf …`
+ * 里真正执行的是 rm。cmd/call 仍只在 Windows 上识别。
  */
 export function commandSegmentFacts(
   segment: CommandRiskLexicalSegment,
@@ -128,7 +135,7 @@ export function commandSegmentFacts(
   const wrappers: string[] = [];
   let index = 0;
   let shellSemantics = segment.shellSemantics;
-  if (platform === 'macos') {
+  if (shellSemantics === 'zsh') {
     // `if …; then rm -rf x; fi` 里扫描器切出的段以 then 开头，真正执行的是后面的命令。
     // 关键字记进 wrappers，让“裸命令”才成立的豁免（如本会话目录内删除）对它们保持关闭；
     // 但不计入已知 wrapper 的深度上限，那个上限只约束 sudo/env 等的展开成本。
@@ -162,42 +169,42 @@ export function commandSegmentFacts(
       index += 1;
       continue;
     }
-    if (platform === 'macos' && executable === 'env') {
+    if (shellSemantics === 'zsh' && executable === 'env') {
       wrappers.push(executable);
       index = skipEnvPrefix(tokens, index + 1);
       continue;
     }
-    if (platform === 'macos' && (executable === 'sudo' || executable === 'doas')) {
+    if (shellSemantics === 'zsh' && (executable === 'sudo' || executable === 'doas')) {
       wrappers.push(executable);
       index = skipSudoOptions(tokens, index + 1);
       continue;
     }
     if (
-      platform === 'macos'
+      shellSemantics === 'zsh'
       && (executable === 'command' || executable === 'builtin' || executable === 'nohup')
     ) {
       wrappers.push(executable);
       index = skipOptionsWithoutValues(tokens, index + 1);
       continue;
     }
-    if (platform === 'macos' && executable === 'exec') {
+    if (shellSemantics === 'zsh' && executable === 'exec') {
       wrappers.push(executable);
       index = skipExecOptions(tokens, index + 1);
       continue;
     }
-    if (platform === 'macos' && (executable === 'time' || executable === 'noglob')) {
+    if (shellSemantics === 'zsh' && (executable === 'time' || executable === 'noglob')) {
       wrappers.push(executable);
       index = skipOptionsWithoutValues(tokens, index + 1);
       continue;
     }
-    if (platform === 'macos' && executable === 'nice') {
+    if (shellSemantics === 'zsh' && executable === 'nice') {
       wrappers.push(executable);
       index += 1;
       if (tokens[index] === '-n') index += 2;
       else if (tokens[index] && /^-\d+$/u.test(tokens[index])) index += 1;
       continue;
     }
-    if (platform === 'macos' && executable === 'xargs') {
+    if (shellSemantics === 'zsh' && executable === 'xargs') {
       wrappers.push(executable);
       index = findXargsCommand(tokens, index + 1);
       continue;

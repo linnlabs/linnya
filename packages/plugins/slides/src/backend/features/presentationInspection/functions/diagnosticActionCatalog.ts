@@ -14,6 +14,7 @@ const ACTION_BY_CODE = {
   zero_sized_renderable: '为可渲染节点提供有效宽高',
   layout_constraint_compressed: '修正父级约束或节点声明尺寸，避免非预期压缩',
   descendant_outside_computed_parent: '修正父容器尺寸或后代定位关系',
+  text_outside_container: '加宽或加高下面的卡片、胶囊，或缩短文字、调小字号，让字行回到形状里',
   font_size_below_floor: '提高字号；放不下就拆页，不删要点。图注、标签写 role: "caption" 或 "label"',
   font_size_tier_overload: '合并相近字号层级，收敛排版层次',
   font_family_inconsistent: '复核字体使用并收敛非必要字体族',

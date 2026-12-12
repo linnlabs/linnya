@@ -1,0 +1,23 @@
+{
+  "id": "base",
+  "version": "0.1.0",
+  "name": "多维表格",
+  "description": "在项目文档树中创建和打开多维表格。",
+  "developer": "Linnya",
+  "details": ["每张表在项目中有独立的文档身份，副本和原表可以分别打开。"],
+  "releaseNotes": [{ "version": "0.1.0", "title": "空表文档", "description": "支持新建、打开、复制和移入回收站。" }],
+  "skills": [
+    { "name": "base-tables", "description": "创建多维表格、自定义状态和多选标签、编辑行与视图。" },
+    { "name": "base-tasks", "description": "在项目表中登记、领取和交付任务。" }
+  ],
+  "entry": {
+    "backend": "./dist/backend/index.cjs",
+    "renderer": "./dist/renderer/index.js",
+    "command": "./dist/cli/base-cli.cjs"
+  },
+  "dependsOn": ["platform"],
+  "compat": { "minApp": "0.3.0", "rendererUi": "^3.31.0" },
+  "ownedTables": ["base_documents", "base_column_changes", "base_field_display", "base_task_reviews", "base_task_handoffs", "base_csv_imports", "base_agent_review_groups", "base_agent_review_records"],
+  "ownedFileTypes": [{ "nodeType": "base", "extension": ".base", "label": "多维表格" }],
+  "migrations": [{ "version": 1, "description": "Base document content" }, { "version": 2, "description": "Column change receipts" }, { "version": 3, "description": "Task review activity" }, { "version": 4, "description": "Task handoff receipts" }, { "version": 5, "description": "Resumable CSV imports" }, { "version": 6, "description": "Table creation provenance" }, { "version": 7, "description": "Task note timestamps" }, { "version": 8, "description": "Column duplication receipts" }, { "version": 9, "description": "Agent change review groups" }, { "version": 10, "description": "Store review records independently" }, { "version": 11, "description": "Retain generation settings for explicit column conversion undo" }]
+}

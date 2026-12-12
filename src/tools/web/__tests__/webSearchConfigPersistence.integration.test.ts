@@ -65,6 +65,27 @@ describe('Web Search 配置保存与重启恢复', () => {
     expect(fs.readFileSync(credentialPath(configPath), 'utf8')).toContain('tavily-key');
   });
 
+  it('从 v3 偏好恢复自托管地址，后续保存也不带入其他引擎的旧 Key', async () => {
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    fs.writeFileSync(configPath, JSON.stringify({
+      version: 3,
+      settings: {
+        engine: 'searxng',
+        slots: {
+          searxng: { keySource: 'none', searxngBaseUrl: 'https://search.example.com' },
+          serper: { keySource: 'byok', byokKey: 'obsolete-key' },
+        },
+      },
+    }));
+    const store = await FileWebSearchConfigStore.open(configPath, storage(configPath));
+    expect(store.read()).toEqual({
+      engine: 'searxng', keySource: 'none', searxngBaseUrl: 'https://search.example.com/',
+    });
+    await store.save({ engine: 'serper', keySource: 'byok' });
+    expect(store.read()).not.toHaveProperty('byokKey');
+    expect(fs.readFileSync(credentialPath(configPath), 'utf8')).not.toContain('obsolete-key');
+  });
+
   it('旧版本配置明确失败，不保留 Cloud 搜索兼容读取', async () => {
     fs.mkdirSync(path.dirname(configPath), { recursive: true });
     fs.writeFileSync(configPath, JSON.stringify({

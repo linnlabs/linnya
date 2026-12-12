@@ -33,6 +33,7 @@ afterEach(async () => {
 function createRouteDependencies(): RouteDependencies {
   return {
     projectDeletionRegistration: { register: vi.fn() },
+    registerClaimRevocationCancel: vi.fn(),
     commandApprovalControl: createCommandApprovalHost(),
     externalCommandApproval: { read: () => ({ permitted: false, host: 'desktop' }) },
     documentOcr: {

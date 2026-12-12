@@ -1,0 +1,68 @@
+{
+  "name": "@plugin/base",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Linnya multidimensional table document plugin",
+  "linnya": {
+    "release": {
+      "includeInOfficialRelease": true
+    },
+    "development": {
+      "backendLoading": "disk",
+      "backendWatchConfig": "tsup.plugin.config.ts",
+      "additionalBuilds": [
+        {
+          "id": "renderer",
+          "type": "configured",
+          "builder": "vite",
+          "config": "vite.plugin.config.mts"
+        }
+      ],
+      "requiredOutputs": [
+        "dist/backend/index.cjs",
+        "dist/backend/field-work.cjs",
+        "dist/cli/base-cli.cjs",
+        "dist/renderer/index.js"
+      ]
+    }
+  },
+  "exports": {
+    "./shared": "./src/shared/index.ts",
+    "./backend": "./src/backend/index.ts",
+    "./renderer": "./src/renderer/index.ts"
+  },
+  "scripts": {
+    "dev": "vite --config dev/renderer/vite.config.mts",
+    "dev:grid": "pnpm run dev",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --config vitest.config.ts",
+    "build:backend": "tsup --config tsup.plugin.config.ts",
+    "build:renderer": "vite build --config vite.plugin.config.mts",
+    "build": "pnpm run build:backend && pnpm run build:renderer",
+    "package:artifact": "pnpm run build && node ../../../scripts/release/package-plugin-artifact.mjs base"
+  },
+  "dependencies": {
+    "@app/schemas": "workspace:*",
+    "@tanstack/vue-virtual": "3.13.31",
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "@linnya/renderer-ui": "^3.31.0",
+    "vue": ">=3.5.0 <4"
+  },
+  "devDependencies": {
+    "@linnya/foundation": "workspace:*",
+    "@linnya/plugin-host-contract": "workspace:*",
+    "@linnya/renderer-ui": "workspace:*",
+    "@types/node": "^24.0.0",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "tsup": "^8.0.0",
+    "typescript": "^5.5.4",
+    "vite": "^6.2.0",
+    "vitest": "^4.1.12",
+    "vue": "^3.5.44",
+    "vue-tsc": "~3.1.0"
+  }
+}

@@ -11,6 +11,7 @@ export interface PluginDocumentImageAssetRuntimePort {
     readonly usageHint: string;
   }): Promise<PluginDocumentImageAsset>;
   adoptImageBytes(input: {
+    readonly fileName?: string;
     readonly documentId: string;
     readonly bytes: Uint8Array;
     readonly usageHint: string;
@@ -45,12 +46,22 @@ export class PluginDocumentImageAssetError extends Error {
 }
 
 /**
+ * 受管资产文件所在的数据根。数据库只存相对数据根的地址，换库不换根就会到别处找文件。
+ * 只给没有宿主路径事实的独立进程用（例如只读打开另一套数据库的独立 CLI），由该进程按它打开的库给出；
+ * App 内调用省略，沿用当前运行域的数据根。
+ */
+export interface PluginDocumentAssetStorageRoot {
+  readonly appDataRoot: string;
+}
+
+/**
  * 以当前 workspace 数据库装配文档图片接管端口。
  *
  * 参数保持 opaque，插件不能依赖宿主 SQLite 实现；宿主会验证实际数据库能力。
  */
 export declare function createDocumentImageAssetRuntime(
-  databaseValue: unknown
+  databaseValue: unknown,
+  storage?: PluginDocumentAssetStorageRoot
 ): PluginDocumentImageAssetRuntimePort;
 /** dry-run使用与正式图片准入相同的产品预算，不建立资源或归属。 */
 export declare function readDocumentImageAssetLimits(): { readonly maxImageBytes: number; readonly maxImagePixels: number };

@@ -1,7 +1,7 @@
 import { Logger } from '../../../shared/logger.js';
 import { APP_SERVER_HEALTH_STATE_CHANNEL } from '../../../shared/app-server-health/definitions/appServerHealthMessage';
 import { store } from '../../store/index.js';
-import { getMainWindow } from '../../window-manager.js';
+import { getMainWindow } from '../../window-manager.ts';
 import { type AppServerHealthController, createAppServerHealthController } from './createAppServerHealthController';
 
 const CRASH_HISTORY_KEY = 'appServerHealth.crashTimestamps';

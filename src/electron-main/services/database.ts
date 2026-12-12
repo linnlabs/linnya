@@ -1,3 +1,7 @@
+import { getProjectTrashSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/project-trash/purgeJobs';
+import { installRecordSubscriptions } from '../../domains/semantic-layer/infrastructure/sqlite/records/recordSubscriptions';
+import { workspaceDocumentChangeSource } from '../../features/workspace/infrastructure/sqlite/workspaceDocumentChangeSource';
+import { WorkspaceDatabase } from '../../infra/sqlite/workspaceDatabase';
 import { createWorkspaceWriteTransaction } from '../../infra/sqlite/workspaceWriteTransaction';
 /**
  * @file database.ts
@@ -90,6 +94,7 @@ export class DatabaseService {
       ...getSemanticLayerSchemaProviders(),
       ...getColorPaletteSchemaProviders(),
       ...getProjectDeletionSchemaProviders(),
+      ...getProjectTrashSchemaProviders(),
       ...getProjectSavedFilterSchemaProviders(),
       ...getCitationRefClaimSchemaProviders(),
       ...getConversationFilesSchemaProviders(),
@@ -185,6 +190,7 @@ export class DatabaseService {
     // - installed_plugins / plugin_migrations 是宿主插件平台表，由当前 provider 建立；
     // - 插件 schema provider 不能放进 createTables()，否则会早于插件安装态执行；
     // - worker 只需要轻量 DB 连接，不能因为 import DatabaseService 静态加载 Electron/plugin runtime。
+    installRecordSubscriptions(db, workspaceDocumentChangeSource);
     options.lifecycleBootstrap?.(db);
     this.createDependentSchema();
   }
@@ -247,7 +253,7 @@ export class DatabaseService {
     if (this.db) {
       return this.db;
     }
-    const db = new Database(this.dbPath);
+    const db = new WorkspaceDatabase(this.dbPath);
     this.db = db;
     return db;
   }

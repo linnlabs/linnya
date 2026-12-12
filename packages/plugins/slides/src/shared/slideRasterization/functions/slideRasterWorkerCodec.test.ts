@@ -174,6 +174,21 @@ describe('slide raster worker codec', () => {
     })).toThrow('Invalid slide raster result bytes');
   });
 
+  it('accepts rgba pixels only when they cover the whole page', () => {
+    // 取样按 宽×高 定位像素；长度对不上时宁可拒收，不让对比度读到错位的像素。
+    const pixels = (byteLength: number) => createSlideRasterWorkerResponsePayload({
+      status: 'success',
+      requestId: 'request-1',
+      format: 'rgba',
+      widthPx: 4,
+      heightPx: 2,
+      bytes: new Uint8Array(byteLength),
+    });
+    expect(parseSlideRasterWorkerResponsePayload(pixels(4 * 2 * 4))).toEqual(pixels(4 * 2 * 4));
+    expect(() => parseSlideRasterWorkerResponsePayload(pixels(4 * 2 * 4 - 4)))
+      .toThrow('Invalid slide raster pixel length');
+  });
+
   it('validates nested render-model fields before accepting a worker request', () => {
     const nested = createNestedRequest();
     expect(parseSlideRasterWorkerRequestPayload(

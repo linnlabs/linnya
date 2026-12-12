@@ -41,6 +41,14 @@
         >
           {{ riskMessage }}
         </p>
+
+        <!-- 确认前的附加选择（如勾选项）放在说明之后、按钮之前；只放与本次确认直接相关的小控件。 -->
+        <div
+          v-if="$slots.default"
+          class="alert-dialog-extra"
+        >
+          <slot />
+        </div>
       </div>
     </div>
 

@@ -1,4 +1,9 @@
-import { readPresentationBuildFailureCode, type PresentationBuildFailureCode } from '../../presentationBuildFailure';
+import {
+  PresentationBuildFailureError,
+  readPresentationBuildFailureCode,
+  type PresentationBuildFailure,
+  type PresentationBuildFailureCode,
+} from '../../presentationBuildFailure';
 import { PresentationNotFoundError, PresentationUnresolvedDraftError } from '../../../persistence/definitions/presentationRepository';
 import { SlidesCliError, SlidesCliExitCode } from '../definitions/slidesCli';
 
@@ -12,6 +17,20 @@ export function toSlidesCliError(error: unknown): SlidesCliError | undefined {
     return new SlidesCliError('slides.cli.presentation_unavailable', SlidesCliExitCode.PRESENTATION_UNAVAILABLE,
       'Presentation could not be found.');
   }
+  if (error instanceof PresentationBuildFailureError) {
+    return presentationBuildFailedCliError(error.failure);
+  }
+}
+
+/**
+ * 命令要先把当前版本重建成 RenderModel；重建失败是有稳定 code 的业务结果（例如图片缺绑定），
+ * 不是 CLI 自身故障。原样带出 build_failure_code、summary 与 nextAction，调用方据此处理；
+ * summary 按构建失败合同不含路径与内部原因，referenceId 用来对上宿主日志。
+ */
+function presentationBuildFailedCliError(failure: PresentationBuildFailure): SlidesCliError {
+  const reference = failure.referenceId ? `; reference_id=${failure.referenceId}` : '';
+  return new SlidesCliError('slides.cli.presentation_build_failed', SlidesCliExitCode.PRESENTATION_UNAVAILABLE,
+    `The current presentation version could not be rebuilt; build_failure_code=${failure.code}${reference}. ${failure.summary} ${failure.nextAction}`);
 }
 
 export function unresolvedDraftCliError(operation: string, lastErrorKind?: string | null): SlidesCliError {

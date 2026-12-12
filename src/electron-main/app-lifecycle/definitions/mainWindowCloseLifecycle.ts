@@ -31,3 +31,10 @@ export interface MainWindowCloseLifecyclePorts {
 export interface MainWindowCloseLifecycle {
   requestClose(intent: MainWindowCloseIntent): Promise<MainWindowCloseOutcome>;
 }
+
+/** 窗口层复用关闭流程的端口，并连接 App 退出与新窗口准入。 */
+export interface MainWindowCloseConfiguration extends Partial<Omit<MainWindowCloseLifecyclePorts, 'prepareRendererForClose'>> {
+  readonly requestShutdown?: () => Promise<unknown>;
+  readonly isWindowClosePermitted?: () => boolean;
+  readonly canAcceptWindowRequests?: () => boolean;
+}

@@ -54,7 +54,6 @@ import {
 } from '../flow.persistence';
 import { createDirectFlowConversationAdmissionPort } from '../__test-helpers__/createDirectFlowConversationAdmissionPort';
 import type { FlowAgentRunExecution, FlowAgentRunRequest } from '../flow.runner-handoff';
-import { HistoryRepository } from 'src/features/conversation/history/history.repository';
 import {
   configureAgentRuntimeSingletons,
   resetAgentRuntimeSingletonsForTest,
@@ -332,13 +331,12 @@ describe('Flow image attachment durable lifecycle', () => {
     if (!parsedRequest.success) {
       throw new Error(`image lifecycle request is invalid: ${parsedRequest.error.message}`);
     }
-    const historyRepository = new HistoryRepository(store);
     const historyHandler = new HistoryHandlerService(
-      createFlowHistoryAccessPort(historyRepository)
+      createFlowHistoryAccessPort(store)
     );
     const persistenceCoordinator = new EventPersistenceCoordinator({
-      persistencePort: createConversationPersistencePort(historyRepository),
-      conversationAdmission: createDirectFlowConversationAdmissionPort(historyRepository),
+      persistencePort: createConversationPersistencePort(store),
+      conversationAdmission: createDirectFlowConversationAdmissionPort(store),
     });
     const agentRuntime = configureAgentRuntimeSingletons({ db, eventStore: store });
     const executionOrder: string[] = [];
@@ -510,12 +508,12 @@ describe('Flow image attachment durable lifecycle', () => {
     expect(rebuilt.messages).toEqual(incremental.messages);
 
     // 模拟刷新后的历史恢复：后续链路只消费 SQLite 事实事件，不复用本轮内存事件或 draft。
-    const replayedHistory = await historyRepository.readEvents(conversationId, {
+    const replayedHistory = await store.readEvents(conversationId, {
       direction: 'forward',
       limit: 20,
     });
     const replayedUserEvent = replayedHistory.events.find(
-      (event): event is UserInputEvent =>
+      (event): event is typeof event & UserInputEvent =>
         event.id === 'event-image-lifecycle' && event.type === 'user_input'
     );
     if (!replayedUserEvent)

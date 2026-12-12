@@ -1,6 +1,7 @@
 import type { RenderSlideSize } from '../../renderModel';
 import {
   SLIDE_RASTER_FORMAT,
+  type SlideRasterFormat,
   type SlideRasterPixelSize,
   type SlideRasterProfile,
 } from '../definitions/slideRasterization';
@@ -13,6 +14,8 @@ export interface CreateAspectRatioSlideRasterProfileInput {
   slideSize: RenderSlideSize;
   viewportWidthPx: number;
   pixelRatio: number;
+  /** 缺省为 PNG；只有 backend 自己读像素时才用 rgba。 */
+  format?: SlideRasterFormat;
 }
 
 /** 单页 raster 输出的统一像素预算，参数入口与截图运行时必须共用。 */
@@ -37,7 +40,7 @@ export function createAspectRatioSlideRasterProfile(
       input.viewportWidthPx * (input.slideSize.height / input.slideSize.width),
     ),
     pixelRatio: input.pixelRatio,
-    format: SLIDE_RASTER_FORMAT,
+    format: input.format ?? SLIDE_RASTER_FORMAT,
   };
 }
 

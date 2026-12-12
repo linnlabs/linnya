@@ -1,3 +1,4 @@
+import { createSchemaWorker } from '../../app-hosts/linnya/adapters/semantic-schema-worker/schemaWorker';
 import { SQLiteRunRegistryStore } from 'src/app-hosts/linnya/adapters/persistence/run-registry';
 import { selectRunRecoveryRetention } from 'src/app-hosts/linnya/application/run-resumption';
 import { randomUUID } from 'node:crypto';
@@ -43,6 +44,7 @@ import type { RuntimePathRoots } from 'src/shared/runtime-paths';
 export interface InitializedServices {
   transcriptionService: TranscriptionService;
   databaseService: DatabaseService;
+  schemaWorker: Pick<ReturnType<typeof createSchemaWorker>, 'stop' | 'hasActiveWork'>;
   documentOcr: DocumentOcrPort;
   /** 本次启动停掉的能力；为空表示全部启动成功。 */
   capabilityFailures: readonly StartupCapabilityFailure[];
@@ -144,6 +146,7 @@ export class ServiceInitializer {
 
       return {
         transcriptionService,
+        schemaWorker: createSchemaWorker(databaseService.getDb(), this.queueWorkerRuntime.semanticSchemaScriptPath),
         databaseService,
         documentOcr,
         capabilityFailures: Object.freeze([...capabilityFailures]),

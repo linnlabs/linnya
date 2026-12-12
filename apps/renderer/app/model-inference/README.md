@@ -8,6 +8,8 @@
 
 ## 流的读取与成败
 
+两个入口通过同一处代码装配编辑请求并发送到 Backend。缓冲入口另发送后台通道、事件显示范围和自动补全提示；逐段回调入口沿用共用字段。请求正文只发给本地 Backend。
+
 两个入口共用 `orchestration/readGenerationEventStream.ts` 读 `/conversation/next` 的 SSE：分帧用 Linnkit 的 `createServerSentEventFrameParser`，每个事件用 `validateSSEEvent` 校验，事件名与 payload 类型必须一致。成败只按整条流的收尾判断（`functions/resolveGenerationStreamFailure.ts`）：
 
 - 收到 `error` / `transport_error`，或 `transport_end` 的原因不是 `complete`，都算失败；

@@ -313,6 +313,7 @@
     </Teleport>
 
     <ReadingTypographyPanel
+      v-if="hasOpenedReadingTypography"
       :open="showReadingTypography"
       :anchor="docMenuButtonRef"
       @close="showReadingTypography = false"
@@ -325,6 +326,7 @@
       :document-id="historyPanelShown.documentId"
       :preview-component="historyPanelShown.previewComponent"
       :client-session-id="historyPanelShown.clientSessionId"
+      :name-author="documentVersionAuthorName"
       @close="closeDocumentHistory"
       @after-leave="onHistoryPanelAfterLeave"
     />
@@ -372,7 +374,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue';
 import { useUIStore } from '@/shared/stores/ui';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
 import { useNavigationScope } from '@/app/navigation';
@@ -386,7 +388,7 @@ import type { DocumentActionMenuContext } from '@/app/plugins/types';
 import { useDocumentActionMenu, useDocumentTypeAvailabilityByActiveType } from '@/app/plugins/composables';
 import { DocumentBacklinksPanel, useBacklinksMessages } from '@/domains/document-references';
 import { readDocumentTypeIcon } from '@/app/plugins/documentTypePresentation';
-import { openDocumentOccurrence } from '@/domains/editor/features/document-references';
+import type { DocumentOccurrenceJump } from '@/domains/editor/features/document-references/definitions/documentOccurrenceJump';
 import { DocumentHistoryPanel, useHistoryMessages } from '@/domains/document-history';
 import { getDocumentTypeByActiveType, getDocumentTypeByNodeType } from '@/app/plugins/registry';
 import type { DocumentActionMenuOptionValue } from '@/app/plugins/types';
@@ -400,8 +402,12 @@ import { HistoryIcon } from '@linnya/renderer-ui/icons';
 import { SwapPaneIcon } from '@linnya/renderer-ui/icons';
 import { SidebarIcon } from '@linnya/renderer-ui/icons';
 import { TimelineIcon } from '@linnya/renderer-ui/icons';
-import ReviewSidebar from '@/domains/editor/features/Review/ui/ReviewSidebar.vue';
-import { ReadingTypographyPanel } from '@/domains/editor/features/reading-typography';
+const ReviewSidebar = defineAsyncComponent(
+  () => import('@/domains/editor/features/Review/ui/ReviewSidebar.vue'),
+);
+const ReadingTypographyPanel = defineAsyncComponent(
+  () => import('@/domains/editor/features/reading-typography/ui/ReadingTypographyPanel.vue'),
+);
 import HistoryDropdown from '@/domains/conversation/history/components/HistoryDropdown.vue';
 import PaneDivider from '@/app/layout/components/PaneDivider.vue';
 import DocumentTabStrip from './DocumentTabStrip.vue';
@@ -409,11 +415,12 @@ import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
 import {
   requestSubrunDetailReturnToParent,
   useSubrunDetailSurfaceScope,
-} from '@/domains/conversation/features/subrun-detail';
+} from '@/domains/conversation/features/subrun-detail/store/subrunDetailSurfaceStore';
 import { useConversationLocalization } from '@/domains/conversation/ui/useConversationLocalization';
 import { computeHeaderPaneGeometry } from '@/app/layout/functions/headerPaneGeometry';
 import { revealSidebarConversationHistory } from '@/app/layout/orchestration/revealSidebarConversationHistory';
 import { useDocumentHistoryPanel } from '@/app/layout/composables/useDocumentHistoryPanel';
+import { useDocumentVersionAuthorName } from '@/app/workflows/actor-names/useActorDisplayNames';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 import { projectConversationHeaderBreadcrumbSegments } from '@/domains/conversation/functions/conversationTitlePresentation';
 import { startDraftConversation } from '@/domains/conversation/services/orchestration/startDraftConversation';
@@ -465,6 +472,8 @@ const {
   onOpen: () => { showDocMenu.value = false; },
 });
 const { message: historyMessage } = useHistoryMessages();
+// 历史里“谁改的”与项目概览的来源列用同一套 Agent、插件名。
+const documentVersionAuthorName = useDocumentVersionAuthorName();
 // 历史与反向链接面板关闭后保留到离场动画结束再卸载；切换文档时离场的仍是原文档的面板。
 const historyPanelTarget = computed(() => (
   showDocumentHistory.value && activeDocumentId.value && historyPreviewComponent.value
@@ -734,6 +743,16 @@ const handleToggleWorkspaceRightPane = () => {
 const showDocMenu = ref(false);
 // “阅读排版”浮层：从文档菜单打开，挂在同一个“更多”按钮下。
 const showReadingTypography = ref(false);
+const hasOpenedReadingTypography = ref(false);
+watch(showReadingTypography, (open) => {
+  if (open) hasOpenedReadingTypography.value = true;
+});
+async function openDocumentOccurrence(jump: DocumentOccurrenceJump) {
+  const { openDocumentOccurrence: openOccurrence } = await import(
+    '@/domains/editor/features/document-references/orchestration/openDocumentReferenceTarget'
+  );
+  return openOccurrence(jump);
+}
 // “更多”按钮引用
 const docMenuButton = ref<IconButtonExposed | null>(null);
 const docMenuButtonRef = computed<HTMLElement | null>(() => docMenuButton.value?.element ?? null);

@@ -6,11 +6,14 @@ Core 负责通用交互，不理解插件版本载荷。入口在 Header More；
 - `definitions`：面板状态与 IPC port；`store` 仅同步持有状态。
 - `orchestration`：加载、选择、恢复及冲突后刷新。关闭使旧请求失效，迟到响应不能重新打开面板。
 - `infrastructure`：调用经过 schema 校验的 document-history:list/restore。
-- `ui`：复用 Modal、ActionButtons、AlertDialog，滚动由 Modal 管理。通过 Modal 的 height 固定窗口高度
+- `ui`：复用 Modal、ActionButtons、AlertDialog，滚动由 Modal 管理。版本列表列宽 280px，容得下常见的一行说明。通过 Modal 的 height 固定窗口高度
   （760px，上限为视口高度的 88%），不随加载、空状态或预览内容伸缩；标题和底部操作固定，超出内容在正文内滚动。
   正文填满可用高度，插件预览容器通过 flex 传递剩余空间，插件负责内部对齐。
-- `locales`：中文/英文注册；显示版本真实提交时间。
-  恢复产生的版本另显示“恢复自 {来源时间}”，刷新和后续成为历史时仍保留标注，不把主时间改成来源时间。
+- `functions`：`describeDocumentVersion` 把每一版说成“执行者 · 改了什么”，Agent 运行另起一行“来自对话《…》”。
+  用户的改动说成“你”，改页面时加“手动”；恢复版本说“恢复自 {来源时间}”，不再列页面差异；分散的页码超过四段只说页数。
+  只知道其中一项时只显示那一项，都不知道（早于记录的版本）只显示时间。执行者以外的名字（Agent、子任务、命令行调用方、插件）
+  由宿主经 `nameAuthor` 传入，与项目概览“来源”列共用 `app/workflows/actor-names`，面板不读插件或 Agent 注册表。
+- `locales`：中文/英文注册；显示版本真实提交时间。恢复来源时间写到分钟，刷新和后续成为历史时仍保留，不把主时间改成来源时间。
 
 插件通过 document type contribution 提供 historyPreviewComponent，接收 documentId/versionId。
 Header More 仅在当前文档类型已启用且贡献历史预览时显示入口。Slides 与 Canvas 已开放；Editor 不显示文档级历史入口，也不删除其后台版本存储。Editor 原有块级历史是独立功能，不受此入口控制。

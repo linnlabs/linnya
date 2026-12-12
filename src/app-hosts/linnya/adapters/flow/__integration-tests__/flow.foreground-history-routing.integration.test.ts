@@ -14,7 +14,6 @@ import {
 import { CONVERSATION_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/event-store/conversation.schema';
 import { serializeStoredRuntimeEvent } from 'src/app-hosts/linnya/adapters/persistence/event-store/functions/runtimeEventStorageCodec';
 import { SQLiteEventStore } from 'src/app-hosts/linnya/adapters/persistence/event-store/sqlite.implementation';
-import { HistoryRepository } from 'src/features/conversation/history/history.repository';
 
 function insertRun(
   db: Database.Database,
@@ -108,7 +107,7 @@ describe('foreground Agent history routing', () => {
       ]);
 
       const historyHandler = new HistoryHandlerService(
-        createFlowHistoryAccessPort(new HistoryRepository(store)),
+        createFlowHistoryAccessPort(store),
       );
       const foregroundHistory = await historyHandler.readHistory(conversationId);
       expect(foregroundHistory.map(event => event.id)).toEqual([

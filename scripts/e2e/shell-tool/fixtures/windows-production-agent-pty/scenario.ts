@@ -12,7 +12,6 @@ import { LlmCaller } from '@linnlabs/linnkit/runtime-kernel';
 import { DatabaseService } from '../../../../../src/electron-main/services/database';
 import { bootstrapAgentRuntimeSingletons } from '../../../../../src/electron-main/services/agentRuntimeSingletons';
 import { SQLiteEventStore } from '../../../../../src/app-hosts/linnya/adapters/persistence/event-store';
-import { HistoryRepository } from '../../../../../src/features/conversation/history/history.repository';
 import {
   HistoryHandlerService,
   createFlowHistoryAccessPort,
@@ -43,17 +42,7 @@ import { createProductionE2eGraphRuntime } from '../../harness/createProductionE
 import { defaultToolRuntimePort } from '../../../../../src/app-hosts/linnya/adapters/tools/defaultPorts';
 import { createLinnyaChildRunInvoker } from '../../../../../src/app-hosts/linnya/adapters/child-runs/childRunInvokerFactory';
 import { createRegisteredChildRunInvoker } from '../../../../../src/app-hosts/linnya/adapters/child-runs/registeredSubagentInvoker';
-import {
-  readWindowRefresh,
-  readRunFinalAnswer,
-  readAfter,
-  readAround,
-  readBefore,
-  readSubrunTrace,
-  readTail,
-  readTurnIndex,
-} from '../../../../../src/app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
-import { hasConversationUiProjectionRebuildFailure } from '../../../../../src/app-hosts/linnya/adapters/persistence/event-store/ui-projection/projectionRebuildFailures';
+import { readTail } from '../../../../../src/app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
 import { parseCommandOutputArtifactManifest } from '../../../../../src/domains/commands/definitions/commandOutputArtifact';
 import { setPluginRuntimeDatabase } from '../../../../../src/app-hosts/linnya/plugin-registry/pluginRuntimeState';
 import { bootstrapBuiltinPluginLifecycle } from '../../../../../src/app-hosts/linnya/plugin-registry/builtin';
@@ -216,21 +205,6 @@ export async function runProductionAgentPtyScenario(input: {
     childRunInvoker,
     commandRuntime: commandRuntimes.child,
   });
-  const historyRepository = new HistoryRepository(eventStore, {
-    readWindowRefresh: (conversationId, query) => readWindowRefresh(db, conversationId, query),
-    readRunFinalAnswer: (conversationId, runId) => readRunFinalAnswer(db, conversationId, runId),
-    readTail: (conversationId, limit) => readTail(db, conversationId, limit),
-    readBefore: (conversationId, cursor, limit) => readBefore(db, conversationId, cursor, limit),
-    readAfter: (conversationId, cursor, limit) => readAfter(db, conversationId, cursor, limit),
-    readAround: (conversationId, anchorMessageId, limit) => (
-      readAround(db, conversationId, anchorMessageId, limit)
-    ),
-    readTurnIndex: conversationId => readTurnIndex(db, conversationId),
-    readSubrunTrace: (conversationId, parentToolCallId, subrunId, options) => (
-      readSubrunTrace(db, conversationId, parentToolCallId, subrunId, options)
-    ),
-    hasProjectionRebuildFailure: conversationId => hasConversationUiProjectionRebuildFailure(db, conversationId),
-  });
   const runner = new AgentRunnerService(executor, databaseService, {
     recovery,
     // 场景没有 Renderer，Workspace 展示通知显式不连接 UI。
@@ -243,10 +217,10 @@ export async function runProductionAgentPtyScenario(input: {
     commandRuntime: commandRuntimes.root,
   });
   const orchestrator = new FlowOrchestrator(
-    new HistoryHandlerService(createFlowHistoryAccessPort(historyRepository)),
+    new HistoryHandlerService(createFlowHistoryAccessPort(eventStore)),
     runner,
     new EventPersistenceCoordinator({
-      persistencePort: createConversationPersistencePort(historyRepository),
+      persistencePort: createConversationPersistencePort(eventStore),
       conversationAdmission: createFlowConversationAdmissionPort(lifecycle.persistenceAdmission),
     }),
     new FlowIncomingEventPreparer({ kind: 'disabled' }),

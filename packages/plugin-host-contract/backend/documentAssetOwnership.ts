@@ -7,6 +7,7 @@ export declare function releaseDocumentAssetOwnership(input: {
 
 /** 图片准备完成后，加入调用方当前同步事务；不写资产字节、不自行提交。 */
 export declare function registerDocumentAssetOwnership(input: {
+  readonly fileNames?: Readonly<Record<string,string>>;
   readonly database: unknown;
   readonly documentId: string;
   readonly assetIds: readonly string[];

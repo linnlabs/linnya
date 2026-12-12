@@ -10,8 +10,13 @@ export type BackendPluginIpcHandler = (
 
 /** Host 创建的本地上下文；跨进程只传会话 ID，绝不把 Electron 对象交给插件。 */
 export interface BackendPluginRendererContext {
+  /** Host 按已分派的 IPC 目标固定插件身份。 */
+  readonly pluginId?: string;
   readonly rendererSessionId: string;
+  /** 随本次调用超时或会话关闭而中止。 */
   readonly signal: AbortSignal;
+  /** 已接纳且由 Renderer 后续查询结果的任务可以使用会话寿命。 */
+  readonly sessionSignal?: AbortSignal;
   /**
    * 用户在插件界面里改了用户文档时，在插件自己的提交事务里登记（细账）。执行者是这次界面请求的用户，
    * 项目由 Host 按文档所在位置得出；用户批准某次运行留下的待确认改动时带上 `authorRunId`。

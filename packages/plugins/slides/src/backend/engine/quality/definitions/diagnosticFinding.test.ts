@@ -162,4 +162,33 @@ describe('DiagnosticFinding contract', () => {
       code: 'chart_identity_missing',
     })).toThrow();
   });
+
+  it('binds text_outside_container to container overflow evidence and derives P1', () => {
+    const finding = {
+      findingId: 'container-1',
+      code: 'text_outside_container',
+      severity: 'warning',
+      confidence: 'medium',
+      slides: [3],
+      evidence: {
+        kind: 'container_overflow',
+        textNode: node,
+        containerNode: { ...node, nodeId: 'pill-1', kind: 'shape', label: 'pill', zIndex: 0 },
+        containerInference: 'anchor_inside_backdrop_shape',
+        overflowSides: ['top', 'bottom'],
+        maxOverflowInches: 0.023,
+        actualLineCount: 2,
+        overflowLineCount: 2,
+      },
+      sourceRefs: [{ kind: 'slide', slideNumber: 3, locator: 'deck.js', startLine: 1, endLine: 40 }],
+      remediation: { disposition: 'fix', targetNodeIds: ['node-1'], verifyWith: ['inspect', 'render'] },
+    };
+
+    expect(admitDiagnosticFinding(finding).code).toBe('text_outside_container');
+    expect(classifyDiagnosticPriority({ code: 'text_outside_container', severity: 'warning', confidence: 'medium' })).toBe('P1');
+    // 容器是推断的，不准入 high；越界行数不能多于总行数；证据族不能换成父框越界。
+    expect(() => admitDiagnosticFinding({ ...finding, confidence: 'high' })).toThrow();
+    expect(() => admitDiagnosticFinding({ ...finding, evidence: { ...finding.evidence, overflowLineCount: 3 } })).toThrow();
+    expect(() => admitDiagnosticFinding({ ...finding, code: 'descendant_outside_computed_parent' })).toThrow();
+  });
 });

@@ -1,8 +1,10 @@
+import { hostFileLocatorName } from '@app/schemas/file-locator';
+import {findWorkspaceDefinition} from '../../../functions/findWorkspaceDefinition';
+import { readSemanticValueRows } from '../../../infrastructure/sqlite/records/referenceValues';
 import type Database from 'better-sqlite3';
 
 import type { SemanticTagDefinition } from '../../../definitions/semanticLayer';
 import { semanticInstantMillis } from '../../../functions/semanticCalendar';
-import { semanticNameKey } from '../../../functions/normalizeSemanticName';
 import { compileSemanticQuery, type SemanticQueryDefinitions } from '../functions/compileSemanticQuery';
 import type { SemanticQuery, SemanticQueryGroup, SemanticQueryResult, SemanticQueryRow } from '../definitions/semanticQuery';
 
@@ -13,6 +15,8 @@ export function registerSemanticFold(db: Database.Database): void {
   if (registered.has(db)) return;
   db.function('semantic_fold', { deterministic: true }, (value: unknown) =>
     typeof value === 'string' ? value.normalize('NFKC').toLowerCase() : value);
+  db.function('semantic_file_name', { deterministic: true }, (value: unknown) =>
+    typeof value === 'string' ? hostFileLocatorName(value).normalize('NFKC').toLowerCase() : null);
   db.function('semantic_instant_ms', { deterministic: true }, semanticInstantMillis);
   registered.add(db);
 }
@@ -28,8 +32,7 @@ interface Row {
   readonly tag_ids: string;
 }
 
-function visibleValues(tagIds: readonly string[], raw: string | null, tags: readonly SemanticTagDefinition[]) {
-  const all = raw ? JSON.parse(raw) as Record<string, unknown> : {};
+function visibleValues(tagIds: readonly string[], all: Readonly<Record<string, unknown>>, tags: readonly SemanticTagDefinition[]) {
   const fields = new Set(tags.filter(tag => tagIds.includes(tag.id)).flatMap(tag => tag.fields.map(field => field.propertyId)));
   return Object.fromEntries(Object.entries(all).filter(([id]) => fields.has(id)));
 }
@@ -46,6 +49,11 @@ export function runSemanticQuery(
   query: SemanticQuery,
   definitions: SemanticQueryDefinitions
 ): SemanticQueryResult {
+  // 取文档、引用列表和计数共用读快照，写入方可以同时在另一连接提交。
+  return db.transaction(readQuerySnapshot).deferred(db,query,definitions);
+}
+
+function readQuerySnapshot(db: Database.Database, query: SemanticQuery, definitions: SemanticQueryDefinitions): SemanticQueryResult {
   registerSemanticFold(db);
   const compiled = compileSemanticQuery(query, definitions);
   const rows = readonly<Row>(db, `
@@ -78,8 +86,7 @@ export function runSemanticQuery(
       count: row.count,
     }));
     // 数量相同时按选项顺序（单选、多选），空组最后；不按随机生成的选项 ID 排。
-    const property = definitions.properties.find(candidate => candidate.id === query.groupBy)
-      ?? definitions.properties.find(candidate => semanticNameKey(candidate.name) === semanticNameKey(query.groupBy ?? ''));
+    const property = findWorkspaceDefinition(definitions.properties,query.groupBy ?? '');
     const rank = (key: SemanticQueryGroup['key']) => {
       if (key === null) return Number.MAX_SAFE_INTEGER;
       return property?.options.findIndex(option => option.id === key) ?? -1;
@@ -88,12 +95,12 @@ export function runSemanticQuery(
   }
 
   return {
-    rows: rows.map((row): SemanticQueryRow => {
+    rows: readSemanticValueRows(db,'document',rows).map(({row,values}): SemanticQueryRow => {
       const tagIds = JSON.parse(row.tag_ids) as string[];
       return {
         documentId: row.id, name: row.name, nodeType: row.type,
         createdAt: row.created_at, updatedAt: row.updated_at, revision: row.revision,
-        tagIds, values: visibleValues(tagIds, row.property_values, definitions.tags),
+        tagIds, values: visibleValues(tagIds, values, definitions.tags),
       };
     }),
     total,

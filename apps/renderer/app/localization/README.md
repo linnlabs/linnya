@@ -50,6 +50,7 @@ owner 目录可以按自身复杂度选择 `locales/messageCatalog.ts`、feature
 
 ## 文案规则
 
+- 各语言的界面文案使用正式、简洁的书面语。标题和字段标签用名词短语，说明和提示用完整的陈述句，按钮用动词短语，避免问句、口语词和语气词。
 - key 使用稳定的 owner/feature 语义命名，不使用英文原文、页面位置或临时组件名充当身份；同一含义只保留一个 owner；
 - 新增面向用户的文案时，同时提供 `zh-CN`、`en-US` 和调用点 fallback；fallback 是异常情况下的可读保障，不是漏翻译的长期替代；
 - 动态内容通过 `params` 插值，参数只允许字符串和数字。不要拼接可翻译句子，也不要把 HTML、密钥、原始异常或 Provider 响应塞进参数；
@@ -76,3 +77,5 @@ Backend 先生成稳定业务错误和可选的 `UserFacingMessage`，跨进程�
 - `pnpm run guard:public-source-sanitization`：检查公开源码中的路径和敏感信息。
 
 审计结果用于定位真实用户文案，不要求把日志、测试 fixture、协议常量和开发诊断机械地搬进 catalog。目录变化、支持语言或跨边界合同变化时，同步更新本 README 与对应 owner 文档。
+
+插件 Renderer 在组件 setup 中通过 `@app/localization` 的 `useHistoryTime()` 读取历史时间。它与宿主共用当前语言和同一个 30 秒时钟，最后一个使用者卸载后时钟停止。

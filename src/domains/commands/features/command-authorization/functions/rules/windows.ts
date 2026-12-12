@@ -1,5 +1,6 @@
 import type {
   CommandRiskLexicalScan,
+  CommandRiskLexicalSegment,
   CommandRiskRule,
   CommandRiskRuleCatalog,
   CommandRiskRuleMatcher,
@@ -17,6 +18,7 @@ import {
 } from './commandRiskLexicalFacts';
 
 import { isLinnyaScheduleMutation } from './linnyaScheduleMutation';
+import { isPosixFindDelete, isPosixRemoval } from './posixFileDeletion';
 
 const rules = [
   { id: 'windows.persistent-automation.linnya-schedules', platform: 'windows', category: 'persistent_automation', priority: 610, matcher: 'linnya_schedules' },
@@ -25,7 +27,9 @@ const rules = [
   { id: 'windows.system-or-disk-impact.elevation', platform: 'windows', category: 'system_or_disk_impact', priority: 575, matcher: 'system_elevation' },
   { id: 'windows.system-or-disk-impact.service', platform: 'windows', category: 'system_or_disk_impact', priority: 565, matcher: 'system_service' },
   { id: 'windows.delete.remove-item', platform: 'windows', category: 'delete', priority: 495, matcher: 'delete_powershell' },
+  { id: 'windows.delete.posix-rm', platform: 'windows', category: 'delete', priority: 490, matcher: 'delete_rm' },
   { id: 'windows.delete.cmd', platform: 'windows', category: 'delete', priority: 485, matcher: 'delete_cmd' },
+  { id: 'windows.delete.posix-find-delete', platform: 'windows', category: 'delete', priority: 480, matcher: 'delete_find' },
   { id: 'windows.delete.git-clean', platform: 'windows', category: 'delete', priority: 475, matcher: 'delete_git_clean' },
   { id: 'windows.download-and-execute.remote', platform: 'windows', category: 'download_and_execute', priority: 395, matcher: 'download_execute_remote' },
   { id: 'windows.download-and-execute.package-runner', platform: 'windows', category: 'download_and_execute', priority: 385, matcher: 'download_execute_package_runner' },
@@ -70,9 +74,11 @@ function isWebDownloadExecutable(executable: string): boolean {
     || executable === 'curl' || executable === 'wget';
 }
 
+/** 会把输入或文件当脚本执行的程序。装了 Git Bash 或 WSL 时，bash/sh/zsh 在 Windows 上同样能执行下载的脚本。 */
 function isExpressionExecutable(executable: string): boolean {
   return executable === 'iex' || executable === 'invoke-expression'
-    || executable === 'powershell' || executable === 'pwsh';
+    || executable === 'powershell' || executable === 'pwsh'
+    || executable === 'sh' || executable === 'bash' || executable === 'zsh';
 }
 
 function matchesRemoteDownloadAndExecute(scan: CommandRiskLexicalScan): boolean {
@@ -105,12 +111,26 @@ function matchesRemoteDownloadAndExecute(scan: CommandRiskLexicalScan): boolean 
   return false;
 }
 
+/**
+ * 注销 WSL 发行版会连同它的虚拟磁盘删掉其中全部文件，与格式化同级。
+ * 管理选项只认第一个参数：`wsl echo --unregister` 是在 Linux 里执行 echo，不是注销。
+ * 旧工具 wslconfig 的 /unregister、/u 是同一个操作；--list、--terminate、--shutdown 只查询或停进程。
+ */
+function isWslDistributionRemoval(executable: string, executableTokens: readonly string[]): boolean {
+  const firstArgument = executableTokens[1] ?? '';
+  if (executable === 'wsl') return /^--unregister$/iu.test(firstArgument);
+  if (executable === 'wslconfig') return /^\/(?:unregister|u)$/iu.test(firstArgument);
+  return false;
+}
+
+/** PowerShell 5.1 里裸写的 curl/wget 是 Invoke-WebRequest 别名；bash/sh/wsl 脚本里的 curl 是真正的 curl。 */
 function isBarePowerShellWebAlias(params: {
   readonly executable: string;
   readonly originalTokens: readonly string[];
+  readonly segmentShellSemantics: CommandRiskLexicalSegment['shellSemantics'];
   readonly shellSemanticsId: string;
 }): boolean {
-  if (params.shellSemanticsId !== 'powershell-5.1') return false;
+  if (params.shellSemanticsId !== 'powershell-5.1' || params.segmentShellSemantics === 'zsh') return false;
   if (params.executable !== 'curl' && params.executable !== 'wget') return false;
   const originalExecutable = params.originalTokens[0] ?? '';
   return !/\.(?:exe|cmd|bat|com)$/iu.test(originalExecutable);
@@ -136,6 +156,14 @@ export function matchesWindowsRiskRule(
         && !hasPowerShellWhatIf(executableTokens)
         && !hasFlag(executableTokens, '-?', '--help')
       ));
+    // bash/sh/zsh/wsl 内联脚本展开出的 POSIX 段（Git Bash、MSYS、WSL）。Windows 没有文件写入边界，
+    // 这些删除不审批就会直接生效；判断与 macOS 的 rm / find -delete 共用一份。
+    case 'delete_rm':
+      return facts.some((fact, index) => (
+        fact.shellSemantics === 'zsh' && isPosixRemoval(fact, scan.segments[index + 1])
+      ));
+    case 'delete_find':
+      return facts.some(fact => fact.shellSemantics === 'zsh' && isPosixFindDelete(fact));
     case 'delete_cmd':
       return facts.some(({ executable, executableTokens, shellSemantics }) => (
         shellSemantics === 'cmd'
@@ -164,9 +192,13 @@ export function matchesWindowsRiskRule(
         && !hasPowerShellWhatIf(executableTokens)
       ));
     case 'upload_curl_file':
-      return facts.some(({ executable, executableTokens, originalTokens }) => (
+      return facts.some(({
+        executable, executableTokens, originalTokens, shellSemantics,
+      }) => (
         executable === 'curl'
-        && !isBarePowerShellWebAlias({ executable, originalTokens, shellSemanticsId })
+        && !isBarePowerShellWebAlias({
+          executable, originalTokens, segmentShellSemantics: shellSemantics, shellSemanticsId,
+        })
         && isCurlFileUpload(executableTokens)
       ));
     case 'upload_remote_copy':
@@ -189,14 +221,18 @@ export function matchesWindowsRiskRule(
         && !hasFlag(executableTokens, '-n', '--dry-run')
       ));
     case 'upload_powershell_web':
-      return facts.some(({ executable, executableTokens, originalTokens }) => {
+      return facts.some(({
+        executable, executableTokens, originalTokens, shellSemantics,
+      }) => {
         if (executable === 'start-bitstransfer') {
           return hasFlag(executableTokens, '-transfertype')
             && executableTokens.some(token => /^upload$/iu.test(token));
         }
         if (
           !['iwr', 'irm', 'invoke-webrequest', 'invoke-restmethod'].includes(executable)
-          && !isBarePowerShellWebAlias({ executable, originalTokens, shellSemanticsId })
+          && !isBarePowerShellWebAlias({
+            executable, originalTokens, segmentShellSemantics: shellSemantics, shellSemanticsId,
+          })
         ) {
           return false;
         }
@@ -242,6 +278,7 @@ export function matchesWindowsRiskRule(
             && nonOptionArguments(executableTokens).length > 0
             && !hasFlag(executableTokens, '/?')
           )
+          || isWslDistributionRemoval(executable, executableTokens)
         )
       ));
     case 'system_service':

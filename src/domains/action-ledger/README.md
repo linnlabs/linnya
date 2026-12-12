@@ -39,7 +39,7 @@ Renderer IPC、产品 HTTP 请求、外部控制桥以及已注册插件的后�
 
 插件命令（[插件命令指南](../../../docs/plugins/guides/21-plugin-cli.md#3-backend-contribution)）申报写内部数据时，`execute` 上下文带 `recordDocumentChange`：插件在自己的提交事务里登记改了哪份文档，同步写入同一个数据库连接，随插件事务提交或回滚。执行者由入口确定（`plugin_cli` 工具按工具上下文，Shell 桥按运行记录），项目按这次调用解析出的项目绑定，插件只给文档、部分、版本引用与计数，因此记为细账。
 
-插件界面请求（`plugin:invoke`，[IPC 指南](../../../docs/plugins/guides/10-ipc.md)）由 Host 创建插件事件，带同一种登记口：执行者取注册表绑定的入口身份（用户），项目按文档所在的工作区节点得出，不属于项目的文档不记。用户批准某次运行留下的待确认改动时，插件另给自己记下的发起运行作为作者。当前接入的是画布：命令行的 `apply` / `arrange`，以及界面上的编辑、撤销重做、撤回与批准。
+插件界面请求（`plugin:invoke`，[IPC 指南](../../../docs/plugins/guides/10-ipc.md)）由 Host 创建插件事件，带同一种登记口：执行者取注册表绑定的入口身份（用户），项目按文档所在的工作区节点得出，不属于项目的文档不记。用户批准某次运行留下的待确认改动时，插件另给自己记下的发起运行作为作者。当前接入的是画布：命令行的 `apply` / `arrange`，以及界面上的编辑、撤销重做、撤回与批准；Slides：界面上的人工编辑与撤销重做。
 
 ## 记什么
 
@@ -61,6 +61,15 @@ Renderer IPC、产品 HTTP 请求、外部控制桥以及已注册插件的后�
 动作和执行者种类在应用层校验，表里不写 CHECK，接入新动作时不用重建表；运行身份的完整性写成 CHECK。
 按开发规模的 id 长度实测，每条记录约 290 字节，三个索引另约 170 字节。
 
+## 记录的细账
+
+记录写入、领取、移动、回收和恢复在同一写事务登记。账目保留动作、执行者、变动的字段 ID 和版本引用；回收者和回收时间取对应的回收动作。按项目、对象种类及稳定 ID 调用 `listObjectActions`，可从上一页最后的条目 ID 继续向前查。记录细账归属于行，工作区内的容器转移后，旧项目的运行和对话身份对新项目隐藏。原文档汇总和保留规则继续按文档处理；记录细账在清空所属记录时清理。
+
+每个实际改变一行的操作记一条细账，一次改多个格仍是一条，记录变过的字段 ID。500 项原子批最多记 500 条，同一行在批内被实际修改两次记两条。相同值和状态、只换来源、最后活动续期、回滚及幂等重放均增加零条。字段定义改型由结构改动批次记载。
+
+以 500 次人工新建、项目/容器/行/字段 ID 为 UUID、每行一个数值字段的实际写入测量，SQLite `dbstat` 的账表有效载荷平均 264 字节/条，按行查询的索引另约 43.5 字节/条。以 4 KiB 页计入空余后，表与索引分别约 287 和 66 字节/条，WAL 另计。运行身份更长、单次改的字段更多时占用随之增加。现行清理边界是记录物理删除；将来若对仍存记录裁剪，须先明确按对象查询与审计的保留期限，并保留仍用于确认回收者、回收时间的动作。
+
+
 ## 粗账与细账
 
 Agent 写文档只经过 Host 分发口：`write_file`、`edit_file` 的写入由
@@ -74,6 +83,11 @@ Host 在这里给每次成功写入记一条**粗账**（文档、运行、时�
 
 owner 在自己的提交事务里登记的是**细账**，可带部分、版本引用和计数。同一工具调用对同一文档已有细账时，
 Host 不再记粗账，查询结果不会重复列出。只有粗账的文档类型没有逐处的改动记录，不能据此按运行撤回。
+
+文件工具把同一执行者的细账端口经 `recordDocumentChange` 交给插件的 `createDocument` / `writeDocument`
+（[`fileToolActionLedger`](../../tools/workspace/shared/fileToolActionLedger.ts)），项目由分发口按这次请求绑定。
+插件在新建或提交版本的事务里登记，`afterRef` 用自己的版本身份，[文档历史](../document-history/README.md)据此说出每一版是谁改的；
+编译失败只存草稿等没有产生版本的写入不登记，仍由粗账记下这次调用。Slides 已接入。
 
 ## 查询
 
@@ -94,6 +108,9 @@ Agent 通过 [Shell 内建命令](../../app-hosts/linnya/application/core-cli/RE
 `summarizeProjectDocuments(projectId, documentIds?)` 给项目概览用：每份有账的文档一项，最早一条若是新建则给出新建者，
 另给最近一条。插件、对话身份与按运行查询一样，只在改动发生在当前项目时可见。
 
+`readVersionActors(documentId, versionRefs)` 给文档历史用：每个版本引用一项，同一版本有多条时先取细账、再取最后一条；
+没有记录的版本不在结果里。插件、对话身份的可见规则同上。
+
 ## 保留与删除
 
 每次登记在同一事务内复用文档历史的保留计划：按文档保留最早、最近和各时间桶中的代表。一次工具调用的多个部分整体保留或清理。因此时间查询列的是仍保留的改动，不能据此断言过去从未发生其他操作。文档移入回收站时保留，物理删除时按文档级联删除。原项目仅标识改动发生地，跨项目转移后删除原项目不会删除仍存文档的记录。
@@ -110,3 +127,5 @@ Agent 通过 [Shell 内建命令](../../app-hosts/linnya/application/core-cli/RE
 pnpm exec vitest run src/domains/action-ledger src/tools/workspace/shared/__tests__/fileToolActionLedger.integration.test.ts
 pnpm exec vitest run src/tools/agent_control/subrun/subagent packages/plugins/__tests__/databaseUpgrade.sqlite.integration.test.ts
 ```
+
+界面用户收回记录领取时，语义层在记录账本登记一笔 `revoke_claim`。该笔包含用户身份、发生时间、前后版本和修改过的字段 ID。只清除领取时字段列表为空，外层事务回滚会一并撤销这笔账目。

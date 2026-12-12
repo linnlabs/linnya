@@ -20,7 +20,7 @@ deep import，或重新建立 Host 级通用组件杂物目录。完整消费示
 
 - 包根：BaseButton、IconButton、`resolveIconButtonElement`、Skeleton、SkeletonBlock、SkeletonRows、CommandBar、FloatingToolbar、ToolbarGroup、ToolbarButton、ToolbarColorButton、ToolbarColorSymbol、ToolbarMenuButton、`containsWithControlledPopups`、DropdownPanel、DropdownTransition、ActionButtons、CharacterCount、CustomCheckbox、CustomRadio、Switch、TagChip、SegmentedTabs、PageSectionHeader、ScrollToBottomButton、MiddleTruncateText（及 `renderMiddleTruncateText`、`isMiddleTruncateTextTruncated`、纯函数 `splitMiddleTruncateText`；单行名称截中间，见[使用指南](./docs/usage-guide.md)“名称的中间截断”）、CustomTextInput、InlineTextInput、SecretInput、CustomTextarea、CustomNumberInput、CustomSlider、CustomSelect、BaseDropdown、TextPopover、Modal、AlertDialog、ImagePreviewModal、DataGrid（及纯函数 `parseTabularText`）、FilterMenu、FilterConditionChip、看板与详情栏样式原语（`BOARD_CLASSES` 等、`DETAIL_PANE_CLASSES`，见“看板与详情栏”）、NavList、NavListItem、`useModalPresence`、MonthCalendar、SimpleDatePicker、TimePicker、RecurrenceFields（及纯函数 `localDateTimeToDate`、`toLocalTime`、`toggleRecurrenceWeekday`）、ColorPickerPanel、DraggablePanel、HoverTooltip、NotificationBar、`applyTextareaAutoResize`、锚定浮层定位（`useAnchoredPosition` 等，见“锚定浮层定位”）、颜色/面板/Tooltip 定位纯函数、Tooltip 窗口焦点 port、`useHoverTooltipService`、浮层栈（`useModalOverlay`、`useEscapeLayer`，弃用的 `useModalFocus`，见“浮层栈”）、`useImagePreviewSource`、界面调度函数（见“界面时序”）、Renderer UI overlay layer 常量/纯函数，以及对应公开 props/value/variant/option/section/geometry/notification/classNames 类型。`CustomSelect` 可通过 `optionLabelOverflow` 为受宽度约束的选项启用省略（末尾或中间，`middle-ellipsis` 用于文件名、文档名）或 hover 滚动，通过 `showOptionLabelTooltip` 控制被截断的长选项是否使用浏览器原生 tooltip（只在悬停时标签确实被截断才出现，文字完整可见的选项没有提示；信息面板的值也不拿值本身当提示），通过 `optionsMotionDirection` 指定面板在触发器下方还是上方（Portal 面板以它为首选、放不下翻到另一侧），`optionsGap` 指定面板离触发器的距离（默认 4px，工具条与底栏上的按钮式菜单传 8），`optionsAlign` 指定面板左沿（`start`，默认）还是右沿（`end`）对齐触发器，入场按它从对应的角长出来；`showSelectedCheckmark` 在可直接选中的选项右侧为选中项显示对勾（预留定宽槽位，默认关闭）。`usePortalToBody` 时面板默认与触发器同宽，以像素给出的 `minWidth` 可以撑宽（不超过视口），翻转与收边都按这个宽度计算。选项可用 `description` 在标签下方加一行说明；`variant` 除 `danger` 外还有 `warning`，用警示色加粗标签，表达需要留意但不是破坏性的选项。`selected-value` 插槽可把触发器内容换成图标等；`triggerTooltip` 让触发器改用共享提示服务的悬停提示（不再有原生 `title`），没有 `triggerAriaLabel` 时它也是可访问名称。默认值保持既有菜单行为。新增导出必须属于跨业务稳定 UI 能力，并同步 runtime entry catalog。
 - `/font-stack`：Office/CJK/Latin 候选字体栈、CSS `font-family` 格式化与公开结果类型；这是无 Vue、DOM、CSS、Host 状态的纯叶子入口。
-- `/icons`：无业务语义的平台图标。
+- `/icons`：无业务语义的平台图标。3.31.0 新增 `ArrowSortIcon`（排序）、`ChevronCircleIcon`（下拉选择）、`GridIcon`（网格）、`GroupListIcon`（分组列表）、`LineSpacingIcon`（行距）、`NumberSymbolIcon`（数字）、`PersonIcon`（人员）和 `StopCircleIcon`（停止）。
 - `/localization`：组件 message、fallback、resolver 与注入合同。
 - `/scroll`：scroll viewport runtime、类型和 preset。
 - `/theme`：内置主题 ID、selector 与纯函数。
@@ -301,7 +301,7 @@ Alert 与 portal menu 同为 2100，视觉前后仍由同层 DOM 顺序决定；
 
 ## 通知展示
 
-`NotificationBar` 是无状态的通知 presentation，只由 `visible`、`message`、`type` 和数值 `right` 控制。它保留 success/error/info/warning 的原有字符图标、DOM class、过渡和 status 1000 层级；长提示折行（最宽 360px，图标对齐首行、续行与首行文字左对齐，最多 4 行后省略），单行提示的尺寸与原来一致，不读取 Pinia，不创建 timer，也不在卸载时触发关闭。
+`NotificationBar` 是无状态的通知 presentation，由 `visible`、`message`、`type`、数值 `right` 和可选 `position`（默认 `fixed` 贴窗口底角，`container` 贴最近定位容器底部）控制，并支持可选 `#actions` 插槽在右侧放置撤回/关闭等行内操作。它保留 success/error/info/warning 的原有字符图标、DOM class、过渡和 status 1000 层级；长提示折行（最宽 360px，带操作时最宽 480px，图标对齐首行、续行与首行文字左对齐，最多 4 行后省略），单行提示的尺寸与原来一致，不读取 Pinia，不创建 timer，也不在卸载时触发关闭。
 
 Host notification feature 负责当前通知状态、自动关闭 orchestration 和 CharacterCount 避让位置；插件通过 Host workspace runtime 提交通知时也进入同一个 owner。独立 package consumer 可以直接渲染展示组件，但 package 不提供全局 toast queue 或业务错误解释。
 

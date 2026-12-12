@@ -1,3 +1,13 @@
+import { createSchemaChangeHistory, type ChangeRow } from './semanticSchemaChangeHistory';
+import { withRetypePlan } from './retypeSnapshots';
+import { readRetypePreview, planRetypeValues, planRestoredValues } from './retypePlans';
+import { publishRetypeValues } from './retypeObjectValues';
+import { propertyNamePeers } from './propertyNamePeers';
+import { isDocumentRecordTag } from './records/documentRecordTags';
+import { registerOptionCreators } from './fieldMetadata';
+import { readSemanticValues } from './records/referenceValues';
+import type { DefaultChange, ObjectValueChange, RevertAdjustments, UndoData, ValueBefore } from '../../features/schema-changes/definitions/semanticChangeUndo';
+import { previewInRolledBackTransaction } from '../../../../shared/database/previewInRolledBackTransaction';
 import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 
@@ -12,88 +22,33 @@ import {
   type SemanticValue,
   type SemanticValueType,
 } from '../../definitions/semanticLayer';
-import { cleanSemanticName, semanticNameKey } from '../../functions/normalizeSemanticName';
-import { assertNotBuiltinFieldName, builtinFieldNamed } from '../../functions/reservedSemanticNames';
 import {
-  SEMANTIC_SCHEMA_CHANGE_KINDS,
-  type SemanticChangeActor,
-  type SemanticConversionSample,
+  cleanSemanticName,
+  semanticNameKey,
+  assertNotBuiltinFieldName,
+  builtinFieldNamed,
+  convertSemanticValue,
+  keepExistingOptions,
+  editSemanticOptions,
+  assertEditedValueCanRevert,
+  reconstructLegacySchemaChangeValue,
+  translateSchemaChangeValue,
+} from '@app/schemas/semantic-field-values';
+import {
   type SemanticOptionInput,
   type SemanticSchemaChange,
-  type SemanticSchemaChangeKind,
-  type SemanticSchemaChangeSummary,
   type SemanticTagImpact,
   type SemanticTypeChangePreview,
   type SemanticUndoResult,
 } from '../../features/schema-changes/definitions/semanticSchemaChanges';
-import {
-  convertSemanticValue,
-  keepExistingOptions,
-  optionsForConversion,
-  semanticValueText,
-} from '../../features/schema-changes/functions/convertSemanticValue';
-import { assertEditedValueCanRevert, reconstructLegacySchemaChangeValue, translateSchemaChangeValue } from '../../features/schema-changes/functions/revertSemanticValue';
 import { createSemanticActorReader, recordSemanticObjectVersion, semanticObjectColumns } from './semanticObjectStorage';
-
-const SAMPLE_LIMIT = 5;
 
 type Values = Record<string, SemanticValue>;
 
 interface ObjectRow { readonly object_kind: SemanticObjectKind; readonly object_id: string }
 interface TaggedRow extends ObjectRow { readonly created_at: number }
 interface ValuedRow extends ObjectRow { readonly property_values: string }
-interface ChangeRow {
-  readonly id: string;
-  readonly kind: string;
-  readonly summary_json: string;
-  readonly undo_json: string;
-  readonly attachments_json: string;
-  readonly actor_kind: string;
-  readonly conversation_id: string | null;
-  readonly run_id: string | null;
-  readonly agent_id: string | null;
-  readonly created_at: number;
-  readonly undone_at: number | null;
-  readonly root_agent_id: string | null;
-}
-
-interface TaggedObject { readonly kind: SemanticObjectKind; readonly id: string; readonly createdAt: number }
-interface ValueBefore { readonly kind: SemanticObjectKind; readonly id: string; readonly before: SemanticValue }
-/** 旧批次只保存 before；新批次保存实际写入值，避免撤回时依赖当时的时区或转换规则。 */
-interface ObjectValueChange extends ValueBefore { readonly after?: SemanticValue | null }
-/** 标签字段默认值的改前、改后；`null` 表示没有默认值。撤回时只在当前仍是 after 时改回 before。 */
-interface DefaultChange { readonly tagId: string; readonly before: SemanticValue; readonly after: SemanticValue | null }
 interface DefaultRow { readonly tag_id: string; readonly default_json: string }
-/** 撤回改类型、改选项时，不在差量里的值与默认值按回退后的定义整理掉的部分；旧值另在对象版本里。 */
-interface RevertAdjustments { readonly values: readonly ValueBefore[]; readonly defaults: readonly DefaultChange[] }
-
-/** 撤回所需的差量，按种类各一种形状；只在本文件内读写。 */
-type UndoData =
-  | { readonly kind: 'rename_tag'; readonly tagId: string; readonly from: string; readonly to: string }
-  | {
-    readonly kind: 'merge_tags'; readonly sourceId: string; readonly targetId: string;
-    readonly objects: readonly (TaggedObject & { readonly hadTarget: boolean })[];
-    readonly addedFields: readonly string[];
-  }
-  | { readonly kind: 'delete_tag'; readonly tagId: string; readonly objects: readonly TaggedObject[] }
-  | { readonly kind: 'rename_property'; readonly propertyId: string; readonly from: string; readonly to: string }
-  | { readonly kind: 'delete_property'; readonly propertyId: string }
-  | {
-    readonly kind: 'change_property_type'; readonly propertyId: string;
-    readonly from: { readonly valueType: SemanticValueType; readonly options: readonly SemanticSelectOption[] };
-    readonly to: { readonly valueType: SemanticValueType; readonly options: readonly SemanticSelectOption[] };
-    readonly values: readonly ObjectValueChange[];
-    /** 迁移前的改动没有这一项。 */
-    readonly defaults?: readonly DefaultChange[];
-    readonly reverted?: RevertAdjustments;
-  }
-  | {
-    readonly kind: 'update_options'; readonly propertyId: string;
-    readonly before: readonly SemanticSelectOption[]; readonly after: readonly SemanticSelectOption[];
-    readonly values: readonly ObjectValueChange[];
-    readonly defaults?: readonly DefaultChange[];
-    readonly reverted?: RevertAdjustments;
-  };
 
 export interface SemanticSchemaChangeContext {
   readonly db: Database.Database;
@@ -114,19 +69,6 @@ function withoutKey(values: Values, key: string): Values {
   return Object.fromEntries(Object.entries(values).filter(([id]) => id !== key));
 }
 
-function assertKind(value: string): SemanticSchemaChangeKind {
-  const kind = SEMANTIC_SCHEMA_CHANGE_KINDS.find(candidate => candidate === value);
-  if (!kind) throw new Error(`semantic_schema_changes.kind 不在合同范围内：${value}`);
-  return kind;
-}
-
-function assertActorKind(value: string): SemanticChangeActor['kind'] {
-  const kinds = ['user', 'run', 'subrun', 'plugin', 'external'] as const;
-  const kind = kinds.find(candidate => candidate === value);
-  if (!kind) throw new Error(`semantic_schema_changes.actor_kind 不在合同范围内：${value}`);
-  return kind;
-}
-
 /**
  * 标签与字段本身的改动。每个操作是一个事务，记一行改动批次；受影响对象各加一个版本、留快照，
  * 让别处按旧版本的写入报冲突。撤回按差量反向应用，不整份覆盖，之后别处对同一对象的改动保留。
@@ -134,6 +76,12 @@ function assertActorKind(value: string): SemanticChangeActor['kind'] {
 export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeContext) {
   const { db, now, newId, documents } = context;
   const actor = createSemanticActorReader(db);
+
+  const { record, toChange, readChangeRow, undoData, listChanges } = createSchemaChangeHistory(
+    db,
+    newId,
+    actor
+  );
 
   const readValues = db.prepare<[string, string], { revision: number; property_values: string }>(`
     SELECT revision, json(property_values) AS property_values
@@ -151,7 +99,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
   const valuedWith = db.prepare<[string], ValuedRow>(`
     SELECT object_kind, object_id, json(property_values) AS property_values FROM semantic_object_values
     WHERE json_type(property_values, '$."' || ? || '"') IS NOT NULL
-    ORDER BY updated_at, object_id
+    ORDER BY updated_at, object_id, object_kind
   `);
   // 含已软删除标签的字段：撤回删除标签后默认值也要和字段定义一致。
   const defaultsOf = db.prepare<[string], DefaultRow>(`
@@ -163,8 +111,8 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
   );
   const writeDefault = db.prepare('UPDATE semantic_tag_fields SET default_json = ? WHERE tag_id = ? AND property_id = ?');
   const insertObjectTag = db.prepare(`
-    INSERT OR IGNORE INTO semantic_object_tags (object_kind, object_id, document_id, conversation_id, tag_id, created_at)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT OR IGNORE INTO semantic_object_tags (object_kind, object_id, document_id, conversation_id, record_id, tag_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `);
   const deleteObjectTag = db.prepare('DELETE FROM semantic_object_tags WHERE object_kind = ? AND object_id = ? AND tag_id = ?');
 
@@ -172,68 +120,40 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
 
   /** 对象仍在（文档没被物理删除）。对话对象第一版不开放，按不存在处理。 */
   function objectExists(kind: SemanticObjectKind, id: string): boolean {
+    if (kind === 'record') return !!db.prepare('SELECT 1 FROM semantic_records WHERE id = ?').get(id);
     return kind === 'document' && documents.read(id) !== null;
   }
 
   /** 改过标签或值后给对象加一个版本并留快照；mutate 给出新值时一并写入。 */
   function bumpObject(kind: SemanticObjectKind, id: string, at: number, mutate?: (values: Values) => Values): void {
     const row = readValues.get(kind, id);
-    const current = row ? JSON.parse(row.property_values) as Values : {};
+    const current = row ? readSemanticValues(db, { kind, id }, row.property_values) : {};
     const values = mutate ? mutate({ ...current }) : current;
     const revision = (row?.revision ?? 0) + 1;
     const tagIds = readTagIds.all(kind, id).map(item => item.tag_id);
-    recordSemanticObjectVersion(db, { kind, id, revision, tagIds, valuesJson: JSON.stringify(values), at });
-  }
-
-  function record(summary: SemanticSchemaChangeSummary, undo: UndoData, at: number): SemanticSchemaChange {
-    const id = newId();
-    const who = actor();
-    db.prepare(`
-      INSERT INTO semantic_schema_changes
-        (id, kind, summary_json, undo_json, attachments_json, actor_kind, conversation_id, run_id, agent_id, created_at, undone_at, root_agent_id)
-      VALUES (?, ?, ?, ?, '{}', ?, ?, ?, ?, ?, NULL, ?)
-    `).run(
-      id, summary.kind, JSON.stringify(summary), JSON.stringify(undo),
-      who.kind, who.conversationId, who.runId, who.agentId, at, who.rootAgentId,
-    );
-    return { id, summary, actor: who, createdAt: at, undoneAt: null, attachments: {} };
-  }
-
-  function toChange(row: ChangeRow): SemanticSchemaChange {
-    assertKind(row.kind);
-    return {
-      id: row.id,
-      summary: JSON.parse(row.summary_json) as SemanticSchemaChangeSummary,
-      actor: {
-        kind: assertActorKind(row.actor_kind),
-        conversationId: row.conversation_id,
-        runId: row.run_id,
-        agentId: row.agent_id,
-        rootAgentId: row.root_agent_id,
-      },
-      createdAt: row.created_at,
-      undoneAt: row.undone_at,
-      attachments: JSON.parse(row.attachments_json) as Record<string, unknown>,
-    };
-  }
-
-  function readChangeRow(id: string): ChangeRow {
-    const row = db.prepare<[string], ChangeRow>('SELECT * FROM semantic_schema_changes WHERE id = ?').get(id);
-    if (!row) throw new SemanticLayerError('change_not_found', `找不到改动 ${id}`);
-    return row;
+    recordSemanticObjectVersion(db, { kind, id, revision, tagIds, values, previous: current, at });
   }
 
   function definitionRow(table: 'semantic_tags' | 'semantic_properties', id: string) {
     return db.prepare<[string], { name: string; deleted_at: number | null }>(`SELECT name, deleted_at FROM ${table} WHERE id = ?`).get(id);
   }
 
+  function renameKey(table: 'semantic_tags' | 'semantic_properties', id: string, name: string) {
+    const key = semanticNameKey(name);
+    db.prepare(`UPDATE ${table} SET name=?, name_key=CASE WHEN name_key GLOB '@*' THEN name_key ELSE ? END WHERE id=?`).run(name,key,id);
+  }
+
+  function namePeers(table: 'semantic_tags' | 'semantic_properties', id: string) {
+    if (table === 'semantic_tags') return context.tags().filter(tag => tag.id !== id);
+    const local = !!db.prepare("SELECT 1 FROM semantic_properties WHERE id=? AND name_key GLOB '@*'").get(id);
+    return propertyNamePeers(db,id,null,local);
+  }
+
   /** 撤回删除或合并前，名称不能已被新建的同名定义占用。 */
   function assertNameFree(table: 'semantic_tags' | 'semantic_properties', id: string, label: string): void {
     const row = definitionRow(table, id);
     if (!row) throw new SemanticLayerError('undo_conflict', `${label}已不存在，无法撤回`);
-    const taken = db.prepare<[string, string], { name: string }>(
-      `SELECT name FROM ${table} WHERE name_key = ? AND deleted_at IS NULL AND id <> ?`
-    ).get(semanticNameKey(row.name), id);
+    const taken = namePeers(table,id).find(other => semanticNameKey(other.name) === semanticNameKey(row.name));
     if (taken) {
       throw new SemanticLayerError('undo_conflict', `已经有同名的“${taken.name}”，先改名或删掉它再撤回`);
     }
@@ -242,6 +162,10 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
   function writeOptions(propertyId: string, valueType: SemanticValueType, options: readonly SemanticSelectOption[]): void {
     db.prepare('UPDATE semantic_properties SET value_type = ?, options_json = ? WHERE id = ?')
       .run(valueType, JSON.stringify(options), propertyId);
+  }
+
+  function setRelationTarget(propertyId: string, tagId: string | null) {
+    db.prepare('UPDATE semantic_field_metadata SET target_tag_id=? WHERE field_id=?').run(tagId,propertyId);
   }
 
   function propertyDefaults(propertyId: string): { readonly tagId: string; readonly value: SemanticValue }[] {
@@ -299,9 +223,9 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
       if (name === target.name) {
         throw new SemanticLayerError('invalid_definition', `新名称与原名称相同：“${name}”`);
       }
-      const others = (kind === 'tag' ? context.tags() : context.properties()).filter(item => item.id !== target.id);
+      const others = namePeers(table,target.id);
       context.assertNewName(kind, name, others, allowSimilar);
-      db.prepare(`UPDATE ${table} SET name = ?, name_key = ? WHERE id = ?`).run(name, semanticNameKey(name), target.id);
+      renameKey(table,target.id,name);
       const at = now();
       return kind === 'tag'
         ? record({ kind: 'rename_tag', from: target.name, to: name }, { kind: 'rename_tag', tagId: target.id, from: target.name, to: name }, at)
@@ -313,6 +237,9 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     const all = context.tags();
     const source = context.resolveTag(all, sourceIdOrName);
     const target = targetIdOrName === undefined ? undefined : context.resolveTag(all, targetIdOrName);
+    if (isDocumentRecordTag(db, source.id) || (target && isDocumentRecordTag(db, target.id))) {
+      throw new SemanticLayerError('invalid_definition', '文档专属标签随文档管理，不能单独删除或合并');
+    }
     if (target && target.id === source.id) {
       throw new SemanticLayerError('invalid_definition', '不能把标签合并到它自己');
     }
@@ -332,47 +259,27 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     };
   }
 
-  /** 预览改类型：逐个已填的值试转，不写库。 */
-  function typePreview(idOrName: string, toType: SemanticValueType) {
+  function editableType(idOrName: string) {
     const property = editableProperty(idOrName);
-    if (property.valueType === toType) {
-      throw new SemanticLayerError('invalid_definition', `“${property.name}”已经是这个类型`);
-    }
-    const rows = valuedWith.all(property.id).map(row => ({
-      ...row, value: (JSON.parse(row.property_values) as Values)[property.id],
-    })).filter((row): row is typeof row & { value: SemanticValue } => row.value !== undefined);
-    // 标签默认值与已填的值按同一规则转换，生成选项时也算上默认值的文字。
-    const defaultTexts = propertyDefaults(property.id).map(item => semanticValueText(property, item.value));
-    const toOptions = optionsForConversion(
-      property, toType, [...rows.map(row => semanticValueText(property, row.value)), ...defaultTexts], newId,
-    );
-    const target: SemanticPropertyDefinition = { ...property, valueType: toType, options: toOptions };
-    const outcomes = rows.map(row => ({ row, outcome: convertSemanticValue(property, row.value, toType, toOptions) }));
-    const sample = (kind: 'converted' | 'failed' | 'emptied'): SemanticConversionSample[] => outcomes
-      .filter(item => item.outcome.kind === kind).slice(0, SAMPLE_LIMIT)
-      .map(({ row, outcome }) => ({
-        ref: { kind: row.object_kind, id: row.object_id },
-        from: semanticValueText(property, row.value),
-        to: outcome.kind === 'converted' ? semanticValueText(target, outcome.value) : null,
-      }));
-    const preview: SemanticTypeChangePreview = {
-      property: { id: property.id, name: property.name, valueType: property.valueType },
+    if (property.generated)
+      throw new SemanticLayerError('readonly_property', '自动编号字段不能改型');
+    return property;
+  }
+
+  function typePreview(idOrName: string, toType: SemanticValueType, projectId?: string) {
+    const property = editableType(idOrName);
+    return readRetypePreview(
+      db,
+      documents,
+      property,
       toType,
-      toOptions,
-      total: outcomes.length,
-      converted: outcomes.filter(item => item.outcome.kind === 'converted').length,
-      failed: outcomes.filter(item => item.outcome.kind === 'failed').length,
-      emptied: outcomes.filter(item => item.outcome.kind === 'emptied').length,
-      samples: { converted: sample('converted'), failed: sample('failed'), emptied: sample('emptied') },
-    };
-    return { property, preview, outcomes };
+      propertyDefaults(property.id).map(d => d.value),
+      newId,
+      projectId
+    );
   }
 
-  function undoData(row: ChangeRow): UndoData {
-    return JSON.parse(row.undo_json) as UndoData;
-  }
-
-  function applyUndo(undo: UndoData, at: number): RevertAdjustments | null {
+  function applyUndo(undo: Exclude<UndoData,{kind:'change_property_type'}>, at: number): RevertAdjustments | null {
     switch (undo.kind) {
       case 'rename_tag':
       case 'rename_property': {
@@ -384,11 +291,9 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
         if (undo.kind === 'rename_property' && builtinFieldNamed(undo.from)) {
           throw new SemanticLayerError('undo_conflict', `原名“${undo.from}”与内建字段同名，不能改回`);
         }
-        const taken = db.prepare<[string, string], { name: string }>(
-          `SELECT name FROM ${table} WHERE name_key = ? AND deleted_at IS NULL AND id <> ?`
-        ).get(semanticNameKey(undo.from), id);
+        const taken = namePeers(table,id).find(other => semanticNameKey(other.name) === semanticNameKey(undo.from));
         if (taken) throw new SemanticLayerError('undo_conflict', `已经有“${taken.name}”，无法改回原名`);
-        db.prepare(`UPDATE ${table} SET name = ?, name_key = ? WHERE id = ?`).run(undo.from, semanticNameKey(undo.from), id);
+        renameKey(table,id,undo.from);
         return null;
       }
       case 'merge_tags': {
@@ -419,20 +324,13 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
         db.prepare('UPDATE semantic_properties SET deleted_at = NULL WHERE id = ?').run(undo.propertyId);
         return null;
       }
-      case 'change_property_type':
       case 'update_options': {
         const property = context.properties().find(item => item.id === undo.propertyId);
         if (!property) throw new SemanticLayerError('undo_conflict', '这个字段已被删除，先撤回删除');
-        const expected = undo.kind === 'change_property_type' ? undo.to : { valueType: property.valueType, options: undo.after };
-        if (property.valueType !== expected.valueType) {
-          throw new SemanticLayerError('undo_conflict', `“${property.name}”之后又改过类型，先撤回后来的改动`);
-        }
-        if (JSON.stringify(property.options) !== JSON.stringify(expected.options)) {
+        if (JSON.stringify(property.options) !== JSON.stringify(undo.after)) {
           throw new SemanticLayerError('undo_conflict', `“${property.name}”之后又改过选项，先撤回后来的改动`);
         }
-        const reverted: SemanticPropertyDefinition = undo.kind === 'change_property_type'
-          ? { ...property, valueType: undo.from.valueType, options: undo.from.options }
-          : { ...property, options: undo.before };
+        const reverted = { ...property,options:undo.before };
         // 改动之后才写入的值与默认值是按改后的定义写的：按回退后的定义转换，放不下的清除。
         const revert = (value: SemanticValue) => translateSchemaChangeValue(undo.kind, value, property, reverted);
         writeOptions(property.id, reverted.valueType, reverted.options);
@@ -442,7 +340,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
         for (const item of undo.values) {
           if (!objectExists(item.kind, item.id)) continue;
           const row = readValues.get(item.kind, item.id);
-          const current = row ? (JSON.parse(row.property_values) as Values)[property.id] : undefined;
+          const current = row ? readSemanticValues(db, item, row.property_values)[property.id] : undefined;
           const expectedValue = item.after === undefined
             ? reconstructLegacySchemaChangeValue(undo.kind, item.before, reverted, property) : item.after ?? undefined;
           if (JSON.stringify(current) !== JSON.stringify(expectedValue)) {
@@ -455,7 +353,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
         const adjustedValues: ValueBefore[] = [];
         for (const row of valuedWith.all(property.id)) {
           if (restoredObjects.has(`${row.object_kind}:${row.object_id}`)) continue;
-          const before = (JSON.parse(row.property_values) as Values)[property.id];
+          const before = readSemanticValues(db, { kind: row.object_kind, id: row.object_id }, row.property_values)[property.id];
           if (before === undefined) continue;
           const after = revert(before);
           if (JSON.stringify(after) === JSON.stringify(before)) continue;
@@ -469,6 +367,203 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     }
   }
 
+  // 正式执行与试做共用改动集合。文档管理入口只显示其中的文档数量，记录可与文档同 ID。
+  const updateOptions = createWorkspaceWriteTransaction(db, (idOrName: string, input: readonly SemanticOptionInput[]) => {
+    const property = editableProperty(idOrName);
+    if (property.valueType !== 'select' && property.valueType !== 'multi_select') {
+      throw new SemanticLayerError('invalid_definition', `“${property.name}”不是单选或多选，没有选项`);
+    }
+    const after = editSemanticOptions(property.valueType, property.options, input, newId);
+    registerOptionCreators(db,property.id,property.options,after,actor());
+    const kept = new Set(after.map(option => option.id));
+    const removed = property.options.filter(option => !kept.has(option.id));
+    const removedIds = new Set(removed.map(option => option.id));
+    const at = now();
+    writeOptions(property.id, property.valueType, after);
+    const values: ObjectValueChange[] = [];
+    if (removedIds.size) {
+      for (const row of valuedWith.all(property.id)) {
+        const before = readSemanticValues(db, { kind: row.object_kind, id: row.object_id }, row.property_values)[property.id];
+        if (before === undefined) continue;
+        const list = Array.isArray(before) ? before : [before];
+        if (!list.some(id => typeof id === 'string' && removedIds.has(id))) continue;
+        const next = keepExistingOptions({ ...property, options: after }, before);
+        values.push({ kind: row.object_kind, id: row.object_id, before, after: next ?? null });
+        bumpObject(row.object_kind, row.object_id, at, current => next === undefined
+          ? withoutKey(current, property.id) : { ...current, [property.id]: next });
+      }
+    }
+    const defaults = removedIds.size ? rewriteDefaults(property.id, value => {
+      const list = Array.isArray(value) ? value : [value];
+      const rest = list.filter(id => typeof id === 'string' && !removedIds.has(id));
+      if (rest.length === list.length) return value;
+      return property.valueType === 'multi_select' && rest.length ? rest : undefined;
+    }) : [];
+    const beforeById = new Map(property.options.map(option => [option.id, option.name]));
+    const change = record(
+      {
+        kind: 'update_options', property: property.name,
+        added: after.filter(option => !beforeById.has(option.id)).map(option => option.name),
+        renamed: after.flatMap(option => {
+          const from = beforeById.get(option.id);
+          return from !== undefined && from !== option.name ? [{ from, to: option.name }] : [];
+        }),
+        removed: removed.map(option => option.name),
+        objects: values.length,
+      },
+      { kind: 'update_options', propertyId: property.id, before: property.options, after, values, defaults },
+      at,
+    );
+    return { change, impact: { removed: removed.map(option => option.name), documents: values.filter(v => v.kind === 'document').length } };
+  });
+
+  function prepareTypeChange<T>(
+    idOrName: string,
+    toType: SemanticValueType,
+    expectedImpact: string | undefined,
+    finish: (commit: () => SemanticSchemaChange) => T
+  ): T {
+    return withRetypePlan(
+      db,
+      now,
+      false,
+      () => {
+        const property = editableType(idOrName);
+        const { stage, preview } = planRetypeValues(
+          db,
+          property,
+          toType,
+          propertyDefaults(property.id).map(d => d.value),
+          newId,
+          expectedImpact
+        );
+        return {
+          field: property.id,
+          stage,
+          write: (edited, token) => {
+            const at = now();
+            registerOptionCreators(db, property.id, property.options, preview.toOptions, actor());
+            if (toType !== 'object_refs' && property.targetTagId)
+              setRelationTarget(property.id, null);
+            writeOptions(property.id, toType, preview.toOptions);
+            const defaults = rewriteDefaults(property.id, value => {
+              const outcome = convertSemanticValue(property, value, toType, preview.toOptions);
+              return outcome.kind === 'converted' ? outcome.value : undefined;
+            });
+            publishRetypeValues(db, property.id, at, edited);
+            return record(
+              {
+                kind: 'change_property_type',
+                property: property.name,
+                fromType: property.valueType,
+                toType,
+                objects: preview.total,
+                failed: preview.failed + preview.emptied,
+              },
+              {
+                kind: 'change_property_type',
+                propertyId: property.id,
+                from: {
+                  valueType: property.valueType,
+                  options: property.options,
+                  targetTagId: property.targetTagId,
+                },
+                to: { valueType: toType, options: preview.toOptions },
+                historyToken: token,
+                defaults,
+              },
+              at
+            );
+          },
+        };
+      },
+      finish
+    );
+  }
+
+  function prepareUndo<T>(id: string, finish: (commit: () => SemanticSchemaChange) => T): T {
+    const live = () => {
+      const row = readChangeRow(id);
+      if (row.undone_at !== null)
+        throw new SemanticLayerError('already_undone', '这批改动已经撤回过了');
+      return row;
+    };
+    const mark = (row: ChangeRow, at: number) => {
+      db.prepare('UPDATE semantic_schema_changes SET undone_at=? WHERE id=?').run(at, id);
+      return toChange({ ...row, undone_at: at });
+    };
+    if (live().kind !== 'change_property_type')
+      return finish(
+        createWorkspaceWriteTransaction(db, () => {
+          const row = live(),
+            undo = undoData(row),
+            at = now();
+          if (undo.kind === 'change_property_type') throw new Error('改动记录的种类不符');
+          const reverted = applyUndo(undo, at);
+          if (reverted && (reverted.values.length || reverted.defaults.length))
+            db.prepare('UPDATE semantic_schema_changes SET undo_json=? WHERE id=?').run(
+              JSON.stringify({ ...undo, reverted }),
+              id
+            );
+          return mark(row, at);
+        })
+      );
+    return withRetypePlan(
+      db,
+      now,
+      true,
+      () => {
+        const row = live(),
+          undo = undoData(row);
+        if (undo.kind !== 'change_property_type') throw new Error('改动记录的种类不符');
+        const property = context.properties().find(p => p.id === undo.propertyId);
+        if (!property)
+          throw new SemanticLayerError('undo_conflict', '这个字段已被删除，先撤回删除');
+        if (property.valueType !== undo.to.valueType)
+          throw new SemanticLayerError(
+            'undo_conflict',
+            `“${property.name}”之后又改过类型，先撤回后来的改动`
+          );
+        if (JSON.stringify(property.options) !== JSON.stringify(undo.to.options))
+          throw new SemanticLayerError(
+            'undo_conflict',
+            `“${property.name}”之后又改过选项，先撤回后来的改动`
+          );
+        const target = undo.from.targetTagId;
+        if (target && !context.tags().some(tag => tag.id === target))
+          throw new SemanticLayerError('undo_conflict', '原关系目标标签已不可用，无法撤回改型');
+        const reverted = {
+          ...property,
+          valueType: undo.from.valueType,
+          options: undo.from.options,
+        };
+        const { stage, revert } = planRestoredValues(db, id, undo, property, reverted);
+        return {
+          field: property.id,
+          stage,
+          write: (edited, token) => {
+            const current = live();
+            const at = now();
+            setRelationTarget(property.id, target ?? null);
+            writeOptions(property.id, reverted.valueType, reverted.options);
+            const restored = restoreDefaults(property.id, undo.defaults ?? []);
+            const defaults = rewriteDefaults(property.id, revert, restored);
+            publishRetypeValues(db, property.id, at, edited);
+            if (
+              defaults.length ||
+              db.prepare('SELECT 1 FROM retype_stage.cells WHERE adjusted LIMIT 1').get()
+            ) {
+              db.prepare(
+                `UPDATE semantic_schema_changes SET undo_json=json_set(undo_json,'$.reverted',json(?)) WHERE id=?`
+              ).run(JSON.stringify({ historyToken: token, defaults }), id);
+            }
+            return mark(current, at);
+          },
+        };
+      },
+      finish
+    );
+  }
   return {
     renameTag(idOrName: string, name: string, options: { readonly allowSimilar?: boolean } = {}): SemanticSchemaChange {
       return rename('tag', idOrName, name, options.allowSimilar === true);
@@ -551,110 +646,35 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     },
 
     previewPropertyType(idOrName: string, toType: SemanticValueType): SemanticTypeChangePreview {
-      return typePreview(idOrName, toType).preview;
+      return db.transaction(() => typePreview(idOrName, toType).preview).deferred();
+    },
+
+    previewProjectPropertyType(id: string, toType: SemanticValueType, projectId: string) {
+      const { preview, impactKey } = typePreview(id, toType, projectId);
+      if (impactKey === undefined) throw new Error('预览缺少字段影响摘要');
+      return { preview, impactKey };
     },
 
     /** 改类型：能转的换成新类型的值，转不了与变空的清除；原值全部记进这批改动，撤回时恢复。 */
-    changePropertyType(idOrName: string, toType: SemanticValueType): SemanticSchemaChange {
-      return createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
-        const { property, preview, outcomes } = typePreview(idOrName, toType);
-        const at = now();
-        writeOptions(property.id, toType, preview.toOptions);
-        const defaults = rewriteDefaults(property.id, value => {
-          const outcome = convertSemanticValue(property, value, toType, preview.toOptions);
-          return outcome.kind === 'converted' ? outcome.value : undefined;
-        });
-        for (const { row, outcome } of outcomes) {
-          bumpObject(row.object_kind, row.object_id, at, values => {
-            return outcome.kind === 'converted' ? { ...values, [property.id]: outcome.value } : withoutKey(values, property.id);
-          });
-        }
-        return record(
-          {
-            kind: 'change_property_type', property: property.name, fromType: property.valueType, toType,
-            objects: preview.total, failed: preview.failed + preview.emptied,
-          },
-          {
-            kind: 'change_property_type', propertyId: property.id,
-            from: { valueType: property.valueType, options: property.options },
-            to: { valueType: toType, options: preview.toOptions },
-            values: outcomes.map(({ row, outcome }) => ({
-              kind: row.object_kind, id: row.object_id, before: row.value,
-              after: outcome.kind === 'converted' ? outcome.value : null,
-            })),
-            defaults,
-          },
-          at,
-        );
-      })();
+    prepareTypeChange,
+    changePropertyType(
+      idOrName: string,
+      toType: SemanticValueType,
+      expectedImpact?: string
+    ): SemanticSchemaChange {
+      return prepareTypeChange(idOrName, toType, expectedImpact, commit => commit());
     },
 
-    /**
-     * 编辑单选、多选的选项：带 ID 的保留（可改名、调顺序），不带 ID 的新建，没列出的删除；
-     * 用到被删选项的值随之清除（多选只去掉那一项），原值记进这批改动。
-     */
-    updatePropertyOptions(idOrName: string, input: readonly SemanticOptionInput[]): SemanticSchemaChange {
-      return createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
-        const property = editableProperty(idOrName);
-        if (property.valueType !== 'select' && property.valueType !== 'multi_select') {
-          throw new SemanticLayerError('invalid_definition', `“${property.name}”不是单选或多选，没有选项`);
-        }
-        const after = input.map(option => {
-          if (option.id !== undefined && !property.options.some(existing => existing.id === option.id)) {
-            throw new SemanticLayerError('invalid_definition', `“${property.name}”没有选项 ${option.id}`);
-          }
-          return { id: option.id ?? newId(), name: cleanSemanticName(option.name) };
-        });
-        if (after.length === 0) throw new SemanticLayerError('invalid_definition', '至少要留一个选项');
-        const keys = after.map(option => option.name.normalize('NFKC').toLowerCase());
-        if (new Set(keys).size !== keys.length) throw new SemanticLayerError('invalid_definition', '选项名重复');
-        const kept = new Set(after.map(option => option.id));
-        if (kept.size !== after.length) throw new SemanticLayerError('invalid_definition', '同一个已有选项不能对应多个名称');
-        const removed = property.options.filter(option => !kept.has(option.id));
-        const removedIds = new Set(removed.map(option => option.id));
-        const at = now();
-        writeOptions(property.id, property.valueType, after);
-        const values: ObjectValueChange[] = [];
-        if (removedIds.size) {
-          for (const row of valuedWith.all(property.id)) {
-            const before = (JSON.parse(row.property_values) as Values)[property.id];
-            if (before === undefined) continue;
-            const list = Array.isArray(before) ? before : [before];
-            if (!list.some(id => typeof id === 'string' && removedIds.has(id))) continue;
-            const next = keepExistingOptions({ ...property, options: after }, before);
-            values.push({ kind: row.object_kind, id: row.object_id, before, after: next ?? null });
-            bumpObject(row.object_kind, row.object_id, at, current => next === undefined
-              ? withoutKey(current, property.id) : { ...current, [property.id]: next });
-          }
-        }
-        const defaults = removedIds.size ? rewriteDefaults(property.id, value => {
-          const list = Array.isArray(value) ? value : [value];
-          const rest = list.filter(id => typeof id === 'string' && !removedIds.has(id));
-          if (rest.length === list.length) return value;
-          return property.valueType === 'multi_select' && rest.length ? rest : undefined;
-        }) : [];
-        const beforeById = new Map(property.options.map(option => [option.id, option.name]));
-        return record(
-          {
-            kind: 'update_options', property: property.name,
-            added: after.filter(option => !beforeById.has(option.id)).map(option => option.name),
-            renamed: after.flatMap(option => {
-              const from = beforeById.get(option.id);
-              return from !== undefined && from !== option.name ? [{ from, to: option.name }] : [];
-            }),
-            removed: removed.map(option => option.name),
-            objects: values.length,
-          },
-          { kind: 'update_options', propertyId: property.id, before: property.options, after, values, defaults },
-          at,
-        );
-      })();
+    updatePropertyOptions(idOrName: string, input: readonly SemanticOptionInput[]) {
+      return updateOptions(idOrName, input).change;
+    },
+    previewPropertyOptions(idOrName: string, input: readonly SemanticOptionInput[]) {
+      return previewInRolledBackTransaction(db, () => updateOptions(idOrName, input).impact);
     },
 
     /** 最近的改动，新的在前。 */
     listChanges(limit = 50): SemanticSchemaChange[] {
-      return db.prepare<[number], ChangeRow>('SELECT * FROM semantic_schema_changes ORDER BY created_at DESC, id DESC LIMIT ?')
-        .all(Math.max(1, Math.min(200, limit))).map(toChange);
+      return listChanges(limit);
     },
 
     readChange(id: string): SemanticSchemaChange {
@@ -664,25 +684,23 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     /** 调用方在同一事务里附上自己的撤回数据；同名键覆盖。 */
     attachToChange(id: string, key: string, value: unknown): void {
       const row = readChangeRow(id);
-      const attachments = { ...(JSON.parse(row.attachments_json) as Record<string, unknown>), [key]: value };
-      db.prepare('UPDATE semantic_schema_changes SET attachments_json = ? WHERE id = ?').run(JSON.stringify(attachments), id);
+      const attachments = {
+        ...(JSON.parse(row.attachments_json) as Record<string, unknown>),
+        [key]: value,
+      };
+      db.prepare('UPDATE semantic_schema_changes SET attachments_json = ? WHERE id = ?').run(
+        JSON.stringify(attachments),
+        id
+      );
     },
 
     /** 整批撤回；返回改动与附件，调用方据附件恢复自己的部分。已撤回的报错。 */
+    prepareUndo,
     undoChange(id: string): SemanticUndoResult {
-      return createWorkspaceWriteTransaction(db, (): SemanticUndoResult => {
-        const row = readChangeRow(id);
-        if (row.undone_at !== null) throw new SemanticLayerError('already_undone', '这批改动已经撤回过了');
-        const at = now();
-        const undo = undoData(row);
-        const reverted = applyUndo(undo, at);
-        if (reverted && (reverted.values.length || reverted.defaults.length)) {
-          db.prepare('UPDATE semantic_schema_changes SET undo_json = ? WHERE id = ?').run(JSON.stringify({ ...undo, reverted }), id);
-        }
-        db.prepare('UPDATE semantic_schema_changes SET undone_at = ? WHERE id = ?').run(at, id);
-        const change = toChange({ ...row, undone_at: at });
+      return prepareUndo(id, commit => {
+        const change = commit();
         return { change, attachments: change.attachments };
-      })();
+      });
     },
 
     /** 每个标签带着它的对象数；给管理界面列表用，范围由调用方再按自己的规则筛。 */

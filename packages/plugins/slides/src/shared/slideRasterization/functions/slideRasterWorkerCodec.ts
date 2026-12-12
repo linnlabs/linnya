@@ -5,9 +5,11 @@ import type {
 import { isSlideRenderModel, findSlideRenderModelFailurePath } from '../../renderModel';
 import {
   SLIDE_RASTER_FORMAT,
+  SLIDE_RASTER_PIXELS_FORMAT,
   SlideRasterRequestError,
   type SlideRasterErrorCode,
   type SlideRasterFailure,
+  type SlideRasterFormat,
   type SlideRasterRequest,
   type SlideRasterResult,
   type SlideRasterSuccess,
@@ -157,7 +159,7 @@ export function parseSlideRasterRequest(payload: unknown): SlideRasterRequest {
   if (!isPositiveFinite(profile.viewportWidthPx)) throw new SlideRasterRequestError('request.profile.viewportWidthPx');
   if (!isPositiveFinite(profile.viewportHeightPx)) throw new SlideRasterRequestError('request.profile.viewportHeightPx');
   if (!isPositiveFinite(profile.pixelRatio)) throw new SlideRasterRequestError('request.profile.pixelRatio');
-  if (profile.format !== SLIDE_RASTER_FORMAT) throw new SlideRasterRequestError('request.profile.format');
+  if (!isRasterFormat(profile.format)) throw new SlideRasterRequestError('request.profile.format');
   if (profile.transparentBackground !== undefined && typeof profile.transparentBackground !== 'boolean') {
     throw new SlideRasterRequestError(
       'request.profile.transparentBackground',
@@ -217,12 +219,19 @@ function parseSuccess(payload: Record<string, unknown>): SlideRasterSuccess {
   if (!(payload.bytes instanceof Uint8Array)) {
     throw new Error('Invalid slide raster result bytes');
   }
+  const format = readRasterFormat(payload.format);
+  const widthPx = readPositiveFinite(payload.widthPx, 'result.widthPx');
+  const heightPx = readPositiveFinite(payload.heightPx, 'result.heightPx');
+  // 像素结果没有文件头可复核，长度就是它与宽高一致的唯一证据。
+  if (format === SLIDE_RASTER_PIXELS_FORMAT && payload.bytes.byteLength !== widthPx * heightPx * 4) {
+    throw new Error('Invalid slide raster pixel length');
+  }
   return {
     status: 'success',
     requestId: readNonEmptyString(payload.requestId, 'result.requestId'),
-    format: readRasterFormat(payload.format),
-    widthPx: readPositiveFinite(payload.widthPx, 'result.widthPx'),
-    heightPx: readPositiveFinite(payload.heightPx, 'result.heightPx'),
+    format,
+    widthPx,
+    heightPx,
     bytes: payload.bytes,
   };
 }
@@ -252,11 +261,15 @@ function isRenderSlideSize(value: unknown): value is RenderSlideSize {
     && value.unit === 'in';
 }
 
-function readRasterFormat(value: unknown): typeof SLIDE_RASTER_FORMAT {
-  if (value !== SLIDE_RASTER_FORMAT) {
+function readRasterFormat(value: unknown): SlideRasterFormat {
+  if (!isRasterFormat(value)) {
     throw new Error('Unsupported slide raster format');
   }
   return value;
+}
+
+function isRasterFormat(value: unknown): value is SlideRasterFormat {
+  return value === SLIDE_RASTER_FORMAT || value === SLIDE_RASTER_PIXELS_FORMAT;
 }
 
 function isRasterErrorCode(value: unknown): value is SlideRasterErrorCode {

@@ -11,6 +11,7 @@ import {
 import { parseSlidesCliArgs } from '../functions/parseSlidesCliArgs';
 import { createManagedSlidesRenderDirectory } from '../functions/createManagedSlidesRenderDirectory';
 import { openSlidesCliDatabase } from './openSlidesCliDatabase';
+import { resolveStandaloneDatabaseDataRoot } from '../functions/resolveStandaloneDatabaseDataRoot';
 
 redirectOperationalLogsToStderr();
 
@@ -109,11 +110,17 @@ async function main(): Promise<number> {
     import('../../slideRasterWorker'),
     import('../orchestration/executeSlidesCliCommand'),
   ]);
-  const databasePath = invocation.command.databasePath
+  const explicitDatabasePath = invocation.command.databasePath;
+  const databasePath = explicitDatabasePath
     ?? workspaceDatabasePathRuntime.getWorkspaceDatabasePath();
   const Database = databaseRuntime.getSlidesCliDatabaseConstructor();
   let db: ReturnType<typeof openSlidesCliDatabase>;
+  let assetStorage: { readonly appDataRoot: string } | undefined;
   try {
+    // 显式 --database 时图片跟着这个库所在的数据目录走；省略时库与数据目录同出当前运行域，不另外指定。
+    assetStorage = explicitDatabasePath
+      ? { appDataRoot: resolveStandaloneDatabaseDataRoot(explicitDatabasePath) }
+      : undefined;
     db = openSlidesCliDatabase(Database, databasePath);
   } catch (error) {
     const result = resultFromStartupError(error);
@@ -131,7 +138,9 @@ async function main(): Promise<number> {
     // RenderModel/inspection 生成前等待字体解析和 cluster advance 就绪。
     await fontRuntime.initialize();
     await measurementRuntime.initialize();
-    if (invocation.command.kind === 'render') {
+    // render 出图；inspect 给照片、图表上的文字画底图判对比度。登记不启动窗口，第一次调用才启动，
+    // 没有照片的 inspect 不多花时间。
+    if (invocation.command.kind === 'render' || invocation.command.kind === 'inspect') {
       await hiddenWorkerRuntime.registerHiddenWorker(
         rasterWorkerModule.createSlidesRasterWorkerDefinition({
           logger: { debug: recordRasterDiagnostic, warn: recordRasterDiagnostic },
@@ -144,7 +153,7 @@ async function main(): Promise<number> {
       );
       workerRegistered = true;
     }
-    const runtime = new standaloneRuntimeModule.StandaloneSlidesCliExecutionRuntime(db);
+    const runtime = new standaloneRuntimeModule.StandaloneSlidesCliExecutionRuntime(db, recordRasterDiagnostic, assetStorage);
     const result = await executionModule.executeSlidesCliCommand(invocation.command, runtime);
     await writeResult(result);
     return result.exitCode;

@@ -9,7 +9,7 @@ import {
   EventPersistenceCoordinator,
 } from 'src/app-hosts/linnya/adapters/flow/flow.persistence';
 import { createDirectFlowConversationAdmissionPort } from 'src/app-hosts/linnya/adapters/flow/__test-helpers__/createDirectFlowConversationAdmissionPort';
-import { HistoryRepository } from 'src/features/conversation/history/history.repository';
+import { readEventHistory } from '../../persistence/event-store/functions/readEventHistory';
 import { InMemoryEventStore } from 'src/app-hosts/linnya/testkit/persistence/inMemoryEventStore';
 import { routeRuntimeEvent } from '@linnlabs/linnkit/contracts';
 import type { RuntimeEvent } from '@linnlabs/linnkit/contracts';
@@ -33,15 +33,13 @@ async function appendEventsToRunForTest(
 
 describe('摘要功能简化测试', () => {
   let eventStore: InMemoryEventStore;
-  let historyRepository: HistoryRepository;
   let persistenceCoordinator: EventPersistenceCoordinator;
 
   beforeEach(() => {
     eventStore = new InMemoryEventStore();
-    historyRepository = new HistoryRepository(eventStore);
     persistenceCoordinator = new EventPersistenceCoordinator({
-      persistencePort: createConversationPersistencePort(historyRepository),
-      conversationAdmission: createDirectFlowConversationAdmissionPort(historyRepository),
+      persistencePort: createConversationPersistencePort(eventStore),
+      conversationAdmission: createDirectFlowConversationAdmissionPort(eventStore),
     });
   });
 
@@ -110,7 +108,7 @@ describe('摘要功能简化测试', () => {
       { kind: 'agent', toolset_version: '1.0' },
     );
 
-    const history = await historyRepository.readFrom(conversationId, 0);
+    const history = await readEventHistory(eventStore, conversationId, 0);
     const summaries = history.events.filter(e => e.type === 'history_summary');
 
     expect(history.events).toHaveLength(3);
@@ -182,7 +180,7 @@ describe('摘要功能简化测试', () => {
       { kind: 'agent', toolset_version: '1.0' },
     );
 
-    const history = await historyRepository.readFrom(conversationId, 0);
+    const history = await readEventHistory(eventStore, conversationId, 0);
     const replacedIds = new Set<string>();
 
     history.events

@@ -1,0 +1,271 @@
+/* 项目概览的对话页：分栏、对话表的列样式与右侧详情栏。表格骨架与工具条共用文件页的样式。 */
+
+/*
+ * 对话页：左栏 = 工具条 + 对话表，右栏 = 详情栏。分栏与页签之间 12px；工具条那一行不再留上间距，与详情栏顶部齐平。
+ * 左栏右沿、工具条右沿、表头底线和选中行右端是同一条竖线，离详情栏分隔线 24px（详情栏的左外边距），
+ * 分隔线另一侧到详情内容也是 24px，两边对称。
+ */
+.project-conversations {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.project-conversations__split {
+  display: flex;
+  flex: 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  max-width: calc(var(--project-overview-content-width) + 2 * var(--project-overview-gutter));
+  margin: var(--space-3) auto 0;
+  padding: 0 var(--project-overview-gutter);
+  container-type: inline-size;
+}
+
+.project-conversations__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.project-conversations__main > .project-overview__toolbar-row {
+  flex: none;
+  margin-top: 0;
+}
+
+/* 列宽来自本机偏好（内联变量），与文件页一样是固定宽度；总宽超出时由滚动区水平滚动。 */
+.project-conversations__table {
+  min-width: calc(var(--project-overview-table-min-width) + 2 * var(--space-2));
+  max-width: none;
+  padding: var(--space-3) 0 var(--space-8);
+}
+
+/* 最后一列的拖动手柄伸出行右缘 4px；对话表两侧没有留白，不裁掉会在列宽刚好放下时多出水平滚动。 */
+.project-conversations__table .project-overview__header {
+  overflow-x: clip;
+}
+
+.project-conversations__row {
+  position: relative;
+}
+
+.project-conversations__numeric {
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+
+.project-conversations__muted {
+  color: var(--color-text-tertiary);
+}
+
+.project-conversations__pin {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin-left: var(--space-1-5);
+  color: var(--color-text-tertiary);
+}
+
+.project-conversations__running {
+  color: var(--color-accent-text);
+}
+
+/* 详情栏的外观是组件库的 DETAIL_PANE_CLASSES；这里只定它在对话页里的宽度与间距。 */
+.project-conversations__detail {
+  width: 340px;
+  margin: 0 0 var(--space-6) var(--space-6);
+}
+
+/* 右上 上一个 / 下一个 / 更多，与多维表格记录详情同一排法。 */
+.project-conversations__detail-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-0-5);
+}
+
+/* 窄窗口时先保证表格，详情栏收起；双击或点标题仍可打开对话。 */
+@container (max-width: 860px) {
+  .project-conversations__detail {
+    display: none;
+  }
+}
+
+.project-conversations__rename {
+  flex: 1;
+  min-width: 0;
+  margin-top: var(--space-0-5);
+}
+
+.project-conversations__quote {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-prose);
+  color: var(--color-text-secondary);
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.project-conversations__docs {
+  margin: 0 0 0 calc(-1 * var(--space-2));
+  padding: 0;
+  list-style: none;
+}
+
+.project-conversations__doc {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-body);
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.project-conversations__doc:hover:not(:disabled) {
+  background-color: var(--color-bg-hover);
+}
+
+.project-conversations__doc:disabled {
+  color: var(--color-text-tertiary);
+  cursor: default;
+}
+
+.project-conversations__doc .project-conversations__doc-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.project-conversations__doc-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.project-conversations__doc-meta {
+  flex-shrink: 0;
+  margin-left: var(--space-2);
+  font-size: var(--font-size-footnote);
+  color: var(--color-text-tertiary);
+}
+
+.project-conversations__storage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin: 0;
+}
+
+.project-conversations__storage > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--font-size-body);
+}
+
+.project-conversations__storage dt {
+  color: var(--color-text-secondary);
+}
+
+.project-conversations__storage dd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Agent 一组：字段名在上、值在下（名是附注 footnote 次级色，值是正文）；字段之间 8px，名与值之间 2px。 */
+.project-conversations__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.project-conversations__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.project-conversations__field dt {
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-secondary);
+}
+
+.project-conversations__field dd {
+  margin: 0;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.project-conversations__link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-footnote);
+  color: var(--color-text-secondary);
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-hover);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.project-conversations__link:hover:not(:disabled) {
+  color: var(--color-text-primary);
+}
+
+.project-conversations__link:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.project-conversations__foot {
+  margin-top: var(--space-6);
+  padding-bottom: var(--space-6);
+}
+
+.project-conversations__open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  height: var(--control-height-md);
+  padding: 0 var(--space-2-5);
+  border: 0;
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-subtle);
+  font: inherit;
+  font-size: var(--font-size-body);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.project-conversations__open:hover {
+  background-color: var(--color-bg-hover);
+}
+
+.project-conversations__open svg {
+  width: 16px;
+  height: 16px;
+}

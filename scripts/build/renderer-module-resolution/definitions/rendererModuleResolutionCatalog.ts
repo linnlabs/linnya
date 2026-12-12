@@ -131,6 +131,7 @@ export const RENDERER_MODULE_RESOLUTION_CATALOG = [
   facade('@plugin/renderer', 'src/plugin-sdk/renderer', 'subpath'),
   pluginEntry('@plugin/knowledge/renderer', 'packages/plugins/knowledge/src/renderer/index.ts', 'exact'),
   pluginEntry('@plugin/knowledge/shared', 'packages/plugins/knowledge/src/shared/index.ts', 'exact'),
+  pluginEntry('@plugin/base/shared', 'packages/plugins/base/src/shared/index.ts', 'exact'),
   pluginEntry('@plugin/canvas/shared', 'packages/plugins/canvas/src/shared/index.ts', 'exact'),
   pluginEntry('@plugin/slides/shared', 'packages/plugins/slides/src/shared/index.ts', 'exact'),
   pluginEntry('@plugin/slides/shared', 'packages/plugins/slides/src/shared', 'subpath'),

@@ -201,6 +201,12 @@ function normalizeEvidenceNodes(
       return {
         ...evidence,
         textNode: normalizeNode(evidence.textNode, context),
+        ...(evidence.containerNode ? { containerNode: normalizeNode(evidence.containerNode, context) } : {}),
+      };
+    case 'container_overflow':
+      return {
+        ...evidence,
+        textNode: normalizeNode(evidence.textNode, context),
         containerNode: normalizeNode(evidence.containerNode, context),
       };
     case 'margin_balance':
@@ -266,6 +272,9 @@ function collectEvidenceNodeIds(evidence: DiagnosticEvidence): string[] {
       ids = [evidence.largestNode.nodeId, ...(evidence.maxTextNode ? [evidence.maxTextNode.nodeId] : [])];
       break;
     case 'color_contrast':
+      ids = [evidence.textNode.nodeId, ...(evidence.containerNode ? [evidence.containerNode.nodeId] : [])];
+      break;
+    case 'container_overflow':
       ids = [evidence.textNode.nodeId, evidence.containerNode.nodeId];
       break;
     case 'content_presence':

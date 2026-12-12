@@ -5,7 +5,7 @@
 当前 `summarization` 测试按三组职责组织：
 
 - [summarization.simple.test.ts](./summarization.simple.test.ts)
-  - 验证 `HistoryRepository + EventPersistenceCoordinator` 对 `history_summary.replaced_message_ids` 的存储、读取、过滤语义
+  - 验证 `readEventHistory + EventPersistenceCoordinator` 对 `history_summary.replaced_message_ids` 的存储、读取、过滤语义
 - [summarization.e2e.test.ts](./summarization.e2e.test.ts)
   - 验证 `FlowOrchestrator` 下的摘要合同：`history_summary` 属于持久化事实，`summarization_start / summarization_end` 属于 SSE-only 宿主事件，并且实时结束事件与持久化摘要使用同一个 ID
 - [summarization.test.ts](./summarization.test.ts)

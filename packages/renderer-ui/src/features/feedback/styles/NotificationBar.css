@@ -24,6 +24,33 @@
   pointer-events: auto;
 }
 
+.notification-bar--container {
+  position: absolute;
+  bottom: var(--space-3);
+}
+
+.notification-bar--has-actions {
+  align-items: center;
+  gap: var(--space-2);
+  max-width: min(480px, calc(100% - var(--space-6)));
+  pointer-events: auto;
+}
+
+.notification-bar--has-actions .notification-icon {
+  margin-right: 0;
+}
+
+.notification-bar--has-actions .notification-content {
+  margin-top: 0;
+}
+
+.notification-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .notification-icon {
   display: flex;
   align-items: center;

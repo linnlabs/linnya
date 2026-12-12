@@ -14,7 +14,7 @@ import {
   createSSETransportEndEvent,
   createSSETransportErrorEvent,
 } from '@linnlabs/linnkit/contracts';
-import type { RuntimeEvent } from '@linnlabs/linnkit/contracts';
+import type { RuntimeEvent, SSEUserInputEvent } from '@linnlabs/linnkit/contracts';
 import type { runSupervisor } from '@linnlabs/linnkit/runtime-kernel';
 import type {
   RunMetadata,
@@ -27,6 +27,7 @@ import type {
 } from './incoming-events/definitions/flowIncomingEventBatch';
 import { mapRuntimeAttachmentsToUi } from '../persistence/event-store/ui-projection/attachments';
 import type { CheckpointWriter } from '../persistence/execution-commit';
+import { createClaimRevocationInput } from './pending-user-inputs/claimRevocationInputs';
 
 const logger = new Logger('FlowHostSessionService');
 type RunStatus = runSupervisor.RunStatus;
@@ -64,6 +65,7 @@ export class FlowHostSessionService {
   readonly sequencer: execution.EventSequencer;
   private rootRunSession: RunSession | undefined;
   private readonly runEventPersistence: execution.EventBusEventPersistence | undefined;
+  private readonly inputsAwaitingCommit = new Map<string, SSEUserInputEvent | undefined>();
   private runIdentity:
     | {
         runId: RunId;
@@ -83,20 +85,34 @@ export class FlowHostSessionService {
         nextEventStoreId: options.nextEventStoreId,
         ...(options.createCheckpointWriter
           ? {
-              checkpointWriter: input => {
+              checkpointWriter: async input => {
                 if (!this.runIdentity || !options.createCheckpointWriter)
                   throw new Error('Checkpoint owner is not bound');
-                return options.createCheckpointWriter(
-                  this.runIdentity.runId,
-                  this.sequencer.getExecutionId()
-                )(input);
+                try {
+                  await options.createCheckpointWriter(this.runIdentity.runId, this.sequencer.getExecutionId())(input);
+                  for (const { event } of input.events) {
+                    const staged = this.inputsAwaitingCommit.get(event.id);
+                    if (staged) {
+                      try { options.sseSink(staged); }
+                      catch (error) { logger.warn('Committed pending input could not be streamed', { eventId: event.id, error }); }
+                    }
+                  }
+                } finally {
+                  for (const { event } of input.events) this.inputsAwaitingCommit.delete(event.id);
+                }
               },
             }
           : {}),
       });
       this.runEventPersistence.connect();
     }
-    const ssePort = new SsePort(options.sseSink);
+    const ssePort = new SsePort(event => {
+      if (event.type === 'user_input' && this.inputsAwaitingCommit.has(event.id)) {
+        this.inputsAwaitingCommit.set(event.id, event);
+      } else {
+        options.sseSink(event);
+      }
+    });
     ssePort.connect(this.eventBus);
 
     logger.info('Flow host session created', {
@@ -112,8 +128,13 @@ export class FlowHostSessionService {
       eventBus: this.eventBus,
       sequencer: this.sequencer,
       realtimeSink: this.options.sseSink,
-      runtimeEventSink: (event, source) =>
-        this.requireRuntimeEventPublisher().publish(event, source),
+      runtimeEventSink: (event, source) => {
+        // EventBus 先收集工具边界内的事实，实时端等 checkpoint 事务成功才显示插话。
+        if (persistence && this.options.createCheckpointWriter && event.type === 'user_input' && event.delivery === 'mid_run') {
+          this.inputsAwaitingCommit.set(event.id, undefined);
+        }
+        return this.requireRuntimeEventPublisher().publish(event, source);
+      },
       ...(persistence
         ? {
             runtimeEventCommitPort: async (event: RuntimeEvent) => {
@@ -239,7 +260,7 @@ export class FlowHostSessionService {
     if (!this.options.shouldPersist) return;
     const replaceTargetId = request.options?.truncateFromMessageId;
     for (const event of batch.events) {
-      if (event.type !== 'user_input') continue;
+      if (event.type !== 'user_input' || event.delivery === 'mid_run') continue;
       const attachments = mapRuntimeAttachmentsToUi(event.attachments);
       if (typeof event.raw_content !== 'string') {
         throw new Error('[FlowHostSession] durable user input 缺少 raw_content');
@@ -283,6 +304,13 @@ export class FlowHostSessionService {
       ...batch,
       events: batch.events.map(event => publisher.route(event)),
     };
+  }
+
+  appendClaimRevocationNotices(batch: RoutedFlowIncomingEventBatch, turnId: string,
+    notices: readonly { id: string; notice: string }[]): RoutedFlowIncomingEventBatch {
+    const publisher = this.requireRuntimeEventPublisher();
+    const supplements = notices.map(notice => publisher.route(createClaimRevocationInput(this.options.conversationId, turnId, notice)));
+    return { ...batch, events: [...batch.events, ...supplements] };
   }
 
   async withConversationAdmissionForIncoming<T>(

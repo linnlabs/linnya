@@ -1,5 +1,4 @@
-import { findSimilarSemanticNames } from '../../functions/findSimilarSemanticNames';
-import { semanticNameKey } from '../../functions/normalizeSemanticName';
+import { findSimilarSemanticNames, semanticNameKey } from '@app/schemas/semantic-field-values';
 
 /** 只读标签投影的最小数据库形状：插件经 Host 端口传入自己的连接（含独立 CLI 的只读连接）。 */
 interface SemanticTagReader {

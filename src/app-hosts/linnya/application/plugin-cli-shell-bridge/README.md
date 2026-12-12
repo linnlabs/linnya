@@ -68,7 +68,7 @@ Agent，即使那次运行是外部 `send` 发起的。它只用于显示，acce
 申报写内部数据、且解析出项目的调用，`execute` 上下文另带 `recordDocumentChange`，插件在自己的提交事务里登记
 改动进行动账本（依赖里的 `actionLedger`，数据库连接由 Host 装配时绑定）。执行者由入口决定：plugin_cli 入口在
 scope 里给出 `actionActor`（外部命令行接纳的那次 Host 工具调用记为 external，带运行身份）；本 bridge 不给，按
-Host 冻结的运行编号查运行记录（`readStoredCommandActor`），与 Shell 里的内建命令相同。执行者只用于登记，不参与准入。
+Host 冻结的运行编号查运行记录（`readStoredCommandActor`），与 Shell 里的内建命令相同。只读命令可用 `readCaller()` 查询具名 Agent，查看自己领取的行会保留已存活动时间。显式领取和写入都需申报写权限，Shell 里的格来源保留发起这条命令的工具调用编号。
 
 新增入口时复用这份规则，不复制 access plan 校验或权限判断。
 

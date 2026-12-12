@@ -16,6 +16,7 @@ export interface ExportArtifactTargetRecord {
 }
 
 export interface ExportArtifactTargetRegistry {
+  commitStream(request: import('@linnya/plugin-host-contract/backend/exportArtifact').ExportArtifactStreamRequest): Promise<ExportArtifactCommitResult>;
   authorize(
     request: ExportArtifactTargetRequest,
     selectedFilePath: string,

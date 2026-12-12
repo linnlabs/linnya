@@ -195,14 +195,7 @@ src/tools/web/websearch/
 │   └── normalizeUrl.ts
 └── providers/
     ├── types.ts
-    ├── factory.ts
-    ├── baiduQianfan.ts
-    ├── serper.ts
-    ├── parallelFree.ts
-    ├── duckDuckGo.ts
-    ├── searxng.ts
-    ├── jina.ts
-    └── tavily.ts
+    └── factory.ts
 
 src/tools/web/webread/
 ├── index.ts
@@ -235,8 +228,6 @@ src/tools/web/webread/
 └── providers/
     ├── types.ts
     ├── factory.ts
-    ├── metaso.ts
-    ├── jina.ts
     ├── localHttp.ts
     └── localRender.ts
 
@@ -284,6 +275,10 @@ src/infra/adapters/image-search/
 ```
 
 ### 4.2 搜索服务目录与凭据边界
+
+搜索和托管阅读各自的 `providers/factory.ts` 按服务 ID 选择唯一适配器，集中声明请求条件、结果映射和展示身份。上游协议解析仍归 infra，带网页策略的本地 HTTP 和浏览器渲染保留独立实现。
+
+`src/infra/adapters/web-config/` 复用配置存储流程。搜索与阅读仍有独立的 namespace、校验和槽位更新规则。每次保存轮到执行时才读当前值，避免连续切换覆盖上一条已保存的凭据。旧偏好文件仅按各自的版本读取非敏感字段。
 
 搜索引擎不是模型 Provider。服务地址、环境变量名和展示身份由
 `websearch/definitions/webSearchService.ts` 统一拥有；用户选择与 BYOK 凭据由
@@ -342,8 +337,6 @@ src/tools/web/webread/
 ├── providers/
 │   ├── types.ts
 │   ├── factory.ts
-│   ├── metaso.ts
-│   ├── jina.ts
 │   ├── localHttp.ts
 │   └── localRender.ts
 └── ports/
@@ -402,7 +395,7 @@ Reader 服务地址与环境变量名由 Web Read 自己的静态服务定义拥
 实现参考：
 
 - tool：`src/tools/web/webread/WebReadTool.ts`
-- provider：`src/tools/web/webread/providers/metaso.ts`
+- provider：`src/tools/web/webread/providers/factory.ts`
 - infra adapter：`src/infra/adapters/web-read/metasoReaderAdapter.ts`
 
 ### 5.4 返回结构（要点）
@@ -483,7 +476,7 @@ Electron 本地渲染是“外网页不进入产品窗口”原则的唯一例�
 
 - 查询缓存 key = 规范化 query + provider + topK + recency；正文缓存 key = canonical URL + 阶梯版本 + provider 序列，`contentHash` 保存在值中，不参与首次查找
 - 生产使用 `<workspace-root>/WebCache/v1` 下按 key 分文件的持久缓存；测试通过 `WebCachePort` 注入内存实现，不依赖 Electron 或 SQLite native ABI
-- 正文只落盘一份：`text` / `markdown` 与 `content` 相同时不重复写，读回时按 `contentFormat` 还原。每类条目最多 500 条、100 MB，超出先删最久未写的条目。2026-11-11 本机样本 58 条：中位 17.8 KB、最大 155 KB（三份正文），去重后约为三分之一；50 万字上限下单条最大约 0.5 MB（英文）或 1.5 MB（中文）
+- 正文只落盘一份：`text` / `markdown` 与 `content` 相同时不重复写，读回时按 `contentFormat` 还原。查询和正文目录分别在本实例首次成功写入及之后每 25 次写入时检查配额。每个目录超出 500 条或 100 MiB 时，先删最久未写的条目，直到同时满足两项上限。2026-11-11 本机样本 58 条：中位 17.8 KB、最大 155 KB（三份正文），去重后约为三分之一；50 万字上限下单条最大约 0.5 MB（英文）或 1.5 MB（中文）
 - URL 过期且上游提供 validator 时发送 ETag/Last-Modified 条件请求；304 必须有 stale 正文才能复用
 - 原文件只参加调用期 in-flight，不保存到公共正文缓存；每个会话分别物化受控副本。
 - in-flight 只共享 Provider/读取阶梯的纯结果；citation、observation 与调用级正文裁剪仍按每次调用生成

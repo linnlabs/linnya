@@ -5,6 +5,8 @@ import initWasmParser, { parse_markdown as actualParseFunction, StreamingParser 
 
 let wasmApi = null;
 let wasmInitializationError = null;
+// 按需惰性初始化，避免首屏未打开 Markdown 编辑器时就编译加载 WASM 二进制。
+let wasmReadyPromise = null;
 
 // +++ 为流式解析器实例添加存储 +++
 let activeStreamingParser = null;
@@ -12,54 +14,65 @@ let activeStreamingParser = null;
 // +++ 用于序列化 WASM 流式方法调用的 Promise 链 +++
 let streamingProcessingQueue = Promise.resolve();
 
-// 在模块顶层显式调用并等待 WASM 初始化函数
-const wasmReadyPromise = (async () => {
-  try {
-    console.log("[MarkdownService] Attempting to initialize WASM module via explicit init call...");
-    await initWasmParser(); // 显式调用并等待默认导出的异步初始化函数
-    // 此时，parser_wasm.js 内部的 `wasm`变量应该已经设置好了
-    // 并且 #[wasm_bindgen(start)] 应该已经执行
-
-    // 再次进行健全性检查和测试
-    if (typeof actualParseFunction === 'function' && typeof StreamingParser === 'function') {
-      const probe = new StreamingParser(); // 测试构造函数是否可用
+function startWasmInitialization() {
+  if (!wasmReadyPromise) {
+    wasmReadyPromise = (async () => {
+      const perf = typeof performance !== 'undefined' ? performance : null;
+      perf?.mark?.('linnya:markdown-wasm:init:start');
       try {
-        // 立刻释放探测实例，避免遗留 WASM 线性内存
+        console.log("[MarkdownService] Attempting to initialize WASM module via explicit init call...");
+        await initWasmParser(); // 显式调用并等待默认导出的异步初始化函数
+        // 此时，parser_wasm.js 内部的 `wasm`变量应该已经设置好了
+        // 并且 #[wasm_bindgen(start)] 应该已经执行
+
+        // 再次进行健全性检查和测试
+        if (typeof actualParseFunction === 'function' && typeof StreamingParser === 'function') {
+          const probe = new StreamingParser(); // 测试构造函数是否可用
+          try {
+            // 立刻释放探测实例，避免遗留 WASM 线性内存
+          } finally {
+            probe.free?.();
+          }
+          wasmApi = {
+            parse: actualParseFunction,
+            StreamingParser
+          };
+          console.log("[MarkdownService] WASM API initialized successfully after explicit init call.");
+          return wasmApi; // Promise 解析为 wasmApi
+        } else {
+          throw new Error("actualParseFunction or StreamingParser not available even after explicit init.");
+        }
+      } catch (error) {
+        console.error("[MarkdownService] Critical error during explicit WASM module initialization:", error);
+        wasmInitializationError = error; // 存储错误
+        throw error; // 重新抛出，使 wasmReadyPromise reject
       } finally {
-        probe.free?.();
+        perf?.mark?.('linnya:markdown-wasm:init:end');
+        try {
+          perf?.measure?.('linnya:markdown-wasm:init', 'linnya:markdown-wasm:init:start', 'linnya:markdown-wasm:init:end');
+        } catch {
+          // 忽略测试环境清理 mark 后的测量异常
+        }
       }
-      wasmApi = {
-        parse: actualParseFunction,
-        StreamingParser
-      };
-      console.log("[MarkdownService] WASM API initialized successfully after explicit init call.");
-      return wasmApi; // Promise 解析为 wasmApi
-    } else {
-      throw new Error("actualParseFunction or StreamingParser not available even after explicit init.");
-    }
-  } catch (error) {
-    console.error("[MarkdownService] Critical error during explicit WASM module initialization:", error);
-    wasmInitializationError = error; // 存储错误
-    throw error; // 重新抛出，使 wasmReadyPromise reject
+    })();
   }
-})();
+  return wasmReadyPromise;
+}
 
 async function ensureWasmReady() {
   if (wasmApi) {
     return wasmApi;
   }
   if (wasmInitializationError) {
-    // 如果顶层初始化明确失败，则直接抛出该错误
+    // 如果初始化已明确失败，则直接抛出该错误
     console.error("[MarkdownService] ensureWasmReady: Re-throwing stored WASM initialization error.");
     throw wasmInitializationError;
   }
-  // 等待顶层的 wasmReadyPromise 完成
-  // 如果到这里 wasmApi 仍然是 null，说明顶层 Promise reject 了，或者出了意外
   try {
-    return await wasmReadyPromise;
+    return await startWasmInitialization();
   } catch (error) {
     console.error("[MarkdownService] ensureWasmReady: Error awaiting wasmReadyPromise:", error);
-    // 应该已经被顶层初始化逻辑的 throw 捕获，但作为双重保险
+    // 应该已经被初始化逻辑的 throw 捕获，但作为双重保险
     throw new Error(`Failed to ensure WASM readiness: ${error.message || error}`);
   }
 }

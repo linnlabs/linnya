@@ -38,6 +38,22 @@ const pptxRequest = {
 } as const;
 
 describe('export artifact target runtime', () => {
+  it('keeps the authorized file intact when a stream stops after the first write', async () => {
+    const file = await createTargetPath();
+    await fs.writeFile(file, 'previous');
+    const registry = createExportArtifactTargetRegistry();
+    const target = registry.authorize(pptxRequest, file);
+    async function* interrupted() {
+      yield Buffer.alloc(80_000, 97);
+      throw new Error('数据源发生变化');
+    }
+    await expect(registry.commitStream({
+      ...pptxRequest, targetToken: target.token, chunks: interrupted(),
+    })).rejects.toThrow('数据源发生变化');
+    expect(await fs.readFile(file, 'utf8')).toBe('previous');
+    expect(await fs.readdir(path.dirname(file))).toEqual([path.basename(file)]);
+  });
+
   it('通过一次性 token 原子发布完整 artifact，且不向插件返回路径', async () => {
     const targetPath = await createTargetPath();
     const registry = createExportArtifactTargetRegistry({

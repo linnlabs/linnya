@@ -1,0 +1,459 @@
+/*
+ * 记录详情面板的业务布局样式。详情栏外观本身完全复用 @linnya/renderer-ui 的 DETAIL_PANE_CLASSES
+ * （.linnya-ui-detail-pane*），此处只声明与网格一致的字体栈、栏宽、顶部/右侧留白及字段行布局。
+ */
+
+.base-record-detail {
+  /*
+   * 栏宽：初始 380px，查看者拖动左缘把手后由面板行内样式覆盖（见 useRecordDetailWidth）。
+   * 浮起时的负外边距也读这个变量，所以写成变量而不是直接写 width。
+   */
+  --base-record-detail-width: 380px;
+  /* 字段与任务事实共用的标签列宽，两处对齐成一张属性表。 */
+  --base-record-detail-label-width: 104px;
+  position: relative;
+  /*
+   * 与网格表头（.base-grid__header）同层：视图工具条（z-index 2）的浮层柔影向下落约 20px，
+   * 表头盖在阴影上面，详情头部也要盖住，两边顶沿才是同一条线。浮起形态另有更高的层级。
+   */
+  z-index: 4;
+  width: var(--base-record-detail-width);
+  padding-top: var(--space-4);
+  padding-right: var(--space-5);
+  padding-bottom: var(--space-6);
+  background-color: var(--color-bg-default);
+  font-family: var(--font-family-default);
+  outline: none;
+}
+
+/*
+ * 标题：阅读态与原位编辑态（@linnya/renderer-ui InlineTextInput multiline）共用同一个 h2，
+ * 阅读态预留相同的 1px 透明边框与 var(--space-1) var(--space-2) 内边距，负外边距让文字起点
+ * 与下方位置行对齐，进入和退出编辑时标题高度与文字位置均不跳动。
+ */
+.base-record-detail__title {
+  flex: 1 1 auto;
+  margin-left: calc(-1 * (var(--space-2) + 1px));
+  font-weight: var(--font-weight-semibold);
+}
+
+.base-record-detail__title-text {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-height-sm);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+}
+
+.base-record-detail__title-text--editable {
+  cursor: text;
+}
+
+.base-record-detail__title-text--editable:hover {
+  background-color: var(--color-bg-hover);
+}
+
+/*
+ * 侧栏形态：标题与上下条按钮固定在顶部，只有正文滚动，长记录滚到底也随时能切换或关闭。
+ * 正文向两侧外扩再补回内边距，让滚动条贴着面板右缘、字段悬停底色和焦点环不被裁掉。
+ */
+.base-record-detail:not(.base-record-detail--expanded) {
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.base-record-detail:not(.base-record-detail--expanded) > .base-record-detail__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 calc(-1 * var(--space-5)) 0 calc(-1 * var(--space-6));
+  padding: 0 var(--space-5) var(--space-6) var(--space-6);
+}
+
+/*
+ * 窄的表格区放不下“网格最窄可用宽 + 详情栏宽”时（由 useRecordDetailWidth 判断），详情浮在网格右侧，
+ * 网格保持整宽不被挤窄。用负外边距抵消详情在横向排布里占的宽度，不改定位方式，
+ * 放大查看（绝对定位）仍以调用方给的表格区为容器。
+ */
+.base-record-detail--floating {
+  z-index: 9;
+  max-width: 100%;
+  margin-left: calc(-1 * min(var(--base-record-detail-width), 100%));
+  box-shadow: var(--shadow-lg);
+}
+
+/* 左缘调宽把手：贴着面板分隔线，悬停、键盘聚焦或拖动中显示一条主题色竖线。 */
+.base-record-detail__resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  width: var(--space-1-5);
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.base-record-detail__resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--focus-ring-width);
+  background-color: var(--color-accent);
+  opacity: 0;
+  transition: opacity var(--duration-short) var(--ease-standard);
+  pointer-events: none;
+}
+
+.base-record-detail__resize-handle:hover::after,
+.base-record-detail__resize-handle:focus-visible::after,
+.base-record-detail--resizing .base-record-detail__resize-handle::after {
+  opacity: 1;
+}
+
+/* 拖动中不选中文字，指针离开把手也保持调宽光标。 */
+.base-record-detail--resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.base-record-detail__head-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  margin-top: var(--space-1);
+}
+
+.base-record-detail__trash-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--space-1-5);
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-record-detail__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.base-record-detail__fields--hidden {
+  margin-top: var(--space-2);
+}
+
+/*
+ * 属性行：左列字段名、右列值，与任务事实同一套列宽。字段名一行高与值的单行高一致（28px），
+ * 值换成多行时字段名仍对齐第一行。长文本与图片（isDetailFieldWide）改成名在上、值在下，占满整宽阅读。
+ */
+.base-record-detail__field {
+  display: grid;
+  grid-template-columns: var(--base-record-detail-label-width) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  align-items: start;
+}
+
+.base-record-detail__field--wide {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-0-5);
+}
+
+.base-record-detail__field-key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: var(--control-height-sm);
+  padding-left: var(--space-1-5);
+}
+
+.base-record-detail__field-icon {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-tertiary);
+}
+
+.base-record-detail__field-name {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  overflow-wrap: anywhere;
+}
+
+.base-record-detail__hidden-group {
+  margin-top: var(--space-2);
+}
+
+/* 只有标题列的表：一句说明加“新建列”，与字段名同一起点。 */
+.base-record-detail__fields-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding-left: var(--space-1-5);
+}
+
+.base-record-detail__fields-empty-text {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+/* 生成列的“重新生成”跟在字段名后面，平时不占眼，悬停或键盘聚焦该字段时出现，不压在值上。 */
+.base-record-detail__field-regenerate {
+  margin-left: auto;
+  opacity: 0;
+}
+
+.base-record-detail__field:hover .base-record-detail__field-regenerate,
+.base-record-detail__field:focus-within .base-record-detail__field-regenerate {
+  opacity: 1;
+}
+
+/*
+ * 内边距与 in-flow 编辑框一致（单行正好 28px），进入编辑时文字不跳；border-box 让 28px 包含内边距，
+ * 否则阅读态是 36px、编辑态 28px，点开就跳 8px，也和左列字段名（28px）对不齐。
+ */
+.base-record-detail__field-value {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--control-height-sm);
+  display: flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-1-5);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+.base-record-detail__field-value--editable {
+  cursor: pointer;
+}
+
+.base-record-detail__field-value--editable:hover {
+  background-color: var(--color-bg-hover);
+}
+
+.base-record-detail__field-value--editing {
+  padding: 0;
+  background-color: transparent;
+}
+
+.base-record-detail__field-value--editing:hover {
+  background-color: transparent;
+}
+
+.base-record-detail__field-empty {
+  color: var(--color-text-placeholder);
+}
+
+.base-record-detail__field-plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.base-record-detail__field-plain--numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+.base-record-detail__error {
+  margin: var(--space-1-5) 0 0;
+  color: var(--color-error-text);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.base-record-detail__backlink-group + .base-record-detail__backlink-group {
+  margin-top: var(--space-3);
+}
+
+.base-record-detail__backlink-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-record-detail__backlink-stale {
+  color: var(--color-warning-text);
+  font-size: var(--font-size-footnote);
+}
+
+.base-record-detail__backlink-group p {
+  margin: var(--space-1) 0;
+}
+
+.base-record-detail__backlink-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 12em;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  white-space: nowrap;
+}
+
+/* ---------- 改动记录：每条一组“谁 · 何时”，下面逐列“旧值 → 新值”；恢复按钮悬停或键盘聚焦时出现 ---------- */
+.base-record-detail__history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.base-record-detail__history-entry {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border-light);
+}
+
+.base-record-detail__history-entry:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.base-record-detail__history-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-1-5);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.base-record-detail__history-actor {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-record-detail__history-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-link);
+  font: inherit;
+  cursor: pointer;
+}
+
+.base-record-detail__history-change {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: start;
+  margin-top: var(--space-1);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.base-record-detail__history-column {
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-record-detail__history-values {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.base-record-detail__history-old {
+  color: var(--color-text-tertiary);
+  text-decoration: line-through;
+  text-decoration-color: var(--color-border-hover);
+}
+
+.base-record-detail__history-arrow {
+  margin: 0 var(--space-1);
+  color: var(--color-text-tertiary);
+}
+
+.base-record-detail__history-restore {
+  opacity: 0;
+}
+
+.base-record-detail__history-change:hover .base-record-detail__history-restore,
+.base-record-detail__history-restore:focus-visible {
+  opacity: 1;
+}
+
+.base-record-detail__history-tail {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+}
+
+/*
+ * ---------- 放大查看：盖住所在表格区（视图工具条 + 网格），保留侧栏与对话区可见可用 ----------
+ * 定位容器由调用方给（多维表格文档里是 .base-document__table-area），面板自己不改父元素的定位，
+ * 否则会退回只盖住网格、工具条仍可点的形态。
+ */
+
+.base-record-detail--expanded {
+  position: absolute;
+  inset: 0;
+  z-index: var(--linnya-ui-layer-floating-panel);
+  width: auto;
+  max-width: none;
+  height: auto;
+  padding: var(--space-6) var(--space-6) var(--space-8);
+  border-left: none;
+  container-type: inline-size;
+  container-name: base-record-detail;
+}
+
+.base-record-detail--expanded > .base-record-detail__head,
+.base-record-detail--expanded > .base-record-detail__meta,
+.base-record-detail--expanded > .base-record-detail__note,
+.base-record-detail--expanded > .base-record-detail__error,
+.base-record-detail--expanded > .base-record-detail__body {
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto;
+}
+
+.base-record-detail--expanded .base-record-detail__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-8);
+  row-gap: var(--space-3);
+  align-items: start;
+}
+
+.base-record-detail--expanded .base-record-detail__field--wide {
+  grid-column: 1 / -1;
+}
+
+.base-record-detail--expanded .base-grid__thumb {
+  width: 96px;
+  height: 96px;
+}
+
+@container base-record-detail (max-width: 640px) {
+  .base-record-detail--expanded .base-record-detail__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

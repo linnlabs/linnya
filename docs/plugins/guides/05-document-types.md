@@ -24,7 +24,7 @@ host UI（工具卡、header、pageContext 等）显示文档类型信息时必�
 
 类型契约真源在契约包 `packages/plugin-host-contract/backend/documentTypeBackendHook.ts`（插件经 `@plugin/backend/documentTypeBackendHook` 消费）；宿主注册表在 `src/plugin-sdk/backend/documentTypeBackendHook.ts`。hook 负责：
 
-- `createDocument` / `writeDocument` / `duplicateDocument`：创建、写入、复制。
+- `createDocument` / `writeDocument` / `duplicateDocument`：创建、写入、复制。`createDocument` / `writeDocument` 的参数可带 `recordDocumentChange`（文件工具调用时由 Host 绑定执行者与项目）：插件在新建或提交版本的同一事务里登记一次，`afterRef` 用自己的版本身份，文档历史据此说出每一版是谁改的；没有产生版本的写入不登记，Host 记粗账。
 - `readDocument`：给 `read_file(view="document")` 的结构化读取模式读取。
 - `readVfsContent`：给 VFS/read/grep 读取事实文本。
 - `readEditorDocument` / `writeEditorDocument`：编辑器 surface 的读写入口（与给 tool/VFS 用的 `readDocument`/`readVfsContent` 是不同入口，sheet/slides 均实现）。

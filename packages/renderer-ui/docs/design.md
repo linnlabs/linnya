@@ -262,6 +262,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 
 - 优先只动画 `opacity` 与 `transform`；需要动画高度时使用 grid `0fr → 1fr` 等不触发逐帧布局的方式。
 - `transition` 只列出状态变化时真正改变的属性，不写 `transition: all`：`all` 会让布局、字号和主题切换时的颜色一起被动画，切换主题时界面会出现不同步的渐变。
+- 非合成器动效棘轮（`MOTION-02-non-compositor-motion`，由 `pnpm run guard:renderer-style-scale` 强制只减不增）：禁止新增触发布局重排的 `transition`（`width`/`height`/`top`/`left`/`margin`/`padding`/`flex`/`gap`/`font-size`/`line-height`/`border-width` 等）与 `backdrop-filter` 过渡；禁止声明布局属性或模糊半径的 `will-change`（仅允许短时过渡类按需使用 `transform`/`opacity`）；循环（`infinite`）`@keyframes` 必须走合成器属性（`transform`/`opacity`），禁止驱动 `background-position`、`box-shadow`、`offset-distance`、`backdrop-filter` 或布局属性。存量项登记在 `.baseline/renderer-style-scale.txt` 中逐步清零，不得扩张。
 - 动效必须可以被打断：快速重复触发时从当前状态继续，而不是跳回起点。
 - 延迟不是时长：防抖延迟（引用标记悬停的 60ms）、跑马灯的起始延迟、入场动画里文字比遮罩晚出现的错峰延迟、两道循环光束的相位差不套时长 token，在声明后写 `/* scale-exempt: 原因 */`；与淡出同步的 `visibility` 延迟则写成同一个 `--duration-*`，保证两者一起被“减少动态效果”归零。
 - 循环动画（`infinite`：旋转、脉冲、微光、跑马灯）的周期由动画本身决定，不套时长刻度，也不要求使用 `--ease-*`。
@@ -307,6 +308,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 - 提示服务由应用根组件调用 `useHoverTooltipService()` 启动；`IconButton`、`HoverTooltip`、`ToolbarButton` 等包内组件挂载时也会各自持有它，所以 Host 之外的使用方不需要额外接入。
 - 原生 `title` 仍保留给：截断文字的完整内容、链接的目标地址、带文字按钮的补充说明、色板的颜色名、`CustomSelect` 被截断选项的完整文字（悬停时现量，文字完整可见的选项不给提示，菜单里不该出现“悬停一会儿再弹一遍选项名”）。它们要么本来就是“文字的另一个版本”，要么不属于一排并列的图标控件，不必走共享服务。
 - 不要再给图标按钮写原生 `title`，也不要让同一个按钮同时有两层提示。
+- 拖动手柄是例外，不挂任何悬停提示，只保留 `aria-label`：编辑器块手柄在内容外侧的留白里，表格行首手柄叠在行号格最左侧，指针经过内容就会扫到它们，弹提示只会挡住内容。悬停时图标升到 `--drag-handle-hover-color` 并出现 `--color-bg-hover` 小圆角底，按下再深一档（`--drag-handle-active-color` + `--color-bg-hover-strong`）；底色块不超出所在的留白或格子。“现在为什么不能拖”这类说明放进点手柄打开的菜单，写成禁用项的说明。
 
 **图片预览从缩略图展开。** `ImagePreviewModal` 接收可选的 `sourceElement`（缩略图或包着缩略图的按钮；用 `useImagePreviewSource()` 在点击处记录），用 View Transitions 把缩略图连续放大到中间（`--duration-long` + `--ease-standard`），关闭时缩回。缩略图与大图宽高比不同，两张快照都用 `object-fit: cover` 铺满过渡框，避免拉伸。没有缩略图、缩略图已离开屏幕、浏览器不支持或开启“减少动态效果”时退回淡入淡出。
 
@@ -318,9 +320,9 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 
 | 状态 | 表达方式 |
 | --- | --- |
-| hover | 透明底控件显示 `--color-bg-hover`（主文字色半透明叠加，任何底色上同样明显；叠在已悬停行上的控件用 `--color-bg-hover-strong`）；文字或图标可提升一级文字色。悬停色是半透明的，不要拿它和别的颜色 `color-mix` 当不透明底用 |
+| hover | 透明底控件显示 `--color-bg-hover`（主文字色半透明叠加，任何底色上同样明显；大面积表格行用更轻的 `--color-bg-hover-subtle`；叠在已悬停行上的控件用 `--color-bg-hover-strong`）；文字或图标可提升一级文字色。悬停色是半透明的，不要拿它和别的颜色 `color-mix` 当不透明底用 |
 | active（按下） | `--color-bg-active`；需要触感时可加 `scale(0.98)`，时长用 micro |
-| selected | `--color-accent-bg` 底色配 `--color-accent` 文字，或 `--color-bg-active-subtle` 中性选中 |
+| selected | `--color-accent-bg` 底色配 `--color-accent` 文字，或 `--color-bg-active-subtle` 中性选中。表格与列表的选中底用 `--color-bg-selection`（取值即 `--color-accent-bg`），文字保持主文字色；选中再悬停换成 `--color-accent-bg-hover`，不在选中底上再叠灰色悬停层。 |
 | disabled | 使用原生 `disabled` 语义，配合 `--color-text-placeholder` 或整体 0.5–0.6 透明度；不能只改颜色 |
 | focus-visible | `outline: var(--focus-ring-width) solid var(--color-focus-ring)`，`outline-offset: var(--focus-ring-offset)` |
 
@@ -501,7 +503,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 | `COLOR-02-raw-color-literal` | 十六进制、`rgb()` / `rgba()`、`hsl()` 等色彩字面量（含自定义属性定义）；纯黑、纯白及其透明度的遮罩与投影、`url(#id)` 不计。内容色板与 token owner 文件在扫描外，外观设置的主题预览插画 `theme-preview.css` 是唯一按文件列出的例外 |
 | `MOTION-01-transition-all` | `transition` / `transition-property` 中的 `all` |
 
-**有意的例外。** 开发期诊断与试验页面（`LlmRequestDebugPanel`、虚拟列表试验页、`debug.css`）不扫描。其它不在刻度上的有意取值，在声明后写 `/* scale-exempt: 原因 */`，该声明不计数；目前用于图标字形的 `font-size`（取色样本、空态图标、关闭 ×）、根字号，以及防抖、错峰、起始与相位延迟。原因必须写明白，评审时按原因判断是否成立，不要用它压计数。
+**有意的例外。** 开发期诊断与试验页面（虚拟列表试验页、`debug.css`）不扫描。其它不在刻度上的有意取值，在声明后写 `/* scale-exempt: 原因 */`，该声明不计数；目前用于图标字形的 `font-size`（取色样本、空态图标、关闭 ×）、根字号，以及防抖、错峰、起始与相位延迟。原因必须写明白，评审时按原因判断是否成立，不要用它压计数。
 
 每个文件每条规则的数量记录在 `.baseline/renderer-style-scale.txt`，只允许减少：新增写死值会让 `pnpm run lint:style` 失败；减少后运行 `pnpm run guard:renderer-style-scale:update` 收紧基线。自定义属性的定义不在统计范围内，局部变量如果表达刻度值，应从 token 派生。
 
@@ -537,4 +539,4 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 9. **有意的例外要写原因。** 守卫的 `scale-exempt` 标注必须说明为什么这个值在刻度之外（第 12 节）。
 10. **图标按钮必须有名字。** `IconButton` 的 `label` 必填；纯图标的原生 `<button>` 至少要有 `aria-label`。
 11. **浮层从触发边长出来。** 新浮层用 `--popup-*` token，并按触发点写 `transform-origin`；不要再写与来源无关的整块平移（第 7.4 节）。
-12. **悬停提示走共享服务。** 图标按钮的名称就是提示文字；不要再给按钮写原生 `title`，也不要为同一个按钮叠两层提示（第 7.4 节）。
+12. **悬停提示走共享服务。** 图标按钮的名称就是提示文字；不要再给按钮写原生 `title`，也不要为同一个按钮叠两层提示；拖动手柄不挂提示（第 7.4 节）。

@@ -336,7 +336,9 @@ function scanSegments(
 
     if (mode === 'single') {
       if (character === "'") {
-        if (params.platform === 'windows' && next === "'") {
+        // `''` 在单引号里表示一个撇号只是 PowerShell 的写法；Windows 上 bash -c 展开的 POSIX
+        // 脚本里 `'a''b'` 是两段相连的引号，按 POSIX 读。
+        if (params.shellSemantics === 'powershell' && next === "'") {
           token += "'";
           index += 1;
         } else {

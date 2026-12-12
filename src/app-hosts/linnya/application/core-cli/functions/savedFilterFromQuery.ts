@@ -6,6 +6,7 @@ import {
 import {
   SEMANTIC_QUERY_BUILTIN_FIELDS,
   semanticNameKey,
+  findWorkspaceDefinition,
   type SemanticPropertyDefinition,
   type SemanticQueryFilter,
   type SemanticQuerySort,
@@ -35,8 +36,7 @@ export function savedFilterFromQuery(input: {
   readonly tagDefinitions: readonly SemanticTagDefinition[];
   readonly properties: readonly SemanticPropertyDefinition[];
 }): ProjectSavedFilterDefinition {
-  const property = (raw: string) => input.properties.find(candidate => candidate.id === raw)
-    ?? input.properties.find(candidate => semanticNameKey(candidate.name) === keyOf(raw));
+  const property = (raw: string) => findWorkspaceDefinition(input.properties,raw);
   const optionId = (definition: SemanticPropertyDefinition, value: string) => definition.options.find(option => option.id === value)?.id
     ?? definition.options.find(option => semanticNameKey(option.name) === keyOf(value))?.id
     ?? value;

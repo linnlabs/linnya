@@ -39,10 +39,26 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
   } finally { db.close(); }
   const openOverview = () => evaluate(cdp, `(async () => { const { getWorkspaceNavigationPort }=await import('/apps/renderer/shared/ports/workspaceNavigationPort.ts'); await getWorkspaceNavigationPort().openProjectOverview(${value}); })()`);
   const setSearch = text => evaluate(cdp, `(() => { const input=document.querySelector('.project-overview__search-input'); input.value=${JSON.stringify(text)}; input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
-  const selectFilter = async (index, text) => {
-    await evaluate(cdp, `document.querySelectorAll('.linnya-ui-filter-menu__trigger')[${index}].click()`);
-    await waitFor(() => evaluate(cdp, `Array.from(document.querySelectorAll('.linnya-ui-filter-menu__options [role="menuitem"]')).some(el=>el.textContent.trim()===${JSON.stringify(text)})`), `筛选选项 ${text}`);
-    await evaluate(cdp, `Array.from(document.querySelectorAll('.linnya-ui-filter-menu__options [role="menuitem"]')).find(el=>el.textContent.trim()===${JSON.stringify(text)}).click()`);
+  // 条件都在工具条“筛选”弹层里，按字段一行：1 类型、2 修改时间、3 位置、4 标签。选完弹层不关，可以接着改别的行。
+  const filterRow = row => `.project-overview-filter-panel__row:nth-child(${row})`;
+  const openFilterPanel = async () => {
+    await evaluate(cdp, `document.querySelector('.project-overview-filter-button__panel') || document.querySelector('.project-overview-filter-button button').click()`);
+    await waitFor(() => evaluate(cdp, `Boolean(document.querySelector('.project-overview-filter-panel'))`), '筛选弹层');
+  };
+  const selectFilter = async (row, match) => {
+    await openFilterPanel();
+    await evaluate(cdp, `document.querySelector('${filterRow(row)} button[aria-haspopup]').click()`);
+    const option = `Array.from(document.querySelectorAll('[role="listbox"] [role="option"]')).find(el=>el.textContent.trim()${match.startsWith('~') ? `.includes(${JSON.stringify(match.slice(1))})` : `===${JSON.stringify(match)}`})`;
+    await waitFor(() => evaluate(cdp, `Boolean(${option})`), `筛选选项 ${match}`);
+    await evaluate(cdp, `${option}.click()`);
+  };
+  const clearFilter = row => evaluate(cdp, `document.querySelector('${filterRow(row)} .project-overview-filter-panel__clear').click()`);
+  const columnsButton = `document.querySelector('.project-overview-toolbar button[aria-label="显示的列"]')`;
+  const chooseHeaderMenu = async (header, label) => {
+    await evaluate(cdp, `document.querySelector('${header} .project-overview__header-button').click()`);
+    const item = `Array.from(document.querySelectorAll('[role="menuitem"]')).find(el=>el.textContent.trim()===${JSON.stringify(label)})`;
+    await waitFor(() => evaluate(cdp, `Boolean(${item})`), `列头菜单 ${label}`);
+    await evaluate(cdp, `${item}.click()`);
   };
   await openOverview();
   await waitFor(() => evaluate(cdp, `document.querySelectorAll('.project-overview__row').length === 2`), '概览真实文档');
@@ -59,8 +75,8 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
   })()`);
   await waitFor(() => evaluate(cdp, `document.documentElement.getAttribute('data-linnya-ui-theme') === 'dark'`), '暗色主题');
   await screenshot('dark');
-  await evaluate(cdp, `document.querySelector('.project-overview-columns button').click()`);
-  await waitFor(() => evaluate(cdp, `document.querySelector('.project-overview-columns__panel')?.getBoundingClientRect().height > 0`), '列设置');
+  await evaluate(cdp, `${columnsButton}.click()`);
+  await waitFor(() => evaluate(cdp, `document.querySelector('.project-overview-columns')?.getBoundingClientRect().height > 0`), '列设置');
   await screenshot('columns');
   const originalOrder = await evaluate(cdp, `Array.from(document.querySelectorAll('.project-overview__header-cell'),el=>el.textContent.trim())`);
   await evaluate(cdp, `(() => { const items=document.querySelectorAll('.project-overview-columns__item'); const transfer=new DataTransfer(); items[0].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:transfer})); items[1].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:transfer})); })()`);
@@ -70,7 +86,7 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
 
   await evaluate(cdp, `document.querySelector('.project-overview-columns__item').click()`);
   assert.equal(await evaluate(cdp, `document.querySelectorAll('.project-overview__header-cell').length`), 5);
-  await evaluate(cdp, `document.querySelector('.project-overview-columns button').click()`);
+  await evaluate(cdp, `${columnsButton}.click()`);
   await evaluate(cdp, `(() => { const input=document.querySelector('.project-overview__search-input'); input.value='行业'; input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
   await waitFor(() => evaluate(cdp, `document.querySelectorAll('.project-overview__row').length === 1`), '名称搜索');
   await evaluate(cdp, `(() => { const input=document.querySelector('.project-overview__search-input'); input.value=''; input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
@@ -78,17 +94,18 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
   await setSearch('储能');
   await waitFor(() => evaluate(cdp, `document.querySelectorAll('.project-overview__row').length === 1 && document.querySelector('.project-overview__row').textContent.includes('行业报告')`), '正文搜索');
   await setSearch('');
-  await selectFilter(0, '文档');
-  await waitFor(() => evaluate(cdp, `document.querySelector('.linnya-ui-filter-menu').classList.contains('is-active')`), '类型筛选');
-  await evaluate(cdp, `document.querySelector('.linnya-ui-filter-menu__clear').click()`);
-  await selectFilter(1, '今天');
+  const filterCount = `document.querySelector('.project-overview-filter-button .project-overview-toolbar__count')?.textContent.trim() ?? '0'`;
+  await selectFilter(1, '文档');
+  await waitFor(() => evaluate(cdp, `${filterCount} === '1'`), '类型筛选');
+  await clearFilter(1);
+  await selectFilter(2, '今天');
   await waitFor(() => evaluate(cdp, `document.querySelectorAll('.project-overview__row').length === 1 && document.querySelector('.project-overview__row').textContent.includes('行业报告')`), '今天筛选');
-  await evaluate(cdp, `document.querySelector('.linnya-ui-filter-menu__clear').click()`);
-  await evaluate(cdp, `document.querySelectorAll('.linnya-ui-filter-menu__trigger')[2].click()`);
-  await waitFor(() => evaluate(cdp, `Boolean(document.querySelector('.linnya-ui-filter-menu__options'))`), '位置菜单');
-  await evaluate(cdp, `Array.from(document.querySelectorAll('.linnya-ui-filter-menu__options [role="menuitem"]')).find(el=>el.textContent.includes('根目录'))?.click()`);
+  await clearFilter(2);
+  await selectFilter(3, '~根目录');
   await waitFor(() => evaluate(cdp, `document.querySelectorAll('.project-overview__row').length === 1 && document.querySelector('.project-overview__row').textContent.includes('访谈纪要')`), '根目录筛选');
-  await evaluate(cdp, `document.querySelector('.linnya-ui-filter-menu__clear').click()`);
+  await clearFilter(3);
+  await waitFor(() => evaluate(cdp, `${filterCount} === '0' && document.querySelectorAll('.project-overview__row').length === 2`), '清除位置筛选');
+  await evaluate(cdp, `document.querySelector('.project-overview-filter-button button').click()`);
   await clickTarget(cdp, { selector: '.project-overview__knowledge-base' });
   await waitFor(() => evaluate(cdp, `Array.from(document.querySelectorAll('.project-knowledge-base-modal-body .kb-item button')).some(el=>el.textContent.trim()==='关联')`), '知识库弹窗加载');
   await evaluate(cdp, `Array.from(document.querySelectorAll('.project-knowledge-base-modal-body .kb-item button')).find(el=>el.textContent.trim()==='关联').click()`);
@@ -119,9 +136,9 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
   await waitFor(() => evaluate(cdp, `!document.querySelector('.project-overview') && Boolean(document.querySelector('.tiptap'))`), '点击文件进入编辑器');
   await evaluate(cdp, `document.querySelector('.project-nav-overview-entry').click()`);
   await waitFor(() => evaluate(cdp, `document.querySelectorAll('.project-overview__row').length === 2`), '返回概览');
-  await evaluate(cdp, `document.querySelector('.project-overview__cell--name .project-overview__sort').click()`);
+  await chooseHeaderMenu('.project-overview__header-cell.project-overview__cell--name', '升序');
   const sorted = await evaluate(cdp, `Array.from(document.querySelectorAll('.project-overview__name'),el=>el.textContent.trim())`);
-  await evaluate(cdp, `document.querySelector('.project-overview__cell--name .project-overview__sort').click()`);
+  await chooseHeaderMenu('.project-overview__header-cell.project-overview__cell--name', '降序');
   assert.deepEqual(await evaluate(cdp, `Array.from(document.querySelectorAll('.project-overview__name'),el=>el.textContent.trim())`), sorted.reverse());
   // 同探针 CLI 使用一套真实鼠标驱动，并验证每一步跟随而非只比较最终宽度。
   assert.equal(await evaluate(cdp, `(() => { const s=document.querySelector('.project-overview__scroll'); return s.scrollWidth <= s.clientWidth + 1; })()`), true, '默认列宽不应出现水平滚动');

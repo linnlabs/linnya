@@ -1,4 +1,5 @@
 import type {
+  PresentationInspectionFeedbackOptions,
   PresentationInspectionSourceRange,
   PresentationRenderModel,
   ToolFeedbackPayload,
@@ -7,6 +8,7 @@ import type {
   DiagnosticFinding,
   DiagnosticNodeRef,
   DiagnosticSourceRef,
+  TextBackdropRasters,
 } from '../../../engine/quality/definitions';
 
 export interface FocusedInspectionNode {
@@ -33,6 +35,11 @@ export interface FocusedInspectionResult {
   readonly ranges: readonly PresentationInspectionSourceRange[];
   readonly nodes: readonly FocusedInspectionNode[];
   readonly relations: readonly FocusedInspectionRelation[];
+}
+
+/** 底图像素只在 backend 内传递，不进入跨端 shared 的检查选项。 */
+export interface PresentationInspectionBuildOptions extends PresentationInspectionFeedbackOptions {
+  readonly textBackdrops: TextBackdropRasters;
 }
 
 /** 完整诊断事实只在 backend 组合，不进入跨端 shared DTO。 */

@@ -5,7 +5,8 @@
   <IconButton
     ref="triggerRef"
     :label="label"
-    size="md"
+    size="xs"
+    variant="ghost"
     :active="isOpen"
     aria-haspopup="menu"
     :aria-expanded="isOpen"

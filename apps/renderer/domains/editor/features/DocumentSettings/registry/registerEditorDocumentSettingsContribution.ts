@@ -1,5 +1,9 @@
+import { defineAsyncComponent } from 'vue';
 import { registerSettingsContribution } from '@/domains/settings/public';
-import EditorDocumentSettingsTab from '../ui/EditorDocumentSettingsTab.vue';
+
+const EditorDocumentSettingsTab = defineAsyncComponent(
+  () => import('../ui/EditorDocumentSettingsTab.vue'),
+);
 
 let registered = false;
 

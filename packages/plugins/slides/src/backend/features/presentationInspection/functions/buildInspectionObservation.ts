@@ -360,7 +360,10 @@ function formatEvidence(
     case 'hue_drift':
       return `stddev=${formatNumber(evidence.circularStdDevDegrees)}deg threshold=${formatNumber(evidence.thresholdDegrees)}deg samples=${evidence.primaryHues.map((sample) => `${sample.slideNumber}:${sample.hueName}`).join(',')}`;
     case 'color_contrast':
-      return `text=${node(evidence.textNode)} container=${node(evidence.containerNode)} colors=${evidence.textColor}/${evidence.backgroundColor} ratio=${formatNumber(evidence.contrastRatio)} threshold=${formatNumber(evidence.thresholdRatio)}`;
+      // backdrop=rendered：底色读自去掉文字后渲染的底图（照片、图表上的字）；没有 container 时字只压在页面背景图上。
+      return `text=${node(evidence.textNode)} container=${evidence.containerNode ? node(evidence.containerNode) : 'page-background'} colors=${evidence.textColor}/${evidence.backgroundColor} ratio=${formatNumber(evidence.contrastRatio)} threshold=${formatNumber(evidence.thresholdRatio)} below=${evidence.belowThresholdSampleCount}/${evidence.sampleCount}${evidence.containerInference === 'rendered_backdrop' ? ' backdrop=rendered' : ''}`;
+    case 'container_overflow':
+      return `text=${node(evidence.textNode)} container=${node(evidence.containerNode)} sides=${evidence.overflowSides.join(',')} overflow=${formatNumber(evidence.maxOverflowInches)}in lines=${evidence.overflowLineCount}/${evidence.actualLineCount}`;
     case 'image_resolution':
       return `node=${node(evidence.node)} fit=${evidence.fitMode} visible=${evidence.visibleWidthPx}x${evidence.visibleHeightPx}px ppi=${evidence.effectivePpi}/${evidence.targetPpi} ratio=${formatRatio(evidence.ratio)} threshold=${formatRatio(evidence.thresholdRatio)}`;
     case 'image_aspect':
@@ -401,6 +404,8 @@ function collectEvidenceNodes(evidence: DiagnosticEvidence): DiagnosticNodeRef[]
     case 'visual_anchor':
       return [evidence.largestNode, ...(evidence.maxTextNode ? [evidence.maxTextNode] : [])];
     case 'color_contrast':
+      return [evidence.textNode, ...(evidence.containerNode ? [evidence.containerNode] : [])];
+    case 'container_overflow':
       return [evidence.textNode, evidence.containerNode];
     case 'margin_balance':
     case 'font_inventory':

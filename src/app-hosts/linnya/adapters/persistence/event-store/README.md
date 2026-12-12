@@ -59,7 +59,7 @@ event-store/
 4. `ui-projection/sqliteCitationFactIndex.ts` 在 append/rebuild 时规范化 main/Subrun citation facts，窗口按 ref 查询
 5. `ui-projection/rebuildConversation.ts` 使用同一 governance 和 projector 从 `events` 重建 disposable read model
 6. `sqliteUiMessagesReader.ts` 将 SQL row 解析为 `ConversationUiMessageSchema` 后提供分页 API
-7. `HistoryRepository` 从 `IEventStore` 读取事实事件和元数据；Agent context 使用显式 routing scope
+7. `HistoryService` 从 `IEventStore` 读取事实事件和元数据；Flow 与上下文用量经 `readEventHistory` 按前台范围读全分页
 8. `Flow` 通过最小 persistence port 调用 `ensureConversation / openRunSession / appendEventToRun`
 9. sibling `../subrun-trace-history/` 的 parent trace projector 串行写紧凑历史；首帧保存 child 绑定，语义项保存正文，同事务同步父工具的轻量索引与 UI revision。历史 reader 按父工具与具体 subrun 查询并重建公开 trace DTO
 
@@ -145,7 +145,7 @@ ready 缓存也不能证明全部原始事件已重新校验；遇到当前版�
 - [`ui-projection/README.md`](./ui-projection/README.md)：Runtime fact 到 disposable Conversation UI read model 的权威投影边界
 - 独立 Linnkit 仓的 `src/runtime-kernel/README.md`
 - `src/app-hosts/linnya/adapters/flow/README.md`
-- `src/features/conversation/history/history.repository.ts`
+- `src/features/conversation/history/history.service.ts`
 
 ### 无 Runtime 身份的客户端提示
 
@@ -158,7 +158,7 @@ HTTP 窄入口由 `features/conversation/client-notices` 拥有，只接纳错�
 
 `readRunToolDeliveries` 只投影指定 conversation/run/tool 的新式正式工具参数与成功 data，用于 Host 结果接回。它不扫描 observation 或从最终答案补造产物；生命周期判断仍属于 RunRegistry，Workspace 保存版本仍属于文档 owner。消费方业务状态不进入 EventStore。
 
-`projection.ts` 是不初始化 EventStore 的公开只读入口。`readConversationProjectId` 直接查询正式会话项目归属，未知或无项目会话返回 null；不从 metadata、当前导航项目或运行历史推断。插件经 `@plugin/backend/conversationProjection` 消费，用于发送前再次核对会话与文档边界，不获得事件正文或会话写入能力。
+`projection.ts` 是不初始化 EventStore 的公开只读入口。`readConversationProjectId` 直接查询正式会话项目归属，未知或无项目会话返回 null；不从 metadata、当前导航项目或运行历史推断。插件经 `@plugin/backend/conversationProjection` 消费，用于发送前再次核对会话与文档边界，不获得事件正文或会话写入能力。`readProjectConversationTitles` 按项目批量读对话标题，只给仍属于该项目的对话；项目概览与插件（例如表格任务行显示“哪个 Agent 在哪个对话里做”）共用这一份读法，标题原样返回，显示规则由各界面决定。
 
 
 ## 对话命令权限

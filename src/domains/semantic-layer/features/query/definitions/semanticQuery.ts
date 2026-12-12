@@ -3,9 +3,7 @@
  * 由编译器翻译成只读 SQL。语义（空值、多值“包含”、大小写、日期比较）写在 README 并有测试。
  */
 
-/** 内建字段：文档自身的事实，不是语义层字段。 */
-export const SEMANTIC_QUERY_BUILTIN_FIELDS = ['name', 'type', 'created', 'updated'] as const;
-export type SemanticQueryBuiltinField = (typeof SEMANTIC_QUERY_BUILTIN_FIELDS)[number];
+export { SEMANTIC_QUERY_BUILTIN_FIELDS, type SemanticQueryBuiltinField } from '@app/schemas/semantic-field-values';
 
 export const SEMANTIC_QUERY_OPERATORS = [
   'eq', 'neq', 'contains', 'not_contains', 'gt', 'gte', 'lt', 'lte', 'empty', 'not_empty',

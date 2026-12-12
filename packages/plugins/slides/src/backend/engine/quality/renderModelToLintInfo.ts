@@ -93,7 +93,8 @@ function renderNodeToElementInfo(node: RenderNode, parentNodeId?: string): Slide
   if (node.kind === 'shape') {
     const fillColor = extractSolidFill(node.fill);
     if (fillColor) info.fill = fillColor;
-    if (node.fill) info.shapeVisual = { paint: node.fill };
+    // 几何随形状一起带上：对比度要知道文字下面是不是真落在圆或多边形里，不能只看外接框。
+    info.shapeVisual = { geometry: node.geometry, ...(node.fill ? { paint: node.fill } : {}) };
     /* shape 内嵌文本也需要文字溢出检测 */
     if (node.innerText) {
       const textInfo = buildTextInfo(node.innerText.paragraphs, {

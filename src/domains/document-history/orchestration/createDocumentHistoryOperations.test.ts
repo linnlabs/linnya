@@ -10,7 +10,7 @@ describe('文档历史操作（不依赖任何插件）', () => {
     }));
     const reportFailure = vi.fn();
     const runtime = createDocumentHistoryOperations({
-      context: {}, reportFailure,
+      context: {}, reportFailure, readVersionAuthors: () => new Map(),
       resolve: () => ({
         list: () => rows,
         async restore(request) {
@@ -31,7 +31,7 @@ describe('文档历史操作（不依赖任何插件）', () => {
   });
 
   it('缺失或停用的 provider 拒绝操作，不转发到其他文档', async () => {
-    const runtime = createDocumentHistoryOperations({ context: {}, reportFailure: vi.fn(), resolve: () => { throw new DocumentHistoryError('history_unavailable'); } });
+    const runtime = createDocumentHistoryOperations({ context: {}, reportFailure: vi.fn(), readVersionAuthors: () => new Map(), resolve: () => { throw new DocumentHistoryError('history_unavailable'); } });
     expect(await runtime.list('doc')).toEqual({ success: false, code: 'history_unavailable' });
     expect(await runtime.restore({ documentId: 'doc', versionId: 'v1', expectedCurrentVersionId: 'v2' })).toEqual({ success: false, code: 'history_unavailable' });
   });

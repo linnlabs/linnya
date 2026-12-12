@@ -17,6 +17,7 @@ import type {
 export interface PluginCliInvocationScope {
   readonly conversationId: string;
   readonly agentRunId: string;
+  readonly originToolCallId?: string;
   /** 已经过会话工作目录准入的 canonical 路径；插件只能在其中写受管产物。 */
   readonly conversationRoot: string;
   /** 调用身份前缀，用于拼出可追溯的 invocationId。 */
@@ -58,7 +59,7 @@ export type PluginCliInvocationTarget =
 /** 插件命令改用户文档时的行动账本登记口；数据库连接由 Host 装配时绑定。 */
 export interface PluginCliActionLedgerPort {
   /** 只拿到运行编号的入口（Shell 桥）按运行记录得出执行者，见 `readStoredCommandActor`。 */
-  actorForRun(agentRunId: string, conversationId: string): ActionActor;
+  actorForRun(agentRunId: string, conversationId: string, toolCallId?: string): ActionActor;
   /** 细账：与插件写入同一个数据库连接、同步写入，在插件事务里调用时随它提交或回滚。 */
   record(actor: ActionActor, entry: ActionLedgerEntryInput): void;
 }

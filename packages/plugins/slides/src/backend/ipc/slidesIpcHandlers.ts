@@ -30,6 +30,11 @@ import type {
   SlidesManualEditCommandResult,
 } from '@plugin/slides/shared';
 import * as z from 'zod';
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
+import {
+  readBackendPluginRendererContext,
+  type BackendPluginRendererContext,
+} from '@plugin/backend/pluginIpcRuntime';
 import {
   parseSlidesNodePayload,
   parseSlidesManualEditPayload,
@@ -71,10 +76,17 @@ export interface SlidesIpcCoordinatorPort {
   importTemplate(buffer: Buffer, name: string, description?: string): Promise<TemplateSpec>;
   exportPresentation(request: PresentationExportRequest): Promise<PresentationExportResult>;
   readManualEditHistory(documentId: string): Promise<SlidesManualEditHistoryStatus>;
-  submitManualEdit(command: SlidesManualEditCommand): Promise<SlidesManualEditCommandResult>;
+  submitManualEdit(
+    command: SlidesManualEditCommand,
+    recordDocumentChange?: BackendPluginDocumentChangeRecorder,
+  ): Promise<SlidesManualEditCommandResult>;
 }
 
-export type SlidesIpcDataHandler<T> = (payload: unknown) => Promise<T> | T;
+/** context 是 Host 为这次界面请求建立的本地上下文；单元测试直接调用分发器时没有。 */
+export type SlidesIpcDataHandler<T> = (
+  payload: unknown,
+  context: BackendPluginRendererContext | undefined,
+) => Promise<T> | T;
 
 export type SlidesBackendIpcHandler = (
   event: unknown,
@@ -101,9 +113,9 @@ function registerSlidesResultHandler<T>(
   registerBackendPluginIpcHandler(
     SLIDES_PLUGIN_ID,
     channel,
-    async (_event, payload): Promise<OperationResult<T>> => {
+    async (event, payload): Promise<OperationResult<T>> => {
       try {
-        return toOperationResult(await handler(payload));
+        return toOperationResult(await handler(payload, readBackendPluginRendererContext(event)));
       } catch (error) {
         return {
           success: false,
@@ -216,8 +228,12 @@ export function registerSlidesIpcHandlersForCoordinatorProvider(
   registerSlidesResultHandler(
     registerBackendPluginIpcHandler,
     'slides:manual-edit',
-    async payload => {
-      return readCoordinator().submitManualEdit(parseSlidesManualEditPayload(payload));
+    async (payload, context) => {
+      // 人工编辑、撤销与重做都由用户在界面里发起：执行者由 Host 绑定为用户，随提交事务登记这一版。
+      return readCoordinator().submitManualEdit(
+        parseSlidesManualEditPayload(payload),
+        context?.recordDocumentChange,
+      );
     }
   );
 

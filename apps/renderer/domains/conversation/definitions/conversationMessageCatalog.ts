@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { ConversationMessageKey } from './conversationMessages';
 
 export const CONVERSATION_MESSAGE_FALLBACKS = {
   'conversation.clientNotice.operation.send': '发送消息失败',
@@ -268,6 +267,7 @@ export const CONVERSATION_MESSAGE_FALLBACKS = {
   'conversation.attention.awaitingAnswer': '对话“{title}”在等你回答（{who} 发起）。',
   'conversation.attention.untitled': '未命名对话',
   'conversation.userMessage.sender.external': '来自 Linnya CLI',
+  'conversation.userMessage.sender.interfaceNotice': '界面操作通知',
   'conversation.userMessage.sender.externalNamed': '来自 {name} · CLI',
   'conversation.userMessage.image.gallery': '消息图片',
   'conversation.userMessage.image.edit': '编辑消息图片',
@@ -830,7 +830,9 @@ export const CONVERSATION_MESSAGE_FALLBACKS = {
   'conversation.startupSubtitle.goodStory': '好的故事，需要一个好的开始。',
   'conversation.startupSubtitle.thinkingRoots': '让思考生根发芽。',
   'conversation.startupSubtitle.thinkingBranches': '让思考枝繁叶茂。',
-} as const satisfies Readonly<Record<ConversationMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type ConversationMessageKey = keyof typeof CONVERSATION_MESSAGE_FALLBACKS;
 
 export const CONVERSATION_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'conversation',
@@ -1123,6 +1125,7 @@ export const CONVERSATION_MESSAGE_CATALOG: MessageCatalogContribution = {
       'conversation.attention.awaitingAnswer': 'Conversation “{title}” is waiting for your answer (started by {who}).',
       'conversation.attention.untitled': 'Untitled conversation',
       'conversation.userMessage.sender.external': 'From Linnya CLI',
+      'conversation.userMessage.sender.interfaceNotice': 'Interface notice',
       'conversation.userMessage.sender.externalNamed': 'From {name} · CLI',
       'conversation.userMessage.image.gallery': 'Message images',
       'conversation.userMessage.image.edit': 'Edit message images',
@@ -1726,6 +1729,6 @@ export const CONVERSATION_MESSAGE_CATALOG: MessageCatalogContribution = {
       'conversation.startupSubtitle.goodStory': 'A good story needs a good beginning.',
       'conversation.startupSubtitle.thinkingRoots': 'Let your thinking take root.',
       'conversation.startupSubtitle.thinkingBranches': 'Let your thinking branch out.',
-    },
+    } satisfies Partial<Record<ConversationMessageKey, string>>,
   },
 };

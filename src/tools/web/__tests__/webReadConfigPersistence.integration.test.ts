@@ -36,6 +36,25 @@ describe('R3 网络读取配置持久化', () => {
     expect(fs.existsSync(configPath)).toBe(false);
   });
 
+  it('只接纳 v1 读取偏好，预览新凭证不修改已选 Reader', async () => {
+    const configPath = createConfigPath();
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    fs.writeFileSync(configPath, JSON.stringify({
+      version: 1,
+      settings: {
+        renderEnabled: false, managedReader: 'jina_reader',
+        slots: { jina_reader: { byokKey: 'obsolete-key' } },
+      },
+    }));
+    const store = await FileWebReadConfigStore.open(configPath, storage(configPath));
+    const preview = { renderEnabled: true, managedReader: 'metaso_reader', byokKey: 'new-key' };
+    expect(store.preview(preview)).toEqual(preview);
+    expect(store.read()).toEqual({ renderEnabled: false, managedReader: 'jina_reader' });
+    expect(fs.existsSync(credentialPath(configPath))).toBe(false);
+    await store.save(preview);
+    expect(fs.readFileSync(credentialPath(configPath), 'utf8')).not.toContain('obsolete-key');
+  });
+
   it('两个 Reader Key 保存在统一凭据文件，重启和切换后均可恢复', async () => {
     const configPath = createConfigPath();
     const store = await FileWebReadConfigStore.open(configPath, storage(configPath));

@@ -1,3 +1,5 @@
+import { currentActionActor, resolveToolWriteActor } from 'src/domains/action-ledger';
+import { withPluginRecordActor } from '../../application/semantic-records/orchestration/pluginRecordActor';
 import { runtimeKernel } from '@linnlabs/linnkit';
 import {
   getRegisteredHostOnlyToolNames,
@@ -365,6 +367,13 @@ export class ToolRegistry implements ToolCatalogPort, ToolExecutionPort {
         runId: context.runId,
         toolCallId: context.parentToolCallId,
       });
+      // 在插件装饰上下文之前取 Host 的调用身份，模型参数与插件修改都不能决定记录归属。
+      const { runId, parentRunId, rootRunId, conversationId, parentToolCallId } = hostContext;
+      const recordScope = {
+        identity: { runId, parentRunId, rootRunId, conversationId, parentToolCallId },
+        entry: currentActionActor(),
+        entryHostToolCallId: hostContext.authorizedHostToolCall?.toolCallId,
+      };
       await this.decorateToolContext(toolName, normalizedArgs, context);
       // decorator 期间可能发生停用；不能命中旧缓存，也不能进入已关闭接单的 owner。
       const withdrawnDuringDecoration = this.readWithdrawnToolResult(toolName, startTime);
@@ -398,7 +407,10 @@ export class ToolRegistry implements ToolCatalogPort, ToolExecutionPort {
         }
       }
 
-      const result = await tool.run(normalizedArgs, context);
+      const result = await withPluginRecordActor(
+        () => resolveToolWriteActor(recordScope),
+        () => tool.run(normalizedArgs, context),
+      );
       if (typeof result === 'string' && context.parentToolCallId) {
         hostContext.toolResultReceipts?.returned(context.parentToolCallId, toolName, result);
       }

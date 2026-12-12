@@ -140,6 +140,19 @@ export interface ActionLedgerDocumentSummary {
 }
 
 /**
+ * 登记到某个版本引用（`afterRef`）的执行者，供文档历史说出这一版是谁改的。
+ * 插件与对话身份只在改动发生在文档当前项目时给出，与按运行查询同一可见规则。
+ */
+export interface ActionLedgerVersionActor {
+  readonly actorKind: ActionActorKind;
+  readonly pluginId: string | null;
+  readonly conversationId: string | null;
+  readonly agentId: string | null;
+  readonly rootAgentId: string | null;
+  readonly externalExecutor: string | null;
+}
+
+/**
  * 运行执行者的两个 Agent（注册表 ID），登记时由账本按运行记录查出，owner 与调用方都不能提供。
  *
  * - `agentId`：执行这次运行的 Agent。子运行时是子 Agent，它没有面向用户的名字。
@@ -159,4 +172,29 @@ export const RUN_EXTERNAL_SENDER_METADATA_KEY = 'externalSender';
 export interface ActionRunAgents {
   readonly agentId: string | null;
   readonly rootAgentId: string | null;
+}
+
+export type RecordLedgerAction = ActionLedgerAction | 'move' | 'trash' | 'restore' | 'revoke_claim';
+/** documentId 指向容器，记录和同 ID 文档各自保有独立账目。 */
+export interface ActionLedgerRecordEntry extends Omit<ActionLedgerEntryInput,'action'> {
+  readonly recordId: string;
+  readonly fieldIds?: readonly string[];
+  readonly action: RecordLedgerAction;
+}
+export interface ObjectActionEntry {
+  readonly entryId: number;
+  readonly fieldIds: readonly string[];
+  readonly recordedAt: number;
+  readonly actorKind: ActionActorKind;
+  readonly action: RecordLedgerAction;
+  readonly runId: string | null;
+  readonly conversationId: string | null;
+  readonly pluginId: string | null;
+  /** 运行执行者的 Agent、根运行 Agent 与外部调用方自报名称；与运行身份一样，转移项目后对新项目隐藏。 */
+  readonly agentId: string | null;
+  readonly rootAgentId: string | null;
+  readonly externalExecutor: string | null;
+  readonly part: string | null;
+  readonly beforeRef: string | null;
+  readonly afterRef: string | null;
 }

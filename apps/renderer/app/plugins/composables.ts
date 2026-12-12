@@ -1,3 +1,4 @@
+import { hasSettledRendererPluginRegistration } from './orchestration/rendererPluginSyncQueue';
 /**
  * 插件 registry 响应式查询 composable。
  *
@@ -27,6 +28,7 @@ import {
   getDocumentActionMenuByActiveType,
   getDocumentRuntimeLoaderByActiveType,
   listToolCards,
+  listProjectOverviewPages,
   listConversationAgentChoices,
   getConversationAgentChoiceById,
 } from './registry';
@@ -55,6 +57,14 @@ export function useDocumentTypeAvailabilityByNodeType(
       store.states,
     );
   });
+}
+
+/**
+ * 运行时插件入口是否还在同步（含启动后首轮结束前）。这段时间后端插件状态可能还没读到，
+ * 认不出的文件类型可能只是插件还没报到，界面不应先把它当成“不支持”。
+ */
+export function useRendererPluginEntriesSyncPending(): ComputedRef<boolean> {
+  return computed(() => !hasSettledRendererPluginRegistration());
 }
 
 export function useDocumentTypeAvailabilityByActiveType(
@@ -161,5 +171,14 @@ export function useApplicationSurface(slot: 'knowledge-base') {
   return computed(() => {
     void revision.value;
     return store.hasLoaded ? getApplicationSurface(slot, store.enabledPluginIds) : null;
+  });
+}
+
+export function useProjectOverviewPages() {
+  const store = useEnabledPluginsStore();
+  const revision = useRendererPluginRegistryRevision();
+  return computed(() => {
+    void revision.value;
+    return store.hasLoaded ? listProjectOverviewPages(store.enabledPluginIds) : [];
   });
 }

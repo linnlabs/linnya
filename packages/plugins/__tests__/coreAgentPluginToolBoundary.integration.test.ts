@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
 import { platformBackendPlugin } from 'src/app-hosts/linnya/plugin-registry/builtin/platform.backend';
+import { backendPlugin as baseBackendPlugin } from '@plugin/base/backend';
 import { slidesBackendPlugin } from '@plugin/slides/backend';
 import knowledgeBackendPlugin from '../knowledge/src/backend';
 import { backendPlugin as decisionBackendPlugin } from '../decision/src/backend';
@@ -27,7 +28,7 @@ const roles = [
   { ids: ['project_planning'], tools: [shallow, list, read] },
   { ids: ['subagent_general', 'subagent_document_editor'], tools: [shallow, read] },
 ];
-const pluginTools = new Set([knowledgeBackendPlugin, slidesBackendPlugin, decisionBackendPlugin, canvasBackendPlugin]
+const pluginTools = new Set([knowledgeBackendPlugin, slidesBackendPlugin, decisionBackendPlugin, canvasBackendPlugin, baseBackendPlugin]
   .flatMap(plugin => (plugin.toolClasses ?? []).map(Tool => new Tool().name)));
 const hostOnly = new Set(['platform']);
 const enabled = new Set(['platform', 'knowledge']);

@@ -30,6 +30,21 @@ export interface PresentationPageRasterResult {
   readonly heightPx: number;
 }
 
+/** backend 自己读像素用（inspect 取字下底色）：单页、rgba，不落盘、不发布。 */
+export interface PresentationPagePixelsRequest {
+  readonly source: PresentationPageRasterSource;
+  readonly slideNumber: number;
+  readonly profile: SlideRasterProfile & { readonly format: 'rgba' };
+}
+
+export interface PresentationPagePixels {
+  readonly slideNumber: number;
+  readonly widthPx: number;
+  readonly heightPx: number;
+  /** 非预乘 RGBA，行优先，每像素 4 字节。 */
+  readonly rgba: Uint8Array;
+}
+
 export interface PresentationPageRasterProgress {
   readonly completedPages: number;
   readonly totalPages: number;

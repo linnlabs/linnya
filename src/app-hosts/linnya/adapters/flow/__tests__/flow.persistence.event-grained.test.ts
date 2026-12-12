@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 import { CONVERSATION_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/event-store/conversation.schema';
 import { SQLiteEventStore } from 'src/app-hosts/linnya/adapters/persistence/event-store/sqlite.implementation';
-import { HistoryRepository } from 'src/features/conversation/history/history.repository';
 import {
   createFinalAnswerEvent,
   createToolCallDecisionEvent,
@@ -31,7 +30,6 @@ interface RunRow {
 function createStore(): {
   db: Database.Database;
   store: SQLiteEventStore;
-  repository: HistoryRepository;
   coordinator: EventPersistenceCoordinator;
 } {
   const db = new Database(':memory:');
@@ -62,12 +60,11 @@ function createStore(): {
     db.exec(schema);
   }
   const store = new SQLiteEventStore(db);
-  const repository = new HistoryRepository(store);
   const coordinator = new EventPersistenceCoordinator({
-    persistencePort: createConversationPersistencePort(repository),
-    conversationAdmission: createDirectFlowConversationAdmissionPort(repository),
+    persistencePort: createConversationPersistencePort(store),
+    conversationAdmission: createDirectFlowConversationAdmissionPort(store),
   });
-  return { db, store, repository, coordinator };
+  return { db, store, coordinator };
 }
 
 function countRows(db: Database.Database, tableName: 'runs' | 'events' | 'conversation_ui_messages'): number {
@@ -260,7 +257,7 @@ describe('EventPersistenceCoordinator B3c event-grained core', () => {
   });
 
   it('truncateFromEvent keeps the current run-grained deletion semantics', async () => {
-    const { db, store, repository, coordinator } = createStore();
+    const { db, store, coordinator } = createStore();
     const conversationId = 'conv-event-grained-truncate';
     const first = makeUserInput('event-grained-truncate-first', conversationId, 'first', 1000);
     const second = makeUserInput('event-grained-truncate-second', conversationId, 'second', 2000);
@@ -273,7 +270,7 @@ describe('EventPersistenceCoordinator B3c event-grained core', () => {
     await coordinator.appendEventsToRun(secondSession, [routeForRun(second, secondSession.runId)]);
     await coordinator.completeRun(secondSession);
 
-    const result = await repository.truncateFromEvent(conversationId, second.id);
+    const result = await store.truncateFromEvent(conversationId, second.id);
 
     expect(result.found).toBe(true);
     expect(countRows(db, 'runs')).toBe(1);

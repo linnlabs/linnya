@@ -18,6 +18,8 @@ export interface PresentationCreateOptions {
   readonly deckSource: string;
   readonly authorId?: string;
   readonly origin: 'create' | 'codegen';
+  /** 与新建同一事务登记执行者，版本引用是第一个 revision，文档历史据此说出这一版是谁建的。 */
+  readonly recordDocumentChange?: BackendPluginDocumentChangeRecorder;
 }
 
 interface PresentationCommitBaseOptions {

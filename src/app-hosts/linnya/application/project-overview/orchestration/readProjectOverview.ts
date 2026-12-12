@@ -69,7 +69,7 @@ export function readProjectOverview(
         name: property.name,
         value_type: property.valueType,
         options: property.options.map(option => ({ id: option.id, name: option.name })),
-        readonly: property.ownerPluginId !== null,
+        readonly: property.ownerPluginId !== null || !!property.generated,
       })),
   };
 }

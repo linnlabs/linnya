@@ -116,14 +116,13 @@
           @click="openModelSetup"
         >
           <!--
-            外层蒙版约束光的轮廓，内部两块连续渐变沿 Motion Path 移动。
-            不能省掉蒙版：沿路径旋转一根长条仍然会在圆角处露出直线。
+            外层蒙版约束光的轮廓，内部旋转对称锥形渐变由合成器驱动沿描边绕行。
+            不能省掉蒙版：圆角矩形轮廓必须由环形蒙版裁切才能贴合四处转角。
           -->
           <span
             class="ai-assistant-input__model-setup-border-flow-track"
             aria-hidden="true"
           >
-            <span class="ai-assistant-input__model-setup-border-flow-beam" />
             <span class="ai-assistant-input__model-setup-border-flow-beam" />
           </span>
           <span class="ai-assistant-input__model-setup-content">

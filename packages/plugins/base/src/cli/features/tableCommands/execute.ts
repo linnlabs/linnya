@@ -1,0 +1,406 @@
+import { createLinkedRow } from '../../../backend/features/rowWindow/createLinkedRow';
+import { isFindableColumn } from '../../../shared/definitions/columnTypes';
+import { duplicateRow } from '../../../backend/features/gridOperations/duplicateRow';
+import { readCursorTime } from '../../../backend/features/rowWindow/source';
+import { atQueryTime } from '../../../shared/features/rowWindow/filter';
+import { newView } from '../../../backend/features/baseDocument/newView';
+import { openCsvExport } from '../../../backend/features/csv/exportView';
+import { importCsv, previewCsv } from '../../../backend/features/csv/importView';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { link, open, readFile, unlink, writeFile } from 'node:fs/promises';
+import { formatConversationFileLocator } from '@app/schemas/file-locator';
+import { relationTitles } from '../../../backend/features/rowWindow/relationTitles';
+import { readStale } from '../../../backend/features/generation/selection';
+import { actOnTask } from '../../../backend/features/tasks/actions';
+import { TaskFailure } from '../../../backend/features/tasks/functions/resolveTaskBindings';
+import { queryTasks } from '../../../backend/features/tasks/query';
+import { handoffCaller } from '../../../backend/features/tasks/gridProjection';
+import {
+  isHumanAction,
+  type TaskCaller,
+} from '../../../backend/features/tasks/functions/taskRules';
+import { executeColumnMessage } from '../../../backend/features/columnManagement/executeMessage';
+import { parseFileLocator } from '@app/schemas/file-locator';
+import type { BackendPluginCliExecutionContext } from '@plugin/backend/pluginCli';
+import { resolveWorkspaceDocumentPath } from '@plugin/backend/workspaceDocumentProjection';
+import { z } from 'zod';
+import { baseDatabase } from '../../../backend/adapters/baseHost';
+import { requireBaseProject, readLayout } from '../../../backend/features/baseDocument/content';
+import { viewChangeSchema } from '../../../backend/features/baseDocument/layout';
+import { editLayout } from '../../../backend/features/baseDocument/editLayout';
+import { viewProjection } from '../../../backend/features/baseDocument/columns';
+import type { BaseRowsFor } from '../../../backend/features/rowWindow/runtime';
+import { projectRow } from '../../../backend/features/rowWindow/presentation';
+import { setColumnValues } from '../../../backend/features/gridOperations/setColumnValues';
+import { setColumnInput } from '../../../shared/features/gridOperations/messages';
+import { writeRowBatch } from '../../../backend/features/recordWrites/batch';
+import { resolveColumn } from '../../../backend/features/recordWrites/prepareChange';
+import type { BaseCommand } from './parse';
+import { withDisplayText } from './readableRows';
+import {
+  createAgentChangeRecorder,
+  reviewedRecordPort,
+} from '../../../backend/features/agentReview';
+
+async function readInput(
+  context: BackendPluginCliExecutionContext,
+  locator: string
+): Promise<unknown> {
+  if (!context.stageConversationFile) throw new Error('当前宿主没有交付会话文件读取能力。');
+  const staged = await context.stageConversationFile(locator);
+  return JSON.parse(await readFile(staged.file.path, { encoding: 'utf8', signal: context.signal }));
+}
+export async function executeBaseCommand(
+  command: BaseCommand,
+  context: BackendPluginCliExecutionContext,
+  openRows: BaseRowsFor,
+  conversationRoot: string
+) {
+  const projectId = context.projectId;
+  if (!projectId) throw new Error('需要当前会话的项目身份。');
+  const db = baseDatabase(context.hostContext);
+  const recorder = createAgentChangeRecorder(context);
+  const rowsFor: BaseRowsFor = (database, project) =>
+    openRows(
+      database,
+      project,
+      false,
+      undefined,
+      recorder && (records => reviewedRecordPort(database, records, recorder))
+    );
+  context.signal.throwIfAborted();
+  const cli = { db, project: projectId, conversationId: context.conversationId };
+  function caller(records: ReturnType<BaseRowsFor>['access']['records']): TaskCaller {
+    const identity = handoffCaller(records);
+    if (identity.kind === 'user' || identity.conversationId !== context.conversationId)
+      throw new TaskFailure('conversation_required', '任务命令需要宿主提供当前对话。');
+    return identity;
+  }
+  if (command.kind === 'taskAction' && isHumanAction(command.request.action))
+    throw new TaskFailure('user_interface_required', '请在界面上改任务状态或审核任务。');
+  if (command.kind === 'taskProject') {
+    const { records } = rowsFor(db, projectId).access;
+    return {
+      ok: true as const,
+      result: queryTasks(db, projectId, records, command.action, caller(records)),
+    };
+  }
+  function tableId(input: string, project: string) {
+    const locator = input.startsWith('workspace:') ? parseFileLocator(input) : undefined;
+    const id =
+      locator?.kind === 'workspace'
+        ? resolveWorkspaceDocumentPath(db, { projectId: project, path: locator.locator })?.id
+        : input;
+    if (!id) throw new Error('找不到当前项目的表路径。');
+    requireBaseProject(db, id, project);
+    return id;
+  }
+  const table = tableId(command.table, projectId);
+  if (command.kind === 'csvExport') {
+    const csv = openCsvExport(db, rowsFor(db, projectId), table, command.viewId, context.signal);
+    const name = 'table-' + randomUUID() + '.csv';
+    const file = path.join(conversationRoot, name);
+    const staged = file + '.tmp';
+    const handle = await open(staged, 'wx');
+    try {
+      let bytes: number;
+      try {
+        await writeFile(handle, csv.chunks, { signal: context.signal });
+        bytes = (await handle.stat()).size;
+      } finally {
+        await handle.close();
+      }
+      context.signal?.throwIfAborted();
+      // link 保留原来的独占创建合同，任何失败都不会公布不完整的 CSV。
+      await link(staged, file);
+      return {
+        ok: true as const,
+        result: {
+          file: formatConversationFileLocator(name),
+          count: csv.count,
+          bytes,
+          unresolvedAssetIds: csv.unresolvedAssetIds,
+        },
+      };
+    } finally {
+      await unlink(staged);
+    }
+  }
+  if (command.kind === 'csvPreview' || command.kind === 'csvImport') {
+    if (!context.stageConversationFile) throw new Error('当前宿主没有交付会话文件读取能力。');
+    const staged = await context.stageConversationFile(command.file);
+    const text = await readFile(staged.file.path, { encoding: 'utf8', signal: context.signal });
+    const runtime = rowsFor(db, projectId);
+    if (command.kind === 'csvPreview')
+      return {
+        ok: true as const,
+        result: previewCsv(db, projectId, runtime, table, text, {
+          fields: command.fields,
+          createTypes: command.createTypes,
+          percentPlain: command.percentPlain,
+        }),
+      };
+    const result = await importCsv(
+      db,
+      projectId,
+      runtime,
+      { ...command, containerId: table, text },
+      context.signal,
+      cli
+    );
+    return result.ok
+      ? { ok: true as const, result }
+      : {
+          ok: false as const,
+          code: 'csv_import_failed',
+          message: result.message ?? '导入失败',
+          result,
+        };
+  }
+  if (command.kind === 'taskList' || command.kind === 'taskAction') {
+    const access = rowsFor(db, projectId).access;
+    return {
+      ok: true as const,
+      result:
+        command.kind === 'taskList'
+          ? queryTasks(
+              db,
+              projectId,
+              access.records,
+              command.action,
+              caller(access.records),
+              table,
+              command.viewId
+            )
+          : actOnTask(db, projectId, access, table, caller(access.records), command.request),
+    };
+  }
+  if (command.kind === 'generationStale')
+    return {
+      ok: true as const,
+      result: readStale(db, projectId, rowsFor(db, projectId).access.records, {
+        ...command,
+        containerId: table,
+      }),
+    };
+  const file = command.file !== undefined ? await readInput(context, command.file) : undefined;
+  context.signal.throwIfAborted();
+  if (command.kind === 'column') {
+    const message = command.message(table, file);
+    return executeColumnMessage(
+      db,
+      projectId,
+      message,
+      context.recordDocumentChange,
+      recorder && message.op === 'columnChange' && message.request.kind === 'duplicate'
+        ? rowsFor(db, projectId).access.records.duplicateField
+        : undefined
+    );
+  }
+  if (command.kind === 'view') {
+    const layout = readLayout(db, table);
+    return {
+      ok: true as const,
+      result: { revision: layout.revision, view: viewProjection(layout, command.viewId).view },
+    };
+  }
+  if (command.kind === 'layout')
+    return { ok: true as const, result: { tableId: table, ...readLayout(db, table) } };
+  if (
+    command.kind === 'viewAdd' ||
+    command.kind === 'viewUpdate' ||
+    command.kind === 'viewReorder' ||
+    command.kind === 'viewDelete'
+  ) {
+    let change;
+    switch (command.kind) {
+      case 'viewAdd':
+        change = { kind: 'add', view: newView(readLayout(db, table), file) };
+        break;
+      case 'viewUpdate':
+        change = {
+          kind: 'update',
+          id: command.viewId,
+          patch: command.file === undefined ? { coverColumnId: undefined } : file,
+        };
+        break;
+      case 'viewReorder':
+        change = { kind: 'reorder', ids: file };
+        break;
+      case 'viewDelete':
+        change = { kind: 'remove', id: command.viewId };
+        break;
+    }
+    const next = editLayout(
+      db,
+      projectId,
+      table,
+      command.revision,
+      viewChangeSchema.parse(change),
+      context.recordDocumentChange
+    );
+    return {
+      ok: true as const,
+      result: { tableId: table, revision: next.revision, views: readLayout(db, table).views },
+    };
+  }
+  const runtime = rowsFor(db, projectId);
+  switch (command.kind) {
+    case 'setColumn':
+      return setColumnValues(
+        runtime,
+        {
+          containerId: table,
+          columnId: resolveColumn(runtime.layoutFor(table), command.columnId).columnId,
+          ...setColumnInput.parse(file),
+        },
+        { kind: 'cli', conversationId: context.conversationId },
+        context.signal
+      );
+    case 'createLinkedRow':
+      return createLinkedRow(runtime, {
+        containerId: table,
+        columnId: command.columnId,
+        rowId: command.rowId,
+        expectedVersion: command.expectedVersion,
+        targetTableId: tableId(command.targetTable, projectId),
+        title: command.title,
+      }, { conversationId: context.conversationId });
+    case 'duplicateRow':
+      return duplicateRow(runtime, {
+        containerId: table,
+        rowId: command.rowId,
+        expectedVersion: command.expectedVersion,
+      });
+    case 'backlinks':
+      return {
+        ok: true as const,
+        result: await runtime.source.readBacklinks(table, command.rowId),
+      };
+    case 'rows':
+    case 'statistics':
+    case 'groups':
+    case 'find': {
+      const { view, columns } = viewProjection(runtime.layoutFor(table), command.viewId);
+      const asOf =
+        (command.kind === 'rows' && command.window.kind === 'cursor'
+          ? readCursorTime(command.window.after)
+          : undefined) ?? Date.now();
+      const query = {
+        containerId: table,
+        groupDateUnit: view?.group?.dateUnit,
+        sorts: view?.order.sorts ?? [],
+        asOf,
+        filter: atQueryTime(view?.filter, asOf),
+      };
+      const notices = view?.invalidReferences ? { invalidReferences: view.invalidReferences } : {};
+      if (command.kind === 'statistics')
+        return { ok: true as const, result: await runtime.source.statistics(query) };
+      const groupKey = command.kind === 'groups' ? undefined : command.groupKey;
+      function groupColumnId() {
+        if (view?.group) return view.group.columnId;
+        const missing = view?.invalidReferences?.find(r => r.usage === 'group');
+        throw new Error(
+          missing ? `分组字段「${missing.label}」已失效。` : '当前视图未设置分组列。'
+        );
+      }
+      if (command.kind === 'groups')
+        return {
+          ok: true as const,
+          result: { ...(await runtime.source.groups(query, groupColumnId())), ...notices },
+        };
+      const scoped = {
+        ...query,
+        group: groupKey !== undefined ? { columnId: groupColumnId(), key: groupKey } : undefined,
+      };
+      if (command.kind === 'find') {
+        const columnIds =
+          command.columnIds ??
+          columns.filter(c => isFindableColumn(c.type)).map(c => c.columnId);
+        if (!columnIds.length)
+          throw new Error(
+            '此视图没有可查找的可见文本或网址列，请用 --field 指定表中的文本或网址列。'
+          );
+        return {
+          ok: true as const,
+          result: {
+            ...(await runtime.source.find(scoped, {
+              columnIds,
+              text: command.text,
+              fromIndex: command.fromIndex,
+              limit: command.limit,
+            })),
+            ...notices,
+          },
+        };
+      }
+      const page = await runtime.source.readWindow({
+        ...scoped,
+        columnIds: columns.map(c => c.columnId),
+        window: command.window,
+      });
+      return {
+        ok: true as const,
+        result: {
+          ...page,
+          ...withDisplayText(page.rows, columns, runtime.access),
+          ...notices,
+        },
+      };
+    }
+    case 'row':
+      return db
+        .transaction(() => {
+          const layout = runtime.layoutFor(table),
+            row = runtime.access.records.read(command.rowId);
+          if (!row || row.containerId !== table)
+            return {
+              ok: false as const,
+              code: 'record_unavailable',
+              message: '目标行已不在这张表。',
+            };
+          const {
+            columnLabels,
+            rows: [projected],
+          } = withDisplayText(
+            [
+              projectRow(
+                row,
+                layout.columns,
+                runtime.access,
+                relationTitles(db, runtime.access.records),
+                runtime.access.records.readCellSources(table, [row.id], layout.columns.map(c => c.columnId))
+              ),
+            ],
+            layout.columns,
+            runtime.access
+          );
+          return {
+            ok: true as const,
+            result: { ...projected, positionKey: row.positionKey, columnLabels },
+          };
+        })
+        .deferred();
+    case 'batch':
+      return writeRowBatch(
+        runtime,
+        table,
+        z.array(z.unknown()).parse(file),
+        command.mode,
+        context.signal,
+        cli
+      );
+    case 'single':
+      return writeRowBatch(runtime, table, [command.item], 'atomic', context.signal, cli);
+    case 'add':
+      return writeRowBatch(
+        runtime,
+        table,
+        [{ op: 'add', cells: file }],
+        'atomic',
+        context.signal,
+        cli
+      );
+  }
+}

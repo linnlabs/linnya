@@ -13,7 +13,8 @@
   --color-bg-disabled: var(--color-gray-100);
   --color-bg-search: var(--color-gray-125);
   --color-bg-search-light: var(--color-gray-100);
-  /* 悬停是主文字色的半透明叠加，任何底色上都同样明显；hover-light 并入 hover，hover-strong 是加深一档。 */
+  /* 悬停是主文字色的半透明叠加，任何底色上都同样明显；hover-subtle 用于大面积表格行悬停，hover-light 并入 hover，hover-strong 是加深一档。 */
+  --color-bg-hover-subtle: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
   --color-bg-hover: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
   --color-bg-hover-light: var(--color-bg-hover);
   --color-bg-hover-strong: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
@@ -23,7 +24,7 @@
   --color-bg-active: color-mix(in srgb, var(--color-black) 10%, transparent);
   --color-bg-active-subtle: color-mix(in srgb, var(--color-black) 7%, transparent);
   --color-bg-active-control-hover: var(--color-gray-250);
-  --color-bg-selection: color-mix(in srgb, var(--color-brand-400) 6%, transparent);
+  --color-bg-selection: var(--color-accent-bg);
   /* 反色实底：发送、确认编辑等需要比主操作更克制的高对比按钮；与 --color-text-inverse 成对使用。 */
   --color-bg-inverse: var(--color-gray-700);
   --color-bg-inverse-hover: color-mix(in srgb, var(--color-gray-700) 88%, var(--color-blue-900));
@@ -87,6 +88,7 @@
   --color-bg-disabled: var(--color-gray-750);
   --color-bg-search: var(--color-gray-750);
   --color-bg-search-light: var(--color-gray-700);
+  --color-bg-hover-subtle: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
   --color-bg-hover: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   --color-bg-hover-light: var(--color-bg-hover);
   --color-bg-hover-strong: color-mix(in srgb, var(--color-text-primary) 16%, transparent);
@@ -97,7 +99,7 @@
   --color-bg-active: color-mix(in srgb, var(--color-white) 8%, transparent);
   --color-bg-active-subtle: color-mix(in srgb, var(--color-white) 5%, transparent);
   --color-bg-active-control-hover: var(--color-gray-700);
-  --color-bg-selection: color-mix(in srgb, var(--color-brand-400) 6%, transparent);
+  --color-bg-selection: var(--color-accent-bg);
   /* 暗色下反色实底改为浅色，禁用态（muted）才会比可用态更暗。 */
   --color-bg-inverse: var(--color-gray-150);
   --color-bg-inverse-hover: var(--color-gray-50);
@@ -166,6 +168,7 @@
   --color-bg-disabled: var(--color-moon-120);
   --color-bg-search: var(--color-moon-110);
   --color-bg-search-light: var(--color-moon-90);
+  --color-bg-hover-subtle: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
   --color-bg-hover: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
   --color-bg-hover-light: var(--color-bg-hover);
   --color-bg-hover-strong: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
@@ -175,7 +178,7 @@
   --color-bg-active: color-mix(in srgb, var(--color-moon-accent-400) 16%, transparent);
   --color-bg-active-subtle: color-mix(in srgb, var(--color-moon-accent-400) 10%, transparent);
   --color-bg-active-control-hover: var(--color-moon-250);
-  --color-bg-selection: color-mix(in srgb, var(--color-moon-accent-400) 18%, transparent);
+  --color-bg-selection: var(--color-accent-bg);
   --color-bg-inverse: var(--color-gray-700);
   --color-bg-inverse-hover: color-mix(in srgb, var(--color-gray-700) 88%, var(--color-moon-900));
 

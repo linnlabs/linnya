@@ -27,6 +27,8 @@ src/app-hosts/linnya/adapters/sandbox/production-runtime/
 └── definitions/                      # 宿主无关的窄 fork/transport 合同
 ```
 
+插件和宿主执行器共用 [sandboxRuntime 类型合同](../../../packages/plugin-host-contract/backend/sandboxRuntime.ts)。本域保留 JSON 值校验、资源限制合并和进程控制。
+
 ## 3. 生产调用链
 
 ```text

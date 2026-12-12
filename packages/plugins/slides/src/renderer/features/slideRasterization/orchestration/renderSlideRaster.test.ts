@@ -413,9 +413,9 @@ describe('slide rasterization', () => {
 
   it('fails closed when any raster image resource cannot be decoded', async () => {
     offscreenRendererTestState.failImageLoads = true;
-    const { renderSlideRasterToPng } = await import('./renderSlideRaster');
+    const { renderSlideRasterResult } = await import('./renderSlideRaster');
 
-    await expect(renderSlideRasterToPng(createRasterRequest())).rejects.toMatchObject({
+    await expect(renderSlideRasterResult(createRasterRequest())).rejects.toMatchObject({
       code: 'slides.raster.resource_load_failed',
     });
     expect(offscreenRendererTestState.stageInstances).toHaveLength(0);
@@ -511,9 +511,9 @@ describe('slide rasterization', () => {
   });
 
   it('exports worker-ready PNG bytes with request identity and physical dimensions', async () => {
-    const { renderSlideRasterToPng } = await import('./renderSlideRaster');
+    const { renderSlideRasterResult } = await import('./renderSlideRaster');
 
-    const result = await renderSlideRasterToPng(createRasterRequest());
+    const result = await renderSlideRasterResult(createRasterRequest());
 
     expect(result).toMatchObject({
       status: 'success',
@@ -529,9 +529,9 @@ describe('slide rasterization', () => {
   it('fails with a stable code when the browser cannot encode PNG bytes', async () => {
     // 画布宽或高为 0 时 Chromium 返回的空 data URL
     offscreenRendererTestState.canvasToDataUrlMock.mockReturnValueOnce('data:,');
-    const { renderSlideRasterToPng } = await import('./renderSlideRaster');
+    const { renderSlideRasterResult } = await import('./renderSlideRaster');
 
-    await expect(renderSlideRasterToPng(createRasterRequest())).rejects.toMatchObject({
+    await expect(renderSlideRasterResult(createRasterRequest())).rejects.toMatchObject({
       code: 'slides.raster.encode_failed',
     });
   });

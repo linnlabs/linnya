@@ -1,4 +1,4 @@
-import type { CanonicalInferenceEvent, CanonicalInferenceRequest } from '@linnlabs/linnkit/ports';
+import type { CanonicalInferenceRequest } from '@linnlabs/linnkit/ports';
 import type { ProviderContinuation } from '@linnlabs/linnkit/contracts';
 import { describe, expect, it } from 'vitest';
 import {
@@ -8,6 +8,13 @@ import {
   type AiSdkInferenceRoute,
   type AiSdkLanguageDiagnostic,
 } from '@linnlabs/linnkit-provider-ai-sdk';
+import {
+  collectProviderSurfaceEvents as collect,
+  providerSurfaceEventStream,
+} from '../fixtures/providerSurfaceCodecFixture';
+
+const eventStream = (lines: readonly string[]): Response =>
+  providerSurfaceEventStream(lines, true);
 
 const route = {
   model_id: 'model-1',
@@ -46,19 +53,6 @@ function invocation(): AiSdkInferenceCapabilityInvocation {
     route,
     credential: { profile: 'bearer', secret: 'fixture-secret' },
   };
-}
-
-async function collect(stream: AsyncIterable<CanonicalInferenceEvent>) {
-  const events: CanonicalInferenceEvent[] = [];
-  for await (const event of stream) events.push(event);
-  return events;
-}
-
-function eventStream(lines: readonly string[]): Response {
-  return new Response(`${lines.map(line => `data: ${line}\n\n`).join('')}data: [DONE]\n\n`, {
-    status: 200,
-    headers: { 'content-type': 'text/event-stream' },
-  });
 }
 
 describe('OpenAI Chat AI SDK capability integration', () => {

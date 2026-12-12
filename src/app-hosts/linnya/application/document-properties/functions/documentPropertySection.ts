@@ -21,7 +21,7 @@ function displayValue(field: SemanticObjectState['fields'][number], value: unkno
   if (property.valueType === 'checkbox') return value === true ? '是' : '否';
   if (property.valueType === 'select') return option(value);
   if (Array.isArray(value)) return value.map(option).join('、');
-  return String(value);
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
 /**

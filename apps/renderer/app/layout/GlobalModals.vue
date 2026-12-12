@@ -33,14 +33,15 @@
     <!-- 更新对话框 -->
     <UpdateRestartConfirmDialog />
 
-    <!-- 查找替换面板 -->
-    <FindReplacePanel />
+    <!-- 查找替换面板（按首次打开延迟加载，避免首屏入口带入编辑器域） -->
+    <FindReplacePanel v-if="hasOpenedFindReplace" />
 
     <!-- Citation 引用面板（Phase 2 新增） -->
-    <CitationPanel />
+    <CitationPanel v-if="hasOpenedCitationPanel" />
 
     <!-- Citation Popover（Phase 3 新增） -->
     <CitationPopover
+      v-if="hasOpenedCitationPopover"
       :visible="citationStore.popoverVisible"
       :citation-id="citationStore.popoverCitation?.citationId || ''"
       :source-id="citationStore.popoverCitation?.sourceId || ''"
@@ -62,6 +63,7 @@
 
     <!-- Citation EditPanel（Phase 3 新增） -->
     <CitationEditPanel
+      v-if="hasOpenedCitationEditPanel"
       :visible="citationStore.editPanelVisible"
       :citation-id="citationStore.editPanelCitation?.citationId || ''"
       :source-id="citationStore.editPanelCitation?.sourceId || ''"
@@ -105,7 +107,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from 'vue';
+import { defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue';
 import { useApplicationSurface } from '@/app/plugins/composables';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
 import { useNotificationStore } from '@/app/notification';
@@ -119,12 +121,20 @@ import { ExportSettingsModal } from '@/domains/workspace/features/import-export'
 import { useProjectKnowledgeBaseModalStore } from '@/domains/workspace/features/project-overview/store/projectKnowledgeBaseModalStore';
 import ProjectKnowledgeBaseModal from '@/domains/workspace/features/project-overview/ui/ProjectKnowledgeBaseModal.vue';
 import UpdateRestartConfirmDialog from '@/app/update/ui/UpdateRestartConfirmDialog.vue';
-import { FindReplacePanel } from '@/domains/editor/features/FindReplace';
-import CitationPanel from '@/domains/editor/features/citation/ui/CitationPanel.vue';
-import CitationPopover from '@/domains/editor/features/citation/ui/CitationPopover.vue';
-import CitationEditPanel from '@/domains/editor/features/citation/ui/CitationEditPanel.vue';
+import { useFindReplaceStore } from '@/domains/editor/features/FindReplace/store/useFindReplaceStore';
 import { useCitationPanelStore } from '@/domains/editor/features/citation/store/useCitationPanelStore';
-import { getCitationByCitationId } from '@/domains/editor/features/citation/services/citationUpdateService';
+const FindReplacePanel = defineAsyncComponent(
+  () => import('@/domains/editor/features/FindReplace/ui/FindReplacePanel.vue'),
+);
+const CitationPanel = defineAsyncComponent(
+  () => import('@/domains/editor/features/citation/ui/CitationPanel.vue'),
+);
+const CitationPopover = defineAsyncComponent(
+  () => import('@/domains/editor/features/citation/ui/CitationPopover.vue'),
+);
+const CitationEditPanel = defineAsyncComponent(
+  () => import('@/domains/editor/features/citation/ui/CitationEditPanel.vue'),
+);
 import { AlertDialog, useModalPresence } from '@linnya/renderer-ui';
 import {
   cancelConfirmDialog,
@@ -135,7 +145,16 @@ import {
 const uiStore = useUIStore();
 // 离场动画结束前保持 Teleport 挂载，关闭仍有淡出。
 const settingsModalPresence = useModalPresence(() => (uiStore.settingsModalVisible ? true : null));
+const findReplaceStore = useFindReplaceStore();
 const citationStore = useCitationPanelStore();
+const hasOpenedFindReplace = ref(false);
+const hasOpenedCitationPanel = ref(false);
+const hasOpenedCitationPopover = ref(false);
+const hasOpenedCitationEditPanel = ref(false);
+watch(() => findReplaceStore.isPanelVisible, (visible) => { if (visible) hasOpenedFindReplace.value = true; }, { immediate: true });
+watch(() => citationStore.visible, (visible) => { if (visible) hasOpenedCitationPanel.value = true; }, { immediate: true });
+watch(() => citationStore.popoverVisible, (visible) => { if (visible) hasOpenedCitationPopover.value = true; }, { immediate: true });
+watch(() => citationStore.editPanelVisible, (visible) => { if (visible) hasOpenedCitationEditPanel.value = true; }, { immediate: true });
 const projectKnowledgeBaseModalStore = useProjectKnowledgeBaseModalStore();
 const navigationScope = useNavigationScope();
 const navigation = getWorkspaceNavigationPort();
@@ -162,10 +181,11 @@ watch(() => layoutStore.state.scene.kind, scene => { if (scene !== 'knowledge-ba
 /**
  * 处理编辑引用
  */
-function handleCitationEdit(citationId: string, sourceId: string) {
+async function handleCitationEdit(citationId: string, _sourceId: string) {
   const editor = uiStore.getEditor();
   if (!editor) return;
 
+  const { getCitationByCitationId } = await import('@/domains/editor/features/citation/services/citationUpdateService');
   // 获取引用数据
   const citation = getCitationByCitationId(editor.state.doc, citationId);
   if (citation) {

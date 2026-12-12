@@ -68,6 +68,7 @@ export function createCliRuntimeUnavailableCapabilities(): {
       },
     }),
     exportArtifactCommit: Object.freeze({
+      async commitStream() { throw unavailable('Desktop 导出目标提交'); },
       async commit() { throw unavailable('Desktop 导出目标提交'); },
     }),
   });

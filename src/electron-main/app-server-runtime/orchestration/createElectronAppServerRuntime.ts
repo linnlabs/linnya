@@ -47,7 +47,7 @@ import type { ElectronAppServerRuntime } from '../definitions/electronAppServerR
 import { createHiddenWorkerArtifactAdmission } from '../functions/assertHiddenWorkerDescriptorAllowed';
 import { resolveAppServerProcessLaunch } from '../../../app-hosts/linnya/app-server-runtime/orchestration/resolveAppServerProcessLaunch';
 import { createExportArtifactCommitRpcHandlers } from '../../../app-hosts/linnya/application/export-artifact-commit';
-import { commitAuthorizedExportArtifact } from '../../../features/system/export/orchestration/exportArtifactTargetRuntime';
+import { commitAuthorizedExportArtifact, commitAuthorizedExportArtifactStream } from '../../../features/system/export/orchestration/exportArtifactTargetRuntime';
 import { createDesktopDiagnosticLogRpcHandlers } from '../../../app-hosts/linnya/app-server-runtime/features/diagnostic-log-rpc';
 import { writeForwardedDiagnosticLogRecord } from '../../../shared/logger';
 import { createScheduledTaskTimezoneHandlers } from '../../../app-hosts/linnya/desktop-capabilities/features/scheduled-task-timezone-rpc';
@@ -114,7 +114,7 @@ export async function createElectronAppServerRuntime(input: {
   }));
   registerHandlers(rpcHandlers, createExportArtifactCommitRpcHandlers({
     mailboxRoot,
-    port: Object.freeze({ commit: commitAuthorizedExportArtifact }),
+    port: Object.freeze({ commit: commitAuthorizedExportArtifact, commitStream: commitAuthorizedExportArtifactStream }),
   }));
   const scheduledNotifications = createScheduledTaskDesktopNotifications();
   registerHandlers(rpcHandlers, createScheduledTaskNotificationHandlers(scheduledNotifications.notify));

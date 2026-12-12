@@ -317,4 +317,73 @@ describe('InlineTextInput', () => {
     const { input } = mountInline({ autofocus: false });
     expect(document.activeElement).not.toBe(input);
   });
+
+  describe('multiline', () => {
+    function mountMultiline(options: { readonly modelValue?: string; readonly autofocus?: boolean } = {}) {
+      const events: string[] = [];
+      const values: string[] = [];
+      let parentKeys = 0;
+      const host = mountControl(() =>
+        h('div', { onKeydown: () => (parentKeys += 1) }, [
+          h(InlineTextInput, {
+            modelValue: options.modelValue ?? '较长的多行标题内容',
+            multiline: true,
+            autofocus: options.autofocus,
+            'aria-label': '重命名标题',
+            'onUpdate:modelValue': (value: string) => values.push(value),
+            onCommit: (value: string) => events.push(`commit:${value}`),
+            onCancel: () => events.push('cancel'),
+          }),
+        ])
+      );
+      const textarea = host.querySelector('textarea');
+      if (!(textarea instanceof HTMLTextAreaElement)) {
+        throw new Error('InlineTextInput multiline textarea not found');
+      }
+      const key = (init: KeyboardEventInit) =>
+        textarea.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+      return { textarea, events, values, key, parentKeys: () => parentKeys };
+    }
+
+    it('回车提交，Shift+回车既不换行也不提交，粘贴换行会被清除', () => {
+      const { textarea, events, values, key, parentKeys } = mountMultiline();
+      expect(textarea.classList.contains('linnya-inline-input')).toBe(true);
+      expect(textarea.classList.contains('linnya-inline-input--multiline')).toBe(true);
+      expect(document.activeElement).toBe(textarea);
+
+      // Shift+Enter：被阻止默认换行，也不触发提交。
+      expect(key({ key: 'Enter', shiftKey: true })).toBe(false);
+      expect(events).toEqual([]);
+
+      // 粘贴带换行文本时清除换行符，保持无换行语义。
+      textarea.value = '第一行\n第二行\r\n第三行';
+      textarea.dispatchEvent(new Event('input'));
+      expect(textarea.value).toBe('第一行第二行第三行');
+      expect(values).toEqual(['第一行第二行第三行']);
+
+      // 普通 Enter 提交一次，后续失焦不再重复提交。
+      expect(key({ key: 'Enter' })).toBe(false);
+      textarea.blur();
+      expect(events).toEqual(['commit:第一行第二行第三行']);
+      expect(parentKeys()).toBe(0);
+    });
+
+    it('Esc 取消且失焦不提交；输入法组字中的回车与 Esc 不提交也不取消', () => {
+      const composing = mountMultiline();
+      composing.key({ key: 'Enter', isComposing: true });
+      composing.key({ key: 'Enter', keyCode: 229 });
+      composing.key({ key: 'Escape', isComposing: true });
+      expect(composing.events).toEqual([]);
+
+      // Esc 取消后失焦不再提交。
+      expect(composing.key({ key: 'Escape' })).toBe(false);
+      composing.textarea.blur();
+      expect(composing.events).toEqual(['cancel']);
+
+      // 失焦本身提交当前内容。
+      const onBlur = mountMultiline({ modelValue: '原标题' });
+      onBlur.textarea.blur();
+      expect(onBlur.events).toEqual(['commit:原标题']);
+    });
+  });
 });

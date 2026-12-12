@@ -32,3 +32,15 @@
     0 1px 3px var(--shadow-color-xs),
     0 8px 24px -4px var(--shadow-color-md);
 }
+
+/* 多行自动折行：用于可能折行的标题原位重命名，外观与单行保持一致，随内容增高不裁切长标题。 */
+.linnya-inline-input--multiline {
+  display: block;
+  height: auto;
+  min-height: var(--control-height-sm);
+  padding: var(--space-1) var(--space-2);
+  overflow: hidden;
+  resize: none;
+  field-sizing: content;
+  overflow-wrap: inherit;
+}

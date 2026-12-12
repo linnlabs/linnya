@@ -53,6 +53,7 @@ const launch = vi.fn(async (): Promise<never> => {
 function initializedServices(): InitializedServices {
   return {
     capabilityFailures: [],
+    schemaWorker: { stop: async () => {}, hasActiveWork: () => false },
     get transcriptionService(): never {
       throw new Error('unused transcription');
     },
@@ -82,6 +83,7 @@ async function startOwner(platform: QdrantProcessRuntime['platform']): Promise<B
     launch,
     Object.freeze({
       audioProcessingScriptPath: '/test/runtime/audio-processing.worker.cjs',
+      semanticSchemaScriptPath: '/test/runtime/semantic-schema.worker.cjs',
       pluginBootstrapScriptPath: '/test/runtime/plugin-runtime.worker.cjs',
     }),
     Object.freeze({

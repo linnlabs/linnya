@@ -142,4 +142,38 @@ describe('file-manager deactivateIfActiveDocument', () => {
         expect(fm.getActiveFileSession()?.documentId).toBe('doc-1');
     });
 
+    it('过期的自动打开退出后，同一文档的下一次打开才能发布正文', async () => {
+        const fm = await import('../index');
+        let onStarted!: () => void;
+        const started = new Promise<void>(resolve => { onStarted = resolve; });
+        const automatic = new AbortController();
+        const target = { documentId: 'table-1', type: 'base' };
+        fm.registerFileTypeHandler({
+            type: target.type,
+            deferSetFilePathUntilOpen: true,
+            async open(session) {
+                if (session.openSignal === automatic.signal) {
+                    onStarted();
+                    await new Promise<void>(resolve => {
+                        automatic.signal.addEventListener('abort', () => resolve(), { once: true });
+                    });
+                }
+                fm.throwIfFileSessionOpenCancelled(session);
+            },
+        });
+        const first = fm.activateFileSession({ ...target, openSignal: automatic.signal });
+        const cancelled = expect(first).rejects.toBeInstanceOf(fm.FileSessionOpenCancelledError);
+        await started;
+        expect(fm.getActiveFileSession()?.documentId).toBe(target.documentId);
+        expect(fm.isFileSessionOpen(target.documentId, target.type)).toBe(false);
+
+        automatic.abort();
+        const selected = fm.activateFileSession(target);
+        await cancelled;
+        await selected;
+
+        expect(fm.isFileSessionOpen(target.documentId, target.type)).toBe(true);
+        expect(fileStore.currentFilePath).toBe(target.documentId);
+    });
+
 });

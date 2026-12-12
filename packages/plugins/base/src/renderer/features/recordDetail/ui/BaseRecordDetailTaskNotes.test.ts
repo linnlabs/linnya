@@ -1,0 +1,154 @@
+// @vitest-environment jsdom
+import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
+import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
+import { createApp, h, nextTick } from 'vue';
+import { describe, expect, it } from 'vitest';
+import type {
+  BaseGridColumn,
+  BaseGridTableSource,
+  BaseGridTaskNoteEntry,
+  BaseGridTaskPort,
+  BaseGridTaskRowState,
+} from '../../grid';
+import BaseRecordDetailPanel from './BaseRecordDetailPanel.vue';
+
+function createDetailNotesFixture(options?: {
+  readonly inlineNotes?: readonly BaseGridTaskNoteEntry[];
+  readonly asyncNotes?: readonly BaseGridTaskNoteEntry[];
+}) {
+  const row: BaseWindowRow = {
+    rowId: 'r_notes',
+    version: 3,
+    cells: { c0: '章节审校任务' },
+  };
+  const rowState: BaseGridTaskRowState = {
+    rowId: 'r_notes',
+    claimantLabel: null,
+    claimedByOther: false,
+    lastActivityAt: Date.now() - 60_000,
+    actions: {
+      reclaim: { visible: false, disabled: false },
+      approve: { visible: true, disabled: false },
+      return: { visible: true, disabled: false },
+    },
+    ...(options?.inlineNotes ? { notes: options.inlineNotes } : {}),
+  };
+  const tasks: BaseGridTaskPort = {
+    getRowState: () => rowState,
+    ...(options?.asyncNotes
+      ? {
+          readNotes: async () => options.asyncNotes ?? [],
+        }
+      : {}),
+  };
+  const source: BaseRowWindowSource = {
+    async readWindow() {
+      return { start: 0, rows: [row], nextCursor: null };
+    },
+    async count() {
+      return 1;
+    },
+    async locate() {
+      return 0;
+    },
+    subscribe() {
+      return () => {};
+    },
+    async writeCell(req) {
+      return {
+        ok: true,
+        result: { rowId: req.rowId, columnId: req.columnId, version: req.expectedVersion + 1 },
+      };
+    },
+  };
+  const columns: readonly BaseGridColumn[] = [{ id: 'c0', label: '任务', type: 'text', width: 180 }];
+  const table: BaseGridTableSource = {
+    source,
+    containerId: 'tbl_detail_notes',
+    columnIds: ['c0'],
+    tasks,
+  };
+  return { table, columns };
+}
+
+describe('BaseRecordDetailPanel task notes', () => {
+  it('端口无说明记录时不显示说明区块', async () => {
+    const { table, columns } = createDetailNotesFixture();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () => h(BaseRecordDetailPanel, { table, rowId: 'r_notes', columns }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
+    try {
+      app.mount(host);
+      await nextTick();
+      await new Promise(resolve => globalThis.setTimeout(resolve, 20));
+      expect(host.querySelector('[data-detail-section="task"]')).not.toBeNull();
+      expect(host.querySelector('[data-detail-task-notes="true"]')).toBeNull();
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
+
+  it('端口提供退回意见与交付说明时按时间倒序最多展 3 条，其余折叠并支持展开收起', async () => {
+    const now = Date.now();
+    const entries: readonly BaseGridTaskNoteEntry[] = [
+      { id: 'n1', kind: 'submit', note: '初稿已提交', createdAt: now - 50 * 60_000, authorLabel: '写作 Agent' },
+      { id: 'n5', kind: 'submit', note: '终稿已按退回意见修订完成', createdAt: now - 2 * 60_000, authorLabel: '写作 Agent' },
+      { id: 'n3', kind: 'submit', note: '二稿补齐引用', createdAt: now - 20 * 60_000, authorLabel: '写作 Agent' },
+      { id: 'n2', kind: 'return', note: '缺少人物关系核对', createdAt: now - 35 * 60_000, authorLabel: '审核人' },
+      { id: 'n4', kind: 'return', note: '请润色结尾节奏', createdAt: now - 10 * 60_000, authorLabel: '审核人' },
+    ];
+    const { table, columns } = createDetailNotesFixture({ asyncNotes: entries });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () => h(BaseRecordDetailPanel, { table, rowId: 'r_notes', columns }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
+
+    try {
+      app.mount(host);
+      await nextTick();
+      await new Promise(resolve => globalThis.setTimeout(resolve, 30));
+
+      const itemsCollapsed = Array.from(
+        host.querySelectorAll<HTMLElement>('[data-detail-task-note-item="true"]')
+      );
+      expect(itemsCollapsed).toHaveLength(3);
+      expect(itemsCollapsed.map(el => el.dataset.detailTaskNoteKind)).toEqual([
+        'submit',
+        'return',
+        'submit',
+      ]);
+      expect(itemsCollapsed[0].textContent).toContain('终稿已按退回意见修订完成');
+      expect(itemsCollapsed[1].textContent).toContain('请润色结尾节奏');
+      expect(itemsCollapsed[2].textContent).toContain('二稿补齐引用');
+
+      const toggleBtn = host.querySelector<HTMLButtonElement>('[data-detail-task-notes-toggle="true"]')!;
+      expect(toggleBtn).not.toBeNull();
+      expect(toggleBtn.textContent).toContain('展开其余 2 条');
+
+      // 展开全部 5 条并保持时间倒序。
+      toggleBtn.click();
+      await nextTick();
+      const itemsExpanded = Array.from(
+        host.querySelectorAll<HTMLElement>('[data-detail-task-note-item="true"]')
+      );
+      expect(itemsExpanded).toHaveLength(5);
+      expect(itemsExpanded[3].textContent).toContain('缺少人物关系核对');
+      expect(itemsExpanded[4].textContent).toContain('初稿已提交');
+      expect(toggleBtn.textContent).toContain('收起历史记录');
+
+      // 再次点击收起回最近 3 条。
+      toggleBtn.click();
+      await nextTick();
+      expect(host.querySelectorAll('[data-detail-task-note-item="true"]')).toHaveLength(3);
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
+});

@@ -21,4 +21,5 @@ export {
   normalizeStrokePaint,
   resolvePaintOpacity,
 } from './functions/normalizePaint';
+export { resolveGradientPosition } from './functions/resolveGradientPosition';
 

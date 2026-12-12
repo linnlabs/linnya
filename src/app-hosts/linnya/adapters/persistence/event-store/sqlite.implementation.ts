@@ -46,7 +46,7 @@ import {
   parseStoredRuntimeEvent,
   serializeStoredRuntimeEvent,
 } from './functions/runtimeEventStorageCodec';
-import { readConversationSelectedAgentId, type ConversationSelectedAgentId } from '@app/schemas';
+import { isClaimRevocationNotice, readConversationSelectedAgentId, type ConversationSelectedAgentId } from '@app/schemas';
 import { parseConversationMetadata, readConversationOrigin } from './functions/conversationMetadata';
 import { SqliteSubrunTraceHistoryCleanup } from '../subrun-trace-history/sqliteSubrunTraceHistoryCleanup';
 import { ScheduledConversationFoldSchema } from '@app/schemas/scheduled-tasks';
@@ -139,6 +139,10 @@ function buildPreviewText(content: string): string {
 /** AuditEnvelope 属于隐藏执行事实，不进入 conversation history 的统计口径。 */
 function isConversationStatsEvent(event: RuntimeEvent): boolean {
   return event.ephemeral !== true && event.type !== 'audit_envelope';
+}
+
+function isUserMessage(event: RuntimeEvent): boolean {
+  return event.type === 'user_input' && !isClaimRevocationNotice(event.metadata);
 }
 
 export class SQLiteEventStore implements IEventStore {
@@ -515,12 +519,12 @@ export class SQLiteEventStore implements IEventStore {
     const statsEvents = events.filter(isConversationStatsEvent);
     if (statsEvents.length === 0) return;
     const conversationEvents = statsEvents.filter(runtimeEvents.isConversationUiRuntimeEvent);
-    const userMessageCount = conversationEvents.filter(e => e.type === 'user_input').length;
+    const userMessageCount = conversationEvents.filter(isUserMessage).length;
 
     // 按优先级查找预览内容：final_answer > user_input
     const previewEvent =
       conversationEvents.find(e => e.type === 'final_answer') ||
-      conversationEvents.find(e => e.type === 'user_input');
+      conversationEvents.find(isUserMessage);
 
     const previewContent = previewEvent
       ? getRenderableRuntimeEventContent(previewEvent)
@@ -602,14 +606,14 @@ export class SQLiteEventStore implements IEventStore {
       totalEvents += 1;
       latestStatsEventTs ??= row.ts;
       const belongsToConversationUi = runtimeEvents.isConversationUiRuntimeEvent(event);
-      if (belongsToConversationUi && event.type === 'user_input') {
+      if (belongsToConversationUi && isUserMessage(event)) {
         userMessageCount += 1;
       }
 
       if (
         belongsToConversationUi &&
         !previewText &&
-        (event.type === 'final_answer' || event.type === 'user_input')
+        (event.type === 'final_answer' || isUserMessage(event))
       ) {
         const previewContent = getRenderableRuntimeEventContent(event);
         if (previewContent?.trim()) {

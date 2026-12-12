@@ -256,6 +256,7 @@ export async function startPluginCliShellBridgeRuntime(input: {
         scope: {
           conversationId: lease.launch.proposal.identity.conversation_id,
           agentRunId: lease.launch.proposal.identity.agent_run_id,
+          originToolCallId: lease.launch.proposal.identity.origin_tool_call_id,
           conversationRoot: lease.launch.conversation_root,
           invocationIdPrefix: lease.launch.proposal.identity.command_execution_id,
           permission: {

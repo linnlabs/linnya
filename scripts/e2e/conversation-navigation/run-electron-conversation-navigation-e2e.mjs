@@ -545,7 +545,7 @@ async function clickConversation(cdp, title) {
       emptyStateCount: document.querySelectorAll(
         '.empty-state-layout, .conversation-chat-footer-empty-layout'
       ).length,
-      historyLoadPhases: window.__CONVERSATION_PERF__?.getRecentSummary(20, 'history-load') ?? [],
+      historyLoadPhases: window.__LINNYA_PERF__?.getRecentSummary(20, { owner: 'conversation', kind: 'history-load' }) ?? [],
     }))()`);
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(`${reason}; 页面状态=${JSON.stringify(state)}`);

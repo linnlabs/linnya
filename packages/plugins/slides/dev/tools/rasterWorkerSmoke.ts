@@ -5,6 +5,7 @@ import { materializeIntrinsicTextBoxes } from '../../src/backend/engine/text/mat
 import { assertGradientFidelityRenders } from './rasterGradientFidelity';
 import { assertSvgGraphicFallbackRenders } from './rasterSvgGraphicFidelity';
 import { assertCenterRotationRenders } from './rasterRotationFidelity';
+import { assertTextBackdropInspection } from './rasterTextBackdropFidelity';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -180,6 +181,7 @@ async function run(): Promise<void> {
     ));
 
     await assertDeckSourceShapeGeometryRenders();
+    await assertTextBackdropInspection(compileDeckSourceToRenderModel);
     await assertSystemFontDecksRender();
 
     const outputRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'slides-screenshot-smoke-'));
@@ -329,6 +331,32 @@ async function assertDeckSourceShapeGeometryRenders(): Promise<void> {
   }
   await assertShapePixels(raster.bytes, raster.widthPx, raster.heightPx);
   console.log(`deck.js -> compose -> RenderModel -> PNG shape geometry passed: ${raster.widthPx}x${raster.heightPx}`);
+  await assertRgbaMatchesPng(rasterRequest, raster.bytes);
+}
+
+/** inspect 读字下底色用 rgba；它必须与同一请求的 PNG 解码出的像素一致，否则检查看到的不是用户看到的。 */
+async function assertRgbaMatchesPng(pngRequest: SlideRasterRequest, pngBytes: Uint8Array): Promise<void> {
+  const pixels = parseSlideRasterResult(await invokeHiddenWorker('slides-raster', {
+    ...pngRequest,
+    requestId: `${pngRequest.requestId}-rgba`,
+    profile: { ...pngRequest.profile, format: 'rgba' },
+  }));
+  if (pixels.status === 'failure') {
+    throw new Error(`rgba raster failed: ${pixels.error.code}: ${pixels.error.message}`);
+  }
+  const decoded = await sharp(pngBytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  if (pixels.format !== 'rgba' || pixels.widthPx !== decoded.info.width || pixels.heightPx !== decoded.info.height) {
+    throw new Error('rgba raster dimensions do not match the PNG of the same request');
+  }
+  let maxDelta = 0;
+  for (let index = 0; index < pixels.bytes.length; index += 1) {
+    maxDelta = Math.max(maxDelta, Math.abs(pixels.bytes[index] - decoded.data[index]));
+  }
+  // PNG 无损，同一张 canvas 的两种读法只可能差在预乘透明度的取整上。
+  if (maxDelta > 1) {
+    throw new Error(`rgba raster differs from PNG pixels by ${maxDelta}`);
+  }
+  console.log(`rgba pixels match PNG: ${pixels.widthPx}x${pixels.heightPx}, max channel delta ${maxDelta}`);
 }
 
 async function compileDeckSourceToRenderModel(source: string, presentationId: string) {

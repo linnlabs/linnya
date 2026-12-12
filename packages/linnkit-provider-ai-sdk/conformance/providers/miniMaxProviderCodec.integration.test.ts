@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { route, runToolRoundTrip } from '../fixtures/dedicatedProviderCodecFixture';
+import {
+  continuationProducer,
+  expectTerminalFinish,
+} from '../__test-helpers__/providerConformanceHarness';
 
 describe('dedicated Provider package codec conformance', () => {
   it('MiniMax 由官方 Anthropic codec 使用 x-api-key 并回放 thinking signature 与工具结果', async () => {
@@ -100,13 +104,7 @@ describe('dedicated Provider package codec conformance', () => {
         continuation: [
           {
             schema_version: 2,
-            producer: {
-              model_id: resolvedRoute.model_id,
-              endpoint_id: resolvedRoute.endpoint_id,
-              api_surface: resolvedRoute.surface,
-              capability_id: resolvedRoute.capability_id,
-              endpoint_model_id: resolvedRoute.endpoint_model_id,
-            },
+            producer: continuationProducer(resolvedRoute),
             kind: 'ai-sdk:anthropic-reasoning',
             payload: {
               target: 'reasoning',
@@ -144,9 +142,6 @@ describe('dedicated Provider package codec conformance', () => {
       ],
     });
     expect(result.requests[1]?.body).toHaveProperty('tool_choice', { type: 'auto' });
-    expect(result.secondEvents[result.secondEvents.length - 1]).toEqual({
-      type: 'finish',
-      reason: 'stop',
-    });
+    expectTerminalFinish(result.secondEvents);
   });
 });

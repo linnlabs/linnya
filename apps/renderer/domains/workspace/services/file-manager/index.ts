@@ -26,6 +26,7 @@ export { isFileSessionOpenCancelledError, throwIfFileSessionOpenCancelled } from
 
 const handlerRegistry = new Map<string, FileTypeLifecycleHandler>();
 let activeSession: FileSessionDescriptor | null = null;
+let activeSessionOpening = false;
 let hooksInitialized = false;
 let autoSaveInitialized = false;
 // 自动保存与应用同寿命（模块级单例），不随任何组件卸载；改间隔时由 restartTimer 重启。
@@ -44,6 +45,11 @@ const orchestrator = new FileManagerOrchestrator();
  */
 export function getActiveFileSession(): FileSessionDescriptor | null {
   return activeSession ? { ...activeSession } : null;
+}
+
+/** 打开中的会话已登记身份，只有 handler 完成后才能复用它的正文。 */
+export function isFileSessionOpen(documentId: string, type: string): boolean {
+  return !activeSessionOpening && activeSession?.documentId === documentId && activeSession.type === type;
 }
 
 /**
@@ -314,6 +320,7 @@ async function activateFileSessionInternal(session: FileSessionDescriptor): Prom
     fileStore.setFilePath(session.documentId, session.displayName ?? null);
   }
   activeSession = session;
+  activeSessionOpening = true;
   console.log('[file-manager] activeSession 已更新为', { type: session.type, documentId: session.documentId });
   console.debug('[file-manager] activateFileSession:after-activeSession', {
     currentFilePath: fileStore.currentFilePath,
@@ -352,6 +359,8 @@ async function activateFileSessionInternal(session: FileSessionDescriptor): Prom
       });
     }
     throw error;
+  } finally {
+    activeSessionOpening = false;
   }
   console.debug('[file-manager] activateFileSession:after-handler-open', {
     documentId: session.documentId,

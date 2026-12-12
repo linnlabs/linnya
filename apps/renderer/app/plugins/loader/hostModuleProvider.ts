@@ -25,12 +25,13 @@ import * as exportArtifact from '@plugin/renderer/exportArtifact';
 import * as imageAssetSource from '@plugin/renderer/imageAssetSource';
 import * as interactiveTool from '@plugin/renderer/interactiveTool';
 import * as pageContextProvider from '@plugin/renderer/pageContextProvider';
+import * as perfObservability from '@plugin/renderer/perfObservability';
 import * as pluginDocumentCreationPort from '@plugin/renderer/pluginDocumentCreationPort';
 import * as pluginIpcClient from '@plugin/renderer/pluginIpcClient';
 import * as pluginPushClient from '@plugin/renderer/pluginPushClient';
 import { uploadRendererPluginMultipart } from '@plugin/renderer/pluginMultipartUpload';
 import {
-  readPurposeModelId, readAuxiliaryModelId, readModelDisplayName,
+  readGenerationAvailability, readPurposeModelId, readAuxiliaryModelId, readModelDisplayName,
   subscribeModelConfigurationChanges, openModelConfiguration, openEmbeddingModelRegistration,
   registerEmbeddingIndexChangeImpactPort,
 } from '@plugin/renderer/modelConfiguration';
@@ -96,12 +97,13 @@ export function installRendererPluginHostModules(): void {
       '@plugin/renderer/imageAssetSource': imageAssetSource,
       '@plugin/renderer/interactiveTool': interactiveTool,
       '@plugin/renderer/pageContextProvider': pageContextProvider,
+      '@plugin/renderer/perfObservability': perfObservability,
       '@plugin/renderer/pluginDocumentCreationPort': pluginDocumentCreationPort,
       '@plugin/renderer/pluginIpcClient': pluginIpcClient,
       '@plugin/renderer/pluginPushClient': pluginPushClient,
       '@plugin/renderer/pluginMultipartUpload': { uploadRendererPluginMultipart },
       '@plugin/renderer/modelConfiguration': {
-        readPurposeModelId, readAuxiliaryModelId, readModelDisplayName,
+        readGenerationAvailability, readPurposeModelId, readAuxiliaryModelId, readModelDisplayName,
         subscribeModelConfigurationChanges, openModelConfiguration, openEmbeddingModelRegistration,
         registerEmbeddingIndexChangeImpactPort,
       },

@@ -53,6 +53,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { VStage } from './konvaComponents';
 import {
   useKonvaStage,
 } from '../../../features/konvaPreview';

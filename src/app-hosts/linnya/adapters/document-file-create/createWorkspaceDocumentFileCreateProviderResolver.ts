@@ -5,6 +5,7 @@ import { createMarkdownDocumentStore } from '../../application/markdown-image-as
 import { createMarkdownImageSourceResolver, type MarkdownImageSourceContext } from '../../application/markdown-image-assets';
 import type Database from 'better-sqlite3';
 import type { PluginToolContext } from '@linnya/plugin-host-contract/backend/toolRuntime';
+import type { BackendPluginDocumentChange } from '@linnya/plugin-host-contract/backend/documentChange';
 import {
   getDocumentTypeBackendHook,
   listDocumentTypeBackendHooks,
@@ -45,6 +46,8 @@ export function createWorkspaceDocumentFileCreateProviderResolver(params: {
   readonly resultCommit?: ToolOwnerResultCommit<WorkspaceDocumentFileCreateResult>;
   /** Host 分发口的粗账：每次成功新建记一条，绑定的执行者来自工具上下文。 */
   readonly actionLedger?: ActionLedgerRecorder;
+  /** 同一执行者的细账端口，交给插件在新建事务里登记版本引用（项目由这里按请求绑定）。 */
+  readonly pluginDocumentChangeLedger?: ActionLedgerRecorder;
 }): WorkspaceDocumentFileCreateProviderResolver {
   const markdownProvider = createMarkdownFileCreateProvider(params);
   return fileName => {
@@ -57,6 +60,9 @@ export function createWorkspaceDocumentFileCreateProviderResolver(params: {
         db: params.db,
         workspaceService: params.workspaceService,
         ...(params.actionLedger ? { actionLedger: params.actionLedger } : {}),
+        ...(params.pluginDocumentChangeLedger
+          ? { pluginDocumentChangeLedger: params.pluginDocumentChangeLedger }
+          : {}),
       });
     }
 
@@ -175,6 +181,7 @@ function createPluginFileCreateProvider(params: {
   readonly enabledHook: DocumentTypeBackendHook | undefined;
   readonly context: PluginToolContext & MarkdownImageSourceContext;
   readonly actionLedger?: ActionLedgerRecorder;
+  readonly pluginDocumentChangeLedger?: ActionLedgerRecorder;
 }): WorkspaceDocumentFileCreateProvider {
   const unavailableMessage = buildPluginFileCreateUnavailableMessage(params.registeredHook);
   return {
@@ -198,6 +205,7 @@ function createPluginFileCreateProvider(params: {
             },
           })
         )();
+      const pluginLedger = params.pluginDocumentChangeLedger;
       let result: Awaited<ReturnType<typeof createDocument>>;
       try {
         result = await createDocument({
@@ -206,13 +214,16 @@ function createPluginFileCreateProvider(params: {
           parentId: parent.parentId,
           name: request.name,
           content: request.content,
+          ...(pluginLedger
+            ? { recordDocumentChange: (change: BackendPluginDocumentChange) => pluginLedger.record({ ...change, projectId: request.projectId }) }
+            : {}),
         });
       } catch (error) {
         // 不回删已经提交且可能被其他调用复用的目录；保留插件的原始失败原因。
         if (parent.createdFolders.length === 0) throw error;
         throw new WorkspaceDocumentFileCreateFailure(error, parent.createdFolders);
       }
-      // 插件新建是异步边界，粗账在插件提交成功后另行写入。
+      // 插件新建是异步边界，粗账在插件提交成功后另行写入；插件已在新建事务里登记细账时账本跳过这条。
       params.actionLedger?.record({
         projectId: request.projectId,
         documentId: result.documentId,

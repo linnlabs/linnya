@@ -57,6 +57,13 @@ export const ASSET_LEDGER_SCHEMAS = [
     FOREIGN KEY(asset_id) REFERENCES assets(id) ON DELETE RESTRICT
   )`,
 
+  `CREATE TABLE IF NOT EXISTS project_asset_upload_names (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+    file_name TEXT NOT NULL, PRIMARY KEY(project_id,asset_id)
+  ) WITHOUT ROWID`,
+  `CREATE INDEX IF NOT EXISTS idx_asset_upload_names_asset ON project_asset_upload_names(asset_id)`,
+
   `CREATE TRIGGER IF NOT EXISTS assets_local_path_relative_insert
   BEFORE INSERT ON assets
   WHEN ${INVALID_LOCAL_PATH}

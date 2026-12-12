@@ -1,0 +1,289 @@
+/*
+ * 项目概览的工具条（文件页、对话页）、“筛选”弹层与“显示的列”面板。
+ * 工具条外观（4px 内边距、4px 按钮间距、底色、圆角、阴影）全部交给 CommandBar，这里只管位置、撑满与单行；
+ * 不把 CommandBar 内边距清零（用户 2026-12-08 指出过按钮上下顶满的问题）。
+ */
+
+/*
+ * 工具条那一行浮在表格上一层：工具条的远影向下约 28px，而表头离它只有 12px、自带白底（吸顶时要盖住滚上来的行）。
+ * 不抬层级时表头白底把阴影切出一条硬边（用户 2026-12-08 指出“非常生硬”）；抬上来后阴影连续地落在表头上，
+ * 表格往上滚时行从工具条下面穿过。层级只需高过表头的 1。
+ */
+.project-overview__toolbar-row {
+  position: relative;
+  z-index: 2;
+  margin-top: var(--space-3);
+}
+
+/*
+ * 窄宽规则只给文件页：按这一行的宽度判断，见下方的容器查询。
+ * 对话页工具条只有搜索、筛选、排序和结果数，左栏最窄时也放得下文字，不收成图标。
+ */
+.project-overview__toolbar-row--files {
+  container: project-overview-files-toolbar / inline-size;
+}
+
+/*
+ * 阴影改用浮层通用的多层柔影（用户 2026-12-08：“采用linnya常见的阴影设计，多层次柔和优雅高级阴影”）：
+ * 远处柔影 + 近处贴边影 + 顶部微影 + 发丝描边。写在自己挂到 CommandBar 根元素上的类上，不改组件内部类，
+ * 也不改全局 token：编辑器、Slides、画布的命令条仍用原来的阴影。
+ * 不能在这里重设 --shadow-command-bar：它是组件库的保留 token，外部重定义会被组件库边界门禁拦下；
+ * 所以直接给根元素 box-shadow，用两级选择器保证压过组件自己的单类规则（与样式表装载顺序无关）。
+ */
+.project-overview__toolbar-row .project-overview-toolbar {
+  box-shadow: var(--shadow-floating-panel);
+}
+
+.project-overview-toolbar {
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* 搜索是主操作，保留输入框；紧凑尺寸（28px 高）与工具条按钮同高。 */
+.project-overview-toolbar__search {
+  flex: none;
+  width: 220px;
+}
+
+.project-overview-toolbar__rest {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.project-overview-toolbar__right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.project-overview-toolbar__save-anchor {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.project-overview-toolbar__text {
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  white-space: nowrap;
+}
+
+/* “保存修改”是这一组里的确认动作：强调色文字，不用实底（设计规范 §9.2）。 */
+.project-overview-toolbar__text--accent {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-accent-text);
+}
+
+/* 生效条件的个数：点亮按钮里的小角标。 */
+.project-overview-toolbar__count {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-full);
+  background-color: var(--color-accent-bg-hover);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-caption);
+  color: var(--color-accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 结果数、“已改动”：附注，元信息色。 */
+.project-overview-toolbar__result,
+.project-overview-toolbar__changed {
+  margin: 0 var(--space-1);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * 窄宽（对话栏打开时主区约 860px）文件页工具条一条放不下全部文字：这一行 ≤ 900px 时，
+ * 筛选、排序、显示的列 / 分列只留图标（数量角标保留，完整说明在悬停提示里），结果数隐藏、搜索框收到 180px；
+ * “保存修改”这类动作和布局切换保留文字。
+ */
+@container project-overview-files-toolbar (max-width: 900px) {
+  .project-overview-toolbar__text--collapsible,
+  .project-overview-toolbar__result {
+    display: none;
+  }
+
+  .project-overview-toolbar__search {
+    width: 180px;
+  }
+}
+
+/* “筛选”弹层：按字段一行，字段名 ｜ 选择框 ｜ 清除。宽 320px，10px 内边距、8px 行距，与多维表格筛选弹层一致。 */
+.project-overview-filter-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 320px;
+  padding: var(--space-2-5);
+}
+
+.project-overview-filter-panel__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.project-overview-filter-panel__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.project-overview-filter-panel__label {
+  flex: 0 0 64px;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-secondary);
+}
+
+.project-overview-filter-panel__select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 没设条件的行不给清除，但留出位置，让各行选择框右沿对齐。 */
+.project-overview-filter-panel__clear.is-idle {
+  visibility: hidden;
+}
+
+.project-overview-filter-panel__section {
+  margin: var(--space-1) 0 0;
+  padding-top: var(--space-2);
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  color: var(--color-text-tertiary);
+}
+
+/* 只能清除的条件：一行只读文字，不是选择框。 */
+.project-overview-filter-panel__row--fixed {
+  justify-content: space-between;
+  padding: var(--space-1) 0 var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+}
+
+.project-overview-filter-panel__condition {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-overview-filter-panel__foot {
+  display: flex;
+  justify-content: flex-start;
+  margin: 0 calc(-1 * var(--space-1));
+}
+
+/* “显示的列”面板：显示的列可拖动排序，点一下切换显示。 */
+.project-overview-columns {
+  box-sizing: border-box;
+  width: 236px;
+  padding: var(--space-1-5);
+  color: var(--color-text-secondary);
+}
+
+.project-overview-columns__label {
+  padding: var(--space-1-5) var(--space-2) var(--space-1);
+  font-size: var(--font-size-footnote);
+  color: var(--color-text-tertiary);
+}
+
+.project-overview-columns__item,
+.project-overview-columns__reset {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 0 var(--space-2) 0 var(--space-0-5);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-body);
+  color: var(--color-text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.project-overview-columns__item:hover,
+.project-overview-columns__reset:hover {
+  background-color: var(--color-bg-hover);
+}
+
+.project-overview-columns__item.is-hidden {
+  color: var(--color-text-tertiary);
+}
+
+.project-overview-columns__item.is-dragging {
+  opacity: 0.5;
+}
+
+.project-overview-columns__item.is-drop-target {
+  box-shadow: inset 0 2px 0 var(--color-accent);
+}
+
+.project-overview-columns__drag {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin-right: var(--space-1);
+  color: var(--color-text-tertiary);
+  cursor: grab;
+}
+
+.project-overview-columns__item.is-hidden .project-overview-columns__drag {
+  visibility: hidden;
+}
+
+.project-overview-columns__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-overview-columns__check {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-primary);
+}
+
+.project-overview-columns__divider {
+  height: 1px;
+  margin: var(--space-1) var(--space-2);
+  background-color: var(--color-border-light);
+}
+
+.project-overview-columns__reset {
+  padding-left: var(--space-2);
+  font-size: var(--font-size-footnote);
+  color: var(--color-text-tertiary);
+}
+
+/* “筛选”按钮的外层只是定位锚点，排进工具条与其他按钮一样。 */
+.project-overview-filter-button {
+  display: inline-flex;
+  flex: none;
+}

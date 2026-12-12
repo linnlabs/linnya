@@ -21,6 +21,7 @@
 - DocumentView 文本视图合同。
 - Citation 引用合同。
 - 插件 manifest 与插件商店共享合同。
+- 语义字段的日历日、带时区时刻、精确十进制和勾选文字[解析规则](./src/semantic-value-parsing.ts)。字段写入、查询和改型预览可共用相同的解释。
 - Workspace mutation 事件合同。
 - [Markdown 修订](./src/markdown-revisions.ts)的 Pending DTO、完整快照及带版本校验的 Editor 原子提交合同；提议 ID 与内容 revision 分别表达身份和更新。
 - 文档历史的最小版本身份、时间快照及恢复请求合同；保留规则归 [document-history](../../src/domains/document-history/README.md)，不放进 schema 包。
@@ -545,3 +546,7 @@ Foundation 只作为开发依赖；合同 tarball 的运行不依赖工作区源
 ### 运行用途模型快照
 
 `ModelPurposeSnapshotSchema` 只记录一次运行的嵌入、PDF OCR、图片识别与图谱抽取模型 ID，复用设置页的有效选择。四项都存在，`null` 表示该用途不可用；整个快照缺省表示发起方没有提供用途配置，不让后端猜测默认模型。严格合同拒绝端点、API Key 等额外字段。它随请求与 RunDescriptor 冻结，子运行继承原选择，恢复不重读新设置；不包含重排等本消费链未使用的用途，也不授予推理权限。
+
+## 语义字段存储值
+
+`@app/schemas/semantic-field-values` 定义基础存储类型、选项、归一化、改型和撤回用的纯值转换。语义层和插件合同的内存端口共享这些规则。数据库事务、历史、权限和保存筛选归 [Core 语义层](../../src/domains/semantic-layer/README.md)与 [Host 标签管理](../../src/app-hosts/linnya/application/semantic-schema/README.md)。

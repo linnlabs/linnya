@@ -5,6 +5,7 @@ export const DEEP_WEB_SEARCH_DEFINITION: AgentDefinition = {
   id: PromptKeys.DEEP_WEB_SEARCH,
   promptKey: PromptKeys.DEEP_WEB_SEARCH,
   defaultMode: 'agent',
+  assignable: false,
   description: '内部网页资料搜集与筛选',
   config: {
     resultToolName: 'assemble_web_sources',

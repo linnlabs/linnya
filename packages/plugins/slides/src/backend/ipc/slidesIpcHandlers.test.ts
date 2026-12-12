@@ -18,6 +18,13 @@ import {
 
 type CapturedIpcHandler = (event: unknown, payload: unknown) => Promise<unknown> | unknown;
 
+// 界面请求的执行者上下文由 Host 挂在 IPC event 上，插件合同只开放读取；这里按 event 返回测试给的上下文。
+const rendererContexts = vi.hoisted(() => new Map<unknown, import('@plugin/backend/pluginIpcRuntime').BackendPluginRendererContext>());
+vi.mock('@plugin/backend/pluginIpcRuntime', async importOriginal => ({
+  ...await importOriginal<typeof import('@plugin/backend/pluginIpcRuntime')>(),
+  readBackendPluginRendererContext: (event: unknown) => rendererContexts.get(event),
+}));
+
 interface CapturedIpcRegistration {
   readonly pluginId: string;
   readonly channel: string;
@@ -137,8 +144,8 @@ function readHandler(channel: string): CapturedIpcHandler {
   return registration.handler;
 }
 
-async function invokeRegisteredHandler(channel: string, payload: unknown): Promise<unknown> {
-  return await readHandler(channel)(undefined, payload);
+async function invokeRegisteredHandler(channel: string, payload: unknown, event?: object): Promise<unknown> {
+  return await readHandler(channel)(event, payload);
 }
 
 describe('slides IPC handlers', () => {
@@ -248,7 +255,12 @@ describe('slides IPC handlers', () => {
       },
     } as const;
 
-    await expect(invokeRegisteredHandler('slides:manual-edit', command)).resolves.toEqual({
+    // 用户在界面里的编辑要记到用户名下：Host 绑定好的记账口原样交给人工编辑，在提交事务里登记。
+    const recordDocumentChange = vi.fn();
+    const event = {};
+    rendererContexts.set(event, { rendererSessionId: 'renderer-1', signal: new AbortController().signal, recordDocumentChange });
+
+    await expect(invokeRegisteredHandler('slides:manual-edit', command, event)).resolves.toEqual({
       success: true,
       data: {
         status: 'committed',
@@ -258,7 +270,7 @@ describe('slides IPC handlers', () => {
         revision: 2, history: { revisionId: 'version-2', undoDepth: 1, redoDepth: 0 },
       },
     });
-    expect(coordinator.submitManualEdit).toHaveBeenCalledWith(command);
+    expect(coordinator.submitManualEdit).toHaveBeenCalledWith(command, recordDocumentChange);
   });
 
   it('transfers template buffers and strict export requests through OperationResult data', async () => {

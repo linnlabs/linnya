@@ -24,6 +24,7 @@ import {
 const electronParentPort = process.parentPort;
 const nodeParentSend = process.send?.bind(process);
 if (!electronParentPort && !nodeParentSend) {
+  // 这句文案是 guard:sandbox-utility-bundle 判定 Utility bundle 边界的标记，改动时同步守卫脚本。
   throw new Error('sandbox utility process requires an Electron or Node parent channel');
 }
 

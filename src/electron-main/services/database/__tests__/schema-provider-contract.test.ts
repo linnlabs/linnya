@@ -1,3 +1,4 @@
+import { getProjectTrashSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/project-trash/purgeJobs';
 /**
  * @file schema-provider-contract.test.ts
  * @description 核心 schema-provider DDL 契约回归测试。
@@ -39,6 +40,7 @@ function getCoreSchemaProviders(): ISchemaProvider[] {
     ...getMarkdownSchemaProviders(),
     ...getConversationSchemaProviders(),
     ...getProjectDeletionSchemaProviders(),
+    ...getProjectTrashSchemaProviders(),
     ...getCitationRefClaimSchemaProviders(),
     ...getConversationFilesSchemaProviders(),
     ...getCommandApprovalsSchemaProviders(),

@@ -76,9 +76,18 @@ try {
     assert.ok(!expected.includes('query-private'));
     evidence.json('host-panel-comparison', { options, expected, activity: result.activities });
   }
+  // 条件都在工具条的“筛选”弹层里，按字段一行：1 Agent、2 最近活动、3 改过的文档。
   async function filter(index, label) {
-    await run('click', '--selector', `.project-conversations .linnya-ui-filter-menu:nth-of-type(${index}) .linnya-ui-filter-menu__trigger`);
+    await run('click', '--selector', '.project-conversations .project-overview-filter-button button');
+    await run('click', '--selector', `.project-overview-filter-panel__row:nth-child(${index}) .project-overview-filter-panel__select`);
     await run('click', `text=${label}`);
+    await run('press', 'Escape');
+    await run('wait', '--selector', '.project-overview-filter-button__panel', '--state', 'detached');
+  }
+  // 点列头打开菜单，再选升序或降序。
+  async function sortBy(index, direction) {
+    await run('click', '--selector', `.project-conversations [role="columnheader"]:nth-child(${index}) button`);
+    await run('click', `text=${direction === 'asc' ? '升序' : '降序'}`);
   }
   await evidence.check('打开项目对话页，置顶顺序、项目隔离与中断事实正确', async () => {
     await run('open', projectId, '--overview');
@@ -109,12 +118,13 @@ try {
   });
   await evidence.check('五种CLI支持排序与面板相同，Agent展示名排序仍可操作', async () => {
     for (const [sort, index, first] of [['title', 1, 'asc'], ['turns', 3, 'desc'], ['documents', 4, 'desc'], ['activity', 5, 'desc'], ['storage', 6, 'desc']]) {
-      await run('click', '--selector', `.project-conversations [role="columnheader"]:nth-child(${index}) button`);
+      await sortBy(index, first);
       await compare({ sort, direction: first });
-      await run('click', '--selector', `.project-conversations [role="columnheader"]:nth-child(${index}) button`);
-      await compare({ sort, direction: first === 'asc' ? 'desc' : 'asc' });
+      const second = first === 'asc' ? 'desc' : 'asc';
+      await sortBy(index, second);
+      await compare({ sort, direction: second });
     }
-    await run('click', '--selector', '.project-conversations [role="columnheader"]:nth-child(2) button');
+    await sortBy(2, 'asc');
     await run('wait', '--expr', `${rowIds}.length === 3`);
     await run('shot', '--selector', '.project-overview');
   });

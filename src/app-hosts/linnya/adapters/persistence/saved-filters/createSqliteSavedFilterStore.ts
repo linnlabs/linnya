@@ -83,16 +83,26 @@ export function createSqliteSavedFilterStore(
     return toFilter(row);
   }
 
+  function listAfterCleanup<T>(
+    projectId: string, withWrite: (cleanAndRead: () => ProjectSavedFilter[]) => T,
+  ): ProjectSavedFilter[] | T {
+    const cutoff = now() - PROJECT_SAVED_FILTER_SUGGESTION_TTL_MS;
+    const expired = "project_id = ? AND origin = 'agent' AND pinned = 0 AND last_opened_at < ?";
+    const readList = () => db.prepare<[string], Row>(
+      `SELECT ${columns} FROM project_saved_filters WHERE project_id = ? ORDER BY pinned DESC, position, created_at, id`,
+    ).all(projectId).map(toFilter);
+    if (!db.prepare(`SELECT 1 FROM project_saved_filters WHERE ${expired} LIMIT 1`).get(projectId, cutoff))
+      return readList();
+    // 仅实际清理才需要写锁。等锁期间可能已被打开或固定，删除时再按同一截止时间核对。
+    return withWrite(() => {
+      db.prepare(`DELETE FROM project_saved_filters WHERE ${expired}`).run(projectId, cutoff);
+      return readList();
+    });
+  }
+
   return {
-    list(projectId: string): ProjectSavedFilter[] {
-      db.prepare(`
-        DELETE FROM project_saved_filters
-        WHERE project_id = ? AND origin = 'agent' AND pinned = 0 AND last_opened_at < ?
-      `).run(projectId, now() - PROJECT_SAVED_FILTER_SUGGESTION_TTL_MS);
-      return db.prepare<[string], Row>(
-        `SELECT ${columns} FROM project_saved_filters WHERE project_id = ? ORDER BY pinned DESC, position, created_at, id`,
-      ).all(projectId).map(toFilter);
-    },
+    listAfterCleanup,
+    list: (projectId: string) => listAfterCleanup(projectId, operation => operation()),
 
     read,
 

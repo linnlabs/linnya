@@ -45,8 +45,6 @@ export {
   createSlidesEngineExecutionContext,
 } from './types';
 export {
-  BRUSH_ARTWORK_ADAPTER_VERSION,
-  BRUSH_ARTWORK_UPSTREAM_COMMIT,
   createBrushArtworkMaterializationIdentity,
 } from './brushArtwork';
 export type {

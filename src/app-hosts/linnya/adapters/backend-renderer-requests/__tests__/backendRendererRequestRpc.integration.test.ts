@@ -29,10 +29,10 @@ describe('Backend Renderer request RPC', () => {
     const seen = new Set<AbortSignal>();
     const pair = createPair(temporaryRoot, registry => {
       registry.handleWithContext('plugin:invoke', (context, payload) => {
-        if (!context) throw new Error('Renderer context required');
-        if (!seen.has(context.signal)) {
-          seen.add(context.signal);
-          context.signal.addEventListener('abort', () => closed.push(context.rendererSessionId));
+        if (!context?.sessionSignal) throw new Error('Renderer context required');
+        if (!seen.has(context.sessionSignal)) {
+          seen.add(context.sessionSignal);
+          context.sessionSignal.addEventListener('abort', () => closed.push(context.rendererSessionId));
         }
         return { session: context.rendererSessionId, payload };
       });
@@ -51,6 +51,29 @@ describe('Backend Renderer request RPC', () => {
       await expect(pair.gateway.invoke('plugin:invoke', [], { rendererSessionId: second })).resolves.toMatchObject({ session: second });
       await pair.gateway.releaseRendererSession(second);
       expect(closed).toEqual([first, second]);
+    } finally { pair.dispose(); }
+  });
+
+  it('单次请求超时中止插件操作，同一会话仍可继续发送请求', async () => {
+    temporaryRoot = await mkdtemp(path.join(os.tmpdir(), 'linnya-renderer-request-abort-'));
+    let noteAborted: (() => void) | undefined;
+    const aborted = new Promise<void>(resolve => { noteAborted = resolve; });
+    const pair = createPair(temporaryRoot, registry => {
+      registry.handleWithContext('plugin:invoke', (context, mode) => {
+        if (!context?.sessionSignal) throw new Error('Renderer context required');
+        if (mode !== 'wait') return { sessionAborted: context.sessionSignal.aborted };
+        return new Promise<void>(resolve => {
+          context.signal.addEventListener('abort', () => { noteAborted?.(); resolve(); }, { once: true });
+        });
+      });
+    });
+    const rendererSessionId = '018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d21';
+    try {
+      await expect(pair.gateway.invoke('plugin:invoke', ['wait'], { rendererSessionId, timeoutMs: 100 }))
+        .rejects.toThrow();
+      await aborted;
+      await expect(pair.gateway.invoke('plugin:invoke', [], { rendererSessionId }))
+        .resolves.toEqual({ sessionAborted: false });
     } finally { pair.dispose(); }
   });
 

@@ -1,3 +1,4 @@
+import { withDocumentRecordTagCopy } from './documentRecordTagLifecycle';
 import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import { recordScopedDocumentAction } from 'src/domains/action-ledger';
 import { createMarkdownDocumentStore } from '../../application/markdown-image-assets';
@@ -128,13 +129,17 @@ function createPluginLifecycleProvider(params: {
           duplicate: async request => {
             const duplicate = params.enabledHook?.duplicateDocument;
             if (!duplicate) throw new Error(unavailableMessage);
-            const result = await duplicate({
+            const invoke = (readCopiedFieldIds?: (id:string) => Readonly<Record<string,string>>) => duplicate({
+              ...(readCopiedFieldIds ? {readCopiedFieldIds} : {}),
               context,
               sourceDocumentId: request.sourceDocumentId,
               projectId: request.projectId,
               parentId: request.parentId,
               name: request.name,
             });
+            const result = await (params.enabledHook?.ownsRecordTag
+              ? withDocumentRecordTagCopy(params.databaseService.getDb(), {...request, type:params.registeredHook.docType}, request.sourceDocumentId, invoke)
+              : invoke());
             if (result) recordScopedDocumentAction(params.databaseService.getDb(), {
               projectId: request.projectId, documentId: result.documentId, documentType: params.registeredHook.docType, action: 'create',
             });

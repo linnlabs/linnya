@@ -1,7 +1,7 @@
 import {
   SEMANTIC_QUERY_BUILTIN_FIELDS,
   SemanticLayerError,
-  semanticNameKey,
+  findWorkspaceDefinition,
   type SemanticPropertyDefinition,
   type SemanticQueryFilter,
 } from 'src/domains/semantic-layer';
@@ -23,6 +23,10 @@ export function coerceCliValue(property: SemanticPropertyDefinition, raw: string
   const value = raw.trim();
   if (value === '') return null;
   switch (property.valueType) {
+    case 'actor': case 'schedule': case 'object_refs': case 'asset_refs': case 'file_links': {
+      try { return JSON.parse(value); }
+      catch { throw new SemanticLayerError('invalid_value','结构字段需要合法 JSON'); }
+    }
     case 'number': {
       if (!/^-?\d+(\.\d+)?$/u.test(value)) {
         throw new SemanticLayerError('invalid_value', `字段“${property.name}”需要数字：${raw}`, { propertyId: property.id });
@@ -43,9 +47,7 @@ export function coerceCliValue(property: SemanticPropertyDefinition, raw: string
 }
 
 export function findProperty(properties: readonly SemanticPropertyDefinition[], raw: string): SemanticPropertyDefinition | undefined {
-  let key: string | null;
-  try { key = semanticNameKey(raw); } catch { key = null; }
-  return properties.find(property => property.id === raw) ?? properties.find(property => semanticNameKey(property.name) === key);
+  return findWorkspaceDefinition(properties,raw);
 }
 
 /** 字段未知时原样交给编译器，由它报错并列出可用字段。 */
@@ -68,7 +70,7 @@ export function displayValue(property: SemanticPropertyDefinition, value: unknow
   if (property.valueType === 'checkbox') return value === true ? '是' : '否';
   if (property.valueType === 'select') return option(value);
   if (Array.isArray(value)) return value.map(option).join('、');
-  return String(value);
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
 /** JSON 输出用：选项换成名称，其他原样。 */

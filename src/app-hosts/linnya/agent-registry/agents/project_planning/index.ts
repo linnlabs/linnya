@@ -40,6 +40,7 @@ export const AGENT_DEFINITION: AgentDefinition = {
   id: PromptKeys.PROJECT_PLANNING,
   promptKey: PromptKeys.PROJECT_PLANNING,
   defaultMode: 'agent',
+  displayName: '项目规划',
   description: '项目初始化 / 项目规划 Agent',
   config: {
     contextPolicy: { profileId: 'agent', toolHistory: { strategy: 'per-run', keepLatestRuns: 1 } },

@@ -13,6 +13,18 @@
     "./backend": {
       "types": "./backend/index.ts"
     },
+    "./backend/semanticRecordTestRuntime": {
+      "types": "./backend/semanticRecordTestRuntime.ts",
+      "default": "./backend/semanticRecordTestRuntime.ts"
+    },
+    "./backend/__tests__/semanticRecordContract": {
+      "types": "./backend/__tests__/semanticRecordContract.ts",
+      "default": "./backend/__tests__/semanticRecordContract.ts"
+    },
+    "./backend/__tests__/semanticFieldContract": {
+      "types": "./backend/__tests__/semanticFieldContract.ts",
+      "default": "./backend/__tests__/semanticFieldContract.ts"
+    },
     "./backend/*": {
       "types": "./backend/*.ts"
     },
@@ -22,7 +34,71 @@
     "./renderer/*": {
       "types": "./renderer/*.ts"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./backend/record-claims/interaction": {
+      "types": "./backend/record-claims/interaction.ts",
+      "default": "./backend/record-claims/interaction.ts"
+    },
+    "./backend/generation/runtime": {
+      "types": "./backend/generation/runtime.ts",
+      "default": "./backend/generation/runtime.ts"
+    },
+    "./backend/generation/testRuntime": {
+      "types": "./backend/generation/testRuntime.ts",
+      "default": "./backend/generation/testRuntime.ts"
+    },
+    "./backend/__tests__/generationContract": {
+      "types": "./backend/__tests__/generationContract.ts",
+      "default": "./backend/__tests__/generationContract.ts"
+    },
+    "./backend/project-templates/orchestration/createTemplateProjects": {
+      "types": "./backend/project-templates/orchestration/createTemplateProjects.ts",
+      "default": "./backend/project-templates/orchestration/createTemplateProjects.ts"
+    },
+    "./backend/project-templates/testRuntime": {
+      "types": "./backend/project-templates/testRuntime.ts",
+      "default": "./backend/project-templates/testRuntime.ts"
+    },
+    "./backend/__tests__/projectTemplateContract": {
+      "types": "./backend/__tests__/projectTemplateContract.ts",
+      "default": "./backend/__tests__/projectTemplateContract.ts"
+    },
+    "./renderer/history-time/view": {
+      "types": "./renderer/history-time/view.ts",
+      "default": "./renderer/history-time/view.ts"
+    },
+    "./renderer/history-time/testRuntime": {
+      "types": "./renderer/history-time/testRuntime.ts",
+      "default": "./renderer/history-time/testRuntime.ts"
+    },
+    "./renderer/__tests__/historyTimeContract": {
+      "types": "./renderer/__tests__/historyTimeContract.ts",
+      "default": "./renderer/__tests__/historyTimeContract.ts"
+    },
+    "./renderer/generation/availability": {
+      "types": "./renderer/generation/availability.ts",
+      "default": "./renderer/generation/availability.ts"
+    },
+    "./renderer/generation/testRuntime": {
+      "types": "./renderer/generation/testRuntime.ts",
+      "default": "./renderer/generation/testRuntime.ts"
+    },
+    "./renderer/__tests__/generationAvailabilityContract": {
+      "types": "./renderer/__tests__/generationAvailabilityContract.ts",
+      "default": "./renderer/__tests__/generationAvailabilityContract.ts"
+    },
+    "./backend/project-images/page": {
+      "types": "./backend/project-images/page.ts",
+      "default": "./backend/project-images/page.ts"
+    },
+    "./backend/project-images/testRuntime": {
+      "types": "./backend/project-images/testRuntime.ts",
+      "default": "./backend/project-images/testRuntime.ts"
+    },
+    "./backend/__tests__/projectImagesContract": {
+      "types": "./backend/__tests__/projectImagesContract.ts",
+      "default": "./backend/__tests__/projectImagesContract.ts"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

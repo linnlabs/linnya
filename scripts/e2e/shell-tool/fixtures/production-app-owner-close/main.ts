@@ -31,7 +31,7 @@ import {
   createWindow,
   permitMainWindowCloseForAppShutdown,
   prepareMainWindowForAppShutdown,
-} from '../../../../../src/electron-main/window-manager.js';
+} from '../../../../../src/electron-main/window-manager.ts';
 import { bootstrapBuiltinPluginLifecycle } from '../../../../../src/app-hosts/linnya/plugin-registry/builtin';
 import { createCollectingCommandExecutionAuditPort } from '../../functions/createCollectingCommandExecutionAuditPort';
 

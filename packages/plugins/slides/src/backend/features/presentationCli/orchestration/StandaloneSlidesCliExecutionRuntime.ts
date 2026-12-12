@@ -1,6 +1,9 @@
 import { PresentationNotFoundError } from '../../../persistence/definitions/presentationRepository';
 import type { Database } from 'better-sqlite3';
-import { createDocumentImageAssetRuntime } from '@plugin/backend/documentImageAsset';
+import {
+  createDocumentImageAssetRuntime,
+  type PluginDocumentAssetStorageRoot,
+} from '@plugin/backend/documentImageAsset';
 import { createDocumentSvgAssetRuntime } from '@plugin/backend/documentSvgAsset';
 import { SlideMarkerIndex } from '@plugin/slides/shared/documentSource/slideMarkerIndex';
 import { resolveDeckDirection } from '@plugin/slides/shared/designDirection';
@@ -25,6 +28,7 @@ import {
   PresentationInspectionRuntime,
   buildSourceLocationMap,
 } from '../../presentationInspection';
+import { PresentationPageRasterizationRuntime } from '../../presentationPageRasterization';
 import {
   PresentationScreenshotRuntime,
   type PresentationScreenshotRequest,
@@ -37,21 +41,36 @@ import {
   type StandalonePresentationSnapshot,
 } from '../infrastructure/StandalonePresentationSnapshotReader';
 
+/**
+ * 独立 CLI 的运行诊断出口：stdout 只留命令结果，诊断由 electronMain 写成 stderr 上的 JSON 行。
+ * 不用 workspaceRuntime 的 Logger：那会把完整 workspace runtime 卷进 CLI 制品（见 verify-cli-bundle）。
+ */
+export type StandaloneSlidesCliDiagnosticReporter = (event: string, details: Readonly<Record<string, unknown>>) => void;
+
 export class StandaloneSlidesCliExecutionRuntime implements SlidesCliExecutionPort {
   private readonly snapshotReader: StandalonePresentationSnapshotReader;
   private readonly renderModelBuilder: GeneratedPresentationRenderModelBuilder;
   private readonly spatialAnalyzer = new SpatialAnalyzer();
   private readonly screenshotRuntime: PresentationScreenshotRuntime;
+  private readonly textBackdropRasterization = new PresentationPageRasterizationRuntime();
 
-  constructor(db: Database) {
+  /**
+   * @param assetStorage 显式 `--database` 时这个库所在的数据目录，图片与 SVG 从这里读；
+   *   省略时库和数据目录都来自当前运行域，本来就是同一套。
+   */
+  constructor(
+    db: Database,
+    private readonly reportDiagnostic: StandaloneSlidesCliDiagnosticReporter,
+    assetStorage?: PluginDocumentAssetStorageRoot,
+  ) {
     this.snapshotReader = new StandalonePresentationSnapshotReader(db);
     this.renderModelBuilder = new GeneratedPresentationRenderModelBuilder(
       createReadOnlyPresentationImageSourceResolver({
         bindingReader: new PresentationImageBindingReader(db),
-        documentImageAssets: createDocumentImageAssetRuntime(db),
+        documentImageAssets: createDocumentImageAssetRuntime(db, assetStorage),
       }),
       createReadOnlyPresentationSvgGraphicAssetResolver({
-        documentSvgAssets: createDocumentSvgAssetRuntime(db),
+        documentSvgAssets: createDocumentSvgAssetRuntime(db, assetStorage),
       }),
     );
     this.screenshotRuntime = new PresentationScreenshotRuntime({
@@ -84,6 +103,10 @@ export class StandaloneSlidesCliExecutionRuntime implements SlidesCliExecutionPo
     const snapshot = await this.requireSnapshot(request.presentationId, 'inspect');
     const renderModel = await this.buildRenderModel(snapshot);
     const inspectionRuntime = new PresentationInspectionRuntime({
+      textBackdrops: {
+        renderPagePixels: pixelsRequest => this.textBackdropRasterization.renderPixels(pixelsRequest),
+        reportSkipped: event => this.reportDiagnostic('slides.inspect.text_backdrop_skipped', { ...event }),
+      },
       loadSnapshot: async () => ({
         versionId: snapshot.document.currentRevisionId,
         manualEditWarnings: snapshot.document.deckSpec.manualEditWarnings,
@@ -116,6 +139,7 @@ export class StandaloneSlidesCliExecutionRuntime implements SlidesCliExecutionPo
             ...(options.fontTarget ? { fontTarget: options.fontTarget } : {}),
             ...(options.direction ? { direction: options.direction } : {}),
             ...(options.readingMode ? { readingMode: options.readingMode } : {}),
+            textBackdrops: options.textBackdrops,
             spatialAnalyzer: {
               analyzeSpatial: async ({ slideNodes }) =>
                 this.spatialAnalyzer.analyze([...slideNodes]),

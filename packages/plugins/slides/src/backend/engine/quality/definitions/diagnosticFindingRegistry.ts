@@ -13,6 +13,7 @@ export const DIAGNOSTIC_CODES = [
   'zero_sized_renderable',
   'layout_constraint_compressed',
   'descendant_outside_computed_parent',
+  'text_outside_container',
   'font_size_below_floor',
   'font_size_tier_overload',
   'font_family_inconsistent',
@@ -98,6 +99,8 @@ export const DIAGNOSTIC_CODE_REGISTRY = {
   zero_sized_renderable: policy('node', 'geometry', 'node_size', ['warning'], ['high'], 'fix', ['inspect', 'render'], 'symptom'),
   layout_constraint_compressed: policy('node', 'constraint', 'constraint_delta', ['warning'], ['high'], 'fix', ['inspect', 'render'], 'root'),
   descendant_outside_computed_parent: policy('node_relation', 'constraint', 'parent_overflow', ['warning'], ['high'], 'fix', ['inspect', 'render'], 'symptom'),
+  // 容器是推断出来的（并列的卡片或胶囊），只给 medium，派生 P1：先看 render 再改。
+  text_outside_container: policy('node_relation', 'text_layout', 'container_overflow', ['warning'], ['medium'], 'fix', ['inspect', 'render'], 'symptom'),
   font_size_below_floor: policy('node', 'typography', 'scalar_metric', ['warning'], ['high', 'medium'], 'fix', ['inspect', 'render']),
   font_size_tier_overload: policy('slide', 'typography', 'scalar_metric', ['warning'], ['medium'], 'review', ['render']),
   font_family_inconsistent: policy('deck', 'consistency', 'font_inventory', ['warning'], ['medium'], 'review', ['inspect', 'render']),

@@ -18,7 +18,6 @@ import type {
   FlowAgentRunRequest,
 } from 'src/app-hosts/linnya/adapters/flow/flow.runner-handoff';
 import type { FlowExecutionResult, SSESink } from 'src/app-hosts/linnya/adapters/flow/flow.schemas';
-import { HistoryRepository } from 'src/features/conversation/history/history.repository';
 import {
   createFlowIntegrationRuntimePersistence,
   InMemoryFlowEventStore,
@@ -112,14 +111,13 @@ describe('Flow interactive run isolation', () => {
     for (const schema of CONVERSATION_SCHEMAS) db.exec(schema);
     const eventStore = new SQLiteEventStore(db);
     sqliteStores.push(eventStore);
-    const historyRepository = new HistoryRepository(eventStore);
     const historyHandler = new HistoryHandlerService(
-      createFlowHistoryAccessPort(historyRepository)
+      createFlowHistoryAccessPort(eventStore)
     );
-    const persistencePort = createConversationPersistencePort(historyRepository);
+    const persistencePort = createConversationPersistencePort(eventStore);
     const persistence = new EventPersistenceCoordinator({
       persistencePort,
-      conversationAdmission: createDirectFlowConversationAdmissionPort(historyRepository),
+      conversationAdmission: createDirectFlowConversationAdmissionPort(eventStore),
     });
     const invocations: FlowAgentRunRequest[] = [];
     const runner: FlowAgentRunnerPort = {
@@ -456,14 +454,13 @@ describe('Flow interactive run isolation', () => {
   it('等待态 approve resume 已 claim 时，cancel 必须等待 canonical incoming fact 与 Host finalize 收尾', async () => {
     const conversationId = 'conversation-resume-cancel-barrier';
     const eventStore = new InMemoryFlowEventStore();
-    const historyRepository = new HistoryRepository(eventStore);
     const historyHandler = new HistoryHandlerService(
-      createFlowHistoryAccessPort(historyRepository)
+      createFlowHistoryAccessPort(eventStore)
     );
-    const persistencePort = createConversationPersistencePort(historyRepository);
+    const persistencePort = createConversationPersistencePort(eventStore);
     const persistence = new EventPersistenceCoordinator({
       persistencePort,
-      conversationAdmission: createDirectFlowConversationAdmissionPort(historyRepository),
+      conversationAdmission: createDirectFlowConversationAdmissionPort(eventStore),
     });
     const resumePersistenceStarted = createLatch();
     const releaseResumePersistence = createLatch();

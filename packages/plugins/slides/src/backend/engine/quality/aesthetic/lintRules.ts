@@ -26,10 +26,8 @@ import {
 import {
   circularMeanDeg,
   circularStdDeviationDeg,
-  parseHex,
-  wcagContrastRatio,
 } from '../colorUtils.js';
-import { clusterByGranularity, findContainingShape } from './elementUtils.js';
+import { clusterByGranularity } from './elementUtils.js';
 import { buildDiagnosticNodeRef } from '../functions/buildDiagnosticNodeRef.js';
 import type { ChromaticSample } from './colorSampling.js';
 import { resolveReadingModeFontFloor, type ReadingMode } from '@plugin/slides/shared/readingMode';
@@ -49,7 +47,6 @@ import {
   MAX_ELEMENTS_PER_SLIDE,
   PALETTE_HUE_BUCKET_LIMIT,
   PRIMARY_HUE_DRIFT_THRESHOLD_DEG,
-  TEXT_CONTRAST_MIN_RATIO,
   TEXT_DENSITY_HIGH,
   TEXT_DENSITY_LOW,
   UNUSED_BOTTOM_CHROME_BAND_RATIO,
@@ -1116,61 +1113,7 @@ export function lintPrimaryHueDrift(
 }
 
 // ─── P1 Tier-1: Text Contrast (Rule 10) ────────────────────────────────────
-/**
- * 文本元素与其底层填充 WCAG 对比度 < 3.0 → warning。
- *
- * 底层填充推断：找 bbox 完全包含该文本框、且面积最小的 shape（视为最贴近的容器），
- * 取其 `fill`。找不到则跳过——避免误用全局背景色（lint 不持有页面背景）。
- *
- * 为什么不分大小字体阈值？
- * - 当前 `textStyle.fontSize` 仅是首 run 字号，无法确切判断"主体字号"。
- * - 统一用 3.0（WCAG AA 大字下限）：
- *   - 命中即"几乎不可读"（白底浅黄 / 浅蓝底白字等极端情况）。
- *   - 不会把"3.5 的灰底白字 body"误报。
- */
-export function lintTextContrast(
-  slideNumber: number,
-  elements: SlideElementInfo[],
-): AestheticLintIssue[] {
-  const issues: AestheticLintIssue[] = [];
-  const shapes = elements.filter(
-    (e) => e.type === 'shape' && e.fill && e.position,
-  );
-  for (const text of elements) {
-    // 淡化水印、压暗的巨型序号本来就不追求可读对比度。
-    if (text.type !== 'text' || hasDecorativeRole(text.semanticRole)) continue;
-    if (!text.position || !text.textColor) continue;
-
-    const textRgb = parseHex(text.textColor);
-    if (!textRgb) continue;
-
-    const container = findContainingShape(text, shapes);
-    if (!container || !container.fill) continue;
-    const bgRgb = parseHex(container.fill);
-    if (!bgRgb) continue;
-
-    const ratio = wcagContrastRatio(textRgb, bgRgb);
-    if (ratio >= TEXT_CONTRAST_MIN_RATIO) continue;
-
-    issues.push({
-      code: 'text_contrast_low',
-      severity: 'warning',
-      confidence: 'medium',
-      slides: [slideNumber],
-      evidence: {
-        kind: 'color_contrast',
-        textNode: buildDiagnosticNodeRef(text),
-        containerNode: buildDiagnosticNodeRef(container),
-        textColor: text.textColor,
-        backgroundColor: container.fill,
-        contrastRatio: ratio,
-        thresholdRatio: TEXT_CONTRAST_MIN_RATIO,
-        containerInference: 'smallest_containing_shape',
-      },
-    });
-  }
-  return issues;
-}
+// 已移到 textContrast.ts：它与底图渲染规划共用同一套“哪些字要判、字下有哪些层”。
 
 // ─── P1 Tier-1: Image Aspect Distortion (Rule 7) ───────────────────────────
 /**

@@ -12,9 +12,10 @@ const legacyRunnerPath = path.join(
   repositoryRoot,
   'dist/main/sandbox/sandboxRunnerProcess.cjs',
 );
+// 标记取自各入口里只在该进程出现的报错文案；源头改文案时必须同步这里，否则守卫会报“实际 0 份”。
 const markers = {
   utilityEntrypoint: {
-    text: 'sandbox utility process requires process.parentPort',
+    text: 'sandbox utility process requires an Electron or Node parent channel',
     owner: 'utility',
   },
   windowsOwnerLoader: {

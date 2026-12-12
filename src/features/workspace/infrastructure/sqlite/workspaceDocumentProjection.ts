@@ -123,3 +123,6 @@ export function resolveWorkspaceDocumentPath(db: WorkspaceProjectionDatabase, in
   if (!parentId || !readWorkspaceDocumentLocation(db, parentId)) return null;
   return readWorkspaceDocumentIdentity(db, parentId);
 }
+
+/** 由资产 owner 按候选文档身份联查，归属以当前活动节点为准。 */
+export const activeWorkspaceDocumentProjects = 'SELECT id,project_id,type FROM workspace_nodes WHERE deleted_at IS NULL';

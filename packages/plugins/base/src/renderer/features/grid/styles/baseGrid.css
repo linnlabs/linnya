@@ -1,0 +1,1427 @@
+@import './baseGridColumnMenu.css';
+@import './baseGridCells.css';
+@import './baseGridToolbar.css';
+@import './baseGridGeneration.css';
+@import './baseGridTasks.css';
+
+.base-grid {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  background-color: var(--color-bg-default);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-default);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  user-select: none;
+}
+
+.base-grid__viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background-color: var(--color-bg-default);
+}
+
+.base-grid__viewport:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.base-grid__header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background-color: var(--color-bg-default);
+}
+
+/*
+ * 表头行、表体、数据行与表尾“新建记录”条的内联宽度只写内容宽，视口更宽时由 min-width: 100% 铺满。
+ * 不要改回把 ResizeObserver 量到的视口宽写进行宽：容器变窄的几帧里行比容器宽，横向滚动条会闪现，
+ * 回调里改 DOM 尺寸还会引起 ResizeObserver 循环报错。
+ */
+.base-grid__header-row {
+  display: flex;
+  align-items: stretch;
+  min-width: 100%;
+  /* 最后一列的列宽手柄可点区越过内容右沿 4px，横向裁掉，避免它把横向滚动范围撑宽。 */
+  overflow-x: clip;
+  height: var(--control-height-md);
+  box-sizing: border-box;
+  background-color: var(--color-bg-default);
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-grid__body {
+  position: relative;
+  z-index: 1;
+  min-width: 100%;
+  overflow-x: clip;
+  overflow-y: visible;
+  contain: layout style;
+}
+
+.base-grid__row {
+  --base-grid-hover-layer: none;
+  --base-grid-selection-layer: none;
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  min-width: 100%;
+  align-items: stretch;
+  box-sizing: border-box;
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  contain: layout style;
+}
+
+/* 含填充柄的行抬升到相邻普通行之上，避免下方行底色盖住跨在十字线交点上的填充柄。 */
+.base-grid__row--has-fill-handle {
+  z-index: 2;
+}
+
+/* 正在展开多行编辑器的行抬升层级，避免被下方 transform 行的独立层叠上下文遮挡。 */
+.base-grid__row--editing {
+  z-index: 5;
+}
+
+.base-grid__row:hover {
+  --base-grid-hover-layer: linear-gradient(
+    var(--color-bg-hover-subtle),
+    var(--color-bg-hover-subtle)
+  );
+}
+
+.base-grid__scroll-track {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 100%;
+}
+
+.base-grid__cell,
+.base-grid__header-cell {
+  position: relative;
+  display: block;
+  align-content: center;
+  min-width: 0;
+  padding: 0 var(--space-2-5);
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-right: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+.base-grid__cell:focus {
+  outline-color: transparent;
+}
+
+.base-grid__cell:focus-visible {
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--color-focus-ring);
+}
+
+.base-grid__cell[data-selected='true']:focus-visible {
+  box-shadow: none;
+}
+
+.base-grid__cell-plain {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-grid__cell--virtual,
+.base-grid__header-cell--virtual {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+
+/* 左侧固定区（行号列 + 首列）必须保持不透明表面底色，避免横向滚动时下方列文字透出。 */
+.base-grid__cell--row-number,
+.base-grid__header-cell--row-number {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background-color: var(--color-bg-default);
+  color: var(--base-grid-selected-secondary, var(--color-text-tertiary));
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  font-weight: var(--font-weight-regular);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.base-grid__header-cell--row-number {
+  z-index: 6;
+}
+
+.base-grid__cell--frozen-left,
+.base-grid__header-cell--frozen-left {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: 0 0 auto;
+  background-color: var(--color-bg-default);
+}
+
+.base-grid__header-cell--frozen-left {
+  z-index: 5;
+}
+
+/* 表头尾部「＋」格紧跟最后一个数据列之后，随横向滚动移动，不再固定贴在窗口右沿。 */
+.base-grid__header-cell--add-end {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-0-5);
+  flex: 0 0 auto;
+  padding: 0 var(--space-0-5);
+  text-align: center;
+  border-right: none;
+  background-color: var(--color-bg-default);
+  color: var(--color-text-muted);
+}
+
+/* 任务表表体保留与表头「＋」列等宽的占位格，确保任务协作列与列头对齐。 */
+.base-grid__cell--add-spacer {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 0;
+  border-right: var(--border-width-hairline) solid var(--color-border-light);
+  background-color: transparent;
+}
+
+/* 冻结格要遮住滚到下方的文字。行、冻结格和选中格都从实底绘制，避免选区重复叠色。 */
+.base-grid__row,
+.base-grid__cell--frozen-left,
+.base-grid__cell--row-number,
+.base-grid__cell[data-selected='true'],
+.base-grid__cell[data-fill-preview='true'] {
+  background-color: var(--color-bg-default);
+  background-image: var(--base-grid-hover-layer), var(--base-grid-selection-layer);
+}
+
+.base-grid__row--checked,
+.base-grid__row--detail-open,
+.base-grid__cell[data-selected='true']:not([data-active='true']),
+.base-grid__cell[data-fill-preview='true'] {
+  --base-grid-selection-layer: linear-gradient(var(--color-bg-selection), var(--color-bg-selection));
+  /* 次要文字与链接也要经得起悬停再叠一层。 */
+  --base-grid-selected-secondary: var(--color-text-secondary);
+  --base-grid-selected-link: color-mix(
+    in srgb,
+    var(--color-text-link-hover) 60%,
+    var(--color-text-primary)
+  );
+}
+
+/* 选中再悬停：按设计规范换成强调色悬停底，不在浅绿选中底上叠灰色悬停层（叠出来是脏绿）。 */
+.base-grid__row--checked:hover,
+.base-grid__row--detail-open:hover,
+.base-grid__row:hover .base-grid__cell[data-selected='true']:not([data-active='true']),
+.base-grid__row:hover .base-grid__cell[data-fill-preview='true'] {
+  --base-grid-hover-layer: none;
+  --base-grid-selection-layer: linear-gradient(var(--color-accent-bg-hover), var(--color-accent-bg-hover));
+  /* 只在更亮的悬停底上提亮次要文字，保持和正文的层级差。 */
+  --base-grid-selected-secondary: light-dark(
+    var(--color-text-secondary),
+    color-mix(in srgb, var(--color-text-secondary) 80%, var(--color-text-primary))
+  );
+}
+
+.base-grid__cell[data-selected='true'],
+.base-grid__cell[data-fill-preview='true'] {
+  overflow: visible;
+}
+
+.base-grid__cell[data-active='true'] {
+  z-index: 1;
+}
+
+.base-grid__cell[data-fill-handle-cell='true'] {
+  z-index: 2;
+}
+
+.base-grid__cell--frozen-left[data-active='true'],
+.base-grid__cell--frozen-left[data-fill-handle-cell='true'] {
+  z-index: 3;
+}
+
+/* 选区外框：单格与多格选区共用 2px 整数像素强调色实线与直角，右/下边覆盖网格线，多格拼接无断缝。 */
+.base-grid__cell:not(.base-grid__cell--editing):is(
+    [data-sel-top='true'],
+    [data-sel-right='true'],
+    [data-sel-bottom='true'],
+    [data-sel-left='true']
+  )::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: calc(-1 * var(--border-width-hairline));
+  bottom: calc(-1 * var(--border-width-hairline));
+  left: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  border: 0 solid var(--color-accent);
+  pointer-events: none;
+}
+
+.base-grid__cell:not(.base-grid__cell--editing)[data-sel-top='true']::before {
+  border-top-width: var(--focus-ring-width);
+}
+
+.base-grid__cell:not(.base-grid__cell--editing)[data-sel-right='true']::before {
+  border-right-width: var(--focus-ring-width);
+}
+
+.base-grid__cell:not(.base-grid__cell--editing)[data-sel-bottom='true']::before {
+  border-bottom-width: var(--focus-ring-width);
+}
+
+.base-grid__cell:not(.base-grid__cell--editing)[data-sel-left='true']::before {
+  border-left-width: var(--focus-ring-width);
+}
+
+/* 填充预览外框：2px 强调色虚线，清晰区分原选区与目标填充范围。 */
+.base-grid__cell:not(.base-grid__cell--editing):is(
+    [data-fill-preview-top='true'],
+    [data-fill-preview-right='true'],
+    [data-fill-preview-bottom='true'],
+    [data-fill-preview-left='true']
+  )::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: calc(-1 * var(--border-width-hairline));
+  bottom: calc(-1 * var(--border-width-hairline));
+  left: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  border: 0 dashed var(--color-accent);
+  pointer-events: none;
+}
+
+.base-grid__cell:not(.base-grid__cell--editing)[data-fill-preview-top='true']::before {
+  border-top-width: var(--focus-ring-width);
+}
+
+.base-grid__cell:not(.base-grid__cell--editing)[data-fill-preview-right='true']::before {
+  border-right-width: var(--focus-ring-width);
+}
+
+.base-grid__cell:not(.base-grid__cell--editing)[data-fill-preview-bottom='true']::before {
+  border-bottom-width: var(--focus-ring-width);
+}
+
+.base-grid__cell:not(.base-grid__cell--editing)[data-fill-preview-left='true']::before {
+  border-left-width: var(--focus-ring-width);
+}
+
+.base-grid__cell[data-image-drop-active='true'] {
+  background-color: var(--color-accent-bg-subtle);
+  background-image: none;
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--color-accent);
+}
+
+.base-grid__cell[data-issue='true'] {
+  background-color: var(--color-error-bg-subtle);
+  background-image: none;
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--color-error);
+}
+
+.base-grid__cell--frozen-left[data-issue='true'] {
+  background-color: var(--color-bg-default);
+  background-image: linear-gradient(var(--color-error-bg-subtle), var(--color-error-bg-subtle));
+}
+
+/* 填充柄小正方形：中心落在当前格右边线与下边线的十字线交点，四周以 1px 表面底色描边与相邻格分开。 */
+.base-grid__fill-handle {
+  position: absolute;
+  right: calc(-0.5 * var(--border-width-hairline));
+  bottom: calc(-0.5 * var(--border-width-hairline));
+  z-index: 4;
+  width: var(--space-2);
+  height: var(--space-2);
+  box-sizing: border-box;
+  border: 1px solid var(--color-bg-default);
+  background-color: var(--color-accent);
+  cursor: crosshair;
+  transform: translate(50%, 50%);
+}
+
+/* 左侧冻结区最末一列下有滚动列被遮挡时绘制边界细线；多列冻结时静止也标出冻结边界。 */
+.base-grid[data-multi-frozen='true'] .base-grid__cell--frozen-last,
+.base-grid[data-multi-frozen='true'] .base-grid__header-cell--frozen-last,
+.base-grid[data-multi-frozen='true'] .base-grid__summary-cell--frozen-last {
+  border-right-color: var(--color-border-default);
+}
+
+.base-grid[data-clip-left='true'] .base-grid__cell--frozen-last::after,
+.base-grid[data-clip-left='true'] .base-grid__header-cell--frozen-last::after,
+.base-grid[data-clip-left='true'] .base-grid__summary-cell--frozen-last::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--border-width-hairline);
+  background-color: var(--color-border-default);
+  pointer-events: none;
+}
+
+.base-grid__cell--numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 56/88/128 三档高行统一顶对齐，保证每列首行基线与行号一致，同时由内层 clamp 严格限定 2/4/6 行不渗入下边距。 */
+.base-grid[data-row-height='56'] .base-grid__cell:not(.base-grid__cell--editing) {
+  display: flex;
+  align-items: flex-start;
+  padding: var(--space-1-5) var(--space-2-5);
+  white-space: normal;
+}
+
+.base-grid[data-row-height='88'] .base-grid__cell:not(.base-grid__cell--editing),
+.base-grid[data-row-height='128'] .base-grid__cell:not(.base-grid__cell--editing) {
+  display: flex;
+  align-items: flex-start;
+  padding: var(--space-1) var(--space-2-5) var(--space-0-5);
+  white-space: normal;
+}
+
+.base-grid[data-row-height='56'] .base-grid__cell--numeric:not(.base-grid__cell--editing),
+.base-grid[data-row-height='88'] .base-grid__cell--numeric:not(.base-grid__cell--editing),
+.base-grid[data-row-height='128'] .base-grid__cell--numeric:not(.base-grid__cell--editing) {
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+.base-grid[data-row-height='56'] .base-grid__cell--row-number:not(.base-grid__cell--editing) {
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-1-5) 0 0;
+  line-height: var(--line-height-body);
+}
+
+.base-grid[data-row-height='88'] .base-grid__cell--row-number:not(.base-grid__cell--editing),
+.base-grid[data-row-height='128'] .base-grid__cell--row-number:not(.base-grid__cell--editing) {
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-1) 0 0;
+  line-height: var(--line-height-body);
+}
+
+/* 56/88/128 高行模式下，行首行号、复选框与拖动手柄统一与首行文字中线对齐，不留在整行垂直中点。 */
+.base-grid[data-row-height='56'] .base-grid__row-number-index,
+.base-grid[data-row-height='56'] .base-grid__row-select {
+  top: calc(var(--space-1-5) + var(--line-height-body) / 2);
+}
+
+.base-grid[data-row-height='88'] .base-grid__row-number-index,
+.base-grid[data-row-height='128'] .base-grid__row-number-index,
+.base-grid[data-row-height='88'] .base-grid__row-select,
+.base-grid[data-row-height='128'] .base-grid__row-select {
+  top: calc(var(--space-1) + var(--line-height-body) / 2);
+}
+
+.base-grid[data-row-height='56'] .base-grid__row-drag-handle {
+  top: calc(var(--space-1-5) + var(--line-height-body) / 2);
+}
+
+.base-grid[data-row-height='88'] .base-grid__row-drag-handle,
+.base-grid[data-row-height='128'] .base-grid__row-drag-handle {
+  top: calc(var(--space-1) + var(--line-height-body) / 2);
+}
+
+.base-grid__cell-clamp {
+  display: -webkit-box;
+  width: 100%;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.base-grid[data-row-height='56'] .base-grid__cell-clamp {
+  -webkit-line-clamp: 2;
+  max-height: calc(var(--line-height-body) * 2);
+}
+
+.base-grid[data-row-height='88'] .base-grid__cell-clamp {
+  -webkit-line-clamp: 4;
+  max-height: calc(var(--line-height-body) * 4);
+}
+
+.base-grid[data-row-height='128'] .base-grid__cell-clamp {
+  -webkit-line-clamp: 6;
+  max-height: calc(var(--line-height-body) * 6);
+}
+
+.base-grid .base-grid__cell[data-text-single-line='true'] .base-grid__cell-clamp {
+  -webkit-line-clamp: 1;
+  max-height: var(--line-height-body);
+  white-space: nowrap;
+}
+
+.base-grid__cell--pending {
+  color: var(--base-grid-selected-secondary, var(--color-text-muted));
+}
+
+.base-grid__cell--editing {
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  overflow: visible;
+  z-index: 4;
+  background-color: var(--color-bg-default);
+}
+
+.base-grid__editor-shell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  background-color: var(--color-bg-default);
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--color-accent);
+}
+
+.base-grid__editor-shell--invalid {
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--color-error);
+}
+
+.base-grid__editor-shell--conflict {
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--color-warning);
+}
+
+.base-grid__conflict-layer {
+  pointer-events: auto;
+}
+
+.base-grid__conflict-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 240px;
+  max-width: 340px;
+  padding: var(--space-2-5);
+  border: var(--border-width-hairline) solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-elevated);
+  box-shadow: var(--shadow-floating-panel);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  white-space: normal;
+  user-select: text;
+}
+
+.base-grid__conflict-title {
+  color: var(--color-warning-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-grid__conflict-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.base-grid__conflict-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-grid__conflict-value {
+  padding: var(--space-1) var(--space-1-5);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.base-grid__conflict-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+  margin-top: var(--space-1);
+}
+
+.base-grid__editor-shell--multiline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: auto;
+  min-height: 100%;
+  z-index: 6;
+  align-items: stretch;
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-accent),
+    var(--shadow-floating-panel);
+}
+
+.base-grid__editor-shell--multiline-upward {
+  top: auto;
+  bottom: 0;
+}
+
+.base-grid__editor-shell--multiline.base-grid__editor-shell--invalid {
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-error),
+    var(--shadow-floating-panel);
+}
+
+.base-grid__editor-textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  padding: var(--space-1-5) var(--space-2-5);
+  margin: 0;
+  border: none;
+  box-sizing: border-box;
+  resize: none;
+  background-color: transparent;
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  outline: none;
+  user-select: text;
+}
+
+.base-grid__editor-input {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 var(--space-2-5);
+  margin: 0;
+  border: none;
+  box-sizing: border-box;
+  background-color: transparent;
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  outline: none;
+  user-select: text;
+}
+
+/*
+ * 原位编辑（记录详情的字段与标题）：编辑框与阅读态同字号、同行高、同内边距，多行时原位增高推开下方内容，
+ * 不像格子里那样浮起盖住下一项。阅读态的内边距写在 recordDetail 的样式里，两边改动需要同步。
+ */
+.base-grid__editor-shell--in-flow,
+.base-grid__editor-shell--in-flow.base-grid__editor-shell--multiline {
+  position: relative;
+  top: auto;
+  left: auto;
+  z-index: auto;
+  height: auto;
+  min-height: 0;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+}
+
+.base-grid__editor-shell--in-flow.base-grid__editor-shell--invalid {
+  box-shadow: inset 0 0 0 1.5px var(--color-error);
+}
+
+.base-grid__editor-shell--in-flow.base-grid__editor-shell--conflict {
+  box-shadow: inset 0 0 0 1.5px var(--color-warning);
+}
+
+.base-grid__editor-shell--in-flow .base-grid__editor-input,
+.base-grid__editor-shell--in-flow .base-grid__editor-textarea {
+  min-height: 0;
+  padding: var(--space-1) var(--space-1-5);
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+.base-grid__editor-shell--in-flow .base-grid__editor-input {
+  height: auto;
+}
+
+.base-grid__editor-input--numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.base-grid__editor-error {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 6;
+  max-width: 100%;
+  padding: var(--space-0-5) var(--space-1-5);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-error-bg-subtle);
+  color: var(--color-error-text);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.base-grid__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--color-text-secondary);
+}
+
+.base-grid__no-columns-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  max-width: 360px;
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.base-grid__no-columns-empty-text {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+/* 贴表格底部的浮动通知容器：不占表格文档流，避免删除撤回条或错误条推挤行位置。 */
+.base-grid__floating-notice-layer {
+  position: absolute;
+  inset: 0 0 var(--control-height-md) 0;
+  z-index: var(--linnya-ui-layer-status);
+  pointer-events: none;
+}
+
+.base-grid__header-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* 列头悬停浅底不铺满整格：离网格线和上下边各 4px，圆角 radius-sm，整格仍为点击区。 */
+.base-grid__header-cell--interactive {
+  isolation: isolate;
+  cursor: pointer;
+}
+
+.base-grid__header-cell--interactive::before {
+  content: '';
+  position: absolute;
+  inset: var(--space-1);
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__header-cell--interactive:hover::before,
+.base-grid__header-cell--interactive:focus-within::before,
+.base-grid__header-cell--menu-open::before {
+  background-color: var(--color-bg-hover);
+}
+
+.base-grid__header-type-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}
+
+.base-grid__header-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.base-grid__header-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-grid__header-sort-icon {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-secondary);
+}
+
+.base-grid__header-cell--dragging {
+  opacity: 0.55;
+  cursor: grabbing;
+}
+
+.base-grid__header-menu-trigger {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__header-menu-trigger:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.base-grid__header-menu-chevron {
+  width: 12px;
+  height: 12px;
+  transition: transform var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__header-cell--interactive:hover .base-grid__header-menu-trigger,
+.base-grid__header-cell--interactive:focus-within .base-grid__header-menu-trigger,
+.base-grid__header-cell--menu-open .base-grid__header-menu-trigger {
+  opacity: 1;
+}
+
+.base-grid__header-cell--menu-open .base-grid__header-menu-chevron {
+  transform: rotate(180deg);
+}
+
+/*
+ * 列宽手柄：8px 宽的可点区以列右边线为中心左右各 4px，::after 是可见的线。手柄不放进表头格（格子
+ * overflow:hidden 会裁掉边线右侧那一半），也不是格子的后代，所以指针在拖动区上时两侧表头都不算悬停，
+ * 不出现悬停浅底和菜单箭头。边线是格子 border-right 的发丝线，可点区按发丝线中心对齐，线再在可点区里居中。
+ */
+.base-grid__col-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--space-1) - var(--border-width-hairline) / 2);
+  width: var(--space-2);
+  cursor: col-resize;
+}
+
+/*
+ * 冻结列手柄的锚点：表头行里紧跟自己格子的零宽粘性项，不占宽度；
+ * 层级高于冻结格（5），与行号表头格（6）不重叠。
+ */
+.base-grid__col-resize-anchor {
+  position: sticky;
+  z-index: 6;
+  flex: 0 0 0;
+  width: 0;
+}
+
+/* 滚动列手柄直接在滚动轨道内定位（translateX 到列右边线），只需高于同轨道的表头格。 */
+.base-grid__col-resize-handle--virtual {
+  z-index: 1;
+}
+
+/* 悬停：表头内一条 2px 主题色实线，上下各内缩 6px，两端圆角；除这条线外不画任何底色。 */
+.base-grid__col-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: var(--space-1-5);
+  bottom: var(--space-1-5);
+  left: calc(50% - var(--focus-ring-width) / 2);
+  width: var(--focus-ring-width);
+  border-radius: var(--radius-full);
+  background-color: var(--color-accent);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.base-grid__col-resize-handle:hover::after {
+  visibility: visible;
+}
+
+/*
+ * 拖动中：同一条线换成贯穿表头与可见表体的 1px 参考线，随预览宽度移动，松手即消失。
+ * 长度由表头行上的 --base-grid-resize-guide-height 给出（表头高 + 可见表体高），正好到视口底；
+ * 不要改成更长的固定值，表头是视口内的粘性元素，越过视口底的部分会撑出纵向滚动范围。
+ */
+.base-grid__col-resize-handle[data-resizing='true']::after {
+  top: 0;
+  bottom: auto;
+  left: calc(50% - 1px / 2);
+  width: 1px;
+  height: var(--base-grid-resize-guide-height);
+  border-radius: 0;
+  visibility: visible;
+}
+
+.base-grid__header-cell[data-drop-side='before'],
+.base-grid__header-cell[data-insert-side='left'],
+.base-grid__cell[data-insert-side='left'] {
+  box-shadow: inset var(--focus-ring-width) 0 0 0 var(--color-accent);
+}
+
+.base-grid__header-cell[data-drop-side='after'],
+.base-grid__header-cell[data-insert-side='right'],
+.base-grid__cell[data-insert-side='right'] {
+  box-shadow: inset calc(-1 * var(--focus-ring-width)) 0 0 0 var(--color-accent);
+}
+
+/*
+ * 行号数字、悬停勾选框与表头全选框共用同一纵向中线：行号格正中。
+ * 拖动手柄叠在格内最左侧（见 .base-grid__row-drag-handle），不参与居中，所以浮出时数字和勾选框都不动。
+ */
+.base-grid__row-number-index {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.base-grid__row:hover .base-grid__row-number-index,
+.base-grid__cell--row-number:focus-within .base-grid__row-number-index,
+.base-grid__cell--row-number-checked .base-grid__row-number-index,
+.base-grid__cell--row-number-menu-open .base-grid__row-number-index {
+  visibility: hidden;
+}
+
+.base-grid__row-select,
+.base-grid__header-select {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__row:hover .base-grid__row-select,
+.base-grid__cell--row-number:focus-within .base-grid__row-select,
+.base-grid__row-select--visible,
+.base-grid__header-cell--row-number:hover .base-grid__header-select,
+.base-grid__header-select:focus-within,
+.base-grid__header-select--visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/*
+ * 行勾选框与表头全选框在表格里缩到 14px（勾号按 16→14 等比缩成 10.5px），给 52px 行号格里叠在左侧的手柄留出间距；
+ * 只在表格作用域覆盖 CustomCheckbox，不改 renderer-ui 的全局尺寸。整个 20px 的 label 都可点，命中区不随视觉缩小。
+ */
+.base-grid .base-grid__select-item {
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+}
+
+.base-grid .base-grid__select-item input[type='checkbox'] {
+  width: 100%;
+  height: 100%;
+}
+
+.base-grid .base-grid__select-box {
+  width: 14px;
+  height: 14px;
+}
+
+.base-grid .base-grid__select-item .base-grid__select-check {
+  width: 10.5px;
+  height: 10.5px;
+}
+
+.base-grid__header-select--indeterminate .base-grid__header-select-indicator {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent-bg);
+}
+
+.base-grid__header-select--indeterminate .base-grid__header-select-indicator::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: block;
+  width: var(--space-2);
+  height: var(--space-0-5);
+  border-radius: var(--radius-xs);
+  background-color: var(--color-accent-text);
+}
+
+.base-grid__header-select--indeterminate .base-grid__header-select-check-icon {
+  display: none;
+}
+
+.base-grid__batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-height-md);
+  padding: var(--space-1) var(--space-3);
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  background-color: var(--color-accent-bg-subtle);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.base-grid__batch-count {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.base-grid__batch-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.base-grid__row-drag-handle {
+  position: absolute;
+  top: 50%;
+  /*
+   * 手柄叠在行号格最左侧，悬停底色块 12×20、离格左沿 3px；52px 宽的格里它与居中的 14px 勾选框之间留 4px。
+   * 改手柄或勾选框尺寸时同步核对这段间距与 columnLayout 的行号格最窄宽度。
+   */
+  left: 3px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-3);
+  height: var(--space-5);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--drag-handle-color);
+  cursor: grab;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition:
+    opacity var(--duration-micro) var(--ease-standard),
+    color var(--duration-micro) var(--ease-standard),
+    background-color var(--duration-micro) var(--ease-standard);
+}
+
+/* 悬停与按下逐档加深图标和底色，与编辑器块拖动手柄同一套反馈；按下比悬停再深一档。 */
+.base-grid__row-drag-handle:hover {
+  color: var(--drag-handle-hover-color);
+  background-color: var(--color-bg-hover);
+}
+
+.base-grid__row-drag-handle:active {
+  color: var(--drag-handle-active-color);
+  background-color: var(--color-bg-hover-strong);
+}
+
+.base-grid__row-drag-handle:active:not(.base-grid__row-drag-handle--reorder-disabled) {
+  cursor: grabbing;
+}
+
+.base-grid__row-drag-handle:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.base-grid__row-drag-icon {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+}
+
+.base-grid__row:hover .base-grid__row-drag-handle,
+.base-grid__cell--row-number:focus-within .base-grid__row-drag-handle,
+.base-grid__cell--row-number-menu-open .base-grid__row-drag-handle,
+.base-grid__row--dragging .base-grid__row-drag-handle {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.base-grid__row-drag-handle--reorder-disabled {
+  cursor: pointer;
+}
+
+.base-grid__row--dragging {
+  opacity: 0.6;
+}
+
+/*
+ * 行拖动的放置指示线：从行首（行号格左沿）铺到行尾，压过行号格与冻结列（行内层级最高的是 z-index 4 的固定格），
+ * 横向滚动时也是整条可见。表格铺满编辑区，线贴到左沿正好标出插入位置，比从行号格右沿起更不容易看漏。
+ */
+.base-grid__row[data-row-drop]::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  height: var(--focus-ring-width);
+  background-color: var(--color-accent);
+  pointer-events: none;
+}
+
+.base-grid__row[data-row-drop='before']::after {
+  top: 0;
+}
+
+.base-grid__row[data-row-drop='after']::after {
+  bottom: 0;
+}
+
+/* 表格底部「＋ 新建记录」整行均为点击区，文字标签横向滚动时保持贴左可见，不参与虚拟行号计算。 */
+.base-grid__add-row {
+  position: relative;
+  display: flex;
+  min-width: 100%;
+  align-items: center;
+  justify-content: flex-start;
+  height: var(--control-height-lg);
+  padding: 0;
+  border: 0;
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  box-sizing: border-box;
+  background-color: var(--color-bg-default);
+  background-image: none;
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color var(--duration-micro) var(--ease-standard),
+    background-image var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__add-row:hover {
+  color: var(--color-text-primary);
+  background-image: linear-gradient(
+    var(--color-bg-hover-subtle),
+    var(--color-bg-hover-subtle)
+  );
+}
+
+.base-grid__add-row:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.base-grid__add-row-label {
+  position: sticky;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  height: 100%;
+  padding: 0 var(--space-3);
+  white-space: nowrap;
+}
+
+.base-grid__add-row-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+/* 表格底部统计行：固定贴底，与列宽对齐并跟随横向偏移，不随滚动重算。 */
+/* 用汇总栏前的零高度锚点固定浮层，保留上方滚动视口的原始尺寸。 */
+.base-grid__bottom-overlay {
+  position: relative;
+  flex: 0 0 0;
+  min-inline-size: 0;
+}
+
+.base-grid__summary-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  height: 32px;
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+
+.base-grid__summary-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  box-sizing: border-box;
+  border-right: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+.base-grid__summary-cell--frozen-left {
+  position: relative;
+  flex: 0 0 auto;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  padding: 0 var(--space-2) 0 var(--base-document-chrome-inset);
+  background-color: var(--color-bg-subtle);
+  z-index: 2;
+}
+
+.base-grid__summary-cell--frozen-extra {
+  justify-content: flex-end;
+  padding: 0;
+}
+
+.base-grid__summary-track {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.base-grid__summary-track-inner {
+  position: relative;
+  height: 100%;
+  will-change: transform;
+}
+
+.base-grid__summary-cell--virtual {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.base-grid__record-count {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
+.base-grid__summary-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 var(--space-2-5);
+  border: none;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--duration-micro), opacity var(--duration-micro);
+}
+
+.base-grid__summary-trigger--compact {
+  width: auto;
+  max-width: 58%;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-xs);
+}
+
+.base-grid__summary-trigger:hover,
+.base-grid__summary-trigger:focus-visible {
+  background-color: var(--color-bg-hover);
+  outline: none;
+}
+
+.base-grid__summary-trigger--loading {
+  opacity: 0.56;
+}
+
+.base-grid__summary-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  color: var(--color-text-tertiary);
+  opacity: 0;
+  white-space: nowrap;
+  transition: opacity var(--duration-micro);
+}
+
+.base-grid__summary-cell:hover .base-grid__summary-placeholder,
+.base-grid__summary-trigger:focus-visible .base-grid__summary-placeholder,
+.base-grid__summary-trigger[aria-expanded='true'] .base-grid__summary-placeholder {
+  opacity: 1;
+}
+
+.base-grid__summary-chevron {
+  width: 12px;
+  height: 12px;
+}
+
+.base-grid__summary-label {
+  flex: 0 0 auto;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+}
+
+.base-grid__summary-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-grid__format-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+.base-grid__format-affix-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.base-grid__format-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+  border: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+.base-grid__format-preview-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-grid__format-preview-value {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.base-grid__batch-edit-chunk-notice {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-info-bg);
+  color: var(--color-info-text);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-grid__batch-edit-value-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.base-grid__batch-edit-multi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  max-height: 200px;
+  overflow-y: auto;
+  padding: var(--space-2);
+  border: var(--border-width-hairline) solid var(--color-border-light);
+  border-radius: var(--radius-sm);
+}
+
+/* 空表引导：位于表头下方并贴合可视视口居中，绝不遮挡表头或右侧加列按钮。 */
+.base-grid__empty-guide {
+  position: sticky;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-10) var(--space-5);
+  text-align: center;
+}
+
+.base-grid__empty-guide-title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-grid__empty-guide-desc {
+  margin: 0;
+  max-width: 360px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.base-grid__empty-guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.base-grid__empty-guide-hint {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}

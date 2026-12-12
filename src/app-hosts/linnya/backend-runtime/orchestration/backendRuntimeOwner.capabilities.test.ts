@@ -60,6 +60,7 @@ class TestBackendRuntimeOwner extends BackendRuntimeOwner {
       },
       Object.freeze({
         audioProcessingScriptPath: '/test/runtime/audio-processing.worker.cjs',
+        semanticSchemaScriptPath: '/test/runtime/semantic-schema.worker.cjs',
         pluginBootstrapScriptPath: '/test/runtime/plugin-runtime.worker.cjs',
       }),
       Object.freeze({
@@ -79,6 +80,7 @@ function initializedServices(
   // 本组只有生命周期端口会被访问；误读业务服务应当直接暴露测试范围错误。
   return {
     capabilityFailures,
+    schemaWorker: { stop: async () => {}, hasActiveWork: () => false },
     get transcriptionService(): never {
       throw new Error('unused transcription');
     },

@@ -17,7 +17,7 @@ vi.mock('../../../../electron-main/services/serviceInitializer', () => ({
   ServiceInitializer: class TestServiceInitializer {
     async stopStartupMaintenance(): Promise<void> {}
     async initializeServices() {
-      return {};
+      return { schemaWorker: {stop: async () => {}, hasActiveWork: () => false} };
     }
   },
 }));
@@ -59,6 +59,7 @@ class TestBackendRuntimeOwner extends BackendRuntimeOwner {
       },
       Object.freeze({
         audioProcessingScriptPath: '/test/runtime/audio-processing.worker.cjs',
+        semanticSchemaScriptPath: '/test/runtime/semantic-schema.worker.cjs',
         pluginBootstrapScriptPath: '/test/runtime/plugin-runtime.worker.cjs',
       }),
       Object.freeze({

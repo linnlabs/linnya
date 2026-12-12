@@ -16,7 +16,7 @@
       :aria-haspopup="semanticRole"
       :aria-controls="computedIsOpen ? optionsPanelId : undefined"
       :aria-label="triggerAriaLabel || triggerTooltip || triggerTitle"
-      :title="triggerTooltip ? undefined : triggerTitle"
+      :title="!triggerTooltip && props.title ? triggerTitle : undefined"
       v-bind="triggerTooltipAttributes"
       :disabled="disabled"
       :style="{ fontSize: fontSize }"

@@ -1,4 +1,4 @@
-import type { PluginMeta } from '@app/schemas';
+import type { PluginMeta, ProjectTemplateMetadata } from '@app/schemas';
 import type { AgentDefinition, SubagentTypeContribution } from './agentRegistry';
 import type { DocumentTypeBackendSystemViewSpec } from './documentTypeBackendHook';
 import type { BackendPluginIpcHandler } from './pluginIpcRuntime';
@@ -95,6 +95,11 @@ export interface BackendPluginDocumentTypeHookSummary {
 export interface BackendPluginSchemaProvider {
   readonly name: string;
   getSchema(): string[];
+}
+
+export interface ProjectTemplateContribution extends ProjectTemplateMetadata {
+  /** 项目已提交。初始化失败可抛出含具体步骤的原因，Host 会连同项目 ID 交回。 */
+  initialize(projectId: string, templateId: string): void | Promise<void>;
 }
 
 export interface BackendPluginIdentityContribution {
@@ -194,6 +199,7 @@ export type PluginBackendContributionBase<
   BackendPluginToolContribution &
   BackendPluginCliContributionPoint &
   BackendPluginAgentContribution &
+  { readonly projectTemplates?: readonly ProjectTemplateContribution[] } &
   BackendPluginSkillContribution &
   BackendPluginDocumentContribution<THook> &
   BackendPluginIpcGatewayContribution &

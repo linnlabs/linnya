@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { PluginStoreMessageKey } from './pluginStoreMessages';
 
 export const PLUGIN_STORE_MESSAGE_FALLBACKS = {
   'pluginStore.title': '插件',
@@ -110,9 +109,6 @@ export const PLUGIN_STORE_MESSAGE_FALLBACKS = {
   'pluginStore.runtimeError.pluginRemoteUpdateCheckResponseInvalid': '插件远程更新检查返回值不是对象',
   'pluginStore.runtimeError.pluginRemoteUpdateCheckFailed': '插件远程更新检查失败',
   'pluginStore.runtimeError.pluginRemoteUpdateCheckSchemaInvalid': '插件远程更新检查结果结构不符合约定',
-  'pluginStore.runtimeError.pluginDiagnosticsResponseInvalid': '插件诊断返回值不是对象',
-  'pluginStore.runtimeError.pluginDiagnosticsReadFailed': '插件诊断读取失败',
-  'pluginStore.runtimeError.pluginDiagnosticsSchemaInvalid': '插件诊断结构不符合约定',
   'pluginStore.runtimeError.pluginMutationResponseInvalid': '插件操作返回值不是对象',
   'pluginStore.runtimeError.pluginMutationFailed': '插件操作失败',
   'pluginStore.runtimeError.pluginRemoteUpdateCheckUnsupported': '当前环境不支持插件远程更新检查',
@@ -184,7 +180,9 @@ export const PLUGIN_STORE_MESSAGE_FALLBACKS = {
   'pluginStore.data.failure.interrupted': '手动停止或意外退出',
   'pluginStore.data.failure.diskFull': '磁盘空间不足',
   'pluginStore.data.failure.unknown': '清理过程中发生意外错误',
-} as const satisfies Readonly<Record<PluginStoreMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type PluginStoreMessageKey = keyof typeof PLUGIN_STORE_MESSAGE_FALLBACKS;
 
 export const PLUGIN_STORE_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'plugin-store',
@@ -299,9 +297,6 @@ export const PLUGIN_STORE_MESSAGE_CATALOG: MessageCatalogContribution = {
       'pluginStore.runtimeError.pluginRemoteUpdateCheckResponseInvalid': 'Remote plugin update check response is not an object',
       'pluginStore.runtimeError.pluginRemoteUpdateCheckFailed': 'Remote plugin update check failed',
       'pluginStore.runtimeError.pluginRemoteUpdateCheckSchemaInvalid': 'Remote plugin update check result does not match the expected structure',
-      'pluginStore.runtimeError.pluginDiagnosticsResponseInvalid': 'Plugin diagnostics response is not an object',
-      'pluginStore.runtimeError.pluginDiagnosticsReadFailed': 'Failed to read plugin diagnostics',
-      'pluginStore.runtimeError.pluginDiagnosticsSchemaInvalid': 'Plugin diagnostics do not match the expected structure',
       'pluginStore.runtimeError.pluginMutationResponseInvalid': 'Plugin operation response is not an object',
       'pluginStore.runtimeError.pluginMutationFailed': 'Plugin operation failed',
       'pluginStore.runtimeError.pluginRemoteUpdateCheckUnsupported': 'This environment does not support remote plugin update checks',

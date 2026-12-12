@@ -3,6 +3,7 @@ import { createMarkdownDocumentStore } from '../../application/markdown-image-as
 import { createMarkdownImageSourceResolver, type MarkdownImageSourceContext } from '../../application/markdown-image-assets';
 import type Database from 'better-sqlite3';
 import type { PluginToolContext } from '@linnya/plugin-host-contract/backend/toolRuntime';
+import type { BackendPluginDocumentChange } from '@linnya/plugin-host-contract/backend/documentChange';
 import {
   getDocumentTypeBackendHook,
   type DocumentTypeBackendHook,
@@ -40,6 +41,8 @@ export function createWorkspaceDocumentFileWriteProviderResolver(params: {
   readonly resultCommit?: ToolOwnerResultCommit<WorkspaceDocumentFileWriteResult>;
   /** Host 分发口的粗账：每次成功写入记一条，绑定的执行者来自工具上下文。 */
   readonly actionLedger?: ActionLedgerRecorder;
+  /** 同一执行者的细账端口，交给插件在提交事务里登记版本引用（项目由这里按请求绑定）。 */
+  readonly pluginDocumentChangeLedger?: ActionLedgerRecorder;
 }): WorkspaceDocumentFileWriteProviderResolver {
   const markdownProvider = createMarkdownFileWriteProvider(params);
   return documentType => {
@@ -54,6 +57,9 @@ export function createWorkspaceDocumentFileWriteProviderResolver(params: {
       enabledHook: getDocumentTypeBackendHook(documentType),
       context: params.context,
       ...(params.actionLedger ? { actionLedger: params.actionLedger } : {}),
+      ...(params.pluginDocumentChangeLedger
+        ? { pluginDocumentChangeLedger: params.pluginDocumentChangeLedger }
+        : {}),
     });
   };
 }
@@ -236,6 +242,7 @@ function createPluginFileWriteProvider(params: {
   readonly enabledHook: DocumentTypeBackendHook | undefined;
   readonly context: PluginToolContext & MarkdownImageSourceContext;
   readonly actionLedger?: ActionLedgerRecorder;
+  readonly pluginDocumentChangeLedger?: ActionLedgerRecorder;
 }): WorkspaceDocumentFileWriteProvider {
   const unavailableMessage = buildPluginFileWriteUnavailableMessage(params.registeredHook);
   return {
@@ -245,6 +252,7 @@ function createPluginFileWriteProvider(params: {
     write: async request => {
       const writeDocument = params.enabledHook?.writeDocument;
       if (!writeDocument) throw new Error(unavailableMessage);
+      const pluginLedger = params.pluginDocumentChangeLedger;
       const result = await writeDocument({
         context: params.context,
         projectId: request.identity.projectId,
@@ -252,8 +260,12 @@ function createPluginFileWriteProvider(params: {
         documentName: request.identity.documentName,
         content: request.content,
         ...(request.expectedSourceKey ? { expectedSourceKey: request.expectedSourceKey } : {}),
+        ...(pluginLedger
+          ? { recordDocumentChange: (change: BackendPluginDocumentChange) => pluginLedger.record({ ...change, projectId: request.identity.projectId }) }
+          : {}),
       });
-      // 插件写入是异步边界，粗账在插件提交成功后另行写入；插件细账接入后由同事务登记取代。
+      // 插件写入是异步边界，粗账在插件提交成功后另行写入。插件已在提交事务里登记细账时，
+      // 账本按同一调用同一文档跳过这条；没登记（例如编译失败只存了草稿）时由它记下这次写入。
       params.actionLedger?.record({
         projectId: request.identity.projectId,
         documentId: request.identity.documentId,

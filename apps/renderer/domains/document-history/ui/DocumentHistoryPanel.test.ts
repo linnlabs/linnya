@@ -10,9 +10,18 @@ const port = vi.hoisted(() => ({ list: vi.fn(), restore: vi.fn() }));
 vi.mock('../infrastructure/historyPanelIpc', () => ({ historyPanelIpc: port }));
 
 it('真实面板选历史、确认恢复并刷新 current；切换语言和卸载预览正常', async () => {
+  const agent = { actor: 'run', pluginId: null, agentId: null, rootAgent: null, externalExecutor: null };
   const rows = [
-    { versionId: 'new', order: 2, createdAt: 2000, isCurrent: true },
-    { versionId: 'old', order: 1, createdAt: 1000, isCurrent: false },
+    {
+      versionId: 'new', order: 2, createdAt: 2000, isCurrent: true,
+      change: { kind: 'pages', changed: [2, 5], added: [6], removedCount: 0 },
+      author: { ...agent, conversationTitle: '储能报告初稿' },
+    },
+    {
+      versionId: 'old', order: 1, createdAt: 1000, isCurrent: false,
+      change: { kind: 'pages', changed: [3], added: [], removedCount: 0 },
+      author: { ...agent, actor: 'user', conversationTitle: null },
+    },
   ];
   port.list.mockResolvedValue({ success: true, recent: rows, earlier: [] });
   port.restore.mockImplementation(async (request: unknown) => {
@@ -35,7 +44,10 @@ it('真实面板选历史、确认恢复并刷新 current；切换语言和卸�
   document.body.append(host);
   const pinia = createPinia();
   const app = createApp({
-    render: () => h(DocumentHistoryPanel, { documentId: 'doc', previewComponent: preview, clientSessionId: 'view-open-7' }),
+    render: () => h(DocumentHistoryPanel, {
+      documentId: 'doc', previewComponent: preview, clientSessionId: 'view-open-7',
+      nameAuthor: () => 'Linnya Agent',
+    }),
   }).use(pinia);
   const flush = async () => {
     await new Promise<void>(resolve => setTimeout(resolve, 0));
@@ -49,6 +61,12 @@ it('真实面板选历史、确认恢复并刷新 current；切换语言和卸�
     app.mount(host);
     await flush();
     expect(restoreButtons()[0].disabled).toBe(true);
+    // 每版说出谁改的、改了哪几页；Agent 的版本另说来自哪个对话，用户的版本说成“你 · 手动改了…”。
+    const [currentRow, oldRow] = document.querySelectorAll<HTMLButtonElement>('.document-history-version');
+    expect(currentRow.textContent).toContain('Linnya Agent · 改了第 2、5 页，新增第 6 页');
+    expect(currentRow.textContent).toContain('来自对话《储能报告初稿》');
+    expect(oldRow.textContent).toContain('你 · 手动改了第 3 页');
+    expect(oldRow.textContent).not.toContain('来自对话');
     document.querySelectorAll<HTMLButtonElement>('.document-history-version')[1].click();
     await flush();
     expect(document.querySelector('output')?.textContent).toBe('old');

@@ -1,3 +1,4 @@
+import { createFlowHistoryAccessPort } from 'src/app-hosts/linnya/adapters/flow/flow.history-handler.service';
 import { loadHistoryWindowTail } from '@/domains/conversation/history/orchestration/historyWindowTailLoader';
 import Database from 'better-sqlite3';
 import express from 'express';
@@ -9,7 +10,8 @@ import {
   createFinalAnswerEvent, createSubRunTraceEvent, createToolCallDecisionEvent, createToolOutputEvent, createUserInputEvent,
   routeRuntimeEvent, RunIdSchema, ToolCallIdSchema, type RuntimeEvent,
 } from '@linnlabs/linnkit/contracts';
-import { ConversationContextUsageSchema } from '@app/schemas';
+import { z } from 'zod';
+import { ConversationContextUsageSchema, ConversationHistoryMetadataResponseSchema } from '@app/schemas';
 import { modelCatalog } from 'src/domains/model-catalog';
 import { createConversationContextUsageReader } from 'src/app-hosts/linnya/adapters/flow/context-usage/orchestration/createConversationContextUsageReader';
 import { installRecoveryModelFixture } from 'src/app-hosts/linnya/adapters/flow/__test-helpers__/createDurableFlowHarness';
@@ -17,10 +19,8 @@ import { ensureBuiltinBackendPluginsRegistered } from 'src/app-hosts/linnya/plug
 import { clearPluginRuntimeStateForTests, setPluginRuntimeStateForTests } from 'src/app-hosts/linnya/plugin-registry/pluginRuntimeState';
 import { CONVERSATION_SCHEMAS } from '../../../app-hosts/linnya/adapters/persistence/event-store/conversation.schema';
 import { SQLiteEventStore } from '../../../app-hosts/linnya/adapters/persistence/event-store/sqlite.implementation';
-import * as reader from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
-import { hasConversationUiProjectionRebuildFailure } from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/projectionRebuildFailures';
+import { createSqliteUiMessagesReader } from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
 import { SqliteSubrunTraceHistoryProjector } from '../../../app-hosts/linnya/adapters/persistence/subrun-trace-history/sqliteSubrunTraceHistoryProjector';
-import { HistoryRepository } from './history.repository';
 import { HistoryService } from './history.service';
 import { createHistoryRouter } from './history.router';
 import { apiFetch, getApiBaseUrl } from '@/shared/services/aiService/common';
@@ -75,19 +75,9 @@ async function setup(toolName = 'subagent') {
   traces.project(createSubRunTraceEvent('initial-trace', conversationId, turnId, callId, 'child-1', 'thought_complete', {
     source_event_id: 'initial-thought', run_id: runId, timestamp: 2, content: 'First reasoning',
   }));
-  const repository = new HistoryRepository(eventStore, {
-    readTail: (id, limit) => reader.readTail(db, id, limit),
-    readBefore: (id, cursor, limit) => reader.readBefore(db, id, cursor, limit),
-    readAfter: (id, cursor, limit) => reader.readAfter(db, id, cursor, limit),
-    readAround: (id, anchor, limit) => reader.readAround(db, id, anchor, limit),
-    readWindowRefresh: (id, query) => reader.readWindowRefresh(db, id, query),
-    readRunFinalAnswer: (id, run) => reader.readRunFinalAnswer(db, id, run),
-    readTurnIndex: id => reader.readTurnIndex(db, id),
-    readSubrunTrace: (id, parent, child, options) => reader.readSubrunTrace(db, id, parent, child, options),
-    hasProjectionRebuildFailure: id => hasConversationUiProjectionRebuildFailure(db, id),
-  });
-  const readHistory = vi.fn(async (id: string) => (await repository.readForegroundFrom(id)).events);
-  const service = new HistoryService(repository,
+  const flowHistory = createFlowHistoryAccessPort(eventStore);
+  const readHistory = vi.fn(async (id: string) => (await flowHistory.readForegroundFrom(id)).events);
+  const service = new HistoryService(eventStore, createSqliteUiMessagesReader(db),
     { requestDeletion: async () => { throw new Error('Unexpected deletion'); } },
     { readPendingConversationIds: async () => new Set(), retryPending: async () => { throw new Error('Unexpected cleanup'); } },
     createConversationContextUsageReader({
@@ -113,7 +103,7 @@ async function setup(toolName = 'subagent') {
   return {
     db, traces, append, startTool, toolName, window: useMessageWindowStore(), runs: useInteractiveRunStore(),
     readHistory,
-    truncateFrom: (id: string) => repository.truncateFromEvent(conversationId, id),
+    truncateFrom: (id: string) => eventStore.truncateFromEvent(conversationId, id),
   };
 }
 
@@ -142,6 +132,20 @@ describe('external run → open history → bounded durable refresh', () => {
   afterEach(async () => {
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
     vi.restoreAllMocks();
+  });
+
+  it('keeps the event page cursor independent of page size and conversation revision', async () => {
+    await setup();
+    const url = `${await getApiBaseUrl()}/api/v1/conversation/${conversationId}`;
+    const metadata = ConversationHistoryMetadataResponseSchema.parse(await (await fetch(`${url}/metadata`)).json());
+    expect(metadata).toMatchObject({ event_count: 2, current_revision: 2, project_id: null });
+
+    const first = await fetch(`${url}/events/paginated?direction=forward&limit=1`);
+    const page: unknown = await first.json();
+    expect(page).toMatchObject({ events: [{ id: 'decision-old-tool' }], has_more: true, revision: 1 });
+    const { next_cursor } = z.object({ next_cursor: z.number() }).parse(page);
+    const last = await fetch(`${url}/events/paginated?direction=forward&limit=1&cursor=${next_cursor}`);
+    expect(await last.json()).toMatchObject({ events: [{ id: 'decision-external-tool' }], has_more: false, revision: 1 });
   });
 
   it('estimates saved context without a model snapshot and refreshes for tool-only facts, model changes and truncation', async () => {

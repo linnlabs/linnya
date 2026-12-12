@@ -1,0 +1,383 @@
+import { atQueryTime } from '../../../shared/features/rowWindow/filter';
+import { DEFAULT_BLOCK_SIZE, DEFAULT_MAX_CACHED_BLOCKS } from '../grid';
+import { createTaskPort } from '../rowWindowTransport/tasks';
+import { useGenerationModels } from './generationModels';
+import { useLocalization } from '@app/localization';
+import { gridMessage } from '../localization/messages';
+import { gridResources } from './gridResources';
+import type { BaseColumnChangeResult } from '../../../shared/definitions/columnOperations';
+import type { ViewSettings } from '../../../shared/features/baseDocument/layout';
+import { useViewSettings } from './useViewSettings';
+import { createStructuredDisplay } from './structuredDisplay';
+import { computed, onScopeDispose, shallowRef, watch } from 'vue';
+import { createWindowUpdates } from './windowUpdates';
+import { errorToString } from '@linnya/foundation';
+import { useTableNotifications } from './useTableNotifications';
+import type {
+  BaseRowWindowSource,
+  BaseRowQuery,
+  BaseTableChange,
+  BaseRowChange,
+  BaseCellWrite,
+} from '../../../shared/definitions/rowWindow';
+import { viewProjection } from '../../../shared/features/baseDocument/viewProjection';
+import { gridColumns } from './gridColumns';
+import { createBaseRendererRowSource } from '../rowWindowTransport';
+import { openedTable } from './openedTable';
+import { claimEndNotice } from '../../../shared/features/tasks/claimEndNotice';
+
+export interface PendingStatusChange {
+  readonly claimant: string;
+  /** 新状态名；清空状态时为空串。 */
+  readonly status: string;
+  /** 确认时带上是否同时停掉原对话当前的回复；取消时传 null。 */
+  readonly resolve: (choice: { readonly stopActiveRun: boolean } | null) => void;
+}
+
+export function useTableView() {
+  const { t } = useLocalization();
+  const actionError = shallowRef('');
+  const makeResources = () =>
+    gridResources(
+      key => t(gridMessage(key)),
+      message => {
+        actionError.value = message;
+      }
+    );
+  const generation = useGenerationModels();
+  // 各页面独立接纳更新，否则同文档的另一页面可能在本页编辑期间替换布局。
+  const document = shallowRef(openedTable.value);
+  watch(openedTable, value => {
+    document.value = value;
+  });
+
+  const taskContext = computed<{
+    readonly key: string;
+    readonly connection: ReturnType<typeof createTaskPort>;
+  } | undefined>(previous => {
+    const doc = document.value;
+    if (!doc?.layout.taskTable) return;
+    const key = JSON.stringify([doc.documentId, doc.layout.taskTarget]);
+    if (previous?.key === key) return previous;
+    // 行块跨布局版本保留时，按行身份存放的任务状态也要随窗口保留。
+    return {
+      key,
+      connection: createTaskPort(DEFAULT_BLOCK_SIZE * DEFAULT_MAX_CACHED_BLOCKS, doc.layout.taskTarget),
+    };
+  });
+  function statusOption(request: BaseCellWrite) {
+    return document.value?.layout.columns
+      .find(col => col.columnId === request.columnId)
+      ?.options?.find(o => o.id === request.value);
+  }
+  // 确认框里“同时停下”的选择按行和版本暂存，紧接着的写格取走它；没经过确认框的结束领取不停答。
+  const stopChoices = new Map<string, boolean>();
+  const choiceKey = (request: BaseCellWrite) => `${request.rowId}:${request.expectedVersion}`;
+  const rowSource = createBaseRendererRowSource(request => {
+    if (document.value?.documentId !== request.containerId) return;
+    const projectId = taskContext.value?.connection.revocationProject(request);
+    if (!projectId) return;
+    const option = statusOption(request);
+    const stopActiveRun = stopChoices.get(choiceKey(request)) ?? false;
+    stopChoices.delete(choiceKey(request));
+    return {
+      projectId,
+      notice: claimEndNotice(
+        request.rowId,
+        option ? { kind: 'status', label: option.name } : { kind: 'cleared' }
+      ),
+      stopActiveRun,
+    };
+  });
+  // 人直接改状态格或拖动看板卡片时，若对话正领着这条任务且新状态离开进行中，先确认再写：
+  // 改状态会结束领取，和“放回待办 / 取消任务”按钮是同一件事，不能悄悄发生。
+  const pendingStatusChange = shallowRef<PendingStatusChange | null>(null);
+  const transport: typeof rowSource = {
+    ...rowSource,
+    async confirmCellWrite(request) {
+      const doc = document.value;
+      const target = doc?.documentId === request.containerId ? doc.layout.taskTarget : undefined;
+      const claimant =
+        target?.statusId === request.columnId
+          ? taskContext.value?.connection.claimantAt(request.rowId, request.expectedVersion)
+          : undefined;
+      if (!claimant) return true;
+      const option = statusOption(request);
+      if (option?.category === 'doing') return true;
+      pendingStatusChange.value?.resolve(null);
+      const choice = await new Promise<{ readonly stopActiveRun: boolean } | null>(resolve => {
+        pendingStatusChange.value = { claimant, status: option?.name ?? '', resolve };
+      });
+      pendingStatusChange.value = null;
+      if (!choice) return false;
+      stopChoices.set(choiceKey(request), choice.stopActiveRun);
+      return true;
+    },
+  };
+
+  const { save, saveError, clearSaveError, filterDraft } = useViewSettings(async (id, revision) => {
+    if (document.value?.documentId === id && document.value.layout.revision < revision)
+      await reloadLayout();
+  });
+  const optionNames = computed(
+    () =>
+      new Map(
+        document.value?.layout.columns.flatMap(col =>
+          (col.options ?? []).map(option => [option.id, option.name] as const)
+        )
+      )
+  );
+  const display = createStructuredDisplay(() => optionNames.value);
+  const selected = shallowRef<string>();
+  const windowRevision = shallowRef(0);
+  const reviewRevision = shallowRef(0);
+  const tabs = computed(() => document.value?.layout.views ?? []);
+  const selectedView = computed(() => {
+    const layout = document.value?.layout;
+    if (!layout) return;
+    return viewProjection(
+      layout,
+      tabs.value.some(view => view.id === selected.value) ? selected.value : undefined
+    );
+  });
+  // 保存布局会推进写入修订号。行窗口的身份只由视图和实际查询决定。
+  const rowQuery = computed<{
+    readonly key: string;
+    readonly query: BaseRowQuery;
+    readonly updates: ReturnType<typeof createWindowUpdates>;
+    readonly listeners: Set<(change: BaseRowChange) => void>;
+  } | undefined>(previous => {
+    const containerId = document.value?.documentId;
+    if (!containerId) return;
+    const view = selectedView.value?.view;
+    const sorts = view?.order.sorts ?? [];
+    const key = JSON.stringify([containerId, view?.id, view?.filter, sorts, view?.group, taskContext.value?.key]);
+    if (previous?.key === key) return previous;
+    const asOf = Date.now();
+    return {
+      key,
+      query: { asOf, containerId, sorts, groupDateUnit: view?.group?.dateUnit, filter: atQueryTime(view?.filter, asOf) },
+      updates: createWindowUpdates(transport),
+      listeners: new Set<(change: BaseRowChange) => void>(),
+    };
+  });
+  const readError = shallowRef('');
+  watch(rowQuery, () => { readError.value = ''; });
+  const projection = computed(() => {
+    const doc = document.value;
+    const selectedLayout = selectedView.value;
+    const rows = rowQuery.value;
+    if (!doc || !selectedLayout || !rows) return null;
+    const { layout, documentId: containerId } = doc;
+    const resources = makeResources();
+    const { view, columns: bindings } = selectedLayout;
+    const tasks = taskContext.value?.connection;
+    // 编辑中只替换已提交的选项。更换整个数据源会让网格取消当前草稿。
+    const optionUpdates = shallowRef(
+      new Map<string, NonNullable<BaseColumnChangeResult['options']>>()
+    );
+    const { columns, hiddenColumns } = gridColumns(layout, bindings, view);
+    const liveColumns = () =>
+      columns.map(col => {
+        const options = optionUpdates.value.get(col.id);
+        return options ? { ...col, options } : col;
+      });
+    const { query, updates, listeners, key: rowQueryKey } = rows;
+    function reportReadError(error: unknown) {
+      if (rowQuery.value === rows) readError.value = errorToString(error);
+    }
+    const filter = query.filter;
+    const filtersRows =
+      filter &&
+      ('conditions' in filter
+        ? filter.conditions.length > 0
+        : filter.kind === 'any' ||
+          filter.terms.length > 0 ||
+          Boolean(filter.relativeDates?.length));
+    const relationGroup = layout.columns.find(
+      col => col.type === 'relation' && col.columnId === view?.group?.columnId
+    )?.columnId;
+    const viewQuery = (input: BaseRowQuery) => ({ ...input, ...query });
+    const { groups, find } = transport;
+    const source: BaseRowWindowSource = {
+      ...transport,
+      generation: {
+        ...transport.generation,
+        configure(request) {
+          const previous = layout.columns.find(
+            col => col.columnId === request.columnId
+          )?.generation;
+          return transport.generation.configure({
+            ...request,
+            settings: generation.settingsFromForm(request.settings, previous?.settings),
+          });
+        },
+      },
+      columnOperations: {
+        ...transport.columnOperations,
+        async apply(request) {
+          const result = await transport.columnOperations.apply(
+            request.kind === 'create' && request.generation
+              ? { ...request, generation: generation.settingsFromForm(request.generation) }
+              : request
+          );
+          if (result.ok && result.result.options) {
+            optionUpdates.value = new Map(optionUpdates.value).set(
+              result.result.columnId,
+              result.result.options
+            );
+          }
+          return result;
+        },
+      },
+      subscribe(_id, listener) {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+      layoutTarget: { viewId: view?.id ?? null, expectedLayoutRevision: layout.revision },
+      statistics: (input, columnIds) => transport.statistics(viewQuery(input), columnIds),
+      async groups(input, columnId) {
+        try {
+          return await groups(viewQuery(input), columnId);
+        } catch (error) {
+          reportReadError(error);
+          throw error;
+        }
+      },
+      find: find && ((input, search) => find(viewQuery(input), search)),
+      async count(input) {
+        try {
+          return await transport.count(viewQuery(input));
+        } catch (e) {
+          reportReadError(e);
+          if (view?.type === 'grid' || !view) throw e;
+          return 0;
+        }
+      },
+      async readWindow(request) {
+        try {
+          const page = await display.read(
+            reloadTargets =>
+              reloadTargets
+                ? transport.readWindow({ ...request, ...viewQuery(request) })
+                : updates.read({ ...request, ...viewQuery(request) }),
+            reportReadError
+          );
+          return tasks ? tasks.accept(page) : page;
+        } catch (e) {
+          reportReadError(e);
+          throw e;
+        }
+      },
+      async locate(request, rowId) {
+        try {
+          return await transport.locate(viewQuery(request), rowId);
+        } catch (e) {
+          reportReadError(e);
+          return null;
+        }
+      },
+    };
+    return {
+      relationGroup,
+      refresh(change: BaseTableChange) {
+        const samePositions = updates.invalidate(change);
+        if (change.rows?.length && (query.sorts.length || (samePositions && !filtersRows))) {
+          // 排序窗口合并成一次通知；手动窗口可用行版本跳过已由本地回执更新的写入。
+          const rows = query.sorts.length ? change.rows.slice(0, 1) : change.rows;
+          for (const row of rows) for (const notify of listeners) notify(row);
+        } else windowRevision.value++;
+      },
+      actionTarget: {
+        containerId,
+        revision: layout.revision,
+        view,
+        columns: gridColumns(layout, layout.columns).columns,
+      },
+      autoCover: layout.columns.find(c => c.type === 'image')?.columnId,
+      id: view?.id,
+      view,
+      saveSettings: (patch: ViewSettings) =>
+        save(containerId, view?.id ?? null, layout.revision, patch),
+      revision: layout.revision,
+      get columns() {
+        return liveColumns();
+      },
+      rowHeight: view?.rowHeight ?? 36,
+      table: {
+        source,
+        ...resources,
+        tasks: tasks?.port,
+        generationAvailability: generation.availability,
+        rowQueryKey,
+        ...query,
+        hiddenColumns,
+        columnIds: columns.map(c => c.id),
+        statistics: view?.statistics,
+        groupColumnId: view?.group?.columnId,
+        invalidReferences: view?.invalidReferences,
+      },
+    };
+  });
+  watch(projection, (_, previous) => previous?.table.closeImageCatalog());
+  onScopeDispose(() => projection.value?.table.closeImageCatalog());
+  const { reloadLayout, reloadError, clearReloadError, setEditing } = useTableNotifications(
+    document,
+    change => projection.value?.refresh(change),
+    () => {
+      display.invalidateRelations();
+      if (projection.value?.relationGroup) windowRevision.value++;
+    },
+    () => {
+      projection.value?.refresh({ rows: null, definitionChanged: true, relationTargetsChanged: false });
+    },
+    () => {
+      reviewRevision.value++;
+    }
+  );
+  const error = computed(() => reloadError.value || readError.value);
+  return {
+    pendingStatusChange,
+    openModelSettings: generation.openSettings,
+    tabs,
+    selected,
+    projection,
+    windowRevision,
+    reviewRevision,
+    setEditing(active: boolean) {
+      if (!active) projection.value?.table.closeImageCatalog();
+      setEditing(active);
+    },
+    error,
+    // 详情分别使用视图查询与全表查询，后者用于解析被当前筛选排除的引用。
+    detailSource: {
+      ...transport,
+      readWindow: (request: Parameters<typeof transport.readWindow>[0]) =>
+        display.read(
+          () => transport.readWindow(request),
+          e => {
+            actionError.value = errorToString(e);
+          }
+        ),
+    },
+    editorRegistry: display.registry,
+    actionError: computed(() => actionError.value || saveError.value),
+    clearActionError() {
+      actionError.value = '';
+      readError.value = '';
+      clearReloadError();
+      clearSaveError();
+    },
+    toolbarFilter: computed(() => {
+      const draft = filterDraft.value,
+        table = projection.value;
+      return draft &&
+        draft.containerId === table?.table.containerId &&
+        draft.viewId === (table.id ?? null)
+        ? draft.filter
+        : table?.view?.filter;
+    }),
+  };
+}

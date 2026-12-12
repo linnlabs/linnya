@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { resetRendererPluginSyncQueueForTest } from '../orchestration/rendererPluginSyncQueue';
+import { createDeferred } from './__fixtures__/deferred';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { ConversationAgentIds } from '@app/schemas';
@@ -13,6 +15,7 @@ import {
   listConversationAgentChoices,
   listToolCards,
   registerRendererPlugin,
+  resolveDocumentTypeByNodeType,
 } from '../registry';
 import {
   clearConversationReferenceKindsForTest,
@@ -66,23 +69,11 @@ import {
 
 const TestComponent = { name: 'RuntimeRendererPluginLoaderTest', template: '<div />' };
 
-interface Deferred<T> {
-  readonly promise: Promise<T>;
-  readonly resolve: (value: T) => void;
-}
-
-function createDeferred<T>(): Deferred<T> {
-  let resolvePromise: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((resolve) => {
-    resolvePromise = resolve;
-  });
-  return { promise, resolve: resolvePromise };
-}
-
 beforeEach(() => {
   setActivePinia(createPinia());
   document.head.innerHTML = '';
   clearRendererPluginRegistryForTest();
+  resetRendererPluginSyncQueueForTest();
   clearConversationReferenceKindsForTest();
   clearConversationReferenceProvidersForTest();
   clearConversationInputAccessoriesForTest();
@@ -1065,6 +1056,96 @@ describe('runtime renderer plugin loader', () => {
       expect(terminalSnapshots.map((snapshot) => snapshot.status)).toEqual(['failed', 'failed']);
     } finally {
       unsubscribe();
+      error.mockRestore();
+    }
+  });
+
+  it('入口同步结束前已启用插件的文档是加载中，同步结束仍未注册才算加载失败，重试成功后可打开', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const pluginId = 'runtime-loader-sync-pending';
+    const nodeType = 'runtime-loader-sync-pending-doc';
+    const meta = {
+      id: pluginId,
+      name: 'Sync Pending Plugin',
+      version: '1.0.0',
+      description: 'Runtime renderer plugin sync pending test',
+      developer: 'Linnya',
+      builtin: false,
+    };
+    // 后端插件状态：已启用，并声明拥有这种文件类型；renderer 贡献要等 loader 导入后才注册。
+    const pluginStates = [{
+      meta: { ...meta, ownedFileTypes: [{ nodeType, extension: '.spd', label: '同步中文档' }] },
+      state: 'enabled' as const,
+    }];
+    const resolveAvailability = () => resolveDocumentTypeByNodeType(nodeType, new Set([pluginId]), pluginStates);
+    const loadFailedLogCount = () => error.mock.calls
+      .filter(([message]) => message === '[rendererPluginRegistry] document-type-load-failed-diagnostics')
+      .length;
+    const entry = {
+      pluginId,
+      version: '1.0.0',
+      rendererUiRange: '^3.0.0',
+      entryUrl: `plugin://${pluginId}/dist/renderer/index.js`,
+      cssUrls: [],
+    };
+    const contribution = {
+      rendererPlugin: {
+        meta,
+        documentTypes: [{
+          pluginId,
+          nodeType,
+          activeDocumentType: nodeType,
+          createRequestType: nodeType,
+          createBackend: 'plugin-document',
+          createHandlerId: `${pluginId}.create`,
+          surfaceComponent: TestComponent,
+          label: '同步中文档',
+          createLabel: '新建同步中文档',
+          defaultName: '未命名同步中文档',
+          iconComponent: TestComponent,
+          iconClass: 'file-icon',
+          createPriority: 30,
+          entityReferences: [{
+            kind: 'document',
+            uriPattern: `linnya://${pluginId}/document/{documentId}`,
+            description: '同步中文档根实体。',
+          }],
+        }],
+      },
+    };
+
+    try {
+      // 启动：启用态已经读到，loader 一轮都还没跑。
+      expect(resolveAvailability()).toMatchObject({ state: 'loading', pluginId, pluginName: 'Sync Pending Plugin', label: '同步中文档' });
+
+      // 首轮同步进行中（入口列表还没返回），仍是加载中，不打加载失败诊断。
+      const firstEntries = createDeferred<unknown>();
+      const firstSync = loadRuntimeRendererPlugins({
+        installHostModules: () => undefined,
+        importEntry: async () => { throw new Error('renderer 入口执行失败'); },
+        rendererEntriesApi: () => firstEntries.promise,
+      });
+      expect(resolveAvailability().state).toBe('loading');
+      expect(loadFailedLogCount()).toBe(0);
+
+      // 首轮结束但入口导入失败：此时才是加载失败，并打出诊断。
+      firstEntries.resolve({ success: true, data: [entry] });
+      await firstSync;
+      expect(resolveAvailability().state).toBe('load-failed');
+      expect(loadFailedLogCount()).toBe(1);
+
+      // 用户点重试：重试进行中回到加载中，导入成功后文档可打开。
+      const retryEntries = createDeferred<unknown>();
+      const retrySync = loadRuntimeRendererPlugins({
+        installHostModules: () => undefined,
+        importEntry: async () => contribution,
+        rendererEntriesApi: () => retryEntries.promise,
+      });
+      expect(resolveAvailability().state).toBe('loading');
+      retryEntries.resolve({ success: true, data: [entry] });
+      await retrySync;
+      expect(resolveAvailability()).toMatchObject({ state: 'enabled', documentType: { pluginId, nodeType } });
+    } finally {
       error.mockRestore();
     }
   });

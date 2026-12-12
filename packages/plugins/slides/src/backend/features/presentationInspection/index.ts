@@ -12,7 +12,12 @@ export type {
   PresentationInspectionRuntimeDeps,
 } from './orchestration/PresentationInspectionRuntime';
 export type {
+  TextBackdropRenderingDeps,
+  TextBackdropSkippedEvent,
+} from './orchestration/renderTextBackdrops';
+export type {
   DiagnosticToolFeedbackPayload,
+  PresentationInspectionBuildOptions,
   FocusedInspectionAxisRelation,
   FocusedInspectionNode,
   FocusedInspectionRelation,

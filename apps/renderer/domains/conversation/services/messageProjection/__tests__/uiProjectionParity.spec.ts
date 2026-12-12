@@ -34,6 +34,7 @@ interface EssentialMessage {
   readonly contextUsage?: unknown;
   readonly replacesMessageIds?: unknown;
   readonly userQuote?: unknown;
+  readonly inputSource?: unknown;
   readonly ui?: unknown;
   readonly activity?: unknown;
   readonly attachments?: BaseMessage['attachments'];
@@ -104,6 +105,7 @@ function normalizeFrontendMessage(message: BaseMessage): EssentialMessage {
         agentWork: message.metadata?.agent_work,
         contextUsage: message.metadata?.context_usage,
         userQuote: message.metadata?.user_quote,
+        inputSource: message.metadata?.input_source,
         activity: message.metadata?.activity,
       };
     case 'thought':
@@ -159,6 +161,7 @@ function normalizeBackendRow(row: UiMessageRow): EssentialMessage {
         agentWork: row.payload?.agent_work,
         contextUsage: row.payload?.context_usage,
         userQuote: row.payload?.user_quote,
+        inputSource: row.payload?.input_source,
         activity: row.payload?.activity,
       };
     case 'thought':

@@ -21,6 +21,11 @@ import {
 } from '../../features/presentationSourceHistory/functions/presentationSourceRevisionCodec.js';
 import { PresentationSourceConsistencyError, type PresentationStoredSourceRevision } from '../../features/presentationSourceHistory/definitions/presentationSourceRevision.js';
 import {
+  presentationPageKeys,
+  summarizePresentationPageChanges,
+} from '../../features/presentationSourceHistory/functions/summarizePresentationPageChanges.js';
+import type { DocumentVersionChange } from '@app/schemas';
+import {
   PresentationStaleBaseError,
   PresentationDraftConflictError,
   PresentationManualEditCommandConflictError,
@@ -48,6 +53,7 @@ import {
   mapPresentationPptxArtifactSourceRow,
   mapPresentationRenderSourceRow,
   normalizeDeckSpecOrThrow as normalizeStoredDeckSpecOrThrow,
+  parseStoredDeckSpec,
   readPresentationIdentityRow,
   readPresentationDocumentRow,
   readPresentationPreviewSourceRow,
@@ -172,9 +178,16 @@ export class PresentationRepository implements PresentationRepositoryPort {
         createdAt: now,
         authorId: options.authorId,
         origin: options.origin,
+        change: { kind: 'created', pageCount: normalizedDeckSpec.slides.length },
       });
       this.commitWorkspaceProjection(nodeId, normalizedSource, now);
       this.options.recordRevisionContext?.(nodeId, revisionId);
+      options.recordDocumentChange?.({
+        documentId: nodeId,
+        documentType: SLIDES_DOCUMENT_TYPE,
+        action: 'create',
+        afterRef: revisionId,
+      });
     });
     createTx();
     this.enqueueDocumentUpdated(nodeId, 1);
@@ -260,6 +273,11 @@ export class PresentationRepository implements PresentationRepositoryPort {
         authorId: options.authorId,
         origin: options.origin,
         restoredFrom: options.origin === 'restore' ? options.restoredFrom : undefined,
+        // 当前物化与新物化出自同一套规范化，逐页序列化后可以直接比较。
+        change: summarizePresentationPageChanges(
+          presentationPageKeys(parseStoredDeckSpec(current.deck_spec_json)),
+          presentationPageKeys(normalizedDeckSpec),
+        ),
       });
 
       const update = this.db.prepare(`
@@ -612,14 +630,15 @@ export class PresentationRepository implements PresentationRepositoryPort {
     readonly authorId?: string;
     readonly origin: PresentationRevisionOrigin;
     readonly restoredFrom?: PresentationCommitOptions['restoredFrom'];
+    readonly change: DocumentVersionChange;
   }): void {
     this.db.prepare(`
       INSERT INTO presentation_revisions (
         id, node_id, revision, parent_revision_id,
         base_source_hash, source_hash, storage_kind,
         source_checkpoint, source_patch, patch_bytes,
-        created_at, author_id, origin, restored_from_version_id, restored_from_created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        created_at, author_id, origin, restored_from_version_id, restored_from_created_at, change_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       input.revisionId,
       input.nodeId,
@@ -636,6 +655,7 @@ export class PresentationRepository implements PresentationRepositoryPort {
       input.origin,
       input.restoredFrom?.versionId ?? null,
       input.restoredFrom?.createdAt ?? null,
+      JSON.stringify(input.change),
     );
   }
 

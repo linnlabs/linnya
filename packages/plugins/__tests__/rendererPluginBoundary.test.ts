@@ -6,6 +6,7 @@ const root = process.cwd();
 const HOST_RENDERER_ROOT = path.join(root, 'apps/renderer');
 const CONCRETE_RENDERER_IMPORTS = [
   `@plugin/slides/${'renderer'}`,
+  `@plugin/base/${'renderer'}`,
   `@plugin/canvas/${'renderer'}`,
 ] as const;
 const DELETED_BUILTIN_RENDERER_FILES = [

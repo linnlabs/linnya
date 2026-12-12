@@ -30,6 +30,8 @@ export type * from './toolRuntime';
 export type * from './workspaceRuntime';
 export type * from './runInputQuote';
 export type * from './semanticTags';
+export type * from './semanticRecords';
+export type * from './semanticFields';
 export type * from './documentReferences';
 export type { DocumentPreviewReader, DocumentPreviewCapability, DocumentPreviewProviderInput } from './documentPreview';
 
@@ -45,3 +47,4 @@ export type * from './worker/databaseRuntime';
 export type * from './documentParsingRuntime';
 export type * from './loggingRuntime';
 export type * from './inferenceFailures';
+export type * from './pluginGeneration';
