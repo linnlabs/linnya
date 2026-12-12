@@ -21,7 +21,7 @@
 
 Shell API 记录请求后按 Electron 的成功返回形状完成。原生打开和保存按取消返回，确认框按调用方的 `cancelId` 返回。父窗口重载只记录窗口 ID 和选项，避免序列化原生窗口对象。
 
-| 业务入口（14 处） | 源码 | 探针行为 |
+| 业务入口 | 源码 | 探针行为 |
 | --- | --- | --- |
 | 打开外部链接 | [Shell IPC](../../../../src/electron-main/ipc/handlers/system/shell-ipc.ts) | `shell.openExternal`，记录 URL |
 | 在文件管理器显示路径 | [Shell IPC](../../../../src/electron-main/ipc/handlers/system/shell-ipc.ts) | `shell.showItemInFolder`，记录路径 |
