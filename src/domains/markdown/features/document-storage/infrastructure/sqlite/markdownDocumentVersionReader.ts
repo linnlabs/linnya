@@ -66,6 +66,12 @@ export class MarkdownDocumentVersionReader {
     });
   }
 
+  getById(nodeId: string, versionId: string): MarkdownDocumentVersion | null {
+    return parseDocumentVersion(this.readDb.get(
+      'SELECT * FROM document_versions WHERE node_id = ? AND id = ?', [nodeId, versionId],
+    ));
+  }
+
   get(nodeId: string, versionNumber: number): MarkdownDocumentVersion | null {
     return parseDocumentVersion(this.readDb.get(`
       SELECT * FROM document_versions

@@ -19,3 +19,4 @@ export * from './shared';
 
 export * from './features/document-preview';
 export * from './features/document-version-diff';
+export { createMarkdownDocumentHistoryCapability } from './features/document-history/orchestration/createMarkdownDocumentHistoryCapability';

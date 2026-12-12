@@ -30,6 +30,24 @@ describe('文档历史操作（不依赖任何插件）', () => {
     expect(reportFailure).toHaveBeenCalledTimes(1);
   });
 
+  it('按保留编号恢复被面板省略的版本，遇到清理空洞不改用相邻版本', async () => {
+    const rows = [10, 9, 8, 7, 6, 4, 1].map((order, index) => ({
+      versionId: `v${order}`, order, createdAt: order * 100, isCurrent: index === 0,
+    }));
+    const restore = vi.fn(async () => ({ versionId: 'v11', order: 11, createdAt: 1100, isCurrent: true }));
+    const runtime = createDocumentHistoryOperations({
+      context: {}, resolve: () => ({ list: () => rows, restore }),
+      reportFailure: vi.fn(), readVersionAuthors: () => new Map(),
+    });
+    const panel = await runtime.list('doc');
+    expect(panel.success && panel.recent.map(v => v.order)).toEqual([10, 9, 8, 7, 6]);
+    expect(await runtime.restoreByOrder('doc', 5)).toEqual({ success: false, code: 'version_not_found' });
+    expect(await runtime.restoreByOrder('doc', 4)).toMatchObject({ success: true, current: { order: 11 } });
+    expect(restore).toHaveBeenCalledExactlyOnceWith({
+      documentId: 'doc', versionId: 'v4', expectedCurrentVersionId: 'v10', context: {},
+    }, undefined);
+  });
+
   it('缺失或停用的 provider 拒绝操作，不转发到其他文档', async () => {
     const runtime = createDocumentHistoryOperations({ context: {}, reportFailure: vi.fn(), readVersionAuthors: () => new Map(), resolve: () => { throw new DocumentHistoryError('history_unavailable'); } });
     expect(await runtime.list('doc')).toEqual({ success: false, code: 'history_unavailable' });

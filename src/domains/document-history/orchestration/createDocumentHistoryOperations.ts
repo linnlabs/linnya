@@ -23,10 +23,21 @@ export function createDocumentHistoryOperations(dependencies: {
     dependencies.reportFailure(error);
     return { success: false, code: error instanceof DocumentHistoryError ? error.code : fallback } as const;
   }
+  async function retained(documentId: string) {
+    return DocumentVersionListSchema.parse(await dependencies.resolve(documentId).list({ documentId, context: dependencies.context }));
+  }
+
+  async function restore(request: DocumentVersionRestoreRequest, recordDocumentChange?: BackendPluginDocumentChangeRecorder): Promise<DocumentHistoryRestoreResponse> {
+    try {
+      const current = await dependencies.resolve(request.documentId).restore({ ...request, context: dependencies.context }, recordDocumentChange);
+      return { success: true, current: DocumentVersionSummarySchema.parse(current) };
+    } catch (error) { return failure(error, 'restore_failed'); }
+  }
+
   return {
     async list(documentId: string): Promise<DocumentHistoryListResponse> {
       try {
-        const rows = DocumentVersionListSchema.parse(await dependencies.resolve(documentId).list({ documentId, context: dependencies.context }));
+        const rows = await retained(documentId);
         const selection = selectDocumentHistory(rows);
         // 只查列表里要显示的版本。
         const authors = dependencies.readVersionAuthors(
@@ -40,11 +51,18 @@ export function createDocumentHistoryOperations(dependencies: {
         return { success: true, recent: selection.recent.map(withAuthor), earlier: selection.earlier.map(withAuthor) };
       } catch (error) { return failure(error, 'history_unavailable'); }
     },
-    async restore(request: DocumentVersionRestoreRequest, recordDocumentChange?: BackendPluginDocumentChangeRecorder): Promise<DocumentHistoryRestoreResponse> {
+    restore,
+    async restoreByOrder(
+      documentId: string, order: number, recordDocumentChange?: BackendPluginDocumentChangeRecorder,
+    ): Promise<DocumentHistoryRestoreResponse> {
       try {
-        const current = await dependencies.resolve(request.documentId).restore({ ...request, context: dependencies.context }, recordDocumentChange);
-        return { success: true, current: DocumentVersionSummarySchema.parse(current) };
-      } catch (error) { return failure(error, 'restore_failed'); }
+        // 编号有空洞。用同一快照锁定两端身份，交给面板的恢复路径重新检查当前版。
+        const rows = await retained(documentId);
+        const target = rows.find(row => row.order === order);
+        if (!target) return { success: false, code: 'version_not_found' };
+        if (target.isCurrent) return { success: false, code: 'version_conflict' };
+        return restore({ documentId, versionId: target.versionId, expectedCurrentVersionId: rows[0].versionId }, recordDocumentChange);
+      } catch (error) { return failure(error, 'history_unavailable'); }
     },
   };
 }

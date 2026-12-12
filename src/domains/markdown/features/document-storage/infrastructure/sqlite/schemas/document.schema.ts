@@ -23,6 +23,12 @@ export const MARKDOWN_DOCUMENT_SCHEMAS = [
     UNIQUE(node_id, version_number),
     FOREIGN KEY(node_id) REFERENCES workspace_nodes(id) ON DELETE CASCADE
   )`,
+  // 来源可能在同一轮维护中被清理；只让新版本的生命周期控制来源标记。
+  `CREATE TABLE IF NOT EXISTS markdown_version_restores (
+    version_id TEXT PRIMARY KEY REFERENCES document_versions(id) ON DELETE CASCADE,
+    source_id TEXT NOT NULL,
+    source_created_at INTEGER NOT NULL
+  )`,
   // 索引优化
   `CREATE INDEX IF NOT EXISTS idx_document_versions_node ON document_versions(node_id, version_number DESC)`,
 ];

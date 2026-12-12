@@ -197,6 +197,12 @@ metadata/revision 同时形成 `expectedSourceKey`，防止正文没变但来源
 
 对应 Renderer 生命周期与草稿规则见 [文档会话](../../../apps/renderer/domains/editor/features/document-session/README.md)。Schema v64 为既有 Pending 补充初始 revision，保留其身份和内容；迁移不清理或重建用户文档。
 
+## 整篇历史恢复
+
+[历史能力](./features/document-history/orchestration/createMarkdownDocumentHistoryCapability.ts) 只接纳本篇仍保留的已提交版本。新版本保存完整结构化正文和批注，复用 `updateDocument` 的身份、图片归属、引用与块清理。当前版已变或仍有待审修订时返回 `version_conflict`，用户应先审阅，再查询历史。恢复不会自动接受、拒绝或平移提议。
+
+`markdown_version_restores` 由 schema provider 创建，只有恢复版本有记录。来源身份和原提交时间随新版本及行动账本在同一事务提交，仅新版本作为级联外键。来源即使被本次保留计划清理，后续 `history` 和 `diff` 仍返回 `revisionKind=restore` 和 `restoredFrom`。普通保存不继承来源，已完成的恢复发布版本更新事件。
+
 ## 数据模型
 
 Markdown schema 当前包括：

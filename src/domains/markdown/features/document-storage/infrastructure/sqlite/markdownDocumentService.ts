@@ -134,6 +134,19 @@ export class MarkdownDocumentService {
     return this.versionRepository.get(nodeId, versionNumber);
   }
 
+  getVersionById(nodeId: string, versionId: string): MarkdownDocumentVersion | null {
+    return this.versionRepository.getById(nodeId, versionId);
+  }
+
+  /** 显式恢复要留下来源，即使中间改动已被手动改回，也不能按自动保存去重。 */
+  restoreDocumentVersion(source: MarkdownDocumentVersion): MarkdownDocumentVersion {
+    return this.runInTransaction(() => {
+      const saved = this.updateDocument(source.node_id, source.content_json);
+      this.versionRepository.recordRestoration(saved.id, source);
+      return saved;
+    });
+  }
+
   private saveNewVersionInternal(
     nodeId: string,
     prepared: ReturnType<typeof prepareDocumentVersion>,

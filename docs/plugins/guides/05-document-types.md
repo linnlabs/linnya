@@ -38,6 +38,7 @@ host UI（工具卡、header、pageContext 等）显示文档类型信息时必�
 后端 hook 的 `history` 提供元数据 list 和带 expectedCurrentVersionId 的 restore，公共类型位于
 `@plugin/backend/documentHistory`。list 必须来自单次一致快照；恢复编译前与事务提交时都校验 current，
 成功恢复新建版本并发布标准文档更新事件，不倒退当前指针。Host 只校验和分发，不读插件版本载荷。
+`core_cli restore` 也走同一能力，按保留列表中的版本号选择目标，使用命令桥提供的执行者。依赖真实编辑会话的类型应保持原有校验。
 Renderer 同一文档类型可贡献 `historyPreviewComponent`，接收 documentId/versionId，承担只读预览及资源释放。
 Core Header 自动提供统一 More 入口和面板。未启用或缺少贡献时不显示，后端也必须通过 enabled hook 分派。
 完整身份、分层保留与错误合同见 [文档历史](../../../src/domains/document-history/README.md)。

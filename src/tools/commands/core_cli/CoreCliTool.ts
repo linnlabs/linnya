@@ -25,7 +25,7 @@ function formatObservation(data: CoreCliToolResultData): string {
 }
 
 /**
- * 外部命令行调用安全无模型的 Linnya Core CLI 命令（如 history / diff）。
+ * 外部命令行调用安全无模型的 Linnya Core CLI 命令（history / diff / restore）。
  *
  * 与 PluginCliTool 相同，严格只开放给外部命令行无模型工具批次；
  * 绝不进入 Linnya Agent 自己的工具白名单（对话内 Agent 在 Shell 里直接运行 `linnya <cmd>`）。
@@ -33,11 +33,14 @@ function formatObservation(data: CoreCliToolResultData): string {
 export class CoreCliTool extends BaseTool {
   readonly name = 'core_cli';
 
-  readonly description = `Run an allowed model-less Linnya Core CLI command (for example "history" or "diff").
+  readonly description = `Run an allowed model-less Linnya Core CLI command (history, diff or restore).
 
 This shares the exact same execution engine and permissions as running \`linnya <subcommand>\`
 inside Linnya's conversation shell. Pass argv starting with the subcommand, for example:
 ["history", "workspace:/notes.md"] or ["diff", "workspace:/deck.slides", "--out"].
+
+Use ["restore", "workspace:/deck.slides", "--to", "1", "--yes"] only when the user requested a restore.
+Check history first. This replaces the current content, clears failed drafts and creates a new version.
 
 Start with argv ["--help"] to list supported external core subcommands.`;
 

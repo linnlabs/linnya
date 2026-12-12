@@ -14,10 +14,16 @@ import {
   DocumentVersionHistoryReportSchema,
 } from '@app/schemas/document-version-diff';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { withActionActor } from 'src/domains/action-ledger';
 import { createCommandRunPermissionSnapshot } from 'src/domains/commands/features/permission-settings';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
-import { MARKDOWN_DOCUMENT_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/document.schema';
-import { PENDING_REVISION_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/pending-revision.schema';
+import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
+import { DOCUMENT_REFERENCE_SCHEMAS } from 'src/domains/document-references';
+import { MarkdownSchemaProvider } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/markdownSchemaProvider';
+import {
+  clearWorkspaceMutationPublisherForTesting,
+  installWorkspaceMutationPublisher,
+} from 'src/features/workspace/orchestration/workspaceMutationPublisherRegistry';
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
 import { WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/node-text-snapshot.schema';
 import {
@@ -64,21 +70,27 @@ function createPermission(level: 'read_only' | 'standard' = 'standard') {
   });
 }
 
-describe('Core CLI linnya history / diff (real SQLite + dual-entry parity)', () => {
+describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry parity)', () => {
   let db: Database.Database;
   let conversationRoot: string;
   let coreCli: ReturnType<typeof createCoreCli>;
   let registeredHook: DocumentTypeBackendHook | undefined;
   let pluginEnabled = true;
+  const publish = vi.fn();
+  const record = vi.fn();
 
   beforeEach(async () => {
+    publish.mockClear();
+    record.mockReset();
+    installWorkspaceMutationPublisher(publish);
     db = new Database(':memory:');
     db.pragma('foreign_keys = ON');
     for (const sql of [
       ...CORE_SCHEMAS,
       ...WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS,
-      ...MARKDOWN_DOCUMENT_SCHEMAS,
-      ...PENDING_REVISION_SCHEMAS,
+      ...ASSET_LEDGER_SCHEMAS,
+      ...DOCUMENT_REFERENCE_SCHEMAS,
+      ...new MarkdownSchemaProvider().getSchema(),
     ]) {
       db.exec(sql);
     }
@@ -146,6 +158,7 @@ describe('Core CLI linnya history / diff (real SQLite + dual-entry parity)', () 
 
   afterEach(async () => {
     if (registeredHook) unregisterDocumentTypeBackendHook('presentation', registeredHook);
+    clearWorkspaceMutationPublisherForTesting();
     db?.close();
     if (conversationRoot) {
       await fsp.rm(conversationRoot, { recursive: true, force: true });
@@ -199,19 +212,22 @@ describe('Core CLI linnya history / diff (real SQLite + dual-entry parity)', () 
         resolveCli: () => undefined,
         readConversationProjectId: async () => 'proj-a',
         internalDataContext: Object.freeze({ databaseService: Object.freeze({ getDb: () => db }) }),
+        actionLedger: { actorForRun: () => { throw new Error('Expected the authorized Host call actor'); }, record },
       },
       conversationAdmission: admission,
       readExternalSender: () => ({ entry: 'linnya_cli' }),
       diagnostics: { recordUnexpectedFailure: vi.fn() },
     });
+    const toolCallId = ToolCallIdSchema.parse('call_cli_history_diff');
     const context: ToolContext = {
       conversationId: 'conv-1',
       runId: RunIdSchema.parse('run_cli_history_diff'),
-      parentToolCallId: ToolCallIdSchema.parse('call_cli_history_diff'),
+      parentToolCallId: toolCallId,
+      authorizedHostToolCall: { toolName: 'core_cli', toolCallId },
       commandRunPermission: { status: 'available', snapshot: createPermission(level) },
       coreCliToolRuntime: runtime,
     };
-    const raw = await new CoreCliTool().run({ argv }, context);
+    const raw = await withActionActor({ kind: 'external' }, () => new CoreCliTool().run({ argv }, context));
     return CoreCliToolStructuredResultSchema.parse(JSON.parse(raw)).data;
   }
 
@@ -232,6 +248,57 @@ describe('Core CLI linnya history / diff (real SQLite + dual-entry parity)', () 
     expect(parsedDiff.output.mode).toBe('inline');
     expect(parsedDiff.output.inlineText).toContain('-Hello v1');
     expect(parsedDiff.output.inlineText).toContain('+Hello v2');
+  });
+
+  it('restores committed Markdown and preserves its source even after that source is pruned', async () => {
+    const path = 'workspace:/notes.md';
+    const result = await runViaExternalCoreCliTool(['restore', path, '--to', '1', '--yes']);
+    const restored = { order: 3, isCurrent: true, restoredFrom: { versionId: 'v1', createdAt: 1000 } };
+    expect(JSON.parse(result.stdout)).toMatchObject({ documentId: 'md-1', current: restored });
+    expect(record).toHaveBeenCalledExactlyOnceWith({
+      kind: 'external', run: expect.objectContaining({ runId: 'run_cli_history_diff', toolCallId: 'call_cli_history_diff' }),
+    }, {
+      projectId: 'proj-a', documentId: 'md-1', documentType: 'document', action: 'update',
+      beforeRef: 'v2', afterRef: JSON.parse(result.stdout).current.versionId,
+    });
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'workspace.document.updated', source: 'tool', documentId: 'md-1', versionNumber: 3,
+    }));
+    const diff = await runViaExternalCoreCliTool(['diff', path, '--from', '1', '--to', '3', '--raw']);
+    expect(DocumentVersionDiffReportSchema.parse(JSON.parse(diff.stdout)).stats.changed).toBe(false);
+
+    db.prepare('DELETE FROM document_versions WHERE id = ?').run('v1');
+    const history = await runViaExternalCoreCliTool(['history', path]);
+    const report = DocumentVersionHistoryReportSchema.parse(JSON.parse(history.stdout));
+    expect(report.versions).toMatchObject([{ ...restored, revisionKind: 'restore' }, { versionId: 'v2' }]);
+  });
+
+  it('rolls back content and provenance together when the ledger fails', async () => {
+    record.mockImplementationOnce(() => { throw new Error('ledger write failed'); });
+    await expect(runViaExternalCoreCliTool(['restore', 'workspace:md-1', '--to', '1', '--yes'])).rejects.toThrow('restore_failed');
+    const history = await runViaExternalCoreCliTool(['history', 'workspace:/notes.md']);
+    expect(DocumentVersionHistoryReportSchema.parse(JSON.parse(history.stdout)).versions.map(v => v.order)).toEqual([2, 1]);
+    expect(db.prepare('SELECT COUNT(*) FROM markdown_version_restores').pluck().get()).toBe(0);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('requires both confirmation and internal write permission before restoring', async () => {
+    const argv = ['restore', 'workspace:/notes.md', '--to', '1'];
+    await expect(runViaExternalCoreCliTool(argv)).rejects.toThrow('--yes');
+    await expect(runViaExternalCoreCliTool([...argv, '--yes'], 'read_only')).rejects.toThrow('permission_denied');
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['notes.md', '99', 'version_not_found'],
+    ['notes.md', '2', 'version_conflict'],
+    ['trashed.md', '1', 'document_not_found'],
+    ['secret.md', '1', 'document_not_found'],
+  ])('rejects restore of %s to version %s without writing', async (name, order, code) => {
+    await expect(runViaExternalCoreCliTool(['restore', `workspace:/${name}`, '--to', order, '--yes'])).rejects.toThrow(code);
+    expect(publish).not.toHaveBeenCalled();
+    expect(db.prepare('SELECT COUNT(*) FROM document_versions').pluck().get()).toBe(2);
   });
 
   it('allows read_only inline diff and rejects read_only --out before touching conversationRoot', async () => {

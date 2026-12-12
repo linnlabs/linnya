@@ -173,6 +173,13 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
     expect(mdHistory.hasPendingChanges).toBe(true);
     expect(mdHistory.versions.length).toBeGreaterThanOrEqual(2);
 
+    const pendingRestore = await runCli([
+      'tools', 'call', 'core_cli', '--project', projectId, '--timeout', '30000',
+      '--args-json', JSON.stringify({ argv: ['restore', 'workspace:/notes.md', '--to', '1', '--yes'] }),
+    ], environment);
+    expect(pendingRestore.code, pendingRestore.stdout).toBe(8);
+    expect(pendingRestore.stderr).toContain('version_conflict');
+
     const mdDiffCall = await callCoreCli(projectId, ['diff', 'workspace:/notes.md'], environment);
     const mdDiff = DocumentVersionDiffReportSchema.parse(JSON.parse(mdDiffCall.data.stdout));
     expect(mdDiff.hasPendingChanges).toBe(true);
@@ -221,6 +228,19 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
     const slidesRawCall = await callCoreCli(projectId, ['diff', 'workspace:/Pitch.slides', '--raw'], environment);
     const slidesRaw = DocumentVersionDiffReportSchema.parse(JSON.parse(slidesRawCall.data.stdout));
     expect(slidesRaw.output.inlineText).toContain('/*@slides-id:');
+
+    const deckPath = 'workspace:/Pitch.slides';
+    const restore = await callCoreCli(projectId, ['restore', deckPath, '--to', '1', '--yes'], environment);
+    const restoredHistory = await callCoreCli(projectId, ['history', deckPath], environment);
+    const { versions } = DocumentVersionHistoryReportSchema.parse(JSON.parse(restoredHistory.data.stdout));
+    expect(versions.map(version => version.order)).toEqual([3, 2, 1]);
+    const source = { versionId: slidesRaw.from.versionId, createdAt: slidesRaw.from.createdAt };
+    expect(versions[0]).toMatchObject({ revisionKind: 'restore', restoredFrom: source, isCurrent: true });
+    expect(JSON.parse(restore.data.stdout)).toMatchObject({
+      current: { order: 3, versionId: versions[0].versionId, restoredFrom: source },
+    });
+    const verify = await callCoreCli(projectId, ['diff', deckPath, '--from', '1', '--to', '3', '--raw'], environment);
+    expect(DocumentVersionDiffReportSchema.parse(JSON.parse(verify.data.stdout)).stats.changed).toBe(false);
 
     // 5. Non-whitelisted core_cli subcommand must be rejected cleanly.
     const blockedSubcommand = await runCli([
@@ -383,6 +403,14 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
     expect(canvasHistoryAfterAdd.docType).toBe('canvas');
     expect(canvasHistoryAfterAdd.versions.map(v => v.order)).toEqual([2, 1]);
     expect(canvasHistoryAfterAdd.versions[0]?.isCurrent).toBe(true);
+
+    // 没有真实画布编辑会话时不能伪造草稿捕获或绕过分组撤回。
+    const canvasRestore = await runCli([
+      'tools', 'call', 'core_cli', '--project', projectId, '--timeout', '30000',
+      '--args-json', JSON.stringify({ argv: ['restore', 'workspace:/Board.canvas', '--to', '1', '--yes'] }),
+    ], environment);
+    expect(canvasRestore.code, canvasRestore.stdout).toBe(8);
+    expect(canvasRestore.stderr).toContain('history_unavailable');
 
     const canvasDiffAddCall = await callCoreCli(
       projectId,

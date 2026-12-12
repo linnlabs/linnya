@@ -14,6 +14,7 @@ linnya tools call core_cli
 
 ## 白名单与权限
 
-- 参数先经白名单检查（首批仅开放 `history` 与 `diff`；`--help` 仅列出外部允许的子命令），其余 Shell 命令（如 `schedules`、`conversations`、`changes` 等）在 `prepare` 之前以 `permission_denied` 拒绝。
+- 命令目录和运行时共用 `@app/schemas/linnya-commands` 的 `CORE_CLI_EXTERNAL_ALLOWED_SUBCOMMANDS`。参数先经白名单检查（开放 `history`、`diff` 与 `restore`；`--help` 仅列出外部允许的子命令），其余 Shell 命令（如 `schedules`、`conversations`、`changes` 等）在 `prepare` 之前以 `permission_denied` 拒绝。
 - `internal_data_access` 与 `permission_level` 由共享执行核心 `invokePluginCliContribution` 按运行启动时冻结的权限快照统一裁决；Host 推理固定不可用（`hostInference: { status: 'unavailable' }`）。
-- 显式 `--out` 声明 `conversationFiles: 'write'`，在 `read_only` 档位下会在 `execute` 前被拒绝；只读模式（`conversationFiles: 'none'`）可在 `read_only` 档位执行，回执通过 `conversation_directory` + `conversation_files` 把本机路径交回调用方，工具结果本身不含本机绝对路径。
+- `restore` 要求 `--to` 指定目标编号并用 `--yes` 明确确认，声明内部数据写权限。`read_only` 或禁用内部数据的会话在执行前被拒绝。执行者随命令桥传到文档恢复事务，沿用原有变更登记。
+- `diff` 显式 `--out` 声明 `conversationFiles: 'write'`，在 `read_only` 档位下会在 `execute` 前被拒绝；`history` 和不写文件的 `diff`可在 `read_only` 档位执行，回执通过 `conversation_directory` + `conversation_files` 把本机路径交回调用方，工具结果本身不含本机绝对路径。

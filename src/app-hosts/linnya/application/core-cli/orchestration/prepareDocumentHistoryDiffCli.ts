@@ -10,6 +10,8 @@ import type {
 import { DocumentVersionDiffReportSchema } from '@app/schemas/document-version-diff';
 import { formatConversationFileLocator } from '@app/schemas/file-locator';
 import { DocumentVersionDiffError } from 'src/domains/document-history';
+import { createWorkspaceDocumentHistoryOperations } from '../../../adapters/document-history/createWorkspaceDocumentHistoryOperations';
+import { resolveWorkspaceHistoryDocument } from '../../../adapters/document-history/resolveWorkspaceHistoryDocument';
 import { createWorkspaceDocumentVersionDiffReader } from '../../../adapters/document-version-diff/createWorkspaceDocumentVersionDiffReader';
 import {
   UnsafeConversationSubdirectoryError,
@@ -18,6 +20,9 @@ import {
 import {
   DIFF_USAGE,
   HISTORY_USAGE,
+  RESTORE_USAGE,
+  parseRestoreCommand,
+  type RestoreCliCommand,
   parseDiffCommand,
   parseHistoryCommand,
   type DiffCliCommand,
@@ -223,6 +228,48 @@ export function prepareDiffCli(
           }
           throw error;
         }
+      },
+    },
+  };
+}
+
+export function prepareRestoreCli(db: Database.Database, argv: readonly string[]): BackendPluginCliPreparation {
+  let parsed: RestoreCliCommand;
+  try {
+    parsed = parseRestoreCommand(argv);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Invalid arguments';
+    return { status: 'completed', result: { exitCode: 2, stdout: '', stderr: `${reason}\n${RESTORE_USAGE}\n` } };
+  }
+  if (parsed.kind === 'help') {
+    return { status: 'completed', result: { exitCode: 0, stdout: `${RESTORE_USAGE}\n`, stderr: '' } };
+  }
+
+  return {
+    status: 'ready',
+    plan: {
+      // 必须先经命令桥裁决内部写权限，再读取项目与版本；不使用 Renderer 的用户身份。
+      access: { ...INTERNAL_READ_ACCESS, internalDataAccess: 'write' },
+      async execute({ projectId, recordDocumentChange, signal }) {
+        signal.throwIfAborted();
+        if (!projectId) {
+          return { exitCode: 2, stdout: '', stderr: 'Current conversation does not belong to a project.\n' };
+        }
+        const node = await resolveWorkspaceHistoryDocument(db, projectId, parsed.documentPath);
+        if (!node) return failJson('document_not_found', `Document not found in current project: ${parsed.documentPath}`);
+        signal.throwIfAborted();
+        const operations = createWorkspaceDocumentHistoryOperations({ getDb: () => db }, projectId);
+        const result = await operations.restoreByOrder(node.id, parsed.order, recordDocumentChange);
+        if (!result.success) {
+          return failJson(result.code, result.code === 'version_conflict'
+            ? 'Refresh history and choose an earlier version. Resolve pending text edits in the app first.'
+            : `Cannot restore version ${parsed.order} of ${node.documentPath}: ${result.code}`);
+        }
+        const report = {
+          documentPath: node.documentPath, documentId: node.id, docType: node.docType,
+          current: result.current,
+        };
+        return { exitCode: 0, stdout: `${JSON.stringify(report, null, 2)}\n`, stderr: '' };
       },
     },
   };

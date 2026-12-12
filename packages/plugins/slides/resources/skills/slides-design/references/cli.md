@@ -42,9 +42,11 @@ CLI 的 `--presentation` 接收 presentation ID，不接收 Workspace locator、
 - `linnya-slides fonts list --script eastAsian`
 - `linnya-slides fonts list --script eastAsian --target local --limit 20 --offset 0`
 
-## 版本与对比：linnya history / linnya diff
+## 查找、比较和恢复版本
 
-每次成功保存都是一个版本。`linnya history`（Core 内置命令，也支持外部 `core_cli` 工具）新的在前列出版本号、时间和版本类型（`revisionKind`: `codegen` 是写 deck.js、`edit` 是用户在编辑器里直接改、`restore` 是从历史恢复）。
+写回与当前正式版完全相同的源码会成功返回 `changed: false`，不增加版本。`linnya history`（Core 内置命令，也支持外部 `core_cli` 工具）新的在前列出版本号、时间和版本类型（`revisionKind`: `codegen` 是写 deck.js、`edit` 是用户在编辑器里直接改、`restore` 是从历史恢复）。
+
+用户明确要求退回某一版时，先从 `history` 核实编号，再用 `linnya restore workspace:/example.slides --to 6 --yes`。外部调用通过 `core_cli` 传 `["restore","workspace:/example.slides","--to","6","--yes"]`。恢复需要写权限，会替换当前内容并清除失败草稿。它会产生新版本，核对 `history` 的 `restoredFrom` 和 `diff --raw` 即可，无需从差异拼回旧源码。
 
 用户说“我调过几页”“我在编辑器里改了”时，不要重渲染整份去比像素：先 `linnya history <workspace:/.../*.slides>`，取最近一条 `codegen` 的版本号当 `--from`，再用 `linnya diff <workspace:/.../*.slides> --from <n>` 对比到当前版。报告的 `domainSummary.payload.changes`（`slides.manual_edits.v1`）逐项列出页（`slideKey`）、对象（`editKey`）和变化；默认内联输出 unified diff，大差量或需文件时加 `--out` 写入会话目录，读 `output.filePath`。编辑器的改动只落在 `compose.manualEdits` 里，下次改稿保留这些值，除非用户要撤掉。
 
