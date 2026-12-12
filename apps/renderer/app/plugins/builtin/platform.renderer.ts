@@ -1,6 +1,6 @@
+import { defineAsyncComponent } from 'vue';
 import type { RendererPluginContribution } from '../types';
 import { ConversationAgentIds } from '@app/schemas';
-import MarkdownDocumentSurface from './surfaces/MarkdownDocumentSurface.vue';
 import { DocumentTextIcon } from '@linnya/renderer-ui/icons';
 import { FolderAddIcon, MicroscopeIcon } from '@linnya/renderer-ui/icons';
 import { markdownHandler } from '@/domains/workspace/services/file-manager/handlers/markdown';
@@ -13,6 +13,14 @@ import { tableFillToolCards } from '@/app/workflows/table-fill/ui/tool-card/tabl
 import { commandExecutionToolConfigs } from '@/domains/conversation/features/command-execution-presentation';
 import { pluginCliToolConfigs } from '@/domains/conversation/ui/tools/configs/pluginCli';
 import { platformHeaderOnlyToolCards } from './tool-cards/platformHeaderOnlyToolCards';
+
+const loadMarkdownDocumentSurface = () => import('./surfaces/MarkdownDocumentSurface.vue');
+const MarkdownDocumentSurface = defineAsyncComponent(loadMarkdownDocumentSurface);
+
+async function prepareMarkdownDocumentSurface(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return;
+  await loadMarkdownDocumentSurface();
+}
 
 export const platformRendererPlugin: RendererPluginContribution = {
   meta: {
@@ -33,6 +41,7 @@ export const platformRendererPlugin: RendererPluginContribution = {
       createRequestType: 'document',
       createBackend: 'workspace-document',
       surfaceComponent: MarkdownDocumentSurface,
+      prepareSurface: prepareMarkdownDocumentSurface,
       fileHandler: markdownHandler,
       shellClass: 'for-editor',
       label: 'Document',

@@ -29,6 +29,9 @@ import type {
 } from '@/domains/conversation/definitions/conversationPresentation';
 import ProjectConversationSurface from './ProjectConversationSurface.vue';
 import type { WorkspaceConversationPresentation } from './definitions/workspaceConversationPresentation';
+import {
+  ensureBuiltinConversationInputContributionsInstalled,
+} from '@/app/plugins/builtin/installBuiltinConversationInputContributions';
 
 const props = withDefaults(defineProps<{
   presentation?: WorkspaceConversationPresentation;
@@ -38,6 +41,7 @@ const props = withDefaults(defineProps<{
   isActive: true,
 });
 
+ensureBuiltinConversationInputContributionsInstalled();
 const navigationScope = useNavigationScope();
 
 const currentScope = computed(() => navigationScope.currentScope);

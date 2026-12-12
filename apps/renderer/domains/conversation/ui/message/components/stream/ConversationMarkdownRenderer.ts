@@ -13,6 +13,7 @@
  */
 
 import {
+  defineAsyncComponent,
   defineComponent,
   h,
   computed,
@@ -38,9 +39,10 @@ import {
 import ConversationCodeBlockNode from '../markstream/ConversationCodeBlockNode.vue'
 import ConversationReferenceNode from '../markstream/ConversationReferenceNode.vue'
 import ConversationCitationNode from '../citation/ConversationCitationNode.vue'
-// 注意：目录内同时存在同名 .ts/.vue 时，无后缀 import 可能命中旧实现；这里显式指向 .vue
-import ConversationMathInlineNode from './ConversationMathInlineNode.vue'
-import ConversationMathBlockNode from './ConversationMathBlockNode.vue'
+// 注意：目录内同时存在同名 .ts/.vue 时，无后缀 import 可能命中旧实现；这里显式指向 .vue。
+// 公式节点按需异步加载，避免普通对话首屏拉入 KaTeX/mhchem 与样式。
+const ConversationMathInlineNode = defineAsyncComponent(() => import('./ConversationMathInlineNode.vue'))
+const ConversationMathBlockNode = defineAsyncComponent(() => import('./ConversationMathBlockNode.vue'))
 import ConversationMarkdownBlock, {
   type ConversationMarkdownRenderContext,
   type ConversationMarkdownVNodeChild,

@@ -51,6 +51,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { VGroup } from '../konvaComponents';
 import type { RenderNode } from '../../../../types/render';
 import type { SlideImageResourceMap } from '../../../../features/renderImageResources';
 import type { SlideChartResourceMap } from '../../../../features/renderChartResources';

@@ -9,20 +9,14 @@ import './pages/styles/index.css'
 import './update/styles/index.css'
 import './backend-health/styles/index.css'
 import './plugins/styles/RendererPluginLoadFailureNotice.css'
-import '../domains/editor/styles/index.css'
+// 对话代码块共用 highlight-github.css 的 --syntax-* 变量，仅保留这 738B 语法色 token 在首屏；
+// 编辑器主体样式、浮动工具条样式与 KaTeX/mhchem 改为随各自异步 chunk 按需加载。
+import '../domains/editor/styles/tokens/syntax-highlight.css'
 import '../domains/settings/styles/index.css'
 import '../domains/skills/styles/index.css'
 import '../domains/conversation/styles/index.css'
 import '../domains/workspace/styles/index.css'
 import '../domains/plugin-store/styles/index.css'
-import '../domains/editor/features/floating-toolbar/styles/FloatingToolbar.css'
-import '../domains/editor/features/floating-toolbar/styles/TextSelectionToolbar.css'
-import '../domains/editor/features/citation/ui/styles/WebManualCitationForm.css'
-// KaTeX 基础样式（会话侧自研渲染层使用 renderToString 输出的 DOM 结构）
-import 'katex/dist/katex.min.css'
-// KaTeX 扩展：支持 \ce{ } 化学公式（mhchem 会在运行时向 katex 注册宏）
-import 'katex/contrib/mhchem'
-import VueKonva from 'vue-konva'
 import App from './App.vue'
 // 导入注册自动高度指令的函数
 import { registerAutoResizeDirective } from '../domains/editor/features/Annotation/utils/autoResize';
@@ -145,7 +139,6 @@ if (conversationFixtureId === 'conversation-visual-row') {
 }
 ensureConversationObservabilityRegistered()
 ensureConversationWindowCollapseScopeRegistered()
-app.use(VueKonva)
 provideSharedComponentLocalization(app)
 provideHoverTooltipWindowFocus(app)
 initializeLocalization({ document })
