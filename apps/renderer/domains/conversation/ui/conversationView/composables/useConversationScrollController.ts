@@ -1,3 +1,4 @@
+import { useFrameBatch } from '@linnya/renderer-ui';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { ComputedRef, Ref } from 'vue';
 import type { BaseMessage } from '../../../types';
@@ -30,7 +31,6 @@ export function useConversationScrollController(params: {
   const mode = ref<ConversationScrollMode>('follow-bottom');
   const showScrollToBottomBtn = ref(false);
   let domObserver: MutationObserver | null = null;
-  let pendingDomMutatedFrame: number | null = null;
   let initialEndPending = true;
   const { isGestureActive: isUserScrollGestureActive } = useUserScrollGesture(
     params.scrollContainerRef,
@@ -83,19 +83,15 @@ export function useConversationScrollController(params: {
     return params.virtualizer.scrollToVisualTurn(visualTurnId, signal);
   };
 
-  const scheduleDomMutationNotification = (): void => {
-    if (pendingDomMutatedFrame !== null) return;
-    pendingDomMutatedFrame = window.requestAnimationFrame(() => {
-      pendingDomMutatedFrame = null;
-      params.onDomMutated?.();
-      // 停在阅读位置时，内容可能在视口不动的情况下变长（点开一轮几百步的过程、下方轮次追加），
-      // 没有滚动事件，按钮只能在内容变化后重算。只更新按钮、不改滚动意图：点开前“不足一屏、在底部”
-      // 若被当成跟随底部，展开的过程会把视口带到末尾。跟随底部时内容会被带到底部，按钮仍由滚动事件决定，
-      // 免得追加与贴底之间的那一帧闪出按钮。
-      const element = params.scrollContainerRef.value;
-      if (element && mode.value !== 'follow-bottom') syncScrollToBottomButton(element);
-    });
-  };
+  const domMutation = useFrameBatch(() => {
+    params.onDomMutated?.();
+    // 停在阅读位置时，内容可能在视口不动的情况下变长（点开一轮几百步的过程、下方轮次追加），
+    // 没有滚动事件，按钮只能在内容变化后重算。只更新按钮、不改滚动意图：点开前“不足一屏、在底部”
+    // 若被当成跟随底部，展开的过程会把视口带到末尾。跟随底部时内容会被带到底部，按钮仍由滚动事件决定，
+    // 免得追加与贴底之间的那一帧闪出按钮。
+    const element = params.scrollContainerRef.value;
+    if (element && mode.value !== 'follow-bottom') syncScrollToBottomButton(element);
+  });
 
   onMounted(() => {
     const root = params.conversationRef.value;
@@ -106,7 +102,7 @@ export function useConversationScrollController(params: {
     syncViewport(element);
     element.addEventListener('scroll', handleScroll, { passive: true });
 
-    domObserver = new MutationObserver(scheduleDomMutationNotification);
+    domObserver = new MutationObserver(domMutation.request);
     domObserver.observe(element, { childList: true, subtree: true, characterData: true });
 
     applyInitialEndIntentIfReady();
@@ -120,10 +116,6 @@ export function useConversationScrollController(params: {
     }
     domObserver?.disconnect();
     domObserver = null;
-    if (pendingDomMutatedFrame !== null) {
-      window.cancelAnimationFrame(pendingDomMutatedFrame);
-      pendingDomMutatedFrame = null;
-    }
   });
 
   watch(

@@ -18,6 +18,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useActionFeedback } from '../../composables/useActionFeedback';
 import type { BaseMessage } from '../../../types';
 import type { ConversationMessageKey } from '../../../definitions/conversationMessages';
 import { findCitationInMessages } from '../../../features/citation-presentation';
@@ -39,8 +40,8 @@ const props = defineProps<{
 
 const { conversationMessage } = useConversationLocalization();
 const renderedAnswerTransfer = useRenderedAnswerTransfer();
-const showCopiedText = ref(false);
-const showSavedText = ref(false);
+const { feedback: showCopiedText, show: showCopied } = useActionFeedback(false);
+const { feedback: showSavedText, show: showSaveStatus, resetAfter: resetSaveStatusAfter } = useActionFeedback(false);
 const isSavingAsDocument = ref(false);
 const savedStatus = ref<SaveStatus>('saved');
 const statusMessageKeys: Readonly<Record<SaveStatus, ConversationMessageKey>> = {
@@ -59,34 +60,36 @@ function resetTransientStatus(): void {
 async function copyAnswers(): Promise<void> {
   const answers = props.answers;
   if (answers.length === 0) return;
-  const result = await renderedAnswerTransfer.withRenderedAnswers({ answers }, session => (
-    copyRenderedAnswersToClipboard({
-      containerEl: session.containerEl,
-      plainText: session.plainText,
-      copyScope: props.variant === 'card' ? 'card-answer' : 'turn-answer',
-      answerMessageIds: session.answerMessageIds,
-      findCitationByRef: (runtimeTurnId, ref) => (
-        findCitationInMessages(answers, runtimeTurnId, ref)
-      ),
-      generateCitationId: () => globalThis.crypto.randomUUID(),
-      conversationMessage,
-    })
-  ));
-  if (!result.success) {
-    console.error('[ConversationVisualRowActions] 复制失败', { error: result.error });
-    return;
+  try {
+    const result = await renderedAnswerTransfer.withRenderedAnswers({ answers }, session => (
+      copyRenderedAnswersToClipboard({
+        containerEl: session.containerEl,
+        plainText: session.plainText,
+        copyScope: props.variant === 'card' ? 'card-answer' : 'turn-answer',
+        answerMessageIds: session.answerMessageIds,
+        findCitationByRef: (runtimeTurnId, ref) => (
+          findCitationInMessages(answers, runtimeTurnId, ref)
+        ),
+        generateCitationId: () => globalThis.crypto.randomUUID(),
+        conversationMessage,
+      })
+    ));
+    if (!result.success) {
+      console.error('[ConversationVisualRowActions] 复制失败', { error: result.error });
+      return;
+    }
+    showCopied(true, 2000);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return;
+    throw error;
   }
-  showCopiedText.value = true;
-  window.setTimeout(() => {
-    showCopiedText.value = false;
-  }, 2000);
 }
 
 async function saveAsDocument(): Promise<void> {
   if (isSavingAsDocument.value || props.answers.length === 0) return;
   isSavingAsDocument.value = true;
   savedStatus.value = 'saving';
-  showSavedText.value = true;
+  showSaveStatus(true);
   try {
     const result = await renderedAnswerTransfer.withRenderedAnswers({ answers: props.answers }, session => (
       exportRenderedAnswersAsDocument({
@@ -106,13 +109,12 @@ async function saveAsDocument(): Promise<void> {
       console.error('[ConversationVisualRowActions] 转存失败', { error: result.error });
     }
   } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return;
     savedStatus.value = 'failed';
     console.error('[ConversationVisualRowActions] 转存异常', { error });
   } finally {
     isSavingAsDocument.value = false;
-    window.setTimeout(() => {
-      showSavedText.value = false;
-    }, savedStatus.value === 'failed' ? 3000 : 2000);
+    resetSaveStatusAfter(savedStatus.value === 'failed' ? 3000 : 2000);
   }
 }
 </script>

@@ -1,4 +1,5 @@
-import { nextTick, ref, shallowRef, type Ref } from 'vue';
+import { createFrameLoop } from '@linnya/renderer-ui';
+import { nextTick, onScopeDispose, ref, shallowRef, type Ref } from 'vue';
 import type { BaseMessage } from '../../../../../types';
 import type {
   RenderedAnswerTransferPort,
@@ -12,10 +13,6 @@ export interface RenderedAnswerHostExposed {
 
 const MAX_SETTLE_FRAMES = 30;
 
-function waitForAnimationFrame(): Promise<void> {
-  return new Promise(resolve => requestAnimationFrame(() => resolve()));
-}
-
 function readRenderedSignature(containerEl: HTMLElement, expectedCount: number): string | null {
   const roots = containerEl.querySelectorAll<HTMLElement>(
     '.message-type-final_answer .markstream-message-renderer',
@@ -24,15 +21,32 @@ function readRenderedSignature(containerEl: HTMLElement, expectedCount: number):
   return Array.from(roots, root => root.innerHTML).join('\n<!-- answer-boundary -->\n');
 }
 
-async function waitForRenderedAnswers(containerEl: HTMLElement, expectedCount: number): Promise<void> {
-  let previousSignature: string | null = null;
-  for (let frame = 0; frame < MAX_SETTLE_FRAMES; frame += 1) {
-    await waitForAnimationFrame();
-    const signature = readRenderedSignature(containerEl, expectedCount);
-    if (signature !== null && signature === previousSignature) return;
-    previousSignature = signature;
-  }
-  throw new Error('[answer-transfer] 真实回答组件未在预期帧数内完成渲染');
+function waitForRenderedAnswers(containerEl: HTMLElement, expectedCount: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let previousSignature: string | null = null;
+    let frames = 0;
+    const finish = (error?: Error) => {
+      loop.stop();
+      signal.removeEventListener('abort', cancel);
+      if (error) reject(error);
+      else resolve();
+    };
+    const cancel = () => finish(new DOMException('回答渲染宿主已卸载', 'AbortError'));
+    // Markdown 子节点分批挂载，根节点齐全且连续两帧内容相同后才可交给剪贴板。
+    const loop = createFrameLoop(() => {
+      const signature = readRenderedSignature(containerEl, expectedCount);
+      if (signature !== null && signature === previousSignature) {
+        finish();
+        return;
+      }
+      previousSignature = signature;
+      if (++frames >= MAX_SETTLE_FRAMES) {
+        finish(new Error('[answer-transfer] 真实回答组件未在预期帧数内完成渲染'));
+      }
+    });
+    signal.addEventListener('abort', cancel);
+    loop.start();
+  });
 }
 
 function buildPlainText(answers: readonly BaseMessage[]): string {
@@ -46,6 +60,8 @@ export function useRenderedAnswerTransferHost(): {
 } {
   const activeAnswers = shallowRef<readonly BaseMessage[]>([]);
   const hostRef = ref<RenderedAnswerHostExposed | null>(null);
+  const lifetime = new AbortController();
+  onScopeDispose(() => lifetime.abort());
   let queue: Promise<void> = Promise.resolve();
 
   const execute = async <TResult>(
@@ -55,11 +71,12 @@ export function useRenderedAnswerTransferHost(): {
     activeAnswers.value = request.answers;
     try {
       await nextTick();
+      lifetime.signal.throwIfAborted();
       const containerEl = hostRef.value?.rootElement ?? null;
       if (!containerEl) {
         throw new Error('[answer-transfer] 回答渲染宿主未挂载');
       }
-      await waitForRenderedAnswers(containerEl, request.answers.length);
+      await waitForRenderedAnswers(containerEl, request.answers.length, lifetime.signal);
       return await consume({
         answerMessageIds: request.answers.map(answer => answer.id),
         containerEl,

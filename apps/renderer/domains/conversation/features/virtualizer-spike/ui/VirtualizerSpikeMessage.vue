@@ -48,7 +48,8 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { useTimer } from '@linnya/renderer-ui';
+import { ref, watch } from 'vue';
 import type { VirtualizerSpikeMessage } from '../definitions/virtualizerSpike';
 
 const props = defineProps<{
@@ -57,19 +58,15 @@ const props = defineProps<{
 }>();
 
 const imageVisible = ref(false);
-let imageTimer: number | null = null;
+const imageTimer = useTimer();
 
 const scheduleImage = (): void => {
-  if (imageTimer !== null) {
-    window.clearTimeout(imageTimer);
-    imageTimer = null;
-  }
+  imageTimer.cancel();
   imageVisible.value = false;
   if (!props.message.image) return;
 
-  imageTimer = window.setTimeout(() => {
+  imageTimer.start(() => {
     imageVisible.value = true;
-    imageTimer = null;
   }, props.message.image.delayMs);
 };
 
@@ -80,9 +77,5 @@ watch(
   scheduleImage,
   { immediate: true },
 );
-
-onBeforeUnmount(() => {
-  if (imageTimer !== null) window.clearTimeout(imageTimer);
-});
 </script>
 

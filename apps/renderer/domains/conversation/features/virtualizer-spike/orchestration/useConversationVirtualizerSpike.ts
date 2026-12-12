@@ -1,4 +1,6 @@
-import { computed, nextTick, ref, watch, type ComponentPublicInstance, type Ref } from 'vue';
+import { createFrameLoop } from '@linnya/renderer-ui';
+import { sleep } from '@linnya/foundation';
+import { computed, nextTick, onScopeDispose, ref, watch, type ComponentPublicInstance, type Ref } from 'vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import {
   VIRTUALIZER_SPIKE_ANCHOR_THRESHOLD_PX,
@@ -52,10 +54,6 @@ const INITIAL_REPORT: VirtualizerSpikeGateReport = {
 };
 
 const VIRTUALIZER_SPIKE_ROW_GAP_PX = 12;
-
-function waitForNetworkDelay(): Promise<void> {
-  return new Promise(resolve => window.setTimeout(resolve, VIRTUALIZER_SPIKE_NETWORK_DELAY_MS));
-}
 
 function allCapabilitiesPass(capabilities: VirtualizerSpikeAdapterCapabilities): boolean {
   return Object.values(capabilities).every(Boolean);
@@ -178,7 +176,7 @@ export function useConversationVirtualizerSpike(scrollerRef: Ref<HTMLElement | n
     }
 
     isPaging.value = true;
-    await waitForNetworkDelay();
+    await sleep(VIRTUALIZER_SPIKE_NETWORK_DELAY_MS);
     const anchor = readVirtualizerSpikeAnchor(scroller, virtualizer.value);
     if (!scroller || !anchor) {
       isPaging.value = false;
@@ -261,7 +259,7 @@ export function useConversationVirtualizerSpike(scrollerRef: Ref<HTMLElement | n
 
     const samples: VirtualizerSpikeFrameSample[] = [];
     for (let chunk = 0; chunk < 5; chunk += 1) {
-      await new Promise(resolve => window.setTimeout(resolve, 80));
+      await sleep(80);
       messages.value = messages.value.map(message => (
         message.sequence === streamSequence
           ? {
@@ -315,20 +313,26 @@ export function useConversationVirtualizerSpike(scrollerRef: Ref<HTMLElement | n
     });
   };
 
+  let stopReserveAnimation: (() => void) | undefined;
+  onScopeDispose(() => stopReserveAnimation?.());
+
   const animateTimelineReserve = (targetPx: number): Promise<void> => {
     const startPx = timelineReservePx.value;
     const startedAt = performance.now();
     return new Promise((resolve) => {
-      const step = (now: number): void => {
+      const loop = createFrameLoop(now => {
         const progress = Math.min((now - startedAt) / VIRTUALIZER_SPIKE_TIMELINE_ANIMATION_MS, 1);
         timelineReservePx.value = startPx + (targetPx - startPx) * progress;
-        if (progress < 1) {
-          window.requestAnimationFrame(step);
-          return;
-        }
+        if (progress < 1) return;
+        stopReserveAnimation = undefined;
+        resolve();
+        return false;
+      });
+      stopReserveAnimation = () => {
+        loop.stop();
         resolve();
       };
-      window.requestAnimationFrame(step);
+      loop.start();
     });
   };
 

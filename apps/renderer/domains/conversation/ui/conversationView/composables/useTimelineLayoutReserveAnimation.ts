@@ -1,3 +1,4 @@
+import { createFrameLoop, type FrameLoop } from '@linnya/renderer-ui';
 import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue';
 import {
   calculateTimelineLayoutAnimationReserve,
@@ -59,15 +60,9 @@ function writeReserve(element: HTMLElement, reservePx: number): void {
 }
 
 export function useTimelineLayoutReserveAnimation(params: UseTimelineLayoutReserveAnimationParams): void {
-  let animationFrameId: number | null = null;
+  let animation: FrameLoop | undefined;
   let resizeObserver: ResizeObserver | null = null;
   let observedClientWidth: number | null = null;
-
-  const cancelAnimationFrameIfNeeded = (): void => {
-    if (animationFrameId === null) return;
-    window.cancelAnimationFrame(animationFrameId);
-    animationFrameId = null;
-  };
 
   const applyTargetReserve = (animate: boolean): void => {
     const element = params.conversationRef.value;
@@ -82,7 +77,7 @@ export function useTimelineLayoutReserveAnimation(params: UseTimelineLayoutReser
       targetReserve,
     } = animationReserve;
 
-    cancelAnimationFrameIfNeeded();
+    animation?.stop();
 
     if (
       !animate ||
@@ -97,21 +92,16 @@ export function useTimelineLayoutReserveAnimation(params: UseTimelineLayoutReser
     const delta = targetReserve - startReserve;
     writeReserve(element, startReserve);
 
-    const step = (now: number): void => {
+    animation = createFrameLoop(now => {
       const rawProgress = Math.min(Math.max((now - startTime) / ANIMATION_DURATION_MS, 0), 1);
       const easedProgress = easeInOutCubic(rawProgress);
       writeReserve(element, startReserve + delta * easedProgress);
 
-      if (rawProgress < 1) {
-        animationFrameId = window.requestAnimationFrame(step);
-        return;
-      }
-
-      animationFrameId = null;
+      if (rawProgress < 1) return;
       writeReserve(element, finalReserve);
-    };
-
-    animationFrameId = window.requestAnimationFrame(step);
+      return false;
+    });
+    animation.start();
   };
 
   watch(
@@ -145,7 +135,7 @@ export function useTimelineLayoutReserveAnimation(params: UseTimelineLayoutReser
   });
 
   onBeforeUnmount(() => {
-    cancelAnimationFrameIfNeeded();
+    animation?.stop();
     if (resizeObserver) {
       resizeObserver.disconnect();
       resizeObserver = null;
