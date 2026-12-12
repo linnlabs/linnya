@@ -52,7 +52,6 @@
 1	LOCALIZATION-date-display	apps/renderer/domains/conversation/features/context-window-usage/functions/projectConversationInformation.ts
 1	LOCALIZATION-date-display	apps/renderer/domains/conversation/ui/message/SummaryMessage.vue
 1	LOCALIZATION-date-display	apps/renderer/domains/conversation/ui/tools/questionnaire/components/QuestionActions.vue
-1	LOCALIZATION-date-display	apps/renderer/domains/conversation/ui/tools/sharedmemory/SharedMemoryDocListCard.vue
 1	LOCALIZATION-date-display	apps/renderer/domains/document-history/ui/DocumentHistoryPanel.vue
 1	LOCALIZATION-date-display	apps/renderer/domains/editor/blocks/ImageBlock/functions/imageBlockPresentation.ts
 1	LOCALIZATION-date-display	apps/renderer/domains/editor/extensions/keyboard/DebugKeyboardExtension.js

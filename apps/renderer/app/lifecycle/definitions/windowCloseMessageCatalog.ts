@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { WindowCloseMessageKey } from './windowCloseMessages';
 
 export const WINDOW_CLOSE_MESSAGE_FALLBACKS = {
   'windowClose.exit.title': '退出 Linnya？',
@@ -13,7 +12,9 @@ export const WINDOW_CLOSE_MESSAGE_FALLBACKS = {
   'windowClose.confirm.exit': '仍要退出',
   'windowClose.confirm.restartUpdate': '仍要重启更新',
   'windowClose.cancel': '返回',
-} as const satisfies Readonly<Record<WindowCloseMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type WindowCloseMessageKey = keyof typeof WINDOW_CLOSE_MESSAGE_FALLBACKS;
 
 export const WINDOW_CLOSE_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'app-window-close',

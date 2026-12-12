@@ -57,7 +57,7 @@ vi.mock('../../../store/revisionState', () => ({
 import {
   batchApplyNonInsertPendingRevisions,
   batchApplyUpdatePendingRevisions,
-} from '../updatePendingRevisionApplier'
+} from '../nonInsertPendingRevisionBatchApplier'
 import type { PendingMarkdownResolutionResult } from '../pendingRevisionHelpers'
 
 function createMockEditor(docNode: ReturnType<typeof workspaceMarkdownSchemaLite.node>) {

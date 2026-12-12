@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { appendFileSync, closeSync, copyFileSync, existsSync, openSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -89,6 +89,8 @@ async function connectRenderer() {
 
 function startElectron() {
   const profile = join(root, 'user-data');
+  const isolatedHome = join(root, 'home');
+  if (options.explore) mkdirSync(isolatedHome, { recursive: true, mode: 0o700 });
   // 由 Desktop 请求的重开保留上一份日志，方便核对重开前发生了什么。
   if (relaunches > 0 && existsSync(logs.desktop)) copyFileSync(logs.desktop, `${logs.desktop}.before-relaunch-${relaunches}`);
   const desktop = openSync(logs.desktop, 'w', 0o600);
@@ -110,6 +112,7 @@ function startElectron() {
       stdio: ['ignore', desktop, desktop],
       env: {
         ...process.env,
+        ...(options.explore ? { HOME: isolatedHome } : {}),
         ELECTRON_RUN_AS_NODE: '',
         NODE_ENV: 'development', APP_VERSION: require(join(repoRoot, 'package.json')).version,
         LINNYA_DEV_MODE: String(dev), LINNYA_DEV_INSTANCE_ROOT: root,
@@ -127,6 +130,7 @@ function startElectron() {
         VITE_DEV_SERVER_URL: session.viteUrl,
         [APP_LAUNCHER_HANDLES_RELAUNCH_ENV]: '1',
         LINNYA_PROBE_WINDOW: options.window,
+        LINNYA_PROBE_EFFECTS_JOURNAL: logs.effects ?? '',
         LINNYA_PROBE_WIDTH: String(options.width), LINNYA_PROBE_HEIGHT: String(options.height),
       },
     });
@@ -183,6 +187,9 @@ async function launchDesktop() {
     }
     const facts = await evaluate(cdp, readinessExpression({ toy }));
     if (!facts) return false;
+    if (options.explore && !await evaluate(cdp, 'globalThis.__linnyaProbeClipboardReady === true')) {
+      throw new ProbeError('BOOTSTRAP_FAILED', '探索实例的 Renderer 剪贴板未隔离');
+    }
     return { ...marker, viewport: facts.viewport, plugins: facts.plugins };
   }, 'Desktop 就绪', probeStartupStageMs.desktopReady);
   if (!toy && (
@@ -219,7 +226,7 @@ try {
     save({ viteUrl: `http://127.0.0.1:${server.address().port}` });
   } else {
     vite = await startIsolatedRenderer({
-      cacheDir: join(root, 'vite-cache'), logPath: logs.vite, port: session.preferredRendererPort,
+      cacheDir: join(root, 'vite-cache'), logPath: logs.vite, port: session.preferredRendererPort, explore: options.explore,
     });
     void vite.exited.then(() => requestStop('vite-exit'));
     save({ viteUrl: vite.url, vite: readProcessTable().get(vite.child.pid) });

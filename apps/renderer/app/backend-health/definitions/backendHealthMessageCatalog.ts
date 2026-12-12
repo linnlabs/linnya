@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { BackendHealthMessageKey } from './backendHealthMessages';
 
 export const BACKEND_HEALTH_MESSAGE_FALLBACKS = {
   'backendHealth.restarting': '后台服务意外停止，正在重新启动…',
@@ -11,7 +10,9 @@ export const BACKEND_HEALTH_MESSAGE_FALLBACKS = {
   'backendHealth.restartConfirm.title': '重新启动后台服务？',
   'backendHealth.restartConfirm.message': 'Linnya 会关闭后重新打开，正在运行的对话会被中断，之后可以接着做。已保存的内容不受影响。',
   'backendHealth.restartFailed': '没能重新启动，请退出 Linnya 后再打开。',
-} as const satisfies Readonly<Record<BackendHealthMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type BackendHealthMessageKey = keyof typeof BACKEND_HEALTH_MESSAGE_FALLBACKS;
 
 export const BACKEND_HEALTH_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'app-backend-health',

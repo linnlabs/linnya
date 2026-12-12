@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { WorkspaceMessageKey } from './workspaceMessages';
 
 export const WORKSPACE_MESSAGE_FALLBACKS = {
   'workspace.sidebar.state.loadingProjects': '正在加载...',
@@ -607,7 +606,9 @@ export const WORKSPACE_MESSAGE_FALLBACKS = {
   'workspace.projectKb.updateFailed': '更新项目关联的知识库失败',
   'workspace.projectKb.updated': '项目关联的知识库已更新',
   'workspace.projectKb.saveFailed': '保存项目关联知识库失败',
-} as const satisfies Readonly<Record<WorkspaceMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type WorkspaceMessageKey = keyof typeof WORKSPACE_MESSAGE_FALLBACKS;
 
 export const WORKSPACE_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'workspace',

@@ -31,7 +31,6 @@ const EXEMPT_PATH_PREFIXES = [
 const EXEMPT_PATH_FRAGMENTS = [
   'apps/renderer/app/styles/base/debug.css',
   'apps/renderer/domains/conversation/features/virtualizer-spike/',
-  'apps/renderer/domains/editor/styles/components/LlmRequestDebugPanel.css',
 ] as const;
 const EXEMPT_FILES = new Set([
   'packages/renderer-ui/src/styles/tokens.css',

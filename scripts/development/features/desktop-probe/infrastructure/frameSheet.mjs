@@ -31,7 +31,7 @@ export async function frameSheet(root, frames) {
       frame.width * scale,
       frame.height * scale
     );
-    ctx.fillText(`${frame.t} ms`, x, y + cellHeight - 11);
+    ctx.fillText(frame.label ?? `${frame.t} ms`, x, y + cellHeight - 11, cellWidth - 12);
   }
   return {
     ...writeArtifact(root, 'frames', 'png', canvas.toBuffer('image/png')),

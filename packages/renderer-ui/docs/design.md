@@ -501,7 +501,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 | `COLOR-02-raw-color-literal` | 十六进制、`rgb()` / `rgba()`、`hsl()` 等色彩字面量（含自定义属性定义）；纯黑、纯白及其透明度的遮罩与投影、`url(#id)` 不计。内容色板与 token owner 文件在扫描外，外观设置的主题预览插画 `theme-preview.css` 是唯一按文件列出的例外 |
 | `MOTION-01-transition-all` | `transition` / `transition-property` 中的 `all` |
 
-**有意的例外。** 开发期诊断与试验页面（`LlmRequestDebugPanel`、虚拟列表试验页、`debug.css`）不扫描。其它不在刻度上的有意取值，在声明后写 `/* scale-exempt: 原因 */`，该声明不计数；目前用于图标字形的 `font-size`（取色样本、空态图标、关闭 ×）、根字号，以及防抖、错峰、起始与相位延迟。原因必须写明白，评审时按原因判断是否成立，不要用它压计数。
+**有意的例外。** 开发期诊断与试验页面（虚拟列表试验页、`debug.css`）不扫描。其它不在刻度上的有意取值，在声明后写 `/* scale-exempt: 原因 */`，该声明不计数；目前用于图标字形的 `font-size`（取色样本、空态图标、关闭 ×）、根字号，以及防抖、错峰、起始与相位延迟。原因必须写明白，评审时按原因判断是否成立，不要用它压计数。
 
 每个文件每条规则的数量记录在 `.baseline/renderer-style-scale.txt`，只允许减少：新增写死值会让 `pnpm run lint:style` 失败；减少后运行 `pnpm run guard:renderer-style-scale:update` 收紧基线。自定义属性的定义不在统计范围内，局部变量如果表达刻度值，应从 token 派生。
 

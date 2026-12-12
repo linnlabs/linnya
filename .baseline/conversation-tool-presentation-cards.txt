@@ -16,9 +16,6 @@ apps/renderer/domains/conversation/ui/tools/knowledge/DocumentListCard.vue
 apps/renderer/domains/conversation/ui/tools/knowledgebasesearchcard/KnowledgeSearchCard.vue
 apps/renderer/domains/conversation/ui/tools/pluginCli/PluginCliCard.vue
 apps/renderer/domains/conversation/ui/tools/questionnaire/QuestionnaireCard.vue
-apps/renderer/domains/conversation/ui/tools/sharedmemory/SharedMemoryDocListCard.vue
-apps/renderer/domains/conversation/ui/tools/sharedmemory/SharedMemoryDocReadCard.vue
-apps/renderer/domains/conversation/ui/tools/sharedmemory/SharedMemoryDocWriteCard.vue
 apps/renderer/domains/conversation/ui/tools/skill/SkillLearnedCard.vue
 apps/renderer/domains/conversation/ui/tools/taskstate/TaskStateCard.vue
 apps/renderer/domains/conversation/ui/tools/todo/AgentTodoCard.vue

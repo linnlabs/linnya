@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { SettingsMessageKey } from './settingsMessages';
 
 export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.addModel.capability.connectionName': '连接名称',
@@ -567,7 +566,9 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.about.contact.websiteLabel': '官方网站',
   'settings.about.contact.tutorialLabel': '教程',
   'settings.about.contact.labelSeparator': '：',
-} as const satisfies Readonly<Record<SettingsMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type SettingsMessageKey = keyof typeof SETTINGS_MESSAGE_FALLBACKS;
 
 export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'settings',

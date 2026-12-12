@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { PluginContributionMessageKey } from './pluginContributionMessages';
 
 export const PLUGIN_CONTRIBUTION_MESSAGE_FALLBACKS = {
   'plugins.generation.textNotConfigured': '尚未配置可用的文字生成模型',
@@ -28,7 +27,9 @@ export const PLUGIN_CONTRIBUTION_MESSAGE_FALLBACKS = {
   'plugins.contribution.workspaceReference.error.outsideProject': '引用不在当前项目，无法预览或打开',
   'plugins.contribution.workspaceReference.error.pluginUnavailable': '需要启用或安装对应插件，请在预览中操作',
   'plugins.contribution.workspaceReference.error.unavailable': '引用文档当前不可访问',
-} as const satisfies Readonly<Record<PluginContributionMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type PluginContributionMessageKey = keyof typeof PLUGIN_CONTRIBUTION_MESSAGE_FALLBACKS;
 
 export const PLUGIN_CONTRIBUTION_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'app-plugins',

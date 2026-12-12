@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { KnowledgeBaseMessageKey } from './knowledgeBaseMessages';
 
 export const KNOWLEDGE_BASE_MESSAGE_FALLBACKS = {
   'knowledgeBase.runtime.error.preparationFailed': '知识库资料不可用，请修复后停用再启用。',
@@ -249,7 +248,9 @@ export const KNOWLEDGE_BASE_MESSAGE_FALLBACKS = {
   'knowledgeBase.parsing.toast.graphEnabledWithoutModel': '已启用知识图谱构建，但还没有选择图谱抽取模型，选好后才会开始构建',
   'knowledgeBase.parsing.graph.modelMissing': '还没有选择图谱抽取模型，图谱暂不会构建；选好后，下次搜索或上传时会补上。',
   'knowledgeBase.parsing.graph.chooseModel': '去选择',
-} as const satisfies Readonly<Record<KnowledgeBaseMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type KnowledgeBaseMessageKey = keyof typeof KNOWLEDGE_BASE_MESSAGE_FALLBACKS;
 
 export const KNOWLEDGE_BASE_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'knowledgebase',

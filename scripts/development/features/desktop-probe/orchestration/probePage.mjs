@@ -1,5 +1,5 @@
 import { ProbeError } from '../definitions/probeContract.mjs';
-import { evaluate, evaluatePromise, unwrapCdpResult } from '../infrastructure/cdpClient.mjs';
+import { evaluate, evaluatePromise, unwrapCdpResult, waitFor } from '../infrastructure/cdpClient.mjs';
 
 export const pageFacts = cdp => evaluate(cdp, `({
   path: location.pathname + location.hash,
@@ -25,6 +25,16 @@ export function readinessExpression({ toy }) {
     return !!document.querySelector(${JSON.stringify(selector)}) && ${settled} &&
       { viewport: { width: innerWidth, height: innerHeight }, plugins };
   })()`;
+}
+
+export async function reloadProbePage(cdp, { toy }) {
+  const before = await evaluate(cdp, 'performance.timeOrigin');
+  await cdp.send('Page.reload', { ignoreCache: true });
+  await waitFor(() => evaluate(cdp, `performance.timeOrigin !== ${before} && document.readyState === 'complete'`),
+    '新页面加载', 15_000);
+  // 与启动同样等到插件加载结束，之后的 open 才能直接打开插件文档。
+  const ready = await waitFor(() => evaluate(cdp, readinessExpression({ toy })), '页面就绪', 15_000);
+  return { reloaded: true, plugins: ready.plugins };
 }
 
 /** 页面内等画面稳定：至少两帧，且没有会结束的动画仍在运行；1.5 秒仍未稳定返回 false。 */

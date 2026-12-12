@@ -10,7 +10,7 @@ describe('resolveEditorMessage', () => {
     const rawResolver: EditorRawMessageResolver = (_key, fallback) => fallback;
 
     expect(resolveEditorMessage('editor.menu.insertImage', rawResolver)).toBe('插入图片');
-    expect(resolveEditorMessage('editor.providerOutboundDebug.overviewTab', rawResolver)).toBe('请求概览');
+    expect(resolveEditorMessage('editor.menu.insertTable', rawResolver)).toBe('插入表格');
   });
 
   it('透传参数给底层 message resolver', () => {

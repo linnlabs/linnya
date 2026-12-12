@@ -2,14 +2,20 @@ import { parseArgs } from 'node:util';
 import { defaultOptions, ProbeError } from '../definitions/probeContract.mjs';
 
 const definitions = {
-  up: { string: ['mode', 'window', 'size', 'entry', 'clone-data', 'scheduled-tasks-clock', 'scheduled-tasks-timezone'], boolean: ['fresh', 'no-build', 'scheduled-tasks'] },
-  restart: { string: ['mode', 'window', 'size', 'scheduled-tasks-clock', 'scheduled-tasks-timezone'], boolean: ['fresh', 'no-build', 'scheduled-tasks'] },
+  up: { string: ['mode', 'window', 'size', 'entry', 'clone-data', 'scheduled-tasks-clock', 'scheduled-tasks-timezone'], boolean: ['fresh', 'no-build', 'scheduled-tasks', 'explore'] },
+  restart: { string: ['mode', 'window', 'size', 'scheduled-tasks-clock', 'scheduled-tasks-timezone'], boolean: ['fresh', 'no-build', 'scheduled-tasks', 'explore'] },
   'scheduled-clock': { string: ['clock', 'timezone'] },
   status: { boolean: ['all', 'attach'] },
   stop: { boolean: ['clean'] },
   prune: { string: ['older-than'], boolean: ['dry-run'] },
   reload: {},
   snapshot: { string: ['within', 'max-lines', 'grep', 'role'], boolean: ['all', 'json', 'attach'] },
+  'source-ledger': {},
+  seed: { string: ['projects'] },
+  explore: { string: ['from', 'max-actions', 'max-seconds'] },
+  'compare-exploration': {},
+  discover: { string: ['within', 'hover', 'max-hovers'] },
+  effects: { string: ['since'] },
   open: { boolean: ['overview'] },
   fonts: { boolean: ['attach'] },
   shot: { string: ['selector', 'clip', 'pad'], boolean: ['device', 'jpeg', 'attach'] },
@@ -30,7 +36,7 @@ const definitions = {
 };
 
 /** 这些命令作用于当前 worktree 的全部实例，不接受 --name。 */
-const worktreeWideCommands = new Set(['accept', 'prune', 'recordings']);
+const worktreeWideCommands = new Set(['accept', 'prune', 'recordings', 'source-ledger', 'compare-exploration']);
 
 export function usage(message, hint = '运行 pnpm -s probe help 查看命令。') {
   throw new ProbeError('USAGE', message, hint);
@@ -139,6 +145,7 @@ export function parseProbeArgs([command = 'help', ...args]) {
 
 export function launchOptions(values) {
   const options = { name: values.name };
+  if (values.explore) options.explore = true;
   if (values['scheduled-tasks'] !== undefined) options.scheduledTasks = values['scheduled-tasks'];
   if (values['scheduled-tasks-clock'] !== undefined) options.scheduledTasksClock = values['scheduled-tasks-clock'];
   if (values['scheduled-tasks-timezone'] !== undefined) options.scheduledTasksTimezone = values['scheduled-tasks-timezone'];

@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { UpdateMessageKey } from './updateMessages';
 
 export const UPDATE_MESSAGE_FALLBACKS = {
   'update.entry.available': 'Linnya {version} 可更新，点击在后台下载',
@@ -39,7 +38,9 @@ export const UPDATE_MESSAGE_FALLBACKS = {
   'update.restartConfirm.actions.later': '暂不更新',
   'update.restartConfirm.actions.confirm': '暂停任务并更新',
   'update.installed': '已更新到 Linnya {version}',
-} as const satisfies Readonly<Record<UpdateMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type UpdateMessageKey = keyof typeof UPDATE_MESSAGE_FALLBACKS;
 
 export const UPDATE_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'app-update',
