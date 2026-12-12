@@ -4,8 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createAppServerRpcPeer } from '../../../../app-server-rpc';
 import type { DesktopFileRevealPort } from '../../../definitions/desktopFileRevealPort';
-import { createDesktopFileRevealRpcClient } from '../orchestration/createDesktopFileRevealRpcClient';
-import { createDesktopFileRevealRpcHandlers } from '../orchestration/createDesktopFileRevealRpcHandlers';
+import {
+  createDesktopFileRevealRpcClient,
+  createDesktopFileRevealRpcHandlers,
+} from '../../file-reveal-rpc';
 
 describe('Desktop file reveal RPC', () => {
   it('只把已准入的绝对路径投影到 Desktop port', async () => {

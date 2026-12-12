@@ -88,6 +88,14 @@ test('前沿区分禁用、危险和外部请求，重复行只在代表状态�
   expect([...frontierCandidates({ entries: [submit] }, 'settings', catalog).values()][0].blocked).toBe('external-network');
   const connection = { ...row, role: 'radio', name: 'Ollama 本地 连接本机或局域网中的 Ollama 服务' };
   expect([...frontierCandidates({ entries: [connection] }, 'settings', catalog).values()][0].blocked).toBe('local-runtime');
+  const chat = { ...row, listeners: ['click', 'contextmenu'], context: { owners: [], chatSelectionDisabled: true } };
+  expect(candidates([chat])).toMatchObject([{ operation: 'contextmenu', blocked: 'selection-disabled' }, { operation: 'click' }]);
+  const filterBar = { ...chat, nativeControl: false, role: 'generic', sourceIds: ['ProjectSavedFiltersBar.vue#menu'] };
+  const filterTab = { ...row, role: 'tab', context: { owners: filterBar.sourceIds } };
+  expect(candidates([filterBar, { ...filterTab, name: '全部文件' }, { ...filterTab, name: '合成固定筛选' }])
+    .map(({ operation, entry }) => [operation, entry.name])).toEqual([
+    ['click', '全部文件'], ['contextmenu', '合成固定筛选'], ['click', '合成固定筛选'],
+  ]);
 });
 
 test('只计实际触发的监听，未复原或耗尽预算保留分母，外部前置单列', () => {
@@ -229,4 +237,28 @@ test('只产生拦截记录的入口仍然有动作效果', () => {
   const dead = effects => judgeExplorerAction(scene, scene, { ...measurement, effects }).find(rule => rule.rule === 'dead-control');
   expect(dead([]).outcome).toBe('finding');
   expect(dead([{ method: 'renderer.clipboard.writeText' }]).outcome).toBe('pass');
+});
+
+test('单选状态变化算动作效果，重复选中和点击已聚焦的编辑区不判死控件', () => {
+  const before = { entries: [], text: '', fields: [{ type: 'radio', checked: false }], layers: [], route: '/', geometry: [] };
+  const after = { ...before, fields: [{ type: 'radio', checked: true }] };
+  const measurement = { scope: 'settings', click: true, settled: true, errors: [], effects: [], network: 0 };
+  const judge = (scene, target) => judgeExplorerAction(before, scene, { ...measurement, target })
+    .find(rule => rule.rule === 'dead-control').outcome;
+  expect(judge(after, {})).toBe('pass');
+  expect(judge(before, { selectedRadio: true })).toBe('skipped');
+  expect(judge(before, { hitFocusedEditor: true })).toBe('skipped');
+  expect(judge(before, { selectedRadio: false })).toBe('finding');
+});
+
+test('不同触发器的同值选项分别进入队列，覆盖账本仍沿用原选项身份', () => {
+  const option = {
+    visible: true, nativeControl: true, name: '相同', role: 'option', menuValue: 'choice',
+    sourceIds: ['option'], listeners: ['click'],
+    context: { owners: [], layer: 'listbox', menuTrigger: [['primary']] },
+  };
+  const entries = [option, { ...option, context: { ...option.context, menuTrigger: [['auxiliary']] } }];
+  const candidates = [...frontierCandidates({ entries }, 'settings', new Map()).values()];
+  expect(candidates).toHaveLength(2);
+  expect(candidates[0].ids).toEqual(candidates[1].ids);
 });

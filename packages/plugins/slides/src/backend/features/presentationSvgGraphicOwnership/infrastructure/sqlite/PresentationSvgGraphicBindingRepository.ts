@@ -59,6 +59,18 @@ export class PresentationSvgGraphicBindingRepository
     `);
   }
 
+  copyBindings(sourceDocumentId: string, documentId: string, assetIds: readonly string[]): void {
+    this.db.prepare(`
+      INSERT INTO presentation_svg_graphic_bindings (
+        presentation_id, source_identity, asset_id, content_hash, byte_length,
+        viewbox_width, viewbox_height, created_at
+      )
+      SELECT ?, source_identity, asset_id, content_hash, byte_length, viewbox_width, viewbox_height, created_at
+      FROM presentation_svg_graphic_bindings
+      WHERE presentation_id = ? AND asset_id IN (SELECT value FROM json_each(?))
+    `).run(documentId, sourceDocumentId, JSON.stringify(assetIds));
+  }
+
   find(input: {
     readonly presentationId: string;
     readonly sourceIdentity: string;

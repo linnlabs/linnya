@@ -30,6 +30,7 @@ import {
   type PresentationToolCoordinatorPort,
 } from '@plugin/slides/backend-tools';
 import { getSharedPptCoordinator } from '@plugin/slides/backend-coordinator';
+import { duplicateSavedPresentation } from '../features/presentationDuplication/orchestration/duplicateSavedPresentation';
 import type {
   SlidesDocumentHookRuntime,
   SlidesDocumentHookRuntimeFactory,
@@ -108,6 +109,9 @@ export const createSlidesDocumentHookRuntime: SlidesDocumentHookRuntimeFactory =
     readStablePresentationCoordinator().getCodegenPresentationService();
 
   return {
+    duplicatePresentation(input) {
+      return duplicateSavedPresentation(readDatabaseService(context).getDb(), readWorkspaceService(context), input);
+    },
     async createEmptyPresentation(input) {
       return readStablePresentationCoordinator().createEmptyPresentation(input);
     },

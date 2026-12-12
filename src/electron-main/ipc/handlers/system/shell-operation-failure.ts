@@ -26,6 +26,17 @@ export function createShellOperationFailure(
   error: unknown,
   fallbackKey: ShellOperationFallbackKey,
 ) {
+  if (fallbackKey === 'system.shell.item.showInFolderFailed') {
+    if (error instanceof ShellItemPathRequiredError) {
+      return createOperationFailure(error.message, createUserFacingMessage('system.shell.item.pathRequired'));
+    }
+    // 定位失败的系统错误可能含目标路径，Renderer 只需要稳定的失败结果。
+    return createOperationFailure(
+      'Could not show the item in the file manager.',
+      createUserFacingMessage(fallbackKey),
+    );
+  }
+
   if (error instanceof ShellExternalUrlRequiredError) {
     return failure(error, 'system.shell.external.urlRequired');
   }
@@ -36,10 +47,6 @@ export function createShellOperationFailure(
 
   if (error instanceof ShellExternalUrlUnsupportedProtocolError) {
     return failure(error, 'system.shell.external.unsupportedProtocol');
-  }
-
-  if (error instanceof ShellItemPathRequiredError) {
-    return failure(error, 'system.shell.item.pathRequired');
   }
 
   return failure(error, fallbackKey);

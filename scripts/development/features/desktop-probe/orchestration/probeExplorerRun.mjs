@@ -60,14 +60,15 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       throw new ProbeError('TARGET_NOT_UNIQUE', `试点目标 ${target.name} 有 ${matching.length} 个匹配项`);
     }
     const index = await evaluate(cdp, `(() => {
-      const node = document.querySelector(${JSON.stringify(target.selector)});
+      const node = ${target.point ? `document.elementFromPoint(...${JSON.stringify(target.point)})` :
+      `document.querySelector(${JSON.stringify(target.selector)})`};
       return node ? ${JSON.stringify(before.entries.map(entry => entry.selector))}.findIndex(selector =>
         node === document.querySelector(selector)) : -1;
     })()`);
     return before.entries[index] ?? null;
   }
 
-  async function measure(label, command, execute, { target, verify, closing = false,
+  async function measure(label, command, execute, { target, verify, retains = false, closing = false,
     quiet = phase === 'regression' ? 150 : 55, current, restoration } = {}) {
     const before = current ?? await scene();
     const candidate = await targetEntry(before, target);
@@ -84,7 +85,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
     let result;
     try {
       await evaluate(cdp, 'void (globalThis.__linnyaProbeEvents = new Set())');
-      result = await execute(candidate ? { selector: candidate.selector } : target);
+      result = await execute(candidate && !target.point ? { selector: candidate.selector } : target);
     } catch (error) {
       coverage.exercise(direct, { blocked: error.code ?? 'action-error' });
       if (phase === 'frontier' && targetUnavailable(error)) {
@@ -110,7 +111,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       .filter(entry => entry.seq > logCursor);
     const rules = judgeExplorerAction(before, after, {
       scope: pilot, settled: result.settled, effects, errors, network: network - startRequests,
-      click: command === 'click', closing,
+      click: command === 'click' && !retains, closing, target: candidate,
     });
     if (verify) {
       const passed = await verify(before, after);
@@ -127,12 +128,13 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
   const action = (label, command, target, { current, restoration, ...extra } = {}) => {
     consume(1);
     return measure(label, command, chosen => performAction(cdp, { command, target: chosen, isolatedClipboard: true, ...extra }),
-      { target, verify: extra.verify, closing: extra.closing, current, restoration });
+      { target, verify: extra.verify, retains: extra.retains, closing: extra.closing, current, restoration });
   };
   return {
     scene, checkpoint, coverage, actions, frames, comparisons, checkpoints, visibleNames,
     action, photo,
     startFrontier() { phase = 'frontier'; },
+    evaluate: expression => evaluate(cdp, expression),
     async openOverview(projectId) {
       consume(1);
       return measure('恢复项目概览', 'open', () => openWorkspaceObject(cdp, session, projectId, { overview: true }));
@@ -159,7 +161,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
     readNode(project, name) {
       const db = new DatabaseSync(session.workspaceDb, { readOnly: true });
       try {
-        return db.prepare('SELECT id, deleted_at FROM workspace_nodes WHERE project_id = ? AND name = ?').get(project, name);
+        return db.prepare('SELECT id, parent_id, deleted_at FROM workspace_nodes WHERE project_id = ? AND name = ?').get(project, name);
       } finally {
         db.close();
       }

@@ -3,6 +3,12 @@
 这里定义 App Server 可以向 Electron Desktop Host 请求的窄能力，不暴露 `app`、`BrowserWindow`、`ipcMain`、
 `shell` 或任意方法调用。每个 capability 必须有 data-only 合同、唯一 composition owner 和独立安全边界。
 
+每项反向 RPC 的方法名、编码、Backend client 和 Desktop handlers 在同一个 `features/*-rpc.ts`。
+组合根继续从本目录公开入口装配，registry 仍各自持有一项能力的进程内实例，共用安装与冲突规则。
+
+文件链接的确认和打开走现有插件 IPC。反向 renderer integration 只随插件卸载通知携带插件 ID，
+由 Desktop 交给本机文件授权清理，协议保留普通变更通知的空值。
+
 凭据文件由 App Server 自己拥有，不属于 Desktop capability，不提供凭据加解密或插件凭据的 reverse RPC。
 文件合同见[文件凭据存储](../../../infra/adapters/credential-storage/file/README.md)。
 

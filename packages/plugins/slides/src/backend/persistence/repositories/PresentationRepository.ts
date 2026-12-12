@@ -47,6 +47,7 @@ import {
   type PresentationTemplateRecord,
 } from '../definitions/presentationRepository.js';
 import {
+  assertPresentationDocumentSourceHash,
   mapPresentationIdentityRow,
   mapPresentationDocumentRow,
   mapPresentationPreviewSourceRow,
@@ -116,6 +117,15 @@ interface CommitTransactionResult extends PresentationCommitResult {
   readonly reusedReceipt: boolean;
 }
 
+interface InitialPresentationMaterialization {
+  readonly deckSource: string;
+  readonly deckSpecJson: string;
+  readonly pptxBuffer: Buffer | null;
+  readonly title: string;
+  readonly slideCount: number;
+  readonly layout: string | null;
+}
+
 export interface PresentationRepositoryOptions {
   /** 同一提交事务中记录本次物化实际使用的资产，失败事务不会留下 revision 引用。 */
   readonly recordRevisionContext?: (nodeId: string, revisionId: string) => void;
@@ -137,62 +147,105 @@ export class PresentationRepository implements PresentationRepositoryPort {
     options: PresentationCreateOptions,
   ): Promise<PresentationCommitResult> {
     const normalizedDeckSpec = this.normalizeDeckSpecOrThrow(deckSpec);
-    const normalizedSource = normalizePresentationSource(options.deckSource);
-    const revisionId = uuidv4();
-    const now = Date.now();
-    const sourceRevision = buildPresentationSourceRevision({
-      revision: 1,
-      source: normalizedSource,
-      parentSource: null,
-      accumulatedPatchBytes: 0,
-    });
-
-    const createTx = createWorkspaceWriteTransaction(this.db, () => {
-      this.db.prepare(`
-        INSERT INTO presentation_documents (
-          node_id, current_revision_id, current_revision,
-          deck_source, source_hash, deck_spec_json, pptx_buffer, pptx_revision_id,
-          title, slide_count, layout, created_at, updated_at, author_id
-        ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        nodeId,
-        revisionId,
-        normalizedSource,
-        sourceRevision.sourceHash,
-        JSON.stringify(normalizedDeckSpec),
-        options.pptxBuffer,
-        revisionId,
-        normalizedDeckSpec.title,
-        normalizedDeckSpec.slides.length,
-        createSlideLayoutKey(normalizedDeckSpec.layout),
-        now,
-        now,
-        options.authorId ?? null,
-      );
-      this.insertRevision({
-        revisionId,
-        nodeId,
-        revision: 1,
-        parentRevisionId: null,
-        sourceRevision,
-        createdAt: now,
-        authorId: options.authorId,
-        origin: options.origin,
-        change: { kind: 'created', pageCount: normalizedDeckSpec.slides.length },
-      });
-      this.commitWorkspaceProjection(nodeId, normalizedSource, now);
-      this.options.recordRevisionContext?.(nodeId, revisionId);
+    const result = createWorkspaceWriteTransaction(this.db, () => {
+      const initial = this.insertInitialPresentation(nodeId, {
+        deckSource: normalizePresentationSource(options.deckSource),
+        deckSpecJson: JSON.stringify(normalizedDeckSpec),
+        pptxBuffer: options.pptxBuffer,
+        title: normalizedDeckSpec.title,
+        slideCount: normalizedDeckSpec.slides.length,
+        layout: createSlideLayoutKey(normalizedDeckSpec.layout),
+      }, options);
+      this.options.recordRevisionContext?.(nodeId, initial.revisionId);
       options.recordDocumentChange?.({
         documentId: nodeId,
         documentType: SLIDES_DOCUMENT_TYPE,
         action: 'create',
-        afterRef: revisionId,
+        afterRef: initial.revisionId,
       });
-    });
-    createTx();
+      return initial;
+    })();
     this.enqueueDocumentUpdated(nodeId, 1);
     this.options.requestHistoryMaintenance?.(nodeId);
+    return result;
+  }
 
+  /** 由复制用例在写锁内捕获，确保正文、物化和资产可达性取自同一版。 */
+  readCurrentMaterialization(nodeId: string): StoredPresentationDocumentRow | null {
+    const row = this.db.prepare(`
+      SELECT node_id, current_revision_id, current_revision,
+             deck_source, source_hash, deck_spec_json, pptx_buffer, pptx_revision_id,
+             title, slide_count, layout, created_at, updated_at, author_id
+      FROM presentation_documents
+      WHERE node_id = ?
+    `).get(nodeId);
+    return row === undefined ? null : readPresentationDocumentRow(row);
+  }
+
+  insertPresentationCopy(
+    nodeId: string,
+    title: string,
+    source: StoredPresentationDocumentRow,
+  ): PresentationCommitResult {
+    assertPresentationDocumentSourceHash(source);
+    return this.insertInitialPresentation(nodeId, {
+      title,
+      deckSource: source.deck_source,
+      deckSpecJson: source.deck_spec_json,
+      // 人工编辑后缓存可能还是上一版的字节，副本必须保留按需物化的状态。
+      pptxBuffer: source.pptx_revision_id === source.current_revision_id ? source.pptx_buffer : null,
+      slideCount: source.slide_count,
+      layout: source.layout,
+    }, { origin: 'create' });
+  }
+
+  private insertInitialPresentation(
+    nodeId: string,
+    materialization: InitialPresentationMaterialization,
+    options: Pick<PresentationCreateOptions, 'authorId' | 'origin'>,
+  ): PresentationCommitResult {
+    const revisionId = uuidv4();
+    const now = Date.now();
+    const sourceRevision = buildPresentationSourceRevision({
+      revision: 1,
+      source: materialization.deckSource,
+      parentSource: null,
+      accumulatedPatchBytes: 0,
+    });
+
+    this.db.prepare(`
+      INSERT INTO presentation_documents (
+        node_id, current_revision_id, current_revision,
+        deck_source, source_hash, deck_spec_json, pptx_buffer, pptx_revision_id,
+        title, slide_count, layout, created_at, updated_at, author_id
+      ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      nodeId,
+      revisionId,
+      materialization.deckSource,
+      sourceRevision.sourceHash,
+      materialization.deckSpecJson,
+      materialization.pptxBuffer ?? Buffer.alloc(0),
+      materialization.pptxBuffer === null ? null : revisionId,
+      materialization.title,
+      materialization.slideCount,
+      materialization.layout,
+      now,
+      now,
+      options.authorId ?? null,
+    );
+    this.insertRevision({
+      revisionId,
+      nodeId,
+      revision: 1,
+      parentRevisionId: null,
+      sourceRevision,
+      createdAt: now,
+      authorId: options.authorId,
+      origin: options.origin,
+      change: { kind: 'created', pageCount: materialization.slideCount },
+    });
+    this.commitWorkspaceProjection(nodeId, materialization.deckSource, now);
     return { revisionId, revision: 1 };
   }
 
@@ -231,7 +284,7 @@ export class PresentationRepository implements PresentationRepositoryPort {
         };
       }
 
-      const current = this.readDocumentRow(nodeId);
+      const current = this.readCurrentMaterialization(nodeId);
       if (
         !current
         || current.current_revision_id !== options.baseRevisionId
@@ -246,12 +299,7 @@ export class PresentationRepository implements PresentationRepositoryPort {
         );
       }
 
-      const actualCurrentHash = hashPresentationSource(current.deck_source);
-      if (actualCurrentHash !== current.source_hash) {
-        throw new PresentationSourceConsistencyError(
-          `Slides current document ${nodeId} 的 source hash 不一致。`,
-        );
-      }
+      assertPresentationDocumentSourceHash(current);
       if (options.expectedDraftState === 'absent' && this.hasActiveDraft(nodeId, current)) {
         throw new PresentationDraftConflictError(nodeId);
       }
@@ -365,7 +413,7 @@ export class PresentationRepository implements PresentationRepositoryPort {
   }
 
   async getPresentation(nodeId: string): Promise<PresentationDocumentRecord | null> {
-    const row = this.readDocumentRow(nodeId);
+    const row = this.readCurrentMaterialization(nodeId);
     if (!row) {
       return null;
     }
@@ -417,7 +465,7 @@ export class PresentationRepository implements PresentationRepositoryPort {
   async getPresentationPptxArtifactSource(
     nodeId: string,
   ): Promise<PresentationPptxArtifactSourceRecord | null> {
-    const row = this.readDocumentRow(nodeId);
+    const row = this.readCurrentMaterialization(nodeId);
     return row ? mapPresentationPptxArtifactSourceRow(row) : null;
   }
 
@@ -659,17 +707,6 @@ export class PresentationRepository implements PresentationRepositoryPort {
     );
   }
 
-  private readDocumentRow(nodeId: string): StoredPresentationDocumentRow | null {
-    const row = this.db.prepare(`
-      SELECT node_id, current_revision_id, current_revision,
-             deck_source, source_hash, deck_spec_json, pptx_buffer, pptx_revision_id,
-             title, slide_count, layout, created_at, updated_at, author_id
-      FROM presentation_documents
-      WHERE node_id = ?
-    `).get(nodeId);
-    return row === undefined ? null : readPresentationDocumentRow(row);
-  }
-
   private readRevisionIdentity(
     nodeId: string,
     revision: number,
@@ -746,7 +783,7 @@ export class PresentationRepository implements PresentationRepositoryPort {
       return;
     }
     setTimeout(() => {
-      const current = this.readDocumentRow(nodeId);
+      const current = this.readCurrentMaterialization(nodeId);
       if (!current || current.current_revision < revision) {
         return;
       }

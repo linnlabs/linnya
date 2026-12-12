@@ -117,6 +117,8 @@ describe('browser-pretext measurement protocol validation', () => {
       { ...base, clusterResults: [{ advances: ['not-number'] }] },
       { ...base, clusterResults: [{ advances: [Number.NaN] }] },
       { ...base, clusterResults: [{}] },
+      { ...base, results: [{ ...validResult, warnings: [123], error: '有结果头仍应拒绝损坏正文' }] },
+      { ...base, clusterResults: [{ advances: [Number.NaN], error: '有数组仍应校验数值' }] },
     ];
 
     for (const candidate of invalidResponses) {
@@ -126,5 +128,27 @@ describe('browser-pretext measurement protocol validation', () => {
 
     expect(() => parseMeasurementWorkerReadyPayload({ protocolVersion: 99 })).toThrow();
     expect(() => parseMeasurementWorkerReadyPayload(null)).toThrow();
+  });
+
+  it('preserves per-item errors and omits absent optional fields after structured clone', () => {
+    const request = createMeasurementBatchRequest([{
+      ...validInput,
+      style: { ...validInput.style, fontFamily: undefined },
+    }], 'req-undefined');
+    const parsed = parseMeasurementBatchRequest({ ...request, clusterRequests: undefined });
+    expect(parsed).not.toHaveProperty('clusterRequests');
+    expect(parsed.inputs[0]?.style).not.toHaveProperty('fontFamily');
+
+    const response = createMeasurementBatchResponse('req-undefined', [
+      { ...validResult, lines: undefined },
+      { error: '' },
+    ]);
+    expect(parseMeasurementBatchResponse(response).results).toStrictEqual([
+      {
+        lineCount: 2, contentHeightInches: 0.5, totalHeightInches: 0.7, maxLineWidthInches: 4.2,
+        usedFallback: false, warnings: ['warn-1'], fitsWidth: true, fitsHeight: true,
+      },
+      { error: '' },
+    ]);
   });
 });

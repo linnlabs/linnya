@@ -2,6 +2,19 @@
   display: inline-flex;
 }
 
+/*
+ * Chromium 不向禁用的表单控件派发指针事件（连 document 捕获阶段也收不到），
+ * 提示服务因此看不到悬停，“为什么不能用”的提示永远出不来。
+ * 包在这里的禁用控件让出指针事件，由外层接住悬停并显示禁用光标；点击落在外层上，什么也不触发。
+ */
+.tooltip-trigger > :disabled {
+  pointer-events: none;
+}
+
+.tooltip-trigger:has(> :disabled) {
+  cursor: not-allowed;
+}
+
 /* 全局唯一的提示气泡，由共享提示服务创建并定位；出现时从贴近触发点的一侧轻微位移淡入。 */
 .hover-tooltip {
   --hover-tooltip-shift: calc(var(--space-1) * -1);

@@ -234,7 +234,7 @@ export function normalizeDeckSpecOrThrow(deckSpec: DeckSpec): DeckSpec {
   return normalizedDeck.value;
 }
 
-function assertPresentationDocumentSourceHash(row: StoredPresentationDocumentRow): void {
+export function assertPresentationDocumentSourceHash(row: StoredPresentationDocumentRow): void {
   if (hashPresentationSource(row.deck_source) !== row.source_hash) {
     throw new PresentationSourceConsistencyError(
       `Slides current document ${row.node_id} 的 source hash 不一致。`,

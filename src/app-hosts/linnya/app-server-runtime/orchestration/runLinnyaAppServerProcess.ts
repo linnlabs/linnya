@@ -53,11 +53,10 @@ export async function runLinnyaAppServerProcess(
     output: rpcOutput,
     handlers: rpcHandlers,
   });
-  enableDiagnosticLogForwarding(
-    createAppServerDiagnosticLogForwarder(rpc, error => {
-      console.error('[App Server] 诊断日志转发失败', error);
-    })
-  );
+  const diagnosticLogs = createAppServerDiagnosticLogForwarder(rpc, error => {
+    console.error('[App Server] 诊断日志转发失败', error);
+  });
+  enableDiagnosticLogForwarding(diagnosticLogs.forward);
   const responsivenessLogger = new Logger('App-Server-Responsiveness');
   const responsivenessMonitor = createNodeEventLoopResponsivenessMonitor({
     component: 'app-server',
@@ -159,8 +158,14 @@ export async function runLinnyaAppServerProcess(
         }
         responsivenessMonitor.stop();
         composition?.dispose();
-        rpc.dispose(new Error('App Server Backend owner 正在关闭'));
-        if (failures.length > 0) throw failures[0];
+        if (failures.length > 0) {
+          rpc.dispose(toError(failures[0]));
+          throw failures[0];
+        }
+        // 业务收口日志已投递。诊断回执不阻塞 control ACK，正常 dispose 的本地拒绝也不算转发失败。
+        const shutdownReason = new Error('App Server Backend owner 正在关闭');
+        diagnosticLogs.stopForShutdown(shutdownReason);
+        rpc.dispose(shutdownReason);
         workspaceOwnership?.release();
         workspaceOwnership = null;
       })();

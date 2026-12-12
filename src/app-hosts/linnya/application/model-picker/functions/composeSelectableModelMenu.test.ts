@@ -417,8 +417,8 @@ describe('composeSelectableModelMenu', () => {
   });
 
   it('Provider 只剩停用成员时凭据按它们引用的连接判断，不误报凭据缺失', () => {
-    const unadmitted = (credentialStatus: InferenceEndpointView['credential_status']) =>
-      composeSelectableModelMenu(
+    const unadmitted = (endpoints: readonly InferenceEndpointView[]) => {
+      const snapshot = composeSelectableModelMenu(
         input({
           provider_definitions: [providerDefinition('openai', 'OpenAI', ['gpt-a'])],
           configured_providers: [configuredProvider('configured-openai', 'openai', ['gpt-a'])],
@@ -432,15 +432,23 @@ describe('composeSelectableModelMenu', () => {
               reason_kind: 'route_endpoint_mismatch',
             },
           ],
-          inference_endpoints: [customEndpoint('endpoint-openai', credentialStatus)],
+          inference_endpoints: endpoints,
         })
-      ).providers[0];
+      );
+      return ModelPickerSnapshotSchema.parse(snapshot).providers[0];
+    };
 
-    expect(unadmitted('configured')).toMatchObject({ credential_available: true, models: [] });
-    expect(unadmitted('missing')).toMatchObject({
+    expect(unadmitted([customEndpoint('endpoint-openai', 'configured')])).toMatchObject({
+      credential_available: true,
+      models: [],
+    });
+    expect(unadmitted([customEndpoint('endpoint-openai', 'missing')])).toMatchObject({
       credential_available: false,
       credential_unavailable_reason: 'missing',
     });
+    const withoutEndpoint = unadmitted([]);
+    expect(withoutEndpoint).toMatchObject({ credential_available: false });
+    expect(withoutEndpoint).not.toHaveProperty('credential_unavailable_reason');
   });
 
   it('自定义分组的停用条目归分组、只能删除；归属已不存在的放进“未归类”', () => {

@@ -16,8 +16,9 @@ export function entryRestriction(entry, scope) {
     // 本地连接表单一挂载就会读取目录，还可从云端供应商的连接方式单选组进入。
     if (/^Ollama(?:\s+本地|$)/iu.test(name) || menuValue === 'ollama' || context.kind === 'ollama') return 'local-runtime';
     if (menuValue === 'en' || /^English$/u.test(name)) return 'fixed-locale';
+    if (name === '刷新修复' || name === '获取新模型') return 'requires-provider-refresh';
     if (context.registrationRequest || /测试|检测连接|获取可用模型|刷新模型|检查更新|同步模型|验证连接|Test connection/iu.test(name) ||
-      /DirectProviderOnboardingForm|CustomCapabilityModelRegistrationForm/u.test(owners) &&
+      /DirectProviderOnboardingForm|DirectProviderCredentialModal|CustomCapabilityModelRegistrationForm/u.test(owners) &&
         entry.role === 'button' && /^(添加|测试|保存|验证|连接|注册)/u.test(name)) return 'external-network';
     if (/上传|选择文件|导入文件/u.test(name)) return 'native-file';
   }
@@ -29,12 +30,17 @@ export function entryRestriction(entry, scope) {
 function operations(entry) {
   const { context, role, listeners } = entry;
   if (context.divider) return ['drag'];
+  if (context.row && context.inlineEditing) return [];
   if (context.inputType && !['radio', 'checkbox', 'button', 'submit'].includes(context.inputType)) {
     return context.readOnly ? [] : ['fill'];
   }
   const result = [];
   if (context.row || entry.opensSubmenu || context.boardCard && listeners.includes('dblclick')) result.push('hover');
-  if (listeners.includes('contextmenu') || role === 'tab' && context.owners.some(id => id.includes('ProjectSavedFiltersBar.vue'))) {
+  // 筛选栏在容器上委托右键，只有固定筛选标签有菜单。点容器中心可能命中空白处。
+  const delegatedFilterMenu = entry.sourceIds.some(id => id.includes('ProjectSavedFiltersBar.vue'));
+  const savedFilter = role === 'tab' && context.owners.some(id => id.includes('ProjectSavedFiltersBar.vue')) &&
+    !/^(全部文件|All files|(?:更多|More) \d+)$/u.test(entry.name);
+  if (listeners.includes('contextmenu') && !delegatedFilterMenu || savedFilter) {
     result.push('contextmenu');
   }
   if (entry.opensSubmenu) return result;
@@ -50,7 +56,7 @@ function identity(entry, scope, operation, owned) {
   const { context, role, menuValue } = entry;
   // 同一模板可生成数百个同类项目。空项目和有内容项目、文件和目录，以及能解锁不同条件的选项须分别试。
   const instance = context.project ? (context.project.endsWith('001') ? 'populated' : 'empty') : context.tree;
-  const choice = context.tab || (menuValue !== null ? [coverageIds(entry, scope)[0],
+  const choice = context.tab || context.selectTrigger || (menuValue !== null ? [context.menuTrigger, coverageIds(entry, scope)[0],
     /^[\da-f-]{36}$/iu.test(menuValue) && context.selected] :
     ['tab', 'radio', 'option'].includes(role) || entry.sourceIds.some(id => id.includes('ModelRegistrationSettingsPage.vue'))
       ? entry.name : undefined);
@@ -72,7 +78,9 @@ export function frontierCandidates(scene, scope, inventory) {
       /删除|移除|清空|退出登录|重置设置|注销|彻底清除/u.test(entry.name) || entry.menuValue === 'remove';
     for (const operation of operations(entry)) {
       const key = identity(entry, scope, operation, owned);
-      const blocked = restriction ?? (entry.disabled ? 'disabled-in-dom' : undefined);
+      const disabled = entry.disabled ? 'disabled-in-dom' :
+        operation === 'contextmenu' && context.chatSelectionDisabled ? 'selection-disabled' : undefined;
+      const blocked = restriction ?? disabled;
       const candidate = { key, entry, operation, ids, blocked, destructive };
       const previous = result.get(key);
       if (!previous || previous.blocked && !blocked || !previous.entry.at && entry.at && !blocked) result.set(key, candidate);

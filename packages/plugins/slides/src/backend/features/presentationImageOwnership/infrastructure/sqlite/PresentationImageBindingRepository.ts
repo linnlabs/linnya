@@ -21,6 +21,15 @@ export class PresentationImageBindingRepository
     `);
   }
 
+  copyBindings(sourceDocumentId: string, documentId: string, assetIds: readonly string[]): void {
+    this.db.prepare(`
+      INSERT INTO presentation_image_bindings (presentation_id, source_identity, asset_id, created_at)
+      SELECT ?, source_identity, asset_id, created_at
+      FROM presentation_image_bindings
+      WHERE presentation_id = ? AND asset_id IN (SELECT value FROM json_each(?))
+    `).run(documentId, sourceDocumentId, JSON.stringify(assetIds));
+  }
+
   bind(input: {
     readonly presentationId: string;
     readonly sourceIdentity: string;

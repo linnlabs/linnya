@@ -107,6 +107,11 @@ source 工具或只读 IPC
   -> current document + source revision + workspace projection
 ```
 
+文件树复制由 `features/presentationDuplication` 负责。复制读取最后编译成功的版本，
+用 Host 指定的名称在目标目录建立新文稿及首个源码 checkpoint。已保存的 DeckSpec 与当前 PPTX
+缓存直接复用，尚未物化的 PPTX 仍按需生成。新文稿在同一事务继承该版本的历史主题、图片及
+SVG 绑定和独立资源归属。草稿与旧版本仍留在原稿。复制无需对话上下文，成功后由 Host 登记创建动作。
+
 backend 仍有供内部读取 current PPTX 的 legacy export 实现，但当前不向 Agent 或 Slides CLI 暴露，不属于产品能力。
 
 inspect/反馈主链：

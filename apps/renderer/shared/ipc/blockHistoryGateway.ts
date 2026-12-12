@@ -6,36 +6,12 @@
  */
 
 import type { OperationResult } from './workspaceGateway';
+import { z } from 'zod';
+import { createPreloadOperationClient } from './createIpcClient';
 
 // ==================== 类型定义 ====================
 
 /** 版本来源类型 */
-export type BlockVersionOriginType = 'manual' | 'ai' | 'restore';
-
-/** 版本元数据 */
-export interface BlockVersionMetadata {
-  modelId?: string;
-  prompt?: string;
-  diffStats?: {
-    insertCount: number;
-    deleteCount: number;
-  };
-  restoredFromVersionId?: string;
-}
-
-/** 块版本记录 */
-export interface BlockVersion {
-  id: string;
-  document_node_id: string;
-  target_block_id: string;
-  block_type: string;
-  version_number: number;
-  content_json: string;
-  origin_type: BlockVersionOriginType;
-  origin_metadata: string | null;
-  created_at: number;
-}
-
 /** 创建版本的参数 */
 export interface CreateBlockVersionParams {
   documentNodeId: string;
@@ -86,84 +62,39 @@ export interface IBlockHistoryGateway {
   }): Promise<OperationResult<void>>;
 }
 
-// ==================== Gateway 实现 ====================
+const version = z.looseObject({
+  id: z.string(),
+  document_node_id: z.string(),
+  target_block_id: z.string(),
+  block_type: z.string(),
+  version_number: z.number(),
+  content_json: z.string(),
+  origin_type: z.enum(['manual', 'ai', 'restore']),
+  origin_metadata: z.string().nullable(),
+  created_at: z.number(),
+});
+export type BlockVersion = z.infer<z.ZodObject<typeof version.shape>>;
+export type BlockVersionOriginType = BlockVersion['origin_type'];
+const operation = createPreloadOperationClient('BlockHistoryGateway', 'block-history');
 
-class BlockHistoryGatewayImpl implements IBlockHistoryGateway {
-  private electronAPI: Record<string, (...args: unknown[]) => Promise<unknown>>;
+export const blockHistoryGateway: IBlockHistoryGateway = {
+  listVersions: operation('list-versions', z.array(version)),
+  getVersion: operation('get-version', version),
+  createVersion: operation('create-version', version),
+  restoreVersion: operation('restore-version', version),
+  getLatestVersion: operation('get-latest-version', version.nullable()),
+  getVersionCount: operation('get-version-count', z.number()),
+  deleteVersion: operation('delete-version', z.void().optional()),
+};
 
-  constructor() {
-    if (!(window as unknown as { electronAPI?: Record<string, unknown> }).electronAPI) {
-      throw new Error('[BlockHistoryGateway] window.electronAPI is not available');
-    }
-    this.electronAPI = (window as unknown as { electronAPI: Record<string, (...args: unknown[]) => Promise<unknown>> }).electronAPI;
-  }
+const versionMetadata = z.looseObject({
+  modelId: z.string().optional(),
+  prompt: z.string().optional(),
+  diffStats: z.looseObject({ insertCount: z.number(), deleteCount: z.number() }).optional(),
+  restoredFromVersionId: z.string().optional(),
+});
 
-  private async invoke<T>(channel: string, ...args: unknown[]): Promise<OperationResult<T>> {
-    const ipcChannel = `block-history:${channel}`;
-    try {
-      if (typeof this.electronAPI[ipcChannel] !== 'function') {
-        throw new Error(`IPC channel "${ipcChannel}" is not a function on electronAPI.`);
-      }
-      const result = await this.electronAPI[ipcChannel](...args);
-      return result as OperationResult<T>;
-    } catch (error) {
-      console.error(`[BlockHistoryGateway] IPC call to "${ipcChannel}" failed:`, error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : `Unknown IPC error on channel ${ipcChannel}`,
-      };
-    }
-  }
-
-  listVersions(args: {
-    documentNodeId: string;
-    targetBlockId: string;
-  }): Promise<OperationResult<BlockVersion[]>> {
-    return this.invoke('list-versions', args);
-  }
-
-  getVersion(args: { versionId: string }): Promise<OperationResult<BlockVersion>> {
-    return this.invoke('get-version', args);
-  }
-
-  createVersion(params: CreateBlockVersionParams): Promise<OperationResult<BlockVersion>> {
-    return this.invoke('create-version', params);
-  }
-
-  restoreVersion(args: {
-    documentNodeId: string;
-    targetBlockId: string;
-    sourceVersionId: string;
-  }): Promise<OperationResult<BlockVersion>> {
-    return this.invoke('restore-version', args);
-  }
-
-  getLatestVersion(args: {
-    documentNodeId: string;
-    targetBlockId: string;
-  }): Promise<OperationResult<BlockVersion | null>> {
-    return this.invoke('get-latest-version', args);
-  }
-
-  getVersionCount(args: {
-    documentNodeId: string;
-    targetBlockId: string;
-  }): Promise<OperationResult<number>> {
-    return this.invoke('get-version-count', args);
-  }
-
-  deleteVersion(args: {
-    versionId: string;
-  }): Promise<OperationResult<void>> {
-    return this.invoke('delete-version', args);
-  }
-}
-
-// ==================== 单例导出 ====================
-
-export const blockHistoryGateway: IBlockHistoryGateway = new BlockHistoryGatewayImpl();
-
-// ==================== 工具函数 ====================
+export type BlockVersionMetadata = z.infer<z.ZodObject<typeof versionMetadata.shape>>;
 
 /**
  * 解析版本元数据
@@ -173,7 +104,7 @@ export function parseBlockVersionMetadata(version: BlockVersion): BlockVersionMe
     return null;
   }
   try {
-    return JSON.parse(version.origin_metadata) as BlockVersionMetadata;
+    return versionMetadata.parse(JSON.parse(version.origin_metadata));
   } catch {
     return null;
   }

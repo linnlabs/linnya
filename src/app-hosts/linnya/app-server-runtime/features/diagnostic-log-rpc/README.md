@@ -7,3 +7,6 @@ Desktop handler 复用 `writeForwardedDiagnosticLogRecord`，因此文件路径�
 2 秒 deadline 只决定本条日志是否成功交付给调用方，不是 RPC 响应身份的有效期。超时后的迟到
 回执由通用 [RPC 生命周期](../../../app-server-rpc/README.md)结算；不能因为诊断写盘延迟而退出
 业务 Backend，也不为日志另设一套特殊超时容错或延长 deadline。
+
+业务正常收口后，App Server 在 dispose RPC 前停止接收新的日志转发。只把同一个正常关停原因导致的
+在途回执取消视为预期结果，真实传输失败和业务关停错误仍按原原因报告。诊断回执不延迟 control ACK。

@@ -1,4 +1,5 @@
 import { isObjectLike } from '@linnya/foundation';
+import type { ZodType } from 'zod';
 import type {
   PluginId,
   PluginMeta,
@@ -16,43 +17,21 @@ import {
   createPluginRuntimeError,
   normalizePluginRuntimeUserError,
   type PluginRuntimeUserError,
+  type PluginRuntimeErrorCode,
 } from './definitions/pluginRuntimeErrors';
 
-interface PluginIpcSuccess {
-  success: true;
-  data: PluginStateView[];
-}
-
-interface PluginStoreListIpcSuccess {
-  success: true;
-  data: PluginStoreListData;
-}
-
-interface PluginStoreDetailIpcSuccess {
-  success: true;
-  data: PluginStoreDetail;
-}
-
-interface PluginRemoteInstallIpcSuccess {
-  success: true;
-  data: PluginRemoteInstallResult;
-}
-
-interface PluginRemoteUpdateCheckIpcSuccess {
-  success: true;
-  data: PluginRemoteUpdateCheckResult;
-}
+import {
+  PluginStatesSchema,
+  PluginStoreListSchema,
+  PluginStoreDetailSchema,
+  PluginRemoteInstallSchema,
+  PluginRemoteUpdateCheckSchema,
+} from './definitions/pluginIpcResponses';
 
 interface PluginIpcFailure {
   success: false;
   error: PluginRuntimeUserError;
 }
-
-type PluginListIpcResult = PluginIpcSuccess | PluginIpcFailure;
-type PluginStoreListIpcResult = PluginStoreListIpcSuccess | PluginIpcFailure;
-type PluginStoreDetailIpcResult = PluginStoreDetailIpcSuccess | PluginIpcFailure;
-type PluginRemoteInstallIpcResult = PluginRemoteInstallIpcSuccess | PluginIpcFailure;
-type PluginRemoteUpdateCheckIpcResult = PluginRemoteUpdateCheckIpcSuccess | PluginIpcFailure;
 
 interface PluginBackendChangeSubscriptionOptions {
   afterRefresh?: () => void | Promise<void>;
@@ -69,266 +48,46 @@ interface PluginMutationFailure {
 
 type PluginMutationResult = PluginMutationSuccess | PluginMutationFailure;
 
-
-
-function isPluginStateView(value: unknown): value is PluginStateView {
-  if (!isObjectLike(value)) return false;
-  const record = value;
-  const meta = record.meta;
-  if (!isObjectLike(meta)) return false;
-  const metaRecord = meta;
-  return (
-    typeof metaRecord.id === 'string' &&
-    typeof metaRecord.name === 'string' &&
-    typeof metaRecord.version === 'string' &&
-    typeof metaRecord.description === 'string' &&
-    typeof metaRecord.developer === 'string' &&
-    typeof metaRecord.builtin === 'boolean' &&
-    (record.state === 'enabled' || record.state === 'disabled' || record.state === 'missing') &&
-    (record.runtimeUnavailable === undefined || record.runtimeUnavailable === true) &&
-    (record.pendingRestartVersion === undefined || typeof record.pendingRestartVersion === 'string') &&
-    (record.awaitingMigration === undefined || typeof record.awaitingMigration === 'boolean')
-  );
+function decodePluginResponse<T>(
+  schema: ZodType<T>,
+  invalidResponse: PluginRuntimeErrorCode,
+  operationFailed: PluginRuntimeErrorCode,
+  invalidData: PluginRuntimeErrorCode,
+) {
+  return (result: unknown): { success: true; data: T } | PluginIpcFailure => {
+    if (!isObjectLike(result)) {
+      return { success: false, error: createPluginRuntimeError(invalidResponse) };
+    }
+    if (result.success !== true) {
+      return {
+        success: false,
+        error: result.error === undefined
+          ? createPluginRuntimeError(operationFailed)
+          : normalizePluginRuntimeUserError(result.error),
+      };
+    }
+    const parsed = schema.safeParse(result.data);
+    return parsed.success
+      ? { success: true, data: parsed.data }
+      : { success: false, error: createPluginRuntimeError(invalidData) };
+  };
 }
 
-function isPluginStoreListItem(value: unknown): value is PluginStoreListItem {
-  if (!isObjectLike(value)) return false;
-  return isPluginStateView(value)
-    && (value.bundledSourceAvailable === undefined || typeof value.bundledSourceAvailable === 'boolean');
-}
-
-function isPluginStoreCapability(
-  value: unknown
-): value is NonNullable<PluginStoreDetail['skills']>[number] {
-  if (!isObjectLike(value)) return false;
-  return (
-    typeof value.name === 'string' &&
-    value.name.trim().length > 0 &&
-    (value.description === undefined || typeof value.description === 'string')
-  );
-}
-
-function isPluginReleaseNote(
-  value: unknown
-): value is NonNullable<PluginStoreDetail['releaseNotes']>[number] {
-  if (!isObjectLike(value)) return false;
-  return (
-    typeof value.version === 'string' &&
-    value.version.trim().length > 0 &&
-    (value.title === undefined || typeof value.title === 'string') &&
-    (value.description === undefined || typeof value.description === 'string')
-  );
-}
-
-function isPluginStoreDetail(value: unknown): value is PluginStoreDetail {
-  if (!isObjectLike(value)) return false;
-  const detailRecord = value;
-  if (!isPluginStateView(value)) return false;
-
-  const homepage = detailRecord.homepage;
-  const details = detailRecord.details;
-  const releaseNotes = detailRecord.releaseNotes;
-  const skills = detailRecord.skills;
-  const agents = detailRecord.agents;
-  const sizeBytes = detailRecord.sizeBytes;
-
-  return (
-    (sizeBytes === undefined ||
-      (typeof sizeBytes === 'number' && Number.isInteger(sizeBytes) && sizeBytes >= 0)) &&
-    (homepage === undefined || typeof homepage === 'string') &&
-    (details === undefined ||
-      (Array.isArray(details) &&
-        details.every(item => typeof item === 'string' && item.trim().length > 0))) &&
-    (releaseNotes === undefined ||
-      (Array.isArray(releaseNotes) && releaseNotes.every(isPluginReleaseNote))) &&
-    (skills === undefined || (Array.isArray(skills) && skills.every(isPluginStoreCapability))) &&
-    (agents === undefined || (Array.isArray(agents) && agents.every(isPluginStoreCapability)))
-  );
-}
-
-function isPluginRemoteInstallResult(value: unknown): value is PluginRemoteInstallResult {
-  if (!isObjectLike(value)) return false;
-  if (value.status === 'awaiting-restart') {
-    return typeof value.pluginId === 'string' && typeof value.version === 'string' && value.restartRequired === true;
-  }
-  if (value.status === 'installed') {
-    return (
-      typeof value.pluginId === 'string' &&
-      typeof value.version === 'string' &&
-      (typeof value.previousVersion === 'string' || value.previousVersion === null) &&
-      typeof value.restartRequired === 'boolean'
-    );
-  }
-  if (value.status === 'skipped') {
-    return (
-      typeof value.pluginId === 'string' &&
-      typeof value.version === 'string' &&
-      (value.reason === 'current' || value.reason === 'incompatible') &&
-      (value.detail === undefined || typeof value.detail === 'string')
-    );
-  }
-  if (value.status === 'failed') {
-    return (
-      typeof value.pluginId === 'string' &&
-      (typeof value.version === 'string' || value.version === null) &&
-      typeof value.error === 'string' &&
-      (value.errorCode === undefined || typeof value.errorCode === 'string')
-    );
-  }
-  return false;
-}
-
-function isPluginRemoteUpdateCheckResult(value: unknown): value is PluginRemoteUpdateCheckResult {
-  if (!isObjectLike(value)) return false;
-  if (value.status === 'available') {
-    return (
-      typeof value.pluginId === 'string' &&
-      (typeof value.currentVersion === 'string' || value.currentVersion === null) &&
-      typeof value.latestVersion === 'string' &&
-      (value.minApp === undefined || typeof value.minApp === 'string') &&
-      (value.rendererUi === undefined || typeof value.rendererUi === 'string')
-    );
-  }
-  if (value.status === 'current') {
-    return (
-      typeof value.pluginId === 'string' &&
-      typeof value.currentVersion === 'string' &&
-      typeof value.latestVersion === 'string'
-    );
-  }
-  if (value.status === 'incompatible') {
-    return (
-      typeof value.pluginId === 'string' &&
-      (typeof value.currentVersion === 'string' || value.currentVersion === null) &&
-      typeof value.latestVersion === 'string' &&
-      typeof value.detail === 'string'
-    );
-  }
-  if (value.status === 'failed') {
-    return (
-      typeof value.pluginId === 'string' &&
-      (typeof value.currentVersion === 'string' || value.currentVersion === null) &&
-      (typeof value.latestVersion === 'string' || value.latestVersion === null) &&
-      typeof value.error === 'string' &&
-      (value.errorCode === undefined || typeof value.errorCode === 'string')
-    );
-  }
-  return false;
-}
-
-function parsePluginListResult(result: unknown): PluginListIpcResult {
-  if (!isObjectLike(result)) {
-    return { success: false, error: createPluginRuntimeError('pluginStateResponseInvalid') };
-  }
-
-  const record = result;
-  if (record.success !== true) {
-    return {
-      success: false,
-        error: record.error === undefined
-          ? createPluginRuntimeError('pluginStateReadFailed')
-          : normalizePluginRuntimeUserError(record.error),
-    };
-  }
-
-  if (!Array.isArray(record.data) || !record.data.every(isPluginStateView)) {
-    return { success: false, error: createPluginRuntimeError('pluginStateSchemaInvalid') };
-  }
-
-  return { success: true, data: record.data };
-}
-
-function parsePluginStoreListResult(result: unknown): PluginStoreListIpcResult {
-  if (!isObjectLike(result)) {
-    return { success: false, error: createPluginRuntimeError('pluginStoreListResponseInvalid') };
-  }
-
-  const record = result;
-  if (record.success !== true) {
-    return {
-      success: false,
-      error: record.error === undefined
-        ? createPluginRuntimeError('pluginStoreListReadFailed')
-        : normalizePluginRuntimeUserError(record.error),
-    };
-  }
-
-  const data = record.data;
-  if (!isObjectLike(data)
-    || typeof data.remoteServiceEnabled !== 'boolean'
-    || !Array.isArray(data.items)
-    || !data.items.every(isPluginStoreListItem)) {
-    return { success: false, error: createPluginRuntimeError('pluginStoreListSchemaInvalid') };
-  }
-
-  return { success: true, data: { items: data.items, remoteServiceEnabled: data.remoteServiceEnabled } };
-}
-
-function parsePluginStoreDetailResult(result: unknown): PluginStoreDetailIpcResult {
-  if (!isObjectLike(result)) {
-    return { success: false, error: createPluginRuntimeError('pluginStoreDetailResponseInvalid') };
-  }
-
-  const record = result;
-  if (record.success !== true) {
-    return {
-      success: false,
-      error: record.error === undefined
-        ? createPluginRuntimeError('pluginStoreDetailReadFailed')
-        : normalizePluginRuntimeUserError(record.error),
-    };
-  }
-
-  if (!isPluginStoreDetail(record.data)) {
-    return { success: false, error: createPluginRuntimeError('pluginStoreDetailSchemaInvalid') };
-  }
-
-  return { success: true, data: record.data };
-}
-
-function parsePluginRemoteInstallResult(result: unknown): PluginRemoteInstallIpcResult {
-  if (!isObjectLike(result)) {
-    return { success: false, error: createPluginRuntimeError('pluginRemoteInstallResponseInvalid') };
-  }
-
-  const record = result;
-  if (record.success !== true) {
-    return {
-      success: false,
-      error: record.error === undefined
-        ? createPluginRuntimeError('pluginRemoteInstallFailed')
-        : normalizePluginRuntimeUserError(record.error),
-    };
-  }
-
-  if (!isPluginRemoteInstallResult(record.data)) {
-    return { success: false, error: createPluginRuntimeError('pluginRemoteInstallSchemaInvalid') };
-  }
-
-  return { success: true, data: record.data };
-}
-
-function parsePluginRemoteUpdateCheckResult(result: unknown): PluginRemoteUpdateCheckIpcResult {
-  if (!isObjectLike(result)) {
-    return { success: false, error: createPluginRuntimeError('pluginRemoteUpdateCheckResponseInvalid') };
-  }
-
-  const record = result;
-  if (record.success !== true) {
-    return {
-      success: false,
-      error: record.error === undefined
-        ? createPluginRuntimeError('pluginRemoteUpdateCheckFailed')
-        : normalizePluginRuntimeUserError(record.error),
-    };
-  }
-
-  if (!isPluginRemoteUpdateCheckResult(record.data)) {
-    return { success: false, error: createPluginRuntimeError('pluginRemoteUpdateCheckSchemaInvalid') };
-  }
-
-  return { success: true, data: record.data };
-}
+const parsePluginListResult = decodePluginResponse<PluginStateView[]>(
+  PluginStatesSchema, 'pluginStateResponseInvalid', 'pluginStateReadFailed', 'pluginStateSchemaInvalid',
+);
+const parsePluginStoreListResult = decodePluginResponse<PluginStoreListData>(
+  PluginStoreListSchema, 'pluginStoreListResponseInvalid', 'pluginStoreListReadFailed', 'pluginStoreListSchemaInvalid',
+);
+const parsePluginStoreDetailResult = decodePluginResponse<PluginStoreDetail>(
+  PluginStoreDetailSchema, 'pluginStoreDetailResponseInvalid', 'pluginStoreDetailReadFailed', 'pluginStoreDetailSchemaInvalid',
+);
+const parsePluginRemoteInstallResult = decodePluginResponse<PluginRemoteInstallResult>(
+  PluginRemoteInstallSchema, 'pluginRemoteInstallResponseInvalid', 'pluginRemoteInstallFailed', 'pluginRemoteInstallSchemaInvalid',
+);
+const parsePluginRemoteUpdateCheckResult = decodePluginResponse<PluginRemoteUpdateCheckResult>(
+  PluginRemoteUpdateCheckSchema, 'pluginRemoteUpdateCheckResponseInvalid', 'pluginRemoteUpdateCheckFailed', 'pluginRemoteUpdateCheckSchemaInvalid',
+);
 
 function parsePluginMutationResult(result: unknown): PluginMutationResult {
   if (!isObjectLike(result)) {

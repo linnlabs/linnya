@@ -113,7 +113,7 @@
 4	SCALE-05-spacing	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckFilmstrip.css
 3	SCALE-07-duration	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckFilmstrip.css
 3	SCALE-08-easing	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckFilmstrip.css
-3	SCALE-04-radius	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckNavigatorBar.css
+2	SCALE-04-radius	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckNavigatorBar.css
 6	SCALE-05-spacing	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckNavigatorBar.css
 3	SCALE-07-duration	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckNavigatorBar.css
 3	SCALE-08-easing	packages/plugins/slides/src/renderer/features/deckNavigator/ui/DeckNavigatorBar.css
