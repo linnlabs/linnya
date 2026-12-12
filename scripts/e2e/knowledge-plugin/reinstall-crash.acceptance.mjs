@@ -7,16 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { acceptance } from '../../development/features/desktop-probe/acceptance/probeAcceptance.mjs';
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
 import { clickNamed, installKnowledgeForScenario, openKnowledgeStoreDetail } from './knowledgeStore.fixture.mjs';
+import { uncommittedInstall as uncommitted, installationCheckpoints } from './checkpointCases.mjs';
 
 const [mode = 'reinstall', checkpointName = 'after-install-record'] = process.argv.slice(2);
-const uncommitted = ['after-stage', 'after-install-record', 'during-migration', 'before-commit'];
-const checkpoints = mode === 'install'
-  ? [...uncommitted, 'before-pointer', 'after-pointer']
-  : ['after-stage', 'after-install-record', 'before-commit', 'before-pointer', 'after-pointer', 'before-removal-marker', 'after-removal-marker'];
-assert.ok(['install', 'reinstall'].includes(mode) && checkpoints.includes(checkpointName));
+assert.ok(Object.hasOwn(installationCheckpoints, mode) && installationCheckpoints[mode].includes(checkpointName));
 const committed = !uncommitted.includes(checkpointName);
 process.env.LINNYA_PLUGIN_RENDERER_BUNDLE = 'disk';
 const evidence = createEvidence(`knowledge-${mode}-${checkpointName}`, { files: [
+  'scripts/e2e/knowledge-plugin/checkpointCases.mjs',
   'scripts/e2e/knowledge-plugin/reinstall-crash.acceptance.mjs',
   'scripts/e2e/knowledge-plugin/reinstall-crash.fixture.ts',
 ] });

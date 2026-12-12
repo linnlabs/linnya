@@ -142,6 +142,7 @@
     "build": "pnpm run build:wasm && pnpm run build:frontend && pnpm run build:backend",
     "seed:conversation:long-history": "cross-env LINNYA_DEV_MODE=true node scripts/test-runner/run-test-with-electron.cjs scripts/benchmark/seed-conversation-long-history.ts",
     "test": "vitest run",
+    "test:frontend:e2e": "node scripts/e2e/frontend-suite/run.mjs",
     "test:web": "vitest run src/infra/adapters/web-http src/infra/adapters/web-fetch src/infra/adapters/web-search src/infra/adapters/web-read src/tools/web src/domains/evidence/features/bundle-store/orchestration/__tests__/evidenceBundleStore.test.ts scripts/benchmark/web-reliability",
     "test:web:e2e": "vitest run src/tools/web/__tests__/webBusiness.integration.test.ts src/tools/web/__tests__/readLadder.integration.test.ts src/tools/web/__tests__/localHttpProvider.integration.test.ts src/tools/web/__tests__/webEvidenceStore.test.ts src/tools/web/__tests__/webCacheBusiness.integration.test.ts src/domains/evidence/features/bundle-store/orchestration/__tests__/evidenceBundleStore.test.ts",
     "test:web-render:electron": "node scripts/e2e/web-render/run-electron-web-render-e2e.mjs",
