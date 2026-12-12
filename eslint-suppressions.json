@@ -843,6 +843,11 @@
       "count": 6
     }
   },
+  "apps/renderer/domains/editor/features/Revision/utils/pending/__test__/nonInsertPendingRevisionBatchApplier.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
   "apps/renderer/domains/editor/features/Revision/utils/pending/__test__/pendingExecutionPlan.spec.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
@@ -851,11 +856,6 @@
   "apps/renderer/domains/editor/features/Revision/utils/pending/__test__/pendingTableBlockApplier.spec.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 14
-    }
-  },
-  "apps/renderer/domains/editor/features/Revision/utils/pending/__test__/updatePendingRevisionApplier.spec.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 10
     }
   },
   "apps/renderer/domains/editor/features/Revision/utils/pending/insertPendingRevisionApplier.ts": {

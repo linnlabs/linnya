@@ -14,9 +14,9 @@ export * from './applyPendingRevisions'
 export * from './pendingRevisionTypes'
 
 // 单条应用器
-export * from './updatePendingRevisionApplier'
+// update/delete 的单一 owner 是批量应用器：单条路径已经退役，避免两份实现漂移。
+export * from './nonInsertPendingRevisionBatchApplier'
 export * from './insertPendingRevisionApplier'
-export * from './deletePendingRevisionApplier'
 
 // 表格解析工具
 export * from './pipeTableParser'
