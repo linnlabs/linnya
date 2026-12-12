@@ -58,6 +58,38 @@ function requireController(
 }
 
 describe('useReadySlideVisualResources', () => {
+  it('切页和离开舞台时撤销旧帧的空闲预热，只预热当前页的相邻页', async () => {
+    const slides = [createSlide('A', 0), createSlide('B', 1), createSlide('C', 2)];
+    const targetSlide = ref(slides[0]);
+    const idle = new Set<() => void>();
+    const loaded: string[] = [];
+    const scope = effectScope();
+    scope.run(() => useReadySlideVisualResources({
+      targetSlide, allSlides: ref(slides),
+      loadResources: async slide => {
+        loaded.push(slide.slideId);
+        return createVisualResources(slide.slideId);
+      },
+      schedulePrewarm(work) {
+        idle.add(work);
+        return () => idle.delete(work);
+      },
+    }));
+    await nextTick();
+    expect(idle.size).toBe(1);
+    targetSlide.value = slides[1];
+    expect(idle.size).toBe(0);
+    await nextTick();
+    expect(loaded).toEqual(['A', 'B']);
+    for (const work of idle) work();
+    expect(loaded).toEqual(['A', 'B', 'A', 'C']);
+    targetSlide.value = slides[2];
+    await nextTick();
+    expect(idle.size).toBe(1);
+    scope.stop();
+    expect(idle.size).toBe(0);
+  });
+
   it('keeps the displayed frame during a zoom upgrade and after a failed decode', async () => {
     const slide = createSlide('zoom', 0);
     const display = ref({ pixelsPerInch: 96, slideWidth: 10, slideHeight: 6 });

@@ -201,7 +201,7 @@ import {
   useSlidesPreviewLocalization,
 } from '../../features/previewRenderState';
 import { isKonvaNodeSupported } from '../../features/konvaPreview';
-import { useReadySlideVisualResources } from '../../features/renderVisualResources';
+import { useReadySlideVisualResources } from '../../features/renderVisualResources/stage';
 import { collectManualTranslationPreviews, collectManualVisualPreviews, mergeManualTranslationPreviews, projectManualEditableTargetSelection } from '../../features/manualEditing/preview';
 import { resolveManualEditingCursor, canResizeManualTarget, canResizeTextWidth, useManualEditingEnabled } from '../../features/manualEditing/selection';
 import { ManualResizeHandles, ManualTextWidthHandles, useManualEditingLocalization } from '../../features/manualEditing/ui';

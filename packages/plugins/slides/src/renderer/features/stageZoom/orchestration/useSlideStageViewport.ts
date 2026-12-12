@@ -1,12 +1,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
+import { onNextFrame, useFrameBatch } from '@linnya/renderer-ui';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
 import { useSlidesUiStore } from '../../../store/slidesUiStore';
 import { DEFAULT_SLIDE_SIZE, INCHES_TO_PX, KONVA_RASTER_SETTLE_DELAY_MS, SLIDE_STAGE_FIT_PADDING, SLIDE_STAGE_SCROLL_GUTTER, ZOOM_MAX, ZOOM_MIN, ZOOM_WHEEL_SENSITIVITY } from '../../../shared/constants';
 import { computeFitScale } from '../../../shared/slideScale';
 import { computeAnchoredScrollPosition, computeInitialScrollableStageScroll, computeScrollableStageLayout } from '../../../shared/stageViewport';
 import { computeWheelZoomLevel } from '../../../shared/zoomBehavior';
-import { clampKonvaRasterScale, resolveKonvaMaxRasterScale, useKonvaRasterScale } from '../../konvaPreview';
+import { clampKonvaRasterScale, resolveKonvaMaxRasterScale } from '../../konvaPreview';
+import { useKonvaRasterScale } from '../../konvaPreview/stage';
 import type { SlideStageViewportOptions } from '../definitions/slideStageViewport';
 
 /** 滚动、fit、锚点缩放与光栅清晰度共用一个生命周期，编辑手势只消费坐标事实。 */
@@ -23,9 +25,11 @@ export function useSlideStageViewport(options: SlideStageViewportOptions) {
   /** 首次 viewport 测量完成后置 true，在此之前隐藏内容防止 fitScale=1 的首帧闪烁 */
   const viewportMeasured = ref(false);
   let pendingZoomAnchor: { x: number; y: number } | null = null;
-  let zoomCommitRafId: number | null = null;
+  let cancelZoomFrame: (() => void) | undefined;
   let latestZoomCommitId = 0;
-  let stageOverlayGeometryRafId: number | null = null;
+  const { request: scheduleStageOverlayGeometryUpdate } = useFrameBatch(() => {
+    stageOverlayGeometryRevision.value += 1;
+  });
   let stageOverlayScrollViewport: HTMLElement | null = null;
 
   const {
@@ -98,18 +102,10 @@ export function useSlideStageViewport(options: SlideStageViewportOptions) {
 
   onBeforeUnmount(() => {
     resizeObserver.disconnect();
-    if (zoomCommitRafId !== null) {
-      window.cancelAnimationFrame(zoomCommitRafId);
-      zoomCommitRafId = null;
-    }
-    if (stageOverlayGeometryRafId !== null) {
-      window.cancelAnimationFrame(stageOverlayGeometryRafId);
-      stageOverlayGeometryRafId = null;
-    }
+    cancelZoomCommit();
     bindStageOverlayScrollViewport(null);
     window.removeEventListener('resize', scheduleStageOverlayGeometryUpdate);
     disposeKonvaRasterScale();
-    latestZoomCommitId = 0;
     destroyOverlayScroll();
   });
 
@@ -190,14 +186,12 @@ export function useSlideStageViewport(options: SlideStageViewportOptions) {
     );
   }
 
-  function scheduleStageOverlayGeometryUpdate(): void {
-    if (stageOverlayGeometryRafId !== null) {
-      return;
-    }
-    stageOverlayGeometryRafId = window.requestAnimationFrame(() => {
-      stageOverlayGeometryRafId = null;
-      stageOverlayGeometryRevision.value += 1;
-    });
+  function cancelZoomCommit(): void {
+    // 帧回调可能已开始等待滚动容器就绪，此时还要撤销它回写旧锚点的资格。
+    latestZoomCommitId += 1;
+    cancelZoomFrame?.();
+    cancelZoomFrame = undefined;
+    pendingZoomAnchor = null;
   }
 
   async function resetViewportScroll(): Promise<void> {
@@ -282,13 +276,8 @@ export function useSlideStageViewport(options: SlideStageViewportOptions) {
   watch(
     () => options.activeSlideId.value,
     async () => {
-      latestZoomCommitId += 1;
+      cancelZoomCommit();
       commitKonvaRasterScale(renderScale.value);
-      if (zoomCommitRafId !== null) {
-        window.cancelAnimationFrame(zoomCommitRafId);
-        zoomCommitRafId = null;
-      }
-      pendingZoomAnchor = null;
       await resetViewportScroll();
     },
     { flush: 'post' },
@@ -298,12 +287,7 @@ export function useSlideStageViewport(options: SlideStageViewportOptions) {
     () => [zoomMode.value, renderScale.value] as const,
     async ([nextMode, nextScale], [prevMode, prevScale]) => {
       if (nextMode === 'fit') {
-        latestZoomCommitId += 1;
-        if (zoomCommitRafId !== null) {
-          window.cancelAnimationFrame(zoomCommitRafId);
-          zoomCommitRafId = null;
-        }
-        pendingZoomAnchor = null;
+        cancelZoomCommit();
         if (prevMode !== 'fit') {
           await resetViewportScroll();
         }
@@ -332,22 +316,13 @@ export function useSlideStageViewport(options: SlideStageViewportOptions) {
         gutter: SLIDE_STAGE_SCROLL_GUTTER,
         verticalInsets: SLIDE_STAGE_FIT_PADDING,
       });
-      pendingZoomAnchor = null;
-      const commitId = ++latestZoomCommitId;
+      cancelZoomCommit();
+      const commitId = latestZoomCommitId;
 
-      if (zoomCommitRafId !== null) {
-        window.cancelAnimationFrame(zoomCommitRafId);
-      }
-
-      zoomCommitRafId = window.requestAnimationFrame(() => {
-        zoomCommitRafId = null;
-        void nextTick().then(async () => {
-          if (commitId !== latestZoomCommitId) {
-            return;
-          }
-
-          const resolvedViewport = await ensureStageOverlay();
-          if (!resolvedViewport) return;
+      cancelZoomFrame = onNextFrame(() => {
+        cancelZoomFrame = undefined;
+        void ensureStageOverlay().then(resolvedViewport => {
+          if (!resolvedViewport || commitId !== latestZoomCommitId) return;
 
           const nextScroll = computeAnchoredScrollPosition({
             anchorViewportX: anchor.x,

@@ -38,7 +38,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, getCurrentScope, ref } from 'vue';
+import { useTimer } from '@linnya/renderer-ui';
 import { ChevronIcon, CopyIcon } from '@linnya/renderer-ui/icons';
 
 const props = defineProps<{
@@ -49,7 +50,8 @@ const COPY_FEEDBACK_DURATION_MS = 2_000;
 
 const expanded = ref(false);
 const copyFeedback = ref<'idle' | 'copied' | 'failed'>('idle');
-let copyFeedbackTimer: ReturnType<typeof setTimeout> | undefined;
+const scope = getCurrentScope();
+const copyFeedbackTimer = useTimer();
 
 const copyButtonTitle = computed(() => {
   if (copyFeedback.value === 'copied') return '已复制错误日志';
@@ -58,11 +60,11 @@ const copyButtonTitle = computed(() => {
 });
 
 function settleCopyFeedback(next: 'copied' | 'failed'): void {
+  // 写剪贴板可能晚于错误面板关闭，不能在作用域释放后再开始计时。
+  if (!scope?.active) return;
   copyFeedback.value = next;
-  if (copyFeedbackTimer !== undefined) clearTimeout(copyFeedbackTimer);
-  copyFeedbackTimer = setTimeout(() => {
+  copyFeedbackTimer.start(() => {
     copyFeedback.value = 'idle';
-    copyFeedbackTimer = undefined;
   }, COPY_FEEDBACK_DURATION_MS);
 }
 
@@ -75,8 +77,4 @@ async function copyLog(): Promise<void> {
     settleCopyFeedback('failed');
   }
 }
-
-onBeforeUnmount(() => {
-  if (copyFeedbackTimer !== undefined) clearTimeout(copyFeedbackTimer);
-});
 </script>

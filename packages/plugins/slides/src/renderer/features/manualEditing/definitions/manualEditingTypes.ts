@@ -65,6 +65,8 @@ export type { EditingVisualOperation as ManualEditingVisualOperation, EditingVis
  */
 export interface ManualEditIntent {
   readonly operation: SlidesManualEditCommandOperation;
+  /** 粘贴和重复对象都按 insert_objects 写入，提示需要区分用户发起的动作。 */
+  readonly clipboardAction?: 'paste' | 'duplicate';
   readonly translationPreviews?: readonly ManualEditingTranslationPreview[];
   readonly visualPreviews?: readonly ManualEditingVisualPreview[];
   /** 本地图片只供待保存画面读取，不属于 operation 或持久化数据。 */

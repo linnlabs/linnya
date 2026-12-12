@@ -54,9 +54,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { VStage } from './konvaComponents';
-import {
-  useKonvaStage,
-} from '../../../features/konvaPreview';
+import { useKonvaStage } from '../../../features/konvaPreview/stage';
 import type { RenderSlideSize, SlideRenderModel } from '../../../types/render';
 import {
   SLIDE_BACKGROUND_IMAGE_RESOURCE_KEY,

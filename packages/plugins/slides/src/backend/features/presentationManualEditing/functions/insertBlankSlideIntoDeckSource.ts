@@ -307,10 +307,8 @@ function readPropertyName(
 }
 
 function notStaticError(detail: string): SlidesSlideInsertionSourceError {
-  return new SlidesSlideInsertionSourceError(
-    'slides_not_static',
-    `${detail}当前页面结构无法从界面直接插入空白页，请让 AI 修改源码。`,
-  );
+  // 对象插入和页序操作共享这段校验，只有界面知道触发它的具体动作。
+  return new SlidesSlideInsertionSourceError('slides_not_static', detail);
 }
 
 /** 页面增删复制共用同一静态源码合同，避免各写入口重新猜测页面边界。 */
