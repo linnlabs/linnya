@@ -161,6 +161,9 @@ function formatWriteObservation(params: {
 }): string {
   const buildStatus = readString(params.result.toolResultData, 'buildStatus');
   if (params.result.changed === false) {
+    if (buildStatus === 'draft') {
+      return `Slides 文件源码无变化，草稿仍编译失败，当前不可预览：${params.path}。请根据下方错误修复源码。`;
+    }
     return `Slides 文件源码无变化，沿用当前版本：${params.path}；version_id: ${readString(params.result.toolResultData, 'versionId')}。`;
   }
   if (params.operation === 'edit') {
