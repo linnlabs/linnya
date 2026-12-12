@@ -129,6 +129,6 @@ export async function exerciseSidebarAssets(run, projectId) {
   await pickConversation('在项目对话页选中合成对话');
   await click('回到合成项目列表', { name: '返回', role: 'button' });
   const outer = (await run.scene()).entries.find(entry => entry.role === 'button' && entry.name.startsWith('Probe Explore 001'));
-  await click('展开项目列表的合成对话', { entry: outer });
+  if (!await run.projectExpanded(css(outer.selector))) await click('展开项目列表的合成对话', { entry: outer });
   await pickConversation('在展开的项目行中选中合成对话');
 }
