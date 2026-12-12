@@ -24,6 +24,7 @@ import { openRecordingControl } from '../features/dev-recording/orchestration/re
 export { startRendererDevelopmentServer };
 
 export async function runElectronDevelopment({ buildOnly = false } = {}) {
+  const enableRecording = process.platform === 'darwin' && !buildOnly;
   const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
   const pnpmCli = process.env.npm_execpath;
   if (!pnpmCli) throw new Error('请通过 pnpm run dev:electron 启动开发会话');
@@ -48,7 +49,7 @@ export async function runElectronDevelopment({ buildOnly = false } = {}) {
           // 只构建时首轮成功就让 watcher 退出交还内存；进程退出后名额才让给下一个构建。
           return buildOnly ? { ready: build.ready.then(build.release) } : build;
         }
-        rendererStartup = startRendererDevelopmentServer();
+        rendererStartup = startRendererDevelopmentServer({ recording: enableRecording });
         return { ready: rendererStartup };
       }, { concurrency: os.availableParallelism() }).then(() => 'ready'),
       failed,
@@ -61,7 +62,7 @@ export async function runElectronDevelopment({ buildOnly = false } = {}) {
     // 已收到本轮全部成功事件；此处不再运行 wait-on 或第二轮编译。
     // 只在回环开 CDP，供探针 --attach 只读查看本会话；端口与 Renderer 地址写进本实例 profile。
     // Desktop 以约定退出码请求重开时（后台服务停止后恢复），只重启 Electron，保留 Vite 与构建 watcher。
-    if (process.platform === 'darwin') recording = await openRecordingControl(repositoryRoot, url);
+    if (enableRecording) recording = await openRecordingControl(repositoryRoot, url);
     while (true) {
       const cdpPort = await reserveLoopbackPort();
       recording?.setPagePort(cdpPort);

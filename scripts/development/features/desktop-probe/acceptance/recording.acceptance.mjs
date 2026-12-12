@@ -49,6 +49,23 @@ export async function verifyWindowRecording(up, name, run) {
     early: true,
     requestedAt,
   });
+  // 页内采样只保留同源脚本。重载前后都要能从同一份录制读出各自的函数和源码位置。
+  const timerSource = new URL('/recording-fixture.js', up.viteUrl).href;
+  async function recordTimer(segment) {
+    await evaluate(
+      cdp,
+      `setTimeout(function recordedTimer() {
+      const start = performance.now();
+      while (performance.now() - start < 180) {}
+      document.body.style.background = 'blue';
+    }, 0); void 0;
+    //# sourceURL=${timerSource}`
+    );
+    await waitFor(async () => {
+      const frames = await rows(join(dir, 'long-frame-cpu.jsonl'));
+      return frames.some(f => f.segment === segment && f.functions[0]?.name === 'recordedTimer');
+    }, '耗时定时器归因');
+  }
   let manifest;
   try {
     await evaluate(
@@ -61,19 +78,10 @@ export async function verifyWindowRecording(up, name, run) {
       await cdp.send('Input.dispatchKeyEvent', { type, key: '🪶', code: 'KeyF' });
     await run('press', 'Enter');
     await run('scroll', '#scrollbox', '--dy', '130');
+    await recordTimer(1);
     await run('reload');
     await run('click', '#animate');
-    await evaluate(
-      cdp,
-      `setTimeout(function recordedTimer() {
-      const start = performance.now();
-      while (performance.now() - start < 180) {}
-      document.body.style.background = 'blue';
-    }, 0); void 0;
-    //# sourceURL=recording-fixture.js`
-    );
-    await waitFor(() => evaluate(cdp, "document.body.style.background === 'blue'"), '耗时定时器');
-    await sleep(180);
+    await recordTimer(2);
   } finally {
     cdp.close();
     manifest = await capture.stop();
@@ -121,6 +129,7 @@ export async function verifyWindowRecording(up, name, run) {
       changed.ms - click.ms < 100,
     JSON.stringify({ click, log, changed, previous, uncertainty })
   );
+  assert.ok(index.every(f => manifest.segments.some(s => s.id === f.segment)), '每张图包括首图都应能定位到文档段');
   assert.ok(index.some(f => f.segment === 2));
   assert.ok((await rows(join(dir, 'app-timing.jsonl'))).length > 0);
   const end = await readFile(join(dir, 'actions.jsonl'), 'utf8');
@@ -161,12 +170,16 @@ export async function verifyWindowRecording(up, name, run) {
   const complete = await query('show', 'take');
   assert.equal(complete.actions[0].firstInSegment, true);
   assert.equal(complete.actions[0].beforeFirstImageReceived, true);
-  const timer = complete.longFrames.find(
-    f => f.segment === 2 && f.functions?.[0]?.name === 'recordedTimer'
-  );
-  assert.ok(timer, JSON.stringify(complete.longFrames));
-  assert.equal(timer.functions[0].source, 'recording-fixture.js');
-  assert.ok(timer.functions[0].samples > 1);
+  const timers = [1, 2].map(segment => {
+    const timer = complete.longFrames.find(
+      f => f.segment === segment && f.functions?.[0]?.name === 'recordedTimer'
+    );
+    assert.ok(timer, JSON.stringify(complete.longFrames));
+    const hit = timer.functions[0];
+    assert.equal(hit.source, timerSource);
+    assert.ok(hit.line > 0 && hit.column > 0 && hit.samples > 1);
+    return hit;
+  });
   assert.ok(complete.manifest.cpuSampling.overhead);
   const number = complete.actions.find(
     a => a.target?.selector === '#verify' && a.kind === 'click'
@@ -185,7 +198,7 @@ export async function verifyWindowRecording(up, name, run) {
   assert.ok((await readFile(sheet.artifacts[0].path)).length > 0);
   return {
     segments: manifest.segments.length,
-    timer: timer.functions[0],
+    timers,
     clickMs: click.ms,
     visibleMs: changed.ms,
     logMs: log.ms,

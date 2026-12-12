@@ -239,6 +239,8 @@ try {
     const { createServer } = await import('node:http');
     const server = createServer((_request, response) => {
       response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      // 玩具页允许验收脚本主动测试采样，不安装开发录制通道。
+      response.setHeader('Document-Policy', 'js-profiling');
       response.end(readOptional(fileURLToPath(new URL('../acceptance/toy-app/page.html', import.meta.url))));
     });
     await new Promise((resolve, reject) => {

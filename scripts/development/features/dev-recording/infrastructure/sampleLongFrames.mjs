@@ -1,3 +1,4 @@
+import { frameHotspots } from '../functions/frameHotspots.mjs';
 import { cpuSampleIntervalUs } from '../definitions/recording.mjs';
 
 // TimeTicks 是 Chromium 的单调时钟；页面重载会重置 performance.now()，但不会重置它。
@@ -19,7 +20,7 @@ export async function sampleLongFrames(cdp, requestedAt) {
       await cdp.send('Profiler.disable');
       const nodes = new Map(profile.nodes.map(node => [node.id, node.callFrame]));
       frames.sort((a, b) => a.ms - b.ms);
-      const counts = frames.map(() => new Map());
+      const counts = frames.map(frameHotspots);
       let tick = profile.startTime;
       for (const [i, id] of profile.samples.entries()) {
         tick += profile.timeDeltas[i];
@@ -36,29 +37,18 @@ export async function sampleLongFrames(cdp, requestedAt) {
         if (!frame || ms >= frame.ms + frame.duration) continue;
         const call = nodes.get(id);
         if (!call?.url) continue;
-        // 同一函数可能从不同调用栈进入，按源码位置合计自身采样次数。
-        const key = JSON.stringify([
-          call.scriptId,
-          call.lineNumber,
-          call.columnNumber,
-          call.functionName,
-        ]);
-        const hits = counts[lo - 1];
-        const hit = hits.get(key) ?? {
+        counts[lo - 1].add({
           name: call.functionName,
           source: call.url,
           line: call.lineNumber + 1,
           column: call.columnNumber + 1,
-          samples: 0,
-        };
-        hit.samples++;
-        hits.set(key, hit);
+        });
       }
       for (const [i, frame] of frames.entries()) {
         journal.append({
           segment: frame.segment,
           at: frame.at,
-          functions: [...counts[i].values()].sort((a, b) => b.samples - a.samples).slice(0, 5),
+          functions: counts[i].top(),
         });
       }
     },

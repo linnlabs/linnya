@@ -505,6 +505,7 @@ test('startRendererDevelopmentServer 支持 watch: null 覆盖 vite.config.mjs �
       log: () => {},
     });
     try {
+      assert.equal((await fetch(disabled.url)).headers.get('Document-Policy'), null);
       assert.equal(disabled.viteServer.config.server.watch, null);
       assert.notEqual(disabled.viteServer.watcher.constructor.name, 'FSWatcher');
     } finally {
@@ -515,11 +516,13 @@ test('startRendererDevelopmentServer 支持 watch: null 覆盖 vite.config.mjs �
       root,
       port: 5298,
       cacheDir: join(root, 'cache-enabled'),
+      recording: true,
       log: () => {},
     });
     try {
-    assert.notEqual(enabled.viteServer.config.server.watch, null);
-    assert.equal(enabled.viteServer.watcher.constructor.name, 'FSWatcher');
+      assert.equal((await fetch(enabled.url)).headers.get('Document-Policy'), 'js-profiling');
+      assert.notEqual(enabled.viteServer.config.server.watch, null);
+      assert.equal(enabled.viteServer.watcher.constructor.name, 'FSWatcher');
     } finally {
       await enabled.viteServer.close();
     }

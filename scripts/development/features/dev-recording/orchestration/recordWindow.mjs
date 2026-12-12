@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { connectCdp, findPage } from '../../dev-attach/cdp.mjs';
 import { capturePageFrames } from '../infrastructure/capturePageFrames.mjs';
-import { sampleLongFrames } from '../infrastructure/sampleLongFrames.mjs';
+import { sampleRecordingFrames } from '../infrastructure/sampleRecordingFrames.mjs';
 import { observePage } from '../infrastructure/observePage.mjs';
 import {
   copyRendererLog,
@@ -58,8 +58,9 @@ export async function recordWindow(
     profile,
     cpuSampling: {
       intervalUs: cpuSampleIntervalUs,
+      method: 'js-self-profiling',
       overhead:
-        '录制期间定期采样渲染线程，可能增加延迟。样本数用于排列热点，实际额外耗时需关闭录制对照测量。',
+        '录制期间定期采样主文档同源脚本，可能增加延迟。样本数用于排列热点，实际额外耗时需关闭录制对照测量。',
     },
     segments: [],
     gaps: [],
@@ -75,10 +76,9 @@ export async function recordWindow(
     received = 0;
   const batches = [];
   const segmentFor = time =>
-    manifest.segments.findLast(s => s.start <= time)?.id ?? manifest.segments[0]?.id ?? null;
+    firstAfterAttach?.id ?? manifest.segments.findLast(s => s.start <= time)?.id ?? manifest.segments[0]?.id ?? null;
   const locate = time => ({ ms: time - requestedAt, segment: segmentFor(time) });
   let sampler;
-  let longFrames = [];
   let scroll;
   function flushScroll() {
     if (scroll) journals.actions.append(scroll);
@@ -117,7 +117,7 @@ export async function recordWindow(
       const start = Math.max(requestedAt, origin, firstAfterAttach?.at ?? 0);
       if (previous) previous.end ??= start;
       const segment = {
-        id: manifest.segments.length + 1,
+        id: firstAfterAttach?.id ?? manifest.segments.length + 1,
         reason: firstAfterAttach?.reason ?? 'reload',
         origin,
         start,
@@ -125,6 +125,7 @@ export async function recordWindow(
         viewport: entry.viewport,
       };
       manifest.segments.push(segment);
+      sampler.document(origin);
       manifest.gaps.push({
         reason: 'observer-start',
         startMs: start - requestedAt,
@@ -145,21 +146,22 @@ export async function recordWindow(
     if (stream === 'action') appendAction({ ...row, endMs: origin + entry.end - requestedAt });
     if (stream === 'timing') {
       journals.timing.append(row);
-      if (row.kind === 'long-animation-frame') longFrames.push(row);
+      if (row.kind === 'long-animation-frame') sampler.frame(row);
     }
   }
   async function attach(port, target, reason) {
     const page = await findPage(port, new URL(target).origin);
     if (!page) throw Error('找不到本实例的主窗口页面');
     connection = await connectCdp(page.webSocketDebuggerUrl);
-    firstAfterAttach = { reason, at: reason === 'start' ? requestedAt : Date.now() };
-    stopObserving = await observePage(connection, accept, early && reason === 'start');
+    firstAfterAttach = {
+      id: manifest.segments.length + 1,
+      reason,
+      at: reason === 'start' ? requestedAt : Date.now(),
+    };
+    sampler = sampleRecordingFrames(connection, journals.cpu, recordError);
+    // 快捷键已在隔离环境接收动作。先请求首图，让 Chromium 在接管动作期间准备画面，
+    // 避免刚显示录制就绪才和首次交互争用合成器。首图早于文档消息时使用预留的段号。
     const sample = await clock(connection);
-    const segment = manifest.segments.at(-1);
-    if (!segment || firstAfterAttach) throw Error('主文档观察器未就绪');
-    segment.clockStart = sample;
-    sampler = await sampleLongFrames(connection, requestedAt);
-    segment.cpuClockUncertaintyMs = sampler.clockUncertaintyMs;
     writer = await capturePageFrames(
       connection,
       directory,
@@ -176,6 +178,10 @@ export async function recordWindow(
           locate(Number.isFinite(sourceTime) ? sourceTime * 1000 : receivedAt),
       }
     );
+    stopObserving = await observePage(connection, accept, early && reason === 'start');
+    const segment = manifest.segments.at(-1);
+    if (!segment || firstAfterAttach) throw Error('主文档观察器未就绪');
+    segment.clockStart = sample;
     await writeJson(directory, 'manifest.json', manifest);
   }
   async function detach(reason) {
@@ -193,12 +199,11 @@ export async function recordWindow(
       recordError(error);
     }
     try {
-      if (sampler && !disconnected) await sampler.stop(longFrames, journals.cpu);
+      await sampler?.stop(disconnected);
     } catch (error) {
       recordError(error);
     } finally {
       sampler = undefined;
-      longFrames = [];
     }
     try {
       if (writer) {

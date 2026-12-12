@@ -38,6 +38,7 @@ export const probeAcceptanceScenarios = {
       './probeSupervisor.mjs',
       '../../dev-recording/infrastructure/observePage.mjs',
       '../../dev-recording/infrastructure/sampleLongFrames.mjs',
+      '../../dev-recording/functions/frameHotspots.mjs',
     ],
   },
 };
