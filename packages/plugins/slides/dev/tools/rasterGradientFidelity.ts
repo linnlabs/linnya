@@ -54,3 +54,64 @@ export async function assertGradientFidelityRenders(request: SlideRasterRequest)
   }
   console.log('Gradient fidelity passed: eight angles and 2:1 radial ellipse pixel samples');
 }
+
+export async function assertPaintPngRenders(request: SlideRasterRequest): Promise<void> {
+  const smokeCases: readonly { label: string; rasterRequest: SlideRasterRequest }[] = [
+    {
+      label: 'linear background',
+      rasterRequest: {
+        ...request,
+        requestId: 'slides-raster-linear-background-smoke',
+        slide: { ...request.slide, elements: [] },
+      },
+    },
+    {
+      label: 'radial shape fill',
+      rasterRequest: {
+        ...request,
+        requestId: 'slides-raster-radial-fill-smoke',
+        slide: {
+          ...request.slide,
+          elements: request.slide.elements.filter((element) => element.id === 'radial-fill'),
+        },
+      },
+    },
+    {
+      label: 'linear line stroke',
+      rasterRequest: {
+        ...request,
+        requestId: 'slides-raster-linear-stroke-smoke',
+        slide: {
+          ...request.slide,
+          elements: request.slide.elements.filter((element) => element.id === 'linear-stroke'),
+        },
+      },
+    },
+    { label: 'combined Paint page', rasterRequest: request },
+  ];
+
+  for (const smokeCase of smokeCases) {
+    const result = parseSlideRasterResult(
+      await invokeHiddenWorker('slides-raster', smokeCase.rasterRequest),
+    );
+    if (result.status === 'failure') {
+      throw new Error(`${smokeCase.label}: ${result.error.code}: ${result.error.message}`);
+    }
+    if (result.widthPx !== 2 || result.heightPx !== 2 || !hasPngSignature(result.bytes)) {
+      throw new Error(`${smokeCase.label}: Slides raster worker returned an invalid PNG`);
+    }
+    console.log(`${smokeCase.label} passed: ${result.widthPx}x${result.heightPx}, ${result.bytes.byteLength} bytes`);
+  }
+}
+
+function hasPngSignature(bytes: Uint8Array): boolean {
+  return bytes.length >= 8
+    && bytes[0] === 0x89
+    && bytes[1] === 0x50
+    && bytes[2] === 0x4E
+    && bytes[3] === 0x47
+    && bytes[4] === 0x0D
+    && bytes[5] === 0x0A
+    && bytes[6] === 0x1A
+    && bytes[7] === 0x0A;
+}
