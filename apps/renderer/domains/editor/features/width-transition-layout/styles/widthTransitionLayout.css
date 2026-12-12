@@ -1,0 +1,26 @@
+/*
+ * 宽度过渡期间只排视口附近的根块（规则与实测见本 feature 的 README）。
+ * 占位块没有正文、自带 contain 与显式高度，不参与这里的任何规则。
+ */
+
+/*
+ * 常驻两项，都是为了让过渡开始那一刻切换便宜且不跳：
+ * - contain: style：content-visibility: auto 自带样式隔离；平时没有的话，开始时要连同全部后代重算样式（1,200 段约 37ms）。
+ *   样式隔离只影响 CSS 计数器与引号，编辑器正文不用这两样。
+ * - contain-intrinsic-block-size: auto none：让浏览器记住每块上一次真实渲染的高度，跳过排版的块按这个高度占位，滚动条与阅读位置不动。
+ *   必须在跳过之前至少渲染过一帧才记得住，所以不能等过渡开始再加；代价是有排版的帧（如输入）多一次尺寸检查，1,200 段约 1ms。
+ */
+.ProseMirror > .root-block-outer:not(.root-block-virtual-placeholder, .is-placeholder) {
+  contain: style;
+  contain-intrinsic-block-size: auto none;
+}
+
+/*
+ * 类名与 definitions/widthTransitionLayout.ts 的 EDITOR_WIDTH_TRANSITION_CLASS 一致。
+ * content-visibility: auto 同时带来绘制隔离，块外的内容会被裁掉：悬停时出现的拖拽、版本、批注手柄伸出块外最多约 34px，
+ * 放宽裁剪边界，程序打开侧栏时指针正停在某块上也不会少半个手柄。
+ */
+.editor-width-transition .ProseMirror > .root-block-outer:not(.root-block-virtual-placeholder, .is-placeholder) {
+  content-visibility: auto;
+  overflow-clip-margin: var(--space-10);
+}

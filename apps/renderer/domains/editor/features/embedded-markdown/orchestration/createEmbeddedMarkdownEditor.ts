@@ -72,7 +72,11 @@ export function createEmbeddedMarkdownEditor(
       const insertion = createEmbeddedMarkdownInsertion(editor, () => insertions.delete(insertion));
       insertions.add(insertion); return insertion;
     },
-    setEditable: editable => { if (!editable) { cancelInsertions(); navigation?.cancel(); } editor.setEditable(editable); },
+    setEditable: editable => {
+      if (!editable) { cancelInsertions(); navigation?.cancel(); }
+      // Tiptap 默认会在切换可编辑状态时发出更新，惰性挂载时会把尚未替换的初始正文写回草稿。
+      editor.setEditable(editable, false);
+    },
     focus: () => { editor.commands.focus(); },
     destroy: () => { focus.destroy(); navigation?.dispose(); cancelInsertions(); editor.destroy(); },
   };

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,7 @@ import { createExplorationBudget, formSubmissionResolved, judgeExplorerAction } 
 import { frontierCandidates } from '../functions/explorerFrontier.mjs';
 import { summarizePilotCoverage } from '../functions/explorerPreconditions.mjs';
 import { exploreFrontier } from '../orchestration/probeFrontier.mjs';
+import { createExplorerAudit } from '../infrastructure/explorerAudit.mjs';
 import interceptDesktopEffects from '../runtime/interceptDesktopEffects.cjs';
 
 test('探索编译和底账使用同一原始 SFC 位置，重复行共享一个入口', () => {
@@ -127,7 +128,7 @@ test('离开菜单后复原原触发器，永久删除确认结束分叉', async
   const actions = [];
   let current = page;
   const run = {
-    startFrontier() {}, scene: async () => current, photo: async () => {}, actions,
+    startFrontier() {}, scene: async () => current, actions,
     async action(label, command, { entry }, { restoration }) {
       actions.push({ label, command, restoration });
       current = entry === trigger ? menu : entry === removal ? dialog : page;
@@ -141,6 +142,31 @@ test('离开菜单后复原原触发器，永久删除确认结束分叉', async
   expect(frontier.attempts.at(-1)).toMatchObject({ destructive: true, depth: 1, confirmIndex: 4 });
   expect(actions.at(-1).restoration).toBe('disposable-confirm');
   expect(queue.pending.size).toBe(0);
+});
+
+test('跨分叉重访同一状态复用原图，同一表单的新反馈单独留图且专项标签不会丢失', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'probe-audit-'));
+  try {
+    mkdirSync(join(root, 'artifacts'));
+    const audit = createExplorerAudit(root, 'settings');
+    const page = { text: '地址', entries: [], fields: [], layers: [], geometry: [], alerts: [] };
+    const capture = (state, label, flags) => audit.capture(state, { label, branch: 0, actionIndex: 2, ...flags },
+      async () => ({ width: 1400, height: 900, buffer: Buffer.from(label) }));
+    const first = await capture(page, '填写', {});
+    expect(await capture(page, '表单检查', { checkpoint: true, branch: 1 })).toBe(first);
+    const error = await capture({ ...page, alerts: ['地址无效'] }, '填写', { finding: true });
+    expect(error).not.toBe(first);
+    expect(audit.screenshots()).toMatchObject([
+      { id: first, group: 'checkpoint', checkpoints: ['表单检查'], branch: 0 },
+      { id: error, group: 'finding' },
+    ]);
+    const [index, initial, feedback] = audit.artifacts();
+    expect(readFileSync(initial.path, 'utf8')).toBe('填写');
+    expect(readFileSync(index.path, 'utf8')).toContain('表单检查');
+    expect(feedback.path).not.toBe(initial.path);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('系统调用只写日志，原生文件和消息对话框按取消结束', async () => {

@@ -2,6 +2,11 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.33.0 - 2026-12-12
+
+- `CustomTextInput` 与 `SecretInput` 支持错误态：调用方在输入框上写 `aria-invalid="true"`（属性本来就透传给原生 input），输入框描边变为 `--color-error`，聚焦时保持；`SecretInput` 的显隐按钮同步描边。校验与错误文字仍由调用方负责，错误文字放在字段下方。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
 ## 3.32.0 - 2026-12-12
 
 - 新增 `MiddleTruncateText`（类型 `MiddleTruncateTextProps`）：单行名称放不下时截中间，保留开头和结尾（版本号、扩展名），如“Q4-boar…final-v3.pdf”；放得下时完整显示。配套给手写 DOM 用的 `renderMiddleTruncateText`、判断是否真被截短的 `isMiddleTruncateTextTruncated`，以及拆分规则纯函数 `splitMiddleTruncateText`（类型 `MiddleTruncateParts`）。

@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startExplorerMemorySampling } from '../infrastructure/explorerMemory.mjs';
-import { frameSheet } from '../infrastructure/frameSheet.mjs';
-import { writeArtifact } from '../infrastructure/instanceStore.mjs';
+import { instanceRoot, writeArtifact } from '../infrastructure/instanceStore.mjs';
+import { createExplorerAudit } from '../infrastructure/explorerAudit.mjs';
 import { readPilotInventory, scanDiagnosticCopy } from './probeExplorerInventory.mjs';
 import { runOverviewPilot, runSettingsPilot, runSidebarPilot } from './probeExplorerPilots.mjs';
 import { createProbeExplorerRun } from './probeExplorerRun.mjs';
@@ -31,8 +31,10 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
   const budget = createExplorationBudget(maxActions, maxSeconds);
   const frontier = { attempts: [], pending: [], blocked: [] };
   const queue = { pending: new Map(), finished: new Set(), blocked: new Map() };
+  const root = instanceRoot(name);
+  const audit = createExplorerAudit(root, pilot);
   const record = {
-    coverage: createCoverageLedger(inventory, pilot), actions: [], frames: [],
+    coverage: createCoverageLedger(inventory, pilot), actions: [], audit,
     comparisons: [], checkpoints: [], visibleNames: new Set(),
   };
   const branches = [];
@@ -147,6 +149,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
     clone: { ...session.dataClone, sourceDatabaseUnchanged, sha256: beforeSeed }, budgetExhausted, limits, failure,
     counts, totals, rows, actions: record.actions, frontier, fixtureChecks,
     comparisons: record.comparisons, findings, checkpoints: record.checkpoints,
+    screenshots: audit.screenshots(),
     execution: {
       relaunches, stopReason, actions, elapsedMs: Math.round(elapsed),
       actionsPerMinute: Math.round(actions * 60_000 / elapsed), memory, cleanup, branches,
@@ -166,9 +169,8 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
       id, visibleControls: visibleNames.filter(name => destinationPatterns[id].test(name)),
     })),
   }));
-  const root = probeStatus(name).root;
   const artifacts = [writeArtifact(root, 'coverage-ledger', 'json', JSON.stringify(report, null, 2))];
   artifacts.push(writeArtifact(root, 'diagnostic-copy', 'json', JSON.stringify(copyReview, null, 2)));
-  if (record.frames.length) artifacts.push(await frameSheet(root, record.frames));
+  artifacts.push(...audit.artifacts());
   return { ok: !failure, failure, pilot, counts, totals, actions, findings: findings.length, budgetExhausted, artifacts };
 }

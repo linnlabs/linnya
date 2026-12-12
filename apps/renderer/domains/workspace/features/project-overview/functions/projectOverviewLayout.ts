@@ -12,18 +12,21 @@ export const PROJECT_OVERVIEW_MIN_COLUMN_WIDTH = 72;
 export const PROJECT_OVERVIEW_MAX_COLUMN_WIDTH = 480;
 export const PROJECT_OVERVIEW_MIN_NAME_WIDTH = 160;
 export const PROJECT_OVERVIEW_MAX_NAME_WIDTH = 720;
-// 14px 字号下约放 13 个汉字；更长的文件名截断，需要时拖宽。
-const DEFAULT_NAME_WIDTH = 220;
+// 14px 字号下约放 11 个汉字；更长的文件名截断，需要时拖宽。
+const DEFAULT_NAME_WIDTH = 208;
 
+// 默认显示的几列（名称 + 标签、来源、生成于、最近修改、待处理）连同列间距与行内边距，
+// 要在 1280 宽窗口的主区（约 1020px，扣掉侧栏）里连同两侧留白放下，不出现横向滚动条；
+// 总和变大前先看 projectOverviewFunctions.test.ts 里的这条约束。放不下的内容靠截断，列宽可以手动拖宽。
 const DEFAULT_COLUMNS: readonly ProjectOverviewColumnLayout[] = [
-  { id: 'tags', visible: true, width: 160 },
+  { id: 'tags', visible: true, width: 104 },
   // 位置默认不显示：多数项目层级浅，需要时在列设置里打开；按位置筛选不受影响。
   { id: 'location', visible: false, width: 120 },
   // 来源要放得下“Linnya Agent 的子任务”（13px 实测 136px）与英文“Subtask of Linnya Agent”（149px）；单元格没有内边距。
   { id: 'source', visible: true, width: 152 },
-  { id: 'conversation', visible: true, width: 200 },
-  { id: 'modified', visible: true, width: 168 },
-  { id: 'pending', visible: true, width: 112 },
+  { id: 'conversation', visible: true, width: 152 },
+  { id: 'modified', visible: true, width: 136 },
+  { id: 'pending', visible: true, width: 96 },
   { id: 'type', visible: false, width: 96 },
   { id: 'created', visible: false, width: 120 },
 ];
@@ -33,6 +36,11 @@ export const DEFAULT_PROJECT_OVERVIEW_LAYOUT: ProjectOverviewLayout = Object.fre
   nameWidth: DEFAULT_NAME_WIDTH,
   columns: DEFAULT_COLUMNS,
 });
+
+/** 一排列轨道占的总宽：各列宽加列间距。表格最小宽度和“默认列放得下”的约束都用它。 */
+export function projectOverviewTracksWidth(widths: readonly number[]): number {
+  return widths.reduce((sum, width) => sum + width, 0) + PROJECT_OVERVIEW_COLUMN_GAP * Math.max(0, widths.length - 1);
+}
 
 export function clampNameWidth(width: number): number {
   if (!Number.isFinite(width)) return DEFAULT_NAME_WIDTH;

@@ -96,3 +96,12 @@ export function computeWorkspacePanePlacementSwapPreferredWidth(
 
   return geometry.availableWidth - geometry.rightPaneOccupiedWidth;
 }
+
+/**
+ * 侧栏收放的 CSS 过渡期间，文档窗格的宽度是否逐帧跟着变。
+ * 文档在主栏时，主栏宽度等于舞台宽度减右栏宽度，侧栏一动它就变，正文每帧都要按新宽度换行；
+ * 文档在右栏时，右栏宽度不随侧栏变（过渡期间右栏关掉了自己的过渡，见 layout-transitions.css），正文不重排。
+ */
+export function documentPaneFollowsSidebarTransition(state: LayoutState): boolean {
+  return state.layoutMode !== 'chat-centric';
+}

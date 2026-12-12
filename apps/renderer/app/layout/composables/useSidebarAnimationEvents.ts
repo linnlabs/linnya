@@ -4,11 +4,13 @@
  * 职责：
  * - 监听侧边栏可见性和宽度变化
  * - 发送动画开始/结束事件
+ * - 维护 layoutStore.sidebarTransitionActive（只覆盖 CSS 过渡，不含拖拽）
  */
 
-import { nextTick, onUnmounted, readonly, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, watch } from 'vue';
 import { useTimer } from '@linnya/renderer-ui';
 import { useUIStore } from '@/shared/stores/ui';
+import { useLayoutStore } from '../store/layoutStore';
 
 /** 侧边栏动画开始事件详情 */
 interface SidebarAnimStartDetail {
@@ -23,6 +25,15 @@ interface SidebarAnimEndDetail {
 /** 极端情况下（元素隐藏或零时长未派发 transitionend）的兜底收尾时间，略长于 --duration-long(300ms)。 */
 const SIDEBAR_TRANSITION_FALLBACK_MS = 450;
 
+function hasRunningMarginTransition(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return target.getAnimations().some((animation) => (
+    animation instanceof CSSTransition
+    && animation.transitionProperty === 'margin-left'
+    && animation.playState === 'running'
+  ));
+}
+
 /**
  * 侧边栏动画事件 composable
  * 
@@ -30,14 +41,14 @@ const SIDEBAR_TRANSITION_FALLBACK_MS = 450;
  */
 export function useSidebarAnimationEvents() {
   const uiStore = useUIStore();
-  const isSidebarAnimating = ref(false);
+  const layoutStore = useLayoutStore();
   const fallbackEndTimer = useTimer();
   let transitionActive = false;
   let scheduledEndRevision = 0;
 
   const dispatchSidebarAnimEnd = () => {
     fallbackEndTimer.cancel();
-    isSidebarAnimating.value = false;
+    layoutStore.setSidebarTransitionActive(false);
     if (!transitionActive) return;
     transitionActive = false;
     window.dispatchEvent(
@@ -55,7 +66,7 @@ export function useSidebarAnimationEvents() {
     options: { cssTransition: boolean },
   ) => {
     if (options.cssTransition) {
-      isSidebarAnimating.value = true;
+      layoutStore.setSidebarTransitionActive(true);
       const revision = ++scheduledEndRevision;
       fallbackEndTimer.start(() => {
         if (revision === scheduledEndRevision) {
@@ -78,10 +89,12 @@ export function useSidebarAnimationEvents() {
    * 用于监听 content-area 的 margin 过渡结束
    */
   const emitSidebarTransitionEnd = (event: TransitionEvent) => {
-    if (event.propertyName === 'margin-left') {
-      scheduledEndRevision += 1;
-      dispatchSidebarAnimEnd();
-    }
+    if (event.propertyName !== 'margin-left') return;
+    // 过渡没走完又点一次：浏览器用新过渡接替旧过渡，并对旧的派发 transitioncancel。新过渡还在跑，事务不能在这里结束，
+    // 否则 Header 与右栏的二次过渡被提前放开，反向时 Header 会落后约 60px、用约 250ms 慢慢追上。
+    if (event.type === 'transitioncancel' && hasRunningMarginTransition(event.currentTarget)) return;
+    scheduledEndRevision += 1;
+    dispatchSidebarAnimEnd();
   };
 
   watch(
@@ -89,7 +102,7 @@ export function useSidebarAnimationEvents() {
     ([visible, width, resizing], [previousVisible, previousWidth, wasResizing]) => {
       if (resizing) {
         fallbackEndTimer.cancel();
-        isSidebarAnimating.value = false;
+        layoutStore.setSidebarTransitionActive(false);
         if (!wasResizing) dispatchSidebarAnimStart('sidebar-width', { cssTransition: false });
         return;
       }
@@ -117,12 +130,12 @@ export function useSidebarAnimationEvents() {
   onUnmounted(() => {
     fallbackEndTimer.cancel();
     scheduledEndRevision += 1;
-    isSidebarAnimating.value = false;
+    layoutStore.setSidebarTransitionActive(false);
     transitionActive = false;
   });
 
   return {
-    isSidebarAnimating: readonly(isSidebarAnimating),
+    isSidebarAnimating: computed(() => layoutStore.sidebarTransitionActive),
     dispatchSidebarAnimStart: (reason: SidebarAnimStartDetail['reason']) => (
       dispatchSidebarAnimStart(reason, { cssTransition: false })
     ),

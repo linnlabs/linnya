@@ -34,6 +34,13 @@
     <div class="settings-row-control">
       <slot />
       <p
+        v-if="error"
+        class="settings-row-error"
+        role="alert"
+      >
+        {{ error }}
+      </p>
+      <p
         v-if="hint || $slots.hint"
         class="settings-row-hint"
       >
@@ -54,6 +61,8 @@ withDefaults(defineProps<{
   description?: string;
   /** 控件下方的补充说明，用于「选了什么会怎样」这类跟控件强相关的提示。 */
   hint?: string;
+  /** 这一行的控件校验失败时的错误，紧贴在控件下方；与具体字段无关的失败不放这里，放在操作按钮附近。 */
+  error?: string;
   /** 传入受控控件的 id，标签会渲染成 <label for>。 */
   labelFor?: string;
   control?: SettingsRowControl;
@@ -62,6 +71,7 @@ withDefaults(defineProps<{
   label: undefined,
   description: undefined,
   hint: undefined,
+  error: undefined,
   labelFor: undefined,
   control: 'field',
   align: 'top',

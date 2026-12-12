@@ -18,6 +18,7 @@
 - 复制给外部应用的文字与“查看 Markdown 原文”：[external-markdown](./features/external-markdown/README.md)
 - 块菜单“抽成新笔记”：[note-extraction](./features/note-extraction/README.md)
 - Revision / Pending 性能链路：[Revision](./features/Revision/README.md)
+- 侧栏收放等窗格宽度过渡期间只逐帧重排视口附近的块：[width-transition-layout](./features/width-transition-layout/README.md)
 
 ### 独立文件编辑
 
