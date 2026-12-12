@@ -14,13 +14,10 @@ import {
 import {
   MediaFileExtensionNotAllowedError,
   MediaInvalidFilePathError,
-  MediaPathNotAllowedError,
   MediaPathNotFileError,
 } from '../../../../features/system/media/definitions/mediaErrors';
-import {
-  isInsideDirectory,
-  resolveDocImageAddress,
-} from '../../../../features/system/media/functions/resolveDocImageInputPath';
+import { resolveDocImageInputPath } from '../../../../features/system/media/functions/resolveDocImageInputPath';
+import { resolveManagedReadPath } from '../../../../features/system/media/functions/resolveManagedReadPath';
 import { getReadGrantTarget, isReadGranted } from './file-read-grants';
 
 type ReadPathOperation =
@@ -47,21 +44,6 @@ const AUDIO_EXTENSIONS = new Set([
   '.aac',
   '.flac',
 ]);
-// 循环链接没有可读的文件，限制跳转次数以免一直重复读取同一批目录。
-const MAX_READ_SYMLINKS = 40;
-
-async function readManagedRoot(directoryPath: string): Promise<string> {
-  // 缺失的受管目录属于授权范围，保留 ENOENT 以区分缺失与拒绝。
-  const realPath = await fs.realpath(directoryPath);
-  if (!(await fs.stat(realPath)).isDirectory()) {
-    throw new MediaPathNotAllowedError(directoryPath);
-  }
-  return realPath;
-}
-
-export function isMediaFileMissing(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
-}
 
 const addressOnly = { ensureDirectory: false };
 
@@ -78,49 +60,6 @@ function getReadRootCandidates(): string[] {
   ];
 }
 
-async function resolveManagedReadPath(
-  filePath: string,
-  managedRoot: string,
-  rootCandidates: readonly string[],
-  operation: ReadPathOperation,
-): Promise<string> {
-  let realRoot = await readManagedRoot(managedRoot);
-  let relativePath = path.relative(managedRoot, filePath);
-
-  // realpath 会跟随中间链接。逐段检查链接地址，避免为判断是否越界而访问外部目标或共享卷。
-  for (let links = 0; links <= MAX_READ_SYMLINKS; links += 1) {
-    const segments = relativePath.split(path.sep).filter(Boolean);
-    let entry = realRoot;
-    let redirect: string | undefined;
-    for (const [index, segment] of segments.entries()) {
-      entry = path.join(entry, segment);
-      if ((await fs.lstat(entry)).isSymbolicLink()) {
-        redirect = path.resolve(path.dirname(entry), await fs.readlink(entry), ...segments.slice(index + 1));
-        break;
-      }
-    }
-    if (redirect === undefined) {
-      return entry;
-    }
-    if (operation !== 'doc-image' && isReadGranted(redirect)) {
-      const target = await fs.realpath(redirect);
-      if (target === redirect) return target;
-      throw new MediaPathNotAllowedError(redirect);
-    }
-    const redirectedPath = redirect;
-    const redirectedRoot: string | undefined = [realRoot, ...rootCandidates]
-      .find(candidate => isInsideDirectory(redirectedPath, candidate));
-    if (redirectedRoot === undefined) {
-      throw new MediaPathNotAllowedError(redirectedPath);
-    }
-    relativePath = path.relative(redirectedRoot, redirectedPath);
-    if (redirectedRoot !== realRoot) {
-      realRoot = await readManagedRoot(redirectedRoot);
-    }
-  }
-  throw new MediaPathNotAllowedError(filePath);
-}
-
 async function resolveAuthorizedReadPath(filePath: unknown, operation: ReadPathOperation): Promise<string> {
   if (typeof filePath !== 'string' || filePath.trim().length === 0) {
     throw new MediaInvalidFilePathError(operation);
@@ -128,8 +67,7 @@ async function resolveAuthorizedReadPath(filePath: unknown, operation: ReadPathO
 
   if (operation === 'doc-image') {
     // 文档图片 locator 只在 DocumentMedia 内有效，不能借其他受管根或会话授权越界。
-    const root = getDocumentMediaPath(addressOnly);
-    return resolveManagedReadPath(resolveDocImageAddress(filePath, root), root, [root], operation);
+    return resolveDocImageInputPath(filePath);
   }
   if (!path.isAbsolute(filePath)) throw new MediaInvalidFilePathError(operation);
 
@@ -139,14 +77,7 @@ async function resolveAuthorizedReadPath(filePath: unknown, operation: ReadPathO
     return grantedTarget;
   }
 
-  // 先用内存里的授权和配置地址判定，避免用 realpath 探测外部路径或唤起共享卷。
-  const candidates = getReadRootCandidates();
-  const managedRoot = candidates.find(root => isInsideDirectory(requestedPath, root));
-  if (managedRoot === undefined) {
-    throw new MediaPathNotAllowedError(requestedPath);
-  }
-
-  return resolveManagedReadPath(requestedPath, managedRoot, candidates, operation);
+  return resolveManagedReadPath(requestedPath, { roots: getReadRootCandidates(), isReadGranted });
 }
 
 function assertExtensionAllowed(filePath: string, operation: ReadPathOperation): void {

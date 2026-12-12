@@ -21,7 +21,8 @@ export class MediaPathNotFileError extends Error {
 
 export class MediaPathNotAllowedError extends Error {
   constructor(readonly filePath: string) {
-    super(`Media path is not allowed: ${filePath}`);
+    // App Server 会转发错误消息，不能把被拒绝的链接目标带回 Renderer。
+    super('Media path is not allowed');
     this.name = 'MediaPathNotAllowedError';
   }
 }

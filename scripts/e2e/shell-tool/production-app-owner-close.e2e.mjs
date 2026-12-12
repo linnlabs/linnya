@@ -8,6 +8,7 @@ import { fileURLToPath, URL } from 'node:url';
 
 import { desktopEsbuildTargets } from '../../build/definitions/desktopEsbuildTargets.mjs';
 import { createIsolatedRunRoot } from './harness/isolatedRunRoot.mjs';
+import { shellFixtureMainExternals } from './harness/shellFixtureExternals.mjs';
 import {
   assertMacosProductionAgentProcessTreeExited,
   createProductionAgentProcessTreeCommand,
@@ -130,9 +131,7 @@ async function buildFixtureProject(projectRoot) {
     'esbuild',
     path.join(fixtureDirectory, 'main.ts'),
     ...sharedBuildArgs,
-    ...desktopEsbuildTargets.main.external.map(name => `--external:${name}`),
-    '--external:node-pty',
-    '--external:tiktoken',
+    ...shellFixtureMainExternals,
     '--alias:@plugin/backend=./src/plugin-sdk/backend',
     `--outfile=${path.join(distMainRoot, 'main.cjs')}`,
   ]);

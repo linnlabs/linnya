@@ -2,10 +2,8 @@ import { net, protocol } from 'electron';
 import { pathToFileURL } from 'node:url';
 import type { AppServerProcessIdentity } from '../../infra/adapters/app-server-process';
 import { Logger } from '../../shared/logger';
-import {
-  assertReadablePath,
-  isMediaFileMissing,
-} from '../ipc/handlers/system/media-path-rules';
+import { isMediaFileMissing } from '../../features/system/media/functions/resolveManagedReadPath';
+import { assertReadablePath } from '../ipc/handlers/system/media-path-rules';
 import {
   getMediaProtocolPrivilegedScheme,
   MEDIA_PROTOCOL_SCHEME,
