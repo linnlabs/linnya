@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isPathInsideRoot } from '../../../../shared/filesystem/managedPath';
 import { MediaPathNotAllowedError } from '../definitions/mediaErrors';
 
 function normalizeForComparison(filePath: string): string {
@@ -45,8 +46,8 @@ export async function resolveManagedReadPath(filePath: string, scope: {
 
   // realpath 会跟随中间链接。逐段检查链接地址，避免为判断是否越界而访问外部目标或共享卷。
   for (let links = 0; links <= MAX_READ_SYMLINKS; links += 1) {
-    // 预览的授权范围是源文档的子树。根有别名时，把每次跳转换回配置地址再核对归属。
-    if (scope.privateDirectory && !isInsideDirectory(path.resolve(managedRoot, relativePath), scope.privateDirectory)) {
+    // 文档预览和资产复制仅允许私有目录下的文件。根有别名时，每次跳转都换回配置地址核对归属。
+    if (scope.privateDirectory && !isPathInsideRoot(scope.privateDirectory, path.resolve(managedRoot, relativePath))) {
       throw new MediaPathNotAllowedError(filePath);
     }
     if (root !== realRoot) realRoot = await readManagedRoot(root);
