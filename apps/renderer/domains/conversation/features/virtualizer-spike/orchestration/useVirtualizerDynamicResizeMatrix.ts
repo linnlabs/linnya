@@ -1,5 +1,5 @@
 import { computed, nextTick, ref, type ComponentPublicInstance, type Ref } from 'vue';
-import { useVirtualizer } from '@tanstack/vue-virtual';
+import { observeElementOffset, useVirtualizer } from '@tanstack/vue-virtual';
 import {
   VIRTUALIZER_DYNAMIC_MATRIX_ANCHOR_THRESHOLD_PX,
   VIRTUALIZER_DYNAMIC_MATRIX_SAMPLE_FRAMES,
@@ -89,6 +89,8 @@ export function useVirtualizerDynamicResizeMatrix(scrollerRef: Ref<HTMLElement |
   let runSequence = 0;
   let predicateCalls = 0;
   let predicateMatches = 0;
+  let simulatingBackwardScroll = false;
+  let backwardScrollObserved = false;
 
   const virtualizer = useVirtualizer<HTMLElement, HTMLElement>(computed(() => ({
     count: rows.value.length,
@@ -103,8 +105,16 @@ export function useVirtualizerDynamicResizeMatrix(scrollerRef: Ref<HTMLElement |
     overscan: rows.value.length,
     rangeExtractor: range => Array.from({ length: range.count }, (_, index) => index),
     useAnimationFrameWithResizeObserver: false,
-    // 与正式画布共用原生滚动结束通知，避免旧 offset 的延迟回写。
     useScrollendEvent: true,
+    observeElementOffset: (instance, notifyOffset) => observeElementOffset(instance, (offset, isScrolling) => {
+      // scrollTop 的原生 scrollend 可先于下一帧。夹具在重测后才结束模拟手势，
+      // 让浏览器实际布局和 ResizeObserver 仍在 TanStack 的反向滚动状态下运行。
+      if (simulatingBackwardScroll && !isScrolling) return;
+      notifyOffset(offset, isScrolling);
+      if (simulatingBackwardScroll && instance.scrollDirection === 'backward') {
+        backwardScrollObserved = true;
+      }
+    }),
     scrollToFn: scrollBridge.scrollToFn,
     onChange: instance => scrollBridge.flushAfterRender(instance),
   })));
@@ -156,17 +166,17 @@ export function useVirtualizerDynamicResizeMatrix(scrollerRef: Ref<HTMLElement |
     return readAnchorTop(scroller, anchorKey);
   };
 
-  const armBackwardScroll = async (): Promise<boolean> => {
-    const scroller = scrollerRef.value;
-    if (!scroller) return false;
+  const armBackwardScroll = async (scroller: HTMLElement | null): Promise<void> => {
+    backwardScrollObserved = false;
+    if (!scroller) return;
     const target = scroller.scrollTop;
     scroller.scrollTop = target + MATRIX_BACKWARD_NUDGE_PX;
     scroller.dispatchEvent(new Event('scroll'));
     await waitForVirtualizerSpikeFrame();
+    simulatingBackwardScroll = true;
     scroller.scrollTop = target;
     scroller.dispatchEvent(new Event('scroll'));
     await waitForVirtualizerSpikeFrame();
-    return virtualizer.value.scrollDirection === 'backward';
   };
 
   const mutateForScenario = async (
@@ -217,52 +227,59 @@ export function useVirtualizerDynamicResizeMatrix(scrollerRef: Ref<HTMLElement |
     rows.value = fixture.rows;
     const baseline = await positionAnchor(fixture.anchorKey);
     const scroller = scrollerRef.value;
-    const backwardScrollObserved = await armBackwardScroll();
-    const stableBaseline = baseline ?? 0;
-    const baselineScrollTop = scroller?.scrollTop ?? 0;
-    const baselineOuterHeight = readMeasuredRowSize(fixture.measuredRowKey);
+    try {
+      await armBackwardScroll(scroller);
+      const stableBaseline = baseline ?? 0;
+      const baselineScrollTop = scroller?.scrollTop ?? 0;
+      const baselineOuterHeight = readMeasuredRowSize(fixture.measuredRowKey);
 
-    // 初始化测量也会经过实例谓词；哨兵只统计本场景的动态重测。
-    predicateCalls = 0;
-    predicateMatches = 0;
-    await mutateForScenario(spec.scenario, runId);
-    const samples = await recordScenarioFrames(spec.scenario, fixture.anchorKey);
-    const stability = assessVirtualizerSpikeStability({
-      baseline: stableBaseline,
-      samples,
-      thresholdPx: VIRTUALIZER_DYNAMIC_MATRIX_ANCHOR_THRESHOLD_PX,
-    });
-    const scrollCorrectionPx = Math.abs((scroller?.scrollTop ?? baselineScrollTop) - baselineScrollTop);
-    const finalOuterHeight = readMeasuredRowSize(fixture.measuredRowKey);
-    const outerHeightDeltaPx = baselineOuterHeight === null || finalOuterHeight === null
-      ? Number.POSITIVE_INFINITY
-      : Math.abs(finalOuterHeight - baselineOuterHeight);
-    const expectation = readVirtualizerDynamicExpectation(spec);
-    const expectationMet = baseline !== null && assessVirtualizerDynamicMatrixCase({
-      expectation,
-      granularity: spec.granularity,
-      policy: spec.policy,
-      predicateCalls,
-      predicateMatches,
-      backwardScrollObserved,
-      scrollCorrectionPx,
-      outerHeightDeltaPx,
-      scenario: spec.scenario,
-      stability,
-    });
+      // 初始化测量也会经过实例谓词；哨兵只统计本场景的动态重测。
+      predicateCalls = 0;
+      predicateMatches = 0;
+      await mutateForScenario(spec.scenario, runId);
+      const samples = await recordScenarioFrames(spec.scenario, fixture.anchorKey);
+      const stability = assessVirtualizerSpikeStability({
+        baseline: stableBaseline,
+        samples,
+        thresholdPx: VIRTUALIZER_DYNAMIC_MATRIX_ANCHOR_THRESHOLD_PX,
+      });
+      const scrollCorrectionPx = Math.abs((scroller?.scrollTop ?? baselineScrollTop) - baselineScrollTop);
+      const finalOuterHeight = readMeasuredRowSize(fixture.measuredRowKey);
+      const outerHeightDeltaPx = baselineOuterHeight === null || finalOuterHeight === null
+        ? Number.POSITIVE_INFINITY
+        : Math.abs(finalOuterHeight - baselineOuterHeight);
+      const expectation = readVirtualizerDynamicExpectation(spec);
+      const expectationMet = baseline !== null && assessVirtualizerDynamicMatrixCase({
+        expectation,
+        granularity: spec.granularity,
+        policy: spec.policy,
+        predicateCalls,
+        predicateMatches,
+        backwardScrollObserved,
+        scrollCorrectionPx,
+        outerHeightDeltaPx,
+        scenario: spec.scenario,
+        stability,
+      });
 
-    return {
-      id: runId,
-      ...spec,
-      expectation,
-      stability,
-      predicateCalls,
-      predicateMatches,
-      backwardScrollObserved,
-      scrollCorrectionPx,
-      outerHeightDeltaPx,
-      expectationMet,
-    };
+      return {
+        id: runId,
+        ...spec,
+        expectation,
+        stability,
+        predicateCalls,
+        predicateMatches,
+        backwardScrollObserved,
+        scrollCorrectionPx,
+        outerHeightDeltaPx,
+        expectationMet,
+      };
+    } finally {
+      if (simulatingBackwardScroll) {
+        simulatingBackwardScroll = false;
+        scroller?.dispatchEvent(new Event('scrollend'));
+      }
+    }
   };
 
   const runMatrix = async (): Promise<void> => {
