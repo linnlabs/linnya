@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { getLocalFileLinks } from '@plugin/renderer/localFileLinks';
 import { resetRendererPluginSyncQueueForTest } from '../orchestration/rendererPluginSyncQueue';
 import { createDeferred } from './__fixtures__/deferred';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -85,6 +86,36 @@ beforeEach(() => {
 });
 
 describe('runtime renderer plugin loader', () => {
+  it('binds file links only for the loaded version and revokes old instances on disable', async () => {
+    const id = 'local-links-test';
+    const entry = { pluginId: id, version: '1.0.0', entryUrl: 'plugin://local-links-test/renderer.js',
+      rendererUiRange: '^3.0.0', cssUrls: [], localFileLinksAdmission: crypto.randomUUID() };
+    const rendererPlugin = {
+      meta: { id, version: entry.version, name: 'Links', description: 'test', developer: 'Test', builtin: false },
+    };
+    const revoke = vi.fn();
+    const port = { query: vi.fn() };
+    const createLocalFileLinks = vi.fn(() => ({ port, revoke }));
+    vi.stubGlobal('electronAPI', { createLocalFileLinks });
+    const sync = (data: readonly unknown[]) => loadRuntimeRendererPlugins({
+      installHostModules() {}, importEntry: async () => ({ rendererPlugin }),
+      rendererEntriesApi: async () => ({ success: true, data }),
+    });
+    try {
+      await sync([{ ...entry, version: '2.0.0' }]);
+      expect(getLocalFileLinks(id)).toBeUndefined();
+      await sync([entry]);
+      await sync([entry]);
+      expect(createLocalFileLinks).toHaveBeenCalledExactlyOnceWith(entry.localFileLinksAdmission);
+      expect(getLocalFileLinks(id)).toBe(port);
+      await sync([]);
+      expect(revoke).toHaveBeenCalledOnce();
+      expect(getLocalFileLinks(id)).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('imports a fixed application surface only with the Host entry grant, then withdraws it on disable', async () => {
     const contribution = {
       meta: { id: 'surface-test', name: 'Surface', version: '1.0.0', description: 'test', developer: 'Test', builtin: true },

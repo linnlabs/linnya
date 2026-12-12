@@ -51,6 +51,7 @@ describe('Backend Renderer integration RPC', () => {
     });
     client.publishTodosChanged('project-1');
     client.publishPluginsChanged();
+    client.publishPluginsChanged('removed-plugin');
     client.publishPluginDataChanged('demo');
     const progressEvent = {
       pluginId: 'knowledge',
@@ -61,7 +62,8 @@ describe('Backend Renderer integration RPC', () => {
     client.publishConversationActivityChanged();
 
     await vi.waitFor(() => {
-      expect(port.publishPluginsChanged).toHaveBeenCalledOnce();
+      expect(port.publishPluginsChanged).toHaveBeenCalledWith(undefined);
+      expect(port.publishPluginsChanged).toHaveBeenCalledWith('removed-plugin');
       expect(port.publishPluginDataChanged).toHaveBeenCalledExactlyOnceWith('demo');
       expect(port.publishPluginInstallProgress).toHaveBeenCalledExactlyOnceWith(progressEvent);
       expect(port.publishModelsChanged).toHaveBeenCalledOnce();
