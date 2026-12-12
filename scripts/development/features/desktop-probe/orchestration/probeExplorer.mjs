@@ -54,7 +54,11 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
     budget.consume(0);
     const launch = { name: instance, explore: true, window: 'hidden' };
     session = await changeProbeInstance('up', launch, {
-      fresh: true, 'clone-data': cloneData, prepareClone: pilot === 'settings' ? prepareOfflineModelCatalog : undefined,
+      fresh: true, 'clone-data': cloneData, prepareClone: pilot === 'settings' ? async clone => {
+        await prepareOfflineModelCatalog(clone.root);
+        // 命令权限 owner 在 App Server 启动时读取各对话的显式档位，须在副本启动前放入夹具。
+        await prepareConversationFixture(clone, seed.primary.id, { permissionFixture: true });
+      } : undefined,
     });
     const started = performance.now();
     const stopSampling = startExplorerMemorySampling(session.root);
@@ -75,7 +79,6 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
             await fixtureCheck('侧栏资源预览与对话', branch, () => exerciseSidebarAssets(run, projectId));
           }
           if (pilot === 'settings') {
-            await prepareConversationFixture(session, projectId, { permissionFixture: true });
             await exerciseSettingsCoverage(run, (label, execute) => fixtureCheck(label, branch, execute));
           }
         }

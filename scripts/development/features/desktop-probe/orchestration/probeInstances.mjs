@@ -93,7 +93,7 @@ async function start(root, options, { fresh = false, noBuild = false, cloneData,
   if (fresh) rmSync(root, { recursive: true, force: true });
   prepareInstance(root);
   const dataClone = cloneData ? await cloneWorkspaceData(cloneData, join(root, 'workspace'), join(root, '_dev_data')) : undefined;
-  if (dataClone && prepareClone) await prepareClone(root);
+  if (dataClone && prepareClone) await prepareClone({ root, dataClone, workspaceDb: instanceWorkspaceDb(root) });
   const logs = Object.fromEntries(['desktop', 'vite', 'renderer', 'supervisor'].map(source => [
     source, join(root, 'logs', `${source}.${source === 'renderer' ? 'jsonl' : 'log'}`),
   ]));

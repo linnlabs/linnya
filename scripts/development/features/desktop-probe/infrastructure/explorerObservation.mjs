@@ -29,7 +29,12 @@ function inspectScene(within, geometryWithin) {
     }
     const menu = layer.matches('[role=menu],[role=listbox]');
     const surfaces = menu ? [...layer.querySelectorAll('[role=option],[role=menuitem],button,input,textarea')].filter(visible) : [layer];
-    const surfaceBounds = surfaces.map(bounds);
+    // 菜单内列表自己滚动。仅比较选项在菜单视口中的部分，避免把可滚出的选项误判为外层裁剪。
+    const surfaceBounds = surfaces.map(item => {
+      const rect = bounds(item);
+      return { left: Math.max(box.left, rect.left), top: Math.max(box.top, rect.top),
+        right: Math.min(box.right, rect.right), bottom: Math.min(box.bottom, rect.bottom) };
+    }).filter(rect => rect.left < rect.right && rect.top < rect.bottom);
     for (let ancestor = layer.parentElement; ancestor && ancestor !== document.body; ancestor = ancestor.parentElement) {
       const clip = bounds(ancestor);
       const { overflowX, overflowY } = getComputedStyle(ancestor);

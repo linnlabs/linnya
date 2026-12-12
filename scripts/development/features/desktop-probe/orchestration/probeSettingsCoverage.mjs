@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { tsImport } from 'tsx/esm/api';
 import { menuOptionMarker } from '../functions/vueSourceEntries.mjs';
 
 const css = selector => ({ selector });
@@ -7,7 +8,7 @@ const tab = id => css(`[data-tab-id="${id}"]`);
 const option = value => css(`[${menuOptionMarker}=${JSON.stringify(value)}]`);
 const legacyName = 'Probe Retired Model';
 
-export function prepareOfflineModelCatalog(root) {
+export async function prepareOfflineModelCatalog(root) {
   const models = join(root, 'workspace', 'Models');
   mkdirSync(models, { recursive: true });
   // 旧连接已不存在时，真实目录读取流程应把这一条投影到“未归类”。夹具无需供应商凭据。
@@ -16,8 +17,29 @@ export function prepareOfflineModelCatalog(root) {
     catalog_source: 'user', billing_mode: 'byok', capabilities: ['chat'], ui_visibility: [],
     inference_endpoint_id: 'probe-absent-endpoint',
   };
+  const host = new URL('../../../../../src/app-hosts/linnya/', import.meta.url);
+  const { buildCustomCapabilityRegistration } = await tsImport('./application/custom-api-onboarding/functions/buildCustomCapabilityRegistration.ts', host.href);
+  const group = 'Probe Offline Capabilities';
+  const imageId = 'probe-offline-image';
+  const endpointId = 'probe-offline-image-endpoint';
+  const image = buildCustomCapabilityRegistration({
+    api_format: 'openai_images_generations', model_kind: 'image_generation',
+    base_url: 'http://127.0.0.1:1/v1', provider_name: group, endpoint_model_id: imageId,
+  }, imageId, endpointId);
+  const providerRetired = { ...retired, id: 'probe-retired-deepseek', model_name: 'deepseek-chat',
+    display_name: 'Probe Retired DeepSeek' };
   writeFileSync(join(models, 'user_models.json'), JSON.stringify({
-    version: '5.0.0', last_updated: '2026-01-01T00:00:00.000Z', inference_endpoints: [], custom_api_groups: [], models: [retired],
+    version: '5.0.0', last_updated: '2026-01-01T00:00:00.000Z',
+    inference_endpoints: [{ ...image.endpoint.endpoint, credential_reference: { kind: 'none' } }],
+    custom_api_groups: [{ name: group, inference_endpoint_ids: [endpointId] }],
+    models: [retired, providerRetired, { ...image.model, inference_endpoint_id: endpointId }],
+  }), { mode: 0o600 });
+  // 保留一个已停用的正式来源归属，检查缺凭据时模型管理仍可进入。只开关凭据表单。
+  writeFileSync(join(models, 'provider_configurations.json'), JSON.stringify({
+    version: '3.0.0', last_updated: '2026-01-01T00:00:00.000Z', legacy_formal_provider_migration: 'completed',
+    configured_providers: [{ id: 'probe-deepseek', provider_definition_id: 'deepseek', provider_connection_definition_id: 'deepseek',
+      models: [{ provider_model_id: 'deepseek-chat', model_config_id: providerRetired.id }] }],
+    pending_model_registrations: [], pending_model_removals: [],
   }), { mode: 0o600 });
 }
 
@@ -41,7 +63,7 @@ export async function exerciseSettingsCoverage(run, check) {
     await click('保存合成视觉能力', { name: '保存并关闭', role: 'button' });
   });
 
-  await check('选择辅助与视觉模型', async () => {
+  await check('选择辅助与图像生成模型', async () => {
     await click('打开模型选择配置', tab('model-config'));
     const auxiliary = '[id^="globalAuxiliaryModelSelect"] .select-trigger';
     await ready(auxiliary);
@@ -49,10 +71,11 @@ export async function exerciseSettingsCoverage(run, check) {
     await click('绑定合成辅助模型', { name: 'probe-aux-model', role: 'option' });
     await run.match(`document.querySelector(${JSON.stringify(auxiliary)})?.innerText.includes('probe-aux-model')`, '显示已绑定的合成辅助模型');
 
-    // 图像识别用途可使用回环目录的视觉模型。该设置只变更绑定，不发起推理。
-    const vision = '#imageVisionModelSelect .select-trigger';
-    await click('打开图像识别模型选择器', css(vision));
-    await click('绑定合成视觉模型', { name: 'probe-l0-model', role: 'option' });
+    // 只绑定离线目录里的图像模型。该设置只改偏好，不执行模型。
+    const image = '#imageGenerationModelSelect .select-trigger';
+    await click('打开图像生成模型选择器', css(image));
+    await click('绑定合成图像模型', option('probe-offline-image'));
+    await run.match(`document.querySelector(${JSON.stringify(image)})?.innerText.includes('probe-offline-image')`, '显示已绑定的合成图像模型');
   });
 
   await check('切换 OCR 输入方式', async () => {
@@ -74,6 +97,14 @@ export async function exerciseSettingsCoverage(run, check) {
     await click('打开离线未归类来源', { name: '未归类的配置 1 个无效', role: 'button' });
     await click('打开失效模型移除确认', css('.model-visibility-invalid button[aria-label*="Probe Retired Model"]'));
     await press('取消移除失效模型', 'Escape');
+  });
+
+  await check('打开失效供应商的凭据表单', async () => {
+    await click('选中失效正式来源', { name: 'DeepSeek 1 个无效', role: 'button' });
+    const keyButton = css('.model-visibility-models button[aria-label="更新 API Key"]');
+    await click('打开凭据表单', keyButton);
+    await ready('.direct-provider-credential-field');
+    await press('关闭凭据表单', 'Escape');
   });
 
   await check('存储读取失败与重试', async () => {
