@@ -127,12 +127,18 @@ try {
     fixture.id = 'probe-geometry';
     fixture.innerHTML = '<div role="alertdialog" aria-label="确认" style="position:fixed;z-index:2000;inset:35%"></div>' +
       '<div role="dialog" aria-label="设置" style="position:fixed;z-index:1000;inset:20%"></div>' +
-      '<div id="probe-cover" style="position:fixed;z-index:3000;inset:45%;display:none"></div>';
+      '<div id="probe-cover" style="position:fixed;z-index:3000;inset:45%;display:none"></div>' +
+      '<div style="position:fixed;z-index:2000;left:10px;top:10px;width:200px;height:100px;overflow:hidden">' +
+      '<div role="listbox" aria-label="滚动菜单" style="height:80px;overflow:auto">' +
+      '<div role="option" style="height:75px">第一项</div><div role="option" style="height:75px">第二项</div></div></div>';
     document.body.append(fixture);
   })()`);
   const { cdp } = await connectProbePage(name);
   try {
     assert.deepEqual((await observeExplorerScene(cdp, null, 'body')).geometry, []);
+    await run('eval', 'document.querySelector("[aria-label=滚动菜单]").style.height = "120px"');
+    assert.ok((await observeExplorerScene(cdp, null, 'body')).geometry.some(issue =>
+      issue.type === 'clipped-by-ancestor' && issue.label === '滚动菜单'));
     await run('eval', 'document.querySelector("#probe-cover").style.display = "block"');
     assert.ok((await observeExplorerScene(cdp, null, 'body')).geometry.some(issue =>
       issue.type === 'covered-center' && issue.label === '确认'));
