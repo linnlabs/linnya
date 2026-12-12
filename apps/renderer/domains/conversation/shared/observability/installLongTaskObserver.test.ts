@@ -64,14 +64,15 @@ describe('installLongTaskObserver phase attribution', () => {
   });
 
   it('PerformanceObserver 异步派发时同时保留启动期长任务并将交互期长任务计入 conversation.long-task', () => {
-    let observerCallback: ((list: { getEntries: () => Array<{ name: string; startTime: number; duration: number }> }) => void) | null = null;
+    type LongTaskCallback = (list: { getEntries: () => Array<{ name: string; startTime: number; duration: number }> }) => void;
+    const captured: { callback: LongTaskCallback | null } = { callback: null };
     const observeSpy = vi.fn();
     const disconnectSpy = vi.fn();
 
     class MockPerformanceObserver {
       static supportedEntryTypes = ['longtask'];
-      constructor(callback: (list: { getEntries: () => Array<{ name: string; startTime: number; duration: number }> }) => void) {
-        observerCallback = callback;
+      constructor(callback: LongTaskCallback) {
+        captured.callback = callback;
       }
       observe = observeSpy;
       disconnect = disconnectSpy;
@@ -87,17 +88,17 @@ describe('installLongTaskObserver phase attribution', () => {
     });
 
     expect(observeSpy).toHaveBeenCalledWith({ entryTypes: ['longtask'] });
-    expect(observerCallback).not.toBeNull();
+    expect(captured.callback).not.toBeNull();
 
     // 1. 首帧前产生的启动长任务（回调到达前首帧已落定，仍应归属 startup，不能丢弃）
     startupReadyAt = 1200;
-    observerCallback?.({
+    captured.callback?.({
       getEntries: () => [{ name: 'self', startTime: 1050, duration: 128 }],
     });
 
     // 2. 首帧后的对话交互长任务应归属 conversation 并参与 conversation.long-task 预算评估
     activeConversationId = 'conv-active';
-    observerCallback?.({
+    captured.callback?.({
       getEntries: () => [{ name: 'self', startTime: 3400, duration: 72 }],
     });
 
