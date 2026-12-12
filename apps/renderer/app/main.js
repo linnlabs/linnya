@@ -108,6 +108,10 @@ const rootComponent = conversationFixtureId === 'conversation-virtualizer-spike'
           ? executionNoticeFixture.ConversationExecutionNoticeFixturePage
           : App
 
+// 入口依赖求值和首次挂载连在一起会阻塞主线程。趁还没有应用状态和订阅时让出一次任务，
+// 保持后面的装配、挂载和首帧握手连续执行。
+await window.scheduler.yield()
+
 const app = createApp(rootComponent)
 const pinia = createPinia()
 pinia.use(createPersistedState({ debug: import.meta.env.DEV }))
