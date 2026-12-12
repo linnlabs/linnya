@@ -1,11 +1,10 @@
+import { useFrameLoop } from '@linnya/renderer-ui';
 import { onBeforeUnmount, watch, type Ref } from 'vue';
 import { absorbScrollDelta, decayScrollGlideOffset, snapToDevicePixel } from '../functions/streamingScrollGlide';
 
-/** 逐帧调度、时钟与“减少动态效果”：独立成接口，测试里替换成确定性实现。 */
+/** 时钟与“减少动态效果”：独立成接口，测试里替换成确定性实现。 */
 export interface StreamingScrollGlideEnvironment {
   now(): number;
-  requestFrame(callback: (nowMs: number) => void): number;
-  cancelFrame(handle: number): void;
   prefersReducedMotion(): boolean;
   isVisible(): boolean;
   /** 设备像素比：位移按设备像素取整，文字不会被重采样而发虚。 */
@@ -15,8 +14,6 @@ export interface StreamingScrollGlideEnvironment {
 function createBrowserEnvironment(): StreamingScrollGlideEnvironment {
   return {
     now: () => performance.now(),
-    requestFrame: callback => window.requestAnimationFrame(callback),
-    cancelFrame: handle => window.cancelAnimationFrame(handle),
     prefersReducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     isVisible: () => !document.hidden,
     devicePixelRatio: () => window.devicePixelRatio || 1,
@@ -49,7 +46,6 @@ export function useStreamingScrollGlide(input: UseStreamingScrollGlideInput) {
   let offsetPx = 0;
   let previousScrollTop = 0;
   let lastFrameMs = 0;
-  let frameHandle: number | null = null;
 
   const writeTransform = (): void => {
     if (!attachedContent) return;
@@ -61,14 +57,8 @@ export function useStreamingScrollGlide(input: UseStreamingScrollGlideInput) {
     attachedContent.style.willChange = keepLayer ? 'transform' : '';
   };
 
-  const stopLoop = (): void => {
-    if (frameHandle === null) return;
-    environment.cancelFrame(frameHandle);
-    frameHandle = null;
-  };
-
   const reset = (): void => {
-    stopLoop();
+    loop.stop();
     offsetPx = 0;
     writeTransform();
   };
@@ -78,8 +68,7 @@ export function useStreamingScrollGlide(input: UseStreamingScrollGlideInput) {
       && environment.isVisible()
   );
 
-  const onFrame = (nowMs: number): void => {
-    frameHandle = null;
+  const loop = useFrameLoop(nowMs => {
     if (!canGlide()) {
       reset();
       return;
@@ -87,8 +76,8 @@ export function useStreamingScrollGlide(input: UseStreamingScrollGlideInput) {
     offsetPx = decayScrollGlideOffset(offsetPx, nowMs - lastFrameMs);
     lastFrameMs = nowMs;
     writeTransform();
-    if (offsetPx !== 0) frameHandle = environment.requestFrame(onFrame);
-  };
+    return offsetPx !== 0;
+  });
 
   const onScrollApplied = (deltaPx: number, isSizeAdjustment: boolean): void => {
     if (!attachedScroll || !attachedContent) return;
@@ -101,13 +90,11 @@ export function useStreamingScrollGlide(input: UseStreamingScrollGlideInput) {
     offsetPx = absorbScrollDelta(offsetPx, deltaPx);
     writeTransform();
     if (offsetPx === 0) {
-      stopLoop();
+      loop.stop();
       return;
     }
-    if (frameHandle === null) {
-      lastFrameMs = environment.now();
-      frameHandle = environment.requestFrame(onFrame);
-    }
+    if (!loop.running) lastFrameMs = environment.now();
+    loop.start();
   };
 
   const onScroll = (): void => {
@@ -119,7 +106,7 @@ export function useStreamingScrollGlide(input: UseStreamingScrollGlideInput) {
   };
 
   const detach = (): void => {
-    stopLoop();
+    loop.stop();
     offsetPx = 0;
     if (attachedContent) {
       attachedContent.style.transform = '';

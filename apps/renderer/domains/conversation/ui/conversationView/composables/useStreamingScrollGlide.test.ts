@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { createApp, defineComponent, h, nextTick, ref, type App } from 'vue';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useStreamingScrollGlide, type StreamingScrollGlideEnvironment } from './useStreamingScrollGlide';
 
@@ -12,14 +12,14 @@ function createFakeEnvironment() {
   let pixelRatio = 2;
   let visible = true;
   const frames = new Map<number, (nowMs: number) => void>();
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    const handle = nextHandle++;
+    frames.set(handle, callback);
+    return handle;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (handle: number) => { frames.delete(handle); });
   const environment: StreamingScrollGlideEnvironment = {
     now: () => nowMs,
-    requestFrame: callback => {
-      const handle = nextHandle++;
-      frames.set(handle, callback);
-      return handle;
-    },
-    cancelFrame: handle => { frames.delete(handle); },
     prefersReducedMotion: () => reducedMotion,
     devicePixelRatio: () => pixelRatio,
     isVisible: () => visible,
@@ -45,6 +45,7 @@ describe('useStreamingScrollGlide', () => {
   afterEach(() => {
     app?.unmount();
     app = null;
+    vi.unstubAllGlobals();
   });
 
   async function setup() {

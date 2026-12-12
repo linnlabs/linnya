@@ -3,6 +3,7 @@
  * 功能 (What): 管理主滚动容器和时间轴之间的同步
  */
 
+import { useFrameBatch, useTimer } from '@linnya/renderer-ui';
 import { ref, type Ref } from 'vue';
 import type { ConversationVisualTurnId } from '@app/schemas';
 
@@ -20,11 +21,7 @@ export function useTimelineSync(options: ScrollSyncOptions) {
   // 当前激活的轮次ID
   const activeVisualTurnId = ref<ConversationVisualTurnId | null>(null);
   
-  // 滚动同步的RAF ID
-  let scrollRafId: number | null = null;
-  
-  // 防抖：避免频繁切换激活状态
-  let activeChangeTimer: number | null = null;
+  const activeChangeTimer = useTimer();
   let pendingActiveId: ConversationVisualTurnId | null = null;
   let lastActiveChangeTime = 0;
   const MIN_ACTIVE_CHANGE_INTERVAL = 120; // ms
@@ -117,18 +114,15 @@ export function useTimelineSync(options: ScrollSyncOptions) {
       if (timeSinceLastChange < MIN_ACTIVE_CHANGE_INTERVAL) {
         // 快速滚动时合并变更
         pendingActiveId = activeId;
-        if (!activeChangeTimer) {
-          const delay = Math.max(MIN_ACTIVE_CHANGE_INTERVAL - timeSinceLastChange, 0);
-          activeChangeTimer = window.setTimeout(() => {
-            activeChangeTimer = null;
-            if (pendingActiveId && pendingActiveId !== activeVisualTurnId.value) {
-              activeVisualTurnId.value = pendingActiveId;
-              onActiveChange?.(pendingActiveId);
-              lastActiveChangeTime = performance.now();
-            }
-            pendingActiveId = null;
-          }, delay);
-        }
+        const delay = Math.max(MIN_ACTIVE_CHANGE_INTERVAL - timeSinceLastChange, 0);
+        activeChangeTimer.startIfIdle(() => {
+          if (pendingActiveId && pendingActiveId !== activeVisualTurnId.value) {
+            activeVisualTurnId.value = pendingActiveId;
+            onActiveChange?.(pendingActiveId);
+            lastActiveChangeTime = performance.now();
+          }
+          pendingActiveId = null;
+        }, delay);
       } else {
         // 正常更新
         activeVisualTurnId.value = activeId;
@@ -138,16 +132,17 @@ export function useTimelineSync(options: ScrollSyncOptions) {
     }
   }
 
-  /**
-   * 调度滚动同步（使用 RAF）
-   */
+  // 同帧重复滚动沿用第一次请求的轮次快照，保持与原滚动采样一致。
+  let pendingPositions: Map<ConversationVisualTurnId, number> | null = null;
+  const scrollSync = useFrameBatch(() => {
+    const positions = pendingPositions;
+    pendingPositions = null;
+    if (positions) computeActiveByScroll(positions);
+  });
+
   function scheduleScrollSync(visualTurnPositions: Map<ConversationVisualTurnId, number>) {
-    if (scrollRafId !== null) return;
-    
-    scrollRafId = requestAnimationFrame(() => {
-      scrollRafId = null;
-      computeActiveByScroll(visualTurnPositions);
-    });
+    pendingPositions ??= visualTurnPositions;
+    scrollSync.request();
   }
 
   function setActiveVisualTurn(visualTurnId: ConversationVisualTurnId | null) {
@@ -156,24 +151,7 @@ export function useTimelineSync(options: ScrollSyncOptions) {
       onActiveChange?.(visualTurnId);
       lastActiveChangeTime = performance.now();
       pendingActiveId = null;
-      if (activeChangeTimer !== null) {
-        clearTimeout(activeChangeTimer);
-        activeChangeTimer = null;
-      }
-    }
-  }
-
-  /**
-   * 清理资源
-   */
-  function cleanup() {
-    if (scrollRafId !== null) {
-      cancelAnimationFrame(scrollRafId);
-      scrollRafId = null;
-    }
-    if (activeChangeTimer !== null) {
-      clearTimeout(activeChangeTimer);
-      activeChangeTimer = null;
+      activeChangeTimer.cancel();
     }
   }
 
@@ -181,6 +159,5 @@ export function useTimelineSync(options: ScrollSyncOptions) {
     activeVisualTurnId,
     scheduleScrollSync,
     setActiveVisualTurn,
-    cleanup,
   };
 }

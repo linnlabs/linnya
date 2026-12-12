@@ -182,7 +182,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, nextTick, onUnmounted, watch, computed } from 'vue';
+import { ref, nextTick, watch, computed } from 'vue';
+import { useActionFeedback } from '../composables/useActionFeedback';
 import { onClickOutside } from '@vueuse/core';
 import { isClaimRevocationNotice } from '@app/schemas';
 import type { UserMessage as UserMessageModel } from '../../types';
@@ -226,8 +227,7 @@ const emit = defineEmits<{
   'regenerate-response': [command: RegenerateUserMessageCommand];
 }>();
 
-const showCopiedText = ref(false);
-let copiedFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
+const { feedback: showCopiedText, show: showCopied } = useActionFeedback(false);
 const isEditing = ref(false);
 const editedContent = ref('');
 const userMessageContainerRef = ref(null);
@@ -350,18 +350,9 @@ const handleRegenerate = () => {
 const copyMessage = async () => {
   try {
     await navigator.clipboard.writeText(props.message.content);
-    showCopiedText.value = true;
-    if (copiedFeedbackTimer) clearTimeout(copiedFeedbackTimer);
-    copiedFeedbackTimer = setTimeout(() => {
-      showCopiedText.value = false;
-      copiedFeedbackTimer = null;
-    }, 2000);
+    showCopied(true, 2000);
   } catch (err) {
     console.error('复制失败:', err);
   }
 };
-
-onUnmounted(() => {
-  if (copiedFeedbackTimer) clearTimeout(copiedFeedbackTimer);
-});
 </script>

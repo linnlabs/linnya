@@ -1,3 +1,5 @@
+import { createTimer } from '@linnya/renderer-ui';
+
 export type MarkdownParseReason = 'immediate' | 'throttled';
 
 export interface MarkdownParseScheduler {
@@ -24,16 +26,9 @@ export function createMarkdownParseScheduler(input: {
 }): MarkdownParseScheduler {
   let lastParsedMarkdown: string | null = null;
   let pendingMarkdown: string | null = null;
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timer = createTimer();
   let suspended = false;
   let disposed = false;
-
-  const clearPendingTimer = (): void => {
-    if (timer !== null) {
-      clearTimeout(timer);
-      timer = null;
-    }
-  };
 
   const commit = (markdown: string, reason: MarkdownParseReason): void => {
     if (lastParsedMarkdown === markdown) return;
@@ -46,19 +41,18 @@ export function createMarkdownParseScheduler(input: {
       if (disposed) return;
       pendingMarkdown = markdown;
       if (suspended) {
-        clearPendingTimer();
+        timer.cancel();
         return;
       }
       if (mode === 'immediate') {
-        clearPendingTimer();
+        timer.cancel();
         pendingMarkdown = null;
         commit(markdown, 'immediate');
         return;
       }
 
-      if (lastParsedMarkdown === markdown || timer !== null) return;
-      timer = setTimeout(() => {
-        timer = null;
+      if (lastParsedMarkdown === markdown || timer.pending) return;
+      timer.start(() => {
         const latest = pendingMarkdown;
         pendingMarkdown = null;
         if (latest !== null) commit(latest, 'throttled');
@@ -68,7 +62,7 @@ export function createMarkdownParseScheduler(input: {
       if (disposed || suspended === nextSuspended) return;
       suspended = nextSuspended;
       if (suspended) {
-        clearPendingTimer();
+        timer.cancel();
         return;
       }
 
@@ -78,7 +72,7 @@ export function createMarkdownParseScheduler(input: {
     },
     dispose() {
       disposed = true;
-      clearPendingTimer();
+      timer.cancel();
       pendingMarkdown = null;
     },
   };

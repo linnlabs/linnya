@@ -1,4 +1,4 @@
-import { computed, shallowRef, watch } from 'vue';
+import { computed, getCurrentScope, nextTick, shallowRef, watch } from 'vue';
 import type { SSESubRunTraceEvent } from '@linnlabs/linnkit/contracts';
 import type { SubrunTraceBucket } from '../definitions/subrunTrace';
 import type { IndexedSubrunTraceEvent } from '../functions/createAppendOnlySubrunStepProjector';
@@ -38,6 +38,7 @@ export function useAppendOnlySubrunTrace(params: {
   });
   const admissionError = shallowRef<AppendOnlySubrunTraceAdmissionError | null>(null);
 
+  const scope = getCurrentScope();
   let processedLength = 0;
   let processedBucket: SubrunTraceBucket | null = null;
   let requestedRevision = 0;
@@ -48,11 +49,13 @@ export function useAppendOnlySubrunTrace(params: {
     requestedRevision += 1;
     if (scheduled) return;
     scheduled = true;
-    queueMicrotask(flushAdmission);
+    void nextTick(flushAdmission);
   }
 
   function flushAdmission(): void {
     scheduled = false;
+    // 同一轮更新里可能已收起子运行卡，不能向已销毁的投影器提交增量。
+    if (!scope?.active) return;
     const targetRevision = requestedRevision;
     const currentBucket = bucket.value;
     const traceVersion = params.version();

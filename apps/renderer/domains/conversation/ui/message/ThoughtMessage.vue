@@ -25,7 +25,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onUnmounted, watch } from 'vue';
+import { useRepeatingTimer } from '@linnya/renderer-ui';
+import { computed, ref, watch } from 'vue';
 import type { ThoughtMessage as ThoughtMessageModel } from '../../types';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import ConversationMarkdownRenderer from './components/stream/ConversationMarkdownRenderer'
@@ -54,7 +55,7 @@ const turnId = computed(() => {
 // State
 const isThoughtExpanded = ref(true);
 const currentTime = ref(Date.now());
-const timerInterval = ref<ReturnType<typeof setInterval> | null>(null);
+const timer = useRepeatingTimer();
 
 // 计算思考是否完成（方案B：只依赖 thought 自身的元数据锚点，禁止耦合 task_*）
 const isThoughtCompleted = computed(() => {
@@ -90,15 +91,9 @@ const thoughtTitle = computed(() => {
 
 // 暂停停止本地计时，继续后恢复；正式完成时间仍只读取消息事实。
 watch(isThinking, running => {
-  if (timerInterval.value) clearInterval(timerInterval.value);
-  timerInterval.value = running ? setInterval(() => { currentTime.value = Date.now(); }, 1000) : null;
+  if (running) timer.start(() => { currentTime.value = Date.now(); }, 1000);
+  else timer.stop();
 }, { immediate: true });
-
-onUnmounted(() => {
-  if (timerInterval.value) {
-    clearInterval(timerInterval.value);
-  }
-});
 
 // 完成事实只负责折叠；计时器统一由活动态控制。
 watch(

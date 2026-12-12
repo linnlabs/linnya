@@ -164,7 +164,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, markRaw, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, markRaw, ref, watch } from 'vue';
 import type { PropType, Component } from 'vue';
 import { CustomSelect, DropdownTransition, IconButton, useAnchoredPosition } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
@@ -322,22 +322,12 @@ const { style: inputActionMenuStyle } = useAnchoredPosition({
 });
 const selectorsRowRef = ref<HTMLElement | null>(null);
 
-let selectorInteractionResetTimer: number | null = null;
-
-const clearSelectorInteractionResetTimer = () => {
-  if (selectorInteractionResetTimer !== null) {
-    clearTimeout(selectorInteractionResetTimer);
-    selectorInteractionResetTimer = null;
-  }
-};
-
 /**
  * 中文说明：
  * - 输入框外层的 focus 态不再通过 `:has(...)` 猜测“是不是在点选择器”；
  * - 改为由底栏显式告诉父组件：当前焦点是否落在 selector 区域内，避免浏览器在每次焦点切换时做高成本选择器回溯。
  */
 const handleSelectorsFocusIn = () => {
-  clearSelectorInteractionResetTimer();
   emit('selector-interaction-change', true);
 };
 
@@ -348,12 +338,8 @@ const handleSelectorsFocusOut = (event: FocusEvent) => {
     return;
   }
 
-  // 延后一拍再收口，避免同一轮焦点切换里出现状态抖动。
-  clearSelectorInteractionResetTimer();
-  selectorInteractionResetTimer = window.setTimeout(() => {
-    emit('selector-interaction-change', false);
-    selectorInteractionResetTimer = null;
-  }, 0);
+  // 行内切换由 relatedTarget 识别。离开时直接清除，重新进入由 focusin 接管。
+  emit('selector-interaction-change', false);
 };
 
 const toggleInputActionMenu = () => {
@@ -392,10 +378,6 @@ watch(isInputControlsDisabled, disabled => {
   if (disabled) {
     showInputActionMenu.value = false;
   }
-});
-
-onBeforeUnmount(() => {
-  clearSelectorInteractionResetTimer();
 });
 
 const clearAgentChoice = () => {

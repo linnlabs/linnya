@@ -1,3 +1,4 @@
+import { nextTick } from 'vue';
 import type { SubrunTraceBucket } from '../../subrun-trace';
 import {
   createSubrunMessageProjectionAdmission,
@@ -38,7 +39,7 @@ export function createSubrunMessageAdmissionScheduler(params: {
       requestedBucket = bucket;
       if (scheduled) return;
       scheduled = true;
-      queueMicrotask(flush);
+      void nextTick(flush);
     },
     dispose() {
       disposed = true;

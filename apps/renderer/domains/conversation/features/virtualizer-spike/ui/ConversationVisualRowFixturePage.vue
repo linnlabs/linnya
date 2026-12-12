@@ -78,7 +78,14 @@ import ConversationAnswerRenderHost from '../../../ui/tools/knowledge/clipboard/
 import { useRenderedAnswerTransferHost } from '../../../ui/tools/knowledge/clipboard/orchestration/useRenderedAnswerTransferHost';
 import type { RenderedAnswerHostExposed } from '../../../ui/tools/knowledge/clipboard/orchestration/useRenderedAnswerTransferHost';
 import { RENDERED_ANSWER_TRANSFER_PORT_KEY } from '../../../ui/tools/knowledge/clipboard/definitions/renderedAnswerTransfer';
+import { CONVERSATION_RENDER_SCOPE_KEY } from '../../../definitions/conversationRenderScope';
+import { MESSAGE_ENTRY_ANIMATION_PORT_KEY } from '../../../definitions/messageEntryAnimation';
+import { SUBRUN_DETAIL_NAVIGATION_PORT_KEY } from '../../subrun-detail/navigation';
 import '../styles/conversationVisualRowFixture.css';
+
+provide(CONVERSATION_RENDER_SCOPE_KEY, { conversationId: 'visual-row-fixture' });
+// 夹具使用已加载的静态消息，回挂载时保持测量不受入场动画影响。
+provide(MESSAGE_ENTRY_ANIMATION_PORT_KEY, { isPending: () => false, consume: () => {} });
 
 const scrollerRef = ref<globalThis.HTMLElement | null>(null);
 const baselineAnswerHostRef = ref<RenderedAnswerHostExposed | null>(null);
@@ -106,5 +113,10 @@ const {
 } = useConversationVisualRowFixture(scrollerRef, {
   baselineAnswerHostRef,
   renderedAnswerTransferPort,
+});
+// 夹具保留父卡画布，详情入口只记录正式导航请求。
+provide(SUBRUN_DETAIL_NAVIGATION_PORT_KEY, {
+  open: scope => { lastInteraction.value = `open subrun: ${scope.subrunId}`; },
+  close: () => { lastInteraction.value = 'close subrun'; },
 });
 </script>

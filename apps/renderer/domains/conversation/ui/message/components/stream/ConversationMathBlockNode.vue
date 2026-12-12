@@ -25,6 +25,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useActionFeedback } from '../../../composables/useActionFeedback';
 import { renderToString as katexRenderToString } from '@/shared/math/katexRuntime'
 import type { MathBlockNode } from 'stream-markdown-parser'
 import { CopyIcon } from '@linnya/renderer-ui/icons';
@@ -41,8 +42,7 @@ const mathEl = ref<HTMLElement | null>(null)
 const { conversationMessage } = useConversationLocalization()
 
 // 复制按钮状态（参考 TurnView.vue：点击后短暂显示“已复制”）
-const showCopiedText = ref(false)
-let copiedResetTimer: ReturnType<typeof setTimeout> | null = null
+const { feedback: showCopiedText, show: showCopied } = useActionFeedback(false)
 
 let hasRenderedOnce = false
 let currentRenderId = 0
@@ -94,12 +94,7 @@ async function handleCopy() {
 
   try {
     await navigator.clipboard.writeText(text)
-    showCopiedText.value = true
-    if (copiedResetTimer) clearTimeout(copiedResetTimer)
-    copiedResetTimer = setTimeout(() => {
-      showCopiedText.value = false
-      copiedResetTimer = null
-    }, 2000)
+    showCopied(true, 2000)
   }
   catch {
     showCopiedText.value = false
@@ -109,9 +104,5 @@ async function handleCopy() {
 onBeforeUnmount(() => {
   isUnmounted = true
   currentRenderId++
-  if (copiedResetTimer) {
-    clearTimeout(copiedResetTimer)
-    copiedResetTimer = null
-  }
 })
 </script>
