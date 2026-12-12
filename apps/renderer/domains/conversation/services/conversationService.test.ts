@@ -20,22 +20,14 @@ import { streamConversation, type ConversationTransportError } from './conversat
 import {
   createSSEHistorySummaryEvent,
   createSSETransportEndEvent,
+  createSSETransportErrorEvent,
   createSSEThoughtEvent,
   type SSESummarizationErrorEvent,
   type SSETransportEndEvent,
   type SSEUserInputEvent,
-  type SSEThoughtEvent,
+  type SSEEvent,
   RunIdSchema,
 } from '@linnlabs/linnkit/contracts';
-
-type CallbackBag = {
-  onTransportError: (e: ConversationTransportError) => void;
-  onTransportEnd: (e?: SSETransportEndEvent) => void;
-};
-
-type UnknownRecord = Record<string, unknown>;
-const isRecord = (v: unknown): v is UnknownRecord =>
-  !!v && typeof v === 'object' && !Array.isArray(v);
 
 function createStreamingResponseFromChunks(payloadChunks: readonly Uint8Array[]): {
   readonly response: Response;
@@ -85,79 +77,35 @@ describe('conversationService - HTTP 非 2xx 错误收敛', () => {
     globalThis.fetch = originalFetch;
   });
 
-  it('429 作为客户端 transport error 上报，不伪造服务端 RuntimeEvent', async () => {
-    const response = {
-      ok: false,
-      status: 429,
-      statusText: 'Too Many Requests',
-      body: null,
-      text: async () => JSON.stringify({ error: { message: 'Rate limit exceeded' } }),
-    } as unknown as Response;
-
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => response)
-    );
-
+  it.each([
+    { status: 429, statusText: 'Too Many Requests', body: JSON.stringify({ error: { message: 'Rate limit exceeded' } }) },
+    { status: 500, statusText: 'Internal Server Error', body: 'not-json' },
+  ])('HTTP $status 作为客户端 transport error 上报，不伪造服务端 RuntimeEvent', async ({ status, statusText, body }) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status, statusText })));
+    const onEvent = vi.fn();
     const onTransportError = vi.fn<(e: ConversationTransportError) => void>();
     const onTransportEnd = vi.fn<(e?: SSETransportEndEvent) => void>();
-
     const req: ConversationNextRequest = {
-      conversation_id: 'conv_test_429',
+      conversation_id: `conv_test_${status}`,
       new_events: [],
       options: {},
     };
 
-    await streamConversation(req, { onTransportError, onTransportEnd } satisfies CallbackBag);
+    await streamConversation(req, { onEvent, onTransportError, onTransportEnd });
 
+    expect(onEvent).not.toHaveBeenCalled();
     expect(onTransportError).toHaveBeenCalledTimes(1);
     const failure = onTransportError.mock.calls[0]?.[0];
     expect(failure?.source).toBe('client');
     if (!failure || failure.source !== 'client') throw new Error('expected client transport error');
     expect(failure.kind).toBe('http');
-    expect(failure.error.message).toContain('请求过于频繁');
-    expect(failure.errorCode).toBe('HTTP_429');
-    expect(failure.retryable).toBe(true);
-    const details = failure.details;
-    if (!isRecord(details)) throw new Error('transport details should be an object');
-    expect(details.rawMessage).toBe('Rate limit exceeded');
-
-    expect(onTransportEnd).toHaveBeenCalledTimes(1);
-    expect(onTransportEnd).toHaveBeenCalledWith();
-  });
-
-  it('500 非 JSON body 仍走客户端 transport error', async () => {
-    const response = {
-      ok: false,
-      status: 500,
-      statusText: 'Internal Server Error',
-      body: null,
-      text: async () => 'not-json',
-    } as unknown as Response;
-
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => response)
-    );
-
-    const onTransportError = vi.fn<(e: ConversationTransportError) => void>();
-    const onTransportEnd = vi.fn<(e?: SSETransportEndEvent) => void>();
-
-    const req: ConversationNextRequest = {
-      conversation_id: 'conv_test_500',
-      new_events: [],
-      options: {},
-    };
-
-    await streamConversation(req, { onTransportError, onTransportEnd } satisfies CallbackBag);
-
-    expect(onTransportError).toHaveBeenCalledTimes(1);
-    const failure = onTransportError.mock.calls[0]?.[0];
-    if (!failure || failure.source !== 'client') throw new Error('expected client transport error');
-    expect(failure.errorCode).toBe('HTTP_500');
+    expect(failure.errorCode).toBe(`HTTP_${status}`);
     expect(failure.retryable).toBe(true);
     expect(failure.error.message.length).toBeGreaterThan(0);
-
+    if (status === 429) {
+      expect(failure.error.message).toContain('请求过于频繁');
+      expect(failure.details?.rawMessage).toBe('Rate limit exceeded');
+    }
     expect(onTransportEnd).toHaveBeenCalledTimes(1);
     expect(onTransportEnd).toHaveBeenCalledWith();
   });
@@ -172,7 +120,7 @@ describe('conversationService - HTTP 非 2xx 错误收敛', () => {
     );
     const onTransportEnd = vi.fn<(e?: SSETransportEndEvent) => void>();
 
-    await streamConversation({ conversation_id: 'conv-stream' }, { onTransportEnd });
+    await streamConversation({ conversation_id: 'conv-stream' }, { onEvent: vi.fn(), onTransportEnd });
 
     expect(onTransportEnd).toHaveBeenCalledTimes(1);
     expect(cancel).not.toHaveBeenCalled();
@@ -210,7 +158,8 @@ describe('conversationService - HTTP 非 2xx 错误收敛', () => {
     const outcome = await streamConversation(
       { conversation_id: 'conv-stream' },
       {
-        onThought: async event => {
+        onEvent: async event => {
+          if (event.type !== 'thought') throw new Error(`Unexpected event: ${event.type}`);
           order.push(`${event.type}:${event.delta}`);
         },
         onTransportEnd: async event => {
@@ -229,16 +178,16 @@ describe('conversationService - HTTP 非 2xx 错误收敛', () => {
       'fetch',
       vi.fn(async () => response)
     );
-    const onThought = vi.fn<(event: SSEThoughtEvent) => void>();
+    const onEvent = vi.fn<(event: SSEEvent) => void>();
     const onTransportError = vi.fn<(event: ConversationTransportError) => void>();
     const onTransportEnd = vi.fn<(event?: SSETransportEndEvent) => void>();
 
     const outcome = await streamConversation(
       { conversation_id: 'conv-stream' },
-      { onThought, onTransportError, onTransportEnd }
+      { onEvent, onTransportError, onTransportEnd }
     );
 
-    expect(onThought).not.toHaveBeenCalled();
+    expect(onEvent).not.toHaveBeenCalled();
     expect(onTransportError).toHaveBeenCalledOnce();
     const failure = onTransportError.mock.calls[0]?.[0];
     if (!failure || failure.source !== 'client') throw new Error('expected client transport error');
@@ -259,16 +208,16 @@ describe('conversationService - HTTP 非 2xx 错误收敛', () => {
       'fetch',
       vi.fn(async () => response)
     );
-    const onThought = vi.fn<(event: SSEThoughtEvent) => void>();
+    const onEvent = vi.fn<(event: SSEEvent) => void>();
     const onTransportError = vi.fn<(event: ConversationTransportError) => void>();
     const onTransportEnd = vi.fn<(event?: SSETransportEndEvent) => void>();
 
     const outcome = await streamConversation(
       { conversation_id: 'conv-stream' },
-      { onThought, onTransportError, onTransportEnd }
+      { onEvent, onTransportError, onTransportEnd }
     );
 
-    expect(onThought).toHaveBeenCalledOnce();
+    expect(onEvent).toHaveBeenCalledOnce();
     expect(onTransportError).toHaveBeenCalledOnce();
     const failure = onTransportError.mock.calls[0]?.[0];
     if (!failure || failure.source !== 'client') throw new Error('expected client transport error');
@@ -311,7 +260,9 @@ describe('conversationService - HTTP 非 2xx 错误收敛', () => {
     );
     const onUserInputCommitted = vi.fn<(event: ConversationUserInputCommittedEvent) => void>();
 
-    await streamConversation({ conversation_id: 'conv-stream' }, { onUserInputCommitted });
+    const onEvent = vi.fn();
+    await streamConversation({ conversation_id: 'conv-stream' }, { onEvent, onUserInputCommitted });
+    expect(onEvent).not.toHaveBeenCalled();
 
     expect(onUserInputCommitted).toHaveBeenCalledOnce();
     expect(onUserInputCommitted).toHaveBeenCalledWith(committed);
@@ -341,7 +292,7 @@ describe('conversationService - HTTP 非 2xx 错误收敛', () => {
 
     await streamConversation(
       { conversation_id: 'conv-stream' },
-      { onUserInputCommitted, onTransportError }
+      { onEvent: vi.fn(), onUserInputCommitted, onTransportError }
     );
 
     expect(onUserInputCommitted).not.toHaveBeenCalled();
@@ -362,7 +313,7 @@ describe('conversationService - HTTP 非 2xx 错误收敛', () => {
 
     await streamConversation(
       { conversation_id: 'conv-stream' },
-      { onTransportError, onTransportEnd }
+      { onEvent: vi.fn(), onTransportError, onTransportEnd }
     );
 
     expect(onTransportError).toHaveBeenCalledTimes(1);
@@ -392,7 +343,7 @@ describe('conversationService - HTTP 非 2xx 错误收敛', () => {
       vi.fn(async () => response)
     );
 
-    const onThought = vi.fn<(event: SSEThoughtEvent) => Promise<void>>(async () => {
+    const onEvent = vi.fn<(event: SSEEvent) => Promise<void>>(async () => {
       throw new Error('projection failed');
     });
     const teardownOrder: string[] = [];
@@ -411,10 +362,10 @@ describe('conversationService - HTTP 非 2xx 错误收敛', () => {
 
     await streamConversation(
       { conversation_id: 'conv-stream' },
-      { onThought, onTransportError, onTransportEnd }
+      { onEvent, onTransportError, onTransportEnd }
     );
 
-    expect(onThought).toHaveBeenCalledTimes(1);
+    expect(onEvent).toHaveBeenCalledTimes(1);
     expect(onTransportError).toHaveBeenCalledTimes(1);
     const callbackFailure = onTransportError.mock.calls[0]?.[0];
     if (!callbackFailure || callbackFailure.source !== 'client')
@@ -439,8 +390,8 @@ describe('conversationService - HTTP 非 2xx 错误收敛', () => {
     ]);
   });
 
-  it('正式 summarization_error 事件必须分发，不能落入 default 静默丢弃', async () => {
-    const event: SSESummarizationErrorEvent = {
+  it.each([
+    {
       type: 'summarization_error',
       id: 'summary-error-1',
       summarization_id: 'summary-start-1',
@@ -450,33 +401,8 @@ describe('conversationService - HTTP 非 2xx 错误收敛', () => {
       run_id: RunIdSchema.parse('run-summary'),
       execution_id: 'execution-summary',
       error: 'summary failed',
-    };
-    const transportEnd = createSSETransportEndEvent(
-      'end-summary-error',
-      'conv-stream',
-      'turn-summary',
-      { execution_id: 'execution-summary', reason: 'complete' }
-    );
-    const { response } = createStreamingResponse(
-      [
-        `event: summarization_error\ndata: ${JSON.stringify(event)}\n\n`,
-        `event: transport_end\ndata: ${JSON.stringify(transportEnd)}\n\n`,
-      ].join('')
-    );
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => response)
-    );
-
-    const onSummarizationError = vi.fn<(value: SSESummarizationErrorEvent) => void>();
-    await streamConversation({ conversation_id: 'conv-stream' }, { onSummarizationError });
-
-    expect(onSummarizationError).toHaveBeenCalledOnce();
-    expect(onSummarizationError).toHaveBeenCalledWith(event);
-  });
-
-  it('运行中送达的插话（user_input）必须分发，不能落入 default 静默丢弃', async () => {
-    const event: SSEUserInputEvent = {
+    } satisfies SSESummarizationErrorEvent,
+    {
       type: 'user_input',
       id: 'evt_steer_1',
       timestamp: 102,
@@ -486,48 +412,50 @@ describe('conversationService - HTTP 非 2xx 错误收敛', () => {
       execution_id: 'execution-steer',
       content: '顺便看看机器学习',
       delivery: 'mid_run',
-    };
-    const transportEnd = createSSETransportEndEvent(
-      'end-steer',
-      'conv-stream',
-      'turn-steer',
-      { execution_id: 'execution-steer', reason: 'complete' }
-    );
-    const { response } = createStreamingResponse(
-      [
-        `event: user_input\ndata: ${JSON.stringify(event)}\n\n`,
-        `event: transport_end\ndata: ${JSON.stringify(transportEnd)}\n\n`,
-      ].join('')
-    );
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => response)
-    );
-
-    const onUserInput = vi.fn<(value: SSEUserInputEvent) => void>();
-    await streamConversation({ conversation_id: 'conv-stream' }, { onUserInput });
-
-    expect(onUserInput).toHaveBeenCalledOnce();
-    expect(onUserInput).toHaveBeenCalledWith(event);
-  });
-
-  it('摘要落盘后的 history_summary 必须分发给投影，不能静默丢弃', async () => {
-    const summary = createSSEHistorySummaryEvent(
+    } satisfies SSEUserInputEvent,
+    createSSEHistorySummaryEvent(
       'history-summary-1', 'conv-stream', 'turn-summary', '前情摘要', ['evt_old_1'], 1, 1,
-    );
-    const transportEnd = createSSETransportEndEvent(
-      'end-summary', 'conv-stream', 'turn-summary', { execution_id: 'execution-summary', reason: 'complete' },
-    );
+    ),
+  ])('将 $type 原样分发一次，transport_end 只交给收尾回调', async event => {
+    const transportEnd = createSSETransportEndEvent('end', 'conv-stream', event.turn_id, {
+      execution_id: 'execution-stream', reason: 'complete',
+    });
     const { response } = createStreamingResponse([
-      `event: history_summary\ndata: ${JSON.stringify(summary)}\n\n`,
+      `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
       `event: transport_end\ndata: ${JSON.stringify(transportEnd)}\n\n`,
     ].join(''));
     vi.stubGlobal('fetch', vi.fn(async () => response));
 
-    const onHistorySummary = vi.fn();
-    await streamConversation({ conversation_id: 'conv-stream' }, { onHistorySummary });
+    const onEvent = vi.fn();
+    const onTransportEnd = vi.fn();
+    await streamConversation({ conversation_id: 'conv-stream' }, { onEvent, onTransportEnd });
+    expect(onEvent).toHaveBeenCalledOnce();
+    expect(onEvent).toHaveBeenCalledWith(event);
+    expect(onTransportEnd).toHaveBeenCalledWith(transportEnd);
+  });
 
-    expect(onHistorySummary).toHaveBeenCalledWith(summary);
+  it('服务端 transport_error 与 transport_end 在释放 reader 后依次通知，不能进入业务投影', async () => {
+    const scope = { execution_id: 'execution-stream' };
+    const failure = createSSETransportErrorEvent('err', 'conv-stream', 'turn', 'failure', scope);
+    const end = createSSETransportEndEvent('end', 'conv-stream', 'turn', { ...scope, reason: 'error' });
+    const { response, reader } = createStreamingResponse(
+      [failure, end].map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join('')
+    );
+    vi.stubGlobal('fetch', vi.fn(async () => response));
+    const release = vi.spyOn(reader, 'releaseLock');
+    const onEvent = vi.fn();
+    const onTransportError = vi.fn();
+    const onTransportEnd = vi.fn();
+
+    const outcome = await streamConversation({ conversation_id: 'conv-stream' }, {
+      onEvent, onTransportError, onTransportEnd,
+    });
+    expect(onEvent).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledBefore(onTransportError);
+    expect(onTransportError).toHaveBeenCalledBefore(onTransportEnd);
+    expect(onTransportError).toHaveBeenCalledWith({ source: 'server', event: failure });
+    expect(onTransportEnd).toHaveBeenCalledWith(end);
+    expect(outcome).toEqual({ kind: 'failed', failure: { source: 'server', event: failure }, event: end });
   });
 
   it('请求取消后不得分发 reader 中残留的业务事件', async () => {
@@ -549,16 +477,16 @@ describe('conversationService - HTTP 非 2xx 错误收敛', () => {
 
     const controller = new AbortController();
     controller.abort();
-    const onThought = vi.fn<(event: SSEThoughtEvent) => void>();
+    const onEvent = vi.fn<(event: SSEEvent) => void>();
     const onTransportEnd = vi.fn<(event?: SSETransportEndEvent) => void>();
 
     await streamConversation(
       { conversation_id: 'conv-stream' },
-      { onThought, onTransportEnd },
+      { onEvent, onTransportEnd },
       controller.signal
     );
 
-    expect(onThought).not.toHaveBeenCalled();
+    expect(onEvent).not.toHaveBeenCalled();
     expect(onTransportEnd).toHaveBeenCalledTimes(1);
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(releaseLock).toHaveBeenCalledTimes(1);
