@@ -19,6 +19,7 @@ import {
   unregisterRendererPluginContribution,
 } from '../registry';
 import { isRecord } from '@linnya/foundation';
+import { startPerfSpan } from '@/shared/observability';
 
 const rendererPluginLoaderLogPrefix = '[renderer-plugin-loader]';
 /**
@@ -597,11 +598,17 @@ async function installRuntimeRendererPluginHostModules(): Promise<void> {
   installRendererPluginHostModules();
 }
 
+type PrefetchedPluginImport = Promise<
+  | { readonly ok: true; readonly moduleExports: unknown }
+  | { readonly ok: false; readonly error: unknown }
+>;
+
 async function loadRendererPluginEntry(
   entry: RendererPluginEntry,
   importEntry: (entryUrl: string) => Promise<unknown>,
   importTimeoutMs: number,
   diagnostics: RendererPluginLoadDiagnostics,
+  prefetchedImport?: PrefetchedPluginImport,
 ): Promise<RendererPluginContribution | null> {
   if (hasRendererPlugin(entry.pluginId)) {
     const contribution = getRendererPluginContribution(entry.pluginId);
@@ -618,7 +625,16 @@ async function loadRendererPluginEntry(
   logRendererPluginLoadStep('import-start', entry, {
     registryBefore: diagnostics.registryBefore,
   });
-  const moduleExports = await importRendererPluginEntryWithTimeout(entry, importEntry, importTimeoutMs);
+  let moduleExports: unknown;
+  if (prefetchedImport) {
+    const settled = await prefetchedImport;
+    if (!settled.ok) {
+      throw settled.error;
+    }
+    moduleExports = settled.moduleExports;
+  } else {
+    moduleExports = await importRendererPluginEntryWithTimeout(entry, importEntry, importTimeoutMs);
+  }
   diagnostics.phase = 'import-success';
   diagnostics.moduleExports = describeRendererPluginModuleExports(moduleExports);
   logRendererPluginLoadStep('import-success', entry, {
@@ -677,6 +693,24 @@ async function syncActiveRendererPluginEntries(
     }
   }
 
+  // 先为本轮全部需新加载且通过兼容性准入的插件并发发起入口 import（并行化底层协议读盘与 V8 后台解析），
+  // 下方循环仍严格按 entries 顺序执行校验、注册、样式注入与激活，保持确定性顺序和单插件失败隔离。
+  const prefetchedImports = new Map<string, PrefetchedPluginImport>();
+  for (const entry of entries) {
+    if (hasRendererPlugin(entry.pluginId) || prefetchedImports.has(entry.pluginId)) continue;
+    try {
+      assertRendererUiCompatibility(entry);
+    } catch {
+      continue;
+    }
+    const pending: PrefetchedPluginImport = importRendererPluginEntryWithTimeout(entry, importEntry, importTimeoutMs)
+      .then(
+        (moduleExports) => ({ ok: true as const, moduleExports }),
+        (error: unknown) => ({ ok: false as const, error }),
+      );
+    prefetchedImports.set(entry.pluginId, pending);
+  }
+
   for (const entry of entries) {
     let loadedContribution: RendererPluginContribution | null = null;
     const diagnostics: RendererPluginLoadDiagnostics = {
@@ -699,7 +733,13 @@ async function syncActiveRendererPluginEntries(
       logRendererPluginLoadStep('compatibility-admission', entry, {
         hostRendererUiVersion: RENDERER_UI_VERSION,
       });
-      loadedContribution = await loadRendererPluginEntry(entry, importEntry, importTimeoutMs, diagnostics);
+      loadedContribution = await loadRendererPluginEntry(
+        entry,
+        importEntry,
+        importTimeoutMs,
+        diagnostics,
+        prefetchedImports.get(entry.pluginId),
+      );
       const stylesheets = entry.cssUrls.length > 0
         ? entry.cssUrls
         : loadedContribution?.stylesheets ?? getRendererPluginContribution(entry.pluginId)?.stylesheets ?? [];
@@ -773,6 +813,9 @@ async function syncActiveRendererPluginEntries(
 async function syncRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOptions): Promise<void> {
   const runId = rendererPluginLoaderRunId + 1;
   rendererPluginLoaderRunId = runId;
+  const span = startPerfSpan('startup', 'plugin-registration', {
+    details: { runId },
+  });
   latestRendererPluginLoaderDiagnostics = {
     runId,
     status: 'running',
@@ -788,6 +831,10 @@ async function syncRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOp
   publishRendererPluginLoaderDiagnostics();
   try {
     await syncRendererPluginSnapshot(options, runId);
+    span.end({
+      status: latestRendererPluginLoaderDiagnostics.status,
+      entryCount: latestRendererPluginLoaderDiagnostics.entries.length,
+    });
   } catch (error) {
     // 入口列表或宿主模块本身也可能拒绝，文档类型查询需要看到这轮登记的终态。
     latestRendererPluginLoaderDiagnostics = {
@@ -797,6 +844,7 @@ async function syncRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOp
       error: describeRendererPluginError(error),
     };
     publishRendererPluginLoaderDiagnostics();
+    span.end({ status: 'failed' });
     throw error;
   }
 }
@@ -811,21 +859,31 @@ async function syncRendererPluginSnapshot(options: RuntimeRendererPluginLoaderOp
     throw new Error(`${rendererPluginLoaderLogPrefix} renderer 插件入口 API 不可用`);
   }
 
-  await (options.installHostModules ?? installRuntimeRendererPluginHostModules)();
-  const hostModules = describeRendererPluginHostModules();
-  console.info(`${rendererPluginLoaderLogPrefix} host-modules-installed`, hostModules);
-
   const registryBeforeEntriesApi = describeRendererPluginRegistryForDiagnostics();
   console.info(`${rendererPluginLoaderLogPrefix} renderer-entries-api-start`, {
     registryBeforeEntriesApi,
   });
   latestRendererPluginLoaderDiagnostics = {
     ...latestRendererPluginLoaderDiagnostics,
-    hostModules,
     registryBeforeEntriesApi,
   };
   publishRendererPluginLoaderDiagnostics();
-  const rawResult = await rendererEntriesApi();
+
+  // 宿主模块装载（Renderer 动态 import）与入口清单读取（Main IPC）彼此独立，并行执行避免串行等待；
+  // 仍保证在任意插件入口 import 启动前宿主模块已完全就位。
+  const hostModulesPromise = Promise.resolve().then(() => (
+    options.installHostModules ?? installRuntimeRendererPluginHostModules
+  )());
+  const entriesPromise = Promise.resolve().then(() => rendererEntriesApi());
+  const [, rawResult] = await Promise.all([hostModulesPromise, entriesPromise]);
+
+  const hostModules = describeRendererPluginHostModules();
+  console.info(`${rendererPluginLoaderLogPrefix} host-modules-installed`, hostModules);
+  latestRendererPluginLoaderDiagnostics = {
+    ...latestRendererPluginLoaderDiagnostics,
+    hostModules,
+  };
+  publishRendererPluginLoaderDiagnostics();
   const result = parseRendererEntriesResult(rawResult);
   if (!result.success) {
     console.error(`${rendererPluginLoaderLogPrefix} renderer-entries-invalid`, {

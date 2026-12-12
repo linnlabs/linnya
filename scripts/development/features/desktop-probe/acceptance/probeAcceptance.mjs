@@ -62,7 +62,7 @@ export function acceptance(name, { sampleInterval = 150, evidence } = {}) {
   sample();
   const timer = setInterval(sample, sampleInterval);
   return {
-    run, probe,
+    name, run, probe,
     async finish({ clean = false } = {}) {
       try {
         const stop = await run('stop', ...(clean ? ['--clean'] : []));

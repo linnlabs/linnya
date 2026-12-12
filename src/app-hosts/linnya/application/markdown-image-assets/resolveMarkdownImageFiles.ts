@@ -3,10 +3,8 @@ import type Database from 'better-sqlite3';
 import type { MarkdownImageFiles, MarkdownImageFilesRequest } from '@app/schemas';
 import { resolveAssetStoragePath } from 'src/domains/assets/shared/asset-storage-path';
 import { isPathInsideRoot } from 'src/shared/filesystem/managedPath';
-import {
-  MediaInvalidFilePathError,
-  MediaPathNotAllowedError,
-} from 'src/features/system/media/definitions/mediaErrors';
+import { MediaInvalidFilePathError } from 'src/features/system/media/definitions/mediaErrors';
+import { isMediaFileMissing } from 'src/features/system/media/functions/resolveManagedReadPath';
 import { resolveDocImageInputPath } from 'src/features/system/media/functions/resolveDocImageInputPath';
 
 const ASSET_IMAGE_LOCATOR = /^media:\/\/load\/asset-image\/([A-Za-z0-9_-]+)$/u;
@@ -14,10 +12,6 @@ const DOC_IMAGE_LOCATOR = /^media:\/\/load\/doc-image\/([A-Za-z0-9_-]+)$/u;
 
 function decodeLocator(encoded: string): string {
   return Buffer.from(encoded, 'base64url').toString('utf8');
-}
-
-function isMissingFile(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
 /**
@@ -50,7 +44,7 @@ export async function resolveMarkdownImageFiles(
       }
       return realPath;
     } catch (error) {
-      if (isMissingFile(error)) return null;
+      if (isMediaFileMissing(error)) return null;
       throw error;
     }
   }
@@ -59,10 +53,8 @@ export async function resolveMarkdownImageFiles(
     try {
       return await resolveDocImageInputPath(relativePath);
     } catch (error) {
-      // 文件已删、或地址不在媒体目录内（界面同样显示不出来）：都没有可写出的文件。
-      if (isMissingFile(error) || error instanceof MediaInvalidFilePathError || error instanceof MediaPathNotAllowedError) {
-        return null;
-      }
+      // 无效地址或文件已删时没有可写出的路径。越界链接必须拒绝整次请求，不能报成缺图。
+      if (isMediaFileMissing(error) || error instanceof MediaInvalidFilePathError) return null;
       throw error;
     }
   }

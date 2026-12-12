@@ -16,7 +16,9 @@ import { createProjectLifecycle } from 'src/domains/projects';
 import { ensureManagedImageStoreBinding } from 'src/domains/assets/features/managed-image-store-binding';
 import { createDocumentImageAssetRuntime } from 'src/plugin-sdk/backend/documentImageAsset';
 import { createMarkdownPreviewCapability, PendingRevisionApplyService, type MarkdownDocJson, type ProseMirrorJsonNode } from 'src/domains/markdown';
-import { createMarkdownDocumentStore } from '../../../application/markdown-image-assets/createMarkdownDocumentStore';
+import { createMarkdownDocumentStore, resolveMarkdownImageFiles } from '../../../application/markdown-image-assets';
+import { buildDocImageLocator } from 'src/features/system/media/functions/docImageLocator';
+import { MediaPathNotAllowedError } from 'src/features/system/media/definitions/mediaErrors';
 import { embedImageBytes } from 'src/electron-main/services/mediaService';
 import * as pathManager from 'src/shared/utils/pathManager';
 import { createFileImageVariantCache } from 'src/domains/document-preview';
@@ -60,6 +62,64 @@ describe('canonical Markdown preview through Host resources', () => {
   const changes = () => db.prepare('SELECT total_changes() AS count').get();
   const variantDirectory = () => path.join(root, 'preview-images');
   const createResources = () => createMarkdownPreviewResources(db, createDocumentPreviewImageResources(db, createFileImageVariantCache(variantDirectory())));
+  const copyImage = (src: string) => resolveMarkdownImageFiles(
+    { sources: [src] }, { db, appDataRoot: root, contentRoot: path.join(root, 'content') }
+  );
+
+  it('copies and previews an in-document link and preserves genuine missing-file results after deletion', async () => {
+    const directory = pathManager.getDocumentMediaDirForNode('doc');
+    const originals = path.join(directory, 'originals');
+    await fs.mkdir(originals);
+    const file = path.join(originals, 'picture.png');
+    await sharp({ create: { width: 12, height: 8, channels: 3, background: 'blue' } }).png().toFile(file);
+    await fs.symlink(originals, path.join(directory, 'alias'), 'junction');
+    const src = buildDocImageLocator('doc/alias/picture.png');
+    const resources = createResources();
+    const read = () => resources.readImageVariant({ documentId: 'doc', source: { src }, maxEdgePx: 512 });
+    await expect(copyImage(src)).resolves.toEqual({ files: [{ src, path: await fs.realpath(file) }] });
+    await expect(read()).resolves.toMatchObject({ mimeType: 'image/png' });
+
+    await fs.unlink(file);
+    await expect(copyImage(src)).resolves.toEqual({ files: [{ src, path: null }] });
+    await expect(read()).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('rejects an escaping document directory before inspecting either existing or missing targets', async () => {
+    const media = pathManager.getDocumentMediaPath();
+    const realMedia = await fs.realpath(media);
+    const outside = path.join(root, 'outside');
+    await fs.mkdir(outside);
+    await fs.writeFile(path.join(outside, 'present.png'), 'outside');
+    await fs.symlink(outside, path.join(media, 'doc'), 'junction');
+    const resources = createResources();
+    const realpath = vi.spyOn(fs, 'realpath');
+    const stat = vi.spyOn(fs, 'stat');
+    const lstat = vi.spyOn(fs, 'lstat');
+    const readFile = vi.spyOn(fs, 'readFile');
+
+    for (const name of ['present.png', 'absent.png']) {
+      const src = buildDocImageLocator(`doc/${name}`);
+      const image = MarkdownImageAttrsSchema.parse({ id: 'img', src });
+      await expect(copyImage(src)).rejects.toBeInstanceOf(MediaPathNotAllowedError);
+      await expect(resources.readImageSize({ documentId: 'doc', image })).rejects.toBeInstanceOf(MediaPathNotAllowedError);
+      await expect(resources.readImageVariant({ documentId: 'doc', source: { src }, maxEdgePx: 512 }))
+        .rejects.toBeInstanceOf(MediaPathNotAllowedError);
+    }
+    // 连含链接的原地址也不能交给 realpath 或 stat，否则已间接访问外部目录。
+    expect(new Set(realpath.mock.calls.map(([file]) => file))).toEqual(new Set([media]));
+    expect(new Set(stat.mock.calls.map(([file]) => file))).toEqual(new Set([realMedia]));
+    expect(new Set(lstat.mock.calls.map(([file]) => file))).toEqual(new Set([path.join(realMedia, 'doc')]));
+    expect(readFile).not.toHaveBeenCalled();
+  });
+
+  it('does not let a preview redirect to another document within the media root', async () => {
+    const directory = pathManager.getDocumentMediaDirForNode('doc');
+    const foreign = pathManager.getDocumentMediaDirForNode('foreign');
+    await fs.symlink(foreign, path.join(directory, 'alias'), 'junction');
+    const src = buildDocImageLocator('doc/alias/absent.png');
+    await expect(createResources().readImageVariant({ documentId: 'doc', source: { src }, maxEdgePx: 512 }))
+      .rejects.toBeInstanceOf(MediaPathNotAllowedError);
+  });
 
   it('keeps formal rich structure, lists manual and managed images without their bytes, and serves each tier once from bounded pixels', async () => {
     const bytes = await sharp({ create: { width: 3000, height: 100, channels: 4, background: '#ff000080' } }).png().toBuffer();

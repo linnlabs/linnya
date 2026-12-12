@@ -63,6 +63,11 @@ Windows 整机卸载复用 NSIS 升级卸载的暂存与恢复：普通卸载必
 
 macOS 的 `test:shell-tool:production-command-approval-dom` 使用真实 Renderer/Preload，覆盖可见凭据路径的三档权限、本次批准与保存规则。两类 E2E 都会重建 command runner，须顺序运行，不能共享 `dist/main/commands` 并发构建。
 
+Shell 生产场景的[夹具打包参数](../../scripts/e2e/shell-tool/harness/shellFixtureExternals.mjs)复用
+[Desktop Main 的外部依赖清单](../../scripts/build/definitions/desktopEsbuildTargets.mjs)。同一入口包含 Agent 和命令链路时，额外保留 `node-pty` 与 `tiktoken`。
+原生包由目标环境加载。macOS 开发夹具链接当前工作目录的依赖，Windows 打包夹具从各自的安装清单准备运行依赖。
+调整清单后，在 macOS 顺序运行 `test:shell-tool:production-agent-command`、`production-agent-process`、`production-agent-pty`、`production-active-conversation-deletion` 和 `production-child-agent`（后四项沿用同一脚本前缀），验证打包及 Electron 执行结果。
+
 产品及官方插件使用正式 npm Linnkit 0.49.0 与 Zod 4.6.7。Zod 主版本升级必须同时检查
 模型列表的缺省字段、工具错误路径、图表诊断与递归 JSON 输入类型，并重建 schemas 的 CJS/ESM
 产物和生产锁。不能只通过依赖覆盖声明兼容；运行合同与独立打包消费门禁都必须通过。
