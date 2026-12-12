@@ -259,7 +259,8 @@ function startDeleteCommand(input: {
   let settled = false;
   const result = input.commandScope.shellToolRuntime.executeShell({
     arguments: {
-      command: `rm ${input.markerName}`,
+      // unlink 只删除单个标记文件，在标准档的会话目录内仍需审批。
+      command: `unlink ${input.markerName}`,
       initial_wait_ms: 1_000,
     },
     conversationId: input.conversationId,
@@ -372,10 +373,11 @@ export async function runProductionCommandApprovalDomScenario(input: {
       path.join(appDataRoot, 'ToolOutputBlobs', conversationId, instanceId)
     ),
   });
+  const windowMode = process.env.LINNYA_PROBE_WINDOW;
   const window = new BrowserWindow({
     width: 900,
     height: 700,
-    show: true,
+    show: windowMode === 'visible',
     webPreferences: {
       preload: input.preloadPath,
       contextIsolation: true,
@@ -383,6 +385,7 @@ export async function runProductionCommandApprovalDomScenario(input: {
       sandbox: false,
     },
   });
+  if (windowMode === 'inactive') window.showInactive();
   window.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedUrl) => {
     process.stderr.write(
       `LINNYA_COMMAND_APPROVAL_DOM_LOAD_FAILED=${JSON.stringify({
@@ -431,7 +434,7 @@ export async function runProductionCommandApprovalDomScenario(input: {
       markerName: denyMarkerName,
     });
     const denyDom = await waitForApprovalDom(window);
-    assert.equal(denyDom.command, `rm ${denyMarkerName}`);
+    assert.equal(denyDom.command, `unlink ${denyMarkerName}`);
     assert.equal(denyDom.cwd, path.dirname(denyMarkerPath));
     assert(denyDom.reasons.some(reason => reason.includes('删除')));
     assert.deepEqual(
@@ -525,7 +528,7 @@ export async function runProductionCommandApprovalDomScenario(input: {
     `).all(rememberedConversation);
     assert.equal(rememberedRows.length, 1);
     assert.deepEqual(JSON.parse(rememberedRows[0]?.token_prefix_json ?? 'null'), [
-      'rm',
+      'unlink',
       rememberedMarkerName,
     ]);
     assert.equal(rememberedRows[0]?.approved_cwd, path.dirname(rememberedMarkerPath));
