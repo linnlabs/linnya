@@ -163,7 +163,7 @@
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3';
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, inject } from 'vue';
 import { imageFigureWidth } from '../functions/imageBlockPresentation';
-import { Selection } from 'prosemirror-state';
+import { findTextSelectionOutsideImage } from '../imageSelection';
 import ImageResizePanel from './ImageResizePanel.vue';
 import { IconButton, ImagePreviewModal, useImagePreviewSource, useTimer } from '@linnya/renderer-ui';
 import { ZoomInIcon } from '@linnya/renderer-ui/icons';
@@ -475,71 +475,16 @@ const handleClickOutsideDocument = (event) => {
     closestEditor = closestEditor.parentElement;
   }
 
-  // 主编辑器的 DOM
-  const mainEditorDom = props.editor?.view?.dom || null;
+  // 同一编辑器内的点击由 ProseMirror 放置光标。
+  const { editor } = props;
+  if (closestEditor === editor.view.dom) return;
 
-  // 判断点击的编辑器是否是主编辑器（直接比较 DOM 元素）
-  const clickedInsideMainEditor = !!(closestEditor && mainEditorDom && closestEditor === mainEditorDom);
-  const clickedInsideSubEditor = !!(closestEditor && mainEditorDom && closestEditor !== mainEditorDom);
-
-  // 若点击在主编辑器内部（非子编辑器），完全不干预，避免光标跳动
-  if (clickedInsideMainEditor) {
-    return;
-  }
-
-  // 从这里开始：点击不在主编辑器内部
-  // 我们仅在图片当前处于选中状态时，才尝试取消选中
-  if (!props.selected) return;
-
-  // 使用 nextTick，确保其他组件（如子编辑器）的事件先完成
+  // 外部或子编辑器先处理点击；这里只更新选区，保留目标取得的焦点。
   nextTick(() => {
-    if (!props.selected || !props.editor || props.editor.isDestroyed) {
-      return;
-    }
-
-    const { state, view } = props.editor;
-    const endPos = Math.min(props.getPos() + props.node.nodeSize, state.doc.content.size);
-    const $end = state.doc.resolve(endPos);
-
-    // 子编辑器场景：点击发生在子编辑器内
-    if (clickedInsideSubEditor) {
-      // 仅通过 dispatch 选择变更来取消选中，不调用 focus，不抢占子编辑器焦点
-      try {
-        // 优先尝试在图片后方找到最近有效位置
-        if ($end.parent.type.inlineContent) {
-          const nearEnd = Selection.near($end);
-          view.dispatch(state.tr.setSelection(nearEnd));
-        } else {
-          // 尝试在图片前方
-          const $before = state.doc.resolve(Math.max(0, props.getPos()));
-          const nearBefore = Selection.near($before, -1);
-          view.dispatch(state.tr.setSelection(nearBefore));
-        }
-      } catch {
-        // 回退：在文档开头寻找一个有效位置
-        try {
-          const $start = state.doc.resolve(0);
-          const nearStart = Selection.near($start);
-          view.dispatch(state.tr.setSelection(nearStart));
-        } catch {
-          props.editor.commands.blur();
-        }
-      }
-      return;
-    }
-
-    // 非编辑器区域点击：安全地取消选中
-    if ($end.parent.type.inlineContent) {
-      view.dispatch(state.tr.setSelection(Selection.near($end)));
-    } else {
-      try {
-        const $start = state.doc.resolve(0);
-        const nearStart = Selection.near($start);
-        view.dispatch(state.tr.setSelection(nearStart));
-      } catch {
-        props.editor.commands.blur();
-      }
-    }
+    if (!props.selected || editor.isDestroyed) return;
+    const { state, view } = editor;
+    const selection = findTextSelectionOutsideImage(state, props.getPos());
+    if (selection) view.dispatch(state.tr.setSelection(selection));
   });
 };
 
