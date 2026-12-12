@@ -164,8 +164,9 @@ export function useSidebarFileTreeOpen(options: UseWorkspaceSidebarFileOpenOptio
     const isCtrlOrCmd = (isMac && event.metaKey) || (!isMac && event.ctrlKey);
     const isPlainOpenClick = !event.shiftKey && !isCtrlOrCmd;
     const isKnownNonDocumentNode = nonDocumentNodeTypes.has(node.type);
-    const navigation = beginProjectFileNavigation();
-    if (navigation.ready && isPlainOpenClick && !isKnownNonDocumentNode) {
+    const opensDocument = isPlainOpenClick && !isKnownNonDocumentNode;
+    const navigation = beginProjectFileNavigation(opensDocument ? node.type : undefined);
+    if (navigation.ready && opensDocument) {
       await navigation.ready;
       if (!navigation.isCurrent()) return;
     }

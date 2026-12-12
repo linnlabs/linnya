@@ -194,7 +194,16 @@ describe('overlay scroll adoption', () => {
     });
 
     const { app, container } = mountComponent(ChatSurfaceHost);
+    // 首次加载消息模块时，真实的输入框位置与滚动宿主必须先就绪，不能在正文到达时重建。
+    const input = container.querySelector('.ai-assistant-input-stub');
+    const initialViewport = container.querySelector('.conversation-host-viewport');
+    expect(input).not.toBeNull();
+    expect(container.querySelector('.history-loading-state')).not.toBeNull();
+    await vi.dynamicImportSettled();
     await flushDomUpdates();
+    expect(container.querySelector('.history-loading-state')).toBeNull();
+    expect(container.querySelector('.ai-assistant-input-stub')).toBe(input);
+    expect(container.querySelector('.conversation-host-viewport')).toBe(initialViewport);
 
     const host = container.querySelector('.conversation-chat-host');
     const viewport = container.querySelector('.conversation-host-viewport');

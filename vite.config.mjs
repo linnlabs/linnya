@@ -96,6 +96,12 @@ const RENDERER_VENDOR_CHUNKS = [
  * 业务模块仍由动态 import 决定加载时机，vendor chunk 则获得独立缓存和解析边界。
  */
 export function resolveRendererManualChunk(moduleId) {
+  // 对话输入框首帧需要 Tiptap 和 ProseMirror 核心。文档专用扩展跟随实际使用方拆分，
+  // 避免输入框通过共用 vendor 块提前加载 KaTeX、代码高亮和 Markdown 转换。
+  if (moduleId.includes('/node_modules/@tiptap/extension-mathematics/')
+    || moduleId.includes('/node_modules/@tiptap/extension-code-block-lowlight/')
+    || moduleId.includes('/node_modules/prosemirror-markdown/')) return undefined
+
   if (moduleId.includes('/node_modules/')) {
     return RENDERER_VENDOR_CHUNKS.find(({ moduleFragments }) => (
       moduleFragments.some((fragment) => moduleId.includes(fragment))

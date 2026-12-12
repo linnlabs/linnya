@@ -60,7 +60,7 @@ function normalizeStepToken(value: string): string {
  * 文档表面空闲准备的限并发调度器（默认并发上限 1）。
  *
  * 规则：
- * - 前台交互优先：每次从队列取出下一个待准备类型前，都等待新的浏览器空闲帧，不加后台超时。
+ * - 前台交互优先：注册时已点选的页面直接准备，后台预热逐项等待空闲帧，不加超时。
  * - 保留项目与插件作用域留存生命周期：类型离开当前项目树或插件停用时立即中止其信号并移除记录，回到该项目后可重新准备。
  * - 统一观测：在开发/探针模式下向 `window.__LINNYA_PERF__` 记录准备耗时、排队等待与打开命中率；正式版零常驻采集。
  */
@@ -187,7 +187,7 @@ export function createDocumentSurfacePreparationQueue<T extends SurfacePreparati
     );
   }
 
-  function syncTargets(desiredTargets: readonly T[]): void {
+  function syncTargets(desiredTargets: readonly T[], requestedNodeType?: string): void {
     if (disposed) return;
     const desiredSet = new Set(desiredTargets);
 
@@ -230,7 +230,12 @@ export function createDocumentSurfacePreparationQueue<T extends SurfacePreparati
         state: 'queued',
       };
       tracked.set(target, entry);
-      queue.push(entry);
+      // 注册期间已点选的页面是前台需求，首批入队时直接占用空位，其他类型仍逐帧预热。
+      if (target.nodeType === requestedNodeType && active.size < maxConcurrency) {
+        startEntry(entry);
+      } else {
+        queue.push(entry);
+      }
     }
 
     scheduleNextIdle();

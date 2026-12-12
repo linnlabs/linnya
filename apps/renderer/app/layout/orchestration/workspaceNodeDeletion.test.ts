@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { beginProjectFileNavigation, cancelProjectFileNavigation, trackInitialDocumentRegistration } from './projectFileNavigationIntent';
+import {
+  beginProjectFileNavigation, cancelProjectFileNavigation, readPendingProjectFileNodeType, trackInitialDocumentRegistration,
+} from './projectFileNavigationIntent';
 import type { WorkspaceNode } from '@/domains/workspace/definitions/workspaceTree';
 import {
   createWorkspaceNodeDeletion,
@@ -132,11 +134,13 @@ describe('workspaceNodeDeletion', () => {
     );
     const automatic = createWorkspaceNodeDeletion().ensureProjectPageSelection('p1');
     const first = beginProjectFileNavigation();
-    const last = beginProjectFileNavigation();
+    const last = beginProjectFileNavigation('document');
     expect(mocks.getRecentDocuments).not.toHaveBeenCalled();
     expect(first.isCurrent()).toBe(false);
     expect(last.isCurrent()).toBe(true);
+    expect(readPendingProjectFileNodeType()).toBe('document');
     cancelProjectFileNavigation();
+    expect(readPendingProjectFileNodeType()).toBeUndefined();
     finishRegistration();
     await Promise.all([registration, automatic, last.ready]);
     expect(last.isCurrent()).toBe(false);
