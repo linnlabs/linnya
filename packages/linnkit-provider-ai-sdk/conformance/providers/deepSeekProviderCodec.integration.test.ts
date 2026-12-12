@@ -3,6 +3,11 @@ import { createDeepSeek } from '@ai-sdk/deepseek';
 import type { LanguageModelV4Prompt } from '@ai-sdk/provider';
 
 import { route, runToolRoundTrip } from '../fixtures/dedicatedProviderCodecFixture';
+import {
+  chatCompletionChunk,
+  chatToolCallDelta,
+  expectChatCompletionsToolRoundTrip,
+} from '../__test-helpers__/providerConformanceHarness';
 
 describe('dedicated Provider package codec conformance', () => {
   it.each(['user', 'tool'] as const)('SDK 的 %s 非法图片格式在发送前拒绝，不降级成文本', async role => {
@@ -135,93 +140,86 @@ describe('dedicated Provider package codec conformance', () => {
       authProfile: 'bearer',
       providerModelId: 'deepseek-v4-pro',
     });
+    const model = resolvedRoute.endpoint_model_id;
     const result = await runToolRoundTrip({
       resolvedRoute,
       firstResponse: [
-        {
-          id: 'response-1',
-          created: 1,
-          model: resolvedRoute.endpoint_model_id,
-          choices: [
-            {
-              delta: { role: 'assistant', reasoning_content: '先读取文件。' },
-              finish_reason: null,
-            },
-          ],
-        },
-        {
-          id: 'response-1',
-          created: 1,
-          model: resolvedRoute.endpoint_model_id,
-          choices: [
-            {
-              delta: {
-                tool_calls: [
-                  {
-                    index: 0,
-                    id: 'call-1',
-                    function: { name: 'read_file', arguments: '{"path":"/tmp/a"}' },
-                  },
-                ],
-              },
-              finish_reason: null,
-            },
-          ],
-        },
-        {
-          id: 'response-1',
-          created: 1,
-          model: resolvedRoute.endpoint_model_id,
-          choices: [{ delta: {}, finish_reason: 'tool_calls' }],
-          usage: {
-            prompt_tokens: 17,
-            completion_tokens: 6,
-            prompt_cache_hit_tokens: 4,
-            prompt_cache_miss_tokens: 13,
-            total_tokens: 23,
-            completion_tokens_details: { reasoning_tokens: 2 },
+        chatCompletionChunk({
+          model,
+          delta: { role: 'assistant', reasoning_content: '先读取文件。' },
+        }),
+        chatCompletionChunk({
+          model,
+          delta: {
+            tool_calls: [chatToolCallDelta({
+              index: 0,
+              id: 'call-1',
+              name: 'read_file',
+              arguments: '{"path":"/tmp/a"}',
+            })],
           },
-        },
+        }),
+        chatCompletionChunk({
+          model,
+          delta: {},
+          finishReason: 'tool_calls',
+          extra: {
+            usage: {
+              prompt_tokens: 17,
+              completion_tokens: 6,
+              prompt_cache_hit_tokens: 4,
+              prompt_cache_miss_tokens: 13,
+              total_tokens: 23,
+              completion_tokens_details: { reasoning_tokens: 2 },
+            },
+          },
+        }),
       ],
       secondResponse: [
-        {
+        chatCompletionChunk({
+          model,
+          delta: { role: 'assistant', content: '读取完成。' },
           id: 'response-2',
           created: 2,
-          model: resolvedRoute.endpoint_model_id,
-          choices: [{ delta: { role: 'assistant', content: '读取完成。' }, finish_reason: null }],
-        },
-        {
+        }),
+        chatCompletionChunk({
+          model,
+          delta: {},
+          finishReason: 'stop',
           id: 'response-2',
           created: 2,
-          model: resolvedRoute.endpoint_model_id,
-          choices: [{ delta: {}, finish_reason: 'stop' }],
-          usage: { prompt_tokens: 24, completion_tokens: 3, total_tokens: 27 },
-        },
+          extra: { usage: { prompt_tokens: 24, completion_tokens: 3, total_tokens: 27 } },
+        }),
       ],
     });
 
-    expect(result.requests).toHaveLength(2);
-    expect(result.requests[0]?.url).toBe('https://fixture.invalid/v1/chat/completions');
-    expect(result.requests[0]?.headers.get('authorization')).toBe('Bearer fixture-secret');
-    expect(result.requests[0]?.body).toMatchObject({
+    expectChatCompletionsToolRoundTrip(result, {
       model: 'deepseek-v4-pro',
-      stream: true,
-      tools: [{ type: 'function', function: { name: 'read_file' } }],
+      toolChoice: 'auto',
+      reasoningText: '先读取文件。',
+      messages: [
+        { role: 'user', content: '读取文件' },
+        {
+          role: 'assistant',
+          content: '',
+          reasoning_content: '先读取文件。',
+          tool_calls: [{
+            type: 'function',
+            id: 'call-1',
+            function: { name: 'read_file', arguments: '{"path":"/tmp/a"}' },
+          }],
+        },
+        { role: 'tool', tool_call_id: 'call-1', content: 'file contents' },
+      ],
     });
-    expect(result.requests[0]?.body).toHaveProperty('tool_choice', 'auto');
+    expect(result.firstEvents).toContainEqual({
+      type: 'assistant_part_end',
+      index: 0,
+      part: { type: 'reasoning', text: '先读取文件。' },
+    });
+    // DeepSeek 的 cache 命中字段必须精确保留到 canonical usage，不能只在 rawUsage 里。
     expect(result.firstEvents).toEqual(
       expect.arrayContaining([
-        { type: 'thought_delta', text: '先读取文件。' },
-        {
-          type: 'assistant_part_end',
-          index: 0,
-          part: { type: 'reasoning', text: '先读取文件。' },
-        },
-        {
-          type: 'tool_call_end',
-          index: 0,
-          call: { id: 'call-1', name: 'read_file', arguments: { path: '/tmp/a' } },
-        },
         {
           type: 'usage',
           usage: {
@@ -241,31 +239,8 @@ describe('dedicated Provider package codec conformance', () => {
             },
           },
         },
-        { type: 'finish', reason: 'tool_use' },
       ])
     );
-    expect(result.requests[1]?.body).toMatchObject({
-      messages: [
-        { role: 'user', content: '读取文件' },
-        {
-          role: 'assistant',
-          content: '',
-          reasoning_content: '先读取文件。',
-          tool_calls: [
-            {
-              type: 'function',
-              id: 'call-1',
-              function: { name: 'read_file', arguments: '{"path":"/tmp/a"}' },
-            },
-          ],
-        },
-        { role: 'tool', tool_call_id: 'call-1', content: 'file contents' },
-      ],
-    });
     expect(result.requests[1]?.body).toHaveProperty('tool_choice', 'auto');
-    expect(result.secondEvents[result.secondEvents.length - 1]).toEqual({
-      type: 'finish',
-      reason: 'stop',
-    });
   });
 });

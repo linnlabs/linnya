@@ -9,6 +9,7 @@ import {
   providerSurfaceInvocation as invocation,
   providerSurfaceRoute as route,
 } from '../fixtures/providerSurfaceCodecFixture';
+import { continuationProducer } from '../__test-helpers__/providerConformanceHarness';
 
 describe('OpenAI Responses codec conformance', () => {
   it('从正式 codec 投影文本与 raw usage', async () => {
@@ -83,13 +84,7 @@ describe('OpenAI Responses codec conformance', () => {
           text: 'responses answer',
           continuation: [{
             schema_version: 2,
-            producer: {
-              model_id: resolvedRoute.model_id,
-              endpoint_id: resolvedRoute.endpoint_id,
-              api_surface: resolvedRoute.surface,
-              capability_id: resolvedRoute.capability_id,
-              endpoint_model_id: resolvedRoute.endpoint_model_id,
-            },
+            producer: continuationProducer(resolvedRoute),
             kind: 'ai-sdk:openai-responses-part',
             payload: { target: 'text', text: 'responses answer', item_id: 'message-1' },
           }],

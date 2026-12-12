@@ -1,4 +1,4 @@
-import type { CanonicalInferenceEvent, CanonicalInferenceRequest } from '@linnlabs/linnkit/ports';
+import type { CanonicalInferenceRequest } from '@linnlabs/linnkit/ports';
 import { describe, expect, it } from 'vitest';
 import {
   createAiSdkInferenceCapability,
@@ -6,23 +6,15 @@ import {
   type AiSdkInferenceCapabilityInvocation,
   type AiSdkInferenceRoute,
 } from '@linnlabs/linnkit-provider-ai-sdk';
+import {
+  collectProviderSurfaceEvents as collect,
+  providerSurfaceEventStream,
+} from '../fixtures/providerSurfaceCodecFixture';
 
 const CHATGPT_CODEX_BASE_URL = 'https://chatgpt.com/backend-api/codex';
 
 function responseEventStream(lines: readonly object[]): Response {
-  return new Response(
-    `${lines.map(line => `data: ${JSON.stringify(line)}\n\n`).join('')}data: [DONE]\n\n`,
-    {
-      status: 200,
-      headers: { 'content-type': 'text/event-stream' },
-    }
-  );
-}
-
-async function collect(stream: AsyncIterable<CanonicalInferenceEvent>) {
-  const events: CanonicalInferenceEvent[] = [];
-  for await (const event of stream) events.push(event);
-  return events;
+  return providerSurfaceEventStream(lines.map(line => JSON.stringify(line)), true);
 }
 
 describe('ChatGPT Codex Responses Provider codec conformance', () => {
