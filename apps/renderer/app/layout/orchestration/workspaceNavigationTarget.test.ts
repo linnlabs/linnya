@@ -9,9 +9,13 @@ const state = vi.hoisted(() => ({
   enabled: true,
 }));
 vi.mock('@/app/layout/store/layoutStore', () => ({ useLayoutStore: () => ({
-  state: { layoutMode: 'chat-centric', activeDocument: null },
+  state: { layoutMode: 'chat-centric', activeDocument: null, workspaceSplit: { preferredRightPaneWidth: 480 } },
+  workspaceStageWidth: 1020,
   setDocumentOpening: vi.fn(),
   openDocument: () => state.events.push('mount'),
+}) }));
+vi.mock('@/app/layout/composables/useSidebarLayoutWidth', () => ({ useSidebarLayoutWidth: () => ({
+  sidebarOccupiedWidth: { value: 0 },
 }) }));
 vi.mock('@/app/navigation', () => ({
   useNavigationScope: () => ({ currentScope: { kind: 'project', projectId: 'project' }, enterProject: vi.fn() }),

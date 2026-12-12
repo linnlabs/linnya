@@ -6,7 +6,11 @@ import {
   resolveConversationNavigationPlan,
   resolveDocumentNavigationPlan,
 } from '@/app/layout/functions/workspacePaneNavigationPlan';
-import { computeWorkspacePanePlacementSwapPreferredWidth } from '@/app/layout/functions/workspacePaneGeometry';
+import {
+  computeWorkspacePanePlacementSwapPreferredWidth,
+  resolveWorkspaceStageAvailableWidth,
+} from '@/app/layout/functions/workspacePaneGeometry';
+import { useSidebarLayoutWidth } from '@/app/layout/composables/useSidebarLayoutWidth';
 import {
   areNavigationScopesEqual,
   useNavigationScope,
@@ -53,6 +57,18 @@ interface DocumentRecoveryPoint {
 
 let currentDocumentOpenIntent: DocumentOpenIntent | null = null;
 let panePlacementSwapTransitionToken = 0;
+
+/**
+ * 点击这一刻工作区舞台的可用宽度，用来判断点开的内容能不能放进右栏。
+ * 从项目概览等整页点文件时舞台还没挂载，实测宽度为 0，按窗口宽减侧栏估算，规则与 Header 共用。
+ */
+function readWorkspaceStageAvailableWidth(): number {
+  return resolveWorkspaceStageAvailableWidth({
+    measuredStageWidth: useLayoutStore().workspaceStageWidth,
+    viewportWidth: globalThis.innerWidth,
+    sidebarOccupiedWidth: useSidebarLayoutWidth().sidebarOccupiedWidth.value,
+  });
+}
 
 function runWithoutWorkspacePanePlacementTransition(action: () => void): void {
   const body = globalThis.document?.body;
@@ -293,7 +309,11 @@ function openWorkspaceDocument(
   intent.previous = previous;
   const document = { id: request.documentId, projectId, type: request.type };
   const scope: NavigationScope = { kind: 'project', projectId };
-  const plan = resolveDocumentNavigationPlan(previous.layout, areNavigationScopesEqual(previous.scope, scope));
+  const plan = resolveDocumentNavigationPlan(
+    previous.layout,
+    areNavigationScopesEqual(previous.scope, scope),
+    readWorkspaceStageAvailableWidth(),
+  );
   const loadRequest: DocumentRuntimeLoadRequest = {
     documentId: document.id, projectId, displayName: request.displayName ?? null,
     parentId: request.parentId ?? null,
@@ -515,6 +535,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       const plan = resolveConversationNavigationPlan(
         previous?.layout ?? layoutStore.state,
         areNavigationScopesEqual(previous?.scope ?? navigationScope.currentScope, request.scope),
+        readWorkspaceStageAvailableWidth(),
       );
       const initialConversation = request.initialConversation
         ? {

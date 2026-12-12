@@ -3,12 +3,23 @@ import {
   WORKSPACE_PANE_MIN_WIDTHS,
   type WorkspacePaneGeometry,
   type WorkspacePaneGeometryInput,
+  type WorkspaceStageWidthInput,
 } from '../definitions/workspacePaneGeometry';
 import type { LayoutState } from '../definitions/layoutState';
 
 function normalizeWidth(width: number, fallback: number): number {
   if (!Number.isFinite(width)) return fallback;
   return Math.max(0, Math.round(width));
+}
+
+/**
+ * 工作区舞台当前可用的宽度。
+ * 优先用 WorkspaceStage 的实测宽度（侧栏过渡期间逐帧准确）；舞台没挂载时（项目概览、知识库等整页）实测为 0，
+ * 按窗口宽减侧栏占位估算。Header 的几何和“点开的内容放哪一栏”共用这一条，不能各算一套。
+ */
+export function resolveWorkspaceStageAvailableWidth(input: WorkspaceStageWidthInput): number {
+  if (input.measuredStageWidth > 0) return input.measuredStageWidth;
+  return Math.max(0, input.viewportWidth - input.sidebarOccupiedWidth);
 }
 
 /**

@@ -13,6 +13,13 @@ export interface WorkspacePaneGeometryInput {
   rightPaneVisible: boolean;
 }
 
+/** 工作区舞台可用宽度的来源；舞台没挂载时实测宽度为 0。 */
+export interface WorkspaceStageWidthInput {
+  measuredStageWidth: number;
+  viewportWidth: number;
+  sidebarOccupiedWidth: number;
+}
+
 export interface WorkspacePaneGeometry {
   availableWidth: number;
   mainPaneMinWidth: number;

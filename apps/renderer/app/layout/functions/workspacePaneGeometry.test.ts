@@ -10,6 +10,7 @@ import {
   computeWorkspacePaneGeometry,
   computeWorkspacePaneGeometryFromLayoutState,
   computeWorkspacePanePlacementSwapPreferredWidth,
+  resolveWorkspaceStageAvailableWidth,
 } from './workspacePaneGeometry';
 
 describe('workspacePaneGeometry', () => {
@@ -132,5 +133,18 @@ describe('workspacePaneGeometry', () => {
     );
 
     expect(computeWorkspacePanePlacementSwapPreferredWidth(initial, 1400)).toBe(720);
+  });
+
+  it('舞台没挂载（从项目概览等整页点文件）时按窗口宽减左栏估算，挂载后以实测为准', () => {
+    expect(resolveWorkspaceStageAvailableWidth({
+      measuredStageWidth: 0,
+      viewportWidth: 980,
+      sidebarOccupiedWidth: 260,
+    })).toBe(720);
+    expect(resolveWorkspaceStageAvailableWidth({
+      measuredStageWidth: 1020,
+      viewportWidth: 980,
+      sidebarOccupiedWidth: 260,
+    })).toBe(1020);
   });
 });
