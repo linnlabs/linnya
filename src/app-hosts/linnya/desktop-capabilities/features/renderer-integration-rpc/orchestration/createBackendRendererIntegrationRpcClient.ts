@@ -76,8 +76,8 @@ export function createBackendRendererIntegrationRpcClient(input: {
     publishModelsChanged() {
       publish(DESKTOP_RENDERER_MODELS_CHANGED_RPC_METHOD, null);
     },
-    publishPluginsChanged() {
-      publish(DESKTOP_RENDERER_PLUGINS_CHANGED_RPC_METHOD, null);
+    publishPluginsChanged(uninstalledPluginId) {
+      publish(DESKTOP_RENDERER_PLUGINS_CHANGED_RPC_METHOD, uninstalledPluginId ?? null);
     },
     publishPluginDataChanged(pluginId) {
       publish(DESKTOP_RENDERER_PLUGIN_DATA_CHANGED_RPC_METHOD, pluginId, RendererIntegrationPluginDataChangedRpcSchema);

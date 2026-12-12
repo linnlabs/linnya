@@ -4,7 +4,7 @@
  * @brief Electron 预加载脚本（按 Feature 拆分后的聚合入口）
  */
 
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { developmentRecording } from '../../shared/development-recording/definitions/recordingControl';
 import { buildDevelopmentRecordingControl } from './modules/development-recording-preload';
 import { VALID_CHANNELS } from './valid-channels';
@@ -16,6 +16,7 @@ import { buildCommandRuntimePreloadApi } from './modules/command-runtime-preload
 import { buildWorkspacePreloadApi } from './modules/workspace-preload';
 import { buildTodoPreloadApi } from './modules/todo-preload';
 import { buildBlockHistoryPreloadApi } from './modules/block-history-preload';
+import { buildLocalFileLinksPreload } from './modules/local-file-links-preload';
 import { buildPluginsPreloadApi } from './modules/plugins-preload';
 import { buildMediaUrlPreloadApi } from './modules/media-url';
 import { buildConversationFileLinkPreloadApi } from './modules/conversation-file-link-preload';
@@ -43,6 +44,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ...buildTodoPreloadApi(ipcRenderer),
   ...buildBlockHistoryPreloadApi(ipcRenderer),
   ...buildPluginsPreloadApi(ipcRenderer),
+  ...buildLocalFileLinksPreload(ipcRenderer, file => webUtils.getPathForFile(file)),
   ...buildConversationFileLinkPreloadApi(ipcRenderer),
   ...buildConversationRunDocumentChangesPreloadApi(ipcRenderer),
   ...buildProjectOverviewPreloadApi(ipcRenderer),

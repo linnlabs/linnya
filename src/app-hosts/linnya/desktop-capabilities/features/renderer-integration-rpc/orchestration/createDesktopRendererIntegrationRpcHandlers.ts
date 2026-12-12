@@ -55,8 +55,7 @@ export function createDesktopRendererIntegrationRpcHandlers(
       return null;
     }],
     [DESKTOP_RENDERER_PLUGINS_CHANGED_RPC_METHOD, payload => {
-      RendererIntegrationVoidRpcSchema.parse(payload);
-      port.publishPluginsChanged();
+      port.publishPluginsChanged(RendererIntegrationPluginDataChangedRpcSchema.nullable().parse(payload) ?? undefined);
       return null;
     }],
     [DESKTOP_RENDERER_PLUGIN_DATA_CHANGED_RPC_METHOD, payload => {

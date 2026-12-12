@@ -12,7 +12,7 @@ export interface BackendRendererIntegrationPort {
   readonly publishWorkspaceMutation: WorkspaceMutationPublisher['publish'];
   publishPluginRendererPush(envelope: RendererPluginPushEnvelope): void;
   publishTodosChanged(projectId: string): void;
-  publishPluginsChanged(): void;
+  publishPluginsChanged(uninstalledPluginId?: string): void;
   publishPluginDataChanged(pluginId: string): void;
   /** 远程安装进度；只是展示用的过程事实，安装结果仍以 installFromRemote 的返回为准。 */
   publishPluginInstallProgress(event: PluginInstallProgressEvent): void;

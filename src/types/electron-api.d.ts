@@ -171,6 +171,10 @@ declare global {
       on: (channel: string, callback: (payload: unknown) => void) => (() => void) | undefined;
       installGenerationConfirmation: (present: (prompt: import('@app/schemas').GenerationPrompt, confirmUserAction: () => boolean) => Promise<import('@app/schemas').GenerationDecision['answer']>) => void;
       invokePluginClaimRevocation: (pluginId: string, channel: string, target: import('@app/schemas').RecordClaimRevocationTargets, payload: unknown) => Promise<unknown>;
+      createLocalFileLinks: (admission: string) => {
+        port: import('@linnya/plugin-host-contract/renderer/localFileLinks').LocalFileLinksPort;
+        revoke(): void;
+      };
       invokePluginGeneration: (pluginId: string, channel: string, payload: unknown) => Promise<unknown>;
       'plugin:invoke': (pluginId: string, channel: string, payload: unknown) => Promise<unknown>;
       'plugin:onPush': (
