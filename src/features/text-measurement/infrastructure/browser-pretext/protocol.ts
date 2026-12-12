@@ -1,4 +1,4 @@
-import { isRecord } from '@linnya/foundation';
+import { z } from 'zod';
 import type {
   NormalizedClusterAdvanceRequest,
   NormalizedTextMeasureInput,
@@ -10,27 +10,6 @@ export const PROTOCOL_VERSION = 1 as const;
 export const MEASUREMENT_WORKER_READY_CHANNEL = 'measurement:worker-ready';
 export const MEASUREMENT_BATCH_REQUEST_CHANNEL = 'measurement:batch-request';
 export const MEASUREMENT_BATCH_RESPONSE_CHANNEL = 'measurement:batch-response';
-
-export interface MeasurementBatchRequest {
-  requestId: string;
-  protocolVersion: typeof PROTOCOL_VERSION;
-  inputs: NormalizedTextMeasureInput[];
-  clusterRequests?: NormalizedClusterAdvanceRequest[];
-}
-
-export type MeasurementBatchResult = TextMeasureResult | { error: string };
-export type MeasurementClusterAdvanceResult = { advances: number[] } | { error: string };
-
-export interface MeasurementBatchResponse {
-  requestId: string;
-  protocolVersion: typeof PROTOCOL_VERSION;
-  results: MeasurementBatchResult[];
-  clusterResults?: MeasurementClusterAdvanceResult[];
-}
-
-export interface MeasurementWorkerReadyPayload {
-  protocolVersion: typeof PROTOCOL_VERSION;
-}
 
 export interface MeasurementProtocolParser<T> {
   parse(payload: unknown): T;
@@ -46,283 +25,111 @@ export interface MeasurementWorkerBridge {
   notifyReady(): void;
 }
 
-function fail(path: string, message: string): never {
-  throw new Error(`[MeasurementProtocol] Invalid ${path}: ${message}`);
-}
-
-function requireRecord(value: unknown, path: string): Record<string, unknown> {
-  if (!isRecord(value)) fail(path, 'expected object');
+// 结构化克隆会保留显式 undefined，协议投影仍将未提供的可选字段省略。
+function omitUndefinedFields<T extends object>(value: T): T {
+  for (const key in value) {
+    if (value[key] === undefined) delete value[key];
+  }
   return value;
 }
 
-function requireString(value: unknown, path: string): string {
-  if (typeof value !== 'string') fail(path, 'expected string');
-  return value;
-}
+const finite = z.number().finite();
+const optionalNumber = finite.optional();
+const version = z.literal(PROTOCOL_VERSION);
+const requestId = z.string().min(1);
+const sourceKind = z.enum(['generated', 'imported', 'ui-runtime']);
 
-function requireNonEmptyString(value: unknown, path: string): string {
-  if (typeof value !== 'string' || value.length === 0) fail(path, 'expected non-empty string');
-  return value;
-}
+const style = z.object({
+  fontFamily: z.string().optional(),
+  fontSizePt: finite,
+  bold: z.boolean(),
+  italic: z.boolean(),
+  lineHeightMultiplier: finite,
+  letterSpacingPt: optionalNumber,
+}).transform(omitUndefinedFields);
 
-function optionalString(value: unknown, path: string): string | undefined {
-  if (value === undefined) return undefined;
-  return requireString(value, path);
-}
+const paragraph = z.object({
+  text: z.string(),
+  indentInches: optionalNumber,
+  spacingBeforePt: optionalNumber,
+  spacingAfterPt: optionalNumber,
+}).transform(omitUndefinedFields);
 
-function requireFiniteNumber(value: unknown, path: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) fail(path, 'expected finite number');
-  return value;
-}
+const box = z.object({
+  widthInches: finite,
+  heightInches: optionalNumber,
+  wrap: z.enum(['word', 'char', 'none']),
+  padding: z.object({ top: finite, right: finite, bottom: finite, left: finite }),
+  usableWidthInches: finite,
+  usableHeightInches: optionalNumber,
+}).transform(omitUndefinedFields);
 
-function optionalFiniteNumber(value: unknown, path: string): number | undefined {
-  if (value === undefined) return undefined;
-  return requireFiniteNumber(value, path);
-}
+const textInput = z.object({ paragraphs: z.array(paragraph).min(1), style, box, sourceKind });
+const clusterRequest = z.object({
+  clusters: z.array(z.string()).transform((clusters): readonly string[] => clusters),
+  style,
+  sourceKind,
+});
 
-function requireBoolean(value: unknown, path: string): boolean {
-  if (typeof value !== 'boolean') fail(path, 'expected boolean');
-  return value;
-}
+export const MeasurementBatchRequestSchema = z.object({
+  requestId,
+  protocolVersion: version,
+  inputs: z.array(textInput),
+  clusterRequests: z.array(clusterRequest).optional(),
+}).transform(omitUndefinedFields);
 
-function optionalBoolean(value: unknown, path: string): boolean | undefined {
-  if (value === undefined) return undefined;
-  return requireBoolean(value, path);
-}
+const textResultHeader = z.object({
+  lineCount: finite,
+  contentHeightInches: finite,
+  totalHeightInches: finite,
+  maxLineWidthInches: finite,
+  usedFallback: z.boolean(),
+  warnings: z.custom<unknown[]>(Array.isArray),
+});
+const textResult = textResultHeader.extend({
+  warnings: z.array(z.string()),
+  lines: z.array(z.object({ text: z.string().optional(), widthInches: finite }).transform(omitUndefinedFields)).optional(),
+  fitsWidth: z.boolean().optional(),
+  fitsHeight: z.boolean().optional(),
+}).transform(omitUndefinedFields);
 
-function requireProtocolVersion(value: unknown, path: string): typeof PROTOCOL_VERSION {
-  if (value !== PROTOCOL_VERSION) fail(path, `expected literal ${PROTOCOL_VERSION}`);
-  return PROTOCOL_VERSION;
-}
+const errorResult = z.object({ error: z.string() });
+// 保持 Worker 的判定优先级：已有结果头或 advances 数组时，内容损坏不能降级为单项 error。
+const textError = errorResult.loose()
+  .refine(value => !textResultHeader.safeParse(value).success)
+  .transform(({ error }) => ({ error }));
+const clusterError = errorResult.loose()
+  .refine(value => !Array.isArray(value.advances))
+  .transform(({ error }) => ({ error }));
+const batchResult = z.union([textResult, textError]);
+const clusterResult = z.union([z.object({ advances: z.array(finite) }), clusterError]);
 
-function requireWrapMode(value: unknown, path: string): 'word' | 'char' | 'none' {
-  if (value === 'word' || value === 'char' || value === 'none') return value;
-  fail(path, "expected 'word' | 'char' | 'none'");
-}
+export const MeasurementBatchResponseSchema = z.object({
+  requestId,
+  protocolVersion: version,
+  results: z.array(batchResult),
+  clusterResults: z.array(clusterResult).optional(),
+}).transform(omitUndefinedFields);
 
-function requireSourceKind(value: unknown, path: string): 'generated' | 'imported' | 'ui-runtime' {
-  if (value === 'generated' || value === 'imported' || value === 'ui-runtime') return value;
-  fail(path, "expected 'generated' | 'imported' | 'ui-runtime'");
-}
+export const MeasurementWorkerReadyPayloadSchema = z.object({ protocolVersion: version });
 
-function parseStyle(value: unknown, path: string): NormalizedTextMeasureInput['style'] {
-  const rec = requireRecord(value, path);
-  const fontFamily = optionalString(rec.fontFamily, `${path}.fontFamily`);
-  const letterSpacingPt = optionalFiniteNumber(rec.letterSpacingPt, `${path}.letterSpacingPt`);
-  return {
-    ...(fontFamily !== undefined ? { fontFamily } : {}),
-    fontSizePt: requireFiniteNumber(rec.fontSizePt, `${path}.fontSizePt`),
-    bold: requireBoolean(rec.bold, `${path}.bold`),
-    italic: requireBoolean(rec.italic, `${path}.italic`),
-    lineHeightMultiplier: requireFiniteNumber(rec.lineHeightMultiplier, `${path}.lineHeightMultiplier`),
-    ...(letterSpacingPt !== undefined ? { letterSpacingPt } : {}),
-  };
-}
-
-function parseParagraph(
-  value: unknown,
-  path: string,
-): NormalizedTextMeasureInput['paragraphs'][number] {
-  const rec = requireRecord(value, path);
-  const indentInches = optionalFiniteNumber(rec.indentInches, `${path}.indentInches`);
-  const spacingBeforePt = optionalFiniteNumber(rec.spacingBeforePt, `${path}.spacingBeforePt`);
-  const spacingAfterPt = optionalFiniteNumber(rec.spacingAfterPt, `${path}.spacingAfterPt`);
-  return {
-    text: requireString(rec.text, `${path}.text`),
-    ...(indentInches !== undefined ? { indentInches } : {}),
-    ...(spacingBeforePt !== undefined ? { spacingBeforePt } : {}),
-    ...(spacingAfterPt !== undefined ? { spacingAfterPt } : {}),
-  };
-}
-
-function parsePadding(value: unknown, path: string): NormalizedTextMeasureInput['box']['padding'] {
-  const rec = requireRecord(value, path);
-  return {
-    top: requireFiniteNumber(rec.top, `${path}.top`),
-    right: requireFiniteNumber(rec.right, `${path}.right`),
-    bottom: requireFiniteNumber(rec.bottom, `${path}.bottom`),
-    left: requireFiniteNumber(rec.left, `${path}.left`),
-  };
-}
-
-function parseNormalizedTextMeasureInput(value: unknown, path: string): NormalizedTextMeasureInput {
-  const rec = requireRecord(value, path);
-  if (!Array.isArray(rec.paragraphs) || rec.paragraphs.length < 1) {
-    fail(`${path}.paragraphs`, 'expected non-empty array');
-  }
-  const paragraphs = rec.paragraphs.map((item, i) => parseParagraph(item, `${path}.paragraphs[${i}]`));
-  const boxRec = requireRecord(rec.box, `${path}.box`);
-  const heightInches = optionalFiniteNumber(boxRec.heightInches, `${path}.box.heightInches`);
-  const usableHeightInches = optionalFiniteNumber(
-    boxRec.usableHeightInches,
-    `${path}.box.usableHeightInches`,
-  );
-  return {
-    paragraphs,
-    style: parseStyle(rec.style, `${path}.style`),
-    box: {
-      widthInches: requireFiniteNumber(boxRec.widthInches, `${path}.box.widthInches`),
-      ...(heightInches !== undefined ? { heightInches } : {}),
-      wrap: requireWrapMode(boxRec.wrap, `${path}.box.wrap`),
-      padding: parsePadding(boxRec.padding, `${path}.box.padding`),
-      usableWidthInches: requireFiniteNumber(boxRec.usableWidthInches, `${path}.box.usableWidthInches`),
-      ...(usableHeightInches !== undefined ? { usableHeightInches } : {}),
-    },
-    sourceKind: requireSourceKind(rec.sourceKind, `${path}.sourceKind`),
-  };
-}
-
-function parseNormalizedClusterAdvanceRequest(
-  value: unknown,
-  path: string,
-): NormalizedClusterAdvanceRequest {
-  const rec = requireRecord(value, path);
-  if (!Array.isArray(rec.clusters)) fail(`${path}.clusters`, 'expected array');
-  const clusters = rec.clusters.map((item, i) => requireString(item, `${path}.clusters[${i}]`));
-  return {
-    clusters,
-    style: parseStyle(rec.style, `${path}.style`),
-    sourceKind: requireSourceKind(rec.sourceKind, `${path}.sourceKind`),
-  };
-}
-
-function parseTextMeasureLine(
-  value: unknown,
-  path: string,
-): NonNullable<TextMeasureResult['lines']>[number] {
-  const rec = requireRecord(value, path);
-  const text = optionalString(rec.text, `${path}.text`);
-  return {
-    ...(text !== undefined ? { text } : {}),
-    widthInches: requireFiniteNumber(rec.widthInches, `${path}.widthInches`),
-  };
-}
-
-function parseBatchResult(value: unknown, path: string): MeasurementBatchResult {
-  const rec = requireRecord(value, path);
-  if (typeof rec.error === 'string' && rec.lineCount === undefined) {
-    return { error: rec.error };
-  }
-  if (
-    typeof rec.lineCount === 'number'
-    && Number.isFinite(rec.lineCount)
-    && typeof rec.contentHeightInches === 'number'
-    && Number.isFinite(rec.contentHeightInches)
-    && typeof rec.totalHeightInches === 'number'
-    && Number.isFinite(rec.totalHeightInches)
-    && typeof rec.maxLineWidthInches === 'number'
-    && Number.isFinite(rec.maxLineWidthInches)
-    && typeof rec.usedFallback === 'boolean'
-    && Array.isArray(rec.warnings)
-  ) {
-    const warnings = rec.warnings.map((w, i) => requireString(w, `${path}.warnings[${i}]`));
-    let lines: NonNullable<TextMeasureResult['lines']> | undefined;
-    if (rec.lines !== undefined) {
-      if (!Array.isArray(rec.lines)) fail(`${path}.lines`, 'expected array');
-      lines = rec.lines.map((l, i) => parseTextMeasureLine(l, `${path}.lines[${i}]`));
-    }
-    const fitsWidth = optionalBoolean(rec.fitsWidth, `${path}.fitsWidth`);
-    const fitsHeight = optionalBoolean(rec.fitsHeight, `${path}.fitsHeight`);
-    return {
-      lineCount: rec.lineCount,
-      contentHeightInches: rec.contentHeightInches,
-      totalHeightInches: rec.totalHeightInches,
-      maxLineWidthInches: rec.maxLineWidthInches,
-      ...(lines !== undefined ? { lines } : {}),
-      usedFallback: rec.usedFallback,
-      warnings,
-      ...(fitsWidth !== undefined ? { fitsWidth } : {}),
-      ...(fitsHeight !== undefined ? { fitsHeight } : {}),
-    };
-  }
-  if (typeof rec.error === 'string') {
-    return { error: rec.error };
-  }
-  fail(path, 'expected TextMeasureResult or { error: string }');
-}
-
-function parseClusterResult(value: unknown, path: string): MeasurementClusterAdvanceResult {
-  const rec = requireRecord(value, path);
-  if (Array.isArray(rec.advances)) {
-    const advances = rec.advances.map((n, i) => requireFiniteNumber(n, `${path}.advances[${i}]`));
-    return { advances };
-  }
-  if (typeof rec.error === 'string') {
-    return { error: rec.error };
-  }
-  fail(path, 'expected { advances: number[] } or { error: string }');
-}
-
-function createParser<T>(parse: (payload: unknown) => T): MeasurementProtocolParser<T> {
-  return {
-    parse,
-    safeParse(payload) {
-      try {
-        return { success: true, data: parse(payload) };
-      } catch (error) {
-        return {
-          success: false,
-          error: error instanceof Error ? error : new Error(String(error)),
-        };
-      }
-    },
-  };
-}
+export type MeasurementBatchRequest = z.infer<typeof MeasurementBatchRequestSchema>;
+export type MeasurementBatchResponse = z.infer<typeof MeasurementBatchResponseSchema>;
+export type MeasurementBatchResult = z.infer<typeof batchResult>;
+export type MeasurementClusterAdvanceResult = z.infer<typeof clusterResult>;
+export type MeasurementWorkerReadyPayload = z.infer<typeof MeasurementWorkerReadyPayloadSchema>;
 
 export function parseMeasurementBatchRequest(payload: unknown): MeasurementBatchRequest {
-  const rec = requireRecord(payload, 'request');
-  const requestId = requireNonEmptyString(rec.requestId, 'request.requestId');
-  const protocolVersion = requireProtocolVersion(rec.protocolVersion, 'request.protocolVersion');
-  if (!Array.isArray(rec.inputs)) fail('request.inputs', 'expected array');
-  const inputs = rec.inputs.map((item, i) =>
-    parseNormalizedTextMeasureInput(item, `request.inputs[${i}]`),
-  );
-  let clusterRequests: NormalizedClusterAdvanceRequest[] | undefined;
-  if (rec.clusterRequests !== undefined) {
-    if (!Array.isArray(rec.clusterRequests)) fail('request.clusterRequests', 'expected array');
-    clusterRequests = rec.clusterRequests.map((item, i) =>
-      parseNormalizedClusterAdvanceRequest(item, `request.clusterRequests[${i}]`),
-    );
-  }
-  return {
-    requestId,
-    protocolVersion,
-    inputs,
-    ...(clusterRequests !== undefined ? { clusterRequests } : {}),
-  };
+  return MeasurementBatchRequestSchema.parse(payload);
 }
 
 export function parseMeasurementBatchResponse(payload: unknown): MeasurementBatchResponse {
-  const rec = requireRecord(payload, 'response');
-  const requestId = requireNonEmptyString(rec.requestId, 'response.requestId');
-  const protocolVersion = requireProtocolVersion(rec.protocolVersion, 'response.protocolVersion');
-  if (!Array.isArray(rec.results)) fail('response.results', 'expected array');
-  const results = rec.results.map((item, i) => parseBatchResult(item, `response.results[${i}]`));
-  let clusterResults: MeasurementClusterAdvanceResult[] | undefined;
-  if (rec.clusterResults !== undefined) {
-    if (!Array.isArray(rec.clusterResults)) fail('response.clusterResults', 'expected array');
-    clusterResults = rec.clusterResults.map((item, i) =>
-      parseClusterResult(item, `response.clusterResults[${i}]`),
-    );
-  }
-  return {
-    requestId,
-    protocolVersion,
-    results,
-    ...(clusterResults !== undefined ? { clusterResults } : {}),
-  };
+  return MeasurementBatchResponseSchema.parse(payload);
 }
 
 export function parseMeasurementWorkerReadyPayload(payload: unknown): MeasurementWorkerReadyPayload {
-  const rec = requireRecord(payload, 'readyPayload');
-  return {
-    protocolVersion: requireProtocolVersion(rec.protocolVersion, 'readyPayload.protocolVersion'),
-  };
+  return MeasurementWorkerReadyPayloadSchema.parse(payload);
 }
-
-export const MeasurementBatchRequestSchema = createParser(parseMeasurementBatchRequest);
-export const MeasurementBatchResponseSchema = createParser(parseMeasurementBatchResponse);
-export const MeasurementWorkerReadyPayloadSchema = createParser(parseMeasurementWorkerReadyPayload);
 
 function createRequestId(): string {
   if (typeof globalThis.crypto?.randomUUID === 'function') {

@@ -545,3 +545,5 @@ domain 重构不要求 Windows/macOS 安装包验收。
 ### 运行时用途选择
 
 `captureModelPurposeSnapshot()` 一次读取当前有效的 embedding / pdf_ocr / image_vision / graph extraction 绑定，返回不可变的模型 ID 快照。普通对话与表格填充发起运行时捕获；运行期间改设置只影响下次请求。默认值仍由本域既有用途解析负责，Backend 不再独立挑选目录模型。快照不包含重排、凭据或供应商参数。
+
+Custom API 注册、发现与服务编辑共用 `requestCustomApiOnboarding`。`localApiClient.requestLocalJson` 负责鉴权和 JSON 交接，用途与失败类型仍由模型配置的 schema 和网关决定。

@@ -9,11 +9,13 @@ import type {
 } from '../../app-server-rpc';
 import { resolveBackendRendererRequestMailboxRoot } from '../../adapters/backend-renderer-requests/functions/backendRendererRequestMailbox';
 import { createCommandApprovalHostPresenterRpcGateway } from '../../adapters/commands/host-presenter-rpc/orchestration/createCommandApprovalHostPresenterRpcGateway';
-import { createDesktopFileRevealRpcHandlers } from '../../desktop-capabilities/features/file-reveal-rpc/orchestration/createDesktopFileRevealRpcHandlers';
-import { createDesktopRasterPdfDocumentRpcHandlers } from '../../desktop-capabilities/features/raster-pdf-document-rpc/orchestration/createDesktopRasterPdfDocumentRpcHandlers';
-import { createDesktopRendererIntegrationRpcHandlers } from '../../desktop-capabilities/features/renderer-integration-rpc/orchestration/createDesktopRendererIntegrationRpcHandlers';
-import { createDesktopTextMeasurementWorkerRpcHandlers } from '../../desktop-capabilities/features/text-measurement-worker-rpc/orchestration/createDesktopTextMeasurementWorkerRpcHandlers';
-import { createDesktopWebPageRendererRpcHandlers } from '../../desktop-capabilities/features/web-page-renderer-rpc/orchestration/createDesktopWebPageRendererRpcHandlers';
+import {
+  createDesktopFileRevealRpcHandlers,
+  createDesktopRasterPdfDocumentRpcHandlers,
+  createDesktopRendererIntegrationRpcHandlers,
+  createDesktopTextMeasurementWorkerRpcHandlers,
+  createDesktopWebPageRendererRpcHandlers,
+} from '../../desktop-capabilities';
 import {
   createExternalAuthorizationBrowserRpcHandlers,
 } from '../../application/provider-account-authorization/features/external-browser-rpc/orchestration/createExternalAuthorizationBrowserRpcHandlers';

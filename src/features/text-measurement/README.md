@@ -15,6 +15,9 @@
 - `infrastructure/system/`：headless Node 可复用的系统字体与 HarfBuzz runtime。
 - `orchestration/`：`TextMeasureService` 与默认 Backend runtime 装配。
 
+Browser Pretext 的 IPC DTO 由 `infrastructure/browser-pretext/protocol.ts` 中的 Zod schema 定义。
+该投影保留协议版本、字段校验和可选字段省略规则。测量对象内部未声明字段忽略，已有的错误结果仍区分文本与字簇。
+
 ## 归属纪律
 
 - 这里不能 import `src/features/ai-ppt`、`@app/schemas/ai-ppt` 或 renderer domain。

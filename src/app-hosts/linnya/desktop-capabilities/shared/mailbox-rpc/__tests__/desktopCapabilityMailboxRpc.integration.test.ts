@@ -15,14 +15,22 @@ import type { DesktopRasterPdfDocumentPort } from '../../../definitions/desktopR
 import type { DesktopTextMeasurementWorkerPort } from '../../../definitions/backendTextMeasurementRuntimeDependencies';
 import type { WebPageRenderer } from '../../../../../../tools/web/webread/definitions/webPageRenderer';
 import { WebPageRenderError } from '../../../../../../tools/web/webread/definitions/webPageRenderer';
-import { createDesktopHiddenWorkerHostRpcClient } from '../../../features/hidden-worker-host-rpc/orchestration/createDesktopHiddenWorkerHostRpcClient';
-import { createDesktopHiddenWorkerHostRpcHandlers } from '../../../features/hidden-worker-host-rpc/orchestration/createDesktopHiddenWorkerHostRpcHandlers';
-import { createDesktopRasterPdfDocumentRpcClient } from '../../../features/raster-pdf-document-rpc/orchestration/createDesktopRasterPdfDocumentRpcClient';
-import { createDesktopRasterPdfDocumentRpcHandlers } from '../../../features/raster-pdf-document-rpc/orchestration/createDesktopRasterPdfDocumentRpcHandlers';
-import { createDesktopTextMeasurementWorkerRpcClient } from '../../../features/text-measurement-worker-rpc/orchestration/createDesktopTextMeasurementWorkerRpcClient';
-import { createDesktopTextMeasurementWorkerRpcHandlers } from '../../../features/text-measurement-worker-rpc/orchestration/createDesktopTextMeasurementWorkerRpcHandlers';
-import { createDesktopWebPageRendererRpcClient } from '../../../features/web-page-renderer-rpc/orchestration/createDesktopWebPageRendererRpcClient';
-import { createDesktopWebPageRendererRpcHandlers } from '../../../features/web-page-renderer-rpc/orchestration/createDesktopWebPageRendererRpcHandlers';
+import {
+  createDesktopHiddenWorkerHostRpcClient,
+  createDesktopHiddenWorkerHostRpcHandlers,
+} from '../../../features/hidden-worker-host-rpc';
+import {
+  createDesktopRasterPdfDocumentRpcClient,
+  createDesktopRasterPdfDocumentRpcHandlers,
+} from '../../../features/raster-pdf-document-rpc';
+import {
+  createDesktopTextMeasurementWorkerRpcClient,
+  createDesktopTextMeasurementWorkerRpcHandlers,
+} from '../../../features/text-measurement-worker-rpc';
+import {
+  createDesktopWebPageRendererRpcClient,
+  createDesktopWebPageRendererRpcHandlers,
+} from '../../../features/web-page-renderer-rpc';
 import {
   PROTOCOL_VERSION,
   type NormalizedTextMeasureInput,
@@ -75,12 +83,22 @@ describe('Desktop capability mailbox RPC', () => {
         preloadPath: '/bundle/slides/preload.cjs',
       };
       await client.registerHiddenWorker(descriptor);
+      await client.registerHiddenWorker(descriptor, { replace: true });
+      expect(port.registerHiddenWorker).toHaveBeenNthCalledWith(2, descriptor, { replace: true });
       await expect(client.ensureHiddenWorkerReady('slides-raster')).resolves.toEqual(readyPayload);
       const response = await client.invokeHiddenWorker('slides-raster', {
         requestId: 'request-1',
         payload: { slide: 'large-result' },
       });
       expect(readResponseBytes(response)).toEqual(responseBytes);
+      await client.invokeHiddenWorker(
+        'slides-raster',
+        { requestId: 'request-2', payload: {}, cancelPayload: { requestId: 'request-2' } },
+        { signal: new AbortController().signal },
+      );
+      expect(port.invokeHiddenWorker).toHaveBeenLastCalledWith('slides-raster', {
+        requestId: 'request-2', payload: {}, cancelPayload: { requestId: 'request-2' },
+      }, { signal: expect.any(AbortSignal) });
       client.touchHiddenWorker('slides-raster');
       client.invalidateHiddenWorker('slides-raster', 'invalid response');
       await vi.waitFor(() => expect(port.invalidateHiddenWorker).toHaveBeenCalledOnce());

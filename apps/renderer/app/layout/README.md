@@ -29,6 +29,8 @@
 开发启动器为当前主窗口提供录制能力时，`HeaderLeftSection` 在设置右侧展示录制按钮，按状态推送更新。按钮与快捷键共用主进程的开停逻辑。标题栏宽度计算在该按钮可用时才为它预留空间。[开发录制说明](../../../../scripts/development/features/dev-recording/README.md)
 
 文件树与 Header 菜单冻结实际目标；Markdown 快照由 Host 文档 owner 读取，插件只接收目标内容。
+`HeaderRightSection` 保持两栏几何、弹层及导航所有权，`HeaderPane` 共用标签栏、面包屑和按钮展示。
+两栏各自的按钮分组与拖动边界保持在原 DOM 位置，弹层取当前按钮的定位元素。
 
 ## 当前目录
 
@@ -41,7 +43,9 @@ app/layout/
 │   ├── DevelopmentRecordingButton.vue
 │   ├── DocumentTabStrip.vue
 │   ├── HeaderLeftSection.vue
-│   └── HeaderRightSection.vue
+│   ├── HeaderRightSection.vue
+│   ├── HeaderPane.vue
+│   └── HeaderHistoryButtons.vue
 ├── chat/
 │   └── ConversationSidePane.vue
 ├── components/

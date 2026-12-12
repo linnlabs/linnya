@@ -170,3 +170,20 @@ export async function refreshApiSession(): Promise<{ baseUrl: string; token: str
   const session = await fetchApiSessionFromMainProcess(true);
   return { baseUrl: session.baseUrl, token: session.token };
 }
+
+/** 验证 HTTP 结果前先读取 JSON；错误文案与业务异常仍由所属域解释。 */
+export async function requestLocalJson<T>(
+  path: string,
+  options: { method: string; body: unknown; signal?: AbortSignal },
+  decode: { success: (value: unknown) => T; failure: (value: unknown) => never },
+): Promise<T> {
+  const baseUrl = await getApiBaseUrl();
+  const response = await apiFetch(`${baseUrl}${path}`, {
+    method: options.method,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(options.body),
+    signal: options.signal,
+  });
+  const payload: unknown = await response.json();
+  return response.ok ? decode.success(payload) : decode.failure(payload);
+}

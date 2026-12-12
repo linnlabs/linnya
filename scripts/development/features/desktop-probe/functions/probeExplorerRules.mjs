@@ -45,14 +45,17 @@ export function compareExplorerScenes(before, after, scope, ignoredText) {
 }
 
 export function judgeExplorerAction(before, after, {
-  scope, settled, errors, effects, network, click, closing,
+  scope, settled, errors, effects, network, click, closing, target,
 }) {
   const changes = compareExplorerScenes(before, after, scope);
   const focusChanged = JSON.stringify(before.focus) !== JSON.stringify(after.focus);
+  const expectedRepeat = target?.selectedRadio ? 'radio-already-selected' :
+    target?.selectedTab ? 'tab-already-selected' :
+    target?.hitFocusedEditor ? 'inline-editor-already-focused' : undefined;
   return [
     { rule: 'errors', outcome: errors.length ? 'finding' : 'pass', errors },
-    { rule: 'dead-control', outcome: !click ? 'skipped'
-      : (changes.length || focusChanged || effects.length || network) ? 'pass' : 'finding' },
+    { rule: 'dead-control', outcome: !click || expectedRepeat ? 'skipped'
+      : (changes.length || focusChanged || effects.length || network) ? 'pass' : 'finding', reason: expectedRepeat },
     { rule: 'geometry', outcome: after.geometry.length ? 'finding' : 'pass', issues: after.geometry },
     { rule: 'timeout', outcome: !settled || after.pending ||
         (closing && (after.layers.length >= before.layers.length || !after.focusIsVisible))

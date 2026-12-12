@@ -5,9 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { createAppServerRpcPeer } from '../../../../app-server-rpc';
 import type { BackendRendererIntegrationPort } from '../../../definitions/backendRendererIntegrationPort';
 import { KnowledgeTaskStatusViewSchema, KnowledgeGraphProgressSchema } from '@plugin/knowledge/shared';
-import { DESKTOP_RENDERER_TODOS_CHANGED_RPC_METHOD } from '../definitions/rendererIntegrationRpc';
-import { createBackendRendererIntegrationRpcClient } from '../orchestration/createBackendRendererIntegrationRpcClient';
-import { createDesktopRendererIntegrationRpcHandlers } from '../orchestration/createDesktopRendererIntegrationRpcHandlers';
+import {
+  DESKTOP_RENDERER_TODOS_CHANGED_RPC_METHOD,
+  createBackendRendererIntegrationRpcClient,
+  createDesktopRendererIntegrationRpcHandlers,
+} from '../../renderer-integration-rpc';
 
 describe('Backend Renderer integration RPC', () => {
   it('保持既有业务 port 与投影事实，不把 channel 选择交给 Backend', async () => {
