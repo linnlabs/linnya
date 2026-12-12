@@ -22,15 +22,14 @@ export {
   isInsideDirectory,
   resolveDocImageInputPath,
 } from '../../../../features/system/media/functions/resolveDocImageInputPath';
-import { isReadGranted } from './file-read-grants';
+import { getReadGrantTarget, isReadGranted } from './file-read-grants';
 
 export type ReadPathOperation =
   | 'image'
   | 'generated-image'
   | 'doc-image'
   | 'audio'
-  | 'metadata'
-  | 'show';
+  | 'metadata';
 
 type AssertReadablePathOptions = {
   readonly operation: ReadPathOperation;
@@ -49,6 +48,8 @@ const AUDIO_EXTENSIONS = new Set([
   '.aac',
   '.flac',
 ]);
+// 循环链接没有可定位的文件，限制跳转次数以免一直重复读取同一批目录。
+const MAX_REVEAL_SYMLINKS = 40;
 
 async function existingDirectoryRealPath(directoryPath: string): Promise<string | null> {
   try {
@@ -67,26 +68,106 @@ export function buildDocImageLocatorRelativePath(documentMediaFilePath: string):
   });
 }
 
-export async function getAllowedReadRoots(): Promise<string[]> {
-  const candidateRoots = [
-    getConversationWorkDirectoriesPath(),
-    getDocumentMediaPath(),
-    getAudioRecordingsPath(),
-    getResourceLibraryPath(),
-    getUploadsPath(),
-    getDocumentsPath(),
-    getArtifactsRootPath(),
-    getWorkspaceDataPath(),
+function getReadRootCandidates(ensureDirectory: boolean): string[] {
+  const options = { ensureDirectory };
+  return [
+    getConversationWorkDirectoriesPath(options),
+    getDocumentMediaPath(options),
+    getAudioRecordingsPath(options),
+    getResourceLibraryPath(options),
+    getUploadsPath(options),
+    getDocumentsPath(options),
+    getArtifactsRootPath(options),
+    getWorkspaceDataPath(options),
   ];
+}
 
+async function getAllowedReadRoots(): Promise<string[]> {
   const roots: string[] = [];
-  for (const candidateRoot of candidateRoots) {
+  for (const candidateRoot of getReadRootCandidates(true)) {
     const realRoot = await existingDirectoryRealPath(candidateRoot);
     if (realRoot) {
       roots.push(realRoot);
     }
   }
   return roots;
+}
+
+async function assertFile(realPath: string): Promise<void> {
+  if (!(await fs.stat(realPath)).isFile()) {
+    throw new MediaPathNotFileError(realPath);
+  }
+}
+
+async function resolveManagedRevealPath(
+  filePath: string,
+  managedRoot: string,
+  rootCandidates: readonly string[],
+): Promise<string> {
+  let realRoot = await existingDirectoryRealPath(managedRoot);
+  if (!realRoot) throw new MediaPathNotAllowedError(filePath);
+  let relativePath = path.relative(managedRoot, filePath);
+
+  // realpath 会跟随中间链接。逐段检查链接地址，避免为判断是否越界而访问外部目标或共享卷。
+  for (let links = 0; links <= MAX_REVEAL_SYMLINKS; links += 1) {
+    const segments = relativePath.split(path.sep).filter(Boolean);
+    let entry = realRoot;
+    let redirect: string | undefined;
+    for (const [index, segment] of segments.entries()) {
+      entry = path.join(entry, segment);
+      if ((await fs.lstat(entry)).isSymbolicLink()) {
+        redirect = path.resolve(path.dirname(entry), await fs.readlink(entry), ...segments.slice(index + 1));
+        break;
+      }
+    }
+    if (redirect === undefined) {
+      return entry;
+    }
+    if (isReadGranted(redirect)) {
+      const target = await fs.realpath(redirect);
+      if (target === redirect) return target;
+      throw new MediaPathNotAllowedError(redirect);
+    }
+    const redirectedPath = redirect;
+    const redirectedRoot: string | undefined = [realRoot, ...rootCandidates]
+      .find(candidate => isInsideDirectory(redirectedPath, candidate));
+    if (redirectedRoot === undefined) {
+      throw new MediaPathNotAllowedError(redirectedPath);
+    }
+    relativePath = path.relative(redirectedRoot, redirectedPath);
+    if (redirectedRoot !== realRoot) {
+      realRoot = await existingDirectoryRealPath(redirectedRoot);
+      if (!realRoot) throw new MediaPathNotAllowedError(redirectedPath);
+    }
+  }
+  throw new MediaPathNotAllowedError(filePath);
+}
+
+export async function assertRevealablePath(filePath: string): Promise<string> {
+  if (!path.isAbsolute(filePath)) {
+    throw new MediaInvalidFilePathError('show');
+  }
+
+  const requestedPath = path.resolve(filePath);
+  const grantedTarget = getReadGrantTarget(requestedPath);
+  if (grantedTarget !== undefined) {
+    const realPath = await fs.realpath(requestedPath);
+    if (realPath === grantedTarget) {
+      await assertFile(realPath);
+      return realPath;
+    }
+  }
+
+  // 先用内存里的授权和配置地址判定，避免用 realpath 探测外部路径或唤起共享卷。
+  const candidates = getReadRootCandidates(false);
+  const managedRoot = candidates.find(root => isInsideDirectory(requestedPath, root));
+  if (managedRoot === undefined) {
+    throw new MediaPathNotAllowedError(requestedPath);
+  }
+
+  const realPath = await resolveManagedRevealPath(requestedPath, managedRoot, candidates);
+  await assertFile(realPath);
+  return realPath;
 }
 
 function assertExtensionAllowed(filePath: string, operation: ReadPathOperation): void {
@@ -114,10 +195,7 @@ export async function assertReadablePath(
 
   const resolvedPath = path.resolve(filePath);
   const realPath = await fs.realpath(resolvedPath);
-  const stat = await fs.stat(realPath);
-  if (!stat.isFile()) {
-    throw new MediaPathNotFileError(realPath);
-  }
+  await assertFile(realPath);
 
   const allowedRoots = options.allowedRootPaths ?? (await getAllowedReadRoots());
   const granted = options.isGranted ?? isReadGranted;

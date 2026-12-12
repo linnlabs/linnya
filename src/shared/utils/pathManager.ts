@@ -74,6 +74,8 @@ type WorkspaceRootState = {
   isCustom: boolean;
 };
 
+type DirectoryPathOptions = { readonly ensureDirectory?: boolean };
+
 const WORKSPACE_ROOT_STATE_KEY = '__LINNYA_PATH_MANAGER_WORKSPACE_ROOT_STATE__';
 
 function getWorkspaceRootState(): WorkspaceRootState {
@@ -179,7 +181,10 @@ export function resetWorkspaceRootToDefault(): string {
 /**
  * 创建并获取 Workspace Root 下的子目录
  */
-function getAndCreateWorkspaceSubDirectory(subDirName: string): string {
+function getAndCreateWorkspaceSubDirectory(subDirName: string, options?: DirectoryPathOptions): string {
+  if (options?.ensureDirectory === false) {
+    return path.join(getWorkspaceRootState().root ?? computeDefaultWorkspaceRoot(), subDirName);
+  }
   const root = getWorkspaceRoot();
   const dirPath = path.join(root, subDirName);
   try {
@@ -199,8 +204,8 @@ function getAndCreateWorkspaceSubDirectory(subDirName: string): string {
  * - Markdown 文档正文已经迁入 workspace.sqlite，这里不再是旧 `.ablk` 文档根；
  * - 该目录仍被部分历史运行产物使用，因此保留目录和 media 白名单；统一 Audit 不再写入这里。
  */
-export function getDocumentsPath(): string {
-  return getAndCreateWorkspaceSubDirectory('Documents');
+export function getDocumentsPath(options?: DirectoryPathOptions): string {
+  return getAndCreateWorkspaceSubDirectory('Documents', options);
 }
 
 /**
@@ -240,7 +245,10 @@ export function getAppDataPath(): string {
  * @param subDirName 子目录名称
  * @returns 子目录的绝对路径
  */
-function getAndCreateSubDirectory(subDirName: string): string {
+function getAndCreateSubDirectory(subDirName: string, options?: DirectoryPathOptions): string {
+  if (options?.ensureDirectory === false) {
+    return path.join(requireRuntimePathRoots().appDataRoot, subDirName);
+  }
   const appDataPath = getAppDataPath();
   const dirPath = path.join(appDataPath, subDirName);
   try {
@@ -256,16 +264,16 @@ function getAndCreateSubDirectory(subDirName: string): string {
 /**
  * 获取用户资料库目录（用于存放用户上传的原始文件等）
  */
-export function getResourceLibraryPath(): string {
-  return getAndCreateWorkspaceSubDirectory('ResourceLibrary');
+export function getResourceLibraryPath(options?: DirectoryPathOptions): string {
+  return getAndCreateWorkspaceSubDirectory('ResourceLibrary', options);
 }
 
 /**
  * 获取会话工作目录命名空间根。
  * 会话过程文件属于 AppData，会话生命周期负责其具体子目录和删除，不属于项目 Workspace Root。
  */
-export function getConversationWorkDirectoriesPath(): string {
-  return getAndCreateSubDirectory('ConversationWorkDirectories');
+export function getConversationWorkDirectoriesPath(options?: DirectoryPathOptions): string {
+  return getAndCreateSubDirectory('ConversationWorkDirectories', options);
 }
 
 /**
@@ -275,8 +283,8 @@ export function getConversationWorkDirectoriesPath(): string {
  * - 图片嵌入是“复制进文档私有副本”，不是联动，也不进入资源库；
  * - 该目录位于 Workspace Root 下，随工作区迁移，content_json 只保存相对 locator。
  */
-export function getDocumentMediaPath(): string {
-  return getAndCreateWorkspaceSubDirectory('DocumentMedia');
+export function getDocumentMediaPath(options?: DirectoryPathOptions): string {
+  return getAndCreateWorkspaceSubDirectory('DocumentMedia', options);
 }
 
 /**
@@ -301,22 +309,22 @@ export function getDocumentMediaDirForNode(documentNodeId: string): string {
 /**
  * 获取音频录音文件存储目录
  */
-export function getAudioRecordingsPath(): string {
-  return getAndCreateWorkspaceSubDirectory('AudioRecordings');
+export function getAudioRecordingsPath(options?: DirectoryPathOptions): string {
+  return getAndCreateWorkspaceSubDirectory('AudioRecordings', options);
 }
 
 /**
  * 获取用于临时存放上传文件的目录
  */
-export function getUploadsPath(): string {
-  return getAndCreateWorkspaceSubDirectory('Uploads');
+export function getUploadsPath(options?: DirectoryPathOptions): string {
+  return getAndCreateWorkspaceSubDirectory('Uploads', options);
 }
 
 /**
  * 获取存放本地AI模型的目录
  */
-export function getModelsPath(): string {
-  return getAndCreateWorkspaceSubDirectory('Models');
+export function getModelsPath(options?: DirectoryPathOptions): string {
+  return getAndCreateWorkspaceSubDirectory('Models', options);
 }
 
 /**
@@ -340,8 +348,8 @@ export function getPluginDataPath(pluginId: string): string {
  *
  * @returns 工作区数据目录的绝对路径
  */
-export function getWorkspaceDataPath(): string {
-  return getAndCreateWorkspaceSubDirectory('workspace');
+export function getWorkspaceDataPath(options?: DirectoryPathOptions): string {
+  return getAndCreateWorkspaceSubDirectory('workspace', options);
 }
 
 /**
@@ -353,14 +361,9 @@ export function getUserModelsConfigPath(): string {
 }
 
 /** 正式 Provider 配置身份与模型归属；不包含 credential 或 route。 */
-export function getProviderConfigurationsConfigPath(
-  options: { readonly ensureDirectory?: boolean } = {}
-): string {
+export function getProviderConfigurationsConfigPath(options?: DirectoryPathOptions): string {
   // 只读 Worker 不能因定位文件而创建目录；当前工作区仍以 path owner 的内存事实为准。
-  const modelsPath = options.ensureDirectory === false
-    ? path.join(getWorkspaceRootState().root ?? computeDefaultWorkspaceRoot(), 'Models')
-    : getModelsPath();
-  return path.join(modelsPath, 'provider_configurations.json');
+  return path.join(getModelsPath(options), 'provider_configurations.json');
 }
 
 /** 对话快捷模型选择器的稀疏可见性偏好，与 Workspace 模型目录同作用域。 */
@@ -421,8 +424,8 @@ export function getTempDirectory(): string {
  * - 所有“可迁移、可导出、可清理”的本地落盘产物，都应收敛到 Artifacts 下；
  * - 通过子命名空间划分（evidence/tool_output/research/...），避免未来每新增一个 Agent 就新建顶层目录。
  */
-export function getArtifactsRootPath(): string {
-  return getAndCreateWorkspaceSubDirectory('Artifacts');
+export function getArtifactsRootPath(options?: DirectoryPathOptions): string {
+  return getAndCreateWorkspaceSubDirectory('Artifacts', options);
 }
 
 /**
