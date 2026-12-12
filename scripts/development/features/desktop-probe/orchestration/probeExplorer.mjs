@@ -13,7 +13,7 @@ import { createCoverageLedger } from '../functions/probeCoverage.mjs';
 import { createExplorationBudget } from '../functions/probeExplorerRules.mjs';
 import { exploreFrontier } from './probeFrontier.mjs';
 import { prepareConversationFixture, prepareOverviewFixture } from './probeOverviewFixture.mjs';
-import { exerciseEmptyBoard, exerciseOverviewConversations, exerciseOverviewCoverage } from './probeOverviewCoverage.mjs';
+import { exerciseEmptyBoard, exerciseOverviewConversations, exerciseOverviewCoverage, exerciseSavedFilterEdits } from './probeOverviewCoverage.mjs';
 import { exerciseSidebarAssets } from './probeSidebarAssets.mjs';
 import { exerciseSettingsCoverage, prepareOfflineModelCatalog } from './probeSettingsCoverage.mjs';
 import { summarizePilotCoverage } from '../functions/explorerPreconditions.mjs';
@@ -89,6 +89,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
             await run.reload();
             await fixtureCheck('看板与固定条件', branch, () => exerciseOverviewCoverage(run, projectId));
             await fixtureCheck('对话的改动文档和工作文件', branch, () => exerciseOverviewConversations(run, projectId));
+            await fixtureCheck('筛选修改与键盘关闭', branch, () => exerciseSavedFilterEdits(run, projectId));
           }
         }
         await exploreFrontier(run, { pilot, seed, inventory, frontier, queue, branch });

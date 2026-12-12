@@ -43,7 +43,7 @@ export async function exerciseOverviewCoverage(run, projectId) {
   await ready(peek);
   await click('打开预览字段选择器', css(`${peek} .select-trigger`));
   const choice = (await run.scene()).entries.find(entry => entry.at && entry.menuValue !== null &&
-    entry.selector && entry.role === 'option' && !entry.disabled);
+    entry.role === 'menuitem' && entry.name === '完成' && !entry.disabled);
   if (choice) await click('修改卡片预览字段值', { entry: choice });
   else await press('关闭字段选择器', 'Escape');
   await click('关闭卡片预览', css(`${peek} button[aria-label*="关闭"]`));
@@ -55,6 +55,27 @@ export async function exerciseOverviewCoverage(run, projectId) {
   else await press('关闭卡片菜单', 'Escape');
   await ready(card);
   await click('通过卡片标题打开文档', css(`${card} .linnya-ui-board__title`));
+}
+
+export async function exerciseSavedFilterEdits(run, projectId) {
+  const click = (label, target) => run.action(label, 'click', target);
+  const key = (label, value) => run.action(label, 'press', undefined, { key: value });
+  await run.openOverview(projectId);
+  await click('回到文件过滤页面', css(filesPage));
+  await click('选择固定合成筛选', { name: '合成任务', role: 'tab' });
+  await click('切换已保存筛选的布局', { name: '看板', role: 'button' });
+  await click('打开看板分列选项', css('.project-overview-toolbar button[aria-label^="分列"]'));
+  await click('选择真实单选分列字段', { name: '进度', role: 'menuitem' });
+  await click('打开更改筛选的另存为', { name: '另存为新的', role: 'button' });
+  await key('取消另存为新的筛选', 'Escape');
+  await click('保存已固定筛选的修改', { name: '保存修改', role: 'button' });
+  await click('再次打开 Agent 建议', css(`${saved} .project-overview__saved-suggest button`));
+  // 建议列表由传送浮层单独挂载。焦点移到实际选项，Escape 才会经过列表内的关闭监听。
+  await run.evaluate('document.querySelector(".project-overview-suggestions__open")?.focus()');
+  await key('用键盘退出建议列表', 'Escape');
+  await click('打开文件过滤面板', css('.project-overview-filter-button button'));
+  await run.evaluate('document.querySelector(".project-overview-filter-button__panel")?.focus()');
+  await key('在筛选面板内按键关闭', 'Escape');
 }
 
 export async function exerciseOverviewConversations(run, projectId) {
