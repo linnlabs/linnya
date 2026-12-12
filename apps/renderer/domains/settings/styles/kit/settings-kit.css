@@ -286,6 +286,12 @@
   border: none;
 }
 
+/* 放在说明区（SettingsRow 的 hint 插槽）里时独占一行，接在说明文字下面，不夹在行尾。 */
+.settings-row-hint > .settings-external-link {
+  display: flex;
+  margin-top: var(--space-1-5);
+}
+
 .settings-external-link:hover {
   text-decoration: underline;
 }

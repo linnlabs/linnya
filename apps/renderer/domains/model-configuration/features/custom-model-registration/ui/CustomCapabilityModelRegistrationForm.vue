@@ -11,19 +11,29 @@
         "
       />
     </SettingsRow>
-    <SettingsRow :label="settingsMessage('settings.addModel.capability.connectionName')">
+    <SettingsRow
+      :label="settingsMessage('settings.addModel.customProvider.label')"
+      :hint="settingsMessage('settings.addModel.customProvider.description')"
+      :error="state.fieldErrors.providerName"
+    >
       <CustomTextInput
         :model-value="form.providerName"
-        :aria-label="settingsMessage('settings.addModel.capability.connectionName')"
+        :aria-invalid="invalidAttr('providerName')"
+        :aria-label="settingsMessage('settings.addModel.customProvider.label')"
         class="settings-text-control"
         :disabled="busy"
         :placeholder="settingsMessage('settings.addModel.customProvider.placeholder')"
         @update:model-value="session.setField('providerName', $event)"
       />
     </SettingsRow>
-    <SettingsRow :label="settingsMessage('settings.addModel.apiUrl.label')" :hint="addressHint">
+    <SettingsRow
+      :label="settingsMessage('settings.addModel.apiUrl.label')"
+      :hint="addressHint"
+      :error="state.fieldErrors.baseUrl"
+    >
       <CustomTextInput
         :model-value="form.baseUrl"
+        :aria-invalid="invalidAttr('baseUrl')"
         :aria-label="settingsMessage('settings.addModel.apiUrl.label')"
         class="settings-text-control"
         :disabled="busy"
@@ -31,9 +41,13 @@
         @update:model-value="session.setField('baseUrl', $event)"
       />
     </SettingsRow>
-    <SettingsRow :label="settingsMessage('settings.addModel.apiKey.label')">
+    <SettingsRow
+      :label="settingsMessage('settings.addModel.apiKey.label')"
+      :error="state.fieldErrors.credentialSecret"
+    >
       <SecretInput
         :model-value="form.credentialSecret"
+        :aria-invalid="invalidAttr('credentialSecret')"
         :aria-label="settingsMessage('settings.addModel.apiKey.label')"
         class="settings-text-control"
         :disabled="busy"
@@ -43,6 +57,7 @@
     </SettingsRow>
     <SettingsRow
       :label="settingsMessage('settings.addModel.capability.modelId')"
+      :error="state.fieldErrors.modelId"
       :hint="
         settingsMessage(
           form.apiFormat === 'paddle_layout_parsing'
@@ -53,6 +68,7 @@
     >
       <CustomTextInput
         :model-value="form.modelId"
+        :aria-invalid="invalidAttr('modelId')"
         :aria-label="settingsMessage('settings.addModel.capability.modelId')"
         class="settings-text-control"
         :disabled="busy"
@@ -86,9 +102,11 @@
       v-if="modelKind === 'image_generation'"
       :label="settingsMessage('settings.addModel.capability.imageSizes')"
       :hint="settingsMessage('settings.addModel.capability.imageSizesHint')"
+      :error="state.fieldErrors.imageSizes"
     >
       <CustomTextInput
         :model-value="form.imageSizes"
+        :aria-invalid="invalidAttr('imageSizes')"
         :aria-label="settingsMessage('settings.addModel.capability.imageSizes')"
         class="settings-text-control"
         :disabled="busy"
@@ -150,10 +168,29 @@ const props = defineProps<{
 const { settingsMessage } = useSettingsLocalization();
 const session = createCustomCapabilityRegistrationSession(
   props.modelKind,
-  props.refreshModelCatalog
+  props.refreshModelCatalog,
+  {
+    fieldErrors: {
+      providerName: settingsMessage('settings.addModel.error.providerGroupRequired'),
+      baseUrl: settingsMessage('settings.addModel.error.apiUrlInvalid'),
+      credentialSecret: settingsMessage('settings.addModel.error.apiKeyRequired'),
+      modelId: settingsMessage('settings.addModel.error.modelIdRequired'),
+      imageSizes: settingsMessage('settings.addModel.error.imageSizesInvalid'),
+    },
+    invalidConfiguration: settingsMessage('settings.addModel.capability.error.invalidConfiguration'),
+    testCancelled: settingsMessage('settings.addModel.capability.testCancelled'),
+    testCancelledKept: settingsMessage('settings.addModel.capability.testCancelledKept'),
+    callFailed: settingsMessage('settings.addModel.capability.callFailed'),
+    added: settingsMessage('settings.addModel.capability.added'),
+    savedSyncFailed: settingsMessage('settings.addModel.savedSyncFailed'),
+  }
 );
 const emit = defineEmits<{ busy: [value: boolean] }>();
 const { state } = session;
+/** 字段有校验错误时给输入框写 aria-invalid，驱动共享输入控件的错误描边。 */
+function invalidAttr(field: keyof typeof state.fieldErrors): 'true' | undefined {
+  return state.fieldErrors[field] ? 'true' : undefined;
+}
 watch(
   () => state.busy !== null,
   value => emit('busy', value),

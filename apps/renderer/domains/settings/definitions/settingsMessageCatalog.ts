@@ -1,7 +1,6 @@
 import type { MessageCatalogContribution } from '@app/localization';
 
 export const SETTINGS_MESSAGE_FALLBACKS = {
-  'settings.addModel.capability.connectionName': '连接名称',
   'settings.addModel.capability.displayNamePlaceholder': '留空使用模型 ID',
   'settings.addModel.capability.manualModels':
     '此类型不提供模型列表；已手动添加的模型会保留，可在添加模型中继续添加。',
@@ -454,7 +453,6 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelPicker.editCustomProvider.apiKeyHint':
     '留空则沿用当前 API Key；填写后只替换该供应商使用的 Key。',
   'settings.modelPicker.editCustomProvider.apiKeyPlaceholder': '留空沿用当前 Key',
-  'settings.modelPicker.editCustomProvider.providerNameRequired': '供应商名称不能为空。',
   'settings.modelPicker.editCustomProvider.failed': '保存供应商设置失败，请稍后重试。',
   'settings.modelPicker.removeCustomProvider.confirm':
     '确定删除自定义模型供应商“{providerName}”及其下 {count} 个模型吗？仅由这些模型使用的 API Key 会一并清除，此操作无法撤销。',
@@ -515,6 +513,14 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelPicker.removedSyncFailed': '分组已删除，但列表同步失败，请重新打开模型管理。',
   'settings.addModel.error.modelNameRequired': '模型名称不能为空。',
   'settings.addModel.error.apiKeyRequired': 'API Key 不能为空。',
+  'settings.addModel.error.providerGroupRequired': '供应商分组不能为空。',
+  'settings.addModel.error.modelIdRequired': '模型 ID 不能为空。',
+  'settings.addModel.error.imageSizesInvalid': '图片尺寸请用逗号分隔，不要留空项。',
+  'settings.addModel.capability.error.invalidConfiguration': '请检查模型配置。',
+  'settings.addModel.capability.testCancelled': '测试已取消',
+  'settings.addModel.capability.testCancelledKept': '测试已取消，表单内容已保留。',
+  'settings.addModel.capability.callFailed': '调用未完成，请检查连接后重试',
+  'settings.addModel.capability.added': '模型已添加，可在模型配置中选择用途。',
   'settings.addModel.error.providerRequired': '请选择模型供应商。',
   'settings.addModel.error.ollamaModelRequired': '请选择一个模型名称。',
   'settings.modelCapacity.contextWindow.label': '上下文窗口',
@@ -579,7 +585,6 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
   catalogs: {
     'zh-CN': SETTINGS_MESSAGE_FALLBACKS,
     'en-US': {
-      'settings.addModel.capability.connectionName': 'Connection name',
       'settings.addModel.capability.displayNamePlaceholder': 'Leave empty to use the model ID',
       'settings.addModel.capability.manualModels':
         'This model type uses manually entered IDs. Saved models are preserved; add more in Add model.',
@@ -1060,7 +1065,6 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
         'Leave blank to keep the current API key. A new key replaces only the key used by this provider.',
       'settings.modelPicker.editCustomProvider.apiKeyPlaceholder':
         'Leave blank to keep the current key',
-      'settings.modelPicker.editCustomProvider.providerNameRequired': 'Provider name is required.',
       'settings.modelPicker.editCustomProvider.failed':
         'Saving provider settings failed. Try again later.',
       'settings.modelPicker.removeCustomProvider.confirm':
@@ -1134,6 +1138,15 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
         'The group was deleted, but the list could not be updated. Reopen model management.',
       'settings.addModel.error.modelNameRequired': 'Model name is required.',
       'settings.addModel.error.apiKeyRequired': 'API key is required.',
+      'settings.addModel.error.providerGroupRequired': 'Provider group is required.',
+      'settings.addModel.error.modelIdRequired': 'Model ID is required.',
+      'settings.addModel.error.imageSizesInvalid':
+        'Separate image sizes with commas and leave no empty entries.',
+      'settings.addModel.capability.error.invalidConfiguration': 'Check the model configuration.',
+      'settings.addModel.capability.testCancelled': 'Test cancelled',
+      'settings.addModel.capability.testCancelledKept': 'Test cancelled. Your form is unchanged.',
+      'settings.addModel.capability.callFailed': 'The call did not finish. Check the connection and try again.',
+      'settings.addModel.capability.added': 'Model added. Choose its purpose in Model configuration.',
       'settings.addModel.error.providerRequired': 'Choose a Provider.',
       'settings.addModel.error.ollamaModelRequired': 'Choose a model name.',
       'settings.modelCapacity.contextWindow.label': 'Context window',

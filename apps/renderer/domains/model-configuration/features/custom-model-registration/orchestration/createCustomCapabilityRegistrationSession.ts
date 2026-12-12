@@ -6,15 +6,19 @@ import {
 import type {
   CustomCapabilityDraft,
   CustomCapabilityRegistrationGateway,
+  CustomCapabilityRegistrationMessages,
+  CustomCapabilityRegistrationState,
 } from '../definitions/customCapabilityRegistration';
 import { CustomApiModelRegistrationError } from '../definitions/customApiModelRegistrationError';
 import { createCustomCapabilityRegistrationStore } from '../store/customCapabilityRegistrationStore';
 import { buildCustomCapabilityRequest } from '../functions/buildCustomCapabilityRequest';
+import { resolveCustomCapabilityIssueFields } from '../functions/resolveCustomCapabilityIssueFields';
 import { httpCustomCapabilityGateway } from '../infrastructure/httpCustomCapabilityGateway';
 
 export function createCustomCapabilityRegistrationSession(
   kind: CustomCapabilityModelKind,
   refresh: () => Promise<void>,
+  messages: CustomCapabilityRegistrationMessages,
   gateway: CustomCapabilityRegistrationGateway = httpCustomCapabilityGateway
 ) {
   const format = CUSTOM_CAPABILITY_API_FORMATS.find(item => item.kind === kind);
@@ -28,9 +32,14 @@ export function createCustomCapabilityRegistrationSession(
       buildCustomCapabilityRequest(store.state.form)
     );
     if (!parsed.success) {
-      store.setError(parsed.error.issues[0]?.message ?? '请检查模型配置');
+      const { fields, hasUnmapped } = resolveCustomCapabilityIssueFields(parsed.error.issues);
+      const fieldErrors: CustomCapabilityRegistrationState['fieldErrors'] = {};
+      for (const field of fields) fieldErrors[field] = messages.fieldErrors[field];
+      // 全部能落到字段上就只标字段；有认不出的失败项才补一条通用提示。
+      store.setValidationFailure(fieldErrors, hasUnmapped ? messages.invalidConfiguration : '');
       return;
     }
+    store.clearFieldErrors();
     const controller = new AbortController();
     active = controller;
     store.setBusy(action);
@@ -44,19 +53,19 @@ export function createCustomCapabilityRegistrationSession(
         store.saved();
         try {
           await refresh();
-          store.setFeedback('模型已添加，可在模型配置中选择用途。');
+          store.setFeedback(messages.added);
         } catch {
-          store.setFeedback('模型已保存，但列表同步失败，请重新打开设置。');
+          store.setFeedback(messages.savedSyncFailed);
         }
       }
     } catch (failure: unknown) {
       if (!disposed)
         store.setError(
           controller.signal.aborted
-            ? '测试已取消'
+            ? messages.testCancelled
             : failure instanceof CustomApiModelRegistrationError
               ? failure.message
-              : '调用未完成，请检查连接后重试'
+              : messages.callFailed
         );
     } finally {
       store.setBusy(null);
@@ -72,7 +81,7 @@ export function createCustomCapabilityRegistrationSession(
     cancelTest() {
       if (store.state.busy !== 'test') return;
       active?.abort();
-      store.setFeedback('测试已取消，表单内容已保留。');
+      store.setFeedback(messages.testCancelledKept);
     },
     submit: () => run('save'),
     dispose() {
