@@ -20,6 +20,7 @@
 
 import { ipcMain, shell, Menu, BrowserWindow } from 'electron';
 import type { UserFacingMessage } from '@app/schemas';
+import { MediaPathNotAllowedError } from '../../../../features/system/media/definitions/mediaErrors';
 import {
   ShellExternalUrlInvalidError,
   ShellExternalUrlRequiredError,
@@ -27,7 +28,7 @@ import {
   ShellItemPathRequiredError,
 } from '../../../../features/system/shell/definitions/shellErrors';
 import { createShellOperationFailure } from './shell-operation-failure';
-import { assertReadablePath } from './media-path-rules';
+import { assertRevealablePath } from './media-path-rules';
 
 // ============================================================================
 // 类型定义
@@ -94,7 +95,7 @@ export function registerShellHandlers(): void {
   /**
    * 在文件管理器中显示文件
    */
-  ipcMain.handle('show-item-in-folder', async (event, filePath: string): Promise<IpcResult> => {
+  ipcMain.handle('show-item-in-folder', async (_event, filePath: unknown): Promise<IpcResult> => {
     try {
       if (typeof filePath !== 'string' || filePath.trim().length === 0) {
         return createShellOperationFailure(
@@ -102,11 +103,13 @@ export function registerShellHandlers(): void {
           'system.shell.item.showInFolderFailed',
         );
       }
-      const readablePath = await assertReadablePath(filePath, { operation: 'show' });
+      const readablePath = await assertRevealablePath(filePath);
       shell.showItemInFolder(readablePath);
       return { success: true };
     } catch (error) {
-      console.error(`[ShellIPC] 在文件管理器中显示项目失败:`, error);
+      if (!(error instanceof MediaPathNotAllowedError)) {
+        console.error('[ShellIPC] 在文件管理器中显示项目失败', error instanceof Error ? error.name : typeof error);
+      }
       return createShellOperationFailure(error, 'system.shell.item.showInFolderFailed');
     }
   });

@@ -1,4 +1,3 @@
-import { errorToString as getErrorMessage } from '@linnya/foundation';
 import {
   createOperationFailure,
   createUserFacingMessage,
@@ -13,6 +12,7 @@ import {
   MediaSourceWindowNotFoundError,
   MediaUnknownMimeTypeError,
 } from '../../../../features/system/media/definitions/mediaErrors';
+import { isMediaFileMissing } from './media-path-rules';
 
 export type MediaOperationFallbackKey =
   | 'system.media.dialog.openFailed'
@@ -24,45 +24,45 @@ export type MediaOperationFallbackKey =
   | 'system.media.audio.loadFailed'
   | 'system.media.file.sizeFailed';
 
-function failure(error: unknown, key: string): OperationFailure {
-  const diagnostic = getErrorMessage(error);
-  return createOperationFailure(
-    diagnostic,
-    createUserFacingMessage(key, { diagnostic }),
-  );
-}
-
 export function createMediaOperationFailure(
   error: unknown,
   fallbackKey: MediaOperationFallbackKey,
 ): OperationFailure {
-  if (error instanceof MediaInvalidFilePathError) {
-    return failure(error, 'system.media.file.invalidPath');
+  // 文件系统诊断可能含原始地址；IPC 只返回调用方可消费的稳定消息。
+  if (isMediaFileMissing(error)) {
+    return createOperationFailure('Media file not found.', createUserFacingMessage('system.media.file.notFound'));
+  }
+  if (
+    error instanceof MediaInvalidFilePathError ||
+    error instanceof MediaPathNotAllowedError ||
+    error instanceof MediaFileExtensionNotAllowedError
+  ) {
+    return createOperationFailure(
+      'The media file path is invalid or not allowed.',
+      createUserFacingMessage('system.media.file.invalidPath'),
+    );
   }
 
+  return createOperationFailure('Could not complete the media operation.', createUserFacingMessage(
+    getMediaFailureKey(error, fallbackKey),
+  ));
+}
+
+function getMediaFailureKey(error: unknown, fallbackKey: MediaOperationFallbackKey): string {
   if (error instanceof MediaUnknownMimeTypeError) {
-    return failure(error, 'system.media.image.unknownMimeType');
+    return 'system.media.image.unknownMimeType';
   }
-
   if (error instanceof MediaPathNotFileError) {
-    return failure(error, 'system.media.file.notFile');
-  }
-
-  if (error instanceof MediaPathNotAllowedError) {
-    return failure(error, 'system.media.file.invalidPath');
-  }
-
-  if (error instanceof MediaFileExtensionNotAllowedError) {
-    return failure(error, 'system.media.file.invalidPath');
+    return 'system.media.file.notFile';
   }
 
   if (error instanceof MediaAudioDataEmptyError) {
-    return failure(error, 'system.media.audio.emptyData');
+    return 'system.media.audio.emptyData';
   }
 
   if (error instanceof MediaSourceWindowNotFoundError) {
-    return failure(error, 'system.media.dialog.sourceWindowMissing');
+    return 'system.media.dialog.sourceWindowMissing';
   }
 
-  return failure(error, fallbackKey);
+  return fallbackKey;
 }

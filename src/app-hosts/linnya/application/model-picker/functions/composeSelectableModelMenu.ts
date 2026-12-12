@@ -160,7 +160,8 @@ function providerCredentialStatus(
     const endpoint = endpointId
       ? input.inference_endpoints.find(candidate => candidate.id === endpointId)
       : undefined;
-    if (!endpoint) return { available: false, reason: 'missing' };
+    // 没有连接时连凭据引用都不存在，不能引导用户在原位置更新 Key。
+    if (!endpoint) return { available: false };
     return endpointCredentialStatus(
       endpoint,
       input,
@@ -177,7 +178,7 @@ function providerCredentialStatus(
         input.inference_endpoints.find(candidate => candidate.id === entry.inference_endpoint_id) ??
         []
     )[0];
-  if (!unadmittedEndpoint) return { available: false, reason: 'missing' };
+  if (!unadmittedEndpoint) return { available: false };
   return endpointCredentialStatus(unadmittedEndpoint, input, 'available');
 }
 

@@ -11,6 +11,8 @@ const bundledConnection = 'cerebras';
 const bundledModel = 'gpt-oss-120b';
 const retiredMember = 'probe-retired-cerebras';
 const configuredSource = 'probe-cerebras';
+const providerEndpointId = 'probe-cerebras-endpoint';
+const providerCredentialId = `configured-provider:${configuredSource}`;
 const host = new URL('../../../../../src/app-hosts/linnya/', import.meta.url);
 
 export async function prepareOfflineModelCatalog(root) {
@@ -34,15 +36,35 @@ export async function prepareOfflineModelCatalog(root) {
   const { getProviderModelDiscoveryPolicy } = await tsImport('./getProviderModelDiscoveryPolicy.ts', discovery.href);
   // 修复流程先尝试在线发现。只允许安装包目录驱动的来源进入这条探针路径。
   if (getProviderModelDiscoveryPolicy(bundledConnection)) throw new Error('探针修复夹具只使用安装包内的供应商目录');
+  const { providerCatalog } = await tsImport('@linnya/provider-catalog', import.meta.url);
+  const { providerOnboardingRuntimeBindingRegistry, resolveProviderOnboardingModelRuntimeBinding } =
+    await tsImport('./adapters/inference/features/provider-onboarding-binding/index.ts', host.href);
+  const { buildDirectProviderModelRegistration } =
+    await tsImport('./application/provider-onboarding/functions/buildDirectProviderModelRegistration.ts', host.href);
+  const modelDefinition = providerCatalog.getConnection(bundledConnection)?.connection.models
+    .find(model => model.id === bundledModel);
+  const binding = providerOnboardingRuntimeBindingRegistry.get(bundledConnection);
+  if (!modelDefinition || !binding) throw new Error('探针修复夹具缺少随包模型定义或运行时绑定');
+  const { inferenceEndpoint } = buildDirectProviderModelRegistration({
+    modelId: retiredMember,
+    endpointResourceId: providerEndpointId,
+    providerModel: modelDefinition,
+    binding: resolveProviderOnboardingModelRuntimeBinding(binding, bundledModel),
+    credentialReference: { kind: 'stored_secret', credential_id: providerCredentialId },
+  });
+  // 保留可更新 Key 的连接，模型本身缺 route 仍会在启动时停用。
   const providerRetired = { ...retired, id: retiredMember, model_name: bundledModel,
-    display_name: 'Probe Retired Cerebras' };
+    display_name: 'Probe Retired Cerebras', inference_endpoint_id: providerEndpointId };
   writeFileSync(join(models, 'user_models.json'), JSON.stringify({
     version: '5.0.0', last_updated: '2026-01-01T00:00:00.000Z',
-    inference_endpoints: [{ ...image.endpoint.endpoint, credential_reference: { kind: 'none' } }],
+    inference_endpoints: [
+      inferenceEndpoint.endpoint,
+      { ...image.endpoint.endpoint, credential_reference: { kind: 'none' } },
+    ],
     custom_api_groups: [{ name: group, inference_endpoint_ids: [endpointId] }],
     models: [retired, providerRetired, { ...image.model, inference_endpoint_id: endpointId }],
   }), { mode: 0o600 });
-  // 保留一个已停用的正式来源归属，检查缺凭据时模型管理仍可进入。只开关凭据表单。
+  // 正式来源归属仍在，模型管理才能在用户更新 Key 后原位修复这个停用成员。
   writeFileSync(join(models, 'provider_configurations.json'), JSON.stringify({
     version: '3.0.0', last_updated: '2026-01-01T00:00:00.000Z', legacy_formal_provider_migration: 'completed',
     configured_providers: [{ id: configuredSource, provider_definition_id: bundledConnection, provider_connection_definition_id: bundledConnection,
@@ -146,26 +168,23 @@ export async function exerciseSettingsCoverage(run, check, session) {
     await press('取消移除失效模型', 'Escape');
   });
 
-  await check('打开失效供应商的凭据表单', async () => {
+  await check('更新缺失的 Key 后用安装包目录修复失效模型', async () => {
     await click('选中失效正式来源', { name: 'Cerebras 1 个无效', role: 'button' });
-    const keyButton = css('.model-visibility-models button[aria-label="更新 API Key"]');
-    await click('打开凭据表单', keyButton);
-    await ready('.direct-provider-credential-field');
-    await press('关闭凭据表单', 'Escape');
-  });
-
-  await check('用安装包目录修复失效模型', async () => {
+    await run.match('!document.querySelector(".model-visibility-invalid-repair, .model-visibility-refresh-btn")', '缺 Key 时没有刷新入口');
     const { createProfileCredentialStorage } = await tsImport('./adapters/credential-storage/createProfileCredentialStorage.ts', host.href);
     const credentials = createProfileCredentialStorage({ profileRoot: join(session.root, 'user-data') });
-    const credentialId = `configured-provider:${configuredSource}`;
-    // 修复通过本机目录重建连接时也要求已存在的凭据。只在已确认无在线发现的副本里补足这个前置。
-    await credentials.update('model-endpoints', new Map([[credentialId, 'probe-bundled-repair-only']]));
     try {
+      await click('打开凭据表单', css('.model-visibility-credential-actions .linnya-ui-button--primary'));
+      const keyInput = '.direct-provider-credential-field input';
+      await ready(keyInput);
+      await run.fill('填写合成 Key', css(keyInput), 'probe-bundled-repair-only');
+      await click('保存隔离 profile 的 Key', css('.direct-provider-credential-footer .linnya-ui-button--primary'));
+      await ready('.model-visibility-invalid-repair');
       await click('触发本机目录修复', css('.model-visibility-invalid-repair'));
       await ready(`[data-model-id="${retiredMember}"]`);
       await run.match(`!document.querySelector('[data-unadmitted-model-id="${retiredMember}"]')`, '失效模型已进入正式列表');
     } finally {
-      await credentials.update('model-endpoints', new Map([[credentialId, undefined]]));
+      await credentials.update('model-endpoints', new Map([[providerCredentialId, undefined]]));
     }
   });
 

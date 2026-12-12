@@ -251,15 +251,15 @@ store、Conversation 或 Settings 中保存第二份容量。
 source 猜正式 Provider；正式 Provider、自定义模型和 runtime
 availability 已由 Host 一次投影完成。
 
-当正式 Provider 的本机凭据不可用时，快照会同时返回受控的
-`credential_unavailable_reason`（凭据缺失），Settings
-以错误色展示具体原因；API-Key 接入以“更新 API Key”为首选恢复操作，同时保留“删除凭据并重新添加”操作。该操作通过 domain-level
-模型删除编排清理 Provider 的已激活模型、孤儿 endpoint 与本机凭据，不在 Renderer 直接访问凭据文件。
+正式 Provider 的本机凭据不可用时，`credential_available` 为 false。仍有凭据引用且查不到本机凭据时，
+可选的 `credential_unavailable_reason` 为 `missing`。API-Key 接入缺 Key 时隐藏两个刷新入口，保留连接时提示先“更新 API Key”；
+所有连接均已丢失时提示删除 Provider 后重新添加。更新 Key 成功后重读快照，按当前可用性恢复刷新。删除经 domain-level
+模型删除编排清理 Provider 的已激活模型、孤儿 endpoint 与本机凭据。
 
 启动时没有通过准入而停用的模型（“配置无效”）由快照的 `unadmitted_models`（正式 Provider、自定义分组各一份）与
 `unassigned_unadmitted_models`（归属已不存在，界面放在“其他 · 未归类的配置”）给出，Renderer 不判断归属。它们不进入模型开关列表，
 只在来源页顶部单独列出：按 `reason_kind` 显示白话原因、悬停显示后端原文；删除走 `deleteUnadmittedModel`（与单模型删除同一条后端用例，
-同样先提醒定时任务）；正式 Provider 的条目 `repairable` 时给“刷新修复”，与标题旁的刷新是同一个命令。删除 Provider 时把停用成员的 ID
+同样先提醒定时任务）；正式 Provider 有 `repairable` 条目且凭据条件满足时给“刷新修复”，与标题旁的刷新是同一个命令。删除 Provider 时把停用成员的 ID
 放在 `removeModelSource` 的 `unadmittedModelConfigIds` 里，删除自定义分组由 Host 连带删除；两个确认框都用 `sections` 列出会被一并删除的条目。
 停用条目从未进入前端 catalog 快照，所以只删后端、不调用 catalog store 的 `removeModel`（那里“待删除模型必须在目录中”的断言只对已准入模型成立）。
 

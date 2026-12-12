@@ -5,7 +5,12 @@ import type {
   ModelSourceRemovalResult,
   ModelSourceRemovalTargets,
 } from '../../../definitions/modelSourceRemoval';
-import type { ModelPickerSnapshot, ModelPickerUnadmittedModel } from '@app/schemas/model-picker';
+import type {
+  ModelPickerProviderModel,
+  ModelPickerSnapshot,
+  ModelPickerUnadmittedModel,
+} from '@app/schemas/model-picker';
+import type { DirectProviderCredentialReplacementCommand } from '@app/schemas/provider-onboarding';
 import { createApp, nextTick, type App } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,12 +21,24 @@ const mocks = vi.hoisted(() => ({
   removeModelSource:
     vi.fn<(targets: ModelSourceRemovalTargets) => Promise<ModelSourceRemovalResult>>(),
   refreshProviderModels: vi.fn<(id: string) => Promise<ModelPickerSnapshot>>(),
+  loadModelPicker: vi.fn<() => Promise<ModelPickerSnapshot>>(),
+  replaceCredential:
+    vi.fn<(command: DirectProviderCredentialReplacementCommand) => Promise<void>>(),
   readRemovalImpact: vi.fn<(id: string) => Promise<{ scheduledTaskCount: number }>>(),
 }));
 
 vi.mock('../infrastructure/httpModelPickerGateway', () => ({
-  httpModelPickerGateway: { refreshProviderModels: mocks.refreshProviderModels },
+  httpModelPickerGateway: {
+    load: mocks.loadModelPicker,
+    refreshProviderModels: mocks.refreshProviderModels,
+  },
 }));
+vi.mock(
+  '../../direct-provider-onboarding/infrastructure/httpDirectProviderCredentialGateway',
+  () => ({
+    httpDirectProviderCredentialGateway: { replaceCredential: mocks.replaceCredential },
+  })
+);
 vi.mock('../../model-catalog/infrastructure/httpModelCatalogGateway', () => ({
   httpModelCatalogGateway: { readRemovalImpact: mocks.readRemovalImpact },
 }));
@@ -54,7 +71,9 @@ function invalid(id: string, displayName: string, repairable: boolean): ModelPic
   };
 }
 
-function snapshot(): ModelPickerSnapshot {
+function snapshot(
+  credential: 'available' | 'missing' | 'connection-missing' = 'available'
+): ModelPickerSnapshot {
   return {
     providers: [
       {
@@ -67,19 +86,20 @@ function snapshot(): ModelPickerSnapshot {
         credential_kind: 'api_key',
         kind: 'direct',
         picker_enabled: true,
-        credential_available: true,
+        credential_available: credential === 'available',
+        ...(credential === 'missing' ? { credential_unavailable_reason: 'missing' } : {}),
         unadmitted_models: [
           invalid('openai-gpt-legacy', 'GPT Legacy', true),
           invalid('openai-gpt-retired', 'GPT Retired', false),
         ],
-        models: [
+        models: ([
           {
             materialized: true,
             model_config_id: 'openai-gpt-test',
             provider_model_id: 'gpt-test',
             display_name: 'GPT Test',
             picker_enabled: true,
-            runtime_available: true,
+            runtime_available: credential === 'available',
             capabilities: ['chat'],
             image_input: false,
           },
@@ -93,7 +113,9 @@ function snapshot(): ModelPickerSnapshot {
             capabilities: ['chat'],
             image_input: false,
           },
-        ],
+        ] satisfies ModelPickerProviderModel[]).filter(
+          model => credential !== 'connection-missing' || !model.materialized
+        ),
       },
     ],
     custom_models: [],
@@ -155,6 +177,63 @@ describe('ModelVisibilitySettingsSection 配置无效的条目', () => {
     repair.click();
     await flushUi();
     expect(mocks.refreshProviderModels).toHaveBeenCalledWith('configured-openai');
+  });
+
+  it('缺 Key 时先更新凭据，重读后才能提交刷新修复', async () => {
+    useModelPickerStore().replaceSnapshot(snapshot('missing'));
+    mocks.replaceCredential.mockResolvedValue(undefined);
+    mocks.loadModelPicker.mockResolvedValue(snapshot());
+    await flushUi();
+
+    expect(host.querySelector('.model-visibility-invalid-repair')).toBeNull();
+    expect(host.querySelector('.model-visibility-refresh-btn')).toBeNull();
+    expect(mocks.refreshProviderModels).not.toHaveBeenCalled();
+    const updateKey = host.querySelector<HTMLButtonElement>(
+      '.model-visibility-credential-actions .linnya-ui-button--primary'
+    );
+    expect(updateKey?.textContent).toContain('settings.modelPicker.replaceApiKey');
+    updateKey?.click();
+    await flushUi();
+
+    const key = document.querySelector<HTMLInputElement>('.direct-provider-credential-field input');
+    if (!key) throw new Error('更新 Key 的输入框缺失');
+    key.value = 'replacement-key';
+    key.dispatchEvent(new Event('input'));
+    await nextTick();
+    document.querySelector<HTMLButtonElement>(
+      '.direct-provider-credential-footer .linnya-ui-button--primary'
+    )?.click();
+    await flushUi();
+
+    expect(mocks.replaceCredential).toHaveBeenCalledWith({
+      provider_connection_definition_id: 'openai-api',
+      api_key: 'replacement-key',
+    });
+    expect(mocks.loadModelPicker).toHaveBeenCalledOnce();
+    expect(host.querySelector('.model-visibility-credential-actions')).toBeNull();
+    const repair = host.querySelector<HTMLButtonElement>('.model-visibility-invalid-repair');
+    if (!repair) throw new Error('更新 Key 后应恢复刷新修复');
+    repair.click();
+    await flushUi();
+    expect(mocks.refreshProviderModels).toHaveBeenCalledWith('configured-openai');
+  });
+
+  it('连接已丢失时只给删除入口，保留停用模型列表', async () => {
+    useModelPickerStore().replaceSnapshot(snapshot('connection-missing'));
+    await flushUi();
+
+    expect(host.querySelector('.model-visibility-invalid-repair')).toBeNull();
+    expect(host.querySelector('.model-visibility-refresh-btn')).toBeNull();
+    expect(host.querySelector('.model-visibility-provider-edit')).toBeNull();
+    expect(invalidRows()).toHaveLength(2);
+    const remove = host.querySelector<HTMLButtonElement>(
+      '.model-visibility-credential-actions button'
+    );
+    expect(remove?.textContent).toContain('settings.modelPicker.removeProvider');
+    remove?.click();
+    await flushUi();
+    expect(mocks.confirm).toHaveBeenCalledOnce();
+    expect(mocks.refreshProviderModels).not.toHaveBeenCalled();
   });
 
   it('单条删除先读定时任务影响并确认，确认后按 ID 删除；取消则不删', async () => {

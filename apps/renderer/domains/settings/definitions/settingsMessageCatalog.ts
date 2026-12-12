@@ -55,10 +55,13 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelPicker.customModels': '自定义模型',
   'settings.modelPicker.credentialUnavailable': '凭据不可用，请删除后重新添加。',
   'settings.modelPicker.credentialReason.missing': '未找到本机凭据。请删除后重新添加。',
-  'settings.modelPicker.removeProvider': '删除 Provider',
+  'settings.modelPicker.credentialReason.updateApiKey': '未找到本机 API Key。请先更新 API Key。',
+  'settings.modelPicker.credentialReason.connectionMissing':
+    '本机连接已不存在。请删除该供应商后重新添加。',
+  'settings.modelPicker.removeProvider': '删除供应商',
   'settings.modelPicker.removeProvider.confirm':
-    '将删除该 Provider 的配置、凭据及其已启用模型，之后可以重新添加。是否继续？',
-  'settings.modelPicker.removeProvider.failed': '删除 Provider 失败，请稍后重试。',
+    '将删除该供应商的配置、凭据及其已启用模型，之后可以重新添加。是否继续？',
+  'settings.modelPicker.removeProvider.failed': '删除供应商失败，请稍后重试。',
   'settings.modelPicker.modelsRemovedSyncFailed':
     '模型已删除，但列表同步失败，请重新打开模型管理。',
   'settings.modelPicker.removeProvider.partialFailed':
@@ -461,6 +464,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelPicker.invalid.flag': '配置无效',
   'settings.modelPicker.invalid.description.repairable':
     '启动时没有通过检查，已停用，对话里选不到。刷新会按 {providerName} 最新的模型定义重新生成，也可以直接删除。',
+  'settings.modelPicker.invalid.description.disabled': '启动时没有通过检查，已停用，对话里选不到。',
   'settings.modelPicker.invalid.description.removeOnly':
     '启动时没有通过检查，已停用，对话里选不到。可以删除后重新添加。',
   'settings.modelPicker.invalid.repair': '刷新修复',
@@ -636,6 +640,10 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
         'The credential is unavailable. Delete it and add the Provider again.',
       'settings.modelPicker.credentialReason.missing':
         'The local credential was not found. Delete it and add the Provider again.',
+      'settings.modelPicker.credentialReason.updateApiKey':
+        'No local API key was found. Update the API key to continue.',
+      'settings.modelPicker.credentialReason.connectionMissing':
+        'The local connection is missing. Delete the Provider and add it again.',
       'settings.modelPicker.removeProvider': 'Delete Provider',
       'settings.modelPicker.removeProvider.confirm':
         'This will delete the Provider configuration, credential, and activated models. You can add the Provider again afterward. Continue?',
@@ -1063,6 +1071,8 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.modelPicker.invalid.flag': 'Invalid',
       'settings.modelPicker.invalid.description.repairable':
         'These did not pass the startup check, so they are disabled and cannot be selected in conversations. Refreshing rebuilds them from the latest {providerName} model definitions, or you can delete them.',
+      'settings.modelPicker.invalid.description.disabled':
+        'These did not pass the startup check, so they are disabled and cannot be selected in conversations.',
       'settings.modelPicker.invalid.description.removeOnly':
         'These did not pass the startup check, so they are disabled and cannot be selected in conversations. Delete them and add them again.',
       'settings.modelPicker.invalid.repair': 'Refresh to repair',
