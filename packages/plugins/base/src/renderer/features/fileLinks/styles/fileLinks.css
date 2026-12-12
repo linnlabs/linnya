@@ -111,7 +111,7 @@
   flex: 0 0 auto;
   width: var(--space-4);
   height: var(--space-4);
-  margin-top: 2px;
+  margin-top: var(--space-0-5);
   color: var(--color-text-secondary);
 }
 
