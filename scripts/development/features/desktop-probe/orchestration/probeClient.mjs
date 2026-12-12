@@ -155,6 +155,10 @@ export async function runProbeCommand(parsed) {
     return { commands: parsed.commands, documentation: 'scripts/development/features/desktop-probe/README.md' };
   }
   if (command === 'recordings') return (await import('./readRecordings.mjs')).readRecordings(positionals,values);
+  if (command === 'source-ledger') {
+    if (positionals.length) usage('source-ledger 不接受位置参数');
+    return (await import('./probeSourceLedger.mjs')).readProbeSourceLedger();
+  }
   if (command === 'accept') {
     return (await import('./runProbeAcceptance.mjs')).runProbeAcceptance(positionals);
   }
@@ -176,6 +180,18 @@ export async function runProbeCommand(parsed) {
     return pruned ? { ...result, pruned } : result;
   }
   if (command === 'logs') return probeLogs(probeStatus(values.name), values);
+  if (command === 'effects') {
+    if (positionals.length) usage('effects 不接受位置参数');
+    const session = probeStatus(values.name);
+    const journal = session.logs?.effects && readOptional(session.logs.effects);
+    if (journal == null) throw new ProbeError('NOT_EXPLORING', '没有探索实例的系统调用记录', '用 probe up --explore 启动');
+    const since = numberOption(values.since ?? '0', '--since', { integer: true });
+    // 光标按实例文件递增，Main 重开后仍能接着读。只读已经写完的整行。
+    const lines = journal.slice(0, journal.lastIndexOf('\n') + 1).split('\n').slice(0, -1);
+    return { cursor: lines.length, entries: lines.slice(since).map((line, index) => ({
+      seq: since + index + 1, ...JSON.parse(line),
+    })) };
+  }
   if (command === 'fixture') {
     const { installFixture } = await import('./probeFixtures.mjs');
     return installFixture(requireReady(values.name), positionals, { connectPage: () => connectProbePage(values.name) });
@@ -187,6 +203,15 @@ export async function runProbeCommand(parsed) {
   const action = actionCommands.has(command) ? parseAction(parsed) : null;
   const { session, cdp } = await connectProbePage(values.name);
   try {
+    if (command === 'discover') {
+      if (positionals.length || (values['max-hovers'] && !values.hover)) usage('discover 用 --within / --hover 指定 CSS 选择器');
+      if (!session.options.explore) throw new ProbeError('NOT_EXPLORING', 'discover 需要探针探索模式', '运行 pnpm -s probe restart --explore');
+      const { discoverProbeEntries } = await import('./probeDiscovery.mjs');
+      return await discoverProbeEntries(cdp, {
+        within: values.within, hover: values.hover,
+        maxHovers: numberOption(values['max-hovers'] ?? '20', '--max-hovers', { min: 1, max: 200, integer: true }),
+      });
+    }
     if (command === 'scheduled-clock') {
       if (positionals.length || (values.clock === undefined && values.timezone === undefined)) {
         usage('scheduled-clock 需要 --clock 或 --timezone；恢复系统值时填 system');

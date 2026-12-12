@@ -74,6 +74,9 @@ async function start(root, options, { fresh = false, noBuild = false, cloneData 
     if (fresh || cloneData) throw new ProbeError('BUSY', '请先停止当前实例再使用 --fresh 或 --clone-data');
     touchInstance(root);
     if (previous.state === 'ready') {
+      if (options.explore && !previous.options.explore) {
+        throw new ProbeError('USAGE', '当前实例没有启用探索模式', '运行 pnpm -s probe restart --explore');
+      }
       // 复用旧实例时，源码可能已在其启动后变化；只提示，不打断正在使用它的人。
       const freshness = previous.options?.entry === 'toy' ? { stale: false } : buildFreshness();
       return { ...sessionSummary(previous), reused: true, ...(freshness.stale && {
@@ -93,6 +96,7 @@ async function start(root, options, { fresh = false, noBuild = false, cloneData 
   const logs = Object.fromEntries(['desktop', 'vite', 'renderer', 'supervisor'].map(source => [
     source, join(root, 'logs', `${source}.${source === 'renderer' ? 'jsonl' : 'log'}`),
   ]));
+  if (options.explore) logs.effects = join(root, 'logs', 'effects.jsonl');
   const session = {
     state: 'starting', options, root, repoRoot, logs, startedAt: Date.now(), ...build, ...(dataClone && { dataClone }),
     // Chromium 的界面偏好按 origin 保存，重启时优先复用本实例的端口。

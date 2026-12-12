@@ -127,6 +127,7 @@ function startElectron() {
         VITE_DEV_SERVER_URL: session.viteUrl,
         [APP_LAUNCHER_HANDLES_RELAUNCH_ENV]: '1',
         LINNYA_PROBE_WINDOW: options.window,
+        LINNYA_PROBE_EFFECTS_JOURNAL: logs.effects ?? '',
         LINNYA_PROBE_WIDTH: String(options.width), LINNYA_PROBE_HEIGHT: String(options.height),
       },
     });
@@ -219,7 +220,7 @@ try {
     save({ viteUrl: `http://127.0.0.1:${server.address().port}` });
   } else {
     vite = await startIsolatedRenderer({
-      cacheDir: join(root, 'vite-cache'), logPath: logs.vite, port: session.preferredRendererPort,
+      cacheDir: join(root, 'vite-cache'), logPath: logs.vite, port: session.preferredRendererPort, explore: options.explore,
     });
     void vite.exited.then(() => requestStop('vite-exit'));
     save({ viteUrl: vite.url, vite: readProcessTable().get(vite.child.pid) });

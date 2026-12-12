@@ -5,6 +5,9 @@ if (process.type === 'browser') {
   const Module = require('node:module');
   const electron = require('electron');
   const { app, BrowserWindow } = electron;
+  // 在加载 Main 之前装好，启动失败和系统授权也可能在第一张页面出现之前触发。
+  const effectsJournal = process.env.LINNYA_PROBE_EFFECTS_JOURNAL;
+  if (effectsJournal) require('./interceptDesktopEffects.cjs')(electron, effectsJournal);
   const mode = process.env.LINNYA_PROBE_WINDOW;
   const hidden = mode !== 'visible';
   const width = Number(process.env.LINNYA_PROBE_WIDTH);
