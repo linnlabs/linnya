@@ -447,11 +447,6 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/editor/blocks/TableBlock/extensions/TableHeaderSyncPlugin.js": {
-    "no-unused-vars": {
-      "count": 3
-    }
-  },
   "apps/renderer/domains/editor/blocks/TableBlock/extensions/TableKeyboardExtension.js": {
     "no-unused-vars": {
       "count": 2
