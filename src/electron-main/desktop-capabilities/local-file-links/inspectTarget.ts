@@ -8,7 +8,6 @@ export interface LinkDisk {
     isDirectory(): boolean;
     size: number;
     mtimeMs: number;
-    mode: number;
   }>;
   hasExecutableHeader(path: string): Promise<boolean>;
 }
@@ -77,7 +76,7 @@ export function createTargetInspector(input: {
         },
       };
       if (intent === 'open') {
-        const reason = revealOnlyReason(platform, locator, target, directory, info.mode);
+        const reason = revealOnlyReason(platform, locator, target, directory);
         if (reason) result.revealOnly = reason;
         else if (!directory && await disk.hasExecutableHeader(target)) result.revealOnly = 'executable';
         else if (Date.now() >= deadline) return unreachable('timeout');

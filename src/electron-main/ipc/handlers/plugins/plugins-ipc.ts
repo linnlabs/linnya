@@ -772,7 +772,7 @@ export async function registerPluginsHandlers(input: {
   });
 
   const links = createLocalFileLinksAdmission({
-    version: id => backendPluginRegistry.listMeta().find(meta => meta.id === id)?.version,
+    meta: id => backendPluginRegistry.listMeta().find(meta => meta.id === id),
     directory: getRegisteredBackendPluginDirectory,
     enabled: isPluginRuntimeEnabled,
   });

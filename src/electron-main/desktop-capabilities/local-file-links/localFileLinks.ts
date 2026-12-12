@@ -1,13 +1,15 @@
 import {
   formatHostFileLocator, hostFileLocatorPath, LOCAL_FILE_LINK_LIMIT, LocalFileLinksRequestSchema,
   LocalFileLocatorSchema, type HostFileLocator, type LocalFileAcquireReply, type LocalFileFailure,
-  type LocalFileLinksRequest, type LocalFileOpenReply, type LocalFilePick, type LocalFileQueryReply,
+  type LocalFileLinksAdmission, type LocalFileLinksDialogLocale, type LocalFileLinksRequest,
+  type LocalFileOpenReply, type LocalFilePick, type LocalFileQueryReply,
   type LocalFileRejection, type LocalFileRevealReply, type LocalFileStatus,
 } from '@app/schemas';
 import { canGrant, unreachable, type Unavailable } from './pathPolicy';
 import { createProbeQueue } from './probeQueue';
 import { createTargetInspector, type LinkDisk, type Target } from './inspectTarget';
 import type { Approved, createLocalFileGrants } from './grants';
+import { reportLocalFileLinksFailure } from './reportFailure';
 
 type Action = LocalFileLinksRequest['action'];
 type Reply = LocalFileAcquireReply | LocalFileQueryReply | LocalFileOpenReply | LocalFileRevealReply;
@@ -15,7 +17,7 @@ type Reply = LocalFileAcquireReply | LocalFileQueryReply | LocalFileOpenReply | 
 export interface LinkInteraction {
   current(): boolean;
   pick(input: LocalFilePick): Promise<readonly string[] | undefined>;
-  confirm(paths: readonly string[], pluginId: string): Promise<boolean>;
+  confirm(paths: readonly string[], plugin: LocalFileLinksAdmission, locale?: LocalFileLinksDialogLocale): Promise<boolean>;
 }
 
 function failure(reason: LocalFileFailure['reason']): LocalFileFailure {
@@ -44,7 +46,7 @@ function rejection(index: number, status: Unavailable): LocalFileRejection {
 
 export function createLocalFileLinks(input: {
   grants: ReturnType<typeof createLocalFileGrants>;
-  resolve: (admission: string) => Promise<string | null>;
+  resolve: (admission: string) => Promise<LocalFileLinksAdmission | null>;
   disk: LinkDisk;
   platform: NodeJS.Platform;
   managed: readonly string[];
@@ -63,13 +65,14 @@ export function createLocalFileLinks(input: {
       ? 'limit_exceeded' : 'invalid_request');
     const { admission, action } = parsed.data;
     const deadline = Date.now() + 2000;
-    const id = await input.resolve(admission);
-    if (!id || !ui.current()) return failure('permission_denied');
-    const current = async () => ui.current() && await input.resolve(admission) === id && ui.current();
+    const plugin = await input.resolve(admission);
+    if (!plugin || !ui.current()) return failure('permission_denied');
+    const { id } = plugin;
+    const current = async () => ui.current() && (await input.resolve(admission))?.id === id && ui.current();
     const key = (locator: HostFileLocator) => admission + locator;
 
     if (action.operation === 'pick' || action.operation === 'transfer' || action.operation === 'confirm') {
-      return acquire(id, action, ui, current, key);
+      return acquire(plugin, action, ui, current, key);
     }
 
     const approved = await input.grants.snapshot(id);
@@ -141,7 +144,7 @@ export function createLocalFileLinks(input: {
   }
 
   async function acquire(
-    id: string,
+    plugin: LocalFileLinksAdmission,
     action: Extract<Action, { operation: 'pick' | 'confirm' | 'transfer' }>,
     ui: LinkInteraction,
     current: () => Promise<boolean>,
@@ -171,7 +174,7 @@ export function createLocalFileLinks(input: {
       else if (!candidates.has(locator)) candidates.set(locator, index);
     }
     const paths = [...candidates.keys()];
-    if (source === 'confirm' && paths.length && !await ui.confirm(paths.map(hostFileLocatorPath), id)) {
+    if (action.operation === 'confirm' && paths.length && !await ui.confirm(paths.map(hostFileLocatorPath), plugin, action.locale)) {
       return { ok: true, value: { state: 'canceled' } };
     }
     if (!await current()) return failure('permission_denied');
@@ -186,7 +189,7 @@ export function createLocalFileLinks(input: {
       else rejected.push(rejection(index, result));
     }
     if (approvals.size) {
-      await input.grants.approve(id, approvals, current);
+      await input.grants.approve(plugin.id, approvals, current);
       for (const locator of approvals.keys()) cache.delete(key(locator));
     }
     if (!await current()) return failure('permission_denied');
@@ -198,7 +201,8 @@ export function createLocalFileLinks(input: {
   return async (raw: unknown, ui: LinkInteraction): Promise<Reply> => {
     try {
       return await handle(raw, ui);
-    } catch {
+    } catch (error) {
+      reportLocalFileLinksFailure('request', raw, error);
       return failure('failed');
     }
   };

@@ -61,13 +61,12 @@ const executableTypes = new Set([
 ]);
 
 export function revealOnlyReason(
-  platform: NodeJS.Platform, locator: HostFileLocator, realPath: string, directory: boolean, mode: number,
+  platform: NodeJS.Platform, locator: HostFileLocator, realPath: string, directory: boolean,
 ) {
   const paths = platform === 'win32' ? path.win32 : path.posix;
   const extensions = [hostFileLocatorPath(locator), realPath].map(name => paths.extname(name).toLowerCase());
-  // 目录的执行位表示可遍历。Windows 的 mode 不代表可执行性。
-  if (extensions.some(ext => executableTypes.has(ext))
-      || (!directory && platform !== 'win32' && (mode & 0o111) !== 0)) return 'executable';
+  // exFAT 等外接盘可能给所有文件设置执行位，普通文档由扩展名和后续文件头检查判断。
+  if (extensions.some(ext => executableTypes.has(ext))) return 'executable';
   const allowed = directory
     ? extensions.every(ext => !ext || (platform === 'darwin' && documentPackages.has(ext)))
     : extensions.every(ext => directTypes.has(ext));

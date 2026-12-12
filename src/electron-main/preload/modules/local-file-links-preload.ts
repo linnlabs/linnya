@@ -1,6 +1,7 @@
 import {
   formatHostFileLocator, LOCAL_FILE_LINK_LIMIT, LOCAL_FILE_LINKS_CHANNEL,
   LocalFileAcquireReplySchema, LocalFileQueryReplySchema, LocalFileOpenReplySchema, LocalFileRevealReplySchema,
+  LocalFileLinksDialogLocaleSchema,
   type LocalFileFailure, type LocalFileLinksRequest,
 } from '@app/schemas';
 import type { LocalFileLinksPort } from '@linnya/plugin-host-contract/renderer/localFileLinks';
@@ -38,7 +39,12 @@ export function buildLocalFileLinksPreload(
 
     const port: LocalFileLinksPort = {
       pick: input => invoke({ operation: 'pick', input }, LocalFileAcquireReplySchema),
-      confirmPaths: input => invoke({ operation: 'confirm', input }, LocalFileAcquireReplySchema),
+      confirmPaths(input) {
+        // 应用切换语言时会同步页面 lang。插件只传路径，不负责选择原生确认框的文案。
+        const locale = LocalFileLinksDialogLocaleSchema.safeParse(document.documentElement.lang);
+        return invoke({ operation: 'confirm', input, ...(locale.success && { locale: locale.data }) },
+          LocalFileAcquireReplySchema);
+      },
       query: input => invoke({ operation: 'query', input }, LocalFileQueryReplySchema),
       open: locator => invoke({ operation: 'open', locator }, LocalFileOpenReplySchema),
       reveal: locator => invoke({ operation: 'reveal', locator }, LocalFileRevealReplySchema),

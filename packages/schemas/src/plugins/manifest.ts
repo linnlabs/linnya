@@ -78,6 +78,7 @@ export interface PluginDataSummary {
 export interface PluginMeta {
   id: PluginId;
   name: string;
+  localizedNames?: z.infer<typeof PluginLocalizedNamesSchema>;
   version: string;
   description: string;
   developer: string;
@@ -323,11 +324,14 @@ export const PluginCoreAgentToolSchema = z.object({
 }).strict();
 export type PluginCoreAgentTool = z.infer<typeof PluginCoreAgentToolSchema>;
 
+export const PluginLocalizedNamesSchema = z.record(z.string(), z.string().min(1));
+
 export const PluginManifestSchema = z
   .object({
     id: z.string().min(1),
     version: z.string().min(1),
     name: z.string().min(1),
+    localizedNames: PluginLocalizedNamesSchema.optional(),
     description: z.string().min(1),
     developer: z.string().min(1),
     details: z.array(z.string().min(1)).min(1),
@@ -399,6 +403,7 @@ export function pluginMetaFromManifest(
   return {
     id: manifest.id,
     name: manifest.name,
+    ...(manifest.localizedNames === undefined ? {} : { localizedNames: manifest.localizedNames }),
     version: manifest.version,
     description: manifest.description,
     developer: manifest.developer,

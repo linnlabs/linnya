@@ -41,6 +41,7 @@
 | `releaseNotes` | 插件详情页展示的版本更新记录。 |
 | `screenshots` | 插件包内截图资源路径。 |
 | `homepage` | 插件主页 URL。 |
+| `localizedNames` | 按界面语言提供插件显示名，例如 `en-US`。本机文件链接确认框优先用对应译名，未提供译名时用 `name`。 |
 | `skills` | 插件真正提供给用户使用的 Skill。没有就不要写；详见 [09 Skill 与资源](./09-skills.md)。 |
 | `agents` | 插件带来的用户可感知 agent 能力说明（仅展示，非运行时注入）。 |
 | `dependsOn` | 依赖插件 ID 列表，例如依赖 `platform`。 |

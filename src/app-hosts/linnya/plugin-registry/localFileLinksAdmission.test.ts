@@ -14,12 +14,13 @@ const entry = {
   pluginId: 'example', pluginDir, version: '1.0.0', rendererUiRange: '^3.0.0',
   entryUrl: 'plugin://example/renderer.js', cssUrls: [], requestsLocalFileLinks: true,
 };
+const display = { name: '示例插件', localizedNames: { 'en-US': 'Example Plugin' } };
 
 describe('本地文件能力的 Host 装配', () => {
   it('没有显式声明、跨目录、生产环境自报 direct、版本不匹配和未启用均无资格', () => {
     let enabled = true;
     const admission = createLocalFileLinksAdmission({
-      version: () => entry.version, directory: () => pluginDir, enabled: () => enabled,
+      meta: () => ({ version: entry.version, ...display }), directory: () => pluginDir, enabled: () => enabled,
     });
     const denied = [
       admission.attach([{ ...entry, requestsLocalFileLinks: false }], trust),
@@ -36,7 +37,7 @@ describe('本地文件能力的 Host 装配', () => {
   it('快照不变时沿用资格，停用、版本替换、撤销声明后旧资格不复活', () => {
     let version = entry.version;
     const admission = createLocalFileLinksAdmission({
-      version: () => version, directory: () => pluginDir, enabled: () => true,
+      meta: () => ({ version, ...display }), directory: () => pluginDir, enabled: () => true,
     });
     function issue() {
       const [result] = admission.attach([entry], trust);
@@ -45,7 +46,7 @@ describe('本地文件能力的 Host 装配', () => {
     }
     const original = issue();
     expect(issue()).toEqual(original);
-    expect(admission.resolve(original)).toBe(entry.pluginId);
+    expect(admission.resolve(original)).toEqual({ id: entry.pluginId, ...display });
     admission.revoke(entry.pluginId);
     const next = issue();
     expect(admission.resolve(original)).toBeNull();

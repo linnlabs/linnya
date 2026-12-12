@@ -1,6 +1,6 @@
 import { EventEmitter, once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, realpath as resolvePath, rename, rm, stat as statFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +30,7 @@ const dispatched = { ok: true, value: { state: 'dispatched' } };
 const canceled = { ok: true, value: { state: 'canceled' } };
 const noGesture = { ok: false, reason: 'user_interface_required' };
 const noPermission = { ok: false, reason: 'permission_denied' };
-const file = { size: 4, mtimeMs: 42, mode: 0o644, isFile: () => true, isDirectory: () => false };
+const file = { size: 4, mtimeMs: 42, isFile: () => true, isDirectory: () => false };
 const missing = Object.assign(new Error(), { code: 'ENOENT' });
 
 function setup(workspace = '/managed', disk?: LinkDisk, platform: NodeJS.Platform = 'darwin') {
@@ -45,6 +45,7 @@ function setup(workspace = '/managed', disk?: LinkDisk, platform: NodeJS.Platfor
   }
   vi.stubGlobal('KeyboardEvent', Key);
   vi.stubGlobal('navigator', { userActivation: { isActive: true } });
+  vi.stubGlobal('document', { documentElement: { lang: 'zh-CN' } });
   vi.stubGlobal('window', {
     addEventListener(type: string, fn: (event: object) => void) { callbacks.set(type, fn); },
   });
@@ -61,7 +62,7 @@ function setup(workspace = '/managed', disk?: LinkDisk, platform: NodeJS.Platfor
   const reveal = vi.fn(async (_path: string) => undefined);
   const hasDefaultApp = vi.fn(() => true);
   const grants = createLocalFileGrants(profile, workspace);
-  const resolve = vi.fn(async (token: string) => token === admission ? 'demo' : null);
+  const resolve = vi.fn(async (token: string) => token === admission ? { id: 'demo', name: '示例插件' } : null);
   const handle = createLocalFileLinks({
     grants, resolve, disk: disk ?? { realpath, stat, hasExecutableHeader: header },
     open, reveal, platform, managed: [workspace], hasDefaultApp,
@@ -207,7 +208,6 @@ describe('隔离 Preload → Main 文件链接', () => {
     for (const name of ['script.command', 'game.app', 'unknown.foo', 'shortcut.lnk', 'worker', 'run.exe']) {
       const target = locator('/docs/' + name);
       await f.grant(target);
-      if (name === 'worker') f.stat.mockResolvedValueOnce({ ...file, mode: 0o755 });
       f.click();
       expect(await f.port.open(target)).toMatchObject({ value: { state: 'reveal_only' } });
       expect(await f.port.reveal(target)).toEqual(noGesture);
@@ -225,6 +225,25 @@ describe('隔离 Preload → Main 文件链接', () => {
     f.open.mockResolvedValueOnce('OS error with private data');
     f.click();
     expect(await f.port.open(pdf)).toEqual({ ok: true, value: { state: 'failed', reason: 'os_open_failed' } });
+  });
+
+  it.skipIf(process.platform === 'win32')('执行位不阻止打开普通 PDF，带 Mach-O 文件头的 PDF 仍只定位', async () => {
+    const f = setup('/managed', localDisk);
+    const ordinary = path.join(profile, 'document.pdf');
+    const executable = path.join(profile, 'macho.pdf');
+    await writeFile(ordinary, '%PDF-1.7\n');
+    await writeFile(executable, Buffer.from('cffaedfe', 'hex'));
+    await chmod(ordinary, 0o777);
+    await chmod(executable, 0o777);
+    expect((await statFile(ordinary)).mode & 0o111).toBe(0o111);
+    await f.grant(locator(ordinary), locator(executable));
+    f.click();
+    expect(await f.port.open(locator(ordinary))).toEqual(dispatched);
+    f.click();
+    expect(await f.port.open(locator(executable))).toEqual({
+      ok: true, value: { state: 'reveal_only', reason: 'executable' },
+    });
+    expect(f.open).toHaveBeenCalledExactlyOnceWith(await resolvePath(ordinary));
   });
 
   it('断开的卷、卷内缺失、访问受限和目录元数据有独立回执', async () => {

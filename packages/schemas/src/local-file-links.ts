@@ -1,11 +1,22 @@
 import { z } from 'zod';
 import { HostFileLocatorSchema } from './file-locator';
+import { PluginLocalizedNamesSchema } from './plugins/manifest';
 
 // 只有隔离的 Preload 能构造 transfer。普通插件调用与通用 invoke 不转发这两个频道。
 export const LOCAL_FILE_LINKS_CHANNEL = 'desktop:local-file-links';
 export const LOCAL_FILE_LINKS_ADMISSION = 'plugins:local-file-links-admission';
 export const LOCAL_FILE_LINK_LIMIT = 128;
 export const LOCAL_FILE_LINK_BYTES = 4096;
+
+export const LocalFileLinksAdmissionSchema = z.strictObject({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  localizedNames: PluginLocalizedNamesSchema.optional(),
+});
+export type LocalFileLinksAdmission = z.infer<typeof LocalFileLinksAdmissionSchema>;
+
+export const LocalFileLinksDialogLocaleSchema = z.enum(['zh-CN', 'en-US']);
+export type LocalFileLinksDialogLocale = z.infer<typeof LocalFileLinksDialogLocaleSchema>;
 
 export const LocalFileLocatorSchema = HostFileLocatorSchema.refine(
   value => new TextEncoder().encode(value).byteLength <= LOCAL_FILE_LINK_BYTES,
@@ -25,7 +36,11 @@ export const LocalFileLinksRequestSchema = z.strictObject({
   admission: z.uuid(),
   action: z.discriminatedUnion('operation', [
     z.strictObject({ operation: z.literal('pick'), input: LocalFilePickSchema }),
-    z.strictObject({ operation: z.literal('confirm'), input: LocalFileConfirmationSchema }),
+    z.strictObject({
+      operation: z.literal('confirm'),
+      input: LocalFileConfirmationSchema,
+      locale: LocalFileLinksDialogLocaleSchema.optional(),
+    }),
     z.strictObject({ operation: z.literal('query'), input: LocalFileQuerySchema }),
     z.strictObject({ operation: z.literal('open'), locator: LocalFileLocatorSchema }),
     z.strictObject({ operation: z.literal('reveal'), locator: LocalFileLocatorSchema }),
