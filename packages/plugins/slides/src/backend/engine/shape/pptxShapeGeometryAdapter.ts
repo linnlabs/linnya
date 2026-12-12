@@ -3,7 +3,7 @@ import {
   resolveShapeGeometry,
   type ResolvedPathShapeGeometry,
   type ShapeGeometrySpec,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/shapeGeometry';
 import type { Box } from '@plugin/slides/shared';
 import { presetShapeNameToPptxName } from './shapeNameRegistry';
 

@@ -39,19 +39,17 @@ import {
   parseSvgGraphicAuthoringSource,
 } from '../inputParsers/dataParsers.js';
 import { isRecord } from '../inputParsers/typeGuards.js';
+import { createMultipleTextLineSpacing } from '@plugin/slides/shared/textLayout';
 import {
-  createMultipleTextLineSpacing,
   normalizeGradientPaint,
   normalizeShapeFillInput,
-  normalizeSlideLayout,
   normalizeStrokePaint,
-  resolveSlideSizeInches,
   resolveVisualShadowOffset,
   normalizeOpaqueColor,
-  normalizeMathFormulaSource,
-  isSlidesAuthoringKey,
-  parseSlidesManualEdits,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/visual';
+import { normalizeSlideLayout, resolveSlideSizeInches } from '@plugin/slides/shared/deckSpec';
+import { normalizeMathFormulaSource } from '@plugin/slides/shared/mathFormula';
+import { isSlidesAuthoringKey, parseSlidesManualEdits } from '@plugin/slides/shared/authoringEditing';
 import type {
   Box,
   GeneratedLayoutConstraintEvidence,

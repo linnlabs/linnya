@@ -45,7 +45,7 @@ import type {
   FlexProps,
   EdgeInsets,
 } from './LayoutTypes.js';
-import { DEFAULT_TEXT_LINE_SPACING_MULTIPLE } from '@plugin/slides/shared';
+import { DEFAULT_TEXT_LINE_SPACING_MULTIPLE } from '@plugin/slides/shared/textLayout';
 import { isContainerNode } from './LayoutTypes.js';
 import { estimateTextHeight, measureIntrinsicTextBox, measureVerticalTextBox } from './TextMeasurer.js';
 import { readLayoutTextPadding, resolveLayoutTextWrapPolicy } from './TextBoxSizing.js';

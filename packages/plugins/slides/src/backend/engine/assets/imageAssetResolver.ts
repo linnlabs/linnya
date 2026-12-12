@@ -1,10 +1,6 @@
 import path from 'node:path';
-import {
-  normalizeBrushArtworkSourceRef,
-  type ImageSourceInput,
-  type ImageSourceRef,
-  type ResolvedImageAsset,
-} from '@plugin/slides/shared';
+import { normalizeBrushArtworkSourceRef } from '@plugin/slides/shared/brushArtwork';
+import type { ImageSourceInput, ImageSourceRef, ResolvedImageAsset } from '@plugin/slides/shared/deckSpec';
 
 export function resolveImageSourceRef(input: ImageSourceInput): ImageSourceRef {
   if (typeof input === 'string') {

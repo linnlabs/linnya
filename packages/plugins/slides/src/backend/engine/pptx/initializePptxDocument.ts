@@ -5,7 +5,7 @@ import {
   requireNormalizedSlideLayout,
   type DeckSpec,
   type SlideLayoutPreset,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/deckSpec';
 
 /**
  * 为三条导出路径建立相同的文稿级 PPTX 事实。

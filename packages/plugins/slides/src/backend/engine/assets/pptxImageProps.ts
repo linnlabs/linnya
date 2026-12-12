@@ -1,11 +1,6 @@
 import type PptxGenJS from 'pptxgenjs';
-import {
-  resolveImageMaskGeometry,
-  resolveImageMaskShape,
-  type Box,
-  type FreeformImageElement,
-  type ImageSourceInput,
-} from '@plugin/slides/shared';
+import { resolveImageMaskGeometry, resolveImageMaskShape } from '@plugin/slides/shared/shapeGeometry';
+import type { Box, FreeformImageElement, ImageSourceInput } from '@plugin/slides/shared/deckSpec';
 import { clamp } from '@linnya/foundation';
 import { mapImageShadowToProps } from '../visual/presentationVisualDefaults';
 import { registerPptxPicture, type PptxPaintCompileContext } from '../visual/pptxPaintPatchPlan';

@@ -1,7 +1,7 @@
 import { isRecord } from '@plugin/slides/shared/valueRecord';
 import type { TypecheckResult } from '../../../sandbox/codegenTypecheck';
 import type { SandboxJsonObject } from '@plugin/backend/sandboxRuntime';
-import { isMathFormulaErrorCode } from '@plugin/slides/shared';
+import { isMathFormulaErrorCode } from '@plugin/slides/shared/mathFormula';
 import { isSandboxJsonObject, measureJsonBytes } from '../../../sandbox/sandboxJson';
 import {
   PRESENTATION_BUILD_COMPOSE_PAYLOAD_MAX_BYTES,

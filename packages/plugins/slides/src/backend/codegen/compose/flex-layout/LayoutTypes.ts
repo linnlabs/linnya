@@ -8,7 +8,7 @@ export {
   isContainerNode,
   isFlexComposeInput,
   isLeafNode,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/flexComposeContract';
 export type {
   AbsolutePositionBox,
   ContainerDecoration,

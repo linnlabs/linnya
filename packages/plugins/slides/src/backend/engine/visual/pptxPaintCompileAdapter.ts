@@ -1,6 +1,6 @@
 import PptxGenJS from 'pptxgenjs';
 import type { Paint, StrokePaint } from '@plugin/slides/shared';
-import { toPptxHexColor } from '@plugin/slides/shared';
+import { toPptxHexColor } from '@plugin/slides/shared/visual';
 
 /** PptxGenJS 已能无损写出 none/solid；只有 gradient 需要原生 OOXML 修订计划。 */
 export function requiresNativePptxPaintPatch(paint: Paint | StrokePaint | undefined): boolean {

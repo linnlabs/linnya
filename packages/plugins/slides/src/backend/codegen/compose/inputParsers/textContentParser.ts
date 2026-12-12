@@ -1,5 +1,6 @@
 import type { FreeformInlineRun } from '@plugin/slides/shared';
-import { isMathFormulaSource, normalizeTextStyleColors } from '@plugin/slides/shared';
+import { isMathFormulaSource } from '@plugin/slides/shared/mathFormula';
+import { normalizeTextStyleColors } from '@plugin/slides/shared/visual';
 import { pushParseWarning, type ParseContext } from './parseContext';
 import { parseTextStyle } from './styleParsers';
 import { isRecord } from './typeGuards';

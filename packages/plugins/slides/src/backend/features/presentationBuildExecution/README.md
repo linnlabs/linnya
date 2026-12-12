@@ -27,9 +27,14 @@ PPTX 物化前的数据库、Workspace、图片授权、本地图片读取与 SV
 ## 协议与制品
 
 构建门禁会把完整 backend 制品复制到系统临时目录，再启动真实 Worker 执行 typecheck、布局和 PPTX smoke。
-Worker 不能借用仓库 `node_modules` 或 Host 的动态模块解析；shared 身份校验所需的 manifest、selected-agent
-以及数字格式等纯 schema 必须内联。两份身份 schema 约增加 50 KiB，入口上限相应从 2.1 调整为 2.15 MiB；
-Worker 与完整 backend 的原有预算保持不变。源码目录内运行成功不足以证明安装态自包含。
+Worker 不能借用仓库 `node_modules` 或 Host 的动态模块解析。插件清单和 Agent 身份校验留在
+Backend 入口，由 Host 提供 `plugins/manifest` 与 `conversation/selected-agent`。Worker 从
+`@app/schemas` 只内联 `chart-number-format` 的数字格式校验和格式化函数。
+
+构建链的运行时值导入和转导出使用 `@plugin/slides/shared/*` 语义子入口，类型仍可从根桶导入。
+ESLint 检查构建入口、compose 和物化代码。[制品门禁](../../../../scripts/verify-backend-bundle.mjs)
+按 Worker 输出单独检查 metafile，禁止根桶、身份模块、插件清单、semver 和源码定位使用的 Acorn
+进入 Worker，也禁止把依赖留给 Host 在运行时解析。
 
 元素 box 的宽高允许零，不允许负数或非有限值。Yoga 拥挤布局产生的零尺寸仍进入同一 RenderModel/Inspect 链，由已有 `zero_sized_renderable`、`layout_constraint_compressed` 反馈节点、源码与父级约束；传输 admission 不裁掉节点、不补尺寸，也不把这种布局事实升级为内部合同故障。
 
@@ -50,7 +55,9 @@ PPTX 物化中不影响导出的降级事实（例如文字透明度因颜色继
 
 Host 发送前发现的 materialization DTO admission 失败属于确定性的 `contract` 错误，并投影为 `slides.materialization.contract_invalid`。它表示内部 DeckSpec 与 Worker 合同失配，Agent 不应重试或改稿。Worker 内的 `MathFormulaError` 通过独立 `formula` failure 保留稳定 code：作者可修正的 LaTeX、宽度和行高问题只失败当前请求且继续使用健康 Worker；公式投影或 PPTX patch 缺陷则交由 build-failure 策略阻止随机改稿。只有 Worker 启动、协议响应、超时、未知执行异常或 crash 才属于 `build_executor_unavailable`。这三类语义会直接影响 Agent 的恢复动作，禁止重新合并。
 
-发布制品固定为 `dist/backend/presentation-build-worker.cjs`。backend build 会用真实 Worker 验证合法/非法 TypeScript、从发布目录加载 Yoga 完成一次 Flex 编译，先确认不支持的 LaTeX 返回稳定公式 code，再实际生成、解压一份包含 block/inline 原生公式的 PPTX，确认同一 Worker 可继续工作、OMML 存在且 placeholder 已清零；同时把 Worker 限制在 1.6 MiB、App Server 入口限制在 2.15 MiB、完整 backend 限制在 13.5 MiB。metafile 门禁还会拒绝入口引用 PptxGenJS、Pptx Automizer、DeckAssembler、Structured/FreeformCompiler、PatchCompiler 或 materialize 函数，防止公共 barrel 把 Worker 私有构建图重新卷入启动制品。生产缺少 Worker、Yoga helper、PptxGenJS/JSZip 或 runtime 制品时 fail closed，不回退到 App Server 内执行。
+发布制品固定为 `dist/backend/presentation-build-worker.cjs`。backend build 会用真实 Worker 验证合法/非法 TypeScript、从发布目录加载 Yoga 完成一次 Flex 编译，先确认不支持的 LaTeX 返回稳定公式 code，再实际生成、解压一份包含 block/inline 原生公式的 PPTX，确认同一 Worker 可继续工作、OMML 存在且 placeholder 已清零。
+
+Worker、App Server 入口和完整 backend 的体积上限以制品门禁为准。App Server 入口不得引用 PptxGenJS、Pptx Automizer、DeckAssembler、Structured/FreeformCompiler、PatchCompiler 或 materialize 函数。生产缺少 Worker、Yoga helper、PptxGenJS/JSZip 或 runtime 制品时 fail closed，不回退到 App Server 内执行。
 
 backend 的四个 CJS entry 统一启用 esbuild syntax minification，只约简等价表达式；identifier 和 whitespace minification 保持关闭，继续保留运行时标识符与行结构。不能为追求体积打开 identifier minification，除非先证明错误分类、日志和第三方运行时不依赖名称语义。
 Node 加载的 CJS 使用 UTF-8 编码，中文清单、帮助和设计说明以原文字节打包。

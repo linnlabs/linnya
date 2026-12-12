@@ -1,5 +1,6 @@
 import { defaultTextMeasureService } from '@linnya/text-measurement-core';
-import { resolveLineHeightEm, type TableCell, type TextStyle } from '@plugin/slides/shared';
+import { resolveLineHeightEm } from '@plugin/slides/shared/textLayout';
+import type { TableCell, TextStyle } from '@plugin/slides/shared/deckSpec';
 import { buildTableColumnWidths, estimateTableDensity } from '../../visual/presentationVisualDefaults';
 import type {
   GeneratedTableCell, GeneratedTableCellPadding, GeneratedTableLayout, GeneratedTableLayoutInput,

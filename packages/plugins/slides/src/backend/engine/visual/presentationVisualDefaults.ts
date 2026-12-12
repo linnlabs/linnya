@@ -4,17 +4,18 @@ import type PptxGenJS from 'pptxgenjs';
 import {
   resolveThemeChartPalette,
   toPptxHexColor,
-  DEFAULT_SHADOW_OPACITY,
-  DEFAULT_TEXT_LINE_SPACING_MULTIPLE,
-  type Box,
-  type ImageVisualShadow,
-  type ShapeStyle,
-  type TableCell as DomainTableCell,
-  type TextStyle,
-  type TextLineSpacing,
   type ThemeChartPalette,
   type ThemeChartPaletteLike,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/visual';
+import { DEFAULT_SHADOW_OPACITY } from '@plugin/slides/shared/renderModel';
+import { DEFAULT_TEXT_LINE_SPACING_MULTIPLE, type TextLineSpacing } from '@plugin/slides/shared/textLayout';
+import type {
+  Box,
+  ImageVisualShadow,
+  ShapeStyle,
+  TableCell as DomainTableCell,
+  TextStyle,
+} from '@plugin/slides/shared/deckSpec';
 import { normalizePptxShadowAngle, resolveOuterShadow } from './outerShadow';
 
 interface ThemeLike extends ThemeChartPaletteLike {
