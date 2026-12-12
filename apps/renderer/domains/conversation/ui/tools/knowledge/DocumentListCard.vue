@@ -27,7 +27,7 @@
           
           <!-- 文档信息 -->
           <div class="doc-info">
-            <div class="doc-title">{{ doc.title }}</div>
+            <div class="doc-title"><MiddleTruncateText :text="doc.title" /></div>
           </div>
         </div>
       </div>
@@ -48,6 +48,7 @@
 </template>
 
 <script setup lang="ts">
+import { MiddleTruncateText } from '@linnya/renderer-ui';
 import { ToolActivityIndicator } from '../../../shared/execution-presentation';
 import { computed } from 'vue';
 import { DocumentIcon } from '@linnya/renderer-ui/icons';

@@ -42,7 +42,7 @@
                 :disabled="state.busy"
                 @click="selectFile(row.path)"
               >
-                <span class="skills-file-name">{{ row.label }}</span>
+                <span class="skills-file-name"><MiddleTruncateText :text="row.label" /></span>
                 <span
                   v-if="row.path === shownDetail.file && dirty"
                   class="skills-file-dirty"
@@ -55,7 +55,7 @@
         </SkillDetailScroll>
         <div class="skills-editor-panel">
           <div class="skills-editor-toolbar">
-            <span class="skills-editor-path">{{ shownDetail.file }}</span>
+            <span class="skills-editor-path"><MiddleTruncateText :text="shownDetail.file" /></span>
           </div>
           <MarkdownFileEditor
             v-if="isMarkdown"
@@ -119,7 +119,7 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ActionButtons, BaseButton, Modal, useModalPresence } from '@linnya/renderer-ui';
+import { ActionButtons, BaseButton, Modal, useModalPresence, MiddleTruncateText } from '@linnya/renderer-ui';
 import { buildFileTree } from '../functions/buildFileTree';
 import { MarkdownFileEditor, TextFileEditor, resolveCodeFileLanguage } from '@/domains/editor/text-file';
 import { useSkillManagement } from '../orchestration/useSkillManagement';

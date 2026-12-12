@@ -12,10 +12,10 @@
           :title="resultAction.title"
           @click="openPresentation"
         >
-          {{ resultAction.title }}
+          <MiddleTruncateText :text="resultAction.title" />
         </button>
         <span v-else class="presentation-name" :title="resultAction.title">
-          {{ resultAction.title }}
+          <MiddleTruncateText :text="resultAction.title" />
         </span>
         <span>。</span>
       </div>
@@ -35,6 +35,7 @@
 </template>
 
 <script setup lang="ts">
+import { MiddleTruncateText } from '@linnya/renderer-ui';
 import { ToolActivityIndicator } from '@plugin/renderer/executionPresentation';
 import { computed } from 'vue';
 import { getWorkspaceNavigationPort } from '@plugin/renderer/workspaceNavigation';

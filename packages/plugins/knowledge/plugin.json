@@ -23,7 +23,7 @@
   ],
   "compat": {
     "minApp": "0.2.1",
-    "rendererUi": "^3.5.0"
+    "rendererUi": "^3.32.0"
   },
   "applicationSurfaceSlot": "knowledge-base",
   "coreAgentTools": [

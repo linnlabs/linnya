@@ -42,7 +42,7 @@
               >
                 <div class="kb-info">
                   <div class="kb-name" :title="kb.name">
-                    {{ kb.name }}
+                    <MiddleTruncateText :text="kb.name" />
                   </div>
                   <div v-if="kb.description" class="kb-desc" :title="kb.description">
                     {{ kb.description }}
@@ -89,7 +89,7 @@
               >
                 <div class="kb-info">
                   <div class="kb-name" :title="kb.name">
-                    {{ kb.name }}
+                    <MiddleTruncateText :text="kb.name" />
                   </div>
                   <div v-if="kb.description" class="kb-desc" :title="kb.description">
                     {{ kb.description }}
@@ -123,7 +123,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount } from 'vue';
-import { ActionButtons, BaseButton, SkeletonRows } from '@linnya/renderer-ui';
+import { ActionButtons, BaseButton, SkeletonRows, MiddleTruncateText } from '@linnya/renderer-ui';
 import { LibraryIcon } from '@linnya/renderer-ui/icons';
 import { useKnowledgeBase } from '../runtime.js';
 import { readProjectKnowledgeBaseIds, replaceProjectKnowledgeBases } from '../services/knowledgeProjectLinks';

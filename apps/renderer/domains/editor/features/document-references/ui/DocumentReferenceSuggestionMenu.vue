@@ -8,7 +8,7 @@
       :manual-mode="true"
       :auto-focus-option="false"
       :enable-keyboard-nav="true"
-      option-label-overflow="ellipsis"
+      option-label-overflow="middle-ellipsis"
       :min-width="hasSectionRows ? '320px' : '240px'"
       :on-select="handleSelect"
     />
@@ -33,7 +33,7 @@ import {
 /**
  * @ 文档引用候选菜单：与斜杠菜单同一个定位外壳（SuggestionPopup）和共享菜单组件（CustomSelect），
  * 宽度、行高、高亮、键盘导航、滚动与进场动效都一致。文档行是文档名，所在文件夹放在右侧淡色显示；根目录文档只显示名字。
- * 小节行紧跟在所属文档下面，写成“文档 › 上级小节 › 小节”。
+ * 小节行紧跟在所属文档下面，写成“文档 › 上级小节 › 小节”。名称放不下时截中间，保留结尾的版本号或最后一级小节。
  */
 const props = defineProps<{
   readonly items: readonly DocumentReferenceSuggestion[];

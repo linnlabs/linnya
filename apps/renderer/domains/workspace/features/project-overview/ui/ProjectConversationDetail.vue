@@ -98,7 +98,7 @@
                 class="project-overview__type-icon project-conversations__doc-icon"
                 :class="presentation.documentType(document.node_type).iconClass"
               />
-              <span class="project-conversations__doc-name">{{ document.title }}</span>
+              <span class="project-conversations__doc-name"><MiddleTruncateText :text="document.title" /></span>
               <span class="project-conversations__doc-meta">
                 <template v-if="document.deleted">
                   {{ message('workspace.projectOverview.conversations.detail.documentDeleted') }}
@@ -172,7 +172,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { formatStorageBytes, useHistoryTime } from '@app/localization';
-import { DETAIL_PANE_CLASSES, IconButton, InlineTextInput, type CustomSelectOption } from '@linnya/renderer-ui';
+import { DETAIL_PANE_CLASSES, IconButton, InlineTextInput, MiddleTruncateText, type CustomSelectOption } from '@linnya/renderer-ui';
 import { ChatIcon, ChevronIcon } from '@linnya/renderer-ui/icons';
 import type {
   ProjectConversationChangedDocument,

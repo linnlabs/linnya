@@ -113,7 +113,6 @@
   color: var(--color-text-primary);
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

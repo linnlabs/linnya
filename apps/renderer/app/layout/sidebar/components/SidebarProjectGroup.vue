@@ -12,7 +12,7 @@
       @keydown="handleProjectRowKeydown"
     >
       <FolderIcon class="workspace-sidebar-row-icon project-row-icon" />
-      <span class="workspace-sidebar-row-label project-row-name">{{ project.name }}</span>
+      <span class="workspace-sidebar-row-label project-row-name"><MiddleTruncateText :text="project.name" /></span>
       <span v-if="collapsedRunSummary" class="project-row-run-summary">
         <ConversationRunStatusIndicator
           :status="collapsedRunSummary.status"
@@ -93,7 +93,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import { FolderOpenIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, DropdownTransition, IconButton, onNextFrame, useAnchoredPosition, useModalPresence, type IconButtonExposed } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, IconButton, onNextFrame, useAnchoredPosition, useModalPresence, type IconButtonExposed, MiddleTruncateText } from '@linnya/renderer-ui';
 import SidebarChatList from '@/domains/conversation/ui/SidebarChatList.vue';
 import {
   ConversationRunStatusIndicator,

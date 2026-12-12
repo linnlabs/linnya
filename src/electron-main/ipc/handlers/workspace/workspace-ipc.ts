@@ -12,6 +12,7 @@ import { WorkspaceService } from '../../../services/workspace/workspace';
 import { pluginWorkspaceVfsNodeTypeAccessPolicy } from '../../../../app-hosts/linnya/plugin-registry/pluginWorkspaceVfsNodeTypeAccessPolicy';
 import { Logger } from '../../../../shared/logger';
 import { createWorkspaceDocument } from '../../../../features/workspace/document-lifecycle/orchestration/createWorkspaceDocument';
+import { createWorkspaceFolder } from '../../../../features/workspace/document-lifecycle/orchestration/createWorkspaceFolder';
 import { duplicateWorkspaceDocument } from '../../../../features/workspace/document-lifecycle/orchestration/duplicateWorkspaceDocument';
 import { createWorkspaceDocumentLifecycleProviderResolver } from '../../../../app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
 import { listWorkspaceVfsNodes } from '../../../../features/workspace/vfs/orchestration/listWorkspaceVfsNodes';
@@ -211,7 +212,12 @@ export function registerWorkspaceHandlers(
       const db = databaseService.getDb();
       const workspaceService = new WorkspaceService(db);
       
-      const folderId = workspaceService.createFolder(projectId, name, parentId || null);
+      const { folderId } = createWorkspaceFolder({
+        workspace: workspaceService,
+        projectId,
+        parentId: parentId || null,
+        name,
+      });
       logger.info(`➡️ [IPC-LIFECYCLE] HANDLE | ✅ Folder created with ID: ${folderId}`);
       
       return { success: true, data: { folderId } };

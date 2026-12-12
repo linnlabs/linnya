@@ -64,6 +64,13 @@ export type {
   SkeletonSlots,
 } from './features/feedback';
 export {
+  MiddleTruncateText,
+  isMiddleTruncateTextTruncated,
+  renderMiddleTruncateText,
+  splitMiddleTruncateText,
+} from './features/middle-truncate';
+export type { MiddleTruncateParts, MiddleTruncateTextProps } from './features/middle-truncate';
+export {
   applyTextareaAutoResize,
   CustomTextarea,
   CustomTextInput,

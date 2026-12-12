@@ -2,6 +2,8 @@
 
 本 feature 拥有 Workspace 文档的创建与复制用例：规范化类型和名称、生成同级唯一名称、确认源节点身份，再调用 Host 注入的文档生命周期 provider。它不读取或写入任何具体文档类型的卫星表。
 
+界面上的“新建文件夹”也走这里（`createWorkspaceFolder`），与新建文档用同一条同级唯一命名规则；Agent 按路径补建父目录依赖原名，不走这条。
+
 Host resolver 组合两类实现：
 
 - 永久内建 Markdown provider 自己开启同步 SQLite 事务，原子创建节点与初始版本、或复制节点与正文。

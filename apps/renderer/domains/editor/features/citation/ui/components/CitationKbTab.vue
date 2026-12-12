@@ -17,7 +17,7 @@
             :value="kb.id"
             @update:model-value="store.setSelectedKbIds($event as string[])"
           >
-            <span class="kb-name">{{ kb.name }}</span>
+            <span class="kb-name"><MiddleTruncateText :text="kb.name" /></span>
           </CustomCheckbox>
         </template>
       </div>
@@ -72,7 +72,7 @@
           @click="handleSelectResult(item)"
         >
           <div class="result-header">
-            <span class="result-title">{{ item.docTitle }}</span>
+            <span class="result-title"><MiddleTruncateText :text="item.docTitle" /></span>
             <span class="result-kb-badge">{{ item.kbName }}</span>
           </div>
           <div class="result-snippet">{{ item.snippet }}</div>
@@ -100,6 +100,7 @@
 </template>
 
 <script setup lang="ts">
+import { MiddleTruncateText } from '@linnya/renderer-ui';
 /**
  * @file citation/ui/components/CitationKbTab.vue
  * @description KB 搜索与选择 Tab 组件（Phase 2）

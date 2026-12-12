@@ -17,7 +17,7 @@
         :class="item.iconClass"
       />
       <span class="run-document-changes-row__main">
-        <span class="run-document-changes-row__name">{{ resolveRunDocumentChangeDisplayTitle(item) }}</span>
+        <span class="run-document-changes-row__name"><MiddleTruncateText :text="resolveRunDocumentChangeDisplayTitle(item)" /></span>
         <span class="run-document-changes-row__meta">{{ conversationMessage(resolveRunDocumentChangeMetaKey(item)) }}</span>
       </span>
       <span
@@ -60,6 +60,7 @@
 </template>
 
 <script setup lang="ts">
+import { MiddleTruncateText } from '@linnya/renderer-ui';
 import { computed } from 'vue';
 import { useConversationLocalization } from '../../../ui/useConversationLocalization';
 import type { RunDocumentChangeItem, RunDocumentChangeOpenIntent } from '../definitions/runDocumentChanges';

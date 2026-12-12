@@ -90,6 +90,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 锚定浮层定位 | `useAnchoredPosition`、`createPointAnchor`、`anchoredMotionStyle` | 界面或插件导入 `tippy.js`、在组件库外导入 `@floating-ui/*`、直接调用底层 `computeAnchoredPosition`，用 `window.innerHeight` / `innerWidth` 手写翻转与收边，或量完按钮矩形自己拼 `position: fixed` 的坐标 | 仅两处例外允许直接用 `@floating-ui/dom`：带箭头的引用卡片（`ConversationCitationPopover.vue`，需 `arrow` 坐标）与 ProseMirror NodeView 文档引用预览（`positionDocumentReferencePreview.ts`，非 Vue setup 且需按帧读取 `size` 可用宽高） | **阻断**：`linnya-reuse/no-tippy-import`、`linnya-reuse/no-floating-ui-import`、`linnya-reuse/no-compute-anchored-position`、`linnya-reuse/no-manual-popup-position`（含模板版）；候选清单跟踪视口尺寸读取 |
 | 可编辑数据表格 | `DataGrid`（配合纯函数 `parseTabularText`） | 用 `<table>` 加逐格 `<input>` 手写可编辑表格，自行处理方向键与 Enter 跨格、解析从表格软件粘贴的制表符文本 | 只读数据表（项目概览、图表阅读里的表格）；编辑器表格块是 ProseMirror 节点，归编辑器 owner | 候选清单统计原生 `<input>` 净增；无专门阻断规则 |
 | 模态弹窗、确认框、面板与浮层栈 | `Modal`、`AlertDialog`、`ImagePreviewModal`（配合 `useImagePreviewSource`）、`DraggablePanel`、`useModalOverlay`、`useEscapeLayer`、`isModalOverlayOpen`、`rendererUiOverlayLayer` | 业务手写全屏遮罩、`Teleport` 到 `body` 后自管 `z-index`、自行监听 `document` 的 Escape / Tab 循环或 `@click.self` 关窗 | 保留自有全屏布局的设置窗通过 `useModalOverlay` 接入同一浮层栈；业务组件接收 `:title` prop（如 `<Modal title="...">`、`<AlertDialog :title="...">`）与 `<iframe title="...">` 属于合法标题属性 | 样式刻度棘轮限制裸大数 `z-index`；候选清单跟踪 `<Teleport>`、`role="dialog\|alertdialog"` 与全局按键/指针监听 |
+| 单行名称的中间截断 | `MiddleTruncateText`（手写 DOM 用 `renderMiddleTruncateText`，判断是否真被截短用 `isMiddleTruncateTextTruncated`，拆分规则纯函数 `splitMiddleTruncateText`） | 文件、文档、文件夹、项目等名称用 `text-overflow: ellipsis` 只截末尾，丢掉扩展名和版本号；或自行按字符数切片拼省略号 | 句子类标题、正文和说明文字沿用末尾省略；`CustomSelect` 的选项标签用 `optionLabelOverflow: 'middle-ellipsis'` | 公开导出与本表由 `shared-capability-table-guard` 对照；用法见下文“名称的中间截断” |
 | 悬浮提示与状态反馈 | `HoverTooltip`（及 `data-linnya-tooltip`、`useHoverTooltipService`）、`NotificationBar`、`Skeleton`、`SkeletonBlock`、`SkeletonRows` | 在图标按钮或截断控件上滥用原生 `title` 充当悬停气泡，或另建独立全局 toast 队列与加载脉冲样式 | `<iframe>` 无障碍标题使用原生 `title`；`CustomSelect` 开启 `showOptionLabelTooltip` 时仅对真实截断项按需设置原生提示 | 候选清单跟踪静态 `role="tooltip"` 与新增 `@keyframes`；全局通知统一走 Host `app/notification` |
 | 导航、标签、分区、筛选、日历、周期与颜色 | `SegmentedTabs`、`NavList`、`NavListItem`、`TagChip`、`PageSectionHeader`、`FilterMenu`、`FilterConditionChip`、`MonthCalendar`、`SimpleDatePicker`、`TimePicker`、`RecurrenceFields`、`ColorPickerPanel`（配合 `createColorPickerOptions`） | 手写 `role="tablist\|tab"` 分段切换条、标签胶囊关闭按钮、工具条上按一个字段选一项的筛选按钮与带清除的条件标签、选重复方式与星期钟点的周期编辑行、月历网格或颜色圆点选择面板，或给侧栏入口、导航项、主从列表条目手写行高、悬停与选中样式 | 工作区多文档主标签栏（含拖拽排序与右键菜单）及编辑器业务内容色板定义归对应业务 domain | 候选清单跟踪静态 `role="tablist\|tab"` 与原生控件净增 |
 | 图标、滚动、时序、本地化、字体栈与主题 | `/icons`（`LinnyaIcon`、`LinnyaLoadingIcon` 及平台图标）、`/scroll`（`useOverlayScrollViewport`）、界面调度（`useTimer`、`useRepeatingTimer`、`useFrameBatch`、`useFrameLoop`、`onNextFrame`、`onNextPaint`、`onBrowserIdle` 等）、`/localization`、`/font-stack`（`resolveBrowserFontStack`、`formatCssFontFamilyStack`）、`/theme`、`/version`、`/tokens.css`、`/styles.css` | 在按钮里手写重复的平台 `<svg>`、页面滚动区裸露浏览器默认滚动条、渲染端直接调用 `setTimeout` / `requestAnimationFrame`、在插件复制字体回退表或旧样式变量 | 插件专属图形、Slides 内容绘图 SVG、局部小容器使用统一 scrollbar token 常显滚动条 | **阻断**：渲染端原生定时器/帧回调门禁、`lint:style`（覆盖 Host 与全部官方插件 renderer 目录）及 `guard:renderer-ui-boundary`；候选清单跟踪内联 `<svg>` |
@@ -153,9 +154,18 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 
 自定义 `arrow-icon` 插槽时，通过 `classNames.trigger` 映射的触发器及其 `aria-expanded` 驱动辅助箭头的展开态；主操作图标保持静止。箭头尺寸、方向和旋转动效遵循[展开箭头规范](./design.md#101-展开箭头)，面板继续使用组件自带的进入与退出过渡。触发器在默认箭头一侧按“箭头位置 + 箭头尺寸 + 文字间隙”预留空间，选中文字不会贴到箭头；业务自绘并绝对定位 `arrow-icon` 插槽时，如果仍使用默认触发器内边距，箭头应放在同样的右侧位置，或在自己的触发器 class 上给文字留出相同的间隙。
 
-菜单宽度受限且选项名称可能很长时，传入 `option-label-overflow="ellipsis"`；若还需要在鼠标停留时阅读完整名称，使用 `option-label-overflow="marquee-on-hover"`。后者只滚动真实溢出的标签，并在 reduced-motion 环境保持静态省略号。默认值是 `visible`，不会改变既有菜单布局。
+菜单宽度受限且选项名称可能很长时，传入 `option-label-overflow="ellipsis"`；选项是文件名、文档名这类结尾有区分度的名称时传入 `option-label-overflow="middle-ellipsis"`，截中间保留结尾（`showOptionLabelTooltip` 照样只对真被截短的项给提示）；若还需要在鼠标停留时阅读完整名称，使用 `option-label-overflow="marquee-on-hover"`。后者只滚动真实溢出的标签，并在 reduced-motion 环境保持静态省略号。默认值是 `visible`，不会改变既有菜单布局。
 
 选项较少、需要让当前选择在菜单里一眼可辨时（例如界面语言），传入 `show-selected-checkmark`：每个可直接选中的选项右侧保留一个定宽对勾槽位，选中项显示对勾，未选中项留空，切换选择时标签宽度不变；对勾颜色跟随选中项文字色，槽位对辅助技术隐藏，选中语义仍由 `aria-selected` 表达。带子菜单的父项右侧已有箭头、行内数字项右侧是输入控件，不占槽位。菜单面板与触发器同宽，触发器按内容收缩时可能装不下“文字 + 槽位”，调用方需要给选择器根节点（`class` 会落在它上面）设置合适的 `min-width`，业务不要复制菜单模板。默认值是 `false`，不会改变既有菜单外观。
+
+### 名称的中间截断
+
+单行名称（文件、文档、文件夹、项目、知识库等）放不下时截中间，规则见[设计规范 3.3](./design.md#33-数字与长文本)。Vue 模板里把名称文字换成 `<MiddleTruncateText :text="name" />`，放在原来承载名称的元素里；外层元素只需能被约束宽度（块级、或 `min-width: 0` / `overflow: hidden` 的弹性子项），并去掉自己的 `text-overflow: ellipsis`。手写 DOM 的位置（编辑器节点视图、画布卡片）用 `renderMiddleTruncateText(element, name)`，结构与组件相同；需要判断此刻是否真被截短（例如决定给不给提示）用 `isMiddleTruncateTextTruncated(element)`。拆分规则是纯函数 `splitMiddleTruncateText`，两段拼回等于原文，`textContent` 不变。
+
+- 组件只管显示：完整名称的悬停提示、`aria-label` 仍由调用方按原有语义给出。
+- DOM 里只有完整名称一个文字节点，两段显示文字由样式从属性画出：`textContent`、`innerText`、复制、读屏、页内查找和探针的 `text=` 定位拿到的都是完整名称。
+- 已知限制：省略号画在前段放得下的最后一个字之后，前段剩下的不足一个字的宽度会留白，省略号和尾段之间可能有约一个空格（中文最多接近一个字）的空隙；纯 CSS 拿不到字形边界，要消掉需要逐个测量文字宽度，目前不做。宽度不到“2em + 尾段”时（例如 74px 宽的文档标签），前段只留一个字加省略号，尾段末尾也出省略号，如“Q… v4-no…”。
+- 不要把它包在另一层 `text-overflow: ellipsis` 里；不要把句子性质的标题改成中间截断。
 
 ### 悬浮提示
 

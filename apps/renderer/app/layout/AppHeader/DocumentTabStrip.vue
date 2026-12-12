@@ -22,7 +22,7 @@
         @contextmenu.prevent="openTabMenu($event, tab)"
       >
         <component :is="tabIcon(tab)" class="document-tab__icon" />
-        <span class="document-tab__title">{{ tabLabel(tab) }}</span>
+        <span class="document-tab__title"><MiddleTruncateText :text="tabLabel(tab)" /></span>
         <button
           type="button"
           class="document-tab__close"
@@ -73,7 +73,7 @@
           @click="activate(tab); listOpen = false"
         >
           <component :is="tabIcon(tab)" class="document-tab__icon" />
-          <span class="document-tab__title">{{ tabLabel(tab) }}</span>
+          <span class="document-tab__title"><MiddleTruncateText :text="tabLabel(tab)" /></span>
           <button
             type="button"
             class="document-tab__close"
@@ -110,7 +110,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
-import { createPointAnchor, CustomSelect, DropdownPanel, DropdownTransition, isModalOverlayOpen, useAnchoredPosition, type AnchoredAnchor, type CustomSelectOption } from '@linnya/renderer-ui';
+import { createPointAnchor, CustomSelect, DropdownPanel, DropdownTransition, isModalOverlayOpen, useAnchoredPosition, type AnchoredAnchor, type CustomSelectOption, MiddleTruncateText } from '@linnya/renderer-ui';
 import { ChevronIcon, CloseIcon, DocumentIcon } from '@linnya/renderer-ui/icons';
 import { useDocumentTabsStore, type DocumentTab } from '@/app/document-tabs';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';

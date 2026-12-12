@@ -42,7 +42,6 @@
   cursor: pointer;
   text-align: left;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -58,7 +57,6 @@
   padding: 0 2px;
   font-weight: 600;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

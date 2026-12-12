@@ -79,7 +79,6 @@
 }
 .document-backlinks-title {
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .document-backlinks-source small {

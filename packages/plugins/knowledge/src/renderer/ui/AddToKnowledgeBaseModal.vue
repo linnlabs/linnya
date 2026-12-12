@@ -11,7 +11,7 @@
       <!-- 文档信息提示 -->
       <div class="doc-info">
         <div class="doc-info-label">{{ knowledgeBaseMessage('knowledgeBase.addTo.documentLabel') }}</div>
-        <div class="doc-info-name" :title="documentName">{{ documentName }}</div>
+        <div class="doc-info-name" :title="documentName"><MiddleTruncateText :text="documentName" /></div>
       </div>
 
       <!-- 知识库选择 -->
@@ -70,7 +70,7 @@
  */
 
 import { computed, ref, watch } from 'vue';
-import { ActionButtons, CustomSelect, Modal } from '@linnya/renderer-ui';
+import { ActionButtons, CustomSelect, Modal, MiddleTruncateText } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { useKnowledgeBase } from '../runtime.js';
 import { useKnowledgeBaseLocalization } from './useKnowledgeBaseLocalization';

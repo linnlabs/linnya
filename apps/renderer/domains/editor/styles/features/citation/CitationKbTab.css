@@ -26,7 +26,6 @@
   font-size: var(--font-size-body);
   max-width: 120px;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -142,7 +141,6 @@
   color: var(--color-text-primary);
   flex: 1;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

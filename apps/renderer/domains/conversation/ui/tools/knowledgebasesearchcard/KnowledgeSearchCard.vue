@@ -64,7 +64,7 @@
               <div class="file-icon-wrapper">
                 <DocumentIcon class="file-icon" />
               </div>
-              <span class="file-name" :title="file.docName">{{ file.docName }}</span>
+              <span class="file-name" :title="file.docName"><MiddleTruncateText :text="file.docName" /></span>
             </div>
           </div>
           <div class="file-body">
@@ -98,7 +98,7 @@
 </template>
 
 <script setup lang="ts">
-import { BaseButton } from '@linnya/renderer-ui';
+import { BaseButton, MiddleTruncateText } from '@linnya/renderer-ui';
 import { computed } from 'vue';
 import { DocumentIcon } from '@linnya/renderer-ui/icons';
 import {
