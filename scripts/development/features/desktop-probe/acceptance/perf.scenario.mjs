@@ -13,9 +13,11 @@ import {
   collectUnifiedPerfSnapshot,
   measureSidebarToggle,
   measureTrustedClickAppearance,
+  resolvePerfScenarioViteWarmupEntries,
   startInteractiveLoafSession,
   switchToControlMarkdown,
   waitForSurfacePreparationSettled,
+  warmupViteModules,
 } from '../orchestration/probePerf.mjs';
 
 /**
@@ -35,6 +37,7 @@ export async function perfScenario(test, evidence, { up, attachReport } = {}) {
   const { cdp } = await connectProbePage(name);
   const phaseWindows = [];
   let startupSnapshot;
+  let viteWarmup = null;
   let interactiveLoaf = { longFrames: [], events: [], cpuSampling: { enabled: false, clockUncertaintyMs: null } };
   let settingsOpen = null;
   let sidebarFirst = null;
@@ -66,6 +69,14 @@ export async function perfScenario(test, evidence, { up, attachReport } = {}) {
       );
       phaseWindows.push({ phase: 'startup', startMs: 0, endMs: startupSnapshot.nowMs });
     });
+
+    // dev 模式下先在 Node 侧经 Vite 预热场景模块转换缓存，避免把 Vite 首次冷编译算成产品耗时；
+    // 预热过程不加载进 Renderer、不打开画布或 Slides，也不计入产品预算。
+    if (up.options?.mode === 'dev' && up.viteUrl) {
+      viteWarmup = await warmupViteModules(up.viteUrl, resolvePerfScenarioViteWarmupEntries());
+      const currentOrigin = (await run('eval', 'performance.timeOrigin')).value;
+      assert.equal(currentOrigin, startupSnapshot.timeOrigin, 'Vite 服务端模块预热不应触发 Renderer 整页重载');
+    }
 
     const loafSession = await startInteractiveLoafSession(cdp);
     try {
@@ -175,6 +186,12 @@ export async function perfScenario(test, evidence, { up, attachReport } = {}) {
       { metric: 'startup.renderer.fcpMs', note: 'Host 仅定义 startup.to-first-paint（300ms），未单独定义 FCP 预算' },
       { metric: 'loaf.count / loaf.maxDurationMs', note: 'Host 仅定义 conversation.long-task（100ms），未单独定义 LoAF 帧预算' },
       { metric: 'documents.markdown.firstOpen', note: 'Host 仅定义 surface-prep.document（250ms），未单独定义 Markdown 首次点击可见预算' },
+      ...(viteWarmup !== null
+        ? [{
+            metric: 'viteWarmup.totalMs',
+            note: '开发态 Vite 服务端模块首次冷编译预热耗时（仅在 Node 侧测量前预请求，不进入 Renderer，不计入产品预算）',
+          }]
+        : []),
     ];
 
     const budgetEvaluation = evaluatePerfBudgets({
@@ -222,6 +239,7 @@ export async function perfScenario(test, evidence, { up, attachReport } = {}) {
           pluginLoader: startupSnapshot?.pluginLoader ?? null,
         },
       },
+      viteWarmup,
       interactions: {
         settingsOpen,
         sidebarToggle: {

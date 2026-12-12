@@ -2,6 +2,41 @@ import assert from 'node:assert/strict';
 
 export const PERF_REPORT_SCHEMA_VERSION = 1;
 
+const VITE_IMPORT_PATTERNS = [
+  /\b(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/gu,
+  /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/gu,
+];
+const NON_TRANSFORM_URL_PATTERN = /(?:[?&](?:url|raw|worker|sharedworker)(?:&|$)|\.(?:png|jpe?g|gif|webp|ico|svg|woff2?|ttf|otf|wasm)(?:\?|$))/iu;
+
+/**
+ * 从 Vite dev server 返回的转换后 ESM 文本中提取同源子模块 URL。
+ * 只用于 Node 侧预热 Vite 服务端转换缓存，绝不执行模块代码或进入 Renderer。
+ */
+export function extractViteModuleUrls(sourceText, baseUrl, origin) {
+  if (typeof sourceText !== 'string' || !sourceText) return [];
+  const resolvedOrigin = origin ?? new URL(baseUrl).origin;
+  const urls = new Set();
+  for (const pattern of VITE_IMPORT_PATTERNS) {
+    pattern.lastIndex = 0;
+    let match;
+    while ((match = pattern.exec(sourceText)) !== null) {
+      const specifier = match[1]?.trim();
+      if (!specifier) continue;
+      if (!(specifier.startsWith('/') || specifier.startsWith('./') || specifier.startsWith('../'))) continue;
+      if (NON_TRANSFORM_URL_PATTERN.test(specifier)) continue;
+      try {
+        const resolved = new URL(specifier, baseUrl);
+        if (resolved.origin !== resolvedOrigin) continue;
+        resolved.hash = '';
+        urls.add(`${resolved.pathname}${resolved.search}`);
+      } catch {
+        // 忽略字符串字面量中无法解析为 URL 的片段
+      }
+    }
+  }
+  return [...urls];
+}
+
 /** 仅保留两位小数，避免浮点噪声污染回执和波动对比。 */
 export function roundPerfMs(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
@@ -288,6 +323,7 @@ export function evaluatePerfBudgets({
 export function buildPerfRegressionReport({
   meta,
   startup,
+  viteWarmup = null,
   interactions,
   loaf,
   observability,
@@ -297,6 +333,7 @@ export function buildPerfRegressionReport({
     schemaVersion: PERF_REPORT_SCHEMA_VERSION,
     meta,
     startup,
+    ...(viteWarmup !== null ? { viteWarmup } : {}),
     interactions,
     loaf,
     observability,

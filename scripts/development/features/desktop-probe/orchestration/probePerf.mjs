@@ -1,10 +1,120 @@
+import { performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { observePage } from '../../dev-recording/infrastructure/observePage.mjs';
 import { sampleLongFrames } from '../../dev-recording/infrastructure/sampleLongFrames.mjs';
-import { ProbeError } from '../definitions/probeContract.mjs';
-import { computeFrameGaps, roundPerfMs } from '../functions/perfRegression.mjs';
+import { ProbeError, repoRoot } from '../definitions/probeContract.mjs';
+import { computeFrameGaps, extractViteModuleUrls, roundPerfMs } from '../functions/perfRegression.mjs';
 import { evaluate, evaluatePromise, waitFor } from '../infrastructure/cdpClient.mjs';
 import { settlePage } from './probePage.mjs';
+
+/**
+ * 性能回归场景在开发态测量前需要经 Vite 服务端预先转换的模块入口。
+ * 包含宿主文档窗格与 Markdown 表面，以及画布/Slides 插件入口（由 Vite 重写出的动态页面模块随之递归预热）。
+ */
+export function resolvePerfScenarioViteWarmupEntries(rootDir = repoRoot) {
+  const normalizedRoot = rootDir.replaceAll('\\', '/');
+  return [
+    '/apps/renderer/app/layout/document/DocumentPane.vue',
+    '/apps/renderer/app/plugins/builtin/surfaces/MarkdownDocumentSurface.vue',
+    `/@fs/${normalizedRoot}/packages/plugins/canvas/src/renderer/index.ts`,
+    `/@fs/${normalizedRoot}/packages/plugins/slides/src/renderer/index.ts`,
+  ];
+}
+
+/**
+ * 仅在 Node 侧向 Vite dev server 发起 HTTP GET 预请求并递归遍历同源 ESM 依赖，
+ * 让 Vite 提前完成服务端模块转换与缓存填充；模块不进入 Renderer、不执行、不提前打开画布或 Slides。
+ */
+export async function warmupViteModules(viteUrl, entryUrls, {
+  concurrency = 8,
+  maxModules = 2000,
+  fetchImpl = fetch,
+} = {}) {
+  const started = performance.now();
+  const origin = new URL(viteUrl).origin;
+  const visited = new Set();
+  const queue = [];
+  const entrySet = new Set();
+  const entryResults = new Map();
+  const failed = [];
+
+  for (const rawUrl of entryUrls ?? []) {
+    if (typeof rawUrl !== 'string' || !rawUrl.trim()) continue;
+    const normalized = new URL(rawUrl, origin);
+    normalized.hash = '';
+    const key = `${normalized.pathname}${normalized.search}`;
+    if (visited.has(key)) continue;
+    visited.add(key);
+    entrySet.add(key);
+    queue.push(key);
+  }
+
+  let transformedModules = 0;
+  let cursor = 0;
+  let inFlight = 0;
+  const maxWorkers = Math.max(1, concurrency);
+
+  async function processOne(modulePath) {
+    const fullUrl = `${origin}${modulePath}`;
+    const itemStart = performance.now();
+    try {
+      const response = await fetchImpl(fullUrl, {
+        headers: { Accept: '*/*' },
+      });
+      const contentType = response.headers.get('content-type') ?? '';
+      const body = await response.text();
+      const itemMs = roundPerfMs(performance.now() - itemStart);
+      if (entrySet.has(modulePath)) {
+        entryResults.set(modulePath, { url: modulePath, status: response.status, ms: itemMs });
+      }
+      if (!response.ok) {
+        failed.push({ url: modulePath, status: response.status });
+        return;
+      }
+      transformedModules += 1;
+      if (/(?:javascript|ecmascript)/iu.test(contentType)) {
+        for (const childPath of extractViteModuleUrls(body, fullUrl, origin)) {
+          if (visited.size >= maxModules) break;
+          if (visited.has(childPath)) continue;
+          visited.add(childPath);
+          queue.push(childPath);
+        }
+      }
+    } catch (error) {
+      const itemMs = roundPerfMs(performance.now() - itemStart);
+      if (entrySet.has(modulePath)) {
+        entryResults.set(modulePath, { url: modulePath, status: 0, ms: itemMs });
+      }
+      failed.push({ url: modulePath, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  await new Promise(resolve => {
+    const pump = () => {
+      while (inFlight < maxWorkers && cursor < queue.length) {
+        const modulePath = queue[cursor];
+        cursor += 1;
+        inFlight += 1;
+        void processOne(modulePath).finally(() => {
+          inFlight -= 1;
+          pump();
+        });
+      }
+      if (inFlight === 0 && cursor >= queue.length) resolve();
+    };
+    pump();
+  });
+
+  return {
+    totalMs: roundPerfMs(performance.now() - started),
+    transformedModules,
+    discoveredModules: visited.size,
+    capped: visited.size >= maxModules,
+    failedCount: failed.length,
+    ...(failed.length > 0 ? { failedSample: failed.slice(0, 10) } : {}),
+    entries: [...entrySet].map(url => entryResults.get(url) ?? { url, status: 0, ms: null }),
+  };
+}
 
 /**
  * 读取冷启动首帧、Navigation/Paint、`linnya:*` 性能标记/测量与启动期缓冲 LoAF。

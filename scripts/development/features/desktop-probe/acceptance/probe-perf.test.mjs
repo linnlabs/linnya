@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,10 +12,12 @@ import {
   computeFrameGaps,
   computePerfStatistic,
   evaluatePerfBudgets,
+  extractViteModuleUrls,
   PERF_REPORT_SCHEMA_VERSION,
   summarizeLoafEntries,
 } from '../functions/perfRegression.mjs';
 import { observeTree, readProcessTable, sameProcess, stopOwnedTree } from '../infrastructure/processTree.mjs';
+import { warmupViteModules } from '../orchestration/probePerf.mjs';
 import { executeProbeAcceptance, probeAcceptanceScenarios } from '../orchestration/runProbeAcceptance.mjs';
 
 function makeBudgetEvaluation(budget, observedMs = null, sampleCount = observedMs === null ? 0 : 1) {
@@ -310,6 +313,56 @@ test('场景输出结构稳定；超预算时 perf 门断言失败、写清证�
     expect(cleanupPayload.cleanup.remaining).toEqual([]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Vite 服务端模块预热只遍历同源 ESM 依赖、忽略静态资源与外部协议并汇总冷编译耗时', async () => {
+  const sampleJs = `
+    import Vue from '/node_modules/.vite/deps/vue.js?v=1';
+    import './child.js';
+    export { helper } from '../shared/helper.js';
+    const lazy = () => import('/packages/plugins/canvas/src/renderer/page/CanvasView.vue');
+    import cssUrl from '/styles/a.css?url';
+    import external from 'plugin://host/vue.js';
+    import icon from '/icons/a.png';
+  `;
+  const extracted = extractViteModuleUrls(sampleJs, 'http://127.0.0.1:5176/apps/renderer/app/main.js');
+  expect(extracted.sort()).toEqual([
+    '/apps/renderer/app/child.js',
+    '/apps/renderer/shared/helper.js',
+    '/node_modules/.vite/deps/vue.js?v=1',
+    '/packages/plugins/canvas/src/renderer/page/CanvasView.vue',
+  ]);
+
+  const seen = [];
+  const routes = new Map([
+    ['/entry.js', { type: 'application/javascript', body: "import '/dep.js'; const x = () => import('/lazy.js'); import '/missing.js';" }],
+    ['/dep.js', { type: 'application/javascript', body: "import '/entry.js'; import '/style.css';" }],
+    ['/lazy.js', { type: 'application/javascript', body: 'export const ok = 1;' }],
+    ['/style.css', { type: 'text/css', body: '.a { color: red; }' }],
+  ]);
+  const server = createServer((req, res) => {
+    seen.push(req.url);
+    const hit = routes.get(req.url);
+    if (!hit) {
+      res.statusCode = 404;
+      res.end('not found');
+      return;
+    }
+    res.setHeader('Content-Type', hit.type);
+    res.end(hit.body);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const { port } = server.address();
+    const result = await warmupViteModules(`http://127.0.0.1:${port}`, ['/entry.js'], { concurrency: 4 });
+    expect(result.transformedModules).toBe(4);
+    expect(result.failedCount).toBe(1);
+    expect(result.capped).toBe(false);
+    expect(result.entries).toEqual([expect.objectContaining({ url: '/entry.js', status: 200 })]);
+    expect(seen.sort()).toEqual(['/dep.js', '/entry.js', '/lazy.js', '/missing.js', '/style.css']);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
   }
 });
 
