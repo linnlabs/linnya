@@ -74,41 +74,13 @@
             </div>
 
             <div class="plugin-store-detail-actions">
-              <ActionButtons
-                v-if="isRemoteInstalling(selectedDetail.meta.id)"
-                class="plugin-store-install-actions"
-                :secondary-action-text="pluginStoreMessage('pluginStore.action.cancel')"
-                :secondary-button-attributes="{ class: 'plugin-store-cancel-install-button' }"
-                :show-primary-action="false"
-                @secondary-click="cancelRemoteInstall(selectedDetail.meta.id)"
+              <PluginActionControls
+                v-bind="actionControlsFor(selectedDetail, 'detail')"
+                @cancel="cancelRemoteInstall(selectedDetail.meta.id)"
+                @toggle="handlePluginEnabledChange(selectedDetail, $event)"
+                @update="handleRemoteUpdate(selectedDetail)"
+                @install="handleInstall(selectedDetail)"
               />
-              <template v-else>
-                <Switch
-                  v-if="!selectedDetail.runtimeUnavailable && !selectedDetail.awaitingMigration && !canInstallSelectedPlugin(selectedDetail) && !isRemoteInstallBlocked(selectedDetail)"
-                  :model-value="selectedDetail.state === 'enabled'"
-                  :disabled="!canToggleSelectedPlugin(selectedDetail) || isSelectedPluginBusy(selectedDetail)"
-                  :ariaLabel="pluginToggleAriaLabel(selectedDetail.meta.name)"
-                  @update:model-value="enabled => handleSelectedPluginEnabledChange(selectedDetail, enabled)"
-                />
-                <ActionButtons
-                  v-if="hasPluginRemoteUpdate(selectedDetail)"
-                  class="plugin-store-install-actions"
-                  :primary-action-text="pluginStoreMessage('pluginStore.action.update')"
-                  :primary-button-attributes="{ class: 'plugin-store-update-button' }"
-                  :is-primary-action-disabled="isSelectedPluginBusy(selectedDetail) || isCatalogUnavailable"
-                  :show-secondary-action="false"
-                  @primary-click="handleSelectedRemoteUpdate(selectedDetail)"
-                />
-                <ActionButtons
-                  v-if="canInstallSelectedPlugin(selectedDetail) || isRemoteInstallBlocked(selectedDetail)"
-                  class="plugin-store-install-actions"
-                  :primary-action-text="installActionText(selectedDetail)"
-                  :primary-button-attributes="{ class: 'plugin-store-install-button' }"
-                  :is-primary-action-disabled="isSelectedPluginBusy(selectedDetail) || isRemoteInstallBlocked(selectedDetail)"
-                  :show-secondary-action="false"
-                  @primary-click="handleSelectedInstall(selectedDetail)"
-                />
-              </template>
             </div>
           </section>
 
@@ -123,17 +95,11 @@
                 {{ Math.round(selectedInstallSummary.ratio * 100) }}%
               </span>
             </div>
-            <div
+            <PluginInstallProgress
               v-if="selectedInstallSummary.ratio !== null"
-              class="plugin-store-progress"
-              role="progressbar"
-              :aria-label="pluginStoreMessage('pluginStore.install.progressAriaLabel', { pluginName: selectedDetail.meta.name })"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              :aria-valuenow="Math.round(selectedInstallSummary.ratio * 100)"
-            >
-              <span class="plugin-store-progress-fill" :style="{ width: `${selectedInstallSummary.ratio * 100}%` }" />
-            </div>
+              :ratio="selectedInstallSummary.ratio"
+              :plugin-name="selectedDetail.meta.name"
+            />
             <p class="plugin-store-install-hint">{{ resolveBackgroundHint(selectedInstallSummary) }}</p>
           </div>
           <p
@@ -340,45 +306,19 @@
             <div class="plugin-store-card-meta">
               <span v-for="line in resolveCardMeta(item)" :key="line">{{ line }}</span>
             </div>
-            <div
+            <PluginInstallProgress
               v-if="cardInstallRatio(item) !== null"
-              class="plugin-store-progress"
-              role="progressbar"
-              :aria-label="pluginStoreMessage('pluginStore.install.progressAriaLabel', { pluginName: item.meta.name })"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              :aria-valuenow="Math.round((cardInstallRatio(item) ?? 0) * 100)"
-            >
-              <span class="plugin-store-progress-fill" :style="{ width: `${(cardInstallRatio(item) ?? 0) * 100}%` }" />
-            </div>
+              :ratio="cardInstallRatio(item) ?? 0"
+              :plugin-name="item.meta.name"
+            />
           </div>
 
           <div v-if="!isRemoteInstalling(item.meta.id)" class="plugin-store-card-actions" @click.stop @keydown.stop>
-            <ActionButtons
-              v-if="hasPluginRemoteUpdate(item)"
-              class="plugin-store-install-actions"
-              :primary-action-text="pluginStoreMessage('pluginStore.action.update')"
-              :primary-button-attributes="{ class: 'plugin-store-update-button' }"
-              :is-primary-action-disabled="isPluginBusy(item.meta.id) || isCatalogUnavailable"
-              :show-secondary-action="false"
-              @primary-click="handleRemoteUpdate(item)"
-            />
-            <Switch
-              v-else-if="!item.runtimeUnavailable && !item.awaitingMigration && !canInstallPlugin(item) && !isRemoteInstallBlocked(item)"
-              :model-value="item.state === 'enabled'"
-              :disabled="!canTogglePlugin(item) || isPluginBusy(item.meta.id)"
-              :ariaLabel="pluginToggleAriaLabel(item.meta.name)"
-              @update:model-value="enabled => handlePluginEnabledChange(item, enabled)"
-            />
-
-            <ActionButtons
-              v-if="canInstallPlugin(item) || isRemoteInstallBlocked(item)"
-              class="plugin-store-install-actions"
-              :primary-action-text="installActionText(item)"
-              :primary-button-attributes="{ class: 'plugin-store-install-button' }"
-              :is-primary-action-disabled="isPluginBusy(item.meta.id) || isRemoteInstallBlocked(item)"
-              :show-secondary-action="false"
-              @primary-click="handleInstall(item)"
+            <PluginActionControls
+              v-bind="actionControlsFor(item, 'list')"
+              @toggle="handlePluginEnabledChange(item, $event)"
+              @update="handleRemoteUpdate(item)"
+              @install="handleInstall(item)"
             />
           </div>
         </article>
@@ -429,6 +369,8 @@
 
 <script setup lang="ts">
 import { formatStorageBytes, useLocalization } from '@app/localization';
+import PluginActionControls from './PluginActionControls.vue';
+import PluginInstallProgress from './PluginInstallProgress.vue';
 import type { PluginId, PluginRemoteCatalogItem, PluginStoreDetail, PluginStoreListItem } from '@app/schemas';
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, type Component, type PropType } from 'vue';
 import { storeToRefs } from 'pinia';
@@ -443,7 +385,6 @@ import {
   SegmentedTabs,
   Skeleton,
   SkeletonBlock,
-  Switch,
   TagChip,
   type SegmentedTabItem,
 } from '@linnya/renderer-ui';
@@ -830,10 +771,6 @@ async function cancelRemoteInstall(pluginId: PluginId): Promise<void> {
   await requestRemoteInstallCancel(pluginId);
 }
 
-function canInstallSelectedPlugin(detail: PluginStoreDetail | null): boolean {
-  return detail !== null && canInstallPlugin(detail);
-}
-
 function canInstallPlugin(item: PluginStoreListItem): boolean {
   const blockedByCleanup = item.data?.status === 'cleaning' || item.data?.status === 'failed';
   return !blockedByCleanup && (canInstallPluginFromBundled(item) || canInstallRemotely(item));
@@ -855,29 +792,25 @@ function canInstallRemotely(item: PluginStoreListItem): boolean {
     && isRemoteInstallable(remoteItemFor(item.meta.id));
 }
 
-function canToggleSelectedPlugin(detail: PluginStoreDetail | null): boolean {
-  return detail !== null && canTogglePlugin(detail);
-}
-
-function isSelectedPluginBusy(detail: PluginStoreDetail | null): boolean {
-  return detail !== null && isPluginBusy(detail.meta.id);
-}
-
-function handleSelectedPluginEnabledChange(
-  detail: PluginStoreDetail | null,
-  enabled: boolean,
-): void {
-  if (detail === null) {
-    return;
-  }
-  void handlePluginEnabledChange(detail, enabled);
-}
-
-function handleSelectedInstall(detail: PluginStoreDetail | null): void {
-  if (detail === null) {
-    return;
-  }
-  void handleInstall(detail);
+function actionControlsFor(item: PluginStoreListItem, surface: 'detail' | 'list') {
+  const canInstall = canInstallPlugin(item);
+  const installBlocked = isRemoteInstallBlocked(item);
+  const showUpdate = hasPluginRemoteUpdate(item);
+  const busy = isPluginBusy(item.meta.id);
+  // 列表为更新留出原开关位置；详情同时显示更新和启停。
+  return {
+    installing: isRemoteInstalling(item.meta.id),
+    enabled: item.state === 'enabled',
+    showToggle: (surface === 'detail' || !showUpdate)
+      && !item.runtimeUnavailable && !item.awaitingMigration && !canInstall && !installBlocked,
+    toggleDisabled: !canTogglePlugin(item) || busy,
+    toggleLabel: pluginToggleAriaLabel(item.meta.name),
+    showUpdate,
+    updateDisabled: busy || isCatalogUnavailable.value,
+    showInstall: canInstall || installBlocked,
+    installDisabled: busy || installBlocked,
+    installLabel: installActionText(item),
+  };
 }
 
 function setPluginBusy(pluginId: PluginId, busy: boolean): void {
@@ -1143,10 +1076,6 @@ async function handleRemoteUpdate(item: PluginStoreListItem): Promise<void> {
     notifyCurrent: false,
     failureMessageKey: 'pluginStore.error.updateFailed',
   });
-}
-
-function handleSelectedRemoteUpdate(detail: PluginStoreDetail | null): void {
-  if (detail !== null) void handleRemoteUpdate(detail);
 }
 
 async function handlePluginUninstall(item: PluginStoreListItem): Promise<void> {

@@ -1,22 +1,16 @@
-import type { MarkdownPendingRevisionDTO, MarkdownRevisionCommit, MarkdownRevisionSnapshot } from '@app/schemas';
-/**
- * @file apps/renderer/shared/ipc/workspaceGateway.ts
- *
- * @brief 工作区数据库 IPC 网关 (渲染进程侧)
- *
- * @description
- * 此模块是渲染进程与主进程新版工作区数据库通信的唯一入口。
- * 它封装了所有对 window.electronAPI 中 'workspace:*' 前缀的调用,提供类型安全的接口。
- */
-
-import type {
-  OperationResult,
-  WorkspaceNodeTransferRequest,
-  WorkspaceNodeTransferResult,
+import {
+  MarkdownPendingRevisionSchema,
+  MarkdownRevisionSnapshotSchema,
+  WorkspaceNodeTransferResultSchema,
+  type MarkdownPendingRevisionDTO,
+  type MarkdownRevisionCommit,
+  type MarkdownRevisionSnapshot,
+  type OperationResult,
+  type WorkspaceNodeTransferRequest,
+  type WorkspaceNodeTransferResult,
 } from '@app/schemas';
-
-// TODO: 定义与后端匹配的完整类型
-// import type { Project, WorkspaceNode, DocumentContent, Annotation } from '../types/workspace';
+import { z, type ZodType } from 'zod';
+import { createPreloadOperationClient } from './createIpcClient';
 
 /**
  * Pending Revision 记录（前端友好格式）
@@ -24,6 +18,44 @@ import type {
  */
 export type PendingRevisionDTO = MarkdownPendingRevisionDTO;
 
+// 保留 VFS 插件投影的扩展字段，正文由各文档类型自己接纳。
+const recentDocument = z.looseObject({
+  id: z.string(),
+  name: z.string(),
+  project_id: z.string().nullable(),
+  parent_id: z.string().nullable(),
+  project_name: z.string().nullable(),
+  last_opened_at: z.number().nullable(),
+  updated_at: z.number(),
+  access_count: z.number(),
+  type: z.string(),
+});
+const node = recentDocument.omit({ project_name: true }).extend({
+  inode: z.string().optional(),
+  path: z.string().optional(),
+  icon: z.string().nullable(),
+  display_name: z.string().optional(),
+  created_at: z.number(),
+  deleted_at: z.number().nullable(),
+  is_virtual: z.boolean().optional(),
+  source: z.string().optional(),
+  payload: z.record(z.string(), z.unknown()).optional(),
+});
+const vfsFailure = z.looseObject({
+  ok: z.literal(false), error_code: z.string(), message: z.string(), hint: z.string().optional(),
+});
+const vfsRead = z.discriminatedUnion('ok', [
+  z.looseObject({
+    ok: z.literal(true), node, contentType: z.string(), text: z.string(), truncated: z.boolean(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
+  }),
+  vfsFailure,
+]);
+const vfsMatch = z.looseObject({ node, line: z.number(), column: z.number(), preview: z.string() });
+const vfsSearch = z.discriminatedUnion('ok', [
+  z.looseObject({ ok: z.literal(true), matches: z.array(vfsMatch), truncated: z.boolean() }),
+  vfsFailure,
+]);
 /**
  * 最近访问文档摘要（工作区数据库原始字段）
  */
@@ -177,10 +209,10 @@ export interface IWorkspaceGateway {
   'get-project-char-stats'(args: { projectId: string }): Promise<OperationResult<{ projectId: string; charCount: number }>>;
 
   // 文档操作
-  'read-document'(args: { documentId: string }): Promise<OperationResult<{ content: any; pendingRevisions: PendingRevisionDTO[]; versionNumber?: number }>>;
+  'read-document'(args: { documentId: string }): Promise<OperationResult<{ content: unknown; pendingRevisions: PendingRevisionDTO[]; versionNumber?: number }>>;
   'commit-markdown-revision'(args: MarkdownRevisionCommit): Promise<OperationResult<MarkdownRevisionSnapshot>>;
-  'save-document'(args: { documentId: string; content: any }): Promise<OperationResult<void>>;
-  
+  'save-document'(args: { documentId: string; content: unknown }): Promise<OperationResult<void>>;
+
   // Pending Revisions（AI 修订意图）操作
   'set-pending-revisions-batch'(args: {
     documentId: string;
@@ -194,133 +226,44 @@ export interface IWorkspaceGateway {
 }
 
 
-class WorkspaceGatewayImpl implements IWorkspaceGateway {
-  private electronAPI: any;
+const invoke = createPreloadOperationClient('WorkspaceGateway', 'workspace');
 
-  constructor() {
-    if (!(window as any).electronAPI) {
-      throw new Error('[WorkspaceGateway] window.electronAPI is not available');
-    }
-    this.electronAPI = (window as any).electronAPI;
-  }
-
-  private async invoke<T>(channel: string, ...args: any[]): Promise<OperationResult<T>> {
-    const ipcChannel = `workspace:${channel}`;
-    try {
-      if (typeof this.electronAPI[ipcChannel] !== 'function') {
-        throw new Error(`IPC channel "${ipcChannel}" is not a function on electronAPI.`);
-      }
-      const result = await this.electronAPI[ipcChannel](...args);
-      return result as OperationResult<T>;
-    } catch (error) {
-      console.error(`[WorkspaceGateway] IPC call to "${ipcChannel}" failed:`, error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : `Unknown IPC error on channel ${ipcChannel}`,
-      };
-    }
-  }
-
-  'list-nodes'(args: { projectId: string; parentId?: string | null }): Promise<OperationResult<WorkspaceNodeDTO[]>> {
-    return this.invoke('list-nodes', args);
-  }
-  'list-vfs-nodes'(args: {
-    projectId: string;
-    parentId?: string | null;
-    conversationId?: string | null;
-    instanceId?: string | null;
-    includeSystemNodes?: boolean;
-  }): Promise<OperationResult<WorkspaceNodeDTO[]>> {
-    return this.invoke('list-vfs-nodes', args);
-  }
-  'read-vfs-node'(args: {
-    projectId: string;
-    path?: string;
-    inode?: string;
-    conversationId?: string | null;
-    instanceId?: string | null;
-    maxChars?: number;
-  }): Promise<OperationResult<WorkspaceVfsReadDTO>> {
-    return this.invoke('read-vfs-node', args);
-  }
-  'search-vfs-nodes'(args: {
-    projectId: string;
-    pattern: string;
-    path?: string;
-    inode?: string;
-    conversationId?: string | null;
-    instanceId?: string | null;
-    maxResults?: number;
-  }): Promise<OperationResult<WorkspaceVfsSearchDTO>> {
-    return this.invoke('search-vfs-nodes', args);
-  }
-  'create-folder'(args: { projectId: string; name: string; parentId?: string | null }): Promise<OperationResult<{ folderId: string }>> {
-    return this.invoke('create-folder', args);
-  }
-  'create-document'(args: CreateWorkspaceDocumentArgs): Promise<OperationResult<{ documentId: string }>> {
-    return this.invoke('create-document', args);
-  }
-  'list-folders'(args: { projectId: string; documentId: string }): Promise<OperationResult<WorkspaceFolderListDTO>> {
-    return this.invoke('list-folders', args);
-  }
-  'delete-node'(args: { nodeId: string }): Promise<OperationResult<{ deletedNodeIds: string[] }>> {
-    return this.invoke('delete-node', args);
-  }
-  'rename-node'(args: { nodeId: string; newName: string }): Promise<OperationResult<void>> {
-    return this.invoke('rename-node', args);
-  }
-  'duplicate-node'(args: { nodeId: string }): Promise<OperationResult<{ nodeId: string }>> {
-    return this.invoke('duplicate-node', args);
-  }
-  'move-node'(args: { nodeId: string; newParentId?: string | null }): Promise<OperationResult<void>> {
-    return this.invoke('move-node', args);
-  }
-  'inspect-node-transfer'(args: WorkspaceNodeTransferRequest): Promise<OperationResult<WorkspaceNodeTransferResult>> {
-    return this.invoke('inspect-node-transfer', args);
-  }
-  'transfer-node'(args: WorkspaceNodeTransferRequest): Promise<OperationResult<WorkspaceNodeTransferResult>> {
-    return this.invoke('transfer-node', args);
-  }
-  'notify-document-opened'(args: { documentId: string }): Promise<OperationResult<void>> {
-    return this.invoke('notify-document-opened', args);
-  }
-  'get-recent-documents'(args: {
-    limit?: number;
-    projectId?: string | null;
-  } = {}): Promise<OperationResult<RecentDocumentDTO[]>> {
-    return this.invoke('get-recent-documents', args);
-  }
-  'get-project-char-stats'(args: { projectId: string }): Promise<OperationResult<{ projectId: string; charCount: number }>> {
-    return this.invoke('get-project-char-stats', args);
-  }
-
-  // 文档操作
-  'read-document'(args: { documentId: string }): Promise<OperationResult<{ content: any; pendingRevisions: PendingRevisionDTO[]; versionNumber?: number }>> {
-    return this.invoke('read-document', args);
-  }
-  'commit-markdown-revision'(args: MarkdownRevisionCommit): Promise<OperationResult<MarkdownRevisionSnapshot>> {
-    return this.invoke('commit-markdown-revision', args);
-  }
-  'save-document'(args: { documentId: string; content: any }): Promise<OperationResult<void>> {
-    return this.invoke('save-document', args);
-  }
-
-  // Pending Revisions（AI 修订意图）操作
-  'set-pending-revisions-batch'(args: {
-    documentId: string;
-    revisions: Array<{
-      blockId: string;
-      newMarkdown: string;
-      source?: 'ai' | 'user' | 'tool';
-      meta?: Record<string, unknown>;
-    }>;
-  }): Promise<OperationResult<{ writtenCount: number; totalRequested: number; errors: string[] }>> {
-    return this.invoke('set-pending-revisions-batch', args);
-  }
-
+function operation<K extends keyof IWorkspaceGateway, Data>(channel: K, data: ZodType<Data>) {
+  return invoke<Parameters<IWorkspaceGateway[K]>, Data>(channel, data);
 }
 
-/**
- * Workspace 网关单例实例
- */
-export const workspaceGateway: IWorkspaceGateway = new WorkspaceGatewayImpl();
+const getRecentDocuments = operation('get-recent-documents', z.array(recentDocument));
+
+export const workspaceGateway: IWorkspaceGateway = {
+  'list-nodes': operation('list-nodes', z.array(node)),
+  'list-vfs-nodes': operation('list-vfs-nodes', z.array(node)),
+  'read-vfs-node': operation('read-vfs-node', vfsRead),
+  'search-vfs-nodes': operation('search-vfs-nodes', vfsSearch),
+  'create-folder': operation('create-folder', z.looseObject({ folderId: z.string() })),
+  'create-document': operation('create-document', z.looseObject({ documentId: z.string() })),
+  'list-folders': operation('list-folders', z.looseObject({
+    folders: z.array(z.looseObject({ id: z.string(), name: z.string(), parentId: z.string().nullable() })),
+    documentParentId: z.string().nullable(),
+  })),
+  'delete-node': operation('delete-node', z.looseObject({ deletedNodeIds: z.array(z.string()) })),
+  'rename-node': operation('rename-node', z.void().optional()),
+  'duplicate-node': operation('duplicate-node', z.looseObject({ nodeId: z.string() })),
+  'move-node': operation('move-node', z.void().optional()),
+  'inspect-node-transfer': operation('inspect-node-transfer', WorkspaceNodeTransferResultSchema),
+  'transfer-node': operation('transfer-node', WorkspaceNodeTransferResultSchema),
+  'notify-document-opened': operation('notify-document-opened', z.void().optional()),
+  'get-recent-documents': (args = {}) => getRecentDocuments(args),
+  'get-project-char-stats': operation('get-project-char-stats', z.looseObject({
+    projectId: z.string(), charCount: z.number(),
+  })),
+  'read-document': operation('read-document', z.looseObject({
+    content: z.unknown(),
+    pendingRevisions: z.array(MarkdownPendingRevisionSchema),
+    versionNumber: z.number().optional(),
+  })),
+  'commit-markdown-revision': operation('commit-markdown-revision', MarkdownRevisionSnapshotSchema),
+  'save-document': operation('save-document', z.void().optional()),
+  'set-pending-revisions-batch': operation('set-pending-revisions-batch', z.looseObject({
+    writtenCount: z.number(), totalRequested: z.number(), errors: z.array(z.string()),
+  })),
+};

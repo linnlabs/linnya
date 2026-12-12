@@ -1107,11 +1107,6 @@
       "count": 4
     }
   },
-  "apps/renderer/shared/ipc/workspaceGateway.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 8
-    }
-  },
   "apps/renderer/shared/utils/DebugUtils.js": {
     "no-unreachable": {
       "count": 2
