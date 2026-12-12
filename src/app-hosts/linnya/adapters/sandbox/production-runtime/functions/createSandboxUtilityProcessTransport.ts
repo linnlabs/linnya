@@ -60,6 +60,9 @@ export function createSandboxUtilityProcessTransport(
   let utilityPid: number | undefined;
   let readyAccepted = false;
   let terminalAccepted = false;
+  const startedAt = performance.now();
+  let startDispatched = false;
+  let prewarmFailed = false;
   let startIntent: PendingHostIntent<SandboxUtilityStartPayload> | undefined;
   let cancelIntent: PendingHostIntent<Extract<
     SandboxUtilityHostPayload,
@@ -149,6 +152,7 @@ export function createSandboxUtilityProcessTransport(
           // cancel ACK 等待期间可能到达 owner end；真正发送 start 前必须再次判断。
           if (ownerEndRequested) continue;
           startIntent.state = 'sending';
+          startDispatched = true;
           await transport.send(startIntent.payload);
           startIntent.state = 'settled';
           startIntent.settlement.resolve();
@@ -189,8 +193,25 @@ export function createSandboxUtilityProcessTransport(
     if (!readyAccepted) {
       throw new Error('sandbox utility process published an event before ready');
     }
-    if (terminalAccepted) {
+    if (terminalAccepted || prewarmFailed) {
       throw new Error('sandbox utility process published an event after terminal');
+    }
+    if (payload.kind === 'sandbox_prewarm_failed') {
+      if (!input.prewarm?.evaluator || evaluatorFrames.length > 0) {
+        throw new Error('sandbox utility reported an invalid evaluator prewarm failure');
+      }
+      // 只接纳当前 generation 的 Utility 对未交付的明确确认。保留通道发送 ACK，等它自行退出。
+      prewarmFailed = true;
+      publishFatalError(new Error('sandbox evaluator prewarm failed before handoff'));
+      void beginGracefulExitSupervision();
+      input.prewarm.onFailure({
+        reason: payload.rootExit ? 'evaluator_exit' : 'evaluator_launch_failed',
+        lifetimeMs: payload.lifetimeMs,
+        exitCode: payload.rootExit?.exitCode ?? null,
+        signal: payload.rootExit?.signal ?? null,
+        settlementFailures: payload.settlementFailures,
+      });
+      return undefined;
     }
     if (!startIntent || startIntent.state === 'pending' || !runToken) {
       throw new Error('sandbox utility process published a run event before start');
@@ -211,6 +232,7 @@ export function createSandboxUtilityProcessTransport(
       }
       evaluatorPid = payload.evaluatorPid;
       evaluatorFrames.push(payload);
+      if (payload.frame === 'ready') input.prewarm?.onUsed();
       return undefined;
     }
 
@@ -239,7 +261,7 @@ export function createSandboxUtilityProcessTransport(
 
   input.child.onMessage(message => transport.receive(message));
   input.child.onceError(failAndTerminate);
-  input.child.onceExit((exitCode) => {
+  input.child.onceExit((exitCode, signal) => {
     if (closed) return;
     const exitError = new Error(`sandbox utility process exited: ${exitCode}`);
     const expectedExit = exitCode === 0
@@ -250,6 +272,14 @@ export function createSandboxUtilityProcessTransport(
     rejectUnsettledHostIntents(exitError);
     closed = true;
     closedReason = exitError;
+    if (!expectedExit && !startDispatched && !prewarmFailed) {
+      input.prewarm?.onFailure({
+        reason: 'utility_exit',
+        lifetimeMs: Math.round(performance.now() - startedAt),
+        exitCode: signal ? null : exitCode,
+        signal: signal ?? null,
+      });
+    }
     clearReadyDeadline();
     transport.close(exitError);
     ready.reject(exitError);
@@ -279,6 +309,10 @@ export function createSandboxUtilityProcessTransport(
 
     isStartable(): boolean {
       return !closed && !transportFailure && !ownerEndRequested && !startIntent;
+    },
+
+    canReplacePrewarm(): boolean {
+      return !!input.prewarm && (prewarmFailed || (!startDispatched && !!transportFailure));
     },
 
     async sendStart(payload: SandboxUtilityStartPayload): Promise<void> {
@@ -319,7 +353,7 @@ export function createSandboxUtilityProcessTransport(
 
     endOwner(): Promise<void> {
       if (ownerEndIntent) return ownerEndIntent.settlement.promise;
-      if (closed || terminalAccepted) return Promise.resolve();
+      if (closed || terminalAccepted || prewarmFailed) return Promise.resolve();
       if (transportFailure) return Promise.reject(transportFailure);
       ownerEndRequested = true;
       ownerEndIntent = createHostIntent({ kind: 'sandbox_owner_end' });

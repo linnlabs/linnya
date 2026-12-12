@@ -65,8 +65,8 @@ function projectNodeSandboxUtilityProcess(child: ChildProcess) {
     onMessage(listener: (message: unknown) => void): void {
       child.on('message', listener);
     },
-    onceExit(listener: (exitCode: number) => void): void {
-      child.once('exit', exitCode => listener(exitCode ?? 1));
+    onceExit(listener: (exitCode: number, signal?: NodeJS.Signals | null) => void): void {
+      child.once('exit', (exitCode, signal) => listener(exitCode ?? 1, signal));
     },
     onceError(listener: (error: Error) => void): void {
       errorListener = listener;

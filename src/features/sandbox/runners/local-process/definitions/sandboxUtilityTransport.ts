@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import { z } from 'zod';
 
+import type { OwnedProcessRootExit } from '../../../../../shared/process-runtime/index.js';
 import type {
   SandboxControlFrameKind,
   SandboxControlProtocolSnapshot,
@@ -77,6 +78,12 @@ export type SandboxUtilityHostPayload =
 export type SandboxUtilityChildPayload =
   | { readonly kind: 'sandbox_utility_ready'; readonly utilityPid: number }
   | {
+      readonly kind: 'sandbox_prewarm_failed';
+      readonly lifetimeMs: number;
+      readonly rootExit?: OwnedProcessRootExit;
+      readonly settlementFailures: readonly SandboxUtilitySettlementFailure[];
+    }
+  | {
       readonly kind: 'sandbox_evaluator_frame';
       readonly runToken: string;
       readonly frame: SandboxControlFrameKind;
@@ -86,10 +93,7 @@ export type SandboxUtilityChildPayload =
       readonly kind: 'sandbox_terminal';
       readonly runToken: string;
       readonly cause: SandboxUtilityTerminationCause;
-      readonly rootExit?: {
-        readonly exitCode: number | null;
-        readonly signal: string | null;
-      };
+      readonly rootExit?: OwnedProcessRootExit;
       readonly control: SandboxControlProtocolSnapshot;
       readonly stderrBytes: number;
       readonly stderrTail: string;
@@ -177,6 +181,15 @@ export function parseSandboxUtilityChildPayload(value: unknown): SandboxUtilityC
     requireExactKeys(value, ['kind', 'utilityPid']);
     return { kind, utilityPid: parsePositiveSafeInteger(Reflect.get(value, 'utilityPid')) };
   }
+  if (kind === 'sandbox_prewarm_failed') {
+    requireExactKeys(value, ['kind', 'lifetimeMs', 'rootExit', 'settlementFailures'], ['rootExit']);
+    return {
+      kind,
+      lifetimeMs: parseNonNegativeSafeInteger(Reflect.get(value, 'lifetimeMs')),
+      ...parseOptionalRootExit(Reflect.get(value, 'rootExit')),
+      settlementFailures: parseSettlementFailures(Reflect.get(value, 'settlementFailures')),
+    };
+  }
   const runToken = parseSandboxRunToken(Reflect.get(value, 'runToken'));
   if (kind === 'sandbox_evaluator_frame') {
     requireExactKeys(value, ['kind', 'runToken', 'frame', 'evaluatorPid']);
@@ -233,7 +246,7 @@ function parseEvaluatorLaunch(value: unknown): SandboxEvaluatorLaunch {
   };
 }
 
-function parseOptionalRootExit(value: unknown): { readonly rootExit?: { readonly exitCode: number | null; readonly signal: string | null } } {
+function parseOptionalRootExit(value: unknown): { readonly rootExit?: OwnedProcessRootExit } {
   if (value === undefined) return {};
   if (!isRecord(value)) throw new Error('sandbox utility root exit is invalid');
   requireExactKeys(value, ['exitCode', 'signal']);

@@ -191,6 +191,17 @@ async function verifyNodePrewarm() {
     assert.deepEqual(warm.diagnostics.protocolEvents, ['ready', 'started', 'result']);
     assert.equal(await isSameMacosProcessInstanceAlive(first), false);
 
+    const doomed = await waitForEvaluator(64);
+    assert(doomed.command.includes('--wait-for-start'));
+    assert(await isSameMacosProcessInstanceAlive(doomed));
+    process.kill(doomed.pid, 'SIGKILL');
+    const recovered = await scope.execute(normal);
+    assert.equal(recovered.success, true);
+    assert.deepEqual(recovered.value, { ok: true });
+    assert.notEqual(recovered.diagnostics.childPid, doomed.pid);
+    assert.equal(recovered.diagnostics.cleanupStatus, 'succeeded');
+    assert.equal(await isSameMacosProcessInstanceAlive(doomed), false);
+
     const second = await waitForEvaluator(64);
     const changed = await scope.execute({ ...normal, limits: { ...normal.limits, maxHeapMb: 128 } });
     assert.equal(changed.success, true);

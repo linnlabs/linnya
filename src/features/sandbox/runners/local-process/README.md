@@ -46,6 +46,18 @@ Utility 接纳首次 start 后核对入口、环境和堆上限，按本轮 idle
 执行期限仍从 started 起算。预热空闲时 owner 结束或父通道断开，仍要等进程树、流和平台资源
 结算，此时没有运行身份，不发业务 terminal。预热过程与正式请求共用同一条收口路径。
 
+Utility 在交付前检查根进程退出事实、终止状态和管道。空闲 Evaluator 异常退出时，若尚未写入
+运行身份，Utility 等整树和资源收口后发出 `sandbox_prewarm_failed`，即使此间收到 start 也不再
+写管道。Host 等待旧 Utility 退出后可以按原期限现场启动一次。已开始交付后，缺少 ACK 或
+ready 都不能证明用户代码未执行，禁止重放。
+
+### 预热限制
+
+- 堆上限在启动时固定。相邻请求的上限不同时，上一轮预热会作废，下一轮仍要冷启动。
+- Host 仅按 `darwin` 启用 Evaluator 预热，Utility 还要求 Node 父通道 `nodeParentSend`。
+  两处判断没有相互约束。将来若在 macOS 接回 Electron UtilityProcess，必须同步调整这两处，
+  否则 Host 会发起 Utility 无法接受的预热。
+
 ## 失败语义
 
 启动前取消、Evaluator 启动失败、mailbox token 错误、结果缺失/损坏、Utility 强杀、通信断开和清理失败都必须保留独立原因。业务计算失败不能被包装成 runtime failure，runtime failure 也不能伪装成 profile 的业务错误。

@@ -61,6 +61,9 @@ export function runSandboxUtilityProcess(input: {
   let process: OwnedPipeProcess | undefined;
   let request = 'runToken' in input.request ? input.request : undefined;
   const prewarming = !request;
+  const startedAt = performance.now();
+  let rootExitedAt: number | undefined;
+  let startDelivered = false;
   let started = false;
   let settled = false;
   let stopPromise: Promise<void> | undefined;
@@ -94,20 +97,24 @@ export function runSandboxUtilityProcess(input: {
   // start 可能先于平台交付进程，也可能在预热完成后才来。仅后到的一方写入并关闭管道。
   function deliverStart(): void {
     if (!process || !request || terminationCause) return;
-    if (!process.stdin) {
+    if (!process.stdin?.writable || !process.stdout.readable) {
       terminate('transport_failed');
       return;
     }
+    // 一旦开始写入，即使没有收到 ready 也不能断言对端未执行，禁止再次交付。
+    startDelivered = true;
     process.stdin.end(JSON.stringify({ runToken: request.runToken, runDirectory: request.runDirectory }));
   }
 
   function activate(start: SandboxUtilityStartRequest, cancelled: boolean): void {
-    if (request || settled || terminationCause) throw new Error('sandbox evaluator cannot accept start');
+    if (request) throw new Error('sandbox evaluator cannot accept start');
     // 堆上限在 Node 启动时已固定，不能在接单时重新解释；可执行文件和环境同理。
     if (start.maximumHeapMb !== input.request.maximumHeapMb
       || !isDeepStrictEqual(start.evaluator, input.request.evaluator)) {
       throw new Error('sandbox evaluator start does not match prewarm');
     }
+    // 空闲退出与 Host 的 start 可以交叉。让原有收口流程确认未交付，不能抛错切断 ACK 通道。
+    if (settled || terminationCause) return;
     request = start;
     if (cancelled) {
       terminate('cancelled');
@@ -212,6 +219,16 @@ export function runSandboxUtilityProcess(input: {
   }
 
   async function publishTerminal(rootExit?: OwnedProcessRootExit): Promise<void> {
+    if (prewarming && !startDelivered && terminationCause === 'transport_failed') {
+      await input.publish({
+        kind: 'sandbox_prewarm_failed',
+        // 退出后 watchdog 和管道的收口仍可能持续一段时间，不计入进程寿命。
+        lifetimeMs: Math.round((rootExitedAt ?? performance.now()) - startedAt),
+        ...(rootExit ? { rootExit } : {}),
+        settlementFailures: Object.freeze([...settlementFailures]),
+      });
+      return;
+    }
     // 空闲退役没有业务请求或 token，不能向 Host 伪造 terminal。
     if (!request) {
       if (terminationCause !== 'owner_ended' || settlementFailures.size > 0) {
@@ -279,8 +296,12 @@ export function runSandboxUtilityProcess(input: {
       const rootExitFact = observePromise(ownedProcess.rootExit);
       const rootCloseFact = observePromise(ownedProcess.rootClose);
       void rootExitFact.then(fact => {
+        rootExitedAt = performance.now();
         if (fact.status === 'failed') {
           recordFailure('root_exit_failed');
+          terminate('transport_failed');
+        } else if (!request) {
+          // 根进程退出可能早于管道关闭和整树清理，期间不能再向它交付运行身份。
           terminate('transport_failed');
         }
       });

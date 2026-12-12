@@ -138,6 +138,37 @@ describe('Sandbox Utility 单次 run 编排', () => {
     expect(terminalPayload(published)?.cause).toBe(cancelled ? 'cancelled' : 'idle_timed_out');
   });
 
+  it('预热根进程已退出但管道仍开着时拒绝交付，等整树释放后才确认预热失败', async () => {
+    vi.useFakeTimers();
+    const owned = createOwnedProcess();
+    const stdin = new PassThrough();
+    const published: SandboxUtilityChildPayload[] = [];
+    const reservation = {
+      maximumHeapMb: 64,
+      evaluator: { executablePath: process.execPath, entryPath: path.resolve('evaluator.cjs'), environment: {} },
+    };
+    const run = runSandboxUtilityProcess({
+      request: reservation, platform: 'darwin', launchOwnedProcess: createLaunch({ ...owned.process, stdin }),
+      async publish(payload) { published.push(payload); },
+    });
+    const completion = run.start();
+    const rootExit = { exitCode: null, signal: 'SIGKILL' };
+    await vi.advanceTimersByTimeAsync(320);
+    owned.rootExit.resolve(rootExit);
+    await flushMicrotasks();
+    run.activate({
+      ...reservation, runToken: RUN_TOKEN, runDirectory: await createRunDirectory(), timeoutMs: 20, idleTimeoutMs: 100,
+    }, false);
+    expect(stdin.readableLength).toBe(0);
+    settleOwnedProcess(owned, rootExit);
+    await vi.advanceTimersByTimeAsync(450);
+    expect(owned.releaseCount).toBe(1);
+    expect(published).toEqual([]);
+    owned.releaseResult.resolve({ status: 'succeeded' });
+    await completion;
+    expect(published).toMatchObject([{ kind: 'sandbox_prewarm_failed', rootExit, lifetimeMs: 320 }]);
+  });
+
   it('只有 control、双流、root、tree、release 和 mailbox 全部结算后才发布自然终态', async () => {
     const runDirectory = await createRunDirectory();
     const owned = createOwnedProcess();

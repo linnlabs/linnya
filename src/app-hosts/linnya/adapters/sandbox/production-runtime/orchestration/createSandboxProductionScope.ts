@@ -30,9 +30,11 @@ import type {
   SandboxUtilityProcessForkPort,
 } from '../definitions/sandboxUtilityProcessFork';
 import type {
+  SandboxPrewarmFailure,
   SandboxUtilityProcessExit,
   SandboxUtilityProcessTerminal,
   SandboxUtilityProcessTransport,
+  SandboxUtilityStartPayload,
 } from '../definitions/sandboxUtilityProcessTransport';
 import { createSandboxUtilityProcessTransport } from '../functions/createSandboxUtilityProcessTransport';
 import {
@@ -42,6 +44,7 @@ import {
 
 const SANDBOX_VM_RESULT_GRACE_MS = 250;
 const SANDBOX_HOST_SETTLEMENT_GRACE_MS = 15_000;
+const SANDBOX_PREWARM_FAILURE_LIMIT = 3;
 const SANDBOX_RUN_DIRECTORY_DELETE_MAX_RETRIES = 10;
 const SANDBOX_RUN_DIRECTORY_DELETE_RETRY_DELAY_MS = 100;
 const logger = getLogger('SandboxProductionRuntime');
@@ -122,12 +125,24 @@ export function createSandboxProductionScope(
   const activeRuns = new Set<ActiveSandboxRun>();
   const utilityRetirements = new Set<Promise<void>>();
   let warmUtility: WarmSandboxUtility | undefined;
+  let consecutiveFailures = 0;
   let ownerEnded = false;
   let ownerSettlement: Promise<void> | undefined;
 
-  function forkUtility(maximumHeapMb?: number): SandboxUtilityProcessTransport {
+  function recordPrewarmFailure(failure: SandboxPrewarmFailure): void {
+    consecutiveFailures += 1;
+    logger.error('[SandboxRuntime] prewarm failed', {
+      platform: input.platformRuntime.platform,
+      ...failure,
+      consecutiveFailures,
+      prewarmDisabled: consecutiveFailures >= SANDBOX_PREWARM_FAILURE_LIMIT,
+    });
+  }
+
+  function forkUtility(prewarm?: { maximumHeapMb?: number }): SandboxUtilityProcessTransport {
     const generation = parseSandboxUtilityGeneration(randomUUID());
     const argv = [generation, serializedPlatformRuntime];
+    const maximumHeapMb = prewarm?.maximumHeapMb;
     if (maximumHeapMb !== undefined) {
       // 预热只传冻结的入口与堆上限。每次请求的目录、身份和内容都留到实际执行时创建。
       argv.push(JSON.stringify({
@@ -141,7 +156,18 @@ export function createSandboxProductionScope(
       argv,
       environment: utilityEnvironment,
     });
-    return createSandboxUtilityProcessTransport({ child, generation });
+    return createSandboxUtilityProcessTransport({
+      child,
+      generation,
+      prewarm: prewarm && {
+        evaluator: maximumHeapMb !== undefined,
+        onFailure: recordPrewarmFailure,
+        onUsed() {
+          // 冷启动成功不能证明预热已恢复；达到上限后，本 scope 内不再试探。
+          if (consecutiveFailures < SANDBOX_PREWARM_FAILURE_LIMIT) consecutiveFailures = 0;
+        },
+      },
+    });
   }
 
   /** 优先取预热且仍可 start 的 Utility；已失效的预热进程退役，本轮现场 fork。 */
@@ -163,13 +189,14 @@ export function createSandboxProductionScope(
   }
 
   function refillWarmUtility(lastHeapMb: number): void {
-    if (!utilityPrewarm || ownerEnded || warmUtility) return;
+    if (!utilityPrewarm || ownerEnded || warmUtility || consecutiveFailures >= SANDBOX_PREWARM_FAILURE_LIMIT) return;
     const maximumHeapMb = utilityPrewarm.evaluator ? lastHeapMb : undefined;
     let transport: SandboxUtilityProcessTransport;
     try {
-      transport = forkUtility(maximumHeapMb);
+      transport = forkUtility({ maximumHeapMb });
     } catch {
       // 预热只是延迟优化；fork 失败留给下一轮现场 fork 按正式结果暴露，不在这里重试。
+      recordPrewarmFailure({ reason: 'utility_fork_failed', lifetimeMs: 0, exitCode: null, signal: null });
       return;
     }
     const warm: WarmSandboxUtility = {
@@ -192,10 +219,7 @@ export function createSandboxProductionScope(
     const retirement = (async () => {
       try {
         await transport.endOwner();
-        const exit = await transport.waitForExit();
-        if (exit.exitCode !== 0 || exit.transportFailure) {
-          logger.error('[SandboxRuntime] warm utility exited abnormally', { exitCode: exit.exitCode });
-        }
+        await transport.waitForExit();
       } catch {
         try {
           await transport.killAndWait();
@@ -243,6 +267,7 @@ export function createSandboxProductionScope(
         storageRoot: input.storageRoot,
         evaluator,
         acquireUtility,
+        forkColdUtility: forkUtility,
         removeRunDirectory,
       }).finally(() => {
         if (!activeRun.hasResidualCleanup()) activeRuns.delete(activeRun);
@@ -283,6 +308,7 @@ async function executeActiveSandboxRun(input: {
   readonly storageRoot: string;
   readonly evaluator: SandboxEvaluatorLaunch;
   readonly acquireUtility: (maximumHeapMb: number) => SandboxUtilityProcessTransport;
+  readonly forkColdUtility: () => SandboxUtilityProcessTransport;
   readonly removeRunDirectory: (runDirectory: string) => Promise<void>;
 }): Promise<SandboxRunnerResult> {
   const runToken = input.runToken;
@@ -316,29 +342,41 @@ async function executeActiveSandboxRun(input: {
     });
 
     if (!input.activeRun.readTerminationIntent()) {
-      transport = input.acquireUtility(input.request.limits.maxHeapMb);
-      utilityForked = true;
-      input.activeRun.attachTransport(transport);
-
-      [terminal] = await Promise.all([
-        waitForSandboxTerminal({
-          terminal: transport.waitForTerminal(),
+      const payload: SandboxUtilityStartPayload = {
+        kind: 'sandbox_start',
+        runToken,
+        runDirectory,
+        // VM 使用精确 timeout；Utility 多保留固定宽限，让结构化 timeout 与已有日志先提交。
+        timeoutMs: utilityTimeoutMs,
+        idleTimeoutMs: input.request.limits.idleTimeoutMs,
+        maximumHeapMb: input.request.limits.maxHeapMb,
+        evaluator: input.evaluator,
+      };
+      const deadline = performance.now() + hostHardDeadlineMs;
+      const start = (candidate: SandboxUtilityProcessTransport) => {
+        utilityForked = true;
+        input.activeRun.attachTransport(candidate);
+        return waitForSandboxTerminal({
+          terminal: Promise.all([candidate.waitForTerminal(), candidate.sendStart(payload)])
+            .then(([completed]) => completed),
           terminationIntent: input.activeRun.waitForTerminationIntent(),
-          hardDeadlineMs: hostHardDeadlineMs,
+          hardDeadlineMs: deadline - performance.now(),
           terminationDeadlineMs: SANDBOX_HOST_SETTLEMENT_GRACE_MS,
-        }),
-        transport.sendStart({
-          kind: 'sandbox_start',
-          runToken,
-          runDirectory,
-          // VM 使用精确 timeout；Utility 多保留固定宽限，让结构化 timeout 与已有日志
-          // 先提交 mailbox，避免 host 抢先杀进程后把业务超时误写成 transport failure。
-          timeoutMs: utilityTimeoutMs,
-          idleTimeoutMs: input.request.limits.idleTimeoutMs,
-          maximumHeapMb: input.request.limits.maxHeapMb,
-          evaluator: input.evaluator,
-        }),
-      ]);
+        });
+      };
+      transport = input.acquireUtility(payload.maximumHeapMb);
+      try {
+        terminal = await start(transport);
+      } catch (error) {
+        if (!transport.canReplacePrewarm()) throw error;
+        // 旧 Utility 确认未交付且已退出，才可复用同一份 mailbox；冷启动失败直接走正式收口。
+        await transport.waitForExit();
+        transport = undefined;
+        utilityForked = false;
+        if (input.activeRun.readTerminationIntent() || performance.now() >= deadline) throw error;
+        transport = input.forkColdUtility();
+        terminal = await start(transport);
+      }
       input.activeRun.closeControl();
       await input.activeRun.waitForControl();
       utilityExit = await transport.waitForExit();

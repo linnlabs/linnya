@@ -12,7 +12,8 @@ Evaluator 继续使用随包、校验过的 headless Node runtime，并由 Utili
 
 - 每个 Utility 及其 Evaluator 仍只承接一轮。预热进程在 start 之前不接触任何请求、源码或运行目录，运行目录与 mailbox 仍在本轮 execute 时创建。
 - 只保留一个预热槽位；首轮结束后才开始预热，未使用沙箱的 App 不常驻进程。空闲 Utility 约占 65 MB 常驻内存。
-- 取用前用 `isStartable()` 确认进程仍可承接 start；已退出或失败的预热进程退役，本轮现场 fork。ready 前失败只让出槽位，下一轮收口后再尝试，不连续重试。
+- 取用前用 `isStartable()` 排除已退出或失败的槽位。若取用时才发现失效，只有 start 尚未发出，或 Utility 明确确认未向 Evaluator 交付运行身份，才允许现场 fork 一次。冷启动沿用原 mailbox 和剩余期限，失败后直接结算。
+- 预热失败按槽位记录一次平台、原因、退出码或信号、存活毫秒数和连续失败次数。预热命中并收到 Evaluator ready 才清零。连续失败三次后，本 scope 停止补充预热，后续请求照常冷启动。
 - 空闲到期与 `endOwnerAndWait()` 都先发 owner end 并等待退出，失败再强杀；owner 收口等待这些退役完成。
 
 macOS App Server 同时开启 `utilityPrewarm.evaluator`。空闲槽按上一轮堆上限提前启动
