@@ -36,7 +36,11 @@ function operations(entry) {
   }
   const result = [];
   if (context.row || entry.opensSubmenu || context.boardCard && listeners.includes('dblclick')) result.push('hover');
-  if (listeners.includes('contextmenu') || role === 'tab' && context.owners.some(id => id.includes('ProjectSavedFiltersBar.vue'))) {
+  // 筛选栏在容器上委托右键，只有固定筛选标签有菜单。点容器中心可能命中空白处。
+  const delegatedFilterMenu = entry.sourceIds.some(id => id.includes('ProjectSavedFiltersBar.vue'));
+  const savedFilter = role === 'tab' && context.owners.some(id => id.includes('ProjectSavedFiltersBar.vue')) &&
+    !/^(全部文件|All files|(?:更多|More) \d+)$/u.test(entry.name);
+  if (listeners.includes('contextmenu') && !delegatedFilterMenu || savedFilter) {
     result.push('contextmenu');
   }
   if (entry.opensSubmenu) return result;

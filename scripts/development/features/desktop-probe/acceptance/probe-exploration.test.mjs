@@ -90,6 +90,12 @@ test('前沿区分禁用、危险和外部请求，重复行只在代表状态�
   expect([...frontierCandidates({ entries: [connection] }, 'settings', catalog).values()][0].blocked).toBe('local-runtime');
   const chat = { ...row, listeners: ['click', 'contextmenu'], context: { owners: [], chatSelectionDisabled: true } };
   expect(candidates([chat])).toMatchObject([{ operation: 'contextmenu', blocked: 'selection-disabled' }, { operation: 'click' }]);
+  const filterBar = { ...chat, nativeControl: false, role: 'generic', sourceIds: ['ProjectSavedFiltersBar.vue#menu'] };
+  const filterTab = { ...row, role: 'tab', context: { owners: filterBar.sourceIds } };
+  expect(candidates([filterBar, { ...filterTab, name: '全部文件' }, { ...filterTab, name: '合成固定筛选' }])
+    .map(({ operation, entry }) => [operation, entry.name])).toEqual([
+    ['click', '全部文件'], ['contextmenu', '合成固定筛选'], ['click', '合成固定筛选'],
+  ]);
 });
 
 test('只计实际触发的监听，未复原或耗尽预算保留分母，外部前置单列', () => {
