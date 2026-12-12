@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { RendererPluginLoadMessageKey } from './rendererPluginLoadMessages';
 
 export const RENDERER_PLUGIN_LOAD_MESSAGE_FALLBACKS = {
   'plugins.runtimeLoad.failed.single': '插件“{pluginName}”未能加载，相关文档暂时无法打开。',
@@ -9,7 +8,9 @@ export const RENDERER_PLUGIN_LOAD_MESSAGE_FALLBACKS = {
   'plugins.runtimeLoad.action.retry': '重试',
   'plugins.runtimeLoad.action.retrying': '正在重试…',
   'plugins.runtimeLoad.action.dismiss': '关闭提示',
-} as const satisfies Readonly<Record<RendererPluginLoadMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type RendererPluginLoadMessageKey = keyof typeof RENDERER_PLUGIN_LOAD_MESSAGE_FALLBACKS;
 
 export const RENDERER_PLUGIN_LOAD_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'app-plugins-runtime-load',
