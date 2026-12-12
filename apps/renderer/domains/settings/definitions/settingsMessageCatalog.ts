@@ -57,11 +57,11 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.modelPicker.credentialReason.missing': '未找到本机凭据。请删除后重新添加。',
   'settings.modelPicker.credentialReason.updateApiKey': '未找到本机 API Key。请先更新 API Key。',
   'settings.modelPicker.credentialReason.connectionMissing':
-    '本机连接已不存在。请删除该 Provider 后重新添加。',
-  'settings.modelPicker.removeProvider': '删除 Provider',
+    '本机连接已不存在。请删除该供应商后重新添加。',
+  'settings.modelPicker.removeProvider': '删除供应商',
   'settings.modelPicker.removeProvider.confirm':
-    '将删除该 Provider 的配置、凭据及其已启用模型，之后可以重新添加。是否继续？',
-  'settings.modelPicker.removeProvider.failed': '删除 Provider 失败，请稍后重试。',
+    '将删除该供应商的配置、凭据及其已启用模型，之后可以重新添加。是否继续？',
+  'settings.modelPicker.removeProvider.failed': '删除供应商失败，请稍后重试。',
   'settings.modelPicker.modelsRemovedSyncFailed':
     '模型已删除，但列表同步失败，请重新打开模型管理。',
   'settings.modelPicker.removeProvider.partialFailed':
