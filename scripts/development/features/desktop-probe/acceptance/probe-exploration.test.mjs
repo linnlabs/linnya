@@ -10,6 +10,7 @@ import { createCoverageLedger } from '../functions/probeCoverage.mjs';
 import { createExplorationBudget, formSubmissionResolved, judgeExplorerAction } from '../functions/probeExplorerRules.mjs';
 import { frontierCandidates } from '../functions/explorerFrontier.mjs';
 import { summarizePilotCoverage } from '../functions/explorerPreconditions.mjs';
+import { exploreFrontier } from '../orchestration/probeFrontier.mjs';
 import interceptDesktopEffects from '../runtime/interceptDesktopEffects.cjs';
 
 test('探索编译和底账使用同一原始 SFC 位置，重复行共享一个入口', () => {
@@ -97,6 +98,39 @@ test('只计实际触发的监听，未复原或耗尽预算保留分母，外�
   const result = summarizePilotCoverage(ledger.rows(), [{ ids }, { ids: ['missed'], outcome: 'blocked-by-precondition' }], {});
   expect(result.totals).toMatchObject({ offline: 4, eligible: 3, excluded: 1, operated: 1 });
   expect(result.rows.find(row => row.id === 'missed')).toMatchObject({ excluded: false, category: 'restore-missing' });
+});
+
+test('离开菜单后复原原触发器，永久删除确认结束分叉', async () => {
+  const option = (name, id, menuValue = null) => ({
+    name, sourceIds: [id], menuValue, menuArea: 'workspace-project',
+    context: { owners: [], layer: menuValue ? 'menu' : null }, listeners: ['click'],
+    role: 'button', nativeControl: true, visible: true, at: [10, 10],
+  });
+  const trigger = option('更多选项', 'trigger');
+  const removal = option('删除项目', 'option', 'delete');
+  const page = { entries: [trigger], layers: [] };
+  const menu = { entries: [trigger, removal, option('概览', 'option', 'overview')], layers: [{ role: 'menu' }] };
+  const dialog = { entries: [option('永久删除', 'confirm')], layers: [{ role: 'dialog' }] };
+  const inventory = [{ id: 'trigger' }, { id: 'confirm' }, { id: 'menu:workspace-project:delete', destructive: true }];
+  const queue = { pending: new Map(), finished: new Set(), blocked: new Map() };
+  const frontier = { attempts: [] };
+  const actions = [];
+  let current = page;
+  const run = {
+    startFrontier() {}, scene: async () => current, photo: async () => {}, actions,
+    async action(label, command, { entry }, { restoration }) {
+      actions.push({ label, command, restoration });
+      current = entry === trigger ? menu : entry === removal ? dialog : page;
+      return { after: current };
+    },
+  };
+  await exploreFrontier(run, { pilot: 'sidebar', inventory, frontier, queue, branch: 0 });
+  expect(actions.map(step => step.label)).toEqual([
+    'click · 更多选项', 'click · 概览', 'click · 更多选项', 'click · 删除项目', 'click · 永久删除',
+  ]);
+  expect(frontier.attempts.at(-1)).toMatchObject({ destructive: true, depth: 1, confirmIndex: 4 });
+  expect(actions.at(-1).restoration).toBe('disposable-confirm');
+  expect(queue.pending.size).toBe(0);
 });
 
 test('系统调用只写日志，原生文件和消息对话框按取消结束', async () => {

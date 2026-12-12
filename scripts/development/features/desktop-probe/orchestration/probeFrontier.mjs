@@ -62,9 +62,11 @@ export async function exploreFrontier(run, { pilot, seed, inventory, frontier, q
       }
       blocked.delete(key);
       const prior = pending.get(key);
-      if (!prior || prior.path.length > path.length) {
+      // 菜单退场期间仍能扫到选项。此时外层已回到根路径，不能用空路径覆盖曾经打开菜单的步骤。
+      const losesTrigger = entry.menuValue !== null && !path.length;
+      if (!prior || !losesTrigger && prior.path.length > path.length) {
         pending.set(key, { key, state, path, ids, destructive, label: describe(target),
-          priority: frontierPriority(target), layer: entry.context.layer });
+          priority: frontierPriority(target) });
       }
     }
     return available;
@@ -171,9 +173,10 @@ export async function exploreFrontier(run, { pilot, seed, inventory, frontier, q
         // 破坏性选择只在分叉的末尾执行。确认框继承同一分叉，随后立刻由外层停止并丢弃。
         if (job.destructive) {
           const confirm = [...next.values()].find(item => usable(item) && item.entry.at &&
-            /^(删除|确认删除|移除|确认移除|确定)$/u.test(item.entry.name) && item.entry.menuValue === null &&
+            /^(删除|永久删除|确认删除|移除|确认移除|确定)$/u.test(item.entry.name) && item.entry.menuValue === null &&
             !targets.has(item.key));
           if (confirm) {
+            attempt.confirmIndex = run.actions.length;
             await perform(run, confirm, scene, 'disposable-confirm');
             done(confirm.key);
           }

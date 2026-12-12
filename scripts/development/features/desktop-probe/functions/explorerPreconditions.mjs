@@ -30,6 +30,9 @@ function precondition(row, limits) {
   }
   if (/OllamaModelRegistrationForm/u.test(file)) return ['local-runtime', requirements['local-runtime'], true];
   if (/ProjectListView\.vue/u.test(file)) return ['unmounted', '当前侧栏使用 SidebarProjectList，旧列表没有挂载点', true];
+  if (/CreateProjectModal\.vue/u.test(file) && conditions.includes('!isEditMode') && row.tag === 'ActionButtons') {
+    return ['requires-model', 'AI 辅助创建要求启动 Agent', true];
+  }
   if (/FileTreeView\.vue/u.test(file) && (conditions.includes('showProjectTitle') ||
     conditions.includes('showCreateMenu') || row.tag === 'BatchExportMarkdownModal')) {
     return ['unmounted', '项目态固定隐藏旧标题栏及其新建、批量导出菜单', true];
