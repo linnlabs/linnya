@@ -25,10 +25,7 @@ const openDatabases: Database.Database[] = [];
 const temporaryDirectories: string[] = [];
 const runtimes: ReturnType<typeof createCanvasDocumentRuntime>[] = [];
 
-function createTestDatabase({ filename = ':memory:', initializeHistory = true } = {}) {
-  const db = new Database(filename);
-  openDatabases.push(db);
-  db.pragma('foreign_keys = ON');
+function seedCanvasWorkspace(db: Database.Database) {
   db.exec(`
     CREATE TABLE workspace_nodes (
       id TEXT PRIMARY KEY,
@@ -105,6 +102,16 @@ function createTestDatabase({ filename = ':memory:', initializeHistory = true } 
     migration.up(db);
   }
   initializeCanvasDocument(db, 'canvas-1');
+}
+
+function createTestDatabase({ filename = ':memory:', initializeHistory = true } = {}) {
+  const db = new Database(filename);
+  openDatabases.push(db);
+  db.pragma('foreign_keys = ON');
+  // GitHub Canvas Regression（windows-2022）并发用例曾耗时 5081 ms。文件库先启用 WAL，
+  // 避免建表、迁移和种子数据逐条创建回滚日志。只合并夹具写入，版本和并发事务仍各自提交。
+  if (!db.memory) expect(db.pragma('journal_mode = WAL', { simple: true })).toBe('wal');
+  db.transaction(seedCanvasWorkspace)(db);
   const runtime = createCanvasDocumentRuntime(db, createDocumentReferenceMarkdownRuntime(db));
   runtimes.push(runtime);
   if (initializeHistory) runtime.versions.initialize('canvas-1', 1000);
@@ -148,7 +155,6 @@ describe('Canvas version diff capability (real SQLite)', () => {
     temporaryDirectories.push(directory);
     const filename = join(directory, 'workspace.sqlite');
     const { db, runtime, capability, context } = createTestDatabase({ filename });
-    db.pragma('journal_mode = WAL');
     db.pragma('busy_timeout = 50');
     runtime.editing.commit({
       request: { documentId: 'canvas-1', requestId: randomUUID(), operations: [
