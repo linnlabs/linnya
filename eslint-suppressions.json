@@ -684,11 +684,6 @@
       "count": 2
     }
   },
-  "apps/renderer/domains/editor/features/AiWriting/examples/usageExample.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "apps/renderer/domains/editor/features/AiWriting/keyboard/AiInteraction.js": {
     "no-unused-vars": {
       "count": 5
