@@ -243,17 +243,22 @@ const review = useBaseAgentReview({
     return 'detail';
   },
 });
-// 看板、画廊和空表的提示条与 Agent 审阅条同在表格页底部；放不开时提示条抬到审阅条上方。
-// 两者是同一父元素下的兄弟（网格里的审阅条在网格内部，由网格自己排布，不在这里匹配）。
+// 看板、画廊和空表时 Agent 审阅条由这里渲染（网格里的审阅条在网格内部，由网格自己排布）。
+// 这里的兜底提示层和看板、画廊自己的卡片操作提示都要避开它：放不开时提示抬到审阅条上方。
+// 审阅条是表格区（或空表区）的直接子元素；在 DOM 更新后按显示条件重新取一次。
+const tableArea = shallowRef<HTMLElement | null>(null);
+const emptyTable = shallowRef<HTMLElement | null>(null);
+const fallbackReview = shallowRef<HTMLElement | null>(null);
+watch(
+  [() => review.active.value && !isGridMounted.value, tableArea, emptyTable],
+  ([shown, area, empty]) => {
+    const host = area ?? empty;
+    fallbackReview.value = shown ? (host?.querySelector<HTMLElement>(':scope > .base-agent-review') ?? null) : null;
+  },
+  { immediate: true, flush: 'post' }
+);
 const fallbackNoticeLayer = shallowRef<HTMLElement | null>(null);
-useFloatingNoticeLift({
-  layer: () => fallbackNoticeLayer.value,
-  // 读出审阅条显示与否的两个条件，让它出现或消失时重新取元素；监听在 DOM 更新后执行，取到的是当前元素。
-  review: () =>
-    review.active.value && !isGridMounted.value
-      ? (fallbackNoticeLayer.value?.parentElement?.querySelector<HTMLElement>(':scope > .base-agent-review') ?? null)
-      : null,
-});
+useFloatingNoticeLift({ layer: () => fallbackNoticeLayer.value, review: () => fallbackReview.value });
 const reviewColumns = computed(() =>
   new Map(allColumns.value.map(column => [column.id, column.label]))
 );
@@ -397,6 +402,7 @@ defineExpose({ dismissCellSelection });
   <!-- 工具条与网格同属表格区：放大查看的详情盖住整个表格区，窄时浮起的详情也以它的宽度判断。 -->
   <div
     v-if="tableWindow && (tableWindow.columnIds.length || (view && view.type !== 'grid'))"
+    ref="tableArea"
     class="base-document__table-area"
     @mousedown.left.self="dismissCellSelection"
   >
@@ -443,6 +449,7 @@ defineExpose({ dismissCellSelection });
     <div class="base-document__grid-detail" @mousedown.left.self="dismissCellSelection">
       <BaseBoardView
         ref="board"
+        :bottom-overlay="fallbackReview"
         v-if="view?.type === 'kanban'"
         :key="boardKey"
         :table="tableWindow"
@@ -460,6 +467,7 @@ defineExpose({ dismissCellSelection });
       />
       <BaseGalleryView
         ref="gallery"
+        :bottom-overlay="fallbackReview"
         v-else-if="view?.type === 'gallery'"
         :key="groupWindowKey"
         :table="tableWindow"
@@ -585,7 +593,7 @@ defineExpose({ dismissCellSelection });
       </NotificationBar>
     </div>
   </div>
-  <section v-else class="base-table">
+  <section v-else ref="emptyTable" class="base-table">
     <BaseGridNoColumnsEmpty
       :can-add-column="Boolean(table?.source.columnOperations)"
       :text="emptyText"
