@@ -3,6 +3,11 @@ import { z } from 'zod';
 const NonEmptyStringSchema = z.string().trim().min(1);
 const PositiveSafeIntegerSchema = z.number().int().positive().safe();
 
+/** Ollama 本地与 Cloud 的 /api/tags 都以 name 声明模型标识。 */
+export const OllamaTagsResponseSchema = z.object({
+  models: z.array(z.object({ name: NonEmptyStringSchema })),
+});
+
 /** Ollama 表单填写服务根地址；允许本机、内网和远程 HTTP(S)，统一移除尾部斜杠。 */
 export function normalizeOllamaServiceUrl(value: string): string | undefined {
   const candidate = value.trim();

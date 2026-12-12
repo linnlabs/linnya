@@ -35,10 +35,13 @@ function preparation(expression: ts.Expression | undefined, checker: ts.TypeChec
   if (!ts.isNewExpression(creation) || creation.arguments?.[0] !== executor || !ts.isIdentifier(creation.expression) || creation.expression.text !== 'Promise') return false;
   return checker.getSymbolAtLocation(creation.expression)?.declarations?.some(declaration => /\/typescript\/lib\/lib\./.test(declaration.getSourceFile().fileName.replaceAll('\\', '/'))) === true;
 }
-function raf(call: ts.CallExpression, checker: ts.TypeChecker): boolean {
+function frameScheduler(call: ts.CallExpression, checker: ts.TypeChecker): 'raf' | 'batch' | undefined {
   const declaration = checker.getResolvedSignature(call)?.declaration;
-  return declaration !== undefined && (ts.isFunctionDeclaration(declaration) || ts.isMethodSignature(declaration)) && declaration.name?.getText() === 'requestAnimationFrame'
-    && /\/typescript\/lib\/lib\.(dom|webworker)/.test(declaration.getSourceFile().fileName.replaceAll('\\', '/'));
+  if (!declaration || !(ts.isFunctionDeclaration(declaration) || ts.isMethodSignature(declaration))) return;
+  // 共享调度器在插件外调用 RAF，仍须从插件传入的回调检查纯绘制闭包。
+  const name = declaration.name?.getText();
+  if (name === 'createFrameBatch') return 'batch';
+  if (name === 'requestAnimationFrame' && /\/typescript\/lib\/lib\.(dom|webworker)/.test(declaration.getSourceFile().fileName.replaceAll('\\', '/'))) return 'raf';
 }
 
 /** 从标记入口沿已解析项目调用闭包走图；外部Pixi draw边界单独报告，不声称覆盖第三方全部分配。 */
@@ -60,9 +63,10 @@ export function checkCanvasFrameClosure(program: ts.Program, pluginRoot: string)
   const roots = new Set(pending); let preparationFrames = 0;
   for (const source of program.getSourceFiles()) if (projectFile(source.fileName)) {
     const visit = (node: ts.Node) => {
-      if (ts.isCallExpression(node) && raf(node, checker)) {
-        if (preparation(node.arguments[0], checker)) preparationFrames++;
-        else {
+      if (ts.isCallExpression(node)) {
+        const scheduler = frameScheduler(node, checker);
+        if (scheduler === 'raf' && preparation(node.arguments[0], checker)) preparationFrames++;
+        else if (scheduler) {
           const target = implementation(node.arguments[0], checker);
           if (!target || !roots.has(target)) issues.push({ rule: 'frame', severity: 'error', file: path.relative(pluginRoot, source.fileName).replaceAll('\\', '/'), line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, message: 'RAF必须绑定已标记绘制入口；工作批次不得藏进逐帧回调' });
         }

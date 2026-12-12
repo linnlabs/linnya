@@ -8,7 +8,7 @@
 - `createCanvasSurfaceRendering` 连接同一 kernel 的 raster、可见内容刷新和正文导航。
 - `createCanvasSurfaceDraftEditing` 统一文字草稿、正文编辑与拖动的保存边界；`createCanvasSurfaceSelection` 处理切换/打开与连线协作，`createCanvasSurfaceCreation` 组织新卡和树节点创建。
 - `installCanvasSurfaceBindings` 显式启动选择能力的只读订阅，再安装 DOM/显示投影、剪贴板、保存及历史恢复入口，返回各自的清理句柄。
-- `createCanvasSurfaceIntentHandler` 将 kernel 手势意图送到正式文档能力。初始化微任务中的 `render-status` 由组合根立即消费，此时后续编辑能力尚未安装。
+- `createCanvasSurfaceIntentHandler` 将 kernel 手势意图送到正式文档能力。内核装配完成时发出的 `render-status` 由组合根立即消费，此时后续编辑能力尚未安装。
 - `createCanvasSurfacePresentation` 只产生惰性的 Vue 只读投影；`createCanvasSurfaceCommands` 和 `createCanvasSurfaceOperations` 组织键盘/工具栏触发的跨能力流程。
 - `createCanvasSurfaceFacade` 只暴露页面合同；`createCanvasSurfaceDisposal` 显式保持关闭顺序，先停交互与订阅，再结束编辑，最后释放 raster/kernel。
 

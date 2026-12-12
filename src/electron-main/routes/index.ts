@@ -35,9 +35,11 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { createModelRouter } from './modelRouter';
 import { createProviderCatalogRouter } from './providerCatalogRouter';
-import { createProviderOnboardingRouter } from './providerOnboardingRouter';
-import { createCustomApiOnboardingRouter } from './customApiOnboardingRouter';
-import { createOllamaOnboardingRouter } from './ollamaOnboardingRouter';
+import {
+  createProviderOnboardingRouter,
+  createCustomApiOnboardingRouter,
+  createOllamaOnboardingRouter,
+} from './modelOnboardingRouter';
 import { createModelPickerRouter } from './modelPickerRouter';
 import { createProviderAccountRouter } from './providerAccountRouter';
 import { createTranscriptionRouter } from '@transcription/index';

@@ -1,3 +1,5 @@
+import { registerConfiguredProviderModel } from '../../model-onboarding';
+import { requireProviderConnection } from '../functions/requireProviderConnection';
 import type { ProviderModelDiscoveryReadPort } from '../../provider-model-discovery';
 import type {
   DirectProviderConnectionOnboardingCommand,
@@ -85,17 +87,10 @@ export function createProviderOnboardingUseCase(
   ): Promise<DirectProviderModelRegistrationResponse> => {
     assertCatalogGeneration();
 
-    const catalogEntry = dependencies.providerCatalog.getConnection(
+    const { provider, connection } = requireProviderConnection(
+      dependencies.providerCatalog,
       command.provider_connection_definition_id
     );
-    if (!catalogEntry) {
-      throw new ProviderOnboardingError(
-        'provider_onboarding.provider_not_found',
-        'Provider 不存在',
-        404
-      );
-    }
-    const { provider, connection } = catalogEntry;
     const acceptsBundledModel =
       connection.model_discovery === 'bundled' && discoveredProviderModel === undefined;
     const acceptsAccountModel =
@@ -236,106 +231,50 @@ export function createProviderOnboardingUseCase(
       );
     }
 
-    const modelId = dependencies.idFactory.create();
-    const endpointResourceId = reusableEndpoint?.id ?? dependencies.idFactory.create();
-    const configuredProviderId = configuredProvider?.id ?? dependencies.idFactory.create();
-    const registrationIntentId = dependencies.idFactory.create();
-    const registrationInput = {
-      modelId,
-      endpointResourceId,
-      displayName: command.display_name,
-      credentialSecret: command.api_key,
-      credentialReference: resolveProviderCredentialReference({
-        providerAccountId,
-        boundary: configuredCredentialReference,
-        configuredProviderId,
-      }),
-      reusableEndpoint,
-    };
-    const plan =
-      target.kind === 'language'
-        ? buildDirectProviderModelRegistration({
-            ...registrationInput,
-            providerModel: target.model,
-            binding: target.binding,
-          })
-        : buildDirectProviderImageModelRegistration({
-            ...registrationInput,
-            imageModel: target.model,
-            binding: target.binding,
-          });
-    const inferenceEndpointId =
-      plan.inferenceEndpoint.kind === 'existing'
-        ? plan.inferenceEndpoint.inference_endpoint_id
-        : plan.inferenceEndpoint.endpoint.id;
-
-    let intentStarted = false;
-    let stage: 'persist_intent' | 'register_model' = 'persist_intent';
-    try {
-      await dependencies.providerConfigurations.beginModelRegistration({
-        intent_id: registrationIntentId,
-        configured_provider_id: configuredProviderId,
-        provider_definition_id: provider.id,
-        provider_connection_definition_id: connection.id,
-        inference_endpoint_id: inferenceEndpointId,
-        provider_model_id: providerModel.id,
-        model_config_id: modelId,
-      });
-      intentStarted = true;
-      stage = 'register_model';
-      await dependencies.modelCatalog.registerUserModel(plan.model, plan.inferenceEndpoint);
-    } catch (error: unknown) {
-      if (error instanceof ProviderOnboardingError) throw error;
-      logger.warn('provider_model_registration.failed', {
-        provider_definition_id: provider.id,
-        provider_connection_definition_id: connection.id,
-        provider_model_id: providerModel.id,
-        stage,
-        failure_type: error instanceof Error ? error.name : 'unknown',
-      });
-      try {
-        if (intentStarted) {
-          await dependencies.providerConfigurations.cancelModelRegistration(registrationIntentId);
-        }
-      } catch (cancelError: unknown) {
-        logger.warn('provider_model_registration.intent_cancel_failed', {
+    return registerConfiguredProviderModel(
+      dependencies,
+      {
+        identity: {
           provider_definition_id: provider.id,
           provider_connection_definition_id: connection.id,
           provider_model_id: providerModel.id,
-          intent_id: registrationIntentId,
-          failure_type: cancelError instanceof Error ? cancelError.name : 'unknown',
-        });
-        throw new ProviderOnboardingError(
-          'provider_onboarding.registration_failed',
-          'Provider 模型注册失败，配置将在下次启动时恢复',
-          500
-        );
+        },
+        configuredProviderId: configuredProvider?.id,
+        reusableEndpoint,
+        buildPlan({ modelId, endpointResourceId, configuredProviderId }) {
+          const input = {
+            modelId,
+            endpointResourceId,
+            displayName: command.display_name,
+            credentialSecret: command.api_key,
+            credentialReference: resolveProviderCredentialReference({
+              providerAccountId,
+              boundary: configuredCredentialReference,
+              configuredProviderId,
+            }),
+            reusableEndpoint,
+          };
+          return target.kind === 'language'
+            ? buildDirectProviderModelRegistration({
+                ...input,
+                providerModel: target.model,
+                binding: target.binding,
+              })
+            : buildDirectProviderImageModelRegistration({
+                ...input,
+                imageModel: target.model,
+                binding: target.binding,
+              });
+        },
+      },
+      {
+        logger,
+        source: 'Provider',
+        isOnboardingError: error => error instanceof ProviderOnboardingError,
+        registrationFailed: message =>
+          new ProviderOnboardingError('provider_onboarding.registration_failed', message, 500),
       }
-      throw new ProviderOnboardingError(
-        'provider_onboarding.registration_failed',
-        'Provider 模型注册失败',
-        500
-      );
-    }
-    try {
-      await dependencies.providerConfigurations.completeModelRegistration(registrationIntentId);
-    } catch (error: unknown) {
-      logger.warn('模型已注册，Provider 归属将在下次启动时恢复', {
-        provider_definition_id: provider.id,
-        provider_connection_definition_id: connection.id,
-        provider_model_id: providerModel.id,
-        model_config_id: modelId,
-        intent_id: registrationIntentId,
-        failure_type: error instanceof Error ? error.name : 'unknown',
-      });
-    }
-
-    return {
-      model_id: modelId,
-      provider_definition_id: provider.id,
-      provider_connection_definition_id: connection.id,
-      provider_model_id: providerModel.id,
-    };
+    );
   };
 
   const refreshRegisteredProviderModel = async (
@@ -375,17 +314,10 @@ export function createProviderOnboardingUseCase(
     async configureDirectProvider(
       command: DirectProviderConnectionOnboardingCommand
     ): Promise<DirectProviderConnectionOnboardingResponse> {
-      const catalogEntry = dependencies.providerCatalog.getConnection(
+      const { provider, connection } = requireProviderConnection(
+        dependencies.providerCatalog,
         command.provider_connection_definition_id
       );
-      if (!catalogEntry) {
-        throw new ProviderOnboardingError(
-          'provider_onboarding.provider_not_found',
-          'Provider 不存在',
-          404
-        );
-      }
-      const { provider, connection } = catalogEntry;
       if (
         connection.kind !== 'direct' ||
         connection.model_discovery !== 'bundled' ||
@@ -446,17 +378,10 @@ export function createProviderOnboardingUseCase(
     async replaceDirectProviderCredential(
       command: DirectProviderCredentialReplacementCommand
     ): Promise<void> {
-      const catalogEntry = dependencies.providerCatalog.getConnection(
+      const { provider, connection } = requireProviderConnection(
+        dependencies.providerCatalog,
         command.provider_connection_definition_id
       );
-      if (!catalogEntry) {
-        throw new ProviderOnboardingError(
-          'provider_onboarding.provider_not_found',
-          'Provider 不存在',
-          404
-        );
-      }
-      const { provider, connection } = catalogEntry;
       if (
         connection.kind !== 'direct' ||
         resolveProviderOnboardingAuthMethod(connection) !== 'api_key'
@@ -544,17 +469,10 @@ export function createProviderOnboardingUseCase(
     ) {
       signal?.throwIfAborted();
       assertCatalogGeneration();
-      const catalogEntry = dependencies.providerCatalog.getConnection(
+      const { provider, connection } = requireProviderConnection(
+        dependencies.providerCatalog,
         providerConnectionDefinitionId
       );
-      if (!catalogEntry) {
-        throw new ProviderOnboardingError(
-          'provider_onboarding.provider_not_found',
-          'Provider 不存在',
-          404
-        );
-      }
-      const { provider, connection } = catalogEntry;
       if (connection.kind !== 'direct' || connection.model_discovery !== 'bundled') {
         throw new ProviderOnboardingError(
           'provider_onboarding.provider_not_supported',

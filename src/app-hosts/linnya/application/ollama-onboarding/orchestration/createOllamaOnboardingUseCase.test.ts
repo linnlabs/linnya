@@ -70,23 +70,70 @@ const command = {
   max_output_tokens: 4_096,
 } as const;
 
+function registration(ids: string[]) {
+  const catalog = modelCatalog();
+  const configurations = providerConfigurations();
+  const useCase = createOllamaOnboardingUseCase({
+    providerCatalog: {
+      getConnection: id =>
+        id === 'ollama' ? { provider: OLLAMA_PROVIDER, connection: OLLAMA_CONNECTION } : undefined,
+    },
+    modelCatalog: catalog,
+    providerConfigurations: configurations,
+    idFactory: { create: () => ids.shift() ?? 'unexpected-id' },
+  });
+  return { catalog, configurations, useCase };
+}
+
+function connectedOllama(disabledFirst: boolean) {
+  const { catalog, configurations, useCase } = registration(['model-2', 'intent-2']);
+  catalog.getInferenceEndpoints = () => [
+    {
+      id: 'endpoint-existing',
+      route_profile_id: 'openai_compatible_chat',
+      endpoint_id: 'ollama:endpoint-existing',
+      base_url: 'http://localhost:11434/v1',
+      auth_profile: 'none',
+      credential_reference: { kind: 'none' },
+      credential_status: 'not_required',
+    },
+  ];
+  // model-disabled 没有通过准入：归属还在，但不在运行目录里。
+  catalog.getModel = modelConfigId =>
+    modelConfigId === 'model-existing'
+      ? {
+          id: 'model-existing',
+          model_name: 'qwen3:8b',
+          catalog_source: 'user',
+          inference_endpoint_id: 'endpoint-existing',
+          capabilities: ['chat'],
+          ui_visibility: [],
+          display_name: 'Qwen',
+          description: '',
+        }
+      : undefined;
+  configurations.getByProviderConnectionDefinitionId = () => ({
+    id: 'configured-ollama',
+    provider_definition_id: 'ollama',
+    provider_connection_definition_id: 'ollama',
+    models: [
+      ...(disabledFirst
+        ? [{ provider_model_id: 'qwen3:4b', model_config_id: 'model-disabled' }]
+        : []),
+      { provider_model_id: 'qwen3:8b', model_config_id: 'model-existing' },
+    ],
+  });
+  return { catalog, configurations, useCase };
+}
+
 describe('createOllamaOnboardingUseCase', () => {
   it('Host 构造 typed route、endpoint 与 ConfiguredProvider 归属', async () => {
-    const catalog = modelCatalog();
-    const configurations = providerConfigurations();
-    const ids = ['model-1', 'endpoint-1', 'configured-ollama', 'intent-1'];
-    const useCase = createOllamaOnboardingUseCase({
-      providerCatalog: {
-        getConnection: id =>
-          id === 'ollama'
-            ? { provider: OLLAMA_PROVIDER, connection: OLLAMA_CONNECTION }
-            : undefined,
-      },
-      modelCatalog: catalog,
-      providerConfigurations: configurations,
-      idFactory: { create: () => ids.shift() ?? 'unexpected-id' },
-    });
-
+    const { catalog, configurations, useCase } = registration([
+      'model-1',
+      'endpoint-1',
+      'configured-ollama',
+      'intent-1',
+    ]);
     await expect(useCase.registerModel(command)).resolves.toEqual({
       model_id: 'model-1',
       provider_definition_id: 'ollama',
@@ -127,103 +174,12 @@ describe('createOllamaOnboardingUseCase', () => {
     );
   });
 
-  it('已有 Ollama 配置只复用同一服务 endpoint', async () => {
-    const catalog = modelCatalog();
-    catalog.getInferenceEndpoints = () => [
-      {
-        id: 'endpoint-existing',
-        route_profile_id: 'openai_compatible_chat',
-        endpoint_id: 'ollama:endpoint-existing',
-        base_url: 'http://localhost:11434/v1',
-        auth_profile: 'none',
-        credential_reference: { kind: 'none' },
-        credential_status: 'not_required',
-      },
-    ];
-    const configurations = providerConfigurations();
-    catalog.getModel = () => ({
-      id: 'model-existing',
-      model_name: 'qwen3:8b',
-      catalog_source: 'user',
-      inference_endpoint_id: 'endpoint-existing',
-      capabilities: ['chat'],
-      ui_visibility: [],
-      display_name: 'Qwen',
-      description: '',
-    });
-    configurations.getByProviderConnectionDefinitionId = () => ({
-      id: 'configured-ollama',
-      provider_definition_id: 'ollama',
-      provider_connection_definition_id: 'ollama',
-      models: [{ provider_model_id: 'qwen3:8b', model_config_id: 'model-existing' }],
-    });
-    const ids = ['model-2', 'intent-2'];
-    const useCase = createOllamaOnboardingUseCase({
-      providerCatalog: {
-        getConnection: () => ({ provider: OLLAMA_PROVIDER, connection: OLLAMA_CONNECTION }),
-      },
-      modelCatalog: catalog,
-      providerConfigurations: configurations,
-      idFactory: { create: () => ids.shift() ?? 'unexpected-id' },
-    });
-
+  it.each([
+    ['已有 Ollama 配置只复用同一服务 endpoint', false],
+    ['归属第一位的模型启动时停用，仍复用其余成员的同一服务 endpoint，不另建连接', true],
+  ] as const)('%s', async (_, disabledFirst) => {
+    const { catalog, useCase } = connectedOllama(disabledFirst);
     await useCase.registerModel({ ...command, endpoint_model_id: 'llama3.2:3b' });
-
-    expect(catalog.registerUserModel.mock.calls[0]?.[1]).toEqual({
-      kind: 'existing',
-      inference_endpoint_id: 'endpoint-existing',
-    });
-  });
-
-  it('归属第一位的模型启动时停用，仍复用其余成员的同一服务 endpoint，不另建连接', async () => {
-    const catalog = modelCatalog();
-    catalog.getInferenceEndpoints = () => [
-      {
-        id: 'endpoint-existing',
-        route_profile_id: 'openai_compatible_chat',
-        endpoint_id: 'ollama:endpoint-existing',
-        base_url: 'http://localhost:11434/v1',
-        auth_profile: 'none',
-        credential_reference: { kind: 'none' },
-        credential_status: 'not_required',
-      },
-    ];
-    // model-disabled 没有通过准入：归属还在，但不在运行目录里。
-    catalog.getModel = modelConfigId =>
-      modelConfigId === 'model-existing'
-        ? {
-            id: 'model-existing',
-            model_name: 'qwen3:8b',
-            catalog_source: 'user',
-            inference_endpoint_id: 'endpoint-existing',
-            capabilities: ['chat'],
-            ui_visibility: [],
-            display_name: 'Qwen',
-            description: '',
-          }
-        : undefined;
-    const configurations = providerConfigurations();
-    configurations.getByProviderConnectionDefinitionId = () => ({
-      id: 'configured-ollama',
-      provider_definition_id: 'ollama',
-      provider_connection_definition_id: 'ollama',
-      models: [
-        { provider_model_id: 'qwen3:4b', model_config_id: 'model-disabled' },
-        { provider_model_id: 'qwen3:8b', model_config_id: 'model-existing' },
-      ],
-    });
-    const ids = ['model-2', 'intent-2'];
-    const useCase = createOllamaOnboardingUseCase({
-      providerCatalog: {
-        getConnection: () => ({ provider: OLLAMA_PROVIDER, connection: OLLAMA_CONNECTION }),
-      },
-      modelCatalog: catalog,
-      providerConfigurations: configurations,
-      idFactory: { create: () => ids.shift() ?? 'unexpected-id' },
-    });
-
-    await useCase.registerModel({ ...command, endpoint_model_id: 'llama3.2:3b' });
-
     expect(catalog.registerUserModel.mock.calls[0]?.[1]).toEqual({
       kind: 'existing',
       inference_endpoint_id: 'endpoint-existing',
@@ -231,66 +187,53 @@ describe('createOllamaOnboardingUseCase', () => {
   });
 
   it('已有 Ollama Provider 不允许静默切换到另一服务地址', async () => {
-    const catalog = modelCatalog();
-    catalog.getInferenceEndpoints = () => [
-      {
-        id: 'endpoint-existing',
-        route_profile_id: 'openai_compatible_chat',
-        endpoint_id: 'ollama:endpoint-existing',
-        base_url: 'http://localhost:11434/v1',
-        auth_profile: 'none',
-        credential_reference: { kind: 'none' },
-        credential_status: 'not_required',
-      },
-    ];
-    const configurations = providerConfigurations();
-    catalog.getModel = () => ({
-      id: 'model-existing',
-      model_name: 'qwen3:8b',
-      catalog_source: 'user',
-      inference_endpoint_id: 'endpoint-existing',
-      capabilities: ['chat'],
-      ui_visibility: [],
-      display_name: 'Qwen',
-      description: '',
-    });
-    configurations.getByProviderConnectionDefinitionId = () => ({
-      id: 'configured-ollama',
-      provider_definition_id: 'ollama',
-      provider_connection_definition_id: 'ollama',
-      models: [{ provider_model_id: 'qwen3:8b', model_config_id: 'model-existing' }],
-    });
-    const useCase = createOllamaOnboardingUseCase({
-      providerCatalog: {
-        getConnection: () => ({ provider: OLLAMA_PROVIDER, connection: OLLAMA_CONNECTION }),
-      },
-      modelCatalog: catalog,
-      providerConfigurations: configurations,
-      idFactory: { create: () => 'unused' },
-    });
-
+    const { configurations, useCase } = connectedOllama(false);
     await expect(
       useCase.registerModel({ ...command, service_url: 'http://remote-host:11434' })
     ).rejects.toMatchObject({ code: 'ollama_onboarding.configuration_mismatch' });
+    expect(configurations.beginModelRegistration).not.toHaveBeenCalled();
   });
 
   it('Model Catalog 失败时撤销 durable intent', async () => {
-    const catalog = modelCatalog();
+    const { catalog, configurations, useCase } = registration([
+      'model-3',
+      'endpoint-3',
+      'configured-3',
+      'intent-3',
+    ]);
     catalog.registerUserModel.mockRejectedValueOnce(new Error('disk unavailable'));
-    const configurations = providerConfigurations();
-    const ids = ['model-3', 'endpoint-3', 'configured-3', 'intent-3'];
-    const useCase = createOllamaOnboardingUseCase({
-      providerCatalog: {
-        getConnection: () => ({ provider: OLLAMA_PROVIDER, connection: OLLAMA_CONNECTION }),
-      },
-      modelCatalog: catalog,
-      providerConfigurations: configurations,
-      idFactory: { create: () => ids.shift() ?? 'unexpected-id' },
-    });
-
     await expect(useCase.registerModel(command)).rejects.toMatchObject({
       code: 'ollama_onboarding.registration_failed',
     });
     expect(configurations.cancelModelRegistration).toHaveBeenCalledWith('intent-3');
+  });
+
+  it('意图写入失败不触碰目录，也不撤销尚未创建的意图', async () => {
+    const { catalog, configurations, useCase } = registration(['m', 'e', 'c', 'i']);
+    configurations.beginModelRegistration.mockRejectedValueOnce(new Error('disk unavailable'));
+    await expect(useCase.registerModel(command)).rejects.toMatchObject({
+      code: 'ollama_onboarding.registration_failed',
+      message: 'Ollama 模型注册失败',
+    });
+    expect(catalog.registerUserModel).not.toHaveBeenCalled();
+    expect(configurations.cancelModelRegistration).not.toHaveBeenCalled();
+  });
+
+  it('目录和意图撤销都失败时明确提示下次启动恢复，不提交归属', async () => {
+    const { catalog, configurations, useCase } = registration(['m', 'e', 'c', 'i']);
+    catalog.registerUserModel.mockRejectedValueOnce(new Error('write failed'));
+    configurations.cancelModelRegistration.mockRejectedValueOnce(new Error('cancel failed'));
+    await expect(useCase.registerModel(command)).rejects.toMatchObject({
+      code: 'ollama_onboarding.registration_failed',
+      message: 'Ollama 模型注册失败，配置将在下次启动时恢复',
+    });
+    expect(configurations.completeModelRegistration).not.toHaveBeenCalled();
+  });
+
+  it('目录提交后归属失败仍返回可用模型并保留恢复意图', async () => {
+    const { configurations, useCase } = registration(['m', 'e', 'c', 'i']);
+    configurations.completeModelRegistration.mockRejectedValueOnce(new Error('commit failed'));
+    await expect(useCase.registerModel(command)).resolves.toMatchObject({ model_id: 'm' });
+    expect(configurations.cancelModelRegistration).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import { nextFrame } from '@linnya/renderer-ui';
 import '@linnya/renderer-ui/tokens.css';
 import '@linnya/document-preview/style.css';
 import {
@@ -27,7 +28,8 @@ const queue = createLatestRasterQueue({
     await bridge.prepareViewport(canvasWorkerViewport(request));
     signal.throwIfAborted();
     bridge.setPixelRatio(request.dpr);
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    // 设置缩放之后等一帧，让当前任务按新视口排版；后续请求尚未取得队列执行权。
+    await nextFrame();
     return execute(request, signal);
   },
   disposeResult: (_result: CanvasWorkerResult) => undefined,

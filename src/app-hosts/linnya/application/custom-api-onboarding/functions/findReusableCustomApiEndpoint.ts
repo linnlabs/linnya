@@ -1,3 +1,4 @@
+import { matchesRegistrationEndpoint } from '../../model-onboarding';
 import type { InferenceEndpointView } from 'src/domains/model-catalog';
 
 import type { CustomApiRuntimeBinding } from '../definitions/customApiRuntimeBinding';
@@ -8,14 +9,10 @@ export function findReusableCustomApiEndpoint(
   binding: CustomApiRuntimeBinding,
   baseUrl: string
 ): InferenceEndpointView | undefined {
+  const connection = { ...binding, base_url: baseUrl };
   const matches = endpoints.filter(
     endpoint =>
-      endpoint.route_profile_id === binding.route_profile_id &&
-      (endpoint.endpoint_id === binding.endpoint_id ||
-        endpoint.endpoint_id.startsWith(`${binding.endpoint_id}:`)) &&
-      endpoint.base_url === baseUrl &&
-      endpoint.auth_profile === binding.auth_profile &&
-      endpoint.credential_status !== 'missing'
+      matchesRegistrationEndpoint(endpoint, connection) && endpoint.credential_status !== 'missing'
   );
   // 相同地址可能属于不同账号；不能按数组顺序替用户挑一个密钥。
   return matches.length === 1 ? matches[0] : undefined;

@@ -14,12 +14,14 @@ import type {
 import type { ModelReasoningResolver } from '../../../definitions/modelReasoningResolver';
 import { resolveModelReasoningConfig } from './resolveModelReasoningConfig';
 import { readModelReasoningDeclaration } from './readModelReasoningDeclaration';
-import { readModelInferenceRoute } from './readModelInferenceRoute';
-import { readModelEmbeddingRoute } from './readModelEmbeddingRoute';
-import { readModelRerankingRoute } from './readModelRerankingRoute';
-import { readModelImageGenerationRoute } from './readModelImageGenerationRoute';
-import { readDocumentOcrRoute } from './readDocumentOcrRoute';
-import { readTranscriptionRoute } from './readTranscriptionRoute';
+import {
+  readModelInferenceRoute,
+  readModelEmbeddingRoute,
+  readModelRerankingRoute,
+  readModelImageGenerationRoute,
+  readDocumentOcrRoute,
+  readTranscriptionRoute,
+} from './readModelCapabilityRoute';
 import { readCredentialReference } from '../../inference-endpoints/functions/readCredentialReference';
 import { ModelAdmissionError } from '../../../definitions/modelAdmissionError';
 

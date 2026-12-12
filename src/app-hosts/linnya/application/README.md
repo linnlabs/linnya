@@ -14,6 +14,7 @@
 
 ## 跨 owner 生命周期
 
+- [model-onboarding](./model-onboarding/README.md) 统一正式 Provider、自定义 API 与本地 Ollama 的端点绑定和对话模型投影，并协调正式连接的模型注册与归属恢复。
 - `conversation-runtime/`：在 Conversation routes 开放前，按固定顺序提交 Commands 与 Profiled Code Sandbox 两个生产 owner；它不依赖 Electron 或具体进程载体。
 
 - `research/`：主研究 Agent 的单次委派与交付用例，跨文档、引用和统一 child run 完成交接；旧固定调度仅服务已接纳运行恢复；不承载通用工作流产品或第二套运行状态机。

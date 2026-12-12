@@ -69,8 +69,10 @@ export function createCanvasDocumentPreviews(
         throw failure;
       })
       .finally(() => {
-        if (pending.get(identity) === request) pending.delete(identity);
-        queueMicrotask(interest.pump);
+        // 传输层已在 finally 释放槽位并唤醒前台等待者。只在本次请求让出名额时补预读。
+        if (pending.get(identity) !== request) return;
+        pending.delete(identity);
+        interest.pump();
       });
     pending.set(identity, request);
     return request;

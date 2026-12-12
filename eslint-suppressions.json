@@ -669,101 +669,6 @@
       "count": 2
     }
   },
-  "packages/plugins/canvas/src/renderer/adapters/createCanvasDocumentPort.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/capabilities/textRasterization/functions/htmlCanvasPaint.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/capabilities/textRasterization/orchestration/createLatestRasterQueue.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/features/canvasChrome/orchestration/useCanvasSaveStatus.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/features/canvasDocument/orchestration/createCanvasDocumentSynchronization.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/features/canvasDocument/orchestration/createCanvasEditingClaims.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/features/cardMedia/orchestration/createCanvasContentNotifications.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/features/cardMedia/orchestration/createCanvasDocumentPreviews.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/features/connections/orchestration/createCanvasConnectionLabelPreview.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/features/conversationSelection/ports/canvasReferenceFocus.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/features/viewMemory/orchestration/createCanvasViewMemory.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/functions/createCanvasRasterCadence.ts": {
-    "no-restricted-globals": {
-      "count": 2
-    }
-  },
-  "packages/plugins/canvas/src/renderer/hidden-render-worker/workerEntry.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/kernel/render/pixi/CanvasBitmapFades.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/kernel/render/pixi/CanvasFrameDrawing.ts": {
-    "no-restricted-globals": {
-      "count": 3
-    }
-  },
-  "packages/plugins/canvas/src/renderer/kernel/render/pixi/CanvasSceneMotion.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/kernel/render/pixi/PixiCanvasKernel.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/orchestration/createCanvasRasterPresentation.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/plugins/canvas/src/renderer/orchestration/installCanvasDisplayProjection.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
   "packages/plugins/slides/resources/skills/slides-design/references/layoutPrimitives.d.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 13
@@ -1064,14 +969,6 @@
   "src/electron-main/preload/modules/system-preload.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    }
-  },
-  "src/electron-main/routes/ollamaRouter.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
     }
   },
   "src/electron-main/routes/staticRouter.ts": {

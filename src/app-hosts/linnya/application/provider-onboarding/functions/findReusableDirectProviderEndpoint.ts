@@ -1,3 +1,4 @@
+import { matchesRegistrationEndpoint } from '../../model-onboarding';
 import type { InferenceEndpointView } from 'src/domains/model-catalog';
 import type {
   ResolvedProviderOnboardingImageRuntimeBinding,
@@ -19,22 +20,19 @@ export type ReusableProviderCredentialPolicy =
  */
 export function findReusableDirectProviderEndpoint(
   endpoints: readonly InferenceEndpointView[],
-  binding: ResolvedProviderOnboardingModelRuntimeBinding | ResolvedProviderOnboardingImageRuntimeBinding,
+  binding:
+    | ResolvedProviderOnboardingModelRuntimeBinding
+    | ResolvedProviderOnboardingImageRuntimeBinding,
   credentialPolicy: ReusableProviderCredentialPolicy
 ): InferenceEndpointView | undefined {
   return endpoints.find(
     endpoint =>
-      endpoint.route_profile_id === binding.route_profile_id &&
-      (endpoint.endpoint_id === binding.endpoint_id ||
-        endpoint.endpoint_id.startsWith(`${binding.endpoint_id}:`)) &&
-      endpoint.base_url === binding.base_url &&
-      endpoint.auth_profile === binding.auth_profile &&
+      matchesRegistrationEndpoint(endpoint, binding) &&
       (credentialPolicy.kind === 'stored_secret'
         ? endpoint.credential_reference.kind === 'stored_secret' &&
           (!credentialPolicy.credential_id ||
             endpoint.credential_reference.credential_id === credentialPolicy.credential_id) &&
-          (credentialPolicy.allow_missing
-            || endpoint.credential_status !== 'missing')
+          (credentialPolicy.allow_missing || endpoint.credential_status !== 'missing')
         : endpoint.credential_reference.kind === 'provider_account' &&
           endpoint.credential_reference.account_id === credentialPolicy.account_id)
   );

@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import type { RasterQueueResult } from '../definitions/cardRasterization';
 import type { RasterJob, LatestRasterQueueOptions } from '../definitions/rasterQueue';
 import {
@@ -16,12 +17,11 @@ export function createLatestRasterQueue<I, O>(options: LatestRasterQueueOptions<
   const completion = { disposed: false, completed: 0, discarded: 0 };
   let peakPending = 0,
     peakBatchSize = 0;
-  let scheduled: ReturnType<typeof setTimeout> | null = null;
+  const scheduled = createTimer();
   const scheduleDrain = () => {
-    if (scheduled !== null || completion.disposed) return;
+    if (completion.disposed) return;
     // DOM创建/测高不能接在同步场景投影和身份牌准备的微任务链后，形成一个连续长任务。
-    scheduled = setTimeout(() => {
-      scheduled = null;
+    scheduled.startIfIdle(() => {
       void drain();
     }, 0);
   };
@@ -113,10 +113,7 @@ export function createLatestRasterQueue<I, O>(options: LatestRasterQueueOptions<
       completion.disposed = true;
       running.forEach(job => job.controller.abort());
       group?.abort();
-      if (scheduled !== null) {
-        clearTimeout(scheduled);
-        scheduled = null;
-      }
+      scheduled.cancel();
       for (const job of pending.values()) job.resolve({ status: 'cancelled' });
       pending.clear();
     },

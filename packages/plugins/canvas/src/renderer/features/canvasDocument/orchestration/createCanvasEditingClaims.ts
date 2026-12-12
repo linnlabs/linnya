@@ -1,3 +1,4 @@
+import { createRepeatingTimer } from '@linnya/renderer-ui';
 import { CANVAS_EDITING_RENEWAL_MS } from '@plugin/canvas/shared';
 import type {
   CanvasElementId,
@@ -20,7 +21,7 @@ export function createCanvasEditingClaims(options: {
   let generation = 0,
     writes = Promise.resolve();
   let scheduled: Promise<void> | null = null;
-  let renewal: ReturnType<typeof setInterval> | undefined;
+  const renewal = createRepeatingTimer();
   function schedule(): Promise<void> {
     if (scheduled) return scheduled;
     const token = generation;
@@ -44,14 +45,12 @@ export function createCanvasEditingClaims(options: {
     return run;
   }
   function renew(): void {
-    if (protections.size && !renewal)
-      renewal = setInterval(() => {
+    // 叠加拖拽等保护不重置续约周期，避免原有字段在连续操作中到期。
+    if (!protections.size) renewal.stop();
+    else if (!renewal.running)
+      renewal.start(() => {
         void schedule().catch(options.failed);
       }, CANVAS_EDITING_RENEWAL_MS);
-    if (!protections.size && renewal) {
-      clearInterval(renewal);
-      renewal = undefined;
-    }
   }
   return {
     async protect(elementId: CanvasElementId, fields: Fields, owner: string) {
@@ -70,8 +69,7 @@ export function createCanvasEditingClaims(options: {
       generation += 1;
       scheduled = null;
       protections.clear();
-      clearInterval(renewal);
-      renewal = undefined;
+      renewal.stop();
     },
     flush: () => writes,
   };

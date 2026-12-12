@@ -40,6 +40,7 @@
 
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue';
+import { NodeSelection, Selection } from '@tiptap/pm/state';
 import { useLatexEditorStore } from '../store/latexEditor';
 import { useLatexEditorActions } from '../runtime';
 import { NodeFinder } from '../../../extensions/position/NodeFinder';
@@ -119,29 +120,19 @@ const handleEnterKey = (event) => {
   }
 };
 
-// +++ Define a reusable focus restoration function +++
 const restoreEditorFocus = (editor, nodeIdToFocusAfter) => {
-  if (!editor) return;
+  nextTick(() => {
+    if (!editor || editor.isDestroyed) return;
 
-  nextTick(() => { 
-    if (nodeIdToFocusAfter) {
-      try {
-        const nodeFinder = new NodeFinder(editor);
-        const nodeInfo = nodeFinder.findNodeById(nodeIdToFocusAfter);
-
-        if (nodeInfo) {
-          const posAfter = nodeInfo.pos + nodeInfo.node.nodeSize;
-          editor.chain().focus().setTextSelection(posAfter).run();
-        } else {
-          editor.commands.focus(); 
-        }
-      } catch (error) {
-        console.error('[LatexInputPanel] Error restoring focus:', error);
-        editor.commands.focus(); // Fallback
-      }
-    } else {
-      editor.view.focus();
+    const nodeInfo = nodeIdToFocusAfter && new NodeFinder(editor).findNodeById(nodeIdToFocusAfter);
+    const { state, view } = editor;
+    if (nodeInfo) {
+      const $after = state.doc.resolve(nodeInfo.pos + nodeInfo.node.nodeSize);
+      // 块公式末尾仍在 rootBlock 内。先向后找正文，文末选中外层块以复用 Enter 续写。
+      const selection = Selection.findFrom($after, 1, true) ?? NodeSelection.create(state.doc, $after.before());
+      view.dispatch(state.tr.setSelection(selection).scrollIntoView());
     }
+    view.focus();
   });
 };
 

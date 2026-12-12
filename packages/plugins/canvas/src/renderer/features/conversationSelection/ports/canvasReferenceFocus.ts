@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import type { CanvasReferenceFocus } from '../definitions/canvasSelectionReference';
 import { canvasText, CanvasUserError } from '../../localization';
 const handlers = new Map<string, Set<CanvasReferenceFocus>>();
@@ -29,13 +30,14 @@ export async function focusCanvasReference(
   const focus = await new Promise<CanvasReferenceFocus | null>((resolve, reject) => {
     const waiting =
       waiters.get(documentId) ?? new Set<(focus: CanvasReferenceFocus | null) => void>();
+    const timer = createTimer();
     const receive = (value: CanvasReferenceFocus | null) => {
-      clearTimeout(timer);
+      timer.cancel();
       waiting.delete(receive);
       if (!waiting.size) waiters.delete(documentId);
       resolve(value);
     };
-    const timer = setTimeout(() => {
+    timer.start(() => {
       waiting.delete(receive);
       if (!waiting.size) waiters.delete(documentId);
       reject(new CanvasUserError(canvasText('canvas.error.locateNotReady')));

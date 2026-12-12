@@ -12,44 +12,29 @@ import type {
   CustomApiProviderRefreshResponse,
 } from '@app/schemas/custom-api-onboarding';
 import type {
-  InferenceEndpointSelection,
-  InferenceEndpointView,
-  ModelConfig,
-  ModelDiff,
-  ModelDiscoveryService,
-  UserModelRegistration,
   CustomApiGroup,
+  ModelCatalog,
+  ModelDiscoveryService,
   UnadmittedUserModel,
 } from 'src/domains/model-catalog';
 import type { ModelPickerModelPreference } from 'src/domains/model-picker-preferences';
 import type { ConfiguredProvider } from 'src/domains/provider-configuration';
 
-export interface CustomApiOnboardingModelCatalogPort {
-  getModels(): ModelConfig[];
-  /** 启动时停用的条目；删除分组时属于该分组的会被 Catalog 一并删除，要随结果交回以清理偏好与用途绑定。 */
-  getUnadmittedUserModels(): readonly UnadmittedUserModel[];
-  getInferenceEndpoints(): InferenceEndpointView[];
+export interface CustomApiOnboardingModelCatalogPort
+  extends Pick<
+    ModelCatalog,
+    | 'getModels'
+    | 'getInferenceEndpoints'
+    | 'getUserRevision'
+    | 'resolveInferenceEndpointCredential'
+    | 'applyCustomApiGroupModelDiff'
+    | 'removeCustomApiGroup'
+    | 'registerCustomApiModels'
+    | 'rebindCustomApiGroup'
+  > {
   getCustomApiGroups(): readonly CustomApiGroup[];
-  resolveInferenceEndpointCredential(endpointId: string): string | undefined;
-  getUserRevision(): number;
-  applyCustomApiGroupModelDiff(
-    groupName: string,
-    diff: ModelDiff,
-    expectedRevision: number
-  ): Promise<void>;
-  removeCustomApiGroup(groupName: string, expectedRevision: number): Promise<void>;
-  registerCustomApiModels(
-    groupName: string,
-    registrations: readonly UserModelRegistration[],
-    expectedRevision: number
-  ): Promise<void>;
-  rebindCustomApiGroup(
-    currentName: string,
-    newName: string,
-    models: readonly ModelConfig[],
-    endpoint: InferenceEndpointSelection,
-    expectedRevision: number
-  ): Promise<void>;
+  /** Catalog 删除分组时一并移除停用成员，必须保留这些身份用于清理偏好和用途绑定。 */
+  getUnadmittedUserModels(): readonly UnadmittedUserModel[];
 }
 
 /** 正式 Provider（含 Ollama 本地）的模型同为用户目录条目，但不属于自定义分组。 */

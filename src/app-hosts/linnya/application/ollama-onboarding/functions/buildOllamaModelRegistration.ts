@@ -1,65 +1,41 @@
-import { buildModelInferenceRoute } from '@app/schemas/model-inference';
 import type { OllamaModelRegistrationCommand } from '@app/schemas/ollama-onboarding';
-import type {
-  InferenceEndpointSelection,
-  InferenceEndpointView,
-  ModelConfig,
-} from 'src/domains/model-catalog';
+import type { UserModelRegistration } from 'src/domains/model-catalog';
+import {
+  bindRegistrationEndpoint,
+  buildRegisteredChatModel,
+  type EndpointRegistration,
+} from '../../model-onboarding';
 
-export interface BuildOllamaModelRegistrationInput {
+export function ollamaLocalBinding(command: OllamaModelRegistrationCommand) {
+  return {
+    endpoint_id: command.provider_connection_definition_id,
+    route_profile_id: 'openai_compatible_chat',
+    base_url: `${command.service_url}/v1`,
+    auth_profile: 'none',
+  } as const;
+}
+
+export function buildOllamaModelRegistration(input: {
   readonly modelId: string;
   readonly endpointResourceId: string;
   readonly command: OllamaModelRegistrationCommand;
-  readonly reusableEndpoint?: InferenceEndpointView;
-}
-
-export interface OllamaModelRegistrationPlan {
-  readonly model: ModelConfig;
-  readonly inferenceEndpoint: InferenceEndpointSelection;
-}
-
-export function buildOllamaModelRegistration(
-  input: BuildOllamaModelRegistrationInput
-): OllamaModelRegistrationPlan {
-  const baseUrl = `${input.command.service_url}/v1`;
-  const endpointId =
-    input.reusableEndpoint?.endpoint_id ??
-    `${input.command.provider_connection_definition_id}:${input.endpointResourceId}`;
-  const route = buildModelInferenceRoute({
-    profile_id: 'openai_compatible_chat',
-    endpoint_id: endpointId,
-    endpoint_model_id: input.command.endpoint_model_id,
-    base_url: baseUrl,
-    auth_profile: 'none',
-    context_window_tokens: input.command.context_window_tokens,
-    max_output_tokens: input.command.max_output_tokens,
-    input_support: { user_image: false, tool_result_image: false },
-    usage: { response_usage: 'provider_reported_optional' },
-    continuation: { tool_replay: 'unavailable' },
-  });
+  readonly reusableEndpoint?: EndpointRegistration['reusableEndpoint'];
+  readonly binding: ReturnType<typeof ollamaLocalBinding>;
+}): UserModelRegistration {
+  const { endpointId, endpoint } = bindRegistrationEndpoint(input);
+  const { command } = input;
   return {
-    model: {
-      id: input.modelId,
-      model_name: input.command.endpoint_model_id,
-      catalog_source: 'user',
-      capabilities: ['chat'],
-      ui_visibility: [],
-      display_name: input.command.display_name ?? input.command.endpoint_model_id,
+    model: buildRegisteredChatModel({
+      modelId: input.modelId,
+      modelName: command.endpoint_model_id,
+      displayName: command.display_name ?? command.endpoint_model_id,
       description: '用户通过 Ollama 添加的本地模型',
-      billing_mode: 'byok',
-      inference_route: route,
-    },
-    inferenceEndpoint: input.reusableEndpoint
-      ? { kind: 'existing', inference_endpoint_id: input.reusableEndpoint.id }
-      : {
-          kind: 'create',
-          endpoint: {
-            id: input.endpointResourceId,
-            route_profile_id: 'openai_compatible_chat',
-            endpoint_id: endpointId,
-            base_url: baseUrl,
-            auth_profile: 'none',
-          },
-        },
+      endpointId,
+      binding: input.binding,
+      limits: command,
+      supportsImageInput: false,
+      toolReplay: 'unavailable',
+    }),
+    endpoint,
   };
 }

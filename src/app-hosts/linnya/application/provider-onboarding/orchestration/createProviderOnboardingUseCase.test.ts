@@ -14,7 +14,10 @@ import type {
   ProviderOnboardingRuntimeBindingPort,
 } from '../definitions/providerOnboardingPorts';
 import { createStatefulProviderOnboardingStorage } from './__tests__/fixtures/providerOnboardingStateFixture';
-import { createProviderOnboardingUseCase } from './createProviderOnboardingUseCase';
+import {
+  createProviderOnboardingUseCase,
+  type CreateProviderOnboardingUseCaseDependencies,
+} from './createProviderOnboardingUseCase';
 
 const SHA = 'a'.repeat(64);
 const OPENAI_API_CONNECTION: ProviderConnectionDefinition = {
@@ -163,6 +166,40 @@ function providerConfigurations(): ProviderOnboardingConfigurationPort & {
   };
 }
 
+function providerCatalog(provider = OPENAI_PROVIDER, generationId = 'generation-1') {
+  return {
+    generation: {
+      id: generationId,
+      source_url: 'https://models.dev/api.json',
+      source_sha256: SHA,
+      synced_at: '2026-08-20T00:00:00.000Z',
+      policy_version: 1,
+    },
+    getConnection(id: string) {
+      const connection = provider.connections.find(item => item.id === id);
+      return connection && { provider, connection };
+    },
+  };
+}
+
+function createScenario(
+  input: Pick<
+    CreateProviderOnboardingUseCaseDependencies,
+    'modelCatalog' | 'providerConfigurations' | 'idFactory'
+  > &
+    Partial<CreateProviderOnboardingUseCaseDependencies>
+) {
+  return createProviderOnboardingUseCase({
+    discoveredModels: { readAvailable: () => undefined },
+    providerCatalog: providerCatalog(),
+    runtimeBindings: runtimeBindings(),
+    providerAccounts: providerAccounts(),
+    accountModels: accountModels(),
+    modelRemoval: modelRemoval(),
+    ...input,
+  });
+}
+
 describe('createProviderOnboardingUseCase', () => {
   it('首次只用 Key 连接 Provider，并自动注册三个最新稳定模型', async () => {
     const connection: ProviderConnectionDefinition = {
@@ -197,25 +234,10 @@ describe('createProviderOnboardingUseCase', () => {
     const provider: ProviderDefinition = { ...OPENAI_PROVIDER, connections: [connection] };
     const storage = createStatefulProviderOnboardingStorage();
     let id = 0;
-    const useCase = createProviderOnboardingUseCase({
-      discoveredModels: { readAvailable: () => undefined },
-      providerCatalog: {
-        generation: {
-          id: 'generation-1',
-          source_url: 'https://models.dev/api.json',
-          source_sha256: SHA,
-          synced_at: '2026-08-20T00:00:00.000Z',
-          policy_version: 1,
-        },
-        getConnection: connectionId =>
-          connectionId === connection.id ? { provider, connection } : undefined,
-      },
-      runtimeBindings: runtimeBindings(),
+    const useCase = createScenario({
+      providerCatalog: providerCatalog(provider),
       modelCatalog: storage.catalog,
       providerConfigurations: storage.configurations,
-      providerAccounts: providerAccounts(),
-      accountModels: accountModels(),
-      modelRemoval: modelRemoval(),
       idFactory: { create: () => `generated-${++id}` },
     });
 
@@ -239,27 +261,11 @@ describe('createProviderOnboardingUseCase', () => {
     let liveModels: readonly ProviderModelDefinition[] | undefined;
     const bindings = runtimeBindings();
     const getBinding = bindings.get;
-    const useCase = createProviderOnboardingUseCase({
+    const useCase = createScenario({
       discoveredModels: { readAvailable: () => liveModels },
-      providerCatalog: {
-        generation: {
-          id: 'generation-1',
-          source_url: 'https://models.dev/api.json',
-          source_sha256: SHA,
-          synced_at: '2026-08-20T00:00:00.000Z',
-          policy_version: 1,
-        },
-        getConnection: connectionId =>
-          connectionId === OPENAI_API_CONNECTION.id
-            ? { provider: OPENAI_PROVIDER, connection: OPENAI_API_CONNECTION }
-            : undefined,
-      },
       runtimeBindings: bindings,
       modelCatalog: storage.catalog,
       providerConfigurations: storage.configurations,
-      providerAccounts: providerAccounts(),
-      accountModels: accountModels(),
-      modelRemoval: modelRemoval(),
       idFactory: { create: () => `live-${++id}` },
     });
     const oldDefinition = OPENAI_API_CONNECTION.models[0]!;
@@ -336,27 +342,9 @@ describe('createProviderOnboardingUseCase', () => {
       'configured-provider-1',
       'registration-intent-1',
     ];
-    const useCase = createProviderOnboardingUseCase({
-      discoveredModels: { readAvailable: () => undefined },
-      providerCatalog: {
-        generation: {
-          id: 'generation-1',
-          source_url: 'https://models.dev/api.json',
-          source_sha256: SHA,
-          synced_at: '2026-08-20T00:00:00.000Z',
-          policy_version: 1,
-        },
-        getConnection: providerConnectionId =>
-          providerConnectionId === 'openai-api'
-            ? { provider: OPENAI_PROVIDER, connection: OPENAI_API_CONNECTION }
-            : undefined,
-      },
-      runtimeBindings: runtimeBindings(),
+    const useCase = createScenario({
       modelCatalog: catalog,
       providerConfigurations: configurations,
-      providerAccounts: providerAccounts(),
-      accountModels: accountModels(),
-      modelRemoval: modelRemoval(),
       idFactory: { create: () => ids.shift() ?? 'unexpected-id' },
     });
 
@@ -409,27 +397,10 @@ describe('createProviderOnboardingUseCase', () => {
   });
 
   it('拒绝 public catalog 与 private binding 代际不一致', async () => {
-    const useCase = createProviderOnboardingUseCase({
-      discoveredModels: { readAvailable: () => undefined },
-      providerCatalog: {
-        generation: {
-          id: 'generation-2',
-          source_url: 'https://models.dev/api.json',
-          source_sha256: SHA,
-          synced_at: '2026-08-20T00:00:00.000Z',
-          policy_version: 1,
-        },
-        getConnection: () => ({
-          provider: OPENAI_PROVIDER,
-          connection: OPENAI_API_CONNECTION,
-        }),
-      },
-      runtimeBindings: runtimeBindings(),
+    const useCase = createScenario({
+      providerCatalog: providerCatalog(OPENAI_PROVIDER, 'generation-2'),
       modelCatalog: modelCatalog(),
       providerConfigurations: providerConfigurations(),
-      providerAccounts: providerAccounts(),
-      accountModels: accountModels(),
-      modelRemoval: modelRemoval(),
       idFactory: { create: () => 'unused' },
     });
 
@@ -482,27 +453,9 @@ describe('createProviderOnboardingUseCase', () => {
       models: [{ provider_model_id: 'gpt-existing', model_config_id: 'existing-model' }],
     });
     const ids = ['model-local-2', 'registration-intent-2'];
-    const useCase = createProviderOnboardingUseCase({
-      discoveredModels: { readAvailable: () => undefined },
-      providerCatalog: {
-        generation: {
-          id: 'generation-1',
-          source_url: 'https://models.dev/api.json',
-          source_sha256: SHA,
-          synced_at: '2026-08-20T00:00:00.000Z',
-          policy_version: 1,
-        },
-        getConnection: () => ({
-          provider: OPENAI_PROVIDER,
-          connection: OPENAI_API_CONNECTION,
-        }),
-      },
-      runtimeBindings: runtimeBindings(),
+    const useCase = createScenario({
       modelCatalog: catalog,
       providerConfigurations: configurations,
-      providerAccounts: providerAccounts(),
-      accountModels: accountModels(),
-      modelRemoval: modelRemoval(),
       idFactory: { create: () => ids.shift() ?? 'unexpected-id' },
     });
 
@@ -539,27 +492,9 @@ describe('createProviderOnboardingUseCase', () => {
       models: [{ provider_model_id: 'gpt-test', model_config_id: 'existing-model' }],
     });
     const createId = vi.fn(() => 'must-not-create');
-    const useCase = createProviderOnboardingUseCase({
-      discoveredModels: { readAvailable: () => undefined },
-      providerCatalog: {
-        generation: {
-          id: 'generation-1',
-          source_url: 'https://models.dev/api.json',
-          source_sha256: SHA,
-          synced_at: '2026-08-20T00:00:00.000Z',
-          policy_version: 1,
-        },
-        getConnection: () => ({
-          provider: OPENAI_PROVIDER,
-          connection: OPENAI_API_CONNECTION,
-        }),
-      },
-      runtimeBindings: runtimeBindings(),
+    const useCase = createScenario({
       modelCatalog: catalog,
       providerConfigurations: configurations,
-      providerAccounts: providerAccounts(),
-      accountModels: accountModels(),
-      modelRemoval: modelRemoval(),
       idFactory: { create: createId },
     });
 
@@ -583,27 +518,9 @@ describe('createProviderOnboardingUseCase', () => {
     catalog.registerUserModel.mockRejectedValueOnce(new Error('disk unavailable'));
     const configurations = providerConfigurations();
     const ids = ['model-local-3', 'endpoint-local-3', 'configured-provider-3', 'intent-3'];
-    const useCase = createProviderOnboardingUseCase({
-      discoveredModels: { readAvailable: () => undefined },
-      providerCatalog: {
-        generation: {
-          id: 'generation-1',
-          source_url: 'https://models.dev/api.json',
-          source_sha256: SHA,
-          synced_at: '2026-08-20T00:00:00.000Z',
-          policy_version: 1,
-        },
-        getConnection: () => ({
-          provider: OPENAI_PROVIDER,
-          connection: OPENAI_API_CONNECTION,
-        }),
-      },
-      runtimeBindings: runtimeBindings(),
+    const useCase = createScenario({
       modelCatalog: catalog,
       providerConfigurations: configurations,
-      providerAccounts: providerAccounts(),
-      accountModels: accountModels(),
-      modelRemoval: modelRemoval(),
       idFactory: { create: () => ids.shift() ?? 'unexpected-id' },
     });
 
@@ -623,27 +540,9 @@ describe('createProviderOnboardingUseCase', () => {
     const configurations = providerConfigurations();
     configurations.completeModelRegistration.mockRejectedValueOnce(new Error('disk unavailable'));
     const ids = ['model-local-4', 'endpoint-local-4', 'configured-provider-4', 'intent-4'];
-    const useCase = createProviderOnboardingUseCase({
-      discoveredModels: { readAvailable: () => undefined },
-      providerCatalog: {
-        generation: {
-          id: 'generation-1',
-          source_url: 'https://models.dev/api.json',
-          source_sha256: SHA,
-          synced_at: '2026-08-20T00:00:00.000Z',
-          policy_version: 1,
-        },
-        getConnection: () => ({
-          provider: OPENAI_PROVIDER,
-          connection: OPENAI_API_CONNECTION,
-        }),
-      },
-      runtimeBindings: runtimeBindings(),
+    const useCase = createScenario({
       modelCatalog: catalog,
       providerConfigurations: configurations,
-      providerAccounts: providerAccounts(),
-      accountModels: accountModels(),
-      modelRemoval: modelRemoval(),
       idFactory: { create: () => ids.shift() ?? 'unexpected-id' },
     });
 
@@ -691,33 +590,15 @@ describe('createProviderOnboardingUseCase', () => {
         },
       ]);
     const removal = modelRemoval();
-    const useCase = createProviderOnboardingUseCase({
-      discoveredModels: { readAvailable: () => undefined },
-      providerCatalog: {
-        generation: {
-          id: 'generation-1',
-          source_url: 'https://models.dev/api.json',
-          source_sha256: SHA,
-          synced_at: '2026-08-20T00:00:00.000Z',
-          policy_version: 1,
-        },
-        getConnection: providerConnectionId =>
-          providerConnectionId === 'openai-chatgpt-subscription'
-            ? {
-                provider: OPENAI_PROVIDER,
-                connection: CHATGPT_SUBSCRIPTION_CONNECTION,
-              }
-            : undefined,
-      },
-      runtimeBindings: runtimeBindings(),
-      modelCatalog: catalog,
-      providerConfigurations: configurations,
+    const useCase = createScenario({
       providerAccounts: {
         findConnectedAccountId: providerConnectionId =>
           providerConnectionId === 'openai-chatgpt-subscription' ? connectedAccountId : undefined,
       },
       accountModels: { discoverModels },
       modelRemoval: removal,
+      modelCatalog: catalog,
+      providerConfigurations: configurations,
       idFactory: { create: () => ids.shift() ?? 'unexpected-id' },
     });
 

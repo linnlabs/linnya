@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import type {
   HtmlElementImageCanvas,
   HtmlElementImageContext,
@@ -46,8 +47,9 @@ export function waitForHtmlCanvasPaint(
   signal?: AbortSignal
 ): Promise<void> {
   return new Promise((resolve, reject) => {
+    const timer = createTimer();
     const cleanup = () => {
-      clearTimeout(timer);
+      timer.cancel();
       canvas.removeEventListener('paint', onPaint);
       signal?.removeEventListener('abort', onAbort);
     };
@@ -65,7 +67,7 @@ export function waitForHtmlCanvasPaint(
         reject(error);
       }
     };
-    const timer = setTimeout(() => {
+    timer.start(() => {
       cleanup();
       // 只记录能力和生命周期现场，不包含正文、图片地址或任何Host配置。
       console.error('[Canvas] HTML paint timeout', {

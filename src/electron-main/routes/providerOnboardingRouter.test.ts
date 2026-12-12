@@ -10,7 +10,7 @@ import {
   type ProviderOnboardingUseCase,
 } from 'src/app-hosts/linnya/application/provider-onboarding';
 
-import { createProviderOnboardingRouter } from './providerOnboardingRouter';
+import { createProviderOnboardingRouter } from './modelOnboardingRouter';
 
 async function listen(server: Server): Promise<string> {
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));

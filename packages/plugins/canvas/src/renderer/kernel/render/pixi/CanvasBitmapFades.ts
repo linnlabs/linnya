@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import type { CanvasCardId } from '../../../../shared';
 import { CANVAS_BITMAP_FADE_MS } from '../../definitions/canvasBitmapFade';
 import {
@@ -32,7 +33,7 @@ export function canvasRetiringBitmapAlpha(progress: number): number {
 /** 只在真实旧/新位图共存时运行；120ms任务脉冲只改alpha，不排版、不进入纯绘制RAF。 */
 export class CanvasBitmapFades {
   private readonly fades = new Map<CanvasCardId, Fade>();
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly timer = createTimer();
   private enabled = true;
   constructor(
     private readonly options: {
@@ -43,7 +44,6 @@ export class CanvasBitmapFades {
     }
   ) {}
   private readonly pulse = () => {
-    this.timer = undefined;
     const now = performance.now();
     for (const [id, fade] of this.fades) {
       const wasVisible = fade.target.alpha > 0,
@@ -55,7 +55,7 @@ export class CanvasBitmapFades {
     this.schedule();
   };
   private schedule(): void {
-    if (this.fades.size && this.timer === undefined) this.timer = setTimeout(this.pulse, 8);
+    if (this.fades.size) this.timer.startIfIdle(this.pulse, 8);
   }
   private advance(fade: Fade, now: number): boolean {
     const progress = Math.min(1, (now - fade.started) / CANVAS_BITMAP_FADE_MS);
@@ -94,10 +94,7 @@ export class CanvasBitmapFades {
     if (fade.target.alpha === 0) this.options.appeared(id);
     setCanvasBitmapLayerAlpha(fade.target, 1);
     this.options.complete(id);
-    if (!this.fades.size) {
-      clearTimeout(this.timer);
-      this.timer = undefined;
-    }
+    if (!this.fades.size) this.timer.cancel();
   }
   cancel(id: CanvasCardId): void {
     const fade = this.fades.get(id);
@@ -105,10 +102,7 @@ export class CanvasBitmapFades {
     this.fades.delete(id);
     for (const previous of fade.previous)
       for (const region of previous.layer.regions) this.options.resources.release(region);
-    if (!this.fades.size) {
-      clearTimeout(this.timer);
-      this.timer = undefined;
-    }
+    if (!this.fades.size) this.timer.cancel();
   }
   finishOldest(): boolean {
     const first = this.fades.keys().next();
