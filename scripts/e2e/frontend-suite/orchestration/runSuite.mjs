@@ -21,7 +21,7 @@ function execute(command, args, log, env) {
 async function prepare(items, directory) {
   const started = performance.now();
   const scripts = [];
-  // 探针只判断开发后端新鲜度。远程 catalog 会直接使用同版 ZIP，完整套件要重建 Renderer 制品。
+  // 磁盘场景需要完整的随包资源，开发 catalog 单独打包当前要服务的插件。
   if (items.some(item => item.bundled)) scripts.push('package:plugins:official', 'prepare:extra-resources');
   if (items.some(item => item.cli)) scripts.push('build:linnya-cli');
   const log = join(directory, 'prepare.log');

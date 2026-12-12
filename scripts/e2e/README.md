@@ -14,6 +14,8 @@
 
 `--case` 使用清单首列的唯一名称，与套件和插件取交集。筛空会报错。套件检查开发构建，选中磁盘制品场景时重新打包官方插件并准备资源，按需构建 CLI。同一检出共享这些制品，避免同时跑多份。各脚本负责自身业务断言、夹具和会话清理。
 
+[本机开发 catalog](./plugin-remote/serve-dev-plugin-catalog.mjs) 每次启动都会从当前工作区重新打包所选插件。修改插件内容后，重启服务即可用原版本号下载新 ZIP。
+
 `--legacy-data` 只传同平台旧版生成的合成资料目录。Qdrant 故障注入须在限定的系统临时检出执行。安装态升级使用独立候选单独验收。Windows 场景需要[指定虚拟机与运行时](./knowledge-plugin/README.md)，仅在显式传 `--windows` 时连接。建议用 `--case knowledge-windows` 在干净候选上单跑，虚拟机内运行真实安装目录的桌面程序。
 
 结束时逐条输出脚本、结果和用时，再汇总准备与总耗时。`summary.json` 保存版本、工作区变化、参数、像素统计、耗时及未执行原因。每个场景目录有 `run.log`，支持[验收证据协议](../test-runner/features/acceptance-evidence/README.md)的脚本还留有检查和附件。默认使用独立临时目录，可用 `ACCEPTANCE_EVIDENCE_DIR` 指定新的输出目录。退出码 0 表示所选项全部通过，1 表示运行、断言或基线检查失败，2 表示没有失败但仍有未执行项。`--list` 仅预览。

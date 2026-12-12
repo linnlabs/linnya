@@ -60,7 +60,8 @@ async function main() {
   const manifest = JSON.parse(await fs.readFile(path.join(repoRoot, 'packages/plugins', pluginId, 'plugin.json'), 'utf8'));
   const zipName = `${pluginId}-${manifest.version}.zip`;
   const pluginZip = path.join(repoRoot, 'packages/plugins', pluginId, 'dist/artifacts', zipName);
-  if (!(await exists(pluginZip))) run('pnpm', ['--dir', `packages/plugins/${pluginId}`, 'run', 'package:artifact']);
+  // 开发期间源码和传递依赖会在同一版本下变化，启动时从当前工作区重新打包。
+  run('pnpm', ['--dir', `packages/plugins/${pluginId}`, 'run', 'package:artifact']);
 
   const runtimeRoot = path.join(repoRoot, 'dist', 'runtime-components');
   if ((manifest.requiresRuntimes ?? []).some(item => item.id === 'qdrant')) {
