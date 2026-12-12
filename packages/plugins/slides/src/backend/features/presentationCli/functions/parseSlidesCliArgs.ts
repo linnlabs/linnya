@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 import type { ConversationFileLocator } from '@app/schemas/file-locator';
 import { isSlideRasterSquareEnvelopeWithinBudget } from '@plugin/slides/shared/slideRasterization';
 import {
+  SLIDES_CLI_REPORT_VERSION,
   SlidesCliError,
   SlidesCliExitCode,
   type SlidesCliCommand,
@@ -65,7 +66,8 @@ Automation contract:
   render: stdout is one compact JSON report containing the presentation version and JPEG locators.
   exit status: a non-zero exit code means the command failed; do not pipe render through
   tail/|| true when checking whether rendering succeeded.
-  inspect: stdout is one compact JSON report; operational logs go to stderr.
+  inspect: stdout is one compact JSON report (schema v${SLIDES_CLI_REPORT_VERSION}). Operational logs go to stderr.
+  Each finding describes the evidence in message and gives the recommended next step in action.
   export: stdout is one compact JSON report with the version number and the .pptx locator.
   Linux execution requires DISPLAY or WAYLAND_DISPLAY (for CI, run under Xvfb).
 `;

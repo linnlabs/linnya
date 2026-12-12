@@ -14,6 +14,7 @@ import {
   SLIDES_CLI_VERSION,
   type SlidesCliInspectionReport,
 } from '../definitions/slidesCli';
+import { formatSlidesCliFindingMessage } from './formatSlidesCliFindingMessage';
 
 /**
  * CLI inspect 是 ppt_inspect 的机器可读投影：保留完整 finding，
@@ -57,6 +58,7 @@ export function buildSlidesCliInspectionReport(
       const policy = getDiagnosticCodePolicy(finding.code);
       return {
         ...finding,
+        message: formatSlidesCliFindingMessage(finding),
         action: getDiagnosticAction(finding.code),
         scope: policy.scope,
         category: policy.category,
