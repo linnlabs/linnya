@@ -41,12 +41,14 @@ export type {
 
 export { normalizeModelCapabilities } from './features/catalog-admission/functions/normalizeModelCapabilities';
 export { parseEditableModelPatch } from './features/catalog-admission/functions/parseEditableModelPatch';
-export { readDocumentOcrRoute } from './features/catalog-admission/functions/readDocumentOcrRoute';
-export { readTranscriptionRoute } from './features/catalog-admission/functions/readTranscriptionRoute';
-export { readModelEmbeddingRoute } from './features/catalog-admission/functions/readModelEmbeddingRoute';
-export { readModelInferenceRoute } from './features/catalog-admission/functions/readModelInferenceRoute';
-export { readModelImageGenerationRoute } from './features/catalog-admission/functions/readModelImageGenerationRoute';
-export { readModelRerankingRoute } from './features/catalog-admission/functions/readModelRerankingRoute';
+export {
+  readModelInferenceRoute,
+  readModelEmbeddingRoute,
+  readModelRerankingRoute,
+  readModelImageGenerationRoute,
+  readDocumentOcrRoute,
+  readTranscriptionRoute,
+} from './features/catalog-admission/functions/readModelCapabilityRoute';
 export {
   resolveExplicitDefaultModelsPath,
   sourceDefaultModelsPath,

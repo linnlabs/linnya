@@ -4,12 +4,14 @@ import {
 } from '@app/schemas/model-inference';
 import type { ModelConfig } from '../../../definitions/modelCatalog';
 import { normalizeModelCapabilities } from './normalizeModelCapabilities';
-import { readModelInferenceRoute } from './readModelInferenceRoute';
-import { readModelEmbeddingRoute } from './readModelEmbeddingRoute';
-import { readModelRerankingRoute } from './readModelRerankingRoute';
-import { readModelImageGenerationRoute } from './readModelImageGenerationRoute';
-import { readDocumentOcrRoute } from './readDocumentOcrRoute';
-import { readTranscriptionRoute } from './readTranscriptionRoute';
+import {
+  readModelInferenceRoute,
+  readModelEmbeddingRoute,
+  readModelRerankingRoute,
+  readModelImageGenerationRoute,
+  readDocumentOcrRoute,
+  readTranscriptionRoute,
+} from './readModelCapabilityRoute';
 import { isRecord } from '@linnya/foundation';
 
 type EditableModelPatch = Pick<
@@ -82,144 +84,52 @@ export function parseEditableModelPatch(
     patch.capabilities = capabilities;
   }
 
-  if ('inference_route' in value) {
+  // 按目录准入顺序处理，只校验本次显式提交的路由。首个错误就是返回给编辑表单的原因。
+  const fields = [
+    'inference_route',
+    'embedding_route',
+    'reranking_route',
+    'image_generation_route',
+    'document_ocr_route',
+    'transcription_route',
+  ] as const;
+  const submitted = fields.filter(field => field in value);
+  for (const field of submitted) {
     const modelName = value.model_name;
     if (typeof modelName !== 'string') {
-      return {
-        success: false,
-        reason: '更新 inference_route 时必须同时提交 model_name',
-      };
+      return { success: false, reason: `更新 ${field} 时必须同时提交 model_name` };
     }
     try {
-      const route = readModelInferenceRoute(value.inference_route, {
-        modelName,
-        hasChatCapability: true,
-      });
-      patch.inference_route = route === undefined ? undefined : projectEditedLanguageRoute(
-        route, existingModel, patch.capabilities ?? existingModel?.capabilities
-      );
+      switch (field) {
+        case 'inference_route': {
+          const route = readModelInferenceRoute(value[field], { modelName, hasChatCapability: true });
+          patch[field] = route && projectEditedLanguageRoute(
+            route, existingModel, patch.capabilities ?? existingModel?.capabilities
+          );
+          break;
+        }
+        case 'embedding_route':
+          patch[field] = readModelEmbeddingRoute(value[field], { modelName, hasEmbeddingCapability: true });
+          break;
+        case 'reranking_route':
+          patch[field] = readModelRerankingRoute(value[field], { modelName, hasRerankCapability: true });
+          break;
+        case 'image_generation_route':
+          patch[field] = readModelImageGenerationRoute(value[field], { modelName, hasImageGenerationCapability: true });
+          break;
+        case 'document_ocr_route':
+          patch[field] = readDocumentOcrRoute(value[field], { modelName, hasDocumentOcrCapability: true });
+          break;
+        case 'transcription_route':
+          patch[field] = readTranscriptionRoute(value[field], { modelName, hasAudioTranscriptionCapability: true });
+          break;
+      }
     } catch (error) {
-      return {
-        success: false,
-        reason: error instanceof Error ? error.message : 'inference_route 无效',
-      };
+      return { success: false, reason: error instanceof Error ? error.message : `${field} 无效` };
     }
   }
 
-  if ('embedding_route' in value) {
-    const modelName = value.model_name;
-    if (typeof modelName !== 'string') {
-      return {
-        success: false,
-        reason: '更新 embedding_route 时必须同时提交 model_name',
-      };
-    }
-    try {
-      patch.embedding_route = readModelEmbeddingRoute(value.embedding_route, {
-        modelName,
-        hasEmbeddingCapability: true,
-      });
-    } catch (error) {
-      return {
-        success: false,
-        reason: error instanceof Error ? error.message : 'embedding_route 无效',
-      };
-    }
-  }
-
-  if ('reranking_route' in value) {
-    const modelName = value.model_name;
-    if (typeof modelName !== 'string') {
-      return {
-        success: false,
-        reason: '更新 reranking_route 时必须同时提交 model_name',
-      };
-    }
-    try {
-      patch.reranking_route = readModelRerankingRoute(value.reranking_route, {
-        modelName,
-        hasRerankCapability: true,
-      });
-    } catch (error) {
-      return {
-        success: false,
-        reason: error instanceof Error ? error.message : 'reranking_route 无效',
-      };
-    }
-  }
-
-  if ('image_generation_route' in value) {
-    const modelName = value.model_name;
-    if (typeof modelName !== 'string') {
-      return {
-        success: false,
-        reason: '更新 image_generation_route 时必须同时提交 model_name',
-      };
-    }
-    try {
-      patch.image_generation_route = readModelImageGenerationRoute(value.image_generation_route, {
-        modelName,
-        hasImageGenerationCapability: true,
-      });
-    } catch (error) {
-      return {
-        success: false,
-        reason: error instanceof Error ? error.message : 'image_generation_route 无效',
-      };
-    }
-  }
-
-  if ('document_ocr_route' in value) {
-    const modelName = value.model_name;
-    if (typeof modelName !== 'string') {
-      return {
-        success: false,
-        reason: '更新 document_ocr_route 时必须同时提交 model_name',
-      };
-    }
-    try {
-      patch.document_ocr_route = readDocumentOcrRoute(value.document_ocr_route, {
-        modelName,
-        hasDocumentOcrCapability: true,
-      });
-    } catch (error) {
-      return {
-        success: false,
-        reason: error instanceof Error ? error.message : 'document_ocr_route 无效',
-      };
-    }
-  }
-
-  if ('transcription_route' in value) {
-    const modelName = value.model_name;
-    if (typeof modelName !== 'string') {
-      return {
-        success: false,
-        reason: '更新 transcription_route 时必须同时提交 model_name',
-      };
-    }
-    try {
-      patch.transcription_route = readTranscriptionRoute(value.transcription_route, {
-        modelName,
-        hasAudioTranscriptionCapability: true,
-      });
-    } catch (error) {
-      return {
-        success: false,
-        reason: error instanceof Error ? error.message : 'transcription_route 无效',
-      };
-    }
-  }
-
-  if (
-    'model_name' in value &&
-    !('inference_route' in value) &&
-    !('embedding_route' in value) &&
-    !('reranking_route' in value) &&
-    !('image_generation_route' in value) &&
-    !('document_ocr_route' in value) &&
-    !('transcription_route' in value)
-  ) {
+  if ('model_name' in value && submitted.length === 0) {
     return {
       success: false,
       reason: '更新 model_name 时必须原子更新对应的推理 route',

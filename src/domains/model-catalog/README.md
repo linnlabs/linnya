@@ -235,6 +235,8 @@ reference；不得复用 InferenceEndpoint 或恢复模型顶层 `provider`
 
 ## 准入规则
 
+[能力路由读取](./features/catalog-admission/functions/readModelCapabilityRoute.ts) 统一处理目录加载和编辑时的缺失、格式及模型身份校验。六个公开读取函数保留各自的参数与返回类型。OCR 和转写先检查能力，生图先解析格式；对话、向量和重排仍可解析未声明该能力的既有路由。编辑只处理显式提交的字段，保留首个错误和对工具图片许可的独立校验。
+
 - `chat`、`embedding`、`rerank`、`image_generation`、`document_ocr` 与
   `audio_transcription` 必须分别拥有自己的严格 route；
 - route 的 `endpoint_model_id`
