@@ -17,7 +17,6 @@ import { SqliteTelemetryAdapter } from '../../telemetry/sqlite.implementation';
 import { defaultObservationPreviewPort } from '../../tools/defaultPorts';
 import { createToolRuntimeHarness } from '../../../testkit/agent-harness/toolRegistryHarness';
 import { createAgentRunnerRuntimeHarness } from '../../../testkit/agent-harness/agentRunnerRuntimeHarness';
-import { HistoryRepository } from 'src/features/conversation/history/history.repository';
 import {
   createFlowHistoryAccessPort,
   HistoryHandlerService,
@@ -146,10 +145,9 @@ export async function createDurableFlowHarness(
     })
   );
   engine.registerNode(new graph.WaitUserNode({ auditPort: runtime.auditPort }));
-  const history = new HistoryRepository(eventStore);
   const persistence = new EventPersistenceCoordinator({
-    persistencePort: createConversationPersistencePort(history),
-    conversationAdmission: createDirectFlowConversationAdmissionPort(history),
+    persistencePort: createConversationPersistencePort(eventStore),
+    conversationAdmission: createDirectFlowConversationAdmissionPort(eventStore),
   });
   // 与生产装配一致：路由写入、Graph 在工具批次结算后取用，两边共用同一份待送达列表。
   const pendingUserInputs = new PendingUserInputRegistry();
@@ -186,7 +184,7 @@ export async function createDurableFlowHarness(
     },
   });
   const flow = new FlowOrchestrator(
-    new HistoryHandlerService(createFlowHistoryAccessPort(history)),
+    new HistoryHandlerService(createFlowHistoryAccessPort(eventStore)),
     runner,
     persistence,
     new FlowIncomingEventPreparer({ kind: 'disabled' }),
@@ -206,7 +204,6 @@ export async function createDurableFlowHarness(
     db,
     database,
     eventStore,
-    history,
     getToolExecutions: toolHarness.getExecutions,
     close: () => {
       toolHarness.restore();

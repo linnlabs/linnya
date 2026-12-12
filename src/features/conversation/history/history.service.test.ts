@@ -1,21 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, afterAll } from 'vitest';
 import type {
-  IEventStore,
   ConversationListItem,
   ReadRuntimeEventsOptions,
-  RunMetadata,
-  RunSession,
 } from '../../../app-hosts/linnya/adapters/persistence/event-store/event-store.interface';
-import { HistoryRepository } from './history.repository';
+import Database from 'better-sqlite3';
+import { createSqliteUiMessagesReader } from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
 import { HistoryService } from './history.service';
-import type { RoutedRuntimeEvent, RuntimeEvent } from '@linnlabs/linnkit/contracts';
+import type { RoutedRuntimeEvent } from '@linnlabs/linnkit/contracts';
 import { encodeConversationListCursor } from '../../../app-hosts/linnya/adapters/persistence/event-store/conversation-list-cursor';
 import { RUNTIME_EVENT_TYPES_NEVER_REPLAYED_TO_UI } from '@linnlabs/linnkit/runtime-kernel/events';
 import { ConversationSelectedAgentIdSchema } from '@app/schemas';
 import type { ConversationDeletionPort } from './definitions/conversationDeletionPort';
 import type { ConversationCleanupStatusPort } from './definitions/conversationCleanupStatusPort';
 
-class FakeEventStore implements IEventStore {
+class FakeEventStore {
   public conversations: ConversationListItem[] = [];
   public lastListProjectId: string | undefined = 'not-called';
   public lastListOptions: { limit?: number; cursor?: string; search?: string; projectId?: string } | undefined;
@@ -26,34 +24,6 @@ class FakeEventStore implements IEventStore {
     selectedAgentId: ConversationListItem['selected_agent_id'];
     projectId: string | null;
   } | undefined;
-
-  async beginRunSession(_conversationId: string, _runId: string, _metadata: RunMetadata): Promise<RunSession> {
-    throw new Error('not implemented');
-  }
-
-  async openRunSession(_conversationId: string, _runId: string): Promise<RunSession> {
-    throw new Error('not implemented');
-  }
-
-  async appendEventToRun(_session: RunSession, _event: RuntimeEvent): Promise<void> {
-    throw new Error('not implemented');
-  }
-
-  async replaceUserInputEvent(): Promise<{ deletedEventCount: number; deletedRunCount: number }> {
-    throw new Error('not implemented');
-  }
-
-  async completeRun(_session: RunSession): Promise<void> {
-    throw new Error('not implemented');
-  }
-
-  async failRun(_session: RunSession, _error: { code: string; message: string }): Promise<void> {
-    throw new Error('not implemented');
-  }
-
-  async ensureConversation(_conversationId: string, _initialEvents: RuntimeEvent[], _projectId?: string): Promise<void> {
-    throw new Error('not implemented');
-  }
 
   async readEvents(
     _conversationId: string,
@@ -75,10 +45,6 @@ class FakeEventStore implements IEventStore {
       conversations: this.conversations,
       hasMore: false,
     };
-  }
-
-  async deleteConversationsWithoutProject(): Promise<number> {
-    throw new Error('not implemented');
   }
 
   async getConversationMetadata(_conversationId: string): Promise<ConversationListItem | null> {
@@ -106,22 +72,13 @@ class FakeEventStore implements IEventStore {
   async materializeOriginConversation(): Promise<void> {
     throw new Error('not implemented');
   }
-
-  async deleteConversation(_conversationId: string): Promise<boolean> {
-    throw new Error('not implemented');
-  }
-
-  async truncateFromEvent(_conversationId: string, _eventId: string): Promise<{ found: boolean; deletedEventCount: number; deletedRunCount: number }> {
-    throw new Error('not implemented');
-  }
-
-  close(): void {
-    // noop
-  }
 }
 
+const db = new Database(':memory:');
+afterAll(() => db.close());
+
 function createHistoryService(
-  eventStore: IEventStore,
+  eventStore: FakeEventStore,
   deletion: ConversationDeletionPort = {
     async requestDeletion(): Promise<boolean> {
       throw new Error('deletion not expected in this test');
@@ -136,7 +93,7 @@ function createHistoryService(
     },
   },
 ): HistoryService {
-  return new HistoryService(new HistoryRepository(eventStore), deletion, cleanupStatus, async () => null);
+  return new HistoryService(eventStore, createSqliteUiMessagesReader(db), deletion, cleanupStatus, async () => null);
 }
 
 describe('HistoryService.listConversations', () => {

@@ -68,7 +68,7 @@ import {
   createToolRuntimeHarness,
   type ToolRuntimeHarness,
 } from 'src/app-hosts/linnya/testkit/agent-harness/toolRegistryHarness';
-import { HistoryRepository } from 'src/features/conversation/history/history.repository';
+import { readEventHistory } from '../../persistence/event-store/functions/readEventHistory';
 import { BaseTool, resolveToolResultImageDelivery, type ToolContext, type ToolParameterSchema } from 'src/tools/types';
 import { SubrunBatchTool } from 'src/tools/agent_control/subrun/batch';
 import { WriteToTableTool } from 'src/domains/markdown/tools';
@@ -195,11 +195,10 @@ function isFinalAnswerEvent(event: RuntimeEvent): event is FinalAnswerEvent {
 
 async function createHostToolFlow(tool: BaseTool, aiHarness: ScriptedInferenceHarness) {
   const eventStore = new InMemoryFlowEventStore();
-  const historyRepository = new HistoryRepository(eventStore);
-  const historyHandler = new HistoryHandlerService(createFlowHistoryAccessPort(historyRepository));
+  const historyHandler = new HistoryHandlerService(createFlowHistoryAccessPort(eventStore));
   const persistenceCoordinator = new EventPersistenceCoordinator({
-    persistencePort: createConversationPersistencePort(historyRepository),
-    conversationAdmission: createDirectFlowConversationAdmissionPort(historyRepository),
+    persistencePort: createConversationPersistencePort(eventStore),
+    conversationAdmission: createDirectFlowConversationAdmissionPort(eventStore),
   });
   const toolHarness = createToolRuntimeHarness([tool]);
   const engine = await buildFlowIntegrationEngine({
@@ -213,7 +212,6 @@ async function createHostToolFlow(tool: BaseTool, aiHarness: ScriptedInferenceHa
     createAgentRunnerRuntimeHarness({ costCollector: runtimePersistence.costCollector }),
   );
   return {
-    historyRepository,
     runtimePersistence,
     orchestrator: new FlowOrchestrator(
       historyHandler,
@@ -503,7 +501,7 @@ describe('Flow host forced-tool integration', () => {
     durableFlow = await createDurableFlowHarness(':memory:', aiHarness, [new SubrunBatchTool()]);
     const flow = {
       orchestrator: durableFlow.flow,
-      historyRepository: durableFlow.history,
+      eventStore: durableFlow.eventStore,
       runtimePersistence: durableFlow.runtime,
     };
     const projectId = createProjectLifecycle(durableFlow.db).create({ name: 'Host forced batch' });
@@ -588,7 +586,7 @@ describe('Flow host forced-tool integration', () => {
     expect(outputs).toHaveLength(1);
     expect(outputs[0]?.tool_call_id).toBe(decisions[0]?.tool_call_id);
     expect(finalAnswers).toHaveLength(1);
-    const persistedInput = await flow.historyRepository.readFrom(conversationId, 0);
+    const persistedInput = await readEventHistory(flow.eventStore, conversationId, 0);
     const userInputs = persistedInput.events.filter((event) => event.type === 'user_input');
     expect(userInputs).toHaveLength(1);
     const activity = { runId: 'table-fill-run-1', feature: 'table_fill' };

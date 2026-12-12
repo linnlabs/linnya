@@ -59,7 +59,7 @@ event-store/
 4. `ui-projection/sqliteCitationFactIndex.ts` 在 append/rebuild 时规范化 main/Subrun citation facts，窗口按 ref 查询
 5. `ui-projection/rebuildConversation.ts` 使用同一 governance 和 projector 从 `events` 重建 disposable read model
 6. `sqliteUiMessagesReader.ts` 将 SQL row 解析为 `ConversationUiMessageSchema` 后提供分页 API
-7. `HistoryRepository` 从 `IEventStore` 读取事实事件和元数据；Agent context 使用显式 routing scope
+7. `HistoryService` 从 `IEventStore` 读取事实事件和元数据；Flow 与上下文用量经 `readEventHistory` 按前台范围读全分页
 8. `Flow` 通过最小 persistence port 调用 `ensureConversation / openRunSession / appendEventToRun`
 9. sibling `../subrun-trace-history/` 的 parent trace projector 串行写紧凑历史；首帧保存 child 绑定，语义项保存正文，同事务同步父工具的轻量索引与 UI revision。历史 reader 按父工具与具体 subrun 查询并重建公开 trace DTO
 
@@ -145,7 +145,7 @@ ready 缓存也不能证明全部原始事件已重新校验；遇到当前版�
 - [`ui-projection/README.md`](./ui-projection/README.md)：Runtime fact 到 disposable Conversation UI read model 的权威投影边界
 - 独立 Linnkit 仓的 `src/runtime-kernel/README.md`
 - `src/app-hosts/linnya/adapters/flow/README.md`
-- `src/features/conversation/history/history.repository.ts`
+- `src/features/conversation/history/history.service.ts`
 
 ### 无 Runtime 身份的客户端提示
 

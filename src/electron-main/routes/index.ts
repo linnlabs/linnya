@@ -107,18 +107,7 @@ const TELEMETRY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 // 🔥 新模块化架构导入
 import { SQLiteEventStore } from '../../app-hosts/linnya/adapters/persistence/event-store';
-import {
-  readAfter,
-  readAround,
-  readBefore,
-  readRunFinalAnswer,
-  readWindowRefresh,
-  readSubrunTrace,
-  readTail,
-  readTurnIndex,
-} from '../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
-import { hasConversationUiProjectionRebuildFailure } from '../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/projectionRebuildFailures';
-import { HistoryRepository } from '../../features/conversation/history/history.repository';
+import { createSqliteUiMessagesReader } from '../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
 import { HistoryService } from '../../features/conversation/history/history.service';
 import { createConversationClientNoticeRouter } from '../../features/conversation/client-notices/clientNoticeRouter';
 import { createSqliteClientNoticeAdmission } from '../../app-hosts/linnya/adapters/persistence/conversation-client-notices/sqliteClientNoticeAdmission';
@@ -753,25 +742,8 @@ export async function configureRoutes(
     );
     executor.registerNode(new WaitUserNode({ auditPort }));
 
-    // 🔥 新架构：创建模块化服务
-    // 1. 历史管理模块
-    const historyRepository = new HistoryRepository(conversationEventStore, {
-      readWindowRefresh: (conversationId, query, scope) => readWindowRefresh(db, conversationId, query, scope),
-      readTail: (conversationId, limit, scope) => readTail(db, conversationId, limit, scope),
-      readBefore: (conversationId, cursor, limit, scope) => readBefore(db, conversationId, cursor, limit, scope),
-      readAfter: (conversationId, cursor, limit, scope) => readAfter(db, conversationId, cursor, limit, scope),
-      readAround: (conversationId, anchorMessageId, limit, scope) =>
-        readAround(db, conversationId, anchorMessageId, limit, scope),
-      readRunFinalAnswer: (conversationId, runId) => readRunFinalAnswer(db, conversationId, runId),
-      readTurnIndex: conversationId => readTurnIndex(db, conversationId),
-      readSubrunTrace: (conversationId, parentToolCallId, subrunId, options) =>
-        readSubrunTrace(db, conversationId, parentToolCallId, subrunId, options),
-      hasProjectionRebuildFailure: conversationId => hasConversationUiProjectionRebuildFailure(db, conversationId),
-    });
-    // 2. 流程协调模块 - 创建各个服务
-    const historyHandler = new HistoryHandlerService(
-      createFlowHistoryAccessPort(historyRepository)
-    );
+    const flowHistory = createFlowHistoryAccessPort(conversationEventStore);
+    const historyHandler = new HistoryHandlerService(flowHistory);
     // 这是当前 Backend App owner 的唯一 conversation lifecycle scope。Flow 与后续 History
     // 删除必须共享其中的 gate，私建第二个实例会重新打开 admission/cleanup 竞态窗口。
     const conversationLifecycle = createConversationRouteLifecycle({
@@ -810,7 +782,7 @@ export async function configureRoutes(
     const commandScope = commandProductionScope;
     const commandAgentRuntimes = projectCommandAgentRuntimes(commandScope);
     const persistenceCoordinator = new EventPersistenceCoordinator({
-      persistencePort: createConversationPersistencePort(historyRepository),
+      persistencePort: createConversationPersistencePort(conversationEventStore),
       conversationAdmission: createFlowConversationAdmissionPort(
         conversationLifecycle.persistenceAdmission
       ),
@@ -954,14 +926,15 @@ export async function configureRoutes(
     }
 
     const initializedHistoryService = new HistoryService(
-      historyRepository,
+      conversationEventStore,
+      createSqliteUiMessagesReader(db),
       conversationCleanup,
       conversationCleanup,
       createConversationContextUsageReader({
         readMetadata: conversationId =>
           conversationEventStore.getConversationMetadata(conversationId),
         readHistory: async conversationId =>
-          (await historyRepository.readForegroundFrom(conversationId)).events,
+          (await flowHistory.readForegroundFrom(conversationId)).events,
         toolRuntime: dependencies.agentToolEnvironment?.toolRuntime ?? defaultToolRuntimePort,
         toolManager: dependencies.agentToolEnvironment?.toolManager,
       })

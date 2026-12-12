@@ -28,7 +28,7 @@ import {
   clearPluginRuntimeStateForTests,
   setPluginRuntimeStateForTests,
 } from 'src/app-hosts/linnya/plugin-registry/pluginRuntimeState';
-import { HistoryRepository } from 'src/features/conversation/history/history.repository';
+import { readEventHistory } from '../../persistence/event-store/functions/readEventHistory';
 import {
   createFlowIntegrationRuntimePersistence,
   InMemoryFlowEventStore,
@@ -90,21 +90,18 @@ function createRunExecution(
 
 function createPersistenceHarness(): {
   eventStore: InMemoryFlowEventStore;
-  historyRepository: HistoryRepository;
   historyHandler: HistoryHandlerService;
   coordinator: EventPersistenceCoordinator;
   runtimePersistence: ReturnType<typeof createFlowIntegrationRuntimePersistence>;
 } {
   const eventStore = new InMemoryFlowEventStore();
-  const historyRepository = new HistoryRepository(eventStore);
-  const historyHandler = new HistoryHandlerService(createFlowHistoryAccessPort(historyRepository));
+  const historyHandler = new HistoryHandlerService(createFlowHistoryAccessPort(eventStore));
   return {
     coordinator: new EventPersistenceCoordinator({
-      persistencePort: createConversationPersistencePort(historyRepository),
-      conversationAdmission: createDirectFlowConversationAdmissionPort(historyRepository),
+      persistencePort: createConversationPersistencePort(eventStore),
+      conversationAdmission: createDirectFlowConversationAdmissionPort(eventStore),
     }),
     eventStore,
-    historyRepository,
     historyHandler,
     runtimePersistence: createFlowIntegrationRuntimePersistence(eventStore),
   };
@@ -176,7 +173,7 @@ describe('FlowOrchestrator interrupted termination', () => {
       turnId,
       agentId: 'default',
     });
-    expect((await persistence.historyRepository.readFrom(conversationId, 0)).events).toEqual(
+    expect((await readEventHistory(persistence.eventStore, conversationId, 0)).events).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ type: 'user_input', id: 'user_detached_host_owned' }),
       ]),
@@ -251,7 +248,7 @@ describe('FlowOrchestrator interrupted termination', () => {
     expect(result.terminationReason).toBe('interrupted');
     expect(foregroundRunId).toEqual(expect.any(String));
     expect(foregroundRunId).not.toBe('turn_interrupt_1');
-    const history = await persistence.historyRepository.readFrom('conv_interrupt_1', 0);
+    const history = await readEventHistory(persistence.eventStore, 'conv_interrupt_1', 0);
     expect(history.events).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -391,7 +388,7 @@ describe('FlowOrchestrator interrupted termination', () => {
     await Promise.resolve();
 
     expect(cancelResolved).toBe(false);
-    expect((await persistence.historyRepository.readFrom(conversationId, 0)).events).not.toEqual(
+    expect((await readEventHistory(persistence.eventStore, conversationId, 0)).events).not.toEqual(
       expect.arrayContaining([
         expect.objectContaining({ type: 'tool_output', tool_call_id: toolCallId }),
       ])
@@ -401,7 +398,7 @@ describe('FlowOrchestrator interrupted termination', () => {
     await cancellation;
     await execution;
 
-    expect((await persistence.historyRepository.readFrom(conversationId, 0)).events).toEqual(
+    expect((await readEventHistory(persistence.eventStore, conversationId, 0)).events).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           type: 'tool_output',
@@ -593,7 +590,7 @@ describe('FlowOrchestrator interrupted termination', () => {
 
     expect(foregroundRunId).toEqual(expect.any(String));
     expect(foregroundRunId).not.toBe('turn_contract_1');
-    const history = await persistence.historyRepository.readFrom('conv_contract_1', 0);
+    const history = await readEventHistory(persistence.eventStore, 'conv_contract_1', 0);
     expect(history.events.map(event => event.type)).toEqual([
       'user_input',
       'tool_output',

@@ -5,20 +5,19 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
-  createFlowHistoryAccessPort,
   HistoryHandlerService,
 } from './flow.history-handler.service';
 import type { ConversationNextRequest, RuntimeEvent, IncrementalEvent } from 'src/app-hosts/linnya/adapters/flow/flow.schemas';
-import { createMockHistoryRepository } from './__test-helpers__/mocks';
+import { createMockFlowHistoryAccessPort } from './__test-helpers__/mocks';
 
 describe('HistoryHandlerService', () => {
   let service: HistoryHandlerService;
-  let mockHistoryRepository: ReturnType<typeof createMockHistoryRepository>;
+  let historyPort: ReturnType<typeof createMockFlowHistoryAccessPort>;
   const testConversationId = 'conv_test_123';
 
   beforeEach(() => {
-    mockHistoryRepository = createMockHistoryRepository();
-    service = new HistoryHandlerService(createFlowHistoryAccessPort(mockHistoryRepository));
+    historyPort = createMockFlowHistoryAccessPort();
+    service = new HistoryHandlerService(historyPort);
     vi.clearAllMocks();
   });
 
@@ -62,7 +61,7 @@ describe('HistoryHandlerService', () => {
         },
       };
 
-      mockHistoryRepository.truncateFromEvent.mockResolvedValue({
+      historyPort.truncateFromEvent.mockResolvedValue({
         found: true,
         deletedEventCount: 5,
         deletedRunCount: 2,
@@ -73,7 +72,7 @@ describe('HistoryHandlerService', () => {
       expect(result.truncateHappened).toBe(true);
       expect(result.deletedEventCount).toBe(5);
       expect(result.deletedRunCount).toBe(2);
-      expect(mockHistoryRepository.truncateFromEvent).toHaveBeenCalledWith(
+      expect(historyPort.truncateFromEvent).toHaveBeenCalledWith(
         testConversationId,
         'msg_123'
       );
@@ -96,7 +95,7 @@ describe('HistoryHandlerService', () => {
         },
       };
 
-      mockHistoryRepository.truncateFromEvent.mockResolvedValue({
+      historyPort.truncateFromEvent.mockResolvedValue({
         found: false,
         deletedEventCount: 0,
         deletedRunCount: 0,
@@ -137,7 +136,7 @@ describe('HistoryHandlerService', () => {
         },
       ];
 
-      mockHistoryRepository.readForegroundFrom.mockResolvedValue({
+      historyPort.readForegroundFrom.mockResolvedValue({
         events: mockEvents,
         revision: 2,
       });
@@ -145,7 +144,7 @@ describe('HistoryHandlerService', () => {
       const events = await service.readHistory(testConversationId);
 
       expect(events).toEqual(mockEvents);
-      expect(mockHistoryRepository.readForegroundFrom).toHaveBeenCalledWith(testConversationId, 0);
+      expect(historyPort.readForegroundFrom).toHaveBeenCalledWith(testConversationId, 0);
     });
 
     it('应该支持从指定版本开始读取', async () => {
@@ -164,7 +163,7 @@ describe('HistoryHandlerService', () => {
         },
       ];
 
-      mockHistoryRepository.readForegroundFrom.mockResolvedValue({
+      historyPort.readForegroundFrom.mockResolvedValue({
         events: mockEvents,
         revision: 3,
       });
@@ -172,11 +171,11 @@ describe('HistoryHandlerService', () => {
       const events = await service.readHistory(testConversationId, 2);
 
       expect(events).toEqual(mockEvents);
-      expect(mockHistoryRepository.readForegroundFrom).toHaveBeenCalledWith(testConversationId, 2);
+      expect(historyPort.readForegroundFrom).toHaveBeenCalledWith(testConversationId, 2);
     });
 
     it('应该正确处理空历史', async () => {
-      mockHistoryRepository.readForegroundFrom.mockResolvedValue({
+      historyPort.readForegroundFrom.mockResolvedValue({
         events: [],
         revision: 0,
       });
@@ -184,7 +183,7 @@ describe('HistoryHandlerService', () => {
       const events = await service.readHistory(testConversationId);
 
       expect(events).toEqual([]);
-      expect(mockHistoryRepository.readForegroundFrom).toHaveBeenCalledWith(testConversationId, 0);
+      expect(historyPort.readForegroundFrom).toHaveBeenCalledWith(testConversationId, 0);
     });
   });
 
@@ -200,14 +199,14 @@ describe('HistoryHandlerService', () => {
       };
 
       const error = new Error('Database error');
-      mockHistoryRepository.truncateFromEvent.mockRejectedValue(error);
+      historyPort.truncateFromEvent.mockRejectedValue(error);
 
       await expect(service.processEvents(request, testConversationId)).rejects.toThrow('Database error');
     });
 
     it('应该处理读取历史中的异常', async () => {
       const error = new Error('Read error');
-      mockHistoryRepository.readForegroundFrom.mockRejectedValue(error);
+      historyPort.readForegroundFrom.mockRejectedValue(error);
 
       await expect(service.readHistory(testConversationId)).rejects.toThrow('Read error');
     });

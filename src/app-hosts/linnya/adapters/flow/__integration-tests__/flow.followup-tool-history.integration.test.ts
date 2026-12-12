@@ -53,7 +53,7 @@ import {
   EventPersistenceCoordinator,
 } from 'src/app-hosts/linnya/adapters/flow/flow.persistence';
 import { createDirectFlowConversationAdmissionPort } from 'src/app-hosts/linnya/adapters/flow/__test-helpers__/createDirectFlowConversationAdmissionPort';
-import { HistoryRepository } from 'src/features/conversation/history/history.repository';
+import { readEventHistory } from '../../persistence/event-store/functions/readEventHistory';
 import { BaseTool, type ToolContext, type ToolParameterSchema } from 'src/tools/types';
 import {
   createToolRuntimeHarness,
@@ -228,13 +228,12 @@ describe('Flow follow-up tool history integration', () => {
     const providerContinuations = providerContinuation('Need web search.');
     const finalAnswerContinuations = providerContinuation('Synthesize search result.');
     const eventStore = new InMemoryFlowEventStore();
-    const historyRepository = new HistoryRepository(eventStore);
     const historyHandler = new HistoryHandlerService(
-      createFlowHistoryAccessPort(historyRepository),
+      createFlowHistoryAccessPort(eventStore),
     );
     const persistenceCoordinator = new EventPersistenceCoordinator({
-      persistencePort: createConversationPersistencePort(historyRepository),
-      conversationAdmission: createDirectFlowConversationAdmissionPort(historyRepository),
+      persistencePort: createConversationPersistencePort(eventStore),
+      conversationAdmission: createDirectFlowConversationAdmissionPort(eventStore),
     });
     aiHarness = createScriptedInferenceHarness([
       {
@@ -316,7 +315,7 @@ describe('Flow follow-up tool history integration', () => {
 
     await orchestrator.next(firstRequest, () => {});
 
-    const firstHistory = await historyRepository.readFrom(conversationId, 0);
+    const firstHistory = await readEventHistory(eventStore, conversationId, 0);
     const searchDecisions = firstHistory.events.filter((event): event is ToolCallDecisionEvent => {
       if (!isToolCallDecisionEvent(event)) return false;
       return event.tool_name === 'web_search' && event.tool_call_id === 'call_search_1';
@@ -359,13 +358,12 @@ describe('Flow follow-up tool history integration', () => {
     const conversationId = 'conv_same_turn_tool_order';
     const currentPrompt = '你是谁，你为什么叫linnya';
     const eventStore = new InMemoryFlowEventStore();
-    const historyRepository = new HistoryRepository(eventStore);
     const historyHandler = new HistoryHandlerService(
-      createFlowHistoryAccessPort(historyRepository),
+      createFlowHistoryAccessPort(eventStore),
     );
     const persistenceCoordinator = new EventPersistenceCoordinator({
-      persistencePort: createConversationPersistencePort(historyRepository),
-      conversationAdmission: createDirectFlowConversationAdmissionPort(historyRepository),
+      persistencePort: createConversationPersistencePort(eventStore),
+      conversationAdmission: createDirectFlowConversationAdmissionPort(eventStore),
     });
     aiHarness = createScriptedInferenceHarness([
       {
