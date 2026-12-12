@@ -17,7 +17,6 @@ export interface UseBlockChromeDomSyncOptions {
   hasAnnotations: Ref<boolean>;
   revisionToolbarActive: ComputedRef<boolean>;
   isInHistoryMode: ComputedRef<boolean>;
-  isInSideBySideMode: ComputedRef<boolean>;
   setRenderVirtualizationKeepAlive: (
     reason: RenderVirtualizationKeepAliveReason,
     active: boolean
@@ -99,17 +98,13 @@ export function useBlockChromeDomSync(options: UseBlockChromeDomSyncOptions): Us
     watch(
       () => options.isInHistoryMode.value,
       (active) => {
-        options.rootBlockEl()?.classList.toggle('history-mode', active);
+        const rootBlock = options.rootBlockEl();
+        rootBlock?.classList.toggle('history-mode', active);
+        rootBlock?.classList.toggle('history-side-by-side-mode', active);
         options.setRenderVirtualizationKeepAlive('history-mode', active);
       },
       { immediate: true }
     )
-  );
-
-  stopHandles.push(
-    watch(() => options.isInSideBySideMode.value, (active) => {
-      options.rootBlockEl()?.classList.toggle('history-side-by-side-mode', active);
-    })
   );
 
   function cleanup(): void {

@@ -13,7 +13,6 @@
 @import './outline/OutlineToggleButton.css';
 @import './block-history/BlockHistoryLayout.css';
 @import './block-history/HistorySideBySide.css';
-@import './block-history/HistoryOverlay.css';
 @import './block-history/HistoryTimeline.css';
 @import './ai-writing/AiWriting.css';
 @import './table-ai-mode/TableAiComposerContext.css';

@@ -70,7 +70,6 @@
 1	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/ai-writing/AiWriting.css
 1	SCALE-06-z-index	apps/renderer/domains/editor/styles/features/ai-writing/AiWriting.css
 1	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/block-history/BlockHistoryLayout.css
-1	SCALE-06-z-index	apps/renderer/domains/editor/styles/features/block-history/HistoryOverlay.css
 1	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/document-settings/EditorAiInteractionSettingsSection.css
 1	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/outline/OutlineItem.css
 2	MOTION-02-non-compositor-motion	apps/renderer/domains/editor/styles/features/outline/OutlineToggleButton.css

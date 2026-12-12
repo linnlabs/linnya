@@ -46,8 +46,6 @@ function createDefaultUiState(): BlockHistoryUiState {
   return {
     mode: 'side-by-side',
     selectedVersionId: 'version-a',
-    selectedVersionIds: undefined,
-    focusedLineIndex: undefined,
     isLoading: false,
   }
 }
@@ -56,8 +54,6 @@ function createEmptyUiState(): BlockHistoryUiState {
   return {
     mode: 'none',
     selectedVersionId: undefined,
-    selectedVersionIds: undefined,
-    focusedLineIndex: undefined,
     isLoading: false,
   }
 }
@@ -74,8 +70,6 @@ function createStore(versions: readonly BlockVersion[]): BlockHistoryStore {
     ),
     setViewMode: vi.fn(),
     selectVersion: vi.fn(),
-    selectMultipleVersions: vi.fn(),
-    setFocusedLineIndex: vi.fn(),
     restoreVersion: vi.fn(async () => null),
     createVersion: vi.fn(async () => null),
     exitHistoryMode: vi.fn(),

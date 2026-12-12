@@ -49,19 +49,9 @@ export {
 
 // UI 组件
 export { default as HistorySideBySide } from './ui/HistorySideBySide.vue'
-export { default as HistoryOverlay } from './ui/HistoryOverlay.vue'
 export { default as HistoryTimeline } from './ui/HistoryTimeline.vue'
 
 // 工具函数
-export {
-  extractLinesFromContentJson,
-  computeLineDiff,
-  extractLinesFromText,
-  getNodePlainText,
-  type VersionLine,
-  type LineDiffResult,
-} from './utils/lineExtractor'
-
 export {
   createScrollSyncer,
   useScrollSync,

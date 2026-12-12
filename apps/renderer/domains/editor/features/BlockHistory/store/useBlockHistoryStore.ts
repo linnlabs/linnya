@@ -53,28 +53,12 @@ function createBlockHistoryState() {
     };
   }
 
-  function selectMultipleVersions(blockId: string, versionIds: string[]): void {
-    if (!uiStateByBlock.value[blockId]) {
-      uiStateByBlock.value[blockId] = getDefaultUiState();
-    }
-    uiStateByBlock.value[blockId].selectedVersionIds = versionIds;
-  }
-
-  function setFocusedLineIndex(blockId: string, lineIndex: number): void {
-    if (!uiStateByBlock.value[blockId]) {
-      uiStateByBlock.value[blockId] = getDefaultUiState();
-    }
-    uiStateByBlock.value[blockId].focusedLineIndex = lineIndex;
-  }
-
   function exitHistoryMode(blockId: string): void {
     if (uiStateByBlock.value[blockId]) {
       uiStateByBlock.value[blockId] = {
         ...uiStateByBlock.value[blockId],
         mode: 'none',
         selectedVersionId: undefined,
-        selectedVersionIds: undefined,
-        focusedLineIndex: undefined,
       };
     }
   }
@@ -100,8 +84,6 @@ function createBlockHistoryState() {
     getUiState,
     setViewMode,
     selectVersion,
-    selectMultipleVersions,
-    setFocusedLineIndex,
     exitHistoryMode,
     clearBlockHistory,
     isInHistoryMode,

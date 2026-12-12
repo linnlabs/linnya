@@ -18,7 +18,6 @@ describe('useBlockChromeDomSync', () => {
     const hasAnnotations = ref(false);
     const revisionToolbarActive = ref(false);
     const isInHistoryMode = ref(false);
-    const isInSideBySideMode = ref(false);
     const keepAlive = vi.fn((reason: RenderVirtualizationKeepAliveReason, active: boolean) => {
       void reason;
       void active;
@@ -33,7 +32,6 @@ describe('useBlockChromeDomSync', () => {
       hasAnnotations,
       revisionToolbarActive: computed(() => revisionToolbarActive.value),
       isInHistoryMode: computed(() => isInHistoryMode.value),
-      isInSideBySideMode: computed(() => isInSideBySideMode.value),
       setRenderVirtualizationKeepAlive: keepAlive,
     });
 
@@ -43,7 +41,6 @@ describe('useBlockChromeDomSync', () => {
     hasAnnotations.value = true;
     revisionToolbarActive.value = true;
     isInHistoryMode.value = true;
-    isInSideBySideMode.value = true;
     await nextTick();
 
     expect(outerEl.classList.contains('is-dragging')).toBe(true);

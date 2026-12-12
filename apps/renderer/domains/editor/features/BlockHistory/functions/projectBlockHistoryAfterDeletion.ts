@@ -22,8 +22,6 @@ export function projectBlockHistoryAfterDeletion(
         ...uiState,
         mode: 'none' as const,
         selectedVersionId: undefined,
-        selectedVersionIds: undefined,
-        focusedLineIndex: undefined,
       },
     };
   }
