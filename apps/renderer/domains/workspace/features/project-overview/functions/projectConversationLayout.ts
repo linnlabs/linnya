@@ -14,7 +14,7 @@ import {
  * 标题列与文件页名称列同一套上下限。默认 200px（14px 约 12 个汉字）：1400px 宽的窗口里详情栏
  * 占去右侧后，表格可用约 712px，六列默认宽度加列间距正好放下，不出现水平滚动；更长的标题截断，
  * 需要时拖宽。其余列的默认宽度放得下表头和常见取值，“轮次”只有两三位数字，所以下限比文件页的
- * 普通列（72px）低。
+ * 普通列（72px）低。详情栏的收起阈值按这组默认宽度算（ProjectConversations.css 的 1076px），改这里要同步改那里。
  */
 export const DEFAULT_PROJECT_CONVERSATION_COLUMN_WIDTHS: ProjectConversationColumnWidths = Object.freeze({
   title: 200,

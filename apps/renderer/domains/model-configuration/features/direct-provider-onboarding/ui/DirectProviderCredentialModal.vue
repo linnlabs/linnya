@@ -19,10 +19,14 @@
         </span>
         <SecretInput
           v-model="apiKey"
+          :aria-invalid="apiKeyError ? 'true' : undefined"
           class="settings-text-control"
           :placeholder="settingsMessage('settings.addModel.apiKey.placeholder')"
           :disabled="isSubmitting"
         />
+        <p v-if="apiKeyError" class="direct-provider-credential-error" role="alert">
+          {{ apiKeyError }}
+        </p>
       </div>
       <SettingsFeedback kind="error" :message="error ?? ''" />
     </div>
@@ -43,7 +47,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { ActionButtons, Modal, SecretInput } from '@linnya/renderer-ui';
 import { SettingsFeedback, useSettingsLocalization } from '@/domains/settings/public';
 import { DirectProviderOnboardingError } from '../definitions/directProviderOnboardingError';
@@ -67,7 +71,12 @@ const emit = defineEmits<{
 const { settingsMessage } = useSettingsLocalization();
 const apiKey = ref('');
 const isSubmitting = ref(false);
+// Key 为空是字段级错误，显示在输入框下方；其余失败与字段无关，仍显示在弹窗底部。
+const apiKeyError = ref<string | null>(null);
 const error = ref<string | null>(null);
+watch(apiKey, () => {
+  apiKeyError.value = null;
+});
 
 const primaryActionText = computed(() =>
   isSubmitting.value
@@ -84,13 +93,14 @@ async function submit(): Promise<void> {
   if (isSubmitting.value) return;
   isSubmitting.value = true;
   error.value = null;
+  apiKeyError.value = null;
   try {
     const result = await replaceDirectProviderCredential(
       props.providerConnectionDefinitionId,
       apiKey.value
     );
     if (!result.ok) {
-      error.value = settingsMessage('settings.addModel.error.apiKeyRequired');
+      apiKeyError.value = settingsMessage('settings.addModel.error.apiKeyRequired');
       return;
     }
     apiKey.value = '';

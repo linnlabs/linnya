@@ -5,7 +5,9 @@
 .sidebar-shell {
   position: fixed;
   top: var(--app-header-height, 40px);
-  left: 0;
+  /* 右缘贴正文左缘（锚点在 AppLayout.css 的 .content-area）：收放时侧栏跟着正文的 margin-left 过渡逐帧移动，
+     不自带位移动画，原因见 layout-transitions.css。展开静止时正文左缘等于侧栏宽度，侧栏正好落在 left: 0。 */
+  right: anchor(--app-layout-content left);
   height: calc(100vh - var(--app-header-height, 40px));
   z-index: 200;
   display: flex;

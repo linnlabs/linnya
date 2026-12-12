@@ -11,6 +11,8 @@
  * 3. 让各文档类型通过 register 的方式接入（开放-封闭原则）
  */
 
+import { useNotificationStore } from '@/app/notification';
+import { resolveCurrentWorkspaceMessage } from '../../functions/resolveCurrentWorkspaceMessage';
 import { useFileStore } from '@/app/active-document';
 import { createRepeatingTimer } from '@linnya/renderer-ui';
 import { storeToRefs } from 'pinia';
@@ -89,6 +91,20 @@ export async function requestSave(reason: SaveReason = 'manual'): Promise<boolea
   });
 }
 
+type SaveBeforeActionReason = Extract<SaveReason, 'view-switch' | 'before-unload' | 'ai-invoke'>;
+
+/** 关闭窗口、切换视图和调用 AI 在没有文档时也成立，显式保存则必须有会话。 */
+export function saveBeforeAction(reason: SaveBeforeActionReason): Promise<boolean> {
+  ensureHooks();
+  return orchestrator.enqueue('saveBeforeAction', () => saveBeforeActionInternal(reason));
+}
+
+async function saveBeforeActionInternal(reason: SaveBeforeActionReason): Promise<boolean> {
+  // 排队期间打开可能已取消。只在执行时判断，不能把遗留的未保存输入当成空白工作区。
+  if (!activeSession && !useFileStore().isDirty) return true;
+  return runActiveSaveInternal(reason);
+}
+
 /**
  * 主动关闭当前文件会话。
  *
@@ -136,7 +152,7 @@ export async function saveDeactivateThen(
   ensureHooks();
   return orchestrator.enqueue('saveDeactivateThen', async () => {
     await runSaveDeactivateThen({
-      save: () => runActiveSaveInternal('view-switch'),
+      save: () => saveBeforeActionInternal('view-switch'),
       deactivate: () => deactivateFileSessionInternal(),
       action,
       throwOnSaveFailure: options?.throwOnSaveFailure !== false,
@@ -218,8 +234,8 @@ async function runActiveSaveInternal(reason: SaveReason): Promise<boolean> {
   });
 
   if (!activeSession) {
-    console.log('[file-manager] runActiveSave: 无 activeSession，跳过');
-    return true;
+    useNotificationStore().show(resolveCurrentWorkspaceMessage('workspace.fileManager.save.failed'), 'error');
+    return false;
   }
   const handler = handlerRegistry.get(activeSession.type);
   if (!handler?.save) {

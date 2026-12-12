@@ -1,5 +1,5 @@
 import {
-  requestSave,
+  saveBeforeAction,
   getActiveFileSession,
   type FileSessionDescriptor,
 } from '@/domains/workspace/services/file-manager';
@@ -102,7 +102,7 @@ export function createWorkspaceContext(): WorkspaceContextPort {
     },
 
     async requestSaveBeforeAiInvoke() {
-      return await requestSave('ai-invoke');
+      return await saveBeforeAction('ai-invoke');
     },
   };
 }

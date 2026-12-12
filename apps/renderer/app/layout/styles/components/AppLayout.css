@@ -23,4 +23,6 @@
   min-width: 0;
   position: relative; /* 为 CharacterCount 提供定位上下文。 */
   background-color: var(--color-bg-default);
+  /* 侧栏与它在 Header 里的延伸用这个锚点把右缘贴在正文左缘上，见 layout-transitions.css。 */
+  anchor-name: --app-layout-content;
 }

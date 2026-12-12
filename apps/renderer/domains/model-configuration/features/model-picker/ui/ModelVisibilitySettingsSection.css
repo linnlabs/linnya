@@ -70,6 +70,9 @@
 .model-visibility-source-list .settings-list-row-title {
   display: flex;
   flex: 1;
+  /* 必须能收缩：作为 flex 子项默认的 min-width: auto 等于内容宽，overflow: visible 又不触发 0 下限，
+   * 很长的分组名会把这一行和整个滚动区撑宽出横向滚动条。名称自己的省略号在子项上。 */
+  min-width: 0;
   overflow: visible;
 }
 

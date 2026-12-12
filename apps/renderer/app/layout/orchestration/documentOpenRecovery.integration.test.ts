@@ -1,0 +1,153 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import { effectScope, nextTick } from 'vue';
+import { useFileStore } from '@/app/active-document';
+import { useDocumentTabsStore } from '@/app/document-tabs';
+import { useNavigationScope } from '@/app/navigation';
+import { useNotificationStore } from '@/app/notification';
+import {
+  deactivateFileSession, getActiveFileSession, registerFileTypeHandler, requestSave,
+  type FileSessionDescriptor,
+} from '@/domains/workspace/services/file-manager';
+import { useLayoutStore } from '../store/layoutStore';
+import { installDocumentTabsSync } from './documentTabs';
+import { createWorkspaceNavigation } from './workspaceNavigation';
+
+const ready = vi.hoisted(() => vi.fn<(surface: unknown, options: { signal: AbortSignal }) => Promise<void>>());
+vi.mock('@/shared/ports/documentSurfaceRuntimePort', () => ({
+  getDocumentSurfaceRuntimePort: () => ({ waitForSurfaceReady: ready }),
+}));
+vi.mock('@/domains/workspace/services/file-manager/handlers/markdown', () => ({ markdownHandler: {} }));
+vi.mock('@/app/plugins/registry', () => ({
+  getDocumentTypeByActiveType: (type: string) => ({
+    pluginId: type, activeDocumentType: type, fileSessionType: type, deferSurfaceUntilOpen: type === 'deferred',
+  }),
+}));
+vi.mock('@/app/plugins/enabledPluginsStore', () => ({
+  useEnabledPluginsStore: () => ({ isPluginEnabled: () => true }),
+}));
+vi.mock('@/domains/conversation/history/loader', () => ({ useHistoryLoader: vi.fn() }));
+vi.mock('@/domains/conversation/store/assistantStore', () => ({ useAssistantStore: vi.fn() }));
+vi.mock('@/domains/workspace/tree', () => ({ useWorkspaceTree: vi.fn() }));
+vi.mock('@/domains/workspace/features/project-overview/store/projectKnowledgeBaseModalStore', () => ({
+  useProjectKnowledgeBaseModalStore: () => ({ close: vi.fn() }),
+}));
+
+const open = vi.fn<(session: FileSessionDescriptor) => Promise<void>>();
+const save = vi.fn(async () => true);
+const navigation = createWorkspaceNavigation();
+const request = { projectId: 'project', documentId: 'article', type: 'editor' };
+const tabs = () => useDocumentTabsStore().stateFor(request.projectId);
+let watchers: ReturnType<typeof effectScope>;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  setActivePinia(createPinia());
+  useFileStore().setAutoSaveInterval(0);
+  useNavigationScope().enterProject(request.projectId);
+  for (const type of ['editor', 'deferred']) registerFileTypeHandler({ type, open, save });
+  watchers = effectScope();
+  watchers.run(installDocumentTabsSync);
+});
+
+afterEach(async () => {
+  watchers.stop();
+  await deactivateFileSession();
+});
+
+it('读取失败后不留下可输入的文档和标签', async () => {
+  open.mockRejectedValueOnce(new Error('read failed'));
+  await expect(navigation.openDocument(request)).rejects.toThrow('read failed');
+  await nextTick();
+  expect({
+    document: useLayoutStore().state.activeDocument, tabs: tabs().tabs,
+    session: getActiveFileSession(), path: useFileStore().currentFilePath,
+  }).toEqual({ document: null, tabs: [], session: null, path: null });
+});
+
+it.each(['editor', 'deferred'])('切换到 %s 失败后恢复原标签和可保存的会话', async type => {
+  await navigation.openDocument(request);
+  await nextTick();
+  const original = tabs();
+  open.mockRejectedValueOnce(new Error('missing'));
+  await expect(navigation.openDocumentTarget({ ...request, documentId: 'other', type })).rejects.toThrow('missing');
+  await nextTick();
+  expect(tabs()).toEqual(original);
+  expect(useLayoutStore().state.activeDocument?.id).toBe(request.documentId);
+  expect(getActiveFileSession()?.documentId).toBe(request.documentId);
+  expect(useFileStore().currentFilePath).toBe(request.documentId);
+  expect(await requestSave('manual')).toBe(true);
+  expect(save).toHaveBeenCalledTimes(2);
+});
+
+it('等待界面超时不登记标签，延后挂载的会话也要关闭', async () => {
+  ready.mockRejectedValueOnce(new Error('timeout'));
+  await expect(navigation.openDocument({ ...request, type: 'deferred' })).rejects.toThrow('timeout');
+  expect(useLayoutStore().state.activeDocument).toBeNull();
+  expect(tabs().tabs).toEqual([]);
+  expect(getActiveFileSession()).toBeNull();
+  expect(useFileStore().currentFilePath).toBeNull();
+});
+
+it('同项目内取消等待时恢复先前的文档', async () => {
+  await navigation.openDocument(request);
+  const started = waitForMount();
+  const pending = navigation.openDocument({ ...request, documentId: 'cancelled' });
+  await started;
+  await navigation.openWorkspace({ kind: 'project', projectId: request.projectId });
+  await pending;
+  expect(useLayoutStore().state.activeDocument?.id).toBe(request.documentId);
+  expect(getActiveFileSession()?.documentId).toBe(request.documentId);
+  expect(tabs().recent).toEqual([request.documentId]);
+});
+
+function waitForMount(): Promise<void> {
+  return new Promise(resolve => {
+    ready.mockImplementationOnce(async (_surface, { signal }) => {
+      resolve();
+      await new Promise<void>(finish => signal.addEventListener('abort', () => finish(), { once: true }));
+    });
+  });
+}
+
+it('连续打开时先前请求的取消不会撤销后来成功的文档', async () => {
+  const started = waitForMount();
+  const pending = navigation.openDocument(request);
+  await started;
+  expect(tabs().tabs).toEqual([]);
+  const selected = navigation.openDocument({ ...request, documentId: 'selected' });
+  await Promise.all([pending, selected]);
+  expect(useLayoutStore().state.activeDocument?.id).toBe('selected');
+  expect(tabs().recent).toEqual(['selected']);
+  expect(getActiveFileSession()?.documentId).toBe('selected');
+});
+
+it('打开过程中改选另一文档，旧读取退出后新文档能保存并关闭', async () => {
+  const started = new Promise<void>(resolve => {
+    open.mockImplementationOnce(async ({ openSignal }) => {
+      resolve();
+      await new Promise<void>(finish => openSignal?.addEventListener('abort', () => finish(), { once: true }));
+    });
+  });
+  const pending = navigation.openDocument(request);
+  await started;
+  const selected = navigation.openDocument({ ...request, documentId: 'selected' });
+  await Promise.all([pending, selected]);
+  expect(tabs().recent).toEqual(['selected']);
+  expect(getActiveFileSession()?.documentId).toBe('selected');
+  await navigation.closeWorkspaceDocument();
+  expect(save).toHaveBeenCalledOnce();
+  expect(useLayoutStore().state.activeDocument).toBeNull();
+  expect(useNotificationStore().isVisible).toBe(false);
+});
+
+it('无会话时关闭、切换不误报，显式保存则失败并提示', async () => {
+  await navigation.openEmptyProjectFiles('project');
+  await navigation.closeWorkspaceDocument();
+  expect(useNotificationStore().isVisible).toBe(false);
+  expect(await requestSave('manual')).toBe(false);
+  expect(useNotificationStore().isVisible).toBe(true);
+  expect(useNotificationStore().type).toBe('error');
+});

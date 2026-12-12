@@ -9,17 +9,27 @@
 
 /* === 左侧边栏过渡动画 === */
 
-/* sidebar-fade：滑动 + 淡入淡出 */
-.sidebar-fade-enter-active,
-.sidebar-fade-leave-active {
-  transition: transform var(--duration-long) var(--ease-standard), opacity var(--duration-long) var(--ease-standard);
-  will-change: transform, opacity; /* 提示浏览器优化渲染，防止白色闪烁 */
+/*
+ * 侧栏与它在 Header 里的延伸：跟着正文左缘滑出、滑入，不淡入淡出（2026-12-12 用户确定）。
+ *
+ * 侧栏右缘必须和正文左缘逐帧重合，所以侧栏不自带位移动画：两者的 right 用锚点贴在 .content-area 的左缘上
+ * （SidebarShell.css、AppHeader.css），收放时只有 .content-area 的 margin-left 一段过渡，侧栏在同一次排版里跟着它走。
+ * 被否决的做法：
+ * - Vue <transition>：要隔两帧才把 enter-from 换成 enter-to，侧栏比正文晚 2–4 帧起步，展开途中两条边最多差约 100px；
+ * - transform 位移：交给合成线程，正文的 margin 过渡在主线程，长文档每帧重排较重时屏幕上侧栏领先正文约一帧，峰值速度下差 25–30px；
+ * - left 位移过渡：能对齐，但新增一段触发排版的过渡，违反 design.md §7.3 的非合成器动效棘轮。
+ * 不要再给侧栏加 opacity 过渡：它跑在合成线程，浏览器会把同一帧起跑的 margin 过渡推迟到合成动画的起点，
+ * 点击后要多等一帧才开始动（实测从约 13ms 推到 22–30ms）。
+ */
+.app-layout .sidebar-shell,
+.app-layout .app-header .sidebar-extension {
+  /* display 用 allow-discrete：收起时侧栏先随正文完整滑出，结束那一刻才 display: none；展开时第一帧就显示，从窗口外滑入。 */
+  transition: display var(--duration-long) allow-discrete;
 }
 
-.sidebar-fade-enter-from,
-.sidebar-fade-leave-to {
-  opacity: 0;
-  transform: translateX(-100%); /* 从左侧滑入/滑出 */
+.app-layout.app-layout--sidebar-collapsed .sidebar-shell,
+.app-layout.app-layout--sidebar-collapsed .app-header .sidebar-extension {
+  display: none;
 }
 
 /* === 内容区域过渡 === */

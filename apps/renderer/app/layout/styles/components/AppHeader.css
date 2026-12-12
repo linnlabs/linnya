@@ -7,25 +7,16 @@
   -webkit-app-region: drag;
 }
 
+/* 与 .sidebar-shell 一样用右缘贴正文左缘。必须是 fixed：锚点只能是在它之前排好版的元素，
+   Header 里的绝对定位元素先于正文排版，拿不到正文的位置；fixed 元素在全部常规内容之后排版。
+   fixed 不跳出 .app-header 的层叠上下文，仍压在标题栏按钮下面。 */
 .app-header .sidebar-extension {
-  position: absolute;
+  position: fixed;
   top: 0;
-  left: 0;
+  right: anchor(--app-layout-content left);
   z-index: 100;
-  height: 100%;
+  height: var(--app-header-height, 40px);
   background-color: var(--color-bg-sidebar);
-}
-
-.app-header .sidebar-extension.sidebar-fade-enter-active,
-.app-header .sidebar-extension.sidebar-fade-leave-active {
-  transition: transform var(--duration-long) var(--ease-standard), opacity var(--duration-long) var(--ease-standard);
-  will-change: transform, opacity;
-}
-
-.app-header .sidebar-extension.sidebar-fade-enter-from,
-.app-header .sidebar-extension.sidebar-fade-leave-to {
-  opacity: 0;
-  transform: translateX(-100%);
 }
 
 .app-header-left {

@@ -6,14 +6,25 @@ import {
 import { openedTable, readTableLayout } from './openedTable';
 import { baseFileType } from '../../../shared/manifest/basePlugin';
 
+let components: typeof import('./documentComponents') | undefined;
+
+export async function loadDocumentComponents() {
+  // 磁盘插件即使命中模块缓存，再次 import 仍可能跨帧。挂载时直接复用打开阶段拿到的组件。
+  components ??= await import('./documentComponents');
+  return components;
+}
+
 export const baseFileHandler: FileTypeLifecycleHandler = {
   type: baseFileType.nodeType,
   deferSetFilePathUntilOpen: true,
   async open(session) {
     const target = { documentId: session.documentId };
     throwIfFileSessionOpenCancelled(session);
-    // 先让正文 owner 确认格式可读，避免把缺失或损坏的文档显示成空表。
-    const layout = await readTableLayout(target.documentId);
+    // 直接跳转可能早于空闲预载。并行读布局和加载页面，让宿主在两者就绪后再切换文档。
+    const [layout] = await Promise.all([
+      readTableLayout(target.documentId),
+      loadDocumentComponents(),
+    ]);
     throwIfFileSessionOpenCancelled(session);
     const opened = await notifyWorkspaceDocumentOpened(target);
     if (!opened.success) throw new Error(opened.error);

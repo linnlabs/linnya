@@ -241,6 +241,7 @@ Workspace Mutation Bus 的完整契约、发布规则和插件接入规范见 [W
 - Markdown / Slides：先挂 surface，等 surface ready，再激活 file-manager 或加载 deck；
 - Sheet：先由 file-manager handler 准备 pending open context，再挂 `SheetCanvas`；
 - 每次打开文档都有 AbortController，旧 intent 不能继续写入新 surface；
+- 普通打开和文档内跳转共用同一个打开流程。挂载期间由 `documentOpening` 禁用文档区输入，标签只同步已完成的打开。等待超时、读取失败或保留文档区的导航取消打开时，恢复上次成功的布局和项目，重新激活已经关闭的旧会话。连续点击时，最后一次打开继承同一个恢复点。离开文档区的导航直接接管布局；
 - 折叠右 pane 只改变 `visible/occupied`，不关闭文档；
 - 同一 navigation scope 内遵循“点哪哪出/换”：主区是对话时点击文档会打开/切换右侧文档 pane；主区是文档时点击对话会打开/切换右侧对话 pane；点击与主区同类内容只切主区，不影响右 pane；
 - 跨 navigation scope 点击对话或文档时，必须关闭当前右 pane，避免一个工作台同时展示两个项目的上下文；
@@ -350,6 +351,14 @@ Markdown Surface 在滚动 shell 外提供文档局部视口，并通过 Revisio
 由 Conversation 根据真实内容列 resize 自己调度，AppLayout 不依赖 conversation store。
 AppLayout 的 `.content-area` 规则必须限定到 `> .main-container > .content-area`，不能命中
 AnswerMessage 等 domain 内部的同名局部 class。
+
+侧栏按钮收放时只有 `.content-area` 的 `margin-left` 一段位移过渡。`Sidebar` 与 Header 里的侧栏延伸不自带位移动画，
+它们的 `right` 用 CSS 锚点（`anchor-name: --app-layout-content`）贴在 `.content-area` 左缘上，在同一次排版里跟着正文走，
+所以两条边同一帧起步、逐帧重合，快速反向也一样；侧栏不淡入淡出，点击后第一帧就跟着正文动。显隐由 AppLayout 上的 `app-layout--sidebar-collapsed`
+驱动（`display` 用 `allow-discrete`，滑出播完才隐藏），不用 Vue `<transition>`。为什么不用 `<transition>`、`transform` 或 `left`
+过渡，见 `styles/layout-transitions.css` 的注释。侧栏按钮按 renderer-ui design.md §8 的约定鼠标按下不取得焦点，
+编辑器里的光标和选区收放后原样保留，键盘聚焦按钮时焦点照常留在按钮上。改动这一块后运行 `pnpm -s probe accept sidebar-toggle`，
+它同时检查边缘对齐和这几条焦点规则。
 
 `useSidebarAnimationEvents` 以真实 `transitionend` 结束正常动效事务；拖拽侧栏时 CSS 已进入
 `panel-resizing` 并取消 transition，因此在手势结束且最终宽度提交到 DOM 后主动结束事务。过渡没走完又点一次时，浏览器用新的

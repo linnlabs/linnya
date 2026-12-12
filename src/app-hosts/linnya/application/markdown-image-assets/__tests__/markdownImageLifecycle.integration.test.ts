@@ -6,7 +6,8 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MediaPathNotAllowedError } from 'src/features/system/media/definitions/mediaErrors';
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
 import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
 import { MARKDOWN_DOCUMENT_SCHEMAS } from 'src/domains/markdown/features/document-storage/infrastructure/sqlite/schemas/document.schema';
@@ -90,6 +91,7 @@ describe('Markdown image lifecycle through Host providers', () => {
       .toFile(path.join(directory, 'second.webp'));
   });
   afterEach(async () => {
+    vi.restoreAllMocks();
     db.close();
     await fs.rm(root, { recursive: true, force: true });
   });
@@ -197,6 +199,45 @@ describe('Markdown image lifecycle through Host providers', () => {
     // 文件被删后不再写出路径，由界面说明“找不到文件”。
     await fs.rm(filePath);
     expect((await resolveMarkdownImageFiles({ sources: [assetSrc(image.assetId!)] }, deps)).files[0].path).toBeNull();
+  });
+
+  async function prepareAssetCopy() {
+    const { owned } = await create('![图](conversation:/plot.png)');
+    const [assetId] = owned();
+    const src = `media://load/asset-image/${Buffer.from(assetId).toString('base64url')}`;
+    const { contentRoot } = createManagedImageStoragePaths(root, storeId);
+    const copy = () => resolveMarkdownImageFiles({ sources: [src] }, { db, appDataRoot: root, contentRoot });
+    return { assetId, src, copy, contentRoot };
+  }
+
+  it('复制资产先核对账本归属和内容目录，拒绝目录外的地址而不查询文件', async () => {
+    const { assetId, src, copy } = await prepareAssetCopy();
+    db.prepare('UPDATE assets SET local_path = ? WHERE id = ?').run('conversation/absent.png', assetId);
+    const realpath = vi.spyOn(fs, 'realpath');
+    const lstat = vi.spyOn(fs, 'lstat');
+    await expect(copy()).rejects.toBeInstanceOf(MediaPathNotAllowedError);
+    db.prepare('DELETE FROM document_asset_links WHERE asset_id = ?').run(assetId);
+    await expect(copy()).resolves.toEqual({ files: [{ src, path: null }] });
+    expect(realpath).not.toHaveBeenCalled();
+    expect(lstat).not.toHaveBeenCalled();
+  });
+
+  it.each(['content', 'shard'])('复制资产拒绝 %s 目录越界链接，目标存在与缺失都不访问', async level => {
+    const { contentRoot, copy } = await prepareAssetCopy();
+    const file = (await copy()).files[0].path;
+    if (!file) throw new Error('Missing managed image');
+    const link = level === 'content' ? await fs.realpath(contentRoot) : path.dirname(file);
+    const outside = path.join(await fs.realpath(root), 'other-store');
+    await fs.rename(link, outside);
+    await fs.symlink(outside, link, 'junction');
+    const realpath = vi.spyOn(fs, 'realpath');
+    const lstat = vi.spyOn(fs, 'lstat');
+    await expect(copy()).rejects.toBeInstanceOf(MediaPathNotAllowedError);
+    await fs.unlink(path.join(outside, path.relative(link, file)));
+    await expect(copy()).rejects.toBeInstanceOf(MediaPathNotAllowedError);
+    // realpath 只能接触可信根，逐段检查必须停在链接，不能先探测另一个 store。
+    expect(new Set(realpath.mock.calls.map(([entry]) => entry))).toEqual(new Set([root]));
+    expect(lstat.mock.calls.every(([entry]) => !String(entry).startsWith(outside))).toBe(true);
   });
 
   it('releases rejected Pending-only ownership and rolls back document links with failed receipt commit', async () => {

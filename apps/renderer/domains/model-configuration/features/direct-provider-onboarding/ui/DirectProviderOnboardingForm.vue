@@ -5,7 +5,6 @@
   >
     <SettingsRow
       :label="settingsMessage('settings.addModel.apiKey.label')"
-      :hint="settingsMessage('settings.addModel.apiKey.providerDescription')"
       :error="apiKeyError ?? undefined"
     >
       <SecretInput
@@ -14,15 +13,19 @@
         class="settings-text-control"
         :placeholder="settingsMessage('settings.addModel.apiKey.placeholder')"
       />
-      <button
-        v-if="selectedConnection?.setup_help_url"
-        type="button"
-        class="settings-external-link"
-        @click="openSetupHelp"
-      >
-        <LinkIcon class="settings-external-link-icon" />
-        <span>{{ settingsMessage('settings.addModel.apiKey.obtain') }}</span>
-      </button>
+      <!-- 获取 Key 的链接放在说明区，输入框下方第一行留给字段错误，错误才能紧贴输入框。 -->
+      <template #hint>
+        {{ settingsMessage('settings.addModel.apiKey.providerDescription') }}
+        <button
+          v-if="selectedConnection?.setup_help_url"
+          type="button"
+          class="settings-external-link"
+          @click="openSetupHelp"
+        >
+          <LinkIcon class="settings-external-link-icon" />
+          <span>{{ settingsMessage('settings.addModel.apiKey.obtain') }}</span>
+        </button>
+      </template>
     </SettingsRow>
 
     <div class="add-model-submit">

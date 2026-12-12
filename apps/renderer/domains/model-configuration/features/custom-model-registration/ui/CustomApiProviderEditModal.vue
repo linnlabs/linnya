@@ -20,10 +20,14 @@
         </span>
         <CustomTextInput
           v-model="form.providerName"
+          :aria-invalid="providerNameError ? 'true' : undefined"
           class="settings-text-control"
           :placeholder="settingsMessage('settings.addModel.customProvider.placeholder')"
           :disabled="isSubmitting"
         />
+        <p v-if="providerNameError" class="provider-connection-edit-error" role="alert">
+          {{ providerNameError }}
+        </p>
       </div>
 
       <div class="provider-connection-edit-field">
@@ -51,12 +55,16 @@
         </span>
         <CustomTextInput
           v-model="form.baseUrl"
+          :aria-invalid="baseUrlError ? 'true' : undefined"
           class="settings-text-control"
           :placeholder="
             capabilityAddress?.example ?? settingsMessage('settings.addModel.apiUrl.placeholder')
           "
           :disabled="isSubmitting"
         />
+        <p v-if="baseUrlError" class="provider-connection-edit-error" role="alert">
+          {{ baseUrlError }}
+        </p>
         <span v-if="capabilityAddress" class="provider-connection-edit-hint">{{
           capabilityAddress.hint
         }}</span>
@@ -98,7 +106,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import {
   CUSTOM_CAPABILITY_API_FORMATS,
   normalizeCustomCapabilityBaseUrl,
@@ -157,7 +165,22 @@ const capabilityAddress = computed(() =>
     : undefined
 );
 const isSubmitting = ref(false);
+// 名称、地址为空或不合法是字段级错误，显示在对应输入框下方；其余失败与字段无关，仍显示在弹窗底部。
+const providerNameError = ref<string | null>(null);
+const baseUrlError = ref<string | null>(null);
 const error = ref<string | null>(null);
+watch(
+  () => form.providerName,
+  () => {
+    providerNameError.value = null;
+  }
+);
+watch(
+  () => form.baseUrl,
+  () => {
+    baseUrlError.value = null;
+  }
+);
 
 const customApiFormatOptions = computed<CustomSelectOption[]>(() =>
   CUSTOM_API_FORMAT_OPTIONS.map(option => ({
@@ -172,10 +195,12 @@ const primaryActionText = computed(() =>
     : settingsMessage('settings.modelPicker.dialog.save')
 );
 
-function resolveIssue(issue: CustomApiProviderEditIssue): string {
-  return issue === 'provider_name_required'
-    ? settingsMessage('settings.modelPicker.editCustomProvider.providerNameRequired')
-    : settingsMessage('settings.addModel.error.apiUrlInvalid');
+function showIssue(issue: CustomApiProviderEditIssue): void {
+  if (issue === 'provider_name_required') {
+    providerNameError.value = settingsMessage('settings.addModel.error.providerGroupRequired');
+    return;
+  }
+  baseUrlError.value = settingsMessage('settings.addModel.error.apiUrlInvalid');
 }
 
 function handleClose(): void {
@@ -187,6 +212,8 @@ async function submit(): Promise<void> {
   if (isSubmitting.value) return;
   isSubmitting.value = true;
   error.value = null;
+  providerNameError.value = null;
+  baseUrlError.value = null;
   try {
     const nextBaseUrl = normalizeCustomCapabilityBaseUrl('openai_embeddings', form.baseUrl);
     if (
@@ -201,7 +228,7 @@ async function submit(): Promise<void> {
       ? await updateCustomCapabilityProvider(props.provider.providerName, form)
       : await updateCustomApiProvider(props.provider.providerName, form);
     if (!result.ok) {
-      error.value = resolveIssue(result.issue);
+      showIssue(result.issue);
       return;
     }
     form.credentialSecret = '';

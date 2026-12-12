@@ -268,6 +268,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 - 循环动画（`infinite`：旋转、脉冲、微光、跑马灯）的周期由动画本身决定，不套时长刻度，也不要求使用 `--ease-*`。
 - 用户开启“减少动态效果”时，四个时长 token 会被置为接近 0，经由 token 的过渡自动立即完成；因此用 token 写的过渡不要再单独写 `@media (prefers-reduced-motion) { transition: none }`，那只会让结束事件不再触发。直接写在关键帧里的循环动画（如加载指示）必须自行提供 `prefers-reduced-motion` 规则：装饰性的微光、脉冲、光标闪烁在该偏好下停用；表示“正在进行”的旋转指示可以保留。一次性的进入动画使用 `--duration-*` 与 `--ease-enter`，减少动态效果时随 token 立即完成。
 - 正文宽度随过渡变化时（例如侧栏按钮收放），正文在过渡的每一帧按当时的宽度连续换行，不用“先按终态排一次、再平移过去”（2026-12-12 用户确定）。为保证满帧，过渡期间只有视口附近的块逐帧重排，屏幕外的块暂不排版，过渡结束再一次排到最终宽度并保持阅读位置，做法见编辑器的 [width-transition-layout](../../../apps/renderer/domains/editor/features/width-transition-layout/README.md)。
+- 侧栏按钮收放时，侧栏右缘与正文左缘逐帧重合：只有正文的 `margin-left` 一段过渡，侧栏用 CSS 锚点贴在正文左缘上跟着走，不淡入淡出（2026-12-12 用户确定）。不要给侧栏另配一段位移动画：Vue `<transition>` 晚两帧起步，`transform` 在合成线程上会比主线程的正文排版领先一帧，两条边都会分开。也不要加 `opacity` 过渡：合成线程上的淡入会让同一帧起跑的正文过渡等它一帧，点击后晚一帧才开始动。做法见 [layout-transitions.css](../../../apps/renderer/app/layout/styles/layout-transitions.css)，验收用 `pnpm -s probe accept sidebar-toggle`。
 - 侧栏与右侧面板的分割条保持硬夹紧：侧栏 200–500px、默认 260px，只有按钮能收起，收起后保留宽度。分割条的死区、橡皮筋、磁吸、拖过最小值预览收起、松手弹簧，以及把侧栏宽度改成 `transform`，2026-10-28 评审时都被否决，不要再提。
 - `--transition-fast` / `--transition-normal` / `--transition-slow` 是 2.x 旧别名，分别指向 micro、medium、long；仓内新代码使用 `--duration-*`。
 
@@ -331,6 +332,8 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 只在 `:focus-visible` 上显示焦点环，鼠标点击不显示。Host 的 document baseline 已为所有键盘可聚焦元素提供这一焦点环（文本输入、可编辑区与脚本聚焦的 `tabindex="-1"` 容器除外），组件不需要重复声明；组件改用其他焦点表达（例如输入框的强调色边框、行内按钮显露）时，必须保证键盘焦点同样可见。不要在基础选择器上写 `outline: none` 关掉焦点环。
 
 平时隐藏、悬停才出现的行内操作，在所在行 `:focus-within` 时也必须显示，否则键盘用户会聚焦到看不见的按钮。
+
+只改变布局、不打开新界面的按钮（例如标题栏的侧栏收放按钮），鼠标按下时不取得焦点（在按钮上写 `@mousedown.prevent`）。编辑器里的光标和选区原样保留，点完可以直接接着输入。否则焦点留在按钮上，接着敲的字会丢掉，敲到空格还会再按一次按钮。键盘 Tab 到按钮、按空格或回车时不经过 mousedown，焦点照常留在按钮上，按钮的读屏语义不变。会打开对话框、菜单或切换到别的界面的按钮照常取得焦点，由新界面负责焦点去向。
 
 **文字选中。** 按桌面应用的习惯，界面文字不可选：按钮、导航、标题、标签、说明、卡片和面板标题都不能被拖选。Host 在 `body` 上默认 `user-select: none`，只有正文类内容由各自 owner 显式开启 `user-select: text`（编辑器、对话消息、文档预览、技能文件预览、画布文字等）；输入框、文本域与可编辑区域不受影响。`BaseButton`、`IconButton` 自身也不可选，放进正文区域里同样拖不选。新增正文区域时在它自己的样式里开启选中；正文里夹带的界面部分（工具卡标题、思考标题、操作栏）在各自样式里关掉。
 

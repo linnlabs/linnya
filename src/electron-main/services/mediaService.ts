@@ -28,8 +28,10 @@ import type { UserFacingMessage } from '@app/schemas';
 import {
   getAudioRecordingsPath,
   getDocumentMediaPath,
-  getDocumentMediaDirForNode,
+  getWorkspaceRoot,
+  resolveDocumentMediaDirForNode,
 } from '../../shared/utils/pathManager.js';
+import { prepareManagedFileCreation } from '../../features/system/media/functions/resolveManagedReadPath.js';
 import {
   buildDocImageLocator,
   buildDocImageRelativePath,
@@ -124,18 +126,23 @@ function normalizeImageExtension(extension: string): string {
   return normalized;
 }
 
-function buildDocImageMediaUrl(documentMediaFilePath: string): string {
+async function prepareEmbeddedImage(params: { documentNodeId: string; extension: string }) {
+  const imageDir = resolveDocumentMediaDirForNode(params.documentNodeId);
+  // 文档身份必须原样占一个路径段。清洗会保留点段或把不同 ID 映射到同一目录，不能用于授权写入。
+  if (path.basename(imageDir) !== params.documentNodeId) {
+    throw new MediaInvalidFilePathError(DOC_IMAGE_MEDIA_OPERATION);
+  }
+  const address = path.join(imageDir, `${uuidv4()}${params.extension}`);
+  // locator 使用工作区的逻辑地址，写入使用逐段检查后的物理地址，避免工作区根别名影响相对路径。
   const relativePath = buildDocImageRelativePath({
-    documentMediaRoot: getDocumentMediaPath(),
-    documentMediaFilePath,
+    documentMediaRoot: getDocumentMediaPath({ ensureDirectory: false }),
+    documentMediaFilePath: address,
   });
-  return buildDocImageLocator(relativePath);
-}
-
-function buildEmbeddedImageFilePath(params: { documentNodeId: string; extension: string }): string {
-  const imageDir = getDocumentMediaDirForNode(params.documentNodeId);
-  const uniqueId = uuidv4();
-  return path.join(imageDir, `${uniqueId}${params.extension}`);
+  const filePath = await prepareManagedFileCreation(address, {
+    root: getWorkspaceRoot(),
+    privateDirectory: imageDir,
+  });
+  return { filePath, locator: buildDocImageLocator(relativePath) };
 }
 
 // ============================================================================
@@ -153,16 +160,16 @@ export async function embedImageBytes(params: {
   }
 
   const extension = normalizeImageExtension(params.extension);
-  const filePath = buildEmbeddedImageFilePath({
+  const { filePath, locator } = await prepareEmbeddedImage({
     documentNodeId: params.documentNodeId,
     extension,
   });
   const buffer = Buffer.from(params.imageDataBuffer);
-  await fs.writeFile(filePath, buffer);
+  await fs.writeFile(filePath, buffer, { flag: 'wx' });
 
   return {
     success: true,
-    locator: buildDocImageMediaUrl(filePath),
+    locator,
     fileName: params.fileName || path.basename(filePath),
     fileSize: buffer.length,
   };
@@ -177,16 +184,16 @@ export async function embedImageFile(params: {
   }
 
   const extension = normalizeImageExtension(path.extname(params.sourcePath));
-  const filePath = buildEmbeddedImageFilePath({
+  const { filePath, locator } = await prepareEmbeddedImage({
     documentNodeId: params.documentNodeId,
     extension,
   });
-  await fs.copyFile(params.sourcePath, filePath);
+  await fs.copyFile(params.sourcePath, filePath, fs.constants.COPYFILE_EXCL);
   const stats = await fs.stat(filePath);
 
   return {
     success: true,
-    locator: buildDocImageMediaUrl(filePath),
+    locator,
     fileName: path.basename(params.sourcePath),
     fileSize: stats.size,
   };

@@ -22,7 +22,7 @@ const FloatingToolbarContainer = defineAsyncComponent(
 );
 import CommandApprovalPageOwner from '../domains/conversation/features/command-approval/ui/CommandApprovalPageOwner.vue';
 import { initFileManager, syncFileManagerHandlers } from '../domains/workspace/services/file-manager/setup';
-import { requestSave } from '../domains/workspace/services/file-manager/index';
+import { saveBeforeAction } from '../domains/workspace/services/file-manager/index';
 import { prepareWindowClose } from './lifecycle/orchestration/prepareWindowClose';
 import WindowCloseDecisionHost from './lifecycle/ui/WindowCloseDecisionHost.vue';
 import { createWorkspaceNavigation } from './layout/orchestration/workspaceNavigation';
@@ -155,7 +155,7 @@ onMounted(async () => {
     disposeWindowCloseRequest = window.electronAPI.onWindowCloseRequest(async (request) => {
       console.log('[App.vue] 收到窗口关闭请求');
       const result = await prepareWindowClose({
-        requestSave: () => requestSave('before-unload'),
+        requestSave: () => saveBeforeAction('before-unload'),
         reportUnexpectedFailure: (error) => {
           console.error('[App.vue] 窗口关闭前保存发生未预期异常:', error);
         },

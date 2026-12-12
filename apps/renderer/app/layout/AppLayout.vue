@@ -21,16 +21,16 @@
       'file-dropdown-is-open': uiStore.isFileDropdownOpen,
       'block-hover-enabled': editorDocumentSettings.blockHoverEnabled,
       'app-layout--sidebar-animating': isSidebarAnimating,
+      'app-layout--sidebar-collapsed': !uiStore.sidebarVisible,
       'app-layout--workspace-stage': isWorkspaceStageActive,
     }"
   >
     <!-- 头部导航栏 -->
     <AppHeader />
-    
-    <!-- 左侧边栏 -->
-    <transition name="sidebar-fade">
-      <Sidebar v-show="uiStore.sidebarVisible" />
-    </transition>
+
+    <!-- 左侧边栏：显隐由上面的 app-layout--sidebar-collapsed 驱动，不用 <transition>（它要隔两帧才换到终态类，
+         侧栏会比正文晚起步）。位置贴在 .content-area 左缘上随正文走，见 layout-transitions.css。 -->
+    <Sidebar />
     
     <!-- 主体容器 -->
     <div class="main-container">

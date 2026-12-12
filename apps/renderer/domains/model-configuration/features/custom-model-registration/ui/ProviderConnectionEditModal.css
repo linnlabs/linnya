@@ -32,6 +32,15 @@
   color: var(--color-text-tertiary);
 }
 
+/* 字段级错误：紧贴输入框，与说明同一字阶；字段本身的红框由输入控件的 aria-invalid 负责。 */
+.provider-connection-edit-error {
+  margin: 0;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-normal);
+  color: var(--color-error-text);
+  overflow-wrap: anywhere;
+}
+
 .provider-connection-edit-content .settings-feedback {
   margin: 0;
   overflow-wrap: anywhere;
