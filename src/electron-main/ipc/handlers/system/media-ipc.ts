@@ -185,12 +185,7 @@ export function registerMediaHandlers(): void {
         new MediaSourceWindowNotFoundError(),
         'system.media.dialog.openFailed',
       );
-      return {
-        canceled: true,
-        success: false,
-        error: failure.error,
-        userMessage: failure.userMessage,
-      };
+      return { canceled: false, ...failure };
     }
 
     try {
@@ -202,14 +197,15 @@ export function registerMediaHandlers(): void {
         properties: ['openFile'],
       });
 
-      if (result.canceled || result.filePaths.length === 0) {
+      // 编辑器对取消保持静默，只有用户主动取消才能走这条分支。
+      if (result.canceled) {
         return { canceled: true, success: false };
       }
 
       await issueReadGrantsFromDialogResult(result);
       const sourcePath = result.filePaths[0];
-      mediaDialogDirectory.rememberFile(sourcePath);
       const { filePath } = await assertReadablePath(sourcePath, 'image');
+      mediaDialogDirectory.rememberFile(sourcePath);
       const embedResult = await embedImageFile({
         documentNodeId,
         sourcePath: filePath,
@@ -222,12 +218,7 @@ export function registerMediaHandlers(): void {
       };
     } catch (error) {
       const failure = createMediaOperationFailure(error, 'system.media.image.embedFailed');
-      return {
-        canceled: true,
-        success: false,
-        error: failure.error,
-        userMessage: failure.userMessage,
-      };
+      return { canceled: false, ...failure };
     }
   });
 
