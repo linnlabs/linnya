@@ -8,6 +8,7 @@ import { findLiveContextUsage, projectContextWindowUsage } from '../functions/pr
 
 interface ContextWindowUsageSources {
   readonly conversationId: ComputedRef<string | null>;
+  readonly historyLoadingConversationId: ComputedRef<string | null>;
   readonly modelId: ComputedRef<string | null>;
   readonly agentId: ComputedRef<string | null>;
   readonly revision: ComputedRef<number | null>;
@@ -19,20 +20,26 @@ interface ContextWindowUsageSources {
 export function useContextWindowUsagePresentation(sources: ContextWindowUsageSources) {
   const estimate = shallowRef<ContextWindowUsagePresentation>({ status: 'hidden' });
   const historyChanges = ref(0);
+  const waitingForHistory = computed(() => sources.conversationId.value !== null
+    && sources.historyLoadingConversationId.value === sources.conversationId.value);
   watch(sources.revision, (revision, previous) => {
     // 首次接入窗口只补齐 revision，不代表对话内容又发生了一次变化。
     if (revision !== null && previous !== null) historyChanges.value++;
   });
   watch(
-    [sources.conversationId, sources.modelId, sources.agentId, historyChanges, sources.busy],
-    ([conversationId, modelId, agentId, changes, busy], previous, onCleanup) => {
+    [sources.conversationId, sources.modelId, sources.agentId, historyChanges, sources.busy, waitingForHistory],
+    ([conversationId, modelId, agentId, changes, busy, waiting], previous, onCleanup) => {
       if (!conversationId || !modelId) {
         estimate.value = { status: 'hidden' };
         return;
       }
       const changedScope = conversationId !== previous[0] || modelId !== previous[1] || agentId !== previous[2];
-      if (busy && !changedScope) return;
+      const historySettled = previous[5] && !waiting;
+      if (busy && !changedScope && !historySettled) return;
       if (changedScope || changes !== previous[3]) estimate.value = { status: 'loading' };
+      // 本地估算与历史尾窗共用 App Server 线程。先让当前会话完成首次读取，
+      // 再按最新模型查询用量，避免估算挡住正文；翻页不进入这段等待。
+      if (waiting) return;
       const controller = new AbortController();
       const timer = createTimer();
       onCleanup(() => {
