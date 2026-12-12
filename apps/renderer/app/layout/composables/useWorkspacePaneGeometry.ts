@@ -1,6 +1,9 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useLayoutStore } from '../store/layoutStore';
-import { computeWorkspacePaneGeometryFromLayoutState } from '../functions/workspacePaneGeometry';
+import {
+  computeWorkspacePaneGeometryFromLayoutState,
+  resolveWorkspaceStageAvailableWidth,
+} from '../functions/workspacePaneGeometry';
 import { useSidebarLayoutWidth } from './useSidebarLayoutWidth';
 
 function readViewportWidth(): number {
@@ -43,10 +46,11 @@ export function useWorkspacePaneGeometry() {
   });
 
   const geometry = computed(() => {
-    const measuredStageWidth = layoutStore.workspaceStageWidth;
-    const availableWidth = measuredStageWidth > 0
-      ? measuredStageWidth
-      : Math.max(0, viewportWidth.value - sidebarOccupiedWidth.value);
+    const availableWidth = resolveWorkspaceStageAvailableWidth({
+      measuredStageWidth: layoutStore.workspaceStageWidth,
+      viewportWidth: viewportWidth.value,
+      sidebarOccupiedWidth: sidebarOccupiedWidth.value,
+    });
     return computeWorkspacePaneGeometryFromLayoutState(layoutStore.state, availableWidth);
   });
 

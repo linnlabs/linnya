@@ -6,7 +6,10 @@ import path from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
-import { TEST_TIME_BUDGET_DIR_ENV } from '../../../../test-runner/features/test-time-budget/definitions/testTimeBudget';
+import {
+  TEST_TIME_BUDGET_DIR_ENV,
+  TEST_TIME_BUDGET_NOTICE_RATIO,
+} from '../../../../test-runner/features/test-time-budget/definitions/testTimeBudget';
 import { readLocalCiTestTimeBudget } from '../orchestration/readLocalCiTestTimeBudget';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '../../../../..');
@@ -66,7 +69,8 @@ it('本地 CI 设了目录时，记下耗时贴近上限的用例并分档；不
     [file, 'uses a quarter of the default limit', 5_000],
   ]);
   expect(summary.high[0]!.ratio).toBeGreaterThanOrEqual(0.5);
-  expect(summary.notice[0]!.durationMs).toBeGreaterThanOrEqual(1_400);
+  // 记下的是真实耗时：按提醒档门槛断言，不按 sleep 的毫秒数。定时器可能比请求的时长早约 1 ms 触发。
+  expect(summary.notice[0]!.durationMs).toBeGreaterThanOrEqual(TEST_TIME_BUDGET_NOTICE_RATIO * 5_000);
 
   // 不设变量：报告器不挂上，什么都不写，只有上一轮那一个文件。
   runVitest(root, undefined);

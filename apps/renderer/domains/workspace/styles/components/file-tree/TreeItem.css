@@ -26,10 +26,39 @@
   --workspace-sidebar-row-active-color: var(--workspace-project-row-active-color, var(--color-text-primary));
 }
 
-/* 悬停时给“更多”按钮让出右侧空间；重命名时按钮隐藏，编辑框占满整行，不再让位。 */
+/* 悬停或键盘聚焦时给“更多”按钮让出右侧空间；重命名时按钮隐藏，编辑框占满整行，不再让位。 */
 .workspace-sidebar .tree-item:not(.is-renaming):hover .tree-item-content,
+.workspace-sidebar .tree-item:not(.is-renaming):focus-visible .tree-item-content,
 .workspace-sidebar .tree-item.is-more-menu-open .tree-item-content {
   --workspace-sidebar-row-padding-right: 33px;
+}
+
+/*
+ * “更多”按钮平时隐藏，悬停、键盘聚焦本行或菜单打开时出现（design.md §8：悬停才出现的行内操作，
+ * 键盘聚焦时也必须出现）。用 :focus-visible 而不是 :focus：鼠标点行也会让行取得焦点，
+ * 那时不该把按钮留在行上。重命名与没有菜单项时由模板的 v-show 整个藏掉。
+ */
+.workspace-sidebar .tree-item .more-button {
+  display: none;
+}
+
+.workspace-sidebar .tree-item:hover .more-button,
+.workspace-sidebar .tree-item:focus-visible .more-button,
+.workspace-sidebar .tree-item.is-more-menu-open .more-button {
+  display: inline-flex;
+}
+
+/*
+ * 焦点落在整行（treeitem）上，但整行横跨侧栏、没有圆角；焦点环改画在看得见的行底上，
+ * 与圆角和左右留白对齐，并画在行内（与 NavList 一致），贴着滚动区边缘也不被裁掉。
+ */
+.workspace-sidebar .tree-item:focus-visible {
+  outline: none;
+}
+
+.workspace-sidebar .tree-item:focus-visible > .tree-item-content {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(var(--focus-ring-width) * -1);
 }
 
 .workspace-sidebar .tree-item .expand-icon {

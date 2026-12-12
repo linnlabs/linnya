@@ -100,6 +100,12 @@ function openDocumentInMainPaneStateWithOptions(
     && state.layoutMode === 'editor-centric'
     && (state.activeDocument !== null || state.documentPane.emptyStateVisible)
   );
+  // 对话原来在主栏时“保留对话”是让它退到右栏，而不是关掉。只在窄窗口放不下两栏、点开的文档改进主栏时发生
+  // （见 resolveDocumentNavigationPlan）；右栏此时不占位，窗口变宽后对话自动出现，与顶栏“交换位置”一致。
+  const conversationYieldsMainPane = (
+    options.secondaryPane === 'preserve-conversation'
+    && state.layoutMode === 'chat-centric'
+  );
   next.scene = { kind: 'workspace' };
   next.layoutMode = 'editor-centric';
   next.activeDocument = { ...document };
@@ -113,7 +119,7 @@ function openDocumentInMainPaneStateWithOptions(
     ...next.conversationPane,
     visible: shouldPreserveConversation
       ? state.conversationPane.visible
-      : options.secondaryPane === 'show-conversation',
+      : conversationYieldsMainPane || options.secondaryPane === 'show-conversation',
   };
   next.bypassView = null;
   return next;
@@ -144,12 +150,19 @@ export function openConversationInMainPaneState(
 ): LayoutState {
   const next = cloneState(state);
   const shouldCloseDocument = options.secondaryPane === 'close-document';
+  // 文档（或文件空态）原来在主栏时，保留文档是让它退到右栏。只在窄窗口放不下两栏、点开的对话改进主栏时发生
+  // （见 resolveConversationNavigationPlan）；右栏此时不占位，窗口变宽后文档自动出现。
+  const documentYieldsMainPane = (
+    !shouldCloseDocument
+    && state.layoutMode === 'editor-centric'
+    && (state.activeDocument !== null || state.documentPane.emptyStateVisible)
+  );
   next.scene = { kind: 'workspace' };
   next.layoutMode = 'chat-centric';
   next.activeDocument = shouldCloseDocument ? null : next.activeDocument;
   next.documentPane = {
     ...next.documentPane,
-    visible: shouldCloseDocument ? false : next.documentPane.visible,
+    visible: shouldCloseDocument ? false : documentYieldsMainPane || next.documentPane.visible,
     placement: 'right-pane',
     emptyStateVisible: shouldCloseDocument ? false : next.documentPane.emptyStateVisible,
   };

@@ -1,53 +1,21 @@
-<!--
- * @file apps/renderer/features/LatexBlock/ui/KatexRenderer.vue
- * @description 一个简单的 Vue 组件，用于接收 LaTeX 字符串并使用 KaTeX 将其渲染为 HTML。
- *
- * 功能 (What):
- * - 接收一个 `latex` prop (字符串)。
- * - 使用 `katex.renderToString` 将该字符串转换为 HTML。
- * - 通过 `v-html` 指令将渲染后的 HTML 显示在一个 `<span>` 元素中。
- * - 在组件挂载和 `latex` prop 变化时自动重新渲染。
- * - 渲染时使用 `displayMode: false` 以确保公式以内联形式显示，适合在按钮等紧凑空间中使用。
- *
- * 输入 (Input / @param):
- * - `latex` (String, required): 需要渲染的 LaTeX 字符串。
- *
- * 输出 (Output / @returns):
- * - 一个包含 KaTeX 渲染结果的 `<span>` 元素。
- *
- * 副作用 (Side-effects):
- * - 如果 KaTeX 渲染失败，会在控制台打印错误，并在界面上显示一个错误指示符。
--->
 <template>
-  <span v-html="renderedHtml"></span>
+  <span v-if="renderedHtml !== null" v-html="renderedHtml"></span>
+  <slot v-else name="error"><span class="katex-render-error">!</span></slot>
 </template>
 
-<script setup>
-import { ref, watch, onMounted } from 'vue';
+<script setup lang="ts">
+import { computed } from 'vue';
 import '@/shared/math/katexRuntime';
 import { renderWorkspaceLatex } from '@linnya/markdown-document-core/workspace-presentation';
 
-const props = defineProps({
-  latex: {
-    type: String,
-    required: true,
-  },
-});
-
-const renderedHtml = ref('');
-
-const render = () => {
+// 符号按钮使用紧凑的行内排版，块预览沿用正文的显示模式和 KaTeX 信任策略。
+const props = defineProps<{ latex: string; displayMode?: boolean }>();
+const renderedHtml = computed(() => {
   try {
-    renderedHtml.value = renderWorkspaceLatex(props.latex, false);
+    return renderWorkspaceLatex(props.latex, props.displayMode === true);
   } catch (error) {
-    console.error('[KatexRenderer] KaTeX rendering error:', error);
-    // 在按钮内提供一个清晰的错误指示
-    renderedHtml.value = '<span class="katex-render-error">!</span>';
+    console.error('[KatexRenderer] KaTeX 渲染错误:', error);
+    return null;
   }
-};
-
-// --- Lifecycle ---
-onMounted(render);
-watch(() => props.latex, render);
-
+});
 </script>

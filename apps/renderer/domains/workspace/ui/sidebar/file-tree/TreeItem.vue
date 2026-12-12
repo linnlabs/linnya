@@ -1,7 +1,21 @@
 <!-- apps/renderer/domains/workspace/ui/sidebar/file-tree/TreeItem.vue -->
 <template>
+  <!--
+    整行是 treeitem：树里只有停靠点那一行 tabindex=0，其余 -1（roving tabindex）。
+    DOM 上子级与本行是兄弟而不是嵌套，层级与位置用 aria-level / aria-setsize / aria-posinset 告诉读屏。
+  -->
   <div 
+    ref="rowElement"
     class="tree-item"
+    role="treeitem"
+    :data-node-id="node.id"
+    :tabindex="keyboard.rovingNodeId.value === node.id ? 0 : -1"
+    :aria-label="nodeDisplayName"
+    :aria-level="node.depth + 1"
+    :aria-setsize="setSize"
+    :aria-posinset="position"
+    :aria-expanded="node.type === 'folder' ? node.isExpanded : undefined"
+    :aria-selected="selectionStore.selectedNodeIds.has(node.id)"
     :style="{ '--node-depth': node.depth }" 
     :class="{ 
       'active-file': isActiveFile, 
@@ -11,8 +25,8 @@
       'is-more-menu-open': isMoreMenuOpen
     }"
     :draggable="!isRenaming && !node.isVirtual"
-    @mouseenter="isHovered = true"
-    @mouseleave="isHovered = false"
+    @focus="keyboard.noteFocused(node.id)"
+    @keydown="handleRowKeydown"
     @click="handleItemClick"
     @contextmenu.prevent="handleContextMenu"
     @dragstart="handleDragStart"
@@ -53,13 +67,17 @@
         @cancel="cancelRename"
       />
 
-      <!-- 右侧 More 菜单：hover 出现，点击后打开与右键一致的上下文菜单 -->
+      <!--
+        右侧 More 菜单：悬停或键盘聚焦本行时出现（显隐写在 TreeItem.css），点击后打开与右键一致的上下文菜单。
+        按钮不进 Tab 顺序：键盘在行上按 Shift+F10 或菜单键打开同一个菜单，Tab 一次就离开整棵树。
+      -->
       <span class="workspace-sidebar-row-actions item-actions">
         <IconButton
           :label="workspaceMessage('workspace.sidebar.fileTree.moreOptions')"
           class="more-button"
-          v-show="(isHovered || isMoreMenuOpen) && !isRenaming && moreMenuOptions.length > 0"
+          v-show="!isRenaming && moreMenuOptions.length > 0"
           ref="moreButton"
+          tabindex="-1"
           draggable="false"
           @click.stop="toggleMoreMenu"
           @mousedown.stop.prevent
@@ -87,8 +105,9 @@
               variant="minimal"
               :bordered="false"
               :external-trigger-ref="moreButtonRef"
+              :restore-focus-on-close="false"
               @update:model-value="handleMoreMenuSelect"
-              @close="closeMoreMenu"
+              @close="handleMoreMenuClosed"
             />
           </div>
         </DropdownTransition>
@@ -100,21 +119,24 @@
   <div 
     v-if="node.type === 'folder' && node.isExpanded" 
     class="children-container"
+    role="none"
     @dragover.prevent="handleDragOver"
     @dragleave="handleDragLeave"
     @drop.prevent="handleDrop"
   >
     <TreeItem 
-      v-for="childNode in node.children" 
+      v-for="(childNode, index) in node.children" 
       :key="childNode.id"
       :node="childNode" 
+      :position="index + 1"
+      :set-size="node.children.length"
       @item-click="(payload) => $emit('item-click', payload)"
     />
   </div>
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onUnmounted, watch, inject } from 'vue';
+import { computed, ref, nextTick, onMounted, onUnmounted, watch, inject } from 'vue';
 // import TreeItem from './TreeItem.vue'; 
 import { useWorkspaceSelectionStore } from '../../../store/index.js';
 import { useWorkspaceTree} from '../../../tree';
@@ -131,6 +153,7 @@ import { getNodeMenuOptions } from '../composables/useContextMenu.js';
 import { useDocumentTypeAvailabilityByNodeType, useRendererPluginEntriesSyncPending } from '@/app/plugins/composables';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
 import { resolveWorkspaceNodeDisplayName } from '../../../functions/resolveWorkspaceNodeDisplayName';
+import { useFileTreeKeyboardItem } from '../composables/useFileTreeKeyboard';
 
 // ++ 新增：定义 emit ++
 const emit = defineEmits(['item-click']);
@@ -141,7 +164,15 @@ const props = defineProps({
     type: Object, // Should match the TreeNode structure
     required: true,
   },
-  // --- 移除 handleItemClick prop ---
+  /** 在同级里的序号（从 1 起）与同级个数，供 aria-posinset / aria-setsize。 */
+  position: {
+    type: Number,
+    required: true,
+  },
+  setSize: {
+    type: Number,
+    required: true,
+  },
 });
 
 // Get Store instance
@@ -149,6 +180,8 @@ const treeStore = useWorkspaceTree();
 const selectionStore = useWorkspaceSelectionStore();
 const notificationStore = useNotificationStore();
 const { workspaceMessage } = useWorkspaceLocalization();
+const keyboard = useFileTreeKeyboardItem();
+const rowElement = ref(null);
 
 // +++ 从父组件获取显示上下文菜单的方法 +++
 const showContextMenu = inject('showContextMenu', null);
@@ -160,9 +193,6 @@ const isRenaming = ref(false);
 const renameValue = ref('');
 const isSubmittingRename = ref(false);
 const isConfirmingRename = ref(false); // 新增：防止重复调用 confirmRename
-
-// hover 状态：用于控制右侧 More 按钮显示
-const isHovered = ref(false);
 
 // More 下拉菜单（与 ProjectListView 一致：按钮锚点定位 + Teleport + 共享过渡）
 const isMoreMenuOpen = ref(false);
@@ -320,9 +350,52 @@ const toggleMoreMenu = (event) => {
     isMoreMenuOpen.value = !isMoreMenuOpen.value;
 };
 
+/**
+ * 键盘操作只认焦点在本行自己身上的按键：改名输入框、菜单按钮里的按键冒泡上来时不处理，
+ * 否则在改名框里按方向键会把焦点带走，按 F2 会再触发一次改名。
+ */
+const handleRowKeydown = (event) => {
+    if (event.target !== event.currentTarget || isRenaming.value) return;
+    const action = keyboard.resolveKeyAction(props.node.id, event);
+    if (!action) return;
+    // 菜单键与 Shift+F10 在 Chromium 里还会再派发一次 contextmenu，拦掉免得同时弹出鼠标右键菜单。
+    event.preventDefault();
+    switch (action.kind) {
+        case 'focus':
+            keyboard.focusNode(action.nodeId);
+            break;
+        case 'toggle-expanded':
+            treeStore.toggleExpand(props.node.id);
+            break;
+        case 'activate':
+            // 与鼠标单击走同一条路径：打开文件或展开目录，清掉“新建”标记；Enter 不带修饰键，按普通单击处理。
+            handleItemClick(event);
+            break;
+        case 'open-menu':
+            if (moreMenuOptions.value.length === 0) return;
+            menuTarget.value = Object.freeze({ ...props.node });
+            isMoreMenuOpen.value = true;
+            break;
+        case 'rename':
+            // 只在菜单里有“重命名”时生效（虚拟节点等没有改名能力），能力判断与菜单同源，不另写一套。
+            if (!moreMenuOptions.value.some(option => option.value === 'rename')) return;
+            void runNodeMenuAction('rename', Object.freeze({ ...props.node }));
+            break;
+    }
+};
+
 const closeMoreMenu = () => {
     isMoreMenuOpen.value = false;
     menuTarget.value = null;
+};
+
+/**
+ * 菜单收起（Esc、点外面、选完一项）后焦点回到本行，而不是 CustomSelect 默认还给的“更多”按钮：
+ * 按钮不在 Tab 顺序里，焦点停在它上面时方向键不归树处理。
+ */
+const handleMoreMenuClosed = () => {
+    closeMoreMenu();
+    returnFocusToRowIfLost();
 };
 
 /**
@@ -330,14 +403,18 @@ const closeMoreMenu = () => {
  */
 const handleMoreMenuSelect = async (value) => {
     if (!value || !menuTarget.value) return;
-    const target = menuTarget.value;
-    if (typeof workspaceHandleMenuSelect === 'function') {
-        await workspaceHandleMenuSelect({ action: value, item: target });
-    } else {
-        console.error('[TreeItem] workspaceHandleMenuSelect 未注入，无法执行菜单动作', { action: value });
-    }
+    await runNodeMenuAction(value, menuTarget.value);
     closeMoreMenu();
 };
+
+/** 菜单项与键盘快捷键（F2 改名）共用的动作入口，具体处理由侧栏组合面的 useContextMenu 统一完成。 */
+async function runNodeMenuAction(action, target) {
+    if (typeof workspaceHandleMenuSelect === 'function') {
+        await workspaceHandleMenuSelect({ action, item: target });
+    } else {
+        console.error('[TreeItem] workspaceHandleMenuSelect 未注入，无法执行菜单动作', { action });
+    }
+}
 
 /**
  * 点击外部关闭菜单
@@ -403,6 +480,7 @@ const confirmRename = async () => {
 
         // API 调用成功后直接退出重命名状态
         isRenaming.value = false; 
+        returnFocusToRowIfLost();
     } catch (error) {
         console.error(`[TreeItem] 重命名失败:`, error);
         
@@ -427,7 +505,21 @@ const cancelRename = () => {
     isSubmittingRename.value = false;
     isConfirmingRename.value = false;
     treeStore.setRenameRequestNodeId(null); // Also clear store state
+    returnFocusToRowIfLost();
 };
+
+/**
+ * 菜单收起、改名结束后，被聚焦的菜单项或改名框随之移除，焦点掉到 body，键盘用户得从头 Tab 回树里；
+ * 这时还给本行。菜单退场动画期间焦点还停在淡出的菜单项上，同样算掉了。
+ * 焦点已经交给别处（菜单里选“重命名”后的改名框、删除确认框、鼠标点的地方）时不抢。
+ */
+function returnFocusToRowIfLost() {
+    void nextTick(() => {
+        const active = document.activeElement;
+        if (active && active !== document.body && !active.closest('.tree-item-menu-wrapper')) return;
+        rowElement.value?.focus();
+    });
+}
 
 // 新建节点时，改名请求在刷新父目录之后立即写入，这一项可能晚一拍才挂载：挂载时也要认领已有的请求。
 // 请求在改名成功或取消时清掉，不会在折叠后再展开时重复触发。

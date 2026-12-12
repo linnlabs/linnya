@@ -159,7 +159,8 @@ export function useSidebarFileTreeOpen(options: UseWorkspaceSidebarFileOpenOptio
     }
   }
 
-  async function handleTreeItemClick({ node, event }: { node: WorkspaceNode; event: MouseEvent }): Promise<void> {
+  // 键盘在文件树节点上按 Enter 与鼠标单击走同一条路径，只读修饰键，两种事件都有。
+  async function handleTreeItemClick({ node, event }: { node: WorkspaceNode; event: MouseEvent | KeyboardEvent }): Promise<void> {
     const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
     const isCtrlOrCmd = (isMac && event.metaKey) || (!isMac && event.ctrlKey);
     const isPlainOpenClick = !event.shiftKey && !isCtrlOrCmd;

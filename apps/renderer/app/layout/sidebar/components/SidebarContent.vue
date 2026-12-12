@@ -162,7 +162,7 @@ defineEmits<{
   'project-conversation-selected': [projectId: string];
   'collapse-transition-start': [];
   'collapse-transition-end': [];
-  'tree-item-click': [payload: { node: WorkspaceNode; event: MouseEvent }];
+  'tree-item-click': [payload: { node: WorkspaceNode; event: MouseEvent | KeyboardEvent }];
   'create-file': [payload?: { type?: string }];
   'create-folder': [];
   'show-context-menu': [payload: { event: MouseEvent; item: WorkspaceNode }];

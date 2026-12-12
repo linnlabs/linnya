@@ -170,11 +170,6 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/editor/blocks/LatexBlock/ui/LatexBlockView.vue": {
-    "vue/no-v-html": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/editor/blocks/ListItemBlock.js": {
     "no-unused-vars": {
       "count": 1

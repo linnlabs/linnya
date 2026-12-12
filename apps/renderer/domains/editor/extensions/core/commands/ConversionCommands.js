@@ -7,10 +7,10 @@
  */
 
 import { generateBlockId } from '../../../../../shared/utils/idUtils';
-import { TextSelection, NodeSelection } from 'prosemirror-state';
+import { TextSelection } from 'prosemirror-state';
 import { NODE_GROUPS } from '../schema';
 import { useNotificationStore } from '@/app/notification';
-import { useLatexEditorStore } from '../../../blocks/LatexBlock/store/latexEditor'; // ++ 新增导入
+import { replaceWithLatexBlock, startLatexBlockDraft } from '../../../blocks/LatexBlock/orchestration/latexBlockDraft';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
 
 /**
@@ -352,34 +352,14 @@ export const convertToLatexBlock = (attrs = {}) => ({ state, dispatch }) => {
     return false;
   }
 
-  const { blockPos, blockNode } = blockInfo;
-  const schema = state.schema;
-
-  // ++ 生成或保留节点ID ++
-  const nodeId = blockNode.attrs.id || generateBlockId();
-
-  // 创建新的 LatexBlock 节点
-  const newNode = schema.nodes.latexBlock.create({
-      id: nodeId, // 使用保留或生成的ID
-      blockType: 'latex',
-      latexSource: attrs.latexSource || '' // Default to empty string for initial input state
-  });
-
-  const tr = state.tr;
-  // 替换旧节点
-  tr.replaceWith(blockPos, blockPos + blockNode.nodeSize, newNode);
-  // 选中新节点
-  tr.setSelection(NodeSelection.create(tr.doc, blockPos));
-  tr.scrollIntoView();
-
   if (dispatch) {
-      dispatch(tr);
-      
-      // ++ 如果是空的LaTeX块，设置待打开标志 ++
-      if (!attrs.latexSource || attrs.latexSource === '') {
-        const latexStore = useLatexEditorStore();
-        latexStore.setPendingOpenNodeId(nodeId);
-      }
+    const tr = state.tr;
+    if (attrs.latexSource) {
+      replaceWithLatexBlock(tr, blockInfo, attrs.latexSource);
+    } else {
+      startLatexBlockDraft(tr, blockInfo);
+    }
+    dispatch(tr);
   }
   return true;
 };

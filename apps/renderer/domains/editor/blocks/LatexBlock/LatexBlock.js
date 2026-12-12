@@ -2,7 +2,8 @@
 import { Node, mergeAttributes } from '@tiptap/core'
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
 import { generateBlockId } from '../../../../shared/utils/idUtils'
-import LatexBlockView from './ui/LatexBlockView.vue' // Corrected path
+import LatexBlockView from './ui/LatexBlockView.vue'
+import { createLatexBlockDraftPlugin } from './orchestration/latexBlockDraft'
 import { STREAMING_CHUNK_PROCESSORS_KEY } from '../../shared/constants/editorStorageKeys';
 // 假设这个命令会被创建或修改，或者 insertLatexBlockWithContent 已能满足新需求
 // 我们暂时用现有的 insertLatexBlockWithContent，并认为它能处理好后续块和光标
@@ -73,6 +74,10 @@ export const LatexBlock = Node.create({
 
     // The VueNodeViewRenderer will attach the actual interactive component here
     return dom;
+  },
+
+  addProseMirrorPlugins() {
+    return [createLatexBlockDraftPlugin(this.editor)];
   },
 
   addNodeView() {

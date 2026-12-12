@@ -1,5 +1,15 @@
 import type { Editor } from '@tiptap/core';
+import type { Node } from '@tiptap/pm/model';
 import type { StoreDefinition } from 'pinia';
+
+export interface LatexBlockTarget {
+  blockPos: number;
+  blockNode: Node;
+}
+
+export interface LatexBlockDraft extends LatexBlockTarget {
+  anchor: HTMLElement;
+}
 
 export interface LatexEditorState {
   isPanelVisible: boolean;
@@ -8,7 +18,6 @@ export interface LatexEditorState {
   originalSource: string;
   referenceElement: HTMLElement | null;
   editorInstance: Editor | null;
-  pendingOpenNodeId: string | null;
 }
 
 export interface LatexEditorActions {
@@ -16,7 +25,7 @@ export interface LatexEditorActions {
   setPanelVisible(visible: boolean): void;
   resetHiddenPanel(): void;
   showPanel(
-    nodeId: string,
+    nodeId: string | null,
     initialSource: string,
     reference: HTMLElement | null,
     editor?: Editor | null
@@ -24,8 +33,6 @@ export interface LatexEditorActions {
   updateSource(source: string): void;
   setReferenceElement(reference: HTMLElement | null): void;
   setEditor(editor: Editor): void;
-  setPendingOpenNodeId(nodeId: string): void;
-  clearPendingOpenNodeId(): void;
 }
 
 /** JS store 的现有公开合同，供生产 NodeView 与类型化集成测试共同消费。 */
