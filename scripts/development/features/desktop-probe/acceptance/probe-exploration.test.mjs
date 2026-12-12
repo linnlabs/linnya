@@ -1,0 +1,232 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { compileTemplate, parse } from '@vue/compiler-sfc';
+import { expect, test } from 'vitest';
+import { createVueSourceMarkerTransform, listVueSourceEntries, sourceMarkerPrefix } from '../functions/vueSourceEntries.mjs';
+import { compareProbeExplorations } from '../functions/compareProbeExplorations.mjs';
+import { createCoverageLedger } from '../functions/probeCoverage.mjs';
+import { createExplorationBudget, formSubmissionResolved, judgeExplorerAction } from '../functions/probeExplorerRules.mjs';
+import { frontierCandidates } from '../functions/explorerFrontier.mjs';
+import { summarizePilotCoverage } from '../functions/explorerPreconditions.mjs';
+import { exploreFrontier } from '../orchestration/probeFrontier.mjs';
+import interceptDesktopEffects from '../runtime/interceptDesktopEffects.cjs';
+
+test('探索编译和底账使用同一原始 SFC 位置，重复行共享一个入口', () => {
+  const root = '/repo';
+  const file = 'components/项目行.vue';
+  const filename = join(root, file);
+  const source = [
+    '<script setup>const run = () => {};</script>',
+    '<template>',
+    '  <div v-for="row in 2" :key="row" @click.stop="run">',
+    '    <ActionButton v-if="row" @[event].once="run" v-on="more" />',
+    '    <input v-model="value" />',
+    '    <span>{{ row }}</span>',
+    '  </div>',
+    '</template>',
+  ].join('\n');
+  const { descriptor } = parse(source, { filename });
+  const expectedIds = [
+    `${file}#/div[1]@on:click`, `${file}#/div[1]/ActionButton[1]@on:*`, `${file}#/div[1]/input[1]@model:default`,
+  ];
+  const entries = listVueSourceEntries(descriptor.template.ast, file);
+  expect(entries.map(entry => entry.id)).toEqual(expectedIds);
+  const moved = parse('\n\n' + source.replace('    <input', '    <!-- spacing -->\n\n    <input'), { filename });
+  expect(listVueSourceEntries(moved.descriptor.template.ast, file).map(entry => entry.id)).toEqual(expectedIds);
+  expect(entries[1].bindings).toMatchObject([
+    { directive: 'on', argument: 'event', dynamic: true, modifiers: ['once'] },
+    { directive: 'on', argument: null, dynamic: true },
+  ]);
+  const result = compileTemplate({
+    filename, id: 'fixture', source: descriptor.template.content, ast: descriptor.template.ast,
+    compilerOptions: { nodeTransforms: [createVueSourceMarkerTransform(root)] },
+  });
+  expect(result.errors).toEqual([]);
+  const markers = [...result.code.matchAll(new RegExp(`"${sourceMarkerPrefix}[a-f0-9]+"[:,] "([^"]+)"`, 'g'))];
+  expect([...new Set(markers.map(match => match[1]))].sort()).toEqual([...expectedIds].sort());
+  expect(result.code).toContain('onVnodeMounted');
+  expect(result.code).toContain('onVnodeUpdated');
+  expect(result.code).toContain('__linnyaProbeListener');
+});
+
+test('表单允许取消并保留原值，编辑停滞或无声丢失原值须报告', () => {
+  expect(formSubmissionResolved({ applied: true })).toBe(true);
+  expect(formSubmissionResolved({ feedback: true })).toBe(true);
+  expect(formSubmissionResolved({ editorOpen: false, unchanged: true })).toBe(true);
+  expect(formSubmissionResolved({ editorOpen: true, unchanged: true, feedback: false })).toBe(false);
+  expect(formSubmissionResolved({ editorOpen: false, unchanged: false, feedback: false })).toBe(false);
+});
+
+test('分叉、复原与组合输入共用上限，超时后不得派发下一步', () => {
+  let now = 0;
+  const budget = createExplorationBudget(4, 10, () => now);
+  budget.consume(2);
+  expect(() => budget.consume(3)).toThrow(/动作数/);
+  expect(budget.snapshot()).toMatchObject({ actions: 2, exhausted: 'actions' });
+  const second = createExplorationBudget(4, 10, () => now);
+  now += 10000;
+  expect(() => second.consume(0)).toThrow(/时间上限/);
+  expect(second.snapshot().exhausted).toBe('time');
+});
+
+test('前沿区分禁用、危险和外部请求，重复行只在代表状态变化时加入', () => {
+  const { descriptor } = parse('<template><button @click="removeSelectedProvider">移除</button></template>');
+  const [source] = listVueSourceEntries(descriptor.template.ast, 'Example.vue');
+  const catalog = new Map([[source.id, source]]);
+  const row = {
+    name: '动作', role: 'button', nativeControl: true, visible: true, listeners: ['click'],
+    sourceIds: [source.id], menuValue: null, context: { owners: [], project: 'Probe Explore 001' },
+  };
+  const other = { ...row, context: { owners: [], project: 'Probe Explore 002' } };
+  const entries = [row, row, { ...row, visible: false }, { ...other, disabled: true }];
+  const candidates = items => [...frontierCandidates({ entries: items }, 'sidebar', catalog).values()];
+  expect(candidates(entries)).toMatchObject([{ destructive: true }, { blocked: 'disabled-in-dom' }]);
+  expect(candidates([...entries, other])[1].blocked).toBeUndefined();
+  const submit = { ...row, context: { owners: [], registrationRequest: true } };
+  expect([...frontierCandidates({ entries: [submit] }, 'settings', catalog).values()][0].blocked).toBe('external-network');
+  const connection = { ...row, role: 'radio', name: 'Ollama 本地 连接本机或局域网中的 Ollama 服务' };
+  expect([...frontierCandidates({ entries: [connection] }, 'settings', catalog).values()][0].blocked).toBe('local-runtime');
+});
+
+test('只计实际触发的监听，未复原或耗尽预算保留分母，外部前置单列', () => {
+  const ledger = createCoverageLedger(['input', 'transition', 'login', 'missed'].map(id => ({ id, file: 'Panel.vue' })), 'settings');
+  const ids = ledger.observedBindings([['input', 'onUpdate:modelValue'], ['transition', 'onAfterLeave']]);
+  expect(ids).toEqual(['input']);
+  ledger.exercise(ids);
+  ledger.exercise(['login'], { blocked: 'external-account' });
+  ledger.exercise(['missed'], { blocked: 'restore-missing' });
+  const result = summarizePilotCoverage(ledger.rows(), [{ ids }, { ids: ['missed'], outcome: 'blocked-by-precondition' }], {});
+  expect(result.totals).toMatchObject({ offline: 4, eligible: 3, excluded: 1, operated: 1 });
+  expect(result.rows.find(row => row.id === 'missed')).toMatchObject({ excluded: false, category: 'restore-missing' });
+});
+
+test('离开菜单后复原原触发器，永久删除确认结束分叉', async () => {
+  const option = (name, id, menuValue = null) => ({
+    name, sourceIds: [id], menuValue, menuArea: 'workspace-project',
+    context: { owners: [], layer: menuValue ? 'menu' : null }, listeners: ['click'],
+    role: 'button', nativeControl: true, visible: true, at: [10, 10],
+  });
+  const trigger = option('更多选项', 'trigger');
+  const removal = option('删除项目', 'option', 'delete');
+  const page = { entries: [trigger], layers: [] };
+  const menu = { entries: [trigger, removal, option('概览', 'option', 'overview')], layers: [{ role: 'menu' }] };
+  const dialog = { entries: [option('永久删除', 'confirm')], layers: [{ role: 'dialog' }] };
+  const inventory = [{ id: 'trigger' }, { id: 'confirm' }, { id: 'menu:workspace-project:delete', destructive: true }];
+  const queue = { pending: new Map(), finished: new Set(), blocked: new Map() };
+  const frontier = { attempts: [] };
+  const actions = [];
+  let current = page;
+  const run = {
+    startFrontier() {}, scene: async () => current, photo: async () => {}, actions,
+    async action(label, command, { entry }, { restoration }) {
+      actions.push({ label, command, restoration });
+      current = entry === trigger ? menu : entry === removal ? dialog : page;
+      return { after: current };
+    },
+  };
+  await exploreFrontier(run, { pilot: 'sidebar', inventory, frontier, queue, branch: 0 });
+  expect(actions.map(step => step.label)).toEqual([
+    'click · 更多选项', 'click · 概览', 'click · 更多选项', 'click · 删除项目', 'click · 永久删除',
+  ]);
+  expect(frontier.attempts.at(-1)).toMatchObject({ destructive: true, depth: 1, confirmIndex: 4 });
+  expect(actions.at(-1).restoration).toBe('disposable-confirm');
+  expect(queue.pending.size).toBe(0);
+});
+
+test('系统调用只写日志，原生文件和消息对话框按取消结束', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'probe-effects-test-'));
+  const journal = join(dir, 'effects.jsonl');
+  const unexpected = () => { throw new Error('原生调用穿过了探针'); };
+  class BrowserWindow { id = 12; }
+  class Menu { popup() { unexpected(); } }
+  class Notification extends EventEmitter { show() { unexpected(); } }
+  const electron = {
+    BrowserWindow, Menu, Notification, ipcMain: new EventEmitter(),
+    clipboard: { writeText: unexpected },
+    shell: { openExternal: unexpected, showItemInFolder: unexpected, openPath: unexpected },
+    dialog: { showOpenDialog: unexpected, showSaveDialog: unexpected, showMessageBox: unexpected, showErrorBox: unexpected },
+    systemPreferences: { askForMediaAccess: unexpected },
+  };
+  try {
+    interceptDesktopEffects(electron, journal);
+    const window = new BrowserWindow();
+    await expect(electron.shell.openExternal('https://example.invalid')).resolves.toBeUndefined();
+    expect(electron.shell.showItemInFolder('/fixture')).toBeUndefined();
+    await expect(electron.shell.openPath('/fixture')).resolves.toBe('');
+    await expect(electron.dialog.showOpenDialog(window, { properties: ['openFile'] }))
+      .resolves.toEqual({ canceled: true, filePaths: [] });
+    await expect(electron.dialog.showSaveDialog({ defaultPath: 'draft.md' })).resolves.toEqual({ canceled: true });
+    await expect(electron.dialog.showMessageBox(window, { defaultId: 1, cancelId: 0 }))
+      .resolves.toEqual({ response: 0, checkboxChecked: false });
+    await expect(electron.dialog.showMessageBox({ defaultId: 0, cancelId: 2 }))
+      .resolves.toEqual({ response: 2, checkboxChecked: false });
+    expect(electron.dialog.showErrorBox('启动失败', '测试')).toBeUndefined();
+    expect(new Menu().popup({ window })).toBeUndefined();
+    const notice = new Notification({ body: 'private notification' });
+    let closed = false;
+    notice.on('close', () => { closed = true; });
+    notice.show();
+    expect(closed).toBe(true);
+    electron.clipboard.writeText('private clipboard');
+    electron.ipcMain.emit('linnya-probe:clipboard-effect', {}, 'cut');
+    const lines = readFileSync(journal, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    expect(lines.map(line => line.method)).toEqual([
+      'shell.openExternal', 'shell.showItemInFolder', 'shell.openPath', 'dialog.showOpenDialog',
+      'dialog.showSaveDialog', 'dialog.showMessageBox', 'dialog.showMessageBox', 'dialog.showErrorBox', 'Menu.popup',
+      'Notification.show', 'clipboard.writeText', 'renderer.clipboard.cut',
+    ]);
+    expect(lines[0].args).toEqual(['https://example.invalid']);
+    expect(lines[3].args).toEqual([{ windowId: 12 }, { properties: ['openFile'] }]);
+    expect(lines[8].args).toEqual([{ window: { windowId: 12 } }]);
+    expect(lines.slice(9).map(line => line.args)).toEqual([[], [], []]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('覆盖账本独立记录模型选项、运行时入口和未到达的源码', () => {
+  const expected = [
+    { id: 'menu:workspace-node:rename' }, { id: 'menu:workspace-node:delete' },
+    { id: 'unopened.vue#/button[1]@on:click', file: 'unopened.vue' },
+  ];
+  const ledger = createCoverageLedger(expected, 'sidebar');
+  const common = { sourceIds: ['Select.vue#/button[1]@on:click'], menuArea: 'workspace-node', visible: true };
+  ledger.see({ ...common, menuValue: 'delete', disabled: true });
+  ledger.exercise(ledger.see({ ...common, menuValue: 'rename' }), { verified: true });
+  for (const menuValue of ['move-to-project:uuid1', 'move-to-project:uuid2']) {
+    ledger.exercise(ledger.see({ ...common, menuValue }));
+  }
+  const unmarked = ledger.see({ sourceIds: [], testId: 'plain-input', visible: true });
+  ledger.exercise(unmarked, { blocked: 'requires-fixture' });
+  expect(Object.fromEntries(ledger.rows().map(row => [row.id, row.status]))).toEqual({
+    'menu:workspace-node:delete': 'blocked-by-precondition',
+    'menu:workspace-node:move-to-project:*': 'exercised-smoke',
+    'menu:workspace-node:rename': 'verified',
+    'runtime:sidebar:plain-input': 'blocked-by-precondition',
+    'unopened.vue#/button[1]@on:click': 'unreached',
+  });
+});
+
+test('跨提交比较忽略诊断行列，保留界面文案和覆盖变化', () => {
+  const initial = {
+    version: 1, pilot: 'settings', gitHead: 'base', seed: { size: 's2', projects: 3 },
+    rows: [{ id: 'Panel.vue#/button[1]@on:click', line: 70, status: 'verified' }],
+    checkpoints: [{ label: '设置', text: '打开设置', fields: [] }],
+  };
+  const revised = { ...initial, gitHead: 'head', rows: [{ ...initial.rows[0], line: 12, column: 4 }] };
+  expect(compareProbeExplorations(initial, revised)).toMatchObject({
+    checkpoints: [], removed: [], added: [], changedCoverage: [],
+  });
+  revised.checkpoints = [{ label: '设置', text: '打开偏好设置', fields: [] }];
+  expect(compareProbeExplorations(initial, revised).checkpoints).toEqual([{ label: '设置', changes: ['text'] }]);
+});
+
+test('只产生拦截记录的入口仍然有动作效果', () => {
+  const scene = { entries: [], text: '', fields: [], layers: [], route: '/', geometry: [] };
+  const measurement = { scope: 'sidebar', click: true, settled: true, errors: [], network: 0 };
+  const dead = effects => judgeExplorerAction(scene, scene, { ...measurement, effects }).find(rule => rule.rule === 'dead-control');
+  expect(dead([]).outcome).toBe('finding');
+  expect(dead([{ method: 'renderer.clipboard.writeText' }]).outcome).toBe('pass');
+});

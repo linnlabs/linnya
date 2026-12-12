@@ -260,6 +260,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 
 - 优先只动画 `opacity` 与 `transform`；需要动画高度时使用 grid `0fr → 1fr` 等不触发逐帧布局的方式。
 - `transition` 只列出状态变化时真正改变的属性，不写 `transition: all`：`all` 会让布局、字号和主题切换时的颜色一起被动画，切换主题时界面会出现不同步的渐变。
+- 非合成器动效棘轮（`MOTION-02-non-compositor-motion`，由 `pnpm run guard:renderer-style-scale` 强制只减不增）：禁止新增触发布局重排的 `transition`（`width`/`height`/`top`/`left`/`margin`/`padding`/`flex`/`gap`/`font-size`/`line-height`/`border-width` 等）与 `backdrop-filter` 过渡；禁止声明布局属性或模糊半径的 `will-change`（仅允许短时过渡类按需使用 `transform`/`opacity`）；循环（`infinite`）`@keyframes` 必须走合成器属性（`transform`/`opacity`），禁止驱动 `background-position`、`box-shadow`、`offset-distance`、`backdrop-filter` 或布局属性。存量项登记在 `.baseline/renderer-style-scale.txt` 中逐步清零，不得扩张。
 - 动效必须可以被打断：快速重复触发时从当前状态继续，而不是跳回起点。
 - 延迟不是时长：防抖延迟（引用标记悬停的 60ms）、跑马灯的起始延迟、入场动画里文字比遮罩晚出现的错峰延迟、两道循环光束的相位差不套时长 token，在声明后写 `/* scale-exempt: 原因 */`；与淡出同步的 `visibility` 延迟则写成同一个 `--duration-*`，保证两者一起被“减少动态效果”归零。
 - 循环动画（`infinite`：旋转、脉冲、微光、跑马灯）的周期由动画本身决定，不套时长刻度，也不要求使用 `--ease-*`。

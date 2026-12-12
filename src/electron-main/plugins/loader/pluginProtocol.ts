@@ -180,6 +180,13 @@ const rendererHostShims = new Map<string, string>([
     'registerRendererPageContextProvider',
     'unregisterRendererPageContextProvider',
   ])],
+  ['/plugin-renderer/perfObservability.js', buildNamedHostShim('@plugin/renderer/perfObservability', [
+    'isRendererPerfObservabilityEnabled',
+    'recordPluginPerfSample',
+    'markPluginPerf',
+    'measurePluginPerf',
+    'startPluginPerfSpan',
+  ])],
   ['/plugin-renderer/toolRefreshPort.js', buildNamedHostShim('@plugin/renderer/toolRefreshPort', [
     'registerRendererToolRefreshHandler',
     'unregisterRendererToolRefreshHandler',

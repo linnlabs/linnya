@@ -42,8 +42,8 @@ export async function runHistoryLoadFailureScenario(options) {
         noticeCount: document.querySelectorAll('.client-notice').length,
         currentErrorCount: document.querySelectorAll('.message-window-error').length,
         outboxCount: useClientNoticeStore().entries.length,
-        stage: window.__CONVERSATION_PERF__?.getHistory('history-load')
-          .findLast(sample => sample.phase === 'window-error')?.details?.stage,
+        stage: window.__LINNYA_PERF__?.getSamples({ owner: 'conversation', kind: 'history-load' })
+          .findLast(sample => sample.details?.phase === 'window-error')?.details?.stage,
       };
     })()`);
     assert.deepEqual(failureState, { noticeCount: 0, currentErrorCount: 1, outboxCount: 0, stage: 'request' });

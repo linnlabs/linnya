@@ -187,7 +187,7 @@ Subrun detail 的底部状态面板与主 composer 只共享 `conversation-foote
 
 - **真机三类会话不回归**：5000 条无图 / 16 图 / 任务型；任务型会话额外覆盖父进度、Host 就地详情、返回锚点、reload 与 conversation 切换。
 - **合成夹具全绿**：`?fixture=conversation-virtualizer-spike` / `conversation-visual-row`（B0 滚动数学矩阵 + UI gate）。**夹具只作库回归，不替代真机**；合成 gate 绿 ≠ 生产可用。
-- **性能读数**：`window.__CONVERSATION_PERF__` 的 `history-load` / `long-task` / `image-load` 不劣化于基线。
+- **性能读数**：`window.__LINNYA_PERF__`（`owner: 'conversation'`）的 `history-load` / `long-task` / `image-load` 不劣化于基线。
 - **结构门禁**：`pnpm run guard:conversation-contract` 必须通过；它禁止恢复含糊 `turnId`、旧 timeline wire、手拼 visual ID 和私有 Replay 事件合同。
 
 ### 7.3 已接受的固有体验（不视为缺陷）

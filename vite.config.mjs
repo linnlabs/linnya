@@ -113,11 +113,15 @@ export function resolveRendererManualChunk(moduleId) {
   return undefined
 }
 
-export default defineConfig(() => {
+export default defineConfig(async ({ command }) => {
+  const sourceMarker = command === 'serve' && process.env.LINNYA_PROBE_SOURCE_MARKERS === '1'
+    ? (await import('./scripts/development/features/desktop-probe/functions/vueSourceEntries.mjs'))
+      .createVueSourceMarkerTransform(import.meta.dirname)
+    : undefined
   return {
   base: './',
   plugins: [
-    vue(),
+    vue(sourceMarker ? { template: { compilerOptions: { nodeTransforms: [sourceMarker] } } } : undefined),
     wasm(),
     createRendererBootstrapHmrPlugin(import.meta.dirname),
     createViteBundleTracePlugin({

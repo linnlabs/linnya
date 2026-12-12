@@ -5,6 +5,7 @@ import {
   registerSettingsContribution,
   unregisterSettingsContribution,
 } from '@plugin/renderer/settingsContribution';
+import { startPluginPerfSpan } from '@plugin/renderer/perfObservability';
 import { canvasPluginMeta, CANVAS_PLUGIN_ID, CANVAS_DOCUMENT_TYPE } from '@plugin/canvas/shared';
 import { setCanvasSurfaceRetention } from './kernel/canvasSurfaceRetention';
 import CanvasIcon from './icon/CanvasIcon.vue';
@@ -27,6 +28,7 @@ import shortcutPanelStyles from './features/accessibility/styles/canvasShortcutP
 import minimapStyles from './features/minimap/styles/canvasMinimap.css?url';
 import treeDropStyles from './features/cardCreation/styles/canvasTreeDrop.css?url';
 import conversionStyles from './features/documentConversion/styles/canvasDocumentConversion.css?url';
+import { CANVAS_PERF_BUDGETS } from './observability/canvasPerfBudgets';
 
 const CANVAS_SETTINGS_ID = `${CANVAS_PLUGIN_ID}:settings`;
 let stopPreferences: (() => void) | null = null;
@@ -43,12 +45,28 @@ const canvasSurface = {
   setSurfaceRetention: setCanvasSurfaceRetention,
   surfaceComponent: defineAsyncComponent(async () => (await loadCanvasPage()).default),
   async prepareSurface(signal: AbortSignal) {
-    const page = await loadCanvasPage();
-    if (!signal.aborted) await page.prepareCanvasApplication(signal);
+    const span = startPluginPerfSpan(CANVAS_PLUGIN_ID, 'prepare-surface');
+    try {
+      const page = await loadCanvasPage();
+      if (signal.aborted) {
+        span.cancel();
+        return;
+      }
+      await page.prepareCanvasApplication(signal);
+      if (signal.aborted) {
+        span.cancel();
+        return;
+      }
+      span.end({ status: 'completed' });
+    } catch (error) {
+      span.cancel();
+      throw error;
+    }
   },
 };
 export const rendererPlugin: RendererPluginContribution = {
   meta: canvasPluginMeta,
+  performanceBudgets: CANVAS_PERF_BUDGETS,
   stylesheets: [
     documentPreviewStyles,
     canvasStyles,

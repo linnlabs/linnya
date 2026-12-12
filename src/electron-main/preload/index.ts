@@ -6,6 +6,7 @@
 
 import { contextBridge, ipcRenderer } from 'electron';
 import { developmentRecording } from '../../shared/development-recording/definitions/recordingControl';
+import { PERF_OBSERVABILITY_WINDOW_ARGUMENT } from '../../shared/app-lifecycle/definitions/perfObservabilityWindowArgument';
 import { buildDevelopmentRecordingControl } from './modules/development-recording-preload';
 import { VALID_CHANNELS } from './valid-channels';
 import { buildCommonIpcApi } from './modules/common-ipc';
@@ -29,6 +30,9 @@ import { buildProjectOverviewPreloadApi } from './modules/project-overview-prelo
 contextBridge.exposeInMainWorld('electronAPI', {
   ...(process.argv.includes(developmentRecording.windowArgument)
     ? { developmentRecording: buildDevelopmentRecordingControl(ipcRenderer) }
+    : {}),
+  ...(process.argv.includes(PERF_OBSERVABILITY_WINDOW_ARGUMENT)
+    ? { perfObservabilityEnabled: true as const }
     : {}),
   ...buildSystemPreloadApi(ipcRenderer),
   ...buildModelsPreloadApi(ipcRenderer),
