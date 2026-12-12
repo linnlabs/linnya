@@ -5,7 +5,7 @@ import {
   chatCompletionChunk,
   chatToolCallDelta,
   expectChatCompletionsToolRoundTrip,
-} from '../fixtures/providerConformanceHarness';
+} from '../__test-helpers__/providerConformanceHarness';
 
 describe('Z.AI Provider package codec conformance', () => {
   it.each([

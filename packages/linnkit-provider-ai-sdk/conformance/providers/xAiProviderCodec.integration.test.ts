@@ -7,7 +7,7 @@ import {
   expectThoughtDelta,
   expectToolCallEnd,
   expectToolUseFinish,
-} from '../fixtures/providerConformanceHarness';
+} from '../__test-helpers__/providerConformanceHarness';
 
 function completedResponse(args: {
   readonly id: string;

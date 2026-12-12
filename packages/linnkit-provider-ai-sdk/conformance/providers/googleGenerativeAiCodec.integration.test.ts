@@ -9,7 +9,7 @@ import {
   providerSurfaceInvocation as invocation,
   providerSurfaceRoute as route,
 } from '../fixtures/providerSurfaceCodecFixture';
-import { continuationProducer } from '../fixtures/providerConformanceHarness';
+import { continuationProducer } from '../__test-helpers__/providerConformanceHarness';
 
 describe('Google Generative AI codec conformance', () => {
   it('投影 thought signature、文本和 raw usage', async () => {

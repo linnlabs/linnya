@@ -9,7 +9,7 @@ import {
   providerSurfaceInvocation as invocation,
   providerSurfaceRoute as route,
 } from '../fixtures/providerSurfaceCodecFixture';
-import { continuationProducer } from '../fixtures/providerConformanceHarness';
+import { continuationProducer } from '../__test-helpers__/providerConformanceHarness';
 
 describe('Anthropic Messages codec conformance', () => {
   it.each([

@@ -5,7 +5,7 @@ import {
   chatCompletionChunk,
   chatToolCallDelta,
   expectChatCompletionsToolRoundTrip,
-} from '../fixtures/providerConformanceHarness';
+} from '../__test-helpers__/providerConformanceHarness';
 
 const COMPATIBLE_PROVIDERS = [
   {

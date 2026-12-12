@@ -9,7 +9,7 @@ import {
   providerSurfaceInvocation as invocation,
   providerSurfaceRoute as route,
 } from '../fixtures/providerSurfaceCodecFixture';
-import { continuationProducer } from '../fixtures/providerConformanceHarness';
+import { continuationProducer } from '../__test-helpers__/providerConformanceHarness';
 
 describe('OpenAI Responses codec conformance', () => {
   it('从正式 codec 投影文本与 raw usage', async () => {

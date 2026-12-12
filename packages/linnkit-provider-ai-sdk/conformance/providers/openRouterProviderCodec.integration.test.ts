@@ -5,7 +5,7 @@ import {
   chatCompletionChunk,
   chatToolCallDelta,
   expectChatCompletionsToolRoundTrip,
-} from '../fixtures/providerConformanceHarness';
+} from '../__test-helpers__/providerConformanceHarness';
 
 describe('OpenRouter Provider package codec conformance', () => {
   it('由官方 codec 完成 reasoning_details、工具调用、usage 与第二轮回放', async () => {

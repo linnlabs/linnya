@@ -5,7 +5,7 @@ import {
   chatCompletionChunk,
   chatToolCallDelta,
   expectChatCompletionsToolRoundTrip,
-} from '../fixtures/providerConformanceHarness';
+} from '../__test-helpers__/providerConformanceHarness';
 
 describe('Groq Provider package codec conformance', () => {
   it('由官方 codec 完成 reasoning、工具调用、x_groq usage 与第二轮回放', async () => {

@@ -4,7 +4,7 @@ import { route, runToolRoundTrip } from '../fixtures/dedicatedProviderCodecFixtu
 import {
   continuationProducer,
   expectTerminalFinish,
-} from '../fixtures/providerConformanceHarness';
+} from '../__test-helpers__/providerConformanceHarness';
 
 describe('dedicated Provider package codec conformance', () => {
   it('MiniMax 由官方 Anthropic codec 使用 x-api-key 并回放 thinking signature 与工具结果', async () => {

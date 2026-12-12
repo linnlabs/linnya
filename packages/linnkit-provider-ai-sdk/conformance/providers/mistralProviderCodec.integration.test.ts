@@ -5,7 +5,7 @@ import {
   chatCompletionChunk,
   chatToolCallDelta,
   expectChatCompletionsToolRoundTrip,
-} from '../fixtures/providerConformanceHarness';
+} from '../__test-helpers__/providerConformanceHarness';
 
 describe('dedicated Provider package codec conformance', () => {
   it('Mistral 由官方 codec 完成 reasoning、工具调用、usage 与第二轮回放', async () => {

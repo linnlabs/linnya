@@ -2,7 +2,7 @@ import type { CanonicalInferenceEvent } from '@linnlabs/linnkit/ports';
 import type { AiSdkInferenceRoute } from '@linnlabs/linnkit-provider-ai-sdk';
 import { expect } from 'vitest';
 
-import { runToolRoundTrip } from './dedicatedProviderCodecFixture';
+import { runToolRoundTrip } from '../fixtures/dedicatedProviderCodecFixture';
 
 /**
  * Provider conformance 的共享夹具：只承接各协议族共有、且与厂商无关的那部分。

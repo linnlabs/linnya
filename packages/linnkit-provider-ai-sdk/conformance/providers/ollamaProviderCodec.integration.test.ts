@@ -17,7 +17,7 @@ import {
   expectThoughtDelta,
   expectToolCallEndContaining,
   expectToolUseFinish,
-} from '../fixtures/providerConformanceHarness';
+} from '../__test-helpers__/providerConformanceHarness';
 
 async function projectOllamaToolCall(toolName: string, toolArguments: unknown) {
   const resolvedRoute = providerSurfaceRoute('ai-sdk:ollama', 'ollama_chat', 'bearer');

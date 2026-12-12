@@ -7,7 +7,7 @@ import {
   chatCompletionChunk,
   chatToolCallDelta,
   expectChatCompletionsToolRoundTrip,
-} from '../fixtures/providerConformanceHarness';
+} from '../__test-helpers__/providerConformanceHarness';
 
 describe('dedicated Provider package codec conformance', () => {
   it.each(['user', 'tool'] as const)('SDK 的 %s 非法图片格式在发送前拒绝，不降级成文本', async role => {

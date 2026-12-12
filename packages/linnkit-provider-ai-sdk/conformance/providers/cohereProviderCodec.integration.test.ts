@@ -1,7 +1,7 @@
 import { describe, it } from 'vitest';
 
 import { route, runToolRoundTrip } from '../fixtures/dedicatedProviderCodecFixture';
-import { expectChatCompletionsToolRoundTrip } from '../fixtures/providerConformanceHarness';
+import { expectChatCompletionsToolRoundTrip } from '../__test-helpers__/providerConformanceHarness';
 
 describe('Cohere Provider package codec conformance', () => {
   it('由官方 V2 codec 完成 thinking、工具调用、usage 与第二轮回放', async () => {
