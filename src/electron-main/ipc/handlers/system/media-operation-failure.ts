@@ -12,7 +12,7 @@ import {
   MediaSourceWindowNotFoundError,
   MediaUnknownMimeTypeError,
 } from '../../../../features/system/media/definitions/mediaErrors';
-import { isMediaFileMissing } from './media-path-rules';
+import { isMediaFileMissing } from '../../../../features/system/media/functions/resolveManagedReadPath';
 
 export type MediaOperationFallbackKey =
   | 'system.media.dialog.openFailed'

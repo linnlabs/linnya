@@ -1,22 +1,11 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isPathInsideRoot } from 'src/shared/filesystem/managedPath';
 import { getDocumentMediaPath } from 'src/shared/utils/pathManager';
 import { MediaInvalidFilePathError, MediaPathNotAllowedError } from '../definitions/mediaErrors';
+import { isInsideDirectory, resolveManagedReadPath } from './resolveManagedReadPath';
 import { DOC_IMAGE_MEDIA_OPERATION } from './docImageLocator';
 
-function normalizeForComparison(filePath: string): string {
-  const normalized = path.normalize(filePath);
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
-}
-
-export function isInsideDirectory(filePath: string, directoryPath: string): boolean {
-  const normalizedPath = normalizeForComparison(path.resolve(filePath));
-  const normalizedDirectory = normalizeForComparison(path.resolve(directoryPath));
-  const relativePath = path.relative(normalizedDirectory, normalizedPath);
-  return relativePath === '' || (!relativePath.startsWith('..') && !path.isAbsolute(relativePath));
-}
-
-export function resolveDocImageAddress(relativePath: string, documentMediaRoot: string): string {
+function resolveDocImageAddress(relativePath: string, documentMediaRoot: string): string {
   if (typeof relativePath !== 'string' || relativePath.trim().length === 0) {
     throw new MediaInvalidFilePathError(DOC_IMAGE_MEDIA_OPERATION);
   }
@@ -41,20 +30,11 @@ export async function resolveDocImageInputPath(
   relativePath: string,
   documentDirectory?: string
 ): Promise<string> {
-  const documentMediaRoot = documentDirectory
-    ? path.dirname(documentDirectory)
-    : getDocumentMediaPath({ ensureDirectory: false });
-  const resolvedPath = resolveDocImageAddress(relativePath, documentMediaRoot);
-  const documentMediaRootRealPath = await fs.realpath(documentMediaRoot);
-  const resolvedRealPath = await fs.realpath(resolvedPath);
-  if (!isInsideDirectory(resolvedRealPath, documentMediaRootRealPath)) {
-    throw new MediaPathNotAllowedError(resolvedRealPath);
+  const root = getDocumentMediaPath({ ensureDirectory: false });
+  const filePath = resolveDocImageAddress(relativePath, root);
+  // 文档私有目录本身也可能是链接，只能从受管根开始检查，不能把它直接当可信根。
+  if (documentDirectory && !isPathInsideRoot(root, documentDirectory)) {
+    throw new MediaPathNotAllowedError(documentDirectory);
   }
-
-  if (documentDirectory) {
-    const documentRealPath = await fs.realpath(documentDirectory);
-    if (!isInsideDirectory(resolvedRealPath, documentRealPath))
-      throw new MediaPathNotAllowedError(resolvedRealPath);
-  }
-  return resolvedRealPath;
+  return resolveManagedReadPath(filePath, { roots: [root], privateDirectory: documentDirectory });
 }

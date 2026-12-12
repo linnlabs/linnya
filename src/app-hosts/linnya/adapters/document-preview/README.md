@@ -7,8 +7,7 @@ owner；其他文档类型的只读渲染仍由其正式 provider 提供。
 `createMarkdownPreviewResources` 只负责跨域组合：引用经 documentReferences
 SDK 解析当前源/目标项目范围；受管图片经 documentImageAsset
 SDK 验证文档归属与内容完整性；手动图片复用 media feature 的 `doc-image`
-locator 解析，并收窄到源文档私有目录。后者与 Electron 协议共享路径规则，禁止另写一个任意 src/file
-reader。预览只派生有界像素，不建立媒体目录、不注册资产、不修改原始图片。
+locator 解析，并收窄到源文档私有目录。后者与 Electron 协议及复制共用[受管路径解析](../../../../features/system/media/functions/resolveManagedReadPath.ts)。从 `DocumentMedia` 根逐段检查，文档目录自身也在检查范围内。原地址和每次链接跳转都必须在源文档子树内，越界时拒绝，真实缺失保留文件系统的缺失错误。预览只派生有界像素，不建立媒体目录、不注册资产、不修改原始图片。
 
 列图片清单时，宿主先检查受管图片的文档归属。首次读取原图时，SDK 核对字节长度、SHA-256、格式和编码尺寸，并从文件头取得按 EXIF 方向校正后的显示尺寸。完整像素校验在入库时完成。显示尺寸按 `assetId` 缓存在进程内，后续查询仍检查归属。手动插入的图片从文档私有媒体目录读取文件头。
 
