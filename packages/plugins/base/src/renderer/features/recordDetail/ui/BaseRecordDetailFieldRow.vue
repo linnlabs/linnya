@@ -122,10 +122,12 @@ function onActivateClick(event: MouseEvent): void {
   emit('opened', props.entry.column.id);
   if (!isEditable.value || isInlineEditing.value) return;
   const target = event.target;
-  // 网址链接与图片大图预览按钮由自身处理点击，不切进编辑态。
+  // 网址链接、图片大图预览按钮、文件的打开 / 更多 / 确认由自身处理点击，不切进编辑态。
   if (
     target instanceof Element &&
-    target.closest('a[data-cell-link="true"], [data-image-preview-trigger="true"]')
+    target.closest(
+      'a[data-cell-link="true"], [data-image-preview-trigger="true"], [data-file-link-action], [data-file-link-confirm="true"], [data-file-link-chip="true"]:not([data-file-links-trigger])'
+    )
   ) {
     return;
   }
@@ -225,6 +227,7 @@ function onActivateKeydown(event: KeyboardEvent): void {
         :presentation-text="presentationText"
         :readonly="Boolean(entry.column.readonly)"
         :wrap-chips="true"
+        :record="record"
         :resolve-asset-url="table.resolveAssetUrl"
         :open-external-url="table.openExternalUrl"
         :translate="translate"
