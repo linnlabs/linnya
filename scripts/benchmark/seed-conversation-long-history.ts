@@ -223,7 +223,7 @@ async function main(): Promise<void> {
   const [
     { DatabaseService },
     { SQLiteEventStore },
-    { createUserInputEvent, createFinalAnswerEvent },
+    { createUserInputEvent, createFinalAnswerEvent, routeRuntimeEvent },
   ] = await Promise.all([
     import('../../src/electron-main/services/database'),
     import('../../src/app-hosts/linnya/adapters/persistence/event-store/sqlite.implementation'),
@@ -289,13 +289,26 @@ async function main(): Promise<void> {
         toolset_version: 'conversation-phase0',
       });
 
+      /**
+       * 事件必须先完成 run admission 才能进入 EventStore：appendEventToRun 只接受
+       * RoutedRuntimeEvent，缺 run_id/lane/visibility 会被 schema 拒绝。这里按本会话的
+       * 单一 run 正文明细路由，和 e2e 夹具 seedConversationFacts.ts 的做法保持一致。
+       */
+      const routing = { run_id: runId, lane: 'foreground' as const, visibility: 'conversation' as const };
+
       await store.appendEventToRun(
         session,
-        buildUserEvent(createUserInputEvent, args.conversationId, turnIndex, baseTimestamp + turnIndex * 2_000),
+        routeRuntimeEvent(
+          buildUserEvent(createUserInputEvent, args.conversationId, turnIndex, baseTimestamp + turnIndex * 2_000),
+          routing,
+        ),
       );
       await store.appendEventToRun(
         session,
-        buildAnswerEvent(createFinalAnswerEvent, args.conversationId, turnIndex, baseTimestamp + turnIndex * 2_000 + 500),
+        routeRuntimeEvent(
+          buildAnswerEvent(createFinalAnswerEvent, args.conversationId, turnIndex, baseTimestamp + turnIndex * 2_000 + 500),
+          routing,
+        ),
       );
       await store.completeRun(session);
 
