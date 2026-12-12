@@ -27,6 +27,9 @@ projection runtime 的常驻只发生在 store。它不要求 `ConversationHost`
 
 切走的 conversation 不进入当前 loading buffer。它的请求级 router 仍按事件自己的 `conversation_id` 投影，因此后台生成不会因为当前页面变化而中断或改绑。
 
+[终态投影回收](../../../../../docs/conversation-platform/05-live-projection.md#41-终态投影的保留范围)后，切回仍按上述顺序读取 tail。
+仅合并历史元数据不会创建空 reducer。展开已折叠的工具过程沿用窗口范围重读。回归见 [结算与重开测试](./orchestration/settledProjectionRetention.integration.test.ts)。
+
 `loadConversation` 必须返回明确的 `committed / stale / failed` 结果；导航只有收到 `committed` 才能持久化最近对话。删除或更新的导航世代取得控制权后，旧请求即使正常返回也不得再写导航状态。
 
 ## 窗口读取失败
@@ -56,7 +59,7 @@ API 保留 request、HTTP、JSON 解码和响应合同校验阶段；loader 记�
 
 - Sidebar 只确认用户意图、展示状态并调用 `deleteConversationFromHistory`；删除 API、跨 store 顺序和运行态释放不得写回 Vue 组件或 Pinia action。
 - 请求 pending 时列表、正文、标题候选、message window、projection 和 interactive run 全部保留；同一 conversation 的重复入口共享同一请求，并显示“正在删除”。
-- 只有后端完整生命周期删除成功后，Renderer 才依次使 HistoryLoader 世代失效、释放 projection/run、清理目标列表与 conversation read model；提交时目标仍为 active 且当前 scope 仍等于删除发起 scope，才进入该 scope 的草稿态。
+- 只有后端完整生命周期删除成功后，Renderer 才依次使 HistoryLoader 世代失效、释放 projection、run 与该会话的 transport 代次、清理目标列表与 conversation read model；提交时目标仍为 active 且当前 scope 仍等于删除发起 scope，才进入该 scope 的草稿态。
 - 删除失败只结束 pending，原事实保持可重试。用户等待期间已经切到另一条对话时，成功提交不得清空新正文。
 - 删除前发出的 metadata、window、列表响应或同步 upsert 都不得复活已删除身份。HistoryLoader 用目标 owner/token 失效，HistoryList 在本次 Renderer 生命周期拒绝已确认删除身份；禁止增加全局取消或通用 fallback。
 
