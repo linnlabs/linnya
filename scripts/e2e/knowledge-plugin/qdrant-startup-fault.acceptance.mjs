@@ -1,25 +1,25 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { acceptance } from '../../development/features/desktop-probe/acceptance/probeAcceptance.mjs';
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
 import { startCustomCapabilityProtocolServer } from '../../../src/app-hosts/linnya/application/custom-api-onboarding/__tests__/fixtures/customCapabilityProtocolServer.ts';
 import { clickNamed, installKnowledgeForScenario, knowledgeSidebar, openKnowledgeStoreDetail } from './knowledgeStore.fixture.mjs';
+import { startupFaultRestriction, startupFaults } from './qdrantFaultEnvironment.mjs';
 
 const kind = process.argv[2];
-assert.ok(['missing-binary', 'invalid-storage'].includes(kind));
+assert.ok(startupFaults.includes(kind));
 // Qdrant 是远程运行时组件：missing-binary 删除已安装组件的可执行文件。源码运行在组件不可用时会回退到
 // extraResources 里的开发副本（正式安装包没有这一份），场景期间一并移走，否则回退会掩盖故障。
 const repository = realpathSync(fileURLToPath(new URL('../../..', import.meta.url)));
-assert.match(basename(dirname(repository)), /^linnya-knowledge-upgrade\.[\w]+$/u);
-assert.equal(dirname(dirname(repository)), realpathSync(tmpdir()));
+const restriction = startupFaultRestriction(repository, kind);
+assert.ok(!restriction, restriction);
 process.env.LINNYA_PLUGIN_RENDERER_BUNDLE = 'disk';
 const evidence = createEvidence(`knowledge-qdrant-${kind}`, {
-  files: ['scripts/e2e/knowledge-plugin/qdrant-startup-fault.acceptance.mjs'],
+  files: ['scripts/e2e/knowledge-plugin/qdrant-startup-fault.acceptance.mjs', 'scripts/e2e/knowledge-plugin/qdrantFaultEnvironment.mjs'],
 });
 const test = acceptance(`knowledge-qdrant-${kind}-${process.pid}`, { evidence });
 const { run } = test;

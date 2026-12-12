@@ -1,6 +1,7 @@
 import {
   importStages, lifecycleCheckpoints, installationCheckpoints, upgradeCases,
 } from '../../knowledge-plugin/checkpointCases.mjs';
+import { startupFaults } from '../../knowledge-plugin/qdrantFaultEnvironment.mjs';
 
 // 每个变体单独启动、计时、存证。开发 catalog 和磁盘制品在同一工作目录中共享，必须串行。
 const probe = 'scripts/development/features/desktop-probe';
@@ -68,7 +69,7 @@ export const extended = [
   ...checkpoints('lifecycle-checkpoint', lifecycleCheckpoints),
   ...Object.entries(installationCheckpoints).flatMap(([mode, points]) => checkpoints('reinstall-crash', points, mode)),
   ...checkpoints('upgrade-checkpoint', upgradeCases),
-  ...checkpoints('qdrant-startup-fault', ['missing-binary', 'invalid-storage']),
+  ...checkpoints('qdrant-startup-fault', startupFaults),
   knowledge('legacy-upgrade'),
   knowledge('legacy-upgrade/installed-upgrade', {
     id: 'installed-upgrade', external: '需独立安装候选、预期版本和旧版合成资料，安装态窗口不受隐藏探针控制',

@@ -1,10 +1,9 @@
-import { realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { basename, dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { repoRoot } from '../../../development/features/desktop-probe/definitions/probeContract.mjs';
 import { readQdrantRuntimeCatalog, resolveQdrantRuntimeTarget } from '../../../build/qdrant-runtime/definitions/qdrant-runtime-catalog.cjs';
 import { resolvePreparedQdrantExecutable } from '../../../build/qdrant-runtime/functions/qdrant-runtime-integrity.cjs';
 import { quick, extended } from '../definitions/scenarios.mjs';
+import { startupFaultRestriction } from '../../knowledge-plugin/qdrantFaultEnvironment.mjs';
 
 function resolveScenario(item, options) {
   if (process.platform !== 'darwin') return { ...item, external: '需要 macOS Desktop' };
@@ -21,11 +20,7 @@ function resolveScenario(item, options) {
       : { ...item, external: '需要 --legacy-data 指定同平台旧版合成资料' };
   }
   if (item.id.startsWith('qdrant-startup-fault-')) {
-    // 该脚本会移走开发运行时，仅允许它自己规定的临时检出。
-    const parent = dirname(repoRoot);
-    if (dirname(parent) !== realpathSync(tmpdir()) || !/^linnya-knowledge-upgrade\.\w+$/u.test(basename(parent))) {
-      return { ...item, external: '需要系统临时目录下的 linnya-knowledge-upgrade.* 独立检出' };
-    }
+    return { ...item, external: startupFaultRestriction(repoRoot, item.args[0]) };
   }
   if (item.id === 'qdrant-config') {
     const target = resolveQdrantRuntimeTarget(readQdrantRuntimeCatalog(), process.platform, process.arch);
