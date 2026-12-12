@@ -14,7 +14,7 @@ const entry = {
   pluginId: 'example', pluginDir, version: '1.0.0', rendererUiRange: '^3.0.0',
   entryUrl: 'plugin://example/renderer.js', cssUrls: [], requestsLocalFileLinks: true,
 };
-const display = { name: '示例插件', localizedNames: { 'en-US': 'Example Plugin' } };
+const display = { name: '示例插件' };
 
 describe('本地文件能力的 Host 装配', () => {
   it('没有显式声明、跨目录、生产环境自报 direct、版本不匹配和未启用均无资格', () => {

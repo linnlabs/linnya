@@ -36,7 +36,7 @@ vi.mock('../../../../shared/logger', () => ({
   Logger: class { error = mocks.error; },
 }));
 
-const plugin = { id: 'sample', name: '示例插件', localizedNames: { 'en-US': 'Example Plugin' } };
+const plugin = { id: 'sample', name: '示例插件' };
 const admission = randomUUID();
 let root: string;
 const fileManager = process.platform === 'win32' ? 'File Explorer' : 'Finder';
@@ -91,7 +91,7 @@ describe('本机文件链接原生确认', () => {
     });
   });
 
-  it('界面语言切换后用全英文文案及插件译名，系统语言为中文时亦然', async () => {
+  it('界面切换到英文后使用英文文案并保留插件原名，系统语言为中文时亦然', async () => {
     mocks.getLocale.mockReturnValue('zh-CN');
     const { handler, event } = setup();
     const callbacks = new Map<string, (event: object) => void>();
@@ -114,7 +114,7 @@ describe('本机文件链接原生确认', () => {
       .resolves.toEqual({ ok: true, value: { state: 'canceled' } });
     expect(mocks.messageBox).toHaveBeenCalledExactlyOnceWith(windowFixture, {
       type: 'question', noLink: true, buttons: ['Cancel', 'Allow'], defaultId: 0, cancelId: 0,
-      message: 'Allow “Example Plugin” to check and open this file on your computer?',
+      message: 'Allow “示例插件” to check and open this file on your computer?',
       detail: pdf + '\n\nFiles open or show in ' + fileManager + ' only when you click them.',
     });
   });

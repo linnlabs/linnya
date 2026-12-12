@@ -1,9 +1,8 @@
 {
   "id": "base",
-  "version": "0.1.2",
+  "version": "0.1.1",
   "permissions": ["localFileLinks"],
   "name": "多维表格",
-  "localizedNames": { "en-US": "Multidimensional Table" },
   "description": "在项目文档树中创建和打开多维表格。",
   "developer": "Linnya",
   "details": ["每张表在项目中有独立的文档身份，副本和原表可以分别打开。"],

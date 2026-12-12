@@ -27,7 +27,7 @@ export function describeLocalFileLinksConfirmation(
 ): MessageBoxOptions {
   const chinese = locale === 'zh-CN';
   const windows = platform === 'win32';
-  const name = plugin.localizedNames?.[locale] ?? plugin.name;
+  const { name } = plugin;
   const count = filePaths.length;
   const lines = filePaths.slice(0, VISIBLE_PATHS);
   if (count > VISIBLE_PATHS) {

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { HostFileLocatorSchema } from './file-locator';
-import { PluginLocalizedNamesSchema } from './plugins/manifest';
 
 // 只有隔离的 Preload 能构造 transfer。普通插件调用与通用 invoke 不转发这两个频道。
 export const LOCAL_FILE_LINKS_CHANNEL = 'desktop:local-file-links';
@@ -11,7 +10,6 @@ export const LOCAL_FILE_LINK_BYTES = 4096;
 export const LocalFileLinksAdmissionSchema = z.strictObject({
   id: z.string().min(1),
   name: z.string().min(1),
-  localizedNames: PluginLocalizedNamesSchema.optional(),
 });
 export type LocalFileLinksAdmission = z.infer<typeof LocalFileLinksAdmissionSchema>;
 

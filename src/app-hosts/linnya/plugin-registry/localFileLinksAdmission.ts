@@ -11,7 +11,7 @@ interface Admission {
 
 /** 只在读取装配快照时验证制品。每次使用时复核仍在运行的版本与目录，避免逐格验签。 */
 export function createLocalFileLinksAdmission(runtime: {
-  meta: (pluginId: string) => Pick<PluginMeta, 'version' | 'name' | 'localizedNames'> | undefined;
+  meta: (pluginId: string) => Pick<PluginMeta, 'version' | 'name'> | undefined;
   directory: (pluginId: string) => string | undefined;
   enabled: (pluginId: string) => boolean;
 }) {
@@ -42,7 +42,7 @@ export function createLocalFileLinksAdmission(runtime: {
         if (entry.token !== token) continue;
         const meta = runtime.meta(id);
         if (runtime.enabled(id) && meta?.version === entry.version && runtime.directory(id) === entry.directory) {
-          return { id, name: meta.name, ...(meta.localizedNames && { localizedNames: meta.localizedNames }) };
+          return { id, name: meta.name };
         }
         current.delete(id);
       }
