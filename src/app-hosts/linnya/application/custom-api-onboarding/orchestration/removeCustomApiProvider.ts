@@ -1,9 +1,8 @@
+import { customApiCatalogFailure } from '../functions/customApiCatalogFailure';
 import type {
   CustomApiProviderRemovalCommand,
   CustomApiProviderRemovalResponse,
 } from '@app/schemas/custom-api-onboarding';
-import { ModelCatalogConflictError } from 'src/domains/model-catalog';
-import { CustomApiOnboardingError } from '../definitions/customApiOnboardingError';
 import type { CustomApiOnboardingDependencies } from '../definitions/customApiOnboardingPorts';
 import { selectCustomApiProviderModels } from '../functions/selectCustomApiProviderModels';
 import { requireCustomApiGroup } from '../functions/requireCustomApiGroup';
@@ -31,16 +30,10 @@ export async function removeCustomApiProvider(
   try {
     await dependencies.modelCatalog.removeCustomApiGroup(command.provider_name, revision);
   } catch (error: unknown) {
-    if (error instanceof ModelCatalogConflictError)
-      throw new CustomApiOnboardingError(
-        'custom_api_onboarding.configuration_changed',
-        error.message,
-        409
-      );
-    throw new CustomApiOnboardingError(
+    throw customApiCatalogFailure(
+      error,
       'custom_api_onboarding.removal_failed',
-      '自定义模型分组删除失败',
-      500
+      '自定义模型分组删除失败'
     );
   }
   let recoveryPending = false;

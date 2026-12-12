@@ -1,3 +1,4 @@
+import { bindRegistrationEndpoint } from '../../model-onboarding';
 import type { CustomApiModelRegistrationCommand } from '@app/schemas/custom-api-onboarding';
 import type {
   InferenceEndpointSelection,
@@ -28,27 +29,22 @@ export function planCustomApiModelRegistration(
     );
   }
   const resourceId = reusable?.id ?? identities.endpointResourceId;
-  const endpointId = reusable?.endpoint_id ?? `${binding.endpoint_id}:${resourceId}`;
+  const { endpointId, endpoint: firstEndpoint } = bindRegistrationEndpoint({
+    binding: { ...binding, base_url: command.base_url },
+    endpointResourceId: resourceId,
+    reusableEndpoint: reusable,
+    ...(command.api_key ? { credentialSecret: command.api_key } : {}),
+  });
+  // 新 Key 只随首条模型创建连接；同批其余模型引用同一个目录资源。
   const registrations = command.models.map((item, index) => {
     const endpoint: InferenceEndpointSelection =
-      reusable || index > 0
-        ? { kind: 'existing', inference_endpoint_id: resourceId }
-        : {
-            kind: 'create',
-            endpoint: {
-              id: resourceId,
-              route_profile_id: binding.route_profile_id,
-              endpoint_id: endpointId,
-              base_url: command.base_url,
-              auth_profile: binding.auth_profile,
-              credential_secret: command.api_key,
-            },
-          };
+      index === 0 ? firstEndpoint : { kind: 'existing', inference_endpoint_id: resourceId };
     return {
       model: buildCustomApiModelRegistration({
         modelId: identities.modelIds[index],
         endpointId,
-        command,
+        providerName: command.provider_name,
+        baseUrl: command.base_url,
         model: item,
         binding,
       }),

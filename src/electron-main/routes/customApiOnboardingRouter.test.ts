@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ModelDiscoveryResponseSchema } from '@app/schemas';
+import { ModelDiscoveryService } from 'src/domains/model-catalog';
 import {
   CustomApiModelRegistrationResponseSchema,
   CustomApiOnboardingErrorResponseSchema,
@@ -14,7 +15,7 @@ import {
   type CustomApiOnboardingUseCase,
 } from 'src/app-hosts/linnya/application/custom-api-onboarding';
 
-import { createCustomApiOnboardingRouter } from './customApiOnboardingRouter';
+import { createCustomApiOnboardingRouter } from './modelOnboardingRouter';
 
 async function listen(server: Server): Promise<string> {
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -37,21 +38,27 @@ describe('custom API onboarding router', () => {
     );
   });
 
-  async function start(useCase: Partial<CustomApiOnboardingUseCase>): Promise<string> {
+  async function start(
+    useCase: Partial<CustomApiOnboardingUseCase>,
+    discovery?: ModelDiscoveryService
+  ): Promise<string> {
     const app = express();
     app.use(express.json());
     app.use(
       '/api/v1/custom-api-onboarding',
-      createCustomApiOnboardingRouter({
-        registerModel: vi.fn(),
-        registerCapabilityModel: vi.fn(),
-        testCapabilityModel: vi.fn(),
-        updateCapabilityProvider: vi.fn(),
-        updateProvider: vi.fn(),
-        removeProvider: vi.fn(),
-        refreshProvider: vi.fn(),
-        ...useCase,
-      })
+      createCustomApiOnboardingRouter(
+        {
+          registerModel: vi.fn(),
+          registerCapabilityModel: vi.fn(),
+          testCapabilityModel: vi.fn(),
+          updateCapabilityProvider: vi.fn(),
+          updateProvider: vi.fn(),
+          removeProvider: vi.fn(),
+          refreshProvider: vi.fn(),
+          ...useCase,
+        },
+        discovery
+      )
     );
     const server = createServer(app);
     servers.push(server);
@@ -241,28 +248,7 @@ describe('custom API onboarding router', () => {
         { status: 200, headers: { 'content-type': 'application/json' } }
       );
 
-    const app = express();
-    app.use(express.json());
-    const { ModelDiscoveryService } = await import('src/domains/model-catalog');
-    const discoveryService = new ModelDiscoveryService({ fetchFn: mockFetch });
-    app.use(
-      '/api/v1/custom-api-onboarding',
-      createCustomApiOnboardingRouter(
-        {
-          registerModel: vi.fn(),
-          registerCapabilityModel: vi.fn(),
-          testCapabilityModel: vi.fn(),
-          updateCapabilityProvider: vi.fn(),
-          updateProvider: vi.fn(),
-          removeProvider: vi.fn(),
-          refreshProvider: vi.fn(),
-        },
-        discoveryService
-      )
-    );
-    const server = createServer(app);
-    servers.push(server);
-    const baseUrl = await listen(server);
+    const baseUrl = await start({}, new ModelDiscoveryService({ fetchFn: mockFetch }));
 
     const response = await fetch(`${baseUrl}/api/v1/custom-api-onboarding/discover`, {
       method: 'POST',
@@ -284,6 +270,35 @@ describe('custom API onboarding router', () => {
       confidence: 'inferred',
     });
   });
+
+  it('客户端断开能力测试时取消上游请求，不注册模型', async () => {
+    const registerCapabilityModel = vi.fn();
+    const testCapabilityModel = vi.fn<CustomApiOnboardingUseCase['testCapabilityModel']>(
+      (_, signal) =>
+        new Promise((_, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        })
+    );
+    const baseUrl = await start({ testCapabilityModel, registerCapabilityModel });
+    const controller = new AbortController();
+    const response = fetch(`${baseUrl}/api/v1/custom-api-onboarding/capabilities/test`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        api_format: 'openai_embeddings',
+        provider_name: 'Relay',
+        base_url: 'http://127.0.0.1/v1',
+        endpoint_model_id: 'embedding',
+      }),
+      signal: controller.signal,
+    });
+    await vi.waitFor(() => expect(testCapabilityModel).toHaveBeenCalledOnce());
+    controller.abort();
+    await expect(response).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(testCapabilityModel.mock.calls[0][1].aborted).toBe(true));
+    expect(registerCapabilityModel).not.toHaveBeenCalled();
+  });
+
   it('分组删除只接收名称，并返回实际删除身份和清理状态', async () => {
     const result = {
       removed_model_ids: ['a', 'b'],

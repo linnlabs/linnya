@@ -4,6 +4,7 @@
 Key、API 格式和模型资料注册自定义模型”的跨 domain 顺序。它不是 Provider
 onboarding，不创建 `ProviderDefinition`、`ProviderAccount` 或模型 `provider`
 字段。
+端点绑定与对话模型投影复用[模型注册的共享步骤](../model-onboarding/README.md)，分组版本和整批发布由本用例协调。
 
 ## 公开用例
 

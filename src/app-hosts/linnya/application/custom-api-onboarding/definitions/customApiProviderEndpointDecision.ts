@@ -1,5 +1,7 @@
+import type { EndpointBinding } from '../../model-onboarding';
 import type {
   CredentialReference,
+  CustomApiGroup,
   InferenceEndpointView,
   ModelConfig,
 } from 'src/domains/model-catalog';
@@ -14,12 +16,14 @@ export type CustomApiProviderEndpointDecision =
   | { readonly kind: 'credential_required' };
 
 export interface DecideCustomApiProviderEndpointInput {
-  readonly groupModelIds: ReadonlySet<string>;
+  readonly group: CustomApiGroup;
+  readonly groups: readonly CustomApiGroup[];
+  readonly groupModels: readonly ModelConfig[];
   readonly groupEndpoints: readonly InferenceEndpointView[];
+  readonly catalogModels: readonly ModelConfig[];
   readonly catalogEndpoints: readonly InferenceEndpointView[];
-  readonly catalogModels: readonly Pick<ModelConfig, 'id' | 'inference_endpoint_id'>[];
-  readonly otherGroupEndpointIds: ReadonlySet<string>;
-  readonly binding: Pick<InferenceEndpointView, 'route_profile_id' | 'auth_profile'>;
-  readonly baseUrl: string;
-  readonly hasNewSecret: boolean;
+  readonly binding: EndpointBinding;
+  readonly endpointResourceId: string;
+  readonly apiKey?: string;
+  readonly credentialRequiredMessage: string;
 }

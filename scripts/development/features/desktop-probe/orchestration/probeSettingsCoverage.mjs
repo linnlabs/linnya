@@ -45,7 +45,7 @@ export async function prepareOfflineModelCatalog(root) {
     .find(model => model.id === bundledModel);
   const binding = providerOnboardingRuntimeBindingRegistry.get(bundledConnection);
   if (!modelDefinition || !binding) throw new Error('探针修复夹具缺少随包模型定义或运行时绑定');
-  const { inferenceEndpoint } = buildDirectProviderModelRegistration({
+  const { endpoint: inferenceEndpoint } = buildDirectProviderModelRegistration({
     modelId: retiredMember,
     endpointResourceId: providerEndpointId,
     providerModel: modelDefinition,

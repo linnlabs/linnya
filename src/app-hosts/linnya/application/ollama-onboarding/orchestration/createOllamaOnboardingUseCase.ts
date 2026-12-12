@@ -13,7 +13,14 @@ import type {
   OllamaOnboardingModelCatalogPort,
   OllamaOnboardingUseCase,
 } from '../definitions/ollamaOnboardingPorts';
-import { buildOllamaModelRegistration } from '../functions/buildOllamaModelRegistration';
+import {
+  matchesRegistrationEndpoint,
+  registerConfiguredProviderModel,
+} from '../../model-onboarding';
+import {
+  buildOllamaModelRegistration,
+  ollamaLocalBinding,
+} from '../functions/buildOllamaModelRegistration';
 
 const logger = getLogger('OllamaOnboarding');
 
@@ -63,14 +70,10 @@ export function createOllamaOnboardingUseCase(
             .getInferenceEndpoints()
             .find(endpoint => endpoint.id === configuredModel?.inference_endpoint_id)
         : undefined;
-      const expectedBaseUrl = `${command.service_url}/v1`;
+      const binding = ollamaLocalBinding(command);
       const reusableEndpoint =
         configuredEndpoint &&
-        configuredEndpoint.route_profile_id === 'openai_compatible_chat' &&
-        (configuredEndpoint.endpoint_id === connection.id ||
-          configuredEndpoint.endpoint_id.startsWith(`${connection.id}:`)) &&
-        configuredEndpoint.base_url === expectedBaseUrl &&
-        configuredEndpoint.auth_profile === 'none' &&
+        matchesRegistrationEndpoint(configuredEndpoint, binding) &&
         configuredEndpoint.credential_status === 'not_required'
           ? configuredEndpoint
           : undefined;
@@ -82,71 +85,33 @@ export function createOllamaOnboardingUseCase(
         );
       }
 
-      const modelId = dependencies.idFactory.create();
-      const endpointResourceId = reusableEndpoint?.id ?? dependencies.idFactory.create();
-      const configuredProviderId = configuredProvider?.id ?? dependencies.idFactory.create();
-      const intentId = dependencies.idFactory.create();
-      const plan = buildOllamaModelRegistration({
-        modelId,
-        endpointResourceId,
-        command,
-        reusableEndpoint,
-      });
-      const inferenceEndpointId =
-        plan.inferenceEndpoint.kind === 'existing'
-          ? plan.inferenceEndpoint.inference_endpoint_id
-          : plan.inferenceEndpoint.endpoint.id;
-
-      let intentStarted = false;
-      try {
-        await dependencies.providerConfigurations.beginModelRegistration({
-          intent_id: intentId,
-          configured_provider_id: configuredProviderId,
-          provider_definition_id: provider.id,
-          provider_connection_definition_id: connection.id,
-          inference_endpoint_id: inferenceEndpointId,
-          provider_model_id: command.endpoint_model_id,
-          model_config_id: modelId,
-        });
-        intentStarted = true;
-        await dependencies.modelCatalog.registerUserModel(plan.model, plan.inferenceEndpoint);
-      } catch (error: unknown) {
-        if (error instanceof OllamaOnboardingError) throw error;
-        try {
-          if (intentStarted) {
-            await dependencies.providerConfigurations.cancelModelRegistration(intentId);
-          }
-        } catch {
-          throw new OllamaOnboardingError(
-            'ollama_onboarding.registration_failed',
-            'Ollama 模型注册失败，配置将在下次启动时恢复',
-            500
-          );
+      return registerConfiguredProviderModel(
+        dependencies,
+        {
+          identity: {
+            provider_definition_id: provider.id,
+            provider_connection_definition_id: connection.id,
+            provider_model_id: command.endpoint_model_id,
+          },
+          configuredProviderId: configuredProvider?.id,
+          reusableEndpoint,
+          buildPlan: ({ modelId, endpointResourceId }) =>
+            buildOllamaModelRegistration({
+              modelId,
+              endpointResourceId,
+              command,
+              binding,
+              reusableEndpoint,
+            }),
+        },
+        {
+          logger,
+          source: 'Ollama',
+          isOnboardingError: error => error instanceof OllamaOnboardingError,
+          registrationFailed: message =>
+            new OllamaOnboardingError('ollama_onboarding.registration_failed', message, 500),
         }
-        throw new OllamaOnboardingError(
-          'ollama_onboarding.registration_failed',
-          'Ollama 模型注册失败',
-          500
-        );
-      }
-      try {
-        await dependencies.providerConfigurations.completeModelRegistration(intentId);
-      } catch (error: unknown) {
-        logger.warn('模型已注册，Ollama Provider 归属将在下次启动时恢复', {
-          provider_definition_id: provider.id,
-          provider_connection_definition_id: connection.id,
-          provider_model_id: command.endpoint_model_id,
-          model_config_id: modelId,
-          intent_id: intentId,
-          failure_type: error instanceof Error ? error.name : 'unknown',
-        });
-      }
-      return {
-        model_id: modelId,
-        provider_definition_id: provider.id,
-        provider_connection_definition_id: connection.id,
-        provider_model_id: command.endpoint_model_id,
-      };
+      );
     },
   });
 }

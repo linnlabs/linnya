@@ -1,3 +1,4 @@
+import { requireProviderConnection } from '../functions/requireProviderConnection';
 import type { DirectProviderModelRegistrationCommand, DirectProviderModelRegistrationResponse } from '@app/schemas/provider-onboarding';
 import type { ProviderConnectionDefinition, ProviderModelDefinition } from '@linnya/provider-catalog';
 import type { ModelConfig } from 'src/domains/model-catalog';
@@ -44,17 +45,10 @@ export async function synchronizeConnectedProviderModels(
   signal?: AbortSignal
 ): Promise<void> {
   signal?.throwIfAborted();
-  const catalogEntry = dependencies.providerCatalog.getConnection(
+  const { provider, connection } = requireProviderConnection(
+    dependencies.providerCatalog,
     providerConnectionDefinitionId
   );
-  if (!catalogEntry) {
-    throw new ProviderOnboardingError(
-      'provider_onboarding.provider_not_found',
-      'Provider 不存在',
-      404
-    );
-  }
-  const { provider, connection } = catalogEntry;
   if (
     connection.kind !== 'direct' ||
     connection.model_discovery !== 'account_catalog' ||

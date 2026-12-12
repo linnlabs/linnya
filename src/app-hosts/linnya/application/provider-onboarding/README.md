@@ -2,6 +2,7 @@
 
 本 use case 拥有“从正式 Provider 公开目录创建本地可调用模型”的跨 domain 顺序。它连接
 Provider Catalog、Host 私有 runtime binding 与 Model Catalog，但不替任何一方保存第二份真相。
+端点绑定、对话模型投影和带归属意图的单模型提交见[模型注册的共享步骤](../model-onboarding/README.md)。
 
 ## 公开用例
 

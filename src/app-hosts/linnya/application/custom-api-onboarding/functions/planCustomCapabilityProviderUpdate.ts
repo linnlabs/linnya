@@ -16,7 +16,7 @@ import type {
 } from 'src/domains/model-catalog';
 import { CustomApiOnboardingError } from '../definitions/customApiOnboardingError';
 import { requireCustomApiGroup } from './requireCustomApiGroup';
-import { decideCustomApiProviderEndpoint } from './decideCustomApiProviderEndpoint';
+import { planCustomApiProviderEndpoint } from './decideCustomApiProviderEndpoint';
 
 /** 连接编辑保持每个模型的能力和参数，只替换明确的地址、名称与凭据边界。 */
 export function planCustomCapabilityProviderUpdate(
@@ -74,47 +74,23 @@ export function planCustomCapabilityProviderUpdate(
       model.inference_endpoint_id !== undefined &&
       group.inference_endpoint_ids.includes(model.inference_endpoint_id)
   );
-  const decision = decideCustomApiProviderEndpoint({
-    groupModelIds: new Set(groupModels.map(model => model.id)),
-    groupEndpoints: selected,
+  const { endpointId, endpoint } = planCustomApiProviderEndpoint({
+    group,
+    groups,
+    groupModels,
     catalogEndpoints: endpoints,
+    apiKey: command.api_key,
+    groupEndpoints: selected,
     catalogModels: models,
-    otherGroupEndpointIds: new Set(
-      groups.filter(item => item.name !== group.name).flatMap(item => item.inference_endpoint_ids)
-    ),
-    binding: { ...first, auth_profile: authProfile },
-    baseUrl,
-    hasNewSecret: command.api_key !== undefined,
+    binding: {
+      endpoint_id: 'custom',
+      base_url: baseUrl,
+      auth_profile: authProfile,
+      route_profile_id: first.route_profile_id,
+    },
+    endpointResourceId: newEndpointId,
+    credentialRequiredMessage: '此连接包含不同凭据，请重新填写 API Key',
   });
-  if (decision.kind === 'credential_required')
-    throw new CustomApiOnboardingError(
-      'custom_api_onboarding.credential_required',
-      '此连接包含不同凭据，请重新填写 API Key',
-      400
-    );
-  const endpointResourceId = decision.kind === 'keep' ? decision.endpoint.id : newEndpointId;
-  const endpointId =
-    decision.kind === 'keep' ? decision.endpoint.endpoint_id : `custom:${endpointResourceId}`;
-  const endpoint: InferenceEndpointSelection =
-    decision.kind === 'keep'
-      ? {
-          kind: 'existing',
-          inference_endpoint_id: endpointResourceId,
-          ...(command.api_key ? { credential_secret: command.api_key } : {}),
-        }
-      : {
-          kind: 'create',
-          endpoint: {
-            id: endpointResourceId,
-            endpoint_id: endpointId,
-            route_profile_id: first.route_profile_id,
-            base_url: baseUrl,
-            auth_profile: authProfile,
-            ...(decision.kind === 'create_with_secret'
-              ? { credential_secret: command.api_key }
-              : { credential_reference: decision.credential_reference }),
-          },
-        };
   const updated: ModelConfig[] = groupModels.map(model => {
     const connection = { endpoint_id: endpointId, base_url: baseUrl };
     return {
