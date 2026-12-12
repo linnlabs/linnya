@@ -858,7 +858,10 @@ const syncEditorEditable = () => {
    * 历史会话正在恢复时，底部输入框必须真正不可编辑。
    * 只改视觉 class 不够：Tiptap 仍可能保留焦点并接收键盘事件。
    */
-  editor.value?.setEditable(!isInputDisabled.value);
+  // emitUpdate=false：切换可编辑状态不是正文变化。Tiptap 默认会发 update，onUpdate 随即把编辑器正文
+  // 写回草稿 store 并通知输入扩展重新解析（挂载时一次、每轮回复开始和结束各一次）；草稿真值在 store，
+  // 这三次写回都没有新内容，却可能在恢复与写回交错时把尚未同步的编辑器内容当成新草稿。
+  editor.value?.setEditable(!isInputDisabled.value, false);
 };
 
 // 监听来自 store 的 inputText 变化，并同步到编辑器

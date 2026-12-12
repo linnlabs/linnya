@@ -76,7 +76,7 @@
 | `id` | 扩展身份（全局唯一） |
 | `contextBar` | 上下文条组件 + opaque payload + 宿主句柄（句柄注入式 slot） |
 | `editorExtensions` | 输入编辑器的**构造期静态**扩展集合，只允许原子节点 / 装饰，禁改提交管线与通用快捷键（见 §6 INV-editor-ext） |
-| `onTextChange?` | 激活扩展按需接收 composer 纯文本变化；host 不解析文本中的扩展语义 |
+| `onTextChange?` | 激活扩展按需接收 composer 纯文本变化；host 不解析文本中的扩展语义。只在正文真实变化时通知：编辑器挂载、一轮回复开始或结束导致的可编辑状态切换不算正文变化，不通知，也不写回草稿 |
 | `onSubmit` | 激活时接管提交；host 只传编辑器内容与 references，不理解语义 |
 | `executionState` | `idle | running` + `cancel`；host 据此禁用输入、显示停止按钮 |
 | `onDeactivate` | 退出清理钩子（清理副作用归扩展自己，host 只负责调） |
