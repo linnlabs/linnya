@@ -34,6 +34,7 @@ export function useThemeManager() {
   });
 
   // 监听外观偏好与系统外观并自动应用
+  let lastSyncedPreference: string | null = null;
   watchEffect(() => {
     const preference = normalizeStoredTheme(uiStore.theme);
 
@@ -44,6 +45,11 @@ export function useThemeManager() {
 
     if (preference !== uiStore.theme) {
       uiStore.setTheme(preference);
+    }
+
+    if (preference !== lastSyncedPreference) {
+      lastSyncedPreference = preference;
+      window.electronAPI?.syncWindowThemePreference?.(preference);
     }
   });
 

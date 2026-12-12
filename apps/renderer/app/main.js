@@ -31,9 +31,12 @@ import {
   migrateLegacyEditorDocumentSettings,
 } from '../domains/editor/features/DocumentSettings';
 import { ensureCoreSettingsContributionsRegistered } from '../domains/settings/registry/registerCoreSettingsContributions';
+import { onNextPaint } from '@linnya/renderer-ui'
 import {
   applyThemeToDom,
   normalizeStoredTheme,
+  resolveThemePreference,
+  SYSTEM_DARK_COLOR_SCHEME_QUERY,
 } from './layout/functions/themeClassManagement'
 import { ensureLayoutLocalizationRegistered } from './layout/orchestration/ensureLayoutLocalizationRegistered'
 import { initializeLocalization } from './localization'
@@ -152,16 +155,19 @@ registerAutoResizeDirective(app);
 // 提供全局引用
 window.__APP_INSTANCE__ = app
 
-// 确保 uiStore 被初始化
+// 确保 uiStore 被初始化，并在首帧挂载前按系统浅/深色解析 'system' 偏好，避免短暂写出无效主题属性。
 const uiStore = useUIStore()
-const initialTheme = normalizeStoredTheme(uiStore.theme)
-applyThemeToDom(initialTheme, {
+const initialThemePreference = normalizeStoredTheme(uiStore.theme)
+const systemPrefersDark = window.matchMedia?.(SYSTEM_DARK_COLOR_SCHEME_QUERY).matches ?? false
+applyThemeToDom(resolveThemePreference(initialThemePreference, systemPrefersDark), {
   root: document.documentElement,
   body: document.body,
 })
-if (initialTheme !== uiStore.theme) {
-  uiStore.setTheme(initialTheme)
+if (initialThemePreference !== uiStore.theme) {
+  uiStore.setTheme(initialThemePreference)
 }
+window.electronAPI?.syncWindowThemePreference?.(initialThemePreference)
+performance.mark('linnya:startup:theme-applied')
 app.config.globalProperties.$uiStore = uiStore
 
 if (!isConversationFixture) {
@@ -196,6 +202,22 @@ if (!isConversationFixture) {
 }
 
 app.mount('#app')
+
+if (window.electronAPI && typeof window.electronAPI.markWindowFirstPaintReady === 'function') {
+  onNextPaint(() => {
+    performance.mark('linnya:startup:first-paint-ready')
+    try {
+      performance.measure(
+        'linnya:startup:to-first-paint',
+        'linnya:startup:theme-applied',
+        'linnya:startup:first-paint-ready',
+      )
+    } catch {
+      // 忽略清理 mark 后的测量异常
+    }
+    window.electronAPI.markWindowFirstPaintReady()
+  })
+}
 
 if (!isConversationFixture) {
   const dispose = startScheduledNotificationNavigation()

@@ -5,6 +5,32 @@
     <link rel="icon" type="image/x-icon" href="/icons/icon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Linnya</title>
+    <script>
+      (function () {
+        var backgrounds = { light: '#ffffff', dark: '#161717', 'moon-blue': '#f9fbfd' };
+        var theme = 'light';
+        try {
+          var raw = window.localStorage.getItem('ui-settings');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            var stored = parsed && typeof parsed.theme === 'string' ? parsed.theme : '';
+            if (stored === 'light' || stored === 'dark' || stored === 'moon-blue') {
+              theme = stored;
+            } else if (stored === 'system') {
+              theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+            }
+          }
+        } catch (_error) {
+          // 忽略受限存储或损坏快照，回退默认浅色主题。
+        }
+        var root = document.documentElement;
+        root.setAttribute('data-linnya-ui-theme', theme);
+        root.style.backgroundColor = backgrounds[theme];
+        root.style.colorScheme = theme === 'dark' ? 'dark' : 'light';
+      })();
+    </script>
     <script type="importmap">
       {
         "imports": {
