@@ -1,6 +1,7 @@
 {
   "id": "base",
-  "version": "0.1.0",
+  "version": "0.1.1",
+  "permissions": ["localFileLinks"],
   "name": "多维表格",
   "description": "在项目文档树中创建和打开多维表格。",
   "developer": "Linnya",

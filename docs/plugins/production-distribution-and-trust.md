@@ -85,7 +85,9 @@ Catalog 验签合同与实现见 [`src/features/plugins/catalog`](../../src/feat
 
 ## 第三方插件
 
-当前插件 backend 是受信任的 Node 代码，可以接触数据库、文件系统、网络、IPC、CLI、migration 和原生能力。Manifest 中的 `permissions` 只是前瞻描述，不是已经执行的安全沙箱。
+当前插件 backend 是受信任的 Node 代码，可以接触数据库、文件系统、网络、IPC、CLI、migration 和原生能力。Renderer 插件共享同一页面，同页调用无法证明 JS 模块身份。Manifest 权限声明不提供进程隔离。
+
+桌面文件链接单独执行 `localFileLinks` 准入。App Server 依据启用状态、版本、Renderer 与 Backend 同源和可信装配授予资格，Main 核对当前窗口主框架与资格。隔离 Preload 限制真实输入事件，打开和定位仅接受单次手势。链接授权按插件、数据工作区和具体地址保存在本机，实际解析目标改变须重新确认。导入、搬库、Agent 写入的地址不能自动发放授权。直接打开限普通目录和受支持的文档、图片及音视频类型。详见[本机文件链接合同](../../packages/plugin-host-contract/README.md#桌面本机文件链接)。
 
 开放第三方插件前，必须另行完成进程隔离、Renderer 边界、强制权限执行、签名者注册与吊销、密钥轮换、数据迁移隔离和权限变更确认。在这些能力落地前，即使第三方 artifact 带有签名，packaged 产品也必须拒绝执行。
 

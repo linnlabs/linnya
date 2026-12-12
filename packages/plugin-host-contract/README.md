@@ -45,6 +45,17 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 - `renderer/workspaceRuntime` 的建文档、列文件夹与删文档：`createWorkspaceDocument` 可带 `markdown` 初始正文（只限 Markdown 文档，宿主解析后与节点同一事务落库，其他类型带正文整次失败），`nameConflict: 'reject'` 让同一文件夹重名时不建、返回可直接显示的重名说明，缺省仍自动加序号；`listWorkspaceFolders({projectId,documentId})` 返回项目全部文件夹和该文档所在文件夹，供“保存到哪里”一类选择；`deleteWorkspaceDocument` 与侧栏删除同一条路径，界面上没有恢复入口，插件调用前要像侧栏一样让用户确认，或只删自己刚建、用户还没见过的文档。失败的 `userMessage.fallback` 已按当前语言填好。
 - 包根：仅用于确实同时适用于两端的类型聚合；业务代码优先使用明确子入口。
 
+### 桌面本机文件链接
+
+声明 `localFileLinks` 且经 Host 准入的 Renderer 在激活后从 `@plugin/renderer/localFileLinks` 取
+`getLocalFileLinks(pluginId)`。能力缺席时返回 undefined，停用时旧引用失效。类型见
+[LocalFileLinksPort](./renderer/localFileLinks.ts)，回执见 [Schemas](../schemas/src/local-file-links.ts)。
+
+- 点击或键盘激活时同步调用 pick、confirmPaths、open 或 reveal。选择文件和文件夹分开。选中、拖入、粘贴的磁盘文件和经系统确认的地址可授权当前插件在本机查询和打开。目录只授权自身。
+- 挂载接收区时调用 bindTransferTarget，卸载时清理。仅在原始 drop / paste 处理期间调用 takeTransfer。no_disk_items 或 no_disk_path 表示缺少本机路径，可改用拖入或选择。纯文本路径由调用者转成规范地址后交 confirmPaths。
+- query 按输入顺序返回逐项结果。仅查询可见范围，切回应用用 refresh。needs_authorization 时可展示原路径并让用户确认。文件地址按已有 file_links 存储，授权只在本机 profile 生效。受管数据和 profile 内的目标统一拒绝。
+- open 会重新检查。reveal_only 时可由用户再次激活定位。dispatched 只代表已提交给系统。授权与状态查询均不授予文件内容读取、写入或目录枚举能力。
+
 ### 项目内的记录存储
 
 `@plugin/backend/semanticRecords` 提供 `createSemanticRecordPort(database, projectId)`。文档类型通过 `readRecordTagIds` 声明容器能力，在新行创建时提供标签。可部分完成的导入调用 `writeSemanticRecordChunks`，失败回执另带之前已提交的行数。 按身份定位和对指定行排序遵守同一记录查询合同。窗口来源可以一次读取某个容器的所选行与字段。

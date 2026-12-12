@@ -44,7 +44,7 @@
 | `skills` | 插件真正提供给用户使用的 Skill。没有就不要写；详见 [09 Skill 与资源](./09-skills.md)。 |
 | `agents` | 插件带来的用户可感知 agent 能力说明（仅展示，非运行时注入）。 |
 | `dependsOn` | 依赖插件 ID 列表，例如依赖 `platform`。 |
-| `permissions` | 未来第三方安全模型字段，当前不执行权限隔离。 |
+| `permissions` | 桌面文件链接需显式声明 `localFileLinks` 并通过[来源与运行态准入](../production-distribution-and-trust.md)。`filesystem` 等其他值只用于描述。接口见[文件链接](../../../packages/plugin-host-contract/README.md#桌面本机文件链接)。 |
 | `compat.minApp` | 最低主应用版本。安装和加载都会校验。 |
 | `ownedFileTypes` | 插件拥有的文件类型归属，用于缺失态识别和安装引导。 |
 | `ownedTables` | 插件拥有的数据表，用于升级备份和数据归属。 |
