@@ -4,8 +4,14 @@ import {
   ConversationThoughtMessageMetadataSchema,
   ConversationToolMessageMetadataSchema,
   ConversationUserMessageMetadataSchema,
+  type KnowledgeSearchResult,
   type JsonValue,
+  type SubagentArgs,
+  type SubagentResult,
+  type WebSearchResult,
 } from '@app/schemas';
+import { projectToolCardPresentation } from '../../../ports/toolPresentationProjectionPort';
+import { buildToolResultFromMessage } from '../../../services/message/tool/buildToolResultFromMessage';
 
 const FIXTURE_RUN_ID = 'run_visual-row-fixture';
 
@@ -51,34 +57,51 @@ function tool(params: {
   readonly timestamp: number;
   readonly turnId: string;
   readonly args?: Record<string, JsonValue>;
-  readonly result?: JsonValue;
+  readonly data: JsonValue;
+  readonly observation: string;
   readonly subrunTrace?: Record<string, unknown>;
   readonly subrunTraceVersion?: number;
 }): ToolCallMessage {
+  const metadata = ConversationToolMessageMetadataSchema.parse({
+    tool_call_id: params.toolCallId,
+    tool_name: params.toolName,
+    status: 'success',
+    phase: 'complete',
+    args: params.args,
+    data: params.data,
+    turn_id: params.turnId,
+    run_id: FIXTURE_RUN_ID,
+    started_at: params.timestamp,
+    completed_at: params.timestamp,
+    subrunTrace: params.subrunTrace,
+    subrunTraceVersion: params.subrunTraceVersion,
+  });
+  // 夹具直接生成 Renderer 消息，也要经过正式卡片投影，才能覆盖真实的测量与展开路径。
+  const toolPresentation = projectToolCardPresentation({
+    sourceToolName: metadata.tool_name,
+    toolCallId: metadata.tool_call_id,
+    args: metadata.args ?? {},
+    result: buildToolResultFromMessage(params.observation, metadata),
+    status: metadata.status,
+    phase: metadata.phase,
+  });
   return {
     id: params.id,
     role: 'assistant',
     type: 'tool_calls',
-    content: '',
+    content: params.observation,
     timestamp: params.timestamp,
-    metadata: ConversationToolMessageMetadataSchema.parse({
-      tool_call_id: params.toolCallId,
-      tool_name: params.toolName,
-      status: 'success',
-      phase: 'complete',
-      args: params.args,
-      result: params.result,
-      turn_id: params.turnId,
-      run_id: FIXTURE_RUN_ID,
-      started_at: params.timestamp,
-      completed_at: params.timestamp,
-      subrunTrace: params.subrunTrace,
-      subrunTraceVersion: params.subrunTraceVersion,
-    }),
+    metadata,
+    ...(toolPresentation ? { toolPresentation } : {}),
   };
 }
 
 export function createConversationVisualRowFixtureMessages(): BaseMessage[] {
+  const webQuery = 'A deliberately long query used to verify conversation-column containment';
+  const subagentDescription = 'Inspect virtual row behavior';
+  const subagentType = 'deep_research_scout';
+  const childQuery = 'Check virtual row measurement';
+  const childArgs = { query: childQuery };
   return [
     {
       id: 'visual-user-1',
@@ -118,22 +141,29 @@ export function createConversationVisualRowFixtureMessages(): BaseMessage[] {
       toolName: 'web_search',
       timestamp: 5.5,
       turnId: 'turn_visual-user-2',
-      args: { query: 'A deliberately long query used to verify conversation-column containment' },
-      result: {
-          data: {
-            citations: {
-              citations: [
-                {
-                  docTitle: 'A deliberately long search result title that must remain inside the conversation column even when upstream content has no useful visual breakpoint',
-                  url: 'https://example.com/research/this-is-an-intentionally-long-path-without-a-natural-breakpoint-for-the-layout-regression-fixture',
-                  snippet: 'External search snippets can be long and unpredictable. The shared tool-message layout must contain this content without creating horizontal overflow or extending beyond the conversation column.',
-                  author: 'Fixture Author With A Long Display Name',
-                  publishedAt: '2026-07-20',
-                },
-              ],
+      args: { query: webQuery },
+      observation: 'Found one source for the layout fixture.',
+      data: {
+        query: webQuery,
+        resultCount: 1,
+        citations: {
+          query: webQuery,
+          searchMode: 'web',
+          citations: [
+            {
+              sourceType: 'web',
+              ref: 'ab2345',
+              index: 1,
+              docTitle: 'A deliberately long search result title that must remain inside the conversation column even when upstream content has no useful visual breakpoint',
+              url: 'https://example.com/research/this-is-an-intentionally-long-path-without-a-natural-breakpoint-for-the-layout-regression-fixture',
+              snippet: 'External search snippets can be long and unpredictable. The shared tool-message layout must contain this content without creating horizontal overflow or extending beyond the conversation column.',
+              siteName: 'Fixture Site With A Long Display Name',
+              publishedAt: '2026-07-20',
             },
-          },
-      },
+          ],
+        },
+        evidence_store: { bundle_id: 'fixture-web-search' },
+      } satisfies WebSearchResult['data'],
     }),
     tool({
       id: 'visual-card-subagent',
@@ -142,14 +172,37 @@ export function createConversationVisualRowFixtureMessages(): BaseMessage[] {
       timestamp: 6,
       turnId: 'turn_visual-user-2',
       args: {
-        description: 'Inspect virtual row behavior',
-        subagent_type: 'deep_research_scout',
-      },
-      subrunTraceVersion: 2,
+        description: subagentDescription,
+        prompt: 'Check that the child process card can be measured after expanding.',
+        subagent_type: subagentType,
+      } satisfies SubagentArgs,
+      observation: 'The subagent finished checking row measurement.',
+      data: {
+        description: subagentDescription,
+        subagent_type: subagentType,
+        model_id: 'fixture-model',
+        subrun_ids: ['visual-subrun'],
+        status: 'completed',
+        final_answer: 'Row measurement checked.',
+        artifacts: [],
+      } satisfies SubagentResult['data'],
+      subrunTraceVersion: 3,
       subrunTrace: {
           'visual-subrun': {
             subrun_id: 'visual-subrun',
             events: [
+              {
+                type: 'subrun_trace',
+                id: 'visual-subrun-decision',
+                conversation_id: 'visual-row-fixture',
+                turn_id: 'turn_visual-user-2',
+                timestamp: 6.5,
+                parent_tool_call_id: 'visual-subagent-call',
+                subrun_id: 'visual-subrun',
+                source_event_id: 'visual-child-decision',
+                kind: 'tool_call_decision',
+                tool_calls: [{ tool_name: 'knowledge_search', tool_call_id: 'visual-search-call', args: childArgs }],
+              },
               {
                 type: 'subrun_trace',
                 id: 'visual-subrun-process',
@@ -164,6 +217,7 @@ export function createConversationVisualRowFixtureMessages(): BaseMessage[] {
                 tool_call_id: 'visual-search-call',
                 phase: 'start',
                 status: 'loading',
+                args: childArgs,
               },
               {
                 type: 'subrun_trace',
@@ -175,10 +229,19 @@ export function createConversationVisualRowFixtureMessages(): BaseMessage[] {
                 subrun_id: 'visual-subrun',
                 source_event_id: 'visual-child-output',
                 kind: 'tool_output',
-                tool_name: 'search_knowledge_base',
+                tool_name: 'knowledge_search',
                 tool_call_id: 'visual-search-call',
                 status: 'success',
-                output: JSON.stringify({ data: { documents: [] } }),
+                output: {
+                  data: {
+                    query: childQuery,
+                    search_strategy: 'shallow',
+                    search_mode: 'global',
+                    doc_name: null,
+                    citations: { query: childQuery, searchMode: 'global', citations: [] },
+                  },
+                  observation: 'No matching sources for the fixture.',
+                } satisfies KnowledgeSearchResult,
               },
             ],
           },
