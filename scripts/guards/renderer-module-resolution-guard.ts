@@ -14,12 +14,15 @@ import {
 import {
   validateRendererModuleBoundaries,
 } from '../build/renderer-module-resolution/functions/validateRendererModuleBoundaries.js';
+import { RENDERER_HOST_INTEGRATION_TESTS } from '../test-runner/definitions/rendererTestScope.js';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const rendererRoot = path.join(repositoryRoot, 'apps/renderer');
 const generatedPathsFile = path.join(rendererRoot, 'tsconfig.paths.generated.json');
 const productionSourceExtensions = new Set(['.js', '.jsx', '.ts', '.tsx', '.vue']);
 const ignoredSourceMarkers = ['/__tests__/', '.test.', '.spec.', '.bench.'];
+const rendererTestFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
+const rendererHostIntegrationTests = new Set(RENDERER_HOST_INTEGRATION_TESTS);
 const forbiddenProductionImports = [
   '@linnya/plugin-host-contract/backend',
   '@plugin/backend',
@@ -38,7 +41,7 @@ await validateCatalogTargets();
 await validateGeneratedPaths();
 await validateConfigOwnership();
 await validateRendererUiEntries();
-await validateProductionImports();
+await validateRendererImports();
 
 if (failures.length > 0) {
   console.error('Renderer module-resolution guard 失败：');
@@ -136,23 +139,32 @@ async function validateRendererUiEntries(): Promise<void> {
   }
 }
 
-async function validateProductionImports(): Promise<void> {
+async function validateRendererImports(): Promise<void> {
   const sourceFiles = await collectFiles(rendererRoot);
   const importPattern = /(?:from\s+|import\s*\()\s*['"]([^'"]+)['"]/gu;
 
   for (const filePath of sourceFiles) {
-    const normalizedPath = filePath.replaceAll(path.sep, '/');
-    if (ignoredSourceMarkers.some(marker => normalizedPath.includes(marker))) continue;
+    const relativePath = path.relative(repositoryRoot, filePath).split(path.sep).join('/');
+    const isTest = rendererTestFile.test(relativePath);
+    if (isTest ? rendererHostIntegrationTests.has(relativePath)
+      : ignoredSourceMarkers.some(marker => relativePath.includes(marker))) continue;
 
     const source = await readFile(filePath, 'utf8');
     for (const match of source.matchAll(importPattern)) {
       const specifier = match[1];
       if (!specifier) continue;
+      if (isTest) {
+        // 独立 Renderer project 无 Host 的 src/ alias，动态 import 也要在 CI 中查漏。
+        if (specifier.startsWith('src/')) {
+          failures.push(`跨层 Renderer 测试导入 ${specifier}，请登记到 RENDERER_HOST_INTEGRATION_TESTS：${relativePath}`);
+        }
+        continue;
+      }
       const forbidden = forbiddenProductionImports.find(prefix => (
         specifier === prefix || specifier.startsWith(`${prefix}/`)
       ));
       if (forbidden) {
-        failures.push(`生产 Renderer 禁止导入 ${specifier}：${path.relative(repositoryRoot, filePath)}`);
+        failures.push(`生产 Renderer 禁止导入 ${specifier}：${relativePath}`);
       }
     }
   }
@@ -166,7 +178,7 @@ async function collectFiles(directory: string): Promise<readonly string[]> {
     const entryPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       files.push(...await collectFiles(entryPath));
-    } else if (productionSourceExtensions.has(path.extname(entry.name))) {
+    } else if (productionSourceExtensions.has(path.extname(entry.name)) || rendererTestFile.test(entry.name)) {
       files.push(entryPath);
     }
   }
