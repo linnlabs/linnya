@@ -48,14 +48,19 @@ describe('createMediaOperationFailure', () => {
     ).userMessage?.key).toBe('system.media.dialog.sourceWindowMissing');
   });
 
-  it('keeps raw error text as diagnostic instead of UI message truth', () => {
-    const failure = createMediaOperationFailure(
-      new Error('ENOENT: no such file or directory'),
-      'system.media.file.sizeFailed',
-    );
+  it('reports missing files with a stable message and hides unexpected system diagnostics', () => {
+    const missing = Object.assign(new Error('ENOENT: stat /tmp/example/image.png'), { code: 'ENOENT' });
+    expect(createMediaOperationFailure(missing, 'system.media.file.sizeFailed')).toEqual({
+      success: false,
+      error: 'Media file not found.',
+      userMessage: { key: 'system.media.file.notFound' },
+    });
 
-    expect(failure.error).toContain('ENOENT');
-    expect(failure.userMessage?.key).toBe('system.media.file.sizeFailed');
-    expect(failure.userMessage?.diagnostic).toContain('ENOENT');
+    const unexpected = Object.assign(new Error('EACCES: read /tmp/example/image.png'), { code: 'EACCES' });
+    expect(createMediaOperationFailure(unexpected, 'system.media.image.loadFailed')).toEqual({
+      success: false,
+      error: 'Could not complete the media operation.',
+      userMessage: { key: 'system.media.image.loadFailed' },
+    });
   });
 });

@@ -21,7 +21,6 @@
  */
 
 import { ipcMain, dialog, BrowserWindow, app } from 'electron';
-import fs from 'fs/promises';
 import {
   embedImageBytes,
   embedImageFile,
@@ -210,10 +209,10 @@ export function registerMediaHandlers(): void {
       await issueReadGrantsFromDialogResult(result);
       const sourcePath = result.filePaths[0];
       mediaDialogDirectory.rememberFile(sourcePath);
-      const readablePath = await assertReadablePath(sourcePath, { operation: 'image' });
+      const { filePath } = await assertReadablePath(sourcePath, 'image');
       const embedResult = await embedImageFile({
         documentNodeId,
-        sourcePath: readablePath,
+        sourcePath: filePath,
       });
 
       return {
@@ -235,23 +234,20 @@ export function registerMediaHandlers(): void {
   /**
    * 加载图片为 Data URL
    */
-  ipcMain.handle('load-image-as-data-url', async (event, filePath: string): Promise<IpcResult> => {
+  ipcMain.handle('load-image-as-data-url', async (_event, input: unknown): Promise<IpcResult> => {
     try {
-      const readablePath = await assertReadablePath(filePath, { operation: 'image' });
-      return await loadImageAsDataUrl(readablePath);
+      const { filePath } = await assertReadablePath(input, 'image');
+      return await loadImageAsDataUrl(filePath);
     } catch (error) {
-      console.error(`[MediaIPC] 加载图片为 Data URL 失败 (${filePath}):`, error);
       return createMediaOperationFailure(error, 'system.media.image.loadFailed');
     }
   });
 
-  ipcMain.handle('stat-image-file', async (event, filePath: string): Promise<IpcResult> => {
+  ipcMain.handle('stat-image-file', async (_event, input: unknown): Promise<IpcResult> => {
     try {
-      const readablePath = await assertReadablePath(filePath, { operation: 'image' });
-      const stats = await fs.stat(readablePath);
-      return { success: true, size: stats.size, mtimeMs: stats.mtimeMs };
+      const { stat } = await assertReadablePath(input, 'image');
+      return { success: true, size: stat.size, mtimeMs: stat.mtimeMs };
     } catch (error) {
-      console.error(`[MediaIPC] 获取图片文件状态失败:`, error);
       return createMediaOperationFailure(error, 'system.media.image.statFailed');
     }
   });
@@ -275,12 +271,11 @@ export function registerMediaHandlers(): void {
   /**
    * 加载音频文件为 Data URL
    */
-  ipcMain.handle('load-audio-file-as-data-url', async (event, filePath: string): Promise<IpcResult> => {
+  ipcMain.handle('load-audio-file-as-data-url', async (_event, input: unknown): Promise<IpcResult> => {
     try {
-      const readablePath = await assertReadablePath(filePath, { operation: 'audio' });
-      return await loadAudioFileAsDataUrl(readablePath);
+      const { filePath } = await assertReadablePath(input, 'audio');
+      return await loadAudioFileAsDataUrl(filePath);
     } catch (error) {
-      console.error(`[MediaIPC] 加载音频文件为 Data URL 失败 (${filePath}):`, error);
       return createMediaOperationFailure(error, 'system.media.audio.loadFailed');
     }
   });
@@ -292,13 +287,11 @@ export function registerMediaHandlers(): void {
   /**
    * 获取文件大小
    */
-  ipcMain.handle('get-file-size', async (event, filePath: string): Promise<IpcResult> => {
+  ipcMain.handle('get-file-size', async (_event, input: unknown): Promise<IpcResult> => {
     try {
-      const readablePath = await assertReadablePath(filePath, { operation: 'metadata' });
-      const stats = await fs.stat(readablePath);
-      return { success: true, size: stats.size };
+      const { stat } = await assertReadablePath(input, 'metadata');
+      return { success: true, size: stat.size };
     } catch (error) {
-      console.error(`[MediaIPC] 获取文件大小失败:`, error);
       return createMediaOperationFailure(error, 'system.media.file.sizeFailed');
     }
   });

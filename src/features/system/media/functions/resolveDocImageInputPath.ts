@@ -16,10 +16,7 @@ export function isInsideDirectory(filePath: string, directoryPath: string): bool
   return relativePath === '' || (!relativePath.startsWith('..') && !path.isAbsolute(relativePath));
 }
 
-export async function resolveDocImageInputPath(
-  relativePath: string,
-  documentDirectory?: string
-): Promise<string> {
+export function resolveDocImageAddress(relativePath: string, documentMediaRoot: string): string {
   if (typeof relativePath !== 'string' || relativePath.trim().length === 0) {
     throw new MediaInvalidFilePathError(DOC_IMAGE_MEDIA_OPERATION);
   }
@@ -33,11 +30,21 @@ export async function resolveDocImageInputPath(
     throw new MediaInvalidFilePathError(DOC_IMAGE_MEDIA_OPERATION);
   }
 
-  const normalizedRelativePath = path.normalize(relativePath);
+  const resolvedPath = path.resolve(documentMediaRoot, relativePath);
+  if (!isInsideDirectory(resolvedPath, documentMediaRoot)) {
+    throw new MediaInvalidFilePathError(DOC_IMAGE_MEDIA_OPERATION);
+  }
+  return resolvedPath;
+}
+
+export async function resolveDocImageInputPath(
+  relativePath: string,
+  documentDirectory?: string
+): Promise<string> {
   const documentMediaRoot = documentDirectory
     ? path.dirname(documentDirectory)
-    : getDocumentMediaPath();
-  const resolvedPath = path.resolve(documentMediaRoot, normalizedRelativePath);
+    : getDocumentMediaPath({ ensureDirectory: false });
+  const resolvedPath = resolveDocImageAddress(relativePath, documentMediaRoot);
   const documentMediaRootRealPath = await fs.realpath(documentMediaRoot);
   const resolvedRealPath = await fs.realpath(resolvedPath);
   if (!isInsideDirectory(resolvedRealPath, documentMediaRootRealPath)) {

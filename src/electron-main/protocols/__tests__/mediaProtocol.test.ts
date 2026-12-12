@@ -1,3 +1,4 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -100,6 +101,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   // 重置仍在隔离环境内执行，不能在清理测试时反向创建开发目录。
   pathManager?.resetWorkspaceRootToDefault();
   vi.unstubAllEnvs();
@@ -223,6 +225,8 @@ describe('media protocol', () => {
       Buffer.from([1]),
     );
 
+    const realpath = vi.spyOn(fs, 'realpath');
+    const lstat = vi.spyOn(fs, 'lstat');
     const absoluteResponse = await handleRequest(
       mediaRequest(buildMediaUrl('doc-image', generatedPath)),
     );
@@ -232,6 +236,58 @@ describe('media protocol', () => {
 
     expect(absoluteResponse.status).toBe(403);
     expect(traversalResponse.status).toBe(403);
+    expect(realpath).not.toHaveBeenCalled();
+    expect(lstat).not.toHaveBeenCalled();
+    expect(netFetchMock).not.toHaveBeenCalled();
+  });
+
+  it('does not let a doc-image link borrow another managed root or a session grant', async () => {
+    const resources = path.join(workspaceRoot, 'ResourceLibrary');
+    const outside = await writeFile(path.join(resources, 'image.png'), Buffer.from([1]));
+    const documentMedia = path.join(workspaceRoot, 'DocumentMedia');
+    await fs.mkdir(documentMedia, { recursive: true });
+    await fs.symlink(resources, path.join(documentMedia, 'linked'), 'junction');
+    const grantedTarget = await fileReadGrants.issueReadGrant(outside);
+    const realpath = vi.spyOn(fs, 'realpath');
+    const stat = vi.spyOn(fs, 'stat');
+
+    const response = await handleRequest(mediaRequest(buildMediaUrl('doc-image', 'linked/image.png')));
+    expect(response.status).toBe(403);
+    expect(await response.text()).toBe('forbidden');
+    expect(realpath).toHaveBeenCalledExactlyOnceWith(documentMedia);
+    expect(stat).not.toHaveBeenCalledWith(grantedTarget);
+    expect(netFetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['image', 'png'],
+    ['generated-image', 'png'],
+    ['audio', 'webm'],
+  ])('does not inspect denied %s paths regardless of file state', async (operation, ext) => {
+    const existing = await writeFile(path.join(instanceRoot, `existing.${ext}`), 'image');
+    const missing = path.join(instanceRoot, `missing.${ext}`);
+    const inaccessible = await writeFile(path.join(instanceRoot, `inaccessible.${ext}`), 'image');
+    const resolveRealPath = fs.realpath;
+    const realpath = vi.spyOn(fs, 'realpath').mockImplementation(async (filePath, options) => {
+      if (filePath === inaccessible) {
+        throw Object.assign(new Error(`EACCES: realpath '${inaccessible}'`), { code: 'EACCES' });
+      }
+      return resolveRealPath(filePath, options);
+    });
+    const lstat = vi.spyOn(fs, 'lstat');
+    const stat = vi.spyOn(fs, 'stat');
+    const mkdir = vi.spyOn(fsSync, 'mkdirSync');
+
+    for (const filePath of [existing, missing, inaccessible]) {
+      const response = await handleRequest(mediaRequest(buildMediaUrl(operation, filePath)));
+      expect(response.status).toBe(403);
+      expect(await response.text()).toBe('forbidden');
+    }
+    expect(realpath).not.toHaveBeenCalled();
+    expect(lstat).not.toHaveBeenCalled();
+    expect(stat).not.toHaveBeenCalled();
+    expect(mkdir).not.toHaveBeenCalled();
+    expect(netFetchMock).not.toHaveBeenCalled();
   });
 
   it('denies files outside controlled roots unless they were session-granted', async () => {
@@ -247,6 +303,10 @@ describe('media protocol', () => {
       mediaRequest(buildMediaUrl('image', outsidePath)),
     );
     expect(grantedResponse.status).toBe(200);
+    await fs.unlink(outsidePath);
+    const deletedResponse = await handleRequest(mediaRequest(buildMediaUrl('image', outsidePath)));
+    expect(deletedResponse.status).toBe(404);
+    expect(await deletedResponse.text()).toBe('not found');
   });
 
   it('returns 404 for missing files without echoing the path', async () => {
@@ -256,7 +316,14 @@ describe('media protocol', () => {
     const body = await readResponseBody(response);
 
     expect(response.status).toBe(404);
-    expect(body).not.toContain(missingPath);
+    expect(body).toBe('not found');
+  });
+
+  it('returns 404 for document media when the admitted DocumentMedia directory does not exist', async () => {
+    const response = await handleRequest(mediaRequest(buildMediaUrl('doc-image', 'doc-1/missing.png')));
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe('not found');
+    expect(netFetchMock).not.toHaveBeenCalled();
   });
 
   it('denies operation/extension mismatches without echoing the path', async () => {
