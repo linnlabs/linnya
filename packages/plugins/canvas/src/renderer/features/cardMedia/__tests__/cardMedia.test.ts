@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
+import { createApp, nextTick } from 'vue';
 import { CanvasTextCardSchema, CanvasDocumentCardSchema } from '@plugin/canvas/shared';
+import { CanvasLockedCardReader } from '../../cardEditing';
 import { createCanvasCardContent } from '..';
 import type { CanvasCardMediaPort } from '..';
 vi.mock('../../cardRendering/content', async importOriginal => ({ ...await importOriginal<typeof import('../../cardRendering/content')>(), resolveCanvasDisplayImages: async (assets: Readonly<Record<string, string>>) => assets }));
@@ -19,6 +21,31 @@ describe('受管卡片内容投影', () => {
     expect(card.data.content.content[0]?.attrs?.src).toBe('asset:image-1');
     expect(await f.content.resolveImageSource('asset:image-1')).toBe(image.dataUri);
     expect(f.readImage).toHaveBeenCalledTimes(1);
+    f.content.dispose();
+  });
+  it.each([false, true])('锁定阅读器缺图时拒绝正文，只向仍打开的页面报错（提前关闭=%s）', async closed => {
+    const f = fixture();
+    const pending = Promise.withResolvers<typeof image>();
+    f.readImage.mockReturnValueOnce(pending.promise);
+    const prepareText = vi.fn(f.content.prepareText);
+    const onVisible = vi.fn(), onClose = vi.fn(), onError = vi.fn();
+    const app = createApp(CanvasLockedCardReader, {
+      card: { ...card, locked: true }, camera: { x: 0, y: 0, zoom: 1 },
+      prepareText, onVisible, onClose, onError,
+    });
+    const root = document.createElement('div');
+    app.mount(root);
+    await nextTick();
+    expect(f.readImage).toHaveBeenCalledWith('doc', image.assetId);
+    if (closed) app.unmount();
+    const missing = new Error('asset missing');
+    pending.reject(missing);
+    await expect(prepareText.mock.results[0].value).rejects.toBe(missing);
+    expect(root.querySelector('img')).toBeNull();
+    expect(onVisible).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(closed ? 0 : 1);
+    expect(onError).toHaveBeenCalledTimes(closed ? 0 : 1);
+    if (!closed) app.unmount();
     f.content.dispose();
   });
   it('刚prepare尚未建立归属的插图可显示，读取失败明确失败不回退远程URL', async () => {

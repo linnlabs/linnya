@@ -1,7 +1,6 @@
-import { JsonValueSchema } from '@app/schemas';
-import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core/readonly';
 import { canvasAutomaticTextHeight, type CanvasCard } from '@plugin/canvas/shared';
 import { computed } from 'vue';
+import { prepareRasterDom } from '../capabilities/textRasterization';
 import type { CanvasSurfaceOptions, CanvasSurfacePorts } from '../definitions/canvasSurface';
 import { createCanvasDocumentSession, isCanvasReadonly } from '../features/canvasDocument';
 import { createCanvasCardEditor } from '../features/cardEditing';
@@ -32,17 +31,20 @@ export function createCanvasSurfaceSession(
     state.fail(value instanceof Error ? value.message : String(value));
   };
   const dragging = createCanvasDragProtection(session, report);
-  const measureTextAutoHeight = (card: Extract<CanvasCard, { type: 'text' }>, width: number) => {
-    const probe = document.createElement('div');
-    probe.className = 'markdown-document-content canvas-card-content';
+  const measureTextAutoHeight = async (
+    card: Extract<CanvasCard, { type: 'text' }>,
+    width: number,
+    signal: AbortSignal
+  ) => {
+    // 和卡面共用已授权的正文投影。按逻辑宽度排版，测量不随相机缩放或设备像素比变化。
+    const probe = await ports.createContent(card, signal, 1);
     probe.style.width = `${width}px`;
     probe.style.height = 'auto';
     probe.style.visibility = 'hidden';
-    probe.append(
-      createMarkdownDocumentFragment(JsonValueSchema.parse(card.data.content), document)
-    );
     options.stagingHost.append(probe);
     try {
+      // 即使显示地址已缓存，新 img 也要等解码后才有可用于排版的固有尺寸。
+      await prepareRasterDom(probe, signal);
       const measured = Math.max(probe.getBoundingClientRect().height, probe.scrollHeight);
       return measured > 0 ? canvasAutomaticTextHeight(Math.ceil(measured)) : null;
     } finally {

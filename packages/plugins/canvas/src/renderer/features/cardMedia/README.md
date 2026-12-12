@@ -1,6 +1,10 @@
 # 当前卡片内容投影
 
-`createCanvasCardContent` 只持有可销毁的资源与身份缓存，不拥有正文或项目事实。受管图片正文只保存 assetId 与 asset: 源，读取后的 data URI 仅进入 DOM；图片缓存有 32MiB 上限。静态 DOM 与后台 worker 共用 cardRendering/content 的资产和标签水合函数。
+`createCanvasCardContent` 只持有可销毁的资源与身份缓存，不拥有正文或项目事实。受管图片正文只保存 assetId 与 `asset:` 源，临时显示地址只进入 DOM，图片缓存有 32MiB 上限。
+
+卡面和锁定阅读器通过 `prepareText` 读取受管插图。它与后台测量、出图共用 `cardRendering/content` 的惰性正文片段和图片校验。普通文档中未挂载的图片也会发起请求，因此要等全部图片按 assetId 换成已授权的显示地址后再接入窗口。缺图时拒绝整段正文，阅读器关闭或正文变更后丢弃迟到的结果。
+
+在仓库根运行 `node scripts/e2e/canvas-plugin/managed-images.acceptance.mjs`，用隐藏窗口检查卡面首次绘制和锁定阅读器的图片像素、占位地址请求和 Renderer 错误。
 
 内容入口组合引用身份、图片、文档预览和通知；`createCanvasContentNotifications` 独立持有通知计时与订阅。文档预览入口只协调读取与世代重验，`createCanvasDocumentPreviewCache` 拥有有界 LRU 结果及缩略图呈现事实，`createCanvasPreviewInterest` 拥有当前可见需求与预读游标。可见兴趣去重和缓存淘汰是不同生命周期，不能合成同一个集合。
 
