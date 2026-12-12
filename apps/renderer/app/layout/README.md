@@ -353,7 +353,7 @@ AnswerMessage 等 domain 内部的同名局部 class。
 
 侧栏按钮收放时只有 `.content-area` 的 `margin-left` 一段位移过渡。`Sidebar` 与 Header 里的侧栏延伸不自带位移动画，
 它们的 `right` 用 CSS 锚点（`anchor-name: --app-layout-content`）贴在 `.content-area` 左缘上，在同一次排版里跟着正文走，
-所以两条边同一帧起步、逐帧重合，快速反向也一样；自己只做淡入淡出。显隐由 AppLayout 上的 `app-layout--sidebar-collapsed`
+所以两条边同一帧起步、逐帧重合，快速反向也一样；侧栏不淡入淡出，点击后第一帧就跟着正文动。显隐由 AppLayout 上的 `app-layout--sidebar-collapsed`
 驱动（`display` 用 `allow-discrete`，滑出播完才隐藏），不用 Vue `<transition>`。为什么不用 `<transition>`、`transform` 或 `left`
 过渡，见 `styles/layout-transitions.css` 的注释。侧栏按钮按 renderer-ui design.md §8 的约定鼠标按下不取得焦点，
 编辑器里的光标和选区收放后原样保留，键盘聚焦按钮时焦点照常留在按钮上。改动这一块后运行 `pnpm -s probe accept sidebar-toggle`，

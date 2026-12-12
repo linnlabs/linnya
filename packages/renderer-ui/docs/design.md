@@ -268,7 +268,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 - 循环动画（`infinite`：旋转、脉冲、微光、跑马灯）的周期由动画本身决定，不套时长刻度，也不要求使用 `--ease-*`。
 - 用户开启“减少动态效果”时，四个时长 token 会被置为接近 0，经由 token 的过渡自动立即完成；因此用 token 写的过渡不要再单独写 `@media (prefers-reduced-motion) { transition: none }`，那只会让结束事件不再触发。直接写在关键帧里的循环动画（如加载指示）必须自行提供 `prefers-reduced-motion` 规则：装饰性的微光、脉冲、光标闪烁在该偏好下停用；表示“正在进行”的旋转指示可以保留。一次性的进入动画使用 `--duration-*` 与 `--ease-enter`，减少动态效果时随 token 立即完成。
 - 正文宽度随过渡变化时（例如侧栏按钮收放），正文在过渡的每一帧按当时的宽度连续换行，不用“先按终态排一次、再平移过去”（2026-12-12 用户确定）。为保证满帧，过渡期间只有视口附近的块逐帧重排，屏幕外的块暂不排版，过渡结束再一次排到最终宽度并保持阅读位置，做法见编辑器的 [width-transition-layout](../../../apps/renderer/domains/editor/features/width-transition-layout/README.md)。
-- 侧栏按钮收放时，侧栏右缘与正文左缘逐帧重合：只有正文的 `margin-left` 一段过渡，侧栏用 CSS 锚点贴在正文左缘上跟着走，自己只淡入淡出。不要给侧栏另配一段位移动画：Vue `<transition>` 晚两帧起步，`transform` 在合成线程上会比主线程的正文排版领先一帧，两条边都会分开。做法见 [layout-transitions.css](../../../apps/renderer/app/layout/styles/layout-transitions.css)，验收用 `pnpm -s probe accept sidebar-toggle`。
+- 侧栏按钮收放时，侧栏右缘与正文左缘逐帧重合：只有正文的 `margin-left` 一段过渡，侧栏用 CSS 锚点贴在正文左缘上跟着走，不淡入淡出（2026-12-12 用户确定）。不要给侧栏另配一段位移动画：Vue `<transition>` 晚两帧起步，`transform` 在合成线程上会比主线程的正文排版领先一帧，两条边都会分开。也不要加 `opacity` 过渡：合成线程上的淡入会让同一帧起跑的正文过渡等它一帧，点击后晚一帧才开始动。做法见 [layout-transitions.css](../../../apps/renderer/app/layout/styles/layout-transitions.css)，验收用 `pnpm -s probe accept sidebar-toggle`。
 - 侧栏与右侧面板的分割条保持硬夹紧：侧栏 200–500px、默认 260px，只有按钮能收起，收起后保留宽度。分割条的死区、橡皮筋、磁吸、拖过最小值预览收起、松手弹簧，以及把侧栏宽度改成 `transform`，2026-10-28 评审时都被否决，不要再提。
 - `--transition-fast` / `--transition-normal` / `--transition-slow` 是 2.x 旧别名，分别指向 micro、medium、long；仓内新代码使用 `--duration-*`。
 
