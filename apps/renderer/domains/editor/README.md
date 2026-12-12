@@ -155,8 +155,7 @@ apps/renderer/domains/editor/
 │   ├── plugins/
 │   ├── position/
 │   └── revision/               # 修订相关扩展
-│       ├── RevisionMark.ts
-│       └── RevisionTrackingExtension.ts
+│       └── RevisionMark.ts
 ├── features/                   # 编辑器特性模块（组合多个扩展/服务/UI）
 │   ├── AiWriting/
 │   ├── Annotation/
