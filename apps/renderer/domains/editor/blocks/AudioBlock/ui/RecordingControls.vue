@@ -77,7 +77,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
+import { useRepeatingTimer } from '@linnya/renderer-ui';
+import { ref, computed, onMounted, watch } from 'vue';
 import AudioWaveform from './AudioWaveform.vue';
 import { MicrophoneIcon } from '@linnya/renderer-ui/icons';
 import { InfoIcon } from '@linnya/renderer-ui/icons';
@@ -181,7 +182,7 @@ const isNearTimeLimit = computed(() => {
   return recordingTimeSeconds.value > RECORDING_LIMITS.maxDuration * RECORDING_LIMITS.warningThreshold;
 });
 
-let timerInterval = null;
+const recordingTimer = useRepeatingTimer();
 
 // 计算属性
 const hasError = computed(() => {
@@ -236,11 +237,8 @@ const onToggleNotes = () => {
 
 // 计时器控制
 const startTimer = () => {
-  // 先停止可能存在的计时器
-  stopTimer();
-  
   recordingTimeSeconds.value = 0;
-  timerInterval = setInterval(() => {
+  recordingTimer.start(() => {
     if (!props.isPaused && props.isRecording) {
       recordingTimeSeconds.value += 1;
       
@@ -273,12 +271,7 @@ const resumeTimer = () => {
   // 继续增加
 };
 
-const stopTimer = () => {
-  if (timerInterval) {
-    clearInterval(timerInterval);
-    timerInterval = null;
-  }
-};
+const stopTimer = recordingTimer.stop;
 
 // 观察录音状态变化
 watch(() => props.isRecording, (isRecording) => {
@@ -291,12 +284,8 @@ watch(() => props.isRecording, (isRecording) => {
 
 // 生命周期钩子
 onMounted(() => {
-  if (props.isRecording && !timerInterval) {
+  if (props.isRecording && !recordingTimer.running) {
     startTimer();
   }
-});
-
-onBeforeUnmount(() => {
-  stopTimer();
 });
 </script>

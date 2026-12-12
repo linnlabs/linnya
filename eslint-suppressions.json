@@ -94,11 +94,6 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/editor/blocks/AudioBlock/orchestration/createAudioDeviceActions.js": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/editor/blocks/AudioBlock/services/audioContentAiService.js": {
     "no-unused-vars": {
       "count": 2
@@ -110,30 +105,7 @@
     }
   },
   "apps/renderer/domains/editor/blocks/AudioBlock/ui/RecordingControls.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    },
     "vue/no-side-effects-in-computed-properties": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/blocks/AudioBlock/ui/WaveformRenderer.js": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/blocks/AudioBlock/ui/composables/useTranscriptionRequest.js": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/blocks/AudioBlock/ui/content-panel/NotesTab.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/blocks/AudioBlock/ui/content-panel/SummaryTab.vue": {
-    "no-restricted-globals": {
       "count": 1
     }
   },
@@ -165,16 +137,6 @@
   "apps/renderer/domains/editor/blocks/ImageBlock/plugins/ImageDropPlugin.js": {
     "no-unused-vars": {
       "count": 2
-    }
-  },
-  "apps/renderer/domains/editor/blocks/ImageBlock/ui/ImageBlockView.vue": {
-    "no-restricted-globals": {
-      "count": 2
-    }
-  },
-  "apps/renderer/domains/editor/blocks/ImageBlock/ui/ImageResizePanel.vue": {
-    "no-restricted-properties": {
-      "count": 1
     }
   },
   "apps/renderer/domains/editor/blocks/LatexBlock/InlineLatexNode.js": {
@@ -211,11 +173,6 @@
   "apps/renderer/domains/editor/blocks/LatexBlock/ui/LatexBlockView.vue": {
     "vue/no-v-html": {
       "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/blocks/LatexBlock/ui/LatexInputPanel.vue": {
-    "no-restricted-globals": {
-      "count": 3
     }
   },
   "apps/renderer/domains/editor/blocks/ListItemBlock.js": {
@@ -263,11 +220,6 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/editor/blocks/TableBlock/commands/tableToolbarCommands.js": {
-    "no-restricted-globals": {
-      "count": 2
-    }
-  },
   "apps/renderer/domains/editor/blocks/TableBlock/extensions/TableCellInteractionExtension.js": {
     "no-unused-vars": {
       "count": 5
@@ -310,37 +262,6 @@
   },
   "apps/renderer/domains/editor/blocks/TableBlock/tableKeys.js": {
     "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/blocks/TableBlock/toolbar/TableSimpleToolbar.vue": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/blocks/TableBlock/ui/TableSizeSelector.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/blocks/TableBlock/ui/composables/useTableAiActions.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/blocks/TableBlock/ui/composables/useTableCoordinateHeaderController.ts": {
-    "no-restricted-globals": {
-      "count": 2
-    },
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/blocks/TableBlock/ui/composables/useTableCoordinateHeaderLayoutSync.ts": {
-    "no-restricted-globals": {
-      "count": 2
-    },
-    "no-restricted-properties": {
       "count": 1
     }
   },

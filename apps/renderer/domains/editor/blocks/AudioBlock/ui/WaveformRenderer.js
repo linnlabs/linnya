@@ -1,3 +1,5 @@
+import { createFrameLoop } from '@linnya/renderer-ui';
+
 /**
  * 现代化音频波形渲染控制器
  * 负责管理波形图的渲染循环，与组件生命周期解耦
@@ -8,8 +10,14 @@ export class WaveformRenderer {
     this.canvasCtx = canvasCtx; 
     this.bufferLength = bufferLength;
     this.dataArray = new Uint8Array(bufferLength);
-    this.running = false;
-    this.rafId = null;
+    this.loop = createFrameLoop(() => {
+      try {
+        this._render();
+      } catch (error) {
+        console.error('[WaveformRenderer] Render error:', error);
+        this.stop();
+      }
+    });
     this.width = 0;
     this.height = 0;
     this.isPaused = options.isPaused || false;
@@ -55,26 +63,20 @@ export class WaveformRenderer {
    * 开始渲染循环
    */
   start() {
-    if (this.running) return;
+    if (this.loop.running) return;
     
     console.log('[WaveformRenderer] Starting render loop');
-    this.running = true;
-    this._loop();
+    this.loop.start();
   }
 
   /**
    * 停止渲染循环
    */
   stop() {
-    if (!this.running) return;
+    if (!this.loop.running) return;
     
     console.log('[WaveformRenderer] Stopping render loop');
-    this.running = false;
-    
-    if (this.rafId) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
+    this.loop.stop();
   }
 
   /**
@@ -113,32 +115,11 @@ export class WaveformRenderer {
   }
 
   /**
-   * 渲染循环
-   * @private
-   */
-  _loop() {
-    if (!this.running) return;
-    
-    this.rafId = requestAnimationFrame(() => {
-      try {
-        this._render();
-      } catch (error) {
-        console.error('[WaveformRenderer] Render error:', error);
-        this.stop();
-      }
-      
-      if (this.running) {
-        this._loop();
-      }
-    });
-  }
-
-  /**
    * 执行实际的渲染 - 滑动柱状图
    * @private
    */
   _render() {
-    if (!this.running || !this.analyser || !this.canvasCtx) {
+    if (!this.loop.running || !this.analyser || !this.canvasCtx) {
       return;
     }
     

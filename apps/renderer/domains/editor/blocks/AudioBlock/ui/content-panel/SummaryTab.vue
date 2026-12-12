@@ -68,6 +68,7 @@
 </template>
 
 <script setup>
+import { useFrameBatch } from '@linnya/renderer-ui';
 import { useAudioContentActions } from '../../runtime.js';
 
 import { computed, watch, onMounted, onBeforeUnmount } from 'vue';
@@ -175,6 +176,7 @@ const getInitialContent = () => {
 };
 
 // 初始化 Tiptap 编辑器
+const scrollFrame = useFrameBatch(() => scrollToBottom());
 const editor = useEditor({
   extensions: [
     StarterKit.configure({
@@ -215,9 +217,7 @@ const editor = useEditor({
     contentActions.setSummaryContentDraft(props.blockId, html);
     
     // 确保滚动到可见区域
-    requestAnimationFrame(() => {
-      scrollToBottom();
-    });
+    scrollFrame.request();
   },
 });
 

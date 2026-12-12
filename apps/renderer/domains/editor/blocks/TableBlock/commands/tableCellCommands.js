@@ -167,7 +167,8 @@ export const splitCell = (editor) => {
     );
     if (!didSplit) return false;
     
-    // 2. 然后修复单元格内容，使用requestAnimationFrame减少闪烁
+    // 拆格和内容修复分属两次事务，命令返回不能保证新选区和视图已同步。
+    // 先保留原帧边界，避免改变光标落点和撤销分组。
     requestAnimationFrame(() => {
       fixTableCellContents(editor);
     });

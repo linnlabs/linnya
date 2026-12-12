@@ -1,5 +1,5 @@
 import { useAudioContentActions, useAudioRuntimeActions } from '../../runtime.js';
-import { onBeforeUnmount, ref } from 'vue'
+import { useTimer } from '@linnya/renderer-ui'
 import { useNotificationStore } from '@/app/notification'
 import { useAudioRuntimeStore } from '../../store/index.js'
 import { resolveCurrentEditorMessage } from '../../../../functions/resolveCurrentEditorMessage'
@@ -11,15 +11,10 @@ const contentActions = useAudioContentActions();
   const runtimeStore = useAudioRuntimeStore()
 const runtimeActions = useAudioRuntimeActions();
 
-  const resetTimer = ref(null)
+  const resetTimer = useTimer()
 
   const scheduleReset = (blockId, expectedState) => {
-    if (resetTimer.value) {
-      clearTimeout(resetTimer.value)
-      resetTimer.value = null
-    }
-    resetTimer.value = setTimeout(() => {
-      resetTimer.value = null
+    resetTimer.start(() => {
       const runtime = runtimeStore.getRuntime(blockId)
       if (runtime && runtime.transcriptionState === expectedState) {
         runtimeStore.updateRuntime(blockId, { transcriptionState: 'idle' })
@@ -118,13 +113,6 @@ const runtimeActions = useAudioRuntimeActions();
       throw error
     }
   }
-
-  onBeforeUnmount(() => {
-    if (resetTimer.value) {
-      clearTimeout(resetTimer.value)
-      resetTimer.value = null
-    }
-  })
 
   return {
     requestTranscription

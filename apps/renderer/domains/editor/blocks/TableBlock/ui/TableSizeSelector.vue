@@ -49,7 +49,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { ref, onMounted, nextTick } from 'vue';
 import { CustomCheckbox } from '@linnya/renderer-ui';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 import { formatTableBlockSizeDisplay } from '../functions/tableBlockPresentation';
@@ -157,26 +157,11 @@ const handleKeyDown = (event) => {
   // Tab 键切换焦点到复选框（允许默认行为）
 };
 
-// 点击外部关闭
-const handleClickOutside = (event) => {
-  if (containerRef.value && !containerRef.value.contains(event.target)) {
-    cancel();
-  }
-};
-
+// 外部点击由宿主 ToolbarMenuButton 的 CustomSelect 与打开动作配对处理。
 onMounted(() => {
-  // 延迟添加监听器，避免当前点击事件触发关闭
-  setTimeout(() => {
-    document.addEventListener('click', handleClickOutside);
-  }, 150);
-  
   // 自动聚焦到容器，启用键盘导航
   nextTick(() => {
     containerRef.value?.focus();
   });
-});
-
-onBeforeUnmount(() => {
-  document.removeEventListener('click', handleClickOutside);
 });
 </script>
