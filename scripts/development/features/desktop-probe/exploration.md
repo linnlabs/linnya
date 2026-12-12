@@ -52,6 +52,7 @@ OAuth 流程可能在请求打开浏览器后继续等回调。要探索完整�
 | `pnpm -s probe seed s2 --name sample-s2` | 新建隐藏实例，通过正式开发 CLI 创建 3 个合成项目、嵌套目录、Markdown 和 Slides，停止后保留种子。 |
 | `pnpm -s probe seed s4 --name sample-s4` | 创建 240 个项目，并在富项目里写 12 层目录与 24 份深层 Markdown。可用 `--projects` 调整项目数。 |
 | `pnpm -s probe explore sidebar --name sidebar-run --from sample-s4` | 从停止的合成种子做 APFS 写时复制分叉。在分叉中检查项目和文件树菜单、悬停、展开与收起、改名和删除。 |
+| `pnpm -s probe explore overview --name overview-run --from sample-s2` | 通过项目菜单打开概览，按文档类型筛选并保存。右键删除当前筛选，比对默认「全部文件」与工具条。 |
 | `pnpm -s probe explore settings --name settings-run --from sample-s2` | 验证添加模型的往返与取消、空表单和非法 URL、回环发现模型、保存及重载。模型夹具只返回固定目录，测试不调用真实服务。 |
 | `pnpm -s probe compare-exploration <基线账本> <候选账本>` | 对账相同试点和种子规模的两份完整报告，输出关键状态里的控件、字段及文案变化，同时列出源码 ID 和覆盖变更。 |
 
@@ -59,6 +60,8 @@ OAuth 流程可能在请求打开浏览器后继续等回调。要探索完整�
 
 运行结束后保留覆盖账本、文案表扫描及对应的可见控件名字、关键状态拼图，自动结束分叉实例。账本包含 Renderer 报错和 Main 重开、无可见效果的点击、几何、浮层关闭或超时、表单、往返和撤销结果。侧栏试点以 0、60、150 ms 为目标延时在项目展开期间切入项目，检查文件树高度、文件行和预留内边距。通用规则命中、文案候选和未达到的覆盖都留作复跑或人工复核，完整对照需要固定语言、视口和种子。
 
-用 `node scripts/development/features/desktop-probe/acceptance/exploration-pilots.acceptance.mjs` 在 macOS 隐藏窗口串行验证 S4 侧栏和 S2 设置。该命令生成独立种子，确认分叉中的业务效果与原始种子未变，并打印证据路径。
+从窗口就绪后到停止前每秒采样一次 RSS，账本列出 Electron 及子进程、含 Vite 和看管器的完整探针实例两种总量。RSS 求和会重复计共享页，用于同机同配置比较。
+
+用 `node scripts/development/features/desktop-probe/acceptance/exploration-pilots.acceptance.mjs` 在 macOS 隐藏窗口串行验证 S4 侧栏、S2 设置与项目概览。该命令生成独立种子，确认分叉中的业务效果与原始种子未变，并打印证据路径。
 
 覆盖状态为 `verified`、`exercised-smoke`、`blocked-by-precondition` 或 `unreached`。按钮禁用、需要外部前置条件或动作出现待确认异常时，有独立的阻塞原因和动作记录。备份后写入仅在分叉中执行，报告校验源种子数据库的摘要。

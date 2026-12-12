@@ -11,6 +11,12 @@ import { discoverProbeEntries } from './probeDiscovery.mjs';
 import { capturePage, probeLogs } from './probeObservation.mjs';
 import { locateTarget, reloadProbePage, resolveTarget, settlePage } from './probePage.mjs';
 
+const geometryScopes = {
+  sidebar: 'aside,[role="complementary"]',
+  overview: '.project-overview',
+  settings: '.settings-modal-overlay',
+};
+
 export async function createProbeExplorerRun({ cdp, session, pilot, inventory, maxActions }) {
   const coverage = createCoverageLedger(inventory, pilot);
   const actions = [];
@@ -24,8 +30,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, inventory, m
   cdp.onEvent(({ method }) => { if (method === 'Network.requestWillBeSent') network++; });
 
   async function scene(options = {}) {
-    const observed = await observeExplorerScene(cdp, options.within,
-      pilot === 'sidebar' ? 'aside,[role="complementary"]' : '.settings-modal-overlay');
+    const observed = await observeExplorerScene(cdp, options.within, geometryScopes[pilot]);
     const scan = await discoverProbeEntries(cdp, options);
     for (const entry of [...scan.entries, ...scan.hovers.flatMap(hover => hover.revealed)]) {
       coverage.see(entry);

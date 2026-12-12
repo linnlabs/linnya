@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { startExplorerMemorySampling } from '../infrastructure/explorerMemory.mjs';
 import { frameSheet } from '../infrastructure/frameSheet.mjs';
 import { writeArtifact } from '../infrastructure/instanceStore.mjs';
 import { readPilotInventory, scanDiagnosticCopy } from './probeExplorerInventory.mjs';
-import { runSettingsPilot, runSidebarPilot } from './probeExplorerPilots.mjs';
+import { runOverviewPilot, runSettingsPilot, runSidebarPilot } from './probeExplorerPilots.mjs';
 import { createProbeExplorerRun } from './probeExplorerRun.mjs';
 import { changeProbeInstance, probeStatus } from './probeInstances.mjs';
 import { readStoppedProbeSeed, requireUnusedProbeName } from './probeSyntheticSeed.mjs';
+
+const pilots = { sidebar: runSidebarPilot, overview: runOverviewPilot, settings: runSettingsPilot };
 
 export async function runProbeExplorer({ pilot, name, from, maxActions, connect }) {
   requireUnusedProbeName(name);
@@ -20,25 +23,28 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, connect 
   const launch = { name, explore: true, window: 'hidden' };
   const session = await changeProbeInstance('up', launch, { fresh: true, 'clone-data': cloneData });
   const started = performance.now();
+  const stopSampling = startExplorerMemorySampling(session.root);
   let cdp;
   let run;
   let failure;
   let budgetExhausted = false;
   let stopped;
+  let elapsed;
+  let memory;
   try {
     ({ cdp } = await connect());
     run = await createProbeExplorerRun({ cdp, session, pilot, inventory, maxActions });
-    if (pilot === 'sidebar') await runSidebarPilot(run, seed);
-    else await runSettingsPilot(run);
+    await pilots[pilot](run, seed);
   } catch (error) {
     if (error.code === 'ACTION_BUDGET') budgetExhausted = true;
     else failure = { code: error.code ?? 'EXPLORATION_FAILED', message: error.message };
   } finally {
+    elapsed = performance.now() - started;
+    memory = stopSampling();
     cdp?.close();
     stopped = await changeProbeInstance('stop', launch);
   }
   const { relaunches = 0, stopReason } = probeStatus(name);
-  const elapsed = performance.now() - started;
   const rows = run?.coverage.rows() ?? inventory.map(entry => ({ ...entry, status: 'unreached' }));
   const counts = Object.fromEntries(['verified', 'exercised-smoke', 'blocked-by-precondition', 'unreached'].map(status =>
     [status, rows.filter(entry => entry.status === status).length]));
@@ -58,7 +64,10 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, connect 
     version: 1, pilot, gitHead: session.gitHead, seed: { from, size: seed.size, projects: seed.projectCount, documents: seed.documents },
     clone: { ...session.dataClone, sourceDatabaseUnchanged }, budgetExhausted, failure, counts, rows, actions: run?.actions ?? [],
     comparisons: run?.comparisons ?? [], findings, checkpoints: run?.checkpoints ?? [],
-    execution: { relaunches, stopReason, actions, actionsPerMinute: Math.round(actions * 60_000 / elapsed), cleanup: stopped.cleanup },
+    execution: {
+      relaunches, stopReason, actions, elapsedMs: Math.round(elapsed),
+      actionsPerMinute: Math.round(actions * 60_000 / elapsed), memory, cleanup: stopped.cleanup,
+    },
     exclusions: [
       { action: '登录或 OAuth', reason: '需要受控授权回调' },
       { action: '外部服务请求', reason: '只对显式配置的本机模型夹具发起请求' },

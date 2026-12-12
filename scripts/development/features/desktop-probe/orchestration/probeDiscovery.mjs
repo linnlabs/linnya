@@ -45,7 +45,8 @@ function collectSurface({ within, hover, markerPrefix, optionMarker }, { getEven
       menuValue: element.getAttribute(optionMarker), testId: element.getAttribute('data-testid'),
       opensSubmenu: element.getAttribute('aria-haspopup') === 'menu' && element.hasAttribute(optionMarker),
       menuArea: element.closest('.sidebar-project-menu-wrapper') ? 'workspace-project'
-        : element.closest('.tree-item-menu-wrapper,.context-menu-container') ? 'workspace-node' : null,
+        : element.closest('.tree-item-menu-wrapper,.context-menu-container') ? 'workspace-node'
+          : element.closest('.project-overview-filter__menu') ? 'overview-saved-filter' : null,
       disabled: element.matches(':disabled') || Boolean(element.closest('[inert],[aria-disabled="true"]')),
     });
   }

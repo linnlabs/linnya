@@ -9,6 +9,11 @@ const menuSources = {
   'workspace-project': 'apps/renderer/domains/workspace/ui/sidebar/functions/projectMenuModel.ts',
   'workspace-node': 'apps/renderer/domains/workspace/ui/sidebar/functions/nodeContextMenuModel.ts',
 };
+const pilotSources = {
+  sidebar: /\/sidebar\/|\/select-menu\//,
+  overview: /\/project-overview\/|\/select-menu\//,
+  settings: /\/settings\/|\/model-configuration\/|\/select-menu\//,
+};
 
 function readProperties(file, visit) {
   const source = ts.createSourceFile(file, readFileSync(join(repoRoot, file), 'utf8'), ts.ScriptTarget.Latest, true);
@@ -29,9 +34,7 @@ function readProperties(file, visit) {
 }
 
 export function readPilotInventory(pilot) {
-  const match = pilot === 'sidebar'
-    ? /\/sidebar\/|\/select-menu\//
-    : /\/settings\/|\/model-configuration\/|\/select-menu\//;
+  const match = pilotSources[pilot];
   const { entries } = readProbeSourceLedger();
   const expected = entries.filter(entry => match.test(entry.file)).map(entry => ({ ...entry, provenance: 'source' }));
   if (pilot === 'sidebar') {

@@ -19,15 +19,52 @@ function menuItem(state, area, value) {
   return { entry };
 }
 
+function primaryProjectRow(state, seed) {
+  const result = state.entries.find(entry => entry.visible && entry.name.startsWith(seed.primary.name));
+  if (!result) throw new ProbeError('NOT_FOUND', '项目列表中找不到种子项目');
+  return result;
+}
+
+export async function runOverviewPilot(run, seed) {
+  const click = (label, target) => run.action(label, 'click', target);
+  const overview = '.project-overview';
+  const tabs = '.project-overview__saved-tabs';
+  const name = '探针演示稿筛选';
+  const saveInput = css('.project-overview-save input');
+  const row = primaryProjectRow(await run.scene(), seed);
+  await run.action('悬停项目', 'hover', { entry: row });
+  await click('打开项目更多菜单', css(`${row.selector} .project-row-actions button:last-child`));
+  await click('进入项目概览', menuItem(await run.scene(), 'workspace-project', 'overview'));
+  await run.match(`document.querySelector('${overview} .project-overview__table')?.innerText.includes('计划')`, '全部文件已载入');
+  const allFiles = await run.checkpoint('保存筛选前的全部文件', { within: overview });
+
+  await click('展开文件筛选', css('.project-overview-filter-button button'));
+  await click('打开文档类型选项', named('类型'));
+  const presentation = (await run.scene()).entries.find(entry => entry.visible && entry.menuValue === 'presentation');
+  if (!presentation) throw new ProbeError('NOT_FOUND', '合成项目的类型菜单没有演示稿选项');
+  await click('只显示演示稿', { entry: presentation });
+  await click('打开保存筛选条件表单', named('保存筛选'));
+  await run.fill('填写合成筛选名称', saveInput, name);
+  await click('保存类型筛选', named('保存'));
+  await run.match(`document.querySelector('${tabs} [aria-selected="true"]')?.innerText.trim() === ${JSON.stringify(name)}`,
+    '已保存的筛选保持选中');
+  await run.checkpoint('当前保存筛选', { within: overview });
+
+  await run.action('右键打开当前筛选菜单', 'click', named(name, 'tab'), { button: 'right' });
+  await click('删除当前保存筛选', menuItem(await run.scene(), 'overview-saved-filter', 'remove'));
+  await run.match(`document.querySelector('${tabs} [aria-selected="true"]')?.innerText.trim() === '全部文件'`, '删除后选中全部文件');
+  const restored = await run.checkpoint('删除筛选后的全部文件', { within: overview });
+  run.compare('undo-restoration', '删除当前保存筛选后回到默认全部文件', allFiles, restored);
+  run.check('undo-restoration', '删除当前保存筛选后没有新保存按钮且恢复未筛选文件',
+    !restored.entries.some(entry => entry.visible && entry.name === '保存筛选') &&
+    restored.text.includes('计划') && restored.text.includes('演示稿'));
+}
+
 export async function runSidebarPilot(run, seed) {
   const click = (label, target, options) => run.action(label, 'click', target, options);
   const escape = (label, closing = false) => run.action(label, 'press', undefined, { key: 'Escape', closing });
   const initial = await run.checkpoint('项目列表');
-  const findProject = state => {
-    const result = state.entries.find(entry => entry.visible && entry.name.startsWith(seed.primary.name));
-    if (!result) throw new ProbeError('NOT_FOUND', '项目列表中找不到种子项目');
-    return result;
-  };
+  const findProject = state => primaryProjectRow(state, seed);
   const projectRow = findProject(initial);
   const row = projectRow.selector;
   const projectMore = css(`${row} .project-row-actions button:last-child`);

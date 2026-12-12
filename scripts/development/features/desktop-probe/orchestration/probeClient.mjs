@@ -169,8 +169,8 @@ export async function runProbeCommand(parsed) {
     return (await import('./probeSyntheticSeed.mjs')).createSyntheticSeed(values.name, size, projects);
   }
   if (command === 'explore') {
-    if (positionals.length !== 1 || !values.from) usage('explore 需要试点 sidebar / settings 和 --from 合成种子');
-    const pilot = oneOf(positionals[0], ['sidebar', 'settings'], '试点');
+    if (positionals.length !== 1 || !values.from) usage('explore 需要试点 sidebar / overview / settings 和 --from 合成种子');
+    const pilot = oneOf(positionals[0], ['sidebar', 'overview', 'settings'], '试点');
     const maxActions = numberOption(values['max-actions'] ?? '65', '--max-actions', { min: 1, max: 150, integer: true });
     return (await import('./probeExplorer.mjs')).runProbeExplorer({
       pilot, name: values.name, from: values.from, maxActions, connect: () => connectProbePage(values.name),
