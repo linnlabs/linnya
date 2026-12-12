@@ -56,6 +56,7 @@ app/layout/
 │   ├── useSidebarLayoutWidth.ts
 │   ├── useSidebarResize.ts
 │   ├── useSidebarSelectionVisibility.ts
+│   ├── useSidebarToggleEndpointLayout.ts
 │   ├── useStartupNavigationScope.ts
 │   ├── useThemeManager.ts
 │   ├── useWorkspacePaneGeometry.ts
@@ -71,6 +72,7 @@ app/layout/
 │   ├── documentSelectionPresentation.ts
 │   ├── headerPaneGeometry.ts
 │   ├── layoutStateTransitions.ts
+│   ├── sidebarToggleEndpointLayout.ts
 │   ├── workspacePaneGeometry.ts
 │   ├── themeClassManagement.ts
 │   └── workspaceVfsRuntimeContext.ts
@@ -280,6 +282,7 @@ surface 或 DOM；返回行为仍归 `ConversationHost` 的精确消息锚点导
 - `composables/useWorkspaceStageMeasurement.ts`
 - `composables/useRightPaneResize.ts`
 - `functions/headerPaneGeometry.ts`
+- `functions/sidebarToggleEndpointLayout.ts`（按钮收放时主栏 Markdown 正文的端点布局，见“Sidebar 协作”）
 - `functions/workspacePaneGeometry.ts`
 
 对话 pane 的最小宽度为 `360px`，文档 pane 的最小宽度为 `480px`。两者都没有固定最大宽度；右 pane 在当前窗口里的动态上限，只用于给主 pane 留出对应的最小宽度。窗口无法同时容纳两个最小 pane 时，右 pane 保持挂载但暂不占位，窗口恢复后自动重新出现。
@@ -349,7 +352,14 @@ AnswerMessage 等 domain 内部的同名局部 class。
 
 `useSidebarAnimationEvents` 以真实 `transitionend` 结束正常动效事务；拖拽侧栏时 CSS 已进入
 `panel-resizing` 并取消 transition，因此在手势结束且最终宽度提交到 DOM 后主动结束事务。过渡没走完又点一次时，浏览器用新的
-margin 过渡接替旧的，并对旧的派发 `transitioncancel`；这时新过渡仍在跑，事务不结束，否则 Header 与右栏的二次过渡会被提前放开。批注位置的逐帧计算
+margin 过渡接替旧的，并对旧的派发 `transitioncancel`；这时新过渡仍在跑，事务不结束，否则 Header 与右栏的二次过渡会被提前放开。
+
+点按钮收放侧栏、主栏是 Markdown 时，正文走端点布局（`useSidebarToggleEndpointLayout` + `functions/sidebarToggleEndpointLayout.ts`）：
+外壳（主栏外框、Header、分割线、右栏、目录竖条、底部浮条）仍跟着同一条 margin 过渡逐帧布局，正文 `.document-surface`
+从第一帧起固定为终态宽度，整段过渡只换一次行；正文与外壳错开的距离用 `translate` 补偿，时长、延迟、缓动照抄那条 margin 过渡，
+起跑时间对齐到它，阅读列左缘因此连续移动，只有右缘在起点按终态换行一次。快速反向时起点读“看到的位置”、终点重新固定，
+从当前位置接着走。`sidebar-anim-end` 时解除固定，此时宽度等于自然宽度，不再换行。只在右栏两端宽度相同时启用；
+画布、Slides、对话主栏、右栏会跟着变宽的窄窗口仍逐帧实时布局。分割条拖拽不改可见性，不经过这里。批注位置的逐帧计算
 只由 EditorContext 响应 `sidebar-anim-start/end`，AppLayout 不再建立第二套 300ms rAF 重算。
 
 侧栏宽度手势由 `sidebarResizing` 明确起止；一整次拖动只发一对布局事务事件，松手、取消或卸载后结束拖动态，不能每帧重复“结束”。持久化适配器只写真正改变的偏好；`workspaceStageWidth` 等未持久化测量字段不应引发重复存储写入。完整 App 性能复演使用 `LINNYA_CONVERSATION_E2E_SCENARIO=sidebar-resize node scripts/e2e/conversation-navigation/run-electron-conversation-navigation-e2e.mjs`，可用 `LINNYA_RESIZE_TRACE` 指定本地 trace 输出路径。
