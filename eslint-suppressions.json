@@ -441,20 +441,12 @@
       "count": 5
     }
   },
-  "apps/renderer/domains/editor/features/AiWriting/ui/AiWriting.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/editor/features/Annotation/AnnoHighlightState.js": {
     "no-unused-vars": {
       "count": 1
     }
   },
   "apps/renderer/domains/editor/features/Annotation/AnnoLayoutPlugin.js": {
-    "no-restricted-globals": {
-      "count": 1
-    },
     "no-unused-vars": {
       "count": 2
     }
@@ -497,16 +489,6 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/editor/features/AutoComplete/services/AutocompleteTriggerManager.ts": {
-    "no-restricted-globals": {
-      "count": 2
-    }
-  },
-  "apps/renderer/domains/editor/features/AutoComplete/services/BehaviorTracker.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/editor/features/AutoComplete/services/FeatureExtractor.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 4
@@ -527,66 +509,13 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/editor/features/BlockHistory/utils/scrollSync.ts": {
-    "no-restricted-globals": {
-      "count": 3
-    }
-  },
-  "apps/renderer/domains/editor/features/FindReplace/extension/FindReplaceExtension.js": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/editor/features/RenderVirtualization/controller/keyboardPreHydration.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
   },
-  "apps/renderer/domains/editor/features/RenderVirtualization/controller/renderVirtualizationEngineDefaults.ts": {
-    "no-restricted-globals": {
-      "count": 2
-    },
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/features/RenderVirtualization/controller/scrollHandshake.ts": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/features/RenderVirtualization/controller/viewportTracker.ts": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/features/RenderVirtualization/runtime/RootBlockRuntimeRegistry.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/features/RenderVirtualization/state/nodeViewLifecycle.ts": {
-    "no-restricted-globals": {
-      "count": 2
-    }
-  },
   "apps/renderer/domains/editor/features/RenderVirtualization/state/positionKeepAlive.test.ts": {
     "@typescript-eslint/no-empty-object-type": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/features/Revision/orchestration/devRevisionTest.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/features/Revision/ui/overlay/useRevisionOverlayLayer.ts": {
-    "no-restricted-globals": {
-      "count": 2
-    }
-  },
-  "apps/renderer/domains/editor/features/Revision/ui/shell/useShellBlockRevisionHeader.ts": {
-    "no-restricted-globals": {
       "count": 1
     }
   },
@@ -608,16 +537,6 @@
   "apps/renderer/domains/editor/features/Revision/utils/pending/__test__/pendingTableBlockApplier.spec.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 14
-    }
-  },
-  "apps/renderer/domains/editor/features/Revision/utils/pending/insertPendingRevisionApplier.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/features/Revision/utils/pending/nonInsertPendingRevisionBatchApplier.ts": {
-    "no-restricted-globals": {
-      "count": 1
     }
   },
   "apps/renderer/domains/editor/features/Revision/utils/pending/pendingRevisionHelpers.ts": {
@@ -646,23 +565,8 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/editor/features/blockActionMenu/service.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/editor/features/blockActionMenu/types.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/features/chart-editing/orchestration/useChartEditDraft.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/features/chart-reading/orchestration/useChartSurfaceRuntime.ts": {
-    "no-restricted-globals": {
       "count": 1
     }
   },
@@ -681,35 +585,7 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/editor/features/citation/ui/CitationPopover.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/editor/features/floating-toolbar/FloatingToolbarExtension.js": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/features/outline/OutlineSidebar.vue": {
-    "no-restricted-globals": {
-      "count": 3
-    },
-    "no-restricted-properties": {
-      "count": 2
-    }
-  },
-  "apps/renderer/domains/editor/features/table-ai-mode/functions/waitForTableDocumentChange.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/features/table-ai-mode/orchestration/tableAiColumnReferenceRuntime.ts": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/features/table-ai-mode/orchestration/tableAiModeLifecycle.ts": {
     "no-restricted-globals": {
       "count": 1
     }

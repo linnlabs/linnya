@@ -6,6 +6,8 @@
  * 支持基于比例同步和基于行对齐同步两种模式
  */
 
+import { createTimer, onNextPaint } from '@linnya/renderer-ui'
+
 // ==================== 类型定义 ====================
 
 /** 同步模式 */
@@ -51,8 +53,8 @@ export function createScrollSyncer(
   const { mode = 'proportional', debounceMs = 0, smooth = false } = options
 
   let paused = false
-  let isSyncing = false
-  let debounceTimer: ReturnType<typeof setTimeout> | null = null
+  let cancelUnlock: (() => void) | undefined
+  const debounceTimer = createTimer()
 
   /**
    * 根据比例同步滚动
@@ -92,9 +94,7 @@ export function createScrollSyncer(
    * 执行同步
    */
   function doSync(source: HTMLElement, target: HTMLElement): void {
-    if (paused || isSyncing) return
-
-    isSyncing = true
+    if (paused || cancelUnlock) return
 
     if (mode === 'proportional') {
       syncByProportional(source, target)
@@ -102,12 +102,9 @@ export function createScrollSyncer(
       syncScrollTop(source, target)
     }
 
-    // 使用 requestAnimationFrame 来重置 isSyncing
-    // 这样可以确保在浏览器完成渲染后才允许下一次同步
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        isSyncing = false
-      })
+    // 对侧滚动事件处理完并绘制后再允许反向同步。
+    cancelUnlock = onNextPaint(() => {
+      cancelUnlock = undefined
     })
   }
 
@@ -117,10 +114,7 @@ export function createScrollSyncer(
   function createDebouncedSync(source: HTMLElement, target: HTMLElement): () => void {
     return () => {
       if (debounceMs > 0) {
-        if (debounceTimer) {
-          clearTimeout(debounceTimer)
-        }
-        debounceTimer = setTimeout(() => {
+        debounceTimer.start(() => {
           doSync(source, target)
         }, debounceMs)
       } else {
@@ -141,9 +135,8 @@ export function createScrollSyncer(
     destroy() {
       leftElement.removeEventListener('scroll', handleLeftScroll)
       rightElement.removeEventListener('scroll', handleRightScroll)
-      if (debounceTimer) {
-        clearTimeout(debounceTimer)
-      }
+      debounceTimer.cancel()
+      cancelUnlock?.()
     },
     pause() {
       paused = true

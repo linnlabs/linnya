@@ -9,6 +9,7 @@
  * - 所有滚动输入都交给 Engine rAF 合批，避免在 passive scroll 回调里同步跑 10k 级窗口计算。
  */
 
+import { createTimer } from '@linnya/renderer-ui'
 import type { RenderVirtualizationRefreshReason } from './refreshReason'
 import {
   DOM_CORRECTION_REFRESH_THROTTLE_MS,
@@ -58,7 +59,7 @@ export function createVirtualViewportTracker(
   let lastDomCorrectionScrollTop: number | null = null
   let lastDomCorrectionRefreshAt = Number.NEGATIVE_INFINITY
   let hasAuthoritativeCorrection = false
-  let settleCorrectionTimer: ReturnType<typeof globalThis.setTimeout> | null = null
+  const settleCorrectionTimer = createTimer()
   let isScrollbarDragActive = false
 
   function isLikelyVerticalScrollbarPointerDown(event: MouseEvent, scrollRoot: HTMLElement): boolean {
@@ -115,9 +116,8 @@ export function createVirtualViewportTracker(
   }
 
   function clearSettledCorrectionTimer(): void {
-    if (settleCorrectionTimer === null) return
-    globalThis.clearTimeout(settleCorrectionTimer)
-    settleCorrectionTimer = null
+    if (!settleCorrectionTimer.pending) return
+    settleCorrectionTimer.cancel()
     publishViewportTrackerPerf({
       decision: 'settled-correction-cleared',
       timestamp: options.nowMs(),
@@ -126,8 +126,7 @@ export function createVirtualViewportTracker(
 
   function scheduleSettledCorrection(scrollRoot: HTMLElement): void {
     clearSettledCorrectionTimer()
-    settleCorrectionTimer = globalThis.setTimeout(() => {
-      settleCorrectionTimer = null
+    settleCorrectionTimer.start(() => {
       if (isScrollbarDragActive) {
         publishViewportTrackerPerf({
           decision: 'scrollbar-drag-settle-deferred',

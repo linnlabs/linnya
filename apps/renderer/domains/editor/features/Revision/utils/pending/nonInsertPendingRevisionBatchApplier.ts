@@ -1,3 +1,4 @@
+import { sleep } from '@linnya/foundation'
 import { readPendingDocumentReferenceBindings } from './documentReferenceHydration';
 /**
  * nonInsertPendingRevisionBatchApplier
@@ -205,7 +206,7 @@ async function yieldBeforePrepareIfNeeded(
   if (!shouldYieldBeforePrepare(parsed)) return
 
   const startedAt = nowMs()
-  await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  await sleep(0)
   perf.yieldMs = roundMs(perf.yieldMs + nowMs() - startedAt)
 }
 

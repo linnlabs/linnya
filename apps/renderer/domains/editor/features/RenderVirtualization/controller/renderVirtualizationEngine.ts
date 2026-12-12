@@ -10,6 +10,7 @@
  * - PM plugin state 是 hydrated/pinned 的提交事实源，Engine 只发布最近一次快照。
  */
 
+import { onNextFrame } from '@linnya/renderer-ui'
 import type { EditorState, Transaction } from 'prosemirror-state'
 import type { DirectEditorProps } from 'prosemirror-view'
 import type { InjectionKey } from 'vue'
@@ -43,8 +44,6 @@ import { commitPlannedRenderWindow } from './renderWindowCommitFlow'
 import { buildRenderVirtualizationEnginePerfSample } from './renderVirtualizationEnginePerfSample'
 import {
   createEmptyRenderVirtualizationSnapshot,
-  defaultCancelFrame,
-  defaultScheduleFrame,
   nowMs,
 } from './renderVirtualizationEngineDefaults'
 
@@ -140,13 +139,17 @@ function logRenderVirtualizationEngineStage(
 export function createRenderVirtualizationEngine(
   options: CreateRenderVirtualizationEngineOptions
 ): RenderVirtualizationEngine {
-  const scheduleFrame = options.scheduleFrame ?? defaultScheduleFrame
-  const cancelFrame = options.cancelFrame ?? defaultCancelFrame
+  const { scheduleFrame, cancelFrame } = options
+  const requestFrame = (callback: () => void) => {
+    if (!scheduleFrame) return onNextFrame(callback)
+    const handle = scheduleFrame(callback)
+    return () => cancelFrame?.(handle)
+  }
   const configuredOverscanPx = options.overscanPx
   const configuredMaxWindowBlockCount = options.maxWindowBlockCount
   const listeners = new Set<(snapshot: RenderVirtualizationEngineSnapshot) => void>()
   const pendingReasons = new Set<RenderVirtualizationRefreshReason>()
-  let frameHandle: number | null = null
+  let cancelPendingFrame: (() => void) | null = null
   let snapshot = createEmptyRenderVirtualizationSnapshot()
   let version = 0
   let lifecyclePhase: EngineLifecyclePhase = 'idle'
@@ -255,12 +258,12 @@ export function createRenderVirtualizationEngine(
       `phase=${lifecyclePhase}`,
       `hasReason=${formatEngineMetric(Boolean(reasonInput))}`,
       `pendingBefore=${formatEngineMetric(pendingReasons.size)}`,
-      `framePending=${formatEngineMetric(frameHandle !== null)}`,
+      `framePending=${formatEngineMetric(cancelPendingFrame !== null)}`,
     ])
     ensureRuntimeListeners()
-    if (frameHandle !== null) {
-      cancelFrame(frameHandle)
-      frameHandle = null
+    if (cancelPendingFrame !== null) {
+      cancelPendingFrame()
+      cancelPendingFrame = null
     }
     if (reasonInput) pendingReasons.add(normalizeRenderVirtualizationRefreshReason(reasonInput))
 
@@ -424,15 +427,15 @@ export function createRenderVirtualizationEngine(
     logRenderVirtualizationEngineStage('schedule', () => [
       `reason=${formatRenderVirtualizationRefreshReason(normalizedReason)}`,
       `pending=${formatEngineMetric(pendingReasons.size)}`,
-      `framePending=${formatEngineMetric(frameHandle !== null)}`,
+      `framePending=${formatEngineMetric(cancelPendingFrame !== null)}`,
       `phase=${lifecyclePhase}`,
     ])
-    if (frameHandle !== null) return
-    frameHandle = scheduleFrame(() => {
+    if (cancelPendingFrame !== null) return
+    cancelPendingFrame = requestFrame(() => {
       logRenderVirtualizationEngineStage('scheduled-frame:start', () => [
         `pending=${formatEngineMetric(pendingReasons.size)}`,
       ])
-      frameHandle = null
+      cancelPendingFrame = null
       refreshNow()
       logRenderVirtualizationEngineStage('scheduled-frame:end', () => [
         `version=${formatEngineMetric(snapshot.version)}`,
@@ -457,9 +460,9 @@ export function createRenderVirtualizationEngine(
     },
     cleanup() {
       lifecyclePhase = 'cleaning'
-      if (frameHandle !== null) {
-        cancelFrame(frameHandle)
-        frameHandle = null
+      if (cancelPendingFrame !== null) {
+        cancelPendingFrame()
+        cancelPendingFrame = null
       }
       viewportTracker?.cleanup()
       viewportTracker = null

@@ -1,3 +1,4 @@
+import { sleep } from '@linnya/foundation'
 import { readPendingDocumentReferenceBindings } from './documentReferenceHydration';
 /**
  * 单条 Pending Revision - insert 操作应用器
@@ -274,7 +275,7 @@ export async function batchApplyInsertPendingRevisions(
 
   for (const parsed of inserts) {
     // 中文说明：主动让出主线程，避免连续处理多个 insert 阻塞渲染
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await sleep(0)
 
     const { blockId, newMarkdown, metadata } = parsed
 

@@ -6,7 +6,8 @@
  * 半成品的 JSON 不会让图闪烁，也不会播放过渡。草稿是面板本地状态，取消即丢弃。
  */
 
-import { computed, onBeforeUnmount, ref, shallowRef, type Ref } from 'vue'
+import { useTimer } from '@linnya/renderer-ui'
+import { computed, ref, shallowRef, type Ref } from 'vue'
 import type { MarkdownChartSpec } from '@app/schemas'
 import {
   evaluateChartSource,
@@ -31,21 +32,17 @@ export function useChartEditDraft(options: UseChartEditDraftOptions) {
   const sourceText = ref(baselineText)
   const evaluation = shallowRef<ChartSourceEvaluation>(evaluateChartSource(baselineText))
   const previewSpec = shallowRef<MarkdownChartSpec>(options.initialSpec)
-  let previewTimer: ReturnType<typeof setTimeout> | null = null
-
-  function cancelPreviewTimer(): void {
-    if (previewTimer !== null) clearTimeout(previewTimer)
-    previewTimer = null
-  }
+  const previewTimer = useTimer()
 
   function setSource(text: string): void {
     sourceText.value = text
     const next = evaluateChartSource(text)
     evaluation.value = next
-    cancelPreviewTimer()
-    if (next.kind !== 'valid') return
-    previewTimer = setTimeout(() => {
-      previewTimer = null
+    if (next.kind !== 'valid') {
+      previewTimer.cancel()
+      return
+    }
+    previewTimer.start(() => {
       previewSpec.value = next.spec
     }, debounceMs)
   }
@@ -60,11 +57,9 @@ export function useChartEditDraft(options: UseChartEditDraftOptions) {
 
   /** 草稿有效时返回规格；否则 null。同时取消尚未触发的预览更新。 */
   function confirm(): MarkdownChartSpec | null {
-    cancelPreviewTimer()
+    previewTimer.cancel()
     return evaluation.value.kind === 'valid' && canConfirm.value ? evaluation.value.spec : null
   }
-
-  onBeforeUnmount(cancelPreviewTimer)
 
   return { sourceText, evaluation, previewSpec, diagnostics, canConfirm, sourceChanged, changed, previewIsStale, setSource, confirm }
 }
