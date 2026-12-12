@@ -1,9 +1,10 @@
 import { onBrowserIdle } from '@linnya/renderer-ui';
-import { computed, onScopeDispose, watch } from 'vue';
+import { computed, onScopeDispose, watch, watchEffect } from 'vue';
 import { useDocumentTabsStore } from '@/app/document-tabs';
 import { useNavigationScope } from '@/app/navigation';
 import { useCreatableDocumentTypes, useRendererPluginEntriesSyncPending } from '@/app/plugins/composables';
 import type { DocumentTypeContribution } from '@/app/plugins/types';
+import { useHistoryLoader } from '@/domains/conversation/history/loader';
 import { useWorkspaceTree } from '@/domains/workspace/tree';
 import {
   DEFAULT_SURFACE_PREPARATION_CONCURRENCY,
@@ -32,6 +33,7 @@ export function useProjectDocumentSurfacePreparation(): void {
   const navigation = useNavigationScope();
   const documentTabs = useDocumentTabsStore();
   const layout = useLayoutStore();
+  const historyLoader = useHistoryLoader();
   const visibleTypes = computed(() => {
     const project = navigation.currentProjectId;
     return new Set(project && tree.loadedProjectId === project ? tree.flatProjectTree.map(node => node.type) : []);
@@ -40,8 +42,18 @@ export function useProjectDocumentSurfacePreparation(): void {
 
   const preparationQueue = createDocumentSurfacePreparationQueue<PreparableDocumentTypeContribution>({
     maxConcurrency: DEFAULT_SURFACE_PREPARATION_CONCURRENCY,
-    // 空闲回调没有超时；前台交互优先，真正打开文档也不依赖该回调执行。
-    scheduleIdle: onBrowserIdle,
+    // 历史请求等网络时浏览器也会判为空闲，此时启动模块加载会挤占响应处理。
+    // 只撤销尚未执行的空闲回调，保留队列、在途准备和已点选文件的直达路径。
+    scheduleIdle: callback => {
+      const stop = watchEffect(onCleanup => {
+        if (historyLoader.isLoading) return;
+        onCleanup(onBrowserIdle(() => {
+          stop();
+          callback();
+        }));
+      });
+      return stop;
+    },
     runPrepare: async (type, signal) => {
       // 文档窗格本身也是异步模块，首个插件文档可与编辑器一同载入。
       await Promise.all([import('../document/DocumentPane.vue'), type.prepareSurface(signal)]);

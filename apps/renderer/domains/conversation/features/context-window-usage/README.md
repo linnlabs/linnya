@@ -1,7 +1,8 @@
 # Context Window Usage
 
-本 feature 展示按当前模型和 Agent 估算的已保存上下文占用。打开对话时独立查询 `GET /api/v1/conversation/:id/context-usage`，
-历史窗口可以先显示。查询与历史分页、滚动位置、可视行数无关。
+本 feature 展示按当前模型和 Agent 估算的已保存上下文占用。打开已有对话时，输入框先显示用量加载态，
+等[当前会话的历史首开](../../history/README.md)结束后，再按最新会话和模型查询 `GET /api/v1/conversation/:id/context-usage`。
+本地估算和历史尾窗共用 App Server 线程，先估算会阻塞正文读取。历史翻页、滚动和可视行数不参与这项调度。
 
 ## Owner 与数据流
 
