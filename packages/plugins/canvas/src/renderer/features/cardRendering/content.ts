@@ -1,4 +1,7 @@
-export { hydrateCanvasManagedImages } from './functions/hydrateCanvasManagedImages';
+export {
+  createInertCanvasText,
+  hydrateCanvasManagedImages,
+} from './functions/hydrateCanvasManagedImages';
 export { hydrateCanvasDocumentTags } from './functions/hydrateCanvasDocumentTags';
 export { installCanvasCardInk } from './functions/installCanvasCardInk';
 export {

@@ -58,6 +58,7 @@ function fixture(
     observeResolution: () => () => {},
     createContent: () => ({
       create: vi.fn(),
+      prepareText: vi.fn(),
       stageImage: vi.fn(),
       releaseStagedImages: vi.fn(),
       resolveImageSource: vi.fn(),
