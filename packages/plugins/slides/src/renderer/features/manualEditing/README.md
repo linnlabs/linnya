@@ -41,6 +41,7 @@ The store never calls IPC and never contains geometry or conflict rules. Generic
 
 ## Conflict and failure behavior
 
+- A non-static slide list rejects object insertion and slide structure changes before any write. The ticket fails and the preview is withdrawn. The queue shows a localized notice for the attempted action, including paste and duplicate, so the user can switch documents without dismissing it. Dependent edits still trigger the save barrier.
 - A stale revision/source snapshot refreshes the document and explains that another operation won.
 - An unresolved AI draft refreshes into the existing draft failure screen; manual editing never deletes it.
 - Source validation or full-build failure keeps the current compiled revision visible, returns failed to the active ticket and blocked to every dependent queued ticket. Temporary non-text previews roll back; editingInteraction retains corresponding text drafts for recovery. The UI explains that subsequent edits were not submitted. Selecting another object does not clear the failure summary.

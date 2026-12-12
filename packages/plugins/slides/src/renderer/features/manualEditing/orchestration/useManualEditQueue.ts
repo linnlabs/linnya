@@ -5,7 +5,7 @@ import type { ManualEditQueueEntry, ManualEditSettlement, ManualEditSubmissionPo
 import type { ManualEditQueuePorts } from '../definitions/manualEditQueuePorts';
 import { appendManualEditQueueEntry } from '../functions/appendManualEditQueueEntry';
 import { canAdmitManualEdit, isManualEditSnapshotReady } from '../functions/manualEditQueueReadiness';
-import { readManualEditErrorMessage, describeManualEditQueueFailure } from '../functions/manualEditOutcomeMessage';
+import { describeManualEditQueueFailure, readManualEditErrorMessage, readStaticSlideListNotice } from '../functions/manualEditOutcomeMessage';
 import { useSlidesManualSubmissionStore } from '../store/slidesManualSubmissionStore';
 import { submitManualEdit } from './submitManualEdit';
 
@@ -101,7 +101,15 @@ export function useManualEditQueue(ports: ManualEditQueuePorts): ManualEditSubmi
         await refreshPresentation();
       } else {
         finish(null);
-        fail(entry, commandId, readManualEditErrorMessage(result, ports.message)
+        const notice = readStaticSlideListNotice(result, entry.intent, ports.message);
+        // 静态校验在写入前拒绝动作，撤回预览即可。若连带阻断后续修改，仍要保留保存保护。
+        if (notice && store.queue.length === 0) {
+          settle(entry, { status: 'failed', commandId, message: notice });
+          store.setSubmission({ phase: 'idle' });
+          store.setNotice(notice);
+          return;
+        }
+        fail(entry, commandId, notice ?? readManualEditErrorMessage(result, ports.message)
           ?? ports.message('slides.manualEditing.error.saveFailed'));
         if (result.status === 'conflict') {
           try { await ports.refreshDocument(snapshot.documentId); } catch {

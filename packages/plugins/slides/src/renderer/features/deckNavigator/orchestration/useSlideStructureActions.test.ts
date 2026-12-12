@@ -114,7 +114,7 @@ describe('blank slide insertion + real submission queue', () => {
     expect(f.controller.pending.value).toBe(false);
   });
 
-  it('stays on the current slide and surfaces the queue error when the source cannot be rewritten', async () => {
+  it('stays on the current slide and shows a notice when the slide list is not static', async () => {
     const f = createFixture();
     const inserted = f.controller.insertAfterCurrentSlide();
     await flush();
@@ -122,12 +122,13 @@ describe('blank slide insertion + real submission queue', () => {
     if (!pending) throw new Error('Missing insert command');
     pending.resolve({
       status: 'validation_failed', commandId: pending.command.commandId, documentId: 'deck',
-      code: 'slides_not_static', message: '当前页面结构无法从界面直接插入空白页',
+      code: 'slides_not_static', message: 'compose.slides 必须是页面变量组成的数组字面量。',
     });
     await inserted;
 
     expect(f.slidesStore.currentSlideIndex).toBe(1);
-    expect(f.manualStore.errorMessage).toContain('当前页面结构无法从界面直接插入空白页');
+    expect(f.manualStore.notice).toBe('slides.manualEditing.notice.nonStatic');
+    expect(f.manualStore.errorMessage).toBeNull();
     expect(f.controller.pending.value).toBe(false);
   });
   it('duplicates beside the selected page and blocks other page operations until presentation', async () => {

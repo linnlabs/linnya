@@ -22,6 +22,17 @@ export type ManualEditingMessageKey =
   | 'slides.manualEditing.error.presentationRefreshFailed'
   | 'slides.manualEditing.refreshPresentation'
   | 'slides.manualEditing.notice.dismiss'
+  | 'slides.manualEditing.notice.nonStatic'
+  | 'slides.manualEditing.action.insertText'
+  | 'slides.manualEditing.action.insertRectangle'
+  | 'slides.manualEditing.action.insertCircle'
+  | 'slides.manualEditing.action.insertImage'
+  | 'slides.manualEditing.action.pasteObjects'
+  | 'slides.manualEditing.action.duplicateObjects'
+  | 'slides.manualEditing.action.insertBlankSlide'
+  | 'slides.manualEditing.action.duplicateSlide'
+  | 'slides.manualEditing.action.deleteSlide'
+  | 'slides.manualEditing.action.moveSlide'
   | 'slides.manualEditing.error.dependentEditsBlocked'
   | 'slides.manualEditing.error.textDraftRetained'
   | 'slides.manualEditing.error.compositionUnfinished';
@@ -54,6 +65,17 @@ export const MANUAL_EDITING_MESSAGE_FALLBACKS = {
   'slides.manualEditing.error.presentationRefreshFailed': '修改已保存，但画面刷新失败。可重试刷新，或继续选择和编辑。',
   'slides.manualEditing.refreshPresentation': '重试刷新',
   'slides.manualEditing.notice.dismiss': '关闭提示',
+  'slides.manualEditing.notice.nonStatic': '无法{action}。请让 AI 先将源码中的页面列表改为静态列表。',
+  'slides.manualEditing.action.insertText': '插入文字',
+  'slides.manualEditing.action.insertRectangle': '插入矩形',
+  'slides.manualEditing.action.insertCircle': '插入圆形',
+  'slides.manualEditing.action.insertImage': '插入图片',
+  'slides.manualEditing.action.pasteObjects': '粘贴对象',
+  'slides.manualEditing.action.duplicateObjects': '复制对象',
+  'slides.manualEditing.action.insertBlankSlide': '插入空白页',
+  'slides.manualEditing.action.duplicateSlide': '复制幻灯片',
+  'slides.manualEditing.action.deleteSlide': '删除幻灯片',
+  'slides.manualEditing.action.moveSlide': '移动幻灯片',
   'slides.manualEditing.error.dependentEditsBlocked': '后续修改尚未提交，请重新操作。',
   'slides.manualEditing.error.textDraftRetained': '未保存文字已保留，双击相应元素可继续编辑。',
 } as const satisfies Readonly<Record<ManualEditingMessageKey, string>>;
@@ -81,6 +103,17 @@ const MANUAL_EDITING_EN_US_MESSAGES = {
   'slides.manualEditing.error.presentationRefreshFailed': 'Changes saved, but the preview refresh failed. Retry refreshing or continue editing.',
   'slides.manualEditing.refreshPresentation': 'Retry refresh',
   'slides.manualEditing.notice.dismiss': 'Dismiss',
+  'slides.manualEditing.notice.nonStatic': 'Cannot {action}. Ask AI to make the slide list static in the source code first.',
+  'slides.manualEditing.action.insertText': 'insert text',
+  'slides.manualEditing.action.insertRectangle': 'insert a rectangle',
+  'slides.manualEditing.action.insertCircle': 'insert a circle',
+  'slides.manualEditing.action.insertImage': 'insert an image',
+  'slides.manualEditing.action.pasteObjects': 'paste objects',
+  'slides.manualEditing.action.duplicateObjects': 'duplicate objects',
+  'slides.manualEditing.action.insertBlankSlide': 'insert a blank slide',
+  'slides.manualEditing.action.duplicateSlide': 'duplicate this slide',
+  'slides.manualEditing.action.deleteSlide': 'delete this slide',
+  'slides.manualEditing.action.moveSlide': 'move this slide',
   'slides.manualEditing.error.dependentEditsBlocked': 'Later edits were not submitted. Please apply them again.',
   'slides.manualEditing.error.textDraftRetained': 'Unsaved text was retained. Double-click the object to continue editing.',
 } as const satisfies Readonly<Record<ManualEditingMessageKey, string>>;
