@@ -92,6 +92,57 @@ describe('Renderer style scale ratchet', () => {
     ).toEqual({});
   });
 
+  it('MOTION-02 捕获布局属性与 backdrop-filter 过渡、布局 will-change 与无限主线程关键帧，放行合成器与 grid 0fr 方案', () => {
+    expect(
+      Object.fromEntries(analyzeStyleScaleDeclaration('transition', 'width var(--duration-short) var(--ease-standard), height var(--duration-short)')),
+    ).toEqual({ 'MOTION-02-non-compositor-motion': 2 });
+    expect(
+      Object.fromEntries(analyzeStyleScaleDeclaration('transition', 'margin-left 200ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease')),
+    ).toEqual({
+      'MOTION-02-non-compositor-motion': 1,
+      'SCALE-07-duration': 2,
+      'SCALE-08-easing': 2,
+    });
+    expect(
+      Object.fromEntries(analyzeStyleScaleDeclaration('transition-property', 'backdrop-filter, transform')),
+    ).toEqual({ 'MOTION-02-non-compositor-motion': 1 });
+    expect(
+      Object.fromEntries(analyzeStyleScaleDeclaration('will-change', 'margin-left, width, transform')),
+    ).toEqual({ 'MOTION-02-non-compositor-motion': 2 });
+    expect(
+      Object.fromEntries(analyzeStyleScaleDeclaration('will-change', 'transform, opacity')),
+    ).toEqual({});
+    expect(
+      Object.fromEntries(analyzeStyleScaleDeclaration('transition', 'grid-template-rows var(--duration-medium) var(--ease-standard), opacity var(--duration-medium)')),
+    ).toEqual({});
+
+    const badInfiniteSource = [
+      '.loader { animation: shimmer-bg 1.6s linear infinite, ping-shadow 2s ease-out infinite; }',
+      '@keyframes shimmer-bg { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }',
+      '@keyframes ping-shadow { 0% { box-shadow: 0 0 0 0 rgba(0,0,0,0.2); offset-distance: 0%; } 100% { box-shadow: 0 0 0 8px rgba(0,0,0,0); offset-distance: 100%; } }',
+    ].join('\n');
+    expect(Object.fromEntries(analyzeStyleScaleSource(badInfiniteSource))).toEqual({
+      'MOTION-02-non-compositor-motion': 3,
+    });
+
+    const splitInfiniteSource = [
+      '.beam { animation-name: slide-left; animation-iteration-count: infinite; animation-duration: 1.6s; }',
+      '@keyframes slide-left { from { left: 0; } to { left: 100%; } }',
+    ].join('\n');
+    expect(Object.fromEntries(analyzeStyleScaleSource(splitInfiniteSource))).toEqual({
+      'MOTION-02-non-compositor-motion': 1,
+      'SCALE-07-duration': 1,
+    });
+
+    const compositorInfiniteSource = [
+      '.spinner { animation: spin 1s linear infinite; }',
+      '@keyframes spin { from { transform: rotate(0deg); opacity: 0.8; } to { transform: rotate(360deg); opacity: 1; } }',
+      '.once { animation: expand var(--duration-medium) var(--ease-standard) 1; }',
+      '@keyframes expand { from { width: 0; } to { width: 100%; } }',
+    ].join('\n');
+    expect(Object.fromEntries(analyzeStyleScaleSource(compositorInfiniteSource))).toEqual({});
+  });
+
   it('自定义属性、选择器与注释不参与刻度统计', () => {
     const source = [
       '/* font-size: 99px */',
