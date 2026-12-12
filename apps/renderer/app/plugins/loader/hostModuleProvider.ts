@@ -12,6 +12,7 @@ import {
 } from '../../../../../scripts/build/renderer-ui-runtime/rendererUiRuntimeEntryCatalog.mjs';
 
 import * as appLocalization from '@app/localization';
+import { readPendingProjectFileNodeType } from '@/app/layout/orchestration/projectFileNavigationIntent';
 import * as aiInvocationPort from '@plugin/renderer/aiInvocationPort';
 import * as composerCommandPort from '@plugin/renderer/composerCommandPort';
 import * as conversationSubrunInvocationPort from '@plugin/renderer/conversationSubrunInvocationPort';
@@ -20,7 +21,6 @@ import * as pluginRuntime from '@plugin/renderer/pluginRuntime';
 import * as documentPreview from '@plugin/renderer/documentPreview';
 import * as documentMutationPort from '@plugin/renderer/documentMutationPort';
 import * as documentReferenceRuntimePort from '@plugin/renderer/documentReferenceRuntimePort';
-import * as embeddedMarkdownEditor from '@plugin/renderer/embeddedMarkdownEditor';
 import * as exportArtifact from '@plugin/renderer/exportArtifact';
 import * as imageAssetSource from '@plugin/renderer/imageAssetSource';
 import * as interactiveTool from '@plugin/renderer/interactiveTool';
@@ -36,10 +36,8 @@ import {
   registerEmbeddingIndexChangeImpactPort,
 } from '@plugin/renderer/modelConfiguration';
 import * as refId from '@plugin/renderer/refId';
-import * as referenceLinkUi from '@plugin/renderer/referenceLinkUi';
 import * as settingsContribution from '@plugin/renderer/settingsContribution';
 import * as executionPresentation from '@plugin/renderer/executionPresentation';
-import * as subrunToolUi from '@plugin/renderer/subrunToolUi';
 import * as textMeasurement from '@plugin/renderer/textMeasurement';
 import * as structuredContextRequirementPort from '@plugin/renderer/structuredContextRequirementPort';
 import * as toolRefreshPort from '@plugin/renderer/toolRefreshPort';
@@ -48,6 +46,7 @@ import * as workspaceNavigation from '@plugin/renderer/workspaceNavigation';
 import * as workspaceRuntime from '@plugin/renderer/workspaceRuntime';
 
 const hostModuleGlobalKey = '__LINNYA_RENDERER_PLUGIN_HOST_MODULES__';
+const loadEmbeddedMarkdownEditor = () => import('@plugin/renderer/embeddedMarkdownEditor');
 
 interface RendererPluginHostModules {
   readonly vue: typeof vue;
@@ -93,7 +92,10 @@ export function installRendererPluginHostModules(): void {
       '@plugin/renderer/documentPreview': documentPreview,
       '@plugin/renderer/documentMutationPort': documentMutationPort,
       '@plugin/renderer/documentReferenceRuntimePort': documentReferenceRuntimePort,
-      '@plugin/renderer/embeddedMarkdownEditor': embeddedMarkdownEditor,
+      // 由协议模块在插件页面首次导入时等待实现，插件拿到的仍是同步编辑器和原始组件。
+      '@plugin/renderer/embeddedMarkdownEditor': loadEmbeddedMarkdownEditor,
+      '@plugin/renderer/referenceLinkUi': () => import('@plugin/renderer/referenceLinkUi'),
+      '@plugin/renderer/subrunToolUi': () => import('@plugin/renderer/subrunToolUi'),
       '@plugin/renderer/exportArtifact': exportArtifact,
       '@plugin/renderer/imageAssetSource': imageAssetSource,
       '@plugin/renderer/interactiveTool': interactiveTool,
@@ -109,10 +111,8 @@ export function installRendererPluginHostModules(): void {
         registerEmbeddingIndexChangeImpactPort,
       },
       '@plugin/renderer/refId': refId,
-      '@plugin/renderer/referenceLinkUi': referenceLinkUi,
       '@plugin/renderer/settingsContribution': settingsContribution,
       '@plugin/renderer/executionPresentation': executionPresentation,
-      '@plugin/renderer/subrunToolUi': subrunToolUi,
       '@plugin/renderer/textMeasurement': textMeasurement,
       '@plugin/renderer/structuredContextRequirementPort': structuredContextRequirementPort,
       '@plugin/renderer/toolRefreshPort': toolRefreshPort,
@@ -124,4 +124,11 @@ export function installRendererPluginHostModules(): void {
   };
 
   window[hostModuleGlobalKey] = modules;
+
+  // 插件页面的静态导入会等待编辑器实现。只在已有文件等待打开时并行预热，避免与对话首屏争用。
+  if (readPendingProjectFileNodeType()) {
+    void loadEmbeddedMarkdownEditor().catch((error: unknown) => {
+      console.warn('[renderer-plugin-loader] embedded editor preload failed', error);
+    });
+  }
 }

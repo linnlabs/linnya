@@ -16,9 +16,21 @@
       <!-- 对话内容区域（包含时间轴） -->
       <div class="panel-content" ref="panelContentRef">
         <!-- 隐藏宿主不能继续持有虚拟列表和 DOM observers。 -->
-        <ConversationView
+        <!-- 历史窗口和消息组件并行加载，两者就绪前沿用同一骨架，输入框始终由 Host 同步挂载。 -->
+        <div
+          v-if="isConversationViewActive && conversationRenderScopeId && !views"
+          class="conversation-view-container conversation-view-wrapper is-history-loading"
+        >
+          <div class="conversation-view">
+            <div class="conversation-content">
+              <MessageWindowUnavailable v-if="loadFailed" />
+              <ConversationHistorySkeleton v-else />
+            </div>
+          </div>
+        </div>
+        <views.ConversationView
           ref="conversationViewRef"
-          v-if="isConversationViewActive && conversationRenderScopeId && !subrunDetailScope"
+          v-else-if="views && isConversationViewActive && conversationRenderScopeId && !subrunDetailScope"
           :key="conversationRenderScopeId"
           :conversation-id="conversationRenderScopeId"
           :messages="activeMessages"
@@ -40,8 +52,8 @@
           @load-after-requested="handleLoadAfterRequested"
         />
 
-        <SubrunDetailSurface
-          v-else-if="isConversationViewActive && subrunDetailScope"
+        <views.SubrunDetailSurface
+          v-else-if="views && isConversationViewActive && subrunDetailScope"
           :key="`${subrunDetailScope.parentToolCallId}:${subrunDetailScope.subrunId}`"
           :scope="subrunDetailScope"
           :messages="activeMessages"
@@ -106,7 +118,9 @@ import { loadHistoryWindowBefore } from '../history/orchestration/historyWindowB
 import type { LoadBeforeRequest } from './conversationView/functions/historyBackfillPolicy';
 import { loadHistoryWindowAfter } from '../history/orchestration/historyWindowAfterLoader';
 import { ensureHistoryWindowTailForBottom } from '../history';
-import ConversationView from './ConversationView.vue';
+import MessageWindowUnavailable from '../message-window/ui/MessageWindowUnavailable.vue';
+import ConversationHistorySkeleton from './conversationView/components/ConversationHistorySkeleton.vue';
+import { useConversationViews } from './conversationView/composables/useConversationViews';
 import AiAssistantInput from './AiAssistantInput.vue';
 import { useClientNoticePresentation } from '../features/client-notices';
 import ClientNoticeMessageComponent from '../features/client-notices/ui/ClientNoticeMessage.vue';
@@ -133,11 +147,10 @@ import type { ConversationVirtualizerCommands } from './conversationView/composa
 import {
   SUBRUN_DETAIL_NAVIGATION_PORT_KEY,
   SubrunDetailFooterPanel,
-  SubrunDetailSurface,
   resolveSubrunDetailParentMessage,
   useSubrunDetailNavigation,
   type SubrunDetailReturnAnchor,
-} from '../features/subrun-detail';
+} from '../features/subrun-detail/navigation';
 
 const props = withDefaults(defineProps<{
   isTimelineCollapsed: boolean;
@@ -151,6 +164,8 @@ const props = withDefaults(defineProps<{
   useOwnScrollViewport: false,
   inputVariant: 'regular',
 });
+
+const { views, loadFailed } = useConversationViews();
 
 // Stores
 const assistantStore = useAssistantStore();
@@ -264,7 +279,7 @@ const subrunDetailParentMessage = computed(() => {
 provide(SUBRUN_DETAIL_NAVIGATION_PORT_KEY, subrunDetailNavigation.port);
 const contentPhase = useConversationContentPhaseSelector();
 const isHistoryReplayLoading = computed(() => isConversationHistoryPendingPhase(contentPhase.value));
-const isComposerLocked = computed(() => isConversationComposerLockedPhase(contentPhase.value));
+const isComposerLocked = computed(() => loadFailed.value || isConversationComposerLockedPhase(contentPhase.value));
 const inputExecution = useConversationInputExecution({
   isBusy: () => assistantStore.isBusy,
   isLoading: () => assistantStore.isLoading,
@@ -419,6 +434,7 @@ onMounted(async () => {
 watch(
   () => [
     assistantStore.activeConversationId,
+    views.value,
     activeMessages.value.length,
     props.isActive,
     props.useOwnScrollViewport,

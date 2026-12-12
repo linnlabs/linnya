@@ -32,6 +32,7 @@ const layoutState = reactive({
   activeDocument: null as { projectId: string; id: string; type: string } | null,
 });
 const enabledTypes = ref<DocumentTypeContribution[]>([]);
+const syncPending = ref(false);
 
 vi.mock('@/domains/workspace/tree', () => ({
   useWorkspaceTree: () => treeState,
@@ -43,6 +44,7 @@ vi.mock('@/app/navigation', () => ({
 
 vi.mock('@/app/plugins/composables', () => ({
   useCreatableDocumentTypes: () => enabledTypes,
+  useRendererPluginEntriesSyncPending: () => syncPending,
 }));
 
 vi.mock('../store/layoutStore', () => ({
@@ -53,6 +55,10 @@ vi.mock('../store/layoutStore', () => ({
 
 vi.mock('../document/DocumentPane.vue', () => ({ default: {} }));
 
+import {
+  beginProjectFileNavigation,
+  trackInitialDocumentRegistration,
+} from '../orchestration/projectFileNavigationIntent';
 import { useProjectDocumentSurfacePreparation } from './useProjectDocumentSurfacePreparation';
 
 function createContribution(options: {
@@ -89,11 +95,61 @@ afterEach(() => {
   navigationState.currentProjectId = null;
   layoutState.activeDocument = null;
   enabledTypes.value = [];
+  syncPending.value = false;
   setPerfObservabilityEnabledOverrideForTest(null);
   resetRendererPerfCollectorForTest();
 });
 
 describe('useProjectDocumentSurfacePreparation', () => {
+  it('首轮注册完成时优先准备最后点击的页面，其余可见类型仍按空闲帧串行准备', async () => {
+    let finishRegistration!: () => void;
+    let finishOpening!: () => void;
+    const ready = trackInitialDocumentRegistration(new Promise<void>(resolve => { finishRegistration = resolve; }));
+    const opening = new Promise<void>(resolve => { finishOpening = resolve; });
+    const prepare = vi.fn(async () => {});
+    const selected = vi.fn(() => opening);
+    const documentType = createContribution({
+      pluginId: 'platform', nodeType: 'document', activeDocumentType: 'editor', prepareSurface: prepare,
+    });
+    const selectedType = createContribution({
+      pluginId: 'drawing', nodeType: 'drawing', activeDocumentType: 'drawing', prepareSurface: selected,
+    });
+    syncPending.value = true;
+    enabledTypes.value = [documentType];
+    treeState.flatProjectTree = [{ id: '1', type: 'document' }, { id: '2', type: 'drawing' }];
+    const scope = effectScope();
+    scope.run(useProjectDocumentSurfacePreparation);
+    try {
+      beginProjectFileNavigation('document');
+      beginProjectFileNavigation('drawing');
+      enabledTypes.value = [documentType, selectedType];
+      await nextTick();
+      expect(idleCallbacks).toHaveLength(0);
+      expect(prepare).not.toHaveBeenCalled();
+      expect(selected).not.toHaveBeenCalled();
+
+      syncPending.value = false;
+      await nextTick();
+      expect(selected).toHaveBeenCalledOnce();
+      expect(idleCallbacks).toHaveLength(0);
+      finishRegistration();
+      await ready;
+      // 后续同步不应中止在途准备，也不应清空尚未开始的预热队列。
+      syncPending.value = true;
+      await nextTick();
+      finishOpening();
+      await vi.waitFor(() => expect(idleCallbacks).toHaveLength(1));
+      idleCallbacks.shift()?.();
+      expect(prepare).toHaveBeenCalledOnce();
+      expect(selected).toHaveBeenCalledOnce();
+    } finally {
+      scope.stop();
+      finishOpening();
+      finishRegistration();
+      await ready;
+    }
+  });
+
   it('保持项目与插件作用域留存，并发上限为 1，并记录打开命中率', async () => {
     setPerfObservabilityEnabledOverrideForTest(true);
 

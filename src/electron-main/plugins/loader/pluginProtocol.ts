@@ -110,10 +110,16 @@ export default host;
 `],
 ]);
 
-function buildNamedHostShim(specifier: string, exportNames: readonly string[]): string {
+function buildNamedHostShim(
+  specifier: string,
+  exportNames: readonly string[],
+  loading: 'eager' | 'lazy' = 'eager',
+): string {
+  // 仅惰性模块生成顶层 await。ESM 让导入方共享这次加载，插件代码执行前同步导出已齐备。
   const lines = [
-    `const host = globalThis.__LINNYA_RENDERER_PLUGIN_HOST_MODULES__?.modules?.[${JSON.stringify(specifier)}];`,
-    `if (!host) throw new Error('Linnya renderer plugin host module is not installed: ${specifier}');`,
+    `const provider = globalThis.__LINNYA_RENDERER_PLUGIN_HOST_MODULES__?.modules?.[${JSON.stringify(specifier)}];`,
+    `if (!provider) throw new Error('Linnya renderer plugin host module is not installed: ${specifier}');`,
+    `const host = ${loading === 'lazy' ? 'await provider()' : 'provider'};`,
     ...exportNames.map((name) => `export const ${name} = host.${name};`),
     'export default host;',
   ];
@@ -175,7 +181,7 @@ const rendererHostShims = new Map<string, string>([
     'WORKSPACE_TREE_DRAG_TYPES',
   ])],
   ['/plugin-renderer/executionPresentation.js', buildNamedHostShim('@plugin/renderer/executionPresentation', ['ToolActivityIndicator'])],
-  ['/plugin-renderer/subrunToolUi.js', buildNamedHostShim('@plugin/renderer/subrunToolUi', ['SubrunCard'])],
+  ['/plugin-renderer/subrunToolUi.js', buildNamedHostShim('@plugin/renderer/subrunToolUi', ['SubrunCard'], 'lazy')],
   ['/plugin-renderer/pageContextProvider.js', buildNamedHostShim('@plugin/renderer/pageContextProvider', [
     'registerRendererPageContextProvider',
     'unregisterRendererPageContextProvider',
@@ -204,7 +210,9 @@ const rendererHostShims = new Map<string, string>([
     'unregisterDocumentReferenceRuntimeHandler',
     'listDocumentReferenceRuntimeHandlers',
   ])],
-  ['/plugin-renderer/embeddedMarkdownEditor.js', buildNamedHostShim('@plugin/renderer/embeddedMarkdownEditor', ['createEmbeddedMarkdownEditor', 'parseEmbeddedMarkdown', 'serializeEmbeddedMarkdown'])],
+  ['/plugin-renderer/embeddedMarkdownEditor.js', buildNamedHostShim('@plugin/renderer/embeddedMarkdownEditor', [
+    'createEmbeddedMarkdownEditor', 'parseEmbeddedMarkdown', 'serializeEmbeddedMarkdown',
+  ], 'lazy')],
   ['/plugin-renderer/exportArtifact.js', buildNamedHostShim('@plugin/renderer/exportArtifact', [
     'requestExportArtifactTarget',
   ])],
@@ -212,7 +220,7 @@ const rendererHostShims = new Map<string, string>([
     'registerPluginDocumentCreationHandler',
     'unregisterPluginDocumentCreationHandler',
   ])],
-  ['/plugin-renderer/referenceLinkUi.js', buildNamedHostShim('@plugin/renderer/referenceLinkUi', ['WorkspaceRefLink'])],
+  ['/plugin-renderer/referenceLinkUi.js', buildNamedHostShim('@plugin/renderer/referenceLinkUi', ['WorkspaceRefLink'], 'lazy')],
   ['/plugin-renderer/settingsContribution.js', buildNamedHostShim('@plugin/renderer/settingsContribution', [
     'clearSettingsContributionsForTest',
     'clearAppearanceSectionsForTest',

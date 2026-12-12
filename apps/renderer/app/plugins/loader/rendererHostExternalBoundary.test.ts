@@ -1,6 +1,11 @@
+// @vitest-environment jsdom
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  beginProjectFileNavigation,
+  trackInitialDocumentRegistration,
+} from '@/app/layout/orchestration/projectFileNavigationIntent';
 import { hostRendererExternalUrls } from '../../../../../packages/plugins/rendererHostExternalMap.mjs';
 import {
   rendererUiPluginRuntimeEntries,
@@ -146,12 +151,18 @@ function parseRuntimeExportNames(source: string): string[] {
   return Array.from(names).sort();
 }
 
-function readProtocolShimNames(source: string, specifier: string): readonly string[] {
-  const opening = `buildNamedHostShim('${specifier}', [`;
-  const start = source.indexOf(opening);
-  if (start === -1) throw new Error(`Missing protocol shim: ${specifier}`);
-  const end = source.indexOf('])', start);
-  return [...source.slice(start + opening.length, end).matchAll(/'([^']+)'/g)].map(match => match[1] ?? '');
+async function readProtocolShim(url: string): Promise<string> {
+  registerPluginProtocolHandler();
+  const handler = protocolHandlers.get('plugin');
+  if (!handler) throw new Error('Plugin protocol handler not registered');
+  const response = await handler(new Request(url));
+  expect(response.status, url).toBe(200);
+  return response.text();
+}
+
+// 原生 ESM 链接真实协议响应，避免测试经由 Vite 别名直接读到 SDK。
+function moduleUrl(source: string): string {
+  return `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 }
 
 function rendererSdkUrl(specifier: string): string {
@@ -326,7 +337,7 @@ describe('renderer plugin host external boundary', () => {
     for (const id of modules) expect(hostRendererExternalUrls).toHaveProperty(id);
   });
 
-  it('keeps named runtime imports exported by plugin://host renderer SDK shims', () => {
+  it('keeps named runtime imports exported by plugin://host renderer SDK shims', async () => {
     const sdkImportsByModule = new Map<string, Set<string>>();
     for (const runtimeImport of collectRuntimeImports()) {
       if (!runtimeImport.moduleId.startsWith('@plugin/renderer/') && runtimeImport.moduleId !== '@app/localization') continue;
@@ -337,18 +348,93 @@ describe('renderer plugin host external boundary', () => {
       sdkImportsByModule.set(runtimeImport.moduleId, names);
     }
 
-    const pluginProtocolSource = readRepoFile('src/electron-main/plugins/loader/pluginProtocol.ts');
     for (const [specifier, importedNames] of sdkImportsByModule) {
-      const exports = readProtocolShimNames(pluginProtocolSource, specifier);
+      const exports = parseRuntimeExportNames(await readProtocolShim(rendererHostExternalUrl(specifier)));
       for (const importedName of importedNames) {
         expect(exports, `${specifier} must export ${importedName}`).toContain(importedName);
       }
     }
   });
 
-  it('文档引用只读SDK的完整公开函数均进入本模块shim，包括尚无插件消费者的新入口', () => {
+  it('没有打开请求时按需加载编辑器，磁盘插件首次导入后可同步创建和替换正文', async () => {
+    const specifier = '@plugin/renderer/embeddedMarkdownEditor';
+    const load = vi.fn(() => vi.importActual(specifier));
+    vi.doMock(specifier, load);
+    try {
+      const { installRendererPluginHostModules } = await import('./hostModuleProvider');
+      installRendererPluginHostModules();
+      await vi.dynamicImportSettled();
+      expect(load).not.toHaveBeenCalled();
+
+      const url = moduleUrl(await readProtocolShim(rendererSdkUrl(specifier)));
+      const plugin = `import { createEmbeddedMarkdownEditor, parseEmbeddedMarkdown, serializeEmbeddedMarkdown } from ${JSON.stringify(url)};
+        const editor = createEmbeddedMarkdownEditor({
+          element: document.createElement('div'), label: '正文', content: parseEmbeddedMarkdown('旧稿'), onUpdate() {},
+        });
+        editor.replaceContent(parseEmbeddedMarkdown('新稿'));
+        export const markdown = serializeEmbeddedMarkdown(editor.readContent());
+        editor.destroy();`;
+      const [result]: unknown[] = await Promise.all([
+        import(/* @vite-ignore */ moduleUrl(plugin)),
+        import(/* @vite-ignore */ url),
+      ]);
+      expect(result).toMatchObject({ markdown: '新稿' });
+      expect(load).toHaveBeenCalledOnce();
+    } finally {
+      delete window.__LINNYA_RENDERER_PLUGIN_HOST_MODULES__;
+      vi.doUnmock(specifier);
+    }
+  });
+
+  it('文件等待注册时并行预热编辑器，预热失败不影响插件导入其他能力', async () => {
+    const specifier = '@plugin/renderer/embeddedMarkdownEditor';
+    const failure = new Error('编辑器加载失败');
+    const load = vi.fn(async () => { throw failure; });
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.doMock(specifier, load);
+    let finishRegistration!: () => void;
+    const ready = trackInitialDocumentRegistration(new Promise<void>(resolve => { finishRegistration = resolve; }));
+    try {
+      const { installRendererPluginHostModules } = await import('./hostModuleProvider');
+      beginProjectFileNavigation('drawing');
+      installRendererPluginHostModules();
+      await vi.dynamicImportSettled();
+      expect(load).toHaveBeenCalledOnce();
+      const url = moduleUrl(await readProtocolShim(rendererSdkUrl('@plugin/renderer/documentPreview')));
+      const preview: unknown = await import(/* @vite-ignore */ url);
+      expect(preview).toHaveProperty('mountDocumentPreview', expect.any(Function));
+    } finally {
+      finishRegistration();
+      await ready;
+      warning.mockRestore();
+      delete window.__LINNYA_RENDERER_PLUGIN_HOST_MODULES__;
+      vi.doUnmock(specifier);
+    }
+  });
+
+  it('重型组件加载失败只拒绝对应的导入，其他插件仍能取得原组件', async () => {
+    const failure = new Error('加载组件失败');
+    const link = { name: 'WorkspaceRefLink' };
+    vi.stubGlobal('__LINNYA_RENDERER_PLUGIN_HOST_MODULES__', {
+      modules: {
+        '@plugin/renderer/subrunToolUi': async () => { throw failure; },
+        '@plugin/renderer/referenceLinkUi': async () => ({ WorkspaceRefLink: link }),
+      },
+    });
+    try {
+      const subrunUrl = moduleUrl(await readProtocolShim(rendererSdkUrl('@plugin/renderer/subrunToolUi')));
+      const linkUrl = moduleUrl(await readProtocolShim(rendererSdkUrl('@plugin/renderer/referenceLinkUi')));
+      await expect(import(/* @vite-ignore */ subrunUrl)).rejects.toBe(failure);
+      const reference: unknown = await import(/* @vite-ignore */ linkUrl);
+      expect(reference).toHaveProperty('WorkspaceRefLink', link);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('文档引用只读SDK的完整公开函数均进入本模块shim，包括尚无插件消费者的新入口', async () => {
     const specifier = '@plugin/renderer/documentReferences';
-    const exports = readProtocolShimNames(readRepoFile('src/electron-main/plugins/loader/pluginProtocol.ts'), specifier);
+    const exports = parseRuntimeExportNames(await readProtocolShim(rendererSdkUrl(specifier)));
     const contract = readRepoFile('packages/plugin-host-contract/renderer/documentReferences.ts');
     for (const match of contract.matchAll(/export declare function (\w+)/g)) expect(exports).toContain(match[1]);
   });
@@ -361,17 +447,12 @@ describe('renderer plugin host external boundary', () => {
 
     expect(runtimeModuleIds.has('vue')).toBe(true);
     expect(runtimeModuleIds.has('pinia')).toBe(true);
-    registerPluginProtocolHandler();
-    const handler = protocolHandlers.get('plugin');
-    if (!handler) throw new Error('Plugin protocol handler not registered');
     // 检查浏览器实际收到的 ESM，而非锁定 Host 是手写还是生成导出名单。
     for (const [moduleName, importedNames] of [
       ['vue', vueRuntimeImports],
       ['pinia', piniaRuntimeImports],
     ] as const) {
-      const response = await handler(new Request(`plugin://host/${moduleName}.js`));
-      expect(response.status).toBe(200);
-      const exportedNames = parseRuntimeExportNames(await response.text());
+      const exportedNames = parseRuntimeExportNames(await readProtocolShim(`plugin://host/${moduleName}.js`));
       for (const importedName of importedNames) {
         expect(exportedNames, `${moduleName} must export ${importedName}`).toContain(importedName);
       }

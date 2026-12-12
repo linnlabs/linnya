@@ -12,6 +12,9 @@ Renderer 插件运行时属于 app-level orchestration：它连接主进程提�
 - 已启用插件的文档类型还没注册时，要看入口同步结束了没有：有同步在排队或进行中（包括启动后首轮跑完之前）时，availability 是 `loading`，文件树显示普通文档图标、不打错误日志，点击提示“插件还在加载”；同步全部结束后仍未注册才是 `load-failed`。启动时后端插件状态读到之前，插件文档的类型还认不出（`unknown`），文件树同样等同步结束才按“不支持”显示。登记状态由串行同步队列维护，registry 读取队列状态；组件经 `useRendererPluginEntriesSyncPending` 读取。插件变更后启用态一刷新完就排队同步，商店条目放到同步之后再刷新，两者之间只隔一次 `await`；这段极短空档里新启用、且本次运行从未加载过的插件仍可能被判成 `load-failed`，出现实际问题再处理。
 - renderer 同步只依赖后端启用态。启动时 `enabledPluginsStore.initialize()` 只读启用态；插件变更后，renderer 同步与商店条目各自刷新、各自记失败，商店条目读失败不能挡住已启用插件加载，插件同步失败也不能让商店停在旧状态。
 - 后端插件诊断只进排查日志：App 在启动时的插件加载之后读一次，渲染端 store 不保存诊断，插件变更后也不再读；读失败只打日志。要在界面展示诊断时再给它建状态。
+- `loader/hostModuleProvider.ts` 为嵌入式 Markdown 编辑器、工作区引用链接和 Subrun 卡登记加载函数。磁盘插件首次导入对应的 `plugin://host` 模块时，协议模块在顶层等待实现和样式就绪，再导出原函数或组件。解析、创建、替换正文和聚焦仍是同步操作。插件应从按需加载的页面引用这些能力，放在注册入口会把等待提前到注册期。开发态源码继续由 Vite 直接解析 SDK。
+- 若安装模块表时已有文件点击在等待首轮注册，Host 同时在后台预热嵌入式编辑器，减少插件页面静态导入该能力时的等待。预热不创建编辑器实例，不阻塞入口注册，失败由实际导入方处理。没有待打开文件时仍按需加载，避免与对话首屏争用。
+- 文档预览保留共享端口和同步类型图标查询。只读正文由[预览装配](../workflows/document-preview/README.md)在挂载时加载，消费者在就绪前保留原位图或等候展示。
 - `registry.ts` 只负责 contribution 注册、激活状态和各窄 registry 的一致提交/回滚，不负责协调多个外部同步请求。
 - 插件 `activate` / `deactivate` 只能在 loader 的串行同步范围内执行。UI 和具体 domain 不得直接操作 registry 生命周期。
 - 内置Host port装配以页面为生命周期；开发服务器在热更新将重执行`App.vue`时，先整页重载以重建全部port与registry。不能只跳过重复注册而保留旧adapter，也不能调用测试清理门面模拟产品dispose。修改这些装配依赖前先保存草稿；普通组件与CSS仍保留自己的HMR边界，规则见[开发启动热更新](../../../../scripts/development/features/renderer-bootstrap-hmr/README.md)。
