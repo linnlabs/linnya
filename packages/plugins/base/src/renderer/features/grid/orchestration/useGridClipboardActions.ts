@@ -27,6 +27,8 @@ export function useGridClipboardActions(deps: {
     column: BaseGridColumn,
     files: readonly File[]
   ) => Promise<boolean>;
+  /** 文件列粘贴从文件管理器复制的文件；返回 true 表示已接手。 */
+  pasteFilesIntoCell: (event: ClipboardEvent, rowIndex: number, column: BaseGridColumn) => boolean;
 }) {
   function isEditingDomInput(): boolean {
     const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
@@ -76,6 +78,7 @@ export function useGridClipboardActions(deps: {
     const active = deps.selectionAndKeyboard.selectionState.value.active;
     if (active) {
       const activeCol = deps.columnLayout.columnById.value.get(active.columnId);
+      if (activeCol && deps.pasteFilesIntoCell(event, active.rowIndex, activeCol)) return;
       if (activeCol && activeCol.type === 'image' && !activeCol.readonly) {
         const imageFiles = extractImageFilesFromDataTransfer(event.clipboardData);
         if (imageFiles.length > 0) {

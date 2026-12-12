@@ -9,6 +9,7 @@ import { baseFileType, basePluginMeta } from '../shared/manifest/basePlugin';
 import BaseDocumentPage from './features/baseDocument/BaseDocumentPage.vue';
 import baseGridStyles from './features/grid/styles/baseGrid.css?url';
 import detailStyles from './features/recordDetail/styles/baseRecordDetail.css?url';
+import fileLinkStyles from './features/fileLinks/styles/fileLinks.css?url';
 export { BaseBoardView } from './features/board';
 export { BaseGalleryView } from './features/gallery';
 import boardStyles from './features/board/styles/baseBoard.css?url';
@@ -32,6 +33,7 @@ export const rendererPlugin: RendererPluginContribution = {
     baseTableStyles,
     agentReviewStyles,
     baseGridStyles,
+    fileLinkStyles,
     detailStyles,
     boardStyles,
     galleryStyles,

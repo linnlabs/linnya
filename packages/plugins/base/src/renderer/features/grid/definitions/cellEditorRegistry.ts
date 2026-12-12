@@ -23,6 +23,7 @@ export type GridCellDisplayKind =
   | 'assignee'
   | 'recurrence'
   | 'image'
+  | 'file'
   | 'rating'
   | 'color'
   | 'phone'

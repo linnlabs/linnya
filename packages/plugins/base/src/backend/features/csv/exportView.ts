@@ -10,6 +10,7 @@ import { relationTitles } from '../rowWindow/relationTitles';
 import type { SemanticRecordCursor } from '@plugin/backend/semanticRecords';
 import { csvLine } from './delimitedText';
 import { baseColumnTypes } from '../columnTypes';
+import { fileLinkPath } from '../../../shared/features/fileLinks/fileLinkPaths';
 export function openCsvExport(
   db: PluginSqliteDatabasePort,
   runtime: ReturnType<BaseRowsFor>,
@@ -81,6 +82,8 @@ export function openCsvExport(
               return { documentType: node.nodeType, title: node.name };
             })
           );
+        // 文件列写完整路径，一行一个，导回时按同样格式读；文件本身不随表导出。
+        if (value.kind === 'files') return value.locators.map(fileLinkPath).join('\n');
         if (value.kind === 'assets') {
           for (const id of value.assetIds) assetIds.add(id);
           return { assets: value.assetIds };

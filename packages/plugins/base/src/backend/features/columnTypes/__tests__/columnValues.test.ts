@@ -51,6 +51,14 @@ const samples: Record<BaseColumnTypeId, Sample> = {
     text: 'cover、proof（选定）',
     key: null,
   },
+  file: {
+    value: {
+      kind: 'files',
+      locators: ['file:///Users/me/%E5%90%88%E5%90%8C/Quote.PDF', 'file:///Users/me/notes'],
+    },
+    text: '/Users/me/合同/Quote.PDF\n/Users/me/notes',
+    key: 'quote.pdf',
+  },
   assignee: {
     value: { kind: 'actor', actor: { kind: 'agent', id: 'reviewer' } },
     text: 'Agent reviewer',
@@ -149,6 +157,7 @@ it('reports malformed cell inputs before a write and recognises intentional clea
       ],
     },
     image: { kind: 'assets', assetIds: [], selectedAssetId: 'proof' },
+    file: 'docs/报价单.pdf',
     assignee: { kind: 'actor', actor: { kind: 'external', id: 'self-reported' } },
     recurrence: {
       kind: 'schedule',
@@ -182,6 +191,7 @@ it('reports malformed cell inputs before a write and recognises intentional clea
     ['multi_select', []],
     ['relation', { kind: 'relation', targets: [] }],
     ['image', { kind: 'assets', assetIds: [], selectedAssetId: null }],
+    ['file', { kind: 'files', locators: [] }],
   ] as const) {
     expect(baseColumnTypes[id].parse(input, column(id))).toEqual({ ok: true, value: null });
   }
@@ -193,6 +203,38 @@ it('reports malformed cell inputs before a write and recognises intentional clea
     value: oneOff,
   });
   expect(baseColumnTypes.recurrence.sortKey(oneOff, column('recurrence'))).toBe(0);
+});
+
+it('accepts absolute paths for file columns, keeps the order once per file and refuses relative or home paths', () => {
+  const file = column('file');
+  expect(baseColumnTypes.file.parse('/Users/me/合同/报价单.pdf\n\n/Users/me/合同/报价单.pdf\nC:\\Work\\a.txt', file)).toEqual({
+    ok: true,
+    value: {
+      kind: 'files',
+      locators: [
+        'file:///Users/me/%E5%90%88%E5%90%8C/%E6%8A%A5%E4%BB%B7%E5%8D%95.pdf',
+        'file:///C:/Work/a.txt',
+      ],
+    },
+  });
+  expect(baseColumnTypes.file.parse(['/Volumes/盘/片子.mov'], file)).toEqual({
+    ok: true,
+    value: { kind: 'files', locators: ['file:///Volumes/%E7%9B%98/%E7%89%87%E5%AD%90.mov'] },
+  });
+  // 存储形状里写路径也认；任何一项认不出就整格拒绝，不悄悄丢掉。
+  expect(baseColumnTypes.file.parse({ kind: 'files', locators: ['/tmp/a', 'file:///tmp/b'] }, file)).toEqual({
+    ok: true,
+    value: { kind: 'files', locators: ['file:///tmp/a', 'file:///tmp/b'] },
+  });
+  for (const bad of ['~/Desktop/a.pdf', '合同/a.pdf', ['/tmp/a', './b'], { kind: 'files', locators: ['file:///tmp/a', 7] }]) {
+    expect(baseColumnTypes.file.validate(bad, file).ok).toBe(false);
+  }
+  expect(baseColumnTypes.file.csvText({ kind: 'files', locators: ['file:///tmp/a', 'file:///tmp/b'] }, file)).toBe(
+    '/tmp/a\n/tmp/b'
+  );
+  expect(baseColumnTypes.file.storedLabel({ kind: 'files', locators: ['file:///tmp/a', 'file:///tmp/b'] }, file)).toBe(
+    'a、b'
+  );
 });
 
 it('lets the record owner reject a relation to a trashed row without leaving the preceding row behind', () => {

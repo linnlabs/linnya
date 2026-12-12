@@ -445,6 +445,7 @@ export {
   dateCellEditorRegistration,
   dateTimeCellEditorRegistration,
   extractConflictLatestSync,
+  fileCellEditorRegistration,
   imageCellEditorRegistration,
   isDirectTypeStartKey,
   isImeStartKey,

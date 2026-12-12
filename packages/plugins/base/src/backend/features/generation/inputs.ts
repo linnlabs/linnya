@@ -5,7 +5,17 @@ import type {
   SemanticRecordValue,
 } from '@plugin/backend/semanticRecords';
 import type { BaseGenerationSettings } from '../../../shared/definitions/generation';
+import { fileLinkName } from '../../../shared/features/fileLinks/fileLinkPaths';
 
+/**
+ * 文件列作依据时只把文件名交给模型：不读文件内容，也不把本机完整路径发到模型服务。
+ * 输入版本也按文件名算，批量换位置（路径变了、文件名没变）不会让已生成的结果显示成过期。
+ */
+function modelInput(value: SemanticRecordValue | null): SemanticRecordValue | null {
+  if (value && typeof value === 'object' && 'kind' in value && value.kind === 'files')
+    return value.locators.map(fileLinkName).join('、');
+  return value;
+}
 function chosenImages(value: SemanticRecordValue | undefined) {
   if (!value || typeof value !== 'object' || !('kind' in value) || value.kind !== 'assets')
     return [];
@@ -34,7 +44,7 @@ export function generationInputs(
   row: SemanticRecord,
   settings: BaseGenerationSettings
 ) {
-  const values = settings.inputColumnIds.map(id => row.values[id] ?? null);
+  const values = settings.inputColumnIds.map(id => modelInput(row.values[id] ?? null));
   const referenceAssetIds = references(port, row, settings);
   // 来源合同以安全整数保存输入版本。按输入顺序取 SHA-256 的前 52 位，其他列及行号不参与。
   const revision = Number.parseInt(

@@ -2,5 +2,6 @@
 export {
   defaultGridMessageTranslate,
   interpolateGridMessage,
+  resolveGridText,
   type GridTranslateFn,
 } from './definitions/gridMessages';

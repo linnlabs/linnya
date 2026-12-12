@@ -1,0 +1,201 @@
+import { viewMessages } from '../../../shared/functions/viewMessages';
+
+/**
+ * 文件列文案。系统文件管理器的名字按平台换（macOS 访达 / Windows 文件资源管理器），
+ * 文案里用 {finder} 占位，由 functions/fileManager.ts 取当前平台的名字填进去。
+ * 访问权限的说明只有 macOS 有固定的设置入口，Windows 另写一句。
+ */
+export const FILE_LINK_MESSAGES_ZH = {
+  'base.file.finder.mac': '访达',
+  'base.file.finder.windows': '文件资源管理器',
+  'base.file.add': '选择文件',
+  'base.file.pickFile': '选择文件',
+  'base.file.pickFolder': '选择文件夹',
+  'base.file.empty': '还没有文件，可以从{finder}拖进来',
+  'base.file.dropHint': '松开就记下文件位置，不复制文件',
+  'base.file.folder': '文件夹',
+  'base.file.modifiedAt': '修改于 {time}',
+  'base.file.moreAria': '{name} 的更多操作',
+  'base.file.menuAria': '文件操作',
+  'base.file.caption.revealOnly': '只在{finder}中显示',
+  'base.file.caption.missing': '链接已失效',
+  'base.file.caption.volumeDisconnected': '所在磁盘未连接',
+  'base.file.caption.accessDenied': '没有访问权限',
+  'base.file.caption.unreachable': '暂时连不上',
+  'base.file.caption.ioError': '暂时读不到',
+  'base.file.caption.needsAuthorization': '等你确认',
+  'base.file.caption.targetChanged': '位置已改变',
+  'base.file.caption.pathNotAllowed': '不能链接这个位置',
+  'base.file.caption.unsupportedTarget': '不是文件或文件夹',
+  'base.file.caption.unsupportedPlatform': '不是这台电脑的路径',
+  'base.file.hint.executable': '这类文件会运行程序，请在{finder}里确认后自己打开',
+  'base.file.hint.unsupportedOpenType': '这类文件不直接打开，请在{finder}里用合适的软件打开',
+  'base.file.hint.missing': '原来的位置上已经没有这个文件，可以重新选择',
+  'base.file.hint.volumeNamed': '接上“{volume}”后会自动恢复',
+  'base.file.hint.volume': '接上所在的磁盘后会自动恢复',
+  'base.file.hint.accessDeniedMac':
+    '文件还在，但系统不让 Linnya 读。可以在“系统设置 › 隐私与安全性 › 文件和文件夹”里允许',
+  'base.file.hint.accessDeniedWindows': '文件还在，但系统不让 Linnya 读。请检查这个文件的访问权限',
+  'base.file.hint.unreachable': '所在位置几秒内没有回应，稍后会自动再查',
+  'base.file.hint.ioError': '读这个位置时出错了，稍后会自动再查',
+  'base.file.hint.needsAuthorization':
+    '这条链接是导入、换电脑或 Agent 写进来的，在这台电脑上确认后才去查',
+  'base.file.hint.targetChanged': '这个位置现在指向别处，请重新选择文件',
+  'base.file.hint.pathNotAllowed': '这里的文件由 Linnya 管理，路径随时会变。项目里的文档用关系列',
+  'base.file.hint.unsupportedTarget': '这个位置上是系统的特殊项目，不能打开',
+  'base.file.hint.unsupportedPlatform': '这条路径来自另一种系统，在这台电脑上用不了',
+  'base.file.action.open': '打开',
+  'base.file.action.openFolder': '在{finder}中打开',
+  'base.file.action.reveal': '在{finder}中显示',
+  'base.file.action.copyPath': '复制路径',
+  'base.file.action.replace': '换一个文件',
+  'base.file.action.repick': '重新选择文件',
+  'base.file.action.recheck': '再查一次',
+  'base.file.action.confirm': '确认并查看…',
+  'base.file.action.remove': '移除链接',
+  'base.file.notice.relativePath':
+    '“{text}”不是完整路径，没有记下。请从{finder}拖进来，或在{finder}里复制文件再粘贴。',
+  'base.file.notice.homePath':
+    '“{text}”是以 ~ 开头的路径，没有记下。请从{finder}拖进来，或在{finder}里复制文件再粘贴。',
+  'base.file.notice.invalidPath': '“{text}”不是这台电脑能用的路径，没有记下。',
+  'base.file.notice.projectDocument':
+    '项目里的文档请用关系列：文档改名、移动后关系都跟得上，文件链接反而会断。',
+  'base.file.notice.partialAccepted':
+    '记下了 {accepted} 个文件。另有 {rejected} 项不是这台电脑上的文件（例如网页里的图片），没有记下。',
+  'base.file.notice.noDiskItems':
+    '拖进来的不是这台电脑上的文件（例如网页里的图片），没有记下。',
+  'base.file.notice.unavailable': '这台电脑上用不了文件链接。',
+  'base.file.notice.busy': '正在查别的文件，请稍后再试。',
+  'base.file.notice.failed': '没能完成这次操作，请再试一次。',
+  'base.file.notice.limit': '一次最多处理 {limit} 个文件，请分几次放进来。',
+  'base.file.notice.openFailed': '系统没能打开“{name}”。',
+  'base.file.notice.revealFailed': '系统没能在{finder}中显示“{name}”。',
+  'base.file.open.noDefaultAppTitle': '这台电脑上没有能打开“{name}”的软件',
+  'base.file.open.noDefaultAppBody': '可以在{finder}中显示它，再选择用什么软件打开。',
+  'base.file.open.revealOnlyTitle': '“{name}”不在这里直接打开',
+  'base.file.open.unavailableTitle': '“{name}”现在打不开',
+  'base.file.pending.banner':
+    '“{column}”这一列有 {count} 个链接等你确认：它们是导入或从另一台电脑带过来的，确认后才去查文件在不在。',
+  'base.file.pending.confirm': '确认…',
+  'base.file.pending.dismiss': '先不确认',
+  'base.file.pending.columnMenu': '确认这一列的链接…',
+  'base.file.repair.askTitle': '其他链接也换到新位置？',
+  'base.file.repair.askMessage': '这一列还有 {count} 个链接在原来的文件夹里，也换到新位置吗？',
+  'base.file.repair.from': '原来的文件夹',
+  'base.file.repair.to': '新位置',
+  'base.file.repair.note':
+    '换之前，系统会请你允许 Linnya 查看新位置上的这些文件。查到的才换，查不到的保持原样；这一批替换可以撤回。',
+  'base.file.repair.confirm': '换到新位置',
+  'base.file.repair.cancel': '不用',
+  'base.file.repair.doneTitle': '换好了 {count} 个链接',
+  'base.file.repair.doneAll': '新位置上都找到了。',
+  'base.file.repair.doneMessage':
+    '另外 {count} 个在新位置上没有找到，保持原来的路径，格子里显示“链接已失效”。',
+  'base.file.repair.noneTitle': '新位置上没有找到这些文件',
+  'base.file.repair.noneMessage': '{count} 个链接都保持原来的路径。',
+  'base.file.repair.notFound': '没找到的 {count} 个',
+  'base.file.repair.ok': '好',
+  'base.file.repair.undo': '撤回这次替换',
+  'base.file.repair.writeFailed': '有 {count} 个链接没换成：这些记录刚被改过，请重新打开后再试。',
+} as const;
+
+export type FileLinkMessageKey = keyof typeof FILE_LINK_MESSAGES_ZH;
+
+export const FILE_LINK_MESSAGES_EN: Readonly<Record<FileLinkMessageKey, string>> = {
+  'base.file.finder.mac': 'Finder',
+  'base.file.finder.windows': 'File Explorer',
+  'base.file.add': 'Choose file',
+  'base.file.pickFile': 'Choose file',
+  'base.file.pickFolder': 'Choose folder',
+  'base.file.empty': 'No files yet. Drag them in from {finder}.',
+  'base.file.dropHint': 'Drop to link the file. It is not copied.',
+  'base.file.folder': 'Folder',
+  'base.file.modifiedAt': 'Modified {time}',
+  'base.file.moreAria': 'More actions for {name}',
+  'base.file.menuAria': 'File actions',
+  'base.file.caption.revealOnly': 'Show in {finder} only',
+  'base.file.caption.missing': 'Link broken',
+  'base.file.caption.volumeDisconnected': 'Disk not connected',
+  'base.file.caption.accessDenied': 'No access',
+  'base.file.caption.unreachable': 'Not responding',
+  'base.file.caption.ioError': 'Could not read',
+  'base.file.caption.needsAuthorization': 'Needs your OK',
+  'base.file.caption.targetChanged': 'Location changed',
+  'base.file.caption.pathNotAllowed': 'Location not allowed',
+  'base.file.caption.unsupportedTarget': 'Not a file or folder',
+  'base.file.caption.unsupportedPlatform': 'Not a path on this computer',
+  'base.file.hint.executable': 'This kind of file runs a program. Check it in {finder} and open it yourself.',
+  'base.file.hint.unsupportedOpenType': 'This kind of file is not opened here. Open it from {finder} with a suitable app.',
+  'base.file.hint.missing': 'The file is no longer at this location. You can choose it again.',
+  'base.file.hint.volumeNamed': 'It comes back when “{volume}” is connected.',
+  'base.file.hint.volume': 'It comes back when its disk is connected.',
+  'base.file.hint.accessDeniedMac':
+    'The file is there, but macOS does not let Linnya read it. Allow it in System Settings › Privacy & Security › Files and Folders.',
+  'base.file.hint.accessDeniedWindows':
+    'The file is there, but Windows does not let Linnya read it. Check the file’s permissions.',
+  'base.file.hint.unreachable': 'The location did not respond in time. It will be checked again shortly.',
+  'base.file.hint.ioError': 'Reading this location failed. It will be checked again shortly.',
+  'base.file.hint.needsAuthorization':
+    'This link came from an import, another computer or an agent. It is checked after you confirm it on this computer.',
+  'base.file.hint.targetChanged': 'This location now points somewhere else. Choose the file again.',
+  'base.file.hint.pathNotAllowed':
+    'Linnya manages the files here and their paths can change. Use a relation column for project documents.',
+  'base.file.hint.unsupportedTarget': 'This is a special system item and cannot be opened.',
+  'base.file.hint.unsupportedPlatform': 'This path comes from another operating system and does not work here.',
+  'base.file.action.open': 'Open',
+  'base.file.action.openFolder': 'Open in {finder}',
+  'base.file.action.reveal': 'Show in {finder}',
+  'base.file.action.copyPath': 'Copy path',
+  'base.file.action.replace': 'Choose another file',
+  'base.file.action.repick': 'Choose file again',
+  'base.file.action.recheck': 'Check again',
+  'base.file.action.confirm': 'Confirm and check…',
+  'base.file.action.remove': 'Remove link',
+  'base.file.notice.relativePath':
+    '“{text}” is not a full path and was not linked. Drag the file in from {finder}, or copy it in {finder} and paste.',
+  'base.file.notice.homePath':
+    '“{text}” starts with ~ and was not linked. Drag the file in from {finder}, or copy it in {finder} and paste.',
+  'base.file.notice.invalidPath': '“{text}” is not a path this computer can use and was not linked.',
+  'base.file.notice.projectDocument':
+    'Use a relation column for project documents: relations follow renames and moves, file links break.',
+  'base.file.notice.partialAccepted':
+    'Linked {accepted} files. {rejected} other items are not files on this computer (such as images from a web page) and were not linked.',
+  'base.file.notice.noDiskItems':
+    'What you dropped is not a file on this computer (such as an image from a web page), so nothing was linked.',
+  'base.file.notice.unavailable': 'File links are not available on this computer.',
+  'base.file.notice.busy': 'Other files are being checked. Try again in a moment.',
+  'base.file.notice.failed': 'That did not work. Try again.',
+  'base.file.notice.limit': 'Up to {limit} files at a time. Add them in several steps.',
+  'base.file.notice.openFailed': 'The system could not open “{name}”.',
+  'base.file.notice.revealFailed': 'The system could not show “{name}” in {finder}.',
+  'base.file.open.noDefaultAppTitle': 'No app on this computer can open “{name}”',
+  'base.file.open.noDefaultAppBody': 'Show it in {finder}, then choose an app to open it with.',
+  'base.file.open.revealOnlyTitle': '“{name}” is not opened here',
+  'base.file.open.unavailableTitle': '“{name}” cannot be opened right now',
+  'base.file.pending.banner':
+    '{count} links in “{column}” need your OK: they came from an import or another computer and are checked after you confirm them.',
+  'base.file.pending.confirm': 'Confirm…',
+  'base.file.pending.dismiss': 'Not now',
+  'base.file.pending.columnMenu': 'Confirm links in this column…',
+  'base.file.repair.askTitle': 'Move the other links too?',
+  'base.file.repair.askMessage': '{count} other links in this column are in the old folder. Point them to the new location too?',
+  'base.file.repair.from': 'Old folder',
+  'base.file.repair.to': 'New location',
+  'base.file.repair.note':
+    'The system will ask you to let Linnya check these files at the new location first. Only files found there are changed; the rest stay as they are. You can undo this change.',
+  'base.file.repair.confirm': 'Move links',
+  'base.file.repair.cancel': 'Not now',
+  'base.file.repair.doneTitle': 'Updated {count} links',
+  'base.file.repair.doneAll': 'All files were found at the new location.',
+  'base.file.repair.doneMessage':
+    '{count} other files were not found at the new location. They keep their old paths and show “Link broken”.',
+  'base.file.repair.noneTitle': 'These files were not found at the new location',
+  'base.file.repair.noneMessage': 'All {count} links keep their old paths.',
+  'base.file.repair.notFound': '{count} not found',
+  'base.file.repair.ok': 'OK',
+  'base.file.repair.undo': 'Undo this change',
+  'base.file.repair.writeFailed': '{count} links were not changed because their records were just edited. Reopen the table and try again.',
+};
+
+export const { format: formatFileLinkMessage, translate: defaultFileLinkTranslate } =
+  viewMessages(FILE_LINK_MESSAGES_ZH);

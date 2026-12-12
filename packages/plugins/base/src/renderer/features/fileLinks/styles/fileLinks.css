@@ -1,0 +1,267 @@
+/*
+ * 文件列样式。外形照抄关联列的芯片：浅底小圆角、12px 图标、脚注字号；
+ * 不新造颜色，状态只用现有功能色的文字色。
+ */
+.file-links-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.file-link-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--space-0-5) var(--space-1-5);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+/* 能直接打开的才有指针和悬停底色；点了交给 Host，不在格子里放“打开”按钮。 */
+.file-link-chip--openable {
+  border: 0;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.file-link-chip--openable:hover {
+  background-color: var(--color-bg-hover-strong);
+}
+
+.file-link-chip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 文件不在、连不上时文件名退到次级色，图标更淡；“链接已失效”这几个字才是要看的。 */
+.file-link-chip:not([data-tone='normal']) {
+  color: var(--color-text-secondary);
+}
+
+.file-link-chip:not([data-tone='normal']) .file-link-chip__icon {
+  color: var(--color-text-muted);
+}
+
+.file-link-caption {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-text-tertiary);
+}
+
+.file-link-caption[data-tone='error'] {
+  color: var(--color-error-text);
+}
+
+.file-link-caption[data-tone='warning'] {
+  color: var(--color-warning-text);
+}
+
+/* “等你确认”是能点的：品牌色只用在这里（设计规范原则 6：可交互强调）。 */
+.file-link-caption[data-tone='pending'] {
+  color: var(--color-accent-text);
+}
+
+.file-link-caption--action {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.file-link-caption--action:hover {
+  text-decoration: underline;
+}
+
+
+/* ---------- 记录详情里的列表 ---------- */
+.file-links-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+  width: 100%;
+}
+
+.file-links-list__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1-5);
+  margin: 0 calc(-1 * var(--space-1-5));
+  border-radius: var(--radius-md);
+}
+
+.file-links-list__item:hover {
+  background-color: var(--color-bg-hover);
+}
+
+.file-links-list__icon {
+  flex: 0 0 auto;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-top: 2px;
+  color: var(--color-text-secondary);
+}
+
+.file-links-list__item:not([data-tone='normal']) .file-links-list__icon {
+  color: var(--color-text-muted);
+}
+
+.file-links-list__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.file-links-list__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+}
+
+.file-links-list__item:not([data-tone='normal']) .file-links-list__name {
+  color: var(--color-text-secondary);
+}
+
+.file-links-list__name--openable {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.file-links-list__name--openable:hover {
+  text-decoration: underline;
+}
+
+.file-links-list__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+/* 行内操作只在悬停或键盘聚焦时出现（设计规范 9.6）。 */
+.file-links-list__more {
+  flex: 0 0 auto;
+  opacity: 0;
+}
+
+.file-links-list__item:hover .file-links-list__more,
+.file-links-list__more:focus-visible,
+.file-links-list__item[data-menu-open='true'] .file-links-list__more {
+  opacity: 1;
+}
+
+.file-links-list__add {
+  align-self: flex-start;
+  margin-top: var(--space-1);
+  opacity: 1;
+}
+
+/* ---------- 格子的弹出列表（和图片列的弹出编辑同一个外壳） ---------- */
+.file-links-popover {
+  /* 外壳（.base-grid__floating-editor）最宽 340px，已含内边距；内容按外壳减两侧内边距定宽，否则外壳会横向溢出。 */
+  width: calc(340px - 2 * var(--space-2));
+}
+
+.file-links-popover__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  max-height: 260px;
+  overflow-y: auto;
+  /* 列表项用负外边距让悬停底色伸到两侧；滚动容器会裁掉它并出现横向滚动条，所以容器向外让出同样的宽度。 */
+  margin: 0 calc(-1 * var(--space-1-5));
+  padding: 0 var(--space-1-5);
+}
+
+/* 菜单打开期间保持行的悬停外观，直到菜单关闭（设计规范 9.6）。 */
+.file-links-list__item[data-menu-open='true'] {
+  background-color: var(--color-bg-hover);
+}
+
+/* 拖着文件经过空格子（网格给格子打上 data-image-drop-active）时，“选择文件”换成一句说明。 */
+.file-links-cell__drop-hint {
+  display: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-accent-text);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+/* 列表里（详情、弹出列表）地方够高：长文件名和说明折行，不截断。 */
+.file-links-list__name,
+.file-links-list__meta {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* 大小、日期、状态字整段不拆开：放不下时整段换到下一行。 */
+.file-links-list__keep {
+  white-space: nowrap;
+}
+
+/* 状态字在第二行开头，沿用格子里的语气色，但字号跟着第二行走。 */
+.file-links-list__meta .file-link-caption {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.base-grid__cell[data-image-drop-active='true'] .file-links-cell__drop-hint {
+  display: inline;
+}
+
+.base-grid__cell[data-image-drop-active='true'] .file-links-cell__add {
+  display: none;
+}
+
+/* ---------- 打不开时的就近说明 ---------- */
+.file-open-notice {
+  width: 300px;
+  gap: var(--space-1);
+}
+
+.file-open-notice__title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.file-open-notice__body {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.file-open-notice__actions {
+  display: flex;
+  margin-top: var(--space-2);
+}
+
+/* ---------- 整批修复对话框 ---------- */
+.file-repair-note {
+  margin: 0;
+  color: var(--color-text-secondary);
+}

@@ -14,6 +14,8 @@ export const BASE_COLUMN_TYPE_IDS = [
   'status',
   'relation',
   'image',
+  // 只记本机文件在哪，不复制文件；状态、大小、修改时间都在显示时向 Host 现查。
+  'file',
   'assignee',
   'recurrence',
   // 以下七种只换显示和编辑，落在已有的数字或文字存储上（自动编号的号码由 Core 分配）。
@@ -32,6 +34,7 @@ export type BaseStorageKind =
   | SemanticValueTypeValue
   | 'object_refs'
   | 'asset_refs'
+  | 'file_links'
   | 'actor'
   | 'schedule';
 /**
@@ -50,6 +53,7 @@ export const BASE_COLUMN_STORAGE = {
   status: 'select',
   relation: 'object_refs',
   image: 'asset_refs',
+  file: 'file_links',
   assignee: 'actor',
   recurrence: 'schedule',
   currency: 'number',

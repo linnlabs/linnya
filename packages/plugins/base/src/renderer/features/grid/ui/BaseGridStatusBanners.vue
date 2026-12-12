@@ -12,7 +12,7 @@ import BaseGridGenerationBar from './BaseGridGenerationBar.vue';
 
 export interface GridStatusBannerModel {
   readonly isError: boolean;
-  readonly kind?: 'delete-column' | 'delete-rows' | 'task-notice';
+  readonly kind?: 'delete-column' | 'delete-rows' | 'task-notice' | 'file-pending';
   readonly text: string;
   readonly actionLabel: string;
   readonly onAction: () => void;

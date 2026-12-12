@@ -1,6 +1,7 @@
 import type { BaseColumnTypeId } from './columnTypes';
 
-export const CSV_CREATE_TYPES = ['text', 'number', 'date', 'select', 'multi_select'] as const;
+// 文件列从 CSV 建出来时只记路径；这些路径在用户确认前显示“等你确认”，不会自动去查。
+export const CSV_CREATE_TYPES = ['text', 'number', 'date', 'select', 'multi_select', 'file'] as const;
 export type BaseCsvCreateType = (typeof CSV_CREATE_TYPES)[number];
 /**
  * 映射到百分比列的 CSV 列里，不带 % 的数怎么读：`percent` 是 25 即 25%，`fraction` 是 0.25 即 25%。

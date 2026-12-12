@@ -30,6 +30,18 @@ export interface GridStatusBannerInput {
   readonly deletePrompt?: TablePendingDeletePrompt | null;
   readonly undoDeletePrompt?: () => void;
   readonly clearDeletePrompt?: () => void;
+  /** 文件列操作的一句结果（没记下、打不开之类），已按语言和平台填好。 */
+  readonly fileNotice?: { readonly text: string; readonly isError: boolean } | null;
+  readonly clearFileNotice?: () => void;
+  /** “这一列有 N 个链接等你确认”。优先级最低：别的提示都让过它，用户关掉后这次打开期间不再出现。 */
+  readonly filePending?: {
+    readonly text: string;
+    readonly confirmLabel: string;
+    /** 必须在按钮点击处理里同步执行：Host 借这次点击弹系统确认框。 */
+    readonly onConfirm: () => void;
+    readonly dismissLabel: string;
+    readonly onDismiss: () => void;
+  } | null;
 }
 
 /**
@@ -89,6 +101,15 @@ export function resolveGridStatusBanner(input: GridStatusBannerInput): GridStatu
       dismissOnly: true,
     };
   }
+  if (input.fileNotice && input.clearFileNotice) {
+    return {
+      isError: input.fileNotice.isError,
+      text: input.fileNotice.text,
+      actionLabel: formatGridMessage(translate, 'base.grid.action.close'),
+      onAction: input.clearFileNotice,
+      dismissOnly: true,
+    };
+  }
   if (input.undoNotice) {
     return {
       isError: input.undoNoticeIsError ?? true,
@@ -143,6 +164,17 @@ export function resolveGridStatusBanner(input: GridStatusBannerInput): GridStatu
         onSecondaryAction: input.clearDeletePrompt,
       };
     }
+  }
+  if (input.filePending) {
+    return {
+      isError: false,
+      kind: 'file-pending',
+      text: input.filePending.text,
+      actionLabel: input.filePending.confirmLabel,
+      onAction: input.filePending.onConfirm,
+      secondaryLabel: input.filePending.dismissLabel,
+      onSecondaryAction: input.filePending.onDismiss,
+    };
   }
   return null;
 }
