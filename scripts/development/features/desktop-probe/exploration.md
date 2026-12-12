@@ -44,3 +44,21 @@ Shell API 记录请求后按 Electron 的成功返回形状完成。原生打开
 探索实例的 Electron 和子进程使用实例目录内独立的 `home/`。外部 Agent 安装可以写入该目录。技能安装夹具只建立合成 Agent 配置目录。原生 Main 复制诊断时只记录写入请求。Renderer 在 preload 中替换 Web Clipboard API、编辑快捷键和 `execCommand` 的复制、剪切及粘贴。日志只记录操作名。每次页面载入都有独立的模拟剪贴板，包含操作系统数据或依赖系统及跨应用粘贴的动作应排除。用 `node scripts/development/features/desktop-probe/acceptance/exploration-isolation.acceptance.mjs` 跑隐藏验收，检查合成技能写入、复制、剪切与粘贴，同时确认系统剪贴板变化计数。
 
 OAuth 流程可能在请求打开浏览器后继续等回调。要探索完整授权业务需使用受控回调夹具。真实系统浏览器、Finder、原生选择框和授权弹窗交互仍走平台验收。出站请求和探针 Workspace 写入各有自己的行为边界，批量动作需要在选择目标和种子时处理。
+
+## 最小 L0 试点
+
+| 命令 | 操作 |
+| --- | --- |
+| `pnpm -s probe seed s2 --name sample-s2` | 新建隐藏实例，通过正式开发 CLI 创建 3 个合成项目、嵌套目录、Markdown 和 Slides，停止后保留种子。 |
+| `pnpm -s probe seed s4 --name sample-s4` | 创建 240 个项目，并在富项目里写 12 层目录与 24 份深层 Markdown。可用 `--projects` 调整项目数。 |
+| `pnpm -s probe explore sidebar --name sidebar-run --from sample-s4` | 从停止的合成种子做 APFS 写时复制分叉。在分叉中检查项目和文件树菜单、悬停、展开与收起、改名和删除。 |
+| `pnpm -s probe explore settings --name settings-run --from sample-s2` | 验证添加模型的往返与取消、空表单和非法 URL、回环发现模型、保存及重载。模型夹具只返回固定目录，测试不调用真实服务。 |
+| `pnpm -s probe compare-exploration <基线账本> <候选账本>` | 对账相同试点和种子规模的两份完整报告，输出关键状态里的控件、字段及文案变化，同时列出源码 ID 和覆盖变更。 |
+
+试点按固定业务路径分阶段发现控件。自动动作有明确目标，默认最多 65 个，可用 `--max-actions` 设更小的预算。未执行的入口在账本中保留。菜单以模型值补充身份，「移动到某项目」等动态 ID 归到同一能力。没有源码标记时，保留有作用域的运行时身份和来源。组件进入运行时有网络资源或 DOM 标记作为证据，账本里的空值表示加载状态未知。
+
+运行结束后保留覆盖账本、文案表扫描及对应的可见控件名字、关键状态拼图，自动结束分叉实例。账本包含 Renderer 报错和 Main 重开、无可见效果的点击、几何、浮层关闭或超时、表单、往返和撤销结果。侧栏试点以 0、60、150 ms 为目标延时在项目展开期间切入项目，检查文件树高度、文件行和预留内边距。通用规则命中、文案候选和未达到的覆盖都留作复跑或人工复核，完整对照需要固定语言、视口和种子。
+
+用 `node scripts/development/features/desktop-probe/acceptance/exploration-pilots.acceptance.mjs` 在 macOS 隐藏窗口串行验证 S4 侧栏和 S2 设置。该命令生成独立种子，确认分叉中的业务效果与原始种子未变，并打印证据路径。
+
+覆盖状态为 `verified`、`exercised-smoke`、`blocked-by-precondition` 或 `unreached`。按钮禁用、需要外部前置条件或动作出现待确认异常时，有独立的阻塞原因和动作记录。备份后写入仅在分叉中执行，报告校验源种子数据库的摘要。

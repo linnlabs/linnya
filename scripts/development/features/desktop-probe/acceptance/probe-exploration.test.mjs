@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import { compileTemplate, parse } from '@vue/compiler-sfc';
 import { expect, test } from 'vitest';
 import { createVueSourceMarkerTransform, listVueSourceEntries, sourceMarkerPrefix } from '../functions/vueSourceEntries.mjs';
+import { compareProbeExplorations } from '../functions/compareProbeExplorations.mjs';
+import { createCoverageLedger } from '../functions/probeCoverage.mjs';
+import { judgeExplorerAction } from '../functions/probeExplorerRules.mjs';
 import interceptDesktopEffects from '../runtime/interceptDesktopEffects.cjs';
 
 test('探索编译和底账使用同一原始 SFC 位置，重复行共享一个入口', () => {
@@ -93,4 +96,49 @@ test('系统调用只写日志，原生文件和消息对话框按取消结束',
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('覆盖账本独立记录模型选项、运行时入口和未到达的源码', () => {
+  const expected = [
+    { id: 'menu:workspace-node:rename' }, { id: 'menu:workspace-node:delete' },
+    { id: 'unopened.vue#/button[1]@on:click', file: 'unopened.vue' },
+  ];
+  const ledger = createCoverageLedger(expected, 'sidebar');
+  const common = { sourceIds: ['Select.vue#/button[1]@on:click'], menuArea: 'workspace-node', visible: true };
+  ledger.see({ ...common, menuValue: 'delete', disabled: true });
+  ledger.exercise(ledger.see({ ...common, menuValue: 'rename' }), { verified: true });
+  for (const menuValue of ['move-to-project:uuid1', 'move-to-project:uuid2']) {
+    ledger.exercise(ledger.see({ ...common, menuValue }));
+  }
+  const unmarked = ledger.see({ sourceIds: [], testId: 'plain-input', visible: true });
+  ledger.exercise(unmarked, { blocked: 'requires-fixture' });
+  expect(Object.fromEntries(ledger.rows().map(row => [row.id, row.status]))).toEqual({
+    'menu:workspace-node:delete': 'blocked-by-precondition',
+    'menu:workspace-node:move-to-project:*': 'exercised-smoke',
+    'menu:workspace-node:rename': 'verified',
+    'runtime:sidebar:plain-input': 'blocked-by-precondition',
+    'unopened.vue#/button[1]@on:click': 'unreached',
+  });
+});
+
+test('跨提交比较忽略诊断行列，保留界面文案和覆盖变化', () => {
+  const initial = {
+    version: 1, pilot: 'settings', gitHead: 'base', seed: { size: 's2', projects: 3 },
+    rows: [{ id: 'Panel.vue#/button[1]@on:click', line: 70, status: 'verified' }],
+    checkpoints: [{ label: '设置', text: '打开设置', fields: [] }],
+  };
+  const revised = { ...initial, gitHead: 'head', rows: [{ ...initial.rows[0], line: 12, column: 4 }] };
+  expect(compareProbeExplorations(initial, revised)).toMatchObject({
+    checkpoints: [], removed: [], added: [], changedCoverage: [],
+  });
+  revised.checkpoints = [{ label: '设置', text: '打开偏好设置', fields: [] }];
+  expect(compareProbeExplorations(initial, revised).checkpoints).toEqual([{ label: '设置', changes: ['text'] }]);
+});
+
+test('只产生拦截记录的入口仍然有动作效果', () => {
+  const scene = { entries: [], text: '', fields: [], layers: [], route: '/', geometry: [] };
+  const measurement = { scope: 'sidebar', click: true, settled: true, errors: [], network: 0 };
+  const dead = effects => judgeExplorerAction(scene, scene, { ...measurement, effects }).find(rule => rule.rule === 'dead-control');
+  expect(dead([]).outcome).toBe('finding');
+  expect(dead([{ method: 'renderer.clipboard.writeText' }]).outcome).toBe('pass');
 });

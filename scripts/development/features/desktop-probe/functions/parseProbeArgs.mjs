@@ -11,6 +11,9 @@ const definitions = {
   reload: {},
   snapshot: { string: ['within', 'max-lines', 'grep', 'role'], boolean: ['all', 'json', 'attach'] },
   'source-ledger': {},
+  seed: { string: ['projects'] },
+  explore: { string: ['from', 'max-actions'] },
+  'compare-exploration': {},
   discover: { string: ['within', 'hover', 'max-hovers'] },
   effects: { string: ['since'] },
   open: { boolean: ['overview'] },
@@ -33,7 +36,7 @@ const definitions = {
 };
 
 /** 这些命令作用于当前 worktree 的全部实例，不接受 --name。 */
-const worktreeWideCommands = new Set(['accept', 'prune', 'recordings', 'source-ledger']);
+const worktreeWideCommands = new Set(['accept', 'prune', 'recordings', 'source-ledger', 'compare-exploration']);
 
 export function usage(message, hint = '运行 pnpm -s probe help 查看命令。') {
   throw new ProbeError('USAGE', message, hint);

@@ -43,6 +43,9 @@ function collectSurface({ within, hover, markerPrefix, optionMarker }, { getEven
       selector, sourceIds, listeners, nativeControl, visible, inView, at,
       tag: element.localName, role: getAccessibleRole(element), name: getAccessibleName(element),
       menuValue: element.getAttribute(optionMarker), testId: element.getAttribute('data-testid'),
+      opensSubmenu: element.getAttribute('aria-haspopup') === 'menu' && element.hasAttribute(optionMarker),
+      menuArea: element.closest('.sidebar-project-menu-wrapper') ? 'workspace-project'
+        : element.closest('.tree-item-menu-wrapper,.context-menu-container') ? 'workspace-node' : null,
       disabled: element.matches(':disabled') || Boolean(element.closest('[inert],[aria-disabled="true"]')),
     });
   }

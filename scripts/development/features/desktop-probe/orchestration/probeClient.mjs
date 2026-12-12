@@ -1,14 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { ProbeError } from '../definitions/probeContract.mjs';
 import { DEFAULT_PRUNE_DAYS } from '../functions/instancePrunePolicy.mjs';
 import { launchOptions, numberOption, oneOf, parseProbeArgs, usage } from '../functions/parseProbeArgs.mjs';
 import { readDesktopMainInspector } from '../functions/desktopLaunchMarkers.mjs';
 import { resolveModifierKeys } from '../functions/probeKeys.mjs';
-import { connectCdp, evaluate, findPage, unwrapCdpResult, waitFor } from '../infrastructure/cdpClient.mjs';
+import { connectCdp, evaluate, findPage, unwrapCdpResult } from '../infrastructure/cdpClient.mjs';
 import { readOptional } from '../infrastructure/instanceStore.mjs';
+import { readProbeEffects } from '../infrastructure/probeEffectJournal.mjs';
 import { performAction } from './probeActions.mjs';
 import { changeProbeInstance, listProbes, probeStatus, requireReady } from './probeInstances.mjs';
 import { probeLogs, shotPage, snapshotPage, waitForPage } from './probeObservation.mjs';
-import { pageFacts, readinessExpression } from './probePage.mjs';
+import { pageFacts, reloadProbePage } from './probePage.mjs';
 import { pruneBeforeUp, pruneProbeInstances } from './probePrune.mjs';
 
 const actionCommands = new Set(['click', 'dblclick', 'hover', 'type', 'press', 'drag', 'scroll']);
@@ -159,6 +161,27 @@ export async function runProbeCommand(parsed) {
     if (positionals.length) usage('source-ledger 不接受位置参数');
     return (await import('./probeSourceLedger.mjs')).readProbeSourceLedger();
   }
+  if (command === 'seed') {
+    if (positionals.length !== 1) usage('seed 需要 s2 或 s4');
+    const size = oneOf(positionals[0], ['s2', 's4'], '种子规模');
+    const projects = numberOption(values.projects ?? (size === 's4' ? '240' : '3'), '--projects',
+      { min: 2, max: 500, integer: true });
+    return (await import('./probeSyntheticSeed.mjs')).createSyntheticSeed(values.name, size, projects);
+  }
+  if (command === 'explore') {
+    if (positionals.length !== 1 || !values.from) usage('explore 需要试点 sidebar / settings 和 --from 合成种子');
+    const pilot = oneOf(positionals[0], ['sidebar', 'settings'], '试点');
+    const maxActions = numberOption(values['max-actions'] ?? '65', '--max-actions', { min: 1, max: 150, integer: true });
+    return (await import('./probeExplorer.mjs')).runProbeExplorer({
+      pilot, name: values.name, from: values.from, maxActions, connect: () => connectProbePage(values.name),
+    });
+  }
+  if (command === 'compare-exploration') {
+    if (positionals.length !== 2) usage('compare-exploration 需要两份同一试点的覆盖账本');
+    const { compareProbeExplorations } = await import('../functions/compareProbeExplorations.mjs');
+    const [before, after] = positionals.map(path => JSON.parse(readFileSync(path, 'utf8')));
+    return compareProbeExplorations(before, after);
+  }
   if (command === 'accept') {
     return (await import('./runProbeAcceptance.mjs')).runProbeAcceptance(positionals);
   }
@@ -182,15 +205,8 @@ export async function runProbeCommand(parsed) {
   if (command === 'logs') return probeLogs(probeStatus(values.name), values);
   if (command === 'effects') {
     if (positionals.length) usage('effects 不接受位置参数');
-    const session = probeStatus(values.name);
-    const journal = session.logs?.effects && readOptional(session.logs.effects);
-    if (journal == null) throw new ProbeError('NOT_EXPLORING', '没有探索实例的系统调用记录', '用 probe up --explore 启动');
     const since = numberOption(values.since ?? '0', '--since', { integer: true });
-    // 光标按实例文件递增，Main 重开后仍能接着读。只读已经写完的整行。
-    const lines = journal.slice(0, journal.lastIndexOf('\n') + 1).split('\n').slice(0, -1);
-    return { cursor: lines.length, entries: lines.slice(since).map((line, index) => ({
-      seq: since + index + 1, ...JSON.parse(line),
-    })) };
+    return readProbeEffects(probeStatus(values.name), since);
   }
   if (command === 'fixture') {
     const { installFixture } = await import('./probeFixtures.mjs');
@@ -240,14 +256,7 @@ export async function runProbeCommand(parsed) {
     const readOnly = await runReadOnlyPageCommand(cdp, session, parsed);
     if (readOnly !== undefined) return readOnly;
     if (command === 'reload') {
-      const before = await evaluate(cdp, 'performance.timeOrigin');
-      await cdp.send('Page.reload', { ignoreCache: true });
-      await waitFor(() => evaluate(cdp, `performance.timeOrigin !== ${before} && document.readyState === 'complete'`),
-        '新页面加载', 15_000);
-      // 与启动同样等到插件加载结束，之后的 open 才能直接打开插件文档。
-      const ready = await waitFor(() => evaluate(cdp, readinessExpression({ toy: session.options?.entry === 'toy' })),
-        '页面就绪', 15_000);
-      return { reloaded: true, plugins: ready.plugins };
+      return await reloadProbePage(cdp, { toy: session.options?.entry === 'toy' });
     }
     if (command === 'open') {
       if (positionals.length !== 1) usage('open 需要一个对话、文档或项目 ID（或 assistant）');

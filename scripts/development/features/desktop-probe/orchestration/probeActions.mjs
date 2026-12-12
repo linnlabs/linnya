@@ -7,8 +7,7 @@ function mouse(cdp, type, point, params = {}) {
   return cdp.send('Input.dispatchMouseEvent', { type, x: point.x, y: point.y, ...params });
 }
 
-export async function clickTarget(cdp, target, { button = 'left', count = 1 } = {}) {
-  const point = await locateTarget(cdp, target);
+export async function clickPoint(cdp, point, { button = 'left', count = 1 } = {}) {
   const buttons = { left: 1, right: 2, middle: 4 }[button];
   await mouse(cdp, 'mouseMoved', point);
   for (let clickCount = 1; clickCount <= count; clickCount++) {
@@ -16,6 +15,10 @@ export async function clickTarget(cdp, target, { button = 'left', count = 1 } = 
     await mouse(cdp, 'mouseReleased', point, { button, buttons: 0, clickCount });
   }
   return { at: [point.x, point.y] };
+}
+
+export async function clickTarget(cdp, target, options) {
+  return clickPoint(cdp, await locateTarget(cdp, target), options);
 }
 
 export async function dragTarget(cdp, target, { by, to, steps = 10, sample, follow, tolerance = 2, modifiers: heldKeys = [] }) {
