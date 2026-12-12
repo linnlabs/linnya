@@ -2,6 +2,21 @@
 
 先按用户行为选择已有入口，再读对应 owner。这里是少量高价值回归的索引，不是另一套测试框架，也不是整包发布认证。命令都在当前 checkout 根目录运行；首轮先按[构建与测试](./build-and-test.md)准备依赖。改过 Backend 时，探针会检查构建新鲜度；独立 Electron E2E 则按对应 package script 准备产物。
 
+## 前端端到端套件
+
+`pnpm -s test:frontend:e2e --suite quick` 重跑下面的常规场景。加 `--case` 和场景名可单跑。首次确认截图、按插件选择、查看差异与退出码见[脚本清单](../../scripts/e2e/README.md)。
+
+| 用户行为 | 快速场景 | 检查内容 |
+| --- | --- | --- |
+| 打开项目概览、调整列宽、打开文稿 | `overview` | 知识库导航、菜单、列宽跟手和 Slides 打开 |
+| 阅读 Benchmark 生成的历史对话 | `benchmark` | [Benchmark CLI](../../apps/linnya-benchmark/README.md) 连接隔离实例，按结果里的会话 ID 打开，核对合成回答的标题、强调、列表并比对正文截图。回环回答只验证展示与历史回读 |
+| 在画布中打开图片、锁定阅读并改宽 | `canvas-images` | 卡片和阅读区各比对一张，另核对放大和保存 |
+| 向知识库上传资料、检索并预览 | `knowledge-desktop` | 真实摄入、检索、启停和已保存内容截图 |
+| 收放 Base 侧栏 | `base-sidebar` | 审阅、详情与汇总菜单的可用性 |
+| 切换项目并搜索对话 | `project-conversations` | 项目隔离、排序和异步返回时的列表状态 |
+
+`pnpm -s test:frontend:e2e --suite full --list` 同时列出长对话、网格重绘、插件升级与重启、万级文件、写入断点、Windows 虚拟机等专项。加 `--plugin knowledge` 等条件可筛出相关变体。外部条件不足时会列为未执行。安装包和可见窗口的单独验收见对应脚本说明。
+
 ## 首批场景
 
 | 用户行为 | 最小夹具和必须成立的结果 | 自动化入口 | Owner |

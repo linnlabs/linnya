@@ -181,7 +181,7 @@ try {
     await run('click', '--selector', '.file-item:last-child .col-actions button:first-child');
     await run('wait', '--selector', '.knowledge-saved-content .ProseMirror');
     assert.ok((await evaluate("return document.querySelector('.knowledge-saved-content').textContent;")).includes('Apple orchard'));
-    await run('shot');
+    await test.screen('knowledge-preview', '--selector', '.knowledge-saved-content');
     await run('press', 'Escape');
     await run('wait', '--selector', '.knowledge-saved-content', '--state', 'detached');
     for (const [id, bytes] of sources) assert.deepEqual(readFileSync(sourcePath(id)), bytes);

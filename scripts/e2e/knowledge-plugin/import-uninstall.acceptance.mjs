@@ -6,12 +6,14 @@ import { createEvidence } from '../../test-runner/features/acceptance-evidence/c
 import { installKnowledgeForScenario } from './knowledgeStore.fixture.mjs';
 import { startCustomCapabilityProtocolServer } from '../../../src/app-hosts/linnya/application/custom-api-onboarding/__tests__/fixtures/customCapabilityProtocolServer.ts';
 import { MODEL_CONNECTION_TEST_PDF } from '../../../src/app-hosts/linnya/application/custom-api-onboarding/definitions/modelConnectionTestDocument.ts';
+import { importStages } from './checkpointCases.mjs';
 
 const scenario = process.argv[2];
-assert.ok(['ingestion', 'ocr', 'graph', 'rebuild'].includes(scenario));
+assert.ok(importStages.includes(scenario));
 process.env.LINNYA_PLUGIN_RENDERER_BUNDLE = 'disk';
 const evidence = createEvidence(`knowledge-import-uninstall-${scenario}`, {
   files: [
+    'scripts/e2e/knowledge-plugin/checkpointCases.mjs',
     'scripts/e2e/knowledge-plugin/import-uninstall.acceptance.mjs',
     'src/app-hosts/linnya/application/custom-api-onboarding/__tests__/fixtures/customCapabilityProtocolServer.ts',
   ],

@@ -1,8 +1,10 @@
-import { createHash } from 'node:crypto';
 import type { Database } from 'better-sqlite3';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
-import { saveWorkspaceNodeTextSnapshot } from '@plugin/backend/workspaceRuntime';
-import { SLIDES_PLUGIN_ID } from '@plugin/slides/shared/pluginMeta';
+import {
+  hashPresentationSource,
+  normalizePresentationSource,
+} from '../../features/presentationSourceHistory/functions/presentationSourceRevisionCodec.js';
+import { commitPresentationWorkspaceProjection } from '../functions/commitPresentationWorkspaceProjection';
 import { PresentationDraftStaleBaseError } from '../definitions/presentationRepository';
 import type {
   PresentationDraftErrorKind,
@@ -39,14 +41,16 @@ export class PresentationDraftRepository implements PresentationDraftRepositoryP
     errorSummary: string,
     errorKind: PresentationBuildFailureCode
   ): PresentationDraftRecord {
-    const normalizedSource = normalizeLineEndings(source);
-    const sourceHash = hashSource(normalizedSource);
-    const now = Date.now();
+    const normalizedSource = normalizePresentationSource(source);
+    const sourceHash = hashPresentationSource(normalizedSource);
 
     return createWorkspaceWriteTransaction(this.db, () => {
       this.assertBaseRevisionIsCurrent(nodeId, baseDocument);
 
-      // `created_at` 保留第一份 draft 的时间；重复写错只刷新源码、错误和 updated_at。
+      // 同一草稿可以重试编译。失败原因可能变化，正文修改时间只跟随当前基线上的源码变化。
+      const previous = this.get(nodeId);
+      const unchanged = previous?.deckSource === normalizedSource;
+      const updatedAt = unchanged ? previous.updatedAt : Date.now();
       this.db
         .prepare(
           `
@@ -86,20 +90,13 @@ export class PresentationDraftRepository implements PresentationDraftRepositoryP
           baseDocument.currentRevision,
           errorSummary,
           errorKind,
-          now,
-          now
+          updatedAt,
+          updatedAt
         );
 
-      // draft 是当前 VFS 正文，不只是编译器旁路状态；快照必须与 draft 同事务推进。
-      saveWorkspaceNodeTextSnapshot({
-        db: this.db,
-        nodeId,
-        contentType: 'text/plain',
-        text: normalizedSource,
-        sourcePluginId: SLIDES_PLUGIN_ID,
-        sourceNodeType: 'presentation',
-        updatedAt: now,
-      });
+      if (!unchanged) {
+        commitPresentationWorkspaceProjection(this.db, nodeId, normalizedSource, updatedAt);
+      }
 
       const draft = this.get(nodeId);
       if (!draft) {
@@ -190,12 +187,4 @@ function mapDraftRow(row: DraftRow): PresentationDraftRecord {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
-}
-
-function normalizeLineEndings(source: string): string {
-  return source.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-}
-
-function hashSource(source: string): string {
-  return createHash('sha256').update(source).digest('hex');
 }

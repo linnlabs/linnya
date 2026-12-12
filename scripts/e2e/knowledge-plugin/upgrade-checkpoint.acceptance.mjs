@@ -8,6 +8,7 @@ import { acceptance } from '../../development/features/desktop-probe/acceptance/
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
 import { publishNewerDevPluginVersion } from '../plugin-remote/publishNewerDevPluginVersion.mjs';
 import { clickNamed, installKnowledgeForScenario, knowledgeCatalog, knowledgeSidebar, openKnowledgeStoreDetail } from './knowledgeStore.fixture.mjs';
+import { preciseUpgrades as preciseModes, artifactFaults as faultModes, upgradeCases as modes } from './checkpointCases.mjs';
 
 /**
  * 知识库只远程分发：升级来自已验签 catalog 上的更高版本（带一条合成迁移）。
@@ -15,9 +16,6 @@ import { clickNamed, installKnowledgeForScenario, knowledgeCatalog, knowledgeSid
  * 只改 dist/dev-plugin-catalog 这一构建输出，结束时恢复，不需要独立检出。
  */
 const mode = process.argv[2];
-const preciseModes = ['during-migration', 'before-commit', 'before-pointer', 'after-pointer'];
-const faultModes = { 'artifact-missing': 'missing', 'artifact-digest-mismatch': 'digest-mismatch', 'artifact-truncated': 'truncated' };
-const modes = [...preciseModes, 'store-update', 'rejected-migration', 'removed-before-upgrade', ...Object.keys(faultModes)];
 assert.ok(modes.includes(mode), `Specify one upgrade case: ${modes.join(', ')}`);
 const uncommitted = ['during-migration', 'before-commit'].includes(mode);
 const precise = preciseModes.includes(mode);
@@ -28,6 +26,7 @@ const origin = new URL(knowledgeCatalog.url).origin;
 process.env.LINNYA_PLUGIN_RENDERER_BUNDLE = 'disk';
 const evidence = createEvidence(`knowledge-upgrade-${mode}`, {
   files: [
+    'scripts/e2e/knowledge-plugin/checkpointCases.mjs',
     'scripts/e2e/knowledge-plugin/upgrade-checkpoint.acceptance.mjs',
     'scripts/e2e/knowledge-plugin/upgrade-checkpoint.fixture.ts',
     'scripts/e2e/plugin-remote/publishNewerDevPluginVersion.mjs',

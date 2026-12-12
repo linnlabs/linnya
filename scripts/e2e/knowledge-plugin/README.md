@@ -2,6 +2,8 @@
 
 验收使用真实 Main、Preload、Backend、插件 artifact 和受管 Worker；模型请求只发送合成资料到本机回环协议 fixture，不需要服务商密钥。它验证协议和产品数据流，不验证上游模型质量。
 
+`pnpm -s test:frontend:e2e --plugin knowledge` 运行常规场景。加 `--suite full --list` 查看[完整套件](../README.md)的开发与磁盘制品、断点和平台条件。参数来自[断点定义](./checkpointCases.mjs)，Qdrant 启动故障的临时检出限制见[运行环境](./qdrantFaultEnvironment.mjs)。
+
 ## Windows 安装目录布局
 
 从 macOS 设置 `LINNYA_WINDOWS_SSH_HOST`、`LINNYA_WINDOWS_SSH_USER`、`LINNYA_WINDOWS_SSH_KEY` 和 `LINNYA_WINDOWS_INTERACTIVE_USER`，执行 `node scripts/e2e/knowledge-plugin/windows.acceptance.mjs`。目标普通用户必须已经登录 Windows 桌面。源码必须已提交；候选绑定 Git commit/tree、生产依赖锁、插件 ZIP 和运行时哈希。
@@ -55,7 +57,7 @@ Windows 子进程单独使用本次目录下的 `LOCALAPPDATA`、Electron profil
 
 `pnpm exec tsx scripts/e2e/knowledge-plugin/reinstall-crash.acceptance.mjs <install|reinstall> <checkpoint>` 由探针准备新用户或卸载保留后的 profile；另起隔离进程调用正式随包安装与迁移编排，在实际写入点强杀，再打开同一 profile 的商店与知识库验证。共享断点：`after-stage`、`after-install-record`、`before-commit`、`before-pointer`（SQLite 已提交）、`after-pointer`。首次安装另外验证 `during-migration`；重装另外验证 `before-removal-marker`、`after-removal-marker`，保留重装不重跑迁移。未提交应仍能从商店安装；已提交应恢复激活，启用状态、SQLite、指针、卸载标记和文件须一致。这是进程崩溃回归，不把单独进程的精确断点写成从安装 IPC 点击触发的强杀。
 
-`pnpm exec tsx scripts/e2e/knowledge-plugin/lifecycle-checkpoint.acceptance.mjs <checkpoint>` 从真实知识库界面创建测试库，停止 Desktop 后在同一隔离 profile 调用正式生命周期，并在精确写入点强杀验收子进程。支持 `uninstall-before-intent`、`uninstall-before-marker`、`cleanup-before-commit`、`cleanup-after-commit`。重新启动后从商店核对界面与 SQLite、激活记录、卸载标记和文件；清理最终事务未提交时，必须能从商店续清，事务已提交时不能出现假的“数据残留”。这些断点不模拟操作系统断电。
+`pnpm exec tsx scripts/e2e/knowledge-plugin/lifecycle-checkpoint.acceptance.mjs <checkpoint>` 从真实知识库界面创建测试库，停止 Desktop 后在同一隔离 profile 调用正式生命周期，并在精确写入点强杀验收子进程。支持 `uninstall-before-intent`、`uninstall-before-marker`、`uninstall-after-marker`、`cleanup-before-commit`、`cleanup-after-commit`。重新启动后从商店核对界面与 SQLite、激活记录、卸载标记和文件；清理最终事务未提交时，必须能从商店续清，事务已提交时不能出现假的“数据残留”。这些断点不模拟操作系统断电。
 
 `pnpm exec tsx scripts/e2e/knowledge-plugin/upgrade-checkpoint.acceptance.mjs <case>` 从开发 catalog 安装当前版本、在真实界面建库并写入一份原文，再由 `scripts/e2e/plugin-remote/publishNewerDevPluginVersion.mjs` 在同一 catalog 上发布更高补丁版本：解压当前包、加一条合成迁移、重算 SHA512SUMS、重新打包并用开发密钥重签（序号 +1）。只改 `dist/dev-plugin-catalog` 这一构建输出，结束时恢复，服务下次启动也会整份重新生成，因此不需要独立检出。
 

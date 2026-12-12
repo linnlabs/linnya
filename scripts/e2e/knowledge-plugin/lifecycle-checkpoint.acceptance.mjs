@@ -7,20 +7,15 @@ import { fileURLToPath } from 'node:url';
 import { acceptance } from '../../development/features/desktop-probe/acceptance/probeAcceptance.mjs';
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
 import { installKnowledgeForScenario } from './knowledgeStore.fixture.mjs';
+import { lifecycleCheckpoints as checkpoints } from './checkpointCases.mjs';
 
 const checkpoint = process.argv[2];
-const checkpoints = [
-  'uninstall-before-intent',
-  'uninstall-before-marker',
-  'uninstall-after-marker',
-  'cleanup-before-commit',
-  'cleanup-after-commit',
-];
 assert.ok(checkpoints.includes(checkpoint), `Specify one checkpoint: ${checkpoints.join(', ')}`);
 const cleanup = checkpoint.startsWith('cleanup-');
 process.env.LINNYA_PLUGIN_RENDERER_BUNDLE = 'disk';
 const evidence = createEvidence(`knowledge-${checkpoint}`, {
   files: [
+    'scripts/e2e/knowledge-plugin/checkpointCases.mjs',
     'scripts/e2e/knowledge-plugin/lifecycle-checkpoint.acceptance.mjs',
     'scripts/e2e/knowledge-plugin/lifecycle-checkpoint.fixture.ts',
   ],

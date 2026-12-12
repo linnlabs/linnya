@@ -1,9 +1,9 @@
 import { isRecord } from '@plugin/slides/shared/valueRecord';
-import { readWorkspaceDocumentMetadata, touchWorkspaceDocument } from '@plugin/backend/workspaceDocumentProjection';
+import { readWorkspaceDocumentMetadata } from '@plugin/backend/workspaceDocumentProjection';
 import { readPresentationViewSource } from '../functions/readPresentationViewSource';
 import type { Database } from 'better-sqlite3';
 import { v4 as uuidv4 } from 'uuid';
-import { SLIDES_DOCUMENT_TYPE, SLIDES_PLUGIN_ID } from '@plugin/slides/shared/pluginMeta';
+import { SLIDES_DOCUMENT_TYPE } from '@plugin/slides/shared/pluginMeta';
 import type {
   DeckSpec,
   TemplateSpec,
@@ -11,7 +11,7 @@ import type {
 } from '@plugin/slides/shared';
 import { createSlideLayoutKey } from '@plugin/slides/shared';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
-import { saveWorkspaceNodeTextSnapshot } from '@plugin/backend/workspaceRuntime';
+import { commitPresentationWorkspaceProjection } from '../functions/commitPresentationWorkspaceProjection';
 import type { PluginWorkspaceDocumentUpdatedPayload } from '@plugin/backend/workspaceRuntime';
 import {
   buildPresentationSourceRevision,
@@ -245,7 +245,7 @@ export class PresentationRepository implements PresentationRepositoryPort {
       origin: options.origin,
       change: { kind: 'created', pageCount: materialization.slideCount },
     });
-    this.commitWorkspaceProjection(nodeId, materialization.deckSource, now);
+    commitPresentationWorkspaceProjection(this.db, nodeId, materialization.deckSource, now);
     return { revisionId, revision: 1 };
   }
 
@@ -372,7 +372,7 @@ export class PresentationRepository implements PresentationRepositoryPort {
         );
       }
 
-      this.commitWorkspaceProjection(nodeId, normalizedSource, now);
+      commitPresentationWorkspaceProjection(this.db, nodeId, normalizedSource, now);
       if (options.revisionContext) {
         this.options.inheritRevisionContext?.(options.revisionContext === 'inherit_base' ? options.baseRevisionId : options.revisionContext.versionId, revisionId);
       } else {
@@ -760,21 +760,6 @@ export class PresentationRepository implements PresentationRepositoryPort {
       throw new PresentationSourceConsistencyError('Slides 累计 patch 大小行结构非法。');
     }
     return row.patch_bytes;
-  }
-
-  private commitWorkspaceProjection(nodeId: string, deckSource: string, updatedAt: number): void {
-    touchWorkspaceDocument(this.db, nodeId, updatedAt);
-
-    // 快照与 current/revision 同事务提交，插件禁用后的 VFS 读取不会落后于当前文稿。
-    saveWorkspaceNodeTextSnapshot({
-      db: this.db,
-      nodeId,
-      contentType: 'text/plain',
-      text: deckSource,
-      sourcePluginId: SLIDES_PLUGIN_ID,
-      sourceNodeType: 'presentation',
-      updatedAt,
-    });
   }
 
   private enqueueDocumentUpdated(nodeId: string, revision: number): void {

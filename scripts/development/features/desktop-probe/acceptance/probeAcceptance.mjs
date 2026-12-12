@@ -27,7 +27,7 @@ export function acceptance(name, { sampleInterval = 150, evidence } = {}) {
   const seenFront = new Set();
   const owned = new Map();
   const steps = [];
-  const probe = async (command, ...args) => {
+  const execute = async (command, args, label = command) => {
     const timeout = ['up', 'restart'].includes(command) ? PROBE_START_TIMEOUT_MS : PROBE_COMMAND_TIMEOUT_MS;
     const options = { cwd: repoRoot, timeout, maxBuffer: 4 * 1024 * 1024 };
     let raw;
@@ -41,7 +41,7 @@ export function acceptance(name, { sampleInterval = 150, evidence } = {}) {
     if (evidence) {
       steps.push({ command, args, result });
       // stop --clean 会删除实例目录，附件必须在命令返回时就保存。
-      for (const artifact of result.artifacts ?? []) evidence.artifact(artifact.path, command);
+      for (const artifact of result.artifacts ?? []) evidence.artifact(artifact.path, label);
     }
     if (['up', 'restart'].includes(command) && result.ok) {
       for (const [pid, process] of observeTree(result.supervisor)) owned.set(pid, process);
@@ -49,8 +49,9 @@ export function acceptance(name, { sampleInterval = 150, evidence } = {}) {
     }
     return result;
   };
-  const run = async (...args) => {
-    const result = await probe(...args);
+  const probe = (command, ...args) => execute(command, args);
+  const checked = async (command, args, label) => {
+    const result = await execute(command, args, label);
     if (!result.ok) {
       // 跟手比较是已采样后的业务断言；找不到目标、超时等仍是运行错误。
       if (result.error.code === 'FOLLOW_MISMATCH') assert.fail(result.error.message);
@@ -58,11 +59,19 @@ export function acceptance(name, { sampleInterval = 150, evidence } = {}) {
     }
     return result;
   };
+  const run = (command, ...args) => checked(command, args);
+  // 稳定名称只给要跨次比较的画面，插入诊断截图不会改变基线身份。
+  const screen = async (key, ...args) => {
+    await run('eval', 'document.fonts.ready.then(() => true)');
+    const shot = await checked('shot', args, `screen:${key}`);
+    assert.equal(shot.settled, true, `${key} 截图前动效未结束`);
+    return shot;
+  };
   const sample = () => seenFront.add(frontPid());
   sample();
   const timer = setInterval(sample, sampleInterval);
   return {
-    name, run, probe,
+    name, run, probe, screen,
     async finish({ clean = false } = {}) {
       try {
         const stop = await run('stop', ...(clean ? ['--clean'] : []));
