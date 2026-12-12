@@ -126,6 +126,33 @@ describe('PresentationDraftRepository', () => {
     expect(second.deckSource).toBe('broken 2');
     expect(second.createdAt).toBe(first.createdAt);
     expect(second.lastErrorKind).toBe('slides.materialization.pptx_failed');
+
+    drafts.upsert('deck-1', 'broken 2', current, 'retry', 'slides.codegen.sandbox');
+    expect(drafts.get('deck-1')).toMatchObject({
+      updatedAt: second.updatedAt,
+      lastErrorSummary: 'retry',
+      lastErrorKind: 'slides.codegen.sandbox',
+    });
+  });
+
+  it('快照写入失败会一起回滚草稿和节点时间', async () => {
+    await presentations.createPresentation('deck-1', DECK, {
+      pptxBuffer: Buffer.from('pptx'), deckSource: SOURCE, origin: 'create',
+    });
+    const current = await presentations.getPresentation('deck-1');
+    if (!current) throw new Error('missing current document');
+    db.exec(`
+      UPDATE workspace_nodes SET updated_at = 1 WHERE id = 'deck-1';
+      CREATE TRIGGER reject_snapshot BEFORE UPDATE ON workspace_node_text_snapshots
+      BEGIN SELECT RAISE(ABORT, 'snapshot rejected'); END;
+    `);
+
+    expect(() => drafts.upsert('deck-1', 'broken', current, 'failure', 'slides.codegen.typecheck'))
+      .toThrow('snapshot rejected');
+    expect(drafts.get('deck-1')).toBeNull();
+    expect(db.prepare('SELECT updated_at FROM workspace_nodes WHERE id = ?').pluck().get('deck-1')).toBe(1);
+    expect(db.prepare('SELECT text FROM workspace_node_text_snapshots WHERE node_id = ?').pluck().get('deck-1'))
+      .toBe(SOURCE);
   });
 
   it('删除 workspace node 时级联删除 current、revision 和 draft', async () => {

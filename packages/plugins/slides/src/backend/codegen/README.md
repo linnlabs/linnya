@@ -102,6 +102,9 @@ renderer source selection
 - VFS 当前源码由 compiled revision 或绑定该 revision 的 unresolved draft 二选一投影；draft
   存在时它就是 `read_file/edit_file/grep` 的编辑事实。DeckSpec 与 PPTX 仍只代表 current compiled
   revision，不能冒充 draft 已物化成功。
+- 已有文稿写入不同源码时，即使编译失败，草稿、Workspace 节点与 VFS 文本快照也在同一事务记录同一个修改时间，
+  返回 `changed=true`，成功版本保持不变。按入库换行规则相同的草稿仍重试编译；若再次失败，刷新错误信息，
+  保留原修改时间，返回 `changed=false` 和 `buildStatus=draft`。重试成功则正常提交成功版本。
 - VFS 默认源码读取只投影持久化事实，不调用 typecheck、`SlideMarkerIndex` 或其他编译派生能力；
   即使 draft 存在语法错误，也必须可读、可检索并可被 `edit_file` 修复。页级/结构化读取继续使用严格索引，错误应由该显式能力报告。
 - 首次失败 shell 只建立 presentation identity、revision 和 draft 外键基线。preview/render/inspect/export

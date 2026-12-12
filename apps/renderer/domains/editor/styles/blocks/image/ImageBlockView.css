@@ -24,8 +24,12 @@
   transition: box-shadow var(--duration-medium) var(--ease-standard);
 }
 
-/* 图片块被选中时需要高亮真实图片容器，而不是改变图片本身尺寸。 */
-.image-block-vue-node-view.ProseMirror-selectednode .image-container,
+/* 全是原子块时没有文本落点，保留内部选区；只有正文聚焦时才显示图片选中描边和手柄。 */
+.ProseMirror .image-block-vue-node-view.ProseMirror-selectednode {
+  outline: none;
+}
+
+.ProseMirror-focused .image-block-vue-node-view.ProseMirror-selectednode .image-container,
 .root-block-outer.is-block-selected .image-block-vue-node-view .image-container {
   border-radius: var(--radius-md);
   outline: 2px solid var(--color-accent);
@@ -96,6 +100,10 @@
   border: 1px solid var(--color-bg-surface);
   border-radius: 50%;
   box-shadow: 0 1px 3px color-mix(in srgb, var(--color-black) 20%, transparent);
+}
+
+.ProseMirror:not(.ProseMirror-focused) .image-block-vue-node-view .resize-handle {
+  visibility: hidden;
 }
 
 .image-block-vue-node-view .image-block-controls {
