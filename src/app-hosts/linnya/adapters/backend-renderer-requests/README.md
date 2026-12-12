@@ -31,4 +31,6 @@ Desktop file-reveal RPC 调用系统文件管理器，绝对路径不会返回 R
 
 Main为每次主文档加载分配opaque会话UUID，主框架的非原地导航、渲染进程丢失和销毁通过Desktop专用RPC释放它。该RPC不登记成Renderer可调用channel。plugin:invoke通过上下文单独取得Host创建的AbortSignal，不接受业务payload代填身份；插件拿到的事件由 `registerPluginInvokeRequest` 经 `createPluginRendererEvent` 创建，另带行动账本登记口（执行者是用户，项目按文档位置得出）；旧会话释放不会取消新一代。大mailbox加载前登记上下文，投递前复核取消，避免关闭后创建孤立视图。普通历史IPC registrar仍使用undefined event，Backend从不接收WebContents。
 
+Electron Main 对同一个 WebContents 只注册一组导航、进程丢失和销毁监听。各请求完成时从当前会话注销取消控制器；导航取消在途请求，主文档换代、进程丢失或销毁时同时卸下监听并释放会话。
+
 定时任务 handler 使用 `@app/schemas/scheduled-tasks` 校验请求与结果。对话末尾的定时任务变更卡片从同一请求注册表读取，按会话和根运行身份关联。
