@@ -19,6 +19,8 @@ import { developmentRecordingEndpoint, installDevelopmentRecordingShortcut } fro
 import { recordDevelopmentRendererConsole } from './development/recordDevelopmentRendererConsole.ts';
 import { getLogDirectory } from '../shared/utils/pathManager.js';
 import { store } from './store/index.ts';
+import { describeRendererRecoveryDialog } from './app-lifecycle/functions/describeRendererRecoveryDialog.ts';
+import { createWindowRendererRecovery } from './app-lifecycle/orchestration/createWindowRendererRecovery.ts';
 import { createMainWindowCloseLifecycle } from './app-lifecycle/orchestration/createMainWindowCloseLifecycle.ts';
 import { createWindowCloseDecisionHost } from './app-lifecycle/orchestration/createWindowCloseDecisionHost.ts';
 import { createWindowClosePreparationHost } from './app-lifecycle/orchestration/createWindowClosePreparationHost.ts';
@@ -29,6 +31,8 @@ import {
 import {
   MAIN_WINDOW_ROLE_ARGUMENT,
   WINDOW_FIRST_PAINT_READY_CHANNEL,
+  WINDOW_LOCALE_SYNC_CHANNEL,
+  WINDOW_RENDERER_RECOVERED_CHANNEL,
   WINDOW_THEME_SYNC_CHANNEL,
   isMainWindowThemePreference,
   normalizeMainWindowThemePreference,
@@ -85,6 +89,7 @@ const WINDOW_THEME_PREFERENCE_STORE_KEY = 'windowThemePreference';
 let windowCloseProtocolInstalled = false;
 let windowPresentationProtocolInstalled = false;
 let windowFirstPaintRevealController: WindowFirstPaintRevealController | null = null;
+let windowRendererRecovery: ReturnType<typeof createWindowRendererRecovery> | null = null;
 let revealWhenCreated = false;
 let mainWindowWasCreated = false;
 
@@ -125,6 +130,7 @@ function installWindowPresentationProtocol() {
   ipcMain.on(WINDOW_FIRST_PAINT_READY_CHANNEL, (event) => {
     if (!isCurrentMainFrameEvent(event)) return;
     windowFirstPaintRevealController?.markFirstPaintReady();
+    windowRendererRecovery?.firstPaintReady();
   });
 
   nativeTheme.on('updated', () => {
@@ -290,7 +296,13 @@ function prepareMainWindowForAppShutdown(intent: MainWindowCloseIntent = 'ordina
     if (!readLiveMainWindow()) return Promise.resolve('ready_to_quit');
     return Promise.reject(new Error('主窗口关闭生命周期尚未配置'));
   }
-  return mainWindowCloseLifecycle.requestClose(intent);
+  return mainWindowCloseLifecycle.requestClose(intent).then(outcome => {
+    // 退出可能因为还有后台任务被用户取消，此时已崩溃的窗口仍需提供恢复入口。
+    if (outcome === 'kept_open' && readLiveMainWindow()?.webContents.isCrashed()) {
+      windowRendererRecovery?.offerReload();
+    }
+    return outcome;
+  });
 }
 
 /**
@@ -299,6 +311,7 @@ function prepareMainWindowForAppShutdown(intent: MainWindowCloseIntent = 'ordina
  */
 function permitMainWindowCloseForAppShutdown() {
   windowClosePermitted = true;
+  windowRendererRecovery?.dispose();
 }
 
 function revealMainWindow() {
@@ -485,17 +498,51 @@ function createWindow() {
     },
   });
   windowCloseDecisionHost = closeDecisionHost;
+
+  // 崩溃时不能再向页面查询当前语言。只保留本窗口上一次同步的语言，不另做持久化。
+  let windowLocale = app.getLocale();
+  targetContents.ipc.on(WINDOW_LOCALE_SYNC_CHANNEL, (event, locale: unknown) => {
+    if (!isCurrentMainFrameEvent(event)) return;
+    if (locale === 'zh-CN' || locale === 'en-US') windowLocale = locale;
+  });
+
+  async function askRecovery(kind: 'crash' | 'unresponsive', signal: AbortSignal) {
+    // macOS 只有绑定父窗口的系统框才能在恢复响应后通过 signal 撤回。
+    const { response } = await dialog.showMessageBox(targetWindow, {
+      type: 'warning', defaultId: 0, cancelId: 0, noLink: true, signal,
+      ...describeRendererRecoveryDialog(kind, windowLocale),
+    });
+    return response;
+  }
+
+  const recovery = createWindowRendererRecovery({
+    reload: () => targetContents.reload(),
+    terminateHungRenderer: () => targetContents.forcefullyCrashRenderer(),
+    notifyRecovered: () => targetContents.send(WINDOW_RENDERER_RECOVERED_CHANNEL),
+    requestQuit: () => targetWindow.close(),
+    askAfterCrash: async signal => (await askRecovery('crash', signal)) === 1 ? 'quit' : 'reload',
+    askWhenHung: async signal => (await askRecovery('unresponsive', signal)) === 1 ? 'reload' : 'wait',
+  });
+  windowRendererRecovery = recovery;
   targetContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
     // 页内跳转不换文档，原来的页面仍在监听。
     if (!isMainFrame || isInPlace) return;
+    recovery.responsive();
     closePreparationHost.invalidateRenderer();
     closeDecisionHost.rendererUnavailable();
   });
-  targetContents.once('render-process-gone', () => {
+  targetContents.on('render-process-gone', (_event, { reason, exitCode }) => {
+    // 重载复用同一 WebContents，每次进程消失都要释放旧页面的保存和退出握手。
     closePreparationHost.rendererUnavailable();
+    closeDecisionHost.rendererUnavailable();
+    if (reason !== 'clean-exit') console.error('[Main Process] 主窗口渲染进程退出', { reason, exitCode });
+    recovery.rendererGone(reason, !canAcceptWindowRequest());
   });
-  targetContents.on('render-process-gone', () => closeDecisionHost.rendererUnavailable());
-  targetWindow.on('unresponsive', () => closeDecisionHost.rendererUnresponsive());
+  targetWindow.on('unresponsive', () => {
+    closeDecisionHost.rendererUnresponsive();
+    recovery.unresponsive();
+  });
+  targetWindow.on('responsive', recovery.responsive);
   mainWindowWasCreated = true;
   if (revealWhenCreated) revealMainWindow();
   // SEC-A4-01：主窗口不承载外部页面；外链必须走 open-external-url 的协议白名单。
@@ -582,6 +629,8 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => {
+    recovery.dispose();
+    if (windowRendererRecovery === recovery) windowRendererRecovery = null;
     firstPaintRevealController.dispose();
     if (windowFirstPaintRevealController === firstPaintRevealController) {
       windowFirstPaintRevealController = null;

@@ -132,6 +132,8 @@ function startElectron() {
         [APP_LAUNCHER_HANDLES_RELAUNCH_ENV]: '1',
         LINNYA_PROBE_WINDOW: options.window,
         LINNYA_PROBE_EFFECTS_JOURNAL: logs.effects ?? '',
+        LINNYA_PROBE_EXPLORE: options.explore ? '1' : '',
+        LINNYA_PROBE_MESSAGE_BOXES: options.messageBoxes ?? 'cancel',
         LINNYA_PROBE_WIDTH: String(options.width), LINNYA_PROBE_HEIGHT: String(options.height),
       },
     });

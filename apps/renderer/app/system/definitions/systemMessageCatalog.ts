@@ -1,6 +1,7 @@
 import type { MessageCatalogContribution } from '@app/localization';
 
 export const SYSTEM_MESSAGE_FALLBACKS = {
+  'system.window.recovered': '窗口刚才出错，现已重新加载。未保存的修改可能已丢失。',
   'system.media.dialog.openFailed': '无法打开文件选择窗口，请稍后重试。',
   'system.media.dialog.sourceWindowMissing': '当前窗口不可用，无法打开文件选择窗口。',
   'system.media.file.invalidPath': '文件路径无效。',
@@ -92,6 +93,7 @@ export const SYSTEM_MESSAGE_CATALOG: MessageCatalogContribution = {
   catalogs: {
     'zh-CN': SYSTEM_MESSAGE_FALLBACKS,
     'en-US': {
+      'system.window.recovered': 'The window reloaded after an error. Unsaved changes may have been lost.',
       'system.media.dialog.openFailed': 'Could not open the file picker. Please try again.',
       'system.media.dialog.sourceWindowMissing': 'The current window is unavailable, so the file picker cannot be opened.',
       'system.media.file.invalidPath': 'The file path is invalid.',

@@ -2,8 +2,8 @@ import { parseArgs } from 'node:util';
 import { defaultOptions, ProbeError } from '../definitions/probeContract.mjs';
 
 const definitions = {
-  up: { string: ['mode', 'window', 'size', 'entry', 'clone-data', 'scheduled-tasks-clock', 'scheduled-tasks-timezone'], boolean: ['fresh', 'no-build', 'scheduled-tasks', 'explore'] },
-  restart: { string: ['mode', 'window', 'size', 'scheduled-tasks-clock', 'scheduled-tasks-timezone'], boolean: ['fresh', 'no-build', 'scheduled-tasks', 'explore'] },
+  up: { string: ['mode', 'window', 'size', 'entry', 'clone-data', 'scheduled-tasks-clock', 'scheduled-tasks-timezone', 'message-boxes'], boolean: ['fresh', 'no-build', 'scheduled-tasks', 'explore'] },
+  restart: { string: ['mode', 'window', 'size', 'scheduled-tasks-clock', 'scheduled-tasks-timezone', 'message-boxes'], boolean: ['fresh', 'no-build', 'scheduled-tasks', 'explore'] },
   'scheduled-clock': { string: ['clock', 'timezone'] },
   status: { boolean: ['all', 'attach'] },
   stop: { boolean: ['clean'] },
@@ -16,6 +16,7 @@ const definitions = {
   'compare-exploration': {},
   discover: { string: ['within', 'hover', 'max-hovers'] },
   effects: { string: ['since'] },
+  'reply-message-box': {},
   open: { boolean: ['overview'] },
   fonts: { boolean: ['attach'] },
   shot: { string: ['selector', 'clip', 'pad'], boolean: ['device', 'jpeg', 'attach'] },
@@ -151,6 +152,9 @@ export function launchOptions(values) {
   if (values['scheduled-tasks-timezone'] !== undefined) options.scheduledTasksTimezone = values['scheduled-tasks-timezone'];
   if (values.mode !== undefined) options.mode = oneOf(values.mode, ['dev', 'bundled'], '--mode');
   if (values.window !== undefined) options.window = oneOf(values.window, ['hidden', 'inactive', 'visible'], '--window');
+  if (values['message-boxes'] !== undefined) {
+    options.messageBoxes = oneOf(values['message-boxes'], ['cancel', 'manual'], '--message-boxes');
+  }
   if (values.entry !== undefined) options.entry = oneOf(values.entry, ['toy'], '--entry');
   if (values.size !== undefined) {
     const match = /^(\d+)x(\d+)$/.exec(values.size);

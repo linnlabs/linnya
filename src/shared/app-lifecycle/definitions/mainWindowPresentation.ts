@@ -1,5 +1,5 @@
 /**
- * 主窗口首帧呈现与主题预生效合同。
+ * 主窗口首帧呈现、主题预生效与页面恢复合同。
  *
  * 约定：
  * - Main 与 Renderer 共用同一组主题偏好枚举、首帧背景色常量与 IPC 通道名；
@@ -9,8 +9,10 @@
  */
 
 export const MAIN_WINDOW_ROLE_ARGUMENT = '--linnya-window-role=main';
+export const WINDOW_LOCALE_SYNC_CHANNEL = 'window-locale:sync';
 export const WINDOW_THEME_SYNC_CHANNEL = 'window-theme:sync';
 export const WINDOW_FIRST_PAINT_READY_CHANNEL = 'window-first-paint-ready';
+export const WINDOW_RENDERER_RECOVERED_CHANNEL = 'window-renderer-recovered';
 
 export const MAIN_WINDOW_RESOLVED_THEMES = ['light', 'dark', 'moon-blue'] as const;
 export type MainWindowResolvedTheme = (typeof MAIN_WINDOW_RESOLVED_THEMES)[number];

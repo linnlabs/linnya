@@ -184,7 +184,7 @@ test('系统调用只写日志，原生文件和消息对话框按取消结束',
     systemPreferences: { askForMediaAccess: unexpected },
   };
   try {
-    interceptDesktopEffects(electron, journal);
+    interceptDesktopEffects(electron, journal, { explore: true, messageBoxes: 'cancel' });
     const window = new BrowserWindow();
     await expect(electron.shell.openExternal('https://example.invalid')).resolves.toBeUndefined();
     expect(electron.shell.showItemInFolder('/fixture')).toBeUndefined();
@@ -194,8 +194,8 @@ test('系统调用只写日志，原生文件和消息对话框按取消结束',
     await expect(electron.dialog.showSaveDialog({ defaultPath: 'draft.md' })).resolves.toEqual({ canceled: true });
     await expect(electron.dialog.showMessageBox(window, { defaultId: 1, cancelId: 0 }))
       .resolves.toEqual({ response: 0, checkboxChecked: false });
-    await expect(electron.dialog.showMessageBox({ defaultId: 0, cancelId: 2 }))
-      .resolves.toEqual({ response: 2, checkboxChecked: false });
+    await expect(electron.dialog.showMessageBox({ buttons: ['Retry', 'No'], defaultId: 0 }))
+      .resolves.toEqual({ response: 1, checkboxChecked: false });
     expect(electron.dialog.showErrorBox('启动失败', '测试')).toBeUndefined();
     expect(new Menu().popup({ window })).toBeUndefined();
     const notice = new Notification({ body: 'private notification' });
@@ -208,13 +208,58 @@ test('系统调用只写日志，原生文件和消息对话框按取消结束',
     const lines = readFileSync(journal, 'utf8').trim().split('\n').map(line => JSON.parse(line));
     expect(lines.map(line => line.method)).toEqual([
       'shell.openExternal', 'shell.showItemInFolder', 'shell.openPath', 'dialog.showOpenDialog',
-      'dialog.showSaveDialog', 'dialog.showMessageBox', 'dialog.showMessageBox', 'dialog.showErrorBox', 'Menu.popup',
+      'dialog.showSaveDialog', 'dialog.showMessageBox', 'dialog.showMessageBox.result',
+      'dialog.showMessageBox', 'dialog.showMessageBox.result', 'dialog.showErrorBox', 'Menu.popup',
       'Notification.show', 'clipboard.writeText', 'renderer.clipboard.cut',
     ]);
     expect(lines[0].args).toEqual(['https://example.invalid']);
     expect(lines[3].args).toEqual([{ windowId: 12 }, { properties: ['openFile'] }]);
-    expect(lines[8].args).toEqual([{ window: { windowId: 12 } }]);
-    expect(lines.slice(9).map(line => line.args)).toEqual([[], [], []]);
+    expect(lines[6]).toMatchObject({ id: lines[5].id, outcome: 'canceled', response: 0 });
+    expect(lines.find(line => line.method === 'Menu.popup').args).toEqual([{ window: { windowId: 12 } }]);
+    expect(lines.slice(-3).map(line => line.args)).toEqual([[], [], []]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('手动作答记录父窗口和按钮，信号撤回后拒绝迟到作答', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'probe-message-box-test-'));
+  const journal = join(dir, 'effects.jsonl');
+  const unexpected = () => { throw new Error('原生调用穿过了探针'); };
+  class BrowserWindow { id = 12; }
+  const dialog = { showOpenDialog: unexpected, showMessageBox: unexpected };
+  const window = new BrowserWindow();
+  const controller = new AbortController();
+  const options = { type: 'warning', title: '发生错误', message: '需要恢复', buttons: ['继续等待', '重新加载'], cancelId: 0 };
+  const read = () => readFileSync(journal, 'utf8').trim().split('\n').map(JSON.parse);
+  try {
+    const reply = interceptDesktopEffects({ BrowserWindow, dialog }, journal, { explore: false, messageBoxes: 'manual' });
+    expect(dialog.showOpenDialog).toBe(unexpected);
+
+    const withdrawn = dialog.showMessageBox(window, { ...options, signal: controller.signal });
+    const [request] = read();
+    expect(request).toMatchObject({
+      method: 'dialog.showMessageBox', manual: true, args: [{ windowId: 12 }, { ...options, hasSignal: true }],
+    });
+    expect(reply(request.id, 2)).toBe(false);
+    expect(read()).toHaveLength(1);
+    controller.abort();
+    await expect(withdrawn).resolves.toEqual({ response: 0, checkboxChecked: false });
+    expect(reply(request.id, 1)).toBe(false);
+    expect(read()[1]).toMatchObject({ id: request.id, outcome: 'aborted', response: 0 });
+
+    await expect(dialog.showMessageBox(window, { ...options, signal: controller.signal }))
+      .resolves.toEqual({ response: 0, checkboxChecked: false });
+    expect(read()[3]).toMatchObject({ outcome: 'aborted' });
+
+    const answerController = new AbortController();
+    const answered = dialog.showMessageBox(window, { ...options, signal: answerController.signal, checkboxChecked: true });
+    const answerId = read()[4].id;
+    expect(reply(answerId, 1)).toBe(true);
+    await expect(answered).resolves.toEqual({ response: 1, checkboxChecked: true });
+    answerController.abort();
+    expect(read()).toHaveLength(6);
+    expect(read()[5]).toMatchObject({ id: answerId, outcome: 'answered', response: 1 });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
