@@ -207,9 +207,9 @@ asset row 不是“已经可信的图片 bytes”。每次 preview 或 LLM
 materialization 前都必须经过 verified-image loader：
 
 1. asset 必须在当前 project 或 conversation scope 内有合法 link；
-2. `local_path` 按当前 AppData Root 解析，realpath 必须位于当前 store 的 `content/`；无法解析的持久路径按越界处理；
-3. 路径和 content root 都不能通过符号链接逃逸；
-4. 文件必须是普通文件；
+2. `local_path` 按当前 AppData Root 解析，必须位于当前 store 的 `content/` 下，无法解析的持久路径按越界处理；
+3. 从 AppData Root [逐段检查链接](../../features/system/media/functions/resolveManagedReadPath.ts)，包括内容目录本身。越界时在访问目标前返回 `managed_path_escape`，受管文件缺失仍返回 `file_missing`；
+4. 末段本身必须是普通文件，指向受管文件的链接仍返回 `file_not_regular`；
 5. 从同一 buffer 重新核对长度、SHA-256、签名、格式、尺寸与像素预算；
 6. 任一图片失败时整批失败，不返回部分结果或本地路径。
 

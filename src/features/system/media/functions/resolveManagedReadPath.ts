@@ -2,7 +2,7 @@ import type { Stats } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { isPathInsideRoot } from '../../../../shared/filesystem/managedPath';
-import { MediaPathNotAllowedError } from '../definitions/mediaErrors';
+import { MediaPathNotAllowedError, MediaPathNotFileError } from '../definitions/mediaErrors';
 
 function normalizeForComparison(filePath: string): string {
   const normalized = path.normalize(filePath);
@@ -35,6 +35,7 @@ export function isMediaFileMissing(error: unknown): boolean {
 interface ManagedReadScope {
   readonly roots: readonly string[];
   readonly privateDirectory?: string;
+  readonly rejectFileSymlink?: boolean;
   readonly isReadGranted?: (target: string) => boolean;
 }
 
@@ -58,6 +59,13 @@ async function resolveManagedPath(
   // 先用配置地址判定，避免用 realpath 探测外部路径或唤起共享卷。
   const managedRoot = scope.roots.find(root => isInsideDirectory(filePath, root));
   if (managedRoot === undefined) throw new MediaPathNotAllowedError(filePath);
+
+  // 账本图片要求末段本身是普通文件。先核对链接归属和目标存在性，保留越界与缺失各自的错误。
+  let fileSymlink = false;
+  function finishRead(target: string): string {
+    if (fileSymlink && scope.rejectFileSymlink) throw new MediaPathNotFileError(filePath);
+    return target;
+  }
 
   let root = managedRoot;
   let realRoot: string | undefined;
@@ -88,16 +96,17 @@ async function resolveManagedPath(
         return destination;
       }
       if (stat.isSymbolicLink()) {
+        if (index === segments.length - 1) fileSymlink = true;
         redirect = path.resolve(path.dirname(entry), await fs.readlink(entry), ...segments.slice(index + 1));
         break;
       }
     }
     if (redirect === undefined) {
-      return entry;
+      return finishRead(entry);
     }
     if (scope.isReadGranted?.(redirect)) {
       const target = await fs.realpath(redirect);
-      if (target === redirect) return target;
+      if (target === redirect) return finishRead(target);
       throw new MediaPathNotAllowedError(redirect);
     }
     const redirectedPath = redirect;
