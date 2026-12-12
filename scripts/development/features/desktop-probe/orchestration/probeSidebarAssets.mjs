@@ -18,6 +18,7 @@ async function exerciseTreeDrop(run, projectId) {
   await run.action('拖入展开目录的文档区', 'drag', dragged, { to: drop, steps: 8 });
   run.check('business-assertion', '合成文件拖入后属于目标目录',
     run.readNode(projectId, '计划.md')?.parent_id === targetParent?.id);
+  await run.action('通过展开的文件夹打开合成文档', 'click', await run.treeItem('纪要.md'));
 }
 
 export async function exerciseSidebarAssets(run, projectId) {
