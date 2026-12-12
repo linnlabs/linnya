@@ -118,26 +118,55 @@ it('斜杠菜单消费触发词后退出空公式，回到触发位置且不写�
   expect(editor.view.hasFocus()).toBe(true);
 });
 
-it('确认插入只产生一步，再次编辑已有公式按 Escape 保留已提交源码', async () => {
+it.each([
+  { position: '文末', atEnd: true },
+  { position: '段落前', atEnd: false },
+])('$position 的已有公式按 Escape 保留原式和历史，并能继续输入', async ({ atEnd }) => {
   const { editor, insert, type, press } = await mountEditor();
+  if (atEnd) editor.commands.insertContent('前文');
+  editor.commands.setTextSelection(editor.state.doc.content.size - 2);
+  if (!atEnd) {
+    editor.commands.insertContent('后续正文');
+    editor.commands.setTextSelection(2);
+  }
   editor.commands.insertContent('替换前');
   const before = editor.state.doc;
   await insert();
   await type('x^2');
   await press('Enter');
-  const formula = editor.state.doc;
-  expect(formula.firstChild?.firstChild?.attrs.latexSource).toBe('x^2');
-  editor.commands.setNodeSelection(1);
+  const formulaDoc = editor.state.doc;
+  const formulaIndex = atEnd ? 1 : 0;
+  const formulaRoot = formulaDoc.child(formulaIndex);
+  const formulaPos = atEnd ? formulaDoc.child(0).nodeSize : 0;
+  expect(formulaRoot.firstChild?.attrs.latexSource).toBe('x^2');
+  editor.commands.setNodeSelection(formulaPos + 1);
   const rendered = editor.view.dom.querySelector('.latex-rendered-content');
   if (!(rendered instanceof HTMLElement)) throw new Error('缺少公式预览');
   rendered.click();
   await vi.advanceTimersByTimeAsync(60);
   await type('y^2');
+  const warning = vi.spyOn(console, 'warn');
+  await vi.advanceTimersByTimeAsync(1000);
   await press('Escape');
-  expect(editor.state.doc.eq(formula)).toBe(true);
+  expect(warning).not.toHaveBeenCalledWith(expect.stringContaining('TextSelection endpoint not pointing into a node with inline content'));
+  expect(editor.state.doc.eq(formulaDoc)).toBe(true);
+  expect(editor.view.hasFocus()).toBe(true);
   expect(editor.view.dom.querySelector('.katex')?.textContent).toContain('x');
+
+  const nextTextStart = formulaPos + formulaRoot.nodeSize + 2;
+  if (atEnd) {
+    expect(editor.state.selection.toJSON()).toEqual({ type: 'node', anchor: formulaPos });
+    editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  }
+  expect(editor.state.selection.toJSON()).toEqual({ type: 'text', anchor: nextTextStart, head: nextTextStart });
+  // jsdom 不执行浏览器的默认文本输入，用 ProseMirror 的文本事务模拟实际落字。
+  editor.view.dispatch(editor.state.tr.insertText('z'));
+  expect(editor.state.doc.child(formulaIndex).eq(formulaRoot)).toBe(true);
+  expect(editor.state.doc.child(formulaIndex + 1).textContent).toBe(atEnd ? 'z' : 'z后续正文');
+  expect(editor.commands.undo()).toBe(true);
+  expect(editor.state.doc.eq(formulaDoc)).toBe(true);
   expect(editor.commands.undo()).toBe(true);
   expect(editor.state.doc.eq(before)).toBe(true);
   expect(editor.commands.redo()).toBe(true);
-  expect(editor.state.doc.eq(formula)).toBe(true);
+  expect(editor.state.doc.eq(formulaDoc)).toBe(true);
 });
