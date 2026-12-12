@@ -27,6 +27,15 @@
   border-color: var(--color-accent);
 }
 
+/*
+ * 错误态由调用方在输入框上写 aria-invalid="true" 触发：同一个属性既告诉读屏用户“这里填错了”，也驱动描边。
+ * 聚焦时仍保持错误色，否则用户点进去改的那一刻就看不出还没改对。
+ */
+.tt-text-field__control[aria-invalid='true']:not(:disabled),
+.tt-text-field__control[aria-invalid='true']:focus:not(:disabled) {
+  border-color: var(--color-error);
+}
+
 .tt-text-field__control:disabled {
   background: var(--color-bg-field);
   color: var(--color-text-tertiary);

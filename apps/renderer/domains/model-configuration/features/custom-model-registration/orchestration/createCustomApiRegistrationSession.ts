@@ -33,6 +33,7 @@ export function createCustomApiRegistrationSession(
     discovery = undefined;
     store.setModels([]);
     store.setDiscovering(false);
+    store.setBaseUrlError(null);
     store.setDiscoveryFeedback(null);
   }
 
@@ -69,10 +70,9 @@ export function createCustomApiRegistrationSession(
           : {}),
       });
       if (!request.success) {
-        store.setDiscoveryFeedback({
-          kind: 'error',
-          message: messages.invalidUrl,
-        });
+        // 请求只由格式、地址和可选 Key 组成：格式来自下拉、Key 空白时不带，能在这里被拒绝的只有地址，
+        // 所以挂到地址字段上，而不是显示在“获取可用模型”按钮旁。
+        store.setBaseUrlError(messages.invalidUrl);
         return;
       }
       const current = new AbortController();

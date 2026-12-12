@@ -13,9 +13,13 @@
       />
     </SettingsRow>
 
-    <SettingsRow :label="settingsMessage('settings.addModel.apiUrl.label')">
+    <SettingsRow
+      :label="settingsMessage('settings.addModel.apiUrl.label')"
+      :error="state.baseUrlError ?? undefined"
+    >
       <CustomTextInput
         :model-value="form.baseUrl"
+        :aria-invalid="state.baseUrlError ? 'true' : undefined"
         :disabled="status.isSubmitting"
         class="settings-text-control"
         :placeholder="settingsMessage('settings.addModel.apiUrl.placeholder')"

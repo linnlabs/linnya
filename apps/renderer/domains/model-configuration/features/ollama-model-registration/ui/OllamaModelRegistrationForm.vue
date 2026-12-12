@@ -3,14 +3,15 @@
     <SettingsRow
       :label="settingsMessage('settings.addModel.ollama.url.label')"
       :hint="settingsMessage('settings.addModel.ollama.url.description')"
+      :error="refreshError || undefined"
     >
       <CustomTextInput
         v-model="form.serviceUrl"
+        :aria-invalid="refreshError ? 'true' : undefined"
         class="settings-text-control"
         placeholder="http://localhost:11434"
         @blur="handleUrlBlur"
       />
-      <SettingsFeedback kind="error" :message="refreshError || ''" />
     </SettingsRow>
 
     <SettingsRow

@@ -156,12 +156,18 @@
   align-items: flex-end;
 }
 
-.settings-row-hint {
+.settings-row-hint,
+.settings-row-error {
   width: 100%;
   margin: 7px 0 0;
   font-size: var(--font-size-xs);
   line-height: var(--line-height-normal);
   color: var(--color-text-tertiary);
+}
+
+/* 字段级错误：与说明同一字阶，紧贴控件；颜色用状态文字色，字段本身的描边由控件的 aria-invalid 负责。 */
+.settings-row-error {
+  color: var(--color-error-text);
 }
 
 /* --- ChoiceGroup --- */
