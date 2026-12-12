@@ -7,6 +7,9 @@ const css = selector => ({ selector });
 const tab = id => css(`[data-tab-id="${id}"]`);
 const option = value => css(`[${menuOptionMarker}=${JSON.stringify(value)}]`);
 const legacyName = 'Probe Retired Model';
+const bundledConnection = 'cerebras';
+const bundledModel = 'gpt-oss-120b';
+const retiredMember = 'probe-retired-cerebras';
 
 export async function prepareOfflineModelCatalog(root) {
   const models = join(root, 'workspace', 'Models');
@@ -26,8 +29,12 @@ export async function prepareOfflineModelCatalog(root) {
     api_format: 'openai_images_generations', model_kind: 'image_generation',
     base_url: 'http://127.0.0.1:1/v1', provider_name: group, endpoint_model_id: imageId,
   }, imageId, endpointId);
-  const providerRetired = { ...retired, id: 'probe-retired-deepseek', model_name: 'deepseek-chat',
-    display_name: 'Probe Retired DeepSeek' };
+  const discovery = new URL('../../../../../packages/provider-catalog/src/features/catalog-admission/functions/', import.meta.url);
+  const { getProviderModelDiscoveryPolicy } = await tsImport('./getProviderModelDiscoveryPolicy.ts', discovery.href);
+  // 修复流程先尝试在线发现。只允许安装包目录驱动的来源进入这条探针路径。
+  if (getProviderModelDiscoveryPolicy(bundledConnection)) throw new Error('探针修复夹具只使用安装包内的供应商目录');
+  const providerRetired = { ...retired, id: retiredMember, model_name: bundledModel,
+    display_name: 'Probe Retired Cerebras' };
   writeFileSync(join(models, 'user_models.json'), JSON.stringify({
     version: '5.0.0', last_updated: '2026-01-01T00:00:00.000Z',
     inference_endpoints: [{ ...image.endpoint.endpoint, credential_reference: { kind: 'none' } }],
@@ -37,8 +44,8 @@ export async function prepareOfflineModelCatalog(root) {
   // 保留一个已停用的正式来源归属，检查缺凭据时模型管理仍可进入。只开关凭据表单。
   writeFileSync(join(models, 'provider_configurations.json'), JSON.stringify({
     version: '3.0.0', last_updated: '2026-01-01T00:00:00.000Z', legacy_formal_provider_migration: 'completed',
-    configured_providers: [{ id: 'probe-deepseek', provider_definition_id: 'deepseek', provider_connection_definition_id: 'deepseek',
-      models: [{ provider_model_id: 'deepseek-chat', model_config_id: providerRetired.id }] }],
+    configured_providers: [{ id: 'probe-cerebras', provider_definition_id: bundledConnection, provider_connection_definition_id: bundledConnection,
+      models: [{ provider_model_id: bundledModel, model_config_id: providerRetired.id }] }],
     pending_model_registrations: [], pending_model_removals: [],
   }), { mode: 0o600 });
 }
@@ -86,7 +93,8 @@ export async function exerciseSettingsCoverage(run, check) {
 
   await check('编辑并取消回环供应商草稿', async () => {
     const dialog = '.provider-connection-edit-content';
-    await click('打开回环供应商编辑', css('.model-visibility-models .model-visibility-provider-edit'));
+    const edit = css('.model-visibility-models .model-visibility-provider-edit');
+    await click('打开回环供应商编辑', edit);
     await ready(dialog);
     await run.fill('演练供应商名称', css(`${dialog} input[placeholder="例如：linnya.com"]`), 'Probe Provider Draft');
     await click('打开草稿的协议选择器', css(`${dialog} .select-trigger`));
@@ -96,6 +104,9 @@ export async function exerciseSettingsCoverage(run, check) {
     // 地址和密钥只用于触发表单监听。取消避免产品验证提交的连接信息。
     await click('取消供应商编辑', css('.provider-connection-edit-footer .linnya-ui-button--secondary'));
     await run.match('document.querySelector(".model-visibility-models h4")?.textContent.trim() === "Probe Local Provider"', '保留回环供应商原名');
+    await click('重新打开供应商编辑', edit);
+    await ready(dialog);
+    await click('用标题栏关闭供应商编辑', css(`[role=dialog]:has(${dialog}) .modal-close`));
   });
 
   await check('选择辅助与图像生成模型', async () => {
@@ -135,11 +146,17 @@ export async function exerciseSettingsCoverage(run, check) {
   });
 
   await check('打开失效供应商的凭据表单', async () => {
-    await click('选中失效正式来源', { name: 'DeepSeek 1 个无效', role: 'button' });
+    await click('选中失效正式来源', { name: 'Cerebras 1 个无效', role: 'button' });
     const keyButton = css('.model-visibility-models button[aria-label="更新 API Key"]');
     await click('打开凭据表单', keyButton);
     await ready('.direct-provider-credential-field');
     await press('关闭凭据表单', 'Escape');
+  });
+
+  await check('用安装包目录修复失效模型', async () => {
+    await click('触发本机目录修复', css('.model-visibility-invalid-repair'));
+    await ready(`[data-model-id="${retiredMember}"]`);
+    await run.match(`!document.querySelector('[data-unadmitted-model-id="${retiredMember}"]')`, '失效模型已进入正式列表');
   });
 
   await check('存储读取失败与重试', async () => {
