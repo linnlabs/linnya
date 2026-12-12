@@ -5,6 +5,7 @@ import {
   rendererUiPluginRuntimeEntries,
 } from '../../../../../scripts/build/renderer-ui-runtime/rendererUiRuntimeEntryCatalog.mjs';
 
+import { syncLocalFileLinks } from '../orchestration/localFileLinks';
 import { enqueueRendererPluginSync } from '../orchestration/rendererPluginSyncQueue';
 import type { RendererPluginContribution } from '../types';
 import {
@@ -54,6 +55,7 @@ const requiredPluginSdkHostModuleIds = [
   '@plugin/renderer/subrunToolUi',
   '@plugin/renderer/textMeasurement',
   '@plugin/renderer/toolRefreshPort',
+  '@plugin/renderer/localFileLinks',
   '@plugin/renderer/workspaceNavigation',
   '@plugin/renderer/workspaceRuntime',
 ] as const;
@@ -70,6 +72,7 @@ interface RendererPluginEntry {
   readonly rendererUiRange: string;
   readonly entryUrl: string;
   readonly cssUrls: readonly string[];
+  readonly localFileLinksAdmission?: string;
   readonly applicationSurfaceSlot?: 'knowledge-base';
   readonly requestedApplicationSurfaceSlot?: 'knowledge-base';
   readonly sourceKind?: string;
@@ -263,6 +266,7 @@ function isRendererPluginEntry(value: unknown): value is RendererPluginEntry {
     typeof value.version === 'string' &&
     typeof value.rendererUiRange === 'string' &&
     typeof value.entryUrl === 'string' &&
+    (value.localFileLinksAdmission === undefined || typeof value.localFileLinksAdmission === 'string') &&
     (value.applicationSurfaceSlot === undefined || value.applicationSurfaceSlot === 'knowledge-base') &&
     (value.requestedApplicationSurfaceSlot === undefined || value.requestedApplicationSurfaceSlot === 'knowledge-base') &&
     Array.isArray(value.cssUrls) &&
@@ -712,11 +716,14 @@ async function syncActiveRendererPluginEntries(
         registryBeforeActivate: describeRendererPluginRegistryForDiagnostics(),
       });
       await activateRendererPlugin(entry.pluginId);
+      const loadedVersion = getRendererPluginContribution(entry.pluginId)?.meta.version;
+      syncLocalFileLinks(entry.pluginId, loadedVersion === entry.version ? entry.localFileLinksAdmission : undefined);
       diagnostics.phase = 'activate-success';
       logRendererPluginLoadStep('activate-success', entry, {
         registryAfterActivate: describeRendererPluginRegistryForDiagnostics(),
       });
     } catch (error) {
+      syncLocalFileLinks(entry.pluginId);
       removeCssLinksForPlugin(entry.pluginId);
       if (loadedContribution) {
         unregisterRendererPluginContribution(entry.pluginId, loadedContribution);

@@ -33,6 +33,7 @@ export const hostRendererExternalUrls = Object.freeze({
   '@plugin/renderer/textMeasurement': 'plugin://host/plugin-renderer/textMeasurement.js',
   '@plugin/renderer/structuredContextRequirementPort': 'plugin://host/plugin-renderer/structuredContextRequirementPort.js',
   '@plugin/renderer/toolRefreshPort': 'plugin://host/plugin-renderer/toolRefreshPort.js',
+  '@plugin/renderer/localFileLinks': 'plugin://host/plugin-renderer/localFileLinks.js',
   '@plugin/renderer/workspaceNavigation': 'plugin://host/plugin-renderer/workspaceNavigation.js',
   '@plugin/renderer/documentReferences': 'plugin://host/plugin-renderer/documentReferences.js',
   '@plugin/renderer/pluginRuntime': 'plugin://host/plugin-renderer/pluginRuntime.js',

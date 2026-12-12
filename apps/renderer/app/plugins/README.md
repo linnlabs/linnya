@@ -16,6 +16,8 @@ Renderer 插件运行时属于 app-level orchestration：它连接主进程提�
 - 插件 `activate` / `deactivate` 只能在 loader 的串行同步范围内执行。UI 和具体 domain 不得直接操作 registry 生命周期。
 - 内置Host port装配以页面为生命周期；开发服务器在热更新将重执行`App.vue`时，先整页重载以重建全部port与registry。不能只跳过重复注册而保留旧adapter，也不能调用测试清理门面模拟产品dispose。修改这些装配依赖前先保存草稿；普通组件与CSS仍保留自己的HMR边界，规则见[开发启动热更新](../../../../scripts/development/features/renderer-bootstrap-hmr/README.md)。
 
+已激活的插件可从 `@plugin/renderer/localFileLinks` 取得[本地文件链接门面](../../../../packages/plugin-host-contract/README.md#桌面本机文件链接)。[装配入口](./orchestration/localFileLinks.ts)核对当前加载版本与 Host 的准入标识。重复快照保留接收区，停用、装配失败或资格变化会撤回旧引用。文件选择、确认、打开、定位都要在原始用户事件里发起，不能先等待查询结果再打开。
+
 ## 测试要求
 
 磁盘插件通过 `plugin://host/vue.js` 消费 Host 的同一个 Vue runtime。协议模块必须提供插件

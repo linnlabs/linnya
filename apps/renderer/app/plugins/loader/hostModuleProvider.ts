@@ -42,6 +42,7 @@ import * as subrunToolUi from '@plugin/renderer/subrunToolUi';
 import * as textMeasurement from '@plugin/renderer/textMeasurement';
 import * as structuredContextRequirementPort from '@plugin/renderer/structuredContextRequirementPort';
 import * as toolRefreshPort from '@plugin/renderer/toolRefreshPort';
+import * as localFileLinks from '@plugin/renderer/localFileLinks';
 import * as workspaceNavigation from '@plugin/renderer/workspaceNavigation';
 import * as workspaceRuntime from '@plugin/renderer/workspaceRuntime';
 
@@ -113,6 +114,7 @@ export function installRendererPluginHostModules(): void {
       '@plugin/renderer/textMeasurement': textMeasurement,
       '@plugin/renderer/structuredContextRequirementPort': structuredContextRequirementPort,
       '@plugin/renderer/toolRefreshPort': toolRefreshPort,
+      '@plugin/renderer/localFileLinks': localFileLinks,
       '@plugin/renderer/workspaceNavigation': workspaceNavigation,
       '@plugin/renderer/workspaceRuntime': workspaceRuntime,
       ...createRendererUiHostModules(),

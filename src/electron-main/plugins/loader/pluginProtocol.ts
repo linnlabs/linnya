@@ -227,6 +227,9 @@ const rendererHostShims = new Map<string, string>([
     'resolveRendererFont',
     'resolveRendererFontFamily',
   ])],
+  ['/plugin-renderer/localFileLinks.js', buildNamedHostShim('@plugin/renderer/localFileLinks', [
+    'getLocalFileLinks',
+  ])],
   ['/plugin-renderer/workspaceNavigation.js', buildNamedHostShim('@plugin/renderer/workspaceNavigation', [
     'openRendererExternalLink',
     'getWorkspaceNavigationPort',

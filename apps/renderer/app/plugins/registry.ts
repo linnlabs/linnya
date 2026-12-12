@@ -1,5 +1,6 @@
 import type { PluginId, PluginMeta, PluginStateView } from '@app/schemas';
 import { ref, type Ref } from 'vue';
+import { syncLocalFileLinks } from './orchestration/localFileLinks';
 import { hasSettledRendererPluginRegistration } from './orchestration/rendererPluginSyncQueue';
 import { ConversationSelectedAgentIdSchema } from '@app/schemas';
 import type { RuntimeRendererPluginLoaderDiagnostics } from './loader/runtimeRendererPluginLoader';
@@ -508,6 +509,7 @@ export async function activateRendererPlugin(pluginId: PluginId): Promise<void> 
 export async function deactivateRendererPlugin(pluginId: PluginId): Promise<void> {
   if (!activeRendererPlugins.has(pluginId)) return;
   const contribution = getRendererPluginContribution(pluginId);
+  syncLocalFileLinks(pluginId);
   await contribution?.deactivate?.();
   if (contribution?.conversationInput) {
     removePluginComposerDraftReferences(pluginId);
@@ -802,6 +804,7 @@ export function clearRendererPluginRegistryForTest(): void {
   documentActionMenus.clear();
   documentRuntimeLoaders.clear();
   conversationAgentChoices.clear();
+  for (const id of activeRendererPlugins) syncLocalFileLinks(id);
   activeRendererPlugins.clear();
   clearRegisteredDocumentTypesForTest();
   bumpRendererPluginRegistryRevision();
