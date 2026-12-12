@@ -31,6 +31,7 @@ import { DatabaseService } from '../../../../../src/electron-main/services/datab
 import { createCollectingCommandExecutionAuditPort } from '../../functions/createCollectingCommandExecutionAuditPort';
 
 const DOM_WAIT_MS = 15_000;
+const APPROVAL_PANEL_SELECTOR = '.command-approval-panel';
 
 interface ApprovalDomSnapshot {
   readonly command: string;
@@ -155,7 +156,7 @@ function parseApprovalDomSnapshot(value: unknown): ApprovalDomSnapshot {
 
 async function readApprovalDom(window: BrowserWindow): Promise<ApprovalDomSnapshot | undefined> {
   const value = await evaluateJson(window, `(() => {
-    const panel = document.querySelector('.command-approval-panel');
+    const panel = document.querySelector(${JSON.stringify(APPROVAL_PANEL_SELECTOR)});
     if (!(panel instanceof HTMLElement)) return null;
     const fixture = document.querySelector('[data-command-approval-fixture-ready=true]');
     if (!(fixture instanceof HTMLElement)) return null;
@@ -223,7 +224,10 @@ async function clickApprovalChoice(
 
 async function waitForNoApprovalDom(window: BrowserWindow): Promise<void> {
   await waitFor('审批 DOM 消失', async () => {
-    const absent = await evaluateJson(window, `!document.querySelector('.command-approval-panel')`);
+    const absent = await evaluateJson(
+      window,
+      `!document.querySelector(${JSON.stringify(APPROVAL_PANEL_SELECTOR)})`,
+    );
     return absent === true ? true : undefined;
   });
 }
@@ -504,6 +508,21 @@ export async function runProductionCommandApprovalDomScenario(input: {
       rememberedConversation,
       rememberedMarkerName,
     );
+    await window.webContents.executeJavaScript(`(() => {
+      const panelSelector = ${JSON.stringify(APPROVAL_PANEL_SELECTOR)};
+      window.__LINNYA_APPROVAL_OVERLAY_APPEARANCES__ = 0;
+      const observer = new MutationObserver((records) => {
+        const approvalAdded = records.some(record => Array.from(record.addedNodes).some(node => (
+          node instanceof Element
+          && (node.matches(panelSelector) || node.querySelector(panelSelector))
+        )));
+        if (approvalAdded) {
+          window.__LINNYA_APPROVAL_OVERLAY_APPEARANCES__ += 1;
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      window.__LINNYA_APPROVAL_OVERLAY_OBSERVER__ = observer;
+    })()`);
     const firstRemembered = startDeleteCommand({
       commandScope,
       conversationId: rememberedConversation,
@@ -512,6 +531,12 @@ export async function runProductionCommandApprovalDomScenario(input: {
       markerName: rememberedMarkerName,
     });
     await waitForApprovalDom(window);
+    // 用真实审批挂载校验观察器，避免选择器失效时零计数仍能通过。
+    assert.equal(
+      await evaluateJson(window, 'window.__LINNYA_APPROVAL_OVERLAY_APPEARANCES__'),
+      1,
+      'observer must count the first approval panel mount',
+    );
     await clickApprovalChoice(window, 'allow_for_conversation');
     assertCompleted('allow_for_conversation:first', await firstRemembered.result);
     assert.equal(await pathExists(rememberedMarkerPath), false);
@@ -534,22 +559,7 @@ export async function runProductionCommandApprovalDomScenario(input: {
     assert.equal(rememberedRows[0]?.approved_cwd, path.dirname(rememberedMarkerPath));
     await waitForNoApprovalDom(window);
     await fsp.writeFile(rememberedMarkerPath, 'remembered request\n', 'utf8');
-    await window.webContents.executeJavaScript(`(() => {
-      window.__LINNYA_APPROVAL_OVERLAY_APPEARANCES__ = 0;
-      window.__LINNYA_APPROVAL_OVERLAY_OBSERVER__?.disconnect();
-      const observer = new MutationObserver((records) => {
-        const approvalAdded = records.some(record => Array.from(record.addedNodes).some(node => (
-          node instanceof Element
-          && (node.matches('.command-approval-dialog')
-            || node.querySelector('.command-approval-dialog'))
-        )));
-        if (approvalAdded) {
-          window.__LINNYA_APPROVAL_OVERLAY_APPEARANCES__ += 1;
-        }
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
-      window.__LINNYA_APPROVAL_OVERLAY_OBSERVER__ = observer;
-    })()`);
+    await window.webContents.executeJavaScript('window.__LINNYA_APPROVAL_OVERLAY_APPEARANCES__ = 0');
     const secondRemembered = startDeleteCommand({
       commandScope,
       conversationId: rememberedConversation,
