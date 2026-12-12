@@ -6,6 +6,7 @@ import {
   DEFAULT_PROJECT_OVERVIEW_LAYOUT,
   PROJECT_OVERVIEW_MIN_COLUMN_WIDTH,
   moveProjectOverviewColumn,
+  projectOverviewTracksWidth,
   normalizeProjectOverviewLayout,
   PROJECT_OVERVIEW_MIN_NAME_WIDTH,
   resizeProjectOverviewName,
@@ -87,6 +88,18 @@ describe('列配置', () => {
     expect(moved.columns.map(column => column.id).slice(0, 3)).toEqual(['tags', 'pending', 'location']);
     const resized = resizeProjectOverviewColumn(DEFAULT_PROJECT_OVERVIEW_LAYOUT, 'source', 20);
     expect(resized.columns.find(column => column.id === 'source')?.width).toBe(PROJECT_OVERVIEW_MIN_COLUMN_WIDTH);
+  });
+});
+
+describe('默认列宽', () => {
+  it('默认显示的列在 1280 宽窗口的主区里放得下，不出现横向滚动条', () => {
+    const widths = [
+      DEFAULT_PROJECT_OVERVIEW_LAYOUT.nameWidth,
+      ...DEFAULT_PROJECT_OVERVIEW_LAYOUT.columns.filter(column => column.visible).map(column => column.width),
+    ];
+    // 1280 窗口扣掉 260 的侧栏剩 1020；表格两侧留白各 32（--project-overview-gutter 的上限），行内左右各 8。
+    const availableForTracks = 1280 - 260 - 2 * 32 - 2 * 8;
+    expect(projectOverviewTracksWidth(widths)).toBeLessThanOrEqual(availableForTracks);
   });
 });
 
