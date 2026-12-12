@@ -30,3 +30,4 @@ export type * from './embeddedMarkdownEditor';
 export type * from './documentPreview';
 
 export type * from './documentReferences';
+export type * from './perfObservability';

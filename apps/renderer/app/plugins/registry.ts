@@ -27,6 +27,11 @@ import {
   removePluginComposerDraftReferences,
   unregisterPluginConversationInputContribution,
 } from './orchestration/pluginConversationInputLifecycle';
+import {
+  formatPluginPerfOwner,
+  registerPerfBudgets,
+  unregisterPerfBudgets,
+} from '@/shared/observability';
 
 export type DocumentTypeAvailability =
   | { state: 'enabled'; documentType: DocumentTypeContribution }
@@ -433,6 +438,10 @@ export function registerRendererPlugin(
     for (const conversationAgentChoice of contribution.conversationAgentChoices ?? []) {
       registerConversationAgentChoice(pluginId, conversationAgentChoice);
     }
+
+    if (contribution.performanceBudgets && contribution.performanceBudgets.length > 0) {
+      registerPerfBudgets(formatPluginPerfOwner(pluginId), contribution.performanceBudgets);
+    }
     bumpRendererPluginRegistryRevision();
   } catch (error) {
     unregisterRendererPluginContribution(pluginId, contribution);
@@ -469,6 +478,9 @@ export function unregisterRendererPluginContribution(
   unregisterDocumentActionMenusForPlugin(pluginId);
   unregisterDocumentRuntimeLoadersForPlugin(pluginId);
   unregisterConversationAgentChoicesForPlugin(pluginId);
+  if (currentContribution.performanceBudgets && currentContribution.performanceBudgets.length > 0) {
+    unregisterPerfBudgets(formatPluginPerfOwner(pluginId));
+  }
   rendererPluginContributions.delete(pluginId);
   pluginMetas.delete(pluginId);
   bumpRendererPluginRegistryRevision();
