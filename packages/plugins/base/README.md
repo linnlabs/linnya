@@ -7,7 +7,7 @@
 | 位置 | 职责 |
 | --- | --- |
 | [`src/backend/features/baseDocument`](./src/backend/features/baseDocument) | 文档类型钩子、内容校验和 `base_documents` 迁移。创建或复制时，节点、正文、只读文本快照在同一工作区事务里提交。 |
-| [`src/backend/features/columnTypes`](./src/backend/features/columnTypes) | 20 种列的存储映射、校验、排序、文字投影与逐格改型规则。 |
+| [`src/backend/features/columnTypes`](./src/backend/features/columnTypes) | 21 种列的存储映射、校验、排序、文字投影与逐格改型规则。 |
 | [`src/backend/features/recordQuery`](./src/backend/features/recordQuery)、[`rowWindow`](./src/backend/features/rowWindow) | 将视图条件翻译为记录查询，执行分页、定位、单格编辑，通过插件 IPC 交付窗口与变更。 |
 | [`src/backend/features/columnManagement`](./src/backend/features/columnManagement) | 在同一个工作区事务内调用字段端口，更新布局、展示投影和可撤回凭据。 |
 | [`src/backend/features/recordWrites`](./src/backend/features/recordWrites) | 按表绑定的列类型准备记录操作，调用记录端口原子提交，交付批次回执。 |
@@ -20,7 +20,7 @@
 
 通过 `@plugin/base/shared` 取用以下类型。网格的数据读写只依赖 `BaseRowWindowSource`。
 
-- [列类型登记表](./src/shared/definitions/columnTypes.ts)定义 20 个标识及登记项，`BASE_COLUMN_STORAGE` 是每种列底层存储的唯一出处，`BASE_COLUMN_FORMAT_KEYS` 列出每种列可带的显示设置。每项声明校验、排序键、文字投影和可转换的目标类型。显示类型和存储分开命名：状态复用单选存储，货币、百分比、评分、自动编号复用数字存储，电话、邮箱、颜色复用文字存储。
+- [列类型登记表](./src/shared/definitions/columnTypes.ts)定义 21 个标识及登记项，`BASE_COLUMN_STORAGE` 是每种列底层存储的唯一出处，`BASE_COLUMN_FORMAT_KEYS` 列出每种列可带的显示设置。每项声明校验、排序键、文字投影和可转换的目标类型。显示类型和存储分开命名：状态复用单选存储，货币、百分比、评分、自动编号复用数字存储，电话、邮箱、颜色复用文字存储。
 - [行窗口数据源](./src/shared/definitions/rowWindow.ts)定义按容器、筛选、排序和可见列读取窗口、计数、按稳定行 ID 定位、订阅变更和带期望行版本的单格写入。行号从零开始，`limit` 为正的最大行数，游标从上一页末行之后继续。末页返回 `null`。变更通知后重取受影响的窗口，取消订阅使用 `subscribe` 返回的函数。
 - [视图与命令回执](./src/shared/definitions/view.ts)定义网格、看板和画廊的布局描述，列的顺序与宽度、筛选、排序、单层分组和四档行高。筛选使用记录合同的 `all` / `any` 条件树，根下可以再嵌套一层。未设排序的视图没有排序条件，手动行序归记录。通用回执按 `ok` 区分成功结果与错误码、说明。布局写入后，同一文档可以保存多个独立视图。
 
@@ -38,6 +38,7 @@
 | 日期、日期时间 | 日历日，或带时区且最多精确到毫秒的时刻。 | 保留原时区文字，时刻按绝对毫秒排序。 |
 | 单选、状态、多选 | 单选和状态用 `select`，多选用 `multi_select`。存稳定选项 ID；写入也接受本列唯一的选项名，校验前换成 ID。 | 显示选项名，单选和状态按定义次序排序。多选保留选择顺序。 |
 | 关系、图片 | `object_refs` 保存带种类的目标，`asset_refs` 保存资产 ID 及选定图片。 | 显示身份、保留次序，并标出选定图片。多选、关系和图片没有单值排序键。 |
+| 文件 | `file_links` 保存本机文件或文件夹的地址（`{ kind: 'files', locators }`），只记位置，不复制文件。写入只收绝对路径（POSIX、Windows 盘符、UNC）和规范的 `file:` 地址，相对路径和 `~` 开头的拒收；命令里写字符串或字符串数组。 | 显示文件名，按第一个文件的文件名（NFKC 小写）排序，可按文件名 `contains` 筛选，不能分组。给 Agent 和 CSV 的文字是完整路径一行一个；AI 列拿它作依据时只给文件名，不给完整路径，也不读文件内容。 |
 | 交给谁、周期 | `actor` 保存执行者身份，`schedule` 保存时间表和下次时刻。不重复用空时间表，每天、工作日、每周、每月复用现有时间表。 | 执行者按种类与 ID 排序，周期按下次时刻排序。 |
 | 货币、百分比、评分 | 数字存储。货币也认 `¥1,234.50`、`1234.5元`；百分比存小数（25% 存 0.25），命令里带 % 的按百分数；评分是 0 到列上限（3–10，默认 5）的整数，空表示没评。 | 同数字。显示 `¥1,234.50` / `25%` / 星形：没评的格子平时不画星，悬停或选中时才出现空星供点选，0 分画全部空星。详情里的改动记录和被引用摘要用格子的写法（评分写 `4/5`）。给 Agent 的文字是 `1234.50 CNY`、`25%`、`4/5`。 |
 | 自动编号 | 数字存储，字段带 Core 的 `generated: 'sequence'`。号码只由 Core 在新增行的同一次写入里分配，人和 Agent 的写入、清空一律拒绝；建列时已有行按创建时间编号。 | 按号码排序和筛选，显示与给 Agent 的文字是前缀加补零号码，例如 `HT-0012`。 |
@@ -51,6 +52,15 @@
 - 单选、状态、多选互转沿用 ID。多项缩为单项会清格。文字转选项只使用目标定义中能唯一匹配的名称。生成新选项属于字段定义变更。
 - 关系、图片、执行者和周期转文字时保留 JSON，回执说明文字不再具有原字段的行为。反向转换需要真实目标身份，文字不能直接转成这些列。目标是否可用由记录端口在写入时核验。
 - 日期转时刻时，调用方提供指定日期当地零点的时区偏移。预览得到的带偏移值可原样提交。时刻转日期保留原偏移下的日历日并报告丢失时刻和时区。
+
+## 文件列
+
+文件列只记“文件在这台电脑的哪里”。查状态、打开、在访达（Windows 上是文件资源管理器）中显示、选择、拖入和粘贴文件都经 Host 的本机文件链接端口（`@plugin/renderer/localFileLinks`），插件不碰文件内容，也不自己判断哪些类型能直接打开：
+
+- 状态只查渲染出来的格子和打开的详情，同一路径一分钟内不重查（连不上、读不到、磁盘没接这类暂时状态十秒后再查），切回应用时重查正在显示的格子。Host 回 `ready.openMode` 为 `reveal_only` 的类型事先在格子上标“只在访达中显示”，点文件名不直接打开。
+- 导入、另一台电脑或 Agent 写进来的路径不会自动去查：Host 对没确认过的路径回 `needs_authorization`，格子显示“等你确认”。一列有 5 个以上时表格底部出提示条，点“确认…”由 Host 弹一次系统确认框；关掉提示条后，列菜单里仍有“确认这一列的链接…”。统计只读 Host 的本机授权记录（`queryAuthorizations`），不碰磁盘。
+- 给失效的链接重新选好文件后，若同一列还有链接在原来的文件夹里，先在表格自己的对话框里说清楚把哪个文件夹换成哪个；用户同意后 Host 弹系统确认框，确认后只查新位置上的这些文件，查到的换、查不到的保持原路径并列出，整批进同一个撤销栈。
+- 规则在 [`src/renderer/features/fileLinks/functions`](./src/renderer/features/fileLinks/functions)（状态文案、格子里露出哪个文件、整批修复的前缀推断、粘贴文字转路径），编排在 [`orchestration/useFileLinks.ts`](./src/renderer/features/fileLinks/orchestration/useFileLinks.ts)，表格页提供一份运行时给网格、详情和卡片注入使用。路径规则（命令、粘贴、CSV 共用）在 [`src/shared/features/fileLinks`](./src/shared/features/fileLinks/fileLinkPaths.ts)。
 
 ## 批量传输、行定位与审阅
 
