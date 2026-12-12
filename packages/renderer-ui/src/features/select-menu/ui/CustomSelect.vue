@@ -442,6 +442,7 @@ const {
   handleNestedSubmenuKeydown,
   openFromKeyboard,
   restoreTriggerFocus,
+  returnFocusToTriggerBeforeAction,
 } = useSelectFocusNavigation({
   manualMode: toRef(() => props.manualMode),
   disabled: toRef(() => props.disabled),
@@ -543,6 +544,9 @@ function selectOption(option: CustomSelectOption<Value>) {
   // 选择选项时，立即清理子菜单
   forceCloseNestedSubmenu();
   forceCloseSubmenu();
+
+  // 先让触发器拿回焦点，再执行选项动作；见 returnFocusToTriggerBeforeAction。
+  returnFocusToTriggerBeforeAction();
 
   // 直接回调（如果提供）
   if (typeof props.onSelect === 'function') {
