@@ -2,7 +2,7 @@
 
 跨插件的 CLI 所有权、active artifact、宿主执行、启停和验收规范见 [插件 CLI 与宿主受控执行](../../../../../../../docs/plugins/guides/21-plugin-cli.md)。本文件只描述 Slides 自己的 parser、领域操作、JSON 报告和截图产物。
 
-`presentationCli` 是 Slides CLI 领域 feature。它提供 `render`、`inspect`、`export` 和 `fonts` 子命令；`export` 只在 App 内可用。跨文档类型的版本历史与对比（`history`、`diff`）已统一迁至宿主 Core CLI（`linnya history` / `linnya diff` 及外部 `core_cli` 工具）。
+`presentationCli` 是 Slides CLI 领域 feature。它提供 `render`、`inspect`、`export` 和 `fonts` 子命令。用户需要 PPTX 时，外部 Agent 通过 `linnya tools call plugin_cli` 导出，Linnya 内置 Agent 按 [Slides 技能](../../../../resources/skills/slides-design/SKILL.md) 引导用户使用“更多”菜单。独立只读 CLI 不提供导出。跨文档类型的版本历史与对比（`history`、`diff`）已统一迁至宿主 Core CLI（`linnya history` / `linnya diff` 及外部 `core_cli` 工具）。
 
 ## 与 Linnya CLI 的区别
 
@@ -55,7 +55,7 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 - `fonts check --family <name>` 做不受候选分页影响的精确字体族检查。结果保留请求名称，并在命中时返回规范 family、脚本候选、regular/bold/italic 与 monospace；另带 `office`，按 `shared/fontDelivery` 字体表给出 Windows 与 Mac 版 PowerPoint 的交付状态（`core/cloud/unavailable`）和替换方向。本机已安装不代表可交付。
 - `fonts list --script <latin|eastAsian|complex>` 默认 `--target office`，列 Office 通用字体表并逐项标 `installedHere`，不分页。`--target local` 按脚本发现本机候选，默认 30 项、最多 100 项，以 `--offset` 继续分页；结果稳定排序、按 family 去重，并过滤点号前缀的系统内部 UI 字体。
 - `fonts` 输出不包含字体文件路径、PostScript name、face index、缓存位置或替代算法；OS/2 脚本元数据只代表候选，不代表完整覆盖某个自然语言。
-- `export --presentation <id>` 把最近一次构建成功的版本导出为可编辑的 `.pptx`，复用 App 的 `PptCoordinator.export`，与界面导出同一份文件。它只在 App 内可用（`linnya-slides` 或 `plugin_cli`），文件写进会话目录 `slides-exports/presentation-<presentation ID 哈希>/`，文件名取演示稿标题加 `-v<版本号>.pptx`，同名覆盖；先写临时文件再改名，失败不留半个文件。access plan 声明读取内部数据、写会话文件，只读档位拒绝。Standalone CLI 只读打开数据库，`export` 以参数错误拒绝。
+- `export --presentation <id>` 把最近一次构建成功的版本导出为可编辑的 `.pptx`，复用 App 的 `PptCoordinator.export`，与界面导出同一份文件。两个受管入口（`linnya-slides` 和 `plugin_cli`）共用这项能力，文件写进会话目录 `slides-exports/presentation-<presentation ID 哈希>/`，文件名取演示稿标题加 `-v<版本号>.pptx`，同名覆盖；先写临时文件再改名，失败不留半个文件。access plan 声明读取内部数据、写会话文件，只读档位拒绝。Standalone CLI 只读打开数据库，`export` 以参数错误拒绝。
 - standalone CLI 的 `--database` 可显式指定 workspace SQLite；省略时使用 CLI host 注入路径。它始终以只读连接打开数据库，不执行迁移或表写入。Agent bridge 明确拒绝该参数。
 - 库里只存图片、SVG 相对数据目录的地址，所以显式 `--database` 时图片与 SVG 从这个库所在的数据目录读，不用当前进程的数据目录；否则换库不换目录，整稿会报受管图片库不可用。库必须位于标准布局 `<数据目录>/workspace/workspace.sqlite`（开发 `_dev_data` 与正式版相同），别处的库推不出图片在哪，按参数错误（exit 2）拒绝。用 `--workspace` / `LINNYA_WORKSPACE_DIR` 移走过的工作区，库和会话附件不在同一个数据目录，`--database` 读不到其中的图片；有实际需要再加单独指定数据目录的参数。省略 `--database` 时库和数据目录都来自当前运行域，行为不变。
 

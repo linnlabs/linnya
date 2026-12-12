@@ -4,7 +4,7 @@ description: Plan, create, edit, inspect, and visually verify Linnya Slides thro
 metadata:
   author: linnya
   pluginId: slides
-  version: "7.21"
+  version: "7.22"
 ---
 
 # Slides Design
@@ -13,10 +13,10 @@ Slides 是“代码及文件”：Workspace 中的 `.slides` 是正式文档，`
 
 ## 先判断任务类型
 
-- 新建文稿，或重做整份文稿的叙事、页序、视觉系统：先做好封面，再提交带封面样张的逐页计划并等待批准。
+- 新建文稿或整稿改版须先提交逐页计划。新建时先做封面样张，随计划提交。
 - 已有文稿的局部内容、数据或样式修改：理解相关 source 后直接修改，不重复审批。
 - 只查看、诊断或渲染：直接执行相应检查，不进入建稿审批。
-- 导出 PPTX：用户要文件时说明产品界面“更多”菜单的导出入口，不要自行导出；不要虚构命令、工具结果或文件地址。
+- 用户要 PPTX 时，Linnya 内置 Agent 说明产品界面“更多”菜单的导出入口，不要自行导出。外部 Agent 用 `linnya tools call plugin_cli` 调用 `export`，见 [cli.md](./references/cli.md)。独立只读 CLI 不能导出。不要虚构命令、工具结果或文件地址。
 
 ## Slides流程
 
@@ -32,10 +32,10 @@ Slides 是“代码及文件”：Workspace 中的 `.slides` 是正式文档，`
 5. 向用户提交一份计划，明确目的、受众、标题、视觉方向、样子和逐页主要内容。视觉方向回答三件事：`concept` 说明整稿遵循什么设计理念以及为什么，`composition` 说明构图、信息密度与页面节奏，`signature` 只声明一个整稿核心视觉记忆点。逐页内容里用一句话写明这一页的视觉主角，例如“何尊内底铭文拓片”“三条限制因素曲线并排”；并列的一组页各写各的看点，不写成同一句。
 - 拿到了 `ppt_direction` 的方向时，用自己的话把它写进这三项，不提方向是怎么来的。
 - 若你有 `ppt_plan` 工具：用它提交 `title`、可选 `audience`、`visualDirection: { concept, composition, signature }`、`look: { presentation, palette, fonts }` 和逐页 `pages[{title, content}]`。`look.presentation` 是封面所在文稿的 locator，`palette`、`fonts` 与 `direction` 对象一致；卡片会显示真实封面、色块和字体。页数由 `pages` 自动推导，不传 `pageCount`。observation 说封面样张没能显示时，先修好封面再提交一次。
-- 若无 `ppt_plan` 工具：直接在对话中按相同结构输出标题、受众、三项视觉方向、配色与字体、总页数和逐页计划，并说明封面已写入哪个文稿；不能省略视觉方向或改用另一套自由格式。
-- 两种分支都必须停止建稿，等待用户明确批准。
-- 用户调整内容计划或视觉方向后，先改封面、配色和字体，再更新同一份计划并再次等待批准。
-- 编辑已有文稿或局部改版不做封面样张，提交计划时不传 `look`。
+- 若无 `ppt_plan` 工具，在对话中按相同结构给出标题、受众、三项视觉方向、配色与字体、总页数和逐页计划。新建时说明封面在哪份文稿。
+- 新建和整稿改版都要在提交计划后停下，等待用户明确批准。用户暂时无法回复时，保留计划待确认。
+- 用户调整计划时，同步更新已有样张、配色和字体，重新提交计划并等待批准。
+- 已有文稿整稿改版不做封面样张，提交计划时不传 `look`。
 
 ### 创建与编辑
 1. 先了解现有材料与 source。普通文本部分读取使用 1-based 行号：`offset` 是起始行，`limit` 是最多行数；复制到 `edit_file.old_string` 时去掉展示行号与 `|`。只有显式 `view="document"` 的结构化读取才使用 `offset_chars/max_chars`。

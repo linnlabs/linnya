@@ -227,7 +227,7 @@ describe('parseSlidesCliArgs', () => {
 
   it('独立 CLI 没有受管导出目录，export 不可用', () => {
     expect(() => parseSlidesCliArgs(['export', '--presentation', 'deck-1']))
-      .toThrow(/export is available only inside Linnya/u);
+      .toThrow(/standalone Slides CLI cannot export.*linnya tools call plugin_cli/u);
   });
 
   it('选项写错时报出具体哪个选项，外部 Agent 能据此自行改正', () => {

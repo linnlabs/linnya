@@ -8,7 +8,7 @@ import {
   SlidesCliExitCode,
   type SlidesCliExecutionResult,
 } from '../definitions/slidesCli';
-import { parseSlidesCliArgs } from '../functions/parseSlidesCliArgs';
+import { parseSlidesCliArgs, STANDALONE_EXPORT_ERROR } from '../functions/parseSlidesCliArgs';
 import { createManagedSlidesRenderDirectory } from '../functions/createManagedSlidesRenderDirectory';
 import { openSlidesCliDatabase } from './openSlidesCliDatabase';
 import { resolveStandaloneDatabaseDataRoot } from '../functions/resolveStandaloneDatabaseDataRoot';
@@ -75,7 +75,7 @@ async function main(): Promise<number> {
     const result = resultFromStartupError(new SlidesCliError(
       'slides.cli.invalid_arguments',
       SlidesCliExitCode.INVALID_ARGUMENTS,
-      `${invocation.command.kind} is available only inside Linnya`,
+      STANDALONE_EXPORT_ERROR,
     ));
     await writeResult(result);
     return result.exitCode;
