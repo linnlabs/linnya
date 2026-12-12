@@ -3,7 +3,7 @@
  * @description 负责创建和管理浏览器窗口。
  */
 
-import { app, BrowserWindow, dialog, Menu, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, Menu, ipcMain, nativeTheme } from 'electron';
 import type { BrowserWindowConstructorOptions, IpcMainEvent, MessageBoxOptions } from 'electron';
 import type {
   MainWindowCloseConfiguration, MainWindowCloseIntent, MainWindowCloseLifecycle,
@@ -18,9 +18,23 @@ import { developmentRecording } from '../shared/development-recording/definition
 import { developmentRecordingEndpoint, installDevelopmentRecordingShortcut } from './development/installDevelopmentRecordingShortcut.ts';
 import { recordDevelopmentRendererConsole } from './development/recordDevelopmentRendererConsole.ts';
 import { getLogDirectory } from '../shared/utils/pathManager.js';
+import { store } from './store/index.ts';
 import { createMainWindowCloseLifecycle } from './app-lifecycle/orchestration/createMainWindowCloseLifecycle.ts';
 import { createWindowCloseDecisionHost } from './app-lifecycle/orchestration/createWindowCloseDecisionHost.ts';
 import { createWindowClosePreparationHost } from './app-lifecycle/orchestration/createWindowClosePreparationHost.ts';
+import {
+  createWindowFirstPaintRevealController,
+  type WindowFirstPaintRevealController,
+} from './app-lifecycle/orchestration/createWindowFirstPaintRevealController.ts';
+import {
+  MAIN_WINDOW_ROLE_ARGUMENT,
+  WINDOW_FIRST_PAINT_READY_CHANNEL,
+  WINDOW_THEME_SYNC_CHANNEL,
+  isMainWindowThemePreference,
+  normalizeMainWindowThemePreference,
+  resolveMainWindowBackgroundColor,
+  type MainWindowThemePreference,
+} from '../shared/app-lifecycle/definitions/mainWindowPresentation.ts';
 import {
   WINDOW_CLOSE_DECISION_DISMISS_CHANNEL,
   WINDOW_CLOSE_DECISION_PRESENTED_CHANNEL,
@@ -63,9 +77,61 @@ let windowClosePreparationHost: WindowClosePreparationHost | null = null;
 let windowCloseDecisionHost: WindowCloseDecisionHost | null = null;
 // 界面在这段时间内没把弹窗画出来，就当它没有响应，改用系统框。
 const CLOSE_DECISION_PRESENTATION_TIMEOUT_MS = 2_000;
+const WINDOW_THEME_PREFERENCE_STORE_KEY = 'windowThemePreference';
 let windowCloseProtocolInstalled = false;
+let windowPresentationProtocolInstalled = false;
+let windowFirstPaintRevealController: WindowFirstPaintRevealController | null = null;
 let revealWhenCreated = false;
 let mainWindowWasCreated = false;
+
+function readPersistedWindowThemePreference(): MainWindowThemePreference {
+  return normalizeMainWindowThemePreference(store.get(WINDOW_THEME_PREFERENCE_STORE_KEY));
+}
+
+function applyMainWindowBackgroundColor(
+  targetWindow: BrowserWindow,
+  preference: MainWindowThemePreference,
+) {
+  if (targetWindow.isDestroyed()) return;
+  targetWindow.setBackgroundColor(
+    resolveMainWindowBackgroundColor(preference, nativeTheme.shouldUseDarkColors),
+  );
+}
+
+function syncPersistedWindowThemePreference(preference: MainWindowThemePreference) {
+  if (store.get(WINDOW_THEME_PREFERENCE_STORE_KEY) !== preference) {
+    store.set(WINDOW_THEME_PREFERENCE_STORE_KEY, preference);
+  }
+  const liveWindow = readLiveMainWindow();
+  if (liveWindow) {
+    applyMainWindowBackgroundColor(liveWindow, preference);
+  }
+}
+
+function installWindowPresentationProtocol() {
+  if (windowPresentationProtocolInstalled) return;
+  windowPresentationProtocolInstalled = true;
+
+  ipcMain.on(WINDOW_THEME_SYNC_CHANNEL, (event, value: unknown) => {
+    if (!isCurrentMainFrameEvent(event)) return;
+    if (!isMainWindowThemePreference(value)) return;
+    syncPersistedWindowThemePreference(value);
+  });
+
+  ipcMain.on(WINDOW_FIRST_PAINT_READY_CHANNEL, (event) => {
+    if (!isCurrentMainFrameEvent(event)) return;
+    windowFirstPaintRevealController?.markFirstPaintReady();
+  });
+
+  nativeTheme.on('updated', () => {
+    const preference = readPersistedWindowThemePreference();
+    if (preference !== 'system') return;
+    const liveWindow = readLiveMainWindow();
+    if (liveWindow) {
+      applyMainWindowBackgroundColor(liveWindow, preference);
+    }
+  });
+}
 
 function readLiveMainWindow() {
   return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
@@ -244,6 +310,10 @@ function revealMainWindow() {
     return;
   }
   revealWhenCreated = false;
+  if (windowFirstPaintRevealController) {
+    windowFirstPaintRevealController.requestReveal();
+    return;
+  }
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -281,16 +351,29 @@ function createWindow() {
    * - Windows/Linux: 使用完全自定义的无边框窗口 (frame: false)
    *   AppHeader 包含自定义的窗口控制按钮
    */
+  installWindowPresentationProtocol();
+
   const recordingEndpoint = developmentRecordingEndpoint();
+  const initialThemePreference = readPersistedWindowThemePreference();
+  const initialBackgroundColor = resolveMainWindowBackgroundColor(
+    initialThemePreference,
+    nativeTheme.shouldUseDarkColors,
+  );
   const windowConfig: BrowserWindowConstructorOptions = {
     width: 1400,
     height: 900,
     // 左栏达到 500px 时，仍要给文档主 pane 保留 480px；双 pane 放不下时由布局层临时收起右栏。
     minWidth: 980,
     minHeight: 300, // 设置最小高度，防止窗口过矮
+    // 主窗口以隐藏态 + 匹配主题底色启动，等首帧绘制提交后再揭示，消除冷启动白屏与主题闪变。
+    show: false,
+    backgroundColor: initialBackgroundColor,
     webPreferences: {
       preload: preloadPath,
-      additionalArguments: recordingEndpoint ? [developmentRecording.windowArgument] : [],
+      additionalArguments: [
+        MAIN_WINDOW_ROLE_ARGUMENT,
+        ...(recordingEndpoint ? [developmentRecording.windowArgument] : []),
+      ],
       nodeIntegration: false,
       contextIsolation: true,
       enableBlinkFeatures: HTML_CANVAS_BLINK_FEATURES,
@@ -313,6 +396,21 @@ function createWindow() {
   mainWindow = new BrowserWindow(windowConfig);
   const targetWindow = mainWindow;
   const targetContents = mainWindow.webContents;
+  const firstPaintRevealController = createWindowFirstPaintRevealController({
+    showWindow: ({ focus }) => {
+      if (targetWindow.isDestroyed()) return;
+      if (targetWindow.isMinimized()) targetWindow.restore();
+      targetWindow.show();
+      if (focus) targetWindow.focus();
+    },
+  });
+  windowFirstPaintRevealController = firstPaintRevealController;
+  targetWindow.once('ready-to-show', () => {
+    firstPaintRevealController.markReadyToShow();
+  });
+  targetContents.once('did-fail-load', () => {
+    firstPaintRevealController.markLoadFailed();
+  });
   if (process.env.NODE_ENV === 'development') {
     // 主窗口控制台落盘，agent 用探针 logs --attach 读取，不必让用户手动开 DevTools 复制。
     try {
@@ -479,6 +577,10 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => {
+    firstPaintRevealController.dispose();
+    if (windowFirstPaintRevealController === firstPaintRevealController) {
+      windowFirstPaintRevealController = null;
+    }
     closePreparationHost.rendererUnavailable();
     if (windowClosePreparationHost === closePreparationHost) {
       windowClosePreparationHost = null;

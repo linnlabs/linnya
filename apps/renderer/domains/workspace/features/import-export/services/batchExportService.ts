@@ -12,12 +12,11 @@
  */
 
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
-import { createMarkdownSerializer, type MarkdownExportSettings } from '../../../../../shared/utils/markdownSerializer';
+import type { MarkdownExportSettings } from '../../../../../shared/utils/markdownSerializer';
 import type { MessageParams } from '@app/localization';
 import type { WorkspaceMessageKey, WorkspaceMessageResolver } from '../../../definitions/workspaceMessages';
 import { buildWorkspaceMarkdownSerializerLabels } from '../../../functions/markdownSerializerLabels';
 import type { WorkspaceNode } from '../../../definitions/workspaceTree';
-import { parseMarkdownDocumentForExport } from '../../../../editor/document-export';
 
 type TreeStoreLike = {
   findNodeById: (nodeId: string) => WorkspaceNode | null;
@@ -155,7 +154,11 @@ export async function batchExportProjectAsMarkdown(params: {
   }
   const directoryPath = chosen.filePaths[0];
 
-  // 3) 读取每篇文档内容并序列化为 Markdown
+  // 3) 读取每篇文档内容并序列化为 Markdown（按需加载编辑器导出解析与序列化模块）
+  const [{ createMarkdownSerializer }, { parseMarkdownDocumentForExport }] = await Promise.all([
+    import('../../../../../shared/utils/markdownSerializer'),
+    import('../../../../editor/document-export'),
+  ]);
   const serializer = createMarkdownSerializer({
     ...settings,
     labels: buildWorkspaceMarkdownSerializerLabels(workspaceMessage),

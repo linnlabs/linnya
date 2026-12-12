@@ -36,6 +36,7 @@ const vueHostExportNames = [
   'useId',
   'defineComponent',
   'onMounted',
+  'onUpdated',
   'onActivated',
   'onDeactivated',
   'KeepAlive',

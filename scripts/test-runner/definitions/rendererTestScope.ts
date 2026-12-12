@@ -40,7 +40,7 @@ export const RENDERER_HOST_INTEGRATION_TESTS = [
   'apps/renderer/domains/editor/features/Revision/utils/pending/__test__/pendingExecutionPlan.spec.ts',
   'apps/renderer/domains/editor/features/Revision/utils/pending/__test__/pendingRevisionHelpers.spec.ts',
   'apps/renderer/domains/editor/features/Revision/utils/pending/__test__/pendingTableBlockApplier.spec.ts',
-  'apps/renderer/domains/editor/features/Revision/utils/pending/__test__/updatePendingRevisionApplier.spec.ts',
+  'apps/renderer/domains/editor/features/Revision/utils/pending/__test__/nonInsertPendingRevisionBatchApplier.spec.ts',
   'apps/renderer/domains/editor/features/Revision/utils/pending/chart/__test__/chartPendingPlan.test.ts',
   'apps/renderer/domains/editor/features/Revision/utils/pending/chart/__test__/chartPendingProjection.test.ts',
   'packages/plugins/slides/src/renderer/__tests__/rendererContract.test.ts',

@@ -58,11 +58,7 @@ const RENDERER_VENDOR_CHUNKS = [
     moduleFragments: ['/node_modules/lodash/'],
   },
   {
-    name: 'vendor-visualization',
-    moduleFragments: ['/node_modules/konva/'],
-  },
-  {
-    // 图表块的运行时只经动态 import 进入：独立成块，文档里没有图表时不加载，也不拖大随 konva 预加载的块。
+    // 图表块的运行时只经动态 import 进入：独立成块，文档里没有图表时不加载。
     name: 'vendor-charts',
     moduleFragments: ['/node_modules/echarts/', '/node_modules/zrender/'],
   },

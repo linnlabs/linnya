@@ -23,8 +23,6 @@ import { useUIStore } from '../../../../../shared/stores/ui';
 import { useNotificationStore } from '@/app/notification';
 import { getMarkdownDocumentEditorRuntimePort } from '../../../../../shared/ports/markdownDocumentEditorRuntimePort';
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
-import { documentLoaderService } from '@app/services/documentLoaderService';
-import { saveMarkdownDocumentSession, closeMarkdownDocumentSession } from '../../../../editor/features/document-session';
 import { resolveCurrentWorkspaceMessage } from '../../../functions/resolveCurrentWorkspaceMessage';
 import { resolveWorkspaceOperationFailure } from '../../../functions/resolveWorkspaceOperationFailure';
 import { parseUserFacingMessage } from '@app/schemas';
@@ -59,6 +57,7 @@ export const markdownHandler: FileTypeLifecycleHandler = {
       });
       throwIfFileSessionOpenCancelled(session);
 
+      const { documentLoaderService } = await import('@app/services/documentLoaderService');
       await documentLoaderService.loadDocument({
         documentId: session.documentId,
         documentName: session.displayName ?? resolveCurrentWorkspaceMessage('workspace.fileManager.markdown.untitledDocument'),
@@ -138,6 +137,7 @@ export const markdownHandler: FileTypeLifecycleHandler = {
 
     fileStore.setSaving(true);
     try {
+      const { saveMarkdownDocumentSession } = await import('../../../../editor/features/document-session');
       await saveMarkdownDocumentSession(editor, session.documentId);
       if (reason === 'manual') {
         notificationStore.show(resolveCurrentWorkspaceMessage('workspace.fileManager.markdown.saved'), 'success', 1500);
@@ -173,6 +173,9 @@ export const markdownHandler: FileTypeLifecycleHandler = {
   async close(session: FileSessionDescriptor): Promise<void> {
     console.log(`[MarkdownHandler] Closing markdown document: ${session.documentId}`);
     const editor = useUIStore().getEditor();
-    if (editor && session.documentId) await closeMarkdownDocumentSession(editor, session.documentId);
+    if (editor && session.documentId) {
+      const { closeMarkdownDocumentSession } = await import('../../../../editor/features/document-session');
+      await closeMarkdownDocumentSession(editor, session.documentId);
+    }
   },
 };

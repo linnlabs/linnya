@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useHoverTooltipService } from '@linnya/renderer-ui';
 
 // 布局组件
@@ -17,7 +17,9 @@ const ScheduledTasksPage = defineAsyncComponent(() => import('./pages/ScheduledT
 import { useLayoutStore } from './layout/store/layoutStore';
 
 // 其他
-import FloatingToolbarContainer from '../domains/editor/features/floating-toolbar/ui/FloatingToolbarContainer.vue';
+const FloatingToolbarContainer = defineAsyncComponent(
+  () => import('../domains/editor/features/floating-toolbar/ui/FloatingToolbarContainer.vue'),
+);
 import CommandApprovalPageOwner from '../domains/conversation/features/command-approval/ui/CommandApprovalPageOwner.vue';
 import { initFileManager, syncFileManagerHandlers } from '../domains/workspace/services/file-manager/setup';
 import { requestSave } from '../domains/workspace/services/file-manager/index';
@@ -55,7 +57,7 @@ import {
 import { describeRendererPluginRegistryForDiagnostics } from './plugins/registry';
 import RendererPluginLoadFailureNotice from './plugins/components/RendererPluginLoadFailureNotice.vue';
 import { registerConversationResourceLinkPort } from '@/domains/conversation/features/resource-link';
-import { registerDocumentTypePresentationPort } from '@/domains/editor/features/document-references';
+import { registerDocumentTypePresentationPort } from '@/domains/editor/features/document-references/ports/documentTypePresentationPort';
 import { readDocumentTypeIcon, readDocumentTypeRecoveryAction, readDocumentTypePreviewComponent } from './plugins/documentTypePresentation';
 import { createConversationResourceLinkPort } from './workflows/conversation-resource-link/orchestration/createConversationResourceLinkPort';
 import { registerRunDocumentChangesPort } from '@/domains/conversation/features/run-document-changes';
@@ -125,6 +127,15 @@ const projectOverviewProjectId = computed(() => (
   scene.value.kind === 'project-overview' ? scene.value.projectId : null
 ));
 const scheduledTasksScene = computed(() => (scene.value.kind === 'scheduled-tasks' ? scene.value : null));
+// 浮动工具条仅服务于编辑器选区；在首次打开 Markdown 编辑器时再加载并常驻，避免首屏拉入编辑器依赖与 CSS。
+const shouldMountFloatingToolbar = ref(false);
+watch(
+  () => layoutStore.state.activeDocument?.type === 'editor',
+  (isEditorActive) => {
+    if (isEditorActive) shouldMountFloatingToolbar.value = true;
+  },
+  { immediate: true },
+);
 
 // 初始状态检查
 console.log('[App.vue] Initializing with scene:', scene.value.kind);
@@ -231,7 +242,7 @@ onBeforeUnmount(() => {
       :scene="scheduledTasksScene"
     />
   </AppLayout>
-  <FloatingToolbarContainer />
+  <FloatingToolbarContainer v-if="shouldMountFloatingToolbar" />
   <RendererPluginLoadFailureNotice :retry="retryRendererPluginLoad" />
   <WindowCloseDecisionHost />
 </template>

@@ -8,7 +8,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { renderToString as katexRenderToString } from 'katex'
+import { renderToString as katexRenderToString } from '@/shared/math/katexRuntime'
 import type { MathInlineNode } from 'stream-markdown-parser'
 
 const props = withDefaults(defineProps<{

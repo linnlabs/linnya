@@ -16,6 +16,8 @@
 
 <script setup>
 import { computed } from 'vue';
+import '../styles/FloatingToolbar.css';
+import '../styles/TextSelectionToolbar.css';
 import { floatingToolbarService } from '../service';
 import { FloatingToolbar, ToolbarGroup } from '@linnya/renderer-ui';
 

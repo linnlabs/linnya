@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { TableFillMessageKey } from './tableFillMessages';
 
 export const TABLE_FILL_MESSAGE_FALLBACKS = {
   'tableFill.card.step': '填充第 {index} 行',
@@ -12,7 +11,9 @@ export const TABLE_FILL_MESSAGE_FALLBACKS = {
   'tableFill.tool.mode.fill': '填充',
   'tableFill.tool.loadingWrite': '正在写入表格...',
   'tableFill.tool.modeLabel': '模式：{mode}',
-} as const satisfies Readonly<Record<TableFillMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type TableFillMessageKey = keyof typeof TABLE_FILL_MESSAGE_FALLBACKS;
 
 const TABLE_FILL_ENGLISH_MESSAGES = {
   'tableFill.card.step': 'Fill row {index}',

@@ -19,6 +19,10 @@
  * 点哪里都进入模型设置。不要为了让测试点到底栏而把底栏抬到玻璃之上；需要操作输入框的
  * 验收先登记一个模型，遮罩会按产品规则消失（见 conversation-command-permissions 场景）。
  */
+/*
+ * 遵循 design.md §7.4：固定模糊半径不再随 hover 过渡，避免每帧重建模糊绘制管线；
+ * 悬停通透感通过独立底色伪元素层的 opacity 过渡表达。
+ */
 .ai-assistant-input__model-setup-overlay {
   position: absolute;
   inset: 0;
@@ -36,12 +40,9 @@
   backdrop-filter: blur(7px) saturate(0.72);
   -webkit-backdrop-filter: blur(7px) saturate(0.72);
   animation: ai-assistant-input-model-setup-veil-in var(--duration-long) var(--ease-enter) both;
-  transition:
-    backdrop-filter var(--duration-long) var(--ease-standard),
-    -webkit-backdrop-filter var(--duration-long) var(--ease-standard);
 }
 
-/* 玻璃自身不上色，底色交给这一层，避免 backdrop-filter 与背景色互相叠加变脏。 */
+/* 玻璃自身不上色，底色交给独立伪元素层，避免 backdrop-filter 与背景色互相叠加变脏；悬停仅过渡该层 opacity。 */
 .ai-assistant-input__model-setup-overlay::before {
   position: absolute;
   inset: 0;
@@ -51,6 +52,8 @@
   border-radius: inherit;
   corner-shape: inherit;
   background-color: color-mix(in srgb, var(--conversation-footer-surface-bg) 64%, transparent);
+  opacity: 1;
+  transition: opacity var(--duration-long) var(--ease-standard);
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -60,15 +63,17 @@
 }
 
 /*
- * Motion Path 只移动光场中心，并不会把长条本身弯曲。
- * 因此用圆角边框蒙版裁切连续渐变光场，实际可见的光始终贴着描边，包括四个圆角。
- * 用 content-box 与 border-box 的差集挖空内部；不要裁切光场自身。
+ * 外层圆角边框蒙版裁切旋转锥形渐变，实际可见的双道流光始终贴着描边与四个圆角，
+ * 旋转仅驱动 transform 从而完全留在合成器线程执行。
  * 蒙版只影响绘制，不约束 scroll overflow；track 必须裁切越界光场，避免装饰动画撑大对话滚动范围。
  */
 .ai-assistant-input__model-setup-border-flow-track {
   position: absolute;
   inset: -1.25px;
   z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   box-sizing: border-box;
   padding: 1.25px;
   border-radius: inherit;
@@ -82,26 +87,28 @@
 }
 
 .ai-assistant-input__model-setup-border-flow-beam {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1;
-  /* track 覆盖原边框，路径落在 1.25px 蒙版环的中心。offset-path 只认圆弧，所以取与 squircle 轮廓等价的圆弧半径。 */
-  offset-path: inset(0.625px round calc(var(--conversation-footer-surface-outline-radius) - 0.625px)) border-box;
-  offset-distance: 0%;
-  offset-anchor: center;
-  offset-rotate: auto;
+  flex: none;
+  width: 150%;
+  min-height: 150%;
+  aspect-ratio: 1;
   pointer-events: none;
-  width: 160px;
-  height: 160px;
-  /* 连续径向渐变让中心亮、两侧收淡，经过转角时也不会露出方形光场的硬边。 */
-  background: radial-gradient(closest-side, var(--color-accent-light), transparent);
+  /* 对称两道细长柔和渐隐光束，张角收紧到 38deg 保持原边框流光克制占比。 */
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    color-mix(in srgb, var(--color-accent-light) 55%, transparent) 11deg,
+    var(--color-accent-light) 19deg,
+    color-mix(in srgb, var(--color-accent-light) 55%, transparent) 27deg,
+    transparent 38deg,
+    transparent 180deg,
+    color-mix(in srgb, var(--color-accent-light) 55%, transparent) 191deg,
+    var(--color-accent-light) 199deg,
+    color-mix(in srgb, var(--color-accent-light) 55%, transparent) 207deg,
+    transparent 218deg,
+    transparent 360deg
+  );
   opacity: 0.92;
   animation: ai-assistant-input-model-setup-glint-flow 24s linear infinite;
-}
-
-.ai-assistant-input__model-setup-border-flow-beam + .ai-assistant-input__model-setup-border-flow-beam {
-  animation-delay: -12s; /* scale-exempt: 两道光束错开半个周期的相位，不是动效时长 */
 }
 
 .ai-assistant-input__model-setup-content {
@@ -129,10 +136,13 @@
 
 .ai-assistant-input__model-setup-dot::after {
   position: absolute;
-  inset: 0;
+  /* 按终态 20px 直径光栅化再以 scale 缩放，走合成器线程且避免放大糊边。 */
+  inset: -7px;
   content: '';
   pointer-events: none;
   border-radius: inherit;
+  background-color: var(--color-accent);
+  opacity: 0;
   animation: ai-assistant-input-model-setup-ping 2.6s cubic-bezier(0.24, 0.7, 0.3, 1) infinite;
 }
 
@@ -146,9 +156,8 @@
     color var(--duration-medium) var(--ease-standard);
 }
 
-.ai-assistant-input__model-setup-overlay:hover {
-  backdrop-filter: blur(4px) saturate(0.85);
-  -webkit-backdrop-filter: blur(4px) saturate(0.85);
+.ai-assistant-input__model-setup-overlay:hover::before {
+  opacity: 0.56;
 }
 
 .ai-assistant-input__model-setup-overlay:hover .ai-assistant-input__model-setup-arrow {
@@ -185,24 +194,28 @@
 
 @keyframes ai-assistant-input-model-setup-ping {
   0% {
-    opacity: 1;
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 50%, transparent);
+    opacity: 0.5;
+    transform: scale(0.3);
   }
 
   70% {
     opacity: 0;
-    box-shadow: 0 0 0 7px color-mix(in srgb, var(--color-accent) 0%, transparent);
+    transform: scale(1);
   }
 
   100% {
     opacity: 0;
-    box-shadow: 0 0 0 7px color-mix(in srgb, var(--color-accent) 0%, transparent);
+    transform: scale(1);
   }
 }
 
 @keyframes ai-assistant-input-model-setup-glint-flow {
+  from {
+    transform: rotate(0deg);
+  }
+
   to {
-    offset-distance: 100%;
+    transform: rotate(360deg);
   }
 }
 
@@ -212,6 +225,10 @@
   .ai-assistant-input__model-setup-dot::after,
   .ai-assistant-input__model-setup-border-flow-beam {
     animation: none;
+  }
+
+  .ai-assistant-input__model-setup-dot::after {
+    opacity: 0;
   }
 
   /* 流光整体撤掉，只留 composer 自身的静态描边，避免出现一段固定不动的高光。 */

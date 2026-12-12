@@ -10,7 +10,7 @@
  * 细节实现：
  * - 类型定义 → pendingRevisionTypes.ts
  * - 表格解析 → pipeTableParser.ts
- * - 单条应用 → update/insert/deletePendingRevisionApplier.ts
+ * - 单条应用 → insertPendingRevisionApplier.ts；update/delete 走批量应用器
  */
 
 import type { Editor } from '@tiptap/core'
@@ -19,7 +19,7 @@ import type {
   ParsedPendingRevision,
   ApplyPendingRevisionsResult,
 } from './pendingRevisionTypes'
-import { batchApplyNonInsertPendingRevisions } from './updatePendingRevisionApplier'
+import { batchApplyNonInsertPendingRevisions } from './nonInsertPendingRevisionBatchApplier'
 import { batchApplyInsertPendingRevisions } from './insertPendingRevisionApplier'
 import { planPendingExecutionBatches } from './pendingBatchPlanner'
 import { applyChartPendingItems, partitionChartPendingRevisions } from './chart'

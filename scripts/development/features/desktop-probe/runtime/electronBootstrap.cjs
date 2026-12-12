@@ -32,10 +32,18 @@ if (process.type === 'browser') {
     BrowserWindow.prototype.moveTop = () => {};
   }
 
+  const MAIN_WINDOW_ROLE_ARGUMENT = '--linnya-window-role=main';
+
   // 必须拦截构造时的 show。保留原构造器身份，让 getAllWindows() 仍能发现窗口。
   const ProbeWindow = new Proxy(BrowserWindow, {
     construct(target, [options = {}, ...rest], newTarget) {
-      const wantsShow = options.show !== false;
+      const additionalArgs = Array.isArray(options?.webPreferences?.additionalArguments)
+        ? options.webPreferences.additionalArguments
+        : [];
+      const isMainWindowRole = additionalArgs.includes(MAIN_WINDOW_ROLE_ARGUMENT);
+      // 主窗口为消除首帧白屏改用 show: false 创建，不能再仅凭 options.show !== false 识别主窗口；
+      // 玩具验收窗口没有产品角色标记，沿用 options.show !== false 识别。
+      const wantsShow = isMainWindowRole || options.show !== false;
       const size = wantsShow ? { width, height, useContentSize: true } : {};
       // JS 定时器持续运行并不保证隐藏窗口继续交换合成帧。只让探针主窗口保持绘制，
       // 避免空闲后首次抓图等待重新提交画面。插件 Worker 保留自己的设置。
@@ -51,7 +59,9 @@ if (process.type === 'browser') {
         win.isFocused = () => !win.isDestroyed();
         win.webContents.on('did-finish-load', () => win.emit('focus'));
       }
-      if (wantsShow && mode === 'inactive') win.showInactive();
+      // 立即显示的窗口（如玩具验收窗口）直接在构造后以非激活态呈现；
+      // 延迟至首帧揭示的主窗口等产品调用 win.show() 时，再由上面覆写的 prototype.show 转为 showInactive()。
+      if (wantsShow && options.show !== false && mode === 'inactive') win.showInactive();
       console.log(`[probe-bootstrap] window intercepted mode=${mode} wantsShow=${wantsShow}`);
       return win;
     },

@@ -30,6 +30,7 @@ export function resolveThemePreference(
 export interface ThemeDomStyle {
   backgroundColor: string;
   color: string;
+  colorScheme?: string;
 }
 
 export interface ThemeDomElement {
@@ -48,6 +49,9 @@ export function clearThemeInlineStyles(targets: ThemeDomTargets): void {
   targets.body.style.color = '';
   targets.root.style.backgroundColor = '';
   targets.root.style.color = '';
+  if ('colorScheme' in targets.root.style) {
+    targets.root.style.colorScheme = '';
+  }
 }
 
 export function applyThemeToDom(theme: RendererUiTheme, targets: ThemeDomTargets): void {

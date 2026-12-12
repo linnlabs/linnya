@@ -1,5 +1,3 @@
-import type { SharedComponentMessageKey } from './sharedComponentMessages';
-
 /* Renderer UI 自带的确定性 fallback；Host resolver 只负责按当前 locale 覆盖。 */
 
 export const SHARED_COMPONENT_MESSAGE_FALLBACKS = {
@@ -86,7 +84,9 @@ export const SHARED_COMPONENT_MESSAGE_FALLBACKS = {
   'shared.segmentedTabs.ariaLabel': '分段切换',
   'shared.textInput.clear': '清除输入',
   'shared.textPopover.triggerTitle': '点击查看详情',
-} as const satisfies Readonly<Record<SharedComponentMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type SharedComponentMessageKey = keyof typeof SHARED_COMPONENT_MESSAGE_FALLBACKS;
 
 export const SHARED_COMPONENT_MESSAGE_CATALOGS = {
   'zh-CN': SHARED_COMPONENT_MESSAGE_FALLBACKS,

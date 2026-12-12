@@ -24,6 +24,7 @@
 
 <script setup>
 import { ref, watch, onMounted } from 'vue';
+import '@/shared/math/katexRuntime';
 import { renderWorkspaceLatex } from '@linnya/markdown-document-core/workspace-presentation';
 
 const props = defineProps({

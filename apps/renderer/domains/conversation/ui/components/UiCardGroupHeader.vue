@@ -27,9 +27,17 @@
         <span
           class="ui-card-header-text"
           :class="{ 'is-streaming': isActive }"
-          :data-header-text="headerText"
         >
           {{ headerText }}
+          <span
+            class="ui-card-header-shimmer"
+            aria-hidden="true"
+          >
+            <span
+              class="ui-card-header-shimmer-mask"
+              :data-header-text="headerText"
+            />
+          </span>
         </span>
       </div>
       <slot />

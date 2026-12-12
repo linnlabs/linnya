@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { DocumentPreviewMessageKey } from './documentPreviewMessages';
 
 export const DOCUMENT_PREVIEW_MESSAGE_FALLBACKS = {
   'documentPreview.surface.label': '文档只读预览',
@@ -11,7 +10,9 @@ export const DOCUMENT_PREVIEW_MESSAGE_FALLBACKS = {
   'documentPreview.error.read': '无法预览此文档，请稍后重试。',
   'documentPreview.error.open': '无法打开此文档，请稍后重试。',
   'documentPreview.error.recover': '无法启用对应插件，请稍后重试。',
-} as const satisfies Readonly<Record<DocumentPreviewMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type DocumentPreviewMessageKey = keyof typeof DOCUMENT_PREVIEW_MESSAGE_FALLBACKS;
 
 const DOCUMENT_PREVIEW_ENGLISH_MESSAGES = {
   'documentPreview.surface.label': 'Read-only document preview',

@@ -1,3 +1,6 @@
+// 嵌入式 Markdown 编辑器（Canvas/Knowledge 等插件）复用正式编辑器样式与 KaTeX 运行时。
+import '@/domains/editor/styles/index.css';
+import '@/shared/math/katexRuntime';
 import { assertProseMirrorJsonMatchesSchema } from '@linnya/markdown-domain/editing';
 import { Editor } from '@tiptap/vue-3';
 import { JsonValueSchema, type JsonValue } from '@app/schemas';

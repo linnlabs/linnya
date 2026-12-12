@@ -94,23 +94,23 @@
     <!-- 全局模态框 -->
     <GlobalModals />
 
-    <!-- 全局 LaTeX 输入面板 -->
-    <LatexInputPanel />
+    <!-- 全局 LaTeX 输入面板（打开 Markdown 编辑器后再挂载，避免首屏提前拉入编辑器与 KaTeX chunk） -->
+    <LatexInputPanel v-if="hasOpenedEditorDocument" />
     
     <!-- 通知栏 -->
     <GlobalNotificationBar :reserved-trailing-width="notificationReservedTrailingWidth" />
     
     <!-- 块操作菜单 -->
-    <BlockActionMenu />
+    <BlockActionMenu v-if="hasOpenedEditorDocument" />
     <!-- 块菜单“查看 Markdown 原文” -->
-    <MarkdownSourceDialog />
+    <MarkdownSourceDialog v-if="hasOpenedEditorDocument" />
     <!-- 块菜单“抽成新笔记” -->
-    <NoteExtractionDialog :project-name="activeProjectName" />
+    <NoteExtractionDialog v-if="hasOpenedEditorDocument" :project-name="activeProjectName" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted } from 'vue';
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
 import { useUIStore } from '@/shared/stores/ui';
 import { useLayoutStore } from './store/layoutStore';
 import { useEditorDocumentSettingsStore } from '@/domains/editor/features/DocumentSettings';
@@ -180,6 +180,14 @@ const documentShellClass = computed(() => {
 // 中文说明：独立 MarkdownEditorPage 已由 WorkspaceStage 承接；平台 Markdown editor chrome
 // 只属于历史独立编辑页，不能在 workspace 文档 pane 上重复挂载。
 const isEditorChromeActive = computed(() => false);
+const hasOpenedEditorDocument = ref(false);
+watch(
+  () => isEditorChromeActive.value || shellDocumentType.value === 'editor',
+  (active) => {
+    if (active) hasOpenedEditorDocument.value = true;
+  },
+  { immediate: true },
+);
 const notificationReservedTrailingWidth = computed(() => {
   const hasEditorCharacterCount =
     (isEditorChromeActive.value || shellDocumentType.value === 'editor') &&

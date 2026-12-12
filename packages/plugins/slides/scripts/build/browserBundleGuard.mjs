@@ -5,10 +5,13 @@ const FORBIDDEN_BROWSER_MODULE_FRAGMENTS = [
   '/node_modules/typescript/',
 ];
 
-/** ECharts core 与 zrender 是不同运行时边界，单独分块后均保持在默认预算内。 */
+/** ECharts core、zrender 与 Konva 是独立运行时边界，单独分块后既不超预算，又保证插件内共享单一 Konva 实例。 */
 export function resolveSlidesBrowserManualChunk(moduleId) {
   if (moduleId.includes('/node_modules/zrender/')) {
     return 'zrender-runtime';
+  }
+  if (moduleId.includes('/node_modules/konva/') || moduleId.includes('/node_modules/vue-konva/')) {
+    return 'konva-runtime';
   }
   return undefined;
 }

@@ -15,7 +15,8 @@
         "echarts/core",
         "echarts/features",
         "echarts/renderers",
-        "konva"
+        "konva",
+        "vue-konva"
       ],
       "backendWatchConfig": "tsup.plugin.config.ts"
     }
@@ -84,6 +85,7 @@
     "pptxgenjs": "^4.0.1",
     "typescript": "^5.5.4",
     "uuid": "^11.1.1",
+    "vue-konva": "^3.4.0",
     "yoga-layout": "^3.2.1",
     "zod": "^4.6.7"
   },
