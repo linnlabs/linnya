@@ -2,20 +2,16 @@ import {
   buildModelImageGenerationRoute,
   IMAGE_GENERATION_ROUTE_PROFILE_CONSTRAINTS,
 } from '@app/schemas/model-inference';
-import type { CredentialReference, InferenceEndpointView, ModelConfig } from 'src/domains/model-catalog';
+import type { ModelConfig, UserModelRegistration } from 'src/domains/model-catalog';
+import { bindRegistrationEndpoint, type EndpointRegistration } from '../../model-onboarding';
 import type { ProviderImageModelDefinition } from '@linnya/provider-catalog';
 import type { ResolvedProviderOnboardingImageRuntimeBinding } from 'src/app-hosts/linnya/adapters/inference';
-import type { DirectProviderModelRegistrationPlan } from './buildDirectProviderModelRegistration';
 
-export interface BuildDirectProviderImageModelRegistrationInput {
+export interface BuildDirectProviderImageModelRegistrationInput extends EndpointRegistration {
   readonly modelId: string;
-  readonly endpointResourceId: string;
   readonly imageModel: ProviderImageModelDefinition;
   readonly binding: ResolvedProviderOnboardingImageRuntimeBinding;
   readonly displayName?: string;
-  readonly credentialSecret?: string;
-  readonly credentialReference?: CredentialReference;
-  readonly reusableEndpoint?: InferenceEndpointView;
 }
 
 /**
@@ -25,9 +21,8 @@ export interface BuildDirectProviderImageModelRegistrationInput {
  */
 export function buildDirectProviderImageModelRegistration(
   input: BuildDirectProviderImageModelRegistrationInput
-): DirectProviderModelRegistrationPlan {
-  const endpointId =
-    input.reusableEndpoint?.endpoint_id ?? `${input.binding.endpoint_id}:${input.endpointResourceId}`;
+): UserModelRegistration {
+  const { endpointId, endpoint } = bindRegistrationEndpoint(input);
   const constraints = IMAGE_GENERATION_ROUTE_PROFILE_CONSTRAINTS[input.binding.route_profile_id];
   const model: ModelConfig = {
     id: input.modelId,
@@ -52,23 +47,6 @@ export function buildDirectProviderImageModelRegistration(
 
   return {
     model,
-    inferenceEndpoint: input.reusableEndpoint
-      ? {
-          kind: 'existing',
-          inference_endpoint_id: input.reusableEndpoint.id,
-          credential_secret: input.credentialSecret,
-        }
-      : {
-          kind: 'create',
-          endpoint: {
-            id: input.endpointResourceId,
-            route_profile_id: input.binding.route_profile_id,
-            endpoint_id: endpointId,
-            base_url: input.binding.base_url,
-            auth_profile: input.binding.auth_profile,
-            credential_reference: input.credentialReference,
-            credential_secret: input.credentialSecret,
-          },
-        },
+    endpoint,
   };
 }

@@ -1,36 +1,44 @@
+import { customApiCatalogFailure } from '../functions/customApiCatalogFailure';
+import { buildCustomCapabilityRegistration } from '../functions/buildCustomCapabilityRegistration';
 import { assertCustomApiGroupModelKind } from '../functions/assertCustomApiGroupModelKind';
 import type {
   CustomApiModelRegistrationCommand,
+  CustomCapabilityModelCommand,
   CustomApiModelRegistrationResponse,
 } from '@app/schemas/custom-api-onboarding';
-import { ModelCatalogConflictError } from 'src/domains/model-catalog';
 import type { CustomApiOnboardingDependencies } from '../definitions/customApiOnboardingPorts';
-import { CustomApiOnboardingError } from '../definitions/customApiOnboardingError';
 import { planCustomApiModelRegistration } from '../functions/planCustomApiModelRegistration';
 
 export async function registerCustomApiModels(
-  command: CustomApiModelRegistrationCommand,
+  command: CustomApiModelRegistrationCommand | CustomCapabilityModelCommand,
   dependencies: CustomApiOnboardingDependencies
 ): Promise<CustomApiModelRegistrationResponse> {
-  const revision = dependencies.modelCatalog.getUserRevision();
+  const { modelCatalog, idFactory } = dependencies;
+  const revision = modelCatalog.getUserRevision();
+  const language = 'models' in command;
+  const groups = modelCatalog.getCustomApiGroups();
+  const endpoints = modelCatalog.getInferenceEndpoints();
   assertCustomApiGroupModelKind(
     command.provider_name,
-    undefined,
-    dependencies.modelCatalog.getCustomApiGroups(),
-    dependencies.modelCatalog.getInferenceEndpoints()
+    language ? undefined : command.api_format,
+    groups,
+    endpoints
   );
-  const firstModelId = dependencies.idFactory.create();
-  const endpointResourceId = dependencies.idFactory.create();
-  const { registrations, preferences } = planCustomApiModelRegistration(
-    command,
-    dependencies.modelCatalog.getInferenceEndpoints(),
-    {
-      endpointResourceId,
-      modelIds: command.models.map((_item, index) =>
-        index === 0 ? firstModelId : dependencies.idFactory.create()
-      ),
-    }
-  );
+  const firstModelId = idFactory.create();
+  const endpointResourceId = idFactory.create();
+  const { registrations, preferences } = language
+    ? planCustomApiModelRegistration(command, endpoints, {
+        endpointResourceId,
+        modelIds: command.models.map((_, index) =>
+          index === 0 ? firstModelId : idFactory.create()
+        ),
+      })
+    : {
+        registrations: [
+          buildCustomCapabilityRegistration(command, firstModelId, endpointResourceId),
+        ],
+        preferences: [],
+      };
   try {
     // 两个持久化 owner 不能假装拥有分布式事务：先保存不可见的新 ID 偏好，
     // 再一次发布整批目录。目录失败只留下孤儿偏好，启动 reconcile 会清理它们。
@@ -42,18 +50,10 @@ export async function registerCustomApiModels(
       revision
     );
   } catch (error: unknown) {
-    if (error instanceof ModelCatalogConflictError) {
-      throw new CustomApiOnboardingError(
-        'custom_api_onboarding.configuration_changed',
-        error.message,
-        409
-      );
-    }
-    // 凭据存储或上游错误内容不属于 Renderer 的公开错误合同。
-    throw new CustomApiOnboardingError(
+    throw customApiCatalogFailure(
+      error,
       'custom_api_onboarding.registration_failed',
-      '自定义 API 模型注册失败',
-      500
+      language ? '自定义 API 模型注册失败' : '模型保存失败，请检查连接配置'
     );
   }
   const ids = registrations.map(item => item.model.id);

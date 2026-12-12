@@ -1,8 +1,9 @@
+import { customApiCatalogFailure } from '../functions/customApiCatalogFailure';
 import type {
   CustomApiProviderRefreshCommand,
   CustomApiProviderRefreshResponse,
 } from '@app/schemas/custom-api-onboarding';
-import { ModelCatalogConflictError, ModelDiscoveryError } from 'src/domains/model-catalog';
+import { ModelDiscoveryError } from 'src/domains/model-catalog';
 
 import { CustomApiOnboardingError } from '../definitions/customApiOnboardingError';
 import type { CustomApiOnboardingDependencies } from '../definitions/customApiOnboardingPorts';
@@ -85,17 +86,11 @@ export async function refreshCustomApiProvider(
     };
   } catch (error: unknown) {
     if (error instanceof CustomApiOnboardingError) throw error;
-    if (error instanceof ModelCatalogConflictError) {
-      throw new CustomApiOnboardingError(
-        'custom_api_onboarding.configuration_changed',
-        error.message,
-        409
-      );
-    }
     // 远端响应可能包含认证信息，不将原始错误正文或请求头回传 Renderer。
     const authenticationFailed =
       error instanceof ModelDiscoveryError && error.code === 'model_discovery.auth_failed';
-    throw new CustomApiOnboardingError(
+    throw customApiCatalogFailure(
+      error,
       'custom_api_onboarding.refresh_failed',
       authenticationFailed
         ? '已保存的 API Key 鉴权失败，请编辑供应商检查 Key'

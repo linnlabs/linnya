@@ -45,12 +45,8 @@ export function buildCustomApiProviderRefreshDiff(
           ...buildCustomApiModelRegistration({
             modelId,
             endpointId: target.endpoint.endpoint_id,
-            command: {
-              api_format: target.apiFormat,
-              base_url: target.endpoint.base_url,
-              provider_name: providerName,
-              models: [item],
-            },
+            providerName,
+            baseUrl: target.endpoint.base_url,
             model: item,
             binding: readCustomApiRuntimeBinding(target.apiFormat),
           }),

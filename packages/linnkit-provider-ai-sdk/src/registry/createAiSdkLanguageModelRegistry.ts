@@ -1,54 +1,8 @@
-import type { AiSdkInferenceCapabilityId } from '../definitions/aiSdkCapabilityIds';
 import type {
-  AiSdkLanguageModelFactoryEntry,
   AiSdkLanguageModelFactoryInput,
   AiSdkLanguageModelRegistry,
 } from '../definitions/aiSdkInferenceSurface';
-import { ANTHROPIC_LANGUAGE_MODEL_FACTORIES } from '../providers/anthropic/anthropicLanguageModelFactories';
-import { ALIBABA_LANGUAGE_MODEL_FACTORIES } from '../providers/alibaba/alibabaLanguageModelFactories';
-import { CEREBRAS_LANGUAGE_MODEL_FACTORIES } from '../providers/cerebras/cerebrasLanguageModelFactories';
-import { COHERE_LANGUAGE_MODEL_FACTORIES } from '../providers/cohere/cohereLanguageModelFactories';
-import { OPENAI_COMPATIBLE_LANGUAGE_MODEL_FACTORIES } from '../providers/compatible/openAiCompatibleLanguageModelFactories';
-import { DEEPINFRA_LANGUAGE_MODEL_FACTORIES } from '../providers/deepinfra/deepInfraLanguageModelFactories';
-import { DEEPSEEK_LANGUAGE_MODEL_FACTORIES } from '../providers/deepseek/deepSeekLanguageModelFactories';
-import { FIREWORKS_LANGUAGE_MODEL_FACTORIES } from '../providers/fireworks/fireworksLanguageModelFactories';
-import { GOOGLE_LANGUAGE_MODEL_FACTORIES } from '../providers/google/googleLanguageModelFactories';
-import { GROQ_LANGUAGE_MODEL_FACTORIES } from '../providers/groq/groqLanguageModelFactories';
-import { MINIMAX_LANGUAGE_MODEL_FACTORIES } from '../providers/minimax/miniMaxLanguageModelFactories';
-import { MISTRAL_LANGUAGE_MODEL_FACTORIES } from '../providers/mistral/mistralLanguageModelFactories';
-import { MOONSHOT_LANGUAGE_MODEL_FACTORIES } from '../providers/moonshot/moonshotLanguageModelFactories';
-import { OPENAI_LANGUAGE_MODEL_FACTORIES } from '../providers/openai/openAiLanguageModelFactories';
-import { OPENROUTER_LANGUAGE_MODEL_FACTORIES } from '../providers/openrouter/openRouterLanguageModelFactories';
-import { OLLAMA_LANGUAGE_MODEL_FACTORIES } from '../providers/ollama/ollamaLanguageModelFactories';
-import { TOGETHERAI_LANGUAGE_MODEL_FACTORIES } from '../providers/togetherai/togetherAiLanguageModelFactories';
-import { XAI_LANGUAGE_MODEL_FACTORIES } from '../providers/xai/xAiLanguageModelFactories';
-import { ZAI_LANGUAGE_MODEL_FACTORIES } from '../providers/zai/zaiLanguageModelFactories';
-
-const AI_SDK_LANGUAGE_MODEL_FACTORIES = {
-  ...OPENAI_LANGUAGE_MODEL_FACTORIES,
-  ...OPENAI_COMPATIBLE_LANGUAGE_MODEL_FACTORIES,
-  ...ANTHROPIC_LANGUAGE_MODEL_FACTORIES,
-  ...GOOGLE_LANGUAGE_MODEL_FACTORIES,
-  ...DEEPSEEK_LANGUAGE_MODEL_FACTORIES,
-  ...MINIMAX_LANGUAGE_MODEL_FACTORIES,
-  ...MOONSHOT_LANGUAGE_MODEL_FACTORIES,
-  ...ALIBABA_LANGUAGE_MODEL_FACTORIES,
-  ...MISTRAL_LANGUAGE_MODEL_FACTORIES,
-  ...XAI_LANGUAGE_MODEL_FACTORIES,
-  ...GROQ_LANGUAGE_MODEL_FACTORIES,
-  ...CEREBRAS_LANGUAGE_MODEL_FACTORIES,
-  ...OPENROUTER_LANGUAGE_MODEL_FACTORIES,
-  ...FIREWORKS_LANGUAGE_MODEL_FACTORIES,
-  ...TOGETHERAI_LANGUAGE_MODEL_FACTORIES,
-  ...DEEPINFRA_LANGUAGE_MODEL_FACTORIES,
-  ...COHERE_LANGUAGE_MODEL_FACTORIES,
-  ...ZAI_LANGUAGE_MODEL_FACTORIES,
-  ...OLLAMA_LANGUAGE_MODEL_FACTORIES,
-} satisfies Record<AiSdkInferenceCapabilityId, AiSdkLanguageModelFactoryEntry>;
-
-const FACTORY_ENTRIES: readonly AiSdkLanguageModelFactoryEntry[] = Object.freeze(
-  Object.values(AI_SDK_LANGUAGE_MODEL_FACTORIES)
-);
+import { FACTORY_ENTRIES } from '../providers/factoryRegistry';
 
 const FACTORIES_BY_CAPABILITY = new Map(
   FACTORY_ENTRIES.map(entry => [entry.capability_id, entry] as const)

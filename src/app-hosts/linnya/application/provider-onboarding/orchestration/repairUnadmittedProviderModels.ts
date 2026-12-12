@@ -1,3 +1,4 @@
+import { requireProviderConnection } from '../functions/requireProviderConnection';
 import { resolveProviderOnboardingModelRuntimeBinding } from 'src/app-hosts/linnya/adapters/inference';
 import { getLogger } from 'src/shared/logger';
 
@@ -50,15 +51,10 @@ export async function repairUnadmittedProviderModels(
   signal?: AbortSignal
 ): Promise<ProviderModelRepairResult> {
   signal?.throwIfAborted();
-  const catalogEntry = dependencies.providerCatalog.getConnection(providerConnectionDefinitionId);
-  if (!catalogEntry) {
-    throw new ProviderOnboardingError(
-      'provider_onboarding.provider_not_found',
-      'Provider 不存在',
-      404
-    );
-  }
-  const { provider, connection } = catalogEntry;
+  const { provider, connection } = requireProviderConnection(
+    dependencies.providerCatalog,
+    providerConnectionDefinitionId
+  );
   const authMethod = resolveProviderOnboardingAuthMethod(connection);
   if (!canRepairUnadmittedProviderModels(connection) || !authMethod) {
     throw new ProviderOnboardingError(
@@ -135,7 +131,7 @@ export async function repairUnadmittedProviderModels(
       }),
       reusableEndpoint,
     });
-    await dependencies.modelCatalog.replaceUnadmittedUserModel(plan.model, plan.inferenceEndpoint);
+    await dependencies.modelCatalog.replaceUnadmittedUserModel(plan.model, plan.endpoint);
     repairedModelCount += 1;
   }
   logger.info('provider_onboarding.unadmitted_models_repaired', {

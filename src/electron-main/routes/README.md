@@ -34,7 +34,7 @@ Provider route 装配完成本地 durable intent 恢复与账号能力投影后�
 以 `index.ts` 和各 router 为事实源，当前主要包括：
 
 - `/health`：App Server 健康与关键服务可用性；
-- `/api/v1/providers`、`provider-accounts`、`provider-onboarding`、`custom-api-onboarding`、`ollama-onboarding`、`models`、`model-picker`：模型与 Provider 产品接口；
+- `/api/v1/providers`、`provider-accounts`、`provider-onboarding`、`custom-api-onboarding`、`ollama-onboarding`、`models`、`model-picker`：模型与 Provider 产品接口。三个注册入口在 [modelOnboardingRouter](./modelOnboardingRouter.ts) 内共用命令校验与响应处理，各自挂载并只透传所属用例的业务错误；
 - `/api/v1/transcription`、`/api/v1/knowledge-base`：业务服务接口；
 - `/api/v1/conversation`、`/api/v1/workspace`、`/api/v1/storage-space`：Conversation、受管资源和存储空间；
 - `/api/v1/project-conversations`：项目概览的对话页（列表、详情、搜索、占用测量），见 [Project Conversations](../../app-hosts/linnya/application/project-conversations/README.md)；

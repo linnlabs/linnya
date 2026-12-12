@@ -7,7 +7,6 @@ import type {
 } from '@app/schemas/provider-onboarding';
 import type {
   InferenceEndpointSelection,
-  InferenceEndpointView,
   ModelConfig,
   UnadmittedUserModel,
 } from 'src/domains/model-catalog';
@@ -15,11 +14,7 @@ import type {
   ProviderCatalogGeneration,
   ProviderConnectionCatalogEntry,
 } from '@linnya/provider-catalog';
-import type {
-  BeginProviderModelRegistrationInput,
-  ConfiguredProvider,
-  PendingProviderModelRegistration,
-} from 'src/domains/provider-configuration';
+import type { RegistrationCatalog, RegistrationConfiguration } from '../../model-onboarding';
 import type { ProviderOnboardingRuntimeBinding } from 'src/app-hosts/linnya/adapters/inference';
 import type { ProviderAccountModelDefinition } from 'src/domains/provider-account';
 
@@ -34,12 +29,9 @@ export interface ProviderOnboardingRuntimeBindingPort {
   get(providerConnectionDefinitionId: string): ProviderOnboardingRuntimeBinding | undefined;
 }
 
-export interface ProviderOnboardingModelCatalogPort {
-  getModel(modelConfigId: string): ModelConfig | undefined;
+export interface ProviderOnboardingModelCatalogPort extends RegistrationCatalog {
   /** 启动时停用（未通过准入）的用户模型：仍保留 Provider 归属，但不在运行目录里。 */
   getUnadmittedUserModels(): readonly UnadmittedUserModel[];
-  getInferenceEndpoints(): InferenceEndpointView[];
-  registerUserModel(model: ModelConfig, endpoint: InferenceEndpointSelection): Promise<void>;
   /** 用按 Provider 定义重建的模型替换同 ID 的停用条目；归属不变，所以不经过注册 intent。 */
   replaceUnadmittedUserModel(
     model: ModelConfig,
@@ -52,16 +44,7 @@ export interface ProviderOnboardingModelCatalogPort {
   ): Promise<void>;
 }
 
-export interface ProviderOnboardingConfigurationPort {
-  getByProviderConnectionDefinitionId(
-    providerConnectionDefinitionId: string
-  ): ConfiguredProvider | undefined;
-  beginModelRegistration(
-    input: BeginProviderModelRegistrationInput
-  ): Promise<PendingProviderModelRegistration>;
-  completeModelRegistration(intentId: string): Promise<void>;
-  cancelModelRegistration(intentId: string): Promise<void>;
-}
+export type ProviderOnboardingConfigurationPort = RegistrationConfiguration;
 
 /** OAuth/device-flow 账号只向 onboarding 暴露稳定引用，不暴露 token。 */
 export interface ProviderOnboardingAccountPort {
