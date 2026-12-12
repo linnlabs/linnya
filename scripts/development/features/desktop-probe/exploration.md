@@ -39,7 +39,7 @@ Shell API 记录请求后按 Electron 的成功返回形状完成。原生打开
 | 启动失败后的处理选择 | [应用生命周期](../../../../src/electron-main/app-lifecycle.ts) | `dialog.showMessageBox`，返回「退出」 |
 | 主窗口未聚焦时发布系统通知 | [桌面通知](../../../../src/electron-main/desktop-capabilities/desktop-notice/createDesktopNoticeDelivery.ts) | `Notification.show`，记录调用后关闭通知对象 |
 
-同一引导还拦截应用生命周期的 `dialog.showErrorBox`（启动失败确认框自身报错时）、macOS 的 `systemPreferences.askForMediaAccess`（返回拒绝）和 Shell IPC 的 `Menu.popup`（记录窗口后结束）。这些调用均可拦截。
+同一引导还拦截应用生命周期的 `dialog.showErrorBox`（启动失败确认框自身报错时）和 macOS 的 `systemPreferences.askForMediaAccess`（返回拒绝）。
 
 探索实例的 Electron 和子进程使用实例目录内独立的 `home/`。外部 Agent 安装可以写入该目录。技能安装夹具只建立合成 Agent 配置目录。原生 Main 复制诊断时只记录写入请求。Renderer 在 preload 中替换 Web Clipboard API、编辑快捷键和 `execCommand` 的复制、剪切及粘贴。日志只记录操作名。每次页面载入都有独立的模拟剪贴板，包含操作系统数据或依赖系统及跨应用粘贴的动作应排除。用 `node scripts/development/features/desktop-probe/acceptance/exploration-isolation.acceptance.mjs` 跑隐藏验收，检查合成技能写入、复制、剪切与粘贴，同时确认系统剪贴板变化计数。
 

@@ -174,10 +174,9 @@ test('系统调用只写日志，原生文件和消息对话框按取消结束',
   const journal = join(dir, 'effects.jsonl');
   const unexpected = () => { throw new Error('原生调用穿过了探针'); };
   class BrowserWindow { id = 12; }
-  class Menu { popup() { unexpected(); } }
   class Notification extends EventEmitter { show() { unexpected(); } }
   const electron = {
-    BrowserWindow, Menu, Notification, ipcMain: new EventEmitter(),
+    BrowserWindow, Notification, ipcMain: new EventEmitter(),
     clipboard: { writeText: unexpected },
     shell: { openExternal: unexpected, showItemInFolder: unexpected, openPath: unexpected },
     dialog: { showOpenDialog: unexpected, showSaveDialog: unexpected, showMessageBox: unexpected, showErrorBox: unexpected },
@@ -197,7 +196,6 @@ test('系统调用只写日志，原生文件和消息对话框按取消结束',
     await expect(electron.dialog.showMessageBox({ buttons: ['Retry', 'No'], defaultId: 0 }))
       .resolves.toEqual({ response: 1, checkboxChecked: false });
     expect(electron.dialog.showErrorBox('启动失败', '测试')).toBeUndefined();
-    expect(new Menu().popup({ window })).toBeUndefined();
     const notice = new Notification({ body: 'private notification' });
     let closed = false;
     notice.on('close', () => { closed = true; });
@@ -209,13 +207,12 @@ test('系统调用只写日志，原生文件和消息对话框按取消结束',
     expect(lines.map(line => line.method)).toEqual([
       'shell.openExternal', 'shell.showItemInFolder', 'shell.openPath', 'dialog.showOpenDialog',
       'dialog.showSaveDialog', 'dialog.showMessageBox', 'dialog.showMessageBox.result',
-      'dialog.showMessageBox', 'dialog.showMessageBox.result', 'dialog.showErrorBox', 'Menu.popup',
+      'dialog.showMessageBox', 'dialog.showMessageBox.result', 'dialog.showErrorBox',
       'Notification.show', 'clipboard.writeText', 'renderer.clipboard.cut',
     ]);
     expect(lines[0].args).toEqual(['https://example.invalid']);
     expect(lines[3].args).toEqual([{ windowId: 12 }, { properties: ['openFile'] }]);
     expect(lines[6]).toMatchObject({ id: lines[5].id, outcome: 'canceled', response: 0 });
-    expect(lines.find(line => line.method === 'Menu.popup').args).toEqual([{ window: { windowId: 12 } }]);
     expect(lines.slice(-3).map(line => line.args)).toEqual([[], [], []]);
   } finally {
     rmSync(dir, { recursive: true, force: true });

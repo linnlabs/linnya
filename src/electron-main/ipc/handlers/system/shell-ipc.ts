@@ -9,8 +9,7 @@
  *
  * 核心职责:
  * - 在文件管理器中显示文件
- * - 上下文菜单操作
- * - 其他系统级交互
+ * - 用系统浏览器打开外部链接
  *
  * 设计原则:
  * - 单一职责: 仅处理 Shell 相关的 IPC
@@ -18,7 +17,7 @@
  * - 跨平台兼容: 考虑不同操作系统的差异
  */
 
-import { ipcMain, shell, Menu, BrowserWindow } from 'electron';
+import { ipcMain, shell } from 'electron';
 import type { UserFacingMessage } from '@app/schemas';
 import { MediaPathNotAllowedError } from '../../../../features/system/media/definitions/mediaErrors';
 import {
@@ -112,38 +111,6 @@ export function registerShellHandlers(): void {
       }
       return createShellOperationFailure(error, 'system.shell.item.showInFolderFailed');
     }
-  });
-
-  /**
-   * 显示文件/文件夹上下文菜单
-   */
-  ipcMain.on('show-item-context-menu', (event, itemPath: string, itemType: 'file' | 'folder') => {
-    console.log(`[ShellIPC] 收到显示上下文菜单请求: ${itemPath} (类型: ${itemType})`);
-    const window = BrowserWindow.fromWebContents(event.sender);
-    if (!window) return;
-
-    const template = [
-      {
-        label: '重命名',
-        click: () => {
-          console.log(`[ShellIPC] 点击重命名: ${itemPath}. 发送trigger-rename事件`);
-          event.sender.send('trigger-rename', itemPath);
-        },
-      },
-      {
-        label: '删除',
-        click: () => {
-          console.log(`[ShellIPC] 点击删除: ${itemPath}. 发送trigger-delete事件`);
-          event.sender.send('trigger-delete', itemPath);
-        },
-      },
-      // 可添加更多菜单项
-      // { type: 'separator' },
-      // { label: '在文件管理器中显示' }
-    ];
-
-    const menu = Menu.buildFromTemplate(template);
-    menu.popup({ window });
   });
 
   console.log('[ShellIPC] Shell 相关 IPC 处理器已注册');

@@ -13,7 +13,6 @@ const showItemInFolder = vi.hoisted(() => vi.fn());
 vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: IpcHandler) => handlers.set(channel, handler),
-    on: vi.fn(),
   },
   shell: { showItemInFolder },
 }));
