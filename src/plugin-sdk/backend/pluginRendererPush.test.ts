@@ -1,40 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  clearPluginRuntimeStateForTests,
-  setPluginRuntimeStateForTests,
-} from 'src/app-hosts/linnya/plugin-registry/pluginRuntimeState';
-import { backendPluginRegistry } from 'src/app-hosts/linnya/plugin-registry/registry';
-import {
-  clearBackendRendererIntegrationPortForTesting,
-  installBackendRendererIntegrationPort,
-} from 'src/app-hosts/linnya/desktop-capabilities';
 import { PLUGIN_RENDERER_PUSH_CHANNEL, broadcastRendererPluginMessage } from './pluginRendererPush';
+import { installPluginHostTestRuntime, resetPluginHostTestRuntime } from './testRuntime';
 
 describe('pluginRendererPush', () => {
-  const publishPluginRendererPush = vi.fn();
+  afterEach(resetPluginHostTestRuntime);
 
-  beforeEach(() => {
-    clearPluginRuntimeStateForTests();
-    backendPluginRegistry.clear();
-    clearBackendRendererIntegrationPortForTesting();
-    publishPluginRendererPush.mockReset();
-    installBackendRendererIntegrationPort({
-      publishTranscriptionProgress: vi.fn(),
-      publishWorkspaceMutation: vi.fn(),
-      publishPluginRendererPush,
-      publishTodosChanged: vi.fn(),
-      publishModelsChanged: vi.fn(),
-      publishConversationActivityChanged: vi.fn(),
-      publishScheduledTasksChanged: vi.fn(),
-      publishPluginsChanged: vi.fn(),
-      publishPluginDataChanged: vi.fn(),
-      publishPluginInstallProgress: vi.fn(),
-    });
-  });
-
-  function registerPushTestPlugin(): void {
-    backendPluginRegistry.register({
+  function installPushTestPlugin(enabledPluginIds: readonly string[]) {
+    const publish = vi.fn();
+    const plugin = {
       meta: {
         id: 'push-test',
         name: 'Push Test',
@@ -46,15 +20,17 @@ describe('pluginRendererPush', () => {
       rendererPush: {
         channels: ['push-test:changed'],
       },
+    };
+    installPluginHostTestRuntime({
+      installedPluginIds: ['platform', 'push-test'],
+      enabledPluginIds,
+      rendererPush: { plugin, publish },
     });
+    return publish;
   }
 
   it('broadcasts declared plugin push events through the generic plugin channel', () => {
-    registerPushTestPlugin();
-    setPluginRuntimeStateForTests({
-      installedPluginIds: ['platform', 'push-test'],
-      enabledPluginIds: ['platform', 'push-test'],
-    });
+    const publishPluginRendererPush = installPushTestPlugin(['platform', 'push-test']);
 
     broadcastRendererPluginMessage('push-test', 'push-test:changed', { nodeId: 'node-1' });
 
@@ -67,11 +43,7 @@ describe('pluginRendererPush', () => {
   });
 
   it('rejects disabled plugins before sending', () => {
-    registerPushTestPlugin();
-    setPluginRuntimeStateForTests({
-      installedPluginIds: ['platform', 'push-test'],
-      enabledPluginIds: ['platform'],
-    });
+    const publishPluginRendererPush = installPushTestPlugin(['platform']);
 
     expect(() => broadcastRendererPluginMessage('push-test', 'push-test:changed', {}))
       .toThrow('插件未启用');
@@ -79,11 +51,7 @@ describe('pluginRendererPush', () => {
   });
 
   it('rejects undeclared push channels before sending', () => {
-    registerPushTestPlugin();
-    setPluginRuntimeStateForTests({
-      installedPluginIds: ['platform', 'push-test'],
-      enabledPluginIds: ['platform', 'push-test'],
-    });
+    const publishPluginRendererPush = installPushTestPlugin(['platform', 'push-test']);
 
     expect(() => broadcastRendererPluginMessage('push-test', 'push-test:unknown', {}))
       .toThrow('插件未声明 renderer push channel');
