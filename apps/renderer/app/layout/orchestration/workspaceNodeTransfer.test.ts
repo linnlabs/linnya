@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   projectTree: [{ id: 'node-before' }],
   inspect: vi.fn(),
   transfer: vi.fn(),
-  requestSave: vi.fn(async () => true),
+  saveBeforeAction: vi.fn(async () => true),
   deactivateIfActiveDocument: vi.fn(async () => undefined),
   reloadActiveProjectTree: vi.fn(async () => undefined),
   flattenLoadedWorkspaceTree: vi.fn(() => [{
@@ -48,7 +48,7 @@ vi.mock('@/domains/workspace/tree', () => ({
 }));
 
 vi.mock('@/domains/workspace/services/file-manager', () => ({
-  requestSave: mocks.requestSave,
+  saveBeforeAction: mocks.saveBeforeAction,
   deactivateIfActiveDocument: mocks.deactivateIfActiveDocument,
 }));
 
@@ -82,8 +82,8 @@ describe('workspaceNodeTransfer', () => {
     mocks.activeDocument = null;
     mocks.inspect.mockReset();
     mocks.transfer.mockReset();
-    mocks.requestSave.mockReset();
-    mocks.requestSave.mockResolvedValue(true);
+    mocks.saveBeforeAction.mockReset();
+    mocks.saveBeforeAction.mockResolvedValue(true);
     mocks.deactivateIfActiveDocument.mockClear();
     mocks.reloadActiveProjectTree.mockClear();
     mocks.flattenLoadedWorkspaceTree.mockClear();
@@ -102,7 +102,7 @@ describe('workspaceNodeTransfer', () => {
       targetProjectId: 'project-2',
     });
 
-    expect(mocks.requestSave).toHaveBeenCalledWith('view-switch');
+    expect(mocks.saveBeforeAction).toHaveBeenCalledWith('view-switch');
     expect(mocks.transfer).toHaveBeenCalledTimes(1);
     expect(mocks.deactivateIfActiveDocument).toHaveBeenCalledWith('doc-1');
     expect(mocks.refreshRemovedNodeParent).toHaveBeenCalledWith(null);
@@ -116,7 +116,7 @@ describe('workspaceNodeTransfer', () => {
     const transferResult = result({ nodeId: 'folder-save-fails' });
     mocks.activeDocument = { id: 'doc-1', projectId: 'project-1', type: 'editor' };
     mocks.inspect.mockResolvedValue({ success: true, data: transferResult });
-    mocks.requestSave.mockResolvedValue(false);
+    mocks.saveBeforeAction.mockResolvedValue(false);
 
     await expect(createWorkspaceNodeTransfer().transferNode({
       nodeId: 'folder-save-fails',

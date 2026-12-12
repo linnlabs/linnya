@@ -241,6 +241,7 @@ Workspace Mutation Bus 的完整契约、发布规则和插件接入规范见 [W
 - Markdown / Slides：先挂 surface，等 surface ready，再激活 file-manager 或加载 deck；
 - Sheet：先由 file-manager handler 准备 pending open context，再挂 `SheetCanvas`；
 - 每次打开文档都有 AbortController，旧 intent 不能继续写入新 surface；
+- 普通打开和文档内跳转共用同一个打开流程。挂载期间由 `documentOpening` 禁用文档区输入，标签只同步已完成的打开。等待超时、读取失败或保留文档区的导航取消打开时，恢复上次成功的布局和项目，重新激活已经关闭的旧会话。连续点击时，最后一次打开继承同一个恢复点。离开文档区的导航直接接管布局；
 - 折叠右 pane 只改变 `visible/occupied`，不关闭文档；
 - 同一 navigation scope 内遵循“点哪哪出/换”：主区是对话时点击文档会打开/切换右侧文档 pane；主区是文档时点击对话会打开/切换右侧对话 pane；点击与主区同类内容只切主区，不影响右 pane；
 - 跨 navigation scope 点击对话或文档时，必须关闭当前右 pane，避免一个工作台同时展示两个项目的上下文；

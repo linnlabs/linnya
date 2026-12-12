@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/domains/workspace/services/file-manager', () => ({
   getActiveFileSession: () => ({ documentId: 'deck', type: 'slides', displayName: 'Deck' }),
-  requestSave: vi.fn(),
+  saveBeforeAction: vi.fn(),
 }));
 vi.mock('@/domains/workspace/store', () => ({
   useWorkspaceProjectsStore: vi.fn(),

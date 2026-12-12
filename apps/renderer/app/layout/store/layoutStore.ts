@@ -29,6 +29,24 @@ import {
 
 export const useLayoutStore = defineStore('layout', () => {
   const state = ref<LayoutState>(createInitialLayoutState());
+  // 先挂载再读取的 surface 在正文就绪前不能接收输入，也不应计入标签历史。
+  const documentOpening = ref(false);
+  const setDocumentOpening = (opening: boolean) => {
+    documentOpening.value = opening;
+  };
+
+  const restoreDocumentLayout = (previous: LayoutState) => {
+    state.value = {
+      ...state.value,
+      scene: previous.scene,
+      bypassView: previous.bypassView,
+      layoutMode: previous.layoutMode,
+      activeDocument: previous.activeDocument,
+      documentPane: previous.documentPane,
+      conversationPane: previous.conversationPane,
+    };
+  };
+
   const workspaceStageWidth = ref(0);
   /**
    * 侧栏按钮收放（或程序改侧栏宽度）的 CSS 过渡正在进行；拖拽分割条不算，拖拽是逐帧硬夹紧的实时布局。
@@ -116,6 +134,9 @@ export const useLayoutStore = defineStore('layout', () => {
 
   return {
     state,
+    documentOpening,
+    setDocumentOpening,
+    restoreDocumentLayout,
     workspaceStageWidth,
     sidebarTransitionActive,
     setSidebarMode,
