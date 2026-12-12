@@ -51,8 +51,8 @@ type CliOptions = {
 
 const defaultBaselinePath = path.join(repoRoot, '.baseline/agent-deep-import-baseline.txt');
 
-function isScannableProductionSource(file: string): boolean {
-  if (!isProductionSource(file) || isIgnoredGuardPath(file)) return false;
+function isScannableFile(file: string): boolean {
+  if (isIgnoredGuardPath(file)) return false;
   const segments = file.split('/');
   if (segments.some(segment => segment.startsWith('.'))) return false;
   if (segments.slice(0, -1).some(segment => IGNORE_DIRS.has(segment))) return false;
@@ -250,11 +250,13 @@ export function analyzeLine(
 function collectViolations(files: readonly string[], options: AnalyzeImportOptions): Violation[] {
   const violations: Violation[] = [];
   for (const relativeFilePath of files) {
-    if (!isScannableProductionSource(relativeFilePath)) continue;
+    if (!isSourceTextGuardCandidate(relativeFilePath) || !isScannableFile(relativeFilePath)) continue;
 
     const content = fs.readFileSync(path.join(repoRoot, relativeFilePath), 'utf8');
     violations.push(...analyzeSourceText(relativeFilePath, content));
 
+    // 指定的宿主 CSS 走文本规则，导入 AST 只处理生产脚本。
+    if (!isProductionSource(relativeFilePath)) continue;
     const imports = extractImportsFromSource(relativeFilePath, content);
     for (const { importPath, line, isStatic, preview } of imports) {
       violations.push(...analyzeImport(relativeFilePath, line, importPath, isStatic, preview, options));
@@ -286,7 +288,12 @@ function collectPluginHostTypesShimViolations(files: readonly string[], pluginCo
         ));
         continue;
       }
-      if (!file.startsWith(`${pluginRoot}/host-types/`) || isAllowedPluginHostTypesShim(file) || !isScannableProductionSource(file)) continue;
+      if (
+        !file.startsWith(`${pluginRoot}/host-types/`)
+        || isAllowedPluginHostTypesShim(file)
+        || !isProductionSource(file)
+        || !isScannableFile(file)
+      ) continue;
 
       violations.push(createSourceViolation(
         'PLUGIN-GUARD-17-no-plugin-host-types-mirror',
@@ -474,12 +481,12 @@ function sourcePreviewAt(content: string, line: number): string {
   return (content.split(/\r?\n/)[line - 1] ?? '').trim();
 }
 
-function isSourceTextGuardFile(filePath: string): boolean {
+function isSourceTextGuardCandidate(filePath: string): boolean {
   return (
-    filePath === 'apps/renderer/app/layout/styles/editor-shell.css'
+    isProductionSource(filePath)
+    || filePath === 'apps/renderer/app/layout/styles/editor-shell.css'
     || filePath === 'apps/renderer/app/layout/styles/components/DocumentSurface.css'
     || filePath === 'apps/renderer/domains/conversation/styles/components/index.css'
-    || filePath === 'apps/renderer/domains/conversation/ui/tools/workspace/WorkspaceDocumentViewCard.vue'
   );
 }
 
@@ -686,7 +693,7 @@ function isForbiddenStaticAgentDefinitionsImport(node: ts.Node): boolean {
 export function analyzeSourceText(filePath: string, content: string): Violation[] {
   const normalizedFilePath = normalizeFilePath(filePath);
   if (
-    (!isProductionSource(normalizedFilePath) && !isSourceTextGuardFile(normalizedFilePath))
+    !isSourceTextGuardCandidate(normalizedFilePath)
     || isIgnoredGuardPath(normalizedFilePath)
   ) {
     return [];
