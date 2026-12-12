@@ -27,6 +27,9 @@ releaseAfterTreeEmpty() → Promise<OwnedProcessResourceReleaseResult>
 
 “root exit”只说明根退出，不能证明后代结束；“kill request sent”只说明发送了请求，不能证明树为空。
 
+默认关闭标准输入。macOS 调用方可在启动时显式请求 `pipeStdin`，经返回的 stdin 写入启动数据并关闭。
+这条管道独立于 watchdog、ready 和 start gate。Windows Job 不支持该选项，申请会在创建进程前失败。
+
 ## 3. ownership 原则
 
 平台资源只能由创建它的 disposable runtime 持有：

@@ -1,8 +1,11 @@
 import {
+  parseSandboxEvaluatorPrewarm,
   parseSandboxUtilityChildPayload,
   parseSandboxUtilityGeneration,
   parseSandboxUtilityHostPayload,
+  type SandboxEvaluatorPrewarm,
   type SandboxUtilityChildPayload,
+  type SandboxUtilityStartRequest,
 } from '../../../../../features/sandbox/runners/local-process/definitions/sandboxUtilityTransport.js';
 import type {
   AcknowledgedSandboxUtilityTransport,
@@ -102,8 +105,16 @@ function acceptStart(payload: Extract<
     throw new Error('sandbox utility pending cancellation token does not match start');
   }
   acceptedRunToken = payload.runToken;
+  if (run) {
+    run.activate(payload, pendingCancelToken !== undefined);
+    return;
+  }
+  launch(payload);
+}
+
+function launch(request: SandboxEvaluatorPrewarm | SandboxUtilityStartRequest): void {
   run = runSandboxUtilityProcess({
-    request: payload,
+    request,
     platform: platformRuntime.platform,
     launchOwnedProcess,
     publish(childPayload) {
@@ -156,6 +167,15 @@ transport = createAcknowledgedSandboxUtilityTransport({
 });
 
 subscribeToParentMessages(message => transport?.receive(message));
+
+if (process.argv[4] !== undefined) {
+  if (!nodeParentSend || platformRuntime.platform !== 'darwin') {
+    throw new Error('sandbox evaluator prewarm requires the macOS Node owner');
+  }
+  // 空闲时子进程管道会保持事件循环存活。Host 异常退出也必须收掉本 Utility 持有的整棵树。
+  process.once('disconnect', () => run?.terminate('owner_ended'));
+  launch(parseSandboxEvaluatorPrewarm(JSON.parse(process.argv[4])));
+}
 
 void transport.send({ kind: 'sandbox_utility_ready', utilityPid: process.pid }).catch(() => {
   failTransport();

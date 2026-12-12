@@ -98,6 +98,46 @@ describe('Sandbox Utility 单次 run 编排', () => {
     return root;
   }
 
+  it.each([false, true])('预热期间不消耗请求期限，start 先于平台交付时只交接一次（已取消=%s）', async cancelled => {
+    vi.useFakeTimers();
+    const owned = createOwnedProcess();
+    const stdin = new PassThrough();
+    const launch = createPendingLaunch();
+    const published: SandboxUtilityChildPayload[] = [];
+    const reservation = {
+      maximumHeapMb: 64,
+      evaluator: { executablePath: process.execPath, entryPath: path.resolve('evaluator.cjs'), environment: {} },
+    };
+    const request = { ...reservation, runToken: RUN_TOKEN, runDirectory: await createRunDirectory(),
+      timeoutMs: 20, idleTimeoutMs: 100 };
+    const run = runSandboxUtilityProcess({
+      request: reservation, platform: 'darwin', launchOwnedProcess: launch,
+      async publish(payload) { published.push(payload); },
+    });
+    const completion = run.start();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(launch.signals[0]?.aborted).toBe(false);
+    expect(() => run.activate({ ...request, maximumHeapMb: 128 }, false)).toThrow('does not match');
+    run.activate(request, cancelled);
+    expect(() => run.activate(request, false)).toThrow('cannot accept start');
+    launch.pending.resolve({ ...owned.process, stdin });
+    await flushMicrotasks();
+    if (cancelled) {
+      expect(stdin.readableLength).toBe(0);
+    } else {
+      expect(stdin.read()).toEqual(Buffer.from(JSON.stringify({ runToken: RUN_TOKEN, runDirectory: request.runDirectory })));
+      expect(stdin.writableEnded).toBe(true);
+      await vi.advanceTimersByTimeAsync(99);
+      expect(owned.stopCount).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+    }
+    expect(owned.stopCount).toBe(1);
+    settleOwnedProcess(owned, { exitCode: null, signal: 'SIGTERM' });
+    owned.releaseResult.resolve({ status: 'succeeded' });
+    await completion;
+    expect(terminalPayload(published)?.cause).toBe(cancelled ? 'cancelled' : 'idle_timed_out');
+  });
+
   it('只有 control、双流、root、tree、release 和 mailbox 全部结算后才发布自然终态', async () => {
     const runDirectory = await createRunDirectory();
     const owned = createOwnedProcess();

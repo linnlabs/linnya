@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
+import { tsImport } from 'tsx/esm/api';
 
 import {
+  isSameMacosProcessInstanceAlive,
   readMacosDescendantInstances,
   readMacosLaunchServicesApplicationRecords,
 } from './harness/macosElectronProcessObservation.mjs';
@@ -34,6 +36,30 @@ const nodeExecutable = path.join(
 );
 const completedRunDirectories = [];
 
+function createRequest(scenario) {
+  return {
+    runId: 'sandbox-utility-e2e',
+    profileId: 'default',
+    language: 'javascript',
+    source: scenario === 'identity_observation'
+      ? 'while (true) {}'
+      : 'console.log("utility 中文"); return { ok: true };',
+    globals: {},
+    bindings: [],
+    limits: {
+      timeoutMs: scenario === 'identity_observation' ? 2_000 : 10_000,
+      maxLogLines: 20,
+      maxLogLineLength: 2_000,
+      maxResultBytes: 256 * 1024,
+      maxSourceBytes: 128 * 1024,
+      maxCapabilityPayloadBytes: 256 * 1024,
+      maxHeapMb: 64,
+      idleTimeoutMs: 12_000,
+    },
+    capabilities: [],
+  };
+}
+
 async function runScenario(scenario) {
   const runDirectory = await mkdtemp(path.join(os.tmpdir(), 'linnya-sandbox-utility-'));
   completedRunDirectories.push(runDirectory);
@@ -42,27 +68,7 @@ async function runScenario(scenario) {
     protocol_version: 1,
     kind: 'sandbox_request',
     run_token: runToken,
-    request: {
-      runId: 'sandbox-utility-e2e',
-      profileId: 'default',
-      language: 'javascript',
-      source: scenario === 'identity_observation'
-        ? 'while (true) {}'
-        : 'console.log("utility 中文"); return { ok: true };',
-      globals: {},
-      bindings: [],
-      limits: {
-        timeoutMs: scenario === 'identity_observation' ? 2_000 : 10_000,
-        maxLogLines: 20,
-        maxLogLineLength: 2_000,
-        maxResultBytes: 256 * 1024,
-        maxSourceBytes: 128 * 1024,
-        maxCapabilityPayloadBytes: 256 * 1024,
-        maxHeapMb: 64,
-        idleTimeoutMs: 12_000,
-      },
-      capabilities: [],
-    },
+    request: createRequest(scenario),
   }), { mode: 0o600 });
 
   const child = spawn(electronBinary, [fixtureMain], {
@@ -147,7 +153,65 @@ async function observeDevelopmentProcessIdentity(mainPid, runDirectory) {
   };
 }
 
+// Electron fixture 只覆盖原协议。这里用生产 Node owner 验证预热 PID、堆切换、限时与退役。
+async function verifyNodePrewarm() {
+  const { createSandboxProductionScope } = await tsImport(
+    '../../../src/app-hosts/linnya/adapters/sandbox/production-runtime/index.ts', import.meta.url,
+  );
+  const { createNodeSandboxUtilityProcessFork } = await tsImport(
+    '../../../src/infra/adapters/sandbox-runtime/local-process/createNodeSandboxUtilityProcessFork.ts', import.meta.url,
+  );
+  const storageRoot = await mkdtemp(path.join(os.tmpdir(), 'linnya-sandbox-prewarm-'));
+  completedRunDirectories.push(storageRoot);
+  const scope = createSandboxProductionScope({
+    storageRoot, utilityPath, utilityEnvironment: {},
+    evaluator: { executablePath: nodeExecutable, entryPath: evaluatorPath, environment: {} },
+    platformRuntime: { schema_version: 1, platform: 'darwin' },
+    utilityProcessFork: createNodeSandboxUtilityProcessFork({ nodeExecutablePath: nodeExecutable }),
+    utilityPrewarm: { idleMs: 60_000, evaluator: true },
+  });
+  const waitForEvaluator = heap => waitFor('prewarmed Node evaluator', async () => {
+    const children = await readMacosDescendantInstances(process.pid);
+    return children.find(child => child.command.startsWith(nodeExecutable)
+      && child.command.includes(evaluatorPath)
+      && child.command.includes(`--max-old-space-size=${heap} `));
+  });
+  const normal = createRequest('normal');
+  let idle;
+  try {
+    const cold = await scope.execute({ ...normal, source: 'globalThis.marker = 1; return 42;' });
+    assert.equal(cold.success, true);
+    const first = await waitForEvaluator(64);
+    assert.deepEqual(await readdir(storageRoot), []);
+    const warm = await scope.execute({ ...normal, source: 'return typeof globalThis.marker;' });
+    assert.equal(warm.success, true);
+    assert.equal(warm.value, 'undefined');
+    assert.equal(warm.diagnostics.childPid, first.pid);
+    assert.notEqual(first.pid, cold.diagnostics.childPid);
+    assert.deepEqual(warm.diagnostics.protocolEvents, ['ready', 'started', 'result']);
+    assert.equal(await isSameMacosProcessInstanceAlive(first), false);
+
+    const second = await waitForEvaluator(64);
+    const changed = await scope.execute({ ...normal, limits: { ...normal.limits, maxHeapMb: 128 } });
+    assert.equal(changed.success, true);
+    assert.notEqual(changed.diagnostics.childPid, second.pid);
+    const third = await waitForEvaluator(128);
+    const timed = await scope.execute({
+      ...normal, source: 'while (true) {}', limits: { ...normal.limits, timeoutMs: 100, maxHeapMb: 128 },
+    });
+    assert.equal(timed.diagnostics.childPid, third.pid);
+    assert.equal(timed.error?.type, 'timeout');
+    assert.equal(timed.diagnostics.cleanupStatus, 'succeeded');
+    idle = await waitForEvaluator(128);
+    assert.deepEqual(await readdir(storageRoot), []);
+  } finally {
+    await scope.endOwnerAndWait();
+  }
+  assert.equal(await isSameMacosProcessInstanceAlive(idle), false);
+}
+
 try {
+  await verifyNodePrewarm();
   const normal = await runScenario('normal');
   const { observation, runDirectory, runToken } = normal;
   assert.equal(observation.exitCode, 0);
@@ -215,6 +279,7 @@ try {
     controlFrames: observation.frames.map(frame => frame.frame),
     resultKind: 'evaluation_only',
     childScenarios: [
+      'node_evaluator_prewarm',
       'normal',
       'cancel_before_start',
       'owner_end_before_start',

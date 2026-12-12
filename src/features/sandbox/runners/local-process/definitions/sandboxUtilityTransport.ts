@@ -40,16 +40,34 @@ export interface SandboxEvaluatorLaunch {
   readonly environment: Readonly<Record<string, string>>;
 }
 
+export interface SandboxEvaluatorPrewarm {
+  readonly maximumHeapMb: number;
+  readonly evaluator: SandboxEvaluatorLaunch;
+}
+
+export interface SandboxUtilityStartRequest extends SandboxEvaluatorPrewarm {
+  readonly runToken: string;
+  readonly runDirectory: string;
+  readonly timeoutMs: number;
+  readonly idleTimeoutMs: number;
+}
+
+/** 预热只在空环境的 macOS runner 启用。Utility argv 不允许携带环境、请求或运行目录。 */
+export function parseSandboxEvaluatorPrewarm(value: unknown): SandboxEvaluatorPrewarm {
+  if (!isRecord(value)) throw new Error('sandbox evaluator prewarm must be an object');
+  requireExactKeys(value, ['executablePath', 'entryPath', 'maximumHeapMb']);
+  return {
+    maximumHeapMb: parseSandboxHeapLimitMb(value.maximumHeapMb),
+    evaluator: parseEvaluatorLaunch({
+      executablePath: value.executablePath,
+      entryPath: value.entryPath,
+      environment: {},
+    }),
+  };
+}
+
 export type SandboxUtilityHostPayload =
-  | {
-      readonly kind: 'sandbox_start';
-      readonly runToken: string;
-      readonly runDirectory: string;
-      readonly timeoutMs: number;
-      readonly idleTimeoutMs: number;
-      readonly maximumHeapMb: number;
-      readonly evaluator: SandboxEvaluatorLaunch;
-    }
+  | ({ readonly kind: 'sandbox_start' } & SandboxUtilityStartRequest)
   | {
       readonly kind: 'sandbox_cancel';
       readonly runToken: string;

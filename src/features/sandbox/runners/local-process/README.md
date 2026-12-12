@@ -31,8 +31,20 @@ mailbox 的外层请求/结果继续使用严格 schema；内部 JSON 值按实�
 
 Evaluator launch snapshot 只包含经过 composition root 验证的绝对 `executablePath`、绝对
 `entryPath` 和固定环境。`buildSandboxEvaluatorInvocationArgv()` 只追加 Node heap flag、协议版本、
-run token 和 heap 上限；source、globals 和 capability payload 只能经 mailbox 传递。这里不解析
+run token 或等待标记和 heap 上限；source、globals 和 capability payload 只能经 mailbox 传递。这里不解析
 PATH，不接受用户选择 executable，也不提供 `process.execPath`/GUI Main fallback。
+
+## 延迟交付运行身份
+
+原协议在启动时给出 token 和工作目录。macOS Node Utility 可另带一份仅含固定运行时路径、
+入口路径和堆上限的预热参数。它通过同一个进程组 owner 启动空环境的 Evaluator，token 位置传
+`--wait-for-start`。此时工作目录为根目录，尚无业务请求，不能读 mailbox 或发控制帧。
+
+Utility 接纳首次 start 后核对入口、环境和堆上限，按本轮 idle 期限计时，再将 token 和绝对目录
+写入私有 stdin 并关闭。先到的取消阻止交付。Evaluator 在 EOF 后校验唯一一条有界消息，
+切入本轮私有目录，才按原顺序发 ready、校验请求和堆上限、发 started、执行并提交。
+执行期限仍从 started 起算。预热空闲时 owner 结束或父通道断开，仍要等进程树、流和平台资源
+结算，此时没有运行身份，不发业务 terminal。预热过程与正式请求共用同一条收口路径。
 
 ## 失败语义
 
