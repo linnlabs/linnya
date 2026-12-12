@@ -79,8 +79,8 @@ releaseAfterTreeEmpty() → Promise<OwnedProcessResourceReleaseResult>
 入口：[macOS README](./macos/README.md)。核心是 PGID/process group 和系统策略：
 
 - root wrapper 创建独立进程组；
-- owner pipe 用于结束整组；自然退出且组内只剩 watchdog 时由 owner 直接解除，不等待宽限期；
-- TERM 后观察组是否为空，必要时 KILL；
+- 普通 pipe 与 PTY 共用 watchdog，先发 TERM 再查询成员，只剩 watchdog 时可提前解除；
+- 以系统探测确认组空，必要时在宽限期后 KILL；
 - `ESRCH` 可表示目标已消失，`EPERM` 不能静默当成功；
 - SRT/Seatbelt 失败时返回 `sandbox_denied`/`sandbox_unavailable`，不裸跑。
 
@@ -146,6 +146,7 @@ request stop
 | `platform-runtime/definitions/localProcessPlatformRuntime.ts` | host-safe 平台 DTO |
 | `production-runtime/createLocalProcessPlatformLauncher.ts` | 不含业务语义的平台 pipe owner 组合根 |
 | `macos/createMacOsProcessGroupOwnedPipeProcess.ts` | macOS pipe owner |
+| `macos/functions/macOsProcessGroupWatchdog.ts` | pipe 与 PTY 的 watchdog 协议和进程组回收 |
 | `macos/functions/ownedMacOsProcessGroup.ts` | PGID signal/tree-empty |
 | `windows/createWindowsJobOwnedPipeProcess.ts` | Windows Job pipe owner |
 | `windows/functions/loadVerifiedWindowsNativeRuntimeModule.ts` | native manifest 信任 |

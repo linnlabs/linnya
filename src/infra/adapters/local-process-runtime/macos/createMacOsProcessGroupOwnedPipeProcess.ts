@@ -11,15 +11,12 @@ import type {
   OwnedProcessTreeStopResult,
 } from '../../../../shared/process-runtime';
 import {
-  isMacOsProcessGroupAlive,
-  listMacOsProcessGroupMembers,
-  signalMacOsProcessGroupIfAlive,
-  waitForMacOsProcessGroupEmpty,
-} from './functions/ownedMacOsProcessGroup';
+  MACOS_PROCESS_GROUP_WATCHDOG,
+  parseMacOsWatchdogReadyFrame,
+  stopMacOsProcessGroup,
+  waitForMacOsWatchdogCleanup,
+} from './functions/macOsProcessGroupWatchdog';
 
-const WATCHDOG_FORCE_DELAY_SECONDS = 0.4;
-const WATCHDOG_TREE_DEADLINE_MS = 1_500;
-const DIRECT_KILL_TREE_DEADLINE_MS = 5_000;
 const OWNED_CHILD_SPAWN_DEADLINE_MS = 5_000;
 const OWNED_WRAPPER_READY_DEADLINE_MS = 5_000;
 const OWNED_WRAPPER_GATE_DEADLINE_MS = 5_000;
@@ -30,17 +27,10 @@ if [[ ! -x "$1" ]]; then
   exit 126
 fi
 {
-  exec 0<&3 3<&- 4>&- 5<&- 1>/dev/null 2>/dev/null
-  trap '' TERM
-  if ! IFS= read -r _; then
-    kill -TERM -$$
-    sleep ${WATCHDOG_FORCE_DELAY_SECONDS}
-    kill -KILL -$$
-  fi
+  exec 5<&-
+${MACOS_PROCESS_GROUP_WATCHDOG}
 } &
-exec 3<&-
-print -nu4 -- "R$!"
-exec 4>&-
+exec 3<&- 4>&-
 if ! IFS= read -r owner_ready <&5 || [[ "$owner_ready" != G ]]; then
   exit 125
 fi
@@ -167,9 +157,10 @@ async function waitForOwnedChildSpawn(child: ChildProcess): Promise<number> {
   return spawned.promise;
 }
 
-/** wrapper 一次写出 `R<watchdog pid>` 后关闭 ready fd；只有完整帧才证明 watchdog 已建立。 */
+/** watchdog 一次写出 `R<watchdog pid>\n` 后关闭 ready fd；只有完整帧才证明 watchdog 已建立。 */
 async function waitForOwnedWrapperReady(input: {
   readonly child: ChildProcess;
+  readonly processGroupId: number;
   readonly readyPipe: Readable;
   readonly rootExit: Promise<OwnedProcessRootExit>;
 }): Promise<number> {
@@ -186,9 +177,11 @@ async function waitForOwnedWrapperReady(input: {
       failBeforeReady(new Error('macOS process owner closed before readiness'));
       return;
     }
-    const frame = /^R([1-9][0-9]*)$/u.exec(Buffer.concat(frameChunks).toString('latin1'));
-    const watchdogPid = frame ? Number(frame[1]) : Number.NaN;
-    if (!Number.isSafeInteger(watchdogPid)) {
+    const watchdogPid = parseMacOsWatchdogReadyFrame(
+      Buffer.concat(frameChunks).toString('latin1'),
+      input.processGroupId,
+    );
+    if (watchdogPid === null) {
       failBeforeReady(new Error('macOS process owner returned an invalid readiness frame'));
       return;
     }
@@ -227,63 +220,27 @@ function createOwnedProcess(input: {
   let stopPromise: Promise<OwnedProcessTreeStopResult> | undefined;
   let releasePromise: Promise<OwnedProcessResourceReleaseResult> | undefined;
   let rootExited = false;
-  let rootExitMembersPromise: Promise<readonly number[] | null> | undefined;
   const treeEmpty = deferred<OwnedProcessTreeStopResult>();
   input.ownerPipe.on('error', () => {
     // stop 会用进程组事实判断最终结果；管道错误本身不能替代 tree-empty 证明。
   });
 
-  function startRootExitMemberProbe(): Promise<readonly number[] | null> {
-    if (!rootExitMembersPromise) {
-      // 根进程在 exit 回调时已被回收，立即启动单次 pgrep 与 stdout/stderr 排空并行；
-      // 若进程组已无任何存活成员（ESRCH），则无需再起外部探测。
-      rootExitMembersPromise = isMacOsProcessGroupAlive(input.processGroupId)
-        ? listMacOsProcessGroupMembers(input.processGroupId)
-        : Promise.resolve([]);
-    }
-    return rootExitMembersPromise;
-  }
-
-  async function isOnlyWatchdogLeft(): Promise<boolean> {
-    if (!rootExited) return false;
-    const members = await startRootExitMemberProbe();
-    return members !== null && members.every(pid => pid === input.watchdogPid);
-  }
-
   function stopAndWaitForTreeEmpty(): Promise<OwnedProcessTreeStopResult> {
     if (stopPromise) return stopPromise;
-    stopPromise = (async () => {
-      try {
-        // 私有管道是 utility 与进程组的内核级生命线：EOF 让同组 watchdog 执行
-        // TERM -> 宽限 -> KILL，utility 崩溃也走这条路径。根进程已自然退出且组内只剩
-        // watchdog 时没有需要停止的后代，owner 回应一行让它直接退出，不空等宽限期。
-        if (await isOnlyWatchdogLeft()) {
-          input.ownerPipe.end('\n');
-        } else {
-          input.ownerPipe.end();
-        }
-        if (await waitForMacOsProcessGroupEmpty(
-          input.processGroupId,
-          WATCHDOG_TREE_DEADLINE_MS,
-        )) {
-          return { status: 'succeeded' };
-        }
-
-        signalMacOsProcessGroupIfAlive(input.processGroupId, 'SIGKILL');
-        if (!await waitForMacOsProcessGroupEmpty(
-          input.processGroupId,
-          DIRECT_KILL_TREE_DEADLINE_MS,
-        )) {
-          throw new Error(`macOS process group ${input.processGroupId} did not become empty`);
-        }
-        return { status: 'succeeded' };
-      } catch (error) {
-        return {
-          status: 'failed',
-          error: toError(error, 'macOS process tree cleanup failed'),
-        };
-      }
-    })();
+    stopPromise = stopMacOsProcessGroup({
+      processGroupId: input.processGroupId,
+      watchdogPid: input.watchdogPid,
+      rootExitPromise: rootExited ? undefined : input.rootExit,
+      writeCommand(command) {
+        if (!input.ownerPipe.writable) return false;
+        // Writable 的返回值表示背压，已入队的控制帧会随 end 一起排空。
+        input.ownerPipe.write(command);
+        return true;
+      },
+      closeChannel() {
+        input.ownerPipe.end();
+      },
+    });
     void stopPromise.then(result => treeEmpty.resolve(result));
     return stopPromise;
   }
@@ -322,12 +279,9 @@ function createOwnedProcess(input: {
   input.abortSignal?.addEventListener('abort', stopAfterAbort, { once: true });
   if (input.abortSignal?.aborted) stopAfterAbort();
 
-  // 根进程退出不代表后台后代已经结束；在 exit 回调当下同步发起 pgrep 与输出排空重叠，
-  // 并立即进入同一条幂等收树链，不等待流关闭或额外微任务。
+  // 根退出时立即收树，与输出排空并行，避免持有 stdout 的后台后代阻塞 close。
   input.onRootExit(() => {
     rootExited = true;
-    if (stopPromise) return;
-    void startRootExitMemberProbe();
     void stopAndWaitForTreeEmpty();
   });
 
@@ -404,6 +358,7 @@ export const createMacOsProcessGroupOwnedPipeProcess: LaunchOwnedPipeProcess = a
     watchdogPid = await waitForStartupStage(
       waitForOwnedWrapperReady({
         child,
+        processGroupId,
         readyPipe: pipes.readyPipe,
         rootExit: root.rootExit,
       }),
@@ -434,15 +389,7 @@ export const createMacOsProcessGroupOwnedPipeProcess: LaunchOwnedPipeProcess = a
           // spawn 自身失败时没有进程组需要清理；root close 仍在下一道屏障验证。
         }
       }
-      if (
-        processGroupId !== undefined
-        && !await waitForMacOsProcessGroupEmpty(processGroupId, WATCHDOG_TREE_DEADLINE_MS)
-      ) {
-        signalMacOsProcessGroupIfAlive(processGroupId, 'SIGKILL');
-        if (!await waitForMacOsProcessGroupEmpty(processGroupId, DIRECT_KILL_TREE_DEADLINE_MS)) {
-          throw new Error(`macOS startup rollback left process group ${processGroupId} active`);
-        }
-      }
+      if (processGroupId !== undefined) await waitForMacOsWatchdogCleanup(processGroupId);
     } catch (rollbackError) {
       treeCleanup = {
         status: 'failed',

@@ -217,6 +217,40 @@ describe.skipIf(globalThis.process.platform !== 'darwin')(
       }
     });
 
+    it('根退出时空快照漏报已就绪的 nohup 后代，仍及时回收并确认树空', async () => {
+      const runRoot = await createRunRoot();
+      // 模拟 exec 窗口中的一次漏报。nohup 后代自己报告 PID 后根才退出，避免靠 HUP 误过。
+      const probe = vi.spyOn(ownedMacOsProcessGroup, 'listMacOsProcessGroupMembers')
+        .mockResolvedValueOnce([]);
+      try {
+        const ownedProcess = await createMacOsProcessGroupOwnedPipeProcess({
+          executablePath: '/bin/zsh',
+          argv: ['-f', '-c', `
+            coproc /usr/bin/nohup /bin/sh -c 'echo "$$"; exec /bin/sleep 5' 2>/dev/null
+            read -rp bg || exit 1
+            echo "$bg"
+          `],
+          cwd: runRoot,
+          environment: readHostEnvironment(),
+        });
+        const stdout = collect(ownedProcess.stdout);
+        const stderr = collect(ownedProcess.stderr);
+        await expect(ownedProcess.rootExit).resolves.toMatchObject({ exitCode: 0 });
+        const rootExitedAt = performance.now();
+        await expect(ownedProcess.treeEmpty).resolves.toEqual({ status: 'succeeded' });
+        const elapsedMs = performance.now() - rootExitedAt;
+        const pid = Number((await stdout).toString('utf8').trim());
+        await stderr;
+        await expect(ownedProcess.release()).resolves.toEqual({ status: 'succeeded' });
+        expect(probe).toHaveBeenCalled();
+        expect(pid).toBeGreaterThan(0);
+        expect(() => globalThis.process.kill(pid, 0)).toThrow(/ESRCH/u);
+        expect(elapsedMs).toBeLessThan(RELEASED_WATCHDOG_TREE_EMPTY_MS);
+      } finally {
+        probe.mockRestore();
+      }
+    });
+
     it('根进程退出但后台后代继续持有 stdout 时，立即探测到后代并收净整棵树', async () => {
       const runRoot = await createRunRoot();
       const ownedProcess = await createMacOsProcessGroupOwnedPipeProcess({

@@ -9,7 +9,7 @@ import { SandboxManager } from '@anthropic-ai/sandbox-runtime';
 import type { CommandPermissionLevel } from '@app/schemas/commands';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import * as processGroup from '../../../local-process-runtime/macos';
+import * as processGroup from '../../../local-process-runtime/macos/functions/ownedMacOsProcessGroup';
 import { createMacOsSandboxedOwnedPtyCommandProcess } from '../createMacOsSandboxedOwnedPtyCommandProcess';
 
 const execFileAsync = promisify(execFile);
@@ -660,6 +660,7 @@ describe.skipIf(globalThis.process.platform !== 'darwin')(
         const exitedAt = performance.now();
         await expect(owned.treeEmpty).resolves.toEqual({ status: 'succeeded' });
         const elapsedMs = performance.now() - exitedAt;
+        expect(probe).toHaveBeenCalled();
         await expect(processIsAlive(pid)).resolves.toBe(false);
         if (ignoreTerm) {
           expect(elapsedMs).toBeGreaterThanOrEqual(350);

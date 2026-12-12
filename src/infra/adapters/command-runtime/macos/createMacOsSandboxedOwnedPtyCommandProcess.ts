@@ -26,26 +26,18 @@ import type {
 } from '../runner/definitions/ownedPtyCommandProcess';
 import { OwnedPtyCommandProcessStartupCleanupError } from '../runner/definitions/ownedPtyCommandProcess';
 import {
-  isMacOsProcessGroupAlive,
-  listMacOsProcessGroupMembers,
-  signalMacOsProcessGroupIfAlive,
-  waitForMacOsProcessGroupEmpty,
+  MACOS_PROCESS_GROUP_WATCHDOG,
+  parseMacOsWatchdogReadyFrame,
+  stopMacOsProcessGroup,
 } from '../../local-process-runtime/macos';
 import { prepareMacOsSeatbeltCommandInvocation } from './functions/createMacOsSeatbeltLaunch';
 
 const execFileAsync = promisify(execFile);
-const WATCHDOG_FORCE_DELAY_SECONDS = 0.4;
-const WATCHDOG_FORCE_DELAY_MS = Math.round(WATCHDOG_FORCE_DELAY_SECONDS * 1_000);
-const WATCHDOG_TREE_DEADLINE_MS = 1_500;
-const DIRECT_KILL_TREE_DEADLINE_MS = 5_000;
 const START_GATE_DEADLINE_MS = 5_000;
 const RELEASE_DEADLINE_MS = 5_000;
 const HANDSHAKE_INITIAL_POLL_MS = 1;
 const HANDSHAKE_MAX_POLL_MS = 10;
 const READY_FRAME_MAX_BYTES = 64;
-const GRACE_ROOT_EXIT_WAIT_MS = 40;
-const GRACE_POLL_INITIAL_MS = 15;
-const GRACE_POLL_MAX_MS = 40;
 
 const OWNED_PTY_WRAPPER = `
 if [[ ! -x "$4" ]]; then
@@ -53,20 +45,8 @@ if [[ ! -x "$4" ]]; then
 fi
 exec 3<"$1"
 {
-  exec </dev/null >/dev/null 2>/dev/null
-  trap '' TERM HUP
-  zmodload zsh/system
-  print -r -- "R\${sysparams[pid]}" >"$2"
-  while IFS= read -r owner_cmd <&3; do
-    case "$owner_cmd" in
-      R) exit 0 ;;
-      T) kill -TERM -$$ ;;
-      K) kill -KILL -$$; exit 0 ;;
-    esac
-  done
-  kill -TERM -$$
-  /bin/sleep ${WATCHDOG_FORCE_DELAY_SECONDS}
-  kill -KILL -$$
+  exec 4>"$2"
+${MACOS_PROCESS_GROUP_WATCHDOG}
 } &
 exec 3<&-
 if ! IFS= read -r owner_ready <"$3" || [[ "$owner_ready" != G ]]; then
@@ -133,20 +113,6 @@ function createAbortError(): Error {
   const error = new Error('macOS PTY process owner launch was aborted');
   error.name = 'AbortError';
   return error;
-}
-
-async function waitUntilEither(promise: Promise<unknown>, timeoutMs: number): Promise<void> {
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    await Promise.race([
-      promise.catch(() => undefined),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, timeoutMs);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
 }
 
 async function waitWithin<T>(
@@ -232,9 +198,8 @@ async function readReadyWatchdogPid(
         chunks.push(Buffer.from(scratch.subarray(0, bytesRead)));
         const raw = Buffer.concat(chunks).toString('latin1');
         if (raw.includes('\n')) {
-          const match = /^R([1-9][0-9]*)\n$/u.exec(raw);
-          const watchdogPid = match ? Number(match[1]) : Number.NaN;
-          if (!Number.isSafeInteger(watchdogPid) || watchdogPid === processGroupId) {
+          const watchdogPid = parseMacOsWatchdogReadyFrame(raw, processGroupId);
+          if (watchdogPid === null) {
             throw new Error('macOS PTY owner returned an invalid readiness frame');
           }
           return watchdogPid;
@@ -375,46 +340,6 @@ function createTerminalReadable(input: {
   };
 }
 
-type GraceWatchdogWaitOutcome =
-  | 'empty'
-  | 'only_watchdog'
-  | 'grace_expired'
-  | 'listing_failed';
-
-async function waitForOnlyWatchdogRemaining(input: {
-  readonly processGroupId: number;
-  readonly watchdogPid: number;
-  readonly deadline: number;
-  readonly rootExitPromise?: Promise<OwnedProcessRootExit>;
-}): Promise<GraceWatchdogWaitOutcome> {
-  const initialRemaining = input.deadline - Date.now();
-  // 根进程已退出时直接探测，和 watchdog 处理 TERM 重叠，不给每条短命令增加固定延迟。
-  if (input.rootExitPromise && initialRemaining > 0) {
-    await waitUntilEither(input.rootExitPromise, Math.min(GRACE_ROOT_EXIT_WAIT_MS, initialRemaining));
-  }
-
-  let pollMs = GRACE_POLL_INITIAL_MS;
-  while (true) {
-    if (!isMacOsProcessGroupAlive(input.processGroupId)) {
-      return 'empty';
-    }
-    const members = await listMacOsProcessGroupMembers(input.processGroupId);
-    if (members === null) {
-      return 'listing_failed';
-    }
-    // exec 期间 pgrep 可能漏报同组进程，空列表不能代替上面的内核树空确认。
-    if (members.length === 1 && members[0] === input.watchdogPid) {
-      return 'only_watchdog';
-    }
-    const remaining = input.deadline - Date.now();
-    if (remaining <= 0) {
-      return 'grace_expired';
-    }
-    await sleep(Math.min(pollMs, remaining));
-    pollMs = Math.min(pollMs * 2, GRACE_POLL_MAX_MS);
-  }
-}
-
 function createOwnedProcess(input: {
   readonly pty: IPty;
   readonly processGroupId: number;
@@ -430,93 +355,27 @@ function createOwnedProcess(input: {
   const backendFailure = deferred<Error>();
   const treeEmpty = deferred<OwnedProcessTreeStopResult>();
   let watchdogPid: number | undefined;
-  let ownerWriterClosed = false;
   let acceptingInput = true;
   let stopPromise: Promise<OwnedProcessTreeStopResult> | undefined;
   let releasePromise: Promise<OwnedProcessResourceReleaseResult> | undefined;
 
-  function writeOwnerCommand(command: 'R\n' | 'T\n' | 'K\n'): boolean {
-    if (ownerWriterClosed) return false;
-    try {
-      writeSync(input.ownerWriter.fd, Buffer.from(command));
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  async function closeOwnerWriter(): Promise<void> {
-    if (ownerWriterClosed) return;
-    ownerWriterClosed = true;
-    await input.ownerWriter.close();
-  }
-
-  async function waitForGroupEmptyWithKillFallback(waitMs = WATCHDOG_TREE_DEADLINE_MS): Promise<void> {
-    if (!await waitForMacOsProcessGroupEmpty(
-      input.processGroupId,
-      waitMs,
-    )) {
-      signalMacOsProcessGroupIfAlive(input.processGroupId, 'SIGKILL');
-      if (!await waitForMacOsProcessGroupEmpty(
-        input.processGroupId,
-        DIRECT_KILL_TREE_DEADLINE_MS,
-      )) {
-        throw new Error(
-          `macOS PTY process group ${input.processGroupId} did not become empty`,
-        );
-      }
-    }
-  }
-
   function stopAndWaitForTreeEmpty(): Promise<OwnedProcessTreeStopResult> {
     if (stopPromise) return stopPromise;
     acceptingInput = false;
-    stopPromise = (async () => {
-      try {
-        if (!isMacOsProcessGroupAlive(input.processGroupId)) {
-          await closeOwnerWriter();
-          return { status: 'succeeded' as const };
+    stopPromise = stopMacOsProcessGroup({
+      processGroupId: input.processGroupId,
+      watchdogPid,
+      rootExitPromise: rootExit.settled ? undefined : rootExit.promise,
+      writeCommand(command) {
+        try {
+          writeSync(input.ownerWriter.fd, Buffer.from(command));
+          return true;
+        } catch {
+          return false;
         }
-
-        const currentWatchdogPid = watchdogPid;
-        // 根退出时，正在 exec 的 nohup 后代可能从 pgrep 快照中短暂消失。
-        // 先让 watchdog 向整组发送 TERM，不能依据快照跳过。保留 FIFO 让宿主崩溃时仍能触发 EOF。
-        if (currentWatchdogPid === undefined || !writeOwnerCommand('T\n')) {
-          await closeOwnerWriter();
-          await waitForGroupEmptyWithKillFallback();
-          return { status: 'succeeded' as const };
-        }
-
-        const graceDeadline = Date.now() + WATCHDOG_FORCE_DELAY_MS;
-        const graceOutcome = await waitForOnlyWatchdogRemaining({
-          processGroupId: input.processGroupId,
-          watchdogPid: currentWatchdogPid,
-          deadline: graceDeadline,
-          rootExitPromise: rootExit.settled ? undefined : rootExit.promise,
-        });
-
-        if (graceOutcome === 'empty') {
-          await closeOwnerWriter();
-          return { status: 'succeeded' as const };
-        }
-        // R 只解除 watchdog，不证明组已空。若忽略 TERM 的后代恰好被漏报，
-        // owner 接管剩余宽限期，到原定时刻仍未清空就直接 KILL，不再等已解除的 watchdog。
-        const releaseRequested = graceOutcome === 'only_watchdog' && writeOwnerCommand('R\n');
-        if (graceOutcome === 'grace_expired') writeOwnerCommand('K\n');
-        // 查询失败或通信中断时仍走 EOF，由 watchdog 自主收树。
-        await closeOwnerWriter();
-        await waitForGroupEmptyWithKillFallback(
-          releaseRequested ? Math.max(0, graceDeadline - Date.now()) : WATCHDOG_TREE_DEADLINE_MS,
-        );
-        return { status: 'succeeded' as const };
-      } catch (error) {
-        await closeOwnerWriter().catch(() => undefined);
-        return {
-          status: 'failed' as const,
-          error: toError(error, 'macOS PTY process tree cleanup failed'),
-        };
-      }
-    })();
+      },
+      closeChannel: () => input.ownerWriter.close(),
+    });
     void stopPromise.then(result => treeEmpty.resolve(result));
     return stopPromise;
   }
