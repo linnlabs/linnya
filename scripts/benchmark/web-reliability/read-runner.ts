@@ -1,7 +1,6 @@
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { WebReadServiceRequest } from '../../../src/tools/web/webread/definitions/webReadService';
 import { setWorkspaceRoot, resetWorkspaceRootToDefault } from '../../../src/shared/utils/pathManager';
 import { resolveEvidenceFromBundles } from '../../../src/domains/evidence';
 import { createWebCacheRuntime } from '../../../src/tools/web/shared/cache/webCacheFactory';
@@ -9,8 +8,7 @@ import { MemoryWebCache } from '../../../src/tools/web/shared/cache/adapters/mem
 import { saveConversationWebFile } from '../../../src/infra/adapters/web-files/conversationWebFileStore';
 import { getWebFailureKind } from '../../../src/tools/web/shared/webFailure';
 import { runReadWebPage } from '../../../src/tools/web/webread/orchestration/readWebPage';
-import { MetasoReaderProvider } from '../../../src/tools/web/webread/providers/metaso';
-import { JinaReaderProvider } from '../../../src/tools/web/webread/providers/jina';
+import { createWebReadProviderFromConfig, createJinaReaderProvider } from '../../../src/tools/web/webread/providers/factory';
 import type { WebReadProvider } from '../../../src/tools/web/webread/providers/types';
 import { WEB_READ_RELIABILITY_CASES, type WebReadReliabilityCase } from './read-cases';
 import {
@@ -83,18 +81,6 @@ function parseOptions(args: string[]): RunnerOptions {
   };
 }
 
-function createConfig(params: {
-  serviceId: WebReadServiceRequest['serviceId'];
-  apiBase: string;
-  apiKey: string;
-}): WebReadServiceRequest {
-  return {
-    serviceId: params.serviceId,
-    baseUrl: params.apiBase,
-    apiKey: params.apiKey,
-  };
-}
-
 function requireKey(name: 'METASO_READER_API_KEY' | 'JINA_API_KEY'): string {
   const value = process.env[name]?.trim() ?? '';
   if (!value) throw new Error(`缺少 ${name}，无法运行所选托管升级路线。`);
@@ -103,17 +89,17 @@ function requireKey(name: 'METASO_READER_API_KEY' | 'JINA_API_KEY'): string {
 
 function createManagedProvider(route: ManagedRoute): WebReadProvider {
   if (route === 'metaso') {
-    return new MetasoReaderProvider(createConfig({
+    return createWebReadProviderFromConfig({
       serviceId: 'metaso_reader',
-      apiBase: process.env['METASO_READER_API_BASE']?.trim() || 'https://metaso.cn/api/v1',
+      baseUrl: process.env['METASO_READER_API_BASE']?.trim() || 'https://metaso.cn/api/v1',
       apiKey: requireKey('METASO_READER_API_KEY'),
-    }));
+    });
   }
-  return new JinaReaderProvider(createConfig({
+  return createJinaReaderProvider({
     serviceId: 'jina_reader',
-    apiBase: process.env['JINA_API_BASE']?.trim() || 'https://r.jina.ai',
+    baseUrl: process.env['JINA_API_BASE']?.trim() || 'https://r.jina.ai',
     apiKey: requireKey('JINA_API_KEY'),
-  }), { engine: route === 'jina_browser' ? 'browser' : 'direct' });
+  }, route === 'jina_browser' ? 'browser' : 'direct');
 }
 
 function readString(record: Record<string, unknown>, key: string): string {
