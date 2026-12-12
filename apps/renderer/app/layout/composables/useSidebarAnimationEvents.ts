@@ -23,6 +23,15 @@ interface SidebarAnimEndDetail {
 /** 极端情况下（元素隐藏或零时长未派发 transitionend）的兜底收尾时间，略长于 --duration-long(300ms)。 */
 const SIDEBAR_TRANSITION_FALLBACK_MS = 450;
 
+function hasRunningMarginTransition(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return target.getAnimations().some((animation) => (
+    animation instanceof CSSTransition
+    && animation.transitionProperty === 'margin-left'
+    && animation.playState === 'running'
+  ));
+}
+
 /**
  * 侧边栏动画事件 composable
  * 
@@ -78,10 +87,12 @@ export function useSidebarAnimationEvents() {
    * 用于监听 content-area 的 margin 过渡结束
    */
   const emitSidebarTransitionEnd = (event: TransitionEvent) => {
-    if (event.propertyName === 'margin-left') {
-      scheduledEndRevision += 1;
-      dispatchSidebarAnimEnd();
-    }
+    if (event.propertyName !== 'margin-left') return;
+    // 过渡没走完又点一次：浏览器用新过渡接替旧过渡，并对旧的派发 transitioncancel。新过渡还在跑，事务不能在这里结束，
+    // 否则 Header 与右栏的二次过渡被提前放开（反向时 Header 会落后约 250ms 慢慢追上），端点布局也会被提前解除。
+    if (event.type === 'transitioncancel' && hasRunningMarginTransition(event.currentTarget)) return;
+    scheduledEndRevision += 1;
+    dispatchSidebarAnimEnd();
   };
 
   watch(
