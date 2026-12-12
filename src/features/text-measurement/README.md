@@ -12,6 +12,7 @@
 - `functions/`：单位换算、字体字符串构造等纯函数。
 - `adapters/`：真实浏览器 Pretext adapter 与 heuristic fallback adapter。
 - `infrastructure/browser-pretext/`：data-only 协议、Backend 测量 client/cache；不能 import Electron。
+- `system.ts`：后端插件 SDK 通过此入口取得系统测量与 portable core 单例，避免独立进程加载浏览器 Pretext 装配。
 - `infrastructure/system/`：headless Node 可复用的系统字体与 HarfBuzz runtime。
 - `orchestration/`：`TextMeasureService` 与默认 Backend runtime 装配。
 

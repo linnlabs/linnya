@@ -4,6 +4,7 @@ import path from 'node:path';
 import JSZip from 'jszip';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SlideRenderModel } from '@plugin/slides/shared';
+import { createPresentationPackagePartReader } from '../embeddedPackage';
 import { materializePresentationPage } from './materializePresentationPage';
 
 const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
@@ -69,7 +70,7 @@ describe('materializePresentationPage', () => {
 
     const slide = await materializePresentationPage({
       slide: createSlide('../media/image1.png'),
-      sourcePackageBytes: await zip.generateAsync({ type: 'uint8array' }),
+      readPackagePart: createPresentationPackagePartReader(await zip.generateAsync({ type: 'uint8array' })),
     });
     const group = slide.elements[0];
     if (group.kind !== 'group' || group.children[0].kind !== 'image') {
@@ -79,6 +80,15 @@ describe('materializePresentationPage', () => {
       type: 'data',
       dataUri: PNG_DATA_URI,
     });
+  });
+
+  it('自包含页面不能读取包内资源，提供原包时仍须存在对应图片', async () => {
+    const slide = createSlide('../media/missing.png');
+    await expect(materializePresentationPage({ slide }))
+      .rejects.toThrow('requires a source presentation package');
+    const bytes = await new JSZip().generateAsync({ type: 'uint8array' });
+    await expect(materializePresentationPage({ slide, readPackagePart: createPresentationPackagePartReader(bytes) }))
+      .rejects.toThrow('embedded image part was not found');
   });
 
   it('拒绝远程 URL、越界 embedded part 和声明 MIME 漂移', async () => {
@@ -95,7 +105,7 @@ describe('materializePresentationPage', () => {
 
     await expect(materializePresentationPage({
       slide: createSlide('../../../../outside.png'),
-      sourcePackageBytes: new Uint8Array([1]),
+      readPackagePart: createPresentationPackagePartReader(new Uint8Array([1])),
     })).rejects.toThrow('Embedded image part path is invalid');
 
     const mismatchedSlide = createSlide('unused');

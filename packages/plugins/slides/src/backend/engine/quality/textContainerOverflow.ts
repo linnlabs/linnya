@@ -1,5 +1,5 @@
-import { PPTX_DEFAULT_TEXT_INSET, type SlideElementInfo } from '@plugin/slides/shared';
-import { SINGLE_SPACING_LINE_HEIGHT_EM } from '@plugin/slides/shared/textLayout';
+import { PPTX_DEFAULT_TEXT_INSET, SINGLE_SPACING_LINE_HEIGHT_EM } from '@plugin/slides/shared/textLayout';
+import type { SlideElementInfo } from '@plugin/slides/shared/presentationInfo';
 import { DiagnosticSideSchema, type DiagnosticSide } from './definitions/diagnosticValues';
 import type { QualityDiagnosticDraft } from './definitions';
 import { hasDecorativeRole, isThinDecorativeShape } from './SpatialSemantics.js';

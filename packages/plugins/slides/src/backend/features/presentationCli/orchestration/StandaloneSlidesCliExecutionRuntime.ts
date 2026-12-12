@@ -22,7 +22,7 @@ import {
   createReadOnlyPresentationImageSourceResolver,
   PresentationImageBindingReader,
 } from '../../presentationImageOwnership';
-import { createReadOnlyPresentationSvgGraphicAssetResolver } from '../../presentationSvgGraphicOwnership';
+import { createReadOnlyPresentationSvgGraphicAssetResolver } from '../../presentationSvgGraphicOwnership/assetReader';
 import { buildToolFeedbackPayloadAsync } from '../../../tools/inspectFeedback/feedbackPayload';
 import {
   PresentationInspectionRuntime,

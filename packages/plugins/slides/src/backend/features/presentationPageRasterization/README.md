@@ -4,7 +4,9 @@
 
 `presentationScreenshot` 和 `presentationExport` 都只能通过本 feature 的公开入口取得页面 PNG。这样 CLI 截图、图片导出和 PDF 共用同一套 Konva、ECharts、SVG Graphic、图片与 Paint 渲染规则。
 
-输入必须包含同一次版本快照的 RenderModel、可选 PPTX package bytes、明确页码和 raster profile。输出顺序与请求页码一致。任一页失败时整批失败，不返回可发布的成功子集。
+输入必须包含同一次版本快照的 RenderModel、可选的 PPTX 部件读取函数、明确页码和 raster profile。输出顺序与请求页码一致。任一页失败时整批失败，不返回可发布的成功子集。
+
+只有持有原包的调用方才从 `embeddedPackage.ts` 创建部件读取函数。页面物化先验证包内路径，再读取并校验图片；读取自包含页面的独立 CLI 无需打包 ZIP 解压器。
 
 调用方可以通过 `onPageCompleted` 观察已经完成 PNG 解码、尺寸和 hash 复核的页数。回调严格在每页验证成功后按请求顺序触发，只报告 `completedPages / totalPages`，不拥有 renderer、IPC、产品任务或持久化语义。
 

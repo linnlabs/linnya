@@ -4,7 +4,7 @@ import {
 import {
   assessFontDelivery,
   listOfficeFontFamilies,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/fontDelivery';
 import {
   SLIDES_CLI_FONT_CHECK_KIND,
   SLIDES_CLI_FONT_LIST_KIND,

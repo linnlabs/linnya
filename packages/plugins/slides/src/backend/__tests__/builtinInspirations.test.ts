@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import * as z from 'zod';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DirectionDeclarationSchema } from '@plugin/slides/shared/designDirection';
+import type { PptCoordinator } from '@plugin/slides/backend-coordinator';
 import { pptComposeProfile } from '@plugin/slides/backend-sandbox';
 import {
   getDefaultSandboxService,
@@ -20,7 +21,12 @@ import {
 import { classifyDiagnosticPriority } from '../engine/quality/definitions';
 import { readInspirations } from '../features/designInspirations';
 import { composedSlideKeys } from './helpers/inspect-deck-source';
-import { createAgentPathCoordinator, installPresentationSchemas } from './helpers/ppt-coordinator-harness';
+import {
+  createAgentPathCoordinator,
+  disposeTestPptCoordinator,
+  installPresentationSchemas,
+  watchHistoryMaintenanceFailures,
+} from './helpers/ppt-coordinator-harness';
 
 /**
  * 内置灵感的业务回归：Agent 拿到的样张会被照着改，所以样张本身必须是一份合格的稿子。
@@ -39,7 +45,10 @@ const inspirations = await readInspirations(INSPIRATIONS_DIR);
 
 describe('内置灵感', () => {
   let db: Database.Database;
+  let coordinator: PptCoordinator | undefined;
   let tempDir: string;
+
+  beforeAll(watchHistoryMaintenanceFailures);
 
   beforeAll(() => {
     installDefaultSandboxRunner(createSandboxEvaluatorTestRunner());
@@ -59,7 +68,8 @@ describe('内置灵感', () => {
   });
 
   afterEach(async () => {
-    await new Promise<void>(resolve => { setTimeout(resolve, 0); });
+    await disposeTestPptCoordinator(coordinator);
+    coordinator = undefined;
     clearWorkspaceMutationPublisherForTesting();
     db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });
@@ -76,7 +86,7 @@ describe('内置灵感', () => {
       // 占位图用真实照片的尺寸：清晰度检查按可见像素算，1×1 的图会被当成糊图。
       const placeholder = path.join(tempDir, 'placeholder.png');
       await sharp({ create: { width: 2000, height: 1500, channels: 3, background: '#808080' } }).png().toFile(placeholder);
-      const coordinator = createAgentPathCoordinator(db, placeholder);
+      coordinator = createAgentPathCoordinator(db, placeholder);
 
       const written = await coordinator.getCodegenPresentationService().write(
         { source: sample },

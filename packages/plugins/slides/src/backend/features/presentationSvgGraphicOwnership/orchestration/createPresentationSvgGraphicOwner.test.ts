@@ -12,6 +12,7 @@ import type {
   PresentationSvgGraphicBinding,
   PresentationSvgGraphicBindingRepositoryPort,
 } from '../definitions/presentationSvgGraphicBinding';
+import { createReadOnlyPresentationSvgGraphicAssetResolver } from '../assetReader';
 import { createPresentationSvgGraphicOwner } from './createPresentationSvgGraphicOwner';
 
 const SVG_SOURCE =
@@ -104,6 +105,21 @@ describe('createPresentationSvgGraphicOwner', () => {
       documentId: 'presentation-1',
       assetId: first.assetId,
     });
+  });
+
+  it('只读回放按文稿读取已接管的 SVG，拒绝与快照不一致的资产', async () => {
+    const context = { documentId: 'presentation-1' };
+    const owner = createPresentationSvgGraphicOwner({ bindingRepository, documentSvgAssets });
+    const ref = await owner.ownSource({ kind: 'inline_svg', svg: SVG_SOURCE }, context);
+    const reader = createReadOnlyPresentationSvgGraphicAssetResolver({
+      documentSvgAssets: { readOwnedSvg: documentSvgAssets.readOwnedSvg },
+    });
+
+    const resolved = await reader.resolveSvgGraphicAsset(ref, context);
+    expect(documentSvgAssets.readOwnedSvg).toHaveBeenCalledWith({ ...context, assetId: ref.assetId });
+    expect(Buffer.byteLength(resolved.canonicalSvg)).toBe(ref.byteLength);
+    await expect(reader.resolveSvgGraphicAsset({ ...ref, byteLength: ref.byteLength + 1 }, context))
+      .rejects.toMatchObject({ failure: { code: 'slides.svg.binding_conflict' } });
   });
 
   it('本地路径首次写入获胜，源文件删除后仍只读取原 owned asset', async () => {

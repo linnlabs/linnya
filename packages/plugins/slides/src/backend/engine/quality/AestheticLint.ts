@@ -28,11 +28,8 @@
  * 在下面 `lint()` 的 slide-loop 里挂上即可——主类不再增长。
  */
 
-import {
-  flattenSlideElements,
-  type FontDeliveryTarget,
-  type PresentationInfo,
-} from '@plugin/slides/shared';
+import { flattenSlideElements, type PresentationInfo } from '@plugin/slides/shared/presentationInfo';
+import type { FontDeliveryTarget } from '@plugin/slides/shared/fontDelivery';
 import { LayoutLint } from './LayoutLint.js';
 import { pickPrimaryHue, samplePageChromaticColors } from './aesthetic/colorSampling.js';
 import { lintChartReadability } from './aesthetic/chartReadability.js';

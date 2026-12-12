@@ -6,7 +6,7 @@ import Database from 'better-sqlite3';
 import JSZip from 'jszip';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { unpackViewBlock } from '../../renderer/features/documentRuntime/functions/unpackViewBlock';
-import { createPptCoordinator } from '@plugin/slides/backend-coordinator';
+import { createPptCoordinator, type PptCoordinator } from '@plugin/slides/backend-coordinator';
 import type {
   PluginDocumentImageAsset,
   PluginDocumentImageAssetRuntimePort,
@@ -22,7 +22,11 @@ import {
 import { createSandboxEvaluatorTestRunner } from 'src/features/sandbox/testing/createSandboxEvaluatorTestRunner.js';
 import { pptComposeProfile } from '@plugin/slides/backend-sandbox';
 import { admitSvgGraphic } from '../engine/svgGraphic/admission/admitSvgGraphic';
-import { installPresentationSchemas as installSchemas } from './helpers/ppt-coordinator-harness';
+import {
+  disposeTestPptCoordinator,
+  installPresentationSchemas as installSchemas,
+  watchHistoryMaintenanceFailures,
+} from './helpers/ppt-coordinator-harness';
 import { createInProcessPresentationBuildExecution } from '../features/presentationBuildExecution';
 import {
   clearWorkspaceMutationPublisherForTesting,
@@ -80,15 +84,12 @@ function readFirstElement(deckSpecJson: string): Record<string, unknown> {
   return firstElement;
 }
 
-async function flushDeferredPublishers(): Promise<void> {
-  await new Promise<void>(resolve => {
-    setTimeout(resolve, 0);
-  });
-}
-
 describe('createPptCoordinator — image source resolver integration', () => {
   let db: Database.Database;
+  let coordinator: PptCoordinator | undefined;
   let tempDir: string;
+
+  beforeAll(watchHistoryMaintenanceFailures);
 
   beforeAll(() => {
     installDefaultSandboxRunner(createSandboxEvaluatorTestRunner());
@@ -109,7 +110,8 @@ describe('createPptCoordinator — image source resolver integration', () => {
   });
 
   afterEach(async () => {
-    await flushDeferredPublishers();
+    await disposeTestPptCoordinator(coordinator);
+    coordinator = undefined;
     clearWorkspaceMutationPublisherForTesting();
     db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });
@@ -170,7 +172,7 @@ describe('createPptCoordinator — image source resolver integration', () => {
         return imagePath;
       },
     };
-    const coordinator = createPptCoordinator(db, {
+    coordinator = createPptCoordinator(db, {
       buildExecution: createInProcessPresentationBuildExecution(),
       documentImageAssetRuntime,
       conversationFilePathResolver: {
@@ -275,7 +277,7 @@ describe('createPptCoordinator — image source resolver integration', () => {
 
   it('历史重放使用当时注入的主题，而不是该次输出或当前主题', async () => {
     db.prepare('INSERT INTO projects(id,name,created_at,updated_at) VALUES (?,?,?,?)').run('theme-p', 'Theme', 1, 1);
-    const coordinator = createPptCoordinator(db, { buildExecution: createInProcessPresentationBuildExecution() });
+    coordinator = createPptCoordinator(db, { buildExecution: createInProcessPresentationBuildExecution() });
     const service = coordinator.getCodegenPresentationService();
     const context = { projectId: 'theme-p', conversationId: 'theme-c' };
     const base = await service.write({ source: 'compose({ title: "Base", theme: {colors: {accent1: "#112233"}}, slides: [createSlide()] });' }, context);
@@ -325,7 +327,7 @@ describe('createPptCoordinator — image source resolver integration', () => {
         return asset;
       },
     };
-    const coordinator = createPptCoordinator(db, {
+    coordinator = createPptCoordinator(db, {
       buildExecution: createInProcessPresentationBuildExecution(),
       documentSvgAssetRuntime,
       svgGraphicFallbackRasterizer: {
@@ -389,7 +391,7 @@ describe('createPptCoordinator — image source resolver integration', () => {
       VALUES (?, ?, ?, ?)
     `
     ).run('project-draft', 'Draft Project', 1, 1);
-    const coordinator = createPptCoordinator(db, {
+    coordinator = createPptCoordinator(db, {
       buildExecution: createInProcessPresentationBuildExecution(),
     });
     const source = 'interface Broken { x: number; }';
@@ -474,7 +476,7 @@ describe('createPptCoordinator — image source resolver integration', () => {
         SELECT RAISE(ABORT, 'forced draft failure');
       END;
     `);
-    const coordinator = createPptCoordinator(db, {
+    coordinator = createPptCoordinator(db, {
       buildExecution: createInProcessPresentationBuildExecution(),
     });
 

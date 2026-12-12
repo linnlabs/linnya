@@ -14,15 +14,14 @@ import { hasDecorativeRole, isChromeTextRole } from '../SpatialSemantics';
  * 元素小工具集中在 `./elementUtils.ts`，新增规则时优先复用既有 utility。
  */
 
+import { assessFontDelivery, type FontDeliveryTarget } from '@plugin/slides/shared/fontDelivery';
 import {
-  assessFontDelivery,
   flattenSlideElements,
-  type FontDeliveryTarget,
   type PresentationInfo,
   type SlideElementInfo,
   type SlideElementTextRunInfo,
-  type TextFontScript,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/presentationInfo';
+import type { TextFontScript } from '@plugin/slides/shared/textFontIdentity';
 import {
   circularMeanDeg,
   circularStdDeviationDeg,

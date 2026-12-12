@@ -11,6 +11,7 @@ Graphic 来源，转换为 presentation-owned、不可变、可回放的 SVG 资
   负责；该 feature 不重复解释 SVG 语法。
 - canonical SVG 的内容寻址存储、完整性复核和 `document_asset_links`
   ownership 由 Host 的 `documentSvgAsset` 窄端口负责。
+- 独立 CLI 从 `assetReader.ts` 只读回放，仍按文稿读取并核对资产 ID、哈希和字节数，无需引入创作期的 XML 准入。
 - DeckSpec 与后续渲染只消费
   `SvgGraphicOwnedAssetRef`，不得保留任意本地路径、会话路径或原始 XML。
 

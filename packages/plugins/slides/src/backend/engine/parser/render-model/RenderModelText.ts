@@ -6,7 +6,7 @@ import type {
 } from '@plugin/slides/shared';
 import {
   resolveTextLayoutContract,
-} from '@plugin/slides/shared';
+} from '@plugin/slides/shared/textLayout';
 import {
   buildFreeformParagraphs,
   buildParagraphs,

@@ -10,13 +10,10 @@
 
 export {
   createSystemTextMeasurementRuntime,
-} from 'src/features/text-measurement';
-
-export {
   DEFAULT_TEXT_MEASURE_LINE_HEIGHT_MULTIPLIER,
   defaultTextMeasureService,
   emuToInches,
-} from 'src/features/text-measurement';
+} from 'src/features/text-measurement/system';
 
 export type PluginTextMeasureServicePort = import('src/features/text-measurement').TextMeasureService;
 export type PluginSystemTextMeasurementRuntime = import(

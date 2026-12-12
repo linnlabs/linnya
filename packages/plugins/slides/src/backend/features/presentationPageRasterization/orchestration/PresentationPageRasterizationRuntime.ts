@@ -137,7 +137,7 @@ export class PresentationPageRasterizationRuntime {
     const slide = source.renderModel.slides[slideNumber - 1];
     const materializedSlide = await materializePresentationPage({
       slide,
-      sourcePackageBytes: source.sourcePackageBytes,
+      readPackagePart: source.readPackagePart,
     });
     try {
       return await this.invokeRasterWorker(

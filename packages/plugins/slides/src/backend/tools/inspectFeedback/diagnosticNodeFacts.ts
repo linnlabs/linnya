@@ -1,4 +1,4 @@
-import { buildSlideSourceSpanLocusKey } from '@plugin/slides/shared';
+import { buildSlideSourceSpanLocusKey } from '@plugin/slides/shared/documentSource';
 import type {
   PresentationRenderModel,
   SceneGraphNodeSummary,

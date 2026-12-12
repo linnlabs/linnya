@@ -1,9 +1,5 @@
 import { Logger } from '../../../../shared/logger.js';
-import {
-  configureDefaultTextMeasureService,
-  resetDefaultTextMeasureService,
-} from '../../orchestration/defaultTextMeasureService.js';
-import { HeuristicMeasureAdapter } from '../../adapters/HeuristicMeasureAdapter.js';
+import { defaultTextMeasureService, HeuristicMeasureAdapter } from '@linnya/text-measurement-core';
 import type {
   FontFileLocator,
   TextMeasureClusterAdvanceProvider,
@@ -48,7 +44,7 @@ export function createSystemTextMeasurementRuntimeWithProviderFactory(
       if (active) return;
       const fallback = new HeuristicMeasureAdapter();
       const clusterAdvanceProvider = await createProvider();
-      configureDefaultTextMeasureService({
+      defaultTextMeasureService.configureAdapters({
         primary: fallback,
         fallback,
         clusterAdvanceProvider,
@@ -61,7 +57,7 @@ export function createSystemTextMeasurementRuntimeWithProviderFactory(
     dispose() {
       if (!active) return;
       active = false;
-      resetDefaultTextMeasureService();
+      defaultTextMeasureService.resetAdapters();
     },
   };
 }
