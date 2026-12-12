@@ -6,6 +6,8 @@ it('完整清单包含快速场景和所有业务验收脚本，断点不会共�
   const full = planSuite({ suite: 'full' });
   const files = new Set(full.map(item => item.file));
   expect(new Set(full.map(item => item.id)).size).toBe(full.length);
+  const keys = full.flatMap(item => item.screens?.map(screen => screen.key) ?? []);
+  expect(new Set(keys).size).toBe(keys.length);
   expect(full).toEqual(expect.arrayContaining(planSuite({ suite: 'quick' })));
   const missing = globSync('scripts/e2e/**/*.acceptance.{mjs,ts}').filter(file => !files.has(file.replaceAll('\\', '/')));
   expect(missing).toEqual([]);

@@ -17,11 +17,16 @@ const checkpoints = (script, points, mode) => points.map(point => {
   const args = mode ? [mode, point] : [point];
   return knowledge(script, { id: `${script}-${args.join('-')}`, args });
 });
+// 固定窗口和字体就绪后，每个画面连续五次实测的最大差异都是 0 像素。
 export const quick = [
   accept('overview', ['knowledge', 'slides']),
-  desktop('benchmark', 'conversation-live/benchmark', ['slides'], { screens: ['benchmark-answer'] }),
-  desktop('canvas-images', 'canvas-plugin/managed-images', ['canvas'], { screens: ['canvas-card', 'canvas-reader'] }),
-  knowledge('desktop', { bundled: false, screens: ['knowledge-preview'] }),
+  desktop('benchmark', 'conversation-live/benchmark', ['slides'], {
+    screens: [{ key: 'benchmark-answer', maxPixels: 0 }],
+  }),
+  desktop('canvas-images', 'canvas-plugin/managed-images', ['canvas'], {
+    screens: [{ key: 'canvas-card', maxPixels: 0 }, { key: 'canvas-reader', maxPixels: 0 }],
+  }),
+  knowledge('desktop', { bundled: false, screens: [{ key: 'knowledge-preview', maxPixels: 0 }] }),
   desktop('base-sidebar', 'base-plugin/sidebar-overflow', ['base']),
   desktop('project-conversations', 'project-conversations/desktop', []),
 ];

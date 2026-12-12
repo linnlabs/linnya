@@ -3,6 +3,7 @@ import { closeSync, mkdirSync, openSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ensureFreshBuild } from '../../../development/features/desktop-probe/orchestration/probeBuild.mjs';
 import { createEvidence, failureOf } from '../../../test-runner/features/acceptance-evidence/createEvidence.mjs';
+import { baselineOptions, confirmUpdate, describeMismatch, inspectScreens } from './baselines.mjs';
 
 function execute(command, args, log, env) {
   const fd = openSync(log, 'a', 0o600);
@@ -33,8 +34,8 @@ async function prepare(items, directory) {
   return { scripts, build, durationMs: Math.round(performance.now() - started) };
 }
 
-async function runScenario(item, directory) {
-  const folder = join(directory, item.id);
+async function runScenario(item, baseline, evidence) {
+  const folder = join(evidence.directory, item.id);
   mkdirSync(folder);
   const log = join(folder, 'run.log');
   const env = {
@@ -46,15 +47,36 @@ async function runScenario(item, directory) {
   delete env.LINNYA_PROBE_BUNDLED_PLUGIN_ROOT;
   const exit = await execute(process.execPath, ['--import', 'tsx', item.file, ...item.args], log, env);
   if (exit.code !== 0) return { ...exit, status: 'failed', reason: `退出 ${exit.signal ?? exit.code}，见 ${log}` };
-  return { ...exit, status: 'passed' };
+  const screens = item.screens ? await inspectScreens(item, folder, baseline, evidence) : [];
+  return { ...exit, status: 'passed', screens };
+}
+
+async function reviewScreens(summary, evidence) {
+  const mismatches = row => (row.screens ?? []).filter(screen => screen.status !== 'matched');
+  const changes = summary.results.flatMap(mismatches);
+  if (summary.baseline.update && changes.length && summary.results.every(row => row.status === 'passed')) {
+    summary.baseline.confirmed = await confirmUpdate(changes, summary.baseline.directory);
+  }
+  for (const row of summary.results) {
+    const problems = mismatches(row);
+    if (problems.length && !summary.baseline.confirmed) {
+      row.status = 'failed';
+      row.reason = problems.map(describeMismatch).join('；');
+      row.failure = { kind: problems.some(screen => screen.status === 'missing') ? 'error' : 'assertion', message: row.reason };
+    }
+    const failure = row.status === 'failed' ? row.failure ?? { kind: 'error', message: row.reason } : undefined;
+    evidence.record(row.id, row.status, failure);
+  }
 }
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 
 export async function runSuite(plan, options) {
   const started = performance.now();
+  const baseline = baselineOptions(options, plan);
   const evidence = createEvidence('frontend-acceptance', { files: plan.map(item => item.file) });
   const summary = {
+    baseline,
     suite: options.suite, command: process.argv.slice(2), commit: git('rev-parse', 'HEAD'),
     changes: git('status', '--short'), platform: process.platform, arch: process.arch,
     startedAt: new Date().toISOString(), results: [],
@@ -78,15 +100,14 @@ export async function runSuite(plan, options) {
       result = { status: 'skipped', reason };
     } else {
       console.log(`运行 ${item.id}`);
-      try { result = await runScenario(item, directory); }
+      try { result = await runScenario(item, baseline, evidence); }
       catch (error) { result = { status: 'failed', reason: error.message, failure: failureOf(error) }; }
     }
-    const failure = result.status === 'failed' ? result.failure ?? { kind: 'error', message: result.reason } : undefined;
-    evidence.record(item.id, result.status, failure);
     summary.results.push({
       id: item.id, file: item.file, args: item.args, durationMs: Math.round(performance.now() - start), ...result,
     });
   }
+  await reviewScreens(summary, evidence);
   const count = status => summary.results.filter(row => row.status === status).length;
   summary.passed = count('passed');
   summary.failed = count('failed');
@@ -99,7 +120,7 @@ export async function runSuite(plan, options) {
   evidence.finish();
   const seconds = ms => `${(ms / 1000).toFixed(2)}s`;
   for (const row of summary.results) {
-    console.log(`${row.status.padEnd(7)} ${seconds(row.durationMs).padStart(9)}  ${row.id}  ${row.reason ?? ''}`);
+    console.log([`${row.status.padEnd(7)} ${seconds(row.durationMs).padStart(9)}`, row.id, row.file, row.reason].filter(Boolean).join('  '));
   }
   console.log(`${options.suite} 通过 ${summary.passed}  失败 ${summary.failed}  未运行 ${summary.skipped}  总耗时 ${seconds(summary.durationMs)}（含准备 ${seconds(summary.preparation?.durationMs ?? 0)}）\n${path}`);
   return summary.exitCode;

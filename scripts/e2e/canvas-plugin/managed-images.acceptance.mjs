@@ -46,8 +46,7 @@ async function seed(documentId) {
 }
 
 // 两种颜色都要进入最终画面；只查 img.complete 会把已失败的图片也算成加载成功。
-async function imagePixels(...target) {
-  const shot = await run('shot', ...target);
+async function imagePixels(shot) {
   const pixels = await sharp(shot.artifacts[0].path).removeAlpha().raw().toBuffer();
   let red = 0, blue = 0;
   for (let i = 0; i < pixels.length; i += 3) {
@@ -66,10 +65,10 @@ async function verify(cdp, documentId, requests) {
     const box = document.querySelector('.canvas-stage canvas').getBoundingClientRect();
     return [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)];
   })()`);
-  const card = await imagePixels('--clip', [x - 200, y - 150, 400, 300].join(','));
+  const card = await imagePixels(await test.screen('canvas-card', '--clip', [x - 200, y - 150, 400, 300].join(',')));
   await run('dblclick', '--at', `${x},${y}`);
   await run('wait', '--expr', 'document.querySelector(".canvas-locked-reader img")?.complete');
-  const reader = await imagePixels('--selector', '.canvas-locked-reader', '--pad', '8');
+  const reader = await imagePixels(await test.screen('canvas-reader', '--selector', '.canvas-locked-reader', '--pad', '8'));
   const errors = await run('logs', '--source', 'renderer', '--level', 'error', '--since', String(cursor));
   evidence.json('managed-images', { card, reader, requests, errors: errors.entries });
   assert.deepEqual(errors.entries, [], '首次绘制和锁定阅读时 Renderer 不应报错');
@@ -104,7 +103,7 @@ async function verifyResize(cdp, db, requests, { x, y, card }) {
     const card = JSON.parse(query.get().element_json);
     return card.width === 440 && card;
   }, '卡片改宽落盘', 5000);
-  const pixels = await imagePixels('--clip', [x - 200, y - 150, 510, 360].join(','));
+  const pixels = await imagePixels(await run('shot', '--clip', [x - 200, y - 150, 510, 360].join(',')));
   const errors = await run('logs', '--source', 'renderer', '--level', 'error', '--since', String(cursor));
   const { width, height, data: { heightMode } } = saved;
   evidence.json('resized', { width, height, heightMode, expected, pixels, requests, errors: errors.entries });

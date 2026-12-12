@@ -52,7 +52,7 @@ try {
     await run('wait', '--expr', `document.querySelector('.answer-body')?.innerText.includes('12 MWh')`);
     const { value: content } = await run('eval', `[...document.querySelectorAll('.answer-body :is(h2,strong,li)')].map(node => node.innerText.trim())`);
     assert.deepEqual(content, ['两组储能方案', '方案甲', '试点规模为 8 MWh', '对照组为 12 MWh']);
-    await run('shot', '--selector', '.answer-body');
+    await test.screen('benchmark-answer', '--selector', '.answer-body');
   });
 } catch (error) {
   failed = error;
