@@ -12,22 +12,7 @@
   >
     <div class="conversation-view" ref="conversationRef">
       <div class="conversation-content">
-        <!-- 空状态 -->
-        <!-- 历史回放：与消息列同宽的骨架，一问一答两组 -->
-        <Skeleton
-          v-if="isHistoryReplayLoadingState"
-          class="history-loading-state"
-          :label="conversationMessage('conversation.view.historyLoading')"
-        >
-          <template v-for="turn in HISTORY_SKELETON_TURNS" :key="turn.user">
-            <div class="history-loading-skeleton__user">
-              <SkeletonBlock :width="turn.user" height="40px" radius="lg" />
-            </div>
-            <div class="history-loading-skeleton__assistant">
-              <SkeletonBlock v-for="(width, index) in turn.assistant" :key="index" :width="width" />
-            </div>
-          </template>
-        </Skeleton>
+        <ConversationHistorySkeleton v-if="isHistoryReplayLoadingState" />
 
         <!-- 后端没能重建这段对话的历史：本次运行读不到，替代骨架说明原因 -->
         <MessageWindowUnavailable v-else-if="isHistoryUnavailableState" />
@@ -65,7 +50,7 @@
 </template>
 
 <script setup lang="ts">
-import { Skeleton, SkeletonBlock } from '@linnya/renderer-ui';
+import ConversationHistorySkeleton from './conversationView/components/ConversationHistorySkeleton.vue';
 import { computed, ref, provide, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
 import {
   useOverlayScrollViewport as useSharedOverlayScrollViewport,
@@ -96,7 +81,6 @@ import { useConversationFooterMaskLayout } from './conversationView/composables/
 import type { PositionInfo } from './components/timeline/composables/useTimelinePositions';
 import { hasRenderableConversationMessages } from '../functions/renderableConversationMessage';
 import { isConversationHistoryPendingPhase } from '../functions/conversationContentPhase';
-import { useConversationLocalization } from './useConversationLocalization';
 import {
   resolveLoadBeforeRequest,
   shouldTriggerLoadAfter,
@@ -161,7 +145,6 @@ const emit = defineEmits<{
 // Store
 const assistantStore = useAssistantStore();
 const conversationIsStreaming = computed(() => assistantStore.activeConversationIsStreaming);
-const { conversationMessage } = useConversationLocalization();
 
 // Host 以 conversationId 作为本组件 key；这里发布本次挂载的不可变消息窗口身份。
 provide(CONVERSATION_RENDER_SCOPE_KEY, Object.freeze({ conversationId: props.conversationId }));
@@ -293,12 +276,6 @@ const contentPhase = useConversationContentPhaseSelector({
 const isHistoryReplayPending = computed(() => isConversationHistoryPendingPhase(contentPhase.value));
 const isHistoryReplayLoadingState = computed(() => contentPhase.value === 'history-loading');
 const isHistoryUnavailableState = computed(() => contentPhase.value === 'history-unavailable');
-/* 历史回放骨架的固定形状：用户气泡宽度与助手回复的行宽，保持每次一致。 */
-const HISTORY_SKELETON_TURNS = [
-  { user: '46%', assistant: ['94%', '88%', '91%', '58%'] },
-  { user: '32%', assistant: ['90%', '84%', '64%'] },
-] as const;
-
 const shouldShowEmptyState = computed(() => {
   return contentPhase.value === 'draft' || contentPhase.value === 'ready-empty';
 });

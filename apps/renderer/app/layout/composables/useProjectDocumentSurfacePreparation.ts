@@ -1,7 +1,7 @@
 import { onBrowserIdle } from '@linnya/renderer-ui';
 import { computed, onScopeDispose, watch } from 'vue';
 import { useNavigationScope } from '@/app/navigation';
-import { useCreatableDocumentTypes } from '@/app/plugins/composables';
+import { useCreatableDocumentTypes, useRendererPluginEntriesSyncPending } from '@/app/plugins/composables';
 import type { DocumentTypeContribution } from '@/app/plugins/types';
 import { useWorkspaceTree } from '@/domains/workspace/tree';
 import {
@@ -9,6 +9,7 @@ import {
   createDocumentSurfacePreparationQueue,
   type SurfacePreparationTarget,
 } from '../orchestration/documentSurfacePreparationQueue';
+import { readPendingProjectFileNodeType } from '../orchestration/projectFileNavigationIntent';
 import { useLayoutStore } from '../store/layoutStore';
 
 type PreparableDocumentTypeContribution = DocumentTypeContribution & SurfacePreparationTarget;
@@ -23,6 +24,10 @@ function isPreparableDocumentType(
 export function useProjectDocumentSurfacePreparation(): void {
   const tree = useWorkspaceTree();
   const enabled = useCreatableDocumentTypes();
+  const syncPending = useRendererPluginEntriesSyncPending();
+  // 首次注册完成前，内置文档已经可见，提前预热会和插件入口争用主线程。
+  // 后续同步只按实际类型增删更新队列，不能反复取消已准备好的页面。
+  const initialRegistrationSettled = computed<boolean>(settled => settled || !syncPending.value);
   const visibleTypes = computed(() => new Set(tree.flatProjectTree.map(node => node.type)));
   const navigation = useNavigationScope();
   const layout = useLayoutStore();
@@ -81,13 +86,13 @@ export function useProjectDocumentSurfacePreparation(): void {
   }, { immediate: true, flush: 'post' });
 
   watch(
-    () => enabled.value.filter(
+    () => !initialRegistrationSettled.value ? [] : enabled.value.filter(
       (type): type is PreparableDocumentTypeContribution => (
         isPreparableDocumentType(type) && visibleTypes.value.has(type.nodeType)
       ),
     ),
     (types) => {
-      preparationQueue.syncTargets(types);
+      preparationQueue.syncTargets(types, readPendingProjectFileNodeType());
     },
     { immediate: true, flush: 'post' },
   );

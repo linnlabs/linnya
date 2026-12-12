@@ -4,6 +4,12 @@
 
 本目录负责把当前消息窗口投影成 `visual-row`、由 TanStack Virtual 计算 placement，并承接产品滚动意图、历史分页和窗口内 timeline 位置。共享行 DOM、轮次间距与 leaf 展示已经抽到 [`../messageCanvas/`](../messageCanvas/README.md)；历史数据加载属于 `message-window/`，全会话 timeline 索引与换窗导航属于 `features/timeline/`。
 
+## 首次挂载
+
+项目和助手的空对话都同步创建真正的输入框。输入框的 Tiptap 与 ProseMirror 核心随工作区加载，文档专用的数学、代码高亮与 Markdown 转换扩展由各自使用方加载，分块规则见根目录的 Vite 配置。
+
+非空对话首次挂载 ConversationHost 时，历史读取和消息视图加载并行。输入框与滚动视口先挂载，正文沿用历史骨架。主时间线和子运行详情通过同一入口加载，整行消息、Markdown 和估高一起就绪，避免虚拟列表先量到空行。后续打开复用组件定义，按会话身份创建实例。Host 通过子运行的 navigation 入口同步接入导航与底栏，避免在热路径上载入子运行详情和消息估高器。
+
 ## 责任边界
 
 - 输入：`ConversationHost` 提供的消息合成视图、窗口游标、加载状态和滚动宿主。
@@ -18,9 +24,12 @@
 
 ```text
 conversationView/
+├── conversationViews.ts
 ├── components/
+│   ├── ConversationHistorySkeleton.vue
 │   └── VirtualConversationCanvas.vue
 ├── composables/
+│   ├── useConversationViews.ts
 │   ├── useAppendOnlyConversationVisualRows.ts
 │   ├── useSettledConversationContentWidth.ts
 │   ├── useTanstackConversationVirtualizer.ts
