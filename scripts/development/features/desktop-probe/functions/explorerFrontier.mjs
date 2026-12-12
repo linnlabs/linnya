@@ -1,0 +1,112 @@
+import { coverageIds } from './probeCoverage.mjs';
+
+const settingsTabs = new Set([
+  'appearance', 'conversation', 'command-permission', 'external-agents', 'storage-space', 'web-search',
+  'model', 'model-management', 'model-config', 'kit-gallery',
+]);
+
+export function entryRestriction(entry, scope) {
+  const { context, name, menuValue } = entry;
+  const owners = [...entry.sourceIds, ...context.owners].join(' ');
+  if (scope === 'settings') {
+    if (context.tab && !settingsTabs.has(context.tab)) return 'outside-pilot';
+    if (/接受风险|确认开启|关闭保护|允许所有/u.test(name)) return 'permission';
+    if (context.kind === 'provider-account' || /登录|授权登录|连接账户|授权并|退出登录|OAuth|sign in/iu.test(name) ||
+      /ProviderAccountModelRegistrationForm/u.test(owners)) return 'external-account';
+    if (/^Ollama$/iu.test(name) || menuValue === 'ollama') return 'local-runtime';
+    if (menuValue === 'en' || /^English$/u.test(name)) return 'fixed-locale';
+    if (context.registrationRequest || /测试|检测连接|获取可用模型|刷新模型|检查更新|同步模型|验证连接|Test connection/iu.test(name) ||
+      /DirectProviderOnboardingForm|CustomCapabilityModelRegistrationForm/u.test(owners) &&
+        entry.role === 'button' && /^(添加|测试|保存|验证|连接|注册)/u.test(name)) return 'external-network';
+    if (/上传|选择文件|导入文件/u.test(name)) return 'native-file';
+  }
+  if (/AI 辅助|AI 创建|AI 初始化|用 AI|让 AI|交给 AI|AI 帮我|智能创建|添加到知识库/u.test(name)) return 'requires-model';
+  if (context.inputType === 'file') return 'native-file';
+  return undefined;
+}
+
+function operations(entry) {
+  const { context, role, listeners } = entry;
+  if (context.divider) return ['drag'];
+  if (context.inputType && !['radio', 'checkbox', 'button', 'submit'].includes(context.inputType)) {
+    return context.readOnly ? [] : ['fill'];
+  }
+  const result = [];
+  if (context.row || entry.opensSubmenu || context.boardCard && listeners.includes('dblclick')) result.push('hover');
+  if (listeners.includes('contextmenu') || role === 'tab' && context.owners.some(id => id.includes('ProjectSavedFiltersBar.vue'))) {
+    result.push('contextmenu');
+  }
+  if (entry.opensSubmenu) return result;
+  if (entry.nativeControl || listeners.includes('click') && role !== 'generic' ||
+    context.row || context.boardCard && listeners.includes('click') || entry.menuValue !== null ||
+    listeners.includes('click') && entry.tag === 'span' && entry.name) result.push('click');
+  else if (listeners.includes('dblclick')) result.push('dblclick');
+  else if (listeners.includes('scroll') && entry.sourceIds.some(id => id.includes('SidebarContent.vue'))) result.push('scroll');
+  return result;
+}
+
+function identity(entry, scope, operation, owned) {
+  const { context, role, menuValue } = entry;
+  // 同一模板可生成数百个同类项目。空项目和有内容项目、文件和目录，以及能解锁不同条件的选项须分别试。
+  const instance = context.project ? (context.project.endsWith('001') ? 'populated' : 'empty') : context.tree;
+  const choice = context.tab || (menuValue !== null ? [coverageIds(entry, scope)[0],
+    /^[\da-f-]{36}$/iu.test(menuValue) && context.selected] :
+    ['tab', 'radio', 'option'].includes(role) || entry.sourceIds.some(id => id.includes('ModelRegistrationSettingsPage.vue'))
+      ? entry.name : undefined);
+  return JSON.stringify([operation, owned.slice(0, 3), role, instance, choice, context.kind, context.layer,
+    owned.length ? entry.testId : coverageIds(entry, scope)[0]]);
+}
+
+export function frontierCandidates(scene, scope, inventory) {
+  const result = new Map();
+  for (const entry of scene.entries) {
+    const { context } = entry;
+    if (!entry.visible || !context) continue;
+    if (context.project && !/^Probe Explore 00[12]$/u.test(context.project)) continue;
+    const owned = [...entry.sourceIds, ...context.owners].filter(id => inventory.has(id));
+    if (!owned.length && !context.layer && entry.menuValue === null && !context.divider && !entry.nativeControl) continue;
+    const restriction = entryRestriction(entry, scope);
+    const ids = coverageIds(entry, scope);
+    const destructive = context.danger || ids.some(id => inventory.get(id)?.destructive) ||
+      /删除|移除|清空|退出登录|重置设置|注销|彻底清除/u.test(entry.name) || entry.menuValue === 'remove';
+    for (const operation of operations(entry)) {
+      const key = identity(entry, scope, operation, owned);
+      const blocked = restriction ?? (entry.disabled ? 'disabled-in-dom' : undefined);
+      const candidate = { key, entry, operation, ids, blocked, destructive };
+      const previous = result.get(key);
+      if (!previous || previous.blocked && !blocked || !previous.entry.at && entry.at && !blocked) result.set(key, candidate);
+    }
+  }
+  return result;
+}
+
+export function sampleInput(entry) {
+  const { inputType, placeholder } = entry.context;
+  if (inputType === 'password') return 'synthetic-only';
+  if (inputType === 'number' || /token|上下文|输出上限/iu.test(entry.name)) return '2048';
+  if (inputType === 'url' || /https?:|地址|URL/iu.test(entry.name + placeholder)) return 'http://127.0.0.1:1/v1';
+  if (inputType === 'search') return '未命中的合成搜索';
+  return '探针样例';
+}
+
+export function frontierPriority({ entry, operation }) {
+  if (entry.menuValue !== null) return entry.context.selected ? 3 : 0;
+  if (entry.name === '卡片操作' || entry.name === '清除全部条件') return 0;
+  if (entry.role === 'tab' && entry.context.owners.some(id => id.includes('ProjectSavedFiltersBar.vue'))) {
+    return operation === 'click' ? 1 : 2;
+  }
+  if (entry.name === '打开完整编辑' || entry.name === '关闭预览' || entry.name === '回到表格') return 7;
+  if (entry.name === '固定' || entry.name.startsWith('合成建议')) return 1;
+  if (entry.context.project && entry.name === '更多选项') return 0;
+  if (entry.context.emptyProject) return entry.name.startsWith('更多类型') ? 0 : 1;
+  if (entry.name === '新对话') return 2;
+  if (entry.context.layer === 'panel') return 1;
+  if (entry.context.boardCard) return operation === 'hover' ? 0 : 1;
+  if (/^模型类型|^自定义 API|^清除|^更多操作/u.test(entry.name)) return 1;
+  if (entry.context.tab) return 8;
+  if (/^返回供应商|^选择模型供应商/u.test(entry.name)) return 7;
+  if (operation === 'fill' || operation === 'hover' || operation === 'contextmenu') return 2;
+  if (/关闭|返回|取消/u.test(entry.name)) return 9;
+  if (entry.role === 'tab') return 6;
+  return 4;
+}

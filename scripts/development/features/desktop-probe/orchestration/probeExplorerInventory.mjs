@@ -14,6 +14,12 @@ const pilotSources = {
   overview: /\/project-overview\/|\/select-menu\//,
   settings: /\/settings\/|\/model-configuration\/|\/select-menu\//,
 };
+// 这些动态菜单不在 Vue 模板上绑定单个删除按钮，必须从选项值判定。保留原来的模板分母。
+const destructiveMenus = {
+  sidebar: ['menu:workspace-project:delete', 'menu:workspace-node:delete', 'menu:sidebar:delete'],
+  overview: ['menu:overview-conversation:delete', 'menu:overview-saved-filter:remove'],
+  settings: [],
+};
 
 function readProperties(file, visit) {
   const source = ts.createSourceFile(file, readFileSync(join(repoRoot, file), 'utf8'), ts.ScriptTarget.Latest, true);
@@ -41,11 +47,18 @@ export function readPilotInventory(pilot) {
     for (const [menu, file] of Object.entries(menuSources)) {
       const values = new Map();
       readProperties(file, (key, value, line) => { if (key === 'value') values.set(value, line); });
-      for (const [value, line] of values) expected.push({ id: `menu:${menu}:${value}`, file, line, provenance: 'menu' });
+      for (const [value, line] of values) expected.push({
+        id: `menu:${menu}:${value}`, file, line, provenance: 'menu',
+      });
     }
     for (const value of ['move-to-project:*', 'new-document:*']) {
       expected.push({ id: `menu:workspace-node:${value}`, file: menuSources['workspace-node'], provenance: 'menu-family' });
     }
+  }
+  for (const id of destructiveMenus[pilot]) {
+    const source = expected.find(entry => entry.id === id);
+    if (source) source.destructive = true;
+    else expected.push({ id, provenance: 'menu', destructive: true });
   }
   return expected;
 }

@@ -171,9 +171,10 @@ export async function runProbeCommand(parsed) {
   if (command === 'explore') {
     if (positionals.length !== 1 || !values.from) usage('explore 需要试点 sidebar / overview / settings 和 --from 合成种子');
     const pilot = oneOf(positionals[0], ['sidebar', 'overview', 'settings'], '试点');
-    const maxActions = numberOption(values['max-actions'] ?? '65', '--max-actions', { min: 1, max: 150, integer: true });
+    const maxActions = numberOption(values['max-actions'] ?? '650', '--max-actions', { min: 1, max: 1500, integer: true });
+    const maxSeconds = numberOption(values['max-seconds'] ?? '420', '--max-seconds', { min: 1, max: 1800, integer: true });
     return (await import('./probeExplorer.mjs')).runProbeExplorer({
-      pilot, name: values.name, from: values.from, maxActions, connect: () => connectProbePage(values.name),
+      pilot, name: values.name, from: values.from, maxActions, maxSeconds, connect: connectProbePage,
     });
   }
   if (command === 'compare-exploration') {

@@ -14,6 +14,8 @@ const SIMPLE_EXPRESSION = 4;
 const NATIVE = 0;
 const COMPONENT = 1;
 const TEXT = 2;
+const ROOT = 0;
+const COMPOUND_EXPRESSION = 8;
 
 function readVueSourceEntry(node, file, path) {
   const bindings = node.props.filter(prop => prop.type === DIRECTIVE && (prop.name === 'on' || prop.name === 'model'));
@@ -22,6 +24,10 @@ function readVueSourceEntry(node, file, path) {
   const { line, column, offset } = node.loc.start;
   const signature = [...new Set(bindings.map(({ name, arg }) =>
     `${name}:${arg ? (arg.isStatic ? arg.content : '*') : (name === 'model' ? 'default' : '*')}`))].sort().join(',');
+  // 只看具体动作，不能把接收 delete-project 等事件的整棵列表当成删除按钮。
+  const destructive = bindings.some(({ arg, exp }) =>
+    /^(click|confirm|primary-click|secondary-click|submit)$/u.test(arg?.content) &&
+    /delete|remove|clearTrash|emptyTrash|purge|resetSettings|logout|signOut|disconnect|uninstall/iu.test(exp?.content));
   return {
     id: `${file}#${path}@${signature}`,
     file,
@@ -29,6 +35,7 @@ function readVueSourceEntry(node, file, path) {
     column,
     offset,
     tag: node.tag,
+    destructive,
     // slot 与结构性 template 有源码位置，但自身没有可挂标记的 DOM。
     canMark: node.tagType === NATIVE || node.tagType === COMPONENT,
     bindings: bindings.map(({ name, arg, modifiers, loc }) => ({
@@ -42,9 +49,26 @@ function readVueSourceEntry(node, file, path) {
   };
 }
 
+// 编译完成后包装实际的监听函数，才能把内层输入、菜单选择等动作归到真正收到事件的组件。
+// 只访问本节点的 props（包括 mergeProps 的各段），不把子节点的事件算给容器。
+function traceBindings(props, id) {
+  for (const part of props?.arguments ?? []) traceBindings(part, id);
+  for (const prop of props?.properties ?? []) {
+    const key = prop.key.content;
+    if (!prop.key.isStatic || !/^on[A-Z]/u.test(key) || key.startsWith('onVnode')) continue;
+    prop.value = {
+      type: COMPOUND_EXPRESSION, loc: prop.loc,
+      children: [
+        `(fn => globalThis.__linnyaProbeListener?.(fn, ${JSON.stringify(id)}, ${JSON.stringify(key)}) ?? fn)(`,
+        prop.value, ')',
+      ],
+    };
+  }
+}
+
 export function listVueSourceEntries(ast, file) {
   const entries = [];
-  function visit(children, parent) {
+  function visit(children, parent, inherited) {
     const tagCounts = new Map();
     for (const node of children) {
       if (node.type !== ELEMENT) continue;
@@ -52,28 +76,37 @@ export function listVueSourceEntries(ast, file) {
       tagCounts.set(node.tag, index);
       const path = `${parent}/${node.tag}[${index}]`;
       const entry = readVueSourceEntry(node, file, path);
-      if (entry) entries.push(entry);
-      visit(node.children, path);
+      const conditions = inherited.concat(node.props.filter(prop =>
+        prop.type === DIRECTIVE && ['if', 'else-if', 'show'].includes(prop.name)).map(prop => prop.exp.content));
+      if (entry) entries.push({ ...entry, conditions });
+      visit(node.children, path, conditions);
     }
   }
-  if (ast) visit(ast.children, '');
+  if (ast) visit(ast.children, '', []);
   return entries;
 }
 
 export function createVueSourceMarkerTransform(root) {
   const sourceEntries = new WeakMap();
   return (node, context) => {
+    if (node.type === ROOT) {
+      const targets = [];
+      sourceEntries.set(node, { targets });
+      return () => {
+        for (const { element, id } of targets) traceBindings(element.codegenNode?.props, id);
+      };
+    }
     if (node.type !== ELEMENT) return;
     const file = relative(root, context.filename).replaceAll('\\', '/');
-    let entries = sourceEntries.get(context.root);
-    if (!entries) {
+    const template = sourceEntries.get(context.root);
+    if (!template.entries) {
       // 编译 AST 已经把 v-for/v-if 改写成结构节点。用独立解析的原模板树定路径，偏移仅用于在同次编译中配对。
       const { descriptor } = parse(context.root.source, { filename: `${context.filename}?probe-source-ledger` });
-      entries = new Map(listVueSourceEntries(descriptor.template?.ast, file).map(entry => [entry.offset, entry]));
-      sourceEntries.set(context.root, entries);
+      template.entries = new Map(listVueSourceEntries(descriptor.template?.ast, file).map(entry => [entry.offset, entry]));
     }
-    const entry = entries.get(node.loc.start.offset);
+    const entry = template.entries.get(node.loc.start.offset);
     if (!entry?.canMark) return;
+    template.targets.push({ element: node, id: entry.id });
 
     if (file === optionListFile && node.props.some(prop => prop.type === ATTRIBUTE &&
       prop.name === 'class' && prop.value?.content === 'select-option')) {

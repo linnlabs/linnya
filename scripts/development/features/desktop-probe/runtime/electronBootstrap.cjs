@@ -13,6 +13,7 @@ if (process.type === 'browser') {
     app.setPath('home', process.env.HOME);
     // Frame preload 比产品脚本先执行，重载也会重新装隔离；Main 会话隔离覆盖隐藏 Worker。
     app.on('session-created', session => {
+      session.registerPreloadScript({ type: 'frame', filePath: join(__dirname, 'explorationListeners.cjs') });
       session.registerPreloadScript({ type: 'frame', filePath: join(__dirname, 'explorationClipboard.cjs') });
     });
   }

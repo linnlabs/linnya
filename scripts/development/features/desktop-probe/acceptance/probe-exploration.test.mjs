@@ -7,7 +7,9 @@ import { expect, test } from 'vitest';
 import { createVueSourceMarkerTransform, listVueSourceEntries, sourceMarkerPrefix } from '../functions/vueSourceEntries.mjs';
 import { compareProbeExplorations } from '../functions/compareProbeExplorations.mjs';
 import { createCoverageLedger } from '../functions/probeCoverage.mjs';
-import { judgeExplorerAction } from '../functions/probeExplorerRules.mjs';
+import { createExplorationBudget, formSubmissionResolved, judgeExplorerAction } from '../functions/probeExplorerRules.mjs';
+import { frontierCandidates } from '../functions/explorerFrontier.mjs';
+import { summarizePilotCoverage } from '../functions/explorerPreconditions.mjs';
 import interceptDesktopEffects from '../runtime/interceptDesktopEffects.cjs';
 
 test('探索编译和底账使用同一原始 SFC 位置，重复行共享一个入口', () => {
@@ -45,6 +47,56 @@ test('探索编译和底账使用同一原始 SFC 位置，重复行共享一个
   expect([...new Set(markers.map(match => match[1]))].sort()).toEqual([...expectedIds].sort());
   expect(result.code).toContain('onVnodeMounted');
   expect(result.code).toContain('onVnodeUpdated');
+  expect(result.code).toContain('__linnyaProbeListener');
+});
+
+test('表单允许取消并保留原值，编辑停滞或无声丢失原值须报告', () => {
+  expect(formSubmissionResolved({ applied: true })).toBe(true);
+  expect(formSubmissionResolved({ feedback: true })).toBe(true);
+  expect(formSubmissionResolved({ editorOpen: false, unchanged: true })).toBe(true);
+  expect(formSubmissionResolved({ editorOpen: true, unchanged: true, feedback: false })).toBe(false);
+  expect(formSubmissionResolved({ editorOpen: false, unchanged: false, feedback: false })).toBe(false);
+});
+
+test('分叉、复原与组合输入共用上限，超时后不得派发下一步', () => {
+  let now = 0;
+  const budget = createExplorationBudget(4, 10, () => now);
+  budget.consume(2);
+  expect(() => budget.consume(3)).toThrow(/动作数/);
+  expect(budget.snapshot()).toMatchObject({ actions: 2, exhausted: 'actions' });
+  const second = createExplorationBudget(4, 10, () => now);
+  now += 10000;
+  expect(() => second.consume(0)).toThrow(/时间上限/);
+  expect(second.snapshot().exhausted).toBe('time');
+});
+
+test('前沿区分禁用、危险和外部请求，重复行只在代表状态变化时加入', () => {
+  const { descriptor } = parse('<template><button @click="removeSelectedProvider">移除</button></template>');
+  const [source] = listVueSourceEntries(descriptor.template.ast, 'Example.vue');
+  const catalog = new Map([[source.id, source]]);
+  const row = {
+    name: '动作', role: 'button', nativeControl: true, visible: true, listeners: ['click'],
+    sourceIds: [source.id], menuValue: null, context: { owners: [], project: 'Probe Explore 001' },
+  };
+  const other = { ...row, context: { owners: [], project: 'Probe Explore 002' } };
+  const entries = [row, row, { ...row, visible: false }, { ...other, disabled: true }];
+  const candidates = items => [...frontierCandidates({ entries: items }, 'sidebar', catalog).values()];
+  expect(candidates(entries)).toMatchObject([{ destructive: true }, { blocked: 'disabled-in-dom' }]);
+  expect(candidates([...entries, other])[1].blocked).toBeUndefined();
+  const submit = { ...row, context: { owners: [], registrationRequest: true } };
+  expect([...frontierCandidates({ entries: [submit] }, 'settings', catalog).values()][0].blocked).toBe('external-network');
+});
+
+test('只计实际触发的监听，未复原或耗尽预算保留分母，外部前置单列', () => {
+  const ledger = createCoverageLedger(['input', 'transition', 'login', 'missed'].map(id => ({ id, file: 'Panel.vue' })), 'settings');
+  const ids = ledger.observedBindings([['input', 'onUpdate:modelValue'], ['transition', 'onAfterLeave']]);
+  expect(ids).toEqual(['input']);
+  ledger.exercise(ids);
+  ledger.exercise(['login'], { blocked: 'external-account' });
+  ledger.exercise(['missed'], { blocked: 'restore-missing' });
+  const result = summarizePilotCoverage(ledger.rows(), [{ ids }, { ids: ['missed'], outcome: 'blocked-by-precondition' }], {});
+  expect(result.totals).toMatchObject({ offline: 4, eligible: 3, excluded: 1, operated: 1 });
+  expect(result.rows.find(row => row.id === 'missed')).toMatchObject({ excluded: false, category: 'restore-missing' });
 });
 
 test('系统调用只写日志，原生文件和消息对话框按取消结束', async () => {

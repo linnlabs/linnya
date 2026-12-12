@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startExplorerMemorySampling } from '../infrastructure/explorerMemory.mjs';
 import { frameSheet } from '../infrastructure/frameSheet.mjs';
@@ -9,10 +9,15 @@ import { runOverviewPilot, runSettingsPilot, runSidebarPilot } from './probeExpl
 import { createProbeExplorerRun } from './probeExplorerRun.mjs';
 import { changeProbeInstance, probeStatus } from './probeInstances.mjs';
 import { readStoppedProbeSeed, requireUnusedProbeName } from './probeSyntheticSeed.mjs';
+import { createCoverageLedger } from '../functions/probeCoverage.mjs';
+import { createExplorationBudget } from '../functions/probeExplorerRules.mjs';
+import { exploreFrontier } from './probeFrontier.mjs';
+import { prepareOverviewFixture } from './probeOverviewFixture.mjs';
+import { summarizePilotCoverage } from '../functions/explorerPreconditions.mjs';
 
 const pilots = { sidebar: runSidebarPilot, overview: runOverviewPilot, settings: runSettingsPilot };
 
-export async function runProbeExplorer({ pilot, name, from, maxActions, connect }) {
+export async function runProbeExplorer({ pilot, name, from, maxActions, maxSeconds, connect }) {
   requireUnusedProbeName(name);
   const { seed, cloneData } = readStoppedProbeSeed(from);
   const inventory = readPilotInventory(pilot);
@@ -20,53 +25,88 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, connect 
   const seedDatabase = join(cloneData, 'workspace', 'workspace.sqlite');
   const seedDigest = () => createHash('sha256').update(readFileSync(seedDatabase)).digest('hex');
   const beforeSeed = seedDigest();
-  const launch = { name, explore: true, window: 'hidden' };
-  const session = await changeProbeInstance('up', launch, { fresh: true, 'clone-data': cloneData });
-  const started = performance.now();
-  const stopSampling = startExplorerMemorySampling(session.root);
-  let cdp;
-  let run;
+  const budget = createExplorationBudget(maxActions, maxSeconds);
+  const frontier = { attempts: [], pending: [], blocked: [] };
+  const queue = { pending: new Map(), finished: new Set(), blocked: new Map() };
+  const record = {
+    coverage: createCoverageLedger(inventory, pilot), actions: [], frames: [],
+    comparisons: [], checkpoints: [], visibleNames: new Set(),
+  };
+  const branches = [];
+  const memory = { samples: [], intervalMs: 1000 };
+  let elapsed = 0;
+  let session;
   let failure;
-  let budgetExhausted = false;
-  let stopped;
-  let elapsed;
-  let memory;
-  try {
-    ({ cdp } = await connect());
-    run = await createProbeExplorerRun({ cdp, session, pilot, inventory, maxActions });
-    await pilots[pilot](run, seed);
-  } catch (error) {
-    if (error.code === 'ACTION_BUDGET') budgetExhausted = true;
-    else failure = { code: error.code ?? 'EXPLORATION_FAILED', message: error.message };
-  } finally {
-    elapsed = performance.now() - started;
-    memory = stopSampling();
-    cdp?.close();
-    stopped = await changeProbeInstance('stop', launch);
+  async function fork(instance, regression, traverse) {
+    budget.consume(0);
+    const launch = { name: instance, explore: true, window: 'hidden' };
+    session = await changeProbeInstance('up', launch, { fresh: true, 'clone-data': cloneData });
+    const started = performance.now();
+    const stopSampling = startExplorerMemorySampling(session.root);
+    const branch = branches.length;
+    let cdp;
+    try {
+      ({ cdp } = await connect(instance));
+      const run = await createProbeExplorerRun({ cdp, session, pilot, record, budget, branch });
+      if (regression) await pilots[pilot](run, seed);
+      if (traverse) {
+        if (pilot === 'settings') mkdirSync(join(session.root, 'home', '.codex'), { recursive: true });
+        if (pilot === 'overview') await prepareOverviewFixture(session, seed.primary.id);
+        await exploreFrontier(run, { pilot, seed, inventory, frontier, queue, branch });
+      }
+    } finally {
+      const measurements = stopSampling();
+      for (const sample of measurements.samples) memory.samples.push({ ...sample, branch, elapsedMs: sample.elapsedMs + elapsed });
+      if (measurements.readError) memory.readError = measurements.readError;
+      elapsed += Math.round(performance.now() - started);
+      cdp?.close();
+      const stopped = await changeProbeInstance('stop', launch, { discardClone: session });
+      const { relaunches = 0, stopReason } = probeStatus(instance);
+      branches.push({ regression, traverse, relaunches, stopReason, discarded: true, cleanup: stopped.cleanup });
+    }
   }
-  const { relaunches = 0, stopReason } = probeStatus(name);
-  const rows = run?.coverage.rows() ?? inventory.map(entry => ({ ...entry, status: 'unreached' }));
+  try {
+    // 删除文档与保存筛选均是专项重放的最后一步，遍历另开干净分叉。设置沿用已保存的回环模型作为前置。
+    await fork(name, true, pilot === 'settings');
+    if (pilot !== 'settings') await fork(`frontier-${randomUUID()}`, false, true);
+    // 上一个危险动作已丢弃整个分叉。队列只保留结构 ID 和复原路径，不持有旧窗口或元素引用。
+    while (queue.pending.size) await fork(`frontier-${randomUUID()}`, pilot === 'settings', true);
+  } catch (error) {
+    if (!session) throw error;
+    if (error.code !== 'ACTION_BUDGET') failure = { code: error.code ?? 'EXPLORATION_FAILED', message: error.message };
+  }
+  const limits = budget.snapshot();
+  const budgetExhausted = Boolean(limits.exhausted);
+  const { rows, totals } = summarizePilotCoverage(record.coverage.rows(), record.actions, limits);
+  const relaunches = branches.reduce((sum, branch) => sum + branch.relaunches, 0);
+  const stopReason = branches.find(branch => branch.stopReason !== 'requested')?.stopReason ?? 'requested';
+  const cleanup = {
+    observed: branches.reduce((sum, branch) => sum + branch.cleanup.observed, 0),
+    remaining: branches.flatMap(branch => branch.cleanup.remaining),
+  };
+  memory.peakDesktopRssKiB = Math.max(0, ...memory.samples.map(sample => sample.desktopRssKiB));
+  memory.peakInstanceRssKiB = Math.max(0, ...memory.samples.map(sample => sample.instanceRssKiB));
   const counts = Object.fromEntries(['verified', 'exercised-smoke', 'blocked-by-precondition', 'unreached'].map(status =>
     [status, rows.filter(entry => entry.status === status).length]));
   const findings = [
-    ...(run?.actions ?? []).flatMap(action => (action.rules ?? []).filter(rule => rule.outcome === 'finding').map(rule => ({
+    ...record.actions.flatMap(action => (action.rules ?? []).filter(rule => rule.outcome === 'finding').map(rule => ({
       action: action.label, ...rule,
     }))),
-    ...(run?.comparisons ?? []).filter(rule => rule.outcome === 'finding'),
+    ...record.comparisons.filter(rule => rule.outcome === 'finding'),
     ...(relaunches || (stopReason && stopReason !== 'requested') ? [{ rule: 'errors', outcome: 'finding', relaunches, stopReason }] : []),
   ];
-  const actions = run?.actionCount ?? 0;
+  const actions = limits.actions;
   const sourceDatabaseUnchanged = beforeSeed === seedDigest();
   if (!sourceDatabaseUnchanged) {
     failure = { code: 'SEED_CHANGED', message: '运行期间合成种子数据库发生变化' };
   }
   const report = {
     version: 1, pilot, gitHead: session.gitHead, seed: { from, size: seed.size, projects: seed.projectCount, documents: seed.documents },
-    clone: { ...session.dataClone, sourceDatabaseUnchanged }, budgetExhausted, failure, counts, rows, actions: run?.actions ?? [],
-    comparisons: run?.comparisons ?? [], findings, checkpoints: run?.checkpoints ?? [],
+    clone: { ...session.dataClone, sourceDatabaseUnchanged, sha256: beforeSeed }, budgetExhausted, limits, failure,
+    counts, totals, rows, actions: record.actions, frontier, comparisons: record.comparisons, findings, checkpoints: record.checkpoints,
     execution: {
       relaunches, stopReason, actions, elapsedMs: Math.round(elapsed),
-      actionsPerMinute: Math.round(actions * 60_000 / elapsed), memory, cleanup: stopped.cleanup,
+      actionsPerMinute: Math.round(actions * 60_000 / elapsed), memory, cleanup, branches,
     },
     exclusions: [
       { action: '登录或 OAuth', reason: '需要受控授权回调' },
@@ -77,14 +117,15 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, connect 
   const destinationPatterns = {
     log: /日志|\blogs?\b/iu, console: /控制台|\bconsole\b/iu, diagnostics: /诊断|\bdiagnostics?\b/iu,
   };
-  const visibleNames = [...(run?.visibleNames ?? [])];
+  const visibleNames = [...record.visibleNames];
   const copyReview = copyReferences.map(reference => ({
     ...reference, destinations: reference.references.map(id => ({
       id, visibleControls: visibleNames.filter(name => destinationPatterns[id].test(name)),
     })),
   }));
-  const artifacts = [writeArtifact(session.root, 'coverage-ledger', 'json', JSON.stringify(report, null, 2))];
-  artifacts.push(writeArtifact(session.root, 'diagnostic-copy', 'json', JSON.stringify(copyReview, null, 2)));
-  if (run?.frames.length) artifacts.push(await frameSheet(session.root, run.frames));
-  return { ok: !failure, failure, pilot, counts, actions, findings: findings.length, budgetExhausted, artifacts };
+  const root = probeStatus(name).root;
+  const artifacts = [writeArtifact(root, 'coverage-ledger', 'json', JSON.stringify(report, null, 2))];
+  artifacts.push(writeArtifact(root, 'diagnostic-copy', 'json', JSON.stringify(copyReview, null, 2)));
+  if (record.frames.length) artifacts.push(await frameSheet(root, record.frames));
+  return { ok: !failure, failure, pilot, counts, totals, actions, findings: findings.length, budgetExhausted, artifacts };
 }

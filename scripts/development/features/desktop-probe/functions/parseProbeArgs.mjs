@@ -12,7 +12,7 @@ const definitions = {
   snapshot: { string: ['within', 'max-lines', 'grep', 'role'], boolean: ['all', 'json', 'attach'] },
   'source-ledger': {},
   seed: { string: ['projects'] },
-  explore: { string: ['from', 'max-actions'] },
+  explore: { string: ['from', 'max-actions', 'max-seconds'] },
   'compare-exploration': {},
   discover: { string: ['within', 'hover', 'max-hovers'] },
   effects: { string: ['since'] },

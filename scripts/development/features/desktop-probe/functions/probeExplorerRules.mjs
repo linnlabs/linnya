@@ -1,4 +1,28 @@
 import { coverageIds } from './probeCoverage.mjs';
+import { ProbeError } from '../definitions/probeContract.mjs';
+
+export function targetUnavailable(error) {
+  return ['NOT_FOUND', 'NOT_VISIBLE', 'STALE_REF', 'HIT_TEST_BLOCKED'].includes(error.code);
+}
+
+export function createExplorationBudget(maxActions, maxSeconds, now = () => performance.now()) {
+  const started = now();
+  let actions = 0;
+  let exhausted;
+  return {
+    consume(count) {
+      if (now() - started >= maxSeconds * 1000) exhausted = 'time';
+      else if (actions + count > maxActions) exhausted = 'actions';
+      if (exhausted) throw new ProbeError('ACTION_BUDGET', exhausted === 'time' ? '试点达到时间上限' : '试点达到最大动作数');
+      actions += count;
+    },
+    snapshot: () => ({ actions, maxActions, maxSeconds, exhausted, wallMs: Math.round(now() - started) }),
+  };
+}
+
+export function formSubmissionResolved({ applied, editorOpen, unchanged, feedback }) {
+  return applied || (!editorOpen && unchanged) || feedback;
+}
 
 const normalizeFixtureUrl = value => typeof value === 'string'
   ? value.replace(/http:\/\/127\.0\.0\.1:\d+/gu, 'http://127.0.0.1:<probe-port>') : value;

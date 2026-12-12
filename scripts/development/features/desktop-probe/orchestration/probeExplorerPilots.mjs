@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { formBoundaries } from '../functions/probeExplorerRules.mjs';
+import { formBoundaries, formSubmissionResolved } from '../functions/probeExplorerRules.mjs';
 import { ProbeError } from '../definitions/probeContract.mjs';
 
 const css = selector => ({ selector });
@@ -51,13 +51,14 @@ export async function runOverviewPilot(run, seed) {
   await run.checkpoint('当前保存筛选', { within: overview });
 
   await run.action('右键打开当前筛选菜单', 'click', named(name, 'tab'), { button: 'right' });
-  await click('删除当前保存筛选', menuItem(await run.scene(), 'overview-saved-filter', 'remove'));
+  const removal = await click('删除当前保存筛选', menuItem(await run.scene(), 'overview-saved-filter', 'remove'));
   await run.match(`document.querySelector('${tabs} [aria-selected="true"]')?.innerText.trim() === '全部文件'`, '删除后选中全部文件');
   const restored = await run.checkpoint('删除筛选后的全部文件', { within: overview });
   run.compare('undo-restoration', '删除当前保存筛选后回到默认全部文件', allFiles, restored);
-  run.check('undo-restoration', '删除当前保存筛选后没有新保存按钮且恢复未筛选文件',
-    !restored.entries.some(entry => entry.visible && entry.name === '保存筛选') &&
-    restored.text.includes('计划') && restored.text.includes('演示稿'));
+  const restoredAll = !restored.entries.some(entry => entry.visible && entry.name === '保存筛选') &&
+    restored.text.includes('计划') && restored.text.includes('演示稿');
+  run.check('undo-restoration', '删除当前保存筛选后没有新保存按钮且恢复未筛选文件', restoredAll);
+  run.verify(removal, restoredAll);
 }
 
 export async function runSidebarPilot(run, seed) {
@@ -72,8 +73,6 @@ export async function runSidebarPilot(run, seed) {
   await click('打开项目更多菜单', projectMore);
   const projectMenu = await run.checkpoint('项目动作菜单');
   const editProject = menuItem(projectMenu, 'workspace-project', 'edit');
-  const deleteProject = menuItem(projectMenu, 'workspace-project', 'delete');
-  run.block(deleteProject.entry, '项目删除需要单独的有内容项目清理路径');
   await click('打开项目编辑', editProject);
   await run.checkpoint('项目编辑');
   await escape('取消项目编辑', true);
@@ -94,7 +93,7 @@ export async function runSidebarPilot(run, seed) {
 
   const treeSelector = '.file-tree-view';
   await run.match('Boolean(document.querySelector(".tree-item")?.getClientRects().length)', '文件树可见');
-  await run.checkpoint('文件树', { within: treeSelector, hover: '.tree-item', maxHovers: 5 });
+  await run.checkpoint('文件树', { within: treeSelector });
   const folder = css('.tree-item .expand-icon');
   await run.action('把指针移到目录行', 'hover', folder);
   const collapsed = await run.scene({ within: treeSelector });
@@ -151,9 +150,15 @@ export async function runSidebarPilot(run, seed) {
   await run.fill('改名只输入空格', editor, formBoundaries.whitespace);
   await run.action('提交空白名称', 'press', undefined, { key: 'Enter' });
   const invalidRename = await run.scene({ within: treeSelector });
-  run.check('form', '空白名称保持原文档并给出反馈', run.readNode(project, file)?.id === original.id &&
-    (invalidRename.alerts.length > 0 || invalidRename.fields.some(field => field.invalid)),
-    { originalStillPresent: run.readNode(project, file)?.id === original.id });
+  // 行内改名把空白和原名都视为取消。必须同时看到编辑结束和原文档保留，才可按取消放行。
+  const remaining = run.readNode(project, file);
+  const submission = {
+    applied: false,
+    unchanged: remaining?.id === original.id && !remaining.deleted_at,
+    editorOpen: invalidRename.fields.length > 0,
+    feedback: invalidRename.alerts.length > 0 || invalidRename.fields.some(field => field.invalid),
+  };
+  run.check('form', '空白改名取消或反馈', formSubmissionResolved(submission), submission);
 
   await rename('再次重开重命名');
   await run.fill('输入合法名称', editor, renamed);
@@ -245,6 +250,11 @@ export async function runSettingsPilot(run) {
     await run.match('document.querySelector("[data-registration-kind=custom-provider]")?.innerText.includes("probe-l0-model")', '回环模型被显示');
     await run.checkpoint('发现合成模型', { within: customForm });
     run.check('form', '获取模型只请求本机夹具', fixture.requests.some(request => request.path === '/v1/models'));
+    // 回环只返回一个模型。从批量关闭再到单项启用，保存时仍有可用的模型。
+    const bulk = css('.custom-discovered-models-section .settings-link-button');
+    await run.reveal(bulk);
+    await click('停用发现的模型', bulk);
+    await click('启用单个合成模型', css('.custom-discovered-models-list .switch-control'));
     await run.reveal(submit);
     const savedAction = await click('保存合成模型', submit);
     await click('保存后进入模型管理', named('模型管理', 'tab'));

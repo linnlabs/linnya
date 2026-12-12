@@ -1,7 +1,8 @@
 export function coverageIds(entry, scope) {
   if (entry.menuValue !== null && entry.menuValue !== undefined) {
     // 项目 UUID 只是同一个「移动到项目」能力的运行参数。
-    const value = entry.menuValue.startsWith('move-to-project:') ? 'move-to-project:*' : entry.menuValue;
+    const value = entry.menuValue.startsWith('move-to-project:') ? 'move-to-project:*' :
+      entry.menuValue.replace(/\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/giu, '<seed-item>');
     const prefix = `menu:${entry.menuArea ?? scope}:`;
     return value.startsWith('new-document:') && entry.menuArea === 'workspace-node'
       ? [prefix + value, prefix + 'new-document:*'] : [prefix + value];
@@ -33,6 +34,20 @@ export function createCoverageLedger(expected, scope) {
   }
   return {
     see,
+    observedBindings(events) {
+      const ids = new Set();
+      for (const [id, event] of events) {
+        const row = rows.get(id);
+        if (!row?.file) continue;
+        row.seen = true;
+        loaded.add(row.file);
+        // 生命周期和首次装载通知不能代替操作。保留原始事件，便于区分点击和被动挂载。
+        if (!/^on(Before|After|Enter|Leave|Busy|Remeasure|DisplayChange|ConversationDisplayChange|PrefetchConversations)/u.test(event)) {
+          ids.add(id);
+        }
+      }
+      return [...ids];
+    },
     componentLoaded: file => loaded.add(file),
     exercise(ids, { verified = false, blocked } = {}) {
       for (const id of ids) {

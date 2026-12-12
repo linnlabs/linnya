@@ -133,24 +133,33 @@ async function start(root, options, { fresh = false, noBuild = false, cloneData 
   }
 }
 
-async function stop(root, clean) {
+async function stop(root, clean, discardClone) {
   const session = readSession(root);
+  if (discardClone && (!session?.dataClone || session.startedAt !== discardClone.startedAt)) {
+    throw new ProbeError('BUSY', '探索分叉已经更换，停止清理');
+  }
   checkSupervisorHandoff(session);
   if (sameProcess(session?.supervisor)) {
     signalOwner(session.supervisor, 'SIGTERM');
     await waitFor(() => !sameProcess(session.supervisor), '探针退出', 22_000);
   }
   const cleanup = await recoverOrphaned(root, readSession(root));
+  if (discardClone) {
+    // 仍持有实例锁，只留会话摘要、日志与证据。下次探索须再次从停止态种子分叉。
+    for (const directory of ['workspace', '_dev_data', 'home', 'user-data', 'plugins']) {
+      rmSync(join(root, directory), { recursive: true, force: true });
+    }
+  }
   if (clean) rmSync(root, { recursive: true, force: true });
   return { state: 'stopped', root, cleanup };
 }
 
 export function changeProbeInstance(command, options, {
-  fresh = false, clean = false, 'no-build': noBuild = false, 'clone-data': cloneData,
+  fresh = false, clean = false, discardClone, 'no-build': noBuild = false, 'clone-data': cloneData,
 } = {}) {
   const root = instanceRoot(options.name);
   return withLifecycleLock(root, async () => {
-    if (command === 'stop') return stop(root, clean);
+    if (command === 'stop') return stop(root, clean, discardClone);
     if (command === 'restart') {
       const old = readSession(root);
       await stop(root, false);
