@@ -64,7 +64,7 @@ const unavailable = z.union([
   z.strictObject({ state: z.enum(['missing', 'volume_disconnected', 'access_denied']) }),
   z.strictObject({
     state: z.literal('unreachable'),
-    reason: z.enum(['timeout', 'io_error', 'needs_authorization', 'volume_unknown',
+    reason: z.enum(['timeout', 'io_error', 'needs_authorization', 'target_changed', 'volume_unknown',
       'path_not_allowed', 'unsupported_target', 'unsupported_platform']),
   }),
 ]);

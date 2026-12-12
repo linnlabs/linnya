@@ -25,6 +25,7 @@ afterEach(async () => {
 
 const pdf = locator('/docs/example.pdf');
 const unconfirmed = { state: 'unreachable', reason: 'needs_authorization' };
+const changed = { state: 'unreachable', reason: 'target_changed' };
 const blocked = { state: 'unreachable', reason: 'path_not_allowed' };
 const timeout = { state: 'unreachable', reason: 'timeout' };
 const inaccessible = (status: unknown) => ({ ok: true, value: { state: 'unavailable', status } });
@@ -57,6 +58,7 @@ function setup(workspace = '/managed', disk?: LinkDisk, platform: NodeJS.Platfor
     return event;
   };
   const enter = () => callbacks.get('keydown')?.(new Key());
+  const lstat = vi.fn<LinkDisk['lstat']>(async () => ({ isSymbolicLink: () => false }));
   const realpath = vi.fn(async (target: string) => target);
   const stat = vi.fn(async (_target: string) => file);
   const header = vi.fn(async () => false);
@@ -67,7 +69,7 @@ function setup(workspace = '/managed', disk?: LinkDisk, platform: NodeJS.Platfor
   const grants = createLocalFileGrants(profile, workspace);
   const resolve = vi.fn(async (token: string) => token === admission ? { id: 'demo', name: '示例插件' } : null);
   const handle = createLocalFileLinks({
-    grants, resolve, disk: disk ?? { realpath, stat, hasExecutableHeader: header },
+    grants, resolve, disk: disk ?? { lstat, realpath, stat, hasExecutableHeader: header },
     open, reveal, platform, managedRoots, hasDefaultApp,
   });
   const current = vi.fn(() => true);
@@ -82,7 +84,7 @@ function setup(workspace = '/managed', disk?: LinkDisk, platform: NodeJS.Platfor
     click();
     return port.confirmPaths({ locators });
   };
-  return { port, revoke, realpath, stat, open, reveal, header, hasDefaultApp, resolve, grants,
+  return { port, revoke, lstat, realpath, stat, open, reveal, header, hasDefaultApp, resolve, grants,
     click, enter, current, confirm, pick, grant, callbacks, invoke, managedRoots };
 }
 
@@ -103,7 +105,52 @@ describe('隔离 Preload → Main 文件链接', () => {
     expect(await setup().port.queryAuthorizations({ locators })).toEqual({ ok: true, value: ['bound'] });
   });
 
-  it('未绑定地址在探测前被换成符号链接，拒绝承接并允许重新确认原地址', async () => {
+  it('云盘目录是符号链接，文件出现后绑定真实目标，之后改指同名文件需要重选', async () => {
+    const cloud = path.join(profile, 'Library', 'CloudStorage', 'Dropbox');
+    const alias = path.join(profile, 'Dropbox');
+    const original = path.join(alias, 'report.pdf');
+    const locators = [locator(original)];
+    const f = setup('/managed', localDisk);
+    await mkdir(cloud, { recursive: true });
+    await symlink(cloud, alias, 'dir');
+    await f.grant(...locators);
+    expect(await f.port.query({ locators })).toEqual({ ok: true, value: [{ state: 'missing' }] });
+    await writeFile(path.join(cloud, 'report.pdf'), '%PDF');
+    expect(await f.port.query({ locators, freshness: 'refresh' })).toMatchObject({ value: [{ state: 'ready' }] });
+    expect(await f.port.queryAuthorizations({ locators })).toEqual({ ok: true, value: ['bound'] });
+    f.click();
+    expect(await f.port.open(locators[0])).toEqual(dispatched);
+    expect(f.open).toHaveBeenCalledExactlyOnceWith(path.join(cloud, 'report.pdf'));
+    await rm(alias);
+    const another = path.join(profile, 'other');
+    await mkdir(another);
+    await writeFile(path.join(another, 'report.pdf'), '%PDF');
+    await symlink(another, alias, 'dir');
+    expect(await f.port.query({ locators, freshness: 'refresh' })).toEqual({ ok: true, value: [changed] });
+    expect(await f.port.query({ locators })).toEqual({ ok: true, value: [changed] });
+    await f.grant(...locators);
+    expect(f.confirm).toHaveBeenCalledOnce();
+    expect(await f.port.queryAuthorizations({ locators })).toEqual({ ok: true, value: ['bound'] });
+    f.pick.mockResolvedValueOnce([original]);
+    f.click();
+    await f.port.pick({ kind: 'file', selection: 'single' });
+    expect(await f.port.query({ locators })).toMatchObject({ value: [{ state: 'ready' }] });
+  });
+
+  it('macOS 大小写差异不妨碍首次绑定，后续按真实目标核对', async () => {
+    const f = setup();
+    const actual = '/docs/Example.pdf';
+    f.realpath.mockResolvedValue(actual);
+    await f.grant(pdf);
+    expect(await f.port.query({ locators: [pdf] })).toMatchObject({ value: [{ state: 'ready' }] });
+    expect(await f.port.queryAuthorizations({ locators: [pdf] })).toEqual({ ok: true, value: ['bound'] });
+    f.click();
+    expect(await f.port.open(pdf)).toEqual(dispatched);
+    expect(f.open).toHaveBeenCalledExactlyOnceWith(actual);
+    expect(f.lstat).toHaveBeenCalledExactlyOnceWith('/docs/example.pdf');
+  });
+
+  it('末段是符号链接时保留未绑定同意，跳过重复确认，重选后可用', async () => {
     const target = path.join(profile, 'target.pdf');
     const original = path.join(profile, 'original.pdf');
     const link = locator(original);
@@ -111,17 +158,20 @@ describe('隔离 Preload → Main 文件链接', () => {
     await f.grant(link);
     await writeFile(target, '%PDF');
     await symlink(target, original);
-    expect(await f.port.query({ locators: [link] })).toEqual({ ok: true, value: [unconfirmed] });
-    expect(await f.port.queryAuthorizations({ locators: [link] })).toEqual({ ok: true, value: ['unauthorized'] });
+    expect(await f.port.query({ locators: [link] })).toEqual({ ok: true, value: [changed] });
+    expect(await f.port.queryAuthorizations({ locators: [link] })).toEqual({ ok: true, value: ['unbound'] });
     f.click();
-    expect(await f.port.open(link)).toEqual(inaccessible(unconfirmed));
+    expect(await f.port.open(link)).toEqual(inaccessible(changed));
     expect(f.open).not.toHaveBeenCalled();
-    await rm(original);
-    await writeFile(original, '%PDF');
     await f.grant(link);
-    expect(f.confirm).toHaveBeenCalledTimes(2);
+    expect(f.confirm).toHaveBeenCalledOnce();
+    f.pick.mockResolvedValueOnce([original]);
+    f.click();
+    expect(await f.port.pick({ kind: 'file', selection: 'single' })).toMatchObject({ value: { accepted: [link] } });
+    expect(await f.port.query({ locators: [link] })).toMatchObject({ value: [{ state: 'ready' }] });
     f.click();
     expect(await f.port.reveal(link)).toEqual(dispatched);
+    expect(f.reveal).toHaveBeenCalledExactlyOnceWith(target);
     expect(await f.port.queryAuthorizations({ locators: [link] })).toEqual({ ok: true, value: ['bound'] });
   });
 
@@ -147,6 +197,7 @@ describe('隔离 Preload → Main 文件链接', () => {
     expect(await f.port.queryAuthorizations({ locators })).toEqual({
       ok: true, value: ['bound', 'unbound', 'unauthorized', 'bound'],
     });
+    expect(f.lstat).not.toHaveBeenCalled();
     expect(f.realpath).not.toHaveBeenCalled();
     expect(f.stat).not.toHaveBeenCalled();
     expect(f.header).not.toHaveBeenCalled();
@@ -172,20 +223,23 @@ describe('隔离 Preload → Main 文件链接', () => {
     expect(await f.grant(...locators, pdf)).toEqual(exceeded);
     expect(await f.port.queryAuthorizations({ locators: [...locators, pdf] })).toEqual(exceeded);
     expect(f.confirm).toHaveBeenCalledOnce();
+    expect(f.lstat).not.toHaveBeenCalled();
     expect(f.realpath).not.toHaveBeenCalled();
     expect(f.stat).not.toHaveBeenCalled();
   });
 
-  it('首次打开或定位也核对真实路径，改指时不查目标元数据、不读文件头、不调用系统', async () => {
+  it('首次打开或定位遇到末段符号链接时不跟随链接、不读文件头、不调用系统', async () => {
     const f = setup();
     const other = locator('/docs/b.pdf');
     const third = locator('/docs/c.pdf');
     await f.grant(pdf, other, third);
-    f.realpath.mockResolvedValueOnce('/docs/EXAMPLE.pdf').mockResolvedValueOnce('/docs/secret.pdf');
+    const symbolicLink = { isSymbolicLink: () => true };
+    f.lstat.mockResolvedValueOnce(symbolicLink).mockResolvedValueOnce(symbolicLink);
     f.click();
-    expect(await f.port.open(pdf)).toEqual(inaccessible(unconfirmed));
+    expect(await f.port.open(pdf)).toEqual(inaccessible(changed));
     f.click();
-    expect(await f.port.reveal(other)).toEqual(inaccessible(unconfirmed));
+    expect(await f.port.reveal(other)).toEqual(inaccessible(changed));
+    expect(f.realpath).not.toHaveBeenCalled();
     expect(f.stat).not.toHaveBeenCalled();
     expect(f.header).not.toHaveBeenCalled();
     expect(f.open).not.toHaveBeenCalled();
@@ -193,7 +247,7 @@ describe('隔离 Preload → Main 文件链接', () => {
     f.click();
     expect(await f.port.open(third)).toEqual(dispatched);
     expect(await f.port.queryAuthorizations({ locators: [pdf, other, third] })).toEqual({
-      ok: true, value: ['unauthorized', 'unauthorized', 'bound'],
+      ok: true, value: ['unbound', 'unbound', 'bound'],
     });
   });
 
@@ -214,6 +268,7 @@ describe('隔离 Preload → Main 文件链接', () => {
     });
     f.current.mockReturnValueOnce(false);
     expect(await f.grant(pdf)).toEqual(noPermission);
+    expect(f.lstat).not.toHaveBeenCalled();
     expect(f.realpath).not.toHaveBeenCalled();
     expect(f.stat).not.toHaveBeenCalled();
     expect(f.open).not.toHaveBeenCalled();
@@ -301,14 +356,14 @@ describe('隔离 Preload → Main 文件链接', () => {
     expect(await setup().port.query({ locators: [pdf] })).toEqual({ ok: true, value: [unconfirmed] });
   });
 
-  it('真实路径改指需要重新授权，受管目标与特殊文件不能打开', async () => {
+  it('真实路径改指需要重选，受管目标与特殊文件不能打开', async () => {
     const f = setup();
     f.click();
     await f.port.pick({ kind: 'file', selection: 'single' });
     f.stat.mockClear();
     f.realpath.mockResolvedValueOnce('/docs/other.pdf').mockResolvedValueOnce('/managed/secret.pdf');
     f.click();
-    expect(await f.port.open(pdf)).toEqual(inaccessible(unconfirmed));
+    expect(await f.port.open(pdf)).toEqual(inaccessible(changed));
     f.click();
     expect(await f.port.reveal(pdf)).toEqual(inaccessible(blocked));
     expect(f.stat).not.toHaveBeenCalled();
@@ -508,17 +563,20 @@ describe('隔离 Preload → Main 文件链接', () => {
     const link = path.join(profile, 'link.txt');
     await writeFile(target, 'OK');
     await symlink(target, link);
-    await f.grant(locator(target), locator(link), locator(profile));
+    await f.grant(locator(target), locator(profile));
+    f.pick.mockResolvedValueOnce([link]);
+    f.click();
+    await f.port.pick({ kind: 'file', selection: 'single' });
     await rename(target, next);
     const query = () => f.port.query({ locators: [locator(target), locator(link), locator(profile)], freshness: 'refresh' });
     expect(await query()).toMatchObject({ value: [{ state: 'missing' }, { state: 'missing' }, { kind: 'directory' }] });
     await rm(link);
     await symlink(next, link);
     await writeFile(target, '#! /bin/sh');
-    expect(await query()).toMatchObject({ value: [{ state: 'ready' }, unconfirmed, { kind: 'directory' }] });
+    expect(await query()).toMatchObject({ value: [{ state: 'ready' }, changed, { kind: 'directory' }] });
     f.click();
     expect(await f.port.open(locator(target))).toMatchObject({ value: { reason: 'executable' } });
     await rm(target);
-    expect(await query()).toMatchObject({ value: [{ state: 'missing' }, unconfirmed, { kind: 'directory' }] });
+    expect(await query()).toMatchObject({ value: [{ state: 'missing' }, changed, { kind: 'directory' }] });
   });
 });

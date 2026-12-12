@@ -101,14 +101,14 @@ export function createLocalFileLinks(input: {
     const reject = (locator: HostFileLocator) => inspector.reject(hostFileLocatorPath(locator))
       ?? (grants.state(locator) === 'unauthorized' ? unreachable('needs_authorization') : undefined);
     // 每批只提交一次首次探测的结果。超时、缺失或拒绝访问时保留同意，便于下次恢复。
-    const pending = new Map<HostFileLocator, string | undefined>();
+    const pending = new Map<HostFileLocator, string>();
     async function inspect(locator: HostFileLocator, intent: 'query' | 'open' | 'reveal') {
       const result = await probe(inspector, locator, intent, deadline, grants, ui);
-      if (grants.state(locator) === 'unbound') {
-        if ('status' in result) pending.set(locator, result.realPath);
-        else if (result.state === 'unreachable' && result.reason === 'needs_authorization') {
-          pending.set(locator, undefined);
-        }
+      if ('status' in result) {
+        if (grants.state(locator) === 'unbound') pending.set(locator, result.realPath);
+      } else if (result.state === 'unreachable' && result.reason === 'target_changed') {
+        // 刷新或打开已确认目标变化，不能再拿五秒内的旧状态提示文件可用。
+        cache.delete(key(locator));
       }
       return result;
     }

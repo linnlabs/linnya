@@ -3,6 +3,7 @@ import type { GrantSnapshot } from './grants';
 import { createPathPolicy, revealOnlyReason, unreachable, type Unavailable } from './pathPolicy';
 
 export interface LinkDisk {
+  lstat(path: string): Promise<{ isSymbolicLink(): boolean }>;
   realpath(path: string): Promise<string>;
   stat(path: string): Promise<{
     isFile(): boolean;
@@ -58,17 +59,22 @@ export function createTargetInspector(input: {
     deadline: number,
   ): Promise<Target | Unavailable> {
     const original = hostFileLocatorPath(locator);
+    const unbound = grants?.state(locator) === 'unbound';
     let target = original;
     try {
+      // 云盘入口等上级目录常是链接。首次绑定只拦截末段链接，避免把用户同意的文件名换成其他目标。
+      if (unbound) {
+        const entry = await disk.lstat(original);
+        if (Date.now() >= deadline) return unreachable('timeout');
+        if (entry.isSymbolicLink()) return unreachable('target_changed');
+      }
       target = await disk.realpath(target);
       if (Date.now() >= deadline) return unreachable('timeout');
       const restriction = paths.reject(target);
       if (restriction) return restriction;
-      // 尚未绑定的同意只覆盖原路径本身，不能借符号链接取得另一个目标的元数据。
-      if (intent !== 'grant') {
-        const matches = grants?.state(locator) === 'unbound'
-          ? paths.samePath(original, target) : grants?.matches(locator, target);
-        if (!matches) return unreachable('needs_authorization');
+      // 已绑定的地址不会再进确认框。改指时只能让用户重选，不能提示重复确认。
+      if (intent !== 'grant' && !unbound && !grants?.matches(locator, target)) {
+        return unreachable('target_changed');
       }
       const info = await disk.stat(target);
       if (Date.now() >= deadline) return unreachable('timeout');

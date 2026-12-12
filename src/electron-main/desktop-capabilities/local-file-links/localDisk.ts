@@ -1,4 +1,4 @@
-import { open, realpath, stat } from 'node:fs/promises';
+import { lstat, open, realpath, stat } from 'node:fs/promises';
 import type { LinkDisk } from './inspectTarget';
 
 // 只在用户请求打开普通文档时读取文件头。状态查询不读文件内容，也不触发云文件下载。
@@ -8,6 +8,7 @@ const binaryHeaders = new Set([
 ]);
 
 export const localDisk: LinkDisk = {
+  lstat,
   realpath,
   stat,
   async hasExecutableHeader(target) {

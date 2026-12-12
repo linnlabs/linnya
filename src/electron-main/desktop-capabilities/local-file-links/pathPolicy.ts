@@ -46,14 +46,7 @@ export function createPathPolicy(platform: NodeJS.Platform, managed: readonly st
     if (platform === 'darwin') return /^\/Volumes\/[^/]+/u.exec(target)?.[0] ?? '/';
     return paths.parse(target).root;
   }
-  function samePath(original: string, realPath: string) {
-    // 受管根按宽松规则拦截，首次绑定则不能把区分大小写的卷上两个不同的名字当作同一目标。
-    const normalize = (value: string) => windows
-      ? paths.resolve(value).replace(/^[a-z]:/u, drive => drive.toUpperCase())
-      : paths.resolve(value);
-    return normalize(original) === normalize(realPath);
-  }
-  return { reject, volumeRoot, samePath };
+  return { reject, volumeRoot };
 }
 
 const directTypes = new Set([

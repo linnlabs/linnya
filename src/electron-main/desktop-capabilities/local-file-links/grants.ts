@@ -96,14 +96,12 @@ export function createLocalFileGrants(profile: string, workspace: string) {
         }
       }, current);
     },
-    resolvePending(pluginId: string, results: ReadonlyMap<HostFileLocator, string | undefined>, current: () => Promise<boolean>) {
+    resolvePending(pluginId: string, results: ReadonlyMap<HostFileLocator, string>, current: () => Promise<boolean>) {
       return update(pluginId, entries => {
         for (const [locator, target] of results) {
           const key = digest(locator);
-          if (entries[key] !== null) continue;
-          // 改指的地址须能再次进入确认框，不能被当作已授权跳过。
-          if (target === undefined) delete entries[key];
-          else entries[key] = digest(target);
+          // 探测期间用户可能已经重选文件，迟到的结果只补全仍未绑定的记录。
+          if (entries[key] === null) entries[key] = digest(target);
         }
       }, current);
     },
