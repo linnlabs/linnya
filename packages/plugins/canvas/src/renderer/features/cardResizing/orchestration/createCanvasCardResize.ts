@@ -6,16 +6,21 @@ import type {
   CanvasResizeGesture,
 } from '../definitions/cardResizing';
 import { createCanvasResizeState } from '../store/createCanvasResizeState';
-import { resolveCanvasResize } from '../functions/resolveCanvasResize';
+import { canvasResizeCommand, resolveCanvasResize } from '../functions/resolveCanvasResize';
 
 export function createCanvasCardResize(
-  session: CanvasDocumentSession,
+  session: Pick<CanvasDocumentSession, 'commit' | 'protect'>,
   report: (error: unknown) => void,
-  measureAutoHeight?: (card: Extract<CanvasCard, { type: 'text' }>, width: number) => number | null
+  measureAutoHeight: (
+    card: Extract<CanvasCard, { type: 'text' }>,
+    width: number,
+    signal: AbortSignal
+  ) => Promise<number | null>
 ) {
   const state = createCanvasResizeState();
   let gesture: CanvasResizeGesture | null = null;
-  const release = (active: CanvasResizeGesture, keepPreview = false) => {
+  let settling: AbortController | null = null;
+  const releasePointer = (active: CanvasResizeGesture) => {
     active.target.removeEventListener('pointermove', move);
     active.target.removeEventListener('pointerup', up);
     active.target.removeEventListener('pointercancel', cancel);
@@ -23,16 +28,19 @@ export function createCanvasCardResize(
     window.removeEventListener('blur', cancel);
     if (active.target.hasPointerCapture(active.pointer))
       active.target.releasePointerCapture(active.pointer);
+  };
+  const finish = (active: CanvasResizeGesture) => {
     gesture = null;
-    if (!keepPreview) state.set(null);
+    settling = null;
+    state.set(null);
+    active.display.clear();
+    void session.protect(active.card.id, [], 'resize').catch(report);
   };
   const cancel = () => {
-    if (gesture) {
-      const active = gesture;
-      release(active);
-      active.display.clear();
-      void session.protect(active.card.id, [], 'resize').catch(report);
-    }
+    if (!gesture) return;
+    if (settling) settling.abort();
+    else releasePointer(gesture);
+    finish(gesture);
   };
   const move = (event: PointerEvent) => {
     if (gesture?.pointer !== event.pointerId) return;
@@ -40,40 +48,28 @@ export function createCanvasCardResize(
     state.set(size);
     gesture.display.show(size);
   };
-  const up = (event: PointerEvent) => {
+  const up = async (event: PointerEvent) => {
     if (!gesture || event.pointerId !== gesture.pointer) return;
-    const active = gesture,
-      size = resolveCanvasResize(active, event);
-    const vertical = active.edge.includes('n') || active.edge.includes('s');
+    const active = gesture;
+    const { card, edge } = active;
+    const size = resolveCanvasResize(active, event);
     const keepAuto =
-      !vertical && active.card.type === 'text' && active.card.data.heightMode === 'auto';
-    const measured = keepAuto ? measureAutoHeight?.(active.card, size.width) : null;
-    const nextHeight = measured ?? size.height;
-    // 新尺寸落地前预览框一直保留：选区浮条、连线锚点和文档详情不先跳回旧外框再跳到新外框。
-    release(active, true);
-    void session
-      .commit([
-        {
-          op: 'update',
-          id: active.card.id,
-          baseRevision: active.card.revision,
-          patch: {
-            ...(size.x !== active.card.x ? { x: size.x } : {}),
-            ...(size.y !== active.card.y ? { y: size.y } : {}),
-            width: size.width,
-            height: nextHeight,
-            ...(active.card.type === 'text' && !keepAuto
-              ? { data: { ...active.card.data, heightMode: 'fixed' } }
-              : {}),
-          },
-        },
-      ])
-      .catch(report)
-      .finally(() => {
-        if (!gesture) state.set(null);
-        active.display.clear();
-        void session.protect(active.card.id, [], 'resize').catch(report);
-      });
+      (edge === 'e' || edge === 'w') && card.type === 'text' && card.data.heightMode === 'auto';
+    // 松手即释放指针，预览和字段保护留到新尺寸落地。切走或再次拖动时取消旧测量。
+    releasePointer(active);
+    settling = new AbortController();
+    const { signal } = settling;
+    try {
+      const measured = keepAuto ? await measureAutoHeight(card, size.width, signal) : null;
+      signal.throwIfAborted();
+      const next = { ...size, height: measured ?? size.height };
+      await session.commit([canvasResizeCommand(card, next, keepAuto)]);
+    } catch (error) {
+      // 取消只终止测量，已发出的提交若被拒绝，仍应把真实错误交给画布。
+      if (!signal.aborted || error !== signal.reason) report(error);
+    } finally {
+      if (!signal.aborted) finish(active);
+    }
   };
   const escape = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {

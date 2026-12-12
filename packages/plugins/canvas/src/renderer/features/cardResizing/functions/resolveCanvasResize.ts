@@ -1,3 +1,4 @@
+import type { CanvasCard, CanvasCommand, CanvasRectangle } from '@plugin/canvas/shared';
 import type { CanvasResizeEdge, CanvasResizeGesture } from '../definitions/cardResizing';
 
 /** 选中卡片描边上的八个改尺寸区域，四角在前，便于叠放时角压住边。 */
@@ -40,5 +41,25 @@ export function resolveCanvasResize(
     y: north ? card.y + card.height - height : card.y,
     width,
     height,
+  };
+}
+
+/** 只有用户主动改高才退出自动高度，横向改宽与实测高度在同一条命令里落地。 */
+export function canvasResizeCommand(
+  card: CanvasCard,
+  size: CanvasRectangle,
+  keepAuto: boolean
+): CanvasCommand {
+  return {
+    op: 'update',
+    id: card.id,
+    baseRevision: card.revision,
+    patch: {
+      ...(size.x !== card.x ? { x: size.x } : {}),
+      ...(size.y !== card.y ? { y: size.y } : {}),
+      width: size.width,
+      height: size.height,
+      ...(card.type === 'text' && !keepAuto ? { data: { ...card.data, heightMode: 'fixed' } } : {}),
+    },
   };
 }

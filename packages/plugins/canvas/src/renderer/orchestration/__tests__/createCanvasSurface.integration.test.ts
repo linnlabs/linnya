@@ -165,6 +165,7 @@ function createPorts(
       close: overrides.close ?? (async () => undefined),
       subscribe: () => () => undefined,
     },
+    createContent: unexpected,
     createEditor(options) {
       let content: JsonValue = options.content;
       return {
