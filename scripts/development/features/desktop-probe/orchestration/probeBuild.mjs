@@ -79,6 +79,19 @@ function pluginBuildFreshness(root, plugin) {
   return bundledFreshness;
 }
 
+/**
+ * Headless Node 运行时与主 bundle 由同一次开发构建生成，却是独立的产物面：下载中断时
+ * main / preload / backend 已经写入磁盘，只剩 runtime-manifest.json 没有落盘，
+ * 再次启动会因清单 ENOENT 直接失败。prepare 会复用已校验的运行时且不改写清单 mtime，
+ * 所以这里只判断清单是否存在，不能交给 judgeBuildFreshness 参与时间比较。
+ */
+function headlessNodeRuntimeFreshness(root) {
+  const manifestPath = `extraResources/headless-node-runtime/${process.platform}/${process.arch}/runtime-manifest.json`;
+  return existsSync(join(root, manifestPath))
+    ? { stale: false }
+    : { stale: true, reason: `缺少 Headless Node 运行时清单 ${manifestPath}` };
+}
+
 export function buildFreshness(root = repoRoot, { requireBundledPlugins = false } = {}) {
   // 插件自己声明运行必需的产物；主 bundle 较新不代表上一次插件构建已完成。
   for (const plugin of discoverWorkspaceDiskBackendPlugins(root)) {
@@ -98,7 +111,10 @@ export function buildFreshness(root = repoRoot, { requireBundledPlugins = false 
       .filter(path => feedsDesktopBundle(path)),
     ...dependencyInstallMarkers,
   ].map(path => ({ path, mtimeMs: mtime(root, path) ?? 0 }));
-  return judgeBuildFreshness(outputs.map(path => ({ path, mtimeMs: mtime(root, path) })), sources);
+  const desktopFreshness = judgeBuildFreshness(outputs.map(path => ({ path, mtimeMs: mtime(root, path) })), sources);
+  if (desktopFreshness.stale) return desktopFreshness;
+  // 主产物齐全也可能启动失败：运行时下载中断只留下没有清单的上一次构建结果。
+  return headlessNodeRuntimeFreshness(root);
 }
 
 function runBuild() {

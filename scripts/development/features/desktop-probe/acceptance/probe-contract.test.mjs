@@ -250,6 +250,13 @@ function ensureFixtureBuild({ root, ...options }) {
   return ensureFreshBuild({ root, buildLock: join(root, '.git', 'probe-build'), ...options });
 }
 
+// 开发构建图包含 prepare:headless-node-runtime，新鲜度检查要求这份产物清单存在。
+function writeHeadlessNodeRuntimeManifest(root) {
+  const directory = join(root, 'extraResources/headless-node-runtime', process.platform, process.arch);
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, 'runtime-manifest.json'), '{}\n');
+}
+
 test('随包模式缺少整个 extraResources/plugins 时先生成，开发模式不要求', async () => {
   const root = mkdtempSync(join(tmpdir(), 'probe-bundled-missing-'));
   try {
@@ -258,6 +265,7 @@ test('随包模式缺少整个 extraResources/plugins 时先生成，开发模�
     for (const output of ['main.cjs', 'preload.js', 'app-server-backend.cjs']) {
       writeFileSync(join(root, 'dist/main', output), 'fresh desktop output');
     }
+    writeHeadlessNodeRuntimeManifest(root);
     assert.equal(buildFreshness(root).stale, false);
     assert.deepEqual(buildFreshness(root, { requireBundledPlugins: true }), {
       stale: true, kind: 'bundled', reason: '缺少 extraResources/plugins',
@@ -290,6 +298,7 @@ test('默认启动发现随包副本过期时自动完整刷新并清掉旧副�
     for (const output of ['main.cjs', 'preload.js', 'app-server-backend.cjs']) {
       writeFileSync(join(root, 'dist/main', output), 'fresh desktop output');
     }
+    writeHeadlessNodeRuntimeManifest(root);
     execFileSync('touch', ['-t', '202601010101', bundled]);
 
     let refreshCount = 0;
@@ -328,6 +337,7 @@ test('工作区与随包副本同时过期时一次启动完成两阶段刷新',
     for (const output of ['main.cjs', 'preload.js', 'app-server-backend.cjs']) {
       writeFileSync(join(root, 'dist/main', output), 'fresh desktop output');
     }
+    writeHeadlessNodeRuntimeManifest(root);
     for (const source of [join(plugin, 'plugin.json'), join(plugin, 'package.json'), join(plugin, 'src.ts')]) {
       execFileSync('touch', ['-t', '202601030101', source]);
     }
@@ -367,6 +377,24 @@ test('未声明 requiredOutputs 的插件不会让新鲜度检查崩溃', () => 
       backendLoading: 'disk', backendWatchConfig: 'tsup.config.ts',
     } } }));
     assert.deepEqual(buildFreshness(root), { stale: true, reason: '缺少 dist/main/main.cjs' });
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('主产物完整但缺少 Headless Node 运行时清单时判为需要构建', () => {
+  const root = mkdtempSync(join(tmpdir(), 'probe-runtime-missing-'));
+  try {
+    execFileSync('git', ['init', '-q', root]);
+    mkdirSync(join(root, 'dist/main'), { recursive: true });
+    for (const output of ['main.cjs', 'preload.js', 'app-server-backend.cjs']) {
+      writeFileSync(join(root, 'dist/main', output), 'fresh desktop output');
+    }
+    // 下载中断只会漏掉这份清单，主产物与源码时间戳都能看上去“新鲜”。
+    const manifestPath = `extraResources/headless-node-runtime/${process.platform}/${process.arch}/runtime-manifest.json`;
+    assert.deepEqual(buildFreshness(root), {
+      stale: true, reason: `缺少 Headless Node 运行时清单 ${manifestPath}`,
+    });
+    writeHeadlessNodeRuntimeManifest(root);
+    assert.deepEqual(buildFreshness(root), { stale: false });
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
