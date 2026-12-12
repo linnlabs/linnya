@@ -76,8 +76,8 @@ SDK、厂商 package 和成熟开源实现都不能满足需求，以及由谁�
 | failure taxonomy 与安全 observation           | `src/features/failure-projection/`                  | 不保存 Provider message/body（HTTP 拒绝说明脱敏限长后只进诊断）；产品特例由 Host 注入窄 classifier |
 | stream 空闲策略                               | `src/features/stream-reliability/`                  | 只配置 Core first/chunk timeout，不拥有 Linnkit retry 预算                                 |
 | 单次 language stream 编排                     | `src/orchestration/`                                | 固定单 step、零 SDK retry，不执行工具                                                      |
-| 具体第三方 package factory                    | `src/providers/<provider>/`                         | 一个正式 Provider/capability 一个局部模块；声明 factory、package identity、必要 options 与可选的 SDK 能力投影 |
-| 全 capability 汇总与 admission                | `src/registry/`                                     | 只组合模块并校验 capability/surface/auth；不读取 Catalog                                   |
+| 第三方 package factory | `src/providers/factoryRegistry.ts` | 按 capability 声明 package、surface、认证与 SDK 构造钩子；标准入口统一映射单次调用的参数 |
+| 全 capability 汇总与 admission                | `src/registry/`                                     | 只索引工厂并校验 capability/surface/auth；不读取 Catalog                                   |
 | 共享 codec harness                            | `conformance/fixtures/`                             | 组织两轮 canonical round-trip，不放厂商条件分支                                            |
 | Provider/surface 业务验收                     | `conformance/providers/`                            | 每个 Provider 或共享 compatible cohort 独立证明真实 wire 行为                              |
 | 生产与测试出口                                | `src/index.ts`、`conformance/index.ts`              | 生产不得导入 `./conformance`，consumer 不得 deep import 内部目录                           |
@@ -196,8 +196,8 @@ Google 当前固定 `4.0.94`。后续补丁的 Gemini 4 长输出自动续请求
 
 升级一个已有 Provider package 时：
 
-1. 只修改本 package manifest 中对应的精确版本；如果 factory API 改变，只修改对应
-   `src/providers/<provider>/`；
+1. 只修改本 package manifest 中对应的精确版本；如果 factory API 改变，只修改 [工厂表](./src/providers/factoryRegistry.ts) 中对应的构造钩子；
+   兼容协议的可选凭据和 Anthropic 的双认证由各自钩子处理，推理档位仍由 Anthropic 独立投影；
 2. 先用 `conformance:affected` 按 `--package` 或 `--capability`
    运行定向 conformance，核对 request
    codec、SSE/event、tool、reasoning、usage、continuation、认证和零 SDK retry；
