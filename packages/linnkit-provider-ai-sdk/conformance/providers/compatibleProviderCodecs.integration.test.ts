@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
 
 import { route, runToolRoundTrip } from '../fixtures/dedicatedProviderCodecFixture';
+import {
+  chatCompletionChunk,
+  chatToolCallDelta,
+  expectChatCompletionsToolRoundTrip,
+} from '../fixtures/providerConformanceHarness';
 
 const COMPATIBLE_PROVIDERS = [
   {
@@ -40,113 +45,63 @@ describe('OpenAI-compatible formal Provider codec conformance', () => {
       const result = await runToolRoundTrip({
         resolvedRoute,
         firstResponse: [
-          {
-            id: 'response-1',
-            created: 1,
+          chatCompletionChunk({
             model: provider.modelId,
-            choices: [
-              {
-                index: 0,
-                delta: { reasoning_content: '先读取文件。' },
-                finish_reason: null,
-              },
-            ],
-          },
-          {
-            id: 'response-1',
-            created: 1,
+            delta: { reasoning_content: '先读取文件。' },
+          }),
+          chatCompletionChunk({
             model: provider.modelId,
-            choices: [
-              {
+            delta: {
+              tool_calls: [chatToolCallDelta({
                 index: 0,
-                delta: {
-                  tool_calls: [
-                    {
-                      index: 0,
-                      id: 'call-1',
-                      type: 'function',
-                      function: { name: 'read_file', arguments: '{"path":"/tmp/a"}' },
-                    },
-                  ],
-                },
-                finish_reason: 'tool_calls',
-              },
-            ],
-            usage: {
-              prompt_tokens: 17,
-              completion_tokens: 6,
-              total_tokens: 23,
-              completion_tokens_details: { reasoning_tokens: 2 },
+                id: 'call-1',
+                name: 'read_file',
+                arguments: '{"path":"/tmp/a"}',
+                extra: { type: 'function' },
+              })],
             },
-          },
+            finishReason: 'tool_calls',
+            extra: {
+              usage: {
+                prompt_tokens: 17,
+                completion_tokens: 6,
+                total_tokens: 23,
+                completion_tokens_details: { reasoning_tokens: 2 },
+              },
+            },
+          }),
         ],
         secondResponse: [
-          {
+          chatCompletionChunk({
+            model: provider.modelId,
+            delta: { content: '读取完成。' },
+            finishReason: 'stop',
             id: 'response-2',
             created: 2,
-            model: provider.modelId,
-            choices: [
-              {
-                index: 0,
-                delta: { content: '读取完成。' },
-                finish_reason: 'stop',
-              },
-            ],
-            usage: { prompt_tokens: 24, completion_tokens: 3, total_tokens: 27 },
-          },
+            extra: { usage: { prompt_tokens: 24, completion_tokens: 3, total_tokens: 27 } },
+          }),
         ],
       });
 
-      expect(result.requests).toHaveLength(2);
-      expect(result.requests[0]?.url).toBe(`${provider.baseUrl}/chat/completions`);
-      expect(result.requests[0]?.headers.get('authorization')).toBe('Bearer fixture-secret');
-      expect(result.requests[0]?.body).toMatchObject({
+      expectChatCompletionsToolRoundTrip(result, {
         model: provider.modelId,
-        stream: true,
-        stream_options: { include_usage: true },
-        tools: [{ type: 'function', function: { name: 'read_file' } }],
-      });
-      expect(result.firstEvents).toEqual(
-        expect.arrayContaining([
-          { type: 'thought_delta', text: '先读取文件。' },
-          {
-            type: 'tool_call_end',
-            index: 0,
-            call: { id: 'call-1', name: 'read_file', arguments: { path: '/tmp/a' } },
-          },
-          {
-            type: 'usage',
-            usage: expect.objectContaining({
-              inputTokens: 17,
-              outputTokens: 6,
-              reasoningTokens: 2,
-              source: 'provider-response-usage',
-              confidence: 'actual',
-            }),
-          },
-          { type: 'finish', reason: 'tool_use' },
-        ])
-      );
-      expect(result.requests[1]?.body).toMatchObject({
+        url: `${provider.baseUrl}/chat/completions`,
+        streamOptions: { include_usage: true },
+        reasoningText: '先读取文件。',
+        usage: { inputTokens: 17, outputTokens: 6, reasoningTokens: 2 },
         messages: [
           { role: 'user', content: '读取文件' },
           {
             role: 'assistant',
             reasoning_content: '先读取文件。',
-            tool_calls: [
-              {
-                type: 'function',
-                id: 'call-1',
-                function: { name: 'read_file', arguments: '{"path":"/tmp/a"}' },
-              },
-            ],
+            tool_calls: [{
+              type: 'function',
+              id: 'call-1',
+              function: { name: 'read_file', arguments: '{"path":"/tmp/a"}' },
+            }],
           },
           { role: 'tool', tool_call_id: 'call-1', content: 'file contents' },
         ],
-      });
-      expect(result.secondEvents[result.secondEvents.length - 1]).toEqual({
-        type: 'finish',
-        reason: 'stop',
       });
     }
   );

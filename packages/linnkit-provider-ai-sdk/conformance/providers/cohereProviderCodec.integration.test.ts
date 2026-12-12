@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, it } from 'vitest';
 
 import { route, runToolRoundTrip } from '../fixtures/dedicatedProviderCodecFixture';
+import { expectChatCompletionsToolRoundTrip } from '../fixtures/providerConformanceHarness';
 
 describe('Cohere Provider package codec conformance', () => {
   it('由官方 V2 codec 完成 thinking、工具调用、usage 与第二轮回放', async () => {
@@ -77,36 +78,12 @@ describe('Cohere Provider package codec conformance', () => {
       ],
     });
 
-    expect(result.requests).toHaveLength(2);
-    expect(result.requests[0]?.url).toBe('https://api.cohere.com/v2/chat');
-    expect(result.requests[0]?.headers.get('authorization')).toBe('Bearer fixture-secret');
-    expect(result.requests[0]?.body).toMatchObject({
+    expectChatCompletionsToolRoundTrip(result, {
       model: 'command-a-reasoning-08-2025',
-      stream: true,
-      thinking: { type: 'enabled' },
-      tools: [{ type: 'function', function: { name: 'read_file' } }],
-    });
-    expect(result.firstEvents).toEqual(
-      expect.arrayContaining([
-        { type: 'thought_delta', text: '先读取文件。' },
-        {
-          type: 'tool_call_end',
-          index: 0,
-          call: { id: 'call-1', name: 'read_file', arguments: { path: '/tmp/a' } },
-        },
-        {
-          type: 'usage',
-          usage: expect.objectContaining({
-            inputTokens: 17,
-            outputTokens: 6,
-            source: 'provider-response-usage',
-            confidence: 'actual',
-          }),
-        },
-        { type: 'finish', reason: 'tool_use' },
-      ])
-    );
-    expect(result.requests[1]?.body).toMatchObject({
+      url: 'https://api.cohere.com/v2/chat',
+      requestExtra: { thinking: { type: 'enabled' } },
+      reasoningText: '先读取文件。',
+      usage: { inputTokens: 17, outputTokens: 6 },
       messages: [
         { role: 'user', content: '读取文件' },
         {
@@ -121,10 +98,6 @@ describe('Cohere Provider package codec conformance', () => {
         },
         { role: 'tool', tool_call_id: 'call-1', content: 'file contents' },
       ],
-    });
-    expect(result.secondEvents[result.secondEvents.length - 1]).toEqual({
-      type: 'finish',
-      reason: 'stop',
     });
   });
 });

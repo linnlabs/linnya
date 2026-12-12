@@ -9,6 +9,7 @@ import {
   providerSurfaceInvocation as invocation,
   providerSurfaceRoute as route,
 } from '../fixtures/providerSurfaceCodecFixture';
+import { continuationProducer } from '../fixtures/providerConformanceHarness';
 
 describe('Anthropic Messages codec conformance', () => {
   it.each([
@@ -153,13 +154,7 @@ describe('Anthropic Messages codec conformance', () => {
           text: 'reasoning',
           continuation: [{
             schema_version: 2,
-            producer: {
-              model_id: resolvedRoute.model_id,
-              endpoint_id: resolvedRoute.endpoint_id,
-              api_surface: resolvedRoute.surface,
-              capability_id: resolvedRoute.capability_id,
-              endpoint_model_id: resolvedRoute.endpoint_model_id,
-            },
+            producer: continuationProducer(resolvedRoute),
             kind: 'ai-sdk:anthropic-reasoning',
             payload: {
               target: 'reasoning',
