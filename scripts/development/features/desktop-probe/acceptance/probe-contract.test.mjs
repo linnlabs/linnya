@@ -25,6 +25,13 @@ test('非法实例路径和尺寸在启动任何进程前被拒绝', () => {
   assert.throws(() => parseProbeArgs(['up', '--workdir', 'other']), { code: 'USAGE' });
 });
 
+test('消息框模式随探针启动选项传入，作答命令接受请求 ID 和按钮', () => {
+  assert.equal(launchOptions(parseProbeArgs(['up', '--message-boxes', 'manual']).values).messageBoxes, 'manual');
+  assert.equal(launchOptions(parseProbeArgs(['restart', '--message-boxes', 'cancel']).values).messageBoxes, 'cancel');
+  assert.throws(() => launchOptions(parseProbeArgs(['up', '--message-boxes', 'other']).values), { code: 'USAGE' });
+  assert.deepEqual(parseProbeArgs(['reply-message-box', 'request-id', '0']).positionals, ['request-id', '0']);
+});
+
 test('产品源码与安装包入口不引用开发探针', () => {
   const tracked = execFileSync('git', ['ls-files', '-z', '--', 'src', 'apps', 'packages'], {
     cwd: repoRoot, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,

@@ -20,6 +20,7 @@
 | --- | --- |
 | `up` / `restart` | `--name <实例>`、`--window hidden\|inactive\|visible`、`--mode dev\|bundled`、`--size 1400x900`、`--fresh`、`--no-build`。默认 `dev` 加载当前工作区的开发插件。仅在停止后用 `up --fresh` 清空隔离数据。用 `restart` 应用新启动选项。 |
 | `up --explore` / `restart --explore` | 启用探索模式。Main 记录系统打开与原生弹窗请求，独立的 Vite 实例在 Vue 模板上标记源码位置。读取用 `effects`、`source-ledger` 和 `discover`。用法与拦截清单见[入口探索](./exploration.md)。 |
+| `effects` / `reply-message-box` | `effects [--since <cursor>]` 读取探针系统调用。用 `up --message-boxes manual` 或 `restart --message-boxes manual` 让带父窗口的消息框等待作答，再用 `reply-message-box <id> <按钮编号>` 选择按钮。 |
 | `seed s2\|s4` / `explore sidebar\|overview\|settings` | 用唯一 `--name` 创建停止的合成种子，或用 `--from <种子名>` 分叉执行专项检查和可见入口遍历。用 `--max-actions` 和 `--max-seconds` 限制整个试点。输出覆盖账本、文案候选、逐状态整窗 PNG 和分组索引。见[入口探索](./exploration.md#最小-l0-试点)。 |
 | `LINNYA_PROBE_BUNDLED_PLUGIN_ROOT=<目录> up` | 用指定目录代替 `extraResources/plugins` 作为随包插件来源，验收不随包分发的插件（例如从插件市场远程安装）。目录结构与 `extraResources/plugins` 相同；配合 `LINNYA_DEV_PLUGIN_CATALOG_*` 与 `scripts/e2e/plugin-remote/serve-dev-plugin-catalog.mjs` 使用。 |
 | `up --clone-data <目录>` | 停止状态下把一份 Linnya 数据目录（含 `workspace/workspace.sqlite`，如 `_dev_data`）以 APFS 写时复制克隆进实例，替换实例原有 Workspace；归 AppData 根的会话附件与受管图片（`ConversationAttachments/`）、`config/`、`skills/` 和开发数据状态文件放进实例的 `_dev_data/`，引用图片的文稿才能打开。同卷克隆瞬时完成，几乎不占空间。只读源目录，不打开源库。跳过基准结果、对话工作目录、日志、缓存与运行锁。模型凭据在 Electron profile 里，不随数据克隆，克隆实例里用户配置的模型显示缺少凭据；需要真实模型的 Agent 试跑在日常开发实例里做。源库正在写入时在副本上做 `quick_check`，不一致则报 `CLONE_INCONSISTENT`。 |
@@ -67,6 +68,18 @@
 - 场景脚本复用 CDP 与动作模块。交互回归继续走真实应用的正式导航、读写和持久化合同。
 
 探针位于开发脚本层，产品代码与安装包不依赖它。Electron 升级时先跑玩具验收检查窗口拦截、调试协议与截图行为。
+
+### 原生消息框
+
+隐藏探针、探索模式或显式传入 `--message-boxes` 的探针会模拟 `dialog.showMessageBox`。默认选择取消按钮。隐藏探针即使没有启用探索模式，也会记录消息框请求和结果。需要读取内容后再选按钮时，启动或重启实例并传 `--message-boxes manual`。
+
+1. `pnpm -s probe up --name recovery --message-boxes manual` 启动隐藏实例。触发消息框后运行 `pnpm -s probe effects --name recovery`。
+2. 找到 `dialog.showMessageBox` 记录。带父窗口时，`args[0].windowId` 是父窗口编号，`args[1]` 包含类型、标题、正文、说明和按钮。按 `buttons` 的顺序从 0 编号，运行 `pnpm -s probe reply-message-box --name recovery <id> <编号>`。
+3. 再读 `effects`，同一个 `id` 的 `dialog.showMessageBox.result` 会记录结果和按钮编号。手动选择为 `answered`，默认取消为 `canceled`。若应用通过 `AbortSignal` 撤回，结果为 `aborted`，返回取消按钮编号，迟到的作答会被拒绝。
+
+无父窗口的消息框在手动模式下也自动取消，启动失败时可以直接退出。用 `restart --message-boxes cancel` 恢复自动作答。本文的模拟只用于隔离探针会话。
+
+`node scripts/development/features/desktop-probe/acceptance/renderer-recovery.acceptance.mjs` 在真实隐藏实例中连续触发两次渲染进程崩溃，读取恢复消息并选择重新加载，再验证窗口恢复响应时撤回消息框。标准输出包含事件与消息框记录。
 
 业务回归按[业务验收入口](../../../../docs/development/acceptance-scenarios.md)选取，不用重复创建执行框架。
 

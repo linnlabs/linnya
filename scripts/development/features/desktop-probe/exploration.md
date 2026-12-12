@@ -35,7 +35,7 @@ Shell API 记录请求后按 Electron 的成功返回形状完成。原生打开
 | 导出 PDF | [导出 IPC](../../../../src/electron-main/ipc/export-handlers.ts) | `dialog.showSaveDialog`，取消 |
 | 选择图片文件 | [媒体 IPC](../../../../src/electron-main/ipc/handlers/system/media-ipc.ts) | `dialog.showOpenDialog`，取消 |
 | 选择并嵌入图片 | [媒体 IPC](../../../../src/electron-main/ipc/handlers/system/media-ipc.ts) | `dialog.showOpenDialog`，取消 |
-| 界面无法回答时确认关闭 | [窗口管理](../../../../src/electron-main/window-manager.ts) | `dialog.showMessageBox`，有无父窗口都返回「返回应用」 |
+| 界面无法回答时确认关闭 | [窗口管理](../../../../src/electron-main/window-manager.ts) | `dialog.showMessageBox`，默认返回「返回应用」，可在带父窗口时启用[手动作答](./README.md#原生消息框) |
 | 启动失败后的处理选择 | [应用生命周期](../../../../src/electron-main/app-lifecycle.ts) | `dialog.showMessageBox`，返回「退出」 |
 | 主窗口未聚焦时发布系统通知 | [桌面通知](../../../../src/electron-main/desktop-capabilities/desktop-notice/createDesktopNoticeDelivery.ts) | `Notification.show`，记录调用后关闭通知对象 |
 
