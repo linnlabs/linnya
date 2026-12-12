@@ -343,7 +343,10 @@ Provider 状态。Cloud 的模型来自正式 Catalog，用户只填写 Key，�
 ### Ollama local model registration
 
 `features/ollama-model-registration`
-拥有本地模型发现、表单和窄提交流程。Renderer 只提交 Provider Catalog 给出的
+拥有本地模型发现、表单和窄提交流程。刷新通过 `POST /api/v1/ollama/tags` 查询所填服务的
+`GET /api/tags`。App Server 校验模型名列表，失败只返回状态与固定说明，调用端断开时取消上游请求。
+自定义 API 的 `/api/v1/custom-api-onboarding/discover` 使用独立的格式与容量探测合同。
+注册时 Renderer 提交 Provider Catalog 给出的
 `provider_connection_definition_id`、HTTP(S) 服务根地址、模型 ID、展示名和 token
 capacity；Host 验证该 connection 必须是 `local_runtime`，再反查品牌并生成固定
 `openai_compatible_chat` typed

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OllamaTagsResponseSchema } from '@app/schemas/ollama-onboarding';
 import type { ProviderModelDefinition } from '@linnya/provider-catalog';
 
 import {
@@ -17,7 +18,6 @@ const DeepSeekMetadata = z.object({
   output_modalities: z.array(NonEmptyString).min(1),
   effort: z.object({ supported_levels: z.array(NonEmptyString) }).optional(),
 });
-const OllamaTag = z.object({ name: NonEmptyString });
 const OllamaDetails = z.object({
   capabilities: z.array(NonEmptyString),
   model_info: z.record(z.string(), z.unknown()),
@@ -84,7 +84,7 @@ export function readDeepSeekModels(value: unknown): readonly ProviderDiscoveredM
 }
 
 export function readOllamaModelIds(value: unknown): readonly string[] {
-  const parsed = z.object({ models: z.array(OllamaTag) }).safeParse(value);
+  const parsed = OllamaTagsResponseSchema.safeParse(value);
   if (!parsed.success) throw new ProviderModelDiscoveryError('Ollama 模型列表格式无效', 502);
   const ids = parsed.data.models.map(model => model.name);
   assertUniqueIds(ids);

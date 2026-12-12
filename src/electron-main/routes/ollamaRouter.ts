@@ -1,8 +1,44 @@
+import { OllamaTagsResponseSchema } from '@app/schemas/ollama-onboarding';
 import { isObjectLike } from '@linnya/foundation';
-import { Router, type Request, type Response } from 'express';
+import { Logger } from '@shared/logger';
+import { Router, type Request, type Response as ExpressResponse } from 'express';
 
 const router = Router();
+const logger = new Logger('Ollama Router');
 const REQUEST_TIMEOUT_MS = 15_000;
+const ERROR_BODY_PREVIEW_BYTES = 1024;
+const INVALID_MODEL_LIST = 'Ollama returned an invalid model list.';
+
+async function readErrorBodyPreview(body: Response['body']): Promise<string> {
+  if (!body) return '';
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let remaining = ERROR_BODY_PREVIEW_BYTES;
+  let preview = '';
+  try {
+    while (remaining > 0) {
+      const { value, done } = await reader.read();
+      if (done) return preview + decoder.decode();
+      const chunk = value.subarray(0, remaining);
+      preview += decoder.decode(chunk, { stream: true });
+      remaining -= chunk.byteLength;
+    }
+    // 日志只需要短预览，不继续等待或缓冲整个不可信正文。
+    await reader.cancel();
+    return preview;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function logRequestError(error: unknown): void {
+  const cause = isObjectLike(error) ? error.cause : undefined;
+  logger.error('Error proxying /api/tags request', {
+    name: error instanceof Error ? error.name : 'UnknownError',
+    message: error instanceof Error ? error.message : 'Unknown error',
+    cause: cause instanceof Error ? cause.message : undefined,
+  });
+}
 
 /**
  * @route POST /api/v1/ollama/tags
@@ -10,50 +46,50 @@ const REQUEST_TIMEOUT_MS = 15_000;
  * @body { api_url: string } - Ollama 服务的 URL (例如 "http://localhost:11434")
  * @returns {Promise<Response>} - 返回从 Ollama 服务获取的模型列表或错误信息。
  */
-router.post('/tags', async (req: Request, res: Response) => {
-  const { api_url } = req.body;
+router.post('/tags', async (req: Request, res: ExpressResponse) => {
+  const body: unknown = req.body;
+  const apiUrl = isObjectLike(body) && typeof body.api_url === 'string' ? body.api_url : undefined;
 
-  if (!api_url) {
+  if (!apiUrl) {
     return res.status(400).json({ detail: '`api_url` is required.' });
   }
 
+  const caller = new AbortController();
+  res.once('close', () => {
+    if (!res.writableEnded) caller.abort();
+  });
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   try {
-    // 构造目标 URL
-    // Ollama 获取模型列表的端点是 /api/tags
-    const targetUrl = new URL('/api/tags', api_url).toString();
-    
-    // 向 Ollama 服务发起请求
+    const targetUrl = new URL('/api/tags', apiUrl);
     // 使用 App Server 的全局 fetch，避免包内的 ESM 导出被 require 成模块对象。
     const response = await globalThis.fetch(targetUrl, {
       headers: { Accept: 'application/json' },
-      signal: timeout,
+      signal: AbortSignal.any([caller.signal, timeout]),
     });
 
-    // 检查响应状态
     if (!response.ok) {
-      const errorText = await response.text();
-      // 返回一个更具体的错误信息，包括状态码和从Ollama收到的消息
-      return res.status(response.status).json({ 
-        detail: `Failed to fetch models from Ollama. Status: ${response.status}. Response: ${errorText}` 
+      // 已有上游状态。读取诊断正文失败时，客户端仍应收到这个状态。
+      const bodyPreview = await readErrorBodyPreview(response.body).catch((error: unknown) => {
+        if (!caller.signal.aborted) logRequestError(error);
+        return undefined;
       });
+      if (caller.signal.aborted) return;
+      logger.warn('Ollama returned an unsuccessful status for /api/tags', { status: response.status, bodyPreview });
+      return res.status(response.status).json({ detail: 'Failed to fetch models from Ollama.' });
     }
 
-    // 解析响应并返回给前端
-    const data = await response.json();
-    
-    // 从返回的数据中提取模型名称列表
-    // Ollama /api/tags 返回的结构是 { models: [{ name: "model1:latest", ... }, ...] }
-    const modelNames = data.models.map((model: any) => model.name);
-    
-    // 返回只包含模型名称的数组
-    return res.status(200).json({ models: modelNames });
-
+    const result = OllamaTagsResponseSchema.safeParse(await response.json());
+    if (!result.success) return res.status(502).json({ detail: INVALID_MODEL_LIST });
+    return res.status(200).json({ models: result.data.models.map(model => model.name) });
   } catch (error: unknown) {
-    console.error(`[Ollama Router] Error proxying /api/tags request:`, error);
+    if (caller.signal.aborted) return;
+    logRequestError(error);
 
     if (timeout.aborted) {
       return res.status(504).json({ detail: 'The Ollama model list request timed out.' });
+    }
+    if (error instanceof SyntaxError) {
+      return res.status(502).json({ detail: INVALID_MODEL_LIST });
     }
     if (error instanceof TypeError) {
       const cause = 'cause' in error ? error.cause : undefined;

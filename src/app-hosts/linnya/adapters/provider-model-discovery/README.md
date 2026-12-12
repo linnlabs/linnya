@@ -9,7 +9,8 @@ DeepSeek 从官方 `/models`
 Chat
 connection；具体 reasoning 档位仍由现有准入和 codec 合同决定，本 adapter 不扩大档位。
 
-Ollama Cloud 从 `/api/tags` 获取真实成员集合，以最多四个并发 `/api/show`
+Ollama Cloud 从 `/api/tags` 获取真实成员集合，与本地发现共用 `@app/schemas/ollama-onboarding`
+的 `OllamaTagsResponseSchema` 校验模型名。Cloud 以最多四个并发 `/api/show`
 请求读取上下文和能力。只有明确支持 completion、tools 且报告有效上下文的模型才继续准入。`/api/show`
 未声明独立输出上限，因此优先使用同 ID 的 bundled 资料；存在未知模型时只读 models.dev，通过 Provider
 Catalog 的 `projectLiveProviderModelMetadata`

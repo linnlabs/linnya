@@ -1126,11 +1126,6 @@
       "count": 2
     }
   },
-  "src/electron-main/routes/ollamaRouter.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/electron-main/routes/staticRouter.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
