@@ -48,6 +48,7 @@ const PRESENTATION_BUILD_WORKER_ONLY_INPUT_PATTERNS = Object.freeze([
   /node_modules\/(?:\.pnpm\/pptx-automizer@[^/]+\/node_modules\/)?pptx-automizer\//u,
   // 构建和开发监听都在插件目录运行，metafile 的源码键相对该目录生成。
   /^src\/backend\/engine\/(?:DeckAssembler|PreparedDeckAssembler|FreeformCompiler|FreeformPptxCompiler|StructuredCompiler)\.ts$/u,
+  /^src\/backend\/engine\/assets\/imageSizing\.ts$/u,
   /^src\/backend\/engine\/patch\/PatchCompiler\.ts$/u,
   /^src\/backend\/features\/presentationBuildExecution\/functions\/materializePresentationPptx\.ts$/u,
 ]);

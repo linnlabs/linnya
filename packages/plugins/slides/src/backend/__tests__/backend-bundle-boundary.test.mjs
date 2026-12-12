@@ -8,6 +8,7 @@ const workerInputs = [
   'src/backend/engine/FreeformCompiler.ts',
   'src/backend/engine/FreeformPptxCompiler.ts',
   'src/backend/engine/StructuredCompiler.ts',
+  'src/backend/engine/assets/imageSizing.ts',
   'src/backend/engine/patch/PatchCompiler.ts',
   'src/backend/features/presentationBuildExecution/functions/materializePresentationPptx.ts',
 ];
