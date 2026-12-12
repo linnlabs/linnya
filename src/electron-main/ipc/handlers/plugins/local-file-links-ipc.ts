@@ -18,26 +18,26 @@ export function registerLocalFileLinksIpc(input: {
   isCurrentMainFrameEvent: (event: IpcMainInvokeEvent) => boolean;
 }) {
   const reveal = createElectronFileRevealPort();
-  async function prepare() {
-    const { profileRoot, appDataRoot, workspaceRoot } = input.roots;
-    if (!profileRoot) throw new Error('本地文件授权缺少 profile');
-    const roots = [...new Set([profileRoot, appDataRoot, workspaceRoot])];
-    const resolved = await Promise.all(roots.map(root => realpath(root)));
-    return createLocalFileLinks({
-      grants: input.grants, disk: localDisk, platform: process.platform, managed: [...roots, ...resolved],
-      async resolve(admission) {
-        const reply = await input.gateway.invoke(LOCAL_FILE_LINKS_ADMISSION, [admission], { timeoutMs: 2000 });
-        return LocalFileLinksAdmissionSchema.nullable().parse(reply);
-      },
-      // Windows 只能据协议查询应用，不能由 file: 推断某个具体扩展名的关联。
-      hasDefaultApp: target => process.platform !== 'darwin' ||
-        Boolean(app.getApplicationNameForProtocol(pathToFileURL(target).href)),
-      open: target => shell.openPath(target),
-      reveal: target => reveal.revealInFileManager(target),
-    });
-  }
+  const handle = createLocalFileLinks({
+    grants: input.grants, disk: localDisk, platform: process.platform,
+    async managedRoots() {
+      const { profileRoot, appDataRoot, workspaceRoot } = input.roots;
+      if (!profileRoot) throw new Error('本地文件授权缺少 profile');
+      const roots = [...new Set([profileRoot, appDataRoot, workspaceRoot])];
+      const resolved = await Promise.all(roots.map(root => realpath(root)));
+      return [...roots, ...resolved];
+    },
+    async resolve(admission) {
+      const reply = await input.gateway.invoke(LOCAL_FILE_LINKS_ADMISSION, [admission], { timeoutMs: 2000 });
+      return LocalFileLinksAdmissionSchema.nullable().parse(reply);
+    },
+    // Windows 只能据协议查询应用，不能由 file: 推断某个具体扩展名的关联。
+    hasDefaultApp: target => process.platform !== 'darwin' ||
+      Boolean(app.getApplicationNameForProtocol(pathToFileURL(target).href)),
+    open: target => shell.openPath(target),
+    reveal: target => reveal.revealInFileManager(target),
+  });
 
-  let ready: ReturnType<typeof prepare> | undefined;
   ipcMain.handle(LOCAL_FILE_LINKS_CHANNEL, async (event, raw: unknown) => {
     try {
       const parent = BrowserWindow.fromWebContents(event.sender);
@@ -46,11 +46,6 @@ export function registerLocalFileLinksIpc(input: {
       const frame = event.senderFrame;
       const current = () => !parent.isDestroyed() && !event.sender.isDestroyed() &&
         frame !== null && !frame.detached && event.senderFrame === frame && input.isCurrentMainFrameEvent(event);
-      const handle = await (ready ??= prepare().catch(error => {
-        // 只共享本次初始化。目录暂时不可用时，下一次用户请求可以重新检查。
-        ready = undefined;
-        throw error;
-      }));
       return await handle(raw, {
         current,
         async pick({ kind, selection }) {

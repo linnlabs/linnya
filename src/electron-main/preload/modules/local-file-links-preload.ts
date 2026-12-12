@@ -1,7 +1,7 @@
 import {
   formatHostFileLocator, LOCAL_FILE_LINK_LIMIT, LOCAL_FILE_LINKS_CHANNEL,
   LocalFileAcquireReplySchema, LocalFileQueryReplySchema, LocalFileOpenReplySchema, LocalFileRevealReplySchema,
-  LocalFileLinksDialogLocaleSchema,
+  LocalFileAuthorizationReplySchema, LocalFileLinksDialogLocaleSchema,
   type LocalFileFailure, type LocalFileLinksRequest,
 } from '@app/schemas';
 import type { LocalFileLinksPort } from '@linnya/plugin-host-contract/renderer/localFileLinks';
@@ -26,7 +26,8 @@ export function buildLocalFileLinksPreload(
     const targets = new WeakSet<EventTarget>();
     async function invoke<T>(action: LocalFileLinksRequest['action'], schema: ZodType<T>): Promise<T | LocalFileFailure> {
       if (!active) return denied('permission_denied');
-      if (action.operation !== 'query' && action.operation !== 'transfer' && !consume()) {
+      if (action.operation !== 'query' && action.operation !== 'authorizations'
+        && action.operation !== 'transfer' && !consume()) {
         return denied('user_interface_required');
       }
       try {
@@ -45,6 +46,7 @@ export function buildLocalFileLinksPreload(
         return invoke({ operation: 'confirm', input, ...(locale.success && { locale: locale.data }) },
           LocalFileAcquireReplySchema);
       },
+      queryAuthorizations: input => invoke({ operation: 'authorizations', input }, LocalFileAuthorizationReplySchema),
       query: input => invoke({ operation: 'query', input }, LocalFileQueryReplySchema),
       open: locator => invoke({ operation: 'open', locator }, LocalFileOpenReplySchema),
       reveal: locator => invoke({ operation: 'reveal', locator }, LocalFileRevealReplySchema),

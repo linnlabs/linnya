@@ -1,4 +1,5 @@
 import { hostFileLocatorPath, type HostFileLocator, type LocalFileStatus } from '@app/schemas';
+import type { GrantSnapshot } from './grants';
 import { createPathPolicy, revealOnlyReason, unreachable, type Unavailable } from './pathPolicy';
 
 export interface LinkDisk {
@@ -53,30 +54,36 @@ export function createTargetInspector(input: {
   async function inspect(
     locator: HostFileLocator,
     intent: 'grant' | 'query' | 'open' | 'reveal',
-    approved: (locator: HostFileLocator, realPath: string) => boolean,
+    grants: GrantSnapshot | undefined,
     deadline: number,
   ): Promise<Target | Unavailable> {
-    let target = hostFileLocatorPath(locator);
+    const original = hostFileLocatorPath(locator);
+    let target = original;
     try {
       target = await disk.realpath(target);
       if (Date.now() >= deadline) return unreachable('timeout');
       const restriction = paths.reject(target);
       if (restriction) return restriction;
-      // 先比对批准时的真实目标，避免链接改指后继续对新目标做元数据和打开检查。
-      if (intent !== 'grant' && !approved(locator, target)) return unreachable('needs_authorization');
+      // 尚未绑定的同意只覆盖原路径本身，不能借符号链接取得另一个目标的元数据。
+      if (intent !== 'grant') {
+        const matches = grants?.state(locator) === 'unbound'
+          ? paths.samePath(original, target) : grants?.matches(locator, target);
+        if (!matches) return unreachable('needs_authorization');
+      }
       const info = await disk.stat(target);
       if (Date.now() >= deadline) return unreachable('timeout');
       const directory = info.isDirectory();
       if (!directory && !info.isFile()) return unreachable('unsupported_target');
+      const reason = revealOnlyReason(platform, locator, target, directory);
       const result: Target = {
         realPath: target,
         status: {
           state: 'ready', kind: directory ? 'directory' : 'file', modifiedAtMs: info.mtimeMs,
           sizeBytes: directory ? null : info.size,
+          openMode: reason ? { state: 'reveal_only', reason } : { state: 'direct' },
         },
       };
       if (intent === 'open') {
-        const reason = revealOnlyReason(platform, locator, target, directory);
         if (reason) result.revealOnly = reason;
         else if (!directory && await disk.hasExecutableHeader(target)) result.revealOnly = 'executable';
         else if (Date.now() >= deadline) return unreachable('timeout');

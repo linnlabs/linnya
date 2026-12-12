@@ -136,7 +136,7 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/tools/shared-memory.ts` | SharedMemory list/write 与 `resource_list(shared_memory)` wrapper 合同 |
 | `src/tools/document-list.ts` | KnowledgeBase 文档列表及其历史 `resource_list` wrapper 合同 |
 | `src/file-locator.ts` | `workspace:`、`conversation:`、`file:` 的 browser-safe canonical locator 合同 |
-| `src/local-file-links.ts` | 桌面本机链接请求、授权回执、逐项磁盘状态与打开结果。每次至多 128 项，每个规范文件地址至多 4096 UTF-8 字节。 |
+| `src/local-file-links.ts` | 桌面本机链接请求、授权回执、逐项磁盘状态与打开方式。确认和只查授权每批至多 10,000 项，选择、移交和磁盘查询至多 128 项，每个规范文件地址至多 4096 UTF-8 字节。 |
 | `src/tools/workspace-file.ts` | Workspace 文件工具 live locator、节点、分页与检索结果合同 |
 | `src/tools/workspace-file-history.ts` | 旧 path 事件的严格 replay-only 合同；禁止用于 live 工具执行 |
 | `src/agent-skill.ts` | 子路径 `@app/schemas/agent-skill`：给外部 Agent 的 Linnya 技能正文、核对过技能目录的 Agent 清单、判断已有副本能否覆盖的规则（只新建或更新没被改过的副本），以及设置页读取与安装的 IPC 合同。命令行 `linnya agent-setup` 与 Desktop 设置页共用这一份。 |

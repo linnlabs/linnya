@@ -1,6 +1,8 @@
 import { EventEmitter, once } from 'node:events';
-import { randomUUID } from 'node:crypto';
-import { chmod, mkdtemp, realpath as resolvePath, rename, rm, stat as statFile, symlink, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  chmod, mkdir, mkdtemp, readFile, realpath as resolvePath, rename, rm, stat as statFile, symlink, writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +15,7 @@ import type { LinkDisk } from './inspectTarget';
 
 let profile: string;
 beforeEach(async () => {
-  profile = await mkdtemp(path.join(tmpdir(), 'link-profile-'));
+  profile = await resolvePath(await mkdtemp(path.join(tmpdir(), 'link-profile-')));
 });
 afterEach(async () => {
   vi.useRealTimers();
@@ -61,11 +63,12 @@ function setup(workspace = '/managed', disk?: LinkDisk, platform: NodeJS.Platfor
   const open = vi.fn(async (_path: string) => '');
   const reveal = vi.fn(async (_path: string) => undefined);
   const hasDefaultApp = vi.fn(() => true);
+  const managedRoots = vi.fn(async () => [workspace]);
   const grants = createLocalFileGrants(profile, workspace);
   const resolve = vi.fn(async (token: string) => token === admission ? { id: 'demo', name: '示例插件' } : null);
   const handle = createLocalFileLinks({
     grants, resolve, disk: disk ?? { realpath, stat, hasExecutableHeader: header },
-    open, reveal, platform, managed: [workspace], hasDefaultApp,
+    open, reveal, platform, managedRoots, hasDefaultApp,
   });
   const current = vi.fn(() => true);
   const confirm = vi.fn(async (_paths: readonly string[]) => true);
@@ -80,10 +83,120 @@ function setup(workspace = '/managed', disk?: LinkDisk, platform: NodeJS.Platfor
     return port.confirmPaths({ locators });
   };
   return { port, revoke, realpath, stat, open, reveal, header, hasDefaultApp, resolve, grants,
-    click, enter, current, confirm, pick, grant, callbacks, invoke };
+    click, enter, current, confirm, pick, grant, callbacks, invoke, managedRoots };
 }
 
 describe('隔离 Preload → Main 文件链接', () => {
+  it('确认时文件不存在也记住同意，重启后查缺失，同路径放回后绑定', async () => {
+    const pathOnDisk = path.join(profile, 'report.pdf');
+    const target = locator(pathOnDisk);
+    const locators = [target];
+    const f = setup('/managed', localDisk);
+    expect(await f.grant(target)).toMatchObject({ value: { accepted: locators, rejected: [] } });
+    const restarted = setup('/managed', localDisk);
+    expect(await restarted.port.query({ locators })).toEqual({ ok: true, value: [{ state: 'missing' }] });
+    expect(await restarted.port.queryAuthorizations({ locators })).toEqual({ ok: true, value: ['unbound'] });
+    await writeFile(pathOnDisk, '%PDF-1.7');
+    expect(await restarted.port.query({ locators, freshness: 'refresh' })).toMatchObject({
+      value: [{ state: 'ready', openMode: { state: 'direct' } }],
+    });
+    expect(await setup().port.queryAuthorizations({ locators })).toEqual({ ok: true, value: ['bound'] });
+  });
+
+  it('未绑定地址在探测前被换成符号链接，拒绝承接并允许重新确认原地址', async () => {
+    const target = path.join(profile, 'target.pdf');
+    const original = path.join(profile, 'original.pdf');
+    const link = locator(original);
+    const f = setup('/managed', localDisk);
+    await f.grant(link);
+    await writeFile(target, '%PDF');
+    await symlink(target, original);
+    expect(await f.port.query({ locators: [link] })).toEqual({ ok: true, value: [unconfirmed] });
+    expect(await f.port.queryAuthorizations({ locators: [link] })).toEqual({ ok: true, value: ['unauthorized'] });
+    f.click();
+    expect(await f.port.open(link)).toEqual(inaccessible(unconfirmed));
+    expect(f.open).not.toHaveBeenCalled();
+    await rm(original);
+    await writeFile(original, '%PDF');
+    await f.grant(link);
+    expect(f.confirm).toHaveBeenCalledTimes(2);
+    f.click();
+    expect(await f.port.reveal(link)).toEqual(dispatched);
+    expect(await f.port.queryAuthorizations({ locators: [link] })).toEqual({ ok: true, value: ['bound'] });
+  });
+
+  it('只统计授权时不解析受管根、不访问目标，兼容旧摘要并按输入顺序保留重复项', async () => {
+    const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+    const folder = path.join(profile, 'local-file-links', digest('/managed'));
+    const filename = path.join(folder, digest('demo') + '.json');
+    await mkdir(folder, { recursive: true });
+    const previous = { [digest(pdf)]: digest('/docs/selected.pdf') };
+    await writeFile(filename, JSON.stringify(previous));
+    const other = locator('/docs/other.txt');
+    const locators = [pdf, other, locator('/docs/never.txt'), pdf];
+    const f = setup();
+    expect(await f.port.queryAuthorizations({ locators })).toEqual({
+      ok: true, value: ['bound', 'unauthorized', 'unauthorized', 'bound'],
+    });
+    expect(f.managedRoots).not.toHaveBeenCalled();
+    await f.grant(pdf, other, other);
+    expect(f.confirm.mock.calls[0]?.[0]).toEqual(['/docs/other.txt']);
+    expect(await f.grant(pdf, other)).toMatchObject({ value: { state: 'processed', accepted: [pdf, other] } });
+    expect(f.confirm).toHaveBeenCalledOnce();
+    expect(JSON.parse(await readFile(filename, 'utf8'))).toEqual({ ...previous, [digest(other)]: null });
+    expect(await f.port.queryAuthorizations({ locators })).toEqual({
+      ok: true, value: ['bound', 'unbound', 'unauthorized', 'bound'],
+    });
+    expect(f.realpath).not.toHaveBeenCalled();
+    expect(f.stat).not.toHaveBeenCalled();
+    expect(f.header).not.toHaveBeenCalled();
+    f.realpath.mockResolvedValueOnce('/docs/selected.pdf');
+    expect(await f.port.query({ locators: [pdf] })).toMatchObject({ value: [{ state: 'ready' }] });
+    f.revoke();
+    expect(await f.port.queryAuthorizations({ locators })).toEqual(noPermission);
+  });
+
+  it('确认和授权统计可处理一万项，保留末尾拒绝项的索引，越界不弹窗也不探测', async () => {
+    const f = setup();
+    const locators = Array.from({ length: 9999 }, (_, i) => locator('/docs/' + i + '.pdf'));
+    locators.push(locator('/managed/blocked'));
+    const reply = await f.grant(...locators);
+    if (!reply.ok || reply.value.state !== 'processed') throw new Error('批量确认失败');
+    expect(reply.value.accepted).toHaveLength(9999);
+    expect(reply.value.rejected).toEqual([{ index: 9999, reason: 'path_not_allowed' }]);
+    const states = await f.port.queryAuthorizations({ locators });
+    if (!states.ok) throw new Error('批量授权统计失败');
+    expect(states.value.filter(state => state === 'unbound')).toHaveLength(9999);
+    expect(states.value[9999]).toBe('unauthorized');
+    const exceeded = { ok: false, reason: 'limit_exceeded' };
+    expect(await f.grant(...locators, pdf)).toEqual(exceeded);
+    expect(await f.port.queryAuthorizations({ locators: [...locators, pdf] })).toEqual(exceeded);
+    expect(f.confirm).toHaveBeenCalledOnce();
+    expect(f.realpath).not.toHaveBeenCalled();
+    expect(f.stat).not.toHaveBeenCalled();
+  });
+
+  it('首次打开或定位也核对真实路径，改指时不查目标元数据、不读文件头、不调用系统', async () => {
+    const f = setup();
+    const other = locator('/docs/b.pdf');
+    const third = locator('/docs/c.pdf');
+    await f.grant(pdf, other, third);
+    f.realpath.mockResolvedValueOnce('/docs/EXAMPLE.pdf').mockResolvedValueOnce('/docs/secret.pdf');
+    f.click();
+    expect(await f.port.open(pdf)).toEqual(inaccessible(unconfirmed));
+    f.click();
+    expect(await f.port.reveal(other)).toEqual(inaccessible(unconfirmed));
+    expect(f.stat).not.toHaveBeenCalled();
+    expect(f.header).not.toHaveBeenCalled();
+    expect(f.open).not.toHaveBeenCalled();
+    expect(f.reveal).not.toHaveBeenCalled();
+    f.click();
+    expect(await f.port.open(third)).toEqual(dispatched);
+    expect(await f.port.queryAuthorizations({ locators: [pdf, other, third] })).toEqual({
+      ok: true, value: ['unauthorized', 'unauthorized', 'bound'],
+    });
+  });
+
   it('拒绝导入、子项、跨平台、受管、越界数量与非主 frame，授权前不查磁盘', async () => {
     const f = setup();
     const locators = [pdf, locator('/managed/a.pdf'), locator('C:/a.pdf')];
@@ -118,6 +231,7 @@ describe('隔离 Preload → Main 文件链接', () => {
     f.pick.mockResolvedValueOnce(['/docs/example.pdf', '/docs/b.txt', '/docs/example.pdf']);
     f.enter();
     expect(await f.port.pick(options)).toMatchObject({ value: { accepted: [pdf, locator('/docs/b.txt')] } });
+    expect(await f.port.queryAuthorizations({ locators: [pdf] })).toEqual({ ok: true, value: ['bound'] });
     f.click(false);
     expect(await f.port.open(pdf)).toEqual(noGesture);
     f.click().eventPhase = 0;
@@ -161,6 +275,8 @@ describe('隔离 Preload → Main 文件链接', () => {
     expect(await paste([blob, text])).toMatchObject({
       value: { accepted: [locator('/docs/a.pdf')], rejected: [{ index: 0, reason: 'no_disk_path' }] },
     });
+    expect(await f.port.queryAuthorizations({ locators: [locator('/docs/a.pdf')] }))
+      .toEqual({ ok: true, value: ['bound'] });
     expect(await take()).toEqual(noGesture);
     detach();
     expect(await paste([text])).toEqual(noGesture);
@@ -187,7 +303,8 @@ describe('隔离 Preload → Main 文件链接', () => {
 
   it('真实路径改指需要重新授权，受管目标与特殊文件不能打开', async () => {
     const f = setup();
-    await f.grant(pdf);
+    f.click();
+    await f.port.pick({ kind: 'file', selection: 'single' });
     f.stat.mockClear();
     f.realpath.mockResolvedValueOnce('/docs/other.pdf').mockResolvedValueOnce('/managed/secret.pdf');
     f.click();
@@ -203,18 +320,24 @@ describe('隔离 Preload → Main 文件链接', () => {
     expect(f.reveal).not.toHaveBeenCalled();
   });
 
-  it('执行类型、未知关联、缺省应用与 OS 失败分开回执，危险文件只允许另一次手势定位', async () => {
+  it('查询与打开共用类型策略，只有打开才会读取文件头并检查系统关联', async () => {
     const f = setup();
     for (const name of ['script.command', 'game.app', 'unknown.foo', 'shortcut.lnk', 'worker', 'run.exe']) {
       const target = locator('/docs/' + name);
       await f.grant(target);
+      const reason = name === 'worker' || name === 'unknown.foo' ? 'unsupported_open_type' : 'executable';
+      const openMode = { state: 'reveal_only', reason };
+      expect(await f.port.query({ locators: [target] })).toMatchObject({ value: [{ state: 'ready', openMode }] });
       f.click();
-      expect(await f.port.open(target)).toMatchObject({ value: { state: 'reveal_only' } });
+      expect(await f.port.open(target)).toEqual({ ok: true, value: openMode });
       expect(await f.port.reveal(target)).toEqual(noGesture);
       f.click();
       expect(await f.port.reveal(target)).toEqual(dispatched);
     }
     await f.grant(pdf);
+    expect(await f.port.query({ locators: [pdf] })).toMatchObject({ value: [{ openMode: { state: 'direct' } }] });
+    expect(f.header).not.toHaveBeenCalled();
+    expect(f.hasDefaultApp).not.toHaveBeenCalled();
     f.header.mockResolvedValueOnce(true);
     f.click();
     expect(await f.port.open(pdf)).toMatchObject({ value: { reason: 'executable' } });
@@ -251,6 +374,8 @@ describe('隔离 Preload → Main 文件链接', () => {
     const external = locator('/Volumes/Disk/a.pdf');
     const directory = locator('/docs');
     await f.grant(external, pdf, directory);
+    expect(f.realpath).not.toHaveBeenCalled();
+    expect(f.stat).not.toHaveBeenCalled();
     f.realpath.mockRejectedValueOnce(missing);
     f.stat.mockImplementation(async target => {
       if (target === '/Volumes/Disk') throw missing;
@@ -258,11 +383,17 @@ describe('隔离 Preload → Main 文件链接', () => {
       throw Object.assign(new Error(), { code: 'EPERM' });
     });
     expect(await f.port.query({ locators: [external, pdf, directory] })).toMatchObject({ value: [
-      { state: 'volume_disconnected' }, { state: 'access_denied' }, { state: 'ready', kind: 'directory', sizeBytes: null },
+      { state: 'volume_disconnected' }, { state: 'access_denied' },
+      { state: 'ready', kind: 'directory', sizeBytes: null, openMode: { state: 'direct' } },
     ] });
+    expect(await f.port.queryAuthorizations({ locators: [external, pdf, directory] }))
+      .toEqual({ ok: true, value: ['unbound', 'unbound', 'bound'] });
     f.realpath.mockRejectedValueOnce(missing);
     f.stat.mockResolvedValueOnce(file);
     expect(await f.port.query({ locators: [external], freshness: 'refresh' })).toEqual({ ok: true, value: [{ state: 'missing' }] });
+    f.stat.mockResolvedValueOnce(file);
+    expect(await f.port.query({ locators: [external], freshness: 'refresh' })).toMatchObject({ value: [{ state: 'ready' }] });
+    expect(await f.port.queryAuthorizations({ locators: [external] })).toEqual({ ok: true, value: ['bound'] });
   });
 
   it('Windows 规则先排除设备名、备用数据流和受管路径，UNC 首次转交不接触共享', async () => {
@@ -313,6 +444,12 @@ describe('隔离 Preload → Main 文件链接', () => {
     const slow = new EventEmitter();
     const started = once(slow, 'started');
     const finished = once(slow, 'finished').then(() => file);
+    const canWrite = once(slow, 'canWrite');
+    const persist = f.grants.resolvePending;
+    const writing = vi.spyOn(f.grants, 'resolvePending').mockImplementationOnce(async (...args) => {
+      await canWrite;
+      await persist(...args);
+    });
     vi.useFakeTimers();
     f.stat.mockClear().mockImplementation(async target => {
       if (target === '/docs/0.pdf') return file;
@@ -325,6 +462,11 @@ describe('隔离 Preload → Main 文件链接', () => {
     expect(f.stat).toHaveBeenCalledTimes(5);
     await vi.advanceTimersByTimeAsync(1);
     expect(await first).toMatchObject({ value: [{ state: 'ready' }, ...locators.slice(1).map(() => timeout)] });
+    expect(writing).toHaveBeenCalledOnce();
+    slow.emit('canWrite');
+    await writing.mock.results[0]?.value;
+    expect(await f.port.queryAuthorizations({ locators: locators.slice(0, 2) }))
+      .toEqual({ ok: true, value: ['bound', 'unbound'] });
     const queued = [1, 2, 3].map(() => f.port.query({ locators, freshness: 'refresh' }));
     expect(await Promise.race(queued)).toEqual({ ok: false, reason: 'busy' });
     await vi.advanceTimersByTimeAsync(2000);

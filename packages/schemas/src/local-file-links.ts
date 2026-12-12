@@ -5,6 +5,7 @@ import { HostFileLocatorSchema } from './file-locator';
 export const LOCAL_FILE_LINKS_CHANNEL = 'desktop:local-file-links';
 export const LOCAL_FILE_LINKS_ADMISSION = 'plugins:local-file-links-admission';
 export const LOCAL_FILE_LINK_LIMIT = 128;
+export const LOCAL_FILE_AUTHORIZATION_LIMIT = 10_000;
 export const LOCAL_FILE_LINK_BYTES = 4096;
 
 export const LocalFileLinksAdmissionSchema = z.strictObject({
@@ -24,7 +25,11 @@ export const LocalFilePickSchema = z.strictObject({
   kind: z.enum(['file', 'directory']),
   selection: z.enum(['single', 'multiple']),
 });
-export const LocalFileConfirmationSchema = z.strictObject({ locators });
+// 确认和授权统计都不探测目标，可整列处理。实际访问文件的操作仍用小批次。
+export const LocalFileAuthorizationQuerySchema = z.strictObject({
+  locators: z.array(LocalFileLocatorSchema).min(1).max(LOCAL_FILE_AUTHORIZATION_LIMIT).readonly(),
+});
+export const LocalFileConfirmationSchema = LocalFileAuthorizationQuerySchema;
 export const LocalFileQuerySchema = z.strictObject({
   locators,
   freshness: z.enum(['cached', 'refresh']).optional(),
@@ -39,6 +44,7 @@ export const LocalFileLinksRequestSchema = z.strictObject({
       input: LocalFileConfirmationSchema,
       locale: LocalFileLinksDialogLocaleSchema.optional(),
     }),
+    z.strictObject({ operation: z.literal('authorizations'), input: LocalFileAuthorizationQuerySchema }),
     z.strictObject({ operation: z.literal('query'), input: LocalFileQuerySchema }),
     z.strictObject({ operation: z.literal('open'), locator: LocalFileLocatorSchema }),
     z.strictObject({ operation: z.literal('reveal'), locator: LocalFileLocatorSchema }),
@@ -52,6 +58,8 @@ export const LocalFileLinksRequestSchema = z.strictObject({
 });
 export type LocalFileLinksRequest = z.infer<typeof LocalFileLinksRequestSchema>;
 
+const authorization = z.enum(['bound', 'unbound', 'unauthorized']);
+export type LocalFileAuthorization = z.infer<typeof authorization>;
 const unavailable = z.union([
   z.strictObject({ state: z.enum(['missing', 'volume_disconnected', 'access_denied']) }),
   z.strictObject({
@@ -60,19 +68,24 @@ const unavailable = z.union([
       'path_not_allowed', 'unsupported_target', 'unsupported_platform']),
   }),
 ]);
+const revealReason = z.enum(['executable', 'unsupported_open_type']);
 export const LocalFileStatusSchema = z.union([
   z.strictObject({
     state: z.literal('ready'),
     kind: z.enum(['file', 'directory']),
     modifiedAtMs: z.number(),
     sizeBytes: z.int().nonnegative().nullable(),
+    openMode: z.discriminatedUnion('state', [
+      z.strictObject({ state: z.literal('direct') }),
+      z.strictObject({ state: z.literal('reveal_only'), reason: revealReason }),
+    ]),
   }),
   unavailable,
 ]);
 export type LocalFileStatus = z.infer<typeof LocalFileStatusSchema>;
 
 const rejection = z.strictObject({
-  index: z.int().min(0).lt(LOCAL_FILE_LINK_LIMIT),
+  index: z.int().min(0).lt(LOCAL_FILE_AUTHORIZATION_LIMIT),
   reason: z.enum(['no_disk_path', 'path_not_allowed', 'unsupported_target', 'unsupported_platform',
     'needs_confirmation', 'unreachable', 'missing', 'volume_disconnected', 'access_denied']),
   candidate: LocalFileLocatorSchema.optional(),
@@ -82,8 +95,8 @@ const acquisition = z.union([
   z.strictObject({ state: z.enum(['canceled', 'no_disk_items']) }),
   z.strictObject({
     state: z.literal('processed'),
-    accepted: z.array(LocalFileLocatorSchema).max(LOCAL_FILE_LINK_LIMIT),
-    rejected: z.array(rejection).max(LOCAL_FILE_LINK_LIMIT),
+    accepted: z.array(LocalFileLocatorSchema).max(LOCAL_FILE_AUTHORIZATION_LIMIT),
+    rejected: z.array(rejection).max(LOCAL_FILE_AUTHORIZATION_LIMIT),
   }),
 ]);
 const dispatched = z.strictObject({ state: z.literal('dispatched') });
@@ -99,13 +112,14 @@ function reply<T extends z.ZodType>(value: T) {
 }
 
 export const LocalFileAcquireReplySchema = reply(acquisition);
+export const LocalFileAuthorizationReplySchema = reply(z.array(authorization).max(LOCAL_FILE_AUTHORIZATION_LIMIT));
 export const LocalFileQueryReplySchema = reply(z.array(LocalFileStatusSchema).max(LOCAL_FILE_LINK_LIMIT));
 export const LocalFileOpenReplySchema = reply(z.union([
   dispatched,
   inaccessible,
   z.strictObject({
     state: z.literal('reveal_only'),
-    reason: z.enum(['executable', 'unsupported_open_type', 'no_default_app']),
+    reason: z.enum([...revealReason.options, 'no_default_app']),
   }),
   z.strictObject({ state: z.literal('failed'), reason: z.literal('os_open_failed') }),
 ]));
@@ -117,6 +131,8 @@ export const LocalFileRevealReplySchema = reply(z.union([
 
 export type LocalFilePick = z.infer<typeof LocalFilePickSchema>;
 export type LocalFileConfirmation = z.infer<typeof LocalFileConfirmationSchema>;
+export type LocalFileAuthorizationQuery = z.infer<typeof LocalFileAuthorizationQuerySchema>;
+export type LocalFileAuthorizationReply = z.infer<typeof LocalFileAuthorizationReplySchema>;
 export type LocalFileQuery = z.infer<typeof LocalFileQuerySchema>;
 export type LocalFileAcquireReply = z.infer<typeof LocalFileAcquireReplySchema>;
 export type LocalFileQueryReply = z.infer<typeof LocalFileQueryReplySchema>;

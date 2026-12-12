@@ -73,6 +73,22 @@ function setup(profileRoot = root) {
 }
 
 describe('本机文件链接原生确认', () => {
+  it('确认框只显示新增路径的数量，重复确认整批不再弹框', async () => {
+    const { request } = setup();
+    mocks.messageBox.mockResolvedValue({ response: 1 });
+    const files = ['first.pdf', 'second.pdf', 'third.pdf'].map(name => path.join(path.dirname(root), name));
+    const locators = files.map(formatHostFileLocator);
+    await request({ operation: 'confirm', input: { locators: [locators[0]] } });
+    mocks.messageBox.mockClear();
+    const confirm = () => request({ operation: 'confirm', input: { locators }, locale: 'zh-CN' });
+    await expect(confirm()).resolves.toMatchObject({ value: { state: 'processed', accepted: locators } });
+    await expect(confirm()).resolves.toMatchObject({ value: { state: 'processed', accepted: locators } });
+    expect(mocks.messageBox).toHaveBeenCalledExactlyOnceWith(windowFixture, expect.objectContaining({
+      message: '允许“示例插件”检查和打开这 2 个本机文件？',
+      detail: [files[1], files[2], '', '文件只会在你点击时打开或在' + zhFileManager + '中显示。'].join('\n'),
+    }));
+  });
+
   it('一百二十八条路径只弹一次，列八条路径和所有候选的共同上级目录', async () => {
     const { request } = setup();
     const folder = path.join(path.dirname(root), 'link-fixture-files');
@@ -146,6 +162,8 @@ describe('本机文件链接异常日志', () => {
     const profile = path.join(root, 'initially-missing');
     const { request } = setup(profile);
     const locators = [formatHostFileLocator(path.join(path.dirname(root), 'example.pdf'))];
+    await expect(request({ operation: 'authorizations', input: { locators } }))
+      .resolves.toEqual({ ok: true, value: ['unauthorized'] });
     const query = { operation: 'query', input: { locators } } as const;
     await expect(request(query)).resolves.toEqual({ ok: false, reason: 'unavailable' });
     expect(mocks.error).toHaveBeenCalledExactlyOnceWith('本机文件链接请求失败', {

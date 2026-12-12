@@ -2,7 +2,7 @@ import { isRecord } from '@linnya/foundation';
 import { Logger } from '../../../shared/logger';
 
 const logger = new Logger('LocalFileLinks');
-const operations = new Set(['pick', 'confirm', 'query', 'open', 'reveal', 'transfer']);
+const operations = new Set(['pick', 'confirm', 'authorizations', 'query', 'open', 'reveal', 'transfer']);
 const codePattern = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/u;
 
 /** 系统错误常带本机路径，只记已知操作和形如错误码的标识。 */

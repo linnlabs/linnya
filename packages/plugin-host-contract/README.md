@@ -53,8 +53,11 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 
 - 点击或键盘激活时同步调用 pick、confirmPaths、open 或 reveal。选择文件和文件夹分开。选中、拖入、粘贴的磁盘文件和经系统确认的地址可授权当前插件在本机查询和打开。目录只授权自身。
 - 挂载接收区时调用 bindTransferTarget，卸载时清理。仅在原始 drop / paste 处理期间调用 takeTransfer。no_disk_items 或 no_disk_path 表示缺少本机路径，可改用拖入或选择。纯文本路径由调用者转成规范地址后交 confirmPaths。
-- query 按输入顺序返回逐项结果。仅查询可见范围，切回应用用 refresh。needs_authorization 时可展示原路径并让用户确认。文件地址按已有 file_links 存储，授权只在本机 profile 生效。受管数据和 profile 内的目标统一拒绝。
-- open 会重新检查。reveal_only 时可由用户再次激活定位。dispatched 只代表已提交给系统。授权与状态查询均不授予文件内容读取、写入或目录枚举能力。
+- `confirmPaths` 只确认本机路径，不检查文件是否存在。原生框只列去重后的新增地址，全部已授权时直接返回。`processed.accepted` 包含本批已授权和新同意的地址，不能据此判断文件可用。选取、拖入和粘贴磁盘文件会当场绑定真实目标。
+- `queryAuthorizations` 按输入顺序返回 `bound`（已绑定）、`unbound`（已同意未绑定）或 `unauthorized`（未授权）。统计待确认数只数最后一种。该操作只读本机内存记录，不访问文件系统，不需要手势。它和 `confirmPaths` 每批最多 10,000 项，超出返回 `limit_exceeded`。
+- `query` 按输入顺序返回逐项状态。选择、拖入、粘贴与状态查询每批最多 128 项。仅查询可见范围，切回应用用 `refresh`。已同意的地址即使文件缺失、卷未连接、访问受限或超时也会取得实际状态，恢复后可以再查。首次成功的查询、打开或定位只会绑定与原路径一致的真实目标。解析到别处时返回 `needs_authorization`，可让用户恢复原路径后确认，或直接重选实际文件。
+- `ready.openMode.state` 为 `direct` 或 `reveal_only`，后者的 `reason` 为 `executable` 或 `unsupported_open_type`。预判只依据类型和名称。`open` 会重新检查目标、文件头和系统关联，仍可能只允许定位。定位需用户再次激活 `reveal`。`dispatched` 只代表已提交给系统。
+- 文件地址按已有 `file_links` 存储，授权只在本机 profile 生效。受管数据和 profile 内的目标统一拒绝。授权与状态查询均不授予文件内容读取、写入或目录枚举能力。
 
 ### 项目内的记录存储
 

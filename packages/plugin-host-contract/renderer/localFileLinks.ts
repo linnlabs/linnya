@@ -1,5 +1,6 @@
 import type {
-  HostFileLocator, LocalFileAcquireReply, LocalFileConfirmation, LocalFileOpenReply,
+  HostFileLocator, LocalFileAcquireReply, LocalFileAuthorizationQuery, LocalFileAuthorizationReply,
+  LocalFileConfirmation, LocalFileOpenReply,
   LocalFilePick, LocalFileQuery, LocalFileQueryReply, LocalFileRevealReply,
 } from '@app/schemas';
 
@@ -9,6 +10,8 @@ export interface LocalFileLinksPort {
   bindTransferTarget(element: HTMLElement): () => void;
   takeTransfer(input: { kind: 'drop' | 'paste' }): Promise<LocalFileAcquireReply>;
   confirmPaths(input: LocalFileConfirmation): Promise<LocalFileAcquireReply>;
+  /** 按输入顺序读取本机授权，不解析或探测目标。 */
+  queryAuthorizations(input: LocalFileAuthorizationQuery): Promise<LocalFileAuthorizationReply>;
   query(input: LocalFileQuery): Promise<LocalFileQueryReply>;
   open(locator: HostFileLocator): Promise<LocalFileOpenReply>;
   reveal(locator: HostFileLocator): Promise<LocalFileRevealReply>;
