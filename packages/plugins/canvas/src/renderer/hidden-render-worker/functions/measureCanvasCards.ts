@@ -1,11 +1,5 @@
-import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core/readonly';
-import { JsonValueSchema } from '@app/schemas';
 import type { CanvasMeasureBatchRequest, CanvasMeasureRequest } from '../../../shared/rendering';
-import { installTypography } from './createCardSurface';
-import {
-  hydrateCanvasManagedImages,
-  hydrateCanvasDocumentTags,
-} from '../../features/cardRendering/content';
+import { appendCardText, installTypography } from './createCardSurface';
 
 export interface CanvasLayoutCache {
   get(key: string): number | undefined;
@@ -88,9 +82,7 @@ export async function measureCanvasCards(
     surface.className = 'markdown-document-content canvas-card-content';
     surface.style.cssText = `box-sizing:border-box;padding:16px 18px 17px;overflow-wrap:anywhere;width:${card.width}px`;
     installTypography(surface, request);
-    surface.append(createMarkdownDocumentFragment(JsonValueSchema.parse(card.content), document));
-    hydrateCanvasManagedImages(surface, request.assets);
-    hydrateCanvasDocumentTags(surface, request.documents);
+    appendCardText(surface, card.content, request);
     stage.append(surface);
     pending.set(key, surface);
   }

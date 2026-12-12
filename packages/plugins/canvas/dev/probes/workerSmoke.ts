@@ -167,6 +167,13 @@ async function run(): Promise<void> {
     workerHtmlPath: path.join(packageRoot, 'dist/render-worker/worker.html'),
     preloadPath: path.join(packageRoot, 'dist/backend/render-worker-preload.cjs'),
   });
+  // 独立探针只启动渲染窗口。缺图应由请求返回 resource_unavailable，控制台错误仍由 Host 原样记录并使冒烟失败。
+  let workerConsoleErrors = 0;
+  app.on('web-contents-created', (_event, contents) => {
+    contents.on('console-message', event => {
+      if (event.level === 'error') workerConsoleErrors++;
+    });
+  });
   await registerHiddenWorker(definition);
   const port = { invoke: invokeHiddenWorker };
   try {
@@ -235,10 +242,11 @@ async function run(): Promise<void> {
     await writeFile(path.join(output, 'canvas-dpr1.png'), unit.bytes);
     await writeFile(path.join(output, 'canvas-second.jpg'), second.bytes);
     await writeFile(path.join(output, 'canvas-wide.png'), wide.bytes);
-    const report = { rendering, versions: process.versions, measurement, cancellationObserved, danglingEdgePixels, imageCrop, documentSummary, wideBounds, managedImages, referenceMeasurement, documentCover, batch: { count: batch.length, ms: batchMs }, textBounds: { dpr1: bounds1, dpr2: bounds2 }, first: { bytes: image.bytes.length, size: decoded.getSize(), sequence: image.sequence,
+    const report = { rendering, versions: process.versions, measurement, cancellationObserved, danglingEdgePixels, imageCrop, documentSummary, wideBounds, managedImages, workerConsoleErrors, referenceMeasurement, documentCover, batch: { count: batch.length, ms: batchMs }, textBounds: { dpr1: bounds1, dpr2: bounds2 }, first: { bytes: image.bytes.length, size: decoded.getSize(), sequence: image.sequence,
       sha256: createHash('sha256').update(image.bytes).digest('hex') }, second: { bytes: second.bytes.length, sequence: second.sequence } };
     await writeFile(path.join(output, 'results.json'), JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report, null, 2));
+    if (workerConsoleErrors) throw new Error(`worker_console_errors:${workerConsoleErrors}`);
   } finally { await unregisterHiddenWorker(definition.id); }
 }
 void run().then(() => app.exit(0), (error: unknown) => { console.error(error); app.exit(1); });
