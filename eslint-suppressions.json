@@ -1128,9 +1128,6 @@
   },
   "src/electron-main/routes/ollamaRouter.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-require-imports": {
       "count": 1
     }
   },

@@ -1,7 +1,8 @@
-import { Router, Request, Response } from 'express';
-const fetch = require('node-fetch');
+import { isObjectLike } from '@linnya/foundation';
+import { Router, type Request, type Response } from 'express';
 
 const router = Router();
+const REQUEST_TIMEOUT_MS = 15_000;
 
 /**
  * @route POST /api/v1/ollama/tags
@@ -16,17 +17,17 @@ router.post('/tags', async (req: Request, res: Response) => {
     return res.status(400).json({ detail: '`api_url` is required.' });
   }
 
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   try {
     // 构造目标 URL
     // Ollama 获取模型列表的端点是 /api/tags
     const targetUrl = new URL('/api/tags', api_url).toString();
     
     // 向 Ollama 服务发起请求
-    const response = await fetch(targetUrl, {
-      method: 'GET', // 获取 tags 是 GET 请求
-      headers: {
-        'Content-Type': 'application/json',
-      },
+    // 使用 App Server 的全局 fetch，避免包内的 ESM 导出被 require 成模块对象。
+    const response = await globalThis.fetch(targetUrl, {
+      headers: { Accept: 'application/json' },
+      signal: timeout,
     });
 
     // 检查响应状态
@@ -48,19 +49,25 @@ router.post('/tags', async (req: Request, res: Response) => {
     // 返回只包含模型名称的数组
     return res.status(200).json({ models: modelNames });
 
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error(`[Ollama Router] Error proxying /api/tags request:`, error);
-    
-    let detail = 'An unknown error occurred while contacting the Ollama service.';
-    if (error.code === 'ECONNREFUSED') {
-      detail = `Connection refused. Please ensure Ollama is running at ${api_url}.`;
-    } else if (error.name === 'FetchError') { // node-fetch special error
-      detail = `Failed to fetch from the Ollama API. Reason: ${error.message}`;
-    } else if (error.cause?.code === 'ENOTFOUND') {
-      detail = `The address for the Ollama service could not be found: ${api_url}. Please check the URL.`
+
+    if (timeout.aborted) {
+      return res.status(504).json({ detail: 'The Ollama model list request timed out.' });
+    }
+    if (error instanceof TypeError) {
+      const cause = 'cause' in error ? error.cause : undefined;
+      const code = isObjectLike(cause) ? cause.code : undefined;
+      if (code === 'ECONNREFUSED') {
+        return res.status(500).json({ detail: 'Connection refused. Please ensure Ollama is running.' });
+      }
+      if (code === 'ENOTFOUND') {
+        return res.status(500).json({ detail: 'The Ollama service address could not be found. Please check the URL.' });
+      }
+      return res.status(500).json({ detail: 'Failed to fetch from the Ollama API.' });
     }
 
-    return res.status(500).json({ detail });
+    return res.status(500).json({ detail: 'An unknown error occurred while contacting the Ollama service.' });
   }
 });
 
