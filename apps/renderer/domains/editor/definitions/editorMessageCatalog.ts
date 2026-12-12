@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { EditorMessageKey } from './editorMessages';
 
 export const EDITOR_MESSAGE_FALLBACKS = {
   'editor.figureCaption.edit': '编辑题注',
@@ -869,7 +868,9 @@ export const EDITOR_MESSAGE_FALLBACKS = {
   'editor.documentReference.notice.copied': '已复制引用，可粘贴到任意文档',
   'editor.documentReference.notice.copyFailed': '复制引用失败，请重试',
   'editor.documentReference.return': '回到“{title}”',
-} as const satisfies Readonly<Record<EditorMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type EditorMessageKey = keyof typeof EDITOR_MESSAGE_FALLBACKS;
 
 export const EDITOR_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'editor',
@@ -1738,6 +1739,6 @@ export const EDITOR_MESSAGE_CATALOG: MessageCatalogContribution = {
       'editor.documentReference.notice.copied': 'Link copied. Paste it into any document.',
       'editor.documentReference.notice.copyFailed': 'Unable to copy the link. Please try again.',
       'editor.documentReference.return': 'Back to “{title}”',
-    },
+    } satisfies Partial<Record<EditorMessageKey, string>>,
   },
 };
