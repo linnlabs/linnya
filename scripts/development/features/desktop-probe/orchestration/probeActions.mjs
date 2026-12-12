@@ -64,7 +64,7 @@ export async function dragTarget(cdp, target, { by, to, steps = 10, sample, foll
   return { from: [from.x, from.y], to: [end.x, end.y], baseline, samples };
 }
 
-async function press(cdp, input) {
+async function press(cdp, input, isolatedClipboard) {
   const sequence = resolveKeySequence(input);
   const event = (type, key, modifiers, extra = {}) => cdp.send('Input.dispatchKeyEvent', {
     type, key: key.key, code: key.code, windowsVirtualKeyCode: key.virtual, modifiers, ...extra,
@@ -79,8 +79,10 @@ async function press(cdp, input) {
     }
     const text = mask & 7 ? undefined : sequence.text;
     // 合成按键绕过 macOS 原生菜单，编辑指令需要随按下事件交给 Chromium。
+    const command = sequence.editingCommand;
+    const useNativeCommand = command && !(isolatedClipboard && ['Copy', 'Cut', 'Paste'].includes(command));
     await event(text ? 'keyDown' : 'rawKeyDown', sequence, mask, {
-      text, commands: sequence.editingCommand ? [sequence.editingCommand] : undefined,
+      text, commands: useNativeCommand ? [command] : undefined,
     });
     await event('keyUp', sequence, mask);
   } finally {
@@ -91,7 +93,7 @@ async function press(cdp, input) {
   }
 }
 
-export async function performAction(cdp, { command, target, button, text, key, dx, dy, ...drag }, settle = true) {
+export async function performAction(cdp, { command, target, button, text, key, dx, dy, isolatedClipboard, ...drag }, settle = true) {
   let result;
   if (command === 'click' || command === 'dblclick') {
     result = await clickTarget(cdp, target, { button, count: command === 'dblclick' ? 2 : 1 });
@@ -103,7 +105,7 @@ export async function performAction(cdp, { command, target, button, text, key, d
     if (target) await clickTarget(cdp, target);
     await cdp.send('Input.insertText', { text });
   } else if (command === 'press') {
-    await press(cdp, key);
+    await press(cdp, key, isolatedClipboard);
   } else if (command === 'scroll') {
     await mouse(cdp, 'mouseWheel', await locateTarget(cdp, target), { deltaX: dx, deltaY: dy });
   } else if (command === 'drag') {

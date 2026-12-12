@@ -230,7 +230,7 @@ export async function runProbeCommand(parsed) {
     if (action) {
       const before = await pageFacts(cdp);
       const cursor = probeLogs(session).cursor;
-      const result = await performAction(cdp, action);
+      const result = await performAction(cdp, { ...action, isolatedClipboard: session.options.explore });
       const after = await pageFacts(cdp);
       const errors = probeLogs(session, { since: String(cursor), level: 'error', limit: '3' });
       return { ...result, after: { path: after.path, focus: after.focus,
@@ -259,7 +259,9 @@ export async function runProbeCommand(parsed) {
       if (positionals.length !== 1 || !values.target || !parsed.action.length) usage('record 需要 curve / frames、--target 和 -- 后的动作');
       const recorded = parseProbeArgs(parsed.action);
       if (!actionCommands.has(recorded.command)) usage('record 只接受页面动作');
-      return await recordAnimation(cdp, session, positionals[0], values, parseAction(recorded));
+      return await recordAnimation(cdp, session, positionals[0], values, {
+        ...parseAction(recorded), isolatedClipboard: session.options.explore,
+      });
     }
     usage(`未知页面命令 ${command}`);
   } finally {

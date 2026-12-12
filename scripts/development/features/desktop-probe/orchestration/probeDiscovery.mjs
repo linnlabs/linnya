@@ -1,10 +1,10 @@
 import { ProbeError } from '../definitions/probeContract.mjs';
-import { sourceMarkerPrefix } from '../functions/vueSourceEntries.mjs';
+import { menuOptionMarker, sourceMarkerPrefix } from '../functions/vueSourceEntries.mjs';
 import { unwrapCdpResult } from '../infrastructure/cdpClient.mjs';
 import { performAction } from './probeActions.mjs';
 
 // 由 CDP 在 Renderer 内一次读取。DevTools 的 API 可以看见 Vue、addEventListener 和 onclick 挂的真实监听。
-function collectSurface({ within, hover, markerPrefix }, { getEventListeners, getAccessibleName, getAccessibleRole }) {
+function collectSurface({ within, hover, markerPrefix, optionMarker }, { getEventListeners, getAccessibleName, getAccessibleRole }) {
   const root = within ? document.querySelector(within) : document.documentElement;
   if (!root) return null;
   const entries = [];
@@ -42,6 +42,7 @@ function collectSurface({ within, hover, markerPrefix }, { getEventListeners, ge
     entries.push({
       selector, sourceIds, listeners, nativeControl, visible, inView, at,
       tag: element.localName, role: getAccessibleRole(element), name: getAccessibleName(element),
+      menuValue: element.getAttribute(optionMarker), testId: element.getAttribute('data-testid'),
       disabled: element.matches(':disabled') || Boolean(element.closest('[inert],[aria-disabled="true"]')),
     });
   }
@@ -54,7 +55,7 @@ function collectSurface({ within, hover, markerPrefix }, { getEventListeners, ge
 
 async function scanSurface(cdp, options) {
   const response = await cdp.send('Runtime.evaluate', {
-    expression: `(${collectSurface})(${JSON.stringify({ ...options, markerPrefix: sourceMarkerPrefix })}, {
+    expression: `(${collectSurface})(${JSON.stringify({ ...options, markerPrefix: sourceMarkerPrefix, optionMarker: menuOptionMarker })}, {
       getEventListeners, getAccessibleName, getAccessibleRole
     })`,
     includeCommandLineAPI: true,

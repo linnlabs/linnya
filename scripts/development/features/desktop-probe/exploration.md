@@ -6,12 +6,14 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `pnpm -s probe source-ledger` | 扫描工作区里 Git 管理或未忽略的 Vue 单文件组件，列出 `v-on`（含 `@`、动态事件名、对象绑定）和 `v-model`。每个模板元素有一个仓库相对路径、行、列组成的 `id`，该元素的各次绑定另列位置和修饰符。 |
+| `pnpm -s probe source-ledger` | 扫描工作区里 Git 管理或未忽略的 Vue 单文件组件，列出 `v-on`（含 `@`、动态事件名、对象绑定）和 `v-model`。每个模板元素的 `id` 由仓库相对路径、模板元素路径和绑定事件组成。行列与修饰符用于定位。 |
 | `pnpm -s probe discover --name surface [--within <CSS>]` | 读取标记 `sourceIds`、Chromium 实际注册的 `listeners` 和原生控件。每个候选附无障碍名称、角色、禁用、可见、入视口与中心命中状态。源码标记和实际监听可分别为空。挂在 document 和 window 上的监听单独返回。 |
 | `pnpm -s probe discover --name surface --hover '.tree-item' --max-hovers 20` | 先扫描，再逐个对当前可命中的匹配元素派发可信鼠标移动，重新扫描并返回相对初始状态出现的候选。结果列出初始可悬停数量和实际扫描项。默认最多扫描 20 项，执行后指针停留在最后一项。 |
 | `pnpm -s probe effects --name surface [--since <cursor>]` | 每次返回读取到的系统调用、参数、调用时间、Main PID 和新光标。光标在同一实例重开后仍可续读，`up --fresh` 从新日志开始。记录在实例的 `logs/effects.jsonl`，含本地路径和外链参数。 |
 
 编译器和底账共享同一套 Vue AST 规则。`v-for` 克隆同一个元素时共用源码 ID。原生元素直接带属性，组件使用处由 Vue VNode 钩子给组件的单个根元素补标记，组件内部元素和外部使用处的标记可并存。多根组件、Teleport 根、插槽与结构性 `template` 可能只有底账来源。仅从实际监听发现的元素也保留，供后续区分来源缺失和运行路径未到达。
+
+模板路径使用从根到节点的标签名及同标签兄弟序号，跳过文本和注释。空行、格式调整、脚本收缩及绑定顺序变化保留身份，因此跨提交对账直接匹配 ID。改了模板层级、同标签相邻项的顺序或文件名时，源码身份可能变化，需结合两侧可观察的控件及业务路径确认。行列保留给人工定位。
 
 当前扫描范围是 Renderer 主文档的普通 DOM。运行时的 CSS 路径和命中坐标用来操作当前页面，切换视图后重新发现。声明式菜单的选项身份由菜单模型提供，同一位置多次渲染时仍需按选项身份对账。随包或已编译为产物的插件视图通过监听发现，只有由探针 Vite 从源码编译的视图带标记。
 
@@ -35,7 +37,10 @@ Shell API 记录请求后按 Electron 的成功返回形状完成。原生打开
 | 选择并嵌入图片 | [媒体 IPC](../../../../src/electron-main/ipc/handlers/system/media-ipc.ts) | `dialog.showOpenDialog`，取消 |
 | 界面无法回答时确认关闭 | [窗口管理](../../../../src/electron-main/window-manager.ts) | `dialog.showMessageBox`，有无父窗口都返回「返回应用」 |
 | 启动失败后的处理选择 | [应用生命周期](../../../../src/electron-main/app-lifecycle.ts) | `dialog.showMessageBox`，返回「退出」 |
+| 主窗口未聚焦时发布系统通知 | [桌面通知](../../../../src/electron-main/desktop-capabilities/desktop-notice/createDesktopNoticeDelivery.ts) | `Notification.show`，记录调用后关闭通知对象 |
 
 同一引导还拦截应用生命周期的 `dialog.showErrorBox`（启动失败确认框自身报错时）、macOS 的 `systemPreferences.askForMediaAccess`（返回拒绝）和 Shell IPC 的 `Menu.popup`（记录窗口后结束）。这些调用均可拦截。
 
-OAuth 流程可能在请求打开浏览器后继续等回调。要探索完整授权业务需使用受控回调夹具。真实系统浏览器、Finder、原生选择框和授权弹窗交互仍走平台验收。剪贴板、主目录中的外部 Agent 技能安装、出站请求和探针 Workspace 写入各有自己的行为边界，批量动作需要在选择目标和种子时处理。
+探索实例的 Electron 和子进程使用实例目录内独立的 `home/`。外部 Agent 安装可以写入该目录。技能安装夹具只建立合成 Agent 配置目录。原生 Main 复制诊断时只记录写入请求。Renderer 在 preload 中替换 Web Clipboard API、编辑快捷键和 `execCommand` 的复制、剪切及粘贴。日志只记录操作名。每次页面载入都有独立的模拟剪贴板，包含操作系统数据或依赖系统及跨应用粘贴的动作应排除。用 `node scripts/development/features/desktop-probe/acceptance/exploration-isolation.acceptance.mjs` 跑隐藏验收，检查合成技能写入、复制、剪切与粘贴，同时确认系统剪贴板变化计数。
+
+OAuth 流程可能在请求打开浏览器后继续等回调。要探索完整授权业务需使用受控回调夹具。真实系统浏览器、Finder、原生选择框和授权弹窗交互仍走平台验收。出站请求和探针 Workspace 写入各有自己的行为边界，批量动作需要在选择目标和种子时处理。

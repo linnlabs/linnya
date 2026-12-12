@@ -7,7 +7,15 @@ if (process.type === 'browser') {
   const { app, BrowserWindow } = electron;
   // 在加载 Main 之前装好，启动失败和系统授权也可能在第一张页面出现之前触发。
   const effectsJournal = process.env.LINNYA_PROBE_EFFECTS_JOURNAL;
-  if (effectsJournal) require('./interceptDesktopEffects.cjs')(electron, effectsJournal);
+  if (effectsJournal) {
+    const { join } = require('node:path');
+    require('./interceptDesktopEffects.cjs')(electron, effectsJournal);
+    app.setPath('home', process.env.HOME);
+    // Frame preload 比产品脚本先执行，重载也会重新装隔离；Main 会话隔离覆盖隐藏 Worker。
+    app.on('session-created', session => {
+      session.registerPreloadScript({ type: 'frame', filePath: join(__dirname, 'explorationClipboard.cjs') });
+    });
+  }
   const mode = process.env.LINNYA_PROBE_WINDOW;
   const hidden = mode !== 'visible';
   const width = Number(process.env.LINNYA_PROBE_WIDTH);
