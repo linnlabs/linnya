@@ -7,6 +7,8 @@ Current source rules:
 - the document contains exactly one `compose({...})` object;
 - `manualEdits` is a static JSON literal and is parsed by the shared strict codec;
 - unrelated source text and comments remain byte-for-byte unchanged outside the documented system identity marker insertion;
+- a new or copied page contributes exactly one terminating line break, following the source's LF or CRLF convention. Deletion stops at the same boundary, after any trailing comment on the last statement. Blank lines and comments before the next page remain in place;
+- each inserted page reference carries one comma separator in the static list. Moving a page moves its separator with it, so removing a moved copy restores the original list formatting, including comments, indentation and trailing commas. Reordering leaves top-level statements in source order;
 - text writes carry explicit Text/Shape target kind and replace the complete author value (Text string/runs, Shape string); Shape content merges with its existing fill, size and translation rather than creating a child Text record; text style writes merge font size/color; Frame/Shape fill writes replace the solid background/fill; Shape/Image visual-size writes replace width/height and atomically accumulate an optional resize-anchor translationDelta into the existing translation; deleting any editable author target replaces its record with the exclusive deletion marker;
 - absolute translation writes the complete cumulative `dx / dy` value, while renderer drag commands use `translate_by` so repeated drags accumulate against the checked base revision;
 - source size is checked before the candidate reaches the build pipeline.
