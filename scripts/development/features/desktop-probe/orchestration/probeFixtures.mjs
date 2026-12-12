@@ -8,15 +8,28 @@ import { UPDATE_FIXTURE_STATUSES, updateFixtureSnapshot } from '../functions/upd
 import { evaluate, waitFor } from '../infrastructure/cdpClient.mjs';
 
 const exec = promisify(execFile);
-const projectName = 'Probe 项目概览夹具';
-const files = [
-  ['资料/行业报告.md', '# 行业报告\n\n储能需求增长。'],
-  ['资料/访谈/纪要.md', '# 访谈纪要\n\n问题和结论。'],
-  ['计划.md', '# 计划\n\n整理下一步。'],
-  ['资料/演示稿.slides', 'compose({ title: "Probe", slides: [createSlide()] });'],
-];
+const projectFixtures = {
+  'project-overview': {
+    projectName: 'Probe 项目概览夹具',
+    files: [
+      ['资料/行业报告.md', '# 行业报告\n\n储能需求增长。'],
+      ['资料/访谈/纪要.md', '# 访谈纪要\n\n问题和结论。'],
+      ['计划.md', '# 计划\n\n整理下一步。'],
+      ['资料/演示稿.slides', 'compose({ title: "Probe", slides: [createSlide()] });'],
+    ],
+  },
+  'perf-regression': {
+    projectName: 'Probe 性能回归夹具',
+    // 计划.md 放在最后创建，确保进入项目时即便自动选中最新文档，也只会打开对照 Markdown，不提前挂载画布或 Slides 舞台。
+    files: [
+      ['画布.canvas', ''],
+      ['演示稿.slides', 'compose({ title: "Probe Perf", slides: [createSlide()] });'],
+      ['计划.md', '# 计划\n\n性能回归对照 Markdown 文档。'],
+    ],
+  },
+};
 
-const fixtureUsage = 'fixture project-overview，或 fixture update-state <状态>';
+const fixtureUsage = 'fixture project-overview | perf-regression，或 fixture update-state <状态>';
 
 /** 标题栏更新入口的各种外观：把 Main 快照写进 Renderer 的 update store，等入口出现或消失。 */
 async function installUpdateState(connectPage, [status, ...rest]) {
@@ -40,7 +53,8 @@ async function installUpdateState(connectPage, [status, ...rest]) {
 export async function installFixture(session, positionals, { connectPage }) {
   if (session.options.entry) throw new ProbeError('USAGE', `${fixtureUsage}，只用于真实探针实例`);
   if (positionals[0] === 'update-state') return installUpdateState(connectPage, positionals.slice(1));
-  if (positionals.length !== 1 || positionals[0] !== 'project-overview') throw new ProbeError('USAGE', `fixture 仅支持 ${fixtureUsage}`);
+  const fixture = positionals.length === 1 ? projectFixtures[positionals[0]] : undefined;
+  if (!fixture) throw new ProbeError('USAGE', `fixture 仅支持 ${fixtureUsage}`);
   const cli = async (...args) => {
     const { stdout } = await exec('pnpm', ['-s', 'linnya:cli', ...args], {
       cwd: repoRoot, env: { ...process.env, LINNYA_CLI_CONNECTION_FILE: session.connectionFile },
@@ -51,13 +65,18 @@ export async function installFixture(session, positionals, { connectPage }) {
     return result;
   };
   const { projects } = await cli('projects', 'list');
-  if (projects.some(project => project.name === projectName)) {
+  if (projects.some(project => project.name === fixture.projectName)) {
     throw new ProbeError('FIXTURE_EXISTS', '夹具项目已存在', '可直接打开项目，或使用一个新的 --name 实例');
   }
-  const { project } = await cli('projects', 'create', projectName);
-  for (const [path, content] of files) {
+  const { project } = await cli('projects', 'create', fixture.projectName);
+  for (const [path, content] of fixture.files) {
     await cli('tools', 'call', 'write_file', '--project', project.project_id,
       '--args-json', JSON.stringify({ locator: `workspace:/${path}`, content }));
   }
-  return { projectId: project.project_id, projectName, documents: files.length };
+  return {
+    projectId: project.project_id,
+    projectName: fixture.projectName,
+    documents: fixture.files.length,
+    files: fixture.files.map(([path]) => path),
+  };
 }

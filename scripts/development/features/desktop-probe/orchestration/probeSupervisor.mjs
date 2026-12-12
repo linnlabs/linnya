@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { discoverWorkspaceDiskBackendPlugins } from '../../plugin-backend-composition/functions/discoverWorkspaceDiskBackendPlugins.mjs';
@@ -158,22 +159,30 @@ function observeChildren() {
   }
 }
 
-async function launchDesktop() {
+async function launchDesktop(viteMs = 0) {
   checkStarting();
+  const launchStarted = performance.now();
   startElectron();
+  const identityStarted = performance.now();
   const identity = await waitFor(() => {
     checkStarting();
     return readProcessTable().get(electron.pid);
   }, 'Electron 进程身份', probeStartupStageMs.electronIdentity);
+  const electronIdentityMs = Math.round(performance.now() - identityStarted);
   save({ electron: identity });
   observeChildren();
+  const cdpStarted = performance.now();
   const port = await waitFor(() => {
     checkStarting();
     // dev 模式把 Chromium sessionData 放到 profile/session，端口以本次 Electron 输出为准。
     return readDesktopCdpPort(readOptional(logs.desktop));
   }, 'Electron 调试端口', probeStartupStageMs.cdpPort);
+  const cdpPortMs = Math.round(performance.now() - cdpStarted);
   save({ cdpPort: port });
+  const rendererStarted = performance.now();
   await waitFor(() => { checkStarting(); return connectRenderer(); }, '专用 Renderer', probeStartupStageMs.renderer);
+  const rendererMs = Math.round(performance.now() - rendererStarted);
+  const readyStarted = performance.now();
   const ready = await waitFor(async () => {
     checkStarting();
     const log = readOptional(logs.desktop);
@@ -192,6 +201,7 @@ async function launchDesktop() {
     }
     return { ...marker, viewport: facts.viewport, plugins: facts.plugins };
   }, 'Desktop 就绪', probeStartupStageMs.desktopReady);
+  const desktopReadyMs = Math.round(performance.now() - readyStarted);
   if (!toy && (
     new URL(ready.rendererUrl).origin !== session.viteUrl ||
     realpathSync(ready.profile) !== realpathSync(join(root, 'user-data'))
@@ -201,8 +211,18 @@ async function launchDesktop() {
   observeChildren();
   const { viewport } = ready;
   const sizeAdjusted = viewport.width !== options.width || viewport.height !== options.height;
+  const readyMs = Date.now() - session.startedAt;
+  const startupStagesMs = {
+    vite: viteMs,
+    electronIdentity: electronIdentityMs,
+    cdpPort: cdpPortMs,
+    renderer: rendererMs,
+    desktopReady: desktopReadyMs,
+    electronTotal: Math.round(performance.now() - launchStarted),
+    total: readyMs,
+  };
   save({
-    state: 'ready', apiPort: ready.apiPort, viewport, sizeAdjusted, readyMs: Date.now() - session.startedAt,
+    state: 'ready', apiPort: ready.apiPort, viewport, sizeAdjusted, readyMs, startupStagesMs,
     ...(ready.plugins === 'failed' && { pluginLoad: 'failed' }),
   });
 }
@@ -212,6 +232,7 @@ try {
   const supervisor = readProcessTable().get(process.pid);
   save({ supervisor });
   appendFileSync(logs.renderer, '', { mode: 0o600, flag: 'w' });
+  const viteStarted = performance.now();
   if (toy) {
     const { createServer } = await import('node:http');
     const server = createServer((_request, response) => {
@@ -231,7 +252,8 @@ try {
     void vite.exited.then(() => requestStop('vite-exit'));
     save({ viteUrl: vite.url, vite: readProcessTable().get(vite.child.pid) });
   }
-  await launchDesktop();
+  const viteMs = Math.round(performance.now() - viteStarted);
+  await launchDesktop(viteMs);
   while (true) {
     while (!stopReason) {
       observeChildren();
