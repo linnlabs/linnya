@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import type Database from 'better-sqlite3';
 import sharp from 'sharp';
-import { createPptCoordinator } from '@plugin/slides/backend-coordinator';
+import { expect, vi } from 'vitest';
+import { Logger } from '@plugin/backend/workspaceRuntime';
+import { sleep } from '@linnya/foundation';
+import { createPptCoordinator, type PptCoordinator } from '@plugin/slides/backend-coordinator';
 import type { PluginDocumentImageAsset, PluginDocumentImageAssetRuntimePort } from '@plugin/backend/documentImageAsset';
 import type { PluginDocumentSvgAsset, PluginDocumentSvgAssetRuntimePort } from '@plugin/backend/documentSvgAsset';
 import { PRESENTATION_DOCUMENT_SCHEMAS } from '../../persistence/schemas/presentation.schema';
@@ -19,6 +22,23 @@ export const ONE_BY_ONE_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+P+/HgAFeAL+zE9p4QAAAABJRU5ErkJggg==',
   'base64',
 );
+
+// 维护失败只写诊断，不会让写稿请求失败。按套件检查，才能抓到前一个用例迟到的维护。
+export function watchHistoryMaintenanceFailures(): () => void {
+  const errors = vi.spyOn(Logger.prototype, 'error');
+  return () => {
+    const failures = errors.mock.calls.filter(([message]) => message === 'slides.history.maintenance_failed');
+    errors.mockRestore();
+    expect(failures).toEqual([]);
+  };
+}
+
+export async function disposeTestPptCoordinator(coordinator: PptCoordinator | undefined): Promise<void> {
+  // 直接装配的 coordinator 不在插件停用清单里，夹具要在关库前取消待执行维护并等在途维护结束。
+  await coordinator?.history?.dispose();
+  // 文档更新通知另走下一轮事件循环，发布时仍会回读已提交的版本。
+  await sleep(0);
+}
 
 /** 建稿、改稿、回读和版本历史用到的全部表。 */
 export function installPresentationSchemas(db: Database.Database): void {

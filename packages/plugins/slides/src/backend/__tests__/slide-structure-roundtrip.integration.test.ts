@@ -1,6 +1,5 @@
 import Database from 'better-sqlite3';
-import { expect, it } from 'vitest';
-import { sleep } from '@linnya/foundation';
+import { beforeAll, expect, it } from 'vitest';
 import { pptComposeProfile } from '@plugin/slides/backend-sandbox';
 import type { SlidesManualEditCommandOperation } from '@plugin/slides/shared';
 import { getDefaultSandboxService, installDefaultSandboxRunner } from 'src/features/sandbox/sandboxCompositionRoot.js';
@@ -11,7 +10,12 @@ import {
 } from 'src/features/workspace/orchestration/workspaceMutationPublisherRegistry';
 import { PRESENTATION_MANUAL_EDIT_SCHEMAS } from '../features/presentationManualEditing';
 import { PresentationRepository } from '../persistence/repositories/PresentationRepository';
-import { createAgentPathCoordinator, installPresentationSchemas } from './helpers/ppt-coordinator-harness';
+import {
+  createAgentPathCoordinator,
+  disposeTestPptCoordinator,
+  installPresentationSchemas,
+  watchHistoryMaintenanceFailures,
+} from './helpers/ppt-coordinator-harness';
 
 // 每页各有一个独立的页脚。用 inspect 的源码范围查询核对定位，避免依赖字号诊断阈值。
 const pages = Array.from({ length: 16 }, (_, index) => `page${index + 1}`);
@@ -19,6 +23,8 @@ const source = pages.map(name => `// ${name}
 const ${name} = createSlide({ slideKey: '${name}' });
 ${name}.add(createText({ editKey: 'foot', content: '${name}', fontSize: 12 }));`).join('\n\n\n')
   + `\ncompose({ title: 'Source positions', slides: [${pages.join(', ')}] });`;
+
+beforeAll(watchHistoryMaintenanceFailures);
 
 it('20 轮新增、删除、复制、后移、删除副本后，源码和各页 inspect 行号逐轮还原', async () => {
   const db = new Database(':memory:');
@@ -76,9 +82,7 @@ it('20 轮新增、删除、复制、后移、删除副本后，源码和各页 
       expect((await current()).deckSource, `第 ${round} 轮保存的源码`).toBe(source);
     }
   } finally {
-    await coordinator.history?.dispose();
-    // 文档已更新事件在下一轮事件循环才读取已提交版本，必须先排空再关库。
-    await sleep(0);
+    await disposeTestPptCoordinator(coordinator);
     getDefaultSandboxService().unregisterProfile(pptComposeProfile.id);
     clearWorkspaceMutationPublisherForTesting();
     db.close();

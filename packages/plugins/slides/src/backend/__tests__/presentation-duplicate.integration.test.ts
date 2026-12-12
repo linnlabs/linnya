@@ -3,11 +3,11 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 import { createDocumentImageAssetRuntime } from '@plugin/backend/documentImageAsset';
 import { createDocumentSvgAssetRuntime } from '@plugin/backend/documentSvgAsset';
 import { registerDocumentTypeBackendHook, unregisterDocumentTypeBackendHook } from '@plugin/backend/documentTypeBackendHook';
-import { createPptCoordinator } from '@plugin/slides/backend-coordinator';
+import { createPptCoordinator, type PptCoordinator } from '@plugin/slides/backend-coordinator';
 import { pptComposeProfile } from '@plugin/slides/backend-sandbox';
 import { SLIDES_DOCUMENT_TYPE } from '@plugin/slides/shared/pluginMeta';
 import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
@@ -25,11 +25,18 @@ import { createPresentationDocumentTypeBackendHook } from '../documentHook/prese
 import { createInProcessPresentationBuildExecution } from '../features/presentationBuildExecution';
 import { PresentationHistoryRepository } from '../features/presentationSourceHistory';
 import { PresentationDraftRepository, PresentationRepository } from '../persistence';
-import { installPresentationSchemas } from './helpers/ppt-coordinator-harness';
+import {
+  disposeTestPptCoordinator,
+  installPresentationSchemas,
+  watchHistoryMaintenanceFailures,
+} from './helpers/ppt-coordinator-harness';
+
+beforeAll(watchHistoryMaintenanceFailures);
 
 it('copies the last compiled Slides version and its assets through the sidebar lifecycle', async () => {
   const appDataRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'linnya-slides-copy-'));
   const databaseService = new DatabaseService(':memory:');
+  let coordinator: PptCoordinator | undefined;
   installWorkspaceMutationPublisher(() => undefined);
   installDefaultSandboxRunner(createSandboxEvaluatorTestRunner());
   getDefaultSandboxService().registerProfile(pptComposeProfile, { replace: true });
@@ -51,7 +58,7 @@ it('copies the last compiled Slides version and its assets through the sidebar l
 
     const imageAssets = createDocumentImageAssetRuntime(db, { appDataRoot });
     const svgAssets = createDocumentSvgAssetRuntime(db, { appDataRoot });
-    const coordinator = createPptCoordinator(db, {
+    coordinator = createPptCoordinator(db, {
       buildExecution: createInProcessPresentationBuildExecution(),
       documentImageAssetRuntime: imageAssets,
       documentSvgAssetRuntime: svgAssets,
@@ -134,7 +141,7 @@ it('copies the last compiled Slides version and its assets through the sidebar l
       .toBe((await svgAssets.readOwnedSvg({ documentId: sourceId, assetId: graphic.assetId })).canonicalSvg);
     expect((await coordinator.getRenderModel(nodeId)).slides).toEqual(savedRender.slides);
   } finally {
-    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    await disposeTestPptCoordinator(coordinator);
     unregisterDocumentTypeBackendHook(SLIDES_DOCUMENT_TYPE);
     getDefaultSandboxService().unregisterProfile(pptComposeProfile.id);
     clearWorkspaceMutationPublisherForTesting();
