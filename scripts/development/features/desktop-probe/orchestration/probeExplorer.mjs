@@ -81,7 +81,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
           if (pilot === 'settings') {
             // 开发数据容器先由 Desktop 写入准入状态，工作文件不能先占用这个根目录。
             await prepareConversationWorkFiles(session);
-            await exerciseSettingsCoverage(run, (label, execute) => fixtureCheck(label, branch, execute));
+            await exerciseSettingsCoverage(run, (label, execute) => fixtureCheck(label, branch, execute), session);
           }
         }
         if (pilot === 'overview') {

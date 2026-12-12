@@ -10,6 +10,8 @@ const legacyName = 'Probe Retired Model';
 const bundledConnection = 'cerebras';
 const bundledModel = 'gpt-oss-120b';
 const retiredMember = 'probe-retired-cerebras';
+const configuredSource = 'probe-cerebras';
+const host = new URL('../../../../../src/app-hosts/linnya/', import.meta.url);
 
 export async function prepareOfflineModelCatalog(root) {
   const models = join(root, 'workspace', 'Models');
@@ -20,7 +22,6 @@ export async function prepareOfflineModelCatalog(root) {
     catalog_source: 'user', billing_mode: 'byok', capabilities: ['chat'], ui_visibility: [],
     inference_endpoint_id: 'probe-absent-endpoint',
   };
-  const host = new URL('../../../../../src/app-hosts/linnya/', import.meta.url);
   const { buildCustomCapabilityRegistration } = await tsImport('./application/custom-api-onboarding/functions/buildCustomCapabilityRegistration.ts', host.href);
   const group = 'Probe Offline Capabilities';
   const imageId = 'probe-offline-image';
@@ -44,13 +45,13 @@ export async function prepareOfflineModelCatalog(root) {
   // 保留一个已停用的正式来源归属，检查缺凭据时模型管理仍可进入。只开关凭据表单。
   writeFileSync(join(models, 'provider_configurations.json'), JSON.stringify({
     version: '3.0.0', last_updated: '2026-01-01T00:00:00.000Z', legacy_formal_provider_migration: 'completed',
-    configured_providers: [{ id: 'probe-cerebras', provider_definition_id: bundledConnection, provider_connection_definition_id: bundledConnection,
+    configured_providers: [{ id: configuredSource, provider_definition_id: bundledConnection, provider_connection_definition_id: bundledConnection,
       models: [{ provider_model_id: bundledModel, model_config_id: providerRetired.id }] }],
     pending_model_registrations: [], pending_model_removals: [],
   }), { mode: 0o600 });
 }
 
-export async function exerciseSettingsCoverage(run, check) {
+export async function exerciseSettingsCoverage(run, check, session) {
   const click = (label, target) => run.action(label, 'click', target);
   const press = (label, key) => run.action(label, 'press', undefined, { key });
   const ready = selector => run.match(`Boolean(document.querySelector(${JSON.stringify(selector)})?.getClientRects().length)`, selector);
@@ -154,9 +155,18 @@ export async function exerciseSettingsCoverage(run, check) {
   });
 
   await check('用安装包目录修复失效模型', async () => {
-    await click('触发本机目录修复', css('.model-visibility-invalid-repair'));
-    await ready(`[data-model-id="${retiredMember}"]`);
-    await run.match(`!document.querySelector('[data-unadmitted-model-id="${retiredMember}"]')`, '失效模型已进入正式列表');
+    const { createProfileCredentialStorage } = await tsImport('./adapters/credential-storage/createProfileCredentialStorage.ts', host.href);
+    const credentials = createProfileCredentialStorage({ profileRoot: join(session.root, 'user-data') });
+    const credentialId = `configured-provider:${configuredSource}`;
+    // 修复通过本机目录重建连接时也要求已存在的凭据。只在已确认无在线发现的副本里补足这个前置。
+    await credentials.update('model-endpoints', new Map([[credentialId, 'probe-bundled-repair-only']]));
+    try {
+      await click('触发本机目录修复', css('.model-visibility-invalid-repair'));
+      await ready(`[data-model-id="${retiredMember}"]`);
+      await run.match(`!document.querySelector('[data-unadmitted-model-id="${retiredMember}"]')`, '失效模型已进入正式列表');
+    } finally {
+      await credentials.update('model-endpoints', new Map([[credentialId, undefined]]));
+    }
   });
 
   await check('存储读取失败与重试', async () => {
