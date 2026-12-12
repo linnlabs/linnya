@@ -4,6 +4,7 @@ import { createApp, nextTick, type App } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { useUIStore } from '@/shared/stores/ui';
 import { useModelPickerStore } from '../features/model-picker/store/modelPickerStore';
+import type { OllamaModelDiscoveryPort } from '../features/ollama-model-registration/definitions/ollamaModelRegistrationGateway';
 import { ProviderAccountAuthorizationError } from '../features/provider-account-model-registration/definitions/providerAccountAuthorizationError';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   registerOllama: vi.fn(),
   registerCustomApi: vi.fn(),
   discoverModels: vi.fn(),
-  listModels: vi.fn(),
+  listModels: vi.fn<OllamaModelDiscoveryPort['listModels']>(),
   loadModels: vi.fn(),
   loadModelPicker: vi.fn(),
   loadProviders: vi.fn(),
@@ -127,11 +128,12 @@ async function selectOtherProvider(container: Element, optionText: string): Prom
   await flushUi();
 }
 
-function setInputValue(container: Element, placeholder: string, value: string): void {
+function setInputValue(container: Element, placeholder: string, value: string): HTMLInputElement {
   const input = container.querySelector<HTMLInputElement>(`input[placeholder="${placeholder}"]`);
   if (!input) throw new Error(`Input not found: ${placeholder}`);
   input.value = value;
   input.dispatchEvent(new Event('input', { bubbles: true }));
+  return input;
 }
 
 async function selectProvider(container: Element, optionText: string): Promise<void> {
@@ -383,7 +385,20 @@ describe('ModelRegistrationSettingsPage', () => {
     app?.unmount();
     container.remove();
     app = undefined;
+    vi.useRealTimers();
   });
+
+  async function openLocalOllama(): Promise<HTMLElement> {
+    app = createApp(ModelRegistrationSettingsPage);
+    app.use(createPinia());
+    app.mount(container);
+    await flushUi();
+    await selectQuickOption(container, 'Ollama Cloud');
+    await selectConnection(container, 'Ollama 本地');
+    const form = container.querySelector<HTMLElement>('[data-registration-kind="ollama"]');
+    if (!form) throw new Error('Local Ollama form not found');
+    return form;
+  }
 
   it('首屏展示常用 Provider、其他供应商和自定义 API 入口', async () => {
     app = createApp(ModelRegistrationSettingsPage);
@@ -704,7 +719,7 @@ describe('ModelRegistrationSettingsPage', () => {
     expect(inputValues(section)).toContain('4096');
     expect(inputValues(section)).not.toContain('256000');
     expect(inputValues(section)).not.toContain('16384');
-    expect(mocks.listModels).toHaveBeenCalledWith('http://localhost:11434');
+    expect(mocks.listModels).toHaveBeenCalledWith('http://localhost:11434', expect.any(AbortSignal));
 
     await selectConnection(container, 'Ollama Cloud');
 
@@ -714,6 +729,112 @@ describe('ModelRegistrationSettingsPage', () => {
     expect(section.textContent).toContain('settings.addModel.apiKey.label');
     expect(inputValues(section)).not.toContain('32768');
     expect(inputValues(section)).not.toContain('4096');
+  });
+
+  it('快速修改 Ollama 地址会立即取消旧请求，迟到列表不会覆盖新地址的模型', async () => {
+    vi.useFakeTimers();
+    const form = await openLocalOllama();
+    const trigger = form.querySelector<HTMLButtonElement>('.add-model-select-control .select-trigger');
+    if (!trigger) throw new Error('Ollama model selector not found');
+    expect(trigger.disabled).toBe(false);
+
+    let finishOld: ((models: readonly string[]) => void) | undefined;
+    mocks.listModels.mockImplementationOnce(() => new Promise(resolve => {
+      finishOld = resolve;
+    }));
+    const oldUrl = 'http://127.0.0.1:11435';
+    const newUrl = 'http://127.0.0.1:11436';
+    const urlField = setInputValue(form, 'http://localhost:11434', oldUrl);
+    await nextTick();
+    expect(trigger.disabled).toBe(true);
+    urlField.dispatchEvent(new FocusEvent('blur'));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(mocks.listModels).toHaveBeenLastCalledWith(oldUrl, expect.any(AbortSignal));
+    const oldSignal = mocks.listModels.mock.lastCall?.[1];
+
+    mocks.listModels.mockResolvedValueOnce(['current:latest']);
+    setInputValue(form, 'http://localhost:11434', newUrl);
+    expect(oldSignal?.aborted).toBe(true);
+    urlField.dispatchEvent(new FocusEvent('blur'));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(mocks.listModels).toHaveBeenLastCalledWith(newUrl, expect.any(AbortSignal));
+
+    // 即使旧适配器忽略了取消并继续交付结果，也不能覆写已经可用的新列表。
+    if (!finishOld) throw new Error('Previous discovery did not start');
+    finishOld(['stale:latest']);
+    await flushUi();
+    trigger.click();
+    await nextTick();
+    const options = Array.from(document.querySelectorAll('.select-option'), option => option.textContent?.trim());
+    expect(options).toContain('current:latest');
+    expect(options).not.toContain('stale:latest');
+  });
+
+  it('注册非默认地址的 Ollama 模型后保留该地址和列表，只同步本地模型目录', async () => {
+    const form = await openLocalOllama();
+    const serviceUrl = 'http://127.0.0.1:11435';
+    const urlField = setInputValue(form, 'http://localhost:11434', serviceUrl);
+    const refresh = form.querySelector<HTMLButtonElement>('.add-model-refresh-button');
+    const trigger = form.querySelector<HTMLButtonElement>('.add-model-select-control .select-trigger');
+    const submit = form.querySelector<HTMLButtonElement>('.add-model-submit button');
+    if (!refresh || !trigger || !submit) throw new Error('Local Ollama form controls not found');
+
+    const models = ['custom-address:latest', 'another-local-model:latest'];
+    mocks.listModels.mockResolvedValueOnce(models);
+    await flushUi();
+    refresh.click();
+    await vi.waitFor(() => {
+      expect(mocks.listModels).toHaveBeenLastCalledWith(serviceUrl, expect.any(AbortSignal));
+      expect(trigger.disabled).toBe(false);
+    });
+    trigger.click();
+    await nextTick();
+    const option = Array.from(document.querySelectorAll<HTMLButtonElement>('.select-option'))
+      .find(candidate => candidate.textContent?.trim() === models[0]);
+    if (!option) throw new Error('Discovered local model not found');
+    option.click();
+    await flushUi();
+
+    // 注册成功后，错误访问默认服务会失败，但表单应继续使用当前地址的已发现列表。
+    mocks.listModels.mockRejectedValue(new Error('Default service is unavailable'));
+    mocks.loadModelPicker.mockResolvedValueOnce({
+      providers: [{
+        configured_provider_id: 'configured-ollama',
+        provider_definition_id: 'ollama',
+        provider_connection_definition_id: 'ollama',
+        display_name: 'Ollama',
+        connection_display_name: 'Ollama 本地',
+        can_refresh_models: false,
+        kind: 'local_runtime',
+        credential_kind: 'none',
+        picker_enabled: true,
+        credential_available: true,
+        models: [],
+        unadmitted_models: [],
+      }],
+      custom_models: [],
+      unassigned_unadmitted_models: [],
+    });
+    submit.click();
+    await vi.waitFor(() => expect(mocks.loadModelPicker).toHaveBeenCalledOnce());
+    await flushUi();
+    expect(container.querySelector('[data-registration-kind="ollama"]')).toBe(form);
+    expect(useUIStore().settingsInitialTabId).toBeNull();
+    expect(submit.textContent).toContain('settings.addModel.submit.success');
+    expect(mocks.registerOllama).toHaveBeenCalledWith(expect.objectContaining({
+      service_url: serviceUrl,
+      endpoint_model_id: models[0],
+    }));
+    expect(mocks.loadModels).toHaveBeenCalledOnce();
+    expect(urlField.value).toBe(serviceUrl);
+    expect(form.querySelector('.settings-row-error')).toBeNull();
+    expect(mocks.listModels).toHaveBeenCalledTimes(2);
+    expect(trigger.textContent).toContain('settings.addModel.ollama.model.placeholder');
+
+    trigger.click();
+    await nextTick();
+    const choices = Array.from(document.querySelectorAll('.select-option'), candidate => candidate.textContent?.trim());
+    expect(choices).toEqual(expect.arrayContaining(models));
   });
 
   it('缺嵌入模型的引导直达自定义 API 嵌入表单；返回后再进自定义仍从对话模型开始', async () => {

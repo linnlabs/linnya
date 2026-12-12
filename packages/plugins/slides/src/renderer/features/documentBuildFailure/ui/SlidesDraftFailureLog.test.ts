@@ -44,6 +44,19 @@ describe('SlidesDraftFailureLog', () => {
     );
   });
 
+  it('复制尚未完成就关闭面板时，不为迟到的反馈重新计时', async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const host = mountLog('Build failed');
+    host.querySelector<HTMLButtonElement>('.slides-draft-failure-log__copy')?.click();
+    expect(writeText).toHaveBeenCalledWith('Build failed');
+    mountedApp?.unmount();
+    mountedApp = undefined;
+    await nextTick();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('复制完整错误日志并展示短暂成功反馈', async () => {
     vi.useFakeTimers();
     const writeText = vi.fn().mockResolvedValue(undefined);

@@ -250,13 +250,15 @@ const connectionOptions = computed(() =>
     label: connectedLabel(option.label, option.connected),
   }))
 );
-const selectedConfiguredProvider = computed(() =>
+// 已连接的本地服务仍通过发现表单添加模型，目录更新时也保留当前表单。
+const configuredProviderForManagement = computed(() =>
   modelPicker.snapshot.value?.providers.find(
-    provider => `connection:${provider.provider_connection_definition_id}` === selectedConnection.value
+    provider => provider.kind !== 'local_runtime' &&
+      `connection:${provider.provider_connection_definition_id}` === selectedConnection.value
   )
 );
 const apiKeyProviderConnectionDefinitionId = computed(() =>
-  selectedConfiguredProvider.value
+  configuredProviderForManagement.value
     ? undefined
     : resolveApiKeyProviderConnectionDefinitionId(
         selectedConnection.value,
@@ -264,7 +266,7 @@ const apiKeyProviderConnectionDefinitionId = computed(() =>
       )
 );
 const accountProviderConnectionDefinitionId = computed(() =>
-  selectedConfiguredProvider.value
+  configuredProviderForManagement.value
     ? undefined
     : resolveAccountProviderConnectionDefinitionId(
         selectedConnection.value,
@@ -272,19 +274,17 @@ const accountProviderConnectionDefinitionId = computed(() =>
       )
 );
 const localRuntimeProviderConnectionDefinitionId = computed(() =>
-  selectedConfiguredProvider.value
-    ? undefined
-    : resolveLocalRuntimeProviderConnectionDefinitionId(
-        selectedConnection.value,
-        providerCatalog.providers.value
-      )
+  resolveLocalRuntimeProviderConnectionDefinitionId(
+    selectedConnection.value,
+    providerCatalog.providers.value
+  )
 );
 
 function connectedLabel(label: string, connected: boolean | undefined): string {
   return connected ? `${label} · ${settingsMessage('settings.addModel.provider.connected')}` : label;
 }
 
-watch(selectedConfiguredProvider, provider => {
+watch(configuredProviderForManagement, provider => {
   if (provider) openConfiguredProviderManagement(provider.configured_provider_id);
 });
 

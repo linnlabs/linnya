@@ -173,15 +173,27 @@ describe('PresentationManualEditingRuntime', () => {
       .not.toBe(createManualEditPayloadDigest({ ...command, operation: { op: 'insert_blank_slide', index: 0 } }));
   });
 
-  it('无法证明页面结构时返回校验失败，不进入构建', async () => {
+  it.each<SlidesManualEditCommand['operation']>([
+    { op: 'insert_objects', index: 0, objects: [{
+      kind: 'text', editKey: 'new', content: '文字', style: { fontSize: 28 }, box: { x: 1, y: 1, w: 3, h: 1 },
+    }] },
+    { op: 'insert_blank_slide', index: 1 },
+    { op: 'duplicate_slide', index: 0 },
+    { op: 'delete_slide', index: 0 },
+    { op: 'move_slide', index: 0, toIndex: 1 },
+  ])('非静态页面列表拒绝 $op，保留源码诊断且不提交任何修订', async operation => {
     const document = makeDocument();
-    const { runtime, buildFromSource } = makeRuntime({
-      document: { ...document, deckSource: 'const slide = createSlide();\ncompose({ title: "Demo", slides: [...[slide]] });\n' },
+    const { runtime, buildFromSource, buildFromProjectedDeckSpec } = makeRuntime({
+      document: { ...document, deckSource: 'compose({ title: "Demo", slides: [createSlide(), createSlide()] });',
+        deckSpec: { ...DECK_SPEC, slides: [...DECK_SPEC.slides, { slideNumber: 2, spec: { type: 'freeform', elements: [] } }] },
+        slideCount: 2 },
     });
 
-    await expect(runtime.submit({ ...COMMAND, operation: { op: 'insert_blank_slide', index: 1 } }))
-      .resolves.toMatchObject({ status: 'validation_failed', code: 'slides_not_static' });
+    const result = await runtime.submit({ ...COMMAND, operation });
+    expect(result).toMatchObject({ status: 'validation_failed', code: 'slides_not_static', message: expect.stringContaining('compose.slides') });
+    expect(result).not.toMatchObject({ message: expect.stringContaining('插入空白页') });
     expect(buildFromSource).not.toHaveBeenCalled();
+    expect(buildFromProjectedDeckSpec).not.toHaveBeenCalled();
   });
 
   it('对唯一顶层对象的增量位移跳过 sandbox 与整稿布局', async () => {

@@ -30,7 +30,8 @@ currentSlideRender 变化
 
 - 编排层只控制加载顺序、取消、提交和预热；资源身份、缓存和失败规则留在各自 feature。
 - DOM 图片对象不进入 Pinia store；store 只持有 deck、render model、thumbnail 和 UI 业务状态。
-- 相邻页只在 idle 阶段预热，不在当前页面提交前抢占 ECharts 主线程工作。
+- 前台舞台从 `stage.ts` 接入页面切换和空闲预热。离屏栅格 Worker 从 `index.ts` 读取资源加载能力，避免引入前台组件和界面调度。
+- 相邻页只在 idle 阶段预热，不在当前页面提交前抢占 ECharts 主线程工作。切页、更换显示档位或卸载时撤销尚未开始的预热。
 - 不一次性预渲染整份 deck，避免解码内存和图表 CPU 随页数线性增长。
 
 ## 测试入口

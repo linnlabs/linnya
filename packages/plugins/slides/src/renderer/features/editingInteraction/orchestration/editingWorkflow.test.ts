@@ -2,8 +2,11 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { effectScope, nextTick, ref, computed } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SlidesManualEditCommand, SlidesManualEditCommandResult } from '@plugin/slides/shared/authoringEditing';
-import { useManualEditQueue, useSlidesManualSubmissionStore } from '../../manualEditing/submission';
+import { registerMessageCatalogs, useLocalizationStore } from '@/app/localization';
+import { markActiveFileDirty } from '@plugin/renderer/workspaceRuntime';
+import type { SlidesInsertedObject, SlidesManualEditCommand, SlidesManualEditCommandResult } from '@plugin/slides/shared/authoringEditing';
+import { type ManualEditIntent, type ManualEditQueuePorts, useManualEditQueue, useSlidesManualSubmissionStore } from '../../manualEditing/submission';
+import { MANUAL_EDITING_MESSAGE_CATALOG, useManualEditingLocalization } from '../../manualEditing/ui';
 import type { TextEditingTarget } from '../../textEditing';
 import { useSlidesEditingInteractionStore } from '../store/slidesEditingInteractionStore';
 import { useSlidesStore } from '../../documentRuntime';
@@ -28,7 +31,7 @@ const target: TextEditingTarget = {
 const other = { ...target, elementId: 'other', authoringRef: { ...target.authoringRef, editKey: 'other' } };
 const scopes: ReturnType<typeof effectScope>[] = [];
 
-function createWorkflow() {
+function createWorkflow(message: ManualEditQueuePorts['message'] = key => key) {
   const slides = useSlidesStore();
   const documentId = computed({ get: () => slides.currentDeckId, set: value => slides.beginDocument(value) });
   documentId.value = 'deck';
@@ -46,7 +49,7 @@ function createWorkflow() {
   const workflow = scope.run(() => {
     const queue = useManualEditQueue({
       readPresentedRevision: () => presentedRevision.value,
-      createCommandId: () => crypto.randomUUID(), submit, refreshDocument: refresh, message: key => key,
+      createCommandId: () => crypto.randomUUID(), submit, refreshDocument: refresh, message,
       readSnapshot: () => ({ documentId: documentId.value, presentationError: null, renderVersion: revision.value,
         buildState: documentId.value === null ? null : { state: 'ready', presentationId: documentId.value,
           versionId: `v${revision.value}`, versionNumber: revision.value, sourceHash: 'a'.repeat(64) } }),
@@ -61,16 +64,35 @@ function createWorkflow() {
     item.resolve({ status: 'committed', commandId: item.command.commandId,
       documentId: item.command.documentId, revisionId: `v${version}`, revision: version, history: { revisionId: `v${version}`, undoDepth: version - 1, redoDepth: 0 } });
   }
-  function reject(index: number): void {
+  function reject(index: number, code = 'operation_invalid'): void {
     const item = commands[index];
     if (!item) throw new Error(`Missing command ${index}`);
     item.resolve({ status: 'validation_failed', commandId: item.command.commandId,
-      documentId: item.command.documentId, code: 'operation_invalid', message: 'Cannot rewrite source' });
+      documentId: item.command.documentId, code, message: 'Cannot rewrite source' });
   }
   return { presentedRevision, present: (revision: number) => { presentedRevision.value = revision; }, ...workflow, commands, submit, refresh, documentId, revision, commit, reject };
 }
 
 async function flush() { await Promise.resolve(); await nextTick(); await Promise.resolve(); await nextTick(); }
+
+const box = { x: 1, y: 1, w: 2, h: 1 };
+const textObject: SlidesInsertedObject = { kind: 'text', box, editKey: 'title', content: '文字', style: { fontSize: 28 } };
+const shape = { kind: 'shape', box, editKey: 'shape', fill: '#123456', content: '' } as const;
+function insert(object: SlidesInsertedObject): ManualEditIntent {
+  return { operation: { op: 'insert_objects', index: 0, objects: [object] } };
+}
+const nonStaticActions: readonly { intent: ManualEditIntent; zh: string; en: string }[] = [
+  { intent: insert(textObject), zh: '插入文字', en: 'insert text' },
+  { intent: insert({ ...shape, geometry: 'rect' }), zh: '插入矩形', en: 'insert a rectangle' },
+  { intent: insert({ ...shape, geometry: 'ellipse' }), zh: '插入圆形', en: 'insert a circle' },
+  { intent: insert({ kind: 'image', box, editKey: 'photo', assetId: 'image', fit: 'contain', alt: 'test' }), zh: '插入图片', en: 'insert an image' },
+  { intent: { ...insert(textObject), clipboardAction: 'paste' }, zh: '粘贴对象', en: 'paste objects' },
+  { intent: { ...insert(textObject), clipboardAction: 'duplicate' }, zh: '复制对象', en: 'duplicate objects' },
+  { intent: { operation: { op: 'insert_blank_slide', index: 1 } }, zh: '插入空白页', en: 'insert a blank slide' },
+  { intent: { operation: { op: 'duplicate_slide', index: 0 } }, zh: '复制幻灯片', en: 'duplicate this slide' },
+  { intent: { operation: { op: 'delete_slide', index: 0 } }, zh: '删除幻灯片', en: 'delete this slide' },
+  { intent: { operation: { op: 'move_slide', index: 0, toIndex: 1 } }, zh: '移动幻灯片', en: 'move this slide' },
+];
 
 describe('editing interaction + real submission queue', () => {
   beforeEach(() => setActivePinia(createPinia()));
@@ -196,6 +218,54 @@ describe('editing interaction + real submission queue', () => {
     const saving = expect(w.queue.flush()).rejects.toThrow('Cannot rewrite source');
     w.reject(0); await saving;
     expect(w.drafts.textDrafts[0]?.status).toBe('failed');
+  });
+
+  it.each(nonStaticActions)('非静态页面列表按实际操作提示“$zh”，不留下未保存标记', async ({ intent, zh, en }) => {
+    registerMessageCatalogs(MANUAL_EDITING_MESSAGE_CATALOG);
+    const w = createWorkflow(useManualEditingLocalization().manualEditingMessage);
+    for (const locale of ['zh-CN', 'en-US'] as const) {
+      useLocalizationStore().setCurrentLocale(locale);
+      const ticket = w.queue.enqueue(intent);
+      await nextTick();
+      w.reject(w.commands.length - 1, 'slides_not_static');
+      const action = locale === 'zh-CN' ? zh : en;
+      await expect(ticket.settled).resolves.toMatchObject({ status: 'failed', message: expect.stringContaining(action) });
+      expect(w.store.notice).toContain(action);
+      expect(w.store.notice).toContain(locale === 'zh-CN' ? '静态' : 'static');
+      expect(w.store.errorMessage).toBeNull();
+      expect(w.store.pendingInsertions).toHaveLength(0);
+      expect(w.store.pendingPageOperation).toBe(false);
+      await w.queue.flush();
+      expect(markActiveFileDirty).toHaveBeenLastCalledWith(false);
+    }
+  });
+
+  it('插入文字被拒后，不必关闭提示就可以通过 Host 保存并切换文稿', async () => {
+    const w = createWorkflow();
+    const ticket = w.queue.enqueue(insert(textObject));
+    const session = { documentId: 'deck', type: slidesFileHandler.type };
+    const switching = slidesFileHandler.save?.({ reason: 'view-switch', session });
+    w.reject(0, 'slides_not_static');
+    await ticket.settled;
+    await expect(switching).resolves.toBe(true);
+    expect(w.store.notice).not.toBeNull();
+    await expect(slidesFileHandler.save?.({ reason: 'view-switch', session })).resolves.toBe(true);
+    await slidesFileHandler.close?.(session);
+    w.documentId.value = 'another';
+    expect(w.store.notice).toBeNull();
+    expect(w.documentId.value).toBe('another');
+  });
+
+  it('非静态页面拒绝插入时，排在后面的真实文字草稿仍然阻止切稿', async () => {
+    const w = createWorkflow();
+    w.queue.enqueue(insert(textObject));
+    w.text.open(target); w.text.draft.value = '保留输入'; w.text.requestCommit();
+    w.reject(0, 'slides_not_static');
+    await flush();
+    expect(w.commands).toHaveLength(1);
+    expect(w.drafts.textDrafts[0]).toMatchObject({ content: '保留输入', status: 'failed' });
+    expect(w.store.errorMessage).toContain('dependentEditsBlocked');
+    await expect(slidesFileHandler.save?.({ reason: 'view-switch', session: { documentId: 'deck', type: slidesFileHandler.type } })).resolves.toBe(false);
   });
 
   it('未写入的操作提示不进入保存屏障，也不禁用撤销门控；下一次动作清除提示', async () => {

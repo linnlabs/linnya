@@ -41,6 +41,7 @@ describe('useElementClipboard', () => {
     await nextTick();
     clipboard.paste(); clipboard.paste();
     expect(insertedBoxes(intents)).toEqual([1.2, 1.4]);
+    expect(intents[0]?.clipboardAction).toBe('paste');
   });
 
   it('duplicates the selection without replacing what the user copied', async () => {
@@ -51,6 +52,7 @@ describe('useElementClipboard', () => {
     manual.selectTargets([{ elementId: 'badge', nodeKind: 'shape', targetKind: 'shape', capabilities: ['copy'], authoringRef: { slideKey: 'overview', editKey: 'badge' }, authoringAncestorRefs: [], bounds: { x: 1, y: 1, w: 2, h: 1 }, polygon: [], translationElementIds: ['badge'] }]);
     await clipboard.duplicate();
     expect(insertedBoxes(intents)).toEqual([1.2]);
+    expect(intents[0]?.clipboardAction).toBe('duplicate');
     expect(store.content).toBe(earlier);
   });
 });

@@ -96,12 +96,3 @@ export {
   flattenRenderableNodes,
   sortNodesByZIndex,
 } from './functions/builders/groupBuilder';
-export {
-  useKonvaRasterScale,
-  type KonvaRasterScaleController,
-  type KonvaRasterScaleOptions,
-} from './orchestration/useKonvaRasterScale';
-export {
-  useKonvaStage,
-  type KonvaStageOptions,
-} from './orchestration/useKonvaStage';

@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import { ref, type Ref } from 'vue';
 import { clampKonvaRasterScale } from '../functions/konvaRasterScale';
 
@@ -22,40 +23,25 @@ export function useKonvaRasterScale(
   options: KonvaRasterScaleOptions,
 ): KonvaRasterScaleController {
   const konvaRasterScale = ref(1);
-  let konvaRasterCommitTimeoutId: number | null = null;
-
-  function cancelKonvaRasterCommit(): void {
-    if (konvaRasterCommitTimeoutId === null) {
-      return;
-    }
-
-    window.clearTimeout(konvaRasterCommitTimeoutId);
-    konvaRasterCommitTimeoutId = null;
-  }
+  const commitTimer = createTimer();
 
   function commitKonvaRasterScale(nextScale: number): void {
-    cancelKonvaRasterCommit();
+    commitTimer.cancel();
     konvaRasterScale.value = clampKonvaRasterScale(nextScale, options.maxRasterScale);
   }
 
   function scheduleKonvaRasterScaleCommit(nextScale: number): void {
-    cancelKonvaRasterCommit();
     const clamped = clampKonvaRasterScale(nextScale, options.maxRasterScale);
-    konvaRasterCommitTimeoutId = window.setTimeout(() => {
-      konvaRasterCommitTimeoutId = null;
+    commitTimer.start(() => {
       konvaRasterScale.value = clamped;
     }, options.settleDelayMs);
-  }
-
-  function disposeKonvaRasterScale(): void {
-    cancelKonvaRasterCommit();
   }
 
   return {
     konvaRasterScale,
     commitKonvaRasterScale,
     scheduleKonvaRasterScaleCommit,
-    cancelKonvaRasterCommit,
-    disposeKonvaRasterScale,
+    cancelKonvaRasterCommit: commitTimer.cancel,
+    disposeKonvaRasterScale: commitTimer.cancel,
   };
 }

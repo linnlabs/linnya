@@ -8,10 +8,11 @@ import { OllamaModelFetchError } from './ollamaModelFetchError';
  * 调用后端代理 API 获取指定 Ollama URL 的可用模型列表。
  *
  * @param {string} ollamaApiUrl - 用户输入的 Ollama 服务 URL (例如 "http://localhost:11434")。
+ * @param {AbortSignal} [signal] - 交给本地 API，使 App Server 可以取消已失效的上游发现。
  * @returns {Promise<string[]>} - 返回模型名称的字符串数组。
  * @throws {Error} - 如果 API 请求失败或后端返回错误，则抛出错误。
  */
-export async function fetchOllamaModels(ollamaApiUrl) {
+export async function fetchOllamaModels(ollamaApiUrl, signal) {
   if (!ollamaApiUrl || typeof ollamaApiUrl !== 'string') {
      throw new OllamaModelFetchError({ code: 'INVALID_URL' });
   }
@@ -31,6 +32,7 @@ export async function fetchOllamaModels(ollamaApiUrl) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(requestBody),
+      signal,
     });
 
     if (!response.ok) {
@@ -39,12 +41,14 @@ export async function fetchOllamaModels(ollamaApiUrl) {
         const parsedError = await response.json();
         errorDetail = parsedError.detail || '';
       } catch (parseError) {
+         signal?.throwIfAborted();
          try {
            const textError = await response.text();
            if (textError) {
               errorDetail = textError;
            }
          } catch (textError) {
+            signal?.throwIfAborted();
             console.warn('[AIService/nonStreaming] 读取 Ollama tags 文本错误响应失败:', textError);
          }
          console.warn(`[AIService/nonStreaming] 解析 Ollama tags 错误响应失败:`, parseError);
@@ -61,6 +65,7 @@ export async function fetchOllamaModels(ollamaApiUrl) {
     return result.models || [];
 
   } catch (error) {
+    if (signal?.aborted) throw error;
     console.error(`[AIService/nonStreaming] 调用 fetchOllamaModels 时出错:`, error);
     if (error instanceof OllamaModelFetchError) {
       throw error;

@@ -70,18 +70,26 @@ function textarea(): HTMLTextAreaElement {
   return element;
 }
 
-async function flushPromptVisibility(): Promise<void> {
-  await nextTick();
-  await new Promise((resolve) => {
-    window.setTimeout(resolve, 0);
-  });
-}
-
 describe('SourceSelectionPromptPopover', () => {
+  it('打开的按压不关闭浮层，卸载后不再接收外部按压', async () => {
+    const onCancel = vi.fn();
+    const trigger = document.createElement('button');
+    document.body.append(trigger);
+    trigger.addEventListener('pointerdown', () => mountPrompt({ onCancel }));
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await nextTick();
+    expect(document.activeElement).toBe(textarea());
+    textarea().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect(onCancel).not.toHaveBeenCalled();
+    mountedApps.pop()?.();
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
   it('submits with Enter and keeps Shift+Enter for multiline input', async () => {
     const onSubmit = vi.fn();
     mountPrompt({ onSubmit });
-    await flushPromptVisibility();
+    await nextTick();
     const input = textarea();
 
     input.value = '把图片改成圆角矩形';
@@ -107,7 +115,7 @@ describe('SourceSelectionPromptPopover', () => {
   it('cancels with Escape or outside pointer down', async () => {
     const onCancel = vi.fn();
     mountPrompt({ onCancel });
-    await flushPromptVisibility();
+    await nextTick();
 
     textarea().dispatchEvent(new KeyboardEvent('keydown', {
       key: 'Escape',

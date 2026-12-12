@@ -73,6 +73,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useVirtualList } from '@vueuse/core';
+import { useTimer } from '@linnya/renderer-ui';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
 import { useSlidesStore } from '../../documentRuntime';
 import { useSlidesThumbnailStore } from '../store/slidesThumbnailStore';
@@ -175,7 +176,7 @@ const {
 
 /** 首次挂载时缩略图从左到右依次淡入，之后关闭，避免滚动时重放。 */
 const isEntering = ref(true);
-let enteringTimer: ReturnType<typeof setTimeout> | null = null;
+const enteringTimer = useTimer();
 
 function slotStyle(listIndex: number) {
   return {
@@ -240,14 +241,13 @@ function selectSlide(index: number): void {
 }
 
 onMounted(async () => {
-  enteringTimer = setTimeout(() => { isEntering.value = false; }, 600);
+  enteringTimer.start(() => { isEntering.value = false; }, 600);
   await nextTick();
   initOverlayScroll();
   revealSlide(currentSlideIndex.value, 'auto');
 });
 
 onBeforeUnmount(() => {
-  if (enteringTimer !== null) clearTimeout(enteringTimer);
   destroyOverlayScroll();
 });
 

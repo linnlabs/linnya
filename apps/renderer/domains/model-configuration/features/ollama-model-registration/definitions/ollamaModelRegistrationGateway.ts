@@ -19,5 +19,5 @@ export class OllamaModelRegistrationError extends Error {
 }
 
 export interface OllamaModelDiscoveryPort {
-  listModels(serviceUrl: string): Promise<readonly string[]>;
+  listModels(serviceUrl: string, signal: AbortSignal): Promise<readonly string[]>;
 }

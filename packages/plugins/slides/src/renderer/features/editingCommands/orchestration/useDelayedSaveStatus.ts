@@ -1,4 +1,5 @@
-import { onScopeDispose, ref, watch, type Ref } from 'vue';
+import { useTimer } from '@linnya/renderer-ui';
+import { ref, watch, type Ref } from 'vue';
 import type { EditingCommandMessageKey } from '../definitions/editingCommandMessages';
 
 const BUSY_STATUSES = new Set<EditingCommandMessageKey>([
@@ -10,22 +11,16 @@ export const SAVE_STATUS_DELAY_MS = 500;
 /** 平时停在“已保存”；编辑、保存、刷新合成一个延迟出现的“保存中”，失败立即显示。 */
 export function useDelayedSaveStatus(status: Readonly<Ref<EditingCommandMessageKey>>): Readonly<Ref<EditingCommandMessageKey>> {
   const shown = ref<EditingCommandMessageKey>(BUSY_STATUSES.has(status.value) ? 'slides.editingCommands.saved' : status.value);
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  function clear(): void {
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
-  }
+  const timer = useTimer();
   watch(status, next => {
     if (!BUSY_STATUSES.has(next)) {
-      clear();
+      timer.cancel();
       shown.value = next;
-    } else if (timer === null && shown.value !== 'slides.editingCommands.saving') {
-      timer = setTimeout(() => {
-        timer = null;
+    } else if (shown.value !== 'slides.editingCommands.saving') {
+      timer.startIfIdle(() => {
         if (BUSY_STATUSES.has(status.value)) shown.value = 'slides.editingCommands.saving';
       }, SAVE_STATUS_DELAY_MS);
     }
   });
-  onScopeDispose(clear);
   return shown;
 }

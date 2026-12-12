@@ -51,14 +51,14 @@ export function createElementClipboard(submission: ManualEditSubmissionPort) {
     if (content) clipboard.write(content);
     return content !== null;
   }
-  function pasteContent(content: SlideClipboardContent): readonly SlidesInsertedObject[] | null {
+  function pasteContent(content: SlideClipboardContent, clipboardAction: 'paste' | 'duplicate'): readonly SlidesInsertedObject[] | null {
     if (text.requestCommit() === 'blocked') return null;
     const objects = content.objects.map(object => ({ ...object, editKey: `inserted-${crypto.randomUUID()}`,
       box: { ...object.box, x: object.box.x + PASTE_OFFSET, y: object.box.y + PASTE_OFFSET } }));
     const documentId = slides.currentDeckId;
     const index = slides.currentSlideIndex;
     const previousSelection = manualSelection.selectedTargets.map(target => target.elementId).join('\0');
-    const ticket = submission.enqueue({ operation: { op: 'insert_objects', index, objects } });
+    const ticket = submission.enqueue({ operation: { op: 'insert_objects', index, objects }, clipboardAction });
     void ticket.settled.then(result => {
       // 与插入一致：呈现后选中副本，便于继续拖动；等待期间用户已改选或换页则不打扰。
       if (result.status !== 'presented' || slides.currentDeckId !== documentId || slides.currentSlideIndex !== index
@@ -70,13 +70,13 @@ export function createElementClipboard(submission: ManualEditSubmissionPort) {
   function paste(): void {
     const content = clipboard.content;
     if (!canPaste.value || !content) return;
-    const objects = pasteContent(content);
+    const objects = pasteContent(content, 'paste');
     // 连续粘贴逐次错开，不叠在同一位置。
     if (objects) clipboard.write({ documentId: content.documentId, objects });
   }
   async function duplicate(): Promise<void> {
     const content = await readSelection();
-    if (content && canInsert.value) pasteContent(content);
+    if (content && canInsert.value) pasteContent(content, 'duplicate');
   }
   function handleClipboardShortcut(event: KeyboardEvent): void {
     if (!editingEnabled.value || !ownsDocumentShortcut(event) || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
