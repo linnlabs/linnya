@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { BaseButton, IconButton, NotificationBar } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
-import { computed } from 'vue';
+import { computed, shallowRef } from 'vue';
 import type { GridTranslateFn } from '../definitions/gridMessages';
 import { formatTaskMessage } from '../definitions/taskMessages';
 import type { GridInvalidReferenceNotice } from '../functions/gridColumnMenu';
 import type { GenerationKind } from '../functions/gridGeneration';
 import type { ActiveGenerationBatch } from '../orchestration/useGridGeneration';
 import type { GridTaskNotice } from '../orchestration/useGridTasks';
+import { useFloatingNoticeLift } from '../orchestration/useFloatingNoticeLift';
 import BaseGridGenerationBar from './BaseGridGenerationBar.vue';
 
 export interface GridStatusBannerModel {
   readonly isError: boolean;
-  readonly kind?: 'delete-column' | 'delete-rows' | 'task-notice';
+  readonly kind?: 'delete-column' | 'delete-rows' | 'task-notice' | 'file-pending';
   readonly text: string;
   readonly actionLabel: string;
   readonly onAction: () => void;
@@ -28,7 +29,12 @@ const props = defineProps<{
   generationBatches?: readonly ActiveGenerationBatch[];
   taskNotice?: GridTaskNotice | null;
   translate?: GridTranslateFn;
+  /** 网格底部浮层（如 Agent 审阅条）；提示条与它放不开时抬到它上方。 */
+  bottomOverlay?: HTMLElement | null;
 }>();
+
+const noticeLayer = shallowRef<HTMLElement | null>(null);
+useFloatingNoticeLift({ review: () => props.bottomOverlay ?? null, layer: () => noticeLayer.value });
 
 const effectiveGenerationBatches = computed<readonly ActiveGenerationBatch[]>(() => {
   if (props.generationBatches !== undefined) return props.generationBatches;
@@ -90,6 +96,7 @@ const floatingNotice = computed<GridStatusBannerModel | null>(() => {
   </div>
   <!-- 不占表格布局流：固定在表格底部浮层容器内，避免提示条出现/消失时推挤行位置。 -->
   <div
+    ref="noticeLayer"
     class="base-grid__floating-notice-layer"
     :data-task-notice-banner="floatingNotice?.kind === 'task-notice' ? 'true' : undefined"
     :data-delete-undo-notice="

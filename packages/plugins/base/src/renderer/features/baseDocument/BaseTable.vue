@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, shallowRef, onBeforeUnmount, watch } from 'vue';
+import { computed, shallowRef, onBeforeUnmount, provide, watch } from 'vue';
+import { getLocalFileLinks } from '@plugin/renderer/localFileLinks';
+import {
+  FileLinksOverlays,
+  currentFileManagerPlatform,
+  fileLinksRuntimeKey,
+  createFileLinkText,
+  useFileLinks,
+} from '../fileLinks';
+import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import { BaseBoardView, resolveBoardGroupColumn } from '../board';
 import { BaseGalleryView } from '../gallery';
 import { useRecoveredGeneration } from './recoveredGeneration';
@@ -18,6 +27,7 @@ import {
   BaseGridNoColumnsEmpty,
   BaseGridViewToolbar,
   formatGridMessage,
+  useFloatingNoticeLift,
   useTableUndoHistory,
   type BaseGridTableSource,
   type BaseGridColumn,
@@ -124,6 +134,18 @@ const fallbackFloatingNotice = computed(() => {
     };
   }
   if (isGridMounted.value) return null;
+  // 看板、画廊没有网格的提示条：文件列的结果和“等你确认”在这里显示。
+  const fileNotice = fileLinks.runtime.notice.value;
+  if (fileNotice) {
+    return {
+      isError: fileNotice.isError,
+      kind: 'notice' as const,
+      text: fileNotice.text,
+      actionLabel: null,
+      onAction: null,
+      onDismiss: () => fileLinks.runtime.clearNotice(),
+    };
+  }
   const deletePrompt = tableUndo.deletePrompt.value;
   if (deletePrompt) {
     return {
@@ -153,6 +175,18 @@ const fallbackFloatingNotice = computed(() => {
       actionLabel: null,
       onAction: null,
       onDismiss: () => tableUndo.clearNotice(),
+    };
+  }
+  const pending = fileLinks.runtime.pendingBanner.value;
+  if (pending) {
+    return {
+      isError: false,
+      kind: 'file-pending' as const,
+      text: fileLinkText.value('base.file.pending.banner', { column: pending.label, count: pending.count }),
+      actionLabel: fileLinkText.value('base.file.pending.confirm'),
+      // 在按钮点击里同步交给 Host 弹系统确认框。
+      onAction: () => fileLinks.runtime.confirmColumn(pending.columnId),
+      onDismiss: () => fileLinks.runtime.dismissPendingBanner(pending.columnId),
     };
   }
   return null;
@@ -209,6 +243,22 @@ const review = useBaseAgentReview({
     return 'detail';
   },
 });
+// 看板、画廊和空表时 Agent 审阅条由这里渲染（网格里的审阅条在网格内部，由网格自己排布）。
+// 这里的兜底提示层和看板、画廊自己的卡片操作提示都要避开它：放不开时提示抬到审阅条上方。
+// 审阅条是表格区（或空表区）的直接子元素；在 DOM 更新后按显示条件重新取一次。
+const tableArea = shallowRef<HTMLElement | null>(null);
+const emptyTable = shallowRef<HTMLElement | null>(null);
+const fallbackReview = shallowRef<HTMLElement | null>(null);
+watch(
+  [() => review.active.value && !isGridMounted.value, tableArea, emptyTable],
+  ([shown, area, empty]) => {
+    const host = area ?? empty;
+    fallbackReview.value = shown ? (host?.querySelector<HTMLElement>(':scope > .base-agent-review') ?? null) : null;
+  },
+  { immediate: true, flush: 'post' }
+);
+const fallbackNoticeLayer = shallowRef<HTMLElement | null>(null);
+useFloatingNoticeLift({ layer: () => fallbackNoticeLayer.value, review: () => fallbackReview.value });
 const reviewColumns = computed(() =>
   new Map(allColumns.value.map(column => [column.id, column.label]))
 );
@@ -238,6 +288,27 @@ const allColumns = computed(() => [
   ...(props.columns ?? []),
   ...(props.table?.hiddenColumns ?? []),
 ]);
+// 文件列：表格页持有一份运行时（状态缓存、等你确认的统计、整批修复），网格、详情、卡片注入使用。
+// 统计和整批修复读全表数据源，不受当前视图筛选影响；写入进同一个撤销栈。
+const fileLinks = useFileLinks({
+  port: getLocalFileLinks(basePluginMeta.id),
+  platform: currentFileManagerPlatform(),
+  translate: () => translate,
+  table: () => {
+    const table = props.table;
+    if (!table) return undefined;
+    return {
+      containerId: table.containerId,
+      source: props.detailSource ?? table.source,
+      columns: allColumns.value.map(column => ({ id: column.id, label: column.label, type: column.type })),
+    };
+  },
+  recordRevision: () => [props.reviewRevision, props.windowRevision],
+  recordUndo: cells => tableUndo.recordStep({ kind: 'cellWrites', cells }),
+  undoLast: () => tableUndo.undo(),
+});
+provide(fileLinksRuntimeKey, fileLinks.runtime);
+const fileLinkText = computed(() => createFileLinkText(translate, fileLinks.runtime.platform));
 const {
   batches,
   error: generationError,
@@ -331,6 +402,7 @@ defineExpose({ dismissCellSelection });
   <!-- 工具条与网格同属表格区：放大查看的详情盖住整个表格区，窄时浮起的详情也以它的宽度判断。 -->
   <div
     v-if="tableWindow && (tableWindow.columnIds.length || (view && view.type !== 'grid'))"
+    ref="tableArea"
     class="base-document__table-area"
     @mousedown.left.self="dismissCellSelection"
   >
@@ -377,6 +449,7 @@ defineExpose({ dismissCellSelection });
     <div class="base-document__grid-detail" @mousedown.left.self="dismissCellSelection">
       <BaseBoardView
         ref="board"
+        :bottom-overlay="fallbackReview"
         v-if="view?.type === 'kanban'"
         :key="boardKey"
         :table="tableWindow"
@@ -394,6 +467,7 @@ defineExpose({ dismissCellSelection });
       />
       <BaseGalleryView
         ref="gallery"
+        :bottom-overlay="fallbackReview"
         v-else-if="view?.type === 'gallery'"
         :key="groupWindowKey"
         :table="tableWindow"
@@ -476,8 +550,10 @@ defineExpose({ dismissCellSelection });
       />
     </div>
     <BaseAgentReviewBar v-if="!isGridMounted && review.active.value" :review="review" :columns="reviewColumns" />
+    <FileLinksOverlays :controller="fileLinks" :translate="translate" />
     <div
       v-if="fallbackFloatingNotice"
+      ref="fallbackNoticeLayer"
       class="base-table__floating-notice-layer"
       :data-delete-undo-notice="
         fallbackFloatingNotice.kind === 'delete-column' ||
@@ -517,7 +593,7 @@ defineExpose({ dismissCellSelection });
       </NotificationBar>
     </div>
   </div>
-  <section v-else class="base-table">
+  <section v-else ref="emptyTable" class="base-table">
     <BaseGridNoColumnsEmpty
       :can-add-column="Boolean(table?.source.columnOperations)"
       :text="emptyText"
@@ -527,6 +603,7 @@ defineExpose({ dismissCellSelection });
     <BaseAgentReviewBar v-if="review.active.value" :review="review" :columns="reviewColumns" />
     <div
       v-if="fallbackFloatingNotice"
+      ref="fallbackNoticeLayer"
       class="base-table__floating-notice-layer"
       :data-delete-undo-notice="
         fallbackFloatingNotice.kind === 'delete-column' ||

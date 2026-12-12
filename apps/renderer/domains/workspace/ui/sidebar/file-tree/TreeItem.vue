@@ -34,7 +34,7 @@
       </span>
       
       <span v-show="!isRenaming" class="workspace-sidebar-row-label item-name">
-        {{ nodeDisplayName }}
+        <MiddleTruncateText :text="nodeDisplayName" />
       </span>
       
       <!-- 新建文件的 New 标签：独立于文件名，避免被截断 -->
@@ -125,7 +125,7 @@ import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { ImageIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import { DocumentErrorIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, DropdownTransition, IconButton, InlineTextInput, useAnchoredPosition } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, IconButton, InlineTextInput, useAnchoredPosition, MiddleTruncateText } from '@linnya/renderer-ui';
 import { useTreeItemDragDrop } from '../composables/useTreeItemDragDrop.js';
 import { getNodeMenuOptions } from '../composables/useContextMenu.js';
 import { useDocumentTypeAvailabilityByNodeType, useRendererPluginEntriesSyncPending } from '@/app/plugins/composables';

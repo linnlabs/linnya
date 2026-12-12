@@ -46,6 +46,7 @@ import {
   type BaseRecurrenceDraft,
 } from '../../functions/cellValueParsing';
 import BaseGridImageEditor from './BaseGridImageEditor.vue';
+import { FileLinksEditor } from '../../../fileLinks';
 
 const props = withDefaults(
   defineProps<{
@@ -653,5 +654,16 @@ onMounted(() => {
     :table="table"
     :translate="translate"
     @commit-value="(val, reason) => emit('commitValue', val, reason)"
+  />
+
+  <!-- 文件列：逐个列出文件与状态，选择文件 / 文件夹，可直接拖进来 -->
+  <FileLinksEditor
+    v-else-if="session.columnType === 'file'"
+    :value="session.draftValue"
+    :row-id="session.rowId"
+    :column-id="session.columnId"
+    :submitting="session.submitting"
+    :translate="translate"
+    @commit="val => emit('commitValue', val, 'enter')"
   />
 </template>

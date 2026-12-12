@@ -1,5 +1,6 @@
 import type { PluginId, PluginMeta, PluginStateView } from '@app/schemas';
 import { ref, type Ref } from 'vue';
+import { syncLocalFileLinks } from './orchestration/localFileLinks';
 import { hasSettledRendererPluginRegistration } from './orchestration/rendererPluginSyncQueue';
 import { ConversationSelectedAgentIdSchema } from '@app/schemas';
 import type { RuntimeRendererPluginLoaderDiagnostics } from './loader/runtimeRendererPluginLoader';
@@ -27,6 +28,11 @@ import {
   removePluginComposerDraftReferences,
   unregisterPluginConversationInputContribution,
 } from './orchestration/pluginConversationInputLifecycle';
+import {
+  formatPluginPerfOwner,
+  registerPerfBudgets,
+  unregisterPerfBudgets,
+} from '@/shared/observability';
 
 export type DocumentTypeAvailability =
   | { state: 'enabled'; documentType: DocumentTypeContribution }
@@ -433,6 +439,10 @@ export function registerRendererPlugin(
     for (const conversationAgentChoice of contribution.conversationAgentChoices ?? []) {
       registerConversationAgentChoice(pluginId, conversationAgentChoice);
     }
+
+    if (contribution.performanceBudgets && contribution.performanceBudgets.length > 0) {
+      registerPerfBudgets(formatPluginPerfOwner(pluginId), contribution.performanceBudgets);
+    }
     bumpRendererPluginRegistryRevision();
   } catch (error) {
     unregisterRendererPluginContribution(pluginId, contribution);
@@ -469,6 +479,9 @@ export function unregisterRendererPluginContribution(
   unregisterDocumentActionMenusForPlugin(pluginId);
   unregisterDocumentRuntimeLoadersForPlugin(pluginId);
   unregisterConversationAgentChoicesForPlugin(pluginId);
+  if (currentContribution.performanceBudgets && currentContribution.performanceBudgets.length > 0) {
+    unregisterPerfBudgets(formatPluginPerfOwner(pluginId));
+  }
   rendererPluginContributions.delete(pluginId);
   pluginMetas.delete(pluginId);
   bumpRendererPluginRegistryRevision();
@@ -508,6 +521,7 @@ export async function activateRendererPlugin(pluginId: PluginId): Promise<void> 
 export async function deactivateRendererPlugin(pluginId: PluginId): Promise<void> {
   if (!activeRendererPlugins.has(pluginId)) return;
   const contribution = getRendererPluginContribution(pluginId);
+  syncLocalFileLinks(pluginId);
   await contribution?.deactivate?.();
   if (contribution?.conversationInput) {
     removePluginComposerDraftReferences(pluginId);
@@ -802,6 +816,7 @@ export function clearRendererPluginRegistryForTest(): void {
   documentActionMenus.clear();
   documentRuntimeLoaders.clear();
   conversationAgentChoices.clear();
+  for (const id of activeRendererPlugins) syncLocalFileLinks(id);
   activeRendererPlugins.clear();
   clearRegisteredDocumentTypesForTest();
   bumpRendererPluginRegistryRevision();

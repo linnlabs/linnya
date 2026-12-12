@@ -78,6 +78,23 @@ describe('renderer plugin entry discovery', () => {
     })).toBe(false);
   });
 
+  it('only forwards a valid manifest request for local file links, never a self-issued admission', () => {
+    const dir = makeTempRoot();
+    writeFile(path.join(dir, 'dist/renderer/index.js'), 'export const rendererPlugin = {};');
+    writeRendererStylesheetManifest(dir);
+    for (const permissions of [undefined, ['filesystem'], ['localFileLinks', 42], ['localFileLinks']]) {
+      writeJson(path.join(dir, 'plugin.json'), {
+        id: 'demo', version: '1.0.0', permissions, requestsLocalFileLinks: true, localFileLinksAdmission: 'fake',
+        compat: { rendererUi: '^3.0.0' }, entry: { renderer: './dist/renderer/index.js' },
+      });
+      const [entry] = listRendererPluginEntriesFromLayout({
+        directPluginDirs: [dir], enabledIds: new Set(['demo']),
+      });
+      expect(Boolean(entry.requestsLocalFileLinks)).toBe(permissions?.length === 1 && permissions[0] === 'localFileLinks');
+      expect(entry).not.toHaveProperty('localFileLinksAdmission');
+    }
+  });
+
   it('lists enabled renderer entries from direct dirs and active plugin roots', () => {
     const tempRoot = makeTempRoot();
     const directDir = path.join(tempRoot, 'direct/demo-direct');

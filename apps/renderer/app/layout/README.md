@@ -16,7 +16,7 @@
 
 项目身份与 VFS 文件树由 App 常驻的 `useWorkspaceVfsRuntimeContextSync` 同步。切项目先撤下旧节点并作废在途请求，再读取目标项目，覆盖对话、文档及项目概览等入口。
 
-已启用的文档类型可通过可选的 `prepareSurface` 提前准备编辑器。宿主只查看已经展开并加载的项目树，按类型在空闲时调用一次。类型离开树或停用时取消。可选的 `setSurfaceRetention` 只通知插件能否保留闲置资源。当前项目树可见的类型和在本项目实际打开过的类型可以保留；新项目根树读取期间延续原有资格，得到结果后重新判断。窗口销毁及插件停用时释放闲置资源。在用视图由原 owner 关闭。正常打开独立工作，准备过程不读取正文、不创建文件会话。
+已启用的文档类型可通过可选的 `prepareSurface` 提前准备编辑器。宿主只查看已经展开并加载的项目树，按并发上限（默认 1）逐个在浏览器空闲帧排队调用，不并行抢占主线程、不加后台超时；每次准备耗时、取消/失败与打开命中率仅在开发或探针模式下写入统一性能收集口（`owner: 'surface-prep'`）。类型离开树或停用时取消。可选的 `setSurfaceRetention` 只通知插件能否保留闲置资源。当前项目树可见的类型和在本项目实际打开过的类型可以保留；新项目根树读取期间延续原有资格，得到结果后重新判断。窗口销毁及插件停用时释放闲置资源。在用视图由原 owner 关闭。正常打开独立工作，准备过程不读取正文、不创建文件会话。
 
 启动时文件树先显示。显式打开文档或自动选中最近文件时，复用初次插件与文件处理器注册的就绪结果；等候期间以最新选择为准，离开当前项目文件列表会取消。已停用或未安装的类型仍由原有可用性提示处理。
 
@@ -29,6 +29,8 @@
 开发启动器为当前主窗口提供录制能力时，`HeaderLeftSection` 在设置右侧展示录制按钮，按状态推送更新。按钮与快捷键共用主进程的开停逻辑。标题栏宽度计算在该按钮可用时才为它预留空间。[开发录制说明](../../../../scripts/development/features/dev-recording/README.md)
 
 文件树与 Header 菜单冻结实际目标；Markdown 快照由 Host 文档 owner 读取，插件只接收目标内容。
+`HeaderRightSection` 保持两栏几何、弹层及导航所有权，`HeaderPane` 共用标签栏、面包屑和按钮展示。
+两栏各自的按钮分组与拖动边界保持在原 DOM 位置，弹层取当前按钮的定位元素。
 
 ## 当前目录
 
@@ -41,7 +43,9 @@ app/layout/
 │   ├── DevelopmentRecordingButton.vue
 │   ├── DocumentTabStrip.vue
 │   ├── HeaderLeftSection.vue
-│   └── HeaderRightSection.vue
+│   ├── HeaderRightSection.vue
+│   ├── HeaderPane.vue
+│   └── HeaderHistoryButtons.vue
 ├── chat/
 │   └── ConversationSidePane.vue
 ├── components/

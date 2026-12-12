@@ -68,6 +68,11 @@ import { startScheduledConversationHistorySync } from './workflows/scheduled-tas
 import { startConversationActivityLifecycle } from '../domains/conversation/features/conversation-activity'
 import { startScheduledTasksAppLifecycle } from '../domains/scheduled-tasks'
 import { useUpdateActions } from './update/runtime'
+import {
+  ensureHostPerfBudgetsRegistered,
+  isPerfObservabilityEnabled,
+  recordPerfSample,
+} from '../shared/observability'
 
 const conversationFixtureId = import.meta.env.DEV
   ? new window.URLSearchParams(window.location.search).get('fixture')
@@ -138,6 +143,7 @@ if (conversationFixtureId === 'conversation-visual-row') {
   installConversationVisualRowFixtureHost()
 }
 ensureConversationObservabilityRegistered()
+ensureHostPerfBudgetsRegistered()
 ensureConversationWindowCollapseScopeRegistered()
 provideSharedComponentLocalization(app)
 provideHoverTooltipWindowFocus(app)
@@ -200,13 +206,21 @@ if (window.electronAPI && typeof window.electronAPI.markWindowFirstPaintReady ==
   onNextPaint(() => {
     performance.mark('linnya:startup:first-paint-ready')
     try {
-      performance.measure(
+      const measureEntry = performance.measure(
         'linnya:startup:to-first-paint',
         'linnya:startup:theme-applied',
         'linnya:startup:first-paint-ready',
       )
-    } catch {
+      if (isPerfObservabilityEnabled() && measureEntry && Number.isFinite(measureEntry.duration)) {
+        recordPerfSample({
+          owner: 'startup',
+          step: 'to-first-paint',
+          durationMs: measureEntry.duration,
+        })
+      }
+    } catch (error) {
       // 忽略清理 mark 后的测量异常
+      void error
     }
     window.electronAPI.markWindowFirstPaintReady()
   })

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createApp, h, shallowRef } from 'vue';
 import { createPinia } from 'pinia';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { registerMessageCatalogs, useLocalizationStore } from '@app/localization';
 import { markReviewViewed } from '../base/src/backend/features/agentReview';
 import BaseTable from '../base/src/renderer/features/baseDocument/BaseTable.vue';
@@ -59,6 +59,22 @@ function fixtureReviewPort(
     update,
   };
 }
+
+// jsdom 没有 ResizeObserver；表格底部提示条避让审阅条（useFloatingNoticeLift）在真实界面里靠它重新测量。
+// 这里只验证审阅流程，不验证排布，给一个什么都不做的替身即可。
+class InertResizeObserver implements ResizeObserver {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+}
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', InertResizeObserver);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 it('selects review targets and clears markers when a cell or its record is opened', async () => {
   const now = Date.now();

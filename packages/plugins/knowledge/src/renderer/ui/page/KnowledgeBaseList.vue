@@ -38,7 +38,7 @@
               <span class="card-icon-inline">
                 <LibraryIcon class="kb-icon" />
               </span>
-              <h3 class="card-title">{{ kb.name }}</h3>
+              <h3 class="card-title"><MiddleTruncateText :text="kb.name" /></h3>
               <span v-if="kb.id === 'default'" class="default-badge">
                 {{ knowledgeBaseMessage('knowledgeBase.common.defaultBadge') }}
               </span>
@@ -120,7 +120,7 @@ import { useKnowledgeGraphProgress } from '../../features/graph-progress/runtime
 import { LibraryIcon } from '@linnya/renderer-ui/icons';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { UploadIcon } from '@linnya/renderer-ui/icons';
-import { BaseButton, PageSectionHeader } from '@linnya/renderer-ui';
+import { BaseButton, PageSectionHeader, MiddleTruncateText } from '@linnya/renderer-ui';
 import CreateKnowledgeBaseModal from '../CreateKnowledgeBaseModal.vue';
 import GlobalUploadModal from '../GlobalUploadModal.vue';
 import KnowledgeGraphProgressBar from '../KnowledgeGraphProgressBar.vue';

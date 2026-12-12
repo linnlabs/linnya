@@ -36,6 +36,10 @@ import {
   type MainWindowThemePreference,
 } from '../shared/app-lifecycle/definitions/mainWindowPresentation.ts';
 import {
+  PERF_OBSERVABILITY_WINDOW_ARGUMENT,
+  shouldEnablePerfObservabilityForWindow,
+} from '../shared/app-lifecycle/definitions/perfObservabilityWindowArgument.ts';
+import {
   WINDOW_CLOSE_DECISION_DISMISS_CHANNEL,
   WINDOW_CLOSE_DECISION_PRESENTED_CHANNEL,
   WINDOW_CLOSE_DECISION_REQUEST_CHANNEL,
@@ -373,6 +377,7 @@ function createWindow() {
       additionalArguments: [
         MAIN_WINDOW_ROLE_ARGUMENT,
         ...(recordingEndpoint ? [developmentRecording.windowArgument] : []),
+        ...(shouldEnablePerfObservabilityForWindow(process.env) ? [PERF_OBSERVABILITY_WINDOW_ARGUMENT] : []),
       ],
       nodeIntegration: false,
       contextIsolation: true,

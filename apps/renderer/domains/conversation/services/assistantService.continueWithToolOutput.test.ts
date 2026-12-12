@@ -5,6 +5,19 @@ import type {
   ConversationNextRequest,
 } from '@app/schemas';
 import { ConversationSelectedAgentIdSchema } from '@app/schemas';
+import {
+  createSSEErrorEvent,
+  createSSEFinalAnswerChunkEvent,
+  createSSEFinalAnswerEvent,
+  createSSERequiresUserInteractionEvent,
+  createSSESubRunTraceEvent,
+  createSSEThoughtEvent,
+  createSSEToolOutputEvent,
+  createSSETransportEndEvent,
+  RunIdSchema,
+  ToolCallIdSchema,
+} from '@linnlabs/linnkit/contracts';
+import type { ConversationStreamCallbacks } from './conversationService';
 import type { ConversationTransportOutcome } from '../definitions/conversationTransport';
 
 type ConversationStreamRequest = ConversationNextRequest | ConversationInteractionResponseRequest;
@@ -14,36 +27,18 @@ const { streamConversationMock } = vi.hoisted(() => ({
   streamConversationMock: vi.fn<
     (
       req: ConversationStreamRequest,
-      callbacks: Record<string, unknown>,
+      callbacks: ConversationStreamCallbacks,
       signal?: AbortSignal,
       endpoint?: string,
     ) => Promise<ConversationTransportOutcome>
   >(async (req, callbacks) => {
     const conversationId = req.conversation_id;
     if (!conversationId) throw new Error('Expected a conversation-scoped request');
-    const onTransportEnd = callbacks['onTransportEnd'];
-    if (typeof onTransportEnd === 'function') {
-      await onTransportEnd({
-        type: 'transport_end',
-        id: 'evt_transport_end',
-        conversation_id: conversationId,
-        turn_id: 'turn_1',
-        timestamp: Date.now(),
-        reason: 'complete',
-      });
-    }
-    return {
-      kind: 'ended',
-      event: {
-        type: 'transport_end',
-        id: 'evt_transport_end',
-        conversation_id: conversationId,
-        turn_id: 'turn_1',
-        execution_id: 'execution_1',
-        timestamp: Date.now(),
-        reason: 'complete',
-      },
-    };
+    const event = createSSETransportEndEvent('evt_transport_end', conversationId, 'turn_1', {
+      execution_id: 'execution_1', reason: 'complete',
+    });
+    await callbacks.onTransportEnd?.(event);
+    return { kind: 'ended', event };
   }),
 }));
 
@@ -347,28 +342,13 @@ describe('continueWithToolOutput', () => {
 
   it('恢复命令失败时不得把未被服务端接受的 tool_output 乐观写入正文', async () => {
     streamConversationMock.mockImplementationOnce(async (_request, callbacks) => {
-      const onError = callbacks['onError'];
-      if (typeof onError === 'function') {
-        await onError({
-          type: 'error',
-          id: 'interaction-conflict',
-          timestamp: 1,
-          conversation_id: 'conv_1',
-          turn_id: 'turn-call_1',
-          error: 'interaction already submitted',
-        });
-      }
-      const onTransportEnd = callbacks['onTransportEnd'];
-      if (typeof onTransportEnd === 'function') {
-        await onTransportEnd({
-          type: 'transport_end',
-          id: 'interaction-conflict-end',
-          timestamp: 2,
-          conversation_id: 'conv_1',
-          turn_id: 'turn-call_1',
-          reason: 'error',
-        });
-      }
+      await callbacks.onEvent(createSSEErrorEvent(
+        'interaction-conflict', 'conv_1', 'turn-call_1', 'interaction already submitted', { timestamp: 1 },
+      ));
+      await callbacks.onTransportEnd?.(createSSETransportEndEvent(
+        'interaction-conflict-end', 'conv_1', 'turn-call_1',
+        { execution_id: 'execution_1', reason: 'error', timestamp: 2 },
+      ));
       return createTransportEndOutcome('error');
     });
     const projectedTypes: string[] = [];
@@ -568,21 +548,12 @@ describe('continueWithToolOutput', () => {
 
   it('事件 ID 只在单个请求流内去重，不得跨流互相吞事件', async () => {
     streamConversationMock.mockImplementation(async (req, callbacks) => {
-      const onThought = callbacks['onThought'];
-      if (typeof onThought === 'function') {
-        const event = {
-          type: 'thought',
-          id: 'shared-event-id',
-          conversation_id: req.conversation_id ?? 'unknown-conversation',
-          turn_id: 'shared-turn-id',
-          timestamp: Date.now(),
-          version: 1,
-          is_complete: false,
-          delta: 'thinking',
-        };
-        await onThought(event);
-        await onThought(event);
-      }
+      if (!req.conversation_id) throw new Error('Expected a conversation-scoped request');
+      const event = createSSEThoughtEvent('shared-event-id', req.conversation_id, 'shared-turn-id', {
+        delta: 'thinking',
+      });
+      await callbacks.onEvent(event);
+      await callbacks.onEvent(event);
       return createTransportEndOutcome();
     });
 
@@ -624,19 +595,9 @@ describe('continueWithToolOutput', () => {
 
   it('统一投影回调失败时必须进入调用方错误链，不能在 router 内静默吞掉', async () => {
     streamConversationMock.mockImplementation(async (_req, callbacks) => {
-      const onThought = callbacks['onThought'];
-      if (typeof onThought === 'function') {
-        await onThought({
-          type: 'thought',
-          id: 'projection-failure-event',
-          conversation_id: 'conv_projection_failure',
-          turn_id: 'turn_projection_failure',
-          timestamp: Date.now(),
-          version: 1,
-          is_complete: false,
-          delta: 'thinking',
-        });
-      }
+      await callbacks.onEvent(createSSEThoughtEvent(
+        'projection-failure-event', 'conv_projection_failure', 'turn_projection_failure', { delta: 'thinking' },
+      ));
       return createTransportEndOutcome();
     });
 
@@ -661,19 +622,9 @@ describe('continueWithToolOutput', () => {
 
   it('统一投影返回 success=false 时必须进入调用方错误链', async () => {
     streamConversationMock.mockImplementation(async (_req, callbacks) => {
-      const onThought = callbacks['onThought'];
-      if (typeof onThought === 'function') {
-        await onThought({
-          type: 'thought',
-          id: 'projection-rejected-event',
-          conversation_id: 'conv_projection_rejected',
-          turn_id: 'turn_projection_rejected',
-          timestamp: Date.now(),
-          version: 1,
-          is_complete: false,
-          delta: 'thinking',
-        });
-      }
+      await callbacks.onEvent(createSSEThoughtEvent(
+        'projection-rejected-event', 'conv_projection_rejected', 'turn_projection_rejected', { delta: 'thinking' },
+      ));
       return createTransportEndOutcome();
     });
 
@@ -701,35 +652,13 @@ describe('continueWithToolOutput', () => {
 
   it('必须等待异步工具副作用完成后再分发 final_answer', async () => {
     streamConversationMock.mockImplementationOnce(async (_req, callbacks) => {
-      const onToolOutput = callbacks['onToolOutput'];
-      const onFinalAnswer = callbacks['onFinalAnswer'];
-
-      if (typeof onToolOutput === 'function') {
-        await onToolOutput({
-          type: 'tool_output',
-          id: 'tool-output-ordering',
-          conversation_id: 'conv_ordering',
-          turn_id: 'turn_ordering',
-          timestamp: Date.now(),
-          tool_name: 'write_to_table',
-          tool_call_id: 'call_ordering',
-          status: 'success',
-          observation: 'write complete',
-          data: { content: 'done' },
-        });
-      }
-
-      if (typeof onFinalAnswer === 'function') {
-        await onFinalAnswer({
-          type: 'final_answer',
-          id: 'final-answer-ordering',
-          conversation_id: 'conv_ordering',
-          turn_id: 'turn_ordering',
-          timestamp: Date.now(),
-          answer_id: 'answer_ordering',
-          content: '批量处理完成。',
-        });
-      }
+      await callbacks.onEvent(createSSEToolOutputEvent(
+        'tool-output-ordering', 'conv_ordering', 'turn_ordering', 'write_to_table', 'call_ordering',
+        { status: 'success', observation: 'write complete', data: { content: 'done' } },
+      ));
+      await callbacks.onEvent(createSSEFinalAnswerEvent(
+        'answer_ordering', 'conv_ordering', 'turn_ordering', '批量处理完成。', { completion_reason: 'terminal' },
+      ));
       return createTransportEndOutcome();
     });
 
@@ -773,52 +702,24 @@ describe('continueWithToolOutput', () => {
 
   it('统一路由下必须等待 subrun trace 副作用完成后再分发父工具结果和 final_answer', async () => {
     streamConversationMock.mockImplementationOnce(async (_req, callbacks) => {
-      const onSubRunTrace = callbacks['onSubRunTrace'];
-      const onToolOutput = callbacks['onToolOutput'];
-      const onFinalAnswer = callbacks['onFinalAnswer'];
-
-      if (typeof onSubRunTrace === 'function') {
-        await onSubRunTrace({
-          type: 'subrun_trace',
-          id: 'subrun-trace-ordering',
-          conversation_id: 'conv_subrun_ordering',
-          turn_id: 'turn_subrun_ordering',
-          timestamp: Date.now(),
-          parent_tool_call_id: 'parent_call_ordering',
-          subrun_id: 'subrun_ordering',
+      await callbacks.onEvent(createSSESubRunTraceEvent(
+        'subrun-trace-ordering', 'conv_subrun_ordering', 'turn_subrun_ordering',
+        'parent_call_ordering', 'subrun_ordering', 'tool_output', {
           source_event_id: 'child_call_ordering_output',
-          kind: 'tool_output',
           tool_name: 'write_to_table',
-          tool_call_id: 'child_call_ordering',
+          tool_call_id: ToolCallIdSchema.parse('child_call_ordering'),
           status: 'success',
           output: { content: 'row done' },
-        });
-      }
-      if (typeof onToolOutput === 'function') {
-        await onToolOutput({
-          type: 'tool_output',
-          id: 'parent-tool-output-ordering',
-          conversation_id: 'conv_subrun_ordering',
-          turn_id: 'turn_subrun_ordering',
-          timestamp: Date.now(),
-          tool_name: 'subrun_batch',
-          tool_call_id: 'parent_call_ordering',
-          status: 'success',
-          observation: 'batch complete',
-          data: {},
-        });
-      }
-      if (typeof onFinalAnswer === 'function') {
-        await onFinalAnswer({
-          type: 'final_answer',
-          id: 'final-answer-subrun-ordering',
-          conversation_id: 'conv_subrun_ordering',
-          turn_id: 'turn_subrun_ordering',
-          timestamp: Date.now(),
-          answer_id: 'answer_subrun_ordering',
-          content: '批量处理完成。',
-        });
-      }
+        },
+      ));
+      await callbacks.onEvent(createSSEToolOutputEvent(
+        'parent-tool-output-ordering', 'conv_subrun_ordering', 'turn_subrun_ordering',
+        'subrun_batch', 'parent_call_ordering', { status: 'success', observation: 'batch complete', data: {} },
+      ));
+      await callbacks.onEvent(createSSEFinalAnswerEvent(
+        'answer_subrun_ordering', 'conv_subrun_ordering', 'turn_subrun_ordering', '批量处理完成。',
+        { completion_reason: 'terminal' },
+      ));
       return createTransportEndOutcome();
     });
 
@@ -876,43 +777,21 @@ describe('continueWithToolOutput', () => {
 
   it('进入用户交互等待后只接收控制事件，不得继续投影同一请求的普通增量', async () => {
     streamConversationMock.mockImplementation(async (_req, callbacks) => {
-      const onRequiresUserInteraction = callbacks['onRequiresUserInteraction'];
-      const onFinalAnswerChunk = callbacks['onFinalAnswerChunk'];
-      const onTransportEnd = callbacks['onTransportEnd'];
-
-      if (typeof onRequiresUserInteraction === 'function') {
-        await onRequiresUserInteraction({
-          type: 'requires_user_interaction',
-          id: 'wait-event',
-          conversation_id: 'conv_wait',
-          turn_id: 'turn_wait',
-          timestamp: Date.now(),
-          form: { toolCallId: 'tool_wait', toolName: 'ask' },
-        });
-      }
-      if (typeof onFinalAnswerChunk === 'function') {
-        await onFinalAnswerChunk({
-          type: 'final_answer_chunk',
-          id: 'late-answer-chunk',
-          conversation_id: 'conv_wait',
-          turn_id: 'turn_wait',
-          timestamp: Date.now(),
-          answer_id: 'answer_wait',
-          seq: 0,
-          chunk: 'late answer',
-        });
-      }
-      if (typeof onTransportEnd === 'function') {
-        await onTransportEnd({
-          type: 'transport_end',
-          id: 'wait-stream-end',
-          conversation_id: 'conv_wait',
-          turn_id: 'turn_wait',
-          timestamp: Date.now(),
-          version: 1,
-          reason: 'complete',
-        });
-      }
+      await callbacks.onEvent(createSSERequiresUserInteractionEvent('wait-event', 'conv_wait', 'turn_wait', {
+        interaction_id: 'interaction-wait',
+        run_id: RunIdSchema.parse('run-wait'),
+        tool_call_id: ToolCallIdSchema.parse('tool_wait'),
+        checkpoint_revision: 1,
+        resume_token: 'resume-wait',
+        interaction_status: 'pending',
+        form: { toolCallId: 'tool_wait', toolName: 'ask' },
+      }));
+      await callbacks.onEvent(createSSEFinalAnswerChunkEvent(
+        'late-answer-chunk', 'conv_wait', 'turn_wait', 'answer_wait', 0, 'late answer',
+      ));
+      await callbacks.onTransportEnd?.(createSSETransportEndEvent(
+        'wait-stream-end', 'conv_wait', 'turn_wait', { execution_id: 'execution-wait', reason: 'complete' },
+      ));
       return createTransportEndOutcome();
     });
 
@@ -942,53 +821,29 @@ describe('continueWithToolOutput', () => {
       const turnId = 'options' in req
         ? req.options?.turn_id ?? 'turn-shared'
         : 'turn-call-input';
-      const events = [
-        ['onToolOutput', {
-          type: 'tool_output',
-          id: `tool-output-${req.conversation_id}`,
-          conversation_id: req.conversation_id,
-          turn_id: turnId,
-          timestamp: Date.now(),
-          tool_name: 'write_to_table',
-          tool_call_id: 'tool-shared',
-          observation: 'write complete',
-          data: {},
-          status: 'success',
-        }],
-        ['onFinalAnswerChunk', {
-          type: 'final_answer_chunk',
-          id: `answer-chunk-${req.conversation_id}`,
-          conversation_id: req.conversation_id,
-          turn_id: turnId,
-          timestamp: Date.now(),
-          answer_id: 'answer-shared',
-          seq: 0,
-          chunk: 'done',
-        }],
-        ['onSummarizationStart', {
-          type: 'summarization_start',
-          id: `summary-start-${req.conversation_id}`,
-          summarization_id: `summary-start-${req.conversation_id}`,
-          conversation_id: req.conversation_id,
-          turn_id: turnId,
-          run_id: `run-${req.conversation_id}`,
-          execution_id: `execution-${req.conversation_id}`,
-          timestamp: Date.now(),
-        }],
-        ['onTransportEnd', {
-          type: 'transport_end',
-          id: `stream-end-${req.conversation_id}`,
-          conversation_id: req.conversation_id,
-          turn_id: turnId,
-          timestamp: Date.now(),
-          reason: 'complete',
-        }],
-      ] as const;
-
-      for (const [callbackName, event] of events) {
-        const callback = callbacks[callbackName];
-        if (typeof callback === 'function') await callback(event);
-      }
+      const conversationId = req.conversation_id;
+      if (!conversationId) throw new Error('Expected a conversation-scoped request');
+      await callbacks.onEvent(createSSEToolOutputEvent(
+        `tool-output-${conversationId}`, conversationId, turnId, 'write_to_table', 'tool-shared',
+        { observation: 'write complete', data: {}, status: 'success' },
+      ));
+      await callbacks.onEvent(createSSEFinalAnswerChunkEvent(
+        `answer-chunk-${conversationId}`, conversationId, turnId, 'answer-shared', 0, 'done',
+      ));
+      await callbacks.onEvent({
+        type: 'summarization_start',
+        id: `summary-start-${conversationId}`,
+        summarization_id: `summary-start-${conversationId}`,
+        conversation_id: conversationId,
+        turn_id: turnId,
+        run_id: RunIdSchema.parse(`run-${conversationId}`),
+        execution_id: `execution-${conversationId}`,
+        timestamp: Date.now(),
+      });
+      await callbacks.onTransportEnd?.(createSSETransportEndEvent(
+        `stream-end-${conversationId}`, conversationId, turnId,
+        { execution_id: `execution-${conversationId}`, reason: 'complete' },
+      ));
       return createTransportEndOutcome();
     });
 

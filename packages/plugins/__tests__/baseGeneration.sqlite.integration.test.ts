@@ -1,3 +1,4 @@
+import { formatHostFileLocator } from '@app/schemas';
 import assert from 'node:assert/strict';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -62,7 +63,7 @@ async function studio(execute: GenerationExecution) {
   const layout = () => readLayout(p.db, containerId);
   function field(
     name: string,
-    type: 'text' | 'image' | 'relation',
+    type: 'text' | 'image' | 'relation' | 'file',
     table = containerId,
     targetTableId?: string
   ) {
@@ -910,4 +911,45 @@ it('copies generation inputs and self-related reference-image fields onto indepe
     referenceColumnId: copiedRef.columnId,
     referenceFieldId: copiedPortrait.columnId,
   });
+});
+
+it('hands only file names from a file column to the model, never full local paths', async ({
+  onTestFinished,
+}) => {
+  const prompts: string[] = [];
+  const s = await studio(async (_project, work) => {
+    prompts.push(work.item.prompt);
+    return { output: { kind: 'text', modelId: 'fixture', text: '摘要' } };
+  });
+  onTestFinished(s.close);
+  const files = s.field('附件', 'file'),
+    columnId = s.field('摘要', 'text');
+  await s.invoke({
+    op: 'configure',
+    columnId,
+    expectedLayoutRevision: s.layout().revision,
+    settings: { kind: 'text', template: '整理：{{1}}', inputColumnIds: [files] },
+  });
+  const written = s.records.write({
+    kind: 'create',
+    containerId: s.tableId,
+    expectedRevision: 0,
+    positionKey: 'a',
+    cells: {
+      [files]: {
+        value: {
+          kind: 'files',
+          locators: [
+            formatHostFileLocator('/Users/me/合同/报价单.pdf'),
+            formatHostFileLocator('/Users/me/素材'),
+          ],
+        },
+      },
+    },
+  });
+  assert(written.kind === 'written');
+  const trial = await s.gesture({ op: 'submit', columnId, scope: { kind: 'sample' } });
+  assert(trial.status === 'started');
+  await s.finish(trial.batchId);
+  expect(prompts).toEqual(['整理：报价单.pdf、素材']);
 });

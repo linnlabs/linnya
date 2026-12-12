@@ -17,6 +17,7 @@ export {
   dateCellEditorRegistration,
   dateTimeCellEditorRegistration,
   imageCellEditorRegistration,
+  fileCellEditorRegistration,
   multiSelectCellEditorRegistration,
   numberCellEditorRegistration,
   recurrenceCellEditorRegistration,

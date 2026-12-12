@@ -15,7 +15,7 @@
           </IconButton>
           <div class="kb-info">
             <div class="kb-title-row">
-              <h2>{{ currentKbName }}</h2>
+              <h2><MiddleTruncateText :text="currentKbName" /></h2>
               <span v-if="isDefaultKb" class="kb-badge">
                 {{ knowledgeBaseMessage('knowledgeBase.common.defaultBadge') }}
               </span>
@@ -98,7 +98,7 @@
 
 <script setup lang="ts">
 import { isObjectLike } from '@linnya/foundation';
-import { IconButton } from '@linnya/renderer-ui';
+import { IconButton, MiddleTruncateText } from '@linnya/renderer-ui';
 import { ref, computed, watch, nextTick, onMounted } from 'vue';
 import { useKnowledgeBase } from '../../runtime.js';
 import { useKnowledgeGraphProgress } from '../../features/graph-progress/runtime';

@@ -14,6 +14,7 @@ import { PENDING_REVISION_SCHEMAS } from 'src/domains/markdown/features/document
 import { MarkdownDocumentService } from 'src/domains/markdown';
 import { createWorkspaceDocument } from '../orchestration/createWorkspaceDocument';
 import { duplicateWorkspaceDocument } from '../orchestration/duplicateWorkspaceDocument';
+import { createWorkspaceFolder } from '../orchestration/createWorkspaceFolder';
 import { createWorkspaceDocumentLifecycleProviderResolver } from '../../../../app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
 import type { WorkspaceMutationPublisher } from '../../definitions/workspaceMutationPublisher';
 
@@ -334,6 +335,28 @@ describe('workspace document lifecycle orchestration', () => {
       });
     } finally {
       await flushMutationQueue();
+      db.close();
+    }
+  });
+
+  it('连续新建文件夹时保留默认名也不会撞名，按序取下一个可用名', () => {
+    const db = createDb('core');
+    try {
+      const projectId = createProject(db);
+      const workspace = new WorkspaceService(db);
+      const create = () => createWorkspaceFolder({ workspace, projectId, parentId: null, name: '未命名文件夹' });
+
+      const first = create();
+      const second = create();
+      const third = create();
+
+      expect(new Set([first.folderId, second.folderId, third.folderId]).size).toBe(3);
+      expect([first, second, third].map(({ folderId }) => workspace.getNode(folderId)?.name)).toEqual([
+        '未命名文件夹',
+        '未命名文件夹 (1)',
+        '未命名文件夹 (2)',
+      ]);
+    } finally {
       db.close();
     }
   });

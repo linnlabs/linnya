@@ -38,6 +38,8 @@ export const BASE_COLUMN_QUERY_CAPABILITIES: Readonly<
   relation: { comparisons: [...empty, 'references'], sortable: false, groupable: true },
   assignee: { comparisons: [...empty, 'actor_is'], sortable: false, groupable: false },
   image: { comparisons: empty, sortable: false, groupable: false },
+  // 文件列按第一个文件的文件名排序、按文件名找子串；记录端口不支持“不包含”，也不按文件分组。
+  file: { comparisons: [...empty, 'contains'], sortable: true, groupable: false },
   // 周期的早于、晚于和排序均比较下次执行时刻，已到期使用本次查询固定的 asOf。
   recurrence: { comparisons: [...empty, 'lt', 'gt', 'due'], sortable: true, groupable: false },
   // 货币、百分比、评分只换数字的显示，查询规则同数字；电话、邮箱同文字。

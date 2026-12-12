@@ -9,6 +9,7 @@ import {
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { computed, nextTick, ref, shallowRef, watch, type CSSProperties } from 'vue';
+import { createFileLinkText, useFileLinksRuntime } from '../../fileLinks';
 import {
   formatGenerationMessage,
   type GenerationMessageKey,
@@ -87,6 +88,7 @@ function tGen(
 }
 
 const layerRef = ref<HTMLElement | null>(null);
+const fileLinks = useFileLinksRuntime();
 const isOpen = computed(() => props.openMenu !== null);
 const anchorEl = computed(() => props.openMenu?.anchorEl ?? null);
 // 关闭瞬间 openMenu 立即置空，保留最近一次锚点供 CustomSelect / Esc 归还焦点。
@@ -196,6 +198,17 @@ const menuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
     );
   }
 
+  // 4½. 文件列：还有等你确认的链接时，底部提示条关掉后也能从这里确认整列。
+  if (menu.column.type === 'file' && fileLinks.pendingCount(menu.column.id) > 0) {
+    sections.push([
+      {
+        value: 'file:confirm',
+        text: createFileLinkText(props.translate, fileLinks.platform)('base.file.pending.columnMenu'),
+        className: 'base-grid__menu-opt--file-confirm',
+      },
+    ]);
+  }
+
   // 5. 根据此列生成 ›（子菜单：文本 / 图片）及生成列的停止 / 重试 / 运行 / 编辑设置
   const genSection: CustomSelectOption<string>[] = [];
   if (props.canCreateAiColumn) {
@@ -282,6 +295,12 @@ function handleSelectOption(raw: string | null): void {
   }
   if (raw.startsWith('action:')) {
     emit('selectColumnAction', raw.slice('action:'.length) as GridColumnMenuActionId);
+    return;
+  }
+  if (raw === 'file:confirm') {
+    // 在这次点击里同步交给 Host 弹系统确认框。
+    const columnId = props.openMenu?.column.id;
+    if (columnId) fileLinks.confirmColumn(columnId);
     return;
   }
   if (raw.startsWith('gen:')) {

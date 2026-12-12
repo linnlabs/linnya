@@ -13,8 +13,8 @@ import type { PluginDiskSpaceShortfall, PluginOperationErrorCode } from './error
 /** 插件唯一 ID，例如 'platform'、'canvas-tools'。 */
 export type PluginId = string;
 
-/** 插件权限。当前只占位，未来第三方插件市场再真正执行权限校验。 */
-export type PluginPermission = 'workspaceWrite' | 'knowledgeBase' | 'network' | 'filesystem';
+/** localFileLinks 参与桌面能力准入，其他声明仍为描述信息。 */
+export type PluginPermission = z.infer<typeof PluginPermissionSchema>;
 
 /** 插件贡献点类型，用于诊断和设置页展示。 */
 export type PluginCapabilityKind =
@@ -205,6 +205,7 @@ export const PluginPermissionSchema = z.enum([
   'knowledgeBase',
   'network',
   'filesystem',
+  'localFileLinks',
 ]);
 
 export const PluginSourceSchema = z.enum(['builtin', 'local', 'remote']);

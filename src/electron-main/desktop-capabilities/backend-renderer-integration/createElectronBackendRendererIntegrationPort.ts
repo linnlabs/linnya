@@ -21,7 +21,7 @@ function publishToPrimaryRenderer(channel: string, payload: unknown): void {
   window.webContents.send(channel, payload);
 }
 
-export function createElectronBackendRendererIntegrationPort(): BackendRendererIntegrationPort {
+export function createElectronBackendRendererIntegrationPort(onUninstalled?: (pluginId: string) => void): BackendRendererIntegrationPort {
   const port: BackendRendererIntegrationPort = {
     publishTranscriptionProgress(event) {
       // 保持既有单主窗口语义；多窗口 fanout 属于产品行为变化，不在本次迁移中引入。
@@ -40,7 +40,8 @@ export function createElectronBackendRendererIntegrationPort(): BackendRendererI
       // 只发送失效信号；Renderer 先订阅再读取 HTTP，开窗前完成也不会遗漏目录事实。
       publishToPrimaryRenderer('models-updated', undefined);
     },
-    publishPluginsChanged() {
+    publishPluginsChanged(uninstalledPluginId) {
+      if (uninstalledPluginId) onUninstalled?.(uninstalledPluginId);
       publishToPrimaryRenderer('plugins-changed', undefined);
     },
     publishPluginDataChanged(pluginId) {

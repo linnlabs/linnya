@@ -37,6 +37,7 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 - `@linnya/plugin-host-contract/renderer/localization`：插件可见的本地化类型门面；真实 registry、store 与解析运行时由
   [Renderer 本地化](../../apps/renderer/app/localization/README.md)拥有。
 - `@linnya/plugin-host-contract/renderer/executionPresentation`：Host 工具活动指示器的组件合同；插件通过 `@plugin/renderer/executionPresentation` 使用运行实现，可选择扫光、呼吸或静态文字。执行态、动画实现与标题/正文的动画归属均由 Host 持有，插件不复制判断或 keyframes。
+- `@linnya/plugin-host-contract/renderer/perfObservability`：Renderer 统一性能观测与预算合同。插件可在各自包内通过 `RendererPluginContribution.performanceBudgets` 声明本插件的预算（每项 `owner` 必须为 `plugin.<meta.id>`），运行期通过 `@plugin/renderer/perfObservability` 向宿主的开发/探针收集口上报采样或 `performance.mark/measure`（命名统一为 `linnya:plugin.<pluginId>:<step>`）。正式版关闭采集，不做调度、自动降级或远程上报；实现与命名规范见 [Renderer 统一性能观测层](../../apps/renderer/shared/observability/README.md)。
 - `backend/childRunDelivery`：供已授权插件 CLI 读取当前会话中正式 subagent 交付、生命周期和当前项目 Markdown 版本观察；只读，不接受自报运行结果，不开放数据库表或任意历史。
 - `backend/colorPalette`：从内存图片 bytes 或指定颜色给出多套配色，插件选定一套时用 `useColorPalette` 记下，并按同一标准检查自写配色。`suggestColorPalettes` 与 `useColorPalette` 带插件的工作区数据库连接：建议对本工作区最近用过的组合降权，选用记录与 `linnya palette use` 是同一份。DTO 与错误码来自 `@app/schemas/color-palette`；解码由 Host 负责，路径和资产归插件。
 - `backend/semanticTags`：工作区标签（语义层 #标签）的只读投影：列出现有标签、按 ID 读当前名称（已合并的跟到合并目标，已删除的不返回）、按 ID 或名称解析（与语义层同一套名称归一化，找不到时给出相近名称）。插件可以在自己的内容里存标签 ID，名称每次经这里读；新建、改名、合并、删除只走 Host 的标签入口，不开放写。无 App 装配依赖，独立 CLI 的只读连接也可使用。
@@ -44,6 +45,21 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 - `renderer/workspaceRuntime` 的 `WorkspaceTreeDragTypes`：宿主文件树拖出条目时写进 DataTransfer 的类型名（条目 id，以及只在拖文件夹时出现的文件夹标记），取值是字面量类型。常量由 Host workspace 定义并用 `satisfies` 对齐，插件经 `@plugin/renderer/workspaceRuntime` 的 `WORKSPACE_TREE_DRAG_TYPES` 读取，不自己写字面量；任一边改名都会在类型检查时报错。节点类型标记只供宿主文件树内部判断落点，不在合同里。
 - `renderer/workspaceRuntime` 的建文档、列文件夹与删文档：`createWorkspaceDocument` 可带 `markdown` 初始正文（只限 Markdown 文档，宿主解析后与节点同一事务落库，其他类型带正文整次失败），`nameConflict: 'reject'` 让同一文件夹重名时不建、返回可直接显示的重名说明，缺省仍自动加序号；`listWorkspaceFolders({projectId,documentId})` 返回项目全部文件夹和该文档所在文件夹，供“保存到哪里”一类选择；`deleteWorkspaceDocument` 与侧栏删除同一条路径，界面上没有恢复入口，插件调用前要像侧栏一样让用户确认，或只删自己刚建、用户还没见过的文档。失败的 `userMessage.fallback` 已按当前语言填好。
 - 包根：仅用于确实同时适用于两端的类型聚合；业务代码优先使用明确子入口。
+
+### 桌面本机文件链接
+
+声明 `localFileLinks` 且经 Host 准入的 Renderer 在激活后从 `@plugin/renderer/localFileLinks` 取
+`getLocalFileLinks(pluginId)`。能力缺席时返回 undefined，停用时旧引用失效。类型见
+[LocalFileLinksPort](./renderer/localFileLinks.ts)，回执见 [Schemas](../schemas/src/local-file-links.ts)。
+
+- 点击或键盘激活时同步调用 pick、confirmPaths、open 或 reveal。选择文件和文件夹分开。选中、拖入、粘贴的磁盘文件和经系统确认的地址可授权当前插件在本机查询和打开。目录只授权自身。
+- 挂载接收区时调用 bindTransferTarget，卸载时清理。仅在原始 drop / paste 处理期间调用 takeTransfer。no_disk_items 或 no_disk_path 表示缺少本机路径，可改用拖入或选择。纯文本路径由调用者转成规范地址后交 confirmPaths。
+- `confirmPaths` 只确认本机路径，不检查文件是否存在。原生框只列去重后的新增地址，全部已授权时直接返回。`processed.accepted` 包含本批已授权和新同意的地址，不能据此判断文件可用。选取、拖入和粘贴磁盘文件会当场绑定真实目标。
+- `queryAuthorizations` 按输入顺序返回 `bound`（已绑定）、`unbound`（已同意未绑定）或 `unauthorized`（未授权）。统计待确认数只数最后一种。该操作只读本机内存记录，不访问文件系统，不需要手势。它和 `confirmPaths` 每批最多 10,000 项，超出返回 `limit_exceeded`。
+- `query` 按输入顺序返回逐项状态。选择、拖入、粘贴与状态查询每批最多 128 项。仅查询可见范围，切回应用用 `refresh`。已同意的地址即使文件缺失、卷未连接、访问受限或超时也会取得实际状态，恢复后可以再查。
+- 首次查询、打开或定位时，Host 只检查路径末段本身是否为符号链接。这样云盘入口等上级目录可以是链接，系统还原文件名大小写也不影响绑定。末段是符号链接时保留 `unbound`，已绑定目标改指时保留 `bound`。两种情况都返回 `unreachable/target_changed`，应提示用户通过 `pick` 重新选择。只有 `needs_authorization` 才提示用户调用 `confirmPaths`。
+- `ready.openMode.state` 为 `direct` 或 `reveal_only`，后者的 `reason` 为 `executable` 或 `unsupported_open_type`。预判只依据类型和名称。`open` 会重新检查目标、文件头和系统关联，仍可能只允许定位。定位需用户再次激活 `reveal`。`dispatched` 只代表已提交给系统。
+- 文件地址按已有 `file_links` 存储，授权只在本机 profile 生效。受管数据和 profile 内的目标统一拒绝。授权与状态查询均不授予文件内容读取、写入或目录枚举能力。
 
 ### 项目内的记录存储
 

@@ -43,6 +43,7 @@ import {
   type GridRowMenuAnchor,
   type GridTranslateFn,
   type ResolvedCardFields,
+  useFloatingNoticeLift,
 } from '../../grid';
 import {
   defaultGalleryTranslate,
@@ -77,6 +78,8 @@ const props = withDefaults(
     editorRegistry?: GridCellEditorRegistry;
     prefetchEnabled?: boolean;
     showConfigBar?: boolean;
+    /** 表格页底部的 Agent 审阅条；卡片操作提示与它放不开时抬到它上方。 */
+    bottomOverlay?: HTMLElement | null;
     translate?: GridTranslateFn;
   }>(),
   {
@@ -88,9 +91,14 @@ const props = withDefaults(
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     prefetchEnabled: true,
     showConfigBar: true,
+    bottomOverlay: null,
     translate: defaultGalleryTranslate,
   }
 );
+
+// 卡片操作提示与表格页的 Agent 审阅条同在底部：放不开时提示抬到审阅条上方（规则见 grid 的 floatingNoticeLift）。
+const noticeLayer = shallowRef<HTMLElement | null>(null);
+useFloatingNoticeLift({ review: () => props.bottomOverlay, layer: () => noticeLayer.value });
 
 const emit = defineEmits<{
   openRowDetail: [rowId: string];
@@ -1117,6 +1125,7 @@ onBeforeUnmount(() => {
 
     <div
       v-if="actionNotice"
+      ref="noticeLayer"
       class="base-gallery__floating-notice-layer"
       data-gallery-notice="true"
     >

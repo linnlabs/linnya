@@ -130,6 +130,7 @@ export const COLUMN_TYPE_LABEL_KEYS: Readonly<Record<BaseColumnTypeId, GridMessa
   status: 'base.grid.columnType.status',
   relation: 'base.grid.columnType.relation',
   image: 'base.grid.columnType.image',
+  file: 'base.grid.columnType.file',
   assignee: 'base.grid.columnType.assignee',
   recurrence: 'base.grid.columnType.recurrence',
   currency: 'base.grid.columnType.currency',

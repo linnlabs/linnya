@@ -9,6 +9,7 @@ import { baseFileType, basePluginMeta } from '../shared/manifest/basePlugin';
 import BaseDocumentPage from './features/baseDocument/BaseDocumentPage.vue';
 import baseGridStyles from './features/grid/styles/baseGrid.css?url';
 import detailStyles from './features/recordDetail/styles/baseRecordDetail.css?url';
+import fileLinkStyles from './features/fileLinks/styles/fileLinks.css?url';
 export { BaseBoardView } from './features/board';
 export { BaseGalleryView } from './features/gallery';
 import boardStyles from './features/board/styles/baseBoard.css?url';
@@ -19,12 +20,14 @@ export { boardStyles, galleryStyles, viewTabsStyles };
 import baseTableStyles from './features/baseDocument/baseTable.css?url';
 import { baseFileHandler } from './features/baseDocument/fileHandler';
 import { baseMessages, baseText } from './features/localization/messages';
+import { BASE_PERF_BUDGETS } from './observability/basePerfBudgets';
 
 const { nodeType, label } = baseFileType;
 const createLabelText = baseText('base.document.create');
 const defaultNameText = baseText('base.document.untitled');
 export const rendererPlugin: RendererPluginContribution = {
   meta: basePluginMeta,
+  performanceBudgets: BASE_PERF_BUDGETS,
   projectOverviewPage: managementContribution,
   stylesheets: [
     managementStyles,
@@ -32,6 +35,7 @@ export const rendererPlugin: RendererPluginContribution = {
     baseTableStyles,
     agentReviewStyles,
     baseGridStyles,
+    fileLinkStyles,
     detailStyles,
     boardStyles,
     galleryStyles,

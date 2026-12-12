@@ -9,7 +9,7 @@
       <div class="header-meta">
         <span class="subtitle" :title="rangeLabel ? `${documentName} · ${rangeLabel}` : documentName">
           <component :is="subtitleIconComponent" class="subtitle-icon" />
-          <span class="subtitle-filename">{{ documentName }}</span>
+          <span class="subtitle-filename"><MiddleTruncateText :text="documentName" /></span>
           <span v-if="rangeLabel" class="subtitle-range">{{ rangeLabel }}</span>
         </span>
       </div>
@@ -63,6 +63,7 @@
 </template>
 
 <script setup lang="ts">
+import { MiddleTruncateText } from '@linnya/renderer-ui';
 import { ToolActivityIndicator } from '../../../shared/execution-presentation';
 import { computed } from 'vue';
 import { DocumentIcon } from '@linnya/renderer-ui/icons';

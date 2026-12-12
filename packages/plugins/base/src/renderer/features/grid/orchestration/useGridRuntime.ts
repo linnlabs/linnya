@@ -20,6 +20,7 @@ import { useGridCopyController } from './useGridCopyController';
 import { useGridEditController } from './useGridEditController';
 import { useGridFind } from './useGridFind';
 import { useGridImageDrop } from './useGridImageDrop';
+import { useGridFileDrop } from './useGridFileDrop';
 import { useGridPasteAndFill } from './useGridPasteAndFill';
 import { useGridRowSelection } from './useGridRowSelection';
 import { useGridSelectionAndKeyboard } from './useGridSelectionAndKeyboard';
@@ -388,20 +389,41 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       applyConfirmedWriteUnified, refreshActiveRows,
     });
 
-  const {
-    imageUploadNotice, clearImageUploadNotice, uploadImagesToCell,
-    onBodyDragOver, onBodyDragLeave, onBodyDrop, isCellImageDropTarget,
-  } = useGridImageDrop({
+  const imageDrop = useGridImageDrop({
     table: options.table,
     translate: options.translate,
     columnById: columnLayout.columnById,
     getRow: getRowAtFlatIndex,
     writeCell: writeCellValue,
   });
+  const { imageUploadNotice, clearImageUploadNotice, uploadImagesToCell } = imageDrop;
+  const fileDrop = useGridFileDrop({
+    viewportRef,
+    columnById: columnLayout.columnById,
+    getRow: getRowAtFlatIndex,
+    writeCell: writeCellValue,
+  });
+  // 图片列收图片文件（上传保管），文件列收文件位置（只记路径）；同一次拖动只归其中一种。
+  function onBodyDragOver(event: DragEvent): void {
+    if (fileDrop.onDragOver(event)) return;
+    imageDrop.onBodyDragOver(event);
+  }
+  function onBodyDragLeave(event: DragEvent): void {
+    fileDrop.onDragLeave();
+    imageDrop.onBodyDragLeave(event);
+  }
+  function onBodyDrop(event: DragEvent): void {
+    if (fileDrop.onDrop(event)) return;
+    imageDrop.onBodyDrop(event);
+  }
+  // 两种拖入共用格子上的“拖入中”外观（data-image-drop-active）。
+  const isCellImageDropTarget = (rowIndex: number, columnId: string) =>
+    imageDrop.isCellImageDropTarget(rowIndex, columnId) || fileDrop.isCellFileDropTarget(rowIndex, columnId);
 
   const { cutSelection, onViewportCopy, onViewportCut, onViewportPaste, fillPreviewBounds, isFillHandleCell } =
     useGridClipboardActions({
       editController, selectionAndKeyboard, copyController, pasteAndFill, columnLayout, uploadImagesToCell,
+      pasteFilesIntoCell: fileDrop.onPasteFiles,
     });
 
   watch([containerIdRef, viewIdRef], ([nextContainerId], [prevContainerId]) => {

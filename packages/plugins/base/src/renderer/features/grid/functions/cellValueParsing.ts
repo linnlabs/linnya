@@ -366,6 +366,7 @@ export function parseMultiSelectCellInput(
 const STRUCTURED_COLUMN_TYPES: ReadonlySet<BaseColumnTypeId> = new Set([
   'relation',
   'image',
+  'file',
   'assignee',
   'recurrence',
 ]);

@@ -62,7 +62,6 @@
 }
 .document-preview-name {
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .document-preview-body {

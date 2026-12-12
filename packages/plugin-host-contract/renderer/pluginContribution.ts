@@ -3,6 +3,7 @@ import type { Component } from 'vue';
 import type { PluginConversationInputContribution } from './conversationInputContribution';
 import type { ConversationSubrunWorkerContribution } from './conversationSubrunInvocationPort';
 import type { LocalizedText } from './localization';
+import type { PerfBudgetEntry } from './perfObservability';
 import type { ToolUiEntry } from './toolUi';
 import type { FileTypeLifecycleHandler } from './workspaceRuntime';
 import type { WorkspaceDocumentNavigationParameters } from './workspaceNavigation';
@@ -186,6 +187,8 @@ export interface RendererPluginContribution {
   readonly conversationAgentChoices?: readonly ConversationAgentChoiceContribution[];
   readonly conversationInput?: PluginConversationInputContribution;
   readonly subrunWorkers?: readonly ConversationSubrunWorkerContribution[];
+  /** 插件在各自包内声明的性能预算表；每项 `owner` 必须为 `plugin.<meta.id>`，仅用于开发与探针观测。 */
+  readonly performanceBudgets?: readonly PerfBudgetEntry[];
 }
 
 export type { PluginConversationInputContribution } from './conversationInputContribution';

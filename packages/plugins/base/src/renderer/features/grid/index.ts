@@ -445,6 +445,7 @@ export {
   dateCellEditorRegistration,
   dateTimeCellEditorRegistration,
   extractConflictLatestSync,
+  fileCellEditorRegistration,
   imageCellEditorRegistration,
   isDirectTypeStartKey,
   isImeStartKey,
@@ -623,3 +624,4 @@ export type { GridToolbarBatchSelection } from './ui/BaseGridViewToolbar.vue';
 export { default as BaseTaskActionDialogs } from './ui/BaseTaskActionDialogs.vue';
 
 export { useRowViewportPosition } from './orchestration/useRowViewportPosition';
+export { useFloatingNoticeLift } from './orchestration/useFloatingNoticeLift';

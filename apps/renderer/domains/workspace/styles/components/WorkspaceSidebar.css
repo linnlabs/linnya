@@ -134,7 +134,6 @@
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
   font-size: var(--font-size-prose);
   font-weight: var(--font-weight-regular);
   line-height: var(--workspace-sidebar-row-height);
@@ -558,7 +557,6 @@
 .asset-preview-title {
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--font-size-prose);
   color: var(--color-text-primary);

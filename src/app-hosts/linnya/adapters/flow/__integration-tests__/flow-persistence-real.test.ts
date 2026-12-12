@@ -9,7 +9,6 @@ import {
   EventPersistenceCoordinator,
 } from 'src/app-hosts/linnya/adapters/flow/flow.persistence';
 import { createDirectFlowConversationAdmissionPort } from 'src/app-hosts/linnya/adapters/flow/__test-helpers__/createDirectFlowConversationAdmissionPort';
-import { HistoryRepository } from 'src/features/conversation/history/history.repository';
 import { routeRuntimeEvent } from '@linnlabs/linnkit/contracts';
 import type { RoutedRuntimeEvent, RuntimeEvent } from '@linnlabs/linnkit/contracts';
 import type { IEventStore, RunSession } from 'src/app-hosts/linnya/adapters/persistence/event-store';
@@ -45,7 +44,6 @@ function routeForSession(event: RuntimeEvent): RoutedRuntimeEvent {
 
 describe('真实持久化场景测试', () => {
   let coordinator: EventPersistenceCoordinator;
-  let repository: HistoryRepository;
   const session: RunSession = {
     runId: 'run-session-456',
     conversationId: 'conv-test',
@@ -60,10 +58,9 @@ describe('真实持久化场景测试', () => {
     mockEventStore.replaceUserInputEvent.mockResolvedValue({ deletedEventCount: 0, deletedRunCount: 0 });
     mockEventStore.completeRun.mockResolvedValue(undefined);
     mockEventStore.failRun.mockResolvedValue(undefined);
-    repository = new HistoryRepository(mockEventStore);
     coordinator = new EventPersistenceCoordinator({
-      persistencePort: createConversationPersistencePort(repository),
-      conversationAdmission: createDirectFlowConversationAdmissionPort(repository),
+      persistencePort: createConversationPersistencePort(mockEventStore),
+      conversationAdmission: createDirectFlowConversationAdmissionPort(mockEventStore),
     });
   });
 

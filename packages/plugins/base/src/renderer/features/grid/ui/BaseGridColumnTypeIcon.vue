@@ -5,6 +5,7 @@ import {
   CheckmarkIcon,
   ChevronCircleIcon,
   ClockIcon,
+  DocumentIcon,
   ExternalLinkIcon,
   ImageIcon,
   LinkIcon,
@@ -45,6 +46,7 @@ defineProps<{
   />
   <LinkIcon v-else-if="type === 'relation'" :data-column-type-icon="type" aria-hidden="true" />
   <ImageIcon v-else-if="type === 'image'" :data-column-type-icon="type" aria-hidden="true" />
+  <DocumentIcon v-else-if="type === 'file'" :data-column-type-icon="type" aria-hidden="true" />
   <PersonIcon
     v-else-if="type === 'assignee'"
     :data-column-type-icon="type"

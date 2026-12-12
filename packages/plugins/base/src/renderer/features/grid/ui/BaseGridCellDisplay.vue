@@ -36,6 +36,7 @@ import {
   splitRelationPresentationItems,
 } from '../functions/cellValueParsing';
 import { resolveColumnChoiceDisplay } from '../functions/gridColumnMenu';
+import { FileLinksCell } from '../../fileLinks';
 
 const props = withDefaults(
   defineProps<{
@@ -49,9 +50,12 @@ const props = withDefaults(
     wrapChips?: boolean;
     resolveAssetUrl?: (assetId: string) => string | null;
     openExternalUrl?: (url: string) => void;
+    /** 记录详情里这一格所属的记录：文件列在详情里直接换文件、移除时要带上行版本。 */
+    record?: { readonly rowId: string; readonly version: number } | null;
     translate?: GridTranslateFn;
   }>(),
   {
+    record: null,
     presentationText: undefined,
     readonly: false,
     wrapChips: false,
@@ -399,6 +403,16 @@ function onUrlClick(event: MouseEvent): void {
       @close="closeImagePreview"
     />
   </span>
+
+  <!-- 文件列：只记本机文件在哪；状态查询、打开、确认都由表格页提供的文件链接运行时处理 -->
+  <FileLinksCell
+    v-else-if="displayKind === 'file'"
+    :value="value"
+    :readonly="readonly"
+    :wrap-chips="wrapChips"
+    :record="record ? { rowId: record.rowId, columnId: column.id, version: record.version } : null"
+    :translate="translate"
+  />
 
   <!-- 评分：一排星，点星由网格经登记项的 resolveClickValue 写入 -->
   <span

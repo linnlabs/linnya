@@ -24,9 +24,11 @@ export type * from './textMeasurement';
 export type * from './toolRefreshPort';
 export type * from './toolUi';
 export type * from './workspaceNavigation';
+export type * from './localFileLinks';
 export type * from './workspaceRuntime';
 export type * from './pluginRuntime';
 export type * from './embeddedMarkdownEditor';
 export type * from './documentPreview';
 
 export type * from './documentReferences';
+export type * from './perfObservability';

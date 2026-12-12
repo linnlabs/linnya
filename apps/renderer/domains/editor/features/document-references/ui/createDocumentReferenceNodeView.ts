@@ -1,4 +1,5 @@
 import { createVNode, render, watch } from 'vue';
+import { renderMiddleTruncateText } from '@linnya/renderer-ui';
 import { DocumentIcon } from '@linnya/renderer-ui/icons';
 import type { DocumentReferencePresentation } from '@app/schemas';
 import { useLocalizationStore } from '@app/localization';
@@ -91,8 +92,10 @@ export function createDocumentReferenceNodeView(
       : block.status === 'missing'
         ? resolveCurrentEditorMessage('editor.documentReference.block.missing')
         : block.label;
-    label.textContent = blockLabel ? `${documentLabel} › ${blockLabel}` : documentLabel;
-    dom.setAttribute('aria-label', label.textContent);
+    const text = blockLabel ? `${documentLabel} › ${blockLabel}` : documentLabel;
+    // 文档名超过引用的最大宽度时截中间，保留结尾的版本号或所引的小节名；读屏用完整的 aria-label。
+    renderMiddleTruncateText(label, text);
+    dom.setAttribute('aria-label', text);
     if (reachable && block?.status === 'missing') dom.dataset.blockStatus = 'missing';
     else delete dom.dataset.blockStatus;
   }

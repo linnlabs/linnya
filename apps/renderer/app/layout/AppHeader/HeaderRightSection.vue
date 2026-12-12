@@ -5,108 +5,26 @@
       :class="mainHeaderPaneClasses"
       :style="mainHeaderPaneStyle"
     >
-      <DocumentTabStrip
-        v-if="isDocumentInMainPane && activeDocumentProjectId"
-        :project-id="activeDocumentProjectId"
-      />
-      <div
-        v-else-if="mainHeaderBreadcrumbSegments.length > 0"
-        class="header-pane__title"
-        :title="mainHeaderTitle"
+      <HeaderPane
+        ref="mainHeaderPane"
+        side="main"
+        :document-project-id="isDocumentInMainPane ? activeDocumentProjectId : null"
+        :breadcrumbs="isConversationInMainPane ? conversationBreadcrumbSegments : []"
+        :can-return-to-parent="subrunDetailScope !== null"
+        :is-conversation="isConversationInMainPane"
+        :show-history="canShowProjectConversationHistory"
+        :history-open="showHistoryDropdown"
+        :can-toggle-timeline="canToggleTimeline"
+        :timeline-collapsed="isTimelineCollapsed"
+        :timeline-tooltip="timelineButtonTooltip"
+        :show-document-menu="isDocumentInMainPane && hasStandaloneDocumentMenu"
+        :document-menu-open="showDocMenu"
+        @return-to-parent="requestSubrunDetailReturnToParent"
+        @new-conversation="handleStartNewConversation"
+        @history="handleOpenProjectHistory"
+        @toggle-timeline="handleToggleTimeline"
+        @document-menu="toggleDocMenu"
       >
-        <template v-for="(segment, index) in mainHeaderBreadcrumbSegments" :key="`main-${index}`">
-          <button
-            v-if="isMainParentConversationSegment(index)"
-            class="breadcrumb-segment breadcrumb-segment--parent-action"
-            type="button"
-            :aria-label="conversationMessage('conversation.tool.subrunDetail.back')"
-            @click="requestSubrunDetailReturnToParent"
-          >
-            {{ segment }}
-          </button>
-          <span v-else class="breadcrumb-segment">{{ segment }}</span>
-          <span v-if="index < mainHeaderBreadcrumbSegments.length - 1" class="breadcrumb-separator" aria-hidden="true">/</span>
-        </template>
-      </div>
-      <div class="header-pane__actions">
-        <!-- 对话窗口操作：对话在中间时，历史、概览属于中间 pane。 -->
-        <template v-if="isConversationInMainPane">
-          <div
-            v-if="canShowProjectConversationHistory"
-            class="project-workspace-actions"
-          >
-            <HoverTooltip
-              :text="layoutMessage('layout.header.newConversation')"
-              placement="bottom"
-            >
-              <IconButton
-                :label="layoutMessage('layout.header.newConversation')"
-                :tooltip="false"
-                class="project-workspace-action"
-                @click="handleStartNewConversation"
-              >
-                <AddIcon class="project-workspace-action-icon" />
-              </IconButton>
-            </HoverTooltip>
-            <HoverTooltip
-              :text="layoutMessage('layout.header.history')"
-              placement="bottom"
-            >
-              <IconButton
-                :label="layoutMessage('layout.header.history')"
-                :tooltip="false"
-                class="project-workspace-action"
-                ref="historyToolButton"
-                :active="showHistoryDropdown"
-                @click="handleOpenProjectHistory"
-              >
-                <HistoryIcon class="project-workspace-action-icon" />
-              </IconButton>
-            </HoverTooltip>
-          </div>
-        </template>
-
-        <!-- 对话工具组只保留 timeline；审阅归属 editor 文档工具。 -->
-        <div v-if="isConversationInMainPane" class="global-tool-actions">
-          <HoverTooltip
-            :text="timelineButtonTooltip"
-            placement="bottom"
-          >
-            <IconButton
-              :label="timelineButtonTooltip"
-              :tooltip="false"
-              class="project-workspace-action"
-              :active="!isTimelineCollapsed"
-              :disabled="!canToggleTimeline"
-              @click="handleToggleTimeline"
-            >
-              <TimelineIcon class="project-workspace-action-icon" />
-            </IconButton>
-          </HoverTooltip>
-        </div>
-
-        <!-- 文档窗口操作：文档在中间时，这些按钮跟随中间 pane，并位于交换按钮左侧。 -->
-        <template v-if="isDocumentInMainPane">
-          <HoverTooltip
-            v-if="hasStandaloneDocumentMenu"
-            :text="layoutMessage('layout.header.moreMenu')"
-            placement="bottom"
-            :disabled="showDocMenu"
-          >
-            <IconButton
-              :label="layoutMessage('layout.header.moreMenu')"
-              :tooltip="false"
-              class="project-workspace-action"
-              ref="docMenuButton"
-              @click.stop="toggleDocMenu"
-            >
-              <MoreIcon class="project-workspace-action-icon" direction="horizontal" />
-            </IconButton>
-          </HoverTooltip>
-
-
-        </template>
-
         <!-- 交换位置属于中间窗口；右侧栏开关固定在最右侧，避免跟随中间 pane 边界漂移。 -->
         <div v-if="hasWorkspaceFileSurface" class="workspace-layout-actions">
           <HoverTooltip :text="swapPaneTooltip" placement="bottom">
@@ -120,7 +38,7 @@
             </IconButton>
           </HoverTooltip>
         </div>
-      </div>
+      </HeaderPane>
     </section>
 
     <div
@@ -135,102 +53,26 @@
       >
         <PaneDivider side="left" interaction-group="workspace-split" />
 
-        <DocumentTabStrip
-          v-if="isDocumentAssignedToRightPane && activeDocumentProjectId"
-          :project-id="activeDocumentProjectId"
+        <HeaderPane
+          ref="rightHeaderPane"
+          side="right"
+          :document-project-id="isDocumentAssignedToRightPane ? activeDocumentProjectId : null"
+          :breadcrumbs="isConversationAssignedToRightPane ? conversationBreadcrumbSegments : []"
+          :can-return-to-parent="subrunDetailScope !== null"
+          :is-conversation="isConversationAssignedToRightPane"
+          :show-history="canShowProjectConversationHistory"
+          :history-open="showHistoryDropdown"
+          :can-toggle-timeline="canToggleTimeline"
+          :timeline-collapsed="isTimelineCollapsed"
+          :timeline-tooltip="timelineButtonTooltip"
+          :show-document-menu="isDocumentAssignedToRightPane && hasStandaloneDocumentMenu"
+          :document-menu-open="showDocMenu"
+          @return-to-parent="requestSubrunDetailReturnToParent"
+          @new-conversation="handleStartNewConversation"
+          @history="handleOpenProjectHistory"
+          @toggle-timeline="handleToggleTimeline"
+          @document-menu="toggleDocMenu"
         />
-        <div
-          v-else-if="rightHeaderBreadcrumbSegments.length > 0"
-          class="header-pane__title"
-          :title="rightHeaderTitle"
-        >
-          <template v-for="(segment, index) in rightHeaderBreadcrumbSegments" :key="`right-${index}`">
-            <button
-              v-if="isRightParentConversationSegment(index)"
-              class="breadcrumb-segment breadcrumb-segment--parent-action"
-              type="button"
-              :aria-label="conversationMessage('conversation.tool.subrunDetail.back')"
-              @click="requestSubrunDetailReturnToParent"
-            >
-              {{ segment }}
-            </button>
-            <span v-else class="breadcrumb-segment">{{ segment }}</span>
-            <span v-if="index < rightHeaderBreadcrumbSegments.length - 1" class="breadcrumb-separator" aria-hidden="true">/</span>
-          </template>
-        </div>
-
-        <div class="header-pane__actions">
-          <!-- 对话窗口操作：对话交换到右侧时，历史和时间轴跟随右 pane。 -->
-          <div v-if="isConversationAssignedToRightPane" class="global-tool-actions">
-            <HoverTooltip
-              v-if="canShowProjectConversationHistory"
-              :text="layoutMessage('layout.header.newConversation')"
-              placement="bottom"
-            >
-              <IconButton
-                :label="layoutMessage('layout.header.newConversation')"
-                :tooltip="false"
-                class="project-workspace-action"
-                @click="handleStartNewConversation"
-              >
-                <AddIcon class="project-workspace-action-icon" />
-              </IconButton>
-            </HoverTooltip>
-            <HoverTooltip
-              v-if="canShowProjectConversationHistory"
-              :text="layoutMessage('layout.header.history')"
-              placement="bottom"
-            >
-              <IconButton
-                :label="layoutMessage('layout.header.history')"
-                :tooltip="false"
-                class="project-workspace-action"
-                ref="historyToolButton"
-                :active="showHistoryDropdown"
-                @click="handleOpenProjectHistory"
-              >
-                <HistoryIcon class="project-workspace-action-icon" />
-              </IconButton>
-            </HoverTooltip>
-            <HoverTooltip
-              :text="timelineButtonTooltip"
-              placement="bottom"
-            >
-              <IconButton
-                :label="timelineButtonTooltip"
-                :tooltip="false"
-                class="project-workspace-action"
-                :active="!isTimelineCollapsed"
-                :disabled="!canToggleTimeline"
-                @click="handleToggleTimeline"
-              >
-                <TimelineIcon class="project-workspace-action-icon" />
-              </IconButton>
-            </HoverTooltip>
-          </div>
-
-          <!-- 文档窗口操作：文档在右侧时，审阅和文档菜单跟随右 pane。 -->
-          <template v-if="isDocumentAssignedToRightPane">
-            <HoverTooltip
-              v-if="hasStandaloneDocumentMenu"
-              :text="layoutMessage('layout.header.moreMenu')"
-              placement="bottom"
-              :disabled="showDocMenu"
-            >
-              <IconButton
-                :label="layoutMessage('layout.header.moreMenu')"
-                :tooltip="false"
-                class="project-workspace-action"
-                ref="docMenuButton"
-                @click.stop="toggleDocMenu"
-              >
-                <MoreIcon class="project-workspace-action-icon" direction="horizontal" />
-              </IconButton>
-            </HoverTooltip>
-
-
-          </template>
-        </div>
       </div>
     </div>
 
@@ -392,16 +234,12 @@ import type { DocumentOccurrenceJump } from '@/domains/editor/features/document-
 import { DocumentHistoryPanel, useHistoryMessages } from '@/domains/document-history';
 import { getDocumentTypeByActiveType, getDocumentTypeByNodeType } from '@/app/plugins/registry';
 import type { DocumentActionMenuOptionValue } from '@/app/plugins/types';
-import { CustomSelect, DropdownTransition, HoverTooltip, IconButton, useAnchoredPosition, useModalPresence, type CustomSelectOption, type IconButtonExposed } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, HoverTooltip, IconButton, useAnchoredPosition, useModalPresence, type CustomSelectOption } from '@linnya/renderer-ui';
 import { resolveWorkspaceNodeDisplayName } from '@/domains/workspace/functions/resolveWorkspaceNodeDisplayName';
 import { WindowActionIcon } from '@linnya/renderer-ui/icons';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
-import { MoreIcon } from '@linnya/renderer-ui/icons';
-import { AddIcon } from '@linnya/renderer-ui/icons';
-import { HistoryIcon } from '@linnya/renderer-ui/icons';
 import { SwapPaneIcon } from '@linnya/renderer-ui/icons';
 import { SidebarIcon } from '@linnya/renderer-ui/icons';
-import { TimelineIcon } from '@linnya/renderer-ui/icons';
 const ReviewSidebar = defineAsyncComponent(
   () => import('@/domains/editor/features/Review/ui/ReviewSidebar.vue'),
 );
@@ -410,13 +248,12 @@ const ReadingTypographyPanel = defineAsyncComponent(
 );
 import HistoryDropdown from '@/domains/conversation/history/components/HistoryDropdown.vue';
 import PaneDivider from '@/app/layout/components/PaneDivider.vue';
-import DocumentTabStrip from './DocumentTabStrip.vue';
+import HeaderPane from './HeaderPane.vue';
 import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
 import {
   requestSubrunDetailReturnToParent,
   useSubrunDetailSurfaceScope,
 } from '@/domains/conversation/features/subrun-detail/store/subrunDetailSurfaceStore';
-import { useConversationLocalization } from '@/domains/conversation/ui/useConversationLocalization';
 import { computeHeaderPaneGeometry } from '@/app/layout/functions/headerPaneGeometry';
 import { revealSidebarConversationHistory } from '@/app/layout/orchestration/revealSidebarConversationHistory';
 import { useDocumentHistoryPanel } from '@/app/layout/composables/useDocumentHistoryPanel';
@@ -444,7 +281,6 @@ const {
   effectiveSidebarOccupiedWidth,
 } = useWorkspacePaneGeometry();
 const { layoutMessage } = useLayoutLocalization();
-const { conversationMessage } = useConversationLocalization();
 const scene = computed(() => layoutStore.state.scene);
 const activeDocumentType = computed(() => layoutStore.state.activeDocument?.type ?? null);
 const activeDocumentId = computed(() => layoutStore.state.activeDocument?.id ?? null);
@@ -606,38 +442,15 @@ const conversationBreadcrumbSegments = computed(() => {
   });
 });
 
-/** 文档所在的 pane 显示标签栏，面包屑只剩对话。 */
-const mainHeaderBreadcrumbSegments = computed(() => {
-  if (isConversationInMainPane.value) {
-    return conversationBreadcrumbSegments.value;
-  }
-  return [];
-});
-
-const rightHeaderBreadcrumbSegments = computed(() => {
-  if (isConversationAssignedToRightPane.value) {
-    return conversationBreadcrumbSegments.value;
-  }
-  return [];
-});
-
-const mainHeaderTitle = computed(() => mainHeaderBreadcrumbSegments.value.join(' / '));
-const rightHeaderTitle = computed(() => rightHeaderBreadcrumbSegments.value.join(' / '));
-
-function isMainParentConversationSegment(index: number): boolean {
-  return index === 0 && isConversationInMainPane.value && subrunDetailScope.value !== null;
-}
-
-function isRightParentConversationSegment(index: number): boolean {
-  return index === 0 && isConversationAssignedToRightPane.value && subrunDetailScope.value !== null;
-}
-
 type HeaderTool = 'review';
 
 const activeHeaderTool = ref<HeaderTool | null>(null);
 const showHistoryDropdown = ref(false);
-const historyToolButton = ref<IconButtonExposed | null>(null);
-const historyToolButtonRef = computed<HTMLElement | null>(() => historyToolButton.value?.element ?? null);
+const mainHeaderPane = ref<InstanceType<typeof HeaderPane> | null>(null);
+const rightHeaderPane = ref<InstanceType<typeof HeaderPane> | null>(null);
+const historyToolButtonRef = computed(() =>
+  (isConversationInMainPane.value ? mainHeaderPane.value : rightHeaderPane.value)?.historyElement ?? null
+);
 const headerToolPanelRef = ref<HTMLElement | null>(null);
 const canToggleTimeline = computed(() => assistantStore.hasRenderableMessages);
 const isTimelineCollapsed = computed(() => assistantStore.isTimelineCollapsed);
@@ -754,8 +567,9 @@ async function openDocumentOccurrence(jump: DocumentOccurrenceJump) {
   return openOccurrence(jump);
 }
 // “更多”按钮引用
-const docMenuButton = ref<IconButtonExposed | null>(null);
-const docMenuButtonRef = computed<HTMLElement | null>(() => docMenuButton.value?.element ?? null);
+const docMenuButtonRef = computed(() =>
+  (isDocumentInMainPane.value ? mainHeaderPane.value : rightHeaderPane.value)?.documentMenuElement ?? null
+);
 // 菜单容器引用
 const docMenuWrapperRef = ref<HTMLElement | null>(null);
 const { style: docMenuStyle } = useAnchoredPosition({

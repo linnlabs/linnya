@@ -97,7 +97,7 @@ const COLUMN_TYPE_GROUPS: readonly ColumnTypeGroupDef[] = [
   {
     id: 'relation',
     labelKey: 'base.grid.columnTypeGroup.relation',
-    types: ['relation', 'image', 'assignee'],
+    types: ['relation', 'image', 'file', 'assignee'],
   },
   {
     id: 'auto',
@@ -634,6 +634,15 @@ defineExpose({
       @update:model-value="targetTableId = $event"
     />
   </label>
+
+  <!-- 图片列和文件列名字相近、用途不同：一个由 Linnya 保管一份，一个只记文件在哪。 -->
+  <p
+    v-if="(type === 'file' || type === 'image') && !typePickerOpen"
+    class="base-grid__new-col-hint"
+    data-new-col-file-hint="true"
+  >
+    {{ tGrid('base.grid.column.fileOrImageHint') }}
+  </p>
 
   <BaseGridDisplayTypeSettings
     v-if="isDisplaySettingsColumnType(type) && !typePickerOpen"

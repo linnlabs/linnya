@@ -25,6 +25,7 @@ import * as exportArtifact from '@plugin/renderer/exportArtifact';
 import * as imageAssetSource from '@plugin/renderer/imageAssetSource';
 import * as interactiveTool from '@plugin/renderer/interactiveTool';
 import * as pageContextProvider from '@plugin/renderer/pageContextProvider';
+import * as perfObservability from '@plugin/renderer/perfObservability';
 import * as pluginDocumentCreationPort from '@plugin/renderer/pluginDocumentCreationPort';
 import * as pluginIpcClient from '@plugin/renderer/pluginIpcClient';
 import * as pluginPushClient from '@plugin/renderer/pluginPushClient';
@@ -42,6 +43,7 @@ import * as subrunToolUi from '@plugin/renderer/subrunToolUi';
 import * as textMeasurement from '@plugin/renderer/textMeasurement';
 import * as structuredContextRequirementPort from '@plugin/renderer/structuredContextRequirementPort';
 import * as toolRefreshPort from '@plugin/renderer/toolRefreshPort';
+import * as localFileLinks from '@plugin/renderer/localFileLinks';
 import * as workspaceNavigation from '@plugin/renderer/workspaceNavigation';
 import * as workspaceRuntime from '@plugin/renderer/workspaceRuntime';
 
@@ -96,6 +98,7 @@ export function installRendererPluginHostModules(): void {
       '@plugin/renderer/imageAssetSource': imageAssetSource,
       '@plugin/renderer/interactiveTool': interactiveTool,
       '@plugin/renderer/pageContextProvider': pageContextProvider,
+      '@plugin/renderer/perfObservability': perfObservability,
       '@plugin/renderer/pluginDocumentCreationPort': pluginDocumentCreationPort,
       '@plugin/renderer/pluginIpcClient': pluginIpcClient,
       '@plugin/renderer/pluginPushClient': pluginPushClient,
@@ -113,6 +116,7 @@ export function installRendererPluginHostModules(): void {
       '@plugin/renderer/textMeasurement': textMeasurement,
       '@plugin/renderer/structuredContextRequirementPort': structuredContextRequirementPort,
       '@plugin/renderer/toolRefreshPort': toolRefreshPort,
+      '@plugin/renderer/localFileLinks': localFileLinks,
       '@plugin/renderer/workspaceNavigation': workspaceNavigation,
       '@plugin/renderer/workspaceRuntime': workspaceRuntime,
       ...createRendererUiHostModules(),

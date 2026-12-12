@@ -4,10 +4,12 @@ import type {
   GridCellDisplayContext,
   GridCellEditorRegistration,
   GridCellEditorRegistry,
+  GridCellParseResult,
 } from '../definitions/cellEditorRegistry';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
+  type GridTranslateFn,
 } from '../definitions/gridMessages';
 import {
   formatDateTimeDisplay,
@@ -24,6 +26,8 @@ import {
   parseUrlCellInput,
 } from './cellValueParsing';
 import { formatNumberWithColumnFormat } from './numberFormat';
+import { fileLinkPath, parseFileLinkPaths } from '../../../../shared/features/fileLinks/fileLinkPaths';
+import { createFileLinkText, currentFileManagerPlatform, parseFilesValue } from '../../fileLinks';
 import {
   autonumberCellEditorRegistration,
   colorCellEditorRegistration,
@@ -296,6 +300,49 @@ export const imageCellEditorRegistration: GridCellEditorRegistration = {
   parsePaste: parseStructuredPasteInput,
 };
 
+/**
+ * 文件列：格子显示交给文件列组件；这里只管文字形态。
+ * 复制出去是完整路径一行一个（粘到文字列、CSV、Agent 都能用）；粘贴文字只收本机绝对路径，
+ * 相对路径和 ~ 开头的不知道相对谁，整格拒收并说明怎么做。粘贴进来的路径在用户确认前显示“等你确认”。
+ */
+export const fileCellEditorRegistration: GridCellEditorRegistration = {
+  typeId: 'file',
+  align: 'left',
+  numeric: false,
+  inputMode: 'text',
+  editable: true,
+  interactionMode: 'popover',
+  displayKind: 'file',
+  allowDirectType: false,
+  formatDisplay(value, context) {
+    if (context?.presentationText !== undefined) return context.presentationText;
+    return parseFilesValue(value).map(fileLinkPath).join('、');
+  },
+  toDraft(value) {
+    return parseFilesValue(value).map(fileLinkPath).join('\n');
+  },
+  parseDraft: parseFilePathsInput,
+  parsePaste: parseFilePathsInput,
+};
+
+function parseFilePathsInput(draft: string, context?: { readonly translate?: GridTranslateFn }): GridCellParseResult {
+  if (draft.trim() === '') return { ok: true, value: null };
+  const parsed = parseFileLinkPaths(draft);
+  const rejected = parsed.rejected[0];
+  if (rejected) {
+    const text = createFileLinkText(context?.translate, currentFileManagerPlatform());
+    const key =
+      rejected.reason === 'relative'
+        ? 'base.file.notice.relativePath'
+        : rejected.reason === 'home'
+          ? 'base.file.notice.homePath'
+          : 'base.file.notice.invalidPath';
+    // 已按当前语言和平台填好的整句；网格解析失败时原样显示。
+    return { ok: false, message: text(key, { text: rejected.text }) };
+  }
+  return { ok: true, value: { kind: 'files', locators: [...parsed.locators] } };
+}
+
 export const assigneeCellEditorRegistration: GridCellEditorRegistration = {
   typeId: 'assignee',
   align: 'left',
@@ -357,6 +404,7 @@ export const DEFAULT_GRID_CELL_EDITOR_REGISTRY: GridCellEditorRegistry = {
   status: statusCellEditorRegistration,
   relation: relationCellEditorRegistration,
   image: imageCellEditorRegistration,
+  file: fileCellEditorRegistration,
   assignee: assigneeCellEditorRegistration,
   recurrence: recurrenceCellEditorRegistration,
   currency: currencyCellEditorRegistration,

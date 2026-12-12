@@ -1,4 +1,5 @@
 import { computed } from 'vue';
+import { createFileLinkText, useFileLinksRuntime } from '../../fileLinks';
 import type { GridTranslateFn } from '../definitions/gridMessages';
 import { resolveGridStatusBanner } from '../functions/gridStatusBanner';
 import type { useGridRuntime } from './useGridRuntime';
@@ -35,6 +36,19 @@ export function useGridStatusBanner(
     columnMenu,
     undoHistory,
   } = grid;
+  const fileLinks = useFileLinksRuntime();
+  const filePending = computed(() => {
+    const pending = fileLinks.pendingBanner.value;
+    if (!pending) return null;
+    const text = createFileLinkText(translate(), fileLinks.platform);
+    return {
+      text: text('base.file.pending.banner', { column: pending.label, count: pending.count }),
+      confirmLabel: text('base.file.pending.confirm'),
+      onConfirm: () => fileLinks.confirmColumn(pending.columnId),
+      dismissLabel: text('base.file.pending.dismiss'),
+      onDismiss: () => fileLinks.dismissPendingBanner(pending.columnId),
+    };
+  });
   const activeCellIssueMessage = computed(() => {
     const active = selectionState.value.active;
     if (!active) return null;
@@ -77,6 +91,9 @@ export function useGridStatusBanner(
       deletePrompt: undoHistory.deletePrompt.value,
       undoDeletePrompt: () => void undoHistory.undoDeletePrompt(),
       clearDeletePrompt: undoHistory.clearDeletePrompt,
+      fileNotice: fileLinks.notice.value,
+      clearFileNotice: fileLinks.clearNotice,
+      filePending: filePending.value,
     });
   });
 

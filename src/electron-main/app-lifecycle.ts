@@ -56,6 +56,8 @@ import { installDistributionIdentity } from '../shared/distribution-identity/ind
 import { resolveElectronDistributionIdentity } from './distribution/index.ts';
 import { resolveAppVersion } from './app-lifecycle/functions/resolveAppVersion.ts';
 import { resolveDesktopBackendConfiguration } from './app-lifecycle/functions/resolveDesktopBackendConfiguration.ts';
+import { registerLocalFileLinksIpc } from './ipc/handlers/plugins/local-file-links-ipc.ts';
+import { createLocalFileGrants } from './desktop-capabilities/local-file-links/grants.ts';
 import {
   createElectronAppServerRuntime,
   type ElectronAppServerRuntime,
@@ -354,6 +356,7 @@ export function initialize() {
         }
     }
     
+    const grants = createLocalFileGrants(app.getPath('userData'), runtimePathRoots.workspaceRoot);
     // 步骤 1: 在固定 Node 中启动唯一 App Server Backend owner。
     try {
       logger.info('🚀 [APP-LIFECYCLE] STEP 1 (START) | Starting App Server...');
@@ -405,6 +408,9 @@ export function initialize() {
         pluginRuntime,
         directPluginDirectories: readDirectPluginDirsFromEnv(),
         backendStderrSink: process.stderr,
+        onPluginUninstalled: id => {
+          void grants.forget(id).catch(() => logger.error('清除插件本地文件授权失败', { pluginId: id }));
+        },
         onAsyncFailure: error => logger.error('[App Server] 异步 Desktop RPC 失败', error),
         onStartupProgress: progress => {
           if (progress.state !== 'progress') {
@@ -450,6 +456,9 @@ export function initialize() {
       logger.info('🚀 [APP-LIFECYCLE] STEP 2 (START) | Registering IPC gateways...');
       await registerBackendRendererRequestIpcHandlers({
         gateway: appServerRuntime.rendererRequests,
+      });
+      registerLocalFileLinksIpc({
+        gateway: appServerRuntime.rendererRequests, roots: runtimePathRoots, grants, isCurrentMainFrameEvent,
       });
       registerCommandPermissionSettingsHandlers({
         gateway: appServerRuntime.commands.permissionSettings,

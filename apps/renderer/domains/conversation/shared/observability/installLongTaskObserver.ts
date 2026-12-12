@@ -1,4 +1,4 @@
-import { publishConversationPerf } from './conversationPerf';
+import { isConversationPerfEnabled, publishConversationPerf } from './conversationPerf';
 
 export interface InstallLongTaskObserverOptions {
   readConversationId?: () => string | null;
@@ -12,7 +12,7 @@ export function installLongTaskObserver(options: InstallLongTaskObserverOptions 
   if (observer !== null) return;
   installed = true;
 
-  if (import.meta.env.DEV !== true) return;
+  if (!isConversationPerfEnabled()) return;
   if (typeof window === 'undefined' || typeof PerformanceObserver === 'undefined') return;
 
   const supportedEntryTypes = PerformanceObserver.supportedEntryTypes;

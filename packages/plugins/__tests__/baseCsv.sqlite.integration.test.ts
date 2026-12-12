@@ -531,3 +531,49 @@ it.each(['data', 'layout', 'cancel'])(
     }
   }
 );
+
+it('round trips file links as one absolute path per line and rejects relative paths on import', async ({
+  onTestFinished,
+}) => {
+  const p = await csvWorkspace();
+  onTestFinished(p.close);
+  const { db, projectId, runtime, tableId } = p;
+  const text =
+    csvLine(['附件']) +
+    csvLine(['/Users/me/合同/报价单.pdf\n/Volumes/example/素材']) +
+    csvLine(['合同/报价单.pdf']);
+  const createTypes = { 附件: 'file' } as const;
+  const pre = previewCsv(db, projectId, runtime, tableId, text, { createTypes });
+  // 相对路径不知道相对谁，整格拒收，不猜位置。
+  expect(pre.issues.map(i => [i.row, i.column])).toEqual([[3, '附件']]);
+  expect(
+    await importCsv(db, projectId, runtime, {
+      containerId: tableId,
+      text,
+      key: '文件列',
+      expectedRevision: pre.revision,
+      createColumns: [],
+      createTypes,
+      skipInvalidRows: true,
+    })
+  ).toMatchObject({ ok: true, committed: 1 });
+  const column = runtime.layoutFor(tableId).columns.find(c => c.label === '附件');
+  assert(column?.type === 'file');
+  const window = runtime.access.records.readWindow({
+    query: { containerId: tableId, sort: { kind: 'manual' } },
+    fieldIds: [column.columnId],
+    limit: 10,
+  });
+  assert(window.kind === 'page');
+  expect(window.rows[0].values[column.columnId]).toEqual({
+    kind: 'files',
+    locators: [
+      'file:///Users/me/%E5%90%88%E5%90%8C/%E6%8A%A5%E4%BB%B7%E5%8D%95.pdf',
+      'file:///Volumes/example/%E7%B4%A0%E6%9D%90',
+    ],
+  });
+  const exported = await exportCsv(db, runtime, tableId);
+  expect(parseCsv(exported.text).rows).toEqual([
+    ['/Users/me/合同/报价单.pdf\n/Volumes/example/素材'],
+  ]);
+});

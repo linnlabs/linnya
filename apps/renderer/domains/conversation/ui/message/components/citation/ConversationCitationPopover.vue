@@ -29,7 +29,7 @@
             <div class="citation-header">
               <div class="doc-info">
                 <LinkIcon class="doc-icon web-icon" />
-                <span class="doc-title" :title="citation.docTitle">{{ citation.docTitle }}</span>
+                <span class="doc-title" :title="citation.docTitle"><MiddleTruncateText :text="citation.docTitle" /></span>
               </div>
               <a
                 v-if="webUrl"
@@ -62,7 +62,7 @@
             <div class="citation-header">
               <div class="doc-info">
                 <DocumentIcon class="doc-icon" />
-                <span class="doc-title" :title="citation.docTitle">{{ citation.docTitle }}</span>
+                <span class="doc-title" :title="citation.docTitle"><MiddleTruncateText :text="citation.docTitle" /></span>
               </div>
               <span v-if="knowledgeCitation?.pageNumber" class="page-badge">
                 {{ conversationMessage('conversation.citation.page', { page: knowledgeCitation.pageNumber }) }}
@@ -95,6 +95,7 @@
 </template>
 
 <script setup lang="ts">
+import { MiddleTruncateText } from '@linnya/renderer-ui';
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import type { ConversationCitation } from '@app/schemas';
 import { DocumentIcon } from '@linnya/renderer-ui/icons';

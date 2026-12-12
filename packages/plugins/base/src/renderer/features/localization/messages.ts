@@ -8,6 +8,7 @@ import { BOARD_MESSAGES_ZH, BOARD_MESSAGES_EN } from '../board/definitions/board
 import { GALLERY_MESSAGES_ZH, GALLERY_MESSAGES_EN } from '../gallery/definitions/galleryMessages';
 import type { MessageCatalogContribution } from '@app/localization';
 import { GRID_MESSAGES_EN, GRID_MESSAGES_ZH } from '../grid/definitions/gridMessages';
+import { FILE_LINK_MESSAGES_EN, FILE_LINK_MESSAGES_ZH } from '../fileLinks/definitions/fileLinkMessages';
 import {
   RECORD_DETAIL_MESSAGES_EN,
   RECORD_DETAIL_MESSAGES_ZH,
@@ -63,7 +64,7 @@ const zh = {
   'base.csv.sample': '预览前 20 条记录',
   'base.csv.cancel': '停止导入',
   'base.csv.missingAssets': '无法读取的附件文件名',
-  'base.csv.loss': '关系导出为标题，图片只导出文件名。',
+  'base.csv.loss': '关系导出为标题，图片只导出文件名，文件列只导出路径。',
 
   'base.template.novel': '小说写作',
   'base.template.novel.description': '人物、章节、设定与写作任务',
@@ -95,6 +96,7 @@ const zh = {
 
   ...GALLERY_MESSAGES_ZH,
   ...GRID_MESSAGES_ZH,
+  ...FILE_LINK_MESSAGES_ZH,
   ...GENERATION_MESSAGES_ZH,
   'base.grid.generation.failureImageShapeMismatch':
     '图片尺寸形式与当前模型不匹配。请更换尺寸形式或图片模型后重试。',
@@ -157,7 +159,7 @@ const en: Record<keyof typeof zh, string> = {
   'base.csv.sample': 'Preview first 20 records',
   'base.csv.cancel': 'Stop import',
   'base.csv.missingAssets': 'Unreadable attachment file names',
-  'base.csv.loss': 'Relations export as titles and images as file names.',
+  'base.csv.loss': 'Relations export as titles, images as file names and file links as paths.',
 
   'base.template.novel': 'Novel writing',
   'base.template.novel.description': 'Characters, chapters, settings and writing tasks',
@@ -188,6 +190,7 @@ const en: Record<keyof typeof zh, string> = {
 
   ...GALLERY_MESSAGES_EN,
   ...GRID_MESSAGES_EN,
+  ...FILE_LINK_MESSAGES_EN,
   ...GENERATION_MESSAGES_EN,
   'base.grid.generation.failureImageShapeMismatch':
     'This image model does not accept the selected size format. Change the size format or image model, then retry.',

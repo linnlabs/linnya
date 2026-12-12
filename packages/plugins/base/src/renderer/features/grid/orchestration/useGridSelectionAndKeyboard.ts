@@ -346,12 +346,13 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       return;
     }
 
+    // 图片列空格子的“选择图片”、文件列的文件名（不能直接打开时）、状态字、+N 与“选择文件”：都打开这一格的弹出列表。
     if (
       !event.shiftKey &&
-      hit.column.type === 'image' &&
       reg.editable &&
       !hit.column.readonly &&
-      eventTarget?.closest('[data-image-add-trigger="true"]')
+      ((hit.column.type === 'image' && eventTarget?.closest('[data-image-add-trigger="true"]')) ||
+        (hit.column.type === 'file' && eventTarget?.closest('[data-file-links-trigger="true"]')))
     ) {
       event.preventDefault();
       options.editController.startEdit({

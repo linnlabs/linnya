@@ -64,6 +64,7 @@ export async function createElectronAppServerRuntime(input: {
   readonly pluginRuntime: PluginRuntimeEnvironmentResult;
   readonly directPluginDirectories: readonly string[];
   readonly backendStderrSink: Writable;
+  readonly onPluginUninstalled: (pluginId: string) => void;
   readonly onAsyncFailure: (error: Error) => void;
   /** 启动期数据库阶段进度；升级较久时 Desktop 显示“正在升级数据”。 */
   readonly onStartupProgress?: (progress: AppServerStartupProgress) => void;
@@ -137,7 +138,7 @@ export async function createElectronAppServerRuntime(input: {
     mailboxRoot,
   }));
   registerHandlers(rpcHandlers, createDesktopRendererIntegrationRpcHandlers(
-    createElectronBackendRendererIntegrationPort(),
+    createElectronBackendRendererIntegrationPort(input.onPluginUninstalled),
   ));
   registerHandlers(rpcHandlers, createExternalAuthorizationBrowserRpcHandlers(
     createElectronExternalAuthorizationBrowserPort(),

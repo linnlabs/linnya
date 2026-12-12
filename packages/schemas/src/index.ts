@@ -121,6 +121,7 @@ export * from './document-history';
 
 // ============ Agent 可见文件地址空间合同 ============
 export * from './file-locator';
+export * from './local-file-links';
 
 // ============ Command runtime 跨进程合同 ============
 export * from './commands';
