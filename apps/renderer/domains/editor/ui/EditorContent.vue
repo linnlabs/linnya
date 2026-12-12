@@ -3,6 +3,7 @@
   <div
     ref="editorMainContentRef"
     class="editor-main-content editor-reading-scope"
+    :class="widthTransitionClasses"
     :style="readingTypographyStyle"
     @keydown="handleReadingTypographyKeydown"
   >
@@ -144,6 +145,7 @@ import { useCitationClickPopover } from "../features/citation/ui/useCitationClic
 import { useEditorLocalization } from "./useEditorLocalization";
 import { RENDER_VIRTUALIZATION_ENGINE_KEY } from "../features/RenderVirtualization";
 import { useReadingTypographyView } from "../features/reading-typography";
+import { EDITOR_WIDTH_TRANSITION_ACTIVE_KEY, useWidthTransitionLayout } from "../features/width-transition-layout";
 import {
   ANNOTATION_LAYOUT_RECALC_REASON,
   requestAnnotationLayoutRecalculation,
@@ -231,16 +233,26 @@ if (panelPositionManager) {
   usePanelPositioning({ editor, panelPositionManager });
 }
 
+const renderVirtualizationEngine = inject(RENDER_VIRTUALIZATION_ENGINE_KEY, null);
+
 // 阅读字号与字体：正文排版变量挂在根节点上；换字号时保持正在读的位置，批注面板跟着块位置重排。
 const { style: readingTypographyStyle, handleKeydown: handleReadingTypographyKeydown } = useReadingTypographyView({
   editor,
   container: editorMainContentRef,
-  engine: inject(RENDER_VIRTUALIZATION_ENGINE_KEY, null),
+  engine: renderVirtualizationEngine,
   onRelayout: () => {
     if (panelPositionManager) {
       void requestAnnotationLayoutRecalculation(panelPositionManager, ANNOTATION_LAYOUT_RECALC_REASON.RESIZE);
     }
   },
+});
+
+// 所在窗格宽度过渡（侧栏按钮收放）期间只逐帧重排视口附近的块；不在会变宽的窗格里时没有提供者，视为从不过渡。
+const { classes: widthTransitionClasses } = useWidthTransitionLayout({
+  active: inject(EDITOR_WIDTH_TRANSITION_ACTIVE_KEY, computed(() => false)),
+  editor,
+  container: editorMainContentRef,
+  engine: renderVirtualizationEngine,
 });
 
 // 鼠标交互管理

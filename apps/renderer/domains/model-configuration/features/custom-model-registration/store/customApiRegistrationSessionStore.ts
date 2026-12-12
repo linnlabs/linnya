@@ -13,6 +13,7 @@ export function createCustomApiRegistrationSessionStore() {
     models: [],
     userEditedProviderName: false,
     isDiscovering: false,
+    baseUrlError: null,
     discoveryFeedback: null,
     status: { isSubmitting: false, success: false, error: null },
   });
@@ -36,6 +37,9 @@ export function createCustomApiRegistrationSessionStore() {
     setDiscovering(value: boolean) {
       state.isDiscovering = value;
     },
+    setBaseUrlError(value: string | null) {
+      state.baseUrlError = value;
+    },
     setDiscoveryFeedback(value: CustomApiRegistrationSessionState['discoveryFeedback']) {
       state.discoveryFeedback = value;
     },
@@ -46,6 +50,7 @@ export function createCustomApiRegistrationSessionStore() {
       state.form = createCustomApiRegistrationDraft();
       state.models = [];
       state.userEditedProviderName = false;
+      state.baseUrlError = null;
       state.discoveryFeedback = null;
       state.isDiscovering = false;
     },

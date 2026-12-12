@@ -25,7 +25,7 @@ domain/feature 逐步归位的物理目录债务，不代表它们运行在 Main
 会话文件 `resolve/reveal` 也由 App Server 执行路径准入；`reveal` 在 conversation 删除屏障内通过窄
 Desktop file-reveal RPC 调用系统文件管理器，绝对路径不会返回 Renderer。
 
-`markdown-images:resolve-files` 是这条规则的有意例外：复制给外部应用时图片要写成本机文件路径，路径会进用户自己复制的文字。范围只限界面本来就能显示的图片（受管资产仍有文档持有、手动插图在文档媒体目录内），其余地址返回 null。准入规则见 Host `application/markdown-image-assets/README.md`。
+`markdown-images:resolve-files` 是这条规则的有意例外：复制给外部应用时图片要写成本机文件路径，路径会进用户自己复制的文字。范围只限界面本来就能显示的图片（受管资产仍有文档持有、手动插图在文档媒体目录内）。手动插图的越界链接会拒绝请求，真实缺失或不支持的地址返回 null。准入规则见 Host `application/markdown-image-assets/README.md`。
 
 文档引用请求由 document-references owner 处理；`document-references:backlinks` 与候选/身份解析采用相同 typed request 准入，当前项目校验先于已有反向索引读取。Preload、SDK、协议 shim 只透传该有界只读能力，不跨域查询正文或扩大插件管理权限。
 

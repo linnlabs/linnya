@@ -20,7 +20,7 @@
 | --- | --- |
 | `up` / `restart` | `--name <实例>`、`--window hidden\|inactive\|visible`、`--mode dev\|bundled`、`--size 1400x900`、`--fresh`、`--no-build`。默认 `dev` 加载当前工作区的开发插件。仅在停止后用 `up --fresh` 清空隔离数据。用 `restart` 应用新启动选项。 |
 | `up --explore` / `restart --explore` | 启用探索模式。Main 记录系统打开与原生弹窗请求，独立的 Vite 实例在 Vue 模板上标记源码位置。读取用 `effects`、`source-ledger` 和 `discover`。用法与拦截清单见[入口探索](./exploration.md)。 |
-| `seed s2\|s4` / `explore sidebar\|overview\|settings` | 用唯一 `--name` 创建停止的合成种子，或用 `--from <种子名>` 分叉执行专项检查和可见入口遍历。用 `--max-actions` 和 `--max-seconds` 限制整个试点。输出覆盖账本、文案候选和状态拼图。见[入口探索](./exploration.md#最小-l0-试点)。 |
+| `seed s2\|s4` / `explore sidebar\|overview\|settings` | 用唯一 `--name` 创建停止的合成种子，或用 `--from <种子名>` 分叉执行专项检查和可见入口遍历。用 `--max-actions` 和 `--max-seconds` 限制整个试点。输出覆盖账本、文案候选、逐状态整窗 PNG 和分组索引。见[入口探索](./exploration.md#最小-l0-试点)。 |
 | `LINNYA_PROBE_BUNDLED_PLUGIN_ROOT=<目录> up` | 用指定目录代替 `extraResources/plugins` 作为随包插件来源，验收不随包分发的插件（例如从插件市场远程安装）。目录结构与 `extraResources/plugins` 相同；配合 `LINNYA_DEV_PLUGIN_CATALOG_*` 与 `scripts/e2e/plugin-remote/serve-dev-plugin-catalog.mjs` 使用。 |
 | `up --clone-data <目录>` | 停止状态下把一份 Linnya 数据目录（含 `workspace/workspace.sqlite`，如 `_dev_data`）以 APFS 写时复制克隆进实例，替换实例原有 Workspace；归 AppData 根的会话附件与受管图片（`ConversationAttachments/`）、`config/`、`skills/` 和开发数据状态文件放进实例的 `_dev_data/`，引用图片的文稿才能打开。同卷克隆瞬时完成，几乎不占空间。只读源目录，不打开源库。跳过基准结果、对话工作目录、日志、缓存与运行锁。模型凭据在 Electron profile 里，不随数据克隆，克隆实例里用户配置的模型显示缺少凭据；需要真实模型的 Agent 试跑在日常开发实例里做。源库正在写入时在副本上做 `quick_check`，不一致则报 `CLONE_INCONSISTENT`。 |
 | `open` | `open <ID>` 只读查询实例数据库，识别对话、文档或项目，再通过 Vite 取 Renderer 正在使用的导航端口打开，与用户点击走同一条链。`open assistant` 回到 Linnya 助手，`open <ID> --overview` 打开该对象所在项目的概览。仅 `--mode dev`。 |
@@ -35,11 +35,12 @@
 | `logs` | `--source renderer\|desktop\|vite\|supervisor`、`--level error\|warn`、`--since <cursor>`、`--grep <文字>`、`--limit 50`。资源加载失败的日志附带 URL。重启会开启新日志，旧 cursor 需重置。 |
 | `record curve` | `record curve --target '.menu' --props opacity,width --duration 800 -- click @n25`。逐帧取计算样式及包围盒，曲线时间从开始采样算起，数字属性附时长、进度、超调与单调性。 |
 | `record frames` | `record frames --target '.menu' --at 0,40,80,160,300 -- click @n25`。动作完成后逐帧等候 CSS/WAAPI 动效，最多 300 ms。捕获后暂停目标动效与页面脚本，按指定时间截图再恢复，框架的收尾定时器随页面继续执行。动作后才挂载的菜单用 CSS 选择器。JS 驱动的变化用曲线。 |
-| `fixture project-overview` | 通过该实例的开发 CLI 生成独立项目、嵌套文件夹、Markdown 和 Slides。返回项目 ID，验证时打开该项目的概览。 |
+| `fixture project-overview` / `fixture perf-regression` | 通过该实例的开发 CLI 生成独立项目与文档。`project-overview` 含嵌套目录、Markdown 和 Slides；`perf-regression` 含顶层 Markdown、Canvas 与 Slides，用于冷启动与首开/二开回归。 |
 | `fixture update-state <状态>` | 把一份按 Main 合同造的更新快照写进 Renderer 的 update store，等标题栏更新入口出现或消失。状态与 `AppUpdateStatus` 同名：`idle`（没有更新）、`available`、`downloading`、`paused`、`failed`、`ready`、`installing`。探针关闭了更新检查，Main 不会推送覆盖；`reload` 后回到 Main 的真实状态。 |
 | `accept overview` | 自动启动新的隐藏隔离实例，验收知识库导航、项目概览、菜单定格、逐步列宽与 Slides 打开。自动保存截图、采样、步骤、断言及进程清理结果，成功后清理实例。输出 `manifest` 为独立的验收清单。它覆盖这条业务链，不代表所有界面或发布验收通过。 |
 | `accept settings-transition` | 在隔离窗口录制设置弹窗进出场，检查中间帧与离场节点清理，保存两张时间拼图。 |
 | `accept header` | 标题栏几何不变量扫描：对话页与文档页 × 窗口 1400/980 × 非全屏/全屏 × 中/英文 × 更新入口无更新/下载中/重启更新/正在重启 × 侧栏收起与 200–500 七档，共 448 组，约 3–4 分钟。每组读元素矩形判定：左侧按钮、更新入口、标题和右侧按钮互不重叠；不伸进分隔线拖动热区；三点命中不被遮挡；处在非拖动区；更新按钮文字不截断、标题截断时至少露出 3 个字宽；不压到窗口按钮；连续测量稳定。失败列出每组条件与涉及的元素和像素，并附该组标题栏截图。全屏由 Main 发出系统全屏事件、经产品自己的处理器通知 Renderer，隐藏窗口不真的进入全屏；真实全屏动画和原生窗口按钮仍走 macOS 真机验收。 |
+| `accept perf` | 隐藏窗口冷启动与首动效性能回归场景：在隔离数据实例上记录冷启动各阶段耗时、首帧与 `linnya:startup:*` 标记/测量；开发态测量前先在 Node 侧经 Vite 预热场景模块转换缓存（不加载进 Renderer，冷编译耗时作为无预算信息单列）；复用 `dev-recording` 的 LoAF 与 V8 采样归因（仅交互期间挂载，不留常驻录制），测量设置弹窗冷开、左侧栏首次/二次收放及 Canvas/Slides 首开与二开；跑完后读取 `window.__LINNYA_PERF__` 统一收集口并按既有 Host/插件预算定义输出结构化 JSON 与 `perf` 门结论（超预算时返回 `PERF_BUDGET_EXCEEDED` 并退出非零，同时保证清理全部自有进程）。 |
 
 `--name` 适用于每条命令。负数参数使用等号，如 `--by=-60,0`。默认隐藏模式仍使用真实页面绘制和 CDP 可信输入。探针主窗口禁用 Electron 后台绘制节流，保证长时间隐藏后仍能快速抓图。隐藏和 `inactive` 模式会模拟应用收到的窗口焦点通知，悬停提示可用，系统前台应用保持不变。`--window inactive` 适合人眼旁观，`visible` 允许正常激活窗口。系统菜单、原生对话框、输入法候选窗和系统拖放需走对应的桌面验收。
 

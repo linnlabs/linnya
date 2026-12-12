@@ -274,6 +274,12 @@ domain/feature 命名空间；`.tt-tag-chip*`、`.checkbox-*` 与 `.radio-*` 都
 
 输入控件的焦点反馈统一只改变边框颜色，不新增外扩 `box-shadow`。如果输入区本身属于悬浮表面，可以保留各状态一致的基础阴影，但焦点态不能再改变阴影。
 
+错误态（自 3.33.0）：`CustomTextInput` 与 `SecretInput` 在输入框上收到 `aria-invalid="true"` 时描边变为 `--color-error`，聚焦时也保持。字段级校验失败时给出错字段写这个属性，并把错误文字放在该字段正下方（设置表单用 `SettingsRow` 的 `error`）；与具体字段无关的失败（网络、服务端）才放在操作按钮附近。校验规则与错误文案仍属于业务 owner。
+
+```vue
+<CustomTextInput v-model="baseUrl" :aria-invalid="baseUrlError ? 'true' : undefined" />
+```
+
 ### `CustomSlider`
 
 用于设置等级、缩放比例和颜色通道等有界数值。公开类型为 `CustomSliderProps`、`CustomSliderVariant`；从包根导入，不存在独立 slider subpath。唯一必填值 `modelValue` 是 number；min/max/step 默认为 0/100/1，调用方提供有限数值、max > min、step > 0。控件保留原生 range 的值钳制和步进，业务校验仍属于消费者。

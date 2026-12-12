@@ -437,7 +437,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.addModel.discover.fetching': '获取中...',
   'settings.addModel.discover.empty': '未找到可用模型',
   'settings.addModel.discover.success': '已获取 {count} 个模型',
-  'settings.addModel.customProvider.label': '模型供应商',
+  'settings.addModel.customProvider.label': '供应商分组',
   'settings.addModel.customProvider.placeholder': '例如：linnya.com',
   'settings.addModel.customProvider.description':
     '该模型归属的供应商分组，默认自动根据 API 地址提取。',
@@ -1041,7 +1041,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.addModel.discover.fetching': 'Fetching...',
       'settings.addModel.discover.empty': 'No available models found',
       'settings.addModel.discover.success': 'Fetched {count} models',
-      'settings.addModel.customProvider.label': 'Model Provider',
+      'settings.addModel.customProvider.label': 'Provider group',
       'settings.addModel.customProvider.placeholder': 'e.g. linnya.com',
       'settings.addModel.customProvider.description':
         'Provider group for the models, extracted from URL by default.',

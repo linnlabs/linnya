@@ -88,9 +88,9 @@ Slides 与编辑器的内容结构不同：它的修订会从 deck.js 重新编�
 
 ### 3.2 `media://` 读授权前提
 
-副本必须落在 `getAllowedReadRoots()` 列出的受控根内（当前包含 conversation 工作目录、`DocumentMedia`、`AudioRecordings`、`ResourceLibrary`、`Uploads`、`Documents`、`Artifacts`、`WorkspaceData`）。落在根里 → 重启免 grant 放行。历史全局 `GeneratedImages/` 已退出受控根，不提供兼容读取。
+副本必须落在 [Desktop 路径准入](../../src/electron-main/ipc/handlers/system/media-path-rules.ts) 列出的受控根内（当前包含 conversation 工作目录、`DocumentMedia`、`AudioRecordings`、`ResourceLibrary`、`Uploads`、`Documents`、`Artifacts`、`WorkspaceData`）。落在根里 → 重启免 grant 放行。历史全局 `GeneratedImages/` 已退出受控根，不提供兼容读取。
 
-> Step A 定稿：图片副本落在 Workspace Root 下的 `DocumentMedia/<documentNodeId>/`，正文只保存相对该根的 `doc-image` locator。协议解析时拒绝绝对路径和原始 `..` 段，并通过 realpath 二次确认仍在 `DocumentMedia` 子树内。
+> Step A 定稿：图片副本落在 Workspace Root 下的 `DocumentMedia/<documentNodeId>/`，正文只保存相对该根的 `doc-image` locator。协议、复制和预览共用[文档图片路径准入](../../src/features/system/media/functions/resolveDocImageInputPath.ts)，拒绝绝对路径和原始 `..` 段。从受管根逐段检查链接，先判定目标地址再访问。预览还要求每次跳转都留在源文档私有目录内。
 
 ### 3.3 资源库侧边栏查询（落地 D1）
 

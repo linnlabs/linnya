@@ -80,6 +80,8 @@ describe('useSidebarAnimationEvents', () => {
     useUIStore().setSidebarWidth(360);
     await nextTick();
     expect(events).toEqual(['start']);
+    // 拖拽是逐帧硬夹紧的实时布局，不算 CSS 过渡：编辑器据此不进入“只排视口附近”的过渡模式。
+    expect(isSidebarAnimating.value).toBe(false);
 
     useUIStore().setSidebarWidth(370);
     document.body.classList.remove('panel-resizing');

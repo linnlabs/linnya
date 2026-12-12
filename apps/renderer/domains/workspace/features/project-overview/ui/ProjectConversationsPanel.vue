@@ -253,7 +253,7 @@ import {
 } from '../functions/projectConversationNavigation';
 import { isExcerptShown } from '../functions/projectConversationExcerpt';
 import { clampProjectConversationColumnWidth } from '../functions/projectConversationLayout';
-import { PROJECT_OVERVIEW_COLUMN_GAP } from '../functions/projectOverviewLayout';
+import { projectOverviewTracksWidth } from '../functions/projectOverviewLayout';
 import { resolveProjectConversationActorName } from '../functions/projectOverviewPresentation';
 import { applyProjectSortMenuChoice } from '../functions/projectOverviewToolbar';
 import { useProjectConversationDetail } from '../orchestration/useProjectConversationDetail';
@@ -479,10 +479,9 @@ const columnResize = useProjectOverviewColumnResize<ProjectConversationColumnId>
 });
 const tableStyle = computed(() => {
   const widths = PROJECT_CONVERSATION_COLUMN_IDS.map(id => columnResize.draftWidths.value[id] ?? layoutStore.widths[id]);
-  const gaps = PROJECT_OVERVIEW_COLUMN_GAP * (widths.length - 1);
   return {
     '--project-overview-columns': widths.map(width => `${width}px`).join(' '),
-    '--project-overview-table-min-width': `${widths.reduce((sum, width) => sum + width, 0) + gaps}px`,
+    '--project-overview-table-min-width': `${projectOverviewTracksWidth(widths)}px`,
   };
 });
 

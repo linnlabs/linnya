@@ -415,9 +415,9 @@ import ProjectSaveFilterPopover from './ProjectSaveFilterPopover.vue';
 import ProjectSavedFiltersBar, { type ProjectSavedFiltersBarLabels } from './ProjectSavedFiltersBar.vue';
 import {
   DEFAULT_PROJECT_OVERVIEW_LAYOUT,
-  PROJECT_OVERVIEW_COLUMN_GAP,
   clampColumnWidth,
   clampNameWidth,
+  projectOverviewTracksWidth,
 } from '../functions/projectOverviewLayout';
 import {
   defaultProjectOverviewSortDirection,
@@ -990,7 +990,7 @@ const headerColumns = computed<{ readonly id: ProjectOverviewSortKey }[]>(() => 
 ]);
 const tableStyle = computed(() => {
   const widths = [nameWidth.value, ...visibleColumns.value.map(column => column.width)];
-  const contentWidth = widths.reduce((sum, width) => sum + width, 0) + PROJECT_OVERVIEW_COLUMN_GAP * (widths.length - 1);
+  const contentWidth = projectOverviewTracksWidth(widths);
   return {
     '--project-overview-columns': widths.map(width => `${width}px`).join(' '),
     '--project-overview-table-min-width': `${contentWidth}px`,
