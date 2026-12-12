@@ -483,12 +483,125 @@ test('startRendererDevelopmentServer 支持 watch: null 覆盖 vite.config.mjs �
       log: () => {},
     });
     try {
-      assert.notEqual(enabled.viteServer.config.server.watch, null);
-      assert.equal(enabled.viteServer.watcher.constructor.name, 'FSWatcher');
+    assert.notEqual(enabled.viteServer.config.server.watch, null);
+    assert.equal(enabled.viteServer.watcher.constructor.name, 'FSWatcher');
     } finally {
       await enabled.viteServer.close();
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('electronBootstrap 在 hidden/inactive/visible 三档均识别带主窗口角色标记的 show:false 主窗口，不误伤隐藏 worker', () => {
+  const bootstrapPath = join(repoRoot, 'scripts/development/features/desktop-probe/runtime/electronBootstrap.cjs');
+  const script = `
+    const Module = require('node:module');
+    Object.defineProperty(process, 'type', { value: 'browser', configurable: true });
+    const created = [];
+    class FakeBrowserWindow {
+      constructor(options) {
+        this.options = options;
+        this.shown = 0;
+        this.shownInactive = 0;
+        this.focusedEvents = 0;
+        this.destroyed = false;
+        this._listeners = new Map();
+        this.webContents = {
+          on: (event, fn) => {
+            const list = this._listeners.get(event) || [];
+            list.push(fn);
+            this._listeners.set(event, list);
+          },
+        };
+        created.push(this);
+      }
+      show() { this.shown += 1; }
+      showInactive() { this.shownInactive += 1; }
+      focus() {}
+      moveTop() {}
+      isDestroyed() { return this.destroyed; }
+      isFocused() { return false; }
+      emit(event) { if (event === 'focus') this.focusedEvents += 1; }
+    }
+    const fakeElectron = {
+      app: { setActivationPolicy: () => {}, focus: () => {}, quit: () => {} },
+      BrowserWindow: FakeBrowserWindow,
+      webContents: { getAllWebContents: () => [] },
+      session: { defaultSession: null },
+    };
+    const origLoad = Module._load;
+    Module._load = function(request, parent, isMain) {
+      if (request === 'electron') return fakeElectron;
+      return origLoad.call(this, request, parent, isMain);
+    };
+    require(${JSON.stringify(bootstrapPath)});
+    const { BrowserWindow } = require('electron');
+    const mainWin = new BrowserWindow({
+      width: 1400, height: 900, show: false,
+      webPreferences: { additionalArguments: ['--linnya-window-role=main'] },
+    });
+    const workerWin = new BrowserWindow({ width: 400, height: 300, show: false, webPreferences: {} });
+    const toyWin = new BrowserWindow({ width: 800, height: 600 });
+    for (const fn of mainWin._listeners.get('did-finish-load') || []) fn();
+    mainWin.show();
+    process.stdout.write(JSON.stringify({
+      main: {
+        width: mainWin.options.width,
+        height: mainWin.options.height,
+        useContentSize: mainWin.options.useContentSize === true,
+        showOption: mainWin.options.show,
+        bgThrottling: mainWin.options.webPreferences?.backgroundThrottling,
+        isFocused: mainWin.isFocused(),
+        focusedEvents: mainWin.focusedEvents,
+        shown: mainWin.shown,
+        shownInactive: mainWin.shownInactive,
+      },
+      worker: {
+        width: workerWin.options.width,
+        bgThrottling: workerWin.options.webPreferences?.backgroundThrottling,
+        shownInactive: workerWin.shownInactive,
+      },
+      toy: {
+        width: toyWin.options.width,
+        height: toyWin.options.height,
+        shownInactive: toyWin.shownInactive,
+      },
+    }));
+  `;
+
+  for (const mode of ['hidden', 'inactive', 'visible']) {
+    const out = execFileSync(process.execPath, ['-e', script], {
+      env: { ...process.env, LINNYA_PROBE_WINDOW: mode, LINNYA_PROBE_WIDTH: '1111', LINNYA_PROBE_HEIGHT: '777' },
+      encoding: 'utf8',
+    });
+    const jsonLine = out.trim().split('\n').at(-1);
+    const parsed = JSON.parse(jsonLine);
+
+    assert.equal(parsed.main.width, 1111, mode);
+    assert.equal(parsed.main.height, 777, mode);
+    assert.equal(parsed.main.useContentSize, true, mode);
+    assert.equal(parsed.worker.width, 400, mode);
+    assert.equal(parsed.worker.bgThrottling, undefined, mode);
+    assert.equal(parsed.toy.width, 1111, mode);
+    assert.equal(parsed.toy.height, 777, mode);
+
+    if (mode === 'hidden') {
+      assert.equal(parsed.main.bgThrottling, false);
+      assert.equal(parsed.main.isFocused, true);
+      assert.equal(parsed.main.focusedEvents, 1);
+      assert.equal(parsed.main.shown, 0);
+      assert.equal(parsed.main.shownInactive, 0);
+    } else if (mode === 'inactive') {
+      assert.equal(parsed.main.bgThrottling, false);
+      assert.equal(parsed.main.isFocused, true);
+      assert.equal(parsed.main.focusedEvents, 1);
+      // 主窗口在首帧后调用 show() 才转为 showInactive()，共一次；玩具窗口构造即 showInactive()。
+      assert.equal(parsed.main.shownInactive, 1);
+      assert.equal(parsed.toy.shownInactive, 1);
+    } else {
+      assert.equal(parsed.main.showOption, false);
+      assert.equal(parsed.main.shown, 1);
+    }
   }
 });

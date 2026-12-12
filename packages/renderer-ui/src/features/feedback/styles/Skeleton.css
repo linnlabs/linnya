@@ -33,28 +33,39 @@
 }
 
 .linnya-ui-skeleton-block {
+  position: relative;
   display: block;
   flex-shrink: 0;
   max-width: 100%;
+  overflow: hidden;
   background-color: var(--linnya-ui-skeleton-bg);
+}
+
+/* 使用伪元素配合 transform 驱动微光，保证主线程繁忙时仍由合成器线程稳定推进。 */
+.linnya-ui-skeleton-block::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 200%;
+  content: '';
+  pointer-events: none;
   background-image: linear-gradient(
     90deg,
     transparent 0%,
     var(--linnya-ui-skeleton-highlight) 50%,
     transparent 100%
   );
-  background-repeat: no-repeat;
-  background-size: 200% 100%;
   animation: linnya-ui-skeleton-shimmer var(--duration-loop) linear infinite;
 }
 
 @keyframes linnya-ui-skeleton-shimmer {
   from {
-    background-position: 150% 0;
+    transform: translateX(-75%);
   }
 
   to {
-    background-position: -50% 0;
+    transform: translateX(25%);
   }
 }
 
@@ -75,8 +86,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .linnya-ui-skeleton-block {
-    background-image: none;
+  .linnya-ui-skeleton-block::after {
+    display: none;
     animation: none;
   }
 }

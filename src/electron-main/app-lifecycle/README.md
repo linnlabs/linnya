@@ -40,3 +40,5 @@ Vite 环境或猜默认地址。详见[并行开发](../../../docs/development/e
 
 Backend ready 之前的启动失败由 Main 显示原生对话框，再走同一启动失败收口。对话框不依赖主窗口、Renderer 或 Preload，只有「重新启动」「复制诊断信息」「退出」三个按钮；复制后重新显示同一对话框，不提供删除数据、重置或跳过迁移。原因来自 App Server 的 `startup_failure` 类别（磁盘已满、无法读写数据目录、磁盘读写出错、数据被占用、数据来自更早或更新的版本、数据升级失败、数据文件损坏）；Main 自身的启动失败没有类别，按原因未知说明并附上错误文案。只有版本准入拒绝时才说“原数据没有改动”；迁移失败如实说明停在哪一步、这一步已回滚。诊断信息只含版本、系统、类别、错误码、迁移步骤、数据目录和错误文案，用户主目录写成 `~`。文案与诊断由 `functions/describeStartupFailureDialog.ts` 生成，按钮循环在 `orchestration/presentStartupFailureDialog.ts`。
 凭据文件损坏等可修复错误不能只记日志后静默退出；文件适配器仅提供不含凭据内容的错误消息。
+
+主窗口为消除冷启动白屏与主题闪变，创建时固定使用 `show: false`、带主窗口角色参数 `--linnya-window-role=main`，并从 profile 配置同步读取上次持久化的主题偏好（`'light' | 'dark' | 'moon-blue' | 'system'`）与 `nativeTheme.shouldUseDarkColors` 解析原生窗口 `backgroundColor`（精确对齐 `@linnya/renderer-ui` 的 `--color-bg-default`）。`index.html` 在任何脚本和样式加载前通过内联同步脚本按本地存储与系统偏好设置 `data-linnya-ui-theme` 及初始底色；Renderer 首帧挂载完成并经过 `onNextPaint` 后经 preload 发出 `window-first-paint-ready` 揭示窗口，`createWindowFirstPaintRevealController` 同时维护 `ready-to-show` 短兜底、绝对超时与 `did-fail-load` 兜底，保证异常场景不会永久隐藏。主题偏好与背景色合同唯一定义于 `src/shared/app-lifecycle/definitions/mainWindowPresentation.ts`。

@@ -56,6 +56,7 @@
  */
 
 import { watch, onMounted, onUnmounted, computed } from 'vue'
+import './styles/WebManualCitationForm.css'
 import { DraggablePanel } from '@linnya/renderer-ui'
 import { useCitationPanelStore } from '../store/useCitationPanelStore'
 import { useUIStore } from '@/shared/stores/ui'

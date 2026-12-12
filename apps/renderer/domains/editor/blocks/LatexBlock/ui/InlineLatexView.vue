@@ -17,6 +17,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, inject } from 'vue';
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3';
+import '@/shared/math/katexRuntime';
 import { renderWorkspaceLatex } from '@linnya/markdown-document-core/workspace-presentation';
 import { useLatexEditorStore } from '../store/latexEditor'; // Uncomment and import store
 import { EDITOR_KEY } from '../../../core/tokens';

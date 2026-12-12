@@ -1,3 +1,4 @@
+import { effectScope } from 'vue';
 import { buildConversationReferencePreview } from '@/domains/conversation/functions/conversationReferences';
 import {
   registerConversationReferenceKind,
@@ -62,4 +63,20 @@ export function installBuiltinConversationInputContributions(): void {
   registerConversationInputExtension(
     createTableFillConversationInputExtension(useTableFillWorkflow()),
   );
+}
+
+let builtinConversationInputInstalled = false;
+
+/**
+ * 在首次挂载对话表面（WorkspaceStage / ProjectOverviewPage）时安装一次内置 composer 贡献。
+ * 使用 detached effectScope，避免页面切换卸载时销毁应用级输入扩展响应式订阅，
+ * 同时避免入口静态装配把 Tiptap / TableBlock 拖进首屏入口 chunk。
+ */
+export function ensureBuiltinConversationInputContributionsInstalled(): void {
+  if (builtinConversationInputInstalled) return;
+  builtinConversationInputInstalled = true;
+  const scope = effectScope(true);
+  scope.run(() => {
+    installBuiltinConversationInputContributions();
+  });
 }

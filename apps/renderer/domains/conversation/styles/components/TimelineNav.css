@@ -16,7 +16,6 @@
   opacity: 1;
   pointer-events: none;
   transform: translateX(0);
-  will-change: transform, opacity;
 }
 
 .timeline-nav > * {

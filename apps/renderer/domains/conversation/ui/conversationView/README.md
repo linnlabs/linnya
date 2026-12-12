@@ -153,4 +153,4 @@ transform 会影响 `getBoundingClientRect()` 和滚动溢出区域，所以不�
 `pnpm run test:conversation-command-permissions:electron` 在登记前检查底栏被遮罩盖住。
 
 输入框未配置模型时的边框装饰由 model-setup track 的 `overflow: clip` 约束。CSS mask 只约束绘制，
-不能单独阻止沿路径运动的光场扩张祖先 scrollHeight；不能通过反复滚到底补偿装饰造成的虚假滚动范围。
+不能单独阻止旋转光场扩张祖先 scrollHeight；不能通过反复滚到底补偿装饰造成的虚假滚动范围。
