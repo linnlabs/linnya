@@ -53,8 +53,61 @@ export async function assertGeneratedChartRenders(model: PresentationRenderModel
   console.log('generated line/percent bar -> RenderModel -> worker codec -> PNG passed');
 }
 
+export async function assertTransparentChartRenders(): Promise<void> {
+  const chartRequest: SlideRasterRequest = {
+    requestId: 'slides-chart-transparent-export-smoke',
+    slide: {
+      slideId: 'chart-export-slide',
+      index: 0,
+      layoutKey: 'blank',
+      background: { paint: { type: 'none' } },
+      elements: [{
+        id: 'chart-export',
+        kind: 'chart',
+        box: { x: 0, y: 0, w: 6, h: 3, unit: 'in' },
+        zIndex: 0,
+        chartType: 'column',
+        categories: ['Q1', 'Q2', 'Q3'],
+        series: [{ name: '收入', values: [12, 20, 16] }],
+        palette: ['#2563EB'],
+      }],
+    },
+    slideSize: { width: 6, height: 3, unit: 'in' },
+    profile: {
+      id: 'slides-chart-transparent-export-smoke-v1',
+      viewportWidthPx: 576,
+      viewportHeightPx: 288,
+      pixelRatio: 2,
+      format: 'png',
+      transparentBackground: true,
+    },
+  };
+  const raster = parseSlideRasterResult(
+    await invokeHiddenWorker('slides-raster', chartRequest),
+  );
+  if (raster.status === 'failure') {
+    throw new Error(`chart raster failed: ${raster.error.code}: ${raster.error.message}`);
+  }
+  const decoded = await sharp(raster.bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  if (decoded.info.width !== 1152 || decoded.info.height !== 576) {
+    throw new Error('Chart export raster returned unexpected dimensions');
+  }
+  const cornerAlpha = decoded.data[3];
+  let opaquePixels = 0;
+  for (let index = 3; index < decoded.data.length; index += decoded.info.channels) {
+    if (decoded.data[index] > 0) opaquePixels += 1;
+  }
+  if (cornerAlpha !== 0 || opaquePixels < 1000) {
+    throw new Error(
+      `Chart export raster lost transparency or chart content: corner=${cornerAlpha}, opaque=${opaquePixels}`,
+    );
+  }
+  console.log(`transparent ECharts export passed: ${raster.widthPx}x${raster.heightPx}`);
+  await assertChartPlotBackgrounds(chartRequest);
+}
+
 /** 非笛卡尔图表不能通过全图背景色伪造 plot-area，否则会覆盖图例通道。 */
-export async function assertChartPlotBackgrounds(request: SlideRasterRequest): Promise<void> {
+async function assertChartPlotBackgrounds(request: SlideRasterRequest): Promise<void> {
   const chart = request.slide.elements[0];
   if (chart?.kind !== 'chart') throw new Error('Chart fidelity requires a chart fixture');
   for (const chartType of ['pie', 'radar'] as const) {

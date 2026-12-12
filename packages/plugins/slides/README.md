@@ -265,9 +265,12 @@ host 不复制 presentation 字段。
 - renderer 构建边界：`pnpm --filter @plugin/slides build:renderer`（每个 JS
   chunk ≤ 500 kB，禁止 TypeScript）
 - 栅格 worker 单独构建：`pnpm --dir packages/plugins/slides run build:raster-worker`
-- 真实 Electron 栅格 smoke：`pnpm --dir packages/plugins/slides run smoke:raster-worker`（包含真实 deck.js
-  → RenderModel → 960×540 PNG、系统 Latin / East
-  Asian 候选查询、主题字体继承、可见文本像素检查、1920px 透明 SVG Graphic fallback，以及 2× 透明 ECharts 图表）
+- 真实 Electron 栅格 smoke 用 `pnpm --dir packages/plugins/slides run smoke:raster-worker`。
+  [入口](./dev/tools/rasterWorkerSmoke.ts) 管理隐藏 worker、共享夹具和执行顺序。同目录的场景模块核对
+  Paint、1920px 透明 SVG Graphic fallback、旋转、2× 透明 ECharts 与生成图表、真实 deck.js 经 RenderModel
+  渲染的 960×540 形状几何、PNG 与 RGBA 逐像素一致性、照片上的文字对比度和 JPEG 截图发布。
+  [系统字体](./dev/tools/rasterSystemFontFidelity.ts) 从本机选择 Latin 和 East Asian 字体，验证主题继承与可见像素，
+  并在同一字体环境里检查[末字裁切](./dev/tools/rasterTextClippingFidelity.ts)、文本自适应宽度和字形强调。
 - 真实 Chromium PDF smoke：`pnpm --dir packages/plugins/slides run smoke:pdf-export`（验证两页栅格 PDF、PDF 签名、页数和 16:9 物理页面尺寸）
 - SVG Phase 0 原型严格类型检查：`pnpm --dir packages/plugins/slides run typecheck:svg-phase0`
 - SVG Phase 0 admission / Chromium / Sharp / PPTX 验证：`pnpm --dir packages/plugins/slides run validate:svg-phase0`；附加真实样本统计时传 `--corpus <svg-directory>`。该入口保留为兼容性研究基线，不代替正式生产测试。
