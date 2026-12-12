@@ -903,10 +903,10 @@ async function startNewConversationDraft(cdp) {
 
 async function runProjectionNavigationInterleaving(cdp, options) {
   const result = await evaluate(cdp, `(async () => {
-    const { useAssistantStore } = await import(
-      '/apps/renderer/domains/conversation/store/assistantStore.ts'
+    const { useConversationProjectionActions } = await import(
+      '/apps/renderer/domains/conversation/projectionActions.ts'
     );
-    const assistantStore = useAssistantStore();
+    const { handleSseEvent } = useConversationProjectionActions();
     const conversationId = 'e2e-conversation-a';
     const turnId = ${JSON.stringify(options.turnId)};
     const answerId = ${JSON.stringify(options.answerId)};
@@ -915,7 +915,7 @@ async function runProjectionNavigationInterleaving(cdp, options) {
       execution_id: ${JSON.stringify(options.executionId)},
     };
 
-    const firstChunk = await assistantStore.handleSseEvent(conversationId, {
+    const firstChunk = await handleSseEvent(conversationId, {
       ...executionScope,
       type: 'final_answer_chunk',
       id: ${JSON.stringify(`${options.answerId}-chunk-0`)},
@@ -937,7 +937,7 @@ async function runProjectionNavigationInterleaving(cdp, options) {
     }
     navigationTarget.click();
 
-    const lastChunk = await assistantStore.handleSseEvent(conversationId, {
+    const lastChunk = await handleSseEvent(conversationId, {
       ...executionScope,
       type: 'final_answer_chunk',
       id: ${JSON.stringify(`${options.answerId}-chunk-1`)},
@@ -951,7 +951,7 @@ async function runProjectionNavigationInterleaving(cdp, options) {
     });
     if (!lastChunk.success) return { phase: 'last-chunk', result: lastChunk };
 
-    const terminal = await assistantStore.handleSseEvent(conversationId, {
+    const terminal = await handleSseEvent(conversationId, {
       ...executionScope,
       type: 'final_answer',
       id: answerId,
@@ -972,16 +972,17 @@ async function runProjectionNavigationInterleaving(cdp, options) {
 
 async function runProjectionFailureNavigationInterleaving(cdp) {
   const result = await evaluate(cdp, `(async () => {
-    const [{ useAssistantStore }, { reconcileInteractiveRunTransportOutcome }] = await Promise.all([
-      import('/apps/renderer/domains/conversation/store/assistantStore.ts'),
+    const [{ useConversationProjectionActions }, run] = await Promise.all([
+      import('/apps/renderer/domains/conversation/projectionActions.ts'),
       import('/apps/renderer/domains/conversation/features/interactive-run/index.ts'),
     ]);
-    const assistantStore = useAssistantStore();
+    const { handleSseEvent } = useConversationProjectionActions();
+    const { useInteractiveRunStore, reconcileInteractiveRunTransportOutcome } = run;
     const conversationId = 'e2e-conversation-a';
     const controller = new AbortController();
-    assistantStore.startInteractiveRun(controller);
+    useInteractiveRunStore().beginStart(conversationId, controller);
 
-    const projection = await assistantStore.handleSseEvent(conversationId, {
+    const projection = await handleSseEvent(conversationId, {
       type: 'final_answer',
       id: 'e2e-protocol-failure-answer',
       timestamp: Date.now(),

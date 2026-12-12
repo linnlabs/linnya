@@ -4,8 +4,7 @@ import type { AppServerProcessIdentity } from '../../infra/adapters/app-server-p
 import { Logger } from '../../shared/logger';
 import {
   assertReadablePath,
-  resolveDocImageInputPath,
-  type ReadPathOperation,
+  isMediaFileMissing,
 } from '../ipc/handlers/system/media-path-rules';
 import {
   getMediaProtocolPrivilegedScheme,
@@ -14,7 +13,7 @@ import {
 
 const mediaScheme = MEDIA_PROTOCOL_SCHEME;
 const mediaLoadHost = 'load';
-const supportedOperations = new Set<ReadPathOperation>(['image', 'generated-image', 'doc-image', 'audio']);
+const supportedOperations = ['image', 'generated-image', 'doc-image', 'audio'] as const;
 let isMediaProtocolHandlerRegistered = false;
 const logger = new Logger('MediaProtocol');
 type MediaBackend = Pick<AppServerProcessIdentity, 'apiPort' | 'rendererSessionToken'>;
@@ -36,8 +35,8 @@ function decodeBase64Url(value: string): string | null {
   }
 }
 
-function isSupportedOperation(value: string): value is ReadPathOperation {
-  return supportedOperations.has(value as ReadPathOperation);
+function isSupportedOperation(value: string): value is (typeof supportedOperations)[number] {
+  return supportedOperations.some(operation => operation === value);
 }
 
 function buildFileFetchOptions(request: Pick<Request, 'headers'>): { headers?: Headers } {
@@ -97,13 +96,10 @@ export async function handleMediaProtocolRequest(request: Pick<Request, 'url' | 
   }
 
   try {
-    const inputPath = operation === 'doc-image'
-        ? await resolveDocImageInputPath(decodedPath)
-        : decodedPath;
-    const readablePath = await assertReadablePath(inputPath, { operation });
-    return await net.fetch(pathToFileURL(readablePath).toString(), buildFileFetchOptions(request));
+    const { filePath } = await assertReadablePath(decodedPath, operation);
+    return await net.fetch(pathToFileURL(filePath).toString(), buildFileFetchOptions(request));
   } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+    if (isMediaFileMissing(error)) {
       return textResponse('not found', 404);
     }
     return textResponse('forbidden', 403);

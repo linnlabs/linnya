@@ -48,7 +48,8 @@
               <h4>{{ selectedSource.displayName }}</h4>
               <HoverTooltip
                 v-if="
-                  selectedSource.kind === 'provider' || selectedSource.kind === 'custom_provider'
+                  (selectedSource.kind === 'provider' && !isRefreshBlockedByCredential) ||
+                  selectedSource.kind === 'custom_provider'
                 "
                 :text="refreshUnavailableMessage || refreshLabel"
               >
@@ -73,7 +74,7 @@
               class="model-visibility-provider-actions"
             >
               <IconButton
-                v-if="selectedSource.credentialKind === 'api_key'"
+                v-if="canReplaceSelectedCredential"
                 :label="settingsMessage('settings.modelPicker.replaceApiKey')"
                 class="model-visibility-provider-edit"
                 :disabled="isMutating"
@@ -185,7 +186,7 @@
           >
             <SettingsFeedback kind="error" :message="credentialUnavailableMessage" />
             <ActionButtons
-              v-if="selectedSource.credentialKind === 'api_key'"
+              v-if="canReplaceSelectedCredential"
               :primary-action-text="settingsMessage('settings.modelPicker.replaceApiKey')"
               :secondary-action-text="settingsMessage('settings.modelPicker.removeProvider')"
               :is-primary-action-disabled="isMutating"
@@ -356,6 +357,20 @@ async function refreshSourceModels(source: ModelVisibilitySource): Promise<void>
 const selectedSource = computed(
   () => sources.value.find(source => source.id === selectedSourceId.value) ?? null
 );
+const isRefreshBlockedByCredential = computed(() => {
+  const source = selectedSource.value;
+  return (
+    source?.kind === 'provider' && source.credentialKind === 'api_key' && !source.credentialAvailable
+  );
+});
+const canReplaceSelectedCredential = computed(() => {
+  const source = selectedSource.value;
+  return (
+    source?.kind === 'provider' &&
+    source.credentialKind === 'api_key' &&
+    (source.credentialAvailable || source.credentialUnavailableReason === 'missing')
+  );
+});
 const refreshLabel = computed(() =>
   settingsMessage(
     isRefreshingSourceId.value === selectedSource.value?.id
@@ -375,7 +390,8 @@ const refreshUnavailableMessage = computed(() => {
   const source = selectedSource.value;
   if (source?.kind === 'custom_provider' && source.capabilityApiFormat)
     return settingsMessage('settings.addModel.capability.manualModels');
-  if (source?.kind !== 'provider' || source.canRefreshModels) return '';
+  if (source?.kind !== 'provider' || source.canRefreshModels || isRefreshBlockedByCredential.value)
+    return '';
   return settingsMessage(
     source.credentialKind === 'none'
       ? 'settings.modelPicker.localRefreshUnavailable'
@@ -388,19 +404,26 @@ const filteredModels = computed(() =>
 const filteredUnadmittedModels = computed(() =>
   selectedSource.value ? filterUnadmittedModels(selectedSource.value, modelQuery.value) : []
 );
-// 后端按“connection 支持按定义重建、且定义里仍有该模型”判定；有一条可修复就给刷新修复。
-const canRepairSelectedSource = computed(
+// repairable 只说明目录能重建该模型；更新 Key 后重读快照才重新开放刷新和修复。
+const hasRepairableSelectedModels = computed(
   () =>
     selectedSource.value?.kind === 'provider' &&
     selectedSource.value.unadmittedModels.some(model => model.repairable)
 );
-const unadmittedDescription = computed(() =>
-  canRepairSelectedSource.value && selectedSource.value
-    ? settingsMessage('settings.modelPicker.invalid.description.repairable', {
-        providerName: selectedSource.value.displayName,
-      })
-    : settingsMessage('settings.modelPicker.invalid.description.removeOnly')
+const canRepairSelectedSource = computed(
+  () => hasRepairableSelectedModels.value && !isRefreshBlockedByCredential.value
 );
+const unadmittedDescription = computed(() => {
+  if (canRepairSelectedSource.value && selectedSource.value) {
+    return settingsMessage('settings.modelPicker.invalid.description.repairable', {
+      providerName: selectedSource.value.displayName,
+    });
+  }
+  if (hasRepairableSelectedModels.value && canReplaceSelectedCredential.value) {
+    return settingsMessage('settings.modelPicker.invalid.description.disabled');
+  }
+  return settingsMessage('settings.modelPicker.invalid.description.removeOnly');
+});
 const isMutating = computed(
   () =>
     isRefreshingSourceId.value !== null ||
@@ -412,6 +435,13 @@ const isSelectedSourceDisabled = computed(
   () => selectedSource.value?.kind === 'provider' && !selectedSource.value.pickerEnabled
 );
 const credentialUnavailableMessage = computed(() => {
+  if (isRefreshBlockedByCredential.value) {
+    return settingsMessage(
+      canReplaceSelectedCredential.value
+        ? 'settings.modelPicker.credentialReason.updateApiKey'
+        : 'settings.modelPicker.credentialReason.connectionMissing'
+    );
+  }
   const reason =
     selectedSource.value?.kind === 'provider'
       ? selectedSource.value.credentialUnavailableReason

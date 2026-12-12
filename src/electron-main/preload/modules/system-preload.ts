@@ -290,10 +290,8 @@ export function buildSystemPreloadApi(ipcRenderer: IpcRenderer) {
       return ipcRenderer.invoke('save-audio-file', audioDataBuffer, mimeType);
     },
 
-    loadAudioFileAsDataURL: (filePath: string) => {
-      console.log(`[Preload] Requesting to load audio file as Data URL: ${filePath}`);
-      return ipcRenderer.invoke('load-audio-file-as-data-url', filePath);
-    },
+    loadAudioFileAsDataURL: (filePath: string) =>
+      ipcRenderer.invoke('load-audio-file-as-data-url', filePath),
 
     getFileSize: (filePath: string) => ipcRenderer.invoke('get-file-size', filePath),
     showItemInFolder: (filePath: string) => ipcRenderer.invoke('show-item-in-folder', filePath),

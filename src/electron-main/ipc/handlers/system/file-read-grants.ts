@@ -1,16 +1,22 @@
 import { isObjectLike } from '@linnya/foundation';
 import fs from 'fs/promises';
+import path from 'node:path';
 
 const grantedReadRealPaths = new Set<string>();
-
-
+const grantedReadSelections = new Map<string, string>();
 
 export function clearSessionReadGrantsForTests(): void {
   grantedReadRealPaths.clear();
+  grantedReadSelections.clear();
 }
 
 export function isReadGranted(realPath: string): boolean {
   return grantedReadRealPaths.has(realPath);
+}
+
+export function getReadGrantTarget(requestedPath: string): string | undefined {
+  return grantedReadSelections.get(requestedPath)
+    ?? (isReadGranted(requestedPath) ? requestedPath : undefined);
 }
 
 export async function issueReadGrant(filePath: string): Promise<string | null> {
@@ -21,6 +27,8 @@ export async function issueReadGrant(filePath: string): Promise<string | null> {
   }
 
   grantedReadRealPaths.add(realPath);
+  // 系统选择器可能返回别名。记下当时选中的地址和目标，定位时才能先查授权，再复核链接。
+  grantedReadSelections.set(path.resolve(filePath), realPath);
   return realPath;
 }
 
