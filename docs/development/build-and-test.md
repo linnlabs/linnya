@@ -142,6 +142,7 @@ Sandbox 的跨平台打包验收入口是 `test:shell-tool:formal-electron-sandb
 `pnpm run test:renderer` 同时运行两个互斥 project：`renderer` 只消费生产 Renderer catalog；
 `renderer-host-integration` 复用根配置，覆盖真实 Markdown schema、normalization 与插件 manifest
 对照。跨层文件在 `scripts/test-runner/definitions/rendererTestScope.ts` 显式登记，不放宽生产 alias。
+CI 的 `guard:renderer-module-resolution` 检查直接导入 Host `src/` alias 的 Renderer 测试是否已登记。
 可用 `--project renderer` 或 `--project renderer-host-integration` 定向验证；两类都属于正式 Renderer gate。
 
 根 Vitest 配置只从 `src/`、`apps/`、`packages/` 和 `scripts/` 发现测试，并排除依赖、

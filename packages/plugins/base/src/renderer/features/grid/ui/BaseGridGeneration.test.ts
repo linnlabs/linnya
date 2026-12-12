@@ -265,11 +265,15 @@ describe('BaseGrid AI column UI', () => {
       return result;
     }
     async function select(selector: string, text: string) {
-      element(selector).click();
-      await nextTick();
-      const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
-      const option = options.find(item => item.textContent?.trim() === text);
-      if (!option) throw new Error(`未找到选项：${text}`);
+      // 关联表图片列要等异步读取完才渲染下拉，菜单也经 portal 挂到 body；全量并发时一个 tick 内未必出现，等控件和选项真正出现再点。
+      const trigger = await vi.waitFor(() => element(selector));
+      trigger.click();
+      const option = await vi.waitFor(() => {
+        const found = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+          .find(item => item.textContent?.trim() === text);
+        if (!found) throw new Error(`未找到选项：${text}`);
+        return found;
+      });
       option.click();
       await nextTick();
     }

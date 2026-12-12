@@ -113,6 +113,16 @@ export function useSelectFocusNavigation({
     void nextTick(focusTrigger);
   }
 
+  /**
+   * 选中动作执行前先把焦点放回触发器（WAI-ARIA 菜单按钮的约定：选项动作开始时焦点已在触发器上）。
+   * 选项动作若打开弹窗，弹窗打开时记下的“关闭后还给谁”才是触发器；否则记下的是随菜单卸载的选项按钮，
+   * 弹窗关闭时无处可还，焦点落到 body。事后在 nextTick 里归还来不及：那时焦点已经进了弹窗，会被当成“交给别处”而放弃。
+   * 动作自己要聚焦输入框等元素时，在这之后发生，不受影响。
+   */
+  function returnFocusToTriggerBeforeAction() {
+    focusTrigger();
+  }
+
   function focusFirstOrSelected(panel: HTMLElement | null) {
     if (!(panel instanceof HTMLElement)) return;
     const selected = panel.querySelector('button.select-option.is-selected:not(:disabled)');
@@ -222,5 +232,6 @@ export function useSelectFocusNavigation({
     handleNestedSubmenuKeydown,
     openFromKeyboard,
     restoreTriggerFocus,
+    returnFocusToTriggerBeforeAction,
   };
 }

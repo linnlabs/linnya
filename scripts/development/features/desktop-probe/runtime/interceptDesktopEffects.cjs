@@ -4,7 +4,7 @@ const { appendFileSync } = require('node:fs');
 const interceptMessageBoxes = require('./interceptMessageBoxes.cjs');
 
 module.exports = function interceptDesktopEffects(electron, journal, { explore, messageBoxes }) {
-  const { BrowserWindow, clipboard, dialog, ipcMain, Menu, Notification, shell, systemPreferences } = electron;
+  const { BrowserWindow, clipboard, dialog, ipcMain, Notification, shell, systemPreferences } = electron;
   appendFileSync(journal, '', { mode: 0o600 });
 
   function record(method, args, details) {
@@ -31,7 +31,6 @@ module.exports = function interceptDesktopEffects(electron, journal, { explore, 
   intercept(dialog, 'dialog', 'showOpenDialog', async () => ({ canceled: true, filePaths: [] }));
   intercept(dialog, 'dialog', 'showSaveDialog', async () => ({ canceled: true }));
   intercept(dialog, 'dialog', 'showErrorBox', () => {});
-  intercept(Menu.prototype, 'Menu', 'popup', () => {});
   Notification.prototype.show = function show() {
     // 交回通知对象的生命周期引用，同时跳过操作系统，也不把正文带进证据。
     record('Notification.show', []);

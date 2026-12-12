@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createApp, defineComponent, h, nextTick, ref, type App, type Ref } from 'vue';
-import { AlertDialog, ImagePreviewModal, Modal, useModalOverlay } from '@linnya/renderer-ui';
+import { createApp, defineComponent, h, nextTick, ref, Transition, type App, type Ref } from 'vue';
+import { AlertDialog, CustomSelect, ImagePreviewModal, Modal, useModalOverlay } from '@linnya/renderer-ui';
 
 const mountedApps: Array<{ readonly app: App; readonly host: HTMLElement }> = [];
 
@@ -247,5 +247,65 @@ describe('弹窗的键盘焦点', () => {
     own.value = false;
     await settle();
     expect(document.activeElement).toBe(element('#thumb'));
+  });
+});
+
+describe('从下拉菜单打开的弹窗', () => {
+  /** 菜单项“历史”打开弹窗；auto 是自带触发器的菜单，manual 是业务自管开关、外部按钮当触发器的菜单（带退场过渡）。 */
+  function mountMenuPage(mode: 'auto' | 'manual', visible: Ref<boolean>): void {
+    const menuOpen = ref(mode === 'manual');
+    const triggerRef = ref<HTMLElement | null>(null);
+    const options = [{ value: 'history', text: '历史' }];
+    mount(() => h('div', [
+      h('button', {
+        id: 'menu-trigger',
+        ref: triggerRef,
+        onClick: () => { menuOpen.value = !menuOpen.value; },
+      }, '更多'),
+      mode === 'auto'
+        ? h(CustomSelect, {
+          modelValue: null,
+          options,
+          'onUpdate:modelValue': () => { visible.value = true; },
+        })
+        : h(Transition, { name: 'menu-fade' }, () => (menuOpen.value
+          ? h(CustomSelect, {
+            modelValue: null,
+            manualMode: true,
+            parentIsOpen: true,
+            externalTriggerRef: triggerRef,
+            options,
+            'onUpdate:modelValue': () => { menuOpen.value = false; visible.value = true; },
+            onClose: () => { menuOpen.value = false; },
+          })
+          : null)),
+      h(Modal, { isVisible: visible.value, title: '历史', onClose: () => { visible.value = false; } }, {
+        default: () => h('button', { id: 'inside' }, '里面'),
+      }),
+    ]));
+  }
+
+  async function settleMenu(): Promise<void> {
+    await settle();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    await settle();
+  }
+
+  it.each(['auto', 'manual'] as const)('%s 菜单：关闭弹窗后焦点回到打开菜单的触发器', async (mode) => {
+    const visible = ref(false);
+    mountMenuPage(mode, visible);
+    const trigger = mode === 'auto' ? element('.select-trigger') : element('#menu-trigger');
+    if (mode === 'auto') trigger.click();
+    await settleMenu();
+
+    const option = element('button.select-option');
+    option.focus();
+    option.click();
+    await settleMenu();
+    expect(document.activeElement).toBe(element('.modal-container'));
+
+    visible.value = false;
+    await settleMenu();
+    expect(document.activeElement).toBe(trigger);
   });
 });
