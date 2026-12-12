@@ -1,5 +1,6 @@
 import { onBrowserIdle } from '@linnya/renderer-ui';
 import { computed, onScopeDispose, watch } from 'vue';
+import { useDocumentTabsStore } from '@/app/document-tabs';
 import { useNavigationScope } from '@/app/navigation';
 import { useCreatableDocumentTypes, useRendererPluginEntriesSyncPending } from '@/app/plugins/composables';
 import type { DocumentTypeContribution } from '@/app/plugins/types';
@@ -28,11 +29,13 @@ export function useProjectDocumentSurfacePreparation(): void {
   // 首次注册完成前，内置文档已经可见，提前预热会和插件入口争用主线程。
   // 后续同步只按实际类型增删更新队列，不能反复取消已准备好的页面。
   const initialRegistrationSettled = computed<boolean>(settled => settled || !syncPending.value);
-  const visibleTypes = computed(() => new Set(tree.flatProjectTree.map(node => node.type)));
   const navigation = useNavigationScope();
+  const documentTabs = useDocumentTabsStore();
   const layout = useLayoutStore();
-  const usedTypes = new Set<string>();
-  let previousProject: string | null = null;
+  const visibleTypes = computed(() => {
+    const project = navigation.currentProjectId;
+    return new Set(project && tree.loadedProjectId === project ? tree.flatProjectTree.map(node => node.type) : []);
+  });
   let lastRecordedOpenKey: string | null = null;
 
   const preparationQueue = createDocumentSurfacePreparationQueue<PreparableDocumentTypeContribution>({
@@ -50,19 +53,18 @@ export function useProjectDocumentSurfacePreparation(): void {
 
   watch(() => ({
     project: navigation.currentProjectId,
-    loading: tree.loadingProjectId,
-    loaded: tree.loadedProjectId,
+    tabs: documentTabs.stateFor(navigation.currentProjectId).tabs,
     visible: visibleTypes.value,
     active: layout.state.activeDocument,
     types: enabled.value,
-  }), ({ project, loading, loaded, visible, active, types }, previous) => {
+  }), ({ project, tabs, visible, active, types }, previous) => {
+    const changedProject = previous !== undefined && previous.project !== project;
+    // 新旧项目可能有完全相同的文档类型，但旧队列的取消信号只属于旧项目。
+    if (changedProject) preparationQueue.syncTargets([]);
     for (const type of previous?.types ?? []) {
       if (!types.includes(type)) type.setSurfaceRetention?.(false);
     }
-    if (project !== previousProject) usedTypes.clear();
-    previousProject = project;
     if (active && active.projectId === project) {
-      usedTypes.add(active.type);
       const openKey = `${active.projectId}:${active.id}:${active.type}`;
       if (openKey !== lastRecordedOpenKey) {
         lastRecordedOpenKey = openKey;
@@ -76,12 +78,13 @@ export function useProjectDocumentSurfacePreparation(): void {
     } else if (!active) {
       lastRecordedOpenKey = null;
     }
-    // 新项目的根节点尚未返回时保留停放槽；两个都有画布的项目可以直接交接。
-    if (project && loading === project && loaded !== project) return;
+    // 折叠目录不会关闭标签，删除文档则会移除标签。只按当前仍存在的文档留存，
+    // 否则本项目打开过一次的类型在最后一份文档删除后仍会占用 GPU。
     for (const type of types) {
-      type.setSurfaceRetention?.(Boolean(project) && (
-        (loaded === project && visible.has(type.nodeType)) || usedTypes.has(type.activeDocumentType)
-      ));
+      if (!type.setSurfaceRetention) continue;
+      const retain = visible.has(type.nodeType) || tabs.some(tab => tab.type === type.activeDocumentType);
+      if (changedProject && retain) type.setSurfaceRetention(false);
+      type.setSurfaceRetention(retain);
     }
   }, { immediate: true, flush: 'post' });
 
