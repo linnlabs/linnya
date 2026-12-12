@@ -8,7 +8,8 @@ export const HISTORY_USAGE = `Usage:
   linnya history <workspace:/path> [--limit <1..200>] [--json]`;
 
 export const DIFF_USAGE = `Usage:
-  linnya diff <workspace:/path> [--from <order|versionId|current>] [--to <order|versionId|current>] [--mode normalized|raw | --raw] [--line-endings normalize|preserve] [--context <0..20>] [--out] [--json]`;
+  linnya diff <workspace:/path> [--from <order|versionId|current|prev|previous>] [--to <order|versionId|current>] [--mode normalized|raw | --raw] [--line-endings normalize|preserve] [--context <0..20>] [--out] [--json]
+  prev or previous selects the retained version immediately before --to. --to defaults to current.`;
 
 export const RESTORE_USAGE = `Usage:
   linnya restore <workspace:/path> --to <order> --yes [--json]
@@ -64,6 +65,9 @@ function parseVersionTargetToken(raw: string, flag: string): DocumentVersionTarg
   const lowered = trimmed.toLowerCase();
   if (lowered === 'current' || lowered === 'latest') {
     return { kind: 'current' };
+  }
+  if (lowered === 'prev' || lowered === 'previous') {
+    return { kind: 'previous_retained' };
   }
   const orderMatch = /^v?(\d+)$/iu.exec(trimmed);
   if (orderMatch) {
@@ -145,7 +149,11 @@ export function parseDiffCommand(argv: readonly string[]): DiffCliCommand {
       continue;
     }
     if (token === '--to' || token === '--to-version') {
-      to = parseVersionTargetToken(requireValue(argv, index, token), token);
+      const target = parseVersionTargetToken(requireValue(argv, index, token), token);
+      if (target.kind === 'previous_retained') {
+        throw new Error(`${token} requires an absolute version. Use prev or previous with --from.`);
+      }
+      to = target;
       index += 1;
       continue;
     }

@@ -250,6 +250,23 @@ describe('Core CLI linnya history / diff / restore (real SQLite + dual-entry par
     expect(parsedDiff.output.inlineText).toContain('+Hello v2');
   });
 
+  it.each(['prev', 'previous'])('compares %s with an explicit historical target across a retention gap', async alias => {
+    for (const order of [4, 6]) {
+      db.prepare('INSERT INTO document_versions(id, node_id, version_number, content_json, char_count, created_at, author_id) VALUES (?, ?, ?, ?, ?, ?, NULL)')
+        .run(`v${order}`, 'md-1', order, markdownDocJson(`Hello v${order}`), 8, order * 1000);
+    }
+    const args = ['diff', 'workspace:/notes.md', '--from', alias, '--to', '4'];
+    const shell = await runViaShell(args);
+    expect(shell.exitCode).toBe(0);
+    const external = await runViaExternalCoreCliTool(args);
+    expect(external.stdout).toBe(shell.stdout);
+    const report = DocumentVersionDiffReportSchema.parse(JSON.parse(shell.stdout));
+    expect(report.from.order).toBe(2);
+    expect(report.to.order).toBe(4);
+    expect(report.output.inlineText).toContain('-Hello v2');
+    expect(report.output.inlineText).toContain('+Hello v4');
+  });
+
   it('restores committed Markdown and preserves its source even after that source is pruned', async () => {
     const path = 'workspace:/notes.md';
     const result = await runViaExternalCoreCliTool(['restore', path, '--to', '1', '--yes']);

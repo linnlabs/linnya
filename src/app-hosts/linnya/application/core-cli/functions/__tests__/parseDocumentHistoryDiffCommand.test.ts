@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   parseDiffCommand,
   parseHistoryCommand,
+  parseRestoreCommand,
 } from '../parseDocumentHistoryDiffCommand';
 
 describe('parseDocumentHistoryDiffCommand', () => {
@@ -60,5 +61,15 @@ describe('parseDocumentHistoryDiffCommand', () => {
     expect(() => parseDiffCommand(['workspace:/notes.md', '--mode', 'normalized', '--raw'])).toThrow('Conflicting mode');
     expect(() => parseDiffCommand(['workspace:/notes.md', '--context', '25'])).toThrow('--context');
     expect(() => parseDiffCommand(['workspace:/notes.md', '--from'])).toThrow('--from requires a value');
+  });
+
+  it('uses relative versions only as the diff source, keeping restore on explicit orders', () => {
+    expect(parseDiffCommand(['workspace:/notes.md', '--from-version', 'prev'])).toMatchObject({
+      from: { kind: 'previous_retained' },
+    });
+    expect(() => parseDiffCommand(['workspace:/notes.md', '--to-version', 'previous']))
+      .toThrow('--to-version requires an absolute version');
+    expect(() => parseRestoreCommand(['workspace:/notes.md', '--to', 'prev', '--yes']))
+      .toThrow('--to requires a positive version order from history');
   });
 });

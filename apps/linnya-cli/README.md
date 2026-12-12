@@ -511,7 +511,7 @@ CLI 与 Host 都要升级并重启 Host；旧协议会明确拒绝，不做双�
 外部 Agent 用 `linnya tools call core_cli --project ID --args-json` 传入含 `argv` 的对象。路径也可用同一项目下的 Workspace inode。子命令和参数与对话 Shell 共用，`argv` 里省略开头的 `linnya`。返回值见 `tool.payload.data.stdout` 中的 JSON。
 
 - 先用 `history <文档路径> [--limit N]` 取仍保留的已提交版本。界面会精选恢复点，命令行按编号降序列出，默认最多 50 条。清理会留下编号空洞，使用实际的 `order`。
-- 用 `diff <文档路径> --from <编号> [--to <编号>]` 比较，省略终点表示当前版。加 `--raw` 核对原始投影，结果看 `stats.changed`。
+- 用 `diff <文档路径> --from <编号> [--to <编号>]` 比较，省略终点表示当前版。`--from prev` 或 `--from previous` 选择终点之前最近的保留版本，也可直接省略 `--from`。加 `--raw` 核对原始投影，结果看 `stats.changed`。
 - 仅在用户明确要求时执行恢复。例如 `linnya tools call core_cli --project ID --args-json '{"argv":["restore","workspace:/deck.slides","--to","1","--yes"]}'`。`--yes` 确认替换当前内容，仍须通过会话的内部数据写权限检查。新版本立即生效，返回 `current.order`、`current.versionId` 与 `current.restoredFrom`。再查 `history` 可见 `revisionKind: restore` 与来源身份和时间。普通写回无法留下恢复来源。
 
 演示稿恢复会清掉失败草稿。Markdown 只能恢复已提交正文，有待审修改时先请用户在应用中处理。画布沿用应用内的分组撤回和带编辑会话的恢复流程。保留策略不变，最近五版之外的版本可能被间隔清理。

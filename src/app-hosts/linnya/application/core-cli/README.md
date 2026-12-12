@@ -108,7 +108,7 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 `linnya history <workspace:/path>` 与 `linnya diff <workspace:/path>` 为 Markdown、Slides 与 Canvas 提供统一只读入口；内部 Agent 通过 Shell 调用，外部无模型脚本通过 `core_cli` 调用同一执行内核（共用项目范围检查、错误合同与版本解析）。
 
 - `linnya history <文档路径> [--limit N]`：列出当前仍保留的已提交版本（降序、含 `order`、`createdAt`、`isCurrent`，必要时带 `hasPendingChanges` 与 `revisionKind`）。
-- `linnya diff <文档路径> [--from <目标>] [--to <目标>] [--raw] [--context N] [--out]`：默认比较最近两版保留版本并走 `normalized` 投影；`--from`/`--to` 接受 `current`、`prev`、`previous`、`order` 正整数或精确 `versionId`，`--raw` 切换到原始内容投影（如已支持）。
+- `linnya diff <文档路径> [--from <目标>] [--to <目标>] [--raw] [--context N] [--out]` 默认比较最近两版保留版本并走 `normalized` 投影。两端均接受 `current`（或 `latest`）、`order` 正整数或精确 `versionId`。省略 `--to` 时以当前版本为终点。`--from prev` 和 `--from previous` 选择终点之前最近的保留版本，与省略 `--from` 一致。`--raw` 切换到原始内容投影（如已支持）。
 - `linnya restore <文档路径> --to <order> --yes` 用 [同一个恢复入口](../../../../domains/document-history/README.md) 创建新版本。先按会话项目定位文档，再按完整的保留列表解析目标与当前版身份。`--yes` 仅确认替换内容，命令仍声明 `internalDataAccess: write`，由命令桥绑定执行者和裁决权限。没有待审的 Markdown 与 Slides 可恢复，画布要求真实视图会话。外部调用与回执见 [CLI 合同](../../../../../apps/linnya-cli/README.md#查询比较和恢复文档版本)。
 - **查询与比较**：不传 `--out` 时仅申请读内部数据（`internalDataAccess: required`，`conversationFiles: none`），将统一 JSON（含超限截断后的 `inlineText`）输出到 stdout，长结果交给 ToolOutputStore 续读；只有显式 `--out` 时才申报写入当前会话文件（`conversationFiles: write`），要求父级写权限并在 `conversation:/artifacts/diffs/` 独占创建 UTF-8 `.diff` 文件，经 `conversation_files` 返回给命令行调用方且绝不向消息事件写入本机绝对路径。
 - **退出码**：`0` 成功，`1` 业务失败（恢复失败用 `DocumentHistoryFailureCode`，例如 `version_conflict`、`history_unavailable`、`restore_failed`，查询和比较用 `DocumentVersionDiffFailureCode`，例如 `no_previous_version`、`version_not_found`、`version_corrupt`、`diff_budget_exceeded`），`2` 参数用法错误。
