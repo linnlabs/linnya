@@ -20,6 +20,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 写 README 或文档、决定放哪里 | owner README、模块 `docs/`、根 `docs/` | [文档编写规范](./documentation.md)、[文档治理](../documentation-governance.md) |
 | 选测试、提交前检查 | `ci:quick`、`ci:local`、定向 Vitest | [构建与测试](./build-and-test.md) |
 | 找已有的业务验收场景 | 场景索引 | [业务验收入口](./acceptance-scenarios.md) |
+| 重跑前端套件、按插件筛选或复核截图 | `pnpm -s test:frontend:e2e` | [前端端到端验收清单](../../scripts/e2e/README.md) |
 
 ## 2. Agent 工具
 

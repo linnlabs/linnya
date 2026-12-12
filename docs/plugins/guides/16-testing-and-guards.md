@@ -46,6 +46,13 @@
   `scripts/build/functions/__tests__/productionPackageContract.test.mjs` 从全部官方插件 manifest 派生运行时名单，
   断言 electron-builder 的 extraResources/extraFiles 里没有它们。
 
+## 交付可重跑的插件界面验收
+
+1. 在 `scripts/e2e/<插件名>-plugin/` 交付 `*.acceptance.mjs`。复用[隐藏 Desktop 探针](../../../scripts/development/features/desktop-probe/README.md)和[验收证据协议](../../../scripts/test-runner/features/acceptance-evidence/README.md)。用独立 profile、合成资料和回环服务完成一条用户操作，核对界面与持久状态，失败时保存现场，结束时只回收自己的进程。
+2. 在[前端套件清单](../../../scripts/e2e/frontend-suite/definitions/scenarios.mjs)登记唯一场景名、插件、脚本、参数及所需制品。日常主路径放快速套件，昂贵场景和故障断点放完整套件。每个变体单独计时，复用脚本的断点定义。跨插件场景列全涉及的插件。外部环境不满足时让计划说明未执行原因。
+3. 选择能暴露排版或内容回归的稳定区域。固定窗口，等待业务完成后用 `acceptance` 的 `screen` 取图，以唯一画面名对应清单。连续跑 5 次，记录尺寸和相对首张的差异像素，消除字体、动画和动态内容干扰后确定上限。截图与业务断言一起保留。复核和更新按[基线流程](../../../scripts/e2e/README.md#关键画面与基线)执行，公共仓不提交验收截图。
+4. 用 `pnpm -s test:frontend:e2e --suite full --plugin <插件名> --list` 核对清单，实跑快速场景和本次涉及的完整场景。交付各项耗时、通过或未执行原因和差异证据。同步更新[脚本盘点](../../../scripts/e2e/README.md#脚本盘点)与[业务验收入口](../../development/acceptance-scenarios.md)。下列极端情况仍需按适用范围逐项验收。
+
 ## 合入前的极端情况验收
 
 单元和契约测试证明规则，真人会遇到的是规则之间的缝。每个官方插件合入 main 前，用 Desktop 探针在隔离实例里

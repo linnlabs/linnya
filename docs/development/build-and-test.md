@@ -297,6 +297,10 @@ Sharp 的公开入口可能是 JavaScript loader；PE 架构校验通过共享
 
 按用户行为选测试入口，见[业务验收入口](./acceptance-scenarios.md)。
 
+在 macOS 上用 `pnpm -s test:frontend:e2e --suite quick` 串行重跑常规隐藏窗口场景。首次使用在交互终端加 `--update-baseline`，逐张核对后确认。日常只读比对，缺图会失败。运行 `pnpm -s test:frontend:e2e --suite full --list` 查看全部脚本、断点和外部条件，去掉 `--list` 执行。两套都能用 `--plugin knowledge` 或 `--case <场景名>` 缩小范围。
+
+逐项耗时、结果与未执行原因见输出目录的 `summary.json`。退出码 2 表示仍有未运行项。完整套件涉及制品重建、大数据量和故障注入，按[前端验收清单](../../scripts/e2e/README.md)准备独立环境。该统一入口手动运行，现有 `ci:local` 的场景保持原有安排。
+
 优先运行 `pnpm -s probe up` 启动独立的真实 Desktop，随后用 `snapshot` 定位界面、
 `shot` 截图、`logs` 查错。拖动类验收使用逐步采样和跟手断言，动效可用曲线或定格拼图取证。
 当前探针支持 macOS，使用本 checkout 的构建产物与源码 Vite，不占用日常开发 profile 或数据。
