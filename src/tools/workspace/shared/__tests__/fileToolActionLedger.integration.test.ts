@@ -1,8 +1,9 @@
 import { createBackendRendererRequestRegistry } from 'src/app-hosts/linnya/adapters/backend-renderer-requests';
 import { syncBackendPluginRuntimeEffects } from 'src/app-hosts/linnya/plugin-registry/runtimeEffectRuntime';
 import { transferWorkspaceNode } from 'src/features/workspace/node-transfer/orchestration/transferWorkspaceNode';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { WorkspaceWriteFileResultSchema } from '@app/schemas';
+import { createSqliteWorkspaceDocumentMutationPort } from 'src/features/workspace/document-mutation/infrastructure/sqlite/createSqliteWorkspaceDocumentMutationPort';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WorkspaceEditFileResultSchema, WorkspaceWriteFileResultSchema } from '@app/schemas';
 import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
 
 import { createProjectLifecycle } from 'src/domains/projects';
@@ -28,6 +29,7 @@ beforeEach(() => {
   database.initialize();
   workspace = new WorkspaceService(database.getDb());
   projectId = createProjectLifecycle(database.getDb()).create({ name: 'Ledger' });
+  const mutation = createSqliteWorkspaceDocumentMutationPort(database.getDb());
   let version = 0;
   let lastWrite: string | undefined;
   registerDocumentTypeBackendHook({
@@ -38,15 +40,17 @@ beforeEach(() => {
     createDocument: async ({ projectId: target, parentId, name }) => ({
       documentId: workspace.createDocument(target, name, parentId, pluginType),
     }),
-    writeDocument: async ({ content }) => {
+    writeDocument: async ({ documentId, content }) => {
       if (content === lastWrite) return { versionNumber: version, changed: false };
       lastWrite = content;
+      mutation.touchDocumentUpdatedAt(documentId, Date.now());
       return { versionNumber: (version += 1) };
     },
   });
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await new Promise<void>(resolve => setTimeout(resolve, 0));
   unregisterDocumentTypeBackendHook(pluginType);
   database.close();
@@ -109,11 +113,25 @@ describe('文件工具的 Host 粗账', () => {
 
   it('插件文档的新建与写入在插件提交后入账，写入带插件的版本引用', async () => {
     const write = new WriteFileTool();
-    await write.run({ locator: 'workspace:/deck.ledger-fixture', content: 'v1' }, contextFor({ runId: 'run-b', callId: 'p1' }));
-    await write.run({ locator: 'workspace:/deck.ledger-fixture', content: 'v2' }, contextFor({ runId: 'run-b', callId: 'p2' }));
+    const locator = 'workspace:/deck.ledger-fixture';
+    const created = WorkspaceWriteFileResultSchema.parse(JSON.parse(await write.run(
+      { locator, content: 'v1' }, contextFor({ runId: 'run-b', callId: 'p1' }),
+    ))).data;
+    const updatedAt = created.node.updated_at + 1000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(updatedAt);
+    const updated = WorkspaceWriteFileResultSchema.parse(JSON.parse(await write.run(
+      { locator, content: 'v2' }, contextFor({ runId: 'run-b', callId: 'p2' }),
+    ))).data;
+    expect(workspace.getNode(created.documentId)?.updated_at).toBe(updatedAt);
+    expect(updated.node.updated_at).toBe(updatedAt);
 
-    const repeated = await write.run({ locator: 'workspace:/deck.ledger-fixture', content: 'v2' }, contextFor({ runId: 'run-b', callId: 'p3' }));
-    expect(WorkspaceWriteFileResultSchema.parse(JSON.parse(repeated)).data.changed).toBe(false);
+    clock.mockReturnValue(updatedAt + 1000);
+    const repeated = WorkspaceWriteFileResultSchema.parse(JSON.parse(await write.run(
+      { locator, content: 'v2' }, contextFor({ runId: 'run-b', callId: 'p3' }),
+    ))).data;
+    expect(repeated.changed).toBe(false);
+    expect(repeated.node.updated_at).toBe(updatedAt);
+    expect(workspace.getNode(created.documentId)?.updated_at).toBe(updatedAt);
     expect(changes('run-b').changes).toEqual([
       expect.objectContaining({ documentType: pluginType, actions: ['create', 'update'], entryCount: 2 }),
     ]);
@@ -193,5 +211,43 @@ describe('文件工具的 Host 粗账', () => {
     await write.run({ locator: 'workspace:/other.md', content: 'Run C' }, contextFor({ runId: 'run-c', callId: 'r1' }));
     expect(changes('run-a').changes).toEqual([]);
     expect(changes().changes.map(change => change.runId)).toEqual(['run-c']);
+  });
+});
+
+describe('已有 Markdown 文档的写入回执', () => {
+  it.each(['write', 'edit'] as const)('%s 返回实际提交时间；规范化后无变化时保留时间', async operation => {
+    const writer = new WriteFileTool();
+    const editor = new EditFileTool();
+    const locator = 'workspace:/notes/plan.md';
+    const created = WorkspaceWriteFileResultSchema.parse(JSON.parse(await writer.run(
+      { locator, content: 'First (draft).' }, contextFor({ callId: 'create' }),
+    ))).data;
+    const updatedAt = created.node.updated_at + 1000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(updatedAt);
+    const context = contextFor({ callId: 'update' });
+    const commit = vi.fn();
+    context.toolResultReceipts = { prepare: () => undefined, commit, returned: () => undefined };
+    const tool = operation === 'write' ? writer : editor;
+    const schema = operation === 'write' ? WorkspaceWriteFileResultSchema : WorkspaceEditFileResultSchema;
+    const args = operation === 'write'
+      ? { locator, content: 'Second (draft).' }
+      : { locator, old_string: 'First', new_string: 'Second' };
+
+    const output = await tool.run(args, context);
+    expect(workspace.getNode(created.documentId)?.updated_at).toBe(updatedAt);
+    expect(schema.parse(JSON.parse(output)).data).toMatchObject({
+      changed: true, node: { updated_at: updatedAt },
+    });
+    expect(commit).toHaveBeenCalledExactlyOnceWith('update', tool.name, output);
+
+    clock.mockReturnValue(updatedAt + 1000);
+    const repeatedArgs = operation === 'write'
+      ? args
+      : { locator, old_string: '(draft)', new_string: '\\(draft\\)' };
+    const repeated = await tool.run(repeatedArgs, contextFor({ callId: 'repeat' }));
+    expect(schema.parse(JSON.parse(repeated)).data).toMatchObject({
+      changed: false, node: { updated_at: updatedAt },
+    });
+    expect(workspace.getNode(created.documentId)?.updated_at).toBe(updatedAt);
   });
 });

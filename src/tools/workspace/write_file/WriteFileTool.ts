@@ -21,7 +21,7 @@ import {
 import { splitNormalizedVfsPath } from '../../../features/workspace/vfs/functions/pathSegments';
 import { resolveWorkspaceFileToolRuntime } from '../shared/fileToolContext';
 import { admitDocumentPropertySection, readDocumentPropertySection } from '../../../app-hosts/linnya/application/document-properties';
-import { toFileToolEntry } from '../shared/fileToolOutput';
+import { createFileToolUpdateEntryReader, toFileToolEntry } from '../shared/fileToolOutput';
 import { ensureWorkspaceServiceToolContext } from '../shared/workspaceToolContext';
 import { pluginWorkspaceVfsNodeTypeAccessPolicy } from '../../../app-hosts/linnya/plugin-registry/pluginWorkspaceVfsNodeTypeAccessPolicy';
 import {
@@ -251,6 +251,7 @@ export class WriteFileTool extends BaseTool {
       content, readDocumentPropertySection(db, runtime.projectId, node.id), formatWorkspaceFileLocator(node.path),
     );
     const resolvedContext = ensureWorkspaceServiceToolContext(context);
+    const readEntry = createFileToolUpdateEntryReader(db, node);
     const serialize = (write: WorkspaceDocumentFileWriteResult): string => {
       const diagnostics = renderDocumentDiagnostics(write.diagnostics);
       return serializeWriteFileResult(
@@ -262,7 +263,7 @@ export class WriteFileTool extends BaseTool {
           operation: 'update',
           created_folders: [],
           documentId: node.id,
-          node: toFileToolEntry(node),
+          node: readEntry(),
           ...(write.changed !== undefined ? { changed: write.changed } : {}),
           ...(write.textMetrics ? { text_metrics: write.textMetrics } : {}),
         },

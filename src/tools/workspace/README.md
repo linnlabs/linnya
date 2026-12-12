@@ -132,6 +132,7 @@ Markdown 编辑把 exact replacement 前读到的完整 current text 交给 prov
 但 VFS current 已包含该次修改；后续编辑以 `read_file` 的当前文本为准，旧块未命中时须重读。
 
 已有文档的 `write_file` 和 `edit_file` 成功回执可带 `data.changed`。文档类型确认本次没有改变内容时返回 `false`，沿用当前版本和时间，不登记改动；`true` 表示已更改（包括待确认修订或写入草稿），不保证已经生成成功版本。未报告此事实的插件与旧回执省略字段。新建仍看 `operation=create`。
+回执的 `data.node.updated_at` 读取自处理完成后的 Workspace 节点；Markdown 的事务回执与工具返回值使用同一次读取。
 
 Markdown provider 会区分本次规范化后无变化与文档当前待确认总数；`replaced` 仍表示请求匹配的
 替换次数。等价请求可以成功但不改变 current，不能据 requested diff 或既有 pending 推断已产生新修订。

@@ -17,7 +17,7 @@ import { createWorkspaceDocumentFileWriteProviderResolver } from '../../../app-h
 import { ensureWorkspaceServiceToolContext } from '../shared/workspaceToolContext';
 import { resolveWorkspaceFileToolRuntime } from '../shared/fileToolContext';
 import { admitDocumentPropertySection, DocumentPropertySectionError, readDocumentPropertySection } from '../../../app-hosts/linnya/application/document-properties';
-import { toFileToolEntry } from '../shared/fileToolOutput';
+import { createFileToolUpdateEntryReader } from '../shared/fileToolOutput';
 import { pluginWorkspaceVfsNodeTypeAccessPolicy } from '../../../app-hosts/linnya/plugin-registry/pluginWorkspaceVfsNodeTypeAccessPolicy';
 import {
   listDocumentTypeBackendHooks,
@@ -231,18 +231,19 @@ export class EditFileTool extends BaseTool {
     if (!databaseService) {
       throw new Error('Workspace database not available in tool context.');
     }
+    const db = databaseService.getDb();
     // 属性段不在正文里：原样带回的去掉；改过的，或只剩属性段可替换时，拒绝并提示改用 linnya props。
     const nodeLocator = formatWorkspaceFileLocator(node.path);
-    const propertySection = readDocumentPropertySection(databaseService.getDb(), runtime.projectId, node.id);
+    const propertySection = readDocumentPropertySection(db, runtime.projectId, node.id);
     oldString = admitDocumentPropertySection(oldString, propertySection, nodeLocator);
     newString = admitDocumentPropertySection(newString, propertySection, nodeLocator);
     if (oldString.trim() === '' && parsedArgs.old_string.trim() !== '') throw new DocumentPropertySectionError(nodeLocator);
     const resolvedContext = ensureWorkspaceServiceToolContext(context);
     const resolveProvider = createWorkspaceDocumentFileWriteProviderResolver({
-      db: databaseService.getDb(),
+      db,
       context: resolvedContext.context,
       resultCommit: createFileToolResultCommit(context, this.name, write => serialize(write)),
-      ...createFileToolActionLedgers(context, databaseService.getDb()),
+      ...createFileToolActionLedgers(context, db),
       ...(context.workspaceMutationPublisher
         ? { mutationPublisher: context.workspaceMutationPublisher }
         : {}),
@@ -275,6 +276,7 @@ export class EditFileTool extends BaseTool {
     }
 
     const expectedSourceKey = prepared?.sourceKey ?? readMetadataString(read.metadata, 'sourceKey');
+    const readEntry = createFileToolUpdateEntryReader(db, node);
     const serialize = (write: WorkspaceDocumentFileWriteResult): string => {
       const diagnostics = renderDocumentDiagnostics(write.diagnostics);
       const changes = replacement.changes.slice(0, MAX_VISIBLE_EDIT_CHANGES);
@@ -286,7 +288,7 @@ export class EditFileTool extends BaseTool {
           locator: formatWorkspaceFileLocator(node.path),
           inode: node.inode,
           documentId: node.id,
-          node: toFileToolEntry(node),
+          node: readEntry(),
           ...(write.changed !== undefined ? { changed: write.changed } : {}),
           ...(write.textMetrics ? { text_metrics: write.textMetrics } : {}),
           replaced: replacement.count,

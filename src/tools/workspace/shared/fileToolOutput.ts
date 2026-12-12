@@ -8,6 +8,10 @@ import type {
   WorkspaceFileEntry,
   WorkspaceGrepMatch,
 } from '@app/schemas';
+import {
+  readPersistedWorkspaceVfsNode,
+  type WorkspaceVfsDatabase,
+} from '../../../features/workspace/vfs';
 import type { WorkspaceVfsNode } from '../../../features/workspace/vfs/definitions/workspaceVfsNode';
 import { formatWorkspaceFileLocator } from '@app/schemas';
 
@@ -24,6 +28,21 @@ export function toFileToolEntry(node: WorkspaceVfsNode): FileToolEntry {
     is_virtual: node.is_virtual,
     parent_id: node.parent_id,
     updated_at: node.updated_at,
+  };
+}
+
+export function createFileToolUpdateEntryReader(
+  db: WorkspaceVfsDatabase,
+  node: WorkspaceVfsNode,
+): () => FileToolEntry {
+  let entry: FileToolEntry | undefined;
+  return () => {
+    if (entry) return entry;
+    const persisted = readPersistedWorkspaceVfsNode(db, node.id);
+    if (!persisted) throw new Error('Updated document has no committed Workspace identity');
+    // 有事务回执时，在事务内读取一次，与随后返回的结果共用同一个提交时间。
+    entry = toFileToolEntry({ ...node, updated_at: persisted.updated_at });
+    return entry;
   };
 }
 
