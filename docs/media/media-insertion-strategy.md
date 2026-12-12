@@ -92,6 +92,8 @@ Slides 与编辑器的内容结构不同：它的修订会从 deck.js 重新编�
 
 > Step A 定稿：图片副本落在 Workspace Root 下的 `DocumentMedia/<documentNodeId>/`，正文只保存相对该根的 `doc-image` locator。协议、复制和预览共用[文档图片路径准入](../../src/features/system/media/functions/resolveDocImageInputPath.ts)，拒绝绝对路径和原始 `..` 段。从受管根逐段检查链接，先判定目标地址再访问。预览还要求每次跳转都留在源文档私有目录内。
 
+[插图写入](../../src/electron-main/services/mediaService.ts)与读取共用[逐段链接检查](../../src/features/system/media/functions/resolveManagedReadPath.ts)。写入先生成并校验相对定位，再从工作区根逐段核对已有目录，限定在当前文档私有目录内。首次插图允许创建缺失的目录。读取、预览及复制不创建目录，已获准的文件缺失时仍沿用各自的缺失结果。
+
 ### 3.3 资源库侧边栏查询（落地 D1）
 
 `listWorkspaceVfsNodes.ts` 的资源库查询已在 Step A 收敛为只看 `project_asset_links`，不再把 `document_asset_links` 投影到资源库侧边栏。鉴于图片嵌入本就不挂 link（§3.1），这条主要是清理历史设计，确保即使将来有 document 级 asset 也不冒进资源库。
