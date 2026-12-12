@@ -46,9 +46,10 @@ const TYPESCRIPT_INPUT_PATTERN =
 const PRESENTATION_BUILD_WORKER_ONLY_INPUT_PATTERNS = Object.freeze([
   /node_modules\/(?:\.pnpm\/pptxgenjs@[^/]+\/node_modules\/)?pptxgenjs\//u,
   /node_modules\/(?:\.pnpm\/pptx-automizer@[^/]+\/node_modules\/)?pptx-automizer\//u,
-  /packages\/plugins\/slides\/src\/backend\/engine\/(?:DeckAssembler|PreparedDeckAssembler|FreeformCompiler|FreeformPptxCompiler|StructuredCompiler)\.ts$/u,
-  /packages\/plugins\/slides\/src\/backend\/engine\/patch\/PatchCompiler\.ts$/u,
-  /packages\/plugins\/slides\/src\/backend\/features\/presentationBuildExecution\/functions\/materializePresentationPptx\.ts$/u,
+  // 构建和开发监听都在插件目录运行，metafile 的源码键相对该目录生成。
+  /^src\/backend\/engine\/(?:DeckAssembler|PreparedDeckAssembler|FreeformCompiler|FreeformPptxCompiler|StructuredCompiler)\.ts$/u,
+  /^src\/backend\/engine\/patch\/PatchCompiler\.ts$/u,
+  /^src\/backend\/features\/presentationBuildExecution\/functions\/materializePresentationPptx\.ts$/u,
 ]);
 const TYPESCRIPT_RUNTIME_RELATIVE_DIR = 'node_modules/typescript';
 const YOGA_RUNTIME_RELATIVE_DIR = 'node_modules/yoga-layout';
@@ -83,20 +84,7 @@ export async function verifySlidesBackendBundle({ backendDir, bundlePath, metafi
   }
 
   const metafile = JSON.parse(rawMetafile);
-  verifyPresentationBuildWorkerDependencies(findEntryOutput(metafile.outputs, presentationBuildWorkerPath));
-  const entryOutput = findEntryOutput(metafile.outputs, bundlePath);
-  const inputPaths = Object.keys(entryOutput.inputs ?? {}).map(normalizePath);
-  if (inputPaths.some(inputPath => TYPESCRIPT_INPUT_PATTERN.test(inputPath))) {
-    throw new Error('Slides backend entry eagerly bundles the TypeScript compiler.');
-  }
-  const misplacedBuildInputs = inputPaths.filter(inputPath =>
-    PRESENTATION_BUILD_WORKER_ONLY_INPUT_PATTERNS.some(pattern => pattern.test(inputPath))
-  );
-  if (misplacedBuildInputs.length > 0) {
-    throw new Error(
-      `Slides backend entry bundles presentation build Worker inputs: ${misplacedBuildInputs.join(', ')}`
-    );
-  }
+  verifySlidesBackendDependencies({ metafile, bundlePath, presentationBuildWorkerPath });
 
   const runtimeDir = path.join(backendDir, TYPESCRIPT_RUNTIME_RELATIVE_DIR);
   const runtimeSummary = await verifyPackagedTypeScriptRuntime(runtimeDir);
@@ -124,6 +112,23 @@ export async function verifySlidesBackendBundle({ backendDir, bundlePath, metafi
       `typescript=${runtimeSummary.packageVersion}/${formatMiB(runtimeSummary.compilerBytes)}, libs=${runtimeSummary.standardLibFiles.length}, ` +
       `yoga=${yogaSummary.packageVersion}, modules=${yogaSummary.moduleFiles.length}\n`
   );
+}
+
+export function verifySlidesBackendDependencies({ metafile, bundlePath, presentationBuildWorkerPath }) {
+  verifyPresentationBuildWorkerDependencies(findEntryOutput(metafile.outputs, presentationBuildWorkerPath));
+  const entryOutput = findEntryOutput(metafile.outputs, bundlePath);
+  const inputPaths = Object.keys(entryOutput.inputs ?? {}).map(normalizePath);
+  if (inputPaths.some(inputPath => TYPESCRIPT_INPUT_PATTERN.test(inputPath))) {
+    throw new Error('Slides backend entry eagerly bundles the TypeScript compiler.');
+  }
+  const misplacedBuildInputs = inputPaths.filter(inputPath =>
+    PRESENTATION_BUILD_WORKER_ONLY_INPUT_PATTERNS.some(pattern => pattern.test(inputPath))
+  );
+  if (misplacedBuildInputs.length > 0) {
+    throw new Error(
+      `Slides backend entry bundles presentation build Worker inputs: ${misplacedBuildInputs.join(', ')}`
+    );
+  }
 }
 
 function verifyPresentationBuildWorkerDependencies(output) {
