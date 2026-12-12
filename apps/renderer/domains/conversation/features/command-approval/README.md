@@ -17,6 +17,8 @@ command-approval/
 
 数据方向固定为：App Server host → gateway → projection store → panel；用户点击 → orchestration → IPC → App Server host。store 只保存投影和 loading/error，不持有 resolver、不写权限文件、不调用业务规则。
 
+App 和独立审批验收页各自挂载一个无界面的 `CommandApprovalPageOwner`。它在挂载时订阅并打开审批页，卸载时中止当前页。切换对话只改变 `CommandApprovalPanel` 的筛选范围，不重建审批订阅。
+
 ## 3. 展示字段
 
 投影允许展示：命令摘要、工作目录的用户可读摘要、审批原因、可用选择、请求状态和错误提示。完整环境、PID、内部 appData 路径、保护输入和原始 artifact 不进入 Vue。
@@ -48,4 +50,4 @@ open 失败都会丢弃该代；组件通过 AbortSignal 在 open 未返回时�
 
 ## 6. 测试门禁
 
-`commandApprovalRenderer.integration.test.ts` 覆盖当前 conversation 过滤、三种选择、重复 reply、页面 ticket 失效、reload 恢复和 owner 错误投影。测试 IPC 行为和业务状态，不做大面积 snapshot。
+`commandApprovalRenderer.integration.test.ts` 覆盖无警告挂载、待审批命令与按钮展示、卸载清理、当前 conversation 过滤、三种选择、重复 reply、页面 ticket 失效、reload 恢复和 owner 错误投影。测试 IPC 行为和业务状态，不做大面积 snapshot。

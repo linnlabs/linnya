@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { createApp, h } from 'vue';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CommandApprovalChangedEventV1Schema,
   CommandApprovalPageOpenResultV1Schema,
@@ -9,13 +11,16 @@ import {
   type CommandApprovalReplyResultV1,
   type CommandApprovalReplySubmissionV1,
 } from '@app/schemas/commands';
-import type { CommandApprovalGateway } from '../infrastructure/commandApprovalGateway';
+import { ensureConversationLocalizationRegistered } from '../../../registrations/ensureConversationLocalizationRegistered';
+import { commandApprovalGateway, type CommandApprovalGateway } from '../infrastructure/commandApprovalGateway';
 import {
   mountCommandApprovalPage,
   replyToCommandApproval,
   replyToCurrentCommandApproval,
 } from '../orchestration/useCommandApproval';
 import { useCommandApprovalProjectionStore } from '../store/commandApprovalProjectionStore';
+import CommandApprovalPageOwner from '../ui/CommandApprovalPageOwner.vue';
+import CommandApprovalPanel from '../ui/CommandApprovalPanel.vue';
 
 function snapshot(input: {
   readonly ticket: string;
@@ -93,6 +98,37 @@ class MemoryCommandApprovalGateway implements CommandApprovalGateway {
 function opened(value: ReturnType<typeof snapshot>): CommandApprovalPageOpenResultV1 {
   return CommandApprovalPageOpenResultV1Schema.parse({ success: true, snapshot: value });
 }
+
+it('挂载审批页时无 Vue 警告，待审批命令可见且卸载后停止订阅', async () => {
+  ensureConversationLocalizationRegistered();
+  const current = snapshot({ ticket: 'page-mounted', rememberable: false });
+  const unsubscribe = vi.fn();
+  const subscribe = vi.spyOn(commandApprovalGateway, 'subscribe').mockReturnValue(unsubscribe);
+  const open = vi.spyOn(commandApprovalGateway, 'openPage').mockResolvedValue(opened(current));
+  const host = document.createElement('div');
+  const warnings: string[] = [];
+  const app = createApp({
+    render: () => [
+      h(CommandApprovalPageOwner),
+      h(CommandApprovalPanel, { conversationId: 'conversation-renderer' }),
+    ],
+  });
+  app.use(createPinia());
+  app.config.warnHandler = message => warnings.push(message);
+  try {
+    app.mount(host);
+    await vi.waitFor(() => expect(host.textContent).toContain('rm file-1.txt'));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[data-command-approval-choice="allow_once"]')).not.toBeNull();
+    expect(warnings).toEqual([]);
+  } finally {
+    app.unmount();
+    open.mockRestore();
+    subscribe.mockRestore();
+  }
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
+  expect(useCommandApprovalProjectionStore().pageState).toBe('idle');
+});
 
 describe('command approval renderer orchestration', () => {
   beforeEach(() => {

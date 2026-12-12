@@ -2,6 +2,9 @@
 import { onBeforeUnmount, onMounted } from 'vue';
 import { mountCommandApprovalPage } from '../orchestration/useCommandApproval';
 
+// 审批订阅跟随整页生命周期，界面由当前对话中的 CommandApprovalPanel 渲染。
+defineOptions({ render: () => null });
+
 const lifetime = new AbortController();
 
 onMounted(() => {
