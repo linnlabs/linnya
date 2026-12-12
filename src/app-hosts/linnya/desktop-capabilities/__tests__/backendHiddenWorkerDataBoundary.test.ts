@@ -7,7 +7,7 @@ import {
   type DesktopHiddenWorkerHostPort,
   type DesktopHiddenWorkerInvocation,
 } from '..';
-import { HiddenWorkerDescriptorRpcSchema } from '../features/hidden-worker-host-rpc/functions/hiddenWorkerHostRpcCodec';
+import { HiddenWorkerDescriptorRpcSchema } from '../features/hidden-worker-host-rpc';
 
 describe('Backend hidden worker data boundary', () => {
   it('codec 留在 Backend，Desktop 只收到 descriptor 与已编码 envelope', async () => {
