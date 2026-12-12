@@ -384,7 +384,9 @@ describe('renderer plugin host external boundary', () => {
       delete window.__LINNYA_RENDERER_PLUGIN_HOST_MODULES__;
       vi.doUnmock(specifier);
     }
-  });
+    // 按需加载正是被测行为，完整编辑器模块图（Tiptap / ProseMirror）只能在测试体内冷导入；
+    // GitHub 分片冷启动时这一步实测超过默认 5 秒，不能挪到文件顶部静态导入。
+  }, 30_000);
 
   it('文件等待注册时并行预热编辑器，预热失败不影响插件导入其他能力', async () => {
     const specifier = '@plugin/renderer/embeddedMarkdownEditor';
