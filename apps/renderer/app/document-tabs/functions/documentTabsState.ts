@@ -51,7 +51,7 @@ export function openDocumentTab(state: DocumentTabsState, identity: DocumentTabI
 export function closeDocumentTabs(state: DocumentTabsState, ids: readonly string[]): DocumentTabsCloseResult {
   const closing = new Set(ids);
   const closedTabs = state.tabs.filter(tab => closing.has(tab.id));
-  if (!closedTabs.length) return { state, activeClosed: false, nextActive: null };
+  if (!closedTabs.length) return { state, closedTabs: [], activeClosed: false, nextActive: null };
 
   const activeId = state.recent[0] ?? null;
   const tabs = state.tabs.filter(tab => !closing.has(tab.id));
@@ -61,6 +61,7 @@ export function closeDocumentTabs(state: DocumentTabsState, ids: readonly string
   const nextActiveId = activeClosed ? (recent[0] ?? tabs[0]?.id ?? null) : null;
   return {
     state: { tabs, recent, closed },
+    closedTabs,
     activeClosed,
     nextActive: nextActiveId ? tabs.find(tab => tab.id === nextActiveId) ?? null : null,
   };
@@ -72,7 +73,7 @@ export function closeOtherDocumentTabs(state: DocumentTabsState, keepId: string)
 
 export function closeDocumentTabsToRight(state: DocumentTabsState, id: string): DocumentTabsCloseResult {
   const index = state.tabs.findIndex(tab => tab.id === id);
-  if (index < 0) return { state, activeClosed: false, nextActive: null };
+  if (index < 0) return { state, closedTabs: [], activeClosed: false, nextActive: null };
   return closeDocumentTabs(state, state.tabs.slice(index + 1).map(tab => tab.id));
 }
 

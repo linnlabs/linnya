@@ -22,7 +22,7 @@ import { runSaveDeactivateThen } from './flow';
 
 import type { FileSessionDescriptor, SaveReason, FileTypeLifecycleHandler } from './definitions/fileSession';
 import { isFileSessionOpenCancelledError, throwIfFileSessionOpenCancelled } from './functions/fileSessionCancellation';
-export { FileSessionOpenCancelledError } from './definitions/fileSession';
+export { FileSessionOpenCancelledError, FileSessionSaveFailedError } from './definitions/fileSession';
 export type { FileSessionDescriptor, FileSaveContext, SaveReason, FileTypeLifecycleHandler } from './definitions/fileSession';
 export { isFileSessionOpenCancelledError, throwIfFileSessionOpenCancelled } from './functions/fileSessionCancellation';
 
