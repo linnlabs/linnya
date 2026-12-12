@@ -26,4 +26,6 @@ export type FileTreeKeyAction =
   /** 等同鼠标单击：文件打开，目录展开或收起。 */
   | { readonly kind: 'activate'; readonly nodeId: string }
   /** 打开节点的“更多”菜单。 */
-  | { readonly kind: 'open-menu'; readonly nodeId: string };
+  | { readonly kind: 'open-menu'; readonly nodeId: string }
+  /** 进入这一行的改名，等同菜单里的“重命名”；节点没有改名能力时由调用方忽略。 */
+  | { readonly kind: 'rename'; readonly nodeId: string };

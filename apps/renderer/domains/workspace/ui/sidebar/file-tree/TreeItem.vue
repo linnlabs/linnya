@@ -352,7 +352,7 @@ const toggleMoreMenu = (event) => {
 
 /**
  * 键盘操作只认焦点在本行自己身上的按键：改名输入框、菜单按钮里的按键冒泡上来时不处理，
- * 否则在改名框里按方向键会把焦点带走。
+ * 否则在改名框里按方向键会把焦点带走，按 F2 会再触发一次改名。
  */
 const handleRowKeydown = (event) => {
     if (event.target !== event.currentTarget || isRenaming.value) return;
@@ -376,6 +376,11 @@ const handleRowKeydown = (event) => {
             menuTarget.value = Object.freeze({ ...props.node });
             isMoreMenuOpen.value = true;
             break;
+        case 'rename':
+            // 只在菜单里有“重命名”时生效（虚拟节点等没有改名能力），能力判断与菜单同源，不另写一套。
+            if (!moreMenuOptions.value.some(option => option.value === 'rename')) return;
+            void runNodeMenuAction('rename', Object.freeze({ ...props.node }));
+            break;
     }
 };
 
@@ -398,14 +403,18 @@ const handleMoreMenuClosed = () => {
  */
 const handleMoreMenuSelect = async (value) => {
     if (!value || !menuTarget.value) return;
-    const target = menuTarget.value;
-    if (typeof workspaceHandleMenuSelect === 'function') {
-        await workspaceHandleMenuSelect({ action: value, item: target });
-    } else {
-        console.error('[TreeItem] workspaceHandleMenuSelect 未注入，无法执行菜单动作', { action: value });
-    }
+    await runNodeMenuAction(value, menuTarget.value);
     closeMoreMenu();
 };
+
+/** 菜单项与键盘快捷键（F2 改名）共用的动作入口，具体处理由侧栏组合面的 useContextMenu 统一完成。 */
+async function runNodeMenuAction(action, target) {
+    if (typeof workspaceHandleMenuSelect === 'function') {
+        await workspaceHandleMenuSelect({ action, item: target });
+    } else {
+        console.error('[TreeItem] workspaceHandleMenuSelect 未注入，无法执行菜单动作', { action });
+    }
+}
 
 /**
  * 点击外部关闭菜单

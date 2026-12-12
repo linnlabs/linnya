@@ -51,6 +51,19 @@ describe('文件树键盘操作', () => {
     expect(resolveFileTreeKeyAction('plan', key('ContextMenu'), visible)).toEqual({ kind: 'open-menu', nodeId: 'plan' });
   });
 
+  it('F2 进入这一行的改名；带修饰键的 F2 不处理', () => {
+    expect(resolveFileTreeKeyAction('plan', key('F2'), visible)).toEqual({ kind: 'rename', nodeId: 'plan' });
+    expect(resolveFileTreeKeyAction('materials', key('F2'), visible)).toEqual({ kind: 'rename', nodeId: 'materials' });
+    expect(resolveFileTreeKeyAction('plan', key('F2', { shiftKey: true }), visible)).toBeNull();
+    expect(resolveFileTreeKeyAction('plan', key('F2', { metaKey: true }), visible)).toBeNull();
+  });
+
+  it('不做首字母跳转和键盘删除：字母键、Delete、Backspace 都不归树处理', () => {
+    expect(resolveFileTreeKeyAction('materials', key('p'), visible)).toBeNull();
+    expect(resolveFileTreeKeyAction('plan', key('Delete'), visible)).toBeNull();
+    expect(resolveFileTreeKeyAction('plan', key('Backspace'), visible)).toBeNull();
+  });
+
   it('带 Cmd/Ctrl/Alt 的组合键和 Shift 加方向键不归树处理', () => {
     expect(resolveFileTreeKeyAction('report', key('ArrowDown', { metaKey: true }), visible)).toBeNull();
     expect(resolveFileTreeKeyAction('report', key('Enter', { ctrlKey: true }), visible)).toBeNull();

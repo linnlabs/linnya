@@ -26,8 +26,11 @@ export function resolveFileTreeRovingNodeId(
  * - 右：收起的目录展开，展开的目录进到第一个子项，文件不动；
  * - 左：展开的目录收起，其余回到父目录，顶层不动；
  * - Enter：与鼠标单击相同；
+ * - F2：改名（与菜单里的“重命名”同一个入口）；
  * - Shift+F10 或菜单键：打开“更多”菜单。
  * 带 Cmd / Ctrl / Alt 的组合键不归树处理，留给全局快捷键。
+ * 用户 2026-12-13 定：不做首字母跳转（文件名多是中文，按键经过输入法拿不到汉字，侧栏已有“搜索文件”），
+ * 不做 Shift+方向键扩展多选和键盘删除（鼠标可用，键盘版的提示与确认方式没有定）。
  */
 export function resolveFileTreeKeyAction(
   nodeId: string,
@@ -71,6 +74,8 @@ export function resolveFileTreeKeyAction(
       return focus(visibleNodes.find(candidate => candidate.id === node.parentId));
     case 'Enter':
       return { kind: 'activate', nodeId };
+    case 'F2':
+      return { kind: 'rename', nodeId };
     default:
       return null;
   }
