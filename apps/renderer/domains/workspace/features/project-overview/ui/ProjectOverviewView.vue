@@ -8,8 +8,8 @@
     <header class="project-overview__top">
       <div class="project-overview__head">
         <div class="project-overview__heading">
-          <h1 class="project-overview__title" :title="displayProjectName">{{ displayProjectName }}</h1>
-          <p class="project-overview__stats">{{ page === 'files' ? statsText : conversationStatsText }}</p>
+          <h1 class="project-overview__title" :title="displayProjectName"><MiddleTruncateText :text="displayProjectName" /></h1>
+          <p class="project-overview__stats">{{ page === 'files' ? statsText : page === 'conversations' ? conversationStatsText : '' }}</p>
         </div>
         <BaseButton
           v-if="knowledgeBaseAvailable"
@@ -28,7 +28,7 @@
 
       <nav class="project-overview__pages" role="tablist" :aria-label="workspaceMessage('workspace.projectOverview.page.label')">
         <button
-          v-for="item in PAGES"
+          v-for="item in tabs"
           :key="item.id"
           type="button"
           role="tab"
@@ -37,8 +37,8 @@
           :aria-selected="page === item.id"
           @click="setPage(item.id)"
         >
-          {{ workspaceMessage(item.key) }}
-          <span v-if="pageCount(item.id) !== null" class="project-overview__page-count">{{ pageCount(item.id) }}</span>
+          {{ item.label }}
+          <span v-if="item.count !== null" class="project-overview__page-count">{{ item.count }}</span>
         </button>
       </nav>
 
@@ -55,112 +55,33 @@
         @pin="pinSavedFilter"
       />
 
-      <div v-show="page === 'files'" class="project-overview__toolbar">
-        <CustomTextInput
-          v-model="query"
-          type="search"
-          clearable
-          class="project-overview__search"
-          control-class="project-overview__search-input"
-          :placeholder="workspaceMessage('workspace.projectOverview.searchPlaceholder')"
-          :aria-label="workspaceMessage('workspace.projectOverview.searchPlaceholder')"
-        >
-          <template #icon><SearchIcon /></template>
-        </CustomTextInput>
-        <FilterMenu
-          :label="workspaceMessage('workspace.projectOverview.filter.type')"
-          :value-text="typeFilterText"
-          :active-text="filterText('workspace.projectOverview.filter.type', typeFilterText)"
-          :clear-label="workspaceMessage('workspace.projectOverview.clearFilter')"
-          :model-value="filters.nodeType ?? ALL"
-          :options="typeOptions"
-          @update:model-value="setTypeFilter"
-          @clear="setTypeFilter(ALL)"
-        />
-        <FilterMenu
-          :label="workspaceMessage('workspace.projectOverview.filter.modified')"
-          :value-text="modifiedFilterText"
-          :active-text="filterText('workspace.projectOverview.filter.modified', modifiedFilterText)"
-          :clear-label="workspaceMessage('workspace.projectOverview.clearFilter')"
-          :model-value="filters.modified"
-          :options="modifiedOptions"
-          @update:model-value="setModifiedFilter"
-          @clear="setModifiedFilter('any')"
-        />
-        <FilterMenu
-          :label="workspaceMessage('workspace.projectOverview.filter.location')"
-          :value-text="locationFilterText"
-          :active-text="filterText('workspace.projectOverview.filter.location', locationFilterText)"
-          :clear-label="workspaceMessage('workspace.projectOverview.clearFilter')"
-          :model-value="filters.location === null ? ALL : locationKey(filters.location)"
-          :options="locationOptions"
-          menu-width="280px"
-          @update:model-value="setLocationFilter"
-          @clear="setLocationFilter(ALL)"
-        />
-        <FilterMenu
-          v-if="tagOptions.length > 0"
-          :label="workspaceMessage('workspace.projectOverview.filter.tag')"
-          :value-text="tagFilterText"
-          :active-text="filterText('workspace.projectOverview.filter.tag', tagFilterText)"
-          :clear-label="workspaceMessage('workspace.projectOverview.clearFilter')"
-          :model-value="filters.tags[0] ?? ALL"
-          :options="tagOptions"
-          @update:model-value="setTagFilter"
-          @clear="setTagFilter(ALL)"
-        />
-        <FilterConditionChip
-          v-for="(condition, index) in filters.where"
-          :key="`${condition.field}:${condition.op}:${index}`"
-          :text="conditionText(condition)"
-          :clear-label="workspaceMessage('workspace.projectOverview.clearFilter')"
-          @clear="removeCondition(index)"
-        />
-        <div class="project-overview__spacer" />
-        <span v-if="isFiltering && status === 'ready'" class="project-overview__count" aria-live="polite">
-          {{ workspaceMessage('workspace.projectOverview.resultCount', { count: sortedRows.length }) }}
-        </span>
-        <span v-if="saveState === 'new'" ref="saveAnchorRef" class="project-overview__save-anchor">
-          <BaseButton variant="plain" size="md" @click="startSave">
-            <template #icon><SaveIcon /></template>
-            {{ workspaceMessage('workspace.projectOverview.savedFilters.save') }}
-          </BaseButton>
-        </span>
-        <span v-else-if="saveState === 'changed'" ref="saveAnchorRef" class="project-overview__save-anchor">
-          <span class="project-overview__changed">{{ workspaceMessage('workspace.projectOverview.savedFilters.changed') }}</span>
-          <BaseButton variant="plain" size="md" @click="startSave">
-            {{ workspaceMessage('workspace.projectOverview.savedFilters.saveAsNew') }}
-          </BaseButton>
-          <BaseButton variant="tint" size="md" @click="saveChanges">
-            {{ workspaceMessage('workspace.projectOverview.savedFilters.saveChanges') }}
-          </BaseButton>
-        </span>
-        <FilterMenu
-          v-if="view.kind === 'board' && groupFieldOptions.length > 0"
-          :label="workspaceMessage('workspace.projectOverview.board.groupBy')"
-          :value-text="boardField?.name ?? null"
-          :active-text="filterText('workspace.projectOverview.board.groupBy', boardField?.name ?? null)"
-          :clear-label="workspaceMessage('workspace.projectOverview.board.backToTable')"
-          :model-value="boardField?.id ?? ''"
-          :options="groupFieldOptions"
-          @update:model-value="setGroupBy"
-          @clear="setViewKind('table')"
-        />
-        <SegmentedTabs
-          class="project-overview__layout"
-          :model-value="view.kind"
-          :tabs="layoutTabs"
-          :aria-label="workspaceMessage('workspace.projectOverview.layout.label')"
-          @update:model-value="setViewKind"
-        />
-        <ProjectOverviewColumnsMenu
-          v-if="view.kind === 'table'"
-          :layout="layoutStore.layout"
-          @toggle="layoutStore.toggleColumn"
-          @move="layoutStore.moveColumn"
-          @reset="layoutStore.reset"
-        />
-      </div>
+      <ProjectOverviewFilesToolbar
+        v-show="page === 'files'"
+        v-model:query="query"
+        :filter-rows="filterRows"
+        :fixed-conditions="fixedConditions"
+        :filter-count="filterCount"
+        :sort="sort"
+        :sort-keys="headerColumns.map(column => column.id)"
+        :view-kind="view.kind"
+        :group-field="boardField"
+        :group-options="groupFieldOptions"
+        :layout="layoutStore.layout"
+        :save-state="saveState"
+        :result-count="isFiltering && status === 'ready' ? sortedRows.length : null"
+        @filter-change="setFilterField"
+        @filter-clear="clearFilterField"
+        @condition-clear="removeCondition"
+        @clear-all="clearFilterConditions"
+        @sort="chooseSort"
+        @group="setGroupBy"
+        @view-kind="setViewKind"
+        @save="startSave"
+        @save-changes="saveChanges"
+        @column-toggle="layoutStore.toggleColumn"
+        @column-move="layoutStore.moveColumn"
+        @column-reset="layoutStore.reset"
+      />
       <p v-if="page === 'files' && searchFailed" class="project-overview__hint" role="status">
         {{ workspaceMessage('workspace.projectOverview.searchFailed') }}
       </p>
@@ -194,10 +115,10 @@
               {{ workspaceMessage('workspace.projectOverview.board.noSelectField') }}
             </p>
             <div class="project-overview__board-empty-actions">
-              <BaseButton variant="tint" size="md" @click="openSchemaModal">
+              <BaseButton variant="tint" size="sm" @click="openSchemaModal">
                 {{ workspaceMessage('workspace.projectOverview.board.manageSchema') }}
               </BaseButton>
-              <BaseButton variant="plain" size="md" @click="setViewKind('table')">
+              <BaseButton variant="plain" size="sm" @click="setViewKind('table')">
                 {{ workspaceMessage('workspace.projectOverview.board.backToTable') }}
               </BaseButton>
             </div>
@@ -221,36 +142,17 @@
         </div>
         <div v-else class="project-overview__table" role="table" :style="tableStyle">
           <div class="project-overview__header" role="row">
-            <div
+            <ProjectOverviewHeaderCell
               v-for="column in headerColumns"
               :key="column.id"
-              class="project-overview__header-cell"
               :class="`project-overview__cell--${column.id}`"
-              role="columnheader"
-              :aria-sort="ariaSort(column.id)"
-            >
-              <button
-                type="button"
-                class="project-overview__sort"
-                :class="{ 'is-sorted': sort.key === column.id }"
-                @click="toggleSort(column.id)"
-              >
-                <span>{{ workspaceMessage(projectOverviewColumnMessageKey(column.id)) }}</span>
-                <ChevronIcon
-                  v-if="sort.key === column.id"
-                  class="project-overview__sort-icon"
-                  :direction="sort.direction === 'desc' ? 'down' : 'up'"
-                />
-              </button>
-              <span
-                class="project-overview__resize"
-                role="separator"
-                aria-orientation="vertical"
-                :aria-label="workspaceMessage('workspace.projectOverview.columns.resize')"
-                @pointerdown="startResize($event, column.id)"
-                @dblclick="resetColumnWidth(column.id)"
-              />
-            </div>
+              :label="workspaceMessage(projectOverviewColumnMessageKey(column.id))"
+              :sort-direction="sort.key === column.id ? sort.direction : null"
+              :actions="projectOverviewHeaderMenuActions(column.id)"
+              @action="action => runHeaderAction(column.id, action)"
+              @resize-start="event => startResize(event, column.id)"
+              @resize-reset="resetColumnWidth(column.id)"
+            />
           </div>
 
           <div v-if="status === 'loading'" class="project-overview__state">
@@ -307,7 +209,7 @@
                     @click.stop="openRow(sortedRows[item.index])"
                     @dblclick.stop
                   >
-                    {{ sortedRows[item.index]!.title }}
+                    <MiddleTruncateText :text="sortedRows[item.index]!.title" />
                   </button>
                 </div>
                 <div
@@ -370,9 +272,12 @@
       :presentation="presentation"
       :actions="conversationActions"
       :running-conversation-ids="runningConversationIds"
+      :active="page === 'conversations'"
       @open-document="target => emit('open-document', target)"
       @remeasure="remeasureConversation"
     />
+
+    <slot v-if="page !== 'files' && page !== 'conversations'" name="extension-page" :page-id="page" />
 
     <ProjectSaveFilterPopover
       :open="saveDialog !== null"
@@ -417,7 +322,7 @@
         :aria-label="peekRow.title"
       >
         <header class="project-overview__peek-head">
-          <h2 class="project-overview__peek-title" :title="peekRow.title">{{ peekRow.title }}</h2>
+          <h2 class="project-overview__peek-title" :title="peekRow.title"><MiddleTruncateText :text="peekRow.title" /></h2>
           <div class="project-overview__peek-actions">
             <FilterMenu
               v-if="boardField !== null && !boardField.readonly && peekFieldOptions.length > 0"
@@ -455,19 +360,15 @@
   </section>
 </template>
 
-<script lang="ts">
-const lastPageByProject = new Map<string, 'files' | 'conversations'>();
-</script>
-
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, shallowRef, toRef, watch } from 'vue';
 import { useHistoryTime } from '@app/localization';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
-import { BaseButton, CustomTextInput, FilterConditionChip, FilterMenu, IconButton, SegmentedTabs, SkeletonRows, TagChip, useEscapeLayer, useTimer } from '@linnya/renderer-ui';
-import type { CustomSelectOption, SegmentedTabItem } from '@linnya/renderer-ui';
+import { BaseButton, FilterMenu, IconButton, MiddleTruncateText, SkeletonRows, TagChip, useEscapeLayer, useTimer } from '@linnya/renderer-ui';
+import type { CustomSelectOption } from '@linnya/renderer-ui';
 import type { SemanticSchemaOverview } from '@app/schemas';
-import { ChatIcon, ChevronIcon, CloseIcon, LibraryIcon, SaveIcon, SearchIcon } from '@linnya/renderer-ui/icons';
+import { ChatIcon, CloseIcon, LibraryIcon } from '@linnya/renderer-ui/icons';
 import type { ProjectFieldCondition, ProjectSavedFilter } from '@app/schemas';
 import type { WorkspaceMessageKey } from '@/domains/workspace/definitions/workspaceMessages';
 import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';
@@ -488,6 +389,23 @@ import {
   type ProjectOverviewViewKind,
 } from '../definitions/projectOverview';
 import { groupProjectOverviewBoard, isBoardGroupField, isProjectOverviewBoardEmpty } from '../functions/projectOverviewBoard';
+import type {
+  ProjectFilterPanelFixedCondition,
+  ProjectFilterPanelRow,
+  ProjectOverviewFilterField,
+  ProjectSortMenuChoice,
+  ProjectTableHeaderMenuAction,
+} from '../definitions/projectOverviewToolbar';
+import {
+  applyProjectSortMenuChoice,
+  clearProjectOverviewFilterConditions,
+  clearProjectOverviewFilterField,
+  countProjectOverviewFilterConditions,
+  isProjectOverviewFilterFieldSet,
+  projectOverviewHeaderCommand,
+  projectOverviewHeaderMenuActions,
+  removeProjectOverviewFieldCondition,
+} from '../functions/projectOverviewToolbar';
 import { defaultSavedFilterName, fieldConditionText, type FieldConditionLabels } from '../functions/projectSavedFilters';
 import { setProjectField } from '../infrastructure/projectOverviewGateway';
 import { useProjectFieldMatches } from '../orchestration/useProjectFieldMatches';
@@ -522,17 +440,20 @@ import {
   useProjectOverviewContentSearch,
 } from '../orchestration/useProjectOverviewContentSearch';
 import { useProjectOverviewLayoutStore } from '../store/projectOverviewLayoutStore';
-import type { ProjectConversationActions, ProjectOverviewPage } from '../definitions/projectConversations';
+import type { ProjectConversationActions, ProjectOverviewExtensionTab } from '../definitions/projectConversations';
 import { projectConversationsTotalBytes } from '../functions/projectConversationRows';
+import { useProjectOverviewSelection } from '../orchestration/useProjectOverviewSelection';
 import { useProjectConversationsData } from '../orchestration/useProjectConversationsData';
 import { formatStorageBytes } from '@app/localization';
 import ProjectConversationsPanel from './ProjectConversationsPanel.vue';
-import ProjectOverviewColumnsMenu from './ProjectOverviewColumnsMenu.vue';
+import ProjectOverviewFilesToolbar from './ProjectOverviewFilesToolbar.vue';
+import ProjectOverviewHeaderCell from './ProjectOverviewHeaderCell.vue';
 import SemanticSchemaModal from '@/domains/workspace/features/semantic-schema/ui/SemanticSchemaModal.vue';
 
 const props = defineProps<{
   projectId: string;
   projectName: string | null;
+  extensionTabs: readonly ProjectOverviewExtensionTab[];
   knowledgeBaseCount: number | null;
   knowledgeBaseAvailable: boolean;
   presentation: ProjectOverviewPresentation;
@@ -558,19 +479,7 @@ const layoutStore = useProjectOverviewLayoutStore();
 const projectIdRef = toRef(props, 'projectId');
 const { rows, fields, folderCount, characterCount, status, revision, refreshDocuments, reloadAll } = useProjectOverviewData(projectIdRef);
 
-// 页：每个项目记住上次看的页（本次运行内）。对话页第一次打开时才挂载。
-const PAGES: readonly { readonly id: ProjectOverviewPage; readonly key: WorkspaceMessageKey }[] = [
-  { id: 'files', key: 'workspace.projectOverview.page.files' },
-  { id: 'conversations', key: 'workspace.projectOverview.page.conversations' },
-];
-const page = ref<ProjectOverviewPage>(lastPageByProject.get(props.projectId) ?? 'files');
-const conversationsMounted = ref(page.value === 'conversations');
-function setPage(next: ProjectOverviewPage): void {
-  page.value = next;
-  lastPageByProject.set(props.projectId, next);
-  if (next === 'conversations') conversationsMounted.value = true;
-}
-watch(projectIdRef, projectId => { setPage(lastPageByProject.get(projectId) ?? 'files'); });
+const { page, setPage, conversationsMounted } = useProjectOverviewSelection(projectIdRef, toRef(props, 'extensionTabs'));
 
 const {
   rows: conversationRows,
@@ -592,10 +501,11 @@ const conversationStatsText = computed(() => {
       : workspaceMessage('workspace.projectOverview.conversations.stats.storage', { size: formatStorageBytes(total, currentLocale.value) }),
   ].join(' · ');
 });
-function pageCount(id: ProjectOverviewPage): number | null {
-  if (id === 'files') return status.value === 'ready' ? allRows.value.length : null;
-  return conversationStatus.value === 'ready' ? conversationRows.value.length : null;
-}
+const tabs = computed(() => [
+  { id: 'files' as const, label: workspaceMessage('workspace.projectOverview.page.files'), count: status.value === 'ready' ? allRows.value.length : null },
+  { id: 'conversations' as const, label: workspaceMessage('workspace.projectOverview.page.conversations'), count: conversationStatus.value === 'ready' ? conversationRows.value.length : null },
+  ...props.extensionTabs,
+]);
 
 const filters = ref<ProjectOverviewFilters>({ ...EMPTY_PROJECT_OVERVIEW_FILTERS });
 const sort = ref<ProjectOverviewSort>(DEFAULT_PROJECT_OVERVIEW_SORT);
@@ -694,6 +604,57 @@ function clearFilters(): void {
   filters.value = { ...EMPTY_PROJECT_OVERVIEW_FILTERS };
 }
 
+// “筛选”弹层：四个固定字段各一行，字段条件（多由 Agent 建）另成一组只能清除。
+const filterCount = computed(() => countProjectOverviewFilterConditions(filters.value));
+const filterRows = computed<ProjectFilterPanelRow<ProjectOverviewFilterField>[]>(() => [
+  {
+    id: 'nodeType',
+    label: workspaceMessage('workspace.projectOverview.filter.type'),
+    value: filters.value.nodeType ?? ALL,
+    options: typeOptions.value,
+    set: isProjectOverviewFilterFieldSet(filters.value, 'nodeType'),
+  },
+  {
+    id: 'modified',
+    label: workspaceMessage('workspace.projectOverview.filter.modified'),
+    value: filters.value.modified,
+    options: modifiedOptions.value,
+    set: isProjectOverviewFilterFieldSet(filters.value, 'modified'),
+  },
+  {
+    id: 'location',
+    label: workspaceMessage('workspace.projectOverview.filter.location'),
+    value: filters.value.location === null ? ALL : locationKey(filters.value.location),
+    options: locationOptions.value,
+    set: isProjectOverviewFilterFieldSet(filters.value, 'location'),
+  },
+  {
+    id: 'tags',
+    label: workspaceMessage('workspace.projectOverview.filter.tag'),
+    value: filters.value.tags.length > 1 ? MULTIPLE_TAGS : filters.value.tags[0] ?? ALL,
+    options: tagOptions.value,
+    set: isProjectOverviewFilterFieldSet(filters.value, 'tags'),
+  },
+]);
+const fixedConditions = computed<ProjectFilterPanelFixedCondition[]>(() => filters.value.where.map((condition, index) => ({
+  key: `${condition.field}:${condition.op}:${index}`,
+  text: conditionText(condition),
+})));
+function setFilterField(field: ProjectOverviewFilterField, value: string): void {
+  switch (field) {
+    case 'nodeType': setTypeFilter(value); return;
+    case 'modified': setModifiedFilter(value); return;
+    case 'location': setLocationFilter(value); return;
+    case 'tags': setTagFilter(value); return;
+  }
+}
+function clearFilterField(field: ProjectOverviewFilterField): void {
+  filters.value = clearProjectOverviewFilterField(filters.value, field);
+}
+function clearFilterConditions(): void {
+  filters.value = clearProjectOverviewFilterConditions(filters.value);
+}
+
 // 保存的筛选：那一排、保存与重命名弹层、字段条件的文字。
 const savedFiltersBarLabels = computed<ProjectSavedFiltersBarLabels>(() => ({
   ariaLabel: workspaceMessage('workspace.projectOverview.savedFilters.label'),
@@ -731,7 +692,7 @@ function conditionText(condition: ProjectFieldCondition): string {
   return fieldConditionText(condition, fields.value, conditionLabels.value);
 }
 function removeCondition(index: number): void {
-  filters.value = { ...filters.value, where: filters.value.where.filter((_, position) => position !== index) };
+  filters.value = removeProjectOverviewFieldCondition(filters.value, index);
 }
 
 function savedFilterSummary(filter: ProjectSavedFilter): string {
@@ -743,13 +704,11 @@ function savedFilterSummary(filter: ProjectSavedFilter): string {
   ].filter((part): part is string => part !== null).join(' · ');
 }
 
-const saveAnchorRef = ref<HTMLElement | null>(null);
-function startSave(): void {
-  if (!saveAnchorRef.value) return;
+function startSave(anchor: HTMLElement): void {
   const fallback = view.value.kind === 'board'
     ? workspaceMessage('workspace.projectOverview.layout.board')
     : workspaceMessage('workspace.projectOverview.savedFilters.defaultName');
-  openSaveDialog(saveAnchorRef.value, defaultSavedFilterName([
+  openSaveDialog(anchor, defaultSavedFilterName([
     tagFilterText.value,
     ...filters.value.where.map(conditionText),
     typeFilterText.value,
@@ -759,15 +718,10 @@ function startSave(): void {
 }
 
 // 布局：表格 / 看板。看板按单选字段分列，第一次切过去时自动选一个本页文档用到的单选字段。
-const layoutTabs = computed<SegmentedTabItem[]>(() => [
-  { id: 'table', label: workspaceMessage('workspace.projectOverview.layout.table') },
-  { id: 'board', label: workspaceMessage('workspace.projectOverview.layout.board') },
-]);
 const groupFields = computed(() => fields.value.filter(isBoardGroupField));
 const groupFieldOptions = computed<CustomSelectOption<string>[]>(() => groupFields.value.map(field => ({ value: field.id, text: field.name })));
 const boardField = computed(() => groupFields.value.find(field => field.id === view.value.groupBy) ?? null);
-function setViewKind(kind: string): void {
-  const next: ProjectOverviewViewKind = kind === 'board' ? 'board' : 'table';
+function setViewKind(next: ProjectOverviewViewKind): void {
   if (next === 'table') {
     view.value = { kind: 'table', groupBy: null };
     return;
@@ -893,13 +847,6 @@ useEscapeLayer({
   },
 });
 
-function filterText(labelKey: WorkspaceMessageKey, value: string | null): string {
-  return workspaceMessage('workspace.projectOverview.filterValue', {
-    label: workspaceMessage(labelKey),
-    value: value ?? '',
-  });
-}
-
 const typeOptions = computed<CustomSelectOption<string>[]>(() => {
   const types = [...new Set(allRows.value.map(row => row.nodeType))]
     .map(nodeType => ({ nodeType, presentation: props.presentation.documentType(nodeType) }))
@@ -958,10 +905,13 @@ function setLocationFilter(value: string): void {
 
 const projectTags = computed(() => listProjectOverviewTags(allRows.value));
 const MANAGE_TAGS = '__manage_tags__';
+// 保存的筛选可能同时要求几个标签（Agent 用 CLI 建的），选择框里没有对应的一项；补一项只读的“几个标签”显示当前值。
+const MULTIPLE_TAGS = '__multiple_tags__';
 const tagOptions = computed<CustomSelectOption<string>[]>(() => projectTags.value.length === 0
   ? [{ value: MANAGE_TAGS, text: workspaceMessage('workspace.projectOverview.filter.manageTags') }]
   : [
       { value: ALL, text: workspaceMessage('workspace.projectOverview.filter.tagAll') },
+      ...(filters.value.tags.length > 1 ? [{ value: MULTIPLE_TAGS, text: tagFilterText.value ?? '' }] : []),
       { isSeparator: true },
       ...projectTags.value.map(tag => ({ value: tag.id, text: tag.name })),
       { isSeparator: true },
@@ -981,6 +931,7 @@ function setTagFilter(value: string): void {
     openSchemaModal();
     return;
   }
+  if (value === MULTIPLE_TAGS) return;
   filters.value = { ...filters.value, tags: value === ALL ? [] : [value] };
 }
 
@@ -1055,15 +1006,15 @@ function resetColumnWidth(id: ProjectOverviewSortKey): void {
   if (width !== undefined) layoutStore.resizeColumn(id, width);
 }
 
-function toggleSort(key: ProjectOverviewSortKey): void {
-  sort.value = sort.value.key === key
-    ? { key, direction: sort.value.direction === 'asc' ? 'desc' : 'asc' }
-    : { key, direction: defaultProjectOverviewSortDirection(key) };
+// 列头菜单：升序、降序，或隐藏这一列（名称列没有隐藏）。
+function runHeaderAction(key: ProjectOverviewSortKey, action: ProjectTableHeaderMenuAction): void {
+  const command = projectOverviewHeaderCommand(key, action);
+  if (command?.kind === 'sort') sort.value = command.sort;
+  else if (command?.kind === 'hide') layoutStore.hideColumn(command.column);
 }
 
-function ariaSort(key: ProjectOverviewSortKey): 'ascending' | 'descending' | 'none' {
-  if (sort.value.key !== key) return 'none';
-  return sort.value.direction === 'asc' ? 'ascending' : 'descending';
+function chooseSort(choice: ProjectSortMenuChoice<ProjectOverviewSortKey>): void {
+  sort.value = applyProjectSortMenuChoice(sort.value, choice, defaultProjectOverviewSortDirection);
 }
 
 // 表体：在整页滚动区里按行虚拟渲染。

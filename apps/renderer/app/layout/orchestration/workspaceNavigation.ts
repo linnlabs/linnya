@@ -20,7 +20,7 @@ import type {
   WorkspaceNavigationScope,
 } from '@/shared/ports/workspaceNavigationPort';
 import { getDocumentSurfaceRuntimePort } from '@/shared/ports/documentSurfaceRuntimePort';
-import { activateFileSession, getActiveFileSession, saveDeactivateThen } from '@/domains/workspace/services/file-manager';
+import { activateFileSession, getActiveFileSession, isFileSessionOpen, saveDeactivateThen } from '@/domains/workspace/services/file-manager';
 import { getDocumentRuntimeLoaderByActiveType, getDocumentTypeByActiveType, getDocumentTypeByNodeType, getApplicationSurface, useRendererPluginRegistryRevision } from '@/app/plugins/registry';
 import type {
   DocumentRuntimeLoaderContribution,
@@ -533,8 +533,8 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
       }
 
       const fileManagerType = getRequiredFileSessionType(documentType);
-      const activeSession = getActiveFileSession();
-      if (activeSession?.documentId === request.documentId && activeSession.type === fileManagerType) {
+      // 切到文件页可自动打开首个文档。紧随其后的点击必须等待真正完成的会话。
+      if (isFileSessionOpen(request.documentId, fileManagerType)) {
         if (documentType.deferSurfaceUntilOpen) {
           applyDocumentLayout();
         }

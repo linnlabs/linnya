@@ -1,3 +1,4 @@
+import { workspaceTrashSchemas } from '../../../recycle-bin/infrastructure/workspaceTrash.schema';
 import { PROJECT_SCHEMAS } from '../../../../../domains/projects';
 
 /**
@@ -30,6 +31,8 @@ export const CORE_SCHEMAS = [
     FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,
     FOREIGN KEY(parent_id) REFERENCES workspace_nodes(id) ON DELETE CASCADE
   )`,
+
+  ...workspaceTrashSchemas,
 
   // 索引优化
   `CREATE INDEX IF NOT EXISTS idx_workspace_nodes_project ON workspace_nodes(project_id, deleted_at)`,

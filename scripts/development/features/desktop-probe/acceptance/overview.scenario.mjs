@@ -17,10 +17,10 @@ export async function overviewScenario(test, evidence) {
     assert.match(snapshot.snapshot, /演示稿/);
     await run('shot', '--selector', '.project-overview');
   });
-  await evidence.check('筛选菜单动效可见且关闭后恢复表格', async () => {
-    const menu = '.linnya-ui-filter-menu__options';
+  await evidence.check('筛选弹层动效可见且关闭后恢复表格', async () => {
+    const menu = '.project-overview-filter-button__panel';
     const frames = await run('record', 'frames', '--target', menu, '--at', '20,75,130', '--',
-      'click', '--selector', '.linnya-ui-filter-menu__trigger');
+      'click', '--selector', '.project-overview-filter-button button');
     assert.equal(new Set(frames.frames.map(frame => frame.sha256)).size, 3);
     await run('press', 'Escape');
     await run('wait', '--selector', menu, '--state', 'detached');

@@ -8,6 +8,7 @@
 
 import type { IpcRenderer, IpcRendererEvent } from 'electron';
 import {
+  PROJECT_TRASH_CHANNEL, ProjectTrashResultSchema, type ProjectTrashRequest,
   WORKSPACE_MUTATION_CHANNEL,
   type WorkspaceMutationEvent,
   type MarkdownRevisionCommit,
@@ -42,6 +43,7 @@ import type {
 
 export function buildWorkspacePreloadApi(ipcRenderer: IpcRenderer) {
   return {
+    manageProjectTrash: async (request: ProjectTrashRequest) => ProjectTrashResultSchema.parse(await ipcRenderer.invoke(PROJECT_TRASH_CHANNEL, request)),
     'document-references:deletion-preview': (request: { nodeIds: readonly string[] }): Promise<unknown> => ipcRenderer.invoke('document-references:deletion-preview', request),
     'document-references:search': (request: import('zod').input<typeof import('@app/schemas').DocumentReferenceSearchRequestSchema>): Promise<unknown> => ipcRenderer.invoke('document-references:search', request),
     'document-references:backlinks': (request: import('@app/schemas').DocumentBacklinksRequest): Promise<unknown> => ipcRenderer.invoke('document-references:backlinks', request),
@@ -59,6 +61,7 @@ export function buildWorkspacePreloadApi(ipcRenderer: IpcRenderer) {
     // --- Workspace ---
     'workspace:create-project': (args: CreateProjectArgs) => ipcRenderer.invoke('workspace:create-project', args),
     'workspace:ensure-default-project': () => ipcRenderer.invoke('workspace:ensure-default-project'),
+    'workspace:list-project-templates': () => ipcRenderer.invoke('workspace:list-project-templates'),
     'workspace:list-projects': () => ipcRenderer.invoke('workspace:list-projects'),
     'workspace:update-project': (args: UpdateProjectArgs) => ipcRenderer.invoke('workspace:update-project', args),
     'workspace:delete-project': (args: DeleteProjectArgs) => ipcRenderer.invoke('workspace:delete-project', args),

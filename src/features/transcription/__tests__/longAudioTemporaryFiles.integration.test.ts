@@ -21,6 +21,7 @@ describe('长录音转写请求的文件归属', () => {
     await writeFile(original, tone);
     await queueManager.initialize({ workerRuntime: {
       audioProcessingScriptPath: workerScript,
+      semanticSchemaScriptPath: workerScript,
       pluginBootstrapScriptPath: workerScript,
     } });
   });

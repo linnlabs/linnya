@@ -1,0 +1,38 @@
+.base-card-fields {
+  position: relative;
+}
+
+.base-card-fields__icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.base-card-fields__text {
+  white-space: nowrap;
+}
+
+.base-card-fields__popover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 200px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: var(--space-2);
+}
+
+.base-card-fields__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1-5);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: var(--font-size-body);
+  color: var(--color-text-primary);
+}
+
+.base-card-fields__toggle:hover {
+  background-color: var(--color-bg-hover);
+}

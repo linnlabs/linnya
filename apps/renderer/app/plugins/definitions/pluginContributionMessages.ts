@@ -1,20 +1,7 @@
 import type { MessageParams } from '@app/localization';
+import type { PluginContributionMessageKey } from './pluginContributionMessageCatalog';
 
-export type PluginContributionMessageKey =
-  | 'plugins.contribution.documentType.document.label'
-  | 'plugins.contribution.documentType.document.createLabel'
-  | 'plugins.contribution.documentType.document.defaultName'
-  | 'plugins.contribution.agentChoice.projectPlanning.menuText'
-  | 'plugins.contribution.agentChoice.projectPlanning.pillText'
-  | 'plugins.contribution.agentChoice.projectPlanning.ariaLabel'
-  | 'plugins.contribution.agentChoice.deepResearch.menuText'
-  | 'plugins.contribution.agentChoice.deepResearch.pillText'
-  | 'plugins.contribution.agentChoice.deepResearch.ariaLabel'
-  | 'plugins.contribution.documentType.recovery.enable'
-  | 'plugins.contribution.documentType.recovery.openStore'
-  | 'plugins.contribution.workspaceReference.error.outsideProject'
-  | 'plugins.contribution.workspaceReference.error.pluginUnavailable'
-  | 'plugins.contribution.workspaceReference.error.unavailable';
+export type { PluginContributionMessageKey };
 
 export type PluginContributionMessageResolver = (
   key: PluginContributionMessageKey,

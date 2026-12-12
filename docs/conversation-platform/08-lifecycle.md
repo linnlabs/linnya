@@ -218,6 +218,15 @@ Renderer 发送 → POST /runs/:runId/steer（校验 conversation、root、foreg
 
 时间线上，插话作为普通用户消息出现在它被读到的位置，同一 run 的回答因此分成前后两段；插话消息不提供“编辑重发”和“重新生成”，要改方向就从这次 run 的第一条消息重来。Linnkit 侧的端口合同见 `linnkit` 的 `docs/integration/mid-run-user-input.md`。
 
+#### 3.8.1 领取结束通知
+
+用户从界面结束记录领取时，Host 在同一 Workspace SQLite 事务中把通知写给领取记录上的原 Conversation。每个对话的待送达通知按写入顺序读取，同一送达边界可以交付多条。
+
+- `pending`、`running` 或 `awaiting_user` 的前台根 run 通过同一个 `pendingUserInputs` 端口在下一次工具批次结束、回到模型前取用通知。等待用户时仍要先完成交互。如果交互响应本身就是这批最后一个工具结果，Linnkit 恢复时直接进入模型，Host 在同一个交互接纳事务提交响应和通知。事实、UI 投影和已送达标记在各自边界一起提交，实时端等提交成功再展示。
+- 对话空闲，或当前 run 没有到达该工具边界时，通知保留到下一次会使用模型的持久化前台对话 run 接纳。通知作为补充输入，与新消息一起进入首个模型请求。Host 重启后仍可读取待送达通知。之前已提交的通知随普通历史回放进入模型上下文。
+- 勾选停答时，事务内确定原前台 root run。外层写入提交后，Host 复用 §5 的前台取消完成屏障停止该 run，该对话尚未送达的通知留待下一次新 run 接纳。子运行共享领取的对话身份。
+- 时间线用同一 `user_input` 事实展示通知，`metadata.input_source=record_claim_revocation` 显示“界面操作通知”。沿用插话的 `delivery=mid_run` 以进入既有 SSE 和模型补充输入路径。接纳时的通知紧随首问，时间线不为它创建新轮次、编辑入口或首问回执。
+
 ---
 
 ## 4. HITL

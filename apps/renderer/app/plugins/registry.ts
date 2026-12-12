@@ -1,5 +1,7 @@
 import type { PluginId, PluginMeta, PluginStateView } from '@app/schemas';
 import { ref, type Ref } from 'vue';
+import { syncLocalFileLinks } from './orchestration/localFileLinks';
+import { hasSettledRendererPluginRegistration } from './orchestration/rendererPluginSyncQueue';
 import { ConversationSelectedAgentIdSchema } from '@app/schemas';
 import type { RuntimeRendererPluginLoaderDiagnostics } from './loader/runtimeRendererPluginLoader';
 import type {
@@ -26,6 +28,11 @@ import {
   removePluginComposerDraftReferences,
   unregisterPluginConversationInputContribution,
 } from './orchestration/pluginConversationInputLifecycle';
+import {
+  formatPluginPerfOwner,
+  registerPerfBudgets,
+  unregisterPerfBudgets,
+} from '@/shared/observability';
 
 export type DocumentTypeAvailability =
   | { state: 'enabled'; documentType: DocumentTypeContribution }
@@ -52,7 +59,7 @@ export type DocumentNodeTypeAvailability =
       extension?: string;
     }
   | {
-      state: 'load-failed';
+      state: 'loading' | 'load-failed';
       nodeType: string;
       pluginId: PluginId;
       pluginName: string;
@@ -402,6 +409,9 @@ export function registerRendererPlugin(
   if (options.applicationSurfaceSlot && applicationSurfaces.has(options.applicationSurfaceSlot)) {
     throw new Error('[rendererPluginRegistry] 应用页面槽已被占用');
   }
+  if (contribution.projectOverviewPage && !contribution.projectOverviewPage.id.trim()) {
+    throw new Error(`[rendererPluginRegistry] 项目概览页缺少稳定 ID: ${pluginId}`);
+  }
   validateSubrunWorkers(contribution);
   try {
     pluginMetas.set(pluginId, contribution.meta);
@@ -428,6 +438,10 @@ export function registerRendererPlugin(
 
     for (const conversationAgentChoice of contribution.conversationAgentChoices ?? []) {
       registerConversationAgentChoice(pluginId, conversationAgentChoice);
+    }
+
+    if (contribution.performanceBudgets && contribution.performanceBudgets.length > 0) {
+      registerPerfBudgets(formatPluginPerfOwner(pluginId), contribution.performanceBudgets);
     }
     bumpRendererPluginRegistryRevision();
   } catch (error) {
@@ -465,6 +479,9 @@ export function unregisterRendererPluginContribution(
   unregisterDocumentActionMenusForPlugin(pluginId);
   unregisterDocumentRuntimeLoadersForPlugin(pluginId);
   unregisterConversationAgentChoicesForPlugin(pluginId);
+  if (currentContribution.performanceBudgets && currentContribution.performanceBudgets.length > 0) {
+    unregisterPerfBudgets(formatPluginPerfOwner(pluginId));
+  }
   rendererPluginContributions.delete(pluginId);
   pluginMetas.delete(pluginId);
   bumpRendererPluginRegistryRevision();
@@ -504,6 +521,7 @@ export async function activateRendererPlugin(pluginId: PluginId): Promise<void> 
 export async function deactivateRendererPlugin(pluginId: PluginId): Promise<void> {
   if (!activeRendererPlugins.has(pluginId)) return;
   const contribution = getRendererPluginContribution(pluginId);
+  syncLocalFileLinks(pluginId);
   await contribution?.deactivate?.();
   if (contribution?.conversationInput) {
     removePluginComposerDraftReferences(pluginId);
@@ -668,41 +686,18 @@ export function resolveDocumentTypeByNodeType(
     return { state: 'unknown', nodeType };
   }
 
-  if (owned.pluginState.state === 'enabled') {
-    logEnabledPluginDocumentTypeLoadFailed({
-      nodeType,
-      pluginState: owned.pluginState,
-      ownedFileType: owned.ownedFileType,
-    });
-    return {
-      state: 'load-failed',
-      nodeType,
-      pluginId: owned.pluginState.meta.id,
-      pluginName: owned.pluginState.meta.name,
-      label: owned.ownedFileType.label,
-      extension: owned.ownedFileType.extension,
-    };
-  }
-
-  if (owned.pluginState.state === 'disabled') {
-    return {
-      state: 'disabled',
-      nodeType,
-      pluginId: owned.pluginState.meta.id,
-      pluginName: owned.pluginState.meta.name,
-      label: owned.ownedFileType.label,
-      extension: owned.ownedFileType.extension,
-    };
-  }
-
-  return {
-    state: 'missing',
+  const owner = {
     nodeType,
     pluginId: owned.pluginState.meta.id,
     pluginName: owned.pluginState.meta.name,
     label: owned.ownedFileType.label,
     extension: owned.ownedFileType.extension,
   };
+  if (owned.pluginState.state !== 'enabled') return { ...owner, state: owned.pluginState.state };
+  if (!hasSettledRendererPluginRegistration()) return { ...owner, state: 'loading' };
+
+  logEnabledPluginDocumentTypeLoadFailed({ nodeType, ...owned });
+  return { ...owner, state: 'load-failed' };
 }
 
 export function listDocumentTypes(): readonly DocumentTypeContribution[] {
@@ -766,6 +761,15 @@ export function getConversationAgentChoiceById(
 }
 
 /** 配置启用与 renderer activate 均成功后才暴露可交互入口。 */
+export function listProjectOverviewPages(enabled: ReadonlySet<PluginId>) {
+  return Array.from(rendererPluginContributions).flatMap(([pluginId, plugin]) => {
+    const page = plugin.projectOverviewPage;
+    if (!page || !enabled.has(pluginId) || !readRendererPluginActiveState(pluginId)) return [];
+    const id = `plugin:${encodeURIComponent(pluginId)}:${encodeURIComponent(page.id)}` as const;
+    return [{ id, pluginId, page }];
+  });
+}
+
 export function getApplicationSurface(
   slot: 'knowledge-base',
   enabledPluginIds: ReadonlySet<PluginId>,
@@ -812,6 +816,7 @@ export function clearRendererPluginRegistryForTest(): void {
   documentActionMenus.clear();
   documentRuntimeLoaders.clear();
   conversationAgentChoices.clear();
+  for (const id of activeRendererPlugins) syncLocalFileLinks(id);
   activeRendererPlugins.clear();
   clearRegisteredDocumentTypesForTest();
   bumpRendererPluginRegistryRevision();

@@ -2,7 +2,9 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { isRecord } from '@linnya/foundation';
 import type Database from 'better-sqlite3';
-import { mapTrustedRendererApplicationSurfaces } from '../../../../app-hosts/linnya/plugin-registry/rendererApplicationSurfaceTrust';
+import { LOCAL_FILE_LINKS_ADMISSION } from '@app/schemas';
+import { createLocalFileLinksAdmission } from '../../../../app-hosts/linnya/plugin-registry/localFileLinksAdmission';
+import { mapTrustedRendererApplicationSurfaces, type ApplicationSurfaceTrustInput } from '../../../../app-hosts/linnya/plugin-registry/rendererApplicationSurfaceTrust';
 import { getRegisteredBackendPluginDirectory } from '../../../../app-hosts/linnya/plugin-registry/builtin';
 import type { BackendRuntimeOwner } from '../../../../app-hosts/linnya/backend-runtime/orchestration/backendRuntimeOwner';
 import type { BackendRendererIpcStyleRegistrarPort } from '../../../../app-hosts/linnya/adapters/backend-renderer-requests';
@@ -769,6 +771,12 @@ export async function registerPluginsHandlers(input: {
     }
   });
 
+  const links = createLocalFileLinksAdmission({
+    meta: id => backendPluginRegistry.listMeta().find(meta => meta.id === id),
+    directory: getRegisteredBackendPluginDirectory,
+    enabled: isPluginRuntimeEnabled,
+  });
+  input.ipc.handle(LOCAL_FILE_LINKS_ADMISSION, (_event, token) => links.resolve(token));
   input.ipc.handle('plugins:renderer-entries', async () => {
     try {
       const knownPluginIds = new Set(listRegisteredBackendPluginMetas().map(meta => meta.id));
@@ -798,22 +806,23 @@ export async function registerPluginsHandlers(input: {
           });
         },
       });
+      const trust: ApplicationSurfaceTrustInput = {
+        packaged: input.packaged,
+        workspaceRoot: process.cwd(),
+        backendDirectDirs: input.packaged ? [] : readBackendDirectPluginDirsFromEnv(),
+        bundledPluginRoot: process.env.LINNYA_RESOLVED_BUNDLED_PLUGIN_ROOT,
+        trustedCatalogKeys,
+        getRegisteredPluginDirectory: getRegisteredBackendPluginDirectory,
+        recordDiagnostic: diagnostic => pluginDiagnostics.record({
+          level: 'error',
+          pluginId: diagnostic.pluginId,
+          capability: null,
+          message: diagnostic.message,
+        }),
+      };
       return {
         success: true,
-        data: mapTrustedRendererApplicationSurfaces(entries, {
-          packaged: input.packaged,
-          workspaceRoot: process.cwd(),
-          backendDirectDirs: input.packaged ? [] : readBackendDirectPluginDirsFromEnv(),
-          bundledPluginRoot: process.env.LINNYA_RESOLVED_BUNDLED_PLUGIN_ROOT,
-          trustedCatalogKeys,
-          getRegisteredPluginDirectory: getRegisteredBackendPluginDirectory,
-            recordDiagnostic: diagnostic => pluginDiagnostics.record({
-              level: 'error',
-              pluginId: diagnostic.pluginId,
-              capability: null,
-              message: diagnostic.message,
-            }),
-        }),
+        data: links.attach(mapTrustedRendererApplicationSurfaces(entries, trust), trust),
       };
     } catch (error) {
       logger.error('[plugins:renderer-entries] failed:', error);
@@ -841,6 +850,7 @@ export async function registerPluginsHandlers(input: {
             const scopedLifecycle = isTrustedKnowledgeResourceSource(pluginId);
             service.setEnabled(pluginId, enabled, listRegisteredBackendPluginMetas());
             if (!enabled) {
+              links.revoke(pluginId);
               beginBackendPluginDeactivation(pluginId);
               if (scopedLifecycle) toolRegistry.withdrawPluginTools(pluginId);
             }
@@ -1126,6 +1136,7 @@ export async function registerPluginsHandlers(input: {
           const scopedLifecycle = isTrustedKnowledgeResourceSource(pluginId);
           const uninstallRuntime = () => transitionRuntime(async () => {
             assertBackendPluginCanDeactivate(pluginId);
+            links.revoke(pluginId);
             beginBackendPluginDeactivation(pluginId);
             if (scopedLifecycle) toolRegistry.withdrawPluginTools(pluginId);
             await reconcileRunsForPluginChange(pluginId, '卸载', {
@@ -1171,7 +1182,7 @@ export async function registerPluginsHandlers(input: {
             });
             if (result.status !== 'uninstalled' && isPluginRuntimeEnabled(pluginId))
               toolRegistry.restorePluginTools(pluginId);
-            input.rendererIntegration.publishPluginsChanged();
+            input.rendererIntegration.publishPluginsChanged(result.status === 'uninstalled' ? pluginId : undefined);
           });
           if (result.status !== 'uninstalled') {
             throwPluginOperationResultFailure(result);

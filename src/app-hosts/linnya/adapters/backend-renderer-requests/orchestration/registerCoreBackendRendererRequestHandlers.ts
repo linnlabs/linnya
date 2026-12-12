@@ -1,3 +1,6 @@
+import { workspaceSchemaWorker } from '../../semantic-schema-worker/schemaWorker';
+import { getEnabledProjectTemplates } from '../../../plugin-registry/registeredContributions';
+import { registerProjectTrashRequests } from './registerProjectTrashRequests';
 import { registerScheduledTaskRequests } from './registerScheduledTaskRequests';
 import type { CredentialStoragePort } from '../../../../../shared/credential-storage';
 import { registerProjectHandlers } from 'src/electron-main/ipc/handlers/projects/project-ipc';
@@ -52,9 +55,11 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
         publish: event => input.rendererIntegration.publishWorkspaceMutation(event),
       }),
     ipc,
-    input.runtimeOwner.getProjectDeletion()
+    input.runtimeOwner.getProjectDeletion(),
+    getEnabledProjectTemplates
   );
   registerWorkspaceHandlers(input.runtimeOwner, ipc);
+  registerProjectTrashRequests(input.registry, database, {publish: event => input.rendererIntegration.publishWorkspaceMutation(event)});
   registerDocumentHistoryRequests(database, input.registry);
   registerDocumentPreviewRequests(input.runtimeOwner, input.registry);
   registerDocumentReferenceRequests(input.runtimeOwner, input.registry);
@@ -74,10 +79,10 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
   registerConversationRunDocumentChangesRequests(input.runtimeOwner, input.registry);
   const tasks = input.runtimeOwner.getScheduledTasks();
   if (tasks) registerScheduledTaskRequests(tasks, input.registry);
-  registerProjectOverviewRequests(input.runtimeOwner, input.registry);
+  registerProjectOverviewRequests(database.getDb(), input.registry, workspaceSchemaWorker(database.getDb()));
 
   registerRegisteredBackendPluginIpcHandlers(input.runtimeOwner);
-  registerPluginInvokeRequest(input.registry, () => database.getDb());
+  registerPluginInvokeRequest(input.registry, () => database.getDb(), input.runtimeOwner.getClaimRevocationCancel());
   await registerPluginsHandlers({
     runtimeOwner: input.runtimeOwner,
     ipc,

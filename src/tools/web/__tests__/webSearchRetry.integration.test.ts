@@ -7,7 +7,7 @@ import { createCitationRefAllocatorFixture } from '../../../domains/citation/tes
 import { WebHttpError } from '../../../infra/adapters/web-http/webHttpFetch';
 import { WebSearchTool } from '../websearch/WebSearchTool';
 import { SearchWebTool } from '../websearch/SearchWebTool';
-import { ParallelFreeProvider } from '../websearch/providers/parallelFree';
+import { createWebSearchProviderFromConfig } from '../websearch/providers/factory';
 import { searchWebWithRetry } from '../websearch/orchestration/searchWithRetry';
 import { createWebCacheRuntime } from '../shared/cache/webCacheFactory';
 import { MemoryWebCache } from '../shared/cache/adapters/memoryWebCache';
@@ -124,7 +124,7 @@ describe('搜索瞬态重试、共享取得和终态业务合同', () => {
       const route = `/recover-${Tool.name}`;
       const evidenceWriter = writer();
       const tool = new Tool({
-        provider: new ParallelFreeProvider({ baseUrl: origin + route }),
+        provider: createWebSearchProviderFromConfig({ serviceId: 'parallel_free', baseUrl: origin + route }),
         evidenceWriter,
         cacheRuntime: createWebCacheRuntime(new MemoryWebCache()),
       });
@@ -146,7 +146,7 @@ describe('搜索瞬态重试、共享取得和终态业务合同', () => {
     const evidenceWriter = writer();
     const runtime = createWebCacheRuntime(new MemoryWebCache());
     const tool = new WebSearchTool({
-      provider: new ParallelFreeProvider({ baseUrl: origin + '/coalesced' }),
+      provider: createWebSearchProviderFromConfig({ serviceId: 'parallel_free', baseUrl: origin + '/coalesced' }),
       evidenceWriter,
       cacheRuntime: runtime,
     });
@@ -163,7 +163,7 @@ describe('搜索瞬态重试、共享取得和终态业务合同', () => {
     async route => {
       const evidenceWriter = writer();
       const tool = new WebSearchTool({
-        provider: new ParallelFreeProvider({ baseUrl: origin + route }),
+        provider: createWebSearchProviderFromConfig({ serviceId: 'parallel_free', baseUrl: origin + route }),
         evidenceWriter,
       });
       const error = await tool
@@ -183,7 +183,7 @@ describe('搜索瞬态重试、共享取得和终态业务合同', () => {
   it('明确 Retry-After 60秒超出本地退避上限时不提前补发，保留限流终态', async () => {
     const evidenceWriter = writer();
     const tool = new WebSearchTool({
-      provider: new ParallelFreeProvider({ baseUrl: origin + '/rate-long' }),
+      provider: createWebSearchProviderFromConfig({ serviceId: 'parallel_free', baseUrl: origin + '/rate-long' }),
       evidenceWriter,
     });
     await expect(
@@ -199,7 +199,7 @@ describe('搜索瞬态重试、共享取得和终态业务合同', () => {
   it('短 Retry-After 在总预算内完整等待后才补发', async () => {
     const startedAt = Date.now();
     const tool = new WebSearchTool({
-      provider: new ParallelFreeProvider({ baseUrl: origin + '/rate-short' }),
+      provider: createWebSearchProviderFromConfig({ serviceId: 'parallel_free', baseUrl: origin + '/rate-short' }),
       evidenceWriter: writer(),
     });
     await tool.run({ query: 'short retry after' }, context());
@@ -209,7 +209,7 @@ describe('搜索瞬态重试、共享取得和终态业务合同', () => {
 
   it('第二次瞬态失败终止，保留次数/状态/前因而不回传上游错误正文', async () => {
     const tool = new WebSearchTool({
-      provider: new ParallelFreeProvider({ baseUrl: origin + '/always-unavailable' }),
+      provider: createWebSearchProviderFromConfig({ serviceId: 'parallel_free', baseUrl: origin + '/always-unavailable' }),
       evidenceWriter: writer(),
     });
     await expect(tool.run({ query: 'still unavailable' }, context())).rejects.toMatchObject({
@@ -224,7 +224,7 @@ describe('搜索瞬态重试、共享取得和终态业务合同', () => {
     const controller = new AbortController();
     const evidenceWriter = writer();
     const tool = new WebSearchTool({
-      provider: new ParallelFreeProvider({ baseUrl: origin + '/cancel' }),
+      provider: createWebSearchProviderFromConfig({ serviceId: 'parallel_free', baseUrl: origin + '/cancel' }),
       evidenceWriter,
     });
     const toolContext = context();

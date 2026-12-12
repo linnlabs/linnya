@@ -1,8 +1,9 @@
 import {
   ProjectCreatedResponseSchema,
+  ProjectTemplateListResponseSchema,
   ProjectListResponseSchema,
   ProjectMutationResponseSchema,
-  type ProjectCreateInput,
+  type ProjectCreationRequest,
   type ProjectUpdateRequest,
 } from '@app/schemas';
 
@@ -13,11 +14,14 @@ async function invoke(channel: string, input?: unknown): Promise<unknown> {
 }
 
 export const projectGateway = {
-  async create(input: ProjectCreateInput) {
+  async create(input: ProjectCreationRequest) {
     return ProjectCreatedResponseSchema.parse(await invoke('workspace:create-project', input));
   },
   async ensureDefault() {
     return ProjectCreatedResponseSchema.parse(await invoke('workspace:ensure-default-project'));
+  },
+  async listTemplates() {
+    return ProjectTemplateListResponseSchema.parse(await invoke('workspace:list-project-templates'));
   },
   async list() {
     return ProjectListResponseSchema.parse(await invoke('workspace:list-projects'));

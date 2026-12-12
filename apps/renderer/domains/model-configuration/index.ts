@@ -11,6 +11,8 @@ export type {
   ProviderSetupField,
 } from './features/provider-catalog';
 export {
+  loadModelCatalog,
+  synchronizeModelCatalogSnapshot,
   modelAcceptsUserImageInput,
   startModelCatalogLifecycle,
   stopModelCatalogLifecycle,

@@ -1,6 +1,6 @@
 # @linnya/plugin-host-contract
 
-本包是 Linnya Host 与插件包之间的**纯类型公开合同**。它让 backend 插件、renderer 插件和 Host SDK facade 依赖同一组窄接口，不承载实现、状态或业务流程。
+本包的生产入口是 Linnya Host 与插件包之间的**纯类型公开合同**。Backend 插件、Renderer 插件和 Host SDK facade 依赖同一组窄接口。记录的内存实现与合同测试有各自的测试入口，见下文的「测试运行态」。
 
 Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件（目前只有知识库）借用工作区连接的 prepare/transaction 和产品映射的数据目录；连接覆盖整个工作区库，插件只能读写 manifest `ownedTables` 声明的表，运行时不按表拦截，新插件需要独立存储时不要用它。它不提供 exec、close 或任意路径。`vectorRuntime` 只创建产品已装配的本地向量进程，暴露按需就绪与停止，不开放 binary、端口或环境；目前同样只向知识库开放。两者的准入都沿 App 已准入的官方来源判定，不依赖插件自报 ID 或 builtin。`modelConfiguration` 仅返回当前实际消费的默认 OCR 角色和显示名；Host 不发布功能默认模型，用户显式用途选择由请求冻结，不把它混同于默认 capability，也不输出目录或凭据。
 
@@ -37,6 +37,7 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 - `@linnya/plugin-host-contract/renderer/localization`：插件可见的本地化类型门面；真实 registry、store 与解析运行时由
   [Renderer 本地化](../../apps/renderer/app/localization/README.md)拥有。
 - `@linnya/plugin-host-contract/renderer/executionPresentation`：Host 工具活动指示器的组件合同；插件通过 `@plugin/renderer/executionPresentation` 使用运行实现，可选择扫光、呼吸或静态文字。执行态、动画实现与标题/正文的动画归属均由 Host 持有，插件不复制判断或 keyframes。
+- `@linnya/plugin-host-contract/renderer/perfObservability`：Renderer 统一性能观测与预算合同。插件可在各自包内通过 `RendererPluginContribution.performanceBudgets` 声明本插件的预算（每项 `owner` 必须为 `plugin.<meta.id>`），运行期通过 `@plugin/renderer/perfObservability` 向宿主的开发/探针收集口上报采样或 `performance.mark/measure`（命名统一为 `linnya:plugin.<pluginId>:<step>`）。正式版关闭采集，不做调度、自动降级或远程上报；实现与命名规范见 [Renderer 统一性能观测层](../../apps/renderer/shared/observability/README.md)。
 - `backend/childRunDelivery`：供已授权插件 CLI 读取当前会话中正式 subagent 交付、生命周期和当前项目 Markdown 版本观察；只读，不接受自报运行结果，不开放数据库表或任意历史。
 - `backend/colorPalette`：从内存图片 bytes 或指定颜色给出多套配色，插件选定一套时用 `useColorPalette` 记下，并按同一标准检查自写配色。`suggestColorPalettes` 与 `useColorPalette` 带插件的工作区数据库连接：建议对本工作区最近用过的组合降权，选用记录与 `linnya palette use` 是同一份。DTO 与错误码来自 `@app/schemas/color-palette`；解码由 Host 负责，路径和资产归插件。
 - `backend/semanticTags`：工作区标签（语义层 #标签）的只读投影：列出现有标签、按 ID 读当前名称（已合并的跟到合并目标，已删除的不返回）、按 ID 或名称解析（与语义层同一套名称归一化，找不到时给出相近名称）。插件可以在自己的内容里存标签 ID，名称每次经这里读；新建、改名、合并、删除只走 Host 的标签入口，不开放写。无 App 装配依赖，独立 CLI 的只读连接也可使用。
@@ -44,6 +45,57 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 - `renderer/workspaceRuntime` 的 `WorkspaceTreeDragTypes`：宿主文件树拖出条目时写进 DataTransfer 的类型名（条目 id，以及只在拖文件夹时出现的文件夹标记），取值是字面量类型。常量由 Host workspace 定义并用 `satisfies` 对齐，插件经 `@plugin/renderer/workspaceRuntime` 的 `WORKSPACE_TREE_DRAG_TYPES` 读取，不自己写字面量；任一边改名都会在类型检查时报错。节点类型标记只供宿主文件树内部判断落点，不在合同里。
 - `renderer/workspaceRuntime` 的建文档、列文件夹与删文档：`createWorkspaceDocument` 可带 `markdown` 初始正文（只限 Markdown 文档，宿主解析后与节点同一事务落库，其他类型带正文整次失败），`nameConflict: 'reject'` 让同一文件夹重名时不建、返回可直接显示的重名说明，缺省仍自动加序号；`listWorkspaceFolders({projectId,documentId})` 返回项目全部文件夹和该文档所在文件夹，供“保存到哪里”一类选择；`deleteWorkspaceDocument` 与侧栏删除同一条路径，界面上没有恢复入口，插件调用前要像侧栏一样让用户确认，或只删自己刚建、用户还没见过的文档。失败的 `userMessage.fallback` 已按当前语言填好。
 - 包根：仅用于确实同时适用于两端的类型聚合；业务代码优先使用明确子入口。
+
+### 桌面本机文件链接
+
+声明 `localFileLinks` 且经 Host 准入的 Renderer 在激活后从 `@plugin/renderer/localFileLinks` 取
+`getLocalFileLinks(pluginId)`。能力缺席时返回 undefined，停用时旧引用失效。类型见
+[LocalFileLinksPort](./renderer/localFileLinks.ts)，回执见 [Schemas](../schemas/src/local-file-links.ts)。
+
+- 点击或键盘激活时同步调用 pick、confirmPaths、open 或 reveal。选择文件和文件夹分开。选中、拖入、粘贴的磁盘文件和经系统确认的地址可授权当前插件在本机查询和打开。目录只授权自身。
+- 挂载接收区时调用 bindTransferTarget，卸载时清理。仅在原始 drop / paste 处理期间调用 takeTransfer。no_disk_items 或 no_disk_path 表示缺少本机路径，可改用拖入或选择。纯文本路径由调用者转成规范地址后交 confirmPaths。
+- `confirmPaths` 只确认本机路径，不检查文件是否存在。原生框只列去重后的新增地址，全部已授权时直接返回。`processed.accepted` 包含本批已授权和新同意的地址，不能据此判断文件可用。选取、拖入和粘贴磁盘文件会当场绑定真实目标。
+- `queryAuthorizations` 按输入顺序返回 `bound`（已绑定）、`unbound`（已同意未绑定）或 `unauthorized`（未授权）。统计待确认数只数最后一种。该操作只读本机内存记录，不访问文件系统，不需要手势。它和 `confirmPaths` 每批最多 10,000 项，超出返回 `limit_exceeded`。
+- `query` 按输入顺序返回逐项状态。选择、拖入、粘贴与状态查询每批最多 128 项。仅查询可见范围，切回应用用 `refresh`。已同意的地址即使文件缺失、卷未连接、访问受限或超时也会取得实际状态，恢复后可以再查。
+- 首次查询、打开或定位时，Host 只检查路径末段本身是否为符号链接。这样云盘入口等上级目录可以是链接，系统还原文件名大小写也不影响绑定。末段是符号链接时保留 `unbound`，已绑定目标改指时保留 `bound`。两种情况都返回 `unreachable/target_changed`，应提示用户通过 `pick` 重新选择。只有 `needs_authorization` 才提示用户调用 `confirmPaths`。
+- `ready.openMode.state` 为 `direct` 或 `reveal_only`，后者的 `reason` 为 `executable` 或 `unsupported_open_type`。预判只依据类型和名称。`open` 会重新检查目标、文件头和系统关联，仍可能只允许定位。定位需用户再次激活 `reveal`。`dispatched` 只代表已提交给系统。
+- 文件地址按已有 `file_links` 存储，授权只在本机 profile 生效。受管数据和 profile 内的目标统一拒绝。授权与状态查询均不授予文件内容读取、写入或目录枚举能力。
+
+### 项目内的记录存储
+
+`@plugin/backend/semanticRecords` 提供 `createSemanticRecordPort(database, projectId)`。文档类型通过 `readRecordTagIds` 声明容器能力，在新行创建时提供标签。可部分完成的导入调用 `writeSemanticRecordChunks`，失败回执另带之前已提交的行数。 按身份定位和对指定行排序遵守同一记录查询合同。窗口来源可以一次读取某个容器的所选行与字段。
+桌面请求的取消信号绑定本次调用，已接纳并提供独立查询入口的任务可使用 Renderer 会话信号。
+`@plugin/renderer/workspaceNavigation` 提供受检外链打开，`@plugin/renderer/imageAssetSource` 将受管图片身份映射为桌面地址。
+
+记录端口的 `subscribe` 用 `null` 监听当前项目，传容器 ID 则只接收该容器的变化。每次提交后异步交付一次，事件含项目 ID、各容器去重的行 ID 和工作区定义变化标志。移动、回收、恢复、清空或单个容器一次超过 100 行时，`rowIds` 为 `null`，调用方重取窗口。定义变化也会送达容器订阅。关闭页面时调用返回的取消函数。订阅范围是当前 Host 连接的存续期。
+
+文档类型声明 `ownsRecordTag` 后，插件可用项目记录端口的 `readOwnedTagId(documentId)` 取得 Host 随节点创建的标签，并在该标签上建第一列。记录自动带上专属标签和 `readRecordTagIds` 提供的其他标签。复制钩子通过 Workspace 的节点创建入口建立请求指定名称、父目录和类型的目标文档，Host 在同一事务中分配新字段、复制默认值、绑定和活动行。目标节点建好后，复制钩子用 `readCopiedFieldIds(destinationDocumentId)` 读取本次复制的旧字段 ID 到新字段 ID 映射，再按映射保存插件自己的筛选、排序、分组和列布局。节点和插件内容应在钩子的同一写事务内提交。
+
+`duplicateField({containerId, tagId, fieldId, name, allowSimilar?})` 在容器标签中新建独立字段，返回新字段 ID。复制所有带该标签的活动行的已存值，选项 ID 按原顺序映射，关系与资产保留稳定目标；来源和时刻由当前执行上下文登记。定义与行值在同一写事务内提交，宿主可以加入调用方已有事务。精确重名始终拒绝，名称只与来源相似时无需确认。
+
+`readCellSource` 的 `writtenAt` 是 Host 在写格事务内记录的 Unix 毫秒；旧来源可省略。调用者只能提交生成依据，同值重新写入可以更新来源和时间，内容版本保持原值；幂等重放保留原时刻。
+
+`SemanticRecordPort` 由 Host 绑定项目和执行者。记录的字段以稳定 ID 寻址，领取对话和最后活动时间由 Host 维护。记录可以引用同项目的记录或文档，正向读取保留目标顺序，反查返回活动来源的记录与字段。目标进回收站时保留边，读到 `in_trash`，恢复后重新显示为活动目标。存储值、端口与全部结果类型见[记录合同](./backend/semanticRecords.ts)。
+
+`@plugin/backend/semanticFields` 的 `createSemanticFieldPort` 接受当前连接、项目 ID 与标签 ID。插件可列出该标签的字段，创建、改名、软删除字段，以及编辑单选和多选的选项。文档专属标签的新字段和副本字段使用局部名称，不同专属标签可以各建“状态”。本标签已有同名字段时返回 `name_conflict`，有相近名称时返回 `similar_name`，后者可经确认传 `allowSimilar`。普通标签及旧全局字段沿用工作区名称。字段 ID 在工作区唯一，显式复用一个 ID 的对象共享其定义。省略选项的类别或色相会保留已有设置，传 `null` 清除。见[字段管理合同](./backend/semanticFields.ts)。 `findAvailableCreateName` 按候选顺序查找通过新建字段名称校验的名称，适用于表单默认值。查询与创建共用命名范围，创建仍以提交时的状态为准。
+
+整列改型先调用 `previewType`。`affected` 包含全部已填对象，`cleared` 包含转换失败与转为空的对象。样例仅来自当前项目中字段可见的活动对象，每类最多五个。确认时交回预览的定义水位与影响摘要。`preview_stale` 要求重新预览。成功返回的批次 ID 用于整批撤回，后来的编辑按语义层既有差量规则处理。新建字段与追加到标签共用事务，沿用定义新建入口的语义。
+
+字段端口支持八种基础存储及对象引用、资产引用、执行者、周期。创建对象引用字段可以指定目标标签。改型到结构存储时，已填的异类值计入预览的清空数；结构值转文本保留完整 JSON。标签可按插件命名空间读写角色与字段 ID 的绑定。字段创建者及按稳定选项 ID 查询的创建者来自宿主上下文，旧定义可能没有记录。
+
+- 窗口限定一个活动容器，支持手动顺序或一至三个标量字段排序、按字段投影和双向翻页。每列的空值在升降序均排最后，全列并列时按行位置和 ID 升序。总数和从零开始的行定位各自带读取水位。定位命中后用 `at` 读取包含该行的一窗。游标绑定项目、查询、排序及数据、字段定义、容器顺序水位。收到 `repaginate` 时丢弃该查询的旧锚点，重新取窗。
+- `where` 接受原来的条件数组（全满足），或 `all`、`any` 组合，根下最多再放一层条件组。文本和网址可比较、查子串；数字和日期可比较、查闭区间；`checked` 查是否勾选，未勾选包括未填；`equals(false)` 只匹配显式保存的 `false`；选项用稳定 ID 列表匹配任一或都没有；关系用目标种类和 ID、执行者用身份匹配。空格可以显式筛选。不可见字段不命中筛选。
+- `groups` 按标量字段或多选字段返回键与数量。多选行可进入多个组。把返回的键和字段 ID 放进 `group` 即可在组内取窗、查找或定位。`find` 在指定文本、网址字段中查子串，返回当前显示顺序中从零起算的行号，同一行只交付一次。下一页的 `fromIndex` 是上次最后一个行号加一；比较响应水位，水位变动后从头查。
+- 创建由存储分配记录 ID，期望版本为 0。创建和移动接收非空、按二进制顺序比较的位置键，同键用 ID 定序。移动只更新容器顺序水位。回收与恢复各推进一次内容版本，保留原位置、字段值、关系、领取者和来源。普通窗口和计数只含活动行。遇到 `revision_conflict` 时直接用 `read(id)` 取得当前版本和全部可见值，再按新版本提交合并后的编辑。行离开当前筛选、移动或被单独回收后仍可按 ID 读取；容器不可访问或行已清空时返回 `null`。
+- 单写和 1–500 项的原子批共用变更类型。取得写锁后先重验整份请求的断言，再逐项按期望版本执行。计数与窗口共用筛选和分组条件，省略容器时覆盖已绑定的项目。断言失败返回从零开始的断言序号和实际版本或行数，批内失败另带变更序号。同一幂等键重送同一命令及负载返回原回执，包括业务拒绝。换负载返回 `idempotency_conflict`。
+- `readCaller()` 返回本次 Host 调用的运行、对话和具名 Agent 身份，无对应身份时相应 ID 为 `null`。用 `claim` 和 `release` 带行 ID 和期望版本提交，领取者取当前对话。缺对话返回 `caller_unavailable`，占用者为其他对话时返回 `claimed_by_other` 和当前版本。相同状态和当前版本可重复提交，只有归属改变才占一个版本。插件可在同连接的写事务里一起提交字段值、领取和自己的回执。
+- 用户点击或按键时用 `invokeRendererPluginClaimRevocation` 调用插件 handler。每个目标指定项目、记录 ID、期望版本，以及可选的 `notice` 和 `stopActiveRun`。批量确认可以传目标数组，每条记录只授权一次。handler 用原始事件调用当前项目的 `revokeClaim(event, change)`，交回行 ID、同一期望版本、同一通知与停答选项和 `cells`。只收回时传空格子集合。`notice` 去除首尾空白后须为 1–500 个 UTF-16 代码单元。省略时由 Host 生成一条通用通知。`stopActiveRun` 省略等同于 `false`。
+- Host 在同一事务内清除领取者与活动时间、写格子、登记用户收回的细账，并为原对话保存通知，内容版本前进一次。插件可用同一连接的外层事务提交多条收回和业务回执，回滚会一并撤销通知。`stopActiveRun: true` 会在写入成功后等待当时的执行中前台根运行完成取消屏障，通知在该对话下一次新运行接纳时送达。没有执行中前台根运行时，停答选项无作用。原对话已删除时仍可收回领取。旧版本返回 `revision_conflict`，当前版本无人领取返回 `not_claimed`。普通插件 IPC、命令、工具、后台调用和重复消费同一记录授权均返回 `user_interface_required`。通知的送达点见 [对话生命周期](../../docs/conversation-platform/08-lifecycle.md#381-领取结束通知)。
+- 被收回的对话继续写或释放时收到 `claim_revoked` 和当前版本，重新点读也一样。应停止本次提交；要开始新的领取，显式用当前版本再 `claim`。已提交的格子值和来源保留。带意图键重放之前已经结算的命令，仍会收到原回执。
+- 成功领取时，`lastActivityAt` 记下领取时刻。此后，领取对话对活动行提交写入或再次显式领取时，距上次更新满 60 秒才刷新时间。其他对话写入保留该时间。所有读取都只返回已存状态，包括点读、窗口、计数、定位、查找、分组、关系、格来源及收到订阅通知后的重读。释放会清空领取者和活动时间。
+- 每格只保留当前来源。改值和来源同提交，值相同而来源改变时保留行版本。普通写入由调用上下文记为人或运行，有工具调用编号时一并保留，生成写入可附批次、设置版本、输入版本和模型 ID。来源按 UTF-8 JSON 限为 4 KiB。
+- `readHistory(id, { limit, before? })` 倒序交回一行的改动记录：新建、改格子、收回领取、回收和恢复，每条带执行者（人、运行、子运行、插件或外部执行者及其对话和 Agent）、改动的字段 ID 和逐字段改前改后值。移动只改行序、领取不改值，都不列出。改前改后值来自对象版本快照，Host 每行只留最近 50 版；更早条目的 `changes` 为 `null`，只知道改了哪些字段。`nextBefore` 非空时用它作 `before` 继续往旧翻。
+- `readValuesChangedAt(ids)` 交回各行最后一次改值的时刻，只算新建、改格子和收回领取时写入的格子；回收、恢复、移动和领取不算“改过”，从未改值的行不在结果里。按行判断“这条改过之后对方有没有再动”时用它，不用内容版本。
 
 插件不得 deep import 其它插件、Host 内部实现或本包未导出的文件。`src/plugin-sdk/` 是带行为的 Host facade，不是第二份合同 owner；它必须从本包导入类型。
 
@@ -116,7 +168,7 @@ Host 只传递已经由 durable `tool_output.attachments` 映射出的 `ToolUiIm
 
 工具可以在 `ToolUiConfig.activity` 声明运行中的活动类别（`search` 查找、`read` 阅读、`edit` 编辑文档、`command` 运行命令、`delegate` 深入研究、`plan` 规划、`image` 生成图片）。字段可选，省略时 Conversation 底部状态行显示通用的“努力工作中”；旧插件无需修改。类别只由工具 owner 声明，Host 不维护工具名到类别的映射，也不从参数或标题推断。`image` 另有一层含义：生成的图片是交付给用户的成果，本轮结束、工作过程折叠成一行时它留在外面。该字段只影响 Conversation 的状态文字与折叠，不改变工具卡渲染、wire 或持久化。
 
-通用类别说不清时，工具可以再声明 `ToolUiConfig.runStatus`：`text` 是这个工具运行时状态行的专用文字（和工具卡标题一样写成延迟本地化文本，文案由插件注册）。设了 `holdUntil` 表示这个工具开始一段要调用很多次工具才做完的工作：本次运行从它开始，状态行一直显示 `text`，模型思考、调用别的工具、写回答时都不换，直到 `holdUntil` 里列出的某个工具（同一 owner 的 uiKey）开始；暂停、等回答、等批准、整理上下文和重试仍优先显示。“开始”指界面上出现这条工具消息：`holdUntil` 里的工具声明了 Linnkit 的 `streaming` 占位（`emitPlaceholder`）时，模型一开始写这个调用就算开始；没声明的要等参数写完。参数很长的结束工具应声明占位，否则模型写参数的那段时间仍显示前一段工作的文字。本包是 `private` 的纯类型包，没有独立版本号与 CHANGELOG；这类可选新增按向后兼容处理，消费方随同一提交更新。
+通用类别说不清时，工具可以再声明 `ToolUiConfig.runStatus`：`text` 是这个工具运行时状态行的专用文字（和工具卡标题一样写成延迟本地化文本，文案由插件注册）。设了 `holdUntil` 表示这个工具开始一段要调用很多次工具才做完的工作：本次运行从它开始，状态行一直显示 `text`，模型思考、调用别的工具、写回答时都不换，直到 `holdUntil` 里列出的某个工具（同一 owner 的 uiKey）开始；暂停、等回答、等批准、整理上下文和重试仍优先显示。“开始”指界面上出现这条工具消息：`holdUntil` 里的工具声明了 Linnkit 的 `streaming` 占位（`emitPlaceholder`）时，模型一开始写这个调用就算开始；没声明的要等参数写完。参数很长的结束工具应声明占位，否则模型写参数的那段时间仍显示前一段工作的文字。本包为 `private`，没有独立版本号与 CHANGELOG；这类可选新增按向后兼容处理，消费方随同一提交更新。
 
 工具默认沿用通用错误卡。`retainPresentationOnError` 是可选的 Renderer 布局能力，省略等同 `false`；不改变 wire、SQLite 或工具 API payload，旧插件无需修改。只有显式声明 `ToolUiConfig.layout.retainPresentationOnError` 的卡片，错误态才保留已 admission 的标题与专用内容；标准 `ToolErrorCard` 仍负责错误原因与修复动作。该开关不允许读取原始 payload，也不把错误结果解释为已保存产物。过程卡可继续展示正式子运行索引；单次提交卡可明确本次失败语义。未声明的工具错误展示不变。
 
@@ -156,7 +208,7 @@ Hidden worker 的单请求取消是可选能力，但 `cancelChannel` 与 `creat
 
 `@plugin/backend/imageTranscoding` 只定义通用的不透明内存 bytes → JPEG 转码合同。插件必须先在自己的领域内完成页面背景合成，再显式传入 quality、chroma subsampling 和输入像素上限，生成缩略图时可用 `maxWidthPx` 设置输出宽度上限；Host 发现真实透明像素时直接拒绝，不能替插件猜测底色。契约不认识文件路径、asset、Conversation 或具体插件业务。Sharp 与真实解码实现留在 Host。
 
-Renderer 插件通过 `@plugin/renderer/exportArtifact` 请求系统保存框，只取得一次性 target token 和文件名，不能读取本机路径。Backend 插件通过 `@plugin/backend/exportArtifact` 把完整 bytes 提交到该 token；Host 负责 owner、扩展名、MIME、有效期、单次消费和原子发布。
+Renderer 插件通过 `@plugin/renderer/exportArtifact` 请求系统保存框，只取得一次性 target token 和文件名，不能读取本机路径。Backend 插件通过 `@plugin/backend/exportArtifact` 把完整字节或异步字节流提交到该 token；Host 负责 owner、扩展名、MIME、有效期、单次消费和原子发布。
 
 `@plugin/backend/pdfDocumentRuntime` 只接受有序 PNG 页面与物理页面尺寸。插件不能传入 HTML、URL、BrowserWindow 或 Chromium 打印参数；具体业务 renderer 负责生成页面视觉事实，Host 只负责 PDF 封装。
 
@@ -168,6 +220,14 @@ Backend runtime effect 可选实现同步、幂等的 `beginDeactivation`：只�
 `@plugin/backend/testRuntime` 的 `installPluginHostTestRuntime()` / `resetPluginHostTestRuntime()`
 装配。测试不得直接 import Host 的 `pluginRuntimeState`、Workspace publisher registry 或其它全局状态；
 生产 contribution 也不得依赖 test runtime。
+
+记录的插件测试通过 `@linnya/plugin-host-contract/backend/semanticRecordTestRuntime` 创建独立的内存端口。夹具指定项目、可用文档和容器，可预置已领取的记录；每次创建有独立的数据和回执。用字段管理端口建测试字段后，筛选、选项次序、日期时间和分组均按定义解释。见[测试工厂](./backend/semanticRecordTestRuntime.ts)与[语义层查询规则](../../src/domains/semantic-layer/README.md#查询)。
+
+任何实现都可在 Vitest 中注册 `defineSemanticRecordContract`。每个场景由调用方提供人类写入上下文的端口、同项目两个空容器，字段管理端口，以及二者共用的文本、数字和关系字段 ID。用例只经端口验证分页、冲突、回放、来源和事务结果。运行入口见[共用场景](./backend/__tests__/semanticRecordContract.ts)与[内存实现的接法](./backend/__tests__/semanticRecords.test.ts)。
+
+项目标签窗口 `readProjectSemanticObjectWindow(db, projectId, request)` 可以跨容器分页返回文档与记录。调用者用种类和 ID 识别对象，用返回的修订号写回原记录，收到 `stale_cursor` 时从第一页重新读取。字段端口可在容器专属标签创建由 Host 分配的数字编号，或创建保存有序本机文件地址的 `file_links` 列。完整读写语义见[语义层文档](../../src/domains/semantic-layer/README.md#项目标签窗口)。
+
+字段管理用例通过 `defineSemanticFieldContract` 注册。内存工厂的 `tags` 指定标签与容器的对应关系，`fields(tagId)` 取得字段管理端口，改型后的值可从同一工厂的记录端口读回。见[共用字段场景](./backend/__tests__/semanticFieldContract.ts)。
 
 ## 8. 变更纪律
 
@@ -189,7 +249,7 @@ Backend runtime effect 可选实现同步、幂等的 `beginDeactivation`：只�
 
 Composer 的页面命令端口只开放引用增删和 `focusComposerInput()`。聚焦由 app 先显露当前对话区域，再交给 Conversation 注册的输入能力；插件不能取得编辑器实例或操作 Conversation store。输入框关闭时注销能力，多个暂存表面仅由当前可见的输入框接纳聚焦。
 
-`backend/conversationProjection` 只读取正式会话当前项目 ID，不存在或无项目返回 null。它不打开完整 EventStore、不读取消息或 metadata，发送准备等调用方据此重验会话项目，不能借当前界面项目补齐缺失归属。
+`backend/conversationProjection` 只读取正式会话当前项目 ID，不存在或无项目返回 null。它不打开完整 EventStore、不读取消息或 metadata，发送准备等调用方据此重验会话项目，不能借当前界面项目补齐缺失归属。`readProjectConversationTitles` 按项目批量给对话标题，已删除或不在该项目的对话不在结果里，插件不能借此读到别的项目；标题原样返回，界面用它区分同名 Agent 所在的对话。运行状态（是否还在跑、是否在等人）不在这里，后续由宿主单独提供订阅入口。
 
 `renderer/documentReferences` 提供同项目文档候选及当前展示身份：候选按活动节点名称查询，选择后保存稳定 documentId；标题、类型、路径与插件可用状态在查询时读取。越界或已删除目标不返回标题/路径，插件停用单独标记。Editor 的 @ 与文档型插件的选文档界面共用此门面，不各自读取 Workspace 树或增加专用 IPC。
 
@@ -219,9 +279,11 @@ Composer 的页面命令端口只开放引用增删和 `focusComposerInput()`。
 
 `renderer/documentPreview.mountDocumentPreview({element,documentId,projectId,mode?,widthPx?,blockId?,signal?,onReady?})` 是行内引用、Composer 与 Canvas 共用的 Renderer 本地只读挂载口（first-screen 或 detail），返回 Promise<dispose>。`blockId` 只对 Markdown 正文生效：只预览这一节或这一段，标题写成“文档 › 小节”，块已不在时正文换成一句说明；其他文档类型忽略。Host 在 import 前后核对当前项目，signal 可在 Promise/插件组件加载中取消；旧 disposer 不会移除同容器后来挂载的目标。DOM 和 AbortSignal 不过 IPC，插件不得借此打开可写 surface 或批量挂载远景组件。自己呈现 `readDocumentPreview` 结果的插件，Markdown 正文里的图片用同一门面的 `acquireDocumentPreviewImage({documentId,projectId,source,maxEdgePx,signal?})` 取：预览结果只带图片清单（来源、原始像素尺寸），字节按长边 512/1024/2048 分档另取；返回页面内地址与 `release`，与 Host 预览共用、按引用计数回收，Host 未安装该能力时抛错。Backend 对应 `createDocumentPreviewReader(db).readImage`；提供方合同 `DocumentPreviewCapability` 的 `readImage` 与 `sizeIndependent` 都是可选项。同一门面的 `readDocumentPreviewTypeIcon(nodeType)` 返回与文件树相同的类型图标，Host 未安装时返回 null，由调用方兜底。
 
-### 项目摘要读取
+### 项目摘要与执行者目录
 
-`backend/projectReadRuntime` 仅开放 `get(projectId)` 的项目摘要。项目的存在性、软删除和字段投影仍由 Host 的 Projects owner 决定；插件不能借这个口创建、删除项目或取得 Projects repository。知识库关联表只持有项目 ID/FK，通过此口校验并投影关联列表。
+`backend/projectReadRuntime` 的 `getPluginProjectReadPort()` 支持按 ID 读取项目摘要和列出活动项目。项目的存在性、软删除和字段投影由 Host 的 Projects owner 决定。
+
+插件后端通过 `@plugin/backend/projectReadRuntime` 的 `listProjectAgents(projectId)` 读取活动项目的 Agent 目录。每项只含稳定 ID、显示名和 `assignable`。选择器提交稳定 ID，执行者字段在写入时按最新目录核对可指派性。停用插件撤下其目录项，已保存的执行者值保留原 ID。Agent 定义可登记 `displayName`，也可用 `assignable: false` 关闭新指派。
 
 ### 非 Agent 模型推理与受管 Worker
 
@@ -252,3 +314,35 @@ Worker 不继承主线程临时安装的 Module._load 解析器，不能将此�
 `backend/loggingRuntime` 只提供既有 Logger 的四个写入方法；Worker 必须使用内联 `backend/worker/loggingRuntime`，自动经既有诊断 envelope 转发。插件不能设置级别、文件或 sink。详见 [诊断日志 owner](../../src/shared/logging/README.md)。
 
 `backend/inferenceFailures` 只重导 Host 原 EmbeddingFailure/RerankingFailure 类，不带 Provider 或目录实现。跨 Worker 依旧先走现有结构化错误消息再在本 isolate 重建，不能直接传递异常 prototype。PDF 页数限制函数由 documentParsingRuntime 薄重导原 OCR owner。
+
+### 界面发起的生成
+
+生成、继续和失败项重试按钮通过 `invokeRendererPluginGeneration` 进入已登记的插件 handler。后端把本次事件、项目、同一种类的项和写回函数交给 `submitPluginGeneration`。单项就是长度为一的批次。Host 持有确认内容，每次确认只启动该次冻结的项。普通插件 IPC、命令、Worker 和后台任务不能发起确认。
+
+插件持有返回的进程内句柄。用户点停止时调用 `batch.stop()`，批次进入 `stopping`，立即停止派发。已经派发的项继续等模型返回和写回，`progress().inFlightCount` 是这两步还没结算的项数。写回成功记 `completed`，失败保留 `failed` 和原因。所有在途项结算后进入 `stopped`，`settled()` 随之完成。
+
+停止时从未派发的项在 `progress().items` 中标为 `not_started`。用户点继续时传新的界面事件给同一句柄的 `resume(event)`，Host 只为这些项显示确认并执行。`retry(event, failedItemIds)` 只接受失败项；一次重试在派发前被手动停止，该项仍保留先前的失败原因。每项回调中的 `modelId` 是 Host 实际执行所用的模型 ID。写回函数应按项 ID 幂等；写回失败的重试沿用原产物和模型 ID。
+
+插件停用或关闭时调用 `batch.abort()` 再等待 `settled()`。宿主撤销执行作用域、连续失败触发中止及显式取消单项都会取消相应的在途调用；已开始的写回等待提交。`generation/testRuntime` 提供可注入假执行端的内存宿主，`generationContract` 提供可复用的业务场景。
+
+### 项目概览页与项目模板
+
+Renderer 的 `projectOverviewPage` 可声明一个项目概览页。页 ID 归登记插件，标题使用插件文案键。Host 按登记顺序追加页签，页面接收项目 ID 和限于本插件频道的调用门面。可选的计数入口按项目读取数字并通知 Host 重读，撤销订阅发生在项目切换或插件停用时。
+
+Backend 的 `projectTemplates` 声明插件内稳定的模板 ID、名称和说明的文案键、可选文本图标以及初始化入口。Host 仅列出启用插件的模板，并在项目创建提交后交付项目 ID 和选中的模板 ID。插件可以报告失败的具体步骤；调用结果仍含已建项目 ID。
+
+### 项目资产与记录查询
+
+`projectReadRuntime.listProjectAssetOriginalNames(projectId, assetIds)` 返回以资产 ID 为键的原名，只包含当前活动项目可用且有原名的资产。文件选择导入取来源 basename，字节上传在接管时传 `fileName`，先准备字节再登记归属时可传 `fileNames`。同一项目同内容取第一次登记的名字，其他项目独立。生成或旧资产缺少原名时省略。
+
+`SemanticRecordPort.readLastWrittenAt(ids, by)` 批量返回当前项目活动容器最后一次记录写入的 Unix 毫秒。默认按容器文档 ID，`owned_tag` 按文档专属标签 ID。共享布局标签可能属于多份文档，不能标识唯一容器。可见空容器为 `null`，不可见或未登记的身份省略。
+
+周期字段的 `gt`、`lt` 和排序操作使用存储的 `nextAt`（Unix 毫秒）。`due` 接受 `asOf`，匹配下次时刻小于或等于该值的记录。调用方开始一次查询时取当前时刻，随后计数、查找与翻页原样传回。无下次时刻的记录不命中，排序时仍在末尾。
+
+对 `object_refs` 调用 `groups` 时，组键为目标 `{kind,id}`。多目标来源可计入多组，同名目标各有一组。文档组的 `label` 取节点名，记录组可在第三个参数传目标的显示字段 ID（可见文本或网址）；省略时按标签及字段顺序取首个非空文本，未填写时 `label` 为 `null`。空关系仍用 `null` 键。回收、已清空、跨项目、容器停用或失去目标标签的边归入 `{kind:'unavailable'}`，该组不交付目标身份或名字，同一来源只计一次。组键可原样用于窗口、计数、定位或写前断言。跨容器目标可能单独改变状态，展示分组时可用项目级订阅重新读取。
+
+插件 Renderer 在组件 setup 中通过 `@app/localization` 的 `useHistoryTime()` 读取历史时间。它与宿主共用当前语言和同一个 30 秒时钟，最后一个使用者卸载后时钟停止。
+
+插件 Renderer 在提交前可经 `@plugin/renderer/modelConfiguration` 调 `readGenerationAvailability()`。Host 同步目录，按确认时使用的文字与图片用途复用 App Server 的运行准入，分别检查当前绑定、能力、路由和本机凭据状态；失败返回原因码与中英文文案键。预检只反映本地配置，不探测供应商网络、额度或远端对凭据的接受情况。确认时仍按当时的配置执行。图片可用时读取 `image.shape`：`size` 对应请求中的 `shape.size`（`WxH` 或模型允许的原生尺寸），`aspect_ratio` 对应 `shape.aspectRatio`。若提交项的 `shape.kind` 与确认时模型接受的形式不同，该项在供应商调用前失败，`batch.progress().items` 保留 `reason: image_shape_mismatch`。
+
+`projectReadRuntime.listProjectImages(projectId, query)` 列出取得项目直接归属或任一活动项目文档归属的本地图片，同一资产只出现一次。仅在对话中出现的附件沿用会话归属，接管后才进入项目目录。按资产 ID 升序续读 `nextAfterAssetId`，每页默认 50 项、最多 100 项。`search` 按本项目上传原名做大小写无关的字面子串匹配；无名的生成图在无搜索词时可见。尺寸来自账本，历史缺值为 `null`。列表只读元数据；将条目的 `thumbnail` 交给 `readProjectImageThumbnail` 会重新核对归属和受管内容，按需返回最长边 256 像素的 PNG data URL。归属已释放、内容不可用或不属于受管预览格式时返回 `null`。

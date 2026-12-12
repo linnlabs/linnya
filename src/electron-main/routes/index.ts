@@ -1,3 +1,4 @@
+import { createGenerationReadinessReader } from 'src/app-hosts/linnya/application/plugin-generation/orchestration/readGenerationReadiness';
 import { bindMarkdownDocumentReferenceCapabilities } from 'src/app-hosts/linnya/application/markdown-document-references';
 import { clearDocumentReferenceMarkdownReader } from 'src/plugin-sdk/backend/documentReferences';
 import { withActionActor } from 'src/domains/action-ledger';
@@ -106,18 +107,7 @@ const TELEMETRY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 // 🔥 新模块化架构导入
 import { SQLiteEventStore } from '../../app-hosts/linnya/adapters/persistence/event-store';
-import {
-  readAfter,
-  readAround,
-  readBefore,
-  readRunFinalAnswer,
-  readWindowRefresh,
-  readSubrunTrace,
-  readTail,
-  readTurnIndex,
-} from '../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
-import { hasConversationUiProjectionRebuildFailure } from '../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/projectionRebuildFailures';
-import { HistoryRepository } from '../../features/conversation/history/history.repository';
+import { createSqliteUiMessagesReader } from '../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
 import { HistoryService } from '../../features/conversation/history/history.service';
 import { createConversationClientNoticeRouter } from '../../features/conversation/client-notices/clientNoticeRouter';
 import { createSqliteClientNoticeAdmission } from '../../app-hosts/linnya/adapters/persistence/conversation-client-notices/sqliteClientNoticeAdmission';
@@ -131,6 +121,8 @@ import {
 import { AgentRunnerService } from '../../app-hosts/linnya/adapters/flow/flow.agent-runner.service';
 import { FlowOrchestrator } from '../../app-hosts/linnya/adapters/flow/flow.orchestrator';
 import { PendingUserInputRegistry } from 'src/app-hosts/linnya/adapters/flow/pending-user-inputs/pendingUserInputRegistry';
+import { createClaimRevocationNoticeStore } from 'src/app-hosts/linnya/adapters/persistence/claim-revocation-notices';
+import type { CancelClaimRevocationRun } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
 import {
   createForegroundAgentRunActivity,
   type ForegroundAgentRunActivityPort,
@@ -275,6 +267,7 @@ export interface RouteDependencies {
     register(tasks: ScheduledTasks, lifecycle: ScheduledTaskSchedulerLifecycle): void;
   };
   readonly projectDeletionRegistration: { register(deletion: ProjectDeletionUseCasePort): void };
+  readonly registerClaimRevocationCancel: (cancel: CancelClaimRevocationRun) => void;
   readonly agentToolEnvironment?: AgentToolEnvironment;
   readonly commandApprovalControl: CommandApprovalControlEndpointPort;
   readonly externalCommandApproval: ExternalCommandApprovalPort;
@@ -530,7 +523,7 @@ export async function configureRoutes(
   });
   app.use('/api/v1/ollama-onboarding', createOllamaOnboardingRouter(ollamaOnboardingUseCase));
   logger.info('✅ Ollama onboarding 路由已挂载: /api/v1/ollama-onboarding');
-  app.use('/api/v1/models', createModelRouter(configuredModelRemoval));
+  app.use('/api/v1/models', createModelRouter(configuredModelRemoval, modelsFailure ? null : createGenerationReadinessReader(modelCatalog, providerAccountRegistry)));
   logger.info('✅ 模型管理路由已挂载: /api/v1/models');
   const modelPickerUseCase = createModelPickerUseCase({
     discoveredModels: discoveredProviderModels,
@@ -749,25 +742,8 @@ export async function configureRoutes(
     );
     executor.registerNode(new WaitUserNode({ auditPort }));
 
-    // 🔥 新架构：创建模块化服务
-    // 1. 历史管理模块
-    const historyRepository = new HistoryRepository(conversationEventStore, {
-      readWindowRefresh: (conversationId, query, scope) => readWindowRefresh(db, conversationId, query, scope),
-      readTail: (conversationId, limit, scope) => readTail(db, conversationId, limit, scope),
-      readBefore: (conversationId, cursor, limit, scope) => readBefore(db, conversationId, cursor, limit, scope),
-      readAfter: (conversationId, cursor, limit, scope) => readAfter(db, conversationId, cursor, limit, scope),
-      readAround: (conversationId, anchorMessageId, limit, scope) =>
-        readAround(db, conversationId, anchorMessageId, limit, scope),
-      readRunFinalAnswer: (conversationId, runId) => readRunFinalAnswer(db, conversationId, runId),
-      readTurnIndex: conversationId => readTurnIndex(db, conversationId),
-      readSubrunTrace: (conversationId, parentToolCallId, subrunId, options) =>
-        readSubrunTrace(db, conversationId, parentToolCallId, subrunId, options),
-      hasProjectionRebuildFailure: conversationId => hasConversationUiProjectionRebuildFailure(db, conversationId),
-    });
-    // 2. 流程协调模块 - 创建各个服务
-    const historyHandler = new HistoryHandlerService(
-      createFlowHistoryAccessPort(historyRepository)
-    );
+    const flowHistory = createFlowHistoryAccessPort(conversationEventStore);
+    const historyHandler = new HistoryHandlerService(flowHistory);
     // 这是当前 Backend App owner 的唯一 conversation lifecycle scope。Flow 与后续 History
     // 删除必须共享其中的 gate，私建第二个实例会重新打开 admission/cleanup 竞态窗口。
     const conversationLifecycle = createConversationRouteLifecycle({
@@ -806,7 +782,7 @@ export async function configureRoutes(
     const commandScope = commandProductionScope;
     const commandAgentRuntimes = projectCommandAgentRuntimes(commandScope);
     const persistenceCoordinator = new EventPersistenceCoordinator({
-      persistencePort: createConversationPersistencePort(historyRepository),
+      persistencePort: createConversationPersistencePort(conversationEventStore),
       conversationAdmission: createFlowConversationAdmissionPort(
         conversationLifecycle.persistenceAdmission
       ),
@@ -840,8 +816,10 @@ export async function configureRoutes(
     });
     // 运行中插话：路由写入、Linnkit 在工具批次结算后取用，二者共用同一份待送达列表。
     const pendingUserInputs = new PendingUserInputRegistry();
+    const claimRevocationNotices = createClaimRevocationNoticeStore(db);
     const agentRunner = new AgentRunnerService(executor, dbService, {
       pendingUserInputs,
+      claimRevocationNotices,
       recovery: {
         bindings: executionCheckpoints,
         checkpointer,
@@ -876,9 +854,13 @@ export async function configureRoutes(
       persistenceCoordinator,
       incomingEventPreparer,
       agentRuntime,
-      pendingUserInputs
+      pendingUserInputs,
+      claimRevocationNotices
     );
     flowOrchestrator = initializedFlowOrchestrator;
+    dependencies.registerClaimRevocationCancel(async (runId, conversationId) => {
+      await initializedFlowOrchestrator.cancelRun(runId, conversationId, 'record_claim_revoked');
+    });
     agentRunActivity = createForegroundAgentRunActivity({
       supervisor: agentRuntime.supervisor,
       flow: initializedFlowOrchestrator,
@@ -944,14 +926,15 @@ export async function configureRoutes(
     }
 
     const initializedHistoryService = new HistoryService(
-      historyRepository,
+      conversationEventStore,
+      createSqliteUiMessagesReader(db),
       conversationCleanup,
       conversationCleanup,
       createConversationContextUsageReader({
         readMetadata: conversationId =>
           conversationEventStore.getConversationMetadata(conversationId),
         readHistory: async conversationId =>
-          (await historyRepository.readForegroundFrom(conversationId)).events,
+          (await flowHistory.readForegroundFrom(conversationId)).events,
         toolRuntime: dependencies.agentToolEnvironment?.toolRuntime ?? defaultToolRuntimePort,
         toolManager: dependencies.agentToolEnvironment?.toolManager,
       })

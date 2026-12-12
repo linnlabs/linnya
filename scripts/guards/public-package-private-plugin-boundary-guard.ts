@@ -22,6 +22,7 @@ const PUBLIC_OWNER_ROOTS = [
   'packages/linnkit-provider-ai-sdk',
   'packages/parser-wasm',
   'packages/plugin-host-contract',
+  'packages/plugins/base',
   'packages/plugins/build',
   'packages/plugins/slides',
   'packages/provider-catalog',

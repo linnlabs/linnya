@@ -3,6 +3,7 @@ import type {
   DocumentPreviewSurface,
   DocumentPreviewSurfaceInput,
 } from '../definitions/documentPreviewSurface';
+import { renderMiddleTruncateText } from '@linnya/renderer-ui';
 import { DOCUMENT_PREVIEW_LAYOUT as layout } from '../definitions/documentPreviewSurface';
 import {
   createDocumentPreviewIcon,
@@ -112,7 +113,8 @@ export async function createDocumentPreviewSurface(
   icon.append(createDocumentPreviewIcon(document, input.icon ?? undefined));
   const name = document.createElement('span');
   name.className = 'document-preview-name';
-  name.textContent = preview.title ?? text.unavailableTitle;
+  // 卡片标题行窄，同名文档的版本号常在结尾：放不下时截中间。
+  renderMiddleTruncateText(name, preview.title ?? text.unavailableTitle);
   title.append(icon, name);
   const body = document.createElement('div');
   body.className = 'document-preview-body';

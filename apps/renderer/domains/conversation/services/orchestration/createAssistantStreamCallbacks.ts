@@ -29,64 +29,28 @@ export function createAssistantStreamCallbacks(
 
   return {
     onUserInputCommitted: event => callbacks.onUserInputCommitted?.(event),
-    // 插话只进会话投影；送达后由插话队列按消息 id 认领。
-    onUserInput: async (event) => { await routeEvent(event); },
-    onThought: async (event) => {
-      if (!await routeEvent(event)) return;
+    async onEvent(event) {
+      // 专用 Markdown 流不参与会话，不能占用当前请求的 turn 或去重身份。
+      if (event.type === 'markdown_chunk' || !await routeEvent(event)) return;
+
+      // 这些调用方会写入编辑器或执行工具副作用，接入统一投影后仍需逐个等待。
+      if (event.type === 'tool_output') await callbacks.onToolOutput?.(event);
+      if (event.type === 'subrun_trace') await callbacks.onSubRunTrace?.(event);
+      if (event.type === 'final_answer') await callbacks.onFinalAnswer?.(event);
+      if (event.type === 'final_answer_chunk') await callbacks.onFinalAnswerChunk?.(event);
+
+      // 无会话投影的调用方自行消费展示内容，避免同一事件被渲染两次。
       if (projectsConversationEvents) return;
-      const content = resolveThoughtContent(event);
-      if (content !== undefined) await callbacks.onThought?.(content);
-    },
-    onToolCallDecision: async (event) => {
-      if (!await routeEvent(event)) return;
-      if (!projectsConversationEvents) await callbacks.onToolCall?.(event);
-    },
-    onToolProcess: async (event) => {
-      if (!await routeEvent(event)) return;
-      if (!projectsConversationEvents) await callbacks.onToolProcess?.(event);
-    },
-    onToolOutput: async (event) => {
-      if (!await routeEvent(event)) return;
-      // 工具副作用不属于消息投影，统一路由开启时仍必须交给调用方。
-      await callbacks.onToolOutput?.(event);
-    },
-    onRequiresUserInteraction: async (event) => {
-      await routeEvent(event);
-    },
-    onSubRunTrace: async (event) => {
-      if (!await routeEvent(event)) return;
-      // subrun trace 既参与统一投影，也可能承载调用方业务副作用；两条职责不能互相替代。
-      await callbacks.onSubRunTrace?.(event);
-    },
-    onFinalAnswer: async (event) => {
-      if (!await routeEvent(event)) return;
-      await callbacks.onFinalAnswer?.(event);
-    },
-    onFinalAnswerChunk: async (event) => {
-      if (!await routeEvent(event)) return;
-      await callbacks.onFinalAnswerChunk?.(event);
-    },
-    onFinalAnswerReset: async (event) => {
-      await routeEvent(event);
-    },
-    onLlmRetry: async event => { await routeEvent(event); },
-    onError: async (event) => {
-      if (!await routeEvent(event)) return;
-      if (projectsConversationEvents) return;
-      await callbacks.onError?.(new Error(
-        event.error
-        || (typeof event.details === 'string' ? event.details : '')
-        || input.resolveExecutionFailureMessage(),
-      ));
-    },
-    onRunExecutionMetrics: async (event) => {
-      await routeEvent(event);
-    },
-    onContextUsageSnapshot: async (event) => {
-      await routeEvent(event);
-    },
-    onRunStatus: async (event) => {
-      await routeEvent(event);
+      if (event.type === 'thought') {
+        const content = resolveThoughtContent(event);
+        if (content !== undefined) await callbacks.onThought?.(content);
+      }
+      if (event.type === 'tool_call_decision') await callbacks.onToolCall?.(event);
+      if (event.type === 'tool_process') await callbacks.onToolProcess?.(event);
+      if (event.type === 'error') {
+        const message = event.error || (typeof event.details === 'string' ? event.details : '');
+        await callbacks.onError?.(new Error(message || input.resolveExecutionFailureMessage()));
+      }
     },
     onTransportEnd: async (event) => {
       // 取消后的本地 reader 收尾属于旧请求，不得触发投影或调用方收尾。
@@ -96,18 +60,6 @@ export function createAssistantStreamCallbacks(
         await routeEvent(event);
       }
       await callbacks.onTransportEnd?.(event);
-    },
-    onSummarizationStart: async (event) => {
-      await routeEvent(event);
-    },
-    onSummarizationEnd: async (event) => {
-      await routeEvent(event);
-    },
-    onSummarizationError: async (event) => {
-      await routeEvent(event);
-    },
-    onHistorySummary: async (event) => {
-      await routeEvent(event);
     },
   };
 }

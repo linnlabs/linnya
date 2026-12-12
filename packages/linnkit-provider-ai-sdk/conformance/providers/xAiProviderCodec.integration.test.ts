@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { route, runToolRoundTrip } from '../fixtures/dedicatedProviderCodecFixture';
+import {
+  expectCanonicalUsage,
+  expectTerminalFinish,
+  expectThoughtDelta,
+  expectToolCallEnd,
+  expectToolUseFinish,
+} from '../__test-helpers__/providerConformanceHarness';
 
 function completedResponse(args: {
   readonly id: string;
@@ -152,27 +159,18 @@ describe('dedicated Provider package codec conformance', () => {
       stream: true,
       tools: [{ type: 'function', name: 'read_file' }],
     });
-    expect(result.firstEvents).toEqual(
-      expect.arrayContaining([
-        { type: 'thought_delta', text: '先读取文件。' },
-        {
-          type: 'tool_call_end',
-          index: 0,
-          call: { id: 'call-1', name: 'read_file', arguments: { path: '/tmp/a' } },
-        },
-        {
-          type: 'usage',
-          usage: expect.objectContaining({
-            inputTokens: 17,
-            outputTokens: 6,
-            reasoningTokens: 2,
-            source: 'provider-response-usage',
-            confidence: 'actual',
-          }),
-        },
-        { type: 'finish', reason: 'tool_use' },
-      ])
-    );
+    expectThoughtDelta(result.firstEvents, '先读取文件。');
+    expectToolCallEnd(result.firstEvents, {
+      id: 'call-1',
+      name: 'read_file',
+      arguments: { path: '/tmp/a' },
+    });
+    expectCanonicalUsage(result.firstEvents, {
+      inputTokens: 17,
+      outputTokens: 6,
+      reasoningTokens: 2,
+    });
+    expectToolUseFinish(result.firstEvents);
     expect(result.requests[1]?.body).toMatchObject({
       store: false,
       input: expect.arrayContaining([
@@ -196,9 +194,6 @@ describe('dedicated Provider package codec conformance', () => {
         }),
       ]),
     });
-    expect(result.secondEvents[result.secondEvents.length - 1]).toEqual({
-      type: 'finish',
-      reason: 'stop',
-    });
+    expectTerminalFinish(result.secondEvents);
   });
 });

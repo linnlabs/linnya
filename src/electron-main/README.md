@@ -25,8 +25,8 @@ Electron Main 不负责：
 
 ## 启动与关闭主链
 
-1. `index.js` 准备开发环境、注册 privileged scheme、取得单实例所有权，并选择 Desktop App 或受控插件 CLI 模式。
-2. `app-lifecycle.js` 在 `app.whenReady()` 后冻结路径和插件环境，注册协议与系统权限策略。
+1. `index.ts` 准备开发环境、注册 privileged scheme、按命令行选择受控插件 CLI 或桌面模式。只有桌面模式取得单实例锁。
+2. `app-lifecycle.ts` 冻结桌面路径，在 `app.whenReady()` 后准备插件环境、注册协议处理器和系统权限策略。
 3. `app-server-runtime/` 用随包固定 Node 启动唯一 App Server，传入严格 bootstrap，并等待真实 ready identity。
 4. Main 注册 Renderer request gateway、Commands 的 Desktop admission host 和自身拥有的系统 IPC，然后创建主窗口。
 5. 普通退出、启动失败和安装更新统一经过 `app-lifecycle/`：先停止 App Server 及其后代，再释放 Desktop capability、日志和窗口。
@@ -34,6 +34,8 @@ Electron Main 不负责：
 macOS 麦克风授权请求异步发起，不作为 App Server 或窗口就绪的前置条件。系统弹窗未处理、用户拒绝或请求失败时，启动链仍继续；录音能否使用由实际系统权限决定，请求失败保留诊断。
 
 Main 不允许加载 `app-server-backend.cjs`、打开 `workspace.sqlite`，也不存在同进程 Backend fallback。
+
+上述入口和 IPC 源文件参加根项目的严格 TypeScript 检查。生产入口 `loader.ts` 编译成 `dist/main/loader.cjs`，由它加载 Electron 字节码 `main.jsc`。
 
 主进程包（`dist/main/main.cjs`）也不得把 Backend 的装配代码内联进来：`build:main` 按 esbuild metafile 检查输入模块和代码体积（规则见 [`desktopMainBundleBoundary.mjs`](../../scripts/build/functions/desktopMainBundleBoundary.mjs)），发现只属于 App Server 的模块或超过上限即构建失败。Main 与 App Server 共用的模块如果有聚合入口，只属于 App Server 的转出要放进单独入口，例如 `backend-renderer-requests/app-server.ts`。
 
@@ -43,12 +45,13 @@ Main 不允许加载 `app-server-backend.cjs`、打开 `workspace.sqlite`，也�
 
 | 要修改什么 | 第一入口 | 边界 |
 | --- | --- | --- |
-| 启动、单实例、窗口关闭、App 退出 | [`index.js`](./index.js)、[`app-lifecycle/`](./app-lifecycle/README.md)、`window-manager.js` | 只编排 App owner，不取得 Backend 内部对象 |
+| 启动、单实例、窗口关闭、App 退出 | [`index.ts`](./index.ts)、[`app-lifecycle/`](./app-lifecycle/README.md)、`window-manager.ts` | 只编排 App owner，不取得 Backend 内部对象 |
 | App Server 子进程、bootstrap、双向 RPC | [`app-server-runtime/`](./app-server-runtime/README.md) | Main 只托管进程并实现 Desktop reverse capability |
 | 启动时的“正在升级数据”窗口 | [`data-upgrade-window/`](./data-upgrade-window/README.md) | 只消费 App Server 启动进度；不读数据库、不决定迁移 |
-| Renderer 的 Preload API 与 IPC 白名单 | `preload/`、`ipc/index.js`、`ipc/handlers/index.ts` | 页面只见稳定 DTO；新增业务 handler 应注册到 App Server request registry |
+| Renderer 的 Preload API 与 IPC 白名单 | `preload/`、`ipc/index.ts`、`ipc/handlers/index.ts` | 页面只见稳定 DTO；新增业务 handler 应注册到 App Server request registry |
 | App Server 业务请求转发 | `app-server-runtime/orchestration/registerBackendRendererRequestIpcHandlers.ts` | 只转发 App Server 已登记 channel，完整合同见 [Backend Renderer Requests](../app-hosts/linnya/adapters/backend-renderer-requests/README.md) |
 | OAuth browser、文件定位、PDF、隐藏窗口等 | `desktop-capabilities/`、`hidden-worker/`、`measurement/`、`web-render/` | 对外只实现 [Desktop capability ports](../app-hosts/linnya/desktop-capabilities/README.md) |
+| 插件本机文件链接 | [Desktop 文件链接](./desktop-capabilities/local-file-links/README.md)、`ipc/handlers/plugins/local-file-links-ipc.ts` | 隔离 Preload 校验手势，Main 只向 App Server 核对插件资格，保留本地路径和系统操作 |
 | 外部 Agent 技能的读取与安装 | `desktop-capabilities/agent-skill-setup/`、`ipc/handlers/system/agent-skill-setup-ipc.ts` | 读写的是用户主目录下各家 Agent 的技能目录，不属于 Workspace，所以留在 Main，不经 App Server；能否覆盖的规则在 `@app/schemas/agent-skill` |
 | 自定义协议与受管媒体 | `protocols/`、`plugins/loader/pluginProtocol.ts` | scheme 必须在 `app.ready` 前登记；文件路径必须经过准入 |
 | Command 审批/权限的页面身份与 RPC | [`commands/`](./commands/README.md)、`ipc/handlers/commands/` | 命令 owner 在 App Server；Main 不处理 stdout、PTY 或命令状态 |
@@ -97,5 +100,7 @@ pnpm vitest run \
   src/electron-main/app-server-runtime
 pnpm guard:app-server-backend-boundary
 ```
+
+导出 IPC 的 macOS 真机回归使用 `pnpm run test:desktop-main:export`，覆盖目录授权、批量写入、PDF 与取消。发行 loader 与 Main 字节码的验证使用 `pnpm run test:electron-bytecode`。
 
 窗口、权限、协议、更新、Commands 或隐藏 Worker 改动还需运行对应目录的 integration test；发布与 Electron 真机选择见[构建与测试指南](../../docs/development/build-and-test.md)。

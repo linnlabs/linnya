@@ -1,7 +1,7 @@
 # Host 数据库基线与迁移
 
 本目录只管理 Linnya Host 在 `workspace.sqlite` 中拥有的 Schema。当前不兼容开发基线是
-v61；v1-v60 的运行时迁移实现和专项测试已经删除。当前 Schema 版本为 v82。
+v61；v1-v60 的运行时迁移实现和专项测试已经删除。当前 Schema 版本为 v86。
 
 v67→v68 为 image_blocks 增加默认空字符串的 caption；已有 alt/title、尺寸、来源保持不变，旧图片不会自动显示文件名题注。
 
@@ -40,6 +40,16 @@ v81→v82 给行动账本加可空的 `external_executor`，存外部调用方�
 UI read model 重建失败记录 `conversation_ui_projection_failures`（见 [UI projection](../../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/README.md#重建失败)）由 conversation schema provider 在 v82 内创建，已有库启动时补建空表，不提升版本、没有迁移步骤。
 
 配色的“最近用过”（`color_palette_suggestions`、`color_palette_uses`，见 [color-palette domain](../../../../domains/color-palette/README.md#最近用过)）由 schema provider 创建，已有库启动时补建空表，不提升版本、没有迁移步骤。
+
+v82→v83 扩展语义对象的标签、当前值与快照，以支持记录。升级在一个事务中保留三张原表（后缀 `_v82`），逐行原样复制身份、标签、版本与 JSONB。运行时只使用新表。原表保留所属文档、对话与标签的级联外键。新库的三张归档表为空。升级前按三张表及其索引、WAL 和可复用空闲页估算磁盘需求，空间不足时拒绝迁移。旧行的两个归属外键均为空且同种类、同 ID 的所属对象确已不存在时，升级把原行按来源表及原主键存入 `semantic_v82_quarantine`。清单独立保存原始字段与 BLOB，后续清空标签也能核查。同 ID 的所属对象仍存在或归属有歧义时，升级报告表与对象身份，回滚当前步骤，走已有启动错误提示。
+
+三张 `_v82` 归档占用接近原语义表和索引的总大小；至少保留一个版本，后续版本核对迁移结果及隔离清单可独立还原后，才能在单独迁移中清理。
+
+记录领取的收回标记由语义层 provider 补建空表，旧库无需回填。每个尚未重新领取的记录和对话组合最多占一行。
+
+v84→v85 为已送达的领取通知扩展 `user_input` 投影的来源字段。Conversation schema provider 建立待送达表，已有事实和投影无需回填。版本门槛阻止只认识旧投影合同的 Host 打开已升级的库。
+
+v85→v86 由语义层 provider 新建容器编号水位表及其索引。既有字段和用户内容无需回填。用户显式新建编号列时才给历史行分配号码。版本门槛防止旧 Host 新增漏号行。
 
 ## 升级耗时与启动进度
 
@@ -189,3 +199,10 @@ Schema provider 的静态合同由 `schema-provider-contract.test.ts` 检查；r
 ### 工作区连接的事务
 
 工作区主进程和插件 Worker 可以同时写同一个 WAL 文件。需要提交写入时使用 [工作区写事务入口](../../../../infra/sqlite/workspaceWriteTransaction.ts)，在读业务前置条件前取得写锁。嵌套调用继续使用 SQLite 保存点。跨多次读取的一致快照显式选择 deferred，允许其他连接在读取期间提交。插件旧合同里的直接调用和 immediate 均通过宿主取得写锁。
+
+v83→v84 从现存记录的当前值与账目一次性汇总各容器最近写入时刻。旧库只改来源而未改值的准确时刻无法重建。
+
+
+v86→v87 清除非引用字段的遗留关系目标标签，把有来源依据的旧绑定写入改型撤回凭据，并重建表格专属标签释放触发器。
+
+v87→v88 为对象版本增加可空的改型批次标记，并重建记录水位与来源时钟触发器。既有版本立即可读。新批次的快照分段写入，随字段定义一次发布。字段差量按对象归属级联清理，撤回仍兼容旧版内联差量。

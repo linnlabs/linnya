@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ACTION_LEDGER_SCHEMAS } from 'src/domains/action-ledger/infrastructure/sqlite/actionLedger.schema';
 import { DOCUMENT_REFERENCE_SCHEMAS } from 'src/domains/document-references';
 import { SEMANTIC_LAYER_SCHEMAS } from 'src/domains/semantic-layer/infrastructure/sqlite/semanticLayer.schema';
+import { createDocumentRecordTag } from 'src/domains/semantic-layer';
+import { createHostSemanticLayer } from '../../semantic-schema';
+import { createSemanticFieldPort } from 'src/plugin-sdk/backend/semanticFields';
 import { PROJECT_SAVED_FILTER_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/saved-filters';
 import { parseQueryFilter } from '../functions/parseSemanticCommands';
 import { createCoreCli } from '../orchestration/createCoreCli';
@@ -67,6 +70,76 @@ async function defineReading(run: ReturnType<typeof setup>['run']) {
 }
 
 describe('linnya schema / props / query / links', () => {
+  it('同名字段按文档写入，命令列出歧义身份；按 ID 输出保留查询命中的原值', async () => {
+    const { db, run } = setup();
+    const layer = createHostSemanticLayer(db);
+    const first = createDocumentRecordTag(db, layer, 'a'), second = createDocumentRecordTag(db, layer, 'b');
+    const spec = { name: '状态', valueType: 'text' } as const;
+    const left = createSemanticFieldPort(db, 'p1', first).create(spec);
+    const right = createSemanticFieldPort(db, 'p1', second).create(spec);
+    const doc = 'workspace:/读书笔记';
+    const conflict = async (args: string[]) => {
+      const result = await run(args);
+      expect(result).toMatchObject({ exitCode: 1, stdout: '', stderr: expect.stringContaining('name_conflict') });
+      expect(result.stderr).toContain(left.id);
+      expect(result.stderr).toContain(right.id);
+    };
+    await conflict(['schema', 'rename-field', '状态', '进展']);
+    await conflict(['schema', 'rename-field', '状态', '进展', '--yes']);
+    await conflict(['query', '--where', '状态=待审', '--json-by-id']);
+    expect((await run(['props', 'tag', doc, '--tag', first, '--rev', '0'])).exitCode).toBe(0);
+    expect((await run(['props', 'set', doc, '状态=待审', '--rev', '1'])).exitCode).toBe(0);
+    expect(JSON.parse((await run(['props', 'get', doc, '--json'])).stdout)).toMatchObject({ fields: ['状态'], values: { 状态: '待审' } });
+    expect((await run(['props', 'tag', doc, '--tag', second, '--rev', '2'])).exitCode).toBe(0);
+    await conflict(['props', 'get', doc, '--json']);
+    await conflict(['props', 'set', doc, '状态=修改', '--rev', '3']);
+    expect((await run(['props', 'set', doc, `${right.id}=已审`, '--rev', '3'])).exitCode).toBe(0);
+    const values = { [left.id]: '待审', [right.id]: '已审' };
+    expect(JSON.parse((await run(['props', 'get', doc, '--json-by-id'])).stdout))
+      .toMatchObject({ revision: 4, fields: [left.id, right.id], values });
+
+    const query = ['query', '--where', `${left.id}=待审`];
+    await conflict([...query, '--json', '--save', '等待审核']);
+    expect(db.prepare('SELECT id FROM project_saved_filters').all()).toEqual([]);
+    expect(JSON.parse((await run([...query, '--json-by-id'])).stdout)).toMatchObject({ total: 1, rows: [{ path: doc, values }] });
+
+    // 旧的工作区字段始终按原名解析，局部字段也能与其共存。
+    expect((await run(['schema', 'add-field', '状态', '--type', 'text'])).exitCode).toBe(0);
+    expect(JSON.parse((await run(['query', '--where', '状态=待审', '--json'])).stdout).total).toBe(0);
+    expect((await run(['schema', 'rename-field', '状态', '进展', '--yes'])).exitCode).toBe(0);
+    await conflict(['query', '--where', '状态=待审']);
+    expect((await run(['schema', 'rename-field', right.id, '阶段', '--yes'])).exitCode).toBe(0);
+    const loneLocal = await run(['schema', 'delete-field', '状态', '--yes']);
+    expect(loneLocal).toMatchObject({ exitCode: 1, stderr: expect.stringContaining(left.id) });
+    expect(JSON.parse((await run([...query, '--json'])).stdout)).toMatchObject({ rows: [{ values: { 状态: '待审', 阶段: '已审' } }] });
+  });
+
+  it('同页不同文档的同名键也须按 ID 区分，页外的字段不干扰结果', async () => {
+    const { db, run } = setup();
+    const layer = createHostSemanticLayer(db);
+    const entries = [
+      { document: 'a', name: 'Status', text: '待审' },
+      { document: 'b', name: 'STATUS', text: '已审' },
+    ].map(({ document, name, text }) => {
+      const tag = createDocumentRecordTag(db, layer, document);
+      const field = createSemanticFieldPort(db, 'p1', tag).create({ name, valueType: 'text' });
+      const write = { projectId: 'p1', ref: { kind: 'document', id: document }, expectedRevision: 0 } as const;
+      const tagged = layer.tagObject(write, [tag]);
+      layer.setValues({ ...write, expectedRevision: tagged.revision }, { [field.id]: text });
+      return { id: field.id, text };
+    });
+    const query = ['query', '--where', 'type=document', '--sort', '-updated'];
+    const conflict = await run([...query, '--json']);
+    expect(conflict.exitCode).toBe(1);
+    for (const { id } of entries) expect(conflict.stderr).toContain(id);
+    const firstPage = await run([...query, '--limit', '1', '--json']);
+    expect(JSON.parse(firstPage.stdout)).toMatchObject({ rows: [{ values: { Status: '待审' } }] });
+    const byId = await run([...query, '--json-by-id']);
+    for (const { id, text } of entries) {
+      expect(JSON.parse(byId.stdout).rows).toContainEqual(expect.objectContaining({ values: { [id]: text } }));
+    }
+  });
+
   it('字段写入、改型和查询共用日历与时区，内建日期不会进位', async () => {
     const { db, run } = setup();
     const doc = 'workspace:/论文/Attention';

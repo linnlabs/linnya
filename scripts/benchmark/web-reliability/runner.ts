@@ -5,8 +5,7 @@ import type { WebSearchServiceRequest } from '../../../src/tools/web/websearch/d
 import { setWorkspaceRoot, resetWorkspaceRootToDefault } from '../../../src/shared/utils/pathManager';
 import { resolveEvidenceFromBundles } from '../../../src/domains/evidence';
 import { WebSearchTool } from '../../../src/tools/web/websearch/WebSearchTool';
-import { BaiduQianfanProvider } from '../../../src/tools/web/websearch/providers/baiduQianfan';
-import { SerperProvider } from '../../../src/tools/web/websearch/providers/serper';
+import { createWebSearchProviderFromConfig } from '../../../src/tools/web/websearch/providers/factory';
 import type { WebSearchProvider } from '../../../src/tools/web/websearch/providers/types';
 import { getWebFailureKind } from '../../../src/tools/web/shared/webFailure';
 import { WEB_RELIABILITY_CASES, type WebReliabilityCase } from './cases';
@@ -66,10 +65,7 @@ function createConfig(provider: RunnerOptions['provider']): WebSearchServiceRequ
 }
 
 function createProvider(options: RunnerOptions): WebSearchProvider {
-  const config = createConfig(options.provider);
-  return options.provider === 'baidu_qianfan'
-    ? new BaiduQianfanProvider(config)
-    : new SerperProvider(config);
+  return createWebSearchProviderFromConfig(createConfig(options.provider));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

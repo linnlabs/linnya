@@ -17,7 +17,11 @@ export type {
   HoverTooltipRectangle,
 } from './definitions/hoverTooltip';
 export type { HoverTooltipWindowFocusPort } from './ports/hoverTooltipWindowFocusPort';
-export type { NotificationBarProps, NotificationType } from './definitions/notificationBar';
+export type {
+  NotificationBarPosition,
+  NotificationBarProps,
+  NotificationType,
+} from './definitions/notificationBar';
 export type {
   SkeletonBlockProps,
   SkeletonBlockRadius,

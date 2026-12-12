@@ -3,7 +3,8 @@
  *
  * 设计规范要求字号、字重、行高、圆角、间距、层级与动效从 Renderer UI token 取值，
  * 颜色只引用随主题切换的语义 token，不直接引用基础色阶，也不写十六进制、rgb()、hsl() 字面量；
- * 过渡必须列出具体属性，不写 transition: all。
+ * 过渡必须列出具体属性，不写 transition: all；不新增布局属性/`backdrop-filter` 过渡、布局/模糊 `will-change`，
+ * 循环（infinite）关键帧只动画合成器属性，不动 `background-position`/`box-shadow`/`offset-distance` 或布局属性。
  * 存量写死值允许在迁移中减少，但任何文件都不能新增；token owner 文件不在扫描范围内。
  * 规则含义见 packages/renderer-ui/docs/design.md。
  */
@@ -30,7 +31,6 @@ const EXEMPT_PATH_PREFIXES = [
 const EXEMPT_PATH_FRAGMENTS = [
   'apps/renderer/app/styles/base/debug.css',
   'apps/renderer/domains/conversation/features/virtualizer-spike/',
-  'apps/renderer/domains/editor/styles/components/LlmRequestDebugPanel.css',
 ] as const;
 const EXEMPT_FILES = new Set([
   'packages/renderer-ui/src/styles/tokens.css',
@@ -58,7 +58,8 @@ export type StyleScaleRuleId =
   | 'SCALE-09-legacy-alias'
   | 'COLOR-01-base-palette'
   | 'COLOR-02-raw-color-literal'
-  | 'MOTION-01-transition-all';
+  | 'MOTION-01-transition-all'
+  | 'MOTION-02-non-compositor-motion';
 
 const STYLE_SCALE_RULE_IDS = new Set<StyleScaleRuleId>([
   'SCALE-01-font-size',
@@ -73,6 +74,7 @@ const STYLE_SCALE_RULE_IDS = new Set<StyleScaleRuleId>([
   'COLOR-01-base-palette',
   'COLOR-02-raw-color-literal',
   'MOTION-01-transition-all',
+  'MOTION-02-non-compositor-motion',
 ]);
 
 export interface StyleScaleBaselineEntry {
@@ -102,6 +104,46 @@ const HEX_COLOR_PATTERN = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])/g
 const URL_REFERENCE_PATTERN = /url\([^)]*\)/giu;
 /* transition 列表中任一段以 all 开头，都会让布局、颜色等无关属性一起参与动画。 */
 const TRANSITION_ALL_PATTERN = /(?:^|,)\s*all(?![\w-])/gu;
+/*
+ * 会触发逐帧几何重排（Layout）的属性。
+ * grid-template-rows / grid-template-columns 是设计规范 §7.3 明确允许的 0fr → 1fr 展开方案，不纳入禁用集。
+ */
+const LAYOUT_MOTION_PROPERTIES = new Set([
+  'width', 'min-width', 'max-width',
+  'height', 'min-height', 'max-height',
+  'top', 'right', 'bottom', 'left', 'inset',
+  'inset-inline', 'inset-block',
+  'inset-inline-start', 'inset-inline-end',
+  'inset-block-start', 'inset-block-end',
+  'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+  'margin-inline', 'margin-block',
+  'margin-inline-start', 'margin-inline-end',
+  'margin-block-start', 'margin-block-end',
+  'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+  'padding-inline', 'padding-block',
+  'padding-inline-start', 'padding-inline-end',
+  'padding-block-start', 'padding-block-end',
+  'flex', 'flex-basis', 'flex-grow', 'flex-shrink',
+  'gap', 'row-gap', 'column-gap',
+  'font-size', 'line-height',
+  'border-width', 'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width',
+]);
+const BACKDROP_FILTER_PROPERTIES = new Set(['backdrop-filter', '-webkit-backdrop-filter']);
+const INFINITE_KEYFRAME_FORBIDDEN_PROPERTIES = new Set([
+  ...LAYOUT_MOTION_PROPERTIES,
+  ...BACKDROP_FILTER_PROPERTIES,
+  'background-position',
+  'background-position-x',
+  'background-position-y',
+  'box-shadow',
+  'offset-distance',
+]);
+const ANIMATION_SHORTHAND_KEYWORDS = new Set([
+  'infinite', 'linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out',
+  'step-start', 'step-end', 'normal', 'reverse', 'alternate', 'alternate-reverse',
+  'none', 'forwards', 'backwards', 'both', 'running', 'paused',
+  'initial', 'inherit', 'unset', 'revert', 'auto',
+]);
 const LEGACY_ALIAS_PATTERN = /var\(\s*--(?:spacing-(?:xxs|xs|sm|md|lg|xl|2xl)|transition-(?:fast|normal|slow))\b/gu;
 const SPACING_PROPERTY_PATTERN = /^(?:padding|margin)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?$|^(?:row-|column-)?gap$/u;
 const RADIUS_PROPERTY_PATTERN = /^border(?:-(?:top|bottom|start|end)-(?:left|right|start|end))?-radius$/u;
@@ -150,6 +192,155 @@ function stripVarReferences(value: string): string {
     if (next === current) return current;
     current = next;
   }
+}
+
+/** 按顶层逗号拆分 CSS 列表值，忽略括号内（如 cubic-bezier(0.4, 0, 0.2, 1)）的逗号。 */
+function splitCssCommaList(value: string): string[] {
+  const segments: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const ch = value[index];
+    if (ch === '(') {
+      depth += 1;
+    } else if (ch === ')' && depth > 0) {
+      depth -= 1;
+    } else if (ch === ',' && depth === 0) {
+      segments.push(value.slice(start, index));
+      start = index + 1;
+    }
+  }
+  segments.push(value.slice(start));
+  return segments;
+}
+
+function countNonCompositorTransitionProps(literal: string): number {
+  let count = 0;
+  for (const segment of splitCssCommaList(literal)) {
+    const firstToken = segment.trim().split(/\s+/u)[0]?.toLowerCase() ?? '';
+    if (LAYOUT_MOTION_PROPERTIES.has(firstToken) || BACKDROP_FILTER_PROPERTIES.has(firstToken)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function countNonCompositorWillChangeProps(literal: string): number {
+  let count = 0;
+  for (const segment of splitCssCommaList(literal)) {
+    const token = segment.trim().toLowerCase();
+    if (token === 'all' || LAYOUT_MOTION_PROPERTIES.has(token) || BACKDROP_FILTER_PROPERTIES.has(token)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function stripParenthesizedFunctions(value: string): string {
+  let current = value;
+  for (;;) {
+    const next = current.replace(/[a-z-]+\([^()]*\)/giu, ' ');
+    if (next === current) return current;
+    current = next;
+  }
+}
+
+function extractInfiniteAnimationNamesFromDeclarations(declarations: readonly { property: string; value: string }[]): string[] {
+  const names: string[] = [];
+  let animationNameValue: string | null = null;
+  let iterationCountValue: string | null = null;
+
+  for (const { property, value } of declarations) {
+    if (property === 'animation') {
+      for (const layer of splitCssCommaList(value)) {
+        if (!/(?<![\w-])infinite(?![\w-])/iu.test(layer)) continue;
+        const plainTokens = stripParenthesizedFunctions(layer).trim().split(/\s+/u);
+        for (const token of plainTokens) {
+          const lower = token.toLowerCase();
+          if (!token || ANIMATION_SHORTHAND_KEYWORDS.has(lower)) continue;
+          if (/^-?(?:\d+\.?\d*|\.\d+)(?:m?s)?$/iu.test(token)) continue;
+          if (/^[a-z_-][\w-]*$/iu.test(token)) {
+            names.push(token);
+          }
+        }
+      }
+    } else if (property === 'animation-name') {
+      animationNameValue = value;
+    } else if (property === 'animation-iteration-count') {
+      iterationCountValue = value;
+    }
+  }
+
+  if (animationNameValue && iterationCountValue) {
+    const declaredNames = splitCssCommaList(animationNameValue).map(item => item.trim()).filter(Boolean);
+    const declaredCounts = splitCssCommaList(iterationCountValue).map(item => item.trim().toLowerCase()).filter(Boolean);
+    if (declaredCounts.length > 0) {
+      for (let index = 0; index < declaredNames.length; index += 1) {
+        const countToken = declaredCounts[index % declaredCounts.length];
+        const nameToken = declaredNames[index];
+        if (countToken === 'infinite' && nameToken && nameToken.toLowerCase() !== 'none') {
+          names.push(nameToken);
+        }
+      }
+    }
+  }
+
+  return names;
+}
+
+/**
+ * 统计源码中被 `infinite` 动画引用的 `@keyframes` 内非合成器属性数量（每个 keyframe 块内按不同属性名去重）。
+ */
+function countInfiniteKeyframeNonCompositorProps(sourceWithoutComments: string): number {
+  const infiniteNames = new Set<string>();
+  for (const block of sourceWithoutComments.matchAll(/\{([^{}]*)\}/gu)) {
+    const declarations: { property: string; value: string }[] = [];
+    for (const declaration of block[1].split(';')) {
+      const separator = declaration.indexOf(':');
+      if (separator <= 0) continue;
+      const property = declaration.slice(0, separator).trim().toLowerCase();
+      if (!property.startsWith('animation')) continue;
+      const value = declaration.slice(separator + 1).replace(/!important/giu, '').trim();
+      declarations.push({ property, value });
+    }
+    if (declarations.length === 0) continue;
+    for (const name of extractInfiniteAnimationNamesFromDeclarations(declarations)) {
+      infiniteNames.add(name);
+    }
+  }
+
+  if (infiniteNames.size === 0) return 0;
+
+  let total = 0;
+  const keyframeHeaderPattern = /@(?:-webkit-)?keyframes\s+([a-z_-][\w-]*)\s*\{/giu;
+  for (const match of sourceWithoutComments.matchAll(keyframeHeaderPattern)) {
+    const name = match[1];
+    if (!name || !infiniteNames.has(name)) continue;
+    const bodyStart = (match.index ?? 0) + match[0].length;
+    let depth = 1;
+    let cursor = bodyStart;
+    while (cursor < sourceWithoutComments.length && depth > 0) {
+      const ch = sourceWithoutComments[cursor];
+      if (ch === '{') depth += 1;
+      else if (ch === '}') depth -= 1;
+      cursor += 1;
+    }
+    const keyframeBody = sourceWithoutComments.slice(bodyStart, Math.max(bodyStart, cursor - 1));
+    const offendingProps = new Set<string>();
+    for (const stopBlock of keyframeBody.matchAll(/\{([^{}]*)\}/gu)) {
+      for (const declaration of stopBlock[1].split(';')) {
+        const separator = declaration.indexOf(':');
+        if (separator <= 0) continue;
+        const prop = declaration.slice(0, separator).trim().toLowerCase();
+        if (INFINITE_KEYFRAME_FORBIDDEN_PROPERTIES.has(prop)) {
+          offendingProps.add(prop);
+        }
+      }
+    }
+    total += offendingProps.size;
+  }
+
+  return total;
 }
 
 function countMatches(value: string, pattern: RegExp, accept: (match: string) => boolean = () => true): number {
@@ -208,6 +399,9 @@ export function analyzeStyleScaleDeclaration(property: string, rawValue: string)
 
   if (name === 'transition' || name === 'transition-property') {
     add('MOTION-01-transition-all', countMatches(literal, TRANSITION_ALL_PATTERN));
+    add('MOTION-02-non-compositor-motion', countNonCompositorTransitionProps(literal));
+  } else if (name === 'will-change') {
+    add('MOTION-02-non-compositor-motion', countNonCompositorWillChangeProps(literal));
   }
 
   /* 循环动画（infinite）的周期由动画本身决定，不套时长刻度；规范只给出 --duration-loop 一个参考值。 */
@@ -240,6 +434,14 @@ export function analyzeStyleScaleSource(source: string): Map<StyleScaleRuleId, n
         totals.set(ruleId, (totals.get(ruleId) ?? 0) + count);
       }
     }
+  }
+
+  const infiniteKeyframeViolations = countInfiniteKeyframeNonCompositorProps(withoutComments);
+  if (infiniteKeyframeViolations > 0) {
+    totals.set(
+      'MOTION-02-non-compositor-motion',
+      (totals.get('MOTION-02-non-compositor-motion') ?? 0) + infiniteKeyframeViolations,
+    );
   }
 
   return totals;
@@ -372,9 +574,9 @@ function main(): void {
   const baselineFile = path.join(REPO_ROOT, BASELINE_PATH);
   const diff = runStyleScaleRatchet();
   if (diff.expanded.length > 0) {
-    console.error('✗ Renderer 样式新增了未使用 token 的刻度值或基础色阶引用：');
+    console.error('✗ Renderer 样式新增了未使用 token 的刻度值、基础色阶引用或非合成器动效债务：');
     for (const entry of diff.expanded) console.error(`  + ${describeEntry(entry)}`);
-    console.error('\n请改用 Renderer UI token，规则见 packages/renderer-ui/docs/design.md。');
+    console.error('\n请改用 Renderer UI token 与合成器动效，规则见 packages/renderer-ui/docs/design.md。');
     process.exitCode = 1;
     return;
   }

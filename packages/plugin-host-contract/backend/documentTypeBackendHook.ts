@@ -77,6 +77,8 @@ export interface DocumentTypeBackendWriteParams {
 }
 
 export interface DocumentTypeBackendDuplicateParams {
+  /** 专属标签的复制钩子在创建目标节点后取映射，用于在同一写事务内改写自己的视图。 */
+  readonly readCopiedFieldIds?: (destinationDocumentId: string) => Readonly<Record<string, string>>;
   readonly context: import('./toolRuntime').PluginToolContext;
   readonly sourceDocumentId: string;
   readonly projectId: string;
@@ -163,6 +165,10 @@ export interface DocumentTypeBackendWriteObservationParams {
 }
 
 export interface DocumentTypeBackendHook {
+  /** Host 随文档节点分配专属记录标签，复制时分配独立字段身份。 */
+  readonly ownsRecordTag?: true;
+  /** 声明该类型能容纳记录；从容器自己的布局读取新行应带的活动标签 ID。 */
+  readonly readRecordTagIds?: (params: { readonly db: DocumentTypeBackendReadDatabase; readonly documentId: string }) => readonly string[];
   readonly preview?: import('@linnya/plugin-host-contract/backend/documentPreview').DocumentPreviewCapability;
   readonly history?: import('./documentHistory').DocumentHistoryCapability;
   readonly versionDiff?: import('./documentVersionDiff').DocumentVersionDiffCapability;

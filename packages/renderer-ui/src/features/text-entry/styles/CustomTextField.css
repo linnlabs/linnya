@@ -70,12 +70,15 @@
 .tt-text-field--compact:not(.tt-text-field--textarea) .tt-text-field__control {
   height: 28px;
   padding: 0 var(--space-2);
-  font-size: var(--font-size-caption);
 }
 
 .tt-text-field--compact.tt-text-field--textarea .tt-text-field__control {
   min-height: 58px;
   padding: var(--space-1-5) var(--space-2);
+}
+
+/* 业务可通过公开的 controlClass 设置原生输入的字号，紧凑尺寸仍负责高度和内边距。 */
+:where(.tt-text-field--compact) .tt-text-field__control {
   font-size: var(--font-size-caption);
 }
 

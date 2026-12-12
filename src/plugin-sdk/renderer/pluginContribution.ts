@@ -24,5 +24,7 @@ export type {
   DocumentRuntimeLoadRequest,
   DocumentTypeContribution,
   PluginConversationInputContribution,
+  ProjectOverviewPageHost,
+  ProjectOverviewPageContribution,
   RendererPluginContribution,
 } from '@linnya/plugin-host-contract/renderer/pluginContribution';

@@ -9,7 +9,7 @@ const bundleTrace = createTsupBundleTrace({
 });
 
 export default defineConfig({
-  // 业务 Worker 随插件 artifact；Host 仅构建音频与受限插件 bootstrap。打包按同一份清单收产物。
+  // 业务 Worker 随插件 artifact；Host 构建音频、字段管理与受限插件 bootstrap。打包按同一份清单收产物。
   entry: DESKTOP_TASK_WORKER_NAMES.map(desktopTaskWorkerEntry),
   format: ['cjs'],
   platform: 'node',
@@ -23,6 +23,10 @@ export default defineConfig({
   // 这些本地 package 属于编译期模块边界，生产字节必须被各 worker 自己携带；
   // 普通 npm 运行时依赖仍保持 external，由 Desktop 的生产依赖树统一安装。
   noExternal: [
+    // 字段线程在独立 Node 中运行，安装版只给它外置的原生 SQLite。
+    'zod', 'uuid', 'croner', 'fractional-indexing', 'diff-match-patch',
+    /^@app\/schemas(?:\/|$)/u,
+    /^@linnya\/foundation(?:\/|$)/u,
     '@linnlabs/linnkit-provider-ai-sdk',
     /^@linnlabs\/linnkit(?:\/|$)/u,
     /^@linnya\/provider-catalog(?:\/|$)/u,

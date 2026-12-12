@@ -20,11 +20,13 @@
  *
  * 设计原则:
  * - 单一职责：只负责运行前的历史预处理
- * - 依赖注入：通过 Repository 访问数据
+ * - 依赖注入：通过 FlowHistoryAccessPort 访问数据
  * - 不负责事件追加（由 Runner 在运行结束后负责）
  */
 
 import type { ConversationNextRequest, RuntimeEvent } from 'src/app-hosts/linnya/adapters/flow/flow.schemas';
+import type { IEventStore } from '../persistence/event-store';
+import { readEventHistory } from '../persistence/event-store/functions/readEventHistory';
 import { Logger } from 'src/shared/logger';
 
 const logger = new Logger('HistoryHandlerService');
@@ -65,11 +67,12 @@ export interface FlowHistoryAccessPort {
 }
 
 export function createFlowHistoryAccessPort(
-  historyAccessDelegate: FlowHistoryAccessPort,
+  store: Pick<IEventStore, 'readEvents' | 'truncateFromEvent'>,
 ): FlowHistoryAccessPort {
   return {
-    truncateFromEvent: historyAccessDelegate.truncateFromEvent.bind(historyAccessDelegate),
-    readForegroundFrom: historyAccessDelegate.readForegroundFrom.bind(historyAccessDelegate),
+    truncateFromEvent: store.truncateFromEvent.bind(store),
+    readForegroundFrom: (conversationId, fromRevision) =>
+      readEventHistory(store, conversationId, fromRevision, 'foreground-conversation'),
   };
 }
 
@@ -80,7 +83,7 @@ export class HistoryHandlerService {
   /**
    * 构造函数
    *
-   * 功能 (What): 初始化服务，注入 HistoryRepository 依赖
+   * 功能 (What): 初始化服务，注入 FlowHistoryAccessPort 依赖
    *
    * @param historyAccessPort - Flow 历史访问端口
    */
@@ -157,7 +160,7 @@ export class HistoryHandlerService {
    * - 从数据库读取事件数据
    *
    * 实现细节:
-   * - 调用 HistoryRepository.readForegroundFrom 方法
+   * - 调用 FlowHistoryAccessPort.readForegroundFrom 方法
    * - 返回事件数组
    */
   async readHistory(conversationId: string, fromRevision: number = 0): Promise<RuntimeEvent[]> {

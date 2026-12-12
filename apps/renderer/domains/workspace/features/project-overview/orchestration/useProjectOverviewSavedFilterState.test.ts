@@ -12,6 +12,13 @@ import {
   type ProjectOverviewView,
 } from '../definitions/projectOverview';
 import { ALL_FILES_FILTER_ID } from '../functions/projectSavedFilters';
+import {
+  applyProjectSortMenuChoice,
+  clearProjectOverviewFilterConditions,
+  clearProjectOverviewFilterField,
+  removeProjectOverviewFieldCondition,
+} from '../functions/projectOverviewToolbar';
+import { defaultProjectOverviewSortDirection } from '../functions/projectOverviewPresentation';
 
 const gateway = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('../infrastructure/projectOverviewGateway', () => ({ requestProjectSavedFilters: gateway.request }));
@@ -97,5 +104,46 @@ describe('删除保存的筛选', () => {
     expect(ui.state.activeFilterId.value).toBe(active);
     expect(ui.filters.value.nodeType).toBe('markdown');
     expect(ui.state.saveState.value).toBe('none');
+  });
+});
+
+describe('筛选弹层的改动与“已改动”', () => {
+  it('在保存的筛选上清掉 Agent 的字段条件算改动；改回原样后“已改动”消失', async () => {
+    const ui = setup();
+    await settle();
+    ui.filters.value = { ...ui.filters.value, where: [{ field: 'stage', op: 'eq', value: 'writing' }], modified: 'week' };
+    ui.state.startSave(document.createElement('button'), '在写的稿子');
+    await ui.state.submitSaveDialog('在写的稿子');
+    await settle();
+    expect(ui.state.saveState.value).toBe('none');
+
+    const saved = ui.filters.value;
+    ui.filters.value = removeProjectOverviewFieldCondition(ui.filters.value, 0);
+    expect(ui.state.saveState.value).toBe('changed');
+    ui.filters.value = saved;
+    expect(ui.state.saveState.value).toBe('none');
+
+    ui.filters.value = clearProjectOverviewFilterField(ui.filters.value, 'modified');
+    expect(ui.state.saveState.value).toBe('changed');
+    ui.filters.value = saved;
+
+    // 只改搜索不算改动；改排序算，排回默认就不算。
+    ui.filters.value = { ...ui.filters.value, query: '凌晨' };
+    expect(ui.state.saveState.value).toBe('none');
+    ui.sort.value = applyProjectSortMenuChoice(ui.sort.value, 'asc', defaultProjectOverviewSortDirection);
+    expect(ui.state.saveState.value).toBe('changed');
+    ui.sort.value = applyProjectSortMenuChoice(ui.sort.value, 'desc', defaultProjectOverviewSortDirection);
+    expect(ui.state.saveState.value).toBe('none');
+  });
+
+  it('全部文件上加了条件出现“保存筛选”，清除全部条件后消失，搜索词留着', async () => {
+    const ui = setup();
+    await settle();
+    ui.filters.value = { ...ui.filters.value, nodeType: 'markdown', tags: ['t'], query: '夜班' };
+    expect(ui.state.saveState.value).toBe('new');
+    ui.filters.value = clearProjectOverviewFilterConditions(ui.filters.value);
+    expect(ui.state.saveState.value).toBe('none');
+    expect(ui.filters.value.query).toBe('夜班');
+    expect(ui.sort.value).toEqual(DEFAULT_PROJECT_OVERVIEW_SORT);
   });
 });

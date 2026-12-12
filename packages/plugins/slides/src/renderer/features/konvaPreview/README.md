@@ -111,7 +111,7 @@ Slides 的 RenderModel/config 是 Konva 属性的唯一事实。所有主预览 
 属性，确保重新出现的同值属性恢复到当前 config。不能靠 page key 重建整个舞台、延时重绘或补白底
 处理此问题，否则同页编辑和其他节点的配置漂移仍会存在。
 
-`smoke:preview-transitions` 在真实 Electron 内挂载生产 Vue 组件与当前宿主依赖的 vue-konva，复用同一
+`smoke:preview-transitions` 在真实 Electron 内挂载生产 Vue 组件与插件自带的 `vue-konva`（主预览不再依赖 Host 全局注册 `VueKonva`，避免宿主入口引入双份 Konva 实例），复用同一
 节点连续切换，并将每帧像素与新建节点的独立渲染比较。覆盖纯色、线性、径向、无填充及恢复原值，
 测试背景与 shape 两条链。可附加一个 Paint JSON 数组路径重放具体文稿的背景序列；测试不写数据库。
 普通 raster smoke 每页都新建 stage，不能替代这项持久实例验收。

@@ -6,11 +6,14 @@ import { waitFor } from './cdpClient.mjs';
 
 const entry = fileURLToPath(new URL('../runtime/probeVite.mjs', import.meta.url));
 
-export async function startIsolatedRenderer({ cacheDir, logPath, port = 5175 }) {
+export async function startIsolatedRenderer({ cacheDir, logPath, port = 5175, explore = false }) {
   const log = logPath ? openSync(logPath, 'w', 0o600) : 'inherit';
   let child;
   try {
-    child = fork(entry, [repoRoot, cacheDir, String(port)], { cwd: repoRoot, stdio: ['ignore', log, log, 'ipc'] });
+    child = fork(entry, [repoRoot, cacheDir, String(port)], {
+      cwd: repoRoot, stdio: ['ignore', log, log, 'ipc'],
+      env: { ...process.env, LINNYA_PROBE_SOURCE_MARKERS: explore ? '1' : '' },
+    });
   } finally {
     if (typeof log === 'number') closeSync(log);
   }

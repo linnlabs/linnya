@@ -12,7 +12,7 @@ import {
   EventPersistenceCoordinator,
 } from 'src/app-hosts/linnya/adapters/flow/flow.persistence';
 import { createDirectFlowConversationAdmissionPort } from 'src/app-hosts/linnya/adapters/flow/__test-helpers__/createDirectFlowConversationAdmissionPort';
-import { HistoryRepository } from 'src/features/conversation/history/history.repository';
+import { readEventHistory } from '../../persistence/event-store/functions/readEventHistory';
 import type { RuntimeEvent, SSEEvent } from '@linnlabs/linnkit/contracts';
 import { createRunExecutionMetricsEvent, routeRuntimeEvent } from '@linnlabs/linnkit/contracts';
 import type { FlowExecutionResult } from 'src/app-hosts/linnya/adapters/flow/flow.schemas';
@@ -119,7 +119,6 @@ async function appendEventsToRunForTest(
 function createPersistenceFixture(): {
   db: Database.Database;
   eventStore: SQLiteEventStore;
-  historyRepository: HistoryRepository;
   historyHandler: HistoryHandlerService;
   persistenceCoordinator: EventPersistenceCoordinator;
   runtime: ReturnType<typeof configureAgentRuntimeSingletons>;
@@ -132,16 +131,15 @@ function createPersistenceFixture(): {
 
   const eventStore = new SQLiteEventStore(db);
   const runtime = configureAgentRuntimeSingletons({ db, eventStore });
-  const historyRepository = new HistoryRepository(eventStore);
   const historyHandler = new HistoryHandlerService(
-    createFlowHistoryAccessPort(historyRepository),
+    createFlowHistoryAccessPort(eventStore),
   );
   const persistenceCoordinator = new EventPersistenceCoordinator({
-    persistencePort: createConversationPersistencePort(historyRepository),
-    conversationAdmission: createDirectFlowConversationAdmissionPort(historyRepository),
+    persistencePort: createConversationPersistencePort(eventStore),
+    conversationAdmission: createDirectFlowConversationAdmissionPort(eventStore),
   });
 
-  return { db, eventStore, historyRepository, historyHandler, persistenceCoordinator, runtime };
+  return { db, eventStore, historyHandler, persistenceCoordinator, runtime };
 }
 
 describe('Summarization flow contract regression', () => {
@@ -157,7 +155,7 @@ describe('Summarization flow contract regression', () => {
   it('应通过 FlowOrchestrator 持久化并实时投影同一 summary fact，progress 仅走 SSE', async () => {
     const conversationId = 'conv_summarization_flow_contract';
     const turnId = 'turn_sum_contract_1';
-    const { eventStore, historyRepository, historyHandler, persistenceCoordinator, runtime } = createPersistenceFixture();
+    const { eventStore, historyHandler, persistenceCoordinator, runtime } = createPersistenceFixture();
     const sseEvents: SSEEvent[] = [];
 
     const agentRunner = {
@@ -229,7 +227,7 @@ describe('Summarization flow contract regression', () => {
       sseEvents.push(event as SSEEvent);
     });
 
-    const history = await historyRepository.readFrom(conversationId, 0);
+    const history = await readEventHistory(eventStore, conversationId, 0);
     const runtimeEventTypes = history.events.map((event) => event.type);
     const persistedSummaries = history.events.filter((event) => event.type === 'history_summary');
     const persistedExecutionMetrics = history.events.filter(
@@ -275,7 +273,7 @@ describe('Summarization flow contract regression', () => {
   it('应保持 replaced_message_ids 作为 Flow 持久化后的权威字段', async () => {
     const conversationId = 'conv_summarization_authority';
     const turnId = 'turn_sum_authority_1';
-    const { eventStore, historyRepository, historyHandler, persistenceCoordinator, runtime } = createPersistenceFixture();
+    const { eventStore, historyHandler, persistenceCoordinator, runtime } = createPersistenceFixture();
 
     await persistenceCoordinator.withConversationAdmission({
       conversationId,
@@ -374,7 +372,7 @@ describe('Summarization flow contract regression', () => {
       vi.fn(),
     );
 
-    const history = await historyRepository.readFrom(conversationId, 0);
+    const history = await readEventHistory(eventStore, conversationId, 0);
     const summary = history.events.find(
       (event): event is Extract<RuntimeEvent, { type: 'history_summary' }> => event.type === 'history_summary',
     );

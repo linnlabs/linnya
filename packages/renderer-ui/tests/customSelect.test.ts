@@ -1235,4 +1235,23 @@ describe('CustomSelect 收起后的焦点归还', () => {
     expect(mounted.host.querySelector('button.select-option')).toBeNull();
     expect(document.activeElement).toBe(mounted.trigger);
   });
+
+  it('未传 title 时不输出浏览器原生 title，但仍保留无障碍名称', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () => h(CustomSelect, {
+        modelValue: 'a',
+        options: [{ value: 'a', text: '进度' }],
+        triggerAriaLabel: '分列字段: 进度',
+      }),
+    });
+    app.mount(host);
+    mountedSelects.push({ unmount: () => { app.unmount(); host.remove(); } });
+    await flushRendering();
+
+    const trigger = host.querySelector<HTMLButtonElement>('.select-trigger');
+    expect(trigger?.getAttribute('aria-label')).toBe('分列字段: 进度');
+    expect(trigger?.getAttribute('title')).toBeNull();
+  });
 });

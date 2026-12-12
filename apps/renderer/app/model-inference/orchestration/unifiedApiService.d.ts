@@ -34,7 +34,7 @@ export interface GenerateTextRequestParams {
   completion_length_hint?: string;
   recent_rejections?: ConversationOptions['recent_rejections'];
   behavior_summary?: ConversationOptions['behavior_summary'];
-  intent_key?: string;
+  intent_key?: ConversationOptions['intent_key'];
   intent_confidence?: number;
   intent_constraints?: string[];
   /** 思考努力程度（统一语义）；未传时从 modelsStore.primaryReasoningEffort 读取 */

@@ -1,0 +1,391 @@
+/* 任务表行上与详情面板的领取者、最近活动及放回待办/取消任务/通过/退回审核样式（全部消费 @linnya/renderer-ui 令牌）。 */
+
+/* 任务协作列不固定在右缘，作为正常表尾列随表横向排布，绝不遮挡相邻数据列。 */
+.base-grid__cell.base-grid__cell--task-end,
+.base-grid__header-cell.base-grid__header-cell--task-end {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  border-right: none;
+  background-color: transparent;
+}
+
+.base-grid[data-row-height='56'] .base-grid__cell--task-end:not(.base-grid__cell--editing),
+.base-grid[data-row-height='88'] .base-grid__cell--task-end:not(.base-grid__cell--editing),
+.base-grid[data-row-height='128'] .base-grid__cell--task-end:not(.base-grid__cell--editing) {
+  align-items: center;
+  white-space: nowrap;
+}
+
+.base-grid-task__header-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-grid-task__row-cell {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 var(--space-1);
+}
+
+.base-grid-task__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-grid-task__claimant {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--color-text-primary);
+}
+
+.base-grid-task__claimant--empty {
+  color: var(--base-grid-selected-secondary, var(--color-text-muted));
+}
+
+.base-grid-task__claimant--other {
+  color: var(--color-warning-text);
+}
+
+.base-grid-task__claimant-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-grid-task__activity {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  flex: 0 0 auto;
+  color: var(--base-grid-selected-secondary, var(--color-text-tertiary));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.base-grid-task__icon {
+  flex: 0 0 auto;
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+/* 领取者与最近活动常显；操作按钮仅在行悬停、选中、聚焦或提交中显现，避免满屏按钮墙。 */
+.base-grid-task__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__row:hover .base-grid-task__actions,
+.base-grid__row:focus-within .base-grid-task__actions,
+.base-grid-task__row-cell--actions-visible .base-grid-task__actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 详情面板任务协作区块 */
+.base-detail-task {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.base-detail-task__facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+/*
+ * 与下方字段行同一套“左标签、右值”的属性行：标签列宽、标签与值的字号、值的起点都和
+ * .base-record-detail__field 一致（标签列宽变量由详情面板给出），整栏读起来是一张表，不必左右来回找值。
+ */
+.base-detail-task__fact-row {
+  display: grid;
+  grid-template-columns: var(--base-record-detail-label-width) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  align-items: center;
+  min-height: var(--control-height-sm);
+}
+
+.base-detail-task__fact-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding-left: var(--space-1-5);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.base-detail-task__fact-icon {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-tertiary);
+}
+
+.base-detail-task__fact-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0 var(--space-1-5);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 对话标题是去看过程的入口，沿用网址格的链接色与悬停下划线。 */
+.base-detail-task__conversation {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-link);
+  font: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.base-detail-task__conversation:hover {
+  color: var(--color-text-link-hover);
+  text-decoration: underline;
+}
+
+.base-detail-task__separator {
+  color: var(--color-text-tertiary);
+}
+
+.base-detail-task__other-banner {
+  margin: 0;
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-detail-task__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-error-bg);
+  color: var(--color-error-text);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-grid-task__action-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.base-grid-task__return-popover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 300px;
+  max-width: min(340px, calc(100vw - var(--space-6)));
+  padding: var(--space-3);
+  font-family: var(--font-family-default);
+}
+
+.base-grid-task__return-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.base-grid-task__return-title {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  font-weight: var(--font-weight-semibold);
+}
+
+.base-grid-task__return-hint,
+.base-detail-task__return-hint {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-grid-task__return-error {
+  margin: 0;
+  color: var(--color-error-text);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-grid-task__return-actions,
+.base-detail-task__return-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+}
+
+.base-detail-task__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.base-detail-task__disabled-reason {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-detail-task__return-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2);
+  border: var(--border-width-hairline) solid var(--color-border-light);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+}
+
+.base-detail-task__return-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  font-weight: var(--font-weight-medium);
+}
+
+/* 详情面板内的退回意见与交付说明记录列表（按时间倒序、最多展开 3 条） */
+/* 说明与意见是任务协作里的一小节：标题和各分区标题同一种写法，不再另画分隔线。 */
+.base-detail-task__notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin-top: var(--space-2);
+}
+
+.base-detail-task__notes-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.base-detail-task__notes-heading {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.base-detail-task__notes-count {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  font-variant-numeric: tabular-nums;
+}
+
+.base-detail-task__notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 无框线卡片：只用浅底和圆角区分每条意见，不画描边，免得一列框线把面板切得很碎。 */
+.base-detail-task__note-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-subtle);
+}
+
+.base-detail-task__note-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-detail-task__note-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-full);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.base-detail-task__note-badge--return {
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.base-detail-task__note-badge--submit {
+  background-color: var(--color-accent-bg-subtle);
+  color: var(--color-accent-text);
+}
+
+.base-detail-task__note-author {
+  color: var(--color-text-secondary);
+}
+
+.base-detail-task__note-time {
+  margin-left: auto;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.base-detail-task__note-body {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.base-detail-task__notes-toggle {
+  align-self: flex-start;
+}

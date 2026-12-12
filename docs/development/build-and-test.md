@@ -95,7 +95,7 @@ App Server ready 仍要求本地数据库、目录恢复和正式路由可用；
 Renderer 业务代码由 Rollup 按依赖图和动态 import 分块；不要按 Editor、Conversation 等目录强制切割互相引用的模块。
 标准正文的 `@linnya/markdown-document-core` 在各消费者构建时内联，生产安装清单按既有bundled workspace规则移除开发软链；它不需要安装包在源码仓外解析 `workspace:*`。
 这种切割曾使正式包在常量初始化前访问它而白屏，开发服务器并不能复现。构建将 `CIRCULAR_CHUNK`
-视为错误；第三方 vendor 缓存块和独立的图表动态入口仍保留。修改分块必须验证编译后的成品首次开窗，不能只看 Vite 构建退出码。
+视为错误；第三方 vendor 缓存块和独立的图表动态入口仍保留。修改分块必须验证编译后的成品首次开窗，不能只看 Vite 构建退出码。Renderer 入口静态体积与禁止进入首屏的重型依赖（如 `konva`、`vue-konva`、`katex`、`@tiptap/*`、`prosemirror-*`、`markdown-it`、`highlight.js`）由 `pnpm run guard:renderer-entry-budget` 通过 `bundle-trace` 守住。
 
 ## 3. 按改动范围验证
 
@@ -208,6 +208,8 @@ pnpm run build:main
 ```
 
 源码开发可用 `pnpm run build:linnya-runtime` 同时构建 Backend、固定 runtime 辅助产物和 CLI bundle，再用 `pnpm linnya:runtime --workspace <绝对路径>` 启动前台 Host。这个入口不启动 Electron，也不代表安装器已经把 CLI 发布到系统 `PATH`。完整使用与能力限制见 [`apps/linnya-cli/README.md`](../../apps/linnya-cli/README.md)。
+
+macOS 签名时，V8 的只读编译缓存数据由外层 App 的资源签名封存。打包钩子逐文件核对缓存摘要；若把缓存当作独立可执行文件再签名，会修改缓存字节或遇到只读权限错误。
 
 正式 Desktop 安装器还涉及原生资源、签名、公证、SBOM、NOTICE 和三平台验收。普通贡献者不需要发布凭据；本地构建通过不等于产物可以发布。
 

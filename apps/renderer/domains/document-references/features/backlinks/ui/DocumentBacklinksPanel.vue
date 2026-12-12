@@ -79,7 +79,7 @@
                   class="document-backlinks-icon"
                   aria-hidden="true"
                 />
-                <span class="document-backlinks-title">{{ row.sourceTitle }}</span>
+                <span class="document-backlinks-title"><MiddleTruncateText :text="row.sourceTitle" /></span>
                 <small v-if="row.section">· {{ row.section }}</small>
                 <span
                   v-if="row.pendingRemoval"
@@ -118,7 +118,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, type Component } from 'vue';
-import { BaseButton, Modal } from '@linnya/renderer-ui';
+import { BaseButton, Modal, MiddleTruncateText } from '@linnya/renderer-ui';
 import type { OpenBacklinkOccurrence } from '../definitions/backlinksPanel';
 import { countBacklinkReferences, readBacklinkGroups } from '../functions/backlinkGroups';
 import { createBacklinksPanelState } from '../store/backlinksPanelState';

@@ -36,7 +36,7 @@
         @click.stop
       >
         <div class="asset-preview-header">
-          <span class="asset-preview-title">{{ textPreview.name }}</span>
+          <span class="asset-preview-title"><MiddleTruncateText :text="textPreview.name" /></span>
           <button
             class="asset-preview-close"
             :title="layoutMessage('layout.sidebar.assetPreview.close')"
@@ -72,7 +72,7 @@
 <script setup lang="ts">
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 import type { WorkspaceAssetImagePreviewState } from '@/domains/workspace/features/asset-image-preview';
-import { ImagePreviewModal } from '@linnya/renderer-ui';
+import { ImagePreviewModal, MiddleTruncateText } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 
 export interface TextPreviewState {

@@ -60,6 +60,7 @@ class TestBackendRuntimeOwner extends BackendRuntimeOwner {
       },
       Object.freeze({
         audioProcessingScriptPath: '/test/runtime/audio-processing.worker.cjs',
+        semanticSchemaScriptPath: '/test/runtime/semantic-schema.worker.cjs',
         pluginBootstrapScriptPath: '/test/runtime/plugin-runtime.worker.cjs',
       }),
       Object.freeze({
@@ -386,6 +387,7 @@ describe('BackendRuntimeOwner command owner lifecycle', () => {
     const first = new TestBackendRuntimeOwner();
     await expect(first.start(BACKEND_CONFIGURATION)).rejects.toBe(failure);
     initialize.mockResolvedValue({
+      schemaWorker: { stop: async () => {}, hasActiveWork: () => false },
       get transcriptionService(): never {
         throw new Error('unused transcription');
       },

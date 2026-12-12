@@ -1,8 +1,12 @@
-/** 项目弹窗提交值；知识库关联随项目创建一起提交。 */
+import type { ProjectTemplateRef } from '../../../features/project-templates';
+
+/** 项目弹窗提交值；知识库关联和所选模板随项目创建一起提交。 */
 export interface ProjectFormValues {
   name: string;
   description: string;
   kbIds: string[];
+  /** 选了插件模板才有；空白项目与编辑项目都不带。 */
+  template?: ProjectTemplateRef;
 }
 
 export interface ProjectEditData {

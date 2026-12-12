@@ -147,44 +147,13 @@ export function createMockPersistenceCoordinator() {
   };
 }
 
-/**
- * 创建 Mock HistoryRepository
- */
-export function createMockHistoryRepository() {
+export function createMockFlowHistoryAccessPort() {
   return {
-    listConversations: vi.fn().mockResolvedValue({
-      conversations: [],
-      next_cursor: undefined,
-      has_more: false,
-    }),
-    readEvents: vi.fn().mockResolvedValue({
-      events: [],
-      next_cursor: undefined,
-      has_more: false,
-      revision: 0,
-    }),
-    getMetadata: vi.fn().mockResolvedValue(null),
-    updateTitle: vi.fn().mockResolvedValue(true),
-    deleteConversation: vi.fn().mockResolvedValue(true),
     truncateFromEvent: vi.fn().mockResolvedValue({
       found: true,
       deletedEventCount: 0,
       deletedRunCount: 0,
     }),
-    beginRunSession: vi.fn().mockResolvedValue({
-      runId: 'run-12345',
-      conversationId: 'test_conv',
-      startedAt: Date.now(),
-    }),
-    openRunSession: vi.fn().mockResolvedValue({
-      runId: 'run-12345',
-      conversationId: 'test_conv',
-      startedAt: Date.now(),
-    }),
-    appendEventToRun: vi.fn().mockResolvedValue(undefined),
-    completeRun: vi.fn().mockResolvedValue(undefined),
-    failRun: vi.fn().mockResolvedValue(undefined),
-    readFrom: vi.fn().mockResolvedValue({ events: [], revision: 0 }),
     readForegroundFrom: vi.fn().mockResolvedValue({ events: [], revision: 0 }),
   };
 }

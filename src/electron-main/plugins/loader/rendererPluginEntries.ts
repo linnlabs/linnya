@@ -20,6 +20,7 @@ export interface RendererPluginEntry {
   readonly rendererUiRange: string;
   readonly entryUrl: string;
   readonly cssUrls: readonly string[];
+  readonly requestsLocalFileLinks?: boolean;
   /** 仅 Host 产品组合根填写，不能来自插件 manifest。 */
   readonly applicationSurfaceSlot?: 'knowledge-base';
   /** 插件 manifest 申请的固定表面；Host 只在可信来源上兑现申请。 */
@@ -176,6 +177,7 @@ function listOfficialSourceRendererPluginEntries(options: RendererPluginEntryLis
         rendererUiRange: readRendererUiRange(manifest.id, manifest.compat?.rendererUi),
         entryUrl: toViteFsUrl(entryPath),
         cssUrls: [],
+        ...(manifest.requestsLocalFileLinks ? { requestsLocalFileLinks: true } : {}),
         ...(manifest.applicationSurfaceSlot ? { requestedApplicationSurfaceSlot: manifest.applicationSurfaceSlot } : {}),
         sourceKind: 'official-source',
         pluginDir,
@@ -230,6 +232,7 @@ function listDiskRendererPluginEntries(
         rendererUiRange: readRendererUiRange(manifest.id, manifest.compat?.rendererUi),
         entryUrl: `plugin://${manifest.id}/${toPluginUrlPath(pluginDir, manifest.entry.renderer, 'entry.renderer')}`,
         cssUrls: listRendererCssUrls(pluginDir, manifest.id),
+        ...(manifest.requestsLocalFileLinks ? { requestsLocalFileLinks: true } : {}),
         ...(manifest.applicationSurfaceSlot ? { requestedApplicationSurfaceSlot: manifest.applicationSurfaceSlot } : {}),
         sourceKind,
         pluginDir,

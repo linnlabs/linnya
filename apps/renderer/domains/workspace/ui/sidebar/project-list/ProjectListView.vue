@@ -23,7 +23,7 @@
         <div class="project-icon">
           <FolderIcon />
         </div>
-        <span class="project-name">{{ project.name }}</span>
+        <span class="project-name"><MiddleTruncateText :text="project.name" /></span>
         
         <!-- 更多菜单按钮 -->
         <div class="project-actions">
@@ -71,7 +71,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
-import { BaseButton, CustomSelect, DropdownTransition, IconButton, resolveIconButtonElement, useAnchoredPosition } from '@linnya/renderer-ui';
+import { BaseButton, CustomSelect, DropdownTransition, IconButton, resolveIconButtonElement, useAnchoredPosition, MiddleTruncateText } from '@linnya/renderer-ui';
 import { buildProjectMenuOptions, isProjectDeleteDisabled } from '../functions/projectMenuModel';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
 

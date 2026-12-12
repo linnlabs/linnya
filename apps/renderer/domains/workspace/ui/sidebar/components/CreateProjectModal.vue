@@ -42,6 +42,29 @@
         </div>
       </div>
 
+      <!-- 项目模板：只在新建且有启用插件贡献模板时出现，没有模板时弹窗与原来完全一样。 -->
+      <div v-if="!isEditMode && templates.length > 0" class="form-row input-row">
+        <label class="form-label">{{ workspaceMessage('workspace.project.modal.templateLabel') }}</label>
+        <div class="control-area">
+          <CustomSelect
+            v-model="selectedTemplateKey"
+            :options="templateOptions"
+            :title="workspaceMessage('workspace.project.modal.templateSelectTitle')"
+            :disabled="isProcessing"
+            :usePortalToBody="true"
+            :showSelectedCheckmark="true"
+          >
+            <template #arrow-icon="{ isOpen }">
+              <ChevronIcon
+                direction="down"
+                class="project-template-chevron"
+                :class="{ 'project-template-chevron--open': isOpen }"
+              />
+            </template>
+          </CustomSelect>
+        </div>
+      </div>
+
       <component
         v-if="show && !isEditMode && knowledgeSurface?.contribution.projectCreationComponent"
         :is="knowledgeSurface.contribution.projectCreationComponent"
@@ -85,10 +108,17 @@
 
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue';
-import { ActionButtons, applyTextareaAutoResize, Modal } from '@linnya/renderer-ui';
-import { LinnyaIcon } from '@linnya/renderer-ui/icons';
+import { ActionButtons, applyTextareaAutoResize, CustomSelect, Modal } from '@linnya/renderer-ui';
+import { ChevronIcon, LinnyaIcon } from '@linnya/renderer-ui/icons';
+import { useLocalization } from '@app/localization';
 import { useApplicationSurface } from '@/app/plugins/composables';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
+import {
+  BLANK_PROJECT_TEMPLATE_KEY,
+  buildProjectTemplateOptions,
+  resolveProjectTemplateSelection,
+  type ProjectTemplateEntry,
+} from '../../../features/project-templates';
 import type { ProjectFormValues } from '../definitions/projectOperations';
 
 // 组件接口定义
@@ -102,6 +132,8 @@ const props = defineProps<{
   show: boolean;
   isEditMode: boolean;
   initialData: InitialProjectData | null;
+  /** 打开弹窗前读好的启用插件模板；为空时不显示模板行。 */
+  templates: readonly ProjectTemplateEntry[];
 }>();
 
 const emit = defineEmits<{
@@ -110,6 +142,7 @@ const emit = defineEmits<{
   (e: 'ai-create', payload: ProjectFormValues): void;
 }>();
 const { workspaceMessage } = useWorkspaceLocalization();
+const { message } = useLocalization();
 
 // 组件状态
 const formData = reactive({
@@ -125,6 +158,14 @@ const descriptionTextarea = ref<HTMLTextAreaElement | null>(null);
 const knowledgeSurface = useApplicationSurface('knowledge-base');
 const linkedKnowledgeBaseIds = ref<string[]>([]);
 watch(knowledgeSurface, () => { linkedKnowledgeBaseIds.value = []; });
+
+const selectedTemplateKey = ref(BLANK_PROJECT_TEMPLATE_KEY);
+// 插件文案缺失时直接显示文案键，便于发现插件漏登记，而不是悄悄显示成别的名字。
+const templateOptions = computed(() => buildProjectTemplateOptions(props.templates, {
+  blankName: workspaceMessage('workspace.project.modal.blankTemplateName'),
+  blankDescription: workspaceMessage('workspace.project.modal.blankTemplateDescription'),
+  resolvePluginText: key => message(key, key),
+}));
 
 const primaryActionText = computed(() => {
   if (isProcessing.value) {
@@ -153,6 +194,7 @@ watch(() => props.show, async (newShow) => {
     errorMessage.value = '';
     isProcessing.value = false;
     linkedKnowledgeBaseIds.value = [];
+    selectedTemplateKey.value = BLANK_PROJECT_TEMPLATE_KEY;
 
     // 等待 DOM 更新后聚焦
     await nextTick();
@@ -181,6 +223,11 @@ const autoResizeTextarea = () => {
 const getNormalizedKbIdsForSubmit = (): string[] => knowledgeSurface.value?.contribution.projectCreationComponent
   && !props.isEditMode ? [...linkedKnowledgeBaseIds.value] : [];
 
+// 编辑已有项目不涉及模板；新建时按当前列表把下拉值归一成模板标识。
+const getTemplateForSubmit = () => props.isEditMode
+  ? undefined
+  : resolveProjectTemplateSelection(props.templates, selectedTemplateKey.value);
+
 // 确认创建
 const handleConfirm = () => {
   if (isProcessing.value || !formData.name.trim()) return;
@@ -202,7 +249,8 @@ const handleConfirm = () => {
   emit('confirm', {
     name: formData.name.trim(),
     description: formData.description.trim(),
-    kbIds: getNormalizedKbIdsForSubmit()
+    kbIds: getNormalizedKbIdsForSubmit(),
+    template: getTemplateForSubmit(),
   });
 };
 
@@ -227,7 +275,8 @@ const handleAiCreate = () => {
   emit('ai-create', {
     name: formData.name.trim(),
     description: formData.description.trim(),
-    kbIds: getNormalizedKbIdsForSubmit()
+    kbIds: getNormalizedKbIdsForSubmit(),
+    template: getTemplateForSubmit(),
   });
 };
 </script>

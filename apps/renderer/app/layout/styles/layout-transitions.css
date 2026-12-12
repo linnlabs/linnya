@@ -42,7 +42,6 @@ body.panel-resizing .app-layout .annotation-layer,
 body.panel-resizing .app-header .header-pane {
   transition: none !important;
   pointer-events: none; /* 拖拽时忽略内容区鼠标事件，减少开销 */
-  will-change: margin-left, margin-right, width, left; /* 提示浏览器将该层独立，减少重绘影响范围 */
 }
 
 body.panel-resizing .workspace-stage__document-frame--right,

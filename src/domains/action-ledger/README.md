@@ -61,6 +61,15 @@ Renderer IPC、产品 HTTP 请求、外部控制桥以及已注册插件的后�
 动作和执行者种类在应用层校验，表里不写 CHECK，接入新动作时不用重建表；运行身份的完整性写成 CHECK。
 按开发规模的 id 长度实测，每条记录约 290 字节，三个索引另约 170 字节。
 
+## 记录的细账
+
+记录写入、领取、移动、回收和恢复在同一写事务登记。账目保留动作、执行者、变动的字段 ID 和版本引用；回收者和回收时间取对应的回收动作。按项目、对象种类及稳定 ID 调用 `listObjectActions`，可从上一页最后的条目 ID 继续向前查。记录细账归属于行，工作区内的容器转移后，旧项目的运行和对话身份对新项目隐藏。原文档汇总和保留规则继续按文档处理；记录细账在清空所属记录时清理。
+
+每个实际改变一行的操作记一条细账，一次改多个格仍是一条，记录变过的字段 ID。500 项原子批最多记 500 条，同一行在批内被实际修改两次记两条。相同值和状态、只换来源、最后活动续期、回滚及幂等重放均增加零条。字段定义改型由结构改动批次记载。
+
+以 500 次人工新建、项目/容器/行/字段 ID 为 UUID、每行一个数值字段的实际写入测量，SQLite `dbstat` 的账表有效载荷平均 264 字节/条，按行查询的索引另约 43.5 字节/条。以 4 KiB 页计入空余后，表与索引分别约 287 和 66 字节/条，WAL 另计。运行身份更长、单次改的字段更多时占用随之增加。现行清理边界是记录物理删除；将来若对仍存记录裁剪，须先明确按对象查询与审计的保留期限，并保留仍用于确认回收者、回收时间的动作。
+
+
 ## 粗账与细账
 
 Agent 写文档只经过 Host 分发口：`write_file`、`edit_file` 的写入由
@@ -118,3 +127,5 @@ Agent 通过 [Shell 内建命令](../../app-hosts/linnya/application/core-cli/RE
 pnpm exec vitest run src/domains/action-ledger src/tools/workspace/shared/__tests__/fileToolActionLedger.integration.test.ts
 pnpm exec vitest run src/tools/agent_control/subrun/subagent packages/plugins/__tests__/databaseUpgrade.sqlite.integration.test.ts
 ```
+
+界面用户收回记录领取时，语义层在记录账本登记一笔 `revoke_claim`。该笔包含用户身份、发生时间、前后版本和修改过的字段 ID。只清除领取时字段列表为空，外层事务回滚会一并撤销这笔账目。

@@ -10,8 +10,9 @@ import type { ProjectOperationsOptions } from '../definitions/projectOperations'
  */
 const createProject = vi.hoisted(() => vi.fn());
 const refreshProjectCatalog = vi.hoisted(() => vi.fn(async () => undefined));
+const listTemplates = vi.hoisted(() => vi.fn());
 
-vi.mock('@/shared/ipc/projectGateway', () => ({ projectGateway: { create: createProject } }));
+vi.mock('@/shared/ipc/projectGateway', () => ({ projectGateway: { create: createProject, listTemplates } }));
 vi.mock('../../../features/project-catalog', () => ({
   refreshProjectCatalog,
   updateProjectCatalog: vi.fn(async () => undefined),
@@ -57,6 +58,61 @@ beforeEach(() => {
   createProject.mockResolvedValue({ success: true, data: { projectId: 'project-new' } });
   refreshProjectCatalog.mockReset();
   refreshProjectCatalog.mockResolvedValue(undefined);
+  listTemplates.mockReset();
+});
+
+describe('带模板新建项目', () => {
+  const template = { pluginId: 'archive-fixture', id: 'library' };
+
+  it('打开新建弹窗前读取启用插件的模板；读取失败按没有模板处理，弹窗照常打开', async () => {
+    const entry = { ...template, nameKey: 'library.name', descriptionKey: 'library.description' };
+    listTemplates.mockResolvedValueOnce({ success: true, data: [entry] });
+    const { operations } = setup();
+    await operations.promptAndCreateProject();
+    expect(operations.projectTemplates.value).toEqual([entry]);
+    expect(operations.showCreateProjectDialog.value).toBe(true);
+
+    listTemplates.mockResolvedValueOnce({ success: false, error: 'registry unavailable' });
+    operations.closeProjectDialog();
+    await operations.promptAndCreateProject();
+    expect(operations.projectTemplates.value).toEqual([]);
+    expect(operations.showCreateProjectDialog.value).toBe(true);
+  });
+
+  it('普通创建与 AI 辅助创建都把所选模板随创建请求交给后端', async () => {
+    createProject.mockResolvedValue({ success: true, data: { projectId: 'project-new', initialization: { status: 'completed' } } });
+    const { show, operations } = setup();
+
+    await operations.handleProjectDialogConfirm({ ...form, template });
+    await operations.handleAiCreateProject({ ...form, name: '另一个', template });
+
+    expect(createProject.mock.calls).toEqual([
+      [{ name: '季度复盘', description: undefined, template }],
+      [{ name: '另一个', description: undefined, template }],
+    ]);
+    expect(show.mock.calls).toEqual([
+      ['workspace.project.operation.created|季度复盘', 'success'],
+      ['workspace.project.operation.createdWithAiPlanning|另一个', 'success'],
+    ]);
+  });
+
+  it('模板初始化失败或模板已停用：项目照常打开，提示换成说明模板没建好的警告', async () => {
+    createProject
+      .mockResolvedValueOnce({ success: true, data: { projectId: 'p1', initialization: { status: 'failed', reason: 'Index creation failed' } } })
+      .mockResolvedValueOnce({ success: true, data: { projectId: 'p2', initialization: { status: 'unavailable' } } });
+    const { show, options, operations } = setup();
+
+    await operations.handleProjectDialogConfirm({ ...form, template });
+    await operations.handleAiCreateProject({ ...form, name: '另一个', template });
+
+    expect(options.openProjectWorkspace).toHaveBeenCalledWith('p1');
+    expect(options.startProjectPlanning).toHaveBeenCalledWith({ id: 'p2', name: '另一个', description: '' });
+    expect(show.mock.calls).toEqual([
+      ['workspace.project.operation.createdButTemplateFailed|季度复盘', 'warning'],
+      ['workspace.project.operation.createdButTemplateUnavailable|另一个', 'warning'],
+      ['workspace.project.operation.createdWithAiPlanning|另一个', 'success'],
+    ]);
+  });
 });
 
 describe('新建项目的提示', () => {

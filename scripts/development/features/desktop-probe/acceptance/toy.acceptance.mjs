@@ -91,10 +91,34 @@ try {
   const retainedFile = join(root, 'workspace', 'retained.txt');
   mkdirSync(join(root, 'workspace'), { recursive: true });
   writeFileSync(retainedFile, 'existing isolated data');
-  const restarted = await run('restart');
+  assert.equal((await probe('discover')).error?.code, 'NOT_EXPLORING');
+  const restarted = await run('restart', '--explore');
   assert.equal(readFileSync(retainedFile, 'utf8'), 'existing isolated data');
   assert.notEqual(restarted.supervisor.pid, up.supervisor.pid);
   assert.equal((await run('eval', "localStorage.getItem('restart-test')")).value, 'kept');
+  assert.equal((await run('eval', '--main', 'require("node:os").homedir()')).value, join(root, 'home'));
+  await run('type', 'Synthetic clipboard', '#input');
+  await run('press', 'Meta+A');
+  await run('press', 'Meta+C');
+  assert.equal((await run('eval', 'navigator.clipboard.readText()')).value, 'Synthetic clipboard');
+  await run('press', 'Meta+X');
+  assert.equal(await inputValue(), '');
+  await run('press', 'Meta+V');
+  await run('wait', '--expr', 'document.querySelector("#input").value === "Synthetic clipboard"');
+  await run('eval', 'navigator.clipboard.writeText("Synthetic API text")');
+  await run('eval', '--main', 'new (require("electron").Notification)({title:"Probe fixture"}).show()');
+  const isolatedEffects = await run('effects');
+  assert.deepEqual(isolatedEffects.entries.map(entry => [entry.method, entry.args]), [
+    ['renderer.clipboard.copy', []], ['renderer.clipboard.cut', []], ['renderer.clipboard.paste', []],
+    ['renderer.clipboard.writeText', []], ['Notification.show', []],
+  ]);
+  const discovery = await run('discover', '--hover', '#hover-row');
+  const verified = discovery.entries.find(entry => entry.name === '检查点击');
+  assert.deepEqual(verified.sourceIds, []);
+  assert.deepEqual(verified.listeners, ['click', 'dblclick']);
+  const revealed = discovery.hovers[0].revealed.find(entry => entry.name === '悬停操作');
+  assert.deepEqual(revealed.listeners, ['contextmenu']);
+  assert.equal(revealed.role, 'button');
   signalOwner(restarted.supervisor, 'SIGKILL');
   await waitFor(() => !sameProcess(restarted.supervisor), '看管进程强制退出', 5000);
   assert.ok(sameProcess(restarted.electron));

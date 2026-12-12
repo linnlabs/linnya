@@ -3,6 +3,7 @@ import type { Component } from 'vue';
 import type { PluginConversationInputContribution } from './conversationInputContribution';
 import type { ConversationSubrunWorkerContribution } from './conversationSubrunInvocationPort';
 import type { LocalizedText } from './localization';
+import type { PerfBudgetEntry } from './perfObservability';
 import type { ToolUiEntry } from './toolUi';
 import type { FileTypeLifecycleHandler } from './workspaceRuntime';
 import type { WorkspaceDocumentNavigationParameters } from './workspaceNavigation';
@@ -156,7 +157,24 @@ export interface ConversationAgentChoiceContribution {
   readonly iconComponent: Component;
 }
 
+export interface ProjectOverviewPageHost {
+  invoke<T>(channel: string, payload: unknown): Promise<import('./pluginIpcClient').RendererPluginIpcResult<T>>;
+}
+
+export interface ProjectOverviewPageContribution {
+  /** 页 ID 在插件内稳定。Host 按插件登记顺序追加页签。 */
+  readonly id: string;
+  readonly title: Extract<LocalizedText, { key: string }>;
+  /** 页面接收 projectId 和绑定到本插件的 host；重新加载会再次调用此入口。 */
+  load(): Promise<Component>;
+  readonly count?: {
+    read(projectId: string, signal: AbortSignal): Promise<number>;
+    subscribe?(projectId: string, refresh: () => void): () => void;
+  };
+}
+
 export interface RendererPluginContribution {
+  readonly projectOverviewPage?: ProjectOverviewPageContribution;
   readonly meta: PluginMeta;
   readonly stylesheets?: readonly string[];
   readonly applicationSurface?: ApplicationSurfaceContribution;
@@ -169,6 +187,8 @@ export interface RendererPluginContribution {
   readonly conversationAgentChoices?: readonly ConversationAgentChoiceContribution[];
   readonly conversationInput?: PluginConversationInputContribution;
   readonly subrunWorkers?: readonly ConversationSubrunWorkerContribution[];
+  /** 插件在各自包内声明的性能预算表；每项 `owner` 必须为 `plugin.<meta.id>`，仅用于开发与探针观测。 */
+  readonly performanceBudgets?: readonly PerfBudgetEntry[];
 }
 
 export type { PluginConversationInputContribution } from './conversationInputContribution';

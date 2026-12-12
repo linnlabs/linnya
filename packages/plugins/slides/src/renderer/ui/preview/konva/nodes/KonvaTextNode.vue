@@ -21,6 +21,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { VGroup, VImage, VText } from '../konvaComponents';
 import type { TextRenderNode } from '../../../../types/render';
 import type { SlideImageResourceMap } from '../../../../features/renderImageResources';
 import { buildTextGroupConfig, buildTextLineConfigs } from '../../../../features/konvaPreview';

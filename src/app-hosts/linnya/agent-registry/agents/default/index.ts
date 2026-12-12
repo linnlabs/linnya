@@ -57,6 +57,7 @@ export const AGENT_DEFINITION = {
   id: PromptKeys.DEFAULT,
   promptKey: PromptKeys.DEFAULT,
   defaultMode: 'agent',
+  displayName: 'Linnya Agent',
   description: '默认 Agent（通用执行 Agent）',
   config: {
     // 中文备注：上下文策略在 Agent definition 内聚声明；长任务步数预算同样属于

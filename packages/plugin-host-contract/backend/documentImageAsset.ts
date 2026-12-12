@@ -11,6 +11,7 @@ export interface PluginDocumentImageAssetRuntimePort {
     readonly usageHint: string;
   }): Promise<PluginDocumentImageAsset>;
   adoptImageBytes(input: {
+    readonly fileName?: string;
     readonly documentId: string;
     readonly bytes: Uint8Array;
     readonly usageHint: string;

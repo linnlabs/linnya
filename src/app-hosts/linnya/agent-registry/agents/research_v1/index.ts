@@ -9,6 +9,7 @@ export default {
   id: RESEARCH_AGENT_ID,
   promptKey: RESEARCH_AGENT_ID,
   defaultMode: 'agent',
+  displayName: '研究',
   description: '研究：主 Agent 调查、委派独立复核并交付文章',
   requestAdmission: admitResearchRequest,
   config: {

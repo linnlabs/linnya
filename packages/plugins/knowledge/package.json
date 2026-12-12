@@ -43,7 +43,7 @@
     "vite": "^6.2.0"
   },
   "peerDependencies": {
-    "@linnya/renderer-ui": "^3.5.0"
+    "@linnya/renderer-ui": "^3.32.0"
   },
   "linnya": {
     "development": {

@@ -28,6 +28,7 @@ describe('任务队列启动失败', () => {
         queue.initialize({
           workerRuntime: {
             audioProcessingScriptPath: worker,
+            semanticSchemaScriptPath: worker,
             pluginBootstrapScriptPath: worker,
           },
         })
@@ -41,7 +42,7 @@ describe('任务队列启动失败', () => {
       // 失败 owner 已清空，修复环境后允许正式重新初始化。
       vi.mocked(AudioProcessingQueue.prototype.initialize).mockRestore();
       await queue.initialize({
-        workerRuntime: { audioProcessingScriptPath: worker, pluginBootstrapScriptPath: worker },
+        workerRuntime: { audioProcessingScriptPath: worker, pluginBootstrapScriptPath: worker, semanticSchemaScriptPath: worker },
       });
       expect(queue.hasActiveTasks()).toBe(false);
     } finally {

@@ -1,9 +1,11 @@
+import {z} from 'zod';
 import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 
 import {
   ACTION_LEDGER_MAX_QUERY_LIMIT,
   RUN_EXTERNAL_SENDER_METADATA_KEY,
+  type ActionLedgerRecordEntry, type ObjectActionEntry, type RecordLedgerAction,
   type ActionActor,
   type ActionActorKind,
   type ActionLedgerAction,
@@ -23,12 +25,16 @@ import { pruneDocumentActions } from './pruneDocumentActions';
 import { readStoredRunScope } from './readStoredRunActor';
 
 const ACTIONS: readonly ActionLedgerAction[] = ['create', 'update', 'tag', 'untag', 'set_props'];
+const RECORD_ACTIONS: readonly RecordLedgerAction[] = [...ACTIONS,'move','trash','restore','revoke_claim'];
 const ACTOR_KINDS: readonly ActionActorKind[] = ['user', 'run', 'subrun', 'plugin', 'external'];
 const GRANULARITIES: readonly ActionLedgerGranularity[] = ['coarse', 'fine'];
 
 export interface SqliteActionLedger {
   /** 为一个入口绑定执行者；返回的端口不接受身份字段。 */
   recorderFor(actor: ActionActor, granularity: ActionLedgerGranularity): ActionLedgerRecorder;
+  recordRecordAction(actor: ActionActor, entry: ActionLedgerRecordEntry): void;
+  recordRecordActions(actor: ActionActor, entries: readonly ActionLedgerRecordEntry[]): void;
+  listObjectActions(projectId: string, object: {kind:'document'|'record';id:string}, limit: number, beforeEntryId?: number): ObjectActionEntry[];
   listDocumentChanges(query: ActionLedgerChangeQuery): ActionLedgerChangeList;
   /**
    * 当前项目里每份有账的文档各一项：最早一条若是新建则给出新建者，另给最近一条。
@@ -97,14 +103,18 @@ export function createSqliteActionLedger(
   options: { readonly now?: () => number } = {}
 ): SqliteActionLedger {
   const now = options.now ?? Date.now;
-  const insert = db.prepare(`
-    INSERT INTO action_ledger_entries (
+  function prepareInsert(record: boolean) {
+    return db.prepare(`
+    INSERT INTO ${record ? 'action_ledger_record_entries' : 'action_ledger_entries'} (${record ? 'record_id,field_ids,' : ''}
       recorded_at, project_id, document_id, document_type, action, granularity,
       part, before_ref, after_ref, summary_json,
       actor_kind, actor_plugin_id, author_run_id,
       conversation_id, run_id, root_run_id, parent_run_id, tool_call_id, agent_id, root_agent_id, external_executor
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (${record ? '?,?,' : ''}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
+  }
+  const insertDocument = prepareInsert(false);
+  let insertRecord: ReturnType<typeof prepareInsert> | undefined;
   const readRunAgents = createRunAgentsReader(db);
   const readExternalExecutor = createRunExternalExecutorReader(db);
   const hasFineEntryForCall = db.prepare(`
@@ -113,56 +123,101 @@ export function createSqliteActionLedger(
     LIMIT 1
   `);
 
+  function insertEntry(
+    actor: ActionActor,
+    granularity: ActionLedgerGranularity,
+    entry: ActionLedgerRecordEntry | ActionLedgerEntryInput
+  ) {
+    const run =
+      actor.kind === 'run' || actor.kind === 'subrun'
+        ? actor
+        : actor.kind === 'external'
+          ? (actor.run ?? null)
+          : null;
+    const recordEntry = 'recordId' in entry;
+    assertOneOf(entry.action, recordEntry ? RECORD_ACTIONS : ACTIONS, 'action');
+    // owner 细账在自己的事务里先写；同一调用同一文档已有细账时，Host 粗账不再重复。
+    if (
+      granularity === 'coarse' &&
+      run?.toolCallId &&
+      hasFineEntryForCall.get(run.rootRunId, run.runId, run.toolCallId, entry.documentId)
+    ) {
+      return;
+    }
+    // 每次登记时查：端口可能早于运行记录写入就已绑定。
+    const agents = run ? readRunAgents(run) : { agentId: null, rootAgentId: null };
+    // 执行者自己没有运行、改动却出自另一次运行（用户批准运行 R 留下的待确认改动）时，对话与根运行记作者的：
+    // 按运行、按对话都能查到这批改动最终落地；运行编号仍为空，执行者仍是用户。
+    const authored =
+      !run && entry.authorRunId ? readStoredRunScope(db, entry.authorRunId) : undefined;
+    const insert = recordEntry ? (insertRecord ??= prepareInsert(true)) : insertDocument;
+    insert.run(
+      ...(recordEntry ? [entry.recordId, JSON.stringify(entry.fieldIds ?? [])] : []),
+      now(),
+      entry.projectId,
+      entry.documentId,
+      entry.documentType,
+      entry.action,
+      granularity,
+      entry.part ?? null,
+      entry.beforeRef ?? null,
+      entry.afterRef ?? null,
+      entry.summary ? JSON.stringify(entry.summary) : null,
+      actor.kind,
+      actor.kind === 'plugin' ? actor.pluginId : null,
+      entry.authorRunId ?? null,
+      run?.conversationId ?? authored?.conversationId ?? null,
+      run?.runId ?? null,
+      run?.rootRunId ?? authored?.rootRunId ?? null,
+      run?.parentRunId ?? null,
+      run?.toolCallId ?? null,
+      agents.agentId,
+      agents.rootAgentId,
+      run ? readExternalExecutor(run.rootRunId) : null
+    );
+    if (!recordEntry) pruneDocumentActions(db, entry.documentId);
+  }
+  const record = createWorkspaceWriteTransaction(db, insertEntry);
   return {
     recorderFor(actor, granularity) {
       assertOneOf(granularity, GRANULARITIES, 'granularity');
-      const run = actor.kind === 'run' || actor.kind === 'subrun'
-        ? actor
-        : actor.kind === 'external' ? actor.run ?? null : null;
-      const record = createWorkspaceWriteTransaction(db, (entry: ActionLedgerEntryInput): void => {
-        assertOneOf(entry.action, ACTIONS, 'action');
-        // owner 细账在自己的事务里先写；同一调用同一文档已有细账时，Host 粗账不再重复。
-        if (
-          granularity === 'coarse' && run?.toolCallId &&
-          hasFineEntryForCall.get(run.rootRunId, run.runId, run.toolCallId, entry.documentId)
-        ) {
-          return;
-        }
-        // 每次登记时查：端口可能早于运行记录写入就已绑定。
-        const agents = run ? readRunAgents(run) : { agentId: null, rootAgentId: null };
-        // 执行者自己没有运行、改动却出自另一次运行（用户批准运行 R 留下的待确认改动）时，对话与根运行记作者的：
-        // 按运行、按对话都能查到这批改动最终落地；运行编号仍为空，执行者仍是用户。
-        const authored = !run && entry.authorRunId ? readStoredRunScope(db, entry.authorRunId) : undefined;
-        insert.run(
-          now(),
-          entry.projectId,
-          entry.documentId,
-          entry.documentType,
-          entry.action,
-          granularity,
-          entry.part ?? null,
-          entry.beforeRef ?? null,
-          entry.afterRef ?? null,
-          entry.summary ? JSON.stringify(entry.summary) : null,
-          actor.kind,
-          actor.kind === 'plugin' ? actor.pluginId : null,
-          entry.authorRunId ?? null,
-          run?.conversationId ?? authored?.conversationId ?? null,
-          run?.runId ?? null,
-          run?.rootRunId ?? authored?.rootRunId ?? null,
-          run?.parentRunId ?? null,
-          run?.toolCallId ?? null,
-          agents.agentId,
-          agents.rootAgentId,
-          run ? readExternalExecutor(run.rootRunId) : null
-        );
-        pruneDocumentActions(db, entry.documentId);
-      });
-      return { record: record };
+      return { record: entry => record(actor, granularity, entry) };
     },
 
+    recordRecordAction: (actor, entry) => record(actor, 'fine', entry),
+    recordRecordActions: createWorkspaceWriteTransaction(db, (actor: ActionActor, entries: readonly ActionLedgerRecordEntry[]) => {
+      for (const entry of entries) insertEntry(actor, 'fine', entry);
+    }),
+    listObjectActions(projectId, object, limit, beforeEntryId) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > ACTION_LEDGER_MAX_QUERY_LIMIT)
+        throw new RangeError('账本分页大小无效');
+      const record = object.kind === 'record';
+      // 转移项目后，旧项目的对话和运行身份不能从新项目的窗口读出。
+      return db
+        .prepare<unknown[], Omit<ObjectActionEntry, 'fieldIds'> & { fields: string }>(
+          `SELECT ${record ? 'e.field_ids' : "'[]'"} AS fields,e.id AS entryId,e.recorded_at AS recordedAt,e.actor_kind AS actorKind,e.action,e.part,
+        CASE WHEN e.project_id=n.project_id THEN e.run_id END AS runId,
+        CASE WHEN e.project_id=n.project_id THEN e.conversation_id END AS conversationId,
+        CASE WHEN e.project_id=n.project_id THEN e.actor_plugin_id END AS pluginId,
+        CASE WHEN e.project_id=n.project_id THEN e.agent_id END AS agentId,
+        CASE WHEN e.project_id=n.project_id THEN e.root_agent_id END AS rootAgentId,
+        CASE WHEN e.project_id=n.project_id THEN e.external_executor END AS externalExecutor,
+        e.before_ref AS beforeRef,e.after_ref AS afterRef
+        FROM ${record ? 'action_ledger_record_entries' : 'action_ledger_entries'} e JOIN workspace_nodes n ON n.id=e.document_id
+        WHERE e.${record ? 'record_id' : 'document_id'}=? AND n.project_id=? ${beforeEntryId === undefined ? '' : 'AND e.id<?'} ORDER BY e.id DESC LIMIT ?`
+        )
+        .all(object.id, projectId, ...(beforeEntryId === undefined ? [] : [beforeEntryId]), limit)
+        .map(({ fields, ...entry }) => ({
+          ...entry,
+          fieldIds: z.array(z.string()).parse(JSON.parse(fields)),
+        }));
+    },
     listDocumentChanges(query) {
-      if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > ACTION_LEDGER_MAX_QUERY_LIMIT) {
+      if (
+        !Number.isInteger(query.limit) ||
+        query.limit < 1 ||
+        query.limit > ACTION_LEDGER_MAX_QUERY_LIMIT
+      ) {
         throw new RangeError(`limit 须为 1–${ACTION_LEDGER_MAX_QUERY_LIMIT} 的整数`);
       }
       const where = ['node.project_id = ?'];
@@ -183,7 +238,9 @@ export function createSqliteActionLedger(
         where.push('recorded_at < ?');
         args.push(query.until);
       }
-      const rows = db.prepare(`
+      const rows = db
+        .prepare(
+          `
         WITH visible AS (
           SELECT entry.document_id, entry.document_type, entry.actor_kind, entry.action, entry.granularity, entry.recorded_at,
             CASE WHEN entry.project_id = node.project_id THEN entry.actor_plugin_id END AS actor_plugin_id,
@@ -205,7 +262,9 @@ export function createSqliteActionLedger(
         GROUP BY document_id, actor_kind, actor_plugin_id, run_id, root_run_id
         ORDER BY last_recorded_at DESC, document_id, run_id
         LIMIT ?
-      `).all(...args, query.limit + 1) as ChangeRow[];
+      `
+        )
+        .all(...args, query.limit + 1) as ChangeRow[];
       return {
         changes: rows.slice(0, query.limit).map(toDocumentChange),
         truncated: rows.length > query.limit,
@@ -213,12 +272,14 @@ export function createSqliteActionLedger(
     },
 
     summarizeProjectDocuments(projectId, documentIds) {
-      const documentFilter = documentIds === undefined
-        ? ''
-        : 'AND node.id IN (SELECT value FROM json_each(?))';
-      const args: string[] = documentIds === undefined ? [projectId] : [projectId, JSON.stringify(documentIds)];
+      const documentFilter =
+        documentIds === undefined ? '' : 'AND node.id IN (SELECT value FROM json_each(?))';
+      const args: string[] =
+        documentIds === undefined ? [projectId] : [projectId, JSON.stringify(documentIds)];
       // 同一毫秒内的多条按自增 id 定先后；插件、对话身份只在改动发生在当前项目时可见。
-      const rows = db.prepare<string[], SummaryRow>(`
+      const rows = db
+        .prepare<string[], SummaryRow>(
+          `
         WITH ranked AS (
           SELECT entry.document_id, entry.action, entry.actor_kind, entry.recorded_at,
             CASE WHEN entry.project_id = node.project_id THEN entry.actor_plugin_id END AS plugin_id,
@@ -239,17 +300,23 @@ export function createSqliteActionLedger(
           last.recorded_at AS last_recorded_at
         FROM ranked first JOIN ranked last ON last.document_id = first.document_id AND last.last_rank = 1
         WHERE first.first_rank = 1
-      `).all(...args);
+      `
+        )
+        .all(...args);
       return rows.map(toDocumentSummary);
     },
 
     countDocumentsByConversation(projectId) {
-      const rows = db.prepare<[string], { conversation_id: string; document_count: number }>(`
+      const rows = db
+        .prepare<[string], { conversation_id: string; document_count: number }>(
+          `
         SELECT entry.conversation_id, COUNT(DISTINCT entry.document_id) AS document_count
         FROM action_ledger_entries entry JOIN workspace_nodes node ON node.id = entry.document_id
         WHERE entry.project_id = ? AND node.project_id = entry.project_id AND entry.conversation_id IS NOT NULL
         GROUP BY entry.conversation_id
-      `).all(projectId);
+      `
+        )
+        .all(projectId);
       return new Map(rows.map(row => [row.conversation_id, row.document_count]));
     },
 

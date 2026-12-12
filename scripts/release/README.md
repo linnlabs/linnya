@@ -150,6 +150,10 @@ diff。正式构建不会重新解析依赖，而是把经过合同校验的 loc
 生产树，glob 7 没有修复版。rimraf 3 删除普通路径不调用 glob；glob 14 不再提供回调式调用，所以用 rimraf 3 按
 通配符删除、且该字面路径不存在时会直接报错，node-pre-gyp 没有这种用法。`@discordjs/node-pre-gyp` 换掉
 rimraf 3 之后去掉这条覆盖。
+`css-what` 固定到 8.1.0，只写在 `pnpm.overrides`：cheerio 与 linkedom 打进 bundle，不在发行 npm lock 里。
+cheerio（含 1.2）仍经 cheerio-select 2 和 css-select 5 依赖 css-what 6，6 系没有修复版；css-what 8 只发 ESM，
+导出与类型和 6 一致，CommonJS 的 cheerio-select 靠 Node 的 `require(esm)` 和打包器加载它。我们的选择器都是代码常量，
+这几条漏洞本身触发不到，固定版本是为了让生产审计通过。cheerio-select 支持 css-what 8 之后去掉这条覆盖。
 `release:lock:production:audit` 先复核受跟踪的冻结 npm lock，再只读审计实际生产依赖；公共 CI 必须通过这道门禁，不能只凭 pnpm 审计结果放行安装包。
 正式打包通过当前 Node 直接启动已安装的 electron-builder CLI，两端平台 CI 验证该真实入口，
 避免 Windows 的命令脚本启动失败被推迟到构建末尾。

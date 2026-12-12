@@ -4,7 +4,7 @@ App Server 按本机时区解释时间表。预览与写入共用 Croner 11 的�
 
 `scheduled_tasks` 保存计划与操作来源，`scheduled_task_runs` 保存运行历史。自动计划同时使用 UTC 时刻和本地日期分钟去重，手动运行使用独立的 UTC 时刻。两张表由 SQLite schema provider 在当前库版本内建立。项目删除级联清理，对话删除后运行记录仍可读。任务删除后保留卡片所需的来源和名称。
 
-共享请求与 DTO 使用 `@app/schemas/scheduled-tasks` 子路径。
+共享请求与 DTO 使用 `@app/schemas/scheduled-tasks` 子路径。时间表编译与预览由 `@app/schemas/scheduled-task-clock` 提供，语义层的周期字段沿用同一份校验和下次时刻计算。
 
 ## 执行
 

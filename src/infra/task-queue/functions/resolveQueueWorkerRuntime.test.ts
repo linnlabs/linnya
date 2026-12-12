@@ -27,7 +27,7 @@ describe('resolveQueueWorkerRuntime', () => {
     const workerBundleDirectory = path.dirname(mainBundleDirectory);
     await mkdir(workerBundleDirectory, { recursive: true });
     await Promise.all(
-      ['plugin-runtime.worker.cjs', 'audio-processing.worker.cjs'].map(filename =>
+      ['plugin-runtime.worker.cjs', 'audio-processing.worker.cjs', 'semantic-schema.worker.cjs'].map(filename =>
         writeFile(path.join(workerBundleDirectory, filename), '')
       )
     );
@@ -36,6 +36,7 @@ describe('resolveQueueWorkerRuntime', () => {
 
     expect(runtime).toEqual({
       audioProcessingScriptPath: path.join(workerBundleDirectory, 'audio-processing.worker.cjs'),
+      semanticSchemaScriptPath: path.join(workerBundleDirectory, 'semantic-schema.worker.cjs'),
       pluginBootstrapScriptPath: path.join(workerBundleDirectory, 'plugin-runtime.worker.cjs'),
     });
     expect(Object.isFrozen(runtime)).toBe(true);

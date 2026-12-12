@@ -16,6 +16,8 @@ import { reactive } from 'vue';
 import type { AlertDialogSection } from '@linnya/renderer-ui';
 
 export interface ConfirmDialogOptions {
+  /** 生成请求有费用；在处理确认按钮或回车的原始事件中核实用户输入。 */
+  canConfirm?: () => boolean;
   title?: string;
   message: string;
   sections?: readonly AlertDialogSection[];
@@ -31,6 +33,7 @@ export interface ConfirmDialogOptions {
 }
 
 interface ConfirmDialogState {
+  canConfirm?: () => boolean;
   visible: boolean;
   title: string;
   message: string;
@@ -77,6 +80,7 @@ export function confirm(options: ConfirmDialogOptions): Promise<boolean> {
     throw new Error('[confirmDialog] 同一时间只能打开一个确认对话框，请检查调用链是否并发触发。');
   }
 
+  confirmDialogState.canConfirm = options.canConfirm;
   confirmDialogState.title = options.title ?? '';
   confirmDialogState.message = options.message;
   confirmDialogState.sections = options.sections ?? [];
@@ -96,9 +100,11 @@ export function confirm(options: ConfirmDialogOptions): Promise<boolean> {
  * 由 GlobalModals.vue 调用：用户确认
  */
 export function resolveConfirmDialog(): void {
+  if (confirmDialogState.canConfirm && !confirmDialogState.canConfirm()) return;
   const resolver = confirmDialogState.resolver;
   confirmDialogState.visible = false;
   confirmDialogState.resolver = null;
+  confirmDialogState.canConfirm = undefined;
   if (resolver) resolver(true);
 }
 
@@ -109,5 +115,6 @@ export function cancelConfirmDialog(): void {
   const resolver = confirmDialogState.resolver;
   confirmDialogState.visible = false;
   confirmDialogState.resolver = null;
+  confirmDialogState.canConfirm = undefined;
   if (resolver) resolver(false);
 }

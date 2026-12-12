@@ -11,6 +11,13 @@ import {
   providerSurfaceInvocation as invocation,
   providerSurfaceRoute,
 } from '../fixtures/providerSurfaceCodecFixture';
+import {
+  expectCanonicalUsage,
+  expectTerminalFinish,
+  expectThoughtDelta,
+  expectToolCallEndContaining,
+  expectToolUseFinish,
+} from '../__test-helpers__/providerConformanceHarness';
 
 async function projectOllamaToolCall(toolName: string, toolArguments: unknown) {
   const resolvedRoute = providerSurfaceRoute('ai-sdk:ollama', 'ollama_chat', 'bearer');
@@ -234,30 +241,14 @@ describe('Ollama Provider package codec conformance', () => {
       options: { num_predict: 128 },
       tools: [{ type: 'function', function: { name: 'read_file' } }],
     });
-    expect(result.firstEvents).toEqual(
-      expect.arrayContaining([
-        { type: 'thought_delta', text: '先读取文件。' },
-        {
-          type: 'tool_call_end',
-          index: 0,
-          call: expect.objectContaining({
-            id: expect.any(String),
-            name: 'read_file',
-            arguments: { path: '/tmp/a' },
-          }),
-        },
-        {
-          type: 'usage',
-          usage: expect.objectContaining({
-            inputTokens: 17,
-            outputTokens: 6,
-            source: 'provider-response-usage',
-            confidence: 'actual',
-          }),
-        },
-        { type: 'finish', reason: 'tool_use' },
-      ])
-    );
+    expectThoughtDelta(result.firstEvents, '先读取文件。');
+    expectToolCallEndContaining(result.firstEvents, {
+      id: expect.any(String),
+      name: 'read_file',
+      arguments: { path: '/tmp/a' },
+    });
+    expectCanonicalUsage(result.firstEvents, { inputTokens: 17, outputTokens: 6 });
+    expectToolUseFinish(result.firstEvents);
     expect(result.requests[1]?.body).toMatchObject({
       messages: [
         { role: 'user', content: '读取文件' },
@@ -279,9 +270,6 @@ describe('Ollama Provider package codec conformance', () => {
         },
       ],
     });
-    expect(result.secondEvents[result.secondEvents.length - 1]).toEqual({
-      type: 'finish',
-      reason: 'stop',
-    });
+    expectTerminalFinish(result.secondEvents);
   });
 });

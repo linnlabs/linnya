@@ -1,3 +1,6 @@
+import { migrateV86ToV87RelationTargets } from './v86-to-v87-relation-targets';
+import { migrateV82ToV83SemanticRecords } from './v82-to-v83-semantic-records';
+import { migrateV83ToV84RecordWriteTimes } from './v83-to-v84-record-write-times';
 import { migrateV78ToV79ConversationCommandPermissions } from './v78-to-v79-conversation-command-permissions';
 import { migrateV79ToV80KnowledgeIndexIdentity } from './v79-to-v80-knowledge-index-identity';
 import { migrateV80ToV81RootRunAgent } from './v80-to-v81-root-run-agent';
@@ -36,7 +39,7 @@ export type { HostSchemaMigration, MigrationFunction } from './types';
 export const HOST_SCHEMA_BASELINE_VERSION = 61;
 
 /** 当前 Host Schema 版本。修改既有表或数据语义时必须递增。 */
-export const SCHEMA_VERSION = 82;
+export const SCHEMA_VERSION = 88;
 
 /**
  * v61 基线之后的受支持迁移。
@@ -75,4 +78,30 @@ export const migrations: readonly HostSchemaMigration[] = [
   { fromVersion: 79, migrate: migrateV79ToV80KnowledgeIndexIdentity },
   { fromVersion: 80, migrate: migrateV80ToV81RootRunAgent },
   { fromVersion: 81, migrate: migrateV81ToV82ActionLedgerExternalExecutor },
+  { fromVersion: 82, migrate: migrateV82ToV83SemanticRecords },
+  { fromVersion: 83, migrate: migrateV83ToV84RecordWriteTimes },
+  // 旧 Host 严格解析 UI payload，无法读取已送达通知的来源字段。新表由 provider 建立，无需改写旧行。
+  { fromVersion: 84, migrate() {} },
+  // 旧 Host 不识别文件链接，也不能维护编号水位。新表由 provider 建立，旧行在新增编号字段时才分配。
+  { fromVersion: 85, migrate() {} },
+  { fromVersion: 86, migrate: migrateV86ToV87RelationTargets },
+  {
+    fromVersion: 87,
+    migrate(db) {
+      // 从 v82 起连续升级时，对象表可能已由当前 owner 定义重建。
+      if (
+        !db
+          .prepare(
+            "SELECT 1 FROM pragma_table_info('semantic_object_versions') WHERE name='retype_token'"
+          )
+          .get()
+      )
+        db.exec('ALTER TABLE semantic_object_versions ADD COLUMN retype_token TEXT');
+      for (const event of ['INSERT', 'UPDATE']) {
+        db.exec(`DROP TRIGGER IF EXISTS semantic_record_content_${event};
+        DROP TRIGGER IF EXISTS semantic_stamp_semantic_record_cell_sources_${event};
+        DROP TRIGGER IF EXISTS semantic_stamp_semantic_record_activity_${event}`);
+      }
+    },
+  },
 ];

@@ -6,6 +6,7 @@ import type { QueueWorkerRuntime } from '../definitions/queueWorkerRuntime';
 const WORKER_FILENAMES = Object.freeze({
   pluginBootstrapScriptPath: 'plugin-runtime.worker.cjs',
   audioProcessingScriptPath: 'audio-processing.worker.cjs',
+  semanticSchemaScriptPath: 'semantic-schema.worker.cjs',
 });
 
 /**
@@ -23,6 +24,7 @@ export function resolveQueueWorkerRuntime(mainBundleDirectory: string): QueueWor
       workerBundleDirectory,
       WORKER_FILENAMES.pluginBootstrapScriptPath
     ),
+    semanticSchemaScriptPath: path.join(workerBundleDirectory, WORKER_FILENAMES.semanticSchemaScriptPath),
     audioProcessingScriptPath: path.join(
       workerBundleDirectory,
       WORKER_FILENAMES.audioProcessingScriptPath

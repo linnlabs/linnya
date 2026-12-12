@@ -6,9 +6,9 @@
 
 Renderer 先请求系统保存框。Host 只返回一次性 token 和展示文件名，不向插件暴露本机路径。Backend 提交 artifact 时必须携带同一个插件身份、扩展名和 MIME；Host 复核后在目标目录写入 staging 文件，再原子发布。token 有效期十五分钟且只能成功发起一次提交。
 
-保存目标 registry 只属于 Electron Main。App Server 中的插件通过严格 `ExportArtifactCommitPort` 提交，二进制先写入 AppData 私有 mailbox，反向 RPC 只传 operation id、随机 token 和校验事实；Desktop 取回 bytes 后才消费一次性保存 token。不能把 registry 复制到 App Server，也不能把真实路径或大文件改成 RPC 内联 base64。
+保存目标只由 Electron Main 管理。App Server 插件可以提交完整字节，也可以按块提交。流式提交把数据写入本次操作的私有 mailbox 文件，反向 RPC 只传暂存标识、大小和 SHA-256。Desktop 逐块校验并写入目标目录，校验通过后才原子替换。取消或失败时清理暂存文件，已有目标保持完整。
 
-因此，插件只负责生成完整 bytes，保存目录、覆盖确认、路径保密和最终发布规则只有一个 owner。当前接口接收完整 `Uint8Array`。Slides 的真实 30 页 4K 图片导出已完成验收：全进程 working set 峰值相对基线增加约 529 MB，当前无需扩展为分块 writer。只有新的真实数据证明该基线不可接受时才重新评估接口，不能因理论担忧提前扩大 Host 合同。
+Slides 继续提交完整字节。多维表格 CSV 从 SQLite 逐页编码，使用同一份一次性保存授权分块交付。流式交付期间会同时占用 mailbox 和目标目录的临时磁盘空间。
 
 ## PDF runtime
 

@@ -21,7 +21,18 @@ export interface EmbeddingIndexChangeImpactPort {
   findIndexesUsingModel(modelId: string): Promise<readonly EmbeddingIndexChangeImpact[]>;
 }
 
+export type GenerationReadiness =
+  | { readonly available: true }
+  | { readonly available: false; readonly reason: 'text_generation.model_not_configured' | 'image_generation.model_not_configured' | 'generation.catalog_unavailable' | 'capability_missing' | 'route_missing' | 'credential_missing'; readonly messageKey: string };
+export interface GenerationAvailability {
+  readonly text: GenerationReadiness;
+  readonly image: Extract<GenerationReadiness, { available: false }>
+    | { readonly available: true; readonly shape: 'size' | 'aspect_ratio' };
+}
+export declare function readGenerationAvailability(): Promise<GenerationAvailability>;
+
 export interface RendererModelConfigurationPort {
+  readGenerationAvailability(): Promise<GenerationAvailability>;
   readPurposeModelId(purpose: PluginModelPurpose): string | null;
   readAuxiliaryModelId(purpose: PluginAuxiliaryModelPurpose): string | null;
   readModelDisplayName(modelId: string): string | null;

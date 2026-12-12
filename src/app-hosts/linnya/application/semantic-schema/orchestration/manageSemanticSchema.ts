@@ -17,7 +17,7 @@ import {
 import {
   createSqliteSemanticLayer,
   findSimilarSemanticNames,
-  semanticNameKey,
+  findWorkspaceDefinition,
   SemanticLayerError,
   type SemanticChangeActor,
   type SemanticCreator,
@@ -26,7 +26,6 @@ import {
   type SqliteSemanticLayer,
 } from 'src/domains/semantic-layer';
 import { readWorkspaceDocumentIdentity } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
-import { previewInRolledBackTransaction } from 'src/shared/database/previewInRolledBackTransaction';
 import { createSqliteSavedFilterStore } from '../../../adapters/persistence/saved-filters';
 import { rewriteSavedFilterDefinition, type SavedFilterRewrite } from '../functions/rewriteSavedFilterDefinition';
 
@@ -47,16 +46,8 @@ function layerOf(db: Database.Database): SqliteSemanticLayer {
   return createSqliteSemanticLayer(db, { read: id => readWorkspaceDocumentIdentity(db, id) });
 }
 
-function keyOf(name: string): string | null {
-  try {
-    return semanticNameKey(name);
-  } catch {
-    return null;
-  }
-}
-
-function resolveId(items: readonly { readonly id: string; readonly name: string }[], ref: string): string | null {
-  return (items.find(item => item.id === ref) ?? items.find(item => semanticNameKey(item.name) === keyOf(ref)))?.id ?? null;
+function resolveId(items: readonly { id: string; name: string; localName?: true }[], ref: string): string | null {
+  return findWorkspaceDefinition(items,ref)?.id ?? null;
 }
 
 /** 文档（文件夹除外）；默认只取不在回收站的。 */
@@ -75,7 +66,7 @@ function documentItem(row: DocumentRow) {
 
 function liveDocumentIds(db: Database.Database, refs: readonly SemanticObjectRef[]): string[] {
   const documents = readDocuments(db, refs.filter(ref => ref.kind === 'document').map(ref => ref.id));
-  return refs.filter(ref => documents.has(ref.id)).map(ref => ref.id);
+  return [...documents.keys()];
 }
 
 function conversationTitles(db: Database.Database, ids: readonly (string | null)[]): Map<string, string | null> {
@@ -124,13 +115,11 @@ export function readSemanticSchemaOverview(db: Database.Database): SemanticSchem
     JOIN workspace_nodes node ON node.id = object_tag.document_id AND node.deleted_at IS NULL
     GROUP BY object_tag.tag_id
   `).all().map(row => [row.tag_id, row.count]));
-  const valueCounts = new Map<string, number>();
-  for (const row of db.prepare<[], { property_values: string }>(`
-    SELECT json(value.property_values) AS property_values FROM semantic_object_values value
-    JOIN workspace_nodes node ON node.id = value.document_id AND node.deleted_at IS NULL
-  `).all()) {
-    for (const id of Object.keys(JSON.parse(row.property_values) as object)) valueCounts.set(id, (valueCounts.get(id) ?? 0) + 1);
-  }
+  const valueCounts = new Map(db.prepare<[], { id: string; count: number }>(`
+    SELECT cell.key AS id, COUNT(*) AS count FROM semantic_object_values v
+    JOIN workspace_nodes node ON node.id=v.document_id AND node.deleted_at IS NULL
+    CROSS JOIN json_each(v.property_values) cell GROUP BY cell.key
+  `).all().map(row => [row.id,row.count]));
   const titles = conversationTitles(db, [
     ...tags.map(tag => tag.createdBy?.conversationId ?? null),
     ...changes.map(change => change.actor.conversationId),
@@ -150,6 +139,7 @@ export function readSemanticSchemaOverview(db: Database.Database): SemanticSchem
       id: property.id,
       name: property.name,
       value_type: property.valueType,
+      ...(property.generated && { generated: property.generated }),
       options: property.options.map(option => ({ id: option.id, name: option.name })),
       owner_plugin_id: property.ownerPluginId,
       tag_ids: tags.filter(tag => tag.fields.some(field => field.propertyId === property.id)).map(tag => tag.id),
@@ -232,14 +222,13 @@ function rewriteFor(layer: SqliteSemanticLayer, operation: SemanticSchemaOperati
   }
 }
 
-function runOperation(layer: SqliteSemanticLayer, operation: SemanticSchemaOperation): SemanticSchemaChange {
+function runOperation(layer: SqliteSemanticLayer, operation: Exclude<SemanticSchemaOperation,{op:'change_property_type'}>): SemanticSchemaChange {
   switch (operation.op) {
     case 'rename_tag': return layer.renameTag(operation.tag, operation.name, { allowSimilar: operation.allow_similar });
     case 'merge_tags': return layer.mergeTags(operation.source, operation.target);
     case 'delete_tag': return layer.deleteTag(operation.tag);
     case 'rename_property': return layer.renameProperty(operation.property, operation.name, { allowSimilar: operation.allow_similar });
     case 'delete_property': return layer.deleteProperty(operation.property);
-    case 'change_property_type': return layer.changePropertyType(operation.property, operation.value_type);
     case 'update_options': return layer.updatePropertyOptions(operation.property, operation.options);
   }
 }
@@ -267,9 +256,9 @@ export function previewSemanticSchemaOperation(db: Database.Database, operation:
       const preview = layer.previewPropertyType(operation.property, operation.value_type);
       const documents = readDocuments(db, [
         ...preview.samples.converted, ...preview.samples.failed, ...preview.samples.emptied,
-      ].map(sample => sample.ref.id), true);
+      ].filter(sample => sample.ref.kind === 'document').map(sample => sample.ref.id), true);
       const samples = (list: typeof preview.samples.converted) => list.flatMap(sample => {
-        const document = documents.get(sample.ref.id);
+        const document = sample.ref.kind === 'document' ? documents.get(sample.ref.id) : undefined;
         return document ? [{ document: documentItem(document), from: sample.from, to: sample.to }] : [];
       });
       return {
@@ -281,24 +270,31 @@ export function previewSemanticSchemaOperation(db: Database.Database, operation:
       };
     }
     case 'update_options': {
-      // 试做一次取到准确的影响，再整体回滚。
-      const summary = previewInRolledBackTransaction(db, () => layer.updatePropertyOptions(operation.property, operation.options).summary);
-      if (summary.kind !== 'update_options') throw new Error('选项预览得到了别的改动');
-      return { kind: 'options', removed: [...summary.removed], documents: summary.objects, saved_filters: savedFilters };
+      const impact = layer.previewPropertyOptions(operation.property, operation.options);
+      return { kind: 'options', removed: impact.removed, documents: impact.documents, saved_filters: savedFilters };
     }
-    case 'rename_tag':
     case 'rename_property':
+      // 改名没有值的影响样例，但预览也必须确定正在改哪个字段。
+      if (!resolveId(layer.listProperties(), operation.property))
+        throw new SemanticLayerError('unknown_property', `没有字段“${operation.property}”`);
+      return { kind: 'simple', saved_filters: savedFilters };
+    case 'rename_tag':
     case 'delete_property':
       return { kind: 'simple', saved_filters: savedFilters };
   }
 }
 
 /** 执行一次改动：语义层的改动和保存的筛选的改写在同一事务里；筛选改写前后的定义附在这批改动上。 */
-export function applySemanticSchemaOperation(db: Database.Database, operation: SemanticSchemaOperation): SemanticSchemaChangeItem {
+export function withSemanticSchemaOperation<T>(
+  db: Database.Database,
+  operation: SemanticSchemaOperation,
+  expectedImpact: string | undefined,
+  run: (commit: () => SemanticSchemaChangeItem) => T
+): T {
   const layer = layerOf(db);
-  const change = createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
+  const finish = (commit: () => SemanticSchemaChange): SemanticSchemaChange => {
     const rewrite = rewriteFor(layer, operation);
-    const result = runOperation(layer, operation);
+    const result = commit();
     if (rewrite === null) return result;
     const store = createSqliteSavedFilterStore(db);
     const records: SavedFilterRecord[] = [];
@@ -310,28 +306,74 @@ export function applySemanticSchemaOperation(db: Database.Database, operation: S
     }
     if (records.length) layer.attachToChange(result.id, SAVED_FILTERS_KEY, records);
     return layer.readChange(result.id);
-  })();
-  return changeItem(change, conversationTitles(db, [change.actor.conversationId]));
+  };
+  const prepared = (commit: () => SemanticSchemaChange) =>
+    run(
+      createWorkspaceWriteTransaction(db, () => {
+        const change = finish(commit);
+        return changeItem(change, conversationTitles(db, [change.actor.conversationId]));
+      })
+    );
+  return operation.op === 'change_property_type'
+    ? layer.prepareTypeChange(operation.property, operation.value_type, expectedImpact, prepared)
+    : prepared(() => runOperation(layer, operation));
+}
+
+export function applySemanticSchemaOperation(
+  db: Database.Database,
+  operation: SemanticSchemaOperation,
+  expectedImpact?: string,
+  checkCancellation?: () => void
+) {
+  return withSemanticSchemaOperation(db, operation, expectedImpact, commit => commitSchemaWork(db, commit, checkCancellation));
 }
 
 /** 整批撤回；保存的筛选之后又被改过的不恢复，返回跳过的个数。 */
-export function undoSemanticSchemaChange(db: Database.Database, changeId: string): { change: SemanticSchemaChangeItem; savedFiltersSkipped: number } {
+export function withSemanticSchemaUndo<T>(
+  db: Database.Database,
+  changeId: string,
+  run: (commit: () => { change: SemanticSchemaChangeItem; savedFiltersSkipped: number }) => T
+): T {
   const layer = layerOf(db);
+  return layer.prepareUndo(changeId, commit =>
+    run(
+      createWorkspaceWriteTransaction(db, () => {
+        const change = commit();
+        const store = createSqliteSavedFilterStore(db);
+        const current = new Map(
+          store.listAll().map(item => [item.filter.id, item.filter.definition])
+        );
+        let skipped = 0;
+        for (const record of savedFilterRecords(change)) {
+          const definition = current.get(record.id);
+          if (!definition || JSON.stringify(definition) !== JSON.stringify(record.after)) {
+            skipped += 1;
+            continue;
+          }
+          store.replaceDefinition(record.project_id, record.id, record.before);
+        }
+        return {
+          change: changeItem(change, conversationTitles(db, [change.actor.conversationId])),
+          savedFiltersSkipped: skipped,
+        };
+      })
+    )
+  );
+}
+
+// 取消可能在最后一段 SQL 执行期间到达。发布与筛选写入同事务，提交前仍可整体回滚。
+function commitSchemaWork<T>(db: Database.Database, commit: () => T, check?: () => void): T {
+  if (!check) return commit();
   return createWorkspaceWriteTransaction(db, () => {
-    const { change } = layer.undoChange(changeId);
-    const store = createSqliteSavedFilterStore(db);
-    const current = new Map(store.listAll().map(item => [item.filter.id, item.filter.definition]));
-    let skipped = 0;
-    for (const record of savedFilterRecords(change)) {
-      const definition = current.get(record.id);
-      if (!definition || JSON.stringify(definition) !== JSON.stringify(record.after)) {
-        skipped += 1;
-        continue;
-      }
-      store.replaceDefinition(record.project_id, record.id, record.before);
-    }
-    return { change: changeItem(change, conversationTitles(db, [change.actor.conversationId])), savedFiltersSkipped: skipped };
+    check();
+    const result = commit();
+    check();
+    return result;
   })();
+}
+
+export function undoSemanticSchemaChange(db: Database.Database, changeId: string, checkCancellation?: () => void) {
+  return withSemanticSchemaUndo(db, changeId, commit => commitSchemaWork(db, commit, checkCancellation));
 }
 
 function failure(error: SemanticLayerError): SemanticSchemaManageResult {
@@ -345,7 +387,7 @@ function failure(error: SemanticLayerError): SemanticSchemaManageResult {
 }
 
 /** 界面入口。执行者由 Renderer 请求入口绑定为用户。 */
-export function manageSemanticSchema(db: Database.Database, request: SemanticSchemaManageRequest): SemanticSchemaManageResult {
+export function manageSemanticSchema(db: Database.Database, request: SemanticSchemaManageRequest, checkCancellation?: () => void): SemanticSchemaManageResult {
   try {
     switch (request.action) {
       case 'read':
@@ -355,7 +397,7 @@ export function manageSemanticSchema(db: Database.Database, request: SemanticSch
       case 'preview':
         return { ok: true, action: 'preview', preview: previewSemanticSchemaOperation(db, request.operation) };
       case 'apply': {
-        const change = applySemanticSchemaOperation(db, request.operation);
+        const change = applySemanticSchemaOperation(db, request.operation, undefined, checkCancellation);
         return { ok: true, action: 'apply', change, overview: readSemanticSchemaOverview(db) };
       }
       case 'set_tag_fields': {
@@ -363,14 +405,15 @@ export function manageSemanticSchema(db: Database.Database, request: SemanticSch
         const tag = layer.listTags().find(item => item.id === resolveId(layer.listTags(), request.tag));
         // 留下的字段沿用原来的默认值。
         const defaults = new Map(tag?.fields.map(field => [field.propertyId, field.defaultValue]) ?? []);
-        layer.setTagFields(request.tag, request.field_ids.map(propertyId => {
+        const { removedBindings } = layer.setTagFields(request.tag, request.field_ids.map(propertyId => {
           const defaultValue = defaults.get(propertyId);
           return defaultValue === undefined ? { propertyId } : { propertyId, defaultValue };
         }));
-        return { ok: true, action: 'set_tag_fields', overview: readSemanticSchemaOverview(db) };
+        return { ok: true, action: 'set_tag_fields', overview: readSemanticSchemaOverview(db),
+          ...(removedBindings.length ? { removed_bindings: removedBindings } : {}) };
       }
       case 'undo': {
-        const { change, savedFiltersSkipped } = undoSemanticSchemaChange(db, request.change_id);
+        const { change, savedFiltersSkipped } = undoSemanticSchemaChange(db, request.change_id, checkCancellation);
         return { ok: true, action: 'undo', change, overview: readSemanticSchemaOverview(db), saved_filters_skipped: savedFiltersSkipped };
       }
     }

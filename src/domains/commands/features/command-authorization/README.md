@@ -34,7 +34,7 @@ command-authorization/
 │   ├── scanPowerShellSimpleCommand.ts    # Windows 简单命令扫描
 │   ├── deriveSimpleCommandCandidate.ts   # 生成可记忆前缀
 │   ├── matchConversationCommandApproval.ts
-│   └── rules/{macos,windows}.ts
+│   └── rules/{macos,windows}.ts          # posixFileDeletion.ts：两个平台共用的 rm / find -delete 判断
 └── orchestration/authorizeCommandProposal.ts
 ```
 
@@ -88,6 +88,29 @@ macOS 扫描器（`scanCommandRiskLexemes`）额外认识下面几种写法，Po
 
 不满足任何一条都照旧扫描正文：交给 `bash`/`sh`、`ssh`、`at`、`docker exec`、`sudo -s`、`source /dev/stdin`，管道或进程替换给 Shell，嵌在 `$(…)` 里（输出可能被执行），分隔符不带引号，都仍按命令审批。已知代价：先用 heredoc 写出 `.sh` 再在下一行 `bash x.sh` 执行时，脚本内容不再被扫描，与“不扫描脚本文件”的既有边界一致；`git commit -m "$(cat <<'EOF' …)"` 这类嵌在替换里的提交说明仍会扫描，说明文字里的命令词可能触发审批。这是放宽；能放宽的命令都含 `<<` 和换行，不能成为可记忆的简单命令，敏感路径精确匹配也只复用用户批准过的同一文本，因此不提升 matcher revision。
 
+### Windows 上的 POSIX Shell 内联脚本
+
+Windows 标准档没有文件写入边界（Job Object 只管进程树），装了 Git Bash、MSYS 或 WSL 时，经它们执行的删除如果不审批就会直接生效。因此 Windows 扫描器除 PowerShell 与 cmd 外，还把下面几种写法里的脚本按 POSIX 语法（与 macOS 共用 zsh 扫描）展开：
+
+- `bash` / `sh` / `zsh`（含 `.exe` 与 `& "C:\…\Git\bin\bash.exe"` 这类完整路径）带 `-c`、`-lc` 等组合选项时的脚本参数；
+- `wsl [选项] 命令…`：跳过 `-d`、`-u`、`--cd`、`--shell-type`、`--`、`--exec` 等选项后的其余参数。不带 `--exec` 时 wsl 把参数拼回一行交给 Linux 默认 Shell，所以按 Windows 传参规则拼回（含空白的参数加双引号）再扫描，`wsl ls '&&' rm -rf x` 里的 `&&` 才会生效；`--install`、`--list` 等管理选项不运行 Linux 命令；
+- PowerShell 的 `echo` / `Write-Output` 字面参数管道给从标准输入读脚本的 `bash`/`sh`/`zsh`。
+
+展开出的段带 POSIX 语义：`env`、`sudo`、`xargs` 等 wrapper 与 `if`/`then` 等保留字按 POSIX 识别，单引号里的 `''` 是两段相连的引号而不是 PowerShell 的撇号。命中的规则：
+
+| 规则 id | 判断 |
+| --- | --- |
+| `windows.delete.posix-rm` | 与 macOS `macos.delete.rm` 同一判断（`rm`/`rmdir`/`unlink` 带目标），只作用于 POSIX 段 |
+| `windows.delete.posix-find-delete` | 与 macOS `macos.delete.find-delete` 同一判断，只作用于 POSIX 段 |
+
+管理选项里 `wsl --unregister <发行版>`（含旧工具 `wslconfig /unregister`、`/u`）会连同虚拟磁盘删掉整个发行版，归入 `windows.system-or-disk-impact.disk`，只认第一个参数；`--list`、`--terminate`、`--shutdown` 不命中。
+
+`git clean -f`、`mv`、`cp -f`、`git push`、`scp` 本来就不区分 Shell，展开后由已有 Windows 规则命中；POSIX 段里的 `curl` 不是 PowerShell 5.1 的 Invoke-WebRequest 别名，按真正的 curl 判断上传；下载后交给 `bash`/`sh`/`zsh` 执行也算下载执行。
+
+仍不覆盖：`node -e`、Python 脚本、PowerShell 的 .NET 删除调用、脚本文件内容等规则本来不扫的写法，这属于 Windows 缺写入边界的问题，不靠继续扩规则解决。
+
+这些改动只新增命中，不改变已有命中。会新命中的写法都带 `-c`、`wsl` 或管道，本来就不能成为可记忆的简单命令（`bash -c` 只能本次允许，`wsl` 属于执行 wrapper），已记住的对话批准含义不变，因此不提升 matcher revision。
+
 ## 4. 关键数据
 
 ### 4.1 `CommandPermissionSnapshotV1`
@@ -127,7 +150,7 @@ matcher_revision
 
 ## 5. 平台规则
 
-macOS 使用 zsh 语义扫描，Windows 使用 PowerShell 简单命令扫描。两边共享风险类别和审批合同，但不共享词法细节。PowerShell 5.1 与 7 的语义 id 必须不同，避免同一前缀在不同解释器下复用错误授权。
+macOS 使用 zsh 语义扫描，Windows 使用 PowerShell 简单命令扫描；Windows 上 bash/sh/zsh/wsl 内联的 POSIX 脚本按 zsh 语义展开（见上文）。两边共享风险类别和审批合同，但不共享词法细节。PowerShell 5.1 与 7 的语义 id 必须不同，避免同一前缀在不同解释器下复用错误授权。
 
 规则是“小而明确”的固定库，不追求穷举所有恶意脚本。规则新增必须同时提供：真实命令样本、预期命中/不命中、误判说明、平台范围和回归测试。规则不得读文件、访问网络或调用外部解析器。
 
@@ -154,7 +177,7 @@ macOS 使用 zsh 语义扫描，Windows 使用 PowerShell 简单命令扫描。�
 
 ## 8. 端到端测试门禁
 
-- `fixedRiskAuthorization.integration.test.ts`：五类风险和跨平台语料；heredoc、保留字、here-string、管道给 Shell 与行尾管道的 zsh 语法覆盖。
+- `fixedRiskAuthorization.integration.test.ts`：五类风险和跨平台语料；heredoc、保留字、here-string、管道给 Shell 与行尾管道的 zsh 语法覆盖；Windows 上 bash/sh/zsh/wsl 内联脚本的删除、相似但安全的样本与“不提供对话记忆”。
 - `simpleCommandApprovalMatcher.integration.test.ts`：简单命令候选、前缀边界、上下文不匹配。
 - `commandApprovalContract.integration.test.ts`：Zod 结构性限制和审批选择。
 - Shell runtime integration：确认授权失败时没有 child、owner 或输出文件。

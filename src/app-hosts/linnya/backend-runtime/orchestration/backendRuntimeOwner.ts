@@ -62,6 +62,7 @@ import {
 import type { DatabaseStartupProgressPort } from '../../../../electron-main/services/database/databaseStartupProgress';
 import type { PluginRemoteWork } from '../../../../features/plugins/install/orchestration/createPluginRemoteWork';
 import type { ProjectDeletionUseCasePort } from '../../application/project-deletion';
+import type { CancelClaimRevocationRun } from '../../application/semantic-records/orchestration/recordClaimRevocationEvent';
 import type {
   ForegroundAgentRunActivityPort,
   ForegroundAgentRunPauseSettlement,
@@ -129,6 +130,7 @@ export class BackendRuntimeOwner {
   private sandboxAppOwnerEnded = false;
   private agentRunActivity: ForegroundAgentRunActivityPort | null = null;
   private projectDeletion: ProjectDeletionUseCasePort | null = null;
+  private claimRevocationCancel: CancelClaimRevocationRun | null = null;
   private pluginRemoteWork: PluginRemoteWork | null = null;
   private shutdownSettlement: Promise<void> | null = null;
 
@@ -312,6 +314,7 @@ export class BackendRuntimeOwner {
     // 收口开始后不再对外报告或暂停 Agent run；Flow 与数据库即将随路由一起释放。
     this.agentRunActivity = null;
     this.projectDeletion = null;
+    this.claimRevocationCancel = null;
 
     const stopStage = async (name: string, stop: () => Promise<void>): Promise<boolean> => {
       try {
@@ -334,6 +337,7 @@ export class BackendRuntimeOwner {
       this.scheduledScheduler = null;
       this.scheduledTasks = null;
     });
+    const schemaWorkStopped = this.services?.schemaWorker.stop();
     const startupMaintenanceStopped = this.serviceInitializer.stopStartupMaintenance();
     const pluginRemoteWorkStopped = this.pluginRemoteWork?.stop();
     const pluginTasksStopped = stopBackendPluginRuntimeEffects();
@@ -380,6 +384,7 @@ export class BackendRuntimeOwner {
     }
 
     // 两类 App owner 已经收口后再停 worker，避免退出期间后台 owner 交叉产生新工作。
+    await stopStage('字段管理线程', async () => { await schemaWorkStopped; });
     await stopStage('后台任务队列', () => QueueManager.getInstance().shutdown());
     const pluginsStopped = await stopStage('插件运行资源', async () => {
       await pluginTasksStopped;
@@ -444,7 +449,7 @@ export class BackendRuntimeOwner {
   hasActiveKnowledgeIngestion(): boolean {
     if (!this.services || this.shutdownSettlement) return false;
     // wire 的历史字段仍叫 knowledge_ingestion_active；来源已变为正式插件活动聚合。
-    return hasActiveBackendPluginWork() || QueueManager.getInstance().hasActiveTasks();
+    return this.services.schemaWorker.hasActiveWork() || hasActiveBackendPluginWork() || QueueManager.getInstance().hasActiveTasks();
   }
 
   /** Agent runtime 在会话路由装配后才注册；此前没有可报告的前台 run。 */
@@ -518,6 +523,15 @@ export class BackendRuntimeOwner {
   getProjectDeletion(): ProjectDeletionUseCasePort {
     if (!this.projectDeletion) throw new Error('Project deletion lifecycle is not initialized');
     return this.projectDeletion;
+  }
+
+  registerClaimRevocationCancel(cancel: CancelClaimRevocationRun): void {
+    this.claimRevocationCancel = cancel;
+  }
+
+  getClaimRevocationCancel(): CancelClaimRevocationRun {
+    if (!this.claimRevocationCancel) throw new Error('Claim revocation cancellation is not initialized');
+    return this.claimRevocationCancel;
   }
 
   registerSandboxOwnerLifecycle(lifecycle: SandboxAppOwnerLifecyclePort): void {

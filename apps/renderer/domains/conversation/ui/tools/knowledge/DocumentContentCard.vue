@@ -9,7 +9,7 @@
       <div class="header-meta">
         <span class="subtitle" :title="`${content.filename} · ${formatRange(content.rangeStart, content.rangeEnd)}`">
           <DocumentIcon class="subtitle-icon" />
-          <span class="subtitle-filename">{{ content.filename }}</span>
+          <span class="subtitle-filename"><MiddleTruncateText :text="content.filename" /></span>
           <!-- 移除 separator -->
           <span class="subtitle-range">{{ formatRange(content.rangeStart, content.rangeEnd) }}</span>
         </span>
@@ -39,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import { MiddleTruncateText } from '@linnya/renderer-ui';
 import { ToolActivityIndicator } from '../../../shared/execution-presentation';
 import { computed } from 'vue';
 import { DocumentIcon } from '@linnya/renderer-ui/icons';

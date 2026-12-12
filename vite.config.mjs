@@ -58,11 +58,7 @@ const RENDERER_VENDOR_CHUNKS = [
     moduleFragments: ['/node_modules/lodash/'],
   },
   {
-    name: 'vendor-visualization',
-    moduleFragments: ['/node_modules/konva/'],
-  },
-  {
-    // 图表块的运行时只经动态 import 进入：独立成块，文档里没有图表时不加载，也不拖大随 konva 预加载的块。
+    // 图表块的运行时只经动态 import 进入：独立成块，文档里没有图表时不加载。
     name: 'vendor-charts',
     moduleFragments: ['/node_modules/echarts/', '/node_modules/zrender/'],
   },
@@ -117,11 +113,15 @@ export function resolveRendererManualChunk(moduleId) {
   return undefined
 }
 
-export default defineConfig(() => {
+export default defineConfig(async ({ command }) => {
+  const sourceMarker = command === 'serve' && process.env.LINNYA_PROBE_SOURCE_MARKERS === '1'
+    ? (await import('./scripts/development/features/desktop-probe/functions/vueSourceEntries.mjs'))
+      .createVueSourceMarkerTransform(import.meta.dirname)
+    : undefined
   return {
   base: './',
   plugins: [
-    vue(),
+    vue(sourceMarker ? { template: { compilerOptions: { nodeTransforms: [sourceMarker] } } } : undefined),
     wasm(),
     createRendererBootstrapHmrPlugin(import.meta.dirname),
     createViteBundleTracePlugin({

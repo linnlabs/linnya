@@ -27,7 +27,7 @@ Host 实现位于 `application/document-assets`，只删除指定 `document_asse
 
 | 关系                             | 语义                                              | 写入方                                |
 | -------------------------------- | ------------------------------------------------- | ------------------------------------- |
-| `project_asset_links`            | 历史项目级 asset membership；本身不是项目文档身份 | 历史迁移或未来明确建模的项目 workflow |
+| `project_asset_links`            | 项目级 asset membership | 历史迁移和用户确认的项目生成 |
 | `conversation_event_asset_links` | immutable user/tool event 引用的附件              | EventStore 事务                       |
 | `document_asset_links`           | 文档正文引用的资源                                | 对应文档 workflow                     |
 
@@ -189,10 +189,9 @@ body。
 
 ## 项目成员关系
 
-项目资源库 VFS 技术投影和图片生成工具的自动项目登记已经删除。代码与 Git 演进审计确认：仓库从未存在“用户选择普通文件 → 写入
-`project_asset_links`
-→ 进入项目资源库”的正式产品流程；该表唯一明确的 live 写入者曾是图片生成工具，现已退役。因此当前没有需要补回的通用项目资产入口，未知历史关系继续保留，不根据
-`role/origin` 猜测用户意图。
+项目资源库 VFS 技术投影和对话图片生成工具的自动项目登记已经删除。未知历史关系继续保留。
+
+用户确认的插件出图是显式的项目资源动作。Host 在同一项的全部图片通过受管图片准入后，在一个事务里登记 `project_asset_links`，成功回调返回资产 ID。参考图也可以来自本项目活动文档的资产归属。
 
 普通用户内容进入项目树时必须由文档类型接管并创建正式 VFS 节点；Markdown 内嵌图片则属于 Markdown 文档自己的媒体生命周期。未来如果产品确实引入 Image 文档类型或独立“加入项目”动作，再由 workspace/app
 workflow 在 asset 身份登记之外显式建立文档或 membership 关系。禁止给通用登记函数增加
@@ -273,3 +272,7 @@ storage workflow 中明确统一的受管展示引用，而不是在读取端加
   domain 应只通过窄路径 port 消费已装配根，不继续把生命周期规则写回 pathManager。
 
 历史预算通过 `documentAssetOwnership.listDocumentAssetByteFacts` 读取仍归属本文档的实际字节事实，不让插件读取账本或物理路径。缺失归属或字节事实明确失败，不能以零字节继续裁剪。登记和精确释放仍使用调用方 SQLite 连接，版本重链与归属释放可以一起回滚。
+
+项目原名按项目与资产的联合主键保存，优先取文档接管时登记的原名。缺名时可从本项目既有用户上传事件取最早的 basename，但只交付已有项目归属或活动文档归属的资产。对 K 个不同 ID，读取沿资产、项目归属、文档归属及事件资产索引查找，成本与 K 和命中的归属、事件数相关。十万条无关资产不会触发全表扫描。可用 `pnpm exec tsx scripts/benchmark/project-asset-names.ts` 在十万资产夹具上复测批量读取。
+
+`projectReadRuntime.listProjectImages(projectId, query)` 列出取得项目直接归属或任一活动项目文档归属的本地图片，同一资产只出现一次。仅在对话中出现的附件沿用会话归属，接管后才进入项目目录。按资产 ID 升序续读 `nextAfterAssetId`，每页默认 50 项、最多 100 项。`search` 按本项目上传原名做大小写无关的字面子串匹配；无名的生成图在无搜索词时可见。尺寸来自账本，历史缺值为 `null`。列表只读元数据；将条目的 `thumbnail` 交给 `readProjectImageThumbnail` 会重新核对归属和受管内容，按需返回最长边 256 像素的 PNG data URL。归属已释放、内容不可用或不属于受管预览格式时返回 `null`。

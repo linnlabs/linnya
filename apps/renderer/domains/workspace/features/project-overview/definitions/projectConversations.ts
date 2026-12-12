@@ -1,5 +1,9 @@
-/** 项目概览的两页：文件、对话。 */
-export type ProjectOverviewPage = 'files' | 'conversations';
+export interface ProjectOverviewExtensionTab {
+  readonly id: `plugin:${string}`;
+  readonly label: string;
+  readonly count: number | null;
+}
+export type ProjectOverviewPage = 'files' | 'conversations' | ProjectOverviewExtensionTab['id'];
 
 export type ProjectConversationActivityRange = 'any' | 'today' | 'week' | 'month';
 export type ProjectConversationDocumentsFilter = 'any' | 'changed' | 'unchanged';
@@ -29,6 +33,9 @@ export interface ProjectConversationSort {
   readonly key: ProjectConversationColumnId;
   readonly direction: 'asc' | 'desc';
 }
+
+/** 默认按最近活动倒序；与 Shell CLI 的默认顺序相同。 */
+export const DEFAULT_PROJECT_CONVERSATION_SORT: ProjectConversationSort = Object.freeze({ key: 'activity', direction: 'desc' });
 
 /**
  * 对话的写操作属于对话领域（历史列表、删除生命周期、标题），由页面装配层接好传进来；

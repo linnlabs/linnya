@@ -36,6 +36,10 @@ const vueHostExportNames = [
   'useId',
   'defineComponent',
   'onMounted',
+  'onUpdated',
+  'onActivated',
+  'onDeactivated',
+  'KeepAlive',
   'onBeforeUnmount',
   'onUnmounted',
   'openBlock',
@@ -123,13 +127,14 @@ const rendererHostShims = new Map<string, string>([
     'resolveRegisteredMessage',
     'useLocalization',
     'useLocalizationStore',
+    'useHistoryTime',
     'formatStorageBytes',
   ])],
-  ['/plugin-renderer/pluginIpcClient.js', buildNamedHostShim('@plugin/renderer/pluginIpcClient', ['invokeRendererPluginIpc'])],
+  ['/plugin-renderer/pluginIpcClient.js', buildNamedHostShim('@plugin/renderer/pluginIpcClient', ['invokeRendererPluginIpc', 'invokeRendererPluginGeneration', 'invokeRendererPluginClaimRevocation'])],
   ['/plugin-renderer/pluginPushClient.js', buildNamedHostShim('@plugin/renderer/pluginPushClient', ['onRendererPluginPush'])],
   ['/plugin-renderer/pluginMultipartUpload.js', buildNamedHostShim('@plugin/renderer/pluginMultipartUpload', ['uploadRendererPluginMultipart'])],
   ['/plugin-renderer/modelConfiguration.js', buildNamedHostShim('@plugin/renderer/modelConfiguration', [
-    'readPurposeModelId', 'readAuxiliaryModelId', 'readModelDisplayName',
+    'readGenerationAvailability', 'readPurposeModelId', 'readAuxiliaryModelId', 'readModelDisplayName',
     'subscribeModelConfigurationChanges', 'openModelConfiguration', 'openEmbeddingModelRegistration',
     'registerEmbeddingIndexChangeImpactPort',
   ])],
@@ -175,6 +180,13 @@ const rendererHostShims = new Map<string, string>([
     'registerRendererPageContextProvider',
     'unregisterRendererPageContextProvider',
   ])],
+  ['/plugin-renderer/perfObservability.js', buildNamedHostShim('@plugin/renderer/perfObservability', [
+    'isRendererPerfObservabilityEnabled',
+    'recordPluginPerfSample',
+    'markPluginPerf',
+    'measurePluginPerf',
+    'startPluginPerfSpan',
+  ])],
   ['/plugin-renderer/toolRefreshPort.js', buildNamedHostShim('@plugin/renderer/toolRefreshPort', [
     'registerRendererToolRefreshHandler',
     'unregisterRendererToolRefreshHandler',
@@ -212,6 +224,7 @@ const rendererHostShims = new Map<string, string>([
     'unregisterSettingsContribution',
   ])],
   ['/plugin-renderer/imageAssetSource.js', buildNamedHostShim('@plugin/renderer/imageAssetSource', [
+    'resolveRendererAssetImageUrl',
     'canLoadRendererLocalImageAsDataUrl',
     'canStatRendererLocalImage',
     'loadRendererLocalImageAsDataUrl',
@@ -222,7 +235,11 @@ const rendererHostShims = new Map<string, string>([
     'resolveRendererFont',
     'resolveRendererFontFamily',
   ])],
+  ['/plugin-renderer/localFileLinks.js', buildNamedHostShim('@plugin/renderer/localFileLinks', [
+    'getLocalFileLinks',
+  ])],
   ['/plugin-renderer/workspaceNavigation.js', buildNamedHostShim('@plugin/renderer/workspaceNavigation', [
+    'openRendererExternalLink',
     'getWorkspaceNavigationPort',
   ])],
   ['/plugin-renderer/interactiveTool.js', buildNamedHostShim('@plugin/renderer/interactiveTool', [

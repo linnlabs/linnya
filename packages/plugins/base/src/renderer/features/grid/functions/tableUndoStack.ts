@@ -1,0 +1,235 @@
+import type { JsonValue } from '@app/schemas';
+import type { BaseChoiceDisplay, BaseColumnFormat } from '@plugin/base/shared';
+import type { GridMessageKey } from '../definitions/gridMessages';
+
+export const TABLE_UNDO_MAX_STEPS = 100;
+
+export interface TableUndoCellEntry {
+  readonly rowId: string;
+  readonly columnId: string;
+  readonly beforeValue: JsonValue;
+  readonly afterValue: JsonValue;
+  /** 写入前的行版本，用于识别外部并发修改是否插队。 */
+  readonly baseVersion: number;
+  /** 写入后的当前跟踪行版本（撤销/重做时作为 expectedVersion）。 */
+  version: number;
+  /** 若期间有外部写操作打断该行版本链，则撤销/重做跳过该格。 */
+  externalConflict?: boolean;
+}
+
+export interface TableUndoRowVersion {
+  readonly rowId: string;
+  readonly baseVersion: number;
+  version: number;
+  externalConflict?: boolean;
+}
+
+export type TableUndoStep =
+  | {
+      readonly kind: 'cellWrites';
+      readonly cells: readonly TableUndoCellEntry[];
+      /** 撤销该步成功后向用户展示的非错误提示（如新建关联行撤销仅解除关联）。 */
+      readonly undoNoticeKey?: GridMessageKey;
+    }
+  | {
+      readonly kind: 'pasteAppend';
+      readonly existingCells: readonly TableUndoCellEntry[];
+      readonly createdRows: readonly TableUndoRowVersion[];
+    }
+  | {
+      readonly kind: 'addRows';
+      readonly rows: readonly TableUndoRowVersion[];
+    }
+  | {
+      readonly kind: 'deleteRows';
+      readonly rows: readonly TableUndoRowVersion[];
+    }
+  | {
+      readonly kind: 'moveRows';
+      readonly rows: readonly TableUndoRowVersion[];
+      readonly previousAfterRowId: string | null;
+      readonly nextAfterRowId: string | null;
+    }
+  | {
+      readonly kind: 'moveBoardCard';
+      readonly rowId: string;
+      readonly columnId: string;
+      readonly beforeValue: JsonValue;
+      readonly afterValue: JsonValue;
+      readonly previousAfterRowId: string | null;
+      readonly nextAfterRowId: string | null;
+      readonly baseVersion: number;
+      version: number;
+      externalConflict?: boolean;
+    }
+  | {
+      readonly kind: 'columnChange';
+      readonly columnId: string;
+      readonly columnLabel: string;
+      readonly tagId?: string;
+      readonly changeId: string;
+      readonly operation: 'rename' | 'options' | 'changeType' | 'duplicate' | 'remove';
+    }
+  | {
+      readonly kind: 'columnFormat';
+      readonly columnId: string;
+      readonly columnLabel: string;
+      readonly tagId?: string;
+      readonly beforeFormat: BaseColumnFormat;
+      readonly afterFormat: BaseColumnFormat;
+    }
+  | {
+      readonly kind: 'columnDisplay';
+      readonly columnId: string;
+      readonly columnLabel: string;
+      readonly tagId?: string;
+      readonly beforeDisplay: BaseChoiceDisplay;
+      readonly afterDisplay: BaseChoiceDisplay;
+    }
+  | {
+      readonly kind: 'columnCreate';
+      readonly columnId: string;
+      readonly columnLabel: string;
+      readonly tagId?: string;
+      /** 撤销新建列（执行 remove）后后端返回的 changeId，用于重做恢复。 */
+      redoChangeId?: string | null;
+    };
+
+// 通常一行只出现在一步。直接复用步骤里的条目，只有同一行被多步引用时才创建集合。
+type RowHistory = TableUndoRowVersion | { version: number; entries: Set<TableUndoRowVersion> };
+
+export interface TableUndoStackState {
+  readonly undoStack: TableUndoStep[];
+  readonly redoStack: TableUndoStep[];
+  readonly rows: Map<string, RowHistory>;
+}
+
+export function cloneUndoJsonValue(value: JsonValue | undefined): JsonValue {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object') return value;
+  try {
+    return JSON.parse(JSON.stringify(value)) as JsonValue;
+  } catch {
+    return value;
+  }
+}
+
+export function createTableUndoStackState(): TableUndoStackState {
+  return {
+    undoStack: [],
+    redoStack: [],
+    rows: new Map(),
+  };
+}
+
+function* stepRowEntries(step: TableUndoStep): Iterable<TableUndoRowVersion> {
+  switch (step.kind) {
+    case 'cellWrites':
+      yield* step.cells;
+      break;
+    case 'pasteAppend':
+      yield* step.existingCells;
+      yield* step.createdRows;
+      break;
+    case 'addRows':
+    case 'deleteRows':
+    case 'moveRows':
+      yield* step.rows;
+      break;
+    case 'moveBoardCard':
+      yield step;
+      break;
+  }
+}
+
+/** 栈间移动不改变索引，只有真正丢弃步骤才移除它持有的行。 */
+export function releaseTableUndoStep(state: TableUndoStackState, step: TableUndoStep): void {
+  for (const entry of stepRowEntries(step)) {
+    const history = state.rows.get(entry.rowId);
+    if (!history) continue;
+    if ('entries' in history) {
+      history.entries.delete(entry);
+      if (history.entries.size > 1) continue;
+      const [remaining] = history.entries;
+      if (remaining) {
+        if (remaining.version === history.version) state.rows.set(entry.rowId, remaining);
+        continue;
+      }
+    }
+    state.rows.delete(entry.rowId);
+  }
+}
+
+export function syncRowVersionAcrossStacks(
+  state: TableUndoStackState,
+  rowId: string,
+  fromVersion: number,
+  toVersion: number
+): void {
+  const history = state.rows.get(rowId);
+  if (!history) return;
+  if ('entries' in history) {
+    for (const entry of history.entries) {
+      if (!entry.externalConflict && entry.version === fromVersion) entry.version = toVersion;
+    }
+    history.version = toVersion;
+  } else if (!history.externalConflict && history.version === fromVersion) {
+    history.version = toVersion;
+  } else {
+    state.rows.set(rowId, { version: toVersion, entries: new Set([history]) });
+  }
+}
+
+export function pushTableUndoStep(
+  state: TableUndoStackState,
+  step: TableUndoStep,
+  maxSteps = TABLE_UNDO_MAX_STEPS
+): void {
+  for (const discarded of state.redoStack.splice(0)) releaseTableUndoStep(state, discarded);
+
+  // 同批同一行可含多个格，只以该行第一次写入前、最后一次写入后的版本推进旧历史。
+  const changes = new Map<
+    string,
+    { before: number; after: number; entries: TableUndoRowVersion[] }
+  >();
+  for (const entry of stepRowEntries(step)) {
+    const change = changes.get(entry.rowId);
+    if (change) {
+      change.after = Math.max(change.after, entry.version);
+      change.entries.push(entry);
+    } else
+      changes.set(entry.rowId, {
+        before: entry.baseVersion,
+        after: entry.version,
+        entries: [entry],
+      });
+  }
+  for (const [rowId, change] of changes) {
+    const history = state.rows.get(rowId);
+    const [first] = change.entries;
+    if (!history) {
+      state.rows.set(
+        rowId,
+        change.entries.length === 1
+          ? first
+          : { version: change.after, entries: new Set(change.entries) }
+      );
+      continue;
+    }
+    const previous = 'entries' in history ? history.entries : new Set([history]);
+    for (const entry of previous) {
+      if (history.version !== change.before) entry.externalConflict = true;
+      else if (!entry.externalConflict && entry.version === change.before)
+        entry.version = change.after;
+    }
+    for (const entry of change.entries) previous.add(entry);
+    state.rows.set(rowId, { version: change.after, entries: previous });
+  }
+  state.undoStack.push(step);
+  for (const discarded of state.undoStack.splice(
+    0,
+    Math.max(0, state.undoStack.length - maxSteps)
+  )) {
+    releaseTableUndoStep(state, discarded);
+  }
+}

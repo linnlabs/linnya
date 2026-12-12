@@ -1,8 +1,8 @@
 import { renderWorkspaceTextBlock } from '@linnya/markdown-document-core/workspace-presentation'
 // src/renderer/extensions/blocks/BaseBlock.js
 
-import { Node, mergeAttributes } from '@tiptap/core'
-import { generateBlockId } from '../../../shared/utils/idUtils'
+import { Node } from '@tiptap/core'
+import { createTextBlockAttributes } from './functions/createTextBlockAttributes'
 
 /**
  * BaseBlock 扩展
@@ -33,77 +33,9 @@ export const BaseBlock = Node.create({
   
   // 添加属性
   addAttributes() {
-    return {
-      // 块的唯一ID
-      id: {
-        default: () => generateBlockId(),
-        parseHTML: (element) => element.getAttribute('data-block-id') || generateBlockId(),
-        renderHTML: attributes => ({
-          'data-block-id': attributes.id,
-        })
-      },
-      // 块的类型标识
-      blockType: {
-        default: 'base',
-        parseHTML: element => element.getAttribute('data-block-type') || 'base',
-        renderHTML: attributes => ({
-          'data-block-type': attributes.blockType,
-        })
-      },
-      // 文本对齐
-      textAlign: {
-        default: 'left',
-        parseHTML: element => element.style.textAlign || 'left',
-        renderHTML: attributes => {
-          if (attributes.textAlign === 'left') {
-            return {}
-          }
-          
-          return {
-            style: `text-align: ${attributes.textAlign}`,
-          }
-        }
-      },
-      // 新增：缩进级别
-      indent: {
-        default: 0,
-        parseHTML: element => parseInt(element.getAttribute('data-indent') || '0', 10),
-        // renderHTML 已移除，将在主 renderHTML 方法中处理
-      },
-      // 占位符属性已移至 PlaceholderPlugin
-      // 是否为空
-      isEmpty: {
-        default: true,
-        parseHTML: element => element.getAttribute('data-is-empty') === 'true',
-        renderHTML: attributes => ({
-          'data-is-empty': attributes.isEmpty ? 'true' : 'false',
-        })
-      },
-      // 块背景色（如：red_bg, blue_bg, null 为无颜色）
-      backgroundColor: {
-        default: null,
-        parseHTML: element => element.getAttribute('data-bg-color') || null,
-        renderHTML: attributes => {
-          if (attributes.backgroundColor) {
-            return { 'data-bg-color': attributes.backgroundColor };
-          }
-          return {};
-        }
-      },
-      // 块文字色（如：red_text, blue_text, null 为无颜色）
-      textColor: {
-        default: null,
-        parseHTML: element => element.getAttribute('data-text-color') || null,
-        renderHTML: attributes => {
-          if (attributes.textColor) {
-            return { 'data-text-color': attributes.textColor };
-          }
-          return {};
-        }
-      }
-    }
+    return createTextBlockAttributes('base')
   },
-  
+
   // 定义节点的HTML结构 - 使用两层DOM结构
   renderHTML({ node }) {
     return renderWorkspaceTextBlock(node, document)
@@ -157,7 +89,7 @@ export const BaseBlock = Node.create({
       // 占位符相关命令已移至 PlaceholderPlugin
       
       // 更新空状态
-      updateEmptyState: (isEmpty) => ({ commands, state }) => {
+      updateEmptyState: (isEmpty) => ({ commands }) => {
         return commands.updateAttributes(this.name, { isEmpty })
       }
       
@@ -167,8 +99,6 @@ export const BaseBlock = Node.create({
   
   // 添加事件处理
   addProseMirrorPlugins() {
-    const extension = this;
-    
     return [];
   }
 })

@@ -1,0 +1,290 @@
+import { createHash } from 'node:crypto';
+import { errorToString } from '@linnya/foundation';
+import { z } from 'zod';
+import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import type { PluginMigrationDefinition } from '@plugin/backend/pluginMigration';
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
+import type {
+  BaseCsvMapping,
+  BaseCsvSkippedRow,
+  BaseCsvImportRequest,
+  BaseCsvPreview,
+} from '../../../shared/definitions/csv';
+import type { BaseRowsFor } from '../rowWindow/runtime';
+import { changeColumn } from '../columnManagement/manageColumns';
+import { writeRowBatch } from '../recordWrites/batch';
+import { csvDecoder } from './recordValues';
+import { csvImportable, planCsvColumns } from './columnMapping';
+import { parseCsv } from './delimitedText';
+import { hasPercentMark } from '../../../shared/features/displayColumns/displayValues';
+
+type Runtime = ReturnType<BaseRowsFor>;
+export const csvMigration: PluginMigrationDefinition = {
+  version: 5,
+  description: 'Resumable CSV imports',
+  up(db) {
+    db.exec(
+      `CREATE TABLE base_csv_imports (table_id TEXT NOT NULL REFERENCES base_documents(node_id) ON DELETE CASCADE, intent TEXT NOT NULL, digest TEXT NOT NULL, mapping TEXT NOT NULL, committed INTEGER NOT NULL, PRIMARY KEY(table_id,intent))`
+    );
+  },
+};
+function* csvCellIssues(
+  rows: string[][],
+  columns: ReturnType<typeof planCsvColumns>,
+  decode: ReturnType<typeof csvDecoder>,
+  percentPlain: BaseCsvMapping['percentPlain']
+) {
+  for (const [i, row] of rows.entries()) {
+    for (const [j, { column, name }] of columns.entries()) {
+      if (!column) continue;
+      try {
+        decode(column, row[j], percentPlain?.[name]);
+      } catch (error) {
+        yield { row: i + 2, column: name, reason: errorToString(error) };
+      }
+    }
+  }
+}
+/** 每个 CSV 列里写进百分比列、又不带 % 的非空格子数；只有这些格子要选读法。 */
+function plainPercentCells(rows: string[][], columns: ReturnType<typeof planCsvColumns>) {
+  return columns.map(({ column }, j) =>
+    column?.type === 'percent'
+      ? rows.filter(row => row[j] && !hasPercentMark(row[j])).length
+      : 0
+  );
+}
+export function previewCsv(
+  db: PluginSqliteDatabasePort,
+  project: string,
+  runtime: Runtime,
+  table: string,
+  text: string,
+  mapping: BaseCsvMapping = {}
+): BaseCsvPreview {
+  const { names, rows } = parseCsv(text);
+  const layout = runtime.layoutFor(table);
+  const planned = planCsvColumns(layout, names, rows, mapping);
+  const decode = csvDecoder(db, project, runtime.access);
+  const plain = plainPercentCells(rows, planned);
+  let invalidCells = 0;
+  const issues: BaseCsvPreview['issues'][number][] = [];
+  // 还没选读法的百分比格子按小数试读：两种读法下能不能读成数是一样的，不算有错。
+  for (const issue of csvCellIssues(rows, planned, decode, mapping.percentPlain)) {
+    invalidCells++;
+    if (issues.length < 20) issues.push(issue);
+  }
+  return {
+    revision: layout.revision,
+    targets: layout.columns
+      .filter(csvImportable)
+      .map(c => ({ fieldId: c.columnId, label: c.label ?? c.columnId, type: c.type })),
+    count: rows.length,
+    sample: rows.slice(0, 20),
+    issues,
+    invalidCells,
+    columns: planned.map(({ name, match, column, proposed }, j) => ({
+      name,
+      fieldId: match?.columnId ?? null,
+      type: match?.type ?? proposed?.type ?? 'text',
+      action: match ? (column ? 'match' : 'skip') : 'createOrSkip',
+      plainPercentCells: plain[j],
+    })),
+  };
+}
+const saved = z.object({ digest: z.string(), mapping: z.string(), committed: z.int() });
+export async function importCsv(
+  db: PluginSqliteDatabasePort,
+  project: string,
+  runtime: Runtime,
+  req: BaseCsvImportRequest,
+  signal?: AbortSignal,
+  cli?: { db: PluginSqliteDatabasePort; project: string; conversationId?: string },
+  progress?: (committed: number) => void
+) {
+  const { containerId: table, key } = req,
+    { names, rows } = parseCsv(req.text);
+  const create = new Set(req.createColumns);
+  const compareNames = ([a]: readonly [string, unknown], [b]: readonly [string, unknown]) =>
+    a < b ? -1 : a > b ? 1 : 0;
+  const fields = Object.entries(req.fields ?? {}).sort(compareNames);
+  // 无显式映射时沿用原摘要，升级前未完成的导入仍能用原键继续。
+  const typeEntries = Object.entries(req.createTypes ?? {});
+  const digestFor = (entries: typeof typeEntries) => createHash('sha256').update(JSON.stringify([
+    req.text,
+    [...create].sort(),
+    req.viewId ?? null,
+    ...(fields.length ? [fields] : []),
+    ...(req.createTypes || req.skipInvalidRows
+      ? [
+          {
+            types: entries,
+            skipInvalidRows: req.skipInvalidRows === true,
+          },
+        ]
+      : []),
+    // 读法只在指定时进摘要，升级前未完成的导入仍能用原键继续；换读法续传会被拒绝。
+    ...(req.percentPlain ? [{ percentPlain: Object.entries(req.percentPlain).sort(compareNames) }] : []),
+  ])).digest('hex');
+  const digest = digestFor([...typeEntries].sort(compareNames));
+  const read = () =>
+    db
+      .prepare(
+        'SELECT digest,mapping,committed FROM base_csv_imports WHERE table_id=? AND intent=?'
+      )
+      .get(table, key);
+  const state = createWorkspaceWriteTransaction(db, () => {
+    signal?.throwIfAborted();
+    const previous = read();
+    if (previous) {
+      const value = saved.parse(previous);
+      // 已落库的旧导入保留重试能力；新键的摘要与本机区域设置无关。
+      if (value.digest !== digest && value.digest !== digestFor([...typeEntries].sort(([a], [b]) => a.localeCompare(b))))
+        throw new Error('此幂等键已用于不同文件或映射。');
+      return { mapping: value.mapping, committed: value.committed };
+    }
+    const layout = runtime.layoutFor(table),
+      revision = layout.revision;
+    const types = {
+      ...Object.fromEntries([...create].map(name => [name, 'text' as const])),
+      ...req.createTypes,
+    };
+    const columns = planCsvColumns(layout, names, rows, {
+      fields: req.fields,
+      createTypes: types,
+      percentPlain: req.percentPlain,
+    });
+    if (revision !== req.expectedRevision) throw new Error('表格已更改，请重新预览导入内容。');
+    // 0.25 可能是 25% 也可能是 0.25%，猜错了整列差一百倍，所以没选读法就不开始写。
+    const plain = plainPercentCells(rows, columns);
+    const unread = columns.findIndex(({ name }, j) => plain[j] > 0 && !req.percentPlain?.[name]);
+    if (unread >= 0) {
+      const count = plain[unread];
+      return {
+        ok: false as const,
+        committed: 0,
+        total: rows.length,
+        failedRow: null,
+        message: `CSV 列「${names[unread]}」有 ${count} 格不带 %，请选这些数按百分数（25 即 25%）还是按小数（0.25 即 25%）读。`,
+        skipped: [],
+      };
+    }
+    const skipped: BaseCsvSkippedRow[] = [];
+    // 首次严格导入先校验文件；零行失败时表结构与幂等键均保持原样。
+    for (const issue of csvCellIssues(rows, columns, csvDecoder(db, project, runtime.access), req.percentPlain)) {
+      const reason = `CSV 列「${issue.column}」：${issue.reason}`;
+      if (!req.skipInvalidRows)
+        return {
+          ok: false as const,
+          committed: 0,
+          total: rows.length,
+          failedRow: issue.row,
+          message: reason,
+          skipped: [],
+        };
+      const last = skipped[skipped.length - 1];
+      if (last?.row === issue.row)
+        skipped[skipped.length - 1] = { row: issue.row, reason: `${last.reason}；${reason}` };
+      else skipped.push({ row: issue.row, reason });
+    }
+    let version = revision;
+    const ids = columns.map(({ column, match, proposed, name }) => {
+      if (match || !proposed) return column?.columnId ?? null;
+      const result = changeColumn(db, project, {
+        kind: 'create',
+        containerId: table,
+        viewId: req.viewId ?? null,
+        expectedLayoutRevision: version,
+        name,
+        type: proposed.type,
+        options: proposed.options?.map(({ name }) => ({ name })),
+        allowSimilar: true,
+      });
+      if (!result.ok) throw new Error(result.message);
+      version = result.result.revision;
+      return result.result.columnId;
+    });
+    if (!ids.some(Boolean)) throw new Error('请至少选择一列进行导入。');
+    // 跳过清单随首次映射保存，断点重试时之前的坏行不会因选项变化而挤占偏移。
+    const mapping = JSON.stringify(req.skipInvalidRows ? { ids, skipped } : ids);
+    db.prepare('INSERT INTO base_csv_imports VALUES (?,?,?,?,0)').run(table, key, digest, mapping);
+    return { mapping, committed: 0 };
+  })();
+  if (state.ok === false) return state;
+  const idList = z.array(z.string().nullable());
+  const { ids, skipped } = z
+    .union([
+      idList.transform(ids => ({ ids, skipped: [] })),
+      z.object({ ids: idList, skipped: z.array(z.object({ row: z.int(), reason: z.string() })) }),
+    ])
+    .parse(JSON.parse(state.mapping));
+  const omitted = new Set(skipped.map(issue => issue.row));
+  const valid = rows
+    .map((cells, i) => ({ cells, row: i + 2 }))
+    .filter(entry => !omitted.has(entry.row));
+  let committed = state.committed;
+  const receipt = { total: rows.length, skipped };
+  if (committed === valid.length) return { ok: true as const, committed, ...receipt };
+  const layout = runtime.layoutFor(table);
+  const columns = ids.map(id => {
+    if (id === null) return null;
+    const c = layout.columns.find(c => c.columnId === id);
+    if (!c || !csvImportable(c))
+      throw new Error('要导入的列已不可用，请核对已导入的记录。');
+    return c;
+  });
+  const decode = csvDecoder(db, project, runtime.access);
+  let failedRow = committed + 2;
+  try {
+    const items = valid.slice(committed).map(entry => {
+      const row = entry.cells;
+      failedRow = entry.row;
+      return {
+        op: 'add',
+        cells: Object.fromEntries(
+          columns.flatMap((col, j) => {
+            if (!col) return [];
+            try {
+              return [[col.columnId, decode(col, row[j], req.percentPlain?.[names[j]])]];
+            } catch (error) {
+              throw new Error(`CSV 列「${names[j]}」：${errorToString(error)}`);
+            }
+          })
+        ),
+      };
+    });
+    const result = await writeRowBatch(runtime, table, items, 'chunked', signal, cli, {
+      db,
+      advance(count) {
+        // 记录写入和偏移推进持有同一把写锁；并发重送的旧偏移使整批回滚。
+        const updated = db
+          .prepare(
+            'UPDATE base_csv_imports SET committed=committed+? WHERE table_id=? AND intent=? AND committed=? RETURNING committed'
+          )
+          .get(count, table, key, committed);
+        if (!updated) throw new Error('另一个调用已推进本次导入，请用原键重试。');
+        committed += count;
+      },
+      report() {
+        progress?.(committed);
+      },
+    });
+    if (!result.ok)
+      return {
+        ok: false as const,
+        committed: saved.parse(read()).committed,
+        ...receipt,
+        message: result.message,
+        failedRow:
+          result.failedIndex === null ? null : valid[state.committed + result.failedIndex].row,
+      };
+    return { ok: true as const, committed, ...receipt };
+  } catch (error) {
+    return {
+      ok: false as const,
+      committed: saved.parse(read()).committed,
+      ...receipt,
+      failedRow,
+      message: errorToString(error),
+    };
+  }
+}

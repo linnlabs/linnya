@@ -34,7 +34,7 @@
       </span>
       
       <span v-show="!isRenaming" class="workspace-sidebar-row-label item-name">
-        {{ nodeDisplayName }}
+        <MiddleTruncateText :text="nodeDisplayName" />
       </span>
       
       <!-- 新建文件的 New 标签：独立于文件名，避免被截断 -->
@@ -125,10 +125,10 @@ import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { ImageIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import { DocumentErrorIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, DropdownTransition, IconButton, InlineTextInput, useAnchoredPosition } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, IconButton, InlineTextInput, useAnchoredPosition, MiddleTruncateText } from '@linnya/renderer-ui';
 import { useTreeItemDragDrop } from '../composables/useTreeItemDragDrop.js';
 import { getNodeMenuOptions } from '../composables/useContextMenu.js';
-import { useDocumentTypeAvailabilityByNodeType } from '@/app/plugins/composables';
+import { useDocumentTypeAvailabilityByNodeType, useRendererPluginEntriesSyncPending } from '@/app/plugins/composables';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
 import { resolveWorkspaceNodeDisplayName } from '../../../functions/resolveWorkspaceNodeDisplayName';
 
@@ -201,11 +201,19 @@ const isKnownNonDocumentNode = computed(() => (
     || props.node.type === 'asset_image'
     || props.node.type === 'asset_file'
 ));
+const rendererPluginEntriesSyncPending = useRendererPluginEntriesSyncPending();
+// 中文说明：插件入口同步结束前（启动时后端插件状态都可能还没读到），认不出的类型先按普通文档显示，
+// 同步结束仍认不出才显示“不支持”，避免每次启动插件文档先闪一下错误图标。
+// 'loading'（插件已启用、入口还在同步）同理不算不支持。
 const isUnsupportedDocumentNode = computed(() => (
   (documentTypeAvailability.value.state === 'disabled' && !documentTypeAvailability.value.documentType)
     || documentTypeAvailability.value.state === 'missing'
     || documentTypeAvailability.value.state === 'load-failed'
-    || (documentTypeAvailability.value.state === 'unknown' && !isKnownNonDocumentNode.value)
+    || (
+      documentTypeAvailability.value.state === 'unknown'
+      && !isKnownNonDocumentNode.value
+      && !rendererPluginEntriesSyncPending.value
+    )
 ));
 const nodeIconComponent = computed(() => {
   if (props.node.type === 'folder') return FolderIcon;

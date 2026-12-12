@@ -1,3 +1,4 @@
+import type { ExportArtifactStreamRequest } from '@linnya/plugin-host-contract/backend/exportArtifact';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type {
@@ -28,7 +29,7 @@ interface ExportArtifactTargetRegistryOptions {
 }
 
 export function createExportArtifactTargetRegistry(
-  options: ExportArtifactTargetRegistryOptions = {},
+  options: ExportArtifactTargetRegistryOptions = {}
 ): ExportArtifactTargetRegistry {
   const now = options.now ?? Date.now;
   const createToken = options.createToken ?? randomUUID;
@@ -44,10 +45,31 @@ export function createExportArtifactTargetRegistry(
     }
   };
 
+  function consume(request: Omit<ExportArtifactCommitRequest, 'bytes'>) {
+    const target = targets.get(request.targetToken);
+    if (!target) {
+      throw new ExportArtifactTargetMissingError();
+    }
+    if (now() >= target.expiresAtMs) {
+      targets.delete(request.targetToken);
+      throw new ExportArtifactTargetExpiredError();
+    }
+    if (target.pluginId !== request.pluginId) {
+      throw new ExportArtifactTargetOwnerMismatchError();
+    }
+    if (target.extension !== request.extension || target.mediaType !== request.mediaType) {
+      throw new ExportArtifactTargetDescriptorMismatchError();
+    }
+
+    // token 从发布开始即消费；失败不能用旧授权向同一路径重复写入。
+    targets.delete(request.targetToken);
+    return target;
+  }
+
   return Object.freeze({
     authorize(
       request: ExportArtifactTargetRequest,
-      selectedFilePath: string,
+      selectedFilePath: string
     ): ExportArtifactTarget {
       discardExpiredTargets();
       if (!path.isAbsolute(selectedFilePath)) {
@@ -55,7 +77,7 @@ export function createExportArtifactTargetRegistry(
       }
       const filePath = ensureExportArtifactExtension(
         path.normalize(selectedFilePath),
-        request.extension,
+        request.extension
       );
       const token = createToken();
       const fileName = path.basename(filePath);
@@ -71,32 +93,22 @@ export function createExportArtifactTargetRegistry(
       return { token, fileName };
     },
 
-    async commit(
-      request: ExportArtifactCommitRequest,
-    ): Promise<ExportArtifactCommitResult> {
+    async commitStream(request: ExportArtifactStreamRequest): Promise<ExportArtifactCommitResult> {
+      request.signal?.throwIfAborted();
+      const target = consume(request);
+      const byteLength = await writeExportArtifactAtomically(
+        target.filePath,
+        request.chunks,
+        request.signal
+      );
+      return { fileName: target.fileName, byteLength };
+    },
+
+    async commit(request: ExportArtifactCommitRequest): Promise<ExportArtifactCommitResult> {
       if (!(request.bytes instanceof Uint8Array) || request.bytes.byteLength === 0) {
         throw new ExportArtifactRequestInvalidError('bytes');
       }
-      const target = targets.get(request.targetToken);
-      if (!target) {
-        throw new ExportArtifactTargetMissingError();
-      }
-      if (now() >= target.expiresAtMs) {
-        targets.delete(request.targetToken);
-        throw new ExportArtifactTargetExpiredError();
-      }
-      if (target.pluginId !== request.pluginId) {
-        throw new ExportArtifactTargetOwnerMismatchError();
-      }
-      if (
-        target.extension !== request.extension
-        || target.mediaType !== request.mediaType
-      ) {
-        throw new ExportArtifactTargetDescriptorMismatchError();
-      }
-
-      // token 从发布开始即消费；失败不能用旧授权向同一路径重复写入。
-      targets.delete(request.targetToken);
+      const target = consume(request);
       await writeArtifact(target.filePath, request.bytes);
       return {
         fileName: target.fileName,
@@ -111,13 +123,15 @@ const exportArtifactTargets = createExportArtifactTargetRegistry();
 
 export function authorizeExportArtifactTarget(
   request: ExportArtifactTargetRequest,
-  selectedFilePath: string,
+  selectedFilePath: string
 ): ExportArtifactTarget {
   return exportArtifactTargets.authorize(request, selectedFilePath);
 }
 
 export function commitAuthorizedExportArtifact(
-  request: ExportArtifactCommitRequest,
+  request: ExportArtifactCommitRequest
 ): Promise<ExportArtifactCommitResult> {
   return exportArtifactTargets.commit(request);
 }
+
+export const commitAuthorizedExportArtifactStream = exportArtifactTargets.commitStream;

@@ -128,7 +128,6 @@
   line-height: var(--line-height-body);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .project-kb-section .kb-desc {

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { PluginPermissionSchema } from '@app/schemas';
 import { isRecord, errorToString as readErrorMessage } from '@linnya/foundation';
 
 export interface PluginLayoutDiagnostic {
@@ -23,6 +24,7 @@ export interface PluginManifestSummary {
   readonly compat?: {
     readonly rendererUi?: string;
   };
+  readonly requestsLocalFileLinks?: boolean;
   readonly applicationSurfaceSlot?: 'knowledge-base';
 }
 
@@ -80,6 +82,7 @@ function parseManifestSummary(input: unknown): PluginManifestSummary {
     throw new Error('plugin.json compat.rendererUi 必须是非空字符串');
   }
 
+  const permissions = PluginPermissionSchema.array().safeParse(input.permissions);
   if (input.applicationSurfaceSlot !== undefined && input.applicationSurfaceSlot !== 'knowledge-base') {
     throw new Error('plugin.json applicationSurfaceSlot 不是受支持的产品表面');
   }
@@ -93,6 +96,8 @@ function parseManifestSummary(input: unknown): PluginManifestSummary {
     ...(input.required === true ? { required: true } : {}),
     entry: readEntrySummary(input.entry),
     ...(rendererUi ? { compat: { rendererUi } } : {}),
+    ...(permissions.success && permissions.data.includes('localFileLinks')
+      ? { requestsLocalFileLinks: true } : {}),
     ...(applicationSurfaceSlot ? { applicationSurfaceSlot } : {}),
   };
 }

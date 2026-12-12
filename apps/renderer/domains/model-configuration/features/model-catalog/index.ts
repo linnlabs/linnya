@@ -18,6 +18,7 @@ export {
   deleteModelFromCatalog,
   deleteUnadmittedModelFromCatalog,
   loadModelCatalog,
+  synchronizeModelCatalogSnapshot,
   removeCommittedModelsFromCatalog,
   updateModelInCatalog,
 } from './orchestration/modelCatalogOperations';

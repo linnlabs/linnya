@@ -59,6 +59,7 @@ function createInitializer(): ServiceInitializer {
       pluginBootstrapScriptPath: '/test/plugin-runtime.cjs',
       ingestionScriptPath: '/test/ingestion.cjs',
       audioProcessingScriptPath: '/test/audio.cjs',
+      semanticSchemaScriptPath: '/test/semantic-schema.cjs',
       graphExtractionScriptPath: '/test/graph-extraction.cjs',
       graphIndexingScriptPath: '/test/graph-indexing.cjs',
     }),

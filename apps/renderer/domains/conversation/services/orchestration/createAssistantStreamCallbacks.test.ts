@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ConversationUserInputCommittedEvent } from '@app/schemas';
 import {
+  createSSEErrorEvent,
   createSSEHistorySummaryEvent,
+  createSSEMarkdownChunkEvent,
+  createSSEThoughtEvent,
   createSSETransportEndEvent,
   RunIdSchema,
   type SSEContextUsageSnapshotEvent,
@@ -10,6 +13,33 @@ import {
 import { createAssistantStreamCallbacks } from './createAssistantStreamCallbacks';
 
 describe('createAssistantStreamCallbacks', () => {
+  it.each([true, false])('按会话投影模式 %s 决定是否另行展示思考与错误，专用流不占用轮次', async projectsConversationEvents => {
+    const routeEvent = vi.fn(async () => true);
+    const onThought = vi.fn();
+    const onError = vi.fn();
+    const { onEvent } = createAssistantStreamCallbacks({
+      callbacks: { onThought, onError },
+      routeEvent,
+      projectsConversationEvents,
+      signal: new AbortController().signal,
+      resolveExecutionFailureMessage: () => 'failed',
+    });
+    const thought = createSSEThoughtEvent('thought', 'conv', 'turn', { delta: '正在分析' });
+    const failure = createSSEErrorEvent('error', 'conv', 'turn', '执行失败');
+    await onEvent(createSSEMarkdownChunkEvent('md', 'conv', 'other-turn', '编辑器专用'));
+    await onEvent(thought);
+    await onEvent(failure);
+
+    expect(routeEvent.mock.calls).toEqual([[thought], [failure]]);
+    if (projectsConversationEvents) {
+      expect(onThought).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+    } else {
+      expect(onThought).toHaveBeenCalledWith('正在分析');
+      expect(onError).toHaveBeenCalledWith(new Error('执行失败'));
+    }
+  });
+
   it('将提交确认直接交给调用方，不送入 RuntimeEvent 投影路由', async () => {
     const routeEvent = vi.fn(async () => true);
     const onUserInputCommitted = vi.fn();
@@ -113,7 +143,7 @@ describe('createAssistantStreamCallbacks', () => {
       },
     };
 
-    await callbacks.onContextUsageSnapshot?.(event);
+    await callbacks.onEvent(event);
 
     expect(routeEvent).toHaveBeenCalledOnce();
     expect(routeEvent).toHaveBeenCalledWith(event);
@@ -140,7 +170,7 @@ describe('createAssistantStreamCallbacks', () => {
       delivery: 'mid_run',
     };
 
-    await callbacks.onUserInput?.(event);
+    await callbacks.onEvent(event);
 
     expect(routeEvent).toHaveBeenCalledOnce();
     expect(routeEvent).toHaveBeenCalledWith(event);
@@ -157,7 +187,7 @@ describe('createAssistantStreamCallbacks', () => {
     });
     const event = createSSEHistorySummaryEvent('summary-1', 'conversation-1', 'turn-1', '前情摘要', [], 0, 1);
 
-    await callbacks.onHistorySummary?.(event);
+    await callbacks.onEvent(event);
 
     expect(routeEvent).toHaveBeenCalledWith(event);
   });

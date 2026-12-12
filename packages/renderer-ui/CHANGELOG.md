@@ -2,6 +2,16 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.32.0 - 2026-12-12
+
+- 新增 `MiddleTruncateText`（类型 `MiddleTruncateTextProps`）：单行名称放不下时截中间，保留开头和结尾（版本号、扩展名），如“Q4-boar…final-v3.pdf”；放得下时完整显示。配套给手写 DOM 用的 `renderMiddleTruncateText`、判断是否真被截短的 `isMiddleTruncateTextTruncated`，以及拆分规则纯函数 `splitMiddleTruncateText`（类型 `MiddleTruncateParts`）。
+- `CustomSelect` 的 `optionLabelOverflow` 新增 `'middle-ellipsis'`，选项标签按同一规则截中间。
+- 用到这些新能力的插件把兼容范围提到 `^3.32.0`；其他现有 `^3.0.0` 插件保持兼容，无需改动。
+
+## 3.31.0 - 2026-12-08
+
+- `/icons` 新增 `ArrowSortIcon`、`ChevronCircleIcon`、`GridIcon`、`GroupListIcon`、`LineSpacingIcon`、`NumberSymbolIcon`、`PersonIcon` 和 `StopCircleIcon`。Canvas 的网格排布菜单改用平台 `GridIcon`，从此版本起可从宿主加载同一字形。
+
 ## 3.30.0 - 2026-12-07
 
 - 新增可取消的浏览器空闲回调 `onBrowserIdle`，供宿主在项目树就绪后提前准备文档编辑器。现有插件的兼容范围继续生效。

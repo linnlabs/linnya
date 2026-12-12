@@ -21,6 +21,8 @@
   min-width: 0;
   min-height: 0;
   overflow: visible;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   background-color: var(--color-bg-surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);

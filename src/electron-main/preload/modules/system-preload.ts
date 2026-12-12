@@ -54,6 +54,12 @@ import {
   WINDOW_FOCUS_STATE_CHANNEL,
   WindowFocusStateMessageSchema,
 } from '../../../shared/app-lifecycle/definitions/windowFocusProtocol';
+import {
+  WINDOW_FIRST_PAINT_READY_CHANNEL,
+  WINDOW_THEME_SYNC_CHANNEL,
+  isMainWindowThemePreference,
+  type MainWindowThemePreference,
+} from '../../../shared/app-lifecycle/definitions/mainWindowPresentation';
 
 type WindowFocusIpcListener = (_event: unknown, value: unknown) => void;
 
@@ -64,6 +70,22 @@ interface WindowFocusIpcPort {
     listener: WindowFocusIpcListener
   ): unknown;
 }
+
+interface WindowPresentationIpcPort {
+  send(channel: string, ...args: unknown[]): void;
+}
+
+export const sendWindowThemePreference = (
+  ipcRenderer: WindowPresentationIpcPort,
+  preference: unknown,
+): void => {
+  if (!isMainWindowThemePreference(preference)) return;
+  ipcRenderer.send(WINDOW_THEME_SYNC_CHANNEL, preference);
+};
+
+export const sendWindowFirstPaintReady = (ipcRenderer: WindowPresentationIpcPort): void => {
+  ipcRenderer.send(WINDOW_FIRST_PAINT_READY_CHANNEL);
+};
 
 export const subscribeWindowFocusState = (
   ipcRenderer: WindowFocusIpcPort,
@@ -226,6 +248,16 @@ export function buildSystemPreloadApi(ipcRenderer: IpcRenderer) {
 
     onWindowFocusState: (callback: (focused: boolean) => void) =>
       subscribeWindowFocusState(ipcRenderer, callback),
+
+    /** 同步当前外观偏好到 Electron Main，供下次冷启动前预设主窗口底色并同步热切换底色。 */
+    syncWindowThemePreference: (preference: MainWindowThemePreference) => {
+      sendWindowThemePreference(ipcRenderer, preference);
+    },
+
+    /** 首帧绘制提交后通知主进程揭示以 show: false 创建的主窗口。 */
+    markWindowFirstPaintReady: () => {
+      sendWindowFirstPaintReady(ipcRenderer);
+    },
 
     // --- 文件对话框（通用能力，当前由主进程实现）---
     openFileDialog: (options: unknown) => ipcRenderer.invoke('open-file-dialog', options),

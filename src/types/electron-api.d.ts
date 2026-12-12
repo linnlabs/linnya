@@ -51,6 +51,7 @@ import type {
   WindowCloseRequestId,
   WindowCloseRequestMessage,
 } from '../shared/app-lifecycle/definitions/windowCloseProtocol';
+import type { MainWindowThemePreference } from '../shared/app-lifecycle/definitions/mainWindowPresentation';
 
 interface SystemOperationFailureFields {
   error?: string;
@@ -102,6 +103,7 @@ declare global {
 
     electronAPI: {
       developmentRecording?: import('../shared/development-recording/definitions/recordingControl').DevelopmentRecordingControl;
+      perfObservabilityEnabled?: true;
       'document-references:deletion-preview': (request: {
         nodeIds: readonly string[];
       }) => Promise<unknown>;
@@ -169,6 +171,13 @@ declare global {
        */
       invoke: (channel: string, data?: unknown) => Promise<unknown> | undefined;
       on: (channel: string, callback: (payload: unknown) => void) => (() => void) | undefined;
+      installGenerationConfirmation: (present: (prompt: import('@app/schemas').GenerationPrompt, confirmUserAction: () => boolean) => Promise<import('@app/schemas').GenerationDecision['answer']>) => void;
+      invokePluginClaimRevocation: (pluginId: string, channel: string, target: import('@app/schemas').RecordClaimRevocationTargets, payload: unknown) => Promise<unknown>;
+      createLocalFileLinks: (admission: string) => {
+        port: import('@linnya/plugin-host-contract/renderer/localFileLinks').LocalFileLinksPort;
+        revoke(): void;
+      };
+      invokePluginGeneration: (pluginId: string, channel: string, payload: unknown) => Promise<unknown>;
       'plugin:invoke': (pluginId: string, channel: string, payload: unknown) => Promise<unknown>;
       'plugin:onPush': (
         pluginId: string,
@@ -207,6 +216,8 @@ declare global {
       windowAction: (action: 'minimize' | 'maximize' | 'close') => void;
       onWindowMaximizedState: (callback: (isMaximized: boolean) => void) => () => void;
       onWindowFocusState: (callback: (focused: boolean) => void) => () => void;
+      syncWindowThemePreference: (preference: MainWindowThemePreference) => void;
+      markWindowFirstPaintReady: () => void;
       onWindowCloseRequest: (callback: (request: WindowCloseRequestMessage) => void) => () => void;
       markWindowCloseRendererReady: () => void;
       completeWindowClosePreparation: (
@@ -307,6 +318,7 @@ declare global {
       setProjectField: (
         request: import('@app/schemas').ProjectOverviewSetFieldRequest
       ) => Promise<unknown>;
+      manageProjectTrash: (request: import('@app/schemas').ProjectTrashRequest) => Promise<import('@app/schemas').ProjectTrashResult>;
       manageSemanticSchema: (
         request: import('@app/schemas').SemanticSchemaManageRequest
       ) => Promise<unknown>;

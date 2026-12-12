@@ -1,15 +1,16 @@
-import type {
-  SemanticLayerError,
-  SemanticObjectState,
-  SemanticPropertyDefinition,
-  SemanticTagDefinition,
-  SemanticValueType,
+import {
+  assertDistinctFieldNames,
+  type SemanticLayerError,
+  type SemanticObjectState,
+  type SemanticPropertyDefinition,
+  type SemanticTagDefinition,
+  type SemanticValueType,
 } from 'src/domains/semantic-layer';
 import { displayValue, jsonValue } from './semanticCliValues';
 
 const TYPE_LABELS: Record<SemanticValueType, string> = {
   text: '文本', number: '数字', date: '日期', datetime: '日期时间', checkbox: '勾选',
-  select: '单选', multi_select: '多选', url: '网址',
+  select: '单选', multi_select: '多选', url: '网址', object_refs: '对象引用', asset_refs: '资产引用', file_links: '文件链接', actor: '执行者', schedule: '周期',
 };
 
 /** 超出 Shell 展示预算时停在整行，并明说结果不完整。 */
@@ -45,7 +46,7 @@ export function formatSchema(tags: readonly SemanticTagDefinition[], properties:
   lines.push(`字段（${properties.length}）`);
   for (const property of properties) {
     const options = property.options.length ? `：${property.options.map(option => option.name).join(' / ')}` : '';
-    lines.push(`- ${property.name}  ${TYPE_LABELS[property.valueType]}${options}${property.ownerPluginId ? '  插件字段，只读' : ''}`);
+    lines.push(`- ${property.name}  ${TYPE_LABELS[property.valueType]}${options}${property.generated ? '  自动编号，只读' : property.ownerPluginId ? '  插件字段，只读' : ''}`);
   }
   if (!tags.length && !properties.length) lines.push('还没有标签和字段。新建前先看这里有没有可复用的。');
   return `${lines.join('\n')}\n`;
@@ -63,7 +64,7 @@ export function schemaJson(tags: readonly SemanticTagDefinition[], properties: r
     properties: properties.map(property => ({
       id: property.id, name: property.name, type: property.valueType,
       ...(property.options.length ? { options: property.options.map(option => option.name) } : {}),
-      ...(property.ownerPluginId ? { readonly: true } : {}),
+      ...(property.ownerPluginId || property.generated ? { readonly: true } : {}),
     })),
   };
 }
@@ -74,15 +75,21 @@ export function formatObject(path: string, state: SemanticObjectState): string {
   return `${lines.join('\n')}\n`;
 }
 
-export function objectJson(path: string, state: SemanticObjectState) {
+export function fieldValuesJson(properties: readonly SemanticPropertyDefinition[], values: Readonly<Record<string, unknown>>, key: 'name' | 'id') {
+  return Object.fromEntries(properties.flatMap(property => {
+    const value = values[property.id];
+    return value === undefined ? [] : [[property[key], jsonValue(property, value)] as const];
+  }));
+}
+
+export function objectJson(path: string, state: SemanticObjectState, key: 'name' | 'id') {
+  const properties = state.fields.map(field => field.property);
+  if (key === 'name') assertDistinctFieldNames(properties);
   return {
     path, revision: state.revision,
     tags: state.tags.map(tag => tag.name),
-    fields: state.fields.map(field => field.property.name),
-    values: Object.fromEntries(state.fields.flatMap(field => {
-      const value = state.values[field.property.id];
-      return value === undefined ? [] : [[field.property.name, jsonValue(field.property, value)]];
-    })),
+    fields: properties.map(property => property[key]),
+    values: fieldValuesJson(properties, state.values, key),
   };
 }
 
@@ -126,6 +133,15 @@ export function formatSemanticError(error: SemanticLayerError, path?: string): s
   const lines = [`${error.code} ${path ? `${path}：` : ''}${error.message}`];
   for (const [key, label] of Object.entries(DETAIL_LABELS)) {
     const value = error.details?.[key];
+    if (key === 'candidates' && error.code === 'name_conflict' && Array.isArray(value)) {
+      const candidates: readonly unknown[] = value;
+      for (const field of candidates) {
+        if (typeof field === 'object' && field !== null && 'name' in field && 'id' in field)
+          lines.push(`字段：${field.name}（${field.id}）`);
+      }
+      lines.push('字段参数可传 ID，按字段 ID 输出 JSON 用 --json-by-id。');
+      continue;
+    }
     if (value !== undefined && !(Array.isArray(value) && value.length === 0)) lines.push(`${label}：${detailText(value)}`);
   }
   const hint = HINTS[error.code];

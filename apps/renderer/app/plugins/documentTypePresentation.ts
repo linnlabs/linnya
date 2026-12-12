@@ -19,7 +19,8 @@ export function readDocumentTypeRecoveryAction(
     store.enabledPluginIds,
     store.states
   );
-  if (availability.state === 'enabled') return null;
+  // 加载中等同步结束即可打开，没有需要用户做的恢复动作。
+  if (availability.state === 'enabled' || availability.state === 'loading') return null;
   if (availability.state === 'disabled') {
     return {
       label: resolveCurrentPluginContributionMessage('plugins.contribution.documentType.recovery.enable'),

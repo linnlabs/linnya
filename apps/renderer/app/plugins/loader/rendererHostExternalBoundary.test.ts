@@ -253,6 +253,16 @@ describe('renderer plugin host external boundary', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('keeps desktop globals and private work references out of Base plugin source', () => {
+    const files = listRuntimeSourceFiles('packages/plugins/base/src');
+    const offenders = files.filter(file => {
+      const source = readRepoFile(file);
+      return /\bW-\d{4}\b/.test(source) ||
+        (file.includes('/renderer/') && /\belectronAPI\b|media:\/\/load\//.test(source));
+    });
+    expect(offenders).toEqual([]);
+  });
+
   it('maps every runtime @plugin/renderer import used by official plugins to host modules and plugin:// shims', () => {
     const runtimeImports = collectRuntimeImports();
     const usedSdkSpecifiers = Array.from(new Set(

@@ -1,8 +1,8 @@
 import type Database from 'better-sqlite3';
-import type { BackendPluginDocumentChange, BackendPluginDocumentChangeRecorder } from '@linnya/plugin-host-contract/backend';
+import type { BackendPluginDocumentChangeRecorder } from '@linnya/plugin-host-contract/backend';
 import { createBackendPluginRendererEvent } from '@plugin/backend/pluginIpcRuntime';
-import { createSqliteActionLedger, currentActionActor, type ActionActor } from 'src/domains/action-ledger';
-import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
+import { currentActionActor } from 'src/domains/action-ledger';
+import { recordPluginDocumentChange } from '../../../application/run-document-changes/orchestration/recordPluginDocumentChange';
 import type { BackendRendererRequestContext } from '../definitions/backendRendererRequest';
 
 /**
@@ -15,9 +15,11 @@ import type { BackendRendererRequestContext } from '../definitions/backendRender
 export function createPluginRendererEvent(
   context: BackendRendererRequestContext,
   readDb: () => Database.Database,
+  pluginId: string,
 ): object {
   const recordDocumentChange = createRendererDocumentChangeRecorder(readDb);
   return createBackendPluginRendererEvent({
+    pluginId,
     rendererSessionId: context.rendererSessionId,
     signal: context.signal,
     // 只有注册表绑定了入口身份时才能登记；测试直接调用分发器时没有身份，改动不入账。
@@ -29,12 +31,4 @@ export function createPluginRendererEvent(
 export function createRendererDocumentChangeRecorder(readDb: () => Database.Database): BackendPluginDocumentChangeRecorder | undefined {
   const actor = currentActionActor();
   return actor ? change => recordPluginDocumentChange(readDb(), actor, change) : undefined;
-}
-
-function recordPluginDocumentChange(db: Database.Database, actor: ActionActor, change: BackendPluginDocumentChange): void {
-  const node = new WorkspaceService(db).getNode(change.documentId);
-  if (!node) throw new Error(`插件登记的文档不存在：${change.documentId}`);
-  // 不属于任何项目的文档没有项目概览，账本按项目组织，不记。
-  if (!node.project_id) return;
-  createSqliteActionLedger(db).recorderFor(actor, 'fine').record({ ...change, projectId: node.project_id });
 }

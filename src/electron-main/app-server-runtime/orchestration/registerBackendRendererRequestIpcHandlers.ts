@@ -4,6 +4,7 @@ import {
   type IpcMainInvokeEvent,
   type WebContents,
 } from 'electron';
+import { GENERATION_DECIDE_CHANNEL, LOCAL_FILE_LINKS_ADMISSION } from '@app/schemas';
 import { randomUUID } from 'node:crypto';
 import { Logger } from '../../../shared/logger';
 
@@ -19,6 +20,8 @@ import { getMainWindow } from '../../window-manager';
 export const LONG_RUNNING_RENDERER_REQUEST_TIMEOUT_MS: Readonly<Record<string, number>> = Object.freeze({
   'plugins:installFromRemote': 60 * 60_000,
   'plugins:cleanup-data': 60 * 60_000,
+  [GENERATION_DECIDE_CHANNEL]: 60 * 60_000,
+  'workspace:project-trash': 60 * 60_000,
 });
 
 interface ElectronInvokeRegistrarPort {
@@ -39,7 +42,8 @@ export async function registerBackendRendererRequestIpcHandlers(input: {
 }): Promise<readonly string[]> {
   const ipc = input.ipc ?? ipcMain;
   const readMainWindow = input.readMainWindow ?? getMainWindow;
-  const channels = await input.gateway.listChannels();
+  // 仅供 Main 复核插件资格，不能映射成 Renderer 可直接调用的 IPC。
+  const channels = (await input.gateway.listChannels()).filter(channel => channel !== LOCAL_FILE_LINKS_ADMISSION);
   if (channels.length === 0) throw new Error('App Server 没有登记任何 Renderer 业务 channel');
   const sessionFor = createRendererRequestSessions(input.gateway);
 

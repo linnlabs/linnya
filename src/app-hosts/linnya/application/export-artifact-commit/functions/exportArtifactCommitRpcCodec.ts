@@ -1,3 +1,4 @@
+import type { ExportArtifactStage } from './stagedExportArtifact';
 import type {
   ExportArtifactCommitRequest,
   ExportArtifactCommitResult,
@@ -5,34 +6,47 @@ import type {
 import { isRecord } from '@linnya/foundation';
 
 export function parseExportArtifactCommitMailboxArgs(
-  args: readonly unknown[],
-): ExportArtifactCommitRequest {
+  args: readonly unknown[]
+):
+  | ExportArtifactCommitRequest
+  | (Omit<ExportArtifactCommitRequest, 'bytes'> & { stage: ExportArtifactStage }) {
   if (args.length !== 1) throw new Error('Export artifact commit mailbox 必须含一个参数');
   const request = readRecord(args[0], 'request');
-  requireExactKeys(request, [
-    'pluginId',
-    'targetToken',
-    'extension',
-    'mediaType',
-    'bytes',
-  ]);
-  return {
+  const target = {
     pluginId: readNonEmptyString(request.pluginId, 'pluginId'),
     targetToken: readNonEmptyString(request.targetToken, 'targetToken'),
     extension: readNonEmptyString(request.extension, 'extension'),
     mediaType: readNonEmptyString(request.mediaType, 'mediaType'),
-    bytes: readNonEmptyBytes(request.bytes),
   };
+  if ('stage' in request) {
+    requireExactKeys(request, [...Object.keys(target), 'stage']);
+    const stage = readRecord(request.stage, 'stage');
+    requireExactKeys(stage, ['id', 'byteLength', 'sha256']);
+    const { id, byteLength, sha256 } = stage;
+    if (
+      typeof id !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id) ||
+      typeof byteLength !== 'number' ||
+      !Number.isSafeInteger(byteLength) ||
+      byteLength <= 0 ||
+      typeof sha256 !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(sha256)
+    )
+      throw new Error('Export artifact 暂存凭据不合法');
+    return { ...target, stage: { id, byteLength, sha256 } };
+  }
+  requireExactKeys(request, [...Object.keys(target), 'bytes']);
+  return { ...target, bytes: readNonEmptyBytes(request.bytes) };
 }
 
-export function parseExportArtifactCommitMailboxResult(
-  value: unknown,
-): ExportArtifactCommitResult {
+export function parseExportArtifactCommitMailboxResult(value: unknown): ExportArtifactCommitResult {
   const result = readRecord(value, 'result');
   requireExactKeys(result, ['fileName', 'byteLength']);
-  if (typeof result.byteLength !== 'number'
-    || !Number.isSafeInteger(result.byteLength)
-    || result.byteLength <= 0) {
+  if (
+    typeof result.byteLength !== 'number' ||
+    !Number.isSafeInteger(result.byteLength) ||
+    result.byteLength <= 0
+  ) {
     throw new Error('Export artifact commit byteLength 不合法');
   }
   return {
@@ -51,8 +65,10 @@ function readRecord(value: unknown, label: string): Record<string, unknown> {
 function requireExactKeys(value: Record<string, unknown>, expected: readonly string[]): void {
   const actual = Object.keys(value).sort();
   const sortedExpected = [...expected].sort();
-  if (actual.length !== sortedExpected.length
-    || actual.some((key, index) => key !== sortedExpected[index])) {
+  if (
+    actual.length !== sortedExpected.length ||
+    actual.some((key, index) => key !== sortedExpected[index])
+  ) {
     throw new Error(`Export artifact commit 字段不合法: ${actual.join(',')}`);
   }
 }

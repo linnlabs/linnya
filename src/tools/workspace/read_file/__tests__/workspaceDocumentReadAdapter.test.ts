@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import Database from 'better-sqlite3';
 import { readWorkspaceDocumentForTool } from '../workspaceDocumentReadAdapter';
 import type { ToolContext } from '../../../types';
@@ -10,6 +10,8 @@ import { IMAGE_BLOCK_SCHEMAS } from '../../../../domains/markdown/features/docum
 import { BLOCK_HISTORY_SCHEMAS } from '../../../../domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/block-history.schema';
 import { PENDING_REVISION_SCHEMAS } from '../../../../domains/markdown/features/document-storage/infrastructure/sqlite/schemas/blocks/pending-revision.schema';
 import { MarkdownDocumentService } from 'src/domains/markdown';
+import { saveWorkspaceNodeTextSnapshot } from '../../../../features/workspace/infrastructure/sqlite/node-text-snapshot/nodeTextSnapshot.service';
+import { DatabaseService } from '../../../../electron-main/services/database';
 import { WorkspaceService } from '../../../../electron-main/services/workspace/workspace';
 import {
   clearPluginRuntimeStateForTests,
@@ -80,6 +82,16 @@ function setupWorkspaceDb(): {
   };
 }
 
+function setupPluginDocument(type: string, name: string) {
+  const databaseService = new DatabaseService(':memory:');
+  databaseService.initialize();
+  onTestFinished(() => databaseService.close());
+  const db = databaseService.getDb();
+  const workspaceService = new WorkspaceService(db);
+  const documentId = workspaceService.createNode({ type, name }).id;
+  return { db, documentId, ctx: { databaseService, workspaceService } };
+}
+
 describe('workspaceDocumentReadAdapter', () => {
   afterEach(() => {
     clearPluginRuntimeStateForTests();
@@ -129,37 +141,16 @@ describe('workspaceDocumentReadAdapter', () => {
       installedPluginIds: ['platform', 'diagram-fixture'],
       enabledPluginIds: ['platform'],
     });
-    const documentId = '550e8400-e29b-41d4-a716-446655440002';
-    const ctx: ToolContext = {
-      databaseService: {
-        getDb: () => ({
-          prepare(sql: string) {
-            return {
-              get(nodeId: string) {
-                if (sql.includes('FROM workspace_node_text_snapshots') && nodeId === documentId) {
-                  return {
-                    node_id: documentId,
-                    content_type: 'text/markdown',
-                    text: '# 禁用态插件文档\n\n- 快照事实',
-                    source_plugin_id: 'diagram-fixture',
-                    source_node_type: 'diagram-document',
-                    updated_at: 1000,
-                  };
-                }
-                return undefined;
-              },
-            };
-          },
-        }) as never,
-      } as unknown as ToolContext['databaseService'],
-      workspaceService: {
-        getNode: () => ({
-          id: documentId,
-          type: 'diagram-document',
-          name: '禁用态插件文档.diagram',
-        }),
-      } as unknown as WorkspaceService,
-    };
+    const { db, documentId, ctx } = setupPluginDocument('diagram-document', '禁用态插件文档.diagram');
+    saveWorkspaceNodeTextSnapshot({
+      db,
+      nodeId: documentId,
+      contentType: 'text/markdown',
+      text: '# 禁用态插件文档\n\n- 快照事实',
+      sourcePluginId: 'diagram-fixture',
+      sourceNodeType: 'diagram-document',
+      updatedAt: 1000,
+    });
 
     const parsed = await readDocument({ document_id: documentId }, ctx);
     expect(parsed.data.docType).toBe('diagram-document');
@@ -254,7 +245,7 @@ describe('workspaceDocumentReadAdapter', () => {
   });
 
   it('非核心插件文档禁用且无快照时应返回能力不可用诊断，而不是 Document not found', async () => {
-    const documentId = '550e8400-e29b-41d4-a716-446655440004';
+    const { documentId, ctx } = setupPluginDocument('fake-plugin-doc', '禁用态 Fake 文档');
     const hook: DocumentTypeBackendHook = {
       docType: 'fake-plugin-doc',
       displayName: 'Fake Plugin Doc',
@@ -264,25 +255,6 @@ describe('workspaceDocumentReadAdapter', () => {
       },
     };
     registerDocumentTypeBackendHook(hook);
-
-    const ctx: ToolContext = {
-      databaseService: {
-        getDb: () => ({
-          prepare() {
-            return {
-              get: () => undefined,
-            };
-          },
-        }) as never,
-      } as unknown as ToolContext['databaseService'],
-      workspaceService: {
-        getNode: () => ({
-          id: documentId,
-          type: 'fake-plugin-doc',
-          name: '禁用态 Fake 文档',
-        }),
-      } as unknown as WorkspaceService,
-    };
 
     await expect(readDocument({ document_id: documentId }, ctx))
       .rejects

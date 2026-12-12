@@ -14,6 +14,7 @@ import {
   type ConversationUiWindowCollapseScope,
   type ConversationUiWindowLeadingTurn,
 } from '@app/schemas';
+import { hasConversationUiProjectionRebuildFailure } from './projectionRebuildFailures';
 import { buildWindowRowFilter, type WindowRowFilter } from './collapsedTurnRows';
 import { toUiMessageView, UI_ROWS_WITH_EVENT_SOURCES, type UiMessageSqlRow } from './sqliteUiMessageRow';
 import type { DurableSubrunTraceKind } from '../../subrun-trace-history/definitions/subrunTraceHistory';
@@ -22,6 +23,21 @@ import {
   readUiMessageCitationDependencies,
   type UiMessageCitationDependencies,
 } from './citationDependencies';
+
+// 仅在装配时绑定连接，窗口查询和重建失败检查必须指向同一个工作区。
+export function createSqliteUiMessagesReader(db: Database.Database) {
+  return {
+    readWindowRefresh: readWindowRefresh.bind(null, db),
+    readTail: readTail.bind(null, db),
+    readBefore: readBefore.bind(null, db),
+    readAfter: readAfter.bind(null, db),
+    readAround: readAround.bind(null, db),
+    readRunFinalAnswer: readRunFinalAnswer.bind(null, db),
+    readTurnIndex: readTurnIndex.bind(null, db),
+    readSubrunTrace: readSubrunTrace.bind(null, db),
+    hasProjectionRebuildFailure: hasConversationUiProjectionRebuildFailure.bind(null, db),
+  };
+}
 
 type ProjectionStateStatus = 'pending' | 'ready';
 
@@ -382,6 +398,7 @@ export function readTurnIndex(
       WHERE conversation_id = ?
         AND ${VISIBLE_ROW_SQL}
         AND message_type = 'user_input'
+        AND json_extract(payload_json, '$.input_source') IS NULL
       ORDER BY sort_seq ASC
     `)
     .all(conversationId);

@@ -3,6 +3,7 @@ import { defineStore } from 'pinia';
 import { getRendererPersistStorage } from '@/shared/persistence/rendererPersistStorage';
 import type { ProjectOverviewColumnId, ProjectOverviewLayout } from '../definitions/projectOverview';
 import {
+  hideProjectOverviewColumn,
   moveProjectOverviewColumn,
   normalizeProjectOverviewLayout,
   resizeProjectOverviewColumn,
@@ -23,6 +24,10 @@ export const useProjectOverviewLayoutStore = defineStore('workspace-project-over
     savedLayout.value = toggleProjectOverviewColumn(layout.value, id);
   }
 
+  function hideColumn(id: ProjectOverviewColumnId): void {
+    savedLayout.value = hideProjectOverviewColumn(layout.value, id);
+  }
+
   function moveColumn(id: ProjectOverviewColumnId, targetId: ProjectOverviewColumnId): void {
     savedLayout.value = moveProjectOverviewColumn(layout.value, id, targetId);
   }
@@ -39,7 +44,7 @@ export const useProjectOverviewLayoutStore = defineStore('workspace-project-over
     savedLayout.value = null;
   }
 
-  return { savedLayout, layout, toggleColumn, moveColumn, resizeColumn, resizeName, reset };
+  return { savedLayout, layout, toggleColumn, hideColumn, moveColumn, resizeColumn, resizeName, reset };
 }, {
   persist: {
     key: 'project-overview-layout',

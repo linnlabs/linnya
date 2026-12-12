@@ -98,7 +98,10 @@
           ]"
           :title="overflowingLabelKey === optionKey(option, index) ? optionLabelText(option) : undefined"
         >
-          <span class="linnya-ui-select-menu-option-label-text">{{ optionLabelText(option) }}</span>
+          <span class="linnya-ui-select-menu-option-label-text">
+            <MiddleTruncateText v-if="optionLabelOverflow === 'middle-ellipsis'" :text="optionLabelText(option)" />
+            <template v-else>{{ optionLabelText(option) }}</template>
+          </span>
         </span>
         <span
           v-if="option.shortcut"
@@ -150,6 +153,7 @@ import { CustomNumberInput } from '../../number-entry';
 import type { NumberInputValue } from '../../number-entry';
 import { isOptionLabelOverflowing, resolveOptionLabelMarquee } from '../functions/resolveOptionLabelMarquee';
 import { CheckmarkIcon, ChevronIcon } from '../../../icons';
+import { MiddleTruncateText, isMiddleTruncateTextTruncated } from '../../middle-truncate';
 
 interface CustomSelectOptionListProps {
   options: readonly CustomSelectOption<Value>[];
@@ -227,8 +231,10 @@ function shouldShowLabelTooltip(event: MouseEvent): boolean {
   const optionElement = event.currentTarget;
   if (!(optionElement instanceof HTMLElement)) return false;
   const labelText = optionElement.querySelector('.linnya-ui-select-menu-option-label-text');
-  return labelText instanceof HTMLElement
-    && isOptionLabelOverflowing(labelText.scrollWidth, labelText.clientWidth);
+  if (!(labelText instanceof HTMLElement)) return false;
+  // 中间省略时外层标签不溢出，被截短的是名称的前段。
+  if (props.optionLabelOverflow === 'middle-ellipsis') return isMiddleTruncateTextTruncated(labelText);
+  return isOptionLabelOverflowing(labelText.scrollWidth, labelText.clientWidth);
 }
 
 function startOptionLabelMarquee(event: MouseEvent): void {

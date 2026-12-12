@@ -41,7 +41,7 @@ interface WorkspaceTreeStorePort {
 }
 
 interface NotificationStorePort {
-  show(message: string, type: 'success' | 'warning' | 'error'): void;
+  show(message: string, type: 'info' | 'success' | 'warning' | 'error'): void;
 }
 
 interface CreateNodeOptions {
@@ -80,6 +80,7 @@ export function useDocumentOperations(
     getDocumentTypeUnavailableMessage(availability, {
       disabled: ({ documentType, pluginName }) => workspaceMessage('workspace.sidebar.node.unavailable.disabled', { documentType, pluginName }),
       missing: ({ documentType, pluginName }) => workspaceMessage('workspace.sidebar.node.unavailable.missing', { documentType, pluginName }),
+      loading: ({ documentType, pluginName }) => workspaceMessage('workspace.sidebar.node.unavailable.loading', { documentType, pluginName }),
       loadFailed: ({ documentType, pluginName }) => workspaceMessage('workspace.sidebar.node.unavailable.loadFailed', { documentType, pluginName }),
       unknown: ({ nodeType }) => workspaceMessage('workspace.sidebar.node.unavailable.unknown', { nodeType }),
       fallback: () => workspaceMessage('workspace.sidebar.node.unavailable.fallback'),
@@ -96,6 +97,10 @@ export function useDocumentOperations(
         enabledPluginsStore.enabledPluginIds,
         enabledPluginsStore.states,
       );
+      if (availability.state === 'loading') {
+        notificationStore.show(unavailableDocumentTypeMessage(availability), 'info');
+        return;
+      }
       if (availability.state !== 'enabled') {
         logUnavailableDocumentTypeDiagnostics({
           source: 'useDocumentOperations',

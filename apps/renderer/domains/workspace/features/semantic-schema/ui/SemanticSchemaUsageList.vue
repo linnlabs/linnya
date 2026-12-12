@@ -30,7 +30,7 @@
           @click="emit('open-document', document.id)"
         >
           <DocumentTextIcon class="semantic-schema-usage__icon" />
-          <span class="semantic-schema-usage__title">{{ document.title }}</span>
+          <span class="semantic-schema-usage__title"><MiddleTruncateText :text="document.title" /></span>
         </button>
       </template>
       <p
@@ -57,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+import { MiddleTruncateText } from '@linnya/renderer-ui';
 import { computed } from 'vue';
 import type { SemanticSchemaUsage } from '@app/schemas';
 import { DocumentTextIcon } from '@linnya/renderer-ui/icons';

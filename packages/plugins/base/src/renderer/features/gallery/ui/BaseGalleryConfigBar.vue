@@ -1,0 +1,128 @@
+<script setup lang="ts">
+import BaseCardFieldPicker from '../../../shared/ui/BaseCardFieldPicker.vue';
+import { FilterMenu, type CustomSelectOption } from '@linnya/renderer-ui';
+import { computed } from 'vue';
+import type { BaseGridColumn, GridTranslateFn } from '../../grid';
+import {
+  defaultGalleryTranslate,
+  formatGalleryMessage,
+  type GalleryMessageKey,
+} from '../definitions/galleryMessages';
+import type { BaseGalleryImageColumn } from '../definitions/galleryTypes';
+
+const COVER_NONE_VALUE = '__none__';
+const GROUP_NONE_VALUE = '__none__';
+
+const props = withDefaults(
+  defineProps<{
+    imageColumns: readonly BaseGalleryImageColumn[];
+    activeCoverColumn: BaseGalleryImageColumn | null;
+    groupableColumns?: readonly BaseGridColumn[];
+    activeGroupColumn?: BaseGridColumn | null;
+    hasGroupsPort?: boolean;
+    allColumns: readonly BaseGridColumn[];
+    cardColumns: readonly BaseGridColumn[];
+    translate?: GridTranslateFn;
+  }>(),
+  {
+    groupableColumns: () => [],
+    activeGroupColumn: null,
+    hasGroupsPort: false,
+    translate: defaultGalleryTranslate,
+  }
+);
+
+const emit = defineEmits<{
+  'update:coverColumnId': [columnId: string | null];
+  'update:groupColumnId': [columnId: string | null];
+  'update:cardColumnIds': [columnIds: readonly string[]];
+}>();
+
+function tGallery(
+  key: GalleryMessageKey,
+  params?: Readonly<Record<string, string | number>>
+): string {
+  return formatGalleryMessage(props.translate, key, params);
+}
+
+const coverOptions = computed<readonly CustomSelectOption<string>[]>(() => [
+  { value: COVER_NONE_VALUE, text: tGallery('base.gallery.coverNone') },
+  ...props.imageColumns.map(col => ({ value: col.id, text: col.label })),
+]);
+
+const activeCoverValue = computed(() => props.activeCoverColumn?.id ?? COVER_NONE_VALUE);
+const activeCoverText = computed<string | null>(() => props.activeCoverColumn?.label ?? null);
+
+function onCoverSelect(value: string): void {
+  emit('update:coverColumnId', value === COVER_NONE_VALUE ? null : value);
+}
+
+function onCoverClear(): void {
+  emit('update:coverColumnId', null);
+}
+
+const groupOptions = computed<readonly CustomSelectOption<string>[]>(() => [
+  { value: GROUP_NONE_VALUE, text: tGallery('base.gallery.groupNone') },
+  ...props.groupableColumns.map(col => ({ value: col.id, text: col.label })),
+]);
+const activeGroupValue = computed(() => props.activeGroupColumn?.id ?? GROUP_NONE_VALUE);
+const activeGroupText = computed<string | null>(() => props.activeGroupColumn?.label ?? null);
+
+function onGroupSelect(value: string): void {
+  emit('update:groupColumnId', value === GROUP_NONE_VALUE ? null : value);
+}
+
+function onGroupClear(): void {
+  emit('update:groupColumnId', null);
+}
+</script>
+
+<template>
+  <div class="base-gallery__config-bar" data-gallery-config-bar="true">
+    <FilterMenu
+      v-if="imageColumns.length > 0"
+      :label="tGallery('base.gallery.coverLabel')"
+      :value-text="activeCoverText"
+      :active-text="
+        activeCoverText
+          ? `${tGallery('base.gallery.coverLabel')}：${activeCoverText}`
+          : tGallery('base.gallery.coverLabel')
+      "
+      :clear-label="tGallery('base.gallery.coverClearAria')"
+      :model-value="activeCoverValue"
+      :options="coverOptions"
+      menu-width="200px"
+      data-gallery-cover-select="true"
+      @update:model-value="onCoverSelect"
+      @clear="onCoverClear"
+    />
+
+    <FilterMenu
+      v-if="hasGroupsPort && groupableColumns.length > 0"
+      :label="tGallery('base.gallery.groupLabel')"
+      :value-text="activeGroupText"
+      :active-text="
+        activeGroupText
+          ? `${tGallery('base.gallery.groupLabel')}：${activeGroupText}`
+          : tGallery('base.gallery.groupLabel')
+      "
+      :clear-label="tGallery('base.gallery.groupClearAria')"
+      :model-value="activeGroupValue"
+      :options="groupOptions"
+      menu-width="200px"
+      data-gallery-group-select="true"
+      @update:model-value="onGroupSelect"
+      @clear="onGroupClear"
+    />
+
+    <BaseCardFieldPicker
+      view="gallery"
+      :columns="allColumns"
+      :excluded-id="activeCoverColumn?.id"
+      :selected="cardColumns"
+      :label="tGallery('base.gallery.cardFieldsLabel')"
+      :count-label="tGallery('base.gallery.cardFieldsCount', { count: cardColumns.length })"
+      @change="emit('update:cardColumnIds', $event)"
+    />
+  </div>
+</template>

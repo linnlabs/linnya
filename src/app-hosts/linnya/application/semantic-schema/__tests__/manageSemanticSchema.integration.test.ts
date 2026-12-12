@@ -1,3 +1,10 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import Database from 'better-sqlite3';
+import { configureSqliteConnection } from 'src/infra/sqlite/connectionOnly';
+import { createHostSemanticLayer, createSemanticFieldPort } from '../index';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -196,6 +203,23 @@ describe('删除与改类型', () => {
     expect(preview.samples.failed).toEqual([{ document: expect.objectContaining({ title: 'b.md' }), from: '约 2019', to: null }]);
   });
 
+  it('改型与保存的筛选在同一批次，撤回同时恢复筛选、字段类型和原值', () => {
+    const { status, board, store, research, a, db } = seed();
+    const before = store.read(research, board.id).definition;
+    const operation = { op: 'change_property_type', property: status.id, value_type: 'text' } as const;
+    const { change } = ok('apply', { action: 'apply', operation });
+    expect(change.saved_filter_count).toBe(1);
+    expect(store.read(research, board.id).definition).toMatchObject({ where: [], layout: {kind:'table'} });
+    const layer = createSqliteSemanticLayer(db, {read: id => readWorkspaceDocumentIdentity(db,id)});
+    const read = () => layer.readObject(research, { kind:'document', id:a });
+    expect(read().values[status.id]).toBe('读完');
+    const changed = read().revision;
+    ok('undo', {action:'undo', change_id: change.id});
+    expect(store.read(research, board.id).definition).toEqual(before);
+    expect(read().values[status.id]).toBe(status.options[1].id);
+    expect(read().revision).toBeGreaterThan(changed);
+  });
+
   it('编辑选项：预览给出被删的选项与受影响的文档，筛选里用到被删选项的条件去掉', () => {
     const { status, board, store, research } = seed();
     const operation: SemanticSchemaOperation = { op: 'update_options', property: status.id, options: [{ id: status.options[0].id, name: '待读' }] };
@@ -221,4 +245,152 @@ describe('删除与改类型', () => {
     expect(result).toMatchObject({ ok: false, code: 'similar_name' });
     expect(manage({ action: 'undo', change_id: 'missing' })).toMatchObject({ ok: false, code: 'change_not_found' });
   });
+});
+
+it('共用字段的记录与文档同 ID 时，标签管理预览只把真正的文档当作文档', () => {
+  const { db, research, a, c, status, year, research2 } = seed();
+  db.prepare('INSERT INTO semantic_record_containers(id) VALUES (?)').run(c);
+  db.prepare('INSERT INTO semantic_records(id,container_id,position_key) VALUES (?,?,?)').run(a, c, 'a0');
+  const layer = createSqliteSemanticLayer(db, { read: id => readWorkspaceDocumentIdentity(db, id) });
+  const write = { projectId: research, ref: { kind: 'record', id: a }, expectedRevision: 0 } as const;
+  const tagged = layer.tagObject(write, [research2.id]);
+  layer.setValues({ ...write, expectedRevision: tagged.revision }, { [year.id]: '2099', [status.id]: status.options[1].id });
+  expect(ok('preview', { action: 'preview', operation: { op: 'delete_tag', tag: research2.id } }).preview)
+    .toMatchObject({ kind: 'tag', documents: 2 });
+  expect(ok('preview', { action: 'preview', operation: {
+    op: 'update_options', property: status.id, options: [status.options[0]],
+  } }).preview).toMatchObject({ kind: 'options', documents: 1 });
+  const preview = ok('preview', { action: 'preview', operation: { op: 'change_property_type', property: year.id, value_type: 'number' } }).preview;
+  expect(preview).toMatchObject({ kind: 'type', total: 3, samples: { converted: [{ from: '2021' }] } });
+});
+
+it('已准备的改型保留并发编辑，目标列冲突、放弃和外层回滚均保留完整旧版本', async () => {
+  const { db, research, a, b, c, year, research2, status } = seed();
+  const dir = mkdtempSync(join(tmpdir(), 'semantic-retype-concurrent-'));
+  const file = join(dir, 'workspace.sqlite');
+  try {
+    await db.backup(file);
+    const first = new Database(file),
+      writer = new Database(file);
+    try {
+      configureSqliteConnection(first);
+      configureSqliteConnection(writer);
+      const fields = createSemanticFieldPort(first, research, research2.id);
+      const layer = createHostSemanticLayer(writer);
+      const ref = (id: string) => ({ kind: 'document' as const, id });
+      const read = (id: string) => layer.readObject(research, ref(id));
+      const write = (id: string) => ({
+        ref: ref(id),
+        projectId: research,
+        expectedRevision: read(id).revision,
+      });
+      const prepare = <T>(run: (commit: () => ReturnType<typeof fields.confirmType>) => T) =>
+        fields.withTypeConfirmation(year.id, 'number', fields.previewType(year.id, 'number'), run);
+      prepare(() => undefined);
+      expect(read(a).values[year.id]).toBe('2021');
+      expect(() =>
+        prepare(commit => {
+          layer.setValues(write(c), { 年份: '2025' });
+          commit();
+        })
+      ).toThrow(/重新预览/);
+      expect(read(c).values[year.id]).toBe('2025');
+      expect(() =>
+        prepare(commit =>
+          first
+            .transaction(() => {
+              commit();
+              throw new Error('取消布局提交');
+            })
+            .immediate()
+        )
+      ).toThrow('取消布局提交');
+      expect(read(b).values[year.id]).toBe('约 2019');
+      const change = prepare(commit => {
+        // 准备的“下一版”不能被 restoreObject 提前读取。
+        const input = write(a);
+        expect(() => layer.restoreObject(input, input.expectedRevision + 1)).toThrow(
+          /不在保留范围/
+        );
+        layer.setValues(input, { 状态: '待读' });
+        return commit();
+      });
+      assert(change.kind === 'changed');
+      expect(read(a).values).toMatchObject({ [year.id]: 2021, [status.id]: status.options[0].id });
+      const applied = read(a).revision;
+      const times = writer.prepare<[string], { recorded_at: number }>(
+        "SELECT recorded_at FROM semantic_published_versions WHERE object_kind='document' AND object_id=? ORDER BY revision DESC LIMIT 2"
+      ).all(a);
+      expect(times[0].recorded_at).toBeGreaterThanOrEqual(times[1].recorded_at);
+      const snapshot = writer
+        .prepare<
+          [string, number],
+          { json: string }
+        >("SELECT json(property_values) json FROM semantic_object_versions WHERE object_kind='document' AND object_id=? AND revision=?")
+        .get(a, applied);
+      assert(snapshot);
+      expect(JSON.parse(snapshot.json)).toMatchObject({
+        [year.id]: 2021,
+        [status.id]: status.options[0].id,
+      });
+      fields.withUndo(change.changeId, commit => {
+        layer.setValues(write(a), { 状态: '读完' });
+        commit();
+      });
+      expect(read(a).values).toMatchObject({
+        [year.id]: '2021',
+        [status.id]: status.options[1].id,
+      });
+      expect(read(b).values[year.id]).toBe('约 2019');
+      expect(read(c).values[year.id]).toBe('2025');
+      expect(
+        first.prepare("SELECT 1 FROM semantic_retype_publications WHERE state<>'published'").get()
+      ).toBeUndefined();
+    } finally {
+      writer.close();
+      first.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('v87 工作区升级后仍能读取原快照，并能提交和撤回新的改型', async () => {
+  const { db, research, research2, year, a } = seed();
+  const dir = mkdtempSync(join(tmpdir(), 'semantic-retype-v87-'));
+  const file = join(dir, 'workspace.sqlite');
+  const migrated = new DatabaseService(file);
+  try {
+    await db.backup(file);
+    const legacy = new Database(file);
+    const historyQuery = "SELECT revision, json(property_values) AS vals FROM semantic_object_versions WHERE object_kind='document' AND object_id=? ORDER BY revision";
+    let original: unknown[];
+    try {
+      // 还原 v87 快照与触发器依赖的边界，保留真实文档、标签、字段和每一版快照。
+      legacy.exec(`DROP VIEW semantic_published_versions;
+        DROP TRIGGER semantic_displace_draft_version;
+        DROP INDEX idx_semantic_versions_retype;
+        ALTER TABLE semantic_object_versions DROP COLUMN retype_token;
+        DROP TABLE semantic_retype_cells;
+        DROP TABLE semantic_retype_publications;
+        PRAGMA user_version=87`);
+      original = legacy.prepare(historyQuery).all(a);
+    } finally {
+      legacy.close();
+    }
+    migrated.initialize();
+    const current = migrated.getDb();
+    expect(current.prepare(historyQuery.replace('semantic_object_versions', 'semantic_published_versions')).all(a)).toEqual(original);
+    const fields = createSemanticFieldPort(current, research, research2.id);
+    const values = () => createHostSemanticLayer(current).readObject(research, { kind: 'document', id: a }).values;
+    const changed = fields.confirmType(year.id, 'number', fields.previewType(year.id, 'number'));
+    assert(changed.kind === 'changed');
+    expect(values()[year.id]).toBe(2021);
+    fields.undo(changed.changeId);
+    expect(values()[year.id]).toBe('2021');
+    expect(current.pragma('foreign_key_check')).toEqual([]);
+  } finally {
+    migrated.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

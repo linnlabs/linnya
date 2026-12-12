@@ -52,7 +52,7 @@ jobs:
       - name: Build WASM
         run: pnpm run build:wasm
       - name: Build Renderer
-        run: pnpm run build:frontend
+        run: pnpm run guard:renderer-entry-budget
       - name: Build Electron Main
         run: pnpm run build:main
       - name: Build Preload

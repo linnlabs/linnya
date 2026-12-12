@@ -1,15 +1,7 @@
 import type { MessageParams } from '@app/localization';
+import type { DocumentPreviewMessageKey } from './documentPreviewMessageCatalog';
 
-export type DocumentPreviewMessageKey =
-  | 'documentPreview.surface.label'
-  | 'documentPreview.loading'
-  | 'documentPreview.block.missing'
-  | 'documentPreview.detail.failed'
-  | 'documentPreview.error.outsideProject'
-  | 'documentPreview.error.unavailable'
-  | 'documentPreview.error.read'
-  | 'documentPreview.error.open'
-  | 'documentPreview.error.recover';
+export type { DocumentPreviewMessageKey };
 
 export type DocumentPreviewMessageResolver = (
   key: DocumentPreviewMessageKey,

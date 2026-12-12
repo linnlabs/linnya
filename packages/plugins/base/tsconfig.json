@@ -1,0 +1,18 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "strict": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node", "vite/client"],
+    "paths": {
+      "@app/localization": ["packages/plugin-host-contract/renderer/localization.ts"],
+      "@plugin/base/shared": ["packages/plugins/base/src/shared/index.ts"],
+      "@plugin/backend/*": ["packages/plugin-host-contract/backend/*.ts"],
+      "@plugin/renderer/*": ["packages/plugin-host-contract/renderer/*.ts"],
+      "@app/schemas": ["packages/schemas/src/index.ts"],
+      "@app/schemas/*": ["packages/schemas/src/*"]
+    }
+  },
+  "include": ["src", "dev/renderer"],
+  "exclude": ["node_modules", "dev/renderer/vite.config.mts"]
+}

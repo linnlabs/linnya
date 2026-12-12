@@ -12,16 +12,21 @@ function isMissingFileError(error: unknown): boolean {
  */
 export async function writeExportArtifactAtomically(
   filePath: string,
-  bytes: Uint8Array,
-): Promise<void> {
+  bytes: Uint8Array | AsyncIterable<Uint8Array>,
+  signal?: AbortSignal,
+): Promise<number> {
   const stagingPath = path.join(
     path.dirname(filePath),
     `.${path.basename(filePath)}.${randomUUID()}.tmp`,
   );
 
   try {
-    await fs.writeFile(stagingPath, bytes, { flag: 'wx' });
+    await fs.writeFile(stagingPath, bytes, { flag: 'wx', signal });
+    const size = bytes instanceof Uint8Array ? bytes.byteLength : (await fs.stat(stagingPath)).size;
+    if (!size) throw new Error('导出文件内容为空。');
+    signal?.throwIfAborted();
     await fs.rename(stagingPath, filePath);
+    return size;
   } catch (error) {
     await fs.unlink(stagingPath).catch((cleanupError: unknown) => {
       if (!isMissingFileError(cleanupError)) {

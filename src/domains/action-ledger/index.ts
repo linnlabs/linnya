@@ -1,4 +1,5 @@
 export type {
+  ActionLedgerRecordEntry, ObjectActionEntry, RecordLedgerAction,
   ActionActor,
   ActionActorKind,
   ActionExternalActor,
@@ -20,3 +21,6 @@ export { createRunAgentsReader, createSqliteActionLedger, type SqliteActionLedge
 export { readStoredCommandActor, readStoredRunActor } from './infrastructure/sqlite/readStoredRunActor';
 export { getActionLedgerSchemaProviders } from './infrastructure/sqlite/schemaProviders';
 export { currentActionActor, recordScopedDocumentAction, withActionActor } from './infrastructure/actionActorScope';
+export { describeTrashActor, readRecordTrashActors, unknownTrashActor } from './infrastructure/sqlite/trashActors';
+export { readRecordCreations } from './infrastructure/sqlite/readRecordCreations';
+export { readRecordValueChanges } from './infrastructure/sqlite/readRecordValueChanges';

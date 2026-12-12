@@ -5,6 +5,8 @@ import {
   rendererUiPluginRuntimeEntries,
 } from '../../../../../scripts/build/renderer-ui-runtime/rendererUiRuntimeEntryCatalog.mjs';
 
+import { syncLocalFileLinks } from '../orchestration/localFileLinks';
+import { enqueueRendererPluginSync } from '../orchestration/rendererPluginSyncQueue';
 import type { RendererPluginContribution } from '../types';
 import {
   activateRendererPlugin,
@@ -53,6 +55,7 @@ const requiredPluginSdkHostModuleIds = [
   '@plugin/renderer/subrunToolUi',
   '@plugin/renderer/textMeasurement',
   '@plugin/renderer/toolRefreshPort',
+  '@plugin/renderer/localFileLinks',
   '@plugin/renderer/workspaceNavigation',
   '@plugin/renderer/workspaceRuntime',
 ] as const;
@@ -69,6 +72,7 @@ interface RendererPluginEntry {
   readonly rendererUiRange: string;
   readonly entryUrl: string;
   readonly cssUrls: readonly string[];
+  readonly localFileLinksAdmission?: string;
   readonly applicationSurfaceSlot?: 'knowledge-base';
   readonly requestedApplicationSurfaceSlot?: 'knowledge-base';
   readonly sourceKind?: string;
@@ -205,7 +209,6 @@ export interface RuntimeRendererPluginLoaderDiagnostics {
 }
 
 let rendererPluginLoaderRunId = 0;
-let rendererPluginSyncTail: Promise<void> = Promise.resolve();
 let latestRendererPluginLoaderDiagnostics: RuntimeRendererPluginLoaderDiagnostics = {
   runId: 0,
   status: 'idle',
@@ -263,6 +266,7 @@ function isRendererPluginEntry(value: unknown): value is RendererPluginEntry {
     typeof value.version === 'string' &&
     typeof value.rendererUiRange === 'string' &&
     typeof value.entryUrl === 'string' &&
+    (value.localFileLinksAdmission === undefined || typeof value.localFileLinksAdmission === 'string') &&
     (value.applicationSurfaceSlot === undefined || value.applicationSurfaceSlot === 'knowledge-base') &&
     (value.requestedApplicationSurfaceSlot === undefined || value.requestedApplicationSurfaceSlot === 'knowledge-base') &&
     Array.isArray(value.cssUrls) &&
@@ -712,11 +716,14 @@ async function syncActiveRendererPluginEntries(
         registryBeforeActivate: describeRendererPluginRegistryForDiagnostics(),
       });
       await activateRendererPlugin(entry.pluginId);
+      const loadedVersion = getRendererPluginContribution(entry.pluginId)?.meta.version;
+      syncLocalFileLinks(entry.pluginId, loadedVersion === entry.version ? entry.localFileLinksAdmission : undefined);
       diagnostics.phase = 'activate-success';
       logRendererPluginLoadStep('activate-success', entry, {
         registryAfterActivate: describeRendererPluginRegistryForDiagnostics(),
       });
     } catch (error) {
+      syncLocalFileLinks(entry.pluginId);
       removeCssLinksForPlugin(entry.pluginId);
       if (loadedContribution) {
         unregisterRendererPluginContribution(entry.pluginId, loadedContribution);
@@ -779,22 +786,28 @@ async function syncRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOp
     error: null,
   };
   publishRendererPluginLoaderDiagnostics();
-  const rendererEntriesApi = options.rendererEntriesApi ?? window.electronAPI?.plugins?.rendererEntries;
-  if (!rendererEntriesApi) {
-    const error = describeRendererPluginError(new Error(`${rendererPluginLoaderLogPrefix} renderer 插件入口 API 不可用`));
+  try {
+    await syncRendererPluginSnapshot(options, runId);
+  } catch (error) {
+    // 入口列表或宿主模块本身也可能拒绝，文档类型查询需要看到这轮登记的终态。
     latestRendererPluginLoaderDiagnostics = {
       ...latestRendererPluginLoaderDiagnostics,
       status: 'failed',
       completedAt: new Date().toISOString(),
-      hostModules: describeRendererPluginHostModules(),
-      registryBeforeEntriesApi: describeRendererPluginRegistryForDiagnostics(),
-      error,
+      error: describeRendererPluginError(error),
     };
     publishRendererPluginLoaderDiagnostics();
-    console.error(`${rendererPluginLoaderLogPrefix} renderer-entries-api-missing`, {
-      hostModules: describeRendererPluginHostModules(),
-      registry: describeRendererPluginRegistryForDiagnostics(),
-    });
+    throw error;
+  }
+}
+
+async function syncRendererPluginSnapshot(options: RuntimeRendererPluginLoaderOptions, runId: number): Promise<void> {
+  const rendererEntriesApi = options.rendererEntriesApi ?? window.electronAPI?.plugins?.rendererEntries;
+  if (!rendererEntriesApi) {
+    const hostModules = describeRendererPluginHostModules();
+    const registry = describeRendererPluginRegistryForDiagnostics();
+    latestRendererPluginLoaderDiagnostics = { ...latestRendererPluginLoaderDiagnostics, hostModules, registryBeforeEntriesApi: registry };
+    console.error(`${rendererPluginLoaderLogPrefix} renderer-entries-api-missing`, { hostModules, registry });
     throw new Error(`${rendererPluginLoaderLogPrefix} renderer 插件入口 API 不可用`);
   }
 
@@ -815,14 +828,6 @@ async function syncRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOp
   const rawResult = await rendererEntriesApi();
   const result = parseRendererEntriesResult(rawResult);
   if (!result.success) {
-    const error = describeRendererPluginError(new Error(result.error ?? 'renderer 插件入口读取失败'));
-    latestRendererPluginLoaderDiagnostics = {
-      ...latestRendererPluginLoaderDiagnostics,
-      status: 'failed',
-      completedAt: new Date().toISOString(),
-      error,
-    };
-    publishRendererPluginLoaderDiagnostics();
     console.error(`${rendererPluginLoaderLogPrefix} renderer-entries-invalid`, {
       error: result.error,
       result: describeUnknownRendererEntriesResult(rawResult),
@@ -884,7 +889,5 @@ async function syncRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOp
  * 前一次失败只反馈给对应调用方，不会阻断后续同步。
  */
 export function loadRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOptions = {}): Promise<void> {
-  const sync = rendererPluginSyncTail.then(() => syncRuntimeRendererPlugins(options));
-  rendererPluginSyncTail = sync.catch(() => undefined);
-  return sync;
+  return enqueueRendererPluginSync(() => syncRuntimeRendererPlugins(options));
 }

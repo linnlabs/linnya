@@ -51,33 +51,37 @@ try {
   assert.match(overview.snapshot, /行业报告/);
   assert.match(overview.snapshot, /演示稿/);
   copyFileSync(overview.artifacts[0].path, join(evidence, 'overview.txt'));
-  const menu = '.linnya-ui-filter-menu__options';
-  const frames = await run('record', 'frames', '--target', menu, '--at', '20,75,130', '--',
-    'click', '--selector', '.linnya-ui-filter-menu__trigger');
-  assert.equal(new Set(frames.frames.map(frame => frame.sha256)).size, 3, '真实菜单的三个定格时刻应呈现不同画面');
+  const panel = '.project-overview-filter-button__panel';
+  const frames = await run('record', 'frames', '--target', panel, '--at', '20,75,130', '--',
+    'click', '--selector', '.project-overview-filter-button button');
+  assert.equal(new Set(frames.frames.map(frame => frame.sha256)).size, 3, '真实筛选弹层的三个定格时刻应呈现不同画面');
   copyFileSync(frames.artifacts[0].path, join(evidence, 'overview-filter-frames.png'));
   await run('press', 'Escape');
-  await run('wait', '--selector', menu, '--state', 'detached');
-  // 位置列默认不显示：先在列设置里打开，表格里才有下面要用的两行“资料”。
-  await run('click', '--selector', '.project-overview-columns button');
+  await run('wait', '--selector', panel, '--state', 'detached');
+  // 位置列默认不显示：先在“显示的列”里打开，表格里才有下面要用的两行“资料”。
+  const columnsButton = '.project-overview-toolbar button[aria-label="显示的列"]';
+  await run('click', '--selector', columnsButton);
   await run('eval', `[...document.querySelectorAll('.project-overview-columns__item')].find(item => item.textContent.trim() === '位置').click()`);
-  await run('click', '--selector', '.project-overview-columns button');
+  await run('click', '--selector', columnsButton);
   await run('wait', '--selector', '.project-overview__cell--location', '--state', 'visible');
-  // 两行的“位置”都是“资料”：分不出时报歧义并给出 @引用；位置菜单打开时，菜单项优先于表格里的同名文字。
+  // 两行的“位置”都是“资料”：分不出时报歧义并给出 @引用；位置选择框打开时，菜单项优先于表格里的同名文字。
   const ambiguous = await probe('click', 'text=资料');
   assert.equal(ambiguous.error?.code, 'AMBIGUOUS_TARGET', JSON.stringify(ambiguous));
   assert.match(ambiguous.error.hint, /@n\d+ .*；@n\d+ /);
+  await run('click', '--selector', '.project-overview-filter-button button');
+  await run('wait', '--selector', panel, '--state', 'visible');
   const locationFilter = (await run('snapshot', '--grep', '位置', '--json')).entries
     .find(entry => entry.role === 'button' && entry.name === '位置' && 'expanded' in entry.states);
-  assert.ok(locationFilter?.ref, '找不到位置筛选按钮');
+  assert.ok(locationFilter?.ref, '找不到位置选择框');
   await run('click', locationFilter.ref);
-  await run('wait', '--selector', menu, '--state', 'visible');
+  await run('wait', '--selector', '[role="listbox"]', '--state', 'visible');
   await run('click', 'text=资料');
-  await run('wait', '--expr', `[...document.querySelectorAll('.linnya-ui-filter-menu__trigger')]
-    .some(trigger => trigger.innerText.includes('位置：资料'))`);
-  await run('click', 'text=位置：资料');
-  await run('click', 'text=全部位置');
-  await run('wait', '--selector', menu, '--state', 'detached');
+  // 选中后弹层不关，筛选按钮带上条件个数；再从这一行清除。
+  await run('wait', '--expr', `document.querySelector('.project-overview-filter-button .project-overview-toolbar__count')?.textContent.trim() === '1'`);
+  await run('click', '--selector', '.project-overview-filter-panel__row:nth-child(3) .project-overview-filter-panel__clear');
+  await run('wait', '--expr', `!document.querySelector('.project-overview-filter-button .project-overview-toolbar__count')`);
+  await run('press', 'Escape');
+  await run('wait', '--selector', panel, '--state', 'detached');
   const handle = '.project-overview__resize';
   const divider = `(() => {const r=document.querySelector('${handle}').getBoundingClientRect();return r.x+r.width/2})()`;
   const drag = await run('drag', handle, '--by', '80,0', '--steps', '8', '--sample', divider, '--expect-follow', 'x');

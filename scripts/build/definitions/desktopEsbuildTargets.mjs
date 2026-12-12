@@ -1,7 +1,7 @@
 /** Desktop 的 build/watch 共用同一配置；开发启动只改变 sourcemap 和成功事件接收方。 */
 export const desktopEsbuildTargets = {
   main: {
-    entryPoints: ['src/electron-main/index.js'],
+    entryPoints: ['src/electron-main/index.ts'],
     platform: 'node',
     outfile: 'dist/main/main.cjs',
     format: 'cjs',

@@ -7,11 +7,13 @@
   #animated { margin-top: 150px; width: 60px; height: 48px; background: #2547c4; transition: width 400ms linear; }
   #animated.wide { width: 260px; }
   #hover:hover { color: rgb(255, 0, 0); }
+  #hover-action { display: none; }
+  #hover-row:hover #hover-action { display: inline-block; }
   #scrollbox { height: 80px; overflow: auto; }
   #scrollbox div { height: 600px; }
 </style>
 <button id="verify">检查点击</button>
-<button id="hover">悬停</button>
+<span id="hover-row"><button id="hover">悬停</button><button id="hover-action">悬停操作</button></span>
 <button id="animate">开始过渡</button>
 <label>输入 <input id="input"></label>
 <button id="handle">拖动</button>
@@ -23,6 +25,7 @@
   const find = id => document.getElementById(id);
   find('verify').onclick = event => { find('status').textContent = String(event.isTrusted); };
   find('verify').ondblclick = () => { find('status').textContent = 'double'; };
+  find('hover-action').addEventListener('contextmenu', event => event.preventDefault());
   find('animate').onclick = () => requestAnimationFrame(() =>
     requestAnimationFrame(() => find('animated').classList.toggle('wide')));
   find('input').onkeydown = event => {

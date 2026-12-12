@@ -53,6 +53,7 @@ export type {
   HoverTooltipProps,
   HoverTooltipRectangle,
   HoverTooltipWindowFocusPort,
+  NotificationBarPosition,
   NotificationBarProps,
   NotificationType,
   SkeletonBlockProps,
@@ -62,6 +63,13 @@ export type {
   SkeletonRowsSize,
   SkeletonSlots,
 } from './features/feedback';
+export {
+  MiddleTruncateText,
+  isMiddleTruncateTextTruncated,
+  renderMiddleTruncateText,
+  splitMiddleTruncateText,
+} from './features/middle-truncate';
+export type { MiddleTruncateParts, MiddleTruncateTextProps } from './features/middle-truncate';
 export {
   applyTextareaAutoResize,
   CustomTextarea,

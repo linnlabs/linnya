@@ -5,12 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { CONVERSATION_SCHEMAS } from '../../../app-hosts/linnya/adapters/persistence/event-store/conversation.schema';
 import { SQLiteEventStore } from '../../../app-hosts/linnya/adapters/persistence/event-store/sqlite.implementation';
-import * as reader from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
+import { createSqliteUiMessagesReader } from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
 import {
-  hasConversationUiProjectionRebuildFailure,
   recordConversationUiProjectionRebuildFailure,
 } from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/projectionRebuildFailures';
-import { HistoryRepository } from './history.repository';
 import { HistoryService } from './history.service';
 import { createHistoryRouter } from './history.router';
 import { apiFetch, getApiBaseUrl } from '@/shared/services/aiService/common';
@@ -33,18 +31,8 @@ async function setup() {
       VALUES (?, ?, 1, 0, NULL)
     `).run(conversationId, status);
   };
-  const repository = new HistoryRepository(new SQLiteEventStore(db), {
-    readTail: (id, limit) => reader.readTail(db, id, limit),
-    readBefore: (id, cursor, limit) => reader.readBefore(db, id, cursor, limit),
-    readAfter: (id, cursor, limit) => reader.readAfter(db, id, cursor, limit),
-    readAround: (id, anchor, limit) => reader.readAround(db, id, anchor, limit),
-    readWindowRefresh: (id, query) => reader.readWindowRefresh(db, id, query),
-    readRunFinalAnswer: (id, run) => reader.readRunFinalAnswer(db, id, run),
-    readTurnIndex: id => reader.readTurnIndex(db, id),
-    readSubrunTrace: (id, parent, child, options) => reader.readSubrunTrace(db, id, parent, child, options),
-    hasProjectionRebuildFailure: id => hasConversationUiProjectionRebuildFailure(db, id),
-  });
-  const service = new HistoryService(repository,
+  const eventStore = new SQLiteEventStore(db);
+  const service = new HistoryService(eventStore, createSqliteUiMessagesReader(db),
     { requestDeletion: async () => { throw new Error('Unexpected deletion'); } },
     { readPendingConversationIds: async () => new Set(), retryPending: async () => { throw new Error('Unexpected cleanup'); } },
     async () => null,

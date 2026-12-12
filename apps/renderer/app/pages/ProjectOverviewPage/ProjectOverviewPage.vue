@@ -11,6 +11,7 @@
     :knowledge-base-count="knowledgeBaseCount"
     :knowledge-base-available="knowledgeBaseAvailable"
     :presentation="presentation"
+    :extension-tabs="extensionTabs"
     :conversation-actions="conversationActions"
     :running-conversation-ids="runningConversationIds"
     :conversation-history-key="conversationHistoryKey"
@@ -18,6 +19,10 @@
     @open-conversation="handleOpenConversation"
     @open-knowledge-base="handleOpenKnowledgeBase"
   >
+    <template #extension-page="{ pageId }">
+      <ProjectExtensionPage v-for="entry in pages.filter(item => item.id === pageId)" :key="`${projectId}/${entry.id}`"
+        :entry="entry" :project-id="projectId" />
+    </template>
     <template #peek-preview="{ target }">
       <ReadonlyDocumentPreview
         :key="`${target.projectId}:${target.documentId}`"
@@ -39,6 +44,8 @@ import ProjectOverviewView from '@/domains/workspace/features/project-overview/u
 import { useProjectKnowledgeBaseModalStore } from '@/domains/workspace/features/project-overview/store/projectKnowledgeBaseModalStore';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
+import ProjectExtensionPage from './ProjectExtensionPage.vue';
+import { useProjectExtensionTabs } from './orchestration/useProjectExtensionTabs';
 import ReadonlyDocumentPreview from '@/app/workflows/document-preview/ui/ReadonlyDocumentPreview.vue';
 import { useProjectOverviewConversations } from './orchestration/useProjectOverviewConversations';
 import { useProjectOverviewDocumentNavigation } from './orchestration/useProjectOverviewDocumentNavigation';
@@ -52,6 +59,7 @@ const props = defineProps<{
   projectId: string;
 }>();
 
+const { extensionTabs, pages } = useProjectExtensionTabs(toRef(props, 'projectId'));
 const projectsStore = useWorkspaceProjectsStore();
 const knowledgeBaseModalStore = useProjectKnowledgeBaseModalStore();
 const knowledgeSurface = useApplicationSurface('knowledge-base');

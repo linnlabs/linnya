@@ -1,0 +1,81 @@
+# 探针入口探索
+
+用 `pnpm -s probe up --name surface --explore` 新开隐藏实例，或用 `restart --explore` 为已有实例开启探索模式。Main 在应用代码加载前安装拦截，包括 Renderer 尚未出现的启动失败和麦克风授权请求。此模式通过探针引导和专用 Vite 进程注入。日常开发启动、普通探针和正式构建沿用各自的入口。
+
+## 读取入口和系统调用
+
+| 命令 | 结果 |
+| --- | --- |
+| `pnpm -s probe source-ledger` | 扫描工作区里 Git 管理或未忽略的 Vue 单文件组件，列出 `v-on`（含 `@`、动态事件名、对象绑定）和 `v-model`。每个模板元素的 `id` 由仓库相对路径、模板元素路径和绑定事件组成。行列与修饰符用于定位。 |
+| `pnpm -s probe discover --name surface [--within <CSS>]` | 读取标记 `sourceIds`、Chromium 实际注册的 `listeners` 和原生控件。每个候选附无障碍名称、角色、禁用、可见、入视口与中心命中状态。源码标记和实际监听可分别为空。挂在 document 和 window 上的监听单独返回。 |
+| `pnpm -s probe discover --name surface --hover '.tree-item' --max-hovers 20` | 先扫描，再逐个对当前可命中的匹配元素派发可信鼠标移动，重新扫描并返回相对初始状态出现的候选。结果列出初始可悬停数量和实际扫描项。默认最多扫描 20 项，执行后指针停留在最后一项。 |
+| `pnpm -s probe effects --name surface [--since <cursor>]` | 每次返回读取到的系统调用、参数、调用时间、Main PID 和新光标。光标在同一实例重开后仍可续读，`up --fresh` 从新日志开始。记录在实例的 `logs/effects.jsonl`，含本地路径和外链参数。 |
+
+编译器和底账共享同一套 Vue AST 规则。`v-for` 克隆同一个元素时共用源码 ID。原生元素直接带属性，组件使用处由 Vue VNode 钩子给组件的单个根元素补标记，组件内部元素和外部使用处的标记可并存。多根组件、Teleport 根、插槽与结构性 `template` 可能只有底账来源。仅从实际监听发现的元素也保留，供后续区分来源缺失和运行路径未到达。
+
+模板路径使用从根到节点的标签名及同标签兄弟序号，跳过文本和注释。空行、格式调整、脚本收缩及绑定顺序变化保留身份，因此跨提交对账直接匹配 ID。改了模板层级、同标签相邻项的顺序或文件名时，源码身份可能变化，需结合两侧可观察的控件及业务路径确认。行列保留给人工定位。
+
+当前扫描范围是 Renderer 主文档的普通 DOM。运行时的 CSS 路径和命中坐标用来操作当前页面，切换视图后重新发现。声明式菜单的选项身份由菜单模型提供，同一位置多次渲染时仍需按选项身份对账。随包或已编译为产物的插件视图通过监听发现，只有由探针 Vite 从源码编译的视图带标记。
+
+## Main 系统调用清单
+
+Shell API 记录请求后按 Electron 的成功返回形状完成。原生打开和保存按取消返回，确认框按调用方的 `cancelId` 返回。父窗口重载只记录窗口 ID 和选项，避免序列化原生窗口对象。
+
+| 业务入口 | 源码 | 探针行为 |
+| --- | --- | --- |
+| 打开外部链接 | [Shell IPC](../../../../src/electron-main/ipc/handlers/system/shell-ipc.ts) | `shell.openExternal`，记录 URL |
+| 在文件管理器显示路径 | [Shell IPC](../../../../src/electron-main/ipc/handlers/system/shell-ipc.ts) | `shell.showItemInFolder`，记录路径 |
+| 打开后台日志目录 | [后台状态 IPC](../../../../src/electron-main/ipc/handlers/system/app-server-health-ipc.ts) | `shell.openPath`，记录路径 |
+| 打开 OAuth 授权浏览器 | [外部授权浏览器 port](../../../../src/electron-main/desktop-capabilities/external-authorization-browser/createElectronExternalAuthorizationBrowserPort.ts) | `shell.openExternal`，记录 URL |
+| 后台请求定位文件 | [文件定位 port](../../../../src/electron-main/desktop-capabilities/file-reveal/createElectronFileRevealPort.ts) | `shell.showItemInFolder`，记录路径 |
+| 选择文件 | [导出 IPC](../../../../src/electron-main/ipc/export-handlers.ts) | `dialog.showOpenDialog`，共用有父窗口和无父窗口的入口 |
+| 选择目录 | [导出 IPC](../../../../src/electron-main/ipc/export-handlers.ts) | `dialog.showOpenDialog`，同一入口记录目录选择选项 |
+| 为插件导出产物选择路径 | [导出 IPC](../../../../src/electron-main/ipc/export-handlers.ts) | `dialog.showSaveDialog`，取消 |
+| 保存文本文件 | [导出 IPC](../../../../src/electron-main/ipc/export-handlers.ts) | `dialog.showSaveDialog`，取消 |
+| 导出 PDF | [导出 IPC](../../../../src/electron-main/ipc/export-handlers.ts) | `dialog.showSaveDialog`，取消 |
+| 选择图片文件 | [媒体 IPC](../../../../src/electron-main/ipc/handlers/system/media-ipc.ts) | `dialog.showOpenDialog`，取消 |
+| 选择并嵌入图片 | [媒体 IPC](../../../../src/electron-main/ipc/handlers/system/media-ipc.ts) | `dialog.showOpenDialog`，取消 |
+| 界面无法回答时确认关闭 | [窗口管理](../../../../src/electron-main/window-manager.ts) | `dialog.showMessageBox`，有无父窗口都返回「返回应用」 |
+| 启动失败后的处理选择 | [应用生命周期](../../../../src/electron-main/app-lifecycle.ts) | `dialog.showMessageBox`，返回「退出」 |
+| 主窗口未聚焦时发布系统通知 | [桌面通知](../../../../src/electron-main/desktop-capabilities/desktop-notice/createDesktopNoticeDelivery.ts) | `Notification.show`，记录调用后关闭通知对象 |
+
+同一引导还拦截应用生命周期的 `dialog.showErrorBox`（启动失败确认框自身报错时）、macOS 的 `systemPreferences.askForMediaAccess`（返回拒绝）和 Shell IPC 的 `Menu.popup`（记录窗口后结束）。这些调用均可拦截。
+
+探索实例的 Electron 和子进程使用实例目录内独立的 `home/`。外部 Agent 安装可以写入该目录。技能安装夹具只建立合成 Agent 配置目录。原生 Main 复制诊断时只记录写入请求。Renderer 在 preload 中替换 Web Clipboard API、编辑快捷键和 `execCommand` 的复制、剪切及粘贴。日志只记录操作名。每次页面载入都有独立的模拟剪贴板，包含操作系统数据或依赖系统及跨应用粘贴的动作应排除。用 `node scripts/development/features/desktop-probe/acceptance/exploration-isolation.acceptance.mjs` 跑隐藏验收，检查合成技能写入、复制、剪切与粘贴，同时确认系统剪贴板变化计数。
+
+OAuth 流程可能在请求打开浏览器后继续等回调。要探索完整授权业务需使用受控回调夹具。真实系统浏览器、Finder、原生选择框和授权弹窗交互仍走平台验收。出站请求和探针 Workspace 写入各有自己的行为边界，批量动作需要在选择目标和种子时处理。
+
+## 最小 L0 试点
+
+| 命令 | 操作 |
+| --- | --- |
+| `pnpm -s probe seed s2 --name sample-s2` | 新建隐藏实例，通过正式开发 CLI 创建 3 个合成项目、嵌套目录、Markdown 和 Slides，停止后保留种子。 |
+| `pnpm -s probe seed s4 --name sample-s4` | 创建 240 个项目，并在富项目里写 12 层目录与 24 份深层 Markdown。可用 `--projects` 调整项目数。 |
+| `pnpm -s probe explore sidebar --name sidebar-run --from sample-s4` | 从停止的合成种子做 APFS 写时复制分叉。在分叉中检查项目和文件树菜单、悬停、展开与收起、改名和删除。 |
+| `pnpm -s probe explore overview --name overview-run --from sample-s2` | 通过项目菜单打开概览，按文档类型筛选并保存。右键删除当前筛选，比对默认「全部文件」与工具条。 |
+| `pnpm -s probe explore settings --name settings-run --from sample-s2` | 验证添加模型的往返与取消、空表单和非法 URL、回环发现模型、保存及重载。模型夹具只返回固定目录，测试不调用真实服务。 |
+| `pnpm -s probe compare-exploration <基线账本> <候选账本>` | 对账相同试点和种子规模的两份完整报告，输出关键状态里的控件、字段及文案变化，同时列出源码 ID 和覆盖变更。 |
+
+### 可见入口遍历
+
+每轮先保留有业务断言的专项检查，再从试点根和浮层中发现可见入口。候选使用真实监听、原生控件、关联标签、菜单值和标记的组件祖先定位。每次操作后继续扫描，禁用项在后续状态可用时重新加入。菜单和悬停揭开的选项优先。列表以富项目、空项目、目录和文档区分同模板的代表状态，移动目标 UUID 归入同一能力。未标记的入口保留试点范围内的运行时身份。
+
+每次派发前重新读取界面，核对操作类型、来源、控件种类和上下文。仍处在已观察到的可操作状态时复用该状态，离开后关闭浮层、返回或按记录的路径重新打开。重放逐步重新找元素，不保留之前的坐标。普通输入恢复旧值，新建项目名称等后续动作所需的合成值保留在副本中。账本的 `frontier.attempts` 留下发现状态、派发前后状态、分叉序号、动作索引或阻塞原因。状态摘要描述视图和可交互控件，不能证明全部后台数据相同。
+
+离线模板按具体事件处理式标记删除、清空和重置等动作，声明式菜单按选项值标记。运行时再检查危险样式和名称。所有分叉从停止的合成种子串行启动。危险动作和紧接的确认放在分叉末尾，停止后清除工作副本，剩余队列换新分叉。遇到外部账号、真实服务、模型执行、系统文件或放宽权限的确认时保留未满足条件。设置试点只使用回环目录，概览在单独副本增加两段对话、标签、单选字段和保存筛选。侧栏的空白改名在编辑结束且原文档身份和名称保留时按取消处理。
+
+`--max-actions` 默认 650（1 至 1500），`--max-seconds` 默认 420（1 至 1800）。两者由专项检查、复原、组合输入和全部分叉共享。每次派发前检查剩余额度，已经派发的动作、停止和证据写入可以晚于截止时间结束。详见 `limits` 和 `frontier.pending`。
+
+### 账本口径
+
+原始分母为试点内有源码文件的模板和声明式菜单 ID。分子按实际派发成功的动作去重，包含直接操作和操作期间真正执行的 Vue 监听。编译时只在探索模式包装监听，保留调用参数、返回值及函数形参数量。账本的 `direct`、`events` 和 `ids` 分别保留直接目标、收到的事件和归属结果。祖先关系只辅助定位，挂载、过渡等被动通知不计操作。空的组件加载状态表示未知。
+
+`totals` 同时给出原始、排除、可操作、运行时已见和已操作数。无法在试点挂载、只有被动通知或受隔离条件限制的未操作项单列，`rows` 记录类别和理由。需要内容、选择、设置、右键或悬停，以及复原失败和预算耗尽的项仍在可操作分母。跨种子合并按源码 ID 去重，只要任一运行操作过就计入分子，只有在所有相关运行中均排除时才从分母扣除。
+
+运行结束后保留覆盖账本、文案表扫描及对应的可见控件名字、关键状态拼图，自动结束分叉实例。账本包含 Renderer 报错和 Main 重开、无可见效果的点击、几何、浮层关闭或超时、表单、往返和撤销结果。侧栏试点以 0、60、150 ms 为目标延时在项目展开期间切入项目，检查文件树高度、文件行和预留内边距。通用规则命中、文案候选和未达到的覆盖都留作复跑或人工复核，完整对照需要固定语言、视口和种子。
+
+从窗口就绪后到停止前每秒采样一次 RSS，账本列出 Electron 及子进程、含 Vite 和看管器的完整探针实例两种总量。RSS 求和会重复计共享页，用于同机同配置比较。
+
+用 `node scripts/development/features/desktop-probe/acceptance/exploration-pilots.acceptance.mjs` 在 macOS 隐藏窗口串行验证 S4 侧栏、S2 设置与项目概览。该命令生成独立种子，确认分叉中的业务效果与原始种子未变，并打印证据路径。
+
+覆盖状态为 `verified`、`exercised-smoke`、`blocked-by-precondition` 或 `unreached`。按钮禁用、需要外部前置条件或动作出现待确认异常时，有独立的阻塞原因和动作记录。备份后写入仅在分叉中执行，报告校验源种子数据库的摘要。

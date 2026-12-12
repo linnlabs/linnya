@@ -1,0 +1,181 @@
+/*
+ * 项目概览里的“项目管理”页。行高、字号、颜色和内容列宽对照概览的“文件”“对话”两页取同一组 token，
+ * 让三个页签看起来是同一家族；这里不引用宿主的类名或变量，宿主改实现时插件页不跟着坏。
+ */
+.base-management {
+  --base-management-gutter: clamp(var(--space-4), 3vw, var(--space-8));
+
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.base-management__content {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(1180px + 2 * var(--base-management-gutter));
+  margin: 0 auto;
+  padding: var(--space-6) var(--base-management-gutter) var(--space-8);
+}
+
+/* 第二块与上面的列表拉开距离，靠留白分组，不再加分隔线。 */
+.base-management__section {
+  margin-top: var(--space-10);
+}
+
+.base-management__error,
+.base-management__empty {
+  margin: 0;
+  padding: var(--space-4) var(--space-2);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text-tertiary);
+}
+
+.base-management__error {
+  color: var(--color-error-text);
+}
+
+.base-management__table--tasks {
+  --base-management-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1fr)
+    minmax(0, 0.9fr) minmax(0, 2fr);
+}
+
+.base-management__table--tables {
+  --base-management-columns: minmax(0, 2.2fr) minmax(0, 0.6fr) minmax(0, 1.1fr) minmax(0, 0.7fr)
+    minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.base-management__header,
+.base-management__row {
+  display: grid;
+  grid-template-columns: var(--base-management-columns);
+  column-gap: var(--space-4);
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 var(--space-2);
+}
+
+.base-management__header {
+  height: 32px;
+  border-bottom: 1px solid var(--color-border-light);
+  font-size: var(--font-size-body);
+  color: var(--color-text-tertiary);
+}
+
+/* 没有分段标签的区块头自带一条底线，列名行再画一条就成了双线。 */
+.base-management__section + .base-management__table .base-management__header {
+  border-bottom: 0;
+}
+
+.base-management__table [role='rowgroup'] {
+  padding-top: var(--space-1);
+}
+
+.base-management__task-viewport {
+  max-height: clamp(288px, 52vh, 576px);
+  margin-top: var(--space-1);
+  overflow-y: auto;
+}
+
+.base-management__table .base-management__task-canvas {
+  position: relative;
+  padding-top: 0;
+}
+
+.base-management__row {
+  height: 36px;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.base-management__row--virtual {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.base-management__row--pending {
+  cursor: default;
+  pointer-events: none;
+}
+
+.base-management__loading {
+  padding-top: var(--space-2);
+}
+
+.base-management__row:hover {
+  background-color: color-mix(in srgb, var(--color-bg-hover) 55%, transparent);
+}
+
+.base-management__row:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.base-management__cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-management__cell--name {
+  font-size: var(--font-size-prose);
+  color: var(--color-text-primary);
+}
+
+.base-management__cell--muted {
+  color: var(--color-text-tertiary);
+}
+
+.base-management__cell--numeric {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.base-management__ratio {
+  margin-left: var(--space-1-5);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.base-management__create-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.base-management__create-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.base-management__create-label {
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.base-management__create-error {
+  margin: 0;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  color: var(--color-error-text);
+}
+
+.base-management__create-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}

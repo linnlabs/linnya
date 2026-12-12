@@ -1,9 +1,7 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { WebSearchServiceRequest } from '../websearch/definitions/webSearchService';
-import { JinaSearchProvider } from '../websearch/providers/jina';
-import { SerperProvider } from '../websearch/providers/serper';
-import { TavilyProvider } from '../websearch/providers/tavily';
+import { createWebSearchProviderFromConfig } from '../websearch/providers/factory';
 
 function readBody(request: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -118,7 +116,7 @@ describe('Jina Search 与 Tavily BYOK 真实 HTTP 合同', () => {
   });
 
   it('Jina 发送 Bearer Key、站点查询并限制摘要预算和 topK', async () => {
-    const provider = new JinaSearchProvider(config('jina_search', `${origin}/jina`));
+    const provider = createWebSearchProviderFromConfig(config('jina_search', `${origin}/jina`));
     const results = await provider.search({ query: 'Jina query', site: 'example.com', topK: 1 });
 
     expect(observed.jinaAuthorization).toBe('Bearer fixture-jina_search-key');
@@ -133,7 +131,7 @@ describe('Jina Search 与 Tavily BYOK 真实 HTTP 合同', () => {
   });
 
   it('Tavily 发送 Bearer Key，并透传站点、time_range 时间窗和结果预算', async () => {
-    const provider = new TavilyProvider(config('tavily', `${origin}/tavily`));
+    const provider = createWebSearchProviderFromConfig(config('tavily', `${origin}/tavily`));
     const results = await provider.search({
       query: 'Tavily query',
       site: 'example.com',
@@ -150,7 +148,7 @@ describe('Jina Search 与 Tavily BYOK 真实 HTTP 合同', () => {
       include_raw_content: false,
     });
     expect(observed.tavilyBody).not.toHaveProperty('days');
-    expect(provider.describeConditions({ query: 'q', site: 'example.com', recencyDays: 7, language: 'ja' })).toEqual([
+    expect(provider.describeConditions?.({ query: 'q', site: 'example.com', recencyDays: 7, language: 'ja' })).toEqual([
       { condition: 'site', value: 'example.com', execution: 'applied' },
       { condition: 'recency_days', value: '7', execution: 'applied', detail: 'as past week' },
       { condition: 'language', value: 'ja', execution: 'unsupported' },
@@ -164,14 +162,14 @@ describe('Jina Search 与 Tavily BYOK 真实 HTTP 合同', () => {
   });
 
   it('Serper 用 site 运算符和 tbs 时间窗，超过一年不缩窄时间范围', async () => {
-    const provider = new SerperProvider(config('serper', `${origin}/serper`));
+    const provider = createWebSearchProviderFromConfig(config('serper', `${origin}/serper`));
     const results = await provider.search({ query: 'Serper query', site: 'sec.gov', recencyDays: 30, language: 'en', topK: 6 });
 
     expect(observed.serperBody).toEqual({ q: 'site:sec.gov Serper query', num: 6, hl: 'en', tbs: 'qdr:m' });
     expect(results[0]).toMatchObject({ provider: 'serper', publishedAt: 'Nov 5, 2026' });
     await provider.search({ query: 'Serper query', recencyDays: 400 });
     expect(observed.serperBody).not.toHaveProperty('tbs');
-    expect(provider.describeConditions({ query: 'q', recencyDays: 400, language: 'en' })).toEqual([
+    expect(provider.describeConditions?.({ query: 'q', recencyDays: 400, language: 'en' })).toEqual([
       { condition: 'recency_days', value: '400', execution: 'unsupported', detail: 'longer than the largest time range this service offers' },
       { condition: 'language', value: 'en', execution: 'preference' },
     ]);
@@ -179,8 +177,8 @@ describe('Jina Search 与 Tavily BYOK 真实 HTTP 合同', () => {
   });
 
   it('两家响应结构异常时保留统一 invalid_response 失败语义', async () => {
-    const jina = new JinaSearchProvider(config('jina_search', `${origin}/invalid-jina`));
-    const tavily = new TavilyProvider(config('tavily', `${origin}/invalid-tavily`));
+    const jina = createWebSearchProviderFromConfig(config('jina_search', `${origin}/invalid-jina`));
+    const tavily = createWebSearchProviderFromConfig(config('tavily', `${origin}/invalid-tavily`));
     await expect(jina.search({ query: 'invalid' })).rejects.toMatchObject({ kind: 'invalid_response' });
     await expect(tavily.search({ query: 'invalid' })).rejects.toMatchObject({ kind: 'invalid_response' });
   });

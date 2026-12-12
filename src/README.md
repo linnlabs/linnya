@@ -29,7 +29,7 @@
 
 ## 2. 运行入口
 
-Electron 主进程从 `src/electron-main/index.js` 启动，并在创建业务窗口前用随包发布的固定 headless Node 拉起 `app-server-entry.cjs`。App Server 通过严格 bootstrap 获得冻结路径与运行事实，再由 `src/app-hosts/linnya/backend-runtime/orchestration/backendLifecycle.ts` 创建唯一 Backend owner。Main 不加载 Backend bundle，不打开业务数据库，也不承载 HTTP/SSE、Agent、命令输出或插件 Backend。
+Electron 主进程从 `src/electron-main/index.ts` 启动，并在创建业务窗口前用随包发布的固定 headless Node 拉起 `app-server-entry.cjs`。App Server 通过严格 bootstrap 获得冻结路径与运行事实，再由 `src/app-hosts/linnya/backend-runtime/orchestration/backendLifecycle.ts` 创建唯一 Backend owner。Main 不加载 Backend bundle，不打开业务数据库，也不承载 HTTP/SSE、Agent、命令输出或插件 Backend。
 
 Conversation Agent 请求的主链是：
 

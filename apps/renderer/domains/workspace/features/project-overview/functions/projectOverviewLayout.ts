@@ -90,6 +90,14 @@ export function toggleProjectOverviewColumn(layout: ProjectOverviewLayout, id: P
   };
 }
 
+/** 列头菜单“隐藏此列”：只隐藏，不是切换（菜单只出现在显示着的列上，切换也会变成隐藏，但写明意图）。 */
+export function hideProjectOverviewColumn(layout: ProjectOverviewLayout, id: ProjectOverviewColumnId): ProjectOverviewLayout {
+  return {
+    ...layout,
+    columns: layout.columns.map(column => (column.id === id ? { ...column, visible: false } : column)),
+  };
+}
+
 /** 把一列移到另一列的位置；只在显示的列之间拖动，隐藏的列保持相对位置。 */
 export function moveProjectOverviewColumn(
   layout: ProjectOverviewLayout,

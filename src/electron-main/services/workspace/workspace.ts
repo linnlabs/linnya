@@ -1,3 +1,8 @@
+import type { ProjectTrashRestore } from '@app/schemas';
+import { runPluginRecordWrite } from '../../../app-hosts/linnya/application/semantic-records/orchestration/pluginRecordActor';
+import { currentActionActor, describeTrashActor } from '../../../domains/action-ledger';
+import { restoreTrashedNode, saveWorkspaceTrashBatch } from '../../../features/workspace/recycle-bin/infrastructure/workspaceTrash';
+import { insertWorkspaceNodeWithRecordTag } from '../../../app-hosts/linnya/adapters/document-lifecycle/documentRecordTagLifecycle';
 import { createWorkspaceWriteTransaction } from '../../../infra/sqlite/workspaceWriteTransaction';
 import { readActiveWorkspaceSubtreeNodeIds } from '../../../features/workspace/node-deletion';
 /**
@@ -316,16 +321,9 @@ export class WorkspaceService {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
-    stmt.run(
-      id,
-      projectId,
-      parentId,
-      params.type,
-      params.name,
-      params.icon || null,
-      now,
-      now
-    );
+    insertWorkspaceNodeWithRecordTag(this.db, id, {type:params.type, name:params.name, projectId, parentId}, () => {
+      stmt.run(id, projectId, parentId, params.type, params.name, params.icon || null, now, now);
+    });
     const node = this.getNode(id)!;
     this.publishNodeCreated(node);
     return node;
@@ -393,12 +391,20 @@ export class WorkspaceService {
       }
 
       this.db.prepare(`UPDATE workspace_nodes SET deleted_at = ?, updated_at = ? WHERE id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL`).run(now, now, JSON.stringify(deletedNodeIds));
+      saveWorkspaceTrashBatch(this.db, deletedNodeIds, runPluginRecordWrite(() => describeTrashActor(this.db, currentActionActor())));
       return deletedNodeIds;
     });
 
     const deletedNodeIds = deleteSubtree();
     this.publishNodeDeleted(node, deletedNodeIds);
     return deletedNodeIds;
+  }
+
+  restoreTrashedNode(request: ProjectTrashRestore) {
+    return restoreTrashedNode(this.db, request, id => {
+      const node = this.getNode(id);
+      if (node) this.publishNodeCreated(node);
+    });
   }
 
   /**

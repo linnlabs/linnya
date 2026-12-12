@@ -34,10 +34,13 @@ messageProjection/
 
 - **幂等去重**：对带 `event.id` 的事件做 processed 去重。
 - **分发**：按 `event.type` 路由到对应的 projector。
-- **输入权威**：live 只接受 `linnkit/contracts` 的 `SSEEvent`；durable `user_input`
-  是唯一不进入 SSE、但需要生成 timeline message 的 Runtime fact，直接使用正式 `UserInputEvent`。
-- **穷尽处理**：`conversationService.ts` 的 SSE dispatch 与 `messageProjection/index.ts` 的 reducer
-  必须显式处理每个正式 variant。即使某个 variant 不生成 timeline message，也要写出明确分支和原因。
+- **输入权威**：live 只接受 Linnkit 的 `SSEEvent`，包含运行中的插话。起点输入在历史投影中使用正式
+  `UserInputEvent`。Host 的 `user_input_committed` 单独按应用合同校验，交给输入接纳流程。
+- **传输顺序**：`conversationService.ts` 解帧、校验后通过 `onEvent` 串行交付。传输错误和结束信号
+  在 reader 释放后依次交付。`createAssistantStreamCallbacks.ts` 等待请求级接纳，再处理调用方的
+  工具副作用和编辑器写回。专用 Markdown 流不占用会话的轮次与去重身份。
+- **穷尽处理**：只有 `messageProjection/index.ts` 的 reducer 按事件类型分派消息投影。
+  即使某个 variant 不生成 timeline message，也要写出明确分支和原因。
 
 严禁新增 `Replay*Event`、最小事件 interface、按字段 shape 猜 event type，或把未知正式
 variant 留给 `default` 静默忽略。事件字段变化必须先修改 Linnkit contract，再让 TypeScript

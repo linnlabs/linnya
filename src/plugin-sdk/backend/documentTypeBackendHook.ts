@@ -66,6 +66,8 @@ export type {
 // 参数类型只在合同包定义一份：Host 曾各复制一份，合同加字段时复制品没跟上，类型上会静默丢掉插件需要的字段。
 
 export interface DocumentTypeBackendHook {
+  readonly ownsRecordTag?: true;
+  readonly readRecordTagIds?: import('@linnya/plugin-host-contract/backend/documentTypeBackendHook').DocumentTypeBackendHook['readRecordTagIds'];
   readonly preview?: import('@linnya/plugin-host-contract/backend/documentPreview').DocumentPreviewCapability;
   readonly history?: import('@linnya/plugin-host-contract/backend/documentHistory').DocumentHistoryCapability;
   readonly versionDiff?: import('@linnya/plugin-host-contract/backend/documentVersionDiff').DocumentVersionDiffCapability;

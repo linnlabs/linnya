@@ -1,0 +1,472 @@
+// @vitest-environment jsdom
+import type { JsonValue } from '@app/schemas';
+import type {
+  BaseCreateLinkedRow,
+  BaseRowChange,
+  BaseRowWindowSource,
+  BaseWindowRow,
+} from '@plugin/base/shared';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApp, h, nextTick } from 'vue';
+import type {
+  BaseGridColumn,
+  BaseGridRelationCandidate,
+  BaseGridRelationTargetTable,
+  BaseGridTableSource,
+} from '../definitions/gridTypes';
+import { clearTableUndoHistory } from '../orchestration/useTableUndoHistory';
+import BaseGrid from './BaseGrid.vue';
+
+function flushMicrotasks(): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, 20));
+}
+
+function stubViewportGeometry(width = 720, height = 360) {
+  const spies = [
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width),
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height),
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(width),
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(height),
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: width,
+      bottom: height,
+      width,
+      height,
+      toJSON: () => ({}),
+    })),
+  ];
+  return () => {
+    for (const spy of spies) spy.mockRestore();
+  };
+}
+
+function createRelationGridHarness(options?: {
+  readonly targetTables?: readonly BaseGridRelationTargetTable[];
+  readonly initialTargets?: readonly BaseGridRelationCandidate[];
+  readonly failCreateMessage?: string;
+}) {
+  const containerId = `rel-create-${Math.random().toString(36).slice(2, 8)}`;
+  clearTableUndoHistory(containerId);
+
+  const rowStore = new Map<string, { version: number; cells: Record<string, JsonValue> }>([
+    [
+      'r0',
+      {
+        version: 1,
+        cells: {
+          c0: '主记录 A',
+          c1: { kind: 'relation', targets: [{ kind: 'record', id: 'target_existing' }] },
+        },
+      },
+    ],
+    [
+      'r1',
+      {
+        version: 1,
+        cells: {
+          c0: '主记录 B',
+          c1: null,
+        },
+      },
+    ],
+  ]);
+  const rowOrder = ['r0', 'r1'];
+  const listeners = new Set<(change: BaseRowChange) => void>();
+
+  const targetRows: BaseGridRelationCandidate[] = [
+    ...(options?.initialTargets ?? [
+      { kind: 'record', id: 'target_existing', title: '既有客户', subtitle: '客户表' },
+    ]),
+  ];
+  const createCalls: BaseCreateLinkedRow[] = [];
+
+  const columns: BaseGridColumn[] = [
+    { id: 'c0', label: '标题', type: 'text', width: 160 },
+    { id: 'c1', label: '客户', type: 'relation', width: 220, targetTableId: 'tbl_customers' },
+  ];
+
+  function notifyRow(rowId: string, version: number): void {
+    for (const listener of listeners) {
+      listener({ containerId, rowId, version });
+    }
+  }
+
+  function projectRow(rowId: string, columnIds: readonly string[]): BaseWindowRow {
+    const entry = rowStore.get(rowId)!;
+    const cells: Record<string, JsonValue> = {};
+    for (const id of columnIds) cells[id] = entry.cells[id] ?? null;
+    const rel = entry.cells.c1;
+    let relText = '';
+    if (rel && typeof rel === 'object' && !Array.isArray(rel) && rel.kind === 'relation' && Array.isArray(rel.targets)) {
+      relText = rel.targets
+        .map(t => {
+          if (t && typeof t === 'object' && !Array.isArray(t) && typeof t.id === 'string') {
+            return targetRows.find(item => item.id === t.id)?.title ?? t.id;
+          }
+          return '';
+        })
+        .filter(Boolean)
+        .join(', ');
+    }
+    return {
+      rowId,
+      version: entry.version,
+      cells,
+      presentation: {
+        c1: { text: relText, sortKey: relText || null },
+      },
+    };
+  }
+
+  const source: BaseRowWindowSource = {
+    async readWindow(request) {
+      const start = request.window.kind === 'range' ? request.window.start : 0;
+      const slice = rowOrder.slice(start, start + request.window.limit);
+      return {
+        start,
+        rows: slice.map(id => projectRow(id, request.columnIds)),
+        nextCursor: null,
+      };
+    },
+    async count() {
+      return rowOrder.length;
+    },
+    async locate(_query, rowId) {
+      const idx = rowOrder.indexOf(rowId);
+      return idx >= 0 ? idx : null;
+    },
+    subscribe(_cid, listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    async writeCell(req) {
+      const entry = rowStore.get(req.rowId);
+      if (!entry) return { ok: false, code: 'not_found', message: '行不存在' };
+      if (entry.version !== req.expectedVersion) {
+        return { ok: false, code: 'version_conflict', message: '版本冲突' };
+      }
+      entry.version += 1;
+      entry.cells = { ...entry.cells, [req.columnId]: req.value };
+      notifyRow(req.rowId, entry.version);
+      return { ok: true, result: { rowId: req.rowId, columnId: req.columnId, version: entry.version } };
+    },
+    operations: {
+      async addRow() {
+        return { ok: false, code: 'unsupported', message: 'unsupported' };
+      },
+      async deleteRow() {
+        return { ok: false, code: 'unsupported', message: 'unsupported' };
+      },
+      async moveRow() {
+        return { ok: false, code: 'unsupported', message: 'unsupported' };
+      },
+      async saveViewColumns() {
+        return { ok: false, code: 'unsupported', message: 'unsupported' };
+      },
+      async writeCells(req) {
+        const result: Array<{ rowId: string; columnId: string; version: number; value: JsonValue }> = [];
+        for (const item of req.cells) {
+          const entry = rowStore.get(item.rowId);
+          if (!entry) {
+            return {
+              ok: false,
+              code: 'not_found',
+              message: '行不存在',
+              cells: [{ rowId: item.rowId, columnId: item.columnId, code: 'not_found' }],
+            };
+          }
+          if (entry.version !== item.expectedVersion) {
+            return {
+              ok: false,
+              code: 'version_conflict',
+              message: '版本冲突',
+              cells: [{ rowId: item.rowId, columnId: item.columnId, code: 'version_conflict' }],
+            };
+          }
+        }
+        const bumped = new Map<string, number>();
+        for (const item of req.cells) {
+          const entry = rowStore.get(item.rowId)!;
+          if (!bumped.has(item.rowId)) {
+            entry.version += 1;
+            bumped.set(item.rowId, entry.version);
+          }
+          entry.cells = { ...entry.cells, [item.columnId]: item.value };
+          result.push({
+            rowId: item.rowId,
+            columnId: item.columnId,
+            version: entry.version,
+            value: item.value,
+          });
+        }
+        for (const [rowId, ver] of bumped) notifyRow(rowId, ver);
+        return { ok: true, result };
+      },
+      async createLinkedRow(req) {
+        createCalls.push(req);
+        if (options?.failCreateMessage) {
+          return { ok: false, code: 'invalid_definition', message: options.failCreateMessage };
+        }
+        const entry = rowStore.get(req.rowId);
+        if (!entry) return { ok: false, code: 'record_unavailable', message: '要建立关联的记录已不在这张表中。' };
+        if (entry.version !== req.expectedVersion) {
+          return { ok: false, code: 'version_conflict', message: '要建立关联的记录已更改，请刷新后重试。' };
+        }
+        const targetRowId = `target_new_${createCalls.length}`;
+        targetRows.push({
+          kind: 'record',
+          id: targetRowId,
+          title: req.title,
+          subtitle: req.targetTableId,
+        });
+        const prev = entry.cells[req.columnId];
+        const prevTargets =
+          prev && typeof prev === 'object' && !Array.isArray(prev) && prev.kind === 'relation' && Array.isArray(prev.targets)
+            ? prev.targets
+            : [];
+        entry.version += 1;
+        entry.cells = {
+          ...entry.cells,
+          [req.columnId]: {
+            kind: 'relation',
+            targets: [...prevTargets, { kind: 'record', id: targetRowId }],
+          },
+        };
+        notifyRow(req.rowId, entry.version);
+        return { ok: true, result: { targetRowId, version: entry.version } };
+      },
+    },
+  };
+
+  const targetTables: readonly BaseGridRelationTargetTable[] = options?.targetTables ?? [
+    { id: 'tbl_customers', name: '客户表' },
+  ];
+
+  const table: BaseGridTableSource = {
+    source,
+    containerId,
+    columnIds: ['c0', 'c1'],
+    sorts: [],
+    searchRelationTargets: async ({ query }) => {
+      const folded = query.trim().toLowerCase();
+      return folded
+        ? targetRows.filter(item => item.title.toLowerCase().includes(folded))
+        : [...targetRows];
+    },
+    listRelationTargetTables: async () => targetTables,
+  };
+
+  const restoreGeometry = stubViewportGeometry();
+  const host = document.createElement('div');
+  host.style.width = '720px';
+  host.style.height = '360px';
+  document.body.appendChild(host);
+
+  let gridRef: InstanceType<typeof BaseGrid> | null = null;
+  const app = createApp({
+    render() {
+      return h(BaseGrid, {
+        ref: el => {
+          gridRef = el as InstanceType<typeof BaseGrid> | null;
+        },
+        table,
+        columns,
+        rowHeight: 36,
+      });
+    },
+  });
+  app.mount(host);
+
+  return {
+    containerId,
+    host,
+    table,
+    rowStore,
+    targetRows,
+    createCalls,
+    getGrid: () => gridRef,
+    cleanup() {
+      app.unmount();
+      host.remove();
+      restoreGeometry();
+      clearTableUndoHistory(containerId);
+    },
+  };
+}
+
+describe('BaseGrid relation createLinkedRow', () => {
+  const cleanups: Array<() => void> = [];
+
+  afterEach(() => {
+    while (cleanups.length > 0) cleanups.pop()?.();
+  });
+
+  it('shows 新建『xxx』 when no target matches, links created row, and undo unlinks only with notice', async () => {
+    const harness = createRelationGridHarness();
+    cleanups.push(harness.cleanup);
+    await flushMicrotasks();
+
+    const relCell = harness.host.querySelector<HTMLElement>(
+      '.base-grid__cell[data-row-id="r0"][data-column-id="c1"]'
+    );
+    expect(relCell).not.toBeNull();
+    relCell!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await flushMicrotasks();
+
+    const searchInput = document.body.querySelector<HTMLInputElement>(
+      '[data-relation-search="true"] input, input[data-relation-search="true"]'
+    );
+    expect(searchInput).not.toBeNull();
+
+    // 匹配已有目标时不显示新建项。
+    searchInput!.value = '既有';
+    searchInput!.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushMicrotasks();
+    expect(document.body.querySelector('[data-relation-create-row="true"]')).toBeNull();
+
+    // 无匹配目标时显示“新建『xxx』”。
+    searchInput!.value = '新建客户甲';
+    searchInput!.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushMicrotasks();
+
+    const createItem = document.body.querySelector<HTMLElement>('[data-relation-create-row="true"]');
+    expect(createItem).not.toBeNull();
+    expect(createItem!.textContent).toContain('新建『新建客户甲』');
+
+    createItem!.click();
+    await flushMicrotasks();
+    await nextTick();
+
+    expect(harness.createCalls).toHaveLength(1);
+    expect(harness.createCalls[0]).toEqual({
+      containerId: harness.containerId,
+      rowId: 'r0',
+      columnId: 'c1',
+      expectedVersion: 1,
+      targetTableId: 'tbl_customers',
+      title: '新建客户甲',
+    });
+
+    // 目标表已新增一条，来源行已关联两条。
+    expect(harness.targetRows.some(r => r.title === '新建客户甲')).toBe(true);
+    expect(harness.rowStore.get('r0')?.cells.c1).toEqual({
+      kind: 'relation',
+      targets: [
+        { kind: 'record', id: 'target_existing' },
+        { kind: 'record', id: 'target_new_1' },
+      ],
+    });
+
+    // 浮层已关闭且可撤销；撤销只解除关联，不删除目标行，并显示提示。
+    expect(document.body.querySelector('[data-floating-editor="true"]')).toBeNull();
+    const grid = harness.getGrid() as unknown as {
+      undo: () => Promise<{ performed: boolean; notice: string | null }>;
+      redo: () => Promise<{ performed: boolean; notice: string | null }>;
+      getUndoState: () => { canUndo: boolean; canRedo: boolean };
+    };
+    expect(grid.getUndoState().canUndo).toBe(true);
+
+    const undoRes = await grid.undo();
+    await flushMicrotasks();
+    await nextTick();
+    expect(undoRes.performed).toBe(true);
+    expect(undoRes.notice).toContain('解除关联');
+    expect(harness.targetRows.some(r => r.title === '新建客户甲')).toBe(true);
+
+    const noticeLayer = harness.host.querySelector<HTMLElement>('.base-grid__floating-notice-layer');
+    expect(noticeLayer).not.toBeNull();
+    expect(noticeLayer!.getAttribute('data-grid-status-error')).toBeNull();
+    expect(noticeLayer!.textContent).toContain('解除关联');
+
+    expect(harness.rowStore.get('r0')?.cells.c1).toEqual({
+      kind: 'relation',
+      targets: [{ kind: 'record', id: 'target_existing' }],
+    });
+
+    // 重做重新关联目标行。
+    const redoRes = await grid.redo();
+    await flushMicrotasks();
+    expect(redoRes.performed).toBe(true);
+    expect(harness.rowStore.get('r0')?.cells.c1).toEqual({
+      kind: 'relation',
+      targets: [
+        { kind: 'record', id: 'target_existing' },
+        { kind: 'record', id: 'target_new_1' },
+      ],
+    });
+  });
+
+  it('supports Enter key creation and multiple legal target tables', async () => {
+    const harness = createRelationGridHarness({
+      targetTables: [
+        { id: 'tbl_a', name: 'A 表' },
+        { id: 'tbl_b', name: 'B 表' },
+      ],
+    });
+    cleanups.push(harness.cleanup);
+    await flushMicrotasks();
+
+    const relCell = harness.host.querySelector<HTMLElement>(
+      '.base-grid__cell[data-row-id="r1"][data-column-id="c1"]'
+    );
+    relCell!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await flushMicrotasks();
+
+    const searchInput = document.body.querySelector<HTMLInputElement>(
+      '[data-relation-search="true"] input, input[data-relation-search="true"]'
+    );
+    searchInput!.value = '跨表条目';
+    searchInput!.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushMicrotasks();
+
+    const items = document.body.querySelectorAll<HTMLElement>('[data-relation-create-row="true"]');
+    expect(items).toHaveLength(2);
+    expect(items[0]!.textContent).toContain('新建『跨表条目』（A 表）');
+    expect(items[1]!.textContent).toContain('新建『跨表条目』（B 表）');
+
+    const editorBody = document.body.querySelector<HTMLElement>('[data-editor-type="relation"]');
+    editorBody!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await nextTick();
+    editorBody!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await flushMicrotasks();
+
+    expect(harness.createCalls).toHaveLength(1);
+    expect(harness.createCalls[0]?.targetTableId).toBe('tbl_b');
+    expect(harness.createCalls[0]?.title).toBe('跨表条目');
+  });
+
+  it('keeps popover open and shows error when createLinkedRow fails', async () => {
+    const harness = createRelationGridHarness({
+      failCreateMessage: '目标表没有可写的标题列。',
+    });
+    cleanups.push(harness.cleanup);
+    await flushMicrotasks();
+
+    const relCell = harness.host.querySelector<HTMLElement>(
+      '.base-grid__cell[data-row-id="r1"][data-column-id="c1"]'
+    );
+    relCell!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await flushMicrotasks();
+
+    const searchInput = document.body.querySelector<HTMLInputElement>(
+      '[data-relation-search="true"] input, input[data-relation-search="true"]'
+    );
+    searchInput!.value = '失败条目';
+    searchInput!.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushMicrotasks();
+
+    const createItem = document.body.querySelector<HTMLElement>('[data-relation-create-row="true"]');
+    createItem!.click();
+    await flushMicrotasks();
+
+    expect(document.body.querySelector('[data-floating-editor="true"]')).not.toBeNull();
+    const errEl = document.body.querySelector<HTMLElement>('.base-grid__popover-error');
+    expect(errEl?.textContent).toContain('目标表没有可写的标题列');
+  });
+});

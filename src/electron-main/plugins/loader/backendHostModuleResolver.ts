@@ -1,9 +1,7 @@
 import * as childRunDelivery from '../../../plugin-sdk/backend/childRunDelivery';
 import * as colorPalette from '../../../plugin-sdk/backend/colorPalette';
 import * as runInputQuote from '../../../plugin-sdk/backend/runInputQuote';
-import Module from 'node:module';
-import fs from 'node:fs';
-import path from 'node:path';
+import { withScopedPluginModules } from '../../../shared/host-module-resolution/functions/withScopedPluginModules';
 
 import * as appSchemas from '@app/schemas';
 import * as appFileLocator from '@app/schemas/file-locator';
@@ -42,6 +40,9 @@ import * as textMeasurement from '../../../plugin-sdk/backend/textMeasurement';
 import * as textUnitRuntime from '../../../plugin-sdk/backend/textUnitRuntime';
 import * as toolRuntime from '../../../plugin-sdk/backend/toolRuntime';
 import * as workspaceDocumentProjection from '../../../plugin-sdk/backend/workspaceDocumentProjection';
+import * as semanticRecords from '../../../plugin-sdk/backend/semanticRecords';
+import * as pluginGeneration from '../../../plugin-sdk/backend/pluginGeneration';
+import * as semanticFields from '../../../plugin-sdk/backend/semanticFields';
 import * as semanticTags from '../../../plugin-sdk/backend/semanticTags';
 import * as workspaceRuntime from '../../../plugin-sdk/backend/workspaceRuntime';
 import * as inferenceRuntime from '../../../plugin-sdk/backend/inferenceRuntime';
@@ -55,12 +56,6 @@ import * as workerQueue from '../../../plugin-sdk/backend/workerQueue';
 import * as adoptedHostDataRuntime from '../../../plugin-sdk/backend/adoptedHostDataRuntime';
 import * as vectorRuntime from '../../../plugin-sdk/backend/vectorRuntime';
 import * as modelConfiguration from '../../../plugin-sdk/backend/modelConfiguration';
-
-type CommonJsLoad = (
-  request: string,
-  parent: NodeModule | null | undefined,
-  isMain: boolean
-) => unknown;
 
 const backendHostModules = new Map<string, unknown>([
   ['@app/schemas', appSchemas],
@@ -76,6 +71,9 @@ const backendHostModules = new Map<string, unknown>([
   ['@plugin/backend/childRunDelivery', childRunDelivery],
   ['@plugin/backend/colorPalette', colorPalette],
   ['@plugin/backend/runInputQuote', runInputQuote],
+  ['@plugin/backend/semanticRecords', semanticRecords],
+  ['@plugin/backend/pluginGeneration', pluginGeneration],
+  ['@plugin/backend/semanticFields', semanticFields],
   ['@plugin/backend/semanticTags', semanticTags],
   ['@plugin/backend/documentTypeBackendHook', documentTypeBackendHook],
   ['@plugin/backend/documentImageAsset', documentImageAsset],
@@ -119,74 +117,8 @@ const backendHostModules = new Map<string, unknown>([
   ['@plugin/backend/inferenceFailures', inferenceFailures],
 ]);
 
-function isCommonJsLoad(value: unknown): value is CommonJsLoad {
-  return typeof value === 'function';
-}
-
-function readRawCommonJsLoad(): CommonJsLoad {
-  const load = Reflect.get(Module, '_load');
-  if (!isCommonJsLoad(load)) {
-    throw new Error('[plugin-loader] Node Module._load is not available.');
-  }
-
-  return load;
-}
-
-function callCommonJsLoad(
-  load: CommonJsLoad,
-  request: string,
-  parent: NodeModule | null | undefined,
-  isMain: boolean
-): unknown {
-  return Reflect.apply(load, Module, [request, parent, isMain]);
-}
-
-function normalizeExistingPath(filePath: string): string {
-  try {
-    return fs.realpathSync.native(filePath);
-  } catch {
-    return path.resolve(filePath);
-  }
-}
-
-function isInsideDirectory(filePath: string, directoryPath: string): boolean {
-  const relative = path.relative(directoryPath, filePath);
-  return (
-    relative === '' || (!!relative && !relative.startsWith('..') && !path.isAbsolute(relative))
-  );
-}
-
-function isPluginOwnedParent(parent: NodeModule | null | undefined, pluginDir: string): boolean {
-  if (!parent?.filename) {
-    return false;
-  }
-
-  return isInsideDirectory(normalizeExistingPath(parent.filename), pluginDir);
-}
-
-export function withBackendPluginHostModuleResolver<T>(
-  pluginDir: string,
-  loadContribution: () => T
-): T {
-  const normalizedPluginDir = normalizeExistingPath(pluginDir);
-  const originalLoad = readRawCommonJsLoad();
-  // Node CJS 没有针对 createRequire 的裸 specifier alias API；插件 artifact 又会保留
-  // @plugin/backend/* external。这里必须短暂接管解析，但只允许插件目录内的父模块消费，
-  // 并在本次 backend entry 加载结束后恢复，避免旧实现那种进程级常驻副作用。
-  const scopedLoad: CommonJsLoad = (request, parent, isMain) => {
-    if (isPluginOwnedParent(parent, normalizedPluginDir) && backendHostModules.has(request)) {
-      return backendHostModules.get(request);
-    }
-
-    return callCommonJsLoad(originalLoad, request, parent, isMain);
-  };
-
-  Reflect.set(Module, '_load', scopedLoad);
-  try {
-    return loadContribution();
-  } finally {
-    Reflect.set(Module, '_load', originalLoad);
-  }
+export function withBackendPluginHostModuleResolver<T>(pluginDir: string, loadContribution: () => T): T {
+  return withScopedPluginModules(pluginDir, backendHostModules, loadContribution);
 }
 
 export function resolveBackendPluginHostModuleForTest(specifier: string): unknown {

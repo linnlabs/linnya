@@ -11,6 +11,8 @@
 
 import { Logger } from 'src/shared/logger';
 import type { PendingUserInputRegistry } from './pending-user-inputs/pendingUserInputRegistry';
+import { withClaimRevocationInputs } from './pending-user-inputs/claimRevocationInputs';
+import type { ClaimRevocationNoticeStore } from '../persistence/claim-revocation-notices';
 import { clearDocumentReferenceMarkdownReader } from 'src/plugin-sdk/backend/documentReferences';
 import {
   generateRuntimeEventId,
@@ -98,6 +100,7 @@ export interface AgentRunnerRuntimePort {
   readonly costCollector: LinnyaRunCostCollector;
   /** 前台运行的待送达插话；子运行不经过本服务，不接收插话。 */
   readonly pendingUserInputs?: Pick<PendingUserInputRegistry, 'portFor'>;
+  readonly claimRevocationNotices?: Pick<ClaimRevocationNoticeStore, 'pending'>;
   readonly registeredChildRunInvoker: RegisteredChildRunInvokerPort;
   readonly commandPermissionSettings: CommandPermissionSettingsPort;
   readonly readConversationCommandPermission?: (conversationId: string) => ConversationCommandPermissionSelection;
@@ -173,6 +176,12 @@ export class AgentRunnerService {
       throw new Error('Run checkpoint does not support durable continuation');
     }
     return checkpoint.revision;
+  }
+
+  async willResumeInteractionToModel(runId: string, checkpointRevision: number): Promise<boolean> {
+    const checkpoint = await this.engine.peekCheckpoint(runId);
+    return checkpoint?.nodeId === 'wait_user' && checkpoint.revision === checkpointRevision
+      && !checkpoint.local?.pendingToolCalls?.length;
   }
 
   /** 接纳前物化一次；没有副作用工具或 Provider 调用，持久失败时不能给用户发送接纳回执。 */
@@ -256,8 +265,15 @@ export class AgentRunnerService {
       options,
       ...(userMessageId ? { userMessageId } : {}),
     });
+    const steers = this.runtime.pendingUserInputs?.portFor(runHandle.runId);
+    const notices = this.runtime.claimRevocationNotices;
+    const recoveryInputs = runRequest.recoveryInputs;
+    const revocationInputs = notices && hostPorts.executionCheckpointPort && recoveryInputs
+      && recoveryInputs.options?.run_lane !== 'auxiliary' && recoveryInputs.options?.event_visibility !== 'none'
+      ? withClaimRevocationInputs(steers, () => notices.pending(conversationId, runHandle.runId))
+      : undefined;
     const scopedRuntimeEventSink: graph.RuntimeEventSink = (event, source) =>
-      runtimeEventSink(lifecycleCoordinator.enrichRuntimeEvent(event), source);
+      runtimeEventSink(lifecycleCoordinator.enrichRuntimeEvent(revocationInputs?.decorate(event) ?? event), source);
     const runtimeEventCommitPort = hostPorts.runtimeEventCommitPort;
     const scopedRuntimeEventCommitPort: graph.RuntimeEventCommitPort | undefined =
       runtimeEventCommitPort
@@ -332,7 +348,6 @@ export class AgentRunnerService {
     try {
       // resume 必须使用原 run 注册时冻结的请求，禁止从新请求或历史 metadata 猜 Agent 身份。
       const sessionRequest = execution.kind === 'resume' ? await runHandle.request() : enrichedReq;
-      const recoveryInputs = runRequest.recoveryInputs;
       const bootstrap = recoveryInputs
         ? {
             finalReq: recoveryInputs.request,
@@ -519,7 +534,7 @@ export class AgentRunnerService {
                     )
                   : undefined,
                 // 运行中插话：一批工具结算后、回到模型前由 Linnkit 取用；暂停后继续与批准后继续同样装配。
-                pendingUserInputPort: this.runtime.pendingUserInputs?.portFor(runHandle.runId),
+                pendingUserInputPort: revocationInputs?.port ?? steers,
               };
 
               logger.info('开始执行 GraphExecutor.runUntilYield');

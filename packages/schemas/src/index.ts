@@ -121,6 +121,7 @@ export * from './document-history';
 
 // ============ Agent 可见文件地址空间合同 ============
 export * from './file-locator';
+export * from './local-file-links';
 
 // ============ Command runtime 跨进程合同 ============
 export * from './commands';
@@ -166,6 +167,7 @@ export * from './tools/workspace-file-history';
 export * from './tools/resource-read';
 export * from './tools/skill';
 export * from './tools/image-generation';
+export * from './plugin-generation';
 export * from './tools/web-common';
 export * from './tools/web-search';
 export * from './tools/web-read';
@@ -212,6 +214,7 @@ export * from './project';
 export * from './project-overview';
 export * from './project-saved-filters';
 export * from './semantic-schema-management';
+export * from './semantic-value-parsing';
 export * from './history-time';
 export * from './project-conversations';
 export * from './conversation-activity';
@@ -228,3 +231,6 @@ export { countTextUnitsZhEn, sliceTextByUnitsZhEn, type TextUnitKind } from './t
 export { refIdFromDigest, normalizeRef, stripRefPrefix, isValidRef, BLOCK_REF_PREFIX, type RefIdOptions } from './block-reference';
 
 export { KnowledgeIndexJobStatusSchema, type KnowledgeIndexJobStatus } from './knowledge-base';
+export * from './project-trash';
+export * from './plugin-generation-confirmation';
+export * from './record-claim-revocation';

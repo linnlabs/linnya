@@ -48,6 +48,8 @@ const GIT_LS_FILES_MESSAGE = [
 const sqliteTransactionCall = 'CallExpression[callee.property.name="transaction"]';
 const readSnapshot = ':not(MemberExpression[property.name="deferred"] > CallExpression.object)';
 const explicitWrite = ':not(MemberExpression[property.name="immediate"] > CallExpression.object)';
+// 连接覆写 transaction 时须把父类工厂原样交还，锁模式由实际执行事务的调用方选择。
+const returnParentFactory = ':not(MethodDefinition[key.name="transaction"] ReturnStatement > CallExpression[callee.object.type="Super"])';
 const transactionTestFiles = ['**/__tests__/**', '**/testkit/**', '**/test-utils/**', '**/testing/**', '**/fixtures/**', '**/*.test.*', '**/*.spec.*'];
 const sqliteWriteMessage = '工作区写事务使用 createWorkspaceWriteTransaction；只读快照显式使用 deferred。';
 
@@ -261,7 +263,7 @@ export default [
     ignores: [...transactionTestFiles, 'src/infra/sqlite/workspaceWriteTransaction.ts'],
     rules: {
       'no-restricted-syntax': ['error', {
-        selector: sqliteTransactionCall + readSnapshot,
+        selector: sqliteTransactionCall + readSnapshot + returnParentFactory,
         message: sqliteWriteMessage,
       }],
     },

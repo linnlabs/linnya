@@ -44,8 +44,7 @@ function requireRuntimeDatabase(): Database.Database {
   return runtimeDatabase;
 }
 
-function getDatabaseRuntimeState(pluginId: PluginId): PluginRuntimeState {
-  const db = requireRuntimeDatabase();
+export function readDatabasePluginRuntimeState(db: Database.Database, pluginId: PluginId): PluginRuntimeState {
 
   try {
     const installedRow = db
@@ -131,7 +130,7 @@ export function getPluginRuntimeState(pluginId: PluginId): PluginRuntimeState {
     return testOverride.enabledPluginIds.has(pluginId) ? 'enabled' : 'disabled';
   }
 
-  return getDatabaseRuntimeState(pluginId);
+  return readDatabasePluginRuntimeState(requireRuntimeDatabase(), pluginId);
 }
 
 export function isPluginRuntimeEnabled(pluginId: PluginId): boolean {

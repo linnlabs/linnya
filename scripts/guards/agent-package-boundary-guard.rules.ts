@@ -50,6 +50,7 @@ type RuntimePluginPackageDefinition = {
 };
 
 const RUNTIME_PLUGIN_PACKAGES: readonly RuntimePluginPackageDefinition[] = [
+  { id: 'base', packagePrefix: 'packages/plugins/base/src', rulePrefix: 'BASE-PKG' },
   { id: 'canvas', packagePrefix: 'packages/plugins/canvas/src', rulePrefix: 'CANVAS-PKG' },
   {
     id: 'decision',

@@ -14,4 +14,6 @@ Runtime effect 的身份由已接纳 contribution 中的实际 effect 实例决�
 `registeredPluginDirectories.ts` 是已准入 Backend artifact 目录的唯一内存记录，写入/清除仍由 builtin 装配负责。Worker factory 等运行消费者只读 getter，不反向 import builtin 加载器。目录记录表示来源归属，不单独授予启用状态或高信任能力。
 Renderer 的固定应用槽只由 `rendererApplicationSurfaceTrust.ts` 产品装配映射授予，随 `plugins:renderer-entries` 的 Host 结果传递。已准入 Backend 目录只用于同源核对，不代表授信；开发源码/显式 Backend direct 与生产 resolved bundled artifact 身份分开判断，packaged 不用开发环境变量授权。artifact 身份比较复用构建后的 SHA512SUMS，不宣称发布方验签。通用 loader/registry 不持有知识库 ID 规则，普通磁盘插件自报 builtin 无效。
 
+[本地文件链接准入](./localFileLinksAdmission.ts)在 Renderer 入口装配时复用同一来源检查。只有实际 manifest 声明 `localFileLinks`、已启用且版本与登记目录一致的插件才取得当前装配标识。停用或卸载时立即撤回标识。每次使用时 Main 通过私有通道复核运行身份，App Server 不接收文件地址。桌面授权与查询规则见 [Desktop 文件链接](../../../electron-main/desktop-capabilities/local-file-links/README.md)。
+
 Core Agent 能装配的插件工具只由 `productPluginTools.ts` 授予：它读取知识库公开 manifest 的 `coreAgentTools` 作为产品发行的授权上限，安装版本只能收窄，装配时还要求来源可信（知识库是唯一历史例外，见 [产品模型](../../../../docs/product-model-overview.md)）。它和 citation 领域按知识库历史名称解码旧事件，是 Core 仅有的两处具体插件依赖，都直接引用插件文件并记在 `.baseline/host-plugin-id-references.txt`；不经插件目录里的中转文件，否则插件 ID 门禁看不到。

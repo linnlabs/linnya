@@ -1,0 +1,141 @@
+/* 视图页签条样式：全部消费 @linnya/renderer-ui 语义与刻度令牌。 */
+
+.base-view-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-1) var(--base-document-chrome-inset);
+  box-sizing: border-box;
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  background-color: var(--color-bg-default);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-default);
+}
+
+.base-view-tabs__list {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.base-view-tabs__list::-webkit-scrollbar {
+  display: none;
+}
+
+.base-view-tabs__tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 0 0 auto;
+  height: var(--control-height-sm);
+  max-width: 220px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  transition:
+    background-color var(--duration-micro) var(--ease-standard),
+    color var(--duration-micro) var(--ease-standard);
+}
+
+.base-view-tabs__tab:hover {
+  background-color: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.base-view-tabs__tab--active {
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-view-tabs__tab--active.base-view-tabs__tab--with-menu {
+  padding-right: var(--space-1);
+}
+
+.base-view-tabs__tab--dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+
+.base-view-tabs__tab--drop-before::before,
+.base-view-tabs__tab--drop-after::after {
+  content: '';
+  position: absolute;
+  top: var(--space-1);
+  bottom: var(--space-1);
+  width: 2px;
+  border-radius: var(--radius-xs);
+  background-color: var(--color-accent);
+  pointer-events: none;
+}
+
+.base-view-tabs__tab--drop-before::before {
+  left: -3px;
+}
+
+.base-view-tabs__tab--drop-after::after {
+  right: -3px;
+}
+
+.base-view-tabs__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.base-view-tabs__trigger:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
+  border-radius: var(--radius-xs);
+}
+
+.base-view-tabs__icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}
+
+.base-view-tabs__tab--active .base-view-tabs__icon {
+  color: var(--color-text-primary);
+}
+
+.base-view-tabs__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-view-tabs__rename-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 96px;
+  max-width: 180px;
+}
+
+.base-view-tabs__menu-btn {
+  flex: 0 0 auto;
+}
+
+.base-view-tabs__add-btn {
+  flex: 0 0 auto;
+}

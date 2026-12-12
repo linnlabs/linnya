@@ -9,11 +9,6 @@
       "count": 1
     }
   },
-  "apps/renderer/app/model-inference/orchestration/unifiedApiService.js": {
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
   "apps/renderer/app/plugins/composables.ts": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 10
@@ -316,11 +311,6 @@
       "count": 2
     }
   },
-  "apps/renderer/domains/editor/blocks/BaseBlock.js": {
-    "no-unused-vars": {
-      "count": 3
-    }
-  },
   "apps/renderer/domains/editor/blocks/CodeBlock/keyboard/CodeBlockKeys.js": {
     "no-unused-vars": {
       "count": 2
@@ -402,11 +392,6 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/editor/blocks/QuoteBlock.js": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/editor/blocks/TableBlock/TableBlock.js": {
     "no-unused-vars": {
       "count": 2
@@ -460,11 +445,6 @@
   "apps/renderer/domains/editor/blocks/TableBlock/extensions/TableColumnResizeExtension.js": {
     "no-unused-vars": {
       "count": 1
-    }
-  },
-  "apps/renderer/domains/editor/blocks/TableBlock/extensions/TableHeaderSyncPlugin.js": {
-    "no-unused-vars": {
-      "count": 3
     }
   },
   "apps/renderer/domains/editor/blocks/TableBlock/extensions/TableKeyboardExtension.js": {
@@ -704,11 +684,6 @@
       "count": 2
     }
   },
-  "apps/renderer/domains/editor/features/AiWriting/examples/usageExample.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "apps/renderer/domains/editor/features/AiWriting/keyboard/AiInteraction.js": {
     "no-unused-vars": {
       "count": 5
@@ -868,6 +843,11 @@
       "count": 6
     }
   },
+  "apps/renderer/domains/editor/features/Revision/utils/pending/__test__/nonInsertPendingRevisionBatchApplier.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    }
+  },
   "apps/renderer/domains/editor/features/Revision/utils/pending/__test__/pendingExecutionPlan.spec.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
@@ -876,11 +856,6 @@
   "apps/renderer/domains/editor/features/Revision/utils/pending/__test__/pendingTableBlockApplier.spec.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 14
-    }
-  },
-  "apps/renderer/domains/editor/features/Revision/utils/pending/__test__/updatePendingRevisionApplier.spec.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 10
     }
   },
   "apps/renderer/domains/editor/features/Revision/utils/pending/insertPendingRevisionApplier.ts": {

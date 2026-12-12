@@ -403,8 +403,9 @@ describe('撤回与恢复按当前定义整理值', () => {
     }
     const change = layer.changePropertyType('数额', 'number');
     // 早期差量没有 after，旧规则把两份原文都写成了 123，之后用户把第二份改为 99。
-    db.prepare(`UPDATE semantic_schema_changes SET undo_json = json_remove(undo_json,
-      '$.values[0].after', '$.values[1].after') WHERE id = ?`).run(change.id);
+    db.prepare(`UPDATE semantic_schema_changes SET undo_json=json_set(json_remove(undo_json,'$.historyToken'),'$.values',(
+      SELECT json_group_array(json_object('kind',kind,'id',id,'before',json(before_json))) FROM semantic_retype_cells
+      WHERE token=json_extract(semantic_schema_changes.undo_json,'$.historyToken'))) WHERE id=?`).run(change.id);
     set('a', { 数额: 123 });
     set('b', { 数额: 99 });
     layer.undoChange(change.id);

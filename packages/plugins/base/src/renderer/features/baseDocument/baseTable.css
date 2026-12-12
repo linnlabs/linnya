@@ -1,0 +1,111 @@
+/* 表格弹窗和搜索框可挂载到文档外，字号随控件走。 */
+:is(input, textarea).base-table-text-control {
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.base-table {
+  position: relative;
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+/* 看板、画廊的提示条：与 Agent 审阅条放不开时由 useFloatingNoticeLift 抬到审阅条上方。 */
+.base-table__floating-notice-layer {
+  position: absolute;
+  inset: 0 0 var(--base-floating-notice-lift, 0px) 0;
+  z-index: var(--linnya-ui-layer-status);
+  pointer-events: none;
+}
+
+/*
+ * 表格铺满编辑区左右，表头、格线与底部统计都贴边；浮在表格上下的 chrome（视图页签、工具条卡片、
+ * Agent 审阅条、底部统计文字）统一离边这一个距离，只在这里定义。页签、工具条、网格与审阅各 feature 只读这个变量。
+ */
+.base-document {
+  --base-document-chrome-inset: var(--space-3);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.base-document__error {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+.base-document__error-text {
+  margin: 0;
+  max-width: 420px;
+  text-align: center;
+  color: var(--color-error-text);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+.base-document__grid-detail,
+.base-document > .base-table {
+  flex: 1;
+  min-height: 0;
+}
+
+/*
+ * 表格区：视图工具条 + 网格（或看板、画廊）与详情。它是放大查看时详情的定位容器（盖住工具条与网格）。
+ * 详情并排还是浮起由详情面板按自己的宽度判断（栏宽可拖动，固定断点的容器查询不再适用）。
+ */
+.base-document__table-area {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.base-document__actions {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+.base-document__grid-detail {
+  display: flex;
+  min-width: 0;
+}
+.base-document__grid-detail > :is(.base-grid, .base-board, .base-gallery) {
+  flex: 1;
+  min-width: 0;
+}
+
+.base-document__tabs {
+  display: flex;
+  align-items: center;
+}
+.base-document__tabs > nav {
+  min-width: 0;
+  flex: 1;
+}
+.base-document__more {
+  position: relative;
+}
+.base-document__more .base-document__csv-menu {
+  top: calc(100% + var(--space-2));
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  width: max-content;
+}
+.base-document__csv-menu .base-document__actions {
+  flex-direction: column;
+  align-items: stretch;
+}

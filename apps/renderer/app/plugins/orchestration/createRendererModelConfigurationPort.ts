@@ -1,8 +1,11 @@
+import { generationAvailability } from '@linnya/plugin-host-contract/renderer/generation/availability';
 import { watch } from 'vue';
-import { PromptKeys } from '@app/schemas';
+import { apiFetch, getApiBaseUrl } from '@shared/services/localApiClient';
+import { GenerationReadinessFactsSchema, PromptKeys } from '@app/schemas';
 import type { RendererModelConfigurationPort } from '@linnya/plugin-host-contract/renderer/modelConfiguration';
 import {
   readEffectiveModelPurposeBinding,
+  synchronizeModelCatalogSnapshot,
   readEffectiveAuxiliaryModelPurposeBinding,
   useModelCatalogReadModel,
   registerEmbeddingModelChangeImpactPort,
@@ -17,11 +20,27 @@ export function createRendererModelConfigurationPort(): RendererModelConfigurati
     return model ? model.display_name || model.name || model.model_name || model.id : null;
   };
   return {
+    async readGenerationAvailability() {
+      // 冷启动时快照可能尚未到达；后台同步也能读到最新设置，且不改变设置页的错误提示。
+      try {
+        await synchronizeModelCatalogSnapshot();
+        const text = readEffectiveModelPurposeBinding('primary');
+        const image = readEffectiveModelPurposeBinding('image_generation');
+        const query = new URLSearchParams();
+        if (text) query.set('text', text);
+        if (image) query.set('image', image);
+        const response = await apiFetch(`${await getApiBaseUrl()}/api/v1/models/generation-availability?${query}`);
+        if (!response.ok) return generationAvailability(null);
+        return generationAvailability(GenerationReadinessFactsSchema.parse(await response.json()));
+      } catch { return generationAvailability(null); }
+    },
     readPurposeModelId: readEffectiveModelPurposeBinding,
     readAuxiliaryModelId: () => readEffectiveAuxiliaryModelPurposeBinding(PromptKeys.KNOWLEDGE_GRAPH_EXTRACTION),
     readModelDisplayName: modelName,
     subscribeChanges(listener) {
       return watch(() => [
+        readEffectiveModelPurposeBinding('primary'),
+        readEffectiveModelPurposeBinding('image_generation'),
         readEffectiveModelPurposeBinding('embedding'),
         readEffectiveModelPurposeBinding('rerank'),
         readEffectiveModelPurposeBinding('pdf_ocr'),

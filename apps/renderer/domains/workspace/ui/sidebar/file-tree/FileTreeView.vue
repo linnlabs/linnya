@@ -8,7 +8,7 @@
       @mouseenter="isHeaderHovered = true"
       @mouseleave="isHeaderHovered = false"
     >
-      <h2 class="project-title-text">{{ currentProjectName }}</h2>
+      <h2 class="project-title-text"><MiddleTruncateText :text="currentProjectName" /></h2>
       <div class="header-actions">
         <IconButton
           :label="workspaceMessage('workspace.sidebar.fileTree.newFolder')"
@@ -173,14 +173,13 @@
 <script setup>
 import { provide, ref, computed } from 'vue';
 import TreeItem from './TreeItem.vue';
-import { IconButton } from '@linnya/renderer-ui';
+import { IconButton, MiddleTruncateText } from '@linnya/renderer-ui';
 import { FolderAddIcon } from '@linnya/renderer-ui/icons';
 import { DocumentAddIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import { CustomSelect, DropdownTransition, useAnchoredPosition } from '@linnya/renderer-ui';
 import { ChevronIcon, LinnyaIcon } from '@linnya/renderer-ui/icons';
 import BatchExportMarkdownModal from '../../../features/import-export/ui/export/BatchExportMarkdownModal.vue';
-import { batchExportProjectAsMarkdown } from '../../../features/import-export/services/batchExportService';
 import { describeBatchExportResult } from '../../../functions/describeBatchExportResult';
 import { useWorkspaceTree } from '../../../tree';
 import { useNotificationStore } from '@/app/notification';
@@ -325,6 +324,7 @@ const handleMoreMenuSelection = (value) => {
 };
 
 const handleBatchExportConfirm = async (settings) => {
+  const { batchExportProjectAsMarkdown } = await import('../../../features/import-export/services/batchExportService');
   const result = await batchExportProjectAsMarkdown({
     treeStore,
     settings,

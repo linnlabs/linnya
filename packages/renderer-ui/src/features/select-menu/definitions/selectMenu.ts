@@ -10,7 +10,8 @@ export type CustomSelectVariant = 'default' | 'minimal';
 
 export type CustomSelectOptionVariant = 'default' | 'warning' | 'danger';
 
-export type CustomSelectOptionLabelOverflow = 'visible' | 'ellipsis' | 'marquee-on-hover';
+/** 选项标签放不下时：完整显示、末尾省略、中间省略（文件名、文档名等结尾有区分度的名称）、悬停滚动。 */
+export type CustomSelectOptionLabelOverflow = 'visible' | 'ellipsis' | 'middle-ellipsis' | 'marquee-on-hover';
 
 export type CustomSelectOptionsMotionDirection = 'down' | 'up';
 /** 面板左沿对齐触发器（start）还是右沿对齐（end）；右对齐用于放在行尾的图标菜单。 */

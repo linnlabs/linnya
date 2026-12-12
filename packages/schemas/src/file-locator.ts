@@ -251,6 +251,20 @@ export function formatConversationFileLocator(relativePath: string): Conversatio
   return ConversationFileLocatorSchema.parse(`conversation:/${relativePath}`);
 }
 
+/** 只解释规范地址本身，跨平台展示原路径时不查询本机文件系统。 */
+export function hostFileLocatorPath(locator: HostFileLocator): string {
+  const { hostname, pathname } = new URL(locator);
+  const decoded = decodeURIComponent(pathname);
+  if (hostname) return '\\\\' + hostname + decoded.replace(/\//gu, '\\');
+  if (/^\/[A-Za-z]:\//u.test(decoded)) return decoded.slice(1).replace(/\//gu, '\\');
+  return decoded;
+}
+
+export function hostFileLocatorName(locator: string): string {
+  const pathname = new URL(locator).pathname;
+  return decodeURIComponent(pathname.slice(pathname.lastIndexOf('/') + 1)) || pathname;
+}
+
 function encodePathSegment(segment: string): string {
   if (!segment || segment === '.' || segment === '..' || segment.includes('\0')) {
     throw new Error('Host path contains an empty, . or .. segment.');

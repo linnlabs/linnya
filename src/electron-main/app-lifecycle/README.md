@@ -26,7 +26,7 @@ Desktop 从 supervisor 的 `waitForExit()` 接纳 App Server 已退出事实。�
 
 命令执行 owner 的退出收口属于本目录与 [Electron Command Hosts](../commands/README.md) 的组合合同；具体命令终态仍由 Commands owner 提供，窗口层不能自行猜测。
 
-诊断日志也属于 App owner 生命周期。`app-lifecycle.js` 在任何业务日志写入前确定正式日志路径并启用唯一文件 writer，退出时负责 drain。App Server 和 Worker 都只生产严格日志 envelope：App Server 通过非阻塞 reverse RPC、Worker 通过所属 owner 转发，不能自行打开第二个日志文件或让日志反压阻塞业务事件循环。
+诊断日志也属于 App owner 生命周期。`app-lifecycle.ts` 在任何业务日志写入前确定正式日志路径并启用唯一文件 writer，退出时负责 drain。App Server 和 Worker 都只生产严格日志 envelope：App Server 通过非阻塞 reverse RPC、Worker 通过所属 owner 转发，不能自行打开第二个日志文件或让日志反压阻塞业务事件循环。
 
 控制台只是独立的诊断输出端，不决定业务或文件日志是否成功。共享 Logger 的所有等级统一写 stderr，避免转发器安装前的初始化日志污染 App Server 的 stdout control protocol。进程级输出端同时处理同步写入异常、write 回调和 stream error，失败后停止继续写入，文件 writer 仍独立工作。这个策略覆盖启动终端退出后的重复 `EPIPE`，不依赖 Electron 全局 console 的错误策略，也不安装全局异常吞噬器。文件 sink 失败的单次告警同样使用这个输出端，避免双重失败再次触发未捕获异常。自动化启动 App 时应把长期进程的 stdout/stderr 接到有生命周期管理的终端或文件，不能遗留无人读取的临时管道。
 
@@ -40,3 +40,5 @@ Vite 环境或猜默认地址。详见[并行开发](../../../docs/development/e
 
 Backend ready 之前的启动失败由 Main 显示原生对话框，再走同一启动失败收口。对话框不依赖主窗口、Renderer 或 Preload，只有「重新启动」「复制诊断信息」「退出」三个按钮；复制后重新显示同一对话框，不提供删除数据、重置或跳过迁移。原因来自 App Server 的 `startup_failure` 类别（磁盘已满、无法读写数据目录、磁盘读写出错、数据被占用、数据来自更早或更新的版本、数据升级失败、数据文件损坏）；Main 自身的启动失败没有类别，按原因未知说明并附上错误文案。只有版本准入拒绝时才说“原数据没有改动”；迁移失败如实说明停在哪一步、这一步已回滚。诊断信息只含版本、系统、类别、错误码、迁移步骤、数据目录和错误文案，用户主目录写成 `~`。文案与诊断由 `functions/describeStartupFailureDialog.ts` 生成，按钮循环在 `orchestration/presentStartupFailureDialog.ts`。
 凭据文件损坏等可修复错误不能只记日志后静默退出；文件适配器仅提供不含凭据内容的错误消息。
+
+主窗口为消除冷启动白屏与主题闪变，创建时固定使用 `show: false`、带主窗口角色参数 `--linnya-window-role=main`，并从 profile 配置同步读取上次持久化的主题偏好（`'light' | 'dark' | 'moon-blue' | 'system'`）与 `nativeTheme.shouldUseDarkColors` 解析原生窗口 `backgroundColor`（精确对齐 `@linnya/renderer-ui` 的 `--color-bg-default`）。`index.html` 在任何脚本和样式加载前通过内联同步脚本按本地存储与系统偏好设置 `data-linnya-ui-theme` 及初始底色；Renderer 首帧挂载完成并经过 `onNextPaint` 后经 preload 发出 `window-first-paint-ready` 揭示窗口，`createWindowFirstPaintRevealController` 同时维护 `ready-to-show` 短兜底、绝对超时与 `did-fail-load` 兜底，保证异常场景不会永久隐藏。主题偏好与背景色合同唯一定义于 `src/shared/app-lifecycle/definitions/mainWindowPresentation.ts`。

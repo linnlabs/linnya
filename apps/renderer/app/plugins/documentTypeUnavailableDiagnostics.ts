@@ -61,18 +61,20 @@ export function logUnavailableDocumentTypeDiagnostics(
     ? loader.sync?.failures.find((failure) => failure.entry.pluginId === pluginId) ?? null
     : null;
 
-  console.error(`[${options.source}] document-type-unavailable-diagnostics`, {
+  // 加载中是正常过渡态（用户在插件入口同步结束前点了文件），留诊断但不算错误。
+  const log = options.availability.state === 'loading' ? console.info : console.error;
+  log(`[${options.source}] document-type-unavailable-diagnostics`, {
     documentId: options.documentId,
     nodeType: options.nodeType,
     node: options.node ?? null,
     availability: options.availability,
     pluginId,
+    // 后端插件诊断在记录时已写进后端日志，渲染端不保存，这里不重复带；排查时按时间对照后端日志。
     enabledPlugins: {
       hasLoaded: options.enabledPluginsStore.hasLoaded,
       enabledPluginIds: Array.from(options.enabledPluginsStore.enabledPluginIds ?? []),
       states: options.enabledPluginsStore.states,
       error: options.enabledPluginsStore.error,
-      diagnostics: options.enabledPluginsStore.diagnostics,
     },
     rendererRegistry: describeRendererPluginRegistryForDiagnostics(),
     rendererLoader: {

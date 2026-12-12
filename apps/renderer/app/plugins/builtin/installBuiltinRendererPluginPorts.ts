@@ -29,6 +29,8 @@ import { registerRendererDocumentPreviewPort } from '@plugin/renderer/documentPr
 import { createDocumentPreviewRendererPort } from '@/app/workflows/document-preview';
 import { readDocumentTypeIcon } from '@/app/plugins/documentTypePresentation';
 import { registerRendererPluginRuntimePort } from '@plugin/renderer/pluginRuntime';
+import { registerRendererPerfObservabilityPort } from '@plugin/renderer/perfObservability';
+import { createRendererPerfObservabilityPort } from '@/shared/observability';
 import { createRendererPluginRuntimePort } from '../orchestration/createRendererPluginRuntimePort';
 import { useNavigationScope } from '@/app/navigation';
 import { useFileStore } from '@/app/active-document';
@@ -304,6 +306,7 @@ function installComposerCommandPort(): void {
 
 export function installBuiltinRendererPluginPorts(): void {
   registerRendererPluginRuntimePort(createRendererPluginRuntimePort());
+  registerRendererPerfObservabilityPort(createRendererPerfObservabilityPort());
   installApplicationSurfaceHostPorts();
   registerRendererDocumentPreviewPort({
     ...createDocumentPreviewRendererPort(),

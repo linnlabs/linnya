@@ -23,6 +23,7 @@ async function writeBuildOutputs(distDir) {
   await fs.outputFile(path.join(distDir, 'main', 'app-server-backend.cjs'), 'backend');
   await fs.outputFile(path.join(distDir, 'renderer', 'index.html'), '<html></html>');
   await fs.outputFile(path.join(distDir, 'audio-processing.worker.cjs'), 'audio');
+  await fs.outputFile(path.join(distDir, 'semantic-schema.worker.cjs'), 'fields');
   await fs.outputFile(path.join(distDir, 'plugin-runtime.worker.cjs'), 'plugin runtime');
 }
 
@@ -39,7 +40,7 @@ describe('打包只收 dist/ 里 Desktop 自己的构建产物', () => {
     const result = await copyDesktopDistOutputs({ distDir, destinationDir, log: line => logs.push(line) });
 
     expect((await fs.readdir(destinationDir)).sort()).toEqual(
-      ['audio-processing.worker.cjs', 'main', 'plugin-runtime.worker.cjs', 'renderer'],
+      ['audio-processing.worker.cjs', 'main', 'plugin-runtime.worker.cjs', 'renderer', 'semantic-schema.worker.cjs'],
     );
     expect(await fs.readFile(path.join(destinationDir, 'main', 'main.jsc'), 'utf8')).toBe('bytecode');
     expect(result.skipped).toEqual(['dev-plugin-catalog', 'ingestion.worker.cjs', 'runtime-components']);

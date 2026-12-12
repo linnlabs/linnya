@@ -1,5 +1,4 @@
 import type { MessageCatalogContribution } from '@app/localization';
-import type { LayoutMessageKey } from './layoutMessages';
 
 export const LAYOUT_MESSAGE_FALLBACKS = {
   'layout.header.sidebar': '侧边栏',
@@ -90,7 +89,9 @@ export const LAYOUT_MESSAGE_FALLBACKS = {
   'layout.workspaceDocumentExport.noActiveProject': '没有活动项目，无法创建文档',
   'layout.workspaceDocumentExport.editorUnavailable': '编辑器实例不可用（文档打开失败）',
   'layout.workspaceDocumentExport.autoSaveFailed': '内容已插入编辑器，但自动保存失败（请手动保存）',
-} as const satisfies Readonly<Record<LayoutMessageKey, string>>;
+} as const satisfies Readonly<Record<string, string>>;
+
+export type LayoutMessageKey = keyof typeof LAYOUT_MESSAGE_FALLBACKS;
 
 export const LAYOUT_MESSAGE_CATALOG: MessageCatalogContribution = {
   owner: 'app-layout',

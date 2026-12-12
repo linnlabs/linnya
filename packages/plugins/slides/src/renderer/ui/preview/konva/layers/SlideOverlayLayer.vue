@@ -52,6 +52,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { VGroup, VLayer, VLine } from '../konvaComponents';
 import type { EditingInsertionPreview } from '../../../../features/editingPreview';
 import type {
   SourceSelectableElement,
