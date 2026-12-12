@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { coverageIds } from './probeCoverage.mjs';
 import { ProbeError } from '../definitions/probeContract.mjs';
 
@@ -36,6 +37,15 @@ export function sceneFingerprint(scene, scope, ignoredText = []) {
     text, controls, fields: scene.fields.map(field => ({ ...field, value: normalizeFixtureUrl(field.value) })),
     layers: scene.layers, route: scene.route,
   };
+}
+
+// 同一页面的字段、可见菜单项、滚动后可见的控件和裁剪结果会改变审阅内容。光标闪烁、动作名和分叉号都不区分状态。
+export function auditStateId(scene, pilot) {
+  const visible = scene.entries.filter(entry => entry.inView).map(entry =>
+    [entry.name, entry.menuValue, entry.selectedTab, entry.selectedRadio]);
+  return createHash('sha256').update(JSON.stringify([
+    sceneFingerprint(scene, pilot), visible, scene.activeTab, scene.geometry, scene.alerts,
+  ])).digest('hex').slice(0, 16);
 }
 
 export function compareExplorerScenes(before, after, scope, ignoredText) {

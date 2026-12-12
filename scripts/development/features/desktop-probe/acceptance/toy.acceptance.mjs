@@ -142,7 +142,34 @@ try {
     await run('eval', 'document.querySelector("#probe-cover").style.display = "block"');
     assert.ok((await observeExplorerScene(cdp, null, 'body')).geometry.some(issue =>
       issue.type === 'covered-center' && issue.label === '确认'));
+    // 先在最小窗口内看同一批控件，再放大视口。表格裁切、原生滚动和允许横移的控件要能并存。
+    await run('eval', `(() => {
+      const area = document.querySelector('#probe-geometry');
+      area.style = 'position:fixed; inset:10px; background:white; z-index:4000';
+      area.innerHTML = [
+        '<div style="width:200px;overflow:auto;scrollbar-width:none"><div role="table" aria-label="文件" style="width:232px">文档</div></div>',
+        '<div aria-label="面板" style="width:200px;overflow:auto"><div style="width:240px">内容</div></div>',
+        '<div role="tablist" style="width:200px;overflow:auto"><div style="width:260px">标签</div></div>',
+        '<div style="width:200px;overflow:auto;scroll-snap-type:x mandatory"><div style="width:260px">画廊</div></div>',
+        '<div style="width:200px;overflow:auto"><div style="width:201px">舍入</div></div>',
+        '<div style="width:200px;overflow:auto;display:none"><div style="width:232px">未挂出</div></div>',
+        '<div style="position:absolute;top:2000px;width:200px;overflow:auto"><div style="width:232px">屏外</div></div>',
+        '<div style="width:40px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">正常截断的单行文本</div>',
+      ].join('');
+    })()`);
+    const overflow = async () => (await observeExplorerScene(cdp, null, '#probe-geometry')).geometry
+      .filter(issue => issue.type === 'horizontal-overflow');
+    assert.deepEqual(await overflow(), []);
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 0, mobile: false });
+    assert.deepEqual((await overflow()).map(issue => [issue.label, issue.clientWidth, issue.excess]), [
+      ['文件', 200, 32], ['面板', 200, 40],
+    ]);
+    await run('eval', 'document.querySelector("[role=table]").parentElement.style.overflow = "hidden"');
+    assert.ok((await overflow()).some(issue => issue.tableWidth === 232 && issue.overflowX === 'hidden'));
+    await run('eval', 'document.querySelector("[role=table]").style.width = "200px"');
+    assert.deepEqual((await overflow()).map(issue => issue.label), ['面板']);
   } finally {
+    await cdp.send('Emulation.clearDeviceMetricsOverride');
     cdp.close();
     await run('eval', 'document.querySelector("#probe-geometry").remove()');
   }

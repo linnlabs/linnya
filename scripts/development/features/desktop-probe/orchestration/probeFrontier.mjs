@@ -31,7 +31,6 @@ export async function exploreFrontier(run, { pilot, seed, inventory, frontier, q
   const catalog = new Map(inventory.map(row => [row.id, row]));
   const choices = scene => frontierCandidates(scene, pilot, catalog);
   const { pending, finished, blocked } = work;
-  const photographed = new Set();
   const isMenu = scene => scene.entries.some(entry => entry.at && entry.menuValue !== null);
   const usable = candidate => candidate && !candidate.blocked;
   // 恢复菜单时可以再点触发器，不能重复创建同名文件夹或提交同一表单。
@@ -169,12 +168,7 @@ export async function exploreFrontier(run, { pilot, seed, inventory, frontier, q
         const opened = [...job.path, job.key];
         path = candidate.entry.context.tab ? [job.key] : opened;
         const next = job.destructive ? choices(scene) : discover(scene, path);
-        const nextState = stateId(scene, next);
-        attempt.after = nextState;
-        if (!photographed.has(nextState) && (scene.layers.length > fresh.layers.length || candidate.entry.context.tab)) {
-          photographed.add(nextState);
-          await run.photo(job.label);
-        }
+        attempt.after = stateId(scene, next);
         // 破坏性选择只在分叉的末尾执行。确认框继承同一分叉，随后立刻由外层停止并丢弃。
         if (job.destructive) {
           const confirm = [...next.values()].find(item => usable(item) && item.entry.at &&

@@ -18,7 +18,7 @@ const geometryScopes = {
 };
 
 export async function createProbeExplorerRun({ cdp, session, pilot, record, budget, branch }) {
-  const { coverage, actions, frames, comparisons, checkpoints, visibleNames } = record;
+  const { coverage, actions, audit, comparisons, checkpoints, visibleNames } = record;
   const { consume } = budget;
   let network = 0;
   let phase = 'regression';
@@ -38,15 +38,15 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
     return { ...observed, ...scan };
   }
 
-  async function photo(label) {
-    if (frames.length >= 12) return;
-    frames.push({ ...await capturePage(cdp, { settle: false }), label });
-  }
+  const photo = (state, label, flags) => audit.capture(state, {
+    label, branch, actionIndex: actions.length ? actions.length - 1 : null, ...flags,
+  }, () => capturePage(cdp, { settle: false }));
 
   async function checkpoint(label, options) {
     const state = await scene(options);
     checkpoints.push({ label, ...sceneFingerprint(state, pilot) });
-    await photo(label);
+    // 专项断言可只读局部，但整窗审计必须与动作后的全页使用相同口径才能去重。
+    await photo(options?.within ? await scene() : state, label, { checkpoint: true });
     return state;
   }
 
@@ -71,6 +71,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
   async function measure(label, command, execute, { target, verify, retains = false, closing = false,
     quiet = phase === 'regression' ? 150 : 55, current, restoration } = {}) {
     const before = current ?? await scene();
+    if (!actions.length) await photo(before, '初始页面');
     const candidate = await targetEntry(before, target);
     const direct = candidate ? coverage.see(candidate) : [];
     const step = { label, command, phase, branch, restoration, direct };
@@ -120,8 +121,9 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
     const finding = rules.some(rule => rule.outcome === 'finding');
     coverage.exercise(ids, { blocked: finding ? 'action-requires-confirmation' : undefined });
     if (verify && !finding) coverage.exercise(direct, { verified: true });
-    actions.push({ ...step, ids, events, outcome: finding ? 'finding' : 'pass', rules, effects, network: network - startRequests });
-    if (finding) await photo(label);
+    const measured = { ...step, ids, events, outcome: finding ? 'finding' : 'pass', rules, effects, network: network - startRequests };
+    actions.push(measured);
+    measured.screenshot = await photo(after, label, { finding });
     return { before, after, ids, direct, finding };
   }
 
@@ -131,8 +133,8 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       { target, verify: extra.verify, retains: extra.retains, closing: extra.closing, current, restoration });
   };
   return {
-    scene, checkpoint, coverage, actions, frames, comparisons, checkpoints, visibleNames,
-    action, photo,
+    scene, checkpoint, coverage, actions, comparisons, checkpoints, visibleNames,
+    action,
     startFrontier() { phase = 'frontier'; },
     evaluate: expression => evaluate(cdp, expression),
     async openOverview(projectId) {
