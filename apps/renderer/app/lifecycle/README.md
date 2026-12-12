@@ -6,4 +6,6 @@ App 根组件在任何插件初始化等待前注册监听并声明 renderer 就
 
 退出前要用户决定的事由 `ui/WindowCloseDecisionHost.vue` 弹窗询问：收到主进程的询问后新挂载一个确认框（排在其他确认框之上），画出来后回报，再交回返回或继续；Enter 和 Escape 都是返回。主进程改用系统框时会要求收起，收起后不再回答。
 
+窗口恢复沿用完整的页面启动、插件注册与文档导航。应用在首帧握手前订阅 `onWindowRendererRecovered`，收到恢复信号后按当前界面语言显示一次非阻塞提示。普通启动或手动刷新不提示。重载不从旧页面重建编辑器或找回未保存内容。
+
 进程停止、App 退出和命令 owner 收口不属于 renderer；renderer 只报告保存结果并等待 Main 的 typed shutdown 请求。
