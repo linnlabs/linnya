@@ -202,29 +202,29 @@ if (!isConversationFixture) {
 
 app.mount('#app')
 
-if (window.electronAPI && typeof window.electronAPI.markWindowFirstPaintReady === 'function') {
-  onNextPaint(() => {
-    performance.mark('linnya:startup:first-paint-ready')
-    try {
-      const measureEntry = performance.measure(
-        'linnya:startup:to-first-paint',
-        'linnya:startup:theme-applied',
-        'linnya:startup:first-paint-ready',
-      )
-      if (isPerfObservabilityEnabled() && measureEntry && Number.isFinite(measureEntry.duration)) {
-        recordPerfSample({
-          owner: 'startup',
-          step: 'to-first-paint',
-          durationMs: measureEntry.duration,
-        })
-      }
-    } catch (error) {
-      // 忽略清理 mark 后的测量异常
-      void error
+onNextPaint(() => {
+  performance.mark('linnya:startup:first-paint-ready')
+  try {
+    const measureEntry = performance.measure(
+      'linnya:startup:to-first-paint',
+      'linnya:startup:theme-applied',
+      'linnya:startup:first-paint-ready',
+    )
+    if (isPerfObservabilityEnabled() && measureEntry && Number.isFinite(measureEntry.duration)) {
+      recordPerfSample({
+        owner: 'startup',
+        step: 'to-first-paint',
+        durationMs: measureEntry.duration,
+      })
     }
+  } catch (error) {
+    // 忽略清理 mark 后的测量异常
+    void error
+  }
+  if (window.electronAPI && typeof window.electronAPI.markWindowFirstPaintReady === 'function') {
     window.electronAPI.markWindowFirstPaintReady()
-  })
-}
+  }
+})
 
 if (!isConversationFixture) {
   const dispose = startScheduledNotificationNavigation()
