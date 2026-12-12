@@ -12,6 +12,7 @@ const requirements = {
   'restore-missing': '重放前置操作后目标未恢复',
   'requires-provider-refresh': '需要受控供应商目录响应才能验证刷新修复',
   'disabled-in-dom': '当前控件禁用，需要满足表单或选择条件',
+  'selection-disabled': '当前应用场景不允许选择对话，返回工作区后可打开右键菜单',
   'budget': '达到动作或时间上限',
 };
 const external = new Set(['external-account', 'external-network', 'local-runtime', 'native-file', 'requires-model', 'permission']);

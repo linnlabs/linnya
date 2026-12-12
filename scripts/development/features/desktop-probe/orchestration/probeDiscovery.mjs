@@ -21,6 +21,9 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot }, { 
       .map(name => element.getAttribute(name))
       .sort();
   const panel = { sidebar: '.sidebar-shell', settings: '.settings-modal-overlay', overview: '.project-overview' }[pilot];
+  const appScene = pilot === 'sidebar'
+    ? document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s.get('layout')?.state.scene.kind
+    : undefined;
   const floating = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],.asset-preview-backdrop,.project-overview-filter-button__panel,.project-overview-filter-panel,.project-overview-columns,.project-overview-suggestions,.project-overview-save,.context-menu-container';
   const triggers = new Map();
   for (const trigger of root.querySelectorAll('[aria-controls][aria-expanded="true"]')) {
@@ -69,6 +72,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot }, { 
       project: project?.querySelector('.project-row-name')?.textContent.trim(),
       tree: tree && (tree.querySelector('.expand-icon') ? 'folder' : 'document'),
       inlineEditing: Boolean(tree?.classList.contains('is-renaming')),
+      chatSelectionDisabled: Boolean(appScene && appScene !== 'workspace' && element.matches('.chat-list-item')),
       row: element.matches('.project-row,.tree-item'),
       divider: element.matches('.sidebar-shell__divider [role=separator]'),
       createProject: Boolean(element.closest('.create-project-content')) && element.placeholder === '请输入项目名称' && !element.value,

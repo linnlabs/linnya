@@ -18,7 +18,7 @@ export function requireSyntheticClone(session) {
   }
 }
 
-export async function prepareConversationFixture(session, projectId, { permissionFixture = false } = {}) {
+export async function prepareConversationFixture(session, projectId, { permissionFixture = false, workFiles = true } = {}) {
   requireSyntheticClone(session);
   const db = new Database(session.workspaceDb, { fileMustExist: true });
   try {
@@ -46,6 +46,11 @@ export async function prepareConversationFixture(session, projectId, { permissio
   }
   await exec(process.execPath, ['--import', 'tsx', 'scripts/e2e/project-conversations/seedConversationFacts.ts',
     session.root, session.workspaceDb], { cwd: repoRoot, timeout: 30_000 });
+  if (workFiles) await prepareConversationWorkFiles(session);
+}
+
+export async function prepareConversationWorkFiles(session) {
+  requireSyntheticClone(session);
   const { createLocalConversationDirectoryPort } = await tsImport('./infra/adapters/conversation-files/local-directory/index.ts', backend.href);
   const { deriveConversationWorkDirectoryIdentity } = await tsImport('./domains/conversation-files/features/work-directory/index.ts', backend.href);
   // 目录适配器自己追加 ConversationWorkDirectories，和 Host 使用同一个应用数据根。

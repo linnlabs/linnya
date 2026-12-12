@@ -12,7 +12,7 @@ import { readStoppedProbeSeed, requireUnusedProbeName } from './probeSyntheticSe
 import { createCoverageLedger } from '../functions/probeCoverage.mjs';
 import { createExplorationBudget } from '../functions/probeExplorerRules.mjs';
 import { exploreFrontier } from './probeFrontier.mjs';
-import { prepareConversationFixture, prepareOverviewFixture } from './probeOverviewFixture.mjs';
+import { prepareConversationFixture, prepareConversationWorkFiles, prepareOverviewFixture } from './probeOverviewFixture.mjs';
 import { exerciseEmptyBoard, exerciseOverviewConversations, exerciseOverviewCoverage, exerciseSavedFilterEdits } from './probeOverviewCoverage.mjs';
 import { exerciseSidebarAssets } from './probeSidebarAssets.mjs';
 import { exerciseSettingsCoverage, prepareOfflineModelCatalog } from './probeSettingsCoverage.mjs';
@@ -57,7 +57,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
       fresh: true, 'clone-data': cloneData, prepareClone: pilot === 'settings' ? async clone => {
         await prepareOfflineModelCatalog(clone.root);
         // 命令权限 owner 在 App Server 启动时读取各对话的显式档位，须在副本启动前放入夹具。
-        await prepareConversationFixture(clone, seed.primary.id, { permissionFixture: true });
+        await prepareConversationFixture(clone, seed.primary.id, { permissionFixture: true, workFiles: false });
       } : undefined,
     });
     const started = performance.now();
@@ -79,6 +79,8 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
             await fixtureCheck('侧栏资源预览与对话', branch, () => exerciseSidebarAssets(run, projectId));
           }
           if (pilot === 'settings') {
+            // 开发数据容器先由 Desktop 写入准入状态，工作文件不能先占用这个根目录。
+            await prepareConversationWorkFiles(session);
             await exerciseSettingsCoverage(run, (label, execute) => fixtureCheck(label, branch, execute));
           }
         }

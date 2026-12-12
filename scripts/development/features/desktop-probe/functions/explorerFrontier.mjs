@@ -74,7 +74,9 @@ export function frontierCandidates(scene, scope, inventory) {
       /删除|移除|清空|退出登录|重置设置|注销|彻底清除/u.test(entry.name) || entry.menuValue === 'remove';
     for (const operation of operations(entry)) {
       const key = identity(entry, scope, operation, owned);
-      const blocked = restriction ?? (entry.disabled ? 'disabled-in-dom' : undefined);
+      const disabled = entry.disabled ? 'disabled-in-dom' :
+        operation === 'contextmenu' && context.chatSelectionDisabled ? 'selection-disabled' : undefined;
+      const blocked = restriction ?? disabled;
       const candidate = { key, entry, operation, ids, blocked, destructive };
       const previous = result.get(key);
       if (!previous || previous.blocked && !blocked || !previous.entry.at && entry.at && !blocked) result.set(key, candidate);
