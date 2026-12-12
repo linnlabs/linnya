@@ -9,9 +9,14 @@ const state = vi.hoisted(() => ({
   enabled: true,
 }));
 vi.mock('@/app/layout/store/layoutStore', () => ({ useLayoutStore: () => ({
+  state: { layoutMode: 'chat-centric', activeDocument: null },
+  setDocumentOpening: vi.fn(),
   openDocument: () => state.events.push('mount'),
 }) }));
-vi.mock('@/app/navigation', () => ({ useNavigationScope: () => ({ enterProject: vi.fn() }) }));
+vi.mock('@/app/navigation', () => ({
+  useNavigationScope: () => ({ currentScope: { kind: 'project', projectId: 'project' }, enterProject: vi.fn() }),
+  areNavigationScopesEqual: () => true,
+}));
 vi.mock('@/app/active-document', () => ({ useFileStore: () => ({ setFilePath: vi.fn() }) }));
 vi.mock('@/shared/ports/documentSurfaceRuntimePort', () => ({ getDocumentSurfaceRuntimePort: () => ({
   waitForSurfaceReady: async () => { state.events.push('ready'); },

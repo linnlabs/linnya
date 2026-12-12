@@ -287,23 +287,10 @@ export function getDocumentMediaPath(options?: DirectoryPathOptions): string {
   return getAndCreateWorkspaceSubDirectory('DocumentMedia', options);
 }
 
-/**
- * 获取某篇文档的内嵌媒体私有目录。
- *
- * 中文说明：
- * - documentNodeId 来自 workspace_nodes.id，需要先做路径段清洗，避免把业务 ID 当路径拼接；
- * - 清洗后目录名仍稳定可预测，便于后续按文档做人工排查或清理。
- */
-/** 只解析地址，供只读预览使用；读取不能顺带建立文档媒体目录。 */
+/** 只派生地址。预览不能创建目录，插图必须等受管路径逐段检查通过再创建。 */
 export function resolveDocumentMediaDirForNode(documentNodeId: string): string {
   const safeDocumentNodeId = sanitizePathSegment(assertNonEmptyId('documentNodeId', documentNodeId), 120);
-  return path.join(getWorkspaceRoot(), 'DocumentMedia', safeDocumentNodeId);
-}
-
-export function getDocumentMediaDirForNode(documentNodeId: string): string {
-  const directory = resolveDocumentMediaDirForNode(documentNodeId);
-  fs.mkdirSync(directory, { recursive: true });
-  return directory;
+  return path.join(getDocumentMediaPath({ ensureDirectory: false }), safeDocumentNodeId);
 }
 
 /**
@@ -715,7 +702,7 @@ export const pathManager = {
   getResourceLibraryPath,
   getConversationWorkDirectoriesPath,
   getDocumentMediaPath,
-  getDocumentMediaDirForNode,
+  resolveDocumentMediaDirForNode,
   getAudioRecordingsPath,
   getUploadsPath,
   getModelsPath,

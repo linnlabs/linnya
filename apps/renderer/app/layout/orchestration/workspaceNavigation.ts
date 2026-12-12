@@ -1,7 +1,7 @@
 import { nextTick, watch } from 'vue';
 import { onNextPaint } from '@linnya/renderer-ui';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
-import type { ActiveDocument, ActiveDocumentType } from '@/app/layout/definitions/layoutState';
+import type { ActiveDocument, LayoutState } from '@/app/layout/definitions/layoutState';
 import {
   resolveConversationNavigationPlan,
   resolveDocumentNavigationPlan,
@@ -20,7 +20,10 @@ import type {
   WorkspaceNavigationScope,
 } from '@/shared/ports/workspaceNavigationPort';
 import { getDocumentSurfaceRuntimePort } from '@/shared/ports/documentSurfaceRuntimePort';
-import { activateFileSession, getActiveFileSession, isFileSessionOpen, saveDeactivateThen } from '@/domains/workspace/services/file-manager';
+import {
+  activateFileSession, deactivateFileSession, getActiveFileSession, isFileSessionOpen,
+  saveDeactivateThen, type FileSessionDescriptor,
+} from '@/domains/workspace/services/file-manager';
 import { getDocumentRuntimeLoaderByActiveType, getDocumentTypeByActiveType, getDocumentTypeByNodeType, getApplicationSurface, useRendererPluginRegistryRevision } from '@/app/plugins/registry';
 import type {
   DocumentRuntimeLoaderContribution,
@@ -35,11 +38,19 @@ import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
 import { useProjectKnowledgeBaseModalStore } from '@/domains/workspace/features/project-overview/store/projectKnowledgeBaseModalStore';
 
 interface DocumentOpenIntent {
-  id: number;
   controller: AbortController;
+  restoring?: boolean;
+  previous?: DocumentRecoveryPoint;
+  opening?: Promise<void>;
 }
 
-let documentOpenIntentSeq = 0;
+interface DocumentRecoveryPoint {
+  layout: LayoutState;
+  scope: NavigationScope;
+  session: FileSessionDescriptor | null;
+  displayName: string | null;
+}
+
 let currentDocumentOpenIntent: DocumentOpenIntent | null = null;
 let panePlacementSwapTransitionToken = 0;
 
@@ -70,21 +81,35 @@ function runWithoutWorkspacePanePlacementTransition(action: () => void): void {
 function beginDocumentOpenIntent(): DocumentOpenIntent {
   currentDocumentOpenIntent?.controller.abort();
   const intent: DocumentOpenIntent = {
-    id: documentOpenIntentSeq + 1,
     controller: new AbortController(),
   };
-  documentOpenIntentSeq = intent.id;
   currentDocumentOpenIntent = intent;
   return intent;
 }
 
 function cancelDocumentOpenIntent(): void {
-  currentDocumentOpenIntent?.controller.abort();
+  const intent = currentDocumentOpenIntent;
   currentDocumentOpenIntent = null;
+  intent?.controller.abort();
+  // 离开文档区的导航自己接管布局，不能把未打开的文档留给旁路场景。
+  if (intent?.opening) {
+    const layout = useLayoutStore();
+    if (layout.documentOpening) {
+      layout.clearActiveDocument();
+      layout.setDocumentOpening(false);
+    }
+  }
+}
+
+/** 同项目聚焦或打开对话会保留文档区，须等被取消的打开恢复原会话。 */
+async function cancelAndRestoreDocument(): Promise<void> {
+  const intent = currentDocumentOpenIntent;
+  if (!intent?.restoring) intent?.controller.abort();
+  await intent?.opening;
 }
 
 function isCurrentDocumentOpenIntent(intent: DocumentOpenIntent): boolean {
-  return currentDocumentOpenIntent?.id === intent.id && !intent.controller.signal.aborted;
+  return currentDocumentOpenIntent === intent && !intent.controller.signal.aborted;
 }
 
 async function waitForDocumentSurfaceIntent(intent: DocumentOpenIntent, document: ActiveDocument): Promise<boolean> {
@@ -102,10 +127,6 @@ async function waitForDocumentSurfaceIntent(intent: DocumentOpenIntent, document
   return isCurrentDocumentOpenIntent(intent);
 }
 
-function toActiveDocumentType(type: WorkspaceNavigationDocumentType): ActiveDocumentType {
-  return type;
-}
-
 function resolveDocumentType(type: WorkspaceNavigationDocumentType): DocumentTypeContribution {
   const documentType = getDocumentTypeByActiveType(type);
   if (!documentType) {
@@ -115,13 +136,6 @@ function resolveDocumentType(type: WorkspaceNavigationDocumentType): DocumentTyp
     throw new Error(`[workspaceNavigation] document type plugin disabled: ${documentType.pluginId}`);
   }
   return documentType;
-}
-
-function getRequiredFileSessionType(documentType: DocumentTypeContribution): string {
-  if (!documentType.fileSessionType) {
-    throw new Error(`[workspaceNavigation] ${documentType.activeDocumentType} is not registered in file-manager`);
-  }
-  return documentType.fileSessionType;
 }
 
 function getRequiredDocumentRuntimeLoader(
@@ -204,16 +218,167 @@ async function saveCurrentSessionBeforeReplacingSurface(
   await saveDeactivateThen(async () => {});
 }
 
+async function loadDocumentSurface(
+  intent: DocumentOpenIntent,
+  document: ActiveDocument,
+  documentType: DocumentTypeContribution,
+  session: FileSessionDescriptor | null,
+  loadRequest: DocumentRuntimeLoadRequest,
+  mount: () => void,
+): Promise<void> {
+  const fileStore = useFileStore();
+  const activate = (descriptor: FileSessionDescriptor) =>
+    activateFileSession({ ...descriptor, openSignal: intent.controller.signal });
+
+  // 部分插件挂载时就读取会话上下文，Markdown 等则需要先挂载才能装入正文。
+  if (session && documentType.deferSurfaceUntilOpen) {
+    await activate(session);
+    if (!isCurrentDocumentOpenIntent(intent)) return;
+  }
+  mount();
+  await nextTick();
+  if (!await waitForDocumentSurfaceIntent(intent, document)) return;
+  if (!session) {
+    fileStore.setFilePath(document.id, loadRequest.displayName);
+    await nextTick();
+    if (isCurrentDocumentOpenIntent(intent)) {
+      await getRequiredDocumentRuntimeLoader(documentType).load(loadRequest);
+    }
+  } else if (!documentType.deferSurfaceUntilOpen) {
+    await activate(session);
+  }
+}
+
+async function restorePreviousDocument(intent: DocumentOpenIntent, previous: DocumentRecoveryPoint): Promise<void> {
+  const layout = useLayoutStore();
+  const document = previous.layout.activeDocument;
+  const mount = () => layout.restoreDocumentLayout(previous.layout);
+  // 延迟挂载的会话可能已经打开，但 surface 等待超时。关闭它时不能保存未就绪的编辑器。
+  if (getActiveFileSession()) await deactivateFileSession();
+  if (currentDocumentOpenIntent !== intent) return;
+  useFileStore().setFilePath(null);
+  setNavigationScope(previous.scope);
+  if (!document || previous.layout.scene.kind !== 'workspace') {
+    mount();
+    return;
+  }
+
+  const type = resolveDocumentType(document.type);
+  // 删除或转移后的继任导航没有可恢复的旧会话，不能重新挂回已移除的文档。
+  if (type.fileSessionType && !previous.session) {
+    layout.clearActiveDocument();
+    return;
+  }
+  await loadDocumentSurface(intent, document, type, previous.session, {
+    documentId: document.id, projectId: document.projectId, displayName: previous.displayName, parentId: null,
+  }, mount);
+}
+
+function openWorkspaceDocument(
+  request: WorkspaceDocumentNavigationRequest,
+  mode: 'document' | 'target',
+): Promise<void> {
+  const target = mode === 'target';
+  const projectId = resolveDocumentProjectId(request);
+  const documentType = resolveDocumentType(request.type);
+  const layout = useLayoutStore();
+  // 连点时传递最后一次成功打开的恢复点，不能把前一个尚未就绪的目标当成原文档。
+  const previous = currentDocumentOpenIntent?.previous ?? {
+    layout: layout.state,
+    scope: cloneNavigationScope(useNavigationScope().currentScope),
+    session: getActiveFileSession(),
+    displayName: useFileStore().currentFileName,
+  };
+  const intent = beginDocumentOpenIntent();
+  intent.previous = previous;
+  const document = { id: request.documentId, projectId, type: request.type };
+  const scope: NavigationScope = { kind: 'project', projectId };
+  const plan = resolveDocumentNavigationPlan(previous.layout, areNavigationScopesEqual(previous.scope, scope));
+  const loadRequest: DocumentRuntimeLoadRequest = {
+    documentId: document.id, projectId, displayName: request.displayName ?? null,
+    parentId: request.parentId ?? null,
+    ...(request.parameters ? { parameters: request.parameters } : {}),
+  };
+  const session: FileSessionDescriptor | null = documentType.fileSessionType ? {
+    documentId: document.id,
+    displayName: loadRequest.displayName,
+    type: documentType.fileSessionType,
+    payload: {
+      projectId, parentId: loadRequest.parentId, navigationParameters: request.parameters,
+      ...(!target ? { surfacePlacement: plan.placement } : {}),
+    },
+  } : null;
+  const mount = () => {
+    if (target) {
+      layout.openDocument(document);
+      // 引用跳转的组件挂载时就需要读取目标身份，失败时由同一恢复流程清理。
+      useFileStore().setFilePath(document.id, loadRequest.displayName);
+    } else if (plan.placement === 'right-pane') layout.openDocumentInRightPane(document);
+    else if (plan.closeSecondaryPane) layout.openDocumentInMainPaneWithoutSecondary(document);
+    else layout.replaceDocumentInMainPane(document);
+  };
+
+  async function finish(committed: boolean): Promise<void> {
+    // 后续点击已接管时，旧请求既不能回滚布局，也不能解除新目标的输入锁。
+    if (currentDocumentOpenIntent !== intent) return;
+    try {
+      if (!committed && layout.documentOpening) {
+        intent.restoring = true;
+        intent.controller = new AbortController();
+        await restorePreviousDocument(intent, previous);
+      }
+    } catch (error) {
+      // 原文档也无法再打开时，不让恢复失败的编辑器成为新的无会话表面。
+      if (currentDocumentOpenIntent === intent) {
+        layout.clearActiveDocument();
+        await deactivateFileSession();
+        throw error;
+      }
+    } finally {
+      if (currentDocumentOpenIntent === intent) {
+        currentDocumentOpenIntent = null;
+        layout.setDocumentOpening(false);
+      }
+    }
+  }
+
+  async function run(): Promise<void> {
+    let committed = false;
+    try {
+      await saveCurrentSessionBeforeReplacingSurface(target ? null : session);
+      if (currentDocumentOpenIntent !== intent) return;
+      layout.setDocumentOpening(true);
+      if (!isCurrentDocumentOpenIntent(intent)) return;
+      setWorkspaceView(scope);
+      if (!target && session && isFileSessionOpen(document.id, session.type)) {
+        mount();
+      } else {
+        await loadDocumentSurface(intent, document, documentType, session, loadRequest, mount);
+      }
+      if (!isCurrentDocumentOpenIntent(intent)) return;
+      if (!target && plan.closeSecondaryPane) useAssistantStore().clearActiveConversation();
+      committed = true;
+    } catch (error) {
+      if (!intent.controller.signal.aborted) throw error;
+    } finally {
+      await finish(committed);
+    }
+  }
+
+  intent.opening = run();
+  return intent.opening;
+}
+
 export function createWorkspaceNavigation(): WorkspaceNavigationPort {
   const port: WorkspaceNavigationPort = {
     async openWorkspace(scope) {
-      cancelDocumentOpenIntent();
       const layoutStore = useLayoutStore();
       const navigationScope = useNavigationScope();
       const isSameScope = areNavigationScopesEqual(navigationScope.currentScope, scope);
       const isAlreadyInWorkspace = layoutStore.state.scene.kind === 'workspace';
 
       if (isSameScope && isAlreadyInWorkspace) {
+        if (currentDocumentOpenIntent) await cancelAndRestoreDocument();
         // 中文说明：重复进入当前工作区只是聚焦项目壳，不能重置正在查看的对话或文件。
         setWorkspaceView(scope);
         if (scope.kind === 'linnya-assistant') {
@@ -315,11 +480,11 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
     },
 
     async closeWorkspaceDocument() {
-      cancelDocumentOpenIntent();
       const layoutStore = useLayoutStore();
+      const activeDocumentProjectId = layoutStore.state.activeDocument?.projectId ?? null;
+      cancelDocumentOpenIntent();
 
       await saveDeactivateThen(async () => {
-        const activeDocumentProjectId = layoutStore.state.activeDocument?.projectId ?? null;
         layoutStore.closeDocument();
         if (activeDocumentProjectId) {
           setWorkspaceView({ kind: 'project', projectId: activeDocumentProjectId });
@@ -339,64 +504,17 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
     },
 
     async openDocumentTarget(request) {
-      const projectId = resolveDocumentProjectId(request);
-      const documentType = resolveDocumentType(request.type);
-      const documentRuntimeLoader = documentType.fileSessionType
-        ? null : getRequiredDocumentRuntimeLoader(documentType);
-      const fileStore = useFileStore();
-      const layoutStore = useLayoutStore();
-      const intent = beginDocumentOpenIntent();
-      useProjectKnowledgeBaseModalStore().close();
-      setNavigationScope({ kind: 'project', projectId });
-      await saveCurrentSessionBeforeReplacingSurface(null);
-      if (!isCurrentDocumentOpenIntent(intent)) return;
-      const openFileSession = () => activateFileSession({
-        documentId: request.documentId,
-        displayName: request.displayName ?? null,
-        type: getRequiredFileSessionType(documentType),
-        openSignal: intent.controller.signal,
-        payload: { projectId, parentId: request.parentId ?? null, navigationParameters: request.parameters },
-      });
-      // 引用跳转与侧栏打开遵守同一延迟挂载合同：依赖会话身份的 surface 不能先读旧会话。
-      if (documentType.deferSurfaceUntilOpen) {
-        await openFileSession();
-        if (!isCurrentDocumentOpenIntent(intent)) return;
-      }
-      layoutStore.openDocument({
-        id: request.documentId,
-        projectId,
-        type: toActiveDocumentType(request.type),
-      });
-      fileStore.setFilePath(request.documentId, request.displayName ?? null);
-      await nextTick();
-      const isReadyForIntent = await waitForDocumentSurfaceIntent(intent, {
-        id: request.documentId,
-        projectId,
-        type: toActiveDocumentType(request.type),
-      });
-      if (!isReadyForIntent) return;
-      const runtimeLoadRequest: DocumentRuntimeLoadRequest = {
-        documentId: request.documentId,
-        projectId,
-        displayName: request.displayName ?? null,
-        parentId: request.parentId ?? null,
-        ...(request.parameters ? { parameters: request.parameters } : {}),
-      };
-      if (documentRuntimeLoader) {
-        await documentRuntimeLoader.load(runtimeLoadRequest);
-      } else if (!documentType.deferSurfaceUntilOpen) {
-        await openFileSession();
-      }
+      await openWorkspaceDocument(request, 'target');
     },
 
     async openConversation(request) {
       const layoutStore = useLayoutStore();
       const navigationScope = useNavigationScope();
       const historyLoaderStore = useHistoryLoader();
-      const previousScope = cloneNavigationScope(navigationScope.currentScope);
+      const previous = currentDocumentOpenIntent?.previous;
       const plan = resolveConversationNavigationPlan(
-        layoutStore.state,
-        areNavigationScopesEqual(previousScope, request.scope),
+        previous?.layout ?? layoutStore.state,
+        areNavigationScopesEqual(previous?.scope ?? navigationScope.currentScope, request.scope),
       );
       const initialConversation = request.initialConversation
         ? {
@@ -426,14 +544,14 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
         });
       };
 
-      if (plan.closeSecondaryPane && layoutStore.state.activeDocument) {
+      if (plan.closeSecondaryPane && (layoutStore.state.activeDocument || previous)) {
         await leaveDocumentRuntimeThen(() => {
           beginHistoryLoadingIntent();
           setWorkspaceView(request.scope);
           applyConversationLayout();
         });
       } else {
-        cancelDocumentOpenIntent();
+        if (currentDocumentOpenIntent) await cancelAndRestoreDocument();
         beginHistoryLoadingIntent();
         setWorkspaceView(request.scope);
         applyConversationLayout();
@@ -452,135 +570,8 @@ export function createWorkspaceNavigation(): WorkspaceNavigationPort {
     },
 
     async openDocument(request) {
-      const projectId = resolveDocumentProjectId(request);
-      const documentType = resolveDocumentType(request.type);
-      const documentRuntimeLoader = documentType.fileSessionType
-        ? null
-        : getRequiredDocumentRuntimeLoader(documentType);
-      const intent = beginDocumentOpenIntent();
-
-      const layoutStore = useLayoutStore();
-      const navigationScope = useNavigationScope();
-      const previousScope = cloneNavigationScope(navigationScope.currentScope);
-      const scope: WorkspaceNavigationScope = { kind: 'project', projectId };
-      const plan = resolveDocumentNavigationPlan(
-        layoutStore.state,
-        areNavigationScopesEqual(previousScope, scope),
-      );
-      setWorkspaceView(scope);
-
-      const document: ActiveDocument = {
-        id: request.documentId,
-        projectId,
-        type: toActiveDocumentType(request.type),
-      };
-      const applyDocumentLayout = () => {
-        if (plan.placement === 'right-pane') {
-          layoutStore.openDocumentInRightPane(document);
-          return;
-        }
-
-        if (plan.closeSecondaryPane) {
-          useAssistantStore().clearActiveConversation();
-          layoutStore.openDocumentInMainPaneWithoutSecondary(document);
-          return;
-        }
-
-        layoutStore.replaceDocumentInMainPane(document);
-      };
-
-      if (!documentType.fileSessionType) {
-        await saveCurrentSessionBeforeReplacingSurface(null);
-        if (!isCurrentDocumentOpenIntent(intent)) return;
-      } else {
-        const fileManagerType = getRequiredFileSessionType(documentType);
-        await saveCurrentSessionBeforeReplacingSurface({
-          documentId: request.documentId,
-          type: fileManagerType,
-        });
-        if (!isCurrentDocumentOpenIntent(intent)) return;
-      }
-
-      if (plan.placement === 'right-pane') {
-        if (!documentType.deferSurfaceUntilOpen) {
-          applyDocumentLayout();
-        }
-      } else {
-        if (!documentType.deferSurfaceUntilOpen) {
-          applyDocumentLayout();
-        }
-      }
-
-      if (!documentType.fileSessionType) {
-        const runtimeLoader = documentRuntimeLoader;
-        if (!runtimeLoader) {
-          throw new Error(`[workspaceNavigation] ${documentType.activeDocumentType} is not registered for runtime loading`);
-        }
-        await nextTick();
-        const isReadyForIntent = await waitForDocumentSurfaceIntent(intent, document);
-        if (!isReadyForIntent) return;
-        useFileStore().setFilePath(request.documentId, request.displayName ?? null);
-        await nextTick();
-        const runtimeLoadRequest: DocumentRuntimeLoadRequest = {
-          documentId: request.documentId,
-          projectId,
-          displayName: request.displayName ?? null,
-          parentId: request.parentId ?? null,
-          ...(request.parameters ? { parameters: request.parameters } : {}),
-        };
-        await runtimeLoader.load(runtimeLoadRequest);
-        return;
-      }
-
-      const fileManagerType = getRequiredFileSessionType(documentType);
-      // 切到文件页可自动打开首个文档。紧随其后的点击必须等待真正完成的会话。
-      if (isFileSessionOpen(request.documentId, fileManagerType)) {
-        if (documentType.deferSurfaceUntilOpen) {
-          applyDocumentLayout();
-        }
-        return;
-      }
-
-      if (documentType.deferSurfaceUntilOpen) {
-        // 中文说明：部分文档 surface 依赖 handler.open 写入的 pending open context。
-        // 对这类文档，先挂载 surface 会读到旧 fileStore.currentFilePath，使插件运行时
-        // 绑定错误的文档 ID；因此必须先激活文件会话，再挂载 surface。
-        await activateFileSession({
-          documentId: request.documentId,
-          displayName: request.displayName ?? null,
-          type: fileManagerType,
-          openSignal: intent.controller.signal,
-          payload: {
-            projectId,
-            parentId: request.parentId ?? null,
-            surfacePlacement: plan.placement,
-            navigationParameters: request.parameters,
-          },
-        });
-        if (!isCurrentDocumentOpenIntent(intent)) return;
-        applyDocumentLayout();
-        await nextTick();
-        await waitForDocumentSurfaceIntent(intent, document);
-        return;
-      }
-
-      await nextTick();
-      const isReadyForIntent = await waitForDocumentSurfaceIntent(intent, document);
-      if (!isReadyForIntent) return;
-      await activateFileSession({
-        documentId: request.documentId,
-        displayName: request.displayName ?? null,
-        type: fileManagerType,
-        openSignal: intent.controller.signal,
-        payload: {
-          projectId,
-          parentId: request.parentId ?? null,
-          surfacePlacement: plan.placement,
-          navigationParameters: request.parameters,
-        },
-      });
+      await openWorkspaceDocument(request, 'document');
     },
-
   };
   return port;
 }

@@ -1,5 +1,7 @@
+import type { Stats } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isPathInsideRoot } from '../../../../shared/filesystem/managedPath';
 import { MediaPathNotAllowedError } from '../definitions/mediaErrors';
 
 function normalizeForComparison(filePath: string): string {
@@ -14,8 +16,8 @@ export function isInsideDirectory(filePath: string, directoryPath: string): bool
   return relativePath === '' || (!relativePath.startsWith('..') && !path.isAbsolute(relativePath));
 }
 
-// 循环链接没有可读的文件，限制跳转次数以免一直重复读取同一批目录。
-const MAX_READ_SYMLINKS = 40;
+// 循环链接没有有效目标，限制跳转次数以免一直重复读取同一批目录。
+const MAX_MEDIA_SYMLINKS = 40;
 
 async function readManagedRoot(directoryPath: string): Promise<string> {
   // 缺失的受管目录属于授权范围，保留 ENOENT 以区分缺失与拒绝。
@@ -30,11 +32,29 @@ export function isMediaFileMissing(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
-export async function resolveManagedReadPath(filePath: string, scope: {
+interface ManagedReadScope {
   readonly roots: readonly string[];
   readonly privateDirectory?: string;
   readonly isReadGranted?: (target: string) => boolean;
-}): Promise<string> {
+}
+
+export function resolveManagedReadPath(filePath: string, scope: ManagedReadScope): Promise<string> {
+  return resolveManagedPath(filePath, scope, 'read');
+}
+
+/** 新建文件只接受受管目录，不继承选择器的读授权。调用方必须独占创建末段文件。 */
+export function prepareManagedFileCreation(
+  filePath: string,
+  scope: { readonly root: string; readonly privateDirectory: string },
+): Promise<string> {
+  return resolveManagedPath(filePath, { roots: [scope.root], privateDirectory: scope.privateDirectory }, 'create');
+}
+
+async function resolveManagedPath(
+  filePath: string,
+  scope: ManagedReadScope,
+  operation: 'read' | 'create',
+): Promise<string> {
   // 先用配置地址判定，避免用 realpath 探测外部路径或唤起共享卷。
   const managedRoot = scope.roots.find(root => isInsideDirectory(filePath, root));
   if (managedRoot === undefined) throw new MediaPathNotAllowedError(filePath);
@@ -44,9 +64,9 @@ export async function resolveManagedReadPath(filePath: string, scope: {
   let relativePath = path.relative(root, filePath);
 
   // realpath 会跟随中间链接。逐段检查链接地址，避免为判断是否越界而访问外部目标或共享卷。
-  for (let links = 0; links <= MAX_READ_SYMLINKS; links += 1) {
-    // 预览的授权范围是源文档的子树。根有别名时，把每次跳转换回配置地址再核对归属。
-    if (scope.privateDirectory && !isInsideDirectory(path.resolve(managedRoot, relativePath), scope.privateDirectory)) {
+  for (let links = 0; links <= MAX_MEDIA_SYMLINKS; links += 1) {
+    // 文档插图、预览和资产复制仅允许私有目录下的文件。根有别名时，每次跳转都换回配置地址核对归属。
+    if (scope.privateDirectory && !isPathInsideRoot(scope.privateDirectory, path.resolve(managedRoot, relativePath))) {
       throw new MediaPathNotAllowedError(filePath);
     }
     if (root !== realRoot) realRoot = await readManagedRoot(root);
@@ -55,7 +75,19 @@ export async function resolveManagedReadPath(filePath: string, scope: {
     let redirect: string | undefined;
     for (const [index, segment] of segments.entries()) {
       entry = path.join(entry, segment);
-      if ((await fs.lstat(entry)).isSymbolicLink()) {
+      if (operation === 'create' && index === segments.length - 1) return entry;
+
+      let stat: Stats;
+      try {
+        stat = await fs.lstat(entry);
+      } catch (error) {
+        if (operation !== 'create' || !isMediaFileMissing(error)) throw error;
+        // 到首个缺失目录为止，所有已存在的父段都经过链接检查。只在这里补齐新文件的目录。
+        const destination = path.join(entry, ...segments.slice(index + 1));
+        await fs.mkdir(path.dirname(destination), { recursive: true });
+        return destination;
+      }
+      if (stat.isSymbolicLink()) {
         redirect = path.resolve(path.dirname(entry), await fs.readlink(entry), ...segments.slice(index + 1));
         break;
       }

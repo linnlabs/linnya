@@ -102,7 +102,7 @@ export function installDocumentTabsSync(): void {
   const store = useDocumentTabsStore();
 
   watch(
-    () => layoutStore.state.activeDocument,
+    () => layoutStore.documentOpening ? null : layoutStore.state.activeDocument,
     (document) => {
       if (!document) return;
       const displayName = fileStore.currentFilePath === document.id ? fileStore.fileDisplayName || null : null;
@@ -121,7 +121,7 @@ export function installDocumentTabsSync(): void {
     () => [fileStore.currentFilePath, fileStore.fileDisplayName] as const,
     ([documentId, displayName]) => {
       const document = layoutStore.state.activeDocument;
-      if (!document || document.id !== documentId || !displayName) return;
+      if (layoutStore.documentOpening || !document || document.id !== documentId || !displayName) return;
       store.update(document.projectId, (state) => {
         const tab = state.tabs.find(item => item.id === documentId);
         if (!tab || tab.displayName === displayName) return state;

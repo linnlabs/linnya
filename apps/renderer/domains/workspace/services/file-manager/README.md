@@ -31,7 +31,7 @@ apps/renderer/domains/workspace/services/file-manager/
 | SaveReason              | 保存触发原因（手动、自动、pre-save hook、视图切换、关闭前…）                                     |
 | registerFileTypeHandler | 注册某种文件类型的处理器（markdown、slides 等）                                                 |
 | activateFileSession     | 低层 runtime 激活入口，只允许 app-level navigation 编排在 DocumentSurface ready 后调用             |
-| requestSave             | 对外暴露的保存触发函数，可用于切换视图、预关闭等场景                                             |
+| requestSave             | 显式保存和自动保存必须有会话，无会话时返回失败并显示保存失败通知                                             |
 | saveDeactivateThen       | 编排 API：保存(view-switch) → 关闭会话 → 执行 action（用于离开文档 runtime，防止并发插队）        |
 | markActiveFileDirty     | 统一设置 dirty 状态（比如插件视图在内容变动时调用）                                         |
 
@@ -93,7 +93,7 @@ File Manager 需要同时面对多个“并发入口”：
 
 3. **保存/自动保存**  
    - 根据 `activeSession.type` 找到对应 handler 执行 `save()`；保存前的业务收尾由文档 owner 负责
-   - 视图切换 / before-unload 场景需要触发保存时，调用 `requestSave('view-switch' | 'before-unload')`
+   - 窗口关闭、AI 调用和转移前使用 `saveBeforeAction`。它与切换时的 `saveDeactivateThen` 都在队列内判断是否需要保存。无会话且没有修改时直接继续，有会话时即使未标脏也执行保存钩子。
    - 自动保存由模块内部的统一定时器（基于 `fileStore.autoSaveInterval`）触发
 
 4. **标记脏状态**  

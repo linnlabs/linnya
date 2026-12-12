@@ -67,9 +67,9 @@ describe('canonical Markdown preview through Host resources', () => {
   );
 
   it('copies and previews an in-document link and preserves genuine missing-file results after deletion', async () => {
-    const directory = pathManager.getDocumentMediaDirForNode('doc');
+    const directory = pathManager.resolveDocumentMediaDirForNode('doc');
     const originals = path.join(directory, 'originals');
-    await fs.mkdir(originals);
+    await fs.mkdir(originals, { recursive: true });
     const file = path.join(originals, 'picture.png');
     await sharp({ create: { width: 12, height: 8, channels: 3, background: 'blue' } }).png().toFile(file);
     await fs.symlink(originals, path.join(directory, 'alias'), 'junction');
@@ -113,8 +113,10 @@ describe('canonical Markdown preview through Host resources', () => {
   });
 
   it('does not let a preview redirect to another document within the media root', async () => {
-    const directory = pathManager.getDocumentMediaDirForNode('doc');
-    const foreign = pathManager.getDocumentMediaDirForNode('foreign');
+    const directory = pathManager.resolveDocumentMediaDirForNode('doc');
+    const foreign = pathManager.resolveDocumentMediaDirForNode('foreign');
+    await fs.mkdir(directory, { recursive: true });
+    await fs.mkdir(foreign, { recursive: true });
     await fs.symlink(foreign, path.join(directory, 'alias'), 'junction');
     const src = buildDocImageLocator('doc/alias/absent.png');
     await expect(createResources().readImageVariant({ documentId: 'doc', source: { src }, maxEdgePx: 512 }))

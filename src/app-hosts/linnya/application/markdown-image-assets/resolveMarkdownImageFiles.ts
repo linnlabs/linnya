@@ -1,10 +1,8 @@
-import fs from 'node:fs/promises';
 import type Database from 'better-sqlite3';
 import type { MarkdownImageFiles, MarkdownImageFilesRequest } from '@app/schemas';
 import { resolveAssetStoragePath } from 'src/domains/assets/shared/asset-storage-path';
-import { isPathInsideRoot } from 'src/shared/filesystem/managedPath';
 import { MediaInvalidFilePathError } from 'src/features/system/media/definitions/mediaErrors';
-import { isMediaFileMissing } from 'src/features/system/media/functions/resolveManagedReadPath';
+import { isMediaFileMissing, resolveManagedReadPath } from 'src/features/system/media/functions/resolveManagedReadPath';
 import { resolveDocImageInputPath } from 'src/features/system/media/functions/resolveDocImageInputPath';
 
 const ASSET_IMAGE_LOCATOR = /^media:\/\/load\/asset-image\/([A-Za-z0-9_-]+)$/u;
@@ -37,12 +35,11 @@ export async function resolveMarkdownImageFiles(
     if (!row || row.storage_status !== 'local' || !row.local_path) return null;
     const localPath = resolveAssetStoragePath(deps.appDataRoot, row.local_path);
     try {
-      const realPath = await fs.realpath(localPath);
-      // 账本路径越出受管目录说明数据被改坏，照实报错，不当成“找不到文件”。
-      if (!isPathInsideRoot(await fs.realpath(deps.contentRoot), realPath)) {
-        throw new Error('Managed image path escapes the content root');
-      }
-      return realPath;
+      // content 目录自身也可能被换成链接。从 AppData 开始检查，每次跳转都必须留在当前库的 content 内。
+      return await resolveManagedReadPath(localPath, {
+        roots: [deps.appDataRoot],
+        privateDirectory: deps.contentRoot,
+      });
     } catch (error) {
       if (isMediaFileMissing(error)) return null;
       throw error;

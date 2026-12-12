@@ -14,7 +14,7 @@ import { useWorkspaceTree } from '@/domains/workspace/tree';
 import { WorkspaceOperationError } from '@/domains/workspace/definitions/workspaceOperationError';
 import {
   deactivateIfActiveDocument,
-  requestSave,
+  saveBeforeAction,
 } from '@/domains/workspace/services/file-manager';
 import { resolveCurrentWorkspaceMessage } from '@/domains/workspace/functions/resolveCurrentWorkspaceMessage';
 import {
@@ -106,7 +106,7 @@ export function createWorkspaceNodeTransfer(): WorkspaceNodeTransferPort {
       );
 
       if (activeDocumentWillMove) {
-        const saved = await requestSave('view-switch');
+        const saved = await saveBeforeAction('view-switch');
         if (!saved) {
           throw new WorkspaceNodeTransferSaveError(
             resolveCurrentWorkspaceMessage('workspace.sidebar.node.transferSaveFailed'),

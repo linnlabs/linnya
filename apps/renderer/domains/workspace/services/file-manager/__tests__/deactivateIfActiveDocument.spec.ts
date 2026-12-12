@@ -43,6 +43,11 @@ const fileStore = {
 };
 
 vi.mock('@/app/active-document', () => ({ useFileStore: () => fileStore }));
+const show = vi.fn();
+vi.mock('@/app/notification', () => ({ useNotificationStore: () => ({ show }) }));
+vi.mock('@/domains/workspace/functions/resolveCurrentWorkspaceMessage', () => ({
+    resolveCurrentWorkspaceMessage: (key: string) => key,
+}));
 
 // file-manager/index.ts 会 re-export 内置 handlers；这里 mock 掉以避免其模块加载触发 IPC 单例
 vi.mock('../handlers/markdown', () => ({ markdownHandler: { type: 'markdown', open: async () => {} } }));
@@ -58,6 +63,18 @@ describe('file-manager deactivateIfActiveDocument', () => {
         fileStore.isLoading = false;
         fileStore.isSaving = false;
         fileStore.autoSaveInterval = 0;
+    });
+
+    it('空窗口允许退出和调用 AI，未保存输入失去会话则必须阻止退出并提示', async () => {
+        const fm = await import('../index');
+        expect(await fm.saveBeforeAction('before-unload')).toBe(true);
+        expect(await fm.saveBeforeAction('ai-invoke')).toBe(true);
+        expect(show).not.toHaveBeenCalled();
+
+        fileStore.setDirty(true);
+        expect(await fm.saveBeforeAction('before-unload')).toBe(false);
+        expect(show).toHaveBeenCalledWith('workspace.fileManager.save.failed', 'error');
+        expect(fileStore.isDirty).toBe(true);
     });
 
     it('仅当 documentId 命中 activeSession 时才会关闭会话并清空 filePath', async () => {

@@ -26,6 +26,7 @@
     <div
       v-if="shouldMountDocumentPane"
       class="workspace-stage__document-frame"
+      :inert="layoutStore.documentOpening"
       :class="documentPaneFrameClasses"
       :style="documentPaneFrameStyle"
     >

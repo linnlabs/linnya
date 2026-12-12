@@ -51,7 +51,7 @@ export function useGlobalKeyboardShortcuts() {
    */
   const handleSaveShortcut = async () => {
     // 检查是否有文件打开
-    if (!fileStore.hasOpenFile) {
+    if (!fileStore.hasOpenFile && !fileStore.isDirty) {
       notificationStore.show(layoutMessage('layout.shortcuts.save.noOpenFile'), 'warning', 2000);
       return;
     }
