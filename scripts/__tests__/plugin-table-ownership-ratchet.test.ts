@@ -31,9 +31,10 @@ function writeFile(root: string, relative: string, content: string): void {
 }
 
 describe('plugin table ownership ratchet', () => {
+  // 这条要同步扫描全部插件源码；GitHub 分片冷启动时实测超过默认 5 秒，本地只需几百毫秒。
   it('当前插件跨表访问与 baseline 精确一致', () => {
     expect(runPluginTableOwnershipRatchet()).toEqual({ added: [], removed: [], lowercaseSql: [] });
-  });
+  }, 30_000);
 
   it('区分读取、写入、建表改表与外键引用；DELETE FROM 只算写入', () => {
     expect(keys(`
