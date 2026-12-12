@@ -197,7 +197,9 @@ async function startModelLoopback() {
     const supported = request.method === 'GET' && request.url === '/v1/models';
     response.writeHead(supported ? 200 : 404, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify(supported ? {
-      object: 'list', data: [{ id: 'probe-l0-model', object: 'model', created: 0, owned_by: 'synthetic' }],
+      object: 'list', data: ['probe-l0-model', 'probe-aux-model'].map(id => ({
+        id, object: 'model', created: 0, owned_by: 'synthetic',
+      })),
     } : { error: { message: 'synthetic fixture only serves GET /v1/models' } }));
   });
   server.listen(0, '127.0.0.1');
@@ -250,11 +252,13 @@ export async function runSettingsPilot(run) {
     await run.match('document.querySelector("[data-registration-kind=custom-provider]")?.innerText.includes("probe-l0-model")', '回环模型被显示');
     await run.checkpoint('发现合成模型', { within: customForm });
     run.check('form', '获取模型只请求本机夹具', fixture.requests.some(request => request.path === '/v1/models'));
-    // 回环只返回一个模型。从批量关闭再到单项启用，保存时仍有可用的模型。
+    // 回环目录提供两个模型。关闭全部后逐个启用，配置页才能分别尝试主模型与辅助模型。
     const bulk = css('.custom-discovered-models-section .settings-link-button');
     await run.reveal(bulk);
     await click('停用发现的模型', bulk);
-    await click('启用单个合成模型', css('.custom-discovered-models-list .switch-control'));
+    for (const model of ['probe-l0-model', 'probe-aux-model']) {
+      await click(`启用 ${model}`, css(`.custom-discovered-models-list .switch-control:has(input[aria-label="${model}"])`));
+    }
     await run.reveal(submit);
     const savedAction = await click('保存合成模型', submit);
     await click('保存后进入模型管理', named('模型管理', 'tab'));

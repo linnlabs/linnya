@@ -29,6 +29,7 @@ export function entryRestriction(entry, scope) {
 function operations(entry) {
   const { context, role, listeners } = entry;
   if (context.divider) return ['drag'];
+  if (context.row && context.inlineEditing) return [];
   if (context.inputType && !['radio', 'checkbox', 'button', 'submit'].includes(context.inputType)) {
     return context.readOnly ? [] : ['fill'];
   }
@@ -50,7 +51,7 @@ function identity(entry, scope, operation, owned) {
   const { context, role, menuValue } = entry;
   // 同一模板可生成数百个同类项目。空项目和有内容项目、文件和目录，以及能解锁不同条件的选项须分别试。
   const instance = context.project ? (context.project.endsWith('001') ? 'populated' : 'empty') : context.tree;
-  const choice = context.tab || (menuValue !== null ? [coverageIds(entry, scope)[0],
+  const choice = context.tab || context.selectTrigger || (menuValue !== null ? [context.menuTrigger, coverageIds(entry, scope)[0],
     /^[\da-f-]{36}$/iu.test(menuValue) && context.selected] :
     ['tab', 'radio', 'option'].includes(role) || entry.sourceIds.some(id => id.includes('ModelRegistrationSettingsPage.vue'))
       ? entry.name : undefined);

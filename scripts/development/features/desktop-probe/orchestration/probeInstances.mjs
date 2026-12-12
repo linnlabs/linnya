@@ -67,7 +67,7 @@ async function recoverOrphaned(root, session) {
   return cleanup;
 }
 
-async function start(root, options, { fresh = false, noBuild = false, cloneData } = {}) {
+async function start(root, options, { fresh = false, noBuild = false, cloneData, prepareClone } = {}) {
   const previous = readSession(root);
   checkSupervisorHandoff(previous);
   if (sameProcess(previous?.supervisor)) {
@@ -93,6 +93,7 @@ async function start(root, options, { fresh = false, noBuild = false, cloneData 
   if (fresh) rmSync(root, { recursive: true, force: true });
   prepareInstance(root);
   const dataClone = cloneData ? await cloneWorkspaceData(cloneData, join(root, 'workspace'), join(root, '_dev_data')) : undefined;
+  if (dataClone && prepareClone) await prepareClone(root);
   const logs = Object.fromEntries(['desktop', 'vite', 'renderer', 'supervisor'].map(source => [
     source, join(root, 'logs', `${source}.${source === 'renderer' ? 'jsonl' : 'log'}`),
   ]));
@@ -155,7 +156,7 @@ async function stop(root, clean, discardClone) {
 }
 
 export function changeProbeInstance(command, options, {
-  fresh = false, clean = false, discardClone, 'no-build': noBuild = false, 'clone-data': cloneData,
+  fresh = false, clean = false, discardClone, 'no-build': noBuild = false, 'clone-data': cloneData, prepareClone,
 } = {}) {
   const root = instanceRoot(options.name);
   return withLifecycleLock(root, async () => {
@@ -165,7 +166,7 @@ export function changeProbeInstance(command, options, {
       await stop(root, false);
       return start(root, { ...defaultOptions, ...old?.options, ...options }, { fresh, noBuild });
     }
-    return start(root, { ...defaultOptions, ...options }, { fresh, noBuild, cloneData });
+    return start(root, { ...defaultOptions, ...options }, { fresh, noBuild, cloneData, prepareClone });
   });
 }
 

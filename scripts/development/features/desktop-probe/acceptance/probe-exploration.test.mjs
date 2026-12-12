@@ -230,3 +230,27 @@ test('只产生拦截记录的入口仍然有动作效果', () => {
   expect(dead([]).outcome).toBe('finding');
   expect(dead([{ method: 'renderer.clipboard.writeText' }]).outcome).toBe('pass');
 });
+
+test('单选状态变化算动作效果，重复选中和点击已聚焦的编辑区不判死控件', () => {
+  const before = { entries: [], text: '', fields: [{ type: 'radio', checked: false }], layers: [], route: '/', geometry: [] };
+  const after = { ...before, fields: [{ type: 'radio', checked: true }] };
+  const measurement = { scope: 'settings', click: true, settled: true, errors: [], effects: [], network: 0 };
+  const judge = (scene, target) => judgeExplorerAction(before, scene, { ...measurement, target })
+    .find(rule => rule.rule === 'dead-control').outcome;
+  expect(judge(after, {})).toBe('pass');
+  expect(judge(before, { selectedRadio: true })).toBe('skipped');
+  expect(judge(before, { hitFocusedEditor: true })).toBe('skipped');
+  expect(judge(before, { selectedRadio: false })).toBe('finding');
+});
+
+test('不同触发器的同值选项分别进入队列，覆盖账本仍沿用原选项身份', () => {
+  const option = {
+    visible: true, nativeControl: true, name: '相同', role: 'option', menuValue: 'choice',
+    sourceIds: ['option'], listeners: ['click'],
+    context: { owners: [], layer: 'listbox', menuTrigger: [['primary']] },
+  };
+  const entries = [option, { ...option, context: { ...option.context, menuTrigger: [['auxiliary']] } }];
+  const candidates = [...frontierCandidates({ entries }, 'settings', new Map()).values()];
+  expect(candidates).toHaveLength(2);
+  expect(candidates[0].ids).toEqual(candidates[1].ids);
+});

@@ -12,7 +12,10 @@ import { readStoppedProbeSeed, requireUnusedProbeName } from './probeSyntheticSe
 import { createCoverageLedger } from '../functions/probeCoverage.mjs';
 import { createExplorationBudget } from '../functions/probeExplorerRules.mjs';
 import { exploreFrontier } from './probeFrontier.mjs';
-import { prepareOverviewFixture } from './probeOverviewFixture.mjs';
+import { prepareConversationFixture, prepareOverviewFixture } from './probeOverviewFixture.mjs';
+import { exerciseEmptyBoard, exerciseOverviewConversations, exerciseOverviewCoverage } from './probeOverviewCoverage.mjs';
+import { exerciseSidebarAssets } from './probeSidebarAssets.mjs';
+import { exerciseSettingsCoverage, prepareOfflineModelCatalog } from './probeSettingsCoverage.mjs';
 import { summarizePilotCoverage } from '../functions/explorerPreconditions.mjs';
 
 const pilots = { sidebar: runSidebarPilot, overview: runOverviewPilot, settings: runSettingsPilot };
@@ -33,14 +36,26 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
     comparisons: [], checkpoints: [], visibleNames: new Set(),
   };
   const branches = [];
+  const fixtureChecks = [];
   const memory = { samples: [], intervalMs: 1000 };
   let elapsed = 0;
   let session;
   let failure;
+  async function fixtureCheck(label, branch, execute) {
+    try {
+      await execute();
+      fixtureChecks.push({ label, branch, outcome: 'pass' });
+    } catch (error) {
+      if (!['NOT_FOUND', 'TARGET_NOT_UNIQUE', 'NOT_VISIBLE', 'STALE_REF', 'HIT_TEST_BLOCKED', 'TIMEOUT'].includes(error.code)) throw error;
+      fixtureChecks.push({ label, branch, outcome: 'blocked-by-precondition', code: error.code, message: error.message });
+    }
+  }
   async function fork(instance, regression, traverse) {
     budget.consume(0);
     const launch = { name: instance, explore: true, window: 'hidden' };
-    session = await changeProbeInstance('up', launch, { fresh: true, 'clone-data': cloneData });
+    session = await changeProbeInstance('up', launch, {
+      fresh: true, 'clone-data': cloneData, prepareClone: pilot === 'settings' ? prepareOfflineModelCatalog : undefined,
+    });
     const started = performance.now();
     const stopSampling = startExplorerMemorySampling(session.root);
     const branch = branches.length;
@@ -51,7 +66,28 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
       if (regression) await pilots[pilot](run, seed);
       if (traverse) {
         if (pilot === 'settings') mkdirSync(join(session.root, 'home', '.codex'), { recursive: true });
-        if (pilot === 'overview') await prepareOverviewFixture(session, seed.primary.id);
+        const projectId = seed.primary.id;
+        const firstTraversal = branch === (pilot === 'settings' ? 0 : 1);
+        if (firstTraversal) {
+          run.startFrontier();
+          if (pilot === 'sidebar') {
+            await prepareConversationFixture(session, projectId);
+            await fixtureCheck('侧栏资源预览与对话', branch, () => exerciseSidebarAssets(run, projectId));
+          }
+          if (pilot === 'settings') {
+            await prepareConversationFixture(session, projectId, { permissionFixture: true });
+            await exerciseSettingsCoverage(run, (label, execute) => fixtureCheck(label, branch, execute));
+          }
+        }
+        if (pilot === 'overview') {
+          if (firstTraversal) await fixtureCheck('无字段的空看板', branch, () => exerciseEmptyBoard(run, projectId));
+          await prepareOverviewFixture(session, projectId);
+          if (firstTraversal) {
+            await run.reload();
+            await fixtureCheck('看板与固定条件', branch, () => exerciseOverviewCoverage(run, projectId));
+            await fixtureCheck('对话的改动文档和工作文件', branch, () => exerciseOverviewConversations(run, projectId));
+          }
+        }
         await exploreFrontier(run, { pilot, seed, inventory, frontier, queue, branch });
       }
     } finally {
@@ -103,7 +139,8 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
   const report = {
     version: 1, pilot, gitHead: session.gitHead, seed: { from, size: seed.size, projects: seed.projectCount, documents: seed.documents },
     clone: { ...session.dataClone, sourceDatabaseUnchanged, sha256: beforeSeed }, budgetExhausted, limits, failure,
-    counts, totals, rows, actions: record.actions, frontier, comparisons: record.comparisons, findings, checkpoints: record.checkpoints,
+    counts, totals, rows, actions: record.actions, frontier, fixtureChecks,
+    comparisons: record.comparisons, findings, checkpoints: record.checkpoints,
     execution: {
       relaunches, stopReason, actions, elapsedMs: Math.round(elapsed),
       actionsPerMinute: Math.round(actions * 60_000 / elapsed), memory, cleanup, branches,

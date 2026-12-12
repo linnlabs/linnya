@@ -6,49 +6,71 @@ function inspectScene(within, geometryWithin) {
   const bounds = element => element.getBoundingClientRect();
   const layerSelector = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]';
   const layers = [...document.querySelectorAll(layerSelector)].filter(visible);
+  const separatePanels = '.project-overview__peek';
+  const overlaySelector = '.modal-overlay,.settings-modal-overlay,.asset-preview-backdrop';
+  function occludedByLayer(layer, hit) {
+    const overlay = hit?.closest(overlaySelector);
+    const covering = hit?.closest(layerSelector) ?? (overlay && layers.find(item => overlay.contains(item)));
+    return covering && covering !== layer && !covering.contains(layer) && !layer.contains(covering);
+  }
   const report = (type, element) => ({ type, label: element.getAttribute('aria-label') || element.innerText?.trim().slice(0, 65) || element.tagName });
   const geometry = [];
+  const activeLayers = [];
   for (const layer of layers) {
     const box = bounds(layer);
+    const hit = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+    // Teleport 的 DOM 顺序与叠放顺序无关。只有实际命中另一已知浮层时，下层中心被遮挡才是预期。
+    if (occludedByLayer(layer, hit)) continue;
+    activeLayers.push(layer);
+    if (hit && !layer.contains(hit) && !hit.contains(layer)) geometry.push(report('covered-center', layer));
     if (box.width === 0 || box.height === 0) geometry.push(report('zero-area', layer));
     if (box.left < -1 || box.top < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1) {
       geometry.push(report('outside-viewport', layer));
     }
+    const menu = layer.matches('[role=menu],[role=listbox]');
+    const surfaces = menu ? [...layer.querySelectorAll('[role=option],[role=menuitem],button,input,textarea')].filter(visible) : [layer];
+    const surfaceBounds = surfaces.map(bounds);
     for (let ancestor = layer.parentElement; ancestor && ancestor !== document.body; ancestor = ancestor.parentElement) {
       const clip = bounds(ancestor);
       const { overflowX, overflowY } = getComputedStyle(ancestor);
-      const cutX = ['clip', 'hidden'].includes(overflowX) && (box.left < clip.left - 1 || box.right > clip.right + 1);
-      const cutY = ['clip', 'hidden'].includes(overflowY) && (box.top < clip.top - 1 || box.bottom > clip.bottom + 1);
+      // 下拉菜单允许边框或内边距贴到裁剪边缘。真正被截断的选项仍然报告。
+      const cutX = ['clip', 'hidden'].includes(overflowX) && surfaceBounds.some(rect =>
+        rect.left < clip.left - 1 || rect.right > clip.right + 1);
+      const cutY = ['clip', 'hidden'].includes(overflowY) && surfaceBounds.some(rect =>
+        rect.top < clip.top - 1 || rect.bottom > clip.bottom + 1);
       if (cutX || cutY) {
-        geometry.push(report('clipped-by-ancestor', layer));
+        geometry.push({ ...report('clipped-by-ancestor', layer), clippingAncestor: ancestor.className, axes: [cutX, cutY] });
         break;
       }
     }
   }
-  const top = layers.at(-1);
-  if (top) {
-    const box = bounds(top);
-    const center = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
-    if (center && !top.contains(center) && !center.contains(top)) geometry.push(report('covered-center', top));
-  }
-  const geometryRoot = top ?? document.querySelector(geometryWithin);
-  const controls = [...(geometryRoot?.querySelectorAll('button,h1,h2,h3') ?? [])].filter(visible)
+  // 预览面板有自己的一组可操作控件。滑入覆盖概览的工具栏属于两个并置区域之间的遮挡。
+  const geometryRoots = activeLayers.length ? activeLayers : [
+    document.querySelector(geometryWithin), ...[...document.querySelectorAll(separatePanels)].filter(visible),
+  ];
+  for (const geometryRoot of geometryRoots) {
+    const controls = [...(geometryRoot?.querySelectorAll('button,h1,h2,h3') ?? [])].filter(visible)
+    .filter(element => {
+      const ownSurface = element.closest(`${layerSelector},${separatePanels}`);
+      return !ownSurface || ownSurface === geometryRoot;
+    })
     .map(element => ({ element, box: bounds(element) }))
     .filter(({ box }) => box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth);
-  for (const { element, box } of controls) {
-    if (box.height === 0 || box.width === 0) geometry.push(report('zero-area', element));
-  }
-  for (let i = 0; i < controls.length; i++) {
-    const { element, box } = controls[i];
-    for (const other of controls.slice(i + 1)) {
-      if (element.contains(other.element) || other.element.contains(element)) continue;
-      const x = Math.min(box.right, other.box.right) - Math.max(box.left, other.box.left);
-      const y = Math.min(box.bottom, other.box.bottom) - Math.max(box.top, other.box.top);
-      if (x > 2 && y > 2) geometry.push(report('visible-controls-overlap', element));
+    for (let i = 0; i < controls.length; i++) {
+      const { element, box } = controls[i];
+      if (box.height === 0 || box.width === 0) geometry.push(report('zero-area', element));
+      for (const other of controls.slice(i + 1)) {
+        if (element.contains(other.element) || other.element.contains(element)) continue;
+        const x = Math.min(box.right, other.box.right) - Math.max(box.left, other.box.left);
+        const y = Math.min(box.bottom, other.box.bottom) - Math.max(box.top, other.box.top);
+        if (x > 2 && y > 2) geometry.push(report('visible-controls-overlap', element));
+      }
     }
   }
 
-  const fields = root ? [...root.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(visible).map(el => ({
+  // 自绘单选、开关的原生输入透明，用户实际操作的是可见标签。
+  const fields = root ? [...root.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(el =>
+    visible(el) || (el.matches('input[type="radio"],input[type="checkbox"]') && [...el.labels].some(visible))).map(el => ({
     name: el.getAttribute('aria-label') || el.labels?.[0]?.innerText || el.placeholder || el.name,
     type: el.type, value: el.type === 'password' ? undefined : el.value, checked: el.checked,
     maxLength: el.maxLength, pattern: el.pattern, invalid: el.getAttribute('aria-invalid') === 'true' || el.matches(':invalid'),
@@ -58,7 +80,7 @@ function inspectScene(within, geometryWithin) {
   const sidebarViewport = document.querySelector('[data-sidebar-scroll-viewport]');
   return {
     text: root?.innerText ?? '',
-    focus: active ? [active.tagName, active.getAttribute('aria-label'), active.getAttribute('data-testid'), active.textContent?.trim().slice(0, 72)] : null,
+    focus: active ? [active.tagName, active.getAttribute('aria-label'), active.getAttribute('data-testid'), active.textContent?.trim().slice(0, 72), active.id || undefined] : null,
     focusIsVisible: Boolean(active?.isConnected && visible(active)),
     route: location.pathname + location.hash,
     layers: layers.map(layer => ({ role: layer.getAttribute('role'), label: layer.getAttribute('aria-label') || '' })),
@@ -69,6 +91,7 @@ function inspectScene(within, geometryWithin) {
       height: bounds(projectFilesPanel).height,
       rows: [...projectFilesPanel.querySelectorAll('.tree-item')].filter(visible).length,
       bottomPadding: Number.parseFloat(getComputedStyle(sidebarViewport).paddingBottom),
+      projectListMounted: Boolean(sidebarViewport.querySelector('.sidebar-project-list')),
     } : null,
     loadedFiles: performance.getEntriesByType('resource').map(entry => new URL(entry.name).pathname.slice(1)).filter(file => /\.(vue|ts)$/u.test(file)),
   };

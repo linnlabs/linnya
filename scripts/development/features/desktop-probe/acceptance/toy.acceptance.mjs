@@ -4,6 +4,8 @@ import { once } from 'node:events';
 import { existsSync, mkdirSync, utimesSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { waitFor } from '../infrastructure/cdpClient.mjs';
+import { observeExplorerScene } from '../infrastructure/explorerObservation.mjs';
+import { connectProbePage } from '../orchestration/probeClient.mjs';
 import { instanceRoot, readOptional, readSession } from '../infrastructure/instanceStore.mjs';
 import { sameProcess, signalOwner } from '../infrastructure/processTree.mjs';
 import { verifyWindowRecording } from './recording.acceptance.mjs';
@@ -119,6 +121,25 @@ try {
   const revealed = discovery.hovers[0].revealed.find(entry => entry.name === '悬停操作');
   assert.deepEqual(revealed.listeners, ['contextmenu']);
   assert.equal(revealed.role, 'button');
+  // 确认层比设置先出现在 DOM，仍按浏览器命中顺序检查。再用普通遮挡验证异常没有被忽略。
+  await run('eval', `(() => {
+    const fixture = document.createElement('div');
+    fixture.id = 'probe-geometry';
+    fixture.innerHTML = '<div role="alertdialog" aria-label="确认" style="position:fixed;z-index:2000;inset:35%"></div>' +
+      '<div role="dialog" aria-label="设置" style="position:fixed;z-index:1000;inset:20%"></div>' +
+      '<div id="probe-cover" style="position:fixed;z-index:3000;inset:45%;display:none"></div>';
+    document.body.append(fixture);
+  })()`);
+  const { cdp } = await connectProbePage(name);
+  try {
+    assert.deepEqual((await observeExplorerScene(cdp, null, 'body')).geometry, []);
+    await run('eval', 'document.querySelector("#probe-cover").style.display = "block"');
+    assert.ok((await observeExplorerScene(cdp, null, 'body')).geometry.some(issue =>
+      issue.type === 'covered-center' && issue.label === '确认'));
+  } finally {
+    cdp.close();
+    await run('eval', 'document.querySelector("#probe-geometry").remove()');
+  }
   signalOwner(restarted.supervisor, 'SIGKILL');
   await waitFor(() => !sameProcess(restarted.supervisor), '看管进程强制退出', 5000);
   assert.ok(sameProcess(restarted.electron));

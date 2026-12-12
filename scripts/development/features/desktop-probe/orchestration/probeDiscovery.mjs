@@ -21,7 +21,35 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot }, { 
       .map(name => element.getAttribute(name))
       .sort();
   const panel = { sidebar: '.sidebar-shell', settings: '.settings-modal-overlay', overview: '.project-overview' }[pilot];
-  const floating = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],.project-overview-filter-button__panel,.project-overview-filter-panel,.project-overview-columns,.project-overview-suggestions,.project-overview-save,.context-menu-container';
+  const floating = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],.asset-preview-backdrop,.project-overview-filter-button__panel,.project-overview-filter-panel,.project-overview-columns,.project-overview-suggestions,.project-overview-save,.context-menu-container';
+  const triggers = new Map();
+  for (const trigger of root.querySelectorAll('[aria-controls][aria-expanded="true"]')) {
+    for (const id of trigger.getAttribute('aria-controls').split(/\s+/u)) triggers.set(id, trigger);
+  }
+  // Portal 浮层通过现有 aria-controls 回到触发器，再使用稳定的源码、表单 ID 或列表键区分同名选项。
+  function triggerIdentity(trigger) {
+    const source = [];
+    const container = trigger.closest('.custom-select,[data-model-source-id],[data-tab-id]');
+    for (let n = trigger; n && n !== container?.parentElement && source.length < 4; n = n.parentElement) {
+      source.push(...markers(n));
+      if (n.matches(floating)) break;
+    }
+    const fieldLabel = trigger.closest('.settings-row')?.querySelector('.settings-row-label')?.textContent.trim();
+    // CustomSelect 的无标题可访问名称会追加当前值，不能让改选项本身产生一个新的触发器。
+    const name = fieldLabel || trigger.getAttribute('title') || trigger.getAttribute('aria-label')?.split(/[:：]/u, 1)[0];
+    return [source, container?.id, name,
+      trigger.getAttribute(optionMarker)];
+  }
+  function menuTrigger(element) {
+    const path = [];
+    for (let layer = element.closest(floating); layer && triggers.has(layer.id);) {
+      const trigger = triggers.get(layer.id);
+      if (layer.contains(trigger)) break;
+      path.unshift(triggerIdentity(trigger));
+      layer = trigger.closest(floating);
+    }
+    return path.length ? path : undefined;
+  }
   // Teleport 浮层脱离试点根。只让当前面板和弹出层进入队列，避免把编辑器、聊天输入等邻接表面带进来。
   function frontierInfo(element) {
     const layer = element.closest(floating);
@@ -35,9 +63,12 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot }, { 
     const input = element.matches('input,textarea');
     return {
       owners, layer: layer?.getAttribute('role') || (layer ? 'panel' : null),
+      menuTrigger: menuTrigger(element),
+      selectTrigger: element.matches('.select-trigger') ? triggerIdentity(element) : undefined,
       tab: element.getAttribute('data-tab-id'),
       project: project?.querySelector('.project-row-name')?.textContent.trim(),
       tree: tree && (tree.querySelector('.expand-icon') ? 'folder' : 'document'),
+      inlineEditing: Boolean(tree?.classList.contains('is-renaming')),
       row: element.matches('.project-row,.tree-item'),
       divider: element.matches('.sidebar-shell__divider [role=separator]'),
       createProject: Boolean(element.closest('.create-project-content')) && element.placeholder === '请输入项目名称' && !element.value,
@@ -50,7 +81,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot }, { 
       readOnly: input && element.readOnly,
       kind: element.closest('[data-registration-kind]')?.getAttribute('data-registration-kind'),
       registrationRequest: Boolean(element.closest('.add-model-submit,.add-model-discover-button')),
-      boardCard: Boolean(element.closest('.project-overview-board__card')),
+      boardCard: Boolean(element.closest('.linnya-ui-board__card')),
       danger: element.matches('[data-variant=danger],.is-danger,.model-visibility-provider-delete'),
     };
   }
@@ -72,13 +103,18 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot }, { 
     const bottom = Math.min(innerHeight, box.bottom);
     const inView = visible && left < right && top < bottom;
     const point = [(left + right) / 2, (top + bottom) / 2];
-    const at = inView && element.contains(document.elementFromPoint(...point)) ? point : null;
+    const hit = inView ? document.elementFromPoint(...point) : null;
+    const at = element.contains(hit) ? point : null;
     const selector = selectorFor(element);
     if (hoverTarget && at) hoverTargets.push(selector);
     if (!sourceIds.length && !listeners.length && !nativeControl) continue;
 
     entries.push({
       selector, sourceIds, listeners, nativeControl, visible, inView, at,
+      selectedRadio: labeledChoice && element.control.type === 'radio' && element.control.checked ||
+        element.matches('input[type=radio]:checked,[role=radio][aria-checked=true]'),
+      selectedTab: element.matches('[role=tab][aria-selected=true]'),
+      hitFocusedEditor: Boolean(at && hit === document.activeElement && hit.matches('.linnya-inline-input')),
       ...(panel && visible ? { context: frontierInfo(element) } : {}),
       tag: element.localName, role: labeledChoice ? element.control.type : getAccessibleRole(element),
       name: labeledChoice ? getAccessibleName(element.control) || element.innerText : getAccessibleName(element),
