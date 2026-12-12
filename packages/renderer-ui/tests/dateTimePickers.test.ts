@@ -125,6 +125,12 @@ describe('MonthCalendar', () => {
 });
 
 describe('SimpleDatePicker', () => {
+  async function openDatePicker(trigger: HTMLButtonElement, focusedDate: string): Promise<void> {
+    trigger.click();
+    // 面板挂载后还要异步定位，等焦点进入月历再操作，避免 Escape 和打开流程交错。
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute('data-date')).toBe(focusedDate));
+  }
+
   it('透传业务触发器 class，面板挂在 body 上，选日保留原时间并把焦点还给触发器', async () => {
     const modelValue = ref(new Date(2026, 8, 10, 14, 27, 45, 321));
     const host = mountPicker(() => h(SimpleDatePicker, {
@@ -135,9 +141,7 @@ describe('SimpleDatePicker', () => {
 
     const trigger = require$(HTMLButtonElement, host, '.sdp-input');
     expect(trigger.classList).toContain('citation-date-trigger');
-    trigger.click();
-    // 打开要等面板渲染并定好位（定位是 Promise）才把焦点移进月历。
-    await vi.waitFor(() => expect(document.activeElement?.getAttribute('data-date')).toBe('2026-09-10'));
+    await openDatePicker(trigger, '2026-09-10');
 
     const panel = require$(HTMLElement, document, '.sdp-panel');
     expect(host.contains(panel)).toBe(false);
@@ -174,12 +178,12 @@ describe('SimpleDatePicker', () => {
     mountPicker(() => h(Modal, { isVisible: true, onClose: closeModal }, {
       default: () => h(SimpleDatePicker, { modelValue: new Date(2026, 8, 10), 'onUpdate:modelValue': onUpdate }),
     }));
-    require$(HTMLButtonElement, document, '.sdp-input').click();
-    await nextTick();
+    const trigger = require$(HTMLButtonElement, document, '.sdp-input');
+    await openDatePicker(trigger, '2026-09-10');
 
     pressEscape();
     await waitForPanelClosed('.sdp-panel');
-    expect(document.querySelector('.sdp-panel')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
     expect(closeModal).not.toHaveBeenCalled();
     expect(onUpdate).not.toHaveBeenCalled();
 
