@@ -104,6 +104,7 @@
  *   - 原始文本仍由 WasmStreamingParser 解析成块事件，最终由 processQueue 更新编辑器内容。
  * - 重要约束：该链路不会在侧边栏创建对话/任务记录，也不会发送侧边栏消息。
  */
+import { useTimer } from '@linnya/renderer-ui';
 import {
   ref,
   shallowRef,
@@ -259,12 +260,15 @@ const { classes: widthTransitionClasses } = useWidthTransitionLayout({
 useMouseInteractions({ editor, editorContainerRef: editorMainContentRef });
 useCitationClickPopover({ editor, editorContainerRef: editorMainContentRef });
 
+const structureTimer = useTimer();
+const nodeTimer = useTimer();
+
 // 使用导入的 logDocumentStructure 函数
 const logDocumentStructureHandler = () => {
   if (!editor.value) return;
   debugOutput.value = editorMessage('editor.debugPanel.analyzingDocumentStructure');
 
-  setTimeout(() => {
+  structureTimer.start(() => {
     logDocumentStructure(editor.value);
     debugOutput.value = editorMessage('editor.debugPanel.documentStructureLogged');
   }, 10);
@@ -281,7 +285,7 @@ const logCurrentNodeHandler = () => {
   // console.log('[EditorContent] 当前选区信息:', selectionInfo);
 
   // 使用 logCurrentNode 输出当前节点信息
-  setTimeout(() => {
+  nodeTimer.start(() => {
     logCurrentNode(editor.value);
     debugOutput.value = editorMessage('editor.debugPanel.currentNodeLogged');
   }, 10);

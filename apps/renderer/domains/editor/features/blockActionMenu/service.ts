@@ -74,8 +74,6 @@ function publishMenuPerf(sample: Omit<BlockActionMenuPerfSample, 'timestamp'>): 
  * 菜单服务类
  */
 class BlockActionMenuService {
-  private pendingOutsideListener: ReturnType<typeof setTimeout> | undefined;
-
   /**
    * 获取只读的菜单状态
    */
@@ -126,24 +124,15 @@ class BlockActionMenuService {
       totalMs: Math.round((nowMs() - startedAt) * 10) / 10,
     });
 
-    // 添加全局点击监听（点击外部关闭）
-    // 延迟添加，避免当前点击事件触发关闭
-    this.pendingOutsideListener = setTimeout(() => {
-      this.pendingOutsideListener = undefined;
-      document.addEventListener('click', this.handleClickOutside, true);
-      document.addEventListener('contextmenu', this.handleClickOutside, true);
-    }, 100);
+    // 打开菜单的点击已经过 document 捕获阶段，后续事件再按触发器和菜单边界判断。
+    document.addEventListener('click', this.handleClickOutside, true);
+    document.addEventListener('contextmenu', this.handleClickOutside, true);
   }
 
   /**
    * 关闭菜单
    */
   close(): void {
-    // 快速关闭时监听尚未注册；必须一起取消，不能在菜单销毁后留下全局监听。
-    if (this.pendingOutsideListener !== undefined) {
-      clearTimeout(this.pendingOutsideListener);
-      this.pendingOutsideListener = undefined;
-    }
     if (!state.isOpen) {
       return;
     }

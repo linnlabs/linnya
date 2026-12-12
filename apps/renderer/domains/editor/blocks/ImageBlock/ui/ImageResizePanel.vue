@@ -65,7 +65,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { BaseButton, CustomNumberInput, DropdownTransition, useAnchoredPosition } from '@linnya/renderer-ui';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 
@@ -214,15 +214,13 @@ watch(() => props.isVisible, (isVisible) => {
     
     widthInput.value = initialWidth;
     heightInput.value = initialHeight;
-    
-    nextTick(() => {
-      window.setTimeout(() => {
-        if (widthInputRef.value) {
-          widthInputRef.value.focus();
-          widthInputRef.value.select();
-        }
-      }, 10);
-    });
   }
 });
+
+// 等宽度输入和浮层位置一起提交，避免重算位置时反复选中文本。
+watch(anchored.isPositioned, (ready) => {
+  if (!ready) return;
+  widthInputRef.value?.focus();
+  widthInputRef.value?.select();
+}, { flush: 'post' });
 </script>

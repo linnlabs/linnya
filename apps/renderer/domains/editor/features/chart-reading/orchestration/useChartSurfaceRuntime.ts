@@ -9,6 +9,7 @@
  * - 主题/容器宽度变化重绘但不播放过渡。
  */
 
+import { useFrameBatch } from '@linnya/renderer-ui'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, unref, watch, type Ref } from 'vue'
 import { encodeMarkdownChartFence, serializeMarkdownChartSpec, type MarkdownChartSpec } from '@app/schemas'
 import { useNotificationStore } from '@/app/notification'
@@ -176,7 +177,7 @@ export function useChartSurfaceRuntime(options: UseChartSurfaceRuntimeOptions) {
   const updateMotion = () => { reducedMotion.value = motionQuery?.matches ?? false }
   let resizeObserver: ResizeObserver | null = null
   let lastWidth = 0
-  let refitFrame = 0
+  const refitFrame = useFrameBatch(() => { void renderNow(false) })
 
   onMounted(() => {
     stopObservingTheme = observeChartTheme(next => { themeIdentity.value = next })
@@ -190,8 +191,7 @@ export function useChartSurfaceRuntime(options: UseChartSurfaceRuntimeOptions) {
         const width = host.clientWidth
         if (Math.abs(width - lastWidth) < MIN_WIDTH_CHANGE_PX) return
         lastWidth = width
-        cancelAnimationFrame(refitFrame)
-        refitFrame = requestAnimationFrame(() => { void renderNow(false) })
+        refitFrame.request()
       })
       resizeObserver.observe(host)
     }
@@ -202,7 +202,6 @@ export function useChartSurfaceRuntime(options: UseChartSurfaceRuntimeOptions) {
     stopObservingTheme?.()
     motionQuery?.removeEventListener('change', updateMotion)
     resizeObserver?.disconnect()
-    cancelAnimationFrame(refitFrame)
     releaseInstance()
   })
 

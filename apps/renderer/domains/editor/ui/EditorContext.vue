@@ -12,6 +12,7 @@
 // ================================================================================
 
 // --- Vue 核心库导入 ---
+import { useFrameBatch } from '@linnya/renderer-ui';
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, onUpdated, getCurrentInstance } from 'vue'
 
 // --- Tiptap 和 ProseMirror 相关导入 ---
@@ -135,7 +136,7 @@ const initialContent = {
 // +++ 新增：滚动同步相关变量和函数，提升到 setup 顶层作用域 +++
 let scrollContainer = null;
 let isScrolling = false;
-let animationFrameId = null;
+const annotationLayout = useFrameBatch(flushAnnotationLayoutFrame);
 let isSidebarAnimating = false;
 let needsSidebarFinalLayoutRecalc = false;
 const editorVirtualizationRuntime = setupEditorVirtualizationRuntime({
@@ -145,14 +146,7 @@ const editorVirtualizationRuntime = setupEditorVirtualizationRuntime({
 const blockVisibilityManager = editorVirtualizationRuntime.blockVisibilityManager;
 const renderVirtualizationEngine = editorVirtualizationRuntime.renderVirtualizationEngine;
 
-function scheduleAnnotationLayoutFrame() {
-  if (animationFrameId !== null) return;
-  animationFrameId = requestAnimationFrame(flushAnnotationLayoutFrame);
-}
-
 function flushAnnotationLayoutFrame() {
-  animationFrameId = null;
-
   const shouldRecalcForSidebar = isSidebarAnimating || needsSidebarFinalLayoutRecalc;
   const shouldRecalcForScroll = isScrolling;
   if (!shouldRecalcForSidebar && !shouldRecalcForScroll) return;
@@ -167,7 +161,7 @@ function flushAnnotationLayoutFrame() {
 
   // 中文说明：侧栏动画期间需要逐帧跟随；普通滚动只在事件到达后调度一次。
   if (isSidebarAnimating) {
-    scheduleAnnotationLayoutFrame();
+    annotationLayout.request();
   }
 }
 
@@ -176,18 +170,18 @@ const handleScroll = () => {
   // 中文说明：RenderVirtualizationEngine 自己监听 editor-shell 滚动并决定
   // height-cache / DOM 采样路径。这里不再重复调度 engine，避免同一滚动帧
   // 跑两次窗口刷新；EditorContext 只保留批注布局刷新职责。
-  scheduleAnnotationLayoutFrame();
+  annotationLayout.request();
 };
 
 const handleSidebarAnimationStart = () => {
   isSidebarAnimating = true;
-  scheduleAnnotationLayoutFrame();
+  annotationLayout.request();
 };
 
 const handleSidebarAnimationEnd = () => {
   isSidebarAnimating = false;
   needsSidebarFinalLayoutRecalc = true;
-  scheduleAnnotationLayoutFrame();
+  annotationLayout.request();
 };
 
 /**
@@ -543,10 +537,7 @@ onBeforeUnmount(async () => {
   if (scrollContainer) {
     scrollContainer.removeEventListener('scroll', handleScroll);
   }
-  if (animationFrameId !== null) {
-    cancelAnimationFrame(animationFrameId);
-    animationFrameId = null;
-  }
+  annotationLayout.cancel();
   editorVirtualizationRuntime.cleanup();
 
   // 清理块事件处理器

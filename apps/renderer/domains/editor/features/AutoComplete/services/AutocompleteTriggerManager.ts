@@ -9,6 +9,7 @@
  * - 意图预测集成（阶段 B）
  */
 
+import { createTimer } from '@linnya/renderer-ui';
 import type { EditorView } from 'prosemirror-view';
 import type { AiSettingsStoreMinimal } from '../types';
 import type { BehaviorTracker } from './BehaviorTracker';
@@ -27,25 +28,9 @@ function createDebouncedCallback(
   callback: () => void | Promise<void>,
   waitMs: number
 ): DebouncedCallback {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-
-  const debounced = (() => {
-    if (timer) {
-      clearTimeout(timer);
-    }
-    timer = setTimeout(() => {
-      timer = null;
-      void callback();
-    }, waitMs);
-  }) as DebouncedCallback;
-
-  debounced.cancel = () => {
-    if (timer) {
-      clearTimeout(timer);
-      timer = null;
-    }
-  };
-
+  const timer = createTimer();
+  const debounced = () => timer.start(() => { void callback(); }, waitMs);
+  debounced.cancel = timer.cancel;
   return debounced;
 }
 
@@ -74,7 +59,7 @@ export class AutocompleteTriggerManager {
    * - 解决“触发发生在冷却期内 → 本次直接被拦截 → 冷却结束后无后续事件导致永远不再触发”的体验问题
    * - 任何 cancel() 都会清理，确保用户继续编辑时不会出现“延迟补全突然冒出来”
    */
-  private frequencyRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly frequencyRetryTimer = createTimer();
   /**
    * 保存原始回调，提供“绕过 debounce 的立刻触发”
    * - 只在我们明确知道需要立即执行（例如频率冷却结束重试）时使用
@@ -127,10 +112,7 @@ export class AutocompleteTriggerManager {
    */
   cancel(): void {
     this.debouncedCall?.cancel();
-    if (this.frequencyRetryTimer) {
-      clearTimeout(this.frequencyRetryTimer);
-      this.frequencyRetryTimer = null;
-    }
+    this.frequencyRetryTimer.cancel();
   }
 
   /**
@@ -163,14 +145,7 @@ export class AutocompleteTriggerManager {
       return;
     }
 
-    if (this.frequencyRetryTimer) {
-      clearTimeout(this.frequencyRetryTimer);
-    }
-
-    this.frequencyRetryTimer = setTimeout(() => {
-      this.frequencyRetryTimer = null;
-      this.triggerImmediate();
-    }, delayMs);
+    this.frequencyRetryTimer.start(() => this.triggerImmediate(), delayMs);
   }
 
   /**

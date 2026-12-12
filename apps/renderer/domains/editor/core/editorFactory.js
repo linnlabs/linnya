@@ -8,6 +8,7 @@
 // ================================================================================
 
 // --- Tiptap 和 ProseMirror 相关导入 ---
+import { createTimer } from '@linnya/renderer-ui'
 import { Editor } from '@tiptap/vue-3'
 import { isPendingProjectionBatch } from '../features/Revision/runtime'
 import { nextTick } from 'vue'
@@ -81,7 +82,8 @@ export function createEditor({
   findReplaceStore
 }) {
   // 字符统计防抖定时器
-  let charCountTimer = null;
+  const charCountTimer = createTimer();
+  let cancelInitialFocus;
   const editorDocumentSettings = useEditorDocumentSettingsStore();
 
   const editor = new Editor({
@@ -129,9 +131,7 @@ export function createEditor({
       if (isPendingProjectionBatch(updatedEditor)) return;
 
       // 字符统计：防抖处理，避免连续输入时频繁执行 getText() + countTextUnitsZhEn()
-      if (charCountTimer) clearTimeout(charCountTimer);
-      charCountTimer = setTimeout(() => {
-        charCountTimer = null;
+      charCountTimer.start(() => {
         if (updatedEditor.isDestroyed) return;
         const plainText = updatedEditor.getText();
         const units = countTextUnitsZhEn(plainText);
@@ -254,7 +254,7 @@ export function createEditor({
       // 否则超大文档会在 onCreate 阶段产生 O(N) 次 transaction 与 DOM 协调。
       
       // 小文档保持首开自动聚焦；超长文档 / Shell 模式跳过，避免首开阶段额外 selection transaction。
-      scheduleInitialEditorFocus({
+      cancelInitialFocus = scheduleInitialEditorFocus({
         editor: createdEditor,
         onComplete: () => {
           // 性能采集：首屏可交互（聚焦策略完成）
@@ -279,10 +279,8 @@ export function createEditor({
     },
 
     onDestroy() {
-      if (charCountTimer) {
-        clearTimeout(charCountTimer);
-        charCountTimer = null;
-      }
+      cancelInitialFocus?.();
+      charCountTimer.cancel();
       if (typeof editor._tableBlockCleanup === 'function') {
         editor._tableBlockCleanup();
         editor._tableBlockCleanup = null;

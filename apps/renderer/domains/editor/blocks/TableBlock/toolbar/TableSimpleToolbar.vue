@@ -108,9 +108,8 @@ const alignRightCommand = () => executeTableCommand(alignCellRight);
 const handleAiFill = async () => {
   if (!props.editor) return;
   try {
+    // 模式生效时上面的 watch 已关闭浮条，旧操作不能再延迟关闭下一次选区的浮条。
     await handleAIAction('aiFill');
-    // AI 模式启用后，悬浮工具栏可以适当延迟关闭，避免闪烁
-    globalThis.setTimeout(() => floatingToolbarService.close(), 100);
   } catch (error: unknown) {
     console.error('[TableSimpleToolbar] 启用表格AI填充失败:', error);
     // 这里不使用 alert，避免打断用户；可以后续改成统一的通知机制

@@ -1,3 +1,4 @@
+import { nextFrame } from '@linnya/renderer-ui';
 import type { Editor } from '@tiptap/core';
 import { generateMessageId } from '@shared/utils/idUtils';
 import { deleteColumnByIndex } from '../../../blocks/TableBlock/commands/tableDeleteCommands.js';
@@ -33,7 +34,7 @@ const defaultDeactivateDependencies: DeactivateTableAiModeDependencies = {
     () => deleteColumnByIndex(editor, tablePos, columnIndex),
     200,
   ),
-  scheduleAfterRender: () => new Promise((resolve) => requestAnimationFrame(() => resolve())),
+  scheduleAfterRender: async () => { await nextFrame(); },
 };
 
 export function activateTableAiMode(input: ActivateTableAiModeInput): string {

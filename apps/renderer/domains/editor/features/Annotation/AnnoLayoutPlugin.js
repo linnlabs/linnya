@@ -37,7 +37,7 @@ export const AnnotationLayoutPlugin = Extension.create({
 
   addProseMirrorPlugins() {
     const layoutManager = this.options.layoutManager;
-    const extensionThis = this; // 保存 this 引用
+    let needsLayout = false;
     
     // 创建节流版本的重算函数
     const recalculatePositionsThrottled = throttle(() => {
@@ -75,23 +75,24 @@ export const AnnotationLayoutPlugin = Extension.create({
             return true;
           });
           
-          if (docChanged) {
-            // 使用setTimeout避免在当前事务完成前修改DOM
-            setTimeout(() => {
-              // 确保访问 this.editor 是安全的
-              if (extensionThis.editor && extensionThis.editor.view) {
-                // 注意：这里只负责位置重算，不处理批注数据的增删改
-                // 批注数据的维护由 BlockEventHandler.js 负责
-                recalculatePositionsThrottled();
-              } else {
-                // 编辑器可能尚未完全初始化或已被销毁
-                console.warn('[AnnoLayoutPlugin] Editor or view not available when trying to recalculate positions.');
-              }
-            }, 0);
-          }
-          
-          return null; // 不创建新事务
-        }
+          needsLayout ||= docChanged;
+          return null;
+        },
+
+        // appendTransaction 期间视图还没接收新文档。等 ProseMirror 更新 DOM 后再测量。
+        view() {
+          return {
+            update() {
+              if (!needsLayout) return;
+              needsLayout = false;
+              recalculatePositionsThrottled();
+            },
+            destroy() {
+              needsLayout = false;
+              recalculatePositionsThrottled.cancel();
+            },
+          };
+        },
       })
     ];
   }

@@ -27,7 +27,6 @@ import type {
 import { extractColumnReferences } from '../../ai/tableAiPositionUtils';
 import { setKeepTableSelectionVisible } from '../../extensions/TableSelectionDecoratorExtension';
 import { addColumnAfter } from '../../commands/tableToolbarCommands';
-import { getTableMap } from '../../position/tableMapUtils';
 import { useNotificationStore } from '@/app/notification';
 import {
   createOutputColumnConfig,
@@ -130,7 +129,7 @@ export function useTableAiActions(
   /**
    * 处理列添加、坐标修正、装饰重设
    */
-  const _handleColumnAddition = (
+  const _handleColumnAddition = async (
     currentEditorInstance: Editor,
     rect: TableRect,
     outputRectConfig: OutputColumnConfig,
@@ -143,7 +142,7 @@ export function useTableAiActions(
     outputColumnAdded: Ref<boolean>,
     isColumnAddedAndRetrying: Ref<boolean>,
     activateMode: ActivateTableAiMode
-  ): void => {
+  ): Promise<void> => {
     console.log('[AI] 检测到需要添加列，保持装饰状态并添加列');
 
     // 设置重试标志
@@ -165,53 +164,31 @@ export function useTableAiActions(
       outputRect: preInsertOutputRect,
     });
 
+    // chain.run() 返回时新文档已经提交。重试按新状态读取表格，不依赖坐标头 DOM 或动画。
+    if (!addColumnAfter(currentEditorInstance)) {
+      outputColumnAdded.value = false;
+      isColumnAddedAndRetrying.value = false;
+      return;
+    }
+
     if (tableInfo.value) {
       tableInfo.value.insertedColumnIndex = insertedAtColumn;
     }
     console.log(`[AI] 列插入索引 ${insertedAtColumn} 已记录，用于精确撤销`);
 
-    addColumnAfter(currentEditorInstance, () => {});
-
-    // 列插入后立即修正坐标并重新设置装饰
-    setTimeout(() => {
-      console.log('[AI] 列添加完成，修正坐标并重新设置装饰');
-
-      console.log('[AI] 修正后的坐标:', { correctedRect, correctedOutputRect });
-
-      if (!tableInfo.value) {
-        console.warn('[TableAI] 列添加后表格上下文已丢失，停止重试');
-        return;
-      }
-
-      // 直接从最新编辑器状态获取最新的tableNode
-      const latestTableNode = currentEditorInstance.state.doc.nodeAt(tableInfo.value.pos);
-      console.log('[AI] 使用最新的tableNode，宽度:', latestTableNode ? getTableMap(latestTableNode)?.width : 'N/A');
-
-      // 使用正确的API重新设置装饰高亮
-      // ✅ 清理：历史遗留的 “PluginKey('tableSelectionDecorator')” meta 写入不会被当前装饰插件消费，
-      // 属于无效事务（dead code）。装饰保持由 setKeepTableSelectionVisible / table-ai-mode runtime 负责。
-
-      console.log('[AI] 列引用坐标更新将由 table-ai-mode runtime 处理');
-
-      // 更新状态中的矩形信息
-      console.log('[AI] 更新状态中的矩形信息');
-      originalRect.value = correctedRect;
-      currentOutputRect.value = correctedOutputRect;
-
-      // 立即重新调用AI填充操作
-      console.log('[AI] 用修正后的坐标重新执行AI操作');
-      void handleAiFillAction(
-        tableInfo,
-        originalRect,
-        currentOutputRect,
-        columnRefs,
-        selectionRange,
-        targetColumn,
-        outputColumnAdded,
-        isColumnAddedAndRetrying,
-        activateMode
-      );
-    }, 10);
+    originalRect.value = correctedRect;
+    currentOutputRect.value = correctedOutputRect;
+    return handleAiFillAction(
+      tableInfo,
+      originalRect,
+      currentOutputRect,
+      columnRefs,
+      selectionRange,
+      targetColumn,
+      outputColumnAdded,
+      isColumnAddedAndRetrying,
+      activateMode
+    );
   };
 
   /**
@@ -293,7 +270,7 @@ export function useTableAiActions(
 
       // 如果需要添加列，使用辅助函数处理
       if (outputRectConfig.needsNewColumn && !isColumnAddedAndRetrying.value) {
-        _handleColumnAddition(
+        await _handleColumnAddition(
           currentEditorInstance,
           rect,
           outputRectConfig,

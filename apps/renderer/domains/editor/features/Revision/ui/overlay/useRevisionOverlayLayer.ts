@@ -1,3 +1,4 @@
+import { useFrameBatch, useTimer } from '@linnya/renderer-ui'
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import type { Editor } from '@tiptap/core'
 import { shouldUseRootBlockShellForOwner, getFlag } from '../../../../ui/services/editorFeatureFlags'
@@ -88,7 +89,7 @@ export function useRevisionOverlayLayer(
   const isEnabled = ref(false)
   const hoveredBlockId = ref<string | null>(null)
   const toolbarHoverBlockId = ref<string | null>(null)
-  let refreshRaf: number | null = null
+  const refreshFrame = useFrameBatch(refreshNow)
 
   const revisionStore = computed<RevisionStore | null>(() => {
     const editor = options.editor.value
@@ -97,11 +98,10 @@ export function useRevisionOverlayLayer(
 
   function scheduleRefresh(): void {
     logRevisionOverlayStage('schedule', [
-      `framePending=${refreshRaf !== null}`,
+      `framePending=${refreshFrame.pending}`,
       `items=${items.value.length}`,
     ])
-    if (refreshRaf !== null) return
-    refreshRaf = requestAnimationFrame(refreshNow)
+    refreshFrame.request()
   }
 
   function refreshNow(): void {
@@ -109,7 +109,6 @@ export function useRevisionOverlayLayer(
     logRevisionOverlayStage('refresh:start', [
       `itemsBefore=${items.value.length}`,
     ])
-    refreshRaf = null
     const editor = options.editor.value
     const store = revisionStore.value
     const overlayRoot = options.overlayRoot.value
@@ -186,13 +185,10 @@ export function useRevisionOverlayLayer(
     ])
   }
 
-  let leaveTimeout: ReturnType<typeof setTimeout> | null = null
+  const leaveTimer = useTimer()
 
   function handlePointerMove(event: PointerEvent): void {
-    if (leaveTimeout !== null) {
-      clearTimeout(leaveTimeout)
-      leaveTimeout = null
-    }
+    leaveTimer.cancel()
     const nextBlockId = readRootBlockIdFromEventTarget(event.target)
     if (nextBlockId === hoveredBlockId.value) return
     hoveredBlockId.value = nextBlockId
@@ -201,9 +197,7 @@ export function useRevisionOverlayLayer(
 
   function handlePointerLeave(): void {
     if (hoveredBlockId.value === null) return
-    if (leaveTimeout !== null) clearTimeout(leaveTimeout)
-    leaveTimeout = setTimeout(() => {
-      leaveTimeout = null
+    leaveTimer.start(() => {
       hoveredBlockId.value = null
       scheduleRefresh()
     }, 150)
@@ -267,10 +261,6 @@ export function useRevisionOverlayLayer(
   )
 
   onBeforeUnmount(() => {
-    if (refreshRaf !== null) {
-      cancelAnimationFrame(refreshRaf)
-      refreshRaf = null
-    }
     publishRevisionToolbarBlockIds([])
   })
 

@@ -112,7 +112,7 @@
 </template>
 
 <script setup lang="ts">
-import { BaseButton, DropdownTransition, useAnchoredPosition } from '@linnya/renderer-ui';
+import { BaseButton, DropdownTransition, useAnchoredPosition, useTimer } from '@linnya/renderer-ui';
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import type { CitationSourceType } from '../types'
 import { EditIcon } from '@linnya/renderer-ui/icons';
@@ -183,7 +183,7 @@ const emit = defineEmits<{
 
 const popoverRef = ref<HTMLElement | null>(null)
 /** 鼠标是否在 popover 内 */
-const isMouseInside = ref(false)
+const closeTimer = useTimer()
 
 // ============ Computed ============
 
@@ -237,19 +237,16 @@ const formatDate = formatCitationDate
 // ============ 事件处理 ============
 
 function handleMouseEnter() {
-  isMouseInside.value = true
+  closeTimer.cancel()
 }
 
 function handleMouseLeave() {
-  isMouseInside.value = false
   // 中文说明：点击触发时需要固定显示，不应因为 mouseleave 自动关闭
   if (props.pinned) return
 
   // hover 模式：延迟关闭，给用户移动鼠标的时间
-  setTimeout(() => {
-    if (!isMouseInside.value) {
-      emit('close')
-    }
+  closeTimer.start(() => {
+    if (!props.pinned) emit('close')
   }, 100)
 }
 

@@ -1,3 +1,4 @@
+import { onNextFrame } from '@linnya/renderer-ui';
 import { isObjectLike } from '@linnya/foundation';
 import { computed, onUnmounted, ref, shallowRef, watch, type Ref } from 'vue';
 import { hasRenderVirtualizationTransactionMeta } from '../../../../features/RenderVirtualization';
@@ -64,21 +65,6 @@ function readTransaction(payload: unknown): TransactionLike | null {
   };
 }
 
-function requestFrame(callback: FrameRequestCallback): number {
-  if (typeof requestAnimationFrame === 'function') {
-    return requestAnimationFrame(callback);
-  }
-  return window.setTimeout(() => callback(performance.now()), 16);
-}
-
-function cancelFrame(id: number): void {
-  if (typeof cancelAnimationFrame === 'function') {
-    cancelAnimationFrame(id);
-    return;
-  }
-  window.clearTimeout(id);
-}
-
 /**
  * 表格坐标轴控制器。
  *
@@ -116,7 +102,7 @@ export function useTableCoordinateHeaderController(
   let subscribedEditor: TableCoordinateHeaderEventEditor | null = null;
   let domObserver: MutationObserver | null = null;
   let sizeObserver: ResizeObserver | null = null;
-  let rafId: number | null = null;
+  let cancelFrame: (() => void) | null = null;
   let measureRequested = false;
   let lastRequestSource = 'init';
   let lastTableRect: RectMetrics | null = null;
@@ -126,9 +112,8 @@ export function useTableCoordinateHeaderController(
   };
 
   const cancelPendingFrame = (): void => {
-    if (rafId === null) return;
-    cancelFrame(rafId);
-    rafId = null;
+    cancelFrame?.();
+    cancelFrame = null;
   };
 
   const measureTablePosition = (): void => {
@@ -245,7 +230,7 @@ export function useTableCoordinateHeaderController(
       sessionId,
       currentSessionId: currentSessionId.value,
       measureRequested,
-      rafActive: rafId !== null,
+      rafActive: cancelFrame !== null,
     });
 
     if (sessionId !== null && sessionId !== currentSessionId.value) {
@@ -267,10 +252,10 @@ export function useTableCoordinateHeaderController(
    */
   const scheduleFrame = (level: 'position' | 'full'): void => {
     if (level === 'full') measureRequested = true;
-    if (rafId !== null) return;
+    if (cancelFrame !== null) return;
     const frameSessionId = currentSessionId.value;
-    rafId = requestFrame(() => {
-      rafId = null;
+    cancelFrame = onNextFrame(() => {
+      cancelFrame = null;
       if (frameSessionId !== currentSessionId.value) {
         dlog('requestAnimationFrame cancelled: session changed');
         measureRequested = false;

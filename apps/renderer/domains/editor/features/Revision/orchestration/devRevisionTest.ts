@@ -696,11 +696,10 @@ async function inject(count = 100): Promise<void> {
   await refreshMarkdownDocumentSession(editor, prepared.documentId)
   const store = useRevisionStore(editor)
 
-  requestAnimationFrame(() => {
-    console.log('canonical session 数量:', store.canonicalPendingBlockCount.value)
-    console.log('canonical 统计:', store.canonicalPendingStats.value)
-    console.groupEnd()
-  })
+  // 刷新完成时 canonical 快照已经装入，视口投影进度不影响这里的计数。
+  console.log('canonical session 数量:', store.canonicalPendingBlockCount.value)
+  console.log('canonical 统计:', store.canonicalPendingStats.value)
+  console.groupEnd()
 }
 
 /**

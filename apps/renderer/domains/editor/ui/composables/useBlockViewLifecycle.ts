@@ -32,6 +32,7 @@ export function createBlockViewLifecycleControl(
   options: BlockViewLifecycleOptions
 ): BlockViewLifecycleControl {
   let isBlockViewUnmounted = false;
+  let cancelPostMount: (() => void) | undefined;
 
   const isUnmounted = (): boolean => isBlockViewUnmounted;
 
@@ -43,7 +44,7 @@ export function createBlockViewLifecycleControl(
     });
     options.refreshRootBlockRuntimeHandle();
 
-    scheduleBlockViewPostMountWork({
+    cancelPostMount = scheduleBlockViewPostMountWork({
       blockId: options.blockId,
       shouldMountBlockChrome: options.shouldMountBlockChrome,
       isUnmounted,
@@ -56,6 +57,7 @@ export function createBlockViewLifecycleControl(
 
   const beforeUnmount = (): void => {
     isBlockViewUnmounted = true;
+    cancelPostMount?.();
     options.cleanupRootBlockRuntimeHandle();
     recordRootBlockNodeViewUnmounted({
       kind: 'vue',
@@ -73,6 +75,7 @@ export function createBlockViewLifecycleControl(
     const el = options.getRootBlockOuterEl();
     options.refreshRootBlockRuntimeHandle();
     if (!el || nextId === prevId) return;
+    cancelPostMount?.();
     if (prevId) options.unregisterBlockVisibility(prevId, el);
     if (nextId) options.registerBlockVisibility(nextId, el);
   };

@@ -8,6 +8,7 @@
  * - 批注创建触发
  */
 
+import { useTimer } from '@linnya/renderer-ui';
 import { ref, computed, inject, type Ref, type ComputedRef } from 'vue';
 import highlightState from '../../features/Annotation/AnnoHighlightState';
 import {
@@ -80,7 +81,7 @@ export function useBlockAnnotations(options: UseBlockAnnotationsOptions): UseBlo
   });
 
   // 悬停隐藏的延时定时器（避免鼠标从块移动到工具栏时立刻消失）
-  let hoverHideTimer: ReturnType<typeof setTimeout> | null = null;
+  const hoverHideTimer = useTimer();
 
   // ==================== 计算属性 ====================
 
@@ -110,10 +111,7 @@ export function useBlockAnnotations(options: UseBlockAnnotationsOptions): UseBlo
    */
   const onPointerEnter = (_event: Event) => {
     // 如果有延时隐藏的定时器，先取消
-    if (hoverHideTimer !== null) {
-      clearTimeout(hoverHideTimer);
-      hoverHideTimer = null;
-    }
+    hoverHideTimer.cancel();
 
     // 立即设置悬停状态
     isHovered.value = true;
@@ -137,12 +135,8 @@ export function useBlockAnnotations(options: UseBlockAnnotationsOptions): UseBlo
    */
   const onPointerLeave = (_event: Event) => {
     // 增加一个轻微的延时，允许用户把鼠标从块移动到悬浮工具栏
-    if (hoverHideTimer !== null) {
-      clearTimeout(hoverHideTimer);
-    }
-    hoverHideTimer = setTimeout(() => {
+    hoverHideTimer.start(() => {
       isHovered.value = false;
-      hoverHideTimer = null;
     }, 200);
 
     // 获取块ID
@@ -219,16 +213,6 @@ export function useBlockAnnotations(options: UseBlockAnnotationsOptions): UseBlo
 
   // ==================== 清理函数 ====================
 
-  /**
-   * 清理悬停定时器（在 onBeforeUnmount 中调用）
-   */
-  const cleanupHoverTimer = () => {
-    if (hoverHideTimer !== null) {
-      clearTimeout(hoverHideTimer);
-      hoverHideTimer = null;
-    }
-  };
-
   return {
     isHovered,
     annotationsForBlock,
@@ -237,6 +221,6 @@ export function useBlockAnnotations(options: UseBlockAnnotationsOptions): UseBlo
     onPointerEnter,
     onPointerLeave,
     onAnnotationClick,
-    cleanupHoverTimer,
+    cleanupHoverTimer: hoverHideTimer.cancel,
   };
 }

@@ -1,8 +1,8 @@
+import { onNextFrame } from '@linnya/renderer-ui';
 import { onUnmounted, watch, type WatchSource } from 'vue';
 
 export interface TableCoordinateHeaderFrameScheduler {
-  request(callback: FrameRequestCallback): number;
-  cancel(id: number): void;
+  request(callback: FrameRequestCallback): () => void;
   now(): number;
 }
 
@@ -18,19 +18,7 @@ const DEFAULT_SIDEBAR_TRANSITION_MS = 300;
 
 function createDefaultFrameScheduler(): TableCoordinateHeaderFrameScheduler {
   return {
-    request(callback) {
-      if (typeof requestAnimationFrame === 'function') {
-        return requestAnimationFrame(callback);
-      }
-      return window.setTimeout(() => callback(performance.now()), 16);
-    },
-    cancel(id) {
-      if (typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(id);
-        return;
-      }
-      window.clearTimeout(id);
-    },
+    request: onNextFrame,
     now() {
       return typeof performance !== 'undefined' ? performance.now() : Date.now();
     },
@@ -51,48 +39,36 @@ export function useTableCoordinateHeaderLayoutSync(
   const frame = options.frame ?? createDefaultFrameScheduler();
   const sidebarTransitionMs = options.sidebarTransitionMs ?? DEFAULT_SIDEBAR_TRANSITION_MS;
 
-  let transitionFrameId: number | null = null;
-  let pendingWidthFrameId: number | null = null;
+  let cancelTransitionFrame: (() => void) | null = null;
+  let cancelWidthFrame: (() => void) | null = null;
   let transitionGeneration = 0;
-
-  const cancelTransitionFrame = (): void => {
-    if (transitionFrameId === null) return;
-    frame.cancel(transitionFrameId);
-    transitionFrameId = null;
-  };
-
-  const cancelPendingWidthFrame = (): void => {
-    if (pendingWidthFrameId === null) return;
-    frame.cancel(pendingWidthFrameId);
-    pendingWidthFrameId = null;
-  };
 
   const runMeasuredTransition = (durationMs: number): void => {
     transitionGeneration += 1;
     const generation = transitionGeneration;
     const startedAt = frame.now();
-    cancelTransitionFrame();
+    cancelTransitionFrame?.();
 
     const tick = (currentTime: number): void => {
       if (generation !== transitionGeneration) return;
 
       options.measure();
       if (currentTime - startedAt < durationMs) {
-        transitionFrameId = frame.request(tick);
+        cancelTransitionFrame = frame.request(tick);
         return;
       }
 
-      transitionFrameId = null;
+      cancelTransitionFrame = null;
     };
 
-    transitionFrameId = frame.request(tick);
+    cancelTransitionFrame = frame.request(tick);
   };
 
   const requestWidthMeasurement = (): void => {
-    if (pendingWidthFrameId !== null) return;
+    if (cancelWidthFrame !== null) return;
 
-    pendingWidthFrameId = frame.request(() => {
-      pendingWidthFrameId = null;
+    cancelWidthFrame = frame.request(() => {
+      cancelWidthFrame = null;
       options.measure();
     });
   };
@@ -102,7 +78,7 @@ export function useTableCoordinateHeaderLayoutSync(
 
   onUnmounted(() => {
     transitionGeneration += 1;
-    cancelTransitionFrame();
-    cancelPendingWidthFrame();
+    cancelTransitionFrame?.();
+    cancelWidthFrame?.();
   });
 }

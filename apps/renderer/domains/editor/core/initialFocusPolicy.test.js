@@ -154,6 +154,24 @@ describe('initialFocusPolicy', () => {
     vi.useRealTimers()
   })
 
+  it('切走文档后，旧编辑器不再等待改名框归还焦点', () => {
+    vi.useFakeTimers()
+    const input = document.createElement('input')
+    document.body.append(input)
+    try {
+      input.focus()
+      const { editor, calls } = createEditorMock(createState(3))
+      const cancel = scheduleInitialEditorFocus({ editor })
+      vi.advanceTimersByTime(INITIAL_EDITOR_FOCUS_DELAY_MS)
+      cancel()
+      input.blur()
+      expect(calls.focus).toBe(0)
+    } finally {
+      input.remove()
+      vi.useRealTimers()
+    }
+  })
+
   it('改名框把焦点交给别的控件时不再补做初始聚焦', () => {
     vi.useFakeTimers()
     const { editor, calls } = createEditorMock(createState(3))

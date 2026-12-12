@@ -1,23 +1,29 @@
 import { createAudioBlockMessage } from '../functions/audioBlockPresentation';
 import { buildMicrophonePermissionError } from '../functions/buildMicrophonePermissionError';
 export function createAudioDeviceActions(state) {
+  let pendingCheck = null;
+
   async function getAvailableMicrophoneDevices(forceRefresh = false) {
-    if (state.deviceCheckInProgress && !forceRefresh) {
-      // 如果检查已在进行中，等待其完成
-      return new Promise(resolve => {
-        const checkInterval = setInterval(() => {
-          if (!state.deviceCheckInProgress) {
-            clearInterval(checkInterval);
-            resolve({
-              success: state.availableMicrophoneDevices.length > 0,
-              devices: state.availableMicrophoneDevices,
-              currentDevice: state.activeMicrophoneDevice,
-            });
-          }
-        }, 100);
-      });
+    // 同一轮检测共用权限请求，不能在用户还未处理权限弹窗时持续轮询。
+    if (pendingCheck && !forceRefresh) {
+      await pendingCheck;
+      return {
+        success: state.availableMicrophoneDevices.length > 0,
+        devices: state.availableMicrophoneDevices,
+        currentDevice: state.activeMicrophoneDevice,
+      };
     }
 
+    const check = checkDevices();
+    pendingCheck = check;
+    try {
+      return await check;
+    } finally {
+      if (pendingCheck === check) pendingCheck = null;
+    }
+  }
+
+  async function checkDevices() {
     state.setDeviceCheckInProgress(true);
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {

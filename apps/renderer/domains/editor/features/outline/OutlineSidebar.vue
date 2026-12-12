@@ -94,9 +94,10 @@ let outlineSubscribedEditor = null;
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch, computed, nextTick } from 'vue';
-import { IconButton } from '@linnya/renderer-ui';
+import { IconButton, useFrameBatch, useTimer } from '@linnya/renderer-ui';
 import { PinIcon } from '@linnya/renderer-ui/icons';
 import { useUIStore } from '../../../../shared/stores/ui';
+import { scheduleEditorIdleTask } from '../../ui/scheduling/editorIdleScheduler';
 import OutlineItem from './OutlineItem.vue';
 import { planOutlineListUpdate } from './functions/outlineUpdatePolicy';
 import {
@@ -155,8 +156,7 @@ const OUTLINE_PANEL_MIN_HEIGHT = 100;
 const OUTLINE_PANEL_VIEWPORT_RATIO = 0.7;
 const OUTLINE_PANEL_RESERVED_VIEWPORT_HEIGHT = 128;
 
-let fileLoadedOutlineUpdateHandle = null;
-let fileLoadedOutlineUpdateKind = null;
+let fileLoadedOutlineTask = null;
 
 // 固定的目录只在左侧留白放得下时常驻（停靠在留白里，不压正文）；
 // 文档区太窄时退回悬停预览，等窗口变宽再自动常驻，固定的意图仍保留。
@@ -363,14 +363,8 @@ const updateOutline = () => {
 const debouncedUpdateOutline = debounce(updateOutline, 300);
 
 const cancelFileLoadedOutlineUpdate = () => {
-  if (fileLoadedOutlineUpdateHandle === null) return;
-  if (fileLoadedOutlineUpdateKind === 'idle' && typeof window.cancelIdleCallback === 'function') {
-    window.cancelIdleCallback(fileLoadedOutlineUpdateHandle);
-  } else {
-    clearTimeout(fileLoadedOutlineUpdateHandle);
-  }
-  fileLoadedOutlineUpdateHandle = null;
-  fileLoadedOutlineUpdateKind = null;
+  fileLoadedOutlineTask?.cancel();
+  fileLoadedOutlineTask = null;
 };
 
 const scheduleFileLoadedOutlineUpdate = () => {
@@ -379,20 +373,10 @@ const scheduleFileLoadedOutlineUpdate = () => {
   // 中文说明：大文档 direct-state 注入后，file-content-loaded 仍处在同一轮事件循环里。
   // 目录不是首屏编辑必需能力，不能在这个事件栈里同步写 Vue 列表状态；
   // 否则 Vue flush 会抢在 benchmark / editor 首帧之后执行，1500+ 块时可能卡住 renderer。
-  const run = () => {
-    fileLoadedOutlineUpdateHandle = null;
-    fileLoadedOutlineUpdateKind = null;
+  fileLoadedOutlineTask = scheduleEditorIdleTask(() => {
+    fileLoadedOutlineTask = null;
     updateOutline();
-  };
-
-  if (typeof window.requestIdleCallback === 'function') {
-    fileLoadedOutlineUpdateKind = 'idle';
-    fileLoadedOutlineUpdateHandle = window.requestIdleCallback(run, { timeout: 800 });
-    return;
-  }
-
-  fileLoadedOutlineUpdateKind = 'timeout';
-  fileLoadedOutlineUpdateHandle = setTimeout(run, 0);
+  }, { timeoutMs: 800 });
 };
 
 // --- 计算可见列表 --- 
@@ -545,17 +529,16 @@ let pendingEndHeight = null;
 let isHeightAnimating = false;
 /* 标记是否有排队的动画 */
 let queued = false;
-/* 用于清除兜底定时器 */
-let releaseTimeoutId = null;
+const releaseTimer = useTimer();
+const heightFrame = useFrameBatch(() => {
+  if (asideRef.value) asideRef.value.style.height = pendingEndHeight + 'px';
+});
 
 /* 动画结束后清理样式和状态 */
 const releaseAfterAnimation = () => {
   if (!asideRef.value) return;
-  // 清除可能存在的兜底定时器
-  if (releaseTimeoutId) {
-    clearTimeout(releaseTimeoutId);
-    releaseTimeoutId = null;
-  }
+  releaseTimer.cancel();
+  heightFrame.cancel();
   asideRef.value.style.height = '';
   asideRef.value.style.transition = '';
   asideRef.value.classList.remove('no-scroll');
@@ -613,12 +596,7 @@ const batchEndCheck = async () => {
   aside.style.height = currentStartHeight + 'px';
   aside.style.transition = 'height var(--duration-long) var(--ease-standard)';
 
-  requestAnimationFrame(() => {
-    aside.style.height = pendingEndHeight + 'px';
-  });
-
-  // 清除旧的兜底定时器（如果有的话）
-  if (releaseTimeoutId) clearTimeout(releaseTimeoutId);
+  heightFrame.request();
 
   // 强化 transitionend 监听
   const transitionEndHandler = (e) => {
@@ -629,7 +607,7 @@ const batchEndCheck = async () => {
   aside.addEventListener('transitionend', transitionEndHandler, { once: true });
 
   // 设置兜底定时器
-  releaseTimeoutId = setTimeout(() => {
+  releaseTimer.start(() => {
     aside.removeEventListener('transitionend', transitionEndHandler);
     releaseAfterAnimation(); 
   }, 400); // 稍长于动画时间（--duration-long）

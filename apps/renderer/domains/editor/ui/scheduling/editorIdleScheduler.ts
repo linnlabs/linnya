@@ -9,6 +9,8 @@
  * - 返回统一 cancel 句柄，调用方只表达“低优先级任务”这个意图。
  */
 
+import { onBrowserIdle, onNextFrame } from '@linnya/renderer-ui'
+
 export interface EditorIdleDeadline {
   didTimeout: boolean
   timeRemaining: () => number
@@ -33,12 +35,13 @@ function readBrowserIdleScheduler(): BrowserIdleScheduler {
 
 export function scheduleEditorIdleTask(
   callback: () => void,
-  options: {
+  options?: {
     timeoutMs: number
   }
 ): EditorScheduledTask {
   const idleScheduler = readBrowserIdleScheduler()
   if (typeof idleScheduler.requestIdleCallback === 'function') {
+    if (!options) return { kind: 'idle', cancel: onBrowserIdle(callback) }
     const handle = idleScheduler.requestIdleCallback(callback, {
       timeout: options.timeoutMs,
     })
@@ -50,25 +53,9 @@ export function scheduleEditorIdleTask(
     }
   }
 
-  const handle = requestAnimationFrame(() => {
-    callback()
-  })
-  return {
-    kind: 'frame',
-    cancel: () => {
-      cancelAnimationFrame(handle)
-    },
-  }
+  return scheduleEditorFrameTask(callback)
 }
 
 export function scheduleEditorFrameTask(callback: () => void): EditorScheduledTask {
-  const handle = requestAnimationFrame(() => {
-    callback()
-  })
-  return {
-    kind: 'frame',
-    cancel: () => {
-      cancelAnimationFrame(handle)
-    },
-  }
+  return { kind: 'frame', cancel: onNextFrame(() => callback()) }
 }

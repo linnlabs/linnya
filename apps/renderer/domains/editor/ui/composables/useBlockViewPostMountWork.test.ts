@@ -82,6 +82,28 @@ describe('useBlockViewPostMountWork', () => {
     expect(requestBlockChromeMount).not.toHaveBeenCalled();
   });
 
+  it('块离开视图后，下一帧即使滚到原位置也不再请求挂载旧块控件', () => {
+    const el = createVisibleElement();
+    el.getBoundingClientRect = () => new DOMRect(0, 10000, 100, 40);
+    const requestBlockChromeMount = vi.fn();
+    const observeBlock = vi.fn();
+    const cancel = scheduleBlockViewPostMountWork({
+      blockId: computed(() => 'offscreen'),
+      shouldMountBlockChrome: computed(() => false),
+      isUnmounted: () => false,
+      getRootBlockOuterEl: () => el,
+      observeBlock,
+      registerBlockVisibility: vi.fn(),
+      requestBlockChromeMount,
+    });
+    vi.advanceTimersByTime(0);
+    expect(observeBlock).toHaveBeenCalledWith(el);
+    cancel?.();
+    el.getBoundingClientRect = () => new DOMRect(0, 0, 100, 40);
+    vi.runAllTimers();
+    expect(requestBlockChromeMount).not.toHaveBeenCalled();
+  });
+
   it('队列执行前 blockId 变化时取消旧 post-mount job', () => {
     const blockId = ref('root-a');
     const observeBlock = vi.fn();

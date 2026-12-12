@@ -165,7 +165,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, inject } fr
 import { imageFigureWidth } from '../functions/imageBlockPresentation';
 import { Selection } from 'prosemirror-state';
 import ImageResizePanel from './ImageResizePanel.vue';
-import { IconButton, ImagePreviewModal, useImagePreviewSource } from '@linnya/renderer-ui';
+import { IconButton, ImagePreviewModal, useImagePreviewSource, useTimer } from '@linnya/renderer-ui';
 import { ZoomInIcon } from '@linnya/renderer-ui/icons';
 import { ResizeIcon } from '@linnya/renderer-ui/icons';
 import { TextAlignIcon } from '@linnya/renderer-ui/icons';
@@ -249,13 +249,16 @@ const shouldShowCompactControls = computed(() => {
   return imageWidth.value > 0 && imageWidth.value < COMPACT_THRESHOLD && !controlsExpanded.value;
 });
 
+const controlsTimer = useTimer();
 const toggleControlsExpanded = () => {
   controlsExpanded.value = !controlsExpanded.value;
   // 3秒后自动收起
   if (controlsExpanded.value) {
-    setTimeout(() => {
+    controlsTimer.start(() => {
       controlsExpanded.value = false;
     }, 3000);
+  } else {
+    controlsTimer.cancel();
   }
 };
 
@@ -554,7 +557,6 @@ onBeforeUnmount(() => {
     window.removeEventListener('mousemove', onResizeMove);
     window.removeEventListener('mouseup', onResizeEnd);
   }
-  document.removeEventListener('mousedown', handleClickOutsideDocument);
 
   // 清理 ResizeObserver
   if (resizeObserver) {
@@ -581,17 +583,12 @@ watch(
   }
 );
 
-watch(() => props.selected, (isSelected, wasSelected) => {
-  if (isSelected) {
-    setTimeout(() => {
-      if (props.selected) {
-        document.addEventListener('mousedown', handleClickOutsideDocument);
-      }
-    }, 0);
-  } else if (wasSelected) {
-    document.removeEventListener('mousedown', handleClickOutsideDocument);
-  }
-});
+watch(() => props.selected, (isSelected, _, onCleanup) => {
+  if (!isSelected) return;
+  // 图片内部和正文的按下已由目标判断排除，仍在冒泡阶段让子编辑器先处理。
+  document.addEventListener('mousedown', handleClickOutsideDocument);
+  onCleanup(() => document.removeEventListener('mousedown', handleClickOutsideDocument));
+}, { flush: 'post' });
 
 watch(
   () => isResizeModalOpen.value || isPreviewModalOpen.value || captionActive.value || resizing.value,
