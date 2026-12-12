@@ -11,6 +11,7 @@
  * - rootBlock.attrs.id 即后端与前端共享的 blockId（稳定）
  */
 
+import { createTimer } from '@linnya/renderer-ui';
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from 'prosemirror-model';
 import {
@@ -137,7 +138,7 @@ export function flashHighlightRootBlockOuter(
   if (!(el instanceof HTMLElement)) return;
 
   el.classList.add(className);
-  window.setTimeout(() => {
+  createTimer().start(() => {
     el.classList.remove(className);
   }, durationMs);
 }

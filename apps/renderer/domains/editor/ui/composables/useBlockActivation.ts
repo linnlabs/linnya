@@ -1,4 +1,5 @@
-import { computed, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from 'vue';
+import { useTimer } from '@linnya/renderer-ui';
+import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
 
 export interface UseBlockActivationOptions {
   isBlockVisible: Ref<boolean>;
@@ -48,35 +49,23 @@ const activationReasonLabels: ReadonlyArray<[BlockActivationReason, string]> = [
 
 function useStickyActivation(source: ComputedRef<boolean>): Ref<boolean> {
   const stickyState = ref(source.value);
-  let deactivateTimer: ReturnType<typeof setTimeout> | null = null;
+  const deactivateTimer = useTimer();
 
   watch(
     source,
     (active) => {
-      if (deactivateTimer) {
-        clearTimeout(deactivateTimer);
-        deactivateTimer = null;
-      }
-
       if (active) {
+        deactivateTimer.cancel();
         stickyState.value = true;
         return;
       }
 
-      deactivateTimer = setTimeout(() => {
+      deactivateTimer.start(() => {
         stickyState.value = false;
-        deactivateTimer = null;
       }, UI_DEACTIVATE_DELAY_MS);
     },
     { immediate: true }
   );
-
-  onBeforeUnmount(() => {
-    if (deactivateTimer) {
-      clearTimeout(deactivateTimer);
-      deactivateTimer = null;
-    }
-  });
 
   return stickyState;
 }

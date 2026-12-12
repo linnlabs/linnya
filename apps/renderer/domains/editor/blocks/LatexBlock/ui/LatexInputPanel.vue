@@ -39,7 +39,7 @@ import { useLatexEditorActions } from '../runtime';
 import { NodeFinder } from '../../../extensions/position/NodeFinder';
 import SymbolPalette from './SymbolPalette.vue'; // ++ 导入符号面板组件 ++
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
-import { applyTextareaAutoResize, BaseButton, DropdownTransition, useAnchoredPosition } from '@linnya/renderer-ui';
+import { applyTextareaAutoResize, BaseButton, DropdownTransition, useAnchoredPosition, useFrameBatch } from '@linnya/renderer-ui';
 
 // --- Store and Editor ---
 const latexStore = useLatexEditorStore();
@@ -214,14 +214,22 @@ watch(() => latexStore.isPanelVisible, (visible, _, onCleanup) => {
   if (!visible) return;
   // 打开面板的点击已经经过捕获阶段，面板关闭时同步撤掉监听。
   document.addEventListener('click', handleClickOutside, true);
-  onCleanup(() => document.removeEventListener('click', handleClickOutside, true));
+  onCleanup(() => {
+    focusPanel.cancel();
+    document.removeEventListener('click', handleClickOutside, true);
+  });
 });
 
-watch(anchored.isPositioned, (ready) => {
-  if (!ready) return;
+// 格式栏插入公式时，Tiptap 的 focus 命令已经排好下一帧聚焦正文。
+// 定位完成后在同一帧排到它后面，避免用户开始输入时焦点又被正文拿走。
+const focusPanel = useFrameBatch(() => {
   inputRef.value?.focus();
   inputRef.value?.select();
   autoResizeTextarea();
+});
+
+watch(anchored.isPositioned, (ready) => {
+  if (ready) focusPanel.request();
 }, { flush: 'post' });
 
 watch(() => latexStore.currentSource, (newSource, oldSource) => {

@@ -1,3 +1,4 @@
+import { createRepeatingTimer, createTimer, nextFrame, onNextFrame } from '@linnya/renderer-ui';
 import { isObjectLike } from '@linnya/foundation';
 /**
  * editorPerfBenchmark.ts
@@ -796,13 +797,13 @@ function emitBenchmarkFileContentLoaded(editor: BenchmarkEditor, options: Benchm
 
   if (options.postLoadEventMode === 'timeout') {
     console.info('[PerfBench] emit file-content-loaded:scheduled-timeout')
-    window.setTimeout(() => emitBenchmarkFileContentLoadedSync(editor, options), 0)
+    createTimer().start(() => emitBenchmarkFileContentLoadedSync(editor, options), 0)
     return
   }
 
   if (options.postLoadEventMode === 'raf') {
     console.info('[PerfBench] emit file-content-loaded:scheduled-raf')
-    window.requestAnimationFrame(() => emitBenchmarkFileContentLoadedSync(editor, options))
+    onNextFrame(() => emitBenchmarkFileContentLoadedSync(editor, options))
     return
   }
 
@@ -1111,17 +1112,11 @@ function waitForMs(ms: number, debugLabel?: string): Promise<void> {
     logWaitStep('executor-start')
     const delayMs = Math.max(0, ms)
     logWaitStep(`before-setTimeout delayMs=${delayMs}`)
-    window.setTimeout(() => {
+    createTimer().start(() => {
       logWaitStep('timeout-fired')
       resolve()
     }, delayMs)
     logWaitStep('after-setTimeout')
-  })
-}
-
-function waitForNextFrame(): Promise<void> {
-  return new Promise((resolve) => {
-    window.requestAnimationFrame(() => resolve())
   })
 }
 
@@ -1144,9 +1139,8 @@ function setBenchmarkControl(patch: EditorPerfBenchmarkControl): void {
 function startOpenEventLoopProbe(label: string, phase: string): () => void {
   let active = true
   const startedAt = performance.now()
-  const timeoutHandles: number[] = []
-  const frameHandles: number[] = []
-  let intervalHandle: number | null = null
+  const cancelSamples: Array<() => void> = []
+  const heartbeat = createRepeatingTimer()
   let idleHandle: number | null = null
 
   const elapsed = (): number => roundMs(performance.now() - startedAt)
@@ -1157,6 +1151,7 @@ function startOpenEventLoopProbe(label: string, phase: string): () => void {
 
   log('sync-installed')
 
+  // 探针要分别测量原生微任务和 Promise.then 的先后顺序，不能把两者都换成 Promise。
   log('before-queueMicrotask')
   queueMicrotask(() => log('microtask'))
   log('after-queueMicrotask')
@@ -1166,23 +1161,18 @@ function startOpenEventLoopProbe(label: string, phase: string): () => void {
 
   log('before-timeout-loop')
   ;[0, 16, 50, 250, 1000, 2000].forEach((delayMs) => {
-    const handle = window.setTimeout(() => {
-      log(`timeout-${delayMs}`)
-    }, delayMs)
-    timeoutHandles.push(handle)
+    const timer = createTimer()
+    timer.start(() => log(`timeout-${delayMs}`), delayMs)
+    cancelSamples.push(timer.cancel)
   })
   log('after-timeout-loop')
 
   log('before-raf-schedule')
-  const firstFrameHandle = window.requestAnimationFrame(() => {
+  cancelSamples.push(onNextFrame(() => {
     log('raf-1-start')
-    const secondFrameHandle = window.requestAnimationFrame(() => {
-      log('raf-2')
-    })
-    frameHandles.push(secondFrameHandle)
+    cancelSamples.push(onNextFrame(() => log('raf-2')))
     log('raf-1-end')
-  })
-  frameHandles.push(firstFrameHandle)
+  }))
   log('after-raf-schedule')
 
   log('before-idle-schedule')
@@ -1196,22 +1186,18 @@ function startOpenEventLoopProbe(label: string, phase: string): () => void {
 
   let heartbeatCount = 0
   log('before-interval-schedule')
-  intervalHandle = window.setInterval(() => {
+  heartbeat.start(() => {
     heartbeatCount += 1
     log(`heartbeat-${heartbeatCount}`)
-    if (heartbeatCount >= 8 && intervalHandle !== null) {
-      window.clearInterval(intervalHandle)
-      intervalHandle = null
-    }
+    if (heartbeatCount >= 8) heartbeat.stop()
   }, 250)
   log('after-interval-schedule')
 
   return () => {
     log('cleanup-start')
     active = false
-    timeoutHandles.forEach((handle) => window.clearTimeout(handle))
-    frameHandles.forEach((handle) => window.cancelAnimationFrame(handle))
-    if (intervalHandle !== null) window.clearInterval(intervalHandle)
+    cancelSamples.forEach(cancel => cancel())
+    heartbeat.stop()
     if (idleHandle !== null) getIdleScheduler().cancelIdleCallback?.(idleHandle)
   }
 }
@@ -1291,10 +1277,10 @@ function resetBenchmarkAnnotations(editor: unknown): void {
 
 async function dispatchRootBlockHover(rootBlock: HTMLElement): Promise<void> {
   rootBlock.scrollIntoView({ block: 'center', inline: 'nearest' })
-  await waitForNextFrame()
+  await nextFrame()
   rootBlock.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }))
   rootBlock.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-  await waitForNextFrame()
+  await nextFrame()
 }
 
 async function findElementInsideRootBlock(
@@ -1306,7 +1292,7 @@ async function findElementInsideRootBlock(
   while (performance.now() - startedAt <= timeoutMs) {
     const el = rootBlock.querySelector(selector)
     if (el instanceof HTMLElement) return el
-    await waitForNextFrame()
+    await nextFrame()
   }
   throw new Error(`未找到目标元素: ${selector}`)
 }
@@ -1339,7 +1325,7 @@ async function clickElement(element: HTMLElement): Promise<void> {
     clientX,
     clientY,
   }))
-  await waitForNextFrame()
+  await nextFrame()
 }
 
 export function startManualBenchmarkSession(
@@ -1484,10 +1470,10 @@ export async function runAutomatedScrollBenchmark(
         openSettleMs,
       })
       resetEditorScrollRootForOpenBenchmark(label)
-      await waitForNextFrame()
+      await nextFrame()
       runBenchmark(blockCount, options.benchmarkOptions)
       await waitForMs(openSettleMs)
-      await waitForNextFrame()
+      await nextFrame()
     }
   }
 
@@ -1510,7 +1496,7 @@ export async function runAutomatedScrollBenchmark(
 
   scrollRoot.scrollTop = startScrollTop
   scrollRoot.dispatchEvent(new Event('scroll', { bubbles: true }))
-  await waitForNextFrame()
+  await nextFrame()
 
   startManualBenchmarkSession({
     label,
@@ -1553,7 +1539,7 @@ export async function runAutomatedScrollBenchmark(
     scrollRoot.scrollTop = nextScrollTop
     scrollRoot.dispatchEvent(new Event('scroll', { bubbles: true }))
 
-    await waitForNextFrame()
+    await nextFrame()
     currentScrollTop = scrollRoot.scrollTop
     const refreshedMaxScrollTop = Math.max(0, scrollRoot.scrollHeight - scrollRoot.clientHeight)
     currentTargetScrollTop = direction === 'down' ? refreshedMaxScrollTop : 0
@@ -1604,7 +1590,7 @@ export async function runAutomatedOpenBenchmark(
   })
 
   resetEditorScrollRootForOpenBenchmark(label)
-  await waitForNextFrame()
+  await nextFrame()
 
   startManualBenchmarkSession({
     label,
@@ -1627,7 +1613,8 @@ export async function runAutomatedOpenBenchmark(
   if (debugEventLoopProbe) {
     console.info(`[PerfBenchManual] open runner label=${label} step=before-watchdog-setTimeout`)
   }
-  const watchdogId = window.setTimeout(() => {
+  const watchdog = createTimer()
+  watchdog.start(() => {
     if (settled) return
     logAutomatedOpenCheckpoint(label, 'settle-watchdog', { settleMs })
   }, Math.max(1000, settleMs * 2))
@@ -1650,7 +1637,7 @@ export async function runAutomatedOpenBenchmark(
     logBlockViewMountMicrotasks: false,
   })
   stopEventLoopProbe?.()
-  window.clearTimeout(watchdogId)
+  watchdog.cancel()
   logAutomatedOpenCheckpoint(label, 'after-settle-before-endOp', { settleMs })
   endManualBenchmarkOperation()
   logAutomatedOpenCheckpoint(label, 'after-endOp-before-finish', { settleMs })
@@ -1691,7 +1678,8 @@ export function runDetachedOpenBenchmark(
   }
 
   let settled = false
-  const watchdogId = window.setTimeout(() => {
+  const watchdog = createTimer()
+  watchdog.start(() => {
     if (settled) return
     logAutomatedOpenCheckpoint(label, 'detached-settle-watchdog', { settleMs })
   }, Math.max(1000, settleMs * 2))
@@ -1699,7 +1687,7 @@ export function runDetachedOpenBenchmark(
   if (debugEventLoopProbe) {
     console.info(`[PerfBenchManual] detached open label=${label} step=before-settle-setTimeout`)
   }
-  window.setTimeout(() => {
+  createTimer().start(() => {
     if (debugEventLoopProbe) {
       console.info(`[PerfBenchManual] detached open label=${label} step=settle-timeout-fired`)
     }
@@ -1710,7 +1698,7 @@ export function runDetachedOpenBenchmark(
       logBlockViewMountMicrotasks: false,
     })
     stopEventLoopProbe?.()
-    window.clearTimeout(watchdogId)
+    watchdog.cancel()
     logAutomatedOpenCheckpoint(label, 'detached-after-settle-before-endOp', { settleMs })
     endManualBenchmarkOperation()
     logAutomatedOpenCheckpoint(label, 'detached-after-endOp-before-finish', { settleMs })
@@ -1771,7 +1759,7 @@ export async function runAutomatedMenuBenchmark(
   const report = finishManualBenchmarkSession()
 
   document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-  await waitForNextFrame()
+  await nextFrame()
 
   return report
 }
@@ -1960,7 +1948,7 @@ export function runComparison(
   console.log('=== 第一轮：旧路径 (loadMode=command) ===')
   runBenchmark(blockCount, { ...userOptions, loadMode: 'command' })
 
-  // 延迟后执行第二轮，避免重叠
+  // runBenchmark 返回时装载后的异步测量仍可能在跑，尚无全部采样完成的信号，保留原对比间隔。
   setTimeout(() => {
     console.log('=== 第二轮：产品真实路径 (loadMode=auto) ===')
     runBenchmark(blockCount, { ...userOptions, loadMode: 'auto' })

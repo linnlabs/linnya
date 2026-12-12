@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui'
 import { shouldUseRootBlockShellForOwner } from '../ui/services/editorFeatureFlags'
 
 // 与 direct-state / RootBlockShell 的大文档阈值保持一致。
@@ -89,7 +90,9 @@ function findTextEntryOutsideEditor(editor) {
 const NON_TEXT_INPUT_TYPES = new Set(['button', 'checkbox', 'radio', 'range', 'color', 'file', 'submit', 'reset', 'image'])
 
 export function scheduleInitialEditorFocus({ editor, onComplete }) {
-  return setTimeout(() => {
+  const timer = createTimer()
+  let stopWaiting
+  timer.start(() => {
     try {
       const textEntry = findTextEntryOutsideEditor(editor)
       if (!textEntry) {
@@ -98,11 +101,20 @@ export function scheduleInitialEditorFocus({ editor, onComplete }) {
       }
       // 等那个输入框交出焦点：relatedTarget 为空表示焦点没有交给任何元素（改名提交后输入框被撤下），
       // 这时补做初始聚焦；用户点去了别的输入框或按钮就不动。
-      textEntry.addEventListener('focusout', event => {
+      const onFocusOut = event => {
+        stopWaiting = undefined
         if (event.relatedTarget === null) applyInitialFocus(editor)
-      }, { once: true })
+      }
+      textEntry.addEventListener('focusout', onFocusOut, { once: true })
+      stopWaiting = () => textEntry.removeEventListener('focusout', onFocusOut)
     } finally {
       onComplete?.()
     }
   }, INITIAL_EDITOR_FOCUS_DELAY_MS)
+
+  // 改名框的生命周期独立于正文，销毁编辑器时也要放弃尚未归还的焦点。
+  return () => {
+    timer.cancel()
+    stopWaiting?.()
+  }
 }
