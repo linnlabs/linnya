@@ -70,6 +70,27 @@ describe('aiService common local API session', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['application/json', '{"detail":"Local service unavailable"}', 'Local service unavailable'],
+    ['text/plain', 'Local API unavailable', 'Local API unavailable'],
+    ['text/plain', '', undefined],
+  ])('Ollama 发现保留 HTTP 状态，只读取一次错误正文（%s，%s）', async (contentType, body, detail) => {
+    globalThis.window = {
+      electronAPI: { invoke: vi.fn().mockResolvedValue({ port: 3101, token: 'valid-token' }) },
+    };
+    const response = new Response(body, { status: 503, headers: { 'content-type': contentType } });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    globalThis.fetch = vi.fn().mockResolvedValue(response);
+
+    const { fetchOllamaModels } = await import('./ollamaService.js');
+    const target = 'http://127.0.0.1:11434';
+    await expect(fetchOllamaModels(target)).rejects.toMatchObject({
+      code: 'STATUS_FAILED', statusCode: 503, target, detail,
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('旧端口断连时，如果主进程会话已变化，会切到新端口重试一次', async () => {
     const invoke = vi
       .fn()

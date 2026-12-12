@@ -1,5 +1,25 @@
+import { isRecord } from '@linnya/foundation';
 import { getApiBaseUrl, apiFetch } from './common';
 import { OllamaModelFetchError } from './ollamaModelFetchError';
+
+async function readErrorDetail(response, signal) {
+  let body;
+  try {
+    body = await response.text();
+  } catch (error) {
+    signal?.throwIfAborted();
+    console.warn('[AIService/nonStreaming] 读取 Ollama tags 错误响应失败:', error);
+    return undefined;
+  }
+
+  // 响应流只能读取一次。解析失败时沿用已经读到的文本。
+  try {
+    const parsed = JSON.parse(body);
+    return isRecord(parsed) && typeof parsed.detail === 'string' ? parsed.detail : undefined;
+  } catch {
+    return body;
+  }
+}
 
 // generateTextNonStreaming 函数已废弃并移除
 // 请使用 apps/renderer/app/model-inference/orchestration/unifiedApiService.js 中的 generateText 函数
@@ -36,23 +56,7 @@ export async function fetchOllamaModels(ollamaApiUrl, signal) {
     });
 
     if (!response.ok) {
-      let errorDetail = '';
-      try {
-        const parsedError = await response.json();
-        errorDetail = parsedError.detail || '';
-      } catch (parseError) {
-         signal?.throwIfAborted();
-         try {
-           const textError = await response.text();
-           if (textError) {
-              errorDetail = textError;
-           }
-         } catch (textError) {
-            signal?.throwIfAborted();
-            console.warn('[AIService/nonStreaming] 读取 Ollama tags 文本错误响应失败:', textError);
-         }
-         console.warn(`[AIService/nonStreaming] 解析 Ollama tags 错误响应失败:`, parseError);
-      }
+      const errorDetail = await readErrorDetail(response, signal);
       throw new OllamaModelFetchError({
         code: 'STATUS_FAILED',
         statusCode: response.status,
