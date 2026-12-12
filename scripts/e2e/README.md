@@ -10,6 +10,7 @@
 | bundled-plugins/fixed-read-run-isolation | 编排，Canvas、Slides 各走停用和卸载，含冷启动 |
 | canvas-plugin/bundled-lifecycle | 编排，随包画布启停、重启、重装 |
 | canvas-plugin/managed-images | 直接，受管图片首开、锁定阅读和改宽落盘 |
+| conversation-live/benchmark | 新增，按 Benchmark 回执打开历史并核对合成回答 |
 | conversation-live/live-run | 直接，回环模型的长轮次、审批和暂停，已有独立 CI |
 | custom-models/desktop | 直接，本机协议服务、注册和取消 |
 | knowledge-index/desktop | 直接，重建、失败、取消与恢复 |
@@ -34,7 +35,7 @@
 | knowledge-plugin/windows | 专项，macOS 控制已登录的 Windows VM，需 SSH、CRT 和干净候选 |
 | plugin-remote/stateful-upgrade | 直接，本机 catalog 的有状态 Canvas 升级 |
 | plugin-remote/version-transition | 编排，Canvas、Slides 分别升级 |
-| project-conversations/desktop | 直接，项目隔离、搜索、排序和迟到响应 |
+| project-conversations/desktop | 适配，等待按需加载的概览页签挂载后验证项目隔离、搜索、排序和迟到响应 |
 | scheduled-tasks/ui | 编排，先构建，回环模型和三个时钟场景，见[定时任务](./scheduled-tasks/README.md) |
 
 另有 `knowledge-index/qdrant-config.acceptance.ts` 需要当前平台的 Qdrant 可执行文件，`conversation-streaming/run-scroll-glide.mjs` 使用独立隐藏 Electron，两者都以退出码和日志报告。知识库的文件数不能当作同等篇数的索引吞吐量，断点与平台准备见[知识库验收](./knowledge-plugin/README.md)。

@@ -89,9 +89,15 @@ try {
     await run('click', '--selector', `.project-conversations [role="columnheader"]:nth-child(${index}) button`);
     await run('click', `text=${direction === 'asc' ? '升序' : '降序'}`);
   }
+  async function openConversations(id) {
+    await run('open', id, '--overview');
+    // 导航完成时概览组件可能还在按需加载，等真实页签挂载后再点击。
+    const tab = '.project-overview__pages [role="tab"]:nth-child(2)';
+    await run('wait', '--selector', tab, '--state', 'visible');
+    await run('click', '--selector', tab);
+  }
   await evidence.check('打开项目对话页，置顶顺序、项目隔离与中断事实正确', async () => {
-    await run('open', projectId, '--overview');
-    await run('click', '--selector', '.project-overview__pages [role="tab"]:nth-child(2)');
+    await openConversations(projectId);
     await compare({}, ['query-b', 'query-a', 'query-empty']);
     assert.equal((await hostQuery({})).activities['query-a'].reason, 'cancelled');
     await run('shot', '--selector', '.project-overview');
@@ -149,8 +155,7 @@ try {
     await run('click', '--selector', '.project-conversations__row[data-conversation-id="query-a"]');
     await run('type', '可读回答', '.project-conversations input[type="search"]');
     await run('wait', '--expr', `window.__conversationQueryDelay.pending.some(item => item.path.endsWith('/query')) && window.__conversationQueryDelay.pending.some(item => item.path.endsWith('/conversations/query-a'))`);
-    await run('open', otherProject, '--overview');
-    await run('click', '--selector', '.project-overview__pages [role="tab"]:nth-child(2)');
+    await openConversations(otherProject);
     await run('wait', '--expr', `JSON.stringify(${rowIds}) === '["query-private"]' && document.querySelector('.project-conversations__detail')?.textContent.includes('范围外秘密：请分析报价')`);
     const delayed = await run('eval', `(async () => {
       const { original, pending } = window.__conversationQueryDelay;
