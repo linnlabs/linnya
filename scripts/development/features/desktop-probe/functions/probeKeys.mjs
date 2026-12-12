@@ -9,6 +9,9 @@ const modifierKeys = {
 const special = {
   Enter: 13, Escape: 27, Tab: 9, Backspace: 8, Delete: 46, ArrowLeft: 37, ArrowUp: 38,
   ArrowRight: 39, ArrowDown: 40, Home: 36, End: 35, PageUp: 33, PageDown: 34, Space: 32,
+  // 菜单键与 F1–F12：键盘打开右键菜单（Shift+F10 / 菜单键）、改名（F2）等验收要用。
+  ContextMenu: 93,
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`F${index + 1}`, 112 + index])),
 };
 // 美式键盘布局下标点所在的物理键，以及是否要按住 Shift 才打得出（如 ? 是 Shift+/）。
 const punctuation = {

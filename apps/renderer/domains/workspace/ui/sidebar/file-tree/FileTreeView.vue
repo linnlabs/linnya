@@ -102,11 +102,21 @@
     </Teleport>
 
     <div class="tree-scroll-container">
-      <div v-if="projectTree.length > 0" class="workspace-sidebar-row-list file-tree">
+      <!-- WAI-ARIA 树视图：整棵树只有一个 Tab 停靠点，方向键在可见节点间移动，规则见 functions/fileTreeKeyboard.ts。 -->
+      <div
+        v-if="projectTree.length > 0"
+        ref="treeElement"
+        class="workspace-sidebar-row-list file-tree"
+        role="tree"
+        aria-multiselectable="true"
+        :aria-label="workspaceMessage('workspace.sidebar.section.projectFiles')"
+      >
         <TreeItem 
-          v-for="node in projectTree" 
+          v-for="(node, index) in projectTree" 
           :key="node.id" 
           :node="node" 
+          :position="index + 1"
+          :set-size="projectTree.length"
           @item-click="handleItemClick"
         />
       </div>
@@ -185,6 +195,8 @@ import { useWorkspaceTree } from '../../../tree';
 import { useNotificationStore } from '@/app/notification';
 import { useLocalizedCreatableDocumentTypes } from '@/app/plugins/ui/useDocumentTypePresentation';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
+import { useWorkspaceSelectionStore } from '../../../store/index.js';
+import { provideFileTreeKeyboard } from '../composables/useFileTreeKeyboard';
 
 const props = defineProps({
   projectTree: {
@@ -213,6 +225,13 @@ const emit = defineEmits(['item-click', 'create-file', 'create-folder', 'show-co
 
 const isHeaderHovered = ref(false);
 const treeStore = useWorkspaceTree();
+const selectionStore = useWorkspaceSelectionStore();
+const treeElement = ref(null);
+provideFileTreeKeyboard({
+  treeElement,
+  projectTree: computed(() => props.projectTree),
+  selectedNodeIds: computed(() => selectionStore.selectedNodeIds),
+});
 const notificationStore = useNotificationStore();
 const { workspaceMessage } = useWorkspaceLocalization();
 

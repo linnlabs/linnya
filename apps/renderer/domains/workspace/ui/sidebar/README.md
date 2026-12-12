@@ -53,6 +53,7 @@
 - `pnpm run test:conversation-resource-link:electron` 覆盖打开项目文档后通过真实弹窗创建空项目，检查项目身份、空文件树、旧文件 session 退出、旧节点保留及真实位移/淡入；随后从真实菜单删除普通项目，核对确认范围、项目会话与工作目录删除且另一项目仍可正常打开。普通/AI 创建及保存失败边界另由 app/layout 的 `createProjectNavigation.integration.test.ts` 覆盖；删除失败与删除其他项目由 `projectDeletion.integration.test.ts` 覆盖。
 - 对话置顶状态由后端持久化并参与列表排序，侧栏本地排序只用于点击后的即时反馈，规则需与后端保持一致。
 - 项目菜单的删除可用性来自项目契约 `canDelete`。侧栏只能消费能力，不要按项目名称推断默认项目。
+- 文件树按 WAI-ARIA 树视图做键盘操作：整棵树只有一个 Tab 停靠点（roving tabindex），按键表与停靠点规则在 `functions/fileTreeKeyboard.ts`，`composables/useFileTreeKeyboard.ts` 由 `FileTreeView` 提供给各层 `TreeItem`。子级在 DOM 上与本行是兄弟而不是嵌套，层级用 `aria-level` / `aria-setsize` / `aria-posinset` 表达，子级容器是 `role="none"`。“更多”按钮不进 Tab 顺序，悬停或键盘聚焦本行时出现；键盘用 Shift+F10 或菜单键打开同一个菜单，菜单收起、改名结束后焦点回到本行。鼠标点行也会让行取得焦点（以后 Tab 回来落在这里），但只有 `:focus-visible` 才画焦点环、露出按钮。
 
 ## 样式约定
 
