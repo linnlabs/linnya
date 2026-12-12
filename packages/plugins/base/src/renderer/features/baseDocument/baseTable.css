@@ -14,9 +14,10 @@
   line-height: var(--line-height-body);
 }
 
+/* 看板、画廊的提示条：与 Agent 审阅条放不开时由 useFloatingNoticeLift 抬到审阅条上方。 */
 .base-table__floating-notice-layer {
   position: absolute;
-  inset: 0;
+  inset: 0 0 var(--base-floating-notice-lift, 0px) 0;
   z-index: var(--linnya-ui-layer-status);
   pointer-events: none;
 }

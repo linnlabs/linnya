@@ -6,7 +6,7 @@ import type {
   BaseViewOrder,
 } from '@plugin/base/shared';
 import { useHoverTooltipService } from '@linnya/renderer-ui';
-import { computed, onDeactivated } from 'vue';
+import { computed, onDeactivated, shallowRef } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
@@ -452,6 +452,14 @@ defineExpose({
   getGenerationBannerBatch: () => generation.activeBannerBatch.value,
   regenerateCell: generation.regenerateCell,
 });
+
+// 底部浮层插槽（表格页放 Agent 审阅条）的内容元素：提示条按它的位置决定并排还是抬到上方。
+// 插槽内容随插槽一起出现和消失，容器挂载时内容已就位。
+const bottomOverlayHost = shallowRef<HTMLElement | null>(null);
+const bottomOverlayContent = computed(() => {
+  const content = bottomOverlayHost.value?.firstElementChild;
+  return content instanceof HTMLElement ? content : null;
+});
 </script>
 
 <template>
@@ -491,6 +499,7 @@ defineExpose({
       @open-model-settings="emit('openModelSettings', $event)"
       @dismiss-generation="generation.dismissBatch"
       @clear-task-notice="tasks.clearNotice"
+      :bottom-overlay="bottomOverlayContent"
     />
     <div v-if="resolvedColumns.length === 0" class="base-grid__empty">
       <BaseGridNoColumnsEmpty
@@ -616,7 +625,7 @@ defineExpose({
       />
     </div>
 
-    <div v-if="$slots['bottom-overlay']" class="base-grid__bottom-overlay">
+    <div v-if="$slots['bottom-overlay']" ref="bottomOverlayHost" class="base-grid__bottom-overlay">
       <slot name="bottom-overlay" />
     </div>
     <BaseGridSummaryFooter

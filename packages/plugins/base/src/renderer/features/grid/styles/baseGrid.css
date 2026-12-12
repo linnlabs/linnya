@@ -720,9 +720,10 @@
 }
 
 /* 贴表格底部的浮动通知容器：不占表格文档流，避免删除撤回条或错误条推挤行位置。 */
+/* 与 Agent 审阅条放不开时，useFloatingNoticeLift 写入上移量，提示条整体抬到审阅条上方。 */
 .base-grid__floating-notice-layer {
   position: absolute;
-  inset: 0 0 var(--control-height-md) 0;
+  inset: 0 0 calc(var(--control-height-md) + var(--base-floating-notice-lift, 0px)) 0;
   z-index: var(--linnya-ui-layer-status);
   pointer-events: none;
 }

@@ -27,6 +27,7 @@ import {
   BaseGridNoColumnsEmpty,
   BaseGridViewToolbar,
   formatGridMessage,
+  useFloatingNoticeLift,
   useTableUndoHistory,
   type BaseGridTableSource,
   type BaseGridColumn,
@@ -241,6 +242,17 @@ const review = useBaseAgentReview({
     selectDetail(target.rowId);
     return 'detail';
   },
+});
+// 看板、画廊和空表的提示条与 Agent 审阅条同在表格页底部；放不开时提示条抬到审阅条上方。
+// 两者是同一父元素下的兄弟（网格里的审阅条在网格内部，由网格自己排布，不在这里匹配）。
+const fallbackNoticeLayer = shallowRef<HTMLElement | null>(null);
+useFloatingNoticeLift({
+  layer: () => fallbackNoticeLayer.value,
+  // 读出审阅条显示与否的两个条件，让它出现或消失时重新取元素；监听在 DOM 更新后执行，取到的是当前元素。
+  review: () =>
+    review.active.value && !isGridMounted.value
+      ? (fallbackNoticeLayer.value?.parentElement?.querySelector<HTMLElement>(':scope > .base-agent-review') ?? null)
+      : null,
 });
 const reviewColumns = computed(() =>
   new Map(allColumns.value.map(column => [column.id, column.label]))
@@ -533,6 +545,7 @@ defineExpose({ dismissCellSelection });
     <FileLinksOverlays :controller="fileLinks" :translate="translate" />
     <div
       v-if="fallbackFloatingNotice"
+      ref="fallbackNoticeLayer"
       class="base-table__floating-notice-layer"
       :data-delete-undo-notice="
         fallbackFloatingNotice.kind === 'delete-column' ||
@@ -582,6 +595,7 @@ defineExpose({ dismissCellSelection });
     <BaseAgentReviewBar v-if="review.active.value" :review="review" :columns="reviewColumns" />
     <div
       v-if="fallbackFloatingNotice"
+      ref="fallbackNoticeLayer"
       class="base-table__floating-notice-layer"
       :data-delete-undo-notice="
         fallbackFloatingNotice.kind === 'delete-column' ||

@@ -42,6 +42,7 @@
 9. **列头菜单与失效引用**：列改名、删除（提交后提供撤回）、编辑选项（`select`/`multi_select`/`status`）与改类型（先调用 `previewType` 展示受影响数、清空数与样例再确认；遇 `preview_stale` 自动重新预览）走 `source.columnOperations`；视图含 `invalidReferences` 时在网格顶部以 `role="status"` 明确提示。
 10. **铺满 + 统一内缩的 chrome；行首行号格**：
    - 表头、格线、行底色与底部统计铺满编辑区左右，不留边。浮在表格上下的 chrome（视图页签、工具条卡片、Agent 审阅条、底部统计文字）统一离边 `--base-document-chrome-inset`（12px），这个变量只在 `baseDocument/baseTable.css` 的 `.base-document` 上定义，各 feature 只读取。
+   - 底部提示条（右下，删除撤回、任务提示、文件列“等你确认”等）与 Agent 审阅条（左下，经网格的 `bottom-overlay` 插槽放入）同在表格底部：放得开时并排，放不开时提示条整体抬到审阅条上方，两者都完整可点。是否上移和上移多少由 [`floatingNoticeLift`](./functions/floatingNoticeLift.ts) 按两者位置算出，[`useFloatingNoticeLift`](./orchestration/useFloatingNoticeLift.ts) 负责测量并写到提示层的 `--base-floating-notice-lift`；看板、画廊和空表的兜底提示层（`BaseTable`）用同一套。
    - 行号固定格最窄 52px，放得下 4 位行号；视图记录总数超过 4 位时每多一位加宽 8px（`resolveRowNumberColumnWidth`），冻结首列偏移、表头与底部统计随之后移。行号用题注字号等宽数字，与行勾选框、表头全选框在格内正中共用一条竖向中线。
    - 行勾选框与表头全选框在表格里是 14px（通过 `CustomCheckbox` 的 `classNames` 在表格作用域缩小，不改 renderer-ui 全局尺寸），整个 20px 的 label 都可点。
    - 拖动手柄悬停时叠在行号格最左侧（底色块 12×20，离格左沿 3px，与勾选框至少隔 3px），不推开数字和勾选框。它与编辑器块手柄一致：没有悬停提示（只保留无障碍名称）；悬停和按下时图标颜色与小圆角底色逐档加深。视图已排序等不能拖动的情况，原因放在点手柄打开的行菜单末尾，作为禁用项“拖动调整顺序”的说明。
