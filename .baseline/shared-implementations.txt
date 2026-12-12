@@ -48,7 +48,6 @@
 1	FOUNDATION-sleep	apps/linnya-benchmark/src/orchestration/runBenchmarkCase.ts
 1	FOUNDATION-sleep	apps/linnya-cli/src/orchestration/executeToolCall.ts
 1	FOUNDATION-sleep	apps/linnya-cli/src/orchestration/watchConversationStatus.ts
-1	FOUNDATION-sleep	apps/renderer/domains/conversation/features/virtualizer-spike/orchestration/useConversationVirtualizerSpike.ts
 1	LOCALIZATION-date-display	apps/renderer/domains/conversation/features/context-window-usage/functions/projectConversationInformation.ts
 1	LOCALIZATION-date-display	apps/renderer/domains/conversation/ui/message/SummaryMessage.vue
 1	LOCALIZATION-date-display	apps/renderer/domains/conversation/ui/tools/questionnaire/components/QuestionActions.vue
