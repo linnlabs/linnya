@@ -3,13 +3,20 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import type { JsonValue } from '@app/schemas';
+import { createEmbeddedMarkdownEditor } from '@plugin/renderer/embeddedMarkdownEditor';
 import type { CanvasKernel, CanvasKernelIntent } from '../../kernel';
 import { createPixiCanvasKernel } from '../../kernel';
 import type { CanvasSurfacePorts } from '../../definitions/canvasSurface';
 import { createCanvasSurface } from '../createCanvasSurface';
 import { canvasText } from '../../features/localization';
 import { canvasStatusItems } from '../../functions/canvasStatusItems';
-import { CanvasCardSchema, type CanvasCardId, type CanvasElement } from '@plugin/canvas/shared';
+import {
+  CanvasCardSchema,
+  CanvasTextCardSchema,
+  createCanvasPlainTextDocument,
+  type CanvasCardId,
+  type CanvasElement,
+} from '@plugin/canvas/shared';
 
 const assembly = vi.hoisted(() => ({ facadeFailure: null as Error | null }));
 vi.mock('../../kernel', () => ({ createPixiCanvasKernel: vi.fn() }));
@@ -318,12 +325,9 @@ it('拖动卡片时收起浮条与卡边按钮，挂在卡上的标记按显示�
   surface.destroy();
 });
 
-it('进入正文时精确预览不可用：只在这张卡编辑期间提示，编辑结束就消失', async () => {
-  prepareBrowser();
-  const drag: FakeDrag = { ids: [], position: null };
-  mockKernel(vi.fn(), drag);
+function existingTextCard() {
   const source = { kind: 'user', conversationId: null, runId: null };
-  const card = CanvasCardSchema.parse({
+  return CanvasTextCardSchema.parse({
     id: 'c1',
     type: 'text',
     schemaVersion: 1,
@@ -340,8 +344,93 @@ it('进入正文时精确预览不可用：只在这张卡编辑期间提示，�
     width: 200,
     height: 140,
     parentId: null,
-    data: { contentVersion: 1, heightMode: 'auto', content: { type: 'doc', content: [] } },
+    data: { contentVersion: 1, heightMode: 'auto', content: createCanvasPlainTextDocument('原文') },
   });
+}
+
+it.each([
+  { action: '不修改', input: null, writes: 0, expected: createCanvasPlainTextDocument('原文') },
+  {
+    action: '删空',
+    input: '',
+    writes: 1,
+    expected: { type: 'doc', content: [{ type: 'paragraph' }] },
+  },
+  { action: '改写', input: '新正文', writes: 1, expected: createCanvasPlainTextDocument('新正文') },
+])(
+  '首次打开已有文字卡，$action 后按 Escape，正文和版本只随真实编辑变化',
+  async ({ input, writes, expected }) => {
+    prepareBrowser();
+    const drag: FakeDrag = { ids: [], position: null };
+    mockKernel(vi.fn(), drag);
+    const hosts = createHosts();
+    const card = existingTextCard();
+    const ports = createPorts({ elements: [card] });
+    // jsdom 没有 Range 布局，ProseMirror 聚焦和输入时会测量光标。
+    const createRange = vi.spyOn(document, 'createRange').mockImplementation(() =>
+      Object.assign(new Range(), {
+        getClientRects: () => hosts.editorHost.getClientRects(),
+        getBoundingClientRect: () => hosts.editorHost.getBoundingClientRect(),
+      })
+    );
+    let saved = card;
+    const commit = vi.spyOn(ports.document, 'commit').mockImplementation(async request => {
+      const operation = request.operations[0];
+      if (operation?.op !== 'update') throw new Error('expected text card update');
+      saved = CanvasTextCardSchema.parse({
+        ...saved,
+        ...operation.patch,
+        revision: saved.revision + 1,
+      });
+      return {
+        documentId: request.documentId,
+        requestId: request.requestId,
+        sequence: 1,
+        results: [{ index: 0, id: card.id, status: 'applied', reason: null }],
+        refs: {},
+      };
+    });
+    ports.document.changes = async documentId => ({
+      kind: 'snapshot',
+      snapshot: { schemaVersion: 1, documentId, sequence: 1, elements: [saved] },
+    });
+    // 必须走真正的嵌入表面，空实现无法暴露首次 setEditable 引发的正文回写。
+    const surface = await createCanvasSurface(
+      { ...hosts, documentId: 'canvas' },
+      { ...ports, createEditor: createEmbeddedMarkdownEditor }
+    );
+    try {
+      await drag.send?.({ kind: 'open', id: card.id });
+      await vi.waitFor(() => expect(hosts.editorHost.contains(document.activeElement)).toBe(true));
+      const paragraph = hosts.editorHost.querySelector('.tiptap p');
+      if (!paragraph) throw new Error('missing editor paragraph');
+      expect(paragraph.textContent).toBe('原文');
+      expect(surface.editor.state.draft.value?.content).toEqual(card.data.content);
+      if (input !== null) {
+        // jsdom 没有浏览器的默认输入动作，由 ProseMirror 观察实际正文 DOM 变化并派发事务。
+        paragraph.textContent = input;
+        await vi.waitFor(() => expect(surface.editor.state.draft.value?.content).toEqual(expected));
+      }
+      surface.keydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await vi.waitFor(() => expect(surface.editor.state.draft.value).toBeNull());
+      expect(commit).toHaveBeenCalledTimes(writes);
+      expect(surface.session.state.snapshot.value?.elements[0]).toEqual({
+        ...card,
+        revision: card.revision + writes,
+        data: { ...card.data, content: expected },
+      });
+    } finally {
+      surface.destroy();
+      createRange.mockRestore();
+    }
+  }
+);
+
+it('进入正文时精确预览不可用：只在这张卡编辑期间提示，编辑结束就消失', async () => {
+  prepareBrowser();
+  const drag: FakeDrag = { ids: [], position: null };
+  mockKernel(vi.fn(), drag);
+  const card = existingTextCard();
   const surface = await createCanvasSurface(
     { ...createHosts(), documentId: 'canvas' },
     createPorts({ elements: [card] })

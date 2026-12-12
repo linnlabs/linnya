@@ -1,6 +1,55 @@
 import { evaluate } from './cdpClient.mjs';
 
-function inspectScene(within, geometryWithin) {
+// 这段函数和 inspectScene 一起在 Renderer 上下文执行。量真实视口，不能用宿主的外框替代滚动区。
+function horizontalOverflow(element) {
+  const { clientWidth, scrollWidth } = element;
+  if (!clientWidth || scrollWidth - clientWidth <= 1 || !element.clientHeight) return;
+  const style = getComputedStyle(element);
+  const scrollable = ['auto', 'scroll'].includes(style.overflowX);
+  const tableSelector = 'table,[role=table],[role=grid],[role=treegrid]';
+  const table = element.matches(tableSelector) ? element : element.querySelector(tableSelector);
+  // 普通文本的省略、裁切和输入框内部滚动是控件自身的行为。禁滚容器只检查实际裁掉的表格。
+  if (!scrollable && (!table || !['hidden', 'clip'].includes(style.overflowX))) return;
+  if (element.matches('input,textarea,select,[contenteditable=true]') ||
+      !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return;
+  const box = element.getBoundingClientRect();
+  const left = box.left + element.clientLeft;
+  const right = left + clientWidth;
+  const x = (Math.max(left, 0) + Math.min(right, innerWidth)) / 2;
+  const y = (Math.max(box.top, 0) + Math.min(box.bottom, innerHeight)) / 2;
+  if (!element.contains(document.elementFromPoint(x, y))) return;
+
+  // 两种概览表都装了双轴 OverlayScrollbars。对话详情分栏和看板允许横移，文件表默认列从 1280 起应放得下。
+  if (scrollable) {
+    if (innerWidth <= 980 || /^(x|inline|both)( |$)/u.test(style.scrollSnapType) ||
+        element.matches('pre,[role=tablist],.project-overview-toolbar,[data-linnya-scrollbar=hidden]')) return;
+    if (element.closest('.project-overview__scroll') && element.querySelector('.project-overview__board-wrap')) return;
+    if (table?.matches('.project-conversations__table')) return;
+    if (table?.matches('.project-overview__table') && innerWidth < 1280) return;
+  }
+  const clipped = child => {
+    const rect = child.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && (rect.left < left - 1 || rect.right > right + 1);
+  };
+  const tableClipped = table && (clipped(table) ||
+    [...table.querySelectorAll('tr,td,th,[role=row],[role=columnheader],[role=cell],[role=gridcell]')].some(clipped));
+  if (!scrollable && !tableClipped) return;
+  if (scrollable && style.scrollbarWidth === 'none' && !tableClipped && ![...element.children].some(clipped)) {
+    // 没有原生滚动条时也可能只截到未换行的文字，文本节点没有自己的元素框。
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    if (!clipped(range)) return;
+  }
+  const subject = tableClipped ? table : element;
+  return {
+    type: 'horizontal-overflow', label: subject.getAttribute('aria-label') || subject.className || subject.localName,
+    viewport: [innerWidth, innerHeight], clientWidth, scrollWidth, excess: scrollWidth - clientWidth,
+    overflowX: style.overflowX, container: element.className || element.localName,
+    tableWidth: tableClipped ? table.getBoundingClientRect().width : undefined,
+  };
+}
+
+function inspectScene(within, geometryWithin, checkOverflow) {
   const root = within ? document.querySelector(within) : document.body;
   const visible = element => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const bounds = element => element.getBoundingClientRect();
@@ -53,8 +102,16 @@ function inspectScene(within, geometryWithin) {
   const geometryRoots = activeLayers.length ? activeLayers : [
     document.querySelector(geometryWithin), ...[...document.querySelectorAll(separatePanels)].filter(visible),
   ];
+  const checked = new Set();
   for (const geometryRoot of geometryRoots) {
-    const controls = [...(geometryRoot?.querySelectorAll('button,h1,h2,h3') ?? [])].filter(visible)
+    if (!geometryRoot) continue;
+    for (const element of [geometryRoot, ...geometryRoot.querySelectorAll('*')]) {
+      if (checked.has(element)) continue;
+      checked.add(element);
+      const issue = checkOverflow(element);
+      if (issue) geometry.push(issue);
+    }
+    const controls = [...geometryRoot.querySelectorAll('button,h1,h2,h3')].filter(visible)
     .filter(element => {
       const ownSurface = element.closest(`${layerSelector},${separatePanels}`);
       return !ownSurface || ownSurface === geometryRoot;
@@ -103,4 +160,4 @@ function inspectScene(within, geometryWithin) {
 }
 
 export const observeExplorerScene = (cdp, within, geometryWithin) => evaluate(cdp,
-  `(${inspectScene})(${JSON.stringify(within ?? null)}, ${JSON.stringify(geometryWithin)})`);
+  `(${inspectScene})(${JSON.stringify(within ?? null)}, ${JSON.stringify(geometryWithin)}, ${horizontalOverflow})`);
