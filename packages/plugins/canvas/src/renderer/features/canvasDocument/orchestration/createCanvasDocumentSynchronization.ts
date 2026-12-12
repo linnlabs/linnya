@@ -1,3 +1,4 @@
+import { sleep } from '@linnya/foundation';
 import type { CanvasDocumentSynchronizationOptions } from '../definitions/canvasDocumentSession';
 import { applyCanvasSynchronization } from '../functions/applyCanvasSynchronization';
 import { readCanvasProjectionChanges } from '../functions/readCanvasProjectionChanges';
@@ -23,7 +24,7 @@ export function createCanvasDocumentSynchronization(options: CanvasDocumentSynch
         if (current.sequence >= targetSequence) return;
         const update = await port.changes(current.documentId, current.sequence);
         // DTO 解码与完整投影分处短 task；关闭只使代次失效，不能取消等待者的结算。
-        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        await sleep(0);
         if (token !== readSessionId()) return;
         const installed = requireDocument();
         const next = applyCanvasSynchronization(installed, update);

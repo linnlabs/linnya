@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import type { CanvasCamera } from '../../shared';
 
 /** 输入节奏只决定后台工作量，不把DOM准备藏进纯绘制回调。 */
@@ -7,13 +8,12 @@ export function createCanvasRasterCadence(refresh: () => void) {
     changedAt = -Infinity,
     zoomedAt = -Infinity,
     reorderedAt = -Infinity;
-  let idle: ReturnType<typeof setTimeout> | undefined,
-    reorder: ReturnType<typeof setTimeout> | undefined;
+  const idle = createTimer(),
+    reorder = createTimer();
   const moving = () => performance.now() - changedAt < 100;
   const move = () => {
     changedAt = performance.now();
-    clearTimeout(idle);
-    idle = setTimeout(() => {
+    idle.start(() => {
       changedAt = -Infinity;
       zoomedAt = -Infinity;
       refresh();
@@ -41,17 +41,16 @@ export function createCanvasRasterCadence(refresh: () => void) {
         reorderedAt = performance.now();
         return true;
       }
-      if (moving() && reorder === undefined)
-        reorder = setTimeout(() => {
-          reorder = undefined;
+      if (moving())
+        reorder.startIfIdle(() => {
           reorderedAt = -Infinity;
           refresh();
         }, delay);
       return false;
     },
     dispose() {
-      clearTimeout(idle);
-      clearTimeout(reorder);
+      idle.cancel();
+      reorder.cancel();
     },
   };
 }

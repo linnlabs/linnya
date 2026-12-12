@@ -1,3 +1,4 @@
+import { createFrameBatch, createTimer } from '@linnya/renderer-ui';
 import { type Application, Rectangle } from 'pixi.js';
 import { CanvasBackingSize } from './CanvasBackingSize';
 import { CanvasIdentityAtlasCapacityError } from './CanvasIdentityAtlas';
@@ -6,13 +7,12 @@ import type { CanvasFrameDrawingOptions } from './definitions/canvasFrameDrawing
 
 /** 只拥有绘制调度和图形上下文；场景投影仍在输入/准备阶段完成。 */
 export class CanvasFrameDrawing {
-  private scheduled = 0;
   private renders = 0;
   private destroyed = false;
   private contextLost = false;
   private contextGeneration = 0;
   private identityCapacityLimited = false;
-  private identityPreparationTask: ReturnType<typeof setTimeout> | null = null;
+  private readonly identityPreparationTask = createTimer();
   private readonly backing: CanvasBackingSize;
   private readonly loseContext = (event: Event) => {
     event.preventDefault();
@@ -28,12 +28,13 @@ export class CanvasFrameDrawing {
 
   /** @canvasFrame 纯绘制闭包；内容排版和相机投影在明确的输入/异步批次阶段完成。 */
   private readonly renderFrame = () => {
-    this.scheduled = 0;
     if (!this.destroyed && !this.contextLost) {
       this.app.render();
       this.renders++;
     }
   };
+  private readonly frame = createFrameBatch(this.renderFrame);
+
   constructor(
     private readonly app: Application,
     private readonly options: CanvasFrameDrawingOptions
@@ -47,9 +48,6 @@ export class CanvasFrameDrawing {
     );
     app.canvas.addEventListener('webglcontextlost', this.loseContext);
     app.canvas.addEventListener('webglcontextrestored', this.restoreContext);
-    queueMicrotask(() => {
-      if (!this.destroyed) options.notify?.({ kind: 'render-status', ...this.readRenderStatus() });
-    });
   }
 
   /** 改显示尺寸；绘图缓冲何时重新分配见 CanvasBackingSize。之后由调用方 drawNow。 */
@@ -61,27 +59,22 @@ export class CanvasFrameDrawing {
     if (this.options.readIdentities().needsPreparation(Math.max(1, this.app.renderer.resolution))) {
       // 新字串准备前保留上一帧，不能先画出没有身份牌的纸面。
       // 独立task让同步投影、身份牌和正文准备之间有输入/绘制机会；微任务不会让出主线程。
-      if (this.scheduled) {
-        cancelAnimationFrame(this.scheduled);
-        this.scheduled = 0;
-      }
-      if (this.identityPreparationTask === null)
-        this.identityPreparationTask = setTimeout(() => {
-          try {
-            if (
-              !this.destroyed &&
-              !this.contextLost &&
-              this.options
-                .readIdentities()
-                .needsPreparation(Math.max(1, this.app.renderer.resolution))
-            )
-              this.prepareIdentities();
-          } finally {
-            this.identityPreparationTask = null;
-            // 准备失败也须清掉已撤权/移除的旧像素；原错误继续抛出，不把失败当成成功出图。
-            this.scheduleDraw();
-          }
-        }, 0);
+      this.frame.cancel();
+      this.identityPreparationTask.startIfIdle(() => {
+        try {
+          if (
+            !this.destroyed &&
+            !this.contextLost &&
+            this.options
+              .readIdentities()
+              .needsPreparation(Math.max(1, this.app.renderer.resolution))
+          )
+            this.prepareIdentities();
+        } finally {
+          // 准备失败也须清掉已撤权/移除的旧像素；原错误继续抛出，不把失败当成成功出图。
+          this.scheduleDraw();
+        }
+      }, 0);
       return;
     }
     this.scheduleDraw();
@@ -96,25 +89,21 @@ export class CanvasFrameDrawing {
     if (this.destroyed || this.contextLost) return;
     let failure: { readonly error: unknown } | null = null;
     if (this.options.readIdentities().needsPreparation(Math.max(1, this.app.renderer.resolution))) {
-      if (this.identityPreparationTask !== null) {
-        clearTimeout(this.identityPreparationTask);
-        this.identityPreparationTask = null;
-      }
+      this.identityPreparationTask.cancel();
       try {
         this.prepareIdentities();
       } catch (error) {
         failure = { error };
       }
     }
-    if (this.scheduled) cancelAnimationFrame(this.scheduled);
+    this.frame.cancel();
     // 准备失败也要出这一帧，清掉空白。原错误按未捕获错误上报，与分帧准备失败时的去向一致，
     // 但不在这里抛出：调用方还在处理这次尺寸变化。
     this.renderFrame();
     if (failure) reportError(failure.error);
   }
   private scheduleDraw(): void {
-    if (this.destroyed || this.contextLost || this.scheduled) return;
-    this.scheduled = requestAnimationFrame(this.renderFrame);
+    if (!this.destroyed && !this.contextLost) this.frame.request();
   }
   prepareIdentities(): void {
     try {
@@ -178,11 +167,8 @@ export class CanvasFrameDrawing {
     this.destroyed = true;
   }
   dispose(removeInteraction: () => void): void {
-    if (this.identityPreparationTask !== null) {
-      clearTimeout(this.identityPreparationTask);
-      this.identityPreparationTask = null;
-    }
-    if (this.scheduled) cancelAnimationFrame(this.scheduled);
+    this.identityPreparationTask.cancel();
+    this.frame.cancel();
     removeInteraction();
     this.app.canvas.removeEventListener('webglcontextlost', this.loseContext);
     this.app.canvas.removeEventListener('webglcontextrestored', this.restoreContext);

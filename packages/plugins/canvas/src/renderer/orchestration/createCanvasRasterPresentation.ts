@@ -1,4 +1,5 @@
 import { createTimer } from '@linnya/renderer-ui';
+import { nextTick } from 'vue';
 import type {
   CanvasCamera,
   CanvasCard,
@@ -173,9 +174,9 @@ class CanvasRasterPresentation {
   }
   private schedule(): void {
     if (this.pump || this.disposed) return;
-    // 补图准备是有界工作批次，不进入纯绘制RAF闭包；同批Promise回执合并一次需求刷新。
+    // 合并同批位图回执，在视图更新后读取宿主字体和卡面需求，不把 DOM 读取放入绘制帧。
     this.pump = true;
-    queueMicrotask(() => {
+    void nextTick(() => {
       this.pump = false;
       this.refresh();
     });

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { watch } from 'vue';
-import type { CanvasCommitResult, CanvasSnapshot, CanvasSynchronization } from '@plugin/canvas/shared';
+import { CANVAS_EDITING_RENEWAL_MS, CanvasCardIdSchema, type CanvasCommitResult, type CanvasSnapshot, type CanvasSynchronization } from '@plugin/canvas/shared';
 import { createCanvasDocumentSession } from '..';
 import type { CanvasDocumentPort } from '..';
 
@@ -55,7 +55,7 @@ describe('Canvas document session', () => {
 
   it('正文与拖动分别持有保护，结束正文编辑不会清掉仍在拖动的坐标字段', async () => {
     const f = fixture(); await f.session.open('doc');
-    const id = (await import('@plugin/canvas/shared')).CanvasCardIdSchema.parse('c1');
+    const id = CanvasCardIdSchema.parse('c1');
     await f.session.protect(id, ['data'], 'text');
     await f.session.protect(id, ['x', 'y'], 'drag');
     expect(f.editing).toHaveBeenLastCalledWith(expect.objectContaining({ claims: [expect.objectContaining({ fields: ['data', 'x', 'y'] })] }));
@@ -64,6 +64,29 @@ describe('Canvas document session', () => {
     await f.session.protect(id, [], 'drag');
     expect(f.editing).toHaveBeenLastCalledWith(expect.objectContaining({ claims: [] }));
     await f.session.close();
+  });
+
+  it('拖拽叠加在正文编辑上不推迟续约，切换文档后不再续约旧字段', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    try {
+      await f.session.open('doc');
+      const id = CanvasCardIdSchema.parse('c1');
+      await f.session.protect(id, ['data'], 'text');
+      await vi.advanceTimersByTimeAsync(CANVAS_EDITING_RENEWAL_MS - 1);
+      await f.session.protect(id, ['x', 'y'], 'drag');
+      f.editing.mockClear();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(f.editing).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        documentId: 'doc', claims: [{ elementId: id, fields: ['data', 'x', 'y'] }],
+      }));
+      await f.session.open('other');
+      await vi.advanceTimersByTimeAsync(CANVAS_EDITING_RENEWAL_MS);
+      expect(f.editing).toHaveBeenCalledOnce();
+    } finally {
+      await f.session.close();
+      vi.useRealTimers();
+    }
   });
 
   it('已校验响应等待场景安装时保留提交屏障，并在同一同步流程追平新推送', async () => {
@@ -181,7 +204,7 @@ describe('Canvas document session', () => {
   });
   it('读到兼容性只读快照后不发送写入或续约，已有保护仍能释放', async () => {
     const f = fixture(); await f.session.open('doc');
-    const id = (await import('@plugin/canvas/shared')).CanvasCardIdSchema.parse('c1');
+    const id = CanvasCardIdSchema.parse('c1');
     await f.session.protect(id, ['data'], 'text');
     f.changes.mockResolvedValueOnce({ kind: 'snapshot', snapshot: { ...snapshot('doc', 1), integrity: { readOnly: true, formatVersion: 2, issues: [{ elementId: null, code: 'future_format', message: '新格式' }] } } });
     await f.session.synchronize(1);

@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import { computed } from 'vue';
 import type { CanvasEdge, CanvasEdgeId } from '@plugin/canvas/shared';
 import {
@@ -26,19 +27,13 @@ export function createCanvasConnectionLabelPreview(
   readZoom: () => number = () => 1
 ) {
   const state = createCanvasLabelPreviewState();
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const cancel = () => {
-    if (timer) clearTimeout(timer);
-    timer = null;
-  };
+  const timer = createTimer();
   const dismiss = () => {
-    cancel();
+    timer.cancel();
     state.clear();
   };
   const leave = () => {
-    cancel();
-    timer = setTimeout(() => {
-      timer = null;
+    timer.start(() => {
       if (!state.inside.value) state.clear();
     }, 120);
   };
@@ -53,12 +48,12 @@ export function createCanvasConnectionLabelPreview(
     }),
     hover(id: CanvasEdgeId | null) {
       if (id) {
-        cancel();
+        timer.cancel();
         state.show(id);
       } else leave();
     },
     enter() {
-      cancel();
+      timer.cancel();
       state.enter();
     },
     leave() {

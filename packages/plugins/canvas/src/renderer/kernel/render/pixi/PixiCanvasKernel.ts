@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import { CanvasSelectionProjection } from './CanvasSelectionProjection';
 import { CanvasCardPreview } from './CanvasCardPreview';
 import { CanvasCardPresentation } from './CanvasCardPresentation';
@@ -231,6 +232,8 @@ export class PixiCanvasKernel implements CanvasKernel {
           readPreferences: options.readInteractionPreferences,
         })
       : { press: () => undefined, dispose: () => undefined };
+    // 图层和交互都已装配。首条状态可直接交给表面，不必猜构造函数何时返回。
+    this.notify?.({ kind: 'render-status', ...this.drawing.readRenderStatus() });
   }
   private mountStageLayers(): void {
     this.world.addChild(this.cardLayer);
@@ -653,8 +656,8 @@ export class PixiCanvasKernel implements CanvasKernel {
       collections: [this.views, this.retiringViews, this.retiringLabels, this.cards],
     });
     // 下一个 task 再交还：原生 paint 微任务里释放上下文会触发 context-loss 崩溃。
-    // 交还时由停放槽按当前项目资格决定复用或销毁。
-    setTimeout(() => {
+    // 这次任务就是销毁的收尾，不能跟随视图取消。停放槽按打开时取得的项目信号决定去留。
+    createTimer().start(() => {
       this.returnApplication(this.app);
       this.presentation.destroyBackgrounds();
     }, 0);
