@@ -15,6 +15,8 @@ import {
   type SupportedImageMediaType,
 } from 'src/shared/media/image-inspection';
 import { isPathInsideRoot } from 'src/shared/filesystem/managedPath';
+import { MediaPathNotAllowedError, MediaPathNotFileError } from 'src/features/system/media/definitions/mediaErrors';
+import { resolveManagedReadPath } from 'src/features/system/media/functions/resolveManagedReadPath';
 import { resolveAssetStoragePath } from 'src/domains/assets/shared/asset-storage-path';
 
 interface WorkspaceAssetImageRow {
@@ -100,11 +102,10 @@ async function loadImage(params: {
   readonly request: WorkspaceVerifiedImageRequest;
   readonly requestIndex: number;
   readonly row: WorkspaceAssetImageRow | undefined;
-  readonly appDataRoot: string;
-  readonly contentRootRealPath: string;
+  readonly storage: WorkspaceVerifiedImageStorage;
   readonly maxImagePixels: number;
 }): Promise<VerifiedWorkspaceImage> {
-  const { request, requestIndex, row } = params;
+  const { request, requestIndex, row, storage } = params;
   if (!row) {
     fail(request, requestIndex, 'unavailable', 'asset_not_found');
   }
@@ -115,26 +116,33 @@ async function loadImage(params: {
   const ledger = readLedgerIdentity(row, request, requestIndex);
   assertExpectedIdentity(request.expected, ledger, request, requestIndex);
 
+  // 整个 AppData 不能充当当前数据库的内容目录。
+  if (!isPathInsideRoot(storage.appDataRoot, storage.contentRoot)) {
+    fail(request, requestIndex, 'integrity_failed', 'managed_path_escape');
+  }
   let localPath: string;
   try {
-    localPath = resolveAssetStoragePath(params.appDataRoot, ledger.storagePath);
+    localPath = resolveAssetStoragePath(storage.appDataRoot, ledger.storagePath);
   } catch {
     fail(request, requestIndex, 'integrity_failed', 'managed_path_escape');
   }
   let fileRealPath: string;
-  try {
-    fileRealPath = await fsp.realpath(localPath);
-  } catch {
-    fail(request, requestIndex, 'unavailable', 'file_missing');
-  }
-  if (!isPathInsideRoot(params.contentRootRealPath, fileRealPath)) {
-    fail(request, requestIndex, 'integrity_failed', 'managed_path_escape');
-  }
-
   let fileStat;
   try {
-    fileStat = await fsp.lstat(localPath);
-  } catch {
+    // 从 AppData 开始逐段核对，连 content 自身也不能先跟随链接。后续只访问核准的地址。
+    fileRealPath = await resolveManagedReadPath(localPath, {
+      roots: [storage.appDataRoot],
+      privateDirectory: storage.contentRoot,
+      rejectFileSymlink: true,
+    });
+    fileStat = await fsp.lstat(fileRealPath);
+  } catch (error) {
+    if (error instanceof MediaPathNotAllowedError) {
+      fail(request, requestIndex, 'integrity_failed', 'managed_path_escape');
+    }
+    if (error instanceof MediaPathNotFileError) {
+      fail(request, requestIndex, 'unavailable', 'file_not_regular');
+    }
     fail(request, requestIndex, 'unavailable', 'file_missing');
   }
   if (!fileStat.isFile()) {
@@ -146,7 +154,7 @@ async function loadImage(params: {
 
   let bytes: Buffer;
   try {
-    bytes = await fsp.readFile(localPath);
+    bytes = await fsp.readFile(fileRealPath);
   } catch {
     fail(request, requestIndex, 'unavailable', 'file_missing');
   }
@@ -190,26 +198,6 @@ async function loadImage(params: {
   };
 }
 
-async function resolveContentRootRealPath(
-  storage: WorkspaceVerifiedImageStorage,
-  request: WorkspaceVerifiedImageRequest,
-): Promise<string> {
-  let appDataRootRealPath: string;
-  let contentRootRealPath: string;
-  try {
-    [appDataRootRealPath, contentRootRealPath] = await Promise.all([
-      fsp.realpath(storage.appDataRoot),
-      fsp.realpath(storage.contentRoot),
-    ]);
-  } catch {
-    fail(request, 0, 'unavailable', 'file_missing');
-  }
-  if (!isPathInsideRoot(appDataRootRealPath, contentRootRealPath)) {
-    fail(request, 0, 'integrity_failed', 'managed_path_escape');
-  }
-  return contentRootRealPath;
-}
-
 export function createWorkspaceVerifiedImageLoader(params: {
   readonly db: Database.Database;
   readonly storage: WorkspaceVerifiedImageStorage;
@@ -237,21 +225,13 @@ export function createWorkspaceVerifiedImageLoader(params: {
       return { assetId, width, height, mediaType, sha256 };
     },
     async loadImages(requests): Promise<readonly VerifiedWorkspaceImage[]> {
-      if (requests.length === 0) return [];
-
-      const contentRootRealPath = await resolveContentRootRealPath(
-        params.storage,
-        requests[0],
-      );
-
       const resolved: VerifiedWorkspaceImage[] = [];
       for (const [requestIndex, request] of requests.entries()) {
         resolved.push(await loadImage({
           request,
           requestIndex,
           row: getAsset.get(request.assetId),
-          appDataRoot: params.storage.appDataRoot,
-          contentRootRealPath,
+          storage: params.storage,
           maxImagePixels: params.maxImagePixels,
         }));
       }
