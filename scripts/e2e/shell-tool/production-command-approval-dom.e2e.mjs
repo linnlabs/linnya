@@ -8,6 +8,7 @@ import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 
 import { createIsolatedRunRoot } from './harness/isolatedRunRoot.mjs';
+import { shellFixtureMainExternals } from './harness/shellFixtureExternals.mjs';
 import { waitFor } from './harness/processObservation.mjs';
 
 const fixtureDirectory = fileURLToPath(
@@ -207,15 +208,7 @@ async function main() {
       '--platform=node',
       '--format=cjs',
       '--target=node20',
-      '--external:electron',
-      '--external:better-sqlite3',
-      '--external:node-pty',
-      '--external:sharp',
-      '--external:tiktoken',
-      '--external:harfbuzzjs',
-      '--external:yoga-layout',
-      '--external:pdfjs-dist',
-      '--external:@node-rs/jieba',
+      ...shellFixtureMainExternals,
       '--alias:@plugin/backend=./src/plugin-sdk/backend',
       `--outfile=${path.join(projectRoot, 'main.cjs')}`,
     ]);

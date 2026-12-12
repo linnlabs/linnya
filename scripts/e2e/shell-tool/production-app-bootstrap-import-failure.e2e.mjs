@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, URL } from 'node:url';
 
 import { createIsolatedRunRoot } from './harness/isolatedRunRoot.mjs';
+import { desktopMainExternals } from './harness/shellFixtureExternals.mjs';
 import {
   isSameMacosProcessInstanceAlive,
   readMacosDescendantInstances,
@@ -66,12 +67,7 @@ async function buildFixture(projectRoot) {
     '--platform=node',
     '--format=cjs',
     `--outfile=${path.join(distMainRoot, 'main.cjs')}`,
-    '--external:electron',
-    '--external:pdfjs-dist',
-    '--external:@node-rs/jieba',
-    '--external:better-sqlite3',
-    '--external:yoga-layout',
-    '--external:harfbuzzjs',
+    ...desktopMainExternals,
     // 保留生产动态 import，但故意不提供目标文件，直接验证入口的 rejection owner。
     '--external:./app-lifecycle.ts',
   ]);
