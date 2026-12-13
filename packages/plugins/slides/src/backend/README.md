@@ -186,6 +186,14 @@ resolver；绑定必须更新现有实例，不能为同一 Database 重建 coor
 `LINNYA_CONVERSATION_ROOT` 管理 conversation 输出；直连 CLI 的 `--output`
 是普通 OS 路径，stdout 则返回可供 `read_file` 使用的 `file:` locator。
 
+计划卡配色记录
+
+Renderer 只在同一张 `ppt_plan` 卡片从 `active` 转为 `approved` 且有 `look.paletteId` 时，
+经 `slides:record-approved-palette` 发送这一套的编号。提交修改、重看历史或未收到批准回执都不记。
+注册器用协调器所在的工作区连接调用 `@plugin/backend/colorPalette` 的 `useColorPalette`。
+[配色域](../../../../../src/domains/color-palette/README.md) 按编号查出组合并在后续建议时降权。
+手写或过期编号返回 `palette_not_found` 时仅记日志，配色记录失败也不影响已批准的计划。
+
 Agent SVG Graphic 链：
 
 ```text

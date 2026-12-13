@@ -36,7 +36,7 @@ describe('registerSlidesIpcHandlers', () => {
 
     expect(coordinatorFactoryMock.getSharedPptCoordinator).not.toHaveBeenCalled();
     expect(packageHandlerMock.registerSlidesIpcHandlersForCoordinatorProvider)
-      .toHaveBeenCalledWith(expect.any(Function), registerBackendPluginIpcHandler);
+      .toHaveBeenCalledWith(expect.any(Function), registerBackendPluginIpcHandler, expect.any(Function));
 
     const readCoordinator = packageHandlerMock.registerSlidesIpcHandlersForCoordinatorProvider.mock.calls[0]?.[0];
     expect(readCoordinator()).toBe(coordinator);

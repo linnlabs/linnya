@@ -1,5 +1,6 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import { concludeInteractiveToolInteraction } from '@plugin/renderer/interactiveTool';
+import { slidesApi } from '../../services/slidesApi';
 import type { ToolCardPresentation } from '@linnya/plugin-host-contract/renderer/toolUi';
 import type { SlidesPlanPresentationData } from '../definitions/slidesToolPresentation';
 import type { SlidesToolCardMessageResolver } from '../definitions/slidesToolCardMessageCatalog';
@@ -64,6 +65,23 @@ export function usePptPlanInteraction(
       deletedPage.value = null;
     },
     { immediate: true },
+  );
+
+  // 交互提交会等待后续对话流，返回时机不代表批准成功。只认同一张卡从等待到批准的回执，
+  // 避免打开历史消息时把旧配色再次提到最近用过的首位。
+  watch(
+    [() => resolvedProps.value.presentation.data.toolCallId, () => interactionStatus.value.status],
+    async ([callId, status], [previousId, previousStatus]) => {
+      if (callId !== previousId || previousStatus !== 'active' || status !== 'approved') return;
+      const paletteId = sourcePlan.value?.look?.paletteId;
+      if (!paletteId) return;
+      try {
+        await slidesApi.recordApprovedPalette(paletteId);
+      } catch (error) {
+        // 计划已经批准，记录失败不能让用户重复提交。
+        console.warn('[Slides/PptPlan] 记录配色选用失败', { toolCallId: callId, error });
+      }
+    },
   );
 
   const isCompleted = computed(() => interactionStatus.value.status !== 'active');
