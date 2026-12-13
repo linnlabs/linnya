@@ -9,6 +9,7 @@ import { ensureKnowledgeBaseLocalizationRegistered } from './orchestration/ensur
 import { registerKnowledgeBaseModelConfigurationPorts } from './registrations/registerModelConfigurationPorts';
 import { disposeKnowledgeBaseRuntime, useKnowledgeBase } from './runtime.js';
 import { disposeKnowledgeGraphProgress } from './features/graph-progress/runtime';
+import { readProjectKnowledgeBaseIds, replaceProjectKnowledgeBases } from './services/knowledgeProjectLinks';
 import { startKnowledgeRequestSession, stopKnowledgeRequestSession } from './services/knowledgeRequestSession';
 import { KNOWLEDGE_PERF_BUDGETS } from './observability/knowledgePerfBudgets';
 
@@ -47,12 +48,8 @@ export const knowledgeRendererPlugin: RendererPluginContribution = {
     projectAssociationComponent: defineAsyncComponent(() => import('./application/KnowledgeProjectAssociation.vue')),
     projectCreationComponent: defineAsyncComponent(() => import('./application/KnowledgeProjectCreation.vue')),
     globalModalComponent: defineAsyncComponent(() => import('./application/KnowledgeGlobalModals.vue')),
-    async saveProjectCreationSelection(projectId, ids, signal) {
-      const { replaceProjectKnowledgeBases } = await import('./services/knowledgeProjectLinks');
-      await replaceProjectKnowledgeBases(projectId, ids, signal);
-    },
+    saveProjectCreationSelection: replaceProjectKnowledgeBases,
     async countProjectAssociations(projectId, signal) {
-      const { readProjectKnowledgeBaseIds } = await import('./services/knowledgeProjectLinks');
       return (await readProjectKnowledgeBaseIds(projectId, signal)).length;
     },
     citationSearch: knowledgeCitationSearch,
