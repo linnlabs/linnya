@@ -55,22 +55,20 @@
 
 ### tsconfig 会不会“只 include src”，导致前端不参与类型检查？
 
-- **不会。**迁移期根 `tsconfig.json` 仍覆盖 aggregate graph；正式 Renderer 生产源码由 `pnpm typecheck:renderer` 使用独立 profile 检查
-  - 根 `tsconfig.json` 的 `include` 同时包含：
-    - `src/**/*.ts|tsx|vue`
-    - `apps/renderer/**/*.ts|vue`（以及 `apps/renderer/global-frontend-modules.d.ts`）
-- **渲染进程也有自己的 tsconfig**：`apps/renderer/tsconfig.json`
-  - 它继承无 paths/include 的 `tsconfig.bundler-base.json` 与 generated Renderer paths，不再继承 Host 的混合 aliases
-  - 生产 profile 排除 test/spec/bench；跨层 parity 测试继续由根 aggregate tsc 检查，并由 `vitest.renderer.config.ts` 的 `renderer-host-integration` project 复用根 Vitest resolver 执行；纯 UI 测试的 `renderer` project 只使用 Renderer catalog
+- **不会。**类型检查所有权按两层分工，无覆盖空窗：
+  - **Renderer 生产 profile（`apps/renderer/tsconfig.json`，命令 `pnpm run typecheck:renderer`）**：继承无 `paths/include` 的 `tsconfig.bundler-base.json` 与生成的 `apps/renderer/tsconfig.paths.generated.json`，使用 `vue-tsc` 检查 Renderer 全部生产 `.ts`/`.tsx`/`.vue`/`.js`/`.d.ts` 源码，不再继承 Host 的混合 aliases。生产 profile 排除 test/spec/bench，且已清零并由 `pnpm run guard:tsc-baseline`（`.baseline/renderer-typescript-errors.txt`）锁定 0 错误。
+  - **全仓聚合检查（根 `tsconfig.json`，命令 `pnpm run guard:tsc-baseline` 内的根 `tsc`）**：覆盖 Host `src/`、`packages/plugin-host-contract/`、Shell E2E fixtures/harness，以及 `apps/renderer/**/*.ts|d.ts|vue`（含纯 UI 测试与跨层 parity 测试；跨层测试同时由 `vitest.renderer.config.ts` 的 `renderer-host-integration` project 复用根 Vitest resolver，纯 UI 测试的 `renderer` project 只使用 Renderer catalog）。根配置不启用 `allowJs`，未迁为 TS 的旧 `.js` 依赖与测试夹具债继续由 `.baseline/typescript-errors.txt` 只降不升基线治理。
 
-维护规则：
+Renderer resolver profile 的允许入口与维护规则：
 
-- 新增 Renderer 可见 bare specifier 只修改 catalog，然后运行 `pnpm generate:renderer-module-resolution`；禁止手改 generated paths 或在 Vite 另加同义 alias。
-- `@shared/*` 在 Renderer 永远只指向 `apps/renderer/shared/*`；跨进程稳定合同必须使用明确 public specifier，不能借用 Host `@shared`。
-- `@plugin/renderer/*` 是唯一 Host renderer facade；backend contract、Electron、Host application 与失效旧别名不得进入生产 profile。
-- `pnpm guard:renderer-module-resolution` 会检查目录目标、生成漂移、package entry 对账与生产导入边界，并已接入 pre-commit/CI。
-
-补充：仓库里还有 `tsconfig.package.json`，它的 `include: ["src"]` 更偏向某些“打包/产物”链路使用，不代表整个仓库的 TS 只看 `src/`。
+- **唯一真源**：`scripts/build/renderer-module-resolution/definitions/rendererModuleResolutionCatalog.ts` 统一登记四类允许入口，并投影到 `apps/renderer/tsconfig.paths.generated.json`、Vite 与 Renderer Vitest：
+  - `renderer-local`：`@/*`、`@app/*`、`@shared/*`，均只指向 `apps/renderer`（`@shared/*` 永远不指向后端 `src/shared/*`；跨进程稳定合同使用明确 public specifier）。
+  - `browser-package`：`@app/schemas*`、browser-safe workspace 包与纯类型 `@linnya/plugin-host-contract/renderer*` 等；`@linnya/renderer-ui/*.css` 属于 package asset，不进入 TypeScript/JS catalog。
+  - `renderer-host-facade`：仅 `@plugin/renderer/*`（映射到 `src/plugin-sdk/renderer/*`），禁止宽泛 `@plugin/*`。
+  - `plugin-renderer-entry`：Host Renderer 实际消费的插件公开 `renderer`/`shared` 入口，不 deep import 插件内部。
+- **禁用边界**：`@linnya/plugin-host-contract/backend*`、`@plugin/backend/*`、`src/electron-main/*`、`src/tools/*`、`src/app-hosts/*` 与历史后端别名不得进入 Renderer profile。
+- **变更与门禁**：新增或调整 Renderer 可见 bare specifier 只修改 catalog，再运行 `pnpm run generate:renderer-module-resolution`；禁止手改 `apps/renderer/tsconfig.paths.generated.json` 或在 Vite/Vitest 另加同义 alias。`pnpm run guard:renderer-module-resolution` 校验目录目标、生成漂移、Renderer UI package exports 对账、跨层测试登记与生产导入边界，并已接入 CI。
+- **独立包与插件**：官方插件各自继承 `packages/plugins/tsconfig.base.json`（扩展自 `tsconfig.package.json`），独立维护 artifact `tsconfig.json` 与 typecheck，不消费 Host Renderer profile；`tsconfig.package.json` 仅面向 workspace package 与插件，不代表整个仓库的 TS 只看 `src/`。
 
 ---
 
