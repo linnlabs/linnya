@@ -114,18 +114,21 @@ export function useProjectOverviewFilterFields(input: {
     id: ProjectOverviewFilterField,
     label: string,
     options: CustomSelectOption<string>[],
+    actionValues?: readonly string[],
   ): ProjectFilterPanelRow<ProjectOverviewFilterField> => ({
     id,
     label,
     value: projectOverviewFilterFieldValue(filters.value, id),
     options,
     set: isProjectOverviewFilterFieldSet(filters.value, id),
+    actionValues,
   });
   const filterRows = computed<ProjectFilterPanelRow<ProjectOverviewFilterField>[]>(() => [
     filterRow('nodeType', workspaceMessage('workspace.projectOverview.filter.type'), typeOptions.value),
     filterRow('modified', workspaceMessage('workspace.projectOverview.filter.modified'), modifiedOptions.value),
     filterRow('location', workspaceMessage('workspace.projectOverview.filter.location'), locationOptions.value),
-    filterRow('tags', workspaceMessage('workspace.projectOverview.filter.tag'), tagOptions.value),
+    // “管理标签…”打开标签管理弹窗，弹层要先关掉，见 ProjectFilterPanelRow.actionValues。
+    filterRow('tags', workspaceMessage('workspace.projectOverview.filter.tag'), tagOptions.value, [PROJECT_OVERVIEW_MANAGE_TAGS]),
   ]);
 
   const conditionLabels = computed<FieldConditionLabels>(() => ({
