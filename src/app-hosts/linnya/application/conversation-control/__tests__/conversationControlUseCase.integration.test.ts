@@ -669,6 +669,7 @@ function fixture(
 
   return {
     useCase: createConversationControlUseCase(ports),
+    history: ports.history,
     auditControl: ports.auditControl,
     commandApprovals,
     externalApproval,
@@ -776,6 +777,30 @@ describe('conversation-control use case', () => {
     await test.useCase.tools({ ...access, enabled: false });
     await expect(pending).rejects.toMatchObject({ code: 'capability_unavailable' });
     expect(test.startRequests).toHaveLength(4);
+  });
+
+  it('新会话落盘期间关闭 Web 时不提交 Flow，重新开放后不续用未启动的会话', async () => {
+    const test = fixture([], { conversationIds: ['cli-a', 'cli-b'] });
+    const base = { schema_version: 1, command: 'tools' } as const;
+    const access = { ...base, action: 'web_access' } as const;
+    const call = { ...base, action: 'call', project_id: 'project-1', tool_name: 'web_read',
+      args: { url: 'https://example.org' } } as const;
+    await test.useCase.tools({ ...access, enabled: true });
+    const writeSession = test.history.materializeCliToolSession;
+    // 把关闭精确放在 history 已写入、调用方仍在等待返回的时点。
+    vi.spyOn(test.history, 'materializeCliToolSession').mockImplementationOnce(async input => {
+      await writeSession(input);
+      await test.useCase.tools({ ...access, enabled: false });
+    });
+    await expect(test.useCase.tools(call)).rejects.toMatchObject({ code: 'capability_unavailable' });
+    expect(test.cliSessionWrites).toMatchObject([{ conversationId: 'cli-a' }]);
+    expect(test.startRequests).toHaveLength(0);
+
+    await test.useCase.tools({ ...access, enabled: true });
+    await expect(test.useCase.tools(call)).resolves.toMatchObject({
+      conversation_reused: false, receipt: { conversation_id: 'cli-b' },
+    });
+    expect(test.startRequests).toMatchObject([{ conversation_id: 'cli-b' }]);
   });
 
   it('Web 关闭时只接纳原会话根实例的 read_file 归档，拒绝的调用不创建运行', async () => {
