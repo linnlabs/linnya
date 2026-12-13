@@ -44,14 +44,17 @@ pnpm exec vitest run src/domains/markdown/features/pending-revisions/orchestrati
 pnpm exec vitest run src/electron-main/app-lifecycle/orchestration/createMainWindowCloseLifecycle.integration.test.ts src/electron-main/app-lifecycle/orchestration/createWindowClosePreparationHost.integration.test.ts
 ```
 
-项目导航 E2E 已有多种场景，共用正式启动入口。选择其中一个运行即可，例如：
+项目导航 E2E 共用正式启动入口，按需选择场景。
 
 ```bash
 pnpm exec cross-env LINNYA_CONVERSATION_E2E_SCENARIO=project-creation pnpm run test:conversation-navigation:electron
+pnpm run test:conversation-resource-link:electron
 pnpm exec cross-env LINNYA_CONVERSATION_E2E_SCENARIO=sidebar-resize pnpm run test:conversation-navigation:electron
 ```
 
-这些旧 Electron E2E 可能显示窗口并取得焦点；无人值守的界面排查优先用隐藏探针。新增回归优先复用已有业务夹具、正式 CLI/导航和探针动作，不再添加固定睡眠或另一套点击 DSL。
+项目导航 Electron 场景默认使用 [Desktop 探针](../../scripts/development/features/desktop-probe/README.md)的隐藏窗口。macOS 下保留标准程序身份，采样确认验收进程没有取得系统焦点，退出后检查进程树。`resource-link` 核对请求定位的两个文件路径，不打开系统文件管理器。`sidebar-resize` 分别检查 80 个夹具项目与视口内的项目行，逐帧比对侧栏和标题栏宽度，再重启 Desktop 验证偏好恢复。
+
+新增回归优先复用已有业务夹具、正式 CLI/导航和探针动作，不再添加固定睡眠或另一套点击 DSL。
 
 ## 证据和收尾
 

@@ -48,6 +48,8 @@
 
 `--name` 适用于每条命令。负数参数使用等号，如 `--by=-60,0`。默认隐藏模式仍使用真实页面绘制和 CDP 可信输入。探针主窗口禁用 Electron 后台绘制节流，保证长时间隐藏后仍能快速抓图。隐藏和 `inactive` 模式会模拟应用收到的窗口焦点通知，悬停提示可用，系统前台应用保持不变。`--window inactive` 适合人眼旁观，`visible` 允许正常激活窗口。系统菜单、原生对话框、输入法候选窗和系统拖放需走对应的桌面验收。
 
+直接启动 Electron 的[项目导航验收](../../../../docs/development/acceptance-scenarios.md#首批场景)与看管器共用 [窗口引导](./infrastructure/probeBootstrap.mjs)。普通隐藏探针在 macOS 下使用 `accessory`。项目导航需要核对 LaunchServices 进程身份，因此用 `keepAppIdentity` 保留标准程序身份，仍隐藏窗口并采样检查系统前台进程。
+
 ## 实例回收
 
 `stop` 默认保留实例的全部隔离数据（Workspace 副本、Qdrant、user-data、Vite 缓存、日志、artifacts），便于复盘；一个实例常有数百 MB 到 1 GB。为避免旧实例无限堆积，`up` 启动前会顺带回收**当前 worktree** 里的旧实例。带 `--clone-data` 时跳过本次自动回收，以免误删用作克隆源的旧实例。也可用 `prune` 按同样规则手动回收。
@@ -65,7 +67,7 @@
 看管器意外退出后，`stop` 会清理身份匹配的 Electron、Vite 和已记录的子进程，`up` 也可清理后复用原隔离数据。启动和停止由 Node 内置 SQLite 的文件锁互斥，持锁命令退出后由系统释放。旁边的 `*.lock/owner.json` 记录持锁 PID 与启动时间，强制退出留下的记录会在下次接管时更新。
 
 - `pnpm run test:desktop-probe` 运行输入合同、隔离边界、探索模式和实例回收（假实例目录、真实进程身份与 SQLite 锁）检查，再跑玩具 Electron。验收含可信点击、中文输入、编辑快捷键、逐步拖动、延迟两帧的过渡、定格一致性、监听读取、悬停发现、看管器强杀及锁接管。
-- `pnpm run test:desktop-probe:real` 在真实 Linnya 验证知识库跳转、项目夹具、真实筛选菜单定格、隐藏及 inactive 的设置提示、逐步列宽、Slides、实际窗口尺寸和异常退出后的进程清理。
+- `pnpm run test:desktop-probe:real` 在真实 Linnya 验证知识库跳转、项目夹具、真实筛选菜单定格、设置提示、逐步列宽、Slides、实际窗口尺寸和异常退出后的进程清理。两次启动默认都隐藏窗口。需要验证小窗口显示但不抢焦点时，追加 `--inactive`。
 - `pnpm run test:desktop-probe:idle` 让真实隐藏实例空闲 10 分钟，验证帧率、定时器和截图。
 - `node scripts/development/features/desktop-probe/acceptance/model-retention.acceptance.mjs` 在隐藏实例注册合成模型，核对重启保留凭据、缺凭据时模型仍在但不可用、重启不能清空或重建已回收的实例。只检查凭据文件是否存在，不采集内容。
 - 场景脚本复用 CDP 与动作模块。交互回归继续走真实应用的正式导航、读写和持久化合同。

@@ -52,12 +52,12 @@ export async function runCreateProjectAfterDocumentOpen({ cdp, evaluate, waitFor
   await evaluate(cdp, `document.querySelector('.create-project-content input').dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }))`);
   const state = await waitFor(() => evaluate(cdp, `(async () => {
     const { useWorkspaceProjectsStore } = await import('/apps/renderer/domains/workspace/store/WorkspaceProjectsStore.ts');
-    const { useWorkspaceTreeStore } = await import('/apps/renderer/domains/workspace/store/WorkspaceTreeStore.ts');
+    const { useWorkspaceTree } = await import('/apps/renderer/domains/workspace/tree.ts');
     const { useLayoutStore } = await import('/apps/renderer/app/layout/store/layoutStore.ts');
     const { useNavigationScope } = await import('/apps/renderer/app/navigation/index.ts');
     const { getActiveFileSession } = await import('/apps/renderer/domains/workspace/services/file-manager/index.ts');
     const project = useWorkspaceProjectsStore().activeProject;
-    const tree = useWorkspaceTreeStore();
+    const tree = useWorkspaceTree();
     if (project?.name !== 'E2E New Empty Project' || tree.loadedProjectId !== project.id) return null;
     return {
       projectId: project.id, scopeProjectId: useNavigationScope().currentProjectId,
@@ -102,8 +102,8 @@ export async function runCreateProjectAfterDocumentOpen({ cdp, evaluate, waitFor
 export async function runEmptyProjectExpansion({ cdp, evaluate, projectId }) {
   const motion = await evaluate(cdp, `(async () => {
     const { historyApiService } = await import('/apps/renderer/domains/conversation/history/services/historyApiService.ts');
-    const { useHistoryListStore } = await import('/apps/renderer/domains/conversation/history/store/historyListStore.ts');
-    const hadLoaded = useHistoryListStore().hasLoadedScope({ kind: 'project', projectId: ${JSON.stringify(projectId)} });
+    const { useHistoryList } = await import('/apps/renderer/domains/conversation/history/list.ts');
+    const hadLoaded = useHistoryList().hasLoadedScope({ kind: 'project', projectId: ${JSON.stringify(projectId)} });
     const fetchList = historyApiService.fetchList;
     let requests = 0;
     historyApiService.fetchList = async (...args) => {

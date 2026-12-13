@@ -73,6 +73,8 @@
 
 ## 独立开发页
 
+开发页的 [Vite 配置](./dev/renderer/vite.config.mts)通过 Renderer 模块目录复用宿主的 `@app/localization`，由[挂载入口](./src/renderer/dev/main.ts)安装独立的 Pinia 并注册表格文案。导航、IPC 和推送仍用开发夹具，不连接桌面进程。
+
 在仓库根目录运行 `pnpm --filter @plugin/base dev:grid`。独立页用地址栏的 `documentId` 和 `rowId` 记录引用跳转目标，正式页面由宿主打开目标文档。在 Vite 打印的本地地址打开 `/dev/renderer/?rows=100000&columns=100&delayMs=20`。`rows`、`columns`、`delayMs` 均为非负整数，默认是 100000 行、12 列、0 毫秒。每次窗口请求独立延迟指定时长。
 
 页面把同一份 `{ containerId, columnIds, source }` 作为 `table` 属性传给 `BaseGrid`，也通过 `window.baseFixture` 暴露给浏览器探针。容器是 `sample`，行 ID 从 `r0` 起，列 ID 从 `c0` 起。合成值由行列位置决定，手动顺序只生成请求的行列。显式排序会在内存建立一份全表行号索引。写入仅保留本次页面内的改动，过期版本会收到冲突回执。

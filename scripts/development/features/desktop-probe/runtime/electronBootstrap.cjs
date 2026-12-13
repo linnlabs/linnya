@@ -28,7 +28,8 @@ if (process.type === 'browser') {
   const height = Number(process.env.LINNYA_PROBE_HEIGHT);
 
   if (hidden) {
-    app.setActivationPolicy('accessory');
+    // 核对进程树的验收需要 LaunchServices 保留标准程序身份，隐藏窗口仍由下方统一处理。
+    if (process.env.LINNYA_PROBE_KEEP_APP_IDENTITY !== '1') app.setActivationPolicy('accessory');
     app.focus = () => {};
     BrowserWindow.prototype.show = function show() {
       if (mode === 'inactive') this.showInactive();

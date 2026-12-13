@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/vue-3'
 import { Fragment } from 'prosemirror-model'
 import type { BlockVersion } from '../../../../../shared/ipc/blockHistoryGateway'
 import type { BlockHistoryStore } from '../definitions/blockHistory'
+import { useBlockHistory } from '../runtime'
 
 export type RestoreBlockHistoryVersionMode = 'create-current-snapshot' | 'discard-current'
 
@@ -82,14 +83,6 @@ function applyVersionContent(params: {
   }
 }
 
-async function resolveBlockHistoryStore(store?: BlockHistoryStore): Promise<BlockHistoryStore> {
-  if (store) return store
-
-  // 中文说明：默认 store 懒加载，避免纯函数 / 编排单测在导入模块时触发 IPC 单例初始化。
-  const module = await import('../runtime')
-  return module.useBlockHistory()
-}
-
 /**
  * 恢复某个 rootBlock 到指定历史版本。
  *
@@ -110,7 +103,7 @@ export async function restoreBlockHistoryVersionForRootBlock(
   const versionId = normalizeRequiredId(input.versionId)
   if (!versionId) return { ok: false, reason: 'missing-version-id' }
 
-  const store = await resolveBlockHistoryStore(input.store)
+  const store = input.store ?? useBlockHistory()
   const versions = store.getVersions(blockId)
   const targetVersion = versions.find((version) => version.id === versionId) ?? null
   if (!targetVersion) return { ok: false, reason: 'missing-version' }

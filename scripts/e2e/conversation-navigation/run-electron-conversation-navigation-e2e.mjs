@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { observeForegroundApps } from '../../development/features/desktop-probe/acceptance/probeAcceptance.mjs';
+import { defaultOptions } from '../../development/features/desktop-probe/definitions/probeContract.mjs';
+import { assertProbeWindow, prepareProbeBootstrap } from '../../development/features/desktop-probe/infrastructure/probeBootstrap.mjs';
+import { readProbeEffects } from '../../development/features/desktop-probe/infrastructure/probeEffectJournal.mjs';
 import { startIsolatedRenderer } from '../../development/features/desktop-probe/infrastructure/rendererProcess.mjs';
 import { connectCdp, evaluate, findPage, waitFor } from '../../development/features/desktop-probe/infrastructure/cdpClient.mjs';
 import { readDesktopCdpPort, readDesktopReady } from '../../development/features/desktop-probe/functions/desktopLaunchMarkers.mjs';
@@ -7,13 +11,13 @@ import { startDevPluginCatalog } from '../plugin-remote/devPluginCatalog.fixture
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
 import { seedBottomReturnHistory, runBottomReturnScenario } from './bottom-return-scenario.mjs';
 import { runHistoryLoadFailureScenario } from './history-load-failure-scenario.mjs';
-import { runSidebarResizeScenario } from './sidebar-resize-scenario.mjs';
+import { runSidebarResizeScenario, verifySidebarAfterRestart } from './sidebar-resize-scenario.mjs';
 import { runCreateProjectAfterDocumentOpen, runEmptyProjectExpansion } from './create-project-scenario.mjs';
 import { runConversationCommandPermissionsScenario } from './conversation-command-permissions-scenario.mjs';
 import { runProjectDeletionScenario } from './project-deletion-scenario.mjs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
@@ -31,6 +35,11 @@ const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const tempRoot = join(os.tmpdir(), `linnya-conversation-navigation-e2e-${process.pid}`);
+// 用探针隔离系统授权、剪贴板和文件管理器，所有场景都能在隐藏窗口内操作。
+const probe = {
+  root: tempRoot, options: { ...defaultOptions, explore: true },
+  logs: { effects: join(tempRoot, 'effects.jsonl') },
+};
 const workspaceRoot = join(tempRoot, 'workspace-root');
 const userDataRoot = join(tempRoot, 'electron-profile');
 const pluginRoot = join(tempRoot, 'plugins');
@@ -46,7 +55,6 @@ const seededTurnCount = [
   'project-creation',
 ].includes(scenario) ? 1 : 24;
 const resourceLinkConversationId = 'e2e-conversation-a';
-const resourceLinkWorkspaceDocumentId = '2f86c591-99de-4ec1-bc75-118167b76bd8';
 const resourceLinkWorkspaceTitle = 'E2E 真实标题.md';
 const resourceLinkConversationLocator = 'conversation:/renders/预览图.png';
 const resourceLinkHostFile = join(tempRoot, '外部报告.pdf');
@@ -131,7 +139,7 @@ async function observeMacosAppServerIdentity(electronRootPid) {
     false,
     '固定 headless Node App Server 不得注册 LaunchServices App identity',
   );
-  return Object.freeze({ appServer, descendants });
+  return Object.freeze({ appServer, descendants, observedPids });
 }
 
 function openNodeDatabase(options = {}) {
@@ -239,37 +247,6 @@ function seedConversations(projectId) {
         subrun_id, source_event_id, kind, timestamp, payload_json
       ) VALUES (?, ?, ?, ?, ?)
     `);
-
-    if (scenario === 'resource-link' || scenario === 'project-creation') {
-      db.prepare(`
-        INSERT INTO workspace_nodes (
-          id, project_id, parent_id, type, name, icon, created_at, updated_at,
-          deleted_at, last_opened_at, access_count, tags
-        ) VALUES (?, ?, NULL, 'document', ?, NULL, ?, ?, NULL, NULL, 0, NULL)
-      `).run(resourceLinkWorkspaceDocumentId, projectId, resourceLinkWorkspaceTitle, now, now);
-      db.prepare(`
-        INSERT INTO document_versions (
-          id, node_id, version_number, content_json, char_count, created_at, author_id
-        ) VALUES (?, ?, 1, ?, ?, ?, 'e2e')
-      `).run(
-        'e2e-resource-link-document-version',
-        resourceLinkWorkspaceDocumentId,
-        JSON.stringify({
-          type: 'doc',
-          content: [{
-            type: 'rootBlock',
-            attrs: { id: 'e2e-resource-link-root' },
-            content: [{
-              type: 'baseBlock',
-              attrs: { id: 'e2e-resource-link-base', blockType: 'base' },
-              content: [{ type: 'text', text: '资源链接跳转成功' }],
-            }],
-          }],
-        }),
-        8,
-        now,
-      );
-    }
 
     for (const [conversationIndex, conversationId] of ['e2e-conversation-a', 'e2e-conversation-b'].entries()) {
       const title = conversationIndex === 0 ? 'E2E 对话 A' : 'E2E 对话 B';
@@ -1129,7 +1106,22 @@ async function runConversationAnswerCopyFeedback(cdp, rendererErrors) {
   });
 }
 
-async function runConversationResourceLinks(cdp, rendererErrors) {
+// 走正式创建入口，让项目节点和初始正文随同一事务写入，夹具无需跟踪表结构。
+async function createProjectDocument(cdp, projectId) {
+  return evaluate(cdp, `(async () => {
+    const { workspaceGateway } = await import('/apps/renderer/shared/ipc/workspaceGateway.ts');
+    const result = await workspaceGateway['create-document']({
+      projectId: ${JSON.stringify(projectId)},
+      name: ${JSON.stringify(resourceLinkWorkspaceTitle)},
+      markdown: '资源链接跳转成功',
+      nameConflict: 'reject',
+    });
+    if (!result.success) throw new Error(result.error);
+    return result.data.documentId;
+  })()`);
+}
+
+async function runConversationResourceLinks(cdp, rendererErrors, documentId) {
   const admission = await evaluate(cdp, `window.electronAPI.resolveConversationFileLink({
     conversation_id: ${JSON.stringify(resourceLinkConversationId)},
     locator: ${JSON.stringify(resourceLinkConversationLocator)},
@@ -1190,7 +1182,8 @@ async function runConversationResourceLinks(cdp, rendererErrors) {
     throw new Error(`Host file 链接展示不符合约定: ${JSON.stringify(presentation)}`);
   }
 
-  for (const locatorPrefix of ['conversation:', 'file:']) {
+  for (const [locatorPrefix, target] of [['conversation:', conversationFile], ['file:', resourceLinkHostFile]]) {
+    const { cursor } = readProbeEffects(probe);
     const clicked = await evaluate(cdp, `(() => {
       const link = Array.from(document.querySelectorAll('.conversation-resource-link'))
         .find(element => element.getAttribute('href')?.startsWith(${JSON.stringify(locatorPrefix)}));
@@ -1199,7 +1192,9 @@ async function runConversationResourceLinks(cdp, rendererErrors) {
       return true;
     })()`);
     if (!clicked) throw new Error(`无法点击 ${locatorPrefix} 资源链接`);
-    await wait(300);
+    const reveal = await waitFor(() => readProbeEffects(probe, cursor).entries
+      .find(entry => entry.method === 'shell.showItemInFolder'), `${locatorPrefix} 请求定位文件`);
+    assert.equal(realpathSync(reveal.args[0]), realpathSync(target), `${locatorPrefix} 文件定位目标`);
     await assertRendererHealthy(cdp, rendererErrors, `${locatorPrefix} 文件管理器定位后`);
     const openFailed = await evaluate(
       cdp,
@@ -1220,7 +1215,7 @@ async function runConversationResourceLinks(cdp, rendererErrors) {
     () => evaluate(cdp, `(async () => {
       const { useLayoutStore } = await import('/apps/renderer/app/layout/store/layoutStore.ts');
       const activeDocument = useLayoutStore().state.activeDocument;
-      return activeDocument?.id === ${JSON.stringify(resourceLinkWorkspaceDocumentId)}
+      return activeDocument?.id === ${JSON.stringify(documentId)}
         && activeDocument?.projectId !== undefined;
     })()`),
     'Workspace 资源链接进入应用内文档',
@@ -1258,21 +1253,35 @@ async function run() {
     knowledgeCatalog = await startDevPluginCatalog({ plugin: 'knowledge' });
   }
   const renderer = await startIsolatedRenderer({ cacheDir: join(tempRoot, 'vite-cache') });
-  const viteUrl = renderer.url;
+  try {
+    await runDesktop(renderer.url);
+    if (scenario === 'sidebar-resize') {
+      // 保留同一 profile 和页面来源，重新启动完整 Desktop，验证磁盘偏好能恢复到界面。
+      await runDesktop(renderer.url, verifySidebarAfterRestart);
+    }
+  } finally {
+    knowledgeCatalog?.stop();
+    await renderer.close();
+    rmSync(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+}
+
+async function runDesktop(viteUrl, verifyAfterRestart) {
+  const bootstrap = prepareProbeBootstrap(probe, { keepAppIdentity: true });
+  let startupOutput = '';
   let electronOutputTail = '';
   let duplicateDiagnosticLogOwnerFailure = false;
   let observedProcessTree = null;
   let debugPort;
   let desktopReady;
   const electronProcess = spawnLogged(require('electron'), [
-    '--remote-debugging-port=0',
-    '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
-    '--disable-backgrounding-occluded-windows',
+    ...bootstrap.args,
     `--user-data-dir=${userDataRoot}`,
     'dist/main/main.cjs',
   ], {
     label: 'electron',
     env: {
+      ...bootstrap.env,
       NODE_ENV: 'development',
       LINNYA_DEV_MODE: 'false',
       LINNYA_DISABLE_UPDATE_CHECKS: '1',
@@ -1285,6 +1294,7 @@ async function run() {
       APP_VERSION: require(join(repoRoot, 'package.json')).version,
     },
     observeOutput(chunk) {
+      if (!desktopReady) startupOutput += chunk;
       const output = `${electronOutputTail}${chunk}`;
       debugPort ??= readDesktopCdpPort(output);
       desktopReady ??= readDesktopReady(output);
@@ -1296,18 +1306,13 @@ async function run() {
     },
   });
 
-  const cleanup = async () => {
-    knowledgeCatalog?.stop();
-    await Promise.all([
-      stopProcessTree(electronProcess, 'SIGINT'),
-      renderer.close(),
-    ]);
-  };
-
+  let foreground;
   try {
+    if (process.platform === 'darwin') foreground = observeForegroundApps();
     await waitFor(() => debugPort, 'Electron CDP');
     // 数据只能在完整 migration 与 route admission 之后写入；仅看到表已创建并不代表 schema bootstrap 已结束。
     await waitFor(() => desktopReady, '隔离后端完成启动');
+    assertProbeWindow(startupOutput, probe.options.window);
     observedProcessTree = await observeMacosAppServerIdentity(electronProcess.pid);
     if (duplicateDiagnosticLogOwnerFailure) {
       throw new Error('Electron Main 与 App Server 竞争诊断日志 writer');
@@ -1322,6 +1327,14 @@ async function run() {
     }, 'App Server 日志进入 App 唯一文件 writer');
     await waitFor(() => existsSync(databasePath), '隔离 workspace.sqlite');
     const page = await waitFor(() => findPage(debugPort, viteUrl), 'Electron 页面');
+    if (verifyAfterRestart) {
+      const cdp = await connectCdp(page.webSocketDebuggerUrl);
+      await verifyAfterRestart({ cdp, evaluate, waitFor });
+      await evaluate(cdp, "window.electronAPI.windowAction('close')");
+      cdp.close();
+      assert.equal(await waitForProcessExit(electronProcess, 10_000), true, '重启后未正常退出 Desktop');
+      return;
+    }
     const projectId = await waitFor(() => {
       const db = openNodeDatabase({ readonly: true });
       try {
@@ -1359,6 +1372,8 @@ async function run() {
     });
     await cdp.send('Runtime.enable');
     await cdp.send('Page.enable');
+    // 交互与动画所需的页面焦点只在 Chromium 内模拟，不把系统前台切换到测试窗口。
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
     const previousPageTimeOrigin = await evaluate(cdp, 'performance.timeOrigin');
     await cdp.send('Page.reload', { ignoreCache: true });
 
@@ -1538,20 +1553,21 @@ async function run() {
 
     if (scenario === 'project-creation') {
       if (sourceDatabasePath) throw new Error('项目侧栏门禁仅使用隔离 fixture');
-      await cdp.send('Page.bringToFront');
-      await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+      const documentId = await createProjectDocument(cdp, projectId);
       await clickConversation(cdp, 'E2E 对话 A');
       await waitForActiveConversationReady(cdp);
       await evaluate(cdp, `(async () => {
         const { getWorkspaceNavigationPort } = await import('/apps/renderer/shared/ports/workspaceNavigationPort.ts');
         await getWorkspaceNavigationPort().openDocument({
-          documentId: ${JSON.stringify(resourceLinkWorkspaceDocumentId)},
+          documentId: ${JSON.stringify(documentId)},
           projectId: ${JSON.stringify(projectId)}, type: 'editor',
         });
       })()`);
-      const createdProjectId = await runCreateProjectAfterDocumentOpen({ cdp, evaluate, waitFor, documentId: resourceLinkWorkspaceDocumentId });
+      const createdProjectId = await runCreateProjectAfterDocumentOpen({ cdp, evaluate, waitFor, documentId });
       await runEmptyProjectExpansion({ cdp, evaluate, projectId: createdProjectId });
       await assertRendererHealthy(cdp, rendererErrors, '项目创建与空历史展开');
+      assert.ok(!readProbeEffects(probe).entries.some(entry => entry.method === 'shell.showItemInFolder'),
+        '项目创建不应调用系统文件管理器');
       cdp.close();
       console.log('[project-sidebar-e2e] 项目创建与空历史展开通过；未调用系统文件管理器。');
       return;
@@ -1561,8 +1577,9 @@ async function run() {
       if (sourceDatabasePath) {
         throw new Error('资源链接门禁使用隔离 fixture，不接受外部数据库快照');
       }
-      await runConversationResourceLinks(cdp, rendererErrors);
-      const createdProjectId = await runCreateProjectAfterDocumentOpen({ cdp, evaluate, waitFor, documentId: resourceLinkWorkspaceDocumentId });
+      const documentId = await createProjectDocument(cdp, projectId);
+      await runConversationResourceLinks(cdp, rendererErrors, documentId);
+      const createdProjectId = await runCreateProjectAfterDocumentOpen({ cdp, evaluate, waitFor, documentId });
       // 删除门禁使用刚创建的普通项目；默认项目不可删除。只调整隔离 fixture 的会话归属。
       const fixtureDb = openNodeDatabase();
       try {
@@ -1581,7 +1598,7 @@ async function run() {
       assert.equal(existsSync(resolveConversationWorkDirectory(resourceLinkConversationId)), false);
       await assertRendererHealthy(cdp, rendererErrors, '资源文档打开后创建新项目');
       cdp.close();
-      console.log('[conversation-navigation-e2e] Workspace 应用内打开、Conversation/Host 文件管理器定位通过。');
+      console.log('[conversation-navigation-e2e] Workspace 应用内打开、Conversation/Host 文件定位请求路径通过。');
       return;
     }
 
@@ -1737,22 +1754,24 @@ async function run() {
     console.error('[conversation-navigation-e2e] 场景执行失败:', error);
     throw error;
   } finally {
-    await cleanup();
     try {
-      if (observedProcessTree) {
-        // Main 退出与 owner watchdog 确认整树为空是两个异步终态；必须有界等待，
-        // 但超时后仍按启动时身份精确报告泄漏，不用 PID 瞬时复用做判断。
-        const survivingDescendants = await waitForObservedExit(
-          observedProcessTree.descendants,
-        );
-        assert.deepEqual(
-          survivingDescendants,
-          [],
-          `App 退出后仍有原进程树后代存活: ${survivingDescendants.map(instance => instance.pid).join(',')}`,
-        );
-      }
+      await stopProcessTree(electronProcess, 'SIGINT');
     } finally {
-      rmSync(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      foreground?.stop();
+    }
+    if (observedProcessTree) {
+      // Main 退出与 owner watchdog 确认整树为空是两个异步终态；必须有界等待，
+      // 但超时后仍按启动时身份精确报告泄漏，不用 PID 瞬时复用做判断。
+      const survivingDescendants = await waitForObservedExit(
+        observedProcessTree.descendants,
+      );
+      assert.deepEqual(
+        survivingDescendants,
+        [],
+        `App 退出后仍有原进程树后代存活: ${survivingDescendants.map(instance => instance.pid).join(',')}`,
+      );
+      foreground.assertBackground(observedProcessTree.observedPids);
+      console.log('[conversation-navigation-e2e] 标准程序身份、后台运行和进程树退出检查通过。');
     }
   }
 }

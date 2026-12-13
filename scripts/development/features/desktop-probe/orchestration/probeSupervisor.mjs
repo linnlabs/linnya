@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, copyFileSync, existsSync, openSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -13,6 +13,7 @@ import { connectCdp, evaluate, findPage, waitFor } from '../infrastructure/cdpCl
 import { readinessExpression } from './probePage.mjs';
 import { readOptional, readSession, writeSession } from '../infrastructure/instanceStore.mjs';
 import { startIsolatedRenderer } from '../infrastructure/rendererProcess.mjs';
+import { assertProbeWindow, prepareProbeBootstrap } from '../infrastructure/probeBootstrap.mjs';
 import { observeTree, readProcessTable, sameProcess, stopOwnedTree } from '../infrastructure/processTree.mjs';
 import { APP_LAUNCHER_HANDLES_RELAUNCH_ENV, APP_LAUNCHER_RELAUNCH_EXIT_CODE } from '../../build-session/definitions/appLauncherRelaunch.mjs';
 
@@ -90,30 +91,25 @@ async function connectRenderer() {
 
 function startElectron() {
   const profile = join(root, 'user-data');
-  const isolatedHome = join(root, 'home');
-  if (options.explore) mkdirSync(isolatedHome, { recursive: true, mode: 0o700 });
+  const bootstrap = prepareProbeBootstrap(session);
   // 由 Desktop 请求的重开保留上一份日志，方便核对重开前发生了什么。
   if (relaunches > 0 && existsSync(logs.desktop)) copyFileSync(logs.desktop, `${logs.desktop}.before-relaunch-${relaunches}`);
   const desktop = openSync(logs.desktop, 'w', 0o600);
   const entry = toy ? fileURLToPath(new URL('../acceptance/toy-app', import.meta.url)) : join(repoRoot, 'dist/main/main.cjs');
-  const bootstrap = fileURLToPath(new URL('../runtime/electronBootstrap.cjs', import.meta.url));
   rmSync(join(profile, 'DevToolsActivePort'), { force: true });
   const dev = options.mode === 'dev';
   const plugins = dev && !toy ? discoverWorkspaceDiskBackendPlugins(repoRoot) : [];
   try {
     electron = spawn(require('electron'), [
       // Main 的 Node 调试口只给 eval --main 用，同样只在本机回环开放随机端口。
-      '-r', bootstrap, '--inspect=127.0.0.1:0', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0',
-      `--user-data-dir=${profile}`,
-      '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
-      '--disable-backgrounding-occluded-windows', entry,
+      ...bootstrap.args, '--inspect=127.0.0.1:0', `--user-data-dir=${profile}`, entry,
     ], {
       cwd: repoRoot,
       detached: true,
       stdio: ['ignore', desktop, desktop],
       env: {
         ...process.env,
-        ...(options.explore ? { HOME: isolatedHome } : {}),
+        ...bootstrap.env,
         ELECTRON_RUN_AS_NODE: '',
         NODE_ENV: 'development', APP_VERSION: require(join(repoRoot, 'package.json')).version,
         LINNYA_DEV_MODE: String(dev), LINNYA_DEV_INSTANCE_ROOT: root,
@@ -130,11 +126,6 @@ function startElectron() {
         LINNYA_PLUGIN_BACKEND_DIRECT_DIRS: resolveDevelopmentBackendDirectories(plugins),
         VITE_DEV_SERVER_URL: session.viteUrl,
         [APP_LAUNCHER_HANDLES_RELAUNCH_ENV]: '1',
-        LINNYA_PROBE_WINDOW: options.window,
-        LINNYA_PROBE_EFFECTS_JOURNAL: logs.effects ?? '',
-        LINNYA_PROBE_EXPLORE: options.explore ? '1' : '',
-        LINNYA_PROBE_MESSAGE_BOXES: options.messageBoxes ?? 'cancel',
-        LINNYA_PROBE_WIDTH: String(options.width), LINNYA_PROBE_HEIGHT: String(options.height),
       },
     });
   } finally {
@@ -193,9 +184,7 @@ async function launchDesktop(viteMs = 0) {
     const mismatch = log?.match(/^.*RPC 字段不合法.*$/m);
     if (mismatch) throw new ProbeError('BUILD_MISMATCH', mismatch[0].slice(0, 200), 'Renderer 与 Backend 产物不同步：运行 pnpm -s probe restart（会自动重建）');
     if (!toy && !marker) return false;
-    if (!log.includes('[probe-bootstrap] ok') || !log.includes(`[probe-bootstrap] window intercepted mode=${options.window} wantsShow=true`)) {
-      throw new ProbeError('BOOTSTRAP_FAILED', 'Electron 窗口引导未生效');
-    }
+    assertProbeWindow(log, options.window);
     const facts = await evaluate(cdp, readinessExpression({ toy }));
     if (!facts) return false;
     if (options.explore && !await evaluate(cdp, 'globalThis.__linnyaProbeClipboardReady === true')) {

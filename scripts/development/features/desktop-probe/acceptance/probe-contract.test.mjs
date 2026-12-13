@@ -19,6 +19,7 @@ import { resolveKeySequence } from '../functions/probeKeys.mjs';
 import { renderSnapshot } from '../functions/renderSnapshot.mjs';
 import { UPDATE_FIXTURE_STATUSES, updateFixtureSnapshot } from '../functions/updateStateFixture.mjs';
 import { instanceRoot } from '../infrastructure/instanceStore.mjs';
+import { prepareProbeBootstrap } from '../infrastructure/probeBootstrap.mjs';
 import { changeProbeInstance } from '../orchestration/probeInstances.mjs';
 import { cloneWorkspaceData } from '../infrastructure/workspaceClone.mjs';
 import { probeTarget } from '../orchestration/probeClient.mjs';
@@ -599,6 +600,7 @@ test('electronBootstrap 在 hidden/inactive/visible 三档均识别带主窗口�
     const Module = require('node:module');
     Object.defineProperty(process, 'type', { value: 'browser', configurable: true });
     const created = [];
+    const activationPolicies = [];
     class FakeBrowserWindow {
       constructor(options) {
         this.options = options;
@@ -625,7 +627,7 @@ test('electronBootstrap 在 hidden/inactive/visible 三档均识别带主窗口�
       emit(event) { if (event === 'focus') this.focusedEvents += 1; }
     }
     const fakeElectron = {
-      app: { setActivationPolicy: () => {}, focus: () => {}, quit: () => {} },
+      app: { setActivationPolicy: policy => activationPolicies.push(policy), focus: () => {}, quit: () => {} },
       BrowserWindow: FakeBrowserWindow,
       webContents: { getAllWebContents: () => [] },
       session: { defaultSession: null },
@@ -646,6 +648,7 @@ test('electronBootstrap 在 hidden/inactive/visible 三档均识别带主窗口�
     for (const fn of mainWin._listeners.get('did-finish-load') || []) fn();
     mainWin.show();
     process.stdout.write(JSON.stringify({
+      activationPolicies,
       main: {
         width: mainWin.options.width,
         height: mainWin.options.height,
@@ -670,14 +673,18 @@ test('electronBootstrap 在 hidden/inactive/visible 三档均识别带主窗口�
     }));
   `;
 
-  for (const mode of ['hidden', 'inactive', 'visible']) {
+  for (const [mode, keepAppIdentity] of [['hidden', false], ['hidden', true], ['inactive', false], ['visible', false]]) {
+    const bootstrap = prepareProbeBootstrap({
+      root: repoRoot, options: { window: mode, width: 1111, height: 777 }, logs: {},
+    }, { keepAppIdentity });
     const out = execFileSync(process.execPath, ['-e', script], {
-      env: { ...process.env, LINNYA_PROBE_WINDOW: mode, LINNYA_PROBE_WIDTH: '1111', LINNYA_PROBE_HEIGHT: '777' },
+      env: { ...process.env, ...bootstrap.env },
       encoding: 'utf8',
     });
     const jsonLine = out.trim().split('\n').at(-1);
     const parsed = JSON.parse(jsonLine);
 
+    assert.deepEqual(parsed.activationPolicies, keepAppIdentity || mode === 'visible' ? [] : ['accessory'], mode);
     assert.equal(parsed.main.width, 1111, mode);
     assert.equal(parsed.main.height, 777, mode);
     assert.equal(parsed.main.useContentSize, true, mode);

@@ -13,7 +13,7 @@ BlockHistory/
   README.md                 # 本文件
 
   store/
-    useBlockHistory.ts # 全局单例 Store，管理版本数据与 UI 状态
+    useBlockHistoryStore.ts # 全局单例 Store，管理版本数据与 UI 状态
 
   functions/
     readBlockHistoryPanelState.ts # 历史面板展示状态与恢复前确认规则
@@ -63,11 +63,12 @@ BlockHistory/
 
 ## 数据流与 IPC 交互
 
-- **前端 Store：`useBlockHistory.ts`**
+- **前端 Store：`useBlockHistoryStore.ts`**
   - 状态：
     - `versionsByBlock: Record<string, BlockVersion[]>`
     - `uiStateByBlock: Record<string, BlockHistoryUiState>`
   - 公开入口 `runtime.ts` 装配状态和异步命令；store 不加载 Gateway、不反向调用编排。删除后的邻居选择在 `functions/projectBlockHistoryAfterDeletion.ts` 计算，再通过同步 action 提交。
+  - 读模型、视图和编排静态引用同一份 `runtime.ts`，随编辑器分块加载。第一次调用 `useBlockHistory` 时才通过 `createBlockHistoryGateway` 绑定 Preload，注入自有 store 的编排可在没有 Electron 的环境运行。
 - 关键方法：
     - `loadBlockHistory(documentNodeId, blockId)`：从后端加载指定块的版本列表。
     - `createVersion(params)`：为当前 `RootBlock` 内容创建新版本（手动 / AI / 恢复）。

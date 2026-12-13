@@ -77,4 +77,4 @@
 
 另有 `knowledge-index/qdrant-config.acceptance.ts` 需要当前平台的 Qdrant 可执行文件，`conversation-streaming/run-scroll-glide.mjs` 使用独立隐藏 Electron，两者都以退出码和日志报告。知识库的文件数不能当作同等篇数的索引吞吐量，断点与平台准备见[知识库验收](./knowledge-plugin/README.md)。
 
-旧 `conversation-navigation/run-electron-conversation-navigation-e2e.mjs` 可能抢焦点，继续单独验收。独立 Shell、打包与更新测试、真实供应商调用和纯查询性能测试各有自己的入口。探针自身的玩具测试、长时间空闲和可见窗口测试见[探针说明](../development/features/desktop-probe/README.md)。
+[项目导航 Electron 场景](../../docs/development/acceptance-scenarios.md#首批场景)仍单独运行，默认使用探针的隐藏窗口和系统调用隔离。macOS 下保留标准程序身份并检查前台焦点与进程树。独立 Shell、打包与更新测试、真实供应商调用和纯查询性能测试各有自己的入口。探针自身的玩具测试、长时间空闲和可见窗口测试见[探针说明](../development/features/desktop-probe/README.md)。

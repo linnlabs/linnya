@@ -40,8 +40,8 @@
   "scripts": {
     "dev": "tsdown --watch",
     "build": "tsdown",
-    "test": "vitest",
-    "test:run": "vitest --run",
+    "test": "vitest --root ../.. packages/stream-markdown-parser/test",
+    "test:run": "vitest run --root ../.. packages/stream-markdown-parser/test",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --cache",
     "lint:fix": "eslint . --cache --fix",

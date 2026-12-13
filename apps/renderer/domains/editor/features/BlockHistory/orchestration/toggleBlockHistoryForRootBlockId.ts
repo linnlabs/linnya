@@ -1,3 +1,4 @@
+import { useBlockHistory } from '../runtime';
 import {
   ensureBlockHistoryLoadedForRootBlockId,
   type BlockHistoryLoadStore,
@@ -55,7 +56,7 @@ export async function toggleBlockHistoryForRootBlockId(
   const blockId = normalizeRequiredId(input.blockId);
   if (!blockId) return { ok: false, reason: 'missing-block-id' };
 
-  const store = input.store ?? (await import('../runtime')).useBlockHistory();
+  const store = input.store ?? useBlockHistory();
   if (store.isInHistoryMode(blockId)) {
     store.exitHistoryMode(blockId);
     return { ok: true, action: 'closed' };

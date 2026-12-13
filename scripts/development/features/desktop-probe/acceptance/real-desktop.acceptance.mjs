@@ -43,10 +43,11 @@ try {
   const fixture = await run('fixture', 'project-overview');
   const opened = await run('open', fixture.projectId, '--overview');
   assert.equal(opened.opened.kind, 'overview');
+  // 导航完成时文件行可能还在加载，先等夹具全部出现再读取文字和字体。
+  await run('wait', '--expr', `document.querySelectorAll('.project-overview__row').length === ${fixture.documents}`);
   const fonts = await run('fonts', 'text=行业报告');
   assert.ok(fonts.fonts[0].rendered.length > 0);
   assert.ok((await run('snapshot', '--grep', '演示稿')).snapshot.includes('演示稿'));
-  await run('wait', '--expr', `document.querySelectorAll('.project-overview__row').length === ${fixture.documents}`);
   const overview = await run('snapshot', '--within', '.project-overview', '--all', '--max-lines', '100');
   assert.match(overview.snapshot, /行业报告/);
   assert.match(overview.snapshot, /演示稿/);
@@ -70,7 +71,8 @@ try {
   assert.match(ambiguous.error.hint, /@n\d+ .*；@n\d+ /);
   await run('click', '--selector', '.project-overview-filter-button button');
   await run('wait', '--selector', panel, '--state', 'visible');
-  const locationFilter = (await run('snapshot', '--grep', '位置', '--json')).entries
+  // 位置列已显示，列头和筛选框都是带展开状态的同名按钮。
+  const locationFilter = (await run('snapshot', '--within', panel, '--grep', '位置', '--json')).entries
     .find(entry => entry.role === 'button' && entry.name === '位置' && 'expanded' in entry.states);
   assert.ok(locationFilter?.ref, '找不到位置选择框');
   await run('click', locationFilter.ref);
@@ -78,7 +80,7 @@ try {
   await run('click', 'text=资料');
   // 选中后弹层不关，筛选按钮带上条件个数；再从这一行清除。
   await run('wait', '--expr', `document.querySelector('.project-overview-filter-button .project-overview-toolbar__count')?.textContent.trim() === '1'`);
-  await run('click', '--selector', '.project-overview-filter-panel__row:nth-child(3) .project-overview-filter-panel__clear');
+  await run('click', '--selector', `${panel} button[aria-label="清除位置条件"]`);
   await run('wait', '--expr', `!document.querySelector('.project-overview-filter-button .project-overview-toolbar__count')`);
   await run('press', 'Escape');
   await run('wait', '--selector', panel, '--state', 'detached');
@@ -101,7 +103,9 @@ try {
   assert.ok(sameProcess(up.electron));
   const orphanStop = await run('stop');
   assert.deepEqual(orphanStop.cleanup.remaining, []);
-  const compact = await run('up', '--window', 'inactive', '--size', '800x600');
+  // inactive 仍会在桌面显示窗口，只有显式验收该模式时才启用。
+  const compactWindow = process.argv.includes('--inactive') ? ['--window', 'inactive'] : [];
+  const compact = await run('up', ...compactWindow, '--size', '800x600');
   assert.equal(compact.sizeAdjusted, true);
   assert.ok(compact.viewport.width > 800);
   const page = (await run('snapshot')).page;
