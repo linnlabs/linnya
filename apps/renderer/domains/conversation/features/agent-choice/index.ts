@@ -17,3 +17,4 @@ export {
   listRetiredConversationAgentNames,
   resolveRetiredConversationAgentName,
 } from './functions/retiredConversationAgentName';
+export { useActiveAgentChoice } from './orchestration/useActiveAgentChoice';

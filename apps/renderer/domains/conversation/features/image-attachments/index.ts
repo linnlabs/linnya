@@ -21,3 +21,4 @@ export {
 export type { ConversationImageDraftSubmissionSnapshot } from './definitions/conversationImageAttachmentDraft';
 export type { ConversationImagePreviewItem } from './definitions/conversationImagePreview';
 export type { ConversationImageAttachmentPickerHandle } from './definitions/conversationImageAttachmentPicker';
+export { useComposerImageEntry } from './orchestration/useComposerImageEntry';
