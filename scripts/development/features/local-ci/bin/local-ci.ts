@@ -1,9 +1,9 @@
-import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, mkdirSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
+import { resolveMergeBase } from '../../../orchestration/readWorkingCopyChanges';
 import {
   LOCAL_CI_DEFAULT_CONCURRENCY,
   LOCAL_CI_DEFAULT_LOAD_SENSITIVE_CONCURRENCY,
@@ -164,9 +164,7 @@ export async function runLocalCi(repositoryRoot: string, argv: readonly string[]
 }
 
 async function executeLocalCi(repositoryRoot: string, options: Options, fullScope: boolean, commit?: string): Promise<number> {
-  const preflightBase = options.changed
-    ? execFileSync('git', ['merge-base', '--', options.changed, 'HEAD'], { cwd: repositoryRoot, encoding: 'utf8' }).trim()
-    : undefined;
+  const preflightBase = options.changed ? resolveMergeBase(repositoryRoot, options.changed) : undefined;
   const fullPlan = buildLocalCiPlan(readWorkflows(repositoryRoot), {
     workflows: options.workflows,
     jobs: preflightBase && options.jobs.length === 0 ? [...LOCAL_CI_PREFLIGHT_JOBS] : options.jobs,
