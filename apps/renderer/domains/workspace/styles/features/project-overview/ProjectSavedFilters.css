@@ -1,0 +1,146 @@
+/* 保存的筛选：全部文件 + 固定的筛选 + Agent 建议，在文件页工具条上方一排。 */
+.project-overview__saved {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-top: var(--space-3);
+}
+
+.project-overview__saved-tabs {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.project-overview__saved-separator {
+  flex: none;
+  width: 1px;
+  height: 14px;
+  background-color: var(--color-border-light);
+}
+
+.project-overview__saved-suggest {
+  display: inline-flex;
+  flex: none;
+}
+
+/* 与左边的页签、下面的工具条按钮同为 footnote 字号（BaseButton 默认 body，同一排差一号）。 */
+.project-overview__saved-suggest-text {
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.project-overview__saved-suggest.is-active button {
+  color: var(--color-text-primary);
+  background-color: var(--color-bg-subtle);
+}
+
+.project-overview-suggestions {
+  box-sizing: border-box;
+  width: 340px;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  max-height: none;
+  padding: var(--space-1-5);
+  overflow: visible;
+}
+
+.project-overview-suggestions.linnya-dropdown-surface,
+.project-overview-save.linnya-dropdown-surface {
+  position: fixed;
+  z-index: var(--linnya-ui-layer-popover);
+  min-width: 0;
+  max-height: none;
+  overflow: visible;
+}
+
+/* 共享浮层的 panel 变体把内边距清零，这里按内容补回。 */
+.project-overview-suggestions.linnya-dropdown-surface--panel {
+  padding: var(--space-1-5);
+}
+
+.project-overview-save.linnya-dropdown-surface--panel {
+  padding: var(--space-3);
+}
+
+.project-overview-suggestions__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) 0;
+  border-radius: var(--radius-md);
+}
+
+.project-overview-suggestions__item:hover,
+.project-overview-suggestions__item.is-active {
+  background-color: var(--color-bg-hover);
+}
+
+.project-overview-suggestions__open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.project-overview-suggestions__name {
+  font-size: var(--font-size-body);
+  color: var(--color-text-primary);
+}
+
+.project-overview-suggestions__meta {
+  overflow: hidden;
+  font-size: var(--font-size-footnote);
+  color: var(--color-text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-overview-suggestions__foot {
+  margin: var(--space-1-5) var(--space-2) var(--space-1);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-relaxed);
+  color: var(--color-text-tertiary);
+}
+
+/* 保存筛选条件 / 重命名的小弹层 */
+.project-overview-save {
+  box-sizing: border-box;
+  width: 300px;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  max-height: none;
+  padding: var(--space-3);
+  overflow: visible;
+}
+
+.project-overview-save__title {
+  margin: 0 0 var(--space-2-5);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+
+.project-overview-save__hint,
+.project-overview-save__notice {
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-relaxed);
+  color: var(--color-text-tertiary);
+}
+
+.project-overview-save__notice {
+  color: var(--color-text-secondary);
+}
+
+.project-overview-save__actions {
+  justify-content: flex-end;
+  margin-top: var(--space-3);
+}

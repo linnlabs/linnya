@@ -7,7 +7,17 @@ import {
   type ProjectOverviewRow,
 } from '../../definitions/projectOverview';
 import {
+  PROJECT_OVERVIEW_FILTER_ALL,
+  PROJECT_OVERVIEW_MANAGE_TAGS,
+  PROJECT_OVERVIEW_MULTIPLE_TAGS,
+  applyProjectOverviewFilterValue,
+  projectOverviewFilterFieldValue,
+  projectOverviewLocationKey,
+  pruneProjectOverviewFiltersForSchema,
+} from '../projectOverviewFilterFields';
+import {
   boardCardFieldsText,
+  chooseBoardGroupFieldId,
   groupProjectOverviewBoard,
   isBoardGroupField,
   resolveBoardLaneStage,
@@ -133,5 +143,55 @@ describe('看板', () => {
     expect(resolveBoardLaneStage({ key: 'a', name: '初稿' }, 0, 3)).toBe('todo');
     expect(resolveBoardLaneStage({ key: 'b', name: '复核' }, 1, 3)).toBe('in-progress');
     expect(resolveBoardLaneStage({ key: 'c', name: '定稿' }, 2, 3)).toBe('done');
+  });
+});
+
+describe('文件页“筛选”弹层', () => {
+  const locations = [['资料'], ['资料', '访谈']];
+
+  it('选择框的值与筛选条件互相换算：位置按出现过的路径还原，根目录是空路径', () => {
+    const atInterview = applyProjectOverviewFilterValue(EMPTY_PROJECT_OVERVIEW_FILTERS, 'location', projectOverviewLocationKey(['资料', '访谈']), locations);
+    expect(atInterview).toMatchObject({ location: ['资料', '访谈'] });
+    expect(applyProjectOverviewFilterValue(EMPTY_PROJECT_OVERVIEW_FILTERS, 'location', '', locations)).toMatchObject({ location: [] });
+    expect(applyProjectOverviewFilterValue(EMPTY_PROJECT_OVERVIEW_FILTERS, 'location', 'gone', locations)).toMatchObject({ location: null });
+    expect(applyProjectOverviewFilterValue(EMPTY_PROJECT_OVERVIEW_FILTERS, 'modified', 'week', locations)).toMatchObject({ modified: 'week' });
+    expect(applyProjectOverviewFilterValue(EMPTY_PROJECT_OVERVIEW_FILTERS, 'nodeType', PROJECT_OVERVIEW_FILTER_ALL, locations)).toMatchObject({ nodeType: null });
+  });
+
+  it('“管理标签…”交给页面打开标签管理；Agent 建的多标签条件显示为只读一项，选它不改条件', () => {
+    const twoTags = { ...EMPTY_PROJECT_OVERVIEW_FILTERS, tags: ['a', 'b'] };
+    expect(projectOverviewFilterFieldValue(twoTags, 'tags')).toBe(PROJECT_OVERVIEW_MULTIPLE_TAGS);
+    expect(applyProjectOverviewFilterValue(twoTags, 'tags', PROJECT_OVERVIEW_MANAGE_TAGS, locations)).toBe('manage-tags');
+    expect(applyProjectOverviewFilterValue(twoTags, 'tags', PROJECT_OVERVIEW_MULTIPLE_TAGS, locations)).toBeNull();
+    expect(applyProjectOverviewFilterValue(twoTags, 'tags', 'a', locations)).toMatchObject({ tags: ['a'] });
+  });
+
+  it('标签或字段删除后去掉失效的条件，内建字段的条件保留；没有失效的不返回新对象', () => {
+    const filters = {
+      ...EMPTY_PROJECT_OVERVIEW_FILTERS,
+      tags: ['kept', 'deleted'],
+      where: [
+        { field: 'status', op: 'eq' as const, value: 'todo' },
+        { field: 'gone', op: 'eq' as const, value: 'x' },
+        { field: 'updated', op: 'empty' as const },
+      ],
+    };
+    const schema = { tags: [{ id: 'kept' }], properties: [{ id: 'status' }] };
+    const pruned = pruneProjectOverviewFiltersForSchema(filters, schema);
+    expect(pruned?.tags).toEqual(['kept']);
+    expect(pruned?.where.map(condition => condition.field)).toEqual(['status', 'updated']);
+    expect(pruneProjectOverviewFiltersForSchema(pruned ?? filters, schema)).toBeNull();
+  });
+});
+
+describe('切到看板时选哪个字段分列', () => {
+  const stage: ProjectOverviewField = { ...status, id: 'stage', name: '阶段' };
+
+  it('已选的仍可分列就沿用；否则先选本页文档用到的，再退到第一个；没有可分列的字段为 null', () => {
+    const rows = [row('a', {}, ['stage'])];
+    expect(chooseBoardGroupFieldId([status, stage], 'status', rows)).toBe('status');
+    expect(chooseBoardGroupFieldId([status, stage], 'deleted', rows)).toBe('stage');
+    expect(chooseBoardGroupFieldId([status, stage], null, [row('b', {}, [])])).toBe('status');
+    expect(chooseBoardGroupFieldId([], null, rows)).toBeNull();
   });
 });

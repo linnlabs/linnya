@@ -48,7 +48,8 @@ function precondition(row, limits) {
   if (/UnadmittedModelsSection/u.test(file)) return ['content', '需要旧版或失效的模型配置'];
   if (/ProjectConversation|SidebarChatList/u.test(row.id)) return ['content', '需要有历史记录的合成会话及关联文档'];
   if (/SidebarAssetPreview/u.test(row.id)) return ['content', '需要图片或文本资产节点'];
-  if (/ProjectOverviewBoard|FilterMenu|peek/u.test(row.id)) return ['content', '需要单选语义字段和对应的看板卡片'];
+  // 看板本身与卡片预览抽屉；不含同名前缀的 ProjectOverviewBoardArea：那里还有“没有可分列字段”的空状态，前提正好相反。
+  if (/ProjectOverviewBoard\.vue|ProjectOverviewPeekDrawer|FilterMenu|peek/u.test(row.id)) return ['content', '需要单选语义字段和对应的看板卡片'];
   if (/ProjectSavedFiltersBar/u.test(file)) return ['content', '需要已保存筛选、建议或更多筛选项'];
   if (/ModelVisibility|ModelDetails|ProviderEdit|CustomCapability/u.test(file)) return ['selection', '需选择对应来源、模型类型或可编辑模型'];
   if (/ContextMenu|TreeItem|CustomSelect|workspace-node|workspace-project|Popover|Dropdown/u.test(row.id)) {

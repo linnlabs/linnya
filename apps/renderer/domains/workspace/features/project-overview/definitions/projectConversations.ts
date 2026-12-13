@@ -5,6 +5,13 @@ export interface ProjectOverviewExtensionTab {
 }
 export type ProjectOverviewPage = 'files' | 'conversations' | ProjectOverviewExtensionTab['id'];
 
+/** 页头的一个页签：固定的文件、对话两页加插件页；数量读不到时为 null（不显示）。 */
+export interface ProjectOverviewPageTab {
+  readonly id: ProjectOverviewPage;
+  readonly label: string;
+  readonly count: number | null;
+}
+
 export type ProjectConversationActivityRange = 'any' | 'today' | 'week' | 'month';
 export type ProjectConversationDocumentsFilter = 'any' | 'changed' | 'unchanged';
 
