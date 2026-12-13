@@ -336,6 +336,34 @@ describe('Host canonical inference orchestration', () => {
     });
   });
 
+  it.each([
+    ['消费方退出', 'aborted', 'stream_consumer_closed'],
+    ['上游自然耗尽', 'protocol', 'provider_stream_without_terminal'],
+  ])('%s 时保留已收到的用量，并区分缺少终态的原因', async (exit, kind, code) => {
+    const outbound = createInMemoryProviderOutboundDiagnostics();
+    const capability = makeCapability([
+      { type: 'start', model_id: 'model-1', attempt_id: 'attempt-1' },
+      {
+        type: 'usage',
+        usage: { inputTokens: 8, outputTokens: 2, source: 'provider-response-usage', confidence: 'actual' },
+      },
+    ]);
+    const port = createHostCanonicalInferencePort({
+      model_catalog: makeCatalog(),
+      capability_registry: createInferenceCapabilityRegistry([capability]),
+      credential_resolver: makeCredentialResolver(),
+      outbound_diagnostics: outbound,
+    });
+    for await (const event of port.stream(makeRequest())) {
+      if (event.type === 'usage' && exit === '消费方退出') break;
+    }
+    expect(outbound.readLatest()).toMatchObject({
+      status: 'failed',
+      failure: { kind, code, retryable: false },
+      usage: { provenance: 'provider_reported', input_tokens: 8, output_tokens: 2 },
+    });
+  });
+
   it('capability 未注册时在凭据解析和 Provider invocation 前 fail-closed', async () => {
     const credentialResolver = makeCredentialResolver();
     const port = createHostCanonicalInferencePort({
@@ -370,6 +398,7 @@ describe('Host canonical inference orchestration', () => {
   });
 
   it('拒绝 capability 伪造 start identity 与 continuation producer route', async () => {
+    const outbound = createInMemoryProviderOutboundDiagnostics();
     const events: CanonicalInferenceEvent[] = [
       { type: 'start', model_id: 'another-model', attempt_id: 'attempt-1' },
       { type: 'finish', reason: 'stop' },
@@ -378,7 +407,7 @@ describe('Host canonical inference orchestration', () => {
       model_catalog: makeCatalog(),
       capability_registry: createInferenceCapabilityRegistry([makeCapability(events)]),
       credential_resolver: makeCredentialResolver(),
-      outbound_diagnostics: createInMemoryProviderOutboundDiagnostics(),
+      outbound_diagnostics: outbound,
     });
 
     await expect(async () => {
@@ -386,6 +415,9 @@ describe('Host canonical inference orchestration', () => {
         // route identity 错误时不发布事件。
       }
     }).rejects.toMatchObject({ code: 'inference.event_route_mismatch' });
+    expect(outbound.readLatest()?.failure).toEqual({
+      kind: 'protocol', code: 'provider_attempt_threw', retryable: false,
+    });
   });
 
   it('route 声明 usage unavailable 时拒绝 actual usage 事件', async () => {

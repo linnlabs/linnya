@@ -97,6 +97,32 @@ export async function collectProviderSurfaceEvents(
   return events;
 }
 
+/** OpenAI Chat SSE 分片外壳：`id/created/model/choices` 是各厂商一致的部分。 */
+export function chatCompletionChunk(args: {
+  readonly model: string;
+  readonly delta: Record<string, unknown>;
+  readonly finishReason?: string | null;
+  readonly id?: string;
+  readonly created?: number;
+  readonly index?: number;
+  /** 少数网关不回 `created`（OpenRouter），其余字段保持一致。 */
+  readonly omitCreated?: boolean;
+  /** usage 等厂商原始分片字段，原样挂在分片外层。 */
+  readonly extra?: Record<string, unknown>;
+}): Record<string, unknown> {
+  return {
+    id: args.id ?? 'response-1',
+    ...(args.omitCreated ? {} : { created: args.created ?? 1 }),
+    model: args.model,
+    choices: [{
+      index: args.index ?? 0,
+      delta: args.delta,
+      finish_reason: args.finishReason ?? null,
+    }],
+    ...args.extra,
+  };
+}
+
 export function providerSurfaceEventStream(
   lines: readonly string[],
   done = false

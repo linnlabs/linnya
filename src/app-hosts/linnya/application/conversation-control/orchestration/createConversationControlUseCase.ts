@@ -727,7 +727,7 @@ export function createConversationControlUseCase(
           true
         );
       }
-      // 查询项目和运行状态期间可能关闭 Web，因此在这些查询完成后才读取开关。
+      // 查询期间可能关闭 Web，先按当前开关预检，避免给已禁用的调用创建会话。
       const webEnabled = toolAccess.isWebEnabled();
       assertCliToolCallAllowed(request, webEnabled);
       // 参数错误属于命令准入，不能进入 run 后变成工具执行失败。
@@ -751,6 +751,8 @@ export function createConversationControlUseCase(
           projectId,
           title: formatCliToolSessionTitle(ports.now(), request.executor_name),
         });
+        // 落盘期间其他 CLI 可能关闭 Web，提交 Flow 前只复核会变化的工具可用性。
+        assertCliToolAvailable(request.tool_name, toolAccess.isWebEnabled());
       }
       const acceptance = await ports.flow.start(
         buildToolRequest({

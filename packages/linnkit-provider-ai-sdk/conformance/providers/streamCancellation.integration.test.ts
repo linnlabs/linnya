@@ -1,57 +1,17 @@
-import { once } from 'node:events';
-import { createServer } from 'node:http';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   createAiSdkInferenceCapability,
   createAiSdkLanguageModelRegistry,
   type AiSdkLanguageDiagnostic,
 } from '@linnlabs/linnkit-provider-ai-sdk';
-import { chatCompletionChunk } from '../__test-helpers__/providerConformanceHarness';
-import { providerSurfaceInvocation, providerSurfaceRoute } from '../fixtures/providerSurfaceCodecFixture';
+import { startProviderStreamServer } from '../fixtures/providerStreamServer';
+import { providerSurfaceInvocation } from '../fixtures/providerSurfaceCodecFixture';
 
-const model = 'fixture-model';
-const ollama = { model, created_at: '2026-09-04T00:00:00.000Z' };
-const protocols = [
-  {
-    name: 'Ollama NDJSON',
-    route: providerSurfaceRoute('ai-sdk:ollama', 'ollama_chat', 'bearer'),
-    contentType: 'application/x-ndjson',
-    first: `${JSON.stringify({ ...ollama, message: { role: 'assistant', content: 'hello' }, done: false })}\n`,
-    last: `${JSON.stringify({ ...ollama, message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop' })}\n`,
-  },
-  {
-    name: 'OpenAI compatible SSE',
-    route: providerSurfaceRoute('ai-sdk:openai-compatible', 'openai_chat_completions', 'bearer'),
-    contentType: 'text/event-stream',
-    first: `data: ${JSON.stringify(chatCompletionChunk({ model, delta: { content: 'hello' } }))}\n\n`,
-    last: `data: ${JSON.stringify(chatCompletionChunk({ model, delta: {}, finishReason: 'stop' }))}\n\ndata: [DONE]\n\n`,
-  },
-];
+const protocols = ['ollama_chat', 'openai_chat_completions'] as const;
 
 async function startStream(protocol: typeof protocols[number], response: 'open' | 'finish' | 'failure', signal?: AbortSignal) {
-  let closed = false;
-  const server = createServer((req, res) => {
-    req.resume();
-    // 请求体读完也会触发 req.close，只有响应未写完时的 res.close 能证明客户端断开。
-    res.once('close', () => { closed = !res.writableFinished; });
-    if (response === 'failure') {
-      res.writeHead(400, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'invalid request' } }));
-      return;
-    }
-    res.writeHead(200, { 'content-type': protocol.contentType });
-    res.write(protocol.first);
-    if (response === 'finish') res.end(protocol.last);
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  onTestFinished(() => {
-    server.close();
-    server.closeAllConnections();
-  });
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('本地 HTTP 服务缺少端口');
-  const route = { ...protocol.route, base_url: `http://127.0.0.1:${address.port}`, endpoint_model_id: model };
+  const { route, disconnected, close } = await startProviderStreamServer(protocol, response);
+  onTestFinished(close);
   const invocation = providerSurfaceInvocation(route);
   let fetchSignal: AbortSignal | undefined;
   const diagnostics: AiSdkLanguageDiagnostic[] = [];
@@ -65,13 +25,17 @@ async function startStream(protocol: typeof protocols[number], response: 'open' 
   });
   return {
     events: capability.stream({ ...invocation, request: { ...invocation.request, signal } }),
-    disconnected: () => closed,
+    disconnected,
     aborted: () => fetchSignal?.aborted,
     diagnostics,
   };
 }
 
-describe.each(protocols)('$name 请求生命周期', protocol => {
+// 断连由服务端 socket close 事件异步观察到；默认 1 秒在满负载的 CI 机器上不够（导入阶段就要十几分钟），
+// 这里断言的是“最终会断开”，不是断开有多快，所以放宽等待时限。
+const DISCONNECT_POLL = { timeout: 5_000 } as const;
+
+describe.each(protocols)('%s 请求生命周期', protocol => {
   it.each(['break', 'return', 'throw'])('首段后 %s 关闭未结束的响应', async exit => {
     const stream = await startStream(protocol, 'open');
     const consume = async () => {
@@ -85,7 +49,7 @@ describe.each(protocols)('$name 请求生命周期', protocol => {
     };
     if (exit === 'throw') await expect(consume()).rejects.toThrow('消费方退出');
     else await consume();
-    await expect.poll(stream.disconnected).toBe(true);
+    await expect.poll(stream.disconnected, DISCONNECT_POLL).toBe(true);
     expect(stream.aborted()).toBe(true);
     expect(stream.diagnostics.at(-1)).toMatchObject({ type: 'attempt_observed', terminal_event_received: false });
   });
@@ -111,7 +75,7 @@ describe.each(protocols)('$name 请求生命周期', protocol => {
       if (event.type === 'finish' || event.type === 'failure') terminals.push(event);
     }
     expect(terminals).toEqual([{ type: 'failure', kind: 'aborted', code: 'request_aborted', retryable: false }]);
-    await expect.poll(stream.disconnected).toBe(true);
+    await expect.poll(stream.disconnected, DISCONNECT_POLL).toBe(true);
     expect(stream.aborted()).toBe(true);
   });
 });

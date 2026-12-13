@@ -359,6 +359,11 @@ diagnostics domain 不反向依赖 Audit。`behavior` 不写这些摘要，`resp
 `stream` 还记录每个 canonical inference event；Audit Domain 的 projector 会先删除 continuation、
 raw usage 等 Provider 瞬态数据，并执行单片段、单 run 数量和总字节上限。
 
+消费方在终态前关闭迭代器时，出站快照和响应摘要都以 `failed` 收口，保留已收到的用量。
+`failure.kind` 为 `aborted`，不可重试。请求信号已取消时沿用 `request_aborted`，否则记为
+`stream_consumer_closed`。后者只表示消费方停止读取，不计为 Provider 故障，也不补发流事件。
+上游自然耗尽且未给出终态仍归 `protocol` 下的 `provider_stream_without_terminal`。
+
 调试读取方统一使用 provider-diagnostics domain 的只读 snapshot port。旧 `LLMHttpClient`
 request-debug store 与无生产写入者的 HTTP snapshot
 HTTP 快照分支均已删除，不得为新 capability 恢复第二份 Provider 请求快照。
