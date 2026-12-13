@@ -28,7 +28,7 @@ parser/xml/
 | 字段 | 输出单位 | 来源单位 | 换算 |
 |------|------|------|------|
 | 长度（Box / cornerRadius / gradient 偏移）| **inches** | EMU | `emuToInches()`（`@plugin/backend/textMeasurement`）|
-| 字号 / stroke.width / shadow.{blur,offsetX,offsetY} | **pt** | OOXML EMU 或 1/100 pt | `/12700`（EMU→pt）或 `/100`（hundredths→pt）|
+| 字号 / stroke.width / shadow.{blur,offsetX,offsetY} / 图片 softEdge | **pt** | OOXML EMU 或 1/100 pt | `/12700`（EMU→pt）或 `/100`（hundredths→pt）|
 | rotate | **度** | 60000-based 度 | `/60000` |
 | 行距 | **`multiple` 或 `exactPt` 可辨识合同** | `spcPct(1/1000%)` 或 `spcPts(1/100 pt)` | `spcPct / 100000`；`spcPts / 100` |
 | 颜色 | `#XXXXXX` | OOXML `srgbClr@val` | `readSrgbColor()` 加 `#` |

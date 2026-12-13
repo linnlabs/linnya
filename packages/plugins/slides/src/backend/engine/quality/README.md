@@ -78,6 +78,7 @@ PresentationRenderModel
   - `direction_color_off_palette`（P2）：彩色填充或文字的 OKLCH 色相与所有声明颜色相差超过 30°、ΔEOK 也超过 0.08，且全稿累计面积至少占一页的 1% 时进入复核；OKLCH 彩度低于 0.03 的灰、墨和染纸不判，同色相的深浅不算偏离。
   - `direction_color_excluded_hue`（P1）：页面底色、彩色填充或文字落进 `imagePalette.excludedHues`（OKLCH，无彩色不判）；没有取色结果时排除区是主色（第一个 OKLCH 彩度 ≥ 0.03 的强调色）对面的 150°–210°，只判彩度 ≥ 0.06 的颜色（米色、牛皮纸不算），累计面积至少占一页的 1% 时报告。
   - `direction_image_palette_missing`（P1）：有占一页 5% 以上的图片或背景图，却没声明 `imagePalette`。手绘图在这里和照片分不开，全是手绘或示意图的稿子由 Agent 声明 `unavailable: 'no_photos'`。
+- 图片的 `softEdge` 只改变取景后轮廓内的透明度。对比度 lint 从实际渲染的底图取样，包含透出的页面或下层对象。分辨率、比例、碰撞与越界仍检查原取景和外框。
 - 图片规则消费 RenderModel 的 `naturalSize`（生成稿由 `GeneratedPresentationRenderModelBuilder` 只读位图尺寸头后补齐，SVG 不填）：`image_aspect_distorted` 看 stretch 变形；`image_resolution_low` 按 fitMode 与 crop 估算可见区域每英寸源像素，与 1920px 宽全屏放映所需像素比较，低于 80% 报 medium-confidence warning，宽度不足 1in 的图不检查。
 - `content_area_underused` 只看文字不少于 200 字的页面：排除满版背景、细线、分组容器和底部 12% 带里的页脚/页码，把正文区切成 12 条，找每条里高于页高 20% 的空档（元素之间或最后一个元素之下）；相邻条带的空档纵向交集仍够高时连成一片，宽度超过正文区三分之一就报 medium-confidence warning。文字框用实际排版高度，表格用最后一行底边。
 - quality 不读取 PPTX zip，不访问 repository、workspace、IPC、renderer store。

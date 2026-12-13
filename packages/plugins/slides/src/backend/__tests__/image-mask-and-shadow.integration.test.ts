@@ -6,6 +6,11 @@ import { compilePresentationComposePayload } from '../features/presentationBuild
 import { preparePresentationMaterialization } from '../features/presentationBuildExecution/orchestration/preparePresentationMaterialization';
 import { materializePresentationPptx } from '../features/presentationBuildExecution';
 import { buildDeckSpecFromDirectInput, readCompiledDirectComposeInput } from '../codegen/compose/presentationComposeInput';
+import { isSlideRenderModel } from '@plugin/slides/shared/renderModel';
+import { CanonicalBuilder } from '../engine/parser/CanonicalBuilder';
+import { PptxReader } from '../engine/parser/PptxReader';
+import { RenderModelMapper } from '../engine/parser/RenderModelMapper';
+import { buildSceneGraph } from '../tools/inspectFeedback/sceneGraph';
 import { renderDeck } from './helpers/render-model-mapping-harness';
 import { TINY_PNG_DATA_URI } from './helpers/render-pptx-alignment-harness';
 
@@ -23,7 +28,7 @@ async function compileSlide(children: SandboxJsonObject[]) {
   const pptx = await materializePresentationPptx(await preparePresentationMaterialization(deck, undefined, {}));
   const xml = await (await JSZip.loadAsync(pptx)).file('ppt/slides/slide1.xml')?.async('text');
   if (!xml) throw new Error('Expected slide XML');
-  return { deck, nodes, xml };
+  return { deck, nodes, xml, pptx };
 }
 
 async function compileError(children: SandboxJsonObject[]): Promise<string> {
@@ -99,6 +104,44 @@ describe('图片形状遮罩：预览与 PPTX 用同一份几何', () => {
 
   it('写错的遮罩名直接报错，不降级成矩形', async () => {
     expect(await compileError([image({ maskShape: 'blob' })])).toMatch(/maskShape/);
+  });
+});
+
+describe('图片柔化边缘', () => {
+  it('按 pt 保存，和遮罩、调色与投影共用一张可编辑图片，回读仍按原轮廓羽化', async () => {
+    const { deck, nodes, xml, pptx } = await compileSlide([image({
+      softEdge: 12.5, maskShape: 'hexagon', adjust: { grayscale: true },
+      shadow: { color: '#142332', blur: 6, distance: 2 }, transparency: 0.2,
+    })]);
+    const model = renderDeck(deck);
+    expect(isSlideRenderModel(model.slides[0])).toBe(true);
+    const mask = { maskShape: { type: 'preset', name: 'hexagon' }, softEdge: 12.5 };
+    expect(onlyNode(nodes, 'image')).toMatchObject(mask);
+    expect(buildSceneGraph(model)[0].rootNode.children?.[0].content).toMatchObject({ softEdge: 12.5, maskShape: 'hexagon' });
+    expect(pictures(xml)).toHaveLength(1);
+    const [picture] = pictures(xml);
+    expect(picture).toContain('<a:alphaModFix amt="80000"/>');
+    expect(picture).toContain('<a:grayscl/>');
+    expect(picture.match(/<a:effectLst>/g)).toHaveLength(1);
+    expect(picture).toMatch(/<p:spPr>[\s\S]*<a:outerShdw [\s\S]*<\/a:outerShdw>\s*<a:softEdge rad="158750"\/><\/a:effectLst>/);
+    expect(xml).not.toContain('linnya-paint:');
+
+    const info = await new PptxReader().parse(Buffer.from(pptx));
+    const canonical = new CanonicalBuilder().build('test', 1, 'Roundtrip', info);
+    const imported = new RenderModelMapper().fromCanonicalDeck(canonical, deck, 'imported');
+    expect(onlyNode(imported.slides[0].elements, 'image')).toMatchObject(mask);
+  });
+
+  it('矩形无需遮罩也能羽化，0 和省略不添加效果', async () => {
+    const { xml } = await compileSlide([image({ softEdge: 24 }), image({ softEdge: 0 }), image({})]);
+    const [soft, zero, omitted] = pictures(xml);
+    expect(soft).toContain('<a:effectLst><a:softEdge rad="304800"/></a:effectLst>');
+    expect(zero).not.toContain('softEdge');
+    expect(omitted).not.toContain('softEdge');
+  });
+
+  it.each([-1, 101, '12pt'])('拒绝无效半径 %s', async softEdge => {
+    expect(await compileError([image({ softEdge })])).toMatch(/softEdge/);
   });
 });
 

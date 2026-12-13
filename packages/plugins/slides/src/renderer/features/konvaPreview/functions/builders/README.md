@@ -32,7 +32,7 @@ konva-builders/
 |------|------|------|------|
 | `box.{x,y,w,h}` / `cornerRadius` / `borderRadius` | **inches** | `× INCHES_TO_PX (96)` | shape / image / text 几何 |
 | `fontSize` | **pt** | `× POINTS_TO_PX (96/72)` | text |
-| `stroke.width` / `shadow.{blur,offsetX,offsetY}` | **pt** | `× POINTS_TO_PX` | shape / image |
+| `stroke.width` / `shadow.{blur,offsetX,offsetY}` / `softEdge` | **pt** | `× POINTS_TO_PX` | shape / image |
 | `rotation` | **度** | 直接使用 | 全部 |
 | `opacity` / `shadow.opacity` | **0–1** | 直接使用 | 全部 |
 
@@ -72,7 +72,8 @@ konva-builders/
 
 ### imageBuilder
 
-- 有形状遮罩（`circle` 或任意 Shape 几何）时不用 `clipFunc`，改由 `buildMaskedImageShapeConfig` 画一个以图片为 pattern 填充的 Shape：遮罩套在 fit 之后的实际画面框上（`contain` 时与 PPTX 收缩后的图片框一致），阴影跟着遮罩轮廓投出
+- 图片的 `softEdge` 按 pt 沿实际取景框或遮罩轮廓向内羽化；零值和省略都沿用原路径。`imageSoftEdge.ts` 用 [OpenPresentation 的 PowerPoint 对照值](https://www.openpresentation.org/docs/reference/shape-effects) 近似柔边，将内缩的遮罩模糊后乘上原图透明度，保留照片细节。预览、缩略图和 inspect 对比度底图共用这个 builder。导出只在图片的 `a:effectLst` 里写原生效果，半径由 pt 转为 EMU。
+- 没有羽化且有形状遮罩（`circle` 或任意 Shape 几何）时不用 `clipFunc`，改由 `buildMaskedImageShapeConfig` 画一个以图片为 pattern 填充的 Shape：遮罩套在 fit 之后的实际画面框上（`contain` 时与 PPTX 收缩后的图片框一致），阴影跟着遮罩轮廓投出
 - 不用遮罩的图片不裁剪：fit 几何本身保证画面不出框，Konva 的阴影因此跟着 PNG 透明通道走（去背图投出贴合轮廓的影子）；只有 `borderRadius` 仍用 `clipFunc`
 - 遮罩路径与 Shape 共用 `resolvePresetShapePath` / 规范化 path，PPTX 端按同一几何写 `prstGeom` 或 `custGeom`
 - `resolvePresetShapePath(name, width, height)` 按 ECMA-376 presetShapeDefinitions 的默认调节值展开，必须传实际宽高：多个预设的斜边按短边计算，`callout` 尾巴在盒子外

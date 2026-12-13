@@ -2,7 +2,7 @@
  * PPTX 解析结果类型定义
  */
 
-import type { EditableTarget, RenderChartType, RenderLineSpacing } from './renderModel';
+import type { EditableTarget, ImageRenderNode, RenderChartType, RenderLineSpacing } from './renderModel';
 import type { GeneratedLayoutConstraintEvidence } from './generatedLayoutConstraints';
 import type { TextLayoutResult } from './textLayout';
 import type { TextLineSpacingResolution } from './textLayout';
@@ -247,6 +247,8 @@ export interface SlideElementInfo {
   imageNaturalAspect?: number;
   /** 图片原始像素尺寸与归一化裁剪（仅 image 类型），供清晰度检查估算放映时的放大倍数。 */
   imageNaturalSizePx?: { width: number; height: number };
+  /** 裁切后图片的轮廓及柔化半径（pt），不改变排版外框。 */
+  imageMask?: Pick<ImageRenderNode, 'maskShape' | 'softEdge'>;
   imageCrop?: { top: number; right: number; bottom: number; left: number };
   children?: SlideElementInfo[];
   editableTarget?: EditableTarget;

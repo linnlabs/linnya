@@ -9,7 +9,7 @@ import type {
   SlideRenderModel,
 } from './renderModel';
 import type { Paint } from '../visual/paint';
-import { isPresetShapeName } from '../shapeGeometry';
+import { isImageSoftEdge, isPresetShapeName } from '../shapeGeometry';
 import { isGeneratedLayoutConstraintEvidence } from '../generatedLayoutConstraints';
 import {
   isSlidesAuthoringAncestorRefs,
@@ -620,6 +620,7 @@ function isImageRenderNode(value: Record<string, unknown>): boolean {
       'crop',
       'focus',
       'maskShape',
+      'softEdge',
       'adjust',
       'borderRadius',
       'shadow',
@@ -633,6 +634,7 @@ function isImageRenderNode(value: Record<string, unknown>): boolean {
     && isOptional(value.crop, isCrop)
     && isOptional(value.focus, isFocusPoint)
     && isOptional(value.maskShape, shape => isOneOf(shape, ['rect', 'circle']) || isResolvedShapeGeometry(shape))
+    && isOptional(value.softEdge, isImageSoftEdge)
     && isOptional(value.adjust, isImageAdjust)
     && isOptional(value.borderRadius, isFiniteNumber)
     && isOptional(value.shadow, isRenderShadow)

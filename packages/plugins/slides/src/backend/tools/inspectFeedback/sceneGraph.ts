@@ -292,6 +292,7 @@ function summarizeNodeContent(node: RenderNode): Record<string, unknown> | undef
         crop: node.crop,
         focus: node.focus,
         maskShape: describeImageMask(node.maskShape),
+        softEdge: node.softEdge,
         rounding: node.borderRadius != null && node.borderRadius > 0,
         transparency: node.opacity != null ? 1 - node.opacity : undefined,
         rotation: node.rotation,

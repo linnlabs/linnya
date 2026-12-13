@@ -217,7 +217,12 @@ function applyMarkedPicturePatch(doc: XmlDocument, patch: PptxPicturePatch): voi
   for (const picture of candidates) {
     const nonVisual = firstElement(picture, ['p:cNvPr', 'cNvPr']);
     if (nonVisual?.getAttribute('name') !== patch.marker) continue;
-    if (patch.geometry) replacePictureGeometry(doc, picture, patch.marker, patch.geometry);
+    if (patch.geometry || patch.softEdge) {
+      const properties = findDirectChild(picture, ['p:spPr', 'spPr']);
+      if (!properties) throw new Error(`PPTX Paint adapter: picture marker ${patch.marker} 缺少 spPr。`);
+      if (patch.geometry) replacePictureGeometry(doc, properties, patch.geometry);
+      if (patch.softEdge) appendPictureSoftEdge(doc, properties, patch.softEdge);
+    }
     if (patch.adjust) appendPictureAdjust(doc, picture, patch.marker, patch.adjust);
     nonVisual.setAttribute('name', `Picture ${nonVisual.getAttribute('id') ?? ''}`.trim());
     return;
@@ -226,11 +231,19 @@ function applyMarkedPicturePatch(doc: XmlDocument, patch: PptxPicturePatch): voi
   throw new Error(`PPTX Paint adapter 找不到 picture marker ${patch.marker}。`);
 }
 
-function replacePictureGeometry(doc: XmlDocument, picture: XmlElement, marker: string, geometryValue: ResolvedShapeGeometry): void {
-  const shapeProperties = firstElement(picture, ['p:spPr', 'spPr']);
-  if (!shapeProperties) {
-    throw new Error(`PPTX Paint adapter: picture marker ${marker} 缺少 spPr。`);
+function appendPictureSoftEdge(doc: XmlDocument, properties: XmlElement, radiusPt: number): void {
+  // 柔化边缘排在 effectLst 最后，保留 PptxGenJS 已写入的投影，不能另起一组效果。
+  let effects = findDirectChild(properties, ['a:effectLst', 'effectLst']);
+  if (!effects) {
+    effects = doc.createElement('a:effectLst');
+    properties.insertBefore(effects, findDirectChild(properties, ['a:scene3d', 'a:sp3d', 'a:extLst']));
   }
+  const softEdge = doc.createElement('a:softEdge');
+  softEdge.setAttribute('rad', String(Math.round(radiusPt * POINT_TO_EMU)));
+  effects.appendChild(softEdge);
+}
+
+function replacePictureGeometry(doc: XmlDocument, shapeProperties: XmlElement, geometryValue: ResolvedShapeGeometry): void {
   const current = findDirectChild(shapeProperties, ['a:prstGeom', 'prstGeom', 'a:custGeom', 'custGeom']);
   const geometry = createGeometryElement(doc, geometryValue);
   if (current) shapeProperties.replaceChild(geometry, current);
