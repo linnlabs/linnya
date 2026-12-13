@@ -5,9 +5,6 @@ import { join } from 'node:path';
 
 /** 在隔离 Desktop 上验证真实 preload/Backend、导航与表格，不操作开发者数据。 */
 export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, projectId, openNodeDatabase, evidence, tempRoot }) {
-  // 与其他真实交互场景一致：后台遮挡会暂停动画，不能让离场弹窗拦住鼠标手势。
-  await cdp.send('Page.bringToFront');
-  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   const installation = await evaluate(cdp, `window.electronAPI.plugins.installFromRemote('knowledge')`);
   assert.equal(installation.success, true, JSON.stringify(installation));
   const entries = await evaluate(cdp, `window.electronAPI.plugins.rendererEntries()`);

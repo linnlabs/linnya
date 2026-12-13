@@ -48,6 +48,8 @@
 
 `--name` 适用于每条命令。负数参数使用等号，如 `--by=-60,0`。默认隐藏模式仍使用真实页面绘制和 CDP 可信输入。探针主窗口禁用 Electron 后台绘制节流，保证长时间隐藏后仍能快速抓图。隐藏和 `inactive` 模式会模拟应用收到的窗口焦点通知，悬停提示可用，系统前台应用保持不变。`--window inactive` 适合人眼旁观，`visible` 允许正常激活窗口。系统菜单、原生对话框、输入法候选窗和系统拖放需走对应的桌面验收。
 
+直接启动 Electron 的[项目导航验收](../../../../docs/development/acceptance-scenarios.md#首批场景)与看管器共用 [窗口引导](./infrastructure/probeBootstrap.mjs)。普通隐藏探针在 macOS 下使用 `accessory`。项目导航需要核对 LaunchServices 进程身份，因此用 `keepAppIdentity` 保留标准程序身份，仍隐藏窗口并采样检查系统前台进程。
+
 ## 实例回收
 
 `stop` 默认保留实例的全部隔离数据（Workspace 副本、Qdrant、user-data、Vite 缓存、日志、artifacts），便于复盘；一个实例常有数百 MB 到 1 GB。为避免旧实例无限堆积，`up` 启动前会顺带回收**当前 worktree** 里的旧实例。带 `--clone-data` 时跳过本次自动回收，以免误删用作克隆源的旧实例。也可用 `prune` 按同样规则手动回收。

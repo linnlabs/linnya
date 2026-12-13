@@ -23,8 +23,23 @@ function frontPid() {
   return Number(info.match(/"?pid"?\s*=\s*(\d+)/)?.[1]);
 }
 
-export function acceptance(name, { sampleInterval = 150, evidence } = {}) {
+/** LaunchServices 的程序类型不能说明当前是谁持有系统焦点，须跨整个场景采样。 */
+export function observeForegroundApps(sampleInterval = 150) {
   const seenFront = new Set();
+  const sample = () => seenFront.add(frontPid());
+  sample();
+  const timer = setInterval(sample, sampleInterval);
+  return {
+    assertBackground(owned) {
+      assert.ok(seenFront.size > 0 && [...seenFront].every(Number.isSafeInteger));
+      assert.deepEqual([...seenFront].filter(pid => owned.has(pid)), [], '验收进程取得了系统焦点');
+      return [...seenFront];
+    },
+    stop: () => clearInterval(timer),
+  };
+}
+
+export function acceptance(name, { sampleInterval, evidence } = {}) {
   const owned = new Map();
   const steps = [];
   const execute = async (command, args, label = command) => {
@@ -67,9 +82,7 @@ export function acceptance(name, { sampleInterval = 150, evidence } = {}) {
     assert.equal(shot.settled, true, `${key} 截图前动效未结束`);
     return shot;
   };
-  const sample = () => seenFront.add(frontPid());
-  sample();
-  const timer = setInterval(sample, sampleInterval);
+  const foreground = observeForegroundApps(sampleInterval);
   return {
     name, run, probe, screen,
     async finish({ clean = false } = {}) {
@@ -85,11 +98,10 @@ export function acceptance(name, { sampleInterval = 150, evidence } = {}) {
         const table = readProcessTable();
         assert.deepEqual([...owned.values()].filter(entry => sameProcess(entry, table)).map(entry => entry.pid), []);
         assert.deepEqual(stop.cleanup?.remaining ?? [], []);
-        assert.ok(seenFront.size > 0 && [...seenFront].every(Number.isSafeInteger));
-        assert.deepEqual([...seenFront].filter(pid => owned.has(pid)), []);
-        return { stopped: stop.ms, cleanup: stop.cleanup, observed: owned.size, foregroundPids: [...seenFront] };
+        const foregroundPids = foreground.assertBackground(owned);
+        return { stopped: stop.ms, cleanup: stop.cleanup, observed: owned.size, foregroundPids };
       } finally {
-        clearInterval(timer);
+        foreground.stop();
         evidence?.json('probe-steps', steps);
       }
     },
