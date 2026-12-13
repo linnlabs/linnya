@@ -8,11 +8,13 @@ import path from 'node:path';
 import {
   ConversationControlCommandApprovalsResponseSchema,
   ConversationControlProjectsResponseSchema,
+  formatHostFileLocator,
 } from '@app/schemas';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { startApprovalModelFixture, writeApprovalModelCatalog } from './fixtures/runtimeChatModel';
+import { createTextPdf } from '../../../../src/features/parsers/pdfParser/testkit/createTextPdf';
 import { version as applicationVersion } from '../../../../package.json';
 import { version as cliVersion } from '../../package.json';
 
@@ -378,6 +380,23 @@ runtimeSuite('built CLI Runtime -> fixed Node App Server', () => {
       JSON.stringify({ locator: 'workspace:/notes/plan.md' }), '--timeout', '30000'], environment);
     expect(read.code, read.stderr).toBe(0);
     expect(read.stdout).toContain('Written without a Linnya model.');
+
+    // 用没有文字层的页核对工具说明和真实回执，避免把提取到的文字当成收到了页图。
+    const described = await runCli(['tools', 'describe', 'read_file'], environment);
+    expect(described.code, described.stderr).toBe(0);
+    expect(parseJson(described.stdout)).toMatchObject({ tool: { description: expect.stringContaining('attachment_files') } });
+    const pdf = path.join(root, 'scan.pdf');
+    await fs.writeFile(pdf, createTextPdf([null]));
+    // CLI 写到系统临时目录的附件也随这次隔离实例回收。
+    const page = await runCli([
+      'tools', 'call', 'read_file', '--project', projectId, '--args-json',
+      JSON.stringify({ locator: formatHostFileLocator(pdf), view: 'page_image', pages: '1' }),
+    ], { ...environment, TMPDIR: root, TEMP: root, TMP: root });
+    expect(page.code, page.stderr).toBe(0);
+    const [image] = z.tuple([z.object({
+      path: z.string(), media_type: z.literal('image/jpeg'), width: z.number().positive(), height: z.number().positive(),
+    })]).parse(parseObject(page.stdout).attachment_files);
+    expect((await fs.readFile(image.path)).subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
 
     // 两个外部 Agent 先后改同一份文档：一个由运行环境识别，一个显式报名；第三次不报。
     const write = (content: string, extra: readonly string[], agentEnvironment: NodeJS.ProcessEnv = {}) => runCli(

@@ -500,7 +500,7 @@ function fixture(
         };
       },
       evaluate(modelId, capability) {
-        if (modelId === 'chat-model') {
+        if (!options.noChatModels && modelId === 'chat-model') {
           return capability === 'chat'
             ? { available: true }
             : { available: false, reason: 'capability_missing' };
@@ -1099,24 +1099,24 @@ describe('conversation-control use case', () => {
     expect(test.startRequests).toHaveLength(1);
   });
 
-  it('CLI 没有模型也接纳任何 read_file 读取，图片由调用方自己接收', async () => {
-    const test = fixture();
+  it('没有聊天模型时仍接纳文档、图片和 PDF 页图读取，批次完成后交还 CLI 调用方', async () => {
+    const test = fixture([], { noChatModels: true });
     const call = { schema_version: 1, command: 'tools', action: 'call', tool_name: 'read_file',
       project_id: 'project-1' } as const;
-    await test.useCase.tools({ ...call, args: { locator: 'workspace:/notes.md' } });
-    test.setRuns([run('completed')]);
-    await test.useCase.tools({ ...call, args: { inode: 'inode-notes' } });
-    test.setRuns([run('completed')]);
-    expect(test.startRequests).toHaveLength(2);
-
-    for (const locator of ['conversation:/slide.png', 'file:///tmp/report.pdf']) {
-      await test.useCase.tools({ ...call, args: { locator } });
+    const reads = [
+      { locator: 'workspace:/notes.md' },
+      { inode: 'inode-notes' },
+      { locator: 'conversation:/slide.png' },
+      { locator: 'file:///tmp/report.pdf' },
+      { locator: 'file:///tmp/report.pdf', view: 'page_image', pages: '1' },
+    ] as const;
+    for (const args of reads) {
+      await test.useCase.tools({ ...call, args });
       test.setRuns([run('completed')]);
     }
-    expect(test.startRequests).toHaveLength(4);
-    expect(test.startRequests[3]).toMatchObject({
-      options: { host_tool_call: { tool_name: 'read_file', completion_mode: 'yield_after_batch' } },
-    });
+    expect(test.startRequests.map(request => request.options?.host_tool_call)).toEqual(
+      reads.map(args => ({ tool_name: 'read_file', args, completion_mode: 'yield_after_batch' })),
+    );
   });
 
   it('read_attachment 只读该会话工具消息已登记的附件，并按记录核对内容', async () => {

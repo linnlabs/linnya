@@ -21,6 +21,10 @@ export function selectCliTools(webEnabled: boolean): readonly ConversationContro
 }
 
 export function formatCliToolDescription(name: ConversationControlToolName, description: string): string {
+  if (name === 'read_file') {
+    // CLI 直接接收图片，临时文件路径只存在于命令行回执，不能写进 Agent 的通用工具说明。
+    return `${description}\nThe CLI requires no chat model. By default, tools call saves images and PDF pages rendered with view="page_image" to temporary files and returns their local paths and dimensions in attachment_files.`;
+  }
   if (name === 'web_search') {
     return `${description}\nCLI access: only ordinary search is available. Omit deep_search or set it to false.`;
   }
