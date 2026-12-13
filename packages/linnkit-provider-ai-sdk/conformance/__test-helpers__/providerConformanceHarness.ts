@@ -12,31 +12,7 @@ import { runToolRoundTrip } from '../fixtures/dedicatedProviderCodecFixture';
 
 export type ProviderToolRoundTripResult = Awaited<ReturnType<typeof runToolRoundTrip>>;
 
-/** OpenAI Chat SSE 分片外壳：`id/created/model/choices` 是各厂商一致的部分。 */
-export function chatCompletionChunk(args: {
-  readonly model: string;
-  readonly delta: Record<string, unknown>;
-  readonly finishReason?: string | null;
-  readonly id?: string;
-  readonly created?: number;
-  readonly index?: number;
-  /** 少数网关不回 `created`（OpenRouter），其余字段保持一致。 */
-  readonly omitCreated?: boolean;
-  /** usage 等厂商原始分片字段，原样挂在分片外层。 */
-  readonly extra?: Record<string, unknown>;
-}): Record<string, unknown> {
-  return {
-    id: args.id ?? 'response-1',
-    ...(args.omitCreated ? {} : { created: args.created ?? 1 }),
-    model: args.model,
-    choices: [{
-      index: args.index ?? 0,
-      delta: args.delta,
-      finish_reason: args.finishReason ?? null,
-    }],
-    ...args.extra,
-  };
-}
+export { chatCompletionChunk } from '../fixtures/providerSurfaceCodecFixture';
 
 /** `tool_calls` 分片里的单个调用；`extra` 承载厂商额外字段（如 `type: 'function'`）。 */
 export function chatToolCallDelta(args: {

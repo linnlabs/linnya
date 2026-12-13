@@ -7,3 +7,4 @@ export {
   type DedicatedProviderRoute,
 } from './fixtures/dedicatedProviderCodecFixture';
 export { projectCanonicalMessages } from '../src/functions/projectCanonicalMessages';
+export { startProviderStreamServer } from './fixtures/providerStreamServer';

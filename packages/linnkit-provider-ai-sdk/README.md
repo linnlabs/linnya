@@ -112,8 +112,9 @@ SDK 拒绝关闭思考时不公开 `off`，`between_tools` 也不等于关闭；
 不扩大 Linnkit 合同增加 `max`。SDK 没有提供默认档位事实，查询只返回支持档位，产品默认选择由 Host 决定。
 旧版 extended thinking 没有可复用的正向能力标记，因此本查询不根据输出容量或 SDK 的未知模型默认值猜测。
 
-测试入口 `@linnlabs/linnkit-provider-ai-sdk/conformance` 只公开受控 HTTP/SSE
-harness 与 canonical projector 测试 seam。生产代码禁止导入该入口。具体 Provider
+测试入口 `@linnlabs/linnkit-provider-ai-sdk/conformance` 只公开受控 HTTP 测试夹具与 canonical
+projector 测试入口。`startProviderStreamServer` 供 adapter 和 Host 共用本地 SSE、NDJSON
+响应，从服务端验证读取中止后的断连。生产代码禁止导入该入口。具体 Provider
 factory、AI SDK 原始 model、内部 failure observation 和厂商 metadata
 reader 都不是公开 API。
 
