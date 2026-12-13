@@ -6,16 +6,27 @@ import Database from 'better-sqlite3';
 import { generateKeyBetween } from 'fractional-indexing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocumentDiffDomainSummarySchema } from '@app/schemas/document-version-diff';
+import { DocumentHistoryError } from '@plugin/backend/documentHistory';
 import { DocumentVersionDiffError } from '@plugin/backend/documentVersionDiff';
 import { createDocumentReferenceMarkdownRuntime } from '@plugin/backend/documentReferences';
+import type { RendererPluginPushEnvelope } from '@plugin/backend/pluginRendererPush';
 import { installPluginHostTestRuntime, resetPluginHostTestRuntime } from '@plugin/backend/testRuntime';
 import type { PluginToolContext } from '@plugin/backend/toolRuntime';
+import { Logger } from '@plugin/backend/workspaceRuntime';
+import { backendPlugin } from '../../../index';
 import { canvasPluginMigrations } from '../../../persistence/migrations';
 import { createCanvasVersionDiffCapability } from '../../../adapters/createCanvasVersionDiffCapability';
 import { createCanvasDocumentHook } from '../../../adapters/createCanvasDocumentHook';
-import { createCanvasDocumentRuntime } from '../../../orchestration/createCanvasDocumentRuntime';
+import { createCanvasDocumentRuntime, type CanvasDocumentRuntime } from '../../../orchestration/createCanvasDocumentRuntime';
 import { initializeCanvasDocument, readCanvasSnapshot, type CanvasCommitActor } from '../../canvasCommit';
-import { CanvasCardIdSchema, createCanvasPlainTextDocument, type CanvasSnapshot } from '../../../../shared';
+import {
+  CANVAS_CHANGED_CHANNEL,
+  CANVAS_HISTORY_BUDGET_CHANNEL,
+  CANVAS_PLUGIN_ID,
+  CanvasCardIdSchema,
+  createCanvasPlainTextDocument,
+  type CanvasSnapshot,
+} from '../../../../shared';
 import {
   CANVAS_DIFF_SUMMARY_MAX_BYTES,
   projectCanvasDiffSnapshots,
@@ -23,12 +34,10 @@ import {
 
 const openDatabases: Database.Database[] = [];
 const temporaryDirectories: string[] = [];
-const runtimes: ReturnType<typeof createCanvasDocumentRuntime>[] = [];
+const runtimes = new Set<CanvasDocumentRuntime>();
+const publish = vi.fn<(event: RendererPluginPushEnvelope) => void>();
 
-function createTestDatabase({ filename = ':memory:', initializeHistory = true } = {}) {
-  const db = new Database(filename);
-  openDatabases.push(db);
-  db.pragma('foreign_keys = ON');
+function seedCanvasWorkspace(db: Database.Database) {
   db.exec(`
     CREATE TABLE workspace_nodes (
       id TEXT PRIMARY KEY,
@@ -105,8 +114,18 @@ function createTestDatabase({ filename = ':memory:', initializeHistory = true } 
     migration.up(db);
   }
   initializeCanvasDocument(db, 'canvas-1');
+}
+
+function createTestDatabase({ filename = ':memory:', initializeHistory = true } = {}) {
+  const db = new Database(filename);
+  openDatabases.push(db);
+  db.pragma('foreign_keys = ON');
+  // GitHub Canvas Regression（windows-2022）并发用例曾耗时 5081 ms。文件库先启用 WAL，
+  // 避免建表、迁移和种子数据逐条创建回滚日志。只合并夹具写入，版本和并发事务仍各自提交。
+  if (!db.memory) expect(db.pragma('journal_mode = WAL', { simple: true })).toBe('wal');
+  db.transaction(seedCanvasWorkspace)(db);
   const runtime = createCanvasDocumentRuntime(db, createDocumentReferenceMarkdownRuntime(db));
-  runtimes.push(runtime);
+  runtimes.add(runtime);
   if (initializeHistory) runtime.versions.initialize('canvas-1', 1000);
   const hook = createCanvasDocumentHook(() => runtime);
   const capability = createCanvasVersionDiffCapability(() => runtime);
@@ -118,19 +137,42 @@ function createTestDatabase({ filename = ':memory:', initializeHistory = true } 
 }
 
 beforeEach(() => {
-  installPluginHostTestRuntime({});
+  const pluginIds = ['platform', CANVAS_PLUGIN_ID];
+  publish.mockClear();
+  installPluginHostTestRuntime({
+    installedPluginIds: pluginIds,
+    enabledPluginIds: pluginIds,
+    rendererPush: { plugin: backendPlugin, publish },
+  });
 });
 
 afterEach(() => {
-  for (const runtime of runtimes.splice(0)) {
+  for (const runtime of runtimes) {
     runtime.dispose();
   }
+  runtimes.clear();
   for (const db of openDatabases.splice(0)) {
     db.close();
   }
   for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
   resetPluginHostTestRuntime();
 });
+
+// 只有刻意破坏版本链的用例应在停用维护时报告一次损坏。其他阶段和额外错误照常输出。
+function expectCorruptHistoryOnDispose(runtime: CanvasDocumentRuntime) {
+  const report = vi.spyOn(Logger.prototype, 'error').mockImplementationOnce(() => {});
+  try {
+    runtime.dispose();
+    runtimes.delete(runtime);
+    expect(report).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+      documentId: 'canvas-1',
+      error: expect.any(DocumentHistoryError),
+    });
+    expect(report.mock.calls[0][1]).toMatchObject({ error: { code: 'version_corrupt' } });
+  } finally {
+    report.mockRestore();
+  }
+}
 
 const authorActor: CanvasCommitActor = {
   source: { kind: 'agent', conversationId: 'conv-author', runId: 'run-secret-author' },
@@ -148,7 +190,6 @@ describe('Canvas version diff capability (real SQLite)', () => {
     temporaryDirectories.push(directory);
     const filename = join(directory, 'workspace.sqlite');
     const { db, runtime, capability, context } = createTestDatabase({ filename });
-    db.pragma('journal_mode = WAL');
     db.pragma('busy_timeout = 50');
     runtime.editing.commit({
       request: { documentId: 'canvas-1', requestId: randomUUID(), operations: [
@@ -156,6 +197,13 @@ describe('Canvas version diff capability (real SQLite)', () => {
       ] },
       actor: authorActor, now: 2000,
     });
+    for (const channel of [CANVAS_CHANGED_CHANNEL, CANVAS_HISTORY_BUDGET_CHANNEL]) {
+      expect(publish).toHaveBeenCalledWith({
+        pluginId: CANVAS_PLUGIN_ID,
+        channel,
+        payload: expect.objectContaining({ documentId: 'canvas-1' }),
+      });
+    }
     runtime.versions.checkpoint({ documentId: 'canvas-1', reason: 'close', now: 2100 });
     const writer = new Database(filename);
     openDatabases.push(writer);
@@ -186,6 +234,8 @@ describe('Canvas version diff capability (real SQLite)', () => {
     });
     expect(pair.afterText).toContain('Second version');
     expect(capability.listRetained({ documentId: 'canvas-1', context }).versions).toHaveLength(1);
+    // 为精确控制并发时点，第二连接直接删行，没有执行正式裁剪的重链步骤。
+    expectCorruptHistoryOnDispose(runtime);
   });
 
   it('keeps retained-only reads empty until an older canvas first opens document history', () => {
@@ -535,6 +585,7 @@ describe('Canvas version diff capability (real SQLite)', () => {
     if (corruptError instanceof DocumentVersionDiffError) {
       expect(corruptError.code).toBe('version_corrupt');
     }
+    expectCorruptHistoryOnDispose(runtime);
 
     // Domain summary byte bound guard with hundreds of changed cards.
     const emptySnapshot: CanvasSnapshot = { schemaVersion: 1, documentId: 'canvas-large', sequence: 0, elements: [] };
