@@ -327,7 +327,10 @@ describe('StandaloneSlidesCliExecutionRuntime', () => {
     expect(result.stderr).not.toContain('/private/unbound-history.png');
   });
 
-  it('拒绝把 unresolved current draft 静默降级成旧 checkpoint', async () => {
+  it.each([
+    ['typecheck', 'slides.codegen.typecheck'],
+    ['slides.codegen.source_too_large', 'slides.codegen.source_too_large'],
+  ])('草稿错误 %s 保留对应的构建错误码，拒绝回退到旧 checkpoint', async (storedCode, code) => {
     db.prepare(
       `
       INSERT INTO presentation_drafts (
@@ -342,7 +345,7 @@ describe('StandaloneSlidesCliExecutionRuntime', () => {
       'revision-1',
       1,
       'compile failed',
-      'typecheck',
+      storedCode,
       1,
       1
     );
@@ -356,7 +359,7 @@ describe('StandaloneSlidesCliExecutionRuntime', () => {
     ).rejects.toMatchObject({
       code: 'slides.cli.unresolved_draft',
       exitCode: SlidesCliExitCode.PRESENTATION_UNAVAILABLE,
-      message: expect.stringContaining('build_failure_code=slides.codegen.typecheck'),
+      message: expect.stringContaining(`build_failure_code=${code}`),
     });
   });
 

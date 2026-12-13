@@ -15,6 +15,13 @@ interface PresentationBuildFailurePolicy {
 const FAILURE_POLICIES: Readonly<
   Record<PresentationBuildFailureCode, PresentationBuildFailurePolicy>
 > = {
+  'slides.codegen.source_too_large': {
+    phase: 'source_contract',
+    retryable: false,
+    sourceFixable: true,
+    nextAction:
+      'Reduce deck.js before writing it again. For large inline images, save each file in the conversation assets/ directory and replace its data URI with the actual path, for example "conversation:/assets/photo.png".',
+  },
   'slides.codegen.typecheck': {
     phase: 'typecheck',
     retryable: false,

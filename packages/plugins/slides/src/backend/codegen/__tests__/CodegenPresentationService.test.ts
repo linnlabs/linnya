@@ -21,6 +21,8 @@ import {
 } from '../../features/presentationBuildFailure';
 import {
   createInProcessPresentationBuildExecution,
+  createWorkerPresentationBuildExecution,
+  PRESENTATION_BUILD_SOURCE_MAX_BYTES,
   PresentationBuildExecutionError,
   type PresentationTypecheckExecutionPort,
 } from '../../features/presentationBuildExecution';
@@ -258,6 +260,53 @@ describe('CodegenPresentationService', () => {
   });
 
   describe('write — codegen-source typecheck (errorCode=10)', () => {
+    it('超限的 deck.js 在 Worker 启动前提示改源码，不建议原样重试', async () => {
+      const createTransport = vi.fn(() => { throw new Error('unexpected worker startup'); });
+      const buildExecution = createWorkerPresentationBuildExecution({ workerPath: 'unused', createTransport });
+      const harness = makeHarness({ buildExecution });
+      // 字符数未超限，UTF-8 编码恰好多一个字节。
+      const source = `${SOURCE}\n//图`.padEnd(PRESENTATION_BUILD_SOURCE_MAX_BYTES - 1, 'x');
+      try {
+        await expect(harness.service.write(
+          { source },
+          { conversationId: 'conv-1', projectId: 'project-1' },
+        )).rejects.toMatchObject({
+          message: expect.stringContaining('retryable=false; source_fixable=true'),
+          failure: {
+            code: 'slides.codegen.source_too_large',
+            phase: 'source_contract',
+            summary: expect.stringContaining(`${PRESENTATION_BUILD_SOURCE_MAX_BYTES + 1} bytes`),
+            nextAction: expect.stringContaining('conversation:/assets/'),
+          },
+        });
+        expect(createTransport).not.toHaveBeenCalled();
+        expect(harness.buildNewPresentation).not.toHaveBeenCalled();
+      } finally {
+        await buildExecution.close();
+      }
+    });
+
+    it('已有文稿保留超限草稿和准确的错误码，缩小源码后可以重新提交', async () => {
+      const harness = makeHarness();
+      const ctx = { conversationId: 'conv-1', projectId: 'project-1' };
+      const source = `${SOURCE}\n//${'x'.repeat(PRESENTATION_BUILD_SOURCE_MAX_BYTES)}`;
+      const draft = await harness.service.write({ presentation_id: 'deck-1', source }, ctx);
+      expect(draft).toMatchObject({
+        buildStatus: 'draft',
+        draftStatus: { errorKind: 'slides.codegen.source_too_large' },
+        buildFailure: {
+          code: 'slides.codegen.source_too_large',
+          retryable: false,
+          sourceFixable: true,
+          summary: expect.stringContaining(`${PRESENTATION_BUILD_SOURCE_MAX_BYTES} bytes`),
+        },
+      });
+      expect(harness.buildFromSource).not.toHaveBeenCalled();
+      const fixed = await harness.service.write({ presentation_id: 'deck-1', source: SOURCE }, ctx);
+      expect(fixed.buildStatus).toBe('ready');
+      expect(harness.draftRepo.get('deck-1')).toBeNull();
+    });
+
     it('把 build executor 饱和投影为可重试环境失败，且不进入 builder', async () => {
       const harness = makeHarness({
         buildExecution: {
