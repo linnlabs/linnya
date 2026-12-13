@@ -1,10 +1,6 @@
 import { evaluateRendererUiCompatibility } from '@app/schemas';
 import { createTimer } from '@linnya/renderer-ui';
 import { RENDERER_UI_VERSION } from '@linnya/renderer-ui/version';
-import {
-  rendererUiPluginRuntimeEntries,
-} from '../../../../../scripts/build/renderer-ui-runtime/rendererUiRuntimeEntryCatalog.mjs';
-
 import { syncLocalFileLinks } from '../orchestration/localFileLinks';
 import { enqueueRendererPluginSync } from '../orchestration/rendererPluginSyncQueue';
 import type { RendererPluginContribution } from '../types';
@@ -20,8 +16,43 @@ import {
 } from '../registry';
 import { isRecord } from '@linnya/foundation';
 import { startPerfSpan } from '@/shared/observability';
+import { readRendererPluginContribution } from '../functions/readRendererPluginContribution';
+import type { RendererPluginEntry } from '../definitions/runtimeRendererPluginEntry';
+import type {
+  RendererPluginLoadDiagnostics,
+  RendererPluginSyncDiagnostics,
+  RendererPluginSyncFailureDiagnostics,
+} from '../definitions/rendererPluginLoaderDiagnostics';
+import {
+  describeRendererPluginContribution,
+  describeRendererPluginEntry,
+  describeRendererPluginError,
+  describeRendererPluginHostModules,
+  describeRendererPluginModuleExports,
+  describeUnknownRendererEntriesResult,
+  getRuntimeRendererPluginLoaderDiagnostics,
+  hasActivePluginInRegistrySnapshot,
+  hasPluginInRegistrySnapshot,
+  logRendererPluginLoadStep,
+  publishRendererPluginLoaderDiagnostics,
+  rendererPluginLoaderLogPrefix,
+  setRendererPluginLoaderDiagnostics,
+  summarizeRendererPluginEntry,
+  summarizeRendererPluginError,
+  summarizeRendererRegistry,
+} from '../orchestration/rendererPluginLoaderDiagnostics';
 
-const rendererPluginLoaderLogPrefix = '[renderer-plugin-loader]';
+export type {
+  RendererPluginSyncDiagnostics,
+  RendererPluginSyncFailureDiagnostics,
+  RendererPluginSyncFailureReason,
+  RuntimeRendererPluginLoaderDiagnostics,
+} from '../definitions/rendererPluginLoaderDiagnostics';
+export {
+  getRuntimeRendererPluginLoaderDiagnostics,
+  subscribeRuntimeRendererPluginLoaderDiagnostics,
+} from '../orchestration/rendererPluginLoaderDiagnostics';
+
 /**
  * 单个插件入口 import 的最长等待时间。生产态入口是本地 plugin:// 文件，正常亚秒级完成；
  * 开发态入口是 Vite /@fs/ 源码，首次访问要转换整棵插件源码图，冷缓存下可能还要等依赖预构建，
@@ -29,57 +60,6 @@ const rendererPluginLoaderLogPrefix = '[renderer-plugin-loader]';
  * 不会无限堵住后续入口、App 启动链和 loader 串行队列。
  */
 export const RENDERER_PLUGIN_ENTRY_IMPORT_TIMEOUT_MS = 30_000;
-const requiredPluginSdkHostModuleIds = [
-  '@plugin/renderer/aiInvocationPort',
-  '@plugin/renderer/composerCommandPort',
-  '@plugin/renderer/conversationSubrunInvocationPort',
-  '@plugin/renderer/documentMutationPort',
-  '@plugin/renderer/documentReferences',
-  '@plugin/renderer/pluginRuntime',
-  '@plugin/renderer/documentPreview',
-  '@plugin/renderer/documentReferenceRuntimePort',
-  '@plugin/renderer/exportArtifact',
-  '@plugin/renderer/imageAssetSource',
-  '@plugin/renderer/interactiveTool',
-  '@plugin/renderer/pageContextProvider',
-  '@plugin/renderer/pluginDocumentCreationPort',
-  '@plugin/renderer/pluginIpcClient',
-  '@plugin/renderer/pluginPushClient',
-  '@plugin/renderer/pluginMultipartUpload',
-  '@plugin/renderer/modelConfiguration',
-  '@plugin/renderer/refId',
-  '@plugin/renderer/referenceLinkUi',
-  '@plugin/renderer/settingsContribution',
-  '@plugin/renderer/embeddedMarkdownEditor',
-  '@plugin/renderer/structuredContextRequirementPort',
-  '@plugin/renderer/executionPresentation',
-  '@plugin/renderer/subrunToolUi',
-  '@plugin/renderer/textMeasurement',
-  '@plugin/renderer/toolRefreshPort',
-  '@plugin/renderer/localFileLinks',
-  '@plugin/renderer/workspaceNavigation',
-  '@plugin/renderer/workspaceRuntime',
-] as const;
-const requiredHostModuleIds: readonly string[] = [
-  ...requiredPluginSdkHostModuleIds,
-  ...rendererUiPluginRuntimeEntries.map((entry) => entry.hostModuleKey).filter(
-    (moduleKey): moduleKey is string => moduleKey !== null,
-  ),
-];
-
-interface RendererPluginEntry {
-  readonly pluginId: string;
-  readonly version: string;
-  readonly rendererUiRange: string;
-  readonly entryUrl: string;
-  readonly cssUrls: readonly string[];
-  readonly localFileLinksAdmission?: string;
-  readonly applicationSurfaceSlot?: 'knowledge-base';
-  readonly requestedApplicationSurfaceSlot?: 'knowledge-base';
-  readonly sourceKind?: string;
-  readonly pluginDir?: string;
-  readonly entryPath?: string;
-}
 
 type RendererEntriesResult =
   | { readonly success: true; readonly data: readonly RendererPluginEntry[] }
@@ -93,8 +73,6 @@ export interface RuntimeRendererPluginLoaderOptions {
   readonly importTimeoutMs?: number;
 }
 
-export type RendererPluginSyncFailureReason = 'import-timeout' | 'error';
-
 export class RendererPluginEntryImportTimeoutError extends Error {
   readonly timeoutMs: number;
 
@@ -105,161 +83,7 @@ export class RendererPluginEntryImportTimeoutError extends Error {
   }
 }
 
-type RendererPluginLoadPhase =
-  | 'entry-start'
-  | 'compatibility-admission'
-  | 'reuse-existing'
-  | 'import-start'
-  | 'import-success'
-  | 'contribution-validate'
-  | 'contribution-validated'
-  | 'register-start'
-  | 'register-success'
-  | 'css-inject'
-  | 'activate-start'
-  | 'activate-success';
-
-interface RendererPluginEntryDiagnostics {
-  readonly pluginId: string;
-  readonly version: string;
-  readonly rendererUiRange: string;
-  readonly entryUrl: string;
-  readonly cssUrls: readonly string[];
-  readonly cssCount: number;
-  readonly sourceKind: string | null;
-  readonly pluginDir: string | null;
-  readonly entryPath: string | null;
-}
-
-interface RendererPluginModuleExportDiagnostics {
-  readonly exportType: string;
-  readonly exportKeys: readonly string[];
-  readonly hasRendererPlugin: boolean;
-  readonly hasDefault: boolean;
-  readonly rendererPluginLooksLikeContribution: boolean;
-  readonly defaultLooksLikeContribution: boolean;
-}
-
-interface RendererPluginContributionDiagnostics {
-  readonly meta: {
-    readonly id: string;
-    readonly name: string;
-    readonly version: string;
-    readonly builtin?: boolean;
-  };
-  readonly documentTypes: readonly {
-    readonly nodeType: string;
-    readonly activeDocumentType: string;
-    readonly fileSessionType?: string;
-    readonly createRequestType: string;
-    readonly label: string;
-  }[];
-  readonly toolCards: readonly string[];
-  readonly documentActionMenus: readonly string[];
-  readonly documentRuntimeLoaders: readonly string[];
-  readonly conversationAgentChoices: readonly string[];
-  readonly conversationInput: {
-    readonly referenceKinds: readonly string[];
-    readonly referenceProviders: readonly string[];
-    readonly accessories: readonly string[];
-  } | null;
-  readonly subrunWorkers: readonly string[];
-  readonly stylesheets: readonly string[];
-}
-
-interface RendererPluginLoadDiagnostics {
-  phase: RendererPluginLoadPhase;
-  readonly entry: RendererPluginEntryDiagnostics;
-  readonly registryBefore: ReturnType<typeof describeRendererPluginRegistryForDiagnostics>;
-  moduleExports: RendererPluginModuleExportDiagnostics;
-  contribution: RendererPluginContributionDiagnostics | null;
-}
-
-export interface RendererPluginSyncFailureDiagnostics {
-  readonly entry: RendererPluginEntryDiagnostics;
-  readonly phase: RendererPluginLoadPhase;
-  readonly reason: RendererPluginSyncFailureReason;
-  readonly moduleExports: RendererPluginModuleExportDiagnostics;
-  readonly contribution: RendererPluginContributionDiagnostics | null;
-  readonly registryBefore: ReturnType<typeof describeRendererPluginRegistryForDiagnostics>;
-  readonly registryAfterCleanup: ReturnType<typeof describeRendererPluginRegistryForDiagnostics>;
-  readonly registeredBefore: boolean;
-  readonly activeBefore: boolean;
-  readonly registeredAfterCleanup: boolean;
-  readonly activeAfterCleanup: boolean;
-  readonly error: Record<string, unknown>;
-}
-
-export interface RendererPluginSyncDiagnostics {
-  readonly processedPluginIds: readonly string[];
-  readonly deactivatedPluginIds: readonly string[];
-  readonly failures: readonly RendererPluginSyncFailureDiagnostics[];
-}
-
-export interface RuntimeRendererPluginLoaderDiagnostics {
-  readonly runId: number;
-  readonly status: 'idle' | 'running' | 'success' | 'failed';
-  readonly startedAt: string | null;
-  readonly completedAt: string | null;
-  readonly hostModules: Record<string, unknown> | null;
-  readonly registryBeforeEntriesApi: ReturnType<typeof describeRendererPluginRegistryForDiagnostics> | null;
-  readonly entries: readonly RendererPluginEntryDiagnostics[];
-  readonly registryAfterSync: ReturnType<typeof describeRendererPluginRegistryForDiagnostics> | null;
-  readonly sync: RendererPluginSyncDiagnostics | null;
-  readonly error: Record<string, unknown> | null;
-}
-
 let rendererPluginLoaderRunId = 0;
-let latestRendererPluginLoaderDiagnostics: RuntimeRendererPluginLoaderDiagnostics = {
-  runId: 0,
-  status: 'idle',
-  startedAt: null,
-  completedAt: null,
-  hostModules: null,
-  registryBeforeEntriesApi: null,
-  entries: [],
-  registryAfterSync: null,
-  sync: null,
-  error: null,
-};
-
-declare global {
-  // 中文说明：文档打开守卫和 registry 不能反向 import loader，否则会形成环依赖。
-  // 这里把最近一次 loader 诊断发布到全局只用于调试日志，不参与业务判断。
-  var __LINNYA_RENDERER_PLUGIN_LOADER_DIAGNOSTICS__: RuntimeRendererPluginLoaderDiagnostics | undefined;
-}
-
-type RuntimeRendererPluginLoaderDiagnosticsListener = (
-  diagnostics: RuntimeRendererPluginLoaderDiagnostics,
-) => void;
-
-const rendererPluginLoaderDiagnosticsListeners = new Set<RuntimeRendererPluginLoaderDiagnosticsListener>();
-
-function publishRendererPluginLoaderDiagnostics(): void {
-  globalThis.__LINNYA_RENDERER_PLUGIN_LOADER_DIAGNOSTICS__ = latestRendererPluginLoaderDiagnostics;
-  const snapshot = latestRendererPluginLoaderDiagnostics;
-  for (const listener of rendererPluginLoaderDiagnosticsListeners) {
-    try {
-      listener(snapshot);
-    } catch (error) {
-      console.error(`${rendererPluginLoaderLogPrefix} diagnostics-listener-failed`, error);
-    }
-  }
-}
-
-/** 订阅 loader 诊断快照，供 App 层投影加载失败提示；监听方异常不影响同步本身。 */
-export function subscribeRuntimeRendererPluginLoaderDiagnostics(
-  listener: RuntimeRendererPluginLoaderDiagnosticsListener,
-): () => void {
-  rendererPluginLoaderDiagnosticsListeners.add(listener);
-  return () => {
-    rendererPluginLoaderDiagnosticsListeners.delete(listener);
-  };
-}
-
-export function getRuntimeRendererPluginLoaderDiagnostics(): RuntimeRendererPluginLoaderDiagnostics {
-  return latestRendererPluginLoaderDiagnostics;
-}
 
 function isRendererPluginEntry(value: unknown): value is RendererPluginEntry {
   if (!isRecord(value)) return false;
@@ -288,233 +112,6 @@ function parseRendererEntriesResult(value: unknown): RendererEntriesResult {
     return { success: false, error: 'renderer 插件入口结构不符合约定' };
   }
   return { success: true, data: value.data };
-}
-
-function describeRendererPluginEntry(entry: RendererPluginEntry): RendererPluginEntryDiagnostics {
-  return {
-    pluginId: entry.pluginId,
-    version: entry.version,
-    rendererUiRange: entry.rendererUiRange,
-    entryUrl: entry.entryUrl,
-    cssUrls: entry.cssUrls,
-    cssCount: entry.cssUrls.length,
-    sourceKind: entry.sourceKind ?? null,
-    pluginDir: entry.pluginDir ?? null,
-    entryPath: entry.entryPath ?? null,
-  };
-}
-
-function summarizeRendererPluginEntry(entry: RendererPluginEntryDiagnostics): Record<string, unknown> {
-  return {
-    pluginId: entry.pluginId,
-    version: entry.version,
-    rendererUiRange: entry.rendererUiRange,
-    sourceKind: entry.sourceKind,
-    entryUrl: entry.entryUrl,
-    cssCount: entry.cssCount,
-    pluginDir: entry.pluginDir,
-    entryPath: entry.entryPath,
-  };
-}
-
-function describeUnknownRendererEntriesResult(value: unknown): Record<string, unknown> {
-  if (!isRecord(value)) {
-    return {
-      resultType: typeof value,
-      isArray: Array.isArray(value),
-    };
-  }
-
-  const data = value.data;
-  return {
-    resultType: 'object',
-    keys: Object.keys(value).sort(),
-    success: value.success,
-    error: value.error,
-    dataType: Array.isArray(data) ? 'array' : typeof data,
-    dataLength: Array.isArray(data) ? data.length : undefined,
-  };
-}
-
-function isRendererPluginContribution(value: unknown): value is RendererPluginContribution {
-  if (!isRecord(value) || !isRecord(value.meta)) {
-    return false;
-  }
-  return typeof value.meta.id === 'string' &&
-    typeof value.meta.name === 'string' &&
-    typeof value.meta.version === 'string' &&
-    typeof value.meta.description === 'string' &&
-    typeof value.meta.developer === 'string' &&
-    (
-      value.stylesheets === undefined ||
-      (
-        Array.isArray(value.stylesheets) &&
-        value.stylesheets.every((item) => typeof item === 'string')
-      )
-    );
-}
-
-function readRendererPluginContribution(moduleExports: unknown): RendererPluginContribution | null {
-  if (!isRecord(moduleExports)) {
-    return null;
-  }
-
-  const candidate = moduleExports.rendererPlugin ?? moduleExports.default;
-  return isRendererPluginContribution(candidate) ? candidate : null;
-}
-
-function describeRendererPluginModuleExports(moduleExports: unknown): RendererPluginModuleExportDiagnostics {
-  if (!isRecord(moduleExports)) {
-    return {
-      exportType: typeof moduleExports,
-      exportKeys: [],
-      hasRendererPlugin: false,
-      hasDefault: false,
-      rendererPluginLooksLikeContribution: false,
-      defaultLooksLikeContribution: false,
-    };
-  }
-
-  return {
-    exportType: 'object',
-    exportKeys: Object.keys(moduleExports).sort(),
-    hasRendererPlugin: moduleExports.rendererPlugin !== undefined,
-    hasDefault: moduleExports.default !== undefined,
-    rendererPluginLooksLikeContribution: isRendererPluginContribution(moduleExports.rendererPlugin),
-    defaultLooksLikeContribution: isRendererPluginContribution(moduleExports.default),
-  };
-}
-
-function describeRendererPluginContribution(
-  contribution: RendererPluginContribution,
-): RendererPluginContributionDiagnostics {
-  return {
-    meta: {
-      id: contribution.meta.id,
-      name: contribution.meta.name,
-      version: contribution.meta.version,
-      builtin: contribution.meta.builtin,
-    },
-    documentTypes: (contribution.documentTypes ?? []).map((documentType) => ({
-      nodeType: documentType.nodeType,
-      activeDocumentType: documentType.activeDocumentType,
-      fileSessionType: documentType.fileSessionType,
-      createRequestType: documentType.createRequestType,
-      label: documentType.label,
-    })),
-    toolCards: Object.keys(contribution.toolCards ?? {}).sort(),
-    documentActionMenus: (contribution.documentActionMenus ?? [])
-      .map((item) => item.activeDocumentType)
-      .sort(),
-    documentRuntimeLoaders: (contribution.documentRuntimeLoaders ?? [])
-      .map((item) => item.activeDocumentType)
-      .sort(),
-    conversationAgentChoices: (contribution.conversationAgentChoices ?? [])
-      .map((item) => item.id)
-      .sort(),
-    conversationInput: contribution.conversationInput
-      ? {
-          referenceKinds: contribution.conversationInput.referenceKinds
-            .map(kind => kind.kind)
-            .sort(),
-          referenceProviders: contribution.conversationInput.referenceProviders
-            .map(provider => provider.id)
-            .sort(),
-          accessories: (contribution.conversationInput.accessories ?? [])
-            .map(accessory => accessory.id)
-            .sort(),
-        }
-      : null,
-    subrunWorkers: (contribution.subrunWorkers ?? []).map(worker => worker.id).sort(),
-    stylesheets: contribution.stylesheets ?? [],
-  };
-}
-
-function describeRendererPluginHostModules(): Record<string, unknown> {
-  const hostModules = window.__LINNYA_RENDERER_PLUGIN_HOST_MODULES__;
-  if (!hostModules) {
-    return {
-      installed: false,
-      hasVue: false,
-      hasPinia: false,
-      moduleCount: 0,
-      moduleKeys: [],
-      missingRequiredModules: requiredHostModuleIds,
-    };
-  }
-
-  const moduleKeys = Object.keys(hostModules.modules).sort();
-  const moduleKeySet = new Set(moduleKeys);
-  return {
-    installed: true,
-    hasVue: !!hostModules.vue,
-    hasPinia: !!hostModules.pinia,
-    moduleCount: moduleKeys.length,
-    moduleKeys,
-    missingRequiredModules: requiredHostModuleIds.filter((moduleId) => !moduleKeySet.has(moduleId)),
-  };
-}
-
-function describeRendererPluginError(error: unknown): Record<string, unknown> {
-  if (error instanceof Error) {
-    return {
-      name: error.name,
-      message: error.message,
-      stack: error.stack,
-    };
-  }
-  return {
-    name: typeof error,
-    message: String(error),
-  };
-}
-
-function summarizeRendererPluginError(error: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
-  if (!error) return null;
-  return {
-    name: error.name ?? null,
-    message: error.message ?? null,
-  };
-}
-
-function summarizeRendererRegistry(
-  registry: ReturnType<typeof describeRendererPluginRegistryForDiagnostics>,
-): Record<string, unknown> {
-  return {
-    registeredPluginIds: registry.registeredPluginIds,
-    activePluginIds: registry.activePluginIds,
-    documentTypes: registry.documentTypes.map((documentType) => ({
-      pluginId: documentType.pluginId,
-      nodeType: documentType.nodeType,
-      activeDocumentType: documentType.activeDocumentType,
-    })),
-    conversationInputs: registry.conversationInputs,
-  };
-}
-
-function hasPluginInRegistrySnapshot(
-  snapshot: ReturnType<typeof describeRendererPluginRegistryForDiagnostics>,
-  pluginId: string,
-): boolean {
-  return snapshot.registeredPluginIds.includes(pluginId);
-}
-
-function hasActivePluginInRegistrySnapshot(
-  snapshot: ReturnType<typeof describeRendererPluginRegistryForDiagnostics>,
-  pluginId: string,
-): boolean {
-  return snapshot.activePluginIds.includes(pluginId);
-}
-
-function logRendererPluginLoadStep(
-  phase: RendererPluginLoadPhase,
-  entry: RendererPluginEntry,
-  details: Record<string, unknown> = {},
-): void {
-  console.info(`${rendererPluginLoaderLogPrefix} ${phase}`, {
-    entry: describeRendererPluginEntry(entry),
-    ...details,
-  });
 }
 
 function assertRendererUiCompatibility(entry: RendererPluginEntry): void {
@@ -816,7 +413,7 @@ async function syncRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOp
   const span = startPerfSpan('startup', 'plugin-registration', {
     details: { runId },
   });
-  latestRendererPluginLoaderDiagnostics = {
+  setRendererPluginLoaderDiagnostics({
     runId,
     status: 'running',
     startedAt: new Date().toISOString(),
@@ -827,22 +424,23 @@ async function syncRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOp
     registryAfterSync: null,
     sync: null,
     error: null,
-  };
+  });
   publishRendererPluginLoaderDiagnostics();
   try {
     await syncRendererPluginSnapshot(options, runId);
+    const diagnostics = getRuntimeRendererPluginLoaderDiagnostics();
     span.end({
-      status: latestRendererPluginLoaderDiagnostics.status,
-      entryCount: latestRendererPluginLoaderDiagnostics.entries.length,
+      status: diagnostics.status,
+      entryCount: diagnostics.entries.length,
     });
   } catch (error) {
     // 入口列表或宿主模块本身也可能拒绝，文档类型查询需要看到这轮登记的终态。
-    latestRendererPluginLoaderDiagnostics = {
-      ...latestRendererPluginLoaderDiagnostics,
+    setRendererPluginLoaderDiagnostics({
+      ...getRuntimeRendererPluginLoaderDiagnostics(),
       status: 'failed',
       completedAt: new Date().toISOString(),
       error: describeRendererPluginError(error),
-    };
+    });
     publishRendererPluginLoaderDiagnostics();
     span.end({ status: 'failed' });
     throw error;
@@ -854,7 +452,11 @@ async function syncRendererPluginSnapshot(options: RuntimeRendererPluginLoaderOp
   if (!rendererEntriesApi) {
     const hostModules = describeRendererPluginHostModules();
     const registry = describeRendererPluginRegistryForDiagnostics();
-    latestRendererPluginLoaderDiagnostics = { ...latestRendererPluginLoaderDiagnostics, hostModules, registryBeforeEntriesApi: registry };
+    setRendererPluginLoaderDiagnostics({
+      ...getRuntimeRendererPluginLoaderDiagnostics(),
+      hostModules,
+      registryBeforeEntriesApi: registry,
+    });
     console.error(`${rendererPluginLoaderLogPrefix} renderer-entries-api-missing`, { hostModules, registry });
     throw new Error(`${rendererPluginLoaderLogPrefix} renderer 插件入口 API 不可用`);
   }
@@ -863,10 +465,10 @@ async function syncRendererPluginSnapshot(options: RuntimeRendererPluginLoaderOp
   console.info(`${rendererPluginLoaderLogPrefix} renderer-entries-api-start`, {
     registryBeforeEntriesApi,
   });
-  latestRendererPluginLoaderDiagnostics = {
-    ...latestRendererPluginLoaderDiagnostics,
+  setRendererPluginLoaderDiagnostics({
+    ...getRuntimeRendererPluginLoaderDiagnostics(),
     registryBeforeEntriesApi,
-  };
+  });
   publishRendererPluginLoaderDiagnostics();
 
   // 宿主模块装载（Renderer 动态 import）与入口清单读取（Main IPC）彼此独立，并行执行避免串行等待；
@@ -879,10 +481,10 @@ async function syncRendererPluginSnapshot(options: RuntimeRendererPluginLoaderOp
 
   const hostModules = describeRendererPluginHostModules();
   console.info(`${rendererPluginLoaderLogPrefix} host-modules-installed`, hostModules);
-  latestRendererPluginLoaderDiagnostics = {
-    ...latestRendererPluginLoaderDiagnostics,
+  setRendererPluginLoaderDiagnostics({
+    ...getRuntimeRendererPluginLoaderDiagnostics(),
     hostModules,
-  };
+  });
   publishRendererPluginLoaderDiagnostics();
   const result = parseRendererEntriesResult(rawResult);
   if (!result.success) {
@@ -897,10 +499,10 @@ async function syncRendererPluginSnapshot(options: RuntimeRendererPluginLoaderOp
 
   const importEntry = options.importEntry ?? importRuntimeRendererPluginEntry;
   const entries = result.data.map(describeRendererPluginEntry);
-  latestRendererPluginLoaderDiagnostics = {
-    ...latestRendererPluginLoaderDiagnostics,
+  setRendererPluginLoaderDiagnostics({
+    ...getRuntimeRendererPluginLoaderDiagnostics(),
     entries,
-  };
+  });
   publishRendererPluginLoaderDiagnostics();
   console.info(`${rendererPluginLoaderLogPrefix} renderer-entries-resolved`, {
     runId,
@@ -915,14 +517,14 @@ async function syncRendererPluginSnapshot(options: RuntimeRendererPluginLoaderOp
     options.importTimeoutMs ?? RENDERER_PLUGIN_ENTRY_IMPORT_TIMEOUT_MS,
   );
   const registryAfterSync = describeRendererPluginRegistryForDiagnostics();
-  latestRendererPluginLoaderDiagnostics = {
-    ...latestRendererPluginLoaderDiagnostics,
+  setRendererPluginLoaderDiagnostics({
+    ...getRuntimeRendererPluginLoaderDiagnostics(),
     status: sync.failures.length > 0 ? 'failed' : 'success',
     completedAt: new Date().toISOString(),
     registryAfterSync,
     sync,
     error: sync.failures[0]?.error ?? null,
-  };
+  });
   publishRendererPluginLoaderDiagnostics();
   console.info(`${rendererPluginLoaderLogPrefix} sync-complete`, {
     runId,
