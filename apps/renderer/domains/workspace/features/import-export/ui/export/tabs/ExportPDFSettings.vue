@@ -25,26 +25,12 @@
       <label class="form-label">{{ workspaceMessage('workspace.export.pdf.orientation') }}</label>
       <div class="control-area">
         <div class="radio-options">
-          <div class="workspace-export-radio-item">
-            <input 
-              class="workspace-export-radio-input"
-              type="radio" 
-              id="orientation-portrait" 
-              value="portrait" 
-              v-model="settings.orientation"
-            >
-            <label for="orientation-portrait">{{ workspaceMessage('workspace.export.pdf.orientationPortrait') }}</label>
-          </div>
-          <div class="workspace-export-radio-item">
-            <input 
-              class="workspace-export-radio-input"
-              type="radio" 
-              id="orientation-landscape" 
-              value="landscape" 
-              v-model="settings.orientation"
-            >
-            <label for="orientation-landscape">{{ workspaceMessage('workspace.export.pdf.orientationLandscape') }}</label>
-          </div>
+          <CustomRadio v-model="settings.orientation" value="portrait" name="export-pdf-orientation">
+            {{ workspaceMessage('workspace.export.pdf.orientationPortrait') }}
+          </CustomRadio>
+          <CustomRadio v-model="settings.orientation" value="landscape" name="export-pdf-orientation">
+            {{ workspaceMessage('workspace.export.pdf.orientationLandscape') }}
+          </CustomRadio>
         </div>
       </div>
     </div>
@@ -99,7 +85,7 @@
 
 <script setup>
 import { reactive, watch, onMounted } from 'vue';
-import { CustomNumberInput } from '@linnya/renderer-ui';
+import { CustomNumberInput, CustomRadio } from '@linnya/renderer-ui';
 import { CustomSelect } from '@linnya/renderer-ui';
 import { useWorkspaceLocalization } from '../../../../../ui/useWorkspaceLocalization';
 

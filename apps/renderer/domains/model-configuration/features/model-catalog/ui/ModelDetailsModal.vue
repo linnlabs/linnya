@@ -16,10 +16,9 @@
           settingsMessage('settings.modelDetails.displayName.label')
         }}</label>
         <div class="control-area">
-          <input
-            type="text"
+          <CustomTextInput
             v-model="editForm.display_name"
-            class="settings-input"
+            class="model-details-text-input"
             :placeholder="settingsMessage('settings.modelDetails.displayName.placeholder')"
             :disabled="modalState.isProcessing"
           />
@@ -32,10 +31,9 @@
           settingsMessage('settings.modelDetails.modelName.label')
         }}</label>
         <div class="control-area">
-          <input
-            type="text"
+          <CustomTextInput
             v-model="editForm.model_name"
-            class="settings-input"
+            class="model-details-text-input"
             :placeholder="settingsMessage('settings.modelDetails.modelName.placeholder')"
             :disabled="modalState.isProcessing"
           />
@@ -162,7 +160,7 @@
 import { reactive, watch, computed } from 'vue';
 import type { ModelCatalogItem } from '../definitions/modelCatalog';
 import type { EditableLanguageModelIssue } from '../definitions/editableLanguageModel';
-import { ActionButtons, CustomNumberInput, Modal, Switch } from '@linnya/renderer-ui';
+import { ActionButtons, CustomNumberInput, CustomTextInput, Modal, Switch } from '@linnya/renderer-ui';
 import { confirm } from '@shared/composables/confirmDialog';
 import { useSettingsLocalization } from '@/domains/settings/public';
 import { buildEditableCapabilityModelUpdate } from '../functions/buildEditableCapabilityModelUpdate';
