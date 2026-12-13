@@ -341,14 +341,12 @@ shape 回放存量卡片，但这些 schema 不得重新用于注册 Agent execu
 操作、文档身份与标准 diagnostics；`edit_file` 额外保留实际替换数量。Markdown edits 和插件内部写入详情
 不进入公共结果。插件节点类型按稳定标识符接纳，具体 owner 与启用状态由文档类型 registry 判定。
 
-`read_file` 的 `view` 只选择普通读取或 VFS DocumentView，不声明文件媒体类型。conversation 文件
-只传 locator；reader 按真实内容识别文本或图片，图片通过模型附件返回且不接受行或字符窗口。普通文本
-窗口的默认值由 owner schema 在 admission 后物化，公开工具 schema 不用 default 诱导模型给图片补齐文本参数。
+`read_file` 的 `view` 选择读取方式，物理文件的媒体类型由 reader 按内容识别。默认 `text` 读取普通文本、图片或 PDF 文字层，`document` 仅适用于 Workspace locator 或 inode。`conversation:` 和 `file:` 下的 PDF 可用 `pages` 指定页码或范围，用 `find` 查找文字，或用 `page_image` 配合单页 `pages` 请求页图。页图不能同时查找，PDF 和图片都不接受行或字符窗口。普通文本窗口的默认值由 owner schema 在 admission 后物化，公开工具 schema 不用 default 诱导模型给图片补齐文本参数。详见[物理文件读取规则](../../src/app-hosts/linnya/application/file-read/README.md#pdf-按页读取)。
 
 Conversation CLI 的 `audit.workspace_documents` 只交换诊断严重度计数、调用身份与截断数，
 独立合同位于 `src/conversation-control/workspaceDocumentAudit.ts`。诊断 code/message/target
 没有安全文本保证，均不进入导出；工具保存成功、诊断结果和内容质量不得合成一个成功布尔值。
-该必填响应变化始于wire protocol 2；protocol 3起同时要求status/watch的`command_approvals`，当前protocol为9。旧CLI通过明确版本拒绝后升级，不能宽松双读。
+该响应字段从控制协议 2 起必填，协议 3 起还要求 `status/watch` 提供 `command_approvals`。当前版本以 [`CONVERSATION_CONTROL_PROTOCOL_VERSION`](./src/conversation-control/protocol.ts) 为准。版本不匹配时拒绝连接，CLI 与 Host 需同步升级。
 
 `grep` 新 producer 的 `truncated` 表示搜索范围或匹配输出不完整，不只是命中条数达到上限。索引的 `truncated_files` 必须包含缓存复用后的前缀覆盖事实；零命中仍有可能未搜全。字段形状不变，历史响应 reader 不追溯拒绝旧的矛盾结果。完整性由 Workspace VFS producer 与真实 SQLite 业务测试保证，不由 schema 猜测未保存的历史覆盖范围。
 

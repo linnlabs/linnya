@@ -895,7 +895,7 @@ describe('conversation-control use case', () => {
     });
   });
 
-  it('plugin_cli 调用的回执带会话目录本机路径，其他工具不带', async () => {
+  it('plugin_cli 和 core_cli 的回执都带会话目录本机路径，write_file 不带', async () => {
     const test = fixture();
     const pluginCall = await test.useCase.tools({
       schema_version: 1,

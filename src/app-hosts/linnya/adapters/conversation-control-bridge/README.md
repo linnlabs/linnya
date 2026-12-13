@@ -13,7 +13,7 @@ POST /api/v1/conversation-control/commands
 
 `handshake` 返回协议版本、App 实例 ID、实际能力、源码根/分支/当前审计档位和请求/watch 上限；`commands` 使用共享 strict schema 接纳与返回命令。非法 JSON、超限 body、合同错误和 use-case 错误都投影为稳定 JSON，不落到 Express HTML 错误页。
 
-当前握手声明 `send / models / projects / list / messages / status / resume / respond / stop / result / audit / audit_level / tools / command_approvals`。
+握手能力由 [`LINNYA_CONVERSATION_CONTROL_CAPABILITIES`](./definitions/conversationControlBridge.ts) 定义，源码和生产 Host 都公告 `skills / send / models / projects / list / messages / status / resume / respond / stop / result / tools / command_approvals`。
 
 源码 Host 始终公告 `audit / audit_level`，`off` 只关闭新 run 的记录。生产 Host 不公告这两项能力，
 use case 也会拒绝直接请求，提示“生产环境不提供审计”（见 [Audit](../../../../domains/audit/README.md)）。

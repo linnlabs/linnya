@@ -1,6 +1,6 @@
 # Conversation Control Use Case
 
-本 feature 是 Linnya Conversation 外部控制动作的产品级 use case。它把 `send / models / projects / list / messages / status / resume / respond / stop / result / audit / audit_level / tools / command_approvals` 编排到现有模型目录、Flow、run registry、durable history、工具目录和执行审计 ports，供 CLI 等入口复用。
+本 feature 是 Linnya Conversation 外部控制动作的产品级 use case。它将会话、项目、模型、工具、命令审批、审计和 `skills` 管理请求交给对应的业务端口执行，供 CLI 等入口复用。完整能力清单和不同 Host 的公告规则见[控制桥接口](../../adapters/conversation-control-bridge/README.md#接口)。
 
 它不拥有 HTTP、鉴权、命令行解析、数据库 SQL 或 Agent runtime。本地传输位于 [Conversation Control Bridge](../../adapters/conversation-control-bridge/README.md)。
 控制协议版本由 [`CONVERSATION_CONTROL_PROTOCOL_VERSION`](../../../../../packages/schemas/src/conversation-control/protocol.ts) 定义。CLI 与 Host 必须使用相同的协议版本。
@@ -16,6 +16,7 @@
 | `ConversationControlModelCatalogPort` | 查询安全模型投影，并按统一运行可用性规则校验显式 Chat/图片模型 |
 | `ConversationControlHistoryPort` | 会话列表、消息窗口、指定 run 最终回答、会话 Agent 选择 |
 | `ConversationControlToolCatalogPort` | 读取当前获准 CLI 工具的正式描述和 schema，复用工具的参数校验 |
+| `SkillManagementPort` | 将 `skills` 请求交给 [Skills](../../../../features/skills/README.md) 处理 |
 | `CommandApprovalControlPort` | 从唯一Commands owner读取审批投影、按精确身份提交单次回复 |
 | `AuditControlPort` | 查询/修改当前源码实例默认档位；生产身份拒绝 |
 | `ExecutionAuditExportUseCase` | 关联 RunRegistry、EventStore、Command Audit 与 Telemetry 的安全只读执行摘要 |
@@ -51,12 +52,12 @@ use case 只依赖这些窄接口，不导入 Express、Electron route 或 SQLit
   tool failure，不输出诊断 code/message/target，也不从零 error 推断编译通过。
 - `tools` 默认开放五个 Workspace 工具：`list_files / read_file / grep / write_file / edit_file`，以及 `plugin_cli`（执行规则见 [plugin_cli 工具运行时](../plugin-cli-tool/README.md)）、`core_cli` 和 `tool_output_read`。`web_access` 临时开放或关闭 `web_search / web_read / image_search`；状态归当前 use case 实例，Host 重启重置为关闭，不进入用户设置。`list / describe` 读取真实 Tool registry schema；`call` 必须绑定项目或已有 Conversation，并复用正式 Flow admission 与 ToolNode 执行。
 - `tools call` 留在对话里的那条用户消息由 `functions/formatCliToolCallMessage.ts` 生成：文件类工具写工具名；`plugin_cli` / `core_cli` 写实际运行的命令与子命令（例如 `linnya-slides export`），短名规则与工具卡标题共用 `@app/schemas` 的 `formatCliCommandName`。这里只按展示合同读参数，不改写、不参与准入。
-- `plugin_cli` 的 `call` 回执额外带 `conversation_directory`：该会话工作目录的本机路径，由会话目录准入端口解析，只回给命令行调用方，不进入工具结果、事件或界面。其他工具的回执不带它。
+- `plugin_cli` 和 `core_cli` 的 `call` 回执都带 `conversation_directory`。该路径由会话目录准入端口解析，只回给命令行调用方，不进入工具结果、事件或界面。其他工具的回执不带它。CLI 用这个目录核对命令报告中的文件，找到实际产物时才输出 `conversation_files`。
 - `tools call` 先使用工具 registry 的同一个 `validateArguments` 做命令准入。非法 locator、双身份等返回 `invalid_request`（CLI 退出 2），不创建运行。ToolNode 继续拥有所有调用方的执行前 admission，CLI 不复制 locator 或工具参数规则。
-- 只给项目时续用同一执行者在该项目最近一段 CLI 会话：会话由 Linnya CLI 创建（会话 metadata 的 `origin: linnya_cli`）、由同一执行者创建、距上次活动不超过 30 分钟，取最近的一段，它当前没有前台运行才续用；没有就新建一段前端可见的会话，运行前由事件库一次写入身份行、标题 `<调用方名称> · YYYY-MM-DD HH:mm`（调用方没报名称时是 `Linnya CLI`）与入口标记。`new_session: true` 总是新建；自己最近那段正在运行时也新建，不排队、不并入。响应的 `conversation_reused` 说明本次是否续用。`send` 仍各自独立成会话。
+- 只给项目时，[会话选择规则](./functions/cliToolSession.ts)从该项目会话列表的前 50 条（含置顶会话）中选取同一执行者创建、标记为 `origin: linnya_cli`、距上次活动不超过 30 分钟的最近一段。只有该会话能接纳前台运行时才续用，响应的 `conversation_reused` 为 `true`。没有候选、最近一段正忙或指定 `new_session: true` 时都新建，不排队，也不改用更早的会话。新会话在前端可见，运行前由事件库一次写入身份行、标题 `<调用方名称> · YYYY-MM-DD HH:mm`（调用方没报名称时是 `Linnya CLI`）与入口标记。显式指定 `conversation_id` 时不做自动选择，不能同时要求新建。
 - **CLI 会话属于谁。** 创建者是会话里最早一次根运行登记的外部发件人（运行元数据 `externalSender`，见下条），与标题里的调用方名称一致；不另存一份，免得两处不一致。“同一执行者”看自报名称是否相同，都没报名称也算同一个，报了和没报的不混用。之后有人用 `conversation_id` 显式接着这段会话调用，不改变它属于谁。建好会话后运行没能启动、没有运行记录的会话说不清是谁的，谁都不续用。候选是该项目 30 分钟内活动过的 CLI 会话，通常只有几段，逐段读运行记录。
 - **`send` 新建会话的标题。** 不带 `conversation_id` 的 `send` 每次新建一段会话，运行前写入标题：消息第一行的前 40 个字。外部发起的运行不经过界面的自动起标题，不写就一直是数据库默认的 `New Chat`。标题不带调用方名称（侧栏窄，名称在前会挤掉内容；发件人已标在消息上），也不写入口标记：带了入口标记就会被只给项目的工具调用续用，把零散调用记进交给 Linnya Agent 的对话。`send` 不自动续用旧会话，接着发要带 `conversation_id`。
-- **发件人。** `send` 与 `tools call` 接纳时在这条 `user_input` 事件的 metadata 里记下 `sender: { entry: 'linnya_cli', name? }`（`functions/externalSender.ts`）：`entry` 是 Host 确认的入口，`name` 是请求里的 `executor_name`，调用方自报、可缺省。它沿三条路走：UI 投影把它放进用户消息 payload，界面在气泡上方标出“来自 X · CLI”；对话流程登记运行时写入运行元数据 `externalSender`；[行动账本](../../../../domains/action-ledger/README.md#执行者与作者)登记改动时从根运行读出名称存下。名称只用于显示，命令审批、工具准入、项目作用域等任何判断都不读它；`respond`、`approval-reply`、`stop` 不带名称。只给项目的工具调用按名称把各家调用分进各自的会话（上条），这是整理对话用的分组，不是权限边界：冒用别人的名称最多是续用到那段会话里，准入与审批照常按会话和运行判断。
+- **发件人。** `send` 与 `tools call` 接纳时在这条 `user_input` 事件的 metadata 里记下 `sender: { entry: 'linnya_cli', name? }`（`functions/externalSender.ts`）：`entry` 是 Host 确认的入口，`name` 是请求里的 `executor_name`，调用方自报、可缺省。它沿三条路走：UI 投影把它放进用户消息 payload，界面在气泡上方标出“来自 X · CLI”；对话流程登记运行时写入运行元数据 `externalSender`；[行动账本](../../../../domains/action-ledger/README.md#执行者与作者)登记改动时从根运行读出名称存下。名称用于显示和工具会话分组，命令审批、工具准入、项目作用域等权限判断都不读它。`respond`、`approval-reply`、`stop` 不带名称。冒用别人的名称可能续用到那段会话，准入与审批仍按会话和运行判断。
 - **等人时叫到人。** 带发件人的运行停下来等用户批准或回答时，Desktop 通知用户一次，见 [`external-run-attention`](../external-run-attention/README.md)。`status --watch` 因命令审批返回而当前只有用户能批准时，CLI 以 `approval_requires_user`（退出码 9）结束。
 - 只给 Conversation 时从历史 owner 解析项目；同时提供时必须一致。Workspace locator 本身不携带项目身份，禁止按当前前端页面或文件存在性猜测作用域。
 - Host 工具请求使用 `yield_after_batch`：完整工具批次结算后结束 run，不调用 LLM。工具 decision/output、权限、审计、pending revision 与 UI projection 仍走普通工具链，不能在本 feature 复制工具执行逻辑。
