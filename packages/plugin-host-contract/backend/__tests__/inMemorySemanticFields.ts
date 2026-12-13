@@ -4,7 +4,7 @@ import {
   assertEditedValueCanRevert, assertNewSemanticName, assertNotBuiltinFieldName, cleanNewSemanticPropertyName,
   cleanSemanticName, editSemanticOptions, findAvailableSemanticPropertyName, keepExistingOptions,
   scheduleSemanticValue, validateRoleBindings, validateRelationTag, normalizeSemanticValue, planSemanticTypeChange, requireSupportedFieldStorage, SemanticLayerError, translateSchemaChangeValue,
-  type SemanticCreator, type SemanticPropertyDefinition, type SemanticValue, type SemanticValueType,
+  type SemanticCreator, type SemanticNumberToText, type SemanticPropertyDefinition, type SemanticValue, type SemanticValueType,
 } from '@app/schemas/semantic-field-values';
 import type { SemanticFieldPort } from '../semanticFields.ts';
 import type { SemanticRecord, SemanticRecordValue } from '../semanticRecords.ts';
@@ -85,17 +85,20 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], owne
       if (!state || state.deleted || state.tagId !== tagId) throw new SemanticLayerError('field_not_available', '字段不在当前标签中');
       return state;
     }
-    function impact(fieldId: string, toType: SemanticValueType) {
+    function plan(fieldId: string, toType: SemanticValueType, numberToText?: SemanticNumberToText) {
       const before = requireField(fieldId);
       if (before.property.generated) throw new SemanticLayerError('readonly_property', '自动编号字段不能改型');
       const values = valued(fieldId);
+      const visible = new Set(values.filter(row => row.visible).map(row => row.ref.id));
+      const { preview, outcomes } = planSemanticTypeChange(
+        before.property, toType, values, [], randomUUID, ref => visible.has(ref.id), numberToText
+      );
       const hash = createHash('sha256').update(JSON.stringify([fieldId, toType]));
-      for (const row of values) hash.update(JSON.stringify([row.ref.kind, row.ref.id, row.value]));
-      return { before, values, impactKey: hash.digest('hex') };
-    }
-    function plan(input: ReturnType<typeof impact>, toType: SemanticValueType) {
-      const visible = new Set(input.values.filter(row => row.visible).map(row => row.ref.id));
-      return planSemanticTypeChange(input.before.property, toType, input.values, [], randomUUID, ref => visible.has(ref.id));
+      for (const {row, outcome} of outcomes) {
+        hash.update(JSON.stringify([row.ref.kind, row.ref.id, row.value]));
+        if (toType === 'text' && typeof row.value === 'number') hash.update(JSON.stringify(outcome));
+      }
+      return { before, preview, outcomes, impactKey: hash.digest('hex') };
     }
 
     return {
@@ -167,25 +170,25 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], owne
         });
         return publish({ kind: 'update_options', before, after: { ...before, property }, cells });
       },
-      previewType(fieldId, storage) {
+      previewType(fieldId, storage, numberToText) {
         const toType = requireSupportedFieldStorage(storage);
-        const input = impact(fieldId, toType);
-        const { preview } = plan(input, toType);
+        const { preview, impactKey } = plan(fieldId, toType, numberToText);
         const samples = [...preview.samples.converted, ...preview.samples.failed, ...preview.samples.emptied];
-        return { definitionRevision: revision, impactKey: input.impactKey, affected: preview.total, cleared: preview.failed + preview.emptied,
+        return { definitionRevision: revision, impactKey, affected: preview.total, cleared: preview.failed + preview.emptied,
           samples: samples.map(({ ref, from, to }) => ({ object: ref, from, to })) };
       },
-      withTypeConfirmation(field,storage,confirmation,run) { return run(() => this.confirmType(field,storage,confirmation)); },
+      withTypeConfirmation(field, storage, confirmation, run, numberToText) {
+        return run(() => this.confirmType(field, storage, confirmation, numberToText));
+      },
       withUndo(id,run) { return run(() => this.undo(id)); },
-      confirmType(fieldId, storage, confirmation) {
+      confirmType(fieldId, storage, confirmation, numberToText) {
         if (confirmation.definitionRevision !== revision) return { kind: 'preview_stale' };
         const toType = requireSupportedFieldStorage(storage);
-        const input = impact(fieldId, toType);
-        if (input.impactKey !== confirmation.impactKey) return { kind: 'preview_stale' };
-        const { preview, outcomes } = plan(input, toType);
-        const after = { ...input.before, property: { ...input.before.property, valueType: toType, options: preview.toOptions } };
+        const { before, preview, outcomes, impactKey } = plan(fieldId, toType, numberToText);
+        if (impactKey !== confirmation.impactKey) return { kind: 'preview_stale' };
+        const after = { ...before, property: { ...before.property, valueType: toType, options: preview.toOptions } };
         const cells = outcomes.map(({ row, outcome }) => ({ id: row.ref.id, before: row.value, after: outcome.kind === 'converted' ? outcome.value : undefined }));
-        return { kind: 'changed', ...publish({ kind: 'change_property_type', before: input.before, after, cells }) };
+        return { kind: 'changed', ...publish({ kind: 'change_property_type', before, after, cells }) };
       },
       undo(changeId) {
         const batch = changes.get(changeId);

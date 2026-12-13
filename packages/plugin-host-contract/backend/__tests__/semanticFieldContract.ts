@@ -85,6 +85,28 @@ export function defineSemanticFieldContract(name: string, arrange: () => Semanti
       expect(fields.list()[0].valueType).toBe('text');
     });
 
+    it('数字转文字的确认绑定整列结果，不能用不同写法提交预览外的值', () => {
+      const { fields, add, read } = arrange();
+      const { id } = fields.create({ name: '读数', valueType: 'number' });
+      const rows = [1, 2, 3, 4, 5, 6].map(value => add({ [id]: value }));
+      const format = (value: number) => `${value} mm`;
+      const preview = fields.previewType(id, 'text', format);
+      expect(preview).toMatchObject({ affected: 6, cleared: 0 });
+      expect(preview.samples).toHaveLength(5);
+      const unseen = rows.find(row => !preview.samples.some(sample => sample.object.id === row));
+      assert(unseen);
+      const original = read(unseen).values[id];
+      assert(typeof original === 'number');
+      const mismatch = (value: number) => value === original ? String(value) : format(value);
+      expect(fields.confirmType(id, 'text', preview, mismatch)).toEqual({ kind: 'preview_stale' });
+      expect(read(unseen).values[id]).toBe(original);
+      const change = fields.confirmType(id, 'text', preview, format);
+      assert.equal(change.kind, 'changed');
+      expect(read(unseen).values[id]).toBe(format(original));
+      fields.undo(change.changeId);
+      expect(read(unseen).values[id]).toBe(original);
+    });
+
     it('有序引用、选定附件、执行者和周期都能写入、预览改型、确认并按原结构撤回', () => {
       const { fields, add, set, read, assetId } = arrange();
       const target = add({});

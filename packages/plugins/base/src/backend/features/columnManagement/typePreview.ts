@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { SemanticFieldPort, SemanticFieldDefinition } from '@plugin/backend/semanticFields';
+import type { SemanticFieldPort, SemanticFieldDefinition, SemanticNumberToText } from '@plugin/backend/semanticFields';
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
 import type { BaseColumnPreview } from '../../../shared/definitions/columnOperations';
 import type { BaseColumn } from '../baseDocument/layout';
@@ -32,6 +32,25 @@ export function assertRetypable(
       '自动编号由系统分配，不能改成其他类型；要编号请新建一列自动编号。'
     );
 }
+/** 共享字段只有一份值。按发起表的当前显示改写，不能沿用切换显示之前的旧格式。 */
+export function columnNumberToText(
+  col: BaseColumn,
+  field: SemanticFieldDefinition,
+  target: BaseColumnTypeId
+): SemanticNumberToText | undefined {
+  if (target !== 'text') return;
+  const source = presentedType(col, field);
+  if (source !== 'currency' && source !== 'percent' && source !== 'rating') return;
+  const settings = source === col.type ? col.settings : undefined;
+  const context = { columnId: col.columnId, options: [], settings };
+  return value => {
+    // 给 Agent 的文字保留精度且可能使用币种代码，转文字要和网格及历史记录一致。
+    const text = baseColumnTypes[source].storedLabel(value, context);
+    if (text === undefined) throw new ColumnFailure('invalid_cell', '该值无法按当前列格式显示。');
+    return text;
+  };
+}
+
 export function typePreview(
   fields: SemanticFieldPort,
   field: SemanticFieldDefinition,
@@ -44,7 +63,11 @@ export function typePreview(
   assertRetypable(col, field, type);
   const storage = baseColumnTypes[type].storage;
   if (storage !== field.valueType)
-    return { ...fields.previewType(field.id, storage), expectedLayoutRevision: revision, type };
+    return {
+      ...fields.previewType(field.id, storage, columnNumberToText(col, field, type)),
+      expectedLayoutRevision: revision,
+      type,
+    };
   // 同存储的显示类型（状态与单选、数字与货币等）只改本表的呈现，无须让 Core 重写整列值。
   // 新写入才有的约束（邮箱格式、评分范围）不追溯旧值，旧值按存储原样显示。
   const impactKey = createHash('sha256')

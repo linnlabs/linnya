@@ -3,6 +3,7 @@ import { parseSemanticCalendarDay, parseSemanticCheckbox, parseSemanticNumber, s
 import { isStructuredStorage, normalizeSemanticValue } from './normalizeSemanticValue';
 import {
   SemanticLayerError,
+  type SemanticNumberToText,
   type SemanticPropertyDefinition,
   type SemanticSelectOption,
   type SemanticValue,
@@ -92,7 +93,8 @@ export function convertSemanticValue(
   from: SemanticPropertyDefinition,
   value: SemanticValue,
   toType: SemanticValueType,
-  toOptions: readonly SemanticSelectOption[]
+  toOptions: readonly SemanticSelectOption[],
+  numberToText?: SemanticNumberToText
 ): ConversionOutcome {
   // 身份、归属和时间表都不能从一段显示文字推断。转出时只有文字能完整保留原结构。
   if (isStructuredStorage(from.valueType)) return toType === 'text' ? { kind: 'converted', value: semanticValueText(from, value) } : { kind: 'failed' };
@@ -113,7 +115,10 @@ export function convertSemanticValue(
   if (from.valueType === 'multi_select' && toType === 'select' && Array.isArray(value)) {
     return value.length === 1 && typeof value[0] === 'string' ? { kind: 'converted', value: value[0] } : { kind: 'failed' };
   }
-  const raw = semanticValueText(from, value);
+  // 其他类型仍按原值解析，不能把显示用的符号带入选项生成或数值判断。
+  const raw = toType === 'text' && typeof value === 'number' && numberToText
+    ? numberToText(value)
+    : semanticValueText(from, value);
   const text = raw.trim();
   if (text === '') return { kind: 'emptied' };
   const option = (name: string) => toOptions.find(candidate => optionKey(candidate.name) === optionKey(name))?.id;

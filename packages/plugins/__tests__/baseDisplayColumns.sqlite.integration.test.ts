@@ -334,6 +334,35 @@ it('shows old display-column values in row history the way cells show them and r
   }
 }, 60000);
 
+it('previews and writes the displayed text and restores the full original numbers on undo', async ({ onTestFinished }) => {
+  const p = await displayFixture();
+  onTestFinished(p.close);
+  const { tableId, command, locator, revision, addColumn, addRow, readRow } = p;
+  const amount = await addColumn({ name: '金额', type: 'currency' });
+  const share = await addColumn({ name: '占比', type: 'percent', settings: { decimalPlaces: 1 } });
+  const rating = await addColumn({ name: '评分', type: 'rating', settings: { ratingMax: 10 } });
+  const first = await addRow({ [amount]: 1234.5, [share]: 0.25149, [rating]: 0 });
+  const second = await addRow({ [amount]: -12, [rating]: 8 });
+  for (const [columnId, original, text, other] of [
+    [amount, 1234.5, '¥1,234.50', '-¥12.00'],
+    [share, 0.25149, '25.1%', null],
+    [rating, 0, '0/10', '8/10'],
+  ] as const) {
+    const preview = await command(['read', 'column-preview', tableId, columnId, 'text']);
+    expect(preview).toMatchObject({
+      affected: other === null ? 1 : 2, cleared: 0,
+      samples: expect.arrayContaining([expect.objectContaining({ from: String(original), to: text })]),
+    });
+    const { changeId } = z.object({ changeId: z.string() }).parse(
+      await command(['structure', 'column-confirm', tableId, columnId, revision(), 'text', '--file', locator], preview)
+    );
+    expect((await readRow(first.id)).cells[columnId]).toBe(text);
+    expect((await readRow(second.id)).cells[columnId]).toBe(other);
+    await command(['structure', 'column-undo', tableId, revision(), changeId]);
+    expect((await readRow(first.id)).cells[columnId]).toBe(original);
+  }
+});
+
 it.each([
   { type: 'phone', text: '7'.repeat(201) },
   { type: 'email', text: 'a'.repeat(309) + '@example.org' },

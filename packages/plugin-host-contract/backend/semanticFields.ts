@@ -1,8 +1,8 @@
-import type { SemanticFieldStorageType, SemanticPropertyDefinition, SemanticSelectOption } from '@app/schemas/semantic-field-values';
+import type { SemanticFieldStorageType, SemanticNumberToText, SemanticPropertyDefinition, SemanticSelectOption } from '@app/schemas/semantic-field-values';
 import type { SemanticRecordObjectRef } from './semanticRecords';
 import type { PluginSqliteDatabaseLike } from './workspaceRuntime';
 
-export type { SemanticFieldStorageType } from '@app/schemas/semantic-field-values';
+export type { SemanticFieldStorageType, SemanticNumberToText } from '@app/schemas/semantic-field-values';
 export interface SemanticFieldDefinition extends Pick<SemanticPropertyDefinition, 'id' | 'name' | 'options' | 'ownerPluginId' | 'targetTagId' | 'generated' | 'createdBy' | 'optionCreators'> {
   readonly valueType: SemanticFieldStorageType;
 }
@@ -42,13 +42,14 @@ export interface SemanticFieldPort {
   rename(fieldId: string, name: string, allowSimilar?: boolean): SemanticFieldChange;
   remove(fieldId: string): SemanticFieldChange;
   updateOptions(fieldId: string, options: readonly SemanticFieldOptionInput[]): SemanticFieldChange;
-  previewType(fieldId: string, toType: SemanticFieldStorageType): SemanticFieldTypePreview;
-  confirmType(fieldId: string, toType: SemanticFieldStorageType, confirmation: SemanticFieldConfirmation):
+  /** 数字改文字时可提供纯格式函数，适用于工作区全部已填值和标签默认值。确认时须传同一规则。 */
+  previewType(fieldId: string, toType: SemanticFieldStorageType, numberToText?: SemanticNumberToText): SemanticFieldTypePreview;
+  confirmType(fieldId: string, toType: SemanticFieldStorageType, confirmation: SemanticFieldConfirmation, numberToText?: SemanticNumberToText):
     | { readonly kind: 'changed'; readonly changeId: string }
     | { readonly kind: 'preview_stale' };
   /** 先准备列值与快照，再在调用方的布局写事务内消费提交函数。 */
   withTypeConfirmation<T>(fieldId: string, toType: SemanticFieldStorageType, confirmation: SemanticFieldConfirmation,
-    run: (commit: () => ReturnType<SemanticFieldPort['confirmType']>) => T): T;
+    run: (commit: () => ReturnType<SemanticFieldPort['confirmType']>) => T, numberToText?: SemanticNumberToText): T;
   withUndo<T>(changeId: string, run: (commit: () => ReturnType<SemanticFieldPort['undo']>) => T): T;
   /** 同时撤回这批定义、受影响的值和仍可恢复的保存筛选。 */
   undo(changeId: string): { readonly savedFiltersSkipped: number };

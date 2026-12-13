@@ -27,7 +27,7 @@ import { readLayout, readStoredContent, requireBaseProject } from '../baseDocume
 import { commitLayout, LayoutRevisionConflict } from '../baseDocument/editLayout';
 import { baseColumnTypes } from '../columnTypes';
 import { readColumnChange, rememberChange, undoColumnChange } from './changeHistory';
-import { assertRetypable, ColumnFailure, typePreview, stale } from './typePreview';
+import { assertRetypable, ColumnFailure, columnNumberToText, typePreview, stale } from './typePreview';
 import { BASE_COLUMN_FORMAT_KEYS } from '../../../shared/definitions/columnTypes';
 
 function resolveField(
@@ -326,7 +326,9 @@ function mutate(
         local = true;
         changeId = randomUUID();
       } else {
-        const change = prepared?.confirm ? prepared.confirm() : fields.confirmType(field.id, storage, confirmation);
+        const change = prepared?.confirm
+          ? prepared.confirm()
+          : fields.confirmType(field.id, storage, confirmation, columnNumberToText(col, field, type));
         if (change.kind === 'preview_stale') stale();
         changeId = change.changeId;
       }
@@ -389,8 +391,9 @@ export function applyColumnMutation(
     assertRetypable(col, field, request.type);
     const storage = baseColumnTypes[request.type].storage;
     if (storage === field.valueType) return save();
-    return fields.withTypeConfirmation(field.id, storage, request.confirmation, confirm =>
-      save({ confirm })
+    return fields.withTypeConfirmation(
+      field.id, storage, request.confirmation, confirm => save({ confirm }),
+      columnNumberToText(col, field, request.type)
     );
   }, request.kind === 'confirm');
 }

@@ -28,6 +28,7 @@ import {
   assertNotBuiltinFieldName,
   builtinFieldNamed,
   convertSemanticValue,
+  type SemanticNumberToText,
   keepExistingOptions,
   editSemanticOptions,
   assertEditedValueCanRevert,
@@ -266,7 +267,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     return property;
   }
 
-  function typePreview(idOrName: string, toType: SemanticValueType, projectId?: string) {
+  function typePreview(idOrName: string, toType: SemanticValueType, projectId?: string, numberToText?: SemanticNumberToText) {
     const property = editableType(idOrName);
     return readRetypePreview(
       db,
@@ -275,7 +276,8 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
       toType,
       propertyDefaults(property.id).map(d => d.value),
       newId,
-      projectId
+      projectId,
+      numberToText
     );
   }
 
@@ -421,7 +423,8 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     idOrName: string,
     toType: SemanticValueType,
     expectedImpact: string | undefined,
-    finish: (commit: () => SemanticSchemaChange) => T
+    finish: (commit: () => SemanticSchemaChange) => T,
+    numberToText?: SemanticNumberToText
   ): T {
     return withRetypePlan(
       db,
@@ -435,7 +438,8 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
           toType,
           propertyDefaults(property.id).map(d => d.value),
           newId,
-          expectedImpact
+          expectedImpact,
+          numberToText
         );
         return {
           field: property.id,
@@ -447,7 +451,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
               setRelationTarget(property.id, null);
             writeOptions(property.id, toType, preview.toOptions);
             const defaults = rewriteDefaults(property.id, value => {
-              const outcome = convertSemanticValue(property, value, toType, preview.toOptions);
+              const outcome = convertSemanticValue(property, value, toType, preview.toOptions, numberToText);
               return outcome.kind === 'converted' ? outcome.value : undefined;
             });
             publishRetypeValues(db, property.id, at, edited);
@@ -649,8 +653,8 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
       return db.transaction(() => typePreview(idOrName, toType).preview).deferred();
     },
 
-    previewProjectPropertyType(id: string, toType: SemanticValueType, projectId: string) {
-      const { preview, impactKey } = typePreview(id, toType, projectId);
+    previewProjectPropertyType(id: string, toType: SemanticValueType, projectId: string, numberToText?: SemanticNumberToText) {
+      const { preview, impactKey } = typePreview(id, toType, projectId, numberToText);
       if (impactKey === undefined) throw new Error('预览缺少字段影响摘要');
       return { preview, impactKey };
     },

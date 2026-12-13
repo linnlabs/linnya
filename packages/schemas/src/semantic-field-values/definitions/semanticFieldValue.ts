@@ -7,6 +7,8 @@ export type SemanticValueType = (typeof SEMANTIC_VALUE_TYPES)[number];
 
 export type SemanticFieldStorageType = SemanticValueType;
 export type SemanticValue = string | number | boolean | readonly string[] | StructuredSemanticValue;
+/** 只在数字改成文字时使用。预览与确认必须按同一规则生成文字，不接收对象身份。 */
+export type SemanticNumberToText = (value: number) => string;
 
 export interface SemanticCreator {
   readonly kind: 'user' | 'run' | 'subrun' | 'plugin' | 'external';

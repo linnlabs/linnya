@@ -2,6 +2,7 @@ import {
   SEMANTIC_VALUE_TYPES,
   SemanticLayerError,
   type SemanticFieldStorageType,
+  type SemanticNumberToText,
   type SemanticPropertyDefinition,
   type SemanticValue,
   type SemanticValueType,
@@ -29,7 +30,8 @@ export function scanSemanticTypeChange<Ref>(
   defaults: readonly SemanticValue[],
   newId: () => string,
   visible: (ref: Ref) => boolean,
-  visit?: (row: FieldValue<Ref>, outcome: ConversionOutcome) => void
+  visit?: (row: FieldValue<Ref>, outcome: ConversionOutcome) => void,
+  numberToText?: SemanticNumberToText
 ) {
   if (property.valueType === toType)
     throw new SemanticLayerError('invalid_definition', `“${property.name}”已经是这个类型`);
@@ -48,7 +50,7 @@ export function scanSemanticTypeChange<Ref>(
   const counts = { converted: 0, failed: 0, emptied: 0 };
   let total = 0;
   for (const row of rows()) {
-    const outcome = convertSemanticValue(property, row.value, toType, toOptions);
+    const outcome = convertSemanticValue(property, row.value, toType, toOptions, numberToText);
     total++;
     counts[outcome.kind]++;
     const group = samples[outcome.kind];
@@ -78,7 +80,8 @@ export function planSemanticTypeChange<Ref>(
   rows: readonly FieldValue<Ref>[],
   defaults: readonly SemanticValue[],
   newId: () => string,
-  visible: (ref: Ref) => boolean = () => true
+  visible: (ref: Ref) => boolean = () => true,
+  numberToText?: SemanticNumberToText
 ) {
   const outcomes: { row: FieldValue<Ref>; outcome: ConversionOutcome }[] = [];
   const preview = scanSemanticTypeChange(
@@ -88,7 +91,8 @@ export function planSemanticTypeChange<Ref>(
     defaults,
     newId,
     visible,
-    (row, outcome) => outcomes.push({ row, outcome })
+    (row, outcome) => outcomes.push({ row, outcome }),
+    numberToText
   );
   return { property, preview, outcomes };
 }

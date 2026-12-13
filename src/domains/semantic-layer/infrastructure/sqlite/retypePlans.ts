@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import {
   scanSemanticTypeChange,
+  type ConversionOutcome,
+  type SemanticNumberToText,
   assertEditedValueCanRevert,
   translateSchemaChangeValue,
   reconstructLegacySchemaChangeValue,
@@ -20,8 +22,11 @@ import { createRetypeStage, hydrateRetypePage } from './retypeStage';
 function retypeDigest(field: string, to: SemanticValueType) {
   const digest = createHash('sha256').update(JSON.stringify([field, to]));
   return {
-    add: ({ ref, value }: { ref: SemanticObjectRef; value: SemanticValue }) =>
-      digest.update(JSON.stringify([ref.kind, ref.id, value])),
+    add({ ref, value }: { ref: SemanticObjectRef; value: SemanticValue }, outcome: ConversionOutcome) {
+      digest.update(JSON.stringify([ref.kind, ref.id, value]));
+      // 同一个数字在两张表上可能有不同的显示。确认必须绑定实际写入的文字，包括样例以外的值。
+      if (to === 'text' && typeof value === 'number') digest.update(JSON.stringify(outcome));
+    },
     key: () => digest.digest('hex'),
   };
 }
@@ -33,7 +38,8 @@ export function readRetypePreview(
   toType: SemanticValueType,
   defaults: SemanticValue[],
   newId: () => string,
-  projectId?: string
+  projectId?: string,
+  numberToText?: SemanticNumberToText
 ) {
   const path = '$.' + JSON.stringify(property.id);
   // -> 返回 JSON 文本，保留布尔、数组和数字；仅引用格的 JSON null 需要从边表还原。
@@ -80,8 +86,8 @@ export function readRetypePreview(
       Boolean(visibleField.get(property.id, ref.kind, ref.id))
     );
   };
-  const preview = scanSemanticTypeChange(property, toType, rows, defaults, newId, visible, row =>
-    digest?.add(row)
+  const preview = scanSemanticTypeChange(
+    property, toType, rows, defaults, newId, visible, digest?.add, numberToText
   );
   return { preview, impactKey: digest?.key() };
 }
@@ -92,7 +98,8 @@ export function planRetypeValues(
   toType: SemanticValueType,
   defaults: SemanticValue[],
   newId: () => string,
-  expectedImpact?: string
+  expectedImpact?: string,
+  numberToText?: SemanticNumberToText
 ) {
   const ordered = expectedImpact !== undefined || toType === 'select' || toType === 'multi_select';
   const stage = createRetypeStage(db, property.id, ordered);
@@ -111,9 +118,10 @@ export function planRetypeValues(
     newId,
     () => true,
     (row, outcome) => {
-      digest?.add(row);
+      digest?.add(row, outcome);
       stage.put(row.ref.seq, row.value, outcome.kind === 'converted' ? outcome.value : undefined);
-    }
+    },
+    numberToText
   );
   if (digest && digest.key() !== expectedImpact)
     throw new SemanticLayerError('revision_conflict', '这一列的值已变化，请重新预览');

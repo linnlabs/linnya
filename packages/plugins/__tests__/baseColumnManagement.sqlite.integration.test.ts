@@ -82,6 +82,35 @@ it('removes generation from stored columns on conversion, restoring it only thro
   expect(p.layout().columns.find(column => column.columnId === columnId)?.generation).toBeUndefined();
 });
 
+it('converts a shared field using the initiating table format and restores both presentations on undo', async ({ onTestFinished }) => {
+  const p = await arrange();
+  onTestFinished(p.close);
+  const { db, projectId, containerId, otherId, tagId, layer } = p;
+  const { columnId } = ok(p.apply({
+    ...p.target(), kind: 'create', name: '比例', type: 'percent', viewId: null,
+  }));
+  editLayout(db, projectId, otherId, 0, { kind: 'bind', columns: [{ columnId, tagId, type: 'number' }] });
+  const otherType = () => readLayout(db, otherId).columns[0].type;
+  layer.setTagFields(tagId, [{ propertyId: columnId, defaultValue: 0.25 }]);
+  const defaultValue = () => layer.listTags().find(t => t.id === tagId)?.fields[0].defaultValue;
+  // 唯一的一格在另一张表。默认值与已有格都按发起表显示，撤回后各表恢复原来的读法。
+  const record = p.records.create(otherId);
+  const ref = { kind: 'record' as const, id: record.id };
+  layer.tagObject({ ref, projectId, expectedRevision: record.revision }, [tagId]);
+  const read = () => layer.readObject(projectId, ref).values[columnId];
+  expect(otherType()).toBe('number');
+  expect(read()).toBe(0.25);
+  const target = { containerId, columnId, type: 'text' } as const;
+  const confirmation = ok(previewColumnType(db, projectId, target));
+  expect(confirmation).toMatchObject({ affected: 1, cleared: 0, samples: [{ from: '0.25', to: '25%' }] });
+  const { changeId } = ok(p.apply({ ...p.target(), ...target, kind: 'confirm', confirmation }));
+  assert(changeId);
+  expect([otherType(), read(), defaultValue()]).toEqual(['text', '25%', '25%']);
+  ok(p.apply({ ...p.target(), kind: 'undo', changeId }));
+  expect(p.layout().columns[0].type).toBe('percent');
+  expect([otherType(), read(), defaultValue()]).toEqual(['number', 0.25, 0.25]);
+});
+
 it('previews workspace values, rejects a stale confirmation and undoes a real conversion without losing later edits', async () => {
   const p = await arrange();
   try {

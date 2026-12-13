@@ -32,7 +32,8 @@ export function createSemanticFieldPort(db: Database.Database, projectId: string
     fieldId,
     toType,
     confirmation,
-    run
+    run,
+    numberToText
   ) => {
     requireField(fieldId);
     const stale = () => ({ kind: 'preview_stale' }) as const;
@@ -58,7 +59,8 @@ export function createSemanticFieldPort(db: Database.Database, projectId: string
             layer.attachToChange(change.id, 'fieldTagId', tagId);
             return { kind: 'changed' as const, changeId: change.id };
           })
-        )
+        ),
+      numberToText
     );
   };
   const withUndo: SemanticFieldPort['withUndo'] = (id, run) => {
@@ -94,17 +96,17 @@ export function createSemanticFieldPort(db: Database.Database, projectId: string
     remove: createWorkspaceWriteTransaction(db, fieldId => apply({ op: 'delete_property', property: fieldId })),
     updateOptions: createWorkspaceWriteTransaction(db, (fieldId, options) =>
       apply({ op: 'update_options', property: fieldId, options: [...options] })),
-    previewType: db.transaction<SemanticFieldPort['previewType']>((fieldId, toType) => {
+    previewType: db.transaction<SemanticFieldPort['previewType']>((fieldId, toType, numberToText) => {
       requireField(fieldId);
-      const { preview, impactKey } = layer.previewProjectPropertyType(fieldId, requireSupportedFieldStorage(toType), projectId);
+      const { preview, impactKey } = layer.previewProjectPropertyType(fieldId, requireSupportedFieldStorage(toType), projectId, numberToText);
       const samples = [...preview.samples.converted, ...preview.samples.failed, ...preview.samples.emptied];
       return { definitionRevision: layer.readDefinitionRevision(), impactKey, affected: preview.total, cleared: preview.failed + preview.emptied,
         samples: samples.flatMap(({ ref, from, to }) => ref.kind === 'conversation' ? [] : [{ object: { kind: ref.kind, id: ref.id }, from, to }]) };
     }).deferred,
     withTypeConfirmation, withUndo,
-    confirmType(fieldId,toType,confirmation) {
+    confirmType(fieldId, toType, confirmation, numberToText) {
       try {
-        return withTypeConfirmation(fieldId,toType,confirmation,commit=>commit());
+        return withTypeConfirmation(fieldId, toType, confirmation, commit => commit(), numberToText);
       } catch (error) {
         if (error instanceof SemanticLayerError && error.code==='revision_conflict') return {kind:'preview_stale'};
         throw error;

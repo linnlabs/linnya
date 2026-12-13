@@ -1,5 +1,6 @@
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
+import type { SemanticNumberToText } from '@app/schemas/semantic-field-values';
 import {
   SemanticSchemaChangeSummarySchema,
   toReadModelAgentId,
@@ -289,7 +290,8 @@ export function withSemanticSchemaOperation<T>(
   db: Database.Database,
   operation: SemanticSchemaOperation,
   expectedImpact: string | undefined,
-  run: (commit: () => SemanticSchemaChangeItem) => T
+  run: (commit: () => SemanticSchemaChangeItem) => T,
+  numberToText?: SemanticNumberToText
 ): T {
   const layer = layerOf(db);
   const finish = (commit: () => SemanticSchemaChange): SemanticSchemaChange => {
@@ -315,7 +317,7 @@ export function withSemanticSchemaOperation<T>(
       })
     );
   return operation.op === 'change_property_type'
-    ? layer.prepareTypeChange(operation.property, operation.value_type, expectedImpact, prepared)
+    ? layer.prepareTypeChange(operation.property, operation.value_type, expectedImpact, prepared, numberToText)
     : prepared(() => runOperation(layer, operation));
 }
 
