@@ -14,7 +14,6 @@ export function createBlockHistoryActions(state: ReturnType<typeof useBlockHisto
     }
 
     const loadPromise = (async () => {
-      // 设置加载状态
       state.setLoading(blockId, true);
 
       try {
@@ -23,15 +22,9 @@ export function createBlockHistoryActions(state: ReturnType<typeof useBlockHisto
           targetBlockId: blockId,
         });
 
-        if (result.success) {
-          state.setVersions(blockId, result.data);
-        } else {
-          console.error('[BlockHistoryStore] 加载历史版本失败:', result.error);
-          state.setVersions(blockId, []);
-        }
-      } catch (error) {
-        console.error('[BlockHistoryStore] 加载历史版本异常:', error);
-        state.setVersions(blockId, []);
+        // 空数组会禁用历史入口，只有成功读取后才能把列表标为已知。
+        if (!result.success) throw new Error(result.error);
+        state.setVersions(blockId, result.data);
       } finally {
         state.setLoading(blockId, false);
         inFlightLoads.delete(requestKey);
@@ -60,8 +53,10 @@ export function createBlockHistoryActions(state: ReturnType<typeof useBlockHisto
           '[BlockHistoryStore] Restore successful, new version created:',
           result.data.version_number
         );
-        // 重新加载版本列表
-        await loadBlockHistory(documentNodeId, blockId);
+        // 恢复已在后端提交，列表刷新失败不能让调用方误以为需要再次恢复。
+        await loadBlockHistory(documentNodeId, blockId).catch(error => {
+          console.error('[BlockHistoryStore] 恢复后刷新历史版本失败:', error);
+        });
         return result.data;
       } else {
         console.error('[BlockHistoryStore] 恢复版本失败:', result.error);
