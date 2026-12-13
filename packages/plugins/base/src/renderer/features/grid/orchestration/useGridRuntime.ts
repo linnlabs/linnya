@@ -36,7 +36,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   let notifyStatisticsDataChanged: (() => void) | null = null;
   const {
     viewportRef, scrollLeft, columnWidthPreviewRef, sourceRef, containerIdRef, filterRef, sortsRef,
-    groupColumnIdRef, viewIdRef, displayGrouped, columnLayout, optimisticMove,
+    windowRevision, groupColumnIdRef, viewIdRef, displayGrouped, columnLayout, optimisticMove,
     windowController, grouping, effectiveRowCount, effectiveRevision, getRowAtFlatIndex, pendingRemovedColumnIds,
     applyConfirmedWriteUnified, refreshActiveRows, viewportScroll, renderedRows, requestCurrentWindow,
     totalRecordCount, isCountLoaded, isVisibleRangeLoaded,
@@ -358,6 +358,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   const statistics = useGridStatistics({
     source: sourceRef,
     containerId: containerIdRef,
+    windowRevision,
     filter: filterRef,
     sorts: sortsRef,
     resolvedColumns: columnLayout.resolvedColumns,
@@ -367,8 +368,6 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     translate: options.translate,
   });
   notifyStatisticsDataChanged = statistics.notifyDataChanged;
-  // 整批外部写入只有窗口修订号，没有逐行事件；滚动不改变这个修订号。
-  watch(() => options.table.value.windowRevision, statistics.notifyDataChanged);
 
   watch(structureOps.columnWidthPreview, preview => {
     columnWidthPreviewRef.value = preview;

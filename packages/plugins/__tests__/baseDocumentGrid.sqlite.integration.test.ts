@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { installGridIpcBridge } from './fixtures/baseGridIpc';
 import assert from 'node:assert/strict';
+import { setImmediate } from 'node:timers/promises';
 import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
 import * as semanticFields from '@plugin/backend/semanticFields';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
@@ -932,59 +933,135 @@ it('changes an open gallery from daily to monthly groups and restores its collap
   }
 });
 
+async function openAmountGrid(
+  { db, projectId, containerId, records, session, mount }: Awaited<ReturnType<typeof openRecordPages>>,
+  view: 'all' | 'groupedPositive'
+) {
+  const grouped = view === 'groupedPositive';
+  const created = changeColumn(db, projectId, {
+    kind: 'create',
+    containerId,
+    expectedLayoutRevision: 0,
+    name: '金额',
+    type: 'number',
+    viewId: null,
+  });
+  assert(created.ok);
+  const field = created.result.columnId;
+  editLayout(db, projectId, containerId, readLayout(db, containerId).revision, {
+    kind: 'add',
+    view: {
+      id: 'total',
+      name: '合计',
+      type: 'grid',
+      visibleColumns: [{ columnId: field }],
+      rowHeight: 36,
+      filter: { kind: 'all', terms: grouped ? [{ kind: 'gt', fieldId: field, value: 0 }] : [] },
+      order: { hasSort: false, sorts: [] },
+      group: grouped ? { columnId: field } : null,
+      statistics: { [field]: 'sum' },
+    },
+  });
+  function insert(first: number, amounts: readonly number[]) {
+    const receipt = records.writeBatch(
+      amounts.map((value, i) => ({
+        kind: 'create' as const,
+        containerId,
+        positionKey: String(first + i).padStart(4, '0'),
+        expectedRevision: 0 as const,
+        cells: { [field]: { value } },
+      }))
+    );
+    assert(receipt.kind === 'written');
+  }
+  insert(0, [1]);
+  await baseFileHandler.open(session);
+  const node = mount();
+  const summary = () => ({
+    count: node.querySelector('[data-grid-record-count]')?.getAttribute('data-record-count'),
+    sum: node.querySelector('[data-summary-value]')?.textContent?.trim(),
+  });
+  await vi.waitFor(() => expect(summary()).toEqual({ count: '1', sum: '1' }));
+  return { node, field, insert, summary };
+}
+
+// 只暂扣下一份统计响应，计数、行块和后续批次仍走真实的 SQLite 查询与通知。
+function holdNextStatistics() {
+  const handler = handlers.get(rowInvoke);
+  assert(handler);
+  const response = Promise.withResolvers<unknown>();
+  const gate = Promise.withResolvers<void>();
+  handlers.set(rowInvoke, async (event, payload) => {
+    if (typeof payload !== 'object' || !payload || !('op' in payload) || payload.op !== 'statistics')
+      return handler(event, payload);
+    handlers.set(rowInvoke, handler);
+    const reply = await handler(event, payload);
+    response.resolve(reply);
+    await gate.promise;
+    return reply;
+  });
+  return { response: response.promise, release: gate.resolve };
+}
+
 it('refreshes the sum and count together after an external batch invalidates the whole window', async () => {
-  const { db, projectId, containerId, records, session, mount, dispose } = await openRecordPages();
+  const pages = await openRecordPages();
   try {
-    const created = changeColumn(db, projectId, {
-      kind: 'create',
-      containerId,
-      expectedLayoutRevision: 0,
-      name: '金额',
-      type: 'number',
-      viewId: null,
-    });
-    assert(created.ok);
-    const field = created.result.columnId;
-    editLayout(db, projectId, containerId, readLayout(db, containerId).revision, {
-      kind: 'add',
-      view: {
-        id: 'total',
-        name: '合计',
-        type: 'grid',
-        visibleColumns: [{ columnId: field }],
-        rowHeight: 36,
-        filter: { kind: 'all', terms: [] },
-        order: { hasSort: false, sorts: [] },
-        group: null,
-        statistics: { [field]: 'sum' },
-      },
-    });
-    function insert(first: number, count: number) {
-      const receipt = records.writeBatch(
-        Array.from({ length: count }, (_, i) => ({
-          kind: 'create' as const,
-          containerId,
-          positionKey: String(first + i).padStart(4, '0'),
-          expectedRevision: 0 as const,
-          cells: { [field]: { value: 1 } },
-        }))
-      );
-      assert(receipt.kind === 'written');
-    }
-    insert(0, 1);
-    await baseFileHandler.open(session);
-    const node = mount();
-    const value = () =>
-      node.querySelector('[data-summary-column-trigger="' + field + '"]')?.textContent?.trim();
-    await vi.waitFor(() => expect(value()).toMatch(/1$/));
-    insert(1, 101);
+    const { node, insert, summary } = await openAmountGrid(pages, 'all');
+    insert(1, Array.from({ length: 101 }, () => 1));
     await vi.waitFor(() => {
-      expect(
-        node.querySelector('[data-grid-record-count]')?.getAttribute('data-record-count')
-      ).toBe('102');
-      expect(value()).toMatch(/102$/);
+      expect(node.querySelector('[role=grid]')?.getAttribute('aria-rowcount')).toBe('103');
+      expect(summary()).toEqual({ count: '102', sum: '102' });
     });
   } finally {
-    await dispose();
+    await pages.dispose();
+  }
+});
+
+it('keeps the footer count and sum together while batch statistics are in flight', async () => {
+  const pages = await openRecordPages();
+  try {
+    const { node, field, insert, summary } = await openAmountGrid(pages, 'all');
+    const held = holdNextStatistics();
+    try {
+      insert(1, Array.from({ length: 101 }, () => 1));
+      expect(await held.response).toMatchObject({
+        data: { count: 102, columns: { [field]: { numeric: { sum: 102 } } } },
+      });
+      // 行窗口已经发布，页脚刷新时仍应成对保留上次的条数和合计。
+      await vi.waitFor(() =>
+        expect(node.querySelector('[role=grid]')?.getAttribute('aria-rowcount')).toBe('103')
+      );
+      expect(summary()).toEqual({ count: '1', sum: '1' });
+      expect(node.querySelector('[data-statistics-loading]')).not.toBeNull();
+    } finally {
+      held.release();
+    }
+    await vi.waitFor(() => expect(summary()).toEqual({ count: '102', sum: '102' }));
+  } finally {
+    await pages.dispose();
+  }
+});
+
+it('keeps the latest filtered group totals when an earlier batch responds last', async () => {
+  const pages = await openRecordPages();
+  try {
+    const { node, insert, summary } = await openAmountGrid(pages, 'groupedPositive');
+    const held = holdNextStatistics();
+    try {
+      insert(1, Array.from({ length: 101 }, (_, i) => (i === 0 ? -10 : 2)));
+      expect(await held.response).toMatchObject({ data: { count: 101 } });
+      insert(102, Array.from({ length: 101 }, () => 3));
+      await vi.waitFor(() => {
+        // 202 条正金额记录加三个组头和表头，组头与负金额都不能计入页脚。
+        expect(node.querySelector('[role=grid]')?.getAttribute('aria-rowcount')).toBe('206');
+        expect(summary()).toEqual({ count: '202', sum: '504' });
+      });
+    } finally {
+      held.release();
+    }
+    await setImmediate();
+    expect(summary()).toEqual({ count: '202', sum: '504' });
+  } finally {
+    await pages.dispose();
   }
 });

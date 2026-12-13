@@ -330,6 +330,7 @@ export function useGridDataWindow(
     containerIdRef,
     filterRef,
     sortsRef,
+    windowRevision,
     groupColumnIdRef,
     groupDateUnitRef,
     viewIdRef,

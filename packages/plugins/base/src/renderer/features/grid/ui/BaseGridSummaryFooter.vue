@@ -41,9 +41,8 @@ const props = withDefaults(
     columnSplit: SplitGridColumnsResult;
     virtualColumns: readonly VirtualColumnEntry[];
     scrollLeft: number;
-    totalRecordCount: number;
     selectedStatistics: Readonly<Record<string, BaseStatistic>>;
-    snapshot: GridStatisticsSnapshot | null;
+    snapshot: GridStatisticsSnapshot;
     loading: boolean;
     hasStatisticsPort: boolean;
     translate?: GridTranslateFn;
@@ -159,7 +158,7 @@ function getColumnDisplay(column: BaseGridColumn): {
   if (!stat) {
     return { stat: null, label: '', valueText: '' };
   }
-  const colStats: BaseColumnStatistics | undefined = props.snapshot?.columns[column.id];
+  const colStats: BaseColumnStatistics | undefined = props.snapshot.columns[column.id];
   const formatted = formatStatisticCellDisplay({
     stat,
     stats: colStats,
@@ -199,9 +198,9 @@ function getColumnDisplay(column: BaseGridColumn): {
         v-if="frozenIdx === 0"
         class="base-grid__record-count"
         data-grid-record-count="true"
-        :data-record-count="totalRecordCount"
+        :data-record-count="snapshot.count"
       >
-        {{ tGrid('base.grid.footer.recordCount', { count: totalRecordCount }) }}
+        {{ tGrid('base.grid.footer.recordCount', { count: snapshot.count }) }}
       </span>
       <button
         v-if="hasStatisticsPort"
