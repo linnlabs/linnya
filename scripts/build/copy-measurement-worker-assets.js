@@ -2,15 +2,15 @@ import fs from 'fs-extra';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+import { measurementWorkerHtml } from './definitions/desktopDistOutputs.mjs';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..', '..');
 
 export async function copyMeasurementWorkerAssets() {
-  const sourcePath = path.join(rootDir, 'src', 'electron-main', 'measurement', 'worker.html');
-  const destinationDir = path.join(rootDir, 'dist', 'main');
-  const destinationPath = path.join(destinationDir, 'worker.html');
-
-  await fs.ensureDir(destinationDir);
+  const sourcePath = path.join(rootDir, measurementWorkerHtml.source);
+  const destinationPath = path.join(rootDir, measurementWorkerHtml.output);
+  await fs.ensureDir(path.dirname(destinationPath));
   await fs.copy(sourcePath, destinationPath);
   console.log(`[copy-measurement-worker-assets] Copied ${sourcePath} -> ${destinationPath}`);
 }

@@ -2,6 +2,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { defineConfig } from 'tsup';
 
+import { desktopCommandRunner } from './scripts/build/definitions/desktopDistOutputs.mjs';
 import { createTsupBundleTrace } from './scripts/build/bundle-trace/adapters/tsupBundleTracePlugin.mjs';
 
 const require = createRequire(import.meta.url);
@@ -11,7 +12,7 @@ const { unlockDirectoryTreeWritable } = require(
 
 // 上一轮构建生成的只读编译缓存目录带有 0555/0444 权限；在 tsup clean 之前恢复写权限，避免 EACCES。
 unlockDirectoryTreeWritable(
-  path.resolve(import.meta.dirname, 'dist/main/commands/compile-cache'),
+  path.resolve(import.meta.dirname, desktopCommandRunner.outDir, 'compile-cache'),
 );
 
 const bundleTrace = createTsupBundleTrace({
@@ -20,18 +21,10 @@ const bundleTrace = createTsupBundleTrace({
 });
 
 export default defineConfig({
-  entry: {
-    commandRunnerProcess: 'src/infra/adapters/command-runtime/runner/entry/commandRunnerProcess.ts',
-    'commandRunnerProcess.darwin': 'src/infra/adapters/command-runtime/runner/entry/commandRunnerProcess.darwin.ts',
-    'commandRunnerProcess.win32': 'src/infra/adapters/command-runtime/runner/entry/commandRunnerProcess.win32.ts',
-    commandRunnerUtilityProcess: 'src/infra/adapters/command-runtime/runner/child/commandRunnerUtilityProcess.ts',
-    'commandRunnerUtilityProcess.darwin': 'src/infra/adapters/command-runtime/runner/entry/commandRunnerUtilityProcess.darwin.ts',
-    'commandRunnerUtilityProcess.win32': 'src/infra/adapters/command-runtime/runner/entry/commandRunnerUtilityProcess.win32.ts',
-  },
+  ...desktopCommandRunner,
   format: ['cjs'],
   platform: 'node',
   target: 'node20',
-  outDir: 'dist/main/commands',
   clean: true,
   splitting: false,
   sourcemap: false,

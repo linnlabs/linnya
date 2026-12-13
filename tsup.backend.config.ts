@@ -1,5 +1,6 @@
 import { defineConfig } from 'tsup';
 
+import { desktopAppServer } from './scripts/build/definitions/desktopDistOutputs.mjs';
 import { createTsupBundleTrace } from './scripts/build/bundle-trace/adapters/tsupBundleTracePlugin.mjs';
 
 const bundleTrace = createTsupBundleTrace({
@@ -8,14 +9,13 @@ const bundleTrace = createTsupBundleTrace({
 });
 
 export default defineConfig({
+  outDir: desktopAppServer.outDir,
   entry: {
-    'app-server-entry': 'src/app-hosts/linnya/app-server-runtime/entry/appServerProcessEntry.ts',
-    'app-server-backend': 'src/app-hosts/linnya/app-server-runtime/entry/appServerBackendEntry.ts',
+    ...desktopAppServer.entry,
     'linnya-cli-runtime': 'src/app-hosts/linnya/cli-runtime/entry/cliRuntimeHostEntry.ts',
   },
   format: ['cjs'],
   platform: 'node',
-  outDir: 'dist/main',
   // Backend 产物由 Electron 主进程通过 CJS require 加载。linkedom 的 DOM 链和
   // AI SDK 7/Provider packages 都含纯 ESM 入口，必须在这里完成 CJS bundle 转换，
   // 不能把格式桥接责任推给 v8-compile-cache 或运行时动态加载。

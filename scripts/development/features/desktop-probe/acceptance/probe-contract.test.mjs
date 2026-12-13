@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'vitest';
-import { DESKTOP_TASK_WORKER_NAMES, desktopTaskWorkerEntry } from '../../../../build/definitions/desktopDistOutputs.mjs';
-import { desktopEsbuildTargets } from '../../../../build/definitions/desktopEsbuildTargets.mjs';
+import { desktopStartupBundles } from '../../../../build/definitions/desktopDistOutputs.mjs';
+import { resources as startupResources } from '../../build-session/definitions/electronStartup.mjs';
 import { connectCdp, evaluatePromise } from '../infrastructure/cdpClient.mjs';
 import { repoRoot } from '../definitions/probeContract.mjs';
 import { buildFreshness, ensureFreshBuild } from '../orchestration/probeBuild.mjs';
@@ -297,15 +297,11 @@ test('随包副本过期时返回直接修复提示，不要求重建开发产�
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-const desktopBundleCases = [
-  ...DESKTOP_TASK_WORKER_NAMES.map(name => [desktopTaskWorkerEntry(name), `dist/${name}.worker.cjs`]),
-  ...Object.values(desktopEsbuildTargets).map(target => [target.entryPoints[0], target.outfile]),
-];
-
 function writeDesktopBundles(root) {
-  mkdirSync(join(root, 'dist/main'), { recursive: true });
-  for (const [, output] of desktopBundleCases) writeFileSync(join(root, output), 'fresh');
-  writeFileSync(join(root, 'dist/main/app-server-backend.cjs'), 'fresh');
+  for (const { output } of desktopStartupBundles) {
+    mkdirSync(dirname(join(root, output)), { recursive: true });
+    writeFileSync(join(root, output), 'fresh');
+  }
 }
 
 // 夹具模拟自己的源码、构建命令和锁；本机同时启动真实 Desktop 时不参与它的构建排队。
@@ -320,7 +316,8 @@ function writeHeadlessNodeRuntimeManifest(root) {
   writeFileSync(join(directory, 'runtime-manifest.json'), '{}\n');
 }
 
-test.each(desktopBundleCases)('只漏建 %s 的产物 %s 时拒绝旧包并允许自动重建', async (source, output) => {
+test.each(desktopStartupBundles)('只漏建 $output 时拒绝旧包并允许自动重建', async ({ source, output }) => {
+  assert.ok(startupResources.includes(output), `独立启动也应等待 ${output}`);
   const root = mkdtempSync(join(tmpdir(), 'probe-bundle-'));
   try {
     execFileSync('git', ['init', '-q', root]);
