@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'vitest';
+import { DESKTOP_TASK_WORKER_NAMES, desktopTaskWorkerEntry } from '../../../../build/definitions/desktopDistOutputs.mjs';
+import { desktopEsbuildTargets } from '../../../../build/definitions/desktopEsbuildTargets.mjs';
 import { connectCdp, evaluatePromise } from '../infrastructure/cdpClient.mjs';
 import { repoRoot } from '../definitions/probeContract.mjs';
 import { buildFreshness, ensureFreshBuild } from '../orchestration/probeBuild.mjs';
@@ -273,7 +275,6 @@ test('随包副本过期时返回直接修复提示，不要求重建开发产�
     const plugin = join(root, 'packages/plugins/fixture');
     mkdirSync(join(plugin, 'dist'), { recursive: true });
     mkdirSync(join(root, 'extraResources/plugins/fixture/dist'), { recursive: true });
-    mkdirSync(join(root, 'dist/main'), { recursive: true });
     writeFileSync(join(plugin, 'plugin.json'), JSON.stringify({ id: 'fixture' }));
     writeFileSync(join(plugin, 'package.json'), JSON.stringify({ linnya: { development: {
       backendLoading: 'disk', backendWatchConfig: 'tsup.config.ts', requiredOutputs: ['dist/backend.cjs'],
@@ -281,20 +282,11 @@ test('随包副本过期时返回直接修复提示，不要求重建开发产�
     writeFileSync(join(plugin, 'src.ts'), 'source');
     writeFileSync(join(plugin, 'dist/backend.cjs'), 'fresh workspace output');
     writeFileSync(join(root, 'extraResources/plugins/fixture/dist/backend.cjs'), 'old bundled output');
-    for (const output of ['main.cjs', 'preload.js', 'app-server-backend.cjs']) {
-      writeFileSync(join(root, 'dist/main', output), 'fresh desktop output');
-    }
+    writeDesktopBundles(root);
     for (const source of [join(plugin, 'plugin.json'), join(plugin, 'package.json'), join(plugin, 'src.ts')]) {
       execFileSync('touch', ['-t', '202601020101', source]);
     }
-    for (const output of [
-      join(plugin, 'dist/backend.cjs'),
-      join(root, 'dist/main/main.cjs'),
-      join(root, 'dist/main/preload.js'),
-      join(root, 'dist/main/app-server-backend.cjs'),
-    ]) {
-      execFileSync('touch', ['-t', '202601030101', output]);
-    }
+    execFileSync('touch', ['-t', '202601030101', join(plugin, 'dist/backend.cjs')]);
     execFileSync('touch', ['-t', '202601010101', join(root, 'extraResources/plugins/fixture/dist/backend.cjs')]);
 
     const freshness = buildFreshness(root);
@@ -304,6 +296,17 @@ test('随包副本过期时返回直接修复提示，不要求重建开发产�
     assert.equal(freshness.hint, 'pnpm run package:plugins:official && pnpm run prepare:extra-resources');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+const desktopBundleCases = [
+  ...DESKTOP_TASK_WORKER_NAMES.map(name => [desktopTaskWorkerEntry(name), `dist/${name}.worker.cjs`]),
+  ...Object.values(desktopEsbuildTargets).map(target => [target.entryPoints[0], target.outfile]),
+];
+
+function writeDesktopBundles(root) {
+  mkdirSync(join(root, 'dist/main'), { recursive: true });
+  for (const [, output] of desktopBundleCases) writeFileSync(join(root, output), 'fresh');
+  writeFileSync(join(root, 'dist/main/app-server-backend.cjs'), 'fresh');
+}
 
 // 夹具模拟自己的源码、构建命令和锁；本机同时启动真实 Desktop 时不参与它的构建排队。
 function ensureFixtureBuild({ root, ...options }) {
@@ -317,14 +320,32 @@ function writeHeadlessNodeRuntimeManifest(root) {
   writeFileSync(join(directory, 'runtime-manifest.json'), '{}\n');
 }
 
+test.each(desktopBundleCases)('只漏建 %s 的产物 %s 时拒绝旧包并允许自动重建', async (source, output) => {
+  const root = mkdtempSync(join(tmpdir(), 'probe-bundle-'));
+  try {
+    execFileSync('git', ['init', '-q', root]);
+    mkdirSync(dirname(join(root, source)), { recursive: true });
+    writeFileSync(join(root, source), 'source');
+    writeDesktopBundles(root);
+    writeHeadlessNodeRuntimeManifest(root);
+    const file = join(root, output);
+    rmSync(file);
+    assert.deepEqual(buildFreshness(root), { stale: true, reason: `缺少 ${output}` });
+    writeFileSync(file, 'stale');
+    utimesSync(file, 1, 1);
+    assert.deepEqual(buildFreshness(root), { stale: true, reason: `${source} 比 ${output} 新` });
+    await assert.rejects(ensureFixtureBuild({ root, build: false }), { code: 'BUILD_STALE' });
+    const result = await ensureFixtureBuild({ root, runBuildCommand: () => writeFileSync(file, 'rebuilt') });
+    assert.equal(result.rebuilt, true);
+    assert.equal(buildFreshness(root).stale, false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('随包模式缺少整个 extraResources/plugins 时先生成，开发模式不要求', async () => {
   const root = mkdtempSync(join(tmpdir(), 'probe-bundled-missing-'));
   try {
     execFileSync('git', ['init', '-q', root]);
-    mkdirSync(join(root, 'dist/main'), { recursive: true });
-    for (const output of ['main.cjs', 'preload.js', 'app-server-backend.cjs']) {
-      writeFileSync(join(root, 'dist/main', output), 'fresh desktop output');
-    }
+    writeDesktopBundles(root);
     writeHeadlessNodeRuntimeManifest(root);
     assert.equal(buildFreshness(root).stale, false);
     assert.deepEqual(buildFreshness(root, { requireBundledPlugins: true }), {
@@ -346,7 +367,6 @@ test('默认启动发现随包副本过期时自动完整刷新并清掉旧副�
     const plugin = join(root, 'packages/plugins/fixture');
     const bundled = join(root, 'extraResources/plugins/fixture/dist/backend.cjs');
     mkdirSync(join(plugin, 'dist'), { recursive: true });
-    mkdirSync(join(root, 'dist/main'), { recursive: true });
     mkdirSync(join(root, 'extraResources/plugins/fixture/dist'), { recursive: true });
     writeFileSync(join(plugin, 'plugin.json'), JSON.stringify({ id: 'fixture' }));
     writeFileSync(join(plugin, 'package.json'), JSON.stringify({ linnya: { development: {
@@ -355,9 +375,7 @@ test('默认启动发现随包副本过期时自动完整刷新并清掉旧副�
     writeFileSync(join(plugin, 'src.ts'), 'source');
     writeFileSync(join(plugin, 'dist/backend.cjs'), 'fresh workspace output');
     writeFileSync(bundled, 'old bundled output');
-    for (const output of ['main.cjs', 'preload.js', 'app-server-backend.cjs']) {
-      writeFileSync(join(root, 'dist/main', output), 'fresh desktop output');
-    }
+    writeDesktopBundles(root);
     writeHeadlessNodeRuntimeManifest(root);
     execFileSync('touch', ['-t', '202601010101', bundled]);
 
@@ -385,7 +403,6 @@ test('工作区与随包副本同时过期时一次启动完成两阶段刷新',
     const workspaceOutput = join(plugin, 'dist/backend.cjs');
     const bundledOutput = join(root, 'extraResources/plugins/fixture/dist/backend.cjs');
     mkdirSync(join(plugin, 'dist'), { recursive: true });
-    mkdirSync(join(root, 'dist/main'), { recursive: true });
     mkdirSync(dirname(bundledOutput), { recursive: true });
     writeFileSync(join(plugin, 'plugin.json'), JSON.stringify({ id: 'fixture' }));
     writeFileSync(join(plugin, 'package.json'), JSON.stringify({ linnya: { development: {
@@ -394,9 +411,7 @@ test('工作区与随包副本同时过期时一次启动完成两阶段刷新',
     writeFileSync(join(plugin, 'src.ts'), 'source');
     writeFileSync(workspaceOutput, 'old workspace output');
     writeFileSync(bundledOutput, 'old bundled output');
-    for (const output of ['main.cjs', 'preload.js', 'app-server-backend.cjs']) {
-      writeFileSync(join(root, 'dist/main', output), 'fresh desktop output');
-    }
+    writeDesktopBundles(root);
     writeHeadlessNodeRuntimeManifest(root);
     for (const source of [join(plugin, 'plugin.json'), join(plugin, 'package.json'), join(plugin, 'src.ts')]) {
       execFileSync('touch', ['-t', '202601030101', source]);
@@ -444,10 +459,7 @@ test('主产物完整但缺少 Headless Node 运行时清单时判为需要构�
   const root = mkdtempSync(join(tmpdir(), 'probe-runtime-missing-'));
   try {
     execFileSync('git', ['init', '-q', root]);
-    mkdirSync(join(root, 'dist/main'), { recursive: true });
-    for (const output of ['main.cjs', 'preload.js', 'app-server-backend.cjs']) {
-      writeFileSync(join(root, 'dist/main', output), 'fresh desktop output');
-    }
+    writeDesktopBundles(root);
     // 下载中断只会漏掉这份清单，主产物与源码时间戳都能看上去“新鲜”。
     const manifestPath = `extraResources/headless-node-runtime/${process.platform}/${process.arch}/runtime-manifest.json`;
     assert.deepEqual(buildFreshness(root), {

@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import { DESKTOP_TASK_WORKER_FILES } from '../../../../build/definitions/desktopDistOutputs.mjs';
+import { desktopEsbuildTargets } from '../../../../build/definitions/desktopEsbuildTargets.mjs';
 import { listGitFiles } from '../../../../source-analysis/listGitFiles.mjs';
 import { closeSync, existsSync, openSync, statSync } from 'node:fs';
 import { discoverWorkspaceDiskBackendPlugins } from '../../plugin-backend-composition/functions/discoverWorkspaceDiskBackendPlugins.mjs';
@@ -7,7 +9,12 @@ import { ProbeError, repoRoot } from '../definitions/probeContract.mjs';
 import { dependencyInstallMarkers, feedsDesktopBundle, judgeBuildFreshness } from '../functions/desktopBundleSources.mjs';
 import { instancesRoot, withLifecycleLock } from '../infrastructure/instanceStore.mjs';
 
-const outputs = ['dist/main/main.cjs', 'dist/main/preload.js', 'dist/main/app-server-backend.cjs'];
+// 局部重建主进程或 Backend 不会刷新独立 Worker，必须逐个检查本轮构建声明的产物。
+const outputs = [
+  ...Object.values(desktopEsbuildTargets).map(target => target.outfile),
+  'dist/main/app-server-backend.cjs',
+  ...DESKTOP_TASK_WORKER_FILES.map(file => `dist/${file}`),
+];
 const buildLog = join(instancesRoot, 'build.log');
 /** 构建锁内单次构建的上限；调用探针的脚本给 up / restart 的进程上限不能比它短。 */
 export const buildTimeoutMs = 10 * 60_000;

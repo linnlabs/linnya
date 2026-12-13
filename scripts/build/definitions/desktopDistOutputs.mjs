@@ -1,8 +1,9 @@
 /**
  * Host 自带的任务 Worker（业务 Worker 随插件 artifact 发布，不在这里）。
- * tsup.worker.config.ts 按它构建，打包按它把产物收进安装包；新增 Worker 只改这里。
+ * tsup.worker.config.ts 按它构建，探针和安装包共用派生的产物清单。
  */
 export const DESKTOP_TASK_WORKER_NAMES = Object.freeze(['audio-processing', 'plugin-runtime', 'semantic-schema']);
+export const DESKTOP_TASK_WORKER_FILES = Object.freeze(DESKTOP_TASK_WORKER_NAMES.map(name => `${name}.worker.cjs`));
 
 /** 任务 Worker 的源码入口。 */
 export function desktopTaskWorkerEntry(name) {
@@ -22,5 +23,5 @@ export function desktopTaskWorkerEntry(name) {
 export const DESKTOP_DIST_PACKAGE_ENTRIES = Object.freeze([
   'main',
   'renderer',
-  ...DESKTOP_TASK_WORKER_NAMES.map(name => `${name}.worker.cjs`),
+  ...DESKTOP_TASK_WORKER_FILES,
 ]);
