@@ -14,66 +14,73 @@ export async function runProjectionSettlementReplay({
       '/apps/renderer/domains/conversation/projectionActions.ts'
     );
     const { handleSseEvent } = useConversationProjectionActions();
+    const { createConversationRequestEventRouter } = await import(
+      '/apps/renderer/domains/conversation/features/realtime-event-routing/index.ts'
+    );
     const { useInteractiveRunStore } = await import(
       '/apps/renderer/domains/conversation/features/interactive-run/index.ts'
     );
     const conversationId = 'e2e-conversation-a';
-    const runId = 'e2e-sanitized-projection-run';
-    const executionId = 'e2e-sanitized-projection-execution';
-    const rootTurnId = 'e2e-sanitized-root-turn';
-    const childTurnId = 'e2e-sanitized-child-turn';
     const parentToolCallId = 'e2e-sanitized-subagent-call';
     const subrunId = 'e2e-sanitized-subrun';
     const childToolCallId = 'e2e-sanitized-knowledge-call';
     const ordinaryToolCallId = 'e2e-sanitized-read-file-call';
     const now = Date.now();
+    // subrun_trace 由父工具所在的请求发布，子运行及其原始事实由 subrun_id 和 source_event_id 标识。
     const scope = {
       conversation_id: conversationId,
-      run_id: runId,
-      execution_id: executionId,
+      run_id: 'e2e-sanitized-projection-run',
+      execution_id: 'e2e-sanitized-projection-execution',
+      turn_id: 'e2e-sanitized-root-turn',
+      lane: 'foreground',
+      visibility: 'conversation',
     };
     // 回放扮演 realtime reader：注册正式 transport 所有权，避免 detached observer 查询并不存在的 fixture run。
-    useInteractiveRunStore().beginStart(conversationId, new AbortController());
+    const controller = new AbortController();
+    useInteractiveRunStore().beginStart(conversationId, controller);
+    const routeEvent = createConversationRequestEventRouter({
+      conversationId,
+      signal: controller.signal,
+      dispatcher: handleSseEvent,
+    });
+    // 多次检查 DOM 之间仍是同一请求，重建路由会丢失已锁定的 turn 和去重记录。
+    window.__projectionSettlementRoute = async event => {
+      if (!await routeEvent({ ...scope, ...event })) {
+        throw new Error('请求路由拒绝了回放事件 ' + event.id);
+      }
+    };
     const events = [
       {
-        ...scope,
         type: 'thought',
         id: 'e2e-sanitized-thought-a-complete-event',
         timestamp: now,
-        turn_id: rootTurnId,
         thought_message_id: 'e2e-sanitized-thought-a',
         content: '第一段脱敏思考完成。',
         is_complete: true,
         metadata: { thought_started_at: now - 5, thought_completed_at: now },
       },
       {
-        ...scope,
         type: 'thought',
         id: 'e2e-sanitized-thought-b-delta-event',
         timestamp: now + 1,
-        turn_id: rootTurnId,
         thought_message_id: 'e2e-sanitized-thought-b',
         delta: '第二段脱敏思考开始',
         is_complete: false,
         metadata: { thought_started_at: now + 1 },
       },
       {
-        ...scope,
         type: 'thought',
         id: 'e2e-sanitized-thought-b-complete-event',
         timestamp: now + 2,
-        turn_id: rootTurnId,
         thought_message_id: 'e2e-sanitized-thought-b',
         content: '第二段脱敏思考完成。',
         is_complete: true,
         metadata: { thought_started_at: now + 1, thought_completed_at: now + 2 },
       },
       {
-        ...scope,
         type: 'tool_call_decision',
         id: 'e2e-sanitized-read-file-decision',
         timestamp: now + 2,
-        turn_id: rootTurnId,
         tool_name: 'read_file',
         tool_call_id: ordinaryToolCallId,
         phase: 'start',
@@ -82,11 +89,9 @@ export async function runProjectionSettlementReplay({
         payload: { args: { path: 'workspace:/report.md' } },
       },
       {
-        ...scope,
         type: 'tool_call_decision',
         id: 'e2e-sanitized-subagent-decision',
         timestamp: now + 3,
-        turn_id: rootTurnId,
         tool_name: 'subagent',
         tool_call_id: parentToolCallId,
         phase: 'start',
@@ -105,11 +110,9 @@ export async function runProjectionSettlementReplay({
         },
       },
       {
-        ...scope,
         type: 'subrun_trace',
         id: 'e2e-sanitized-child-decision',
         timestamp: now + 4,
-        turn_id: childTurnId,
         parent_tool_call_id: parentToolCallId,
         subrun_id: subrunId,
         source_event_id: 'e2e-sanitized-child-decision-source',
@@ -121,11 +124,9 @@ export async function runProjectionSettlementReplay({
         }],
       },
       {
-        ...scope,
         type: 'subrun_trace',
         id: 'e2e-sanitized-child-output',
         timestamp: now + 5,
-        turn_id: childTurnId,
         parent_tool_call_id: parentToolCallId,
         subrun_id: subrunId,
         source_event_id: 'e2e-sanitized-child-output-source',
@@ -136,9 +137,8 @@ export async function runProjectionSettlementReplay({
         output: { error: 'doc_id must not be empty' },
       },
     ];
-    const results = [];
     for (const event of events) {
-      results.push(await handleSseEvent(conversationId, event));
+      await window.__projectionSettlementRoute(event);
     }
     // 高频 projection 按产品约定在 50ms commit window 内合并；等待正式提交后再读 Vue 快照。
     await new Promise(resolveCommit => setTimeout(resolveCommit, 100));
@@ -163,7 +163,6 @@ export async function runProjectionSettlementReplay({
       && message.metadata.tool_call_id === ordinaryToolCallId
     ));
     return {
-      results,
       thoughts,
       progressMessageIds: [ordinary?.id, parent?.id],
       parentStatus: parent?.type === 'tool_calls' ? parent.metadata.status : null,
@@ -173,9 +172,7 @@ export async function runProjectionSettlementReplay({
   })()`);
 
   if (
-    !Array.isArray(replay?.results)
-    || replay.progressMessageIds.some(id => typeof id !== 'string')
-    || replay.results.some(result => result?.success !== true)
+    replay.progressMessageIds.some(id => typeof id !== 'string')
     || JSON.stringify(replay.thoughts) !== JSON.stringify([
       {
         id: 'e2e-sanitized-thought-a',
@@ -287,21 +284,11 @@ export async function runProjectionSettlementReplay({
     await cdp.send('Emulation.setEmulatedMedia', { features: [] });
   }
 
-  const ordinaryFailure = await evaluate(cdp, `(async () => {
-    const { useConversationProjectionActions } = await import(
-      '/apps/renderer/domains/conversation/projectionActions.ts'
-    );
-    return useConversationProjectionActions().handleSseEvent('e2e-conversation-a', {
-      type: 'tool_output', id: 'e2e-sanitized-read-file-output', timestamp: Date.now(),
-      conversation_id: 'e2e-conversation-a', turn_id: 'e2e-sanitized-root-turn',
-      run_id: 'e2e-sanitized-projection-run', execution_id: 'e2e-sanitized-projection-execution',
-      tool_name: 'read_file', tool_call_id: 'e2e-sanitized-read-file-call',
-      status: 'error', observation: '脱敏文件读取结束。', error: 'fixture file not found',
-    });
-  })()`);
-  if (ordinaryFailure?.success !== true) {
-    throw new Error(`普通工具终态未被接纳: ${JSON.stringify(ordinaryFailure)}`);
-  }
+  await evaluate(cdp, `window.__projectionSettlementRoute({
+    type: 'tool_output', id: 'e2e-sanitized-read-file-output', timestamp: Date.now(),
+    tool_name: 'read_file', tool_call_id: 'e2e-sanitized-read-file-call',
+    status: 'error', observation: '脱敏文件读取结束。', error: 'fixture file not found',
+  })`);
 
   const readTailGeometry = () => evaluate(cdp, `(async () => {
     await new Promise(resolveFrame => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
@@ -326,28 +313,11 @@ export async function runProjectionSettlementReplay({
   ) {
     throw new Error(`父工具结算前 tail geometry 异常: ${JSON.stringify(beforeSettlement)}`);
   }
-  const parentFailure = await evaluate(cdp, `(async () => {
-    const { useConversationProjectionActions } = await import(
-      '/apps/renderer/domains/conversation/projectionActions.ts'
-    );
-    return useConversationProjectionActions().handleSseEvent('e2e-conversation-a', {
-      type: 'tool_output',
-      id: 'e2e-sanitized-subagent-output',
-      timestamp: Date.now(),
-      conversation_id: 'e2e-conversation-a',
-      turn_id: 'e2e-sanitized-root-turn',
-      run_id: 'e2e-sanitized-projection-run',
-      execution_id: 'e2e-sanitized-projection-execution',
-      tool_name: 'subagent',
-      tool_call_id: 'e2e-sanitized-subagent-call',
-      status: 'error',
-      observation: '子任务报告了预期的工具失败。',
-      error: 'child tool failed',
-    });
-  })()`);
-  if (parentFailure?.success !== true) {
-    throw new Error(`父 Subrun 失败终态未被接纳: ${JSON.stringify(parentFailure)}`);
-  }
+  await evaluate(cdp, `window.__projectionSettlementRoute({
+    type: 'tool_output', id: 'e2e-sanitized-subagent-output', timestamp: Date.now(),
+    tool_name: 'subagent', tool_call_id: 'e2e-sanitized-subagent-call',
+    status: 'error', observation: '子任务报告了预期的工具失败。', error: 'child tool failed',
+  })`);
   await waitFor(
     () => evaluate(
       cdp,
@@ -370,24 +340,11 @@ export async function runProjectionSettlementReplay({
     );
   }
 
-  const terminal = await evaluate(cdp, `(async () => {
-    const { useConversationProjectionActions } = await import(
-      '/apps/renderer/domains/conversation/projectionActions.ts'
-    );
-    return useConversationProjectionActions().handleSseEvent('e2e-conversation-a', {
-      type: 'run_status',
-      id: 'e2e-sanitized-run-completed',
-      timestamp: Date.now(),
-      conversation_id: 'e2e-conversation-a',
-      turn_id: 'e2e-sanitized-root-turn',
-      run_id: 'e2e-sanitized-projection-run',
-      execution_id: 'e2e-sanitized-projection-execution',
-      status: 'completed',
-    });
-  })()`);
-  if (terminal?.success !== true) {
-    throw new Error(`脱敏回放终态未被接纳: ${JSON.stringify(terminal)}`);
-  }
+  await evaluate(cdp, `window.__projectionSettlementRoute({
+    type: 'run_status', id: 'e2e-sanitized-run-completed', timestamp: Date.now(),
+    status: 'completed',
+  })`);
+  await evaluate(cdp, 'delete window.__projectionSettlementRoute');
   await waitFor(
     () => evaluate(cdp, `(async () => {
       const { useAssistantStore } = await import(
