@@ -55,7 +55,7 @@ packages/plugins/<id>/plugin.json
   -> BackendPluginRegistry
   -> listRegisteredBackendPluginMetas() + listStates()
   -> PluginStateView / PluginStoreListItem
-  -> PluginStoreView list card
+  -> PluginStoreView 列表里的 PluginCard
 ```
 
 这条链路不会扫描 `packages/plugins/*` 全量。插件必须由已加载 contribution 提供 manifest 派生 meta；是否进入官方随包候选由公共 release target 或下游插件 owner 的发行元数据决定，packaged 执行资格还必须由受保护 composition 证明。未来不随包的官方插件由验签 catalog 提供列表 meta，不能靠 Host import 私有源码。完整信任边界见
@@ -67,7 +67,7 @@ packages/plugins/<id>/plugin.json
 active artifact 或 bundled artifact 的 plugin.json
   -> buildPluginStoreDetail()
   -> PluginStoreDetail
-  -> PluginStoreView detail page
+  -> PluginStoreView 详情页的 PluginDetailContent
 ```
 
 这个差异很重要：源码 `packages/plugins/<id>/plugin.json` 改了以后，如果没有重新打 artifact / 刷 `extraResources/plugins/<id>` / 更新 active artifact，详情页仍可能读取旧 manifest，表现为介绍、skills、agents 或 release notes 消失。
