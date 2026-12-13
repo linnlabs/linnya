@@ -18,6 +18,7 @@ import type { LocalCiLaneReuse, LocalCiToolchain } from '../definitions/localCiR
 import { readLocalCiReuseSources } from '../orchestration/readLocalCiReuseSources';
 import { resolveLocalCiParallelism, type LocalCiParallelism } from '../functions/pickLocalCiStarts';
 import { prepareLocalCiCheckout, pruneOrphanedLocalCiCheckouts } from '../orchestration/prepareLocalCiCheckout';
+import { withLocalCiLock } from '../orchestration/withLocalCiLock';
 import { pruneLocalCiRuns } from '../orchestration/pruneLocalCiRuns';
 import { LOCAL_CI_KEEP_RUNS, LOCAL_CI_RECEIPT_KEEP_DAYS } from '../definitions/localCiRetention';
 import { formatLocalCiFailureDigest } from '../functions/summarizeLocalCiFailure';
@@ -150,13 +151,19 @@ function undeclaredSteps(plan: ReturnType<typeof buildLocalCiPlan>, parallelism:
     });
 }
 
-async function main(): Promise<number> {
-  const options = parseArgs(process.argv.slice(2));
+export async function runLocalCi(repositoryRoot: string, argv: readonly string[]): Promise<number> {
+  const options = parseArgs(argv);
   if (!options) {
     console.log(USAGE);
     return 0;
   }
-  const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
+  // 单独带 --working-copy 仍会跑全部步骤，需要排队，但不能生成全量合入回执。
+  const allJobs = !options.changed && !options.workflows.length && !options.jobs.length;
+  const run = (commit?: string) => executeLocalCi(repositoryRoot, options, allJobs && !options.workingCopy, commit);
+  return allJobs && !options.list && !options.inPlace ? withLocalCiLock(repositoryRoot, run) : run();
+}
+
+async function executeLocalCi(repositoryRoot: string, options: Options, fullScope: boolean, commit?: string): Promise<number> {
   const preflightBase = options.changed
     ? execFileSync('git', ['merge-base', '--', options.changed, 'HEAD'], { cwd: repositoryRoot, encoding: 'utf8' }).trim()
     : undefined;
@@ -186,8 +193,7 @@ async function main(): Promise<number> {
 
   const pruned = pruneOrphanedLocalCiCheckouts(repositoryRoot);
   if (pruned.length) console.log(`已回收 ${pruned.length} 份被强制结束的运行留下的检出`);
-  const checkout = prepareLocalCiCheckout(repositoryRoot, { inPlace: options.inPlace, keep: options.keep, workingCopy: options.workingCopy });
-  const fullScope = !options.workingCopy && !preflightBase && options.workflows.length === 0 && options.jobs.length === 0;
+  const checkout = prepareLocalCiCheckout(repositoryRoot, { inPlace: options.inPlace, keep: options.keep, workingCopy: options.workingCopy, commit });
   const ciDirectory = path.join(repositoryRoot, '_dev_data/ci-local');
   const runName = timestamp();
   const logDirectory = path.join(ciDirectory, runName);
@@ -351,12 +357,12 @@ async function main(): Promise<number> {
   return process.exitCode ?? 0;
 }
 
-main().then(
-  code => {
-    process.exitCode = code;
-  },
-  error => {
+if (import.meta.main) {
+  const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
+  try {
+    process.exitCode = await runLocalCi(repositoryRoot, process.argv.slice(2));
+  } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;
   }
-);
+}

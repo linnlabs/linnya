@@ -7,17 +7,12 @@ import type {
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 
-import type { PluginRuntimeUserError } from '@/app/plugins/definitions/pluginRuntimeErrors';
+import type { RemoteInstallOutcome } from '../definitions/pluginRemoteInstallOutcome';
 import {
   applyRemoteInstallProgress,
   createRemoteInstallProgress,
   type RemoteInstallProgressState,
 } from '../functions/pluginRemoteInstallProgress';
-
-/** 安装结束后的结果提示：取消与失败分开，便于详情页给出不同说明；下一次安装开始时清除。 */
-export type RemoteInstallOutcome =
-  | { readonly kind: 'cancelled' }
-  | { readonly kind: 'failed'; readonly error: PluginRuntimeUserError };
 
 /**
  * 远程插件的商店状态：已验签 catalog 的条目、正在进行的安装进度与最近一次结果。

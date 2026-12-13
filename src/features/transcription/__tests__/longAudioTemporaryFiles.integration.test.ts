@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queueManager } from '../../../infra/task-queue/queues';
 import type { TranscriptionPort } from '../definitions/transcriptionPort';
 import { LongAudioTranscriptionService } from '../longAudioTranscriptionService';
@@ -14,6 +14,13 @@ const workerScript = fileURLToPath(new URL('./fixtures/audioProcessing.worker.cj
 describe('长录音转写请求的文件归属', () => {
   let root: string;
   let original: string;
+
+  beforeAll(async () => {
+    // 队列初始化只绑定脚本，prism-media 到首次创建解码器时才加载原生 Opus。
+    // macOS 干净检出时首载曾超过 5 秒。先在测试进程加载同一份库，避免用例超时清理
+    // 正在加载原生模块的 Worker。每次转写仍独立启动 Worker，每个用例结束后单独回收。
+    await import('@discordjs/opus');
+  });
 
   beforeEach(async () => {
     root = await mkdtemp(path.join(os.tmpdir(), 'linnya-transcription-files-'));

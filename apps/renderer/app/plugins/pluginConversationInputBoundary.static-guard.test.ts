@@ -12,6 +12,12 @@ const businessIdentityPattern = /\b(?:pluginId|documentType|activeDocumentType|n
 const inputHostRoots = [
   join(conversationRoot, 'ui/AiAssistantInput.vue'),
   join(conversationRoot, 'ui/AiAssistantInput/AiAssistantQuotePreview.vue'),
+  join(conversationRoot, 'ui/AiAssistantInput/AiAssistantModelSetupOverlay.vue'),
+  // 以下是从 AiAssistantInput.vue 按职责拆出的输入框编排，仍属输入宿主，同样不得按业务身份分支。
+  join(conversationRoot, 'features/composer-editor'),
+  join(conversationRoot, 'features/composer-submit'),
+  join(conversationRoot, 'features/image-attachments/orchestration/useComposerImageEntry.ts'),
+  join(conversationRoot, 'features/agent-choice/orchestration/useActiveAgentChoice.ts'),
   join(conversationRoot, 'features/input-extensions'),
   join(conversationRoot, 'features/input-accessories/functions'),
   join(conversationRoot, 'features/input-accessories/orchestration'),

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import Database from 'better-sqlite3';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 // 历史遗留：曾经 vi.mock('src/agent/shared/TokenCalculator', ...)，但 src/agent
 // 已搬到独立 Linnkit 仓，且 TokenCalculator 是 Linnkit 内部 internal-only
@@ -211,6 +212,19 @@ function isFinalAnswerEvent(event: RuntimeEvent): event is FinalAnswerEvent {
   return event.type === 'final_answer';
 }
 
+function createFollowupRunner(
+  engine: Awaited<ReturnType<typeof buildFlowIntegrationEngine>>,
+  runtime: ReturnType<typeof createFlowIntegrationRuntimePersistence>,
+): AgentRunnerService {
+  const db = new Database(':memory:');
+  onTestFinished(() => { db.close(); });
+  return new AgentRunnerService(
+    engine,
+    { getDb: () => db },
+    createAgentRunnerRuntimeHarness({ costCollector: runtime.costCollector }),
+  );
+}
+
 describe('Flow follow-up tool history integration', () => {
   let aiHarness: ScriptedInferenceHarness | undefined;
   let toolHarness: ToolRuntimeHarness | undefined;
@@ -284,11 +298,7 @@ describe('Flow follow-up tool history integration', () => {
       toolRuntime: toolHarness.toolRuntime,
     });
     const runtime = createFlowIntegrationRuntimePersistence(eventStore);
-    const runner = new AgentRunnerService(
-      engine,
-      { getDb: vi.fn() } as unknown as import('src/electron-main/services/database').DatabaseService,
-      createAgentRunnerRuntimeHarness({ costCollector: runtime.costCollector }),
-    );
+    const runner = createFollowupRunner(engine, runtime);
     const orchestrator = new FlowOrchestrator(
       historyHandler,
       runner,
@@ -396,11 +406,7 @@ describe('Flow follow-up tool history integration', () => {
       toolRuntime: toolHarness.toolRuntime,
     });
     const runtime = createFlowIntegrationRuntimePersistence(eventStore);
-    const runner = new AgentRunnerService(
-      engine,
-      { getDb: vi.fn() } as unknown as import('src/electron-main/services/database').DatabaseService,
-      createAgentRunnerRuntimeHarness({ costCollector: runtime.costCollector }),
-    );
+    const runner = createFollowupRunner(engine, runtime);
     const orchestrator = new FlowOrchestrator(
       historyHandler,
       runner,

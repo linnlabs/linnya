@@ -39,13 +39,15 @@ apps/renderer/domains/conversation/
 ├── history/                     # 历史列表、打开会话、loading 壳与窗口分页编排
 ├── message-window/              # UI read model 窗口、DTO 校验、加载编排与 Pinia 状态
 ├── features/
-│   ├── agent-choice/            # 会话级 agent 选择与显式持久化编排
+│   ├── agent-choice/            # 会话级 agent 选择与显式持久化编排；`useActiveAgentChoice` 给输入框提供当前选项的展示与切换
 │   ├── annotation-run/          # 编辑器批注 run 的独立执行态
 │   ├── answer-segment/          # 答案段按 answer_id + seq 增量归并（主时间线与 Subrun 完整消息共用）
+│   ├── composer-editor/         # 输入框的 Tiptap 编辑器：创建销毁、草稿 store 与正文双向同步、可编辑状态、键盘与粘贴入口
 │   ├── composer-references/     # 输入框引用的公开边界（kind/provider 注册表）
+│   ├── composer-submit/         # 输入框主按钮与回车：暂停/继续运行、运行中插话、发送新消息或交给输入扩展
 │   ├── conversation-title/      # 新会话一次性自动标题、手动改名与写入串行化
 │   ├── context-window-usage/    # 成功 Prompt 快照到输入框上下文占用的纯派生与展示
-│   ├── image-attachments/       # 图片附件选择与几何
+│   ├── image-attachments/       # 图片附件选择与几何；`useComposerImageEntry` 管输入框的选择、粘贴、拖入与发送前提示
 │   ├── input-accessories/       # 运行期输入附件槽
 │   ├── input-action-menu/       # 输入区动作菜单
 │   ├── input-extensions/        # 输入扩展宿主边界（唯一 active 解析 + 执行态聚合）

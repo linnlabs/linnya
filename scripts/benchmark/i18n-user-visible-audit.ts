@@ -125,7 +125,6 @@ const STATIC_LATIN_ALLOWLIST: ReadonlyArray<RegExp> = [
   /^apps\/renderer\/domains\/editor\/services\/useStreamingHandlers\.ts:\d+:config-property:message:WASM Streaming Parser failed to initialize$/,
   /^apps\/renderer\/domains\/editor\/shared\/rootBlockDomContract\.ts:\d+:config-property:placeholder:(is-placeholder|data-placeholder|placeholder)$/,
   /^apps\/renderer\/domains\/editor\/ui\/services\/editorPerfBenchmark\.ts:\d+:config-property:label:manual-benchmark$/,
-  /^apps\/renderer\/domains\/plugin-store\/ui\/PluginStoreView\.vue:\d+:config-property:label:PluginCapabilityList$/,
 ];
 
 const CONFIG_CJK_ALLOWLIST: ReadonlyArray<RegExp> = [
