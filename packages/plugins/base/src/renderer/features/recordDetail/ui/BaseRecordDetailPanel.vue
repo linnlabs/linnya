@@ -247,10 +247,10 @@ function handleDetailRequestCancel(): void {
   tasks.requestHumanAction(rec, 'cancel');
 }
 
-async function handleDetailSubmitReturn(note: string): Promise<boolean> {
+async function handleDetailSubmitReview(kind: 'return' | 'approve', note: string): Promise<boolean> {
   const rec = detail.record.value;
   if (!rec) return false;
-  const ok = await tasks.executeTaskAction(rec, 'return', note);
+  const ok = await tasks.executeTaskAction(rec, kind, note);
   if (ok) {
     void refreshTaskNotes();
   }
@@ -1041,7 +1041,7 @@ useEscapeLayer({
               ? tasks.taskNotice.value
               : null
           "
-          :submit-return="handleDetailSubmitReturn"
+          :submit-review="handleDetailSubmitReview"
           :open-conversation="table.tasks?.openConversation"
           :translate="translate"
           @approve="handleDetailApprove"
@@ -1206,7 +1206,7 @@ useEscapeLayer({
 
     <BaseTaskActionDialogs
       :pending-reclaim="tasks.pendingReclaim.value"
-      :pending-return="null"
+      :pending-review="null"
       :show-return-popover="false"
       :busy="Boolean(tasks.busyRowId.value)"
       :translate="translate"

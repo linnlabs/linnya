@@ -6,7 +6,7 @@ import type { BaseWindowRow } from './rowWindow';
  */
 export type BaseGridTaskActionKind = 'reclaim' | 'cancel' | 'approve' | 'return';
 
-export type BaseGridTaskNoteKind = 'return' | 'submit';
+export type BaseGridTaskNoteKind = 'return' | 'submit' | 'approve';
 
 export interface BaseGridTaskNoteEntry {
   readonly id: string;
@@ -75,7 +75,7 @@ export interface BaseGridTaskActionRequest {
   readonly rowId: string;
   readonly version: number;
   readonly action: BaseGridTaskActionKind;
-  /** 退回需要非空意见，下一次领取时交给执行者。 */
+  /** 退回需要非空意见，下一次领取时交给执行者；通过的意见选填，只留在审核历史里，不通知任何 Agent。 */
   readonly note?: string;
   /** 只对放回待办和取消任务有效：结束领取时是否同时停掉原对话当前的回复。 */
   readonly stopActiveRun?: boolean;

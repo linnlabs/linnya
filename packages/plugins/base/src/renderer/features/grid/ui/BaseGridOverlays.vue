@@ -213,12 +213,12 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
 
   <BaseTaskActionDialogs
     :pending-reclaim="tasks.pendingReclaim.value"
-    :pending-return="tasks.pendingReturn.value"
+    :pending-review="tasks.pendingReview.value"
     :busy="Boolean(tasks.busyRowId.value)"
     :translate="translate"
     @confirm-reclaim="choice => void tasks.confirmReclaim(choice)"
-    @update:return-draft="tasks.updateReturnDraft"
-    @submit-return="() => void tasks.submitPendingReturn()"
+    @update:review-draft="tasks.updateReviewDraft"
+    @submit-review="() => void tasks.submitPendingReview()"
     @cancel="tasks.cancelPendingDialog"
   />
 

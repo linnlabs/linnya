@@ -28,7 +28,8 @@ const props = withDefaults(
     notes?: readonly BaseGridTaskNoteEntry[];
     busy?: boolean;
     notice?: GridTaskNotice | null;
-    submitReturn?: (note: string) => Promise<boolean>;
+    /** 提交退回意见或通过意见；成功后表单收起。 */
+    submitReview?: (kind: 'return' | 'approve', note: string) => Promise<boolean>;
     /** 打开领取或交付这条任务的对话；未提供时只显示对话名。 */
     openConversation?: (conversationId: string) => Promise<void>;
     translate?: GridTranslateFn;
@@ -38,7 +39,7 @@ const props = withDefaults(
     notes: () => [],
     busy: false,
     notice: null,
-    submitReturn: undefined,
+    submitReview: undefined,
     openConversation: undefined,
     translate: defaultTaskTranslate,
   }
@@ -51,7 +52,9 @@ const emit = defineEmits<{
   clearNotice: [];
 }>();
 
-const returnFormOpen = ref(false);
+// 意见表单退回与通过共用：退回必须写意见，通过可以不写。
+type ReviewFormKind = 'return' | 'approve';
+const reviewFormKind = ref<ReviewFormKind | null>(null);
 const returnDraft = ref('');
 const returnFormRef = ref<HTMLElement | null>(null);
 const notesExpanded = ref(false);
@@ -59,7 +62,7 @@ const notesExpanded = ref(false);
 watch(
   () => props.state.rowId,
   () => {
-    returnFormOpen.value = false;
+    reviewFormKind.value = null;
     returnDraft.value = '';
     notesExpanded.value = false;
   }
@@ -70,15 +73,23 @@ const displayedNotes = computed(() =>
   notesExpanded.value ? slicedNotes.value.all : slicedNotes.value.recent
 );
 
+// 表单对应的动作不再可见（任务被别人审走了）时收起，不留一个提交必失败的表单。
 watch(
-  () => props.state.actions.return?.visible,
-  visible => {
-    if (!visible) {
-      returnFormOpen.value = false;
+  () => [props.state.actions.return?.visible, props.state.actions.approve?.visible],
+  ([returnVisible, approveVisible]) => {
+    const kind = reviewFormKind.value;
+    if ((kind === 'return' && !returnVisible) || (kind === 'approve' && !approveVisible)) {
+      reviewFormKind.value = null;
       returnDraft.value = '';
     }
   }
 );
+
+const NOTE_KIND_MESSAGE_KEYS = {
+  return: 'base.grid.task.noteKindReturn',
+  submit: 'base.grid.task.noteKindSubmit',
+  approve: 'base.grid.task.noteKindApprove',
+} as const satisfies Record<BaseGridTaskNoteEntry['kind'], TaskMessageKey>;
 
 function tTask(
   key: TaskMessageKey,
@@ -141,20 +152,28 @@ const visibleDisabledReasons = computed<readonly string[]>(() => {
   return list;
 });
 
-const returnFormVisible = computed(() =>
-  Boolean(returnFormOpen.value && returnAction.value?.visible && !returnAction.value.disabled)
+function actionUsable(kind: ReviewFormKind): boolean {
+  const action = kind === 'return' ? returnAction.value : approveAction.value;
+  return Boolean(action?.visible && !action.disabled);
+}
+
+const returnFormVisible = computed(
+  () => reviewFormKind.value !== null && actionUsable(reviewFormKind.value)
 );
 
 const canSubmitReturn = computed(
   () =>
     !props.busy &&
-    Boolean(returnAction.value?.visible && !returnAction.value.disabled) &&
-    returnDraft.value.trim().length > 0
+    reviewFormKind.value !== null &&
+    actionUsable(reviewFormKind.value) &&
+    (reviewFormKind.value === 'approve' || returnDraft.value.trim().length > 0)
 );
 
-function openReturnForm(): void {
-  if (props.busy || !returnAction.value?.visible || returnAction.value.disabled) return;
-  returnFormOpen.value = true;
+function openReviewForm(kind: ReviewFormKind): void {
+  if (props.busy || !actionUsable(kind)) return;
+  // 从退回切到通过时保留已写的文字不合适：两种意见的去向不同，换种类就清空。
+  if (reviewFormKind.value !== kind) returnDraft.value = '';
+  reviewFormKind.value = kind;
   void nextTick(() => {
     returnFormRef.value?.querySelector<HTMLTextAreaElement>('textarea')?.focus({
       preventScroll: true,
@@ -163,16 +182,17 @@ function openReturnForm(): void {
 }
 
 function cancelReturnForm(): void {
-  returnFormOpen.value = false;
+  reviewFormKind.value = null;
   returnDraft.value = '';
 }
 
 async function confirmReturn(): Promise<void> {
-  if (!canSubmitReturn.value || !props.submitReturn) return;
+  const kind = reviewFormKind.value;
+  if (!canSubmitReturn.value || !props.submitReview || kind === null) return;
   const note = returnDraft.value.trim();
-  const ok = await props.submitReturn(note);
+  const ok = await props.submitReview(kind, note);
   if (ok) {
-    returnFormOpen.value = false;
+    reviewFormKind.value = null;
     returnDraft.value = '';
   }
 }
@@ -298,12 +318,22 @@ function handleReturnKeydown(event: KeyboardEvent): void {
           {{ tTask('base.grid.task.actionApprove') }}
         </BaseButton>
         <BaseButton
+          v-if="approveAction?.visible"
+          size="sm"
+          variant="ghost"
+          :disabled="busy || approveAction.disabled"
+          data-detail-task-action="approveWithNote"
+          @click="openReviewForm('approve')"
+        >
+          {{ tTask('base.grid.task.actionApproveWithNote') }}
+        </BaseButton>
+        <BaseButton
           v-if="returnAction?.visible"
           size="sm"
           variant="secondary"
           :disabled="busy || returnAction.disabled"
           data-detail-task-action="return"
-          @click="openReturnForm"
+          @click="openReviewForm('return')"
         >
           {{ tTask('base.grid.task.actionReturn') }}
         </BaseButton>
@@ -344,9 +374,16 @@ function handleReturnKeydown(event: KeyboardEvent): void {
         ref="returnFormRef"
         class="base-detail-task__return-form"
         data-detail-task-return-form="true"
+        :data-detail-task-review-kind="reviewFormKind"
       >
         <label class="base-detail-task__return-label">
-          {{ tTask('base.grid.task.returnNoteLabel') }}
+          {{
+            tTask(
+              reviewFormKind === 'approve'
+                ? 'base.grid.task.approveNoteLabel'
+                : 'base.grid.task.returnNoteLabel'
+            )
+          }}
         </label>
         <CustomTextarea
           control-class="base-table-text-control"
@@ -354,14 +391,26 @@ function handleReturnKeydown(event: KeyboardEvent): void {
           :rows="2"
           :auto-grow="true"
           :model-value="returnDraft"
-          :placeholder="tTask('base.grid.task.returnNotePlaceholder')"
+          :placeholder="
+            tTask(
+              reviewFormKind === 'approve'
+                ? 'base.grid.task.approveNotePlaceholder'
+                : 'base.grid.task.returnNotePlaceholder'
+            )
+          "
           :disabled="busy"
           data-detail-task-return-input="true"
           @update:model-value="returnDraft = $event"
           @keydown="handleReturnKeydown"
         />
         <p class="base-detail-task__return-hint">
-          {{ tTask('base.grid.task.returnNoteHint') }}
+          {{
+            tTask(
+              reviewFormKind === 'approve'
+                ? 'base.grid.task.approveNoteHint'
+                : 'base.grid.task.returnNoteHint'
+            )
+          }}
         </p>
         <div class="base-detail-task__return-actions">
           <BaseButton
@@ -380,7 +429,13 @@ function handleReturnKeydown(event: KeyboardEvent): void {
             data-detail-task-return-submit="true"
             @click="() => void confirmReturn()"
           >
-            {{ tTask('base.grid.task.returnConfirm') }}
+            {{
+              tTask(
+                reviewFormKind === 'approve'
+                  ? 'base.grid.task.actionApprove'
+                  : 'base.grid.task.returnConfirm'
+              )
+            }}
           </BaseButton>
         </div>
       </div>
@@ -410,17 +465,9 @@ function handleReturnKeydown(event: KeyboardEvent): void {
             <div class="base-detail-task__note-meta">
               <span
                 class="base-detail-task__note-badge"
-                :class="
-                  entry.kind === 'return'
-                    ? 'base-detail-task__note-badge--return'
-                    : 'base-detail-task__note-badge--submit'
-                "
+                :class="`base-detail-task__note-badge--${entry.kind}`"
               >
-                {{
-                  entry.kind === 'return'
-                    ? tTask('base.grid.task.noteKindReturn')
-                    : tTask('base.grid.task.noteKindSubmit')
-                }}
+                {{ tTask(NOTE_KIND_MESSAGE_KEYS[entry.kind]) }}
               </span>
               <span v-if="entry.authorLabel" class="base-detail-task__note-author">
                 {{ entry.authorLabel }}

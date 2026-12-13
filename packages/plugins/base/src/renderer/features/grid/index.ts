@@ -68,7 +68,7 @@ export { formatTaskLastActivity, useGridTasks } from './orchestration/useGridTas
 export type {
   GridTaskNotice,
   PendingTaskReclaim,
-  PendingTaskReturn,
+  PendingTaskReview,
   UseGridTasksOptions,
 } from './orchestration/useGridTasks';
 export {

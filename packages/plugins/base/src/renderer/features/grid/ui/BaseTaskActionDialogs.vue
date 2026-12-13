@@ -26,14 +26,14 @@ import {
   formatTaskMessage,
   type TaskMessageKey,
 } from '../definitions/taskMessages';
-import type { PendingTaskReclaim, PendingTaskReturn } from '../orchestration/useGridTasks';
+import type { PendingTaskReclaim, PendingTaskReview } from '../orchestration/useGridTasks';
 
 const props = withDefaults(
   defineProps<{
     pendingReclaim: PendingTaskReclaim | null;
-    pendingReturn: PendingTaskReturn | null;
+    pendingReview: PendingTaskReview | null;
     busy?: boolean;
-    /** 详情面板就地展开退回输入，不需额外浮层；表格行与看板卡片菜单启用此浮层。 */
+    /** 详情面板就地展开意见输入，不需额外浮层；表格行与看板卡片菜单启用此浮层。 */
     showReturnPopover?: boolean;
     translate?: GridTranslateFn;
   }>(),
@@ -46,8 +46,8 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   confirmReclaim: [choice: { stopActiveRun: boolean }];
-  'update:returnDraft': [value: string];
-  submitReturn: [];
+  'update:reviewDraft': [value: string];
+  submitReview: [];
   cancel: [];
 }>();
 
@@ -82,8 +82,8 @@ const reclaimTitle = computed(() => {
     : tTask('base.grid.task.reclaimTitle');
 });
 
-const returnPopoverOpen = computed(() => Boolean(props.showReturnPopover && props.pendingReturn));
-const returnAnchorEl = computed(() => props.pendingReturn?.anchorEl ?? null);
+const returnPopoverOpen = computed(() => Boolean(props.showReturnPopover && props.pendingReview));
+const returnAnchorEl = computed(() => props.pendingReview?.anchorEl ?? null);
 const returnPanelCompRef = ref<ComponentPublicInstance | HTMLElement | null>(null);
 const returnPanelEl = computed<HTMLElement | null>(() => {
   const raw = returnPanelCompRef.value;
@@ -107,14 +107,18 @@ const returnPanelStyle = computed<CSSProperties>(() => ({
   zIndex: rendererUiOverlayLayer('portalMenu'),
 }));
 
+// 退回与“通过并写意见”共用这块浮层：退回必须有意见，通过的意见选填，只在文案和提交条件上不同。
+const isApproveNote = computed(() => props.pendingReview?.kind === 'approve');
 const canSubmitReturn = computed(
-  () => !props.busy && Boolean(props.pendingReturn?.draft.trim())
+  () =>
+    !props.busy &&
+    (isApproveNote.value || Boolean(props.pendingReview?.draft.trim()))
 );
 
 function handleReturnKeydown(event: KeyboardEvent): void {
   if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && canSubmitReturn.value) {
     event.preventDefault();
-    emit('submitReturn');
+    emit('submitReview');
   }
 }
 
@@ -172,18 +176,21 @@ useEscapeLayer({
 
   <Teleport to="body">
     <DropdownPanel
-      v-if="returnPopoverOpen && pendingReturn"
+      v-if="returnPopoverOpen && pendingReview"
       ref="returnPanelCompRef"
       :show="true"
       :direction="returnDirection"
       class="base-grid-task__return-popover"
       :style="returnPanelStyle"
       data-task-return-popover="true"
+      :data-task-review-kind="pendingReview.kind"
       @mousedown.stop
     >
       <div class="base-grid-task__return-header">
         <span class="base-grid-task__return-title">
-          {{ tTask('base.grid.task.returnNoteLabel') }}
+          {{
+            tTask(isApproveNote ? 'base.grid.task.approveNoteLabel' : 'base.grid.task.returnNoteLabel')
+          }}
         </span>
       </div>
       <CustomTextarea
@@ -191,23 +198,29 @@ useEscapeLayer({
         size="compact"
         :rows="2"
         :auto-grow="true"
-        :model-value="pendingReturn.draft"
-        :placeholder="tTask('base.grid.task.returnNotePlaceholder')"
+        :model-value="pendingReview.draft"
+        :placeholder="
+          tTask(
+            isApproveNote
+              ? 'base.grid.task.approveNotePlaceholder'
+              : 'base.grid.task.returnNotePlaceholder'
+          )
+        "
         :disabled="busy"
         data-task-return-input="true"
-        @update:model-value="emit('update:returnDraft', $event)"
+        @update:model-value="emit('update:reviewDraft', $event)"
         @keydown="handleReturnKeydown"
       />
       <p class="base-grid-task__return-hint">
-        {{ tTask('base.grid.task.returnNoteHint') }}
+        {{ tTask(isApproveNote ? 'base.grid.task.approveNoteHint' : 'base.grid.task.returnNoteHint') }}
       </p>
       <p
-        v-if="pendingReturn.error"
+        v-if="pendingReview.error"
         class="base-grid-task__return-error"
         role="alert"
         data-task-return-error="true"
       >
-        {{ pendingReturn.error }}
+        {{ pendingReview.error }}
       </p>
       <div class="base-grid-task__return-actions">
         <BaseButton
@@ -224,9 +237,9 @@ useEscapeLayer({
           variant="primary"
           :disabled="!canSubmitReturn"
           data-task-return-submit="true"
-          @click="emit('submitReturn')"
+          @click="emit('submitReview')"
         >
-          {{ tTask('base.grid.task.returnConfirm') }}
+          {{ tTask(isApproveNote ? 'base.grid.task.actionApprove' : 'base.grid.task.returnConfirm') }}
         </BaseButton>
       </div>
     </DropdownPanel>

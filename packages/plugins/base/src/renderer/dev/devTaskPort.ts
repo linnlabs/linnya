@@ -258,6 +258,19 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
       }
 
       if (req.action === 'approve') {
+        const approveNote = req.note?.trim() ?? '';
+        if (approveNote) {
+          notesByRow.set(req.rowId, [
+            ...ensureSeedNotes(req.rowId),
+            {
+              id: `dev_note_${noteSeq++}`,
+              kind: 'approve',
+              note: approveNote,
+              createdAt: now,
+              authorLabel: '审核人',
+            },
+          ]);
+        }
         const nextRec: DevTaskRecord = {
           claimantLabel: null,
           claimedByOther: false,

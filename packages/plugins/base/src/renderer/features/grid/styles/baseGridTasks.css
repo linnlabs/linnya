@@ -366,6 +366,11 @@
   color: var(--color-accent-text);
 }
 
+.base-detail-task__note-badge--approve {
+  background-color: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
 .base-detail-task__note-author {
   color: var(--color-text-secondary);
 }

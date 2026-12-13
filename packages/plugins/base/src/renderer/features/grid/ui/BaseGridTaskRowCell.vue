@@ -144,6 +144,21 @@ function triggerAction(kind: BaseGridHumanTaskActionKind, event: MouseEvent): vo
         </BaseButton>
       </span>
       <span
+        v-if="approveAction?.visible"
+        class="base-grid-task__action-wrap"
+        :data-linnya-tooltip="approveAction.disabled ? approveAction.disabledReason : undefined"
+      >
+        <BaseButton
+          size="sm"
+          variant="ghost"
+          :disabled="busy || approveAction.disabled"
+          data-task-action="approveWithNote"
+          @click.stop="triggerAction('approveWithNote', $event)"
+        >
+          {{ tTask('base.grid.task.actionApproveWithNote') }}
+        </BaseButton>
+      </span>
+      <span
         v-if="returnAction?.visible"
         class="base-grid-task__action-wrap"
         :data-linnya-tooltip="returnAction.disabled ? returnAction.disabledReason : undefined"
