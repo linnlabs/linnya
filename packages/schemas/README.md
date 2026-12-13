@@ -113,6 +113,7 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/document-ocr/` | Paddle layout/job 文档 OCR 的严格 typed route |
 | `src/transcription/` | OpenAI Audio 与 DashScope Qwen ASR 的严格 typed route |
 | `src/conversation-control/` | CLI ↔ App 的版本化 command、response、status frame、handshake 与私有连接描述合同；不含业务编排和 HTTP 实现 |
+| `src/conversation/host-notification.ts` | 持久系统通知的严格属性与本地化摘要。实时、历史共用同一投影，界面消息正文为空 |
 | `src/conversation/ui-message.ts` | Host → HTTP → Renderer 共用的 Conversation timeline message 判别联合 |
 | `src/conversation/message-metadata.ts` | user/thought/answer metadata、answer seal 状态联合与插件 message extension |
 | `src/conversation/external-sender.ts` | 经外部入口送达的消息的发件人：Host 确认的入口加调用方自报的名称（最多 40 字符、单行、无控制或格式字符）。只用于显示，不是权限依据 |

@@ -787,7 +787,19 @@ it('keeps ownership and status together when a person reclaims or edits a task',
 }) => {
   const p = await tasks();
   onTestFinished(p.close);
-  const rowId = p.seed({ [p.roles.status]: p.todo });
+  // 领取者 editor 是工作区里的真实对话，Host 才有收通知的对象。
+  p.db
+    .prepare(
+      'INSERT OR IGNORE INTO conversations (conversation_id, title, project_id, created_at, last_event_at) VALUES (?, ?, ?, 1, 1)'
+    )
+    .run('editor', '写手', p.projectId);
+  function notices(id: string) {
+    return p.db.prepare<[string], { notice: string }>(
+      `SELECT notice FROM conversation_claim_revocation_notices
+        WHERE conversation_id = 'editor' AND record_id = ?`
+    ).all(id).map((row): unknown => JSON.parse(row.notice));
+  }
+  const rowId = p.seed({ [p.roles.status]: p.todo, [p.roles.instructions]: '第四章' });
   const request = { action: 'reclaim', table: p.table, rowId, revision: 3, key: 'take-back' };
   expect(await p.cli(['task', 'claim', p.table, rowId, '1', 'start'])).toMatchObject({ ok: true });
   expect(p.records.write({ kind: 'release', id: rowId, expectedRevision: 3 })).toMatchObject({
@@ -859,6 +871,14 @@ it('keeps ownership and status together when a person reclaims or edits a task',
   expect(
     await p.cli(['task', 'submit', p.table, rowId, '6', 'new-delivery', '重新领取后交付'])
   ).toMatchObject({ ok: true });
+  // 等待送达期间改名，摘要仍应与结束领取时的标题一致。
+  const submitted = p.records.read(rowId);
+  assert(submitted);
+  expect(await source.writeCell({ ...edit, expectedVersion: submitted.revision,
+    columnId: p.roles.instructions, value: '新标题' })).toMatchObject({ ok: true });
+  expect(notices(rowId)).toMatchObject([{
+    attrs: { summary: { key: 'base.grid.task.claimEnd.reclaim', params: { title: '第四章' } } },
+  }]);
   const other = p.seed({ [p.roles.status]: p.todo });
   expect(await p.cli(['task', 'claim', p.table, other, '1', 'take-other'])).toMatchObject({
     ok: true,
@@ -871,23 +891,27 @@ it('keeps ownership and status together when a person reclaims or edits a task',
     claimedByConversationId: null,
     values: { [p.roles.status]: p.done },
   });
+  expect(notices(other)).toMatchObject([{
+    attrs: { summary: { key: 'base.grid.task.claimEnd.status', params: { title: { key: 'base.detail.untitled' }, status: '定稿' } } },
+  }]);
   expect(latestPageReviews(p.db, p.table, [other]).get(other)).toMatchObject({
     action: 'reclaim',
     version: 4,
   });
+  const cleared = p.seed({ [p.roles.status]: p.todo, [p.roles.instructions]: '开场' });
+  expect(await p.cli(['task', 'claim', p.table, cleared, '1', 'take-cleared'])).toMatchObject({ ok: true });
+  expect(await click(cleared, 3, () => p.rowsFor(p.db, p.projectId, true, p.event).source
+    .writeCell({ ...edit, rowId: cleared, value: null }))).toMatchObject({ ok: true });
+  expect(p.records.read(cleared)?.values[p.roles.status]).toBeUndefined();
+  expect(notices(cleared)).toMatchObject([{
+    attrs: { summary: { key: 'base.grid.task.claimEnd.cleared', params: { title: '开场' } } },
+  }]);
   // 取消任务：同样结束领取，但任务停在取消，原对话交不了也领不回。
-  const dropped = p.seed({ [p.roles.status]: p.todo });
+  const dropped = p.seed({ [p.roles.status]: p.todo, [p.roles.instructions]: '第五章' });
   expect(await p.cli(['task', 'claim', p.table, dropped, '1', 'take-dropped'])).toMatchObject({
     ok: true,
     result: { version: 3 },
   });
-  // 结束领取时界面拼好的通知随授权和后端提交各带一份，Host 存进原领取对话的待送达通知。
-  // 领取者 editor 是工作区里的真实对话，Host 才有收通知的对象。
-  p.db
-    .prepare(
-      'INSERT OR IGNORE INTO conversations (conversation_id, title, project_id, created_at, last_event_at) VALUES (?, ?, ?, 1, 1)'
-    )
-    .run('editor', '写手', p.projectId);
   const claimEnd = { notice: claimEndNotice(dropped, { kind: 'cancel' }), stopActiveRun: false };
   expect(
     await click(
@@ -898,13 +922,10 @@ it('keeps ownership and status together when a person reclaims or edits a task',
       claimEnd
     )
   ).toMatchObject({ ok: true, result: { version: 4 } });
-  expect(
-    p.db
-      .prepare(
-        'SELECT conversation_id AS conversationId, notice FROM conversation_claim_revocation_notices WHERE record_id = ?'
-      )
-      .all(dropped)
-  ).toEqual([{ conversationId: 'editor', notice: claimEnd.notice }]);
+  expect(notices(dropped)).toMatchObject([{
+    content: claimEnd.notice,
+    attrs: { summary: { key: 'base.grid.task.claimEnd.cancel', params: { title: '第五章' } } },
+  }]);
   expect(p.records.read(dropped)).toMatchObject({
     claimedByConversationId: null,
     values: { [p.roles.status]: p.canceled },
@@ -923,7 +944,7 @@ it('keeps ownership and status together when a person reclaims or edits a task',
     code: 'user_interface_required',
   });
   // 看板把进行中的卡片拖到待审核：改值、结束领取、通知与落位一次提交；没有授权的拖动整卡回滚。
-  const dragged = p.seed({ [p.roles.status]: p.todo });
+  const dragged = p.seed({ [p.roles.status]: p.todo, [p.roles.instructions]: '第六章' });
   expect(await p.cli(['task', 'claim', p.table, dragged, '1', 'take-dragged'])).toMatchObject({
     ok: true,
     result: { version: 3 },
@@ -958,11 +979,10 @@ it('keeps ownership and status together when a person reclaims or edits a task',
   expect(latestPageReviews(p.db, p.table, [dragged]).get(dragged)?.note).toBe(
     '用户将状态改为「校稿」，领取结束。'
   );
-  expect(
-    p.db
-      .prepare('SELECT notice FROM conversation_claim_revocation_notices WHERE record_id = ?')
-      .all(dragged)
-  ).toEqual([{ notice: dragEnd.notice }]);
+  expect(notices(dragged)).toMatchObject([{
+    content: dragEnd.notice,
+    attrs: { summary: { key: 'base.grid.task.claimEnd.status', params: { title: '第六章', status: '校稿' } } },
+  }]);
   const manual = p.seed({ [p.roles.status]: p.doing });
   expect(p.ui({ ...request, rowId: manual, revision: 1, key: 'manual' })).toMatchObject({
     ok: true,

@@ -134,6 +134,7 @@ export * from './conversation/run-input-quote';
 export * from './conversation/subrun-trace-summary';
 export * from './conversation/message-identity';
 export * from './conversation/visual-turn-identity';
+export * from './conversation/host-notification';
 export * from './conversation/ui-message';
 export * from './conversation/client-notice';
 export * from './conversation/execution-notice';

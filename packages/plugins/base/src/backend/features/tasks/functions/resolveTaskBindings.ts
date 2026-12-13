@@ -2,6 +2,7 @@ import {
   BASE_COLUMN_ROLES,
   type BaseColumnRole,
 } from '../../../../shared/definitions/columnOperations';
+import { titleField } from '../../rowWindow/relationTitles';
 import type { BaseColumn } from '../../baseDocument/layout';
 export class TaskFailure extends Error {
   constructor(
@@ -22,6 +23,7 @@ const types: Record<BaseColumnRole, readonly BaseColumn['type'][]> = {
   instructions: ['text'],
 };
 export interface TaskBindings {
+  titleId: string | undefined;
   status: BaseColumn;
   roles: Partial<Record<BaseColumnRole, BaseColumn>>;
 }
@@ -43,5 +45,5 @@ export function resolveTaskBindings(
     roles[role] = col;
   }
   if (!roles.status) return null;
-  return { status: roles.status, roles };
+  return { titleId: titleField(columns), status: roles.status, roles };
 }

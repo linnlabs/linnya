@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ConversationHostNotificationPayloadSchema } from './host-notification';
 import { ConversationClientNoticePayloadSchema } from './client-notice';
 import { ConversationExecutionNoticePayloadSchema } from './execution-notice';
 import { ConversationCommandPermissionChangeSchema } from '../commands/conversationCommandPermission';
@@ -146,18 +147,6 @@ export function parseConversationUiMessageKind(input: {
   }
 }
 
-/** 时间线只展示 Host 正文及其送达事实，围栏格式和附加业务属性留在运行历史。 */
-export const ConversationHostNotificationPayloadSchema = z.strictObject({
-  source: z.literal('host'),
-  delivery: z.enum(['run_start', 'mid_run']),
-  fence_kind: z.string().min(1),
-});
-export const ConversationHostNotificationMetadataSchema = ConversationHostNotificationPayloadSchema.extend({
-  turn_id: z.string().min(1),
-  run_id: z.string().min(1),
-});
-export type ConversationHostNotificationMetadata = z.infer<typeof ConversationHostNotificationMetadataSchema>;
-
 const ConversationUiMessageCommonFields = {
   message_id: ConversationMessageIdSchema,
   conversation_id: z.string().trim().min(1),
@@ -180,7 +169,7 @@ export const ConversationUiMessageSchema = z.discriminatedUnion('message_type', 
     ...ConversationUiMessageCommonFields,
     role: z.literal('system'),
     message_type: z.literal('context_injection'),
-    content: z.string().min(1),
+    content: z.literal(''),
     payload: ConversationHostNotificationPayloadSchema,
     attachments: z.never().optional(),
     merge_key: z.null(),

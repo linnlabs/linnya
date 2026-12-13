@@ -28,6 +28,8 @@ import { createRecordBatchWriter } from './recordBatchWriter';
 import { projectRecordRows } from './recordProjection';
 import { canReadContainer } from './recordPositions';
 
+// 通知正文与摘要由 Host 在写入回调中保存，记录层只接收本次变更。
+type ClaimRevocationWrite = Pick<SemanticRecordClaimRevocation, 'id' | 'expectedRevision' | 'cells'>;
 type OnClaimRevoked = (conversationId: string, receipt: { id: string; revision: number }) => void;
 
 export function createSqliteRecordPort(
@@ -36,7 +38,7 @@ export function createSqliteRecordPort(
   layer: SqliteSemanticLayer,
   access: RecordContainerAccess & { tagIds(containerId: string): readonly string[] }
 ): Omit<SemanticRecordPort, 'revokeClaim'> & {
-  revokeClaim(change: SemanticRecordClaimRevocation, onWritten?: OnClaimRevoked): SemanticRecordWriteResult;
+  revokeClaim(change: ClaimRevocationWrite, onWritten?: OnClaimRevoked): SemanticRecordWriteResult;
 } {
   const activity = createRecordActivity(db);
   const rows = createSqliteRecordCollection(db, project, access);
@@ -229,7 +231,7 @@ export function createSqliteRecordPort(
       return projectRecordRows(db, container, visible.map(row => row.id), fields);
     }).deferred,
     ...createRecordBatchWriter(db, project, actual, layer.withRecordDefinitions, apply, revokedFailure),
-    revokeClaim: createWorkspaceWriteTransaction(db, (change: SemanticRecordClaimRevocation, onWritten?: OnClaimRevoked) =>
+    revokeClaim: createWorkspaceWriteTransaction(db, (change: ClaimRevocationWrite, onWritten?: OnClaimRevoked) =>
       apply({ ...change, kind: 'set' }, { onWritten })),
     // 行身份、可见性和值来自同一读快照，浏览不参与活动时间的写事务。
     read: db.transaction((id: string) => {

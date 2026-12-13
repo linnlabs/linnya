@@ -3,6 +3,7 @@ import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteT
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import type { BaseRowEditReceipt, BaseCellWrite } from '../../../shared/definitions/rowWindow';
 import { createChangePreparation, InputFailure } from '../recordWrites/prepareChange';
+import { recordTitle, titleField } from '../rowWindow/relationTitles';
 import { positionsAfter } from './rowPlacement';
 import { endClaimByStatusEdit } from '../tasks/statusEdit';
 import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
@@ -30,6 +31,7 @@ export function moveBoardCard(
       if (col?.type !== 'select' && col?.type !== 'status')
         throw new InputFailure('invalid_lane', '看板须按单选或状态列分列。');
       const { records } = runtime.access;
+      const row = claim ? records.read(rowId) : null;
       const [positionKey] = positionsAfter(records, containerId, afterRowId, new Set([rowId]));
       // 相同值可能保留行版本。用写回回执定位，第二笔失败必须抛出以回滚整次拖动。
       const set = claim
@@ -42,6 +44,7 @@ export function moveBoardCard(
               rowId,
               expectedRevision: expectedVersion,
               columnId,
+              title: row ? recordTitle(row, titleField(layout.columns)) : undefined,
               value: requireLaneOption(col, value),
               label: col.options?.find(option => option.id === value)?.name,
             },

@@ -2,6 +2,8 @@ import { readDocumentSourceKey } from '@plugin/backend/documentHistory';
 import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import { createHolderReader, replayHandoff, saveHandoff } from './handoffs';
+import { claimEndSummary } from '../../../shared/features/tasks/claimEndNotice';
+import { recordTitle } from '../rowWindow/relationTitles';
 import { describeHandoffTargets } from './handoffTargets';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
@@ -127,6 +129,7 @@ export function actOnTask(
             expectedRevision: revision,
             cells,
             ...request.claimEnd,
+            summary: claimEndSummary(recordTitle(row, fields.titleId), { kind: action }),
           })
         : records.write(
             {

@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick, ref, h } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
+import { changeLocale, registerMessageCatalogs, unregisterMessageCatalogOwner } from '@app/localization';
+import type { BaseMessage } from '../../types';
 import { CONVERSATION_RENDER_SCOPE_KEY } from '../../definitions/conversationRenderScope';
 import { useInteractiveRunStore } from '../../features/interactive-run';
 import { ConversationExecutionNoticeMetadataSchema } from '@app/schemas';
@@ -45,6 +47,33 @@ function notice(status: 'waiting' | 'succeeded' | 'exhausted'): Notice {
   };
 }
 describe('ExecutionNoticeMessage lifecycle', () => {
+  it('只呈现发送方摘要，语言切换时同时重译通知和未命名占位', async ({ onTestFinished }) => {
+    setActivePinia(createPinia());
+    registerMessageCatalogs({
+      owner: 'notice-fixture',
+      catalogs: {
+        'zh-CN': { 'fixture.changed': '「{title}」已改为「{status}」', 'fixture.untitled': '未命名' },
+        'en-US': { 'fixture.changed': '“{title}” changed to “{status}”', 'fixture.untitled': 'Untitled' },
+      },
+    });
+    onTestFinished(() => unregisterMessageCatalogOwner('notice-fixture'));
+    const message: BaseMessage = {
+      id: 'notice', timestamp: 1, role: 'system', type: 'context_injection', content: '',
+      metadata: {
+        turn_id: 'turn', run_id: 'run', source: 'host', delivery: 'mid_run', fence_kind: 'host-notification',
+        summary: { key: 'fixture.changed', params: { title: { key: 'fixture.untitled' }, status: '校稿' } },
+      },
+    };
+    const mount = document.createElement('div');
+    app = createApp({ setup: () => () => h(ExecutionNoticeMessage, { message }) });
+    app.provide(CONVERSATION_RENDER_SCOPE_KEY, { conversationId: 'conversation' });
+    app.mount(mount);
+    expect(mount.textContent).toBe('「未命名」已改为「校稿」');
+    changeLocale('en-US');
+    await nextTick();
+    expect(mount.textContent).toBe('“Untitled” changed to “校稿”');
+  });
+
   it('ticks during retry, retains the recovered text and stops its clock', async () => {
     setActivePinia(createPinia());
     const control = useInteractiveRunStore();

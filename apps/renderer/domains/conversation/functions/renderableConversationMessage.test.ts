@@ -40,7 +40,10 @@ function message(overrides: {
     case 'partial_answer':
       return createTestAnswerMessage({ ...common, type, metadata: overrides.metadata });
     case 'context_injection':
-      return { ...common, role: 'system', type, metadata: { run_id: 'run', turn_id: 'turn', source: 'host', delivery: 'run_start', fence_kind: 'host-notification' } };
+      return { ...common, role: 'system', type, content: '', metadata: {
+        run_id: 'run', turn_id: 'turn', source: 'host', delivery: 'run_start', fence_kind: 'host-notification',
+        summary: { key: 'fixture.changed', params: {} },
+      } };
     case 'execution_notice':
       return { ...common, role: 'system', type, metadata: { run_id: 'run', turn_id: 'turn', error_code: 'llm.network_error' } };
     case 'command_permission_change':

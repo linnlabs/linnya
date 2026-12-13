@@ -629,7 +629,7 @@ it('只读命令可按当前 Agent 选行，改为申报写入后由实际 Shell
         {fieldId:assignee,kind:'actor_is',actor:{kind:'agent',id:caller.agentId}}]},fieldIds:[],limit:10});
       assert.equal(candidates.kind,'page');
       expect(candidates.rows.map(row => row.id)).toEqual([id]);
-      expect(port.revokeClaim(context, { id, expectedRevision: 1, cells: {} })).toEqual({ kind: 'user_interface_required' });
+      expect(port.revokeClaim(context, { id, expectedRevision: 1, cells: {}, summary: { key: 'fixture.revoke', params: {} } })).toEqual({ kind: 'user_interface_required' });
       if (inspect) {
         expect(context.recordDocumentChange).toBeUndefined();
         expect(() => port.write({kind:'claim',id,expectedRevision:1})).toThrow('未获准写入');
@@ -666,7 +666,7 @@ it('Agent 直接调用已注册工具时，缓存的记录端口也从 Host 上�
     readonly parameters = {type:'object',properties:{}} as const;
     async run() {
       expect(port.readCaller()).toMatchObject({kind:'run',agentId:'reviewer',conversationId:'peer'});
-      expect(port.revokeClaim({}, { id, expectedRevision: 1, cells: {} })).toEqual({ kind: 'user_interface_required' });
+      expect(port.revokeClaim({}, { id, expectedRevision: 1, cells: {}, summary: { key: 'fixture.revoke', params: {} } })).toEqual({ kind: 'user_interface_required' });
       return port.writeBatch([{kind:'claim',id,expectedRevision:1},{kind:'set',id,expectedRevision:2,cells:{[text]:{value:'合格'}}}]).kind;
     }
   }

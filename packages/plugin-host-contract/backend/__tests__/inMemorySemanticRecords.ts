@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { RecordClaimRevocationTarget } from '@app/schemas';
+import { HostNotificationSummarySchema, type RecordClaimRevocationTarget } from '@app/schemas';
 import { createRecordClaimInteraction, type RevocationRequest } from '../record-claims/interaction.ts';
 import { duplicateFieldValue, SemanticRecordGeneratedSourceSchema, recordClaimFailure, recordActivityDue, copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
 import type { ProjectAgentEntry } from '../projectReadRuntime.ts';
@@ -578,9 +578,10 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       const event = {};
       return interaction.dispatch(event, target, new AbortController().signal, async () => handler(event));
     },
-    revokeClaim(event, { id, expectedRevision, cells }) {
-      if (caller().kind !== 'user' || !interaction.consume(event, { projectId, id, expectedRevision }))
+    revokeClaim(event, { id, expectedRevision, cells, notice, stopActiveRun, summary }) {
+      if (caller().kind !== 'user' || !interaction.consume(event, { projectId, id, expectedRevision, notice, stopActiveRun }))
         return { kind: 'user_interface_required' };
+      HostNotificationSummarySchema.parse(summary);
       const result = transact({ command: 'write', changes: [{ kind: 'set', id, expectedRevision, cells }], assertions: [] }, true);
       return result.kind === 'written' ? { kind: 'written', receipt: result.receipts[0] } : result.failure;
     },

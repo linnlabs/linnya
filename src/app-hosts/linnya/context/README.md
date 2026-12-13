@@ -33,7 +33,7 @@ run descriptor、冻结系统提示与 root adapter 读取同一范围；恢复�
 
 ## 持久系统通知
 
-`host-notification` 在 `agent/registerLinnyaFences.ts` 登记，正文由 Host 转义。Graph、Agent 任务、消息编排和最终格式化共用 `linnyaFenceRegistry`。只有 Host 持久队列给出的通知带 `notificationId`，运行中由独立端口提供。Linnkit 在格式化时为每条通知加上系统标记，模型协议角色为 `user`，时间线角色为 `system`。送达和回放规则见 [Linnkit 持久系统通知](https://github.com/linnlabs/linnkit/blob/main/docs/integration/host-notifications.md)。
+`host-notification` 在 `agent/registerLinnyaFences.ts` 登记，正文由 Host 转义。所有发送方都须按 `HostNotificationAttrsSchema` 提供来源和摘要。格式化时校验属性，只把正文送给模型。时间线按发送方的文案键解析摘要，原文不用于显示。Graph、Agent 任务、消息编排和最终格式化共用 `linnyaFenceRegistry`。只有 Host 持久队列给出的通知带 `notificationId`，运行中由独立端口提供。Linnkit 在格式化时为每条通知加上系统标记，模型协议角色为 `user`，时间线角色为 `system`。送达和回放规则见 [Linnkit 持久系统通知](https://github.com/linnlabs/linnkit/blob/main/docs/integration/host-notifications.md)。
 
 ## 当前轮文档上下文
 

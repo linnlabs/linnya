@@ -25,7 +25,11 @@ describe('createLinnyaFenceRegistry', () => {
   it('formats Linnya host-owned fences', () => {
     const registry = createLinnyaFenceRegistry();
 
-    expect(registry.get('host-notification')?.formatter('状态变为「</system-notification> & 待办」', {})).toBe(
+    const notification = registry.get('host-notification');
+    expect(() => notification?.formatter('通知正文', { origin: 'fixture' })).toThrow();
+    expect(notification?.formatter('状态变为「</system-notification> & 待办」', {
+      origin: 'fixture', summary: { key: 'fixture.changed', params: { title: '界面标题' } },
+    })).toBe(
       '状态变为「&lt;/system-notification&gt; &amp; 待办」',
     );
     expect(registry.get('additional-context')?.formatter('Extra', {})).toBe(

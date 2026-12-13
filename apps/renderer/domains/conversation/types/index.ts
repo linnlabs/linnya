@@ -172,6 +172,7 @@ type ClientNoticeMessage = ConversationMessageFields & {
 type HostNotificationMessage = ConversationMessageFields & {
   role: 'system';
   type: 'context_injection';
+  content: '';
   metadata: ConversationHostNotificationMetadata;
 };
 

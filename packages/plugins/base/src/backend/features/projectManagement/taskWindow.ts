@@ -12,9 +12,8 @@ import type {
   ManagementWindow,
   ManagementPage,
 } from '../../../shared/features/projectManagement/messages';
-import { readLayout } from '../baseDocument/content';
 import { readAt } from '../rowWindow/readAt';
-import { recordTitle, titleField } from '../rowWindow/relationTitles';
+import { recordTitle } from '../rowWindow/relationTitles';
 import type { TaskBindings } from '../tasks/functions/resolveTaskBindings';
 import { waitingForUser, assignedTo, categoryOf, fieldValue } from '../tasks/functions/taskRules';
 import { taskScope } from '../tasks/query';
@@ -58,7 +57,7 @@ function tableTasks(
   name: string,
   fields: TaskBindings
 ) {
-  const title = titleField(readLayout(db, id).columns);
+  const title = fields.titleId;
   const fieldIds = [
     ...new Set(
       [

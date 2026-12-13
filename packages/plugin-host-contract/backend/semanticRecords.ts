@@ -2,7 +2,7 @@ import type { SemanticCreator, SemanticRecordNotification } from '@app/schemas/s
 export type { SemanticRecordNotification } from '@app/schemas/semantic-field-values';
 import type { HostFileLocator } from '@app/schemas/file-locator';
 import type { ScheduledTaskSchedule } from '@app/schemas/scheduled-tasks';
-import type { RecordClaimRevocationOptions } from '@app/schemas';
+import type { HostNotificationSummary, RecordClaimRevocationOptions } from '@app/schemas';
 
 /** 两种对象可以同 ID，关系和版本断言都必须保留种类。 */
 export interface SemanticRecordObjectRef {
@@ -106,6 +106,8 @@ export interface SemanticRecordCellWrite {
 
 type CellWrites = Readonly<Record<string, SemanticRecordCellWrite>>;
 export interface SemanticRecordClaimRevocation extends Readonly<RecordClaimRevocationOptions> {
+  /** 发送方按本次写入的记录快照提供，时间线随界面语言解析。 */
+  readonly summary: HostNotificationSummary;
   readonly id: string;
   readonly expectedRevision: number;
   readonly cells: CellWrites;

@@ -5,6 +5,7 @@ import type {
   SemanticRecordPort,
 } from '@plugin/backend/semanticRecords';
 import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
+import { claimEndSummary } from '../../../shared/features/tasks/claimEndNotice';
 import { saveReview } from './reviews';
 import type { BaseLayout } from '../baseDocument/layout';
 import { taskBindings } from './bindings';
@@ -40,6 +41,7 @@ export function endClaimByStatusEdit(
   edit: {
     readonly containerId: string;
     readonly rowId: string;
+    readonly title: string | undefined;
     readonly expectedRevision: number;
     readonly columnId: string;
     readonly value: SemanticRecordCellWrite['value'];
@@ -53,6 +55,9 @@ export function endClaimByStatusEdit(
     expectedRevision: edit.expectedRevision,
     cells: { [edit.columnId]: { value: edit.value } },
     ...claimEnd,
+    summary: claimEndSummary(edit.title, edit.label === undefined
+      ? { kind: 'cleared' }
+      : { kind: 'status', label: edit.label }),
   });
   if (revoked.kind === 'written')
     saveReview(

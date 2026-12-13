@@ -5,8 +5,6 @@ import type { ResearchRunArgs, UserQuoteData } from '@app/schemas';
 
 type AgentProfileRequest = contextManager.agentContracts.AgentProfileRequest;
 
-export const HOST_NOTIFICATION_KIND = 'host-notification';
-
 export interface AgentProjectMetadata {
   id?: string;
   name?: string;

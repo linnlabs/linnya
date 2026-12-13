@@ -144,7 +144,7 @@ export function mapUiMessageDtoToConversationMessage(
         }),
       };
     case 'context_injection':
-      return { ...common, role: dto.role, type: dto.message_type, metadata: { ...dto.payload, ...identityScope } };
+      return { ...common, role: dto.role, type: dto.message_type, content: dto.content, metadata: { ...dto.payload, ...identityScope } };
     case 'execution_notice':
       return {
         ...common, role: dto.role, type: dto.message_type,

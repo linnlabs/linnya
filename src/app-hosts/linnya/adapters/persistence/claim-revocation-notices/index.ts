@@ -1,9 +1,12 @@
 import type Database from 'better-sqlite3';
 import { generateRuntimeEventId, RunIdSchema, type RoutedRuntimeEvent, type RunId } from '@linnlabs/linnkit/contracts';
 import type { PendingNotification } from '@linnlabs/linnkit/runtime-kernel';
-import { HOST_NOTIFICATION_KIND } from '../../../context/agent/contracts';
+import { HOST_NOTIFICATION_KIND, HostNotificationAttrsSchema, type HostNotificationSummary } from '@app/schemas';
+import { z } from 'zod';
 
 const noticeOrigin = 'record-claim-revocation';
+// 通知可能跨重启等待送达。正文与撤回时的摘要始终作为同一份载荷保存。
+const storedNotice = z.strictObject({ content: z.string().min(1), attrs: HostNotificationAttrsSchema });
 
 interface PendingNotice {
   id: string;
@@ -13,13 +16,17 @@ interface PendingNotice {
 
 export function createClaimRevocationNoticeStore(db: Database.Database) {
   return {
-    enqueue(input: { conversationId: string; recordId: string; revision: number; notice: string; stopRunId: RunId | null }) {
+    enqueue(input: { conversationId: string; recordId: string; revision: number; notice: string; summary: HostNotificationSummary; stopRunId: RunId | null }) {
       const id = generateRuntimeEventId();
+      const payload = storedNotice.parse({
+        content: input.notice,
+        attrs: { origin: noticeOrigin, summary: input.summary },
+      });
       // 删除对话后，记录上的领取可能还在。仍可收回，但已没有接收通知的对话。
       const result = db.prepare(`INSERT INTO conversation_claim_revocation_notices
         (event_id, conversation_id, record_id, record_revision, notice, stop_run_id)
         SELECT ?, conversation_id, ?, ?, ?, ? FROM conversations WHERE conversation_id = ?`)
-        .run(id, input.recordId, input.revision, input.notice, input.stopRunId, input.conversationId);
+        .run(id, input.recordId, input.revision, JSON.stringify(payload), input.stopRunId, input.conversationId);
       return result.changes === 1 ? id : undefined;
     },
     pending(conversationId: string, runId: RunId): PendingNotification[] {
@@ -29,7 +36,7 @@ export function createClaimRevocationNoticeStore(db: Database.Database) {
       // 如果本轮要停，整批未送达的通知都交给下一轮，避免后到的通知越过前一条。
       if (notices.some(notice => notice.stopRunId === runId)) return [];
       return notices.map(({ id, notice }) => ({
-        id, content: notice, kind: HOST_NOTIFICATION_KIND, attrs: { origin: noticeOrigin },
+        id, kind: HOST_NOTIFICATION_KIND, ...storedNotice.parse(JSON.parse(notice)),
       }));
     },
     stopTarget(id: string) {

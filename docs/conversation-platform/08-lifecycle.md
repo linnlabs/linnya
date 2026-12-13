@@ -225,7 +225,8 @@ Renderer 发送 → POST /runs/:runId/steer（校验 conversation、root、foreg
 - 回复起点。对话空闲或上次运行没有到达送达点时，下一次使用模型的持久化前台根运行通过 `request.fences` 携带通知。Graph 在首问之后发布 `delivery=run_start`，随初始断点提交。Host 重启或编辑重发时仍可读取待送达项。
 - 运行中。整批工具结算并即将回到模型时，Graph 从 `pendingNotificationPort` 取用通知，发布 `delivery=mid_run`。同一批按工具结果、系统通知、用户插话的顺序送达。暂停后继续和交互恢复会重新装配端口。恢复本身不取通知，同批还有工具时等它们结算，直接回到模型时留到下个送达点。
 - 勾选停答时，事务内确定原前台根运行。外层写入提交后，Host 复用 §5 的前台取消完成屏障停止该运行，未送达通知留到下一次回复起点。子运行共享领取的对话身份，不取用父运行的队列。
-- 两处都使用持久围栏 `host-notification`。`context_injection` 事实、UI 投影、断点和送达标记在同一事务内写入。实时端等提交成功后才显示“界面操作通知”系统行，通知不增加用户发言数，不提供编辑入口。已送达的通知随历史回放，每条以独立的 `<system-notification source="host">` 消息进入模型上下文。
+- 两处都使用持久围栏 `host-notification`。`context_injection` 事实、UI 投影、断点和送达标记在同一事务内写入。实时端等提交成功后才显示系统行。通知不增加用户发言数，不提供编辑入口。
+- 发送方在 `attrs.summary` 中提供文案键和参数。实时与重载都只将摘要和送达信息投影到时间线，按当前界面语言解析。每条通知的正文以独立的 `<system-notification source="host">` 消息进入模型上下文，摘要不进入模型请求。
 
 ---
 

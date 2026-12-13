@@ -18,6 +18,8 @@ import { withPluginRecordActor } from '../orchestration/pluginRecordActor';
 import { dispatchRecordClaimRevocation } from '../orchestration/recordClaimRevocationEvent';
 import { arrange, claimFixture, cleanup } from './recordPortFixture';
 
+const summary = { key: 'fixture.revoke', params: {} };
+
 function withUserAction<T>(target: RecordClaimRevocationTarget, handler: (event: unknown) => T) {
   const event = {};
   return withActionActor({ kind: 'user' }, () => dispatchRecordClaimRevocation(event, target,
@@ -54,7 +56,7 @@ it('实际插件 handler 在自己的事务中收回领取，外层回滚撤掉�
   const plugin = adaptDocumentTypeBackendDatabase(db);
   plugin.prepare('CREATE TABLE review_receipts(id TEXT PRIMARY KEY)').run();
   registerBackendPluginIpcHandler(pluginId, channel, (event, abort) => plugin.transaction(() => {
-    const result = port.revokeClaim(event, { ...target, cells: abort ? { [text]: { value: '尚未确认' } } : {} });
+    const result = port.revokeClaim(event, { ...target, summary, cells: abort ? { [text]: { value: '尚未确认' } } : {} });
     if (result.kind !== 'written') return result.kind;
     plugin.prepare('INSERT INTO review_receipts VALUES (?)').run(id);
     if (abort) throw Error('撤销审核');
@@ -94,7 +96,7 @@ it('重开数据库后原对话仍收到收回原因，彻底删除容器后收�
   const owner = { kind: 'run', conversationId: 'inspect', runId: 'inspect-run', rootRunId: 'inspect-run', parentRunId: null, toolCallId: null } as const;
   expect(withActionActor(owner, () => port.write({ kind: 'claim', id, expectedRevision: 1 })).kind).toBe('written');
   const target = { projectId: project, id, expectedRevision: 2 };
-  expect(await withUserAction(target, event => port.revokeClaim(event, { ...target, cells: {} }))).toMatchObject({ receipt: { revision: 3 } });
+  expect(await withUserAction(target, event => port.revokeClaim(event, { ...target, summary, cells: {} }))).toMatchObject({ receipt: { revision: 3 } });
   service.close();
   const reopened = new DatabaseService(path);
   reopened.initialize();

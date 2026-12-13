@@ -6,7 +6,7 @@ import { readAt } from './readAt';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { endClaimByStatusEdit, statusEditProblem } from '../tasks/statusEdit';
 import { gridTaskProjection } from '../tasks/gridProjection';
-import { relationTitles } from './relationTitles';
+import { recordTitle, relationTitles, titleField } from './relationTitles';
 import { canGroup } from '../recordQuery/viewConditions';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { projectRow } from './presentation';
@@ -313,6 +313,7 @@ export function createRecordWindowSource(
                 expectedRevision: expectedVersion,
                 columnId,
                 value: parsed.value,
+                title: recordTitle(row, titleField(layout.columns)),
                 label: col.options?.find(option => option.id === parsed.value)?.name,
               },
               claimEnd

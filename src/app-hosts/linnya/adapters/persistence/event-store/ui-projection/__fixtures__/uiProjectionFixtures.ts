@@ -622,10 +622,14 @@ const unroutedUiProjectionFixtures = [
     runId: 'run_claim_revocation',
     events: [
       createContextInjectionEvent('evt_notice_start', conversationId, 'turn_claim_revocation', {
-        delivery: 'run_start', fence_kind: 'host-notification', content: '任务「第04章」的领取已结束。',
+        delivery: 'run_start', fence_kind: 'host-notification',
+        attrs: { origin: 'fixture', summary: { key: 'fixture.changed', params: { title: '稿件' } } },
+        content: '任务「第04章」的领取已结束。',
       }),
       createContextInjectionEvent('evt_notice_middle', conversationId, 'turn_claim_revocation', {
-        delivery: 'mid_run', fence_kind: 'host-notification', content: '任务「第05章」的领取已结束。',
+        delivery: 'mid_run', fence_kind: 'host-notification',
+        attrs: { origin: 'fixture', summary: { key: 'fixture.changed', params: { title: '稿件' } } },
+        content: '任务「第05章」的领取已结束。',
       }),
     ],
   },

@@ -11,6 +11,7 @@ interface Fixture extends RecordClaimFixture {
   withUserAction<T>(target: RecordClaimRevocationTarget, handler: (event: unknown) => T): Promise<T>;
 }
 export function defineRecordClaimRevocationContract(name: string, arrange: () => Fixture) {
+  const summary = { key: 'fixture.revoke', params: {} };
   function claimed() {
     const f = arrange();
     const { port, containerId, text, withCaller } = f;
@@ -27,7 +28,7 @@ export function defineRecordClaimRevocationContract(name: string, arrange: () =>
     it('只有本次界面事件能收回指定版本；先前成果保留，被收回的对话不能按新版本继续写', async () => {
       const { port, target, text, reason, state, withCaller, withUserAction } = claimed();
       const { id } = target;
-      const change = { id, expectedRevision: 3, cells: { [reason]: { value: '重新安排' }, [state]: { value: '待处理' } } };
+      const change = { id, summary, expectedRevision: 3, cells: { [reason]: { value: '重新安排' }, [state]: { value: '待处理' } } };
       const denied = { kind: 'user_interface_required' };
       expect(port.revokeClaim({ ...target }, change)).toEqual(denied);
       for (const mismatch of [{ projectId: 'elsewhere' }, { id: 'elsewhere' }, { expectedRevision: 2 }]) {
@@ -52,7 +53,7 @@ export function defineRecordClaimRevocationContract(name: string, arrange: () =>
       expect(port.readCellSource(id, text)).toMatchObject({ kind: 'run', runId: 'owner-run', toolCallId: 'inspect' });
       expect(port.readCellSource(id, reason)).toMatchObject({ kind: 'user' });
       const latest = { ...target, expectedRevision: 4 };
-      expect(await withUserAction(latest, event => port.revokeClaim(event, { ...latest, cells: {} })))
+      expect(await withUserAction(latest, event => port.revokeClaim(event, { ...latest, summary, cells: {} })))
         .toEqual({ kind: 'not_claimed', id, currentRevision: 4 });
       withCaller('owner', 'submit', () => {
         const revoked = { kind: 'claim_revoked', id, currentRevision: 4 };
@@ -69,7 +70,7 @@ export function defineRecordClaimRevocationContract(name: string, arrange: () =>
     it.each(['revoke', 'submit'])('收回和带断言的交付争同一版本，只有先提交的一方生效（%s）', async first => {
       const { port, target, reason, withCaller, withUserAction } = claimed();
       const { id, expectedRevision } = target;
-      const revoke = () => withUserAction(target, event => port.revokeClaim(event, { id, expectedRevision,
+      const revoke = () => withUserAction(target, event => port.revokeClaim(event, { id, summary, expectedRevision,
         cells: { [reason]: { value: '收回' } } }));
       const submit = (): SemanticRecordWriteResult => withCaller('owner', 'deliver', () => {
         const result = port.writeBatch([

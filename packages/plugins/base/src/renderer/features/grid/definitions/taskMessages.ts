@@ -8,6 +8,10 @@ import {
  * 任务表协作界面文案键与中英文默认值（人工放回待办、取消任务、通过、退回与交接说明记录）。
  */
 export const TASK_MESSAGES_ZH = {
+  'base.grid.task.claimEnd.reclaim': '你把任务「{title}」放回了待办，Agent 的领取已结束',
+  'base.grid.task.claimEnd.cancel': '你取消了任务「{title}」，Agent 的领取已结束',
+  'base.grid.task.claimEnd.status': '你把任务「{title}」的状态改为「{status}」，Agent 的领取已结束',
+  'base.grid.task.claimEnd.cleared': '你清空了任务「{title}」的状态，Agent 的领取已结束',
   'base.grid.task.headerLabel': '协作与审核',
   'base.grid.task.sectionTitle': '任务协作',
   'base.grid.task.claimantLabel': '领取者',
@@ -61,6 +65,10 @@ export const TASK_MESSAGES_ZH = {
 export type TaskMessageKey = keyof typeof TASK_MESSAGES_ZH;
 
 export const TASK_MESSAGES_EN: Readonly<Record<TaskMessageKey, string>> = {
+  'base.grid.task.claimEnd.reclaim': 'You moved “{title}” back to To Do. The agent’s claim has ended.',
+  'base.grid.task.claimEnd.cancel': 'You canceled “{title}”. The agent’s claim has ended.',
+  'base.grid.task.claimEnd.status': 'You changed the status of “{title}” to “{status}”. The agent’s claim has ended.',
+  'base.grid.task.claimEnd.cleared': 'You cleared the status of “{title}”. The agent’s claim has ended.',
   'base.grid.task.headerLabel': 'Task & review',
   'base.grid.task.sectionTitle': 'Task collaboration',
   'base.grid.task.claimantLabel': 'Claimed by',

@@ -44,15 +44,18 @@ import {
   projectExecutionNoticePresentation,
   isExecutionNoticeExecuting,
 } from '../../features/error-surface/functions/projectExecutionNoticePresentation';
+import { useLocalization } from '@app/localization';
+import { resolveHostNotificationSummary } from '../../functions/resolveConversationMessage';
 import { useConversationLocalization } from '../useConversationLocalization';
 const props = defineProps<{ message: Extract<BaseMessage, { type: 'execution_notice' | 'context_injection' }> }>();
 const { conversationMessage } = useConversationLocalization();
+const { message: resolveMessage } = useLocalization();
 const now = ref(Date.now());
 const activity = useMessageExecutionActivity(() => props.message.metadata.run_id);
 const presentation = computed<ReturnType<typeof projectExecutionNoticePresentation>>(() => {
   if (props.message.type === 'context_injection') {
     return {
-      text: conversationMessage('conversation.hostNotification', { content: props.message.content }),
+      text: resolveHostNotificationSummary(props.message.metadata.summary, resolveMessage),
       active: false,
       failed: false,
     };

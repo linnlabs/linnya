@@ -62,13 +62,13 @@ export function createHostRecordPort(db: Database.Database, project: string): Se
   return {
     ...port,
     duplicateField: input => runPluginRecordWrite(() => port.duplicateField(input)),
-    revokeClaim(event, { id, expectedRevision, cells, notice, stopActiveRun }) {
+    revokeClaim(event, { id, expectedRevision, cells, notice, summary, stopActiveRun }) {
       const authorization = consumeRecordClaimRevocation(event, { projectId: project, id, expectedRevision, notice, stopActiveRun });
       if (!authorization) return { kind: 'user_interface_required' };
       return port.revokeClaim({ id, expectedRevision, cells }, (conversationId, receipt) => {
         const stopRunId = stopActiveRun ? new SQLiteRunRegistryStore(db).readExecutingForegroundRootId(conversationId) : null;
         const noticeId = createClaimRevocationNoticeStore(db).enqueue({
-          conversationId, recordId: id, revision: receipt.revision, stopRunId,
+          conversationId, recordId: id, revision: receipt.revision, stopRunId, summary,
           notice: notice?.trim() ?? `用户已结束你对记录 ${id} 的领取。`,
         });
         if (stopRunId && noticeId) authorization.onNoticeEnqueued?.(noticeId);

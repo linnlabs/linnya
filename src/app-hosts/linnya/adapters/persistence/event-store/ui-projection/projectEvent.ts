@@ -22,6 +22,7 @@ import {
   ConversationUiPresentationSchema,
   conversationMessageIdFromToolIdentity,
   projectConversationContextUsage,
+  projectHostNotificationPayload,
   type ConversationAgentWorkOutcome,
   type ConversationUiPresentation,
 } from '@app/schemas';
@@ -67,8 +68,8 @@ export function projectEventToUiRowOps(
           messageId: event.id,
           role: 'system',
           messageType: event.type,
-          content: event.content,
-          payload: { source: event.source, delivery: event.delivery, fence_kind: event.fence_kind },
+          content: '',
+          payload: projectHostNotificationPayload(event),
           mergeKey: null,
           presentation: null,
         }),

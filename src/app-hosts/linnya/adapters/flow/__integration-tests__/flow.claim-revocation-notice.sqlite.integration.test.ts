@@ -25,6 +25,7 @@ type Harness = Awaited<ReturnType<typeof createDurableFlowHarness>>;
 const conversationId = 'completed-task-author';
 const pluginId = 'claim-revocation-flow-fixture';
 const channel = 'review';
+const summary = { key: 'fixture.claimEnded', params: { title: '仅向用户展示的标题' } };
 const firstNotice = '任务「第04章」被改为待办，你的领取已结束。';
 const secondNotice = '任务「第05章」被改为待办，你的领取已结束。';
 const edit = { toolCalls: [{ id: 'edit-chapter', name: 'edit_file', arguments: {
@@ -102,7 +103,7 @@ function createReview(f: Harness, runId: string, notices: readonly string[], sto
   });
   const db = adaptDocumentTypeBackendDatabase(f.db);
   registerBackendPluginIpcHandler(pluginId, channel, (event, abort) => db.transaction(() => {
-    const results = targets.map(target => port.revokeClaim(event, { ...target, cells: {} }).kind);
+    const results = targets.map(target => port.revokeClaim(event, { ...target, summary, cells: {} }).kind);
     if (abort) throw new Error('撤销审核');
     return results;
   }).immediate());
@@ -128,6 +129,8 @@ function modelMessages(f: Harness, call: number) {
 
 function expectModelNotices(f: Harness, call: number, expected: readonly string[]) {
   const messages = f.ai.getCalls()[call].messages;
+  expect(modelMessages(f, call)).not.toContain(summary.key);
+  expect(modelMessages(f, call)).not.toContain(summary.params.title);
   const notifications = messages.filter(message => message.role === 'user')
     .filter(message => message.content.some(block => block.type === 'text' && block.text.includes('<system-notification')));
   expect(notifications.map(({ role, content }) => ({ role, content }))).toEqual(expected.map(text => ({
@@ -142,15 +145,15 @@ async function expectTimeline(f: Harness, realtime: readonly ConversationRealtim
   const live = realtimeNotices(realtime);
   const identity = (event: SSEContextInjectionEvent) => [event.id, event.content, event.run_id, event.delivery];
   expect(live.map(identity)).toEqual(facts.map(identity));
-  for (const event of facts) {
-    expect(event).toMatchObject({ source: 'host', delivery, fence_kind: 'host-notification' });
+  for (const event of [...facts, ...live]) {
+    expect(event).toMatchObject({ source: 'host', delivery, fence_kind: 'host-notification', attrs: { summary } });
     expect(events.some(input => input.type === 'user_input' && input.content.includes(event.content))).toBe(false);
   }
   const tail = readTail(f.db, conversationId, 100);
   if (tail.status !== 'ready') throw new Error('Expected ready conversation history');
   expect(tail.messages.filter(row => row.message_type === 'context_injection')
-    .map(row => [row.message_id, row.content, row.run_id, row.payload.delivery, row.role]))
-    .toEqual(live.map(event => [...identity(event), 'system']));
+    .map(row => [row.message_id, row.content, row.run_id, row.payload.delivery, row.role, row.payload.summary]))
+    .toEqual(live.map(event => [event.id, '', event.run_id, event.delivery, 'system', summary]));
   const turns = readTurnIndex(f.db, conversationId);
   if (turns.status !== 'ready') throw new Error('Expected ready turn index');
   expect(turns.turns.every(turn => !facts.some(fact => fact.id === turn.anchor_message_id))).toBe(true);

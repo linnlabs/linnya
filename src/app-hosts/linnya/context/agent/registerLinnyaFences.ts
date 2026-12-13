@@ -4,7 +4,7 @@ import {
   type FenceRegistry,
 } from '@linnlabs/linnkit/context-manager';
 import { getRegisteredAgentFenceDescriptors } from '../../plugin-registry/registeredContributions';
-import { HOST_NOTIFICATION_KIND } from './contracts';
+import { HOST_NOTIFICATION_KIND, HostNotificationAttrsSchema } from '@app/schemas';
 
 type LinnyaFenceDescriptor = FenceDescriptor & {
   readonly category?: 'current-view' | 'selection' | 'system-capability' | 'legacy';
@@ -47,7 +47,10 @@ export function createLinnyaFenceDescriptors(): LinnyaFenceDescriptor[] {
       placement: 'after-current-user',
       lifetime: 'persisted',
       // 外层系统标记归框架，动态正文不应闭合该标记。
-      formatter: content => escapeMarkup(content),
+      formatter(content, attrs) {
+        HostNotificationAttrsSchema.parse(attrs);
+        return escapeMarkup(content);
+      },
     },
     {
       kind: 'additional-context',

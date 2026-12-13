@@ -1,3 +1,5 @@
+import type { HostNotificationSummary } from '@app/schemas';
+
 /** 人怎样结束了这次领取；决定通知里怎么描述新状态。 */
 export type BaseClaimEndChange =
   | { readonly kind: 'reclaim' }
@@ -21,4 +23,15 @@ export function claimEndNotice(rowId: string, change: BaseClaimEndChange): strin
           ? `把${task}改为「${change.label}」`
           : `清空了${task}的状态`;
   return `用户在多维表格里${what}，你的领取已结束。停止这条任务的写回和相关文档修改，告诉用户你做到了哪里；不要自己重新领取，等用户明确让你继续。`;
+}
+
+/** 标题固定在撤回时，动作和未命名占位都留给界面按当前语言翻译。 */
+export function claimEndSummary(title: string | undefined, change: BaseClaimEndChange): HostNotificationSummary {
+  return {
+    key: `base.grid.task.claimEnd.${change.kind}`,
+    params: {
+      title: title ?? { key: 'base.detail.untitled' },
+      ...(change.kind === 'status' ? { status: change.label } : {}),
+    },
+  };
 }

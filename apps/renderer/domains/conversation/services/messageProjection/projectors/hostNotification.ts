@@ -1,4 +1,4 @@
-import { ConversationHostNotificationMetadataSchema } from '@app/schemas';
+import { ConversationHostNotificationMetadataSchema, projectHostNotificationPayload } from '@app/schemas';
 import type { SSEContextInjectionEvent } from '@linnlabs/linnkit/contracts';
 import { appendMessage } from '../helpers/messageAccess';
 import type { MessageProjectionState, ProjectionResult } from '../state';
@@ -9,12 +9,10 @@ export function projectHostNotification(state: MessageProjectionState, event: SS
     id: event.id,
     role: 'system',
     type: event.type,
-    content: event.content,
+    content: '',
     timestamp: event.timestamp,
     metadata: ConversationHostNotificationMetadataSchema.parse({
-      source: event.source,
-      delivery: event.delivery,
-      fence_kind: event.fence_kind,
+      ...projectHostNotificationPayload(event),
       turn_id: event.turn_id,
       run_id: event.run_id,
     }),
