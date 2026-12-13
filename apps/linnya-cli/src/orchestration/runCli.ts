@@ -92,6 +92,8 @@ export function linnyaCliUsage(): string {
     '  Non-empty projects must be deleted manually by the user in the Linnya desktop app; do not clear their content to retry CLI deletion.',
     '  To author without a Linnya model: read the guide for the document type (skills list, skills read NAME), write with tools call write_file / edit_file,',
     '  then run plugin commands with tools call plugin_cli (a slide deck: inspect for diagnostics, render for page screenshots, export for .pptx).',
+    '  Continue a truncated read_file with tools call tool_output_read --conversation ID using the original blob_id and character offset.',
+    '  With Web off, only verified read_file output from the same conversation and tool instance is available.',
     '  Use tools call core_cli for history, diff and restore. Check history first. Only restore at the user\'s request.',
     '  Example: linnya tools call core_cli --project ID --args-json \'{"argv":["restore","workspace:/deck.slides","--to","1","--yes"]}\'',
     '  Restore creates a new current version and clears failed drafts. Review pending text edits in the app first.',

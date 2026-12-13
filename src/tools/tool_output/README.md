@@ -40,6 +40,9 @@ ToolOutput 的可读所有权由 `conversation_id + ToolContext instance_id` 决
 `default`，具备隔离实例的子流程使用其明确 `instanceId`。producer 必须从调用上下文传入该身份，
 不能拿 `agent_run_id` 猜测；reader 不扫描其他实例目录兜底。
 
+`readToolOutputSourceNameByContext` 与窗口读取共用清单格式、内容地址、计量和归属校验，只返回来源工具名。
+[CLI 控制用例](../../app-hosts/linnya/application/conversation-control/README.md) 在提交运行前用它判断续读权限。实际读取仍由 reader 校验清单、索引和正文块。
+
 host 侧使用独立有界队列把系统 pipe 与可等待的文本 writer 隔开。慢磁盘、队列超限或 store 失败不能阻塞 pipe drain、改写命令终态或损坏 raw artifact。
 
 Command 控制首行 parser 只解释原 producer 的 observation，不穿透归档预览或续读窗口的安全边界。

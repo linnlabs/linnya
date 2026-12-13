@@ -64,7 +64,7 @@ descriptor owner 在 API Server 已绑定真实端口且 Conversation 路由装�
 
 ## 依赖装配
 
-`createLinnyaConversationControlUseCase.ts` 是 app-level composition root：把 Model Catalog、Provider Account、Flow、run registry、durable Conversation history、Tool runtime 与 Telemetry 安全查询映射到 use case 的窄 ports。Tool runtime 只用于读取 CLI allowlist 中工具的真实 schema；默认五个 Workspace 工具，临时开关再开放 Web 搜索、读取和长输出续读。开关与接纳规则由 application feature 持有；bridge 不修改 Web 配置或工具实现，也不开放任意注册工具。模型查询只投影安全选择事实，并复用正式模型运行可用性判断；业务条件、状态选择、审计聚合和结果语义必须留在 application feature 的 functions，HTTP router 只能完成 parse、调用与错误投影。
+`createLinnyaConversationControlUseCase.ts` 是 app-level composition root：把 Model Catalog、Provider Account、Flow、run registry、durable Conversation history、Tool runtime 与 Telemetry 安全查询映射到 use case 的窄 ports。Tool runtime 只用于读取 CLI allowlist 中工具的真实 schema；默认组包含长输出续读，临时开关控制联网工具。归档来源查询只向 [ToolOutputStore](../../../../tools/tool_output/README.md) 取得当前会话和实例验证后的工具名。开关与接纳规则由 application feature 持有；bridge 不修改 Web 配置或工具实现，也不开放任意注册工具。模型查询只投影安全选择事实，并复用正式模型运行可用性判断；业务条件、状态选择、审计聚合和结果语义必须留在 application feature 的 functions，HTTP router 只能完成 parse、调用与错误投影。
 
 ## 测试
 

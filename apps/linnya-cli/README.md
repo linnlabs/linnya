@@ -361,7 +361,7 @@ Agent 执行评审任务并保留会话，但普通评审文档不会自动进�
 ### 3.1 调用工具
 
 CLI 默认开放
-`list_files / read_file / grep / write_file / edit_file` 与 `plugin_cli`；Web 工具需显式开启。它不会接受 Shell 或任意注册工具，插件能力只经 `plugin_cli` 调用插件自己的命令。`tools list`
+`list_files / read_file / grep / write_file / edit_file`、`plugin_cli`、`core_cli` 和 `tool_output_read`。联网工具需显式开启。它不会接受 Shell 或任意注册工具，插件能力只经 `plugin_cli` 调用插件自己的命令。`tools list`
 只返回名称与简介；需要调用时再用 `tools describe`
 读取 App 当前注册的完整正式 schema，避免为发现工具反复传输全部参数合同：
 
@@ -481,7 +481,7 @@ pnpm linnya:cli tools web off
 ```
 
 开关只在当前 Host 内存中生效，重启后关闭；不修改普通 Agent 的工具或 Web 服务设置。
-开启后，`list / describe / call` 可访问 `web_search / web_read / tool_output_read`；
+开启后，`list / describe / call` 可访问 `web_search / web_read / image_search`；
 关闭后隐藏并拒绝新的调用，已经接纳的运行正常完成或通过 `stop` 取消。
 它是开发控制面的临时开放，不是同一系统用户之间的权限沙箱；所有连接同一 Host 的 CLI 共用该状态。
 
@@ -489,8 +489,9 @@ CLI 的 `web_search` 只允许普通搜索，`deep_search=true` 明确拒绝，�
 外部 Agent 可自行执行多轮搜索和阅读。搜索服务仍使用当前 Linnya 配置，服务自身可能有费用。
 现有 URL 安全、缓存、原文取得状态、引用与 Evidence 合同不变。
 
-遇到正式 `observation_truncation` 时，用原会话调用 `tool_output_read`，按返回的
-`blob_id / offset` 续读；不能只传项目新建会话，也不要把正文中的历史 blob 链接当作当前截断提示。
+`tool_output_read` 始终可发现。Web 关闭时，只能续读归档清单验证为同会话、同工具实例的 `read_file` 输出。网页、其他工具和来源无法确认的归档都会在创建运行前被拒绝。Web 开启时按原有归属规则续读。
+
+遇到正式 `observation_truncation` 时，带上原回执的 `--conversation`，按预览提示中的 `blob_id / offset` 续读。继续时照抄 `next_offset`，直到 `has_more=false`。这里按 UTF-16 字符计数，可以补齐被截断的单行。不要把它当作 `read_file` 的行号，也不要使用正文中的历史 blob 链接。
 保存带引用的 Markdown 同样沿用该会话；只能引用工具实际返回的 `[@ref]`，不能自造来源编号。
 这里只记录 Linnya 工具执行与产物，不会自动导入外部 Agent 的推理、模型 token 或评审记录。
 

@@ -41,6 +41,7 @@ import type {
   ConversationRunCancelResponse,
   ConversationSelectedAgentId,
   ConversationUiMessage,
+  ToolOutputBlobId,
 } from '@app/schemas';
 import type { CommandApprovalControlPort } from 'src/domains/commands';
 import type { ExternalCommandApprovalPort } from './externalCommandApproval';
@@ -250,6 +251,11 @@ export interface ConversationControlUseCasePorts {
   readonly projects: Pick<ProjectLifecyclePort, 'list' | 'get' | 'create' | 'update' | 'deleteEmpty'>;
   readonly history: ConversationControlHistoryPort;
   readonly tools: ConversationControlToolCatalogPort;
+  /** CLI 根工具调用不接收实例参数，归属与来源只由归档 reader 验证。 */
+  readToolOutputSourceName(input: {
+    readonly context: { readonly conversationId: string };
+    readonly blobId: ToolOutputBlobId;
+  }): Promise<string>;
   readonly conversationDirectories: ConversationControlConversationDirectoryPort;
   readonly audit: ExecutionAuditExportUseCase;
   readonly commandApprovals: CommandApprovalControlPort;

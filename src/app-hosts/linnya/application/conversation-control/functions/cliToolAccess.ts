@@ -11,12 +11,32 @@ const CLI_DEFAULT_TOOLS: readonly ConversationControlToolName[] = [
   ...CONVERSATION_CONTROL_WORKSPACE_TOOL_NAMES,
   CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME,
   CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME,
+  'tool_output_read',
 ];
 
 export function selectCliTools(webEnabled: boolean): readonly ConversationControlToolName[] {
   return webEnabled
-    ? [...CLI_DEFAULT_TOOLS, 'web_search', 'web_read', 'image_search', 'tool_output_read']
+    ? [...CLI_DEFAULT_TOOLS, 'web_search', 'web_read', 'image_search']
     : CLI_DEFAULT_TOOLS;
+}
+
+export function formatCliToolDescription(name: ConversationControlToolName, description: string): string {
+  if (name === 'web_search') {
+    return `${description}\nCLI access: only ordinary search is available. Omit deep_search or set it to false.`;
+  }
+  if (name === 'tool_output_read') {
+    return `${description}\nUse --conversation from the original receipt. With Web off, only verified read_file output from the same conversation and tool instance is available.`;
+  }
+  return description;
+}
+
+export function assertOfflineCliToolOutputAllowed(source: string | null): void {
+  if (source !== 'read_file') {
+    throw new ConversationControlError(
+      'capability_unavailable',
+      'With Web off, tool_output_read requires verified read_file output from the same conversation and tool instance. Check --conversation and blob_id against the original receipt.',
+    );
+  }
 }
 
 export function assertCliToolAvailable(name: ConversationControlToolName, webEnabled: boolean): void {
@@ -43,7 +63,7 @@ export function assertCliToolCallAllowed(
   if (request.tool_name === 'tool_output_read' && !request.conversation_id) {
     throw new ConversationControlError(
       'invalid_request',
-      'tool_output_read requires --conversation from the original tool receipt; --project alone creates a different conversation.',
+      'tool_output_read requires --conversation from the original tool receipt. --project alone cannot identify the original conversation.',
     );
   }
 }

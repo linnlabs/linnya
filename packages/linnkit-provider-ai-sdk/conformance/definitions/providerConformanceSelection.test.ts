@@ -55,6 +55,7 @@ describe('selectAffectedProviderConformance', () => {
       test_files: [
         'conformance/providers/contextCompactionRequestCodec.integration.test.ts',
         'conformance/providers/ollamaProviderCodec.integration.test.ts',
+        'conformance/providers/streamCancellation.integration.test.ts',
       ],
       provider_packages: [
         { package_name: 'ai-sdk-ollama', package_version: expect.any(String) },

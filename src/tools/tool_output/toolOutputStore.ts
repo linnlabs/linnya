@@ -26,7 +26,7 @@ import {
 import type { ToolOutputReadArgs } from './definitions/toolOutputRead';
 import type { ToolOutputTextWindow } from './functions/sliceToolOutputWindow';
 import { createToolOutputTextBlobWriter } from './orchestration/createToolOutputTextBlobWriter';
-import { readToolOutputTextWindow } from './orchestration/readToolOutputTextWindow';
+import { readToolOutputTextWindow, readVerifiedToolOutputManifest } from './orchestration/readToolOutputTextWindow';
 import { buildToolOutputPreview } from './functions/buildToolOutputPreview';
 
 type ToolOutputContext = ToolExecutionContext & ToolConversationScopeContext;
@@ -101,25 +101,35 @@ export async function saveToolOutputTextBlob(params: {
   }
 }
 
-export async function readToolOutputTextWindowByContext(params: {
-  readonly context: ToolOutputContext;
-  readonly blobId: ToolOutputBlobId | string;
-  readonly args: Pick<ToolOutputReadArgs, 'offset' | 'limit'>;
-}): Promise<ToolOutputTextWindow> {
+function resolveBlobLocation(context: ToolConversationScopeContext, blobId: ToolOutputBlobId) {
   const { conversationId, instanceId } = requireToolConversationScope({
-    context: params.context,
+    context,
     errorPrefix: '[ToolOutputStore]',
   });
   const blobDirectory = pathManager.getConversationToolOutputBlobDirPath({
     conversationId,
     instanceId,
-    blobId: params.blobId,
+    blobId,
   });
+  return { conversationId, instanceId, blobId, blobDirectory };
+}
+
+/** 准入只需要可信来源，不能在授权前读取正文，也不能采信调用方提供的工具名。 */
+export async function readToolOutputSourceNameByContext(params: {
+  readonly context: ToolConversationScopeContext;
+  readonly blobId: ToolOutputBlobId;
+}): Promise<string> {
+  const manifest = await readVerifiedToolOutputManifest(resolveBlobLocation(params.context, params.blobId));
+  return manifest.tool_name;
+}
+
+export async function readToolOutputTextWindowByContext(params: {
+  readonly context: ToolOutputContext;
+  readonly blobId: ToolOutputBlobId | string;
+  readonly args: Pick<ToolOutputReadArgs, 'offset' | 'limit'>;
+}): Promise<ToolOutputTextWindow> {
   return readToolOutputTextWindow({
-    blobDirectory,
-    blobId: params.blobId,
-    conversationId,
-    instanceId,
+    ...resolveBlobLocation(params.context, params.blobId),
     args: params.args,
   });
 }
