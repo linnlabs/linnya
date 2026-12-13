@@ -1,7 +1,9 @@
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { setImmediate as nextTurn } from 'node:timers/promises';
+import { describe, expect, it, vi } from 'vitest';
+import * as coverage from '../glyphCoverage.js';
 import {
   parseFontFileMetadata,
   parseFontMetadata,
@@ -58,6 +60,24 @@ describe('parseFontMetadata', () => {
   if (collectionFontPath == null) {
     it.skip('把 .ttc collection 枚举为多个 font face');
   } else {
+    it('异步扫描首个字面的 cmap 后，已排队的请求能在下一个字面前运行', async () => {
+      const compress = coverage.compressGlyphCodePointRanges;
+      const calls = vi.spyOn(coverage, 'compressGlyphCodePointRanges');
+      let decodedAtNextTurn = 0;
+      // 在解码期间排队，避免把打开文件本身的异步 I/O 算成字面之间的让出。
+      calls.mockImplementationOnce(points => {
+        void nextTurn().then(() => { decodedAtNextTurn = calls.mock.calls.length; });
+        return compress(points);
+      });
+      try {
+        const metadata = await readFontFileMetadata(collectionFontPath);
+        expect(metadata.length).toBeGreaterThan(1);
+        expect(decodedAtNextTurn).toBe(1);
+      } finally {
+        calls.mockRestore();
+      }
+    });
+
     it('同步和异步读取 .ttc collection 均保留全部 face 及相同指纹', async () => {
       const metadataList = parseFontFileMetadata(collectionFontPath);
       expect(await readFontFileMetadata(collectionFontPath)).toEqual(metadataList);

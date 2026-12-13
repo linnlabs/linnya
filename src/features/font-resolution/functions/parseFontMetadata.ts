@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, readFileSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import { open, openSync } from 'fontkit';
 import type { FontKitCollection, FontKitFont } from 'fontkit';
 import type { FontMetadata } from '../definitions/types.js';
@@ -30,8 +31,9 @@ export function parseFontMetadata(filePath: string, options: ParseFontMetadataOp
 export function parseFontFileMetadata(filePath: string): readonly FontMetadata[] {
   try {
     const fileFingerprint = hashFontFile(filePath);
-    const opened = openSync(filePath);
-    return buildFileMetadata(filePath, opened, fileFingerprint);
+    return fontFaces(openSync(filePath))
+      .map((font, faceIndex) => buildMetadata(filePath, font, faceIndex, fileFingerprint))
+      .filter(metadata => metadata != null);
   } catch {
     // 同 parseFontMetadata：系统字体目录是外部边界，坏文件不应中断整个 catalog 扫描。
     return [];
@@ -45,29 +47,24 @@ export async function readFontFileMetadata(filePath: string): Promise<readonly F
     // 流式 I/O 让哈希按读取块推进；保留与同步入口相同的完整文件 SHA-256 身份。
     await pipeline(createReadStream(filePath), hash);
     const fileFingerprint = hash.digest('hex');
-    const opened = await open(filePath);
-    return buildFileMetadata(filePath, opened, fileFingerprint);
+    const faces = fontFaces(await open(filePath));
+    const metadataList: FontMetadata[] = [];
+    for (const [faceIndex, font] of faces.entries()) {
+      // fontkit 首次读取 characterSet 会同步解码 cmap。从首个字面起就分轮执行，
+      // 否则文件 I/O 回调和紧随其后的 immediate 会在下次轮询 RPC 前连解两个字面。
+      if (faces.length > 1) await yieldToEventLoop();
+      const metadata = buildMetadata(filePath, font, faceIndex, fileFingerprint);
+      if (metadata != null) metadataList.push(metadata);
+    }
+    return metadataList;
   } catch {
     // 与同步入口一致：损坏或无法读取的外部字体不应阻断整个目录扫描。
     return [];
   }
 }
 
-function buildFileMetadata(
-  filePath: string,
-  opened: FontKitOpenResult,
-  fileFingerprint: string,
-): readonly FontMetadata[] {
-  if (!isFontCollection(opened)) {
-    const metadata = buildMetadata(filePath, opened, 0, fileFingerprint);
-    return metadata == null ? [] : [metadata];
-  }
-  const metadataList: FontMetadata[] = [];
-  for (const [faceIndex, font] of opened.fonts.entries()) {
-    const metadata = buildMetadata(filePath, font, faceIndex, fileFingerprint);
-    if (metadata != null) metadataList.push(metadata);
-  }
-  return metadataList;
+function fontFaces(opened: FontKitOpenResult): readonly FontKitFont[] {
+  return isFontCollection(opened) ? opened.fonts : [opened];
 }
 
 function isFontCollection(opened: FontKitOpenResult): opened is FontKitCollection {

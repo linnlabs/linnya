@@ -19,6 +19,7 @@
 - `.ttc` collection 是 macOS 字体目录的主路径；扫描时必须枚举所有 face，不能默认取第一个 face。
 - FontCatalog 只缓存系统字体 metadata 与文件身份（path/mtime/size），不复制、不缓存、不打包字体文件本体。
 - 冷扫描通过 Node 流式读取计算文件 SHA-256，并使用 fontkit 异步打开文件；不能在业务 Backend 事件循环同步读取和散列整份系统字体。大型 CJK collection 和慢磁盘会让普通 Renderer RPC 超时。同步单文件解析入口仍供显式同步调用使用，不能作为目录扫描默认实现。
+- 打开文件后，fontkit 首次读取每个字面的 `characterSet` 仍会同步解码 cmap。目录扫描逐个处理集合中的字面，在字面之间让出事件循环处理文档 RPC。整份文件完成后才返回元数据，字面顺序、指纹和缓存格式保持不变。
 - FontCatalog 以 `idle -> scanning -> ready | failed` 表达扫描生命周期。查询必须等待 `ready/failed` 真实终态；`failed` 或尚未启动扫描时抛出稳定的 `FontCatalogUnavailableError`，不能返回假的空目录。
 - Backend runtime effect 退出时须 dispose 当前目录并等待正在读取的文件完成；`disposed` 后不再遍历或解析下一份字体，不发布部分索引、不覆盖成功缓存。后台扫描不能越过 Backend owner 的退出屏障继续运行。
 - FontResolutionService 是唯一的字体解析入口：目录未就绪时返回 `catalogReady=false` 并沿用原始字体名；目录就绪后用 OS/2 Unicode range 建立主导脚本粗候选池，再用字体 cmap 对当前 run 的实际 code point 做全覆盖判断。精确 family 已安装但 cmap 不覆盖正文时同样不能强行命中；OS/2 漏报某个 block 时不能否定 cmap 的真实字形。
