@@ -5,6 +5,7 @@ import {
   CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME,
   CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME,
   CONVERSATION_CONTROL_SCHEMA_VERSION,
+  parseToolOutputBlobId,
   type ConversationControlCommandRequest,
   type ConversationControlListRequest,
   type ConversationControlModelsRequest,
@@ -43,7 +44,9 @@ import { projectActiveExecutionProgress } from '../functions/projectActiveExecut
 import { selectRunResumeTarget } from '../functions/selectRunResumeTarget';
 import { controlCommandApprovals, readCommandApprovals } from './controlCommandApprovals';
 import { createConversationControlToolAccess } from '../store/conversationControlToolAccess';
-import { assertCliToolAvailable, assertCliToolCallAllowed, selectCliTools } from '../functions/cliToolAccess';
+import {
+  assertCliToolAvailable, assertCliToolCallAllowed, assertOfflineCliToolOutputAllowed, selectCliTools,
+} from '../functions/cliToolAccess';
 import {
   CLI_TOOL_SESSION_LOOKUP_LIMIT,
   formatCliSendTitle,
@@ -724,13 +727,22 @@ export function createConversationControlUseCase(
           true
         );
       }
-      // 在最后一个异步查询后读取开关，使关闭操作也能阻止尚未提交的调用。
-      assertCliToolCallAllowed(request, toolAccess.isWebEnabled());
+      // 查询项目和运行状态期间可能关闭 Web，因此在这些查询完成后才读取开关。
+      const webEnabled = toolAccess.isWebEnabled();
+      assertCliToolCallAllowed(request, webEnabled);
       // 参数错误属于命令准入，不能进入 run 后变成工具执行失败。
       const argumentsValidation = ports.tools.validateArguments(request.tool_name, request.args);
       if (!argumentsValidation.success) {
         throw new ConversationControlError('invalid_request',
           argumentsValidation.error ?? `Invalid arguments for CLI tool ${request.tool_name}`);
+      }
+      if (request.tool_name === 'tool_output_read' && !webEnabled) {
+        // 缺失、损坏或归属不符都无法确认来源，统一拒绝，避免把本机路径或其他实例信息带回 CLI。
+        const source = await ports.readToolOutputSourceName({
+          context: { conversationId },
+          blobId: parseToolOutputBlobId(request.args.blob_id),
+        }).catch(() => null);
+        assertOfflineCliToolOutputAllowed(source);
       }
       // 新建的 CLI 会话在运行前带上入口标记与标题，后续调用才能找到并续用它。
       if (!request.conversation_id && !reusedConversationId) {

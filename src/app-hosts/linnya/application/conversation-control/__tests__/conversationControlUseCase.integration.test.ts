@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto';
+import { promises as fs } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import express from 'express';
 import { createConversationControlBridgeRouter } from '../../../adapters/conversation-control-bridge/conversationControlBridge.router';
 import { createLinnyaAuditRuntime } from 'src/domains/audit';
 import { createCommandApprovalHost } from 'src/app-hosts/linnya/adapters/commands/approval-host';
 import { parseCommandApprovalRequest, CommandApprovalReplySubmissionV1Schema } from '@app/schemas/commands';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   ConversationSelectedAgentIdSchema,
   ConversationControlSendRequestSchema,
@@ -24,6 +27,10 @@ import {
 } from '..';
 import type { ExecutionAuditExport } from '../../execution-audit-export';
 import { ReadFileTool } from 'src/tools/workspace/read_file/ReadFileTool';
+import { resetWorkspaceRootToDefault, setWorkspaceRoot } from 'src/shared/utils/pathManager';
+import {
+  readToolOutputSourceNameByContext, saveToolOutputTextBlob, ToolOutputReadTool,
+} from 'src/tools/tool_output';
 import { externalSenderRunMetadata } from 'src/app-hosts/linnya/adapters/flow/functions/externalSenderRunMetadata';
 
 function shellApproval(runId = 'run-child', serial = 1) {
@@ -351,6 +358,7 @@ function contextCompactionAuditFixture(): ExecutionAuditExport['contextCompactio
 }
 
 const readFileTool = new ReadFileTool();
+const toolOutputRead = new ToolOutputReadTool();
 
 function fixture(
   initialRuns: ConversationControlRunRecord[] = [],
@@ -574,6 +582,7 @@ function fixture(
         return true;
       },
     },
+    readToolOutputSourceName: readToolOutputSourceNameByContext,
     tools: {
       describe(toolNames) {
         return toolNames.map(name => ({
@@ -583,6 +592,7 @@ function fixture(
         }));
       },
       validateArguments(toolName, args) {
+        if (toolName === 'tool_output_read') return toolOutputRead['validateArguments']({ ...args });
         return toolName === 'read_file' ? readFileTool['validateArguments']({ ...args }) : { success: true };
       },
     },
@@ -720,7 +730,7 @@ describe('conversation-control use case', () => {
     const access = { ...base, action: 'web_access' } as const;
     const call = { ...base, action: 'call', conversation_id: 'conversation-1' } as const;
     await expect(test.useCase.tools(access)).resolves.toMatchObject({ enabled: false });
-    for (const name of ['web_search', 'web_read', 'tool_output_read'] as const) {
+    for (const name of ['web_search', 'web_read', 'image_search'] as const) {
       await expect(test.useCase.tools({ ...base, action: 'describe', tool_name: name }))
         .rejects.toMatchObject({ code: 'capability_unavailable' });
       await expect(test.useCase.tools({ ...call, tool_name: name, args: {} }))
@@ -737,7 +747,7 @@ describe('conversation-control use case', () => {
     const calls = [
       { tool_name: 'web_search', args: { query: 'primary sources', deep_search: false } },
       { tool_name: 'web_read', args: { url: 'https://example.org' } },
-      { tool_name: 'tool_output_read', args: { blob_id: 'tool_output://original', offset: 0 } },
+      { tool_name: 'tool_output_read', args: { blob_id: '0123456789abcdef', offset: 0 } },
     ] as const;
     for (const entry of calls) {
       await test.useCase.tools({ ...call, ...entry });
@@ -768,6 +778,64 @@ describe('conversation-control use case', () => {
     expect(test.startRequests).toHaveLength(4);
   });
 
+  it('Web 关闭时只接纳原会话根实例的 read_file 归档，拒绝的调用不创建运行', async () => {
+    const root = await fs.mkdtemp(path.join(tmpdir(), 'linnya-cli-output-'));
+    setWorkspaceRoot(root);
+    onTestFinished(async () => {
+      resetWorkspaceRootToDefault();
+      await fs.rm(root, { recursive: true, force: true });
+    });
+    const test = fixture();
+    const context = { conversationId: 'conversation-1' };
+    const base = { schema_version: 1, command: 'tools', tool_name: 'tool_output_read' } as const;
+    const call = { ...base, action: 'call', conversation_id: context.conversationId } as const;
+    const read = (blobId: string) => test.useCase.tools({ ...call, args: { blob_id: blobId, offset: 1 } });
+    const text = 'same archived text';
+    const local = await saveToolOutputTextBlob({ context, toolName: 'read_file', text });
+    const web = await saveToolOutputTextBlob({ context, toolName: 'web_read', text });
+    const other = await saveToolOutputTextBlob({ context, toolName: 'grep', text });
+    await expect(test.useCase.tools({ ...base, action: 'describe' })).resolves.toMatchObject({
+      tool: { name: 'tool_output_read' },
+    });
+    await expect(test.useCase.tools({ ...base, action: 'call', project_id: 'project-1', args: { blob_id: local.blobId } }))
+      .rejects.toMatchObject({ code: 'invalid_request' });
+    await expect(test.useCase.tools({ ...call, args: { blob_id: web.blobId, tool_name: 'read_file' } }))
+      .rejects.toMatchObject({ code: 'invalid_request' });
+    const denied = { code: 'capability_unavailable', message: expect.stringContaining('read_file') };
+    for (const id of [web.blobId, other.blobId, '0000000000000000']) {
+      await expect(read(id)).rejects.toMatchObject(denied);
+    }
+
+    // 即使把完整归档放进可见目录，清单里的会话与实例也必须匹配。
+    for (const foreign of [{ conversationId: 'conversation-2' }, { ...context, research: { instanceId: 'child' } }]) {
+      const saved = await saveToolOutputTextBlob({ context: foreign, toolName: 'read_file', text });
+      const target = path.join(path.dirname(local.filePath), '..', saved.blobId);
+      await fs.cp(path.dirname(saved.filePath), target, { recursive: true });
+      await expect(read(saved.blobId)).rejects.toMatchObject(denied);
+    }
+    // 工具名也受 blob ID 约束，不能只读 JSON 字段决定准入。
+    const original = await fs.readFile(web.filePath, 'utf8');
+    await fs.writeFile(web.filePath, original.replace('web_read', 'read_file'));
+    await expect(read(web.blobId)).rejects.toMatchObject(denied);
+    await fs.writeFile(web.filePath, original);
+    expect(test.startRequests).toHaveLength(0);
+    expect(test.cliSessionWrites).toHaveLength(0);
+
+    await read(local.blobId);
+    expect(test.startRequests[0]?.options?.host_tool_call).toEqual({
+      tool_name: 'tool_output_read', args: { blob_id: local.blobId, offset: 1 }, completion_mode: 'yield_after_batch',
+    });
+    test.setRuns([]);
+    const access = { schema_version: 1, command: 'tools', action: 'web_access' } as const;
+    await test.useCase.tools({ ...access, enabled: true });
+    await read(web.blobId);
+    test.setRuns([]);
+    const pending = read(web.blobId);
+    await test.useCase.tools({ ...access, enabled: false });
+    await expect(pending).rejects.toMatchObject(denied);
+    expect(test.startRequests).toHaveLength(2);
+  });
+
   it('projects 通过 Project 端口返回可用于工具调用的 ID', async () => {
     expect(await fixture().useCase.execute({ schema_version: 1, command: 'projects', action: 'list' })).toEqual({
       schema_version: 1,
@@ -778,7 +846,7 @@ describe('conversation-control use case', () => {
     });
   });
 
-  it('默认只列出五个正式 Workspace 工具和插件命令工具，并复用其真实参数合同', async () => {
+  it('默认列出 Workspace、命令和归档续读工具，隐藏联网工具', async () => {
     const response = await fixture().useCase.tools({
       schema_version: 1,
       command: 'tools',
@@ -797,6 +865,7 @@ describe('conversation-control use case', () => {
         { name: 'edit_file', description: 'edit_file description' },
         { name: 'plugin_cli', description: 'plugin_cli description' },
         { name: 'core_cli', description: 'core_cli description' },
+        { name: 'tool_output_read', description: 'tool_output_read description' },
       ],
     });
   });

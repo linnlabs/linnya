@@ -1,6 +1,7 @@
 import type { AuditControlPort } from 'src/domains/audit';
 import type { ProjectLifecyclePort } from 'src/domains/projects';
 import { skillManagement } from 'src/features/skills';
+import { readToolOutputSourceNameByContext } from 'src/tools/tool_output';
 import type { CommandApprovalControlPort } from 'src/domains/commands';
 import { generateConversationId } from '@linnlabs/linnkit/contracts';
 import { JsonValueSchema } from '@app/schemas';
@@ -13,6 +14,7 @@ import type { ConversationWorkDirectoryAdmissionPort } from '../../../applicatio
 import {
   ConversationControlError,
   createConversationControlUseCase,
+  formatCliToolDescription,
   projectConversationControlModels,
   type ConversationControlRunRecord,
   type ConversationControlUseCase,
@@ -216,6 +218,7 @@ export function createLinnyaConversationControlUseCase(
       materializeCliSendConversation: ({ conversationId, projectId, title }) =>
         owners.history.materializeOriginConversation({ conversationId, projectId, title }),
     },
+    readToolOutputSourceName: readToolOutputSourceNameByContext,
     tools: {
       describe(toolNames) {
         const schemas = owners.tools.getToolSchemas({
@@ -234,9 +237,7 @@ export function createLinnyaConversationControlUseCase(
           }
           return {
             name,
-            description: name === 'web_search'
-              ? `${schema.function.description}\nCLI access: only ordinary search is available. Omit deep_search or set it to false.`
-              : schema.function.description,
+            description: formatCliToolDescription(name, schema.function.description),
             parameters: JsonValueSchema.parse(schema.function.parameters),
           };
         });

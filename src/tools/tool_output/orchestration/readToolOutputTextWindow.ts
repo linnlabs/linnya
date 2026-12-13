@@ -65,10 +65,15 @@ async function readExact(
   return buffer;
 }
 
-async function readManifest(input: {
+interface ToolOutputBlobLocation {
   readonly blobDirectory: string;
   readonly blobId: string;
-}): Promise<ToolOutputBlobManifest> {
+  readonly conversationId: string;
+  readonly instanceId: string;
+}
+
+export async function readVerifiedToolOutputManifest(input: ToolOutputBlobLocation): Promise<ToolOutputBlobManifest> {
+  const blobId = parseToolOutputBlobId(input.blobId);
   const manifestPath = path.join(input.blobDirectory, TOOL_OUTPUT_MANIFEST_FILE_NAME);
   const stat = await fsp.lstat(manifestPath);
   if (
@@ -81,10 +86,20 @@ async function readManifest(input: {
   }
   const raw: unknown = JSON.parse(await fsp.readFile(manifestPath, 'utf8'));
   const manifest = ToolOutputBlobManifestSchema.parse(raw);
-  if (computeToolOutputBlobId(manifest) !== input.blobId) {
-    throw new Error(`[ToolOutputStore] blob 内容与 blob_id 不一致: blob=${input.blobId}`);
+  if (computeToolOutputBlobId(manifest) !== blobId) {
+    throw new Error(`[ToolOutputStore] blob 内容与 blob_id 不一致: blob=${blobId}`);
   }
   validateManifestMetrics(manifest);
+  if (
+    manifest.conversation_id !== input.conversationId
+    || manifest.instance_id !== input.instanceId
+  ) {
+    throw new Error(
+      `[ToolOutputStore] blob 归属与读取上下文不一致: blob=${blobId}, `
+      + `record=${manifest.conversation_id}/${manifest.instance_id}, `
+      + `context=${input.conversationId}/${input.instanceId}`,
+    );
+  }
   return manifest;
 }
 
@@ -174,25 +189,10 @@ function requireBlock(
 /**
  * 只读取请求附近的固定 block；晚 offset 不会再从正文开头扫描，也不会把全文载入内存。
  */
-export async function readToolOutputTextWindow(input: {
-  readonly blobDirectory: string;
-  readonly blobId: string;
-  readonly conversationId: string;
-  readonly instanceId: string;
+export async function readToolOutputTextWindow(input: ToolOutputBlobLocation & {
   readonly args: Pick<ToolOutputReadArgs, 'offset' | 'limit'>;
 }): Promise<ToolOutputTextWindow> {
-  const blobId = parseToolOutputBlobId(input.blobId);
-  const manifest = await readManifest({ blobDirectory: input.blobDirectory, blobId });
-  if (
-    manifest.conversation_id !== input.conversationId
-    || manifest.instance_id !== input.instanceId
-  ) {
-    throw new Error(
-      `[ToolOutputStore] blob 归属与读取上下文不一致: blob=${blobId}, `
-      + `record=${manifest.conversation_id}/${manifest.instance_id}, `
-      + `context=${input.conversationId}/${input.instanceId}`,
-    );
-  }
+  const manifest = await readVerifiedToolOutputManifest(input);
   if (input.args.offset >= manifest.body.char_count) {
     throw new Error(
       `[tool_output_read] offset=${input.args.offset} 超出正文范围`

@@ -48,7 +48,7 @@ use case 只依赖这些窄接口，不导入 Express、Electron route 或 SQLit
   同时标注缺失和容量限制；不把历史观测冒认为当前 pause cause 或新的恢复许可。
   `workspace_documents` 另行报告成功保存中的文档诊断严重度计数与截断数；不把它混入
   tool failure，不输出诊断 code/message/target，也不从零 error 推断编译通过。
-- `tools` 默认开放五个 Workspace 工具：`list_files / read_file / grep / write_file / edit_file`，以及运行已启用插件命令的 `plugin_cli`（执行规则见 [plugin_cli 工具运行时](../plugin-cli-tool/README.md)）。`web_access` 临时开放或关闭 `web_search / web_read / tool_output_read`；状态归当前 use case 实例，Host 重启重置为关闭，不进入用户设置。`list / describe` 读取真实 Tool registry schema；`call` 必须绑定项目或已有 Conversation，并复用正式 Flow admission 与 ToolNode 执行。
+- `tools` 默认开放五个 Workspace 工具：`list_files / read_file / grep / write_file / edit_file`，以及 `plugin_cli`（执行规则见 [plugin_cli 工具运行时](../plugin-cli-tool/README.md)）、`core_cli` 和 `tool_output_read`。`web_access` 临时开放或关闭 `web_search / web_read / image_search`；状态归当前 use case 实例，Host 重启重置为关闭，不进入用户设置。`list / describe` 读取真实 Tool registry schema；`call` 必须绑定项目或已有 Conversation，并复用正式 Flow admission 与 ToolNode 执行。
 - `tools call` 留在对话里的那条用户消息由 `functions/formatCliToolCallMessage.ts` 生成：文件类工具写工具名；`plugin_cli` / `core_cli` 写实际运行的命令与子命令（例如 `linnya-slides export`），短名规则与工具卡标题共用 `@app/schemas` 的 `formatCliCommandName`。这里只按展示合同读参数，不改写、不参与准入。
 - `plugin_cli` 的 `call` 回执额外带 `conversation_directory`：该会话工作目录的本机路径，由会话目录准入端口解析，只回给命令行调用方，不进入工具结果、事件或界面。其他工具的回执不带它。
 - `tools call` 先使用工具 registry 的同一个 `validateArguments` 做命令准入。非法 locator、双身份等返回 `invalid_request`（CLI 退出 2），不创建运行。ToolNode 继续拥有所有调用方的执行前 admission，CLI 不复制 locator 或工具参数规则。
@@ -61,7 +61,8 @@ use case 只依赖这些窄接口，不导入 Express、Electron route 或 SQLit
 - Host 工具请求使用 `yield_after_batch`：完整工具批次结算后结束 run，不调用 LLM。工具 decision/output、权限、审计、pending revision 与 UI projection 仍走普通工具链，不能在本 feature 复制工具执行逻辑。
 - 这类 run 不要求 Linnya 配置任何聊天模型：新安装不预置模型，只用外部 Agent 的用户也可以一个都不配，读写文档照常接纳并执行。
 - 这类 run 没有模型，结果交给外部调用方，由调用方自己决定看不看图：Host 的 `toolResultImagePolicy` 对这次调用（`authorizedHostToolCall.resultReceiver='host_caller'`）一律允许附带图片，例如 `read_file` 读图片或 PDF `page_image`。CLI 拿到带附件的工具消息后，逐个用 `tools read_attachment` 读取原件：只认该会话最近 200 条消息里这条工具消息已登记的附件，经受管图片账本复核并核对字节数与 SHA-256，再把文件写到系统临时目录 `linnya-cli/attachments/<conversation_id>/<sha256>.<ext>`（仅当前用户可读），输出 `attachment_files` 给出路径与尺寸。
-- Web 开关在提交 Flow 前检查；关闭后不接纳新 Web 调用，已接纳的 run 不被暗中取消。普通 Agent 不受此开关影响。CLI 拒绝 `deep_search=true`，保证此入口不隐式启动模型子运行；外部 Agent 自行编排普通搜索与阅读。`tool_output_read` 必须沿用原会话，以保留 blob 归属。
+- Web 开关在提交 Flow 前检查；关闭后不接纳新 Web 调用，已接纳的 run 不被暗中取消。普通 Agent 不受此开关影响。CLI 拒绝 `deep_search=true`，保证此入口不隐式启动模型子运行；外部 Agent 自行编排普通搜索与阅读。
+- `tool_output_read` 始终可发现且必须显式指定原会话。Web 关闭时，在工具参数通过准入后、提交 Flow 前，向 [ToolOutputStore](../../../../tools/tool_output/README.md) 查询归档来源。只允许原会话、当前根工具实例中验证通过的 `read_file`，其他工具、清单缺失或校验失败都以 `capability_unavailable` 拒绝。Web 开启时沿用正式 reader 的归属校验。调用方不能指定来源或实例。
 
 ### 命令审批
 
