@@ -78,10 +78,11 @@ it('persists independent view layouts and reads a bounded, filtered reference wi
       format: 'text',
       text: expect.stringContaining('前 8 条，共 11 条'),
     });
+    // sourceKey 是任务交付回执比对“交付后是否改过”用的版本标记，只读投影必须带出。
     expect(
       hook.readVfsContent({ db, nodeId: tableId, nodeName: '报价', nodePath: '报价.base' })
         ?.metadata
-    ).toEqual({ readOnlyProjection: true });
+    ).toEqual({ readOnlyProjection: true, sourceKey: expect.any(String) });
     expect(() =>
       hook.writeDocument?.({
         context: p.context,
