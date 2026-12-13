@@ -18,6 +18,10 @@ function git(cwd: string, args: readonly string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 }
 
+export function readLocalCiCommit(repositoryRoot: string): string {
+  return git(repositoryRoot, ['rev-parse', 'HEAD']);
+}
+
 const CHECKOUT_PREFIX = 'linnya-ci-local-';
 /** 外层临时目录里记录哪个进程在用这份检出、是否要求保留。 */
 const OWNER_FILE = 'owner.json';
@@ -90,9 +94,9 @@ function copyWorkingChanges(repositoryRoot: string, root: string): void {
  */
 export function prepareLocalCiCheckout(
   repositoryRoot: string,
-  options: { readonly inPlace: boolean; readonly keep?: boolean; readonly workingCopy?: boolean },
+  options: { readonly inPlace: boolean; readonly keep?: boolean; readonly workingCopy?: boolean; readonly commit?: string },
 ): LocalCiCheckout {
-  const commit = git(repositoryRoot, ['rev-parse', 'HEAD']);
+  const commit = options.commit ?? readLocalCiCommit(repositoryRoot);
   const tree = git(repositoryRoot, ['rev-parse', `${commit}^{tree}`]);
   const uncommitted = git(repositoryRoot, ['status', '--porcelain'])
     .split('\n')
