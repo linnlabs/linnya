@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type {
   GenerationBatch,
+  GenerationStart,
+  GenerationWriteback,
   PluginGenerationRequest,
   submitPluginGeneration,
 } from '@plugin/backend/pluginGeneration';
@@ -23,19 +25,56 @@ type Entry = Pick<BaseRecoverableGenerationBatch, 'columnId' | 'kind' | 'viewId'
   confirmations: number;
   expiry?: ReturnType<typeof setTimeout>;
   stopRequested: boolean;
-  skipped: ReadonlyMap<string, BaseGenerationItem>;
+  outcomes: ReadonlyMap<string, BaseGenerationItem>;
+  previous?: readonly BaseGenerationItem[];
+  regenerate(event: unknown, ids: ReadonlySet<string>): Promise<GenerationStart>;
 };
-function status(entry: Entry): BaseGenerationProgress {
-  const { state, inFlightCount, items } = entry.handle.progress();
-  const submittedIds = new Set(items.map(item => item.id));
-  return {
-    state,
-    inFlightCount,
-    items: [
-      ...items.map(item => entry.skipped.get(item.id) ?? item),
-      ...Array.from(entry.skipped.values()).filter(item => !submittedIds.has(item.id)),
-    ],
-  };
+function status(entry: Entry, host = entry.handle.progress()): BaseGenerationProgress {
+  const { state, inFlightCount } = host;
+  const current = new Map(
+    host.items.map(item => [
+      item.id,
+      item.state === 'completed' ? (entry.outcomes.get(item.id) ?? item) : item,
+    ])
+  );
+  if (entry.previous) {
+    // 只重新请求指定行，保留同批其他行和原顺序。重试时若尚未派发就停止，仍显示上次失败。
+    const merged = entry.previous.map(item => {
+      const next = current.get(item.id);
+      return !next || next.state === 'not_started' ? item : next;
+    });
+    // 停止后可以先重试失败格。子批次完成时，原批次里尚未派发的行仍可继续。
+    const stillStopped = state === 'finished' && merged.some(item => item.state === 'not_started');
+    return { state: stillStopped ? 'stopped' : state, inFlightCount, items: merged };
+  }
+  for (const [id, item] of entry.outcomes) {
+    if (!current.has(id)) current.set(id, item);
+  }
+  return { state, inFlightCount, items: [...current.values()] };
+}
+
+async function restart(
+  entry: Entry,
+  event: unknown,
+  rowIds?: readonly string[]
+): Promise<GenerationStart> {
+  const host = entry.handle.progress();
+  const target = rowIds ? 'failed' : 'not_started';
+  const previous = status(entry, host).items;
+  const eligible = new Set(previous.filter(item => item.state === target).map(item => item.id));
+  const ids = rowIds ? new Set(rowIds) : eligible;
+  if (!ids.size || rowIds?.some(id => !eligible.has(id))) return { status: 'invalid_request' };
+  const retryable = new Set(host.items.filter(item => item.state === target).map(item => item.id));
+  if ([...ids].every(id => retryable.has(id)))
+    return rowIds ? entry.handle.retry(event, rowIds) : entry.handle.resume(event);
+
+  // 宿主已成功交付但列校验未通过，原句柄无法重试这种结果。仍由宿主确认、调度原提示词。
+  const result = await entry.regenerate(event, ids);
+  if (result.status === 'started') {
+    entry.previous = previous;
+    entry.handle = result.batch;
+  }
+  return result;
 }
 function actionsFor(progress: BaseGenerationProgress, stopRequested: boolean) {
   // 手动停止后的继续和重试是两组独立的工作。宿主派完最后一行后，仍须能找回之前的失败项。
@@ -62,7 +101,7 @@ export function generationBatches(
     discoverable.set(batchId, entry);
     void entry.handle.settled().then(() => {
       if (!discoverable.has(batchId)) return;
-      const progress = entry.handle.progress();
+      const progress = status(entry);
       const actions = actionsFor(progress, entry.stopRequested);
       if (!actions.stop && progress.state !== 'stopping' && !actions.resume && !actions.retry) {
         discoverable.delete(batchId);
@@ -111,17 +150,30 @@ export function generationBatches(
         referenceAssetIds: item.inputs.referenceAssetIds,
       }));
       const base = { projectId: project, maxConcurrency: 4 };
-      const request: PluginGenerationRequest =
-        settings.kind === 'text'
-          ? { ...base, kind: 'text', items: jobs.map(({ id, prompt }) => ({ id, prompt })) }
-          : {
-              ...base,
-              kind: 'image',
-              items: jobs.map(job => ({ ...job, count: settings.count, shape: settings.shape })),
-            };
-      const result = await submit(event, request, (id, output) =>
-        writeGenerationItem(db, project, port, msg, plan, batchId, id, output)
-      );
+      const outcomes = new Map<string, BaseGenerationItem>(plan.skipped);
+      const writeback: GenerationWriteback = (id, output) => {
+        // 解析失败是单格业务结果。抛出异常会触发宿主连续失败停批，且重试只会重放同一份原文。
+        const outcome = writeGenerationItem(db, project, port, msg, plan, batchId, id, output);
+        if (outcome) outcomes.set(id, outcome);
+        else outcomes.delete(id);
+      };
+      function generate(gesture: unknown, ids?: ReadonlySet<string>) {
+        const selected = ids ? jobs.filter(job => ids.has(job.id)) : jobs;
+        const request: PluginGenerationRequest =
+          settings.kind === 'text'
+            ? { ...base, kind: 'text', items: selected.map(({ id, prompt }) => ({ id, prompt })) }
+            : {
+                ...base,
+                kind: 'image',
+                items: selected.map(job => ({
+                  ...job,
+                  count: settings.count,
+                  shape: settings.shape,
+                })),
+              };
+        return submit(gesture, request, writeback);
+      }
+      const result = await generate(event);
       if (result.status !== 'started') return result;
       const entry: Entry = {
         columnId: msg.columnId,
@@ -133,7 +185,8 @@ export function generationBatches(
         handle: result.batch,
         confirmations: 0,
         stopRequested: false,
-        skipped: plan.skipped,
+        outcomes,
+        regenerate: generate,
       };
       entries.set(batchId, entry);
       track(batchId, entry);
@@ -172,13 +225,13 @@ export function generationBatches(
         }
         case 'resume':
         case 'retry': {
+          const { state, inFlightCount } = entry.handle.progress();
+          if (entry.confirmations || state === 'running' || state === 'stopping' || inFlightCount)
+            return { status: 'invalid_request' };
           // 宿主确认框打开时进度仍可能是 stopped，另一页关闭横幅不能释放原句柄。
           entry.confirmations++;
           try {
-            const result =
-              msg.op === 'retry'
-                ? await entry.handle.retry(event, msg.rowIds)
-                : await entry.handle.resume(event);
+            const result = await restart(entry, event, msg.op === 'retry' ? msg.rowIds : undefined);
             if (result.status !== 'started') return result;
             track(msg.batchId, entry);
             return { status: 'started', batchId: msg.batchId };

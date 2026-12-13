@@ -375,11 +375,13 @@ describe('BaseGrid AI column UI', () => {
       document.querySelector<HTMLButtonElement>('[data-generation-configure-model="true"]')?.click();
       expect(modelSettingsEvents).toEqual(['image']);
 
-      // 2. 切回文字模式 -> 默认试跑 5 行，切到仅试跑 1 行先建列，弹窗停在试跑步骤再二次点击发起试跑
-      const textTab = document.querySelector<HTMLButtonElement>(
+      // 2. 邮箱沿用文字模型的试跑规则，建列时要保留用户选择的结果类型。
+      const tabs = document.querySelectorAll<HTMLButtonElement>(
         '[data-generation-kind-tabs="true"] button[role="tab"]'
-      )!;
-      textTab.click();
+      );
+      const emailTab = Array.from(tabs).find(tab => tab.textContent?.trim() === '邮箱');
+      expect(emailTab).toBeDefined();
+      emailTab?.click();
       await nextTick();
       expect(document.querySelector('[data-generation-sample-default="true"]')?.textContent).toContain('5');
       const oneRadio = document.querySelector<HTMLInputElement>(
@@ -392,6 +394,11 @@ describe('BaseGrid AI column UI', () => {
       await vi.waitFor(() => {
         expect(fixture.createdMutations).toHaveLength(1);
         expect(document.querySelector('[data-generation-dialog="createdSample"]')).not.toBeNull();
+      });
+      expect(fixture.createdMutations[0]).toMatchObject({
+        type: 'email',
+        name: '章节 · 邮箱',
+        generation: { kind: 'text', inputColumnIds: ['c0'] },
       });
       expect(fixture.submitCalls).toHaveLength(0);
 

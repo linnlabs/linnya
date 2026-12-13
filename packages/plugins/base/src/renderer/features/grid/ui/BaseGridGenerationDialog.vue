@@ -12,6 +12,13 @@ import { SettingsIcon } from '@linnya/renderer-ui/icons';
 import type { BaseGenerationScope, BaseGenerationSettings } from '@plugin/base/shared';
 import { computed, ref, watch } from 'vue';
 import {
+  generationKindFor,
+  generationOutputTypes,
+  isGenerationOutputType,
+  type GenerationOutputType,
+} from '../../../../shared/features/generation/outputTypes';
+import type { GenerationColumnDraft } from '../definitions/generationTypes';
+import {
   defaultGenerationTranslate,
   formatGenerationMessage,
   type GenerationMessageKey,
@@ -68,13 +75,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   close: [];
-  submitCreateAndSample: [
-    payload: {
-      readonly name: string;
-      readonly settings: BaseGenerationSettings;
-      readonly sampleLimit: number;
-    },
-  ];
+  submitCreateAndSample: [payload: GenerationColumnDraft];
   submitRollout: [columnId: string, scope: BaseGenerationScope];
   saveSettings: [columnId: string, settings: BaseGenerationSettings];
   openModelSettings: [kind: GenerationKind];
@@ -91,7 +92,8 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   return formatGridMessage(props.translate, key, params);
 }
 
-const kind = ref<GenerationKind>('text');
+const outputType = ref<GenerationOutputType>('text');
+const kind = computed(() => generationKindFor(outputType.value));
 const columnName = ref('');
 const nameTouched = ref(false);
 const inputColumnIds = ref<string[]>([]);
@@ -124,7 +126,7 @@ watch(
     validationError.value = null;
     if (!dlg) return;
     if (dlg.mode === 'create') {
-      kind.value = dlg.initialKind;
+      outputType.value = dlg.initialKind;
       nameTouched.value = false;
       columnName.value = '';
       inputColumnIds.value = [dlg.sourceColumn.id];
@@ -138,15 +140,13 @@ watch(
       sampleMode.value = 'default';
       return;
     }
+    if (isGenerationOutputType(dlg.column.type)) outputType.value = dlg.column.type;
     if (dlg.mode === 'createdSample') {
-      const createdSettings = dlg.column.generation?.settings;
-      if (createdSettings) kind.value = createdSettings.kind;
       sampleMode.value = dlg.initialSampleLimit === 1 ? 'one' : 'default';
       return;
     }
     const existing = dlg.column.generation?.settings;
     if (existing) {
-      kind.value = existing.kind;
       inputColumnIds.value = [...existing.inputColumnIds];
       promptSegments.value = parseGenerationTemplateToSegments(
         existing.template,
@@ -181,15 +181,17 @@ watch(modelImageShapeKind, nextShapeKind => {
 const { loading: nameLoading, error: nameError } = useGridGenerationColumnName(
   () => props.table,
   () => createSource.value && !nameTouched.value
-    ? generationColumnNameCandidates(kind.value, createSource.value.label, props.translate)
+    ? generationColumnNameCandidates(outputType.value, createSource.value.label, props.translate)
     : null,
   columnName
 );
 
-const kindTabs = computed(() => [
-  { id: 'text', label: tGen('base.grid.generation.kindText') },
-  { id: 'image', label: tGen('base.grid.generation.kindImage') },
-]);
+const kindTabs = computed(() =>
+  generationOutputTypes.map(id => ({ id, label: tGrid(`base.grid.columnType.${id}`) }))
+);
+function selectOutputType(id: string) {
+  if (isGenerationOutputType(id)) outputType.value = id;
+}
 
 const inputEligibleColumns = computed(() => {
   const excludeId =
@@ -368,6 +370,7 @@ function handleCreateSubmit(): void {
   if (!settings) return;
   emit('submitCreateAndSample', {
     name: columnName.value.trim(),
+    type: outputType.value,
     settings,
     sampleLimit: effectiveSampleLimit.value,
   });
@@ -413,11 +416,11 @@ function handleRunRollout(): void {
         <div v-if="dialog.mode === 'create'" class="base-grid-gen__field">
           <span class="base-grid-gen__label">{{ tGen('base.grid.generation.kindLabel') }}</span>
           <SegmentedTabs
-            :model-value="kind"
+            :model-value="outputType"
             :tabs="kindTabs"
             :aria-label="tGen('base.grid.generation.kindLabel')"
             data-generation-kind-tabs="true"
-            @update:model-value="kind = $event === 'image' ? 'image' : 'text'"
+            @update:model-value="selectOutputType"
           />
         </div>
 

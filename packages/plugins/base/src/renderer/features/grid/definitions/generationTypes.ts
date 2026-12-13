@@ -1,13 +1,22 @@
 import type {
   BaseGenerationItem,
   BaseGenerationProgress,
+  BaseGenerationSettings,
   BaseRecoverableGenerationBatch,
 } from '@plugin/base/shared';
 import type { ComputedRef } from 'vue';
 import type { ReferenceImageField } from '../../../../shared/features/generation/messages';
+import type { GenerationOutputType } from '../../../../shared/features/generation/outputTypes';
 import type { GridTranslateFn } from './gridMessages';
 import type { BaseGridColumn, BaseGridTableSource } from './gridTypes';
 import type { GenerationBatchStats, GenerationKind } from '../functions/gridGeneration';
+
+export interface GenerationColumnDraft {
+  readonly name: string;
+  readonly type: GenerationOutputType;
+  readonly settings: BaseGenerationSettings;
+  readonly sampleLimit: number;
+}
 
 export type GenerationReferenceFields =
   | { readonly status: 'loading' | 'error' }

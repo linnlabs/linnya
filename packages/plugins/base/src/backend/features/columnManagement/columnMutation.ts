@@ -9,7 +9,7 @@ import { tableTag } from './tableTag';
 import { placeColumn } from './placeColumn';
 import { saveDisplaySnapshot } from './displaySnapshot';
 import { readSemanticTagNames } from '@plugin/backend/semanticTags';
-import { presentedType } from './projection';
+import { activeGeneration, presentedType } from './projection';
 import { randomUUID } from 'node:crypto';
 import { createSemanticFieldPort, type SemanticFieldPort } from '@plugin/backend/semanticFields';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
@@ -330,7 +330,7 @@ function mutate(
         if (change.kind === 'preview_stale') stale();
         changeId = change.changeId;
       }
-      if (col.generation?.settings.kind === presentedType(col, field)) previousGeneration = col.generation;
+      previousGeneration = activeGeneration(col, presentedType(col, field));
       // 普通改型（即使改回旧类型）不能恢复旧指令；仅显式撤回读取这次操作的凭据。
       delete next.generation;
       // 正文保留原呈现格式及其关联目标；活动布局始终从当前字段投影目标。

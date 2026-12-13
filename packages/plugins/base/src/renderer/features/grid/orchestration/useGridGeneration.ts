@@ -10,6 +10,7 @@ import { formatGenerationMessage } from '../definitions/generationMessages';
 import type {
   ActiveGenerationBatch,
   ActiveGenerationDialog,
+  GenerationColumnDraft,
   GenerationHeaderState,
   UseGridGenerationOptions,
 } from '../definitions/generationTypes';
@@ -350,11 +351,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     }
   }
 
-  async function submitCreateAndSample(params: {
-    readonly name: string;
-    readonly settings: BaseGenerationSettings;
-    readonly sampleLimit: number;
-  }): Promise<boolean> {
+  async function submitCreateAndSample(params: GenerationColumnDraft): Promise<boolean> {
     const colOps = options.table.value.source.columnOperations;
     const gen = options.table.value.source.generation;
     const dlg = activeDialog.value;
@@ -367,7 +364,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
         containerId: options.table.value.containerId,
         viewId: options.table.value.source.layoutTarget?.viewId ?? null,
         expectedLayoutRevision: options.table.value.source.layoutTarget?.expectedLayoutRevision ?? 0,
-        type: params.settings.kind,
+        type: params.type,
         name: params.name.trim(),
         generation: params.settings,
       });
@@ -383,7 +380,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
       const createdCol: BaseGridColumn = {
         id: receipt.result.columnId,
         label: params.name.trim(),
-        type: params.settings.kind,
+        type: params.type,
         width: params.settings.kind === 'image' ? 148 : 200,
         generation: { revision: 1, settings: params.settings },
       };

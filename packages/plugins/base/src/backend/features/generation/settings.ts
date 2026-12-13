@@ -4,6 +4,10 @@ import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/docume
 import { createSemanticFieldPort } from '@plugin/backend/semanticFields';
 import type { BaseGenerationSettings } from '../../../shared/definitions/generation';
 import type { GenerationMessage } from '../../../shared/features/generation/messages';
+import {
+  generationKindFor,
+  isGenerationOutputType,
+} from '../../../shared/features/generation/outputTypes';
 import { ColumnFailure } from '../columnManagement/typePreview';
 import { requireColumn } from '../baseDocument/columns';
 import { readLayout } from '../baseDocument/content';
@@ -30,7 +34,12 @@ export function checkSettings(
   output: string,
   settings: BaseGenerationSettings
 ) {
-  if (layout.columns.find(c => c.columnId === output)?.type !== settings.kind)
+  const column = layout.columns.find(c => c.columnId === output);
+  if (
+    !column ||
+    !isGenerationOutputType(column.type) ||
+    generationKindFor(column.type) !== settings.kind
+  )
     throw new ColumnFailure('invalid_definition', '生成方式和结果列的存储不符。');
   if (settings.inputColumnIds.some(id => !layout.columns.some(c => c.columnId === id)))
     throw new ColumnFailure('invalid_definition', '依据列已不在本表。');

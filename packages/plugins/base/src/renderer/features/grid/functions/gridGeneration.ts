@@ -1,4 +1,3 @@
-import { isRecord } from '@linnya/foundation';
 import {
   BASE_DEFAULT_IMAGE_SHAPES,
   type BaseGenerationItem,
@@ -7,8 +6,9 @@ import {
   type BaseWindowRow,
 } from '@plugin/base/shared';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { GenerationOutputType } from '../../../../shared/features/generation/outputTypes';
 import { formatGenerationMessage } from '../definitions/generationMessages';
-import type { GridTranslateFn } from '../definitions/gridMessages';
+import { formatGridMessage, type GridTranslateFn } from '../definitions/gridMessages';
 
 export const GENERATION_DEFAULT_TEXT_SAMPLE = 5;
 export const GENERATION_DEFAULT_IMAGE_SAMPLE = 3;
@@ -23,11 +23,19 @@ export type GenerationImageShape = Extract<BaseGenerationSettings, { kind: 'imag
 export type GenerationImageShapeKind = GenerationImageShape['kind'];
 
 export function generationColumnNameCandidates(
-  kind: GenerationKind,
+  type: GenerationOutputType,
   column: string,
   translate: GridTranslateFn
 ): readonly string[] {
-  const image = kind === 'image';
+  if (type !== 'text' && type !== 'image') {
+    const label = formatGridMessage(translate, `base.grid.columnType.${type}`);
+    return [
+      `${column} · ${label}`,
+      label,
+      ...Array.from({ length: 12 }, (_, index) => `${label} ${index + 1}`),
+    ];
+  }
+  const image = type === 'image';
   const preferred = image ? 'base.grid.generation.defaultImageName' : 'base.grid.generation.defaultTextName';
   const generated = image ? 'base.grid.generation.generatedImageName' : 'base.grid.generation.generatedTextName';
   const numbered = image ? 'base.grid.generation.numberedImageName' : 'base.grid.generation.numberedTextName';
@@ -122,14 +130,10 @@ export function detectModelMissingKind(reason: string): GenerationKind | null {
   return null;
 }
 
-/**
- * 兼容后端失败项可选携带的可读 `message` 字段，不越过类型边界使用强制断言。
- */
-export function extractFailedItemMessage(item: BaseGenerationItem): string | null {
-  const candidate: unknown = item;
-  if (!isRecord(candidate)) return null;
-  const raw = candidate['message'];
-  return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : null;
+function extractFailedItemMessage(
+  item: Extract<BaseGenerationItem, { state: 'failed' }>
+): string | null {
+  return item.message?.trim() || null;
 }
 
 export function computeGenerationBatchStats(

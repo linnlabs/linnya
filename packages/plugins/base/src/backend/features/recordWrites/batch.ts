@@ -86,9 +86,7 @@ export async function writeRowBatch(
       ? createWorkspaceWriteTransaction(guard.db, () => {
           const layout = runtime.layoutFor(table);
           const generated = new Set(
-            layout.columns
-              .filter(c => c.generation && c.type === c.generation.settings.kind)
-              .map(c => c.columnId)
+            layout.columns.filter(c => c.generation).map(c => c.columnId)
           );
           for (const [index, change] of changes.entries()) {
             const field =

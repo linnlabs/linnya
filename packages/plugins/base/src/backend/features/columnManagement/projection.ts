@@ -8,6 +8,10 @@ import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { BaseColumn, BaseLayout } from '../baseDocument/layout';
 import type { BaseView } from '../../../shared/definitions/view';
 import {
+  generationKindFor,
+  isGenerationOutputType,
+} from '../../../shared/features/generation/outputTypes';
+import {
   BASE_COLUMN_STORAGE,
   BASE_COLUMN_TYPE_IDS,
   isNumberStorageColumn,
@@ -24,6 +28,12 @@ type FieldDisplay = Pick<
  */
 export function chosenDisplayType(col: BaseColumn): BaseColumnTypeId {
   return col.displayType ?? col.selectStyle ?? col.type;
+}
+
+export function activeGeneration(col: BaseColumn, type: BaseColumnTypeId) {
+  // 共享字段在别处跨存储改型后，金额列可能投影为文字列，不能误用原来的生成指令。
+  if (type !== chosenDisplayType(col) || !isGenerationOutputType(type)) return;
+  return col.generation?.settings.kind === generationKindFor(type) ? col.generation : undefined;
 }
 /**
  * 按字段当前的存储决定这一列怎么显示。
@@ -78,7 +88,7 @@ export function projectFields(
         type,
         label: col.defaultTitleFieldName === field.name ? '标题' : field.name,
         choiceDisplay: type === 'status' || type === 'select' ? col.choiceDisplay : undefined,
-        generation: col.generation?.settings.kind === type ? col.generation : undefined,
+        generation: activeGeneration(col, type),
         targetTagId: field.targetTagId,
         settings: type === col.type ? col.settings : undefined,
         options: [...field.options],

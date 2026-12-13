@@ -98,6 +98,7 @@ export const generationItem = z.discriminatedUnion('state', [
   z.strictObject({
     id,
     state: z.literal('failed'),
+    message: z.string().min(1).optional(),
     reason: z.enum([
       'text_generation.model_not_configured',
       'image_generation.model_not_configured',
