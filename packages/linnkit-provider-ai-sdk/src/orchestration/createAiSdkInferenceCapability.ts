@@ -529,6 +529,9 @@ export function createAiSdkInferenceCapability(
         );
         return;
       } finally {
+        request.signal?.removeEventListener('abort', forwardRequestAbort);
+        // SDK 用 tee 保留回放分支，关闭消费分支不会停止 fetch；终态前退订要在请求 owner 收口。
+        if (!terminalEventReceived) providerAbortController.abort();
         dependencies.diagnostic_sink?.publish({
           type: 'attempt_observed',
           attempt_id: request.invocation.attempt_id,
@@ -542,7 +545,6 @@ export function createAiSdkInferenceCapability(
           ...(terminalEventType ? { terminal_event_type: terminalEventType } : {}),
           ...(lastProviderPartType ? { last_provider_part_type: lastProviderPartType } : {}),
         });
-        request.signal?.removeEventListener('abort', forwardRequestAbort);
       }
     },
   };

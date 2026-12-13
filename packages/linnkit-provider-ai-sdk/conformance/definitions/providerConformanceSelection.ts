@@ -15,6 +15,7 @@ const CAPABILITY_CONFORMANCE_FILES = {
     'conformance/providers/openAiChatCapability.integration.test.ts',
   ],
   [AI_SDK_INFERENCE_CAPABILITY_IDS.OPENAI_COMPATIBLE_CHAT]: [
+    'conformance/providers/streamCancellation.integration.test.ts',
     'conformance/providers/openAiChatCapability.integration.test.ts',
     'conformance/providers/compatibleProviderCodecs.integration.test.ts',
     'conformance/providers/responseFailures.integration.test.ts',
@@ -81,6 +82,7 @@ const CAPABILITY_CONFORMANCE_FILES = {
   ],
   [AI_SDK_INFERENCE_CAPABILITY_IDS.OLLAMA_CHAT]: [
     'conformance/providers/ollamaProviderCodec.integration.test.ts',
+    'conformance/providers/streamCancellation.integration.test.ts',
   ],
 } satisfies Record<AiSdkInferenceCapabilityId, readonly ProviderConformanceTestFile[]>;
 

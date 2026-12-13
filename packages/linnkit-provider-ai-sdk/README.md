@@ -190,6 +190,10 @@ part 生命周期违规使用 `provider_stream_lifecycle_invalid`。Adapter 不�
 并排空上游流，因此 attempt 的 `last_provider_part_type=abort` 本身不能证明网络断流。
 没有这些细分诊断的历史失败不能倒推到某一种 invariant。
 
+单次请求由 adapter 持有。消费方在 `finish` 或 `failure` 之前关闭迭代器时，adapter 中止本次
+Provider 请求，保留 `terminal_event_received=false`，不补发终态。收到终态后立即退出不会再次取消。
+用户显式取消仍由请求信号传入，投影为 `request_aborted`。
+
 ## Provider 变更流程
 
 Google 当前固定 `4.0.94`。后续补丁的 Gemini 4 长输出自动续请求没有关闭开关，与当前单 attempt 的单请求合同不同；升级前需单独审核预算、审计与取消语义，不能作为普通补丁自动跟进。
