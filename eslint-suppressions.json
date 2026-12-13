@@ -873,11 +873,6 @@
       "count": 1
     }
   },
-  "src/app-hosts/linnya/adapters/flow/__integration-tests__/agentRunner.interrupted.integration.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/app-hosts/linnya/adapters/flow/__integration-tests__/flow.followup-tool-history.integration.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
