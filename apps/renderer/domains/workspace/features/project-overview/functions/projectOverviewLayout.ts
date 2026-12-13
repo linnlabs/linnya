@@ -4,6 +4,7 @@ import {
   type ProjectOverviewColumnId,
   type ProjectOverviewColumnLayout,
   type ProjectOverviewLayout,
+  type ProjectOverviewSortKey,
 } from '../definitions/projectOverview';
 
 /** 列间距，须与样式变量 --project-overview-column-gap（--space-4）一致；用来算表格最小总宽。 */
@@ -40,6 +41,11 @@ export const DEFAULT_PROJECT_OVERVIEW_LAYOUT: ProjectOverviewLayout = Object.fre
 /** 一排列轨道占的总宽：各列宽加列间距。表格最小宽度和“默认列放得下”的约束都用它。 */
 export function projectOverviewTracksWidth(widths: readonly number[]): number {
   return widths.reduce((sum, width) => sum + width, 0) + PROJECT_OVERVIEW_COLUMN_GAP * Math.max(0, widths.length - 1);
+}
+
+/** 表头从左到右的列：名称固定在最前，其后是显示中的列。工具条的排序菜单与表头用同一份顺序。 */
+export function projectOverviewHeaderColumnIds(layout: ProjectOverviewLayout): ProjectOverviewSortKey[] {
+  return ['name', ...layout.columns.filter(column => column.visible).map(column => column.id)];
 }
 
 export function clampNameWidth(width: number): number {

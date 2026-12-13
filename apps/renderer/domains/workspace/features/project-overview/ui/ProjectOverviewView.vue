@@ -2,45 +2,22 @@
   项目概览：文件、对话两页。文件页是项目里所有文件的一览表：页头、工具条固定，表头吸顶，表体按行虚拟渲染。
   文件页另有保存的筛选那一排与看板布局。对话页见 ProjectConversationsPanel。
   打开文件、对话、知识库设置和对话的写操作交给页面装配层；保存的筛选与看板改值经本 feature 的网关。
+  本组件只装配：页头（ProjectOverviewPageHeader）、表格（ProjectOverviewFilesTable）、看板（ProjectOverviewBoardArea）、
+  预览抽屉（ProjectOverviewPeekDrawer）；筛选文字在 useProjectOverviewFilterFields，看板流程在 useProjectOverviewBoardView。
 -->
 <template>
   <section class="project-overview">
     <header class="project-overview__top">
-      <div class="project-overview__head">
-        <div class="project-overview__heading">
-          <h1 class="project-overview__title" :title="displayProjectName"><MiddleTruncateText :text="displayProjectName" /></h1>
-          <p class="project-overview__stats">{{ page === 'files' ? statsText : page === 'conversations' ? conversationStatsText : '' }}</p>
-        </div>
-        <BaseButton
-          v-if="knowledgeBaseAvailable"
-          variant="plain"
-          size="md"
-          class="project-overview__knowledge-base"
-          @click="emit('open-knowledge-base')"
-        >
-          <template #icon><LibraryIcon /></template>
-          <span>{{ workspaceMessage('workspace.projectOverview.knowledgeBase') }}</span>
-          <span v-if="knowledgeBaseCount !== null" class="project-overview__knowledge-base-count">
-            {{ knowledgeBaseCount }}
-          </span>
-        </BaseButton>
-      </div>
-
-      <nav class="project-overview__pages" role="tablist" :aria-label="workspaceMessage('workspace.projectOverview.page.label')">
-        <button
-          v-for="item in tabs"
-          :key="item.id"
-          type="button"
-          role="tab"
-          class="project-overview__page"
-          :class="{ 'is-active': page === item.id }"
-          :aria-selected="page === item.id"
-          @click="setPage(item.id)"
-        >
-          {{ item.label }}
-          <span v-if="item.count !== null" class="project-overview__page-count">{{ item.count }}</span>
-        </button>
-      </nav>
+      <ProjectOverviewPageHeader
+        :project-name="displayProjectName"
+        :stats-text="page === 'files' ? statsText : page === 'conversations' ? conversationStatsText : ''"
+        :knowledge-base-available="knowledgeBaseAvailable"
+        :knowledge-base-count="knowledgeBaseCount"
+        :tabs="tabs"
+        :page="page"
+        @open-knowledge-base="emit('open-knowledge-base')"
+        @select-page="setPage"
+      />
 
       <ProjectSavedFiltersBar
         v-show="page === 'files'"
@@ -62,7 +39,7 @@
         :fixed-conditions="fixedConditions"
         :filter-count="filterCount"
         :sort="sort"
-        :sort-keys="headerColumns.map(column => column.id)"
+        :sort-keys="sortKeys"
         :view-kind="view.kind"
         :group-field="boardField"
         :group-options="groupFieldOptions"
@@ -92,7 +69,7 @@
         {{ actionError }}
       </p>
       <p v-if="page === 'files' && searchTruncated" class="project-overview__hint">
-        {{ workspaceMessage('workspace.projectOverview.searchTruncated', { count: CONTENT_SEARCH_LIMIT }) }}
+        {{ workspaceMessage('workspace.projectOverview.searchTruncated', { count: PROJECT_OVERVIEW_CONTENT_SEARCH_MAX_MATCHES }) }}
       </p>
     </header>
 
@@ -103,162 +80,36 @@
       data-overlay-scroll-theme="linnya"
     >
       <div ref="scrollMountRef" class="project-overview__scroll" data-overlayscrollbars-initialize>
-        <div v-if="view.kind === 'board'" class="project-overview__board-wrap">
-          <div v-if="status === 'loading'" class="project-overview__state">
-            <SkeletonRows :label="workspaceMessage('workspace.projectOverview.loading')" :rows="6" />
-          </div>
-          <p v-else-if="status === 'error'" class="project-overview__state project-overview__state--text">
-            {{ workspaceMessage('workspace.projectOverview.loadFailed') }}
-          </p>
-          <div v-else-if="boardField === null" class="project-overview__board-empty">
-            <p class="project-overview__board-empty-text">
-              {{ workspaceMessage('workspace.projectOverview.board.noSelectField') }}
-            </p>
-            <div class="project-overview__board-empty-actions">
-              <BaseButton variant="tint" size="sm" @click="openSchemaModal">
-                {{ workspaceMessage('workspace.projectOverview.board.manageSchema') }}
-              </BaseButton>
-              <BaseButton variant="plain" size="sm" @click="setViewKind('table')">
-                {{ workspaceMessage('workspace.projectOverview.board.backToTable') }}
-              </BaseButton>
-            </div>
-          </div>
-          <div v-else class="project-overview__board-area" :class="{ 'is-empty': boardIsEmpty }">
-            <ProjectOverviewBoard
-              :lanes="board.lanes"
-              :field="boardField"
-              :fields="fields"
-              :readonly="boardField.readonly"
-              :when-text="boardWhenText"
-              @open="openRow"
-              @peek="openPeek"
-              @move="moveCard"
-            />
-            <!-- 有卡片时是看板下方的脚注；一张卡片都没有时它就是看板为空的原因，放到各列中间。 -->
-            <p v-if="board.excluded > 0" class="project-overview__board-note">
-              {{ workspaceMessage('workspace.projectOverview.board.excluded', { count: board.excluded, field: boardField.name }) }}
-            </p>
-          </div>
-        </div>
-        <div v-else class="project-overview__table" role="table" :style="tableStyle">
-          <div class="project-overview__header" role="row">
-            <ProjectOverviewHeaderCell
-              v-for="column in headerColumns"
-              :key="column.id"
-              :class="`project-overview__cell--${column.id}`"
-              :label="workspaceMessage(projectOverviewColumnMessageKey(column.id))"
-              :sort-direction="sort.key === column.id ? sort.direction : null"
-              :actions="projectOverviewHeaderMenuActions(column.id)"
-              @action="action => runHeaderAction(column.id, action)"
-              @resize-start="event => startResize(event, column.id)"
-              @resize-reset="resetColumnWidth(column.id)"
-            />
-          </div>
-
-          <div v-if="status === 'loading'" class="project-overview__state">
-            <SkeletonRows :label="workspaceMessage('workspace.projectOverview.loading')" :rows="8" icon />
-          </div>
-          <p v-else-if="status === 'error'" class="project-overview__state project-overview__state--text">
-            {{ workspaceMessage('workspace.projectOverview.loadFailed') }}
-          </p>
-          <p v-else-if="allRows.length === 0" class="project-overview__state project-overview__state--text">
-            {{ workspaceMessage('workspace.projectOverview.empty') }}
-          </p>
-          <div v-else-if="sortedRows.length === 0" class="project-overview__state project-overview__state--text">
-            <span>{{ workspaceMessage('workspace.projectOverview.noMatch') }}</span>
-            <BaseButton variant="plain" size="sm" class="project-overview__clear-all" @click="clearFilters">
-              {{ workspaceMessage('workspace.projectOverview.clearFilter') }}
-            </BaseButton>
-          </div>
-
-          <div
-            v-else
-            ref="bodyRef"
-            class="project-overview__body"
-            role="rowgroup"
-            :style="{ height: `${virtualizer.getTotalSize()}px` }"
-          >
-            <div
-              v-for="item in virtualizer.getVirtualItems()"
-              :key="sortedRows[item.index]?.documentId ?? item.index"
-              class="project-overview__row"
-              :data-document-id="sortedRows[item.index]?.documentId"
-              :class="{ 'is-selected': sortedRows[item.index]?.documentId === selectedDocumentId }"
-              role="row"
-              tabindex="0"
-              :aria-selected="sortedRows[item.index]?.documentId === selectedDocumentId"
-              :style="{ transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)` }"
-              @click="selectRow(sortedRows[item.index])"
-              @focus="selectRow(sortedRows[item.index])"
-              @dblclick="openRow(sortedRows[item.index])"
-              @keydown.enter.self="openRow(sortedRows[item.index])"
-              @keydown.up.self.prevent="moveSelection(item.index, -1)"
-              @keydown.down.self.prevent="moveSelection(item.index, 1)"
-            >
-              <template v-if="sortedRows[item.index]">
-                <div class="project-overview__cell project-overview__cell--name" role="cell">
-                  <component
-                    :is="presentation.documentType(sortedRows[item.index]!.nodeType).iconComponent"
-                    class="project-overview__type-icon"
-                    :class="presentation.documentType(sortedRows[item.index]!.nodeType).iconClass"
-                  />
-                  <button
-                    type="button"
-                    tabindex="-1"
-                    class="project-overview__name"
-                    @click.stop="openRow(sortedRows[item.index])"
-                    @dblclick.stop
-                  >
-                    <MiddleTruncateText :text="sortedRows[item.index]!.title" />
-                  </button>
-                </div>
-                <div
-                  v-for="column in visibleColumns"
-                  :key="column.id"
-                  class="project-overview__cell"
-                  :class="`project-overview__cell--${column.id}`"
-                  role="cell"
-                >
-                  <span
-                    v-if="column.id === 'tags'"
-                    class="project-overview__tags"
-                  >
-                    <TagChip
-                      v-for="tag in sortedRows[item.index]!.tags"
-                      :key="tag.id"
-                      :label="tag.name"
-                    />
-                  </span>
-                  <template v-else-if="column.id === 'conversation'">
-                    <button
-                      v-if="sortedRows[item.index]!.conversationId && sortedRows[item.index]!.conversationTitle !== null"
-                      type="button"
-                      class="project-overview__conversation"
-                      :aria-label="`${workspaceMessage('workspace.projectOverview.openConversation')}：${conversationTitle(sortedRows[item.index]!)}`"
-                      @click.stop="emit('open-conversation', sortedRows[item.index]!.conversationId!)"
-                    >
-                      <span class="project-overview__conversation-text">{{ conversationText(sortedRows[item.index]!) }}</span>
-                      <ChatIcon class="project-overview__conversation-icon" />
-                    </button>
-                  </template>
-                  <template v-else-if="column.id === 'modified'">
-                    <span class="project-overview__modified-time">{{ timeText(sortedRows[item.index]!.lastModifiedAt) }}</span>
-                    <span v-if="modifiedActorText(sortedRows[item.index]!)" class="project-overview__actor">
-                      {{ modifiedActorText(sortedRows[item.index]!) }}
-                    </span>
-                  </template>
-                  <span
-                    v-else-if="column.id === 'pending'"
-                    class="project-overview__pending"
-                  >{{ pendingText(sortedRows[item.index]!) }}</span>
-                  <span v-else>
-                    {{ cellText(column.id, sortedRows[item.index]!) }}
-                  </span>
-                </div>
-              </template>
-            </div>
-          </div>
-        </div>
+        <ProjectOverviewBoardArea
+          v-if="view.kind === 'board'"
+          :status="status"
+          :field="boardField"
+          :fields="fields"
+          :lanes="board.lanes"
+          :excluded="board.excluded"
+          :is-empty="boardIsEmpty"
+          :when-text="rowText.boardWhenText"
+          @open="openRow"
+          @peek="openPeek"
+          @move="moveCard"
+          @manage-schema="openSchemaModal"
+          @back-to-table="setViewKind('table')"
+        />
+        <ProjectOverviewFilesTable
+          v-else
+          v-model:sort="sort"
+          :rows="sortedRows"
+          :total-count="allRows.length"
+          :status="status"
+          :selected-document-id="selectedDocumentId"
+          :presentation="presentation"
+          :row-text="rowText"
+          :get-scroll-element="getScrollElement"
+          @select="row => { selectedDocumentId = row.documentId; }"
+          @open="openRow"
+          @open-conversation="conversationId => emit('open-conversation', conversationId)"
+          @clear-filters="clearFilters"
+        />
       </div>
     </div>
 
@@ -315,140 +166,74 @@
       @open-document="openSchemaDocument"
     />
 
-    <Transition name="project-overview-peek-slide">
-      <aside
-        v-if="peekRow !== null"
-        class="project-overview__peek"
-        :aria-label="peekRow.title"
-      >
-        <header class="project-overview__peek-head">
-          <h2 class="project-overview__peek-title" :title="peekRow.title"><MiddleTruncateText :text="peekRow.title" /></h2>
-          <div class="project-overview__peek-actions">
-            <FilterMenu
-              v-if="boardField !== null && !boardField.readonly && peekFieldOptions.length > 0"
-              :label="boardField.name"
-              :value-text="peekFieldValueLabel"
-              :active-text="peekFieldValueLabel ?? boardField.name"
-              :clear-label="workspaceMessage('workspace.projectOverview.board.unset')"
-              :model-value="peekFieldOptionId ?? UNSET_BOARD_VALUE"
-              :options="peekFieldOptions"
-              @update:model-value="setPeekFieldValue"
-              @clear="setPeekFieldValue(UNSET_BOARD_VALUE)"
-            />
-            <BaseButton variant="tint" size="sm" @click="openRow(peekRow)">
-              {{ workspaceMessage('workspace.projectOverview.board.openFull') }}
-            </BaseButton>
-            <IconButton
-              size="sm"
-              variant="ghost"
-              :label="workspaceMessage('workspace.projectOverview.peek.close')"
-              @click="closePeek"
-            >
-              <CloseIcon />
-            </IconButton>
-          </div>
-        </header>
-        <div class="project-overview__peek-body">
-          <slot
-            name="peek-preview"
-            :target="{ documentId: peekRow.documentId, projectId }"
-            :row="peekRow"
-          />
-        </div>
-      </aside>
-    </Transition>
+    <ProjectOverviewPeekDrawer
+      :row="peekRow"
+      :field="boardField"
+      :option-id="peekFieldOptionId"
+      @open="openRow"
+      @close="closePeek"
+      @set-field="setPeekFieldValue"
+    >
+      <template #preview="{ row }">
+        <slot name="peek-preview" :target="{ documentId: row.documentId, projectId }" :row="row" />
+      </template>
+    </ProjectOverviewPeekDrawer>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, toRef, watch } from 'vue';
-import { useHistoryTime } from '@app/localization';
-import { useVirtualizer } from '@tanstack/vue-virtual';
+import { computed, onMounted, ref, toRef, watch } from 'vue';
+import { formatStorageBytes, useHistoryTime } from '@app/localization';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
-import { BaseButton, FilterMenu, IconButton, MiddleTruncateText, SkeletonRows, TagChip, useEscapeLayer, useTimer } from '@linnya/renderer-ui';
-import type { CustomSelectOption } from '@linnya/renderer-ui';
+import { useEscapeLayer, useTimer } from '@linnya/renderer-ui';
 import type { SemanticSchemaOverview } from '@app/schemas';
-import { ChatIcon, CloseIcon, LibraryIcon } from '@linnya/renderer-ui/icons';
-import type { ProjectFieldCondition, ProjectSavedFilter } from '@app/schemas';
-import type { WorkspaceMessageKey } from '@/domains/workspace/definitions/workspaceMessages';
 import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';
+import SemanticSchemaModal from '@/domains/workspace/features/semantic-schema/ui/SemanticSchemaModal.vue';
 import {
   DEFAULT_PROJECT_OVERVIEW_SORT,
   DEFAULT_PROJECT_OVERVIEW_VIEW,
   EMPTY_PROJECT_OVERVIEW_FILTERS,
-  type ProjectOverviewColumnId,
   type ProjectOverviewDocumentTarget,
   type ProjectOverviewFilters,
-  type ProjectOverviewModifiedRange,
   type ProjectOverviewPresentation,
-  type ProjectOverviewRootAgent,
   type ProjectOverviewRow,
   type ProjectOverviewSort,
   type ProjectOverviewSortKey,
   type ProjectOverviewView,
-  type ProjectOverviewViewKind,
 } from '../definitions/projectOverview';
-import { groupProjectOverviewBoard, isBoardGroupField, isProjectOverviewBoardEmpty } from '../functions/projectOverviewBoard';
 import type {
-  ProjectFilterPanelFixedCondition,
-  ProjectFilterPanelRow,
-  ProjectOverviewFilterField,
-  ProjectSortMenuChoice,
-  ProjectTableHeaderMenuAction,
-} from '../definitions/projectOverviewToolbar';
-import {
-  applyProjectSortMenuChoice,
-  clearProjectOverviewFilterConditions,
-  clearProjectOverviewFilterField,
-  countProjectOverviewFilterConditions,
-  isProjectOverviewFilterFieldSet,
-  projectOverviewHeaderCommand,
-  projectOverviewHeaderMenuActions,
-  removeProjectOverviewFieldCondition,
-} from '../functions/projectOverviewToolbar';
-import { defaultSavedFilterName, fieldConditionText, type FieldConditionLabels } from '../functions/projectSavedFilters';
-import { setProjectField } from '../infrastructure/projectOverviewGateway';
+  ProjectConversationActions,
+  ProjectOverviewExtensionTab,
+  ProjectOverviewPageTab,
+} from '../definitions/projectConversations';
+import type { ProjectSortMenuChoice } from '../definitions/projectOverviewToolbar';
+import { projectConversationsTotalBytes } from '../functions/projectConversationRows';
+import { isProjectOverviewFiltering, pruneProjectOverviewFiltersForSchema } from '../functions/projectOverviewFilterFields';
+import { projectOverviewHeaderColumnIds } from '../functions/projectOverviewLayout';
+import { defaultProjectOverviewSortDirection, formatProjectOverviewCharacters } from '../functions/projectOverviewPresentation';
+import { filterProjectOverviewRows, sortProjectOverviewRows } from '../functions/projectOverviewRows';
+import { applyProjectSortMenuChoice } from '../functions/projectOverviewToolbar';
+import { useProjectConversationsData } from '../orchestration/useProjectConversationsData';
 import { useProjectFieldMatches } from '../orchestration/useProjectFieldMatches';
-import { useProjectOverviewSavedFilterState } from '../orchestration/useProjectOverviewSavedFilterState';
-import ProjectOverviewBoard from './ProjectOverviewBoard.vue';
-import ProjectSaveFilterPopover from './ProjectSaveFilterPopover.vue';
-import ProjectSavedFiltersBar, { type ProjectSavedFiltersBarLabels } from './ProjectSavedFiltersBar.vue';
-import {
-  DEFAULT_PROJECT_OVERVIEW_LAYOUT,
-  clampColumnWidth,
-  clampNameWidth,
-  projectOverviewTracksWidth,
-} from '../functions/projectOverviewLayout';
-import {
-  defaultProjectOverviewSortDirection,
-  formatProjectOverviewActor,
-  formatProjectOverviewCharacters,
-  formatProjectOverviewConversationTitle,
-  projectOverviewColumnMessageKey,
-} from '../functions/projectOverviewPresentation';
-import {
-  filterProjectOverviewRows,
-  listProjectOverviewLocations,
-  listProjectOverviewTags,
-  sortProjectOverviewRows,
-} from '../functions/projectOverviewRows';
-import { useProjectOverviewBoardOverrides } from '../orchestration/useProjectOverviewBoardOverrides';
-import { useProjectOverviewColumnResize } from '../orchestration/useProjectOverviewColumnResize';
-import { useProjectOverviewData } from '../orchestration/useProjectOverviewData';
+import { useProjectOverviewBoardView } from '../orchestration/useProjectOverviewBoardView';
 import {
   PROJECT_OVERVIEW_CONTENT_SEARCH_MAX_MATCHES,
   useProjectOverviewContentSearch,
 } from '../orchestration/useProjectOverviewContentSearch';
-import { useProjectOverviewLayoutStore } from '../store/projectOverviewLayoutStore';
-import type { ProjectConversationActions, ProjectOverviewExtensionTab } from '../definitions/projectConversations';
-import { projectConversationsTotalBytes } from '../functions/projectConversationRows';
+import { useProjectOverviewData } from '../orchestration/useProjectOverviewData';
+import { useProjectOverviewSavedFilterState } from '../orchestration/useProjectOverviewSavedFilterState';
 import { useProjectOverviewSelection } from '../orchestration/useProjectOverviewSelection';
-import { useProjectConversationsData } from '../orchestration/useProjectConversationsData';
-import { formatStorageBytes } from '@app/localization';
+import { useProjectOverviewLayoutStore } from '../store/projectOverviewLayoutStore';
 import ProjectConversationsPanel from './ProjectConversationsPanel.vue';
+import ProjectOverviewBoardArea from './ProjectOverviewBoardArea.vue';
+import ProjectOverviewFilesTable from './ProjectOverviewFilesTable.vue';
 import ProjectOverviewFilesToolbar from './ProjectOverviewFilesToolbar.vue';
-import ProjectOverviewHeaderCell from './ProjectOverviewHeaderCell.vue';
-import SemanticSchemaModal from '@/domains/workspace/features/semantic-schema/ui/SemanticSchemaModal.vue';
+import ProjectOverviewPageHeader from './ProjectOverviewPageHeader.vue';
+import ProjectOverviewPeekDrawer from './ProjectOverviewPeekDrawer.vue';
+import ProjectSaveFilterPopover from './ProjectSaveFilterPopover.vue';
+import ProjectSavedFiltersBar, { type ProjectSavedFiltersBarLabels } from './ProjectSavedFiltersBar.vue';
+import { useProjectOverviewFilterFields } from './useProjectOverviewFilterFields';
+import { useProjectOverviewRowPresentation } from './useProjectOverviewRowPresentation';
 
 const props = defineProps<{
   projectId: string;
@@ -469,10 +254,6 @@ const emit = defineEmits<{
   'open-conversation': [conversationId: string];
   'open-knowledge-base': [];
 }>();
-
-const ALL = '__all__';
-const ROW_HEIGHT = 36;
-const CONTENT_SEARCH_LIMIT = PROJECT_OVERVIEW_CONTENT_SEARCH_MAX_MATCHES;
 
 const { workspaceMessage, currentLocale } = useWorkspaceLocalization();
 const layoutStore = useProjectOverviewLayoutStore();
@@ -501,9 +282,9 @@ const conversationStatsText = computed(() => {
       : workspaceMessage('workspace.projectOverview.conversations.stats.storage', { size: formatStorageBytes(total, currentLocale.value) }),
   ].join(' · ');
 });
-const tabs = computed(() => [
-  { id: 'files' as const, label: workspaceMessage('workspace.projectOverview.page.files'), count: status.value === 'ready' ? allRows.value.length : null },
-  { id: 'conversations' as const, label: workspaceMessage('workspace.projectOverview.page.conversations'), count: conversationStatus.value === 'ready' ? conversationRows.value.length : null },
+const tabs = computed<ProjectOverviewPageTab[]>(() => [
+  { id: 'files', label: workspaceMessage('workspace.projectOverview.page.files'), count: status.value === 'ready' ? allRows.value.length : null },
+  { id: 'conversations', label: workspaceMessage('workspace.projectOverview.page.conversations'), count: conversationStatus.value === 'ready' ? conversationRows.value.length : null },
   ...props.extensionTabs,
 ]);
 
@@ -516,11 +297,14 @@ const query = computed({
 });
 const { matches: contentMatches, truncated: searchTruncated, failed: searchFailed } = useProjectOverviewContentSearch(projectIdRef, query, revision);
 
+// 换项目时回到全部文件的原样；选中的行也不再属于眼前的表格。
+const selectedDocumentId = ref<string | null>(null);
 watch(projectIdRef, () => {
   filters.value = { ...EMPTY_PROJECT_OVERVIEW_FILTERS };
   sort.value = DEFAULT_PROJECT_OVERVIEW_SORT;
   view.value = DEFAULT_PROJECT_OVERVIEW_VIEW;
   actionError.value = null;
+  selectedDocumentId.value = null;
 });
 
 // 写入失败（保存筛选、看板改值）的一句提示，几秒后自动消失。
@@ -582,80 +366,46 @@ const statsText = computed(() => {
   return status.value === 'ready' ? parts.join(' · ') : '';
 });
 
-const isFiltering = computed(() => (
-  filters.value.nodeType !== null
-  || filters.value.modified !== 'any'
-  || filters.value.location !== null
-  || filters.value.tags.length > 0
-  || filters.value.where.length > 0
-  || filters.value.query.trim().length > 0
-));
-const typeLabel = (nodeType: string): string => props.presentation.documentType(nodeType).label;
+const rowText = useProjectOverviewRowPresentation({
+  presentation: () => props.presentation,
+  sourceColumnShown: () => layoutStore.layout.columns.some(column => column.visible && column.id === 'source'),
+  historyTime,
+  workspaceMessage,
+});
+
+const isFiltering = computed(() => isProjectOverviewFiltering(filters.value));
 const sortedRows = computed(() => {
   const filtered = filterProjectOverviewRows(allRows.value, filters.value, {
     now: now.value,
     contentMatches: contentMatches.value,
     fieldMatches: fieldMatches.value,
   });
-  return sortProjectOverviewRows(filtered, sort.value, { typeLabel, sourceLabel: creatorActorText });
+  return sortProjectOverviewRows(filtered, sort.value, { typeLabel: rowText.typeLabel, sourceLabel: rowText.creatorActorText });
 });
 
-function clearFilters(): void {
-  filters.value = { ...EMPTY_PROJECT_OVERVIEW_FILTERS };
-}
+// “筛选”弹层、字段条件与保存的筛选的文字。
+const {
+  filterCount,
+  filterRows,
+  fixedConditions,
+  savedFilterSummary,
+  defaultSaveName,
+  setFilterField,
+  clearFilterField,
+  clearFilterConditions,
+  removeCondition,
+  clearFilters,
+} = useProjectOverviewFilterFields({
+  filters,
+  rows: allRows,
+  fields,
+  presentation: () => props.presentation,
+  typeLabel: rowText.typeLabel,
+  workspaceMessage,
+  currentLocale,
+  onManageTags: openSchemaModal,
+});
 
-// “筛选”弹层：四个固定字段各一行，字段条件（多由 Agent 建）另成一组只能清除。
-const filterCount = computed(() => countProjectOverviewFilterConditions(filters.value));
-const filterRows = computed<ProjectFilterPanelRow<ProjectOverviewFilterField>[]>(() => [
-  {
-    id: 'nodeType',
-    label: workspaceMessage('workspace.projectOverview.filter.type'),
-    value: filters.value.nodeType ?? ALL,
-    options: typeOptions.value,
-    set: isProjectOverviewFilterFieldSet(filters.value, 'nodeType'),
-  },
-  {
-    id: 'modified',
-    label: workspaceMessage('workspace.projectOverview.filter.modified'),
-    value: filters.value.modified,
-    options: modifiedOptions.value,
-    set: isProjectOverviewFilterFieldSet(filters.value, 'modified'),
-  },
-  {
-    id: 'location',
-    label: workspaceMessage('workspace.projectOverview.filter.location'),
-    value: filters.value.location === null ? ALL : locationKey(filters.value.location),
-    options: locationOptions.value,
-    set: isProjectOverviewFilterFieldSet(filters.value, 'location'),
-  },
-  {
-    id: 'tags',
-    label: workspaceMessage('workspace.projectOverview.filter.tag'),
-    value: filters.value.tags.length > 1 ? MULTIPLE_TAGS : filters.value.tags[0] ?? ALL,
-    options: tagOptions.value,
-    set: isProjectOverviewFilterFieldSet(filters.value, 'tags'),
-  },
-]);
-const fixedConditions = computed<ProjectFilterPanelFixedCondition[]>(() => filters.value.where.map((condition, index) => ({
-  key: `${condition.field}:${condition.op}:${index}`,
-  text: conditionText(condition),
-})));
-function setFilterField(field: ProjectOverviewFilterField, value: string): void {
-  switch (field) {
-    case 'nodeType': setTypeFilter(value); return;
-    case 'modified': setModifiedFilter(value); return;
-    case 'location': setLocationFilter(value); return;
-    case 'tags': setTagFilter(value); return;
-  }
-}
-function clearFilterField(field: ProjectOverviewFilterField): void {
-  filters.value = clearProjectOverviewFilterField(filters.value, field);
-}
-function clearFilterConditions(): void {
-  filters.value = clearProjectOverviewFilterConditions(filters.value);
-}
-
-// 保存的筛选：那一排、保存与重命名弹层、字段条件的文字。
 const savedFiltersBarLabels = computed<ProjectSavedFiltersBarLabels>(() => ({
   ariaLabel: workspaceMessage('workspace.projectOverview.savedFilters.label'),
   allFiles: workspaceMessage('workspace.projectOverview.savedFilters.all'),
@@ -668,176 +418,49 @@ const savedFiltersBarLabels = computed<ProjectSavedFiltersBarLabels>(() => ({
   remove: workspaceMessage('workspace.projectOverview.savedFilters.menu.delete'),
 }));
 
-const BUILTIN_FIELD_KEYS: Readonly<Record<string, WorkspaceMessageKey>> = {
-  name: 'workspace.projectOverview.condition.builtin.name',
-  type: 'workspace.projectOverview.condition.builtin.type',
-  created: 'workspace.projectOverview.condition.builtin.created',
-  updated: 'workspace.projectOverview.condition.builtin.updated',
-};
-const conditionLabels = computed<FieldConditionLabels>(() => ({
-  fieldName: id => fields.value.find(field => field.id === id)?.name ?? null,
-  builtinName: field => (BUILTIN_FIELD_KEYS[field] ? workspaceMessage(BUILTIN_FIELD_KEYS[field]) : null),
-  unknownField: workspaceMessage('workspace.projectOverview.condition.unknownField'),
-  checked: workspaceMessage('workspace.projectOverview.condition.checked'),
-  unchecked: workspaceMessage('workspace.projectOverview.condition.unchecked'),
-  empty: workspaceMessage('workspace.projectOverview.condition.empty'),
-  notEmpty: workspaceMessage('workspace.projectOverview.condition.notEmpty'),
-  negated: value => workspaceMessage('workspace.projectOverview.condition.not', { value }),
-  contains: value => workspaceMessage('workspace.projectOverview.condition.contains', { value }),
-  notContains: value => workspaceMessage('workspace.projectOverview.condition.notContains', { value }),
-  join: workspaceMessage('workspace.projectOverview.condition.join'),
-  pair: (label, value) => workspaceMessage('workspace.projectOverview.filterValue', { label, value }),
-}));
-function conditionText(condition: ProjectFieldCondition): string {
-  return fieldConditionText(condition, fields.value, conditionLabels.value);
-}
-function removeCondition(index: number): void {
-  filters.value = removeProjectOverviewFieldCondition(filters.value, index);
-}
-
-function savedFilterSummary(filter: ProjectSavedFilter): string {
-  const definition = filter.definition;
-  return [
-    ...definition.tags.map(id => projectTags.value.find(tag => tag.id === id)?.name ?? null),
-    ...definition.where.map(conditionText),
-    definition.node_type === null ? null : typeLabel(definition.node_type),
-  ].filter((part): part is string => part !== null).join(' · ');
-}
-
 function startSave(anchor: HTMLElement): void {
-  const fallback = view.value.kind === 'board'
+  openSaveDialog(anchor, defaultSaveName(view.value.kind === 'board'
     ? workspaceMessage('workspace.projectOverview.layout.board')
-    : workspaceMessage('workspace.projectOverview.savedFilters.defaultName');
-  openSaveDialog(anchor, defaultSavedFilterName([
-    tagFilterText.value,
-    ...filters.value.where.map(conditionText),
-    typeFilterText.value,
-    modifiedFilterText.value,
-    locationFilterText.value,
-  ], fallback));
+    : workspaceMessage('workspace.projectOverview.savedFilters.defaultName')));
 }
 
-// 布局：表格 / 看板。看板按单选字段分列，第一次切过去时自动选一个本页文档用到的单选字段。
-const groupFields = computed(() => fields.value.filter(isBoardGroupField));
-const groupFieldOptions = computed<CustomSelectOption<string>[]>(() => groupFields.value.map(field => ({ value: field.id, text: field.name })));
-const boardField = computed(() => groupFields.value.find(field => field.id === view.value.groupBy) ?? null);
-function setViewKind(next: ProjectOverviewViewKind): void {
-  if (next === 'table') {
-    view.value = { kind: 'table', groupBy: null };
-    return;
-  }
-  const used = new Set(sortedRows.value.flatMap(row => row.fieldIds));
-  const groupBy = boardField.value?.id
-    ?? groupFields.value.find(field => used.has(field.id))?.id
-    ?? groupFields.value[0]?.id
-    ?? null;
-  view.value = { kind: 'board', groupBy };
-}
-function setGroupBy(id: string): void {
-  view.value = { kind: 'board', groupBy: id };
-}
-
-// 看板拖动：先在界面上挪过去，写入成功后补读这份文档、读到新值再撤掉；失败时挪回并说明原因。
-const { overrides: boardOverrides, place: placeBoardOverride } = useProjectOverviewBoardOverrides(projectIdRef);
-const board = computed(() => (boardField.value === null
-  ? { lanes: [], excluded: 0 }
-  : groupProjectOverviewBoard(
-      sortedRows.value,
-      boardField.value,
-      workspaceMessage('workspace.projectOverview.board.unset'),
-      boardOverrides.value,
-    )));
-const boardIsEmpty = computed(() => isProjectOverviewBoardEmpty(board.value.lanes));
-async function moveCard(row: ProjectOverviewRow, optionId: string | null): Promise<void> {
-  const field = boardField.value;
-  if (!field) return;
-  const releaseOverride = placeBoardOverride(row.documentId, optionId);
-  const valueName = optionId === null
-    ? workspaceMessage('workspace.projectOverview.board.unset')
-    : field.options.find(option => option.id === optionId)?.name ?? optionId;
-  try {
-    const result = await setProjectField({
-      project_id: props.projectId,
-      document_id: row.documentId,
-      field_id: field.id,
-      value: optionId,
-      expected_revision: row.fieldRevision,
-    });
-    if (!result.ok) {
-      reportError(result.code === 'revision_conflict'
-        ? workspaceMessage('workspace.projectOverview.board.moveConflict')
-        : workspaceMessage('workspace.projectOverview.board.moveFailed', { value: valueName, message: result.message }));
-      releaseOverride();
-    }
-  } catch (error: unknown) {
-    console.error('[ProjectOverview] 看板改值失败:', error);
-    reportError(workspaceMessage('workspace.projectOverview.board.moveFailed', {
-      value: valueName, message: error instanceof Error ? error.message : String(error),
-    }));
-    releaseOverride();
-  }
-  // 成功与否都补读：成功拿到新版本，失败（如版本冲突）拿到当前值。写入成功的挪动保留到读到新值，
-  // 补读失败时不丢，别的文档变化也不会清掉它。
-  void refreshDocuments([row.documentId]).then(releaseOverride);
-}
-function boardWhenText(row: ProjectOverviewRow): string {
-  const actor = modifiedActorText(row);
-  const time = timeText(row.lastModifiedAt);
-  // 与表格的“最近修改”同序：先时间，后修改人。
-  return actor ? `${time} · ${actor}` : time;
-}
-
-// 侧边预览抽屉：点开卡片时只读预览正文，可就地改分列字段、Esc 退回或打开完整编辑器。
-const UNSET_BOARD_VALUE = '__unset__';
-const peekDocumentId = ref<string | null>(null);
-const peekRow = computed(() => (
-  peekDocumentId.value === null ? null : rows.value.get(peekDocumentId.value) ?? null
-));
-const peekFieldOptionId = computed<string | null>(() => {
-  const row = peekRow.value;
-  const field = boardField.value;
-  if (!row || !field) return null;
-  const raw = boardOverrides.value.has(row.documentId)
-    ? boardOverrides.value.get(row.documentId)
-    : row.fieldValues[field.id];
-  return typeof raw === 'string' && field.options.some(option => option.id === raw) ? raw : null;
-});
-const peekFieldValueLabel = computed(() => {
-  const id = peekFieldOptionId.value;
-  if (id === null || boardField.value === null) return null;
-  return boardField.value.options.find(option => option.id === id)?.name ?? null;
-});
-const peekFieldOptions = computed<CustomSelectOption<string>[]>(() => {
-  const field = boardField.value;
-  if (!field) return [];
-  return [
-    ...field.options.map(option => ({ value: option.id, text: option.name })),
-    { isSeparator: true },
-    { value: UNSET_BOARD_VALUE, text: workspaceMessage('workspace.projectOverview.board.unset') },
-  ];
+// 布局：表格 / 看板，以及看板卡片的侧边预览。
+const {
+  groupFieldOptions,
+  boardField,
+  setViewKind,
+  setGroupBy,
+  board,
+  boardIsEmpty,
+  moveCard,
+  peekRow,
+  peekFieldOptionId,
+  openPeek,
+  closePeek,
+  setPeekFieldValue,
+} = useProjectOverviewBoardView({
+  projectId: projectIdRef,
+  page,
+  view,
+  fields,
+  rows: sortedRows,
+  rowsById: rows,
+  refreshDocuments,
+  reportError,
+  messages: {
+    unset: () => workspaceMessage('workspace.projectOverview.board.unset'),
+    moveConflict: () => workspaceMessage('workspace.projectOverview.board.moveConflict'),
+    moveFailed: (value, message) => workspaceMessage('workspace.projectOverview.board.moveFailed', { value, message }),
+  },
 });
 
-function openPeek(row: ProjectOverviewRow): void {
-  peekDocumentId.value = row.documentId;
+// 标签管理弹窗：第一次打开时才挂载。
+const schemaModalMounted = ref(false);
+const schemaModalOpen = ref(false);
+function openSchemaModal(): void {
+  schemaModalMounted.value = true;
+  schemaModalOpen.value = true;
 }
-
-function closePeek(): void {
-  peekDocumentId.value = null;
-}
-
-function setPeekFieldValue(value: string): void {
-  const row = peekRow.value;
-  if (!row) return;
-  void moveCard(row, value === UNSET_BOARD_VALUE ? null : value);
-}
-
-watch([projectIdRef, page, () => view.value.kind], ([, nextPage, nextKind]) => {
-  if (nextPage !== 'files' || nextKind !== 'board') {
-    peekDocumentId.value = null;
-    return;
-  }
-  peekDocumentId.value = null;
-});
 
 useEscapeLayer({
   active: computed(() => peekRow.value !== null && !schemaModalOpen.value),
@@ -847,119 +470,16 @@ useEscapeLayer({
   },
 });
 
-const typeOptions = computed<CustomSelectOption<string>[]>(() => {
-  const types = [...new Set(allRows.value.map(row => row.nodeType))]
-    .map(nodeType => ({ nodeType, presentation: props.presentation.documentType(nodeType) }))
-    .sort((left, right) => left.presentation.label.localeCompare(right.presentation.label, currentLocale.value));
-  return [
-    { value: ALL, text: workspaceMessage('workspace.projectOverview.filter.typeAll') },
-    { isSeparator: true },
-    ...types.map(type => ({
-      value: type.nodeType,
-      text: type.presentation.label,
-      iconComponent: type.presentation.iconComponent,
-    })),
-  ];
-});
-const typeFilterText = computed(() => (
-  filters.value.nodeType === null ? null : typeLabel(filters.value.nodeType)
-));
-function setTypeFilter(value: string): void {
-  filters.value = { ...filters.value, nodeType: value === ALL ? null : value };
-}
-
-const MODIFIED_RANGES: readonly { readonly value: ProjectOverviewModifiedRange; readonly key: WorkspaceMessageKey }[] = [
-  { value: 'any', key: 'workspace.projectOverview.filter.modifiedAll' },
-  { value: 'today', key: 'workspace.projectOverview.filter.today' },
-  { value: 'week', key: 'workspace.projectOverview.filter.week' },
-  { value: 'month', key: 'workspace.projectOverview.filter.month' },
-];
-const modifiedOptions = computed<CustomSelectOption<string>[]>(() => MODIFIED_RANGES.flatMap((range, index) => [
-  { value: range.value, text: workspaceMessage(range.key) },
-  ...(index === 0 ? [{ isSeparator: true }] : []),
-]));
-const modifiedFilterText = computed(() => {
-  const range = MODIFIED_RANGES.find(item => item.value === filters.value.modified);
-  return !range || range.value === 'any' ? null : workspaceMessage(range.key);
-});
-function setModifiedFilter(value: string): void {
-  const range = MODIFIED_RANGES.find(item => item.value === value)?.value ?? 'any';
-  filters.value = { ...filters.value, modified: range };
-}
-
-const locationKey = (path: readonly string[]): string => path.join('\u0000');
-const locationPaths = computed(() => listProjectOverviewLocations(allRows.value));
-const locationOptions = computed<CustomSelectOption<string>[]>(() => [
-  { value: ALL, text: workspaceMessage('workspace.projectOverview.filter.locationAll') },
-  { value: '', text: workspaceMessage('workspace.projectOverview.location.root') },
-  ...(locationPaths.value.length > 0 ? [{ isSeparator: true }] : []),
-  ...locationPaths.value.map(path => ({ value: locationKey(path), text: path.join(' / ') })),
-]);
-const locationFilterText = computed(() => (
-  filters.value.location === null ? null : filters.value.location.join(' / ') || workspaceMessage('workspace.projectOverview.location.root')
-));
-function setLocationFilter(value: string): void {
-  const path = value === ALL ? null : value === '' ? [] : locationPaths.value.find(item => locationKey(item) === value) ?? null;
-  filters.value = { ...filters.value, location: path };
-}
-
-const projectTags = computed(() => listProjectOverviewTags(allRows.value));
-const MANAGE_TAGS = '__manage_tags__';
-// 保存的筛选可能同时要求几个标签（Agent 用 CLI 建的），选择框里没有对应的一项；补一项只读的“几个标签”显示当前值。
-const MULTIPLE_TAGS = '__multiple_tags__';
-const tagOptions = computed<CustomSelectOption<string>[]>(() => projectTags.value.length === 0
-  ? [{ value: MANAGE_TAGS, text: workspaceMessage('workspace.projectOverview.filter.manageTags') }]
-  : [
-      { value: ALL, text: workspaceMessage('workspace.projectOverview.filter.tagAll') },
-      ...(filters.value.tags.length > 1 ? [{ value: MULTIPLE_TAGS, text: tagFilterText.value ?? '' }] : []),
-      { isSeparator: true },
-      ...projectTags.value.map(tag => ({ value: tag.id, text: tag.name })),
-      { isSeparator: true },
-      { value: MANAGE_TAGS, text: workspaceMessage('workspace.projectOverview.filter.manageTags') },
-    ]);
-const tagFilterText = computed(() => {
-  if (filters.value.tags.length === 0) return null;
-  // 保存的筛选可能同时要求几个标签（Agent 用 CLI 建的）。
-  return filters.value.tags.map(id => projectTags.value.find(tag => tag.id === id)?.name ?? id).join('、');
-});
-function openSchemaModal(): void {
-  schemaModalMounted.value = true;
-  schemaModalOpen.value = true;
-}
-function setTagFilter(value: string): void {
-  if (value === MANAGE_TAGS) {
-    openSchemaModal();
-    return;
-  }
-  if (value === MULTIPLE_TAGS) return;
-  filters.value = { ...filters.value, tags: value === ALL ? [] : [value] };
-}
-
-// 标签管理弹窗：第一次打开时才挂载。
-const schemaModalMounted = ref(false);
-const schemaModalOpen = ref(false);
-
 /**
  * 标签或字段本身改了：文档的标签和字段整份重读，保存的筛选重读（Backend 已一并改写）；
  * 界面上临时的条件里引用了已删除的标签或字段时去掉。
  */
 function handleSchemaChanged(overview: SemanticSchemaOverview): void {
   reloadAll();
-  const tagIds = new Set(overview.tags.map(tag => tag.id));
-  const fieldIds = new Set(overview.properties.map(property => property.id));
   void reloadAfterSchemaChange().then(() => {
-    const current = filters.value;
-    const tags = current.tags.filter(id => tagIds.has(id));
-    const where = current.where.filter(condition => fieldIds.has(condition.field) || !looksLikeFieldId(condition.field));
-    if (tags.length !== current.tags.length || where.length !== current.where.length) {
-      filters.value = { ...current, tags, where };
-    }
+    const pruned = pruneProjectOverviewFiltersForSchema(filters.value, overview);
+    if (pruned !== null) filters.value = pruned;
   }).catch((error: unknown) => console.error('[ProjectOverview] 重读保存的筛选失败:', error));
-}
-
-/** 内建字段（name、type、created、updated）不是语义层字段，不因字段删除而去掉。 */
-function looksLikeFieldId(field: string): boolean {
-  return !['name', 'type', 'created', 'updated'].includes(field);
 }
 
 function openSchemaDocument(documentId: string): void {
@@ -969,55 +489,13 @@ function openSchemaDocument(documentId: string): void {
   openRow(row);
 }
 
-// 列：名称固定在最前；其余按列配置。拖动列宽时先改草稿，松手再保存。
-const columnResize = useProjectOverviewColumnResize<ProjectOverviewSortKey>({
-  width: id => (id === 'name' ? layoutStore.layout.nameWidth : layoutStore.layout.columns.find(item => item.id === id)?.width),
-  clamp: (id, width) => (id === 'name' ? clampNameWidth(width) : clampColumnWidth(width)),
-  commit: (id, width) => {
-    if (id === 'name') layoutStore.resizeName(width);
-    else layoutStore.resizeColumn(id, width);
-  },
-});
-const startResize = columnResize.start;
-const draftWidths = columnResize.draftWidths;
-const nameWidth = computed(() => draftWidths.value.name ?? layoutStore.layout.nameWidth);
-const visibleColumns = computed(() => layoutStore.layout.columns
-  .filter(column => column.visible)
-  .map(column => ({ ...column, width: draftWidths.value[column.id] ?? column.width })));
-const headerColumns = computed<{ readonly id: ProjectOverviewSortKey }[]>(() => [
-  { id: 'name' },
-  ...visibleColumns.value.map(column => ({ id: column.id })),
-]);
-const tableStyle = computed(() => {
-  const widths = [nameWidth.value, ...visibleColumns.value.map(column => column.width)];
-  const contentWidth = projectOverviewTracksWidth(widths);
-  return {
-    '--project-overview-columns': widths.map(width => `${width}px`).join(' '),
-    '--project-overview-table-min-width': `${contentWidth}px`,
-  };
-});
-
-function resetColumnWidth(id: ProjectOverviewSortKey): void {
-  if (id === 'name') {
-    layoutStore.resizeName(DEFAULT_PROJECT_OVERVIEW_LAYOUT.nameWidth);
-    return;
-  }
-  const width = DEFAULT_PROJECT_OVERVIEW_LAYOUT.columns.find(column => column.id === id)?.width;
-  if (width !== undefined) layoutStore.resizeColumn(id, width);
-}
-
-// 列头菜单：升序、降序，或隐藏这一列（名称列没有隐藏）。
-function runHeaderAction(key: ProjectOverviewSortKey, action: ProjectTableHeaderMenuAction): void {
-  const command = projectOverviewHeaderCommand(key, action);
-  if (command?.kind === 'sort') sort.value = command.sort;
-  else if (command?.kind === 'hide') layoutStore.hideColumn(command.column);
-}
-
+// 排序菜单与表头用同一份列顺序：名称在前，其后是显示中的列。
+const sortKeys = computed<ProjectOverviewSortKey[]>(() => projectOverviewHeaderColumnIds(layoutStore.layout));
 function chooseSort(choice: ProjectSortMenuChoice<ProjectOverviewSortKey>): void {
   sort.value = applyProjectSortMenuChoice(sort.value, choice, defaultProjectOverviewSortDirection);
 }
 
-// 表体：在整页滚动区里按行虚拟渲染。
+// 表格与看板共用一个整页滚动区，滚动条走共享的 OverlayScrollbars linnya 主题。
 const scrollHostRef = ref<HTMLElement | null>(null);
 const scrollMountRef = ref<HTMLElement | null>(null);
 const scrollRef = ref<HTMLElement | null>(null);
@@ -1026,115 +504,9 @@ const overlayScroll = useOverlayScrollViewport({
   options: { overflow: { x: 'scroll', y: 'scroll' } },
 });
 onMounted(() => overlayScroll.init());
-const bodyRef = ref<HTMLElement | null>(null);
-const bodyOffset = ref(0);
-const virtualizer = useVirtualizer(computed(() => ({
-  count: sortedRows.value.length,
-  getScrollElement: () => scrollRef.value ?? scrollMountRef.value,
-  estimateSize: () => ROW_HEIGHT,
-  overscan: 8,
-  scrollMargin: bodyOffset.value,
-  getItemKey: (index: number) => sortedRows.value[index]?.documentId ?? index,
-})));
-watch(bodyRef, body => { bodyOffset.value = body?.offsetTop ?? 0; }, { flush: 'post' });
+const getScrollElement = (): HTMLElement | null => scrollRef.value ?? scrollMountRef.value;
 
-/*
- * 行交互：文件名和“生成于”是链接，单击打开；点行内其他位置只选中这一行，
- * 双击或按 Enter 打开，↑↓ 在行间移动。选中为以后的批量操作留位置。
- */
-const selectedDocumentId = ref<string | null>(null);
-watch(projectIdRef, () => { selectedDocumentId.value = null; });
-
-function selectRow(row: ProjectOverviewRow | undefined): void {
-  if (row) selectedDocumentId.value = row.documentId;
-}
-
-function openRow(row: ProjectOverviewRow | undefined): void {
-  if (row) emit('open-document', row);
-}
-
-function moveSelection(index: number, offset: -1 | 1): void {
-  const target = sortedRows.value[index + offset];
-  if (!target) return;
-  selectedDocumentId.value = target.documentId;
-  virtualizer.value.scrollToIndex(index + offset);
-  void nextTick(() => {
-    const element = scrollRef.value?.querySelector<HTMLElement>(`[data-document-id="${CSS.escape(target.documentId)}"]`);
-    element?.focus({ preventScroll: true });
-  });
-}
-
-function timeText(timestamp: number): string {
-  return historyTime(timestamp);
-}
-
-function actorText(
-  actor: ProjectOverviewRow['creatorActor'],
-  pluginId: string | null,
-  agentId: string | null,
-  rootAgent: ProjectOverviewRootAgent | null,
-  externalExecutor: string | null,
-): string {
-  if (actor === null) return '';
-  return formatProjectOverviewActor(actor, {
-    pluginName: pluginId ? props.presentation.pluginName(pluginId) : null,
-    agentName: props.presentation.agentName(agentId),
-    rootAgentName: rootAgent ? props.presentation.agentName(rootAgent.agentId) : null,
-    externalExecutor,
-  }, workspaceMessage);
-}
-
-function creatorActorText(row: ProjectOverviewRow): string {
-  return actorText(
-    row.creatorActor, row.creatorPluginId, row.creatorAgentId, row.creatorRootAgent, row.creatorExternalExecutor,
-  );
-}
-
-function modifiedActorText(row: ProjectOverviewRow): string {
-  return actorText(
-    row.lastModifiedActor, row.lastModifiedPluginId, row.lastModifiedAgentId, row.lastModifiedRootAgent,
-    row.lastModifiedExternalExecutor,
-  );
-}
-
-function conversationTitle(row: ProjectOverviewRow): string {
-  return row.conversationTitle?.trim() || workspaceMessage('workspace.projectOverview.untitledConversation');
-}
-
-const sourceColumnShown = computed(() => visibleColumns.value.some(column => column.id === 'source'));
-
-/** 单元格里显示的标题：与“来源”重复的调用方名称不再写一遍；读屏与排序仍用完整标题。 */
-function conversationText(row: ProjectOverviewRow): string {
-  return formatProjectOverviewConversationTitle(
-    conversationTitle(row),
-    { actor: row.creatorActor, sourceText: creatorActorText(row) },
-    sourceColumnShown.value,
-  );
-}
-
-function pendingText(row: ProjectOverviewRow): string {
-  const count = row.pendingRevisionCount ?? 0;
-  return count > 0 ? workspaceMessage('workspace.projectOverview.pending.revisions', { count }) : '';
-}
-
-function cellText(id: ProjectOverviewColumnId, row: ProjectOverviewRow): string {
-  switch (id) {
-    case 'tags':
-      return row.tags.map(tag => tag.name).join('、');
-    case 'location':
-      return row.location.length > 0 ? row.location.join(' / ') : workspaceMessage('workspace.projectOverview.location.root');
-    case 'source':
-      return creatorActorText(row);
-    case 'type':
-      return typeLabel(row.nodeType);
-    case 'created':
-      return timeText(row.createdAt);
-    case 'conversation':
-      return conversationText(row);
-    case 'modified':
-      return timeText(row.lastModifiedAt);
-    case 'pending':
-      return pendingText(row);
-  }
+function openRow(row: ProjectOverviewRow): void {
+  emit('open-document', row);
 }
 </script>

@@ -44,6 +44,9 @@ export interface ProjectOverviewSort {
 
 export type ProjectOverviewModifiedRange = 'any' | 'today' | 'week' | 'month';
 
+/** 文件页快照的读取状态：表格和看板据此显示骨架、读取失败或内容。 */
+export type ProjectOverviewLoadStatus = 'loading' | 'ready' | 'error';
+
 export interface ProjectOverviewFilters {
   /** 节点类型；null 为全部类型。 */
   readonly nodeType: string | null;
