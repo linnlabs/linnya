@@ -380,6 +380,9 @@ function handleReturnKeydown(event: KeyboardEvent): void {
           </span>
           <span class="base-detail-task__notes-count">{{ slicedNotes.all.length }}</span>
         </div>
+        <p v-if="state.reviewOutputs?.changed" class="base-detail-task__other-banner" role="status">
+          {{ tTask('base.grid.task.outputChangedHint') }}
+        </p>
         <ul class="base-detail-task__notes-list">
           <li
             v-for="entry in displayedNotes"

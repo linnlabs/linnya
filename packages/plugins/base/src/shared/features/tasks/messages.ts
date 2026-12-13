@@ -30,6 +30,7 @@ export const taskRow = z.strictObject({
   claimantLabel: z.string().nullable(),
   claimedByOther: z.boolean().optional(),
   lastActivityAt: z.number().nullable(),
+  reviewOutputs: z.strictObject({ documentIds: z.array(id), changed: z.boolean() }).optional(),
   handler: z
     .strictObject({
       kind: z.enum(['claimed', 'delivered']),

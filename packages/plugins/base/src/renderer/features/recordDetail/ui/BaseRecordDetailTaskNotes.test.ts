@@ -13,6 +13,7 @@ import type {
 import BaseRecordDetailPanel from './BaseRecordDetailPanel.vue';
 
 function createDetailNotesFixture(options?: {
+  readonly changed?: boolean;
   readonly inlineNotes?: readonly BaseGridTaskNoteEntry[];
   readonly asyncNotes?: readonly BaseGridTaskNoteEntry[];
 }) {
@@ -31,6 +32,7 @@ function createDetailNotesFixture(options?: {
       approve: { visible: true, disabled: false },
       return: { visible: true, disabled: false },
     },
+    ...(options?.changed ? { reviewOutputs: { documentIds: ['chapter'], changed: true } } : {}),
     ...(options?.inlineNotes ? { notes: options.inlineNotes } : {}),
   };
   const tasks: BaseGridTaskPort = {
@@ -101,7 +103,7 @@ describe('BaseRecordDetailPanel task notes', () => {
       { id: 'n2', kind: 'return', note: '缺少人物关系核对', createdAt: now - 35 * 60_000, authorLabel: '审核人' },
       { id: 'n4', kind: 'return', note: '请润色结尾节奏', createdAt: now - 10 * 60_000, authorLabel: '审核人' },
     ];
-    const { table, columns } = createDetailNotesFixture({ asyncNotes: entries });
+    const { table, columns } = createDetailNotesFixture({ asyncNotes: entries, changed: true });
     const host = document.createElement('div');
     document.body.appendChild(host);
     const app = createApp({
@@ -117,6 +119,7 @@ describe('BaseRecordDetailPanel task notes', () => {
       const itemsCollapsed = Array.from(
         host.querySelectorAll<HTMLElement>('[data-detail-task-note-item="true"]')
       );
+      expect(host.textContent).toContain('交付后，产出文档有修改，请核对交付说明。');
       expect(itemsCollapsed).toHaveLength(3);
       expect(itemsCollapsed.map(el => el.dataset.detailTaskNoteKind)).toEqual([
         'submit',

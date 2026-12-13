@@ -23,6 +23,7 @@ const edge = z.object({
   target: SemanticTargetSchema,
   state: z.enum(['active', 'in_trash', 'dangling', 'hidden', 'tag_mismatch']),
   // 活动目标的可读信息（见 handoffTargets.ts）。2026-12-10 之前保存的回执没有这些键，重放时照旧只给身份。
+  sourceKey: z.string().optional(),
   title: z.string().optional(),
   locator: z.string().optional(),
   table: z.object({ id: z.string(), name: z.string(), locator: z.string().optional() }).optional(),
@@ -98,6 +99,7 @@ export function createHolderReader(db: PluginSqliteDatabasePort, table: string) 
 }
 
 const deliveryRow = z.object({
+  outputs: z.string().transform(value => z.array(edge).parse(JSON.parse(value))),
   conversationId: z.string(),
   agentId: z.string().nullable(),
   at: z.number().nullable(),
@@ -105,7 +107,7 @@ const deliveryRow = z.object({
 /** 这一行最近一次交付：交付的对话、当时持有它的 Agent 和交付时刻。 */
 export function createDeliveryReader(db: PluginSqliteDatabasePort, table: string) {
   const statement = db.prepare(
-    `SELECT s.conversation_id AS conversationId, s.created_at AS at,
+    `SELECT s.conversation_id AS conversationId, s.created_at AS at, json_extract(s.receipt_json,'$.outputs') AS outputs,
       (SELECT json_extract(c.receipt_json,'$.agentId') FROM base_task_handoffs c
         WHERE c.table_id=s.table_id AND c.row_id=s.row_id AND c.conversation_id=s.conversation_id
           AND c.action IN ('claim','takeover') AND c.version<=s.version

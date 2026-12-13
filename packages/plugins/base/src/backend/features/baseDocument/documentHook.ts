@@ -95,10 +95,11 @@ export function createBaseDocumentHook(open: OpenBaseRecords): DocumentTypeBacke
     readVfsContent({ db, nodeId }) {
       const content = readBaseContent(db, nodeId);
       const text = projectStructure(content);
+      const table = readSmallTable(db, nodeId, open);
       return {
         contentType: 'text/plain',
-        text: `${text}\n${smallTableText(readSmallTable(db, nodeId, open))}`,
-        metadata: { readOnlyProjection: true },
+        text: `${text}\n${smallTableText(table)}`,
+        metadata: { readOnlyProjection: true, sourceKey: table.sourceKey },
       };
     },
     writeDocument() {

@@ -39,6 +39,8 @@ function previewInput(
     columns,
     total,
     revisionKey,
+    // 工作区字段定义变化会使预览缓存失效，但不一定改了本表正文。
+    sourceKey: JSON.stringify([layout.revision, version.dataRevision, version.orderRevision]),
     invalidReferences: view?.invalidReferences,
   };
 }
@@ -62,6 +64,7 @@ function projectSmallTable(input: ReturnType<typeof previewInput>) {
   return {
     columns: columns.map(c => ({ id: c.columnId, label: c.label ?? c.columnId })),
     rows,
+    sourceKey: input.sourceKey,
     invalidReferences,
     total,
     // 来源行版本不包含目标进入回收站的变动，将当前小表的显示结果纳入预览缓存键。

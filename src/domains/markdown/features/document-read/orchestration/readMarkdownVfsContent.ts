@@ -8,6 +8,25 @@ import { serializeMarkdownBlocks } from '../../../shared/markdownBlockProjection
 import type { MarkdownVfsContent } from '../definitions/markdownVfsContent';
 import { buildMarkdownCitationReadProjection } from './buildMarkdownCitationReadProjection';
 
+function readSource(params: { readonly db: MarkdownReadDatabase; readonly documentId: string }) {
+  const version = new MarkdownDocumentVersionReader(params.db).getLatest(params.documentId);
+  if (!version) return null;
+
+  const parsed: unknown = JSON.parse(version.content_json);
+  const content = validateMarkdownDocJson(parseMarkdownDocJson(parsed));
+  const pendings = new MarkdownPendingRevisionReader(params.db)
+    .getPendingRevisions(params.documentId);
+  return {
+    version, content, pendings,
+    sourceKey: () => createMarkdownFileWriteSourceKey({ content, pendings, versionNumber: version.version_number }),
+  };
+}
+
+/** 只核对来源时不必解析引用、引文和渲染整篇文字。待处理修订也会改变读者看到的正文。 */
+export function readMarkdownSourceKey(db: MarkdownReadDatabase, documentId: string) {
+  return readSource({ db, documentId })?.sourceKey() ?? null;
+}
+
 /**
  * 读取 Markdown 文档实体的 current 文本投影。
  *
@@ -18,13 +37,9 @@ export function readMarkdownVfsContent(params: {
   readonly db: MarkdownReadDatabase;
   readonly documentId: string;
 }): MarkdownVfsContent | null {
-  const version = new MarkdownDocumentVersionReader(params.db).getLatest(params.documentId);
-  if (!version) return null;
-
-  const parsed: unknown = JSON.parse(version.content_json);
-  const content = validateMarkdownDocJson(parseMarkdownDocJson(parsed));
-  const pendings = new MarkdownPendingRevisionReader(params.db)
-    .getPendingRevisions(params.documentId);
+  const source = readSource(params);
+  if (!source) return null;
+  const { version, content, pendings } = source;
   const references = buildMarkdownReferenceReadProjection(params.db.references, params.documentId, content, pendings);
   const currentView = buildMarkdownCitationReadProjection({
     content: references.content,
@@ -44,11 +59,7 @@ export function readMarkdownVfsContent(params: {
     enumerable: true,
     configurable: true,
     get() {
-      cachedSourceKey ??= createMarkdownFileWriteSourceKey({
-        content,
-        pendings,
-        versionNumber: version.version_number,
-      });
+      cachedSourceKey ??= source.sourceKey();
       return cachedSourceKey;
     },
   });

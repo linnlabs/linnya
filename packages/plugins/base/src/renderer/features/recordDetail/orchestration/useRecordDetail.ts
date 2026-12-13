@@ -421,6 +421,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
       () => options.table.value.containerId,
       () => options.table.value.filter,
       () => options.table.value.sorts,
+      () => options.table.value.windowRevision,
       allColumnIds,
     ],
     ([nextRowId], [prevRowId]) => {

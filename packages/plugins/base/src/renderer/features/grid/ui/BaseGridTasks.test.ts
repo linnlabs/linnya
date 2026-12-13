@@ -90,6 +90,7 @@ function createHumanTaskFixture() {
       'r_review',
       {
         rowId: 'r_review',
+        reviewOutputs: { documentIds: ['chapter'], changed: true },
         claimantLabel: null,
         claimedByOther: false,
         lastActivityAt: now - 3 * 60_000,
@@ -286,6 +287,7 @@ describe('Human task actions: reclaim / approve / return', () => {
 
       // 待审核行：退回打开就地浮层，空意见时提交按钮禁用，填写意见后携带 note 提交。
       const reviewRow = host.querySelector<HTMLElement>('[data-task-row="r_review"]')!;
+      expect(reviewRow.textContent).toContain('交付后有修改');
       expect(reviewRow.querySelector('[data-task-action="approve"]')).not.toBeNull();
       reviewRow.querySelector<HTMLButtonElement>('[data-task-action="return"]')?.click();
       await nextTick();

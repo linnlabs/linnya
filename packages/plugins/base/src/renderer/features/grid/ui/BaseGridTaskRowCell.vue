@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BaseButton } from '@linnya/renderer-ui';
+import { BaseButton, TagChip } from '@linnya/renderer-ui';
 import { ClockIcon, DocumentPersonIcon } from '@linnya/renderer-ui/icons';
 import { computed } from 'vue';
 import type { GridTranslateFn } from '../definitions/gridMessages';
@@ -114,7 +114,14 @@ function triggerAction(kind: BaseGridHumanTaskActionKind, event: MouseEvent): vo
         <DocumentPersonIcon class="base-grid-task__icon" aria-hidden="true" />
         <span class="base-grid-task__claimant-text">{{ claimantText }}</span>
       </span>
-      <span class="base-grid-task__activity" data-task-activity="true">
+      <TagChip
+        v-if="state.reviewOutputs?.changed"
+        :label="tTask('base.grid.task.outputChanged')"
+        background-color="var(--color-warning-bg)"
+        text-color="var(--color-warning-text)"
+        :data-linnya-tooltip="activityText"
+      />
+      <span v-else class="base-grid-task__activity" data-task-activity="true">
         <ClockIcon class="base-grid-task__icon" aria-hidden="true" />
         <span>{{ activityText }}</span>
       </span>

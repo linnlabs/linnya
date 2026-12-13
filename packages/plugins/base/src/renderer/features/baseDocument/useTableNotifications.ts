@@ -12,6 +12,7 @@ export function useTableNotifications(
   rowsChanged: (change: BaseTableChange) => void,
   relationsChanged: () => void,
   windowChanged: () => void,
+  reviewsDocument: (id: string) => boolean,
   recordCommitted: () => void
 ) {
   const reloadError = shallowRef('');
@@ -111,12 +112,12 @@ export function useTableNotifications(
       { immediate: true, flush: 'sync' }
     );
     stopWorkspace = subscribeWorkspaceMutations(event => {
-      if (
-        event.type === 'workspace.document.updated' &&
-        event.documentId === document.value?.documentId
-      )
-        receive({ ...empty, definitionChanged: true });
-      else if (
+      if (event.type === 'workspace.document.updated') {
+        // 产出改稿不会推进任务行版本，需让已打开的审核窗口重取交付投影。
+        const own = event.documentId === document.value?.documentId;
+        const output = reviewsDocument(event.documentId);
+        if (own || output) receive({ ...empty, definitionChanged: own, rows: output ? null : [] });
+      } else if (
         event.type === 'workspace.node.deleted' ||
         event.type === 'workspace.node.transferred' ||
         event.type === 'workspace.node.created'

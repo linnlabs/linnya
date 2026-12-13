@@ -349,6 +349,7 @@ describe('BaseBoardView', () => {
       },
       r_review: {
         rowId: 'r_review',
+        reviewOutputs: { documentIds: ['chapter'], changed: true },
         claimantLabel: null,
         claimedByOther: false,
         lastActivityAt: Date.now() - 30_000,
@@ -472,6 +473,7 @@ describe('BaseBoardView', () => {
       host.querySelector<HTMLButtonElement>('[data-board-card-menu="r_review"]')?.click();
       await nextTick();
       const reviewMenu = document.body.querySelector<HTMLElement>('[data-board-card-menu-panel="true"]')!;
+      expect(reviewMenu.textContent).toContain('交付后有修改');
       expect(reviewMenu.textContent).toContain('通过');
       expect(reviewMenu.textContent).toContain('退回');
       const returnOpt = Array.from(reviewMenu.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(

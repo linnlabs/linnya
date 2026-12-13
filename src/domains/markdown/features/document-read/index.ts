@@ -14,7 +14,7 @@ export {
   buildMarkdownCitationReadProjection,
   type MarkdownCitationReadProjection,
 } from './orchestration/buildMarkdownCitationReadProjection';
-export { readMarkdownVfsContent } from './orchestration/readMarkdownVfsContent';
+export { readMarkdownSourceKey, readMarkdownVfsContent } from './orchestration/readMarkdownVfsContent';
 export type { MarkdownVfsContent } from './definitions/markdownVfsContent';
 export { readMarkdownDocumentView } from './orchestration/readMarkdownDocumentView';
 export type {

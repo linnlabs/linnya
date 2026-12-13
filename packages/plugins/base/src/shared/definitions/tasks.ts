@@ -50,6 +50,8 @@ export interface BaseGridTaskRowState {
    * 同名 Agent（例如两个都叫“Linnya Agent”的写手）只能靠对话区分，交付后人也要能回到那个对话看过程。
    */
   readonly handler?: BaseGridTaskHandler;
+  /** 只在待审核时投影，文档身份供窗口订阅定位，版本比较留在后端。 */
+  readonly reviewOutputs?: { readonly documentIds: readonly string[]; readonly changed: boolean };
   readonly notes?: readonly BaseGridTaskNoteEntry[];
   readonly actions: {
     /** 界面审核能力由数据源显式交付，旧数据源可省略。 */

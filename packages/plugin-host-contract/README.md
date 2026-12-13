@@ -108,6 +108,8 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 
 ## 3. Workspace 文档读取
 
+`backend/documentHistory.readDocumentSourceKey` 在当前连接同步读取项目内文档的正文来源版本，可在提交时与业务回执一起保存。Markdown 沿用文件写入的来源键，包含待处理修订。其他类型使用已启用文档钩子的 VFS `metadata.sourceKey`。目标不可用或没有版本时返回 `null`，调用方只比较可读版本。
+
 Workspace runtime 只暴露当前数据库能力，不提供 `isUsingNewDatabase` 新旧切换探测。
 Host 在插件 Backend 初始化前完成数据库准入；插件文档操作直接使用已注入的数据库，并继续执行自身启用状态与参数校验。
 

@@ -1,3 +1,4 @@
+import { MarkdownDocumentService } from 'src/domains/markdown';
 import { setColumnValues } from '../base/src/backend/features/gridOperations/setColumnValues';
 import { createBaseCli } from '../base/src/cli';
 import { actOnTask } from '../base/src/backend/features/tasks/actions';
@@ -690,6 +691,62 @@ it('projects human review controls even when the status column is hidden', async
     visible: true,
     disabled: false,
   });
+});
+
+it('compares output content with the latest submission, preserving replay and both review actions', async ({ onTestFinished }) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const { db, projectId, context, table, roles, cli } = p;
+  const store = new MarkdownDocumentService(db);
+  const tag = readLayout(db, p.otherId).tableTagId;
+  assert(tag);
+  function write(id: string, text: string) {
+    store.updateDocument(id, {
+      type: 'doc',
+      content: [{
+        type: 'rootBlock', attrs: { id: 'paragraph' },
+        content: [{ type: 'baseBlock', attrs: { id: 'text' }, content: [{ type: 'text', text }] }],
+      }],
+    });
+  }
+  const docs = ['序言', '第一章', '附录'].map(name => {
+    const { id } = context.workspaceService.createNode({ type: 'document', name, projectId });
+    write(id, name);
+    const ref = { kind: 'document', id } as const;
+    createHostSemanticLayer(db).tagObject({ projectId, ref, expectedRevision: 0 }, [tag]);
+    return ref;
+  });
+  const rowId = p.seed({
+    [roles.status]: p.todo,
+    [roles.outputs]: { kind: 'relation', targets: docs.slice(0, 2) },
+  });
+  const state = async () => (await p.rowsFor(db, projectId, true).source.readWindow({
+    containerId: table, sorts: [], columnIds: [roles.status], window: { kind: 'range', start: 0, limit: 1 },
+  })).rows[0].task;
+  const submit = () => cli(['task', 'submit', table, rowId, '3', 'submit', '初稿已校对']);
+  expect(await cli(['task', 'claim', table, rowId, '1', 'begin'])).toMatchObject({ ok: true });
+  const first = await submit();
+  expect(first).toMatchObject({ result: { outputs: [{ sourceKey: expect.any(String) }, { sourceKey: expect.any(String) }] } });
+  context.workspaceService.renameNode(docs[0].id, '前言');
+  write(docs[2].id, '另一本书');
+  expect((await state())?.reviewOutputs?.changed).toBe(false);
+  write(docs[1].id, '改写第一章');
+  expect(await submit()).toEqual(first);
+  expect((await state())?.reviewOutputs?.changed).toBe(true);
+  // 模拟没有保留来源版本的早期交付，仍能查看原说明，但不能推断改稿。
+  db.prepare(`UPDATE base_task_handoffs SET receipt_json = json_remove(receipt_json,
+    '$.outputs[0].sourceKey', '$.outputs[1].sourceKey') WHERE row_id=? AND action='submit'`).run(rowId);
+  expect((await state())?.reviewOutputs).toBeUndefined();
+  expect(await submit()).toMatchObject({ result: { note: '初稿已校对' } });
+  expect(p.ui({ action: 'return', table, rowId, revision: 5, key: 'back', note: '补充说明' })).toMatchObject({ ok: true });
+  expect((await state())?.reviewOutputs).toBeUndefined();
+  await cli(['task', 'claim', table, rowId, '6', 'again']);
+  await cli(['task', 'submit', table, rowId, '8', 'resubmit', '改写了第一章']);
+  expect((await state())?.reviewOutputs?.changed).toBe(false);
+  write(docs[0].id, '改写序言');
+  expect((await state())?.reviewOutputs?.changed).toBe(true);
+  expect(p.ui({ action: 'approve', table, rowId, revision: 10, key: 'ok' })).toMatchObject({ ok: true });
+  expect((await state())?.reviewOutputs).toBeUndefined();
 });
 
 it('explains why a claimed task blocks the entire paste, including preceding ordinary rows', async ({

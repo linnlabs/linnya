@@ -105,5 +105,11 @@ export function createTaskPort(maxRows: number, target?: { projectId: string; st
     const row = states.get(rowId);
     return row?.version === version ? (row.task.claimantLabel ?? undefined) : undefined;
   }
-  return { port, accept, revocationProject, claimantAt };
+  function reviewsDocument(id: string) {
+    for (const { task } of states.values()) {
+      if (task.reviewOutputs?.documentIds.includes(id)) return true;
+    }
+    return false;
+  }
+  return { port, accept, revocationProject, claimantAt, reviewsDocument };
 }

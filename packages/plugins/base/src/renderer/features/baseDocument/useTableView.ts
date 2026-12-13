@@ -333,6 +333,7 @@ export function useTableView() {
     () => {
       projection.value?.refresh({ rows: null, definitionChanged: true, relationTargetsChanged: false });
     },
+    id => taskContext.value?.connection.reviewsDocument(id) ?? false,
     () => {
       reviewRevision.value++;
     }

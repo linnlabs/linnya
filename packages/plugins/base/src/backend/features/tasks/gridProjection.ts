@@ -1,3 +1,4 @@
+import { readDocumentSourceKey } from '@plugin/backend/documentHistory';
 import type { SemanticRecord, SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import { listProjectAgents, type ProjectAgentEntry } from '@plugin/backend/projectReadRuntime';
 import { readProjectConversationTitles } from '@plugin/backend/conversationProjection';
@@ -67,6 +68,13 @@ export function gridTaskProjection(
   const names = createHandlerNames(db, project);
   const readHolder = createHolderReader(db, table);
   const readDelivery = createDeliveryReader(db, table);
+  // 同一窗口中多条任务可交付同一份稿件，只在这一页的数据库快照内复用版本。
+  const versions = new Map<string, string | null>();
+  function changed(id: string, sourceKey: string) {
+    if (!versions.has(id)) versions.set(id, readDocumentSourceKey(db, project, id));
+    const current = versions.get(id);
+    return current != null && current !== sourceKey;
+  }
   return {
     fieldIds: [
       fields.status.columnId,
@@ -79,6 +87,7 @@ export function gridTaskProjection(
       // 指派对象可以和领取者不同。进行中看当前持有者（领取或主 Agent 接手），交付后看最近一次交付，
       // 人要能从这一行回到那个对话看过程。
       let handler: BaseGridTaskHandler | undefined;
+      let reviewOutputs: BaseGridTaskRowState['reviewOutputs'];
       if (owner) {
         const holder = readHolder(row.id, owner);
         handler = {
@@ -90,6 +99,16 @@ export function gridTaskProjection(
         };
       } else if (status === 'review' || status === 'done') {
         const delivery = readDelivery(row.id);
+        if (delivery && status === 'review') {
+          // 旧回执没有来源版本，不能从时间或任务行版本推断正文变动。
+          const documents = delivery.outputs.flatMap(({ target, sourceKey }) =>
+            target.kind === 'document' && sourceKey !== undefined ? [{ id: target.id, sourceKey }] : []
+          );
+          if (documents.length) reviewOutputs = {
+            documentIds: documents.map(doc => doc.id),
+            changed: documents.some(doc => changed(doc.id, doc.sourceKey)),
+          };
+        }
         if (delivery)
           handler = {
             kind: 'delivered',
@@ -110,6 +129,7 @@ export function gridTaskProjection(
         claimedByOther: other,
         lastActivityAt: row.lastActivityAt,
         ...(handler ? { handler } : {}),
+        ...(reviewOutputs ? { reviewOutputs } : {}),
         actions: {
           reclaim: state(caller.kind === 'user' && status === 'doing'),
           cancel: state(

@@ -1,3 +1,4 @@
+import { readDocumentSourceKey } from '@plugin/backend/documentHistory';
 import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import { createHolderReader, replayHandoff, saveHandoff } from './handoffs';
@@ -164,7 +165,12 @@ export function actOnTask(
         action,
         note,
         inputs: edges(fields.roles.inputs),
-        outputs: edges(fields.roles.outputs),
+        // 交付回执和任务状态同事务提交，重放原回执时不重新采样。
+        outputs: edges(fields.roles.outputs).map(edge => {
+          if (action !== 'submit' || edge.state !== 'active' || edge.target.kind !== 'document') return edge;
+          const sourceKey = readDocumentSourceKey(db, project, edge.target.id);
+          return sourceKey === null ? edge : { ...edge, sourceKey };
+        }),
         returnNote: last?.action === 'return' ? last.note : null,
       };
       saveHandoff(db, table, caller.conversationId, request, saved);

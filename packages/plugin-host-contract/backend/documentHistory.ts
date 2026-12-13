@@ -2,6 +2,13 @@ import type { DocumentHistoryFailureCode, DocumentVersionRestoreRequest, Documen
 import type { BackendPluginDocumentChangeRecorder } from './documentChange';
 import type { PluginToolContext } from './toolRuntime';
 
+/** 读取当前项目活动文档的 VFS 正文来源版本。类型未提供版本时返回 null。 */
+export declare function readDocumentSourceKey(
+  db: import('./documentTypeBackendHook').DocumentTypeBackendReadDatabase,
+  projectId: string,
+  documentId: string,
+): string | null;
+
 /** 列表必须是同一个数据库快照；版本载荷不跨越此边界。 */
 export interface DocumentHistoryCapability {
   list(input: { readonly documentId: string; readonly context: PluginToolContext }): readonly DocumentVersionSummary[] | Promise<readonly DocumentVersionSummary[]>;
