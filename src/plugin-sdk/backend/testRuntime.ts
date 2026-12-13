@@ -10,11 +10,11 @@ import type { PluginHostTestRuntimeOptions } from '@linnya/plugin-host-contract/
 import {
   clearBackendRendererIntegrationPortForTesting,
   installBackendRendererIntegrationPort,
-} from 'src/app-hosts/linnya/desktop-capabilities';
-import { PLATFORM_PLUGIN_META } from 'src/app-hosts/linnya/plugin-registry/builtin/platform-meta';
+} from 'src/app-hosts/linnya/desktop-capabilities/registry/backendRendererIntegrationRegistry';
 import { backendPluginRegistry } from 'src/app-hosts/linnya/plugin-registry/registry';
 import {
   clearPluginRuntimeStateForTests,
+  getPluginRuntimeState,
   setPluginRuntimeStateForTests,
 } from 'src/app-hosts/linnya/plugin-registry/pluginRuntimeState';
 import {
@@ -52,7 +52,13 @@ export function installPluginHostTestRuntime(
       publishScheduledTasksChanged: ignoreNotification,
     });
     ownsRendererPush = true;
-    backendPluginRegistry.register({ meta: PLATFORM_PLUGIN_META });
+    // 推送只校验直接依赖的登记和启用状态。按调用方的安装事实登记空贡献，避免加载内置插件。
+    for (const id of meta.dependsOn ?? []) {
+      if (getPluginRuntimeState(id) === 'missing') continue;
+      backendPluginRegistry.register({
+        meta: { id, name: id, version: '0.0.0', description: 'Test dependency', developer: 'Test', builtin: false },
+      });
+    }
     backendPluginRegistry.register({ meta, rendererPush });
   }
 }

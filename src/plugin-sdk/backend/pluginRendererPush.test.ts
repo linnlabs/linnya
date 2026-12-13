@@ -16,13 +16,14 @@ describe('pluginRendererPush', () => {
         description: 'Renderer push contract test plugin',
         developer: 'Linnya',
         builtin: true,
+        dependsOn: ['push-base'],
       },
       rendererPush: {
         channels: ['push-test:changed'],
       },
     };
     installPluginHostTestRuntime({
-      installedPluginIds: ['platform', 'push-test'],
+      installedPluginIds: ['push-base', 'push-test'],
       enabledPluginIds,
       rendererPush: { plugin, publish },
     });
@@ -30,7 +31,7 @@ describe('pluginRendererPush', () => {
   }
 
   it('broadcasts declared plugin push events through the generic plugin channel', () => {
-    const publishPluginRendererPush = installPushTestPlugin(['platform', 'push-test']);
+    const publishPluginRendererPush = installPushTestPlugin(['push-base', 'push-test']);
 
     broadcastRendererPluginMessage('push-test', 'push-test:changed', { nodeId: 'node-1' });
 
@@ -43,7 +44,7 @@ describe('pluginRendererPush', () => {
   });
 
   it('rejects disabled plugins before sending', () => {
-    const publishPluginRendererPush = installPushTestPlugin(['platform']);
+    const publishPluginRendererPush = installPushTestPlugin(['push-base']);
 
     expect(() => broadcastRendererPluginMessage('push-test', 'push-test:changed', {}))
       .toThrow('插件未启用');
@@ -51,7 +52,7 @@ describe('pluginRendererPush', () => {
   });
 
   it('rejects undeclared push channels before sending', () => {
-    const publishPluginRendererPush = installPushTestPlugin(['platform', 'push-test']);
+    const publishPluginRendererPush = installPushTestPlugin(['push-base', 'push-test']);
 
     expect(() => broadcastRendererPluginMessage('push-test', 'push-test:unknown', {}))
       .toThrow('插件未声明 renderer push channel');
