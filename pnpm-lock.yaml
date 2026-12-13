@@ -882,6 +882,9 @@ importers:
       '@app/schemas':
         specifier: workspace:*
         version: link:../../schemas
+      '@linnya/color-core':
+        specifier: workspace:*
+        version: link:../../color-core
       '@linnya/document-preview':
         specifier: workspace:*
         version: link:../../document-preview

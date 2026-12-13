@@ -55,6 +55,7 @@
   },
   "dependencies": {
     "@app/schemas": "workspace:*",
+    "@linnya/color-core": "workspace:*",
     "@linnya/markdown-document-core": "workspace:*",
     "elkjs": "0.12.1",
     "fractional-indexing": "4.0.0",
