@@ -3,6 +3,7 @@ import { installGridIpcBridge } from './fixtures/baseGridIpc';
 import assert from 'node:assert/strict';
 import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
 import * as semanticFields from '@plugin/backend/semanticFields';
+import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
 import { run as runColumnFieldWork } from '../base/src/backend/features/columnManagement/fieldWork';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
 import { createApp, nextTick } from 'vue';
@@ -11,7 +12,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
 import * as models from '@plugin/renderer/modelConfiguration';
 import * as workspace from '@plugin/renderer/workspaceRuntime';
-import { rowChanged } from '../base/src/shared/features/rowWindow/messages';
+import { rowChanged, rowInvoke } from '../base/src/shared/features/rowWindow/messages';
 import { baseProject, baseWorkspace } from './fixtures/baseProject';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
 import { readBaseContent, readLayout } from '../base/src/backend/features/baseDocument/content';
@@ -484,6 +485,65 @@ async function openRecordPages() {
     p.close();
   } };
 }
+
+it('keeps open grid and detail titles current when a referenced document is renamed', async () => {
+  const { db, projectId, containerId, records, session, mount, dispose } = await openRecordPages();
+  try {
+    const files = new WorkspaceService(db);
+    const linked = files.createNode({ type: 'document', name: '人物初稿.md', projectId });
+    const other = files.createNode({ type: 'document', name: '旅行笔记.md', projectId });
+    const title = changeColumn(db, projectId, {
+      kind: 'create', containerId, viewId: null, expectedLayoutRevision: 0,
+      name: '标题', type: 'text',
+    });
+    assert(title.ok);
+    const column = changeColumn(db, projectId, {
+      kind: 'create', containerId, viewId: null, expectedLayoutRevision: 1,
+      name: '参考文档', type: 'relation', anyTarget: true,
+    });
+    assert(column.ok);
+    const link = column.result.columnId;
+    const row = records.write({
+      kind: 'create', containerId, expectedRevision: 0, positionKey: 'a',
+      cells: {
+        [title.result.columnId]: { value: '核对主角设定' },
+        [link]: { value: { kind: 'relation', targets: [{ kind: 'document', id: linked.id }] } },
+      },
+    });
+    assert(row.kind === 'written');
+    const handler = handlers.get(rowInvoke);
+    assert(handler);
+    const requests = vi.fn(handler);
+    handlers.set(rowInvoke, requests);
+    // 虚拟列按实际宽度挂载，需让冻结标题右侧的关系列进入视口。
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(600);
+    await baseFileHandler.open({ ...session, payload: { navigationParameters: { rowId: row.receipt.id } } });
+    const node = mount();
+    const titles = () => ['[role="gridcell"]', '[data-detail-field-id]'].map(selector =>
+      node.querySelector(`${selector} .base-grid__relation-chip-text`)?.textContent
+    );
+    await vi.waitFor(() => expect(titles()).toEqual(['人物初稿.md', '人物初稿.md']));
+
+    // 只桥接跨进程通知，让真实改名提交和行窗口重读走各自的正式入口。
+    const publish = vi.fn(vi.mocked(workspace.subscribeWorkspaceMutations).mock.calls[0][0]);
+    const sidebar = new WorkspaceService(db, { mutationPublisher: { publish } });
+    requests.mockClear();
+    sidebar.renameNode(other.id, '旅行札记.md');
+    await vi.waitFor(() => expect(publish).toHaveBeenCalledOnce());
+    await nextTick();
+    expect(requests).not.toHaveBeenCalled();
+
+    sidebar.renameNode(linked.id, '人物、设定.md');
+    await vi.waitFor(() => expect(titles()).toEqual(['人物、设定.md', '人物、设定.md']));
+    expect(records.read(row.receipt.id)?.revision).toBe(row.receipt.revision);
+    // 改名不推进来源行版本，下一次增量读取也不能把旧标题带回来。
+    records.write({ kind: 'create', containerId, expectedRevision: 0, positionKey: 'b', cells: {} });
+    await vi.waitFor(() => expect(node.querySelector('[role=grid]')?.getAttribute('aria-rowcount')).toBe('3'));
+    expect(titles()).toEqual(['人物、设定.md', '人物、设定.md']);
+  } finally {
+    await dispose();
+  }
+});
 
 it('refreshes two open pages from committed SQLite changes and preserves a draft through a conflicting edit', async () => {
   const { createSemanticFieldPort } = await import('@plugin/backend/semanticFields');

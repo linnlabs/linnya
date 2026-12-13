@@ -7,10 +7,13 @@ import type { BaseLayout } from '../../../shared/features/baseDocument/layout';
 import { subscribeRendererTable } from '../rowWindowTransport';
 import { readTableLayout } from './openedTable';
 
+// 只有工作区改名通知带有精确的文档身份，行通道的关系变动仍覆盖所有目标。
+type TableNotification = BaseTableChange & { readonly renamedDocuments?: readonly string[] };
+
 export function useTableNotifications(
   document: ShallowRef<{ documentId: string; layout: BaseLayout } | null>,
   rowsChanged: (change: BaseTableChange) => void,
-  relationsChanged: () => void,
+  relationsChanged: (renamedDocuments?: readonly string[]) => void,
   windowChanged: () => void,
   reviewsDocument: (id: string) => boolean,
   recordCommitted: () => void
@@ -19,7 +22,7 @@ export function useTableNotifications(
   let generation = 0;
   let editing = false;
   let refreshRowsAfterLayout = false;
-  let pending: BaseTableChange | undefined;
+  let pending: TableNotification | undefined;
   const empty = { rows: [], definitionChanged: false, relationTargetsChanged: false } as const;
   async function reloadLayout() {
     const doc = document.value;
@@ -46,7 +49,7 @@ export function useTableNotifications(
       if (request === generation) reloadError.value = errorToString(error);
     }
   }
-  function receive(change: BaseTableChange) {
+  function receive(change: TableNotification) {
     if (editing) {
       const merged = new Map((pending?.rows ?? []).map(row => [row.rowId, row]));
       for (const row of change.rows ?? []) merged.set(row.rowId, row);
@@ -61,10 +64,12 @@ export function useTableNotifications(
         relationTargetsChanged: Boolean(
           pending?.relationTargetsChanged || change.relationTargetsChanged
         ),
+        renamedDocuments: [...(pending?.renamedDocuments ?? []), ...(change.renamedDocuments ?? [])],
       };
       return;
     }
     if (change.relationTargetsChanged) relationsChanged();
+    else if (change.renamedDocuments?.length) relationsChanged(change.renamedDocuments);
     const hasRowChanges = change.rows === null || change.rows.length > 0;
     if (change.definitionChanged) {
       refreshRowsAfterLayout ||= hasRowChanges;
@@ -117,6 +122,8 @@ export function useTableNotifications(
         const own = event.documentId === document.value?.documentId;
         const output = reviewsDocument(event.documentId);
         if (own || output) receive({ ...empty, definitionChanged: own, rows: output ? null : [] });
+      } else if (event.type === 'workspace.node.renamed') {
+        receive({ ...empty, renamedDocuments: [event.nodeId] });
       } else if (
         event.type === 'workspace.node.deleted' ||
         event.type === 'workspace.node.transferred' ||

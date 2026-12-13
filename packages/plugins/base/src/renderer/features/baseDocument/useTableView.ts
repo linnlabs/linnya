@@ -145,6 +145,7 @@ export function useTableView() {
     readonly key: string;
     readonly query: BaseRowQuery;
     readonly updates: ReturnType<typeof createWindowUpdates>;
+    readonly groupDocuments: Set<string>;
     readonly listeners: Set<(change: BaseRowChange) => void>;
   } | undefined>(previous => {
     const containerId = document.value?.documentId;
@@ -158,6 +159,7 @@ export function useTableView() {
       key,
       query: { asOf, containerId, sorts, groupDateUnit: view?.group?.dateUnit, filter: atQueryTime(view?.filter, asOf) },
       updates: createWindowUpdates(transport),
+      groupDocuments: new Set<string>(),
       listeners: new Set<(change: BaseRowChange) => void>(),
     };
   });
@@ -240,7 +242,16 @@ export function useTableView() {
       statistics: (input, columnIds) => transport.statistics(viewQuery(input), columnIds),
       async groups(input, columnId) {
         try {
-          return await groups(viewQuery(input), columnId);
+          const result = await groups(viewQuery(input), columnId);
+          if (columnId === relationGroup) {
+            // 折叠组也有标题，即使当前窗口没有加载组内的任何行。
+            rows.groupDocuments.clear();
+            for (const { key } of result.groups) {
+              if (key && typeof key === 'object' && key.kind === 'document')
+                rows.groupDocuments.add(key.id);
+            }
+          }
+          return result;
         } catch (error) {
           reportReadError(error);
           throw error;
@@ -259,10 +270,7 @@ export function useTableView() {
       async readWindow(request) {
         try {
           const page = await display.read(
-            reloadTargets =>
-              reloadTargets
-                ? transport.readWindow({ ...request, ...viewQuery(request) })
-                : updates.read({ ...request, ...viewQuery(request) }),
+            reloadTargets => updates.read({ ...request, ...viewQuery(request) }, reloadTargets),
             reportReadError
           );
           return tasks ? tasks.accept(page) : page;
@@ -281,7 +289,7 @@ export function useTableView() {
       },
     };
     return {
-      relationGroup,
+      groupDocuments: relationGroup ? rows.groupDocuments : undefined,
       refresh(change: BaseTableChange) {
         const samePositions = updates.invalidate(change);
         if (change.rows?.length && (query.sorts.length || (samePositions && !filtersRows))) {
@@ -326,9 +334,10 @@ export function useTableView() {
   const { reloadLayout, reloadError, clearReloadError, setEditing } = useTableNotifications(
     document,
     change => projection.value?.refresh(change),
-    () => {
-      display.invalidateRelations();
-      if (projection.value?.relationGroup) windowRevision.value++;
+    renamed => {
+      display.invalidateRelations(renamed);
+      const grouped = projection.value?.groupDocuments;
+      if (grouped && (!renamed || renamed.some(id => grouped.has(id)))) windowRevision.value++;
     },
     () => {
       projection.value?.refresh({ rows: null, definitionChanged: true, relationTargetsChanged: false });

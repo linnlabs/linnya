@@ -45,11 +45,12 @@ export function createWindowUpdates(transport: BaseRowWindowSource) {
       ? undefined
       : pages.get(JSON.stringify([request.group, start, request.columnIds]));
   }
-  async function read(request: BaseRowWindowRequest): Promise<BaseRowWindow> {
+  async function read(request: BaseRowWindowRequest, reloadTargets = false): Promise<BaseRowWindow> {
     reading++;
     try {
       const current = generation;
-      const previous = previousPage(request);
+      // 目标改名不会推进行版本。重读时跳过旧投影，并将新标题留给后续增量读取。
+      const previous = reloadTargets ? undefined : previousPage(request);
       let page: BaseRowWindow;
       if (previous && previous.generation < current && previous.rows.length) {
         const known = new Map(previous.rows.map(row => [row.rowId, row]));
