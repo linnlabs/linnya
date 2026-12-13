@@ -33,8 +33,8 @@ import * as path from 'path';
 import { resample } from 'wave-resampler';
 import type { AudioPreprocessingConfig } from '../../../features/transcription/audio-preprocessing/config';
 import type {
-  AudioProcessingWorkerInput,
   AudioProcessingWorkerOutput,
+  AudioProcessingWorkerRequest,
   AudioProcessingWorkerSegment,
 } from '../definitions/audioProcessingWorkerProtocol';
 
@@ -270,7 +270,7 @@ function simpleSegmentation(
 /**
  * 将 Float32Array 保存为 WAV 文件
  */
-async function saveWAV(audioData: Float32Array, filePath: string, sampleRate: number): Promise<void> {
+async function saveWAV(audioData: Float32Array, filePath: string, sampleRate: number, signal: AbortSignal): Promise<void> {
   // 转换为 Int16 PCM
   const pcmData = new Int16Array(audioData.length);
   for (let i = 0; i < audioData.length; i++) {
@@ -302,7 +302,7 @@ async function saveWAV(audioData: Float32Array, filePath: string, sampleRate: nu
   header.writeUInt32LE(dataSize, 40);
 
   const wavBuffer = Buffer.concat([header, Buffer.from(pcmData.buffer)]);
-  await fs.writeFile(filePath, wavBuffer);
+  await fs.writeFile(filePath, wavBuffer, { signal });
 }
 
 // ==================== 主处理流程 ====================
@@ -310,9 +310,11 @@ async function saveWAV(audioData: Float32Array, filePath: string, sampleRate: nu
 /**
  * 流式处理音频文件
  */
-async function processAudioFile(filePath: string, config: AudioPreprocessingConfig, outputDir: string) {
+async function processAudioFile({ filePath, config, signal }: AudioProcessingWorkerRequest, outputDir: string) {
   // 获取文件大小（用于进度计算）
   const stats = await fs.stat(filePath);
+  // 启动期间已收到关闭请求时，不再触发解码器的原生模块首载。
+  signal.throwIfAborted();
   const totalBytes = stats.size;
   let bytesProcessed = 0;
   let lastProgressReport = 0;
@@ -341,7 +343,7 @@ async function processAudioFile(filePath: string, config: AudioPreprocessingConf
       const filename = `segment_${String(globalSegmentIndex).padStart(4, '0')}.wav`;
       const segmentFilePath = path.join(outputDir, filename);
 
-      await saveWAV(segment.data, segmentFilePath, config.sampleRate);
+      await saveWAV(segment.data, segmentFilePath, config.sampleRate, signal);
 
       const segmentInfo: AudioProcessingWorkerSegment = {
         index: globalSegmentIndex,
@@ -392,7 +394,7 @@ async function processAudioFile(filePath: string, config: AudioPreprocessingConf
   });
 
   // 任一阶段解码失败都必须先关闭管道，再通知请求方回收已写出的分片。
-  await pipeline(fileStream, demuxer, decoder, accumulator);
+  await pipeline(fileStream, demuxer, decoder, accumulator, { signal });
 
   // 计算总时长
   const totalDuration = allSegments.length > 0
@@ -410,22 +412,20 @@ async function processAudioFile(filePath: string, config: AudioPreprocessingConf
       avgSegmentDuration: allSegments.length > 0 ? totalDuration / allSegments.length : 0,
     },
   });
-
-  // 通知主线程后关闭通信通道，让 Worker 自然退出（避免额外的 terminate() 触发非零退出码）
-  parentPort?.close();
 }
 
 // ==================== Worker 入口 ====================
 
-parentPort.on('message', async (message: AudioProcessingWorkerInput) => {
+// 每个线程只处理一次请求，成功、失败和取消都在剩余 I/O 收尾后自然退出。
+parentPort.once('message', async (message: AudioProcessingWorkerRequest) => {
   try {
-    const { filePath, config } = message;
-
     // 独立调用预处理也可能共用输出目录，分片只能写在本次分配的子目录。
     const outputDir = await fs.mkdtemp(path.join(message.outputDir, 'segments-'));
 
-    await processAudioFile(filePath, config, outputDir);
+    await processAudioFile(message, outputDir);
   } catch (error) {
+    // 取消由队列在退出后统一通知，避免请求方提前删除仍在写入的目录。
+    if (message.signal.aborted) return;
     const errorMsg = error instanceof Error ? error.message : String(error);
     publish({
       type: 'failed',
