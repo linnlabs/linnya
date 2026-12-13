@@ -65,7 +65,7 @@
 看管器意外退出后，`stop` 会清理身份匹配的 Electron、Vite 和已记录的子进程，`up` 也可清理后复用原隔离数据。启动和停止由 Node 内置 SQLite 的文件锁互斥，持锁命令退出后由系统释放。旁边的 `*.lock/owner.json` 记录持锁 PID 与启动时间，强制退出留下的记录会在下次接管时更新。
 
 - `pnpm run test:desktop-probe` 运行输入合同、隔离边界、探索模式和实例回收（假实例目录、真实进程身份与 SQLite 锁）检查，再跑玩具 Electron。验收含可信点击、中文输入、编辑快捷键、逐步拖动、延迟两帧的过渡、定格一致性、监听读取、悬停发现、看管器强杀及锁接管。
-- `pnpm run test:desktop-probe:real` 在真实 Linnya 验证知识库跳转、项目夹具、真实筛选菜单定格、隐藏及 inactive 的设置提示、逐步列宽、Slides、实际窗口尺寸和异常退出后的进程清理。
+- `pnpm run test:desktop-probe:real` 在真实 Linnya 验证知识库跳转、项目夹具、真实筛选菜单定格、设置提示、逐步列宽、Slides、实际窗口尺寸和异常退出后的进程清理。两次启动默认都隐藏窗口。需要验证小窗口显示但不抢焦点时，追加 `--inactive`。
 - `pnpm run test:desktop-probe:idle` 让真实隐藏实例空闲 10 分钟，验证帧率、定时器和截图。
 - `node scripts/development/features/desktop-probe/acceptance/model-retention.acceptance.mjs` 在隐藏实例注册合成模型，核对重启保留凭据、缺凭据时模型仍在但不可用、重启不能清空或重建已回收的实例。只检查凭据文件是否存在，不采集内容。
 - 场景脚本复用 CDP 与动作模块。交互回归继续走真实应用的正式导航、读写和持久化合同。
