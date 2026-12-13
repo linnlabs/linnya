@@ -17,12 +17,13 @@ export async function assertCenterRotationRenders(): Promise<void> {
       canonicalSvg: admitted.canonicalSvg, contentHash: admitted.contentHash, viewBox: admitted.viewBox,
       decorative: true, fit,
     })),
-    ...[false, true].map(flipH => ({
-      id: `image-${flipH}`, kind: 'image' as const, zIndex: 0,
+    ...[false, true].flatMap(flipH => [false, true].map((feather): RenderNode => ({
+      id: `image-${flipH}-${feather}`, kind: 'image', zIndex: 0,
       box: { x: 1, y: 2, w: 4, h: 2, unit: 'in' as const },
       assetRef: { type: 'data' as const, dataUri: `data:image/png;base64,${png.toString('base64')}` },
-      fitMode: 'cover' as const, flipH,
-    })),
+      fitMode: 'cover', flipH,
+      ...(feather ? { maskShape: 'circle', softEdge: 18 } : {}),
+    }))),
     ...(['rect', 'ellipse'] as const).map(name => ({
       id: name, kind: 'shape' as const, zIndex: 0,
       box: { x: 1, y: 2, w: 4, h: 2, unit: 'in' as const },
@@ -52,6 +53,14 @@ export async function assertCenterRotationRenders(): Promise<void> {
       const redOnTop = (rotation === 90) !== (visual.kind === 'image' && visual.flipH === true);
       const top = visual.kind === 'shape' || redOnTop ? '255,0,0' : '0,0,255';
       const bottom = visual.kind === 'shape' || !redOnTop ? '255,0,0' : '0,0,255';
+      if (visual.kind === 'image' && visual.softEdge) {
+        // 旋转后椭圆在 y=100 处相切，向内 23px 约等于 18pt 的半透明位置。
+        // 两半图片的绿色通道都是 0，读到的绿色只来自透出的白底。
+        const green = data[(123 * info.width + 300) * info.channels + 1];
+        if (green < 60 || green > 200 || pixel(230, 140) !== '255,255,255') {
+          throw new Error(`Soft edge disagrees with rotated ellipse: ${visual.id}/${rotation}, green=${green}`);
+        }
+      }
       const wide = visual.kind === 'svgGraphic' && visual.fit === 'stretch';
       if (pixel(300, 200) !== top || pixel(300, 400) !== bottom
         || pixel(150, 200) !== (wide ? top : '255,255,255')) {
@@ -59,5 +68,5 @@ export async function assertCenterRotationRenders(): Promise<void> {
       }
     }
   }
-  console.log('Center rotation passed: SVG contain/stretch, Shape rect/ellipse, Image with/without flip; both directions');
+  console.log('Center rotation passed: SVG contain/stretch, Shape rect/ellipse, Image with/without flip and soft mask; both directions');
 }

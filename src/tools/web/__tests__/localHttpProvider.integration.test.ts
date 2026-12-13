@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { isRecord } from '@linnya/foundation';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ResolvedWebHost } from '../shared/urlPolicy';
 import { MemoryWebCache } from '../shared/cache/adapters/memoryWebCache';
@@ -345,8 +346,4 @@ function readData(value: unknown): Record<string, unknown> {
   const data = value['data'];
   if (!isRecord(data)) throw new Error('工具 data 不是对象');
   return data;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }

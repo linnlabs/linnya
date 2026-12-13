@@ -270,6 +270,7 @@ function mapImageNode(
     // 这里不再硬编码 'contain'，避免 imported 预览与原始 PPT 行为漂移。
     fitMode: element.visual?.fitMode ?? 'stretch',
     ...(element.visual?.imageCrop ? { crop: { ...element.visual.imageCrop } } : {}),
+    ...element.visual?.imageMask,
     editableTarget: base.editableTarget
       ? {
           ...base.editableTarget,

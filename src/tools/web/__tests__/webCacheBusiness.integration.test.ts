@@ -1,3 +1,4 @@
+import { isRecord } from '@linnya/foundation';
 import { describe, expect, it, vi } from 'vitest';
 import type { ToolContext } from '../../types';
 import { MemoryWebCache } from '../shared/cache/adapters/memoryWebCache';
@@ -56,10 +57,6 @@ function createReadResult(content: string): WebReadResult {
     warnings: [],
     latencyMs: 5,
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 function readData(raw: string): Record<string, unknown> {

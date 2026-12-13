@@ -56,6 +56,7 @@ import {
 import { normalizeSlideLayout, resolveSlideSizeInches } from '@plugin/slides/shared/deckSpec';
 import {
   parseShapeGeometrySpec,
+  isImageSoftEdge,
   parseImageMaskShape,
   ShapeGeometryError,
 } from '@plugin/slides/shared/shapeGeometry';
@@ -138,6 +139,7 @@ export interface DirectElementInput extends LayoutChartControls {
   crop?: ImageCropSpec;
   focus?: ImageFocusSpec;
   maskShape?: ImageMaskShapeSpec;
+  softEdge?: number;
   rounding?: boolean;
   transparency?: number;
   shadow?: ImageVisualShadow;
@@ -588,6 +590,10 @@ function parseElementInput(
     ? readImageFocusInput(value.focus, `${prefix}.focus`)
     : undefined;
   if (imageFocus && 'error' in imageFocus) return { error: imageFocus.error };
+  const softEdge = type === 'image' ? value.softEdge : undefined;
+  if (softEdge !== undefined && !isImageSoftEdge(softEdge)) {
+    return { error: `${prefix}.softEdge 必须是 0–100 之间的数值（单位 pt）。` };
+  }
   const imageAdjust = type === 'image' && value.adjust != null
     ? readImageAdjustInput(value.adjust, `${prefix}.adjust`)
     : undefined;
@@ -683,6 +689,7 @@ function parseElementInput(
     crop: imageCrop?.value,
     focus: imageFocus?.value,
     maskShape,
+    softEdge: softEdge || undefined,
     rounding: typeof value.rounding === 'boolean' ? value.rounding : undefined,
     transparency: isFiniteNumber(value.transparency) ? value.transparency : undefined,
     shadow: normalizedImageShadow && 'value' in normalizedImageShadow ? normalizedImageShadow.value : undefined,
@@ -885,6 +892,7 @@ function buildStructuredElement(el: DirectElementInput): StructuredElement {
         crop: el.crop,
         focus: el.focus,
         maskShape: el.maskShape,
+        softEdge: el.softEdge,
         rounding: el.rounding,
         transparency: el.transparency,
         shadow: el.shadow,
@@ -981,6 +989,7 @@ function buildFreeformElement(el: DirectElementInput): FreeformElement {
         crop: el.crop,
         focus: el.focus,
         maskShape: el.maskShape,
+        softEdge: el.softEdge,
         rounding: el.rounding,
         transparency: el.transparency,
         shadow: el.shadow,

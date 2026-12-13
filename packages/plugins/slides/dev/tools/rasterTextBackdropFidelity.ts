@@ -10,7 +10,7 @@ import type { PresentationRenderModel } from '../../src/shared/renderModel';
 
 /**
  * 照片上的字走真实 inspect：本地图片物化 → worker 出 rgba 底图 → 字形带取样 → finding 准入。
- * 照片左半浅、右半深，同样的白字只有左边那段该报；底色要读到照片本身的颜色，不能是页面白底。
+ * 照片左半浅、右半深。白字在浅色区和透出白底的柔边上才该报，深色实心区要通过。
  */
 export async function assertTextBackdropInspection(
   compile: (source: string, id: string) => Promise<PresentationRenderModel>,
@@ -30,6 +30,9 @@ export async function assertTextBackdropInspection(
 const slide = createSlide({ background: { color: '#FFFFFF' } });
 slide.add(
   createImage({ src: ${JSON.stringify(photoPath)}, x: 0, y: 0, w: 10, h: 3, fitMode: 'cover', alt: 'split photo' }),
+  createImage({ src: ${JSON.stringify(photoPath)}, x: 1, y: 3.25, w: 8, h: 2, fitMode: 'cover', softEdge: 36, maskShape: 'roundRect' }),
+  createText({ content: 'Faded edge', x: 6, y: 3.27, w: 2, fontSize: 16, color: '#FFFFFF' }),
+  createText({ content: 'Solid core', x: 6, y: 4.13, w: 2, fontSize: 16, color: '#FFFFFF' }),
   createText({ content: 'Pale sky caption', x: 1, y: 1, w: 3, fontSize: 18, color: '#FFFFFF' }),
   createText({ content: 'Night sky caption', x: 6, y: 1, w: 3, fontSize: 18, color: '#FFFFFF' }),
 );
@@ -70,9 +73,11 @@ compose({ title: 'Text backdrop inspection', layout: '16x9', slides: [slide] });
       throw new Error(`Expected one shared backdrop render, got ${renderRequests.length}`);
     }
     const contrast = result.feedback.findings.filter((finding) => finding.code === 'text_contrast_low');
-    const [finding] = contrast;
-    if (contrast.length !== 1 || finding.evidence.kind !== 'color_contrast') {
-      throw new Error(`Expected exactly the pale-half caption to be reported, got ${JSON.stringify(contrast.map((item) => item.evidence))}`);
+    const finding = contrast.find(item => item.evidence.kind === 'color_contrast' && item.evidence.textNode.label === 'Pale sky caption');
+    const edge = contrast.find(item => item.evidence.kind === 'color_contrast' && item.evidence.textNode.label === 'Faded edge');
+    if (contrast.length !== 2 || finding?.evidence.kind !== 'color_contrast' || edge?.evidence.kind !== 'color_contrast'
+      || edge.evidence.containerInference !== 'rendered_backdrop' || edge.evidence.containerNode?.kind !== 'image') {
+      throw new Error(`Expected only the pale and feathered captions to be reported, got ${JSON.stringify(contrast.map(item => item.evidence))}`);
     }
     const evidence = finding.evidence;
     // cover 适配与缩放会在两半交界处插值，取样格离交界远，读到的应当就是照片浅色本身。
@@ -84,7 +89,7 @@ compose({ title: 'Text backdrop inspection', layout: '16x9', slides: [slide] });
     ) {
       throw new Error(`Unexpected text backdrop evidence: ${JSON.stringify(evidence)}`);
     }
-    console.log(`Text backdrop inspection passed: rendered ${evidence.backgroundColor} under the pale caption, ratio ${evidence.contrastRatio.toFixed(2)}, inspect ${elapsedMs}ms`);
+    console.log(`Text backdrop inspection passed: rendered ${evidence.backgroundColor} under the pale caption, ${edge.evidence.backgroundColor} at the soft edge, ratio ${evidence.contrastRatio.toFixed(2)}, inspect ${elapsedMs}ms`);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }

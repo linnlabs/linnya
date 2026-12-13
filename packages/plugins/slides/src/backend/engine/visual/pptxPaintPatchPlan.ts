@@ -14,11 +14,11 @@ export interface PptxShapePaintPatch {
   fillOpacity?: number;
 }
 
-/** 图片的形状遮罩：PptxGenJS 只会写 rect / ellipse，导出后把图片的 prstGeom 换成这份几何。 */
-/** 图片：形状遮罩换掉 prstGeom，调色写进 a:blip；两者共用一个标记。 */
+/** 几何、柔化边缘与调色作用于同一张可编辑的图片，共用一个标记。 */
 export interface PptxPicturePatch {
   marker: string;
   geometry?: ResolvedShapeGeometry;
+  softEdge?: number;
   adjust?: ImageAdjust;
 }
 

@@ -117,6 +117,7 @@ function renderNodeToElementInfo(node: RenderNode, parentNodeId?: string): Slide
       info.imageNaturalSizePx = { width: node.naturalSize.width, height: node.naturalSize.height };
     }
     if (node.crop) info.imageCrop = { ...node.crop };
+    if (node.maskShape || node.softEdge) info.imageMask = { maskShape: node.maskShape, softEdge: node.softEdge };
   }
 
   if (node.kind === 'chart') {

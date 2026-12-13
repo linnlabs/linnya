@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { isRecord } from '@linnya/foundation';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { WebSearchServiceRequest } from '../websearch/definitions/webSearchService';
 import { createWebSearchProviderFromConfig } from '../websearch/providers/factory';
@@ -10,10 +11,6 @@ function readBody(request: IncomingMessage): Promise<string> {
     request.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     request.on('error', reject);
   });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function config(

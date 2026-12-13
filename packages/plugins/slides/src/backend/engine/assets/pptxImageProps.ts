@@ -9,8 +9,7 @@ import { resolvePptxImageFitOptions } from './imageSizing';
 
 /**
  * 图片样式投影只有一份；两种编译器各自负责确定最终位置和来源是否存在。
- * 椭圆遮罩由 PptxGenJS 的 rounding 直接写出；其他形状与调色登记到导出后补丁，
- * 按标记换掉图片的 prstGeom、往 a:blip 里写调色。
+ * 椭圆遮罩由 PptxGenJS 的 rounding 直接写出；其余遮罩、柔化边缘和调色共用图片补丁。
  */
 export function buildPptxImageProps(
   image: Omit<FreeformImageElement, 'src'> & { src: ImageSourceInput },
@@ -26,10 +25,11 @@ export function buildPptxImageProps(
   const ellipse = mask?.type === 'preset' && mask.name === 'ellipse';
   if (ellipse) props.rounding = true;
   const geometry = mask && !ellipse ? mask : undefined;
-  if (geometry || image.adjust) {
-    if (!paintContext) throw new Error('图片形状遮罩和调色需要 PPTX 补丁上下文。');
+  if (geometry || image.softEdge || image.adjust) {
+    if (!paintContext) throw new Error('图片形状遮罩、柔化边缘和调色需要 PPTX 补丁上下文。');
     props.objectName = registerPptxPicture(paintContext, {
       ...(geometry ? { geometry } : {}),
+      ...(image.softEdge ? { softEdge: image.softEdge } : {}),
       ...(image.adjust ? { adjust: image.adjust } : {}),
     });
   }

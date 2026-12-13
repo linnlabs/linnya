@@ -13,6 +13,7 @@ import {
   PresentationBuildExecutionError,
   type PresentationTypecheckExecutionPort,
 } from '../features/presentationBuildExecution/definitions/presentationBuildExecution';
+import { describeSourceSizeViolation } from '../features/presentationBuildExecution/functions/describeSourceSizeViolation';
 import type {
   CodegenPresentationServiceDeps,
   CodegenPresentationBuilderPort,
@@ -434,6 +435,14 @@ export class CodegenPresentationService {
   }
 
   private async assertCodegenSourceTypechecks(source: string): Promise<void> {
+    // 排队前区分作者可修正的源码超限和执行器故障，进程内构建也遵守同一上限。
+    const violation = describeSourceSizeViolation(source);
+    if (violation) {
+      throw new PresentationBuildFailureError(
+        createPresentationBuildFailure({ code: 'slides.codegen.source_too_large', summary: violation })
+      );
+    }
+
     // Compile-time typecheck of the user-supplied deck.js against the
     // canonical pptComposeProfile.ambient.d.ts. Catches TypeScript syntax in
     // a JS file (TS80xx), undeclared globals like editPresentation (TS2304),
