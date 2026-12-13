@@ -24,7 +24,6 @@ import {
 import type { RoutedRuntimeEvent } from '@linnlabs/linnkit/contracts';
 import { graph } from '@linnlabs/linnkit/runtime-kernel';
 import { FlowExecutionResult } from 'src/app-hosts/linnya/adapters/flow/flow.schemas';
-import { DatabaseService } from 'src/electron-main/services/database';
 import {
   createSseSummarizationRealtimePort,
   createSummarizationCallbacks,
@@ -34,6 +33,7 @@ import { assembleExecutionPolicy } from 'src/app-hosts/linnya/adapters/flow/agen
 import {
   createRuntimeEventToolContextHostPorts,
   createToolContext,
+  type ToolContextHostServices,
 } from 'src/app-hosts/linnya/adapters/context-injection/toolContextFactory';
 import { SqliteSubrunTraceHistoryProjector } from 'src/app-hosts/linnya/adapters/persistence/subrun-trace-history/sqliteSubrunTraceHistoryProjector';
 import {
@@ -128,11 +128,11 @@ export class AgentRunnerService {
    * 构造函数
    *
    * @param {GraphExecutor} engine - 图执行引擎，用于驱动Agent模式的状态图执行
-   * @param {DatabaseService} databaseService - 工作区数据库服务，供 Workspace 类工具使用
+   * @param databaseService - 当前工作区连接的读取端口，供 Workspace 类工具使用
    */
   constructor(
     private readonly engine: GraphExecutor,
-    private readonly databaseService: DatabaseService,
+    private readonly databaseService: ToolContextHostServices['databaseService'],
     private readonly runtime: AgentRunnerRuntimePort
   ) {}
 

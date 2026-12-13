@@ -1,5 +1,6 @@
 import { createProjectLifecycle } from 'src/domains/projects';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import Database from 'better-sqlite3';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 vi.mock('@shared/utils/pathManager', () => {
   const stubPath = 'test-project/_test_data';
@@ -206,9 +207,12 @@ async function createHostToolFlow(tool: BaseTool, aiHarness: ScriptedInferenceHa
     toolRuntime: toolHarness.toolRuntime,
   });
   const runtimePersistence = createFlowIntegrationRuntimePersistence(eventStore);
+  // 非持久场景只需要真实连接；需要 trace 索引表的场景使用 durable harness。
+  const db = new Database(':memory:');
+  onTestFinished(() => { db.close(); });
   const runner = new AgentRunnerService(
     engine,
-    { getDb: vi.fn() } as unknown as import('src/electron-main/services/database').DatabaseService,
+    { getDb: () => db },
     createAgentRunnerRuntimeHarness({ costCollector: runtimePersistence.costCollector }),
   );
   return {
