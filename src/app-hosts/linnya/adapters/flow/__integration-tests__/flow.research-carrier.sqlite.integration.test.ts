@@ -356,7 +356,18 @@ describe('Generic Host carrier through SQLite and published Linnkit', () => {
         )
       ).size
     ).toBeGreaterThanOrEqual(2);
-    expect(live.some(event => event.type === 'subrun_trace')).toBe(true);
+    // 子任务各有自己的 turn，但展示轨迹由父工具发布，必须通过父请求的 turn 门禁。
+    const traces = live.filter(event => event.type === 'subrun_trace');
+    expect(traces.length).toBeGreaterThan(0);
+    for (const trace of traces) {
+      expect(trace).toMatchObject({
+        run_id: decision.run_id,
+        turn_id: decision.turn_id,
+        parent_tool_call_id: decision.tool_call_id,
+        lane: 'foreground',
+        visibility: 'conversation',
+      });
+    }
   });
 
   it.each(['draft_completed', 'before_parent_return'] as const)(
