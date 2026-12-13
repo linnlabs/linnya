@@ -110,7 +110,7 @@ function makeCoordinator(): SlidesIpcCoordinatorPort {
     readSourceSlicesForAiEdit: vi.fn(async () => sourceSlices),
     inspect: vi.fn(async () => presentationInfo),
     getPreview: vi.fn(async () => preview),
-    getDocumentBuildState: vi.fn(async () => ({
+    getDocumentBuildState: vi.fn<SlidesIpcCoordinatorPort['getDocumentBuildState']>(async () => ({
       state: 'ready',
       presentationId: 'presentation-1',
       versionId: 'version-1',
@@ -118,7 +118,7 @@ function makeCoordinator(): SlidesIpcCoordinatorPort {
       sourceHash: 'a'.repeat(64),
     })),
     getRenderModel: vi.fn(async () => renderModel),
-    submitManualEdit: vi.fn(async command => ({
+    submitManualEdit: vi.fn<SlidesIpcCoordinatorPort['submitManualEdit']>(async command => ({
       status: 'committed',
       commandId: command.commandId,
       documentId: command.documentId,
@@ -127,7 +127,7 @@ function makeCoordinator(): SlidesIpcCoordinatorPort {
     })),
     listTemplates: vi.fn(async () => [templateSummary]),
     importTemplate: vi.fn(async () => template),
-    exportPresentation: vi.fn(async request => ({
+    exportPresentation: vi.fn<SlidesIpcCoordinatorPort['exportPresentation']>(async request => ({
       format: request.format,
       fileName: 'deck.pptx',
       byteLength: 3,
