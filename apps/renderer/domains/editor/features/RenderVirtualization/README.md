@@ -128,7 +128,11 @@ direct-state 首开是例外：前几个 hydrated rootBlock 已经来自初始 p
 
 ## NodeView 生命周期
 
-`PlaceholderShellView`、`RootBlockDomNodeView` 和非虚拟化压测用的 `RootBlockShellView` 创建/销毁时会发布 NodeView 生命周期事件。虚拟化主路线中，入屏块使用 `RootBlockDomNodeView`，它只负责正文 `contentDOM`、稳定 chrome anchor、runtime handle 和生命周期协议；拖拽、批注、修订和历史等块级 chrome 会在阶段 3 迁到中央化 `BlockChromeHost`。依赖真实 DOM 的底层逻辑应该订阅 `nodeViewLifecycle` 或消费 engine snapshot，不要用 `MutationObserver + querySelectorAll` 逆向猜测 DOM。
+安装完整快照时，`editorService` 在替换 EditorState 前按块数更新当前 editor 的虚拟化运行态。普通文档由 Vue `BlockView` 挂载块控件；虚拟化文档的入屏块使用 `RootBlockDomNodeView`，拖拽、批注、修订和历史由中央 `BlockChromeHost` 挂载。两者都有已挂载的正文（hydrated），但每个块只能有一个控件宿主。
+
+[`RootBlock`](../../core/schema/RootBlock.js) 在创建和更新时用同一规则选择 Vue、原生 DOM、离屏占位或压测 Shell。切换文档或滚动换窗导致视图种类变化时，旧视图的 `update` 返回 false，由 ProseMirror 重建。双向切换与首块历史见[隐藏窗口验收](../../../../../../scripts/e2e/editor/block-history.acceptance.mjs)。
+
+`PlaceholderShellView`、`RootBlockDomNodeView` 和非虚拟化压测用的 `RootBlockShellView` 创建/销毁时会发布 NodeView 生命周期事件。依赖真实 DOM 的底层逻辑应该订阅 `nodeViewLifecycle` 或消费 engine snapshot，不要用 `MutationObserver + querySelectorAll` 逆向猜测 DOM。
 
 阶段 2 已经引入 `RootBlockRuntimeRegistry`。虚拟化大文档的 `RootBlockDomNodeView` 和普通小文档的 Vue `BlockView` 都注册 hydrated handle，handle 提供 `getDom / getContentDom / getChromeAnchor / getPos / getRect / measure`，但不包含任何 Vue 响应式状态。业务模块迁移时只依赖 runtime handle，不再关心当前块壳是 Vue 还是原生 DOM。
 

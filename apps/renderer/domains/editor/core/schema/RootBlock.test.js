@@ -61,8 +61,11 @@ function resetRootBlockFeatureFlags() {
   setVirtualRootBlockRenderingActive(false)
 }
 
+const rootBlockType = { name: 'rootBlock' }
+
 function createRootBlockNode(id = 'root-a') {
   return {
+    type: rootBlockType,
     attrs: {
       id,
       annotations: [],
@@ -188,6 +191,32 @@ describe('RootBlock addNodeView', () => {
     const nodeView = createNodeView(createNodeViewProps('hydrated'))
 
     expect(nodeView).toBe(nodeViewMocks.vueNodeView)
+  })
+
+  it('切换文档时即使首块一直可见，也要在 Vue 和中央宿主之间双向移交', () => {
+    const editor = { state: null }
+    const createNodeView = RootBlock.config.addNodeView()
+    const small = createNodeViewProps('hydrated', editor)
+    small.decorations = []
+    const large = createNodeViewProps('hydrated', editor)
+    large.node = createRootBlockNode('large-first')
+
+    setVirtualRootBlockRenderingActiveForOwner(editor, false)
+    createNodeView(small)
+    const [, vue] = nodeViewMocks.vueRenderer.mock.lastCall
+    const updateProps = vi.fn()
+    setVirtualRootBlockRenderingActiveForOwner(editor, true)
+    expect(vue.update({
+      oldNode: small.node, newNode: large.node, newDecorations: large.decorations, updateProps,
+    })).toBe(false)
+    expect(updateProps).not.toHaveBeenCalled()
+
+    const dom = createNodeView(large)
+    expect(dom.update(large.node, large.decorations)).toBe(true)
+    setVirtualRootBlockRenderingActiveForOwner(editor, false)
+    expect(dom.update(small.node, small.decorations)).toBe(false)
+    dom.destroy()
+    expect(createNodeView(small)).toBe(nodeViewMocks.vueNodeView)
   })
 
   it('uses editor-scoped virtualization runtime instead of the legacy global active flag', () => {

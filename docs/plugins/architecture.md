@@ -70,6 +70,8 @@ graph TB
 
 `src/electron-main/plugins/loader/**`、`src/electron-main/ipc/handlers/plugins/**` 和 `src/electron-main/plugins/store/**` 中仍有 App Server 代码的历史物理目录债务。判断 owner 时以组合根和执行进程为准，不能因路径名把数据库、registry 或插件业务 handler 写回 Electron Main。
 
+插件业务请求从 [plugins-ipc.ts](../../src/electron-main/ipc/handlers/plugins/plugins-ipc.ts) 注册。相邻的 `orchestration/` 分别负责商店查询、远程签名目录与依赖运行时、数据统计与清理。安装、启停与卸载经入口共用运行态同步队列。
+
 官方插件包位于 `packages/plugins/*`，也是 pnpm workspace 成员；workspace 只负责依赖安装、typecheck 和本地开发协作。除 Core 自带的 platform contribution 外，产品插件 backend 在开发和生产环境都通过磁盘 artifact 装配；开发态可使用独立构建的 direct-dir backend entry，Renderer 仍可通过 Vite 读取插件源码。生产态统一使用插件 artifact；electron-builder 明确排除 `node_modules/@plugin/**`，避免 workspace 软链被打进 asar。
 
 #### 加载器子模块

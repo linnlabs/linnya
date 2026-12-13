@@ -21,6 +21,8 @@ UUID 无限创建底层 Chromium session。槽位清理完成后直接唤醒最�
 
 ## 加载与就绪、受控滚动与浏览器内采集
 
+`WebPageRenderWorker` 管理隐藏窗口、主导航与任务取消，DOM 就绪后把采样、受控滚动和正文采集交给 [createRenderedPageCapture](./orchestration/createRenderedPageCapture.ts)。采集脚本沿用 Worker 的任务取消与脚本超时。
+
 主框架 DOMContentLoaded（`dom-ready`）即开始采样，`load` 事件只是信号之一：样式表等子资源拖住 load 时不再使整页
 失败，`load_timeout` 只表示 `loadTimeoutMs` 内连 DOM 都没有就绪。错误页同样会触发 `dom-ready`，只有已观察到主文档
 响应才算本页就绪。采样、受控滚动与 DOM 采集经 `webContents.mainFrame.executeJavaScript` 执行（`webContents.executeJavaScript`

@@ -221,6 +221,8 @@ Backend runtime effect 可选实现同步、幂等的 `beginDeactivation`：只�
 装配。测试不得直接 import Host 的 `pluginRuntimeState`、Workspace publisher registry 或其它全局状态；
 生产 contribution 也不得依赖 test runtime。
 
+验证后端推送时，测试可通过 `rendererPush` 传入插件的实际声明和接收函数。调用方指定已安装和已启用的插件 ID。夹具在独立的空注册表中登记被测插件的元数据与推送通道，给已安装的直接依赖登记空贡献，沿用 Host 的依赖、启用状态和通道校验。每个用例结束后调用 `resetPluginHostTestRuntime()` 释放注册表和接收端。
+
 记录的插件测试通过 `@linnya/plugin-host-contract/backend/semanticRecordTestRuntime` 创建独立的内存端口。夹具指定项目、可用文档和容器，可预置已领取的记录；每次创建有独立的数据和回执。用字段管理端口建测试字段后，筛选、选项次序、日期时间和分组均按定义解释。见[测试工厂](./backend/semanticRecordTestRuntime.ts)与[语义层查询规则](../../src/domains/semantic-layer/README.md#查询)。
 
 任何实现都可在 Vitest 中注册 `defineSemanticRecordContract`。每个场景由调用方提供人类写入上下文的端口、同项目两个空容器，字段管理端口，以及二者共用的文本、数字和关系字段 ID。用例只经端口验证分页、冲突、回放、来源和事务结果。运行入口见[共用场景](./backend/__tests__/semanticRecordContract.ts)与[内存实现的接法](./backend/__tests__/semanticRecords.test.ts)。

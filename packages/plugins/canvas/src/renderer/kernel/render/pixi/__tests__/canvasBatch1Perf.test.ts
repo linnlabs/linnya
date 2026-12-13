@@ -1,47 +1,43 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { CanvasLineLabels } from '../CanvasLineLabels';
 import { createCanvasCardMarks } from '../canvasCardMarks';
 
-afterEach(() => {
-  vi.restoreAllMocks();
+// Pixi 在模块加载时就用 2D 画布探测混合模式，等到用例内再装桩会先调用 jsdom 的空实现。
+const { getContext, fillTexts } = vi.hoisted(() => {
+  const fillTexts: string[] = [];
+  const measureText = vi.fn<CanvasRenderingContext2D['measureText']>();
+  vi.mocked(measureText, { partial: true }).mockImplementation(text => ({ width: text.length * 7 }));
+  // 显式选择 DOM 的通用重载，避免 spy 只推断出 Pixi 追加的最后一个 WebGPU 重载。
+  const prototype: { getContext(type: string): RenderingContext | null } = HTMLCanvasElement.prototype;
+  const getContext = vi.spyOn(prototype, 'getContext');
+  vi.mocked(getContext, { partial: true }).mockImplementation(type => {
+    if (type !== '2d') return null;
+    return {
+      // 不模拟像素混合，Pixi 读不到像素时会按不支持该模式处理。
+      fillRect: vi.fn(),
+      drawImage: vi.fn(),
+      getImageData: vi.fn(),
+      measureText,
+      scale: vi.fn(),
+      beginPath: vi.fn(),
+      roundRect: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      fillText(text: string) { fillTexts.push(text); },
+    };
+  });
+  return { getContext, fillTexts };
 });
 
-function stub2dCanvas() {
-  const fillTexts: string[] = [];
-  const createdCanvases: HTMLCanvasElement[] = [];
-  const originalCreateElement = document.createElement.bind(document);
-  vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
-    const el = originalCreateElement(tagName);
-    if (tagName.toLowerCase() === 'canvas') {
-      const canvas = el as HTMLCanvasElement;
-      createdCanvases.push(canvas);
-      const context = {
-        font: '',
-        textAlign: 'center',
-        textBaseline: 'middle',
-        fillStyle: '',
-        strokeStyle: '',
-        lineWidth: 1,
-        measureText: (text: string) => ({ width: text.length * 7 }),
-        scale: vi.fn(),
-        beginPath: vi.fn(),
-        roundRect: vi.fn(),
-        fill: vi.fn(),
-        stroke: vi.fn(),
-        fillText: vi.fn((text: string) => {
-          fillTexts.push(text);
-        }),
-      };
-      vi.spyOn(canvas, 'getContext').mockReturnValue(context as never);
-    }
-    return el;
-  }) as typeof document.createElement);
-  return { fillTexts, createdCanvases };
-}
+beforeAll(() => {
+  // 在标签真正开始绘制之前验证导入阶段已命中桩。
+  expect(getContext).toHaveBeenCalledWith('2d');
+});
+afterAll(() => { getContext.mockRestore(); });
 
 it('连线标签胶囊纹理按文案/主题/DPR 缓存：平移与缩放只更新精灵位置与缩放，不重复绘制纹理', () => {
-  const { fillTexts } = stub2dCanvas();
+  fillTexts.length = 0;
   const labels = new CanvasLineLabels();
   try {
     labels.sync({

@@ -145,10 +145,9 @@ export function createRootBlockShellView(node, options) {
     rootBlockEl,
     update(nextNode, decorations) {
       if (nextNode.type !== node.type) return false;
-      const mode = options.resolveMode
-        ? options.resolveMode(nextNode, decorations)
-        : readRootBlockRenderModeFromDecorations(decorations);
-      if (mode !== 'hydrated') return false;
+      const canReuse = options.canReuse?.(nextNode, decorations) ??
+        readRootBlockRenderModeFromDecorations(decorations) === 'hydrated';
+      if (!canReuse) return false;
       node = nextNode;
       syncShellDom(shell, nextNode);
       publishMounted(shell, nextNode, lifecycleOwner);

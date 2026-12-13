@@ -1,10 +1,7 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
 import type { NodeView } from 'prosemirror-view'
 import { DEFAULT_PLACEHOLDER_ROOT_BLOCK_HEIGHT } from '../renderVirtualizationConstants'
-import {
-  readExplicitRootBlockRenderModeFromDecorations,
-  type RootBlockRenderMode,
-} from './rootBlockRenderMode'
+import { readExplicitRootBlockRenderModeFromDecorations } from './rootBlockRenderMode'
 import {
   publishRootBlockNodeViewMounted,
   publishRootBlockNodeViewUnmounted,
@@ -36,10 +33,10 @@ import {
 interface PlaceholderShellViewOptions {
   estimatedHeight?: number
   runtimeRegistryOwner: RenderVirtualizationOwner
-  resolveMode?: (
+  canReuse?: (
     node: ProseMirrorNode,
     decorations: readonly unknown[] | undefined
-  ) => RootBlockRenderMode
+  ) => boolean
 }
 
 function getRootBlockId(node: ProseMirrorNode): string {
@@ -88,11 +85,9 @@ export function createPlaceholderShellView(
     update(nextNode, decorations) {
       if (nextNode.type !== currentNode.type) return false
 
-      const mode =
-        options.resolveMode?.(nextNode, decorations) ??
-        readExplicitRootBlockRenderModeFromDecorations(decorations) ??
-        'placeholder'
-      if (mode !== 'placeholder') return false
+      const canReuse = options.canReuse?.(nextNode, decorations) ??
+        readExplicitRootBlockRenderModeFromDecorations(decorations) !== 'hydrated'
+      if (!canReuse) return false
 
       currentNode = nextNode
       syncPlaceholderDom(dom, currentNode, height)

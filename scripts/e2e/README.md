@@ -44,6 +44,7 @@
 | conversation-live/benchmark | 新增，按 Benchmark 回执打开历史并核对合成回答 |
 | conversation-live/live-run | 直接，回环模型的长轮次、审批和暂停，已有独立 CI |
 | custom-models/desktop | 直接，本机协议服务、注册和取消 |
+| editor/block-history | 直接，小文档和 1503 块 Markdown 来回切换后，从首块菜单记录版本、打开唯一的并排历史并退出 |
 | knowledge-index/desktop | 直接，重建、失败、取消与恢复 |
 | knowledge-plugin/agent-lifecycle | 编排，默认及 retry-policy 对照 |
 | knowledge-plugin/cleanup-crash | 直接，删除合成目录中途强杀 |
