@@ -43,7 +43,7 @@ export interface GridCellParseContext {
 /**
  * 网格单格展示与就地编辑的列类型登记项。
  * 网格本身不按列类型写分支，新列类型只向登记表追加登记项；
- * `formatDisplay` / `toDraft` / `parseDraft` 的上下文参数均可选，保持与宿主结构化展示包装器兼容。
+ * 纯文字出口通过 `presentationText` 读取结构化格的显示文字，关系标签直接取逐项目标。
  */
 export interface GridCellEditorRegistration {
   readonly typeId: BaseColumnTypeId;

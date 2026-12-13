@@ -5,6 +5,7 @@ import type {
   SemanticRecordPort,
   SemanticRecordRelationTarget,
 } from '@plugin/backend/semanticRecords';
+import type { BaseCellPresentation } from '../../../shared/definitions/rowWindow';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import type { BaseColumn } from '../baseDocument/layout';
 import { columnContext } from '../baseDocument/columns';
@@ -44,7 +45,7 @@ export function projectRowValues(
         ] as const
     )
   );
-  const presentation: Record<string, { text: string; sortKey: string | number | null }> = {};
+  const presentation: Record<string, BaseCellPresentation> = {};
   for (const col of columns) {
     const value = cells[col.columnId];
     const rule = baseColumnTypes[col.type];
@@ -54,14 +55,21 @@ export function projectRowValues(
     }
     if (value === null || !isStructuredStorage(rule.storage)) continue;
     const ctx = columnContext(access, col);
-    const text =
-      col.type === 'relation'
-        ? access.records
-            .readTargets(row.id, col.columnId)
-            .map(edge => `${title(edge)}${relationStateText[edge.state]}`)
-            .join('、')
-        : rule.displayText(value, ctx);
-    presentation[col.columnId] = { text, sortKey: rule.sortKey(value, ctx) };
+    const sortKey = rule.sortKey(value, ctx);
+    if (col.type === 'relation') {
+      const relationItems = access.records.readTargets(row.id, col.columnId).map(edge => ({
+        ...edge.target,
+        title: `${title(edge)}${relationStateText[edge.state]}`,
+        inTrash: edge.state === 'in_trash' || edge.state === 'dangling',
+      }));
+      presentation[col.columnId] = {
+        relationItems,
+        text: relationItems.map(item => item.title).join('、'),
+        sortKey,
+      };
+    } else {
+      presentation[col.columnId] = { text: rule.displayText(value, ctx), sortKey };
+    }
   }
   return {
     rowId: row.id,

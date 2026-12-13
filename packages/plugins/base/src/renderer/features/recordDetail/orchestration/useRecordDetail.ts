@@ -3,7 +3,13 @@ import { useFrameBatch } from '@linnya/renderer-ui';
 import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import { errorToString } from '@linnya/foundation';
 import type { JsonValue } from '@app/schemas';
-import type { BaseRowBacklink, BaseRowChange, BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
+import type {
+  BaseCellPresentation,
+  BaseRowBacklink,
+  BaseRowChange,
+  BaseRowQuery,
+  BaseWindowRow,
+} from '@plugin/base/shared';
 import {
   computed,
   onScopeDispose,
@@ -95,8 +101,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     if (!existing || existing.rowId !== rowId) return;
     let nextPresentation: BaseWindowRow['presentation'];
     if (existing.presentation) {
-      const rest: Record<string, { readonly text: string; readonly sortKey: string | number | null }> =
-        {};
+      const rest: Record<string, BaseCellPresentation> = {};
       for (const [key, entry] of Object.entries(existing.presentation)) {
         if (key !== columnId) rest[key] = entry;
       }

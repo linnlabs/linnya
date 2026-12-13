@@ -397,7 +397,6 @@ export {
   removeAssetFromValue,
   resolveOptionColorTokens,
   selectAssetInValue,
-  splitRelationPresentationItems,
   type BaseRecurrenceDraft,
   type BaseRecurrenceHourlyInterval,
 } from './functions/cellValueParsing';

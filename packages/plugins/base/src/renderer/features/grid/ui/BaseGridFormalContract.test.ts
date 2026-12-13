@@ -52,7 +52,13 @@ describe('BaseGrid formal page prop contract', () => {
           rel: { kind: 'relation', targets: [{ kind: 'record', id: 'rec_1' }] },
         },
         presentation: {
-          rel: { text: '目标记录（已移入回收站）', sortKey: null },
+          rel: {
+            text: '目标记录（已移入回收站）',
+            sortKey: null,
+            relationItems: [
+              { kind: 'record', id: 'rec_1', title: '目标记录（已移入回收站）', inTrash: true },
+            ],
+          },
         },
       },
     ];
