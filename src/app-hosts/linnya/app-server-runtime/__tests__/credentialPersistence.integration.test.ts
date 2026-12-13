@@ -97,10 +97,10 @@ describe('App Server 统一文件凭据业务', () => {
   });
 
   it.each([
-    '{"secret":"do-not-log",',
-    '{"version":999,"namespaces":{}}',
-    '{"version":1,"namespaces":[]}',
-  ])('文件损坏后保留原件，读取与继续保存均失败且错误不含文件片段', async broken => {
+    { kind: 'invalid-json', broken: '{"secret":"do-not-log",' },
+    { kind: 'unsupported-version', broken: '{"version":999,"namespaces":{}}' },
+    { kind: 'wrong-shape', broken: '{"version":1,"namespaces":[]}' },
+  ])('文件损坏（$kind）后保留原件，读取与继续保存均失败且错误不含文件片段', async ({ broken }) => {
     const owner = open();
     await owner.endpoints.put('endpoint', 'original');
     fs.writeFileSync(filePath, broken);
