@@ -148,8 +148,15 @@ describe('BaseBoardView', () => {
       await nextTick();
       expect(openedDetails).toEqual(['st_doing_1']);
 
-      // 卡片菜单“移到「进行中」”触发单格写入。
+      // 卡片菜单“移到”收成子菜单，展开后选分组触发单格写入。
       host.querySelector<HTMLButtonElement>('[data-board-card-menu="unset_0"]')?.click();
+      await nextTick();
+      const moveEntry = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+        el => el.textContent?.trim() === '移到'
+      );
+      expect(moveEntry).not.toBeUndefined();
+      expect(moveEntry?.getAttribute('aria-haspopup')).toBe('menu');
+      moveEntry?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
       await nextTick();
       const moveItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
         el => el.textContent?.includes('进行中')

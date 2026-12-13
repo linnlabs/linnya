@@ -37,6 +37,7 @@ import {
   makeGroupCollapseSessionKey,
   readRememberedCollapsedGroupKeys,
   resolveCellEditorRegistration,
+  resolveOptionColorTokens,
   resolveRowActionAvailability,
   resolveVisibleCardFields,
   useFloatingNoticeLift,
@@ -49,6 +50,7 @@ import {
   type BaseGridTaskActionRequest,
   type GridCellEditorRegistry,
   type GridGroupSection,
+  type GridOptionColor,
   type GridRecordActionId,
   type GridTranslateFn,
 } from '../../grid';
@@ -62,6 +64,7 @@ import { useBoardDrag } from '../orchestration/useBoardDrag';
 import { useBoardRuntime } from '../orchestration/useBoardRuntime';
 import BaseBoardConfigBar from './BaseBoardConfigBar.vue';
 import BaseBoardLane from './BaseBoardLane.vue';
+import { getLaneDotIcon } from './boardLaneDotIcon';
 
 const props = withDefaults(
   defineProps<{
@@ -476,12 +479,26 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
     });
   }
 
-  const moves: CustomSelectOption<string>[] = runtime.lanes.value
+  // 看板可按任意单选字段分组，不一定是状态，所以入口叫“移到”；分组多时平铺会把菜单撑得很长，收进一个子菜单。
+  // 子项 value 仍是 move:<分组键>，选中后的处理和平铺时一致。
+  const moveTargets: CustomSelectOption<string>[] = runtime.lanes.value
     .filter(lane => lane.keyId !== active.currentLaneKeyId)
     .map(lane => ({
       value: `move:${lane.keyId}`,
-      text: tBoard('base.board.moveToLane', { lane: lane.name }),
+      text: lane.name,
+      // “未设置”分组没有颜色，不画色点，和分组标题一致。
+      ...(lane.isEmpty
+        ? {}
+        : {
+            iconComponent: getLaneDotIcon(
+              resolveOptionColorTokens((lane.color as GridOptionColor | null) ?? undefined).dot
+            ),
+          }),
     }));
+  const moves: CustomSelectOption<string>[] =
+    moveTargets.length > 0
+      ? [{ value: 'move', text: tBoard('base.board.moveTo'), children: moveTargets }]
+      : [];
 
   const recordItems: CustomSelectOption<string>[] = [
     {

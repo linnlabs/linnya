@@ -12,7 +12,7 @@ export const BOARD_MESSAGES_ZH = {
   'base.board.emptyLaneHint': '暂无卡片',
   'base.board.loadingCard': '正在读取…',
   'base.board.cardActionsAria': '卡片操作',
-  'base.board.moveToLane': '移到「{lane}」',
+  'base.board.moveTo': '移到',
   'base.board.moveConflict': '记录在移动前已被修改，卡片已回到原分组。',
   'base.board.moveFailed': '移动卡片失败，已恢复至原分组：{reason}',
   'base.board.reorderDisabledSorted': '请先清除排序，再拖动卡片调整分组内的顺序。',
@@ -44,7 +44,7 @@ export const BOARD_MESSAGES_EN: Readonly<Record<BoardMessageKey, string>> = {
   'base.board.emptyLaneHint': 'No cards',
   'base.board.loadingCard': 'Loading…',
   'base.board.cardActionsAria': 'Card actions',
-  'base.board.moveToLane': 'Move to "{lane}"',
+  'base.board.moveTo': 'Move to',
   'base.board.moveConflict':
     'The record changed before it could be moved. The card returned to its original group.',
   'base.board.moveFailed': 'The card could not be moved and returned to its original group: {reason}',

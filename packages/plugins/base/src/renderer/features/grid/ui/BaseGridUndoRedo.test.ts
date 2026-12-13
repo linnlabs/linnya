@@ -261,6 +261,11 @@ describe('BaseGrid 与 BaseBoardView 表内撤销与重做', () => {
       const firstMore = todoLane.querySelector<HTMLButtonElement>('[data-board-card-menu]')!;
       firstMore.click();
       await nextTick();
+      // “移到”是子菜单入口，悬停后才展开各分组。
+      Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+        .find(el => el.textContent?.trim() === '移到')
+        ?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+      await nextTick();
       const moveDoing = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
         el => el.textContent?.includes('进行中')
       )!;
