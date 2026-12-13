@@ -57,9 +57,7 @@ export function groupProjectOverviewBoard(
       excluded += 1;
       continue;
     }
-    const raw = overrides.has(row.documentId) ? overrides.get(row.documentId) : row.fieldValues[field.id];
-    const key = typeof raw === 'string' && byOption.has(raw) ? raw : null;
-    byOption.get(key)?.push(row);
+    byOption.get(boardCardOptionId(row, field, overrides))?.push(row);
   }
   return {
     lanes: [
@@ -70,12 +68,41 @@ export function groupProjectOverviewBoard(
   };
 }
 
-/** 卡片上的其他字段，如“作者 Chen · 2025”：最多两项，跳过分列字段、网址和未勾选。 */
+/**
+ * 卡片当前落在哪个选项：界面上刚挪过、还没读到新值的以挪动为准（见 useProjectOverviewBoardOverrides）；
+ * 值指向已删除的选项时算没填，返回 null。看板分列与预览抽屉里的字段值都按这一条判断，两处不会各说各话。
+ */
+export function boardCardOptionId(
+  row: ProjectOverviewRow,
+  field: ProjectOverviewField,
+  overrides: ReadonlyMap<string, string | null>,
+): string | null {
+  const raw = overrides.has(row.documentId) ? overrides.get(row.documentId) : row.fieldValues[field.id];
+  return typeof raw === 'string' && field.options.some(option => option.id === raw) ? raw : null;
+}
+
+/**
+ * 切到看板时按哪个字段分列：当前选的字段仍可分列就沿用；否则先选本页文档实际用到的单选字段，
+ * 都没用到时取第一个；没有可分列的字段时为 null（看板显示空状态）。
+ */
+export function chooseBoardGroupFieldId(
+  groupFields: readonly ProjectOverviewField[],
+  currentId: string | null,
+  rows: readonly ProjectOverviewRow[],
+): string | null {
+  const used = new Set(rows.flatMap(row => row.fieldIds));
+  return groupFields.find(field => field.id === currentId)?.id
+    ?? groupFields.find(field => used.has(field.id))?.id
+    ?? groupFields[0]?.id
+    ?? null;
+}
+
 /** 每一列都没有卡片：看板整体是空的（例如筛选后的文档都没有这个字段）。 */
 export function isProjectOverviewBoardEmpty(lanes: readonly ProjectOverviewBoardLane[]): boolean {
   return lanes.every(lane => lane.rows.length === 0);
 }
 
+/** 卡片上的其他字段，如“作者 Chen · 2025”：最多两项，跳过分列字段、网址和未勾选。 */
 export function boardCardFieldsText(
   row: ProjectOverviewRow,
   fields: readonly ProjectOverviewField[],

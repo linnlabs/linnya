@@ -51,7 +51,7 @@ describe('Cohere Provider package codec conformance', () => {
           type: 'message-end',
           delta: {
             finish_reason: 'TOOL_CALL',
-            usage: { tokens: { input_tokens: 17, output_tokens: 6 } },
+            usage: { tokens: { input_tokens: 17, output_tokens: 6, reasoning_tokens: 2 } },
           },
         },
       ],
@@ -83,7 +83,7 @@ describe('Cohere Provider package codec conformance', () => {
       url: 'https://api.cohere.com/v2/chat',
       requestExtra: { thinking: { type: 'enabled' } },
       reasoningText: '先读取文件。',
-      usage: { inputTokens: 17, outputTokens: 6 },
+      usage: { inputTokens: 17, outputTokens: 6, reasoningTokens: 2 },
       messages: [
         { role: 'user', content: '读取文件' },
         {

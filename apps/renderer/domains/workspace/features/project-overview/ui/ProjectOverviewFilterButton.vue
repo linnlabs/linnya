@@ -37,7 +37,7 @@
           :rows="rows"
           :fixed="fixed"
           :labels="labels"
-          @change="(id, value) => emit('change', id, value)"
+          @change="change"
           @clear="id => emit('clear', id)"
           @clear-fixed="index => emit('clear-fixed', index)"
           @clear-all="emit('clear-all')"
@@ -102,6 +102,17 @@ function close(restoreFocus: boolean): void {
 
 function toggle(): void {
   open.value = !open.value;
+}
+
+/*
+ * 动作项（如“管理标签…”）会打开弹窗：先关弹层、把焦点交回“筛选”按钮，再把值交给页面。
+ * 与 CustomSelect、ToolbarMenuButton 选中动作项时同一约定（WAI-ARIA 菜单按钮）：弹窗打开时记下的
+ * “关闭后还给谁”是这个按钮；不先交回，记下的是弹层里随之隐藏的选择框，关闭弹窗后焦点回到已关的弹层里。
+ * 弹层与工具条上其他下拉同用 portalMenu 层级（比弹窗高，弹窗里的下拉才不被遮住），不关就会画在弹窗上面。
+ */
+function change(id: Id, value: string): void {
+  if (props.rows.find(row => row.id === id)?.actionValues?.includes(value)) close(true);
+  emit('change', id, value);
 }
 
 /*

@@ -3,7 +3,7 @@ import { useTimer } from '@linnya/renderer-ui';
 import { PROJECT_OVERVIEW_MAX_DOCUMENT_IDS, type ProjectOverviewField } from '@app/schemas';
 import { subscribeToWorkspaceMutation } from '@/shared/ipc/workspaceMutationSubscription';
 import { workspaceGateway } from '@/shared/ipc/workspaceGateway';
-import type { ProjectOverviewRow, ProjectOverviewRefreshPlan } from '../definitions/projectOverview';
+import type { ProjectOverviewLoadStatus, ProjectOverviewRow, ProjectOverviewRefreshPlan } from '../definitions/projectOverview';
 import { toProjectOverviewRow } from '../functions/projectOverviewRows';
 import { refreshPlanFor } from '../functions/projectOverviewRefreshPlan';
 import { readProjectOverview } from '../infrastructure/projectOverviewGateway';
@@ -26,7 +26,7 @@ export function useProjectOverviewData(projectId: Readonly<Ref<string | null>>) 
   const fields = shallowRef<readonly ProjectOverviewField[]>([]);
   const folderCount = ref<number | null>(null);
   const characterCount = ref<number | null>(null);
-  const status = ref<'loading' | 'ready' | 'error'>('loading');
+  const status = ref<ProjectOverviewLoadStatus>('loading');
   const revision = ref(0);
   let generation = 0;
   let loadingGeneration: number | null = null;

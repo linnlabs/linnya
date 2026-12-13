@@ -81,6 +81,30 @@ describe('列配置', () => {
     expect(layout.columns[2]?.width).toBe(PROJECT_OVERVIEW_MIN_COLUMN_WIDTH);
   });
 
+  it('本机偏好写坏了：整份不是对象时用默认，某一列字段缺失或类型不对时只丢这一列，其余照读', () => {
+    for (const broken of ['{"version":2}', 42, [{ version: 2, columns: [] }], { version: 2, columns: 'tags' }]) {
+      expect(normalizeProjectOverviewLayout(broken)).toBe(DEFAULT_PROJECT_OVERVIEW_LAYOUT);
+    }
+    const layout = normalizeProjectOverviewLayout({
+      version: 2,
+      nameWidth: '300',
+      columns: [
+        null,
+        ['source', true, 200],
+        { id: 'source', visible: 'true', width: 200 },
+        { id: 'conversation', visible: true },
+        { id: 'pending', width: 200 },
+        { id: 'modified', visible: false, width: '200' },
+        { id: 'type', visible: true, width: 200 },
+      ],
+    });
+    // 只读到完整的 type 一列；其余按默认位置、默认显示和宽度补上。名称列宽类型不对也回到默认。
+    expect(layout.nameWidth).toBe(DEFAULT_PROJECT_OVERVIEW_LAYOUT.nameWidth);
+    expect(layout.columns).toEqual(DEFAULT_PROJECT_OVERVIEW_LAYOUT.columns.map(column => (
+      column.id === 'type' ? { id: 'type', visible: true, width: 200 } : column
+    )));
+  });
+
   it('显示、顺序、宽度各自只改一项', () => {
     const toggled = toggleProjectOverviewColumn(DEFAULT_PROJECT_OVERVIEW_LAYOUT, 'type');
     expect(toggled.columns.find(column => column.id === 'type')?.visible).toBe(true);

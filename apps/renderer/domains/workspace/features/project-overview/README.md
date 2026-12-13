@@ -13,7 +13,7 @@
 左起：搜索（紧凑输入框）｜筛选 · 排序 · 显示的列（看板时换成“分列：字段名”，没有可分列的字段时不出现）｜右侧结果数、保存筛选或“已改动 · 另存为新的 · 保存修改”（保存修改用强调色文字，不用实底）、表格 / 看板。
 条件不常驻工具条：“筛选”弹层按字段一行（字段名 ｜ 选择框 ｜ 清除），保存的筛选里的字段条件（多由 Agent 建，Backend 求值）另成一组，只能逐条清除；有条件时底部给“清除全部条件”，搜索词保留。
 筛选按钮有条件时点亮并带个数；排序按钮只在不是默认排序（最近修改、最新在前）时点亮，默认排序由列头上的排序图标说明。
-“筛选”弹层不用 `ToolbarMenuButton` 的面板插槽，而是自带浮层（`ui/ProjectOverviewFilterButton`）：选中选项时选择框菜单在同一次点击里卸载，面板插槽会把这次点击当成点在外面而关掉弹层。
+“筛选”弹层不用 `ToolbarMenuButton` 的面板插槽，而是自带浮层（`ui/ProjectOverviewFilterButton`）：选中选项时选择框菜单在同一次点击里卸载，面板插槽会把这次点击当成点在外面而关掉弹层。行定义里的 `actionValues` 标出离开弹层的动作项（标签行的“管理标签…”）：选中时弹层先关、焦点交回筛选按钮，再打开弹窗，关闭弹窗后焦点回到筛选按钮；弹层与其他工具条下拉同为 portalMenu 层级、高于弹窗，不先关会盖在弹窗上。
 文件页工具条那一行不超过 900px 时（容器查询），筛选、排序、显示的列只留图标（个数角标保留），结果数隐藏，搜索框收到 180px。
 
 表头 32px，附注字号、中等字重、次级色，文字一律左对齐（数字列也是）；排序中的列名后跟 12px 排序图标。点列头打开菜单：升序 · 降序 ｜ 隐藏此列（名称列和对话表没有“隐藏此列”），打开时右侧箭头转向上。
@@ -38,10 +38,10 @@ K / J 切到上一个 / 下一个（悬停提示里写着按键）；焦点在�
 详情里 Agent 一组是字段名在上、值在下，其余分节不变。设置里的存储空间不再列出每个对话。
 
 - `definitions/`：行模型、筛选与列布局合同（文件页），对话页的筛选、排序和对话写操作端口。列布局版本为 2（名称列默认 208px、位置列默认不显示；版本 1 的本机偏好不再读取），所有项目共用本机偏好。
-- `functions/`：数据转换、筛选、排序、展示文案、列布局变换和刷新范围判断。
+- `functions/`：数据转换、筛选、排序、展示文案、列布局变换和刷新范围判断；“筛选”弹层选项值与条件的换算、标签或字段删除后去掉失效条件（`projectOverviewFilterFields`）；看板分列、卡片当前所在选项与切到看板时选哪个字段（`projectOverviewBoard`）。
 - `orchestration/`：读取快照、合并工作区变更、正文搜索；对话列表、分批测量占用、对话搜索与详情、清理过程文件。同项目读取串行执行，期间的新事件留给下一轮；切换项目后旧响应失效；读取失败时点名补读的文档放回队列并自动重试几次，用尽后留给下一次变更事件。保存的筛选按发出顺序采用返回结果，较早发出的旧结果不会覆盖较新的列表。正文搜索随查询或文档快照变化重新执行：只有文档快照变化时保留上一批命中直到新结果到达，查询词或项目变了才清空；失败时明确提示仅按名称显示结果。
 - `store/`：知识库弹窗状态、文件页持久化列布局和对话页持久化列宽；不存项目文档的第二份持久化副本。
-- `ui/`：文件页虚拟表、保存的筛选那一排、保存/重命名弹层、看板、文件页工具条（`ProjectOverviewFilesToolbar`）、两页共用的“筛选”按钮与弹层（`ProjectOverviewFilterButton`、`ProjectOverviewFilterPanel`）、列头与列头菜单（`ProjectOverviewHeaderCell`）、“显示的列”面板（`ProjectOverviewColumnsPanel`，放在工具条按钮的面板插槽里）；看板与对话详情栏的外观用 `@linnya/renderer-ui` 的 `BOARD_CLASSES`、`DETAIL_PANE_CLASSES`，列头图标按阶段上色、详情栏的宽度与间距留在本 feature 样式；对话页（表、详情 `ProjectConversationDetail` 与“更多”菜单）。看板预览抽屉里改分列字段的值仍用 `FilterMenu`。名称列固定，其他列可隐藏、拖动排序、调宽；列设置也支持 Alt+↑/↓ 排序。两页表格的拖动列宽共用 `orchestration/useProjectOverviewColumnResize`（拖动中只改草稿，松手才写偏好）。
+- `ui/`：页面装配 `ProjectOverviewView`（只接线），页头与页签（`ProjectOverviewPageHeader`），文件页虚拟表（`ProjectOverviewFilesTable`），看板布局与空状态（`ProjectOverviewBoardArea`），看板卡片的侧边预览（`ProjectOverviewPeekDrawer`，正文由装配层经插槽给出），文件页各列文字（`useProjectOverviewRowPresentation`，表格、按来源排序和看板卡片共用）与“筛选”弹层的选项和条件文字（`useProjectOverviewFilterFields`），保存的筛选那一排、保存/重命名弹层、看板、文件页工具条（`ProjectOverviewFilesToolbar`）、两页共用的“筛选”按钮与弹层（`ProjectOverviewFilterButton`、`ProjectOverviewFilterPanel`）、列头与列头菜单（`ProjectOverviewHeaderCell`）、“显示的列”面板（`ProjectOverviewColumnsPanel`，放在工具条按钮的面板插槽里）；看板与对话详情栏的外观用 `@linnya/renderer-ui` 的 `BOARD_CLASSES`、`DETAIL_PANE_CLASSES`，列头图标按阶段上色、详情栏的宽度与间距留在本 feature 样式；对话页（表、详情 `ProjectConversationDetail` 与“更多”菜单）。看板预览抽屉里改分列字段的值仍用 `FilterMenu`。名称列固定，其他列可隐藏、拖动排序、调宽；列设置也支持 Alt+↑/↓ 排序。两页表格的拖动列宽共用 `orchestration/useProjectOverviewColumnResize`（拖动中只改草稿，松手才写偏好），文件页的列轨道与恢复默认宽度在 `orchestration/useProjectOverviewTableColumns`；看板切换、拖动改值与预览抽屉的流程在 `orchestration/useProjectOverviewBoardView`。样式按区块放在 `styles/features/project-overview/`：页面骨架与页签（`ProjectOverviewView.css`）、两页共用的表格（`ProjectOverviewTable.css`）、保存的筛选（`ProjectSavedFilters.css`）、看板（`ProjectOverviewBoard.css`）、预览抽屉（`ProjectOverviewPeek.css`），`index.css` 的引入顺序就是层叠顺序。
 
 页面由 `app/pages/ProjectOverviewPage` 装配。文档类型、图标及插件名来自注册表；打开文件前必须将节点类型转换为注册表中的 `activeDocumentType`，不能把数据库类型直接传给导航。插件不可用时沿用现有说明。跨领域的文件/对话导航与知识库关联由 app 层处理。
 

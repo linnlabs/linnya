@@ -1,6 +1,6 @@
 # `quality/aesthetic/` —— AestheticLint 子模块
 
-> 上层入口：[`../AestheticLint.ts`](../AestheticLint.ts)（薄编排，<120 行）。
+> 上层入口：[`../AestheticLint.ts`](../AestheticLint.ts)（按诊断顺序编排规则）。
 > 包级边界与测试入口见 [`../../../../../README.md`](../../../../../README.md)。
 
 `AestheticLint` 在 LayoutLint 之上叠加"审美维度"检查（包含字体族替换与实际 face 样式核对、既有 Tier-1 规则、重复检测与可复算指标）。
@@ -16,7 +16,13 @@ quality/aesthetic/
 ├── textBackdrop.ts             ← 文字底下实际颜色的逐点取样（供对比度规则）
 ├── textContrast.ts             ← 对比度规则与底图渲染规划
 ├── chartReadability.ts         ← 图表身份与标签容量规则（纯函数）
-├── lintRules.ts                ← 通用 lint 规则（纯函数）
+├── compositionRules.ts         ← 文本密度、层级、元素数与视觉锚点
+├── spacingRules.ts             ← 留白平衡、正文空档与贴边
+├── fontSizeRules.ts            ← 字号下限（含表格）与字号层级
+├── fontFamilyRules.ts          ← 字体族一致性、替换、交付与样式
+├── paletteRules.ts             ← 单页色相簇与全稿主色漂移
+├── imageRules.ts               ← 图片拉伸与有效分辨率
+├── functions/                  ← contentGaps、fontSizes、fontUsage、imageGeometry
 ├── directionRules.ts           ← theme.direction 贯彻检查（背景 / 字体 / 颜色）
 ├── repetition.ts               ← analyzeSlideRepetition + computeLongestRun
 └── metrics.ts                  ← computeMetrics
@@ -34,7 +40,9 @@ quality/aesthetic/
 | `textContrast.ts` | `lintTextContrast` 判定对比度并组 evidence；`planTextBackdropRenders` 列出哪些文字要画底图、哪些共用一张 | 调渲染、I/O |
 | `chartReadability.ts` | 从最终图例、轴和标签事实判断身份缺失与明显容量不足 | 标题语义猜测、完整 series data、I/O |
 | `directionRules.ts` | 生成稿声明 `theme.direction` 时，对照整页底色、字体与彩色是否还在声明里；`AestheticLintOptions.direction` 为空时不运行 | 评价方向本身、读取方向池 |
-| `lintRules.ts` | 通用规则纯函数：`(slideNumber, [slideSize], elements) → AestheticLintIssue[]`，或 deck-level `(info / aggregated) → ...` | 跨规则状态共享、I/O |
+| `compositionRules.ts`、`spacingRules.ts`、`fontSizeRules.ts`、`imageRules.ts` | 逐页检查并生成诊断，规则只消费本页的事实 | 跨页累积、I/O |
+| `fontFamilyRules.ts`、`paletteRules.ts` | 按全稿检查字体。颜色规则复用编排层的一次采样，逐页判定色相多样性，全稿判定主色漂移 | 在规则间共享可变状态、I/O |
+| `functions/` | 计算正文区空档、缩放字号、各书写系统的字体使用和裁剪后图片几何 | 生成诊断 |
 | `repetition.ts` | 相邻页结构 + 文本指纹比对，输出 `slide_repetition` issues + `SlideRepetitionPair[]` | 综合评分 |
 | `metrics.ts` | `computeMetrics`：统计规则命中和相邻页相似度，不生成主观总分 | 新增 lint 规则 |
 
@@ -42,7 +50,7 @@ quality/aesthetic/
 
 1. **加 code**：在 `types.ts` 的 `AestheticLintCode` union 里加一项，写明 Tier、判定条件与误判风险（参考既有注释格式）。
 2. **加阈值**：如果引入"魔法数字"，去 `thresholds.ts` 加 `export const`，**带单位 + 经验来源 + 调高/调低影响注释**——禁止裸数字。
-3. **写规则**：通用规则在 `lintRules.ts` 加一个 `lintXxx` 纯函数；同一窄业务事实产生的一组规则可放独立模块，禁止把文件机械拆成散乱 helper。
+3. **写规则**：在对应规则族中定义 `lintXxx`，需要独立计算的事实放在 `functions/`。同一规则族的不同检查可以在编排中隔开，保留诊断顺序。
 4. **挂主流程**：在 `../AestheticLint.ts` 的 `lint()` 中按"page-level → deck-level → repetition → metrics"的顺序挂上。
 5. **加测试**：在 `packages/plugins/slides/src/backend/__tests__/aesthetic-lint.test.ts` 加边界 case（最小输入 / 阈值临界 / full-bleed 豁免等），测试直接 import 所属 engine 模块。
 

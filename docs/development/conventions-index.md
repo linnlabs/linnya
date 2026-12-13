@@ -112,6 +112,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 写业务验收、自动存证据 | 验收证据、探针动作 | [验收证据](../../scripts/test-runner/features/acceptance-evidence/README.md) |
 | 本地跑和 GitHub 一样的 CI | `ci:local`、步骤调度声明 | [本地 CI](../../scripts/development/features/local-ci/README.md)、[插件增量 CI](../../scripts/development/features/plugin-ci/README.md) |
 | 防止已统一的写法回潮 | `guard:shared-implementations` 等只减不增的基线 | [代码质量第 5 节](./code-quality.md#5-门禁)；全部门禁见根 `package.json` 的 `guard:*` |
+| 新增 Renderer 可见包入口或检查 Vite/Vitest/TS 别名与类型基线 | `rendererModuleResolutionCatalog`、`generate:renderer-module-resolution`、`guard:renderer-module-resolution`、`typecheck:renderer`、`guard:tsc-baseline` | [Renderer domains 工程配置](../../apps/renderer/domains/README.md#工程配置速记vite--tsconfig常见疑问)、[构建与测试](./build-and-test.md#3-按改动范围验证) |
 
 ## 维护
 

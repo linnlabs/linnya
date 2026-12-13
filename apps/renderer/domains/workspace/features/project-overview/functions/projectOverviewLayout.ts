@@ -1,9 +1,11 @@
+import { isRecord } from '@linnya/foundation';
 import {
   PROJECT_OVERVIEW_COLUMN_IDS,
   PROJECT_OVERVIEW_LAYOUT_VERSION,
   type ProjectOverviewColumnId,
   type ProjectOverviewColumnLayout,
   type ProjectOverviewLayout,
+  type ProjectOverviewSortKey,
 } from '../definitions/projectOverview';
 
 /** 列间距，须与样式变量 --project-overview-column-gap（--space-4）一致；用来算表格最小总宽。 */
@@ -42,6 +44,11 @@ export function projectOverviewTracksWidth(widths: readonly number[]): number {
   return widths.reduce((sum, width) => sum + width, 0) + PROJECT_OVERVIEW_COLUMN_GAP * Math.max(0, widths.length - 1);
 }
 
+/** 表头从左到右的列：名称固定在最前，其后是显示中的列。工具条的排序菜单与表头用同一份顺序。 */
+export function projectOverviewHeaderColumnIds(layout: ProjectOverviewLayout): ProjectOverviewSortKey[] {
+  return ['name', ...layout.columns.filter(column => column.visible).map(column => column.id)];
+}
+
 export function clampNameWidth(width: number): number {
   if (!Number.isFinite(width)) return DEFAULT_NAME_WIDTH;
   return Math.round(Math.min(PROJECT_OVERVIEW_MAX_NAME_WIDTH, Math.max(PROJECT_OVERVIEW_MIN_NAME_WIDTH, width)));
@@ -56,11 +63,12 @@ export function clampColumnWidth(width: number): number {
   return Math.round(Math.min(PROJECT_OVERVIEW_MAX_COLUMN_WIDTH, Math.max(PROJECT_OVERVIEW_MIN_COLUMN_WIDTH, width)));
 }
 
+// 本机偏好来自 localStorage，可能被旧版本或手改写坏：任一字段缺失或类型不对，这一列整条丢掉，由默认列补上。
 function readSavedColumn(value: unknown): ProjectOverviewColumnLayout | null {
-  if (!value || typeof value !== 'object') return null;
-  const record = value as Record<string, unknown>;
-  if (!isColumnId(record.id) || typeof record.visible !== 'boolean' || typeof record.width !== 'number') return null;
-  return { id: record.id, visible: record.visible, width: clampColumnWidth(record.width) };
+  if (!isRecord(value)) return null;
+  const { id, visible, width } = value;
+  if (!isColumnId(id) || typeof visible !== 'boolean' || typeof width !== 'number') return null;
+  return { id, visible, width: clampColumnWidth(width) };
 }
 
 /**
@@ -68,14 +76,12 @@ function readSavedColumn(value: unknown): ProjectOverviewColumnLayout | null {
  * 保证每一列恰好出现一次。
  */
 export function normalizeProjectOverviewLayout(saved: unknown): ProjectOverviewLayout {
-  if (!saved || typeof saved !== 'object') return DEFAULT_PROJECT_OVERVIEW_LAYOUT;
-  const record = saved as Record<string, unknown>;
-  if (record.version !== PROJECT_OVERVIEW_LAYOUT_VERSION || !Array.isArray(record.columns)) {
+  if (!isRecord(saved) || saved.version !== PROJECT_OVERVIEW_LAYOUT_VERSION || !Array.isArray(saved.columns)) {
     return DEFAULT_PROJECT_OVERVIEW_LAYOUT;
   }
   const columns: ProjectOverviewColumnLayout[] = [];
   const seen = new Set<ProjectOverviewColumnId>();
-  for (const value of record.columns) {
+  for (const value of saved.columns) {
     const column = readSavedColumn(value);
     if (!column || seen.has(column.id)) continue;
     seen.add(column.id);
@@ -87,7 +93,7 @@ export function normalizeProjectOverviewLayout(saved: unknown): ProjectOverviewL
     const insertAt = columns.reduce((index, item, position) => (before.includes(item.id) ? position + 1 : index), 0);
     columns.splice(insertAt, 0, column);
   });
-  const nameWidth = typeof record.nameWidth === 'number' ? clampNameWidth(record.nameWidth) : DEFAULT_NAME_WIDTH;
+  const nameWidth = typeof saved.nameWidth === 'number' ? clampNameWidth(saved.nameWidth) : DEFAULT_NAME_WIDTH;
   return { version: PROJECT_OVERVIEW_LAYOUT_VERSION, nameWidth, columns };
 }
 
