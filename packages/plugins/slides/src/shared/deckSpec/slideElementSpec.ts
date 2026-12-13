@@ -132,6 +132,8 @@ export interface ImageVisualOptions {
   focus?: ImageFocusSpec;
   /** 图片遮罩：`circle`，或与 Shape `geometry` 相同的写法；套在实际画面框上。 */
   maskShape?: ImageMaskShapeSpec;
+  /** 沿裁剪后的轮廓向内羽化，单位 pt。 */
+  softEdge?: number;
   rounding?: boolean;
   transparency?: number;
   shadow?: ImageVisualShadow;
@@ -264,22 +266,11 @@ export type StructuredElement =
       _authoringAncestorRefs?: readonly SlidesAuthoringObjectRef[];
       _layoutConstraintEvidence?: GeneratedLayoutConstraintEvidence;
     }
-  | {
+  | (ImageVisualOptions & {
       type: 'image';
       src: ImageSourceInput;
       position: Box;
       alt?: string;
-      fitMode?: ImageVisualOptions['fitMode'];
-      crop?: ImageCropSpec;
-      focus?: ImageFocusSpec;
-      maskShape?: ImageVisualOptions['maskShape'];
-      rounding?: boolean;
-      transparency?: number;
-      shadow?: ImageVisualShadow;
-      adjust?: ImageAdjust;
-      rotate?: number;
-      flipH?: boolean;
-      flipV?: boolean;
       _semanticNodeId?: string;
       _semanticRole?: string;
       _overlayId?: string;
@@ -287,7 +278,7 @@ export type StructuredElement =
       _authoringRef?: SlidesAuthoringObjectRef;
       _authoringAncestorRefs?: readonly SlidesAuthoringObjectRef[];
       _layoutConstraintEvidence?: GeneratedLayoutConstraintEvidence;
-    }
+    })
   | {
       type: 'shape';
       geometry: ShapeGeometrySpec;
@@ -386,21 +377,10 @@ export interface FreeformShapeElement extends FreeformElementBase {
   content?: string | FreeformTextRun[];
 }
 
-export interface FreeformImageElement extends FreeformElementBase {
+export interface FreeformImageElement extends FreeformElementBase, ImageVisualOptions {
   type: 'image';
   src?: ImageSourceInput;
   alt?: string;
-  fitMode?: ImageVisualOptions['fitMode'];
-  crop?: ImageCropSpec;
-  focus?: ImageFocusSpec;
-  maskShape?: ImageVisualOptions['maskShape'];
-  rounding?: boolean;
-  transparency?: number;
-  shadow?: ImageVisualShadow;
-  adjust?: ImageAdjust;
-  rotate?: number;
-  flipH?: boolean;
-  flipV?: boolean;
 }
 
 export type FreeformSvgGraphicElement = Omit<FreeformElementBase, 'style'>

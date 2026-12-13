@@ -7,6 +7,7 @@
 
 import type {
   SlideElementImportFidelity,
+  SlideElementInfo,
   SlideElementShapeVisual,
   SlideElementSvgGraphicInfo,
   ThemeInfo,
@@ -40,6 +41,7 @@ export interface CanonicalVisualHints extends SlideElementShapeVisual {
   fitMode?: 'fill' | 'contain' | 'cover' | 'stretch';
   /** 图片四边裁剪比例（仅 image 元素，由 PptxReader 从 `a:srcRect` 读出）。 */
   imageCrop?: { top: number; right: number; bottom: number; left: number };
+  imageMask?: SlideElementInfo['imageMask'];
   /**
    * 文本框 / shape 内文本的垂直对齐（imported 路径由 PptxReader 从
    * `bodyPr@anchor` 提取）。generated 路径走 specElement.style.valign，本字段为空。

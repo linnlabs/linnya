@@ -6,6 +6,12 @@ describe('createPresentationBuildFailure', () => {
   it('把源码错误与环境错误投影成不同恢复策略', () => {
     expect(
       createPresentationBuildFailure({
+        code: 'slides.codegen.source_too_large',
+        summary: 'The source exceeds the typecheck limit.',
+      })
+    ).toMatchObject({ phase: 'source_contract', retryable: false, sourceFixable: true });
+    expect(
+      createPresentationBuildFailure({
         code: 'slides.asset.external_url_not_supported',
         summary: 'Remote image URL is not supported.',
       })

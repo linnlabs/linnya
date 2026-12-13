@@ -12,11 +12,15 @@
 import type { Document as XmlDocument, Element as XmlElement } from '@xmldom/xmldom';
 import type {
   ResolvedPathShapeGeometry,
+  ResolvedShapeGeometry,
   ShapePathCommand,
+  SlideElementInfo,
   SlideElementShapeVisual,
 } from '@plugin/slides/shared';
 import type { Paint } from '@plugin/slides/shared';
 import { emuToInches } from '@plugin/backend/textMeasurement';
+import { isImageSoftEdge, PRESET_SHAPE_NAMES } from '@plugin/slides/shared/shapeGeometry';
+import { presetShapeNameToPptxName } from '../../shape/shapeNameRegistry';
 import { hasImageCrop } from '@plugin/slides/shared/render-geometry';
 import { directChildren, getAttr, getElementByTag } from './XmlNode.js';
 
@@ -364,6 +368,23 @@ function readPointElement(point: XmlElement): { x: number; y: number } | undefin
   const x = Number(getAttr(point, 'x') ?? '');
   const y = Number(getAttr(point, 'y') ?? '');
   return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
+}
+
+/** 柔化半径相对于裁剪后的轮廓。只读半径会把椭圆、镂空路径等误画成羽化矩形。 */
+export function extractImageMask(spPr: XmlElement | null): SlideElementInfo['imageMask'] {
+  if (!spPr) return undefined;
+  const effects = getElementByTag(spPr, 'a:effectLst');
+  const edge = effects && getElementByTag(effects, 'a:softEdge');
+  const radius = edge && Number(getAttr(edge, 'rad')) / 12_700;
+  const softEdge = isImageSoftEdge(radius) && radius > 0 ? radius : undefined;
+
+  const preset = getElementByTag(spPr, 'a:prstGeom');
+  const name = preset && getAttr(preset, 'prst');
+  const shape = name && PRESET_SHAPE_NAMES.find(key => presetShapeNameToPptxName(key) === name);
+  const maskShape: ResolvedShapeGeometry | undefined = shape && shape !== 'rect'
+    ? { type: 'preset', name: shape }
+    : parseCustomGeometry(spPr);
+  return maskShape || softEdge ? { maskShape, softEdge } : undefined;
 }
 
 /**

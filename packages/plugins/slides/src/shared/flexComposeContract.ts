@@ -606,6 +606,8 @@ export interface LayoutImageConfig extends FlexProps, LayoutAuthoringTargetConfi
   focus?: LayoutImageFocusInput;
   /** `"circle"`，或与 Shape `geometry` 相同的写法；套在图片实际画面框上。 */
   maskShape?: 'rect' | 'circle' | ShapeGeometrySpec;
+  /** 沿取景后图片或 maskShape 的轮廓向内羽化，单位 pt，0–100；省略或 0 保留硬边。 */
+  softEdge?: number;
   rounding?: boolean;
   /** 0 表示不透明，1 表示完全透明。 */
   transparency?: number;

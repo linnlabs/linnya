@@ -17,6 +17,8 @@ observation 格式。
 新增 code 时必须同时补策略表业务测试，并确认 write error、draft status 和 CLI
 unresolved-draft 使用同一 code。内部 stack、绝对受管路径、数据库错误和原始存储异常不能进入 summary。
 
+`slides.codegen.source_too_large` 表示 deck.js 的 UTF-8 字节数超过类型检查上限（256 KiB）。写入端在排队前给出实际字节数和上限，按 `source_contract` 保留可修正的草稿。应先缩小源码，例如将内嵌大图改为已有的 `conversation:/assets/...` 文件引用。后续沙箱独立按 JSON 编码后的字节数限制源码，不能把类型检查上限当成可执行大小保证。
+
 `slides.environment.build_executor_busy` 表示 Slides 自己的 build queue 已满；`slides.environment.build_executor_unavailable` 表示 Worker 启动、协议、超时或 crash 失败。二者都要求重试同一 source，不能提示 Agent 改稿，也不能静默切回 App Server 内执行。
 
 compose 输入或 Flex 编译结果中的作者语义错误属于 `slides.codegen.compose_contract`，并应引导修正具体 deck.js 字段。已经生成的内部 DeckSpec 若在 Host 发送前被 materialization codec 拒绝，则属于 `slides.materialization.contract_invalid`：这是模块合同失配，不可重试，也不允许提示 Agent 随机改稿。`build_executor_unavailable` 只承接 Worker 启动、协议响应、超时或 crash。

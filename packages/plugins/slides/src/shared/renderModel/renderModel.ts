@@ -372,6 +372,8 @@ export interface ImageRenderNode extends RenderNodeBase {
   focus?: { x: number; y: number };
   /** 遮罩套在实际画面框上；旧数据是 `rect` / `circle`，新数据是规范化几何。 */
   maskShape?: RenderImageMaskShape;
+  /** 图片柔化边缘半径，单位 pt。 */
+  softEdge?: number;
   /** 调色；预览在图片加载后按 PowerPoint 的公式算一次像素。 */
   adjust?: ImageAdjust;
   borderRadius?: number;

@@ -626,6 +626,7 @@ function buildImageElement(node: LayoutImageNode, position: Box): DirectElementI
     crop: crop?.value,
     focus: focus?.value,
     maskShape: node.maskShape,
+    softEdge: node.softEdge,
     rounding: node.rounding,
     transparency: node.transparency,
     shadow: node.shadow,
