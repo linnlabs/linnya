@@ -7,7 +7,7 @@ import { startDevPluginCatalog } from '../plugin-remote/devPluginCatalog.fixture
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
 import { seedBottomReturnHistory, runBottomReturnScenario } from './bottom-return-scenario.mjs';
 import { runHistoryLoadFailureScenario } from './history-load-failure-scenario.mjs';
-import { runSidebarResizeScenario } from './sidebar-resize-scenario.mjs';
+import { runSidebarResizeScenario, verifySidebarAfterRestart } from './sidebar-resize-scenario.mjs';
 import { runCreateProjectAfterDocumentOpen, runEmptyProjectExpansion } from './create-project-scenario.mjs';
 import { runConversationCommandPermissionsScenario } from './conversation-command-permissions-scenario.mjs';
 import { runProjectDeletionScenario } from './project-deletion-scenario.mjs';
@@ -1241,7 +1241,20 @@ async function run() {
     knowledgeCatalog = await startDevPluginCatalog({ plugin: 'knowledge' });
   }
   const renderer = await startIsolatedRenderer({ cacheDir: join(tempRoot, 'vite-cache') });
-  const viteUrl = renderer.url;
+  try {
+    await runDesktop(renderer.url);
+    if (scenario === 'sidebar-resize') {
+      // 保留同一 profile 和页面来源，重新启动完整 Desktop，验证磁盘偏好能恢复到界面。
+      await runDesktop(renderer.url, verifySidebarAfterRestart);
+    }
+  } finally {
+    knowledgeCatalog?.stop();
+    await renderer.close();
+    rmSync(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+}
+
+async function runDesktop(viteUrl, verifyAfterRestart) {
   let electronOutputTail = '';
   let duplicateDiagnosticLogOwnerFailure = false;
   let observedProcessTree = null;
@@ -1279,14 +1292,6 @@ async function run() {
     },
   });
 
-  const cleanup = async () => {
-    knowledgeCatalog?.stop();
-    await Promise.all([
-      stopProcessTree(electronProcess, 'SIGINT'),
-      renderer.close(),
-    ]);
-  };
-
   try {
     await waitFor(() => debugPort, 'Electron CDP');
     // 数据只能在完整 migration 与 route admission 之后写入；仅看到表已创建并不代表 schema bootstrap 已结束。
@@ -1305,6 +1310,14 @@ async function run() {
     }, 'App Server 日志进入 App 唯一文件 writer');
     await waitFor(() => existsSync(databasePath), '隔离 workspace.sqlite');
     const page = await waitFor(() => findPage(debugPort, viteUrl), 'Electron 页面');
+    if (verifyAfterRestart) {
+      const cdp = await connectCdp(page.webSocketDebuggerUrl);
+      await verifyAfterRestart({ cdp, evaluate, waitFor });
+      await evaluate(cdp, "window.electronAPI.windowAction('close')");
+      cdp.close();
+      assert.equal(await waitForProcessExit(electronProcess, 10_000), true, '重启后未正常退出 Desktop');
+      return;
+    }
     const projectId = await waitFor(() => {
       const db = openNodeDatabase({ readonly: true });
       try {
@@ -1722,22 +1735,18 @@ async function run() {
     console.error('[conversation-navigation-e2e] 场景执行失败:', error);
     throw error;
   } finally {
-    await cleanup();
-    try {
-      if (observedProcessTree) {
-        // Main 退出与 owner watchdog 确认整树为空是两个异步终态；必须有界等待，
-        // 但超时后仍按启动时身份精确报告泄漏，不用 PID 瞬时复用做判断。
-        const survivingDescendants = await waitForObservedExit(
-          observedProcessTree.descendants,
-        );
-        assert.deepEqual(
-          survivingDescendants,
-          [],
-          `App 退出后仍有原进程树后代存活: ${survivingDescendants.map(instance => instance.pid).join(',')}`,
-        );
-      }
-    } finally {
-      rmSync(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await stopProcessTree(electronProcess, 'SIGINT');
+    if (observedProcessTree) {
+      // Main 退出与 owner watchdog 确认整树为空是两个异步终态；必须有界等待，
+      // 但超时后仍按启动时身份精确报告泄漏，不用 PID 瞬时复用做判断。
+      const survivingDescendants = await waitForObservedExit(
+        observedProcessTree.descendants,
+      );
+      assert.deepEqual(
+        survivingDescendants,
+        [],
+        `App 退出后仍有原进程树后代存活: ${survivingDescendants.map(instance => instance.pid).join(',')}`,
+      );
     }
   }
 }
