@@ -105,6 +105,12 @@ scripts/release/
 | `packages/schemas/src/plugins/catalog.ts`                      | catalog 公共结构与解析合同                                                                                                     | 发布生成器与后续 Host catalog runtime 共用                                                                    |
 | `smoke-official-plugins-r2.test.ts`                            | 从公网下载所有官方插件，安装、激活、执行 migration、校验 owned tables                                                          | `LINNYA_R2_SMOKE=1 pnpm run smoke:plugins:official:r2`                                                        |
 
+## Qdrant 许可证
+
+[运行时组件打包](./package-runtime-component.mjs)按[运行时清单](../../config/qdrant-runtime.json)锁定官方版本、LICENSE 来源和原文字节的 SHA-256。正式发布传入 `--executable` 时必须从该版本的官方 URL 读取，下载失败即中止。开发探针和本地 CI 从 [reviewed-upstream-licenses](./evidence/reviewed-upstream-licenses/) 读取 `qdrant-<版本>-LICENSE`，无需预先打好的组件或联网获取许可证。两种来源都必须通过同一摘要校验。
+
+升级 Qdrant 时按清单中对应版本的 URL 复核 LICENSE，原样保存并同步更新摘要。即使正文相同也保留版本对应关系，避免新版本未经复核就沿用旧文本。
+
 ## 主应用发布
 
 macOS 正式构建接受 `security find-identity` 显示的完整 Developer ID Application 身份。
