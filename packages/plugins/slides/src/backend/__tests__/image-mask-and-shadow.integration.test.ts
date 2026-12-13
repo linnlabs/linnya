@@ -55,7 +55,7 @@ function onlyNode(nodes: readonly RenderNode[], kind: RenderNode['kind']): Rende
   return matches[0];
 }
 
-const TRIANGLE_PATH = {
+const TRIANGLE_PATH: SandboxJsonObject = {
   type: 'path',
   viewBox: { width: 10, height: 10 },
   commands: [
@@ -146,7 +146,7 @@ describe('图片柔化边缘', () => {
 });
 
 /** 外方内方的“回”字框：两个闭合子路径，中间按奇偶规则挖空。 */
-const FRAME_PATH = {
+const FRAME_PATH: SandboxJsonObject = {
   type: 'path',
   viewBox: { width: 10, height: 10 },
   commands: [
@@ -173,17 +173,18 @@ describe('多个闭合子路径：镂空与分离笔画', () => {
     const shape = onlyNode(nodes, 'shape');
     expect(shape.kind === 'shape' && shape.geometry?.type === 'path' && shape.geometry.commands.filter((command) => command.type === 'moveTo')).toHaveLength(2);
 
-    const paths = xml.match(/<a:path [^>]*>[\s\S]*?<\/a:path>/g) ?? [];
-    expect(paths).toHaveLength(2);
+    const paths = xml.match(/<a:path [^>]*>[\s\S]*?<\/a:path>/g);
+    if (paths?.length !== 2) throw new Error('Expected one shape path and one image mask path');
+    const [shapePath, maskPath] = paths;
     // Shape：两段各自 moveTo/close；图片：前面另有两个零面积的角点子路径。
-    expect(paths[0].match(/<a:moveTo>/g)).toHaveLength(2);
-    expect(paths[0].match(/<a:close ?\/>/g)).toHaveLength(2);
-    expect(paths[1].match(/<a:moveTo>/g)).toHaveLength(4);
-    expect(paths[1]).toContain('<a:moveTo><a:pt x="30000" y="30000"/></a:moveTo>');
+    expect(shapePath.match(/<a:moveTo>/g)).toHaveLength(2);
+    expect(shapePath.match(/<a:close ?\/>/g)).toHaveLength(2);
+    expect(maskPath.match(/<a:moveTo>/g)).toHaveLength(4);
+    expect(maskPath).toContain('<a:moveTo><a:pt x="30000" y="30000"/></a:moveTo>');
   });
 
   it('多个子路径里有没闭合的一段时报错', async () => {
-    const open = {
+    const open: SandboxJsonObject = {
       ...FRAME_PATH,
       commands: [
         { type: 'moveTo', x: 0, y: 0 }, { type: 'lineTo', x: 10, y: 0 },
