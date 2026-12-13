@@ -44,7 +44,10 @@ export function route(args: {
   };
 }
 
-function firstRequest(resolvedRoute: DedicatedProviderRoute): CanonicalInferenceRequest {
+function firstRequest(
+  resolvedRoute: DedicatedProviderRoute,
+  reasoningEffort: CanonicalInferenceRequest['sampling']['reasoning_effort'] = 'high',
+): CanonicalInferenceRequest {
   return {
     model_id: resolvedRoute.model_id,
     messages: [{ role: 'user', content: [{ type: 'text', text: '读取文件' }] }],
@@ -63,7 +66,7 @@ function firstRequest(resolvedRoute: DedicatedProviderRoute): CanonicalInference
     tool_choice: 'auto',
     sampling: {
       max_output_tokens: 128,
-      reasoning_effort: 'high',
+      reasoning_effort: reasoningEffort,
     },
     invocation: { trace_id: 'trace-dedicated-provider', attempt_id: 'attempt-1' },
   };
@@ -134,6 +137,7 @@ export async function runToolRoundTrip(args: {
   readonly secondResponse: readonly Record<string, unknown>[];
   readonly responseEncoding?: 'sse' | 'ndjson';
   readonly initialMessages?: readonly CanonicalInferenceMessage[];
+  readonly reasoningEffort?: CanonicalInferenceRequest['sampling']['reasoning_effort'];
   readonly toolResultContent?: Extract<CanonicalInferenceMessage, { role: 'tool' }>['content'];
 }): Promise<{
   readonly requests: readonly CapturedRequest[];
@@ -160,7 +164,7 @@ export async function runToolRoundTrip(args: {
     { language_models: createAiSdkLanguageModelRegistry(fixtureFetch) }
   );
   const initialRequest: CanonicalInferenceRequest = {
-    ...firstRequest(args.resolvedRoute),
+    ...firstRequest(args.resolvedRoute, args.reasoningEffort),
     ...(args.initialMessages ? { messages: args.initialMessages } : {}),
   };
   const firstEvents = await collect(

@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- 升级 AI SDK Core 至 `7.1.5`、Ollama 至 `4.7.0`，同步各官方 Provider 包的补丁。
+  Ollama 原生 codec 支持 `xhigh` 映射为 `think: 'max'`，并上报缓存命中用量。
+  Google 仍按单次请求约定固定在 `4.0.94`。
+
 - 升级 AI SDK Core 至 `7.0.189`，同步 17 个 `@ai-sdk` 依赖的补丁，包括 Anthropic `4.0.115`、
   OpenAI `4.0.130` 和 Alibaba `2.0.99`。Google 按单次请求的约定固定在 `4.0.94`。
 

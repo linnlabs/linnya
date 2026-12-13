@@ -9,28 +9,29 @@ Desktop installers and plugin artifacts require their own content-derived BOM ve
 PACKAGES
 
 - @acemir/cssom@0.9.30 — MIT — https://github.com/acemir/CSSOM — sha512-9CnlMCI0LmCIq0olalQqdWrJHPzm0/tw3gzOA9zJSgvFX7Xau3D24mAGa4BtwxwY69nsuJW6kQqqCzf/mEcQgg==
-- @ai-sdk/alibaba@2.0.99 — Apache-2.0 — https://github.com/vercel/ai — sha512-p9EV2rUc2FI+C2MX5Xl12HTDdkY1oSdV9SMA9axkVdLGzpBKvHYGgcw2NaGf7wKl+hWooah8o/ACoJF3c1wNng==
-- @ai-sdk/anthropic@4.0.115 — Apache-2.0 — https://github.com/vercel/ai — sha512-nd/XnhfAjEYKOPICV+hZC0eUepfevSaMp9d7n90+Fc1KZomO/7gqafrowbmyTx2i29+8S4OTJNW8nNIxUG3keg==
-- @ai-sdk/cerebras@3.0.101 — Apache-2.0 — https://github.com/vercel/ai — sha512-+iYnJ12PoK5NU8E15o/OPH/+tBzWF4GfFO7QvRLaKa0uiW6ADM6hpI7UjgMrE7qg/7NhLwB7jbRpYGAoU5BvsQ==
-- @ai-sdk/cohere@4.0.91 — Apache-2.0 — https://github.com/vercel/ai — sha512-9LWyN5u4IWtRvKui+KuE3pnmTuk03ydOpAOnnCFthxewRY0gzE+i4oB4/zyU4RTKB2JQ8p2QDKubSeOB+aTeJw==
-- @ai-sdk/deepinfra@3.0.102 — Apache-2.0 — https://github.com/vercel/ai — sha512-dSEkwOCnfYkOAbHbXuTzFVrPlyA9srr64rP2omy7K8eksbtucV/+/fL9oWs+FDAPV4kW/Y7w6q+YmyS78ZQjIw==
-- @ai-sdk/deepseek@3.0.94 — Apache-2.0 — https://github.com/vercel/ai — sha512-lj/35hPxOK0HtOOmq360xB8SDHlHyduXE4/KHl5wj3hIjq6aud98y6+3FywtJPbqF2fqNncH1cB6DMQgHNoEYQ==
-- @ai-sdk/fireworks@3.0.104 — Apache-2.0 — https://github.com/vercel/ai — sha512-hFRFTXRWGXohvtiTKL7uv+pHeXJguq9d87eeindYXQ46I2h4+s1iZmXRM8Gw0ctnvFGKx5o9fYG/mFCdkUsPPg==
-- @ai-sdk/gateway@4.0.162 — Apache-2.0 — https://github.com/vercel/ai — sha512-sc3uGTL44wH06gV2MmfyAS0C6XCx1zQVSNsRXNkkbkztGf5exIdazxhAW0qmZLgEoDz0KP+n3PM+1O1jCCCCdA==
+- @ai-sdk/alibaba@2.0.104 — Apache-2.0 — https://github.com/vercel/ai — sha512-655N391CqYOxauY/EKwiKQfOHhEweT3IhZmXL7dCh2Xf2edJUEE9NG6C/AQmKhbs1uQ/cCuxGzyP0F6E28uaKQ==
+- @ai-sdk/anthropic@4.0.120 — Apache-2.0 — https://github.com/vercel/ai — sha512-ogDHazz1BaSEmwfi5F+TQSIIPhSIKTZlljmG9+7hjCXkNgl2Ojyy5cwIwA2s8ma02piG2j7i9ljA7mQo9jzWqQ==
+- @ai-sdk/cerebras@3.0.106 — Apache-2.0 — https://github.com/vercel/ai — sha512-YLf85R6a8Cv9q7KukuARR2CxR9MWqsTmyrLT6eVXTlCMrAGa1HpQYJpePoD7QkwJuRb9wum3goCfAWxfgE0h8g==
+- @ai-sdk/cohere@4.0.97 — Apache-2.0 — https://github.com/vercel/ai — sha512-8iTd1/Ubsr6AKTgdEvsCHgDjKvkfvnrZLKavxhntKRbPdXyLbLMrwIh2Sp2uMUCnpdZLmKQ3y1AvJmHTYYohkQ==
+- @ai-sdk/deepinfra@3.0.107 — Apache-2.0 — https://github.com/vercel/ai — sha512-4AsmzqSrJhqGi6PbE11c8wqGPvac2DB43VomgvL+709CQE4NPgI/G6OECjXuMmqjSHY53Yfzjwjp0uDYNs1TYA==
+- @ai-sdk/deepseek@3.0.98 — Apache-2.0 — https://github.com/vercel/ai — sha512-NJNw6CqGBsPV9p9+DuP7hFIcHecaspcShANR3sDVFkz3vNq3xYmVcSPHmktvsa4WC8qxqcC9UmIE692ccLq3WQ==
+- @ai-sdk/fireworks@3.0.109 — Apache-2.0 — https://github.com/vercel/ai — sha512-YTEb25I+aPRxJ8F+7DjOkhnIWzTWtWqjMckUDyej5vb3R7/xTb8slucRtwLE/NKhp/wqZx3CeNzdglYn7oK0Lw==
+- @ai-sdk/gateway@4.0.167 — Apache-2.0 — https://github.com/vercel/ai — sha512-VonYPckLc/AtydRUcgEj0NbazkY65uHBcpp/V1KyIPpofIqL+HaP2hjf86qRq7GLPuhDQtoxQi0JUW3rtqipSg==
 - @ai-sdk/google@4.0.94 — Apache-2.0 — https://github.com/vercel/ai — sha512-OPT9YSx6oBEVIjpOY/6E5Pkjd8yiISRFa3gowkI1LEhYygFkbU88r6IU2U750uN18SShROJoNVWXQ+/GzNPMZw==
-- @ai-sdk/groq@4.0.91 — Apache-2.0 — https://github.com/vercel/ai — sha512-4aRtnqb9K7RPki9hSmgn2epz998w8xYPyGGK4iwCxkxdehx+RedMcwfiO3Eab09gNpJsdUJxQyK1qwQ+gIlIBQ==
-- @ai-sdk/minimax@3.0.92 — Apache-2.0 — https://github.com/vercel/ai — sha512-EuvMRkYeHsEK710Nyh3g9gWT8KrReKJPelbDDReY79lKNXdu+3Q6E780/XseOkZ9hLbwnXqFDS0cG6UYnFVyIg==
-- @ai-sdk/mistral@4.0.95 — Apache-2.0 — https://github.com/vercel/ai — sha512-VOydxCgZxTfikv7R+I2EFx4S7hNrKYEWDm4CzMcgO99N+sRe0RFIGVDK3t/fMdchGcwGTUmYji1FDuyinrdk/w==
-- @ai-sdk/moonshotai@3.0.100 — Apache-2.0 — https://github.com/vercel/ai — sha512-enlkHZLIPc991oleMpQcutsLAUxbXinri06M4G0nW/hxBE+gNrHVW4K0ly35ywSuMt8y4CXTQokbkhZcWO02xw==
-- @ai-sdk/openai@4.0.130 — Apache-2.0 — https://github.com/vercel/ai — sha512-F4eB6wRZ0df4lJhlvZGXZRWeSRI/2bSyQj7KiklBEzeXD4uYz7Q+HbveYf2nWuwhlmxX8eX5rXfCldvBqNMH9w==
-- @ai-sdk/openai-compatible@3.0.100 — Apache-2.0 — https://github.com/vercel/ai — sha512-cPZRe2sRVGM3l6Zhq3D71ye6dpv8EFR86gruEDisVWHPV+Y7BSRZtThXUQURCnqtPvT+qJhjd+cIiZ1Yu2pMlg==
+- @ai-sdk/groq@4.0.95 — Apache-2.0 — https://github.com/vercel/ai — sha512-50l26ev0zC8z2Paslj1f/afAYnImnU9Hfq64LAw1Y9OMJxsxjrFQk5AnoSvStSTqxoYriyp2ApsglcWUu4RjdA==
+- @ai-sdk/minimax@3.0.97 — Apache-2.0 — https://github.com/vercel/ai — sha512-8XnykvI3xDKlw3a4WaYfNaeIrbhvDaIHV6fnPQ4s1w109mQChhvmfrRR+yZwXP/0f60qzWjx2DacW4Va5+KI1w==
+- @ai-sdk/mistral@4.0.99 — Apache-2.0 — https://github.com/vercel/ai — sha512-seDyJ52aYBWGogZGt/ZU4n27PZp58WehJKkAymizJqtxejIsQzWFG6eSqVih+6QURvh7g9fLIUg2I9qbTEAT1Q==
+- @ai-sdk/moonshotai@3.0.104 — Apache-2.0 — https://github.com/vercel/ai — sha512-h024CwfaHBq7cklEpeyLNwgzfEAqWQCZMu3kvJw7z++kqLYrsDZF35eKyahAdGbatFfa6uvKeArO0oc6mlGC3Q==
+- @ai-sdk/openai@4.0.134 — Apache-2.0 — https://github.com/vercel/ai — sha512-KCkHSc22EoqCXaxfI6mgYAZz/eng2sP5uO6zsu5Nu+HHZeEADJeRaQFhoxGWcNlR4vUUTASAOU4m3qRV1dm1oA==
+- @ai-sdk/openai-compatible@3.0.105 — Apache-2.0 — https://github.com/vercel/ai — sha512-IXgd8ieolSI+eEssyhndNAGTUCJdrRNIi0kFXQ9+CvMDSs5YC/cruDnxpfS1Dj1EVEX42C2wNoY3mihEiFy1Kw==
 - @ai-sdk/provider@4.0.27 — Apache-2.0 — https://github.com/vercel/ai — sha512-TtWwm6SxFiPomlMIbTQa+yhJte+w4/oCsW+wJrJzMC3MqHpAY9e5dJF1Y4HxyKt3W2Csac0KiI76Ckio11TFYw==
 - @ai-sdk/provider@4.0.40 — Apache-2.0 — https://github.com/vercel/ai — sha512-NtOF+ZFG6L1LIADoPAWy3yKMJgUOMlnB26eF/Qo9G5rMT6QkorqjJ03jX+i0t0Qm8fpC6ZkL7cInn92r6cmngA==
 - @ai-sdk/provider-utils@5.0.59 — Apache-2.0 — https://github.com/vercel/ai — sha512-eaXBTkguxBFzS+KvxGRsbdkX9A7+R1g/C4jWx9mup0oSs3Cx5Mb427/byGpD2XL8SnMYT9O8LmXBmrgo+N3TJw==
 - @ai-sdk/provider-utils@5.0.88 — Apache-2.0 — https://github.com/vercel/ai — sha512-uo+8dBXdAMFSszHEKz29N3iY8WtK5fQQytcw4DDXPAfxq8vCfmVfq7bOJiAJpRCfBTihQKWVQd2Pc/2UTuctEg==
-- @ai-sdk/togetherai@3.0.103 — Apache-2.0 — https://github.com/vercel/ai — sha512-jnlCw5RhTjx6bmhcajrP8MZL1FA+Dc1AIorAD7kHYKKKtkD3WqyMrifP1Qoy4QqFZ0ZgHMUX4i6ImFaVdRBAlA==
-- @ai-sdk/xai@5.0.57 — Apache-2.0 — https://github.com/vercel/ai — sha512-29uh+clwhezh1kwtGrXVsAMEp8e0S/j27NIbxH6q0435pOzKc4UXpkdVfS3QW9xpNgliYFhnx5UxxJiNuJObAA==
-- @ai-sdk/zai@3.0.64 — Apache-2.0 — https://github.com/vercel/ai — sha512-l3oNL6QigSGh6TM8llU5fgVc5zXht4wHbzfmRIosOBazOYuBJH/+6A4op3QhvCs63iHElVvZpPphXC54By0mOQ==
+- @ai-sdk/provider-utils@5.0.92 — Apache-2.0 — https://github.com/vercel/ai — sha512-Eg94P7wF2/iaVn5hYcpbfCbvy+6PO9e7srTQS9+6sx/rXyzcP00iOrTz4inRjfsV5m+csThYt5jg6WR04GLY/g==
+- @ai-sdk/togetherai@3.0.108 — Apache-2.0 — https://github.com/vercel/ai — sha512-Y1JgJoRUGao1R3zzvsFeez6yVkqCkLf5g8cdHbdB6Y773KYSTH49JjBegKWT/7do53BzB/GHJMhkgYKLDRdJfQ==
+- @ai-sdk/xai@5.0.62 — Apache-2.0 — https://github.com/vercel/ai — sha512-DPYzIVvep2ySqD1aZ4fSMMdHO8JeQmQ6lqna0i05p/4CdHbazzPwZoQ6xovIjMZrnJhr335rAD9iP4Vh3nQLLw==
+- @ai-sdk/zai@3.0.69 — Apache-2.0 — https://github.com/vercel/ai — sha512-A/x47RuZzI2hnbn+P3BqHZH0SPrs8lbXiHHBJB/c9YG+osBl5r8JVuj6rg8qXbP+a+h6DsIl0YNIo2XF43Xw1A==
 - @anthropic-ai/sandbox-runtime@0.0.81 — Apache-2.0 — https://github.com/anthropics/sandbox-runtime — sha512-bjHDu87gjIR7+Oxy9jPiK3v8CvSELCzfpXa3fjqfSKdvlZET2iF51xcXILWPayTpowB3xtZeQVf2JR916nVW/w==
 - @asamuzakjp/css-color@4.1.1 — MIT — https://github.com/asamuzaK/cssColor — sha512-B0Hv6G3gWGMn0xKJ0txEi/jM5iFpT3MfDxmhZFb4W047GvytCf1DHQ1D69W3zHI4yWe2aTZAA0JnbMZ7Xc8DuQ==
 - @asamuzakjp/dom-selector@6.7.6 — MIT — https://github.com/asamuzaK/domSelector — sha512-hBaJER6A9MpdG3WgdlOolHmbOYvSk46y7IQN/1+iqiCuUu6iWdQrs9DGKF8ocqsEqWujWf/V7b7vaDgiUmIvUg==
@@ -164,8 +165,8 @@ PACKAGES
 - adler-32@1.3.1 — Apache-2.0 — https://github.com/SheetJS/js-adler32 — sha512-ynZ4w/nUUv5rrsR8UUGoe1VC9hZj6V5hU9Qw1HlMDJGEJw5S7TfTErWTjMys6M7vr0YWcPqs3qAr4ss0nDfP+A==
 - agent-base@6.0.2 — MIT — https://github.com/TooTallNate/node-agent-base — sha512-RZNwNclF7+MS/8bDg70amg32dyeZGZxiDuQmZxKLAlQjr3jGyLx+4Kkk58UO7D2QdgFIQCovuSuZESne6RG6XQ==
 - agent-base@7.1.4 — MIT — https://github.com/TooTallNate/proxy-agents — sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==
-- ai@7.0.189 — Apache-2.0 — https://github.com/vercel/ai — sha512-hg9xkWo/OCKvF4nSFiUPCiZuSnIKnfqr+HYOxl2qdkSqoJhBfj4dN4WvQwxOvu/SAGu/dpn3PBNHj9v0/RBivw==
-- ai-sdk-ollama@4.5.0 — MIT — https://github.com/jagreehal/ai-sdk-ollama — sha512-4zPIHtQK4XKuP5ObuLY4CnE3QMltSUGuBQRFJeoq73+gtJtO8lH/J0gSexHNuEX6tYB/f0o5B7bSXhIwam2gkg==
+- ai@7.1.5 — Apache-2.0 — https://github.com/vercel/ai — sha512-6d/PNtC8xld2BgqLedvrjTfGuR3i8Blw3kWFdQzUb2cvYBgtujIqrE5qMG1uHdMZfLkUipUBHmGYdNLO4gKWyg==
+- ai-sdk-ollama@4.7.0 — MIT — https://github.com/jagreehal/ai-sdk-ollama — sha512-kw4Qxo7hBMrgkzLY2/PjX6vPIENX4yS7x/yK9xofMF2Kq7wdHakWpbS76RKpjm5BPUciWids55f9Rrk7OZETbw==
 - ajv@8.20.0 — MIT — https://github.com/ajv-validator/ajv — sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==
 - ajv-formats@3.0.1 — MIT — https://github.com/ajv-validator/ajv-formats — sha512-8iUql50EUR+uUcdRQ3HDqa6EVyo3docL8g5WJ3FNcWmu62IbkGUue/pEyLBW8VGKKucTPgqeks4fIU1DA4yowQ==
 - ansi-regex@5.0.1 — MIT — https://github.com/chalk/ansi-regex — sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==
@@ -286,6 +287,7 @@ PACKAGES
 - fontkit@2.0.4 — MIT — https://github.com/foliojs/fontkit — sha512-syetQadaUEDNdxdugga9CpEYVaQIxOwk7GlwZWWZ19//qW4zE5bknOKeMBDYAASwnpaSHKJITRLMF9m1fp3s6g==
 - form-data@4.0.6 — MIT — https://github.com/form-data/form-data — sha512-vKatAh4SlVfgbv+YtmhiRjhEMJsYpsG1Y2rMQtR+SVSbytsSD1YGzDIcrAJmdFec88u/+VoGmxnl+80gL1tRCQ==
 - forwarded@0.2.0 — MIT — https://github.com/jshttp/forwarded — sha512-buRG0fpBtRHSTCOASe6hD258tEubFoRLb4ZNA6NxMVHNw2gOcwHo9wyablzMzOA5z9xA9L1KNjk/Nt6MT9aYow==
+- fractional-indexing@4.0.0 — CC0-1.0 — https://github.com/rocicorp/fractional-indexing — sha512-Nr2P1Yyaj2sy1Qdt/wI3GcByxrUdbSKg5+cGvw8f18hT2SkQt6V72iOjBpk7IO3UkzBsdlGRs2a4z6dLrJprgw==
 - fresh@2.0.0 — MIT — https://github.com/jshttp/fresh — sha512-Rx/WycZ60HOaqLKAi6cHRKKI7zxWbJ31MhntmtwMoaTeF7XFH9hhBp8vITaMidfljRQ6eYWCKkaTK+ykVJHP2A==
 - fs-extra@10.1.0 — MIT — https://github.com/jprichardson/node-fs-extra — sha512-oRXApq54ETRj4eMiFzGnHWGy+zo5raudjuxN0b8H7s/RU2oW0Wvsx9O0ACRN/kRq9E8Vu/ReskGB5o3ji+FzHQ==
 - fsevents@2.3.3 — MIT — https://github.com/fsevents/fsevents — sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==
@@ -572,6 +574,7 @@ PACKAGES WITH MANIFEST-ONLY LICENSE EVIDENCE
 
 - @ai-sdk/provider-utils@5.0.59 — declared Apache-2.0 — https://github.com/vercel/ai
 - @ai-sdk/provider-utils@5.0.88 — declared Apache-2.0 — https://github.com/vercel/ai
+- @ai-sdk/provider-utils@5.0.92 — declared Apache-2.0 — https://github.com/vercel/ai
 - @esbuild/darwin-arm64@0.25.11 — declared MIT — https://github.com/evanw/esbuild
 - @esbuild/darwin-arm64@0.25.12 — declared MIT — https://github.com/evanw/esbuild
 - @img/sharp-libvips-darwin-arm64@1.3.4 — declared LGPL-3.0-or-later — https://github.com/lovell/sharp-libvips
@@ -11555,8 +11558,8 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----- LICENSE a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499 -----
-Applies to: type-fest@4.41.0
-Installed file names: license-cc0
+Applies to: fractional-indexing@4.0.0, type-fest@4.41.0
+Installed file names: LICENSE, license-cc0
 
 Creative Commons Legal Code
 
@@ -12911,7 +12914,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----- LICENSE b4f9adb7c568904834d0dd6cc98d16c390d21ca32fc17ae7a267715269bd5529 -----
-Applies to: @ai-sdk/alibaba@2.0.99, @ai-sdk/anthropic@4.0.115, @ai-sdk/cerebras@3.0.101, @ai-sdk/cohere@4.0.91, @ai-sdk/deepinfra@3.0.102, @ai-sdk/deepseek@3.0.94, @ai-sdk/fireworks@3.0.104, @ai-sdk/gateway@4.0.162, @ai-sdk/google@4.0.94, @ai-sdk/groq@4.0.91, @ai-sdk/minimax@3.0.92, @ai-sdk/mistral@4.0.95, @ai-sdk/moonshotai@3.0.100, @ai-sdk/openai-compatible@3.0.100, @ai-sdk/openai@4.0.130, @ai-sdk/provider@4.0.27, @ai-sdk/provider@4.0.40, @ai-sdk/togetherai@3.0.103, @ai-sdk/xai@5.0.57, @ai-sdk/zai@3.0.64, ai@7.0.189
+Applies to: @ai-sdk/alibaba@2.0.104, @ai-sdk/anthropic@4.0.120, @ai-sdk/cerebras@3.0.106, @ai-sdk/cohere@4.0.97, @ai-sdk/deepinfra@3.0.107, @ai-sdk/deepseek@3.0.98, @ai-sdk/fireworks@3.0.109, @ai-sdk/gateway@4.0.167, @ai-sdk/google@4.0.94, @ai-sdk/groq@4.0.95, @ai-sdk/minimax@3.0.97, @ai-sdk/mistral@4.0.99, @ai-sdk/moonshotai@3.0.104, @ai-sdk/openai-compatible@3.0.105, @ai-sdk/openai@4.0.134, @ai-sdk/provider@4.0.27, @ai-sdk/provider@4.0.40, @ai-sdk/togetherai@3.0.108, @ai-sdk/xai@5.0.62, @ai-sdk/zai@3.0.69, ai@7.1.5
 Installed file names: LICENSE
 
 Copyright 2023 Vercel, Inc.
@@ -14304,7 +14307,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----- LICENSE d5beb67bc971990bb8cfb69dbe2fb5ec705c15eda0a3497170454c05b0af83f0 -----
-Applies to: ai-sdk-ollama@4.5.0
+Applies to: ai-sdk-ollama@4.7.0
 Installed file names: LICENSE
 
 MIT License

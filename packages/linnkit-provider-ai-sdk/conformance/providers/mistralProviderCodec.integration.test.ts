@@ -38,7 +38,14 @@ describe('dedicated Provider package codec conformance', () => {
             })],
           },
           finishReason: 'tool_calls',
-          extra: { usage: { prompt_tokens: 17, completion_tokens: 6, total_tokens: 23 } },
+          extra: {
+            usage: {
+              prompt_tokens: 17,
+              completion_tokens: 6,
+              total_tokens: 23,
+              completion_tokens_details: { reasoning_tokens: 2 },
+            },
+          },
         }),
       ],
       secondResponse: [
@@ -56,7 +63,7 @@ describe('dedicated Provider package codec conformance', () => {
     expectChatCompletionsToolRoundTrip(result, {
       model: 'mistral-small-latest',
       reasoningText: '先读取文件。',
-      usage: { inputTokens: 17, outputTokens: 6 },
+      usage: { inputTokens: 17, outputTokens: 6, reasoningTokens: 2 },
       messages: [
         { role: 'user', content: [{ type: 'text', text: '读取文件' }] },
         {
