@@ -46,7 +46,6 @@ const seededTurnCount = [
   'project-creation',
 ].includes(scenario) ? 1 : 24;
 const resourceLinkConversationId = 'e2e-conversation-a';
-const resourceLinkWorkspaceDocumentId = '2f86c591-99de-4ec1-bc75-118167b76bd8';
 const resourceLinkWorkspaceTitle = 'E2E 真实标题.md';
 const resourceLinkConversationLocator = 'conversation:/renders/预览图.png';
 const resourceLinkHostFile = join(tempRoot, '外部报告.pdf');
@@ -239,37 +238,6 @@ function seedConversations(projectId) {
         subrun_id, source_event_id, kind, timestamp, payload_json
       ) VALUES (?, ?, ?, ?, ?)
     `);
-
-    if (scenario === 'resource-link' || scenario === 'project-creation') {
-      db.prepare(`
-        INSERT INTO workspace_nodes (
-          id, project_id, parent_id, type, name, icon, created_at, updated_at,
-          deleted_at, last_opened_at, access_count, tags
-        ) VALUES (?, ?, NULL, 'document', ?, NULL, ?, ?, NULL, NULL, 0, NULL)
-      `).run(resourceLinkWorkspaceDocumentId, projectId, resourceLinkWorkspaceTitle, now, now);
-      db.prepare(`
-        INSERT INTO document_versions (
-          id, node_id, version_number, content_json, char_count, created_at, author_id
-        ) VALUES (?, ?, 1, ?, ?, ?, 'e2e')
-      `).run(
-        'e2e-resource-link-document-version',
-        resourceLinkWorkspaceDocumentId,
-        JSON.stringify({
-          type: 'doc',
-          content: [{
-            type: 'rootBlock',
-            attrs: { id: 'e2e-resource-link-root' },
-            content: [{
-              type: 'baseBlock',
-              attrs: { id: 'e2e-resource-link-base', blockType: 'base' },
-              content: [{ type: 'text', text: '资源链接跳转成功' }],
-            }],
-          }],
-        }),
-        8,
-        now,
-      );
-    }
 
     for (const [conversationIndex, conversationId] of ['e2e-conversation-a', 'e2e-conversation-b'].entries()) {
       const title = conversationIndex === 0 ? 'E2E 对话 A' : 'E2E 对话 B';
@@ -1129,7 +1097,22 @@ async function runConversationAnswerCopyFeedback(cdp, rendererErrors) {
   });
 }
 
-async function runConversationResourceLinks(cdp, rendererErrors) {
+// 走正式创建入口，让项目节点和初始正文随同一事务写入，夹具无需跟踪表结构。
+async function createProjectDocument(cdp, projectId) {
+  return evaluate(cdp, `(async () => {
+    const { workspaceGateway } = await import('/apps/renderer/shared/ipc/workspaceGateway.ts');
+    const result = await workspaceGateway['create-document']({
+      projectId: ${JSON.stringify(projectId)},
+      name: ${JSON.stringify(resourceLinkWorkspaceTitle)},
+      markdown: '资源链接跳转成功',
+      nameConflict: 'reject',
+    });
+    if (!result.success) throw new Error(result.error);
+    return result.data.documentId;
+  })()`);
+}
+
+async function runConversationResourceLinks(cdp, rendererErrors, documentId) {
   const admission = await evaluate(cdp, `window.electronAPI.resolveConversationFileLink({
     conversation_id: ${JSON.stringify(resourceLinkConversationId)},
     locator: ${JSON.stringify(resourceLinkConversationLocator)},
@@ -1220,7 +1203,7 @@ async function runConversationResourceLinks(cdp, rendererErrors) {
     () => evaluate(cdp, `(async () => {
       const { useLayoutStore } = await import('/apps/renderer/app/layout/store/layoutStore.ts');
       const activeDocument = useLayoutStore().state.activeDocument;
-      return activeDocument?.id === ${JSON.stringify(resourceLinkWorkspaceDocumentId)}
+      return activeDocument?.id === ${JSON.stringify(documentId)}
         && activeDocument?.projectId !== undefined;
     })()`),
     'Workspace 资源链接进入应用内文档',
@@ -1538,6 +1521,7 @@ async function run() {
 
     if (scenario === 'project-creation') {
       if (sourceDatabasePath) throw new Error('项目侧栏门禁仅使用隔离 fixture');
+      const documentId = await createProjectDocument(cdp, projectId);
       await cdp.send('Page.bringToFront');
       await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
       await clickConversation(cdp, 'E2E 对话 A');
@@ -1545,11 +1529,11 @@ async function run() {
       await evaluate(cdp, `(async () => {
         const { getWorkspaceNavigationPort } = await import('/apps/renderer/shared/ports/workspaceNavigationPort.ts');
         await getWorkspaceNavigationPort().openDocument({
-          documentId: ${JSON.stringify(resourceLinkWorkspaceDocumentId)},
+          documentId: ${JSON.stringify(documentId)},
           projectId: ${JSON.stringify(projectId)}, type: 'editor',
         });
       })()`);
-      const createdProjectId = await runCreateProjectAfterDocumentOpen({ cdp, evaluate, waitFor, documentId: resourceLinkWorkspaceDocumentId });
+      const createdProjectId = await runCreateProjectAfterDocumentOpen({ cdp, evaluate, waitFor, documentId });
       await runEmptyProjectExpansion({ cdp, evaluate, projectId: createdProjectId });
       await assertRendererHealthy(cdp, rendererErrors, '项目创建与空历史展开');
       cdp.close();
@@ -1561,8 +1545,9 @@ async function run() {
       if (sourceDatabasePath) {
         throw new Error('资源链接门禁使用隔离 fixture，不接受外部数据库快照');
       }
-      await runConversationResourceLinks(cdp, rendererErrors);
-      const createdProjectId = await runCreateProjectAfterDocumentOpen({ cdp, evaluate, waitFor, documentId: resourceLinkWorkspaceDocumentId });
+      const documentId = await createProjectDocument(cdp, projectId);
+      await runConversationResourceLinks(cdp, rendererErrors, documentId);
+      const createdProjectId = await runCreateProjectAfterDocumentOpen({ cdp, evaluate, waitFor, documentId });
       // 删除门禁使用刚创建的普通项目；默认项目不可删除。只调整隔离 fixture 的会话归属。
       const fixtureDb = openNodeDatabase();
       try {
