@@ -35,29 +35,9 @@
   justify-content: flex-end;
 }
 
-.model-details-content .settings-input {
+/* 公共输入框默认占满容器；详情弹窗里的值控件统一定宽，与数字输入同列对齐。 */
+.model-details-content .model-details-text-input {
   width: 160px;
-  height: 28px;
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-prose);
-  color: var(--color-text-primary);
-  background-color: var(--color-bg-field);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  transition: border-color var(--duration-medium) var(--ease-standard);
-}
-
-/* 底色在静止、悬停、聚焦时保持不变（与 renderer-ui 输入框一致），聚焦只加强调色描边。 */
-.model-details-content .settings-input:focus:not(:disabled) {
-  border-color: var(--color-accent);
-  outline: none;
-}
-
-.model-details-content .settings-input:disabled {
-  color: var(--color-text-muted);
-  cursor: not-allowed;
-  background-color: var(--color-bg-disabled);
-  opacity: 0.6;
 }
 
 .model-details-content .info-text {
