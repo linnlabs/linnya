@@ -61,6 +61,8 @@ export function cloneConversationMessage(message: BaseMessage): BaseMessage {
       return { ...message, metadata: { ...message.metadata } };
     case 'command_permission_change':
       return { ...message, metadata: { ...message.metadata } };
+    case 'context_injection':
+      return { ...message, metadata: { ...message.metadata } };
     case 'execution_notice':
       return { ...message, metadata: { ...message.metadata } };
     case 'history_summary':

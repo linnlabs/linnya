@@ -7,7 +7,7 @@ import { ConversationUserMessageMetadataSchema } from '@app/schemas';
 
 /**
  * @description
- * 使用事实 ID 投影用户输入和通知。首问由 Host 接纳回执确认，补充输入由 Runtime SSE 送达。
+ * 使用事实 ID 投影用户输入。首问由 Host 接纳回执确认，补充输入由 Runtime SSE 送达。
  */
 export function projectUserInputEvent(
   state: MessageProjectionState,
@@ -28,7 +28,6 @@ export function projectUserInputEvent(
       activity: event.metadata?.activity,
       extension: event.metadata?.extension,
       sender: event.metadata?.sender,
-      input_source: event.metadata?.input_source,
       delivery: event.delivery,
       ui: event.metadata?.ui,
       turn_id: event.turn_id,

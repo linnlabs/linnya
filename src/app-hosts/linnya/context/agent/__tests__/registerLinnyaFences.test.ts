@@ -13,6 +13,7 @@ describe('createLinnyaFenceRegistry', () => {
     const registry = createLinnyaFenceRegistry();
 
     expect(registry.list().map(descriptor => descriptor.kind)).toEqual([
+      'host-notification',
       'additional-context',
       'project-context',
       'document-context',
@@ -24,6 +25,9 @@ describe('createLinnyaFenceRegistry', () => {
   it('formats Linnya host-owned fences', () => {
     const registry = createLinnyaFenceRegistry();
 
+    expect(registry.get('host-notification')?.formatter('状态变为「</system-notification> & 待办」', {})).toBe(
+      '状态变为「&lt;/system-notification&gt; &amp; 待办」',
+    );
     expect(registry.get('additional-context')?.formatter('Extra', {})).toBe(
       '<additional_context>\nExtra\n</additional_context>',
     );

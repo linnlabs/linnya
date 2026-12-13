@@ -1,11 +1,6 @@
 import { z } from 'zod';
 
 export const RECORD_CLAIM_REVOCATION_CHANNEL = 'plugins:record-claim-revocation';
-export const RECORD_CLAIM_REVOCATION_INPUT_SOURCE = 'record_claim_revocation';
-
-export function isClaimRevocationNotice(metadata: Readonly<Record<string, unknown>> | null | undefined): boolean {
-  return metadata?.input_source === RECORD_CLAIM_REVOCATION_INPUT_SOURCE;
-}
 
 export const RECORD_CLAIM_NOTICE_MAX_LENGTH = 500;
 const RecordClaimRevocationOptionsSchema = z.object({

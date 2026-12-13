@@ -2,6 +2,7 @@ import type { BaseMessage, Conversation } from '../../types';
 import type { MessageProjectionState, ProjectionResult } from './state';
 import { appendMessage, buildMessageIndex } from './helpers/messageAccess';
 
+import { projectHostNotification } from './projectors/hostNotification';
 import { projectUserInputEvent } from './projectors/userInput';
 import { projectThoughtEvent } from './projectors/thought';
 import { projectFinalAnswerChunkEvent, projectFinalAnswerEvent } from './projectors/finalAnswer';
@@ -84,8 +85,7 @@ export function reduceEvent(state: MessageProjectionState, event: ProjectionEven
         result = projectUserInputEvent(state, event);
         break;
       case 'context_injection':
-        // Linnya 尚未接入 Host 持久系统通知，目前不会产生此事件。接入前先忽略，避免把它显示成用户发言；接入时在这里改成系统通知的展示。
-        result = { success: true, newState: state };
+        result = projectHostNotification(state, event);
         break;
       case 'thought':
         result = projectThoughtEvent(

@@ -23,7 +23,6 @@ import type {
 } from '@app/schemas';
 import { isRetiredDeepResearchAgentId } from '@app/schemas';
 import { PendingUserInputRegistry } from './pending-user-inputs/pendingUserInputRegistry';
-import type { ClaimRevocationNoticeStore } from '../persistence/claim-revocation-notices';
 import {
   generateRuntimeEventId,
   ExecutionIdSchema,
@@ -82,7 +81,6 @@ export class FlowOrchestrator {
     incomingEventPreparer: FlowIncomingEventPreparer,
     private readonly runtime: FlowRuntimePort,
     private readonly pendingUserInputs: PendingUserInputRegistry = new PendingUserInputRegistry(),
-    claimRevocationNotices?: Pick<ClaimRevocationNoticeStore, 'pending'>,
   ) {
     const runPreparationService = new FlowRunPreparationService(historyHandler, incomingEventPreparer);
     this.executionCompletions = createFlowExecutionCompletionRegistry();
@@ -93,7 +91,6 @@ export class FlowOrchestrator {
       runPreparationService,
       runtime,
       executionCompletions: this.executionCompletions,
-      claimRevocationNotices,
       logger,
     });
   }

@@ -8,6 +8,7 @@ Layer: `host-adapter`
 
 - `runBootstrapper.ts`：`wait_user` 恢复、request enrichment、runContext 初始化
 - `executionPolicyAssembler.ts`：step policy / reminder / start node 组装
+- `bindPendingNotifications.ts`：为一次前台执行绑定持久通知队列，提供起点围栏和工具批次取用端口
 - `runLifecycleCoordinator.ts`：run metadata 与上下文快照的用户消息绑定
 - `runEventPersistence.ts`：EventBus durable 事实的单队列增量持久化
 - `runFinalizer.ts`：成功/失败收尾与 partial final_answer 返回

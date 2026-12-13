@@ -5,7 +5,6 @@ import type { Logger } from 'src/shared/logger';
 import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/contracts';
 import { resolveRunnableDefinitionForAgentSpec, runnableDefinitionToAgentSpec } from '../../runtime/agentDefinitionToAgentSpec';
 import type { RunDescriptor } from '../../../application/run-resumption';
-import type { ClaimRevocationNoticeStore } from '../../persistence/claim-revocation-notices';
 import { resolveTurnId } from '../agent-runner/runBootstrapper';
 import type { FlowCommand } from '../definitions/flowCommand';
 import { FlowHostSessionService } from '../flow.host-session.service';
@@ -42,7 +41,6 @@ export function createFlowRunExecutor({
   runPreparationService,
   runtime,
   executionCompletions,
-  claimRevocationNotices,
   logger,
 }: {
   readonly agentRunner: FlowAgentRunnerPort;
@@ -51,7 +49,6 @@ export function createFlowRunExecutor({
   readonly runPreparationService: FlowRunPreparationService;
   readonly runtime: FlowRuntimePort;
   readonly executionCompletions: FlowExecutionCompletionRegistry;
-  readonly claimRevocationNotices?: Pick<ClaimRevocationNoticeStore, 'pending'>;
   readonly logger: Pick<Logger, 'info' | 'error'>;
 }) {
   return async function execute(
@@ -184,7 +181,6 @@ export function createFlowRunExecutor({
                         agentSpec: runnableDefinitionToAgentSpec(definition),
                         lane: runLane,
                         visibility: eventVisibility,
-                        claimRevocationNotices,
                         signal,
                       });
                       recoveryInputs = admitted.descriptor;
@@ -240,8 +236,7 @@ export function createFlowRunExecutor({
             return { resolvedRunHandle, incomingBatch, hostPorts };
           }
         );
-        const { resolvedRunHandle, hostPorts } = admittedRun;
-        let { incomingBatch } = admittedRun;
+        const { resolvedRunHandle, hostPorts, incomingBatch } = admittedRun;
         if (shouldPersist && runtime.runDescriptors) {
           if (command.kind === 'resume') {
             recoveryInputs =
@@ -260,16 +255,6 @@ export function createFlowRunExecutor({
         if (command.kind === 'resume' && resumeClaim && recoveryInputs) {
           const admission = runtime.runAdmissionCommit;
           if (!admission) throw new Error('Durable interaction admission is unavailable');
-          const notices = recoveryInputs.options?.run_lane !== 'auxiliary' && recoveryInputs.options?.event_visibility !== 'none'
-            ? claimRevocationNotices?.pending(conversationId, resolvedRunHandle.runId)
-            : undefined;
-          // 最后一个工具等待响应时，恢复会直接走模型，Linnkit 不再进入 ToolNode。
-          // 响应本身就是这批的最后一个结果，通知和响应一并提交才能保留同一送达语义。
-          if (notices?.length && await agentRunner.willResumeInteractionToModel?.(
-            resolvedRunHandle.runId, command.interaction.checkpointRevision,
-          )) {
-            incomingBatch = hostSession.appendClaimRevocationNotices(incomingBatch, turnId, notices);
-          }
           await resumeClaim.activate({
             executionId: hostSession.sequencer.getExecutionId(),
             inputEventIds: incomingBatch.events.map(event => event.id),

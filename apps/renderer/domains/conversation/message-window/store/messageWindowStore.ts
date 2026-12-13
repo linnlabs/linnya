@@ -69,7 +69,7 @@ function cloneRetainedTargetRow(
   row: WindowMessageRow,
   options: { readonly content?: string; readonly replacement?: BaseMessage },
 ): StoredWindowMessageRow {
-  if (row.dto.message_type === 'client_notice' || row.dto.message_type === 'command_permission_change') {
+  if (row.dto.message_type === 'context_injection' || row.dto.message_type === 'client_notice' || row.dto.message_type === 'command_permission_change') {
     return markRaw({ ...row, dto: row.dto, message: cloneConversationMessage(row.message) });
   }
   const replacement = options.replacement;

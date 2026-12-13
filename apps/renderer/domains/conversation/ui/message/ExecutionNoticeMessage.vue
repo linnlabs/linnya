@@ -23,7 +23,7 @@
       </template>
     </span>
     <details
-      v-if="message.metadata.error_code"
+      v-if="message.type === 'execution_notice' && message.metadata.error_code"
       class="execution-notice__details"
     >
       <summary>{{ conversationMessage('conversation.retry.details') }}</summary>
@@ -39,24 +39,31 @@ import {
   ExecutionProgressText,
   useMessageExecutionActivity,
 } from '../../shared/execution-presentation';
-import type { ExecutionNoticeMessage } from '../../features/error-surface/definitions/executionNotice';
+import type { BaseMessage } from '../../types';
 import {
   projectExecutionNoticePresentation,
   isExecutionNoticeExecuting,
 } from '../../features/error-surface/functions/projectExecutionNoticePresentation';
 import { useConversationLocalization } from '../useConversationLocalization';
-const props = defineProps<{ message: ExecutionNoticeMessage }>();
+const props = defineProps<{ message: Extract<BaseMessage, { type: 'execution_notice' | 'context_injection' }> }>();
 const { conversationMessage } = useConversationLocalization();
 const now = ref(Date.now());
 const activity = useMessageExecutionActivity(() => props.message.metadata.run_id);
-const presentation = computed(() =>
-  projectExecutionNoticePresentation(
+const presentation = computed<ReturnType<typeof projectExecutionNoticePresentation>>(() => {
+  if (props.message.type === 'context_injection') {
+    return {
+      text: conversationMessage('conversation.hostNotification', { content: props.message.content }),
+      active: false,
+      failed: false,
+    };
+  }
+  return projectExecutionNoticePresentation(
     props.message.metadata,
     now.value,
     conversationMessage,
     isExecutionNoticeExecuting(props.message.metadata, activity.value)
-  )
-);
+  );
+});
 const timer = useRepeatingTimer();
 watch(
   () => presentation.value.active,

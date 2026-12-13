@@ -31,6 +31,10 @@ Layer: `app-host`
 HistoryBuilder 投影后由 registry admission 校验。Host request schema 必须保留该字段，使
 run descriptor、冻结系统提示与 root adapter 读取同一范围；恢复不能用新请求重算。
 
+## 持久系统通知
+
+`host-notification` 在 `agent/registerLinnyaFences.ts` 登记，正文由 Host 转义。Graph、Agent 任务、消息编排和最终格式化共用 `linnyaFenceRegistry`。只有 Host 持久队列给出的通知带 `notificationId`，运行中由独立端口提供。Linnkit 在格式化时为每条通知加上系统标记，模型协议角色为 `user`，时间线角色为 `system`。送达和回放规则见 [Linnkit 持久系统通知](https://github.com/linnlabs/linnkit/blob/main/docs/integration/host-notifications.md)。
+
 ## 当前轮文档上下文
 
 Linnya host 会把当前轮的页面上下文、文档片段、引用内容等产品语义转换成 `fences[]`，再交给 linnkit 的 context manager 组装进最终 LLM messages。

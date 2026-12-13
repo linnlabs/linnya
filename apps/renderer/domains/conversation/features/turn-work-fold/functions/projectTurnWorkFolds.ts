@@ -157,6 +157,7 @@ function isProcessRow(
     case 'user_input':
     case 'final_answer':
     case 'client_notice':
+    case 'context_injection':
     case 'command_permission_change':
       return false;
   }

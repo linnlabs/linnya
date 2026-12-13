@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { RECORD_CLAIM_REVOCATION_CHANNEL, isClaimRevocationNotice, type RecordClaimRevocationTarget } from '@app/schemas';
-import { RunIdSchema, type RoutedRuntimeEvent, type SSEUserInputEvent } from '@linnlabs/linnkit/contracts';
+import { RECORD_CLAIM_REVOCATION_CHANNEL, WorkspaceEditFileResultSchema, type RecordClaimRevocationTarget } from '@app/schemas';
+import { RunIdSchema, type RoutedRuntimeEvent, type SSEContextInjectionEvent } from '@linnlabs/linnkit/contracts';
 import { resetAgentRuntimeSingletonsForTest } from 'src/electron-main/services/agentRuntimeSingletons';
 import { readStoredCommandActor, withActionActor } from 'src/domains/action-ledger';
 import { clearBackendPluginIpcHandlersForPlugin, registerBackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
@@ -30,6 +30,18 @@ const secondNotice = '任务「第05章」被改为待办，你的领取已结�
 const edit = { toolCalls: [{ id: 'edit-chapter', name: 'edit_file', arguments: {
   locator: 'workspace:/chapter.md', old_string: 'before', new_string: 'after',
 } }] };
+// 进程重建后，展开工具卡片仍须能按正式文档编辑合同读取整轮历史。
+const editResult = JSON.stringify(WorkspaceEditFileResultSchema.parse({
+  observation: 'Chapter tool result',
+  data: {
+    source_kind: 'workspace_vfs', locator: 'workspace:/chapter.md', inode: 'workspace:chapter',
+    documentId: 'chapter', replaced: 1,
+    node: {
+      name: 'chapter.md', locator: 'workspace:/chapter.md', inode: 'workspace:chapter',
+      type: 'document', source: 'workspace_node', is_virtual: false, parent_id: 'folder', updated_at: 1,
+    },
+  },
+}));
 let directory: string;
 let fixture: Harness | undefined;
 
@@ -105,7 +117,7 @@ function createReview(f: Harness, runId: string, notices: readonly string[], sto
 }
 
 function realtimeNotices(events: readonly ConversationRealtimeEvent[]) {
-  return events.filter((event): event is SSEUserInputEvent => event.type === 'user_input').filter(event => isClaimRevocationNotice(event.metadata));
+  return events.filter((event): event is SSEContextInjectionEvent => event.type === 'context_injection');
 }
 
 function modelMessages(f: Harness, call: number) {
@@ -114,18 +126,31 @@ function modelMessages(f: Harness, call: number) {
   return JSON.stringify(modelCall.messages);
 }
 
-async function expectTimeline(f: Harness, realtime: readonly ConversationRealtimeEvent[], expected: readonly string[]) {
-  const { events } = await f.eventStore.readEvents(conversationId, { limit: 100 });
-  const facts = events.filter((event): event is Extract<RoutedRuntimeEvent, { type: 'user_input' }> => event.type === 'user_input')
-    .filter(event => isClaimRevocationNotice(event.metadata));
-  expect(facts.map(event => event.raw_content)).toEqual(expected);
-  const live = realtimeNotices(realtime);
-  expect(live.map(event => [event.id, event.content, event.run_id])).toEqual(facts.map(event => [event.id, event.raw_content, event.run_id]));
+function expectModelNotices(f: Harness, call: number, expected: readonly string[]) {
+  const messages = f.ai.getCalls()[call].messages;
+  const notifications = messages.filter(message => message.role === 'user')
+    .filter(message => message.content.some(block => block.type === 'text' && block.text.includes('<system-notification')));
+  expect(notifications.map(({ role, content }) => ({ role, content }))).toEqual(expected.map(text => ({
+    role: 'user', content: [{ type: 'text', text: `<system-notification source="host">\n${text}\n</system-notification>` }],
+  })));
+}
 
+async function expectTimeline(f: Harness, realtime: readonly ConversationRealtimeEvent[], expected: readonly string[], delivery: 'run_start' | 'mid_run' = 'run_start') {
+  const { events } = await f.eventStore.readEvents(conversationId, { limit: 100 });
+  const facts = events.filter((event): event is Extract<RoutedRuntimeEvent, { type: 'context_injection' }> => event.type === 'context_injection');
+  expect(facts.map(event => event.content)).toEqual(expected);
+  const live = realtimeNotices(realtime);
+  const identity = (event: SSEContextInjectionEvent) => [event.id, event.content, event.run_id, event.delivery];
+  expect(live.map(identity)).toEqual(facts.map(identity));
+  for (const event of facts) {
+    expect(event).toMatchObject({ source: 'host', delivery, fence_kind: 'host-notification' });
+    expect(events.some(input => input.type === 'user_input' && input.content.includes(event.content))).toBe(false);
+  }
   const tail = readTail(f.db, conversationId, 100);
   if (tail.status !== 'ready') throw new Error('Expected ready conversation history');
-  expect(tail.messages.filter(row => row.message_type === 'user_input' && isClaimRevocationNotice(row.payload))
-    .map(row => [row.message_id, row.content, row.run_id])).toEqual(live.map(event => [event.id, event.content, event.run_id]));
+  expect(tail.messages.filter(row => row.message_type === 'context_injection')
+    .map(row => [row.message_id, row.content, row.run_id, row.payload.delivery, row.role]))
+    .toEqual(live.map(event => [...identity(event), 'system']));
   const turns = readTurnIndex(f.db, conversationId);
   if (turns.status !== 'ready') throw new Error('Expected ready turn index');
   expect(turns.turns.every(turn => !facts.some(fact => fact.id === turn.anchor_message_id))).toBe(true);
@@ -140,7 +165,7 @@ it('工具批次结束并成功提交后，按撤回顺序向模型与时间线�
   vi.spyOn(SqliteExecutionCommit.prototype, 'forExecution').mockImplementation(function (this: SqliteExecutionCommit, run, execution) {
     const write = writer.call(this, run, execution);
     return async input => {
-      if (input.events.some(({ event }) => isClaimRevocationNotice(event.metadata))) {
+      if (input.events.some(({ event }) => event.type === 'context_injection')) {
         noticeCommitEntered.resolve();
         await finishNoticeCommit.promise;
       }
@@ -151,7 +176,7 @@ it('工具批次结束并成功提交后，按撤回顺序向模型与时间线�
   vi.spyOn(tool, 'run').mockImplementation(async () => {
     toolEntered.resolve();
     await finishTool.promise;
-    return JSON.stringify({ observation: 'Chapter tool result', data: {} });
+    return editResult;
   });
   const f = fixture = await createDurableFlowHarness(join(directory, 'workspace.sqlite'), [edit, { contentChunks: ['收到'] }], [tool]);
   const realtime: ConversationRealtimeEvent[] = [];
@@ -180,14 +205,15 @@ it('工具批次结束并成功提交后，按撤回顺序向模型与时间线�
   expect(prompt.indexOf('Chapter tool result')).toBeGreaterThan(-1);
   expect(prompt.indexOf(firstNotice)).toBeGreaterThan(prompt.indexOf('Chapter tool result'));
   expect(prompt.indexOf(secondNotice)).toBeGreaterThan(prompt.indexOf(firstNotice));
-  await expectTimeline(f, realtime, [firstNotice, secondNotice]);
+  expectModelNotices(f, 1, [firstNotice, secondNotice]);
+  await expectTimeline(f, realtime, [firstNotice, secondNotice], 'mid_run');
   expect((await f.eventStore.getConversationMetadata(conversationId))?.user_message_count).toBe(1);
 });
 
 it('checkpoint 写入失败会回滚通知事实，下一次新 run 仍能送达', async () => {
   const save = SqliteCheckpointer.prototype.saveInTransaction;
   const failNoticeCheckpoint = vi.spyOn(SqliteCheckpointer.prototype, 'saveInTransaction').mockImplementation(function (this: SqliteCheckpointer, key, state) {
-    if (state.local?.history?.some(event => isClaimRevocationNotice(event.metadata))) {
+    if (state.local?.history?.some(event => event.type === 'context_injection')) {
       throw new Error('工具边界写入失败');
     }
     save.call(this, key, state);
@@ -198,7 +224,7 @@ it('checkpoint 写入失败会回滚通知事实，下一次新 run 仍能送达
   vi.spyOn(tool, 'run').mockImplementation(async () => {
     toolEntered.resolve();
     await finishTool.promise;
-    return JSON.stringify({ observation: 'Done', data: {} });
+    return editResult;
   });
   const f = fixture = await createDurableFlowHarness(join(directory, 'workspace.sqlite'), [edit, { contentChunks: ['收到'] }], [tool]);
   const realtime: ConversationRealtimeEvent[] = [];
@@ -216,7 +242,39 @@ it('checkpoint 写入失败会回滚通知事实，下一次新 run 仍能送达
   await expectTimeline(f, realtime, []);
   failNoticeCheckpoint.mockRestore();
   await send(f, '继续', realtime);
-  expect(modelMessages(f, 1).split(firstNotice)).toHaveLength(2);
+  expectModelNotices(f, 1, [firstNotice]);
+  await expectTimeline(f, realtime, [firstNotice]);
+});
+
+it('空闲时撤回，起点断点提交失败后保留通知身份，下次在首问之后送达一次', async () => {
+  const f = fixture = await createDurableFlowHarness(join(directory, 'workspace.sqlite'), [
+    { contentChunks: ['初稿'] }, { contentChunks: ['收到'] },
+  ]);
+  const realtime: ConversationRealtimeEvent[] = [];
+  await send(f, '写一段', realtime);
+  const [run] = await f.runtime.supervisor.findByConversation(conversationId);
+  expect(await createReview(f, run.runId, [firstNotice]).invoke()).toEqual(['written']);
+  const save = SqliteCheckpointer.prototype.saveInTransaction;
+  let attemptedId: string | undefined;
+  const failure = vi.spyOn(SqliteCheckpointer.prototype, 'saveInTransaction').mockImplementation(function (this: SqliteCheckpointer, key, state) {
+    const notice = state.local?.history?.find(event => event.type === 'context_injection');
+    if (notice) {
+      attemptedId = notice.id;
+      throw new Error('初始断点写入失败');
+    }
+    save.call(this, key, state);
+  });
+  await expect(send(f, '再写一段', realtime)).rejects.toThrow('初始断点写入失败');
+  expect(attemptedId).toBeDefined();
+  expect(f.ai.getCalls()).toHaveLength(1);
+  await expectTimeline(f, realtime, []);
+  failure.mockRestore();
+  await send(f, '继续写作', realtime);
+  expectModelNotices(f, 1, [firstNotice]);
+  const prompt = modelMessages(f, 1);
+  expect(prompt.indexOf('继续写作')).toBeGreaterThan(-1);
+  expect(prompt.indexOf(firstNotice)).toBeGreaterThan(prompt.indexOf('继续写作'));
+  expect(realtimeNotices(realtime).map(event => event.id)).toEqual([attemptedId]);
   await expectTimeline(f, realtime, [firstNotice]);
 });
 
@@ -243,16 +301,23 @@ it.each(['普通发送', '编辑重发'])('外层回滚不留下通知，重建 
   expect(prompt).toContain('继续');
   expect(prompt.split(firstNotice)).toHaveLength(2);
   expect(prompt.split(secondNotice)).toHaveLength(2);
+  expectModelNotices(f, 0, [firstNotice, secondNotice]);
   await send(f, '下一步', realtime);
+  expectModelNotices(f, 1, [firstNotice, secondNotice]);
   expect(modelMessages(f, 1).split(firstNotice)).toHaveLength(2);
   await expectTimeline(f, realtime, [firstNotice, secondNotice]);
 });
 
-it('当询问是本批最后一个工具时，通知随交互响应提交，在恢复后的首个模型请求中送达', async () => {
+it.each([false, true])('交互恢复仅在整批工具结算时取通知，另有工具待执行=%s', async hasMoreTools => {
   const ask = { toolCalls: [{ id: 'ask-chapter', name: 'ask', arguments: {
     questions: [{ id: 'answer', type: 'text', question: '先写哪一章？' }],
   } }] };
-  const f = fixture = await createDurableFlowHarness(join(directory, 'workspace.sqlite'), [ask, { contentChunks: ['收到'] }], [new AskTool()]);
+  const tool = new EditFileTool();
+  vi.spyOn(tool, 'run').mockResolvedValue(editResult);
+  const f = fixture = await createDurableFlowHarness(join(directory, 'workspace.sqlite'), [
+    { toolCalls: hasMoreTools ? [...ask.toolCalls, ...edit.toolCalls] : ask.toolCalls },
+    { contentChunks: ['收到'] }, { contentChunks: ['继续'] },
+  ], [new AskTool(), tool]);
   const realtime: ConversationRealtimeEvent[] = [];
   await send(f, '编写第04章', realtime);
   const { run } = await f.flow.getActiveForegroundRun(conversationId);
@@ -275,13 +340,61 @@ it('当询问是本批最后一个工具时，通知随交互响应提交，在�
 
   const prompt = modelMessages(f, 1);
   expect(prompt.indexOf('第05章')).toBeGreaterThan(-1);
-  expect(prompt.indexOf(firstNotice)).toBeGreaterThan(prompt.indexOf('第05章'));
-  expect(prompt.split(firstNotice)).toHaveLength(2);
+  if (hasMoreTools) {
+    expectModelNotices(f, 1, [firstNotice]);
+    expect(prompt.indexOf('Chapter tool result')).toBeGreaterThan(-1);
+    expect(prompt.indexOf(firstNotice)).toBeGreaterThan(prompt.indexOf('Chapter tool result'));
+    await expectTimeline(f, realtime, [firstNotice], 'mid_run');
+    return;
+  }
+  expectModelNotices(f, 1, []);
+  await expectTimeline(f, realtime, []);
+  await send(f, '继续', realtime);
+  expectModelNotices(f, 2, [firstNotice]);
   await expectTimeline(f, realtime, [firstNotice]);
-  expect(realtimeNotices(realtime)[0]?.run_id).toBe(run.run_id);
 });
 
-it('停答等待原 run 完成取消屏障，并在下一次接纳时送达通知', async () => {
+it('暂停期间撤回，继续后在首批工具结算时送达，保留用户插话的独立身份', async () => {
+  const tool = new EditFileTool();
+  const entered = barrier();
+  const finish = barrier();
+  vi.spyOn(tool, 'run').mockImplementation(async () => {
+    entered.resolve();
+    await finish.promise;
+    return editResult;
+  });
+  const f = fixture = await createDurableFlowHarness(join(directory, 'workspace.sqlite'), [
+    { throwAfterEvents: new Error('Network interruption') }, edit, { contentChunks: ['收到'] },
+  ], [tool]);
+  const realtime: ConversationRealtimeEvent[] = [];
+  await send(f, '编写第04章', realtime);
+  const { run } = await f.flow.getActiveForegroundRun(conversationId);
+  if (!run?.pause?.settled || !run.execution_id) throw new Error('Expected durable pause');
+  expect(await createReview(f, run.run_id, [firstNotice]).invoke()).toEqual(['written']);
+  const continuing = f.flow.continueRun(run.run_id, {
+    conversation_id: conversationId, expected_execution_id: run.execution_id,
+    expected_updated_at: run.pause.updated_at,
+  }, event => realtime.push(event));
+  const steer = '只写提纲';
+  try {
+    await Promise.race([entered.promise, continuing]);
+    expectModelNotices(f, 1, []);
+    expect(await f.flow.steerRun(run.run_id, {
+      conversation_id: conversationId, input_id: 'evt_steer_after_pause', content: steer,
+    })).toMatchObject({ accepted: true });
+  } finally {
+    finish.resolve();
+    await continuing;
+  }
+  expectModelNotices(f, 2, [firstNotice]);
+  expect(modelMessages(f, 2).indexOf(steer)).toBeGreaterThan(modelMessages(f, 2).indexOf(firstNotice));
+  expect(realtime.filter(event => event.type === 'user_input' || event.type === 'context_injection'))
+    .toMatchObject([{ type: 'context_injection', content: firstNotice }, { type: 'user_input', content: steer }]);
+  await expectTimeline(f, realtime, [firstNotice], 'mid_run');
+  expect((await f.eventStore.getConversationMetadata(conversationId))?.user_message_count).toBe(2);
+});
+
+it('停答等待原 run 完成取消屏障，并在下一次回复起点送达通知', async () => {
   const entered = barrier();
   const aborted = barrier();
   const finishTool = barrier();
@@ -315,7 +428,7 @@ it('停答等待原 run 完成取消屏障，并在下一次接纳时送达通�
   expect(events).toContainEqual(expect.objectContaining({ type: 'tool_output', tool_call_id: 'edit-chapter', status: 'error' }));
   await expectTimeline(f, realtime, []);
   await send(f, '继续', realtime);
-  expect(modelMessages(f, 1).split(firstNotice)).toHaveLength(2);
+  expectModelNotices(f, 1, [firstNotice]);
   await expectTimeline(f, realtime, [firstNotice]);
   expect(realtimeNotices(realtime)[0]?.run_id).not.toBe(run.run_id);
 });

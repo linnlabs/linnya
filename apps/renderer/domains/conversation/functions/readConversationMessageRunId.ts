@@ -16,6 +16,7 @@ export function readConversationMessageRunId(message: BaseMessage): string | nul
       return message.metadata.run_id;
     case 'client_notice':
     case 'command_permission_change':
+    case 'context_injection':
     case 'execution_notice':
     case 'history_summary':
     case 'summarization_progress':

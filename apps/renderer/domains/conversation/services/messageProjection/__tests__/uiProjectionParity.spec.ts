@@ -34,7 +34,7 @@ interface EssentialMessage {
   readonly contextUsage?: unknown;
   readonly replacesMessageIds?: unknown;
   readonly userQuote?: unknown;
-  readonly inputSource?: unknown;
+  readonly hostNotification?: Extract<BaseMessage, { type: 'context_injection' }>['metadata'];
   readonly ui?: unknown;
   readonly activity?: unknown;
   readonly attachments?: BaseMessage['attachments'];
@@ -99,13 +99,14 @@ function normalizeFrontendMessage(message: BaseMessage): EssentialMessage {
     attachments: message.attachments,
   };
   switch (message.type) {
+    case 'context_injection':
+      return { ...common, hostNotification: message.metadata };
     case 'user_input':
       return {
         ...common,
         agentWork: message.metadata?.agent_work,
         contextUsage: message.metadata?.context_usage,
         userQuote: message.metadata?.user_quote,
-        inputSource: message.metadata?.input_source,
         activity: message.metadata?.activity,
       };
     case 'thought':
@@ -155,13 +156,14 @@ function normalizeBackendRow(row: UiMessageRow): EssentialMessage {
     attachments: row.attachments ?? undefined,
   };
   switch (row.messageType) {
+    case 'context_injection':
+      return { ...common, hostNotification: { ...row.payload, run_id: row.runId, turn_id: row.turnId } };
     case 'user_input':
       return {
         ...common,
         agentWork: row.payload?.agent_work,
         contextUsage: row.payload?.context_usage,
         userQuote: row.payload?.user_quote,
-        inputSource: row.payload?.input_source,
         activity: row.payload?.activity,
       };
     case 'thought':

@@ -35,6 +35,7 @@ export const ConversationTimelineMessageTypeSchema = z.enum([
   'history_summary',
   'client_notice',
   'execution_notice',
+  'context_injection',
   'command_permission_change',
 ]);
 export type ConversationTimelineMessageType = z.infer<typeof ConversationTimelineMessageTypeSchema>;
@@ -55,6 +56,7 @@ export const ConversationUiMessageIdentitySchema = z.discriminatedUnion('message
   z.object({ role: z.literal('system'), message_type: z.literal('history_summary') }),
   z.object({ role: z.literal('system'), message_type: z.literal('client_notice') }),
   z.object({ role: z.literal('system'), message_type: z.literal('execution_notice') }),
+  z.object({ role: z.literal('system'), message_type: z.literal('context_injection') }),
   z.object({ role: z.literal('system'), message_type: z.literal('command_permission_change') }),
 ]);
 export type ConversationUiMessageIdentity = z.infer<typeof ConversationUiMessageIdentitySchema>;
@@ -105,6 +107,7 @@ export function parseConversationUiMessageVariant(input: {
     case 'partial_answer':
       return { role: identity.role, type: identity.message_type };
     case 'client_notice':
+    case 'context_injection':
     case 'execution_notice':
     case 'command_permission_change':
     case 'history_summary':
@@ -135,12 +138,25 @@ export function parseConversationUiMessageKind(input: {
     case 'partial_answer':
       return { role: identity.role, messageType: identity.message_type };
     case 'client_notice':
+    case 'context_injection':
     case 'execution_notice':
     case 'command_permission_change':
     case 'history_summary':
       return { role: identity.role, messageType: identity.message_type };
   }
 }
+
+/** 时间线只展示 Host 正文及其送达事实，围栏格式和附加业务属性留在运行历史。 */
+export const ConversationHostNotificationPayloadSchema = z.strictObject({
+  source: z.literal('host'),
+  delivery: z.enum(['run_start', 'mid_run']),
+  fence_kind: z.string().min(1),
+});
+export const ConversationHostNotificationMetadataSchema = ConversationHostNotificationPayloadSchema.extend({
+  turn_id: z.string().min(1),
+  run_id: z.string().min(1),
+});
+export type ConversationHostNotificationMetadata = z.infer<typeof ConversationHostNotificationMetadataSchema>;
 
 const ConversationUiMessageCommonFields = {
   message_id: ConversationMessageIdSchema,
@@ -160,6 +176,16 @@ const ConversationUiMessageCommonFields = {
  * 所有读取边界必须 parse 这份 schema；不支持旧字段、旧 payload 形状或读取期兼容。
  */
 export const ConversationUiMessageSchema = z.discriminatedUnion('message_type', [
+  z.object({
+    ...ConversationUiMessageCommonFields,
+    role: z.literal('system'),
+    message_type: z.literal('context_injection'),
+    content: z.string().min(1),
+    payload: ConversationHostNotificationPayloadSchema,
+    attachments: z.never().optional(),
+    merge_key: z.null(),
+    presentation: z.null(),
+  }).strict(),
   z.object({
     ...ConversationUiMessageCommonFields,
     role: z.literal('system'),

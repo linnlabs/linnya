@@ -60,6 +60,19 @@ export function projectEventToUiRowOps(
   switch (event.type) {
     case 'user_input':
       return projectUserInput(event);
+    case 'context_injection':
+      return [{
+        op: 'insert',
+        row: buildRow(event, {
+          messageId: event.id,
+          role: 'system',
+          messageType: event.type,
+          content: event.content,
+          payload: { source: event.source, delivery: event.delivery, fence_kind: event.fence_kind },
+          mergeKey: null,
+          presentation: null,
+        }),
+      }];
     case 'thought':
       return projectThought(event, access);
     case 'final_answer':
@@ -95,7 +108,6 @@ function projectUserInput(event: Extract<RuntimeEvent, { type: 'user_input' }>):
     activity: readActivityBinding(event.metadata),
     extension: event.metadata?.extension,
     sender: event.metadata?.sender,
-    input_source: event.metadata?.input_source,
     delivery: event.delivery,
   }));
 
@@ -449,6 +461,7 @@ function buildRow(
       return { ...input, ...common };
     case 'partial_answer':
       return { ...input, ...common };
+    case 'context_injection':
     case 'execution_notice':
     case 'history_summary':
       return { ...input, ...common };

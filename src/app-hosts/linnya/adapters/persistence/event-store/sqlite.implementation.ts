@@ -46,7 +46,7 @@ import {
   parseStoredRuntimeEvent,
   serializeStoredRuntimeEvent,
 } from './functions/runtimeEventStorageCodec';
-import { isClaimRevocationNotice, readConversationSelectedAgentId, type ConversationSelectedAgentId } from '@app/schemas';
+import { readConversationSelectedAgentId, type ConversationSelectedAgentId } from '@app/schemas';
 import { parseConversationMetadata, readConversationOrigin } from './functions/conversationMetadata';
 import { SqliteSubrunTraceHistoryCleanup } from '../subrun-trace-history/sqliteSubrunTraceHistoryCleanup';
 import { ScheduledConversationFoldSchema } from '@app/schemas/scheduled-tasks';
@@ -142,7 +142,7 @@ function isConversationStatsEvent(event: RuntimeEvent): boolean {
 }
 
 function isUserMessage(event: RuntimeEvent): boolean {
-  return event.type === 'user_input' && !isClaimRevocationNotice(event.metadata);
+  return event.type === 'user_input';
 }
 
 export class SQLiteEventStore implements IEventStore {

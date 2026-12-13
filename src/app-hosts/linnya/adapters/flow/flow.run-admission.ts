@@ -5,8 +5,6 @@ import type { FlowAgentRunnerPort } from './flow.runner-handoff';
 import type { PreparedFlowRunInput } from './flow.run-preparation.service';
 import type { FlowHostSessionService } from './flow.host-session.service';
 import { externalSenderRunMetadata } from './functions/externalSenderRunMetadata';
-import type { ClaimRevocationNoticeStore } from '../persistence/claim-revocation-notices';
-import { runCompletesWithoutModel } from '../../application/run-resumption/functions/runCompletesWithoutModel';
 
 /** 原输入先物化，run / descriptor / incoming 在同一个 admission 事务进入事实库。 */
 export async function admitDurableFlowStart(input: {
@@ -20,7 +18,6 @@ export async function admitDurableFlowStart(input: {
   agentSpec: AgentSpec;
   lane: 'foreground' | 'auxiliary';
   visibility: 'conversation' | 'none';
-  claimRevocationNotices?: Pick<ClaimRevocationNoticeStore, 'pending'>;
   signal?: AbortSignal;
 }) {
   const admission = input.runtime.runAdmissionCommit;
@@ -28,8 +25,8 @@ export async function admitDurableFlowStart(input: {
   if (!admission || !prepare) throw new Error('Durable Flow admission is not assembled');
   const runId = generateRunId();
   input.host.bindRunIdentity({ runId, lane: input.lane, visibility: input.visibility });
-  let incoming = input.host.routeIncomingEventBatch(input.prepared.incomingBatch);
-  let descriptor = await prepare({
+  const incoming = input.host.routeIncomingEventBatch(input.prepared.incomingBatch);
+  const descriptor = await prepare({
     conversationId: input.conversationId,
     turnId: input.turnId,
     runId,
@@ -77,14 +74,6 @@ export async function admitDurableFlowStart(input: {
       ...externalSenderRunMetadata(input.request),
     },
     admissionCommit: (record, replacement) => {
-      // 在异步准备结束后读取，和接纳写入之间没有异步间隔。补充输入和首问进入同一份初始上下文。
-      const notices = input.lane === 'foreground' && input.visibility === 'conversation' && !runCompletesWithoutModel(input.prepared.effectiveOptions)
-        ? input.claimRevocationNotices?.pending(input.conversationId) ?? []
-        : [];
-      if (notices.length) {
-        incoming = input.host.appendClaimRevocationNotices(incoming, input.turnId, notices);
-        descriptor = { ...descriptor, incomingEventIds: incoming.events.map(event => event.id) };
-      }
       return admission.start({
         record,
         replacement,

@@ -368,6 +368,8 @@ function mapUiMessageToInternalRow(message: ConversationUiMessage, row: UiMessag
       };
     case 'client_notice':
       return { ...common, turnId: message.turn_id, runId: message.run_id, role: message.role, messageType: message.message_type, payload: message.payload };
+    case 'context_injection':
+      return { ...common, turnId: message.turn_id, runId: message.run_id, role: message.role, messageType: message.message_type, payload: message.payload };
     case 'execution_notice':
       return { ...common, turnId: message.turn_id, runId: message.run_id, role: message.role, messageType: message.message_type, payload: message.payload };
     case 'command_permission_change':

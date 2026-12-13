@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { RECORD_CLAIM_REVOCATION_INPUT_SOURCE } from '@app/schemas';
 import {
   formatConversationCreatedAt,
   formatConversationUserMessageCount,
@@ -22,7 +21,7 @@ describe('projectConversationInformation', () => {
       createdAt: 2,
       messages: [
         { type: 'user_input' },
-        { type: 'user_input', metadata: { input_source: RECORD_CLAIM_REVOCATION_INPUT_SOURCE } },
+        { type: 'context_injection' },
         { type: 'final_answer' },
         { type: 'user_input' },
       ],

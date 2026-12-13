@@ -818,10 +818,9 @@ export async function configureRoutes(
     });
     // 运行中插话：路由写入、Linnkit 在工具批次结算后取用，二者共用同一份待送达列表。
     const pendingUserInputs = new PendingUserInputRegistry();
-    const claimRevocationNotices = createClaimRevocationNoticeStore(db);
     const agentRunner = new AgentRunnerService(executor, dbService, {
       pendingUserInputs,
-      claimRevocationNotices,
+      claimRevocationNotices: createClaimRevocationNoticeStore(db),
       recovery: {
         bindings: executionCheckpoints,
         checkpointer,
@@ -857,7 +856,6 @@ export async function configureRoutes(
       incomingEventPreparer,
       agentRuntime,
       pendingUserInputs,
-      claimRevocationNotices
     );
     flowOrchestrator = initializedFlowOrchestrator;
     dependencies.registerClaimRevocationCancel(async (runId, conversationId) => {

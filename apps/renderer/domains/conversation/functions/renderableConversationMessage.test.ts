@@ -39,6 +39,8 @@ function message(overrides: {
     case 'tool_preamble':
     case 'partial_answer':
       return createTestAnswerMessage({ ...common, type, metadata: overrides.metadata });
+    case 'context_injection':
+      return { ...common, role: 'system', type, metadata: { run_id: 'run', turn_id: 'turn', source: 'host', delivery: 'run_start', fence_kind: 'host-notification' } };
     case 'execution_notice':
       return { ...common, role: 'system', type, metadata: { run_id: 'run', turn_id: 'turn', error_code: 'llm.network_error' } };
     case 'command_permission_change':
@@ -67,6 +69,12 @@ describe('renderableConversationMessage', () => {
     expect(isHiddenConversationMessage(hidden)).toBe(true);
     expect(isRenderableConversationMessage(hidden)).toBe(false);
     expect(hasRenderableConversationMessages([hidden])).toBe(false);
+  });
+
+  it('已送达的系统通知在时间线上保持可见', () => {
+    const notice = message({ type: 'context_injection' });
+    expect(shouldRenderConversationMessage(notice)).toBe(true);
+    expect(isRenderableConversationMessage(notice)).toBe(true);
   });
 
   it('只有档位变更记录的对话仍算空对话，但记录本身照常渲染', () => {

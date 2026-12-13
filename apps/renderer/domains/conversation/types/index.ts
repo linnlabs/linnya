@@ -6,6 +6,7 @@
 import type {
   ConversationUserInputCommittedEvent,
   ConversationExecutionNoticeMetadata,
+  ConversationHostNotificationMetadata,
   ConversationAttachmentRef,
   ConversationActivityBinding,
   ConversationCitationDependencySnapshot,
@@ -168,6 +169,12 @@ type ClientNoticeMessage = ConversationMessageFields & {
   localDelivery?: 'pending' | 'saved';
 };
 
+type HostNotificationMessage = ConversationMessageFields & {
+  role: 'system';
+  type: 'context_injection';
+  metadata: ConversationHostNotificationMetadata;
+};
+
 type ExecutionNoticeMessage = ConversationMessageFields & {
   role: 'system';
   type: 'execution_notice';
@@ -183,6 +190,7 @@ type CommandPermissionChangeMessage = ConversationMessageFields & {
 
 export type BaseMessage =
   | ClientNoticeMessage
+  | HostNotificationMessage
   | ExecutionNoticeMessage
   | CommandPermissionChangeMessage
   | UserMessage

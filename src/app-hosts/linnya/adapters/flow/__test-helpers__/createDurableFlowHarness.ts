@@ -151,10 +151,9 @@ export async function createDurableFlowHarness(
   });
   // 与生产装配一致：路由写入、Graph 在工具批次结算后取用，两边共用同一份待送达列表。
   const pendingUserInputs = new PendingUserInputRegistry();
-  const claimRevocationNotices = createClaimRevocationNoticeStore(db);
   const runner = new AgentRunnerService(engine, database, {
     pendingUserInputs,
-    claimRevocationNotices,
+    claimRevocationNotices: createClaimRevocationNoticeStore(db),
     ...createAgentRunnerRuntimeHarness({
       costCollector: runtime.costCollector,
       registeredChildRunInvoker: createRegisteredChildRunInvoker({
@@ -190,7 +189,6 @@ export async function createDurableFlowHarness(
     new FlowIncomingEventPreparer({ kind: 'disabled' }),
     runtime,
     pendingUserInputs,
-    claimRevocationNotices
   );
   return {
     flow,

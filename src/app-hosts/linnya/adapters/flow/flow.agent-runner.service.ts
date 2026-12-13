@@ -11,7 +11,8 @@
 
 import { Logger } from 'src/shared/logger';
 import type { PendingUserInputRegistry } from './pending-user-inputs/pendingUserInputRegistry';
-import { withClaimRevocationInputs } from './pending-user-inputs/claimRevocationInputs';
+import { linnyaFenceRegistry } from '../../context/agent/registerLinnyaFences';
+import { bindPendingNotifications } from './agent-runner/bindPendingNotifications';
 import type { ClaimRevocationNoticeStore } from '../persistence/claim-revocation-notices';
 import { clearDocumentReferenceMarkdownReader } from 'src/plugin-sdk/backend/documentReferences';
 import {
@@ -178,12 +179,6 @@ export class AgentRunnerService {
     return checkpoint.revision;
   }
 
-  async willResumeInteractionToModel(runId: string, checkpointRevision: number): Promise<boolean> {
-    const checkpoint = await this.engine.peekCheckpoint(runId);
-    return checkpoint?.nodeId === 'wait_user' && checkpoint.revision === checkpointRevision
-      && !checkpoint.local?.pendingToolCalls?.length;
-  }
-
   /** 接纳前物化一次；没有副作用工具或 Provider 调用，持久失败时不能给用户发送接纳回执。 */
   async prepareRecoveryInputs(input: FlowRunInputPreparation): Promise<RunDescriptor> {
     const bootstrap = await prepareRunBootstrap({
@@ -268,12 +263,13 @@ export class AgentRunnerService {
     const steers = this.runtime.pendingUserInputs?.portFor(runHandle.runId);
     const notices = this.runtime.claimRevocationNotices;
     const recoveryInputs = runRequest.recoveryInputs;
-    const revocationInputs = notices && hostPorts.executionCheckpointPort && recoveryInputs
+    const notifications = notices && hostPorts.executionCheckpointPort && recoveryInputs
       && recoveryInputs.options?.run_lane !== 'auxiliary' && recoveryInputs.options?.event_visibility !== 'none'
-      ? withClaimRevocationInputs(steers, () => notices.pending(conversationId, runHandle.runId))
+      && !runCompletesWithoutModel(recoveryInputs.options)
+      ? bindPendingNotifications(() => notices.pending(conversationId, runHandle.runId))
       : undefined;
     const scopedRuntimeEventSink: graph.RuntimeEventSink = (event, source) =>
-      runtimeEventSink(lifecycleCoordinator.enrichRuntimeEvent(revocationInputs?.decorate(event) ?? event), source);
+      runtimeEventSink(lifecycleCoordinator.enrichRuntimeEvent(event), source);
     const runtimeEventCommitPort = hostPorts.runtimeEventCommitPort;
     const scopedRuntimeEventCommitPort: graph.RuntimeEventCommitPort | undefined =
       runtimeEventCommitPort
@@ -498,8 +494,11 @@ export class AgentRunnerService {
               await runHandle.markRunning({ currentNode: startNode });
 
               logger.info(`Starting execution from ${startNode} node`);
+              // 起点通知由 Graph 随初始断点发布。恢复时只重新装配端口，已送达通知由历史提供。
+              const fences = execution.kind === 'start' && finalReq.currentUserEventId
+                ? notifications?.startFences() : undefined;
               const sessionLocal = {
-                request: finalReq,
+                request: fences?.length ? { ...finalReq, fences: [...(finalReq.fences ?? []), ...fences] } : finalReq,
                 history: executionHistory,
                 executorLocal,
                 newEvents,
@@ -534,7 +533,9 @@ export class AgentRunnerService {
                     )
                   : undefined,
                 // 运行中插话：一批工具结算后、回到模型前由 Linnkit 取用；暂停后继续与批准后继续同样装配。
-                pendingUserInputPort: revocationInputs?.port ?? steers,
+                pendingUserInputPort: steers,
+                pendingNotificationPort: notifications?.port,
+                notificationFenceRegistry: linnyaFenceRegistry,
               };
 
               logger.info('开始执行 GraphExecutor.runUntilYield');
@@ -560,6 +561,8 @@ export class AgentRunnerService {
                       summarizationCallbacks,
                       toolRecoveryPort: sessionLocal.toolRecoveryPort,
                       pendingUserInputPort: sessionLocal.pendingUserInputPort,
+                      pendingNotificationPort: sessionLocal.pendingNotificationPort,
+                      notificationFenceRegistry: sessionLocal.notificationFenceRegistry,
                     },
                   })
                 : execution.kind === 'resume'

@@ -1,5 +1,4 @@
 import type { LinnyaLocale } from '@app/localization';
-import { isClaimRevocationNotice } from '@app/schemas';
 import type {
   ConversationInformationPresentation,
   ConversationInformationProjectionInput,
@@ -9,7 +8,7 @@ export function projectConversationInformation(
   input: ConversationInformationProjectionInput,
 ): ConversationInformationPresentation {
   const visibleUserMessageCount = input.messages.reduce(
-    (count, message) => count + (message.type === 'user_input' && !isClaimRevocationNotice(message.metadata) ? 1 : 0),
+    (count, message) => count + (message.type === 'user_input' ? 1 : 0),
     0,
   );
 

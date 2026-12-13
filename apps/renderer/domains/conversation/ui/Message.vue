@@ -17,7 +17,7 @@
     />
 
     <ClientNoticeMessageComponent v-else-if="message.type === 'client_notice'" :message="message" />
-    <ExecutionNoticeMessageComponent v-else-if="message.type === 'execution_notice'" :message="message" />
+    <ExecutionNoticeMessageComponent v-else-if="message.type === 'execution_notice' || message.type === 'context_injection'" :message="message" />
     <CommandPermissionChangeMessageComponent v-else-if="message.type === 'command_permission_change'" :message="message" />
 
     <!-- 历史摘要消息 -->

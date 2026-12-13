@@ -139,6 +139,7 @@ function mergeWindowMessageWithLivePatch(
       if (!isAnswerMessage(livePatch)) return windowMessage;
       return mergeAnswerMessage(windowMessage, livePatch);
     case 'client_notice':
+    case 'context_injection':
     case 'command_permission_change':
       return windowMessage;
     case 'execution_notice':

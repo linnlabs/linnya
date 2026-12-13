@@ -1,6 +1,9 @@
 import type Database from 'better-sqlite3';
 import { generateRuntimeEventId, RunIdSchema, type RoutedRuntimeEvent, type RunId } from '@linnlabs/linnkit/contracts';
-import { isClaimRevocationNotice } from '@app/schemas';
+import type { PendingNotification } from '@linnlabs/linnkit/runtime-kernel';
+import { HOST_NOTIFICATION_KIND } from '../../../context/agent/contracts';
+
+const noticeOrigin = 'record-claim-revocation';
 
 interface PendingNotice {
   id: string;
@@ -19,12 +22,15 @@ export function createClaimRevocationNoticeStore(db: Database.Database) {
         .run(id, input.recordId, input.revision, input.notice, input.stopRunId, input.conversationId);
       return result.changes === 1 ? id : undefined;
     },
-    pending(conversationId: string, runId?: RunId): PendingNotice[] {
+    pending(conversationId: string, runId: RunId): PendingNotification[] {
       const notices = db.prepare<[string], PendingNotice>(`SELECT event_id AS id, notice, stop_run_id AS stopRunId
         FROM conversation_claim_revocation_notices
         WHERE conversation_id = ? AND delivered_at IS NULL ORDER BY ordinal`).all(conversationId);
       // 如果本轮要停，整批未送达的通知都交给下一轮，避免后到的通知越过前一条。
-      return runId && notices.some(notice => notice.stopRunId === runId) ? [] : notices;
+      if (notices.some(notice => notice.stopRunId === runId)) return [];
+      return notices.map(({ id, notice }) => ({
+        id, content: notice, kind: HOST_NOTIFICATION_KIND, attrs: { origin: noticeOrigin },
+      }));
     },
     stopTarget(id: string) {
       const row = db.prepare<[string], { conversationId: string; runId: string }>(`SELECT
@@ -33,7 +39,7 @@ export function createClaimRevocationNoticeStore(db: Database.Database) {
       return row && { conversationId: row.conversationId, runId: RunIdSchema.parse(row.runId) };
     },
     markDeliveredInTransaction(event: RoutedRuntimeEvent) {
-      if (event.type !== 'user_input' || !isClaimRevocationNotice(event.metadata)) return;
+      if (event.type !== 'context_injection' || event.fence_kind !== HOST_NOTIFICATION_KIND || event.attrs?.origin !== noticeOrigin) return;
       const { changes } = db.prepare(`UPDATE conversation_claim_revocation_notices SET delivered_at = ?
         WHERE event_id = ? AND conversation_id = ? AND delivered_at IS NULL`)
         .run(event.timestamp, event.id, event.conversation_id);

@@ -75,11 +75,11 @@ export function resolveRunStatusSignal(input: RunStatusSignalInput): RunStatusSi
   }
 }
 
-type RunProgressMessage = Exclude<BaseMessage, { type: 'client_notice' | 'command_permission_change' }>;
+type RunProgressMessage = Exclude<BaseMessage, { type: 'context_injection' | 'client_notice' | 'command_permission_change' }>;
 
-/** 本地通知与命令档位变更不是运行进展，不能改变状态文字。 */
+/** 系统通知、本地通知与命令档位变更不是运行进展，不能改变状态文字。 */
 function isRunProgressMessage(message: BaseMessage): message is RunProgressMessage {
-  return message.type !== 'client_notice' && message.type !== 'command_permission_change';
+  return message.type !== 'context_injection' && message.type !== 'client_notice' && message.type !== 'command_permission_change';
 }
 
 /** 只有属于本次执行、还在等待或重试中的通知才算“正在重试”。 */

@@ -4,6 +4,7 @@ import {
   type FenceRegistry,
 } from '@linnlabs/linnkit/context-manager';
 import { getRegisteredAgentFenceDescriptors } from '../../plugin-registry/registeredContributions';
+import { HOST_NOTIFICATION_KIND } from './contracts';
 
 type LinnyaFenceDescriptor = FenceDescriptor & {
   readonly category?: 'current-view' | 'selection' | 'system-capability' | 'legacy';
@@ -40,6 +41,14 @@ export function createLinnyaFenceRegistry(): FenceRegistry {
 
 export function createLinnyaFenceDescriptors(): LinnyaFenceDescriptor[] {
   return [
+    {
+      kind: HOST_NOTIFICATION_KIND,
+      llmRole: 'user',
+      placement: 'after-current-user',
+      lifetime: 'persisted',
+      // 外层系统标记归框架，动态正文不应闭合该标记。
+      formatter: content => escapeMarkup(content),
+    },
     {
       kind: 'additional-context',
       category: 'legacy',
@@ -103,9 +112,12 @@ function formatAttributes(attrs: Record<string, unknown>): string {
 }
 
 function escapeAttribute(value: string): string {
+  return escapeMarkup(value).replace(/"/g, '&quot;');
+}
+
+function escapeMarkup(value: string): string {
   return value
     .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 }

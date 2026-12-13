@@ -143,6 +143,8 @@ export function mapUiMessageDtoToConversationMessage(
           ...scope,
         }),
       };
+    case 'context_injection':
+      return { ...common, role: dto.role, type: dto.message_type, metadata: { ...dto.payload, ...identityScope } };
     case 'execution_notice':
       return {
         ...common, role: dto.role, type: dto.message_type,

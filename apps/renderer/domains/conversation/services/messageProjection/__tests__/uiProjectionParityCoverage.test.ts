@@ -9,7 +9,6 @@ import { uiProjectionFixtures } from 'src/app-hosts/linnya/adapters/persistence/
  */
 const NON_CONVERSATION_UI_EVENT_REASONS = {
   audit_envelope: 'dev-only 审计事实，不进入用户时间线、SSE 或 UI reload',
-  context_injection: 'Linnya Host 尚未接入持久系统通知，实时与历史投影均不生成消息',
   control: '历史变更命令由 EventStore mutation 解释，不投影为 Conversation 消息',
 } as const satisfies Partial<Record<RuntimeEvent['type'], string>>;
 
@@ -20,7 +19,7 @@ const NON_CONVERSATION_UI_EVENT_REASONS = {
  */
 const RUNTIME_EVENT_UI_CLASSIFICATION = {
   user_input: 'ui',
-  context_injection: 'non-ui',
+  context_injection: 'ui',
   thought: 'ui',
   tool_call_decision: 'ui',
   tool_process: 'ui',

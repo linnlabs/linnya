@@ -185,7 +185,6 @@
 import { ref, nextTick, watch, computed } from 'vue';
 import { useActionFeedback } from '../composables/useActionFeedback';
 import { onClickOutside } from '@vueuse/core';
-import { isClaimRevocationNotice } from '@app/schemas';
 import type { UserMessage as UserMessageModel } from '../../types';
 import { EditIcon } from '@linnya/renderer-ui/icons';
 import { RefreshIcon } from '@linnya/renderer-ui/icons';
@@ -251,9 +250,6 @@ const isActivityMessage = computed(() => {
 });
 
 const senderLabel = computed(() => {
-  if (isClaimRevocationNotice(props.message.metadata)) {
-    return conversationMessage('conversation.userMessage.sender.interfaceNotice');
-  }
   const sender = props.message.metadata?.sender;
   if (!sender) return '';
   return sender.name
