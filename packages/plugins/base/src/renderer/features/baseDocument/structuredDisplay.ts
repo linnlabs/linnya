@@ -1,4 +1,4 @@
-import { computed, shallowReactive, shallowRef } from 'vue';
+import { computed, reactive, shallowRef } from 'vue';
 import type { BaseCellPresentation, BaseRowWindow } from '../../../shared/definitions/rowWindow';
 import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
@@ -11,7 +11,8 @@ export function createStructuredDisplay(optionNames: () => ReadonlyMap<string, s
   // 共用递增序号，一次全量失效就覆盖了此前的所有改名。
   let revision = 0;
   const allTargets = shallowRef(0);
-  const renamedAt = shallowReactive(new Map<string, number>());
+  // 打包后的插件只能用 Host 开放的 Vue 导出，其中没有 shallowReactive；值是数字，reactive 的 Map 同样按键追踪。
+  const renamedAt = reactive(new Map<string, number>());
   function choice(type: 'select' | 'status'): GridCellEditorRegistration {
     const base = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, type);
     return {
