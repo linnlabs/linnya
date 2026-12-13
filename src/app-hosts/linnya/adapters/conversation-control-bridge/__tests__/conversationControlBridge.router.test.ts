@@ -3,6 +3,7 @@ import type { Server } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CONVERSATION_CONTROL_BRIDGE_PATH,
+  CONVERSATION_CONTROL_PROTOCOL_VERSION,
   ConversationControlErrorResponseSchema,
   ConversationControlHandshakeResponseSchema,
   ConversationControlStatusResponseSchema,
@@ -90,7 +91,7 @@ describe('conversation-control bridge router', () => {
   it('握手声明 Host 已实现的 conversation control 能力', async () => {
     const baseUrl = await startBridge(createUseCase(vi.fn()));
     const response = await postJson(baseUrl, '/handshake', {
-      protocol_version: 10,
+      protocol_version: CONVERSATION_CONTROL_PROTOCOL_VERSION,
       client_name: 'linnya-cli',
       client_version: '0.1.0',
     });
@@ -107,7 +108,7 @@ describe('conversation-control bridge router', () => {
   it('生产 runtime 关闭审计时不声明 audit capability', async () => {
     const baseUrl = await startBridge(createUseCase(vi.fn()), { auditAllowed: false });
     const response = await postJson(baseUrl, '/handshake', {
-      protocol_version: 10,
+      protocol_version: CONVERSATION_CONTROL_PROTOCOL_VERSION,
       client_name: 'linnya-cli',
       client_version: '0.1.0',
     });

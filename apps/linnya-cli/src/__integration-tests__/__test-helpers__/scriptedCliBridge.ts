@@ -5,9 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   CONVERSATION_CONTROL_CONNECTION_FILE_ENV,
+  CONVERSATION_CONTROL_PROTOCOL_VERSION,
   CONVERSATION_CONTROL_TOKEN_HEADER,
   ConversationControlCommandRequestSchema,
   ConversationControlConnectionDescriptorSchema,
+  ConversationControlHandshakeRequestSchema,
   type ConversationControlCommandRequest,
   type ConversationControlInstance,
 } from '@app/schemas';
@@ -60,10 +62,10 @@ export async function createScriptedBridge(
         return;
       }
       if (request.url?.endsWith('/handshake')) {
-        await readJsonRequest(request);
+        ConversationControlHandshakeRequestSchema.parse(await readJsonRequest(request));
         sendJson(response, 200, {
           schema_version: 1,
-          protocol_version: 10,
+          protocol_version: CONVERSATION_CONTROL_PROTOCOL_VERSION,
           app_instance_id: 'app-process-test',
           app_version: '0.0.38',
           instance,
@@ -105,7 +107,7 @@ export async function createScriptedBridge(
   temporaryRoots.push(temporaryRoot);
   const connectionFile = path.join(temporaryRoot, 'connection.json');
   const descriptor = ConversationControlConnectionDescriptorSchema.parse({
-    protocol_version: 10,
+    protocol_version: CONVERSATION_CONTROL_PROTOCOL_VERSION,
     app_instance_id: 'app-process-test',
     pid: process.pid,
     host: '127.0.0.1',
