@@ -7,7 +7,7 @@ const gateway = vi.hoisted(() => ({
   restoreVersion: vi.fn(),
   deleteVersion: vi.fn(),
 }));
-vi.mock('@/shared/ipc/blockHistoryGateway', () => ({ blockHistoryGateway: gateway }));
+vi.mock('@/shared/ipc/blockHistoryGateway', () => ({ createBlockHistoryGateway: () => gateway }));
 function version(id: string): BlockVersion {
   return {
     id,

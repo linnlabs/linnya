@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createBlockHistoryGateway } from './blockHistoryGateway';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -40,7 +41,7 @@ describe('文档操作通过已发布的 preload 方法', () => {
       'block-history:get-latest-version': getLatest,
       'block-history:delete-version': deleteVersion,
     });
-    const { blockHistoryGateway } = await import('./blockHistoryGateway');
+    const blockHistoryGateway = createBlockHistoryGateway();
     const selection = { documentNodeId: 'doc', targetBlockId: 'block' };
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 

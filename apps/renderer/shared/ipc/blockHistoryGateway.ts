@@ -75,17 +75,20 @@ const version = z.looseObject({
 });
 export type BlockVersion = z.infer<z.ZodObject<typeof version.shape>>;
 export type BlockVersionOriginType = BlockVersion['origin_type'];
-const operation = createPreloadOperationClient('BlockHistoryGateway', 'block-history');
 
-export const blockHistoryGateway: IBlockHistoryGateway = {
-  listVersions: operation('list-versions', z.array(version)),
-  getVersion: operation('get-version', version),
-  createVersion: operation('create-version', version),
-  restoreVersion: operation('restore-version', version),
-  getLatestVersion: operation('get-latest-version', version.nullable()),
-  getVersionCount: operation('get-version-count', z.number()),
-  deleteVersion: operation('delete-version', z.void().optional()),
-};
+// 在块历史运行时首次装配时才绑定 Preload，导入编排或注入独立 store 不需要 Electron 环境。
+export function createBlockHistoryGateway(): IBlockHistoryGateway {
+  const operation = createPreloadOperationClient('BlockHistoryGateway', 'block-history');
+  return {
+    listVersions: operation('list-versions', z.array(version)),
+    getVersion: operation('get-version', version),
+    createVersion: operation('create-version', version),
+    restoreVersion: operation('restore-version', version),
+    getLatestVersion: operation('get-latest-version', version.nullable()),
+    getVersionCount: operation('get-version-count', z.number()),
+    deleteVersion: operation('delete-version', z.void().optional()),
+  };
+}
 
 const versionMetadata = z.looseObject({
   modelId: z.string().optional(),

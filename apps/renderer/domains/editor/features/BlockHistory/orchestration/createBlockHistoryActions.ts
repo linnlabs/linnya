@@ -1,9 +1,9 @@
-import { blockHistoryGateway } from '@/shared/ipc/blockHistoryGateway';
-import type { BlockVersion, CreateBlockVersionParams } from '@/shared/ipc/blockHistoryGateway';
+import { createBlockHistoryGateway, type BlockVersion, type CreateBlockVersionParams } from '@/shared/ipc/blockHistoryGateway';
 import type { useBlockHistoryState } from '../store/useBlockHistoryStore';
 import { projectBlockHistoryAfterDeletion } from '../functions/projectBlockHistoryAfterDeletion';
 
 export function createBlockHistoryActions(state: ReturnType<typeof useBlockHistoryState>) {
+  const blockHistoryGateway = createBlockHistoryGateway();
   const { versionsByBlock } = state;
   const inFlightLoads = new Map<string, Promise<void>>();
   async function loadBlockHistory(documentNodeId: string, blockId: string): Promise<void> {
