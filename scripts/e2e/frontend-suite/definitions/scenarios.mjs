@@ -38,6 +38,7 @@ export const extended = [
   { id: 'scroll-glide', file: 'scripts/e2e/conversation-streaming/run-scroll-glide.mjs', args: [], plugins: [] },
   desktop('conversation-live', 'conversation-live/live-run', []),
   desktop('custom-models', 'custom-models/desktop', []),
+  desktop('editor-block-history', 'editor/block-history', []),
   desktop('scheduled-tasks', 'scheduled-tasks/ui', []),
   desktop('base-grid', 'base-plugin/grid-flicker', ['base']),
   desktop('canvas-lifecycle', 'canvas-plugin/bundled-lifecycle', ['canvas'], { bundled: true }),

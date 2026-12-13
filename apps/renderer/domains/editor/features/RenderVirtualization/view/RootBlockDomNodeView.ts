@@ -13,10 +13,7 @@ import {
   type RootBlockRuntimeRegistryOwner,
   type RootBlockRuntimeHandle,
 } from '../runtime/RootBlockRuntimeRegistry'
-import {
-  readExplicitRootBlockRenderModeFromDecorations,
-  type RootBlockRenderMode,
-} from './rootBlockRenderMode'
+import { readExplicitRootBlockRenderModeFromDecorations } from './rootBlockRenderMode'
 import { readRootBlockAttrs, readRootBlockId } from '../functions/readRootBlockAttrs'
 import { setOptionalAttribute } from './nodeViewDomUtils'
 import {
@@ -35,27 +32,15 @@ import {
 export interface RootBlockDomNodeViewOptions {
   getPos?: () => number
   runtimeRegistryOwner: RootBlockRuntimeRegistryOwner
-  resolveMode?: (
+  canReuse?: (
     node: ProseMirrorNode,
     decorations: readonly unknown[] | undefined
-  ) => RootBlockRenderMode
+  ) => boolean
 }
 
 interface NodeViewMutationRecordLike {
   type: string
   target: Node
-}
-
-function resolveRenderMode(
-  node: ProseMirrorNode,
-  decorations: readonly unknown[] | undefined,
-  options: RootBlockDomNodeViewOptions
-): RootBlockRenderMode {
-  return (
-    options.resolveMode?.(node, decorations) ??
-    readExplicitRootBlockRenderModeFromDecorations(decorations) ??
-    'hydrated'
-  )
 }
 
 function isMutationInsideContentDom(
@@ -193,7 +178,9 @@ export function createRootBlockDomNodeView(
       _innerDecorations?: DecorationSource
     ) {
       if (nextNode.type !== currentNode.type) return false
-      if (resolveRenderMode(nextNode, decorations, options) !== 'hydrated') return false
+      const canReuse = options.canReuse?.(nextNode, decorations) ??
+        readExplicitRootBlockRenderModeFromDecorations(decorations) !== 'placeholder'
+      if (!canReuse) return false
       sync(nextNode)
       return true
     },

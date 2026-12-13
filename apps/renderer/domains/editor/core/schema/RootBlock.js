@@ -15,6 +15,7 @@ import { createRootBlockShellView } from './RootBlockShellView'
 import { createPlaceholderShellView } from '../../features/RenderVirtualization/view/PlaceholderShellView'
 import { createRootBlockDomNodeView } from '../../features/RenderVirtualization/view/RootBlockDomNodeView'
 import { resolveRootBlockRenderMode } from '../../features/RenderVirtualization/view/resolveRootBlockRenderMode'
+import { readRootBlockId } from '../../features/RenderVirtualization/functions/readRootBlockAttrs'
 import { estimateRootBlockHeight } from '../../features/RenderVirtualization/functions/estimateRootBlockHeight'
 import { getRenderVirtualizationBlockHeight } from '../../features/RenderVirtualization/state/blockHeightCacheRegistry'
 import {
@@ -43,6 +44,20 @@ function shouldIgnoreRootBlockParseElement(element) {
 function logRootBlockColorDebug(...args) {
   if (!getFlag('renderVirtualizationDebugLogging')) return
   console.info(...args)
+}
+
+// hydrated 只表示正文已挂载。普通文档由 Vue 自带块控件，虚拟化文档则由中央 Host 挂到原生壳上。
+function resolveRootBlockViewKind(editor, node, decorations) {
+  if (!shouldUseVirtualRootBlockRenderingForOwner(editor)) {
+    return shouldUseRootBlockShellForOwner(editor) ? 'shell' : 'vue'
+  }
+  const mode = resolveRootBlockRenderMode({
+    blockId: readRootBlockId(node) ?? '',
+    decorations,
+    editorState: editor.state,
+    virtualizationEnabled: true,
+  })
+  return mode === 'placeholder' ? 'placeholder' : 'dom'
 }
 
 /**
@@ -138,81 +153,46 @@ export const RootBlock = Node.create({
     }
   },
   
-  // 使用 Vue 组件作为正常 hydrated 节点视图。
-  // render virtualization 只把离屏 rootBlock 切成 placeholder；入屏块必须保持完整编辑 chrome。
   addNodeView() {
     return (nodeViewProps) => {
       const startedAt = performance.now();
-      const getBlockId = (node) => {
-        const attrs = node.attrs || {};
-        return typeof attrs.id === 'string' ? attrs.id : '';
-      };
-      const resolveMode = (node, decorations) => {
-        const blockId = getBlockId(node);
-        const owner = nodeViewProps.editor;
-        return resolveRootBlockRenderMode({
-          blockId,
-          decorations,
-          editorState: owner?.state,
-          virtualizationEnabled: shouldUseVirtualRootBlockRenderingForOwner(owner),
-        });
-      };
-      const shouldKeepVueNodeView = (node, decorations) => {
-        const virtualRootBlockRenderingEnabled = shouldUseVirtualRootBlockRenderingForOwner(nodeViewProps.editor);
-        if (!virtualRootBlockRenderingEnabled) return true;
-        return resolveMode(node, decorations) !== 'placeholder';
-      };
+      const { editor, node, decorations, getPos } = nodeViewProps;
+      const kind = resolveRootBlockViewKind(editor, node, decorations);
+      // 切换文档会先改变 editor 的运行态。仅当新旧视图属于同一路径才原地更新，
+      // 否则让 ProseMirror 销毁旧视图再创建新视图，连同手柄和历史面板一起移交。
+      const canReuse = (nextNode, nextDecorations) =>
+        resolveRootBlockViewKind(editor, nextNode, nextDecorations) === kind;
 
-      const virtualRootBlockRenderingEnabled = shouldUseVirtualRootBlockRenderingForOwner(nodeViewProps.editor)
-      const renderMode = resolveMode(nodeViewProps.node, nodeViewProps.decorations)
-      const shouldRenderPlaceholder =
-        virtualRootBlockRenderingEnabled &&
-        renderMode === 'placeholder';
-
-      if (shouldRenderPlaceholder) {
-        const blockId = getBlockId(nodeViewProps.node);
-        const placeholderView = createPlaceholderShellView(nodeViewProps.node, {
-          resolveMode,
-          runtimeRegistryOwner: nodeViewProps.editor,
-          estimatedHeight: getRenderVirtualizationBlockHeight(blockId, nodeViewProps.editor, estimateRootBlockHeight(nodeViewProps.node)),
+      if (kind === 'placeholder') {
+        const blockId = readRootBlockId(node) ?? '';
+        const placeholderView = createPlaceholderShellView(node, {
+          canReuse,
+          runtimeRegistryOwner: editor,
+          estimatedHeight: getRenderVirtualizationBlockHeight(blockId, editor, estimateRootBlockHeight(node)),
         });
         incrementNodeViewCount('placeholder', performance.now() - startedAt);
         return placeholderView;
       }
 
-      // 中文说明：
-      // - placeholder 才是大文档虚拟化真正省成本的部分，它会阻止 PM 为离屏块创建内容子树；
-      // - 阶段 2 开始，虚拟化大文档的 hydrated rootBlock 也使用原生 DOM 壳，
-      //   先把滚动热路径从 VueNodeViewRenderer 中解耦；
-      // - BlockChrome 中央化属于阶段 3。在这之前，大文档 hydrated DOM 壳只保证正文编辑和
-      //   runtime/visibility/handshake 协议，不再在每个 rootBlock 内挂 Vue chrome；
-      // - 只有“Shell 压测/非虚拟化”路径才继续使用 RootBlockShellView，避免大文档编辑体验退化成无 chrome 壳。
-      if (virtualRootBlockRenderingEnabled) {
-        const domView = createRootBlockDomNodeView(nodeViewProps.node, {
-          getPos: nodeViewProps.getPos,
-          runtimeRegistryOwner: nodeViewProps.editor,
-          resolveMode,
+      if (kind === 'dom') {
+        const domView = createRootBlockDomNodeView(node, {
+          getPos,
+          runtimeRegistryOwner: editor,
+          canReuse,
         });
         incrementNodeViewCount('dom', performance.now() - startedAt);
         return domView;
       }
 
-      if (shouldUseRootBlockShellForOwner(nodeViewProps.editor) && !virtualRootBlockRenderingEnabled) {
-        const shellView = createRootBlockShellView(nodeViewProps.node, {
-          resolveMode,
-          lifecycleOwner: nodeViewProps.editor,
-        });
+      if (kind === 'shell') {
+        const shellView = createRootBlockShellView(node, { canReuse, lifecycleOwner: editor });
         incrementNodeViewCount('shell', performance.now() - startedAt);
         return shellView;
       }
 
       const vueNodeView = VueNodeViewRenderer(BlockView, {
         update({ oldNode, newNode, newDecorations, updateProps }) {
-          if (newNode.type !== oldNode.type) return false;
-          // 中文说明：NodeView 类型是在创建时决定的。小文档全量 Vue NodeView 切到
-          // 大文档虚拟化时，如果这里继续返回 true，旧 Vue NodeView 会被复用为离屏块，
-          // ProseMirror 就不会重建成 placeholder，导致窗口统计和真实 DOM 都被污染。
-          if (!shouldKeepVueNodeView(newNode, newDecorations)) return false;
+          if (newNode.type !== oldNode.type || !canReuse(newNode, newDecorations)) return false;
           updateProps();
           return true;
         },

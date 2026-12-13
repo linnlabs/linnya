@@ -25,8 +25,8 @@ describe('RootBlock typography across render modes', () => {
     ])
     const initialJson = heading.toJSON()
     const views: NodeView[] = [
-      createRootBlockDomNodeView(heading, { runtimeRegistryOwner: owner, resolveMode: () => 'hydrated' }),
-      createPlaceholderShellView(heading, { runtimeRegistryOwner: owner, resolveMode: () => 'placeholder' }),
+      createRootBlockDomNodeView(heading, { runtimeRegistryOwner: owner }),
+      createPlaceholderShellView(heading, { runtimeRegistryOwner: owner }),
     ]
 
     try {
