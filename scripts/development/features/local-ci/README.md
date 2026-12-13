@@ -22,6 +22,16 @@
 - **用例耗时预算（只做提示）**：见下文“用例耗时预算”。
 - **失败用例隔离重跑（只做诊断）**：合并测试失败、且解析出的失败文件不超过 10 个时，等所有步骤结束、机器上没有其他步骤在跑，再用同一条 vitest 命令、1 个 worker 把这些文件串行跑一次，结果记在该步骤摘要的 `isolatedRerun`。本轮结论不变，仍判失败：重跑通过说明多半是负载下的偶发，反复出现就把它改为独占执行；仍失败说明是确定性失败。
 
+## 跨工作目录排队
+
+同一台机器、同一用户的各工作目录共用一把全量锁。直接运行 `pnpm run ci:local` 即可，工具会自动错开全量运行，无需事先查进程。已有全量在跑时，终端会显示占用者的工作目录、提交和开始时间。等待期间按 `Ctrl+C` 只取消本次排队，不影响持锁进程，也不会产生检出或回执。
+
+- 默认全量、`--no-reuse` 和单独使用 `--working-copy` 都会排队。`--working-copy` 虽然不产生合入回执，仍会执行全部任务。
+- 预检 `--changed`（包括搭配 `--working-copy`）、`--workflow`、`--job`、`--in-place`、`--list` 和 `--help` 不取锁。
+- 取得锁后才读取当前提交和工作流，直到写完回执、完成检出清理才释放。等待时间不计入运行耗时。多个等待者会定期重试，不保证严格的先后顺序。
+
+锁文件是 `~/.local/share/linnya/ci-local/full.lock.sqlite`。SQLite 写锁随进程退出自动释放，强杀后下一个进程可直接接手。同目录的 `owner.txt` 只供显示，接手时会覆盖残留说明。锁文件会保留，运行中删除它会让不同进程锁住不同的文件。
+
 ## 平台怎么取舍
 
 - 矩阵里有 macOS 时只跑 macOS 组合；其余组合在汇总里列为“只能由 GitHub 验证”。
@@ -121,6 +131,7 @@ pnpm run ci:local --no-reuse             # 不沿用之前的通过结果，全�
 - `functions/pickLocalCiStarts.ts`：按类别决定下一批启动哪些步骤；worker 数与并行上限的取值。
 - `functions/buildLocalCiPreflightPlan.ts`：预检的任务范围与计划改写。
 - `definitions/localCiReuse.ts`、`functions/localCiLaneReuse.ts`、`orchestration/readLocalCiReuseSources.ts`：相同输入不重跑的输入键、来源选择、线回执与读取来源。
+- `orchestration/withLocalCiLock.ts`：跨工作目录的全量互斥与等待提示。
 - `orchestration/prepareLocalCiCheckout.ts`：临时干净检出。
 - `definitions/localCiRetention.ts`、`functions/selectLocalCiRunsToPrune.ts`、`orchestration/pruneLocalCiRuns.ts`：运行结果保留规则、纯函数判定与实际清理。
 - `definitions/localCiFailureDigest.ts`、`functions/summarizeLocalCiFailure.ts`：失败摘要的结构、长度上限，以及从步骤日志生成摘要的纯函数。
