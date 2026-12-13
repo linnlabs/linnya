@@ -1,4 +1,4 @@
-import type { SlideElementInfo } from '@plugin/slides/shared';
+import type { SlideElementInfo } from '@plugin/slides/shared/presentationInfo';
 import type { DiagnosticNodeRef } from '../definitions';
 
 const MAX_LABEL_LENGTH = 40;
@@ -26,4 +26,35 @@ function buildNodeLabel(element: SlideElementInfo): string {
   return value.length <= MAX_LABEL_LENGTH
     ? value
     : `${value.slice(0, MAX_LABEL_LENGTH - 1)}…`;
+}
+
+/** 同一对元素不随遍历方向改变证据顺序，同一节点不能与自身构成重叠。 */
+export function buildDiagnosticNodePair(
+  left: SlideElementInfo,
+  right: SlideElementInfo,
+): [DiagnosticNodeRef, DiagnosticNodeRef] | undefined {
+  const first = buildDiagnosticNodeRef(left);
+  const second = buildDiagnosticNodeRef(right);
+  if (first.nodeId === second.nodeId) return undefined;
+  return first.nodeId.localeCompare(second.nodeId) > 0 ? [second, first] : [first, second];
+}
+
+export function toRenderableBasis(
+  type: SlideElementInfo['type'],
+): 'text' | 'image' | 'shape' | 'chart' | 'table' | 'svg' | 'group' {
+  switch (type) {
+    case 'text':
+    case 'image':
+    case 'shape':
+    case 'chart':
+    case 'table':
+    case 'group':
+      return type;
+    case 'svgGraphic':
+      return 'svg';
+    case 'formula':
+      return 'svg';
+    case 'other':
+      throw new Error('Non-renderable element cannot produce zero-sized renderable evidence');
+  }
 }
