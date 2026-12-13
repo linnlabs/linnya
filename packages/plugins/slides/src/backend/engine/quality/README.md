@@ -12,7 +12,13 @@ quality 模块不修改 deck、不修复布局、不写 PPTX。规则结果是�
 quality/
 ├── README.md                    # 本说明
 ├── definitions/                 # DiagnosticFinding、evidence 与 code registry
-├── LayoutLint.ts                # 出页、重叠、文本溢出等布局风险检查
+├── definitions/layoutLint.ts    # 带坐标元素、布局问题与报告类型
+├── functions/                   # 节点证据、文字测量输入、行占位和碰撞几何
+├── LayoutLint.ts                # 按页编排布局检查，保留类型和测量输入构造器的导出
+├── boundsRules.ts               # 零尺寸与出页
+├── generatedLayoutConstraints.ts # 生成稿的布局约束与父框
+├── textLayoutRules.ts           # 文本、形状内文字和表格单元格的断行与溢出
+├── overlapRules.ts              # 装饰线压字、元素重叠与同锚点堆叠
 ├── textContainerOverflow.ts     # 文字越出垫在下面的卡片或胶囊
 ├── AestheticLint.ts             # 审美规则编排与 aesthetic 子模块 re-export
 ├── HeuristicLint.ts             # probable-title、data-page-source 等启发式检查
@@ -53,6 +59,10 @@ PresentationInfo 或 LintInfo
        -> aesthetic/metrics
   -> inspect feedback: buildStatus + findings
 ```
+
+`LayoutLint.lint` 在每页按元素顺序检查零尺寸和越界，再依次检查生成稿约束、普通文字、表格文字、装饰线压字、文字越出容器、逐对重叠、同锚点堆叠。装饰线压字和逐对重叠共用有序节点对，但中间隔着容器检查，不能按规则文件合并输出。逐对重叠检查会把填充透明度交给空间分类，同锚点检查沿用定位关系。
+
+`AestheticLint.lint` 先收集全稿布局报告，再按页执行审美规则，最后处理跨页问题与重复。inspection 先接收布局诊断，再接收审美诊断，依次生成 finding 编号。
 
 空间关系：
 
@@ -102,7 +112,7 @@ PresentationRenderModel
 
 ## 开发规范
 
-- 新 layout 问题 code 放 `LayoutLint.ts` 对应类型和规则，并补最小业务 case。
+- 新布局问题在 `definitions/layoutLint.ts` 补充类型，规则放进相应规则族，纯计算放在 `functions/`，由 `LayoutLint.lint` 编排。补充最小业务用例。
 - 新 aesthetic 规则先在 `aesthetic/types.ts` 定义 code，再在 `thresholds.ts` 放阈值。规则归入对应的[审美规则族](./aesthetic/README.md)，纯计算放 `aesthetic/functions/`。由 `AestheticLint.lint` 显式安排调用顺序，避免改变 finding 编号。
 - 新空间关系语义优先放 `SpatialSemantics.ts`，避免多个 lint 规则各自判断 overlap 是否合理。当前分类会综合 containment、显式组件 parent、线—节点邻接、z-order、opacity、semanticRole 和面积比例；调用方必须传递已有事实，不能退化为只传 kind/box。只有非 slide 的共同 parent 且至少一方为 Shape 时才表示组件装饰关系；另一个明确例外是较低 z-order 的 Shape 完整承载 Chart，此时 Shape 是图表面板。反向层叠、部分覆盖、同页普通顶层元素和组件内的 text-text 重叠都不能因此互相豁免。
 - Frame 编译后会扁平化。lint 与 inspect 都从 `authoringAncestorRefs` 派生最近的 `authoringFrameId`，独立于 render parent，空间分析保留 `svgGraphic` kind。Frame 背景与直属作者子节点按显式父子关系处理；同一可识别 Frame 中，较低层的 SVG 完整承载 Text 且两者都未旋转时归为承载关系。旋转后的轴对齐盒不能证明承载，因此不豁免。无 Frame、不同 Frame、反向层叠、部分覆盖及 text-text 仍接受原有重叠检查，不能仅凭几何相交认定是标签。

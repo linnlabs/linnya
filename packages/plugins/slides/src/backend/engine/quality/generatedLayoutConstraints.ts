@@ -4,19 +4,16 @@ import type {
   GeneratedLayoutConstraintNode,
   GeneratedLayoutDeclaredConstraints,
   GeneratedLayoutConstraintEvidence,
-  SlideElementInfo,
 } from '@plugin/slides/shared';
 import type {
   DiagnosticNodeRef,
   QualityDiagnosticDraft,
 } from './definitions';
+import type { PositionedElement } from './definitions/layoutLint.js';
 import { hasDecorativeRole } from './SpatialSemantics';
 import { buildFinalTextLineOccupancies } from './functions/buildTextLineOccupancy';
 import { buildDiagnosticNodeRef } from './functions/buildDiagnosticNodeRef';
 
-type PositionedElement = SlideElementInfo & {
-  position: NonNullable<SlideElementInfo['position']>;
-};
 type GeneratedConstraintIssue = Extract<QualityDiagnosticDraft, {
   code: 'layout_constraint_compressed' | 'descendant_outside_computed_parent';
 }>;
