@@ -1,5 +1,7 @@
+import { registerMessageCatalogs, useLocalization } from '@app/localization';
 import type { BaseFilter, BaseView, BaseViewOrder } from '@plugin/base/shared';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
+import { createPinia } from 'pinia';
 import { createApp, defineComponent, h, shallowRef } from 'vue';
 import {
   BASE_GRID_DEFAULT_COLUMN_WIDTH,
@@ -23,7 +25,7 @@ import { BaseGalleryView, type BaseGalleryExposedHandle } from '../features/gall
 import '../features/gallery/styles/baseGallery.css';
 import { BaseRecordDetailPanel } from '../features/recordDetail';
 import '../features/recordDetail/styles/baseRecordDetail.css';
-import { baseText } from '../features/localization/messages';
+import { baseMessages, baseText } from '../features/localization/messages';
 import { createAllTypesDevPreset } from './devAllTypesPreset';
 import { installDevHostBlockColors } from './devBlockColors';
 import { applyDevVisibleColumns, createDevGridFixture } from './devGridAdapter';
@@ -935,14 +937,8 @@ const rootComponent = constrainedPaneWidth
         ),
     })
   : innerRootComponent;
-const app = createApp(rootComponent);
-app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
-  message: (_key, fallback, params) => {
-    if (!params) return fallback;
-    return fallback.replace(/\{(\w+)\}/g, (match, name: string) => {
-      const value = params[name];
-      return value === undefined ? match : String(value);
-    });
-  },
-});
+// 独立页不走插件激活流程，给宿主本地化运行时单独提供状态和表格文案。
+const app = createApp(rootComponent).use(createPinia());
+registerMessageCatalogs(baseMessages);
+app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: useLocalization().message });
 app.mount('#app');
