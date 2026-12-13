@@ -3,7 +3,7 @@
   <div
     ref="listRef"
     class="segmented-tabs"
-    :class="{ 'is-indicator-ready': isIndicatorReady }"
+    :class="{ 'linnya-ui-is-indicator-ready': isIndicatorReady }"
     :style="indicatorStyle"
     role="tablist"
     :aria-label="resolvedAriaLabel"
@@ -12,7 +12,7 @@
       v-for="tab in tabs"
       :key="tab.id"
       class="segmented-tabs__button"
-      :class="{ 'is-active': tab.id === modelValue }"
+      :class="{ 'linnya-ui-is-active': tab.id === modelValue }"
       type="button"
       role="tab"
       :aria-selected="tab.id === modelValue"
@@ -65,7 +65,7 @@ const indicatorStyle = computed(() => ({
 }));
 
 function measureIndicator(): void {
-  const button = listRef.value?.querySelector<HTMLElement>('.segmented-tabs__button.is-active');
+  const button = listRef.value?.querySelector<HTMLElement>('.segmented-tabs__button.linnya-ui-is-active');
   if (button === null || button === undefined) {
     indicatorWidth.value = 0;
     return;

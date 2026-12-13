@@ -26,12 +26,12 @@ describe('WorkspaceSidebarSurface', () => {
       expect(labels).not.toContain('Linnya 助手');
       const plugins = [...root.querySelectorAll<HTMLButtonElement>('.sidebar-entry')]
         .find(entry => entry.textContent?.includes('layout.sidebar.nav.plugins'));
-      expect(plugins?.classList.contains('is-selected')).toBe(false);
+      expect(plugins?.classList.contains('linnya-ui-is-selected')).toBe(false);
       plugins?.click();
       expect(opened).toHaveBeenCalledOnce();
       props.isPluginStoreActive = true;
       await nextTick();
-      expect(plugins?.classList.contains('is-selected')).toBe(true);
+      expect(plugins?.classList.contains('linnya-ui-is-selected')).toBe(true);
     } finally {
       app.unmount();
       root.remove();

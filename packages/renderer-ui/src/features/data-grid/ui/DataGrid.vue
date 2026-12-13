@@ -3,7 +3,7 @@
     <div
       ref="scrollRef"
       class="linnya-ui-data-grid__scroll"
-      :class="{ 'is-scrolled-from-start': scrolledFromStart, 'is-scrolled-from-end': scrolledFromEnd }"
+      :class="{ 'linnya-ui-is-scrolled-from-start': scrolledFromStart, 'linnya-ui-is-scrolled-from-end': scrolledFromEnd }"
       data-linnya-scrollbar="small"
       @scroll="updateScrollEdges"
     >
@@ -23,7 +23,7 @@
               v-for="(column, columnIndex) in columns"
               :key="column.id"
               class="linnya-ui-data-grid__column-header"
-              :class="{ 'is-invalid': isInvalid(-1, columnIndex) }"
+              :class="{ 'linnya-ui-is-invalid': isInvalid(-1, columnIndex) }"
               scope="col"
             >
               <div class="linnya-ui-data-grid__header-content">
@@ -81,7 +81,7 @@
           >
             <th
               class="linnya-ui-data-grid__row-header"
-              :class="{ 'is-invalid': isInvalid(rowIndex, -1) }"
+              :class="{ 'linnya-ui-is-invalid': isInvalid(rowIndex, -1) }"
               scope="row"
             >
               <input
@@ -103,7 +103,7 @@
               v-for="(column, columnIndex) in columns"
               :key="column.id"
               class="linnya-ui-data-grid__cell"
-              :class="{ 'is-invalid': isInvalid(rowIndex, columnIndex) }"
+              :class="{ 'linnya-ui-is-invalid': isInvalid(rowIndex, columnIndex) }"
             >
               <input
                 class="linnya-ui-data-grid__input"

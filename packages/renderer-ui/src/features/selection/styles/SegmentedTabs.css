@@ -31,7 +31,7 @@
   color: var(--color-text-primary);
 }
 
-.segmented-tabs__button.is-active {
+.segmented-tabs__button.linnya-ui-is-active {
   color: var(--color-accent);
 }
 
@@ -49,7 +49,7 @@
   pointer-events: none;
 }
 
-.segmented-tabs.is-indicator-ready .segmented-tabs__indicator {
+.segmented-tabs.linnya-ui-is-indicator-ready .segmented-tabs__indicator {
   opacity: 1;
   transition: transform var(--duration-medium) var(--ease-standard);
 }

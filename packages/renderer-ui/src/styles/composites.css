@@ -1,0 +1,10 @@
+/*
+ * 组合类样式：在别的包内组件之上加外观的文件。它们的规则要压过被组合组件自己的同权重规则，
+ * 此前靠“排在后面装载”取胜，调整 ./package.css 里的 import 顺序就会悄悄变样；放进 linnya-ui.composites 层后
+ * 不再依赖顺序，无论特异性高低都胜过 linnya-ui.base 层。
+ * - FilterMenu：覆盖 CustomSelect 触发器（minimal）的颜色与悬停；
+ * - RecurrenceFields：给 CustomSelect 与 TimePicker 在同一行内分配宽度。
+ * 新增的组合类组件加在这里，普通组件加在 ./package.css。
+ */
+@import '../features/filter-menu/styles/FilterMenu.css';
+@import '../features/date-time/styles/RecurrenceFields.css';

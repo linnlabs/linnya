@@ -1,3 +1,12 @@
+/*
+ * 样式层（@layer）的先后在这里声明，越靠后优先级越高：
+ * - linnya-reset：Host 的浏览器默认值重置，低于 Renderer UI，组件不必再跟它比特异性；
+ * - linnya-ui：Renderer UI 包的全部样式（由包自己的 styles.css 放进这一层）。
+ * 没有放进层的样式——下面的工具类、应用 token、全局样式，以及各 domain 与插件的样式——高于所有层，
+ * 不受装载顺序影响。新增的 Host 样式不要放进上面两层。
+ */
+@layer linnya-reset, linnya-ui;
+
 /* 导入基础样式 */
 @import './base/index.css';
 

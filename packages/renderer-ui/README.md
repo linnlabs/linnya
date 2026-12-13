@@ -113,7 +113,9 @@ domain 的 `shared`，而不是直接上升为全局 Renderer UI。未来出现�
 - 组件必须自包含必要的 `box-sizing`、字体继承、line-height 和原生 appearance，不依赖 Host reset。禁止新增
   `*`、`html`、`body` 或裸 `button/input/select/textarea` 等无 owner 全局规则。
 - 新增内部 class、transition name 和 keyframes 必须使用 Renderer UI 包级命名空间；推荐
-  `linnya-ui-<feature>-*`。既有迁移名称不因此自动成为公共 API，也不得复制为第二套选择器。
+  `linnya-ui-<feature>-*`。既有迁移名称不因此自动成为公共 API，也不得复制为第二套选择器。通用状态类（is-selected、
+  has-children、can-scroll-left 一类）一律带 `linnya-ui-` 前缀，写成 `linnya-ui-is-selected`：边界门禁禁止插件 CSS 使用包内出现过的
+  类名，裸的通用状态名一旦进包，插件就再也不能给自己的元素用这个名字。由调用方挂的状态类（看板、详情栏）以常量导出，不手写字符串。
 - 根组件不得假定 AppLayout 尺寸、侧栏宽度、编辑器缩放或固定页面背景。需要尺寸、容器边界或滚动 owner 时由公开
   合同明确表达，并在小视口、内容增长和长文本下保持可访问。
 - 跨 owner overlay 只能使用 `--linnya-ui-layer-*` 和 `rendererUiOverlayLayer()`；禁止新增任意大 `z-index`。
@@ -321,7 +323,7 @@ CustomNumberInput 同样把普通 `class` / `style` 留给根节点，原生 num
 
 看板与详情栏是样式原语：组件库只给一组公开类名和外观，结构由调用方用这些类名搭，和 `DROPDOWN_SURFACE_CLASSES` 一样在模板里经常量引用，不手写类名字符串。
 
-- 看板（`BOARD_CLASSES`）：按一个字段分列、每列等宽（列数写进 `BOARD_LANES_PROPERTY`）、卡片是纸。分列、拖放、落点判断、卡片菜单和卡片里写什么都归调用方；拖动期间在 body 挂 `BOARD_BODY_DRAGGING_CLASS`，卡片列表的 `TransitionGroup` 用 `BOARD_CARD_TRANSITION`。列头图标只定尺寸，颜色代表什么（例如进度）由调用方在自己的类上写。拖动中给 root 加 `BOARD_CLASSES.dragging`；状态类（`can-scroll-left/right`、`is-drop-target`、`is-source`、`is-menu-open`）见 `features/board/definitions/board.ts` 的注释。
+- 看板（`BOARD_CLASSES`）：按一个字段分列、每列等宽（列数写进 `BOARD_LANES_PROPERTY`）、卡片是纸。分列、拖放、落点判断、卡片菜单和卡片里写什么都归调用方；拖动期间在 body 挂 `BOARD_BODY_DRAGGING_CLASS`，卡片列表的 `TransitionGroup` 用 `BOARD_CARD_TRANSITION`。列头图标只定尺寸，颜色代表什么（例如进度）由调用方在自己的类上写。拖动中给 root 加 `BOARD_CLASSES.dragging`；其余状态类由调用方按需挂上，一律经常量引用：`BOARD_CLASSES.canScrollLeft` / `canScrollRight`（root）、`dropTarget`（lane）、`source` / `menuOpen`（card），含义见 `features/board/definitions/board.ts` 的注释。
 - 详情栏（`DETAIL_PANE_CLASSES`）：主从界面右侧一栏，左侧细线隔开、内容超出时自己纵向滚动。栏宽、与左侧内容的间距和窄窗口时收起属于页面布局，调用方在自己的类上写；调用方样式在组件库之后装载，同权重时以调用方为准。
 
 没有做成组件：项目概览的看板拖放与写入规则属于业务，表格插件的看板视图也会有自己的分列与拖放规则；共享的是外观，不是交互流程。
@@ -412,7 +414,19 @@ Vue 是 peer dependency，Host 与插件必须共享同一实例。`/font-stack`
 
 ## 样式装载
 
-Host 只加载一次 `/styles.css`，顺序固定为：Host reset/document baseline → Renderer UI → Host app/domain/feature → plugin-owned stylesheet。插件不得导入 package CSS，也不得覆盖 package 保留 token 或内部 selector。
+Host 只加载一次 `/styles.css`，插件不得导入 package CSS，也不得覆盖 package 保留 token 或内部 selector。
+
+包内样式放进 CSS 层 `linnya-ui`，胜负由层决定，不靠装载顺序：
+
+- `linnya-ui.base`：全部普通组件（有序清单 [`src/styles/package.css`](./src/styles/package.css)）；
+- `linnya-ui.composites`：在别的包内组件之上加外观、要压过它们同权重规则的组合类样式（[`src/styles/composites.css`](./src/styles/composites.css)，目前是 FilterMenu 与 RecurrenceFields），总是胜过 `base`；
+- 没有放进层的样式（Host 的业务样式、插件样式）总是胜过所有分层样式，与谁先装载、特异性高低无关。此前包的 CSS 先于 Host 装载、同权重靠先后取胜，调整一行 import 就会悄悄变样；
+- Host 在 [`app/styles/index.css`](../../apps/renderer/app/styles/index.css) 最前面声明 `@layer linnya-reset, linnya-ui;`，它的浏览器默认值重置（reset）放进更低的 `linnya-reset` 层。Host 新写的业务样式不要放进这两层。没有声明的独立页面里，`linnya-ui` 就是唯一的层；
+- 不分层的例外：第三方 OverlayScrollbars 的基础样式和本包的覆盖式滚动条主题（`src/styles/scroll/OverlayScrollViewport.css`）。它的结构规则按设计要压过业务给视口元素写的类（特异性 0,2,0 对 0,1,0），放进层里会被 Host 的类压掉；它们仍先于 Host 装载，与 Host 的胜负继续由特异性与先后决定；
+- 单独引用的 `/tokens.css` 不分层，供没有 Host 样式的隐藏页面使用；
+- 层内文件之间的先后仍有意义：`base` 里同特异性的规则靠后装载的取胜，调整 `package.css` 的顺序前先确认没有这类依赖。需要“总是压过别的组件”的规则放进 `composites`，不要靠排在后面。
+
+后果：写在 Host 或插件里、特异性比包内规则低的同属性声明，现在也会生效（此前被包内更高特异性的规则压住）。改包内样式或给包内组件传 class 前，先确认没有这类“一直输着”的声明被意外放出来。
 
 ## 独立门禁
 

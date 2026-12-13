@@ -3,19 +3,29 @@
  * 只给外观，不给组件：分列、拖放、卡片里放什么都由调用方决定，所以调用方按这组类名自己搭结构。
  *
  * 结构：root > lane > head（laneIcon、name、count）、dropLine、cards > card > cardHead（title、more）、tags、meta。
- * 状态类由调用方挂：
- * - root：`can-scroll-left` / `can-scroll-right`（两侧还有列时淡出边缘）；拖动中挂 `BOARD_CLASSES.dragging`；
- * - lane：`is-drop-target`（拖到这一列上）；
- * - card：`is-source`（被拖起的原卡片变淡）、`is-menu-open`（卡片菜单打开时常显 more）。
+ * 状态类由调用方挂，一律经下面的常量引用，不手写字符串：
+ * - root：`canScrollLeft` / `canScrollRight`（两侧还有列时淡出边缘）、`dragging`（拖动中）；
+ * - lane：`dropTarget`（拖到这一列上）；
+ * - card：`source`（被拖起的原卡片变淡）、`menuOpen`（卡片菜单打开时常显 more）。
  * root 上用 `BOARD_LANES_PROPERTY` 写列数，每列等宽、最窄 220px。
  */
 export const BOARD_CLASSES = {
   root: 'linnya-ui-board',
   /**
-   * 拖动中（卡片显示抓手）。不用通用的 is-dragging：包内样式用到的类名插件都不能再写，
-   * is-dragging 已被插件自己的拖放区使用。
+   * 拖动中（卡片显示抓手）。包内样式用到的类名，插件的 CSS 都不能再写（边界门禁），
+   * 所以状态类一律带 `linnya-ui-` 前缀；裸的 is-dragging 已被插件自己的拖放区使用。
    */
   dragging: 'linnya-ui-board--dragging',
+  /** 横向左侧还有列：淡出左缘提示可以滚动。 */
+  canScrollLeft: 'linnya-ui-can-scroll-left',
+  /** 横向右侧还有列：淡出右缘提示可以滚动。 */
+  canScrollRight: 'linnya-ui-can-scroll-right',
+  /** 拖到这一列上：列底色变浅。 */
+  dropTarget: 'linnya-ui-is-drop-target',
+  /** 被拖起的原卡片：变淡，留出位置感。 */
+  source: 'linnya-ui-is-source',
+  /** 卡片菜单打开：更多按钮常显。 */
+  menuOpen: 'linnya-ui-is-menu-open',
   lane: 'linnya-ui-board__lane',
   /** “没填”的那一列：列头降一档，放在最后由调用方决定。 */
   laneUnset: 'linnya-ui-board__lane--unset',

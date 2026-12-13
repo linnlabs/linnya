@@ -38,7 +38,7 @@
 }
 
 /* 改选后新详情还没到：快的读取直接原地替换；超过 --duration-long（300ms）才把旧内容变淡，提示它不是当前这一项的。 */
-.linnya-ui-detail-pane__body.is-stale {
+.linnya-ui-detail-pane__body.linnya-ui-is-stale {
   opacity: 0.45;
   transition: opacity var(--duration-short) var(--ease-standard) var(--duration-long);
 }

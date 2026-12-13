@@ -83,7 +83,7 @@ describe('DataGrid', () => {
   it('标红的格子带 aria-invalid，读屏软件能读到', () => {
     const { host } = mountGrid();
     expect(cell(host, 1, 1).getAttribute('aria-invalid')).toBe('true');
-    expect(cell(host, 1, 1).closest('td')?.classList.contains('is-invalid')).toBe(true);
+    expect(cell(host, 1, 1).closest('td')?.classList.contains('linnya-ui-is-invalid')).toBe(true);
     expect(cell(host, 0, 0).hasAttribute('aria-invalid')).toBe(false);
   });
 

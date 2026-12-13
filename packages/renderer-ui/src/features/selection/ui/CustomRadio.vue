@@ -1,5 +1,5 @@
 <template>
-  <label class="radio-item" :class="[{ 'is-disabled': disabled }, classNames?.root]">
+  <label class="radio-item" :class="[{ 'linnya-ui-is-disabled': disabled }, classNames?.root]">
     <input 
       type="radio" 
       class="radio-input"

@@ -5,7 +5,7 @@
   组件只表达 checkbox 语义和视觉状态，避免把业务规则塞进 shared。
 -->
 <template>
-  <label class="switch-control" :class="{ 'is-disabled': disabled }">
+  <label class="switch-control" :class="{ 'linnya-ui-is-disabled': disabled }">
     <span v-if="$slots.default" class="switch-control-label">
       <slot />
     </span>

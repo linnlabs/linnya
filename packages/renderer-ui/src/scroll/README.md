@@ -15,7 +15,7 @@
 - `useOverlayScrollViewport.ts`
   OverlayScrollbars 的共享接入层。负责把实例挂到现有 DOM，并把真实滚动节点收口为单一真源。
 - `../styles/scroll/OverlayScrollViewport.css`
-  共享主题与可见性约定。页面通过 data-attribute 选择主题，而不是在各自页面里重复写 scrollbar 样式。
+  共享主题与可见性约定。页面通过 data-attribute 选择主题，而不是在各自页面里重复写 scrollbar 样式。它与第三方的基础样式一起不放进 `linnya-ui` 层（见[样式装载](../../README.md#样式装载)）。
 - `index.ts`
   统一公开入口，供 Host 与插件通过 `@linnya/renderer-ui/scroll` 引入。
 

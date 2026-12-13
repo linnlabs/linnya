@@ -508,10 +508,10 @@ describe('BaseBoardView', () => {
       const doingItems = Array.from(doingMenu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
       const lastDoingItem = doingItems[doingItems.length - 1]!;
       expect(lastDoingItem.textContent?.trim()).toBe('取消任务');
-      expect(lastDoingItem.classList.contains('is-danger')).toBe(true);
+      expect(lastDoingItem.classList.contains('linnya-ui-is-danger')).toBe(true);
       expect(lastDoingItem.previousElementSibling?.getAttribute('role')).toBe('separator');
       const reclaimOpt = doingItems.find(item => item.textContent?.trim() === '放回待办')!;
-      expect(reclaimOpt.classList.contains('is-danger')).toBe(false);
+      expect(reclaimOpt.classList.contains('linnya-ui-is-danger')).toBe(false);
       reclaimOpt.click();
       await nextTick();
 
@@ -591,9 +591,9 @@ describe('BaseBoardView', () => {
 
       expect(scrollHost.classList.contains('base-board__scroll-host--fade-right')).toBe(true);
       expect(scrollHost.classList.contains('base-board__scroll-host--fade-left')).toBe(false);
-      // 内层 grid 绝不能挂 can-scroll-left/right（否则 BOARD_CLASSES 的 mask-image 会按窄框宽度裁掉右侧列）。
-      expect(boardGrid.classList.contains('can-scroll-left')).toBe(false);
-      expect(boardGrid.classList.contains('can-scroll-right')).toBe(false);
+      // 内层 grid 绝不能挂 linnya-ui-can-scroll-left/right（否则 BOARD_CLASSES 的 mask-image 会按窄框宽度裁掉右侧列）。
+      expect(boardGrid.classList.contains('linnya-ui-can-scroll-left')).toBe(false);
+      expect(boardGrid.classList.contains('linnya-ui-can-scroll-right')).toBe(false);
 
       // 横滚到最右端：仅外层滚动容器左侧渐隐，非空最右列的首张卡片菜单可正常打开。
       scrollHost.scrollLeft = 496;
@@ -602,8 +602,8 @@ describe('BaseBoardView', () => {
 
       expect(scrollHost.classList.contains('base-board__scroll-host--fade-left')).toBe(true);
       expect(scrollHost.classList.contains('base-board__scroll-host--fade-right')).toBe(false);
-      expect(boardGrid.classList.contains('can-scroll-left')).toBe(false);
-      expect(boardGrid.classList.contains('can-scroll-right')).toBe(false);
+      expect(boardGrid.classList.contains('linnya-ui-can-scroll-left')).toBe(false);
+      expect(boardGrid.classList.contains('linnya-ui-can-scroll-right')).toBe(false);
 
       const doingLane = host.querySelector<HTMLElement>('[data-board-lane-key="s:st_doing"]')!;
       const firstCardMore = doingLane.querySelector<HTMLButtonElement>(

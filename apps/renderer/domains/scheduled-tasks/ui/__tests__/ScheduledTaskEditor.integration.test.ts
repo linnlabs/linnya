@@ -153,7 +153,7 @@ describe('定时任务编辑表单', () => {
       schedule: { kind: 'weekdays', time: '09:00' },
       run_days_in: { from: '2026-11-01', to: '2026-11-30' },
     });
-    expect([...host.querySelectorAll('.is-marked')].map(cell => cell.getAttribute('data-date'))).toEqual(['2026-11-24', '2026-11-25']);
+    expect([...host.querySelectorAll('.linnya-ui-is-marked')].map(cell => cell.getAttribute('data-date'))).toEqual(['2026-11-24', '2026-11-25']);
     expect([...host.querySelectorAll<HTMLButtonElement>('[data-date]')].every(cell => cell.disabled)).toBe(true);
 
     host.querySelectorAll<HTMLButtonElement>('.linnya-month-calendar .linnya-ui-icon-button')[1]?.click();
@@ -168,7 +168,7 @@ describe('定时任务编辑表单', () => {
     mocks.previewSchedule.mockResolvedValue({ ok: true, next_runs: [new Date(2026, 11, 1, 9).getTime()], run_days: ['2026-12-01'] });
     mount({ task: task(), defaultProjectId: 'p1' });
     await settlePreview();
-    expect(host.querySelector('.is-marked')?.getAttribute('data-date')).toBe('2026-12-01');
+    expect(host.querySelector('.linnya-ui-is-marked')?.getAttribute('data-date')).toBe('2026-12-01');
     expect(mocks.previewSchedule).toHaveBeenLastCalledWith(expect.objectContaining({ run_days_in: { from: '2026-12-01', to: '2026-12-31' } }));
   });
 
@@ -181,7 +181,7 @@ describe('定时任务编辑表单', () => {
     expect(host.querySelector<HTMLButtonElement>('[data-date="2026-11-22"]')?.disabled).toBe(true);
     host.querySelector<HTMLButtonElement>('[data-date="2026-11-27"]')?.click();
     await flush();
-    expect(host.querySelector('.is-selected[data-date="2026-11-27"]')).not.toBeNull();
+    expect(host.querySelector('.linnya-ui-is-selected[data-date="2026-11-27"]')).not.toBeNull();
 
     mocks.update.mockResolvedValueOnce({ ok: true, task: task() } satisfies ScheduledTaskMutationResult);
     await submit(host);

@@ -7,7 +7,7 @@
           v-for="color in backgroundColors"
           :key="color.value"
           class="shared-color-picker-panel__cell"
-          :class="{ 'is-current': isBackgroundCurrent(color) }"
+          :class="{ 'linnya-ui-is-current': isBackgroundCurrent(color) }"
           :title="resolveColorLabel(color)"
           type="button"
           :style="{
@@ -26,7 +26,7 @@
           v-for="color in textColors"
           :key="color.value"
           class="shared-color-picker-panel__cell shared-color-picker-panel__cell--text"
-          :class="{ 'is-current': isTextCurrent(color) }"
+          :class="{ 'linnya-ui-is-current': isTextCurrent(color) }"
           :title="resolveColorLabel(color)"
           type="button"
           :style="{

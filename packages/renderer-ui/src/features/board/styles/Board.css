@@ -13,15 +13,15 @@
 }
 
 /* 横向还有列时淡出对应的边缘，提示可以滚动。 */
-.linnya-ui-board.can-scroll-left {
+.linnya-ui-board.linnya-ui-can-scroll-left {
   mask-image: linear-gradient(to right, transparent, currentColor var(--space-6));
 }
 
-.linnya-ui-board.can-scroll-right {
+.linnya-ui-board.linnya-ui-can-scroll-right {
   mask-image: linear-gradient(to left, transparent, currentColor var(--space-6));
 }
 
-.linnya-ui-board.can-scroll-left.can-scroll-right {
+.linnya-ui-board.linnya-ui-can-scroll-left.linnya-ui-can-scroll-right {
   mask-image: linear-gradient(
     to right,
     transparent,
@@ -39,7 +39,7 @@
   transition: background-color var(--duration-short) var(--ease-standard);
 }
 
-.linnya-ui-board__lane.is-drop-target {
+.linnya-ui-board__lane.linnya-ui-is-drop-target {
   background-color: color-mix(in srgb, var(--color-accent) 4%, transparent);
 }
 
@@ -134,7 +134,7 @@
 
 .linnya-ui-board__card:hover .linnya-ui-board__more,
 .linnya-ui-board__card:focus-within .linnya-ui-board__more,
-.linnya-ui-board__card.is-menu-open .linnya-ui-board__more {
+.linnya-ui-board__card.linnya-ui-is-menu-open .linnya-ui-board__more {
   opacity: 1;
 }
 
@@ -161,7 +161,7 @@ body.linnya-ui-board-is-dragging {
   outline-offset: 2px;
 }
 
-.linnya-ui-board__card.is-source {
+.linnya-ui-board__card.linnya-ui-is-source {
   opacity: 0.35;
 }
 

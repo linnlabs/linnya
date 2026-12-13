@@ -327,7 +327,7 @@ function checkmarkGeometry() {
       const slotRect = slot.getBoundingClientRect();
       return {
         text: label.textContent?.trim(),
-        selected: row.classList.contains('is-selected'),
+        selected: row.classList.contains('linnya-ui-is-selected'),
         rowLeft: rowRect.left,
         rowRight: rowRect.right,
         textLeft: textRect.left,

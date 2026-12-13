@@ -1007,7 +1007,7 @@ useEscapeLayer({
       :class="[
         DETAIL_PANE_CLASSES.body,
         'base-record-detail__body',
-        { 'is-stale': detail.isStale.value },
+        { [DETAIL_PANE_CLASSES.stale]: detail.isStale.value },
       ]"
       data-detail-body="true"
     >

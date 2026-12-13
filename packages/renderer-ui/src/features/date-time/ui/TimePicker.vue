@@ -41,7 +41,7 @@
             :id="optionId(index)"
             :key="index"
             class="linnya-time-picker__option"
-            :class="{ 'is-selected': index === selectedIndex, 'is-active': index === activeIndex }"
+            :class="{ 'linnya-ui-is-selected': index === selectedIndex, 'linnya-ui-is-active': index === activeIndex }"
             role="option"
             :aria-selected="index === selectedIndex"
             @click="selectOption(option)"

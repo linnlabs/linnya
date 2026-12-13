@@ -29,7 +29,7 @@
   opacity: 1;
 }
 
-.history-dropdown-wrapper .history-dropdown-option.is-selected .history-dropdown-option-shortcut {
+.history-dropdown-wrapper .history-dropdown-option.linnya-ui-is-selected .history-dropdown-option-shortcut {
   color: var(--color-accent);
 }
 

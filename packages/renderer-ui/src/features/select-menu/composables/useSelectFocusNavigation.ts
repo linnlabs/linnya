@@ -125,7 +125,7 @@ export function useSelectFocusNavigation({
 
   function focusFirstOrSelected(panel: HTMLElement | null) {
     if (!(panel instanceof HTMLElement)) return;
-    const selected = panel.querySelector('button.select-option.is-selected:not(:disabled)');
+    const selected = panel.querySelector('button.select-option.linnya-ui-is-selected:not(:disabled)');
     const firstEnabled = panel.querySelector('button.select-option:not(:disabled)');
     const target = selected ?? firstEnabled;
     if (!(target instanceof HTMLElement)) return;

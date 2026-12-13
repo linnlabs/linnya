@@ -8,7 +8,7 @@
   border-bottom: 1px solid var(--color-border-light);
 }
 
-.page-section-header.has-tabs {
+.page-section-header.linnya-ui-has-tabs {
   /* 带 tab 的页头由 tab 自身下划线承担分隔感，避免出现双线。 */
   padding-bottom: var(--space-4);
   border-bottom: 0;
@@ -51,7 +51,7 @@
   white-space: nowrap;
 }
 
-.page-section-header.is-title-compact .page-section-header__title {
+.page-section-header.linnya-ui-is-title-compact .page-section-header__title {
   font-size: var(--font-size-title);
 }
 

@@ -648,7 +648,7 @@ describe('BaseGalleryView', () => {
         '在下方新建记录',
         '移入回收站',
       ]);
-      expect(items[items.length - 1]!.classList.contains('is-danger')).toBe(true);
+      expect(items[items.length - 1]!.classList.contains('linnya-ui-is-danger')).toBe(true);
 
       // 点击“复制记录”
       items[1]!.click();

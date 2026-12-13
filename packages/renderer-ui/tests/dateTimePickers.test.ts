@@ -61,7 +61,7 @@ describe('MonthCalendar', () => {
     }));
 
     expect(months).toEqual([new Date(2026, 8, 1)]);
-    expect(host.querySelector('[data-date="2026-09-15"]')?.classList).toContain('is-marked');
+    expect(host.querySelector('[data-date="2026-09-15"]')?.classList).toContain('linnya-ui-is-marked');
     expect(require$(HTMLButtonElement, host, '[data-date="2026-09-09"]').disabled).toBe(true);
     expect(host.querySelector('[data-date="2026-08-31"]')).toBeNull();
 
@@ -274,7 +274,7 @@ describe('TimePicker', () => {
     await picker.press('ArrowDown');
     await picker.press('ArrowDown');
     await picker.press('ArrowDown');
-    expect(document.querySelector('.linnya-time-picker__option.is-active')?.textContent).toBe('10:00');
+    expect(document.querySelector('.linnya-time-picker__option.linnya-ui-is-active')?.textContent).toBe('10:00');
 
     await picker.press('Enter');
     expect(picker.updates).toEqual([new Date(2026, 8, 10, 10, 0)]);

@@ -28,6 +28,21 @@ const packageForbiddenImportPrefixes = [
   'src/electron-main/',
 ] as const;
 
+/** 包保留给自己的类名命名空间；插件 CSS 不得出现，包内的通用状态类必须带上它。 */
+const RENDERER_UI_RESERVED_CLASS_PREFIX = 'linnya-ui-';
+/** 通用状态类的写法：is-selected、has-children、can-scroll-left。 */
+const PACKAGE_GENERIC_STATE_CLASS_PATTERN = /^(?:is|has|can)-[a-z]/u;
+/** 不按 is-/has-/can- 命名、但同样是通用状态的裸名。 */
+const PACKAGE_GENERIC_STATE_WORDS: ReadonlySet<string> = new Set([
+  'active',
+  'clickable',
+  'disabled',
+  'disabled-label',
+  'manual-mode',
+  'open',
+  'selected',
+]);
+
 const failures: string[] = [];
 const consumerFiles = await collectConsumerFiles();
 const packageStyleFacts = await readPackageStyleFacts();
@@ -42,6 +57,7 @@ for (const legacyImport of currentLegacyImports) {
 
 await validateRendererUiPackageImports();
 await validatePureFontStackBoundary();
+validatePackageStateClassNamespace(packageStyleFacts);
 validateReservedTokenDefinitions(consumerFiles, packageStyleFacts.tokenDefinitions);
 validatePluginRendererBoundaries(consumerFiles, publicPackageSpecifiers, packageStyleFacts);
 
@@ -283,9 +299,31 @@ function validatePluginRendererBoundaries(
       }
     }
     for (const className of extractCssSelectorClassNames(file.source)) {
-      if (packageStyleFacts.classNames.has(className)) {
+      if (className.startsWith(RENDERER_UI_RESERVED_CLASS_PREFIX)) {
+        failures.push(`Renderer plugin 禁止使用 package 保留命名空间的 class：.${className} @ ${file.path}`);
+      } else if (packageStyleFacts.classNames.has(className)) {
         failures.push(`Renderer plugin 禁止覆盖 package 内部 class：.${className} @ ${file.path}`);
       }
+    }
+  }
+}
+
+/**
+ * 包内的通用状态类（is-selected、has-children、can-scroll-left……）必须带 `linnya-ui-` 前缀。
+ *
+ * 为什么：本守卫禁止插件 CSS 使用包内出现过的任何类名，裸的通用状态名一旦进了包，插件就再也不能给自己的元素写这个名字
+ * （is-dragging 就因此被迫改成 linnya-ui-board--dragging）。带了前缀，插件仍可自由使用 is-* 这类通用名，
+ * 而包内状态类只在 `linnya-ui-` 命名空间里，不会与 Host、插件的同名类互相命中。
+ * 插件一侧的规则不变（禁止包内出现过的类名），并多一条：不得使用 `linnya-ui-` 前缀的任何类名。
+ * 不带前缀的结构类（custom-select、modal-header 等）是存量，仍由“禁止插件使用包内出现过的类名”保护，不在这条里。
+ */
+function validatePackageStateClassNamespace(facts: PackageStyleFacts): void {
+  for (const className of facts.classNames) {
+    if (className.startsWith(RENDERER_UI_RESERVED_CLASS_PREFIX)) continue;
+    if (PACKAGE_GENERIC_STATE_CLASS_PATTERN.test(className) || PACKAGE_GENERIC_STATE_WORDS.has(className)) {
+      failures.push(
+        `Renderer UI package 的通用状态类必须带 ${RENDERER_UI_RESERVED_CLASS_PREFIX} 前缀：.${className}`
+      );
     }
   }
 }

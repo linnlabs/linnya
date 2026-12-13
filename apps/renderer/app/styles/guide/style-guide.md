@@ -56,6 +56,14 @@ applies_to: apps/renderer/**
 - 业务组件深度导入共享组件内部样式文件。
 - 为了方便把无法归类的规则塞进全局 `global.css`、`utilities.css` 或 shared。
 
+### 样式层与装载顺序
+
+Renderer UI 包的样式放进 CSS 层（`linnya-ui`，其中组合类样式在 `linnya-ui.composites`），Host 的 reset 放进更低的 `linnya-reset` 层，层序在 `app/styles/index.css` 最前面声明。其余样式——工具类、应用 token、各 Domain 与插件的业务样式——**不分层**，总是胜过所有层，与谁先装载、特异性高低无关。
+
+- 新写的 Host 与插件样式不要放进 `linnya-reset` 或 `linnya-ui`，也不要自己再造层；覆盖共享组件只走它的公开扩展面（props、slots、`classNames`、根节点 class），不靠提高特异性去压。
+- 因为不分层的样式总是赢，给共享组件传 class 并写了同属性声明时，要知道它一定生效：此前包内更高特异性的规则会把它压住，现在不会。写覆盖前确认这正是想要的外观。
+- 第三方 OverlayScrollbars 的基础样式与覆盖式滚动条主题不分层，仍按特异性取胜，见 [Renderer UI 的样式装载](../../../../../packages/renderer-ui/README.md#样式装载)。
+
 判断归属时依次回答：
 
 1. 是否只属于一个组件或 Feature？放在该业务边界内。

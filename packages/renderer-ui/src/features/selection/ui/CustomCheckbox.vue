@@ -1,6 +1,6 @@
 <template>
   <div class="checkbox-container" :class="classNames?.root">
-    <label class="checkbox-item" :class="[{ 'disabled-label': disabled }, classNames?.item]">
+    <label class="checkbox-item" :class="[{ 'linnya-ui-disabled-label': disabled }, classNames?.item]">
       <input 
         type="checkbox"
         :checked="Array.isArray(modelValue) ? modelValue.includes(value) : modelValue"

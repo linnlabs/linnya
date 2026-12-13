@@ -409,7 +409,7 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
       {
         [BOARD_CLASSES.laneUnset]: lane.isEmpty,
         'base-board__lane-shell--collapsed': collapsed,
-        'is-drop-target': isDropTarget,
+        [BOARD_CLASSES.dropTarget]: isDropTarget,
       },
     ]"
     :data-board-lane-key="lane.keyId"
@@ -539,8 +539,8 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
               BOARD_CLASSES.card,
               'base-board__card-inner',
               {
-                'is-source': drag?.active && item.row && drag.row.rowId === item.row.rowId,
-                'is-menu-open': Boolean(item.row && openMenuRowId === item.row.rowId),
+                [BOARD_CLASSES.source]: drag?.active && item.row && drag.row.rowId === item.row.rowId,
+                [BOARD_CLASSES.menuOpen]: Boolean(item.row && openMenuRowId === item.row.rowId),
               },
             ]"
             tabindex="0"

@@ -3,8 +3,8 @@
   <header
     class="page-section-header"
     :class="{
-      'is-title-compact': titleSize === 'compact',
-      'has-tabs': hasTabsSlot,
+      'linnya-ui-is-title-compact': titleSize === 'compact',
+      'linnya-ui-has-tabs': hasTabsSlot,
     }"
   >
     <div class="page-section-header__main">

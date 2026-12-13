@@ -273,7 +273,7 @@ describe('PptPlanApprovalCard', () => {
     clickDragHandle(dragHandle);
     await nextTick();
 
-    const disabledMenuItems = Array.from(document.body.querySelectorAll('.select-option.is-disabled'));
+    const disabledMenuItems = Array.from(document.body.querySelectorAll('.select-option.linnya-ui-is-disabled'));
     expect(disabledMenuItems.some((item) => item.textContent?.includes('删除'))).toBe(true);
   });
 
@@ -347,7 +347,7 @@ describe('PptPlanApprovalCard', () => {
     clickDragHandle(dragHandle);
     await nextTick();
     const deleteItem = Array.from(document.body.querySelectorAll<HTMLElement>('.select-option')).find(
-      (item) => item.textContent?.includes('删除') && !item.classList.contains('is-disabled'),
+      (item) => item.textContent?.includes('删除') && !item.classList.contains('linnya-ui-is-disabled'),
     );
     deleteItem?.click();
     await nextTick();

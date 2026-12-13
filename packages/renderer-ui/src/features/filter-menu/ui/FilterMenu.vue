@@ -4,7 +4,7 @@
   这里只通过 classNames 给触发器加上两种状态的外观（样式见 FilterMenu.css）。
 -->
 <template>
-  <div class="linnya-ui-filter-menu" :class="{ 'is-active': valueText !== null }">
+  <div class="linnya-ui-filter-menu" :class="{ 'linnya-ui-is-active': valueText !== null }">
     <CustomSelect
       :model-value="modelValue"
       :options="options"

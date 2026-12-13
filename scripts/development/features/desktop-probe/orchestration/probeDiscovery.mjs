@@ -77,7 +77,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot }, { 
       divider: element.matches('.sidebar-shell__divider [role=separator]'),
       createProject: Boolean(element.closest('.create-project-content')) && element.placeholder === '请输入项目名称' && !element.value,
       emptyProject: element.matches('.empty-create-row'),
-      selected: element.matches('[aria-selected=true],[aria-checked=true],[aria-pressed=true],:checked,.is-selected,.is-active') ||
+      selected: element.matches('[aria-selected=true],[aria-checked=true],[aria-pressed=true],:checked,.is-selected,.is-active,.linnya-ui-is-selected,.linnya-ui-is-active') ||
         Boolean(element.control?.checked),
       inputType: input ? element.type : undefined,
       value: input && element.type !== 'password' ? element.value : undefined,
@@ -86,7 +86,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot }, { 
       kind: element.closest('[data-registration-kind]')?.getAttribute('data-registration-kind'),
       registrationRequest: Boolean(element.closest('.add-model-submit,.add-model-discover-button')),
       boardCard: Boolean(element.closest('.linnya-ui-board__card')),
-      danger: element.matches('[data-variant=danger],.is-danger,.model-visibility-provider-delete'),
+      danger: element.matches('[data-variant=danger],.is-danger,.linnya-ui-is-danger,.model-visibility-provider-delete'),
     };
   }
 

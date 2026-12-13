@@ -7,8 +7,8 @@
     ref="boardRef"
     :class="[BOARD_CLASSES.root, {
       [BOARD_CLASSES.dragging]: drag?.active,
-      'can-scroll-left': canScrollLeft,
-      'can-scroll-right': canScrollRight,
+      [BOARD_CLASSES.canScrollLeft]: canScrollLeft,
+      [BOARD_CLASSES.canScrollRight]: canScrollRight,
     }]"
     :style="{ [BOARD_LANES_PROPERTY]: lanes.length }"
   >
@@ -17,7 +17,7 @@
       :key="lane.key ?? UNSET"
       :class="[BOARD_CLASSES.lane, {
         [BOARD_CLASSES.laneUnset]: lane.key === null,
-        'is-drop-target': isDropTarget(lane.key),
+        [BOARD_CLASSES.dropTarget]: isDropTarget(lane.key),
       }]"
       :data-lane-key="laneKey(lane.key)"
       :aria-label="lane.name"
@@ -36,8 +36,8 @@
           v-for="row in lane.rows"
           :key="row.documentId"
           :class="[BOARD_CLASSES.card, {
-            'is-source': drag?.active && drag.row.documentId === row.documentId,
-            'is-menu-open': cardMenu?.row.documentId === row.documentId,
+            [BOARD_CLASSES.source]: drag?.active && drag.row.documentId === row.documentId,
+            [BOARD_CLASSES.menuOpen]: cardMenu?.row.documentId === row.documentId,
           }]"
           tabindex="0"
           :aria-label="row.title"

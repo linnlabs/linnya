@@ -39,7 +39,7 @@
   background-color: var(--color-bg-hover);
 }
 
-.linnya-ui-nav-item.is-selected {
+.linnya-ui-nav-item.linnya-ui-is-selected {
   color: var(--color-text-primary);
   background-color: var(--linnya-ui-nav-item-selected-bg);
 }
