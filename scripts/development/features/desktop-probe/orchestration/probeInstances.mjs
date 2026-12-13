@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultOptions, probeStartupMs, ProbeError, repoRoot } from '../definitions/probeContract.mjs';
 import { waitFor } from '../infrastructure/cdpClient.mjs';
-import { cloneWorkspaceData } from '../infrastructure/workspaceClone.mjs';
+import { planWorkspaceClone } from '../infrastructure/workspaceClone.mjs';
 import { buildFreshness, ensureFreshBuild } from './probeBuild.mjs';
 import {
   instanceRoot, instanceWorkspaceDb, listInstanceNames, prepareInstance, readSession, touchInstance, withLifecycleLock, writeSession,
@@ -88,6 +88,9 @@ async function start(root, options, { fresh = false, noBuild = false, cloneData,
     }
     throw new ProbeError('BUSY', '实例正在启动或停止');
   }
+  const clone = cloneData === undefined ? undefined : planWorkspaceClone(
+    cloneData, join(root, 'workspace'), join(root, '_dev_data'), fresh ? root : undefined,
+  );
   await recoverOrphaned(root, previous);
   const build = options.entry === 'toy' ? {} : {
     build: await ensureFreshBuild({ build: !noBuild, requireBundledPlugins: options.mode === 'bundled' }),
@@ -95,7 +98,7 @@ async function start(root, options, { fresh = false, noBuild = false, cloneData,
   };
   if (fresh) rmSync(root, { recursive: true, force: true });
   prepareInstance(root);
-  const dataClone = cloneData ? await cloneWorkspaceData(cloneData, join(root, 'workspace'), join(root, '_dev_data')) : undefined;
+  const dataClone = await clone?.();
   if (dataClone && prepareClone) await prepareClone({ root, dataClone, workspaceDb: instanceWorkspaceDb(root) });
   const logs = Object.fromEntries(['desktop', 'vite', 'renderer', 'supervisor'].map(source => [
     source, join(root, 'logs', `${source}.${source === 'renderer' ? 'jsonl' : 'log'}`),

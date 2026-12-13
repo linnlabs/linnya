@@ -198,8 +198,8 @@ export async function runProbeCommand(parsed) {
     if (positionals.length) usage(`${command} 不接受位置参数`);
     if (command === 'status') return values.all ? { instances: listProbes() } : probeStatus(values.name);
     if (process.platform !== 'darwin') throw new ProbeError('UNSUPPORTED_PLATFORM', 'Desktop 探针当前支持 macOS');
-    // 启动前顺带回收本 worktree 里已停止且闲置多日的旧实例，磁盘不会越攒越多；回收失败不影响启动。
-    const pruned = command === 'up' ? await pruneBeforeUp(values.name) : undefined;
+    // 克隆源可能就是另一个已停止的旧实例，本次启动不能在检查或复制源之前把它回收。
+    const pruned = command === 'up' && values['clone-data'] === undefined ? await pruneBeforeUp(values.name) : undefined;
     const result = await changeProbeInstance(command, launchOptions(values), values);
     return pruned ? { ...result, pruned } : result;
   }

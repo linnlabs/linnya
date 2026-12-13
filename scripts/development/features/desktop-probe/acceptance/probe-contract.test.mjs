@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'vitest';
@@ -16,6 +17,7 @@ import { resolveKeySequence } from '../functions/probeKeys.mjs';
 import { renderSnapshot } from '../functions/renderSnapshot.mjs';
 import { UPDATE_FIXTURE_STATUSES, updateFixtureSnapshot } from '../functions/updateStateFixture.mjs';
 import { instanceRoot } from '../infrastructure/instanceStore.mjs';
+import { changeProbeInstance } from '../orchestration/probeInstances.mjs';
 import { cloneWorkspaceData } from '../infrastructure/workspaceClone.mjs';
 import { probeTarget } from '../orchestration/probeClient.mjs';
 
@@ -149,6 +151,57 @@ test('克隆数据只复制用户数据，跳过缓存、锁与 shm，受管图�
   }
 });
 
+
+test.each([
+  ['源在目标内', 'workspace/workspace', false],
+  ['目标在源内', '.', false],
+  ['源与目标相同', 'workspace', false],
+  ['源在 AppData 内', '_dev_data/config', false],
+  ['清空前源在实例内', 'seed', true],
+  ['清空前源在目标内', 'workspace/workspace', true],
+])('克隆拒绝重叠且保留原文件：%s', async (_label, location, fresh) => {
+  const name = `clone-${randomUUID()}`;
+  const root = instanceRoot(name);
+  const source = join(root, location);
+  const database = join(source, 'workspace.sqlite');
+  const original = join(root, 'workspace', 'original.txt');
+  try {
+    mkdirSync(source, { recursive: true });
+    mkdirSync(dirname(original), { recursive: true });
+    writeFileSync(database, 'synthetic database');
+    writeFileSync(original, 'existing workspace');
+    const operation = changeProbeInstance('up', { name, entry: 'toy', window: 'hidden' }, {
+      fresh, 'clone-data': source,
+    });
+    // 删除源目录后再报 ENOENT 也会拒绝启动，必须先查原件再核对拒绝原因。
+    const result = await operation.catch(error => error);
+    assert.ok(existsSync(database), '源数据库被删除');
+    assert.equal(readFileSync(database, 'utf8'), 'synthetic database');
+    assert.equal(readFileSync(original, 'utf8'), 'existing workspace');
+    assert.equal(result.code, 'USAGE');
+  } finally {
+    await changeProbeInstance('stop', { name }, { clean: true });
+  }
+});
+
+test('通过目录别名克隆不能绕过源目录保护，同前缀的相邻目录仍可复制', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'probe-clone-path-'));
+  try {
+    const target = join(root, 'workspace');
+    const source = join(target, 'seed');
+    const alias = join(root, 'alias');
+    mkdirSync(source, { recursive: true });
+    writeFileSync(join(source, 'workspace.sqlite'), 'synthetic database');
+    symlinkSync(source, alias, 'junction');
+    await assert.rejects(cloneWorkspaceData(alias, target, join(root, 'app')), { code: 'USAGE' });
+    assert.equal(readFileSync(join(source, 'workspace.sqlite'), 'utf8'), 'synthetic database');
+    const sibling = join(target, 'seed-copy');
+    await cloneWorkspaceData(source, sibling, join(root, 'app'));
+    assert.equal(readFileSync(join(sibling, 'workspace', 'workspace.sqlite'), 'utf8'), 'synthetic database');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('主产物存在时，插件必需文件缺失仍判为需要重建', () => {
   const root = mkdtempSync(join(tmpdir(), 'probe-plugin-build-'));

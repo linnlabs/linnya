@@ -23,7 +23,7 @@
 | `effects` / `reply-message-box` | `effects [--since <cursor>]` 读取探针系统调用。用 `up --message-boxes manual` 或 `restart --message-boxes manual` 让带父窗口的消息框等待作答，再用 `reply-message-box <id> <按钮编号>` 选择按钮。 |
 | `seed s2\|s4` / `explore sidebar\|overview\|settings` | 用唯一 `--name` 创建停止的合成种子，或用 `--from <种子名>` 分叉执行专项检查和可见入口遍历。用 `--max-actions` 和 `--max-seconds` 限制整个试点。输出覆盖账本、文案候选、逐状态整窗 PNG 和分组索引。见[入口探索](./exploration.md#最小-l0-试点)。 |
 | `LINNYA_PROBE_BUNDLED_PLUGIN_ROOT=<目录> up` | 用指定目录代替 `extraResources/plugins` 作为随包插件来源，验收不随包分发的插件（例如从插件市场远程安装）。目录结构与 `extraResources/plugins` 相同；配合 `LINNYA_DEV_PLUGIN_CATALOG_*` 与 `scripts/e2e/plugin-remote/serve-dev-plugin-catalog.mjs` 使用。 |
-| `up --clone-data <目录>` | 停止状态下把一份 Linnya 数据目录（含 `workspace/workspace.sqlite`，如 `_dev_data`）以 APFS 写时复制克隆进实例，替换实例原有 Workspace；归 AppData 根的会话附件与受管图片（`ConversationAttachments/`）、`config/`、`skills/` 和开发数据状态文件放进实例的 `_dev_data/`，引用图片的文稿才能打开。同卷克隆瞬时完成，几乎不占空间。只读源目录，不打开源库。跳过基准结果、对话工作目录、日志、缓存与运行锁。模型凭据在 Electron profile 里，不随数据克隆，克隆实例里用户配置的模型显示缺少凭据；需要真实模型的 Agent 试跑在日常开发实例里做。源库正在写入时在副本上做 `quick_check`，不一致则报 `CLONE_INCONSISTENT`。 |
+| `up --clone-data <目录>` | 停止状态下把一份 Linnya 数据目录（含 `workspace/workspace.sqlite`，如 `_dev_data`）以 APFS 写时复制克隆进实例，替换实例原有 Workspace；归 AppData 根的会话附件与受管图片（`ConversationAttachments/`）、`config/`、`skills/` 和开发数据状态文件放进实例的 `_dev_data/`，引用图片的文稿才能打开。同卷克隆瞬时完成，几乎不占空间。只读源目录，不打开源库。源目录必须与目标 Workspace、AppData 目录彼此独立。搭配 `--fresh` 时还要与整个目标实例目录彼此独立。清理前会检查目录及其真实路径，相同或互相包含都会拒绝启动。跳过基准结果、对话工作目录、日志、缓存与运行锁。模型凭据在 Electron profile 里，不随数据克隆，克隆实例里用户配置的模型显示缺少凭据；需要真实模型的 Agent 试跑在日常开发实例里做。源库正在写入时在副本上做 `quick_check`，不一致则报 `CLONE_INCONSISTENT`。 |
 | `open` | `open <ID>` 只读查询实例数据库，识别对话、文档或项目，再通过 Vite 取 Renderer 正在使用的导航端口打开，与用户点击走同一条链。`open assistant` 回到 Linnya 助手，`open <ID> --overview` 打开该对象所在项目的概览。仅 `--mode dev`。 |
 | `status` / `stop` | `status --all` 列出当前 worktree 的实例。状态含 CDP、Vite、API 端口、日志位置和 `workspaceDb`（实例 Workspace 数据库，只读核对数据时用；`up` 结果里也有）。停止会先关 Desktop 再关 Vite。 |
 | `prune` | `prune [--older-than <天数>] [--dry-run]` 手动回收当前 worktree 的旧实例，规则与 `up` 的自动回收相同，默认 3 天；`--dry-run` 只列出将回收的实例、归档与锁文件，不改动。作用于整个 worktree，不接受 `--name`。输出一行 JSON：`removed`（实例、闲置天数、占用字节、归档路径）、`kept`（保留原因 `recent` / `running` / `lock-held` / `starting` / `target`）、`expiredArtifacts`、`staleLocks`、`reclaimedBytes`、`errors`。 |
@@ -48,7 +48,7 @@
 
 ## 实例回收
 
-`stop` 默认保留实例的全部隔离数据（Workspace 副本、Qdrant、user-data、Vite 缓存、日志、artifacts），便于复盘；一个实例常有数百 MB 到 1 GB。为避免旧实例无限堆积，`up` 启动前会顺带回收**当前 worktree** 里的旧实例，`prune` 命令按同样规则手动执行：
+`stop` 默认保留实例的全部隔离数据（Workspace 副本、Qdrant、user-data、Vite 缓存、日志、artifacts），便于复盘；一个实例常有数百 MB 到 1 GB。为避免旧实例无限堆积，`up` 启动前会顺带回收**当前 worktree** 里的旧实例。带 `--clone-data` 时跳过本次自动回收，以免误删用作克隆源的旧实例。也可用 `prune` 按同样规则手动回收。
 
 - **回收对象**：已停止、且距最近一次使用超过 3 天的实例。最近一次使用取 `last-used` 标记、`stoppedAt`、`startedAt` 中最晚的一个。其他 worktree 的实例不在回收范围（实例目录按 worktree 路径分开）。
 - **保留条件（不动）**：会话里登记的看管器、Desktop、Vite 或子进程身份仍存活；任一进程的命令行仍指向该实例目录；生命周期锁被持有（正在 `up` / `stop`）；看管进程正在发布启动身份；本次 `up` 要启动的实例。这些检查与 `stop` 判断归属用同一套进程身份（`ps` 启动时间加命令行）与 SQLite 文件锁，并且在取得该实例的锁之后才读进程表，所以检查与删除之间不会有人启动它。进程状态无法确认（例如读进程表失败）时保留实例。
