@@ -23,9 +23,11 @@
 
 ## 关键画面与基线
 
-1. 首次为当前平台和架构建立基线时，由用户本人在交互终端运行 `pnpm -s test:frontend:e2e --suite quick --update-baseline`，不要带 `--changed`。逐张打开终端列出的候选图，已有基线时核对原图与差异。所有场景的业务断言通过、没有跳过项后，用户确认画面符合预期再输入 `UPDATE`。其他输入取消，管道和重定向不能批准。随后用 `pnpm -s test:frontend:e2e --suite quick` 只读复验。以后只更新一个插件可加 `--plugin canvas` 等筛选。
-2. 日常运行只读。缺少基线时保留候选图并报错。大小变化直接失败。相同尺寸用已有的 `sharp` 解码为 sRGB RGBA，逐像素比较四个通道。差异像素数超过该画面的 `maxPixels` 才生成带粉色标记的差异图。确认属于预期改动后再走第一步。
-3. 基线按平台和架构放在 `~/.local/share/linnya/frontend-baselines/<平台>-<架构>/`，文件名为画面名加 `.png`。可用 `--baseline-dir <目录>` 指定匹配环境的本机或私有目录，和当次证据分开。字体、系统或 Electron 变化后先复测并核对。公共仓只存场景、规则与阈值，避免各平台截图和历次差异累积。
+日常运行和 macOS 全量 `ci:local` 只读基线。缺图时保留候选图并报错，大小变化直接失败。相同尺寸用已有的 `sharp` 解码为 sRGB RGBA，逐像素比较四个通道。差异像素数超过该画面的 `maxPixels` 才生成带粉色标记的差异图。
+
+1. 由做这次改动的开发者（包括 agent）核图确认。先运行 `pnpm -s test:frontend:e2e --suite quick`，逐张检查候选图、原图和差异图。首次建基线时核对已验收的画面。所有选中场景的业务断言都通过、没有跳过项，并且每处变化都能对应到已验收的改动，才可更新。无法解释的差异按缺陷排查，保留原基线。
+2. 运行 `pnpm -s test:frontend:e2e --suite quick --update-baseline`，按需用 `--plugin canvas` 或 `--case` 缩小范围。交互终端核图后输入 `UPDATE`，其他输入取消。非交互运行须同时加 `--reason "已验收的改动及对应画面变化"`，用实际说明替换引号内文字。说明写入 `summary.json` 的 `baseline.reason`。不能通过管道传确认词。`--changed` 不允许更新。
+3. 在对应改动的验收记录中保留新旧图和更新依据，去掉更新参数只读复验。基线按平台和架构放在 `~/.local/share/linnya/frontend-baselines/<平台>-<架构>/`，文件名为画面名加 `.png`。可用 `--baseline-dir <目录>` 指定匹配环境的本机或私有目录，和当次证据分开。字体、系统或 Electron 变化后先复测并核对。公共仓只存场景、规则与阈值。
 
 截取固定窗口内已经完成业务加载的元素，排除日期、光标和无限动画。探针等字体就绪、有限动效和渲染帧稳定。首批 `benchmark-answer`、`canvas-card`、`canvas-reader`、`knowledge-preview` 各在同一台 macOS arm64 机器连续采样 5 次，相对各自首张的最大差异均为 0 像素，故上限为 0。新画面同样实测，先消除抖动源再定阈值。普通诊断截图不参与跨次比较。
 

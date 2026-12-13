@@ -63,3 +63,9 @@ it('按改动触发不能缩小覆盖范围、改跑完整套件或写入基线'
     expect(() => planSuite({ suite: 'quick', changed: true, ...extra })).toThrow('--changed');
   }
 });
+
+it('更新说明不能单独开启基线写入，也不能用于按改动运行', () => {
+  const options = { suite: 'quick', reason: '已验收的插图调整' };
+  expect(() => planSuite(options)).toThrow('--update-baseline');
+  expect(() => planSuite({ ...options, changed: true, 'update-baseline': true })).toThrow('--changed');
+});

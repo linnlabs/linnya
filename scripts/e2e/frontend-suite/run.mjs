@@ -5,7 +5,7 @@ import { runSuite } from './orchestration/runSuite.mjs';
 const { values } = parseArgs({ options: {
   suite: { type: 'string', default: 'quick' }, plugin: { type: 'string' }, case: { type: 'string' },
   list: { type: 'boolean' }, changed: { type: 'boolean' }, windows: { type: 'boolean' }, 'legacy-data': { type: 'string' },
-  'baseline-dir': { type: 'string' }, 'update-baseline': { type: 'boolean' },
+  'baseline-dir': { type: 'string' }, 'update-baseline': { type: 'boolean' }, reason: { type: 'string' },
 } });
 const plan = planSuite(values);
 if (values.list) {

@@ -19,6 +19,8 @@ macOS 的[全量本地 CI](../../development/features/local-ci/README.md#前端�
 
 新增插件时同时为它登记快速场景。新增业务验收脚本时在快速或完整清单登记。生成计划时检查实际目录和脚本，漏登记会报告具体名称。提交前用 `pnpm exec vitest run scripts/e2e/frontend-suite/plan.test.mjs` 检查。
 
-## 首次确认平台基线
+## 确认平台基线
 
-用户本人在目标平台的交互终端运行 `pnpm -s test:frontend:e2e --suite quick --update-baseline`。按终端路径打开每张候选图，检查排版、内容和已有差异。确认全部符合预期后输入 `UPDATE`，有疑问就取消。随后不带更新参数重跑快速套件。按改动运行只读基线，缺图会报告失败，不能代替首次确认。存放位置及比较方法见[关键画面与基线](../README.md#关键画面与基线)。
+由做这次改动的开发者（包括 agent）在目标平台核图确认。先只读运行 `pnpm -s test:frontend:e2e --suite quick`，核对候选图和已有差异。业务断言全过、没有跳过项、变化与已验收改动一致时才更新。无法对应的差异按缺陷排查。
+
+交互终端加 `--update-baseline`，核图后输入 `UPDATE`。非交互运行加 `--update-baseline --reason "说明已验收的改动和画面变化"`，说明随结果保存。不要给标准输入接管道，自动化调用可用 `</dev/null`。在对应改动的验收记录中保存新旧图，随后去掉更新参数只读复验。按改动运行缺图会报错。存放位置及比较方法见[关键画面与基线](../README.md#关键画面与基线)。

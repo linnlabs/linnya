@@ -49,6 +49,7 @@ export function planChangedQuick() {
 export function planSuite(options) {
   const { suite, plugin } = options;
   if (!['quick', 'full'].includes(suite)) throw new Error('--suite 必须为 quick 或 full');
+  if (options.reason !== undefined && !options['update-baseline']) throw new Error('--reason 只能与 --update-baseline 一起使用');
   if (options.changed) {
     if (suite !== 'quick' || plugin !== undefined || options.case !== undefined || options['update-baseline']) {
       throw new Error('--changed 只用于快速验收，不能组合 --suite full、--plugin、--case 或 --update-baseline');

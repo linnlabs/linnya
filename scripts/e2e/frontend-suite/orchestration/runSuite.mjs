@@ -51,11 +51,11 @@ async function runScenario(item, baseline, evidence) {
   return { ...exit, status: 'passed', screens };
 }
 
-async function reviewScreens(summary, evidence) {
+export async function reviewScreens(summary, evidence) {
   const mismatches = row => (row.screens ?? []).filter(screen => screen.status !== 'matched');
   const changes = summary.results.flatMap(mismatches);
   if (summary.baseline.update && changes.length && summary.results.every(row => row.status === 'passed')) {
-    summary.baseline.confirmed = await confirmUpdate(changes, summary.baseline.directory);
+    summary.baseline.confirmed = await confirmUpdate(changes, summary.baseline);
   }
   for (const row of summary.results) {
     const problems = mismatches(row);

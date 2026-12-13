@@ -298,7 +298,7 @@ Sharp 的公开入口可能是 JavaScript loader；PE 架构校验通过共享
 
 按用户行为选测试入口，见[业务验收入口](./acceptance-scenarios.md)。
 
-在 macOS 上用 `pnpm -s test:frontend:e2e --suite quick` 串行重跑常规隐藏窗口场景。首次使用在交互终端加 `--update-baseline`，逐张核对后确认。日常只读比对，缺图会失败。运行 `pnpm -s test:frontend:e2e --suite full --list` 查看全部脚本、断点和外部条件，去掉 `--list` 执行。两套都能用 `--plugin knowledge` 或 `--case <场景名>` 缩小范围。
+在 macOS 上用 `pnpm -s test:frontend:e2e --suite quick` 串行重跑常规隐藏窗口场景。日常只读比对，缺图会失败。首次建基线或更新时，由负责改动的开发者（包括 agent）按[基线流程](../../scripts/e2e/README.md#关键画面与基线)核图确认。运行 `pnpm -s test:frontend:e2e --suite full --list` 查看全部脚本、断点和外部条件，去掉 `--list` 执行。两套都能用 `--plugin knowledge` 或 `--case <场景名>` 缩小范围。
 
 macOS [全量本地 CI](../../scripts/development/features/local-ci/README.md#前端快速验收)按干净检出的改动自动运行快速场景。用 `pnpm -s test:frontend:e2e --changed --list` 预览包含未提交改动的选择，去掉 `--list` 运行。逐项耗时、结果与未执行原因见输出目录的 `summary.json`。退出码 2 表示仍有未运行项。完整套件涉及制品重建、大数据量和故障注入，发布前按[前端验收清单](../../scripts/e2e/README.md)准备独立环境单独运行。
 
