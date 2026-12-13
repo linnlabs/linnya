@@ -69,14 +69,19 @@ const EXPECTED_BASE = {
 function makeDocument(
   overrides: Partial<PresentationDocumentRecord> = {}
 ): PresentationDocumentRecord {
+  const currentRevisionId = overrides.currentRevisionId ?? EXPECTED_BASE.revisionId;
   return {
     nodeId: 'deck-1',
-    currentRevisionId: 'version-1',
+    currentRevisionId,
     currentRevision: 1,
     deckSpec: DECK_SPEC,
     deckSource: SOURCE,
     sourceHash: 'source-hash-1',
-    pptxBuffer: Buffer.from('pptx-1'),
+    pptxArtifact: {
+      state: 'ready',
+      revisionId: currentRevisionId,
+      buffer: Buffer.from('pptx-1'),
+    },
     title: 'Deck',
     slideCount: 2,
     layout: '16x9',
