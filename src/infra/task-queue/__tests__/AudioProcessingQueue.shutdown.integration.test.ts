@@ -1,8 +1,9 @@
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setEnvironmentData } from 'node:worker_threads';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -55,31 +56,49 @@ describe('AudioProcessingQueue', () => {
     }
   });
 
-  it('等待活动 Worker 真实退出，且并发关闭共享同一 settlement', async () => {
+  // macOS 干净检出时 Opus 首载曾超过 5 秒，这里必须等真实加载结束才能验证安全退出。
+  it('首次加载 Opus 时并发关闭等待线程退出，重新初始化后仍能解码', async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'linnya-audio-worker-owner-'));
     temporaryDirectories.push(root);
-    const markerPath = path.join(root, 'worker.log');
     const queue = new AudioProcessingQueue();
-    await queue.initialize(shutdownWorkerPath);
-
+    const fixtures = new URL('../../../features/transcription/__tests__/fixtures/', import.meta.url);
+    const filePath = fileURLToPath(new URL('tone.webm', fixtures));
+    const request = { filePath, outputDir: root, config: DEFAULT_CONFIG };
+    const gate = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
     const cancellation = vi.fn();
-    const request = { filePath: markerPath, outputDir: root, config: DEFAULT_CONFIG };
-    queue.processAudio(request).on('error', cancellation);
-    await vi.waitFor(async () => {
-      expect(await readFile(markerPath, 'utf8')).toContain('started');
-    });
+    setEnvironmentData(root, gate);
+    try {
+      await queue.initialize(shutdownWorkerPath);
+      const task = queue.processAudio(request).on('error', cancellation);
+      const [progress] = await once(task, 'progress');
+      expect(progress).toMatchObject({ stage: 'loading' });
 
-    const firstShutdown = queue.shutdown();
-    const secondShutdown = queue.shutdown();
-    expect(secondShutdown).toBe(firstShutdown);
-    await firstShutdown;
+      const shutdown = queue.shutdown();
+      expect(queue.shutdown()).toBe(shutdown);
+      expect(queue.hasActiveTasks()).toBe(true);
+      expect(cancellation).not.toHaveBeenCalled();
+    } finally {
+      setEnvironmentData(root, undefined);
+      Atomics.store(gate, 0, 1);
+      Atomics.notify(gate, 0);
+      await queue.shutdown();
+    }
 
-    const contentAfterShutdown = await readFile(markerPath, 'utf8');
-    await new Promise(resolve => setTimeout(resolve, 30));
-    expect(await readFile(markerPath, 'utf8')).toBe(contentAfterShutdown);
+    expect(await readFile(path.join(root, 'worker.log'), 'utf8')).toBe('cancelled');
+    expect((await readdir(root, { recursive: true })).some(name => name.endsWith('.wav'))).toBe(false);
+    expect(cancellation).toHaveBeenCalledOnce();
     expect(cancellation).toHaveBeenCalledWith(expect.objectContaining({
       message: '音频处理任务因队列关闭而取消',
     }));
+    expect(queue.hasActiveTasks()).toBe(false);
     expect(() => queue.processAudio(request)).toThrow('未初始化');
-  });
+
+    try {
+      await queue.initialize(fileURLToPath(new URL('audioProcessing.worker.cjs', fixtures)));
+      const [result] = await once(queue.processAudio(request), 'done');
+      expect(result).toMatchObject({ totalSegments: 1 });
+    } finally {
+      await queue.shutdown();
+    }
+  }, 15_000);
 });

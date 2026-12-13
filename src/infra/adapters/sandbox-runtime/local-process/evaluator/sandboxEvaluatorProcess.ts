@@ -1,5 +1,7 @@
 import {
+  SANDBOX_EVALUATOR_START_ACK,
   SANDBOX_EVALUATOR_START_MAX_BYTES,
+  SANDBOX_EVALUATOR_START_PROBE,
   SANDBOX_EVALUATOR_WAIT_FOR_START,
   SandboxEvaluatorStartSchema,
 } from '../../../../../features/sandbox/runners/local-process/definitions/sandboxEvaluatorInvocation.js';
@@ -78,8 +80,15 @@ async function runSandboxEvaluatorProcess(argv: readonly string[]): Promise<void
 async function readDeferredStart(): Promise<string> {
   const chunks: Buffer[] = [];
   let bytes = 0;
+  let probed = false;
   for await (const chunk of process.stdin) {
     if (!Buffer.isBuffer(chunk)) throw new SandboxEvaluatorInvocationError();
+    // Utility 收到应答才会发送身份，因此探测必定独占首个字节。直接交付 JSON 的调用方保持原协议。
+    if (!probed && bytes === 0 && chunk.length === 1 && chunk[0] === SANDBOX_EVALUATOR_START_PROBE) {
+      probed = true;
+      await writeEvaluatorOutput(Buffer.of(SANDBOX_EVALUATOR_START_ACK));
+      continue;
+    }
     bytes += chunk.length;
     if (bytes > SANDBOX_EVALUATOR_START_MAX_BYTES) throw new SandboxEvaluatorInvocationError();
     chunks.push(chunk);
@@ -110,12 +119,15 @@ async function parseSandboxEvaluatorInvocation(argv: readonly string[]): Promise
 }
 
 function writeControlFrame(kind: SandboxControlFrameKind, runToken: string): Promise<void> {
-  const serialized = serializeSandboxControlFrame({
+  return writeEvaluatorOutput(serializeSandboxControlFrame({
     protocol_version: SANDBOX_CONTROL_PROTOCOL_VERSION,
     kind,
     run_token: runToken,
     pid: process.pid,
-  });
+  }));
+}
+
+function writeEvaluatorOutput(serialized: Uint8Array): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const onError = (error: Error): void => {
       process.stdout.removeListener('error', onError);

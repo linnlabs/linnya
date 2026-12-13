@@ -121,6 +121,7 @@ export const LOCAL_CI_STEP_SCHEDULE: LocalCiSchedule = {
       'Verify built CLI against bridge': 'test',
       'Prepare Runtime assets and build Worker on macOS': 'build',
       // 真实进程的启动、审批与退出有时限，构建结束后仍需独占运行。
+      'Verify Sandbox Utility handoff on macOS': 'loadSensitive',
       'Verify real Runtime lifecycle and approval on macOS': 'loadSensitive',
     },
   },

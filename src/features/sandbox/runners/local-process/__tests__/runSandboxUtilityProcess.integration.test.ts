@@ -14,6 +14,10 @@ import type {
   OwnedProcessTreeStopResult,
 } from '../../../../../shared/process-runtime/index.js';
 import type { SandboxRunnerEvaluationResult } from '../../../runner-evaluation/definitions/sandboxRunnerEvaluation.js';
+import {
+  SANDBOX_EVALUATOR_START_ACK,
+  SANDBOX_EVALUATOR_START_PROBE,
+} from '../definitions/sandboxEvaluatorInvocation.js';
 import type { SandboxUtilityChildPayload } from '../definitions/sandboxUtilityTransport.js';
 import { serializeSandboxControlFrame } from '../functions/createSandboxControlFrameStateMachine.js';
 import { publishSandboxResultMailbox } from '../functions/sandboxMailboxFiles.js';
@@ -98,7 +102,7 @@ describe('Sandbox Utility 单次 run 编排', () => {
     return root;
   }
 
-  it.each([false, true])('预热期间不消耗请求期限，start 先于平台交付时只交接一次（已取消=%s）', async cancelled => {
+  async function createPrewarm() {
     vi.useFakeTimers();
     const owned = createOwnedProcess();
     const stdin = new PassThrough();
@@ -115,18 +119,29 @@ describe('Sandbox Utility 单次 run 编排', () => {
       async publish(payload) { published.push(payload); },
     });
     const completion = run.start();
+    function attachProcess() {
+      launch.pending.resolve({ ...owned.process, stdin });
+    }
+    return { run, request, completion, owned, stdin, published, launch, attachProcess };
+  }
+
+  it.each([false, true])('预热期间不消耗请求期限，start 先于平台交付时只交接一次（已取消=%s）', async cancelled => {
+    const { run, request, completion, owned, stdin, published, launch, attachProcess } = await createPrewarm();
     await vi.advanceTimersByTimeAsync(500);
     expect(launch.signals[0]?.aborted).toBe(false);
     expect(() => run.activate({ ...request, maximumHeapMb: 128 }, false)).toThrow('does not match');
     run.activate(request, cancelled);
     expect(() => run.activate(request, false)).toThrow('cannot accept start');
-    launch.pending.resolve({ ...owned.process, stdin });
+    attachProcess();
     await flushMicrotasks();
     if (cancelled) {
       expect(stdin.readableLength).toBe(0);
     } else {
+      expect(stdin.read()).toEqual(Buffer.of(SANDBOX_EVALUATOR_START_PROBE));
+      owned.stdout.write(Buffer.of(SANDBOX_EVALUATOR_START_ACK));
+      await flushUntil(() => stdin.writableEnded);
       expect(stdin.read()).toEqual(Buffer.from(JSON.stringify({ runToken: RUN_TOKEN, runDirectory: request.runDirectory })));
-      expect(stdin.writableEnded).toBe(true);
+      expect(published).toEqual([]);
       await vi.advanceTimersByTimeAsync(99);
       expect(owned.stopCount).toBe(0);
       await vi.advanceTimersByTimeAsync(1);
@@ -138,27 +153,24 @@ describe('Sandbox Utility 单次 run 编排', () => {
     expect(terminalPayload(published)?.cause).toBe(cancelled ? 'cancelled' : 'idle_timed_out');
   });
 
-  it('预热根进程已退出但管道仍开着时拒绝交付，等整树释放后才确认预热失败', async () => {
-    vi.useFakeTimers();
-    const owned = createOwnedProcess();
-    const stdin = new PassThrough();
-    const published: SandboxUtilityChildPayload[] = [];
-    const reservation = {
-      maximumHeapMb: 64,
-      evaluator: { executablePath: process.execPath, entryPath: path.resolve('evaluator.cjs'), environment: {} },
-    };
-    const run = runSandboxUtilityProcess({
-      request: reservation, platform: 'darwin', launchOwnedProcess: createLaunch({ ...owned.process, stdin }),
-      async publish(payload) { published.push(payload); },
-    });
-    const completion = run.start();
+  it.each(['退出先到', 'start 先到', '探测写入失败', '应答无效'])('预热进程死亡时不交付身份，等整树释放后才确认失败（%s）', async order => {
+    const { run, request, completion, owned, stdin, published, attachProcess } = await createPrewarm();
+    attachProcess();
     const rootExit = { exitCode: null, signal: 'SIGKILL' };
     await vi.advanceTimersByTimeAsync(320);
-    owned.rootExit.resolve(rootExit);
-    await flushMicrotasks();
-    run.activate({
-      ...reservation, runToken: RUN_TOKEN, runDirectory: await createRunDirectory(), timeoutMs: 20, idleTimeoutMs: 100,
-    }, false);
+    if (order === '退出先到') {
+      owned.rootExit.resolve(rootExit);
+      await flushMicrotasks();
+    }
+    run.activate(request, false);
+    if (order !== '退出先到') {
+      // SIGKILL 已发出，管道仍可写，根进程的退出事件排在 start 之后。
+      expect(stdin.read()).toEqual(Buffer.of(SANDBOX_EVALUATOR_START_PROBE));
+      if (order === '探测写入失败') stdin.destroy(new Error('write EPIPE'));
+      if (order === '应答无效') owned.stdout.write(Buffer.of(0));
+      if (order === 'start 先到') owned.rootExit.resolve(rootExit);
+      await flushUntil(() => owned.stopCount === 1);
+    }
     expect(stdin.readableLength).toBe(0);
     settleOwnedProcess(owned, rootExit);
     await vi.advanceTimersByTimeAsync(450);
@@ -167,6 +179,25 @@ describe('Sandbox Utility 单次 run 编排', () => {
     owned.releaseResult.resolve({ status: 'succeeded' });
     await completion;
     expect(published).toMatchObject([{ kind: 'sandbox_prewarm_failed', rootExit, lifetimeMs: 320 }]);
+  });
+
+  it.each(['应答前取消', '交付后退出'])('探测和业务 ready 之间的终止不能触发重放（%s）', async phase => {
+    const { run, request, completion, owned, stdin, published, attachProcess } = await createPrewarm();
+    attachProcess();
+    run.activate(request, false);
+    await flushUntil(() => stdin.readableLength > 0);
+    expect(stdin.read()).toEqual(Buffer.of(SANDBOX_EVALUATOR_START_PROBE));
+    const cancelled = phase === '应答前取消';
+    if (cancelled) run.terminate('cancelled');
+    owned.stdout.write(Buffer.of(SANDBOX_EVALUATOR_START_ACK));
+    if (!cancelled) await flushUntil(() => stdin.writableEnded);
+    settleOwnedProcess(owned, { exitCode: null, signal: 'SIGKILL' });
+    owned.releaseResult.resolve({ status: 'succeeded' });
+    await completion;
+    expect(stdin.readableLength > 0).toBe(!cancelled);
+    expect(published).toMatchObject([{
+      kind: 'sandbox_terminal', cause: cancelled ? 'cancelled' : 'transport_failed',
+    }]);
   });
 
   it('只有 control、双流、root、tree、release 和 mailbox 全部结算后才发布自然终态', async () => {

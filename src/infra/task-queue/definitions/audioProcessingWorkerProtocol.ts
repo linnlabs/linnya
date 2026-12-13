@@ -6,6 +6,11 @@ export interface AudioProcessingWorkerInput {
   readonly config: AudioPreprocessingConfig;
 }
 
+/** 取消权归队列，业务调用方只提交音频参数。 */
+export interface AudioProcessingWorkerRequest extends AudioProcessingWorkerInput {
+  readonly signal: AbortSignal;
+}
+
 export interface AudioProcessingWorkerSegment {
   readonly index: number;
   readonly filePath: string;
