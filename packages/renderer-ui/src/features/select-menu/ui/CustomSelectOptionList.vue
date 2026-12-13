@@ -24,14 +24,14 @@
       class="select-option"
       :class="[
         {
-          'is-selected': isOptionSelected(option),
-          'is-keyboard-selected': enableKeyboardNav && selectedIndex === index,
-          'is-disabled': option.disabled,
-          'has-disabled-reason': option.disabledReason,
-          'has-description': option.description,
-          'has-children': showSubmenuState && option.children?.length,
-          'is-caution': option.variant === 'warning',
-          'is-danger': option.variant === 'danger',
+          'linnya-ui-is-selected': isOptionSelected(option),
+          'linnya-ui-is-keyboard-selected': enableKeyboardNav && selectedIndex === index,
+          'linnya-ui-is-disabled': option.disabled,
+          'linnya-ui-has-disabled-reason': option.disabledReason,
+          'linnya-ui-has-description': option.description,
+          'linnya-ui-has-children': showSubmenuState && option.children?.length,
+          'linnya-ui-is-caution': option.variant === 'warning',
+          'linnya-ui-is-danger': option.variant === 'danger',
         },
         option.className,
         classNames.option,

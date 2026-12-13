@@ -1,7 +1,7 @@
 /* base/index.css - 导入所有基础样式 */
 
-/* 导入重置样式 */
-@import './reset.css';
+/* 导入重置样式：放进 linnya-reset 层（层序在 ../index.css 声明），低于 Renderer UI 包的 linnya-ui 层 */
+@import './reset.css' layer(linnya-reset);
 
 /* 导入工具类 */
 @import './utilities.css';

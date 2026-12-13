@@ -100,7 +100,7 @@ describe('BaseViewTabs', () => {
       const deleteMenuItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
         el => el.textContent?.trim() === '删除'
       );
-      expect(deleteMenuItem?.classList.contains('is-danger')).toBe(true);
+      expect(deleteMenuItem?.classList.contains('linnya-ui-is-danger')).toBe(true);
       deleteMenuItem?.click();
       await nextTick();
       // 删视图不可撤回：先弹 AlertDialog 确认，取消不删，确认才派发 delete。

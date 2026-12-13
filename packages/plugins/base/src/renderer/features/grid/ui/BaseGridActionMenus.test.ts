@@ -115,7 +115,7 @@ describe('BaseGridActionMenus (CustomSelect action menu contract)', () => {
       // 删除列必须带 danger 样式且位于整个菜单最后一项，且前面有分隔线
       const lastItem = items[items.length - 1]!;
       expect(lastItem.classList.contains('base-grid__menu-opt--action-delete')).toBe(true);
-      expect(lastItem.classList.contains('is-danger')).toBe(true);
+      expect(lastItem.classList.contains('linnya-ui-is-danger')).toBe(true);
       expect(lastItem.previousElementSibling?.getAttribute('role')).toBe('separator');
 
       // 方向键可在菜单项之间移动焦点
@@ -188,7 +188,7 @@ describe('BaseGridActionMenus (CustomSelect action menu contract)', () => {
       expect(menu!.querySelectorAll('.option-icon')).toHaveLength(0);
       const deleteItem = items[items.length - 1]!;
       expect(deleteItem.classList.contains('base-grid__menu-opt--row-delete')).toBe(true);
-      expect(deleteItem.classList.contains('is-danger')).toBe(true);
+      expect(deleteItem.classList.contains('linnya-ui-is-danger')).toBe(true);
       expect(deleteItem.previousElementSibling?.getAttribute('role')).toBe('separator');
 
       // Esc 关闭右键菜单并将焦点归还打开前聚焦的网格视口

@@ -5,7 +5,7 @@
   <div
     ref="selectRef"
     class="custom-select linnya-select-menu"
-    :class="{ 'manual-mode': manualMode }"
+    :class="{ 'linnya-ui-manual-mode': manualMode }"
   >
     <!-- 触发器按钮：只在非手动模式下显示 -->
     <button 
@@ -133,8 +133,8 @@
           :class="[{
             // 中文说明：子菜单也需要跟随主菜单的变体（否则 minimal 菜单会出现视觉不一致）
             'select-submenu--minimal': variant === 'minimal',
-            'is-panel': hoveredOptionWithChildren.isPanel,
-            'is-custom-component': hoveredOptionWithChildren.isColorPicker
+            'linnya-ui-is-panel': hoveredOptionWithChildren.isPanel,
+            'linnya-ui-is-custom-component': hoveredOptionWithChildren.isColorPicker
           }, classNames.submenu]"
           :style="submenuPosition"
           :id="submenuPanelId"
@@ -166,7 +166,7 @@
                 <!-- 值会换行完整显示，不再用值本身当 title；只有调用方给出的补充说明（如“打开所在位置”）才有提示。 -->
                 <div
                   class="panel-item-value"
-                  :class="{ 'is-clickable': item.clickable }"
+                  :class="{ 'linnya-ui-is-clickable': item.clickable }"
                   :title="item.title || undefined"
                   @click="item.onClick ? item.onClick() : null"
                 >

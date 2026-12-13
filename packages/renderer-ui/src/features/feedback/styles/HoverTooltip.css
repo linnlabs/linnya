@@ -43,8 +43,8 @@
   --hover-tooltip-shift: var(--space-1);
 }
 
-/* 已在显示时从一个目标换到另一个目标，保持 is-open，不重播出现动画。 */
-.hover-tooltip.is-open {
+/* 已在显示时从一个目标换到另一个目标，保持 linnya-ui-is-open，不重播出现动画。 */
+.hover-tooltip.linnya-ui-is-open {
   visibility: visible;
   opacity: 1;
   transform: none;

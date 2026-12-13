@@ -19,7 +19,7 @@
   transition: right var(--duration-long) var(--ease-enter), opacity var(--duration-long), transform var(--duration-long);
 }
 
-.notification-bar.clickable {
+.notification-bar.linnya-ui-clickable {
   cursor: pointer;
   pointer-events: auto;
 }

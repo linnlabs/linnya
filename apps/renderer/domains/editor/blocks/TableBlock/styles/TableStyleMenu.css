@@ -6,11 +6,11 @@
   color: var(--color-text-secondary);
 }
 
-.block-action-menu-submenu .table-style-option.is-selected .option-icon.table-style-swatch {
+.block-action-menu-submenu .table-style-option.linnya-ui-is-selected .option-icon.table-style-swatch {
   color: inherit;
 }
 
-.block-action-menu-submenu .table-style-option.is-selected .option-right-icon {
+.block-action-menu-submenu .table-style-option.linnya-ui-is-selected .option-right-icon {
   width: 16px;
   height: 16px;
   color: inherit;

@@ -84,12 +84,12 @@
   text-align: center;
 }
 
-.linnya-ui-data-grid__scroll.is-scrolled-from-start .linnya-ui-data-grid__corner,
-.linnya-ui-data-grid__scroll.is-scrolled-from-start .linnya-ui-data-grid__row-header {
+.linnya-ui-data-grid__scroll.linnya-ui-is-scrolled-from-start .linnya-ui-data-grid__corner,
+.linnya-ui-data-grid__scroll.linnya-ui-is-scrolled-from-start .linnya-ui-data-grid__row-header {
   box-shadow: 6px 0 8px -6px var(--shadow-color-md);
 }
 
-.linnya-ui-data-grid__scroll.is-scrolled-from-end .linnya-ui-data-grid__edge {
+.linnya-ui-data-grid__scroll.linnya-ui-is-scrolled-from-end .linnya-ui-data-grid__edge {
   box-shadow: -6px 0 8px -6px var(--shadow-color-md);
 }
 
@@ -139,19 +139,19 @@
   box-shadow: inset 0 0 0 1.5px var(--color-accent);
 }
 
-.linnya-ui-data-grid__table :is(th, td).is-invalid {
+.linnya-ui-data-grid__table :is(th, td).linnya-ui-is-invalid {
   background: var(--color-error-bg);
 }
 
-.linnya-ui-data-grid__table :is(th, td).is-invalid .linnya-ui-data-grid__input {
+.linnya-ui-data-grid__table :is(th, td).linnya-ui-is-invalid .linnya-ui-data-grid__input {
   color: var(--color-error-text);
 }
 
-.linnya-ui-data-grid__table tbody tr:hover > :is(th, td):not(.is-invalid) {
+.linnya-ui-data-grid__table tbody tr:hover > :is(th, td):not(.linnya-ui-is-invalid) {
   background: var(--color-bg-subtle);
 }
 
-.linnya-ui-data-grid__table tbody tr:hover > :is(th, td):focus-within:not(.is-invalid) {
+.linnya-ui-data-grid__table tbody tr:hover > :is(th, td):focus-within:not(.linnya-ui-is-invalid) {
   background: var(--color-bg-surface);
 }
 

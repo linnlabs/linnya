@@ -1,7 +1,7 @@
 <template>
   <span
     class="secret-input"
-    :class="[{ 'is-disabled': disabled }, rootClass]"
+    :class="[{ 'linnya-ui-is-disabled': disabled }, rootClass]"
     :style="rootStyle"
   >
     <input

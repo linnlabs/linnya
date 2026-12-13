@@ -96,6 +96,12 @@ async function* streamAttempt(
   let usage: TerminalProviderOutboundUsageSummary = { provenance: 'not_reported' };
   let completed = false;
 
+  function fail(failure: NonNullable<ProjectInferenceResponseAuditSummaryInput['failure']>): void {
+    completed = true;
+    attempt.fail({ usage, failure });
+    recordResponseAudit({ request, route: attemptRoute, usage, outcome: 'failed', failure });
+  }
+
   try {
     for await (const originalEvent of capability.stream({
       request, route: attemptRoute, credential,
@@ -132,6 +138,7 @@ async function* streamAttempt(
         };
       }
       if (event.type === 'finish') {
+        completed = true;
         attempt.succeed({ usage, finish_reason: event.reason });
         recordResponseAudit({
           request,
@@ -140,70 +147,32 @@ async function* streamAttempt(
           outcome: 'succeeded',
           finishReason: event.reason,
         });
-        completed = true;
       } else if (event.type === 'failure') {
-        attempt.fail({
-          usage,
-          failure: {
-            kind: event.kind,
-            code: event.code,
-            retryable: event.retryable,
-          },
-        });
-        recordResponseAudit({
-          request,
-          route: attemptRoute,
-          usage,
-          outcome: 'failed',
-          failure: {
-            kind: event.kind,
-            code: event.code,
-            retryable: event.retryable,
-          },
-        });
-        completed = true;
+        fail({ kind: event.kind, code: event.code, retryable: event.retryable });
       }
       yield event;
       if (completed) return;
     }
+    fail({ kind: 'protocol', code: 'provider_stream_without_terminal', retryable: false });
   } catch (error) {
     if (!completed) {
-      const failure: NonNullable<ProjectInferenceResponseAuditSummaryInput['failure']> = {
+      fail({
         kind: request.signal?.aborted ? 'aborted' : 'protocol',
         code: request.signal?.aborted ? 'request_aborted' : 'provider_attempt_threw',
         retryable: false,
-      };
-      attempt.fail({
-        usage,
-        failure,
-      });
-      recordResponseAudit({
-        request,
-        route: attemptRoute,
-        usage,
-        outcome: 'failed',
-        failure,
       });
     }
     throw error;
+  } finally {
+    // 消费方在 yield 处关闭迭代器会跳过 catch 和循环后的逻辑。只补诊断和审计，不伪造上游事件。
+    if (!completed) {
+      fail({
+        kind: 'aborted',
+        code: request.signal?.aborted ? 'request_aborted' : 'stream_consumer_closed',
+        retryable: false,
+      });
+    }
   }
-
-  const failure: NonNullable<ProjectInferenceResponseAuditSummaryInput['failure']> = {
-    kind: 'protocol',
-    code: 'provider_stream_without_terminal',
-    retryable: false,
-  };
-  attempt.fail({
-    usage,
-    failure,
-  });
-  recordResponseAudit({
-    request,
-    route: attemptRoute,
-    usage,
-    outcome: 'failed',
-    failure,
-  });
 }
 
 export interface HostCanonicalInferenceDependencies {

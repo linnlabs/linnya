@@ -55,7 +55,7 @@
   transform: scale(1.08);
 }
 
-.shared-color-picker-panel__cell.is-current {
+.shared-color-picker-panel__cell.linnya-ui-is-current {
   border-color: transparent;
   box-shadow:
     0 0 0 1.5px var(--color-accent),

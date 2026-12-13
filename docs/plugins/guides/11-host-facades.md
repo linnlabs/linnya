@@ -39,7 +39,7 @@ Vue 的 `plugin://host/vue.js` 同样使用明确的 named exports 白名单；`
 
 ## Renderer UI package 与 Host 门面的边界
 
-跨 Host/插件稳定复用、且不需要 Host 状态、权限或业务 port 的 Vue 控件、平台图标、token、主题、本地化合同与 scroll capability 属于 `@linnya/renderer-ui`，不属于 `@plugin/renderer/*`。插件直接声明并导入 package 的公开入口，运行时由 Host 通过 `plugin://host/renderer-ui/*` 提供同一模块身份；CSS 只由 Host 装载一次。
+跨 Host/插件稳定复用、且不需要 Host 状态、权限或业务 port 的 Vue 控件、平台图标、token、主题、本地化合同与 scroll capability 属于 `@linnya/renderer-ui`，不属于 `@plugin/renderer/*`。插件直接声明并导入 package 的公开入口，运行时由 Host 通过 `plugin://host/renderer-ui/*` 提供同一模块身份；CSS 只由 Host 装载一次，并放进 `linnya-ui` 层：插件自己的样式不分层，总是胜过包内样式，所以不要靠提高特异性去压，也不要使用包内出现过的类名或任何 `linnya-ui-` 前缀的类名（见[样式装载](../../../packages/renderer-ui/README.md#样式装载)）。
 
 旧 `@plugin/renderer/toolUi` runtime facade 已完成退出：基础控件与平台图标由 `@linnya/renderer-ui` 提供，工具卡
 presentation 类型直接依赖 type-only `@linnya/plugin-host-contract/renderer/toolUi`，`isRecord`、字符串/数字读取等

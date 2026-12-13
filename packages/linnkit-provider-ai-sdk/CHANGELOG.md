@@ -2,6 +2,8 @@
 
 ## 0.1.0
 
+- 开发依赖升级至 Linnkit 0.50.0。Adapter 使用的推理合同未变，peer 在保留 0.49 系列的基础上支持 0.50 系列。
+
 - 升级 AI SDK Core 至 `7.1.5`、Ollama 至 `4.7.0`，同步各官方 Provider 包的补丁。
   Ollama 原生 codec 支持 `xhigh` 映射为 `think: 'max'`，并上报缓存命中用量。
   Google 仍按单次请求约定固定在 `4.0.94`。

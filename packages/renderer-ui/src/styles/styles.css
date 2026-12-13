@@ -1,41 +1,24 @@
-@import './tokens.css';
-@import './icons.css';
-@import './icon-motion.css';
-@import './scroll/index.css';
-@import '../features/actions/styles/BaseButton.css';
-@import '../features/actions/styles/IconButton.css';
-@import '../features/actions/styles/ActionButtons.css';
-@import '../features/selection/styles/CustomCheckbox.css';
-@import '../features/selection/styles/CustomRadio.css';
-@import '../features/selection/styles/SegmentedTabs.css';
-@import '../features/selection/styles/Switch.css';
-@import '../features/selection/styles/TagChip.css';
-@import '../features/feedback/styles/CharacterCount.css';
-@import '../features/feedback/styles/HoverTooltip.css';
-@import '../features/feedback/styles/NotificationBar.css';
-@import '../features/feedback/styles/PageSectionHeader.css';
-@import '../features/feedback/styles/ScrollToBottomButton.css';
-@import '../features/feedback/styles/Skeleton.css';
-@import '../features/middle-truncate/styles/MiddleTruncateText.css';
-@import '../features/text-entry/styles/CustomTextField.css';
-@import '../features/text-entry/styles/SecretInput.css';
-@import '../features/text-entry/styles/InlineTextInput.css';
-@import '../features/number-entry/styles/CustomNumberInput.css';
-@import '../features/number-entry/styles/CustomSlider.css';
-@import '../features/number-entry/styles/NumberSpinButtons.css';
-@import '../features/select-menu/styles/index.css';
-@import '../features/overlays/styles/index.css';
-@import '../features/data-grid/styles/DataGrid.css';
-@import '../features/navigation-list/styles/NavList.css';
-@import '../features/date-time/styles/index.css';
-@import '../features/filter-menu/styles/FilterMenu.css';
-@import '../features/color-selection/styles/index.css';
-@import '../features/floating-panels/styles/index.css';
-@import '../features/toolbars/styles/CommandBar.css';
-@import '../features/toolbars/styles/FloatingToolbar.css';
-@import '../features/toolbars/styles/ToolbarButton.css';
-@import '../features/toolbars/styles/ToolbarMenuButton.css';
-@import '../features/board/styles/Board.css';
-@import '../features/detail-pane/styles/DetailPane.css';
+/*
+ * Renderer UI 的完整样式入口，Host 只装载这个文件，插件不重复装载。
+ *
+ * 全部包内样式放进 CSS 层 linnya-ui：普通组件在 linnya-ui.base（有序清单见 ./package.css），在别的包内组件之上加外观的
+ * 组合类样式在 linnya-ui.composites（见 ./composites.css，总是胜过 base）。没有放进层里的样式——Host 的业务样式和插件样式——
+ * 总是胜过分层样式，与谁先装载、特异性高低都无关，所以调整 import 顺序不会改变 Host、插件与包之间的胜负。
+ * 此前包的 CSS 一律先于 Host 装载，同权重靠这个先后取胜，改一行 import 顺序就会悄悄变样。
+ *
+ * 层与层之间的先后由装载方在最前面声明：Host 在 apps/renderer/app/styles/index.css 写
+ * `@layer linnya-reset, linnya-ui;`，让它的 reset 低于本层。没有声明的独立页面里 linnya-ui 就是唯一的层。
+ * 单独引用的 tokens.css 不分层，供没有 Host 样式的隐藏页面使用。
+ */
+@layer linnya-ui.base, linnya-ui.composites;
 
-/* Host 只加载这个完整入口；插件不重复装载 package CSS。 */
+/*
+ * 覆盖式滚动条（第三方 OverlayScrollbars 的基础样式与本包的主题）不放进层里。它的结构规则（视口 flex:auto、height:auto、
+ * overflow 变量等）按设计要压过业务给视口元素写的类（特异性 0,2,0 对 0,1,0），本包的主题又要压过它的默认变量；
+ * 放进层就会被 Host 与插件的类压掉，视口的尺寸、滚动和滚动条外观随之变样。这两份仍先于 Host 装载，
+ * 与 Host 的胜负继续由特异性与先后决定，和此前一致。
+ */
+@import 'overlayscrollbars/overlayscrollbars.css';
+@import './scroll/OverlayScrollViewport.css';
+@import './package.css' layer(linnya-ui.base);
+@import './composites.css' layer(linnya-ui.composites);

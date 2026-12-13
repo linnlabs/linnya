@@ -26,8 +26,8 @@
   font-size: var(--font-size-footnote);
 }
 
-.checkbox-item.disabled-label,
-.checkbox-item.disabled-label .label-content {
+.checkbox-item.linnya-ui-disabled-label,
+.checkbox-item.linnya-ui-disabled-label .label-content {
   color: var(--color-text-muted);
   cursor: not-allowed;
 }
@@ -65,7 +65,7 @@
   cursor: not-allowed;
 }
 
-.checkbox-item:not(.disabled-label):hover .checkbox-custom {
+.checkbox-item:not(.linnya-ui-disabled-label):hover .checkbox-custom {
   border-color: var(--color-accent);
 }
 

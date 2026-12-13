@@ -3,7 +3,7 @@
     ref="buttonRef"
     type="button"
     class="linnya-ui-nav-item"
-    :class="{ 'is-selected': selected }"
+    :class="{ 'linnya-ui-is-selected': selected }"
     :disabled="disabled"
   >
     <span

@@ -47,11 +47,11 @@
         type="button"
         class="linnya-month-calendar__cell"
         :class="{
-          'is-outside-month': !cell.isCurrentMonth,
-          'is-before-min': cell.isBeforeMin,
-          'is-today': cell.isToday,
-          'is-marked': cell.isMarked,
-          'is-selected': cell.isSelected,
+          'linnya-ui-is-outside-month': !cell.isCurrentMonth,
+          'linnya-ui-is-before-min': cell.isBeforeMin,
+          'linnya-ui-is-today': cell.isToday,
+          'linnya-ui-is-marked': cell.isMarked,
+          'linnya-ui-is-selected': cell.isSelected,
         }"
         :data-date="cell.isCurrentMonth ? cell.key : undefined"
         :disabled="!isSelectable(cell)"
@@ -73,7 +73,7 @@
         :key="name"
         type="button"
         class="linnya-month-calendar__month"
-        :class="{ 'is-current-month': index === displayDate.getMonth() }"
+        :class="{ 'linnya-ui-is-current-month': index === displayDate.getMonth() }"
         @click="selectMonth(index)"
       >
         {{ name }}

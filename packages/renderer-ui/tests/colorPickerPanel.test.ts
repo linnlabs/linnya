@@ -58,7 +58,7 @@ describe('ColorPickerPanel', () => {
     const cell = host.querySelector<HTMLButtonElement>('.shared-color-picker-panel__cell');
     expect(host.querySelector('.shared-color-picker-panel__title')?.textContent).toBe('文字颜色');
     expect(cell?.title).toBe('resolved:color.red');
-    expect(cell?.classList.contains('is-current')).toBe(true);
+    expect(cell?.classList.contains('linnya-ui-is-current')).toBe(true);
 
     cell?.click();
     expect(selected).toBe(COLOR);
@@ -74,7 +74,7 @@ describe('ColorPickerPanel', () => {
       compareMode: 'by-resolved-hex',
     });
     await nextTick();
-    expect(themedHost.querySelector('.shared-color-picker-panel__cell')?.classList.contains('is-current')).toBe(true);
+    expect(themedHost.querySelector('.shared-color-picker-panel__cell')?.classList.contains('linnya-ui-is-current')).toBe(true);
 
     document.documentElement.style.removeProperty('--test-red');
     const fallbackHost = mountColorPicker({
@@ -85,6 +85,6 @@ describe('ColorPickerPanel', () => {
       compareMode: 'by-resolved-hex',
     });
     await nextTick();
-    expect(fallbackHost.querySelector('.shared-color-picker-panel__cell')?.classList.contains('is-current')).toBe(true);
+    expect(fallbackHost.querySelector('.shared-color-picker-panel__cell')?.classList.contains('linnya-ui-is-current')).toBe(true);
   });
 });

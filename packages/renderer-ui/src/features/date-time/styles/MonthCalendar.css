@@ -83,27 +83,27 @@
   background-color: var(--color-bg-hover);
 }
 
-.linnya-month-calendar__cell.is-outside-month {
+.linnya-month-calendar__cell.linnya-ui-is-outside-month {
   visibility: hidden;
 }
 
-.linnya-month-calendar__cell.is-before-min {
+.linnya-month-calendar__cell.linnya-ui-is-before-min {
   color: var(--color-text-placeholder);
 }
 
-.linnya-month-calendar__cell.is-today {
+.linnya-month-calendar__cell.linnya-ui-is-today {
   color: var(--color-accent-text);
   font-weight: var(--font-weight-semibold);
 }
 
-.linnya-month-calendar__cell.is-marked {
+.linnya-month-calendar__cell.linnya-ui-is-marked {
   background-color: var(--color-accent-bg);
   color: var(--color-accent-text);
   font-weight: var(--font-weight-medium);
 }
 
-.linnya-month-calendar__cell.is-selected,
-.linnya-month-calendar__cell.is-selected:not(:disabled):hover {
+.linnya-month-calendar__cell.linnya-ui-is-selected,
+.linnya-month-calendar__cell.linnya-ui-is-selected:not(:disabled):hover {
   background-color: var(--color-accent-solid);
   color: var(--color-white);
   font-weight: var(--font-weight-medium);
@@ -125,7 +125,7 @@
   color: var(--color-text-primary);
 }
 
-.linnya-month-calendar__month.is-current-month {
+.linnya-month-calendar__month.linnya-ui-is-current-month {
   background-color: var(--color-accent-bg);
   color: var(--color-accent-text);
   font-weight: var(--font-weight-medium);

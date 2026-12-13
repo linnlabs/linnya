@@ -21,10 +21,12 @@ router 和 use case 接收同一审计控制端口，每次握手读取实时默
 
 能力公告允许未来新增合法标识符，消费者忽略不认识的能力；命令 union 和响应 schema 仍然封闭且严格。改变既有协议语义必须升级 protocol，不能借能力扩展绕过合同校验。
 
-当前 wire protocol 为 9：命令审批默认只有用户能批准，`command_approvals` 的 list 响应新增 `external_approval`，reply 请求新增 `deny_reason`，新增错误 `approval_requires_user`（HTTP 403）。协议 8 的握手实例身份、`audit_level` 控制命令和 `source_mismatch` 错误不变；CLI 必须在业务命令前核对真实源码根。`projects` 的带 `action` 合同与空项目删除沿用协议 7。
-工具命令自协议 5 起统一为 `tools`，临时 Web 访问动作和 allowlist 保持不变。
-已有 audit 的 `llm_responses`、status/watch 的 `command_approvals` 与精确查询/回复合同保持不变。
-连接描述与 handshake 一致校验版本，旧 CLI 须明确升级；URL 和连接文件名中的 v1 仍是稳定发现地址。
+连接描述、握手请求和握手响应都按 [`CONVERSATION_CONTROL_PROTOCOL_VERSION`](../../../../../packages/schemas/src/conversation-control/protocol.ts)
+校验控制协议版本。版本不兼容时拒绝连接。URL 和连接文件名中的 `v1` 只标识稳定的发现地址。
+源码 CLI 在业务命令前核对真实源码根，不一致时返回 `source_mismatch`。
+`send` 和 `tools call` 可携带调用方名称 `executor_name`。命令审批默认只有用户能批准，
+`command_approvals` 的 `list` 响应包含 `external_approval`，拒绝时可在 `reply` 中提供 `deny_reason`。
+未经允许代批返回 `approval_requires_user`（HTTP 403）。
 审批使用同一 Commands owner，API Server 只在鉴权路由就绪后启用控制端点，并在连接发布失败或停止时撤销。
 关闭端点不自动批准或拒绝 pending，run 取消与 App owner 退出负责业务收口。
 

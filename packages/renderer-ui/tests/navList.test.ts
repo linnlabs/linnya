@@ -38,9 +38,9 @@ describe('NavList / NavListItem', () => {
     const [first, second] = host.querySelectorAll<HTMLButtonElement>('button.linnya-ui-nav-item');
     expect(first?.getAttribute('type')).toBe('button');
     expect(first?.getAttribute('role')).toBe('option');
-    expect(second?.classList.contains('is-selected')).toBe(true);
+    expect(second?.classList.contains('linnya-ui-is-selected')).toBe(true);
     expect(second?.getAttribute('aria-selected')).toBe('true');
-    expect(first?.classList.contains('is-selected')).toBe(false);
+    expect(first?.classList.contains('linnya-ui-is-selected')).toBe(false);
     expect(first?.querySelector('.linnya-ui-nav-item__label')?.textContent).toBe('A');
     expect(first?.querySelector('.linnya-ui-nav-item__trailing')?.textContent).toBe('3');
 
@@ -48,8 +48,8 @@ describe('NavList / NavListItem', () => {
     expect(picked).toEqual(['a']);
     selected.value = 'a';
     await nextTick();
-    expect(first?.classList.contains('is-selected')).toBe(true);
-    expect(second?.classList.contains('is-selected')).toBe(false);
+    expect(first?.classList.contains('linnya-ui-is-selected')).toBe(true);
+    expect(second?.classList.contains('linnya-ui-is-selected')).toBe(false);
   });
 
   it('图标放在对辅助技术隐藏的槽位里；没给图标和行尾时不出现这两个槽位', () => {

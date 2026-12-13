@@ -2,6 +2,14 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.34.0 - 2026-12-13
+
+- 包内样式整体放进 CSS 层 `linnya-ui`（普通组件在 `linnya-ui.base`，FilterMenu、RecurrenceFields 这类要压过别的包内组件的组合类样式在 `linnya-ui.composites`）。没有放进层的样式，也就是 Host 的业务样式和插件样式，总是胜过包内样式，与装载顺序、特异性高低都无关。此前包的 CSS 先于 Host 装载，同权重靠先后取胜，调整一行 import 就会悄悄变样；FilterMenu 与 CustomSelect 触发器的悬停规则同权重靠顺序取胜的那条，现在靠层取胜。Host 在 `app/styles/index.css` 里声明 `@layer linnya-reset, linnya-ui;`，把 reset 放进更低的层。第三方 OverlayScrollbars 的基础样式与本包的覆盖式滚动条主题不分层，沿用原来的特异性与装载顺序。单独引用的 `tokens.css` 不分层。`styles.css` 现在是层声明加两行导入，原来的有序清单移到 `styles/package.css`。
+- 外观不变：已逐个核对现有界面，没有因此改变胜负的规则；新写的 Host 或插件样式若特异性比包内规则低、写了同一属性，现在会生效。
+- 包内通用状态类名统一加 `linnya-ui-` 前缀：CustomSelect 的 `is-selected`、`is-disabled`、`is-danger`、`is-caution`、`is-keyboard-selected`、`is-clickable`、`is-panel`、`is-custom-component`、`has-children`、`has-description`、`has-disabled-reason`、`manual-mode`；HoverTooltip 的 `is-open`；SegmentedTabs、TimePicker、FilterMenu 的 `is-active`，SegmentedTabs 的 `is-indicator-ready`；MonthCalendar 的 `is-selected`、`is-today`、`is-marked`、`is-before-min`、`is-outside-month`、`is-current-month`；NavList、RecurrenceFields 的 `is-selected`；Radio、Switch、SecretInput 的 `is-disabled`；CustomCheckbox 的 `disabled-label`；ColorPickerPanel 的 `is-current`；DataGrid 的 `is-invalid`、`is-scrolled-from-start`、`is-scrolled-from-end`；PageSectionHeader 的 `has-tabs`、`is-title-compact`；NotificationBar 的 `clickable`。例如 `is-selected` 现在是 `linnya-ui-is-selected`。原因：边界门禁禁止插件 CSS 使用包内出现过的任何类名，裸的通用状态名进包后，插件就再也不能写它（`is-dragging` 曾因此被迫改名）。门禁现在要求包内的通用状态类必须带前缀，插件可以自由使用 `is-*`，但不得使用任何 `linnya-ui-` 前缀的类名。
+- 看板与详情栏由调用方挂的状态类改为常量：`BOARD_CLASSES.canScrollLeft`、`canScrollRight`、`dropTarget`、`source`、`menuOpen` 和 `DETAIL_PANE_CLASSES.stale`，值分别是对应的带前缀类名。这些类名 3.29.0 起在注释里登记，旧写法（`can-scroll-left`、`is-drop-target`、`is-source`、`is-menu-open`、`is-stale`）不再生效。
+- 用到上述新常量的插件（目前是 Base）把兼容范围提到 `^3.34.0`；其他现有 `^3.0.0` 插件保持兼容。若插件自己的 CSS 或测试选择过包内组件生成的旧状态类名（例如 `.select-option.is-disabled`），改成带前缀的新名。
+
 ## 3.33.1 - 2026-12-13
 
 - `CustomCheckbox`、`CustomRadio`、`CustomNumberInput` 的文字从 `prose`（14）改为 `body`（13），与设计规范“控件文字用 `body`”一致。没有新增或改动 API；行高仍由所在上下文继承，不随字号单独设定。需要别的字号的调用方可以在自己的样式里覆盖（例如对 `CustomCheckbox` 的 `classNames.item` 设字号）。

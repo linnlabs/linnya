@@ -512,6 +512,6 @@
   color: var(--color-text-secondary);
 }
 
-.input-footer-command-permission-options .select-option.is-caution .conversation-command-permission__option-icon {
+.input-footer-command-permission-options .select-option.linnya-ui-is-caution .conversation-command-permission__option-icon {
   color: var(--color-warning-text);
 }

@@ -51,7 +51,7 @@
       :key="day"
       type="button"
       class="linnya-ui-recurrence__weekday"
-      :class="{ 'is-selected': modelValue.weekdays.includes(day) }"
+      :class="{ 'linnya-ui-is-selected': modelValue.weekdays.includes(day) }"
       :aria-pressed="modelValue.weekdays.includes(day)"
       @click="patch({ weekdays: toggleRecurrenceWeekday(modelValue.weekdays, day) })"
     >{{ sharedComponentMessage(labelKey) }}</button>

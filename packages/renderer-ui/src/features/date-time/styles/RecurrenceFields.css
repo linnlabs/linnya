@@ -1,6 +1,7 @@
 /*
  * 周期编辑行。从定时任务表单迁来，外观保持原样；纵向行距由调用方的布局决定。
- * 选择框与时间框的宽度靠同一行内的 flex 分配，所以本文件要排在下拉与时间框样式之后装载。
+ * 选择框与时间框的宽度靠同一行内的 flex 分配。本文件在 linnya-ui.composites 层（见 styles/composites.css），
+ * 不依赖装载顺序也胜过下拉与时间框自己的规则。
  */
 .linnya-ui-recurrence__row {
   display: flex;
@@ -47,7 +48,7 @@
   background: var(--color-bg-hover);
 }
 
-.linnya-ui-recurrence__weekday.is-selected {
+.linnya-ui-recurrence__weekday.linnya-ui-is-selected {
   background: var(--color-bg-surface);
   box-shadow: var(--shadow-xs);
   color: var(--color-accent-text);

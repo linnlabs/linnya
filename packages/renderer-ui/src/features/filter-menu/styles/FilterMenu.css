@@ -2,7 +2,8 @@
  * 工具条筛选（项目概览迁来，外观保持原样）。触发器是 CustomSelect 的 minimal 触发器，这里只给两种状态：
  * - 未筛选：安静的文字按钮；悬停或菜单打开时出现 hover 底色，文字提到主文字色。
  * - 已筛选：中性浅底的标签配主文字色（不用强调色，免得工具条上一片绿）；文字段和清除按钮各自悬停时加深一档。
- * 悬停规则带 :not(:disabled)，与下拉触发器的悬停规则同权重，靠本文件在下拉样式之后装载生效；改选择器时保持权重。
+ * 悬停规则带 :not(:disabled)，此前与下拉触发器的悬停规则同权重，靠本文件在下拉样式之后装载取胜。
+ * 现在本文件在 linnya-ui.composites 层（见 styles/composites.css），总是胜过下拉自己的样式，与装载顺序和特异性都无关。
  */
 .linnya-ui-filter-menu {
   display: inline-flex;
@@ -12,7 +13,7 @@
   border-radius: var(--radius-md);
 }
 
-.linnya-ui-filter-menu.is-active {
+.linnya-ui-filter-menu.linnya-ui-is-active {
   background-color: var(--color-bg-subtle);
   /* 清除按钮叠在有底色的标签上，悬停用高一档的底色才看得出来。 */
   --linnya-ui-icon-button-hover-bg: var(--linnya-ui-icon-button-hover-bg-raised);
@@ -41,7 +42,7 @@
   outline-offset: var(--focus-ring-offset);
 }
 
-.linnya-ui-filter-menu.is-active .linnya-ui-filter-menu__trigger {
+.linnya-ui-filter-menu.linnya-ui-is-active .linnya-ui-filter-menu__trigger {
   padding: 0 var(--space-1-5) 0 var(--space-2-5);
   color: var(--color-text-primary);
 }

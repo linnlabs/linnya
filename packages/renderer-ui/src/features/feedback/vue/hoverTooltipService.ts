@@ -106,7 +106,7 @@ function createHoverTooltipService(windowFocusPort: HoverTooltipWindowFocusPort 
     if (shownTarget === null) return;
     shownTarget = null;
     lastHiddenAt = Date.now();
-    tooltip.classList.remove('is-open');
+    tooltip.classList.remove('linnya-ui-is-open');
     syncTimer.stop();
   }
 
@@ -132,7 +132,7 @@ function createHoverTooltipService(windowFocusPort: HoverTooltipWindowFocusPort 
     // 已在显示时只换字与位置，不重播出现动画。
     shownTarget = target;
     render(target, text);
-    tooltip.classList.add('is-open');
+    tooltip.classList.add('linnya-ui-is-open');
     if (!syncTimer.running) syncTimer.start(syncShownTarget, SYNC_INTERVAL_MS);
   }
 

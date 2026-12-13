@@ -288,9 +288,8 @@ pnpm linnya:cli approval-reply <conversation-id> \
 支持的查询目标。Renderer 与 CLI 竞争回复时只有一次接纳，旧请求返回 `stale`
 回执及退出码 6。回复传输失败不自动重试：先查询 exact 请求和原 run，避免把未确认回执当成未执行。
 
-Shell 审批与 `respond --approve` 无关。控制协议自 3 起要求明确返回
-`command_approvals` （无请求为
-`[]`）；旧 Host 必须更新，不能把缺失字段猜成“没有等待”。
+Shell 审批与 `respond --approve` 无关。`status` 和 `status --watch` 返回运行状态时必须包含
+`run.command_approvals`。没有待审批请求时该字段为空数组，缺失字段表示响应不符合协议。
 
 ## 3. 命令
 
@@ -336,7 +335,9 @@ run；网络响应丢失最多重试一次，始终使用同一 run、共用等�
 stop 自动重试；send/respond/resume/approval-reply 不盲重试。resume 的 fence 在首次接纳后即失效，响应丢失时应先用 exact
 status 确认新的 execution，不能重复发送或自动推进。超时仅表示结果尚未确认，不代表 App 没有执行；错误会给出精确重查命令。watch 超时也不会停止后端运行。
 
-握手中的 capabilities 是可扩展的能力公告：同协议新增能力不影响已知命令，实际命令、响应和 schema/protocol 版本仍严格校验。
+CLI 与 Host 的控制协议版本以 [`CONVERSATION_CONTROL_PROTOCOL_VERSION`](../../packages/schemas/src/conversation-control/protocol.ts) 为准。
+连接描述和握手都要校验协议版本。版本不兼容时 CLI 以退出码 4 拒绝连接，请同步更新 CLI 和 Host 并重启 Host。
+握手中的 `capabilities` 允许追加能力，命令和响应仍按共享 schema 严格校验。
 
 `send` 的单条消息上限是 200,000 个字符（按协议字符串长度计），由 App 握手的
 `limits.max_message_chars` 正式声明。它只是 Conversation
@@ -384,7 +385,7 @@ pnpm linnya:cli tools call write_file \
 
 #### 标出是谁在调用
 
-`send` 和 `tools call` 会带上调用方的名称，用户在对话里能看到这条消息“来自 Claude Code · CLI”，在项目概览的“来源”“最近修改”里能分清同一份文档是哪个 Agent 改的。
+`send` 和 `tools call` 通过可选字段 `executor_name` 传递调用方名称，用户在对话里能看到这条消息“来自 Claude Code · CLI”，在项目概览的“来源”“最近修改”里能分清同一份文档是哪个 Agent 改的。
 
 - Claude Code 和 Codex 由运行环境自动识别（分别是它们给子进程设置的 `CLAUDECODE`、`CODEX_THREAD_ID`），不用传参数。
 - 其他 Agent 或脚本用 `--executor <名称>` 自己报，例如 `--executor "夜间整理脚本"`。显式指定优先于自动识别。
@@ -402,10 +403,14 @@ pnpm linnya:cli tools call write_file \
 `offset_chars/max_chars`。CLI 不重新解释这些字段，完整合同以
 `tools describe read_file` 返回的 App 当前 schema 为准。
 
-`tools call` 不运行模型，因此不要求 Workspace 配置模型。`read_file` 读 `workspace:` locator 或 inode 不需要模型；
-`conversation:` 与 `file:` 可能读成交给模型看的图片，Host 在创建会话前以 `capability_unavailable`
-（退出码 7）拒绝，并说明原因。需要模型查看这类文件时，改用 `send` 让接收工具结果图片的模型读取。
-工具参数先经过同一工具 owner 的准入：非法 locator、把 `write_file` 回执中的 inode 填进 locator 等返回参数错误（退出码 2），不会被误报为图片能力不可用，也不会创建工具运行。使用回执 inode 时应传 `inode` 字段；locator 只接受明确的地址。
+`tools call read_file` 无需配置模型。除了用 `workspace:` 或 inode 读取项目文档，也可以用
+`conversation:` 读取当前会话工作目录中的文件，用 `file:` 读取当前系统用户有权访问的宿主文件。
+读取已有会话的文件时，用 `--conversation` 指定该会话。[文件读取规则](../../src/app-hosts/linnya/application/file-read/README.md)仍然适用。
+读取图片或用 `page_image` 查看 PDF 单页时，CLI 默认接收图片附件，将其写入系统临时目录，
+并在 `attachment_files` 中返回本地路径和图片尺寸，供调用方查看。
+
+工具会在创建运行前校验参数。非法 locator 或把 `write_file` 回执中的 inode 填进 locator 都会返回参数错误（退出码 2）。
+使用回执 inode 时应传 `inode` 字段，locator 只接受明确的地址。
 
 作用域规则只有三条：
 
@@ -495,9 +500,6 @@ CLI 的 `web_search` 只允许普通搜索，`deep_search=true` 明确拒绝，�
 保存带引用的 Markdown 同样沿用该会话；只能引用工具实际返回的 `[@ref]`，不能自造来源编号。
 这里只记录 Linnya 工具执行与产物，不会自动导入外部 Agent 的推理、模型 token 或评审记录。
 
-工具命令自 wire protocol 5 起统一为 `tools`，当前控制协议为 10（项目管理形态沿用 protocol 7；协议 9 改的是命令审批，协议 10 给 `send` 和 `tools call` 加了调用方名称 `executor_name`）。
-CLI 与 Host 都要升级并重启 Host；旧协议会明确拒绝，不做双协议猜测。
-
 外部 Agent 的 Skill 安装由该产品管理。可将内置 `deep-research` 及其 `references/` 原样复制到
 外部产品支持的 Skill 目录，记录版本和文件哈希。资源读取和调用 Linnya CLI 的适配写在任务指令中，
 不修改冻结的方法原文，也不把 OpenCode 等外部运行时接入生产 Agent 注册表。
@@ -570,8 +572,7 @@ usage 覆盖，并展示护栏、触发水位、前后 token、请求耗时与 c
 execution 最多 64 条/1 MiB，且可能写入失败。没有记录的 run 标记 `evidence=unavailable`；
 历史未开启、过期和容量丢弃无法从现有事实区分，`missing_or_dropped_attempts=unknown`，
 不能把空列表解释成没有失败，也不能仅凭 64 条断言已触发上限。
-新增的严格 audit 响应属于控制协议 4；CLI 与 Host 必须同版本，旧版本在握手前后明确拒绝，
-不对已有 audit DTO 做宽松解析。
+CLI 按共享 schema 严格校验 `audit` 响应。
 
 源码开发可直接运行 `pnpm linnya:cli audit level behavior` 开启行为审计；不带档位的
 `pnpm linnya:cli audit level` 显示当前默认值。可选档位为 `off / behavior / response / stream`。
@@ -750,9 +751,7 @@ diagnostics 与 build failure 判断，并在修复后重新写入。
 `project_name_conflict`，不存在返回 `project_not_found`，两者退出码均为 6；非法参数退出码为 2。
 项目写入失败或响应丢失不会自动重试：先用 `projects list/get` 检查实际状态，再决定下一次操作。
 
-当前 wire protocol 为 9；项目合同自 7 起请求和响应都必须带 `action`，裸命令只在 CLI 参数层转为 `list`。
-协议 7 新增确认后的空项目删除与对应错误；协议 6 的项目读写形态保持不变。
-CLI 与 Host 必须同步升级，已有 Host 需要重启；不接受旧的无 action 请求，也不回退双协议。
+`projects` 的请求和成功响应都必须带 `action`。只有 CLI 参数层会把裸命令转换为 `list`，Host 拒绝缺少 `action` 的请求。
 真实链路测试位于 `src/app-hosts/linnya/adapters/conversation-control-bridge/__tests__/projectCliProcess.integration.test.ts`；
 Runtime E2E 另验证空项目删除、有会话项目拒绝删除、重启后的项目与历史一致性。
 

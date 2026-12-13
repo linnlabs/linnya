@@ -190,10 +190,10 @@ export function mountManualPropertySmoke() {
     async verifyColorsAndNumbers() {
       await nextTick();
       await open('fill');
-      assert(button('[title="#2563EB"]').classList.contains('is-current'), 'Initial preset is not selected');
+      assert(button('[title="#2563EB"]').classList.contains('linnya-ui-is-current'), 'Initial preset is not selected');
       await click('[title="#DC2626"]');
       await open('fill');
-      assert(button('[title="#DC2626"]').classList.contains('is-current'), 'Pending preset is not selected');
+      assert(button('[title="#DC2626"]').classList.contains('linnya-ui-is-current'), 'Pending preset is not selected');
       assert(getComputedStyle(button('[title="#DC2626"]')).backgroundColor === 'rgb(220, 38, 38)', 'Panel styles replaced the actual preset color');
       assert(button('.slides-element-color__custom').getAttribute('aria-pressed') === 'false', 'Preset also selected custom');
       await click('.slides-element-color__custom');
@@ -204,7 +204,7 @@ export function mountManualPropertySmoke() {
       await click('.linnya-ui-button--primary');
       await open('fill');
       assert(button('.slides-element-color__custom').getAttribute('aria-pressed') === 'true', 'Custom color is not selected');
-      assert(!live('.shared-color-picker-panel__cell.is-current'), 'Custom color retained a preset selection');
+      assert(!live('.shared-color-picker-panel__cell.linnya-ui-is-current'), 'Custom color retained a preset selection');
       await click('.slides-element-color__custom');
       await input('.slides-element-color__hex input', '#ABCDEF');
       await click('.linnya-ui-button--secondary');
@@ -219,10 +219,10 @@ export function mountManualPropertySmoke() {
       await input('input[type="number"]', '3', true);
       assert(properties.value.visualSize?.width === 3 && operations.length === 4, 'Number change did not submit directly');
       await open('fill');
-      assert(button('[title="#16A34A"]').classList.contains('is-current'), 'Size edit lost color selection');
+      assert(button('[title="#16A34A"]').classList.contains('linnya-ui-is-current'), 'Size edit lost color selection');
       queued.value = []; operations.length = 0;
       await nextTick();
-      assert(button('[title="#2563EB"]').classList.contains('is-current'), 'Rollback did not restore preset');
+      assert(button('[title="#2563EB"]').classList.contains('linnya-ui-is-current'), 'Rollback did not restore preset');
       await click('[data-property="fill"] > button');
       return { colorAndNumberChecks: 13 };
     },

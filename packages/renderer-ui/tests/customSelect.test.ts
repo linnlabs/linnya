@@ -519,7 +519,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
 
     expect(mounted.host.querySelector('.select-options-header .model-search')).not.toBeNull();
     expect(mounted.host.querySelector('.custom-select__options .select-option')?.classList)
-      .toContain('is-selected');
+      .toContain('linnya-ui-is-selected');
   });
 
 
@@ -601,7 +601,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
     await flushRendering();
 
     const selectedChild = document.body.querySelector(
-      '.custom-select__submenu .select-option.is-selected',
+      '.custom-select__submenu .select-option.linnya-ui-is-selected',
     );
     if (!(selectedChild instanceof HTMLButtonElement)) throw new Error('Selected child not found');
     expect(selectedChild.getAttribute('aria-current')).toBe('true');
@@ -646,13 +646,13 @@ describe('CustomSelect 子菜单交互与定位', () => {
 
     const modelOption = document.body.querySelector('.custom-select__submenu .select-option');
     if (!(modelOption instanceof HTMLButtonElement)) throw new Error('Model option not found');
-    expect(modelOption.classList).toContain('has-children');
+    expect(modelOption.classList).toContain('linnya-ui-has-children');
     modelOption.dispatchEvent(new MouseEvent('mouseenter'));
     await flushRendering();
     await flushRendering();
 
     const effortOption = document.body.querySelector(
-      '.custom-select__submenu--nested .select-option.is-selected',
+      '.custom-select__submenu--nested .select-option.linnya-ui-is-selected',
     );
     if (!(effortOption instanceof HTMLButtonElement)) throw new Error('Effort option not found');
     expect(effortOption.textContent).toContain('高');
@@ -722,7 +722,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
     await flushRendering();
 
     const selectedEffort = document.body.querySelector(
-      '.custom-select__submenu--nested .select-option.is-selected',
+      '.custom-select__submenu--nested .select-option.linnya-ui-is-selected',
     );
     if (!(selectedEffort instanceof HTMLButtonElement)) throw new Error('Effort option not found');
     expect(document.activeElement).toBe(selectedEffort);
@@ -954,7 +954,7 @@ describe('CustomSelect 选中项对勾', () => {
     expect(reopened[1]?.getAttribute('aria-selected')).toBe('true');
   });
 
-  it('默认关闭：菜单里没有对勾槽位，选中态仍由 aria-selected 与 is-selected 表达', async () => {
+  it('默认关闭：菜单里没有对勾槽位，选中态仍由 aria-selected 与 linnya-ui-is-selected 表达', async () => {
     for (const flag of [undefined, false]) {
       const mounted = mountLanguageSelect(flag);
       mountedSelects.push(mounted);
@@ -962,7 +962,7 @@ describe('CustomSelect 选中项对勾', () => {
       const [chinese] = await openMenu(mounted);
       expect(mounted.host.querySelector('.option-check')).toBeNull();
       expect(mounted.host.querySelector('svg[data-icon="checkmark"]')).toBeNull();
-      expect(chinese?.classList).toContain('is-selected');
+      expect(chinese?.classList).toContain('linnya-ui-is-selected');
       expect(chinese?.getAttribute('aria-selected')).toBe('true');
 
       mountedSelects.pop()?.unmount();
@@ -976,7 +976,7 @@ describe('CustomSelect 选中项对勾', () => {
 
     const [provider, local] = await openMenu(mounted);
     if (!provider || !local) throw new Error('Menu options not found');
-    expect(provider.classList).toContain('has-children');
+    expect(provider.classList).toContain('linnya-ui-has-children');
     expect(provider.querySelector('.option-check')).toBeNull();
     expect(local.querySelector('.option-check')).not.toBeNull();
     expect(local.querySelector('.option-check svg')).toBeNull();

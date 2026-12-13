@@ -33,7 +33,7 @@ function tooltipElement(): HTMLElement | null {
 }
 
 function isTooltipPresented(): boolean {
-  return tooltipElement()?.classList.contains('is-open') === true;
+  return tooltipElement()?.classList.contains('linnya-ui-is-open') === true;
 }
 
 async function flushTooltipRender(): Promise<void> {

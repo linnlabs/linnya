@@ -6,7 +6,7 @@
   cursor: pointer;
 }
 
-.radio-item.is-disabled {
+.radio-item.linnya-ui-is-disabled {
   cursor: not-allowed;
 }
 
@@ -16,7 +16,7 @@
   font-size: var(--font-size-body);
 }
 
-.radio-item.is-disabled .radio-label {
+.radio-item.linnya-ui-is-disabled .radio-label {
   color: var(--color-text-muted);
 }
 
@@ -53,7 +53,7 @@
   transition: transform var(--duration-micro) var(--ease-standard);
 }
 
-.radio-item:not(.is-disabled):hover .radio-custom {
+.radio-item:not(.linnya-ui-is-disabled):hover .radio-custom {
   border-color: var(--color-accent);
 }
 

@@ -26,11 +26,11 @@
 }
 
 .linnya-time-picker__option:hover,
-.linnya-time-picker__option.is-active {
+.linnya-time-picker__option.linnya-ui-is-active {
   background-color: var(--color-bg-hover);
 }
 
-.linnya-time-picker__option.is-selected {
+.linnya-time-picker__option.linnya-ui-is-selected {
   background-color: var(--color-accent-bg);
   color: var(--color-accent-text);
   font-weight: var(--font-weight-medium);

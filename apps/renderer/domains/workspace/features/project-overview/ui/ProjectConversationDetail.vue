@@ -71,7 +71,7 @@
       <p class="project-conversations__quote">{{ excerpt }}</p>
     </section>
 
-    <div v-if="detail" :class="[DETAIL_PANE_CLASSES.body, { 'is-stale': detailIsStale }]">
+    <div v-if="detail" :class="[DETAIL_PANE_CLASSES.body, { [DETAIL_PANE_CLASSES.stale]: detailIsStale }]">
       <section v-if="detail.first_question" :class="DETAIL_PANE_CLASSES.section">
         <h3 :class="DETAIL_PANE_CLASSES.label">{{ message('workspace.projectOverview.conversations.detail.firstQuestion') }}</h3>
         <p class="project-conversations__quote">{{ detail.first_question }}</p>
