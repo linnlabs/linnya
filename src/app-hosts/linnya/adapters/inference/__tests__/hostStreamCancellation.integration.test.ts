@@ -63,6 +63,10 @@ async function startAttempt(surface: typeof surfaces[number], response: 'open' |
   return { events, caller, disconnected, outbound, envelopes };
 }
 
+// 断连由服务端 socket close 事件异步观察到；默认 1 秒在满负载的 CI 机器上不够（导入阶段就要十几分钟），
+// 这里断言的是“最终会断开”，不是断开有多快，所以放宽等待时限。
+const DISCONNECT_POLL = { timeout: 5_000 } as const;
+
 describe.each(surfaces)('%s Host 流终态', surface => {
   it.each(['break', 'return', 'throw', 'abort', 'abort-break', 'finish', 'failure'])(
     '%s 只收口一次，并区分消费方退出、用户取消和上游失败', async exit => {
@@ -88,7 +92,7 @@ describe.each(surfaces)('%s Host 流终态', surface => {
         await flushLinnyaAudit();
       });
       if (response === 'open') {
-        await expect.poll(disconnected).toBe(true);
+        await expect.poll(disconnected, DISCONNECT_POLL).toBe(true);
         expect(terminals).toEqual(exit === 'abort' ? ['failure'] : []);
       } else {
         expect(terminals).toEqual([response]);

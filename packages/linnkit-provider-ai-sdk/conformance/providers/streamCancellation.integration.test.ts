@@ -31,6 +31,10 @@ async function startStream(protocol: typeof protocols[number], response: 'open' 
   };
 }
 
+// 断连由服务端 socket close 事件异步观察到；默认 1 秒在满负载的 CI 机器上不够（导入阶段就要十几分钟），
+// 这里断言的是“最终会断开”，不是断开有多快，所以放宽等待时限。
+const DISCONNECT_POLL = { timeout: 5_000 } as const;
+
 describe.each(protocols)('%s 请求生命周期', protocol => {
   it.each(['break', 'return', 'throw'])('首段后 %s 关闭未结束的响应', async exit => {
     const stream = await startStream(protocol, 'open');
@@ -45,7 +49,7 @@ describe.each(protocols)('%s 请求生命周期', protocol => {
     };
     if (exit === 'throw') await expect(consume()).rejects.toThrow('消费方退出');
     else await consume();
-    await expect.poll(stream.disconnected).toBe(true);
+    await expect.poll(stream.disconnected, DISCONNECT_POLL).toBe(true);
     expect(stream.aborted()).toBe(true);
     expect(stream.diagnostics.at(-1)).toMatchObject({ type: 'attempt_observed', terminal_event_received: false });
   });
@@ -71,7 +75,7 @@ describe.each(protocols)('%s 请求生命周期', protocol => {
       if (event.type === 'finish' || event.type === 'failure') terminals.push(event);
     }
     expect(terminals).toEqual([{ type: 'failure', kind: 'aborted', code: 'request_aborted', retryable: false }]);
-    await expect.poll(stream.disconnected).toBe(true);
+    await expect.poll(stream.disconnected, DISCONNECT_POLL).toBe(true);
     expect(stream.aborted()).toBe(true);
   });
 });
