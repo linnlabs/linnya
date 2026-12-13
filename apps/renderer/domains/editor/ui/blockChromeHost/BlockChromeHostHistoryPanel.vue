@@ -1,6 +1,6 @@
 <template>
   <div
-    v-if="historyState.isInSideBySideMode"
+    v-if="historyState.isInHistoryMode"
     class="block-history-side-by-side-header"
     contenteditable="false"
   >
@@ -40,20 +40,12 @@
   </div>
 
   <HistorySideBySide
-    v-if="historyState.isInSideBySideMode"
+    v-if="historyState.isInHistoryMode"
     class="root-block-history-panel"
     :block-id="props.blockId"
     :current-content="currentContentForPanel"
     :document-node-id="currentDocumentNodeId"
     @exit="handleExitHistoryMode"
-    @restore="handleHistoryRestore"
-  />
-
-  <HistoryOverlay
-    v-if="historyState.isInOverlayMode"
-    :block-id="props.blockId"
-    :document-node-id="currentDocumentNodeId"
-    @close="handleExitHistoryMode"
     @restore="handleHistoryRestore"
   />
 
@@ -130,9 +122,6 @@ import { useEditorLocalization } from '../useEditorLocalization'
 const HistorySideBySide = defineAsyncComponent(
   () => import('../../features/BlockHistory/ui/HistorySideBySide.vue')
 )
-const HistoryOverlay = defineAsyncComponent(
-  () => import('../../features/BlockHistory/ui/HistoryOverlay.vue')
-)
 const HistoryTimeline = defineAsyncComponent(
   () => import('../../features/BlockHistory/ui/HistoryTimeline.vue')
 )
@@ -196,8 +185,6 @@ const historyState = computed(() => {
 
   return {
     isInHistoryMode: blockHistoryStore.isInHistoryMode(props.blockId),
-    isInSideBySideMode: historyUiState.value.mode === 'side-by-side',
-    isInOverlayMode: historyUiState.value.mode === 'overlay',
     selectedVersion,
     currentVersionLabel: readCurrentBlockHistoryVersionLabel(
       currentContentJson.value,
@@ -240,14 +227,7 @@ watch(
   () => historyState.value.isInHistoryMode,
   (isInHistoryMode) => {
     props.rootBlockElement.classList.toggle('history-mode', isInHistoryMode)
-  },
-  { immediate: true }
-)
-
-watch(
-  () => historyState.value.isInSideBySideMode,
-  (isInSideBySideMode) => {
-    props.rootBlockElement.classList.toggle('history-side-by-side-mode', isInSideBySideMode)
+    props.rootBlockElement.classList.toggle('history-side-by-side-mode', isInHistoryMode)
   },
   { immediate: true }
 )

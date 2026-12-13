@@ -16,7 +16,7 @@ test('模块回引会失败，直接引用定义/能力与外部公开入口可�
   expect(
     findModuleBarrelViolations(
       'apps/renderer/domains/editor/ui/Editor.vue',
-      '<script setup>import { HistoryOverlay } from "../features/BlockHistory";</script>'
+      '<script setup>import { HistorySideBySide } from "../features/BlockHistory";</script>'
     )
   ).toEqual([]);
   expect(

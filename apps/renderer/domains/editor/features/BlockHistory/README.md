@@ -1,7 +1,8 @@
 块级时光机（BlockHistory）
 =========================
 
-> 为单个块提供「版本快照 + 时光机」能力：列表查询、时间轴浏览、左右分栏对比、覆盖式预览以及版本恢复。  
+> 为单个块提供「版本快照 + 时光机」能力：列表查询、时间轴浏览、并排对比和版本恢复。
+>
 > 设计上与 Revision（修订痕迹）解耦：**历史版本只作为外部快照，不进入 ProseMirror schema。**
 
 ## 目录结构
@@ -24,7 +25,6 @@ BlockHistory/
 
   ui/
     HistorySideBySide.vue   # 左右分栏对比视图（当前块 vs 选中历史版本）
-    HistoryOverlay.vue      # 覆盖式预览视图，用于快速浏览历史版本
     HistoryTimeline.vue     # 底部时间轴控制器，负责版本选择与恢复入口
 
   styles/
@@ -34,7 +34,6 @@ BlockHistory/
     createHistoryEditor.ts  # 历史视图专用 TipTap Editor 配置（只读）
     historyExtensions.ts    # 历史 Editor 的扩展组合（schema 精简版）
     RootBlockHistory.ts     # 历史视图用 rootBlock 节点扩展（无 NodeView，仅渲染）
-    lineExtractor.ts        # 将 RootBlock JSON 转换为「逻辑行」并做行级 diff
     scrollSync.ts           # 分栏视图滚动同步与滚动辅助工具
 ```
 
@@ -46,7 +45,7 @@ BlockHistory/
 
 - **快照而非增量 diff**
   - 数据层面存的是完整 `RootBlock` 的 `content_json`（序列化 JSON），不存增量 patch。
-  - 前端在展示层（`lineExtractor.ts`）做「行级 diff」，避免后端过度复杂化。
+  - 编辑器将当前内容与选中的只读历史快照并排展示。
 
 - **与编辑器 schema 解耦**
   - 主编辑器使用的是完整的 RootBlock schema + 丰富 NodeView。
@@ -60,7 +59,7 @@ BlockHistory/
 - **单例 Store，跨组件共享**
   - `runtime.ts` 的 `useBlockHistory` 与状态入口 `useBlockHistoryState` 保留 Renderer 单例：
     - 菜单 Provider、`BlockView`、`History*` 组件都读写同一份状态；
-    - `setViewMode / selectVersion` 一次更新，所有相关 UI 自动响应。
+    - 视图状态只有 `none` 和 `side-by-side`；`setViewMode / selectVersion` 更新后，面板和时间轴同步响应。
 
 ## 数据流与 IPC 交互
 
@@ -99,13 +98,6 @@ BlockHistory/
     - 监听 `selectedVersion` 与 `historyEditor`，将 `version.content_json` 包装为 `doc` + `rootBlock` 后注入。
     - 只负责渲染内容，不再直接渲染恢复/关闭按钮（交互由外层容器或时间轴负责）。
 
-- **`HistoryOverlay.vue`**
-  - 用途：覆盖式预览历史版本，适合快速 glance。
-  - 特点：
-    - 通过 `extractLinesFromContentJson` 将 `content_json` 映射为逻辑行列表逐行展示。
-    - 支持键盘 `Esc` 关闭。
-    - 恢复按钮只向外发出 `restore(versionId)` 事件，实际恢复逻辑由 `useBlockHistoryUi` 统一处理。
-
 - **`HistoryTimeline.vue`**
   - 用途：底部时间轴 + 版本选择 & 快速恢复。
   - 特点：
@@ -118,25 +110,15 @@ BlockHistory/
 大文档 rootBlock 渲染虚拟化路径中，历史入口与面板已经拆成两层：
 
 - `BlockChromeHostLeftHandle.vue`：只负责版本按钮摘要、预加载历史版本、打开 / 关闭历史模式。
-- `BlockChromeHostHistoryPanel.vue`：只在处于历史模式的当前 block 上挂载，负责把历史头部、右侧对比面板、覆盖预览和时间轴 Teleport 回 `.root-block` 文档流。
+- `BlockChromeHostHistoryPanel.vue`：只在处于历史模式的当前 block 上挂载，负责把历史头部、右侧对比面板和时间轴 Teleport 回 `.root-block` 文档流。
 
 Host 不直接理解版本恢复规则：
 
 - 当前内容是否已有快照，由 `functions/readBlockHistoryPanelState.ts` 判断。
 - 恢复历史版本、按需创建当前内容快照、替换 ProseMirror rootBlock 内容，由 `orchestration/restoreBlockHistoryVersionForRootBlock.ts` 执行。
-- 历史组件 `HistorySideBySide / HistoryOverlay / HistoryTimeline` 仍保留在 BlockHistory feature 内，Host 只负责挂载位置和事件转交。
+- `HistorySideBySide` 和 `HistoryTimeline` 由 BlockHistory feature 提供，Host 负责挂载和事件转交。
 
 ## 工具与算法
-
-- **`lineExtractor.ts`**
-  - 功能：
-    - 从 `RootBlock` 的 JSON 或字符串中提取「逻辑行」，为 overlay / diff 提供统一的行粒度。
-    - 支持简单的 LCS（最长公共子序列）行级 diff，输出：
-      - `addedLines: Set<number>`
-      - `removedLines: Set<number>`
-      - `changedPairs: Array<[number, number]>`
-  - 注意：
-    - 这里是纯前端算法，不依赖 ProseMirror 类型，只依赖结构约定。
 
 - **`scrollSync.ts`**
   - 功能：

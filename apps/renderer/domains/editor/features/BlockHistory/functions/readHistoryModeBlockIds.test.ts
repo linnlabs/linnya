@@ -13,9 +13,9 @@ describe('readHistoryModeBlockIds', () => {
   it('returns only blocks whose history mode is active', () => {
     expect(readHistoryModeBlockIds({
       'block-a': state('none'),
-      'block-b': state('overlay'),
+      'block-b': state('side-by-side'),
       'block-c': state('side-by-side'),
-      '': state('multi-column'),
+      '': state('side-by-side'),
     })).toEqual(['block-b', 'block-c'])
   })
 })

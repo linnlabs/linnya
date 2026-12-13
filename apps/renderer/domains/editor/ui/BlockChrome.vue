@@ -68,7 +68,7 @@
 
   <!-- 历史 side-by-side 模式头部 -->
   <div
-    v-if="blockActivation.renderHistory.value && historyState.isInSideBySideMode.value"
+    v-if="blockActivation.renderHistory.value && historyState.isInHistoryMode.value"
     class="block-history-side-by-side-header"
   >
     <div class="header-main-row">
@@ -114,11 +114,10 @@
     保持 flex 布局（side-by-side）和 DOM 顺序正确
   -->
   <Teleport
-    v-if="historyMountTarget && blockActivation.renderHistory.value"
+    v-if="historyMountTarget && blockActivation.renderHistory.value && historyState.isInHistoryMode.value"
     :to="historyMountTarget"
   >
     <HistorySideBySide
-      v-if="historyState.isInSideBySideMode.value"
       class="root-block-history-panel"
       :block-id="historyState.currentBlockId.value"
       :current-content="historyState.getCurrentBlockContent.value ?? '{}'"
@@ -127,16 +126,7 @@
       @restore="historyState.handleHistoryRestore"
     />
 
-    <HistoryOverlay
-      v-if="historyState.isInOverlayMode.value"
-      :block-id="historyState.currentBlockId.value"
-      :document-node-id="historyState.documentNodeId.value"
-      @close="historyState.handleExitHistoryMode"
-      @restore="historyState.handleHistoryRestore"
-    />
-
     <HistoryTimeline
-      v-if="historyState.isInHistoryMode.value"
       :block-id="historyState.currentBlockId.value"
       :document-node-id="historyState.documentNodeId.value"
       @exit="historyState.handleExitHistoryMode"
@@ -217,9 +207,6 @@ import { useEditorLocalization } from './useEditorLocalization';
 
 const HistorySideBySide = defineAsyncComponent(
   () => import('../features/BlockHistory/ui/HistorySideBySide.vue')
-);
-const HistoryOverlay = defineAsyncComponent(
-  () => import('../features/BlockHistory/ui/HistoryOverlay.vue')
 );
 const HistoryTimeline = defineAsyncComponent(
   () => import('../features/BlockHistory/ui/HistoryTimeline.vue')
@@ -415,7 +402,6 @@ const blockChromeDomSync = useBlockChromeDomSync({
     return blockActivation.renderRevisionToolbar.value && revisionState.hasPendingRevision.value;
   }),
   isInHistoryMode: historyState.isInHistoryMode,
-  isInSideBySideMode: historyState.isInSideBySideMode,
   setRenderVirtualizationKeepAlive,
 });
 

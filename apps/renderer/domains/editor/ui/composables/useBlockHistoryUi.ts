@@ -2,7 +2,7 @@
  * useBlockHistoryUi.ts
  *
  * 历史模式 UI 状态与操作
- * - 历史模式状态（side-by-side / overlay / multi-column）
+ * - 并排历史对比状态
  * - 版本选择与标签
  * - 退出历史模式、恢复版本等操作
  */
@@ -45,12 +45,8 @@ export interface UseBlockHistoryUiReturn {
   currentBlockId: ComputedRef<string>;
   /** 当前块的历史 UI 状态 */
   historyUiState: ComputedRef<BlockHistoryUiState>;
-  /** 是否处于历史模式（任意模式） */
+  /** 是否处于并排历史对比状态 */
   isInHistoryMode: ComputedRef<boolean>;
-  /** 是否处于分栏对比模式 */
-  isInSideBySideMode: ComputedRef<boolean>;
-  /** 是否处于覆盖预览模式 */
-  isInOverlayMode: ComputedRef<boolean>;
   /** 当前块内容对应的版本标签（左侧 header 文案） */
   currentVersionLabel: ComputedRef<string>;
   /** 选中的历史版本对象 */
@@ -113,16 +109,6 @@ export function useBlockHistoryUi(options: UseBlockHistoryUiOptions): UseBlockHi
 
   const isHistoryUiEnabled = computed<boolean>(() => {
     return (enabled?.value ?? true) || isInHistoryMode.value;
-  });
-
-  /** 是否处于分栏对比模式 */
-  const isInSideBySideMode = computed<boolean>(() => {
-    return historyUiState.value.mode === 'side-by-side';
-  });
-
-  /** 是否处于覆盖预览模式 */
-  const isInOverlayMode = computed<boolean>(() => {
-    return historyUiState.value.mode === 'overlay';
   });
 
   /** 当前块的历史版本列表 */
@@ -306,8 +292,6 @@ export function useBlockHistoryUi(options: UseBlockHistoryUiOptions): UseBlockHi
     currentBlockId,
     historyUiState,
     isInHistoryMode,
-    isInSideBySideMode,
-    isInOverlayMode,
     currentVersionLabel,
     selectedHistoryVersion,
     selectedVersionLabel,

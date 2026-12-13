@@ -347,7 +347,7 @@ EditorContext 顶层挂一次 selection plugin
 
 #### 5.2.5 异步组件化（1 天）
 
-`BlockChrome.vue` 里 `HistoryTimeline / HistorySideBySide / HistoryOverlay / AlertDialog` 改为 `defineAsyncComponent`。这些组件用户首次需要时才加载和实例化。
+`BlockChrome.vue` 里 `HistoryTimeline / HistorySideBySide / AlertDialog` 改为 `defineAsyncComponent`。这些组件用户首次需要时才加载和实例化。
 
 ### 5.3 不做项
 
@@ -622,7 +622,7 @@ const dragState = useBlockDragState(blockId)
 
 `revision-toolbar` 的最小 Host UI 桥已补上：`RevisionOverlayLayer` 继续作为 hover / selection 判断的单一来源，只发布需要显示 toolbar 的 blockId；虚拟化主路径中 Overlay 不再渲染按钮，`BlockChromeHostRevisionToolbar.vue` Teleport 到当前 `.root-block` 右上角，点击通过 `Revision/orchestration/applyBlockRevisionToolbarAction.ts` 回到 Revision feature。这样 Host 不复制 pending / selection 规则，也不直接操作 RevisionStore。
 
-`history-panel` 的 Host UI 桥已补上：`BlockHistory/readModel.ts` 仍然只发布处于历史模式的 rootBlock；`BlockChromeHostHistoryPanel.vue` 直接 Teleport 到当前 `.root-block`，渲染历史头部、右侧对比面板、覆盖预览和时间轴，并通过 `history-mode` keep-alive 租约保证当前块不被释放。恢复版本通过 `BlockHistory/orchestration/restoreBlockHistoryVersionForRootBlock.ts` 执行，恢复前是否需要“保存当前内容快照”的判断在 `BlockHistory/functions/readBlockHistoryPanelState.ts`，Host 不直接拼装版本恢复规则。
+`history-panel` 的 Host UI 桥已补上：`BlockHistory/readModel.ts` 仍然只发布处于历史模式的 rootBlock；`BlockChromeHostHistoryPanel.vue` 直接 Teleport 到当前 `.root-block`，渲染历史头部、右侧对比面板和时间轴，并通过 `history-mode` keep-alive 租约保证当前块不被释放。恢复版本通过 `BlockHistory/orchestration/restoreBlockHistoryVersionForRootBlock.ts` 执行，恢复前是否需要“保存当前内容快照”的判断在 `BlockHistory/functions/readBlockHistoryPanelState.ts`，Host 不直接拼装版本恢复规则。
 
 ### 7.5 阶段 3 收口回归门禁
 
