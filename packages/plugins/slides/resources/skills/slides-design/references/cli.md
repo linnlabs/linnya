@@ -97,7 +97,7 @@ pl8f2a-1 同色系·染纸·绿 bg#e8eddf sf#f4f6ee ink#1f2a1e mu#5a6656 ac#4f7a
 
 ## 素材处理：linnya image
 
-`linnya image` 也是 Linnya 内置命令。只用它做 deck.js 做不到的像素处理；裁剪取景（`crop`/`focus`）、调色（`adjust`）、形状遮罩（`maskShape`）和投影（`shadow`）都直接写在 Image 上，导出后仍能在 PowerPoint 里改。结果写进 `assets/`，输出一行 `conversation:/assets/… 宽×高 格式 大小`，照抄路径引用。除了不带 `--save` 的 `trim`，调用 Shell 时都传 `requires_write_access: true`。
+`linnya image` 也是 Linnya 内置命令。只用它做 deck.js 做不到的像素处理；裁剪取景（`crop`/`focus`）、调色（`adjust`）、形状遮罩（`maskShape`）、柔化边缘（`softEdge`）和投影（`shadow`）都直接写在 Image 上，导出后仍能在 PowerPoint 里改。结果写进 `assets/`，输出一行 `conversation:/assets/… 宽×高 格式 大小`，照抄路径引用。除了不带 `--save` 的 `trim`，调用 Shell 时都传 `requires_write_access: true`。
 
 | 要做什么 | 命令 | 写进 deck.js |
 |---|---|---|

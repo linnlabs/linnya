@@ -23,7 +23,7 @@ describe('presentationBuildWorkerCodec', () => {
   it('round-trips the strict typecheck request and result DTOs', () => {
     const request = createPresentationBuildWorkerTypecheckRequest({
       requestId: 'request-1',
-      source: 'compose({ title: "Demo", slides: [] });',
+      source: 'compose({ title: "Demo", slides: [] });'.padEnd(PRESENTATION_BUILD_SOURCE_MAX_BYTES),
     });
     expect(parsePresentationBuildWorkerRequest(request)).toEqual(request);
 

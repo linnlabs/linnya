@@ -35,6 +35,7 @@ import {
 import {
   extractImageCrop,
   extractImageFitMode,
+  extractImageMask,
   extractShapeVisual,
   parseRotationDegrees,
 } from './ShapeVisualParser.js';
@@ -184,6 +185,7 @@ export function parsePicture(
   const rotation = parseRotationDegrees(xfrm);
   const imageFit = extractImageFitMode(blipFill);
   const imageCrop = extractImageCrop(blipFill);
+  const imageMask = extractImageMask(spPr);
   const altText = cNvPr ? getAttr(cNvPr, 'descr')?.trim() || undefined : undefined;
 
   if (svgBlip) {
@@ -216,6 +218,7 @@ export function parsePicture(
       rotation,
       imageFit,
       ...(imageCrop ? { imageCrop } : {}),
+      ...(imageMask ? { imageMask } : {}),
       importFidelity: {
         status: 'raster-fallback',
         reason: svgEmbedId
@@ -235,6 +238,7 @@ export function parsePicture(
     rotation,
     imageFit,
     ...(imageCrop ? { imageCrop } : {}),
+    ...(imageMask ? { imageMask } : {}),
   };
 }
 

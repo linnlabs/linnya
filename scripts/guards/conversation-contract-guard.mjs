@@ -514,8 +514,13 @@ if (/function\s+toolMergeKey\(toolCallId/.test(hostToolProjectorSource)) {
 const flowOrchestratorSource = readRequiredFile(
   'src/app-hosts/linnya/adapters/flow/flow.orchestrator.ts',
 );
-if (/metadata\s*:\s*\{\s*interaction\s*:/.test(flowOrchestratorSource)) {
-  violations.push('FlowOrchestrator: HITL committed fact 必须由 interactive-run feature 创建，禁止手写 interaction metadata');
+const flowExecutorSource = readRequiredFile(
+  'src/app-hosts/linnya/adapters/flow/orchestration/createFlowRunExecutor.ts',
+);
+if ([flowOrchestratorSource, flowExecutorSource].some(source =>
+  /metadata\s*:\s*\{\s*interaction\s*:/.test(source)
+)) {
+  violations.push('Flow: HITL committed fact 必须由 interactive-run feature 创建，禁止手写 interaction metadata');
 }
 if (!flowOrchestratorSource.includes('buildInteractionResponseIncomingEvent')) {
   violations.push('FlowOrchestrator: 缺少 interactive-run 唯一 HITL committed fact 创建入口');

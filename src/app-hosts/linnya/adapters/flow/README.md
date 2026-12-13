@@ -167,7 +167,8 @@ run admission 前失败使用 `transport_error`；run admission 后失败使用 
 
 | 模块 | 职责 |
 |---|---|
-| `flow.orchestrator.ts` | start / resume / 异常 / finally 的应用层顺序 |
+| `flow.orchestrator.ts` | start、resume 与前台运行控制的公开入口 |
+| `orchestration/createFlowRunExecutor.ts` | 一次执行的接纳、派发与 Host 收尾，包含断点、传输及完成屏障 |
 | `flow.host-session.service.ts` | per-execution EventBus、publisher、SsePort、root RunSession、transport 收尾 |
 | `flow.agent-runner.service.ts` | Graph bootstrap 与 execution 用例编排 |
 | `execution-settlement/` | metrics 发布、persistence drain、RunSupervisor 状态落定 |

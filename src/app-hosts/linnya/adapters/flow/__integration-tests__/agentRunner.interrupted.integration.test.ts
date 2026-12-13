@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import Database from 'better-sqlite3';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { PromptKeys } from '@app/schemas';
 import {
   createDefaultGraphExecutor,
@@ -14,7 +15,7 @@ import { createRunHandleForFlowTest } from 'src/app-hosts/linnya/adapters/flow/_
 import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/contracts';
 import { createAgentRunnerRuntimeHarness } from 'src/app-hosts/linnya/testkit/agent-harness/agentRunnerRuntimeHarness';
 import { createScriptedChatModelCatalog } from 'src/app-hosts/linnya/testkit/agent-harness/modelCatalogHarness';
-import { RunIdSchema } from '@linnlabs/linnkit/contracts';
+import { RunIdSchema, type UserInputEvent } from '@linnlabs/linnkit/contracts';
 import type { CommandAgentRunLifecyclePort } from 'src/app-hosts/linnya/adapters/commands/process-owner';
 import { AskTool } from 'src/tools/agent_control/ask';
 
@@ -22,9 +23,11 @@ function createRunner(
   engine: ReturnType<typeof createDefaultGraphExecutor>,
   commandAgentRunLifecycle?: CommandAgentRunLifecyclePort,
 ): AgentRunnerService {
+  const db = new Database(':memory:');
+  onTestFinished(() => { db.close(); });
   return new AgentRunnerService(
     engine,
-    { getDb: vi.fn() } as any,
+    { getDb: () => db },
     {
       ...createAgentRunnerRuntimeHarness(),
       commandRuntime: commandAgentRunLifecycle
@@ -482,15 +485,15 @@ describe('AgentRunnerService interrupted integration', () => {
       request,
       hostPorts,
     });
-    const userInput = {
-      type: 'user_input' as const,
+    const userInput: UserInputEvent = {
+      type: 'user_input',
       id: 'user_input_command_lifecycle_resume',
       content: request.query,
       timestamp: Date.now(),
-      source: 'user' as const,
+      source: 'user',
       turn_id: turnId,
       conversation_id: conversationId,
-      version: 1 as const,
+      version: 1,
     };
 
     const paused = await runner.run({

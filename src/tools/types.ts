@@ -134,8 +134,8 @@ export interface ToolContext extends ToolExecutionContext {
     name?: string;
     description?: string | null;
   };
-  /** 工作区数据库服务实例 */
-  databaseService?: import('../electron-main/services/database').DatabaseService;
+  /** 工具只接收当前工作区连接，连接的初始化与关闭由宿主管理。 */
+  databaseService?: Pick<import('../electron-main/services/database').DatabaseService, 'getDb'>;
   /** 工作区节点树服务实例 */
   workspaceService?: import('../electron-main/services/workspace/workspace').WorkspaceService;
   /** Workspace mutation 发布端口：工具写入真实 workspace 事实后用于通知 renderer 刷新。 */

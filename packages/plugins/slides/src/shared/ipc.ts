@@ -4,6 +4,7 @@ import { SLIDES_PLUGIN_ID } from './pluginMeta';
 export { SLIDES_PLUGIN_ID };
 
 export const SLIDES_IPC = {
+  recordApprovedPalette: 'slides:record-approved-palette',
   sourceSlices: 'slides:source-slices',
   inspect: 'slides:inspect',
   preview: 'slides:preview',
@@ -23,6 +24,7 @@ export const SLIDES_IPC = {
 } as const;
 
 export const SLIDES_IPC_CHANNELS = [
+  SLIDES_IPC.recordApprovedPalette,
   SLIDES_IPC.historyPreview,
   SLIDES_IPC.sourceSlices,
   SLIDES_IPC.inspect,

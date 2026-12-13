@@ -1,5 +1,6 @@
 import { parseSlidesCommand } from '@plugin/slides/shared/ipcCommands';
 import {
+  SlidesApprovedPaletteSchema,
   SlidesHistoryPreviewSchema,
   SlidesCopyObjectsSchema,
   SlidesImportImageSchema,
@@ -42,6 +43,7 @@ import {
   parseSlidesSourceSlicesPayload,
   parseSlidesTemplateImportPayload,
   readSlidesIpcErrorMessage,
+  SLIDES_IPC,
   SLIDES_IPC_CHANNELS,
   SLIDES_PLUGIN_ID,
   type OperationResult,
@@ -133,20 +135,16 @@ function registerSlidesResultHandler<T>(
   );
 }
 
-export function registerSlidesIpcHandlersForCoordinator(
-  coordinator: SlidesIpcCoordinatorPort,
-  registerBackendPluginIpcHandler: SlidesBackendIpcRegistrar
-): void {
-  registerSlidesIpcHandlersForCoordinatorProvider(
-    () => coordinator,
-    registerBackendPluginIpcHandler
-  );
-}
-
 export function registerSlidesIpcHandlersForCoordinatorProvider(
   readCoordinator: SlidesIpcCoordinatorProvider,
-  registerBackendPluginIpcHandler: SlidesBackendIpcRegistrar
+  registerBackendPluginIpcHandler: SlidesBackendIpcRegistrar,
+  recordApprovedPalette: (paletteId: string) => boolean,
 ): void {
+  registerSlidesResultHandler(registerBackendPluginIpcHandler, SLIDES_IPC.recordApprovedPalette, payload => {
+    const { paletteId } = parseSlidesCommand(SlidesApprovedPaletteSchema, payload);
+    return recordApprovedPalette(paletteId);
+  });
+
   registerSlidesResultHandler(
     registerBackendPluginIpcHandler,
     'slides:history-preview',

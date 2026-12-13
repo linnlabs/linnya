@@ -1,7 +1,7 @@
 import type { ConversationNextRequest } from '@app/schemas';
 import { enrichment, runContext, tools } from '@linnlabs/linnkit/runtime-kernel';
 import { ensureBuiltinRequestEnrichersRegistered } from 'src/app-hosts/linnya/agent-registry/builtin';
-import type { DatabaseService } from 'src/electron-main/services/database';
+import type { ToolContextHostServices } from 'src/app-hosts/linnya/adapters/context-injection/toolContextFactory';
 import type { AgentInvokeRequest } from 'src/app-hosts/linnya/context/agent/contracts';
 import type { RunId } from '@linnlabs/linnkit/contracts';
 type RunContext = runContext.RunContext;
@@ -30,7 +30,7 @@ export function resolveTurnId(
 }
 
 export async function prepareRunBootstrap(params: {
-  databaseService: DatabaseService;
+  databaseService: ToolContextHostServices['databaseService'];
   conversationId: string;
   turnId: string;
   runId: RunId;

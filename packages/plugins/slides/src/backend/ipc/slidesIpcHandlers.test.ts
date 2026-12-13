@@ -8,7 +8,6 @@ import type {
   TemplateSummary,
 } from '@plugin/slides/shared';
 import {
-  registerSlidesIpcHandlersForCoordinator,
   registerSlidesIpcHandlersForCoordinatorProvider,
   SLIDES_IPC_CHANNELS,
   SLIDES_PLUGIN_ID,
@@ -111,7 +110,7 @@ function makeCoordinator(): SlidesIpcCoordinatorPort {
     readSourceSlicesForAiEdit: vi.fn(async () => sourceSlices),
     inspect: vi.fn(async () => presentationInfo),
     getPreview: vi.fn(async () => preview),
-    getDocumentBuildState: vi.fn(async () => ({
+    getDocumentBuildState: vi.fn<SlidesIpcCoordinatorPort['getDocumentBuildState']>(async () => ({
       state: 'ready',
       presentationId: 'presentation-1',
       versionId: 'version-1',
@@ -119,7 +118,7 @@ function makeCoordinator(): SlidesIpcCoordinatorPort {
       sourceHash: 'a'.repeat(64),
     })),
     getRenderModel: vi.fn(async () => renderModel),
-    submitManualEdit: vi.fn(async command => ({
+    submitManualEdit: vi.fn<SlidesIpcCoordinatorPort['submitManualEdit']>(async command => ({
       status: 'committed',
       commandId: command.commandId,
       documentId: command.documentId,
@@ -128,7 +127,7 @@ function makeCoordinator(): SlidesIpcCoordinatorPort {
     })),
     listTemplates: vi.fn(async () => [templateSummary]),
     importTemplate: vi.fn(async () => template),
-    exportPresentation: vi.fn(async request => ({
+    exportPresentation: vi.fn<SlidesIpcCoordinatorPort['exportPresentation']>(async request => ({
       format: request.format,
       fileName: 'deck.pptx',
       byteLength: 3,
@@ -148,6 +147,12 @@ async function invokeRegisteredHandler(channel: string, payload: unknown, event?
   return await readHandler(channel)(event, payload);
 }
 
+function registerTestHandlers(coordinator: SlidesIpcCoordinatorPort) {
+  const recordApprovedPalette = vi.fn(() => true);
+  registerSlidesIpcHandlersForCoordinatorProvider(() => coordinator, registerBackendPluginIpcHandler, recordApprovedPalette);
+  return recordApprovedPalette;
+}
+
 describe('slides IPC handlers', () => {
   beforeEach(() => {
     registrations.length = 0;
@@ -157,17 +162,26 @@ describe('slides IPC handlers', () => {
   it('registers all declared Slides IPC channels under the Slides plugin id', () => {
     const coordinator = makeCoordinator();
 
-    registerSlidesIpcHandlersForCoordinator(coordinator, registerBackendPluginIpcHandler);
+    registerTestHandlers(coordinator);
 
     expect(registrations.map((item) => item.pluginId))
       .toEqual(SLIDES_IPC_CHANNELS.map(() => SLIDES_PLUGIN_ID));
     expect(registrations.map((item) => item.channel)).toEqual([...SLIDES_IPC_CHANNELS]);
   });
 
+  it('只接纳计划卡的单套编号，不能指定工作区或自行提交配色组合', async () => {
+    const record = registerTestHandlers(makeCoordinator());
+    for (const payload of [{}, { paletteId: ' ' }, { paletteId: 'pl0000-1', workspace: 'other' }]) {
+      await expect(invokeRegisteredHandler('slides:record-approved-palette', payload))
+        .resolves.toMatchObject({ success: false, code: 'validation' });
+    }
+    expect(record).not.toHaveBeenCalled();
+  });
+
   it('does not register a direct PPTX document import handler', () => {
     const coordinator = makeCoordinator();
 
-    registerSlidesIpcHandlersForCoordinator(coordinator, registerBackendPluginIpcHandler);
+    registerTestHandlers(coordinator);
 
     const channels = registrations.map((item) => item.channel);
     expect(channels).toContain('slides:template-import');
@@ -179,7 +193,7 @@ describe('slides IPC handlers', () => {
 
   it('returns OperationResult failures for invalid payloads without calling coordinator logic', async () => {
     const coordinator = makeCoordinator();
-    registerSlidesIpcHandlersForCoordinator(coordinator, registerBackendPluginIpcHandler);
+    registerTestHandlers(coordinator);
 
     await expect(invokeRegisteredHandler('slides:source-slices', {
       nodeId: 'presentation-1',
@@ -196,7 +210,7 @@ describe('slides IPC handlers', () => {
 
   it('adopts exact binary image bytes once and rejects the retired base64 payload before adoption', async () => {
     const coordinator = makeCoordinator();
-    registerSlidesIpcHandlersForCoordinator(coordinator, registerBackendPluginIpcHandler);
+    registerTestHandlers(coordinator);
     const bytes = Uint8Array.from([10, 20, 30]);
     await expect(invokeRegisteredHandler('slides:import-image', {
       documentId: 'presentation-1', bytes: bytes.buffer,
@@ -224,7 +238,7 @@ describe('slides IPC handlers', () => {
         updatedAt: 100,
       },
     });
-    registerSlidesIpcHandlersForCoordinator(coordinator, registerBackendPluginIpcHandler);
+    registerTestHandlers(coordinator);
 
     await expect(invokeRegisteredHandler('slides:build-state', {
       nodeId: 'presentation-1',
@@ -239,7 +253,7 @@ describe('slides IPC handlers', () => {
 
   it.each(['text', 'shape'] as const)('validates and forwards a %s text edit as a typed business command', async (targetKind) => {
     const coordinator = makeCoordinator();
-    registerSlidesIpcHandlersForCoordinator(coordinator, registerBackendPluginIpcHandler);
+    registerTestHandlers(coordinator);
     const command = {
       commandId: 'c8356051-a487-4cd3-863f-47db0079f991',
       documentId: 'presentation-1',
@@ -275,7 +289,7 @@ describe('slides IPC handlers', () => {
 
   it('transfers template buffers and strict export requests through OperationResult data', async () => {
     const coordinator = makeCoordinator();
-    registerSlidesIpcHandlersForCoordinator(coordinator, registerBackendPluginIpcHandler);
+    registerTestHandlers(coordinator);
 
     await expect(invokeRegisteredHandler('slides:template-import', {
       fileName: 'template.pptx',
@@ -313,7 +327,7 @@ describe('slides IPC handlers', () => {
     const coordinator = makeCoordinator();
     const readCoordinator = vi.fn(() => coordinator);
 
-    registerSlidesIpcHandlersForCoordinatorProvider(readCoordinator, registerBackendPluginIpcHandler);
+    registerSlidesIpcHandlersForCoordinatorProvider(readCoordinator, registerBackendPluginIpcHandler, vi.fn());
 
     expect(readCoordinator).not.toHaveBeenCalled();
 

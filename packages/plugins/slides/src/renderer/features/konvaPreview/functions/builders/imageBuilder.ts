@@ -5,6 +5,7 @@ import { INCHES_TO_PX, SLIDES_RENDER_COLORS } from '../../../../shared/constants
 import type { LoadedRenderImage } from '../../../renderImageResources';
 import { DEFAULT_SHADOW_OPACITY } from '@plugin/slides/shared/renderModel';
 import {
+  DEFAULT_SHAPE_GEOMETRY,
   resolveImageMaskGeometry,
   resolvePresetShapePath,
   type ResolvedPathShapeGeometry,
@@ -13,6 +14,7 @@ import {
 import { resolveKonvaImageFitConfig, type KonvaImageFitConfig } from '../konvaVisualMapping';
 import { PPT_ROUND_RECT_DEFAULT_ADJUSTMENT, toKonvaShadowBlur } from './shapeBuilder';
 import { resolveAdjustedImageSource } from '../konvaImageAdjust';
+import { createSoftEdgeScene } from './imageSoftEdge';
 
 const POINTS_TO_PX = INCHES_TO_PX / 72;
 
@@ -33,9 +35,9 @@ export function buildImageGroupConfig(node: ImageRenderNode) {
   };
 }
 
-/** 图片有形状遮罩（含 `circle`）时返回遮罩几何，否则 undefined。 */
+/** 柔化边缘也需要轮廓，未指定遮罩时沿取景后的矩形向内羽化。 */
 export function resolveRenderImageMask(node: ImageRenderNode): ResolvedShapeGeometry | undefined {
-  return resolveImageMaskGeometry(node.maskShape);
+  return resolveImageMaskGeometry(node.maskShape) ?? (node.softEdge ? DEFAULT_SHAPE_GEOMETRY : undefined);
 }
 
 /**
@@ -63,6 +65,16 @@ export function buildMaskedImageShapeConfig(
   const { width, height } = fit;
   const flipH = node.flipH === true;
   const flipV = node.flipV === true;
+  const bounds = { x: fit.x, y: fit.y, width, height, ...buildImageShadowConfig(node) };
+  if (loadedImage && node.softEdge) {
+    return {
+      ...bounds,
+      sceneFunc: createSoftEdgeScene(
+        resolveAdjustedImageSource(loadedImage.image, node.adjust), fit, node.softEdge * POINTS_TO_PX,
+        flipH, flipV, context => traceImageMask(context, mask, width, height, false, false),
+      ),
+    };
+  }
   const paint = loadedImage
     ? buildMaskPatternFill(loadedImage, fit, flipH, flipV, node)
     : {
@@ -71,12 +83,8 @@ export function buildMaskedImageShapeConfig(
       strokeWidth: 1,
     };
   return {
-    x: fit.x,
-    y: fit.y,
-    width,
-    height,
+    ...bounds,
     ...paint,
-    ...buildImageShadowConfig(node),
     // 与 PowerPoint 一致：多个子路径的遮罩按奇偶规则挖洞。
     fillRule: 'evenodd' as const,
     sceneFunc: (context: Context, shape: KonvaShapeLike) => {
@@ -154,7 +162,7 @@ function buildMaskPatternFill(
 
 /** 在 0..width × 0..height 内描出遮罩路径；翻转直接镜像坐标。 */
 function traceImageMask(
-  context: Context,
+  context: Context | CanvasRenderingContext2D,
   mask: ResolvedShapeGeometry,
   width: number,
   height: number,
@@ -187,7 +195,7 @@ function traceImageMask(
 }
 
 function tracePath(
-  context: Context,
+  context: Context | CanvasRenderingContext2D,
   path: ResolvedPathShapeGeometry,
   width: number,
   height: number,
@@ -211,7 +219,7 @@ function tracePath(
   }
 }
 
-function traceRoundRect(context: Context, width: number, height: number, radius: number, begin = true): void {
+function traceRoundRect(context: Context | CanvasRenderingContext2D, width: number, height: number, radius: number, begin = true): void {
   const r = Math.min(radius, width / 2, height / 2);
   if (begin) context.beginPath();
   // 圆弧角，与 Konva Rect 的 cornerRadius、PowerPoint roundRect 一致。

@@ -1,6 +1,7 @@
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isRecord } from '@linnya/foundation';
 import { setWorkspaceRoot, resetWorkspaceRootToDefault } from '../../../src/shared/utils/pathManager';
 import { resolveEvidenceFromBundles } from '../../../src/domains/evidence';
 import { createWebCacheRuntime } from '../../../src/tools/web/shared/cache/webCacheFactory';
@@ -45,10 +46,6 @@ interface ReadAttemptReport {
   tableMarkupPresent: boolean;
   contentChecks: { checked: number; failed: string[] };
   evidenceResolved: boolean;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 function readPositiveInteger(args: string[], name: string, fallback: number): number {

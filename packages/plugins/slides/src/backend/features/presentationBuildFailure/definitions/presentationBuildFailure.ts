@@ -1,6 +1,7 @@
 import { MATH_FORMULA_ERROR_CODES } from '@plugin/slides/shared/mathFormula';
 
 export const PRESENTATION_BUILD_FAILURE_CODES = [
+  'slides.codegen.source_too_large',
   'slides.codegen.typecheck',
   'slides.codegen.sandbox',
   'slides.codegen.compose_contract',

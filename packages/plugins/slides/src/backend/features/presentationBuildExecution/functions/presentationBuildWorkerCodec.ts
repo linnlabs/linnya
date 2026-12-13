@@ -10,7 +10,6 @@ import {
   PRESENTATION_BUILD_DIAGNOSTIC_SNIPPET_MAX_CHARS,
   PRESENTATION_BUILD_RESULT_MESSAGE_MAX_CHARS,
   PRESENTATION_BUILD_MATERIALIZATION_RESULT_MAX_BYTES,
-  PRESENTATION_BUILD_SOURCE_MAX_BYTES,
   PRESENTATION_BUILD_WORKER_PROTOCOL_VERSION,
   type PresentationBuildWorkerRequest,
   type PresentationBuildWorkerResponse,
@@ -31,6 +30,7 @@ import {
   readPresentationMaterializationInput,
 } from './presentationMaterializationCodec';
 import { isMaterializationImageTable } from './materializationImageTable';
+import { describeSourceSizeViolation } from './describeSourceSizeViolation';
 
 const TYPECHECK_DIAGNOSTIC_CATEGORIES = new Set([
   'error',
@@ -156,9 +156,8 @@ export function createPresentationBuildWorkerTypecheckRequest(input: {
   readonly requestId: string;
   readonly source: string;
 }): PresentationBuildWorkerTypecheckRequest {
-  if (Buffer.byteLength(input.source, 'utf8') > PRESENTATION_BUILD_SOURCE_MAX_BYTES) {
-    throw new Error('Slides deck.js source exceeds the build worker byte limit.');
-  }
+  const violation = describeSourceSizeViolation(input.source);
+  if (violation) throw new Error(violation);
   return {
     protocolVersion: PRESENTATION_BUILD_WORKER_PROTOCOL_VERSION,
     type: 'typecheck',

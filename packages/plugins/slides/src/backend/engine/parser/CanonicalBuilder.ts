@@ -108,7 +108,7 @@ export class CanonicalBuilder {
   /**
    * 把 PptxReader 提取的视觉提示透传到 canonical：
    *   - shape：fill / shapeKind / border / cornerRadius / shadow
-   *   - image：fitMode / imageCrop
+   *   - image：fitMode / imageCrop / imageMask
    *   - text / shape innerText：textVerticalAlign / textAutoFit / textPadding / textWrap（来自 OOXML `bodyPr`）
    * 段落文字与行距不属于 visual hint，已通过 CanonicalElement.paragraphs 原样透传。
    * 走 generated 主链时这些字段全为 undefined，CanonicalRenderModelMapper 会优先使用 specElement。
@@ -128,6 +128,7 @@ export class CanonicalBuilder {
       && fill == null
       && fitMode == null
       && imageCrop == null
+      && el.imageMask == null
       && textVerticalAlign == null
       && textAutoFit == null
       && textPadding == null
@@ -141,6 +142,7 @@ export class CanonicalBuilder {
       ...(fill != null ? { fill } : {}),
       ...(fitMode != null ? { fitMode } : {}),
       ...(imageCrop != null ? { imageCrop: { ...imageCrop } } : {}),
+      ...(el.imageMask ? { imageMask: el.imageMask } : {}),
       ...(textVerticalAlign != null ? { textVerticalAlign } : {}),
       ...(textAutoFit != null ? { textAutoFit } : {}),
       ...(textPadding != null ? { textPadding } : {}),
