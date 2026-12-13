@@ -40,16 +40,18 @@ PATH，不接受用户选择 executable，也不提供 `process.execPath`/GUI Ma
 入口路径和堆上限的预热参数。它通过同一个进程组 owner 启动空环境的 Evaluator，token 位置传
 `--wait-for-start`。此时工作目录为根目录，尚无业务请求，不能读 mailbox 或发控制帧。
 
-Utility 接纳首次 start 后核对入口、环境和堆上限，按本轮 idle 期限计时，再将 token 和绝对目录
-写入私有 stdin 并关闭。先到的取消阻止交付。Evaluator 在 EOF 后校验唯一一条有界消息，
+Utility 接纳首次 start 后核对入口、环境和堆上限，按本轮 idle 期限计时。Utility ready 只证明父通道
+已就绪。进程被杀之后，退出通知和管道错误可能比 start 更晚到达，因此 Utility 此时才向私有 stdin
+写一个无身份的 ENQ 字节。等待中的 Evaluator 从 stdout 应答一个 ACK 字节，Utility 校验后才将
+token 和绝对目录写入 stdin 并关闭。该应答不转发给 Host，不改变业务帧序列，也不刷新期限。
+直接发送启动 JSON 的调用方仍可沿用原协议。先到的取消阻止交付。Evaluator 在 EOF 后校验唯一一条有界消息，
 切入本轮私有目录，才按原顺序发 ready、校验请求和堆上限、发 started、执行并提交。
 执行期限仍从 started 起算。预热空闲时 owner 结束或父通道断开，仍要等进程树、流和平台资源
 结算，此时没有运行身份，不发业务 terminal。预热过程与正式请求共用同一条收口路径。
 
-Utility 在交付前检查根进程退出事实、终止状态和管道。空闲 Evaluator 异常退出时，若尚未写入
-运行身份，Utility 等整树和资源收口后发出 `sandbox_prewarm_failed`，即使此间收到 start 也不再
-写管道。Host 等待旧 Utility 退出后可以按原期限现场启动一次。已开始交付后，缺少 ACK 或
-ready 都不能证明用户代码未执行，禁止重放。
+探测写入失败、应答无效或根进程在交付前异常退出时，Utility 等整树和资源收口后发出
+`sandbox_prewarm_failed`，即使此间收到 start 也不再写管道。Host 等待旧 Utility 退出后可以
+按原期限现场启动一次。运行身份开始写入后，即使未收到业务 ready 也不能证明用户代码未执行，禁止重放。
 
 ### 预热限制
 

@@ -36,6 +36,7 @@ export const extended = [
   accept('settings-transition'), accept('sidebar-toggle'), accept('header'), accept('perf', ['slides', 'canvas']),
   { id: 'renderer-recovery', file: `${probe}/acceptance/renderer-recovery.acceptance.mjs`, args: [], plugins: [] },
   { id: 'scroll-glide', file: 'scripts/e2e/conversation-streaming/run-scroll-glide.mjs', args: [], plugins: [] },
+  { id: 'sandbox-utility-process', file: 'scripts/e2e/shell-tool/sandbox-utility-process.e2e.mjs', args: [], plugins: ['slides'] },
   desktop('conversation-live', 'conversation-live/live-run', []),
   desktop('custom-models', 'custom-models/desktop', []),
   desktop('editor-block-history', 'editor/block-history', []),

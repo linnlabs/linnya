@@ -69,6 +69,7 @@
 | plugin-remote/version-transition | 编排，Canvas、Slides 分别升级 |
 | project-conversations/desktop | 适配，等待按需加载的概览页签挂载后验证项目隔离、搜索、排序和迟到响应 |
 | scheduled-tasks/ui | 编排，先构建，回环模型和三个时钟场景，见[定时任务](./scheduled-tasks/README.md) |
+| shell-tool/sandbox-utility-process.e2e.mjs | 直接，macOS 上验证 Slides 使用的沙箱预热交接、空闲进程被杀后的冷启动、取消、超时与进程身份。单跑用 `pnpm run test:shell-tool:sandbox-utility-process` |
 
 另有 `knowledge-index/qdrant-config.acceptance.ts` 需要当前平台的 Qdrant 可执行文件，`conversation-streaming/run-scroll-glide.mjs` 使用独立隐藏 Electron，两者都以退出码和日志报告。知识库的文件数不能当作同等篇数的索引吞吐量，断点与平台准备见[知识库验收](./knowledge-plugin/README.md)。
 

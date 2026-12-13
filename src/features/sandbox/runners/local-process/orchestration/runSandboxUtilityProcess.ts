@@ -15,6 +15,8 @@ import type {
 } from '../definitions/sandboxControlProtocol.js';
 import {
   buildSandboxEvaluatorInvocationArgv,
+  SANDBOX_EVALUATOR_START_ACK,
+  SANDBOX_EVALUATOR_START_PROBE,
 } from '../definitions/sandboxEvaluatorInvocation.js';
 import type {
   SandboxUtilityChildPayload,
@@ -94,16 +96,15 @@ export function runSandboxUtilityProcess(input: {
     timeoutTimer = setTimeout(() => terminate('timed_out'), request.timeoutMs);
   }
 
-  // start 可能先于平台交付进程，也可能在预热完成后才来。仅后到的一方写入并关闭管道。
-  function deliverStart(): void {
+  // start 和平台交付进程的先后不定。两者到齐才探测，空闲时的存活事实不能用来交接本次请求。
+  function probeBeforeStart(): void {
     if (!process || !request || terminationCause) return;
     if (!process.stdin?.writable || !process.stdout.readable) {
       terminate('transport_failed');
       return;
     }
-    // 一旦开始写入，即使没有收到 ready 也不能断言对端未执行，禁止再次交付。
-    startDelivered = true;
-    process.stdin.end(JSON.stringify({ runToken: request.runToken, runDirectory: request.runDirectory }));
+    // SIGKILL 后，退出事件和 EPIPE 都可能晚于本次写入。此时只写无身份的探测字节。
+    process.stdin.write(Buffer.of(SANDBOX_EVALUATOR_START_PROBE));
   }
 
   function activate(start: SandboxUtilityStartRequest, cancelled: boolean): void {
@@ -121,7 +122,7 @@ export function runSandboxUtilityProcess(input: {
       return;
     }
     resetIdleTimer();
-    deliverStart();
+    probeBeforeStart();
   }
 
   function completeExecutionDeadline(): void {
@@ -186,11 +187,21 @@ export function runSandboxUtilityProcess(input: {
     try {
       for await (const chunk of stream) {
         if (!request) throw new Error('sandbox evaluator emitted output before start');
+        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        if (prewarming && !startDelivered) {
+          if (terminationCause) continue;
+          if (bytes.length !== 1 || bytes[0] !== SANDBOX_EVALUATOR_START_ACK || !process?.stdin?.writable) {
+            throw new Error('sandbox evaluator did not acknowledge start probe');
+          }
+          // 身份一旦开始写入，即使没有收到 ready，也不能再允许 Host 重放。
+          startDelivered = true;
+          process.stdin.end(JSON.stringify({ runToken: request.runToken, runDirectory: request.runDirectory }));
+          continue;
+        }
         machine ??= createSandboxControlFrameStateMachine({
           platform: input.platform,
           runToken: request.runToken,
         });
-        const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         const frames = machine.accept(bytes);
         controlSnapshot = machine.snapshot();
         for (const frame of frames) {
@@ -289,7 +300,7 @@ export function runSandboxUtilityProcess(input: {
       const ownedProcess = process;
       if (prewarming) {
         ownedProcess.stdin?.once('error', () => terminate('transport_failed'));
-        deliverStart();
+        probeBeforeStart();
       }
       const controlTask = observeControl(ownedProcess.stdout);
       const stderrTask = observeStderr(ownedProcess.stderr);
@@ -300,7 +311,7 @@ export function runSandboxUtilityProcess(input: {
         if (fact.status === 'failed') {
           recordFailure('root_exit_failed');
           terminate('transport_failed');
-        } else if (!request) {
+        } else if (prewarming && !startDelivered) {
           // 根进程退出可能早于管道关闭和整树清理，期间不能再向它交付运行身份。
           terminate('transport_failed');
         }
