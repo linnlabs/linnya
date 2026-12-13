@@ -1,6 +1,7 @@
 export {
   SlidesManualEditCommandSchema,
   SlidesManualObjectOperationSchema,
+  SlidesApprovedPaletteSchema,
   SlidesNodePayloadSchema,
   SlidesHistoryPreviewSchema,
   SlidesCopyObjectsSchema,

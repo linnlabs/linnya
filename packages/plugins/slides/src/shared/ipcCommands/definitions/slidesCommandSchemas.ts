@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { SLIDES_TEMPLATE_IMPORT_MAX_BYTES } from '../../ipc';
+import { PptPlanLookDataSchema } from '../../pptPlanToolContract';
 import {
   SLIDES_AUTHORING_KEY_PATTERN,
   isEditableTextContent,
@@ -169,6 +170,8 @@ export const SlidesManualEditCommandSchema: z.ZodType<
   })
   .strict();
 
+// 卡片只回传单套编号，实际组合由工作区已发出的建议决定。
+export const SlidesApprovedPaletteSchema = PptPlanLookDataSchema.pick({ paletteId: true }).required();
 export const SlidesNodePayloadSchema = z.object({ nodeId: identity }).strict();
 export const SlidesHistoryPreviewSchema = z
   .object({ documentId: identity, versionId: identity })

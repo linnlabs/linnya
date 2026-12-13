@@ -1,4 +1,6 @@
 import type { Database } from 'better-sqlite3';
+import { useColorPalette } from '@plugin/backend/colorPalette';
+import { Logger } from '@plugin/backend/workspaceRuntime';
 import type { BackendPluginIpcHandlerRegistrar } from '@plugin/backend/pluginContribution';
 import { getSharedPptCoordinator } from '@plugin/slides/backend-coordinator';
 
@@ -42,8 +44,17 @@ export function registerSlidesIpcHandlers(
   }
 
   const db = databaseService.getDb();
+  const logger = new Logger('SlidesPlan');
   registerSlidesIpcHandlersForCoordinatorProvider(
     () => getSharedPptCoordinator(db),
     registerBackendPluginIpcHandler,
+    // 配色历史按工作区共享，沿用协调器的连接，无需为一次批准初始化整套文稿运行时。
+    paletteId => {
+      const result = useColorPalette(db, paletteId);
+      if (result.status === 'ok') return true;
+      if (result.code !== 'palette_not_found') throw new Error(result.message);
+      logger.warn('slides.plan.palette_not_found', { paletteId });
+      return false;
+    },
   );
 }

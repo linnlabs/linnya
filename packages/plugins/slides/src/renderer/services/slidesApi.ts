@@ -6,6 +6,7 @@ import {
   SlidesImportImageSchema,
   SlidesSourceSlicesSchema,
   SlidesTemplateImportSchema,
+  SlidesApprovedPaletteSchema,
   SlidesNodePayloadSchema,
 } from '@plugin/slides/shared/ipcCommands';
 import {
@@ -96,6 +97,13 @@ function readPresentationExportResult(value: unknown): PresentationExportResult 
 }
 
 export const slidesApi = {
+  recordApprovedPalette(paletteId: string): Promise<boolean> {
+    return invokeSlidesIpc<boolean>(
+      SLIDES_IPC.recordApprovedPalette,
+      parseSlidesCommand(SlidesApprovedPaletteSchema, { paletteId }),
+    );
+  },
+
   copyObjects(
     documentId: string,
     revisionId: string,
