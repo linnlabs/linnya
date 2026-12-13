@@ -29,7 +29,7 @@ packages/plugins/<plugin-id>/
 - `src/renderer` 放前端 surface、file handler、工具卡、渲染端 ports 和 UI domain。
 - `dev/` 放 showcase / seed 等开发辅助脚本，允许显式消费 host 服务，但不进入生产 `src` 或发布 artifact。
 - 包外只允许通过公开入口消费插件能力，不允许 deep import 插件内部文件。
-- 插件包调用宿主能力必须走 `@plugin/backend/*` 或 `@plugin/renderer/*` 窄门面（见 [11 宿主门面](./11-host-facades.md)）。这些门面的类型真源是契约包 `@linnya/plugin-host-contract`：插件 `tsconfig.json` 用通配 `paths` 把 `@plugin/{backend,renderer}/*` 映射到契约包,typecheck/IDE 由它消费。**禁止再用 `host-types/hostImports.d.ts` 之类手写桩镜像 host 类型**（已删并有守卫禁止复活）；新增门面先改契约包，见 [11 宿主门面](./11-host-facades.md)。
+- 插件包调用宿主能力必须走 `@plugin/backend/*` 或 `@plugin/renderer/*` 窄门面（见 [11 宿主门面](./11-host-facades.md)）。这些门面的类型真源是契约包 `@linnya/plugin-host-contract`：插件 `tsconfig.json` 继承 `packages/plugins/tsconfig.base.json` 并用通配 `paths` 把 `@plugin/{backend,renderer}/*` 映射到契约包，供独立 typecheck/IDE 消费，不继承也不消费 Host Renderer profile（`apps/renderer/tsconfig.paths.generated.json`）。**禁止再用 `host-types/hostImports.d.ts` 之类手写桩镜像 host 类型**（已删并有守卫禁止复活）；新增门面先改契约包，见 [11 宿主门面](./11-host-facades.md)。
 
 ## 公开入口
 
@@ -44,7 +44,7 @@ packages/plugins/<plugin-id>/
 - 每个插件按同样口径提供公开入口，并同步 tsconfig、Vite、Vitest 和构建脚本。`exports`、`tsconfig paths`、Vite alias 中的 `shared` 必须指向文件 `src/shared/index.ts`，不要映射到目录 `src/shared`（曾因目录 alias 误吞 `@plugin/<id>/shared/*` 深导入）。
 - 主 `backend` 入口只导出 contribution 装配所需内容；persistence、engine 内部类不要从主入口 re-export。测试需要的 persistence/engine fixture 放 `src/backend/test-support.ts`，通过独立子入口 `@plugin/<id>/backend-test-support` 暴露；host 测试经该子入口消费，不走主 `backend`。
 - 重型插件可拆出更窄的 backend-only 子入口（如 `@plugin/<id>/backend-coordinator`），避免大入口回流；但**子入口数量要克制**——每个子入口都要写清职责和允许的消费方向，职责重叠的入口必须合并（参见审计 S-12）。
-- 入口与守卫同步：新增/删除入口必须同步 `package.json` exports、根 `tsconfig.json` paths、vitest alias 和 `scripts/guards/agent-package-boundary-guard.rules.ts`。
+- 入口与守卫同步：新增/删除入口必须同步 `package.json` exports、根 `tsconfig.json` paths、vitest alias 和 `scripts/guards/agent-package-boundary-guard.rules.ts`；若入口直接被 Host Renderer 消费，还须同步 `scripts/build/renderer-module-resolution/definitions/rendererModuleResolutionCatalog.ts` 并运行 `pnpm run generate:renderer-module-resolution`（禁止手改 `apps/renderer/tsconfig.paths.generated.json` 或在 Vite 另加同义 alias）。
 
 ## 依赖归属
 
