@@ -182,41 +182,6 @@ describe('BaseRecordDetailPanel task notes', () => {
     }
   });
 
-  it('通过意见按“通过意见”显示，并可从详情打开选填意见的表单', async () => {
-    const { table, columns } = createDetailNotesFixture({
-      asyncNotes: [
-        { id: 'a1', kind: 'approve', note: '引文已逐条核对', createdAt: Date.now() - 60_000, authorLabel: '审核人' },
-        { id: 'n1', kind: 'submit', note: '初稿', createdAt: Date.now() - 120_000, authorLabel: '写作 Agent' },
-      ],
-    });
-    const host = document.createElement('div');
-    document.body.appendChild(host);
-    const app = createApp({
-      render: () => h(BaseRecordDetailPanel, { table, rowId: 'r_notes', columns }),
-    });
-    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
-    try {
-      app.mount(host);
-      await nextTick();
-      await new Promise(resolve => globalThis.setTimeout(resolve, 30));
-      const approveItem = host.querySelector('[data-detail-task-note-kind="approve"]');
-      expect(approveItem?.textContent).toContain('通过意见');
-      expect(approveItem?.textContent).toContain('引文已逐条核对');
-
-      host.querySelector<HTMLButtonElement>('[data-detail-task-action="approveWithNote"]')?.click();
-      await nextTick();
-      const form = host.querySelector<HTMLElement>('[data-detail-task-return-form="true"]');
-      expect(form?.dataset.detailTaskReviewKind).toBe('approve');
-      // 通过意见选填：没写内容时确认按钮也可用。
-      expect(
-        form?.querySelector<HTMLButtonElement>('[data-detail-task-return-submit="true"]')?.disabled
-      ).toBe(false);
-    } finally {
-      app.unmount();
-      host.remove();
-    }
-  });
-
   describe('交付后有修改的提示', () => {
     async function readHint(options: Parameters<typeof createDetailNotesFixture>[0]): Promise<string> {
       const { table, columns } = createDetailNotesFixture({

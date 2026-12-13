@@ -467,17 +467,6 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
         : {}),
     });
   }
-  // “通过并写意见”紧跟“通过”：一键通过不变，想留一句话的人走这一项。
-  if (approveAction?.visible) {
-    taskItems.push({
-      value: 'task:approveWithNote',
-      text: formatTaskMessage(props.translate, 'base.grid.task.actionApproveWithNote'),
-      disabled: approveAction.disabled,
-      ...(approveAction.disabled && approveAction.disabledReason
-        ? { disabledReason: approveAction.disabledReason }
-        : {}),
-    });
-  }
   if (returnAction?.visible) {
     taskItems.push({
       value: 'task:return',
@@ -653,10 +642,6 @@ function handleCardMenuSelect(value: string | null): void {
   if (!active || value === null) return;
   if (value === 'task:approve') {
     tasks.requestHumanAction(active.row, 'approve');
-    return;
-  }
-  if (value === 'task:approveWithNote') {
-    tasks.requestHumanAction(active.row, 'approveWithNote', active.anchorEl);
     return;
   }
   if (value === 'task:return') {
@@ -1033,12 +1018,12 @@ onBeforeUnmount(() => {
 
     <BaseTaskActionDialogs
       :pending-reclaim="tasks.pendingReclaim.value"
-      :pending-review="tasks.pendingReview.value"
+      :pending-return="tasks.pendingReturn.value"
       :busy="Boolean(tasks.busyRowId.value)"
       :translate="translate"
       @confirm-reclaim="choice => void tasks.confirmReclaim(choice)"
-      @update:review-draft="tasks.updateReviewDraft"
-      @submit-review="() => void tasks.submitPendingReview()"
+      @update:return-draft="tasks.updateReturnDraft"
+      @submit-return="() => void tasks.submitPendingReturn()"
       @cancel="tasks.cancelPendingDialog"
     />
   </section>

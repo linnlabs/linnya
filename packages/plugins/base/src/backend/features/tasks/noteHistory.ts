@@ -31,7 +31,7 @@ export function readTaskNotes(
       `SELECT action || ':' || row_id || ':' || version AS id, action AS kind,
     note, created_at AS createdAt FROM (
       SELECT row_id, version, action, note, created_at FROM base_task_reviews
-      WHERE table_id=? AND row_id=? AND action IN ('return','approve')
+      WHERE table_id=? AND row_id=? AND action='return'
       UNION ALL
       SELECT row_id, version, action, note, created_at FROM base_task_handoffs
       WHERE table_id=? AND row_id=? AND action='submit'

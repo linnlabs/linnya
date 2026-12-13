@@ -16,8 +16,7 @@ export const taskMessage = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('notes'), table: id, rowId: id }),
   reviewTarget.extend({ action: z.literal('reclaim'), note: z.string().trim().optional(), ...claimEnd }),
   reviewTarget.extend({ action: z.literal('cancel'), note: z.string().trim().optional(), ...claimEnd }),
-  // 通过意见选填；空白按没写处理，所以和退回、放回待办一样先 trim。
-  reviewTarget.extend({ action: z.literal('approve'), note: z.string().trim().optional() }),
+  reviewTarget.extend({ action: z.literal('approve') }),
   reviewTarget.extend({ action: z.literal('return'), note: z.string().trim() }),
 ]);
 
@@ -50,7 +49,7 @@ export const taskRow = z.strictObject({
 });
 export const taskNote = z.strictObject({
   id,
-  kind: z.enum(['return', 'submit', 'approve']),
+  kind: z.enum(['return', 'submit']),
   note: z.string(),
   createdAt: z.int().nullable(),
   authorLabel: z.string().nullable().optional(),

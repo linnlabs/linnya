@@ -25,9 +25,7 @@ export interface PendingTaskReclaim {
   readonly action: 'reclaim' | 'cancel';
 }
 
-/** 待填写意见的审核动作：退回必须写意见，通过可以不写。 */
-export interface PendingTaskReview {
-  readonly kind: 'return' | 'approve';
+export interface PendingTaskReturn {
   readonly row: BaseWindowRow;
   readonly state: BaseGridTaskRowState;
   readonly anchorEl: HTMLElement | null;
@@ -62,13 +60,13 @@ export function formatTaskLastActivity(
 /**
  * 任务表协作与人工审核编排：
  * - 只读取端口提供的动作状态，不在前端推断任务状态机或权限规则；
- * - 统一收口“放回待办 / 取消任务二次确认”“退回必填意见”、通过（可选意见）的执行流程，供网格、详情面板与看板共享。
+ * - 统一收口“放回待办 / 取消任务二次确认”“退回必填意见”与“通过”的执行流程，供网格、详情面板与看板共享。
  */
 export function useGridTasks(options: UseGridTasksOptions) {
   const busyRowId = shallowRef<string | null>(null);
   const taskNotice = shallowRef<GridTaskNotice | null>(null);
   const pendingReclaim = shallowRef<PendingTaskReclaim | null>(null);
-  const pendingReview = shallowRef<PendingTaskReview | null>(null);
+  const pendingReturn = shallowRef<PendingTaskReturn | null>(null);
   const stateOverrides = shallowRef<
     ReadonlyMap<string, { readonly version: number; readonly state: BaseGridTaskRowState }>
   >(new Map());
@@ -81,7 +79,7 @@ export function useGridTasks(options: UseGridTasksOptions) {
       stateOverrides.value = new Map();
       taskNotice.value = null;
       pendingReclaim.value = null;
-      pendingReview.value = null;
+      pendingReturn.value = null;
     }
   );
 
@@ -101,13 +99,13 @@ export function useGridTasks(options: UseGridTasksOptions) {
 
   function cancelPendingDialog(): void {
     pendingReclaim.value = null;
-    pendingReview.value = null;
+    pendingReturn.value = null;
   }
 
-  function updateReviewDraft(nextDraft: string): void {
-    const current = pendingReview.value;
+  function updateReturnDraft(nextDraft: string): void {
+    const current = pendingReturn.value;
     if (!current) return;
-    pendingReview.value = { ...current, draft: nextDraft, error: null };
+    pendingReturn.value = { ...current, draft: nextDraft, error: null };
   }
 
   async function executeTaskAction(
@@ -173,7 +171,7 @@ export function useGridTasks(options: UseGridTasksOptions) {
   }
 
   /**
-   * 入口动作分发：通过直接执行；放回待办和取消任务弹出确认框；退回与“通过并写意见”打开意见输入浮层（详情面板可走就地表单直接调 `executeTaskAction`）。
+   * 入口动作分发：通过直接执行；放回待办和取消任务弹出确认框；退回打开意见输入浮层（详情面板可走就地表单直接调 `executeTaskAction`）。
    */
   function requestHumanAction(
     row: BaseWindowRow,
@@ -187,19 +185,13 @@ export function useGridTasks(options: UseGridTasksOptions) {
       void executeTaskAction(row, 'approve');
       return;
     }
-    if (action === 'approveWithNote') {
-      pendingReclaim.value = null;
-      pendingReview.value = { kind: 'approve', row, state, anchorEl: anchorEl ?? null, draft: '', error: null };
-      return;
-    }
     if (action === 'reclaim' || action === 'cancel') {
-      pendingReview.value = null;
+      pendingReturn.value = null;
       pendingReclaim.value = { row, state, action };
       return;
     }
     pendingReclaim.value = null;
-    pendingReview.value = {
-      kind: 'return',
+    pendingReturn.value = {
       row,
       state,
       anchorEl: anchorEl ?? null,
@@ -215,21 +207,20 @@ export function useGridTasks(options: UseGridTasksOptions) {
     return executeTaskAction(target.row, target.action, undefined, choice.stopActiveRun);
   }
 
-  async function submitPendingReview(): Promise<boolean> {
-    const target = pendingReview.value;
+  async function submitPendingReturn(): Promise<boolean> {
+    const target = pendingReturn.value;
     if (!target) return false;
     const trimmed = target.draft.trim();
-    // 退回必须有意见；通过的意见选填，空白就等同于一键通过。
-    if (target.kind === 'return' && !trimmed) return false;
-    const ok = await executeTaskAction(target.row, target.kind, trimmed);
+    if (!trimmed) return false;
+    const ok = await executeTaskAction(target.row, 'return', trimmed);
     if (ok) {
-      pendingReview.value = null;
+      pendingReturn.value = null;
       return true;
     }
     // 端口拒绝时保留用户刚写的意见，并把原因原样反馈到浮层内。
-    if (pendingReview.value?.row.rowId === target.row.rowId) {
-      pendingReview.value = {
-        ...pendingReview.value,
+    if (pendingReturn.value?.row.rowId === target.row.rowId) {
+      pendingReturn.value = {
+        ...pendingReturn.value,
         error: taskNotice.value?.text ?? null,
       };
     }
@@ -241,14 +232,14 @@ export function useGridTasks(options: UseGridTasksOptions) {
     busyRowId,
     taskNotice,
     pendingReclaim,
-    pendingReview,
+    pendingReturn,
     getRowState,
     clearNotice,
     cancelPendingDialog,
-    updateReviewDraft,
+    updateReturnDraft,
     requestHumanAction,
     confirmReclaim,
-    submitPendingReview,
+    submitPendingReturn,
     executeTaskAction,
   };
 }

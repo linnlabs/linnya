@@ -39,8 +39,6 @@ function createHumanTaskFixture() {
     { rowId: 'r_doing_locked', version: 3, cells: { c0: '进行中暂不可收回', c1: 'st_doing' } },
     { rowId: 'r_review', version: 4, cells: { c0: '待审核任务', c1: 'st_review' } },
     { rowId: 'r_review_race', version: 5, cells: { c0: '待审核被抢先', c1: 'st_review' } },
-    { rowId: 'r_approve_note', version: 6, cells: { c0: '待审核写意见', c1: 'st_review' } },
-    { rowId: 'r_approve_plain', version: 7, cells: { c0: '待审核空意见', c1: 'st_review' } },
     { rowId: 'r_done', version: 6, cells: { c0: '已完成任务', c1: 'st_done' } },
   ];
 
@@ -107,34 +105,6 @@ function createHumanTaskFixture() {
       'r_review_race',
       {
         rowId: 'r_review_race',
-        claimantLabel: null,
-        claimedByOther: false,
-        lastActivityAt: now - 2 * 60_000,
-        actions: {
-          reclaim: { visible: false, disabled: false },
-          approve: { visible: true, disabled: false },
-          return: { visible: true, disabled: false },
-        },
-      },
-    ],
-    [
-      'r_approve_note',
-      {
-        rowId: 'r_approve_note',
-        claimantLabel: null,
-        claimedByOther: false,
-        lastActivityAt: now - 2 * 60_000,
-        actions: {
-          reclaim: { visible: false, disabled: false },
-          approve: { visible: true, disabled: false },
-          return: { visible: true, disabled: false },
-        },
-      },
-    ],
-    [
-      'r_approve_plain',
-      {
-        rowId: 'r_approve_plain',
         claimantLabel: null,
         claimedByOther: false,
         lastActivityAt: now - 2 * 60_000,
@@ -349,49 +319,6 @@ describe('Human task actions: reclaim / approve / return', () => {
           })
         );
         expect(document.body.querySelector('[data-task-return-popover="true"]')).toBeNull();
-      });
-
-      // 通过并写意见：意见选填，空着提交等同一键通过；写了就带 note。
-      const withNoteBtn = host.querySelector<HTMLButtonElement>(
-        '[data-task-row="r_approve_note"] [data-task-action="approveWithNote"]'
-      );
-      expect(withNoteBtn).not.toBeNull();
-      withNoteBtn?.click();
-      await nextTick();
-      const approvePopover = document.body.querySelector<HTMLElement>(
-        '[data-task-return-popover="true"]'
-      )!;
-      expect(approvePopover.dataset.taskReviewKind).toBe('approve');
-      expect(approvePopover.textContent).toContain('不会通知 Agent');
-      const approveSubmit = approvePopover.querySelector<HTMLButtonElement>(
-        '[data-task-return-submit="true"]'
-      )!;
-      expect(approveSubmit.textContent?.trim()).toBe('通过');
-      expect(approveSubmit.disabled).toBe(false);
-      const approveText = approvePopover.querySelector<HTMLTextAreaElement>('textarea')!;
-      approveText.value = '出处已逐条核对';
-      approveText.dispatchEvent(new Event('input', { bubbles: true }));
-      await nextTick();
-      approveSubmit.click();
-      await vi.waitFor(() => {
-        expect(portCalls).toContainEqual(
-          expect.objectContaining({ rowId: 'r_approve_note', action: 'approve', note: '出处已逐条核对' })
-        );
-        expect(document.body.querySelector('[data-task-return-popover="true"]')).toBeNull();
-      });
-      host
-        .querySelector<HTMLButtonElement>('[data-task-row="r_approve_plain"] [data-task-action="approveWithNote"]')
-        ?.click();
-      await nextTick();
-      document.body
-        .querySelector<HTMLButtonElement>('[data-task-return-submit="true"]')!
-        .click();
-      await vi.waitFor(() => {
-        const plain = portCalls.find(
-          call => call.rowId === 'r_approve_plain' && call.action === 'approve'
-        );
-        expect(plain).toBeDefined();
-        expect(plain).not.toHaveProperty('note');
       });
 
       // 被别的对话抢先修改：保留冲突展示能力并原样显示端口拒绝消息。
