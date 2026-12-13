@@ -50,6 +50,7 @@ import {
 } from '../graph/application/graphSearchService';
 import type { StatusUpdatePublisher } from '../ingestion/definitions/statusUpdate';
 import type { EmbeddingPort, TextGenerationPort } from '@plugin/backend/inferenceRuntime';
+import { formatKnowledgeDocumentContent } from '../document-read/functions/formatKnowledgeDocumentContent';
 import { continueFailedPdfPages } from './orchestration/continueFailedPdfPages';
 import { getPluginModelConfigurationPort } from '@plugin/backend/modelConfiguration';
 import type { KnowledgeQueues } from '../queue/orchestration/KnowledgeQueues';
@@ -470,77 +471,7 @@ export class KnowledgeBaseCoordinator implements KnowledgeBaseService {
         throw new Error(`未找到文档 ${docId} 的SoT数据`);
       }
 
-      const blocks = Object.values(sotData.content_blocks || {});
-
-      // 🔥 修复: 检查文档是否真的有分页信息, page_num 必须是数字
-      const isPaginated = blocks.some(block => typeof block.source_info?.page_num === 'number');
-
-      let blocksToProcess: typeof blocks;
-
-      if (isPaginated) {
-        // --- 对于有分页的文档，使用原逻辑 ---
-        const filteredBlocks = blocks.filter(block => {
-          const pageNum = block.source_info?.page_num;
-          // 🔥 修复: 确保 pageNum 是一个有效的数字
-          if (typeof pageNum !== 'number') return false;
-          return pageNum >= startPage && pageNum <= endPage;
-        });
-
-        if (filteredBlocks.length === 0) {
-          return `文档 ${docId} 的页码 ${startPage}-${endPage} 没有内容。`;
-        }
-
-        filteredBlocks.sort((a, b) => {
-          const aPage = a.source_info?.page_num || 0;
-          const bPage = b.source_info?.page_num || 0;
-          if (aPage !== bPage) return aPage - bPage;
-
-          const aPos = a.source_info?.position?.y || 0;
-          const bPos = b.source_info?.position?.y || 0;
-          return aPos - bPos;
-        });
-
-        blocksToProcess = filteredBlocks;
-      } else {
-        // --- 对于无分页的文档 (如.docx) ---
-        if (startPage > 1) {
-          // 🔥 修复: 使用正确的变量名 startPage
-          return `文档 ${docId} 是一个无分页文档，所有内容都在第1页。`;
-        }
-        blocksToProcess = blocks;
-      }
-
-      if (blocksToProcess.length === 0) {
-        return `文档 ${docId} 中没有可展示的内容。`;
-      }
-
-      // 构建文档内容
-      let content = `title:${sotData.doc_title || '文档'}\n\n`;
-
-      let currentPage = -1; // 初始化，确保页眉能正确打印
-      for (const block of blocksToProcess) {
-        // 仅为分页文档添加页眉
-        if (isPaginated) {
-          const pageNum = block.source_info?.page_num || 0;
-          if (pageNum !== currentPage) {
-            currentPage = pageNum;
-            content += `\n--- 第 ${currentPage} 页 ---\n\n`;
-          }
-        }
-
-        content += `${block.text || ''}\n\n`;
-      }
-
-      const finalContent = content.trim();
-
-      const MAX_CONTENT_LENGTH = 1000; // 定义内容最大长度
-      if (finalContent.length > MAX_CONTENT_LENGTH) {
-        const truncatedContent = finalContent.substring(0, MAX_CONTENT_LENGTH);
-        // 返回被截断的内容和提示信息
-        return `${truncatedContent}\n\n[... 内容因过长被截断 ... 请使用 'knowledge_read' 工具分块阅读此文档。]`;
-      }
-
-      return finalContent;
+      return formatKnowledgeDocumentContent(sotData, docId, startPage, endPage);
     } catch (error) {
       logger.error(`获取文档内容失败: ${error}`);
       throw error;

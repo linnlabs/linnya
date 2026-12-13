@@ -2,6 +2,11 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.33.1 - 2026-12-13
+
+- `CustomCheckbox`、`CustomRadio`、`CustomNumberInput` 的文字从 `prose`（14）改为 `body`（13），与设计规范“控件文字用 `body`”一致。没有新增或改动 API；行高仍由所在上下文继承，不随字号单独设定。需要别的字号的调用方可以在自己的样式里覆盖（例如对 `CustomCheckbox` 的 `classNames.item` 设字号）。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
 ## 3.33.0 - 2026-12-12
 
 - `CustomTextInput` 与 `SecretInput` 支持错误态：调用方在输入框上写 `aria-invalid="true"`（属性本来就透传给原生 input），输入框描边变为 `--color-error`，聚焦时保持；`SecretInput` 的显隐按钮同步描边。校验与错误文字仍由调用方负责，错误文字放在字段下方。

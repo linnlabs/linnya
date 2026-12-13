@@ -1,4 +1,4 @@
-import { errorToString as toErrorMessage, isRecord, sleep as delay } from '@linnya/foundation';
+import { errorToString as toErrorMessage, sleep as delay } from '@linnya/foundation';
 import { randomUUID } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import {
@@ -6,22 +6,10 @@ import {
   WEB_PAGE_NET_ERROR_NAME_PATTERN,
   WebPageRenderError,
   type WebPageMainResponse,
-  type WebPageRenderCaptureMetadata,
   type WebPageSubresourceFailures,
   type WebPageRenderParams,
   type WebPageRenderResult,
 } from '../../tools/web/webread/definitions/webPageRenderer';
-import {
-  buildDomCaptureScript,
-  buildReadinessSampleScript,
-  buildScrollProbeScript,
-  buildScrollStepScript,
-} from '../../tools/web/webread/render-capture/functions/buildRenderCaptureScripts';
-import {
-  parseBrowserCapturePayload,
-  parseBrowserReadinessSample,
-  parseBrowserScrollProbe,
-} from '../../tools/web/webread/render-capture/functions/parseRenderCaptureResult';
 import type { BrowserCaptureWarning } from '../../tools/web/webread/render-capture/definitions/renderCaptureContract';
 import {
   detectWebAccessChallengeHeader,
@@ -43,11 +31,8 @@ import {
   isAllowedPreCommitRedirectTarget,
   isAllowedRenderNavigation,
 } from './functions/isAllowedRenderNavigation';
-import {
-  assessRenderReadinessDetailed,
-  RENDER_MAIN_GROWTH_MIN_CHARS,
-  type RenderReadinessReason,
-} from './functions/assessRenderReadiness';
+import type { RenderReadinessReason } from './functions/assessRenderReadiness';
+import { createRenderedPageCapture } from './orchestration/createRenderedPageCapture';
 
 const DEFAULT_LOAD_TIMEOUT_MS = 20_000;
 const DEFAULT_RENDER_TIMEOUT_MS = 5_000;
@@ -59,14 +44,8 @@ const DEFAULT_MAX_SCROLL_STEPS = 4;
 const DEFAULT_MAX_SCROLL_TEXT_CHARS = 150_000;
 const DEFAULT_MAX_SCROLL_DURATION_MS = 3_000;
 const DEFAULT_SCROLL_STEP_DELAY_MS = 250;
-const READINESS_POLL_INTERVAL_MS = 200;
 const DEFAULT_MAX_HTML_BYTES = 5 * 1024 * 1024;
 const MAX_PRE_COMMIT_REDIRECTS = 5;
-const READ_OUTER_HTML_SCRIPT = 'document.documentElement.outerHTML';
-const READINESS_SCRIPT = buildReadinessSampleScript();
-const SCROLL_PROBE_SCRIPT = buildScrollProbeScript();
-const SCROLL_STEP_SCRIPT = buildScrollStepScript();
-const DOM_CAPTURE_SCRIPT = buildDomCaptureScript();
 
 export interface WebPageRenderWorkerOptions {
   readonly runtime?: WebPageRenderRuntime;
@@ -323,7 +302,33 @@ export class WebPageRenderWorker {
       uncappedReadinessDeadline,
       Math.max(domReadyAt, taskDeadline - extractReserveMs),
     );
-    const readiness = await this.waitForRenderReadiness(renderWindow, cancellation, {
+    const capture = createRenderedPageCapture({
+      settleDelayMs: this.settleDelayMs,
+      maxSettleDelayMs: this.maxSettleDelayMs,
+      maxScrollSteps: this.maxScrollSteps,
+      maxScrollTextChars: this.maxScrollTextChars,
+      maxScrollDurationMs: this.maxScrollDurationMs,
+      scrollStepDelayMs: this.scrollStepDelayMs,
+      renderTimeoutMs: this.renderTimeoutMs,
+      logger: this.logger,
+      // 采集阶段沿用当前任务的取消信号，脚本超时时仍由持有窗口的 Worker 销毁窗口。
+      executeScript: (script, timeoutMessage) => runWithTimeout(
+        raceCancellation(renderWindow.executeJavaScript(script), cancellation),
+        this.renderTimeoutMs,
+        () => new WebPageRenderError('render_timeout', timeoutMessage),
+        () => this.destroyWindow(),
+      ),
+      wait: ms => raceCancellation(delay(ms), cancellation),
+      dataRequestsInFlight: () => this.activeDataRequests.size,
+      readNetworkActivity: now => ({
+        dataRequestsInFlight: this.activeDataRequests.size,
+        sawDataRequest: this.sawDataRequest,
+        dataQuietMs: this.activeDataRequests.size > 0 ? 0 : now - this.lastDataActivityAt,
+        pageLoadRequestsInFlight: this.activePageLoadRequests.size,
+        pageLoadQuietMs: this.activePageLoadRequests.size > 0 ? 0 : now - this.lastPageLoadActivityAt,
+      }),
+    });
+    const readiness = await capture.waitForRenderReadiness({
       domReadyAt,
       deadline: readinessDeadline,
     });
@@ -337,7 +342,7 @@ export class WebPageRenderWorker {
     }
 
     const scrollOutcome = readiness.sawMainTextField
-      ? await this.performBoundedScroll(renderWindow, cancellation, taskDeadline, extractReserveMs)
+      ? await capture.performBoundedScroll(taskDeadline, extractReserveMs)
       : { lazyContentIncomplete: false };
 
     // Worker 自己确认的事实随采集结果一起交给 Web：滚动时还有内容在加载、应用渲染完但页面本身就短。
@@ -345,7 +350,7 @@ export class WebPageRenderWorker {
       ...(scrollOutcome.lazyContentIncomplete ? ['lazy_content_incomplete' as const] : []),
       ...(readiness.reason === 'app_shell_settled_sparse' ? ['sparse_rendered_page' as const] : []),
     ];
-    const captured = await this.captureRenderedDocument(renderWindow, cancellation, workerWarnings);
+    const captured = await capture.captureRenderedDocument(workerWarnings);
 
     const htmlBytes = Buffer.byteLength(captured.html, 'utf8');
     if (htmlBytes > this.maxHtmlBytes) {
@@ -374,259 +379,6 @@ export class WebPageRenderWorker {
         mainResponse,
         ...(captured.capture ? { capture: captured.capture } : {}),
       },
-    };
-  }
-
-  private async waitForRenderReadiness(
-    renderWindow: WebPageRenderWindow,
-    cancellation: Promise<never>,
-    timing: { readonly domReadyAt: number; readonly deadline: number },
-  ): Promise<{
-    readonly decision: 'ready' | 'app_shell_not_rendered';
-    readonly reason: RenderReadinessReason | 'fallback';
-    readonly sawMainTextField: boolean;
-  }> {
-    if (this.settleDelayMs > 0) {
-      await raceCancellation(delay(this.settleDelayMs), cancellation);
-    }
-
-    let peakMainTextLength: number | undefined;
-    let lastMainGrowthAt = Date.now();
-    let previousEffectiveLength: number | undefined;
-    let previousReadyState: string | undefined;
-    let stableSamples = 0;
-    let sawMainTextField = false;
-    while (true) {
-      const snapshot = await runWithTimeout(
-        raceCancellation(renderWindow.executeJavaScript(READINESS_SCRIPT), cancellation),
-        this.renderTimeoutMs,
-        () => new WebPageRenderError('render_timeout', `网页在 ${this.renderTimeoutMs}ms 内未响应就绪采样。`),
-        () => this.destroyWindow(),
-      );
-      if (isRecord(snapshot) && typeof snapshot['mainTextLength'] === 'number') {
-        sawMainTextField = true;
-      }
-      const sample = parseBrowserReadinessSample(snapshot);
-      if (!sample) return { decision: 'ready', reason: 'fallback', sawMainTextField: false };
-
-      const now = Date.now();
-      const effectiveMainLength = sample.mainTextLength;
-      if (peakMainTextLength === undefined) {
-        peakMainTextLength = effectiveMainLength;
-        lastMainGrowthAt = now;
-      } else if (effectiveMainLength >= peakMainTextLength + RENDER_MAIN_GROWTH_MIN_CHARS) {
-        peakMainTextLength = effectiveMainLength;
-        lastMainGrowthAt = now;
-      }
-      if (previousEffectiveLength === undefined || sample.readyState !== previousReadyState) {
-        stableSamples = 0;
-      } else if (effectiveMainLength < RENDER_MAIN_GROWTH_MIN_CHARS) {
-        stableSamples = effectiveMainLength === previousEffectiveLength ? stableSamples + 1 : 0;
-      } else {
-        stableSamples = Math.abs(effectiveMainLength - previousEffectiveLength) < RENDER_MAIN_GROWTH_MIN_CHARS
-          ? stableSamples + 1
-          : 0;
-      }
-      previousEffectiveLength = effectiveMainLength;
-      previousReadyState = sample.readyState;
-
-      const assessment = assessRenderReadinessDetailed({
-        sample,
-        stableSamples,
-        dataRequestsInFlight: this.activeDataRequests.size,
-        sawDataRequest: this.sawDataRequest,
-        dataQuietMs: this.activeDataRequests.size > 0 ? 0 : now - this.lastDataActivityAt,
-        pageLoadRequestsInFlight: this.activePageLoadRequests.size,
-        pageLoadQuietMs: this.activePageLoadRequests.size > 0 ? 0 : now - this.lastPageLoadActivityAt,
-        ...(sawMainTextField ? { mainQuietMs: now - lastMainGrowthAt } : {}),
-        sinceDomReadyMs: now - timing.domReadyAt,
-        maxSettleDelayMs: this.maxSettleDelayMs,
-        deadlineReached: now >= timing.deadline,
-      });
-      if (assessment.decision !== 'wait') {
-        return {
-          decision: assessment.decision,
-          reason: assessment.reason,
-          sawMainTextField,
-        };
-      }
-      const remainingMs = Math.max(0, timing.deadline - now);
-      await raceCancellation(delay(Math.min(READINESS_POLL_INTERVAL_MS, remainingMs)), cancellation);
-    }
-  }
-
-  private async performBoundedScroll(
-    renderWindow: WebPageRenderWindow,
-    cancellation: Promise<never>,
-    taskDeadline: number,
-    extractReserveMs: number,
-  ): Promise<{ readonly lazyContentIncomplete: boolean }> {
-    if (this.maxScrollSteps <= 0) return { lazyContentIncomplete: false };
-    const maxBudgetDeadline = Math.max(Date.now(), taskDeadline - extractReserveMs);
-    const scrollDeadline = Math.min(Date.now() + this.maxScrollDurationMs, maxBudgetDeadline);
-    if (scrollDeadline - Date.now() < 150) return { lazyContentIncomplete: false };
-
-    let current = parseBrowserScrollProbe(
-      await runWithTimeout(
-        raceCancellation(renderWindow.executeJavaScript(SCROLL_PROBE_SCRIPT), cancellation),
-        this.renderTimeoutMs,
-        () => new WebPageRenderError('render_timeout', `网页在 ${this.renderTimeoutMs}ms 内未响应滚动探测。`),
-        () => this.destroyWindow(),
-      ).catch(() => null),
-    );
-    if (!current || current.scrollHeight <= current.viewportHeight * 1.05 || current.atBottom) {
-      return { lazyContentIncomplete: false };
-    }
-    if (current.mainTextLength >= this.maxScrollTextChars) {
-      return { lazyContentIncomplete: true };
-    }
-
-    const firstWindow = current;
-    let anyGrowth = false;
-    let lastStepGrew = false;
-    let stepsRun = 0;
-    while (stepsRun < this.maxScrollSteps) {
-      if (Date.now() >= scrollDeadline) {
-        return { lazyContentIncomplete: anyGrowth && (!current.atBottom || lastStepGrew) };
-      }
-      const stepped = await runWithTimeout(
-        raceCancellation(renderWindow.executeJavaScript(SCROLL_STEP_SCRIPT), cancellation),
-        this.renderTimeoutMs,
-        () => new WebPageRenderError('render_timeout', `网页在 ${this.renderTimeoutMs}ms 内未响应滚动动作。`),
-        () => this.destroyWindow(),
-      ).catch(() => null);
-      if (!parseBrowserScrollProbe(stepped)) {
-        return { lazyContentIncomplete: false };
-      }
-      stepsRun += 1;
-
-      const waitMs = Math.min(this.scrollStepDelayMs, Math.max(0, scrollDeadline - Date.now()));
-      if (waitMs > 0) await raceCancellation(delay(waitMs), cancellation);
-      const dataWaitDeadline = Math.min(Date.now() + 400, scrollDeadline);
-      while (this.activeDataRequests.size > 0 && Date.now() < dataWaitDeadline) {
-        await raceCancellation(delay(Math.min(100, Math.max(0, dataWaitDeadline - Date.now()))), cancellation);
-      }
-
-      const next = parseBrowserScrollProbe(
-        await runWithTimeout(
-          raceCancellation(renderWindow.executeJavaScript(SCROLL_PROBE_SCRIPT), cancellation),
-          this.renderTimeoutMs,
-          () => new WebPageRenderError('render_timeout', `网页在 ${this.renderTimeoutMs}ms 内未响应滚动后探测。`),
-          () => this.destroyWindow(),
-        ).catch(() => null),
-      );
-      if (!next) return { lazyContentIncomplete: false };
-
-      // 虚拟列表在原行节点上替换内容，高度和字数可以完全不变。回到原位置重新采集，
-      // 保留可核实的起始窗口；最终访问屏障判定仍在当前页面执行。
-      if (firstWindow.firstRow && next.firstRow && next.firstRow !== firstWindow.firstRow
-        && next.scrollY !== firstWindow.scrollY && next.scrollHeight === firstWindow.scrollHeight) {
-        await runWithTimeout(
-          raceCancellation(renderWindow.executeJavaScript(buildScrollStepScript({ scrollToY: firstWindow.scrollY })), cancellation),
-          this.renderTimeoutMs,
-          () => new WebPageRenderError('render_timeout', '虚拟列表未在时限内返回起始位置。'),
-          () => this.destroyWindow(),
-        );
-        const remaining = Math.min(this.scrollStepDelayMs, Math.max(0, scrollDeadline - Date.now()));
-        if (remaining > 0) await raceCancellation(delay(remaining), cancellation);
-        return { lazyContentIncomplete: true };
-      }
-      const textDelta = next.mainTextLength - current.mainTextLength;
-      const heightDelta = next.scrollHeight - current.scrollHeight;
-      lastStepGrew = textDelta >= 40 || heightDelta >= 50;
-      if (lastStepGrew) anyGrowth = true;
-      current = next;
-
-      if (current.mainTextLength >= this.maxScrollTextChars) {
-        return { lazyContentIncomplete: anyGrowth || !current.atBottom };
-      }
-      // 这一步没有新内容不代表后面没有：进入视口才加载的区块可能在更下面。没到底就继续往下滚，
-      // 仍受步数、时长与字数三重上限；到底且这一步没有新内容才结束。
-      if (!lastStepGrew && current.atBottom && this.activeDataRequests.size === 0) {
-        return { lazyContentIncomplete: false };
-      }
-    }
-    return { lazyContentIncomplete: anyGrowth && (!current.atBottom || lastStepGrew) };
-  }
-
-  private async captureRenderedDocument(
-    renderWindow: WebPageRenderWindow,
-    cancellation: Promise<never>,
-    workerWarnings: readonly BrowserCaptureWarning[],
-  ): Promise<{ readonly html: string; readonly capture?: WebPageRenderCaptureMetadata }> {
-    let rawCapture: unknown;
-    try {
-      rawCapture = await runWithTimeout(
-        raceCancellation(renderWindow.executeJavaScript(DOM_CAPTURE_SCRIPT), cancellation),
-        this.renderTimeoutMs,
-        () => new WebPageRenderError('render_timeout', `网页在 ${this.renderTimeoutMs}ms 内未完成 DOM 提取。`),
-        () => this.destroyWindow(),
-      );
-    } catch (error: unknown) {
-      if (error instanceof WebPageRenderError && (error.kind === 'render_timeout' || error.kind === 'aborted' || error.kind === 'total_timeout' || error.kind === 'unavailable' || error.kind === 'render_process_gone')) {
-        throw error;
-      }
-      this.logger.warn('[web-render] 浏览器采集脚本执行失败，回退 outerHTML', error);
-      return this.fallbackOuterHtml(renderWindow, cancellation, workerWarnings);
-    }
-
-    if (typeof rawCapture === 'string') {
-      return {
-        html: rawCapture,
-        ...(workerWarnings.length > 0 ? { capture: { warnings: [...workerWarnings] } } : {}),
-      };
-    }
-    const payload = parseBrowserCapturePayload(rawCapture);
-    if (!payload) {
-      this.logger.warn('[web-render] 浏览器采集结果未通过 schema 校验，回退 outerHTML');
-      return this.fallbackOuterHtml(renderWindow, cancellation, workerWarnings);
-    }
-
-    const warnings: BrowserCaptureWarning[] = [...payload.warnings];
-    for (const warning of workerWarnings) {
-      if (!warnings.includes(warning)) warnings.push(warning);
-    }
-    const capture: WebPageRenderCaptureMetadata = {
-      ...(payload.accessBarrier ? { accessBarrier: payload.accessBarrier } : {}),
-      ...(warnings.length > 0 ? { warnings } : {}),
-      ...(payload.inlinedFrameResources.length > 0
-        ? { inlinedFrameResources: payload.inlinedFrameResources }
-        : {}),
-    };
-    const hasCaptureMeta = Boolean(
-      capture.accessBarrier
-      || (capture.warnings && capture.warnings.length > 0)
-      || (capture.inlinedFrameResources && capture.inlinedFrameResources.length > 0),
-    );
-    return {
-      html: payload.html,
-      ...(hasCaptureMeta ? { capture } : {}),
-    };
-  }
-
-  private async fallbackOuterHtml(
-    renderWindow: WebPageRenderWindow,
-    cancellation: Promise<never>,
-    workerWarnings: readonly BrowserCaptureWarning[],
-  ): Promise<{ readonly html: string; readonly capture?: WebPageRenderCaptureMetadata }> {
-    let rawHtml: unknown;
-    try {
-      rawHtml = await runWithTimeout(
-        raceCancellation(renderWindow.executeJavaScript(READ_OUTER_HTML_SCRIPT), cancellation),
-        this.renderTimeoutMs,
-        () => new WebPageRenderError('render_timeout', `网页在 ${this.renderTimeoutMs}ms 内未完成 DOM 提取。`),
-        () => this.destroyWindow(),
-      );
-    } catch (error: unknown) {
-      if (error instanceof WebPageRenderError) throw error;
-      throw new WebPageRenderError('render_failed', `网页 DOM 提取失败：${toErrorMessage(error)}`);
-    }
-    if (typeof rawHtml !== 'string') {
-      throw new WebPageRenderError('render_failed', '网页 DOM 提取没有返回 HTML 字符串。');
-    }
-    return {
-      html: rawHtml,
-      ...(workerWarnings.length > 0 ? { capture: { warnings: [...workerWarnings] } } : {}),
     };
   }
 

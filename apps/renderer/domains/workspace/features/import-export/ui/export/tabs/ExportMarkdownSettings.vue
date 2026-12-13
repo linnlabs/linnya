@@ -25,10 +25,6 @@
             v-model="settings.lineBreakStyle"
             value="standard"
             name="linebreak"
-            :class-names="{
-              root: 'workspace-export-radio-item',
-              control: 'workspace-export-radio-input',
-            }"
           >
             {{ workspaceMessage('workspace.export.batch.lineBreakStandard') }}
           </CustomRadio>
@@ -36,10 +32,6 @@
             v-model="settings.lineBreakStyle"
             value="newline"
             name="linebreak"
-            :class-names="{
-              root: 'workspace-export-radio-item',
-              control: 'workspace-export-radio-input',
-            }"
           >
             {{ workspaceMessage('workspace.export.batch.lineBreakNewline') }}
           </CustomRadio>

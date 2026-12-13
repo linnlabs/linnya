@@ -249,11 +249,10 @@ try {
     await until(readView, view => view.distance > 400, '离开底部');
     server.release('live-a', 'a2-running');
     await waitForText('live-a-turn-2-finished', 60000);
-    await delay(800);
-    const view = await readView();
+    // 与产品阈值一致：离底超过 200px 才显示按钮。收起过程会让列表变短、视口被夹回底部，按钮靠随后的
+    // 滚动事件重算；全量并发时这一拍可能晚于固定的 800ms，所以等两者一致，5 秒内仍不一致才算按钮卡住。
+    const view = await until(readView, next => next.button === (next.distance > 200), '收起过程后按钮与离底距离一致', 5_000);
     evidence.json('after-fold', view);
-    // 与产品阈值一致：离底超过 200px 才显示按钮。
-    assert.equal(view.button, view.distance > 200, `离底 ${view.distance}px，按钮${view.button ? '显示' : '隐藏'}`);
     await assertRendererClean('收起过程后');
     await run('shot');
   });

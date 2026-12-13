@@ -45,7 +45,7 @@ knowledge-base/
 │   └── functions/                          # 基于 docId + blockId 生成稳定短 ref
 ├── document-read/                          # 已知 docId 的原文分块阅读能力
 │   ├── definitions/                        # 阅读请求、结果与窄依赖合同
-│   ├── functions/                          # 范围裁剪、glance 投影、citation 组装
+│   ├── functions/                          # 按页预览、范围裁剪、glance 投影、citation 组装
 │   └── orchestration/                      # 授权、SoT 加载与阅读流程
 ├── domain/                                 # 领域模型
 │   ├── block.ts                            # 文档块（Chunk）定义
@@ -75,6 +75,8 @@ knowledge-base/
 │   │   │   └── graphConnectivityService.ts # 孤岛检测与连通性回溯
 │   │   ├── merger/
 │   │   │   └── graphResultMerger.ts        # Path A/B 结果合并与去重
+│   │   ├── orchestration/
+│   │   │   └── KnowledgeGraphExtraction.ts # 摄入、增量更新时的抽取入队与失败重试
 │   │   ├── traversal/
 │   │   │   ├── graphAdjacencyCache.ts      # 邻接查询 TTL 缓存
 │   │   │   └── graphMultiHopService.ts     # Multi-hop Beam Search (Full V2)
@@ -85,6 +87,9 @@ knowledge-base/
 │   │   ├── graphProgressService.ts         # 进度聚合推送
 │   │   ├── graphSearchService.ts           # ✅ Chunk-Driven Search (Path A / Light)
 │   │   └── knowledgeGraphQueueOrchestrator.ts # 队列编排与状态回填
+│   ├── functions/
+│   │   ├── graphQueueAdmission.ts          # 按知识库设置与在途任务判断是否入队
+│   │   └── isRetriableGraphExtractionError.ts # 图谱抽取错误的重试判定
 │   ├── infrastructure/
 │   │   ├── better-sqlite-knowledge-graph.repository.ts
 │   │   ├── knowledgeGraphRepository.ts     # 仓储接口
@@ -121,6 +126,8 @@ knowledge-base/
 adapter 在 owner result 通过 strict schema 后负责把 Agent 实际看到的 glance/full 内容投影为
 Knowledge 自有 capture DTO；只有 [知识库 Evidence adapter](tools/evidence/knowledgeEvidenceBundleAdapter.ts)
 可以再映射为 Evidence write command。这是跨 domain 的 app-level 组合，不应下沉进本 feature。
+
+`KnowledgeBaseCoordinator.getDocumentContent` 负责读取 SoT，原有页码排序、页眉和预览截断由 [formatKnowledgeDocumentContent](./document-read/functions/formatKnowledgeDocumentContent.ts) 处理。
 
 `shared/agent-observation` 是 Knowledge domain 内搜索与阅读共同使用的模型安全边界：owner 生成的 canonical
 ref 和 `doc_id/block_id` 留在可信骨架，标题、摘要、正文及图谱来源文本进入动态不可信边界。边界格式复用

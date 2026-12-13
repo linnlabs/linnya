@@ -5,29 +5,15 @@
     <div class="form-row align-top">
       <label class="form-label">{{ workspaceMessage('workspace.export.txt.format') }}</label>
       <div class="control-area">
-        <div class="radio-options">
-          <div class="workspace-export-radio-item">
-            <input 
-              class="workspace-export-radio-input"
-              type="radio" 
-              id="export-txt-plain" 
-              value="plain" 
-              v-model="selectedExportType"
-            >
-            <label for="export-txt-plain">{{ workspaceMessage('workspace.export.txt.plain') }}</label>
-          </div>
+        <div class="radio-options radio-options--column">
+          <CustomRadio v-model="selectedExportType" value="plain" name="export-txt-type">
+            {{ workspaceMessage('workspace.export.txt.plain') }}
+          </CustomRadio>
 
           <div class="radio-item-with-description">
-            <div class="workspace-export-radio-item">
-              <input 
-                class="workspace-export-radio-input"
-                type="radio" 
-                id="export-txt-markdown-txt" 
-                value="markdown-txt" 
-                v-model="selectedExportType" 
-              >
-              <label for="export-txt-markdown-txt">{{ workspaceMessage('workspace.export.txt.markdownTxt') }}</label>
-            </div>
+            <CustomRadio v-model="selectedExportType" value="markdown-txt" name="export-txt-type">
+              {{ workspaceMessage('workspace.export.txt.markdownTxt') }}
+            </CustomRadio>
             <p class="setting-description">
               {{ workspaceMessage('workspace.export.txt.markdownTxtDescription') }}
             </p>
@@ -40,7 +26,8 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue';
+import { ref } from 'vue';
+import { CustomRadio } from '@linnya/renderer-ui';
 import { useUIStore } from '../../../../../../../shared/stores/ui';
 import { exportAsPlainText, exportAsMarkdownTxt } from '../../../services/exportService';
 import { useWorkspaceLocalization } from '../../../../../ui/useWorkspaceLocalization';

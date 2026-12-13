@@ -29,7 +29,6 @@
               v-model="settings.lineBreakStyle"
               value="standard"
               name="linebreak"
-              :class-names="workspaceExportRadioClassNames"
             >
               {{ workspaceMessage('workspace.export.batch.lineBreakStandard') }}
             </CustomRadio>
@@ -37,7 +36,6 @@
               v-model="settings.lineBreakStyle"
               value="newline"
               name="linebreak"
-              :class-names="workspaceExportRadioClassNames"
             >
               {{ workspaceMessage('workspace.export.batch.lineBreakNewline') }}
             </CustomRadio>
@@ -76,7 +74,6 @@ import {
   CustomCheckbox,
   CustomRadio,
   Modal,
-  type CustomRadioClassNames,
 } from '@linnya/renderer-ui';
 import { useWorkspaceLocalization } from '../../../../ui/useWorkspaceLocalization';
 
@@ -90,10 +87,6 @@ const emit = defineEmits<{
   (e: 'confirm', settings: MarkdownExportSettings): void;
 }>();
 const { workspaceMessage } = useWorkspaceLocalization();
-const workspaceExportRadioClassNames: CustomRadioClassNames = {
-  root: 'workspace-export-radio-item',
-  control: 'workspace-export-radio-input',
-};
 
 type LocalMarkdownSettings = {
   escapeSpecialChars: boolean;
