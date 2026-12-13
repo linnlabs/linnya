@@ -19,7 +19,11 @@ import {
   expectToolUseFinish,
 } from '../__test-helpers__/providerConformanceHarness';
 
-async function projectOllamaToolCall(toolName: string, toolArguments: unknown) {
+async function projectOllamaToolCall(
+  toolName: string,
+  toolArguments: unknown,
+  doneReason: 'stop' | 'length' = 'stop',
+) {
   const resolvedRoute = providerSurfaceRoute('ai-sdk:ollama', 'ollama_chat', 'bearer');
   const diagnostics: AiSdkLanguageDiagnostic[] = [];
   let requestCount = 0;
@@ -34,7 +38,7 @@ async function projectOllamaToolCall(toolName: string, toolArguments: unknown) {
         tool_calls: [{ function: { name: toolName, arguments: toolArguments } }],
       },
       done: true,
-      done_reason: 'stop',
+      done_reason: doneReason,
       prompt_eval_count: 17,
       eval_count: 6,
     })}\n`, { headers: { 'content-type': 'application/x-ndjson' } });
@@ -169,27 +173,87 @@ describe('Ollama Provider package codec conformance', () => {
     expect(result.events.some(event => event.type === 'failure')).toBe(false);
   });
 
-  it('用原生 Chat codec 完成 reasoning、工具调用、usage 与第二轮回放', async () => {
+  it('回复被截断时以 length 结束，即使已收到工具调用', async () => {
+    const result = await projectOllamaToolCall('read_file', { path: '/tmp/a' }, 'length');
+
+    expect(result.requestCount).toBe(1);
+    expect(result.events.at(-1)).toEqual({ type: 'finish', reason: 'length' });
+  });
+
+  it('取消原生 Chat 流时中止上游请求', async () => {
+    const resolvedRoute = providerSurfaceRoute('ai-sdk:ollama', 'ollama_chat', 'bearer');
+    const abortController = new AbortController();
+    let upstreamSignal: AbortSignal | null = null;
+    const fixtureFetch: typeof fetch = async (input, init) => {
+      const { signal } = new Request(input, init);
+      upstreamSignal = signal;
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(`${JSON.stringify({
+            model: resolvedRoute.endpoint_model_id,
+            created_at: '2026-09-04T00:00:00.000Z',
+            message: { role: 'assistant', content: '尚未完成' },
+            done: false,
+          })}\n`));
+          signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+        },
+      }), { headers: { 'content-type': 'application/x-ndjson' } });
+    };
+    const capability = createAiSdkInferenceCapability(
+      resolvedRoute.capability_id,
+      resolvedRoute.surface,
+      { language_models: createAiSdkLanguageModelRegistry(fixtureFetch) },
+    );
+
+    const input = invocation(resolvedRoute);
+    const stream = capability.stream({
+      ...input,
+      request: { ...input.request, signal: abortController.signal },
+    });
+    const events = [];
+    for await (const event of stream) {
+      events.push(event);
+      if (event.type === 'answer_delta') abortController.abort('user cancelled');
+    }
+
+    expect(upstreamSignal).toMatchObject({ aborted: true });
+    expect(events.at(-1)).toMatchObject({ type: 'failure', kind: 'aborted', code: 'request_aborted' });
+  });
+
+  it.each([
+    { model: 'glm-5.3', effort: 'high', think: 'high' },
+    { model: 'deepseek-v4', effort: 'xhigh', think: 'max' },
+  ] as const)('用原生 Chat codec 发送 $model 的 $effort、图片并完成工具回放', async ({
+    model, effort, think,
+  }) => {
     const resolvedRoute = route({
       capabilityId: 'ai-sdk:ollama',
       surface: 'ollama_chat',
       authProfile: 'bearer',
-      providerModelId: 'glm-5.3',
+      providerModelId: model,
       endpointId: 'ollama-cloud',
       baseUrl: 'https://ollama.com',
     });
     const result = await runToolRoundTrip({
       resolvedRoute,
       responseEncoding: 'ndjson',
+      reasoningEffort: effort,
+      initialMessages: [{
+        role: 'user',
+        content: [
+          { type: 'text', text: '读取文件' },
+          { type: 'image', media_type: 'image/png', bytes: new Uint8Array([4, 5, 6]) },
+        ],
+      }],
       firstResponse: [
         {
-          model: 'glm-5.3',
+          model,
           created_at: '2026-09-04T00:00:00.000Z',
           message: { role: 'assistant', thinking: '先读取文件。', content: '' },
           done: false,
         },
         {
-          model: 'glm-5.3',
+          model,
           created_at: '2026-09-04T00:00:01.000Z',
           message: {
             role: 'assistant',
@@ -199,24 +263,25 @@ describe('Ollama Provider package codec conformance', () => {
           done: false,
         },
         {
-          model: 'glm-5.3',
+          model,
           created_at: '2026-09-04T00:00:02.000Z',
           message: { role: 'assistant', content: '' },
           done: true,
           done_reason: 'stop',
           prompt_eval_count: 17,
+          prompt_eval_cached_count: 5,
           eval_count: 6,
         },
       ],
       secondResponse: [
         {
-          model: 'glm-5.3',
+          model,
           created_at: '2026-09-04T00:00:03.000Z',
           message: { role: 'assistant', content: '读取完成。' },
           done: false,
         },
         {
-          model: 'glm-5.3',
+          model,
           created_at: '2026-09-04T00:00:04.000Z',
           message: { role: 'assistant', content: '' },
           done: true,
@@ -235,9 +300,10 @@ describe('Ollama Provider package codec conformance', () => {
     expect(result.requests[0]?.url).toBe('https://ollama.com/api/chat');
     expect(result.requests[0]?.headers.get('authorization')).toBe('Bearer fixture-secret');
     expect(result.requests[0]?.body).toMatchObject({
-      model: 'glm-5.3',
+      model,
       stream: true,
-      think: 'high',
+      think,
+      messages: [{ role: 'user', content: '读取文件', images: ['BAUG'] }],
       options: { num_predict: 128 },
       tools: [{ type: 'function', function: { name: 'read_file' } }],
     });
@@ -247,11 +313,11 @@ describe('Ollama Provider package codec conformance', () => {
       name: 'read_file',
       arguments: { path: '/tmp/a' },
     });
-    expectCanonicalUsage(result.firstEvents, { inputTokens: 17, outputTokens: 6 });
+    expectCanonicalUsage(result.firstEvents, { inputTokens: 12, cacheReadTokens: 5, outputTokens: 6 });
     expectToolUseFinish(result.firstEvents);
     expect(result.requests[1]?.body).toMatchObject({
       messages: [
-        { role: 'user', content: '读取文件' },
+        { role: 'user', content: '读取文件', images: ['BAUG'] },
         {
           role: 'assistant',
           content: '先读取文件。',

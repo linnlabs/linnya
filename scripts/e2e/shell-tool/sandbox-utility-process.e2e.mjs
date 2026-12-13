@@ -194,10 +194,12 @@ async function verifyNodePrewarm() {
     const doomed = await waitForEvaluator(64);
     assert(doomed.command.includes('--wait-for-start'));
     assert(await isSameMacosProcessInstanceAlive(doomed));
+    // 故意不等退出事件，让本次 start 可以抢在 Utility 观察到 SIGKILL 之前到达。
     process.kill(doomed.pid, 'SIGKILL');
     const recovered = await scope.execute(normal);
     assert.equal(recovered.success, true);
     assert.deepEqual(recovered.value, { ok: true });
+    assert.deepEqual(recovered.diagnostics.protocolEvents, ['ready', 'started', 'result']);
     assert.notEqual(recovered.diagnostics.childPid, doomed.pid);
     assert.equal(recovered.diagnostics.cleanupStatus, 'succeeded');
     assert.equal(await isSameMacosProcessInstanceAlive(doomed), false);

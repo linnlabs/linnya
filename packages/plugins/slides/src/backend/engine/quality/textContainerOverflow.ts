@@ -1,12 +1,11 @@
 import { PPTX_DEFAULT_TEXT_INSET, SINGLE_SPACING_LINE_HEIGHT_EM } from '@plugin/slides/shared/textLayout';
-import type { SlideElementInfo } from '@plugin/slides/shared/presentationInfo';
+import type { PositionedElement } from './definitions/layoutLint.js';
 import { DiagnosticSideSchema, type DiagnosticSide } from './definitions/diagnosticValues';
 import type { QualityDiagnosticDraft } from './definitions';
 import { hasDecorativeRole, isThinDecorativeShape } from './SpatialSemantics.js';
 import { buildDiagnosticNodeRef } from './functions/buildDiagnosticNodeRef';
 import { buildFinalTextLineOccupancies } from './functions/buildTextLineOccupancy';
 
-type PositionedElement = SlideElementInfo & { position: NonNullable<SlideElementInfo['position']> };
 type TextContainerOverflowIssue = Extract<QualityDiagnosticDraft, { code: 'text_outside_container' }>;
 
 /** 字行越过容器边缘超过约 1px（96dpi）才算，吸收英寸浮点和取整误差。 */

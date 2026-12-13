@@ -7,6 +7,7 @@
 | 目的 | 在仓库根目录运行 |
 | --- | --- |
 | 日常快速验收 | `pnpm -s test:frontend:e2e`，默认 `--suite quick`，覆盖概览、Benchmark 历史、Canvas 图片、知识库、Base 侧栏和项目对话 |
+| 按改动预览或运行 | `pnpm -s test:frontend:e2e --changed --list` 预览，去掉 `--list` 运行。按与 `origin/main` 的共同祖先以来的工作副本改动选择快速场景，见[选择规则与登记检查](./frontend-suite/README.md) |
 | 预览完整清单、参数与本机缺少的条件 | `pnpm -s test:frontend:e2e --suite full --list`，只列计划 |
 | 按插件跑 | `pnpm -s test:frontend:e2e --suite quick --plugin canvas`，支持 `base`、`canvas`、`knowledge`、`slides`，包含关联的跨插件场景 |
 | 完整验收 | `pnpm -s test:frontend:e2e --suite full`，包含快速套件，增加大数据量、崩溃、升级、安装、平台等场景 |
@@ -22,7 +23,7 @@
 
 ## 关键画面与基线
 
-1. 首次在交互终端运行 `pnpm -s test:frontend:e2e --suite quick --update-baseline`。逐张打开终端列出的候选图，已有基线时核对原图与差异。所有选中场景的业务断言通过、没有跳过项后，输入 `UPDATE` 才写入新增或超限的画面。其他输入取消，管道和重定向不能批准。只更新一个插件可加 `--plugin canvas` 等筛选。
+1. 首次为当前平台和架构建立基线时，由用户本人在交互终端运行 `pnpm -s test:frontend:e2e --suite quick --update-baseline`，不要带 `--changed`。逐张打开终端列出的候选图，已有基线时核对原图与差异。所有场景的业务断言通过、没有跳过项后，用户确认画面符合预期再输入 `UPDATE`。其他输入取消，管道和重定向不能批准。随后用 `pnpm -s test:frontend:e2e --suite quick` 只读复验。以后只更新一个插件可加 `--plugin canvas` 等筛选。
 2. 日常运行只读。缺少基线时保留候选图并报错。大小变化直接失败。相同尺寸用已有的 `sharp` 解码为 sRGB RGBA，逐像素比较四个通道。差异像素数超过该画面的 `maxPixels` 才生成带粉色标记的差异图。确认属于预期改动后再走第一步。
 3. 基线按平台和架构放在 `~/.local/share/linnya/frontend-baselines/<平台>-<架构>/`，文件名为画面名加 `.png`。可用 `--baseline-dir <目录>` 指定匹配环境的本机或私有目录，和当次证据分开。字体、系统或 Electron 变化后先复测并核对。公共仓只存场景、规则与阈值，避免各平台截图和历次差异累积。
 
@@ -69,6 +70,7 @@
 | plugin-remote/version-transition | 编排，Canvas、Slides 分别升级 |
 | project-conversations/desktop | 适配，等待按需加载的概览页签挂载后验证项目隔离、搜索、排序和迟到响应 |
 | scheduled-tasks/ui | 编排，先构建，回环模型和三个时钟场景，见[定时任务](./scheduled-tasks/README.md) |
+| shell-tool/sandbox-utility-process.e2e.mjs | 直接，macOS 上验证 Slides 使用的沙箱预热交接、空闲进程被杀后的冷启动、取消、超时与进程身份。单跑用 `pnpm run test:shell-tool:sandbox-utility-process` |
 
 另有 `knowledge-index/qdrant-config.acceptance.ts` 需要当前平台的 Qdrant 可执行文件，`conversation-streaming/run-scroll-glide.mjs` 使用独立隐藏 Electron，两者都以退出码和日志报告。知识库的文件数不能当作同等篇数的索引吞吐量，断点与平台准备见[知识库验收](./knowledge-plugin/README.md)。
 

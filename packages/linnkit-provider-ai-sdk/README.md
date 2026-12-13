@@ -218,7 +218,9 @@ NIM 与 ModelScope 等仍经单独准入的服务才继续共享 compatible
 capability。Ollama Cloud 使用 `ai-sdk-ollama` 的原生 `/api/chat` codec；factory 显式关闭该
 package 的可靠工具调用和对象生成重试，确保一个 canonical attempt 只产生一次 Provider
 请求。该 package 还负责把 canonical 工具结果图片编码为原生 `tool message + images`；Host
-只维护经 conformance 验证的 placement 能力，不复制图片编码。目录来源曾经观察到 compatible
+只维护经 conformance 验证的 placement 能力，不复制图片编码。原生 codec 将 canonical `xhigh`
+编码为 `think: 'max'`。用户消息和工具结果允许文本与图片，其他附件仍由宿主提供文档引用。
+目录来源曾经观察到 compatible
 package，不构成退回通用 codec 的理由。
 
 模型目录更新不修改本 package factory；Provider
@@ -227,7 +229,7 @@ package 更新也不修改 Host 的模型资料、onboarding、Linnkit 或 Agent
 ### 上游升级边界
 
 OpenAI-compatible 的工具图片使用 `@ai-sdk/openai-compatible` 自 `3.0.62` 提供的
-`supportsMultiPartToolContent`，当前冻结版本为 `3.0.100`。只有 Host 已准入的
+`supportsMultiPartToolContent`，当前冻结版本见 [package.json](./package.json)。只有 Host 已准入的
 `AiSdkInferenceRoute.tool_result_image=true` 才向 factory 开启该选项；省略时保留上游默认行为和文本工具 wire。
 Adapter 不按模型名或 URL 判定能力，不自行编码图片，也不插入额外 user message。
 AI SDK 当前没有通用的图片角色能力发现接口，模型的视觉标记不能等同工具图片支持。

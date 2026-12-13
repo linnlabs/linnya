@@ -5,6 +5,21 @@ import { startupFaults } from '../../knowledge-plugin/qdrantFaultEnvironment.mjs
 
 // 每个变体单独启动、计时、存证。开发 catalog 和磁盘制品在同一工作目录中共享，必须串行。
 const probe = 'scripts/development/features/desktop-probe';
+// 插件目录名直接对应场景的 plugins，手动筛选和按改动选择共用这一份归属。
+export const quickPaths = {
+  plugins: 'packages/plugins/',
+  support: ['__tests__', 'build'],
+  documentation: /(^|\/)docs\/|\.mdx?$/iu,
+  // 技能与模板中的 Markdown 会随插件发布，不能按文件后缀一概跳过。
+  pluginResources: /^[^/]+\/resources\//u,
+  shared: [
+    'apps/renderer/', 'packages/renderer-ui/', 'packages/plugin-host-contract/', 'src/plugin-sdk/renderer/',
+    `${probe}/`, 'scripts/e2e/frontend-suite/',
+  ],
+  // 原型尚未进入默认发行清单，不能把无关的核心场景算作它的前端验收。
+  withoutQuick: new Map([['decision', '原型未默认装配，暂没有关联的快速场景']]),
+};
+
 const desktop = (id, file, plugins, options = {}) => ({
   id, file: `scripts/e2e/${file}.acceptance.mjs`, plugins, args: [], ...options,
 });
@@ -29,13 +44,14 @@ export const quick = [
   }),
   knowledge('desktop', { bundled: false, screens: [{ key: 'knowledge-preview', maxPixels: 0 }] }),
   desktop('base-sidebar', 'base-plugin/sidebar-overflow', ['base']),
-  desktop('project-conversations', 'project-conversations/desktop', []),
+  desktop('project-conversations', 'project-conversations/desktop', [], { sharedOnly: true }),
 ];
 
 export const extended = [
   accept('settings-transition'), accept('sidebar-toggle'), accept('header'), accept('perf', ['slides', 'canvas']),
   { id: 'renderer-recovery', file: `${probe}/acceptance/renderer-recovery.acceptance.mjs`, args: [], plugins: [] },
   { id: 'scroll-glide', file: 'scripts/e2e/conversation-streaming/run-scroll-glide.mjs', args: [], plugins: [] },
+  { id: 'sandbox-utility-process', file: 'scripts/e2e/shell-tool/sandbox-utility-process.e2e.mjs', args: [], plugins: ['slides'] },
   desktop('conversation-live', 'conversation-live/live-run', []),
   desktop('custom-models', 'custom-models/desktop', []),
   desktop('editor-block-history', 'editor/block-history', []),
