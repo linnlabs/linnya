@@ -7,6 +7,7 @@
  */
 
 import { EventEmitter } from 'node:events';
+import { transferableAbortController } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -14,17 +15,18 @@ import { Logger } from '../../shared/logger';
 import type {
   AudioProcessingWorkerInput,
   AudioProcessingWorkerOutput,
+  AudioProcessingWorkerRequest,
 } from './definitions/audioProcessingWorkerProtocol';
 
 const logger = new Logger('AudioProcessingQueue');
 
 interface OwnedAudioWorker {
   readonly id: string;
-  readonly worker: Worker;
+  readonly controller: AbortController;
+  readonly exited: Promise<void>;
   readonly emitter: EventEmitter;
   completed: boolean;
   failurePublished: boolean;
-  terminationKind: 'none' | 'failure' | 'shutdown';
 }
 
 /** 独立音频 Worker owner；生命周期由 QueueManager 统一收口。 */
@@ -108,29 +110,29 @@ export class AudioProcessingQueue extends EventEmitter {
       const worker = new Worker(input.workerScript, { stdout: true, stderr: true });
       worker.stdout?.pipe(process.stderr, { end: false });
       worker.stderr?.pipe(process.stderr, { end: false });
+      const controller = transferableAbortController();
       const owned: OwnedAudioWorker = {
         id: input.taskId,
-        worker,
+        controller,
+        exited: new Promise<void>(resolve => worker.once('exit', () => resolve())),
         emitter: input.emitter,
         completed: false,
         failurePublished: false,
-        terminationKind: 'none',
       };
       this.activeWorkers.add(owned);
 
       worker.on('message', (message: AudioProcessingWorkerOutput) => {
-        this.handleWorkerMessage(owned, message);
+        if (!controller.signal.aborted) this.handleWorkerMessage(owned, message);
       });
       worker.on('error', (error: Error) => {
-        if (owned.terminationKind === 'shutdown' || owned.failurePublished) return;
+        if (controller.signal.aborted || owned.failurePublished) return;
         owned.failurePublished = true;
         logger.error(`音频处理 Worker 错误: ${owned.id}`, error);
         owned.emitter.emit('error', error);
-        this.requestTermination(owned, 'failure');
       });
       worker.on('exit', (code: number) => {
         this.activeWorkers.delete(owned);
-        if (owned.terminationKind === 'shutdown') return;
+        if (controller.signal.aborted) return;
 
         if (code !== 0 && !owned.completed && !owned.failurePublished) {
           owned.failurePublished = true;
@@ -142,7 +144,8 @@ export class AudioProcessingQueue extends EventEmitter {
         }
       });
 
-      worker.postMessage(input.request);
+      const request: AudioProcessingWorkerRequest = { ...input.request, signal: controller.signal };
+      worker.postMessage(request, [request.signal]);
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error(`创建音频处理 Worker 失败: ${input.taskId}`, errorMessage);
@@ -180,20 +183,8 @@ export class AudioProcessingQueue extends EventEmitter {
         const error = new Error(message.error || '音频处理失败');
         logger.error(`音频处理任务失败: ${owned.id}`, error);
         owned.emitter.emit('error', error);
-        this.requestTermination(owned, 'failure');
       }
     }
-  }
-
-  private requestTermination(
-    owned: OwnedAudioWorker,
-    kind: OwnedAudioWorker['terminationKind']
-  ): void {
-    if (owned.terminationKind !== 'none') return;
-    owned.terminationKind = kind;
-    void owned.worker.terminate().catch((error: unknown) => {
-      logger.error(`终止音频处理 Worker 失败: ${owned.id}`, error);
-    });
   }
 
   private async shutdownOnce(): Promise<void> {
@@ -211,15 +202,16 @@ export class AudioProcessingQueue extends EventEmitter {
     const activeWorkers = [...this.activeWorkers];
     await Promise.all(
       activeWorkers.map(async owned => {
-        owned.terminationKind = 'shutdown';
+        // 强制终止可能打断 Opus 的原生初始化并拖垮整个 App Server。
+        // 让线程在回到事件循环后取消管道，退出后调用方才可以清理分片目录。
+        owned.controller.abort();
+        await owned.exited;
         if (!owned.completed && !owned.failurePublished) {
           owned.emitter.emit('error', cancellationError);
         }
-        await owned.worker.terminate();
       })
     );
 
-    this.activeWorkers.clear();
     this.workerScript = null;
     this.shuttingDown = false;
     logger.info('音频处理队列已关闭');

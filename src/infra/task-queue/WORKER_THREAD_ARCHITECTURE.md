@@ -6,6 +6,8 @@
 
 Host `QueueManager` 只装配 AudioProcessingQueue。知识库的摄入、图谱抽取和图谱索引已经由[官方插件](../../../packages/plugins/knowledge/README.md)独立拥有，插件停用不能 shutdown 音频队列。
 
+音频队列为每个请求启动一个独立线程，随请求传入可跨线程传递的 `AbortSignal`。关闭时取消待启动请求，通知活动线程在同步原生调用返回后中止解码和写盘，等待线程真实退出再向调用方报告取消，随后可重新初始化队列。禁止在 Opus 加载期间强制终止线程，否则可能使整个 App Server 异常退出。
+
 插件通过 `@plugin/backend/workerQueue` 创建自己 artifact 下的队列，不能传任意路径、raw Worker、环境或 Host 服务。
 正式 Host `plugin-runtime.worker.cjs` 先在受限 artifact 范围安装依赖解析，再加载目标 Worker；原生 SQLite、PDF.js、Canvas、Sharp、Jieba 由 Host 现有生产依赖提供。
 Worker 内联的数据库口只打开被冻结的工作区连接，不能迁移或选择任意数据库路径；模型请求经现有消息通道返回 Host，目录与凭据不进入插件。
