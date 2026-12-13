@@ -90,7 +90,7 @@ function createHumanTaskFixture() {
       'r_review',
       {
         rowId: 'r_review',
-        reviewOutputs: { documentIds: ['chapter'], changed: true },
+        reviewOutputs: { documentIds: ['chapter'], changedDocumentIds: ['chapter'] },
         claimantLabel: null,
         claimedByOther: false,
         lastActivityAt: now - 3 * 60_000,

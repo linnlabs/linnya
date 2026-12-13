@@ -115,7 +115,7 @@ function triggerAction(kind: BaseGridHumanTaskActionKind, event: MouseEvent): vo
         <span class="base-grid-task__claimant-text">{{ claimantText }}</span>
       </span>
       <TagChip
-        v-if="state.reviewOutputs?.changed"
+        v-if="state.reviewOutputs?.changedDocumentIds.length"
         :label="tTask('base.grid.task.outputChanged')"
         background-color="var(--color-warning-bg)"
         text-color="var(--color-warning-text)"

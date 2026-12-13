@@ -58,6 +58,9 @@ export const TASK_MESSAGES_ZH = {
   'base.grid.task.noteKindSubmit': '交付说明',
   'base.grid.task.outputChanged': '交付后有修改',
   'base.grid.task.outputChangedHint': '交付后，产出文档有修改，请核对交付说明。',
+  'base.grid.task.outputChangedHintNamed': '交付后，{names}有修改，请核对交付说明。',
+  'base.grid.task.outputDocumentName': '「{name}」',
+  'base.grid.task.outputDocumentSeparator': '、',
   'base.grid.task.notesExpandMore': '展开其余 {count} 条',
   'base.grid.task.notesCollapse': '收起历史记录',
 } as const;
@@ -118,6 +121,9 @@ export const TASK_MESSAGES_EN: Readonly<Record<TaskMessageKey, string>> = {
   'base.grid.task.noteKindSubmit': 'Delivery note',
   'base.grid.task.outputChanged': 'Edited after delivery',
   'base.grid.task.outputChangedHint': 'An output document changed after delivery. Check it against the delivery note.',
+  'base.grid.task.outputChangedHintNamed': 'After delivery, {names} changed. Check against the delivery note.',
+  'base.grid.task.outputDocumentName': '“{name}”',
+  'base.grid.task.outputDocumentSeparator': ', ',
   'base.grid.task.notesExpandMore': 'Show {count} more',
   'base.grid.task.notesCollapse': 'Collapse older notes',
 };

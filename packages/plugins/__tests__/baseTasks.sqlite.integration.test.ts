@@ -729,10 +729,14 @@ it('compares output content with the latest submission, preserving replay and bo
   expect(first).toMatchObject({ result: { outputs: [{ sourceKey: expect.any(String) }, { sourceKey: expect.any(String) }] } });
   context.workspaceService.renameNode(docs[0].id, '前言');
   write(docs[2].id, '另一本书');
-  expect((await state())?.reviewOutputs?.changed).toBe(false);
+  expect((await state())?.reviewOutputs?.changedDocumentIds).toEqual([]);
   write(docs[1].id, '改写第一章');
   expect(await submit()).toEqual(first);
-  expect((await state())?.reviewOutputs?.changed).toBe(true);
+  // 两份产出只改了其中一份时，只报那一份。
+  expect((await state())?.reviewOutputs?.changedDocumentIds).toEqual([docs[1].id]);
+  write(docs[0].id, '序言二稿');
+  // 两份都改了就都报，顺序与交付的产出一致。
+  expect((await state())?.reviewOutputs?.changedDocumentIds).toEqual([docs[0].id, docs[1].id]);
   // 模拟没有保留来源版本的早期交付，仍能查看原说明，但不能推断改稿。
   db.prepare(`UPDATE base_task_handoffs SET receipt_json = json_remove(receipt_json,
     '$.outputs[0].sourceKey', '$.outputs[1].sourceKey') WHERE row_id=? AND action='submit'`).run(rowId);
@@ -742,9 +746,9 @@ it('compares output content with the latest submission, preserving replay and bo
   expect((await state())?.reviewOutputs).toBeUndefined();
   await cli(['task', 'claim', table, rowId, '6', 'again']);
   await cli(['task', 'submit', table, rowId, '8', 'resubmit', '改写了第一章']);
-  expect((await state())?.reviewOutputs?.changed).toBe(false);
+  expect((await state())?.reviewOutputs?.changedDocumentIds).toEqual([]);
   write(docs[0].id, '改写序言');
-  expect((await state())?.reviewOutputs?.changed).toBe(true);
+  expect((await state())?.reviewOutputs?.changedDocumentIds).toEqual([docs[0].id]);
   expect(p.ui({ action: 'approve', table, rowId, revision: 10, key: 'ok' })).toMatchObject({ ok: true });
   expect((await state())?.reviewOutputs).toBeUndefined();
 });

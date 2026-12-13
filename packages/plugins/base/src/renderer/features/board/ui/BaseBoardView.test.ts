@@ -356,7 +356,7 @@ describe('BaseBoardView', () => {
       },
       r_review: {
         rowId: 'r_review',
-        reviewOutputs: { documentIds: ['chapter'], changed: true },
+        reviewOutputs: { documentIds: ['chapter'], changedDocumentIds: ['chapter'] },
         claimantLabel: null,
         claimedByOther: false,
         lastActivityAt: Date.now() - 30_000,

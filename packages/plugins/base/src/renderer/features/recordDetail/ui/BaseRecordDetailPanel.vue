@@ -58,6 +58,7 @@ import type {
   BaseRecordDetailBacklinkItem,
   BaseRecordDetailBacklinkSource,
 } from '../definitions/recordDetailTypes';
+import { resolveRelationDocumentTitles } from '../functions/changedOutputTitles';
 import {
   resolveDetailPositionMessage,
   shouldDetailCloseOnEscape,
@@ -255,6 +256,17 @@ async function handleDetailSubmitReturn(note: string): Promise<boolean> {
   }
   return ok;
 }
+
+// 任务交付后改过的文档要点名，名字取自本记录关系列的显示文字，不另查文档。
+const outputDocumentTitles = computed(() => {
+  const rec = detail.record.value;
+  return rec
+    ? resolveRelationDocumentTitles(
+        rec,
+        detail.allFieldEntries.value.map(entry => entry.column)
+      )
+    : new Map<string, string>();
+});
 
 const titleRegistration = computed(() =>
   detail.titleEntry.value
@@ -1021,6 +1033,7 @@ useEscapeLayer({
         <BaseRecordDetailTaskSection
           v-if="taskRowState"
           :state="taskRowState"
+          :document-titles="outputDocumentTitles"
           :notes="taskNotes"
           :busy="tasks.busyRowId.value === detail.record.value.rowId"
           :notice="

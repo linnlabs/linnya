@@ -458,7 +458,7 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
     taskItems.push({
       value: 'task:approve',
       text: formatTaskMessage(props.translate, 'base.grid.task.actionApprove'),
-      ...(taskState?.reviewOutputs?.changed
+      ...(taskState?.reviewOutputs?.changedDocumentIds.length
         ? { description: formatTaskMessage(props.translate, 'base.grid.task.outputChanged') }
         : {}),
       disabled: approveAction.disabled,

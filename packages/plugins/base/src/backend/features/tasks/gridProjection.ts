@@ -106,7 +106,7 @@ export function gridTaskProjection(
           );
           if (documents.length) reviewOutputs = {
             documentIds: documents.map(doc => doc.id),
-            changed: documents.some(doc => changed(doc.id, doc.sourceKey)),
+            changedDocumentIds: documents.filter(doc => changed(doc.id, doc.sourceKey)).map(doc => doc.id),
           };
         }
         if (delivery)

@@ -7,6 +7,7 @@ import {
 } from '@linnya/renderer-ui';
 import { ClockIcon, CloseIcon, DocumentPersonIcon } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, ref, watch } from 'vue';
+import { titlesOfChangedOutputs } from '../functions/changedOutputTitles';
 import {
   defaultTaskTranslate,
   formatTaskLastActivity,
@@ -22,6 +23,8 @@ import {
 const props = withDefaults(
   defineProps<{
     state: BaseGridTaskRowState;
+    /** 本条记录关系列里各文档的显示标题；交付后有修改的提示靠它说清是哪份文档。 */
+    documentTitles?: ReadonlyMap<string, string>;
     notes?: readonly BaseGridTaskNoteEntry[];
     busy?: boolean;
     notice?: GridTaskNotice | null;
@@ -31,6 +34,7 @@ const props = withDefaults(
     translate?: GridTranslateFn;
   }>(),
   {
+    documentTitles: () => new Map(),
     notes: () => [],
     busy: false,
     notice: null,
@@ -86,6 +90,18 @@ function tTask(
 const activityText = computed(() =>
   formatTaskLastActivity(props.state.lastActivityAt, props.translate)
 );
+
+// 改过的文档名都取得到时点名，取不到（产出列没读到等）才退回不带名字的泛称。
+const outputChangedText = computed(() => {
+  const changedIds = props.state.reviewOutputs?.changedDocumentIds ?? [];
+  if (changedIds.length === 0) return '';
+  const titles = titlesOfChangedOutputs(changedIds, props.documentTitles);
+  if (!titles) return tTask('base.grid.task.outputChangedHint');
+  const names = titles
+    .map(name => tTask('base.grid.task.outputDocumentName', { name }))
+    .join(tTask('base.grid.task.outputDocumentSeparator'));
+  return tTask('base.grid.task.outputChangedHintNamed', { names });
+});
 
 const handler = computed(() => props.state.handler ?? null);
 const handlerConversation = computed(() =>
@@ -380,8 +396,8 @@ function handleReturnKeydown(event: KeyboardEvent): void {
           </span>
           <span class="base-detail-task__notes-count">{{ slicedNotes.all.length }}</span>
         </div>
-        <p v-if="state.reviewOutputs?.changed" class="base-detail-task__other-banner" role="status">
-          {{ tTask('base.grid.task.outputChangedHint') }}
+        <p v-if="outputChangedText" class="base-detail-task__other-banner" role="status">
+          {{ outputChangedText }}
         </p>
         <ul class="base-detail-task__notes-list">
           <li

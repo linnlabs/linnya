@@ -13,14 +13,33 @@ import type {
 import BaseRecordDetailPanel from './BaseRecordDetailPanel.vue';
 
 function createDetailNotesFixture(options?: {
-  readonly changed?: boolean;
+  /** 交付后被改过的产出文档 ID。 */
+  readonly changedDocumentIds?: readonly string[];
+  /** 为 true 时记录带一列“产出”关系，指向 chapter（德全篇.md）与 appendix（附录.md）两份文档。 */
+  readonly withOutputColumn?: boolean;
   readonly inlineNotes?: readonly BaseGridTaskNoteEntry[];
   readonly asyncNotes?: readonly BaseGridTaskNoteEntry[];
 }) {
   const row: BaseWindowRow = {
     rowId: 'r_notes',
     version: 3,
-    cells: { c0: '章节审校任务' },
+    cells: {
+      c0: '章节审校任务',
+      ...(options?.withOutputColumn
+        ? {
+            c1: {
+              kind: 'relation',
+              targets: [
+                { kind: 'document', id: 'chapter' },
+                { kind: 'document', id: 'appendix' },
+              ],
+            },
+          }
+        : {}),
+    },
+    ...(options?.withOutputColumn
+      ? { presentation: { c1: { text: '德全篇.md、附录.md', sortKey: null } } }
+      : {}),
   };
   const rowState: BaseGridTaskRowState = {
     rowId: 'r_notes',
@@ -32,7 +51,10 @@ function createDetailNotesFixture(options?: {
       approve: { visible: true, disabled: false },
       return: { visible: true, disabled: false },
     },
-    ...(options?.changed ? { reviewOutputs: { documentIds: ['chapter'], changed: true } } : {}),
+    reviewOutputs: {
+      documentIds: ['chapter', 'appendix'],
+      changedDocumentIds: options?.changedDocumentIds ?? [],
+    },
     ...(options?.inlineNotes ? { notes: options.inlineNotes } : {}),
   };
   const tasks: BaseGridTaskPort = {
@@ -63,11 +85,16 @@ function createDetailNotesFixture(options?: {
       };
     },
   };
-  const columns: readonly BaseGridColumn[] = [{ id: 'c0', label: '任务', type: 'text', width: 180 }];
+  const columns: readonly BaseGridColumn[] = [
+    { id: 'c0', label: '任务', type: 'text', width: 180 },
+    ...(options?.withOutputColumn
+      ? [{ id: 'c1', label: '产出', type: 'relation', width: 200 } satisfies BaseGridColumn]
+      : []),
+  ];
   const table: BaseGridTableSource = {
     source,
     containerId: 'tbl_detail_notes',
-    columnIds: ['c0'],
+    columnIds: columns.map(column => column.id),
     tasks,
   };
   return { table, columns };
@@ -103,7 +130,7 @@ describe('BaseRecordDetailPanel task notes', () => {
       { id: 'n2', kind: 'return', note: '缺少人物关系核对', createdAt: now - 35 * 60_000, authorLabel: '审核人' },
       { id: 'n4', kind: 'return', note: '请润色结尾节奏', createdAt: now - 10 * 60_000, authorLabel: '审核人' },
     ];
-    const { table, columns } = createDetailNotesFixture({ asyncNotes: entries, changed: true });
+    const { table, columns } = createDetailNotesFixture({ asyncNotes: entries, changedDocumentIds: ['chapter'] });
     const host = document.createElement('div');
     document.body.appendChild(host);
     const app = createApp({
@@ -153,5 +180,51 @@ describe('BaseRecordDetailPanel task notes', () => {
       app.unmount();
       host.remove();
     }
+  });
+
+  describe('交付后有修改的提示', () => {
+    async function readHint(options: Parameters<typeof createDetailNotesFixture>[0]): Promise<string> {
+      const { table, columns } = createDetailNotesFixture({
+        inlineNotes: [{ id: 'n1', kind: 'submit', note: '初稿', createdAt: Date.now(), authorLabel: 'Agent' }],
+        ...options,
+      });
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const app = createApp({
+        render: () => h(BaseRecordDetailPanel, { table, rowId: 'r_notes', columns }),
+      });
+      app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
+      try {
+        app.mount(host);
+        await nextTick();
+        await new Promise(resolve => globalThis.setTimeout(resolve, 30));
+        return host.querySelector('.base-detail-task__other-banner')?.textContent?.trim() ?? '';
+      } finally {
+        app.unmount();
+        host.remove();
+      }
+    }
+
+    it('只改了一份时点名那一份', async () => {
+      expect(await readHint({ withOutputColumn: true, changedDocumentIds: ['appendix'] })).toBe(
+        '交付后，「附录.md」有修改，请核对交付说明。'
+      );
+    });
+
+    it('两份都改了时用顿号列出全部', async () => {
+      expect(
+        await readHint({ withOutputColumn: true, changedDocumentIds: ['chapter', 'appendix'] })
+      ).toBe('交付后，「德全篇.md」、「附录.md」有修改，请核对交付说明。');
+    });
+
+    it('没有改动时不提示', async () => {
+      expect(await readHint({ withOutputColumn: true, changedDocumentIds: [] })).toBe('');
+    });
+
+    it('取不到文档名时退回不带名字的说法', async () => {
+      expect(await readHint({ changedDocumentIds: ['chapter'] })).toBe(
+        '交付后，产出文档有修改，请核对交付说明。'
+      );
+    });
   });
 });
