@@ -74,7 +74,7 @@ type RelationEdge = {
 
 #### 3.1.1 队列编排：从“摄入完成”到“图谱就绪”
 
-> 重要：队列本身保持通用（`task-queue`），知识库领域逻辑集中在 `KnowledgeGraphQueueOrchestrator`（高内聚、低耦合）。
+队列保持通用（`task-queue`）。`KnowledgeGraphQueueOrchestrator` 负责事件订阅、历史回填与进度协调，摄入和增量更新后的抽取入队与运行期重试由 [KnowledgeGraphExtraction](./graph/application/orchestration/KnowledgeGraphExtraction.ts) 负责。
 
 - **触发入口**：`ingestion:taskCompleted` 事件
   - 编排器：`packages/plugins/knowledge/src/backend/graph/application/knowledgeGraphQueueOrchestrator.ts`
