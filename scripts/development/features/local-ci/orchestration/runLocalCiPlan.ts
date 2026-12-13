@@ -121,21 +121,22 @@ export function signalGroup(pid: number, signal: NodeJS.Signals, kill: typeof pr
 }
 
 interface CommandInput {
-  readonly step: LocalCiStep;
+  readonly step: Pick<LocalCiStep, 'shell' | 'workingDirectory' | 'env'>;
   readonly command: string;
   readonly root: string;
   readonly logFile: string;
   readonly runnerTemp: string;
   readonly env?: Readonly<Record<string, string>>;
   readonly signal: AbortSignal;
-  readonly killGraceMs: number;
+  readonly killGraceMs?: number;
 }
 
 /**
  * 每个步骤在自己的进程组里运行（detached）。命令本身退出后立刻回收组里残留的子进程（例如没关掉的 Electron），
  * 和 GitHub 任务结束时清理孤儿进程一致；中断时整组 SIGTERM，宽限期后 SIGKILL。
  */
-function runCommand(input: CommandInput): Promise<boolean> {
+export function runCommand(input: CommandInput): Promise<boolean> {
+  const killGraceMs = input.killGraceMs ?? 10_000;
   const invocation = shellCommand(input.step.shell, input.command)!;
   mkdirSync(input.runnerTemp, { recursive: true });
   const log = createWriteStream(input.logFile);
@@ -163,7 +164,7 @@ function runCommand(input: CommandInput): Promise<boolean> {
     const abort = () => {
       if (!pid) return;
       signalGroup(pid, 'SIGTERM');
-      escalation = setTimeout(() => signalGroup(pid, 'SIGKILL'), input.killGraceMs);
+      escalation = setTimeout(() => signalGroup(pid, 'SIGKILL'), killGraceMs);
       escalation.unref();
     };
     if (input.signal.aborted) abort();
@@ -175,7 +176,7 @@ function runCommand(input: CommandInput): Promise<boolean> {
       // 命令已退出，组里残留的子进程可能还占着输出管道，不回收的话 close 永远等不到。
       if (!pid) return;
       signalGroup(pid, 'SIGTERM');
-      leftover = setTimeout(() => signalGroup(pid, 'SIGKILL'), input.killGraceMs);
+      leftover = setTimeout(() => signalGroup(pid, 'SIGKILL'), killGraceMs);
       leftover.unref();
     });
     child.on('error', error => log.write(`\n[spawn error] ${error.message}\n`));
@@ -218,7 +219,6 @@ interface Running {
 export async function runLocalCiPlan(plan: LocalCiPlan, options: RunOptions): Promise<LocalCiRunOutcome> {
   const lanes = buildLocalCiLanes(plan, { testWorkers: options.testWorkers, schedule: options.schedule });
   const started = Date.now();
-  const killGraceMs = options.killGraceMs ?? 10_000;
   const results: (LocalCiStepResult | undefined)[] = new Array(plan.steps.length);
   const mergedTestRuns: LocalCiMergedTestRun[] = [];
   const finished = new Map<string, { readonly ok: boolean; readonly key: string }>();
@@ -333,7 +333,7 @@ export async function runLocalCiPlan(plan: LocalCiPlan, options: RunOptions): Pr
     options.onStart({ label, step, unit, elapsedMs: startedAtMs });
     const suffix = unit.shardMerge ? '-merged-shards' : '';
     const logFile = path.join(options.logDirectory, `${String(index + 1).padStart(3, '0')}-${slug(step.job)}-${slug(step.name)}${suffix}.log`);
-    const promise = runCommand({ step, command, root: options.root, logFile, runnerTemp: state.runnerTemp, env: options.env, signal: options.signal, killGraceMs }).then(ok => {
+    const promise = runCommand({ step, command, root: options.root, logFile, runnerTemp: state.runnerTemp, env: options.env, signal: options.signal, killGraceMs: options.killGraceMs }).then(ok => {
       const durationMs = Date.now() - started - startedAtMs;
       running.delete(fingerprint);
       finished.set(fingerprint, { ok, key: step.key });
@@ -398,7 +398,7 @@ export async function runLocalCiPlan(plan: LocalCiPlan, options: RunOptions): Pr
   // 所有步骤都结束后才重跑，此时没有任何其他步骤占用机器，才谈得上“隔离”。
   for (const failed of failedMergedRuns) {
     if (options.signal.aborted) break;
-    const isolatedRerun = await rerunFailedFilesInIsolation(failed, options, killGraceMs);
+    const isolatedRerun = await rerunFailedFilesInIsolation(failed, options);
     const primary = results[failed.index];
     if (!isolatedRerun || !primary?.failureDigest) continue;
     results[failed.index] = { ...primary, failureDigest: { ...primary.failureDigest, isolatedRerun } };
@@ -419,7 +419,7 @@ interface FailedMergedRun {
  * 只用于诊断：本轮仍判失败，结果记进摘要，让“先红后绿”的用例留在历史里，作为改成独占执行的依据。
  * 失败文件过多（多半是确定性失败）或没有解析出失败文件时不重跑。
  */
-async function rerunFailedFilesInIsolation(failed: FailedMergedRun, options: RunOptions, killGraceMs: number): Promise<LocalCiIsolatedRerun | undefined> {
+async function rerunFailedFilesInIsolation(failed: FailedMergedRun, options: RunOptions): Promise<LocalCiIsolatedRerun | undefined> {
   const files = failed.digest.failedTestFiles;
   if (files.length === 0 || files.length > LOCAL_CI_FAILURE_DIGEST_LIMITS.isolatedRerunFiles) return undefined;
   const command = isolatedVitestCommand(failed.command, files);
@@ -433,7 +433,7 @@ async function rerunFailedFilesInIsolation(failed: FailedMergedRun, options: Run
     runnerTemp: path.join(options.logDirectory, 'runner-temp', 'isolated-rerun'),
     env: options.env,
     signal: options.signal,
-    killGraceMs,
+    killGraceMs: options.killGraceMs,
   });
   return { files, command, outcome: ok ? 'success' : 'failure', durationMs: Date.now() - started, log };
 }

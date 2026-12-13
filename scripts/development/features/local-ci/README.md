@@ -61,6 +61,14 @@
 
 **进程回收**：每一步在自己的进程组里运行；命令退出后回收组里残留的子进程，中断时整组 SIGTERM，宽限期后 SIGKILL，等所有组退出再回收检出。
 
+## 前端快速验收
+
+macOS 干净全量默认执行这道本地门禁。临时检出建好后，在安装和构建前，调用[前端套件入口](../../../e2e/frontend-suite/local-ci.mjs)，按检出提交与 `origin/main` 的共同祖先固定场景 ID。路径映射只在[场景定义](../../../e2e/frontend-suite/definitions/scenarios.mjs)维护。纯文档、空差异和没有关联场景的改动会报告原因，不启动探针。缺少参照或登记不完整会报错。Windows 和 Linux 明示“不在本平台运行”。
+
+等工作流的负载敏感步骤和隔离重跑全部结束，再串行执行选中场景。只读[本机平台基线](../../../e2e/README.md#关键画面与基线)，缺图、差异超限、失败、漏跑、跳过或缺少本轮回执都会阻止全量通过。即使代码相同，参照提交和本机基线也可能变化，因此前端结果不参与执行线复用。旧线全部沿用时，按需补装锁定依赖和构建开发产物。
+
+总回执的 `frontendPlan` 记录共同祖先、原因、ID 和选择用时，`results` 的 `local/frontend-quick` 记录执行用时、结果和验收目录。逐项耗时与截图差异见该目录的 `summary.json`。`--changed`、`--job`、`--workflow`、`--in-place`、`--working-copy` 和 `ci:quick` 都不启动这一步。手动复现见[按改动运行前端快速验收](../../../e2e/frontend-suite/README.md)，完整套件留到发布前单独运行。
+
 ## 用例耗时预算
 
 GitHub 的 macOS 测试分片（2 个 worker）比本机慢 4–5 倍，本机 1 秒多的用例到那边会贴着 5 秒的默认上限、时过时不过。本地 CI 在汇总末尾列出耗时贴近自己超时上限的用例，推送前就能看到：
@@ -133,6 +141,7 @@ pnpm run ci:local --no-reuse             # 不沿用之前的通过结果，全�
 - `definitions/localCiReuse.ts`、`functions/localCiLaneReuse.ts`、`orchestration/readLocalCiReuseSources.ts`：相同输入不重跑的输入键、来源选择、线回执与读取来源。
 - `orchestration/withLocalCiLock.ts`：跨工作目录的全量互斥与等待提示。
 - `orchestration/prepareLocalCiCheckout.ts`：临时干净检出。
+- `orchestration/localCiFrontend.ts`：在检出中选择前端快速场景、串行运行并核对本次回执。
 - `definitions/localCiRetention.ts`、`functions/selectLocalCiRunsToPrune.ts`、`orchestration/pruneLocalCiRuns.ts`：运行结果保留规则、纯函数判定与实际清理。
 - `definitions/localCiFailureDigest.ts`、`functions/summarizeLocalCiFailure.ts`：失败摘要的结构、长度上限，以及从步骤日志生成摘要的纯函数。
 - `definitions/localCiHistory.ts`、`functions/buildLocalCiHistoryEntry.ts`：运行历史的行格式、负载汇总与从步骤结果生成历史行的纯函数。

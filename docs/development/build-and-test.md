@@ -203,7 +203,7 @@ pnpm 缓存仍由 `setup-node` 管理，缺少任意缓存时均从正式锁文�
 
 Canvas 的 Ubuntu 绘制任务从当轮 APT 索引读取 `fonts-noto-cjk` 的版本与 SHA-256，只缓存对应的 `.deb`。命中后仍核对摘要并通过 APT 安装，Xvfb、Electron 系统依赖及绘制验收照常执行。
 
-对话界面回归（Conversation Regression）只在 macOS 运行：用 Desktop 探针启动隔离的真实 Desktop，外部模型换成本机回环脚本，跑[业务验收入口](./acceptance-scenarios.md)里两篇对话同时运行的场景，全程 Renderer 不得出现异常。探针按源码新旧自动补构建，证据目录随任务上传；`ci:local` 全量运行时它在最后独占执行。
+对话界面回归（Conversation Regression）只在 macOS 运行：用 Desktop 探针启动隔离的真实 Desktop，外部模型换成本机回环脚本，跑[业务验收入口](./acceptance-scenarios.md)里两篇对话同时运行的场景，全程 Renderer 不得出现异常。探针按源码新旧自动补构建，证据目录随任务上传。`ci:local` 将对话实跑安排在负载敏感阶段。
 
 连续推送只取消同一 PR 的旧运行。main 使用独立运行分组，保证每次提交都保留完整检查。
 不对 Markdown 做整体路径排除：Skill、提示词、发行说明和部分测试输入也是 Markdown。
@@ -300,7 +300,7 @@ Sharp 的公开入口可能是 JavaScript loader；PE 架构校验通过共享
 
 在 macOS 上用 `pnpm -s test:frontend:e2e --suite quick` 串行重跑常规隐藏窗口场景。首次使用在交互终端加 `--update-baseline`，逐张核对后确认。日常只读比对，缺图会失败。运行 `pnpm -s test:frontend:e2e --suite full --list` 查看全部脚本、断点和外部条件，去掉 `--list` 执行。两套都能用 `--plugin knowledge` 或 `--case <场景名>` 缩小范围。
 
-逐项耗时、结果与未执行原因见输出目录的 `summary.json`。退出码 2 表示仍有未运行项。完整套件涉及制品重建、大数据量和故障注入，按[前端验收清单](../../scripts/e2e/README.md)准备独立环境。该统一入口手动运行，现有 `ci:local` 的场景保持原有安排。
+macOS [全量本地 CI](../../scripts/development/features/local-ci/README.md#前端快速验收)按干净检出的改动自动运行快速场景。用 `pnpm -s test:frontend:e2e --changed --list` 预览包含未提交改动的选择，去掉 `--list` 运行。逐项耗时、结果与未执行原因见输出目录的 `summary.json`。退出码 2 表示仍有未运行项。完整套件涉及制品重建、大数据量和故障注入，发布前按[前端验收清单](../../scripts/e2e/README.md)准备独立环境单独运行。
 
 优先运行 `pnpm -s probe up` 启动独立的真实 Desktop，随后用 `snapshot` 定位界面、
 `shot` 截图、`logs` 查错。拖动类验收使用逐步采样和跟手断言，动效可用曲线或定格拼图取证。

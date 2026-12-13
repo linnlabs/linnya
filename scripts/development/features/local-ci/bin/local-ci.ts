@@ -18,6 +18,7 @@ import type { LocalCiLaneReuse, LocalCiToolchain } from '../definitions/localCiR
 import { readLocalCiReuseSources } from '../orchestration/readLocalCiReuseSources';
 import { resolveLocalCiParallelism, type LocalCiParallelism } from '../functions/pickLocalCiStarts';
 import { prepareLocalCiCheckout, pruneOrphanedLocalCiCheckouts } from '../orchestration/prepareLocalCiCheckout';
+import type { planLocalCiFrontend } from '../orchestration/localCiFrontend';
 import { withLocalCiLock } from '../orchestration/withLocalCiLock';
 import { pruneLocalCiRuns } from '../orchestration/pruneLocalCiRuns';
 import { LOCAL_CI_KEEP_RUNS, LOCAL_CI_RECEIPT_KEEP_DAYS } from '../definitions/localCiRetention';
@@ -34,6 +35,7 @@ import {
   runLocalCiPlan,
   writeLocalCiSummary,
   type LocalCiRunOutcome,
+  type LocalCiStepResult,
 } from '../orchestration/runLocalCiPlan';
 
 const USAGE = `用法：pnpm run ci:local [选项]
@@ -151,6 +153,19 @@ function undeclaredSteps(plan: ReturnType<typeof buildLocalCiPlan>, parallelism:
     });
 }
 
+function printStep(result: LocalCiStepResult, started: number): void {
+  // 沿用上次结果的线已在开头按线列出，不逐步刷屏。
+  if (result.outcome === 'skipped' || result.reusedRun) return;
+  const mark = result.outcome === 'success' ? '✓' : '✗';
+  const note = result.note ? `（${result.note}）` : '';
+  const clock = formatClock(Date.now() - started);
+  console.log(`${mark} [${clock}] ${result.jobLabel} › ${result.name}  ${formatDuration(result.durationMs)}${note}`);
+  if (result.outcome === 'failure' && result.failureDigest) {
+    for (const line of formatLocalCiFailureDigest(result.failureDigest)) console.log(`    ${line}`);
+    console.log(`    完整日志：${result.log}`);
+  }
+}
+
 export async function runLocalCi(repositoryRoot: string, argv: readonly string[]): Promise<number> {
   const options = parseArgs(argv);
   if (!options) {
@@ -182,6 +197,9 @@ async function executeLocalCi(repositoryRoot: string, options: Options, fullScop
   });
   if (options.list) {
     printPlan(plan, parallelism);
+    if (fullScope && !options.inPlace) {
+      console.log(`\n前端快速验收：${process.platform === 'darwin' ? '按干净检出与 origin/main 的差异选取，隔离重跑后串行执行' : '不在本平台运行'}`);
+    }
     return 0;
   }
   if (!plan.steps.some(step => !step.localSkip)) {
@@ -247,10 +265,19 @@ async function executeLocalCi(repositoryRoot: string, options: Options, fullScop
   const loadTimer = setInterval(() => loadSamples.push(os.loadavg()[0]!), LOCAL_CI_LOAD_SAMPLE_MS);
   loadTimer.unref();
   let outcome: LocalCiRunOutcome = { results: [], mergedTestRuns: [] };
+  const requiresFrontend = fullScope && checkout.clean;
+  let frontendPlan: ReturnType<typeof planLocalCiFrontend> | undefined;
   // 调度本身出错时没有完整结果，不能写出“通过”的回执。
   let completed = false;
   try {
-    outcome = await runLocalCiPlan(plan, {
+    // 检出还没有任何构建产物时固定计划。定向、预检与工作副本运行都不加载前端门禁。
+    const frontend = requiresFrontend ? await import('../orchestration/localCiFrontend') : undefined;
+    frontendPlan = frontend?.planLocalCiFrontend(checkout.root);
+    if (frontendPlan) {
+      const base = frontendPlan.base ? `与 origin/main 的共同祖先 ${frontendPlan.base.slice(0, 9)} 比较，` : '';
+      console.log(`前端快速验收：${base}${frontendPlan.reason}，${frontendPlan.ids.join('、') || '跳过'}`);
+    }
+    const context = {
       root: checkout.root,
       logDirectory,
       // 只跨干净检出保留锁定的下载包，每轮仍在自己的 extraResources 解包并验收。
@@ -264,28 +291,27 @@ async function executeLocalCi(repositoryRoot: string, options: Options, fullScop
         [TEST_TIME_BUDGET_DIR_ENV]: testTimeBudgetDirectory,
       },
       signal: controller.signal,
+    };
+    outcome = await runLocalCiPlan(plan, {
+      ...context,
       concurrency: parallelism.concurrency,
       loadSensitiveConcurrency: parallelism.loadSensitiveConcurrency,
       testWorkers: parallelism.testWorkers,
       reusedLanes,
       onStart: event => console.log(`… [${formatClock(event.elapsedMs)}] ${event.label} › ${event.step.name}  (${event.unit.kind})`),
-      onStep: (result, step) => {
-        // 沿用上次结果的线已在开头按线列出，不逐步刷屏。
-        if (result.outcome === 'skipped' || result.reusedRun) return;
-        const mark = result.outcome === 'success' ? '✓' : '✗';
-        const note = result.note ? `（${result.note}）` : '';
-        const clock = formatClock(Date.now() - started);
-        console.log(`${mark} [${clock}] ${step.jobLabel} › ${step.name}  ${formatDuration(result.durationMs)}${note}`);
-        if (result.outcome === 'failure' && result.failureDigest) {
-          for (const line of formatLocalCiFailureDigest(result.failureDigest)) console.log(`    ${line}`);
-          console.log(`    完整日志：${result.log}`);
-        }
-      },
+      onStep: result => printStep(result, started),
       onIsolatedRerun: (result, rerun) => {
         console.log(`\n隔离重跑 ${result.jobLabel} › ${result.name} 的 ${rerun.files.length} 个失败文件：${rerun.outcome === 'success' ? '通过' : '仍失败'}（${formatDuration(rerun.durationMs)}）\n    ${rerun.log}`);
       },
     });
-    completed = true;
+    // 所有执行线（包括隔离重跑）已退出。即使整轮沿用了旧线，也必须用本机当前基线重验。
+    if (frontend && frontendPlan && !controller.signal.aborted) {
+      if (frontendPlan.ids.length) console.log(`… [${formatClock(Date.now() - started)}] 前端快速验收 ${frontendPlan.ids.join('、')}`);
+      const result = await frontend.runLocalCiFrontend(frontendPlan, context);
+      printStep(result, started);
+      outcome = { ...outcome, results: [...outcome.results, result] };
+    }
+    completed = outcome.results.length === plan.steps.length + Number(requiresFrontend);
   } finally {
     clearInterval(loadTimer);
     const { results, mergedTestRuns } = outcome;
@@ -302,7 +328,7 @@ async function executeLocalCi(repositoryRoot: string, options: Options, fullScop
       fullScope,
       // 只有不加 --workflow / --job、计划里每一步都有结果的干净检出才代表“全部 CI 在这份代码上通过”。
       // 测试分片只在覆盖 1..N 每一片时才合并，覆盖记录见 mergedTestRuns。
-      fullRun: fullScope && results.length === plan.steps.length,
+      fullRun: fullScope && completed,
       passed: completed && failures.length === 0 && !controller.signal.aborted,
       durationMs: finished - started,
       interrupted: controller.signal.aborted,
@@ -319,6 +345,7 @@ async function executeLocalCi(repositoryRoot: string, options: Options, fullScop
       lanes: summarizeLocalCiLanes(lanes, results, reusedLanes),
       results,
       mergedTestRuns,
+      frontendPlan,
       skippedJobs: plan.skippedJobs,
       evidence,
       testTimeBudget,
@@ -350,7 +377,7 @@ async function executeLocalCi(repositoryRoot: string, options: Options, fullScop
     }
     if (evidence.length) console.log(`失败证据已复制到：${path.join(logDirectory, 'evidence')}`);
     console.log(`汇总：${summaryFile}`);
-    process.exitCode = completed && !failures.length && !controller.signal.aborted ? 0 : 1;
+    process.exitCode = runFacts.passed ? 0 : 1;
   }
   return process.exitCode ?? 0;
 }

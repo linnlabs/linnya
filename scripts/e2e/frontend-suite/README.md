@@ -2,7 +2,7 @@
 
 在仓库根目录运行 `pnpm -s test:frontend:e2e --changed --list`，先看共同祖先、选择原因和场景名。去掉 `--list` 后，入口按清单顺序串行运行选中的场景。使用隐藏窗口和合成数据，结果与退出码见[前端验收清单](../README.md#选套件和重跑)。
 
-这是手动入口。`ci:quick`、`ci:local --changed` 和全量 `ci:local` 都不会自动启动这组场景。发布前用 `pnpm -s test:frontend:e2e --suite full` 单独跑完整套件。
+macOS 的[全量本地 CI](../../development/features/local-ci/README.md#前端快速验收)默认在干净检出中按同一套规则选场景，只看已提交的改动。构建前固定场景 ID，工作流和隔离重跑结束后再串行执行，不复用上次的前端结果。`ci:quick`、`ci:local --changed`、定向检查、`--working-copy` 和 `--in-place` 不启动这组场景。发布前用 `pnpm -s test:frontend:e2e --suite full` 单独跑完整套件。
 
 ## 选择规则
 
