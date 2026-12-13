@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { closeSync, openSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, openSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultOptions, probeStartupMs, ProbeError, repoRoot } from '../definitions/probeContract.mjs';
@@ -168,8 +168,13 @@ export function changeProbeInstance(command, options, {
     if (command === 'stop') return stop(root, clean, discardClone);
     if (command === 'restart') {
       const old = readSession(root);
+      // 已回收的实例可能只剩探索摘要。不能让 start 补建空目录，把新 profile 当成原实例。
+      if (!old || !existsSync(join(root, 'workspace')) || !existsSync(join(root, 'user-data'))) {
+        throw new ProbeError('NOT_FOUND', `没有可重启的完整实例：${root}`,
+          '请用 pnpm -s probe status --all 核对实例名。需要新建实例时使用 up。');
+      }
       await stop(root, false);
-      return start(root, { ...defaultOptions, ...old?.options, ...options }, { fresh, noBuild });
+      return start(root, { ...defaultOptions, ...old.options, ...options }, { noBuild });
     }
     return start(root, { ...defaultOptions, ...options }, { fresh, noBuild, cloneData, prepareClone });
   });

@@ -3,7 +3,7 @@ import { defaultOptions, ProbeError } from '../definitions/probeContract.mjs';
 
 const definitions = {
   up: { string: ['mode', 'window', 'size', 'entry', 'clone-data', 'scheduled-tasks-clock', 'scheduled-tasks-timezone', 'message-boxes'], boolean: ['fresh', 'no-build', 'scheduled-tasks', 'explore'] },
-  restart: { string: ['mode', 'window', 'size', 'scheduled-tasks-clock', 'scheduled-tasks-timezone', 'message-boxes'], boolean: ['fresh', 'no-build', 'scheduled-tasks', 'explore'] },
+  restart: { string: ['mode', 'window', 'size', 'scheduled-tasks-clock', 'scheduled-tasks-timezone', 'message-boxes'], boolean: ['no-build', 'scheduled-tasks', 'explore'] },
   'scheduled-clock': { string: ['clock', 'timezone'] },
   status: { boolean: ['all', 'attach'] },
   stop: { boolean: ['clean'] },
@@ -54,6 +54,7 @@ const commandAliases = {
   log: 'logs', tap: 'click', fill: 'type', input: 'type', key: 'press',
 };
 const optionAliases = {
+  fresh: '清空隔离数据须先停止对应实例，再显式执行 up --fresh。',
   out: '截图与录制的文件在结果的 artifacts[].path，不需要指定输出路径。',
   output: '截图与录制的文件在结果的 artifacts[].path，不需要指定输出路径。',
   path: '截图与录制的文件在结果的 artifacts[].path，不需要指定输出路径。',

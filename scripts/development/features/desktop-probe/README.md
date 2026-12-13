@@ -18,7 +18,7 @@
 
 | 命令 | 用法 |
 | --- | --- |
-| `up` / `restart` | `--name <实例>`、`--window hidden\|inactive\|visible`、`--mode dev\|bundled`、`--size 1400x900`、`--fresh`、`--no-build`。默认 `dev` 加载当前工作区的开发插件。仅在停止后用 `up --fresh` 清空隔离数据。用 `restart` 应用新启动选项。 |
+| `up` / `restart` | `--name <实例>`、`--window hidden\|inactive\|visible`、`--mode dev\|bundled`、`--size 1400x900`、`--no-build`。默认 `dev` 加载当前工作区的开发插件。`restart` 保留原实例，找不到会话、Workspace 或 user-data 时返回 `NOT_FOUND`。清空数据须先停止实例，再用 `up --fresh`。 |
 | `up --explore` / `restart --explore` | 启用探索模式。Main 记录系统打开与原生弹窗请求，独立的 Vite 实例在 Vue 模板上标记源码位置。读取用 `effects`、`source-ledger` 和 `discover`。用法与拦截清单见[入口探索](./exploration.md)。 |
 | `effects` / `reply-message-box` | `effects [--since <cursor>]` 读取探针系统调用。用 `up --message-boxes manual` 或 `restart --message-boxes manual` 让带父窗口的消息框等待作答，再用 `reply-message-box <id> <按钮编号>` 选择按钮。 |
 | `seed s2\|s4` / `explore sidebar\|overview\|settings` | 用唯一 `--name` 创建停止的合成种子，或用 `--from <种子名>` 分叉执行专项检查和可见入口遍历。用 `--max-actions` 和 `--max-seconds` 限制整个试点。输出覆盖账本、文案候选、逐状态整窗 PNG 和分组索引。见[入口探索](./exploration.md#最小-l0-试点)。 |
@@ -65,6 +65,7 @@
 - `pnpm run test:desktop-probe` 运行输入合同、隔离边界、探索模式和实例回收（假实例目录、真实进程身份与 SQLite 锁）检查，再跑玩具 Electron。验收含可信点击、中文输入、编辑快捷键、逐步拖动、延迟两帧的过渡、定格一致性、监听读取、悬停发现、看管器强杀及锁接管。
 - `pnpm run test:desktop-probe:real` 在真实 Linnya 验证知识库跳转、项目夹具、真实筛选菜单定格、隐藏及 inactive 的设置提示、逐步列宽、Slides、实际窗口尺寸和异常退出后的进程清理。
 - `pnpm run test:desktop-probe:idle` 让真实隐藏实例空闲 10 分钟，验证帧率、定时器和截图。
+- `node scripts/development/features/desktop-probe/acceptance/model-retention.acceptance.mjs` 在隐藏实例注册合成模型，核对重启保留凭据、缺凭据时模型仍在但不可用、重启不能清空或重建已回收的实例。只检查凭据文件是否存在，不采集内容。
 - 场景脚本复用 CDP 与动作模块。交互回归继续走真实应用的正式导航、读写和持久化合同。
 
 探针位于开发脚本层，产品代码与安装包不依赖它。Electron 升级时先跑玩具验收检查窗口拦截、调试协议与截图行为。
