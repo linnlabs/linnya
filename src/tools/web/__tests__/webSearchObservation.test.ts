@@ -1,3 +1,4 @@
+import { isRecord } from '@linnya/foundation';
 import { describe, expect, it, vi } from 'vitest';
 import type { ToolContext } from '../../types';
 import type { WebEvidenceWriter } from '../shared/ports/webEvidenceWriter';
@@ -49,10 +50,6 @@ function createTool(results: WebSearchResult[]): WebSearchTool {
     save: vi.fn().mockResolvedValue({ bundleId: '0123456789abcdef' }),
   };
   return new WebSearchTool({ provider, evidenceWriter });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 function readObservation(raw: string): string {

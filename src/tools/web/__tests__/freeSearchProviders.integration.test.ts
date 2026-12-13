@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { isRecord } from '@linnya/foundation';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { WebSearchServiceRequest } from '../websearch/definitions/webSearchService';
 import { localHttpFetch } from '../../../infra/adapters/web-fetch/localHttpFetchAdapter';
@@ -12,10 +13,6 @@ function readBody(request: IncomingMessage): Promise<string> {
     request.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     request.on('error', reject);
   });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 function respondJson(response: ServerResponse, value: unknown): void {

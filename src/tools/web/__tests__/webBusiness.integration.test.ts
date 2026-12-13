@@ -1,3 +1,4 @@
+import { isRecord } from '@linnya/foundation';
 import { DeepWebSearchResultSchema } from '@app/schemas';
 import { createToolContextFixture } from '@linnlabs/linnkit/testkit';
 import { createChildRunHarness } from 'src/app-hosts/linnya/testkit/agent-harness/childRunHarness';
@@ -84,10 +85,6 @@ function createReadService(baseUrl: string): WebReadServiceRequest {
     baseUrl,
     apiKey: 'fixture-key',
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 function readRecord(value: unknown, key: string): Record<string, unknown> {

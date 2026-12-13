@@ -1,6 +1,7 @@
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isRecord } from '@linnya/foundation';
 import type { WebSearchServiceRequest } from '../../../src/tools/web/websearch/definitions/webSearchService';
 import { setWorkspaceRoot, resetWorkspaceRootToDefault } from '../../../src/shared/utils/pathManager';
 import { resolveEvidenceFromBundles } from '../../../src/domains/evidence';
@@ -66,10 +67,6 @@ function createConfig(provider: RunnerOptions['provider']): WebSearchServiceRequ
 
 function createProvider(options: RunnerOptions): WebSearchProvider {
   return createWebSearchProviderFromConfig(createConfig(options.provider));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 function readCitations(output: string): Array<Record<string, unknown>> {
