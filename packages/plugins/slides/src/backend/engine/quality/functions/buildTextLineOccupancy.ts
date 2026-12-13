@@ -1,5 +1,5 @@
 import { PPTX_DEFAULT_TEXT_INSET, resolveVerticalLineColumn } from '@plugin/slides/shared/textLayout';
-import type { SlideElementInfo } from '@plugin/slides/shared/presentationInfo';
+import type { PositionedElement } from '../definitions/layoutLint.js';
 
 export interface FinalTextLineOccupancy {
   readonly paragraphIndex: number;
@@ -12,7 +12,7 @@ export interface FinalTextLineOccupancy {
  * 只消费共享排版引擎已经决定的 slice 坐标，不拿整个文本框冒充文字区域。
  */
 export function buildFinalTextLineOccupancies(
-  element: SlideElementInfo & { position: NonNullable<SlideElementInfo['position']> },
+  element: PositionedElement,
 ): FinalTextLineOccupancy[] {
   const layout = element.textLayout;
   if (!layout) return [];

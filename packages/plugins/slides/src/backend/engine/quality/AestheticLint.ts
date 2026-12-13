@@ -1,31 +1,7 @@
 /**
- * AestheticLint
- *
- * 扩展 LayoutLint，增加审美维度的检查：
- * - 文本密度
- * - 视觉层级
- * - 留白平衡
- * - 色彩一致性
- * - 页面重复检测
- *
- * 设计原则：
- * - 基于 PresentationInfo 运行，不依赖 DSL
- * - 每条规则独立，可单独启用/禁用
- * - 输出结构化 issue，可被自动修正回路消费
- *
- * **拆分约束**（详见 [`./aesthetic/README.md`](./aesthetic/README.md)）：
- * - 类型 / 阈值：`./aesthetic/{types,thresholds}.ts`
- * - 通用 lint 规则（纯函数）：`./aesthetic/lintRules.ts`
- * - 图表可读性规则（纯函数）：`./aesthetic/chartReadability.ts`
- * - 色彩采样 / 主色：`./aesthetic/colorSampling.ts`
- * - 元素小工具：`./aesthetic/elementUtils.ts`
- * - 重复检测：`./aesthetic/repetition.ts`
- * - 指标：`./aesthetic/metrics.ts`
- *
- * 主类只做编排：page-level 规则在 slide loop 里依次调，
- * deck-level 规则跨 slide 累计后调，最后合并可复算 metrics。
- * 新增 page-level 规则只需在 `aesthetic/lintRules.ts` 加一个 export function，
- * 在下面 `lint()` 的 slide-loop 里挂上即可——主类不再增长。
+ * 先收集全部布局问题，再逐页执行审美规则，最后追加全稿规则和重复检测。
+ * 同一页的配色检查和跨页主色统计共用一次采样。诊断编号取决于追加顺序，
+ * 新规则在对应规则族中定义，在这里显式安排次序，见 aesthetic/README.md。
  */
 
 import { flattenSlideElements, type PresentationInfo } from '@plugin/slides/shared/presentationInfo';
@@ -34,24 +10,21 @@ import { LayoutLint } from './LayoutLint.js';
 import { pickPrimaryHue, samplePageChromaticColors } from './aesthetic/colorSampling.js';
 import { lintChartReadability } from './aesthetic/chartReadability.js';
 import {
-  lintEdgeMargins,
-  lintElementCount,
-  lintFontFamilyConsistency,
-  lintFontDelivery,
-  lintFontFamilySubstitution,
-  lintFontStyleSubstitution,
-  lintFontSizeFloor,
-  lintFontSizeTiers,
-  lintHierarchy,
-  lintImageAspect,
-  lintImageResolution,
-  lintPaletteDiversity,
-  lintPrimaryHueDrift,
   lintTextDensity,
+  lintHierarchy,
+  lintElementCount,
   lintVisualAnchor,
-  lintUnusedContentArea,
-  lintWhitespace,
-} from './aesthetic/lintRules.js';
+} from './aesthetic/compositionRules.js';
+import { lintUnusedContentArea, lintWhitespace, lintEdgeMargins } from './aesthetic/spacingRules.js';
+import { lintFontSizeFloor, lintFontSizeTiers } from './aesthetic/fontSizeRules.js';
+import {
+  lintFontFamilyConsistency,
+  lintFontFamilySubstitution,
+  lintFontDelivery,
+  lintFontStyleSubstitution,
+} from './aesthetic/fontFamilyRules.js';
+import { lintPaletteDiversity, lintPrimaryHueDrift } from './aesthetic/paletteRules.js';
+import { lintImageAspect, lintImageResolution } from './aesthetic/imageRules.js';
 import { analyzeSlideRepetition } from './aesthetic/repetition.js';
 import { lintTextContrast } from './aesthetic/textContrast.js';
 import type { TextBackdropRasters } from './definitions/textBackdropRaster.js';

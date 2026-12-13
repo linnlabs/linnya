@@ -126,8 +126,6 @@ describe('Anthropic Messages codec conformance', () => {
           usage: {
             output_tokens: 7,
             output_tokens_details: { thinking_tokens: 2 },
-            cache_creation_input_tokens: 2,
-            cache_read_input_tokens: 3,
           },
         }),
         JSON.stringify({ type: 'message_stop' }),

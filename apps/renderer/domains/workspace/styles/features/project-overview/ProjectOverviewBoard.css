@@ -1,0 +1,83 @@
+/* 看板所在页面的留白、空状态与说明；看板本身（每列等宽、卡片是纸）的外观在组件库的 BOARD_CLASSES。 */
+.project-overview__board-wrap {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--project-overview-content-width) + 2 * var(--project-overview-gutter));
+  margin: 0 auto;
+  padding: var(--space-3) var(--project-overview-gutter) var(--space-8);
+}
+
+.project-overview__board-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  max-width: 440px;
+  margin: var(--space-10) auto;
+  padding: var(--space-8) var(--space-6);
+  border: var(--border-width-hairline) dashed var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-bg-subtle);
+  text-align: center;
+}
+
+.project-overview__board-empty-text {
+  margin: 0;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text-secondary);
+}
+
+.project-overview__board-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+/* 列头图标按阶段上色：进度含义属于项目概览，看板外观在组件库的 BOARD_CLASSES。 */
+.project-overview-board__stage-icon--unset {
+  color: var(--color-text-tertiary);
+}
+
+.project-overview-board__stage-icon--todo {
+  color: var(--color-text-secondary);
+}
+
+.project-overview-board__stage-icon--in-progress {
+  color: var(--color-info);
+}
+
+.project-overview-board__stage-icon--done {
+  color: var(--color-success);
+}
+
+.project-overview__board-note {
+  margin: var(--space-4) 0 0;
+  font-size: var(--font-size-footnote);
+  color: var(--color-text-tertiary);
+}
+
+.project-overview__board-area {
+  position: relative;
+}
+
+/*
+ * 各列都没有卡片时，说明盖在列头下方的空白区正中（不挡列头，也不拦拖放：没有卡片可拖）。
+ * 列头占一行 body 行高加 space-2 下边距，其余高度由列的 min-height 撑出。
+ */
+.project-overview__board-area.is-empty .project-overview__board-note {
+  position: absolute;
+  inset: calc(var(--line-height-body) + var(--space-2)) 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0 var(--space-6);
+  font-size: var(--font-size-body);
+  color: var(--color-text-secondary);
+  text-align: center;
+  pointer-events: none;
+}
