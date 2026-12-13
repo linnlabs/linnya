@@ -29,7 +29,13 @@ quality/
     ├── elementUtils.ts          # 元素几何/文本辅助纯规则
     ├── colorSampling.ts         # 页面色彩采样
     ├── chartReadability.ts      # 图表身份与标签容量规则
-    ├── lintRules.ts             # aesthetic lint 规则
+    ├── compositionRules.ts      # 密度、层级、元素数量与视觉锚点
+    ├── spacingRules.ts          # 留白平衡、正文空置与贴边
+    ├── fontSizeRules.ts         # 字号下限与层级
+    ├── fontFamilyRules.ts       # 字体族、替换、交付与字形样式
+    ├── paletteRules.ts          # 单页色相与全稿主色漂移
+    ├── imageRules.ts            # 图片拉伸与有效分辨率
+    ├── functions/               # 正文空档、字号、字体使用和图片几何计算
     ├── directionRules.ts        # theme.direction 声明的背景、字体与颜色贯彻检查
     ├── repetition.ts            # 相邻页结构与文本重复检测
     └── metrics.ts               # 可复算的规则命中与相邻页相似度指标
@@ -39,10 +45,10 @@ quality/
 
 ```text
 PresentationInfo 或 LintInfo
-  -> LayoutLint
   -> AestheticLint
-       -> aesthetic/lintRules
-       -> aesthetic/chartReadability
+       -> LayoutLint
+       -> 逐页审美规则（包括 chartReadability）
+       -> 全稿审美规则
        -> aesthetic/repetition
        -> aesthetic/metrics
   -> inspect feedback: buildStatus + findings
@@ -97,7 +103,7 @@ PresentationRenderModel
 ## 开发规范
 
 - 新 layout 问题 code 放 `LayoutLint.ts` 对应类型和规则，并补最小业务 case。
-- 新 aesthetic 规则先在 `aesthetic/types.ts` 定义 code，再在 `thresholds.ts` 放阈值。单条通用规则放 `lintRules.ts`；图表可读性这类内部共享同一事实与边界的规则族放独立高内聚模块，并由 `AestheticLint` 薄编排接入。
+- 新 aesthetic 规则先在 `aesthetic/types.ts` 定义 code，再在 `thresholds.ts` 放阈值。规则归入对应的[审美规则族](./aesthetic/README.md)，纯计算放 `aesthetic/functions/`。由 `AestheticLint.lint` 显式安排调用顺序，避免改变 finding 编号。
 - 新空间关系语义优先放 `SpatialSemantics.ts`，避免多个 lint 规则各自判断 overlap 是否合理。当前分类会综合 containment、显式组件 parent、线—节点邻接、z-order、opacity、semanticRole 和面积比例；调用方必须传递已有事实，不能退化为只传 kind/box。只有非 slide 的共同 parent 且至少一方为 Shape 时才表示组件装饰关系；另一个明确例外是较低 z-order 的 Shape 完整承载 Chart，此时 Shape 是图表面板。反向层叠、部分覆盖、同页普通顶层元素和组件内的 text-text 重叠都不能因此互相豁免。
 - Frame 编译后会扁平化。lint 与 inspect 都从 `authoringAncestorRefs` 派生最近的 `authoringFrameId`，独立于 render parent，空间分析保留 `svgGraphic` kind。Frame 背景与直属作者子节点按显式父子关系处理；同一可识别 Frame 中，较低层的 SVG 完整承载 Text 且两者都未旋转时归为承载关系。旋转后的轴对齐盒不能证明承载，因此不豁免。无 Frame、不同 Frame、反向层叠、部分覆盖及 text-text 仍接受原有重叠检查，不能仅凭几何相交认定是标签。
 - `origin_stacking` 只聚合同锚点且无法由上述语义解释的独立内容；Group 与显式背景/装饰不参与。Shape path 的外盒可以是共用 viewBox，不能把已声明的装饰路径当成定位失败。细盒的装饰推断仅适用于 Shape，不能豁免小字号文字或窄表格。两个 Text 共用锚点不等于父子容器。
