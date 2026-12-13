@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CONVERSATION_CONTROL_PROTOCOL_VERSION,
   ConversationControlCommandRequestSchema,
   ConversationControlConnectionDescriptorSchema,
   ConversationControlMessagesRequestSchema,
@@ -225,7 +226,7 @@ describe('conversation-control wire contract', () => {
 
   it('连接描述只允许 loopback 和固定长度 session token', () => {
     const base = {
-      protocol_version: 10,
+      protocol_version: CONVERSATION_CONTROL_PROTOCOL_VERSION,
       app_instance_id: 'app-1',
       pid: 123,
       host: '127.0.0.1',

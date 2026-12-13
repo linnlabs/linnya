@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { desktopStartupBundles } from '../../../../build/definitions/desktopDistOutputs.mjs';
 import { listGitFiles } from '../../../../source-analysis/listGitFiles.mjs';
 import { closeSync, existsSync, openSync, statSync } from 'node:fs';
 import { discoverWorkspaceDiskBackendPlugins } from '../../plugin-backend-composition/functions/discoverWorkspaceDiskBackendPlugins.mjs';
@@ -7,7 +8,6 @@ import { ProbeError, repoRoot } from '../definitions/probeContract.mjs';
 import { dependencyInstallMarkers, feedsDesktopBundle, judgeBuildFreshness } from '../functions/desktopBundleSources.mjs';
 import { instancesRoot, withLifecycleLock } from '../infrastructure/instanceStore.mjs';
 
-const outputs = ['dist/main/main.cjs', 'dist/main/preload.js', 'dist/main/app-server-backend.cjs'];
 const buildLog = join(instancesRoot, 'build.log');
 /** 构建锁内单次构建的上限；调用探针的脚本给 up / restart 的进程上限不能比它短。 */
 export const buildTimeoutMs = 10 * 60_000;
@@ -111,7 +111,9 @@ export function buildFreshness(root = repoRoot, { requireBundledPlugins = false 
       .filter(path => feedsDesktopBundle(path)),
     ...dependencyInstallMarkers,
   ].map(path => ({ path, mtimeMs: mtime(root, path) ?? 0 }));
-  const desktopFreshness = judgeBuildFreshness(outputs.map(path => ({ path, mtimeMs: mtime(root, path) })), sources);
+  const desktopFreshness = judgeBuildFreshness(
+    desktopStartupBundles.map(({ output }) => ({ path: output, mtimeMs: mtime(root, output) })), sources,
+  );
   if (desktopFreshness.stale) return desktopFreshness;
   // 主产物齐全也可能启动失败：运行时下载中断只留下没有清单的上一次构建结果。
   return headlessNodeRuntimeFreshness(root);

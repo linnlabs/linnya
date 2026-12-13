@@ -1,13 +1,73 @@
+import { desktopEsbuildTargets } from './desktopEsbuildTargets.mjs';
+
 /**
  * Host 自带的任务 Worker（业务 Worker 随插件 artifact 发布，不在这里）。
- * tsup.worker.config.ts 按它构建，打包按它把产物收进安装包；新增 Worker 只改这里。
+ * tsup.worker.config.ts 按它构建，探针和安装包共用派生的产物清单。
  */
 export const DESKTOP_TASK_WORKER_NAMES = Object.freeze(['audio-processing', 'plugin-runtime', 'semantic-schema']);
+function desktopTaskWorkerFile(name) {
+  return `${name}.worker.cjs`;
+}
+export const DESKTOP_TASK_WORKER_FILES = Object.freeze(DESKTOP_TASK_WORKER_NAMES.map(desktopTaskWorkerFile));
 
 /** 任务 Worker 的源码入口。 */
 export function desktopTaskWorkerEntry(name) {
   return `src/infra/task-queue/workers/${name}.worker.ts`;
 }
+
+// 只共享入口和输出目录。直接加载 tsup 配置会执行构建准备（例如解除编译缓存只读权限）。
+// CLI 与 App Server 一起构建，但 Desktop 不启动 CLI，所以 CLI 入口留在 tsup.backend 配置里。
+export const desktopAppServer = {
+  outDir: 'dist/main',
+  entry: {
+    'app-server-entry': 'src/app-hosts/linnya/app-server-runtime/entry/appServerProcessEntry.ts',
+    'app-server-backend': 'src/app-hosts/linnya/app-server-runtime/entry/appServerBackendEntry.ts',
+  },
+};
+
+export const desktopSandboxRunner = {
+  outDir: 'dist/main/sandbox',
+  entry: {
+    sandboxUtilityProcess:
+      'src/infra/adapters/sandbox-runtime/local-process/child/sandboxUtilityProcess.ts',
+    sandboxEvaluatorProcess:
+      'src/infra/adapters/sandbox-runtime/local-process/evaluator/sandboxEvaluatorProcess.ts',
+  },
+};
+
+export const desktopCommandRunner = {
+  outDir: 'dist/main/commands',
+  entry: {
+    commandRunnerProcess: 'src/infra/adapters/command-runtime/runner/entry/commandRunnerProcess.ts',
+    'commandRunnerProcess.darwin': 'src/infra/adapters/command-runtime/runner/entry/commandRunnerProcess.darwin.ts',
+    'commandRunnerProcess.win32': 'src/infra/adapters/command-runtime/runner/entry/commandRunnerProcess.win32.ts',
+    commandRunnerUtilityProcess: 'src/infra/adapters/command-runtime/runner/child/commandRunnerUtilityProcess.ts',
+    'commandRunnerUtilityProcess.darwin': 'src/infra/adapters/command-runtime/runner/entry/commandRunnerUtilityProcess.darwin.ts',
+    'commandRunnerUtilityProcess.win32': 'src/infra/adapters/command-runtime/runner/entry/commandRunnerUtilityProcess.win32.ts',
+  },
+};
+
+export const measurementWorkerHtml = {
+  source: 'src/electron-main/measurement/worker.html',
+  output: 'dist/main/worker.html',
+};
+
+// 命令入口按平台加载同名后缀包；另一平台的文件不参与本机启动判断。
+function desktopProcessBundles({ outDir, entry }) {
+  return Object.entries(entry)
+    .filter(([name]) => !/(?:\.darwin|\.win32)$/u.test(name) || name.endsWith(`.${process.platform}`))
+    .map(([name, source]) => ({ source, output: `${outDir}/${name}.cjs` }));
+}
+
+/** 独立启动等待文件，探针还检查新鲜度。两条路径必须覆盖同一组 Desktop 产物。 */
+export const desktopStartupBundles = [
+  ...Object.values(desktopEsbuildTargets).map(target => ({ source: target.entryPoints[0], output: target.outfile })),
+  measurementWorkerHtml,
+  ...[desktopAppServer, desktopSandboxRunner, desktopCommandRunner].flatMap(desktopProcessBundles),
+  ...DESKTOP_TASK_WORKER_NAMES.map(name => ({
+    source: desktopTaskWorkerEntry(name), output: `dist/${desktopTaskWorkerFile(name)}`,
+  })),
+];
 
 /**
  * 安装包里的 dist/ 只收 Desktop 自己的构建产物：
@@ -22,5 +82,5 @@ export function desktopTaskWorkerEntry(name) {
 export const DESKTOP_DIST_PACKAGE_ENTRIES = Object.freeze([
   'main',
   'renderer',
-  ...DESKTOP_TASK_WORKER_NAMES.map(name => `${name}.worker.cjs`),
+  ...DESKTOP_TASK_WORKER_FILES,
 ]);

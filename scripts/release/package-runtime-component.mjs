@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -14,13 +13,19 @@ import { repoRoot } from './plugin-release-targets.mjs';
  */
 const require = createRequire(import.meta.url);
 const { readQdrantRuntimeCatalog, resolveQdrantRuntimeTarget } = require('../build/qdrant-runtime/definitions/qdrant-runtime-catalog.cjs');
+const { resolvePreparedQdrantExecutable, sha256 } = require('../build/qdrant-runtime/functions/qdrant-runtime-integrity.cjs');
 
 function readFlag(name) {
   const index = process.argv.indexOf(`--${name}`);
   return index >= 0 ? process.argv[index + 1] : undefined;
 }
 
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+async function fetchReleaseLicense(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) throw new Error(`下载 Qdrant LICENSE 失败: ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+}
+
 const platform = readFlag('platform') ?? process.platform;
 const architecture = readFlag('arch') ?? process.arch;
 const catalog = readQdrantRuntimeCatalog();
@@ -29,16 +34,16 @@ const target = resolveQdrantRuntimeTarget(catalog, platform, architecture);
 const explicitExecutable = readFlag('executable');
 const executablePath = explicitExecutable
   ? path.resolve(explicitExecutable)
-  : path.join(repoRoot, 'extraResources', 'bin', 'qdrant', target.outputDirectory, target.executableFileName);
+  : resolvePreparedQdrantExecutable(repoRoot, target);
 const executableBytes = await fs.readFile(executablePath);
 if (!explicitExecutable && sha256(executableBytes) !== target.executableSha256) {
   throw new Error(`上游 Qdrant 与锁定清单不一致，请先运行 prepare-qdrant-runtime：${executablePath}`);
 }
 
-// 许可证文本按锁定 URL 与 SHA-256 获取，随包分发。
-const licenseResponse = await fetch(catalog.upstream.licenseUrl, { signal: AbortSignal.timeout(60_000) });
-if (!licenseResponse.ok) throw new Error(`下载 Qdrant LICENSE 失败: ${licenseResponse.status}`);
-const licenseBytes = Buffer.from(await licenseResponse.arrayBuffer());
+// 正式重签包仍须回读上游。开发和干净检出的验收离线取同版原文，两条路径共用锁定摘要。
+const licenseBytes = explicitExecutable
+  ? await fetchReleaseLicense(catalog.upstream.licenseUrl)
+  : await fs.readFile(new URL(`./evidence/reviewed-upstream-licenses/qdrant-${catalog.version}-LICENSE`, import.meta.url));
 if (sha256(licenseBytes) !== catalog.upstream.licenseSha256) throw new Error('Qdrant LICENSE 与锁定摘要不一致');
 
 // Windows 的 qdrant.exe 依赖 VC 运行库；安装包不再携带 Qdrant，运行库随组件一起分发，放在 exe 同目录。

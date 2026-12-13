@@ -15,6 +15,7 @@
 
 `applicationSurface.ts` 提供页面准备、引用原件定位与 Markdown 接纳用例。
 
+- 项目概览计数、新建项目保存与编辑器引用搜索共用 `services/knowledgeProjectLinks.ts`，随插件入口加载。关联请求在调用时才发出，页面、弹窗与 `applicationSurface.ts` 仍按需加载。
 - `prepareKnowledgePage` 先回列表再加载目录；页面 mounted 不迟到覆盖显式原件选择。
 - 原件导航必须核对冻结项目关联，即使已经知道知识库 ID。只有成功读取且为空的项目绑定才使用默认库；无项目、读取失败、停用或范围不符都拒绝，不扫描全库。
 - 文档菜单只接收 Host 冻结目标的 Markdown 快照，不读取另一个当前编辑器。一次选择固定项目、文档、名称及正文；切项目或停用取消未完成选择。

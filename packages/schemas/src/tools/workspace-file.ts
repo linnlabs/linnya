@@ -383,7 +383,7 @@ export const WorkspaceGrepLifecycleArgsSchema = z
   .catchall(z.unknown());
 
 /**
- * view 只选择文本投影或结构化 DocumentView；文件的实际媒体类型由 reader 从内容识别。
+ * view 选择默认读取、结构化 DocumentView 或 PDF 单页图，文件的实际媒体类型仍由 reader 从内容识别。
  */
 export const WorkspaceReadFileArgsSchema = WorkspaceReadFileArgsInputSchema.transform(args => {
   const identity = { locator: args.locator, inode: args.inode };

@@ -1,8 +1,8 @@
 /**
- * read_file 的 PDF 分支：按页返回文字层、在页内查找、或把单页渲染成图片交给看得见图的模型。
+ * read_file 的 PDF 分支按页返回文字层、在页内查找，或把单页渲染成图片交给调用方。
  *
  * 文字来自 PDF.js 文字层与知识库共用的版面分析，不调用任何模型；扫描页只报告“没有文字层”，
- * 是否看图由 Agent 用 view="page_image" 决定。
+ * 调用方可用 view="page_image" 请求页图。
  */
 
 import { createHash } from 'node:crypto';
@@ -74,8 +74,7 @@ function toReadFileError(error: unknown): unknown {
 const call = (args: Record<string, string>) => `read_file(${JSON.stringify(args)})`;
 
 /**
- * 无文字层页的去向与读图同一规则：当前模型接收工具结果图片时建议 page_image；不接收时（ToolNode
- * 绑定 admitted=false）明确告知读不到，不指向它看不到的图片，也不调用另配的视觉解析模型。
+ * 只向能接收图片的调用方建议 page_image。CLI 默认接收，Agent 由 Host 按模型能力判断。
  */
 function describeLayout(pages: readonly PdfPageText[], input: PdfReadInput): string[] {
   const locator = input.source.locator;

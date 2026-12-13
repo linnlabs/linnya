@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
-import { createReadStream, promises as fs } from 'node:fs';
+import { createReadStream, promises as fs, statSync } from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sha512Hex } from '../../release/functions/artifactContentBom.ts';
 
 /**
  * 开发用插件 catalog 服务：用本机生成的测试密钥签名一份只含指定插件与所需运行时组件的 catalog，
@@ -46,12 +47,20 @@ async function loadOrCreateSigningKey() {
   return privateKey;
 }
 
-async function ensureRuntimeComponents(platformDir) {
+async function hasCachedRuntimeComponent(platformDir) {
   const metadataPath = path.join(platformDir, 'runtime.json');
-  if (await exists(metadataPath)) {
-    const metadata = JSON.parse(await fs.readFile(metadataPath, 'utf8'));
-    if (Number.isInteger(metadata.unpackedSize)) return;
-  }
+  if (!await exists(metadataPath)) return false;
+  const { artifactFile, size, sha512, unpackedSize } = JSON.parse(await fs.readFile(metadataPath, 'utf8'));
+  // catalog 直接按打包回执生成下载地址，不能让单独残留的回执或旧 ZIP 命中缓存。
+  if (!Number.isInteger(unpackedSize) || unpackedSize <= 0 || !artifactFile) return false;
+  const artifact = path.join(platformDir, artifactFile);
+  const stats = statSync(artifact, { throwIfNoEntry: false });
+  if (!stats?.isFile() || stats.size !== size) return false;
+  return sha512Hex(await fs.readFile(artifact)) === sha512;
+}
+
+async function ensureRuntimeComponents(platformDir) {
+  if (await hasCachedRuntimeComponent(platformDir)) return;
   run(process.execPath, ['--import', 'tsx', 'scripts/release/package-runtime-component.mjs']);
 }
 

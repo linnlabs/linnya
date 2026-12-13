@@ -1,5 +1,6 @@
 import { defineConfig } from 'tsup';
 
+import { desktopSandboxRunner } from './scripts/build/definitions/desktopDistOutputs.mjs';
 import { createTsupBundleTrace } from './scripts/build/bundle-trace/adapters/tsupBundleTracePlugin.mjs';
 
 const bundleTrace = createTsupBundleTrace({
@@ -8,16 +9,10 @@ const bundleTrace = createTsupBundleTrace({
 });
 
 export default defineConfig({
-  entry: {
-    sandboxUtilityProcess:
-      'src/infra/adapters/sandbox-runtime/local-process/child/sandboxUtilityProcess.ts',
-    sandboxEvaluatorProcess:
-      'src/infra/adapters/sandbox-runtime/local-process/evaluator/sandboxEvaluatorProcess.ts',
-  },
+  ...desktopSandboxRunner,
   format: ['cjs'],
   platform: 'node',
   target: 'node20',
-  outDir: 'dist/main/sandbox',
   clean: true,
   splitting: false,
   sourcemap: false,

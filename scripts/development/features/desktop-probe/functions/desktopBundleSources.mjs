@@ -1,4 +1,4 @@
-/** Renderer 由探针自带的 Vite 实时提供；只有进入 main / preload / backend 产物的源码才需要重建。 */
+/** Renderer 由探针自带的 Vite 实时提供；进入主进程、Preload、Backend 或 Worker 的源码才需要重建。 */
 const rendererOnly = [
   /\.(vue|css|md|png|svg|jpe?g|webp)$/,
   /\.(test|spec)\.[cm]?[jt]sx?$/,

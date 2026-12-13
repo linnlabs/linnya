@@ -318,7 +318,7 @@ Shell 审批与 `respond --approve` 无关。`status` 和 `status --watch` 返�
 | `audit <conversation-id>`          | 只读导出统一 Audit Domain 的安全执行摘要；App 未启用审计时拒绝    | `--run`                                                                                                |
 | `tools list`                       | 列出 CLI 允许调用的 Workspace 工具名称与简介                      | 无                                                                                                     |
 | `tools describe <tool-name>`       | 查询一个 Workspace 工具的真实参数合同                             | 无                                                                                                     |
-| `tools call <tool-name>`           | 在绑定项目的 Conversation 中执行一次 Workspace 工具调用并等待结果；只给 `--project` 时续用同一调用方在该项目 30 分钟内最近一段 CLI 会话（输出 `conversation_reused`）；新建的会话标题是“调用方名称 · 时间” | `--conversation`、`--project`、`--new-session`（只给项目时总是新建会话）、`--args-json` / `--args-file`、`--input-file`（仅 `plugin_cli`）、`--omit-args`、`--interval`、`--timeout`、`--executor` |
+| `tools call <tool-name>`           | 在绑定项目的会话中执行一次工具调用并等待结果。只给 `--project` 时按[工具调用的会话选择](#工具调用的会话选择)尝试续用，新会话标题为“调用方名称 · 时间” | `--conversation`、`--project`、`--new-session`、`--args-json` / `--args-file`、`--input-file`（仅 `plugin_cli`）、`--omit-args`、`--interval`、`--timeout`、`--executor` |
 
 `messages` 的游标属于整个会话，所以不提供 `--run`
 过滤。按 run 精确读取结果应使用 `result --run`；客户端先分页再过滤会让
@@ -412,13 +412,13 @@ pnpm linnya:cli tools call write_file \
 工具会在创建运行前校验参数。非法 locator 或把 `write_file` 回执中的 inode 填进 locator 都会返回参数错误（退出码 2）。
 使用回执 inode 时应传 `inode` 字段，locator 只接受明确的地址。
 
-作用域规则只有三条：
+#### 工具调用的会话选择
 
-- 只传 `--project`：创建一个绑定该项目、前端可见的新 Conversation，并返回
-  `conversation_id`。
-- 只传
-  `--conversation`：从已有 Conversation 取得项目；不存在或未绑定项目时拒绝执行。
-- 两者都传：验证 Conversation 确实属于该项目；不一致时拒绝执行。两者都不传同样拒绝。
+- 只传 `--project` 时，Host 先查看项目会话列表的前 50 条（含置顶会话），再从同一调用方创建、距上次活动不超过 30 分钟的 CLI 工具会话中选出最近活动的一段。该会话能接纳前台运行时就续用。找不到或该会话正忙时，直接新建一段前端可见的会话，不再向前找。
+- `--project` 加 `--new-session` 总是新建。`--new-session` 不能与 `--conversation` 同用。
+- 传 `--conversation` 时只用指定会话，继承它绑定的项目。会话不存在、未绑定项目或同时传入的 `--project` 与绑定不符时拒绝执行。两者都不传也会拒绝。
+
+回执中的 `conversation_id` 是实际使用的会话。只有按项目自动续用时 `conversation_reused` 才为 `true`。需要接着读取同一目录里的文件时，用 `--conversation` 显式指定这次的 `conversation_id`。
 
 `--args-file <path>` 从 UTF-8 JSON 文件读取整个工具参数对象，与 `--args-json`
 互斥，适合大型 deck.js。所有 `--*-json` 选项都有对应的 `--*-file PATH`，两者互斥、解析规则相同；
@@ -446,10 +446,9 @@ Agent 使用同一工具时完全一致。CLI 会等待 run 和工具卡都完�
 - 不调用 Linnya 的模型：声明需要 Host 推理的插件命令（例如 Knowledge 导入）以 `permission_denied` 拒绝，这类命令只能由 Linnya Agent 在 Shell 里运行。
 - 权限取本次运行冻结的权限：内部数据访问关闭时拒绝；需要写文件或写内部数据的命令在只读档位拒绝。
   这个入口没有审批环节，需要写权限时调整运行权限，不能在 CLI 里批准。
-- 插件写出的文件在会话工作目录里，插件报告是 `conversation:/` 定位符，工具结果不含本机路径。
-  CLI 回执额外给出 `conversation_directory`（会话目录本机路径）和 `conversation_files`
-  （`[{locator, path}]`）：只列插件 JSON 报告里完整的 `conversation:/` 字符串值、且文件确实存在的产物，
-  文件名可以带空格；`--help` 等说明文字里提到的地址不算产物。外部 Agent 直接用 `path` 查看截图或拿走导出文件。
+- `plugin_cli` 和 `core_cli` 的 CLI 回执都给出 `conversation_directory`（会话工作目录的本机路径）。
+  命令的 JSON 报告中有完整的 `conversation:/` 字符串值，且对应文件确实存在时，CLI 还会在 `conversation_files` 中列出定位符 `locator` 和本机路径 `path`。
+  文件名可以带空格，`--help` 等说明文字里提到的地址不算产物。外部 Agent 可直接用 `path` 查看截图或拿走导出文件。
 - 插件退出码非 0 时工具结果为 error，CLI 以退出码 `8` 结束，stderr 里有插件的错误码与说明。
 - 插件命令要读的输入文件用参数 `input_files: [{"name": "batch.json", "text": "..."}]` 交给 Linnya（最多 8 份 UTF-8 文本），
   或用便捷写法 `--input-file PATH`：CLI 读本机这份文件，按文件名填进 `input_files`。Linnya 在命令运行前把它写到

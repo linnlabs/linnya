@@ -1,3 +1,4 @@
+import { parseColor } from '@linnya/color-core';
 import type { CanvasChromeColors } from '../kernel';
 
 let probeCanvas: HTMLCanvasElement | null = null;
@@ -17,9 +18,16 @@ function readProbeContext(): CanvasRenderingContext2D {
 /** 把任意 CSS 颜色（含 color-mix）解析成不透明 RGB 整数。 */
 function resolveColor(probe: HTMLElement, token: string): number {
   probe.style.color = `var(${token})`;
+  const color = getComputedStyle(probe).color;
+  // 不透明 sRGB 已经是最终通道，首开无需为取色初始化 2D 绘图。半透明色仍由浏览器做像素舍入和色域转换。
+  const parsed = parseColor(color);
+  if (parsed?.alpha === 1) {
+    const [red, green, blue] = parsed.channels;
+    return (red << 16) | (green << 8) | blue;
+  }
   const context = readProbeContext();
   context.clearRect(0, 0, 1, 1);
-  context.fillStyle = getComputedStyle(probe).color;
+  context.fillStyle = color;
   context.fillRect(0, 0, 1, 1);
   const [red = 0, green = 0, blue = 0] = context.getImageData(0, 0, 1, 1).data;
   return (red << 16) | (green << 8) | blue;

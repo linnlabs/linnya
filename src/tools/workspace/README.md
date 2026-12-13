@@ -65,8 +65,10 @@ AI 不声明媒体类型。图片不接纳任何行/字符窗口字段。inode �
 文件并输出路径，见 [Conversation Control](../../app-hosts/linnya/application/conversation-control/README.md)。
 
 物理文本只接受严格 UTF-8（含可选 BOM），上限 20 MiB；SVG 按文本返回。图片复用 asset domain
-现有的 10 MiB、40 MP、完整解码、内容寻址和 tool-result claim。PDF、Office、压缩包、数据库、
-音视频及可执行文件须先用 Shell/CLI 显式转换。`read_file` 不依赖 Commands 的三档权限，因为三档
+现有的 10 MiB、40 MP、完整解码、内容寻址和 tool-result claim。`conversation:` 和 `file:` 下的 PDF
+可直接按页读取文字层，用 `pages` 限定范围、`find` 查找文字，或用 `view="page_image"` 和单页 `pages`
+查看页图。页图沿用图片附件规则，CLI 默认接收。读取过程不做 OCR，详见 [PDF 按页读取](../../app-hosts/linnya/application/file-read/README.md#pdf-按页读取)。
+Office、压缩包、数据库、音视频及可执行文件须先用 Shell/CLI 显式转换。`read_file` 不依赖 Commands 的三档权限，因为三档
 只读范围相同，最终由操作系统权限和上述内容门禁决定。
 
 Markdown 的普通文本与 DocumentView 共享 Citation admission，但保持各自的正文形状和 cursor。可引用的

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { desktopEsbuildTargets } from '../../../../build/definitions/desktopEsbuildTargets.mjs';
 
 /** 开发构建顺序；具体编译参数仍由原来的 package/config owner 持有。 */
 export function createElectronDevelopmentBuilds({ repositoryRoot, pnpmCli, plugins }) {
@@ -21,7 +22,7 @@ export function createElectronDevelopmentBuilds({ repositoryRoot, pnpmCli, plugi
       file: path.join(repositoryRoot, 'packages/schemas/scripts/watch-runtime.cjs'), args: [],
     },
     configured('provider-catalog', 'tsup', 'tsup.config.ts', ['schemas'], path.join(repositoryRoot, 'packages/provider-catalog')),
-    ...['main', 'preload', 'measurement-worker', 'measurement-preload'].map(target => ({
+    ...Object.keys(desktopEsbuildTargets).map(target => ({
       id: target, cwd: repositoryRoot, dependencies: backendDependencies, watch: true,
       file: path.join(repositoryRoot, 'scripts/build/run-desktop-esbuild.mjs'),
       args: [target, '--watch', '--sourcemap=inline'],
