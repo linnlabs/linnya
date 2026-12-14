@@ -201,7 +201,7 @@ function admitStreamingChart(blockEvent) {
     } catch (error) {
         if (!isMarkdownChartSpecInvalidError(error)) throw error;
         useNotificationStore().show(
-            resolveCurrentEditorMessage('editor.chart.streaming.invalid', { detail: listChartIssues(error)[0] ?? '' }),
+            resolveCurrentEditorMessage('editor.chart.streaming.invalid', { detail: listChartIssues(error, resolveCurrentEditorMessage)[0] ?? '' }),
             'warning',
             4000,
         );

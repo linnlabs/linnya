@@ -14,6 +14,7 @@ import {
   type ChartGridDraft,
   type ChartGridIssue,
 } from './chartDataGrid'
+import { formatChartDiagnosticMessage } from './formatChartDiagnosticMessage'
 
 export interface ChartGridIssueItem {
   readonly key: string
@@ -53,7 +54,11 @@ export function listChartGridIssueItems(
     const address = locateChartDiagnostic(diagnostic)
     return {
       key: `${index}:${diagnostic.path}`,
-      text: `${address ? where(address) : diagnostic.path}：${diagnostic.message}`,
+      // 按当前语言格式化诊断文案和分隔符，避免数据页混入英文诊断或中文全角冒号。
+      text: editorMessage('editor.chart.grid.issue.diagnostic', {
+        location: address ? where(address) : diagnostic.path,
+        message: formatChartDiagnosticMessage(diagnostic, editorMessage),
+      }),
     }
   })
 }

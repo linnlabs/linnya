@@ -12,6 +12,7 @@ import {
   MARKDOWN_CHART_DIAGNOSTIC_CODES,
   type MarkdownChartDiagnostic,
   type MarkdownChartDiagnosticCode,
+  type MarkdownChartDiagnosticDetail,
   type MarkdownChartPathSegment,
 } from '../definitions/markdownChartDiagnostic';
 import {
@@ -38,8 +39,14 @@ function diagnostic(
   code: MarkdownChartDiagnosticCode,
   path: readonly MarkdownChartPathSegment[],
   message: string,
+  detail?: MarkdownChartDiagnosticDetail,
 ): MarkdownChartDiagnostic {
-  return { code, path: formatMarkdownChartPath(path), message };
+  return {
+    code,
+    path: formatMarkdownChartPath(path),
+    message,
+    ...(detail ? { detail } : {}),
+  };
 }
 
 function readChartType(input: unknown): string | null {
@@ -58,13 +65,30 @@ function readCustomDiagnosticCode(issue: ZodIssue): MarkdownChartDiagnosticCode 
   return isDiagnosticCode(code) ? code : null;
 }
 
+function readCustomDiagnosticDetail(issue: ZodIssue): MarkdownChartDiagnosticDetail | undefined {
+  if (issue.code !== 'custom') return undefined;
+  const kind: unknown = issue.params?.['diagnosticDetailKind'];
+  if (kind === 'invalid_single_line_text' || kind === 'invalid_hex_color' || kind === 'invalid_number_format') {
+    return { kind };
+  }
+  return undefined;
+}
+
+function isSizeOrigin(value: unknown): value is 'array' | 'string' | 'number' {
+  return value === 'array' || value === 'string' || value === 'number';
+}
+
 function describeZodIssue(issue: ZodIssue, input: unknown): MarkdownChartDiagnostic[] {
   // Zod 的通用路径包含 symbol；图表的 JSON 诊断只对外输出字符串/数组下标。
   const path = issue.path.map(segment => typeof segment === 'number' ? segment : String(segment));
 
   if (issue.code === 'invalid_union' && issue.discriminator === 'chartType') {
-    return [diagnostic('invalid_chart_type', path,
-      `chartType must be one of: ${MARKDOWN_CHART_TYPES.join(', ')}.`)];
+    return [diagnostic(
+      'invalid_chart_type',
+      path,
+      `chartType must be one of: ${MARKDOWN_CHART_TYPES.join(', ')}.`,
+      { kind: 'invalid_chart_type', allowed: [...MARKDOWN_CHART_TYPES] },
+    )];
   }
 
   if (issue.code === 'unrecognized_keys') {
@@ -74,24 +98,91 @@ function describeZodIssue(issue: ZodIssue, input: unknown): MarkdownChartDiagnos
     const subject = inSeries
       ? `a ${chartType ?? 'this'} chart series`
       : `chartType "${chartType ?? 'unknown'}"`;
-    return issue.keys.map(key => diagnostic('unknown_field', [...path, key], known.has(key)
-      ? `field "${key}" does not apply to ${subject}; remove it.`
-      : `unknown field "${key}"; remove it.`));
+    return issue.keys.map(key => diagnostic(
+      'unknown_field',
+      [...path, key],
+      known.has(key)
+        ? `field "${key}" does not apply to ${subject}; remove it.`
+        : `unknown field "${key}"; remove it.`,
+      known.has(key)
+        ? { kind: 'field_not_applicable', field: key, chartType, inSeries }
+        : { kind: 'unknown_field', field: key },
+    ));
   }
 
   if (issue.code === 'invalid_value' && path[path.length - 1] === 'version') {
-    return [diagnostic('unsupported_version', path, `version must be 1 (or omitted); got ${JSON.stringify(issue.input)}.`)];
+    const received = JSON.stringify(issue.input);
+    return [diagnostic(
+      'unsupported_version',
+      path,
+      `version must be 1 (or omitted); got ${received}.`,
+      { kind: 'unsupported_version', received },
+    )];
+  }
+
+  if (issue.code === 'invalid_value') {
+    const values = issue.values.map(value => String(value));
+    return [diagnostic(
+      'invalid_shape',
+      path,
+      issue.message,
+      { kind: 'invalid_enum_value', values },
+    )];
   }
 
   if (issue.code === 'invalid_union') {
-    return [diagnostic('invalid_shape', path, 'must be a non-blank single-line text or a finite number.')];
+    return [diagnostic(
+      'invalid_shape',
+      path,
+      'must be a non-blank single-line text or a finite number.',
+      { kind: 'invalid_category_value' },
+    )];
   }
 
-  const custom = readCustomDiagnosticCode(issue);
-  if (custom) return [diagnostic(custom, path, issue.message)];
+  if (issue.code === 'too_small' && isSizeOrigin(issue.origin) && typeof issue.minimum === 'number') {
+    return [diagnostic(
+      'invalid_shape',
+      path,
+      issue.message,
+      {
+        kind: 'too_small',
+        origin: issue.origin,
+        minimum: issue.minimum,
+        inclusive: issue.inclusive !== false,
+      },
+    )];
+  }
 
-  const required = issue.code === 'invalid_type' && issue.input === undefined;
-  return [diagnostic('invalid_shape', path, required ? 'is required.' : issue.message)];
+  if (issue.code === 'too_big' && isSizeOrigin(issue.origin) && typeof issue.maximum === 'number') {
+    return [diagnostic(
+      'invalid_shape',
+      path,
+      issue.message,
+      {
+        kind: 'too_big',
+        origin: issue.origin,
+        maximum: issue.maximum,
+        inclusive: issue.inclusive !== false,
+      },
+    )];
+  }
+
+  const customDetail = readCustomDiagnosticDetail(issue);
+  const custom = readCustomDiagnosticCode(issue);
+  if (custom) return [diagnostic(custom, path, issue.message, customDetail)];
+  if (customDetail) return [diagnostic('invalid_shape', path, issue.message, customDetail)];
+
+  if (issue.code === 'invalid_type') {
+    const required = issue.input === undefined;
+    return [diagnostic(
+      'invalid_shape',
+      path,
+      required ? 'is required.' : issue.message,
+      required ? { kind: 'required_field' } : { kind: 'invalid_type', expected: String(issue.expected) },
+    )];
+  }
+
+  return [diagnostic('invalid_shape', path, issue.message)];
 }
 
 function capDiagnostics(diagnostics: MarkdownChartDiagnostic[]): readonly MarkdownChartDiagnostic[] {
@@ -99,14 +190,22 @@ function capDiagnostics(diagnostics: MarkdownChartDiagnostic[]): readonly Markdo
   const extra = diagnostics.length - MAX_DIAGNOSTICS;
   return [
     ...diagnostics.slice(0, MAX_DIAGNOSTICS),
-    diagnostic('invalid_shape', [], `${extra} more issue(s) omitted; fix the ones above first.`),
+    diagnostic(
+      'invalid_shape',
+      [],
+      `${extra} more issue(s) omitted; fix the ones above first.`,
+      { kind: 'omitted_issues', count: extra },
+    ),
   ];
 }
 
 /** 准入一个已解析的 JSON 值。 */
 export function admitMarkdownChartSpec(input: unknown): MarkdownChartAdmissionResult {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-    return { ok: false, diagnostics: [diagnostic('not_an_object', [], 'the chart spec must be a JSON object.')] };
+    return {
+      ok: false,
+      diagnostics: [diagnostic('not_an_object', [], 'the chart spec must be a JSON object.', { kind: 'not_an_object' })],
+    };
   }
 
   // 仅在本地投影诊断时读取原值，以区分缺失与类型错误；不返回原始 Zod issue。
@@ -122,7 +221,7 @@ export function admitMarkdownChartSpec(input: unknown): MarkdownChartAdmissionRe
   if (ruleIssues.length > 0) {
     return {
       ok: false,
-      diagnostics: capDiagnostics(ruleIssues.map(issue => diagnostic(issue.code, issue.path, issue.message))),
+      diagnostics: capDiagnostics(ruleIssues.map(issue => diagnostic(issue.code, issue.path, issue.message, issue.detail))),
     };
   }
 
@@ -149,15 +248,23 @@ function locateJsonSyntaxError(body: string, message: string): MarkdownChartDiag
 
 /** 准入围栏正文（JSON 文本）。只接受 JSON：不接受 YAML 或 JSON5。 */
 export function admitMarkdownChartFenceBody(body: string): MarkdownChartAdmissionResult {
+  const maxFenceKiB = MARKDOWN_CHART_LIMITS.maxFenceBodyBytes / 1024;
   if (utf8ByteLength(body) > MARKDOWN_CHART_LIMITS.maxFenceBodyBytes) {
     return {
       ok: false,
-      diagnostics: [diagnostic('limit_exceeded', [],
-        `the fence body exceeds ${MARKDOWN_CHART_LIMITS.maxFenceBodyBytes / 1024} KiB.`)],
+      diagnostics: [diagnostic(
+        'limit_exceeded',
+        [],
+        `the fence body exceeds ${maxFenceKiB} KiB.`,
+        { kind: 'fence_body_too_large', maxKiB: maxFenceKiB },
+      )],
     };
   }
   if (body.trim().length === 0) {
-    return { ok: false, diagnostics: [diagnostic('invalid_json', [], 'the fence body is empty; it must be one JSON object.')] };
+    return {
+      ok: false,
+      diagnostics: [diagnostic('invalid_json', [], 'the fence body is empty; it must be one JSON object.', { kind: 'empty_json' })],
+    };
   }
 
   let value: unknown;
@@ -173,6 +280,7 @@ export function admitMarkdownChartFenceBody(body: string): MarkdownChartAdmissio
         path: '$',
         message: `the fence body is not valid JSON (${message}). Only strict JSON is accepted: double-quoted keys and strings, no comments, no trailing commas.`,
         ...(location ? { location } : {}),
+        detail: { kind: 'invalid_json_syntax', syntaxError: message },
       }],
     };
   }

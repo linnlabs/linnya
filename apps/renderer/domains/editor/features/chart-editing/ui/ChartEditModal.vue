@@ -131,7 +131,7 @@
               class="chart-edit-modal__diagnostic"
             >
               <code class="chart-edit-modal__diagnostic-path">{{ describeLocation(item) }}</code>
-              <span class="chart-edit-modal__diagnostic-message">{{ item.message }}</span>
+              <span class="chart-edit-modal__diagnostic-message">{{ formatChartDiagnosticMessage(item, editorMessage) }}</span>
             </li>
           </ul>
         </template>
@@ -203,6 +203,7 @@ import type { MarkdownChartDiagnostic, MarkdownChartSpec } from '@app/schemas'
 import { useEditorLocalization } from '../../../ui/useEditorLocalization'
 import { ChartSurface } from '../../chart-reading'
 import type { ComboSeriesType } from '../functions/chartDataGrid'
+import { formatChartDiagnosticMessage } from '../functions/formatChartDiagnosticMessage'
 import { useChartEditDraft } from '../orchestration/useChartEditDraft'
 import { useChartGridEditing } from '../orchestration/useChartGridEditing'
 
