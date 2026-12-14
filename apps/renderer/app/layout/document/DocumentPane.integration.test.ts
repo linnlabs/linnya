@@ -81,9 +81,7 @@ describe('DocumentPane 底部浮层预留空间', () => {
     layoutStore.state.activeDocument = {
       id: 'doc-1',
       type: 'editor',
-      displayName: '潮位手册.md',
       projectId: 'proj-1',
-      parentId: null,
     };
     editorSettings.menuBarVisible = false;
     editorSettings.characterCountVisible = true;
@@ -120,9 +118,7 @@ describe('DocumentPane 底部浮层预留空间', () => {
     layoutStore.state.activeDocument = {
       id: 'slides-1',
       type: 'slides',
-      displayName: '演示稿.slides',
       projectId: 'proj-1',
-      parentId: null,
     };
     await nextTick();
     expect(host.querySelector('.document-pane__footer-end')).toBeNull();
