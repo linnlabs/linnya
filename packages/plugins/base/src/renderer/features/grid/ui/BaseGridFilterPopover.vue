@@ -1,33 +1,22 @@
 <script setup lang="ts">
 import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
 import { isNumberStorageColumn, type BaseFilter } from '@plugin/base/shared';
+import BaseToolbarPanel from '../../../shared/ui/BaseToolbarPanel.vue';
 import {
   BaseButton,
   CustomCheckbox,
   CustomNumberInput,
   CustomSelect,
   CustomTextInput,
-  DropdownPanel,
   IconButton,
   SimpleDatePicker,
   TimePicker,
-
-  rendererUiOverlayLayer,
-  useAnchoredPosition,
   useEscapeLayer,
   type CustomSelectOption,
   type CustomSelectOptionValue,
 } from '@linnya/renderer-ui';
 import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
-import {
-  computed,
-
-  onMounted,
-  ref,
-  shallowRef,
-  watch,
-  type CSSProperties,
-} from 'vue';
+import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -106,31 +95,12 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 
 const panelRef = ref<{ element: HTMLDivElement | null } | null>(null);
 const floatingEl = computed(() => panelRef.value?.element ?? null);
-const anchorRef = computed(() => props.anchorEl);
-
-const { style: anchoredStyle } = useAnchoredPosition({
-  open: computed(() => true),
-  anchor: anchorRef,
-  floating: floatingEl,
-  placement: computed(() => ({
-    side: 'bottom' as const,
-    align: 'start' as const,
-    gap: 8,
-    viewportMargin: 8,
-  })),
-});
-
-const panelStyle = computed<CSSProperties>(() => ({
-  ...anchoredStyle.value,
-  zIndex: rendererUiOverlayLayer('popover'),
-}));
 
 useBasePopoverPress({
-    boundaries: () => [props.anchorEl, floatingEl.value],
-    keepOpen: target => target instanceof Element && Boolean(target.closest('.sdp-panel, .linnya-time-picker__panel, .custom-select__options, .linnya-dropdown-panel')),
-    onOutside: () => emit('close'),
+  boundaries: () => [props.anchorEl, floatingEl.value],
+  keepOpen: target => target instanceof Element && Boolean(target.closest('.sdp-panel, .linnya-time-picker__panel, .custom-select__options, .linnya-dropdown-panel')),
+  onOutside: () => emit('close'),
 });
-
 
 useEscapeLayer({
   active: computed(() => true),
@@ -562,16 +532,18 @@ defineExpose({
 </script>
 
 <template>
-  <Teleport to="body">
-    <DropdownPanel
-      ref="panelRef"
-      :show="true"
-      direction="down"
-      class="base-grid-toolbar__popover base-grid-toolbar__popover--filter"
-      :style="panelStyle"
-      data-toolbar-popover="filter"
-    >
-      <div v-if="hasAnyEntries" class="base-grid-toolbar__filter-head">
+  <BaseToolbarPanel
+    ref="panelRef"
+    :anchor-el="anchorEl"
+    class="base-grid-toolbar__popover--filter"
+    data-toolbar-popover="filter"
+  >
+    <p v-if="!hasAnyEntries" class="base-toolbar-panel__empty">
+      {{ tGrid('base.grid.filter.empty') }}
+    </p>
+
+    <div v-else class="base-toolbar-panel__form">
+      <div class="base-grid-toolbar__filter-head">
         <span class="base-grid-toolbar__filter-head-label">
           {{ tGrid('base.grid.filter.matchPrefix') }}
         </span>
@@ -585,11 +557,7 @@ defineExpose({
         />
       </div>
 
-      <div v-if="!hasAnyEntries" class="base-grid-toolbar__popover-empty">
-        {{ tGrid('base.grid.filter.empty') }}
-      </div>
-
-      <div v-else class="base-grid-toolbar__filter-list">
+      <div class="base-grid-toolbar__filter-list">
         <div
           v-for="(group, gIdx) in preservedGroups"
           :key="`group:${gIdx}`"
@@ -602,6 +570,7 @@ defineExpose({
           <IconButton
             size="xs"
             variant="ghost"
+            tone="danger"
             :label="tGrid('base.grid.filter.removeAria')"
             @click="removePreservedGroup(gIdx)"
           >
@@ -747,8 +716,8 @@ defineExpose({
               >
                 <div class="base-grid-toolbar__filter-date-cell">
                   <CustomTextInput
+                    class="base-grid-toolbar__filter-input"
                     control-class="base-table-text-control"
-                    size="compact"
                     :model-value="draft.minText"
                     :placeholder="tGrid('base.grid.date.placeholder')"
                     data-filter-min-input="true"
@@ -762,8 +731,8 @@ defineExpose({
                 <span class="base-grid-toolbar__filter-tilde" aria-hidden="true">~</span>
                 <div class="base-grid-toolbar__filter-date-cell">
                   <CustomTextInput
+                    class="base-grid-toolbar__filter-input"
                     control-class="base-table-text-control"
-                    size="compact"
                     :model-value="draft.maxText"
                     :placeholder="tGrid('base.grid.date.placeholder')"
                     data-filter-max-input="true"
@@ -780,8 +749,8 @@ defineExpose({
                 class="base-grid-toolbar__filter-date-cell"
               >
                 <CustomTextInput
+                  class="base-grid-toolbar__filter-input"
                   control-class="base-table-text-control"
-                  size="compact"
                   :model-value="draft.textValue"
                   :placeholder="tGrid('base.grid.date.placeholder')"
                   data-filter-value-input="true"
@@ -802,8 +771,8 @@ defineExpose({
               >
                 <div class="base-grid-toolbar__filter-date-cell">
                   <CustomTextInput
+                    class="base-grid-toolbar__filter-input"
                     control-class="base-table-text-control"
-                    size="compact"
                     :model-value="draft.minText"
                     :placeholder="tGrid('base.grid.datetime.placeholder')"
                     data-filter-min-input="true"
@@ -821,8 +790,8 @@ defineExpose({
                 </div>
                 <div class="base-grid-toolbar__filter-date-cell">
                   <CustomTextInput
+                    class="base-grid-toolbar__filter-input"
                     control-class="base-table-text-control"
-                    size="compact"
                     :model-value="draft.maxText"
                     :placeholder="tGrid('base.grid.datetime.placeholder')"
                     data-filter-max-input="true"
@@ -847,8 +816,8 @@ defineExpose({
                 class="base-grid-toolbar__filter-date-cell"
               >
                 <CustomTextInput
+                  class="base-grid-toolbar__filter-input"
                   control-class="base-table-text-control"
-                  size="compact"
                   :model-value="draft.textValue"
                   :placeholder="tGrid('base.grid.datetime.placeholder')"
                   data-filter-value-input="true"
@@ -871,8 +840,8 @@ defineExpose({
                 class="base-grid-toolbar__filter-range"
               >
                 <CustomTextInput
+                  class="base-grid-toolbar__filter-input"
                   control-class="base-table-text-control"
-                  size="compact"
                   :model-value="draft.minText"
                   :placeholder="tGrid('base.grid.filter.minPlaceholder')"
                   data-filter-min-input="true"
@@ -880,8 +849,8 @@ defineExpose({
                 />
                 <span class="base-grid-toolbar__filter-tilde" aria-hidden="true">~</span>
                 <CustomTextInput
+                  class="base-grid-toolbar__filter-input"
                   control-class="base-table-text-control"
-                  size="compact"
                   :model-value="draft.maxText"
                   :placeholder="tGrid('base.grid.filter.maxPlaceholder')"
                   data-filter-max-input="true"
@@ -891,9 +860,8 @@ defineExpose({
 
               <!-- 文本 / 网址 / 数字单值 -->
               <CustomTextInput
-                control-class="base-table-text-control"
                 v-else
-                size="compact"
+                control-class="base-table-text-control"
                 :model-value="draft.textValue"
                 :placeholder="tGrid('base.grid.filter.valuePlaceholder')"
                 data-filter-value-input="true"
@@ -901,48 +869,53 @@ defineExpose({
               />
             </div>
 
-            <IconButton
-              size="xs"
-              variant="ghost"
-              :label="tGrid('base.grid.filter.removeAria')"
-              data-filter-remove="true"
-              @click="removeDraft(idx)"
-            >
-              <DeleteIcon />
-            </IconButton>
+            <!-- 值区可能折成多行（日期区间、多选项），删除钮固定在第一行控件的垂直中线上。 -->
+            <span class="base-grid-toolbar__filter-remove">
+              <IconButton
+                size="xs"
+                variant="ghost"
+                tone="danger"
+                :label="tGrid('base.grid.filter.removeAria')"
+                data-filter-remove="true"
+                @click="removeDraft(idx)"
+              >
+                <DeleteIcon />
+              </IconButton>
+            </span>
           </div>
 
           <p
             v-if="validationHintFor(draft)"
-            class="base-grid-toolbar__filter-hint"
+            class="base-toolbar-panel__note"
             data-filter-row-hint="true"
           >
             {{ validationHintFor(draft) }}
           </p>
         </div>
       </div>
+    </div>
 
-      <div class="base-grid-toolbar__popover-foot">
-        <BaseButton
-          size="sm"
-          variant="ghost"
-          :disabled="columns.length === 0"
-          data-filter-add="true"
-          @click="addCondition"
-        >
-          <template #icon><AddIcon /></template>
-          {{ tGrid('base.grid.filter.addCondition') }}
-        </BaseButton>
-        <BaseButton
-          v-if="hasAnyEntries"
-          size="sm"
-          variant="ghost"
-          data-filter-clear="true"
-          @click="clearAllConditions"
-        >
-          {{ tGrid('base.grid.toolbar.clearAll') }}
-        </BaseButton>
-      </div>
-    </DropdownPanel>
-  </Teleport>
+    <template #footer>
+      <BaseButton
+        size="sm"
+        variant="plain"
+        :disabled="columns.length === 0"
+        data-filter-add="true"
+        @click="addCondition"
+      >
+        <template #icon><AddIcon /></template>
+        {{ tGrid('base.grid.filter.addCondition') }}
+      </BaseButton>
+      <BaseButton
+        v-if="hasAnyEntries"
+        size="sm"
+        variant="plain"
+        tone="danger"
+        data-filter-clear="true"
+        @click="clearAllConditions"
+      >
+        {{ tGrid('base.grid.toolbar.clearAll') }}
+      </BaseButton>
+    </template>
+  </BaseToolbarPanel>
 </template>

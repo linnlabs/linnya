@@ -1,4 +1,4 @@
-/* 视图工具条、排序浮层与分组网格组头样式（全部消费 @linnya/renderer-ui 令牌）。 */
+/* 视图工具条、排序/筛选/显示的列浮层与分组网格组头样式（全部消费 @linnya/renderer-ui 令牌）。 */
 
 .base-grid-toolbar {
   position: relative;
@@ -136,33 +136,34 @@
   white-space: nowrap;
 }
 
-/* ---------- 排序浮层 ---------- */
+/* ---------- 排序、筛选、显示的列浮层 ---------- */
 
-.base-grid-toolbar__popover {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2-5);
-  font-family: var(--font-family-default);
-}
+/*
+ * 外壳、标题、分隔线、底部操作、空状态与可勾选行都来自插件共用的 BaseToolbarPanel（shared/ui/toolbarPanel.css），
+ * 数值与 CustomSelect 菜单一致。这里只写各面板自己的宽度和条件行布局；控件间距一律取面板内边距同值的 --space-1。
+ */
 
 .base-grid-toolbar__popover--sort {
   width: 340px;
-  max-width: calc(100vw - 32px);
 }
 
 .base-grid-toolbar__popover--filter {
   width: 560px;
-  max-width: calc(100vw - 32px);
+}
+
+.base-grid-toolbar__popover--columns {
+  width: 268px;
 }
 
 .base-grid-toolbar__filter-head {
   display: flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
 }
 
+/* 与标题、菜单分组标题同一左缩进。 */
 .base-grid-toolbar__filter-head-label {
+  padding-inline-start: var(--space-1-5);
   color: var(--color-text-secondary);
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
@@ -175,7 +176,7 @@
 .base-grid-toolbar__filter-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   max-height: 360px;
   overflow-x: hidden;
   overflow-y: auto;
@@ -184,19 +185,21 @@
 .base-grid-toolbar__filter-row-wrap {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-0-5);
 }
 
 .base-grid-toolbar__filter-row {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-1-5);
+  gap: var(--space-1);
 }
 
+/* 保留的嵌套条件组：文字与选择框里的文字对齐。 */
 .base-grid-toolbar__filter-row--group {
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-1) var(--space-2);
+  min-height: var(--control-height-md);
+  padding: 0 var(--space-1) 0 var(--space-2-5);
   border-radius: var(--radius-sm);
   background-color: var(--color-bg-subtle);
 }
@@ -221,6 +224,20 @@
 }
 
 .base-grid-toolbar__filter-val {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* 条件行顶对齐（值区可能折成多行），删除钮按第一行 32px 控件的高度居中。 */
+.base-grid-toolbar__filter-remove {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  height: var(--control-height-md);
+}
+
+/* 区间与日期格里的输入框占满剩余宽度，日期、时间按钮贴在它右侧，不在行尾留空。 */
+.base-grid-toolbar__filter-input {
   flex: 1 1 0;
   min-width: 0;
 }
@@ -301,49 +318,10 @@
   white-space: nowrap;
 }
 
-.base-grid-toolbar__filter-hint {
-  margin: 0;
-  padding-left: var(--space-1);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-}
-
-.base-grid-toolbar__popover--datetime {
-  width: 280px;
-  max-width: calc(100vw - 32px);
-}
-
-.base-grid-toolbar__datetime-title {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-  font-weight: var(--font-weight-medium);
-}
-
-.base-grid-toolbar__datetime-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.base-grid-toolbar__popover-empty {
-  padding: var(--space-2) var(--space-1);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-}
-
-.base-grid-toolbar__popover-hint {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-}
-
 .base-grid-toolbar__sort-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-1);
   max-height: 300px;
   overflow-x: hidden;
   overflow-y: auto;
@@ -352,47 +330,18 @@
 .base-grid-toolbar__sort-row {
   display: flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-1);
 }
 
+/* 列选择占满剩余宽度，删除钮贴在面板右侧，不在行尾留一段空白。 */
 .base-grid-toolbar__sort-col {
-  flex: 0 0 128px;
+  flex: 1 1 0;
   min-width: 0;
 }
 
 .base-grid-toolbar__sort-dir {
   flex: 0 0 108px;
   min-width: 0;
-}
-
-.base-grid-toolbar__popover-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-top: var(--space-1-5);
-  border-top: var(--border-width-hairline) solid var(--color-border-light);
-}
-
-.base-grid-toolbar__popover--columns {
-  width: 268px;
-  max-width: calc(100vw - 32px);
-}
-
-.base-grid-toolbar__columns-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding-bottom: var(--space-1);
-  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
-}
-
-.base-grid-toolbar__columns-title {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-  font-weight: var(--font-weight-medium);
 }
 
 .base-grid-toolbar__columns-list {
@@ -404,25 +353,12 @@
   overflow-y: auto;
 }
 
-.base-grid-toolbar__columns-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-1-5);
-  border-radius: var(--radius-sm);
-  transition: background-color var(--duration-micro) var(--ease-standard);
-}
-
-.base-grid-toolbar__columns-row:hover {
-  background-color: var(--color-bg-hover);
-}
-
+/* 行的外形来自 .base-toolbar-panel__row；这里只有拖动中、已隐藏与落点指示线。 */
 .base-grid-toolbar__columns-row--dragging {
   opacity: 0.55;
 }
 
-.base-grid-toolbar__columns-row--hidden .base-grid-toolbar__columns-label {
+.base-grid-toolbar__columns-row--hidden .base-grid-toolbar__columns-toggle {
   color: var(--color-text-muted);
 }
 
@@ -446,13 +382,14 @@
   bottom: -1px;
 }
 
+/* 拖动柄占菜单行首的 16px 图标位。 */
 .base-grid-toolbar__columns-drag {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: var(--radius-xs);
   color: var(--color-text-tertiary);
   cursor: grab;
@@ -472,35 +409,10 @@
 .base-grid-toolbar__columns-toggle {
   display: flex;
   align-items: center;
-  gap: var(--space-1-5);
+  gap: var(--space-2);
   flex: 1 1 0;
   min-width: 0;
   cursor: pointer;
-}
-
-.base-grid-toolbar__columns-type-icon {
-  flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
-  color: var(--color-text-tertiary);
-}
-
-.base-grid-toolbar__columns-label {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-}
-
-.base-grid-toolbar__columns-lock {
-  flex: 0 0 auto;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
 }
 
 /* ---------- 分组网格组头行与查找命中高亮 ---------- */

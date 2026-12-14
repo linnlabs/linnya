@@ -1,17 +1,10 @@
 <script setup lang="ts">
 import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
 import type { BaseView } from '@plugin/base/shared';
-import {
-  BaseButton,
-  CustomCheckbox,
-  DropdownPanel,
-
-  rendererUiOverlayLayer,
-  useAnchoredPosition,
-  useEscapeLayer,
-} from '@linnya/renderer-ui';
+import BaseToolbarPanel from '../../../shared/ui/BaseToolbarPanel.vue';
+import { BaseButton, CustomCheckbox, useEscapeLayer } from '@linnya/renderer-ui';
 import { DragHandleIcon } from '@linnya/renderer-ui/icons';
-import { computed, onBeforeUnmount, ref, shallowRef, type CSSProperties } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -52,24 +45,6 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 const panelRef = ref<{ element: HTMLDivElement | null } | null>(null);
 const listRef = ref<HTMLDivElement | null>(null);
 const floatingEl = computed(() => panelRef.value?.element ?? null);
-const anchorRef = computed(() => props.anchorEl);
-
-const { style: anchoredStyle } = useAnchoredPosition({
-  open: computed(() => true),
-  anchor: anchorRef,
-  floating: floatingEl,
-  placement: computed(() => ({
-    side: 'bottom' as const,
-    align: 'start' as const,
-    gap: 8,
-    viewportMargin: 8,
-  })),
-});
-
-const panelStyle = computed<CSSProperties>(() => ({
-  ...anchoredStyle.value,
-  zIndex: rendererUiOverlayLayer('popover'),
-}));
 
 const entries = computed(() => buildColumnVisibilityList(props.columns, props.visibleColumnIds));
 const hiddenCount = computed(() => entries.value.filter(item => !item.visible).length);
@@ -204,11 +179,10 @@ function dropSideFor(columnId: string): 'before' | 'after' | undefined {
 }
 
 useBasePopoverPress({
-    active: () => !dragState.value,
-    boundaries: () => [props.anchorEl, floatingEl.value],
-    onOutside: () => emit('close'),
+  active: () => !dragState.value,
+  boundaries: () => [props.anchorEl, floatingEl.value],
+  onOutside: () => emit('close'),
 });
-
 
 useEscapeLayer({
   active: computed(() => true),
@@ -220,89 +194,81 @@ useEscapeLayer({
   },
 });
 
-
 onBeforeUnmount(() => {
   cleanupDragListeners();
 });
 </script>
 
 <template>
-  <Teleport to="body">
-    <DropdownPanel
-      ref="panelRef"
-      :show="true"
-      direction="down"
-      class="base-grid-toolbar__popover base-grid-toolbar__popover--columns"
-      :style="panelStyle"
-      data-toolbar-popover="columns"
-    >
-      <div class="base-grid-toolbar__columns-head">
-        <span class="base-grid-toolbar__columns-title">
-          {{ tGrid('base.grid.toolbar.columnsTitle') }}
-        </span>
-        <BaseButton
-          v-if="hiddenCount > 0"
-          size="sm"
-          variant="ghost"
-          data-columns-show-all="true"
-          @click="showAllColumns"
-        >
-          {{ tGrid('base.grid.toolbar.columnsShowAll') }}
-        </BaseButton>
-      </div>
+  <BaseToolbarPanel
+    ref="panelRef"
+    :anchor-el="anchorEl"
+    class="base-grid-toolbar__popover--columns"
+    data-toolbar-popover="columns"
+  >
+    <template #header>
+      <span class="base-toolbar-panel__title">
+        {{ tGrid('base.grid.toolbar.columnsTitle') }}
+      </span>
+      <BaseButton
+        v-if="hiddenCount > 0"
+        size="sm"
+        variant="plain"
+        data-columns-show-all="true"
+        @click="showAllColumns"
+      >
+        {{ tGrid('base.grid.toolbar.columnsShowAll') }}
+      </BaseButton>
+    </template>
 
-      <div ref="listRef" class="base-grid-toolbar__columns-list" role="list">
-        <div
-          v-for="entry in entries"
-          :key="entry.column.id"
-          class="base-grid-toolbar__columns-row"
+    <div ref="listRef" class="base-grid-toolbar__columns-list" role="list">
+      <div
+        v-for="entry in entries"
+        :key="entry.column.id"
+        class="base-toolbar-panel__row base-grid-toolbar__columns-row"
+        :class="{
+          'base-grid-toolbar__columns-row--dragging': dragState?.draggedId === entry.column.id,
+          'base-grid-toolbar__columns-row--hidden': !entry.visible,
+        }"
+        role="listitem"
+        data-columns-panel-row="true"
+        :data-column-id="entry.column.id"
+        :data-column-visible="entry.visible ? 'true' : 'false'"
+        :data-column-drop-side="dropSideFor(entry.column.id)"
+        @keydown="onRowKeydown(entry, $event)"
+      >
+        <span
+          class="base-grid-toolbar__columns-drag"
           :class="{
-            'base-grid-toolbar__columns-row--dragging': dragState?.draggedId === entry.column.id,
-            'base-grid-toolbar__columns-row--hidden': !entry.visible,
+            'base-grid-toolbar__columns-drag--disabled': !entry.visible || entry.locked,
           }"
-          role="listitem"
-          data-columns-panel-row="true"
-          :data-column-id="entry.column.id"
-          :data-column-visible="entry.visible ? 'true' : 'false'"
-          :data-column-drop-side="dropSideFor(entry.column.id)"
-          @keydown="onRowKeydown(entry, $event)"
+          :tabindex="entry.visible && !entry.locked ? 0 : -1"
+          :aria-label="
+            entry.visible && !entry.locked
+              ? tGrid('base.grid.toolbar.columnsDragAria', { column: entry.column.label })
+              : undefined
+          "
+          :data-columns-drag-handle="entry.column.id"
+          @pointerdown="onDragHandlePointerDown(entry, $event)"
         >
-          <span
-            class="base-grid-toolbar__columns-drag"
-            :class="{
-              'base-grid-toolbar__columns-drag--disabled': !entry.visible || entry.locked,
-            }"
-            :tabindex="entry.visible && !entry.locked ? 0 : -1"
-            :aria-label="
-              entry.visible && !entry.locked
-                ? tGrid('base.grid.toolbar.columnsDragAria', { column: entry.column.label })
-                : undefined
-            "
-            :data-columns-drag-handle="entry.column.id"
-            @pointerdown="onDragHandlePointerDown(entry, $event)"
-          >
-            <DragHandleIcon aria-hidden="true" />
-          </span>
+          <DragHandleIcon aria-hidden="true" />
+        </span>
 
-          <label class="base-grid-toolbar__columns-toggle">
-            <CustomCheckbox
-              :model-value="entry.visible"
-              :disabled="entry.locked"
-              :data-columns-checkbox="entry.column.id"
-              @update:model-value="toggleColumn(entry.column.id)"
-            />
-            <BaseGridColumnTypeIcon
-              :type="entry.column.type"
-              class="base-grid-toolbar__columns-type-icon"
-            />
-            <span class="base-grid-toolbar__columns-label">{{ entry.column.label }}</span>
-          </label>
+        <label class="base-grid-toolbar__columns-toggle">
+          <CustomCheckbox
+            :model-value="entry.visible"
+            :disabled="entry.locked"
+            :data-columns-checkbox="entry.column.id"
+            @update:model-value="toggleColumn(entry.column.id)"
+          />
+          <BaseGridColumnTypeIcon :type="entry.column.type" class="base-toolbar-panel__row-icon" />
+          <span class="base-toolbar-panel__row-label">{{ entry.column.label }}</span>
+        </label>
 
-          <span v-if="entry.locked" class="base-grid-toolbar__columns-lock">
-            {{ tGrid('base.grid.toolbar.columnsPinned') }}
-          </span>
-        </div>
+        <span v-if="entry.locked" class="base-toolbar-panel__row-meta">
+          {{ tGrid('base.grid.toolbar.columnsPinned') }}
+        </span>
       </div>
-    </DropdownPanel>
-  </Teleport>
+    </div>
+  </BaseToolbarPanel>
 </template>

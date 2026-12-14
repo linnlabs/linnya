@@ -1,20 +1,17 @@
 <script setup lang="ts">
 import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
 import type { BaseSort, BaseViewOrder } from '@plugin/base/shared';
+import BaseToolbarPanel from '../../../shared/ui/BaseToolbarPanel.vue';
 import {
   BaseButton,
   CustomSelect,
-  DropdownPanel,
   IconButton,
-
-  rendererUiOverlayLayer,
-  useAnchoredPosition,
   useEscapeLayer,
   type CustomSelectOption,
   type CustomSelectOptionValue,
 } from '@linnya/renderer-ui';
 import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
-import { computed, ref, type CSSProperties } from 'vue';
+import { computed, ref } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -51,31 +48,11 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 
 const panelRef = ref<{ element: HTMLDivElement | null } | null>(null);
 const floatingEl = computed(() => panelRef.value?.element ?? null);
-const anchorRef = computed(() => props.anchorEl);
-
-const { style: anchoredStyle } = useAnchoredPosition({
-  open: computed(() => true),
-  anchor: anchorRef,
-  floating: floatingEl,
-  placement: computed(() => ({
-    side: 'bottom' as const,
-    align: 'start' as const,
-    gap: 8,
-    viewportMargin: 8,
-  })),
-});
-
-const panelStyle = computed<CSSProperties>(() => ({
-  ...anchoredStyle.value,
-  zIndex: rendererUiOverlayLayer('popover'),
-}));
 
 useBasePopoverPress({
-    boundaries: () => [props.anchorEl, floatingEl.value],
-    onOutside: () => emit('close'),
+  boundaries: () => [props.anchorEl, floatingEl.value],
+  onOutside: () => emit('close'),
 });
-
-
 
 useEscapeLayer({
   active: computed(() => true),
@@ -145,76 +122,74 @@ function clearSorts(): void {
 </script>
 
 <template>
-  <Teleport to="body">
-    <DropdownPanel
-      ref="panelRef"
-      :show="true"
-      direction="down"
-      class="base-grid-toolbar__popover base-grid-toolbar__popover--sort"
-      :style="panelStyle"
-      data-toolbar-popover="sort"
-    >
-      <div v-if="sorts.length === 0" class="base-grid-toolbar__popover-empty">
-        {{ tGrid('base.grid.sort.empty') }}
-      </div>
+  <BaseToolbarPanel
+    ref="panelRef"
+    :anchor-el="anchorEl"
+    class="base-grid-toolbar__popover--sort"
+    data-toolbar-popover="sort"
+  >
+    <p v-if="sorts.length === 0" class="base-toolbar-panel__empty">
+      {{ tGrid('base.grid.sort.empty') }}
+    </p>
 
-      <div v-else class="base-grid-toolbar__sort-list">
-        <div
-          v-for="(item, idx) in sorts"
-          :key="item.columnId"
-          class="base-grid-toolbar__sort-row"
-          :data-sort-column-id="item.columnId"
+    <div v-else class="base-grid-toolbar__sort-list">
+      <div
+        v-for="(item, idx) in sorts"
+        :key="item.columnId"
+        class="base-grid-toolbar__sort-row"
+        :data-sort-column-id="item.columnId"
+      >
+        <CustomSelect
+          class="base-grid-toolbar__sort-col"
+          :model-value="item.columnId"
+          :options="sortColumnOptionsFor(item.columnId)"
+          use-portal-to-body
+          @update:model-value="updateSortColumn(idx, $event)"
+        />
+        <CustomSelect
+          class="base-grid-toolbar__sort-dir"
+          :model-value="item.direction"
+          :options="directionOptions"
+          use-portal-to-body
+          @update:model-value="updateSortDirection(idx, $event)"
+        />
+        <IconButton
+          size="xs"
+          variant="ghost"
+          tone="danger"
+          :label="tGrid('base.grid.sort.removeAria')"
+          data-sort-remove="true"
+          @click="removeSort(idx)"
         >
-          <CustomSelect
-            class="base-grid-toolbar__sort-col"
-            :model-value="item.columnId"
-            :options="sortColumnOptionsFor(item.columnId)"
-            use-portal-to-body
-            @update:model-value="updateSortColumn(idx, $event)"
-          />
-          <CustomSelect
-            class="base-grid-toolbar__sort-dir"
-            :model-value="item.direction"
-            :options="directionOptions"
-            use-portal-to-body
-            @update:model-value="updateSortDirection(idx, $event)"
-          />
-          <IconButton
-            size="xs"
-            variant="ghost"
-            :label="tGrid('base.grid.sort.removeAria')"
-            data-sort-remove="true"
-            @click="removeSort(idx)"
-          >
-            <DeleteIcon />
-          </IconButton>
-        </div>
+          <DeleteIcon />
+        </IconButton>
       </div>
+    </div>
 
-      <div class="base-grid-toolbar__popover-foot">
-        <BaseButton
-          size="sm"
-          variant="ghost"
-          :disabled="!canAddSort"
-          data-sort-add="true"
-          @click="addSort"
-        >
-          <template #icon><AddIcon /></template>
-          {{ tGrid('base.grid.sort.add') }}
-        </BaseButton>
-        <span v-if="sorts.length >= MAX_VIEW_SORTS" class="base-grid-toolbar__popover-hint">
-          {{ tGrid('base.grid.sort.limitHint') }}
-        </span>
-        <BaseButton
-          v-else-if="sorts.length > 0"
-          size="sm"
-          variant="ghost"
-          data-sort-clear="true"
-          @click="clearSorts"
-        >
-          {{ tGrid('base.grid.toolbar.clearAll') }}
-        </BaseButton>
-      </div>
-    </DropdownPanel>
-  </Teleport>
+    <template #footer>
+      <BaseButton
+        size="sm"
+        variant="plain"
+        :disabled="!canAddSort"
+        data-sort-add="true"
+        @click="addSort"
+      >
+        <template #icon><AddIcon /></template>
+        {{ tGrid('base.grid.sort.add') }}
+      </BaseButton>
+      <span v-if="sorts.length >= MAX_VIEW_SORTS" class="base-toolbar-panel__note">
+        {{ tGrid('base.grid.sort.limitHint') }}
+      </span>
+      <BaseButton
+        v-else-if="sorts.length > 0"
+        size="sm"
+        variant="plain"
+        tone="danger"
+        data-sort-clear="true"
+        @click="clearSorts"
+      >
+        {{ tGrid('base.grid.toolbar.clearAll') }}
+      </BaseButton>
+    </template>
+  </BaseToolbarPanel>
 </template>

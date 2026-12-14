@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { CustomCheckbox, DropdownPanel, ToolbarButton } from '@linnya/renderer-ui';
+import { CustomCheckbox, ToolbarButton } from '@linnya/renderer-ui';
 import { OptionsIcon } from '@linnya/renderer-ui/icons';
 import type { BaseGridColumn } from '../../features/grid';
 import { useCardFieldPicker } from '../orchestration/useCardFieldPicker';
+import BaseToolbarPanel from './BaseToolbarPanel.vue';
 
 const props = defineProps<{
   view: 'board' | 'gallery';
@@ -23,8 +24,8 @@ const {
   configurableColumns,
   selectedCardIds,
   fieldsOpen,
+  fieldsTriggerEl,
   fieldsPanelRef,
-  fieldsPanelStyle,
   toggleFieldsPopover,
   toggleCardColumn,
 } = useCardFieldPicker(
@@ -49,27 +50,23 @@ const {
       </span>
     </ToolbarButton>
 
-    <Teleport to="body">
-      <DropdownPanel
-        v-if="fieldsOpen"
-        ref="fieldsPanelRef"
-        :show="true"
-        direction="down"
-        class="base-card-fields__popover"
-        :style="fieldsPanelStyle"
-        :[popoverAttribute]="true"
+    <BaseToolbarPanel
+      v-if="fieldsOpen && fieldsTriggerEl"
+      ref="fieldsPanelRef"
+      :anchor-el="fieldsTriggerEl"
+      class="base-card-fields__popover"
+      :[popoverAttribute]="true"
+    >
+      <div
+        v-for="col in configurableColumns"
+        :key="col.id"
+        class="base-toolbar-panel__row"
+        :[toggleAttribute]="col.id"
+        @click="toggleCardColumn(col.id)"
       >
-        <div
-          v-for="col in configurableColumns"
-          :key="col.id"
-          class="base-card-fields__toggle"
-          :[toggleAttribute]="col.id"
-          @click="toggleCardColumn(col.id)"
-        >
-          <CustomCheckbox :model-value="selectedCardIds.has(col.id)" />
-          <span>{{ col.label }}</span>
-        </div>
-      </DropdownPanel>
-    </Teleport>
+        <CustomCheckbox :model-value="selectedCardIds.has(col.id)" />
+        <span class="base-toolbar-panel__row-label">{{ col.label }}</span>
+      </div>
+    </BaseToolbarPanel>
   </div>
 </template>
