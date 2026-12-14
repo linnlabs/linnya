@@ -63,6 +63,20 @@ export function resolveDraggablePanelPosition(
   }
 }
 
+export function clampDraggablePanelPosition(
+  position: DraggablePanelPosition,
+  size: DraggablePanelSize,
+  bounds: DraggablePanelBounds,
+): DraggablePanelPosition {
+  // 自适应面板尺寸由内容决定，不能套用固定面板最小宽高，只把坐标收进容器边界内。
+  const maximumX = Math.max(bounds.left, bounds.left + bounds.width - size.width);
+  const maximumY = Math.max(bounds.top, bounds.top + bounds.height - size.height);
+  return {
+    x: clamp(position.x, bounds.left, maximumX),
+    y: clamp(position.y, bounds.top, maximumY),
+  };
+}
+
 export function constrainDraggablePanelGeometry(
   geometry: DraggablePanelGeometry,
   bounds: DraggablePanelBounds,
