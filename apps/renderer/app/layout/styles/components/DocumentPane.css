@@ -19,7 +19,7 @@
 }
 
 .document-pane__body {
-  /* 底部浮条共用的贴底距离；命令条高度由 DocumentPane.vue 实测后写入。 */
+  /* 底部浮条共用的贴底距离；命令条与右下底栏的实际高度由 DocumentPane.vue 实测后写入。 */
   --document-pane-dock-inset: 12px;
   --document-pane-bottom-reserve: 0px;
 
@@ -29,10 +29,11 @@
   overflow: hidden;
 }
 
-/* 命令条显示时，其它底部浮条（如修订工具条）至少离底这么多，叠在命令条上方，不被它挡住按钮。 */
-.document-pane__body:has(> .document-pane__command-bar) {
+/* 窗格底部存在命令条或右下底栏（收起胶囊、字数）时，其它底部浮条（如修订工具条）至少离底这么多，
+   叠在底栏上方，避免窄栏或双栏下与右下角按钮互相遮挡。 */
+.document-pane__body:has(> .document-pane__command-bar, > .document-pane__footer-end) {
   --document-pane-bottom-reserve: calc(
-    var(--document-pane-dock-inset) + var(--document-pane-command-bar-height) + var(--space-2)
+    var(--document-pane-dock-inset) + var(--document-pane-bottom-dock-height, 0px) + var(--space-2)
   );
 }
 
