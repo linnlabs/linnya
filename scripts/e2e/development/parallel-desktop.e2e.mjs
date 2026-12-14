@@ -1,4 +1,4 @@
-import { connectCdp, evaluate, findPage } from '../../development/features/desktop-probe/infrastructure/cdpClient.mjs';
+import { connectCdp, evaluate, findPage, requestWindowClose } from '../../development/features/desktop-probe/infrastructure/cdpClient.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
@@ -110,7 +110,7 @@ async function handshake(app) {
 }
 
 async function closeApp(app) {
-  await app.cdp.evaluate("window.electronAPI.windowAction('close'); true");
+  await requestWindowClose(app.cdp);
   const exit = await Promise.race([app.exit, pause(15_000).then(() => { throw new Error('Desktop close timed out'); })]);
   assert.equal(exit.code, 0);
   app.cdp.close();

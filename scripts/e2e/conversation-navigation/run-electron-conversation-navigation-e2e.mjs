@@ -4,7 +4,7 @@ import { defaultOptions } from '../../development/features/desktop-probe/definit
 import { assertProbeWindow, prepareProbeBootstrap } from '../../development/features/desktop-probe/infrastructure/probeBootstrap.mjs';
 import { readProbeEffects } from '../../development/features/desktop-probe/infrastructure/probeEffectJournal.mjs';
 import { startIsolatedRenderer } from '../../development/features/desktop-probe/infrastructure/rendererProcess.mjs';
-import { connectCdp, evaluate, findPage, waitFor } from '../../development/features/desktop-probe/infrastructure/cdpClient.mjs';
+import { connectCdp, evaluate, findPage, requestWindowClose, waitFor } from '../../development/features/desktop-probe/infrastructure/cdpClient.mjs';
 import { readDesktopCdpPort, readDesktopReady } from '../../development/features/desktop-probe/functions/desktopLaunchMarkers.mjs';
 import { runProjectOverviewScenario } from './project-overview-scenario.mjs';
 import { startDevPluginCatalog } from '../plugin-remote/devPluginCatalog.fixture.mjs';
@@ -107,6 +107,15 @@ function waitForProcessExit(child, timeoutMs) {
     };
     child.once('exit', handleExit);
   });
+}
+
+// 经正式关闭链退出，避免 SIGINT 绕过 App Server 的 owner 清理。
+async function closeDesktop(cdp, child, phase) {
+  await requestWindowClose(cdp);
+  cdp.close();
+  // 在 finally 的强制清理之前确认正常退出，避免把崩溃或信号终止当作关窗成功。
+  assert.ok(await waitForProcessExit(child, 10_000), `${phase}等待 Desktop 退出超时`);
+  assert.equal(child.exitCode, 0, `${phase}Desktop 异常退出：${child.signalCode ?? child.exitCode}`);
 }
 
 async function stopProcessTree(child, gracefulSignal) {
@@ -1330,9 +1339,7 @@ async function runDesktop(viteUrl, verifyAfterRestart) {
     if (verifyAfterRestart) {
       const cdp = await connectCdp(page.webSocketDebuggerUrl);
       await verifyAfterRestart({ cdp, evaluate, waitFor });
-      await evaluate(cdp, "window.electronAPI.windowAction('close')");
-      cdp.close();
-      assert.equal(await waitForProcessExit(electronProcess, 10_000), true, '重启后未正常退出 Desktop');
+      await closeDesktop(cdp, electronProcess, '重启后');
       return;
     }
     const projectId = await waitFor(() => {
@@ -1427,9 +1434,7 @@ async function runDesktop(viteUrl, verifyAfterRestart) {
         cdp, evaluate, waitFor, clickConversation, startNewConversationDraft, openNodeDatabase, workspaceRoot,
       });
       await assertRendererHealthy(cdp, rendererErrors, '对话命令权限');
-      await evaluate(cdp, "window.electronAPI.windowAction('close')");
-      cdp.close();
-      assert.equal(await waitForProcessExit(electronProcess, 10_000), true, '命令权限场景未正常退出');
+      await closeDesktop(cdp, electronProcess, '命令权限场景');
       return;
     }
 
@@ -1444,9 +1449,7 @@ async function runDesktop(viteUrl, verifyAfterRestart) {
         await evidence.check('项目概览交互、知识库关联与大量文档虚拟渲染', async () => {
           await runProjectOverviewScenario({ cdp, evaluate, waitFor, projectId, openNodeDatabase, evidence, tempRoot });
           await assertRendererHealthy(cdp, rendererErrors, '项目概览');
-          await evaluate(cdp, "window.electronAPI.windowAction('close')");
-          cdp.close();
-          assert.equal(await waitForProcessExit(electronProcess, 10_000), true, '项目概览场景未正常退出');
+          await closeDesktop(cdp, electronProcess, '项目概览场景');
         });
       } finally {
         console.log('[project-overview]', evidence.finish().manifest);
@@ -1457,9 +1460,7 @@ async function runDesktop(viteUrl, verifyAfterRestart) {
     if (scenario === 'sidebar-resize') {
       await runSidebarResizeScenario({ cdp, evaluate, clickConversation });
       await assertRendererHealthy(cdp, rendererErrors, '快速侧栏拖动后');
-      await evaluate(cdp, "window.electronAPI.windowAction('close')");
-      cdp.close();
-      assert.equal(await waitForProcessExit(electronProcess, 10_000), true, '侧栏拖动场景未正常退出 Desktop');
+      await closeDesktop(cdp, electronProcess, '侧栏拖动场景');
       return;
     }
 
@@ -1469,19 +1470,14 @@ async function runDesktop(viteUrl, verifyAfterRestart) {
         cdp, evaluate, waitFor, clickConversation, rendererErrors, assertRendererHealthy, openNodeDatabase,
       });
       console.log('[conversation-navigation-e2e] 加载失败、恢复消失、旧故障隐藏及无新增持久通知通过。');
-      await evaluate(cdp, "window.electronAPI.windowAction('close')");
-      cdp.close();
-      assert.equal(await waitForProcessExit(electronProcess, 10_000), true, '读取失败场景未正常退出 Desktop');
+      await closeDesktop(cdp, electronProcess, '读取失败场景');
       return;
     }
 
     if (scenario === 'bottom-return') {
       await runBottomReturnScenario({ cdp, evaluate, waitFor });
       await assertRendererHealthy(cdp, rendererErrors, '回到底部和手动滚动对照');
-      // 经正式关闭链退出，避免 SIGINT 绕过 App Server 的 owner 清理。
-      await evaluate(cdp, "window.electronAPI.windowAction('close')");
-      cdp.close();
-      assert.equal(await waitForProcessExit(electronProcess, 10_000), true, '回底场景未正常退出 Desktop');
+      await closeDesktop(cdp, electronProcess, '回底场景');
       return;
     }
 

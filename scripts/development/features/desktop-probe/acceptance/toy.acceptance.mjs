@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, utimesSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import { waitFor } from '../infrastructure/cdpClient.mjs';
 import { observeExplorerScene } from '../infrastructure/explorerObservation.mjs';
 import { connectProbePage } from '../orchestration/probeClient.mjs';
@@ -88,6 +89,15 @@ try {
   assert.equal(bad.error.code, 'FOLLOW_MISMATCH');
   const shot = await run('shot');
   assert.deepEqual(shot.artifacts.map(item => [item.width, item.height]), [[960, 640]]);
+  // 取夹具纯色块中心，直接核对 PNG 存储的通道。按显示器 ICC 解码会掩盖合成时的色彩转换。
+  const { value: swatch } = await run('eval', `(() => {
+    const block = document.querySelector('#animated');
+    const { x, y, width, height } = block.getBoundingClientRect();
+    return { left: Math.floor(x + width / 2), top: Math.floor(y + height / 2), color: getComputedStyle(block).backgroundColor };
+  })()`);
+  const pixel = await sharp(shot.artifacts[0].path, { ignoreIcc: true })
+    .extract({ left: swatch.left, top: swatch.top, width: 1, height: 1 }).removeAlpha().raw().toBuffer();
+  assert.equal(`rgb(${pixel.join(', ')})`, swatch.color, '截图应保留夹具的 sRGB 原色');
   const clipped = await run('shot', '--clip', '0,0,150,100', '--jpeg');
   assert.deepEqual(clipped.artifacts.map(item => [item.width, item.height]), [[150, 100]]);
   const early = await run('logs', '--level', 'error');
