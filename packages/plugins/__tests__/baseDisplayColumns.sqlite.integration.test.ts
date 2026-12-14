@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
+import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { importCsv, previewCsv } from '../base/src/backend/features/csv/importView';
@@ -414,3 +415,59 @@ it('shows a system-generated number as the source summary of a backlink', async 
     await p.close();
   }
 });
+
+it('does not sort by a color column and flags a color sort saved earlier as an invalid view condition', async () => {
+  const p = await displayFixture();
+  try {
+    const { db, projectId, tableId, addColumn, addRow } = p;
+    const tint = await addColumn({ name: '色板', type: 'color' });
+    await addRow({ [tint]: '#123456' });
+    const { source } = createBaseRows()(db, projectId);
+    await expect(
+      source.count({ containerId: tableId, sorts: [{ columnId: tint, direction: 'asc' }] })
+    ).rejects.toThrow('不支持标量排序');
+
+    const view = {
+      id: 'palette',
+      name: '配色',
+      type: 'grid',
+      visibleColumns: [{ columnId: tint }],
+      filter: { kind: 'all', terms: [] },
+      order: { hasSort: false, sorts: [] },
+      rowHeight: 36,
+      group: null,
+    } as const;
+    editLayout(db, projectId, tableId, readLayout(db, tableId).revision, { kind: 'add', view });
+    const colorSort = { hasSort: true, sorts: [{ columnId: tint, direction: 'asc' as const }] };
+    expect(() =>
+      editLayout(db, projectId, tableId, readLayout(db, tableId).revision, {
+        kind: 'update',
+        id: view.id,
+        patch: { order: colorSort },
+      })
+    ).toThrow('不支持标量排序');
+
+    // 之前允许颜色排序时保存的视图：不迁移数据，读出来时去掉这条排序并提示失效。
+    const stored = z
+      .object({ content_json: z.string() })
+      .parse(db.prepare('SELECT content_json FROM base_documents WHERE node_id = ?').get(tableId));
+    const content = z
+      .object({ views: z.array(z.object({ id: z.string() }).passthrough()) })
+      .passthrough()
+      .parse(JSON.parse(stored.content_json));
+    const saved = {
+      ...content,
+      views: content.views.map(v => (v.id === view.id ? { ...v, order: colorSort } : v)),
+    };
+    db.prepare('UPDATE base_documents SET content_json = ? WHERE node_id = ?').run(
+      JSON.stringify(saved),
+      tableId
+    );
+    expect(readLayout(db, tableId).views.find(v => v.id === view.id)).toMatchObject({
+      order: { hasSort: false, sorts: [] },
+      invalidReferences: [{ columnId: tint, usage: 'sort' }],
+    });
+  } finally {
+    await p.close();
+  }
+}, 60000);

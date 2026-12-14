@@ -31,7 +31,7 @@ const EXPECTED: Readonly<Record<BaseColumnTypeId, ExpectedMenu>> = {
   url: { special: [], sort: true, filter: true, group: true, generation: 'submenu' },
   phone: { special: [], sort: true, filter: true, group: true, generation: null },
   email: { special: [], sort: true, filter: true, group: true, generation: null },
-  color: { special: [], sort: true, filter: true, group: false, generation: null },
+  color: { special: [], sort: false, filter: true, group: false, generation: null },
   autonumber: { special: [], sort: true, filter: true, group: false, generation: null },
   select: { special: [], sort: true, filter: true, group: true, generation: 'submenu' },
   multi_select: { special: [], sort: false, filter: true, group: true, generation: 'submenu' },
@@ -49,7 +49,6 @@ const SORT_LABELS: Readonly<Record<BaseColumnTypeId, readonly [string, string] |
   url: ['A → Z', 'Z → A'],
   email: ['A → Z', 'Z → A'],
   file: ['A → Z', 'Z → A'],
-  color: ['A → Z', 'Z → A'],
   number: ['1 → 9', '9 → 1'],
   currency: ['1 → 9', '9 → 1'],
   percent: ['1 → 9', '9 → 1'],
@@ -66,6 +65,7 @@ const SORT_LABELS: Readonly<Record<BaseColumnTypeId, readonly [string, string] |
   relation: null,
   image: null,
   assignee: null,
+  color: null,
 };
 
 function menuFor(column: BaseGridColumn, overrides: Partial<ColumnMenuOptionsInput> = {}) {

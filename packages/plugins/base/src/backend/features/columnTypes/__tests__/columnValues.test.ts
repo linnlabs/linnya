@@ -79,7 +79,8 @@ const samples: Record<BaseColumnTypeId, Sample> = {
   autonumber: { value: 12, text: '12', key: 12 },
   phone: { value: '+86 138 0000 0000', text: '+86 138 0000 0000', key: '+86 138 0000 0000' },
   email: { value: 'Ann@Example.org', text: 'Ann@Example.org', key: 'ann@example.org' },
-  color: { value: '#1F6FEB, #F2C94C', text: '#1F6FEB, #F2C94C', key: '#1f6feb, #f2c94c' },
+  // 颜色列不排序，没有排序键。
+  color: { value: '#1F6FEB, #F2C94C', text: '#1F6FEB, #F2C94C', key: null },
 };
 // 自动编号只由系统分配，人和 Agent 的写入（含清空）一律拒绝，单独验证。
 const WRITABLE_TYPE_IDS = BASE_COLUMN_TYPE_IDS.filter(id => id !== 'autonumber');

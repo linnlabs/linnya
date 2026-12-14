@@ -85,7 +85,7 @@ export const COLUMN_MENU_TYPES: Readonly<Record<BaseColumnTypeId, ColumnMenuType
   url: { special: NO_SPECIAL, sort: 'alpha' },
   phone: { special: NO_SPECIAL, sort: 'digits' },
   email: { special: NO_SPECIAL, sort: 'alpha' },
-  color: { special: NO_SPECIAL, sort: 'alpha' },
+  color: { special: NO_SPECIAL, sort: null },
   autonumber: { special: NO_SPECIAL, sort: 'number' },
   select: { special: NO_SPECIAL, sort: 'option' },
   multi_select: { special: NO_SPECIAL, sort: null },

@@ -109,6 +109,7 @@ export const displayColumns = {
 
     empty: emptyText,
     text: String,
-    sort: foldText,
+    // 颜色列不排序，与共享查询能力表一致。
+    sort: null,
   }),
 };
