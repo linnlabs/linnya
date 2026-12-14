@@ -130,15 +130,17 @@ describe('Phase 1A web_read 回归', () => {
     };
     const load = async (url: string) => WebReadResultSchema.parse(JSON.parse(await runReadWebPage({ url }, context, deps)));
     const original = `${base}?flag&q=a%20b&name=中文`;
+    // 来源身份按 URL 标准编码中文，裸参数与 %20 原样保留。
+    const canonical = original.replace('中文', '%E4%B8%AD%E6%96%87');
     const bare = await load(`${original}&utm_source=news`);
     const empty = await load(`${base}?flag=&q=a%20b&name=中文`);
     const cached = await load(original);
     expect(bare.observation).toContain('Bare flag result');
     expect.soft(empty.observation).toContain('Explicit empty value result');
     expect.soft(empty.data.citations.citations[0].ref).not.toBe(bare.data.citations.citations[0].ref);
-    expect.soft(bare.data.url).toBe(original);
+    expect.soft(bare.data.url).toBe(canonical);
     expect(cached.data.cacheStatus).toBe('hit');
-    expect(cached.data.url).toBe(original);
+    expect(cached.data.url).toBe(canonical);
     expect(cached.data.citations.citations[0].ref).toBe(bare.data.citations.citations[0].ref);
     expect(read).toHaveBeenCalledTimes(2);
   });
