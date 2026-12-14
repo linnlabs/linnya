@@ -1,6 +1,7 @@
 @import '../../../shared/ui/toolbarPanel.css';
 @import './baseGridColumnMenu.css';
 @import './baseGridCells.css';
+@import './baseGridCellFormats.css';
 @import './baseGridToolbar.css';
 @import './baseGridGeneration.css';
 @import './baseGridTasks.css';

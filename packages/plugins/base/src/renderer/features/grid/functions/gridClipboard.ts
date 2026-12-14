@@ -1,5 +1,8 @@
 import type { JsonValue } from '@app/schemas';
-import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
+import type {
+  GridCellDisplayContext,
+  GridCellEditorRegistration,
+} from '../definitions/cellEditorRegistry';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -118,6 +121,17 @@ export function neutralizeFormulaForExternalCopy(
   return rawText;
 }
 
+/** 复制一格时写进剪贴板的文字：登记项给了复制写法就用它，否则与格子显示相同。 */
+export function formatCellCopyText(
+  registration: GridCellEditorRegistration,
+  value: JsonValue | undefined,
+  context?: GridCellDisplayContext
+): string {
+  return registration.formatCopy
+    ? registration.formatCopy(value, context)
+    : registration.formatDisplay(value, context);
+}
+
 export function formatCellForClipboard(
   value: JsonValue | undefined,
   registration: GridCellEditorRegistration
@@ -125,7 +139,7 @@ export function formatCellForClipboard(
   const isNumericValue =
     registration.numeric && typeof value === 'number' && Number.isFinite(value);
   return {
-    rawText: registration.formatDisplay(value),
+    rawText: formatCellCopyText(registration, value),
     isNumericValue,
   };
 }

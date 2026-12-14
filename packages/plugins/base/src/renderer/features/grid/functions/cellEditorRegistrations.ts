@@ -1,11 +1,22 @@
-import type { JsonValue } from '@app/schemas';
 import type { BaseColumnTypeId } from '@plugin/base/shared';
+import { semanticInstantMillis, type JsonValue } from '@app/schemas';
 import type {
   GridCellDisplayContext,
   GridCellEditorRegistration,
   GridCellEditorRegistry,
+  GridCellParseContext,
   GridCellParseResult,
 } from '../definitions/cellEditorRegistry';
+import {
+  formatCalendarDayCopyText,
+  formatCalendarDayText,
+  formatInstantCopyText,
+  formatInstantText,
+  readFormattedCalendarDay,
+  readFormattedDateTime,
+} from '../../../../shared/features/displayColumns/dateDisplay';
+import { currentUiLocale } from '../../../shared/functions/uiLocale';
+import { formatRecurrenceText } from './recurrenceDisplay';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -92,6 +103,14 @@ export const textCellEditorRegistration: GridCellEditorRegistration = {
   },
 };
 
+/** 数字列不缩写的写法：复制出去粘回来要是原值。 */
+function fullNumberText(value: JsonValue | undefined, context?: GridCellDisplayContext): string {
+  if (context?.presentationText !== undefined) return context.presentationText;
+  if (value === undefined || value === null) return '';
+  if (typeof value === 'number') return formatNumberWithColumnFormat(value, context?.column);
+  return stringifyFallback(value);
+}
+
 export const numberCellEditorRegistration: GridCellEditorRegistration = {
   typeId: 'number',
   align: 'right',
@@ -103,13 +122,13 @@ export const numberCellEditorRegistration: GridCellEditorRegistration = {
   displayKind: 'number',
   allowDirectType: true,
   formatDisplay(value, context) {
-    if (context?.presentationText !== undefined) return context.presentationText;
-    if (value === undefined || value === null) return '';
-    if (typeof value === 'number') {
-      return formatNumberWithColumnFormat(value, context?.column);
+    // 大数缩写按界面语言写（万/亿、K/M/B），后端呈现文字不缩写，所以开着缩写时就地按原值算。
+    if (typeof value === 'number' && context?.column?.settings?.abbreviate === true) {
+      return formatNumberWithColumnFormat(value, context.column, { locale: currentUiLocale() });
     }
-    return stringifyFallback(value);
+    return fullNumberText(value, context);
   },
+  formatCopy: fullNumberText,
   toDraft(value) {
     if (value === undefined || value === null) return '';
     return typeof value === 'number' ? String(value) : stringifyFallback(value);
@@ -117,6 +136,34 @@ export const numberCellEditorRegistration: GridCellEditorRegistration = {
   parseDraft: parseNumberCellInput,
   parsePaste: parseNumberCellInput,
 };
+
+/** 先按本列格式认（美式、欧式、英文长格式、12 小时），认不出再走通用日期规则。 */
+function parseFormattedDateInput(draft: string, context?: GridCellParseContext): GridCellParseResult {
+  return parseDateCellInput(
+    readFormattedCalendarDay(draft, context?.column?.settings?.dateFormat) ?? draft
+  );
+}
+
+function parseFormattedDateTimeInput(
+  draft: string,
+  context?: GridCellParseContext
+): GridCellParseResult {
+  return parseDateTimeCellInput(
+    readFormattedDateTime(draft, context?.column?.settings?.dateFormat) ?? draft
+  );
+}
+
+function dateTimeText(
+  value: JsonValue | undefined,
+  context: GridCellDisplayContext | undefined,
+  format: typeof formatInstantText
+): string {
+  if (typeof value !== 'string' || value.length === 0) return '';
+  const millis = semanticInstantMillis(value);
+  // 不是合法时刻的旧值原样显示，让用户看得到并改掉。
+  if (millis === null) return value;
+  return format(millis, context?.column?.settings, { locale: currentUiLocale() });
+}
 
 export const dateCellEditorRegistration: GridCellEditorRegistration = {
   typeId: 'date',
@@ -127,15 +174,24 @@ export const dateCellEditorRegistration: GridCellEditorRegistration = {
   interactionMode: 'popover',
   displayKind: 'date',
   allowDirectType: true,
+  // 日期没有后端呈现文字，显示与复制都按本列的日期格式在界面算；编辑草稿仍写 YYYY-MM-DD。
   formatDisplay(value, context) {
-    if (context?.presentationText !== undefined) return context.presentationText;
-    return typeof value === 'string' ? value : '';
+    if (typeof value !== 'string') return '';
+    return formatCalendarDayText(value, context?.column?.settings?.dateFormat, {
+      locale: currentUiLocale(),
+    });
+  },
+  formatCopy(value, context) {
+    if (typeof value !== 'string') return '';
+    return formatCalendarDayCopyText(value, context?.column?.settings?.dateFormat, {
+      locale: currentUiLocale(),
+    });
   },
   toDraft(value) {
     return typeof value === 'string' ? value : '';
   },
-  parseDraft: parseDateCellInput,
-  parsePaste: parseDateCellInput,
+  parseDraft: parseFormattedDateInput,
+  parsePaste: parseFormattedDateInput,
 };
 
 export const dateTimeCellEditorRegistration: GridCellEditorRegistration = {
@@ -148,12 +204,14 @@ export const dateTimeCellEditorRegistration: GridCellEditorRegistration = {
   displayKind: 'datetime',
   allowDirectType: true,
   formatDisplay(value, context) {
-    if (context?.presentationText !== undefined) return context.presentationText;
-    return formatDateTimeDisplay(value);
+    return dateTimeText(value, context, formatInstantText);
+  },
+  formatCopy(value, context) {
+    return dateTimeText(value, context, formatInstantCopyText);
   },
   toDraft: formatDateTimeDisplay,
-  parseDraft: parseDateTimeCellInput,
-  parsePaste: parseDateTimeCellInput,
+  parseDraft: parseFormattedDateTimeInput,
+  parsePaste: parseFormattedDateTimeInput,
 };
 
 export const checkboxCellEditorRegistration: GridCellEditorRegistration = {
@@ -380,10 +438,13 @@ export const recurrenceCellEditorRegistration: GridCellEditorRegistration = {
   interactionMode: 'popover',
   displayKind: 'recurrence',
   allowDirectType: false,
-  formatDisplay(_value, context) {
-    // 周期显示文字（“每周一 9:00 · 下次 …”）只由宿主按语言和时区算好经 presentation 交付，
-    // 网格不重算业务规则；行还没带上 presentation 时宁可空着，也不把原始结构显示出来。
-    return context?.presentationText ?? '';
+  formatDisplay(value, context) {
+    // 规则和下次时间都调用产品的定时任务写法（describeSchedule、formatScheduledTime），按界面语言现算；
+    // 后端 presentation 是给 Agent 的中文整句（规则加下次时刻），界面不用它。
+    return formatRecurrenceText(value, context?.column?.settings?.recurrenceDisplay, {
+      locale: currentUiLocale(),
+      translate: context?.translate ?? defaultGridMessageTranslate,
+    });
   },
   toDraft(value, context) {
     return this.formatDisplay(value, context);

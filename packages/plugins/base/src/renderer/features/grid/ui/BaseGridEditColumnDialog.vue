@@ -28,6 +28,11 @@ import {
 } from '../functions/gridColumnMenu';
 import { isDisplaySettingsColumnType } from '../functions/columnFormat';
 import { formatNumberWithColumnFormat } from '../functions/numberFormat';
+import { currentUiLocale } from '../../../shared/functions/uiLocale';
+import {
+  formatColumnFormatMessage,
+  type ColumnFormatMessageKey,
+} from '../definitions/columnFormatMessages';
 import type { GridActiveColumnDialog } from '../orchestration/useGridColumnEditDialog';
 import BaseGridColumnTypeSelect from './BaseGridColumnTypeSelect.vue';
 import BaseGridDisplayTypeSettings from './BaseGridDisplayTypeSettings.vue';
@@ -41,6 +46,7 @@ export interface EditColumnDraftPatch {
   readonly multiline?: boolean;
   readonly decimalPlaces?: number | null;
   readonly useGrouping?: boolean;
+  readonly abbreviate?: boolean;
   readonly prefix?: string;
   readonly suffix?: string;
   readonly typeSettings?: BaseColumnFormat;
@@ -77,6 +83,10 @@ const emit = defineEmits<{
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
   return formatGridMessage(props.translate, key, params);
+}
+
+function tFormat(key: ColumnFormatMessageKey): string {
+  return formatColumnFormatMessage(props.translate, key);
 }
 
 const isChangingType = computed(() => props.dialog.targetType !== props.dialog.column.type);
@@ -136,10 +146,11 @@ const numberPreviewText = computed(() =>
         ? { decimalPlaces: props.dialog.decimalPlaces }
         : {}),
       useGrouping: props.dialog.useGrouping,
+      ...(props.dialog.abbreviate ? { abbreviate: true } : {}),
       ...(props.dialog.prefix ? { prefix: props.dialog.prefix } : {}),
       ...(props.dialog.suffix ? { suffix: props.dialog.suffix } : {}),
     },
-  })
+  }, { locale: currentUiLocale() })
 );
 
 const removedExistingOptionNames = computed<readonly string[]>(() =>
@@ -333,6 +344,19 @@ function onNameKeydown(event: KeyboardEvent): void {
               :ariaLabel="tGrid('base.grid.column.format.groupingLabel')"
               data-format-grouping="true"
               @update:model-value="val => emit('update:draft', { useGrouping: val })"
+            />
+          </div>
+
+          <div class="base-grid__format-switch-row">
+            <span class="base-grid__dialog-field-label">
+              {{ tFormat('base.grid.column.format.abbreviateLabel') }}
+            </span>
+            <Switch
+              :model-value="dialog.abbreviate"
+              :disabled="dialog.busy"
+              :ariaLabel="tFormat('base.grid.column.format.abbreviateLabel')"
+              data-format-abbreviate="true"
+              @update:model-value="val => emit('update:draft', { abbreviate: val })"
             />
           </div>
 

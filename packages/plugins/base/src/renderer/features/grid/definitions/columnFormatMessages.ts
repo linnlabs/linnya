@@ -18,6 +18,8 @@ export const COLUMN_FORMAT_MESSAGES_ZH = {
   'base.grid.currency.AUD': '澳元',
   'base.grid.currency.CAD': '加元',
   'base.grid.currency.CHF': '瑞士法郎',
+  'base.grid.recurrence.none': '不重复',
+  'base.grid.column.format.abbreviateLabel': '大数缩写',
 } as const;
 
 export type ColumnFormatMessageKey = keyof typeof COLUMN_FORMAT_MESSAGES_ZH;
@@ -35,6 +37,8 @@ export const COLUMN_FORMAT_MESSAGES_EN: Readonly<Record<ColumnFormatMessageKey, 
   'base.grid.currency.AUD': 'Australian dollar',
   'base.grid.currency.CAD': 'Canadian dollar',
   'base.grid.currency.CHF': 'Swiss franc',
+  'base.grid.recurrence.none': 'Does not repeat',
+  'base.grid.column.format.abbreviateLabel': 'Abbreviate large numbers',
 };
 
 export function formatColumnFormatMessage(

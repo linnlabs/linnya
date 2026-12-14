@@ -4,6 +4,7 @@ import {
   formatGridMessage,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
+import { currentUiLocale } from '../../../shared/functions/uiLocale';
 
 export function formatAgentCellSourceTooltip(
   writtenAt: number | undefined,
@@ -11,11 +12,7 @@ export function formatAgentCellSourceTooltip(
   options?: { readonly now?: Date; readonly locale?: string }
 ): string | null {
   if (writtenAt === undefined) return null;
-  const locale =
-    options?.locale ??
-    (typeof document !== 'undefined' && document.documentElement.lang
-      ? document.documentElement.lang
-      : 'zh-CN');
+  const locale = options?.locale ?? currentUiLocale();
   const time = formatHistoryTime(writtenAt, {
     locale,
     ...(options?.now ? { now: options.now } : {}),

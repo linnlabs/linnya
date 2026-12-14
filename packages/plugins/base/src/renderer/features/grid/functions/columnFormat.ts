@@ -59,6 +59,7 @@ export interface ColumnFormatDraft {
   readonly multiline: boolean;
   readonly decimalPlaces: number | null;
   readonly useGrouping: boolean;
+  readonly abbreviate: boolean;
   readonly prefix: string;
   readonly suffix: string;
   /** 货币、百分比、评分、自动编号的显示设置草稿；其他类型不用。 */
@@ -74,6 +75,7 @@ export function columnFormatDraftOf(
     multiline: settings.multiline === true,
     decimalPlaces: settings.decimalPlaces ?? null,
     useGrouping: settings.useGrouping === true,
+    abbreviate: settings.abbreviate === true,
     prefix: settings.prefix ?? '',
     suffix: settings.suffix ?? '',
     typeSettings: isDisplaySettingsColumnType(column.type)
@@ -99,12 +101,15 @@ export function editedColumnFormat(
     const unchanged =
       draft.decimalPlaces === initial.decimalPlaces &&
       draft.useGrouping === initial.useGrouping &&
+      draft.abbreviate === initial.abbreviate &&
       draft.prefix === initial.prefix &&
       draft.suffix === initial.suffix;
     if (unchanged) return null;
     return columnFormatOf('number', {
       ...(draft.decimalPlaces !== null ? { decimalPlaces: draft.decimalPlaces } : {}),
       useGrouping: draft.useGrouping,
+      // 关着就不写，与没设过的列比较时相等；对话框从草稿重建整份数字设置，新加的数字键都要在这里带上。
+      ...(draft.abbreviate ? { abbreviate: true } : {}),
       prefix: draft.prefix,
       suffix: draft.suffix,
     });

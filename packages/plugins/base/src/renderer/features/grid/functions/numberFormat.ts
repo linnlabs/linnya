@@ -1,5 +1,6 @@
 import type { BaseColumnFormat } from '@plugin/base/shared';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { formatColumnNumber } from '../../../../shared/features/displayColumns/numberDisplay';
 
 export interface ResolvedNumberFormat {
   readonly decimalPlaces?: number;
@@ -22,32 +23,18 @@ export function resolveColumnNumberFormat(
 }
 
 /**
- * 按列格式设置渲染数值，与后端 presentation.ts 保持一致：
- * - 显式指定小数位时固定展示该精度；
- * - 未指定小数位且调用方给出默认上限（例如统计均值）时采用该上限避免长尾浮点；
- * - 单位前缀/后缀只作展示修饰，不缩放原数值。
+ * 按列格式设置渲染数值，与后端 presentation.ts 共用 `formatColumnNumber`。
+ * 传了界面语言（`locale`）才按列设置做大数缩写；复制、编辑草稿这类要原值的地方不传。
  */
 export function formatNumberWithColumnFormat(
   value: number,
   column?: Pick<BaseGridColumn, 'settings'>,
-  options?: { readonly fallbackMaxFractionDigits?: number }
+  options?: { readonly fallbackMaxFractionDigits?: number; readonly locale?: string }
 ): string {
-  if (!Number.isFinite(value)) return String(value);
-  const safeValue = Object.is(value, -0) ? 0 : value;
-  const { prefix, suffix, decimalPlaces, useGrouping } = resolveColumnNumberFormat(column);
-  const precision: Intl.NumberFormatOptions =
-    decimalPlaces !== undefined
-      ? {
-          minimumFractionDigits: decimalPlaces,
-          maximumFractionDigits: decimalPlaces,
-        }
-      : options?.fallbackMaxFractionDigits !== undefined
-        ? {
-            maximumFractionDigits: options.fallbackMaxFractionDigits,
-          }
-        : {
-            maximumSignificantDigits: 21,
-          };
-  const formatted = new Intl.NumberFormat('en-US', { useGrouping, ...precision }).format(safeValue);
-  return `${prefix}${formatted}${suffix}`;
+  return formatColumnNumber(value, column?.settings, {
+    ...(options?.fallbackMaxFractionDigits !== undefined
+      ? { fallbackMaxFractionDigits: options.fallbackMaxFractionDigits }
+      : {}),
+    ...(options?.locale !== undefined ? { abbreviateLocale: options.locale } : {}),
+  });
 }

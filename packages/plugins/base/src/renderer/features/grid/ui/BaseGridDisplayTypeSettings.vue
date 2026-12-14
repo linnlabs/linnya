@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { CustomSelect, CustomTextInput, type CustomSelectOption } from '@linnya/renderer-ui';
+import {
+  CustomSelect,
+  CustomTextInput,
+  Switch,
+  type CustomSelectOption,
+} from '@linnya/renderer-ui';
 import {
   BASE_AUTONUMBER_MAX_DIGITS,
   BASE_CURRENCY_CODES,
@@ -123,9 +128,14 @@ function onPrefix(raw: string): void {
   patch({ prefix: raw });
 }
 
+/** 货币千分位默认开；打开时写回“没设”，和从没改过的列比较相等。 */
+function onCurrencyGrouping(on: boolean): void {
+  patch({ useGrouping: on ? undefined : false });
+}
+
 // 每种列给两个有代表性的样例，负数、超过 100% 这类边界一眼能看到。
 const PREVIEW: Readonly<Record<DisplaySettingsColumnType, (settings: BaseColumnFormat) => string>> = {
-  currency: settings => `${formatCurrency(1234.5, settings)} / ${formatCurrency(-12, settings)}`,
+  currency: settings => `${formatCurrency(1234567.5, settings)} / ${formatCurrency(-12, settings)}`,
   percent: settings => `${formatPercent(0.256, settings)} / ${formatPercent(1.2, settings)}`,
   rating: settings => ratingAgentText(ratingMaxOf(settings) - 1, settings),
   autonumber: settings => `${formatAutonumber(1, settings)} / ${formatAutonumber(12, settings)}`,
@@ -162,6 +172,19 @@ const previewText = computed(() => PREVIEW[props.type](props.settings));
         @update:model-value="val => onDecimals(String(val))"
       />
     </label>
+
+    <div v-if="type === 'currency'" class="base-grid__format-switch-row">
+      <span class="base-grid__dialog-field-label">
+        {{ tGrid('base.grid.column.format.groupingLabel') }}
+      </span>
+      <Switch
+        :model-value="settings.useGrouping !== false"
+        :disabled="disabled"
+        :ariaLabel="tGrid('base.grid.column.format.groupingLabel')"
+        data-format-grouping="true"
+        @update:model-value="onCurrencyGrouping"
+      />
+    </div>
 
     <label v-if="type === 'rating'" class="base-grid__dialog-field">
       <span class="base-grid__dialog-field-label">
