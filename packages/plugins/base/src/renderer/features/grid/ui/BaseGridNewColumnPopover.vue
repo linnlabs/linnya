@@ -131,11 +131,9 @@ watch(anchorRef, () => {
 
 const canSubmit = computed(() => Boolean(formRef.value?.canSubmit));
 const confirmSimilar = computed(() => Boolean(formRef.value?.confirmSimilar));
-const isTypePickerOpen = computed(() => Boolean(formRef.value?.typePickerOpen));
 
 function closePopover(restoreFocus = false): void {
   const trigger = props.anchorEl ?? retainedAnchorRef.value;
-  formRef.value?.closeTypePicker(false);
   emit('close');
   if (restoreFocus && trigger?.isConnected) {
     const focusTarget = trigger.matches('button, [tabindex]')
@@ -160,11 +158,9 @@ useBasePopoverPress({
 useEscapeLayer({
   active: isAnchoredVisible,
   onEscape: event => {
+    // 类型下拉开着时它在浮层栈顶，Esc 先关下拉，轮不到这里。
     event.preventDefault();
     event.stopPropagation();
-    if (formRef.value?.closeTypePicker(true)) {
-      return;
-    }
     closePopover(true);
   },
 });
@@ -238,7 +234,7 @@ useEscapeLayer({
     :is-visible="true"
     :title="tGrid('base.grid.column.createTitle')"
     width="420px"
-    :close-on-esc="!busy && !isTypePickerOpen"
+    :close-on-esc="!busy"
     @close="closePopover(false)"
   >
     <div class="base-grid__dialog-body base-grid__new-col-body" data-column-dialog="create">

@@ -1,6 +1,5 @@
 import type { JsonValue } from '@app/schemas';
 import {
-  BASE_COLUMN_TYPE_IDS,
   type BaseChoiceDisplay,
   type BaseColumnFormat,
   type BaseColumnOption,
@@ -345,17 +344,79 @@ export function findRemovedExistingOptions(
   return originalOptions.filter(opt => typeof opt.id === 'string' && !keptIds.has(opt.id));
 }
 
-export function listColumnTypeSelectOptions(
+export type ColumnTypeGroupId = 'basic' | 'choice' | 'relation' | 'auto';
+
+export interface ColumnTypeChoice {
+  readonly value: BaseColumnTypeId;
+  readonly text: string;
+}
+
+export interface ColumnTypeChoiceGroup {
+  readonly id: ColumnTypeGroupId;
+  readonly label: string;
+  readonly types: readonly ColumnTypeChoice[];
+}
+
+/**
+ * 新建列和改类型共用的分组与顺序：货币、百分比、评分跟在数字后，电话、邮箱跟在网址后，颜色和自动编号放在基础组末尾。
+ * 新增列类型时要排进这里，否则两处选择器都不会列出它。
+ */
+const COLUMN_TYPE_GROUPS: readonly {
+  readonly id: ColumnTypeGroupId;
+  readonly labelKey: GridMessageKey;
+  readonly types: readonly BaseColumnTypeId[];
+}[] = [
+  {
+    id: 'basic',
+    labelKey: 'base.grid.columnTypeGroup.basic',
+    types: [
+      'text',
+      'number',
+      'currency',
+      'percent',
+      'rating',
+      'date',
+      'datetime',
+      'checkbox',
+      'url',
+      'phone',
+      'email',
+      'color',
+      'autonumber',
+    ],
+  },
+  { id: 'choice', labelKey: 'base.grid.columnTypeGroup.choice', types: ['select', 'multi_select', 'status'] },
+  {
+    id: 'relation',
+    labelKey: 'base.grid.columnTypeGroup.relation',
+    types: ['relation', 'image', 'file', 'assignee'],
+  },
+  { id: 'auto', labelKey: 'base.grid.columnTypeGroup.auto', types: ['recurrence'] },
+];
+
+/** 建列时可选的类型，按分组排好；筛掉后没有类型的分组不出现。 */
+export function listColumnTypeGroups(
+  translate: GridTranslateFn = defaultGridMessageTranslate,
+  isOffered: (type: BaseColumnTypeId) => boolean = () => true
+): readonly ColumnTypeChoiceGroup[] {
+  return COLUMN_TYPE_GROUPS.flatMap(group => {
+    const types = group.types.filter(isOffered).map(type => ({
+      value: type,
+      text: formatGridMessage(translate, COLUMN_TYPE_LABEL_KEYS[type]),
+    }));
+    return types.length > 0
+      ? [{ id: group.id, label: formatGridMessage(translate, group.labelKey), types }]
+      : [];
+  });
+}
+
+/** 改已有列的类型时可选的类型。 */
+export function listChangeableColumnTypeGroups(
   currentType: BaseColumnTypeId,
   translate: GridTranslateFn = defaultGridMessageTranslate
-): readonly { readonly value: BaseColumnTypeId; readonly text: string }[] {
+): readonly ColumnTypeChoiceGroup[] {
   // 自动编号的号码只能在建列时由系统分配，不能从别的类型改过来；只有它本身是自动编号时才列出（且不能改走）。
-  return BASE_COLUMN_TYPE_IDS.filter(
-    type => type !== 'autonumber' || type === currentType
-  ).map(type => ({
-    value: type,
-    text: formatGridMessage(translate, COLUMN_TYPE_LABEL_KEYS[type]),
-  }));
+  return listColumnTypeGroups(translate, type => type !== 'autonumber' || type === currentType);
 }
 
 export function listOptionCategorySelectOptions(

@@ -238,17 +238,17 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
       app.mount(host);
       await nextTick();
 
-      const trigger = document.querySelector<HTMLButtonElement>(
-        '[data-new-col-type-trigger="true"]'
-      );
+      const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="列类型"]');
       expect(trigger).not.toBeNull();
       trigger!.click();
-      await nextTick();
 
-      const panel = document.querySelector<HTMLElement>('[data-new-col-type-panel="true"]');
-      expect(panel).not.toBeNull();
-
-      const options = Array.from(panel!.querySelectorAll<HTMLElement>('[role="option"]'));
+      // 菜单经 portal 挂到 body；最后一项是“自动”组的周期
+      const menu = await vi.waitFor(() => {
+        const found = document.body.querySelector<HTMLElement>('[role="listbox"][aria-label="列类型"]');
+        if (!found) throw new Error('列类型菜单未打开');
+        return found;
+      });
+      const options = Array.from(menu.querySelectorAll<HTMLElement>('[role="option"]'));
       expect(options.length).toBeGreaterThanOrEqual(13);
       options[options.length - 1]!.click();
       await nextTick();
