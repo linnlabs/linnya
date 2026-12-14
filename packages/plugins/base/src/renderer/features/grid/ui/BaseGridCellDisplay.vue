@@ -37,6 +37,7 @@ import {
   parseRelationValue,
   resolveOptionColorTokens,
 } from '../functions/cellValueParsing';
+import { showsPercentBar } from '../functions/cellDisplayMode';
 import { resolveColumnChoiceDisplay } from '../functions/gridColumnMenu';
 import { FileLinksCell } from '../../fileLinks';
 
@@ -146,7 +147,7 @@ const urlLinkText = computed(() => {
  * 存储里 1 表示 100%（与百分比列的合同一致）。
  */
 const percentBar = computed(() => {
-  if (props.column.type !== 'percent' || props.column.settings?.percentDisplay !== 'bar') return null;
+  if (!showsPercentBar(props.column)) return null;
   if (typeof props.value !== 'number') return null;
   return { fill: Math.min(100, Math.max(0, props.value * 100)) };
 });

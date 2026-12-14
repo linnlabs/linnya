@@ -13,6 +13,7 @@ import {
   shouldOpenMultilineEditorUpward,
 } from '../functions/cellEditors';
 import { formatCardField } from '../functions/cardFieldDisplay';
+import { usesRichCellDisplay } from '../functions/cellDisplayMode';
 import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
 import type { useGridGeneration } from '../orchestration/useGridGeneration';
 import type { useGridHoverState } from '../orchestration/useGridHoverState';
@@ -174,10 +175,6 @@ function formatPlainCell(
   return formatCardField(record, column, registration, props.translate);
 }
 
-function isRichCellDisplay(registration: GridCellEditorRegistration): boolean {
-  const kind = registration.displayKind;
-  return kind !== undefined && kind !== 'text' && kind !== 'number';
-}
 
 function isInlineEditingCell(rowId: string | undefined, columnId: string): boolean {
   const session = editController.session.value;
@@ -347,7 +344,7 @@ function isEditorUpward(physicalTop: number): boolean {
               frozenEntry.isTitleColumn ? '…' : ''
             )
           "
-          :is-rich-display="isRichCellDisplay(frozenEntry.registration)"
+          :is-rich-display="usesRichCellDisplay(frozenEntry.registration, frozenEntry.column)"
           :generation-badge="
             getVisibleGenerationBadge(item.slot.index, frozenEntry.column, item.record)
           "
@@ -394,7 +391,7 @@ function isEditorUpward(physicalTop: number): boolean {
           :is-fill-handle-cell="isFillHandleCell"
           :get-cell-issue="getCellIssue"
           :format-plain-cell="formatPlainCell"
-          :is-rich-cell-display="isRichCellDisplay"
+          :is-rich-cell-display="usesRichCellDisplay"
           :get-visible-generation-badge="getVisibleGenerationBadge"
           :is-generation-column-active="isGenerationColumnActive"
           :is-cell-hovered-or-active="isCellHoveredOrActive"

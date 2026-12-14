@@ -55,7 +55,7 @@ const props = defineProps<{
     registration: GridCellEditorRegistration,
     pendingPlaceholder: string
   ) => string;
-  isRichCellDisplay: (registration: GridCellEditorRegistration) => boolean;
+  isRichCellDisplay: (registration: GridCellEditorRegistration, column: BaseGridColumn) => boolean;
   getVisibleGenerationBadge: (
     rowIndex: number,
     column: BaseGridColumn,
@@ -260,7 +260,7 @@ function hasRectEdge(
         @blur-outside="emit('blurOutside', $event)"
       />
       <BaseGridCellDisplay
-        v-else-if="props.record && props.isRichCellDisplay(entry.registration)"
+        v-else-if="props.record && props.isRichCellDisplay(entry.registration, entry.column)"
         :column="entry.column"
         :registration="entry.registration"
         :value="props.record.cells[entry.column.id]"

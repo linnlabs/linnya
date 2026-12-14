@@ -3,7 +3,10 @@ import type { JsonValue } from '@app/schemas';
 import type { BaseColumnMutation } from '@plugin/base/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h } from 'vue';
+import { defaultGridMessageTranslate } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { formatCardField } from '../functions/cardFieldDisplay';
+import { usesRichCellDisplay } from '../functions/cellDisplayMode';
 import { DEFAULT_GRID_CELL_EDITOR_REGISTRY } from '../functions/cellEditorRegistrations';
 import { resolveCellEditorRegistration } from '../functions/cellEditors';
 import { formatLocalIsoInstant } from '../functions/cellValueParsing';
@@ -12,7 +15,7 @@ import BaseGridCellDisplay from '../ui/BaseGridCellDisplay.vue';
 
 /**
  * 从列头菜单改显示格式的整条路：点菜单项 → 写入的整份设置 → 格子按新设置显示 → 撤回写回原设置 → 格子恢复。
- * 格子用网格实际用的 BaseGridCellDisplay 和默认登记项渲染。
+ * 格子按网格行的选法渲染（显示组件或纯文字快路径），用默认登记项。
  */
 
 interface Rendered {
@@ -22,16 +25,17 @@ interface Rendered {
 
 const unmounts: (() => void)[] = [];
 
+/** 与网格行一样分两条路：要画图形的格子用显示组件，其余走纯文字快路径。 */
 function renderCell(column: BaseGridColumn, value: JsonValue): Rendered {
   const host = document.createElement('div');
   document.body.appendChild(host);
+  const registration = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, column.type);
+  const row = { rowId: 'r1', version: 1, cells: { [column.id]: value } };
   const app = createApp({
     render: () =>
-      h(BaseGridCellDisplay, {
-        column,
-        registration: resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, column.type),
-        value,
-      }),
+      usesRichCellDisplay(registration, column)
+        ? h(BaseGridCellDisplay, { column, registration, value })
+        : h('span', { class: 'base-grid__cell-plain' }, formatCardField(row, column, registration, defaultGridMessageTranslate)),
   });
   app.mount(host);
   unmounts.push(() => {
