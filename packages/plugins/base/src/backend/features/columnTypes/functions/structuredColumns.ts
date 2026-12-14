@@ -151,6 +151,8 @@ export const structuredColumns = {
         : actor.kind === 'user' && actor.id === 'local'
           ? '本机用户'
           : `${actor.kind === 'user' ? '用户' : 'Agent'} ${actor.id}`,
+    // 负责人列不能在视图里排序（见列查询能力表）；这条规则只给行读回的 presentation.sortKey，
+    // 让命令行读者能把同一执行者的行排在一起。
     sort: ({ actor }) => (actor.kind === 'external' ? 'external' : `${actor.kind}:${actor.id}`),
   }),
   recurrence: defineColumnType('recurrence', {

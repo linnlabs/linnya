@@ -33,6 +33,10 @@ export type ColumnRule<T> = {
    * 详情里不在网格窗口中的格子（改动记录的旧值、被引用摘要）用它；省略时与给 Agent 的 `text` 相同。
    */
   label?: (value: T, column: BaseColumnContext) => string;
+  /**
+   * 行读回（网格窗口与命令行）里 `presentation.sortKey` 的取值，读者可在本地比较。
+   * 列能不能在视图里排序只看共享的列查询能力表，与这里有没有规则无关。
+   */
   sort: ((value: T, column: BaseColumnContext) => string | number | null) | null;
   /** 校验前把人能读懂的输入换成存储身份，例如选项名换成选项 ID；无法唯一对应时原样交给校验报错。 */
   input?: (raw: unknown, column: BaseColumnContext) => unknown;
@@ -107,6 +111,5 @@ export function defineColumnType<Id extends BaseColumnTypeId, T extends StoredCe
       if (value === null) return '';
       return rule.csv ? rule.csv(value, column) : String(value);
     },
-    sortable: rule.sort !== null,
   };
 }
