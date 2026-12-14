@@ -77,8 +77,8 @@ describe('LinkMark', () => {
       }
 
       const linkStyle = getComputedStyle(link)
-      // 与对话消息链接（--markstream-message-accent → --color-accent）保持同一颜色。
-      expect(linkStyle.color).toBe('var(--color-accent)')
+      // 语义链接色跟随产品主色，与对话消息链接（--markstream-message-accent → --color-accent）同色。
+      expect(linkStyle.color).toBe('var(--color-text-link)')
       expect(linkStyle.textDecoration).toContain('underline')
       expect(linkStyle.textUnderlineOffset).toBe('3px')
 
