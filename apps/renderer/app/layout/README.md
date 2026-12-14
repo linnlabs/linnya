@@ -200,7 +200,7 @@ slides/canvas 这类可安装插件应在自己的包内生产业务引用和 AI
 
 `orchestration/workspaceReferenceContent.ts` 是 workspace `[#ref]` 引用解析所需内容的 app-level 读取入口。conversation domain 可以计算和展示引用，但不能直接通过 `workspaceGateway` 读取 Markdown 文档内容；需要候选根块 ID 时，只能通过 `workspaceReferenceContentPort` 获取。
 
-`orchestration/workspaceDocumentExport.ts` 是“把对话 HTML 另存为工作区 Markdown 文档”的 app-level 编排入口。它负责：
+`orchestration/workspaceDocumentExport.ts` 是“把对话源 Markdown 另存为工作区 Markdown 文档”的 app-level 编排入口。它负责：
 
 - 根据 workspace 当前选择推导新文档父目录；
 - 调用 workspace tree 创建文档并标记 New；

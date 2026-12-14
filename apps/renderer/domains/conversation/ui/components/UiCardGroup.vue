@@ -57,7 +57,7 @@ import UiCardGroupBody from './UiCardGroupBody.vue';
 import { findCitationInMessages } from '../../features/citation-presentation';
 import {
   copyRenderedAnswersToClipboard,
-  exportRenderedAnswersAsDocument,
+  exportAnswersAsDocument,
 } from '../tools/knowledge/clipboard/richClipboardActions';
 import { useConversationLocalization } from '../useConversationLocalization';
 import type { ConversationMessageKey } from '../../definitions/conversationMessages';
@@ -281,6 +281,7 @@ const saveAsDocument = async (): Promise<void> => {
     savedStatus.value = 'saving';
     showSaveStatus(true);
 
+    const answerMessages = visibleChildren.value.filter((msg) => msg.type === 'final_answer');
     const content = groupAnswerContent.value;
     if (!content.trim()) {
       console.warn('[UiCardGroup] 没有可保存的回答内容', { headerId: props.header.id });
@@ -289,10 +290,15 @@ const saveAsDocument = async (): Promise<void> => {
       return;
     }
 
-    const result = await exportRenderedAnswersAsDocument({
-      containerEl: cardGroupShellRef.value?.rootElement ?? null,
-      plainText: content,
-      copyScope: 'card-answer',
+    // 直接消费回答源 Markdown 与依赖快照，避免渲染 DOM 中的 UI 控件和公式多重文本进入新文档。
+    const result = await exportAnswersAsDocument({
+      sources: answerMessages.map((msg) => {
+        const rawTurnId = msg.metadata?.['turn_id'];
+        const turnId = typeof rawTurnId === 'string' && rawTurnId.trim().length > 0
+          ? rawTurnId.trim()
+          : undefined;
+        return { content: msg.content, turnId };
+      }),
       findCitationByRef: (turnId, ref) => (
         findCitationInMessages(visibleChildren.value, turnId, ref)
       ),
