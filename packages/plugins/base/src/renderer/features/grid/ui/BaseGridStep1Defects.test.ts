@@ -215,6 +215,7 @@ describe('Step 1 legacy defects verification', () => {
         h(BaseGridColumnDialogs, {
           dialog: {
             kind: 'edit',
+            focusSection: null,
             column: { id: 'c2', label: '状态', type: 'status', width: 120 },
             draftName: '状态',
             allowSimilarPrompt: false,

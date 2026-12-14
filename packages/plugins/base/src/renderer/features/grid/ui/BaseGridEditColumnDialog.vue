@@ -10,7 +10,7 @@ import {
   type SegmentedTabItem,
 } from '@linnya/renderer-ui';
 import type { BaseChoiceDisplay, BaseColumnFormat, BaseColumnTypeId } from '@plugin/base/shared';
-import { computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -191,6 +191,21 @@ function handleChoiceDisplayChange(raw: string): void {
   }
 }
 
+const bodyRef = ref<HTMLElement | null>(null);
+
+// 从菜单的“更多格式…”“编辑选项…”进来时，直接把那一节滚进视野并聚焦它的第一个控件，
+// 不用人再往下找。弹窗自己先把焦点放进容器（子组件先挂载），这里随后再移到那一节。
+onMounted(() => {
+  const section = props.dialog.focusSection;
+  if (!section) return;
+  const target = bodyRef.value?.querySelector<HTMLElement>(`[data-edit-section="${section}"]`);
+  if (!target) return;
+  target.scrollIntoView({ block: 'nearest' });
+  target
+    .querySelector<HTMLElement>('input, button, textarea, [tabindex]:not([tabindex="-1"])')
+    ?.focus({ preventScroll: true });
+});
+
 function onNameKeydown(event: KeyboardEvent): void {
   if (event.key !== 'Enter' || event.isComposing) return;
   event.preventDefault();
@@ -207,7 +222,7 @@ function onNameKeydown(event: KeyboardEvent): void {
     :width="modalWidth"
     @close="emit('close')"
   >
-    <div class="base-grid__dialog-body" data-column-dialog="edit">
+    <div ref="bodyRef" class="base-grid__dialog-body" data-column-dialog="edit">
       <label class="base-grid__dialog-field">
         <span class="base-grid__dialog-field-label">
           {{ tGrid('base.grid.column.createNameLabel') }}
@@ -294,7 +309,7 @@ function onNameKeydown(event: KeyboardEvent): void {
 
       <template v-else>
         <template v-if="isNumberColumn">
-          <label class="base-grid__dialog-field">
+          <label class="base-grid__dialog-field" data-edit-section="format">
             <span class="base-grid__dialog-field-label">
               {{ tGrid('base.grid.column.format.decimalLabel') }}
             </span>
@@ -378,6 +393,7 @@ function onNameKeydown(event: KeyboardEvent): void {
 
         <BaseGridDisplayTypeSettings
           v-if="displaySettingsType"
+          data-edit-section="format"
           :type="displaySettingsType"
           :settings="dialog.typeSettings"
           :disabled="dialog.busy"
@@ -398,7 +414,11 @@ function onNameKeydown(event: KeyboardEvent): void {
           />
         </div>
 
-        <div v-if="choiceOptionsColumnType" class="base-grid__dialog-field">
+        <div
+          v-if="choiceOptionsColumnType"
+          class="base-grid__dialog-field"
+          data-edit-section="options"
+        >
           <span class="base-grid__dialog-field-label">
             {{ tGrid('base.grid.column.createOptionsLabel') }}
           </span>

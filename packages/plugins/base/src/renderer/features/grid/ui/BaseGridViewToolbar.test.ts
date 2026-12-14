@@ -3,7 +3,7 @@ import type { BaseFilter, BaseSort, BaseView, BaseViewOrder } from '@plugin/base
 import { createApp, h, nextTick, ref } from 'vue';
 import { describe, expect, it } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
-import { buildColumnMenuQueryActions } from '../functions/gridColumnMenu';
+import { buildColumnMenuQueryActions } from '../functions/columnMenuOptions';
 import BaseGridViewToolbar from './BaseGridViewToolbar.vue';
 
 describe('BaseGridViewToolbar', () => {

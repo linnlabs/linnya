@@ -14,6 +14,7 @@ import {
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
+import type { GridColumnEditSection } from '../definitions/columnMenuTypes';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   columnFormatDraftOf,
@@ -38,6 +39,8 @@ import type { GridColumnMutations } from './useGridColumnMutations';
 export interface GridActiveColumnDialog extends ColumnFormatDraft {
   readonly kind: 'edit';
   readonly column: BaseGridColumn;
+  /** 从菜单的“更多格式…”“编辑选项…”等进来时，打开后直接滚到并聚焦这一节。 */
+  readonly focusSection: GridColumnEditSection | null;
   readonly draftName: string;
   readonly allowSimilarPrompt: boolean;
   readonly targetType: BaseColumnTypeId;
@@ -108,11 +111,15 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     activeDialog.value = null;
   }
 
-  function openEditDialog(column: BaseGridColumn): void {
+  function openEditDialog(
+    column: BaseGridColumn,
+    focusSection: GridColumnEditSection | null = null
+  ): void {
     previewGeneration += 1;
     activeDialog.value = {
       kind: 'edit',
       column,
+      focusSection,
       draftName: column.label,
       allowSimilarPrompt: false,
       targetType: column.type,

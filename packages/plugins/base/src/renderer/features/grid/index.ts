@@ -278,7 +278,6 @@ export {
   OPTION_CATEGORY_LABEL_KEYS,
   OPTION_COLOR_LABEL_KEYS,
   buildColumnMenuActions,
-  buildColumnMenuQueryActions,
   createDefaultOptionDraftsForColumnType,
   createDefaultStatusOptionDrafts,
   createNextOptionDraft,
@@ -299,6 +298,7 @@ export {
   pickNextOptionColor,
   resolveColumnChoiceDisplay,
 } from './functions/gridColumnMenu';
+export { buildColumnMenuQueryActions } from './functions/columnMenuOptions';
 export type {
   EditableColumnOptionDraft,
   GridInvalidReferenceNotice,

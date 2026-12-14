@@ -15,6 +15,7 @@ import type {
   GridColumnMenuActionItem,
   GridColumnMenuQueryActionId,
   GridColumnMenuQueryActionItem,
+  GridColumnSettingCommand,
   GridOpenColumnMenu,
 } from '../definitions/columnMenuTypes';
 import type { GenerationHeaderState } from '../definitions/generationTypes';
@@ -53,6 +54,7 @@ const emit = defineEmits<{
   selectQueryAction: [action: GridColumnMenuQueryActionId];
   selectColumnAction: [action: GridColumnMenuActionId];
   selectGenerationAction: [action: GridColumnGenerationAction];
+  selectSetting: [command: GridColumnSettingCommand];
 }>();
 
 const layerRef = ref<HTMLElement | null>(null);
@@ -129,6 +131,11 @@ function handleSelectOption(raw: string | null): void {
       return;
     case 'generation':
       emit('selectGenerationAction', command.action);
+      return;
+    case 'format':
+    case 'display':
+    case 'editColumn':
+      emit('selectSetting', command);
       return;
     case 'confirmFileLinks': {
       // 在这次点击里同步交给 Host 弹系统确认框。

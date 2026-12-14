@@ -6,6 +6,16 @@ import {
 import type { GridColumnMenuSpecialNode } from '../definitions/columnMenuTypes';
 import type { GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import {
+  autonumberSettings,
+  choiceSettings,
+  currencySettings,
+  multiSelectSettings,
+  numberSettings,
+  percentSettings,
+  ratingSettings,
+  textSettings,
+} from './columnMenuSettings';
 
 /** 生成某一列专属菜单项时能用到的信息。 */
 export interface ColumnMenuSpecialContext {
@@ -57,6 +67,13 @@ export interface ColumnMenuTypeSpec {
 
 const NO_SPECIAL: ColumnMenuTypeSpec['special'] = () => [];
 
+/** 改列设置的专属项要写列定义，宿主没给列管理能力时不出。 */
+function editable(
+  build: (context: ColumnMenuSpecialContext) => readonly GridColumnMenuSpecialNode[]
+): ColumnMenuTypeSpec['special'] {
+  return context => (context.canEditColumn ? build(context) : []);
+}
+
 function fileSpecial(context: ColumnMenuSpecialContext): readonly GridColumnMenuSpecialNode[] {
   if (context.pendingFileLinks.count === 0) return [];
   return [
@@ -74,11 +91,11 @@ function fileSpecial(context: ColumnMenuSpecialContext): readonly GridColumnMenu
  * 菜单组件只按表渲染，不再写“如果是某类型”的判断。
  */
 export const COLUMN_MENU_TYPES: Readonly<Record<BaseColumnTypeId, ColumnMenuTypeSpec>> = {
-  text: { special: NO_SPECIAL, sort: 'alpha' },
-  number: { special: NO_SPECIAL, sort: 'number' },
-  currency: { special: NO_SPECIAL, sort: 'number' },
-  percent: { special: NO_SPECIAL, sort: 'number' },
-  rating: { special: NO_SPECIAL, sort: 'number' },
+  text: { special: editable(textSettings), sort: 'alpha' },
+  number: { special: editable(numberSettings), sort: 'number' },
+  currency: { special: editable(currencySettings), sort: 'number' },
+  percent: { special: editable(percentSettings), sort: 'number' },
+  rating: { special: editable(ratingSettings), sort: 'number' },
   date: { special: NO_SPECIAL, sort: 'date' },
   datetime: { special: NO_SPECIAL, sort: 'date' },
   checkbox: { special: NO_SPECIAL, sort: 'checkbox' },
@@ -86,10 +103,10 @@ export const COLUMN_MENU_TYPES: Readonly<Record<BaseColumnTypeId, ColumnMenuType
   phone: { special: NO_SPECIAL, sort: 'digits' },
   email: { special: NO_SPECIAL, sort: 'alpha' },
   color: { special: NO_SPECIAL, sort: null },
-  autonumber: { special: NO_SPECIAL, sort: 'number' },
-  select: { special: NO_SPECIAL, sort: 'option' },
-  multi_select: { special: NO_SPECIAL, sort: null },
-  status: { special: NO_SPECIAL, sort: 'option' },
+  autonumber: { special: editable(autonumberSettings), sort: 'number' },
+  select: { special: editable(choiceSettings), sort: 'option' },
+  multi_select: { special: editable(multiSelectSettings), sort: null },
+  status: { special: editable(choiceSettings), sort: 'option' },
   relation: { special: NO_SPECIAL, sort: null },
   image: { special: NO_SPECIAL, sort: null },
   file: { special: fileSpecial, sort: 'alpha' },

@@ -155,6 +155,7 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @select-query-action="columnMenu.triggerQueryAction"
     @select-column-action="columnMenu.triggerColumnAction"
     @select-generation-action="handleColumnGenerationAction"
+    @select-setting="columnMenu.triggerSettingCommand"
   />
 
   <BaseGridRowMenu

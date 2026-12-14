@@ -3,9 +3,13 @@ import { BASE_COLUMN_TYPE_IDS, type BaseColumnTypeId } from '@plugin/base/shared
 import { describe, expect, it } from 'vitest';
 import { defaultGridMessageTranslate } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
-import { buildColumnMenuOptions, type ColumnMenuOptionsInput } from './columnMenuOptions';
+import {
+  buildColumnMenuOptions,
+  buildColumnMenuQueryActions,
+  type ColumnMenuOptionsInput,
+} from './columnMenuOptions';
 import { columnSortLabels } from './columnMenuRegistry';
-import { buildColumnMenuActions, buildColumnMenuQueryActions } from './gridColumnMenu';
+import { buildColumnMenuActions } from './gridColumnMenu';
 import { isColumnSortable } from './gridViewQuery';
 
 type Generation = 'submenu' | 'image' | null;
@@ -20,11 +24,11 @@ interface ExpectedMenu {
 }
 
 const EXPECTED: Readonly<Record<BaseColumnTypeId, ExpectedMenu>> = {
-  text: { special: [], sort: true, filter: true, group: true, generation: 'submenu' },
-  number: { special: [], sort: true, filter: true, group: true, generation: null },
-  currency: { special: [], sort: true, filter: true, group: true, generation: null },
-  percent: { special: [], sort: true, filter: true, group: true, generation: null },
-  rating: { special: [], sort: true, filter: true, group: true, generation: null },
+  text: { special: ['wrap'], sort: true, filter: true, group: true, generation: 'submenu' },
+  number: { special: ['numberFormat'], sort: true, filter: true, group: true, generation: null },
+  currency: { special: ['currency', 'decimals'], sort: true, filter: true, group: true, generation: null },
+  percent: { special: ['decimals'], sort: true, filter: true, group: true, generation: null },
+  rating: { special: ['ratingMax'], sort: true, filter: true, group: true, generation: null },
   date: { special: [], sort: true, filter: true, group: true, generation: null },
   datetime: { special: [], sort: true, filter: true, group: true, generation: null },
   checkbox: { special: [], sort: true, filter: true, group: true, generation: null },
@@ -32,10 +36,10 @@ const EXPECTED: Readonly<Record<BaseColumnTypeId, ExpectedMenu>> = {
   phone: { special: [], sort: true, filter: true, group: true, generation: null },
   email: { special: [], sort: true, filter: true, group: true, generation: null },
   color: { special: [], sort: false, filter: true, group: false, generation: null },
-  autonumber: { special: [], sort: true, filter: true, group: false, generation: null },
-  select: { special: [], sort: true, filter: true, group: true, generation: 'submenu' },
-  multi_select: { special: [], sort: false, filter: true, group: true, generation: 'submenu' },
-  status: { special: [], sort: true, filter: true, group: true, generation: 'submenu' },
+  autonumber: { special: ['numbering'], sort: true, filter: true, group: false, generation: null },
+  select: { special: ['choiceDisplay', 'editOptions'], sort: true, filter: true, group: true, generation: 'submenu' },
+  multi_select: { special: ['editOptions'], sort: false, filter: true, group: true, generation: 'submenu' },
+  status: { special: ['choiceDisplay', 'editOptions'], sort: true, filter: true, group: true, generation: 'submenu' },
   relation: { special: [], sort: false, filter: true, group: true, generation: null },
   image: { special: [], sort: false, filter: true, group: false, generation: 'image' },
   // 文件列的“确认整列链接”只在还有待确认链接时出现，见下一条用例。
@@ -141,6 +145,55 @@ describe('column menu composition by column type', () => {
     // 说法登记与后端校验用的能力表必须一致：能排序的都有说法，不能排序的都没有。
     expect(columnSortLabels(type, defaultGridMessageTranslate) !== null).toBe(isColumnSortable(type));
   });
+
+  it('leaves out setting items when the host cannot change column definitions', () => {
+    const column: BaseGridColumn = { id: 'c1', label: '金额', type: 'number', width: 140 };
+    const menu = menuFor(column, {
+      columnActions: buildColumnMenuActions({
+        column,
+        columnIndex: 1,
+        isTitleColumn: false,
+        visibleColumnCount: 3,
+        frozenColumnCount: 1,
+        hasColumnOperations: false,
+        hasSaveViewColumns: true,
+      }),
+    });
+    expect(menu.options.some(option => option.className?.includes('--special-'))).toBe(false);
+  });
+
+  it.each([
+    // [当前小数位, 子菜单里的小数位各项, 选中的项]
+    [2, ['整数', '1 位小数', '2 位小数'], '2 位小数'],
+    [undefined, ['自动', '整数', '1 位小数', '2 位小数'], '自动'],
+    [4, ['整数', '1 位小数', '2 位小数', '4 位小数'], '4 位小数'],
+  ] as const)(
+    'number format submenu lists the current decimals %s even when it is not a standard choice',
+    (decimalPlaces, labels, selected) => {
+      const column: BaseGridColumn = {
+        id: 'c1',
+        label: '金额',
+        type: 'number',
+        width: 140,
+        settings: { useGrouping: true, ...(decimalPlaces === undefined ? {} : { decimalPlaces }) },
+      };
+      const submenu = menuFor(column).options.find(
+        option => option.className === 'base-grid__menu-opt--special-numberFormat'
+      );
+      const children = submenu?.children ?? [];
+      const decimals = children.filter(child => child.className?.includes('--special-decimals-'));
+      expect(decimals.map(child => child.text)).toEqual(labels);
+      expect(decimals.filter(child => child.selected).map(child => child.text)).toEqual([selected]);
+      // 示例按这一列的千分位真算，和格子里将来的样子一致。
+      expect(decimals.find(child => child.text === '2 位小数')?.shortcut).toBe('1,234,567.89');
+      // 千分位是开关项，开着时也选中；“更多格式…”进编辑列对话框的格式一节。
+      expect(children.find(child => child.className?.endsWith('special-grouping'))?.selected).toBe(true);
+      expect(menuFor(column).commands.get('special:moreFormats')).toEqual({
+        kind: 'editColumn',
+        section: 'format',
+      });
+    }
+  );
 
   it('puts the file confirmation first while links still wait for confirmation', () => {
     const column: BaseGridColumn = { id: 'c1', label: '附件', type: 'file', width: 140 };

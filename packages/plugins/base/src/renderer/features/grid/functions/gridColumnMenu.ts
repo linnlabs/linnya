@@ -3,7 +3,6 @@ import {
   type BaseChoiceDisplay,
   type BaseColumnOption,
   type BaseColumnTypeId,
-  type BaseSort,
   type BaseView,
 } from '@plugin/base/shared';
 import {
@@ -15,17 +14,8 @@ import {
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type {
-  GridColumnMenuActionItem,
-  GridColumnMenuQueryActionItem,
-} from '../definitions/columnMenuTypes';
+import type { GridColumnMenuActionItem } from '../definitions/columnMenuTypes';
 import type { BaseGridColumn } from '../definitions/gridTypes';
-import { columnSortLabels } from './columnMenuRegistry';
-import {
-  getAvailableComparisonsForColumn,
-  isColumnGroupable,
-  isColumnSortable,
-} from './gridViewQuery';
 
 
 export type GridOptionCategory = NonNullable<BaseColumnOption['category']>;
@@ -386,56 +376,6 @@ export function listOptionColorSelectOptions(
       text: formatGridMessage(translate, OPTION_COLOR_LABEL_KEYS[color]),
     })),
   ];
-}
-
-export function buildColumnMenuQueryActions(params: {
-  readonly column: BaseGridColumn;
-  readonly sorts?: readonly BaseSort[];
-  readonly groupColumnId?: string;
-  readonly translate?: GridTranslateFn;
-}): readonly GridColumnMenuQueryActionItem[] {
-  const translate = params.translate ?? defaultGridMessageTranslate;
-  const items: GridColumnMenuQueryActionItem[] = [];
-  const primarySort = params.sorts?.[0];
-
-  const sortLabels = isColumnSortable(params.column.type)
-    ? columnSortLabels(params.column.type, translate)
-    : null;
-  if (sortLabels) {
-    items.push(
-      {
-        id: 'sortAsc',
-        label: sortLabels.asc,
-        active: primarySort?.columnId === params.column.id && primarySort.direction === 'asc',
-      },
-      {
-        id: 'sortDesc',
-        label: sortLabels.desc,
-        active: primarySort?.columnId === params.column.id && primarySort.direction === 'desc',
-      }
-    );
-  }
-
-  if (getAvailableComparisonsForColumn(params.column.type).length > 0) {
-    items.push({
-      id: 'filterBy',
-      label: formatGridMessage(translate, 'base.grid.column.menu.filterBy'),
-    });
-  }
-
-  if (isColumnGroupable(params.column.type)) {
-    const groupedByThis = params.groupColumnId === params.column.id;
-    items.push({
-      id: 'groupBy',
-      label: formatGridMessage(
-        translate,
-        groupedByThis ? 'base.grid.column.menu.ungroup' : 'base.grid.column.menu.groupBy'
-      ),
-      active: groupedByThis,
-    });
-  }
-
-  return items;
 }
 
 export function buildColumnMenuActions(params: {

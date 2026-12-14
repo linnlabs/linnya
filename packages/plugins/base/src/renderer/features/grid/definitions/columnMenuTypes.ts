@@ -1,3 +1,4 @@
+import type { BaseChoiceDisplay, BaseColumnFormat } from '@plugin/base/shared';
 import type { BaseGridColumn } from './gridTypes';
 
 export type GridColumnMenuActionId =
@@ -31,8 +32,21 @@ export type GridColumnGenerationAction =
   | 'stop'
   | 'retry';
 
+/** 从菜单打开编辑列对话框时直接带到哪一节。 */
+export type GridColumnEditSection = 'format' | 'options';
+
+/**
+ * 菜单里改这一列设置的命令。格式命令带的是写入后的整份设置（只含本类型认的键），
+ * 和编辑列对话框走同一条写入与撤销路径。
+ */
+export type GridColumnSettingCommand =
+  | { readonly kind: 'format'; readonly settings: BaseColumnFormat }
+  | { readonly kind: 'display'; readonly choiceDisplay: BaseChoiceDisplay }
+  | { readonly kind: 'editColumn'; readonly section: GridColumnEditSection };
+
 /** 列头菜单一项被选中后要做的事。菜单按它分派，不再从选项值字符串里切出动作名。 */
 export type GridColumnMenuCommand =
+  | GridColumnSettingCommand
   | { readonly kind: 'action'; readonly action: GridColumnMenuActionId }
   | { readonly kind: 'query'; readonly action: GridColumnMenuQueryActionId }
   | { readonly kind: 'generation'; readonly action: GridColumnGenerationAction }
@@ -52,6 +66,8 @@ export type GridColumnMenuSpecialNode =
       /** 右侧灰色示例，例如“1,234.57”。 */
       readonly example?: string;
       readonly selected?: boolean;
+      /** 开关项（例如千分位）：开着时只打勾，不铺选中底色，和“几选一”的当前项区分开。 */
+      readonly toggle?: boolean;
     }
   | {
       readonly kind: 'submenu';

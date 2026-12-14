@@ -1,4 +1,5 @@
 import type { CustomSelectOption } from '@linnya/renderer-ui';
+import type { BaseSort } from '@plugin/base/shared';
 import { generationSourceRole } from '../../../../shared/features/generation/inputTypes';
 import type {
   GridColumnMenuActionId,
@@ -9,9 +10,22 @@ import type {
 } from '../definitions/columnMenuTypes';
 import { formatGenerationMessage } from '../definitions/generationMessages';
 import type { GenerationHeaderState } from '../definitions/generationTypes';
-import type { GridTranslateFn } from '../definitions/gridMessages';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
-import { columnMenuSpecialItems, type ColumnMenuSpecialContext } from './columnMenuRegistry';
+import {
+  columnMenuSpecialItems,
+  columnSortLabels,
+  type ColumnMenuSpecialContext,
+} from './columnMenuRegistry';
+import {
+  getAvailableComparisonsForColumn,
+  isColumnGroupable,
+  isColumnSortable,
+} from './gridViewQuery';
 
 type MenuOption = CustomSelectOption<string>;
 
@@ -24,6 +38,57 @@ const STRUCTURE_ACTION_ORDER: readonly GridColumnMenuActionId[] = [
   'freeze',
   'unfreeze',
 ];
+
+/** 排序（说法按类型）、按此列筛选、按此列分组 / 取消分组；能不能做都按共享的查询能力表。 */
+export function buildColumnMenuQueryActions(params: {
+  readonly column: BaseGridColumn;
+  readonly sorts?: readonly BaseSort[];
+  readonly groupColumnId?: string;
+  readonly translate?: GridTranslateFn;
+}): readonly GridColumnMenuQueryActionItem[] {
+  const translate = params.translate ?? defaultGridMessageTranslate;
+  const items: GridColumnMenuQueryActionItem[] = [];
+  const primarySort = params.sorts?.[0];
+
+  const sortLabels = isColumnSortable(params.column.type)
+    ? columnSortLabels(params.column.type, translate)
+    : null;
+  if (sortLabels) {
+    items.push(
+      {
+        id: 'sortAsc',
+        label: sortLabels.asc,
+        active: primarySort?.columnId === params.column.id && primarySort.direction === 'asc',
+      },
+      {
+        id: 'sortDesc',
+        label: sortLabels.desc,
+        active: primarySort?.columnId === params.column.id && primarySort.direction === 'desc',
+      }
+    );
+  }
+
+  if (getAvailableComparisonsForColumn(params.column.type).length > 0) {
+    items.push({
+      id: 'filterBy',
+      label: formatGridMessage(translate, 'base.grid.column.menu.filterBy'),
+    });
+  }
+
+  if (isColumnGroupable(params.column.type)) {
+    const groupedByThis = params.groupColumnId === params.column.id;
+    items.push({
+      id: 'groupBy',
+      label: formatGridMessage(
+        translate,
+        groupedByThis ? 'base.grid.column.menu.ungroup' : 'base.grid.column.menu.groupBy'
+      ),
+      active: groupedByThis,
+    });
+  }
+
+  return items;
+}
 
 export interface ColumnMenuOptionsInput {
   readonly column: BaseGridColumn;

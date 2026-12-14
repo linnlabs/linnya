@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type {
   BaseColumnMutation,
   BaseColumnOperations,
@@ -5,11 +6,15 @@ import type {
   BaseRowWindowSource,
   BaseViewLayoutTarget,
 } from '@plugin/base/shared';
-import { computed, ref } from 'vue';
+import { computed, effectScope, ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
+import type { GridColumnSettingCommand } from '../definitions/columnMenuTypes';
+import { defaultGridMessageTranslate } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { buildColumnMenuOptions } from '../functions/columnMenuOptions';
 import type { TableUndoStep } from '../functions/tableUndoStack';
 import { useGridColumnMenu } from './useGridColumnMenu';
+import { clearTableUndoHistory, useTableUndoHistory } from './useTableUndoHistory';
 
 function createColumnOpsHarness(overrides?: Partial<BaseColumnOperations>) {
   const applied: BaseColumnMutation[] = [];
@@ -325,5 +330,198 @@ describe('useGridColumnMenu', () => {
         afterFormat: { currency: 'EUR', decimalPlaces: 2 },
       },
     ]);
+  });
+
+  describe('settings changed straight from the column menu', () => {
+    /** 搭一张表：列头菜单 + 表级撤销历史，与网格里的接法相同（撤销步交给历史记录）。 */
+    function setup(column: BaseGridColumn) {
+      const harness = createColumnOpsHarness();
+      let target: BaseViewLayoutTarget = { viewId: 'v1', expectedLayoutRevision: 3 };
+      // 撤销历史从数据源的 layoutTarget 读当前布局版本，写成功后一并换成新版本。
+      const source = ref<BaseRowWindowSource>(harness.source);
+      const updateLayoutRevision = (revision: number) => {
+        target = { ...target, expectedLayoutRevision: revision };
+        source.value = { ...source.value, layoutTarget: target };
+      };
+      const scope = effectScope();
+      const { menu, history } = scope.run(() => {
+        const history = useTableUndoHistory({
+          containerId: ref('base_menu'),
+          source,
+          updateLayoutRevision,
+        });
+        const menu = useGridColumnMenu({
+          source,
+          containerId: ref('base_menu'),
+          resolvedColumns: computed(() => [columns[0], column]),
+          hiddenColumns: computed(() => []),
+          getLayoutTarget: () => target,
+          updateLayoutRevision,
+          hideColumn: async () => true,
+          restoreHiddenColumn: async () => true,
+          refreshWindow: vi.fn(),
+          onRecordColumnUndo: step => history.recordStep(step),
+        });
+        return { menu, history };
+      })!;
+      const anchor = document.createElement('button');
+
+      /** 打开这一列的菜单，按菜单项 id 取它的命令（与菜单组件拿到的是同一份）。 */
+      function commandOf(id: string): GridColumnSettingCommand {
+        expect(menu.openColumnMenu(column.id, anchor)).toBe(true);
+        const command = buildColumnMenuOptions({
+          column,
+          columnActions: menu.openMenuActions.value,
+          queryActions: menu.openMenuQueryActions.value,
+          canCreateAiColumn: false,
+          hasGenerationPort: false,
+          generationHeaderState: null,
+          pendingFileLinks: { count: 0, confirmLabel: '' },
+          translate: defaultGridMessageTranslate,
+        }).commands.get(`special:${id}`);
+        if (command?.kind !== 'format' && command?.kind !== 'display' && command?.kind !== 'editColumn') {
+          throw new Error(`菜单里没有设置项 ${id}`);
+        }
+        return command;
+      }
+
+      return {
+        harness,
+        menu,
+        history,
+        commandOf,
+        dispose: () => {
+          scope.stop();
+          clearTableUndoHistory('base_menu');
+        },
+      };
+    }
+
+    it('switches number decimals, undoes back to the old format, and ignores clicks on the current choice', async () => {
+      const amount: BaseGridColumn = {
+        id: 'c5',
+        label: '预算',
+        type: 'number',
+        width: 140,
+        tagId: 'tag_1',
+        settings: { decimalPlaces: 2, useGrouping: true, prefix: '¥' },
+      };
+      const t = setup(amount);
+      try {
+        // 当前就是 2 位小数：再点一次不写入，也不多出一步撤销。
+        await t.menu.triggerSettingCommand(t.commandOf('decimals-2'));
+        expect(t.harness.applied).toEqual([]);
+
+        await t.menu.triggerSettingCommand(t.commandOf('decimals-0'));
+        expect(t.menu.openMenu.value).toBeNull();
+        expect(t.harness.applied).toEqual([
+          {
+            kind: 'format',
+            containerId: 'base_menu',
+            columnId: 'c5',
+            tagId: 'tag_1',
+            expectedLayoutRevision: 3,
+            settings: { decimalPlaces: 0, useGrouping: true, prefix: '¥' },
+          },
+        ]);
+
+        await t.history.undo();
+        expect(t.harness.applied[1]).toEqual({
+          kind: 'format',
+          containerId: 'base_menu',
+          columnId: 'c5',
+          tagId: 'tag_1',
+          expectedLayoutRevision: 4,
+          settings: { decimalPlaces: 2, useGrouping: true, prefix: '¥' },
+        });
+      } finally {
+        t.dispose();
+      }
+    });
+
+    it('turns the thousands separator off and back through the toggle item', async () => {
+      const amount: BaseGridColumn = {
+        id: 'c5',
+        label: '预算',
+        type: 'number',
+        width: 140,
+        tagId: 'tag_1',
+        settings: { useGrouping: true },
+      };
+      const t = setup(amount);
+      try {
+        await t.menu.triggerSettingCommand(t.commandOf('grouping'));
+        expect(t.harness.applied.map(req => req.kind === 'format' && req.settings)).toEqual([
+          { useGrouping: false },
+        ]);
+        await t.history.undo();
+        expect(t.harness.applied.map(req => req.kind === 'format' && req.settings)).toEqual([
+          { useGrouping: false },
+          { useGrouping: true },
+        ]);
+      } finally {
+        t.dispose();
+      }
+    });
+
+    it('changes currency with a snapshot that drops keys left over from a number column', async () => {
+      // 这一列从数字改成了货币，设置里还留着数字列的千分位和前缀；撤回时带回去会被后端拒绝。
+      const price: BaseGridColumn = {
+        id: 'c6',
+        label: '报价',
+        type: 'currency',
+        width: 140,
+        tagId: 'tag_1',
+        settings: { currency: 'USD', decimalPlaces: 2, useGrouping: true, prefix: '$' },
+      };
+      const t = setup(price);
+      try {
+        await t.menu.triggerSettingCommand(t.commandOf('currency-EUR'));
+        expect(t.harness.applied).toMatchObject([
+          { kind: 'format', settings: { currency: 'EUR', decimalPlaces: 2 } },
+        ]);
+        await t.history.undo();
+        expect(t.harness.applied[1]).toMatchObject({
+          kind: 'format',
+          settings: { currency: 'USD', decimalPlaces: 2 },
+        });
+        expect(t.harness.applied[1]).not.toHaveProperty('settings.prefix');
+      } finally {
+        t.dispose();
+      }
+    });
+
+    it('switches a select column to tag display and undoes it', async () => {
+      const priority: BaseGridColumn = {
+        id: 'c7',
+        label: '优先级',
+        type: 'select',
+        width: 140,
+        tagId: 'tag_1',
+        choiceDisplay: 'symbol_text',
+        options: [{ id: 'p1', name: '高' }],
+      };
+      const t = setup(priority);
+      try {
+        await t.menu.triggerSettingCommand(t.commandOf('display-tag'));
+        expect(t.harness.applied).toMatchObject([{ kind: 'display', choiceDisplay: 'tag' }]);
+        await t.history.undo();
+        expect(t.harness.applied[1]).toMatchObject({ kind: 'display', choiceDisplay: 'symbol_text' });
+      } finally {
+        t.dispose();
+      }
+    });
+
+    it('opens the edit dialog at the format section from “More formats…”', async () => {
+      const amount: BaseGridColumn = { id: 'c5', label: '预算', type: 'number', width: 140, tagId: 'tag_1' };
+      const t = setup(amount);
+      try {
+        await t.menu.triggerSettingCommand(t.commandOf('moreFormats'));
+        expect(t.menu.activeDialog.value).toMatchObject({ kind: 'edit', focusSection: 'format' });
+        expect(t.harness.applied).toEqual([]);
+      } finally {
+        t.dispose();
+      }
+    });
   });
 });

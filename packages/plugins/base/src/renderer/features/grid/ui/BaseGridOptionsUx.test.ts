@@ -290,6 +290,7 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
         h(BaseGridColumnDialogs, {
           dialog: {
             kind: 'edit',
+            focusSection: null,
             column,
             draftName: column.label,
             allowSimilarPrompt: false,

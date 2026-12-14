@@ -7,20 +7,27 @@ import type {
 } from '@plugin/base/shared';
 import { computed, shallowRef, type ComputedRef, type Ref } from 'vue';
 import type {
+  GridColumnEditSection,
   GridColumnMenuActionId,
   GridColumnMenuQueryActionId,
+  GridColumnSettingCommand,
   GridOpenColumnMenu,
 } from '../definitions/columnMenuTypes';
 import { defaultGridMessageTranslate, type GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { columnFormatOf, sameColumnFormat } from '../functions/columnFormat';
+import { buildColumnMenuQueryActions } from '../functions/columnMenuOptions';
 import {
   buildColumnMenuActions,
-  buildColumnMenuQueryActions,
+  resolveColumnChoiceDisplay,
 } from '../functions/gridColumnMenu';
 import { applyColumnSortToOrder } from '../functions/gridViewQuery';
 import type { TableUndoStep } from '../functions/tableUndoStack';
 import { useGridColumnEditDialog } from './useGridColumnEditDialog';
-import { useGridColumnFormatCommit } from './useGridColumnFormatCommit';
+import {
+  useGridColumnFormatCommit,
+  type GridColumnSettingCommitResult,
+} from './useGridColumnFormatCommit';
 import { useGridColumnMutations } from './useGridColumnMutations';
 
 export interface GridColumnMenuOptions {
@@ -139,9 +146,55 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     return true;
   }
 
-  function openEditDialog(column: BaseGridColumn): void {
+  function openEditDialog(
+    column: BaseGridColumn,
+    focusSection: GridColumnEditSection | null = null
+  ): void {
     closeMenu();
-    editDialog.openEditDialog(column);
+    editDialog.openEditDialog(column, focusSection);
+  }
+
+  /**
+   * 菜单里直接改设置：与编辑列对话框走同一条写入（format / display）和同一种撤销步。
+   * 点的是当前项（设置没变）时不写入，免得多出一步空撤销。
+   */
+  async function triggerSettingCommand(command: GridColumnSettingCommand): Promise<void> {
+    const menu = openMenu.value;
+    if (!menu) return;
+    const { column } = menu;
+    closeMenu();
+    if (command.kind === 'editColumn') {
+      openEditDialog(column, command.section);
+      return;
+    }
+    if (command.kind === 'format') {
+      if (sameColumnFormat(column.type, columnFormatOf(column.type, column.settings), command.settings)) {
+        options.onRestoreGridFocus?.();
+        return;
+      }
+      finishSettingCommit(
+        await formatCommit.commitColumnFormat(column, command.settings, column.label),
+        column.label
+      );
+      return;
+    }
+    if (command.choiceDisplay === resolveColumnChoiceDisplay(column)) {
+      options.onRestoreGridFocus?.();
+      return;
+    }
+    finishSettingCommit(
+      await formatCommit.commitColumnDisplay(column, command.choiceDisplay, column.label),
+      column.label
+    );
+  }
+
+  function finishSettingCommit(committed: GridColumnSettingCommitResult, columnLabel: string): void {
+    if (committed.ok) {
+      mutations.finishCommittedColumnMutation(committed.result, columnLabel, [committed.undoStep]);
+    } else {
+      mutations.showNotice(committed.message, true);
+    }
+    options.onRestoreGridFocus?.();
   }
 
   async function triggerColumnAction(action: GridColumnMenuActionId): Promise<void> {
@@ -221,6 +274,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     clearPendingUndo: mutations.clearPendingUndo,
     triggerColumnAction,
     triggerQueryAction,
+    triggerSettingCommand,
     openEditDialog,
     updateEditDraft: editDialog.updateEditDraft,
     submitEdit: editDialog.submitEdit,

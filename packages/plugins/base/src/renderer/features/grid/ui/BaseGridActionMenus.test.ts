@@ -90,7 +90,10 @@ describe('BaseGridActionMenus (CustomSelect action menu contract)', () => {
       expect(menu!.querySelectorAll('.option-icon')).toHaveLength(0);
 
       const items = Array.from(menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      // 状态列的专属项（显示方式、编辑选项）在最上面一组。
       expect(items.map(el => el.textContent?.trim())).toEqual([
+        '显示方式',
+        '编辑选项…',
         '编辑列',
         '左侧插入',
         '右侧插入',
@@ -105,8 +108,8 @@ describe('BaseGridActionMenus (CustomSelect action menu contract)', () => {
         '删除列',
       ]);
 
-      // 6 组由 5 条分隔线隔开
-      expect(menu!.querySelectorAll('[role="separator"]')).toHaveLength(5);
+      // 7 组由 6 条分隔线隔开
+      expect(menu!.querySelectorAll('[role="separator"]')).toHaveLength(6);
 
       // 根据此列生成是带子菜单的父项
       const genItem = menu!.querySelector<HTMLButtonElement>('.base-grid__menu-opt--gen-submenu')!;
