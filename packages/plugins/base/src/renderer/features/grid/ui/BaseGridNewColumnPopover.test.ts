@@ -145,6 +145,13 @@ describe('BaseGridNewColumnPopover (type menu & placement)', () => {
       const searchMenu = await openTypeMenu();
       const typeSearch = document.body.querySelector<HTMLInputElement>('input[placeholder="搜索列类型"]')!;
       expect(document.activeElement).toBe(typeSearch);
+      // 单个字母只按看得见的中文名和它的拼音命中：Number、Checkbox 里的 b 不能带出“数字”“复选框”
+      typeSearch.value = 'b';
+      typeSearch.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      expect(
+        Array.from(searchMenu.querySelectorAll<HTMLElement>('[role="option"]')).map(item => item.textContent?.trim())
+      ).toEqual(['货币', '百分比', '自动编号']);
       typeSearch.value = 'select';
       typeSearch.dispatchEvent(new Event('input', { bubbles: true }));
       await nextTick();

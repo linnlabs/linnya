@@ -2,6 +2,11 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.37.0 - 2026-12-14
+
+- `matchesSearchQuery` 新增 `options.aliases`（类型 `SearchFilterOptions`）：界面上不显示的英文名、内部标识和同义词改放这里。别名只在查询词至少两个字符、且从某个词的开头开始时命中，汉字别名的拼音也须从词首对上，跳字匹配同样从词首起步；汉字查询词照常按子串命中。`fields` 仍是看得见的文字，规则不变。
+- `CustomSelect` 搜索把 `keywords` 按别名处理：输入单个字母时只按显示文字和它的拼音筛选，不再因为看不见的 Number、Checkbox 里的字母带出无关选项。
+
 ## 3.36.0 - 2026-12-14
 
 - 包根新增 `matchSearchText` 与 `matchesSearchQuery`，以及 `SearchMatchOptions`、`SearchTextMatch`、`SearchMatchRange`。支持不分大小写和全半角的文字搜索、拼音、多词跨字段过滤、相关度和原文高亮区间。原文跳字匹配须显式开启。
