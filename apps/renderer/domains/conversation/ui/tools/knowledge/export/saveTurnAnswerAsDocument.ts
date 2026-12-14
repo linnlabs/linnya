@@ -1,20 +1,19 @@
 /**
  * @file saveTurnAnswerAsDocument.ts
- * @description 将对话轮次的回答内容另存为工作区文档
- *
- * Phase 2 职责：
- * - 从对话侧提取回答内容（HTML）
- * - 水合引用节点为编辑器 CitationNode DOM（支持 KB/Web）
- * - 委托 app-level workspace document export port 创建、打开、插入并保存
+ * @description 将对话轮次的回答源 Markdown 另存为工作区文档
  *
  * 设计原则：
- * - 复用 CitationNode HTML 投影能力
- * - conversation domain 只表达“把 HTML 另存为工作区 Markdown 文档”的意图
- * - 失败语义显式化（数据缺失/保存失败必须明确提示）
+ * - 以回答消息的原始 Markdown 为唯一正文来源，不再抽取对话渲染 DOM 的 HTML，
+ *   避免把代码块角标、隐藏复制按钮文字、KaTeX 多份渲染文本及资源链接改写标题写进新文档；
+ * - 复用 Citation domain 词法规则收集回答的完整来源快照，由工作区导入链物化为正式 CitationNode；
+ * - conversation domain 只通过 workspaceDocumentExportPort 表达“把源 Markdown 另存为文档”的意图。
  */
 
 import type { ConversationCitation } from '@app/schemas'
-import { projectConversationCitationsToEditorHtml } from '../../../../features/citation-presentation'
+import {
+  collectAnswerMarkdownCitationHydration,
+  type AnswerMarkdownCitationSource,
+} from '../../../../features/citation-presentation'
 import { getWorkspaceDocumentExportPort } from '../../../../../../shared/ports/workspaceDocumentExportPort'
 import type { ConversationMessageResolver } from '../../../../definitions/conversationMessages'
 
@@ -22,16 +21,14 @@ import type { ConversationMessageResolver } from '../../../../definitions/conver
  * 另存参数
  */
 export interface SaveTurnAnswerAsDocumentParams {
-  /** 回答内容（纯文本，用于文件名提取） */
-  answerContent: string
-  /** 渲染后的 HTML（来自对话渲染层） */
-  renderedHtml: string
+  /** 回答源 Markdown 片段（每条 final_answer 的原始内容及其 turnId） */
+  readonly sources: readonly AnswerMarkdownCitationSource[]
   /** 引用查找函数（注入以避免直接依赖 store） */
-  findCitationByRef: (turnId: string, ref: string) => ConversationCitation | null
-  /** 生成 citationId */
-  generateCitationId: () => string
+  readonly findCitationByRef: (turnId: string, ref: string) => ConversationCitation | null
+  /** 生成 citationId（每次导出生成新的 CitationNode 实例） */
+  readonly generateCitationId: () => string
   /** 对话域文案解析器（由 UI / 编排层按当前语言注入） */
-  conversationMessage: ConversationMessageResolver
+  readonly conversationMessage: ConversationMessageResolver
 }
 
 /**
@@ -88,7 +85,7 @@ function extractDocumentTitle(
  *
  * 约束（中文）：
  * - 工作区树节点名称应是纯文本，不应包含 Markdown 语法（例如 `**bold**`、`[text](url)`）
- * - 需要剔除跨平台不安全的文件名字符（/ \\ : * ? \" < > |）
+ * - 需要剔除跨平台不安全的文件名字符（/ \\ : * ? " < > |）
  */
 function sanitizeWorkspaceDocumentName(raw: string): string {
   const input = raw.trim()
@@ -123,58 +120,51 @@ function sanitizeWorkspaceDocumentName(raw: string): string {
 }
 
 /**
- * 将对话轮次的回答内容另存为工作区文档
- *
- * @param params - 另存参数
- * @returns 另存结果
+ * 将对话轮次的回答源 Markdown 另存为工作区文档
  */
 export async function saveTurnAnswerAsDocument(
   params: SaveTurnAnswerAsDocumentParams
 ): Promise<SaveTurnAnswerAsDocumentResult> {
   const {
-    answerContent,
-    renderedHtml,
+    sources,
     findCitationByRef,
     generateCitationId,
     conversationMessage,
   } = params
 
+  const markdown = sources.map(source => source.content).join('\n\n')
+  if (!markdown.trim()) {
+    return {
+      success: false,
+      error: conversationMessage('conversation.turn.export.noContent'),
+    }
+  }
+
   try {
     // -------------------------------------------------------------------------
-    // 步骤 1：水合引用节点（复用 Phase 1）
+    // 步骤 1：从源 Markdown 解析正式 `[@ref]` 并收集完整引用快照
     // -------------------------------------------------------------------------
-    console.log('[saveTurnAnswerAsDocument] 开始水合引用节点...')
-    const { html: hydratedHtml, stats } = projectConversationCitationsToEditorHtml({
-      renderedHtml,
+    const { citationHydration, stats } = collectAnswerMarkdownCitationHydration({
+      sources,
       findCitationByRef,
-      generateCitationId,
     })
 
-    console.log('[saveTurnAnswerAsDocument] 引用水合完成', {
-      识别到的引用节点: stats.total,
-      成功水合: stats.hydrated,
-      失败数量: stats.missing.length,
-    })
-
-    // 如果有引用未能水合，打印警告（但不阻止另存）
     if (stats.missing.length > 0) {
       console.warn('[saveTurnAnswerAsDocument] 以下引用未能水合（元数据缺失）:', stats.missing)
     }
 
     // -------------------------------------------------------------------------
-    // 步骤 2：创建新文档、打开、插入 HTML 并保存
+    // 步骤 2：委托 workspace 导出端口，从源 Markdown 导入并保存为新文档
     // -------------------------------------------------------------------------
     // 文档名必须是纯文本（不带 Markdown 语法）
-    const rawTitle = extractDocumentTitle(answerContent, conversationMessage)
+    const rawTitle = extractDocumentTitle(markdown, conversationMessage)
     const documentTitle = sanitizeWorkspaceDocumentName(rawTitle) || rawTitle
 
-    console.log('[saveTurnAnswerAsDocument] 委托 workspace 导出文档...', {
-      title: documentTitle,
-    })
-
-    const saveResult = await getWorkspaceDocumentExportPort().saveHtmlAsMarkdownDocument({
+    const saveResult = await getWorkspaceDocumentExportPort().saveMarkdownAsDocument({
       name: documentTitle,
-      html: hydratedHtml,
+      markdown,
+      citationHydration,
+      generateCitationId,
     })
 
     if (!saveResult.success) {
@@ -186,10 +176,6 @@ export async function saveTurnAnswerAsDocument(
         hydrationStats: stats,
       }
     }
-
-    console.log('[saveTurnAnswerAsDocument] 另存为文档完成', {
-      documentId: saveResult.documentId,
-    })
 
     return {
       success: true,

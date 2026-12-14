@@ -12,9 +12,11 @@
  */
 
 import type { Schema } from 'prosemirror-model'
+import type { CitationHydrationData } from '@/shared/utils/citationHydration'
 import {
   parseMarkdownToBlockEvents,
   blockEventsToDocJson,
+  hydrateMarkdownInlineProjectionCitations,
   type BlockEventLike,
 } from '../markdownRuntime'
 
@@ -46,8 +48,12 @@ export interface MarkdownImportResult {
 export async function importMarkdownToDocJson(params: {
   markdown: string
   schema: Schema
+  /** 已接纳的引用来源快照；提供时在物化阶段把正文中的 `[@ref]` 转为正式 CitationNode。 */
+  citationHydration?: Readonly<Record<string, CitationHydrationData>>
+  /** 为每个 CitationNode 出现位置生成独立实例 ID。 */
+  generateCitationId?: () => string
 }): Promise<MarkdownImportResult> {
-  const { markdown, schema } = params
+  const { markdown, schema, citationHydration, generateCitationId } = params
 
   if (!markdown || !markdown.trim()) {
     return { docJson: null, blockEvents: [] }
@@ -61,8 +67,20 @@ export async function importMarkdownToDocJson(params: {
     return { docJson: null, blockEvents: [] }
   }
 
-  // 阶段 2：BlockEvent[] → ProseMirror doc JSON
-  const docJson = blockEventsToDocJson(blockEvents, schema)
+  // 阶段 2：BlockEvent[] → ProseMirror doc JSON（可选执行引用水合）
+  const hasCitationHydration = citationHydration && Object.keys(citationHydration).length > 0
+  const docJson = blockEventsToDocJson(
+    blockEvents,
+    schema,
+    hasCitationHydration
+      ? {
+          hydrateProjection: projection =>
+            hydrateMarkdownInlineProjectionCitations(projection, citationHydration, {
+              generateCitationId,
+            }),
+        }
+      : undefined
+  )
 
   if (!docJson || !Array.isArray(docJson.content) || docJson.content.length === 0) {
     console.warn('[markdownImporter] BlockEvent → doc JSON 转换后无有效节点')

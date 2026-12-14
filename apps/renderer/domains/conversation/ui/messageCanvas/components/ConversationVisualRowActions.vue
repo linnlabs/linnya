@@ -26,7 +26,7 @@ import { useConversationLocalization } from '../../useConversationLocalization';
 import ConversationAnswerActions from '../../components/ConversationAnswerActions.vue';
 import {
   copyRenderedAnswersToClipboard,
-  exportRenderedAnswersAsDocument,
+  exportAnswersAsDocument,
   useRenderedAnswerTransfer,
 } from '../../tools/knowledge/clipboard';
 
@@ -85,31 +85,35 @@ async function copyAnswers(): Promise<void> {
   }
 }
 
+function readAnswerTurnId(message: BaseMessage): string | undefined {
+  if (message.type === 'summarization_progress') return undefined;
+  const turnId = message.metadata?.turn_id;
+  return typeof turnId === 'string' && turnId.trim().length > 0 ? turnId.trim() : undefined;
+}
+
 async function saveAsDocument(): Promise<void> {
   if (isSavingAsDocument.value || props.answers.length === 0) return;
   isSavingAsDocument.value = true;
   savedStatus.value = 'saving';
   showSaveStatus(true);
   try {
-    const result = await renderedAnswerTransfer.withRenderedAnswers({ answers: props.answers }, session => (
-      exportRenderedAnswersAsDocument({
-        containerEl: session.containerEl,
-        plainText: session.plainText,
-        copyScope: props.variant === 'card' ? 'card-answer' : 'turn-answer',
-        answerMessageIds: session.answerMessageIds,
-        findCitationByRef: (runtimeTurnId, ref) => (
-          findCitationInMessages(props.answers, runtimeTurnId, ref)
-        ),
-        generateCitationId: () => globalThis.crypto.randomUUID(),
-        conversationMessage,
-      })
-    ));
+    // 直接消费回答源 Markdown 与依赖快照，不再经离屏渲染 DOM 抽取 HTML。
+    const result = await exportAnswersAsDocument({
+      sources: props.answers.map(answer => ({
+        content: answer.content,
+        turnId: readAnswerTurnId(answer),
+      })),
+      findCitationByRef: (runtimeTurnId, ref) => (
+        findCitationInMessages(props.answers, runtimeTurnId, ref)
+      ),
+      generateCitationId: () => globalThis.crypto.randomUUID(),
+      conversationMessage,
+    });
     savedStatus.value = result.success ? 'saved' : 'failed';
     if (!result.success) {
       console.error('[ConversationVisualRowActions] 转存失败', { error: result.error });
     }
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return;
     savedStatus.value = 'failed';
     console.error('[ConversationVisualRowActions] 转存异常', { error });
   } finally {

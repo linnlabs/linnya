@@ -172,7 +172,8 @@ function buildRootBlock(inner: ProseMirrorNode, schema: Schema): ProseMirrorNode
 
 function buildInlineNodesFromBlockEvent(
   event: BlockEventLike,
-  schema: Schema
+  schema: Schema,
+  hydrateProjection?: (projection: MarkdownInlineProjection) => MarkdownInlineProjection
 ): ProseMirrorNode[] | null {
   const projection = structuredContentToInlineProjection(
     Array.isArray(event.structured_content)
@@ -180,13 +181,19 @@ function buildInlineNodesFromBlockEvent(
       : null,
     typeof event.raw_content_fallback === 'string' ? event.raw_content_fallback : null
   )
+  const finalProjection = hydrateProjection ? hydrateProjection(projection) : projection
 
-  return buildInlineNodesFromProjection(projection, schema)
+  return buildInlineNodesFromProjection(finalProjection, schema)
 }
 
 export interface BlockEventMaterializationOptions {
   readonly imageSources?: ReadonlyMap<string, MarkdownImageAttrs>
   readonly copyImages?: boolean
+  /**
+   * 可选的行内投影水合钩子（例如把源 Markdown 中的 `[@ref]` 转为正式 CitationNode）。
+   * 同时作用于普通块与表格单元格，代码块与公式块不经过此钩子。
+   */
+  readonly hydrateProjection?: (projection: MarkdownInlineProjection) => MarkdownInlineProjection
   /**
    * 用户在看到诊断后显式选择“作为普通代码插入”：无效的 `linnya-chart` 围栏改存为 `json` 代码块。
    * 默认 false —— 无效专属围栏整体拒绝，不静默降级，也不保留专属语言的普通代码。
@@ -268,7 +275,9 @@ export function blockEventsToDocJson(
     if (typeName === 'TableBlock') {
       const tableType = schema.nodes.table
       if (tableType && isPlainObject(event.attrs)) {
-        const rows = buildTableRowsFromTableModel(event.attrs, schema)
+        const rows = buildTableRowsFromTableModel(event.attrs, schema, {
+          hydrateProjection: options.hydrateProjection,
+        })
         if (rows && rows.length > 0) {
           const tableNode = tableType.create(
             { id: generateBlockId(), blockType: 'table' },
@@ -358,7 +367,7 @@ export function blockEventsToDocJson(
       }
     }
 
-    const inline = buildInlineNodesFromBlockEvent(event, schema)
+    const inline = buildInlineNodesFromBlockEvent(event, schema, options.hydrateProjection)
 
     if (typeName === 'HeadingBlock') {
       const headingType = schema.nodes.headingBlock

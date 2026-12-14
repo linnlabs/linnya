@@ -5,6 +5,7 @@ import {
   ShellToolArgumentsV1Schema,
   ShellToolStructuredResultSchema,
   type CommandOutputIncompleteReason,
+  type CommandOutputStore,
   type CommandProcessHandle,
   type CommandToolOutputDisplay,
   type ProcessToolStructuredResult,
@@ -18,6 +19,7 @@ import type {
 } from '@linnya/plugin-host-contract/renderer/toolUi';
 
 import type {
+  CommandExecutionOutputState,
   CommandExecutionPresentationData,
   CommandExecutionLifecyclePresentationData,
   ProcessCommandExecutionPresentationData,
@@ -208,6 +210,37 @@ function isIncomplete(display: CommandToolOutputDisplay | undefined): boolean {
   return readIncompleteReasons(display).length > 0;
 }
 
+/**
+ * 按 Host 的结构化字段投影输出可用状态：
+ * - 新记录直接消费 display.hasOutput；
+ * - 终态无 display 说明观察窗口读取不可用（Host 会给 Agent 写入占位说明）；
+ * - 旧持久化终态记录可从 command_output_store 的 not_created 状态判断无输出。
+ * 绝不通过匹配英文文本来判断。
+ */
+function projectCommandOutputState(input: {
+  readonly display?: CommandToolOutputDisplay;
+  readonly commandOutputStore?: CommandOutputStore;
+  readonly isCompleted: boolean;
+}): CommandExecutionOutputState {
+  if (input.display?.hasOutput === false) return 'empty';
+  if (input.display?.hasOutput === true) return 'present';
+  if (input.isCompleted && !input.display) return 'unavailable';
+  const store = input.commandOutputStore;
+  if (store) {
+    if (
+      store.mode === 'pipe' &&
+      store.stdout.status === 'not_created' &&
+      store.stderr.status === 'not_created'
+    ) {
+      return 'empty';
+    }
+    if (store.mode === 'pty' && store.terminal.status === 'not_created') {
+      return 'empty';
+    }
+  }
+  return 'present';
+}
+
 function projectShellResult(
   args: ShellArguments,
   result: ShellToolStructuredResult,
@@ -226,6 +259,7 @@ function projectShellResult(
       processHandle: data.processHandle,
       nextCursor: data.nextCursor,
       observation: data.presentationText,
+      outputState: projectCommandOutputState({ display: data.display, isCompleted: false }),
       display: data.display,
       ...(data.presentation ? { executionFacts: data.presentation } : {}),
       incomplete: isIncomplete(data.display),
@@ -242,6 +276,11 @@ function projectShellResult(
       ...(args.cwd ? { cwd: args.cwd } : {}),
       interactive: args.interactive,
       observation: data.presentationText,
+      outputState: projectCommandOutputState({
+        display: data.display,
+        commandOutputStore: data.command_output_store,
+        isCompleted: true,
+      }),
       ...(data.display ? { display: data.display } : {}),
       ...(data.presentation ? { executionFacts: data.presentation } : {}),
       terminal: data.terminal,
@@ -297,6 +336,7 @@ function projectProcessResult(
       action: args.action,
       nextCursor: data.nextCursor,
       observation: data.presentationText,
+      outputState: projectCommandOutputState({ display: data.display, isCompleted: false }),
       display: data.display,
       ...(data.presentation ? { executionFacts: data.presentation } : {}),
       incomplete: isIncomplete(data.display),
@@ -312,6 +352,11 @@ function projectProcessResult(
       processHandle: args.processHandle,
       action: args.action,
       observation: data.presentationText,
+      outputState: projectCommandOutputState({
+        display: data.display,
+        commandOutputStore: data.command_output_store,
+        isCompleted: true,
+      }),
       ...(data.display ? { display: data.display } : {}),
       ...(data.presentation ? { executionFacts: data.presentation } : {}),
       terminal: data.terminal,

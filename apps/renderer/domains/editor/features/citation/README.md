@@ -53,12 +53,12 @@ ref，并跳过 fenced code、inline code 和 code mark。禁止再添加 `\w{6}
 
 ### Conversation 复制与另存
 
-Conversation 只消费当前消息的 dependency snapshot，再由
-Conversation citation-presentation 的 `projectConversationCitationsToEditorHtml.ts` 生成 Editor 可解析的
-HTML。输入使用 Conversation 的完整来源合同；Web 的全部作者与刊名、Knowledge 的知识库 ID
-直接写入 `data-authors/data-container-title/data-kb-id`，不经过搜索卡片摘要。popover 的首作者显示
-不是持久化来源。边界文本是 canonical
-`[@ref]`，不是 Conversation 当时的 `[n]`；完整来源快照随 data attributes 一起传入。
+Conversation 复制仍通过 `projectConversationCitationsToEditorHtml.ts` 生成 Editor 可解析的富 HTML；
+另存为文档直接消费回答源 Markdown 与当前消息的 dependency snapshot，经
+`collectAnswerMarkdownCitationHydration` 收集完整来源快照，再由 `importMarkdownToDocJson` 结合
+`hydrateMarkdownInlineProjectionCitations` 直接物化为正式 `citationNode`（不经由渲染 DOM HTML），
+保留 Web 的全部作者与刊名、Knowledge 的知识库 ID，同时避免代码块角标、隐藏复制提示、KaTeX 多重文本
+或改写后的资源链接标题写进新文档。边界文本是 canonical `[@ref]`，不是 Conversation 当时的 `[n]`。
 
 粘贴边界由 `remapPastedCitationIdentities` 只重建 `citationId`，保留 ref、稳定来源锚点和快照，避免复制后
 两个 occurrence 共用实例 ID。另存为文档和文件移动不依赖原 Conversation 的生命周期。

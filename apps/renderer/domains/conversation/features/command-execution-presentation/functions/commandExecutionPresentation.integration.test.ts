@@ -635,4 +635,38 @@ describe('command execution presentation', () => {
       observation: expect.stringContaining('command_control:'),
     });
   });
+
+  it('后续 poll/wait 无新输出时保留原 Shell 已展示的真实输出，不冲刷成空态', () => {
+    const shell = shellMessage({
+      observation: 'stdout:\nfirst line',
+      display: { ...PIPE_DISPLAY, hasOutput: true },
+    });
+    const quietTerminalPoll = processMessage({
+      id: 'command-quiet-terminal-poll',
+      action: 'poll',
+      result: {
+        data: {
+          status: 'completed',
+          presentationText: '(no output)',
+          display: {
+            mode: 'pipe',
+            coverage: 'complete',
+            outputPhase: 'closed',
+            textProjection: 'available',
+            hasOutput: false,
+          },
+          terminal: { outcome: 'exited', exitCode: 0, signal: null },
+        },
+        observation: `command_control: {"protocol_version":1,"kind":"process_model_control","process_handle":"${HANDLE}","status":"completed"}\n\noutput:\n(no output)`,
+      },
+    });
+
+    const aggregated = aggregateCommandExecutionMessages([shell, quietTerminalPoll]);
+    expect(aggregated).toHaveLength(1);
+    expect(requireTestToolMessage(aggregated[0]).toolPresentation?.data).toMatchObject({
+      state: 'completed',
+      observation: 'stdout:\nfirst line',
+      outputState: 'present',
+    });
+  });
 });
