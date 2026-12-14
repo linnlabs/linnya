@@ -39,7 +39,7 @@ export const COLUMN_FORMAT_MESSAGES_ZH = {
   'base.grid.format.recurrence.rule': '规则',
   'base.grid.format.recurrence.next': '下次执行时间',
   'base.grid.column.format.ratingCapWarning':
-    '有 {count} 格的评分高于 {max}。改后这些格按数字显示，原来的分数不变，上限调回去就恢复成星。再点一次保存确认。',
+    '有 {count} 格的评分高于 {max}。改后这些格按数字显示，原来的分数不变，上限调回去就恢复成图标。再点一次保存确认。',
 } as const;
 
 export type ColumnFormatMessageKey = keyof typeof COLUMN_FORMAT_MESSAGES_ZH;
