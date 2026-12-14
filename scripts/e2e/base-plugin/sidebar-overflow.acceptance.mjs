@@ -26,43 +26,74 @@ const { run } = test;
 const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'base-sidebar-overflow-'));
 let failed;
 
-async function sampleTransitionOverflow(selector, triggerExpr, durationMs = 460) {
-  const result = await run(
-    'eval',
-    `(async () => {
-      const sel = ${JSON.stringify(selector)};
-      const started = performance.now();
-      const samples = [];
-      let rafId = 0;
-      let stopped = false;
-      function tick(now) {
-        if (stopped) return;
-        const el = document.querySelector(sel);
-        const overflowPx = el ? el.scrollWidth - el.clientWidth : null;
-        samples.push({
-          t: Number((now - started).toFixed(1)),
-          clientWidth: el ? el.clientWidth : null,
-          scrollWidth: el ? el.scrollWidth : null,
-          overflowPx,
-        });
-        rafId = requestAnimationFrame(tick);
-      }
-      rafId = requestAnimationFrame(tick);
-      ${triggerExpr};
-      await new Promise(resolve => setTimeout(resolve, ${durationMs}));
-      stopped = true;
-      cancelAnimationFrame(rafId);
-      const maxOverflowPx = samples.reduce((max, s) => Math.max(max, s.overflowPx ?? 0), 0);
-      const overflowFrames = samples.filter(s => (s.overflowPx ?? 0) > 0);
-      return {
-        totalFrames: samples.length,
-        overflowFrameCount: overflowFrames.length,
-        maxOverflowPx,
-        peakSample: overflowFrames[0] ?? null,
-      };
-    })()`
-  );
-  return result.value;
+const gridViewport = '.base-grid__viewport';
+const rightToggle = 'button[aria-label="展开或收起右侧栏"]';
+const leftToggle = 'button[aria-label="侧边栏"]';
+
+// 整段在 Renderer 内执行。实播逐帧检查，另用固定时间点覆盖不同刷新率下跨过详情浮起断点的两种路径。
+async function measureOverflow({ selector, button, hz }) {
+  const samples = [];
+  const started = performance.now();
+  document.querySelector(button).click();
+  let transition;
+  let duration = 460;
+  for (let frame = 0; ; frame++) {
+    const now = await new Promise(requestAnimationFrame);
+    if (hz && frame === 0) {
+      // 只推进挤压网格的宽度过渡，保留真实布局、ResizeObserver 和 Vue 更新。
+      const pane = document.querySelector('.workspace-stage__right-pane-frame');
+      transition = pane.getAnimations().find(animation => animation.transitionProperty === 'width');
+      if (!transition) throw new Error('右侧栏未触发宽度过渡');
+      transition.pause();
+      duration = transition.effect.getComputedTiming().endTime;
+    }
+    const t = hz ? Math.min(frame * 1000 / hz, duration) : now - started;
+    if (transition) transition.currentTime = t;
+
+    const viewport = document.querySelector(selector);
+    // rAF 早于本帧的尺寸通知，此时详情还可能占着上一帧的宽度。每帧在已有观察器之后
+    // 注册一次，连视口没变、仅内容撑宽的帧也要读。读取实时布局，通知里的尺寸可能已经过期。
+    await new Promise(resolve => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(viewport);
+    });
+    const { clientWidth, scrollWidth } = viewport;
+    samples.push({ t: Number(t.toFixed(2)), clientWidth, scrollWidth, overflowPx: scrollWidth - clientWidth });
+    if (t >= duration) break;
+  }
+  transition?.finish();
+  return samples;
+}
+
+async function checkOverflow(name, selector, button, hz) {
+  const { value: samples } = await run('eval', `(${measureOverflow})(${JSON.stringify({ selector, button, hz })})`);
+  const overflowFrames = samples.filter(sample => sample.overflowPx > 0);
+  const maxOverflowPx = Math.max(...samples.map(sample => sample.overflowPx));
+  const metrics = {
+    totalFrames: samples.length,
+    overflowFrameCount: overflowFrames.length,
+    maxOverflowPx,
+    peakSample: overflowFrames.find(sample => sample.overflowPx === maxOverflowPx) ?? null,
+    samples,
+  };
+  assert.ok(samples.length >= 10, `${name} sampled too few frames: ${samples.length}`);
+  assert.equal(maxOverflowPx, 0, `${name} overflowed: ${JSON.stringify(metrics.peakSample)}`);
+  return metrics;
+}
+
+async function checkSidebars() {
+  const metrics = {};
+  for (const [name, button] of [
+    ['rightToggle1', rightToggle], ['rightToggle2', rightToggle],
+    ['leftToggle1', leftToggle], ['leftToggle2', leftToggle],
+  ]) {
+    metrics[name] = await checkOverflow(name, gridViewport, button);
+    await sleep(120);
+  }
+  return metrics;
 }
 
 try {
@@ -263,59 +294,23 @@ try {
     await run('eval', `document.querySelector('[data-detail-close="true"]')?.click()`);
     await run('wait', '--selector', '[data-record-detail-panel="true"]', '--state', 'detached');
 
-    const metrics = {};
-    for (const [name, selector] of [
-      ['rightToggle1', 'button[aria-label="展开或收起右侧栏"]'],
-      ['rightToggle2', 'button[aria-label="展开或收起右侧栏"]'],
-      ['leftToggle1', 'button[aria-label="侧边栏"]'],
-      ['leftToggle2', 'button[aria-label="侧边栏"]'],
-    ]) {
-      const m = await sampleTransitionOverflow(
-        '.base-grid__viewport',
-        `document.querySelector(${JSON.stringify(selector)})?.click()`
-      );
-      metrics[name] = m;
-      assert.ok(m.totalFrames >= 10, `${name} sampled too few frames: ${m.totalFrames}`);
-      assert.equal(m.maxOverflowPx, 0, `${name} overflowed: ${JSON.stringify(m)}`);
-      assert.equal(m.overflowFrameCount, 0, `${name} overflow frames: ${JSON.stringify(m)}`);
-      await sleep(120);
-    }
-    evidence.json('detail-closed-overflow', metrics);
+    evidence.json('detail-closed-overflow', await checkSidebars());
   });
 
   await evidence.check('详情打开时左右侧栏开合与详情开关期间横向溢出恒为 0', async () => {
-    const openMetrics = await sampleTransitionOverflow(
-      '.base-grid__viewport',
-      `document.querySelector('.base-grid__row[data-row-index="0"] [data-row-action="expand-detail"]')?.click()`
+    const detailOpen = await checkOverflow(
+      'detailOpen', gridViewport, '.base-grid__row[data-row-index="0"] [data-row-action="expand-detail"]'
     );
-    assert.equal(openMetrics.maxOverflowPx, 0, JSON.stringify(openMetrics));
     await run('wait', '--selector', '[data-record-detail-panel="true"]', '--state', 'visible');
-
-    const metrics = { detailOpen: openMetrics };
-    for (const [name, selector] of [
-      ['rightToggle1', 'button[aria-label="展开或收起右侧栏"]'],
-      ['rightToggle2', 'button[aria-label="展开或收起右侧栏"]'],
-      ['leftToggle1', 'button[aria-label="侧边栏"]'],
-      ['leftToggle2', 'button[aria-label="侧边栏"]'],
-    ]) {
-      const m = await sampleTransitionOverflow(
-        '.base-grid__viewport',
-        `document.querySelector(${JSON.stringify(selector)})?.click()`
-      );
-      metrics[name] = m;
-      assert.ok(m.totalFrames >= 10, `${name} sampled too few frames: ${m.totalFrames}`);
-      assert.equal(m.maxOverflowPx, 0, `${name} overflowed: ${JSON.stringify(m)}`);
-      assert.equal(m.overflowFrameCount, 0, `${name} overflow frames: ${JSON.stringify(m)}`);
-      await sleep(120);
+    const metrics = await checkSidebars();
+    // 60 Hz 从 50 ms 直接到 66.67 ms，120 Hz 中间还有 58.33 ms，详情可能提前一帧浮起。
+    for (const hz of [60, 120]) {
+      const close = await checkOverflow(`rightClose-${hz}Hz`, gridViewport, rightToggle, hz);
+      const open = await checkOverflow(`rightOpen-${hz}Hz`, gridViewport, rightToggle, hz);
+      evidence.json(`detail-right-${hz}Hz`, { close, open });
     }
-
-    const closeMetrics = await sampleTransitionOverflow(
-      '.base-grid__viewport',
-      `document.querySelector('[data-detail-close="true"]')?.click()`
-    );
-    metrics.detailClose = closeMetrics;
-    assert.equal(closeMetrics.maxOverflowPx, 0, JSON.stringify(closeMetrics));
-    evidence.json('detail-open-overflow', metrics);
+    const detailClose = await checkOverflow('detailClose', gridViewport, '[data-detail-close="true"]');
+    evidence.json('detail-open-overflow', { detailOpen, ...metrics, detailClose });
   });
 
   await evidence.check('画廊视图右侧栏开合期间横向溢出恒为 0，且无渲染器报错', async () => {
@@ -324,17 +319,9 @@ try {
       `Array.from(document.querySelectorAll('[data-view-tab-trigger]')).find(b => b.textContent?.includes('画廊'))?.click()`
     );
     await run('wait', '--selector', '.base-gallery__viewport', '--state', 'visible');
-    const g1 = await sampleTransitionOverflow(
-      '.base-gallery__viewport',
-      `document.querySelector('button[aria-label="展开或收起右侧栏"]')?.click()`
-    );
+    const g1 = await checkOverflow('galleryRightToggle1', '.base-gallery__viewport', rightToggle);
     await sleep(120);
-    const g2 = await sampleTransitionOverflow(
-      '.base-gallery__viewport',
-      `document.querySelector('button[aria-label="展开或收起右侧栏"]')?.click()`
-    );
-    assert.equal(g1.maxOverflowPx, 0, JSON.stringify(g1));
-    assert.equal(g2.maxOverflowPx, 0, JSON.stringify(g2));
+    const g2 = await checkOverflow('galleryRightToggle2', '.base-gallery__viewport', rightToggle);
     evidence.json('gallery-overflow', { g1, g2 });
 
     const logs = await run('logs', '--level', 'error');

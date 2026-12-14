@@ -11,8 +11,9 @@ export function prepareProbeBootstrap({ root, options, logs }, { keepAppIdentity
   if (options.explore) mkdirSync(isolatedHome, { recursive: true, mode: 0o700 });
   return {
     args: ['-r', bootstrap, '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0',
-      '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
-      '--disable-backgrounding-occluded-windows'],
+      '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',
+      // 隐藏窗口也按所在屏幕的色彩配置合成。启动时固定 sRGB，避免换屏后截图发生有损的色彩往返转换。
+      '--force-color-profile=srgb'],
     env: {
       ...(options.explore ? { HOME: isolatedHome } : {}),
       LINNYA_PROBE_WINDOW: options.window,
