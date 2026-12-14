@@ -4,7 +4,14 @@ import { Plugin, PluginKey } from 'prosemirror-state';
 import { floatingToolbarService } from './service';
 import { TextSelection, AllSelection, Selection } from 'prosemirror-state';
 import { CellSelection } from '@tiptap/pm/tables';
-import { containsWithControlledPopups } from '@linnya/renderer-ui';
+import { containsWithControlledPopups, createFrameBatch } from '@linnya/renderer-ui';
+import {
+  FLOATING_TOOLBAR_DEFAULT_GAP,
+  FLOATING_TOOLBAR_TABLE_ABOVE_GAP,
+  readEditorViewportBoundary,
+  readMeasuredFloatingToolbarSize,
+  resolveFloatingToolbarPosition,
+} from './functions/floatingToolbarPosition';
 
 /**
  * 查找跳转等程序化选区事务携带的抑制标记。
@@ -14,14 +21,32 @@ export const SUPPRESS_FLOATING_TOOLBAR_META = 'floatingToolbarSuppressSelection'
 
 const floatingToolbarPluginKey = new PluginKey('floatingToolbarPlugin');
 
-// 计算悬浮工具栏位置的基础逻辑
-// 文本选区：默认放在选区首行上方，与选区起点左对齐，不挡住正在读的下一行；
-// 上方放不下（选区贴着文档区顶部）时翻到选区末行下方。横向收拢在文档窗格 / 视口安全边距内。
-// 表格选区：与单元格左侧对齐。
-const calculatePosition = (view) => {
+const FALLBACK_TEXT_TOOLBAR_SIZE = { width: 380, height: 38 };
+const FALLBACK_TABLE_TOOLBAR_SIZE = { width: 220, height: 38 };
+
+function collectCellSelectionElements(view, selection) {
+  const elements = [];
+  if (typeof selection.forEachCell === 'function') {
+    selection.forEachCell((_node, pos) => {
+      const dom = view.nodeDOM(pos);
+      if (dom instanceof Element) elements.push(dom);
+    });
+  }
+  if (elements.length > 0) return elements;
+  return [selection.$anchorCell.pos, selection.$headCell.pos]
+    .map(pos => view.nodeDOM(pos))
+    .filter(node => node instanceof Element);
+}
+
+// 计算悬浮工具栏位置的基础逻辑：
+// 文本选区与表格选区共用同一套编辑区边界约束（上方空间充足时放上方，放不下时翻到选区下方，
+// 横向收拢在编辑区安全边距内），不再对表格或标签栏写死像素偏移。
+const calculatePosition = (view, toolbarElement = null) => {
     const { selection } = view.state;
 
     if (selection.empty) return null;
+
+    const boundaryRect = readEditorViewportBoundary(view.dom);
 
     if (selection instanceof TextSelection || selection instanceof AllSelection) {
         const startPos =
@@ -30,64 +55,45 @@ const calculatePosition = (view) => {
           selection instanceof AllSelection ? startPos : selection.to;
         const start = view.coordsAtPos(startPos);
         const end = view.coordsAtPos(endPos);
-        const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0;
-        const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
-        const pane = view.dom.closest?.('.document-pane');
-        const paneRect = pane ? pane.getBoundingClientRect() : null;
-        const paneLeft = paneRect ? paneRect.left : 0;
-        const paneTop = paneRect ? Math.max(0, paneRect.top) : 0;
-        const paneRight = paneRect ? Math.min(viewportWidth, paneRect.right) : viewportWidth;
-        const paneBottom = paneRect ? Math.min(viewportHeight, paneRect.bottom) : viewportHeight;
+        const toolbarSize = readMeasuredFloatingToolbarSize(FALLBACK_TEXT_TOOLBAR_SIZE, toolbarElement);
 
-        const APPROX_TOOLBAR_WIDTH = 380;
-        const APPROX_TOOLBAR_HEIGHT = 38;
-        const GAP = 8;
-        const MARGIN = 8;
-        const BOTTOM_RESERVE = 56;
-
-        // 文档区顶部是标签栏，工具栏不压上去。
-        const TOP_RESERVE = 44;
-
-        const minLeft = paneLeft + MARGIN;
-        const maxLeft = Math.max(minLeft, paneRight - MARGIN - APPROX_TOOLBAR_WIDTH);
-        const left = Math.min(Math.max(start.left, minLeft), maxLeft);
-
-        const aboveTop = start.top - GAP - APPROX_TOOLBAR_HEIGHT;
-        const fitsAbove = aboveTop >= paneTop + TOP_RESERVE;
-        const belowTop = end.bottom + GAP;
-        const fitsBelow = !viewportHeight || belowTop + APPROX_TOOLBAR_HEIGHT <= paneBottom - BOTTOM_RESERVE;
-        // 上下都放不下（选区比可视区还高）时贴着文档区顶部放，宁可压住选区也不出屏。
-        const top = fitsAbove
-          ? aboveTop
-          : fitsBelow
-            ? belowTop
-            : paneTop + TOP_RESERVE;
-
-        return { top, left };
+        return resolveFloatingToolbarPosition({
+          selectionRect: {
+            left: start.left,
+            top: Math.min(start.top, end.top),
+            right: Math.max(start.right, end.right),
+            bottom: Math.max(start.bottom, end.bottom),
+          },
+          boundaryRect,
+          toolbarSize,
+          gap: FLOATING_TOOLBAR_DEFAULT_GAP,
+        });
     }
-    
+
     if (selection instanceof CellSelection) {
-        // 表格上沿在编辑器可见区内时放在整张表上方，不遮住任何单元格；否则放在选区首尾两格的上方。
-        // 多留 6px 给骑在表格上边框的行列柄。
-        const cells = [selection.$anchorCell.pos, selection.$headCell.pos]
-          .map(pos => view.nodeDOM(pos))
-          .filter(node => node instanceof Element);
+        // 表格上沿在编辑区可见范围且上方放得下时停在整张表上方，避免遮住单元格并避开上边框列柄；
+        // 否则以选区单元格外接矩形为锚点，优先放选区上方，上方放不下时翻转到选区下方。
+        const cells = collectCellSelectionElements(view, selection);
         const rects = cells.map(node => node.getBoundingClientRect());
         if (rects.length > 0) {
             const table = cells[0].closest('table');
-            const shell = view.dom.closest('.editor-shell') ?? view.dom;
-            const tableTop = table ? table.getBoundingClientRect().top : null;
-            const visibleTop = shell.getBoundingClientRect().top;
-            const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0;
-            const APPROX_TOOLBAR_WIDTH = 260;
-            const MARGIN = 8;
-            const selectionTop = Math.min(...rects.map(rect => rect.top));
-            const top = tableTop !== null && tableTop - 46 >= visibleTop ? tableTop : selectionTop;
-            let left = Math.min(...rects.map(rect => rect.left));
-            if (left + APPROX_TOOLBAR_WIDTH > viewportWidth - MARGIN) {
-              left = Math.max(MARGIN, viewportWidth - MARGIN - APPROX_TOOLBAR_WIDTH);
-            }
-            return { top: top - 46, left };
+            const tableRect = table ? table.getBoundingClientRect() : null;
+            const toolbarSize = readMeasuredFloatingToolbarSize(FALLBACK_TABLE_TOOLBAR_SIZE, toolbarElement);
+            const selectionRect = {
+              left: Math.min(...rects.map(rect => rect.left)),
+              top: Math.min(...rects.map(rect => rect.top)),
+              right: Math.max(...rects.map(rect => rect.right)),
+              bottom: Math.max(...rects.map(rect => rect.bottom)),
+            };
+
+            return resolveFloatingToolbarPosition({
+              selectionRect,
+              preferredAboveRect: tableRect,
+              boundaryRect,
+              toolbarSize,
+              gap: FLOATING_TOOLBAR_DEFAULT_GAP,
+              preferredAboveGap: FLOATING_TOOLBAR_TABLE_ABOVE_GAP,
+            });
         }
     }
 
@@ -110,6 +116,15 @@ class FloatingToolbarView {
     this.handleBlurCapture = this.handleBlurCapture.bind(this);
     this.handleFocusOut = this.handleFocusOut.bind(this);
     this.handleDocumentMouseDown = this.handleDocumentMouseDown.bind(this);
+    this.reposition = this.reposition.bind(this);
+    this.repositionBatch = createFrameBatch(() => {
+      this.reposition();
+    });
+    this.handleViewportChange = () => {
+      if (floatingToolbarService.state.isOpen && this.isFocusWithinEditorOrToolbar(this.editorView)) {
+        this.repositionBatch.request();
+      }
+    };
 
     // 监听鼠标按下/抬起，避免在拖动选择过程中就显示工具栏
     this.editorView.dom.addEventListener('mousedown', this.handleMouseDown, true);
@@ -119,10 +134,22 @@ class FloatingToolbarView {
     this.editorView.dom.addEventListener('blur', this.handleBlurCapture, true);
     this.editorView.dom.addEventListener('focusout', this.handleFocusOut);
     window.addEventListener('mouseup', this.handleMouseUp, true);
+    window.addEventListener('resize', this.handleViewportChange, { passive: true });
+    document.addEventListener('scroll', this.handleViewportChange, { passive: true, capture: true });
     // 监听整个文档的点击，用于点击其它区域时关闭工具栏
     document.addEventListener('mousedown', this.handleDocumentMouseDown, true);
 
     this.update(editorView, null);
+  }
+
+  reposition(toolbarElement = null) {
+    if (!this.editorView || !floatingToolbarService.state.isOpen) return;
+    const position = calculatePosition(this.editorView, toolbarElement);
+    if (position) {
+      floatingToolbarService.setPosition(position);
+    } else {
+      floatingToolbarService.close();
+    }
   }
 
   isNodeInsideFloatingToolbar(target) {
@@ -193,6 +220,7 @@ class FloatingToolbarView {
     floatingToolbarService.update(context);
 
     if (floatingToolbarService.state.isOpen) {
+        floatingToolbarService.setRepositionHandler(this.reposition);
         const position = calculatePosition(editorView);
         if (position) {
             floatingToolbarService.setPosition(position);
@@ -299,6 +327,8 @@ class FloatingToolbarView {
 
   destroy() {
     clearTimeout(this.selectionTimer);
+    this.repositionBatch.cancel();
+    floatingToolbarService.setRepositionHandler(null);
     this.pendingBlurTarget = null;
     // 清理事件监听
     if (this.editorView && this.editorView.dom) {
@@ -307,6 +337,8 @@ class FloatingToolbarView {
       this.editorView.dom.removeEventListener('focusout', this.handleFocusOut);
     }
     window.removeEventListener('mouseup', this.handleMouseUp, true);
+    window.removeEventListener('resize', this.handleViewportChange);
+    document.removeEventListener('scroll', this.handleViewportChange, { capture: true });
     document.removeEventListener('mousedown', this.handleDocumentMouseDown, true);
   }
 }

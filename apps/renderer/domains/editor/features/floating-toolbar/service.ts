@@ -16,6 +16,8 @@ class FloatingToolbarService {
     items: [] as ToolbarItem[],
   });
 
+  private repositionHandler: ((toolbarElement?: HTMLElement | null) => void) | null = null;
+
   update(context: ToolbarContext) {
     const providers = getProvidersForContext(context);
 
@@ -48,6 +50,15 @@ class FloatingToolbarService {
 
   setPosition(position: { top: number, left: number }) {
     this.state.position = position;
+  }
+
+  setRepositionHandler(handler: ((toolbarElement?: HTMLElement | null) => void) | null) {
+    this.repositionHandler = handler;
+  }
+
+  reposition(toolbarElement?: HTMLElement | null) {
+    if (!this.state.isOpen) return;
+    this.repositionHandler?.(toolbarElement);
   }
 
   close() {
