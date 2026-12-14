@@ -36,6 +36,7 @@ export function sceneFingerprint(scene, scope, ignoredText = []) {
   return {
     text, controls, fields: scene.fields.map(field => ({ ...field, value: normalizeFixtureUrl(field.value) })),
     layers: scene.layers, route: scene.route, ...(scene.chat && { chat: scene.chat }), ...(scene.editor && { editor: scene.editor }),
+    ...(scene.slides && { slides: scene.slides }),
   };
 }
 
@@ -45,7 +46,7 @@ export function auditStateId(scene, pilot) {
     [entry.name, entry.menuValue, entry.selectedTab, entry.selectedRadio]);
   return createHash('sha256').update(JSON.stringify([
     sceneFingerprint(scene, pilot), visible, scene.activeTab, scene.geometry, scene.alerts,
-    ...(scene.chat || scene.editor ? [scene.documentName, scene.theme, scene.focus] : []),
+    ...(scene.chat || scene.editor || scene.slides ? [scene.documentName, scene.theme, scene.focus] : []),
   ])).digest('hex').slice(0, 16);
 }
 
@@ -63,7 +64,9 @@ export function judgeExplorerAction(before, after, {
   const expectedRepeat = scope === 'editor' && target?.role === 'option' && target.context?.selected ? 'option-already-selected' :
     target?.selectedRadio ? 'radio-already-selected' :
     target?.selectedTab ? 'tab-already-selected' :
-    target?.hitFocusedEditor ? 'inline-editor-already-focused' : undefined;
+    target?.hitFocusedEditor ? 'inline-editor-already-focused' :
+    // 数据没变时重新读取历史、被引用或草稿诊断，界面理应保持原样，是否真的重新请求由业务专项判断。
+    target?.role === 'button' && /^(?:刷新列表|重新检查)$/u.test(target.name) ? 'reload-without-change' : undefined;
   return [
     { rule: 'errors', outcome: errors.length ? 'finding' : 'pass', errors },
     { rule: 'dead-control', outcome: !click || expectedRepeat ? 'skipped'

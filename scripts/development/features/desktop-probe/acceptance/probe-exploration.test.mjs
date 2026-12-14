@@ -401,3 +401,36 @@ test('对话图片载入与点击分开记账，队列不能重放未授权的�
   const jobs = frontierCandidates({ entries }, 'chat', new Map(expected.map(row => [row.id, row])));
   expect([...jobs.values()].map(job => job.entry.name)).toEqual(['预览']);
 });
+
+test('演示稿遍历可以展开 AI 输入但不提交，缩放手柄按拖动处理，工具卡片和未挂载模板不进分母', () => {
+  const button = {
+    visible: true, nativeControl: true, role: 'button', menuValue: null,
+    sourceIds: [], listeners: ['click'], context: { owners: [], slidesTarget: true },
+  };
+  const entries = [
+    { ...button, name: '让 AI 修改（⌘K）' },
+    { ...button, name: '提交', context: { ...button.context, slidesIntent: 'model' } },
+    { ...button, name: '右下', context: { ...button.context, slidesDrag: true } },
+    { ...button, name: '删除', menuValue: 'delete', menuArea: 'slides-thumbnail' },
+    { ...button, name: '创建副本', menuValue: 'duplicate', menuArea: 'slides-more' },
+    { ...button, name: '侧栏里的按钮', context: { owners: [], slidesTarget: false } },
+  ];
+  const jobs = [...frontierCandidates({ entries }, 'slides', new Map()).values()];
+  expect(jobs.find(job => job.entry.name === '提交').blocked).toBe('requires-model');
+  expect(jobs.filter(job => job.entry.name === '右下').map(job => job.operation)).toEqual(['drag']);
+  expect(jobs.filter(job => job.destructive).flatMap(job => job.ids)).toEqual(['menu:slides-thumbnail:delete']);
+  expect(jobs.filter(job => !job.blocked && !job.destructive).map(job => job.entry.name)).toEqual(['让 AI 修改（⌘K）', '右下', '创建副本']);
+
+  const renderer = 'packages/plugins/slides/src/renderer/';
+  const rows = [
+    { id: 'card', file: `${renderer}tool-cards/PptPlanApprovalCard.vue`, bindings: [{ argument: 'click' }] },
+    { id: 'template', file: `${renderer}ui/templates/TemplateList.vue`, bindings: [{ argument: 'action' }] },
+    { id: 'forward', file: `${renderer}ui/SlidesView.vue`, bindings: [{ argument: 'source-edit-submit' }] },
+    { id: 'preview', file: `${renderer}features/presentationPreview/ui/PresentationReadonlyPreview.vue`, bindings: [{ argument: 'click' }] },
+  ];
+  const { rows: summarized, totals } = summarizePilotCoverage(rows, [], {});
+  expect(totals).toMatchObject({ offline: 4, excluded: 3, eligible: 1 });
+  expect(Object.fromEntries(summarized.map(row => [row.id, row.category]))).toEqual({
+    card: 'outside-pilot', template: 'unmounted', forward: 'requires-model', preview: 'content',
+  });
+});

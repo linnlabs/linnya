@@ -24,6 +24,10 @@ function horizontalOverflow(element) {
     if (innerWidth <= 980 || /^(x|inline|both)( |$)/u.test(style.scrollSnapType) ||
         element.matches('pre,[role=tablist],.project-overview-toolbar,[data-linnya-scrollbar=hidden]')) return;
     if (element.closest('.project-overview__scroll') && element.querySelector('.project-overview__board-wrap')) return;
+    // 幻灯片列表是横向虚拟列表；舞台只有放大到超过适应窗口时才需要横移。适应窗口时出现横向滚动仍要报告。
+    if (element.matches('.deck-filmstrip__viewport')) return;
+    if (element.matches('.slide-stage-scroll-viewport') &&
+      document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s.get('slides-ui')?.zoomMode !== 'fit') return;
     // DataGrid 按内容定列宽，固定首尾列并为中间列专设横向滚动区。
     if (element.matches('.linnya-ui-data-grid__scroll') || table?.matches('.project-conversations__table')) return;
     if (table?.matches('.project-overview__table') && innerWidth < 1280) return;
@@ -60,8 +64,23 @@ function inspectScene(within, geometryWithin, checkOverflow) {
   const root = within ? document.querySelector(within) : document.body;
   const visible = element => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const bounds = element => element.getBoundingClientRect();
+  // 滚动容器裁掉的部分用户看不到，重叠只按各层裁剪祖先内的可见部分计。平铺视图末行被列表视口截断时，
+  // 布局盒会伸到下方工具条上，但画面上并不重叠。fixed 定位脱离祖先裁剪。
+  const clippedBox = (element, box) => {
+    let [left, top, right, bottom] = [box.left, box.top, box.right, box.bottom];
+    for (let child = element, node = element.parentElement; node && node !== document.body && getComputedStyle(child).position !== 'fixed';
+      child = node, node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+      const clip = node.getBoundingClientRect();
+      left = Math.max(left, clip.left); top = Math.max(top, clip.top);
+      right = Math.min(right, clip.right); bottom = Math.min(bottom, clip.bottom);
+    }
+    return { left, top, right, bottom };
+  };
   const chat = geometryWithin === '.conversation-chat-surface';
   const editor = geometryWithin === '.document-pane';
+  const slides = geometryWithin === '.slides-view';
   const layerSelector = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]' + (editor ? ',.draggable-panel,.sdp-panel' : '');
   const layers = [...document.querySelectorAll(layerSelector)].filter(visible);
   const separatePanels = chat ? '.app-header-right,.sidebar-chat-list,.citation-popover,.conversation-reference-hover' : '.project-overview__peek';
@@ -139,10 +158,12 @@ function inspectScene(within, geometryWithin, checkOverflow) {
     for (let i = 0; i < controls.length; i++) {
       const { element, box } = controls[i];
       if (box.height === 0 || box.width === 0) geometry.push(report('zero-area', element));
+      const shown = clippedBox(element, box);
       for (const other of controls.slice(i + 1)) {
         if (controls[i].plane !== other.plane || element.contains(other.element) || other.element.contains(element)) continue;
-        const x = Math.min(box.right, other.box.right) - Math.max(box.left, other.box.left);
-        const y = Math.min(box.bottom, other.box.bottom) - Math.max(box.top, other.box.top);
+        const otherShown = clippedBox(other.element, other.box);
+        const x = Math.min(shown.right, otherShown.right) - Math.max(shown.left, otherShown.left);
+        const y = Math.min(shown.bottom, otherShown.bottom) - Math.max(shown.top, otherShown.top);
         if (x > 2 && y > 2) geometry.push({ ...report('visible-controls-overlap', element), other: report('', other.element).label });
       }
     }
@@ -175,6 +196,24 @@ function inspectScene(within, geometryWithin, checkOverflow) {
       expanded: [...document.querySelectorAll('.conversation-chat-surface [aria-expanded=true]')].map(node => node.classList[0]),
       selection: String(getSelection()),
     } : undefined,
+    // 画布内容画在 Konva 的 canvas 上，DOM 文本看不到加粗、改色和移动。按像素摘要区分画面，并带上页序、视图与选区。
+    slides: slides && !within ? (() => {
+      const stores = document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s;
+      const deck = stores?.get('slides');
+      const ui = stores?.get('slides-ui');
+      let hash = 2166136261;
+      for (const canvas of document.querySelectorAll('.konva-slide-stage canvas')) {
+        if (!canvas.width || !canvas.height) continue;
+        const pixels = new Uint32Array(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.buffer);
+        for (let index = 0; index < pixels.length; index += 3) hash = Math.imul(hash ^ pixels[index], 16777619);
+      }
+      return {
+        page: deck?.currentSlideIndex, pages: deck?.slideCount, view: ui?.deckViewMode, zoom: [ui?.zoomMode, ui?.zoomLevel],
+        collapsed: ui?.filmstripCollapsed, selection: (stores?.get('slides-manual-selection')?.selectedTargets ?? []).length,
+        text: stores?.get('slides-editing-interaction')?.textSession.phase, canvas: (hash >>> 0).toString(16),
+        status: document.querySelector('.slides-editing-command-bar__status')?.innerText,
+      };
+    })() : undefined,
     theme: document.documentElement.dataset.linnyaUiTheme,
     documentName: document.querySelector('.document-tab.is-active .document-tab__title')?.innerText,
     // 富文本的加粗、对齐、选区、查找高亮及横向滚动不会改变 innerText，必须保留对应的可见差异。

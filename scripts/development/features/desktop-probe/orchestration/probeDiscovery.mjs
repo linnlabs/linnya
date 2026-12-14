@@ -4,7 +4,7 @@ import { unwrapCdpResult } from '../infrastructure/cdpClient.mjs';
 import { performAction } from './probeActions.mjs';
 
 // 由 CDP 在 Renderer 内一次读取。DevTools 的 API 可以看见 Vue、addEventListener 和 onclick 挂的真实监听。
-function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, editorRegion, chatRegion }, { getEventListeners, getAccessibleName, getAccessibleRole }) {
+function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, editorRegion, chatRegion, slidesRegion }, { getEventListeners, getAccessibleName, getAccessibleRole }) {
   const root = within ? document.querySelector(within) : document.documentElement;
   if (!root) return null;
   const entries = [];
@@ -20,7 +20,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
       .filter(name => name.startsWith(markerPrefix))
       .map(name => element.getAttribute(name))
       .sort();
-  const panel = { chat: '.conversation-chat-surface,.app-header-right,.sidebar-shell,.citation-popover,.conversation-reference-hover,.context-window-usage-panel-wrapper,.image-preview-modal', editor: '.document-pane,.header-tool-panel,.draggable-panel,[data-editor-floating-toolbar],.editor-citation-popover,.table-structure-chrome,.document-reference-return,.outline-sidebar,.reading-typography-panel,.latex-input-panel,.image-resize-panel,.text-selection-link-form,.text-selection-color-panel,.ai-writing-container-horizontal,.table-size-selector,.editor-command-bar', sidebar: '.sidebar-shell', settings: '.settings-modal-overlay', overview: '.project-overview' }[pilot];
+  const panel = { chat: '.conversation-chat-surface,.app-header-right,.sidebar-shell,.citation-popover,.conversation-reference-hover,.context-window-usage-panel-wrapper,.image-preview-modal', editor: '.document-pane,.header-tool-panel,.draggable-panel,[data-editor-floating-toolbar],.editor-citation-popover,.table-structure-chrome,.document-reference-return,.outline-sidebar,.reading-typography-panel,.latex-input-panel,.image-resize-panel,.text-selection-link-form,.text-selection-color-panel,.ai-writing-container-horizontal,.table-size-selector,.editor-command-bar', sidebar: '.sidebar-shell', settings: '.settings-modal-overlay', overview: '.project-overview', slides: '.document-pane,.app-header-right [aria-label=更多菜单]' }[pilot];
   const appScene = pilot === 'sidebar'
     ? document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s.get('layout')?.state.scene.kind
     : undefined;
@@ -31,6 +31,9 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
   }
   // 编辑器的命令条、浮层和 NodeView 各有自己的挂载点。编辑区不把旁边的对话输入带进队列。
   const editorOverlay = '.modal-overlay,.draggable-panel,[role=menu],[role=listbox],[role=dialog],[role=alertdialog],.dropdown-panel,.image-resize-panel,.latex-input-panel,.editor-citation-popover,.text-selection-link-form,.text-selection-color-panel,.table-size-selector,.block-color-picker,.table-toolbar-root';
+  // 演示稿的属性浮条在舞台内，颜色面板、下拉和导出、历史弹窗移到 body，同样属于当前文稿的操作面。
+  const slidesOpen = Boolean(document.querySelector('.document-pane .slides-view'));
+  const slidesOverlay = '.modal-overlay,.modal-container,[role=menu],[role=listbox],[role=dialog],[role=alertdialog],.dropdown-panel,.linnya-floating-toolbar,.source-selection-prompt';
   // Portal 浮层通过现有 aria-controls 回到触发器，再使用稳定的源码、表单 ID 或列表键区分同名选项。
   function triggerIdentity(trigger) {
     const source = [];
@@ -76,6 +79,12 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
       editorEventBoundary: editorRegion && element.matches('.image-preview-modal img,.table-size-selector'),
       editorRepeated: editorRegion && element.matches('.symbol-palette .active,.citation-tab.active,.timeline-handle,.is-current'),
       editorTarget: editorRegion && Boolean(element.closest(editorRegion) || element.closest(editorOverlay)),
+      // 从被引用面板跳到 Markdown 后，标题栏与浮层都属于别的文档，不再算演示稿入口。
+      slidesTarget: slidesRegion && slidesOpen && Boolean(element.closest(slidesRegion) || element.closest(slidesOverlay)) &&
+        !(element.hasAttribute(optionMarker) && !slidesMenuArea(element)),
+      // 缩放与宽度手柄只响应指针拖动；交给 AI 的提交会启动模型运行。
+      slidesDrag: slidesRegion && element.matches('.slides-manual-resize-handle'),
+      slidesIntent: slidesRegion && element.matches('.source-selection-prompt__submit') ? 'model' : undefined,
       editorSubmenu: editorRegion && Boolean(element.closest('.custom-select__submenu,[role=menu] [role=menu]')),
       editorHover: editorRegion && element.matches('.outline-toggle-button,.editor-citation-popover,.chart-surface__actions,.annotation-panel,.table-structure-handle,.bibliography-entry'),
       editorDrag: editorRegion && element.matches('.timeline-handle,.image-container .resize-handle'),
@@ -115,9 +124,33 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
     return null;
   }
 
+  // 选项值在不同菜单里可能重名（缩略图与浮条都有“创建副本”），按所属菜单分开记账。演示稿的菜单都是手动模式的
+  // CustomSelect，没有 aria-controls 可回溯触发器，只能按菜单名和产品声明的选项值认。子菜单的入口项没有声明值，
+  // 跟随同一菜单里其他选项的归属；一项都认不出的菜单（对话输入的添加菜单等）不属于演示稿。
+  function slidesValueArea(value) {
+    if (/^(?:export-(?:pptx|images)|document-(?:history|backlinks))$/u.test(value)) return 'slides-header';
+    if (value === 'fit' || /^\d+$/u.test(value)) return 'slides-zoom';
+    if (value.startsWith('text-align:')) return 'slides-alignment';
+    if (/^(?:arrange|layer):/u.test(value)) return 'slides-arrange';
+    if (value === 'copy' || value === 'duplicate') return 'slides-more';
+    return null;
+  }
+  function slidesMenuArea(element) {
+    const menu = element.closest('[role=menu],[role=listbox]');
+    if (!menu) return null;
+    if (menu.getAttribute('aria-label') === '幻灯片操作') return 'slides-thumbnail';
+    const own = slidesValueArea(element.getAttribute(optionMarker) ?? '');
+    if (own) return own;
+    for (const option of menu.querySelectorAll(`[${optionMarker}]`)) {
+      const area = slidesValueArea(option.getAttribute(optionMarker));
+      if (area) return area;
+    }
+    return null;
+  }
+
   for (const element of [root, ...root.querySelectorAll('*')]) {
     if (panel && !element.closest(panel) && !element.closest(floating) &&
-        !(pilot === 'editor' ? element.closest(editorOverlay) : element.hasAttribute(optionMarker))) continue;
+        !(pilot === 'editor' ? element.closest(editorOverlay) : pilot === 'slides' ? element.closest(slidesOverlay) : element.hasAttribute(optionMarker))) continue;
     const sourceIds = markers(element);
     const listeners = Object.keys(getEventListeners(element)).sort();
     const labeledChoice = element.matches('label') && element.control?.matches('input[type=radio],input[type=checkbox]');
@@ -145,13 +178,15 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
       selectedRadio: labeledChoice && element.control.type === 'radio' && element.control.checked ||
         element.matches('input[type=radio]:checked,[role=radio][aria-checked=true]'),
       selectedTab: element.matches('[role=tab][aria-selected=true]'),
-      hitFocusedEditor: Boolean(at && hit === document.activeElement && hit.matches('.linnya-inline-input')),
+      // 演示稿行内文字编辑器打开时已获得焦点，再点或右键其中文字只移动光标，没有界面变化是正常的。
+      hitFocusedEditor: Boolean(at && (hit === document.activeElement && hit.matches('.linnya-inline-input') ||
+        Boolean(element.closest('.slides-inline-text-editor')?.contains(document.activeElement)))),
       ...(panel && visible ? { context: frontierInfo(element, chatHover) } : {}),
       tag: element.localName, role: labeledChoice ? element.control.type : getAccessibleRole(element),
       name: labeledChoice ? getAccessibleName(element.control) || element.innerText : getAccessibleName(element),
       menuValue: element.getAttribute(optionMarker), testId: element.getAttribute('data-testid'),
       opensSubmenu: element.getAttribute('aria-haspopup') === 'menu' && element.hasAttribute(optionMarker),
-      menuArea: pilot === 'editor' ? editorMenuArea(element) : element.closest('.sidebar-project-menu-wrapper') ? 'workspace-project'
+      menuArea: pilot === 'editor' ? editorMenuArea(element) : pilot === 'slides' ? slidesMenuArea(element) : element.closest('.sidebar-project-menu-wrapper') ? 'workspace-project'
         : element.closest('.tree-item-menu-wrapper,.context-menu-container') ? 'workspace-node'
           : element.closest('.project-conversation-more') ? 'overview-conversation'
             : element.closest('.project-overview-filter__menu') ? 'overview-saved-filter' : null,
@@ -180,8 +215,8 @@ async function scanSurface(cdp, options) {
   return surface;
 }
 
-export async function discoverProbeEntries(cdp, { within, hover, maxHovers = 20, pilot, editorRegion, chatRegion } = {}) {
-  const initial = await scanSurface(cdp, { within, hover, pilot, editorRegion, chatRegion });
+export async function discoverProbeEntries(cdp, { within, hover, maxHovers = 20, pilot, editorRegion, chatRegion, slidesRegion } = {}) {
+  const initial = await scanSurface(cdp, { within, hover, pilot, editorRegion, chatRegion, slidesRegion });
   const visibleBefore = new Map(initial.entries.filter(entry => entry.visible).map(entry => [entry.selector, entry]));
   const hovers = [];
   for (const selector of initial.hoverTargets.slice(0, maxHovers)) {

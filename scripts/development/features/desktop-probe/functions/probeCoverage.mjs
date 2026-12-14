@@ -45,6 +45,8 @@ export function createCoverageLedger(expected, scope) {
         loaded.add(row.file);
         // 生命周期和首次装载通知不能代替操作。保留原始事件，便于区分点击和被动挂载。
         if (scope === 'chat' && (passiveChatBinding(row) || /^on(Ready|TimelinePositionsChange|ScrollToBottomVisibilityChange|LayoutChange|LoadBeforeRequested|LoadAfterRequested)/u.test(event))) continue;
+        // 切页时列表会自动滚到当前页，滚动回调不代表用户动作；历史封面的 phase 只报告加载阶段。
+        if (scope === 'slides' && /^on(Scroll|Phase)$/u.test(event)) continue;
         if (scope === 'editor' && /^on(RegisterDragHandle|EditorMounted|HeightChange|AutoResize|Autoresize|Load$|Loaded|Active$)/u.test(event)) continue;
         if (!/^on(Before|After|Enter|Leave|Busy|Remeasure|DisplayChange|ConversationDisplayChange|PrefetchConversations)/u.test(event)) {
           ids.add(id);

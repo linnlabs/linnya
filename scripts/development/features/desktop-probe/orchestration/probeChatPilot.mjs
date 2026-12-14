@@ -1,4 +1,4 @@
-import { cpSync, renameSync } from 'node:fs';
+import { renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { startDeterministicOpenAiChatServer } from '../../../../e2e/shell-tool/harness/deterministicOpenAiChatServer.mjs';
@@ -9,17 +9,12 @@ import { exerciseChatHistory } from './probeChatHistory.mjs';
 import { exerciseLiveChat, liveSessions } from './probeChatLive.mjs';
 import { prepareChatReplay, exerciseChatReplay, exerciseChatMedia, interceptChatMedia } from './probeChatReplay.mjs';
 import { answer, composer, prepareChatPage, registerChatModel, tool } from './probeChatSeed.mjs';
-import { requireSyntheticClone } from './probeOverviewFixture.mjs';
+import { copySeedAppData } from './probeOverviewFixture.mjs';
 
 export async function prepareChatClone(clone, projectId, { setup, traverse }) {
-  requireSyntheticClone(clone);
-  const { root, dataClone } = clone;
+  copySeedAppData(clone);
   // 首次使用引导由空目录触发。只移走本副本的合成模型，既不改种子也不调用任何供应商。
-  if (setup) renameSync(join(root, 'workspace', 'Models'), join(root, 'workspace', 'seed-models'));
-  // 种子是开发探针的分离目录：资产字节与准入标记归 AppData。绝不克隆 profile 或已过期端口的凭据。
-  for (const name of ['.linnya-development-data.json', 'ConversationAttachments']) {
-    cpSync(join(dataClone.source, '..', '_dev_data', name), join(root, '_dev_data', name), { recursive: true });
-  }
+  if (setup) renameSync(join(clone.root, 'workspace', 'Models'), join(clone.root, 'workspace', 'seed-models'));
   if (traverse) await prepareChatReplay(clone, projectId);
 }
 

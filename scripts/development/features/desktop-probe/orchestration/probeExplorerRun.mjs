@@ -17,7 +17,10 @@ const geometryScopes = {
   sidebar: 'aside,[role="complementary"]',
   overview: '.project-overview',
   settings: '.settings-modal-overlay',
+  slides: '.slides-view',
 };
+// 文档类试点按打开的文档和当前界面命名截图，并在目标消失时记为前置阻塞而不是产品报错。
+const documentPilots = ['editor', 'chat', 'slides'];
 
 export async function createProbeExplorerRun({ cdp, session, pilot, record, budget, branch }) {
   const { coverage, actions, audit, comparisons, checkpoints, visibleNames } = record;
@@ -39,7 +42,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       }
     }
     for (const file of observed.loadedFiles) coverage.componentLoaded(file);
-    const screen = ['chat', 'editor'].includes(pilot) ? [observed.chat?.pane ?? observed.documentName ?? '初始页面', surface,
+    const screen = documentPilots.includes(pilot) ? [observed.chat?.pane ?? observed.documentName ?? '初始页面', surface,
       ...observed.layers.map(layer => layer.label || layer.role)].filter(Boolean).join(' · ') : undefined;
     return { ...observed, ...scan, screen };
   }
@@ -95,7 +98,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       result = await execute(candidate && !target.point ? { selector: candidate.selector } : target);
     } catch (error) {
       coverage.exercise(direct, { blocked: error.code ?? 'action-error' });
-      if ((phase === 'frontier' || ['editor', 'chat'].includes(pilot)) && targetUnavailable(error)) {
+      if ((phase === 'frontier' || documentPilots.includes(pilot)) && targetUnavailable(error)) {
         actions.push({ ...step, ids: direct, outcome: 'blocked-by-precondition', reason: error.code });
       } else {
         actions.push({ ...step, ids: direct, outcome: 'finding', failure: error.message,
@@ -103,7 +106,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       }
       throw error;
     }
-    if (pilot === 'editor' && result.opened) step.label = `打开 ${result.opened.title} · ${label}`;
+    if (['editor', 'slides'].includes(pilot) && result.opened) step.label = `打开 ${result.opened.title} · ${label}`;
     if (quiet) await sleep(quiet);
     let after = await scene();
     if (after.pending) {
@@ -121,7 +124,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       scope: pilot, settled: result.settled, effects, errors, network: network - startRequests,
       click: command === 'click' && !retains, closing, target: candidate,
     });
-    if (['editor', 'chat'].includes(pilot)) {
+    if (documentPilots.includes(pilot)) {
       // 同一批注可能从打开文档起就在视口外。只让第一次观测阻断动作归因，后续仍保留原始量值和首次动作。
       const geometry = rules.find(rule => rule.rule === 'geometry');
       geometry.issues = geometry.issues.map(issue => ({ ...issue }));
@@ -166,6 +169,33 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
         return { settled: await settlePage(cdp) };
       }, { target: { selector } });
     },
+    // HTML 拖放不能靠普通鼠标事件完成。截获浏览器生成的拖动数据，再在落点依次派发进入、经过和放下。
+    async dragTo(label, source, destination) {
+      consume(1);
+      return measure(label, 'html-drag', async chosen => {
+        const from = await locateTarget(cdp, chosen);
+        const to = await locateTarget(cdp, destination, { hit: false });
+        let data;
+        const off = cdp.onEvent(({ method, params }) => { if (method === 'Input.dragIntercepted') data = params.data; });
+        await cdp.send('Input.setInterceptDrags', { enabled: true });
+        try {
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from.x, y: from.y });
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: from.x, y: from.y, button: 'left', buttons: 1, clickCount: 1 });
+          for (let step = 1; step <= 6 && !data; step++) {
+            const x = from.x + (to.x - from.x) * step / 6;
+            const y = from.y + (to.y - from.y) * step / 6;
+            await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 });
+          }
+          await waitFor(() => data, '浏览器拖动数据', 2000);
+          for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp.send('Input.dispatchDragEvent', { type, x: to.x, y: to.y, data });
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: to.x, y: to.y, button: 'left', buttons: 0, clickCount: 1 });
+        } finally {
+          off();
+          await cdp.send('Input.setInterceptDrags', { enabled: false });
+        }
+        return { settled: await settlePage(cdp) };
+      }, { target: source });
+    },
     async pasteImage(prepare) {
       consume(1);
       return measure('粘贴合成分区图', 'paste', async () => {
@@ -190,7 +220,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
         await cdp.send('DOM.scrollIntoViewIfNeeded', { objectId });
         return { settled: await settlePage(cdp) };
       };
-      if (['editor', 'chat'].includes(pilot)) return measure(`滚动到目标 · ${label}`, 'reveal', scroll);
+      if (documentPilots.includes(pilot)) return measure(`滚动到目标 · ${label}`, 'reveal', scroll);
       await scroll();
     },
     async treeItem(name) {

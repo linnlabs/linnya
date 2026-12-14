@@ -16,7 +16,7 @@ import { readStoppedProbeSeed, requireUnusedProbeName } from './probeSyntheticSe
 import { createCoverageLedger } from '../functions/probeCoverage.mjs';
 import { createExplorationBudget } from '../functions/probeExplorerRules.mjs';
 import { exploreFrontier } from './probeFrontier.mjs';
-import { prepareConversationFixture, prepareConversationWorkFiles, prepareOverviewFixture } from './probeOverviewFixture.mjs';
+import { copySeedAppData, prepareConversationFixture, prepareConversationWorkFiles, prepareOverviewFixture } from './probeOverviewFixture.mjs';
 import { exerciseEmptyBoard, exerciseOverviewConversations, exerciseOverviewCoverage, exerciseSavedFilterEdits } from './probeOverviewCoverage.mjs';
 import { exerciseSidebarAssets } from './probeSidebarAssets.mjs';
 import { exerciseSettingsCoverage, prepareOfflineModelCatalog } from './probeSettingsCoverage.mjs';
@@ -27,10 +27,11 @@ const pilots = { editor: runEditorPilot, sidebar: runSidebarPilot, overview: run
 export async function runProbeExplorer({ pilot, name, from, maxActions, maxSeconds, checksOnly, connect }) {
   requireUnusedProbeName(name);
   const { seed, cloneData } = readStoppedProbeSeed(from);
-  for (const kind of ['chat', 'editor']) {
+  for (const kind of ['chat', 'editor', 'slides']) {
     if ((pilot === kind) !== (seed.size === kind)) throw new ProbeError('SEED_REQUIRED', `${kind} 试点与种子必须配套使用`);
   }
   const chat = pilot === 'chat' ? await import('./probeChatPilot.mjs') : undefined;
+  const slides = pilot === 'slides' ? { ...await import('./probeSlidesPilot.mjs'), ...await import('./probeSlidesFrontier.mjs') } : undefined;
   const inventory = readPilotInventory(pilot);
   const copyReferences = scanDiagnosticCopy();
   const seedDatabase = join(cloneData, 'workspace', 'workspace.sqlite');
@@ -68,7 +69,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
         await prepareOfflineModelCatalog(clone.root);
         // 命令权限 owner 在 App Server 启动时读取各对话的显式档位，须在副本启动前放入夹具。
         await prepareConversationFixture(clone, seed.primary.id, { permissionFixture: true, workFiles: false });
-      } : chat && (clone => chat.prepareChatClone(clone, seed.primary.id, { setup, traverse })),
+      } : chat ? (clone => chat.prepareChatClone(clone, seed.primary.id, { setup, traverse })) : slides && copySeedAppData,
     });
     const started = performance.now();
     const stopSampling = startExplorerMemorySampling(session.root);
@@ -77,6 +78,15 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
     try {
       ({ cdp } = await connect(instance));
       const run = await createProbeExplorerRun({ cdp, session, pilot, record, budget, branch });
+      if (slides) {
+        await slides.allowSyntheticImages(cdp, session.root);
+        if (regression) {
+          await slides.runSlidesPilot(run, seed);
+          await slides.exerciseSlidesChecks(run, seed, (label, execute) => fixtureCheck(label, branch, execute));
+        } else await slides.exploreSlidesFrontier(run, { pilot, seed, inventory, frontier, queue, branch },
+          (label, execute) => fixtureCheck(label, branch, execute));
+        return;
+      }
       if (regression && !chat) await pilots[pilot](run, seed);
       const check = (label, execute) => fixtureCheck(label, branch, execute);
       if (setup) return await chat.exploreChatSetup(run, seed, check);

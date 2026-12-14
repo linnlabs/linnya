@@ -12,6 +12,7 @@ export function entryRestriction(entry, scope) {
     if (context.editorIntent === 'model' || ['ai-fill', 'aiFill', 'aiAnalyze'].includes(menuValue) || /开始审阅|发送给|提交给|询问 AI|AI 填充|AI 分析/u.test(name)) return 'requires-model';
     if (/CitationKbTab/u.test(owners) && entry.role === 'button' && /搜索|插入引用/u.test(name)) return 'requires-library';
   }
+  if (scope === 'slides' && context.slidesIntent === 'model') return 'requires-model';
   if (scope === 'settings') {
     if (context.tab && !settingsTabs.has(context.tab)) return 'outside-pilot';
     if (/接受风险|确认开启|关闭保护|允许所有/u.test(name)) return 'permission';
@@ -26,7 +27,9 @@ export function entryRestriction(entry, scope) {
         entry.role === 'button' && /^(添加|测试|保存|验证|连接|注册)/u.test(name)) return 'external-network';
     if (/上传|选择文件|导入文件/u.test(name)) return 'native-file';
   }
-  if (/AI 辅助|AI 创建|AI 初始化|用 AI|让 AI|交给 AI|AI 帮我|智能创建|添加到知识库/u.test(name)) return 'requires-model';
+  // 演示稿浮条的“让 AI 修改”只展开输入框，真正启动模型的是输入框的提交键，已在上面按 slidesIntent 单独判定。
+  const slidesPrompt = scope === 'slides' && name.startsWith('让 AI 修改');
+  if (!slidesPrompt && /AI 辅助|AI 创建|AI 初始化|用 AI|让 AI|交给 AI|AI 帮我|智能创建|添加到知识库/u.test(name)) return 'requires-model';
   if (context.inputType === 'file') return 'native-file';
   return undefined;
 }
@@ -34,7 +37,7 @@ export function entryRestriction(entry, scope) {
 function operations(entry) {
   const { context, role, listeners } = entry;
   if (context.chatHover) return ['hover'];
-  if (context.editorDrag) return ['drag'];
+  if (context.editorDrag || context.slidesDrag) return ['drag'];
   if (context.divider) return ['drag'];
   if (context.row && context.inlineEditing) return [];
   if (context.inputType && !['radio', 'checkbox', 'button', 'submit'].includes(context.inputType)) {
@@ -80,9 +83,10 @@ export function frontierCandidates(scene, scope, inventory) {
     if (!entry.visible || !context) continue;
     if (scope === 'chat' && !context.chatTarget) continue;
     if (scope === 'editor' && (!context.editorTarget || context.editorEventBoundary || entry.tag === 'a' || entry.tag === 'div' && entry.nativeControl)) continue;
+    if (scope === 'slides' && !context.slidesTarget) continue;
     if (context.project && !/^Probe Explore 00[12]$/u.test(context.project)) continue;
     const owned = [...entry.sourceIds, ...context.owners].filter(id => inventory.has(id));
-    if (!context.chatTarget && !context.editorTarget && !owned.length && !context.layer && entry.menuValue === null && !context.divider && !entry.nativeControl) continue;
+    if (!context.chatTarget && !context.editorTarget && !context.slidesTarget && !owned.length && !context.layer && entry.menuValue === null && !context.divider && !entry.nativeControl) continue;
     const restriction = entryRestriction(entry, scope);
     const ids = coverageIds(entry, scope);
     const destructive = context.danger || ids.some(id => inventory.get(id)?.destructive) ||
