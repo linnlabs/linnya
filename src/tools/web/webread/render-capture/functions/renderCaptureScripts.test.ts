@@ -200,6 +200,23 @@ describe('浏览器采集脚本行为与严格四步顺序', () => {
     expect(payload!.html).toBe('');
   });
 
+  it('滚动后才出现的登录框保留已有正文，正文缩短或出现验证码仍拒绝', () => {
+    const dom = createDomSandbox(`<html><body><main>${'公开内容'.repeat(250)}</main></body></html>`);
+    const before = parseBrowserScrollProbe(dom.run(buildScrollProbeScript()));
+    if (!before) throw new Error('滚动探针没有返回正文');
+    expect(before.accessBarrier).toBeUndefined();
+    dom.document.body.insertAdjacentHTML('beforeend', '<div role="dialog">登录后继续<input type="password"></div>');
+    expect(parseBrowserScrollProbe(dom.run(buildScrollProbeScript()))?.accessBarrier).toBe('login_required');
+    const capture = () => parseBrowserCapturePayload(dom.run(buildDomCaptureScript(before.mainTextLength)));
+    expect(capture()?.warnings).toContain('login_overlay_after_scroll');
+    expect(capture()?.html).toContain('公开内容');
+    dom.document.querySelector('div')?.insertAdjacentHTML('beforeend', '<div data-sitekey="fixture">验证码</div>');
+    expect(capture()?.accessBarrier).toBe('captcha');
+    dom.document.querySelector('[data-sitekey]')?.remove();
+    dom.document.querySelector('main')?.replaceChildren('公开内容'.repeat(150));
+    expect(capture()).toMatchObject({ html: '', accessBarrier: 'login_required' });
+  });
+
   it('第二步在计算样式剪枝前保护可展开折叠正文与 details，同时仍排除内部隐藏旧值，且保留 opacity: 0 与懒加载图', () => {
     const styles = new WeakMap<Element, ComputedStyleSpec>();
     const dom = createDomSandbox(
@@ -393,6 +410,22 @@ describe('浏览器采集脚本行为与严格四步顺序', () => {
     expect(payload).not.toBeNull();
     expect(payload!.accessBarrier).toBeUndefined();
     expect(payload!.html).toContain('这是一段任何人都能读到的公开正文内容');
+  });
+
+  it.each([
+    ['顶栏密码框', '<header><input type="password"></header>', '<main>公开通知</main>', undefined],
+    ['页脚验证码', '<footer><input class="captcha-code"></footer>', '<main>公开通知</main>', undefined],
+    ['正文外表单', '<form><input type="password"></form>', '<article>公开通知</article>', undefined],
+    ['无主区的顶栏', '<header><input type="password"></header>', '<p>公开通知</p>', undefined],
+    ['角标', '', '<main>公开通知<div class="grecaptcha-badge"></div></main>', undefined],
+    ['长导航中的登录页', `<nav>${'站点导航'.repeat(150)}</nav>`, '<main>请登录<input type="password"></main>', 'login_required'],
+    ['长页脚中的验证页', `<footer>${'站点说明'.repeat(150)}</footer>`, '<main><div class="Captcha">验证码</div></main>', 'captcha'],
+  ] as const)('%s 在静态抽取与渲染采集中的判定一致', (_, chrome, main, expected) => {
+    const html = `<!doctype html><html><body>${chrome}${main}</body></html>`;
+    const payload = parseBrowserCapturePayload(createDomSandbox(html).run(buildDomCaptureScript()));
+    expect(payload).not.toBeNull();
+    expect.soft(payload?.accessBarrier).toBe(expected);
+    expect(extractArticle(html).accessBarrier).toBe(expected);
   });
 
   it('正文不足时，验证码与密码框仍判为访问屏障', () => {

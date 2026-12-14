@@ -12,6 +12,8 @@ export const WEB_READ_SUBSTANTIAL_CONTENT_CHARS = 800;
 
 export interface WebReadQualityAssessment {
   shouldEscalate: boolean;
+  /** 首跳已有合格正文，补取失败仍可用它交付。 */
+  optionalRender?: 'dynamic' | 'code';
   reason?: WebReadEscalationReason;
   qualityScore?: number;
 }

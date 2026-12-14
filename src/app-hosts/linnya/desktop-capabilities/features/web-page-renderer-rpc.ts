@@ -42,7 +42,7 @@ const WebPageRenderCaptureResourceRpcSchema = z.object({
 
 const WebPageRenderCaptureRpcSchema = z.object({
   access_barrier: z.enum(['login_required', 'captcha']).optional(),
-  warnings: z.array(z.enum(BROWSER_CAPTURE_WARNING_VALUES)).max(4).optional(),
+  warnings: z.array(z.enum(BROWSER_CAPTURE_WARNING_VALUES)).max(BROWSER_CAPTURE_WARNING_VALUES.length).optional(),
   inlined_frame_resources: z.array(WebPageRenderCaptureResourceRpcSchema).max(16).optional(),
 }).strict();
 

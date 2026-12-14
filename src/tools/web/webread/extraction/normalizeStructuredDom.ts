@@ -43,20 +43,11 @@ function hasOwnTableSemantics(table: Element): boolean {
 function isStrictLayoutTable(table: Element): boolean {
   if (table.matches('[role="presentation"], [role="none"]')) return true;
   if (hasOwnTableSemantics(table)) return false;
-  if (table.querySelector('table') !== null) return true;
-
+  // 子表可能只是一格里的明细，空单元格也占列。先按外表自己的行列保留二维结构，
+  // 只有单行或单列容器才根据嵌套表和块内容判为布局。
   const rows = getDirectTableRows(table);
-  let maxNonEmptyCells = 0;
-  for (const row of rows) {
-    let nonEmptyInRow = 0;
-    for (const cell of getDirectRowCells(row)) {
-      if (normalizeExtractedText(cell.textContent).length > 0) nonEmptyInRow += 1;
-    }
-    if (nonEmptyInRow > maxNonEmptyCells) maxNonEmptyCells = nonEmptyInRow;
-  }
-
-  if (rows.length > 1 && maxNonEmptyCells > 1) return false;
-  return table.querySelector(BLOCK_LAYOUT_CHILD_SELECTOR) !== null;
+  if (rows.length > 1 && rows.some(row => getDirectRowCells(row).length > 1)) return false;
+  return table.querySelector(`table, ${BLOCK_LAYOUT_CHILD_SELECTOR}`) !== null;
 }
 
 function moveChildNodes(source: Element, target: Element): void {

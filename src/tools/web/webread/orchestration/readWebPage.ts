@@ -279,6 +279,10 @@ export async function runReadWebPage(
       : undefined;
   const file = saved?.receipt;
   context.abortSignal?.throwIfAborted();
+  // 准入和 Chromium 会编码中文。只有本次请求与实际取得的页面相同，才保留输入的查询写法。
+  // 缓存命中时两者还可能仅相差追踪参数，跳转到其他页面仍以实际最终地址为准。
+  const finalCanonicalUrl = normalizeUrl(readResult.finalUrl);
+  const canonicalUrl = finalCanonicalUrl === normalizeUrl(allowedUrl.href) ? normalizeUrl(params.url) : finalCanonicalUrl;
   const imageSources = dependencies.imageSources ?? getImageSourceRegistry();
   // 来源记录按对话划分；缺少对话身份时不记也不查（下方取引用编号时会按缺少 conversationId 报错）。
   const imageScope = resolveToolConversationId(context);
@@ -287,7 +291,6 @@ export async function runReadWebPage(
   // 模型可能从正文里拿到别的图片地址去下载。列表里的图后写入，带上图注与署名。
   // 正文链接的文字谁都能写，可信度最低，不顶替已有的图片检索或图片标记记录。
   if (imageScope) {
-    const pageUrl = normalizeUrl(readResult.finalUrl);
     const title = readResult.title.trim() ? { title: readResult.title.trim().slice(0, 300) } : {};
     const pageRights = readResult.pageRights ? { pageRights: readResult.pageRights } : {};
     if (!readResult.filePayload) {
@@ -296,7 +299,7 @@ export async function runReadWebPage(
         imageSources.remember(imageScope, match[2]!, {
           foundVia: 'web_page',
           pageEvidence: 'text_link',
-          pageUrl,
+          pageUrl: canonicalUrl,
           ...title,
           ...(caption ? { caption: caption.slice(0, 500) } : {}),
           ...pageRights,
@@ -308,7 +311,7 @@ export async function runReadWebPage(
       imageSources.remember(imageScope, pageImage.url, {
         foundVia: 'web_page',
         pageEvidence: 'page_image',
-        pageUrl,
+        pageUrl: canonicalUrl,
         ...title,
         ...(caption ? { caption: caption.slice(0, 500) } : {}),
         ...(pageImage.credit ? { credit: pageImage.credit } : {}),
@@ -382,7 +385,6 @@ export async function runReadWebPage(
   const truncated = captureTruncated || window?.nextOffset !== undefined || pdfText?.nextPages !== undefined;
   const snapshotRefetched = (params.offset !== undefined || params.find !== undefined)
     && (cacheStatus === 'miss' || cacheStatus === 'revalidated');
-  const canonicalUrl = normalizeUrl(readResult.finalUrl);
   requireToolConversationScope({ context, errorPrefix: '[read_web_page]' });
 
   // 标题回填属于证据索引职责，不应在读取热路径扫描会话全部 bundle。

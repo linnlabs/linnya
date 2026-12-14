@@ -183,3 +183,5 @@ Renderer 投影入口见 [Message Projection README](../../../apps/renderer/doma
 Web 在限额内取得 PDF/CSV/XLSX 后仍按 canonical URL 分配 ref。Citation 的 snippet 保存明确标注的文件身份说明（取得时间、大小和 SHA-256），不伪装成原文摘录；结构化取得事实由 Web 工具回执拥有。页码由正文表述，不自动认证。Markdown 持久化同一来源快照，不依赖会话工作副本永久存在；ref 是来源 URL 身份，不是文件版本号。
 
 `normalizeCitationWebUrl` 是 Web producer 与 Markdown 链接水合共用的 URL 身份归一规则：普通页内锚点（`#section`、`#:~:text=...`、空 `#`）以及 SPA 根壳碎片（`#/`、`#!/`）在规范化时剥离并复用原网页 ref；以 `#/...`、`#!/...` 表示的非空 SPA hash 路由视为独立页面身份保留（规范化末尾斜杠、剥离二级子锚点与内部追踪查询参数），防止同站不同 SPA 路由页在缓存与引用中串页。
+
+主查询串与 SPA 路由查询串按相同规则过滤追踪参数。只解码参数名用于识别；查询串取 URL 解析器的结果，中文和空格按标准百分号编码，同一地址的中文写法与编码写法得到同一身份，其余字段的顺序、重复项和写法保留。`flag` 与 `flag=`、`a%20b` 与 `a+b` 可能由服务端或路由解释为不同内容，不能合并正文缓存或来源。历史引用沿用已保存的 URL 和 ref，新读取可能为旧规则曾合并的写法分配不同 ref。

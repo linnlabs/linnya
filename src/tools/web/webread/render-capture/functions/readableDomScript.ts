@@ -1,4 +1,5 @@
 import {
+  READABLE_CHROME_SELECTOR,
   READABLE_CONTROL_SELECTOR,
   READABLE_HIDDEN_SELECTOR,
   READABLE_MAIN_SELECTOR,
@@ -14,7 +15,7 @@ export const READABLE_DOM_SCRIPT = `
   var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1, SVG: 1, svg: 1, OBJECT: 1, EMBED: 1 };
   var TABLE_CONTAINER_SELECTOR = 'table, [role="table"], [role="grid"], [role="treegrid"]';
   var STICKY_CONTENT_SELECTOR = 'th, td, tr, thead, tbody, tfoot, caption, h1, h2, h3, h4, h5, h6, [role="columnheader"], [role="rowheader"], [role="cell"], [role="gridcell"], [role="row"]';
-  var CHROME_CONTAINER_SELECTOR = 'nav, footer, aside, [role="navigation"], [role="complementary"], [role="contentinfo"], [role="dialog"], [role="alertdialog"], [aria-modal="true"], [inert]';
+  var CHROME_CONTAINER_SELECTOR = ${JSON.stringify(READABLE_CHROME_SELECTOR)};
 
   function normLen(text) {
     return typeof text === 'string' ? text.replace(/\\s+/g, ' ').trim().length : 0;

@@ -153,7 +153,8 @@ async function recordFrames(cdp, session, target, values, action) {
     await Promise.race([paused.promise, breakpoint.then(() => { throw Error('未能暂停页面脚本'); })]);
     for (const t of times) {
       const { viewport, clip } = await call(cdp, controller, function (t) { return this.seek(t); }, [t]);
-      frames.push({ t, ...await captureViewport(cdp, viewport, clip) });
+      // 半个 CSS 像素处的边缘在 Chromium 缩到 1× 时可能相差一个色阶。哈希比较设备原图，只有拼图需要缩放。
+      frames.push({ t, ...await captureViewport(cdp, viewport, clip, { device: true }) });
     }
   } finally {
     try {

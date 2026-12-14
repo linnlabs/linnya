@@ -83,9 +83,11 @@ export const WEB_DOCUMENT_WARNING_VALUES = [
   'embedded_same_origin_iframe',
   'inlined_same_origin_iframe',
   'embedded_frame_blocked',
+  'login_overlay_after_scroll',
   'hidden_main_content',
   'dynamic_content_pending',
   'embedded_code_pending',
+  'render_fallback',
   'lazy_content_incomplete',
   'capture_truncated',
   /** 前端应用渲染完成、请求都已安静，主区本来就只有很少的字：页面本身短，不是没加载完。 */

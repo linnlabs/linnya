@@ -4,6 +4,7 @@ import wasm from 'vite-plugin-wasm'
 
 import { createViteBundleTracePlugin } from './scripts/build/bundle-trace/adapters/viteBundleTracePlugin.mjs'
 import { RENDERER_MODULE_RESOLUTION_CATALOG } from './scripts/build/renderer-module-resolution/definitions/rendererModuleResolutionCatalog.ts'
+import { createPackageSideEffectsResolver } from './scripts/build/renderer-module-resolution/functions/createPackageSideEffectsResolver.ts'
 import { projectRendererViteAliases } from './scripts/build/renderer-module-resolution/functions/projectRendererViteAliases.ts'
 import { discoverWorkspaceRendererOptimizeDependencies } from './scripts/development/features/plugin-renderer-dependency-optimization/functions/discoverWorkspaceRendererOptimizeDependencies.mjs'
 import { createRendererBootstrapHmrPlugin } from './scripts/development/features/renderer-bootstrap-hmr/createRendererBootstrapHmrPlugin.ts'
@@ -194,6 +195,11 @@ export default defineConfig(async ({ command }) => {
     minify: 'esbuild',
     outDir: 'dist/renderer',
     rollupOptions: {
+      treeshake: {
+        // Vite 对 resolve.alias 产出的绝对路径跳过 package.json#sideEffects，
+        // 并发加载下会与包内相对导入竞态导致分块导入顺序与哈希漂移；在此补齐一致回退。
+        moduleSideEffects: createPackageSideEffectsResolver(),
+      },
       onwarn(warning, warn) {
         // 成品已实测出现初始化顺序错误；不能再让循环 chunk 仅以警告通过源码 CI。
         if (warning.code === 'CIRCULAR_CHUNK') {

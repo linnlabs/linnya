@@ -4,6 +4,8 @@ Electron Main 实现 Web 领域的 `WebPageRenderer` 窄 port，使用独立临�
 它不复用主窗口的登录态，不提供浏览器自动化，也不绕过验证码或登录要求。
 Web 的读取阶梯、正文质量和来源合同见 [`Web README`](../../tools/web/README.md)。
 
+HTTP 首跳已有合格正文时，同源框、隐藏正文与待加载内容只触发一次可选渲染。渲染不可用或失败（含渲染端 403）由 Web 读取阶梯交付原 HTTP 正文并标记 `render_fallback`。Worker 仍报告真实失败，取消、总时限和策略拒绝照常生效。首跳首页不能代替 SPA hash 目标页。
+
 ## 导航与请求准入
 
 主框架初次导航提交前（`did-navigate` 之前）收到的服务端 HTTP 重定向（`will-redirect`）在满足最多 5 跳与公共可解析注册域准入（拒绝 IP、localhost、凭据与危险协议）时放行，逐跳仍执行 session `onBeforeRequest` URL/DNS 准入；初次提交后即锚定到提交地址，后续导航与提交后跳转仅允许留在同一注册域。
@@ -30,10 +32,11 @@ UUID 无限创建底层 Chromium session。槽位清理完成后直接唤醒最�
 
 - **重资源拦截**：默认 `blockHeavyResources = true`，窗口启用 `webPreferences.images = false` 禁止 Blink 加载图片且不触发 `img.onerror`（即使在严格 CSP 下也不丢失 `<img onerror>` 图片候选），同时在 `onBeforeRequest` 取消 `image`、`media` 与 `font` 请求作纵深防护；`observeSubresources` 会过滤 `Accept: text/event-stream` 的 SSE 连接，不让长连接阻塞就绪。
 - **主区感知就绪**：`render-capture` 脚本返回 `mainTextLength`（与 Web 共用语义噪音选择器，排除导航、侧栏、页脚、弹窗及 `position: fixed/sticky` 的外围浮层，存在明确 `<main>`/`<article>` 时不将外围导航计入，并穿透开放 Shadow DOM 与同源 `iframe`）。`functions/assessRenderReadiness` 只把主区高水位有效增长视作进展：主区达到 800 字且高水位静默 `RENDER_MAIN_QUIET_MS`（700ms）后立即提取（不受轮询与数字跳动拖死）；未达 800 字时允许在 8 秒就绪上限内继续等待数据请求或主区增长；空白应用壳到截止或已观察到数据请求且数据、脚本和样式表均安静后仍为空壳则报 `app_shell_not_rendered`；安静下来时主区已有 `RENDER_SPARSE_PAGE_MIN_MAIN_CHARS`（40）字以上的，按渲染完成的短页提取并附 `sparse_rendered_page`，不把一两句说明加几条链接的页面报成未渲染（截止时仍不足 200 字的照旧报未渲染）。正文未达 800 字、只是文字暂时不变时，脚本或样式表请求仍在途或结束不足 `RENDER_PAGE_LOAD_QUIET_MS`（500ms）就继续等（`wait_page_load_in_flight`）：经 JSONP 或后续脚本取数的列表页不会在数据到达前被提取；等待仍受 3 秒安定上限约束，挂住的统计脚本不会拖过上限。
-- **受控轻量滚动**：首屏高度大于视口时按最多 4 步、单次滚动阶段不超过 3 秒、主区达 150,000 字即停的三重硬刹车增量向下滚动；固定高度的列表在滚动后更换首行时，回到起始位置后采集并标记 `lazy_content_incomplete`。单屏页面不滚动；某一步没有新内容但还没到底时继续往下滚（进入视口才加载的区块可能在更下面），到底且没有新内容才结束，所以没有任何增量的长页最多滚满 4 步、不附警告。出现过增量、因硬刹车停止时仍未到底或最后一步还在增长的，在采集结果中附带 `lazy_content_incomplete`。页面本身不滚动时，先在 `main`/`article` 与 `body` 的直接子元素里找滚动面板，找不到再从视口中线的元素向上找最近的滚动面板（占视口四成以上高度），应用把正文放在 `#app > .layout > .content` 这类深层面板里也能滚到。
+- **受控轻量滚动**：首屏高度大于视口时按最多 4 步、单次滚动阶段不超过 3 秒、主区达 150,000 字即停的三重硬刹车增量向下滚动；固定高度的列表在滚动后更换首行时，回到起始位置后采集并标记 `lazy_content_incomplete`。单屏页面不滚动；某一步没有新内容但还没到底时继续往下滚（进入视口才加载的区块可能在更下面），到底且没有新内容才结束，所以没有任何增量的长页最多滚满 4 步、不附警告。仅当滚动带来主区正文增长、停止时仍未到底，才为追加内容标记 `lazy_content_incomplete`。排版增高、最后一步增长且已到底、一次性加载超过 15 万字均不据此判不全。字数限制只停止滚动，不裁剪已加载的正文。页面本身不滚动时，先在 `main`/`article` 与 `body` 的直接子元素里找滚动面板，找不到再从视口中线的元素向上找最近的滚动面板（占视口四成以上高度），应用把正文放在 `#app > .layout > .content` 这类深层面板里也能滚到。
 - **四步只读采集**：在离线克隆副本中按“① 先判可见登录/人机遮罩 → ② 保护明确关联的可展开折叠正文与 `<details>` → ③ `slot.assignedNodes({ flatten: true })` 展平开放 Shadow DOM、内联同源 `iframe` 并按子文档基址解析相对路径，包含浏览器允许父文档读取的 `srcdoc` → ④ 计算样式剪枝（保留 `opacity: 0`）与 `data-src` 等懒加载图回填”执行，结果经 `parseBrowserCapturePayload` 严格校验，异常或格式非法时记录告警并安全回退 `document.documentElement.outerHTML`。
 - **定位元素的归属**：`fixed/sticky` 不等于外围。`sticky` 的表格单元格与行、标题、位于表格内或包住表格的容器是正文（固定表头、固定列、吸顶小标题）；占视口宽高各六成以上且承载页面一半以上文字的 `fixed/sticky` 容器是单页应用的界面本体。其余才按外围浮层从就绪采样和采集结果中排除。
-- **访问屏障要真的挡住正文**：主区不足 500 字时，可见的验证码或密码框直接判屏障；主区充足时，只有位于浮层内、且视口 3×3 采样点多数落在浮层上才判 `captcha` / `login_required`。`.grecaptcha-badge`（reCAPTCHA v3 角标）不算验证码，角落登录卡、吸顶登录条不算登录墙。
+- **访问屏障要真的挡住正文**：与 Node 共用主区、外围、密码框和验证码选择器。主区不足 500 字时，只看主区内可见控件，无明确主区时看剔除外围的 body。顶栏、导航、侧栏、页脚和 `.grecaptcha-badge` 角标不算。浮层独立判定，不论正文长短，须该层覆盖视口 3×3 采样点中的多数才算登录或验证码屏障。受阻的同源评论框只跳过子文档，父页无独立正文或验证框实际占住视口多数时才判整页受阻。
+- **滚动后的登录遮罩**：滚动前和每次滚动后使用同一屏障判定，发现屏障即停止滚动。首屏已被挡住、主区内的登录表单、验证码和整屏登录框架仍报告屏障。滚动后才出现登录浮层且主区仍保有先前可见的正文时，交付当前 DOM 的正文并附 `login_overlay_after_scroll`。用遮罩前主区的可见字数高水位判断截断，正文被移除或缩成摘要时仍报 `login_required`。不点击、关闭或操作浮层，也不从隐藏节点补文。
 - **采集上限**：单次采集最多克隆 200,000 个节点、嵌套 256 层，触达时停止深入并附带 `capture_truncated`；内联 SVG 整体跳过，图形里的文字不进正文。
 
 子资源只经 session 的 `onSendHeaders/onCompleted/onErrorOccurred` 观察：xhr 类型（Chromium 把 fetch 也归为 xhr，已排除 SSE）

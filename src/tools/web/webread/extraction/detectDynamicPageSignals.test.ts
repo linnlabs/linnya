@@ -28,8 +28,8 @@ function assessHttpHtml(url: string, html: string) {
 describe('Phase 1B 动态页面升级信号与资源提取', () => {
   it('公开短文中的隐藏登录或验证码不升级成整页屏障，可见的同类控件仍生效', () => {
     const url = 'https://portal.example.test/public';
-    const body = '<article><p>' + '这是公开发布的简短通知。'.repeat(24) + '</p></article>';
-    const probe = (controls: string) => assessHttpHtml(url, `<html><body>${body}${controls}</body></html>`).extracted;
+    const body = '<p>' + '这是公开发布的简短通知。'.repeat(24) + '</p>';
+    const probe = (controls: string) => assessHttpHtml(url, `<html><body><article>${body}${controls}</article></body></html>`).extracted;
     const hidden = '<div style="display: none !important"><input type="password"></div><div hidden><div data-sitekey="x"></div></div>';
     expect(probe(hidden).accessBarrier).toBeUndefined();
     expect(probe(hidden).text).toContain('公开发布');

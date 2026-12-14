@@ -234,7 +234,7 @@ describe('Desktop capability mailbox RPC', () => {
             finalUrl: `${url}/rendered`,
             mainResponse: { status: 200, headers: {} },
             capture: {
-              warnings: ['inlined_same_origin_iframe', 'embedded_frame_blocked', 'lazy_content_incomplete'],
+              warnings: ['inlined_same_origin_iframe', 'embedded_frame_blocked', 'lazy_content_incomplete', 'capture_truncated', 'login_overlay_after_scroll'],
               inlinedFrameResources: [
                 { kind: 'source', url: 'https://example.com/sub/notice.html', label: '公告框架' },
               ],
@@ -314,7 +314,7 @@ describe('Desktop capability mailbox RPC', () => {
         finalUrl: 'https://example.com/with-capture/rendered',
         mainResponse: { status: 200, headers: {} },
         capture: {
-          warnings: ['inlined_same_origin_iframe', 'embedded_frame_blocked', 'lazy_content_incomplete'],
+          warnings: ['inlined_same_origin_iframe', 'embedded_frame_blocked', 'lazy_content_incomplete', 'capture_truncated', 'login_overlay_after_scroll'],
           inlinedFrameResources: [
             { kind: 'source', url: 'https://example.com/sub/notice.html', label: '公告框架' },
           ],

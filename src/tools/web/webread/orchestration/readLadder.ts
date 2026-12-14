@@ -11,11 +11,11 @@ import {
   type WebExtractionFailureStage,
   type WebFailureKind,
 } from '../../shared/webFailure';
-import type { WebReadEscalationReason, WebReadLadderResult } from '../definitions/readLadder';
+import type { WebReadEscalationReason, WebReadLadderResult, WebReadQualityAssessment } from '../definitions/readLadder';
 import { DEFAULT_WEB_READ_CONFIG, type WebReadConfig } from '../definitions/webReadConfig';
 import { createWebReadFailure } from '../functions/createWebReadFailure';
 import { getWebFileFormat } from '../file-acquisition/functions/validateWebFile';
-import { assessWebReadQuality, hasRenderedCodeExample, shouldRenderEmbeddedCode } from '../functions/assessWebReadQuality';
+import { assessWebReadQuality, hasRenderedCodeExample } from '../functions/assessWebReadQuality';
 import {
   createLocalRenderWebReadProvider,
   createLocalWebReadProvider,
@@ -259,24 +259,41 @@ async function readRenderedOrManaged(args: {
   });
 }
 
-/** 对已有正文的代码示例做一次本地增强。保留访问拒绝、取消和总时限的正常语义。 */
-async function readOptionalCodeExample(
-  params: WebReadParams, initial: WebReadLadderResult, renderer: WebReadProvider,
+/** 304 可能复用带回退标记的旧快照，同一次交付只保留一份警告。 */
+function deliverHttpFallback(initial: WebReadLadderResult): WebReadLadderResult {
+  const { readResult } = initial;
+  if (readResult.warnings.includes('render_fallback')) return initial;
+  return { ...initial, readResult: { ...readResult, warnings: [...readResult.warnings, 'render_fallback'] } };
+}
+
+async function readOptionalRender(
+  params: WebReadParams, initial: WebReadLadderResult, renderer: WebReadProvider, purpose: NonNullable<WebReadQualityAssessment['optionalRender']>,
 ): Promise<WebReadLadderResult> {
   const attempted: WebReadLadderResult = { ...initial, renderAttempted: true, escalationReason: 'js_required' };
+  let rendered: WebReadResult;
   try {
-    const rendered = await renderer.read(params);
-    if (hasRenderedCodeExample(initial.readResult, rendered)) {
-      return { ...attempted, readResult: rendered, selectedProvider: renderer.name };
-    }
+    rendered = await renderer.read(params);
   } catch (cause: unknown) {
     const error = createWebReadFailure(cause, 'local_render', { renderAttempted: true });
     const kind = error.kind;
-    if (params.signal?.aborted || isWebAccessBlockKind(kind) || !MANAGED_AFTER_RENDER_FAILURE.has(kind)) {
-      throw error;
+    if (params.signal?.aborted || kind === 'aborted' || kind === 'policy_denied') throw error;
+    if (purpose === 'code') {
+      if (isWebAccessBlockKind(kind) || !MANAGED_AFTER_RENDER_FAILURE.has(kind)) throw error;
+      return attempted;
     }
+    if (!(cause instanceof WebFailureError)) throw error;
+    // 可选渲染的主响应只描述这一跳，不能把已成功的 HTTP 读取计为访问拦截。
+    logger.warn('[readWebPageWithLadder] 动态内容补取失败，交付 HTTP 正文', {
+      failureKind: kind, ...getWebFailureDiagnostics(error),
+    });
+    return deliverHttpFallback(attempted);
   }
-  return attempted;
+  if (purpose === 'code') {
+    if (!hasRenderedCodeExample(initial.readResult, rendered)) return attempted;
+  } else if (assessWebReadQuality(rendered).shouldEscalate || rendered.warnings.includes('metadata_only')) {
+    return deliverHttpFallback(attempted);
+  }
+  return { ...attempted, readResult: rendered, selectedProvider: renderer.name };
 }
 
 async function executeReadLadder(
@@ -333,15 +350,14 @@ async function executeReadLadder(
   }
 
   const quality = assessWebReadQuality(readResult);
-  if (!quality.shouldEscalate || !quality.reason) {
+  if (quality.optionalRender || !quality.reason) {
     const initial = {
       readResult, initialProvider: initialProvider.name, selectedProvider: initialProvider.name,
       renderAttempted: false, escalated: false,
     };
-    if (renderEnabled && shouldRenderEmbeddedCode(readResult)) {
-      return readOptionalCodeExample(params, initial, dependencies.renderProvider ?? createLocalRenderWebReadProvider());
-    }
-    return initial;
+    if (!quality.optionalRender) return initial;
+    if (!renderEnabled) return quality.optionalRender === 'dynamic' ? deliverHttpFallback(initial) : initial;
+    return readOptionalRender(params, initial, dependencies.renderProvider ?? createLocalRenderWebReadProvider(), quality.optionalRender);
   }
 
   if (renderEnabled && shouldAttemptRender(quality.reason)) {

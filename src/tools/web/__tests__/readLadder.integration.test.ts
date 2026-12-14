@@ -101,6 +101,19 @@ describe('R2 本地 HTTP → 本地渲染 → 托管读取阶梯', () => {
 
   beforeAll(async () => {
     server = createServer((request, response) => {
+      if (request.url?.startsWith('/dynamic/')) {
+        const signals = new Map([
+          ['iframe', '<iframe src="/comments" width="640" height="360"></iframe>'],
+          ['hidden', `<div style="display:none">${'未公开的内容'.repeat(220)}</div>`],
+          ['pending', `<script type="application/ld+json">${JSON.stringify({
+            '@type': 'Article', articleBody: '未公开的内容'.repeat(300),
+          })}</script>`],
+        ]);
+        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        response.end(`<main><h1>公告</h1><p>${'公开正文与办理条件。'.repeat(39)}</p>
+          ${signals.get(request.url.slice('/dynamic/'.length))}</main>`);
+        return;
+      }
       if (request.url === '/tutorial') {
         response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         response.end(`<article><h1>Guide</h1><p>${'Public tutorial text. '.repeat(50)}</p>
@@ -180,6 +193,59 @@ describe('R2 本地 HTTP → 本地渲染 → 托管读取阶梯', () => {
     });
     expect(render.read).not.toHaveBeenCalled();
     expect(managed.read).not.toHaveBeenCalled();
+  });
+
+  const timeout = new LocalRenderProvider({ renderer: {
+    async render() { throw new WebPageRenderError('render_timeout', 'fixture timeout'); },
+  } });
+  const forbidden = new LocalRenderProvider({ renderer: {
+    async render({ url }) { return { html: 'forbidden', finalUrl: url, mainResponse: { status: 403, headers: {} } }; },
+  } });
+  describe.each([
+    ['iframe', 'embedded_same_origin_iframe'],
+    ['hidden', 'hidden_main_content'],
+    ['pending', 'dynamic_content_pending'],
+  ])('合格 HTTP 正文带 %s', (path, signal) => {
+    it.each([
+      { mode: 'CLI', renderer: undefined }, { mode: '关闭', renderer: null },
+      { mode: '超时', renderer: timeout }, { mode: '403', renderer: forbidden },
+    ])('$mode 时保留可引用的首跳和警告', async ({ renderer }) => {
+      const params = { url: `http://ladder.test:${port}/dynamic/${path}` };
+      const provider = createLocalProvider();
+      const initial = await provider.read(params);
+      expect(initial.warnings).toContain(signal);
+      const result = await readWebPageWithLadder(params, { provider, renderProvider: renderer, managedProvider: null });
+      expect(result).toMatchObject({
+        selectedProvider: 'local_http', renderAttempted: renderer !== null, escalated: false,
+        readResult: { status: 200, content: initial.content, warnings: [...initial.warnings, 'render_fallback'] },
+      });
+      expect(result.readResult.content).toContain('公开正文与办理条件');
+      expect(result.readResult.content).not.toContain('未公开的内容');
+    });
+  });
+
+  it('动态增强只尝试一次，保留取消与策略拒绝，不交给托管服务', async () => {
+    const params = { url: `http://ladder.test:${port}/dynamic/iframe` };
+    const provider = createLocalProvider();
+    const managed = createManagedProvider();
+    const render = createRenderProvider();
+    const enhanced = await readWebPageWithLadder(params, { provider, renderProvider: render.provider, managedProvider: managed.provider });
+    expect(enhanced.selectedProvider).toBe('local_render');
+    expect(render.read).toHaveBeenCalledTimes(1);
+    for (const kind of ['aborted', 'policy_denied'] as const) {
+      await expect(readWebPageWithLadder(params, {
+        provider, renderProvider: createFailingProvider(kind), managedProvider: managed.provider,
+      })).rejects.toMatchObject({ kind });
+    }
+    const fallback = await readWebPageWithLadder(params, { provider, renderProvider: forbidden, managedProvider: managed.provider });
+    expect(fallback.selectedProvider).toBe('local_http');
+    expect(managed.read).not.toHaveBeenCalled();
+  });
+
+  it('hash 路由无法渲染时不能返回带动态信号的首页正文或摘录', async () => {
+    await expect(readWebPageWithLadder({ url: `http://ladder.test:${port}/dynamic/iframe#/notice` }, {
+      provider: createLocalProvider(), renderProvider: null, managedProvider: null,
+    })).rejects.toMatchObject({ kind: 'managed_disabled', details: { initialFailureKind: 'js_required' } });
   });
 
   it('示例未加载时保留首跳教程，渲染访问墙和取消仍回报原错误', async () => {

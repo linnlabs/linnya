@@ -108,6 +108,43 @@ describe('Phase 1A web_read 回归', () => {
     expect(parsedFindB.observation).toContain('NOTICE_B_UNIQUE_FACT');
   });
 
+  it.each(['', '#/list'])('查询写法决定 %s 页的正文与引用，只有追踪参数变化时复用', async route => {
+    const context = createContext();
+    const base = `https://gov.example.test/app${route}`;
+    const read = vi.fn(async ({ url }: WebReadParams) => createWebReadResult({
+      url, status: 200, contentType: 'text/html', extractor: 'readability',
+      contentFormat: 'markdown', renderMode: route ? 'js' : 'http', rawLength: 600, latencyMs: 1,
+      content: url.includes('?flag&') ? 'Bare flag result' : 'Explicit empty value result',
+    }));
+    const deps = {
+      provider: {
+        name: 'local_http',
+        read: async (params: WebReadParams) => route ? createWebReadResult({
+          url: params.url, status: 200, contentType: 'text/html', extractor: 'readability',
+          contentFormat: 'markdown', renderMode: 'http', rawLength: 100, latencyMs: 1, content: 'Portal',
+        }) : read(params),
+      },
+      renderProvider: { name: 'local_render', read },
+      cacheRuntime: createWebCacheRuntime(new MemoryWebCache()),
+      evidenceWriter: { save: async () => ({ bundleId: '0123456789abcdef' }) },
+    };
+    const load = async (url: string) => WebReadResultSchema.parse(JSON.parse(await runReadWebPage({ url }, context, deps)));
+    const original = `${base}?flag&q=a%20b&name=中文`;
+    // 来源身份按 URL 标准编码中文，裸参数与 %20 原样保留。
+    const canonical = original.replace('中文', '%E4%B8%AD%E6%96%87');
+    const bare = await load(`${original}&utm_source=news`);
+    const empty = await load(`${base}?flag=&q=a%20b&name=中文`);
+    const cached = await load(original);
+    expect(bare.observation).toContain('Bare flag result');
+    expect.soft(empty.observation).toContain('Explicit empty value result');
+    expect.soft(empty.data.citations.citations[0].ref).not.toBe(bare.data.citations.citations[0].ref);
+    expect.soft(bare.data.url).toBe(canonical);
+    expect(cached.data.cacheStatus).toBe('hit');
+    expect(cached.data.url).toBe(canonical);
+    expect(cached.data.citations.citations[0].ref).toBe(bare.data.citations.citations[0].ref);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it('渲染端返回长 403 错误页时不得作为成功正文写入 Evidence', async () => {
     const renderer: WebPageRenderer = {
       async render() {
