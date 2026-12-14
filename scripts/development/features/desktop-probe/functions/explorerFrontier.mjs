@@ -68,7 +68,9 @@ function identity(entry, scope, operation, owned) {
   const instance = context.project ? (context.project.endsWith('001') ? 'populated' : 'empty') : context.tree;
   // 代码语言和图表网格从动态内容生成，按同一处模板的代表项探索，避免按数据规模扩张。
   if (scope === 'editor' && context.editorField) return JSON.stringify([operation, context.editorField, role, context.selected]);
-  const choice = context.tab || context.selectTrigger || (menuValue !== null ? [context.menuTrigger, coverageIds(entry, scope)[0],
+  // 字号列表三十多档走同一个提交路径，只试一个代表档；逐档点到 400 磅还会把标题撑出页面，挡住后续入口。
+  if (scope === 'slides' && context.slidesProperty === 'fontSize-option') return JSON.stringify([operation, 'slides-font-size-option']);
+  const choice = context.slidesProperty || context.tab || context.selectTrigger || (menuValue !== null ? [context.menuTrigger, coverageIds(entry, scope)[0],
     /^[\da-f-]{36}$/iu.test(menuValue) && context.selected] :
     ['tab', 'radio', 'option'].includes(role) || entry.sourceIds.some(id => id.includes('ModelRegistrationSettingsPage.vue'))
       ? entry.name : undefined);
@@ -108,6 +110,8 @@ export function sampleInput(entry) {
   const { inputType, placeholder } = entry.context;
   if (entry.context.editorInput === 'formula') return 'x^2';
   if (entry.context.editorTarget && inputType === 'number') return '240';
+  // 演示稿的字号、宽高和颜色数值用页面上合理的量，避免 2048 磅文字撑出页面。
+  if (entry.context.slidesTarget && inputType === 'number') return '24';
   if (inputType === 'password') return 'synthetic-only';
   if (inputType === 'number' || /token|上下文|输出上限/iu.test(entry.name)) return '2048';
   if (inputType === 'url' || /https?:|地址|URL/iu.test(entry.name + placeholder)) return 'http://127.0.0.1:1/v1';

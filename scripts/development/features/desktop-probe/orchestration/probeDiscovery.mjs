@@ -84,6 +84,9 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
         !(element.hasAttribute(optionMarker) && !slidesMenuArea(element)),
       // 缩放与宽度手柄只响应指针拖动；交给 AI 的提交会启动模型运行。
       slidesDrag: slidesRegion && element.matches('.slides-manual-resize-handle'),
+      // 属性浮条上的颜色、填充、尺寸、排列和更多都用同一个共享菜单按钮组件，源码位置相同，按 data-property 区分。
+      slidesProperty: slidesRegion ? (element.closest('.slides-element-font-menu') ? 'fontSize-option'
+        : element.closest('.slides-element-property-toolbar [data-property]')?.getAttribute('data-property')) : undefined,
       slidesIntent: slidesRegion && element.matches('.source-selection-prompt__submit') ? 'model' : undefined,
       editorSubmenu: editorRegion && Boolean(element.closest('.custom-select__submenu,[role=menu] [role=menu]')),
       editorHover: editorRegion && element.matches('.outline-toggle-button,.editor-citation-popover,.chart-surface__actions,.annotation-panel,.table-structure-handle,.bibliography-entry'),
@@ -139,6 +142,8 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
     const menu = element.closest('[role=menu],[role=listbox]');
     if (!menu) return null;
     if (menu.getAttribute('aria-label') === '幻灯片操作') return 'slides-thumbnail';
+    // 字号列表的数字值与缩放档位重叠，必须先按所在列表区分。
+    if (element.closest('.slides-element-font-menu')) return 'slides-font-size';
     const own = slidesValueArea(element.getAttribute(optionMarker) ?? '');
     if (own) return own;
     for (const option of menu.querySelectorAll(`[${optionMarker}]`)) {

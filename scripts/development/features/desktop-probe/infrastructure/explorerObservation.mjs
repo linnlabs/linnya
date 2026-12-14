@@ -81,6 +81,10 @@ function inspectScene(within, geometryWithin, checkOverflow) {
   const chat = geometryWithin === '.conversation-chat-surface';
   const editor = geometryWithin === '.document-pane';
   const slides = geometryWithin === '.slides-view';
+  const slidesSubmissionPending = () => {
+    const manual = document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s.get('slides-manual-submission');
+    return manual && (manual.submission.phase !== 'idle' || manual.queue.length > 0 || manual.pendingPresentationRevision !== null);
+  };
   const layerSelector = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]' + (editor ? ',.draggable-panel,.sdp-panel' : '');
   const layers = [...document.querySelectorAll(layerSelector)].filter(visible);
   const separatePanels = chat ? '.app-header-right,.sidebar-chat-list,.citation-popover,.conversation-reference-hover' : '.project-overview__peek';
@@ -236,7 +240,9 @@ function inspectScene(within, geometryWithin, checkOverflow) {
     route: location.pathname + location.hash,
     layers: layers.map(layer => ({ role: layer.getAttribute('role'), label: layer.getAttribute('aria-label') || '' })),
     fields, geometry,
-    pending: [...(root ?? document.body).querySelectorAll('[aria-busy=true],.skeleton,.linnya-loading-icon')].some(visible),
+    // 演示稿保存在后台串行提交，回执后才换新画面；命令条上的“正在保存”有意延迟显示，直接读提交队列。
+    pending: [...(root ?? document.body).querySelectorAll('[aria-busy=true],.skeleton,.linnya-loading-icon')].some(visible) ||
+      Boolean(slides && slidesSubmissionPending()),
     alerts: [...(root ?? document.body).querySelectorAll('[role=alert],.settings-feedback--error')].filter(visible).map(el => el.innerText),
     sidebar: projectFilesPanel && sidebarViewport ? {
       height: bounds(projectFilesPanel).height,

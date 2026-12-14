@@ -20,7 +20,8 @@ export function slidesElementPoint(run, { kind, text, last = false, at = [0.5, 0
     const element = matches${last ? '.at(-1)' : '[0]'};
     if (!element) return null;
     const { x, y, w, h } = element.box;
-    return [canvas.x + (x + w * ${at[0]}) * scale, canvas.y + (y + h * ${at[1]}) * scale];
+    // 探索可能把文字放大到远超页面，盒子中心落到舞台外。纵向最多取到盒子顶部往下 0.3 英寸，仍点在元素上。
+    return [canvas.x + (x + w * ${at[0]}) * scale, canvas.y + (y + Math.min(h * ${at[1]}, 0.3)) * scale];
   })()`);
 }
 
@@ -54,9 +55,14 @@ const canvasDigest = run => run.evaluate(`(() => {
   }
   return (hash >>> 0).toString(16);
 })()`);
-// 保存在后台排队，回执后整页原子替换。等状态回到“已保存”且画面连续两次一致，再读取结果。
+// 保存在后台排队，回执后整页原子替换。命令条的“正在保存”有意延迟显示，直接等提交队列清空、
+// 状态为“已保存”且画面连续两次一致，再读取结果。
 async function settled(run, description) {
-  await until(run, `${stores}.get('slides')?.deckLoading === false && document.querySelector('${idlePointer}')?.innerText === '已保存'`, description);
+  await until(run, `(() => {
+    const manual = ${stores}.get('slides-manual-submission');
+    return ${stores}.get('slides')?.deckLoading === false && manual.submission.phase === 'idle' && manual.queue.length === 0 &&
+      manual.pendingPresentationRevision === null && document.querySelector('${idlePointer}')?.innerText === '已保存';
+  })()`, description);
   let previous = await canvasDigest(run);
   for (let attempt = 0; attempt < 10; attempt++) {
     await new Promise(resolve => setTimeout(resolve, 150));
