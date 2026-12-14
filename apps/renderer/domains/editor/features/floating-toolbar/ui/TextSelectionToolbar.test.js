@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-import { Editor } from '@tiptap/core';
+import { Editor, Node as TiptapNode } from '@tiptap/core';
+import Document from '@tiptap/extension-document';
+import Text from '@tiptap/extension-text';
 import StarterKit from '@tiptap/starter-kit';
 import { createPinia } from 'pinia';
 import { afterEach, expect, it } from 'vitest';
 import { createApp, h, nextTick, shallowRef } from 'vue';
 import { FloatingToolbar } from '@linnya/renderer-ui';
 import InlineLatexNode from '../../../blocks/LatexBlock/InlineLatexNode';
+import { EDITOR_MESSAGE_CATALOG, EDITOR_MESSAGE_FALLBACKS } from '../../../definitions/editorMessageCatalog';
 import InlineCodeMark from '../../../marks/InlineCode';
 import LinkMark from '../../../marks/Link';
 import TextColorMark from '../../../marks/TextColor';
@@ -148,4 +151,87 @@ it('支持行内代码、链接增删、转为行内公式与清除格式', asyn
     if (node.type.name === 'inlineLatex') foundMath = node.attrs.latexSource;
   });
   expect(foundMath).toBe('beta');
+});
+
+it('标题下拉点击正文项可将 H6 标题块转回正文并关闭菜单，且与块菜单统一叫法', async () => {
+  const TestDoc = Document.extend({ content: 'rootBlock+' });
+  const TestRootBlock = TiptapNode.create({
+    name: 'rootBlock',
+    group: 'block',
+    content: 'baseBlock | headingBlock',
+    addAttributes: () => ({ id: { default: null } }),
+    renderHTML: ({ node }) => ['div', { 'data-id': node.attrs.id }, 0],
+  });
+  const TestBaseBlock = TiptapNode.create({
+    name: 'baseBlock',
+    group: 'block',
+    content: 'text*',
+    addAttributes: () => ({ id: { default: null } }),
+    renderHTML: () => ['div', { class: 'base-block' }, 0],
+  });
+  const TestHeadingBlock = TiptapNode.create({
+    name: 'headingBlock',
+    group: 'block',
+    content: 'text*',
+    addAttributes: () => ({ id: { default: null }, level: { default: 1 }, placeholder: { default: '' } }),
+    renderHTML: ({ node }) => [`h${node.attrs.level}`, { class: 'heading-block' }, 0],
+  });
+
+  const host = document.createElement('div');
+  const editorHost = document.createElement('div');
+  document.body.append(host, editorHost);
+  const editor = new Editor({
+    element: editorHost,
+    extensions: [TestDoc, TestRootBlock, TestBaseBlock, TestHeadingBlock, Text],
+    content: {
+      type: 'doc',
+      content: [
+        {
+          type: 'rootBlock',
+          attrs: { id: 'rb-h6' },
+          content: [{ type: 'headingBlock', attrs: { id: 'hb-1', level: 6 }, content: [{ type: 'text', text: '清晨记录潮位' }] }],
+        },
+      ],
+    },
+    editorProps: { handleScrollToSelection: () => true },
+  });
+  editor.commands.setTextSelection({ from: 2, to: 6 });
+
+  const app = createApp({
+    render: () => h(FloatingToolbar, {
+      show: true, position: { top: 0, left: 0 }, onMousedown: (event) => event.preventDefault(),
+    }, { default: () => h(TextSelectionToolbar, { editor }) }),
+  });
+  app.use(createPinia());
+  app.mount(host);
+  dispose = () => { app.unmount(); editor.destroy(); host.remove(); editorHost.remove(); };
+
+  expect(editor.isActive('headingBlock', { level: 6 })).toBe(true);
+  const headingBtn = host.querySelector('button[aria-label="标题 6"]');
+  if (!(headingBtn instanceof HTMLButtonElement)) throw new Error('Missing heading 6 trigger');
+  headingBtn.click();
+  await nextTick();
+  await nextTick();
+
+  const menuId = headingBtn.getAttribute('aria-controls');
+  const menuLayer = menuId ? document.getElementById(menuId) : null;
+  const options = Array.from(menuLayer?.querySelectorAll('[role="menuitem"]') ?? []);
+  const paragraphOption = options.at(-1);
+  if (!(paragraphOption instanceof HTMLButtonElement)) throw new Error('Missing paragraph menu option');
+
+  paragraphOption.click();
+  await nextTick();
+  await nextTick();
+
+  expect(headingBtn.getAttribute('aria-expanded')).toBe('false');
+  expect(editor.isActive('headingBlock')).toBe(false);
+  expect(editor.isActive('baseBlock')).toBe(true);
+
+  expect(paragraphOption.textContent?.trim()).toBe('正文');
+  expect(EDITOR_MESSAGE_FALLBACKS['editor.floatingToolbar.paragraph']).toBe(
+    EDITOR_MESSAGE_FALLBACKS['editor.blockMenu.turnInto.paragraph'],
+  );
+  expect(EDITOR_MESSAGE_CATALOG.catalogs['en-US']?.['editor.floatingToolbar.paragraph']).toBe(
+    EDITOR_MESSAGE_CATALOG.catalogs['en-US']?.['editor.blockMenu.turnInto.paragraph'],
+  );
 });

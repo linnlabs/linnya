@@ -10,7 +10,7 @@
       <ToolbarMenuButton
         :label="editorMessage('editor.menu.headingLevel')"
         :options="headingOptions"
-        :model-value="currentHeadingLevel"
+        :model-value="currentHeadingMenuValue"
         :active="isAnyHeadingActive"
         show-selected-checkmark
         @select="selectHeading"
@@ -107,7 +107,11 @@ import { useNotificationStore } from '@/app/notification';
 import { useEditorDocumentSettingsStore } from '../features/DocumentSettings';
 import { convertToListItem, convertToQuoteBlock, isInsideTable, setBaseBlock } from '../extensions/core/commands/ConversionCommands';
 import { applyHeadingLevel } from '../orchestration/applyHeadingLevel';
-import { readFloatingToolbarHeadingOptions } from '../features/floating-toolbar/functions/floatingToolbarPresentation';
+import {
+  parseFloatingToolbarHeadingOption,
+  readFloatingToolbarHeadingOptions,
+  toFloatingToolbarHeadingMenuValue,
+} from '../features/floating-toolbar/functions/floatingToolbarPresentation';
 import { createSlashMenuItems } from '../features/SlashMenu/definitions/slashMenuItems';
 import TableSizeSelector from '../blocks/TableBlock/ui/TableSizeSelector.vue';
 import { pickEmbedAndInsertImage } from '../blocks/ImageBlock/orchestration/embedAndInsertImage';
@@ -137,6 +141,9 @@ const currentHeadingLevel = computed(() => {
   }
   return null;
 });
+const currentHeadingMenuValue = computed(() => (
+  toFloatingToolbarHeadingMenuValue(currentHeadingLevel.value)
+));
 const activeListType = computed(() => {
   if (editor.value?.isActive('listItemBlock', { listType: 'ordered' })) return 'ordered';
   if (editor.value?.isActive('listItemBlock', { listType: 'bullet' })) return 'bullet';
@@ -180,7 +187,7 @@ function dispatchConversion(command) {
 }
 
 function selectHeading(value) {
-  if (editor.value) applyHeadingLevel(editor.value, typeof value === 'number' ? value : null);
+  if (editor.value) applyHeadingLevel(editor.value, parseFloatingToolbarHeadingOption(value));
 }
 
 /** 选中当前已是的列表类型时转回正文，否则转换为该类型。 */
