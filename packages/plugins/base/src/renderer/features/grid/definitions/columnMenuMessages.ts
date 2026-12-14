@@ -39,7 +39,8 @@ export const COLUMN_MENU_MESSAGES_ZH = {
   'base.grid.column.menu.ratingIcon': '图标',
   'base.grid.column.menu.relationTarget': '关联到：{table}',
   'base.grid.column.menu.relationAnyTarget': '关联到：任意表',
-  'base.grid.column.menu.relationTargetDeleted': '关联的表已删除',
+  // 沿用关系格里目标被删时的说法“目标已删除”。
+  'base.grid.column.menu.relationTargetDeleted': '关联到：目标已删除',
   'base.grid.column.menu.relationTargetLoading': '关联到：…',
 } as const;
 
@@ -78,7 +79,7 @@ export const COLUMN_MENU_MESSAGES_EN: Readonly<Record<ColumnMenuMessageKey, stri
   'base.grid.column.menu.ratingIcon': 'Icon',
   'base.grid.column.menu.relationTarget': 'Links to: {table}',
   'base.grid.column.menu.relationAnyTarget': 'Links to: any table',
-  'base.grid.column.menu.relationTargetDeleted': 'Linked table was deleted',
+  'base.grid.column.menu.relationTargetDeleted': 'Links to: target deleted',
   'base.grid.column.menu.relationTargetLoading': 'Links to: …',
 };
 

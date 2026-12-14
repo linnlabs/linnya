@@ -31,7 +31,7 @@ const RELATION_TARGET_NOTE_KEYS = {
   loading: 'base.grid.column.menu.relationTargetLoading',
 } as const;
 
-/** “关联到：任务表 / 任意表 / 关联的表已删除”，列头菜单和编辑列对话框共用。 */
+/** “关联到：任务表 / 任意表 / 目标已删除”，列头菜单和编辑列对话框共用。 */
 export function relationTargetLabel(state: GridRelationTargetState, translate: GridTranslateFn): string {
   return state.kind === 'table'
     ? formatColumnMenuMessage(translate, 'base.grid.column.menu.relationTarget', { table: state.table.name })

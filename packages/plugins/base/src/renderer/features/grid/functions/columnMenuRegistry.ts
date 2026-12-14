@@ -98,7 +98,7 @@ function fileSpecial(context: ColumnMenuSpecialContext): readonly GridColumnMenu
 
 /**
  * 关联列最上面一项“关联到：某表”，点一下打开那张表。它只读不写列定义，没有列管理能力也出。
- * 不限目标的列写“任意表”，目标表已删除写“关联的表已删除”，这两种和读表途中都点不了。
+ * 不限目标的列写“任意表”，目标表已删除写“关联到：目标已删除”，这两种和读表途中都点不了。
  */
 function relationSpecial(context: ColumnMenuSpecialContext): readonly GridColumnMenuSpecialNode[] {
   const target = context.relationTarget;

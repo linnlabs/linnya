@@ -256,7 +256,7 @@ describe('relation column “links to” item', () => {
   it('greys out the item for unrestricted columns and deleted targets', () => {
     for (const [state, text] of [
       [{ kind: 'any' }, '关联到：任意表'],
-      [{ kind: 'deleted' }, '关联的表已删除'],
+      [{ kind: 'deleted' }, '关联到：目标已删除'],
     ] as const) {
       const menu = menuFor(link, { relationTarget: state });
       expect(menu.options[0]).toMatchObject({ text, disabled: true });
