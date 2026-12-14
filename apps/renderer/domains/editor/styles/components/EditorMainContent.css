@@ -31,17 +31,19 @@
   border-radius: var(--radius-sm);
 }
 
-/* 正文链接：全局 reset.css 将 <a> 重置为继承文字色且无下划线；正文里的链接用语义链接色与下划线与普通文字区分，
-   并排除自带类名的专用链接（如参考文献条目 .bibliography-entry-url）。 */
+/* 正文链接：全局 reset.css 将 <a> 重置为继承文字色且无下划线，正文里的链接需要自己的样式才能和普通文字区分。
+   颜色与对话消息里的链接一致，用产品主色（--color-accent），不用设计 token 里偏蓝的 --color-text-link；
+   正文可以给文字设颜色，只靠颜色会和手动染成主色的文字混淆，所以静止时也保留下划线。
+   排除自带类名的专用链接（如参考文献条目 .bibliography-entry-url）。 */
 .editor-main-content .ProseMirror a[href]:not([class]) {
-  color: var(--color-text-link);
+  color: var(--color-accent);
   text-decoration: underline;
   text-underline-offset: 3px;
   transition: color var(--duration-short) var(--ease-standard);
 }
 
 .editor-main-content .ProseMirror a[href]:not([class]):hover {
-  color: var(--color-text-link-hover);
+  color: var(--color-accent-hover);
 }
 
 .editor-context-container {

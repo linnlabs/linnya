@@ -43,7 +43,7 @@ describe('LinkMark', () => {
     expect(rendered.querySelector('a')?.getAttribute('href')).toBe('https://example.com/new')
   })
 
-  it('正文链接覆盖全局 reset 并应用语义链接色与下划线，不覆盖自带类名的参考文献链接', () => {
+  it('正文链接覆盖全局 reset、与对话消息链接同用主色并带下划线，不覆盖自带类名的参考文献链接', () => {
     const resetCss = readFileSync(resolve(process.cwd(), 'apps/renderer/app/styles/base/reset.css'), 'utf8')
     const editorMainCss = readFileSync(
       resolve(process.cwd(), 'apps/renderer/domains/editor/styles/components/EditorMainContent.css'),
@@ -77,7 +77,8 @@ describe('LinkMark', () => {
       }
 
       const linkStyle = getComputedStyle(link)
-      expect(linkStyle.color).toBe('var(--color-text-link)')
+      // 与对话消息链接（--markstream-message-accent → --color-accent）保持同一颜色。
+      expect(linkStyle.color).toBe('var(--color-accent)')
       expect(linkStyle.textDecoration).toContain('underline')
       expect(linkStyle.textUnderlineOffset).toBe('3px')
 
