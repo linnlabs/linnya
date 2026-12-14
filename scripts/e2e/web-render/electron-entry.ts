@@ -853,7 +853,7 @@ async function run(): Promise<void> {
     });
     let externalRedirectResult = { rendered: false, finalUrlMatched: false, validatedBothHosts: false };
     let scriptEscapeAfterRedirectKind = '';
-    let deniedDnsRedirect = { kind: '', netErrorCode: undefined as number | undefined };
+    let deniedDnsRedirect: { kind: string; netErrorCode?: number };
     let hiddenRevealContent = false;
     try {
       const extRendered = await r6Worker.render({ url: `${origin}/redirect-external` });
@@ -866,7 +866,7 @@ async function run(): Promise<void> {
         .then(() => 'rendered', (err: unknown) => readFailure(err).kind);
       deniedDnsRedirect = await r6Worker.render({ url: `${origin}/redirect-denied-dns` })
         .then(
-          () => ({ kind: 'rendered', netErrorCode: undefined }),
+          () => ({ kind: 'rendered' }),
           (err: unknown) => {
             const code = err && typeof err === 'object' ? Reflect.get(err, 'netErrorCode') : undefined;
             return {
@@ -992,11 +992,16 @@ async function run(): Promise<void> {
           },
         },
       };
-      const hashUrlA = `${origin}/spa-hash#/notice/a`;
+      const hashUrlA = `${origin}/spa-hash#/notice/a?flag&q=中文%20搜索`;
       const hashUrlB = `${origin}/spa-hash#/notice/b`;
-      const parsedA = JSON.parse(await runReadWebPage({ url: hashUrlA }, e2eContext, hashDeps));
+      const parsedA = WebReadResultSchema.parse(JSON.parse(await runReadWebPage(
+        { url: `${hashUrlA}&utm_source=test` }, e2eContext, hashDeps,
+      )));
+      assert.equal(parsedA.data.url, hashUrlA);
+      assert.ok(evidenceByUrl.get(hashUrlA)?.includes('NOTICE A PERSONNEL'));
       const shortB = WebReadResultSchema.parse(JSON.parse(await runReadWebPage({ url: `${origin}/short-notice` }, e2eContext, hashDeps)));
       assert.match(shortB.observation, /NOTICE B FISCAL CIRCULAR/);
+      assert.equal(shortB.data.url, hashUrlB);
       const markdownB = WebReadResultSchema.parse(JSON.parse(await runReadWebPage({ url: `${origin}/spa-markdown#/notice/b` }, e2eContext, hashDeps)));
       assert.match(markdownB.observation, /NOTICE B FISCAL CIRCULAR/);
       const parsedB = JSON.parse(await runReadWebPage({ url: hashUrlB }, e2eContext, hashDeps));

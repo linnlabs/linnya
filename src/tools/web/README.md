@@ -390,7 +390,7 @@ Reader 服务地址与环境变量名由 Web Read 自己的静态服务定义拥
 - 一次 `web_read` 调用产出 **1 条 citation**（页面级），`index = 本次 host 绑定的 offset + 1`
 - `observation` 必须包含 `[@ref]` 和本次实际捕获的不可信网页正文；工具自身不做第二套摘录，超长结果统一交给 Linnkit observation governance 与 ToolOutputStore
 - `ref` 复用 Conversation allocator（来源是 canonical URL）：
-  - URL 规范化：`src/tools/web/websearch/citations/normalizeUrl.ts`
+  - [URL 规范化](../../domains/citation/README.md)由引用域统一维护。正文缓存和引用都区分主查询与 SPA 查询中的裸参数、显式空值以及不同空格编码，只过滤追踪参数。网络请求沿用准入后的地址，最终地址与请求相同时，引用保留原查询中的中文；跳转到其他页面则以最终地址为准。
   - ref 分配：`src/domains/citation/features/reference/`
 
 实现参考：
