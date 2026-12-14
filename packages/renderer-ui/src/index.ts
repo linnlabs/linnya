@@ -78,7 +78,7 @@ export {
   SecretInput,
 } from './features/text-entry';
 export type { InlineTextInputVariant, TextareaAutoResizeOptions } from './features/text-entry';
-export { matchesSearchQuery, matchSearchText } from './features/text-search';
+export { loadSearchPinyin, matchesSearchQuery, matchSearchText } from './features/text-search';
 export type { SearchFilterOptions, SearchMatchOptions, SearchMatchRange, SearchTextMatch } from './features/text-search';
 export { CustomNumberInput, CustomSlider } from './features/number-entry';
 export type {

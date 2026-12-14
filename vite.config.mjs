@@ -64,6 +64,11 @@ const RENDERER_VENDOR_CHUNKS = [
     moduleFragments: ['/node_modules/echarts/', '/node_modules/zrender/'],
   },
   {
+    // 拼音读音表约 30 万字节，只经文本搜索的动态 import 进入：独立成块，第一次搜索时才加载，不进首屏。
+    name: 'vendor-pinyin',
+    moduleFragments: ['/node_modules/pinyin-pro/'],
+  },
+  {
     name: 'vendor-validation',
     moduleFragments: ['/node_modules/zod/'],
   },
@@ -84,7 +89,6 @@ const RENDERER_VENDOR_CHUNKS = [
       '/node_modules/dompurify/',
       '/node_modules/entities/',
       '/node_modules/marked/',
-      '/node_modules/pinyin-match/',
     ],
   },
   {

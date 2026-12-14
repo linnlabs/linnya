@@ -2,6 +2,13 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.38.0 - 2026-12-14
+
+- 拼音改为按词取读音：多音字只认它在这个词里的读音，不再按全部读音匹配。“日期”的“期”读 qī，输入 j、ji、rj 不再找到“日期”“周期”；“单选”“折线图”“组合图”也不再被 s、c、g 这类非常用读音带出。拼音由 `pinyin-pro`（MIT）提供，替换原来的 `pinyin-match`。
+- 每个字可以打全拼或首字母，两者可以混打（rqi、zdbianhao），最后一个字可只打开头；拼音只从某个汉字开头起算，不再从英文单词中间起步跨进汉字（ix 不再找到“AI 写作”）。v 只代替写作 ü 的音节（lv 找到“绿色”），“选”这类写作 u 的音节按 u 输入。
+- 新增 `loadSearchPinyin()`：拼音读音表体积较大，第一次需要拼音时才加载，不进入首屏。读音表加载前只按原文匹配；在 `computed` 里调用搜索函数的会在加载完成后自动重算。不在响应式环境里的调用方（例如编辑器的斜杠菜单）先等 `loadSearchPinyin()` 再筛选。`CustomSelect` 带搜索的菜单打开时就开始加载。
+- 直接调用 `loadSearchPinyin` 的插件将最低兼容版本升至 3.38.0；只用 `matchesSearchQuery`、`matchSearchText` 或 `searchable` 的插件无需改动。
+
 ## 3.37.0 - 2026-12-14
 
 - `matchesSearchQuery` 新增 `options.aliases`（类型 `SearchFilterOptions`）：界面上不显示的英文名、内部标识和同义词改放这里。别名只在查询词至少两个字符、且从某个词的开头开始时命中，汉字别名的拼音也须从词首对上，跳字匹配同样从词首起步；汉字查询词照常按子串命中。`fields` 仍是看得见的文字，规则不变。

@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadSearchPinyin } from '@linnya/renderer-ui';
 import { EDITOR_MESSAGE_FALLBACKS } from '../../../definitions/editorMessageCatalog';
 import { createSlashMenuItems } from '../definitions/slashMenuItems';
 import { matchSlashMenuItem } from './matchSlashMenuItem';
 
 describe('matchSlashMenuItem', () => {
+  beforeAll(() => loadSearchPinyin());
+
   const sampleItems = [
     { id: 'heading1', title: '一级标题', shortcut: '#', aliases: ['一级标题', 'h1'] },
     { id: 'heading3', title: '三级标题', shortcut: '###', aliases: ['三级标题', 'h3'] },
