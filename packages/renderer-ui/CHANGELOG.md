@@ -2,6 +2,12 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.36.0 - 2026-12-14
+
+- 包根新增 `matchSearchText` 与 `matchesSearchQuery`，以及 `SearchMatchOptions`、`SearchTextMatch`、`SearchMatchRange`。支持不分大小写和全半角的文字搜索、拼音、多词跨字段过滤、相关度和原文高亮区间。原文跳字匹配须显式开启。
+- `CustomSelect` 搜索支持全拼、首字母、混合拼音和多音字。多个词可分别命中显示文字和 `keywords`，保留原菜单顺序、分组和键盘操作。
+- Host 统一提供搜索函数及拼音依赖。直接使用新导出的插件需将最低兼容版本升至 3.36.0，仅沿用 `searchable` 的插件可保持原兼容范围。
+
 ## 3.35.0 - 2026-12-14
 
 - `CustomSelect` 新增 `searchable`：菜单顶部放一个搜索框，按选项文字筛选一级选项，分组标题只在组内还有命中项时保留，分隔线在筛选时去掉，没有命中项时显示“没有匹配项”。打开菜单时焦点进搜索框、高亮当前值；上下方向键移动高亮、Enter 选中高亮项，焦点一直留在搜索框（`aria-activedescendant` 指向高亮项）；输入法组字时的方向键和回车留给输入法。只有下面的列表滚动，搜索框不会盖住高亮项；搜索框不在 listbox 里，listbox 语义移到列表那一层。`searchPlaceholder` 设占位文字，不传时为“搜索”。手动模式与 `panel` 插槽不支持搜索。

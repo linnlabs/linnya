@@ -22,6 +22,8 @@ describe('共享实现棘轮', () => {
     ['apps/renderer/shared/utils/textUnits.ts', 'function countTextUnitsZhEn(text) {}', 'SCHEMAS-text-units'],
     ['src/shared/utils/refIdGenerator.ts', 'function hashToBase62(hash) {}', 'SCHEMAS-block-reference'],
     ['apps/renderer/domains/editor/functions/parse.ts', 'function assertNodeJson(value) {}', 'MARKDOWN-strict-json'],
+    ['apps/renderer/domains/editor/features/SlashMenu/functions/matchSlashMenuItem.ts', "import PinyinMatch from 'pinyin-match';", 'RENDERER-text-search'],
+    ['packages/renderer-ui/src/features/select-menu/functions/filterSelectOptions.ts', 'function matchesSearchQuery(fields, query) {}', 'RENDERER-text-search'],
   ])('阻止 %s 恢复已经迁走的规则', (file, source, ruleId) => {
     expect(countSharedImplementationHits(file, source)).toMatchObject([{ ruleId, count: 1 }]);
   });

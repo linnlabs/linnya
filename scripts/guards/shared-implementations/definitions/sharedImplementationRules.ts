@@ -115,6 +115,14 @@ export const SHARED_IMPLEMENTATION_RULES: readonly SharedImplementationRule[] = 
     use: '字数与按单位截短使用 @app/schemas 的 countTextUnitsZhEn / sliceTextByUnitsZhEn。',
   },
   {
+    id: 'RENDERER-text-search',
+    // 只识别重复实现和直接引入拼音库，业务自己的精确比较、子串过滤仍有独立语义。
+    pattern: /\b(?:function|const)\s+(?:matchSearchText|matchesSearchQuery)\b|\bfrom\s+['"]pinyin-match['"]/u,
+    scope: ['apps/renderer/', 'packages/renderer-ui/src/'],
+    owners: ['packages/renderer-ui/src/features/text-search/'],
+    use: '菜单和短列表的拼音搜索使用 @linnya/renderer-ui 的 matchesSearchQuery，排序与高亮使用 matchSearchText。',
+  },
+  {
     id: 'LOCALIZATION-byte-size',
     pattern: /\b(?:function|const)\s+(?:formatFileSize|formatBytes|formatPluginSize|formatStorageBytes)\b/u,
     scope: ['apps/renderer/'],

@@ -78,6 +78,8 @@ export {
   SecretInput,
 } from './features/text-entry';
 export type { InlineTextInputVariant, TextareaAutoResizeOptions } from './features/text-entry';
+export { matchesSearchQuery, matchSearchText } from './features/text-search';
+export type { SearchMatchOptions, SearchMatchRange, SearchTextMatch } from './features/text-search';
 export { CustomNumberInput, CustomSlider } from './features/number-entry';
 export type {
   CustomNumberInputAlignment,

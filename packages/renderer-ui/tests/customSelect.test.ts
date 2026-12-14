@@ -1269,6 +1269,7 @@ describe('CustomSelect 搜索', () => {
     { isGroup: true, label: '基础' },
     { value: 'text', text: '文字', keywords: ['Text'] },
     { value: 'number', text: '数字', keywords: ['Number'] },
+    { value: 'email', text: '邮箱', keywords: ['Email'] },
     { isGroup: true, label: '选项' },
     { value: 'select', text: '单选', keywords: ['Single select'] },
     { value: 'multi_select', text: '多选', keywords: ['Multi select'] },
@@ -1364,6 +1365,22 @@ describe('CustomSelect 搜索', () => {
     expect(document.activeElement).toBe(trigger(host));
   });
 
+  it('按拼音筛选分组菜单，保留原顺序，也能同时匹配中文名和英文关键词', async () => {
+    const onUpdate = vi.fn();
+    const { host } = mountSearchableSelect(onUpdate);
+    await open(host);
+    await type('dx');
+    expect(visibleLabels()).toEqual(['单选', '多选']);
+    await type('yx');
+    expect(visibleLabels()).toEqual(['邮箱']);
+    expect(Array.from(document.querySelectorAll('.custom-select__options [role="presentation"]'))
+      .map(title => title.textContent?.trim())).toEqual(['基础']);
+    await type('ｅｍａｉｌ yx');
+    press('Enter');
+    await flushRendering();
+    expect(onUpdate).toHaveBeenCalledWith('email');
+  });
+
   it('输入法组字时回车不选中；没有命中项时显示提示，回车不会冒泡去提交外层', async () => {
     const onUpdate = vi.fn();
     const outerEnter = vi.fn();
@@ -1403,7 +1420,7 @@ describe('CustomSelect 搜索', () => {
 
     await open(host);
     expect(searchInput().value).toBe('');
-    expect(visibleLabels()).toEqual(['文字', '数字', '单选', '多选', '状态']);
+    expect(visibleLabels()).toEqual(['文字', '数字', '邮箱', '单选', '多选', '状态']);
   });
 
   it('搜索框不在选项列表里：列表单独承担 listbox 语义', async () => {

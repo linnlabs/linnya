@@ -79,6 +79,8 @@ export const rendererUiRuntimeEntries = Object.freeze([
     'isMiddleTruncateTextTruncated',
     'isModalOverlayOpen',
     'localDateTimeToDate',
+    'matchesSearchQuery',
+    'matchSearchText',
     'measureFloatingLayoutSize',
     'nextFrame',
     'nextPaint',
