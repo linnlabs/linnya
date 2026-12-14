@@ -137,7 +137,7 @@
 
 ## 表格页面
 
-[Renderer 入口](./src/renderer/index.ts)同步登记文档类型、图标、文案和样式。整页、看板、画廊和页签共用[异步入口](./src/renderer/features/baseDocument/documentComponents.ts)。项目树里出现表格时，宿主可在空闲时预载组件，不读取表格内容。直接打开时，[文件会话](./src/renderer/features/baseDocument/fileHandler.ts)并行加载组件和读取布局，两者就绪后才切换页面。表内切换视图不再等待组件加载。
+[Renderer 入口](./src/renderer/index.ts)同步登记文档类型、图标、文案和样式。整页、看板、画廊和页签共用[异步入口](./src/renderer/features/baseDocument/documentComponents.ts)。项目树里出现表格时，宿主可在空闲时预载组件，不读取表格内容。直接打开时，[文件会话](./src/renderer/features/baseDocument/fileHandler.ts)并行加载组件和读取布局。默认视图是不分组的表格时，再[预读行数和第一块行](./src/renderer/features/baseDocument/firstWindow.ts)，页面第一次取数直接用它，换页的第一帧就带着行；分组、看板和画廊的取数形状要等挂载后的尺寸才确定，仍在挂载后读取。表格之间切换时，宿主先关闭旧会话，等新表打开完成才换下旧页面；每个页面只接纳自己这张表的重新打开，这段时间旧表原样保留，不会空白，也不会串进下一张表的数据。表内切换视图不再等待组件加载。
 
 页面默认打开第一个保存视图，可在同一表内切换。未保存视图时按本表的字段绑定和手动行序展示。不同视图共用 `createBaseRendererRowSource` 的真实记录通道；切换后重新读取新视图，已经提交的布局变更通过工作区通知刷新。网格与空状态的样式均随插件声明加载。列虚拟化库 `@tanstack/vue-virtual` 是插件运行依赖，由 Vite 打入 Renderer，Vue 复用宿主提供的实例。
 

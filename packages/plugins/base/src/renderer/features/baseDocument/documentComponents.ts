@@ -3,3 +3,4 @@ export { default as BaseDocumentPage } from './BaseDocumentPage.vue';
 export { BaseBoardView } from '../board';
 export { BaseGalleryView } from '../gallery';
 export { BaseViewTabs } from '../viewTabs';
+export { readFirstWindow } from './firstWindow';
