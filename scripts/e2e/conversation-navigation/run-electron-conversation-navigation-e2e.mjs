@@ -109,6 +109,7 @@ function waitForProcessExit(child, timeoutMs) {
   });
 }
 
+// 经正式关闭链退出，避免 SIGINT 绕过 App Server 的 owner 清理。
 async function closeDesktop(cdp, child, phase) {
   await requestWindowClose(cdp);
   cdp.close();
