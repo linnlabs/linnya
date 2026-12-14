@@ -31,8 +31,9 @@ const imageSettings = z.strictObject({
   referenceColumnId: id.optional(),
   referenceFieldId: id.optional(),
 });
+// 这条校验消息只回给命令行与 Agent 的建列、保存设置请求（界面弹窗有自己的中英文案），按约定用英文。
 const perRowSource = {
-  message: '至少需要一个依据列；图片生成也可以只用参考图列。',
+  message: 'Choose at least one input column; image generation may use a reference image column instead.',
   path: ['inputColumnIds'],
 };
 export const settingsSchema = z
