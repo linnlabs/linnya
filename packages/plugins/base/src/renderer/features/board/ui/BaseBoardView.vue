@@ -1004,6 +1004,7 @@ onBeforeUnmount(() => {
             semantic-role="menu"
             variant="minimal"
             :bordered="false"
+            min-width="160px"
             :external-trigger-ref="retainedCardMenuAnchor"
             :enable-keyboard-nav="true"
             :trigger-aria-label="tBoard('base.board.cardActionsAria')"

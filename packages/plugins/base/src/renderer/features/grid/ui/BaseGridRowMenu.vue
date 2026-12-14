@@ -230,6 +230,7 @@ useEscapeLayer({
           semantic-role="menu"
           variant="minimal"
           :bordered="false"
+          min-width="160px"
           :enable-keyboard-nav="true"
           :trigger-aria-label="tGrid('base.grid.row.menuAria')"
           :options-max-height="optionsMaxHeight"
