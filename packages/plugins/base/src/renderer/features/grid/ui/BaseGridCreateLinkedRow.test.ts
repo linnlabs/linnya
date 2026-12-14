@@ -48,6 +48,8 @@ function stubViewportGeometry(width = 720, height = 360) {
 function createRelationGridHarness(options?: {
   readonly targetTables?: readonly BaseGridRelationTargetTable[];
   readonly initialTargets?: readonly BaseGridRelationCandidate[];
+  /** 第一行关联格的初始目标，省略时关联“既有客户”一条记录。 */
+  readonly firstRowTargets?: readonly { readonly kind: 'record' | 'document'; readonly id: string }[];
   readonly failCreateMessage?: string;
 }) {
   const containerId = `rel-create-${Math.random().toString(36).slice(2, 8)}`;
@@ -60,7 +62,12 @@ function createRelationGridHarness(options?: {
         version: 1,
         cells: {
           c0: '主记录 A',
-          c1: { kind: 'relation', targets: [{ kind: 'record', id: 'target_existing' }] },
+          c1: {
+            kind: 'relation',
+            targets: (options?.firstRowTargets ?? [{ kind: 'record', id: 'target_existing' }]).map(
+              target => ({ kind: target.kind, id: target.id })
+            ),
+          },
         },
       },
     ],
@@ -460,5 +467,54 @@ describe('BaseGrid relation createLinkedRow', () => {
     expect(document.body.querySelector('[data-floating-editor="true"]')).not.toBeNull();
     const errEl = document.body.querySelector<HTMLElement>('.base-grid__popover-error');
     expect(errEl?.textContent).toContain('目标表没有可写的标题列');
+  });
+});
+
+describe('BaseGrid relation cell left without changes', () => {
+  const cleanups: Array<() => void> = [];
+
+  afterEach(() => {
+    while (cleanups.length > 0) cleanups.pop()?.();
+  });
+
+  // 误双击关联格再退出编辑是常见操作：不能写库，格子也要继续显示目标标题，而不是退成目标 ID。
+  it('keeps the stored targets and the shown titles after double-click and confirming without edits', async () => {
+    const harness = createRelationGridHarness({
+      initialTargets: [
+        { kind: 'record', id: 'target_existing', title: '既有客户', subtitle: '客户表' },
+        { kind: 'document', id: 'doc_outline', title: '第一章章纲.md' },
+      ],
+      firstRowTargets: [
+        { kind: 'document', id: 'doc_outline' },
+        { kind: 'record', id: 'target_existing' },
+      ],
+    });
+    cleanups.push(harness.cleanup);
+    await flushMicrotasks();
+
+    const cellSelector = '.base-grid__cell[data-row-id="r0"][data-column-id="c1"]';
+    const storedBefore = structuredClone(harness.rowStore.get('r0'));
+    expect(harness.host.querySelector(cellSelector)?.textContent).toContain('第一章章纲.md');
+
+    harness.host.querySelector<HTMLElement>(cellSelector)!
+      .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await flushMicrotasks();
+    const editorBody = document.body.querySelector<HTMLElement>('[data-editor-type="relation"]');
+    expect(editorBody).not.toBeNull();
+
+    // ⌘↩ 提交编辑：和点别处一样走提交，而不是取消。
+    editorBody!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true })
+    );
+    await flushMicrotasks();
+    await nextTick();
+
+    expect(document.body.querySelector('[data-editor-type="relation"]')).toBeNull();
+    expect(harness.rowStore.get('r0')).toEqual(storedBefore);
+    const cellText = harness.host.querySelector(cellSelector)?.textContent ?? '';
+    expect(cellText).toContain('第一章章纲.md');
+    expect(cellText).toContain('既有客户');
+    expect(cellText).not.toContain('doc_outline');
+    expect(cellText).not.toContain('target_existing');
   });
 });

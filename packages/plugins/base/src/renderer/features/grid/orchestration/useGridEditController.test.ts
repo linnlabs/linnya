@@ -133,6 +133,39 @@ describe('useGridEditController version conflict resolution', () => {
     expect(mock.getState()).toEqual({ rowVersion: 2, cellValue: '对方最终值' });
     expect(cachedRow).toEqual({ rowId: 'r0', version: 2, cells: { c0: '对方最终值' } });
   });
+  it('use-mine with a draft equal to the other side syncs the latest version without writing again', async () => {
+    const mock = createConflictSource();
+    const cachedRow: { rowId: string; version: number; cells: Record<string, JsonValue> } = {
+      rowId: 'r0',
+      version: 1,
+      cells: { c0: '初始值' },
+    };
+    const writeCell = vi.spyOn(mock.source, 'writeCell');
+
+    const controller = useGridEditController({
+      source: ref(mock.source),
+      containerId: ref('sample'),
+      registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+      getRow: () => cachedRow,
+      applyConfirmedWrite: (_rowId, colId, value, version) => {
+        cachedRow.cells[colId] = value;
+        cachedRow.version = version;
+      },
+    });
+
+    controller.startEdit({ rowIndex: 0, column });
+    controller.setDraft('两边写成一样');
+    mock.remoteUpdate('两边写成一样');
+    expect(await controller.commitEdit()).toBe(false);
+    expect(writeCell).toHaveBeenCalledTimes(1);
+
+    // 我的草稿和对方的值相同：不再写第二次，本地缓存推进到对方的版本。
+    expect(await controller.resolveConflictUseMine()).toBe(true);
+    expect(controller.session.value).toBeNull();
+    expect(writeCell).toHaveBeenCalledTimes(1);
+    expect(mock.getState()).toEqual({ rowVersion: 2, cellValue: '两边写成一样' });
+    expect(cachedRow).toEqual({ rowId: 'r0', version: 2, cells: { c0: '两边写成一样' } });
+  });
 });
 
 describe('useGridEditController IPC failure and hang recovery', () => {

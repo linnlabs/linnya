@@ -257,13 +257,10 @@ export function useGridEditController(options: GridEditControllerOptions) {
       return false;
     }
     if (prepared.kind === 'unchanged') {
-      // 若此前刚把基准版本推进到远端最新值且草稿与之相同，顺手同步缓存后结束编辑。
-      options.applyConfirmedWrite(
-        current.rowId,
-        current.columnId,
-        current.initialValue,
-        current.expectedVersion
-      );
+      // 没改就不写，缓存也不碰。缓存里这一格的值本来就是会话的起点；若按“已确认写入”同步，
+      // 会丢掉宿主算好的展示（关联目标标题、周期下次时刻）并把来源改成“人改的”，
+      // 关联格双击后点别处就从文件名退成目标 ID。冲突后草稿恰好等于对方值的情况由
+      // resolveConflictUseMine 按“用对方的”处理，不经过这里。
       sessionGeneration += 1;
       invalidatePendingAttempts();
       session.value = null;
@@ -481,8 +478,13 @@ export function useGridEditController(options: GridEditControllerOptions) {
     if (!current || current.submitting) return false;
     const promoted = prepareConflictUseMine(current);
     if (!promoted) return false;
+    const prepared = prepareEditCommit(promoted, options.registry.value, getTranslate());
+    if (prepared.kind === 'unchanged') {
+      // 我的草稿恰好等于对方刚写的值：无需再写，结果和“用对方的”一样，把缓存推进到远端最新值和版本。
+      return resolveConflictUseLatest();
+    }
     session.value = promoted;
-    return commitEdit();
+    return executePreparedCommit(promoted, prepared);
   }
 
   function resolveConflictUseLatest(): boolean {
@@ -498,6 +500,8 @@ export function useGridEditController(options: GridEditControllerOptions) {
       options.refreshAfterMissingRow?.();
     } else {
       options.applyConfirmedWrite(sync.rowId, sync.columnId, sync.value, sync.version);
+      // 冲突重读只带回原值，写入缓存会去掉这一格的展示；结构化列要重取，否则关联格只剩目标 ID。
+      if (isStructuredColumnType(current.columnType)) options.refreshAfterStructuredWrite?.();
     }
     return true;
   }
