@@ -19,6 +19,8 @@ export const useFindReplaceStore = defineStore('findReplace', () => {
 
   // UI state
   const isPanelVisible = ref(false)
+  // 每次主动唤起查找都递增，确保面板已打开时再次按快捷键也能把焦点拉回查找框。
+  const focusRequestVersion = ref(0)
 
   // Computed
   const hasMatches = computed(() => matches.value.length > 0)
@@ -40,6 +42,7 @@ export const useFindReplaceStore = defineStore('findReplace', () => {
   // Actions
   function showPanel() {
     isPanelVisible.value = true
+    focusRequestVersion.value += 1
   }
 
   function hidePanel() {
@@ -129,6 +132,7 @@ export const useFindReplaceStore = defineStore('findReplace', () => {
     matches,
     activeMatchIndex,
     isPanelVisible,
+    focusRequestVersion,
 
     // Computed
     hasMatches,

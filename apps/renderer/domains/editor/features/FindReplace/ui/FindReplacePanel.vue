@@ -96,40 +96,26 @@
         </p>
 
         <!-- Options -->
+        <!-- CustomCheckbox 自身以原生 label 包裹复选框和文案并驱动 v-model，外层不再叠挂 @click 避免单次鼠标点击发生两次翻转抵消。 -->
         <div class="find-replace-options">
-          <div
-            class="option-wrapper"
-            @click="localMatchCase = !localMatchCase"
+          <CustomCheckbox
+            v-model="matchCaseModel"
+            :class-names="findReplaceCheckboxClassNames"
           >
-            <CustomCheckbox
-              v-model="localMatchCase"
-              :class-names="findReplaceCheckboxClassNames"
-            >
-              {{ editorMessage('editor.findReplace.matchCase') }}
-            </CustomCheckbox>
-          </div>
-          <div
-            class="option-wrapper"
-            @click="localWholeWord = !localWholeWord"
+            {{ editorMessage('editor.findReplace.matchCase') }}
+          </CustomCheckbox>
+          <CustomCheckbox
+            v-model="wholeWordModel"
+            :class-names="findReplaceCheckboxClassNames"
           >
-            <CustomCheckbox
-              v-model="localWholeWord"
-              :class-names="findReplaceCheckboxClassNames"
-            >
-              {{ editorMessage('editor.findReplace.wholeWord') }}
-            </CustomCheckbox>
-          </div>
-          <div
-            class="option-wrapper"
-            @click="localUseRegex = !localUseRegex"
+            {{ editorMessage('editor.findReplace.wholeWord') }}
+          </CustomCheckbox>
+          <CustomCheckbox
+            v-model="useRegexModel"
+            :class-names="findReplaceCheckboxClassNames"
           >
-            <CustomCheckbox
-              v-model="localUseRegex"
-              :class-names="findReplaceCheckboxClassNames"
-            >
-              {{ editorMessage('editor.findReplace.regex') }}
-            </CustomCheckbox>
-          </div>
+            {{ editorMessage('editor.findReplace.regex') }}
+          </CustomCheckbox>
         </div>
 
         <!-- No matches message -->
@@ -145,7 +131,7 @@
 </template>
 
 <script setup>
-import { ref, watch, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, watch, computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useFindReplaceStore } from '../store/useFindReplaceStore'
 import { useUIStore } from '@/shared/stores/ui'
@@ -172,6 +158,7 @@ const {
   wholeWord,
   useRegex,
   isPanelVisible,
+  focusRequestVersion,
   hasMatches,
   displayPosition
 } = storeToRefs(store)
@@ -179,9 +166,20 @@ const {
 // Local state for inputs (to allow immediate UI updates)
 const localSearchTerm = ref('')
 const localReplaceTerm = ref('')
-const localMatchCase = ref(false)
-const localWholeWord = ref(false)
-const localUseRegex = ref(false)
+
+// 查找选项直接以 store 为单一事实源，避免输入查找词/替换词或文档变更重算时冲掉已勾选状态。
+const matchCaseModel = computed({
+  get: () => matchCase.value,
+  set: (value) => store.setMatchCase(Boolean(value)),
+})
+const wholeWordModel = computed({
+  get: () => wholeWord.value,
+  set: (value) => store.setWholeWord(Boolean(value)),
+})
+const useRegexModel = computed({
+  get: () => useRegex.value,
+  set: (value) => store.setUseRegex(Boolean(value)),
+})
 
 const hasReadonlyMatches = computed(() => store.matches.some(match => match.replaceable === false))
 const canReplaceCurrent = computed(() => store.currentMatch && store.currentMatch.replaceable !== false)
@@ -189,23 +187,18 @@ const canReplaceAll = computed(() => store.matches.some(match => match.replaceab
 const searchInputRef = ref(null)
 const showNoMatches = ref(false) // 是否显示"未找到匹配项"
 
-// Sync local state with store
-watch([searchTerm, replaceTerm, matchCase, wholeWord, useRegex], () => {
-  localSearchTerm.value = searchTerm.value
-  localReplaceTerm.value = replaceTerm.value
-  localMatchCase.value = matchCase.value
-  localWholeWord.value = wholeWord.value
-  localUseRegex.value = useRegex.value
-})
+// 按字段独立同步 store 的查找词与替换词，避免彼此修改时互相覆盖。
+watch(searchTerm, (value) => {
+  if (localSearchTerm.value !== value) {
+    localSearchTerm.value = value
+  }
+}, { immediate: true })
 
-// Initialize local state
-onMounted(() => {
-  localSearchTerm.value = searchTerm.value
-  localReplaceTerm.value = replaceTerm.value
-  localMatchCase.value = matchCase.value
-  localWholeWord.value = wholeWord.value
-  localUseRegex.value = useRegex.value
-})
+watch(replaceTerm, (value) => {
+  if (localReplaceTerm.value !== value) {
+    localReplaceTerm.value = value
+  }
+}, { immediate: true })
 
 // Debounced search update
 const updateSearch = useDebounceFn((term, options) => {
@@ -218,11 +211,11 @@ const updateSearch = useDebounceFn((term, options) => {
 }, 150)
 
 // Watch local inputs and trigger debounced search
-watch([localSearchTerm, localMatchCase, localWholeWord, localUseRegex], () => {
+watch([localSearchTerm, matchCase, wholeWord, useRegex], () => {
   const options = {
-    matchCase: localMatchCase.value,
-    wholeWord: localWholeWord.value,
-    useRegex: localUseRegex.value
+    matchCase: matchCase.value,
+    wholeWord: wholeWord.value,
+    useRegex: useRegex.value
   }
 
   updateSearch(localSearchTerm.value, options)
@@ -234,7 +227,7 @@ watch(localReplaceTerm, (value) => {
 
 // 监听匹配状态变化，控制"未找到匹配项"的显示
 // 只在状态真正改变时更新，避免闪烁
-watch([hasMatches, localSearchTerm], ([newHasMatches, newSearchTerm], [oldHasMatches, oldSearchTerm]) => {
+watch([hasMatches, localSearchTerm], ([newHasMatches, newSearchTerm], [oldHasMatches]) => {
   if (!newSearchTerm) {
     // 搜索词为空时，隐藏消息
     showNoMatches.value = false
@@ -245,13 +238,23 @@ watch([hasMatches, localSearchTerm], ([newHasMatches, newSearchTerm], [oldHasMat
   // 如果搜索词改变但匹配状态没变，保持当前显示状态不变
 })
 
-// Focus search input when panel becomes visible
-watch(isPanelVisible, async (visible, wasVisible) => {
+function focusSearchInput() {
+  searchInputRef.value?.focus()
+  searchInputRef.value?.select()
+}
+
+// 面板首次按需懒加载挂载时 isPanelVisible 已为 true，immediate watcher 早于模板 ref 绑定执行，
+// 必须在 onMounted（模板 ref 与子组件挂载完成后）立刻聚焦，避免首次按快捷键后焦点留在正文。
+onMounted(() => {
+  if (isPanelVisible.value) {
+    focusSearchInput()
+  }
+})
+
+// 后续显隐切换与面板已打开期间再次按快捷键，由 post watcher 在 v-show 更新可见后拉回焦点或关闭清理。
+watch([isPanelVisible, focusRequestVersion], ([visible], [wasVisible]) => {
   if (visible) {
-    // 面板打开时：聚焦输入框
-    await nextTick()
-    searchInputRef.value?.focus()
-    searchInputRef.value?.select()
+    focusSearchInput()
   } else if (wasVisible) {
     // 面板关闭时：执行清理（无论是通过哪种方式关闭的）
     store.reset()
@@ -259,7 +262,7 @@ watch(isPanelVisible, async (visible, wasVisible) => {
       editor.value.commands.clearSearch()
     }
   }
-})
+}, { flush: 'post' })
 
 // Handlers
 function handleNext() {
