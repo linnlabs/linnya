@@ -48,7 +48,7 @@
 
 `vite.config.mjs` 里还包含一些对开发定位很重要的工程事实：
 
-- **路径别名**：Renderer 可见入口由 `scripts/build/renderer-module-resolution/definitions/rendererModuleResolutionCatalog.ts` 唯一登记；Vite/Vitest 从目录投影，TypeScript 消费生成的 `apps/renderer/tsconfig.paths.generated.json`
+- **路径别名与副作用一致性**：Renderer 可见入口由 `scripts/build/renderer-module-resolution/definitions/rendererModuleResolutionCatalog.ts` 唯一登记；Vite/Vitest 从目录投影，TypeScript 消费生成的 `apps/renderer/tsconfig.paths.generated.json`。由于 Vite 对 `resolve.alias` 产出的绝对路径不读取 `package.json#sideEffects`，`vite.config.mjs` 同时配置 `createPackageSideEffectsResolver` 作为 Rollup `treeshake.moduleSideEffects` 回退，确保别名导入与包内相对导入并发解析时副作用标记和分块哈希一致
 - **开发代理**：`/api` 代理到 `http://127.0.0.1:3000`（TS 后端 Express）
 - **WASM/顶层 await**：启用 `vite-plugin-wasm`，并以 `chrome130` 目标直接使用 Electron Chromium 原生顶层 await 与 esbuild 压缩
 - **dev server headers**：配置了 COOP/COEP（用于 WASM / sharedArrayBuffer 等场景）
