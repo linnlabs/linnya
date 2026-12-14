@@ -45,7 +45,8 @@
 }
 
 /* 菜单项右侧的灰色示例（借用选项的 shortcut 位）：与名称留出间距；不用快捷键的 0.7 透明度，
-   否则在选中行的浅底上低于 3:1。当前项的底色更深，示例换成次要文字色，三套主题下都在 4.5:1 以上。 */
+   否则在选中行的浅底上低于 3:1。当前项的底色更深，示例用次要文字色再向主文字色靠三成：
+   纯次要色在暗色主题选中行悬停时只有 4.33:1。只按语义 token 混色，不按主题写分支。 */
 .base-grid__menu-example {
   margin-inline-start: var(--space-4);
   color: var(--color-text-tertiary);
@@ -53,7 +54,7 @@
 }
 
 .base-grid__menu-example--current {
-  color: var(--color-text-secondary);
+  color: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
 }
 
 /* 详情在右侧打开：侧栏图标左右翻转成“右侧栏”，与应用顶栏右侧栏按钮的画法一致。 */
