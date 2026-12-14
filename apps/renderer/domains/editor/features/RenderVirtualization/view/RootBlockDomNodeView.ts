@@ -21,7 +21,7 @@ import {
   ROOT_BLOCK_DOM_CLASSES,
   ROOT_BLOCK_DOM_NODE_TYPES,
   ROOT_BLOCK_DOM_RENDER_MODES,
-  applyRootBlockColorStyle,
+  applyRootBlockSurfaceColorStyle,
   applyRootBlockContentAttributes,
   clearRootBlockContentClasses,
   createHydratedRootBlockDomShellElements,
@@ -76,7 +76,7 @@ function syncRootBlockDom(shell: RootBlockDomShellElements, node: ProseMirrorNod
   if (contentClass) shell.dom.classList.add(contentClass)
 
   shell.rootBlockEl.setAttribute(ROOT_BLOCK_DOM_ATTRS.nodeType, ROOT_BLOCK_DOM_NODE_TYPES.body)
-  applyRootBlockColorStyle(shell.rootBlockEl, attrs)
+  applyRootBlockSurfaceColorStyle(shell.rootBlockEl, attrs)
 }
 
 function safelyReadRootBlockPos(getPos: (() => number) | undefined): number | null {

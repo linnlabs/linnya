@@ -39,6 +39,14 @@
   position: relative; /* 为遮罩层定位提供参照 */
 }
 
+/* 块背景色与文字色只作用在正文容器上，不铺到修订条、历史对比标题与时间轴。 */
+.root-block > .content {
+  border-radius: var(--radius-md);
+  background-color: var(--root-block-bg, transparent);
+  color: var(--root-block-text, inherit);
+  transition: background-color var(--duration-medium) var(--ease-standard);
+}
+
 /* 
  * 编辑器块通用视觉样式
  * 作用：为所有内容块提供统一的视觉风格
@@ -502,8 +510,8 @@
 }
 
 .code-block pre {
-  /* 使用更深的背景色，与普通背景区分，但不过于刺眼 */
-  background-color: var(--code-block-bg);
+  /* 未设块背景色时保持默认灰底；设置块背景色后改用 --root-block-bg，与段落、引用等块表现一致。 */
+  background-color: var(--root-block-bg, var(--code-block-bg));
   font-family: var(--font-family-mono, "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace); /* 等宽字体 */
   padding: 1em;
   padding-top: 2em; /* 为控件留出空间 */

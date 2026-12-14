@@ -8,7 +8,8 @@
 .code-block-outer .code-block {
   border: var(--border-width-hairline) solid var(--color-border-light);
   border-radius: var(--radius-md);
-  background-color: var(--code-block-bg);
+  /* 优先消费所属根块的背景色变量，未设色时回退到代码块默认灰底。 */
+  background-color: var(--root-block-bg, var(--code-block-bg));
 }
 
 .code-block-outer[data-word-wrap='true'] .code-block pre {
