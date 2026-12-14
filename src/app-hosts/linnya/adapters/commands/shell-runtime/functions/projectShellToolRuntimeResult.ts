@@ -83,6 +83,24 @@ export function projectCommandOutputStore(
       };
 }
 
+/**
+ * 统一判断本次观察窗口是否包含命令实际输出，供 Agent 文本投影与 UI display 共用，
+ * 避免界面把 Host 写给 Agent 的 `(no output)` 占位文本误当作终端输出。
+ */
+export function hasProcessObservationOutput(
+  observation: ProcessOutputObservationWindow,
+): boolean {
+  if (observation.mode === 'pty') {
+    return Boolean(observation.terminal);
+  }
+  return (
+    observation.stdout.length > 0 ||
+    observation.currentLogicalLines.stdout.text.length > 0 ||
+    observation.stderr.length > 0 ||
+    observation.currentLogicalLines.stderr.text.length > 0
+  );
+}
+
 /** Agent 只看稳定纯文本；cursor/coverage 继续由结构化字段表达，不塞进正文。 */
 export function projectProcessObservationText(
   observation: ProcessOutputObservationWindow,
@@ -122,6 +140,7 @@ export function projectProcessObservationText(
 export function projectProcessObservationDisplay(
   observation: ProcessOutputObservationWindow,
 ): CommandToolOutputDisplay {
+  const hasOutput = hasProcessObservationOutput(observation);
   const incompleteReasons: CommandOutputIncompleteReason[] = [];
   if (observation.coverage === 'omitted') {
     incompleteReasons.push('retained_window_omitted');
@@ -135,6 +154,7 @@ export function projectProcessObservationDisplay(
         coverage: observation.coverage,
         outputPhase: observation.outputPhase,
         textProjection: observation.textProjection,
+        hasOutput,
         incompleteReasons,
       }
     : {
@@ -142,6 +162,7 @@ export function projectProcessObservationDisplay(
         coverage: observation.coverage,
         outputPhase: observation.outputPhase,
         textProjection: observation.textProjection,
+        hasOutput,
         incompleteReasons,
         ...(observation.screen ? { screen: observation.screen } : {}),
       };

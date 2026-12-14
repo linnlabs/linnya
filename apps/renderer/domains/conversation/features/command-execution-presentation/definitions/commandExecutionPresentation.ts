@@ -17,9 +17,19 @@ export type CommandExecutionDisplayState =
   | 'rejected'
   | 'failed';
 
+/**
+ * 终端输出区的结构化可用状态，由 Host 的 display.hasOutput 与 command_output_store 投影而来。
+ * 界面按此状态展示本地化空态/不可用说明，不再把写给 Agent 的英文占位文本直接当终端输出。
+ */
+export type CommandExecutionOutputState =
+  | 'present'
+  | 'empty'
+  | 'unavailable';
+
 interface CommandExecutionPresentationBase {
   readonly state: CommandExecutionDisplayState;
   readonly observation: string;
+  readonly outputState?: CommandExecutionOutputState;
   readonly display?: CommandToolOutputDisplay;
   readonly terminal?: ShellToolTerminalSummary;
   readonly executionFacts?: CommandExecutionPresentationFactsV1;

@@ -95,10 +95,14 @@ function mergeProcessUpdate(
           : {}),
       }
     : shell.executionFacts;
+  // 后续 poll/wait 本次没有新输出时，不能把原卡片已展示过的真实输出冲刷成空态或占位文案。
+  const keepPreviousOutput = process.outputState === 'empty' && shell.outputState === 'present';
+  const nextOutputState = keepPreviousOutput ? shell.outputState : process.outputState;
   return {
     ...shell,
     state: process.state,
-    observation: process.observation || shell.observation,
+    observation: keepPreviousOutput ? shell.observation : (process.observation || shell.observation),
+    ...(nextOutputState ? { outputState: nextOutputState } : {}),
     ...(display ? { display } : {}),
     ...(process.terminal ? { terminal: process.terminal } : {}),
     ...(process.nextCursor !== undefined ? { nextCursor: process.nextCursor } : {}),

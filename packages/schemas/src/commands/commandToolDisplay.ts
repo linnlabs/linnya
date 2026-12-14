@@ -77,6 +77,8 @@ export const CommandToolOutputDisplaySchema = z.discriminatedUnion('mode', [
     coverage: z.enum(['complete', 'omitted']),
     outputPhase: z.enum(['open', 'closed']),
     textProjection: z.enum(['available', 'failed']),
+    /** 此次观察窗口是否包含命令实际输出；界面据此与写给 Agent 的占位文案区分，避免靠英文字符串判断。 */
+    hasOutput: z.boolean().optional(),
     incompleteReasons: z.array(CommandOutputIncompleteReasonSchema).readonly().optional(),
   }).strict(),
   z.object({
@@ -84,6 +86,8 @@ export const CommandToolOutputDisplaySchema = z.discriminatedUnion('mode', [
     coverage: z.enum(['complete', 'omitted']),
     outputPhase: z.enum(['open', 'closed']),
     textProjection: z.enum(['available', 'failed']),
+    /** 此次观察窗口是否包含终端实际输出；界面据此与写给 Agent 的占位文案区分，避免靠英文字符串判断。 */
+    hasOutput: z.boolean().optional(),
     incompleteReasons: z.array(CommandOutputIncompleteReasonSchema).readonly().optional(),
     screen: PtyTerminalScreenProjectionSchema.optional(),
   }).strict(),
