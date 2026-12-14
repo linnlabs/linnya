@@ -4,6 +4,8 @@ Electron Main 实现 Web 领域的 `WebPageRenderer` 窄 port，使用独立临�
 它不复用主窗口的登录态，不提供浏览器自动化，也不绕过验证码或登录要求。
 Web 的读取阶梯、正文质量和来源合同见 [`Web README`](../../tools/web/README.md)。
 
+HTTP 首跳已有合格正文时，同源框、隐藏正文与待加载内容只触发一次可选渲染。渲染不可用或失败（含渲染端 403）由 Web 读取阶梯交付原 HTTP 正文并标记 `render_fallback`。Worker 仍报告真实失败，取消、总时限和策略拒绝照常生效。首跳首页不能代替 SPA hash 目标页。
+
 ## 导航与请求准入
 
 主框架初次导航提交前（`did-navigate` 之前）收到的服务端 HTTP 重定向（`will-redirect`）在满足最多 5 跳与公共可解析注册域准入（拒绝 IP、localhost、凭据与危险协议）时放行，逐跳仍执行 session `onBeforeRequest` URL/DNS 准入；初次提交后即锚定到提交地址，后续导航与提交后跳转仅允许留在同一注册域。

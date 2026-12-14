@@ -62,14 +62,6 @@ function isCompleteShortNoticeWithDocument(result: WebReadResult): boolean {
 }
 
 function findReadabilityEscalationReason(result: WebReadResult): WebReadEscalationReason | undefined {
-  // 同源内容 iframe、主区隐藏待揭示正文与半静态水合壳允许越过 metadata_only 终态，
-  // 交由本地 Chromium 渲染一次；纯附件目录与跨源 iframe 保持 metadata_only 终态。
-  if (
-    result.renderMode === 'http'
-    && HTTP_DYNAMIC_ESCALATION_WARNINGS.some((warning) => result.warnings.includes(warning))
-  ) {
-    return 'js_required';
-  }
   // metadata_only 是有意返回的终态：正文未取得，但页面元数据/正式资源已经
   // 通过本地抽取器捕获。继续升级只会重复请求同一页，不能把资源变成正文。
   if (result.warnings.includes('metadata_only') && !result.warnings.includes('js_shell')) {
@@ -107,18 +99,25 @@ export function assessWebReadQuality(result: WebReadResult): WebReadQualityAsses
     };
   }
 
-  const reason = findReadabilityEscalationReason(result);
+  // 先独立判断可引用性。纯资源页虽可作为终态交付，但没有可供回退的正文。
+  const dynamic = result.renderMode === 'http'
+    && HTTP_DYNAMIC_ESCALATION_WARNINGS.some(warning => result.warnings.includes(warning));
+  const qualityReason = findReadabilityEscalationReason(result);
+  const reason = dynamic ? 'js_required' : qualityReason;
+  const canDeliverBody = !qualityReason && !result.warnings.includes('metadata_only') && !result.blockedReason;
+  const optionalRender = dynamic ? 'dynamic' : shouldRenderEmbeddedCode(result) ? 'code' : undefined;
   return {
     shouldEscalate: reason !== undefined,
     ...(reason ? { reason } : {}),
+    ...(canDeliverBody && optionalRender ? { optionalRender } : {}),
     ...(result.qualityScore !== undefined ? { qualityScore: result.qualityScore } : {}),
   };
 }
 
 /** 已有可读正文，仅在首跳缺少整块示例时尝试补取；其他升级原因由正常阶梯处理。 */
-export function shouldRenderEmbeddedCode(result: WebReadResult): boolean {
+function shouldRenderEmbeddedCode(result: WebReadResult): boolean {
   return result.renderMode === 'http' && result.warnings.includes('embedded_code_pending')
-    && !result.warnings.includes('metadata_only') && !hasFencedCode(result);
+    && !hasFencedCode(result);
 }
 
 function hasFencedCode(result: WebReadResult): boolean {

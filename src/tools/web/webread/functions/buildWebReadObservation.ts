@@ -188,6 +188,9 @@ export function buildWebReadObservation(params: BuildWebReadObservationParams): 
     ...(params.warnings && params.warnings.length > 0
       ? [
           `Extraction flags: ${params.warnings.join(', ')}. These are extraction heuristics, not a source reliability or completeness verdict. Check the captured passage and table context before citing a key claim.`,
+          ...(params.warnings.includes('render_fallback')
+            ? ['Rendering was unavailable or did not yield usable text. This is the HTTP page as received. Dynamic content may be missing.']
+            : []),
           ...(params.warnings.includes('embedded_frame_blocked')
             ? ['The public page was readable. An embedded frame required access verification and its contents were omitted.']
             : []),
