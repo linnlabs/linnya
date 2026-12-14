@@ -14,9 +14,13 @@ function rowSignature(row: Element): string | undefined {
   return cells.length >= 2 ? JSON.stringify(cells) : undefined;
 }
 
+// 规范化后仍嵌在单元格内的表格归属于外表，独立补取或去重会把数值从对应项目里移走。
+function isStandaloneTable(table: Element): boolean {
+  return !table.parentElement?.closest('table') && !table.querySelector('table');
+}
+
 function isDataTable(table: Element): boolean {
-  // 老式页面用嵌套 table 排版；只接受叶子数据表，不能把整页布局当正文。
-  if (table.querySelector('table') || table.matches('[role="presentation"], [role="none"]')) return false;
+  if (!isStandaloneTable(table) || table.matches('[role="presentation"], [role="none"]')) return false;
   const rows = [...table.querySelectorAll('tr')];
   const multiCellRows = rows.filter(row => [...row.children]
     .filter(cell => normalizeExtractedText(cell.textContent)).length >= 2);
@@ -70,7 +74,7 @@ export function extractTabularContext(element: Element | undefined, captured: Ta
   const context = element.ownerDocument.createElement('div');
   context.appendChild(element.cloneNode(true));
   for (const table of context.querySelectorAll('table')) {
-    if (table.querySelector('table')) continue;
+    if (!isStandaloneTable(table)) continue;
     const rows = [...table.querySelectorAll('tr')].map(rowSignature)
       .filter((signature): signature is string => signature !== undefined);
     // 共用表头/单行重合不代表同一张表；残表的全部实际数据必须来自同一捕获。

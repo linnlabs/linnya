@@ -26,7 +26,8 @@ const logger = new Logger('WebReadCache');
 //     旧条目可能缺表格列或把可读页面记成访问受阻。
 // 16：HTTP 首页不能代表重定向后的客户端路由；旧正文也可能遗漏内嵌内容或错置虚拟表格列。
 // 17：旧快照可能缺少嵌入示例代码，或只有门户的布局模板。
-const WEB_READ_CACHE_ROUTE_VERSION = 17;
+// 18：旧快照可能拆散含子表的二维数据表，或把一次性加载的长文标为懒加载不全。
+const WEB_READ_CACHE_ROUTE_VERSION = 18;
 const DEFAULT_LOCAL_PROVIDER_IDENTITY = 'local_http';
 const DEFAULT_RENDER_PROVIDER_IDENTITY = 'local_render';
 

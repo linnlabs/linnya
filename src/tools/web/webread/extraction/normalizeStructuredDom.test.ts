@@ -139,9 +139,39 @@ describe('结构化 DOM 规范化（布局表展平与 ARIA 表格）', () => {
     expect(assessWebReadQuality(result)).toMatchObject({ shouldEscalate: true, reason: 'js_required' });
   });
 
+  it.each(['main', 'div'])('在 %s 中保留无表头外表，内表仍归属对应项目的单位列', container => {
+    const html = `<${container}><h1>年度工程表</h1><table>
+      <tr><td>序号</td><td>项目名称</td><td>承担单位</td></tr>
+      <tr><td>1</td><td>城市更新</td><td>甲区住建局</td></tr>
+      <tr><td>2</td><td>水库工程</td><td>乙县水务局</td></tr>
+      <tr><td>3</td><td>乡村道路提升</td><td><table>
+        <tr><td>主办</td><td>丙镇政府</td></tr><tr><td>协办</td><td>丁村委会</td></tr>
+      </table></td></tr>
+      <tr><td>4</td><td>学校修缮</td><td>戊市教育局</td></tr>
+    </table></${container}>`;
+    const doc = load(extractArticle(html).text);
+    const rows = doc('table').first().children('tbody').children('tr');
+    expect(rows).toHaveLength(5);
+    expect(rows.eq(3).children().map((_, cell) => doc(cell).text().trim()).get().slice(0, 2)).toEqual(['3', '乡村道路提升']);
+    const units = rows.eq(3).children().eq(2).children('table');
+    expect(units.find('tr td:last-child').map((_, cell) => doc(cell).text()).get()).toEqual(['丙镇政府', '丁村委会']);
+    expect(rows.eq(4).children().eq(2).text()).toBe('戊市教育局');
+  });
+
+  it('没有声明主区时，内表的数值行仍与外表项目对应', () => {
+    const html = `<table><tr><td>工程项目</td><td>分期支出</td></tr>
+      <tr><td>道路提升</td><td><table><tr><td>一期</td><td>110</td></tr>
+        <tr><td>二期</td><td>220</td></tr><tr><td>三期</td><td>330</td></tr></table></td></tr>
+      <tr><td>学校修缮</td><td>待公布</td></tr></table>`;
+    const doc = load(extractArticle(html).text);
+    expect(doc('table table')).toHaveLength(1);
+    expect(doc('table table').parent().prev().text()).toBe('道路提升');
+    expect(doc('table table tr').last().text()).toContain('330');
+  });
+
   it('安全展平旧式多层嵌套布局表，同时完整保留内层数据表与纯 td 数值表', () => {
     const legacyHtml = `<!doctype html><html><head><title>旧式CMS公告页</title></head><body>
-      <table width="100%"><tr><td>
+      <table width="100%"><tr><td>政务信息公开平台</td></tr><tr><td>
         <table width="960"><tr>
           <td><div class="sidebar"><p>栏目导航</p></div></td>
           <td><div class="article-body">
