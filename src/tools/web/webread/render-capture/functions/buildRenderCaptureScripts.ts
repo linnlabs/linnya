@@ -1,3 +1,4 @@
+import { BARRIER_MIN_MAIN_TEXT, CAPTCHA_BADGE_SELECTOR, CAPTCHA_SELECTOR, PASSWORD_SELECTOR } from '../definitions/renderCaptureContract';
 import { READABLE_DOM_SCRIPT } from './readableDomScript';
 
 export { buildReadinessSampleScript, buildScrollProbeScript, buildScrollStepScript } from './buildRenderProbeScripts';
@@ -12,10 +13,10 @@ export { buildReadinessSampleScript, buildScrollProbeScript, buildScrollStepScri
 export function buildDomCaptureScript(): string {
   return `(() => {
 ${READABLE_DOM_SCRIPT}
-  var CAPTCHA_SELECTOR = '[id*="captcha" i], [class*="captcha" i], [data-sitekey], iframe[src*="recaptcha" i], iframe[src*="hcaptcha" i], iframe[src*="turnstile" i]';
-  // reCAPTCHA v3 的角标只表示页面接入了评分，不向访问者出题，不是访问屏障。
-  var CAPTCHA_BADGE_SELECTOR = '.grecaptcha-badge';
-  var BARRIER_MIN_MAIN_TEXT = 500;
+  var CAPTCHA_SELECTOR = ${JSON.stringify(CAPTCHA_SELECTOR)};
+  var CAPTCHA_BADGE_SELECTOR = ${JSON.stringify(CAPTCHA_BADGE_SELECTOR)};
+  var PASSWORD_SELECTOR = ${JSON.stringify(PASSWORD_SELECTOR)};
+  var BARRIER_MIN_MAIN_TEXT = ${BARRIER_MIN_MAIN_TEXT};
   var LOGIN_GATE_RE = /(?:登录(?:后?(?:查看|阅读|继续|解锁))|请先登录|立即登录|扫码登录|账号登录|sign\\s+in\\s+to\\s+(?:continue|read|view)|log\\s+in\\s+to\\s+(?:continue|read|view)|create\\s+an?\\s+account\\s+to\\s+continue)/i;
   var VOID_TAGS = { AREA: 1, BASE: 1, BR: 1, COL: 1, EMBED: 1, HR: 1, IMG: 1, INPUT: 1, LINK: 1, META: 1, PARAM: 1, SOURCE: 1, TRACK: 1, WBR: 1 };
   // 上限只为防止病态页面拖垮渲染进程；真实的长表格（数千行）和深层嵌套页面应当完整采集。
@@ -61,10 +62,11 @@ ${READABLE_DOM_SCRIPT}
   }
 
   function findVisibleOverlayAncestor(el, doc) {
+    var overlay = null;
     for (var p = el; p && p.nodeType === 1 && p !== doc.body && p !== doc.documentElement; p = p.parentElement) {
-      if (isOverlayElement(p, doc) && isVisiblyRendered(p, doc)) return p;
+      if (isOverlayElement(p, doc) && isVisiblyRendered(p, doc)) overlay = p;
     }
-    return null;
+    return overlay;
   }
 
   /**
@@ -81,9 +83,9 @@ ${READABLE_DOM_SCRIPT}
     return hits;
   }
 
-  function isViewportObscured(doc) {
+  function isViewportObscured(doc, overlay) {
     var hits = viewportHits(doc);
-    return hits.length === 0 || hits.filter(function (hit) { return hit && findVisibleOverlayAncestor(hit, doc); }).length >= 5;
+    return hits.length === 0 || hits.filter(function (hit) { return hit && overlay.contains(hit); }).length >= 5;
   }
 
   function foregroundFrameBarrier(doc) {
@@ -104,24 +106,19 @@ ${READABLE_DOM_SCRIPT}
     if (!doc || !doc.body) return null;
     var layoutActive = hasLayoutEngine(doc);
     var contentThin = mainTextLen < BARRIER_MIN_MAIN_TEXT;
-    var obscuredCache = null;
-    function contentBlocked() {
-      if (contentThin) return true;
-      if (obscuredCache === null) obscuredCache = isViewportObscured(doc);
-      return obscuredCache;
+    var hasMain = doc.querySelector(MAIN_SELECTOR) !== null;
+    function blocksReading(control) {
+      if (!isVisiblyRendered(control, doc)) return false;
+      // 角落卡片不能借用其他浮层的遮挡面积，短通知也必须做同样的命中测试。
+      var overlay = findVisibleOverlayAncestor(control, doc);
+      if (overlay) return isViewportObscured(doc, overlay);
+      return contentThin && !isElementInChrome(control, doc) && (!hasMain || control.closest(MAIN_SELECTOR));
     }
-    var captchaNodes = doc.querySelectorAll ? doc.querySelectorAll(CAPTCHA_SELECTOR) : [];
-    for (var c = 0; c < captchaNodes.length; c += 1) {
-      var cap = captchaNodes[c];
-      if (cap.closest && cap.closest(CAPTCHA_BADGE_SELECTOR)) continue;
-      if (!isVisiblyRendered(cap, doc)) continue;
-      if (contentThin || (findVisibleOverlayAncestor(cap, doc) && contentBlocked())) return 'captcha';
+    for (var cap of doc.querySelectorAll(CAPTCHA_SELECTOR)) {
+      if (!cap.closest(CAPTCHA_BADGE_SELECTOR) && blocksReading(cap)) return 'captcha';
     }
-    var pwNodes = doc.querySelectorAll ? doc.querySelectorAll('input[type="password"]') : [];
-    for (var p = 0; p < pwNodes.length; p += 1) {
-      var pw = pwNodes[p];
-      if (!isVisiblyRendered(pw, doc)) continue;
-      if (contentThin || (findVisibleOverlayAncestor(pw, doc) && contentBlocked())) return 'login_required';
+    for (var pw of doc.querySelectorAll(PASSWORD_SELECTOR)) {
+      if (blocksReading(pw)) return 'login_required';
     }
     var overlayCandidates = doc.querySelectorAll
       ? doc.querySelectorAll('[role="dialog"], [role="alertdialog"], [aria-modal="true"], div, section, aside, form')
@@ -135,7 +132,7 @@ ${READABLE_DOM_SCRIPT}
         if (!isDialog && (r.width < 200 || r.height < 120)) continue;
       }
       var overlayText = (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
-      if (overlayText && overlayText.length <= 2000 && LOGIN_GATE_RE.test(overlayText) && contentBlocked()) {
+      if (overlayText && overlayText.length <= 2000 && LOGIN_GATE_RE.test(overlayText) && isViewportObscured(doc, el)) {
         return 'login_required';
       }
     }

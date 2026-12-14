@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { serveAccessBarrierPage, verifyAccessBarriers } from './access-barriers';
 import { serveEmbeddedNotice, verifyEmbeddedNotice } from './embedded-notice';
 import { WebReadResultSchema } from '@app/schemas';
 import { app } from 'electron';
@@ -84,6 +85,7 @@ async function run(): Promise<void> {
         </script>`);
       return;
     }
+    if (serveAccessBarrierPage(route, response)) return;
     if (serveEmbeddedNotice(route, response)) return;
     if (route === '/short-notice') {
       response.writeHead(302, { Location: '/spa-hash#/notice/b' });
@@ -1038,6 +1040,7 @@ async function run(): Promise<void> {
       assert.equal(tutorial.selectedProvider, 'local_render');
       assert.match(tutorial.readResult.content, /This tutorial explains/);
       assert.match(tutorial.readResult.content, /```(?:typescript)?\nfunction quote\(\) \{\n\n  return 42;\n\}\n```/);
+      await verifyAccessBarriers(origin, localHttp, phase2RenderProvider);
       await verifyEmbeddedNotice(origin, localHttp, phase2RenderProvider);
       const delayed = await phase2RenderProvider.read({ url: `${origin}/jsonp-blank` });
       assert.match(delayed.content, /JSONP ANNOUNCEMENT ROW 30/);

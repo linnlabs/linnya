@@ -395,6 +395,22 @@ describe('浏览器采集脚本行为与严格四步顺序', () => {
     expect(payload!.html).toContain('这是一段任何人都能读到的公开正文内容');
   });
 
+  it.each([
+    ['顶栏密码框', '<header><input type="password"></header>', '<main>公开通知</main>', undefined],
+    ['页脚验证码', '<footer><input class="captcha-code"></footer>', '<main>公开通知</main>', undefined],
+    ['正文外表单', '<form><input type="password"></form>', '<article>公开通知</article>', undefined],
+    ['无主区的顶栏', '<header><input type="password"></header>', '<p>公开通知</p>', undefined],
+    ['角标', '', '<main>公开通知<div class="grecaptcha-badge"></div></main>', undefined],
+    ['长导航中的登录页', `<nav>${'站点导航'.repeat(150)}</nav>`, '<main>请登录<input type="password"></main>', 'login_required'],
+    ['长页脚中的验证页', `<footer>${'站点说明'.repeat(150)}</footer>`, '<main><div class="Captcha">验证码</div></main>', 'captcha'],
+  ] as const)('%s 在静态抽取与渲染采集中的判定一致', (_, chrome, main, expected) => {
+    const html = `<!doctype html><html><body>${chrome}${main}</body></html>`;
+    const payload = parseBrowserCapturePayload(createDomSandbox(html).run(buildDomCaptureScript()));
+    expect(payload).not.toBeNull();
+    expect.soft(payload?.accessBarrier).toBe(expected);
+    expect(extractArticle(html).accessBarrier).toBe(expected);
+  });
+
   it('正文不足时，验证码与密码框仍判为访问屏障', () => {
     const captcha = createDomSandbox(
       `<!doctype html><html><body><main><p>请完成验证</p>

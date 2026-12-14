@@ -7,7 +7,8 @@ import { READABLE_MAIN_SELECTOR } from '../render-capture/definitions/renderCapt
 import { extractDatedRegionList } from './extractDatedRegionList';
 import { extractPortalHeadlines, extractPortalStoryFeed, isPortalHome } from './extractPortalHeadlines';
 import { parseCanonicalHtmlDocument } from './parseCanonicalHtmlDocument';
-import { isExplicitlyHidden, prepareReadableDocument } from './prepareReadableDocument';
+import { detectStaticAccessBarrier } from './detectStaticAccessBarrier';
+import { prepareReadableDocument } from './prepareReadableDocument';
 import { renderReadableMarkdown } from './renderReadableMarkdown';
 import { extractPageResources } from './extractPageResources';
 import { extractPageImages } from './extractPageImages';
@@ -196,19 +197,6 @@ function clampScore(value: number): number {
   return Math.max(0, Math.min(1, Math.round(value * 100) / 100));
 }
 
-function detectAccessBarrier(document: Document, bodyTextLength: number): WebPageAccessBarrier | undefined {
-  // 常规页面经常嵌入不可见验证或登录组件；只在正文稀疏时把明确 DOM 标记视为访问屏障。
-  if (bodyTextLength >= 500) return undefined;
-  const captchaMarkers = document.querySelectorAll(
-    '[id*="captcha"], [class*="captcha"], iframe[src*="recaptcha"], iframe[src*="hcaptcha"], [data-sitekey]',
-  );
-  for (const marker of captchaMarkers) if (!isExplicitlyHidden(marker)) return 'captcha';
-  for (const input of document.querySelectorAll('input[type="password"]')) {
-    if (!isExplicitlyHidden(input)) return 'login_required';
-  }
-  return undefined;
-}
-
 function extractArticleBaseline(
   html: string,
   options: ExtractArticleOptions = {},
@@ -224,7 +212,7 @@ function extractArticleBaseline(
   const tableRowCount = document.querySelectorAll('table tr').length;
   const listItemCount = document.querySelectorAll('li').length;
   const scriptCount = document.querySelectorAll('script').length;
-  const accessBarrier = detectAccessBarrier(document, bodyTextLength);
+  const accessBarrier = detectStaticAccessBarrier(document);
   const resourcesByUrl = new Map(
     extractPageResources(document, options.url, { anchors: false })
       .map(resource => [resource.url, resource] as const),
