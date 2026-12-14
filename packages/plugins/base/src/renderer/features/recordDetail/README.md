@@ -13,7 +13,9 @@
 | [`functions/recordHistoryView.ts`](./functions/recordHistoryView.ts) | 把 `source.readHistory` 的账目换成详情栏条目：执行者名称、时间、整行动作说明、按当前表头的列名，以及哪些旧值可以恢复 |
 | [`orchestration/useRecordHistory.ts`](./orchestration/useRecordHistory.ts) | 切行或行版本变化时重读改动记录，丢弃过期回包 |
 | [`orchestration/useRecordDetailWidth.ts`](./orchestration/useRecordDetailWidth.ts) | 左缘把手的拖动与键盘调宽、松手后存到本机、观察所在横向区宽度决定是否浮起 |
-| [`orchestration/useRecordDetail.ts`](./orchestration/useRecordDetail.ts) | 读取当前记录全部列（含隐藏列）、按当前视图顺序切换上下条、经 `source.readBacklinks` 读取被引用列表，以及复用网格 `useGridEditController` 执行就地编辑与版本冲突处理 |
+| [`orchestration/readRecordDetail.ts`](./orchestration/readRecordDetail.ts) | 定位、计数并读取单条记录（含全部可见与隐藏列及按容器全表回读的兜底），供面板刷新与打开前预读共用 |
+| [`orchestration/useRecordDetailOpen.ts`](./orchestration/useRecordDetailOpen.ts) | 打开详情前的预读、慢读兜底（超过 150ms 移交在途读取并显示读取态）、代次防竞态与同一行去重 / 跨分组重定位 |
+| [`orchestration/useRecordDetail.ts`](./orchestration/useRecordDetail.ts) | 接纳预读结果或实时读取当前记录全部列（含隐藏列）、按当前视图顺序切换上下条、经 `source.readBacklinks` 读取被引用列表，以及复用网格 `useGridEditController` 执行就地编辑与版本冲突处理 |
 | [`ui/BaseRecordDetailPanel.vue`](./ui/BaseRecordDetailPanel.vue) | 基于 `@linnya/renderer-ui` `DETAIL_PANE_CLASSES` 的详情栏根组件：标题原位编辑、头部导航与“更多”、字段区、被引用分区、字段浮层 |
 | [`ui/BaseRecordDetailHistory.vue`](./ui/BaseRecordDetailHistory.vue) | 改动记录分区：倒序列出谁、何时、哪列从什么改成什么，Agent 改的可打开对话，悬停显示“恢复这个值” |
 | [`ui/BaseRecordDetailFieldRow.vue`](./ui/BaseRecordDetailFieldRow.vue) | 单列字段项（左列 12px 列类型图标与字段名、右列字段值；长文本与图片名在上、值在下），直接复用网格的 `GridCellEditorRegistry`、`BaseGridCellDisplay`、`BaseGridCellEditor`（`layout="in-flow"`）与 `BaseGridCellSourceBadge` |

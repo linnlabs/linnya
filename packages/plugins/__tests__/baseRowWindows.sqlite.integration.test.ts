@@ -589,6 +589,96 @@ it('navigates expanded groups in screen order while backlinks retain container o
   expect(await collapsed.locate({ containerId: p.tableId, sorts: [] }, first.id)).toBe(1);
 });
 
+it('tracks and switches group occurrences for a multi-select row appearing in two expanded groups', async ({
+  onTestFinished,
+}) => {
+  const p = await baseProject();
+  onTestFinished(p.close);
+  const { editLayout } = await import('../base/src/backend/features/baseDocument/editLayout');
+  editLayout(p.db, p.projectId, p.tableId, 1, {
+    kind: 'bind',
+    columns: [
+      { columnId: 'vendor', type: 'text', label: '供应商', settings: { multiline: true } },
+      { columnId: 'price', type: 'number', label: '报价', settings: { decimalPlaces: 2 } },
+      { columnId: 'stage', type: 'status' },
+      { columnId: 'link', type: 'relation' },
+      {
+        columnId: 'tags',
+        type: 'multi_select',
+        label: '标签',
+        options: [
+          { id: 'alpha', name: '甲' },
+          { id: 'beta', name: '乙' },
+        ],
+      },
+    ],
+  });
+  const created = p.records.writeBatch([
+    {
+      kind: 'create',
+      containerId: p.tableId,
+      positionKey: '0',
+      expectedRevision: 0,
+      cells: { vendor: { value: '仅甲' }, tags: { value: ['alpha'] } },
+    },
+    {
+      kind: 'create',
+      containerId: p.tableId,
+      positionKey: '1',
+      expectedRevision: 0,
+      cells: { vendor: { value: '双标签' }, tags: { value: ['alpha', 'beta'] } },
+    },
+    {
+      kind: 'create',
+      containerId: p.tableId,
+      positionKey: '2',
+      expectedRevision: 0,
+      cells: { vendor: { value: '仅乙' }, tags: { value: ['beta'] } },
+    },
+  ]);
+  if (created.kind !== 'written') throw new Error(created.failure.kind);
+  const { createBaseRows } = await import('../base/src/backend/features/rowWindow/runtime');
+  const { groupedDetail } = await import(
+    '../base/src/renderer/features/baseDocument/groupedDetail'
+  );
+  const { buildGroupSections } = await import(
+    '../base/src/renderer/features/grid/functions/gridGrouping'
+  );
+  const { source } = createBaseRows(p.open)(p.db, p.projectId);
+  const query = { containerId: p.tableId, sorts: [], filter: { kind: 'all', terms: [] } } as const;
+  const { groups } = await source.groups(query, 'tags');
+  const { sections } = buildGroupSections(groups, new Set());
+  const shared = created.receipts[1];
+  const firstSection = sections[0];
+  const secondSection = sections[1];
+  let activeCell: { rowId: string | null; rowIndex: number } | null = {
+    rowId: shared.id,
+    rowIndex: firstSection.endFlatIndex,
+  };
+  const view = groupedDetail(source, { columnId: 'tags' }, sections, () => activeCell);
+
+  // 从第一组打开双标签行，再经单行 readWindow 走到相邻第二组的同一行。
+  expect(await view.count(query)).toBe(4);
+  expect(await view.locate(query, shared.id)).toBe(1);
+  expect(view.getCurrentGroupKeyId(shared.id)).toBe(firstSection.keyId);
+
+  const nextPage = await view.readWindow({
+    ...query,
+    columnIds: ['vendor'],
+    window: { kind: 'range', start: 2, limit: 1 },
+  });
+  expect(nextPage.rows[0]?.rowId).toBe(shared.id);
+  expect(view.getCurrentGroupKeyId(shared.id)).toBe(secondSection.keyId);
+  // 内部刷新仍记住刚浏览到的第二组，不跳回第一组。
+  expect(await view.locate(query, shared.id)).toBe(2);
+
+  // 从视图显式点回第一组里的同一行，清除旧记忆后回到第一组位置。
+  activeCell = { rowId: shared.id, rowIndex: firstSection.endFlatIndex };
+  view.preferActiveGroup();
+  expect(await view.locate(query, shared.id)).toBe(1);
+  expect(view.getCurrentGroupKeyId(shared.id)).toBe(firstSection.keyId);
+});
+
 it('saves each card view through the renderer transport and rejects an outdated editor', async ({
   onTestFinished,
 }) => {

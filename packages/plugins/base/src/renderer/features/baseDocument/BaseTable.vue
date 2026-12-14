@@ -13,9 +13,9 @@ import { BaseBoardView, resolveBoardGroupColumn } from '../board';
 import { BaseGalleryView } from '../gallery';
 import { useRecoveredGeneration } from './recoveredGeneration';
 import { restoreVisibleSlots } from './visibleColumnSlots';
-import { groupedDetail } from './groupedDetail';
+import { groupedDetail, resolveGroupKeyIdForCell, type GroupedDetailSource } from './groupedDetail';
 import { cardFieldLayout } from './cardFieldLayout';
-import { BaseRecordDetailPanel } from '../recordDetail';
+import { BaseRecordDetailPanel, useRecordDetailOpen } from '../recordDetail';
 import { withSavedRelativeDates } from './useViewSettings';
 import { useViewFind } from './useViewFind';
 import { useLocalization } from '@app/localization';
@@ -78,19 +78,6 @@ const activeView = computed(() =>
     : props.view?.type === 'gallery'
       ? gallery.value
       : grid.value
-);
-const detailRow = shallowRef<string | null>(props.initialRowId ?? null);
-watch(
-  () => props.initialRowId,
-  id => {
-    if (id) detailRow.value = id;
-  }
-);
-watch(
-  () => props.view?.id,
-  () => {
-    detailRow.value = null;
-  }
 );
 const restoreGridFocus = () => grid.value?.focusActiveCell();
 watch(
@@ -206,12 +193,53 @@ watch(
 const tableWindow = computed(() => props.table && (isGrid.value
   ? { ...props.table, windowRevision: props.windowRevision }
   : { ...props.table, sorts: windowSorts.value }));
-const detailOccurrence = shallowRef(0);
-function selectDetail(id: string) {
-  // 同一行可在相邻的两个多选组出现；这次导航仍需要让面板重新接纳位置。
-  if (id === detailRow.value) detailOccurrence.value++;
-  detailRow.value = id;
-}
+const detailController = useRecordDetailOpen({
+  resolveTable: () => detailTable.value,
+  columns: () => props.columns ?? [],
+  hiddenColumns: () => tableWindow.value?.hiddenColumns ?? [],
+  resolveTargetOccurrenceKey: rowId => {
+    const group = props.view?.type === 'grid' && props.view.group;
+    const handle = grid.value;
+    if (!group || !handle) return null;
+    return resolveGroupKeyIdForCell(handle.getGroups(), handle.getSelectionState().active, rowId);
+  },
+  resolveCurrentOccurrenceKey: rowId =>
+    groupedDetailSource.value?.getCurrentGroupKeyId(rowId) ?? null,
+  prepareOpenFromView: () => {
+    groupedDetailSource.value?.preferActiveGroup();
+  },
+});
+const detailRow = detailController.detailRow;
+const groupedDetailSource = computed<GroupedDetailSource | null>(() => {
+  const table = tableWindow.value;
+  if (!table || !detailController.active.value) return null;
+  const group = props.view?.type === 'grid' && props.view.group;
+  const handle = grid.value;
+  if (!group || !handle) return null;
+  const source = props.detailSource ?? table.source;
+  return groupedDetail(source, group, handle.getGroups(), () => handle.getSelectionState().active);
+});
+const detailTable = computed(() => {
+  const table = tableWindow.value;
+  if (!table || !detailController.active.value) return;
+  return {
+    ...table,
+    source: groupedDetailSource.value ?? props.detailSource ?? table.source,
+  };
+});
+watch(
+  () => props.initialRowId,
+  id => {
+    if (id) detailController.openFromView(id);
+  },
+  { immediate: true, flush: 'post' }
+);
+watch(
+  () => props.view?.id,
+  () => {
+    detailController.close();
+  }
+);
 const reviewView = computed<BaseReviewView | undefined>(() => {
   const table = tableWindow.value;
   if (!table) return;
@@ -239,7 +267,7 @@ const review = useBaseAgentReview({
       if (located === 'blocked') return 'blocked';
       return located === 'focused' ? 'viewed' : 'unavailable';
     }
-    selectDetail(target.rowId);
+    detailController.openFromView(target.rowId);
     return 'detail';
   },
 });
@@ -262,7 +290,6 @@ useFloatingNoticeLift({ layer: () => fallbackNoticeLayer.value, review: () => fa
 const reviewColumns = computed(() =>
   new Map(allColumns.value.map(column => [column.id, column.label]))
 );
-const detailOpen = computed(() => Boolean(detailRow.value));
 // 详情“更多”菜单的动作交给当前活动视图（表格/看板/画廊）执行，共享行操作与底部浮层撤回提示。
 function runActiveRecordAction(
   record: { readonly rowId: string; readonly version: number },
@@ -270,20 +297,6 @@ function runActiveRecordAction(
 ): Promise<string | null> {
   return activeView.value?.runRecordAction?.(record, action) ?? Promise.resolve(null);
 }
-const detailTable = computed(() => {
-  const table = tableWindow.value;
-  if (!table || !detailOpen.value) return;
-  const source = props.detailSource ?? table.source;
-  const group = props.view?.type === 'grid' && props.view.group;
-  const handle = grid.value;
-  return {
-    ...table,
-    source:
-      group && handle
-        ? groupedDetail(source, group, handle.getGroups(), () => handle.getSelectionState().active)
-        : source,
-  };
-});
 const allColumns = computed(() => [
   ...(props.columns ?? []),
   ...(props.table?.hiddenColumns ?? []),
@@ -460,7 +473,7 @@ defineExpose({ dismissCellSelection });
         :group-column-id="view.group?.columnId"
         :editor-registry="editorRegistry"
         :translate="translate"
-        @open-row-detail="selectDetail"
+        @open-row-detail="detailController.openFromView"
         @update:group-column-id="emit('settings', { group: { columnId: $event } })"
         @update:card-column-ids="saveCardFields"
         @clear-filter="clearActiveFilter"
@@ -481,7 +494,7 @@ defineExpose({ dismissCellSelection });
         :cover-column-id="view.coverColumnId === undefined ? autoCover : view.coverColumnId"
         :editor-registry="editorRegistry"
         :translate="translate"
-        @open-row-detail="selectDetail"
+        @open-row-detail="detailController.openFromView"
         @update:cover-column-id="emit('settings', { coverColumnId: $event })"
         @update:card-column-ids="saveCardFields"
         @clear-filter="clearActiveFilter"
@@ -508,7 +521,7 @@ defineExpose({ dismissCellSelection });
           :show-import-csv="true"
           @import-csv="emit('importCsv')"
           @open-model-settings="emit('openModelSettings')"
-          @open-row-detail="selectDetail"
+          @open-row-detail="detailController.openFromView"
           @open-cell="review.openCell"
           :table="tableWindow"
           :hidden-columns="tableWindow.hiddenColumns"
@@ -531,9 +544,9 @@ defineExpose({ dismissCellSelection });
       </KeepAlive>
       <BaseRecordDetailPanel
         v-if="detailRow && detailTable"
-        :key="detailOccurrence"
         :table="detailTable"
         :row-id="detailRow"
+        :preloaded="detailController.preloaded.value"
         :columns="columns ?? []"
         :hidden-columns="tableWindow.hiddenColumns"
         :editor-registry="editorRegistry"
@@ -542,11 +555,11 @@ defineExpose({ dismissCellSelection });
         :view-name="view?.name"
         :hidden-fields-context="isGrid ? 'view' : 'cards'"
         :run-record-action="runActiveRecordAction"
-        @select-row="selectDetail"
+        @select-row="detailController.selectFromPanel"
         @row-opened="review.openRecord"
         @cell-opened="review.openCell"
         @add-column="anchorEl => structure?.start({ anchorEl })"
-        @close="detailRow = null"
+        @close="detailController.close"
       />
     </div>
     <BaseAgentReviewBar v-if="!isGridMounted && review.active.value" :review="review" :columns="reviewColumns" />
