@@ -2,8 +2,10 @@ import {
   BASE_COLUMN_FORMAT_KEYS,
   type BaseColumnFormat,
   type BaseColumnTypeId,
+  type BaseRowQuery,
 } from '@plugin/base/shared';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { ratingMaxOf } from '../../../../shared/features/displayColumns/displayValues';
 
 /** 带专属显示设置（币种、小数位、评分上限、编号前缀与位数）的列类型，设置面板按类型渲染。 */
 export type DisplaySettingsColumnType = 'currency' | 'percent' | 'rating' | 'autonumber';
@@ -120,4 +122,26 @@ export function editedColumnFormat(
       : columnFormatOf(column.type, draft.typeSettings);
   }
   return null;
+}
+
+/**
+ * 评分上限要调低到几；没调低（调高、不变、不是评分列）返回 null。
+ * 调低前要先数有多少格超过新上限：那些格的数据不动，但不再画成星，改成按数字显示。
+ */
+export function loweredRatingMax(
+  column: Pick<BaseGridColumn, 'type' | 'settings'>,
+  next: BaseColumnFormat
+): number | null {
+  if (column.type !== 'rating') return null;
+  const max = ratingMaxOf(next);
+  return max < ratingMaxOf(column.settings) ? max : null;
+}
+
+/** 数超过评分上限 max 的格：按“大于 max”数整张表，不受当前视图筛选影响。 */
+export function ratingsAboveQuery(containerId: string, columnId: string, max: number): BaseRowQuery {
+  return {
+    containerId,
+    filter: { kind: 'all', terms: [{ kind: 'gt', fieldId: columnId, value: max }] },
+    sorts: [],
+  };
 }

@@ -1,6 +1,7 @@
 import type {
   BaseChoiceDisplay,
   BaseColumnChangeResult,
+  BaseColumnFormat,
   BaseColumnOption,
   BaseColumnPreview,
   BaseColumnTypeId,
@@ -23,6 +24,8 @@ import { loadedRelationTarget, pendingRelationTarget } from '../functions/relati
 import {
   columnFormatDraftOf,
   editedColumnFormat,
+  loweredRatingMax,
+  ratingsAboveQuery,
   type ColumnFormatDraft,
 } from '../functions/columnFormat';
 import {
@@ -55,8 +58,18 @@ export interface GridActiveColumnDialog extends ColumnFormatDraft {
   readonly choiceDisplay: BaseChoiceDisplay;
   /** 关联列关联到哪张表，对话框里只读显示；不是关联列为 null。 */
   readonly relationTarget: GridRelationTargetState | null;
+  /**
+   * 评分上限调低时数过的超限格数。草稿里的上限与它一致时对话框显示提示，再点保存才写入；
+   * 改了上限就要重新数。
+   */
+  readonly ratingCap: GridRatingCapCheck | null;
   readonly busy: boolean;
   readonly error: string | null;
+}
+
+export interface GridRatingCapCheck {
+  readonly ratingMax: number;
+  readonly overCount: number;
 }
 
 export type GridColumnEditDraftPatch = Partial<
@@ -121,7 +134,8 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
 
   function openEditDialog(
     column: BaseGridColumn,
-    focusSection: GridColumnEditSection | null = null
+    focusSection: GridColumnEditSection | null = null,
+    preset?: { readonly typeSettings: BaseColumnFormat; readonly ratingCap: GridRatingCapCheck }
   ): void {
     previewGeneration += 1;
     activeDialog.value = {
@@ -138,10 +152,31 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       choiceDisplay: resolveColumnChoiceDisplay(column),
       relationTarget: options.listRelationTables ? pendingRelationTarget(column) : null,
       ...columnFormatDraftOf(column),
+      ratingCap: null,
+      ...(preset ?? {}),
       busy: false,
       error: null,
     };
     void loadRelationTarget(column);
+  }
+
+  function countRatingsAbove(column: BaseGridColumn, max: number): Promise<number> {
+    return options.source.value.count(ratingsAboveQuery(options.containerId.value, column.id, max));
+  }
+
+  /**
+   * 列头菜单里把评分上限调低：先数超限的格。有超限的就打开编辑列对话框，带上新上限和提示，
+   * 由人在对话框里确认（与改类型先预览影响再确认同一种做法）；没有超限返回 false，由菜单直接写入。
+   */
+  async function confirmLoweredRatingMaxFromMenu(
+    column: BaseGridColumn,
+    settings: BaseColumnFormat,
+    ratingMax: number
+  ): Promise<boolean> {
+    const overCount = await countRatingsAbove(column, ratingMax);
+    if (overCount === 0) return false;
+    openEditDialog(column, 'format', { typeSettings: settings, ratingCap: { ratingMax, overCount } });
+    return true;
   }
 
   /** 关联列的目标表读到后补进对话框；对话框已关或换了一列就不管了。 */
@@ -343,6 +378,24 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
 
     // 改类型时格式、显示方式和选项都按新类型重来，这一次只提交类型与名称。
     const nextFormat = typeChanged ? null : editedColumnFormat(col, dialog);
+
+    // 评分上限调低：先数超限的格，有就停下给提示，再点一次保存才写入。
+    const loweredMax = nextFormat ? loweredRatingMax(col, nextFormat) : null;
+    if (loweredMax !== null && dialog.ratingCap?.ratingMax !== loweredMax) {
+      activeDialog.value = { ...dialog, busy: true, error: null };
+      let overCount: number;
+      try {
+        overCount = await countRatingsAbove(col, loweredMax);
+      } catch (error) {
+        activeDialog.value = { ...dialog, busy: false, error: options.mutations.formatError(error) };
+        return false;
+      }
+      if (overCount > 0) {
+        activeDialog.value = { ...dialog, busy: false, ratingCap: { ratingMax: loweredMax, overCount } };
+        return false;
+      }
+      activeDialog.value = dialog;
+    }
     const displayChanged =
       !typeChanged &&
       isChoiceDisplayColumnType(col.type) &&
@@ -528,6 +581,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
   return {
     activeDialog,
     openEditDialog,
+    confirmLoweredRatingMaxFromMenu,
     closeDialog,
     updateEditDraft,
     submitEdit,

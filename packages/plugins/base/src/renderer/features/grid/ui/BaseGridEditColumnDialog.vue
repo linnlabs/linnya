@@ -34,6 +34,7 @@ import {
   type ColumnFormatMessageKey,
 } from '../definitions/columnFormatMessages';
 import { relationTargetLabel } from '../functions/relationTarget';
+import { ratingMaxOf } from '../../../../shared/features/displayColumns/displayValues';
 import type { GridActiveColumnDialog } from '../orchestration/useGridColumnEditDialog';
 import BaseGridColumnTypeSelect from './BaseGridColumnTypeSelect.vue';
 import BaseGridDisplayTypeSettings from './BaseGridDisplayTypeSettings.vue';
@@ -100,6 +101,16 @@ const displaySettingsType = computed(() => {
   return !isChangingType.value && isDisplaySettingsColumnType(type) ? type : null;
 });
 /** 关联列关联到哪张表：只读，改目标表不在这一轮（会改数据含义）。 */
+/** 评分上限调低时的超限提示，只在草稿里的上限就是数过的那个时出现。 */
+const ratingCapWarning = computed(() => {
+  const cap = props.dialog.ratingCap;
+  if (!cap || isChangingType.value || ratingMaxOf(props.dialog.typeSettings) !== cap.ratingMax) return '';
+  return formatColumnFormatMessage(props.translate, 'base.grid.column.format.ratingCapWarning', {
+    count: cap.overCount,
+    max: cap.ratingMax,
+  });
+});
+
 const relationTargetText = computed(() => {
   const target = props.dialog.relationTarget;
   return target && !isChangingType.value ? relationTargetLabel(target, props.translate) : '';
@@ -421,6 +432,16 @@ function onNameKeydown(event: KeyboardEvent): void {
             {{ tGrid('base.grid.column.format.textLinesHint') }}
           </p>
         </template>
+
+        <p
+          v-if="ratingCapWarning"
+          class="base-grid__dialog-warning"
+          role="status"
+          data-rating-cap-warning="true"
+          :data-over-count="dialog.ratingCap?.overCount"
+        >
+          {{ ratingCapWarning }}
+        </p>
 
         <BaseGridDisplayTypeSettings
           v-if="displaySettingsType"

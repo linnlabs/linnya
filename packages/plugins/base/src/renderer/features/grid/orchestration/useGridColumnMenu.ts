@@ -16,7 +16,7 @@ import type {
 } from '../definitions/columnMenuTypes';
 import { defaultGridMessageTranslate, type GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridColumn, BaseGridRelationTargetTable } from '../definitions/gridTypes';
-import { columnFormatOf, sameColumnFormat } from '../functions/columnFormat';
+import { columnFormatOf, loweredRatingMax, sameColumnFormat } from '../functions/columnFormat';
 import { buildColumnMenuQueryActions } from '../functions/columnMenuOptions';
 import {
   buildColumnMenuActions,
@@ -209,6 +209,19 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       if (sameColumnFormat(column.type, columnFormatOf(column.type, column.settings), command.settings)) {
         options.onRestoreGridFocus?.();
         return;
+      }
+      const loweredMax = loweredRatingMax(column, command.settings);
+      if (loweredMax !== null) {
+        let needsConfirm: boolean;
+        try {
+          needsConfirm = await editDialog.confirmLoweredRatingMaxFromMenu(column, command.settings, loweredMax);
+        } catch (error) {
+          mutations.showNotice(mutations.formatError(error), true);
+          options.onRestoreGridFocus?.();
+          return;
+        }
+        // 有格子超过新上限时已转到编辑列对话框确认，这里不写入。
+        if (needsConfirm) return;
       }
       finishSettingCommit(
         await formatCommit.commitColumnFormat(column, command.settings, column.label),

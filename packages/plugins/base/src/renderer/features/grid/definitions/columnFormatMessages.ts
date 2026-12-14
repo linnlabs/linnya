@@ -38,6 +38,8 @@ export const COLUMN_FORMAT_MESSAGES_ZH = {
   'base.grid.format.color.swatch': '只显示色块',
   'base.grid.format.recurrence.rule': '规则',
   'base.grid.format.recurrence.next': '下次执行时间',
+  'base.grid.column.format.ratingCapWarning':
+    '有 {count} 格的评分高于 {max}。改后这些格按数字显示，原来的分数不变，上限调回去就恢复成星。再点一次保存确认。',
 } as const;
 
 export type ColumnFormatMessageKey = keyof typeof COLUMN_FORMAT_MESSAGES_ZH;
@@ -75,6 +77,8 @@ export const COLUMN_FORMAT_MESSAGES_EN: Readonly<Record<ColumnFormatMessageKey, 
   'base.grid.format.color.swatch': 'Swatch only',
   'base.grid.format.recurrence.rule': 'Rule',
   'base.grid.format.recurrence.next': 'Next run',
+  'base.grid.column.format.ratingCapWarning':
+    '{count} cell(s) are rated above {max}. They will show as plain numbers; the scores stay as they are and return to icons if you raise the maximum again. Save again to confirm.',
 };
 
 export function formatColumnFormatMessage(
