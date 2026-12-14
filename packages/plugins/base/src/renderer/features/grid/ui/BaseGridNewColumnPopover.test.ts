@@ -22,10 +22,24 @@ function columnTypeTrigger(scope: ParentNode): HTMLButtonElement {
   return trigger;
 }
 
-/** 列类型菜单经 portal 挂到 body，等它真正出现再取。 */
+/** 退场中的下拉表面会被设为 inert，点它不会选中任何项。 */
+function isInteractive(element: HTMLElement): boolean {
+  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+    if (node.inert) return false;
+  }
+  return true;
+}
+
+/**
+ * 列类型菜单经 portal 挂到 body，等它真正出现再取。
+ * 上一次选完的菜单要等动画帧才退场完毕，负载高时第二次打开那一刻页面上可能只剩这个旧菜单，
+ * 所以只取可交互的那个，否则会点在旧菜单上、选择不生效。
+ */
 function openTypeMenu(): Promise<HTMLElement> {
   return vi.waitFor(() => {
-    const menu = document.body.querySelector<HTMLElement>('[role="listbox"][aria-label="列类型"]');
+    const menu = Array.from(
+      document.body.querySelectorAll<HTMLElement>('[role="listbox"][aria-label="列类型"]')
+    ).find(isInteractive);
     if (!menu) throw new Error('列类型菜单未打开');
     return menu;
   });
