@@ -136,6 +136,66 @@ describe('BaseGridActionMenus (CustomSelect action menu contract)', () => {
     }
   });
 
+  it.for([
+    // [列类型, 是否有“根据此列生成”子菜单, 列出的生成动作]
+    ['text', true, ['createText', 'createImage']],
+    ['status', true, ['createText', 'createImage']],
+    ['image', false, ['createImage']],
+    ['checkbox', false, []],
+    ['number', false, []],
+    ['relation', false, []],
+  ] as const)(
+    '列头菜单按列类型决定能否根据此列生成：%s',
+    async ([type, hasSubmenu, actions]) => {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const trigger = document.createElement('button');
+      host.appendChild(trigger);
+      const mountRoot = document.createElement('div');
+      host.appendChild(mountRoot);
+      const column: BaseGridColumn = { id: 'c1', label: '依据', type, width: 140 };
+      const triggered: string[] = [];
+      const app = createApp({
+        setup: () => () =>
+          h(BaseGridColumnMenu, {
+            openMenu: {
+              kind: 'column',
+              column,
+              columnIndex: 1,
+              isTitleColumn: false,
+              anchorEl: trigger,
+            } satisfies GridOpenColumnMenu,
+            columnActions: [{ id: 'edit', label: '编辑列' }],
+            canCreateAiColumn: true,
+            onSelectGenerationAction: action => triggered.push(action),
+          }),
+      });
+      provideTestLocalization(app);
+      try {
+        app.mount(mountRoot);
+        await nextTick();
+        await nextTick();
+        const submenu = document.querySelector<HTMLElement>('.base-grid__menu-opt--gen-submenu');
+        expect(submenu !== null).toBe(hasSubmenu);
+        submenu?.click();
+        await nextTick();
+        const offered = (['createText', 'createImage'] as const).filter(
+          id => document.querySelector(`.base-grid__menu-opt--gen-${id}`) !== null
+        );
+        expect(offered).toEqual(actions);
+        if (type === 'image') {
+          const item = document.querySelector<HTMLElement>('.base-grid__menu-opt--gen-createImage');
+          expect(item?.textContent?.trim()).toBe('生成图片');
+          item?.click();
+          expect(triggered).toEqual(['createImage']);
+        }
+      } finally {
+        app.unmount();
+        host.remove();
+      }
+    }
+  );
+
   it('行菜单使用 CustomSelect 动作菜单，删除项在分隔线后的最后一组，右键打开按 Esc 同样关闭并归还焦点', async () => {
     const host = document.createElement('div');
     const mountRoot = document.createElement('div');

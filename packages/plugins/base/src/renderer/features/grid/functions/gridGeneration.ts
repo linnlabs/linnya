@@ -6,6 +6,10 @@ import {
   type BaseWindowRow,
 } from '@plugin/base/shared';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import {
+  hasPerRowGenerationSource,
+  isGenerationInputType,
+} from '../../../../shared/features/generation/inputTypes';
 import type { GenerationOutputType } from '../../../../shared/features/generation/outputTypes';
 import { formatGenerationMessage } from '../definitions/generationMessages';
 import { formatGridMessage, type GridTranslateFn } from '../definitions/gridMessages';
@@ -280,7 +284,9 @@ export function buildGenerationSettingsFromDraft(
 ): BaseGenerationSettings | null {
   const template = draft.template.trim();
   const inputColumnIds = [...new Set(draft.inputColumnIds.filter(Boolean))];
-  if (!template || inputColumnIds.length === 0) return null;
+  const refCol = draft.kind === 'image' ? draft.referenceColumnId.trim() : '';
+  if (!template || !hasPerRowGenerationSource({ inputColumnIds, referenceColumnId: refCol }))
+    return null;
 
   if (draft.kind === 'text') {
     return { kind: 'text', template, inputColumnIds };
@@ -301,7 +307,6 @@ export function buildGenerationSettingsFromDraft(
   }
 
   const clampedCount = Math.max(1, Math.min(4, Math.floor(draft.imageCount || 1)));
-  const refCol = draft.referenceColumnId.trim();
   const refField = draft.referenceFieldId.trim();
   return {
     kind: 'image',
@@ -312,6 +317,14 @@ export function buildGenerationSettingsFromDraft(
     ...(refCol ? { referenceColumnId: refCol } : {}),
     ...(refCol && refField ? { referenceFieldId: refField } : {}),
   };
+}
+
+/** 依据列候选只列内容是文字的列；哪些类型算文字见共用的生成来源规则。 */
+export function listInputEligibleColumns(
+  columns: readonly BaseGridColumn[],
+  excludeColumnId?: string
+): readonly BaseGridColumn[] {
+  return columns.filter(col => col.id !== excludeColumnId && isGenerationInputType(col.type));
 }
 
 export function listReferenceEligibleColumns(

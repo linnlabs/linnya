@@ -11,6 +11,7 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.menuSection': '根据此列生成',
   'base.grid.generation.menuCreateTextShort': '文字',
   'base.grid.generation.menuCreateImageShort': '图片',
+  'base.grid.generation.menuCreateImageFromImage': '生成图片',
   'base.grid.generation.menuRun': '生成记录…',
   'base.grid.generation.menuConfigure': '编辑生成设置…',
   'base.grid.generation.menuStop': '停止当前生成',
@@ -81,6 +82,7 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.validationSimilarName': '列名与已有字段名称相近。请使用其他名称。',
   'base.grid.generation.validationEmptyPrompt': '请输入提示词。',
   'base.grid.generation.validationNoInputs': '请至少选择一个依据列。',
+  'base.grid.generation.validationNoInputsOrReference': '请至少选择一个依据列或参考图列。',
   'base.grid.generation.validationInvalidImageSize': '请输入正整数像素尺寸，格式如 1024x1024。',
   'base.grid.generation.validationMissingImageShape':
     '当前未检测到可用的图片模型尺寸形式，请先配置图片模型。',
@@ -133,6 +135,7 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.menuSection': 'Generate from column',
   'base.grid.generation.menuCreateTextShort': 'Text',
   'base.grid.generation.menuCreateImageShort': 'Image',
+  'base.grid.generation.menuCreateImageFromImage': 'Generate image',
   'base.grid.generation.menuRun': 'Generate records…',
   'base.grid.generation.menuConfigure': 'Edit generation settings…',
   'base.grid.generation.menuStop': 'Stop generation',
@@ -209,6 +212,7 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
     'The column name is similar to an existing field name. Please choose a different name.',
   'base.grid.generation.validationEmptyPrompt': 'Enter a prompt.',
   'base.grid.generation.validationNoInputs': 'Select at least one input column.',
+  'base.grid.generation.validationNoInputsOrReference': 'Select at least one input column or a reference image column.',
   'base.grid.generation.validationInvalidImageSize':
     'Enter a positive integer pixel size in WxH format, e.g. 1024x1024.',
   'base.grid.generation.validationMissingImageShape':

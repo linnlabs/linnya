@@ -9,6 +9,7 @@ import {
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { computed, nextTick, ref, shallowRef, watch, type CSSProperties } from 'vue';
+import { generationSourceRole } from '../../../../shared/features/generation/inputTypes';
 import { createFileLinkText, useFileLinksRuntime } from '../../fileLinks';
 import {
   formatGenerationMessage,
@@ -210,8 +211,10 @@ const menuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
   }
 
   // 5. 根据此列生成 ›（子菜单：文本 / 图片）及生成列的停止 / 重试 / 运行 / 编辑设置
+  // 能不能从这一列建生成列看列类型：文字类两种都能建；图片列只能当参考图建图片列；其余类型的值交给模型没有意义。
   const genSection: CustomSelectOption<string>[] = [];
-  if (props.canCreateAiColumn) {
+  const sourceRole = generationSourceRole(menu.column.type);
+  if (props.canCreateAiColumn && sourceRole === 'text') {
     genSection.push({
       value: 'gen:submenu',
       text: tGen('base.grid.generation.menuSection'),
@@ -228,6 +231,12 @@ const menuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
           className: 'base-grid__menu-opt--gen-createImage',
         },
       ],
+    });
+  } else if (props.canCreateAiColumn && sourceRole === 'reference_image') {
+    genSection.push({
+      value: 'gen:createImage',
+      text: tGen('base.grid.generation.menuCreateImageFromImage'),
+      className: 'base-grid__menu-opt--gen-createImage',
     });
   }
   if (props.hasGenerationPort && menu.column.generation) {

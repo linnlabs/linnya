@@ -69,7 +69,7 @@ export function writeGenerationItem(
         return skip(source && source.kind !== 'generation' ? 'manual_value' : 'row_changed');
       if (
         row.revision !== item.revision ||
-        generationInputs(records, row, plan.config.settings).revision !== item.inputs.revision
+        generationInputs(records, row, plan.config.settings, layout.columns).revision !== item.inputs.revision
       )
         return skip('row_changed');
       // 评分上限等格式可在生成期间修改，写入必须使用事务内重读的列设置。

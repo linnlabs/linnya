@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BASE_DEFAULT_IMAGE_SHAPES } from '../../definitions/generation';
+import { hasPerRowGenerationSource } from './inputTypes';
 import type {
   BaseGenerationSettings,
   BaseRecoverableGenerationBatch,
@@ -16,7 +17,9 @@ const ids = z
   .nonempty()
   .refine(list => new Set(list).size === list.length);
 const count = z.int().positive().max(500);
-const template = { template: z.string().trim().min(1), inputColumnIds: ids };
+// 依据列可以为空：图片生成可以只靠每行的参考图；有没有逐行来源由下面的 refine 判定。
+const inputColumnIds = z.array(id).refine(list => new Set(list).size === list.length);
+const template = { template: z.string().trim().min(1), inputColumnIds };
 const textSettings = z.strictObject({ kind: z.literal('text'), ...template });
 const sizeShape = z.strictObject({ kind: z.literal('size'), size: id });
 const ratioShape = z.strictObject({ kind: z.literal('aspect_ratio'), aspectRatio: id });
@@ -28,10 +31,13 @@ const imageSettings = z.strictObject({
   referenceColumnId: id.optional(),
   referenceFieldId: id.optional(),
 });
-export const settingsSchema = z.discriminatedUnion('kind', [
-  textSettings,
-  imageSettings,
-]) satisfies z.ZodType<BaseGenerationSettings>;
+const perRowSource = {
+  message: '至少需要一个依据列；图片生成也可以只用参考图列。',
+  path: ['inputColumnIds'],
+};
+export const settingsSchema = z
+  .discriminatedUnion('kind', [textSettings, imageSettings])
+  .refine(hasPerRowGenerationSource, perRowSource) satisfies z.ZodType<BaseGenerationSettings>;
 // 默认值只在写入设置时确定；读取旧列或提交生成时始终使用表中保存的具体值。
 export const settingsInputSchema = z.discriminatedUnion('kind', [
   textSettings,
@@ -43,7 +49,7 @@ export const settingsInputSchema = z.discriminatedUnion('kind', [
       }),
     ]),
   }),
-]);
+]).refine(hasPerRowGenerationSource, perRowSource);
 export const generationDefinition = z.strictObject({
   revision: z.int().positive(),
   settings: settingsSchema,

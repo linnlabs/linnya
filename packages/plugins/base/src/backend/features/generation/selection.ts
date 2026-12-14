@@ -40,7 +40,7 @@ function inspect(db: PluginSqliteDatabasePort, project: string, target: Target) 
         : []),
     ]),
   ];
-  return { config, query, fields };
+  return { config, query, fields, columns: layout.columns };
 }
 function* windowRows(
   port: SemanticRecordPort,
@@ -71,7 +71,7 @@ export function readStale(
 ): BaseStalePage {
   return db
     .transaction(() => {
-      const { config, query, fields } = inspect(db, project, target);
+      const { config, query, fields, columns } = inspect(db, project, target);
       const rows: BaseStalePage['rows'][number][] = [];
       let scanned = 0;
       const candidates = 'rowIds' in target
@@ -84,7 +84,7 @@ export function readStale(
         const source = port.readCellSource(row.id, target.columnId);
         if (source?.kind !== 'generation') continue;
         const inputsChanged =
-            source.inputRevision !== generationInputs(port, row, config.settings).revision,
+            source.inputRevision !== generationInputs(port, row, config.settings, columns).revision,
           settingsChanged = source.settingsRevision !== config.revision;
         if (inputsChanged || settingsChanged)
           rows.push({ rowId: row.id, inputsChanged, settingsChanged });
@@ -101,7 +101,7 @@ export function planGeneration(
 ) {
   return db
     .transaction(() => {
-      const { config, query, fields } = inspect(db, project, target);
+      const { config, query, fields, columns } = inspect(db, project, target);
       const { scope } = target;
       const items = new Map<
         string,
@@ -125,7 +125,7 @@ export function planGeneration(
           return;
         }
         if (scope.kind === 'empty' && existing !== undefined) return;
-        const inputs = generationInputs(port, row, config.settings);
+        const inputs = generationInputs(port, row, config.settings, columns);
         if (
           scope.kind === 'stale' &&
           (source?.kind !== 'generation' ||

@@ -953,3 +953,51 @@ it('hands only file names from a file column to the model, never full local path
   await s.finish(trial.batchId);
   expect(prompts).toEqual(['整理：报价单.pdf、素材']);
 });
+
+it('generates from a row image alone when the image column is the reference and no input column is chosen', async ({
+  onTestFinished,
+}) => {
+  const execute = vi.fn<GenerationExecution>(async () => ({
+    output: { kind: 'image', modelId: 'image-model', assetIds: ['watercolor'] },
+  }));
+  const s = await studio(execute);
+  onTestFinished(s.close);
+  const cover = s.field('封面', 'image'),
+    columnId = s.field('水彩图', 'image');
+  for (const id of ['cover1', 'watercolor'])
+    s.db
+      .prepare("INSERT INTO assets(id,uri,storage_status,created_at) VALUES (?,?,'local',1)")
+      .run(id, `asset:${id}`);
+  s.db
+    .prepare('INSERT INTO document_asset_links(document_node_id,asset_id) VALUES (?,?)')
+    .run(s.tableId, 'cover1');
+  registerGeneratedProjectAssets(s.db, s.projectId, ['watercolor']);
+  const written = s.records.write({
+    kind: 'create',
+    containerId: s.tableId,
+    expectedRevision: 0,
+    positionKey: 'a',
+    cells: { [cover]: { value: { kind: 'assets', assetIds: ['cover1'], selectedAssetId: 'cover1' } } },
+  });
+  assert(written.kind === 'written');
+  // 从图片列头建图片生成列时依据列为空，这一列只作参考图。
+  await s.invoke({
+    op: 'configure',
+    columnId,
+    expectedLayoutRevision: s.layout().revision,
+    settings: {
+      kind: 'image',
+      template: '改成水彩风格',
+      inputColumnIds: [],
+      shape: { kind: 'aspect_ratio', aspectRatio: '1:1' },
+      count: 1,
+      referenceColumnId: cover,
+    },
+  });
+  const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'all' } });
+  assert(run.status === 'started');
+  expect((await s.finish(run.batchId)).items).toEqual([{ id: written.receipt.id, state: 'completed' }]);
+  expect(execute.mock.calls[0][1]).toMatchObject({
+    item: { prompt: '改成水彩风格', referenceAssetIds: ['cover1'] },
+  });
+});

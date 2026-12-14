@@ -5,6 +5,8 @@ import type {
   SemanticRecordValue,
 } from '@plugin/backend/semanticRecords';
 import type { BaseGenerationSettings } from '../../../shared/definitions/generation';
+import type { BaseColumn } from '../../../shared/features/baseDocument/layout';
+import { isGenerationInputType } from '../../../shared/features/generation/inputTypes';
 import { fileLinkName } from '../../../shared/features/fileLinks/fileLinkPaths';
 
 /**
@@ -42,9 +44,18 @@ function references(
 export function generationInputs(
   port: SemanticRecordPort,
   row: SemanticRecord,
-  settings: BaseGenerationSettings
+  settings: BaseGenerationSettings,
+  columns: readonly Pick<BaseColumn, 'columnId' | 'type'>[]
 ) {
-  const values = settings.inputColumnIds.map(id => modelInput(row.values[id] ?? null));
+  // 规则收紧前保存的设置可能选了复选框、关联这类列，它们的原始值（true、记录 ID）对模型没有意义。
+  // 这里跳过而不让整列报错：用户不用先改设置也能继续生成，编辑设置时弹窗也不再显示这些列。
+  // 跳过的列按空值计入输入版本，所以这类旧设置的已有结果会提示一次“需要重新生成”，与实际发送的提示词一致。
+  const included = new Set(
+    columns.filter(c => isGenerationInputType(c.type)).map(c => c.columnId)
+  );
+  const values = settings.inputColumnIds.map(id =>
+    included.has(id) ? modelInput(row.values[id] ?? null) : null
+  );
   const referenceAssetIds = references(port, row, settings);
   // 来源合同以安全整数保存输入版本。按输入顺序取 SHA-256 的前 52 位，其他列及行号不参与。
   const revision = Number.parseInt(
@@ -61,9 +72,12 @@ export function generationInputs(
     used.add(i);
     return inputs[i];
   });
+  const appended = inputs.filter(
+    (_, i) => !used.has(i) && included.has(settings.inputColumnIds[i])
+  );
   return {
     revision,
     referenceAssetIds,
-    prompt: [template, ...inputs.filter((_, i) => !used.has(i))].join('\n').trim(),
+    prompt: [template, ...appended].join('\n').trim(),
   };
 }

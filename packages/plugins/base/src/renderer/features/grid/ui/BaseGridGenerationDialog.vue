@@ -12,6 +12,11 @@ import { SettingsIcon } from '@linnya/renderer-ui/icons';
 import type { BaseGenerationScope, BaseGenerationSettings } from '@plugin/base/shared';
 import { computed, ref, watch } from 'vue';
 import {
+  generationSourceRole,
+  hasPerRowGenerationSource,
+  isGenerationInputType,
+} from '../../../../shared/features/generation/inputTypes';
+import {
   generationKindFor,
   generationOutputTypes,
   isGenerationOutputType,
@@ -33,6 +38,7 @@ import {
   estimateGenerationScopeRows,
   generationColumnNameCandidates,
   isValidPositiveImageSize,
+  listInputEligibleColumns,
   listReferenceEligibleColumns,
   type GenerationImageShape,
   type GenerationImageShapeKind,
@@ -45,8 +51,8 @@ import {
   extractReferencedColumnIds,
   formatGenerationFailureReason,
   hasPromptSegmentsContent,
-  parseGenerationTemplateToSegments,
   removeColumnSegments,
+  restorePromptDraft,
   serializePromptSegmentsToSettings,
   type GenerationPromptSegment,
 } from '../functions/gridGenerationPrompt';
@@ -129,13 +135,15 @@ watch(
       outputType.value = dlg.initialKind;
       nameTouched.value = false;
       columnName.value = '';
-      inputColumnIds.value = [dlg.sourceColumn.id];
-      promptSegments.value = [{ kind: 'column', columnId: dlg.sourceColumn.id }];
+      // 图片列只能当参考图：从它建图片列时放进参考列，依据列留空，提示词由用户自己写。
+      const fromImage = generationSourceRole(dlg.sourceColumn.type) === 'reference_image';
+      inputColumnIds.value = fromImage ? [] : [dlg.sourceColumn.id];
+      promptSegments.value = fromImage ? [] : [{ kind: 'column', columnId: dlg.sourceColumn.id }];
       imageShape.value = modelImageShapeKind.value
         ? defaultImageShapeForKind(modelImageShapeKind.value)
         : null;
       imageCount.value = 1;
-      referenceColumnId.value = '';
+      referenceColumnId.value = fromImage ? dlg.sourceColumn.id : '';
       referenceFieldId.value = '';
       sampleMode.value = 'default';
       return;
@@ -147,11 +155,13 @@ watch(
     }
     const existing = dlg.column.generation?.settings;
     if (existing) {
-      inputColumnIds.value = [...existing.inputColumnIds];
-      promptSegments.value = parseGenerationTemplateToSegments(
-        existing.template,
-        existing.inputColumnIds
-      );
+      const typeById = new Map(props.allColumns.map(col => [col.id, col.type] as const));
+      const restored = restorePromptDraft(existing, id => {
+        const type = typeById.get(id);
+        return type !== undefined && isGenerationInputType(type);
+      });
+      inputColumnIds.value = [...restored.inputColumnIds];
+      promptSegments.value = restored.segments;
       if (existing.kind === 'image') {
         // 保留已保存的尺寸形式，绝不在打开列设置时按当前模型静默改写。
         imageShape.value = { ...existing.shape };
@@ -193,12 +203,15 @@ function selectOutputType(id: string) {
   if (isGenerationOutputType(id)) outputType.value = id;
 }
 
-const inputEligibleColumns = computed(() => {
-  const excludeId =
-    props.dialog && props.dialog.mode !== 'create' ? props.dialog.column.id : undefined;
-  return props.allColumns.filter(col => col.id !== excludeId);
-});
-const referenceColumns = computed(() => listReferenceEligibleColumns(inputEligibleColumns.value));
+const ownColumnId = computed(() =>
+  props.dialog && props.dialog.mode !== 'create' ? props.dialog.column.id : undefined
+);
+const inputEligibleColumns = computed(() =>
+  listInputEligibleColumns(props.allColumns, ownColumnId.value)
+);
+const referenceColumns = computed(() =>
+  listReferenceEligibleColumns(props.allColumns, ownColumnId.value)
+);
 const referenceRelation = computed(() => {
   const mode = props.dialog?.mode;
   if (kind.value !== 'image' || (mode !== 'create' && mode !== 'configure')) return undefined;
@@ -334,8 +347,18 @@ function buildValidatedSettings(): BaseGenerationSettings | null {
     promptSegments.value,
     inputColumnIds.value
   );
-  if (serialized.inputColumnIds.length === 0) {
-    validationError.value = tGen('base.grid.generation.validationNoInputs');
+  const reference = kind.value === 'image' ? referenceColumnId.value : '';
+  if (
+    !hasPerRowGenerationSource({
+      inputColumnIds: serialized.inputColumnIds,
+      referenceColumnId: reference,
+    })
+  ) {
+    validationError.value = tGen(
+      kind.value === 'image'
+        ? 'base.grid.generation.validationNoInputsOrReference'
+        : 'base.grid.generation.validationNoInputs'
+    );
     return null;
   }
   if (!hasPromptSegmentsContent(promptSegments.value) || !serialized.template) {

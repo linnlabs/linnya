@@ -280,6 +280,8 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     const menuPanel = activeMenuPanel()!;
     expect(menuPanel).not.toBeNull();
     expect(menuPanel.querySelectorAll('.option-icon')).toHaveLength(0);
+    // 数字列的值交给模型没有意义，菜单里没有“根据此列生成”。
+    expect(menuPanel.querySelector('.base-grid__menu-opt--gen-submenu')).toBeNull();
 
     // 点击“升序” -> 列头出现 12px ArrowSortIcon（up）
     menuPanel.querySelector<HTMLElement>('.base-grid__menu-opt--query-sortAsc')!.click();
@@ -290,15 +292,21 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     expect(sortIcon?.getAttribute('data-icon')).toBe('arrow-sort');
     expect(sortIcon?.getAttribute('data-state')).toBe('up');
 
-    // 2. 键盘打开“截稿”列菜单（ArrowDown on chevron trigger），右键展开“根据此列生成”子菜单，Esc 关闭并归还焦点
+    // 2. 键盘打开“备注”文字列菜单（ArrowDown on chevron trigger），右键展开“根据此列生成”子菜单，Esc 关闭并归还焦点
     const dueHeader = host.querySelector<HTMLElement>(
       '.base-grid__header-cell[data-column-id="c_due"]'
     )!;
     const dueTrigger = host.querySelector<HTMLButtonElement>(
       '.base-grid__header-cell[data-column-id="c_due"] [data-col-action="menu"]'
     )!;
-    dueTrigger.focus();
-    dueTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    const noteHeader = host.querySelector<HTMLElement>(
+      '.base-grid__header-cell[data-column-id="c_note"]'
+    )!;
+    const noteTrigger = host.querySelector<HTMLButtonElement>(
+      '.base-grid__header-cell[data-column-id="c_note"] [data-col-action="menu"]'
+    )!;
+    noteTrigger.focus();
+    noteTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
     await flushUi();
     const genSubmenuParent = activeMenuPanel()!.querySelector<HTMLButtonElement>(
       '.base-grid__menu-opt--gen-submenu'
@@ -314,9 +322,9 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     // 按 Escape 关闭菜单并归还焦点给列头按钮
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await flushUi();
-    expect(dueHeader.getAttribute('data-menu-open')).toBeNull();
+    expect(noteHeader.getAttribute('data-menu-open')).toBeNull();
     expect(activeMenuPanel()).toBeNull();
-    expect(document.activeElement).toBe(dueTrigger);
+    expect(document.activeElement).toBe(noteTrigger);
 
     // 3. 左侧插入：打开“截稿”列菜单 -> 点击“左侧插入” -> 出现强调色竖线与新建列弹层 -> 提交带 placement
     dueTrigger.click();
@@ -347,9 +355,6 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     expect(dueHeader.getAttribute('data-insert-side')).toBeNull();
 
     // 4. 复制列 + 整列撤回
-    const noteTrigger = host.querySelector<HTMLButtonElement>(
-      '.base-grid__header-cell[data-column-id="c_note"] [data-col-action="menu"]'
-    )!;
     noteTrigger.click();
     await flushUi();
     activeMenuPanel()!.querySelector<HTMLElement>('.base-grid__menu-opt--action-duplicate')!.click();
