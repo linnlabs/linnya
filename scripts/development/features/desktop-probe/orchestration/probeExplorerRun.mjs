@@ -12,6 +12,7 @@ import { locateTarget, reloadProbePage, resolveTarget, settlePage } from './prob
 import { openWorkspaceObject } from './probeOpen.mjs';
 
 const geometryScopes = {
+  editor: '.document-pane',
   sidebar: 'aside,[role="complementary"]',
   overview: '.project-overview',
   settings: '.settings-modal-overlay',
@@ -22,12 +23,14 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
   const { consume } = budget;
   let network = 0;
   let phase = 'regression';
+  let editorRegion;
+  let surface;
   await cdp.send('Network.enable');
   cdp.onEvent(({ method }) => { if (method === 'Network.requestWillBeSent') network++; });
 
   async function scene(options = {}) {
     const observed = await observeExplorerScene(cdp, options.within, geometryScopes[pilot]);
-    const scan = await discoverProbeEntries(cdp, phase === 'regression' ? options : { ...options, pilot });
+    const scan = await discoverProbeEntries(cdp, phase === 'regression' && pilot !== 'editor' ? options : { ...options, pilot, editorRegion });
     for (const entry of [...scan.entries, ...scan.hovers.flatMap(hover => hover.revealed)]) {
       coverage.see(entry);
       if (entry.visible && !entry.disabled && entry.inView && (entry.listeners.length || entry.nativeControl) && entry.name) {
@@ -35,7 +38,9 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       }
     }
     for (const file of observed.loadedFiles) coverage.componentLoaded(file);
-    return { ...observed, ...scan };
+    const screen = pilot === 'editor' ? [observed.documentName ?? '初始页面', surface,
+      ...observed.layers.map(layer => layer.label || layer.role)].filter(Boolean).join(' · ') : undefined;
+    return { ...observed, ...scan, screen };
   }
 
   const photo = (state, label, flags) => audit.capture(state, {
@@ -89,7 +94,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       result = await execute(candidate && !target.point ? { selector: candidate.selector } : target);
     } catch (error) {
       coverage.exercise(direct, { blocked: error.code ?? 'action-error' });
-      if (phase === 'frontier' && targetUnavailable(error)) {
+      if ((phase === 'frontier' || pilot === 'editor') && targetUnavailable(error)) {
         actions.push({ ...step, ids: direct, outcome: 'blocked-by-precondition', reason: error.code });
       } else {
         actions.push({ ...step, ids: direct, outcome: 'finding', failure: error.message,
@@ -97,6 +102,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       }
       throw error;
     }
+    if (pilot === 'editor' && result.opened) step.label = `打开 ${result.opened.title} · ${label}`;
     if (quiet) await sleep(quiet);
     let after = await scene();
     if (after.pending) {
@@ -114,6 +120,17 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       scope: pilot, settled: result.settled, effects, errors, network: network - startRequests,
       click: command === 'click' && !retains, closing, target: candidate,
     });
+    if (pilot === 'editor') {
+      // 同一批注可能从打开文档起就在视口外。只让第一次观测阻断动作归因，后续仍保留原始量值和首次动作。
+      const geometry = rules.find(rule => rule.rule === 'geometry');
+      geometry.issues = geometry.issues.map(issue => ({ ...issue }));
+      for (const issue of geometry.issues) {
+        const key = JSON.stringify([after.documentName, issue]);
+        if (record.geometryOrigins.has(key)) issue.firstAction = record.geometryOrigins.get(key);
+        else record.geometryOrigins.set(key, actions.length);
+      }
+      if (geometry.issues.length && geometry.issues.every(issue => issue.firstAction !== undefined)) geometry.outcome = 'repeated';
+    }
     if (verify) {
       const passed = await verify(before, after);
       rules.push({ rule: 'business-assertion', outcome: passed ? 'pass' : 'finding' });
@@ -135,19 +152,28 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
   return {
     scene, checkpoint, coverage, actions, comparisons, checkpoints, visibleNames,
     action,
+    setEditorRegion(selector, label) { editorRegion = selector; surface = label; },
     startFrontier() { phase = 'frontier'; },
     evaluate: expression => evaluate(cdp, expression),
+    async openDocument(id, title) {
+      consume(1);
+      return measure(title, 'open', () => openWorkspaceObject(cdp, session, id));
+    },
     async openOverview(projectId) {
       consume(1);
       return measure('恢复项目概览', 'open', () => openWorkspaceObject(cdp, session, projectId, { overview: true }));
     },
     match: (expression, description) => waitFor(() => evaluate(cdp, expression), description, 3500),
-    async reveal(target) {
+    async reveal(target, label) {
       consume(1);
       // 某些表单底部按钮位于视口坐标内，但仍然被模态框的内部滚动区裁掉。
-      const objectId = await resolveTarget(cdp, target);
-      await cdp.send('DOM.scrollIntoViewIfNeeded', { objectId });
-      await settlePage(cdp);
+      const scroll = async () => {
+        const objectId = await resolveTarget(cdp, target);
+        await cdp.send('DOM.scrollIntoViewIfNeeded', { objectId });
+        return { settled: await settlePage(cdp) };
+      };
+      if (pilot === 'editor') return measure(`滚动到目标 · ${label}`, 'reveal', scroll);
+      await scroll();
     },
     async treeItem(name) {
       const entry = await scene({ within: '.file-tree-view' });

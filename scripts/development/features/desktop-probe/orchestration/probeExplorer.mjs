@@ -6,6 +6,10 @@ import { instanceRoot, writeArtifact } from '../infrastructure/instanceStore.mjs
 import { createExplorerAudit } from '../infrastructure/explorerAudit.mjs';
 import { readPilotInventory, scanDiagnosticCopy } from './probeExplorerInventory.mjs';
 import { runOverviewPilot, runSettingsPilot, runSidebarPilot } from './probeExplorerPilots.mjs';
+import { exerciseEditorTransitions } from './probeEditorTransitions.mjs';
+import { exploreEditorFrontier } from './probeEditorFrontier.mjs';
+import { exerciseEditorChecks, runEditorPilot } from './probeEditorPilot.mjs';
+import { ProbeError } from '../definitions/probeContract.mjs';
 import { createProbeExplorerRun } from './probeExplorerRun.mjs';
 import { changeProbeInstance, probeStatus } from './probeInstances.mjs';
 import { readStoppedProbeSeed, requireUnusedProbeName } from './probeSyntheticSeed.mjs';
@@ -18,11 +22,12 @@ import { exerciseSidebarAssets } from './probeSidebarAssets.mjs';
 import { exerciseSettingsCoverage, prepareOfflineModelCatalog } from './probeSettingsCoverage.mjs';
 import { summarizePilotCoverage } from '../functions/explorerPreconditions.mjs';
 
-const pilots = { sidebar: runSidebarPilot, overview: runOverviewPilot, settings: runSettingsPilot };
+const pilots = { editor: runEditorPilot, sidebar: runSidebarPilot, overview: runOverviewPilot, settings: runSettingsPilot };
 
-export async function runProbeExplorer({ pilot, name, from, maxActions, maxSeconds, connect }) {
+export async function runProbeExplorer({ pilot, name, from, maxActions, maxSeconds, checksOnly, connect }) {
   requireUnusedProbeName(name);
   const { seed, cloneData } = readStoppedProbeSeed(from);
+  if ((pilot === 'editor') !== (seed.size === 'editor')) throw new ProbeError('SEED_REQUIRED', '编辑器试点与 editor 种子必须配套使用');
   const inventory = readPilotInventory(pilot);
   const copyReferences = scanDiagnosticCopy();
   const seedDatabase = join(cloneData, 'workspace', 'workspace.sqlite');
@@ -35,7 +40,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
   const audit = createExplorerAudit(root, pilot);
   const record = {
     coverage: createCoverageLedger(inventory, pilot), actions: [], audit,
-    comparisons: [], checkpoints: [], visibleNames: new Set(),
+    geometryOrigins: new Map(), comparisons: [], checkpoints: [], visibleNames: new Set(),
   };
   const branches = [];
   const fixtureChecks = [];
@@ -70,6 +75,14 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
       ({ cdp } = await connect(instance));
       const run = await createProbeExplorerRun({ cdp, session, pilot, record, budget, branch });
       if (regression) await pilots[pilot](run, seed);
+      const check = (label, execute) => fixtureCheck(label, branch, execute);
+      if (pilot === 'editor') {
+        if (regression) {
+          await exerciseEditorChecks(run, seed, check);
+          await exerciseEditorTransitions(run, seed, check);
+        } else await exploreEditorFrontier(run, { pilot, seed, inventory, frontier, queue, branch }, check);
+        return;
+      }
       if (traverse) {
         if (pilot === 'settings') mkdirSync(join(session.root, 'home', '.codex'), { recursive: true });
         const projectId = seed.primary.id;
@@ -112,9 +125,9 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
   try {
     // 删除文档与保存筛选均是专项重放的最后一步，遍历另开干净分叉。设置沿用已保存的回环模型作为前置。
     await fork(name, true, pilot === 'settings');
-    if (pilot !== 'settings') await fork(`frontier-${randomUUID()}`, false, true);
+    if (!checksOnly && pilot !== 'settings') await fork(`frontier-${randomUUID()}`, false, true);
     // 上一个危险动作已丢弃整个分叉。队列只保留结构 ID 和复原路径，不持有旧窗口或元素引用。
-    while (queue.pending.size) await fork(`frontier-${randomUUID()}`, pilot === 'settings', true);
+    while (queue.pending.size || queue.moreSurfaces) await fork(`frontier-${randomUUID()}`, pilot === 'settings', true);
   } catch (error) {
     if (!session) throw error;
     if (error.code !== 'ACTION_BUDGET') failure = { code: error.code ?? 'EXPLORATION_FAILED', message: error.message };
@@ -145,7 +158,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
     failure = { code: 'SEED_CHANGED', message: '运行期间合成种子数据库发生变化' };
   }
   const report = {
-    version: 1, pilot, gitHead: session.gitHead, seed: { from, size: seed.size, projects: seed.projectCount, documents: seed.documents },
+    version: 1, pilot, checksOnly, gitHead: session.gitHead, seed: { from, size: seed.size, projects: seed.projectCount, documents: seed.documents },
     clone: { ...session.dataClone, sourceDatabaseUnchanged, sha256: beforeSeed }, budgetExhausted, limits, failure,
     counts, totals, rows, actions: record.actions, frontier, fixtureChecks,
     comparisons: record.comparisons, findings, checkpoints: record.checkpoints,
@@ -171,6 +184,6 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
   }));
   const artifacts = [writeArtifact(root, 'coverage-ledger', 'json', JSON.stringify(report, null, 2))];
   artifacts.push(writeArtifact(root, 'diagnostic-copy', 'json', JSON.stringify(copyReview, null, 2)));
-  artifacts.push(...audit.artifacts());
+  artifacts.push(...audit.artifacts(record.actions));
   return { ok: !failure, failure, pilot, counts, totals, actions, findings: findings.length, budgetExhausted, artifacts };
 }

@@ -35,7 +35,7 @@ export function sceneFingerprint(scene, scope, ignoredText = []) {
     .filter(line => line && !ignoredText.some(pattern => pattern.test(line))).join('\n');
   return {
     text, controls, fields: scene.fields.map(field => ({ ...field, value: normalizeFixtureUrl(field.value) })),
-    layers: scene.layers, route: scene.route,
+    layers: scene.layers, route: scene.route, ...(scene.editor && { editor: scene.editor }),
   };
 }
 
@@ -45,6 +45,7 @@ export function auditStateId(scene, pilot) {
     [entry.name, entry.menuValue, entry.selectedTab, entry.selectedRadio]);
   return createHash('sha256').update(JSON.stringify([
     sceneFingerprint(scene, pilot), visible, scene.activeTab, scene.geometry, scene.alerts,
+    ...(scene.editor ? [scene.documentName, scene.theme, scene.focus] : []),
   ])).digest('hex').slice(0, 16);
 }
 
@@ -59,7 +60,8 @@ export function judgeExplorerAction(before, after, {
 }) {
   const changes = compareExplorerScenes(before, after, scope);
   const focusChanged = JSON.stringify(before.focus) !== JSON.stringify(after.focus);
-  const expectedRepeat = target?.selectedRadio ? 'radio-already-selected' :
+  const expectedRepeat = scope === 'editor' && target?.role === 'option' && target.context?.selected ? 'option-already-selected' :
+    target?.selectedRadio ? 'radio-already-selected' :
     target?.selectedTab ? 'tab-already-selected' :
     target?.hitFocusedEditor ? 'inline-editor-already-focused' : undefined;
   return [

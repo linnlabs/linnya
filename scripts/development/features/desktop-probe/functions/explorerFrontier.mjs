@@ -8,6 +8,10 @@ const settingsTabs = new Set([
 export function entryRestriction(entry, scope) {
   const { context, name, menuValue } = entry;
   const owners = [...entry.sourceIds, ...context.owners].join(' ');
+  if (scope === 'editor') {
+    if (context.editorIntent === 'model' || ['ai-fill', 'aiFill', 'aiAnalyze'].includes(menuValue) || /开始审阅|发送给|提交给|询问 AI|AI 填充|AI 分析/u.test(name)) return 'requires-model';
+    if (/CitationKbTab/u.test(owners) && entry.role === 'button' && /搜索|插入引用/u.test(name)) return 'requires-library';
+  }
   if (scope === 'settings') {
     if (context.tab && !settingsTabs.has(context.tab)) return 'outside-pilot';
     if (/接受风险|确认开启|关闭保护|允许所有/u.test(name)) return 'permission';
@@ -29,13 +33,14 @@ export function entryRestriction(entry, scope) {
 
 function operations(entry) {
   const { context, role, listeners } = entry;
+  if (context.editorDrag) return ['drag'];
   if (context.divider) return ['drag'];
   if (context.row && context.inlineEditing) return [];
   if (context.inputType && !['radio', 'checkbox', 'button', 'submit'].includes(context.inputType)) {
     return context.readOnly ? [] : ['fill'];
   }
   const result = [];
-  if (context.row || entry.opensSubmenu || context.boardCard && listeners.includes('dblclick')) result.push('hover');
+  if (context.editorHover || context.row || entry.opensSubmenu || context.boardCard && listeners.includes('dblclick')) result.push('hover');
   // 筛选栏在容器上委托右键，只有固定筛选标签有菜单。点容器中心可能命中空白处。
   const delegatedFilterMenu = entry.sourceIds.some(id => id.includes('ProjectSavedFiltersBar.vue'));
   const savedFilter = role === 'tab' && context.owners.some(id => id.includes('ProjectSavedFiltersBar.vue')) &&
@@ -44,7 +49,8 @@ function operations(entry) {
     result.push('contextmenu');
   }
   if (entry.opensSubmenu) return result;
-  if (entry.nativeControl || listeners.includes('click') && role !== 'generic' ||
+  if (context.editorTarget && listeners.includes('click') && role === 'generic' && entry.sourceIds.some(id => /OutlineItem|AnnotationHandle|TableSizeSelector|LatexBlockPreview|ImageBlockView|HistoryTimeline|CodeBlockView|FigureCaptionField/u.test(id))) result.push('click');
+  else if (entry.nativeControl || listeners.includes('click') && role !== 'generic' ||
     context.row || context.boardCard && listeners.includes('click') || entry.menuValue !== null ||
     listeners.includes('click') && entry.tag === 'span' && entry.name) result.push('click');
   else if (listeners.includes('dblclick')) result.push('dblclick');
@@ -56,6 +62,8 @@ function identity(entry, scope, operation, owned) {
   const { context, role, menuValue } = entry;
   // 同一模板可生成数百个同类项目。空项目和有内容项目、文件和目录，以及能解锁不同条件的选项须分别试。
   const instance = context.project ? (context.project.endsWith('001') ? 'populated' : 'empty') : context.tree;
+  // 代码语言和图表网格从动态内容生成，按同一处模板的代表项探索，避免按数据规模扩张。
+  if (scope === 'editor' && context.editorField) return JSON.stringify([operation, context.editorField, role, context.selected]);
   const choice = context.tab || context.selectTrigger || (menuValue !== null ? [context.menuTrigger, coverageIds(entry, scope)[0],
     /^[\da-f-]{36}$/iu.test(menuValue) && context.selected] :
     ['tab', 'radio', 'option'].includes(role) || entry.sourceIds.some(id => id.includes('ModelRegistrationSettingsPage.vue'))
@@ -69,13 +77,14 @@ export function frontierCandidates(scene, scope, inventory) {
   for (const entry of scene.entries) {
     const { context } = entry;
     if (!entry.visible || !context) continue;
+    if (scope === 'editor' && (!context.editorTarget || context.editorEventBoundary || entry.tag === 'a' || entry.tag === 'div' && entry.nativeControl)) continue;
     if (context.project && !/^Probe Explore 00[12]$/u.test(context.project)) continue;
     const owned = [...entry.sourceIds, ...context.owners].filter(id => inventory.has(id));
-    if (!owned.length && !context.layer && entry.menuValue === null && !context.divider && !entry.nativeControl) continue;
+    if (!context.editorTarget && !owned.length && !context.layer && entry.menuValue === null && !context.divider && !entry.nativeControl) continue;
     const restriction = entryRestriction(entry, scope);
     const ids = coverageIds(entry, scope);
     const destructive = context.danger || ids.some(id => inventory.get(id)?.destructive) ||
-      /删除|移除|清空|退出登录|重置设置|注销|彻底清除/u.test(entry.name) || entry.menuValue === 'remove';
+      /删除(?!线)|移除|清空|退出登录|重置设置|注销|彻底清除/u.test(entry.name) || entry.menuValue === 'remove';
     for (const operation of operations(entry)) {
       const key = identity(entry, scope, operation, owned);
       const disabled = entry.disabled ? 'disabled-in-dom' :
@@ -91,6 +100,8 @@ export function frontierCandidates(scene, scope, inventory) {
 
 export function sampleInput(entry) {
   const { inputType, placeholder } = entry.context;
+  if (entry.context.editorInput === 'formula') return 'x^2';
+  if (entry.context.editorTarget && inputType === 'number') return '240';
   if (inputType === 'password') return 'synthetic-only';
   if (inputType === 'number' || /token|上下文|输出上限/iu.test(entry.name)) return '2048';
   if (inputType === 'url' || /https?:|地址|URL/iu.test(entry.name + placeholder)) return 'http://127.0.0.1:1/v1';
@@ -99,6 +110,12 @@ export function sampleInput(entry) {
 }
 
 export function frontierPriority({ entry, operation }) {
+  if (entry.context.editorTarget) {
+    if (entry.context.editorSubmenu || entry.opensSubmenu) return -2;
+    if (entry.menuValue === 'add-annotation' || entry.menuValue === 'extract-to-note') return 6;
+    if (entry.context.inputType && operation === 'fill') return 0;
+    if (/关闭|返回|取消|退出/u.test(entry.name)) return 9;
+  }
   if (entry.menuValue !== null) return entry.context.selected ? 3 : 0;
   if (entry.name === '卡片操作' || entry.name === '清除全部条件') return 0;
   if (entry.role === 'tab' && entry.context.owners.some(id => id.includes('ProjectSavedFiltersBar.vue'))) {

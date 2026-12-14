@@ -45,7 +45,7 @@ export function requireUnusedProbeName(name) {
   }
 }
 
-export async function createSyntheticSeed(name, size, projectCount) {
+export async function createSyntheticSeed(name, size, projectCount, connect) {
   requireUnusedProbeName(name);
   const launch = { name, explore: true, window: 'hidden' };
   const session = await changeProbeInstance('up', launch, { fresh: true });
@@ -60,13 +60,23 @@ export async function createSyntheticSeed(name, size, projectCount) {
       projects.push({ label, id: project.project_id });
     }
     projects.reverse();
-    const files = sampleDocuments(size);
+    const files = size === 'editor' ? [] : sampleDocuments(size);
     for (const [path, content] of files) {
       await cli('tools', 'call', 'write_file', '--project', projects[0].id,
         '--args-json', JSON.stringify({ locator: `workspace:/${path}`, content }));
     }
+    let editor;
+    if (size === 'editor') {
+      const { createEditorSeed } = await import('./probeEditorSeed.mjs');
+      const { cdp } = await connect(name);
+      try {
+        editor = await createEditorSeed(cli, session, projects[0].id, cdp);
+      } finally {
+        cdp.close();
+      }
+    }
     manifest = {
-      version: 1, size, projectCount, documents: files.length,
+      version: 1, size, projectCount, documents: editor ? Object.keys(editor).length : files.length, editor,
       primary: { name: projectName, id: projects[0].id }, projects,
     };
   } finally {

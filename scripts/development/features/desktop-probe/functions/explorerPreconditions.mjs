@@ -17,10 +17,38 @@ const requirements = {
 };
 const external = new Set(['external-account', 'external-network', 'local-runtime', 'native-file', 'requires-model', 'permission']);
 
+function editorPrecondition(row) {
+  const { file, conditions = [] } = row;
+  if (file.endsWith('/ChartReadingOptions.vue') || file.endsWith('/ChartDataTable.vue')) {
+    return ['unmounted', 'ChartSurface 只装配图例与绘图区，数据表读模型用于复制，这个 Vue 视图未挂载', true];
+  }
+  if (file.includes('/AudioBlock/')) return ['unmounted', '音频块是暂停注册的参考实现，生产编辑器 schema 不接纳', true];
+  if (file.includes('/DocumentSettings/')) return ['outside-pilot', '挂在应用设置页签，文档工作区没有此入口', true];
+  if (file.includes('/table-ai-mode/') || file.endsWith('/TableAiContext.vue')) {
+    return ['outside-pilot', '在对话输入框的表格填充上下文中挂载，属于对话表面', true];
+  }
+  if (conditions.some(value => value.includes('debugPanelVisible'))) return ['development', '仅开发调试面板挂载', true];
+  if (/ReviewDashboard|ReviewMessageCard/u.test(file) || conditions.includes('historyCount > 0')) {
+    return ['requires-model', '需要运行审阅生成带审阅角色的结果，合成普通批注不等于审阅结果', true];
+  }
+  if (file.includes('/blockChromeHost/')) return ['content', '需要进入大文档虚拟渲染路径的对应块状态'];
+  if (file.includes('/CitationKbTab') || conditions.some(value => value.includes('knowledge_base'))) {
+    return ['content', '需要有检索内容的知识库及来源，普通手工引用不具备这个前置'];
+  }
+  if (file.includes('/Revision/') || conditions.some(value => value.includes('revision'))) return ['content', '需要对应类型的待审修订及可操作选区'];
+  if (conditions.length) return ['context', `界面条件：${conditions.join('、')}`];
+  return undefined;
+}
+
 function precondition(row, limits) {
   const reason = row.reason;
   const file = row.file ?? '';
   const conditions = row.conditions ?? [];
+  if (file.startsWith('apps/renderer/domains/editor/')) {
+    const editor = editorPrecondition(row);
+    if (editor?.[2] || reason === 'requires-library') return editor;
+    if (editor && !reason && !limits.exhausted && !row.visible) return editor;
+  }
   if (external.has(reason)) return [reason, requirements[reason], true];
   // 仅排除能从挂载点、事件合同或隔离策略独立判定的前置。没有尝试完、复原失败、配额用完仍在分母里。
   if (row.bindings?.every(binding => /^(before-|after-|enter|leave|display-change|busy$)/u.test(binding.argument))) {

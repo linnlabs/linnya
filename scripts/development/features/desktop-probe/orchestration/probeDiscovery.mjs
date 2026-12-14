@@ -4,7 +4,7 @@ import { unwrapCdpResult } from '../infrastructure/cdpClient.mjs';
 import { performAction } from './probeActions.mjs';
 
 // 由 CDP 在 Renderer 内一次读取。DevTools 的 API 可以看见 Vue、addEventListener 和 onclick 挂的真实监听。
-function collectSurface({ within, hover, markerPrefix, optionMarker, pilot }, { getEventListeners, getAccessibleName, getAccessibleRole }) {
+function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, editorRegion }, { getEventListeners, getAccessibleName, getAccessibleRole }) {
   const root = within ? document.querySelector(within) : document.documentElement;
   if (!root) return null;
   const entries = [];
@@ -20,7 +20,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot }, { 
       .filter(name => name.startsWith(markerPrefix))
       .map(name => element.getAttribute(name))
       .sort();
-  const panel = { sidebar: '.sidebar-shell', settings: '.settings-modal-overlay', overview: '.project-overview' }[pilot];
+  const panel = { editor: '.document-pane,.header-tool-panel,.draggable-panel,[data-editor-floating-toolbar],.editor-citation-popover,.table-structure-chrome,.document-reference-return,.outline-sidebar,.reading-typography-panel,.latex-input-panel,.image-resize-panel,.text-selection-link-form,.text-selection-color-panel,.ai-writing-container-horizontal,.table-size-selector,.editor-command-bar', sidebar: '.sidebar-shell', settings: '.settings-modal-overlay', overview: '.project-overview' }[pilot];
   const appScene = pilot === 'sidebar'
     ? document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s.get('layout')?.state.scene.kind
     : undefined;
@@ -29,6 +29,8 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot }, { 
   for (const trigger of root.querySelectorAll('[aria-controls][aria-expanded="true"]')) {
     for (const id of trigger.getAttribute('aria-controls').split(/\s+/u)) triggers.set(id, trigger);
   }
+  // 编辑器的命令条、浮层和 NodeView 各有自己的挂载点。编辑区不把旁边的对话输入带进队列。
+  const editorOverlay = '.modal-overlay,.draggable-panel,[role=menu],[role=listbox],[role=dialog],[role=alertdialog],.dropdown-panel,.image-resize-panel,.latex-input-panel,.editor-citation-popover,.text-selection-link-form,.text-selection-color-panel,.table-size-selector,.block-color-picker,.table-toolbar-root';
   // Portal 浮层通过现有 aria-controls 回到触发器，再使用稳定的源码、表单 ID 或列表键区分同名选项。
   function triggerIdentity(trigger) {
     const source = [];
@@ -65,6 +67,18 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot }, { 
     const tree = element.closest('.tree-item');
     const input = element.matches('input,textarea');
     return {
+      editorLabel: editorRegion && (element.getAttribute('data-linnya-tooltip') || element.title ||
+        element.classList[0] || element.closest('.chart-surface,.chart-edit-modal')?.classList[0]),
+      editorIntent: editorRegion && element.closest('.ai-icon,.ai-writing-submit-button,.table-toolbar-ai-fill,.ai-quote-button,.review-setup-view .action-area') ? 'model' : undefined,
+      // 图片预览和尺寸选择器根只拦截冒泡，实际操作在网格单元、开关和关闭按钮上。
+      editorEventBoundary: editorRegion && element.matches('.image-preview-modal img,.table-size-selector'),
+      editorRepeated: editorRegion && element.matches('.symbol-palette .active,.citation-tab.active,.timeline-handle,.is-current'),
+      editorTarget: editorRegion && Boolean(element.closest(editorRegion) || element.closest(editorOverlay)),
+      editorSubmenu: editorRegion && Boolean(element.closest('.custom-select__submenu,[role=menu] [role=menu]')),
+      editorHover: editorRegion && element.matches('.outline-toggle-button,.editor-citation-popover,.chart-surface__actions,.annotation-panel,.table-structure-handle,.bibliography-entry'),
+      editorDrag: editorRegion && element.matches('.timeline-handle,.image-container .resize-handle'),
+      editorInput: editorRegion && element.matches('.latex-panel-textarea') ? 'formula' : undefined,
+      editorField: editorRegion && element.closest('.chart-edit-modal__grid,.chart-edit-modal__source-host,.custom-language-select')?.classList[0],
       owners, layer: layer?.getAttribute('role') || (layer ? 'panel' : null),
       menuTrigger: menuTrigger(element),
       selectTrigger: element.matches('.select-trigger') ? triggerIdentity(element) : undefined,
@@ -86,12 +100,22 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot }, { 
       kind: element.closest('[data-registration-kind]')?.getAttribute('data-registration-kind'),
       registrationRequest: Boolean(element.closest('.add-model-submit,.add-model-discover-button')),
       boardCard: Boolean(element.closest('.linnya-ui-board__card')),
-      danger: element.matches('[data-variant=danger],.is-danger,.linnya-ui-is-danger,.model-visibility-provider-delete'),
+      // 接受或拒绝都会消耗待审修订，必须在新分叉继续探测其余互斥入口。
+      danger: Boolean(editorRegion && element.matches('.revision-toolbar button,.revision-global-toolbar button')) ||
+        element.matches('[data-variant=danger],.is-danger,.linnya-ui-is-danger,.model-visibility-provider-delete'),
     };
   }
 
+  function editorMenuArea(element) {
+    if (element.closest('.slash-menu-wrapper')) return 'editor-slash';
+    if (element.closest('.block-action-menu-wrapper')) return 'editor-block';
+    if (element.closest('.table-structure-menu')) return 'editor-table';
+    return null;
+  }
+
   for (const element of [root, ...root.querySelectorAll('*')]) {
-    if (panel && !element.closest(panel) && !element.closest(floating) && !element.hasAttribute(optionMarker)) continue;
+    if (panel && !element.closest(panel) && !element.closest(floating) &&
+        !(pilot === 'editor' ? element.closest(editorOverlay) : element.hasAttribute(optionMarker))) continue;
     const sourceIds = markers(element);
     const listeners = Object.keys(getEventListeners(element)).sort();
     const labeledChoice = element.matches('label') && element.control?.matches('input[type=radio],input[type=checkbox]');
@@ -124,7 +148,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot }, { 
       name: labeledChoice ? getAccessibleName(element.control) || element.innerText : getAccessibleName(element),
       menuValue: element.getAttribute(optionMarker), testId: element.getAttribute('data-testid'),
       opensSubmenu: element.getAttribute('aria-haspopup') === 'menu' && element.hasAttribute(optionMarker),
-      menuArea: element.closest('.sidebar-project-menu-wrapper') ? 'workspace-project'
+      menuArea: pilot === 'editor' ? editorMenuArea(element) : element.closest('.sidebar-project-menu-wrapper') ? 'workspace-project'
         : element.closest('.tree-item-menu-wrapper,.context-menu-container') ? 'workspace-node'
           : element.closest('.project-conversation-more') ? 'overview-conversation'
             : element.closest('.project-overview-filter__menu') ? 'overview-saved-filter' : null,
@@ -153,8 +177,8 @@ async function scanSurface(cdp, options) {
   return surface;
 }
 
-export async function discoverProbeEntries(cdp, { within, hover, maxHovers = 20, pilot } = {}) {
-  const initial = await scanSurface(cdp, { within, hover, pilot });
+export async function discoverProbeEntries(cdp, { within, hover, maxHovers = 20, pilot, editorRegion } = {}) {
+  const initial = await scanSurface(cdp, { within, hover, pilot, editorRegion });
   const visibleBefore = new Map(initial.entries.filter(entry => entry.visible).map(entry => [entry.selector, entry]));
   const hovers = [];
   for (const selector of initial.hoverTargets.slice(0, maxHovers)) {

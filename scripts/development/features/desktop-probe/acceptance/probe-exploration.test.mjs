@@ -291,6 +291,7 @@ test('跨提交比较忽略诊断行列，保留界面文案和覆盖变化', ()
     rows: [{ id: 'Panel.vue#/button[1]@on:click', line: 70, status: 'verified' }],
     checkpoints: [{ label: '设置', text: '打开设置', fields: [] }],
   };
+  expect(() => compareProbeExplorations(initial, { ...initial, checksOnly: true })).toThrow(/执行范围/u);
   const revised = { ...initial, gitHead: 'head', rows: [{ ...initial.rows[0], line: 12, column: 4 }] };
   expect(compareProbeExplorations(initial, revised)).toMatchObject({
     checkpoints: [], removed: [], added: [], changedCoverage: [],
@@ -329,4 +330,50 @@ test('不同触发器的同值选项分别进入队列，覆盖账本仍沿用�
   const candidates = [...frontierCandidates({ entries }, 'settings', new Map()).values()];
   expect(candidates).toHaveLength(2);
   expect(candidates[0].ids).toEqual(candidates[1].ids);
+});
+
+test('编辑器审计丢弃已折返的路径，不把其他副本的历史接进当前步骤', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'probe-editor-audit-'));
+  try {
+    mkdirSync(join(root, 'artifacts'));
+    const audit = createExplorerAudit(root, 'editor');
+    const actions = [];
+    const page = { text: '正文', theme: 'light', screen: '样本.md', entries: [], fields: [], layers: [], geometry: [], alerts: [] };
+    async function visit(label, branch, editor) {
+      const screenshot = await audit.capture({ ...page, editor }, { label, branch, actionIndex: actions.length },
+        async () => ({ width: 1400, height: 900, buffer: Buffer.from(label) }));
+      actions.push({ label, branch, screenshot });
+    }
+    await visit('打开文档', 0, {});
+    await visit('选择正文', 0, { selection: '正文' });
+    await visit('取消选区', 0, {});
+    await visit('展开菜单', 0, { menu: true });
+    await visit('从搜索进入', 1, { selection: '正文' });
+    await visit('插入批注', 1, { comment: true });
+    audit.artifacts(actions);
+    const manifest = JSON.parse(readFileSync(join(root, 'artifacts', 'states', 'manifest.json'), 'utf8'));
+    expect(manifest.map(item => item.steps)).toEqual([
+      ['打开文档'], ['从搜索进入'], ['打开文档', '展开菜单'], ['从搜索进入', '插入批注'],
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('编辑器遍历区分块与行列菜单，允许本地格式操作并阻止真实模型提交', () => {
+  const button = {
+    visible: true, nativeControl: true, role: 'button', menuValue: null,
+    sourceIds: [], listeners: ['click'], context: { owners: [], editorTarget: true },
+  };
+  const entries = [
+    { ...button, name: '删除线' },
+    { ...button, name: '删除', menuValue: 'delete', menuArea: 'editor-block' },
+    { ...button, name: '删除', menuValue: 'delete', menuArea: 'editor-table' },
+    { ...button, name: '生成', context: { ...button.context, editorIntent: 'model' } },
+    { ...button, name: '旁边窗格的按钮', context: { owners: [], editorTarget: false } },
+  ];
+  const jobs = [...frontierCandidates({ entries }, 'editor', new Map()).values()];
+  expect(jobs.filter(item => item.destructive).flatMap(item => item.ids)).toEqual(['menu:editor-block:delete', 'menu:editor-table:delete']);
+  expect(jobs.filter(item => !item.blocked && !item.destructive).map(item => item.entry.name)).toEqual(['删除线']);
+  expect(jobs.find(item => item.entry.name === '生成').blocked).toBe('requires-model');
 });

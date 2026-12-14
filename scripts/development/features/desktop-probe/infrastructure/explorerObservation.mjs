@@ -24,7 +24,8 @@ function horizontalOverflow(element) {
     if (innerWidth <= 980 || /^(x|inline|both)( |$)/u.test(style.scrollSnapType) ||
         element.matches('pre,[role=tablist],.project-overview-toolbar,[data-linnya-scrollbar=hidden]')) return;
     if (element.closest('.project-overview__scroll') && element.querySelector('.project-overview__board-wrap')) return;
-    if (table?.matches('.project-conversations__table')) return;
+    // DataGrid 按内容定列宽，固定首尾列并为中间列专设横向滚动区。
+    if (element.matches('.linnya-ui-data-grid__scroll') || table?.matches('.project-conversations__table')) return;
     if (table?.matches('.project-overview__table') && innerWidth < 1280) return;
   }
   const clipped = child => {
@@ -34,6 +35,12 @@ function horizontalOverflow(element) {
   const tableClipped = table && (clipped(table) ||
     [...table.querySelectorAll('tr,td,th,[role=row],[role=columnheader],[role=cell],[role=gridcell]')].some(clipped));
   if (!scrollable && !tableClipped) return;
+  if (!tableClipped && element.matches('.document-pane .editor-shell') && element.scrollLeft > 0) {
+    // 新建批注会随输入焦点横移。只有整条焦点批注已在正文视口内且足以解释额外宽度时才算正常。
+    // 首次开文档时已有批注仍可能整条藏在右边，不能豁免编辑器滚动容器本身。
+    const panel = element.querySelector('.annotation-panel:focus-within')?.getBoundingClientRect();
+    if (panel && panel.left >= left - 1 && panel.right <= right + 1 && scrollWidth - clientWidth <= panel.width + 1) return;
+  }
   if (scrollable && style.scrollbarWidth === 'none' && !tableClipped && ![...element.children].some(clipped)) {
     // 没有原生滚动条时也可能只截到未换行的文字，文本节点没有自己的元素框。
     const range = document.createRange();
@@ -53,7 +60,8 @@ function inspectScene(within, geometryWithin, checkOverflow) {
   const root = within ? document.querySelector(within) : document.body;
   const visible = element => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const bounds = element => element.getBoundingClientRect();
-  const layerSelector = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]';
+  const editor = geometryWithin === '.document-pane';
+  const layerSelector = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]' + (editor ? ',.draggable-panel,.sdp-panel' : '');
   const layers = [...document.querySelectorAll(layerSelector)].filter(visible);
   const separatePanels = '.project-overview__peek';
   const overlaySelector = '.modal-overlay,.settings-modal-overlay,.asset-preview-backdrop';
@@ -116,16 +124,24 @@ function inspectScene(within, geometryWithin, checkOverflow) {
       const ownSurface = element.closest(`${layerSelector},${separatePanels}`);
       return !ownSurface || ownSurface === geometryRoot;
     })
-    .map(element => ({ element, box: bounds(element) }))
+    .map(element => {
+      // 目录和代码工具条本来就浮在正文之上。只比较同一层的控件，标题按文字范围而非整行布局盒计。
+      const plane = editor && element.closest('.outline-sidebar,.outline-toggle-button,.code-block-controls,.document-pane__footer-end,.editor-command-bar,[data-editor-floating-toolbar]');
+      // 斜杠刚插入的空标题只有占位换行，文字范围宽度为零，需要量承接输入的标题本身。
+      if (!editor || element.matches('button') || !element.textContent.trim()) return { element, plane, box: bounds(element) };
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return { element, plane, box: bounds(range) };
+    })
     .filter(({ box }) => box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth);
     for (let i = 0; i < controls.length; i++) {
       const { element, box } = controls[i];
       if (box.height === 0 || box.width === 0) geometry.push(report('zero-area', element));
       for (const other of controls.slice(i + 1)) {
-        if (element.contains(other.element) || other.element.contains(element)) continue;
+        if (controls[i].plane !== other.plane || element.contains(other.element) || other.element.contains(element)) continue;
         const x = Math.min(box.right, other.box.right) - Math.max(box.left, other.box.left);
         const y = Math.min(box.bottom, other.box.bottom) - Math.max(box.top, other.box.top);
-        if (x > 2 && y > 2) geometry.push(report('visible-controls-overlap', element));
+        if (x > 2 && y > 2) geometry.push({ ...report('visible-controls-overlap', element), other: report('', other.element).label });
       }
     }
   }
@@ -141,6 +157,22 @@ function inspectScene(within, geometryWithin, checkOverflow) {
   const projectFilesPanel = document.querySelector('.project-files-panel');
   const sidebarViewport = document.querySelector('[data-sidebar-scroll-viewport]');
   return {
+    theme: document.documentElement.dataset.linnyaUiTheme,
+    documentName: document.querySelector('.document-tab.is-active .document-tab__title')?.innerText,
+    // 富文本的加粗、对齐、选区、查找高亮及横向滚动不会改变 innerText，必须保留对应的可见差异。
+    editor: editor && !within ? {
+      selection: String(getSelection()),
+      panels: layers.map(node => {
+        const rect = bounds(node);
+        return [node.classList[0], Math.round(rect.x), Math.round(rect.y), Math.round(rect.width), Math.round(rect.height)];
+      }),
+      scroll: [...document.querySelectorAll('.document-pane .editor-shell')].map(node => [node.scrollLeft, node.scrollTop]),
+      blocks: [...document.querySelectorAll('.editor-main-content .root-block-outer')].map(node => [node.className,
+        [...node.querySelectorAll('.editor-block, strong, em, s, mark, code, a, img, table, [style*="color"]')].map(el =>
+          [el.localName, el.className, el.getAttribute('style'), el.getAttribute('data-table-style')])]),
+      active: [...document.querySelectorAll('.document-pane [aria-pressed=true], [data-editor-floating-toolbar] [aria-pressed=true], .is-current, .is-active[role=option]')]
+        .filter(visible).map(node => [node.className, node.getAttribute('aria-label'), node.innerText]),
+    } : undefined,
     text: root?.innerText ?? '',
     focus: active ? [active.tagName, active.getAttribute('aria-label'), active.getAttribute('data-testid'), active.textContent?.trim().slice(0, 72), active.id || undefined] : null,
     focusIsVisible: Boolean(active?.isConnected && visible(active)),
