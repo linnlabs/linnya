@@ -7,6 +7,16 @@ export interface FindReplaceNavigateOptions {
   focus?: boolean
 }
 
+export interface FindReplaceClearOptions {
+  /** 是否在关闭查找并清除高亮后把焦点归还正文（有匹配收在匹配词末尾，无匹配回到打开前位置）。 */
+  restoreFocus?: boolean
+}
+
+export interface FindReplaceOriginSelection {
+  kind: 'text' | 'node'
+  pos: number
+}
+
 export interface FindReplaceExtensionOptions {
   store: FindReplaceStore | null
 }
@@ -14,18 +24,21 @@ export interface FindReplaceExtensionOptions {
 export interface FindReplaceExtensionStorage {
   handlerIds: symbol[]
   cancelScroll: (() => void) | null
+  originSelection: FindReplaceOriginSelection | null
+  sessionActive: boolean
 }
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     findReplace: {
+      captureSearchOrigin: () => ReturnType
       setActiveMatchIndex: (index: number) => ReturnType
       search: (searchTerm: string, options?: SearchOptions) => ReturnType
       findNext: (options?: FindReplaceNavigateOptions) => ReturnType
       findPrev: (options?: FindReplaceNavigateOptions) => ReturnType
       replaceCurrent: (replaceTerm: string) => ReturnType
       replaceAll: (replaceTerm: string) => ReturnType
-      clearSearch: () => ReturnType
+      clearSearch: (options?: FindReplaceClearOptions) => ReturnType
     }
   }
 }

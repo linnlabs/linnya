@@ -21,6 +21,10 @@ import {
 import { createFindReplaceExtension } from './FindReplaceExtension';
 import { useFindReplaceStore } from '../store/useFindReplaceStore';
 import FindReplacePanel from '../ui/FindReplacePanel.vue';
+import { FloatingToolbarExtension } from '../../floating-toolbar/FloatingToolbarExtension';
+import { commonTextSelectionProvider } from '../../floating-toolbar/providers/commonTextSelectionProvider';
+import { registerCommonToolbarProvider } from '../../floating-toolbar/registry';
+import { floatingToolbarService } from '../../floating-toolbar/service';
 
 const editorHolder = vi.hoisted(() => ({
   current: null as Editor | null,
@@ -131,7 +135,10 @@ interface TestBlockSpec {
 
 const cleanups: Array<() => void> = [];
 
-async function createFindReplaceHarness(blocks: TestBlockSpec[], options: { virtualized?: boolean } = {}) {
+async function createFindReplaceHarness(
+  blocks: TestBlockSpec[],
+  options: { virtualized?: boolean; withFloatingToolbar?: boolean } = {},
+) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const store = useFindReplaceStore();
@@ -168,6 +175,11 @@ async function createFindReplaceHarness(blocks: TestBlockSpec[], options: { virt
     );
   }
 
+  if (options.withFloatingToolbar) {
+    registerCommonToolbarProvider(commonTextSelectionProvider);
+    extensions.push(FloatingToolbarExtension);
+  }
+
   const content = {
     type: 'doc',
     content: blocks.map((block) => ({
@@ -202,6 +214,9 @@ async function createFindReplaceHarness(blocks: TestBlockSpec[], options: { virt
   });
   editorHolder.current = editor;
   await createdPromise;
+  if (options.withFloatingToolbar) {
+    vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ top: 100, bottom: 120, left: 40, right: 60 });
+  }
 
   const app: App = createApp({
     render: () => h(FindReplacePanel),
@@ -214,6 +229,7 @@ async function createFindReplaceHarness(blocks: TestBlockSpec[], options: { virt
     resetRootBlockRuntimeRegistry(editor);
     editor.destroy();
     editorHolder.current = null;
+    floatingToolbarService.close();
     shell.remove();
   });
 
@@ -508,5 +524,147 @@ describe('FindReplace 面板导航与焦点归属', () => {
     expect(editor.state.selection.from).toBe(store.matches[1].from);
     expect(editor.state.selection.to).toBe(store.matches[1].to);
     expect(farScrollSpy).toHaveBeenCalled();
+  });
+
+  it('查找跳转与替换不弹出选区格式工具条，Esc 关闭后无残留且焦点回到正文匹配词末尾', async () => {
+    const { editor, store, panelHost } = await createFindReplaceHarness(
+      [
+        { id: 'b-1', text: '清晨记录潮位，午后再测一次潮位。' },
+        { id: 'b-2', text: '傍晚复核潮位数据。' },
+      ],
+      { withFloatingToolbar: true },
+    );
+
+    editor.view.dom.focus();
+    editor.commands.setTextSelection(4);
+    store.showPanel();
+    await nextTick();
+
+    const [searchInput, replaceInput] = Array.from(
+      panelHost.querySelectorAll<HTMLInputElement>('.find-replace-input'),
+    );
+    expect(searchInput).toBeDefined();
+    expect(replaceInput).toBeDefined();
+    expect(document.activeElement).toBe(searchInput);
+
+    editor.commands.search('潮位');
+    await nextTick();
+    expect(store.matchCount).toBe(3);
+
+    // 面板下一处 / 上一处导航期间不得弹出选区格式气泡。
+    dispatchEnterOnActiveElement(false);
+    await flushNavigationFrame();
+    expect(store.activeMatchIndex).toBe(1);
+    expect(floatingToolbarService.state.isOpen).toBe(false);
+
+    dispatchEnterOnActiveElement(true);
+    await flushNavigationFrame();
+    expect(store.activeMatchIndex).toBe(0);
+    expect(floatingToolbarService.state.isOpen).toBe(false);
+
+    // 替换当前匹配后仍不弹出格式气泡；回到查找框按 Esc 后应关闭查找、不残留气泡、焦点回到正文当前匹配末尾且不保留选中。
+    editor.commands.replaceCurrent('读数');
+    await flushNavigationFrame();
+    expect(floatingToolbarService.state.isOpen).toBe(false);
+
+    const expectedEnd = store.currentMatch?.to;
+    expect(typeof expectedEnd).toBe('number');
+
+    searchInput.focus();
+    searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await flushNavigationFrame();
+
+    expect(store.isPanelVisible).toBe(false);
+    expect(floatingToolbarService.state.isOpen).toBe(false);
+    expect(document.activeElement).toBe(editor.view.dom);
+    expect(editor.state.selection.empty).toBe(true);
+    expect(editor.state.selection.from).toBe(expectedEnd);
+    expect(editor.state.selection.to).toBe(expectedEnd);
+  });
+
+  it('无当前匹配时按 Esc 或点击关闭按钮关闭查找，焦点回到正文并恢复打开查找前的位置', async () => {
+    const { editor, store, panelHost } = await createFindReplaceHarness(
+      [{ id: 'b-1', text: '清晨记录潮位，午后再测一次潮位。' }],
+      { withFloatingToolbar: true },
+    );
+
+    editor.view.dom.focus();
+    editor.commands.setTextSelection(6);
+    expect(editor.state.selection.from).toBe(6);
+
+    store.showPanel();
+    await nextTick();
+
+    const searchInput = panelHost.querySelector<HTMLInputElement>('.find-replace-input');
+    editor.commands.search('完全不存在的词');
+    await nextTick();
+    expect(store.matchCount).toBe(0);
+    expect(store.currentMatch).toBeNull();
+
+    searchInput!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await flushNavigationFrame();
+
+    expect(store.isPanelVisible).toBe(false);
+    expect(floatingToolbarService.state.isOpen).toBe(false);
+    expect(document.activeElement).toBe(editor.view.dom);
+    expect(editor.state.selection.empty).toBe(true);
+    expect(editor.state.selection.from).toBe(6);
+    expect(editor.state.selection.to).toBe(6);
+
+    // 再次打开后通过面板关闭按钮关闭，同样应回到打开查找前的位置。
+    editor.commands.setTextSelection(10);
+    store.showPanel();
+    await nextTick();
+    const closeBtn = panelHost.querySelector<HTMLButtonElement>('.draggable-panel .close-btn');
+    expect(closeBtn).not.toBeNull();
+    closeBtn!.click();
+    await flushNavigationFrame();
+
+    expect(store.isPanelVisible).toBe(false);
+    expect(document.activeElement).toBe(editor.view.dom);
+    expect(editor.state.selection.empty).toBe(true);
+    expect(editor.state.selection.from).toBe(10);
+  });
+
+  it('正文内按 Mod+G 跳转匹配也不弹出格式气泡，关闭查找后再主动划选可正常弹出格式气泡', async () => {
+    const { editor, store } = await createFindReplaceHarness(
+      [{ id: 'b-1', text: '清晨记录潮位，午后再测一次潮位。' }],
+      { withFloatingToolbar: true },
+    );
+
+    editor.view.dom.focus();
+    editor.commands.setTextSelection(2);
+    store.showPanel();
+    await nextTick();
+    editor.commands.search('潮位');
+    await nextTick();
+
+    const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+    const modInit = isMac ? { metaKey: true } : { ctrlKey: true };
+    editor.view.dom.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'g', code: 'KeyG', ...modInit, bubbles: true, cancelable: true }),
+    );
+    await flushNavigationFrame();
+
+    expect(store.activeMatchIndex).toBe(1);
+    expect(document.activeElement).toBe(editor.view.dom);
+    expect(floatingToolbarService.state.isOpen).toBe(false);
+
+    // 正文内按 Esc 关闭查找后，光标应收在当前匹配末尾、不留选区且不弹气泡。
+    const expectedEnd = store.currentMatch!.to;
+    editor.view.dom.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await flushNavigationFrame();
+
+    expect(store.isPanelVisible).toBe(false);
+    expect(editor.state.selection.empty).toBe(true);
+    expect(editor.state.selection.from).toBe(expectedEnd);
+    expect(floatingToolbarService.state.isOpen).toBe(false);
+
+    // 之后用户在已聚焦正文中主动划选文本，选区格式气泡应恢复正常弹出。
+    editor.commands.setTextSelection({ from: 2, to: 6 });
+    await nextTick();
+    expect(floatingToolbarService.state.isOpen).toBe(true);
   });
 });

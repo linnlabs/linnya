@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { Editor } from '@tiptap/core';
+import { Editor, Node as TiptapNode } from '@tiptap/core';
+import Document from '@tiptap/extension-document';
+import Text from '@tiptap/extension-text';
 import StarterKit from '@tiptap/starter-kit';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -82,5 +84,86 @@ describe('EditorCommandBar & EditorCommandBarToggle (Option A)', () => {
     (collapseBtn as HTMLButtonElement).click();
     await nextTick();
     expect(settingsStore.menuBarVisible).toBe(false);
+  });
+
+  it('命令条标题下拉点击“正文”可将标题块转回正文并收起菜单', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+
+    const TestDoc = Document.extend({ content: 'rootBlock+' });
+    const TestRootBlock = TiptapNode.create({
+      name: 'rootBlock',
+      group: 'block',
+      content: 'baseBlock | headingBlock',
+      addAttributes: () => ({ id: { default: null } }),
+      renderHTML: ({ node }) => ['div', { 'data-id': node.attrs.id }, 0],
+    });
+    const TestBaseBlock = TiptapNode.create({
+      name: 'baseBlock',
+      group: 'block',
+      content: 'text*',
+      addAttributes: () => ({ id: { default: null } }),
+      renderHTML: () => ['div', { class: 'base-block' }, 0],
+    });
+    const TestHeadingBlock = TiptapNode.create({
+      name: 'headingBlock',
+      group: 'block',
+      content: 'text*',
+      addAttributes: () => ({ id: { default: null }, level: { default: 1 }, placeholder: { default: '' } }),
+      renderHTML: ({ node }) => [`h${node.attrs.level}`, { class: 'heading-block' }, 0],
+    });
+
+    const editorHost = document.createElement('div');
+    const barHost = document.createElement('div');
+    document.body.append(editorHost, barHost);
+
+    const editor = new Editor({
+      element: editorHost,
+      extensions: [TestDoc, TestRootBlock, TestBaseBlock, TestHeadingBlock, Text],
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'rootBlock',
+            attrs: { id: 'rb-cmd-h6' },
+            content: [{ type: 'headingBlock', attrs: { id: 'hb-cmd', level: 6 }, content: [{ type: 'text', text: '标题正文转换' }] }],
+          },
+        ],
+      },
+      editorProps: { handleScrollToSelection: () => true },
+    });
+    editor.commands.setTextSelection(3);
+    currentEditor = editor;
+
+    const barApp = createApp({ render: () => h(EditorCommandBar) });
+    barApp.use(pinia);
+    barApp.mount(barHost);
+
+    cleanup = () => {
+      barApp.unmount();
+      editor.destroy();
+      editorHost.remove();
+      barHost.remove();
+    };
+
+    const headingBtn = barHost.querySelector('button[aria-label="标题级别"]');
+    if (!(headingBtn instanceof HTMLButtonElement)) throw new Error('Missing command bar heading button');
+    headingBtn.click();
+    await nextTick();
+    await nextTick();
+
+    const menuId = headingBtn.getAttribute('aria-controls');
+    const menuLayer = menuId ? document.getElementById(menuId) : null;
+    const paragraphOption = Array.from(menuLayer?.querySelectorAll('[role="menuitem"]') ?? [])
+      .find((el) => el.textContent?.trim() === '正文');
+    expect(paragraphOption).toBeInstanceOf(HTMLButtonElement);
+
+    (paragraphOption as HTMLButtonElement).click();
+    await nextTick();
+    await nextTick();
+
+    expect(headingBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(editor.isActive('headingBlock')).toBe(false);
+    expect(editor.isActive('baseBlock')).toBe(true);
   });
 });

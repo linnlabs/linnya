@@ -4,7 +4,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick } from 'vue';
 import { FloatingToolbar, ToolbarMenuButton } from '@linnya/renderer-ui';
-import { FloatingToolbarExtension } from '../FloatingToolbarExtension';
+import { FloatingToolbarExtension, SUPPRESS_FLOATING_TOOLBAR_META } from '../FloatingToolbarExtension';
 import { registerCommonToolbarProvider } from '../registry';
 import { floatingToolbarService } from '../service';
 import FloatingToolbarContainer from './FloatingToolbarContainer.vue';
@@ -34,6 +34,7 @@ it('共享外壳保留真实 Editor 选区和格式命令，其他业务工具�
   ]) });
   app.mount(toolbarHost);
   dispose = () => { app.unmount(); editor.destroy(); editorHost.remove(); toolbarHost.remove(); };
+  editor.view.dom.focus();
   editor.commands.setTextSelection({ from: 1, to: 6 });
   await nextTick();
   const format = toolbarHost.querySelector('[data-editor-floating-toolbar] button');
@@ -73,6 +74,7 @@ it('浮条上展开的下拉菜单在 body 里，点菜单不算点到浮条外�
   const app = createApp({ render: () => h(FloatingToolbarContainer) });
   app.mount(toolbarHost);
   dispose = () => { app.unmount(); editor.destroy(); editorHost.remove(); toolbarHost.remove(); outside.remove(); };
+  editor.view.dom.focus();
   editor.commands.setTextSelection({ from: 1, to: 6 });
   await nextTick();
   const trigger = toolbarHost.querySelector('[data-editor-floating-toolbar] button[aria-label="Level"]');
@@ -92,4 +94,80 @@ it('浮条上展开的下拉菜单在 body 里，点菜单不算点到浮条外�
   expect(trigger.getAttribute('aria-controls')).toBeNull();
   outside.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
   expect(floatingToolbarService.state.isOpen).toBe(false);
+});
+
+it('编辑器未聚焦时的程序化选区不打开浮条，失焦到外部输入框时立刻关闭且后续非选区事务不再重开', async () => {
+  const editorHost = document.createElement('div');
+  const toolbarHost = document.createElement('div');
+  const externalInput = document.createElement('input');
+  document.body.append(editorHost, toolbarHost, externalInput);
+  registerCommonToolbarProvider({
+    name: 'focus-guard-integration',
+    shouldShow: ({ editor }) => !editor.state.selection.empty,
+    getItems: () => [{ id: 'bold', component: defineComponent({
+      setup: () => () => h('button', 'Bold'),
+    }) }],
+  });
+  const editor = new Editor({ element: editorHost, extensions: [StarterKit, FloatingToolbarExtension], content: '<p>Hello world</p>' });
+  vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ top: 100, bottom: 120, left: 40, right: 60 });
+  const app = createApp({ render: () => h(FloatingToolbarContainer) });
+  app.mount(toolbarHost);
+  dispose = () => { app.unmount(); editor.destroy(); editorHost.remove(); toolbarHost.remove(); externalInput.remove(); };
+
+  // 焦点在外部输入框时（例如查找面板），程序化设置文本选区不得弹出格式气泡。
+  externalInput.focus();
+  editor.commands.setTextSelection({ from: 1, to: 6 });
+  await nextTick();
+  expect(floatingToolbarService.state.isOpen).toBe(false);
+
+  // 用户在已聚焦编辑器内主动划选，工具条正常打开。
+  editor.view.dom.focus();
+  editor.commands.setTextSelection({ from: 2, to: 6 });
+  await nextTick();
+  expect(floatingToolbarService.state.isOpen).toBe(true);
+
+  // 焦点移到外部输入框（如按快捷键切入查找框），工具条应立即关闭，且后续仅携带 meta 的事务不得将其重新打开。
+  externalInput.focus();
+  await nextTick();
+  expect(floatingToolbarService.state.isOpen).toBe(false);
+
+  editor.view.dispatch(editor.state.tr.setMeta('backgroundRefresh', true));
+  await nextTick();
+  expect(floatingToolbarService.state.isOpen).toBe(false);
+});
+
+it('正文已聚焦时带抑制标记的程序化定位不弹出浮条，后续用户主动划选仍正常弹出', async () => {
+  const editorHost = document.createElement('div');
+  const toolbarHost = document.createElement('div');
+  document.body.append(editorHost, toolbarHost);
+  registerCommonToolbarProvider({
+    name: 'suppress-meta-integration',
+    shouldShow: ({ editor }) => !editor.state.selection.empty,
+    getItems: () => [{ id: 'bold', component: defineComponent({
+      setup: () => () => h('button', 'Bold'),
+    }) }],
+  });
+  const editor = new Editor({ element: editorHost, extensions: [StarterKit, FloatingToolbarExtension], content: '<p>Hello world</p>' });
+  vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ top: 100, bottom: 120, left: 40, right: 60 });
+  const app = createApp({ render: () => h(FloatingToolbarContainer) });
+  app.mount(toolbarHost);
+  dispose = () => { app.unmount(); editor.destroy(); editorHost.remove(); toolbarHost.remove(); };
+
+  editor.view.dom.focus();
+  const suppressedTr = editor.state.tr
+    .setSelection(editor.state.selection.constructor.create(editor.state.doc, 1, 6))
+    .setMeta(SUPPRESS_FLOATING_TOOLBAR_META, true);
+  editor.view.dispatch(suppressedTr);
+  await nextTick();
+  expect(floatingToolbarService.state.isOpen).toBe(false);
+
+  // 后续非选区事务（例如清除高亮）不得冲掉抑制状态而弹出浮条。
+  editor.view.dispatch(editor.state.tr.setMeta('clearSearchHighlight', true));
+  await nextTick();
+  expect(floatingToolbarService.state.isOpen).toBe(false);
+
+  // 用户主动重新选择文本后恢复正常显示。
+  editor.commands.setTextSelection({ from: 2, to: 6 });
+  await nextTick();
+  expect(floatingToolbarService.state.isOpen).toBe(true);
 });

@@ -71,12 +71,27 @@ export function handleSpaceForAI({ view, event, $cursor, getPosUtils, getUIStore
 }
 
 /**
+ * 判断键盘事件是否命中 AI 写作快捷键（Cmd/Ctrl + J，不含 Shift/Alt）。
+ * 大写锁定开启时 event.key 会变为大写 'J'，统一按小写比较，避免快捷键失效；
+ * 同时排除 Shift/Alt 组合键，避免误拦开发者工具控制台等系统快捷键。
+ *
+ * @param {KeyboardEvent} event
+ * @returns {boolean}
+ */
+export function matchesAiWritingShortcut(event) {
+  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) {
+    return false;
+  }
+  return typeof event.key === 'string' && event.key.toLowerCase() === 'j';
+}
+
+/**
  * 处理 Ctrl/Cmd + J 快捷键，用于在当前块触发 AI Prompt。
  * @param {object} context - 包含 view, event, $cursor, getPosUtils, getUIStore, debugLog 等的对象
  * @returns {boolean} - 如果事件被处理则返回 true，否则返回 false
  */
 export function handleCtrlJ({ view, event, $cursor, getPosUtils, getUIStore, debugLog }) {
-  if (!(event.ctrlKey || event.metaKey) || event.key !== 'j') {
+  if (!matchesAiWritingShortcut(event)) {
     return false;
   }
 

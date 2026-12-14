@@ -14,6 +14,7 @@
     <div
       class="find-replace-panel"
       @keydown.stop
+      @keydown.escape.stop.prevent="handleClose"
     >
       <div class="find-replace-body">
         <!-- Search input -->
@@ -26,7 +27,6 @@
             :placeholder="editorMessage('editor.findReplace.searchPlaceholder')"
             @keydown.enter.exact.prevent="handleNext"
             @keydown.enter.shift.exact.prevent="handlePrev"
-            @keydown.escape="handleClose"
           >
           <div class="find-replace-input-actions">
             <span class="find-replace-count">{{ displayPosition }}</span>
@@ -68,7 +68,6 @@
             type="text"
             class="find-replace-input"
             :placeholder="editorMessage('editor.findReplace.replacePlaceholder')"
-            @keydown.escape="handleClose"
           >
           <div class="find-replace-input-actions">
             <BaseButton
@@ -204,6 +203,8 @@ watch(replaceTerm, (value) => {
 
 // Debounced search update
 const updateSearch = useDebounceFn((term, options) => {
+  // 面板在去抖窗口内已被关闭时不再向编辑器补发迟到的搜索事务。
+  if (!isPanelVisible.value) return
   store.setSearchTerm(term)
 
   // Trigger search in editor
@@ -246,9 +247,10 @@ function focusSearchInput() {
 }
 
 // 面板首次按需懒加载挂载时 isPanelVisible 已为 true，immediate watcher 早于模板 ref 绑定执行，
-// 必须在 onMounted（模板 ref 与子组件挂载完成后）立刻聚焦，避免首次按快捷键后焦点留在正文。
+// 必须在 onMounted（模板 ref 与子组件挂载完成后）记录打开前位置并立刻聚焦，避免首次按快捷键后焦点留在正文。
 onMounted(() => {
   if (isPanelVisible.value) {
+    editor.value?.commands?.captureSearchOrigin?.()
     focusSearchInput()
   }
 })
@@ -256,12 +258,16 @@ onMounted(() => {
 // 后续显隐切换与面板已打开期间再次按快捷键，由 post watcher 在 v-show 更新可见后拉回焦点或关闭清理。
 watch([isPanelVisible, focusRequestVersion], ([visible], [wasVisible]) => {
   if (visible) {
+    if (!wasVisible) {
+      editor.value?.commands?.captureSearchOrigin?.()
+    }
     focusSearchInput()
   } else if (wasVisible) {
-    // 面板关闭时：执行清理（无论是通过哪种方式关闭的）
-    store.reset()
+    // 面板关闭时先由 clearSearch 读取当前匹配与打开前位置，再统一清理高亮、重置 store 并把焦点归还正文。
     if (editor.value?.commands) {
-      editor.value.commands.clearSearch()
+      editor.value.commands.clearSearch({ restoreFocus: true })
+    } else {
+      store.reset()
     }
   }
 }, { flush: 'post' })

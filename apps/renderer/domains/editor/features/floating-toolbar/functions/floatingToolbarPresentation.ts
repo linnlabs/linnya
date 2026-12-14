@@ -11,7 +11,17 @@ export interface FloatingToolbarColorOption {
 
 export const FLOATING_TOOLBAR_HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 
-type FloatingToolbarHeadingLevel = (typeof FLOATING_TOOLBAR_HEADING_LEVELS)[number];
+export type FloatingToolbarHeadingLevel = (typeof FLOATING_TOOLBAR_HEADING_LEVELS)[number];
+
+/**
+ * CustomSelect 把 null / undefined 视为不可选占位项（如分隔符）并忽略点击；
+ * “正文”选项必须携带明确的非空值，再在提交前映射回 applyHeadingLevel(editor, null)。
+ */
+export const FLOATING_TOOLBAR_PARAGRAPH_VALUE = 'paragraph' as const;
+
+export type FloatingToolbarHeadingOptionValue =
+  | FloatingToolbarHeadingLevel
+  | typeof FLOATING_TOOLBAR_PARAGRAPH_VALUE;
 
 interface ColorDefinition {
   readonly value: string;
@@ -56,6 +66,22 @@ const HEADING_LEVEL_MESSAGE_KEYS: Readonly<Record<FloatingToolbarHeadingLevel, E
   6: 'editor.floatingToolbar.heading.level6',
 };
 
+export function toFloatingToolbarHeadingMenuValue(
+  level: number | null,
+): FloatingToolbarHeadingOptionValue {
+  return typeof level === 'number' && level >= 1 && level <= 6
+    ? (level as FloatingToolbarHeadingLevel)
+    : FLOATING_TOOLBAR_PARAGRAPH_VALUE;
+}
+
+export function parseFloatingToolbarHeadingOption(
+  value: unknown,
+): FloatingToolbarHeadingLevel | null {
+  return typeof value === 'number' && value >= 1 && value <= 6
+    ? (value as FloatingToolbarHeadingLevel)
+    : null;
+}
+
 export function readFloatingToolbarHeadingOptions(
   editorMessage: EditorMessageResolver,
 ): readonly FloatingToolbarSelectOption[] {
@@ -64,8 +90,8 @@ export function readFloatingToolbarHeadingOptions(
       value: level,
       text: `H${level}${NBSP}${NBSP}${NBSP}${editorMessage(HEADING_LEVEL_MESSAGE_KEYS[level])}`,
     })),
-    { isSeparator: true, value: null, text: '' },
-    { value: null, text: editorMessage('editor.floatingToolbar.paragraph') },
+    { isSeparator: true },
+    { value: FLOATING_TOOLBAR_PARAGRAPH_VALUE, text: editorMessage('editor.floatingToolbar.paragraph') },
   ];
 }
 

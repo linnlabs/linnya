@@ -108,8 +108,13 @@ export function createSlashMenuItems(editorMessage) {
       aliases: ['AI 写作', 'ai', 'write', '协助'],
       group: aiGroup,
       command: ({ editor, range }) => {
-        // 删除斜杠触发符
-        editor.chain().focus().deleteRange(range).run();
+        // 删除斜杠触发符时不调用 editor.chain().focus()：
+        // Tiptap 的 focus() 在编辑器未聚焦时会通过 requestAnimationFrame 延迟调用 view.focus()，
+        // 从斜杠菜单鼠标点击或命令条“更多插入”触发时，该异步聚焦会晚于 AI 写作框的 nextTick 聚焦执行，
+        // 导致焦点被抢回正文、直接输入与空格取消均落进 ProseMirror。
+        if (range && range.from !== range.to) {
+          editor.chain().deleteRange(range).run();
+        }
         
         // 获取 UI Store
         const uiStore = useUIStore();

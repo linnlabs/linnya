@@ -35,8 +35,9 @@
   --color-text-tertiary: var(--color-gray-550);
   --color-text-placeholder: var(--color-gray-421);
   --color-text-muted: var(--color-gray-500);
-  --color-text-link: var(--color-blue-500);
-  --color-text-link-hover: var(--color-blue-600);
+  /* 链接色跟随产品主色，与对话消息链接一致；浅色、深色主题为绿色，月白蓝主题为该主题的主色。 */
+  --color-text-link: var(--color-accent);
+  --color-text-link-hover: var(--color-accent-hover);
   --color-text-selection: color-mix(in srgb, var(--color-brand-300) 30%, transparent);
   --color-text-heading-meta: var(--color-gray-500);
   --color-text-on-accent: var(--color-white);
@@ -110,8 +111,8 @@
   --color-text-tertiary: var(--color-gray-400);
   --color-text-placeholder: var(--color-gray-500);
   --color-text-muted: var(--color-gray-450);
-  --color-text-link: var(--color-blue-200);
-  --color-text-link-hover: var(--color-blue-100);
+  --color-text-link: var(--color-accent);
+  --color-text-link-hover: var(--color-accent-hover);
   --color-text-selection: color-mix(in srgb, var(--color-brand-300) 30%, transparent);
   --color-text-heading-meta: var(--color-gray-421);
   --color-text-on-accent: var(--color-white);
@@ -188,8 +189,8 @@
   --color-text-tertiary: var(--color-moon-600);
   --color-text-placeholder: var(--color-moon-400);
   --color-text-muted: var(--color-moon-550);
-  --color-text-link: var(--color-moon-accent-700);
-  --color-text-link-hover: var(--color-moon-accent-800);
+  --color-text-link: var(--color-accent);
+  --color-text-link-hover: var(--color-accent-hover);
   --color-text-selection: color-mix(in srgb, var(--color-moon-accent-400) 30%, transparent);
   --color-text-heading-meta: var(--color-moon-550);
   --color-text-on-accent: var(--color-white);

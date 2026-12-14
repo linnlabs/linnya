@@ -16,7 +16,7 @@
       <ToolbarMenuButton
         :label="currentHeadingText"
         :options="headingOptions"
-        :model-value="currentHeadingLevel"
+        :model-value="currentHeadingMenuValue"
         :active="isAnyHeadingActive"
         show-selected-checkmark
         @select="selectHeadingLevel"
@@ -208,9 +208,11 @@ import { applyHeadingLevel } from '../../../orchestration/applyHeadingLevel';
 import { generateBlockId } from '../../../../../shared/utils/idUtils';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 import {
+  parseFloatingToolbarHeadingOption,
   readFloatingToolbarHeadingOptions,
   readFloatingToolbarHighlightColors,
   readFloatingToolbarTextColors,
+  toFloatingToolbarHeadingMenuValue,
 } from '../functions/floatingToolbarPresentation';
 
 const props = defineProps({
@@ -287,6 +289,11 @@ const currentHeadingLevel = computed(() => {
   }
   return null;
 });
+
+// 菜单选中值：普通正文块映射为明确非空选项值，供菜单勾选与点击回调使用。
+const currentHeadingMenuValue = computed(() => (
+  toFloatingToolbarHeadingMenuValue(currentHeadingLevel.value)
+));
 
 // 获取当前标题文本（用于按钮提示）
 const currentHeadingText = computed(() => {
@@ -641,9 +648,9 @@ onBeforeUnmount(() => {
   cleanupEditorSelectionListener();
 });
 
-// 选择标题级别（与 Markdown 命令条共用同一条规则）
-const selectHeadingLevel = (level) => {
-  applyHeadingLevel(editor.value, level);
+// 选择标题级别（与 Markdown 命令条共用同一条规则；正文选项映射为 null 转回普通段落）
+const selectHeadingLevel = (value) => {
+  applyHeadingLevel(editor.value, parseFloatingToolbarHeadingOption(value));
 };
 
 const handleAiQuote = () => {

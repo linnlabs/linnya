@@ -48,7 +48,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onBeforeUnmount, inject, toRef } from "vue";
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, inject, toRef } from "vue";
 import { useUIStore } from "../../../../../shared/stores/ui";
 import { TextSelection } from "prosemirror-state";
 import { CloseIcon } from '@linnya/renderer-ui/icons';
@@ -238,39 +238,53 @@ const handleKeyDown = (event) => {
 };
 // --- 结束修改 ---
 
+const activatePrompt = () => {
+  inputText.value = "";
+  nextTick(() => {
+    if (!inputRef.value || !props.isVisible) return;
+    // 1. 先更新容器宽度和位置
+    updateHorizontalPosition();
+
+    // 2. 然后再把焦点放入提示词输入框并调整初始高度
+    inputRef.value.focus();
+    autoResizeTextarea();
+
+    // 先移除再注册，保证重复唤起或首次可见挂载时监听不叠加。
+    document.removeEventListener("click", handleClickOutside, { capture: true });
+    window.removeEventListener("resize", updateHorizontalPosition);
+    // 打开动作已经经过捕获阶段，后续外部点击才会进入监听。
+    document.addEventListener("click", handleClickOutside, true);
+    window.addEventListener("resize", updateHorizontalPosition);
+  });
+};
+
+const deactivatePrompt = () => {
+  // Reset height when hidden
+  if (inputRef.value) {
+    inputRef.value.style.height = "auto";
+    inputRef.value.style.overflowY = "hidden";
+  }
+  document.removeEventListener("click", handleClickOutside, {
+    capture: true,
+  });
+  window.removeEventListener("resize", updateHorizontalPosition);
+};
+
+// 组件首次挂载时若已处于可见状态，非 immediate 的 watch 不会触发，需在挂载后立即聚焦并绑定监听。
+onMounted(() => {
+  if (props.isVisible) {
+    activatePrompt();
+  }
+});
+
 // Focus and resize when visible
 watch(
   () => props.isVisible,
   (newValue) => {
     if (newValue) {
-      inputText.value = "";
-      nextTick(() => {
-        if (!inputRef.value || !props.isVisible) return;
-        // 1. 先更新容器宽度和位置
-        updateHorizontalPosition();
-        
-        // 2. 然后再处理内部元素
-        if (inputRef.value) {
-          inputRef.value.focus();
-          autoResizeTextarea();
-        }
-
-        // 打开动作已经经过捕获阶段，后续外部点击才会进入监听。
-        document.addEventListener("click", handleClickOutside, true);
-        // Add resize listener when visible
-        window.addEventListener("resize", updateHorizontalPosition);
-      });
+      activatePrompt();
     } else {
-      // Reset height when hidden
-      if (inputRef.value) {
-        inputRef.value.style.height = "auto";
-        inputRef.value.style.overflowY = "hidden";
-      }
-      document.removeEventListener("click", handleClickOutside, {
-        capture: true,
-      });
-      // Remove resize listener when hidden
-      window.removeEventListener("resize", updateHorizontalPosition);
+      deactivatePrompt();
     }
   },
 );

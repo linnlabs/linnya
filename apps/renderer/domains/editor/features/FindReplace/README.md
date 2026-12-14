@@ -138,8 +138,9 @@ editor.commands.findPrev({ focus: false })
 editor.commands.replaceCurrent('替换词')
 editor.commands.replaceAll('替换词')
 
-// 清除
+// 清除（关闭面板传 { restoreFocus: true } 会把焦点归还正文：有当前匹配收在匹配词末尾且不保留选中，无匹配回到打开查找前的位置）
 editor.commands.clearSearch()
+editor.commands.clearSearch({ restoreFocus: true })
 ```
 
 ### Composables
