@@ -26,10 +26,10 @@ import {
   MANAGEMENT_WINDOW_COLUMN_IDS,
   decodeWindowRowToManagementTask,
   encodeManagementTaskToWindowRow,
-  tableDisplayName,
   type ManagementFilter,
   type ManagementTask,
 } from './managementPresentation';
+import { tableDisplayName } from '../../shared/functions/tableDisplayName';
 
 /** 后端 `op: 'window'` 合同允许的单次上限。 */
 const MAX_BACKEND_WINDOW_LIMIT = 500;

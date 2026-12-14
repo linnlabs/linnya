@@ -1,6 +1,6 @@
 import type { BaseWindowRow } from '@plugin/base/shared';
 import type { ManagementPage } from '../../../shared/features/projectManagement/messages';
-import { baseFileType } from '../../../shared/manifest/basePlugin';
+import { tableDisplayName } from '../../shared/functions/tableDisplayName';
 
 export type ManagementTask = ManagementPage['tasks'][number];
 export type ManagementTable = ManagementPage['tables'][number];
@@ -129,13 +129,6 @@ export function decodeWindowRowToManagementTask(row: BaseWindowRow): ManagementT
   };
 }
 
-/** 表在文档树里带扩展名才能按路径访问，列表里只给人看名字。 */
-export function tableDisplayName(name: string) {
-  const { extension } = baseFileType;
-  return name.endsWith(extension) && name.length > extension.length
-    ? name.slice(0, -extension.length)
-    : name;
-}
 
 /**
  * 只有绑定了任务角色的表才有进度（后端给 null 的是普通表）；有绑定但还没有行时也没有比例可言，

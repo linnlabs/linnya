@@ -19,6 +19,7 @@ import {
   invokeRendererPluginClaimRevocation,
 } from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
+import { tableDisplayName } from '../../shared/functions/tableDisplayName';
 import {
   gridMessageSchema,
   assetId,
@@ -285,10 +286,11 @@ export function createBaseRendererRowSource(
   };
 }
 
+/** 可关联的表；名字去掉文档树里的扩展名，选择器、列头菜单和新建行提示里只给人看表名。 */
 export async function readRelationTables(containerId: string, columnId?: string) {
-  return tableChoices.parse(
-    await invoke({ op: 'relationTables', request: { containerId, columnId } })
-  );
+  return tableChoices
+    .parse(await invoke({ op: 'relationTables', request: { containerId, columnId } }))
+    .map(table => ({ ...table, name: tableDisplayName(table.name) }));
 }
 export async function searchRelationTargets(request: {
   containerId: string;
