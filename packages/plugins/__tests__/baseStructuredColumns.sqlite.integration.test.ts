@@ -137,7 +137,7 @@ it('projects project-scoped references, assets, actors and computed recurrence f
         rowId: to,
         columnId: title,
         expectedVersion: 1,
-        value: '云帆印刷',
+        value: '云帆、印刷',
       })
     ).toMatchObject({ ok: true });
     const ref = { kind: 'record', id: from } as const,
@@ -212,7 +212,15 @@ it('projects project-scoped references, assets, actors and computed recurrence f
       ok: true,
       result: {
         cells: { [link]: relation },
-        presentation: { [link]: { text: expect.stringContaining('云帆印刷、') } },
+        presentation: {
+          [link]: {
+            text: '云帆、印刷、备选.base',
+            relationItems: [
+              { ...target, title: '云帆、印刷' },
+              { kind: 'document', id: dest, title: '备选.base' },
+            ],
+          },
+        },
       },
     });
     expect(await source.readBacklinks(dest, to)).toEqual([backlink]);
@@ -284,7 +292,7 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     expect((await source.groups(sorted, link)).groups).toContainEqual({
       key: target,
       count: 1,
-      label: '云帆印刷',
+      label: '云帆、印刷',
     });
     expect(
       await write(owner, { kind: 'actor', actor: { kind: 'agent', id: 'missing' } })
@@ -325,6 +333,10 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     context.workspaceService.deleteNode(dest);
     const after = await read();
     expect(after.cells[link]).toEqual(before.cells[link]);
+    expect(after.presentation?.[link].relationItems).toMatchObject([
+      { ...target, inTrash: true },
+      { kind: 'document', id: dest, inTrash: true },
+    ]);
     expect(after.presentation?.[link].text).toBe(
       `记录 ${to}（已移入回收站）、文档 ${dest}（已移入回收站）`
     );

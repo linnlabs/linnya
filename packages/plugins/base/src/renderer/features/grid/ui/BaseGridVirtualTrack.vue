@@ -264,7 +264,7 @@ function hasRectEdge(
         :column="entry.column"
         :registration="entry.registration"
         :value="props.record.cells[entry.column.id]"
-        :presentation-text="props.record.presentation?.[entry.column.id]?.text"
+        :presentation="props.record.presentation?.[entry.column.id]"
         :readonly="entry.readonly"
         :can-choose-image="Boolean(props.table.pickImageAssets || props.table.listProjectImageAssets)"
         :resolve-asset-url="props.table.resolveAssetUrl"

@@ -1,7 +1,7 @@
 import { isRecord } from '@linnya/foundation';
 import type { JsonValue } from '@app/schemas';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
-import type { BaseColumnOption } from '@plugin/base/shared';
+import type { BaseCellPresentation, BaseColumnOption } from '@plugin/base/shared';
 import type {
   BaseGridAssigneeCandidate,
   BaseGridRelationCandidate,
@@ -113,19 +113,17 @@ function formatHostSchedulePresentation(value: JsonValue | undefined): string {
 
 export function computeAllTypesPresentation(
   cells: Readonly<Record<string, JsonValue>>
-): Record<string, { readonly text: string; readonly sortKey: string | number | null }> {
-  const out: Record<string, { readonly text: string; readonly sortKey: string | number | null }> = {};
+): Record<string, BaseCellPresentation> {
+  const out: Record<string, BaseCellPresentation> = {};
 
   const rel = parseRelationValue(cells.c9);
   if (rel && rel.targets.length > 0) {
-    const text = rel.targets
-      .map(t => {
-        const hit = RELATION_CATALOG.find(c => c.kind === t.kind && c.id === t.id);
-        const title = hit?.title ?? `${t.kind === 'record' ? '记录' : '文档'} ${t.id}`;
-        return hit?.inTrash ? `${title}（已移入回收站）` : title;
-      })
-      .join('、');
-    out.c9 = { text, sortKey: null };
+    const relationItems = rel.targets.map(t => {
+      const hit = RELATION_CATALOG.find(c => c.kind === t.kind && c.id === t.id);
+      const title = hit?.title ?? `${t.kind === 'record' ? '记录' : '文档'} ${t.id}`;
+      return { ...t, title: hit?.inTrash ? `${title}（已移入回收站）` : title, inTrash: hit?.inTrash };
+    });
+    out.c9 = { relationItems, text: relationItems.map(item => item.title).join('、'), sortKey: null };
   }
 
   const actorVal = parseActorValue(cells.c10);

@@ -665,6 +665,62 @@ try {
     await returnToGrid();
     await wait(`flicker.read().view === '${viewId}' && ${count(7)}`);
   });
+  // 表格之间切换：宿主先关旧会话、打开新表，再换页。旧表要原样留到新表首屏就绪，中间不能空白或只剩表头。
+  const otherLocator = 'workspace:/切换表.base';
+  await cli([
+    'tools',
+    'call',
+    'write_file',
+    '--project',
+    projectId,
+    '--args-json',
+    JSON.stringify({ locator: otherLocator, content: '' }),
+  ]);
+  const other = await base(['read', 'structure', otherLocator]);
+  await base(
+    ['write', 'batch', other.tableId, '--file', attachment, '--mode', 'atomic'],
+    ['一', '二', '三'].map(value => ({ op: 'add', cells: { [other.columns[0].columnId]: value } }))
+  );
+  await evaluate(`(() => {
+    const samples = [];
+    let frame;
+    function take() {
+      const page = document.querySelector('.base-document');
+      samples.push({
+        page: Boolean(page),
+        rows: page?.querySelectorAll('.base-grid__row[data-row-id]').length ?? 0,
+      });
+      frame = requestAnimationFrame(take);
+    }
+    window.tableSwitch = {
+      start() {
+        samples.length = 0;
+        frame = requestAnimationFrame(take);
+      },
+      stop() {
+        cancelAnimationFrame(frame);
+        return samples.splice(0);
+      },
+    };
+  })()`);
+  for (const [name, id, rows] of [
+    ['switch-to-other-table', other.tableId, 3],
+    ['switch-back-to-table', tableId, undefined],
+  ]) {
+    await evidence.check(name, async () => {
+      await evaluate('tableSwitch.start()');
+      await run('open', id);
+      await run('wait', '--selector', '.base-document .base-grid__row[data-row-id]', '--state', 'visible');
+      await evaluate(
+        'new Promise(resolve => { let left = 10; const frame = () => --left ? requestAnimationFrame(frame) : resolve(true); requestAnimationFrame(frame); })'
+      );
+      const samples = await evaluate('tableSwitch.stop()');
+      evidence.json(name, samples);
+      await run('shot', '--selector', '.base-document');
+      assert.deepEqual(samples.filter(sample => !sample.page || sample.rows === 0), []);
+      if (rows !== undefined) assert.equal(samples.at(-1).rows, rows);
+    });
+  }
   const logs = await run('logs', '--level', 'error');
   assert.equal(logs.total, 0, JSON.stringify(logs.entries));
 } catch (error) {

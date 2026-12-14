@@ -4,6 +4,7 @@ import type { BaseGenerationOperations } from './generation';
 import type {
   SemanticRecordCellSource,
   SemanticRecordGroupKey,
+  SemanticRecordObjectRef,
   SemanticRecordWindowVersion,
 } from '@plugin/backend/semanticRecords';
 import type { BaseColumnOperations } from './columnOperations';
@@ -31,6 +32,20 @@ export interface BaseVisibleRowGroups {
   readonly keys: readonly SemanticRecordGroupKey[];
 }
 
+export interface BaseRelationItem extends SemanticRecordObjectRef {
+  /** 格子里的完整标题。失效目标只展示身份和状态说明。 */
+  readonly title: string;
+  /** 回收和已删除的目标沿用同一标记，不从标题里的字眼推断。 */
+  readonly inTrash?: boolean;
+}
+
+export interface BaseCellPresentation {
+  readonly text: string;
+  readonly sortKey: string | number | null;
+  /** 关系列按目标顺序逐项交付。标题可以含顿号，text 只供纯文本出口使用。 */
+  readonly relationItems?: readonly BaseRelationItem[];
+}
+
 export interface BaseWindowRow {
   /** 任务表按窗口投影协作状态，普通表省略。 */
   readonly task?: BaseGridTaskRowState;
@@ -43,9 +58,7 @@ export interface BaseWindowRow {
   /** 活动窗口只返回 false，按 ID 读取可以取得回收行。 */
   readonly inTrash?: boolean;
   /** 结构化值保留原身份供写回；只读显示另取当前引用状态和宿主算出的时刻。 */
-  readonly presentation?: Readonly<
-    Record<string, { readonly text: string; readonly sortKey: string | number | null }>
-  >;
+  readonly presentation?: Readonly<Record<string, BaseCellPresentation>>;
 }
 
 export interface BaseRowWindowRequest extends BaseRowQuery {

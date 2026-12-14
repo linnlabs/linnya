@@ -57,6 +57,7 @@ import {
 import type {
   BaseRecordDetailBacklinkItem,
   BaseRecordDetailBacklinkSource,
+  BaseRecordDetailPreload,
 } from '../definitions/recordDetailTypes';
 import { resolveRelationDocumentTitles } from '../functions/changedOutputTitles';
 import {
@@ -95,6 +96,8 @@ const props = withDefaults(
       record: { readonly rowId: string; readonly version: number },
       action: GridRecordActionId
     ) => Promise<string | null>;
+    /** 调用方打开面板前预读的结果或超时移交的在途读取，供首帧直接呈现或接续等待。 */
+    preloaded?: BaseRecordDetailPreload | null;
     translate?: GridTranslateFn;
   }>(),
   {
@@ -106,6 +109,7 @@ const props = withDefaults(
     viewName: undefined,
     hiddenFieldsContext: 'view',
     runRecordAction: undefined,
+    preloaded: null,
     translate: defaultRecordDetailTranslate,
   }
 );
@@ -157,6 +161,7 @@ const detail = useRecordDetail({
   hiddenColumns: computed(() => props.hiddenColumns ?? props.table.hiddenColumns ?? []),
   editorRegistry: computed(() => props.editorRegistry),
   translate: computed(() => props.translate),
+  preloaded: computed(() => props.preloaded ?? null),
   onSelectRow: nextRowId => emit('selectRow', nextRowId),
 });
 
@@ -257,16 +262,9 @@ async function handleDetailSubmitReturn(note: string): Promise<boolean> {
   return ok;
 }
 
-// 任务交付后改过的文档要点名，名字取自本记录关系列的显示文字，不另查文档。
-const outputDocumentTitles = computed(() => {
-  const rec = detail.record.value;
-  return rec
-    ? resolveRelationDocumentTitles(
-        rec,
-        detail.allFieldEntries.value.map(entry => entry.column)
-      )
-    : new Map<string, string>();
-});
+const outputDocumentTitles = computed(() =>
+  resolveRelationDocumentTitles(detail.record.value?.presentation)
+);
 
 const titleRegistration = computed(() =>
   detail.titleEntry.value
@@ -290,8 +288,17 @@ const titleText = computed(() => {
 });
 
 const titleEditable = computed(() =>
-  Boolean(titleRegistration.value?.editable && !detail.titleEntry.value?.column.readonly)
+  Boolean(
+    detail.record.value &&
+      titleRegistration.value?.editable &&
+      !detail.titleEntry.value?.column.readonly
+  )
 );
+
+const headingText = computed(() => {
+  if (titleText.value) return titleText.value;
+  return detail.loading.value ? tDetail('base.detail.loading') : tDetail('base.detail.aria');
+});
 
 const isEditingTitle = computed(() => {
   const session = detail.editController.session.value;
@@ -324,8 +331,13 @@ const transientEditError = computed(() => {
 
 const positionText = computed(() => {
   const { index, total } = detail.nav.value;
-  const message = resolveDetailPositionMessage({ viewName: props.viewName, index, total });
-  return tDetail(message.key, message.params);
+  const message = resolveDetailPositionMessage({
+    viewName: props.viewName,
+    index,
+    total,
+    resolved: detail.navResolved.value,
+  });
+  return message ? tDetail(message.key, message.params) : '';
 });
 
 function captureOriginFocus(): void {
@@ -909,10 +921,8 @@ useEscapeLayer({
           data-detail-title-trigger="true"
           @click="activateTitleEdit"
           @keydown.enter.prevent="activateTitleEdit"
-        >{{ titleText || tDetail('base.detail.loading') }}</span>
-        <span v-else class="base-record-detail__title-text">{{
-          titleText || tDetail('base.detail.loading')
-        }}</span>
+        >{{ headingText }}</span>
+        <span v-else class="base-record-detail__title-text">{{ headingText }}</span>
       </h2>
 
       <div class="base-record-detail__head-actions">
@@ -990,7 +1000,11 @@ useEscapeLayer({
       {{ titleEditError }}
     </p>
 
-    <p :class="[DETAIL_PANE_CLASSES.meta, 'base-record-detail__meta']" data-detail-position="true">
+    <p
+      v-if="positionText || detail.record.value?.inTrash"
+      :class="[DETAIL_PANE_CLASSES.meta, 'base-record-detail__meta']"
+      data-detail-position="true"
+    >
       {{ positionText }}
       <span v-if="detail.record.value?.inTrash" class="base-record-detail__trash-badge">
         {{ tDetail('base.detail.inTrash') }}

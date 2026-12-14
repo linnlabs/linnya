@@ -6,7 +6,7 @@ import type {
   BaseRowWindowSource,
 } from '@plugin/base/shared';
 import { createApp, h, nextTick, ref, shallowRef, type ShallowRef } from 'vue';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import { resolveOptionColorTokens } from '../functions/cellValueParsing';
 import {
@@ -129,6 +129,14 @@ function createInteractiveChoiceSource(options: {
   return { table, rows, appliedMutations, writtenCells };
 }
 
+
+// 列类型下拉打开时会把高亮项滚到可见，jsdom 不实现滚动；这里只验证选择与焦点。
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+});
+afterAll(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+});
 describe('option UX helpers', () => {
   it('auto-cycles unused colors, prefills 3 status options, detects removed existing options, and folds option names', () => {
     expect(pickNextOptionColor([])).toBe('blue');
@@ -238,17 +246,17 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
       app.mount(host);
       await nextTick();
 
-      const trigger = document.querySelector<HTMLButtonElement>(
-        '[data-new-col-type-trigger="true"]'
-      );
+      const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="列类型"]');
       expect(trigger).not.toBeNull();
       trigger!.click();
-      await nextTick();
 
-      const panel = document.querySelector<HTMLElement>('[data-new-col-type-panel="true"]');
-      expect(panel).not.toBeNull();
-
-      const options = Array.from(panel!.querySelectorAll<HTMLElement>('[role="option"]'));
+      // 菜单经 portal 挂到 body；最后一项是“自动”组的周期
+      const menu = await vi.waitFor(() => {
+        const found = document.body.querySelector<HTMLElement>('[role="listbox"][aria-label="列类型"]');
+        if (!found) throw new Error('列类型菜单未打开');
+        return found;
+      });
+      const options = Array.from(menu.querySelectorAll<HTMLElement>('[role="option"]'));
       expect(options.length).toBeGreaterThanOrEqual(13);
       options[options.length - 1]!.click();
       await nextTick();

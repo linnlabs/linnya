@@ -172,7 +172,13 @@ export const rowSchema = z.strictObject({
   presentation: z
     .record(
       id,
-      z.strictObject({ text: z.string(), sortKey: z.union([z.string(), z.number(), z.null()]) })
+      z.strictObject({
+        text: z.string(),
+        sortKey: z.union([z.string(), z.number(), z.null()]),
+        relationItems: z.array(
+          SemanticTargetSchema.extend({ title: z.string(), inTrash: z.boolean().optional() })
+        ).optional(),
+      })
     )
     .optional(),
 });

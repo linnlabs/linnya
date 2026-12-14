@@ -2,13 +2,34 @@ import type { BaseRowWindowSource, BaseWindowRow } from '../../../shared/definit
 import type { BaseView } from '../../../shared/definitions/view';
 import type { GridGroupSection } from '../grid';
 
+export interface GroupedDetailSource extends BaseRowWindowSource {
+  /** 返回该行当前在详情里停靠的分组键；未知或非当前行时返回 null。 */
+  readonly getCurrentGroupKeyId: (rowId: string) => string | null;
+  /** 从视图显式打开某一行时清除旧的组内浏览记忆，改按当前选中格所在分组重新定位。 */
+  readonly preferActiveGroup: () => void;
+}
+
+/** 按当前网格选中格反推所在分组键；仅当选中格正是目标行时生效。 */
+export function resolveGroupKeyIdForCell(
+  sections: readonly GridGroupSection[],
+  cell: { readonly rowId: string | null; readonly rowIndex: number } | null,
+  rowId: string
+): string | null {
+  if (!cell || cell.rowId !== rowId) return null;
+  return (
+    sections.find(
+      s => cell.rowIndex >= s.firstDataFlatIndex && cell.rowIndex <= s.endFlatIndex
+    )?.keyId ?? null
+  );
+}
+
 /** 详情只对带视图筛选的查询使用屏幕顺序。反查、已移出视图的记录仍按全表身份读取。 */
 export function groupedDetail(
   source: BaseRowWindowSource,
   grouping: NonNullable<BaseView['group']>,
   sections: readonly GridGroupSection[],
   active: () => { rowId: string | null; rowIndex: number } | null
-): BaseRowWindowSource {
+): GroupedDetailSource {
   let offset = 0;
   const groups = sections
     .filter(s => s.visibleDataCount)
@@ -25,6 +46,10 @@ export function groupedDetail(
   let last: { rowId: string; keyId: string } | undefined;
   return {
     ...source,
+    getCurrentGroupKeyId: rowId => (last?.rowId === rowId ? last.keyId : null),
+    preferActiveGroup: () => {
+      last = undefined;
+    },
     count: query => (query.filter ? Promise.resolve(offset) : source.count(query)),
     async locate(query, rowId) {
       if (!query.filter) return source.locate(query, rowId);
@@ -32,11 +57,7 @@ export function groupedDetail(
       const preferred =
         last?.rowId === rowId
           ? last.keyId
-          : cell?.rowId === rowId
-            ? sections.find(
-                s => cell.rowIndex >= s.firstDataFlatIndex && cell.rowIndex <= s.endFlatIndex
-              )?.keyId
-            : undefined;
+          : (resolveGroupKeyIdForCell(sections, cell, rowId) ?? undefined);
       // 多选行可出现在多个组；优先从刚浏览或展开的那张卡片继续。
       const first = groups.find(g => g.section.keyId === preferred);
       for (const g of first ? [first, ...groups.filter(other => other !== first)] : groups) {
@@ -44,7 +65,10 @@ export function groupedDetail(
           { ...query, groupDateUnit: grouping.dateUnit, group: g.group },
           rowId
         );
-        if (index !== null) return g.start + index;
+        if (index !== null) {
+          last = { rowId, keyId: g.section.keyId };
+          return g.start + index;
+        }
       }
       return null;
     },

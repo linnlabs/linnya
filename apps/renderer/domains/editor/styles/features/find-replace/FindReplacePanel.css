@@ -61,14 +61,10 @@
   margin-top: var(--space-1);
 }
 
-.find-replace-panel .option-wrapper {
-  cursor: pointer;
-  user-select: none;
-}
-
 .find-replace-options .find-replace-checkbox-item {
   gap: var(--space-1-5);
   font-size: var(--font-size-footnote);
+  user-select: none;
 }
 
 .find-replace-options .find-replace-checkbox-label {

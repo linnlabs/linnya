@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import { createDevGridFixture } from '../../../dev/devGridAdapter';
@@ -16,8 +16,58 @@ function provideTestLocalization(app: ReturnType<typeof createApp>): void {
   });
 }
 
-describe('BaseGridNewColumnPopover (inline type list & placement)', () => {
-  it('expands grouped searchable type list inline above Cancel/Confirm and supports keyboard selection & Escape', async () => {
+function columnTypeTrigger(scope: ParentNode): HTMLButtonElement {
+  const trigger = scope.querySelector<HTMLButtonElement>('button[aria-label="列类型"]');
+  if (!trigger) throw new Error('未找到列类型选择框');
+  return trigger;
+}
+
+/** 退场中的下拉表面会被设为 inert，点它不会选中任何项。 */
+function isInteractive(element: HTMLElement): boolean {
+  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+    if (node.inert) return false;
+  }
+  return true;
+}
+
+/**
+ * 列类型菜单经 portal 挂到 body，等它真正出现再取。
+ * 上一次选完的菜单要等动画帧才退场完毕，负载高时第二次打开那一刻页面上可能只剩这个旧菜单，
+ * 所以只取可交互的那个，否则会点在旧菜单上、选择不生效。
+ */
+function openTypeMenu(): Promise<HTMLElement> {
+  return vi.waitFor(() => {
+    const menu = Array.from(
+      document.body.querySelectorAll<HTMLElement>('[role="listbox"][aria-label="列类型"]')
+    ).find(isInteractive);
+    if (!menu) throw new Error('列类型菜单未打开');
+    return menu;
+  });
+}
+
+async function pickColumnType(scope: ParentNode, typeLabel: string): Promise<void> {
+  columnTypeTrigger(scope).click();
+  const menu = await openTypeMenu();
+  const option = Array.from(menu.querySelectorAll<HTMLElement>('[role="option"]')).find(
+    item => item.textContent?.trim() === typeLabel
+  );
+  if (!option) throw new Error(`未找到列类型：${typeLabel}`);
+  option.click();
+  // 下拉收起后才回写选中值，等触发器换成新类型再继续。
+  await vi.waitFor(() => expect(columnTypeTrigger(scope).textContent).toContain(typeLabel));
+  await nextTick();
+}
+
+
+// 列类型下拉打开时会把高亮项滚到可见，jsdom 不实现滚动；这里只验证选择与焦点。
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+});
+afterAll(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+});
+describe('BaseGridNewColumnPopover (type menu & placement)', () => {
+  it('picks the column type from the grouped menu, Escape closes only the menu, and submits options with placement', async () => {
     const host = document.createElement('div');
     const anchor = document.createElement('button');
     anchor.type = 'button';
@@ -67,62 +117,44 @@ describe('BaseGridNewColumnPopover (inline type list & placement)', () => {
       nameInput.dispatchEvent(new Event('input', { bubbles: true }));
       await nextTick();
 
-      // 展开内联类型列表：位于类型触发器之后、取消/确定之前（不覆盖取消/确定）
-      const typeTrigger = popover!.querySelector<HTMLButtonElement>(
-        '[data-new-col-type-trigger="true"]'
-      )!;
+      // 列类型用标准下拉菜单：按 基础 / 选项 / 关联 / 自动 分组，每项带类型图标，当前类型标为选中
+      const typeTrigger = columnTypeTrigger(popover!);
       typeTrigger.click();
-      await nextTick();
-
-      const typePanel = popover!.querySelector<HTMLElement>('[data-new-col-type-panel="true"]');
-      const actionsRow = popover!.querySelector<HTMLElement>('[data-new-col-actions="true"]');
-      expect(typePanel).not.toBeNull();
-      expect(actionsRow).not.toBeNull();
-      // 取消/确定与类型列表在同一个弹层流里且排在类型列表之后
-      expect(
-        Boolean(typePanel!.compareDocumentPosition(actionsRow!) & Node.DOCUMENT_POSITION_FOLLOWING)
-      ).toBe(true);
-
-      // 分组标题：基础 / 选项 / 关联 / 自动
+      const typeMenu = await openTypeMenu();
       const groupTitles = Array.from(
-        typePanel!.querySelectorAll<HTMLElement>('.base-grid__new-col-type-group-title')
+        typeMenu.querySelectorAll<HTMLElement>('[role="presentation"]')
       ).map(el => el.textContent?.trim());
       expect(groupTitles).toEqual(['基础', '选项', '关联', '自动']);
-
-      // 当前选中的文本项有 aria-selected="true" 且图标与列头一致
-      const textOpt = typePanel!.querySelector<HTMLButtonElement>(
-        '[data-new-col-type-option="text"]'
+      const textOption = Array.from(typeMenu.querySelectorAll<HTMLElement>('[role="option"]')).find(
+        item => item.textContent?.trim() === '文字'
       )!;
-      expect(textOpt.getAttribute('aria-selected')).toBe('true');
-      expect(textOpt.querySelector('[data-column-type-icon="text"]')).not.toBeNull();
+      expect(textOption.getAttribute('aria-selected')).toBe('true');
+      expect(textOption.querySelector('svg')).not.toBeNull();
 
-      // 搜索过滤 + 键盘回车选择“单选”
-      const searchInput = typePanel!.querySelector<HTMLInputElement>(
-        '[data-new-col-type-search="true"] input, input[data-new-col-type-search="true"]'
-      )!;
-      searchInput.value = '单选';
-      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-      await nextTick();
-      const visibleOptions = typePanel!.querySelectorAll('[role="option"]');
-      expect(visibleOptions).toHaveLength(1);
-      expect(visibleOptions[0]?.getAttribute('data-new-col-type-option')).toBe('select');
-
-      searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      await nextTick();
-      expect(popover!.querySelector('[data-new-col-type-panel="true"]')).toBeNull();
-      expect(typeTrigger.textContent).toContain('单选');
-
-      // 再打开列表后按 Escape 仅收起列表，不关闭整个弹层
-      typeTrigger.click();
-      await nextTick();
-      expect(popover!.querySelector('[data-new-col-type-panel="true"]')).not.toBeNull();
-      const searchAgain = popover!.querySelector<HTMLInputElement>(
-        '[data-new-col-type-search="true"] input, input[data-new-col-type-search="true"]'
-      )!;
-      searchAgain.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await nextTick();
-      expect(popover!.querySelector('[data-new-col-type-panel="true"]')).toBeNull();
+      // 开着菜单按 Esc 只收起菜单，新建列弹层保留
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+      );
+      await vi.waitFor(() =>
+        expect(document.body.querySelector('[role="listbox"][aria-label="列类型"]')).toBeNull()
+      );
       expect(visible.value).toBe(true);
+
+      // 菜单顶部可以搜索：英文名也能命中，回车选中第一个命中项
+      typeTrigger.click();
+      const searchMenu = await openTypeMenu();
+      const typeSearch = document.body.querySelector<HTMLInputElement>('input[placeholder="搜索列类型"]')!;
+      expect(document.activeElement).toBe(typeSearch);
+      typeSearch.value = 'select';
+      typeSearch.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      expect(
+        Array.from(searchMenu.querySelectorAll<HTMLElement>('[role="option"]')).map(item => item.textContent?.trim())
+      ).toEqual(['单选', '多选']);
+      typeSearch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await vi.waitFor(() => expect(typeTrigger.textContent).toContain('单选'));
+      await nextTick();
+      expect(typeTrigger.querySelector('[data-column-type-icon="select"]')).not.toBeNull();
 
       // 切到“单选”后出现“选项（每行一个）”输入框；留空点击“创建列”报内联校验错不提交
       const submitBtn = popover!.querySelector<HTMLButtonElement>('[data-create-col-submit="true"]')!;
@@ -284,10 +316,7 @@ describe('BaseGridNewColumnPopover (inline type list & placement)', () => {
       await nextTick();
 
       // 切到多选
-      popover.querySelector<HTMLButtonElement>('[data-new-col-type-trigger="true"]')!.click();
-      await nextTick();
-      popover.querySelector<HTMLButtonElement>('[data-new-col-type-option="multi_select"]')!.click();
-      await nextTick();
+      await pickColumnType(popover, '多选');
 
       const optionsTextarea = popover.querySelector<HTMLTextAreaElement>(
         '[data-create-col-options="true"] textarea, textarea[data-create-col-options="true"]'
@@ -324,10 +353,7 @@ describe('BaseGridNewColumnPopover (inline type list & placement)', () => {
       optionsTextarea.value = '';
       optionsTextarea.dispatchEvent(new Event('input', { bubbles: true }));
       await nextTick();
-      popover.querySelector<HTMLButtonElement>('[data-new-col-type-trigger="true"]')!.click();
-      await nextTick();
-      popover.querySelector<HTMLButtonElement>('[data-new-col-type-option="status"]')!.click();
-      await nextTick();
+      await pickColumnType(popover, '状态');
       const statusTextarea = popover.querySelector<HTMLTextAreaElement>(
         '[data-create-col-options="true"] textarea, textarea[data-create-col-options="true"]'
       )!;
@@ -382,18 +408,9 @@ describe('BaseGridNewColumnPopover (inline type list & placement)', () => {
       expect(modalBody).not.toBeNull();
       expect(document.body.querySelector('[data-new-column-popover="true"]')).toBeNull();
 
-      // 1. 鼠标切换类型为「状态」，共享同一套分组类型面板与多行选项输入
-      const typeTrigger = modalBody!.querySelector<HTMLButtonElement>(
-        '[data-new-col-type-trigger="true"]'
-      )!;
-      typeTrigger.click();
-      await nextTick();
-      const statusOpt = modalBody!.querySelector<HTMLButtonElement>(
-        '[data-new-col-type-option="status"]'
-      )!;
-      expect(statusOpt).not.toBeNull();
-      statusOpt.click();
-      await nextTick();
+      // 1. 鼠标切换类型为「状态」，与锚定弹层共用同一个类型下拉和多行选项输入
+      const typeTrigger = columnTypeTrigger(modalBody!);
+      await pickColumnType(modalBody!, '状态');
       expect(typeChanges).toEqual(['status']);
 
       const optionsTextarea = modalBody!.querySelector<HTMLTextAreaElement>(
@@ -426,18 +443,16 @@ describe('BaseGridNewColumnPopover (inline type list & placement)', () => {
       expect(submitted[0]!.options?.map(o => o.name)).toEqual(['待办', '进行中', '待审核', '已完成']);
       expect(submitted[0]!.options?.map(o => o.category)).toEqual(['todo', 'doing', 'review', 'done']);
 
-      // 3. 键盘展开类型面板后按 Esc 只收起类型列表，再按 Esc 关闭 Modal
+      // 3. 键盘展开类型下拉后按 Esc 只收起下拉，再按 Esc 关闭 Modal
       typeTrigger.focus();
       typeTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-      await nextTick();
-      expect(modalBody!.querySelector('[data-new-col-type-panel="true"]')).not.toBeNull();
-
-      const searchInput = modalBody!.querySelector<HTMLInputElement>(
-        '[data-new-col-type-search="true"] input, input[data-new-col-type-search="true"]'
-      )!;
-      searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await nextTick();
-      expect(modalBody!.querySelector('[data-new-col-type-panel="true"]')).toBeNull();
+      await openTypeMenu();
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+      );
+      await vi.waitFor(() =>
+        expect(document.body.querySelector('[role="listbox"][aria-label="列类型"]')).toBeNull()
+      );
       expect(visible.value).toBe(true);
 
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));

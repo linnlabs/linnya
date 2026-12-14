@@ -15,7 +15,6 @@ import {
   parseUrlCellInput,
   removeAssetFromValue,
   selectAssetInValue,
-  splitRelationPresentationItems,
 } from './cellValueParsing';
 
 describe('cellValueParsing (backed by @app/schemas)', () => {
@@ -84,16 +83,10 @@ describe('cellValueParsing (backed by @app/schemas)', () => {
     expect(parseMultiSelectCellInput('待办, 未知项', options).ok).toBe(false);
   });
 
-  it('handles structured paste rejection, relation trash labels, image removal, and schedule drafts', () => {
+  it('handles structured paste rejection, clearing relations, image removal, and schedule drafts', () => {
     expect(parseStructuredPasteInput('')).toEqual({ ok: true, value: null });
     expect(parseStructuredPasteInput('任意文本').ok).toBe(false);
 
-    expect(
-      splitRelationPresentationItems('人物A、剧本B（已移入回收站）', [])
-    ).toEqual([
-      { label: '人物A', inTrash: false },
-      { label: '剧本B（已移入回收站）', inTrash: true },
-    ]);
     expect(buildRelationJsonValue([])).toBeNull();
 
     const assets = { kind: 'assets' as const, assetIds: ['a1', 'a2'], selectedAssetId: 'a1' };

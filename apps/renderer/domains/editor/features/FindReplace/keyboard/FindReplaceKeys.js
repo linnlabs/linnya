@@ -23,12 +23,7 @@ export function handleOpenFindReplace({ editor, event }) {
     return false
   }
 
-  // 如果面板已打开，不重复处理
-  if (store.isPanelVisible) {
-    return true
-  }
-
-  // 显示面板
+  // 无论面板是否已打开都触发 showPanel，确保快捷键总能把焦点拉回查找输入框。
   store.showPanel()
 
   return true

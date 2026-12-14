@@ -3,6 +3,7 @@ import type { BaseGridColumn } from '../../grid';
 import {
   mergeAllDetailColumns,
   resolveBacklinkFieldLabel,
+  resolveDetailPositionMessage,
   splitDetailTitleAndFields,
 } from './recordDetailFields';
 
@@ -35,5 +36,20 @@ describe('recordDetailFields', () => {
     const merged = mergeAllDetailColumns(visible, hidden);
     expect(resolveBacklinkFieldLabel('c9', merged)).toBe('关联依据');
     expect(resolveBacklinkFieldLabel('other_table_field', merged)).toBe('other_table_field');
+  });
+
+  it('omits position message while unresolved and reports out-of-view only after resolution', () => {
+    expect(
+      resolveDetailPositionMessage({ viewName: '表格', index: null, total: 0, resolved: false })
+    ).toBeNull();
+    expect(
+      resolveDetailPositionMessage({ viewName: '表格', index: null, total: 4, resolved: true })
+    ).toEqual({ key: 'base.detail.outOfView', params: { view: '表格' } });
+    expect(
+      resolveDetailPositionMessage({ viewName: undefined, index: null, total: 4, resolved: true })
+    ).toEqual({ key: 'base.detail.outOfViewNoView', params: {} });
+    expect(
+      resolveDetailPositionMessage({ viewName: '表格', index: 1, total: 4, resolved: true })
+    ).toEqual({ key: 'base.detail.position', params: { view: '表格', current: 2, total: 4 } });
   });
 });

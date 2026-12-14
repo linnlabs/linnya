@@ -57,6 +57,8 @@ export interface CustomSelectOption<
   disabledReason?: string;
   /** 选项下方的一行说明，比如档位的含义；与 disabledReason 同排版，不参与选中。 */
   description?: string;
+  /** 开启搜索时，除显示文字外还能命中这项的词（英文名、别名、内部标识），不显示出来。 */
+  keywords?: readonly string[];
   selected?: boolean;
   allowDirectSelect?: boolean;
   shortcut?: string;

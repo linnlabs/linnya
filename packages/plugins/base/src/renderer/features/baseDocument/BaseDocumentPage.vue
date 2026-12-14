@@ -14,7 +14,6 @@ import { baseText, gridMessage } from '../localization/messages';
 import TableViewActions from './TableViewActions.vue';
 import CsvTransfer from '../csv/CsvTransfer.vue';
 import BaseTable from './BaseTable.vue';
-import { openedTable } from './openedTable';
 import { useTableView } from './useTableView';
 const csv = shallowRef<InstanceType<typeof CsvTransfer> | null>(null);
 const viewActions = shallowRef<InstanceType<typeof TableViewActions> | null>(null);
@@ -25,6 +24,7 @@ const {
   tabs,
   selected,
   projection,
+  openedRowId,
   windowRevision,
   reviewRevision,
   setEditing,
@@ -95,7 +95,7 @@ function dismissFloatingError() {
     <BaseTable
       ref="table"
       :key="projection.table.containerId"
-      :initial-row-id="openedTable?.rowId"
+      :initial-row-id="openedRowId"
       :view="projection.view"
       :auto-cover="projection.autoCover"
       :toolbar-filter="toolbarFilter"

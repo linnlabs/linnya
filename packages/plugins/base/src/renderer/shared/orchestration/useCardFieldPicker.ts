@@ -1,5 +1,5 @@
-import { computed, ref, type CSSProperties } from 'vue';
-import { rendererUiOverlayLayer, useAnchoredPosition, useEscapeLayer } from '@linnya/renderer-ui';
+import { computed, ref } from 'vue';
+import { useEscapeLayer } from '@linnya/renderer-ui';
 import type { BaseGridColumn } from '../../features/grid';
 import { configurableCardFields } from '../functions/cardFields';
 import { useBasePopoverPress } from './useBasePopoverPress';
@@ -17,23 +17,6 @@ export function useCardFieldPicker(
   const fieldsTriggerEl = ref<HTMLElement | null>(null);
   const fieldsPanelRef = ref<{ element: HTMLDivElement | null } | null>(null);
   const fieldsFloatingEl = computed(() => fieldsPanelRef.value?.element ?? null);
-
-  const { style: anchoredStyle } = useAnchoredPosition({
-    open: fieldsOpen,
-    anchor: fieldsTriggerEl,
-    floating: fieldsFloatingEl,
-    placement: computed(() => ({
-      side: 'bottom' as const,
-      align: 'start' as const,
-      gap: 8,
-      viewportMargin: 8,
-    })),
-  });
-
-  const fieldsPanelStyle = computed<CSSProperties>(() => ({
-    ...anchoredStyle.value,
-    zIndex: rendererUiOverlayLayer('popover'),
-  }));
 
   function toggleFieldsPopover(event: MouseEvent): void {
     if (fieldsOpen.value) {
@@ -73,8 +56,9 @@ export function useCardFieldPicker(
     configurableColumns,
     selectedCardIds,
     fieldsOpen,
+    // 面板由 BaseToolbarPanel 贴着它定位。
+    fieldsTriggerEl,
     fieldsPanelRef,
-    fieldsPanelStyle,
     toggleFieldsPopover,
     toggleCardColumn,
   };

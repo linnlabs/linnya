@@ -21,6 +21,8 @@ interface UseSelectFocusNavigationOptions {
   close: () => void;
   closeSubmenu: () => void;
   closeNestedSubmenu: () => void;
+  /** 键盘打开菜单后把焦点放到哪里；不传时放到选中项或首项。带搜索的菜单放到搜索框。 */
+  focusOnOpen?: () => void;
 }
 
 /**
@@ -68,6 +70,7 @@ export function useSelectFocusNavigation({
   close,
   closeSubmenu,
   closeNestedSubmenu,
+  focusOnOpen,
 }: UseSelectFocusNavigationOptions) {
   trackLastInput();
 
@@ -220,7 +223,7 @@ export function useSelectFocusNavigation({
   function openFromKeyboard() {
     if (unref(manualMode) || unref(disabled)) return;
     if (!unref(isOpen)) toggle();
-    void nextTick(focusCurrentOption);
+    void nextTick(focusOnOpen ?? focusCurrentOption);
   }
 
   return {

@@ -3,7 +3,13 @@ import { useFrameBatch } from '@linnya/renderer-ui';
 import { buildViewRowQuery } from '../../rowWindowTransport/buildViewRowQuery';
 import { errorToString } from '@linnya/foundation';
 import type { JsonValue } from '@app/schemas';
-import type { BaseRowBacklink, BaseRowChange, BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
+import type {
+  BaseCellPresentation,
+  BaseRowBacklink,
+  BaseRowChange,
+  BaseRowQuery,
+  BaseWindowRow,
+} from '@plugin/base/shared';
 import {
   computed,
   onScopeDispose,
@@ -23,13 +29,16 @@ import {
 import { formatRecordDetailMessage } from '../definitions/recordDetailMessages';
 import type {
   BaseRecordDetailBacklinkItem,
+  BaseRecordDetailLoadResult,
   BaseRecordDetailNavigationState,
+  BaseRecordDetailPreload,
 } from '../definitions/recordDetailTypes';
 import {
   mergeAllDetailColumns,
   resolveBacklinkFieldLabel,
   splitDetailTitleAndFields,
 } from '../functions/recordDetailFields';
+import { readRecordDetail } from './readRecordDetail';
 
 const MAX_BACKLINK_TITLE_RESOLVES = 24;
 
@@ -40,6 +49,7 @@ export interface UseRecordDetailOptions {
   readonly hiddenColumns: ComputedRef<readonly BaseGridColumn[]>;
   readonly editorRegistry: ComputedRef<GridCellEditorRegistry>;
   readonly translate: ComputedRef<GridTranslateFn>;
+  readonly preloaded?: ComputedRef<BaseRecordDetailPreload | null>;
   readonly onSelectRow: (rowId: string) => void;
 }
 
@@ -65,6 +75,8 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     canPrev: false,
     canNext: false,
   });
+  // 位置是否已由读取结果确认；首读完成前保持 false，避免把“尚未读完”误报成“不在当前结果中”。
+  const navResolved = shallowRef(false);
 
   const backlinks = shallowRef<readonly BaseRecordDetailBacklinkItem[]>([]);
   const backlinksLoading = shallowRef(false);
@@ -74,6 +86,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
   let loadGeneration = 0;
   let backlinksGeneration = 0;
   let pendingRefresh = false;
+  let lastConsumedPreloadToken: number | null = null;
   let preloadedSwitch: {
     readonly row: BaseWindowRow;
     readonly index: number;
@@ -95,8 +108,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     if (!existing || existing.rowId !== rowId) return;
     let nextPresentation: BaseWindowRow['presentation'];
     if (existing.presentation) {
-      const rest: Record<string, { readonly text: string; readonly sortKey: string | number | null }> =
-        {};
+      const rest: Record<string, BaseCellPresentation> = {};
       for (const [key, entry] of Object.entries(existing.presentation)) {
         if (key !== columnId) rest[key] = entry;
       }
@@ -266,6 +278,29 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     }
   }
 
+  function applyLoadedResult(result: BaseRecordDetailLoadResult): void {
+    if (result.notFound || !result.row) {
+      record.value = null;
+      notFound.value = true;
+      nav.value = result.nav;
+      navResolved.value = false;
+      return;
+    }
+    record.value = result.row;
+    notFound.value = false;
+    nav.value = result.nav;
+    navResolved.value = true;
+  }
+
+  function applyLoadFailure(error: unknown): void {
+    if (!record.value) navResolved.value = false;
+    loadError.value = formatRecordDetailMessage(
+      options.translate.value,
+      'base.detail.loadFailed',
+      { reason: errorToString(error) }
+    );
+  }
+
   async function loadRecord(targetRowId: string, markStale: boolean): Promise<void> {
     const myGen = ++loadGeneration;
     loadError.value = null;
@@ -281,74 +316,74 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
         canPrev: cached.index > 0,
         canNext: cached.index + 1 < cached.total,
       };
+      navResolved.value = true;
       loading.value = false;
       isStale.value = false;
       void loadBacklinks(targetRowId);
       return;
     }
 
-    loading.value = true;
-    isStale.value = markStale && record.value !== null && record.value.rowId !== targetRowId;
-
-    const colIds = allColumnIds.value;
-    const viewQuery = rowQuery.value;
-    const containerQuery: BaseRowQuery = {
-      containerId: options.table.value.containerId,
-      sorts: [],
-    };
-
-    try {
-      const [viewIdx, total] = await Promise.all([
-        options.table.value.source.locate(viewQuery, targetRowId),
-        options.table.value.source.count(viewQuery),
-      ]);
-      if (myGen !== loadGeneration) return;
-
-      let loadedRow: BaseWindowRow | null = null;
-      if (viewIdx !== null) {
-        const win = await options.table.value.source.readWindow({
-          ...viewQuery,
-          columnIds: colIds,
-          window: { kind: 'range', start: viewIdx, limit: 1 },
-        });
+    const externalPreload = options.preloaded?.value;
+    if (
+      externalPreload &&
+      externalPreload.token !== lastConsumedPreloadToken &&
+      externalPreload.rowId === targetRowId
+    ) {
+      lastConsumedPreloadToken = externalPreload.token;
+      if (externalPreload.kind === 'loaded') {
+        applyLoadedResult(externalPreload.result);
+        loading.value = false;
+        isStale.value = false;
+        void loadBacklinks(targetRowId);
+        return;
+      }
+      if (externalPreload.kind === 'error') {
+        record.value = null;
+        notFound.value = false;
+        nav.value = { index: null, total: 0, canPrev: false, canNext: false };
+        applyLoadFailure(externalPreload.error);
+        loading.value = false;
+        isStale.value = false;
+        return;
+      }
+      // 慢读兜底移交过来的在途读取：直接复用该 Promise，不再重复请求数据源。
+      loading.value = true;
+      isStale.value = markStale && record.value !== null && record.value.rowId !== targetRowId;
+      if (!record.value) navResolved.value = false;
+      try {
+        const result = await externalPreload.promise;
+        if (myGen !== loadGeneration || !result) return;
+        applyLoadedResult(result);
+        void loadBacklinks(targetRowId);
+      } catch (error) {
         if (myGen !== loadGeneration) return;
-        loadedRow = win.rows[0] ?? null;
-      } else {
-        // 若当前记录已被筛选条件排除，仍按容器全表回读，避免已打开的详情突然失踪。
-        const fallbackIdx = await options.table.value.source.locate(containerQuery, targetRowId);
-        if (myGen !== loadGeneration) return;
-        if (fallbackIdx !== null) {
-          const win = await options.table.value.source.readWindow({
-            ...containerQuery,
-            columnIds: colIds,
-            window: { kind: 'range', start: fallbackIdx, limit: 1 },
-          });
-          if (myGen !== loadGeneration) return;
-          loadedRow = win.rows[0] ?? null;
+        applyLoadFailure(error);
+      } finally {
+        if (myGen === loadGeneration) {
+          loading.value = false;
+          isStale.value = false;
         }
       }
+      return;
+    }
 
-      if (!loadedRow || loadedRow.rowId !== targetRowId) {
-        record.value = null;
-        notFound.value = true;
-        nav.value = { index: null, total, canPrev: false, canNext: false };
-      } else {
-        record.value = loadedRow;
-        nav.value = {
-          index: viewIdx,
-          total,
-          canPrev: viewIdx !== null && viewIdx > 0,
-          canNext: viewIdx !== null && viewIdx + 1 < total,
-        };
-      }
+    loading.value = true;
+    isStale.value = markStale && record.value !== null && record.value.rowId !== targetRowId;
+    if (!record.value) navResolved.value = false;
+
+    try {
+      const result = await readRecordDetail({
+        table: options.table.value,
+        rowId: targetRowId,
+        columnIds: allColumnIds.value,
+        isStale: () => myGen !== loadGeneration,
+      });
+      if (myGen !== loadGeneration || !result) return;
+      applyLoadedResult(result);
       void loadBacklinks(targetRowId);
     } catch (error) {
       if (myGen !== loadGeneration) return;
-      loadError.value = formatRecordDetailMessage(
-        options.translate.value,
-        'base.detail.loadFailed',
-        { reason: errorToString(error) }
-      );
+      applyLoadFailure(error);
     } finally {
       if (myGen === loadGeneration) {
         loading.value = false;
@@ -374,7 +409,12 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
       if (!nextRow) return false;
       editController.cancelEdit();
       preloadedSwitch = { row: nextRow, index: nextIdx, total: current.total };
+      const sameRow = nextRow.rowId === options.rowId.value;
       options.onSelectRow(nextRow.rowId);
+      if (sameRow && preloadedSwitch) {
+        // 同一行出现在相邻多选组时，rowId 未变化不会触发 watch，直接原地接纳新位置与预读行。
+        void loadRecord(nextRow.rowId, false);
+      }
       return true;
     } catch {
       return false;
@@ -438,11 +478,28 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
         loadError.value = null;
         notFound.value = false;
         nav.value = { index: null, total: 0, canPrev: false, canNext: false };
+        navResolved.value = false;
         return;
       }
       void loadRecord(nextRowId, nextRowId !== prevRowId);
     },
     { immediate: true, deep: true }
+  );
+
+  // 分组视图中原地重定位到同一行的另一处时，rowId 不变，通过新的预读快照通知面板接纳新位置。
+  watch(
+    () => options.preloaded?.value,
+    preload => {
+      if (
+        !preload ||
+        preload.token === lastConsumedPreloadToken ||
+        !options.rowId.value ||
+        preload.rowId !== options.rowId.value
+      ) {
+        return;
+      }
+      void loadRecord(preload.rowId, false);
+    }
   );
 
   onScopeDispose(() => {
@@ -460,6 +517,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     loadError,
     notFound,
     nav,
+    navResolved,
     backlinks,
     backlinksLoading,
     backlinksError,

@@ -1255,3 +1255,183 @@ describe('CustomSelect 收起后的焦点归还', () => {
     expect(trigger?.getAttribute('title')).toBeNull();
   });
 });
+
+describe('CustomSelect 搜索', () => {
+  // jsdom 不实现滚动；高亮项滚到可见属于浏览器行为，这里只验证选择与焦点。
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+  });
+
+  const COLUMN_TYPE_OPTIONS = [
+    { isGroup: true, label: '基础' },
+    { value: 'text', text: '文字', keywords: ['Text'] },
+    { value: 'number', text: '数字', keywords: ['Number'] },
+    { value: 'email', text: '邮箱', keywords: ['Email'] },
+    { isGroup: true, label: '选项' },
+    { value: 'select', text: '单选', keywords: ['Single select'] },
+    { value: 'multi_select', text: '多选', keywords: ['Multi select'] },
+    { value: 'status', text: '状态', keywords: ['Status'] },
+  ];
+
+  function mountSearchableSelect(onUpdate: (value: CustomSelectValue) => void = () => undefined) {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const value = ref<CustomSelectValue>('number');
+    const app = createApp({
+      render: () => h(CustomSelect, {
+        modelValue: value.value,
+        options: COLUMN_TYPE_OPTIONS,
+        searchable: true,
+        searchPlaceholder: '搜索列类型',
+        usePortalToBody: true,
+        triggerAriaLabel: '列类型',
+        'onUpdate:modelValue': (next: CustomSelectValue) => {
+          value.value = next;
+          onUpdate(next);
+        },
+      }),
+    });
+    app.mount(host);
+    const mounted = { host, unmount: () => { app.unmount(); host.remove(); } };
+    mountedSelects.push(mounted);
+    return mounted;
+  }
+
+  function trigger(host: HTMLElement): HTMLButtonElement {
+    const found = host.querySelector('.select-trigger');
+    if (!(found instanceof HTMLButtonElement)) throw new Error('CustomSelect trigger not found');
+    return found;
+  }
+
+  function searchInput(): HTMLInputElement {
+    const found = document.querySelector('input[placeholder="搜索列类型"]');
+    if (!(found instanceof HTMLInputElement)) throw new Error('搜索框未出现');
+    return found;
+  }
+
+  function visibleLabels(): string[] {
+    return Array.from(document.querySelectorAll('.custom-select__options .select-option'))
+      .map(option => option.textContent?.trim() ?? '');
+  }
+
+  async function open(host: HTMLElement): Promise<void> {
+    trigger(host).click();
+    await flushRendering();
+    await flushRendering();
+  }
+
+  async function type(text: string): Promise<void> {
+    const input = searchInput();
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushRendering();
+  }
+
+  function press(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+    searchInput().dispatchEvent(event);
+    return event;
+  }
+
+  it('打开后焦点进搜索框并高亮当前值；按英文名筛出命中项和所属分组，方向键移动高亮，回车选中并把焦点还给触发器', async () => {
+    const onUpdate = vi.fn();
+    const { host } = mountSearchableSelect(onUpdate);
+    await open(host);
+
+    const input = searchInput();
+    expect(document.activeElement).toBe(input);
+    const highlighted = document.querySelector('.select-option.linnya-ui-is-keyboard-selected');
+    expect(highlighted?.textContent?.trim()).toBe('数字');
+    expect(input.getAttribute('aria-activedescendant')).toBe(highlighted?.id);
+
+    await type('select');
+    expect(visibleLabels()).toEqual(['单选', '多选']);
+    expect(Array.from(document.querySelectorAll('.custom-select__options [role="presentation"]'))
+      .map(title => title.textContent?.trim())).toEqual(['选项']);
+    expect(document.querySelector('.select-option.linnya-ui-is-keyboard-selected')?.textContent?.trim()).toBe('单选');
+
+    press('ArrowDown');
+    await flushRendering();
+    expect(document.querySelector('.select-option.linnya-ui-is-keyboard-selected')?.textContent?.trim()).toBe('多选');
+    expect(document.activeElement).toBe(input);
+
+    press('Enter');
+    await flushRendering();
+    expect(onUpdate).toHaveBeenCalledWith('multi_select');
+    expect(trigger(host).getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger(host));
+  });
+
+  it('按拼音筛选分组菜单，保留原顺序，也能同时匹配中文名和英文关键词', async () => {
+    const onUpdate = vi.fn();
+    const { host } = mountSearchableSelect(onUpdate);
+    await open(host);
+    await type('dx');
+    expect(visibleLabels()).toEqual(['单选', '多选']);
+    await type('yx');
+    expect(visibleLabels()).toEqual(['邮箱']);
+    expect(Array.from(document.querySelectorAll('.custom-select__options [role="presentation"]'))
+      .map(title => title.textContent?.trim())).toEqual(['基础']);
+    await type('ｅｍａｉｌ yx');
+    press('Enter');
+    await flushRendering();
+    expect(onUpdate).toHaveBeenCalledWith('email');
+  });
+
+  it('输入法组字时回车不选中；没有命中项时显示提示，回车不会冒泡去提交外层', async () => {
+    const onUpdate = vi.fn();
+    const outerEnter = vi.fn();
+    const { host } = mountSearchableSelect(onUpdate);
+    document.addEventListener('keydown', outerEnter);
+    try {
+      await open(host);
+
+      press('Enter', { isComposing: true });
+      await flushRendering();
+      expect(onUpdate).not.toHaveBeenCalled();
+      expect(trigger(host).getAttribute('aria-expanded')).toBe('true');
+
+      await type('zzz');
+      expect(visibleLabels()).toEqual([]);
+      expect(document.querySelector('.select-options-empty')?.textContent?.trim()).toBe('没有匹配项');
+      const enter = press('Enter');
+      await flushRendering();
+      expect(enter.defaultPrevented).toBe(true);
+      expect(onUpdate).not.toHaveBeenCalled();
+      // 组字时的回车属于输入法，照常冒泡；没有命中项时的回车被菜单吞掉。
+      expect(outerEnter).not.toHaveBeenCalledWith(enter);
+    } finally {
+      document.removeEventListener('keydown', outerEnter);
+    }
+  });
+
+  it('Esc 关闭菜单；再次打开时搜索词清空、列表完整', async () => {
+    const { host } = mountSearchableSelect();
+    await open(host);
+    await type('单');
+    expect(visibleLabels()).toEqual(['单选']);
+
+    press('Escape');
+    await flushRendering();
+    expect(trigger(host).getAttribute('aria-expanded')).toBe('false');
+
+    await open(host);
+    expect(searchInput().value).toBe('');
+    expect(visibleLabels()).toEqual(['文字', '数字', '邮箱', '单选', '多选', '状态']);
+  });
+
+  it('搜索框不在选项列表里：列表单独承担 listbox 语义', async () => {
+    const { host } = mountSearchableSelect();
+    await open(host);
+
+    const panel = document.querySelector('.custom-select__options');
+    const listbox = document.querySelector('[role="listbox"]');
+    expect(panel?.getAttribute('role')).toBeNull();
+    expect(listbox?.getAttribute('aria-label')).toBe('列类型');
+    expect(listbox?.contains(searchInput())).toBe(false);
+    expect(searchInput().getAttribute('aria-controls')).toBe(listbox?.id);
+  });
+});

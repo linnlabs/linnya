@@ -514,7 +514,9 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
   }
 
   function onViewportKeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented) return;
+    // 模态层（如编辑浮层里打开的大图）盖在表格上时，焦点仍可能留在格子里。按键归模态层：
+    // Esc 由浮层栈交给它关闭，表格不能顺带取消编辑，否则大图会随编辑浮层一起卸载，缩回过渡也播不完。
+    if (event.defaultPrevented || isModalOverlayOpen()) return;
     const primaryModKey = event.metaKey || event.ctrlKey;
     if (
       primaryModKey &&

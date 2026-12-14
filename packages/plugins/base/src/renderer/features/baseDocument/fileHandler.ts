@@ -21,12 +21,16 @@ export const baseFileHandler: FileTypeLifecycleHandler = {
     const target = { documentId: session.documentId };
     throwIfFileSessionOpenCancelled(session);
     // 直接跳转可能早于空闲预载。并行读布局和加载页面，让宿主在两者就绪后再切换文档。
-    const [layout] = await Promise.all([
+    const [layout, documentComponents] = await Promise.all([
       readTableLayout(target.documentId),
       loadDocumentComponents(),
     ]);
     throwIfFileSessionOpenCancelled(session);
-    const opened = await notifyWorkspaceDocumentOpened(target);
+    // 读好首屏再让宿主换页，旧表在这段时间保持原样。预读不依赖打开通知，两者并行。
+    const [firstWindow, opened] = await Promise.all([
+      documentComponents.readFirstWindow(target.documentId, layout),
+      notifyWorkspaceDocumentOpened(target),
+    ]);
     if (!opened.success) throw new Error(opened.error);
     throwIfFileSessionOpenCancelled(session);
     const parameters = session.payload?.navigationParameters;
@@ -37,7 +41,7 @@ export const baseFileHandler: FileTypeLifecycleHandler = {
       typeof parameters.rowId === 'string'
         ? parameters.rowId
         : undefined;
-    openedTable.value = { documentId: target.documentId, layout, rowId };
+    openedTable.value = { documentId: target.documentId, layout, rowId, firstWindow };
   },
   async close(session) {
     if (openedTable.value?.documentId === session.documentId) openedTable.value = null;

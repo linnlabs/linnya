@@ -183,7 +183,8 @@ describe('BaseGrid 图片格大图预览与粘贴/拖入上传', () => {
       );
       expect(thumbBtn).not.toBeNull();
       thumbBtn!.click();
-      await nextTick();
+      // 弹窗先以不可见状态挂载，下一拍再打开，才会播放展开过渡。
+      await flushUi();
 
       const modal = document.querySelector<HTMLElement>('.image-preview-modal');
       expect(modal).not.toBeNull();
@@ -193,8 +194,88 @@ describe('BaseGrid 图片格大图预览与粘贴/拖入上传', () => {
 
       // 按 Escape 关闭预览
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      // 关闭时弹窗留在原处播完退出过渡再移除。
+      await vi.waitFor(() => expect(document.querySelector('.image-preview-modal')).toBeNull());
+    } finally {
+      app.unmount();
+      host.remove();
+      clearTableUndoHistory(fixture.table.containerId);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('图片编辑浮层里打开的大图，按 Esc 或点背景只关大图，编辑浮层保留', async () => {
+    const fixture = createImageTestTable();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    let handle: InstanceType<typeof BaseGrid> | null = null;
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          ref: inst => {
+            handle = inst as InstanceType<typeof BaseGrid> | null;
+          },
+          table: fixture.table,
+          columns: fixture.columns,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(320);
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(320);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 800,
+      height: 320,
+      top: 0,
+      left: 0,
+      right: 800,
+      bottom: 320,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const editorPreview = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-image-preview-trigger="true"]')].find(
+        el => !el.closest('.base-grid__viewport')
+      );
+    const openPreview = async () => {
+      editorPreview()!.click();
       await flushUi();
-      expect(document.querySelector('.image-preview-modal')).toBeNull();
+      const modal = document.querySelector<HTMLElement>('.image-preview-modal');
+      expect(modal).not.toBeNull();
+      return modal!;
+    };
+    const expectPreviewClosedEditorOpen = async () => {
+      await vi.waitFor(() => expect(document.querySelector('.image-preview-modal')).toBeNull());
+      expect(handle!.getEditSession()).not.toBeNull();
+      expect(editorPreview()).toBeDefined();
+    };
+
+    try {
+      app.mount(host);
+      await flushUi();
+      host
+        .querySelector('[role="gridcell"][data-column-id="c_img"]')!
+        .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await flushUi();
+      expect(handle!.getEditSession()).not.toBeNull();
+
+      // 实机里大图打开后焦点仍在正在编辑的格子上：Esc 先经过表格的按键处理，再由浮层栈交给最上面的大图。
+      await openPreview();
+      host
+        .querySelector('.base-grid__cell--popover-editing')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await expectPreviewClosedEditorOpen();
+
+      // 点大图背景：按下不能被编辑浮层当成点到了外面。
+      const modal = await openPreview();
+      modal.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      modal.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await expectPreviewClosedEditorOpen();
     } finally {
       app.unmount();
       host.remove();

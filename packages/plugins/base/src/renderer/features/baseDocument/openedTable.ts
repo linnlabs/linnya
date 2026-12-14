@@ -1,5 +1,6 @@
 import { readCurrentLayout } from '../rowWindowTransport';
 import { shallowRef } from 'vue';
+import type { FirstWindow } from './firstWindow';
 import { readWorkspaceDocument } from '@plugin/renderer/workspaceRuntime';
 import {
   contentSchema,
@@ -15,6 +16,8 @@ export const openedTable = shallowRef<{
     taskTarget?: { projectId: string; statusId: string };
   };
   rowId?: string;
+  /** 打开时预读的默认视图首屏；页面第一份查询与它一致时直接使用。 */
+  firstWindow?: FirstWindow;
 } | null>(null);
 export async function readTableLayout(documentId: string) {
   const response = await readWorkspaceDocument({ documentId });

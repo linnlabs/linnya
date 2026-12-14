@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
+import type { BaseCellPresentation, BaseRelationItem } from '@plugin/base/shared';
 import { CustomCheckbox, ImagePreviewModal, TagChip, useTimer } from '@linnya/renderer-ui';
 import {
   AddIcon,
@@ -21,6 +22,7 @@ import {
   splitStoredColors,
 } from '../../../../shared/features/displayColumns/displayValues';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
+import { useGridImagePreview } from '../orchestration/useGridImagePreview';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -33,7 +35,6 @@ import {
   parseAssetsValue,
   parseRelationValue,
   resolveOptionColorTokens,
-  splitRelationPresentationItems,
 } from '../functions/cellValueParsing';
 import { resolveColumnChoiceDisplay } from '../functions/gridColumnMenu';
 import { FileLinksCell } from '../../fileLinks';
@@ -43,7 +44,7 @@ const props = withDefaults(
     column: BaseGridColumn;
     registration: GridCellEditorRegistration;
     value: JsonValue | undefined;
-    presentationText?: string;
+    presentation?: BaseCellPresentation;
     readonly?: boolean;
     canChooseImage?: boolean;
     /** 为 true 时（如记录详情）多选与关系标签完整折行展示，不再截断成 +N。 */
@@ -56,7 +57,7 @@ const props = withDefaults(
   }>(),
   {
     record: null,
-    presentationText: undefined,
+    presentation: undefined,
     readonly: false,
     wrapChips: false,
     resolveAssetUrl: undefined,
@@ -74,7 +75,7 @@ const displayKind = computed(() => props.registration.displayKind ?? props.colum
 const formattedText = computed(() =>
   props.registration.formatDisplay(props.value, {
     column: props.column,
-    presentationText: props.presentationText,
+    presentationText: props.presentation?.text,
     translate: props.translate,
   })
 );
@@ -107,12 +108,11 @@ const multiOptions = computed(() => {
     });
 });
 
-const relationChips = computed(() => {
-  const parsed = parseRelationValue(props.value);
-  const text = formattedText.value;
-  if (!parsed && !text) return [];
-  return splitRelationPresentationItems(text, parsed?.targets ?? []);
-});
+// 本地写回后，重读窗口前只有目标身份，沿用每个目标显示一个 ID 的行为。
+const relationChips = computed<readonly BaseRelationItem[]>(() =>
+  props.presentation?.relationItems ??
+  parseRelationValue(props.value)?.targets.map(target => ({ ...target, title: target.id })) ?? []
+);
 
 const assetsModel = computed(() => {
   const parsed = parseAssetsValue(props.value);
@@ -172,13 +172,12 @@ async function copyValue(): Promise<void> {
   }, 1500);
 }
 
-interface ImagePreviewState {
-  readonly src: string;
-  readonly alt: string;
-  readonly sourceElement: HTMLElement | null;
-}
-
-const imagePreview = shallowRef<ImagePreviewState | null>(null);
+const {
+  target: imagePreview,
+  visible: imagePreviewVisible,
+  open: showImagePreview,
+  close: closeImagePreview,
+} = useGridImagePreview();
 
 function openImagePreview(
   asset: { readonly id: string; readonly url: string | null },
@@ -186,15 +185,11 @@ function openImagePreview(
 ): void {
   if (!asset.url) return;
   const sourceElement = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-  imagePreview.value = {
+  void showImagePreview({
     src: asset.url,
     alt: tGrid('base.grid.image.thumbnailAlt', { id: asset.id }),
     sourceElement,
-  };
-}
-
-function closeImagePreview(): void {
-  imagePreview.value = null;
+  });
 }
 
 function onUrlClick(event: MouseEvent): void {
@@ -316,14 +311,14 @@ function onUrlClick(event: MouseEvent): void {
     data-cell-kind="relation"
   >
     <span
-      v-for="(chip, idx) in wrapChips ? relationChips : relationChips.slice(0, 2)"
-      :key="`${idx}:${chip.label}`"
+      v-for="chip in wrapChips ? relationChips : relationChips.slice(0, 2)"
+      :key="`${chip.kind}:${chip.id}`"
       class="base-grid__relation-chip"
       :class="{ 'base-grid__relation-chip--trashed': chip.inTrash }"
       :data-in-trash="chip.inTrash ? 'true' : undefined"
     >
       <LinkIcon class="base-grid__chip-icon" />
-      <span class="base-grid__relation-chip-text">{{ chip.label }}</span>
+      <span class="base-grid__relation-chip-text">{{ chip.title }}</span>
     </span>
     <span v-if="!wrapChips && relationChips.length > 2" class="base-grid__cell-overflow">
       +{{ relationChips.length - 2 }}
@@ -396,7 +391,7 @@ function onUrlClick(event: MouseEvent): void {
     </span>
     <ImagePreviewModal
       v-if="imagePreview"
-      :is-visible="true"
+      :is-visible="imagePreviewVisible"
       :src="imagePreview.src"
       :alt="imagePreview.alt"
       :source-element="imagePreview.sourceElement"

@@ -28,7 +28,7 @@ export function hasCardFieldValue(params: {
 }): boolean {
   const { row, column, registration, translate } = params;
   const value = row.cells[column.id];
-  const presentationText = row.presentation?.[column.id]?.text;
+  const presentation = row.presentation?.[column.id];
   const kind = registration.displayKind ?? column.type;
 
   if (value === null || value === undefined) return false;
@@ -44,10 +44,7 @@ export function hasCardFieldValue(params: {
     return Boolean(parsed && parsed.assetIds.length > 0);
   }
   if (kind === 'relation') {
-    const parsed = parseRelationValue(value);
-    return Boolean(
-      (parsed && parsed.targets.length > 0) || (presentationText && presentationText.trim().length > 0)
-    );
+    return (presentation?.relationItems ?? parseRelationValue(value)?.targets ?? []).length > 0;
   }
   if (kind === 'multi_select') {
     return Array.isArray(value) && value.some(item => typeof item === 'string' && item.length > 0);
@@ -60,7 +57,7 @@ export function hasCardFieldValue(params: {
     registration
       .formatDisplay(value, {
         column,
-        presentationText,
+        presentationText: presentation?.text,
         translate,
       })
       .trim().length > 0

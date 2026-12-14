@@ -604,7 +604,7 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
                     :column="col"
                     :registration="getRegistration(col)"
                     :value="item.row.cells[col.id]"
-                    :presentation-text="item.row.presentation?.[col.id]?.text"
+                    :presentation="item.row.presentation?.[col.id]"
                     readonly
                     :resolve-asset-url="table.resolveAssetUrl"
                     :open-external-url="table.openExternalUrl"

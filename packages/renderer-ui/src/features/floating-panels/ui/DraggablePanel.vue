@@ -69,6 +69,7 @@ import type {
   DraggablePanelSize,
 } from '../definitions/draggablePanel';
 import {
+  clampDraggablePanelPosition,
   constrainDraggablePanelGeometry,
   normalizeDraggablePanelPositionOffset,
   parseDraggablePanelSize,
@@ -122,6 +123,7 @@ const dragOffset = ref({ x: 0, y: 0 });
 const resizing = ref(false);
 const resizeState = ref<DraggablePanelResizeState | null>(null);
 let cancelAutoPosition: (() => void) | null = null;
+let autoPositionRunId = 0;
 
 const isAutoHeight = computed(() => props.height === 'auto');
 const isAutoWidth = computed(() => props.width === 'auto');
@@ -155,7 +157,9 @@ function getContainerBounds(): DraggablePanelBounds {
     const container = document.querySelector(props.containerSelector);
     if (container) {
       const rect = container.getBoundingClientRect();
-      return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+      if (rect.width > 0 && rect.height > 0) {
+        return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+      }
     }
   }
 
@@ -192,10 +196,10 @@ function constrainGeometry(geometry: DraggablePanelGeometry): DraggablePanelGeom
 function positionInitially(): void {
   const bounds = getContainerBounds();
   let initialWidth: number = isAutoWidth.value
-    ? CONSTRAINTS.MIN_WIDTH
+    ? (panelRef.value?.offsetWidth || CONSTRAINTS.MIN_WIDTH)
     : parseDraggablePanelSize(props.width, CONSTRAINTS.DEFAULT_WIDTH);
   let initialHeight: number = isAutoHeight.value
-    ? CONSTRAINTS.AUTO_MIN_HEIGHT
+    ? (panelRef.value?.offsetHeight || CONSTRAINTS.AUTO_MIN_HEIGHT)
     : parseDraggablePanelSize(props.height, CONSTRAINTS.DEFAULT_HEIGHT);
 
   if (!isAutoWidth.value) {
@@ -221,8 +225,13 @@ function positionInitially(): void {
     return;
   }
 
-  x.value = position.x;
-  y.value = position.y;
+  const clamped = clampDraggablePanelPosition(
+    position,
+    { width: initialWidth, height: initialHeight },
+    bounds,
+  );
+  x.value = clamped.x;
+  y.value = clamped.y;
   if (!isAutoWidth.value) width.value = initialWidth;
   if (!isAutoHeight.value) height.value = initialHeight;
 }
@@ -286,35 +295,67 @@ function onResizeStart(event: MouseEvent, direction: DraggablePanelResizeDirecti
 }
 
 function cancelPendingAutoPosition(): void {
+  autoPositionRunId += 1;
   cancelAutoPosition?.();
   cancelAutoPosition = null;
 }
 
-function scheduleAutoPosition(): void {
-  cancelPendingAutoPosition();
+function applyMeasuredAutoPosition(): void {
+  const bounds = getContainerBounds();
+  const actualSize = getActualSize();
+  const position = resolveDraggablePanelPosition(
+    bounds,
+    actualSize,
+    props.initialPosition,
+    normalizedOffset.value,
+  );
+  const clamped = clampDraggablePanelPosition(position, actualSize, bounds);
+  x.value = clamped.x;
+  y.value = clamped.y;
+}
+
+function scheduleAutoPosition(runId: number): void {
+  cancelAutoPosition?.();
   // 自适应尺寸要等内容排好版才量得准：插槽里的组件可能在自己的 nextTick 里再改一次内容，所以到下一帧再读。
   cancelAutoPosition = onNextFrame(() => {
     cancelAutoPosition = null;
-    const position = resolveDraggablePanelPosition(
-      getContainerBounds(),
-      getActualSize(),
-      props.initialPosition,
-      normalizedOffset.value,
-    );
-    x.value = position.x;
-    y.value = position.y;
+    if (runId !== autoPositionRunId || !props.visible) return;
+    applyMeasuredAutoPosition();
   });
 }
 
-onMounted(positionInitially);
-
-watch(() => props.visible, async (isVisible) => {
-  if (!isVisible) return;
+async function positionWhenVisible(): Promise<void> {
+  cancelPendingAutoPosition();
+  const runId = autoPositionRunId;
   positionInitially();
-  if (isAutoWidth.value || isAutoHeight.value) {
-    await nextTick();
-    scheduleAutoPosition();
+  if (!isAutoWidth.value && !isAutoHeight.value) return;
+  await nextTick();
+  if (runId !== autoPositionRunId || !props.visible) return;
+  // 面板在挂载或切为可见后立刻按真实排版尺寸修正一次，避免首帧越界闪烁；再在下一帧复测兜住异步插槽更新。
+  if (
+    (isAutoWidth.value && (panelRef.value?.offsetWidth ?? 0) > 0)
+    || (isAutoHeight.value && (panelRef.value?.offsetHeight ?? 0) > 0)
+  ) {
+    applyMeasuredAutoPosition();
   }
+  scheduleAutoPosition(runId);
+}
+
+onMounted(() => {
+  // 懒加载面板首次挂载时 visible 已是 true，不会触发下方 watch，需走同一套可见定位流程。
+  if (props.visible) {
+    void positionWhenVisible();
+  } else {
+    positionInitially();
+  }
+});
+
+watch(() => props.visible, (isVisible) => {
+  if (!isVisible) {
+    cancelPendingAutoPosition();
+    return;
+  }
+  void positionWhenVisible();
 });
 
 onBeforeUnmount(() => {

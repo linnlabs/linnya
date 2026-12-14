@@ -79,14 +79,12 @@ const isRichDisplay = computed(() => {
 });
 
 const rawValue = computed(() => props.record.cells[props.entry.column.id]);
-const presentationText = computed(
-  () => props.record.presentation?.[props.entry.column.id]?.text
-);
+const presentation = computed(() => props.record.presentation?.[props.entry.column.id]);
 
 const formattedPlain = computed(() =>
   registration.value.formatDisplay(rawValue.value, {
     column: props.entry.column,
-    presentationText: presentationText.value,
+    presentationText: presentation.value?.text,
     translate: props.translate,
   })
 );
@@ -224,7 +222,7 @@ function onActivateKeydown(event: KeyboardEvent): void {
         :column="entry.column"
         :registration="registration"
         :value="rawValue"
-        :presentation-text="presentationText"
+        :presentation="presentation"
         :readonly="Boolean(entry.column.readonly)"
         :wrap-chips="true"
         :record="record"

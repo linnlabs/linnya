@@ -1,6 +1,7 @@
 import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
 import type { JsonValue } from '@app/schemas';
 import type {
+  BaseCellPresentation,
   BaseRowQuery,
   BaseRowWindow,
   BaseRowWindowSource,
@@ -71,7 +72,7 @@ interface MutableCachedRow {
   cells: Partial<Record<string, JsonValue>>;
   sources?: Record<string, SemanticRecordCellSource | null>;
   inTrash?: boolean;
-  presentation?: Record<string, { readonly text: string; readonly sortKey: string | number | null }>;
+  presentation?: Record<string, BaseCellPresentation>;
 }
 
 function cloneCachedRow(row: BaseWindowRow): MutableCachedRow {
@@ -383,7 +384,7 @@ export class RowWindowCache {
     const updatedCells: Partial<Record<string, JsonValue>> = { ...existing.cells, [columnId]: value };
     let nextPresentation: MutableCachedRow['presentation'];
     if (existing.presentation) {
-      const rest: Record<string, { readonly text: string; readonly sortKey: string | number | null }> = {};
+      const rest: Record<string, BaseCellPresentation> = {};
       for (const [key, entry] of Object.entries(existing.presentation)) {
         if (key !== columnId) rest[key] = entry;
       }

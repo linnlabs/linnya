@@ -92,7 +92,10 @@ export function resolveDetailPositionMessage(input: {
   readonly viewName: string | undefined;
   readonly index: number | null;
   readonly total: number;
-}): DetailPositionMessage {
+  /** 位置是否已由读取结果确认；未确认（首读进行中或读取失败）时不猜测“不在当前结果中”。 */
+  readonly resolved?: boolean;
+}): DetailPositionMessage | null {
+  if (input.resolved === false) return null;
   const view = input.viewName?.trim();
   if (input.index === null) {
     return view

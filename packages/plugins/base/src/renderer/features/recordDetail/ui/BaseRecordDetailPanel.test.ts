@@ -3,9 +3,16 @@ import type { JsonValue } from '@app/schemas';
 import { DETAIL_PANE_CLASSES } from '@linnya/renderer-ui';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
-import { createApp, h, nextTick, ref } from 'vue';
+import { computed, createApp, defineComponent, h, nextTick, ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
-import { BaseGrid, type BaseGridColumn, type BaseGridTableSource } from '../../grid';
+import {
+  BaseGrid,
+  type BaseGridColumn,
+  type BaseGridTableSource,
+  type GridGroupSection,
+} from '../../grid';
+import { groupedDetail, resolveGroupKeyIdForCell } from '../../baseDocument/groupedDetail';
+import { DETAIL_PRELOAD_FALLBACK_MS, useRecordDetailOpen } from '../orchestration/useRecordDetailOpen';
 import BaseRecordDetailPanel from './BaseRecordDetailPanel.vue';
 
 function createSharedFixture(initialRows: readonly BaseWindowRow[]) {
@@ -611,6 +618,418 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       expect(tagsField.textContent).toContain('评测');
       expect(tagsField.textContent).toContain('实战');
     } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
+
+  it('快读首帧直接显示内容与位置，不闪过读取态或“不在当前结果中”；重复打开同一行不重挂载也不重读', async () => {
+    const fixture = createSharedFixture([
+      { rowId: 'r0', version: 1, cells: { c0: '第一条记录', c1: '隐藏内容' } },
+      { rowId: 'r1', version: 1, cells: { c0: '第二条记录', c1: '另一隐藏' } },
+    ]);
+    const locateSpy = vi.spyOn(fixture.source, 'locate');
+    const readSpy = vi.spyOn(fixture.source, 'readWindow');
+    const visibleColumns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '标题', type: 'text', width: 180 },
+    ];
+    const hiddenColumns: readonly BaseGridColumn[] = [
+      { id: 'c1', label: '备注', type: 'text', width: 160 },
+    ];
+    const table: BaseGridTableSource = {
+      source: fixture.source,
+      containerId: 'tbl_preload_fast',
+      columnIds: ['c0'],
+      hiddenColumns,
+      sorts: [],
+    };
+
+    const observedTitles: string[] = [];
+    const observedPositions: string[] = [];
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const observer = new MutationObserver(() => {
+      const title = host.querySelector('[data-detail-title="true"]')?.textContent?.trim();
+      const pos = host.querySelector('[data-detail-position="true"]')?.textContent?.trim();
+      if (title) observedTitles.push(title);
+      if (pos) observedPositions.push(pos);
+    });
+    observer.observe(host, { childList: true, subtree: true, characterData: true });
+
+    let openFromView!: (id: string) => void;
+    let closeDetail!: () => void;
+    const Host = defineComponent({
+      setup() {
+        const ctrl = useRecordDetailOpen({
+          resolveTable: () => table,
+          columns: () => visibleColumns,
+          hiddenColumns: () => hiddenColumns,
+        });
+        openFromView = ctrl.openFromView;
+        closeDetail = ctrl.close;
+        return () =>
+          ctrl.detailRow.value
+            ? h(BaseRecordDetailPanel, {
+                table,
+                rowId: ctrl.detailRow.value,
+                preloaded: ctrl.preloaded.value,
+                columns: visibleColumns,
+                hiddenColumns,
+                viewName: '表格',
+                onSelectRow: ctrl.selectFromPanel,
+                onClose: ctrl.close,
+              })
+            : null;
+      },
+    });
+    const app = createApp(Host);
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_key, fallback) => fallback,
+    });
+
+    try {
+      app.mount(host);
+      openFromView('r1');
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-record-detail-panel="true"]')).not.toBeNull();
+      });
+
+      const firstPanelEl = host.querySelector('[data-record-detail-panel="true"]')!;
+      expect(host.querySelector('[data-detail-title="true"]')?.textContent?.trim()).toBe('第二条记录');
+      expect(host.querySelector('[data-detail-position="true"]')?.textContent?.trim()).toBe(
+        '表格 · 第 2 / 2 条'
+      );
+      expect(host.querySelector('[data-detail-hidden-toggle="true"]')?.textContent).toContain(
+        '1 个隐藏字段'
+      );
+      expect(observedTitles.some(t => t.includes('正在读取记录'))).toBe(false);
+      expect(observedPositions.some(p => p.includes('不在当前结果中'))).toBe(false);
+      expect(locateSpy).toHaveBeenCalledTimes(1);
+      expect(readSpy).toHaveBeenCalledTimes(1);
+
+      // 重复打开同一行（含连续双击语义）：同一 DOM 节点不重挂载，不重读，不闪过读取态。
+      openFromView('r1');
+      openFromView('r1');
+      await nextTick();
+      await Promise.resolve();
+      expect(host.querySelector('[data-record-detail-panel="true"]')).toBe(firstPanelEl);
+      expect(locateSpy).toHaveBeenCalledTimes(1);
+      expect(readSpy).toHaveBeenCalledTimes(1);
+
+      // 关闭后再打开同样不闪。
+      closeDetail();
+      await nextTick();
+      expect(host.querySelector('[data-record-detail-panel="true"]')).toBeNull();
+      openFromView('r0');
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-detail-title="true"]')?.textContent?.trim()).toBe('第一条记录');
+      });
+      expect(observedTitles.some(t => t.includes('正在读取记录'))).toBe(false);
+      expect(observedPositions.some(p => p.includes('不在当前结果中'))).toBe(false);
+    } finally {
+      observer.disconnect();
+      app.unmount();
+      host.remove();
+    }
+  });
+
+  it('慢读超过阈值先挂载读取态且位置行不误报“不在当前结果中”；读取失败照常显示错误；真正被筛选排除后才显示不在当前结果中', async () => {
+    vi.useFakeTimers();
+    let resolveLocate!: (idx: number | null) => void;
+    let locateCount = 0;
+    const targetRow: BaseWindowRow = { rowId: 'r_slow', version: 1, cells: { c0: '慢读到达的记录' } };
+    const filteredRow: BaseWindowRow = { rowId: 'r_filtered', version: 1, cells: { c0: '筛选外记录' } };
+    let mode: 'slow' | 'error' | 'filtered' = 'slow';
+
+    const source: BaseRowWindowSource = {
+      async locate(q, rowId) {
+        locateCount += 1;
+        if (mode === 'error') throw new Error('network down');
+        if (mode === 'filtered') {
+          if (q.filter) return new Promise<number | null>(res => { resolveLocate = res; });
+          return rowId === filteredRow.rowId ? 0 : null;
+        }
+        return new Promise<number | null>(res => {
+          resolveLocate = res;
+        });
+      },
+      async count() {
+        return 4;
+      },
+      async readWindow() {
+        return {
+          start: 0,
+          rows: [mode === 'filtered' ? filteredRow : targetRow],
+          nextCursor: null,
+        };
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: false, code: 'not_found', message: 'stub' };
+      },
+    };
+    const columns: readonly BaseGridColumn[] = [{ id: 'c0', label: '标题', type: 'text', width: 180 }];
+    const table: BaseGridTableSource = {
+      source,
+      containerId: 'tbl_slow',
+      columnIds: ['c0'],
+      filter: { kind: 'all', terms: [] },
+      sorts: [],
+    };
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    let openFromView!: (id: string) => void;
+    let closeDetail!: () => void;
+    const Host = defineComponent({
+      setup() {
+        const ctrl = useRecordDetailOpen({
+          resolveTable: () => table,
+          columns: () => columns,
+          hiddenColumns: () => [],
+        });
+        openFromView = ctrl.openFromView;
+        closeDetail = ctrl.close;
+        return () =>
+          ctrl.detailRow.value
+            ? h(BaseRecordDetailPanel, {
+                table,
+                rowId: ctrl.detailRow.value,
+                preloaded: ctrl.preloaded.value,
+                columns,
+                viewName: '表格',
+                onSelectRow: ctrl.selectFromPanel,
+                onClose: ctrl.close,
+              })
+            : null;
+      },
+    });
+    const app = createApp(Host);
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_key, fallback) => fallback,
+    });
+
+    try {
+      app.mount(host);
+      // 1. 慢读超过阈值 -> 先开面板显示读取中，位置行不得显示“不在当前结果中”。
+      openFromView('r_slow');
+      await nextTick();
+      expect(host.querySelector('[data-record-detail-panel="true"]')).toBeNull();
+
+      vi.advanceTimersByTime(DETAIL_PRELOAD_FALLBACK_MS);
+      await nextTick();
+      expect(host.querySelector('[data-record-detail-panel="true"]')).not.toBeNull();
+      expect(host.querySelector('[data-detail-title="true"]')?.textContent?.trim()).toBe('正在读取记录…');
+      expect(host.querySelector('[data-detail-position="true"]')).toBeNull();
+      expect(locateCount).toBe(1);
+
+      resolveLocate(1);
+      for (let i = 0; i < 12; i += 1) await Promise.resolve();
+      await nextTick();
+      expect(host.querySelector('[data-detail-title="true"]')?.textContent?.trim()).toBe(
+        '慢读到达的记录'
+      );
+      expect(host.querySelector('[data-detail-position="true"]')?.textContent?.trim()).toBe(
+        '表格 · 第 2 / 4 条'
+      );
+      expect(locateCount).toBe(1);
+
+      // 2. 读取失败 -> 照常打开面板并显示错误提示，不误报“不在当前结果中”，标题不停在“正在读取记录…”。
+      closeDetail();
+      await nextTick();
+      mode = 'error';
+      openFromView('r_err');
+      for (let i = 0; i < 12; i += 1) await Promise.resolve();
+      await nextTick();
+      expect(host.querySelector('[data-record-detail-panel="true"]')).not.toBeNull();
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('network down');
+      expect(host.querySelector('[data-detail-title="true"]')?.textContent?.trim()).not.toContain(
+        '正在读取记录'
+      );
+      expect(host.querySelector('[data-detail-position="true"]')).toBeNull();
+
+      // 3. 记录确实被筛选排除：读完前不显示“不在当前结果中”，读完确认后才显示。
+      closeDetail();
+      await nextTick();
+      mode = 'filtered';
+      openFromView('r_filtered');
+      vi.advanceTimersByTime(DETAIL_PRELOAD_FALLBACK_MS);
+      await nextTick();
+      expect(host.querySelector('[data-detail-position="true"]')).toBeNull();
+      resolveLocate(null);
+      for (let i = 0; i < 16; i += 1) await Promise.resolve();
+      await nextTick();
+      expect(host.querySelector('[data-detail-title="true"]')?.textContent?.trim()).toBe('筛选外记录');
+      expect(host.querySelector('[data-detail-position="true"]')?.textContent?.trim()).toBe(
+        '表格 · 不在当前结果中'
+      );
+    } finally {
+      vi.useRealTimers();
+      app.unmount();
+      host.remove();
+    }
+  });
+
+  it('分组视图中同一行出现在两个多选组时，面板切下一条与从网格点另一处均原地更新位置且不经过读取态', async () => {
+    const groupRows: Readonly<Record<string, readonly BaseWindowRow[]>> = {
+      tech: [
+        { rowId: 'r1', version: 1, cells: { c0: '科技 1' } },
+        { rowId: 'r_dup', version: 1, cells: { c0: '跨组记录' } },
+      ],
+      fin: [
+        { rowId: 'r_dup', version: 1, cells: { c0: '跨组记录' } },
+        { rowId: 'r2', version: 1, cells: { c0: '财经 2' } },
+      ],
+    };
+    const sections: readonly GridGroupSection[] = [
+      {
+        groupIndex: 0,
+        key: 'tech',
+        keyId: 's:tech',
+        count: 2,
+        collapsed: false,
+        headerFlatIndex: 0,
+        firstDataFlatIndex: 1,
+        endFlatIndex: 2,
+        visibleDataCount: 2,
+        dataStartIndex: 0,
+      },
+      {
+        groupIndex: 1,
+        key: 'fin',
+        keyId: 's:fin',
+        count: 2,
+        collapsed: false,
+        headerFlatIndex: 3,
+        firstDataFlatIndex: 4,
+        endFlatIndex: 5,
+        visibleDataCount: 2,
+        dataStartIndex: 2,
+      },
+    ];
+    const baseSource: BaseRowWindowSource = {
+      async locate(q, rowId) {
+        const key = typeof q.group?.key === 'string' ? q.group.key : '';
+        const idx = (groupRows[key] ?? []).findIndex(r => r.rowId === rowId);
+        return idx >= 0 ? idx : null;
+      },
+      async count(q) {
+        const key = typeof q.group?.key === 'string' ? q.group.key : '';
+        return (groupRows[key] ?? []).length;
+      },
+      async readWindow(req) {
+        const key = typeof req.group?.key === 'string' ? req.group.key : '';
+        const start = req.window.kind === 'range' ? req.window.start : 0;
+        const list = groupRows[key] ?? [];
+        return { start, rows: list.slice(start, start + req.window.limit), nextCursor: null };
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: false, code: 'not_found', message: 'stub' };
+      },
+    };
+    const columns: readonly BaseGridColumn[] = [{ id: 'c0', label: '标题', type: 'text', width: 180 }];
+    const activeCell = ref<{ rowId: string | null; rowIndex: number } | null>({
+      rowId: 'r_dup',
+      rowIndex: 2,
+    });
+    const groupedSource = groupedDetail(baseSource, { columnId: 'c_tags' }, sections, () => activeCell.value);
+    const table: BaseGridTableSource = {
+      source: groupedSource,
+      containerId: 'tbl_group_nav',
+      columnIds: ['c0'],
+      filter: { kind: 'all', terms: [] },
+      sorts: [],
+    };
+
+    const observedTitles: string[] = [];
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const observer = new MutationObserver(() => {
+      const title = host.querySelector('[data-detail-title="true"]')?.textContent?.trim();
+      if (title) observedTitles.push(title);
+    });
+    observer.observe(host, { childList: true, subtree: true, characterData: true });
+
+    let openFromView!: (id: string) => void;
+    const Host = defineComponent({
+      setup() {
+        const ctrl = useRecordDetailOpen({
+          resolveTable: () => table,
+          columns: () => columns,
+          hiddenColumns: () => [],
+          resolveTargetOccurrenceKey: rowId =>
+            resolveGroupKeyIdForCell(sections, activeCell.value, rowId),
+          resolveCurrentOccurrenceKey: rowId => groupedSource.getCurrentGroupKeyId(rowId),
+          prepareOpenFromView: () => groupedSource.preferActiveGroup(),
+        });
+        openFromView = ctrl.openFromView;
+        const tableComputed = computed(() => table);
+        return () =>
+          ctrl.detailRow.value
+            ? h(BaseRecordDetailPanel, {
+                table: tableComputed.value,
+                rowId: ctrl.detailRow.value,
+                preloaded: ctrl.preloaded.value,
+                columns,
+                viewName: '表格',
+                onSelectRow: ctrl.selectFromPanel,
+                onClose: ctrl.close,
+              })
+            : null;
+      },
+    });
+    const app = createApp(Host);
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_key, fallback) => fallback,
+    });
+
+    try {
+      app.mount(host);
+      // 1. 从第一个分组（科技）点开 r_dup -> 首帧即第 2 / 4 条。
+      openFromView('r_dup');
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-detail-position="true"]')?.textContent?.trim()).toBe(
+          '表格 · 第 2 / 4 条'
+        );
+      });
+      const panelEl = host.querySelector('[data-record-detail-panel="true"]')!;
+
+      // 2. 在面板内点“下一条”进入第二个分组（财经）的 r_dup -> 不重挂载，直接变成第 3 / 4 条。
+      host.querySelector<HTMLButtonElement>('[data-detail-nav="next"]')!.click();
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-detail-position="true"]')?.textContent?.trim()).toBe(
+          '表格 · 第 3 / 4 条'
+        );
+      });
+      expect(host.querySelector('[data-record-detail-panel="true"]')).toBe(panelEl);
+
+      // 3. 在网格里重新点第一个分组（科技）里的 r_dup -> 不重挂载，原地回到第 2 / 4 条。
+      activeCell.value = { rowId: 'r_dup', rowIndex: 2 };
+      openFromView('r_dup');
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-detail-position="true"]')?.textContent?.trim()).toBe(
+          '表格 · 第 2 / 4 条'
+        );
+      });
+      expect(host.querySelector('[data-record-detail-panel="true"]')).toBe(panelEl);
+
+      // 4. 在网格里点第二个分组（财经）里的 r_dup -> 不重挂载，原地切到第 3 / 4 条。
+      activeCell.value = { rowId: 'r_dup', rowIndex: 4 };
+      openFromView('r_dup');
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-detail-position="true"]')?.textContent?.trim()).toBe(
+          '表格 · 第 3 / 4 条'
+        );
+      });
+      expect(host.querySelector('[data-record-detail-panel="true"]')).toBe(panelEl);
+      expect(observedTitles.some(t => t.includes('正在读取记录'))).toBe(false);
+    } finally {
+      observer.disconnect();
       app.unmount();
       host.remove();
     }

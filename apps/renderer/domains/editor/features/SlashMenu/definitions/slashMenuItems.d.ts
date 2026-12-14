@@ -1,7 +1,13 @@
 import type { Editor, Range } from '@tiptap/core';
 import type { Component } from 'vue';
 import type { EditorMessageResolver } from '../../../definitions/editorMessages';
-import type { SlashMenuMatchCandidate } from '../functions/matchSlashMenuItem';
+
+export interface SlashMenuMatchCandidate {
+  readonly id?: string;
+  readonly title: string;
+  readonly shortcut?: string;
+  readonly aliases?: readonly string[];
+}
 
 /** 格式栏传光标处的空范围，斜杠菜单传触发词范围，两者调用同一条插入命令。 */
 export interface SlashMenuItem extends SlashMenuMatchCandidate {

@@ -1,4 +1,3 @@
-import { atQueryTime } from '../../../shared/features/rowWindow/filter';
 import { DEFAULT_BLOCK_SIZE, DEFAULT_MAX_CACHED_BLOCKS } from '../grid';
 import { createTaskPort } from '../rowWindowTransport/tasks';
 import { useGenerationModels } from './generationModels';
@@ -24,6 +23,7 @@ import { viewProjection } from '../../../shared/features/baseDocument/viewProjec
 import { gridColumns } from './gridColumns';
 import { createBaseRendererRowSource } from '../rowWindowTransport';
 import { openedTable } from './openedTable';
+import { rowQueryKey, servingFirstWindow, tableTaskKey, viewRowQuery } from './firstWindow';
 import { claimEndNotice } from '../../../shared/features/tasks/claimEndNotice';
 
 export interface PendingStatusChange {
@@ -46,9 +46,12 @@ export function useTableView() {
     );
   const generation = useGenerationModels();
   // 各页面独立接纳更新，否则同文档的另一页面可能在本页编辑期间替换布局。
+  // 宿主按文档身份挂载页面，切换时先关闭旧会话、打开新文档，完成后才换下旧页面。
+  // 期间共享的 openedTable 会先变成 null 再变成下一张表；本页只接纳自己这张表的重新打开，
+  // 否则旧页面会在被换下前空白一帧，或用下一张表的数据重建一次网格。
   const document = shallowRef(openedTable.value);
   watch(openedTable, value => {
-    document.value = value;
+    if (value && value.documentId === document.value?.documentId) document.value = value;
   });
 
   const taskContext = computed<{
@@ -56,8 +59,8 @@ export function useTableView() {
     readonly connection: ReturnType<typeof createTaskPort>;
   } | undefined>(previous => {
     const doc = document.value;
-    if (!doc?.layout.taskTable) return;
-    const key = JSON.stringify([doc.documentId, doc.layout.taskTarget]);
+    const key = doc && tableTaskKey(doc.documentId, doc.layout);
+    if (!doc || !key) return;
     if (previous?.key === key) return previous;
     // 行块跨布局版本保留时，按行身份存放的任务状态也要随窗口保留。
     return {
@@ -140,24 +143,30 @@ export function useTableView() {
       tabs.value.some(view => view.id === selected.value) ? selected.value : undefined
     );
   });
-  // 保存布局会推进写入修订号。行窗口的身份只由视图和实际查询决定。
   const rowQuery = computed<{
     readonly key: string;
     readonly query: BaseRowQuery;
+    /** 本次查询的行数与窗口读取；页面第一份查询与打开时的预读一致时，先交出预读结果。 */
+    readonly reads: BaseRowWindowSource;
     readonly updates: ReturnType<typeof createWindowUpdates>;
+    readonly groupDocuments: Set<string>;
     readonly listeners: Set<(change: BaseRowChange) => void>;
   } | undefined>(previous => {
-    const containerId = document.value?.documentId;
-    if (!containerId) return;
+    const doc = document.value;
+    if (!doc) return;
+    const containerId = doc.documentId;
     const view = selectedView.value?.view;
-    const sorts = view?.order.sorts ?? [];
-    const key = JSON.stringify([containerId, view?.id, view?.filter, sorts, view?.group, taskContext.value?.key]);
+    const key = rowQueryKey(containerId, view, taskContext.value?.key);
     if (previous?.key === key) return previous;
-    const asOf = Date.now();
+    // 只有页面的第一份查询能用预读：之后换视图再换回来，预读的结果已经过时。
+    const first = !previous && doc.firstWindow?.key === key ? doc.firstWindow : undefined;
+    const reads = first ? servingFirstWindow(transport, first) : transport;
     return {
       key,
-      query: { asOf, containerId, sorts, groupDateUnit: view?.group?.dateUnit, filter: atQueryTime(view?.filter, asOf) },
-      updates: createWindowUpdates(transport),
+      query: viewRowQuery(containerId, view, first?.asOf ?? Date.now()),
+      reads,
+      updates: createWindowUpdates(reads),
+      groupDocuments: new Set<string>(),
       listeners: new Set<(change: BaseRowChange) => void>(),
     };
   });
@@ -182,7 +191,7 @@ export function useTableView() {
         const options = optionUpdates.value.get(col.id);
         return options ? { ...col, options } : col;
       });
-    const { query, updates, listeners, key: rowQueryKey } = rows;
+    const { query, reads, updates, listeners, key: queryKey } = rows;
     function reportReadError(error: unknown) {
       if (rowQuery.value === rows) readError.value = errorToString(error);
     }
@@ -240,7 +249,16 @@ export function useTableView() {
       statistics: (input, columnIds) => transport.statistics(viewQuery(input), columnIds),
       async groups(input, columnId) {
         try {
-          return await groups(viewQuery(input), columnId);
+          const result = await groups(viewQuery(input), columnId);
+          if (columnId === relationGroup) {
+            // 折叠组也有标题，即使当前窗口没有加载组内的任何行。
+            rows.groupDocuments.clear();
+            for (const { key } of result.groups) {
+              if (key && typeof key === 'object' && key.kind === 'document')
+                rows.groupDocuments.add(key.id);
+            }
+          }
+          return result;
         } catch (error) {
           reportReadError(error);
           throw error;
@@ -249,7 +267,7 @@ export function useTableView() {
       find: find && ((input, search) => find(viewQuery(input), search)),
       async count(input) {
         try {
-          return await transport.count(viewQuery(input));
+          return await reads.count(viewQuery(input));
         } catch (e) {
           reportReadError(e);
           if (view?.type === 'grid' || !view) throw e;
@@ -259,10 +277,7 @@ export function useTableView() {
       async readWindow(request) {
         try {
           const page = await display.read(
-            reloadTargets =>
-              reloadTargets
-                ? transport.readWindow({ ...request, ...viewQuery(request) })
-                : updates.read({ ...request, ...viewQuery(request) }),
+            reloadTargets => updates.read({ ...request, ...viewQuery(request) }, reloadTargets),
             reportReadError
           );
           return tasks ? tasks.accept(page) : page;
@@ -281,7 +296,7 @@ export function useTableView() {
       },
     };
     return {
-      relationGroup,
+      groupDocuments: relationGroup ? rows.groupDocuments : undefined,
       refresh(change: BaseTableChange) {
         const samePositions = updates.invalidate(change);
         if (change.rows?.length && (query.sorts.length || (samePositions && !filtersRows))) {
@@ -311,7 +326,7 @@ export function useTableView() {
         ...resources,
         tasks: tasks?.port,
         generationAvailability: generation.availability,
-        rowQueryKey,
+        rowQueryKey: queryKey,
         ...query,
         hiddenColumns,
         columnIds: columns.map(c => c.id),
@@ -326,9 +341,10 @@ export function useTableView() {
   const { reloadLayout, reloadError, clearReloadError, setEditing } = useTableNotifications(
     document,
     change => projection.value?.refresh(change),
-    () => {
-      display.invalidateRelations();
-      if (projection.value?.relationGroup) windowRevision.value++;
+    renamed => {
+      display.invalidateRelations(renamed);
+      const grouped = projection.value?.groupDocuments;
+      if (grouped && (!renamed || renamed.some(id => grouped.has(id)))) windowRevision.value++;
     },
     () => {
       projection.value?.refresh({ rows: null, definitionChanged: true, relationTargetsChanged: false });
@@ -345,6 +361,8 @@ export function useTableView() {
     tabs,
     selected,
     projection,
+    // 跳转到某条记录时由本页自己的打开请求带入，不读共享状态，避免旧页面按下一张表的行打开详情。
+    openedRowId: computed(() => document.value?.rowId),
     windowRevision,
     reviewRevision,
     setEditing(active: boolean) {

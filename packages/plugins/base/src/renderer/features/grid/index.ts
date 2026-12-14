@@ -290,7 +290,8 @@ export {
   hasMatchingOptionName,
   isChoiceDisplayColumnType,
   isOptionEditableColumnType,
-  listColumnTypeSelectOptions,
+  listChangeableColumnTypeGroups,
+  listColumnTypeGroups,
   listOptionCategorySelectOptions,
   listOptionColorSelectOptions,
   normalizeEditableColumnOptions,
@@ -397,7 +398,6 @@ export {
   removeAssetFromValue,
   resolveOptionColorTokens,
   selectAssetInValue,
-  splitRelationPresentationItems,
   type BaseRecurrenceDraft,
   type BaseRecurrenceHourlyInterval,
 } from './functions/cellValueParsing';

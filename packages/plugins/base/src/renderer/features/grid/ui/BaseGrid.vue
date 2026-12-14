@@ -320,6 +320,10 @@ const canPasteTable = computed(() =>
 );
 const canDuplicateRows = computed(() => rowActionAvailability.value.canDuplicate);
 const hasActiveFilter = computed(() => countFilterConditions(props.table.filter) > 0);
+// 行窗口和全表统计可能先后到达。只要有统计结果，页脚条数就必须与合计取自同一快照。
+const footerSummary = computed(() =>
+  statistics.snapshot.value ?? { count: totalRecordCount.value, columns: {} }
+);
 const showEmptyGuide = computed(
   () => resolvedColumns.value.length > 0 && isCountLoaded.value && totalRecordCount.value === 0
 );
@@ -633,9 +637,8 @@ const bottomOverlayContent = computed(() => {
       :column-split="columnSplit"
       :virtual-columns="virtualColumns"
       :scroll-left="scrollLeft"
-      :total-record-count="totalRecordCount"
       :selected-statistics="statistics.selectedMap.value"
-      :snapshot="statistics.snapshot.value"
+      :snapshot="footerSummary"
       :loading="statistics.loading.value"
       :has-statistics-port="statistics.hasStatisticsPort.value"
       :translate="translate"

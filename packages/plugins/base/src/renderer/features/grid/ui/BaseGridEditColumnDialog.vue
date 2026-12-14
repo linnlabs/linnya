@@ -23,12 +23,13 @@ import {
   isChoiceDisplayColumnType,
   isDisplaySettingsColumnType,
   isOptionEditableColumnType,
-  listColumnTypeSelectOptions,
+  listChangeableColumnTypeGroups,
   type GridOptionCategory,
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
 import { formatNumberWithColumnFormat } from '../functions/numberFormat';
 import type { GridActiveColumnDialog } from '../orchestration/useGridColumnMenu';
+import BaseGridColumnTypeSelect from './BaseGridColumnTypeSelect.vue';
 import BaseGridDisplayTypeSettings from './BaseGridDisplayTypeSettings.vue';
 import BaseGridOptionListEditor from './BaseGridOptionListEditor.vue';
 
@@ -97,11 +98,8 @@ const choiceOptionsColumnType = computed<'select' | 'multi_select' | 'status' | 
 
 const modalWidth = computed(() => (choiceOptionsColumnType.value ? '580px' : '460px'));
 
-const typeSelectOptions = computed<readonly CustomSelectOption<BaseColumnTypeId>[]>(() =>
-  listColumnTypeSelectOptions(props.dialog.column.type, props.translate).map(item => ({
-    value: item.value,
-    text: item.text,
-  }))
+const typeGroups = computed(() =>
+  listChangeableColumnTypeGroups(props.dialog.column.type, props.translate)
 );
 
 const decimalOptions = computed<readonly CustomSelectOption<string>[]>(() => [
@@ -229,12 +227,12 @@ function onNameKeydown(event: KeyboardEvent): void {
         <span class="base-grid__dialog-field-label">
           {{ tGrid('base.grid.column.createTypeLabel') }}
         </span>
-        <CustomSelect
+        <BaseGridColumnTypeSelect
           :model-value="dialog.targetType"
-          :options="typeSelectOptions"
+          :groups="typeGroups"
+          :label="tGrid('base.grid.column.createTypeLabel')"
+          :search-placeholder="tGrid('base.grid.column.typeSearchPlaceholder')"
           :disabled="dialog.busy || dialog.column.type === 'autonumber'"
-          use-portal-to-body
-          options-max-height="min(460px, calc(100vh - 32px))"
           data-edit-col-type="true"
           @update:model-value="emit('selectTargetType', $event)"
         />

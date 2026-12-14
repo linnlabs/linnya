@@ -14,6 +14,7 @@ import type {
   BaseGridRelationTargetTable,
   BaseGridTableSource,
 } from '../definitions/gridTypes';
+import { parseRelationValue } from '../functions/cellValueParsing';
 import { clearTableUndoHistory } from '../orchestration/useTableUndoHistory';
 import BaseGrid from './BaseGrid.vue';
 
@@ -99,25 +100,16 @@ function createRelationGridHarness(options?: {
     const entry = rowStore.get(rowId)!;
     const cells: Record<string, JsonValue> = {};
     for (const id of columnIds) cells[id] = entry.cells[id] ?? null;
-    const rel = entry.cells.c1;
-    let relText = '';
-    if (rel && typeof rel === 'object' && !Array.isArray(rel) && rel.kind === 'relation' && Array.isArray(rel.targets)) {
-      relText = rel.targets
-        .map(t => {
-          if (t && typeof t === 'object' && !Array.isArray(t) && typeof t.id === 'string') {
-            return targetRows.find(item => item.id === t.id)?.title ?? t.id;
-          }
-          return '';
-        })
-        .filter(Boolean)
-        .join(', ');
-    }
+    const relationItems = parseRelationValue(cells.c1)?.targets.map(target => ({
+      ...target,
+      title: targetRows.find(item => item.kind === target.kind && item.id === target.id)?.title ?? target.id,
+    }));
     return {
       rowId,
       version: entry.version,
       cells,
-      presentation: {
-        c1: { text: relText, sortKey: relText || null },
+      presentation: relationItems && {
+        c1: { relationItems, text: relationItems.map(item => item.title).join('、'), sortKey: null },
       },
     };
   }

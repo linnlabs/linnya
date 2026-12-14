@@ -29,6 +29,7 @@ export interface GridStatisticsSnapshot {
 export interface UseGridStatisticsOptions {
   readonly source: Ref<BaseRowWindowSource>;
   readonly containerId: Ref<string>;
+  readonly windowRevision?: Ref<number | undefined>;
   readonly filter: Ref<BaseView['filter'] | undefined>;
   readonly sorts: Ref<readonly BaseSort[]>;
   readonly resolvedColumns: ComputedRef<readonly BaseGridColumn[]>;
@@ -87,14 +88,10 @@ export function useGridStatistics(options: UseGridStatisticsOptions) {
 
   const rowQuery = computed(() => buildViewRowQuery({ containerId: options.containerId.value, filter: options.filter.value, sorts: options.sorts.value }));
 
-  async function fetchStatisticsNow(): Promise<void> {
-    const statsFn = options.source.value.statistics;
-    if (!statsFn || !hasActiveStatistics.value) {
-      loading.value = false;
-      return;
-    }
-    const seq = ++requestSeq;
-    loading.value = true;
+  async function fetchStatisticsNow(
+    seq: number,
+    statsFn: NonNullable<BaseRowWindowSource['statistics']>
+  ): Promise<void> {
     requestCount.value += 1;
     try {
       const result = await statsFn(rowQuery.value, Object.keys(selectedMap.value));
@@ -103,6 +100,7 @@ export function useGridStatistics(options: UseGridStatisticsOptions) {
       notice.value = null;
     } catch (error) {
       if (seq !== requestSeq) return;
+      snapshot.value = null;
       notice.value = formatGridMessage(getTranslate(), 'base.grid.statistics.loadFailed', {
         reason: errorToString(error),
       });
@@ -114,23 +112,25 @@ export function useGridStatistics(options: UseGridStatisticsOptions) {
   }
 
   function scheduleRefresh(immediate = false): void {
-    requestSeq++;
-    if (!hasStatisticsPort.value || !hasActiveStatistics.value) {
+    // 失效时就淘汰在途结果，不能让它在逐行写入的防抖期间覆盖页脚。
+    const seq = ++requestSeq;
+    const statsFn = options.source.value.statistics;
+    if (!statsFn || !hasActiveStatistics.value) {
       refreshTimer.cancel();
+      snapshot.value = null;
       loading.value = false;
       return;
     }
+    loading.value = true;
+    const refresh = () => void fetchStatisticsNow(seq, statsFn);
     if (immediate) {
       refreshTimer.cancel();
-      void fetchStatisticsNow();
-      return;
+      refresh();
+    } else {
+      refreshTimer.start(refresh, STATS_DEBOUNCE_MS);
     }
-    refreshTimer.start(() => {
-      void fetchStatisticsNow();
-    }, STATS_DEBOUNCE_MS);
   }
 
-  // 只在容器、筛选条件或数据源替换（全窗失效）时刷新统计，绝不响应滚动事件。
   const queryKey = computed(() =>
     JSON.stringify({
       containerId: options.containerId.value,
@@ -139,8 +139,9 @@ export function useGridStatistics(options: UseGridStatisticsOptions) {
     })
   );
 
+  // 整窗失效已合并整批写入，和查询切换一样立即重算。滚动取块不改变窗口修订号。
   watch(
-    [queryKey, options.source],
+    [queryKey, options.source, () => options.windowRevision?.value],
     () => {
       scheduleRefresh(true);
     },

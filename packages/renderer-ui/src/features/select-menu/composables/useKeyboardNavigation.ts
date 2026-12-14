@@ -49,13 +49,13 @@ export function useKeyboardNavigation<Value extends CustomSelectOptionValue>({
     return nextIndex;
   };
 
+  // 按高亮类名找元素，不按子元素序号：面板顶部可能有搜索框或业务插槽，序号会错位。
   const scrollToSelectedItem = () => {
     void nextTick(() => {
       if (!optionsRef.value || selectedIndex.value === -1) return;
-      const selectedElement = optionsRef.value.children.item(selectedIndex.value);
-      if (selectedElement?.classList.contains('select-option')) {
-        selectedElement.scrollIntoView({ block: 'nearest' });
-      }
+      optionsRef.value
+        .querySelector('.select-option.linnya-ui-is-keyboard-selected')
+        ?.scrollIntoView({ block: 'nearest' });
     });
   };
 

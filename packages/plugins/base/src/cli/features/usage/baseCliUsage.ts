@@ -37,7 +37,7 @@ read find TABLE 搜索文字 [--view VIEW] [--field FIELD ...] [--group-key JSON
 read view 返回视图配置、失效引用和表 revision。日期/时刻的 group.dateUnit 可设 day、week、month；组键分别为本地 YYYY-MM-DD、ISO 周 YYYY-Www（周一起算）、YYYY-MM，空值用 null。groups 返回当前分组列的 groups 与 version；多选行可以属于多个组。--group-key 传返回的原始 JSON 键，例如 '"open"'、42 或 null。find 默认在可见的文本、网址、电话、邮箱、颜色列中查子串，重复 --field 可指定查找列；indices 为当前视图或组内从零起的行号。用最后命中序号加一作为下一页的 --start，少于 limit 个即末页。比较 version，水位变化时从头查。
 read row TABLE ROW
 read backlinks TABLE [ROW]  省略 ROW 查引用表文档的来源。fieldLabel 为来源列名，source 给出可打开的项目、表和行。
-backlinks 返回引用目标行的来源记录 ID 和 fieldId，省略 ROW 查询表文档。read rows 与 read row 的原值见 cells（按字段 ID），columnLabels 给出各字段 ID 的列名；选项、关系、执行者等与原值不同的显示文字见 presentation。
+backlinks 返回引用目标行的来源记录 ID 和 fieldId，省略 ROW 查询表文档。read rows 与 read row 的原值见 cells（按字段 ID），columnLabels 给出各字段 ID 的列名；选项、关系、执行者等与原值不同的显示文字见 presentation。逐个读取关系目标用该格的 relationItems（kind、id、title），标题可能含顿号，不能拆分 text 还原目标。
 省略 --view 使用第一个视图，无视图时按手动顺序取所有绑定列。下一页原样传回 nextCursor，null 是末页。更改表、筛选或排序后从行号重新读。read row 返回 positionKey 和 inTrash，也可按 ID 读回收行。sources 按所读字段列出当前来源：user、带 runId 的 run、带批次与模型的 generation，null 表示没有可读来源。来源可带宿主写入的 Unix 毫秒 writtenAt；旧来源可没有时刻。
 
 read column-tags TABLE

@@ -526,4 +526,51 @@ describe('scrollEditorToBlock', () => {
     await vi.runOnlyPendingTimersAsync()
     expect(getRenderVirtualizationState(getState())?.pinnedSet.has('block-a')).toBe(false)
   })
+
+  it('focus 为 false 时设置文本选区与显式滚动而不聚焦正文', async () => {
+    const { editor, getState } = createEditor(['block-a', 'block-b'], 0)
+    const blockBPos = 11
+    const from = blockBPos + 2
+    const to = from + 3
+    const matchSpan = document.createElement('span')
+    matchSpan.textContent = 'blo'
+    const matchScrollSpy = vi.spyOn(matchSpan, 'scrollIntoView')
+
+    const baseNodeDOM = editor.view.nodeDOM
+    editor.view.nodeDOM = (pos) => {
+      const dom = baseNodeDOM(pos)
+      if (dom instanceof HTMLElement && dom.dataset.placeholder === 'false' && !dom.contains(matchSpan)) {
+        dom.appendChild(matchSpan)
+      }
+      return dom
+    }
+    editor.view.domAtPos = () => ({ node: matchSpan.firstChild ?? matchSpan, offset: 0 })
+
+    const result = await positionTextSelectionWithHandshake(editor, from, to, {
+      focus: false,
+      temporaryPinMs: 20,
+    })
+
+    expect(result.ok).toBe(true)
+    expect(getState().selection.from).toBe(from)
+    expect(getState().selection.to).toBe(to)
+    expect(editor.commands?.focus).not.toHaveBeenCalled()
+    expect(matchScrollSpy).toHaveBeenCalled()
+  })
+
+  it('scrollEditorToBlock 在 focus 为 false 时完成节点选区与滚动而不聚焦正文', async () => {
+    const { editor, getState } = createEditor(['block-a', 'block-b'], 0)
+    const scrollIntoViewSpy = vi.spyOn(Element.prototype, 'scrollIntoView')
+
+    const result = await scrollEditorToBlock(editor, 'block-b', {
+      select: 'node',
+      focus: false,
+      temporaryPinMs: 20,
+    })
+
+    expect(result.ok).toBe(true)
+    expect(getState().selection).toBeInstanceOf(NodeSelection)
+    expect(editor.commands?.focus).not.toHaveBeenCalled()
+    expect(scrollIntoViewSpy).toHaveBeenCalled()
+  })
 })

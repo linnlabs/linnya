@@ -1,32 +1,14 @@
 import type { BaseWindowRow } from '@plugin/base/shared';
-import {
-  parseRelationValue,
-  splitRelationPresentationItems,
-  type BaseGridColumn,
-} from '../../grid';
 
-/**
- * 从这条记录的关系列里取出各文档的显示标题（文档 ID → 标题）。
- * 标题来源和详情里的产出字段完全一致：宿主按关系目标顺序算出的显示文字，
- * 所以只在目标数与显示项数一致时按位置对应；对不上（标题里带顿号等）就不猜，宁可缺名也不张冠李戴。
- */
+/** 交付后可以调整关联顺序，记录与文档还可能同 ID，只按文档身份取当前标题。 */
 export function resolveRelationDocumentTitles(
-  record: BaseWindowRow,
-  columns: readonly BaseGridColumn[]
+  presentation: BaseWindowRow['presentation']
 ): ReadonlyMap<string, string> {
   const titles = new Map<string, string>();
-  for (const column of columns) {
-    if (column.type !== 'relation') continue;
-    const parsed = parseRelationValue(record.cells[column.id]);
-    if (!parsed || parsed.targets.length === 0) continue;
-    const chips = splitRelationPresentationItems(
-      record.presentation?.[column.id]?.text,
-      parsed.targets
-    );
-    if (chips.length !== parsed.targets.length) continue;
-    parsed.targets.forEach((target, index) => {
-      if (target.kind === 'document' && !titles.has(target.id)) titles.set(target.id, chips[index].label);
-    });
+  for (const cell of Object.values(presentation ?? {})) {
+    for (const item of cell.relationItems ?? []) {
+      if (item.kind === 'document') titles.set(item.id, item.title);
+    }
   }
   return titles;
 }

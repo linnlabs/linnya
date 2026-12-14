@@ -1,4 +1,7 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
+import { EDITOR_MESSAGE_FALLBACKS } from '../../../definitions/editorMessageCatalog';
+import { createSlashMenuItems } from '../definitions/slashMenuItems';
 import { matchSlashMenuItem } from './matchSlashMenuItem';
 
 describe('matchSlashMenuItem', () => {
@@ -13,6 +16,20 @@ describe('matchSlashMenuItem', () => {
 
   it('空查询返回全部候选项', () => {
     expect(sampleItems.filter((item) => matchSlashMenuItem(item, ''))).toHaveLength(sampleItems.length);
+  });
+
+  it('从正式条目的中文名和同义词推导拼音，同时支持英文缩写和图表分组', () => {
+    const { items } = createSlashMenuItems(key => EDITOR_MESSAGE_FALLBACKS[key]);
+    const ids = (query: string) => items.filter(item => matchSlashMenuItem(item, query)).map(item => item.id);
+    expect(ids('yjbt')).toEqual(['heading1']);
+    expect(ids('ol')).toContain('orderedList');
+    expect(ids('xiezhu')).toContain('aiWriting');
+    expect(ids('shuipingxian')).toContain('horizontalRule');
+    expect(ids('wenxian')).toContain('citation');
+    const charts = items.filter(item => item.id.startsWith('chart-'));
+    for (const query of ['tb', 'tubiao']) {
+      expect(ids(query)).toEqual(expect.arrayContaining(charts.map(item => item.id)));
+    }
   });
 
   it('支持拼音首字母匹配（dm/bt/bg/gs/fgx）与 Markdown 符号匹配', () => {

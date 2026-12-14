@@ -35,16 +35,16 @@ export function createSlashMenuItems(editorMessage) {
     { id: 'heading2', title: editorMessage('editor.slash.item.heading2'), iconComponent: HeadingIcon, shortcut: '##', aliases: ['二级标题', 'h2'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setNode('headingBlock', { level: 2 }).run() },
     { id: 'heading3', title: editorMessage('editor.slash.item.heading3'), iconComponent: HeadingIcon, shortcut: '###', aliases: ['三级标题', 'h3'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setNode('headingBlock', { level: 3 }).run() },
     { id: 'heading4', title: editorMessage('editor.slash.item.heading4'), iconComponent: HeadingIcon, shortcut: '####', aliases: ['四级标题', 'h4'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setNode('headingBlock', { level: 4 }).run() },
-    { id: 'bulletList', title: editorMessage('editor.slash.item.bulletList'), iconComponent: BulletListIcon, shortcut: '-', aliases: ['无序列表', 'bullet'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).convertToListItem('bullet').run() },
+    { id: 'bulletList', title: editorMessage('editor.slash.item.bulletList'), iconComponent: BulletListIcon, shortcut: '-', aliases: ['无序列表', 'bullet', 'ul'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).convertToListItem('bullet').run() },
     // 参考 MenuBar：有序列表也是一个“块级结构”，这里用 convertToListItem('ordered') 进行转换
-    { id: 'orderedList', title: editorMessage('editor.slash.item.orderedList'), iconComponent: NumberedListIcon, shortcut: '1.', aliases: ['有序列表', 'ordered'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).convertToListItem('ordered').run() },
-    { id: 'quoteBlock', title: editorMessage('editor.slash.item.quoteBlock'), iconComponent: QuoteIcon, shortcut: '>', aliases: ['引用块', 'quote'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).convertToQuoteBlock().run() },
-    { id: 'codeBlock', title: editorMessage('editor.slash.item.codeBlock'), iconComponent: TerminalIcon, shortcut: '```', aliases: ['代码块', 'code'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setCodeBlock().run() },
+    { id: 'orderedList', title: editorMessage('editor.slash.item.orderedList'), iconComponent: NumberedListIcon, shortcut: '1.', aliases: ['有序列表', 'ordered', 'ol', 'number'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).convertToListItem('ordered').run() },
+    { id: 'quoteBlock', title: editorMessage('editor.slash.item.quoteBlock'), iconComponent: QuoteIcon, shortcut: '>', aliases: ['引用块', 'quote', 'blockquote'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).convertToQuoteBlock().run() },
+    { id: 'codeBlock', title: editorMessage('editor.slash.item.codeBlock'), iconComponent: TerminalIcon, shortcut: '```', aliases: ['代码块', 'code', 'pre'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setCodeBlock().run() },
     {
       id: 'latexBlock', title: editorMessage('editor.slash.item.latexBlock'),
       iconComponent: SigmaIcon,
       shortcut: '$$',
-      aliases: ['LaTeX 公式', 'latex'],
+      aliases: ['LaTeX 公式', 'latex', '数学', 'math'],
       group: convertToGroup,
       command: ({ editor, range }) => {
         // 1. Delete the trigger character
@@ -56,7 +56,7 @@ export function createSlashMenuItems(editorMessage) {
       id: 'horizontalRule', title: editorMessage('editor.slash.item.horizontalRule'),
       iconComponent: DividerIcon,
       shortcut: '---',
-      aliases: ['水平分割线', 'divider', 'hr'],
+      aliases: ['水平分割线', '水平线', 'divider', 'hr'],
       group: convertToGroup,
       command: ({ editor, range }) => {
         editor.chain().focus().executeInsertHorizontalRuleBeforeAndConvertNext({ range }).run();
@@ -81,7 +81,7 @@ export function createSlashMenuItems(editorMessage) {
     {
       id: 'imageBlock', title: editorMessage('editor.slash.item.imageBlock'),
       iconComponent: ImageIcon,
-      aliases: ['图片块', 'image'],
+      aliases: ['图片块', 'image', 'pic'],
       group: insertGroup,
       command: async ({ editor, range }) => {
         // 先删除触发符与 query，再打开系统图片选择对话框
@@ -105,7 +105,7 @@ export function createSlashMenuItems(editorMessage) {
     {
       id: 'aiWriting', title: editorMessage('editor.slash.item.aiWriting'),
       iconComponent: LinnyaIcon,
-      aliases: ['AI 写作', 'ai'],
+      aliases: ['AI 写作', 'ai', 'write', '协助'],
       group: aiGroup,
       command: ({ editor, range }) => {
         // 删除斜杠触发符
@@ -154,7 +154,7 @@ export function createSlashMenuItems(editorMessage) {
     {
       id: 'citation', title: editorMessage('editor.slash.item.citation'),
       iconComponent: BookIcon,
-      aliases: ['cite', 'citation', '引用', 'yinyong'],  // 支持多种匹配关键词
+      aliases: ['cite', 'citation', '引用', '文献', 'ref'],
       group: insertGroup,
       command: async ({ editor, range }) => {
         // 删除斜杠触发符

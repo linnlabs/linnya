@@ -54,11 +54,6 @@ export interface ParsedActorValue {
 export type BaseRecurrenceHourlyInterval = (typeof SCHEDULED_TASK_HOURLY_INTERVALS)[number];
 export type BaseRecurrenceDraft = RecurrenceDraft<BaseRecurrenceHourlyInterval>;
 
-export interface RelationDisplayChip {
-  readonly label: string;
-  readonly inTrash: boolean;
-}
-
 export interface OptionColorTokenPair {
   readonly bg: string;
   readonly text: string;
@@ -408,24 +403,6 @@ export function buildRelationJsonValue(
     kind: 'relation',
     targets: targets.map(t => ({ kind: t.kind, id: t.id })),
   };
-}
-
-/** 解析宿主 `presentation[colId].text` 里的关系显示项，识别“已移入回收站”等状态。 */
-export function splitRelationPresentationItems(
-  presentationText: string | undefined,
-  fallbackTargets: readonly ParsedRelationTarget[]
-): readonly RelationDisplayChip[] {
-  if (presentationText && presentationText.trim().length > 0) {
-    return presentationText
-      .split('、')
-      .map(raw => raw.trim())
-      .filter(Boolean)
-      .map(label => ({
-        label,
-        inTrash: label.includes('已移入回收站') || label.includes('目标已删除'),
-      }));
-  }
-  return fallbackTargets.map(target => ({ label: target.id, inTrash: false }));
 }
 
 export function parseAssetsValue(value: JsonValue | undefined): ParsedAssetsValue | null {

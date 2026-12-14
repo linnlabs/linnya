@@ -35,6 +35,8 @@ export interface ScrollHandshakeEditorView {
   dispatch: (tr: Transaction) => void
   updateState?: (state: EditorState) => void
   nodeDOM: (pos: number) => Node | null
+  domAtPos?: (pos: number, side?: number) => { node: Node; offset: number }
+  hasFocus?: () => boolean
   dom?: HTMLElement
 }
 
@@ -51,6 +53,8 @@ export interface ScrollToBlockOptions {
   scrollBehavior?: ScrollBehavior
   scrollBlock?: ScrollLogicalPosition
   select?: SelectMode
+  /** 是否在设置选区后聚焦正文；默认 true，查找面板内导航传 false 保持焦点留在查找框。 */
+  focus?: boolean
   timeoutMs?: number
   temporaryPinMs?: number
   scrollContainer?: HTMLElement | null
@@ -267,6 +271,10 @@ async function prepareHydratedRootBlock(params: {
     setTemporaryHandshakeKeepAlive(params.editor, located.blockId, true, params.keepAlivePort)
     hydratedDom = (await hydratedHandlePromise.catch(() => null))?.getDom() ?? null
 
+    if (params.editor.isDestroyed) {
+      return { ok: false, reason: 'editor-destroyed', blockId: located.blockId, pos: located.pos }
+    }
+
     if (!hydratedDom) {
       setTemporaryHandshakeKeepAlive(params.editor, located.blockId, false, params.keepAlivePort)
       return { ok: false, reason: 'hydrate-timeout', blockId: located.blockId, pos: located.pos }
@@ -295,7 +303,12 @@ async function prepareHydratedRootBlock(params: {
   }
 }
 
-function setSelection(editor: ScrollHandshakeEditor, pos: number, select: SelectMode): void {
+function setSelection(
+  editor: ScrollHandshakeEditor,
+  pos: number,
+  select: SelectMode,
+  shouldFocus = true
+): void {
   if (select === 'none') return
 
   const state = editor.view.state
@@ -305,7 +318,36 @@ function setSelection(editor: ScrollHandshakeEditor, pos: number, select: Select
       : TextSelection.near(state.doc.resolve(Math.min(pos + 1, state.doc.content.size)))
 
   editor.view.dispatch(state.tr.setSelection(selection))
-  editor.commands?.focus?.()
+  if (shouldFocus) {
+    editor.commands?.focus?.()
+  }
+}
+
+function resolveTextPositionScrollTarget(
+  editor: ScrollHandshakeEditor,
+  pos: number,
+  fallbackDom: HTMLElement
+): HTMLElement {
+  if (typeof editor.view.domAtPos !== 'function') {
+    return fallbackDom
+  }
+
+  try {
+    // 传入 side=1 落向命中区间起点内侧，可定位到行内匹配高亮节点而不是整段容器。
+    const domPos = editor.view.domAtPos(pos, 1)
+    const childAtOffset =
+      domPos.node instanceof Element ? domPos.node.childNodes[domPos.offset] ?? null : null
+    const candidate = childAtOffset ?? domPos.node
+    const targetElement =
+      candidate instanceof HTMLElement ? candidate : candidate.parentElement
+    if (targetElement && fallbackDom.contains(targetElement)) {
+      return targetElement
+    }
+  } catch {
+    // 特殊节点边界无法从 domAtPos 解析时回退到已水合的 rootBlock DOM。
+  }
+
+  return fallbackDom
 }
 
 function scrollDomIntoView(dom: HTMLElement, options: ScrollToBlockOptions): void {
@@ -373,7 +415,7 @@ export async function scrollEditorToBlock(
     return hydrated
   }
 
-  setSelection(editor, hydrated.located.pos, options.select ?? 'node')
+  setSelection(editor, hydrated.located.pos, options.select ?? 'node', options.focus !== false)
   scrollDomIntoView(hydrated.dom, options)
 
   return { ok: true, blockId, pos: hydrated.located.pos }
@@ -437,7 +479,18 @@ export async function positionTextSelectionWithHandshake(
   editor: ScrollHandshakeEditor,
   from: number,
   to: number = from,
-  options: Pick<ScrollToBlockOptions, 'timeoutMs' | 'temporaryPinMs' | 'keepAlivePort' | 'waitFrame'> = {}
+  options: Pick<
+    ScrollToBlockOptions,
+    | 'timeoutMs'
+    | 'temporaryPinMs'
+    | 'keepAlivePort'
+    | 'waitFrame'
+    | 'focus'
+    | 'scrollBehavior'
+    | 'scrollBlock'
+    | 'scrollContainer'
+    | 'scrollMarginTop'
+  > = {}
 ): Promise<ScrollToBlockResult> {
   if (!Number.isFinite(from) || !Number.isFinite(to)) {
     return { ok: false, reason: 'invalid-position', pos: from }
@@ -462,8 +515,19 @@ export async function positionTextSelectionWithHandshake(
   const selection = safeFrom === safeTo
     ? TextSelection.near(latestState.doc.resolve(safeFrom))
     : TextSelection.create(latestState.doc, safeFrom, safeTo)
+  const shouldFocus = options.focus !== false
   editor.view.dispatch(latestState.tr.setSelection(selection).scrollIntoView())
-  editor.commands?.focus?.()
+  if (shouldFocus) {
+    editor.commands?.focus?.()
+  } else {
+    // 编辑器未聚焦时 ProseMirror 的 scrollToSelection 会因 DOM 选区不在正文而静默跳过；
+    // 显式将命中文本所在元素（或已水合的 rootBlock）滚入视口，避免长文跳转失滚。
+    const scrollTarget = resolveTextPositionScrollTarget(editor, safeFrom, hydrated.dom)
+    scrollDomIntoView(scrollTarget, {
+      ...options,
+      scrollBlock: options.scrollBlock ?? 'nearest',
+    })
+  }
 
   return { ok: true, blockId: hydrated.located.blockId, pos: safeFrom }
 }

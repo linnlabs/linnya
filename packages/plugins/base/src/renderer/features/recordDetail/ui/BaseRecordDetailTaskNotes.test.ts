@@ -2,7 +2,8 @@
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
 import { createApp, h, nextTick } from 'vue';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { BaseGrid } from '../../grid';
 import type {
   BaseGridColumn,
   BaseGridTableSource,
@@ -15,11 +16,15 @@ import BaseRecordDetailPanel from './BaseRecordDetailPanel.vue';
 function createDetailNotesFixture(options?: {
   /** 交付后被改过的产出文档 ID。 */
   readonly changedDocumentIds?: readonly string[];
-  /** 为 true 时记录带一列“产出”关系，指向 chapter（德全篇.md）与 appendix（附录.md）两份文档。 */
+  /** 产出顺序与交付回执可以不同，文档名里也允许有顿号。 */
   readonly withOutputColumn?: boolean;
   readonly inlineNotes?: readonly BaseGridTaskNoteEntry[];
   readonly asyncNotes?: readonly BaseGridTaskNoteEntry[];
 }) {
+  const outputs = [
+    { kind: 'document', id: 'appendix', title: '人物、设定.md' },
+    { kind: 'document', id: 'chapter', title: '德全篇.md' },
+  ] as const;
   const row: BaseWindowRow = {
     rowId: 'r_notes',
     version: 3,
@@ -29,16 +34,13 @@ function createDetailNotesFixture(options?: {
         ? {
             c1: {
               kind: 'relation',
-              targets: [
-                { kind: 'document', id: 'chapter' },
-                { kind: 'document', id: 'appendix' },
-              ],
+              targets: outputs.map(({ kind, id }) => ({ kind, id })),
             },
           }
         : {}),
     },
     ...(options?.withOutputColumn
-      ? { presentation: { c1: { text: '德全篇.md、附录.md', sortKey: null } } }
+      ? { presentation: { c1: { text: '人物、设定.md、德全篇.md', sortKey: null, relationItems: outputs } } }
       : {}),
   };
   const rowState: BaseGridTaskRowState = {
@@ -205,16 +207,48 @@ describe('BaseRecordDetailPanel task notes', () => {
       }
     }
 
-    it('只改了一份时点名那一份', async () => {
-      expect(await readHint({ withOutputColumn: true, changedDocumentIds: ['appendix'] })).toBe(
-        '交付后，「附录.md」有修改，请核对交付说明。'
+    it('网格与详情各显示两份产出，交付后只点名改过的含顿号文档', async () => {
+      const { table, columns } = createDetailNotesFixture({
+        withOutputColumn: true,
+        changedDocumentIds: ['appendix'],
+        inlineNotes: [{ id: 'n1', kind: 'submit', note: '初稿', createdAt: Date.now() }],
+      });
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const app = createApp({
+        render: () => [
+          h(BaseGrid, { table, columns }),
+          h(BaseRecordDetailPanel, { table, rowId: 'r_notes', columns }),
+        ],
+      });
+      app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
+      const labels = (selector: string) => Array.from(
+        host.querySelectorAll(`${selector} .base-grid__relation-chip-text`), el => el.textContent
       );
+      try {
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(320);
+        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(900);
+        vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(900);
+        app.mount(host);
+        await vi.waitFor(() => {
+          const titles = ['人物、设定.md', '德全篇.md'];
+          expect(labels('[role="gridcell"][data-column-id="c1"]')).toEqual(titles);
+          expect(labels('[data-detail-field-id="c1"]')).toEqual(titles);
+          expect(host.querySelector('.base-detail-task__other-banner')?.textContent?.trim()).toBe(
+            '交付后，「人物、设定.md」有修改，请核对交付说明。'
+          );
+        });
+      } finally {
+        app.unmount();
+        host.remove();
+        vi.restoreAllMocks();
+      }
     });
 
     it('两份都改了时用顿号列出全部', async () => {
       expect(
         await readHint({ withOutputColumn: true, changedDocumentIds: ['chapter', 'appendix'] })
-      ).toBe('交付后，「德全篇.md」、「附录.md」有修改，请核对交付说明。');
+      ).toBe('交付后，「德全篇.md」、「人物、设定.md」有修改，请核对交付说明。');
     });
 
     it('没有改动时不提示', async () => {

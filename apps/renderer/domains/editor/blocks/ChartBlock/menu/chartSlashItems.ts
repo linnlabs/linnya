@@ -43,7 +43,7 @@ const CHART_TYPE_ICONS: Readonly<Record<MarkdownChartType, Component>> = {
 }
 
 function aliasesOf(chartType: MarkdownChartType, localizedTitle: string): readonly string[] {
-  return ['chart', 'graph', '图表', 'tubiao', 'tb', chartType, localizedTitle]
+  return ['chart', 'graph', '图表', chartType, localizedTitle]
 }
 
 export function createChartSlashItems(editorMessage: EditorMessageResolver, group: string): readonly ChartSlashItem[] {

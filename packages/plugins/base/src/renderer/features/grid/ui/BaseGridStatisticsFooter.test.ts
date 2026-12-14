@@ -193,7 +193,21 @@ describe('BaseGrid 底部统计行', () => {
     });
     await vi.waitFor(() => {
       expect(host.querySelector('[data-grid-summary-footer="true"]')?.getAttribute('data-statistics-loading')).toBeNull();
+      expect(host.querySelector('[data-grid-record-count]')?.getAttribute('data-record-count')).toBe('2');
       expect(c1Trigger!.querySelector('[data-summary-value="true"]')?.textContent?.trim()).toBe('¥12,345.60元');
+    });
+
+    // 整窗失效当轮就应发起统计。读取失败后只能显示行窗口的条数，不能继续展示旧合计。
+    const reload = vi.spyOn(wrappedSource, 'statistics').mockRejectedValueOnce(new Error('读取失败'));
+    tableRef.value = { ...tableRef.value, windowRevision: 1 };
+    await nextTick();
+    expect(reload).toHaveBeenCalledOnce();
+    const count = await baseFixture.source.count({
+      containerId: baseFixture.containerId, filter: tableRef.value.filter, sorts: [],
+    });
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-grid-record-count]')?.getAttribute('data-record-count')).toBe(String(count));
+      expect(c1Trigger!.querySelector('[data-summary-value]')?.textContent?.trim()).toBe('—');
     });
   });
 });

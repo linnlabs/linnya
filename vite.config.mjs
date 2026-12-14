@@ -84,6 +84,7 @@ const RENDERER_VENDOR_CHUNKS = [
       '/node_modules/dompurify/',
       '/node_modules/entities/',
       '/node_modules/marked/',
+      '/node_modules/pinyin-match/',
     ],
   },
   {
