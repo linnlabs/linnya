@@ -12,6 +12,7 @@ import { locateTarget, reloadProbePage, resolveTarget, settlePage } from './prob
 import { openWorkspaceObject } from './probeOpen.mjs';
 
 const geometryScopes = {
+  chat: '.conversation-chat-surface',
   editor: '.document-pane',
   sidebar: 'aside,[role="complementary"]',
   overview: '.project-overview',
@@ -23,14 +24,14 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
   const { consume } = budget;
   let network = 0;
   let phase = 'regression';
-  let editorRegion;
+  let region;
   let surface;
   await cdp.send('Network.enable');
   cdp.onEvent(({ method }) => { if (method === 'Network.requestWillBeSent') network++; });
 
   async function scene(options = {}) {
     const observed = await observeExplorerScene(cdp, options.within, geometryScopes[pilot]);
-    const scan = await discoverProbeEntries(cdp, phase === 'regression' && pilot !== 'editor' ? options : { ...options, pilot, editorRegion });
+    const scan = await discoverProbeEntries(cdp, phase === 'regression' && pilot !== 'editor' ? options : { ...options, pilot, [pilot + 'Region']: region });
     for (const entry of [...scan.entries, ...scan.hovers.flatMap(hover => hover.revealed)]) {
       coverage.see(entry);
       if (entry.visible && !entry.disabled && entry.inView && (entry.listeners.length || entry.nativeControl) && entry.name) {
@@ -38,7 +39,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       }
     }
     for (const file of observed.loadedFiles) coverage.componentLoaded(file);
-    const screen = pilot === 'editor' ? [observed.documentName ?? '初始页面', surface,
+    const screen = ['chat', 'editor'].includes(pilot) ? [observed.chat?.pane ?? observed.documentName ?? '初始页面', surface,
       ...observed.layers.map(layer => layer.label || layer.role)].filter(Boolean).join(' · ') : undefined;
     return { ...observed, ...scan, screen };
   }
@@ -76,7 +77,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
   async function measure(label, command, execute, { target, verify, retains = false, closing = false,
     quiet = phase === 'regression' ? 150 : 55, current, restoration } = {}) {
     const before = current ?? await scene();
-    if (!actions.length) await photo(before, '初始页面');
+    if (!actions.length || pilot === 'chat' && actions.at(-1).branch !== branch) await photo(before, '初始页面', { actionIndex: null });
     const candidate = await targetEntry(before, target);
     const direct = candidate ? coverage.see(candidate) : [];
     const step = { label, command, phase, branch, restoration, direct };
@@ -94,7 +95,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       result = await execute(candidate && !target.point ? { selector: candidate.selector } : target);
     } catch (error) {
       coverage.exercise(direct, { blocked: error.code ?? 'action-error' });
-      if ((phase === 'frontier' || pilot === 'editor') && targetUnavailable(error)) {
+      if ((phase === 'frontier' || ['editor', 'chat'].includes(pilot)) && targetUnavailable(error)) {
         actions.push({ ...step, ids: direct, outcome: 'blocked-by-precondition', reason: error.code });
       } else {
         actions.push({ ...step, ids: direct, outcome: 'finding', failure: error.message,
@@ -120,12 +121,12 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       scope: pilot, settled: result.settled, effects, errors, network: network - startRequests,
       click: command === 'click' && !retains, closing, target: candidate,
     });
-    if (pilot === 'editor') {
+    if (['editor', 'chat'].includes(pilot)) {
       // 同一批注可能从打开文档起就在视口外。只让第一次观测阻断动作归因，后续仍保留原始量值和首次动作。
       const geometry = rules.find(rule => rule.rule === 'geometry');
       geometry.issues = geometry.issues.map(issue => ({ ...issue }));
       for (const issue of geometry.issues) {
-        const key = JSON.stringify([after.documentName, issue]);
+        const key = JSON.stringify([after.documentName, after.chat?.pane, issue]);
         if (record.geometryOrigins.has(key)) issue.firstAction = record.geometryOrigins.get(key);
         else record.geometryOrigins.set(key, actions.length);
       }
@@ -152,9 +153,26 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
   return {
     scene, checkpoint, coverage, actions, comparisons, checkpoints, visibleNames,
     action,
-    setEditorRegion(selector, label) { editorRegion = selector; surface = label; },
+    setSurface(label) { surface = label; },
+    setRegion(selector, label) { region = selector; surface = label; },
     startFrontier() { phase = 'frontier'; },
     evaluate: expression => evaluate(cdp, expression),
+    async dropImage(selector, file) {
+      consume(1);
+      return measure('拖入合成分区图', 'drop', async chosen => {
+        const { x, y } = await locateTarget(cdp, chosen);
+        const data = { items: [], files: [file], dragOperationsMask: 1 };
+        for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp.send('Input.dispatchDragEvent', { type, x, y, data });
+        return { settled: await settlePage(cdp) };
+      }, { target: { selector } });
+    },
+    async pasteImage(prepare) {
+      consume(1);
+      return measure('粘贴合成分区图', 'paste', async () => {
+        await evaluate(cdp, `(${prepare})()`);
+        return { settled: await settlePage(cdp) };
+      });
+    },
     async openDocument(id, title) {
       consume(1);
       return measure(title, 'open', () => openWorkspaceObject(cdp, session, id));
@@ -172,7 +190,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
         await cdp.send('DOM.scrollIntoViewIfNeeded', { objectId });
         return { settled: await settlePage(cdp) };
       };
-      if (pilot === 'editor') return measure(`滚动到目标 · ${label}`, 'reveal', scroll);
+      if (['editor', 'chat'].includes(pilot)) return measure(`滚动到目标 · ${label}`, 'reveal', scroll);
       await scroll();
     },
     async treeItem(name) {

@@ -12,7 +12,7 @@ export async function exerciseEditorTransitions(run, seed, check) {
     return click(label, `[data-linnya-probe-menu-option="${value}"]`);
   };
   const open = async (id, label) => {
-    run.setEditorRegion('.editor-main-content', label);
+    run.setRegion('.editor-main-content', label);
     await run.openDocument(id, label);
   };
   await check('段落引用返回来源', async () => {

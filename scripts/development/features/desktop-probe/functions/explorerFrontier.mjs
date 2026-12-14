@@ -33,6 +33,7 @@ export function entryRestriction(entry, scope) {
 
 function operations(entry) {
   const { context, role, listeners } = entry;
+  if (context.chatHover) return ['hover'];
   if (context.editorDrag) return ['drag'];
   if (context.divider) return ['drag'];
   if (context.row && context.inlineEditing) return [];
@@ -77,10 +78,11 @@ export function frontierCandidates(scene, scope, inventory) {
   for (const entry of scene.entries) {
     const { context } = entry;
     if (!entry.visible || !context) continue;
+    if (scope === 'chat' && !context.chatTarget) continue;
     if (scope === 'editor' && (!context.editorTarget || context.editorEventBoundary || entry.tag === 'a' || entry.tag === 'div' && entry.nativeControl)) continue;
     if (context.project && !/^Probe Explore 00[12]$/u.test(context.project)) continue;
     const owned = [...entry.sourceIds, ...context.owners].filter(id => inventory.has(id));
-    if (!context.editorTarget && !owned.length && !context.layer && entry.menuValue === null && !context.divider && !entry.nativeControl) continue;
+    if (!context.chatTarget && !context.editorTarget && !owned.length && !context.layer && entry.menuValue === null && !context.divider && !entry.nativeControl) continue;
     const restriction = entryRestriction(entry, scope);
     const ids = coverageIds(entry, scope);
     const destructive = context.danger || ids.some(id => inventory.get(id)?.destructive) ||

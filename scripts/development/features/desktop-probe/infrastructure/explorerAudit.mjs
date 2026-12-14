@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { editorAuditManifest } from '../functions/editorAudit.mjs';
+import { stateAuditManifest } from '../functions/stateAuditManifest.mjs';
 import { auditStateId } from '../functions/probeExplorerRules.mjs';
 import { writeArtifact } from './instanceStore.mjs';
 
@@ -48,8 +48,8 @@ export function createExplorerAudit(root, pilot) {
     screenshots: () => [...states.values()],
     artifacts(actions) {
       const images = [...states.values()];
-      if (pilot === 'editor' && images.length) {
-        const manifest = editorAuditManifest(images, actions);
+      if (['editor', 'chat'].includes(pilot) && images.length) {
+        const manifest = stateAuditManifest(images, actions);
         writeFileSync(join(folder, 'manifest.json'), JSON.stringify(manifest, null, 2), { mode: 0o600 });
       }
       return [

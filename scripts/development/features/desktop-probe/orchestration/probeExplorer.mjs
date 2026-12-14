@@ -27,7 +27,10 @@ const pilots = { editor: runEditorPilot, sidebar: runSidebarPilot, overview: run
 export async function runProbeExplorer({ pilot, name, from, maxActions, maxSeconds, checksOnly, connect }) {
   requireUnusedProbeName(name);
   const { seed, cloneData } = readStoppedProbeSeed(from);
-  if ((pilot === 'editor') !== (seed.size === 'editor')) throw new ProbeError('SEED_REQUIRED', '编辑器试点与 editor 种子必须配套使用');
+  for (const kind of ['chat', 'editor']) {
+    if ((pilot === kind) !== (seed.size === kind)) throw new ProbeError('SEED_REQUIRED', `${kind} 试点与种子必须配套使用`);
+  }
+  const chat = pilot === 'chat' ? await import('./probeChatPilot.mjs') : undefined;
   const inventory = readPilotInventory(pilot);
   const copyReferences = scanDiagnosticCopy();
   const seedDatabase = join(cloneData, 'workspace', 'workspace.sqlite');
@@ -57,7 +60,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
       fixtureChecks.push({ label, branch, outcome: 'blocked-by-precondition', code: error.code, message: error.message });
     }
   }
-  async function fork(instance, regression, traverse) {
+  async function fork(instance, regression, traverse, setup = false) {
     budget.consume(0);
     const launch = { name: instance, explore: true, window: 'hidden' };
     session = await changeProbeInstance('up', launch, {
@@ -65,7 +68,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
         await prepareOfflineModelCatalog(clone.root);
         // 命令权限 owner 在 App Server 启动时读取各对话的显式档位，须在副本启动前放入夹具。
         await prepareConversationFixture(clone, seed.primary.id, { permissionFixture: true, workFiles: false });
-      } : undefined,
+      } : chat && (clone => chat.prepareChatClone(clone, seed.primary.id, { setup, traverse })),
     });
     const started = performance.now();
     const stopSampling = startExplorerMemorySampling(session.root);
@@ -74,8 +77,13 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
     try {
       ({ cdp } = await connect(instance));
       const run = await createProbeExplorerRun({ cdp, session, pilot, record, budget, branch });
-      if (regression) await pilots[pilot](run, seed);
+      if (regression && !chat) await pilots[pilot](run, seed);
       const check = (label, execute) => fixtureCheck(label, branch, execute);
+      if (setup) return await chat.exploreChatSetup(run, seed, check);
+      if (chat) {
+        await chat.exploreChat({ cdp, session, run, seed, regression, check, fixtureChecks, pilot, inventory, frontier, queue, branch });
+        return;
+      }
       if (pilot === 'editor') {
         if (regression) {
           await exerciseEditorChecks(run, seed, check);
@@ -128,6 +136,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
     if (!checksOnly && pilot !== 'settings') await fork(`frontier-${randomUUID()}`, false, true);
     // 上一个危险动作已丢弃整个分叉。队列只保留结构 ID 和复原路径，不持有旧窗口或元素引用。
     while (queue.pending.size || queue.moreSurfaces) await fork(`frontier-${randomUUID()}`, pilot === 'settings', true);
+    if (chat && !checksOnly) await fork(`frontier-${randomUUID()}`, false, false, true);
   } catch (error) {
     if (!session) throw error;
     if (error.code !== 'ACTION_BUDGET') failure = { code: error.code ?? 'EXPLORATION_FAILED', message: error.message };
@@ -170,7 +179,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
     exclusions: [
       { action: '登录或 OAuth', reason: '需要受控授权回调' },
       { action: '外部服务请求', reason: '只对显式配置的本机模型夹具发起请求' },
-      { action: '系统或跨应用剪贴板、系统文件输入', reason: '探索只使用页面内的合成剪贴板和取消式原生选框' },
+      { action: '系统或跨应用剪贴板、系统文件输入', reason: chat ? '只用内存剪贴板和副本内的合成 PNG，系统下载已拦截' : '探索只使用页面内的合成剪贴板和取消式原生选框' },
     ],
   };
   const destinationPatterns = {

@@ -40,10 +40,38 @@ function editorPrecondition(row) {
   return undefined;
 }
 
+// DOM 事件日志保留这些回调，但图片自行解码或阻止父标题折叠都不能代替用户操作。
+export function passiveChatBinding({ file, tag, bindings }) {
+  if (tag === 'img' && bindings.every(binding => ['load', 'error'].includes(binding.argument))) return '图片加载或失败是资源通知，预览、复制与下载独立记账';
+  if (tag === 'span' && (file.endsWith('/SubrunTracePanel.vue') || file.endsWith('/SidebarChatList.vue')) &&
+      bindings.every(binding => binding.argument === 'click' && binding.modifiers.includes('stop'))) {
+    return '操作栏包装只阻止冒泡，实际按钮独立计数';
+  }
+  if ((file.endsWith('/ConversationReferenceChip.vue') && tag === 'component') ||
+      (file.endsWith('/ConversationHost.vue') && tag === 'views.ConversationView')) {
+    return '仅报告预览就绪、布局或分页请求，用户动作在对应按钮或视口记账';
+  }
+  return undefined;
+}
+
 function precondition(row, limits) {
   const reason = row.reason;
   const file = row.file ?? '';
   const conditions = row.conditions ?? [];
+  if (row.id === 'menu:chat:full_access' || row.id === 'menu:chat:allow_for_conversation') return ['permission', '不确认完全访问或长期命令授权', true];
+  if (file.includes('/conversation/')) {
+    if (file.includes('/virtualizer-spike/') || file.endsWith('FixturePage.vue')) return ['development', '独立回归夹具，正式对话页不挂载', true];
+    const passive = passiveChatBinding(row);
+    if (passive) return ['passive', passive, true];
+    if (file.includes('/subrun-collection/')) return ['unmounted', '当前对话没有挂载历史多子任务容器，单任务使用 SubrunProgressCard', true];
+    if (file.endsWith('/SubrunCard.vue') || file.includes('/UiCardGroup')) return ['unmounted', '仅由未装配的分组容器或插件合同提供，本轮主对话用进度卡和只读详情', true];
+    if (file.endsWith('/WorkspaceRefLink.vue')) return ['unmounted', '插件专用引用组件，正式对话使用 ConversationReferenceNode', true];
+    if (file.endsWith('/CommandApprovalPanel.vue') && row.tag === 'CustomSelect') return ['permission', '此下拉只有允许整个会话的授权项，单次允许由另一按钮处理', true];
+    if (file.endsWith('/ToolCallsMessage.vue') && row.tag === 'ToolErrorCard' && conditions.includes('!isErrorCollapsed')) {
+      return ['unmounted', '折叠错误中的动作要求保留错误展示且同时有修复操作，当前唯一的生图修复操作使用单层卡', true];
+    }
+    if (file.includes('/subrun-')) return ['content', '需要带有展开式历史搜索过程的记录，单任务进度标题固定展开'];
+  }
   if (file.startsWith('apps/renderer/domains/editor/')) {
     const editor = editorPrecondition(row);
     if (editor?.[2] || reason === 'requires-library') return editor;

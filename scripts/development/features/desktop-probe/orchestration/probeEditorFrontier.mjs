@@ -1,5 +1,5 @@
 import { enterBlockHistory, paragraph, selectParagraph } from './probeEditorPilot.mjs';
-import { exploreFrontier } from './probeFrontier.mjs';
+import { exploreSurfaces } from './probeFrontier.mjs';
 
 // 只描述让编辑器显示入口的前置动作。某一层到底有哪些按钮、表单和子菜单由实际 DOM 决定。
 function editorSurfaces(run, seed) {
@@ -85,29 +85,5 @@ function editorSurfaces(run, seed) {
 }
 
 export async function exploreEditorFrontier(run, options, check) {
-  const { queue, frontier } = options;
-  run.startFrontier();
-  const surfaces = editorSurfaces(run, options.seed);
-  queue.surface ??= 0;
-  while (queue.surface < surfaces.length) {
-    const { label, enter, region } = surfaces[queue.surface];
-    run.setEditorRegion(region, label);
-    let completed = false;
-    await check(label, async () => {
-      await exploreFrontier(run, { ...options, enter });
-      completed = true;
-    });
-    if (!completed) {
-      // 前置入口消失时不要在下一个界面消费这批旧目标，也不能循环重开同一页直到耗尽预算。
-      for (const job of queue.pending.values()) {
-        queue.blocked.set(job.key, { target: job.label, ids: job.ids, reason: 'restore-missing' });
-        run.coverage.exercise(job.ids, { blocked: 'restore-missing' });
-      }
-      queue.pending.clear();
-    }
-    const last = frontier.attempts.at(-1);
-    if (!queue.pending.size) queue.surface++;
-    queue.moreSurfaces = queue.surface < surfaces.length;
-    if (last?.destructive && last.branch === options.branch && last.outcome) return;
-  }
+  return exploreSurfaces(run, options, check, editorSurfaces(run, options.seed));
 }

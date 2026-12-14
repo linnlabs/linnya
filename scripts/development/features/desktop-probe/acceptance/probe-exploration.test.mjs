@@ -176,7 +176,7 @@ test('系统调用只写日志，原生文件和消息对话框按取消结束',
   class BrowserWindow { id = 12; }
   class Notification extends EventEmitter { show() { unexpected(); } }
   const electron = {
-    BrowserWindow, Notification, ipcMain: new EventEmitter(),
+    BrowserWindow, Notification, app: new EventEmitter(), ipcMain: new EventEmitter(),
     clipboard: { writeText: unexpected },
     shell: { openExternal: unexpected, showItemInFolder: unexpected, openPath: unexpected },
     dialog: { showOpenDialog: unexpected, showSaveDialog: unexpected, showMessageBox: unexpected, showErrorBox: unexpected },
@@ -203,12 +203,17 @@ test('系统调用只写日志，原生文件和消息对话框按取消结束',
     expect(closed).toBe(true);
     electron.clipboard.writeText('private clipboard');
     electron.ipcMain.emit('linnya-probe:clipboard-effect', {}, 'cut');
+    const session = new EventEmitter();
+    electron.app.emit('session-created', session);
+    const download = new Event('will-download', { cancelable: true });
+    session.emit('will-download', download);
+    expect(download.defaultPrevented).toBe(true);
     const lines = readFileSync(journal, 'utf8').trim().split('\n').map(line => JSON.parse(line));
     expect(lines.map(line => line.method)).toEqual([
       'shell.openExternal', 'shell.showItemInFolder', 'shell.openPath', 'dialog.showOpenDialog',
       'dialog.showSaveDialog', 'dialog.showMessageBox', 'dialog.showMessageBox.result',
       'dialog.showMessageBox', 'dialog.showMessageBox.result', 'dialog.showErrorBox',
-      'Notification.show', 'clipboard.writeText', 'renderer.clipboard.cut',
+      'Notification.show', 'clipboard.writeText', 'renderer.clipboard.cut', 'session.will-download',
     ]);
     expect(lines[0].args).toEqual(['https://example.invalid']);
     expect(lines[3].args).toEqual([{ windowId: 12 }, { properties: ['openFile'] }]);
@@ -376,4 +381,23 @@ test('编辑器遍历区分块与行列菜单，允许本地格式操作并阻�
   expect(jobs.filter(item => item.destructive).flatMap(item => item.ids)).toEqual(['menu:editor-block:delete', 'menu:editor-table:delete']);
   expect(jobs.filter(item => !item.blocked && !item.destructive).map(item => item.entry.name)).toEqual(['删除线']);
   expect(jobs.find(item => item.entry.name === '生成').blocked).toBe('requires-model');
+});
+
+test('对话图片载入与点击分开记账，队列不能重放未授权的发送和审批', () => {
+  const file = 'apps/renderer/domains/conversation/ImageRenderer.vue';
+  const template = '<template><img @load="loaded" @error="failed" /><button @click="preview">预览</button></template>';
+  const expected = listVueSourceEntries(parse(template).descriptor.template.ast, file);
+  const [image, preview] = expected;
+  const ledger = createCoverageLedger(expected, 'chat');
+  const ids = ledger.observedBindings([[image.id, 'onLoad'], [preview.id, 'onClick']]);
+  ledger.exercise(ids);
+  const { totals } = summarizePilotCoverage(ledger.rows(), [{ ids }], {});
+  expect(ids).toEqual([preview.id]);
+  expect(totals).toEqual({ offline: 2, eligible: 1, operated: 1, excluded: 1, seen: 2 });
+  const entry = { visible: true, role: 'button', nativeControl: true, listeners: ['click'], menuValue: null };
+  const entries = ['预览', '发送', '允许本次'].map(name => ({
+    ...entry, name, sourceIds: [name === '预览' ? preview.id : name], context: { owners: [], chatTarget: name === '预览' },
+  }));
+  const jobs = frontierCandidates({ entries }, 'chat', new Map(expected.map(row => [row.id, row])));
+  expect([...jobs.values()].map(job => job.entry.name)).toEqual(['预览']);
 });

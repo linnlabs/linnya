@@ -11,6 +11,7 @@ const menuSources = {
   'workspace-node': 'apps/renderer/domains/workspace/ui/sidebar/functions/nodeContextMenuModel.ts',
 };
 const pilotSources = {
+  chat: /^apps\/renderer\/(?:domains\/conversation\/|app\/pages\/WorkspaceConversationSurface\/|app\/layout\/AppHeader\/HeaderHistoryButtons\.vue$)/u,
   editor: /^apps\/renderer\/domains\/editor\//u,
   sidebar: /\/sidebar\/|\/select-menu\//,
   overview: /\/project-overview\/|\/select-menu\//,
@@ -18,6 +19,7 @@ const pilotSources = {
 };
 // 这些动态菜单不在 Vue 模板上绑定单个删除按钮，必须从选项值判定。保留原来的模板分母。
 const destructiveMenus = {
+  chat: ['menu:chat:delete'],
   editor: ['menu:editor-block:delete', 'menu:editor-table:delete'],
   sidebar: ['menu:workspace-project:delete', 'menu:workspace-node:delete', 'menu:sidebar:delete'],
   overview: ['menu:overview-conversation:delete', 'menu:overview-saved-filter:remove'],
@@ -84,10 +86,55 @@ function editorMenuInventory() {
   return [...rows.values()];
 }
 
+function chatInventory(entries) {
+  // 标题栏和侧栏同时装配文档与对话。按模板上的业务绑定筛选，不把整个壳层计入对话。
+  const hosts = new Map([
+    ['AppHeader/HeaderRightSection.vue', /handleSwapWorkspacePanes|handleToggleWorkspaceRightPane|@new-conversation|@view-all/u],
+    ['AppHeader/HeaderPane.vue', /return-to-parent|@start=|toggle-timeline/u],
+    ['sidebar/components/SidebarListNav.vue', /new-conversation/u],
+    ['sidebar/components/SidebarProjectNav.vue', /new-conversation|handleChatSearchInput|set-mode', 'chat/u],
+  ]);
+  const rows = [];
+  for (const [path, binding] of hosts) {
+    const file = `apps/renderer/app/layout/${path}`;
+    const text = readFileSync(join(repoRoot, file), 'utf8');
+    for (const entry of entries.filter(entry => entry.file === file)) {
+      if (binding.test(text.slice(entry.offset, text.indexOf('>', entry.offset)))) rows.push({ ...entry, provenance: 'source' });
+    }
+  }
+  const root = 'apps/renderer/domains/conversation/';
+  const options = new Map();
+  const add = (value, file, line) => options.set(value, { id: `menu:chat:${value}`, file, line, provenance: 'menu' });
+  for (const path of ['ui/sidebarChatList/sidebarChatListMenu.ts', 'history/components/HistoryDropdown.vue',
+    'features/command-approval/ui/CommandApprovalPanel.vue']) {
+    readProperties(root + path, (key, value, line) => {
+      if (key === 'value' && !value.startsWith('conversation:')) add(value, root + path, line);
+    });
+  }
+  // 选择器按合同枚举展开。服务端返回的模型、项目文档与历史 ID 只在运行期记账。
+  for (const [file, pattern] of [
+    [root + 'features/input-action-menu/definitions/conversationInputActionMenu.ts', /CONVERSATION_IMAGE_ATTACHMENT_MENU_VALUE = '([^']+)'/u],
+    [root + 'features/model-selection/definitions/conversationModelMenu.ts', /MANAGE_CONVERSATION_MODELS_VALUE = '([^']+)'/u],
+    [root + 'features/command-permissions/ui/ConversationCommandPermissionSelect.vue', /const (?:FOLLOW|OPEN_SETTINGS) = '([^']+)'/gu],
+    ['packages/schemas/src/commands/commandPermission.ts', /CommandPermissionLevelSchema = z.enum\(\[([^\]]+)\]/u],
+  ]) {
+    const text = readFileSync(join(repoRoot, file), 'utf8');
+    const matches = pattern.global ? [...text.matchAll(pattern)] : [text.match(pattern)];
+    if (!matches.length || !matches[0]) throw new Error(`无法读取对话菜单 ${file}`);
+    for (const match of matches) {
+      for (const value of match[1].split(/[,\s']+/u).filter(Boolean)) {
+        add(value, file, text.slice(0, text.indexOf(`'${value}'`, match.index)).split('\n').length);
+      }
+    }
+  }
+  return [...rows, ...options.values()];
+}
+
 export function readPilotInventory(pilot) {
   const match = pilotSources[pilot];
   const { entries } = readProbeSourceLedger();
   const expected = entries.filter(entry => match.test(entry.file)).map(entry => ({ ...entry, provenance: 'source' }));
+  if (pilot === 'chat') expected.push(...chatInventory(entries));
   if (pilot === 'editor') expected.push(...editorMenuInventory());
   if (pilot === 'sidebar') {
     for (const [menu, file] of Object.entries(menuSources)) {

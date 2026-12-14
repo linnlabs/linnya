@@ -35,7 +35,7 @@ export function sceneFingerprint(scene, scope, ignoredText = []) {
     .filter(line => line && !ignoredText.some(pattern => pattern.test(line))).join('\n');
   return {
     text, controls, fields: scene.fields.map(field => ({ ...field, value: normalizeFixtureUrl(field.value) })),
-    layers: scene.layers, route: scene.route, ...(scene.editor && { editor: scene.editor }),
+    layers: scene.layers, route: scene.route, ...(scene.chat && { chat: scene.chat }), ...(scene.editor && { editor: scene.editor }),
   };
 }
 
@@ -45,7 +45,7 @@ export function auditStateId(scene, pilot) {
     [entry.name, entry.menuValue, entry.selectedTab, entry.selectedRadio]);
   return createHash('sha256').update(JSON.stringify([
     sceneFingerprint(scene, pilot), visible, scene.activeTab, scene.geometry, scene.alerts,
-    ...(scene.editor ? [scene.documentName, scene.theme, scene.focus] : []),
+    ...(scene.chat || scene.editor ? [scene.documentName, scene.theme, scene.focus] : []),
   ])).digest('hex').slice(0, 16);
 }
 

@@ -215,3 +215,31 @@ export async function exploreFrontier(run, { pilot, seed, inventory, frontier, q
     for (const item of frontier.pending) run.coverage.exercise(item.ids, { blocked: item.reason });
   }
 }
+
+// 前置动作由试点提供，复原、预算和破坏性动作的分叉边界由同一条队列决定。
+export async function exploreSurfaces(run, options, check, surfaces) {
+  const { queue, frontier } = options;
+  run.startFrontier();
+  queue.surface ??= 0;
+  while (queue.surface < surfaces.length) {
+    const { label, enter, region } = surfaces[queue.surface];
+    run.setRegion(region, label);
+    let completed = false;
+    await check(label, async () => {
+      await exploreFrontier(run, { ...options, enter });
+      completed = true;
+    });
+    if (!completed) {
+      // 前置入口消失时不要在下一个界面消费这批旧目标，也不能循环重开同一页直到耗尽预算。
+      for (const job of queue.pending.values()) {
+        queue.blocked.set(job.key, { target: job.label, ids: job.ids, reason: 'restore-missing' });
+        run.coverage.exercise(job.ids, { blocked: 'restore-missing' });
+      }
+      queue.pending.clear();
+    }
+    const last = frontier.attempts.at(-1);
+    if (!queue.pending.size) queue.surface++;
+    queue.moreSurfaces = queue.surface < surfaces.length;
+    if (last?.destructive && last.branch === options.branch && last.outcome) return;
+  }
+}

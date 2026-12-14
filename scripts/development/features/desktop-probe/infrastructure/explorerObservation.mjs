@@ -60,10 +60,11 @@ function inspectScene(within, geometryWithin, checkOverflow) {
   const root = within ? document.querySelector(within) : document.body;
   const visible = element => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const bounds = element => element.getBoundingClientRect();
+  const chat = geometryWithin === '.conversation-chat-surface';
   const editor = geometryWithin === '.document-pane';
   const layerSelector = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]' + (editor ? ',.draggable-panel,.sdp-panel' : '');
   const layers = [...document.querySelectorAll(layerSelector)].filter(visible);
-  const separatePanels = '.project-overview__peek';
+  const separatePanels = chat ? '.app-header-right,.sidebar-chat-list,.citation-popover,.conversation-reference-hover' : '.project-overview__peek';
   const overlaySelector = '.modal-overlay,.settings-modal-overlay,.asset-preview-backdrop';
   function occludedByLayer(layer, hit) {
     const overlay = hit?.closest(overlaySelector);
@@ -126,7 +127,8 @@ function inspectScene(within, geometryWithin, checkOverflow) {
     })
     .map(element => {
       // 目录和代码工具条本来就浮在正文之上。只比较同一层的控件，标题按文字范围而非整行布局盒计。
-      const plane = editor && element.closest('.outline-sidebar,.outline-toggle-button,.code-block-controls,.document-pane__footer-end,.editor-command-bar,[data-editor-floating-toolbar]');
+      // 移除键覆盖渐隐的标签尾部，图片悬浮操作覆盖预览，无模型引导覆盖整个输入区。保留同层按钮间的检查，另验证实际命中和改序。
+      const plane = chat ? element.closest('.ai-assistant-quote-preview__pill-close,.ai-assistant-input__model-setup-overlay,.conversation-image-edit__preview,.conversation-image-draft-item__preview') : editor && element.closest('.outline-sidebar,.outline-toggle-button,.code-block-controls,.document-pane__footer-end,.editor-command-bar,[data-editor-floating-toolbar]');
       // 斜杠刚插入的空标题只有占位换行，文字范围宽度为零，需要量承接输入的标题本身。
       if (!editor || element.matches('button') || !element.textContent.trim()) return { element, plane, box: bounds(element) };
       const range = document.createRange();
@@ -157,6 +159,22 @@ function inspectScene(within, geometryWithin, checkOverflow) {
   const projectFilesPanel = document.querySelector('.project-files-panel');
   const sidebarViewport = document.querySelector('[data-sidebar-scroll-viewport]');
   return {
+    chat: chat && !within ? {
+      pane: (() => {
+        const panel = document.querySelector('.conversation-chat-surface');
+        const documentPane = document.querySelector('.document-pane');
+        if (!panel || !visible(panel) || bounds(panel).left >= innerWidth) return '对话收起';
+        if (documentPane && visible(documentPane) && bounds(documentPane).left < innerWidth) {
+          return bounds(panel).left > bounds(documentPane).left ? '右侧对话' : '左侧对话';
+        }
+        return panel.closest('.conversation-side-pane') ? '右侧对话' : '独立对话';
+      })(),
+      viewports: [...document.querySelectorAll('.conversation-host-viewport,.timeline-track,.conversation-chat-surface')]
+        .map(node => [Math.round(bounds(node).x), Math.round(bounds(node).width), Math.round(node.scrollTop)]),
+      images: [...document.querySelectorAll('.conversation-image-edit__preview img')].map(image => image.alt),
+      expanded: [...document.querySelectorAll('.conversation-chat-surface [aria-expanded=true]')].map(node => node.classList[0]),
+      selection: String(getSelection()),
+    } : undefined,
     theme: document.documentElement.dataset.linnyaUiTheme,
     documentName: document.querySelector('.document-tab.is-active .document-tab__title')?.innerText,
     // 富文本的加粗、对齐、选区、查找高亮及横向滚动不会改变 innerText，必须保留对应的可见差异。

@@ -60,23 +60,29 @@ export async function createSyntheticSeed(name, size, projectCount, connect) {
       projects.push({ label, id: project.project_id });
     }
     projects.reverse();
-    const files = size === 'editor' ? [] : sampleDocuments(size);
+    const files = ['editor', 'chat'].includes(size) ? [] : sampleDocuments(size);
     for (const [path, content] of files) {
       await cli('tools', 'call', 'write_file', '--project', projects[0].id,
         '--args-json', JSON.stringify({ locator: `workspace:/${path}`, content }));
     }
+    let chat;
     let editor;
-    if (size === 'editor') {
-      const { createEditorSeed } = await import('./probeEditorSeed.mjs');
+    if (size === 'editor' || size === 'chat') {
       const { cdp } = await connect(name);
       try {
-        editor = await createEditorSeed(cli, session, projects[0].id, cdp);
+        if (size === 'chat') {
+          const { createChatSeed } = await import('./probeChatSeed.mjs');
+          chat = await createChatSeed(cli, session, projects[0].id, cdp);
+        } else {
+          const { createEditorSeed } = await import('./probeEditorSeed.mjs');
+          editor = await createEditorSeed(cli, session, projects[0].id, cdp);
+        }
       } finally {
         cdp.close();
       }
     }
     manifest = {
-      version: 1, size, projectCount, documents: editor ? Object.keys(editor).length : files.length, editor,
+      version: 1, size, projectCount, chat, documents: chat ? 1 : editor ? Object.keys(editor).length : files.length, editor,
       primary: { name: projectName, id: projects[0].id }, projects,
     };
   } finally {

@@ -4,7 +4,7 @@ import { unwrapCdpResult } from '../infrastructure/cdpClient.mjs';
 import { performAction } from './probeActions.mjs';
 
 // 由 CDP 在 Renderer 内一次读取。DevTools 的 API 可以看见 Vue、addEventListener 和 onclick 挂的真实监听。
-function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, editorRegion }, { getEventListeners, getAccessibleName, getAccessibleRole }) {
+function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, editorRegion, chatRegion }, { getEventListeners, getAccessibleName, getAccessibleRole }) {
   const root = within ? document.querySelector(within) : document.documentElement;
   if (!root) return null;
   const entries = [];
@@ -20,7 +20,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
       .filter(name => name.startsWith(markerPrefix))
       .map(name => element.getAttribute(name))
       .sort();
-  const panel = { editor: '.document-pane,.header-tool-panel,.draggable-panel,[data-editor-floating-toolbar],.editor-citation-popover,.table-structure-chrome,.document-reference-return,.outline-sidebar,.reading-typography-panel,.latex-input-panel,.image-resize-panel,.text-selection-link-form,.text-selection-color-panel,.ai-writing-container-horizontal,.table-size-selector,.editor-command-bar', sidebar: '.sidebar-shell', settings: '.settings-modal-overlay', overview: '.project-overview' }[pilot];
+  const panel = { chat: '.conversation-chat-surface,.app-header-right,.sidebar-shell,.citation-popover,.conversation-reference-hover,.context-window-usage-panel-wrapper,.image-preview-modal', editor: '.document-pane,.header-tool-panel,.draggable-panel,[data-editor-floating-toolbar],.editor-citation-popover,.table-structure-chrome,.document-reference-return,.outline-sidebar,.reading-typography-panel,.latex-input-panel,.image-resize-panel,.text-selection-link-form,.text-selection-color-panel,.ai-writing-container-horizontal,.table-size-selector,.editor-command-bar', sidebar: '.sidebar-shell', settings: '.settings-modal-overlay', overview: '.project-overview' }[pilot];
   const appScene = pilot === 'sidebar'
     ? document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s.get('layout')?.state.scene.kind
     : undefined;
@@ -56,7 +56,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
     return path.length ? path : undefined;
   }
   // Teleport 浮层脱离试点根。只让当前面板和弹出层进入队列，避免把编辑器、聊天输入等邻接表面带进来。
-  function frontierInfo(element) {
+  function frontierInfo(element, chatHover) {
     const layer = element.closest(floating);
     const owners = [];
     for (let parent = element.parentElement; parent; parent = parent.parentElement) {
@@ -67,6 +67,8 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
     const tree = element.closest('.tree-item');
     const input = element.matches('input,textarea');
     return {
+      chatTarget: chatRegion && element.matches(chatRegion),
+      chatHover,
       editorLabel: editorRegion && (element.getAttribute('data-linnya-tooltip') || element.title ||
         element.classList[0] || element.closest('.chart-surface,.chart-edit-modal')?.classList[0]),
       editorIntent: editorRegion && element.closest('.ai-icon,.ai-writing-submit-button,.table-toolbar-ai-fill,.ai-quote-button,.review-setup-view .action-area') ? 'model' : undefined,
@@ -121,7 +123,8 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
     const labeledChoice = element.matches('label') && element.control?.matches('input[type=radio],input[type=checkbox]');
     const nativeControl = Boolean(labeledChoice || element.matches('button,a[href],input:not([type=hidden]),select,textarea,summary,[contenteditable="true"]'));
     const hoverTarget = hover && element.matches(hover);
-    if (!sourceIds.length && !listeners.length && !nativeControl && !hoverTarget) continue;
+    const chatHover = chatRegion && element.matches('.agent-choice-trigger');
+    if (!sourceIds.length && !listeners.length && !nativeControl && !hoverTarget && !chatHover) continue;
 
     const box = element.getBoundingClientRect();
     const visible = box.width > 0 && box.height > 0 && element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
@@ -135,7 +138,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
     const at = element.contains(hit) ? point : null;
     const selector = selectorFor(element);
     if (hoverTarget && at) hoverTargets.push(selector);
-    if (!sourceIds.length && !listeners.length && !nativeControl) continue;
+    if (!sourceIds.length && !listeners.length && !nativeControl && !chatHover) continue;
 
     entries.push({
       selector, sourceIds, listeners, nativeControl, visible, inView, at,
@@ -143,7 +146,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
         element.matches('input[type=radio]:checked,[role=radio][aria-checked=true]'),
       selectedTab: element.matches('[role=tab][aria-selected=true]'),
       hitFocusedEditor: Boolean(at && hit === document.activeElement && hit.matches('.linnya-inline-input')),
-      ...(panel && visible ? { context: frontierInfo(element) } : {}),
+      ...(panel && visible ? { context: frontierInfo(element, chatHover) } : {}),
       tag: element.localName, role: labeledChoice ? element.control.type : getAccessibleRole(element),
       name: labeledChoice ? getAccessibleName(element.control) || element.innerText : getAccessibleName(element),
       menuValue: element.getAttribute(optionMarker), testId: element.getAttribute('data-testid'),
@@ -177,8 +180,8 @@ async function scanSurface(cdp, options) {
   return surface;
 }
 
-export async function discoverProbeEntries(cdp, { within, hover, maxHovers = 20, pilot, editorRegion } = {}) {
-  const initial = await scanSurface(cdp, { within, hover, pilot, editorRegion });
+export async function discoverProbeEntries(cdp, { within, hover, maxHovers = 20, pilot, editorRegion, chatRegion } = {}) {
+  const initial = await scanSurface(cdp, { within, hover, pilot, editorRegion, chatRegion });
   const visibleBefore = new Map(initial.entries.filter(entry => entry.visible).map(entry => [entry.selector, entry]));
   const hovers = [];
   for (const selector of initial.hoverTargets.slice(0, maxHovers)) {

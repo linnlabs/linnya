@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { evaluate, evaluatePromise, waitFor } from '../infrastructure/cdpClient.mjs';
 import { performAction } from './probeActions.mjs';
 import { openWorkspaceObject } from './probeOpen.mjs';
+import { pasteSampleImage } from './probeSampleImage.mjs';
 
 const chart = {
   chartType: 'bar', title: '各月采样点', description: '北岸和南岸的合成记录', categories: ['五月', '六月', '七月'],
@@ -39,22 +40,6 @@ async function writeEditorDocuments(cli, session, project) {
   } finally {
     db.close();
   }
-}
-
-// 必须经过探索模式的内存剪贴板和产品图片接纳，副本才能在自己的 DocumentMedia 中读到图片。
-async function pasteSampleImage() {
-  if (!window.__linnyaProbeClipboardReady) throw new Error('合成图片需要探针剪贴板');
-  const canvas = document.createElement('canvas');
-  canvas.width = 480;
-  canvas.height = 216;
-  const context = canvas.getContext('2d');
-  for (const [color, y] of [['#deefd9', 0], ['#72b8ba', 72], ['#33638a', 144]]) {
-    context.fillStyle = color;
-    context.fillRect(0, y, 480, 72);
-  }
-  const image = await new Promise(resolve => canvas.toBlob(resolve));
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
-  document.execCommand('paste');
 }
 
 export async function createEditorSeed(cli, session, project, cdp) {

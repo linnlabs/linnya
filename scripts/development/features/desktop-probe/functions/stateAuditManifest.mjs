@@ -1,5 +1,5 @@
 // 最短路径仅走实测过的边。窗口重开后的 DOM 看起来一样也不能沿用另一分叉里的文档写入或撤销栈。
-export function editorAuditManifest(images, actions) {
+export function stateAuditManifest(images, actions) {
   const paths = new Map();
   const branches = Map.groupBy(actions.filter(action => action.screenshot), action => action.branch);
   for (const steps of branches.values()) {

@@ -1,3 +1,5 @@
+import { passiveChatBinding } from './explorerPreconditions.mjs';
+
 export function coverageIds(entry, scope) {
   if (entry.menuValue !== null && entry.menuValue !== undefined) {
     // 项目 UUID 只是同一个「移动到项目」能力的运行参数。
@@ -42,6 +44,7 @@ export function createCoverageLedger(expected, scope) {
         row.seen = true;
         loaded.add(row.file);
         // 生命周期和首次装载通知不能代替操作。保留原始事件，便于区分点击和被动挂载。
+        if (scope === 'chat' && (passiveChatBinding(row) || /^on(Ready|TimelinePositionsChange|ScrollToBottomVisibilityChange|LayoutChange|LoadBeforeRequested|LoadAfterRequested)/u.test(event))) continue;
         if (scope === 'editor' && /^on(RegisterDragHandle|EditorMounted|HeightChange|AutoResize|Autoresize|Load$|Loaded|Active$)/u.test(event)) continue;
         if (!/^on(Before|After|Enter|Leave|Busy|Remeasure|DisplayChange|ConversationDisplayChange|PrefetchConversations)/u.test(event)) {
           ids.add(id);
