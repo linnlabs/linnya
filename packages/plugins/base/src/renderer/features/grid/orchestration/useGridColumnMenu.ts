@@ -6,14 +6,16 @@ import type {
   BaseViewOrder,
 } from '@plugin/base/shared';
 import { computed, shallowRef, type ComputedRef, type Ref } from 'vue';
-import type { GridOpenColumnMenu } from '../definitions/columnMenuTypes';
+import type {
+  GridColumnMenuActionId,
+  GridColumnMenuQueryActionId,
+  GridOpenColumnMenu,
+} from '../definitions/columnMenuTypes';
 import { defaultGridMessageTranslate, type GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   buildColumnMenuActions,
   buildColumnMenuQueryActions,
-  type GridColumnMenuActionId,
-  type GridColumnMenuQueryActionId,
 } from '../functions/gridColumnMenu';
 import { applyColumnSortToOrder } from '../functions/gridViewQuery';
 import type { TableUndoStep } from '../functions/tableUndoStack';

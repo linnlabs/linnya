@@ -14,7 +14,8 @@ import type { useGridPasteAndFill } from '../orchestration/useGridPasteAndFill';
 import type { useGridTasks } from '../orchestration/useGridTasks';
 import BaseGridBatchEditDialog from './BaseGridBatchEditDialog.vue';
 import BaseGridColumnDialogs from './BaseGridColumnDialogs.vue';
-import BaseGridColumnMenu, { type GridColumnGenerationAction } from './BaseGridColumnMenu.vue';
+import type { GridColumnGenerationAction } from '../definitions/columnMenuTypes';
+import BaseGridColumnMenu from './BaseGridColumnMenu.vue';
 import BaseGridFloatingEditor from './BaseGridFloatingEditor.vue';
 import BaseGridGenerationDialog from './BaseGridGenerationDialog.vue';
 import BaseGridRowMenu, {

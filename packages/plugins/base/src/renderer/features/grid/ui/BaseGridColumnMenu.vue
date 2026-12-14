@@ -6,50 +6,28 @@ import {
   useAnchoredPosition,
   useEscapeLayer,
   type CustomSelectClassNames,
-  type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { computed, nextTick, ref, shallowRef, watch, type CSSProperties } from 'vue';
-import { generationSourceRole } from '../../../../shared/features/generation/inputTypes';
 import { createFileLinkText, useFileLinksRuntime } from '../../fileLinks';
-import {
-  formatGenerationMessage,
-  type GenerationMessageKey,
-} from '../definitions/generationMessages';
-import {
-  defaultGridMessageTranslate,
-  formatGridMessage,
-  type GridMessageKey,
-  type GridTranslateFn,
-} from '../definitions/gridMessages';
 import type {
+  GridColumnGenerationAction,
   GridColumnMenuActionId,
   GridColumnMenuActionItem,
   GridColumnMenuQueryActionId,
   GridColumnMenuQueryActionItem,
-} from '../functions/gridColumnMenu';
-import type { GridOpenColumnMenu } from '../definitions/columnMenuTypes';
-import type { GenerationHeaderState } from '../orchestration/useGridGeneration';
-
-export type GridColumnGenerationAction =
-  | 'createText'
-  | 'createImage'
-  | 'run'
-  | 'configure'
-  | 'stop'
-  | 'retry';
+  GridOpenColumnMenu,
+} from '../definitions/columnMenuTypes';
+import type { GenerationHeaderState } from '../definitions/generationTypes';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
+import { buildColumnMenuOptions } from '../functions/columnMenuOptions';
 
 const MENU_CLASS_NAMES: CustomSelectClassNames = Object.freeze({
   options: 'base-grid__action-menu-options',
 });
-
-const STRUCTURE_ACTION_ORDER: readonly GridColumnMenuActionId[] = [
-  'insertLeft',
-  'insertRight',
-  'duplicate',
-  'hide',
-  'freeze',
-  'unfreeze',
-];
 
 const props = withDefaults(
   defineProps<{
@@ -76,17 +54,6 @@ const emit = defineEmits<{
   selectColumnAction: [action: GridColumnMenuActionId];
   selectGenerationAction: [action: GridColumnGenerationAction];
 }>();
-
-function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
-  return formatGridMessage(props.translate, key, params);
-}
-
-function tGen(
-  key: GenerationMessageKey,
-  params?: Readonly<Record<string, string | number>>
-): string {
-  return formatGenerationMessage(props.translate, key, params);
-}
 
 const layerRef = ref<HTMLElement | null>(null);
 const fileLinks = useFileLinksRuntime();
@@ -126,196 +93,49 @@ const optionsMaxHeight = computed(() =>
 const menuAriaLabel = computed(() => {
   const menu = props.openMenu;
   if (!menu) return '';
-  return tGrid('base.grid.column.menuAria', { column: menu.column.label });
+  return formatGridMessage(props.translate, 'base.grid.column.menuAria', { column: menu.column.label });
 });
 
-const showSelectedCheckmark = computed(() => {
-  if (!props.openMenu) return false;
-  return props.queryActions.some(item => Boolean(item.active));
-});
-
-const menuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
+// 菜单的组成全部由按类型登记的表生成（functions/columnMenuRegistry.ts），组件只负责渲染和分派。
+const menuModel = computed(() => {
   const menu = props.openMenu;
-  if (!menu) return [];
-
-  const sections: CustomSelectOption<string>[][] = [];
-  const actionById = new Map(props.columnActions.map(item => [item.id, item] as const));
-
-  // 1. 编辑列
-  const editItem = actionById.get('edit');
-  if (editItem) {
-    sections.push([
-      {
-        value: `action:${editItem.id}`,
-        text: editItem.label,
-        className: `base-grid__menu-opt--action-${editItem.id}`,
-      },
-    ]);
-  }
-
-  // 2. 左侧插入 · 右侧插入 · 复制列 · 隐藏列 · 冻结到此列 / 取消冻结
-  const structureSection: CustomSelectOption<string>[] = [];
-  for (const id of STRUCTURE_ACTION_ORDER) {
-    const item = actionById.get(id);
-    if (item) {
-      structureSection.push({
-        value: `action:${item.id}`,
-        text: item.label,
-        className: `base-grid__menu-opt--action-${item.id}`,
-      });
-    }
-  }
-  if (structureSection.length > 0) {
-    sections.push(structureSection);
-  }
-
-  // 3. 升序 · 降序
-  const sortItems = props.queryActions.filter(
-    item => item.id === 'sortAsc' || item.id === 'sortDesc'
-  );
-  if (sortItems.length > 0) {
-    sections.push(
-      sortItems.map<CustomSelectOption<string>>(item => ({
-        value: `query:${item.id}`,
-        text: item.label,
-        selected: Boolean(item.active),
-        className: `base-grid__menu-opt--query-${item.id}`,
-      }))
-    );
-  }
-
-  // 4. 按此列筛选 · 按此列分组
-  const filterGroupItems = props.queryActions.filter(
-    item => item.id === 'filterBy' || item.id === 'groupBy'
-  );
-  if (filterGroupItems.length > 0) {
-    sections.push(
-      filterGroupItems.map<CustomSelectOption<string>>(item => ({
-        value: `query:${item.id}`,
-        text: item.label,
-        selected: Boolean(item.active),
-        className: `base-grid__menu-opt--query-${item.id}`,
-      }))
-    );
-  }
-
-  // 4½. 文件列：还有等你确认的链接时，底部提示条关掉后也能从这里确认整列。
-  if (menu.column.type === 'file' && fileLinks.pendingCount(menu.column.id) > 0) {
-    sections.push([
-      {
-        value: 'file:confirm',
-        text: createFileLinkText(props.translate, fileLinks.platform)('base.file.pending.columnMenu'),
-        className: 'base-grid__menu-opt--file-confirm',
-      },
-    ]);
-  }
-
-  // 5. 根据此列生成 ›（子菜单：文本 / 图片）及生成列的停止 / 重试 / 运行 / 编辑设置
-  // 能不能从这一列建生成列看列类型：文字类两种都能建；图片列只能当参考图建图片列；其余类型的值交给模型没有意义。
-  const genSection: CustomSelectOption<string>[] = [];
-  const sourceRole = generationSourceRole(menu.column.type);
-  if (props.canCreateAiColumn && sourceRole === 'text') {
-    genSection.push({
-      value: 'gen:submenu',
-      text: tGen('base.grid.generation.menuSection'),
-      className: 'base-grid__menu-opt--gen-submenu',
-      children: [
-        {
-          value: 'gen:createText',
-          text: tGen('base.grid.generation.menuCreateTextShort'),
-          className: 'base-grid__menu-opt--gen-createText',
-        },
-        {
-          value: 'gen:createImage',
-          text: tGen('base.grid.generation.menuCreateImageShort'),
-          className: 'base-grid__menu-opt--gen-createImage',
-        },
-      ],
-    });
-  } else if (props.canCreateAiColumn && sourceRole === 'reference_image') {
-    genSection.push({
-      value: 'gen:createImage',
-      text: tGen('base.grid.generation.menuCreateImageFromImage'),
-      className: 'base-grid__menu-opt--gen-createImage',
-    });
-  }
-  if (props.hasGenerationPort && menu.column.generation) {
-    if (props.generationHeaderState?.isRunning && !props.generationHeaderState?.isStopping) {
-      genSection.push({
-        value: 'gen:stop',
-        text: tGen('base.grid.generation.menuStop'),
-        className: 'base-grid__menu-opt--gen-stop',
-      });
-    } else if (
-      !props.generationHeaderState?.isRunning &&
-      (props.generationHeaderState?.failedCount ?? 0) > 0
-    ) {
-      genSection.push({
-        value: 'gen:retry',
-        text: tGen('base.grid.generation.menuRetryFailed', {
-          count: props.generationHeaderState?.failedCount ?? 0,
-        }),
-        className: 'base-grid__menu-opt--gen-retry',
-      });
-    }
-    genSection.push(
-      {
-        value: 'gen:run',
-        text: tGen('base.grid.generation.menuRun'),
-        className: 'base-grid__menu-opt--gen-run',
-      },
-      {
-        value: 'gen:configure',
-        text: tGen('base.grid.generation.menuConfigure'),
-        className: 'base-grid__menu-opt--gen-configure',
-      }
-    );
-  }
-  if (genSection.length > 0) {
-    sections.push(genSection);
-  }
-
-  // 6. 删除列（危险色，最后一组）
-  const dangerColumnActions = props.columnActions.filter(item => item.danger);
-  if (dangerColumnActions.length > 0) {
-    sections.push(
-      dangerColumnActions.map<CustomSelectOption<string>>(item => ({
-        value: `action:${item.id}`,
-        text: item.label,
-        variant: 'danger',
-        className: `base-grid__menu-opt--action-${item.id}`,
-      }))
-    );
-  }
-
-  const flat: CustomSelectOption<string>[] = [];
-  sections.forEach((section, index) => {
-    if (index > 0) flat.push({ isSeparator: true });
-    flat.push(...section);
+  if (!menu) return null;
+  return buildColumnMenuOptions({
+    column: menu.column,
+    columnActions: props.columnActions,
+    queryActions: props.queryActions,
+    canCreateAiColumn: props.canCreateAiColumn,
+    hasGenerationPort: props.hasGenerationPort,
+    generationHeaderState: props.generationHeaderState,
+    pendingFileLinks: {
+      count: fileLinks.pendingCount(menu.column.id),
+      confirmLabel: createFileLinkText(props.translate, fileLinks.platform)(
+        'base.file.pending.columnMenu'
+      ),
+    },
+    translate: props.translate,
   });
-  return flat;
 });
 
 function handleSelectOption(raw: string | null): void {
-  if (!raw) return;
-  if (raw.startsWith('query:')) {
-    emit('selectQueryAction', raw.slice('query:'.length) as GridColumnMenuQueryActionId);
-    return;
-  }
-  if (raw.startsWith('action:')) {
-    emit('selectColumnAction', raw.slice('action:'.length) as GridColumnMenuActionId);
-    return;
-  }
-  if (raw === 'file:confirm') {
-    // 在这次点击里同步交给 Host 弹系统确认框。
-    const columnId = props.openMenu?.column.id;
-    if (columnId) fileLinks.confirmColumn(columnId);
-    return;
-  }
-  if (raw.startsWith('gen:')) {
-    const action = raw.slice('gen:'.length);
-    if (action === 'submenu') return;
-    emit('selectGenerationAction', action as GridColumnGenerationAction);
+  const command = raw === null ? undefined : menuModel.value?.commands.get(raw);
+  if (!command) return;
+  switch (command.kind) {
+    case 'action':
+      emit('selectColumnAction', command.action);
+      return;
+    case 'query':
+      emit('selectQueryAction', command.action);
+      return;
+    case 'generation':
+      emit('selectGenerationAction', command.action);
+      return;
+    case 'confirmFileLinks': {
+      // 在这次点击里同步交给 Host 弹系统确认框。
+      const columnId = props.openMenu?.column.id;
+      if (columnId) fileLinks.confirmColumn(columnId);
+      return;
+    }
   }
 }
 
@@ -363,7 +183,7 @@ useEscapeLayer({
         <CustomSelect
           class="base-grid__action-menu"
           :model-value="null"
-          :options="menuOptions"
+          :options="menuModel?.options ?? []"
           :manual-mode="true"
           :parent-is-open="isOpen"
           :external-trigger-ref="retainedTriggerRef"
@@ -372,7 +192,7 @@ useEscapeLayer({
           variant="minimal"
           :bordered="false"
           :enable-keyboard-nav="true"
-          :show-selected-checkmark="showSelectedCheckmark"
+          :show-selected-checkmark="menuModel?.showSelectedCheckmark ?? false"
           :trigger-aria-label="menuAriaLabel"
           :options-max-height="optionsMaxHeight"
           :class-names="MENU_CLASS_NAMES"

@@ -15,6 +15,10 @@ import {
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
+import type {
+  GridColumnMenuActionItem,
+  GridColumnMenuQueryActionItem,
+} from '../definitions/columnMenuTypes';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   getAvailableComparisonsForColumn,
@@ -22,16 +26,6 @@ import {
   isColumnSortable,
 } from './gridViewQuery';
 
-export type GridColumnMenuActionId =
-  | 'edit'
-  | 'insertLeft'
-  | 'insertRight'
-  | 'duplicate'
-  | 'hide'
-  | 'freeze'
-  | 'unfreeze'
-  | 'delete';
-export type GridColumnMenuQueryActionId = 'sortAsc' | 'sortDesc' | 'filterBy' | 'groupBy';
 
 export type GridOptionCategory = NonNullable<BaseColumnOption['category']>;
 export type GridOptionColor = NonNullable<BaseColumnOption['color']>;
@@ -80,18 +74,6 @@ const AUTO_OPTION_COLOR_CYCLE: readonly GridOptionColor[] = [
   'slate',
   'gray',
 ];
-
-export interface GridColumnMenuActionItem {
-  readonly id: GridColumnMenuActionId;
-  readonly label: string;
-  readonly danger?: boolean;
-}
-
-export interface GridColumnMenuQueryActionItem {
-  readonly id: GridColumnMenuQueryActionId;
-  readonly label: string;
-  readonly active?: boolean;
-}
 
 export interface EditableColumnOptionDraft {
   readonly key: string;

@@ -301,10 +301,6 @@ export {
 } from './functions/gridColumnMenu';
 export type {
   EditableColumnOptionDraft,
-  GridColumnMenuActionId,
-  GridColumnMenuActionItem,
-  GridColumnMenuQueryActionId,
-  GridColumnMenuQueryActionItem,
   GridInvalidReferenceNotice,
   GridOptionCategory,
   GridOptionColor,
@@ -318,7 +314,14 @@ export {
 } from './functions/gridVisibleColumns';
 export type { GridColumnVisibilityEntry } from './functions/gridVisibleColumns';
 export type {
+  GridColumnGenerationAction,
+  GridColumnMenuActionId,
+  GridColumnMenuActionItem,
+  GridColumnMenuCommand,
   GridColumnMenuNotice,
+  GridColumnMenuQueryActionId,
+  GridColumnMenuQueryActionItem,
+  GridColumnMenuSpecialNode,
   GridColumnPendingUndo,
   GridOpenColumnMenu,
 } from './definitions/columnMenuTypes';
