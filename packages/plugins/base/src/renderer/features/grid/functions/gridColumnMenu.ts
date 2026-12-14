@@ -1,5 +1,6 @@
 import type { JsonValue } from '@app/schemas';
 import {
+  isChoiceDisplayColumnType,
   type BaseChoiceDisplay,
   type BaseColumnOption,
   type BaseColumnTypeId,
@@ -147,9 +148,8 @@ export function isOptionEditableColumnType(
   return OPTION_EDITABLE_TYPES.has(type);
 }
 
-export function isChoiceDisplayColumnType(type: BaseColumnTypeId): type is 'select' | 'status' {
-  return type === 'select' || type === 'status';
-}
+// 能切换“图形加文字 / 标签”的列由共享定义判断，后端写入和投影用同一处。
+export { isChoiceDisplayColumnType };
 
 /**
  * 解析单选/状态列生效的展示样式：优先读取列投影的 `choiceDisplay`，缺省时状态列默认图形加文字、单选列默认标签。

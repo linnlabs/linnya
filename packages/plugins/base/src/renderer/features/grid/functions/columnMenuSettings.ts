@@ -5,13 +5,14 @@ import {
   type BaseColumnFormat,
 } from '@plugin/base/shared';
 import {
-  DEFAULT_CURRENCY_DECIMALS,
+  currencyDecimals,
   currencyOf,
   formatCurrency,
   formatPercent,
   ratingMaxOf,
 } from '../../../../shared/features/displayColumns/displayValues';
 import { formatColumnMenuMessage } from '../definitions/columnMenuMessages';
+import { currencyName } from '../definitions/columnFormatMessages';
 import type {
   GridColumnEditSection,
   GridColumnMenuSpecialNode,
@@ -181,7 +182,7 @@ export function currencySettings(ctx: SettingsContext): GridColumnMenuSpecialNod
         choiceItem(
           ctx,
           `currency-${code}`,
-          formatGridMessage(ctx.translate, `base.grid.currency.${code}`),
+          currencyName(ctx.translate, code),
           { currency: code },
           code === currency,
           formatCurrency(SAMPLE_CURRENCY, { ...settings, currency: code })
@@ -192,11 +193,11 @@ export function currencySettings(ctx: SettingsContext): GridColumnMenuSpecialNod
       kind: 'submenu',
       id: 'decimals',
       label: formatColumnMenuMessage(ctx.translate, 'base.grid.column.menu.decimals'),
-      // 货币没设小数位时按两位显示，所以“2 位小数”就是当前项。
+      // 货币没设小数位时按币种习惯显示（多数 2 位，日元、韩元 0 位），那一档就是当前项。
       children: decimalItems(
         ctx,
         DISPLAY_DECIMALS,
-        settings.decimalPlaces ?? DEFAULT_CURRENCY_DECIMALS,
+        currencyDecimals(settings),
         decimals => formatCurrency(SAMPLE_CURRENCY, { ...settings, decimalPlaces: decimals })
       ),
     },

@@ -176,7 +176,7 @@
 
 `writeCells` 按行合并待写的格子，最多 500 个不同的行，一次提交。成功时每格获得规范化后的值与新行版本；业务拒绝时返回失败格与其余已回滚的格子，顺序与输入一致。传输失败或宿主没有确认提交时，调用方应重读窗口再决定是否重试。允许保留部分结果的大批粘贴显式调用 `writeCellChunks`。它按输入中各行首次出现的次序提交，`committedRows` 是已确认的行数。同一行的多个格子共用一个事务。
 
-单选与状态列的 `choiceDisplay` 属于本表的呈现绑定。`structure column-display TABLE FIELD REV symbol_text|tag` 切换图形加文字或标签，`read structure` 可读回。未设置时使用列原有外观，切换不改字段定义、选项或记录版本。格内新增选项时，`options` 操作的回执包含已提交的完整选项及稳定 ID，当前编辑器可直接继续使用它们。
+单选、多选与状态列的 `choiceDisplay` 属于本表的呈现绑定。`structure column-display TABLE FIELD REV symbol_text|tag` 切换图形加文字或标签，`read structure` 可读回。未设置时使用列原有外观，切换不改字段定义、选项或记录版本。格内新增选项时，`options` 操作的回执包含已提交的完整选项及稳定 ID，当前编辑器可直接继续使用它们。
 
 列宽与顺序写入带上 `source.layoutTarget` 的视图 ID 和布局版本，提交希望显示的活动列及宽度，至少一列。标题列固定在首位，沿用当前视图首列，没有可见列时取表的第一个活动字段。隐藏和恢复列均使用同一入口。没有保存视图时，首次调整建立一个网格视图。版本过期返回 `version_conflict`，已有视图中的隐藏列、筛选及排序保留。
 
@@ -400,7 +400,7 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 表格底部可以为各列选择一项统计。`source.statistics(query)` 和 `linnya-base read statistics TABLE --view VIEW` 读取筛选后的总行数和全部活动列的 `filled`、`unfilled`。存在存储值就算已填，包括数字零和未勾选的布尔值。数字列另有 `numeric.sum/average/min/max`。无数值时总和为零，另外三项为 `null`。查询在同一读快照内按窗口扫描，调用方按需请求。调用 `operations.saveViewStatistics({containerId,viewId,expectedLayoutRevision,statistics})` 或使用 `structure view-update`，在视图设置 `statistics` 中保存字段 ID 到指标名的映射，替换整个映射，空对象清除选择。
 
-列头菜单最上面一组是这一列自己的显示设置：文字列“自动换行”，数字列“数字格式”（整数、1 位、2 位小数，千分位，更多格式进编辑列对话框），货币列“币种”“小数位”，百分比列“小数位”，评分列“上限”，单选和状态列“显示方式”，选项类列“编辑选项…”，自动编号“编号设置…”。菜单改设置与编辑列对话框走同一条写入和撤销，数据合同不变。也可以用 `structure column-format TABLE FIELD REV --file conversation:/format.json` 替换本表列的显示设置。数字支持 `decimalPlaces`（0–20）、`useGrouping`、`prefix`、`suffix`，文字支持 `multiline`。例如给金额设两位小数、千分位及货币前缀后，`presentation` 提供格式化文字，`cells`、排序、统计和 CSV 继续使用存储原值。百分号和“万”按单位文字显示，数值换算由录入者决定。传空对象恢复默认格式。
+列头菜单最上面一组是这一列自己的显示设置：文字列“自动换行”，数字列“数字格式”（整数、1 位、2 位小数，千分位，更多格式进编辑列对话框），货币列“币种”“小数位”，百分比列“小数位”，评分列“上限”，单选和状态列“显示方式”，选项类列“编辑选项…”，自动编号“编号设置…”。菜单改设置与编辑列对话框走同一条写入和撤销，数据合同不变。也可以用 `structure column-format TABLE FIELD REV --file conversation:/format.json` 替换本表列的显示设置。每种列能带哪些键只看 [`BASE_COLUMN_FORMAT_KEYS`](./src/shared/definitions/columnTypes.ts)，带了别的类型的键整份拒绝：数字 `decimalPlaces`（0–20）、`useGrouping`、`abbreviate`（大数缩写）、`prefix`、`suffix`；文字 `multiline`；货币 `currency`（12 种，符号与默认小数位按 Intl 的货币规则，人民币写 ¥、日元写 JP¥）、`decimalPlaces`、`useGrouping`（默认开）；百分比 `decimalPlaces`、`percentDisplay`；评分 `ratingMax`、`ratingIcon`；自动编号 `prefix`、`digits`；日期 `dateFormat`；日期时间 `dateFormat`、`timeFormat`；网址 `urlDisplay`；颜色 `colorDisplay`；周期 `recurrenceDisplay`。各键取值见 [`columnOperations.ts`](./src/shared/definitions/columnOperations.ts)。例如给金额设两位小数、千分位及货币前缀后，`presentation` 提供格式化文字，`cells`、排序、统计和 CSV 继续使用存储原值。百分号和“万”按单位文字显示，数值换算由录入者决定。传空对象恢复默认格式。
 
 选中多行后，批量编辑栏可以把一个值写到同一列。`operations.setColumnValues({containerId,columnId,rows,value})` 及 `write set-column TABLE FIELD --file conversation:/changes.json` 可给 1–500 行设置相同值。文件包含 `rows`（每项有 `rowId`、`expectedVersion`）和 `value`。多选传完整的选项名或 ID 数组，负责人传执行者值。命令行的 `FIELD` 可用字段 ID 或本表列名。成功按输入顺序返回行 ID 和新版本。版本冲突会返回 `revision_conflict` 和首个冲突的 `rowId`，整批未写入。绑定为任务状态的字段保留任务动作约束。
 

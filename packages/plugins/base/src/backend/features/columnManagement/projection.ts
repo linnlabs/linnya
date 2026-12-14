@@ -7,6 +7,7 @@ import {
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { BaseColumn, BaseLayout } from '../baseDocument/layout';
 import type { BaseView } from '../../../shared/definitions/view';
+import { isChoiceDisplayColumnType } from '../../../shared/definitions/columnOperations';
 import {
   generationKindFor,
   isGenerationOutputType,
@@ -87,7 +88,7 @@ export function projectFields(
         ...col,
         type,
         label: col.defaultTitleFieldName === field.name ? '标题' : field.name,
-        choiceDisplay: type === 'status' || type === 'select' ? col.choiceDisplay : undefined,
+        choiceDisplay: isChoiceDisplayColumnType(type) ? col.choiceDisplay : undefined,
         generation: activeGeneration(col, type),
         targetTagId: field.targetTagId,
         settings: type === col.type ? col.settings : undefined,

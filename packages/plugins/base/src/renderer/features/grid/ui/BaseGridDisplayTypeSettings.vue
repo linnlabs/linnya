@@ -9,9 +9,9 @@ import {
 } from '@plugin/base/shared';
 import { computed } from 'vue';
 import {
-  CURRENCY_SYMBOLS,
-  DEFAULT_CURRENCY_DECIMALS,
+  currencyDecimals,
   currencyOf,
+  currencySymbol,
   formatAutonumber,
   formatCurrency,
   formatPercent,
@@ -25,6 +25,7 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { DisplaySettingsColumnType } from '../functions/columnFormat';
+import { currencyName } from '../definitions/columnFormatMessages';
 
 /**
  * 货币、百分比、评分、自动编号四种列的显示设置。新建列和编辑列共用这一份，
@@ -65,11 +66,11 @@ const AUTO = 'auto';
 const currencyOptions = computed<readonly CustomSelectOption<string>[]>(() =>
   BASE_CURRENCY_CODES.map(code => ({
     value: code,
-    text: `${CURRENCY_SYMBOLS[code]}  ${tGrid(`base.grid.currency.${code}`)}`,
+    text: `${currencySymbol(code)}  ${currencyName(props.translate, code)}`,
   }))
 );
 
-// 货币默认两位小数，不给“自动”；百分比没设时最多显示两位，给“自动”。
+// 货币没设小数位时按币种习惯（多数 2 位，日元、韩元 0 位），不给“自动”；百分比没设时最多显示两位，给“自动”。
 const decimalOptions = computed<readonly CustomSelectOption<string>[]>(() => [
   ...(props.type === 'percent'
     ? [{ value: AUTO, text: tGrid('base.grid.column.format.decimalAuto') }]
@@ -80,7 +81,7 @@ const decimalOptions = computed<readonly CustomSelectOption<string>[]>(() => [
 const decimalValue = computed(() => {
   const decimals = props.settings.decimalPlaces;
   if (decimals !== undefined) return String(decimals);
-  return props.type === 'currency' ? String(DEFAULT_CURRENCY_DECIMALS) : AUTO;
+  return props.type === 'currency' ? String(currencyDecimals(props.settings)) : AUTO;
 });
 
 function onDecimals(raw: string): void {

@@ -281,14 +281,14 @@ describe('useGridColumnMenu', () => {
     const harness = createColumnOpsHarness();
     let target: BaseViewLayoutTarget = { viewId: 'v1', expectedLayoutRevision: 3 };
     const recorded: TableUndoStep[] = [];
-    // 这一列从数字改成了货币，设置里还留着数字列的千分位和前缀；撤回时带回去会被后端拒绝。
+    // 这一列从数字改成了货币，设置里还留着数字列的缩写和前缀；撤回时带回去会被后端拒绝。
     const price: BaseGridColumn = {
       id: 'c4',
       label: '报价',
       type: 'currency',
       width: 140,
       tagId: 'tag_1',
-      settings: { currency: 'USD', decimalPlaces: 2, useGrouping: true, prefix: '$' },
+      settings: { currency: 'USD', decimalPlaces: 2, abbreviate: true, prefix: '$' },
     };
     const menu = useGridColumnMenu({
       source: ref(harness.source),
@@ -465,14 +465,14 @@ describe('useGridColumnMenu', () => {
     });
 
     it('changes currency with a snapshot that drops keys left over from a number column', async () => {
-      // 这一列从数字改成了货币，设置里还留着数字列的千分位和前缀；撤回时带回去会被后端拒绝。
+      // 这一列从数字改成了货币，设置里还留着数字列的缩写和前缀；撤回时带回去会被后端拒绝。
       const price: BaseGridColumn = {
         id: 'c6',
         label: '报价',
         type: 'currency',
         width: 140,
         tagId: 'tag_1',
-        settings: { currency: 'USD', decimalPlaces: 2, useGrouping: true, prefix: '$' },
+        settings: { currency: 'USD', decimalPlaces: 2, abbreviate: true, prefix: '$' },
       };
       const t = setup(price);
       try {

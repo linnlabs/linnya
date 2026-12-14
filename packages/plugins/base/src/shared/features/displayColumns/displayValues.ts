@@ -16,37 +16,66 @@ import {
 
 // ---------- 货币 ----------
 
-/** 同一个“¥”在人民币和日元都用，日元写成 JP¥ 免得在同一工作区里混淆。 */
-export const CURRENCY_SYMBOLS: Readonly<Record<BaseCurrencyCode, string>> = {
+/**
+ * 币种符号按 Intl 的英文写法（$、€、£、HK$、NT$、A$、CHF……），只改两处：
+ * 人民币 Intl 写 CN¥、日元写 ¥，同一工作区里两者都用“¥”会认错，所以人民币写 ¥（默认币种，最常见）、日元写 JP¥。
+ */
+const CURRENCY_SYMBOL_OVERRIDES: Readonly<Partial<Record<BaseCurrencyCode, string>>> = {
   CNY: '¥',
-  USD: '$',
-  EUR: '€',
-  GBP: '£',
   JPY: 'JP¥',
-  HKD: 'HK$',
 };
 export const DEFAULT_CURRENCY: BaseCurrencyCode = 'CNY';
-export const DEFAULT_CURRENCY_DECIMALS = 2;
+
+const currencyFormats = new Map<BaseCurrencyCode, Intl.NumberFormat>();
+function currencyFormat(code: BaseCurrencyCode): Intl.NumberFormat {
+  let format = currencyFormats.get(code);
+  if (!format) {
+    format = new Intl.NumberFormat('en-US', { style: 'currency', currency: code });
+    currencyFormats.set(code, format);
+  }
+  return format;
+}
+
+/** Intl 给这一币种的符号；人民币、日元见 CURRENCY_SYMBOL_OVERRIDES。 */
+function intlCurrencySymbol(code: BaseCurrencyCode): string {
+  return currencyFormat(code).formatToParts(1).find(part => part.type === 'currency')?.value ?? code;
+}
+
+export function currencySymbol(code: BaseCurrencyCode): string {
+  return CURRENCY_SYMBOL_OVERRIDES[code] ?? intlCurrencySymbol(code);
+}
+
+/** 没设小数位时按币种的习惯：日元、韩元 0 位，其余 2 位（Intl 的货币规则）。 */
+export function currencyDefaultDecimals(code: BaseCurrencyCode): number {
+  return currencyFormat(code).resolvedOptions().maximumFractionDigits ?? 2;
+}
 
 export function currencyOf(settings?: BaseColumnFormat): BaseCurrencyCode {
   return settings?.currency ?? DEFAULT_CURRENCY;
 }
 
-function currencyDecimals(settings?: BaseColumnFormat): number {
-  return settings?.decimalPlaces ?? DEFAULT_CURRENCY_DECIMALS;
+export function currencyDecimals(settings?: BaseColumnFormat): number {
+  return settings?.decimalPlaces ?? currencyDefaultDecimals(currencyOf(settings));
 }
 
-/** `¥1,234.50`，负数 `-¥12.00`：符号放在币种前面，读起来和记账习惯一致。 */
+/**
+ * `¥1,234.50`，负数 `-¥12.00`：符号放在币种前面，读起来和记账习惯一致。字母符号与数字之间按 Intl 留空格（`CHF 1,234.50`）。
+ * 千分位默认开（useGrouping 省略即分组），列设置可以关。
+ */
 export function formatCurrency(value: number, settings?: BaseColumnFormat): string {
+  const code = currencyOf(settings);
   const decimals = currencyDecimals(settings);
-  const text = new Intl.NumberFormat('en-US', {
-    useGrouping: true,
+  const parts = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: code,
+    useGrouping: settings?.useGrouping ?? true,
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
-  }).format(Math.abs(value));
+  }).formatToParts(Math.abs(value));
+  const text = parts.map(part => (part.type === 'currency' ? currencySymbol(code) : part.value)).join('');
   // 舍入后为零的负数（例如 -0.001）不带负号，免得出现“-¥0.00”。
-  const negative = value < 0 && /[1-9]/u.test(text);
-  return `${negative ? '-' : ''}${CURRENCY_SYMBOLS[currencyOf(settings)]}${text}`;
+  const negative = value < 0 && /[1-9]/u.test(parts.filter(part => part.type !== 'currency').map(part => part.value).join(''));
+  return `${negative ? '-' : ''}${text}`;
 }
 
 /**
@@ -64,15 +93,17 @@ export function currencyAgentText(value: number, settings?: BaseColumnFormat): s
 
 const CURRENCY_MARKS = new RegExp(
   [
-    ...Object.values(CURRENCY_SYMBOLS)
-      .sort((a, b) => b.length - a.length)
-      .map(symbol => symbol.replace(/\$/gu, '\\$')),
-    '￥',
-    '元',
-    '円',
-    'RMB',
-    ...BASE_CURRENCY_CODES,
-  ].join('|'),
+    ...new Set([
+      ...BASE_CURRENCY_CODES.map(currencySymbol),
+      ...BASE_CURRENCY_CODES.map(intlCurrencySymbol),
+    ]),
+  ]
+    // SGD、CHF 这类 Intl 直接写代码的，代码已在后面统一列出。
+    .filter(symbol => !BASE_CURRENCY_CODES.some(code => code === symbol))
+    .sort((a, b) => b.length - a.length)
+    .map(symbol => symbol.replace(/\$/gu, '\\$'))
+    .concat(['￥', '元', '円', 'RMB', ...BASE_CURRENCY_CODES])
+    .join('|'),
   'giu'
 );
 

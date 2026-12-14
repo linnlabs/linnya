@@ -29,6 +29,17 @@ import { baseColumnTypes } from '../columnTypes';
 import { readColumnChange, rememberChange, undoColumnChange } from './changeHistory';
 import { assertRetypable, ColumnFailure, columnNumberToText, typePreview, stale } from './typePreview';
 import { BASE_COLUMN_FORMAT_KEYS } from '../../../shared/definitions/columnTypes';
+import { isChoiceDisplayColumnType } from '../../../shared/definitions/columnOperations';
+
+/**
+ * 拒绝格式设置时告诉调用方每种列能用哪些键，直接从共享表 BASE_COLUMN_FORMAT_KEYS 拼出来，
+ * 给某类型加格式键时说明自动跟着变，不会和真实规则对不上。
+ */
+const formatKeysHint = Object.entries(BASE_COLUMN_FORMAT_KEYS)
+  .filter(([, keys]) => keys.length > 0)
+  .map(([type, keys]) => `${type} 可用 ${keys.join('、')}`)
+  .join('；')
+  .concat('；其余类型没有格式设置。');
 
 function resolveField(
   db: PluginSqliteDatabasePort,
@@ -208,7 +219,7 @@ function mutate(
     if (BASE_COLUMN_FORMAT_KEYS[col.type].length === 0 || !acceptsColumnFormat(col.type, settings))
       throw new ColumnFailure(
         'invalid_definition',
-        '这些显示设置不适用于此列：数字格式用于数字列，单行或多行用于文字列，币种用于货币列，评分上限用于评分列，前缀和位数用于自动编号列。'
+        `这些显示设置不适用于此列：${formatKeysHint}`
       );
     return {
       layout: {
@@ -224,8 +235,8 @@ function mutate(
   if (request.kind === 'display') {
     const active = readLayout(db, table).columns.find(c => c.columnId === request.columnId);
     if (!active) throw new ColumnFailure('field_not_available', '这张表中没有这一列。');
-    if (active.type !== 'select' && active.type !== 'status')
-      throw new ColumnFailure('invalid_definition', '只有单选和状态列可切换选项显示方式。');
+    if (!isChoiceDisplayColumnType(active.type))
+      throw new ColumnFailure('invalid_definition', '只有单选、多选和状态列可切换选项显示方式。');
     return {
       layout: {
         ...layout,

@@ -85,26 +85,27 @@ export const BASE_COLUMN_FORMAT_KEYS: Readonly<
   Record<BaseColumnTypeId, readonly (keyof BaseColumnFormat)[]>
 > = {
   text: ['multiline'],
-  number: ['decimalPlaces', 'useGrouping', 'prefix', 'suffix'],
-  currency: ['currency', 'decimalPlaces'],
-  percent: ['decimalPlaces'],
-  rating: ['ratingMax'],
+  number: ['decimalPlaces', 'useGrouping', 'abbreviate', 'prefix', 'suffix'],
+  currency: ['currency', 'decimalPlaces', 'useGrouping'],
+  percent: ['decimalPlaces', 'percentDisplay'],
+  rating: ['ratingMax', 'ratingIcon'],
   autonumber: ['prefix', 'digits'],
-  date: [],
-  datetime: [],
+  date: ['dateFormat'],
+  datetime: ['dateFormat', 'timeFormat'],
   checkbox: [],
+  // 单选、多选、状态的“图形加文字 / 标签”是 choiceDisplay，不在格式设置里。
   select: [],
   multi_select: [],
-  url: [],
+  url: ['urlDisplay'],
   status: [],
   relation: [],
   image: [],
   file: [],
   assignee: [],
-  recurrence: [],
+  recurrence: ['recurrenceDisplay'],
   phone: [],
   email: [],
-  color: [],
+  color: ['colorDisplay'],
 };
 
 export type BaseValidationResult =

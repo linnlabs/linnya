@@ -12,9 +12,16 @@ import {
 import {
   BASE_AUTONUMBER_MAX_DIGITS,
   BASE_CHOICE_DISPLAYS,
+  BASE_COLOR_DISPLAYS,
   BASE_COLUMN_ROLES,
   BASE_CURRENCY_CODES,
+  BASE_DATE_FORMATS,
+  BASE_PERCENT_DISPLAYS,
+  BASE_RATING_ICONS,
   BASE_RATING_MAX_RANGE,
+  BASE_RECURRENCE_DISPLAYS,
+  BASE_TIME_FORMATS,
+  BASE_URL_DISPLAYS,
 } from '../../definitions/columnOperations';
 import type {
   BaseColumnFormat,
@@ -54,6 +61,14 @@ export const columnFormat = z.strictObject({
   currency: z.enum(BASE_CURRENCY_CODES).optional(),
   ratingMax: z.int().min(BASE_RATING_MAX_RANGE.min).max(BASE_RATING_MAX_RANGE.max).optional(),
   digits: z.int().min(1).max(BASE_AUTONUMBER_MAX_DIGITS).optional(),
+  abbreviate: z.boolean().optional(),
+  dateFormat: z.enum(BASE_DATE_FORMATS).optional(),
+  timeFormat: z.enum(BASE_TIME_FORMATS).optional(),
+  percentDisplay: z.enum(BASE_PERCENT_DISPLAYS).optional(),
+  ratingIcon: z.enum(BASE_RATING_ICONS).optional(),
+  urlDisplay: z.enum(BASE_URL_DISPLAYS).optional(),
+  colorDisplay: z.enum(BASE_COLOR_DISPLAYS).optional(),
+  recurrenceDisplay: z.enum(BASE_RECURRENCE_DISPLAYS).optional(),
 }) satisfies z.ZodType<BaseColumnFormat>;
 // 格式跟随本表的呈现类型，外部改型时会按新的类型重新投影。各类型能带的键见 BASE_COLUMN_FORMAT_KEYS。
 export function acceptsColumnFormat(type: BaseColumnTypeId, settings: z.infer<typeof columnFormat>) {

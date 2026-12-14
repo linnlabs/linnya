@@ -12,6 +12,10 @@ import {
   COLUMN_MENU_MESSAGES_EN,
   COLUMN_MENU_MESSAGES_ZH,
 } from '../grid/definitions/columnMenuMessages';
+import {
+  COLUMN_FORMAT_MESSAGES_EN,
+  COLUMN_FORMAT_MESSAGES_ZH,
+} from '../grid/definitions/columnFormatMessages';
 import { FILE_LINK_MESSAGES_EN, FILE_LINK_MESSAGES_ZH } from '../fileLinks/definitions/fileLinkMessages';
 import {
   RECORD_DETAIL_MESSAGES_EN,
@@ -103,6 +107,7 @@ const zh = {
   ...FILE_LINK_MESSAGES_ZH,
   ...GENERATION_MESSAGES_ZH,
   ...COLUMN_MENU_MESSAGES_ZH,
+  ...COLUMN_FORMAT_MESSAGES_ZH,
   'base.grid.generation.failureImageShapeMismatch':
     '图片尺寸形式与当前模型不匹配。请更换尺寸形式或图片模型后重试。',
   ...TASK_MESSAGES_ZH,
@@ -198,6 +203,7 @@ const en: Record<keyof typeof zh, string> = {
   ...FILE_LINK_MESSAGES_EN,
   ...GENERATION_MESSAGES_EN,
   ...COLUMN_MENU_MESSAGES_EN,
+  ...COLUMN_FORMAT_MESSAGES_EN,
   'base.grid.generation.failureImageShapeMismatch':
     'This image model does not accept the selected size format. Change the size format or image model, then retry.',
   ...TASK_MESSAGES_EN,
