@@ -1,6 +1,4 @@
 .conversation-image-fixture {
-  --input-footer-control-height: var(--space-8);
-
   width: min(100%, calc(var(--space-10) * 26));
   min-height: 100vh;
   padding: var(--space-8);
