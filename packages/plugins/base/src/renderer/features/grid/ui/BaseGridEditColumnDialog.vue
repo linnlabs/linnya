@@ -33,6 +33,7 @@ import {
   formatColumnFormatMessage,
   type ColumnFormatMessageKey,
 } from '../definitions/columnFormatMessages';
+import { relationTargetLabel } from '../functions/relationTarget';
 import type { GridActiveColumnDialog } from '../orchestration/useGridColumnEditDialog';
 import BaseGridColumnTypeSelect from './BaseGridColumnTypeSelect.vue';
 import BaseGridDisplayTypeSettings from './BaseGridDisplayTypeSettings.vue';
@@ -98,6 +99,12 @@ const displaySettingsType = computed(() => {
   const type = props.dialog.column.type;
   return !isChangingType.value && isDisplaySettingsColumnType(type) ? type : null;
 });
+/** 关联列关联到哪张表：只读，改目标表不在这一轮（会改数据含义）。 */
+const relationTargetText = computed(() => {
+  const target = props.dialog.relationTarget;
+  return target && !isChangingType.value ? relationTargetLabel(target, props.translate) : '';
+});
+
 const showChoiceDisplay = computed(
   () => !isChangingType.value && isChoiceDisplayColumnType(props.dialog.column.type)
 );
@@ -424,6 +431,14 @@ function onNameKeydown(event: KeyboardEvent): void {
           :translate="translate"
           @update:settings="val => emit('update:draft', { typeSettings: val })"
         />
+
+        <div
+          v-if="relationTargetText"
+          class="base-grid__dialog-field"
+          data-edit-relation-target="true"
+        >
+          <p class="base-grid__dialog-hint">{{ relationTargetText }}</p>
+        </div>
 
         <div v-if="showChoiceDisplay" class="base-grid__dialog-field">
           <span class="base-grid__dialog-field-label">

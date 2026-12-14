@@ -1,4 +1,5 @@
 import type { CustomSelectOption } from '@linnya/renderer-ui';
+import { ExternalLinkIcon } from '@linnya/renderer-ui/icons';
 import type { BaseSort } from '@plugin/base/shared';
 import { generationSourceRole } from '../../../../shared/features/generation/inputTypes';
 import type {
@@ -101,6 +102,7 @@ export interface ColumnMenuOptionsInput {
     'isRunning' | 'isStopping' | 'failedCount'
   > | null;
   readonly pendingFileLinks: ColumnMenuSpecialContext['pendingFileLinks'];
+  readonly relationTarget?: ColumnMenuSpecialContext['relationTarget'];
   readonly translate: GridTranslateFn;
 }
 
@@ -132,12 +134,14 @@ export function buildColumnMenuOptions(input: ColumnMenuOptionsInput): ColumnMen
     if (node.kind === 'submenu') {
       return { value, text: node.label, className, children: node.children.map(specialOption) };
     }
+    if (node.kind === 'note') return { value, text: node.label, className, disabled: true };
     return {
       value: register(value, node.command),
       text: node.label,
       className,
       ...(node.selected ? { selected: true } : {}),
       ...(node.toggle ? { toggle: true } : {}),
+      ...(node.opensElsewhere ? { rightIconComponent: ExternalLinkIcon } : {}),
       ...(node.example !== undefined
         ? {
             shortcut: node.example,
@@ -168,6 +172,7 @@ export function buildColumnMenuOptions(input: ColumnMenuOptionsInput): ColumnMen
     translate: input.translate,
     canEditColumn: actionById.has('edit'),
     pendingFileLinks: input.pendingFileLinks,
+    ...(input.relationTarget ? { relationTarget: input.relationTarget } : {}),
   }).map(specialOption);
 
   const edit = input.columnActions.filter(item => item.id === 'edit').map(actionOption);

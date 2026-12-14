@@ -240,3 +240,27 @@ describe('format submenu examples', () => {
     ]);
   });
 });
+
+describe('relation column “links to” item', () => {
+  const link: BaseGridColumn = { id: 'c_rel', label: '前置任务', type: 'relation', width: 160 };
+
+  it('puts a clickable item that opens the target table at the top of the menu', () => {
+    const table = { id: 'tbl_tasks', name: '任务表' };
+    const menu = menuFor(link, { relationTarget: { kind: 'table', table } });
+    const [first] = menu.options;
+    expect(first).toMatchObject({ text: '关联到：任务表' });
+    expect(first.disabled).toBeUndefined();
+    expect(menu.commands.get(String(first.value))).toEqual({ kind: 'openRelationTable', table });
+  });
+
+  it('greys out the item for unrestricted columns and deleted targets', () => {
+    for (const [state, text] of [
+      [{ kind: 'any' }, '关联到：任意表'],
+      [{ kind: 'deleted' }, '关联的表已删除'],
+    ] as const) {
+      const menu = menuFor(link, { relationTarget: state });
+      expect(menu.options[0]).toMatchObject({ text, disabled: true });
+      expect(menu.commands.has(String(menu.options[0].value))).toBe(false);
+    }
+  });
+});

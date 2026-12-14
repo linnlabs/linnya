@@ -66,6 +66,19 @@ export async function resolveRelationTargetTables(
 }
 
 /**
+ * 列头菜单“关联到”用：读这一列能关联的表。与上面不同，读失败照实报错，
+ * 不退回列定义——菜单要据此区分“表已删除”，读不到时不能当成没有表。
+ */
+export function listRelationTargetTables(
+  table: BaseGridTableSource,
+  columnId: string
+): Promise<readonly BaseGridRelationTargetTable[]> {
+  return table.listRelationTargetTables
+    ? table.listRelationTargetTables(table.containerId, columnId)
+    : readRelationTables(table.containerId, columnId);
+}
+
+/**
  * 在关系格编辑会话中调用 createLinkedRow 在合法目标表新建并关联一行，
  * 将本次关联变动压入表内撤销栈（撤销仅解除当前格关联，不删除目标行，并附提示文案）。
  */

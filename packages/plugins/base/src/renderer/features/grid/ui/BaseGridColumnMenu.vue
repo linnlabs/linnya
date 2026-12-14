@@ -17,7 +17,9 @@ import type {
   GridColumnMenuQueryActionItem,
   GridColumnSettingCommand,
   GridOpenColumnMenu,
+  GridRelationTargetState,
 } from '../definitions/columnMenuTypes';
+import type { BaseGridRelationTargetTable } from '../definitions/gridTypes';
 import type { GenerationHeaderState } from '../definitions/generationTypes';
 import {
   defaultGridMessageTranslate,
@@ -39,9 +41,11 @@ const props = withDefaults(
     canCreateAiColumn?: boolean;
     hasGenerationPort?: boolean;
     generationHeaderState?: GenerationHeaderState | null;
+    relationTarget?: GridRelationTargetState | null;
     translate?: GridTranslateFn;
   }>(),
   {
+    relationTarget: null,
     queryActions: () => [],
     canCreateAiColumn: false,
     hasGenerationPort: false,
@@ -56,6 +60,7 @@ const emit = defineEmits<{
   selectColumnAction: [action: GridColumnMenuActionId];
   selectGenerationAction: [action: GridColumnGenerationAction];
   selectSetting: [command: GridColumnSettingCommand];
+  openRelationTable: [table: BaseGridRelationTargetTable];
 }>();
 
 const layerRef = ref<HTMLElement | null>(null);
@@ -110,6 +115,7 @@ const menuModel = computed(() => {
     canCreateAiColumn: props.canCreateAiColumn,
     hasGenerationPort: props.hasGenerationPort,
     generationHeaderState: props.generationHeaderState,
+    ...(props.relationTarget ? { relationTarget: props.relationTarget } : {}),
     pendingFileLinks: {
       count: fileLinks.pendingCount(menu.column.id),
       confirmLabel: createFileLinkText(props.translate, fileLinks.platform)(
@@ -137,6 +143,9 @@ function handleSelectOption(raw: string | null): void {
     case 'display':
     case 'editColumn':
       emit('selectSetting', command);
+      return;
+    case 'openRelationTable':
+      emit('openRelationTable', command.table);
       return;
     case 'confirmFileLinks': {
       // 在这次点击里同步交给 Host 弹系统确认框。

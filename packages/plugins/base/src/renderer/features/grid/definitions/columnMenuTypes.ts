@@ -1,5 +1,5 @@
 import type { BaseChoiceDisplay, BaseColumnFormat } from '@plugin/base/shared';
-import type { BaseGridColumn } from './gridTypes';
+import type { BaseGridColumn, BaseGridRelationTargetTable } from './gridTypes';
 
 export type GridColumnMenuActionId =
   | 'edit'
@@ -51,7 +51,19 @@ export type GridColumnMenuCommand =
   | { readonly kind: 'query'; readonly action: GridColumnMenuQueryActionId }
   | { readonly kind: 'generation'; readonly action: GridColumnGenerationAction }
   /** 文件列：还有等你确认的链接时，底部提示条关掉后也能从菜单确认整列。 */
-  | { readonly kind: 'confirmFileLinks' };
+  | { readonly kind: 'confirmFileLinks' }
+  /** 关联列：打开它关联的那张表。 */
+  | { readonly kind: 'openRelationTable'; readonly table: BaseGridRelationTargetTable };
+
+/**
+ * 关联列菜单最上面“关联到”一项要的目标表。打开菜单时才去读，读到之前是 loading。
+ * 不限目标的列（没有目标标签）是 any；有目标标签却找不到表（表已删除）是 deleted。
+ */
+export type GridRelationTargetState =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'any' }
+  | { readonly kind: 'deleted' }
+  | { readonly kind: 'table'; readonly table: BaseGridRelationTargetTable };
 
 /**
  * 按类型登记的专属菜单项（菜单最上面一组）。叶子项带命令；带子菜单的父项只负责展开。
@@ -68,6 +80,8 @@ export type GridColumnMenuSpecialNode =
       readonly selected?: boolean;
       /** 开关项（例如千分位）：开着时只打勾，不铺选中底色，和“几选一”的当前项区分开。 */
       readonly toggle?: boolean;
+      /** 点了会离开这张表去打开别的文档，右侧带外链图标。 */
+      readonly opensElsewhere?: boolean;
     }
   | {
       readonly kind: 'submenu';
@@ -75,6 +89,8 @@ export type GridColumnMenuSpecialNode =
       readonly label: string;
       readonly children: readonly GridColumnMenuSpecialNode[];
     }
+  /** 只作说明、点不了的一行（例如“关联到：任意表”），置灰显示。 */
+  | { readonly kind: 'note'; readonly id: string; readonly label: string }
   | { readonly kind: 'separator' };
 
 /** 当前打开的列头菜单：锚在哪个表头、对应哪一列。 */

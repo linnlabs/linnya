@@ -3,7 +3,10 @@ import {
   formatColumnMenuMessage,
   type ColumnMenuMessageKey,
 } from '../definitions/columnMenuMessages';
-import type { GridColumnMenuSpecialNode } from '../definitions/columnMenuTypes';
+import type {
+  GridColumnMenuSpecialNode,
+  GridRelationTargetState,
+} from '../definitions/columnMenuTypes';
 import type { GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
@@ -20,6 +23,7 @@ import {
   textSettings,
   urlSettings,
 } from './columnMenuSettings';
+import { relationTargetLabel } from './relationTarget';
 
 /** 生成某一列专属菜单项时能用到的信息。 */
 export interface ColumnMenuSpecialContext {
@@ -29,6 +33,8 @@ export interface ColumnMenuSpecialContext {
   readonly canEditColumn: boolean;
   /** 文件列还等你确认的链接条数，以及确认项的文字（文字随平台不同，由调用方按平台取好）。 */
   readonly pendingFileLinks: { readonly count: number; readonly confirmLabel: string };
+  /** 关联列的目标表；不是关联列、或调用方不读目标表时省略，菜单就不出“关联到”。 */
+  readonly relationTarget?: GridRelationTargetState;
 }
 
 /**
@@ -91,6 +97,27 @@ function fileSpecial(context: ColumnMenuSpecialContext): readonly GridColumnMenu
 }
 
 /**
+ * 关联列最上面一项“关联到：某表”，点一下打开那张表。它只读不写列定义，没有列管理能力也出。
+ * 不限目标的列写“任意表”，目标表已删除写“关联的表已删除”，这两种和读表途中都点不了。
+ */
+function relationSpecial(context: ColumnMenuSpecialContext): readonly GridColumnMenuSpecialNode[] {
+  const target = context.relationTarget;
+  if (!target) return [];
+  const label = relationTargetLabel(target, context.translate);
+  return target.kind === 'table'
+    ? [
+        {
+          kind: 'item',
+          id: 'relationTarget',
+          label,
+          command: { kind: 'openRelationTable', table: target.table },
+          opensElsewhere: true,
+        },
+      ]
+    : [{ kind: 'note', id: 'relationTarget', label }];
+}
+
+/**
  * 每种列类型的列头菜单登记表。用 Record 穷举全部类型：新增列类型时不在这里登记就编译不过，
  * 菜单组件只按表渲染，不再写“如果是某类型”的判断。
  */
@@ -111,7 +138,7 @@ export const COLUMN_MENU_TYPES: Readonly<Record<BaseColumnTypeId, ColumnMenuType
   select: { special: editable(choiceSettings), sort: 'option' },
   multi_select: { special: editable(choiceSettings), sort: null },
   status: { special: editable(choiceSettings), sort: 'option' },
-  relation: { special: NO_SPECIAL, sort: null },
+  relation: { special: relationSpecial, sort: null },
   image: { special: NO_SPECIAL, sort: null },
   file: { special: fileSpecial, sort: 'alpha' },
   assignee: { special: NO_SPECIAL, sort: null },

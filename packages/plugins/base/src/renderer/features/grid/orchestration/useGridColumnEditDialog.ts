@@ -14,8 +14,12 @@ import {
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { GridColumnEditSection } from '../definitions/columnMenuTypes';
-import type { BaseGridColumn } from '../definitions/gridTypes';
+import type {
+  GridColumnEditSection,
+  GridRelationTargetState,
+} from '../definitions/columnMenuTypes';
+import type { BaseGridColumn, BaseGridRelationTargetTable } from '../definitions/gridTypes';
+import { loadedRelationTarget, pendingRelationTarget } from '../functions/relationTarget';
 import {
   columnFormatDraftOf,
   editedColumnFormat,
@@ -49,6 +53,8 @@ export interface GridActiveColumnDialog extends ColumnFormatDraft {
   readonly previewStale: boolean;
   readonly drafts: readonly EditableColumnOptionDraft[];
   readonly choiceDisplay: BaseChoiceDisplay;
+  /** 关联列关联到哪张表，对话框里只读显示；不是关联列为 null。 */
+  readonly relationTarget: GridRelationTargetState | null;
   readonly busy: boolean;
   readonly error: string | null;
 }
@@ -71,6 +77,8 @@ export interface GridColumnEditDialogOptions {
   readonly getLayoutTarget: () => BaseViewLayoutTarget;
   readonly updateLayoutRevision: (revision: number, viewId?: string) => void;
   readonly translate?: Ref<GridTranslateFn>;
+  /** 读关联列的目标表；不给时对话框里不出“关联到”。 */
+  readonly listRelationTables?: (columnId: string) => Promise<readonly BaseGridRelationTargetTable[]>;
 }
 
 function optionDraftsChanged(
@@ -128,10 +136,26 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       previewStale: false,
       drafts: createOptionDraftsFromColumn(column.options),
       choiceDisplay: resolveColumnChoiceDisplay(column),
+      relationTarget: options.listRelationTables ? pendingRelationTarget(column) : null,
       ...columnFormatDraftOf(column),
       busy: false,
       error: null,
     };
+    void loadRelationTarget(column);
+  }
+
+  /** 关联列的目标表读到后补进对话框；对话框已关或换了一列就不管了。 */
+  async function loadRelationTarget(column: BaseGridColumn): Promise<void> {
+    const list = options.listRelationTables;
+    if (activeDialog.value?.relationTarget?.kind !== 'loading' || !list) return;
+    let patch: Pick<GridActiveColumnDialog, 'relationTarget' | 'error'>;
+    try {
+      patch = { relationTarget: loadedRelationTarget(await list(column.id)), error: null };
+    } catch (error) {
+      patch = { relationTarget: null, error: options.mutations.formatError(error) };
+    }
+    const dialog = activeDialog.value;
+    if (dialog?.column.id === column.id) activeDialog.value = { ...dialog, ...patch };
   }
 
   function updateEditDraft(patch: GridColumnEditDraftPatch): void {

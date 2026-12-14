@@ -381,4 +381,58 @@ describe('useGridColumnMenu', () => {
       }
     });
   });
+
+  describe('relation column “links to” item', () => {
+    function relationMenu(column: BaseGridColumn, tables: readonly { id: string; name: string }[]) {
+      const harness = createColumnOpsHarness();
+      const opened: string[] = [];
+      const menu = useGridColumnMenu({
+        source: ref(harness.source),
+        containerId: ref('base_1'),
+        resolvedColumns: computed(() => [columns[0], column]),
+        hiddenColumns: computed(() => []),
+        getLayoutTarget: () => ({ viewId: 'v1', expectedLayoutRevision: 3 }),
+        updateLayoutRevision: () => undefined,
+        hideColumn: async () => true,
+        restoreHiddenColumn: async () => true,
+        refreshWindow: vi.fn(),
+        listRelationTables: async () => tables,
+        openRelationTable: async table => {
+          opened.push(table.id);
+        },
+      });
+      return { menu, opened };
+    }
+
+    it('names the target table once it is read and opens it from the menu', async () => {
+      const link: BaseGridColumn = {
+        id: 'c8', label: '前置任务', type: 'relation', width: 140, tagId: 'tag_1', targetTagId: 'tag_tasks',
+      };
+      const t = relationMenu(link, [{ id: 'tbl_tasks', name: '任务表' }]);
+      expect(t.menu.openColumnMenu('c8', document.createElement('button'))).toBe(true);
+      expect(t.menu.openMenuRelationTarget.value).toEqual({ kind: 'loading' });
+      await vi.waitFor(() =>
+        expect(t.menu.openMenuRelationTarget.value).toEqual({
+          kind: 'table',
+          table: { id: 'tbl_tasks', name: '任务表' },
+        })
+      );
+      await t.menu.openRelationTable({ id: 'tbl_tasks', name: '任务表' });
+      expect(t.opened).toEqual(['tbl_tasks']);
+      expect(t.menu.openMenu.value).toBeNull();
+    });
+
+    it('reports a deleted target table and an unrestricted column without reading', async () => {
+      const deleted = relationMenu(
+        { id: 'c8', label: '前置任务', type: 'relation', width: 140, tagId: 'tag_1', targetTagId: 'tag_gone' },
+        []
+      );
+      deleted.menu.openColumnMenu('c8', document.createElement('button'));
+      await vi.waitFor(() => expect(deleted.menu.openMenuRelationTarget.value).toEqual({ kind: 'deleted' }));
+
+      const any = relationMenu({ id: 'c8', label: '依据', type: 'relation', width: 140, tagId: 'tag_1' }, []);
+      any.menu.openColumnMenu('c8', document.createElement('button'));
+      expect(any.menu.openMenuRelationTarget.value).toEqual({ kind: 'any' });
+    });
+  });
 });

@@ -229,6 +229,7 @@ describe('Step 1 legacy defects verification', () => {
             decimalPlaces: null,
             useGrouping: false,
             abbreviate: false,
+            relationTarget: null,
             prefix: '',
             suffix: '',
             typeSettings: {},

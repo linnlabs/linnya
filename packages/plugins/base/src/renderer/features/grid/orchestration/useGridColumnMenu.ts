@@ -12,9 +12,10 @@ import type {
   GridColumnMenuQueryActionId,
   GridColumnSettingCommand,
   GridOpenColumnMenu,
+  GridRelationTargetState,
 } from '../definitions/columnMenuTypes';
 import { defaultGridMessageTranslate, type GridTranslateFn } from '../definitions/gridMessages';
-import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridRelationTargetTable } from '../definitions/gridTypes';
 import { columnFormatOf, sameColumnFormat } from '../functions/columnFormat';
 import { buildColumnMenuQueryActions } from '../functions/columnMenuOptions';
 import {
@@ -22,6 +23,7 @@ import {
   resolveColumnChoiceDisplay,
 } from '../functions/gridColumnMenu';
 import { applyColumnSortToOrder } from '../functions/gridViewQuery';
+import { loadedRelationTarget, pendingRelationTarget } from '../functions/relationTarget';
 import type { TableUndoStep } from '../functions/tableUndoStack';
 import { useGridColumnEditDialog } from './useGridColumnEditDialog';
 import {
@@ -57,6 +59,10 @@ export interface GridColumnMenuOptions {
   readonly restoreHiddenColumn: (columnId: string) => Promise<boolean>;
   readonly refreshWindow: () => void;
   readonly translate?: Ref<GridTranslateFn>;
+  /** 关联列菜单“关联到”要的目标表；不给就不出这一项。 */
+  readonly listRelationTables?: (columnId: string) => Promise<readonly BaseGridRelationTargetTable[]>;
+  /** 打开关联列的目标表。 */
+  readonly openRelationTable?: (table: BaseGridRelationTargetTable) => Promise<void>;
 }
 
 /**
@@ -110,8 +116,39 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     return menu ? queryActionsFor(menu.column) : [];
   });
 
+  const relationTarget = shallowRef<GridRelationTargetState | null>(null);
+  // 连着打开几列关联列的菜单、或读到之前菜单已关时，只认最后一次打开读到的目标表。
+  let relationTargetRequest = 0;
+
   function closeMenu(): void {
     openMenu.value = null;
+    relationTarget.value = null;
+    relationTargetRequest += 1;
+  }
+
+  /** 关联列打开菜单时读它的目标表，菜单最上面写“关联到：某表”。 */
+  async function loadRelationTarget(column: BaseGridColumn): Promise<void> {
+    const request = ++relationTargetRequest;
+    const pending = options.listRelationTables ? pendingRelationTarget(column) : null;
+    relationTarget.value = pending;
+    if (pending?.kind !== 'loading' || !options.listRelationTables) return;
+    try {
+      const tables = await options.listRelationTables(column.id);
+      if (request === relationTargetRequest) relationTarget.value = loadedRelationTarget(tables);
+    } catch (error) {
+      if (request !== relationTargetRequest) return;
+      relationTarget.value = null;
+      mutations.showNotice(mutations.formatError(error), true);
+    }
+  }
+
+  async function openRelationTable(table: BaseGridRelationTargetTable): Promise<void> {
+    closeMenu();
+    try {
+      await options.openRelationTable?.(table);
+    } catch (error) {
+      mutations.showNotice(mutations.formatError(error), true);
+    }
   }
 
   function resetAll(): void {
@@ -143,6 +180,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       return false;
     }
     openMenu.value = { kind: 'column', column, columnIndex: index, isTitleColumn, anchorEl };
+    void loadRelationTarget(column);
     return true;
   }
 
@@ -258,6 +296,8 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
 
   return {
     openMenu,
+    openMenuRelationTarget: relationTarget,
+    openRelationTable,
     openMenuActions,
     openMenuQueryActions,
     activeDialog: editDialog.activeDialog,

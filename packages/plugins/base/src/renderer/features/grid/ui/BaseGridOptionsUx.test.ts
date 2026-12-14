@@ -304,6 +304,7 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
             decimalPlaces: null,
             useGrouping: false,
             abbreviate: false,
+            relationTarget: null,
             prefix: '',
             suffix: '',
             typeSettings: {},
