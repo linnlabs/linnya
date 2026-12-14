@@ -140,7 +140,8 @@ export function formatCalendarDayCopyText(
   return formatCalendarDayText(value, copyFormat(format ?? 'standard'), options);
 }
 
-function formatClock(date: Date, format: BaseTimeFormat, locale: string): string {
+/** 钟点部分：24 小时 14:30，12 小时 下午 2:30 / 2:30 PM。 */
+export function formatClockText(date: Date, format: BaseTimeFormat, locale: string): string {
   const minute = pad2(date.getMinutes());
   if (format === '24h') return `${pad2(date.getHours())}:${minute}`;
   const hour = date.getHours() % 12 || 12;
@@ -158,7 +159,7 @@ function formatInstant(
 ): string {
   const local = new Date(millis);
   const day = { year: local.getFullYear(), month: local.getMonth() + 1, day: local.getDate() };
-  return `${formatDay(day, dateFormat, options)} ${formatClock(local, timeFormat, options.locale)}`;
+  return `${formatDay(day, dateFormat, options)} ${formatClockText(local, timeFormat, options.locale)}`;
 }
 
 export interface DateTimeFormatSettings {

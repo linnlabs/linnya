@@ -1,9 +1,21 @@
 import {
+  BASE_COLOR_DISPLAYS,
   BASE_CURRENCY_CODES,
+  BASE_DATE_FORMATS,
+  BASE_PERCENT_DISPLAYS,
+  BASE_RATING_ICONS,
   BASE_RATING_MAX_RANGE,
+  BASE_RECURRENCE_DISPLAYS,
+  BASE_TIME_FORMATS,
+  BASE_URL_DISPLAYS,
   type BaseChoiceDisplay,
   type BaseColumnFormat,
+  type BaseDateFormat,
 } from '@plugin/base/shared';
+import {
+  formatCalendarDayText,
+  formatClockText,
+} from '../../../../shared/features/displayColumns/dateDisplay';
 import {
   currencyDecimals,
   currencyOf,
@@ -12,7 +24,12 @@ import {
   ratingMaxOf,
 } from '../../../../shared/features/displayColumns/displayValues';
 import { formatColumnMenuMessage } from '../definitions/columnMenuMessages';
-import { currencyName } from '../definitions/columnFormatMessages';
+import {
+  currencyName,
+  formatColumnFormatMessage,
+  type ColumnFormatMessageKey,
+} from '../definitions/columnFormatMessages';
+import { currentUiLocale } from '../../../shared/functions/uiLocale';
 import type {
   GridColumnEditSection,
   GridColumnMenuSpecialNode,
@@ -41,6 +58,10 @@ interface SettingsContext {
 const SAMPLE_NUMBER = 1234567.891;
 const SAMPLE_CURRENCY = 1234.5;
 const SAMPLE_PERCENT = 0.12345;
+/** 日期示例用的日子与时刻（2026-12-14 14:30）；相对日期的示例把这一天当“今天”，再列一个 3 天后。 */
+const SAMPLE_DAY = '2026-12-14';
+const SAMPLE_DAY_LATER = '2026-12-17';
+const SAMPLE_MOMENT = new Date(2026, 11, 14, 14, 30);
 /** 数字列菜单里直接列出的小数位；其余位数在“更多格式…”里设。 */
 const NUMBER_MENU_DECIMALS = [0, 1, 2] as const;
 /** 货币、百分比的小数位与编辑列对话框给的范围相同。 */
@@ -78,7 +99,14 @@ function choiceItem(
   };
 }
 
-function toggleItem(ctx: SettingsContext, id: string, label: string, on: boolean, patch: BaseColumnFormat): Item {
+function toggleItem(
+  ctx: SettingsContext,
+  id: string,
+  label: string,
+  on: boolean,
+  patch: BaseColumnFormat,
+  example?: string
+): Item {
   return {
     kind: 'item',
     id,
@@ -86,7 +114,51 @@ function toggleItem(ctx: SettingsContext, id: string, label: string, on: boolean
     command: { kind: 'format', settings: formatWith(ctx.column, patch, false) },
     toggle: true,
     ...(on ? { selected: true } : {}),
+    ...(example !== undefined ? { example } : {}),
   };
+}
+
+/**
+ * “几选一”的格式子菜单（日期格式、显示为、图标……）。选回默认值时写成“没设”，
+ * 与从没改过的列一样，设置里不留显式的默认值。
+ */
+function choiceSubmenu<Value extends string>(
+  ctx: SettingsContext,
+  spec: {
+    readonly id: string;
+    readonly title: string;
+    readonly values: readonly Value[];
+    readonly current: Value | undefined;
+    readonly label: (value: Value) => string;
+    readonly patch: (value: Value | undefined) => BaseColumnFormat;
+    readonly example?: (value: Value) => string;
+  }
+): GridColumnMenuSpecialNode {
+  const [defaultValue] = spec.values;
+  const current = spec.current ?? defaultValue;
+  return {
+    kind: 'submenu',
+    id: spec.id,
+    label: spec.title,
+    children: spec.values.map(value =>
+      choiceItem(
+        ctx,
+        `${spec.id}-${value}`,
+        spec.label(value),
+        spec.patch(value === defaultValue ? undefined : value),
+        value === current,
+        spec.example?.(value)
+      )
+    ),
+  };
+}
+
+function formatOptionLabel(ctx: SettingsContext, key: ColumnFormatMessageKey): string {
+  return formatColumnFormatMessage(ctx.translate, key);
+}
+
+function displayAsTitle(ctx: SettingsContext): string {
+  return formatColumnMenuMessage(ctx.translate, 'base.grid.column.menu.displayAs');
 }
 
 function editColumnItem(id: string, label: string, section: GridColumnEditSection): Item {
@@ -142,6 +214,7 @@ export function textSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[] 
 export function numberSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[] {
   const settings = settingsOf(ctx.column);
   const grouping = settings.useGrouping === true;
+  const abbreviate = settings.abbreviate === true;
   const example = (decimalPlaces: number | undefined) =>
     formatNumberWithColumnFormat(SAMPLE_NUMBER, { settings: { ...settings, decimalPlaces } });
   return [
@@ -159,6 +232,18 @@ export function numberSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[
           grouping,
           { useGrouping: !grouping }
         ),
+        toggleItem(
+          ctx,
+          'abbreviate',
+          formatColumnMenuMessage(ctx.translate, 'base.grid.column.menu.abbreviate'),
+          abbreviate,
+          { abbreviate: abbreviate ? undefined : true },
+          formatNumberWithColumnFormat(
+            SAMPLE_NUMBER,
+            { settings: { ...settings, abbreviate: true } },
+            { locale: currentUiLocale() }
+          )
+        ),
         { kind: 'separator' },
         editColumnItem(
           'moreFormats',
@@ -173,6 +258,7 @@ export function numberSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[
 export function currencySettings(ctx: SettingsContext): GridColumnMenuSpecialNode[] {
   const settings = settingsOf(ctx.column);
   const currency = currencyOf(settings);
+  const grouping = settings.useGrouping !== false;
   return [
     {
       kind: 'submenu',
@@ -201,6 +287,14 @@ export function currencySettings(ctx: SettingsContext): GridColumnMenuSpecialNod
         decimals => formatCurrency(SAMPLE_CURRENCY, { ...settings, decimalPlaces: decimals })
       ),
     },
+    // 货币千分位默认开：关掉写 false，再打开写回“没设”。
+    toggleItem(
+      ctx,
+      'grouping',
+      formatColumnMenuMessage(ctx.translate, 'base.grid.column.menu.grouping'),
+      grouping,
+      { useGrouping: grouping ? false : undefined }
+    ),
   ];
 }
 
@@ -216,6 +310,14 @@ export function percentSettings(ctx: SettingsContext): GridColumnMenuSpecialNode
         formatPercent(SAMPLE_PERCENT, { ...settings, decimalPlaces: decimals })
       ),
     },
+    choiceSubmenu(ctx, {
+      id: 'percentDisplay',
+      title: displayAsTitle(ctx),
+      values: BASE_PERCENT_DISPLAYS,
+      current: settings.percentDisplay,
+      label: value => formatOptionLabel(ctx, `base.grid.format.percent.${value}`),
+      patch: percentDisplay => ({ percentDisplay }),
+    }),
   ];
 }
 
@@ -234,6 +336,14 @@ export function ratingSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[
         choiceItem(ctx, `ratingMax-${level}`, String(level), { ratingMax: level }, level === max)
       ),
     },
+    choiceSubmenu(ctx, {
+      id: 'ratingIcon',
+      title: formatColumnMenuMessage(ctx.translate, 'base.grid.column.menu.ratingIcon'),
+      values: BASE_RATING_ICONS,
+      current: settingsOf(ctx.column).ratingIcon,
+      label: value => formatOptionLabel(ctx, `base.grid.format.rating.${value}`),
+      patch: ratingIcon => ({ ratingIcon }),
+    }),
   ];
 }
 
@@ -250,7 +360,7 @@ function editOptionsItem(ctx: SettingsContext): Item {
   );
 }
 
-/** 单选、状态：显示方式（图形加文字 / 标签）与编辑选项。 */
+/** 单选、多选、状态：显示方式（图形加文字 / 标签）与编辑选项。 */
 export function choiceSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[] {
   const current = resolveColumnChoiceDisplay(ctx.column);
   const displays: readonly BaseChoiceDisplay[] = ['symbol_text', 'tag'];
@@ -271,8 +381,82 @@ export function choiceSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[
   ];
 }
 
-export function multiSelectSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[] {
-  return [editOptionsItem(ctx)];
+function dateFormatSubmenu(ctx: SettingsContext): GridColumnMenuSpecialNode {
+  const locale = currentUiLocale();
+  const now = SAMPLE_MOMENT;
+  const sample = (format: BaseDateFormat) =>
+    format === 'relative'
+      ? `${formatCalendarDayText(SAMPLE_DAY, format, { locale, now })} / ${formatCalendarDayText(SAMPLE_DAY_LATER, format, { locale, now })}`
+      : formatCalendarDayText(SAMPLE_DAY, format, { locale, now });
+  return choiceSubmenu(ctx, {
+    id: 'dateFormat',
+    title: formatColumnMenuMessage(ctx.translate, 'base.grid.column.menu.dateFormat'),
+    values: BASE_DATE_FORMATS,
+    current: settingsOf(ctx.column).dateFormat,
+    label: value => formatOptionLabel(ctx, `base.grid.format.date.${value}`),
+    patch: dateFormat => ({ dateFormat }),
+    example: sample,
+  });
+}
+
+export function dateSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[] {
+  return [dateFormatSubmenu(ctx)];
+}
+
+export function dateTimeSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[] {
+  const locale = currentUiLocale();
+  return [
+    dateFormatSubmenu(ctx),
+    choiceSubmenu(ctx, {
+      id: 'timeFormat',
+      title: formatColumnMenuMessage(ctx.translate, 'base.grid.column.menu.timeFormat'),
+      values: BASE_TIME_FORMATS,
+      current: settingsOf(ctx.column).timeFormat,
+      label: value => formatOptionLabel(ctx, `base.grid.format.time.${value}`),
+      patch: timeFormat => ({ timeFormat }),
+      // 示例只写钟点：日期格式由上一项管。
+      example: timeFormat => formatClockText(SAMPLE_MOMENT, timeFormat, locale),
+    }),
+  ];
+}
+
+export function urlSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[] {
+  return [
+    choiceSubmenu(ctx, {
+      id: 'urlDisplay',
+      title: displayAsTitle(ctx),
+      values: BASE_URL_DISPLAYS,
+      current: settingsOf(ctx.column).urlDisplay,
+      label: value => formatOptionLabel(ctx, `base.grid.format.url.${value}`),
+      patch: urlDisplay => ({ urlDisplay }),
+    }),
+  ];
+}
+
+export function colorSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[] {
+  return [
+    choiceSubmenu(ctx, {
+      id: 'colorDisplay',
+      title: displayAsTitle(ctx),
+      values: BASE_COLOR_DISPLAYS,
+      current: settingsOf(ctx.column).colorDisplay,
+      label: value => formatOptionLabel(ctx, `base.grid.format.color.${value}`),
+      patch: colorDisplay => ({ colorDisplay }),
+    }),
+  ];
+}
+
+export function recurrenceSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[] {
+  return [
+    choiceSubmenu(ctx, {
+      id: 'recurrenceDisplay',
+      title: displayAsTitle(ctx),
+      values: BASE_RECURRENCE_DISPLAYS,
+      current: settingsOf(ctx.column).recurrenceDisplay,
+      label: value => formatOptionLabel(ctx, `base.grid.format.recurrence.${value}`),
+      patch: recurrenceDisplay => ({ recurrenceDisplay }),
+    }),
+  ];
 }
 
 export function autonumberSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[] {

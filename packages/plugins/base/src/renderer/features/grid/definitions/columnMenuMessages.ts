@@ -32,6 +32,15 @@ export const COLUMN_MENU_MESSAGES_ZH = {
   'base.grid.column.menu.ratingMax': '上限',
   'base.grid.column.menu.editOptions': '编辑选项…',
   'base.grid.column.menu.numbering': '编号设置…',
+  'base.grid.column.menu.abbreviate': '大数缩写',
+  'base.grid.column.menu.dateFormat': '日期格式',
+  'base.grid.column.menu.timeFormat': '时间格式',
+  'base.grid.column.menu.displayAs': '显示为',
+  'base.grid.column.menu.ratingIcon': '图标',
+  'base.grid.column.menu.relationTarget': '关联到：{table}',
+  'base.grid.column.menu.relationAnyTarget': '关联到：任意表',
+  'base.grid.column.menu.relationTargetDeleted': '关联的表已删除',
+  'base.grid.column.menu.relationTargetLoading': '关联到：…',
 } as const;
 
 export type ColumnMenuMessageKey = keyof typeof COLUMN_MENU_MESSAGES_ZH;
@@ -62,6 +71,15 @@ export const COLUMN_MENU_MESSAGES_EN: Readonly<Record<ColumnMenuMessageKey, stri
   'base.grid.column.menu.ratingMax': 'Maximum',
   'base.grid.column.menu.editOptions': 'Edit options…',
   'base.grid.column.menu.numbering': 'Numbering…',
+  'base.grid.column.menu.abbreviate': 'Abbreviate large numbers',
+  'base.grid.column.menu.dateFormat': 'Date format',
+  'base.grid.column.menu.timeFormat': 'Time format',
+  'base.grid.column.menu.displayAs': 'Show as',
+  'base.grid.column.menu.ratingIcon': 'Icon',
+  'base.grid.column.menu.relationTarget': 'Links to: {table}',
+  'base.grid.column.menu.relationAnyTarget': 'Links to: any table',
+  'base.grid.column.menu.relationTargetDeleted': 'Linked table was deleted',
+  'base.grid.column.menu.relationTargetLoading': 'Links to: …',
 };
 
 export function formatColumnMenuMessage(

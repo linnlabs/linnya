@@ -9,12 +9,16 @@ import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   autonumberSettings,
   choiceSettings,
+  colorSettings,
   currencySettings,
-  multiSelectSettings,
+  dateSettings,
+  dateTimeSettings,
   numberSettings,
   percentSettings,
   ratingSettings,
+  recurrenceSettings,
   textSettings,
+  urlSettings,
 } from './columnMenuSettings';
 
 /** 生成某一列专属菜单项时能用到的信息。 */
@@ -96,22 +100,22 @@ export const COLUMN_MENU_TYPES: Readonly<Record<BaseColumnTypeId, ColumnMenuType
   currency: { special: editable(currencySettings), sort: 'number' },
   percent: { special: editable(percentSettings), sort: 'number' },
   rating: { special: editable(ratingSettings), sort: 'number' },
-  date: { special: NO_SPECIAL, sort: 'date' },
-  datetime: { special: NO_SPECIAL, sort: 'date' },
+  date: { special: editable(dateSettings), sort: 'date' },
+  datetime: { special: editable(dateTimeSettings), sort: 'date' },
   checkbox: { special: NO_SPECIAL, sort: 'checkbox' },
-  url: { special: NO_SPECIAL, sort: 'alpha' },
+  url: { special: editable(urlSettings), sort: 'alpha' },
   phone: { special: NO_SPECIAL, sort: 'digits' },
   email: { special: NO_SPECIAL, sort: 'alpha' },
-  color: { special: NO_SPECIAL, sort: null },
+  color: { special: editable(colorSettings), sort: null },
   autonumber: { special: editable(autonumberSettings), sort: 'number' },
   select: { special: editable(choiceSettings), sort: 'option' },
-  multi_select: { special: editable(multiSelectSettings), sort: null },
+  multi_select: { special: editable(choiceSettings), sort: null },
   status: { special: editable(choiceSettings), sort: 'option' },
   relation: { special: NO_SPECIAL, sort: null },
   image: { special: NO_SPECIAL, sort: null },
   file: { special: fileSpecial, sort: 'alpha' },
   assignee: { special: NO_SPECIAL, sort: null },
-  recurrence: { special: NO_SPECIAL, sort: 'recurrence' },
+  recurrence: { special: editable(recurrenceSettings), sort: 'recurrence' },
 };
 
 export function columnMenuSpecialItems(

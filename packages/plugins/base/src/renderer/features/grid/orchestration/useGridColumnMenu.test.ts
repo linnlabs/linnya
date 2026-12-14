@@ -1,94 +1,11 @@
 // @vitest-environment jsdom
-import type {
-  BaseColumnMutation,
-  BaseColumnOperations,
-  BaseColumnPreview,
-  BaseRowWindowSource,
-  BaseViewLayoutTarget,
-} from '@plugin/base/shared';
-import { computed, effectScope, ref } from 'vue';
+import type { BaseViewLayoutTarget } from '@plugin/base/shared';
+import { computed, ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
-import type { GridColumnSettingCommand } from '../definitions/columnMenuTypes';
-import { defaultGridMessageTranslate } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
-import { buildColumnMenuOptions } from '../functions/columnMenuOptions';
 import type { TableUndoStep } from '../functions/tableUndoStack';
+import { createColumnOpsHarness, setupColumnMenuWithHistory } from '../testing/columnMenuHarness';
 import { useGridColumnMenu } from './useGridColumnMenu';
-import { clearTableUndoHistory, useTableUndoHistory } from './useTableUndoHistory';
-
-function createColumnOpsHarness(overrides?: Partial<BaseColumnOperations>) {
-  const applied: BaseColumnMutation[] = [];
-  let revision = 3;
-  let previewCalls = 0;
-
-  const columnOperations: BaseColumnOperations = {
-    readRoles: async () => ({ ok: true, result: {} }),
-    setRoles: async () => {
-      revision += 1;
-      return { ok: true, result: { revision, roles: {} } };
-    },
-    listTags: async () => [{ id: 'tag_1', name: '任务' }],
-    previewType: async req => {
-      previewCalls += 1;
-      const preview: BaseColumnPreview = {
-        expectedLayoutRevision: revision,
-        definitionRevision: previewCalls,
-        impactKey: `impact_${previewCalls}`,
-        type: req.type,
-        affected: previewCalls === 1 ? 12 : 15,
-        cleared: previewCalls === 1 ? 2 : 3,
-        samples: [{ object: { kind: 'record', id: 'r0' }, from: '面议', to: null }],
-      };
-      return { ok: true, result: preview };
-    },
-    apply: async req => {
-      applied.push(req);
-      revision += 1;
-      if (req.kind === 'undo') {
-        return { ok: true, result: { columnId: 'c1', revision, changeId: null } };
-      }
-      return {
-        ok: true,
-        result: {
-          columnId: req.kind === 'create' ? 'c_new' : req.columnId,
-          revision,
-          changeId: `chg_${applied.length}`,
-        },
-      };
-    },
-    ...overrides,
-  };
-
-  const source: BaseRowWindowSource = {
-    layoutTarget: { viewId: 'v1', expectedLayoutRevision: revision },
-    columnOperations,
-    operations: {
-      addRow: async () => ({ ok: true, result: { rowId: 'r_new', version: 1 } }),
-      deleteRow: async req => ({ ok: true, result: { rowId: req.rowId, version: 2 } }),
-      moveRow: async req => ({ ok: true, result: { rowId: req.rowId, version: 2 } }),
-      writeCells: async () => ({ ok: true, result: [] }),
-      saveViewColumns: async () => ({ ok: true, result: { viewId: 'v1', revision: ++revision } }),
-    },
-    readWindow: async () => ({ start: 0, rows: [], nextCursor: null }),
-    count: async () => 0,
-    locate: async () => null,
-    subscribe: () => () => {},
-    writeCell: async req => ({
-      ok: true,
-      result: { rowId: req.rowId, columnId: req.columnId, version: req.expectedVersion + 1 },
-    }),
-  };
-
-  return {
-    source,
-    applied,
-    getRevision: () => revision,
-    setRevision: (next: number) => {
-      revision = next;
-    },
-    getPreviewCalls: () => previewCalls,
-  };
-}
 
 describe('useGridColumnMenu', () => {
   const columns: readonly BaseGridColumn[] = [
@@ -333,68 +250,8 @@ describe('useGridColumnMenu', () => {
   });
 
   describe('settings changed straight from the column menu', () => {
-    /** 搭一张表：列头菜单 + 表级撤销历史，与网格里的接法相同（撤销步交给历史记录）。 */
     function setup(column: BaseGridColumn) {
-      const harness = createColumnOpsHarness();
-      let target: BaseViewLayoutTarget = { viewId: 'v1', expectedLayoutRevision: 3 };
-      // 撤销历史从数据源的 layoutTarget 读当前布局版本，写成功后一并换成新版本。
-      const source = ref<BaseRowWindowSource>(harness.source);
-      const updateLayoutRevision = (revision: number) => {
-        target = { ...target, expectedLayoutRevision: revision };
-        source.value = { ...source.value, layoutTarget: target };
-      };
-      const scope = effectScope();
-      const { menu, history } = scope.run(() => {
-        const history = useTableUndoHistory({
-          containerId: ref('base_menu'),
-          source,
-          updateLayoutRevision,
-        });
-        const menu = useGridColumnMenu({
-          source,
-          containerId: ref('base_menu'),
-          resolvedColumns: computed(() => [columns[0], column]),
-          hiddenColumns: computed(() => []),
-          getLayoutTarget: () => target,
-          updateLayoutRevision,
-          hideColumn: async () => true,
-          restoreHiddenColumn: async () => true,
-          refreshWindow: vi.fn(),
-          onRecordColumnUndo: step => history.recordStep(step),
-        });
-        return { menu, history };
-      })!;
-      const anchor = document.createElement('button');
-
-      /** 打开这一列的菜单，按菜单项 id 取它的命令（与菜单组件拿到的是同一份）。 */
-      function commandOf(id: string): GridColumnSettingCommand {
-        expect(menu.openColumnMenu(column.id, anchor)).toBe(true);
-        const command = buildColumnMenuOptions({
-          column,
-          columnActions: menu.openMenuActions.value,
-          queryActions: menu.openMenuQueryActions.value,
-          canCreateAiColumn: false,
-          hasGenerationPort: false,
-          generationHeaderState: null,
-          pendingFileLinks: { count: 0, confirmLabel: '' },
-          translate: defaultGridMessageTranslate,
-        }).commands.get(`special:${id}`);
-        if (command?.kind !== 'format' && command?.kind !== 'display' && command?.kind !== 'editColumn') {
-          throw new Error(`菜单里没有设置项 ${id}`);
-        }
-        return command;
-      }
-
-      return {
-        harness,
-        menu,
-        history,
-        commandOf,
-        dispose: () => {
-          scope.stop();
-          clearTableUndoHistory('base_menu');
-        },
-      };
+      return setupColumnMenuWithHistory(column, [columns[0]]);
     }
 
     it('switches number decimals, undoes back to the old format, and ignores clicks on the current choice', async () => {

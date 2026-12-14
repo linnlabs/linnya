@@ -26,26 +26,26 @@ interface ExpectedMenu {
 const EXPECTED: Readonly<Record<BaseColumnTypeId, ExpectedMenu>> = {
   text: { special: ['wrap'], sort: true, filter: true, group: true, generation: 'submenu' },
   number: { special: ['numberFormat'], sort: true, filter: true, group: true, generation: null },
-  currency: { special: ['currency', 'decimals'], sort: true, filter: true, group: true, generation: null },
-  percent: { special: ['decimals'], sort: true, filter: true, group: true, generation: null },
-  rating: { special: ['ratingMax'], sort: true, filter: true, group: true, generation: null },
-  date: { special: [], sort: true, filter: true, group: true, generation: null },
-  datetime: { special: [], sort: true, filter: true, group: true, generation: null },
+  currency: { special: ['currency', 'decimals', 'grouping'], sort: true, filter: true, group: true, generation: null },
+  percent: { special: ['decimals', 'percentDisplay'], sort: true, filter: true, group: true, generation: null },
+  rating: { special: ['ratingMax', 'ratingIcon'], sort: true, filter: true, group: true, generation: null },
+  date: { special: ['dateFormat'], sort: true, filter: true, group: true, generation: null },
+  datetime: { special: ['dateFormat', 'timeFormat'], sort: true, filter: true, group: true, generation: null },
   checkbox: { special: [], sort: true, filter: true, group: true, generation: null },
-  url: { special: [], sort: true, filter: true, group: true, generation: 'submenu' },
+  url: { special: ['urlDisplay'], sort: true, filter: true, group: true, generation: 'submenu' },
   phone: { special: [], sort: true, filter: true, group: true, generation: null },
   email: { special: [], sort: true, filter: true, group: true, generation: null },
-  color: { special: [], sort: false, filter: true, group: false, generation: null },
+  color: { special: ['colorDisplay'], sort: false, filter: true, group: false, generation: null },
   autonumber: { special: ['numbering'], sort: true, filter: true, group: false, generation: null },
   select: { special: ['choiceDisplay', 'editOptions'], sort: true, filter: true, group: true, generation: 'submenu' },
-  multi_select: { special: ['editOptions'], sort: false, filter: true, group: true, generation: 'submenu' },
+  multi_select: { special: ['choiceDisplay', 'editOptions'], sort: false, filter: true, group: true, generation: 'submenu' },
   status: { special: ['choiceDisplay', 'editOptions'], sort: true, filter: true, group: true, generation: 'submenu' },
   relation: { special: [], sort: false, filter: true, group: true, generation: null },
   image: { special: [], sort: false, filter: true, group: false, generation: 'image' },
   // 文件列的“确认整列链接”只在还有待确认链接时出现，见下一条用例。
   file: { special: [], sort: true, filter: true, group: false, generation: 'submenu' },
   assignee: { special: [], sort: false, filter: true, group: false, generation: null },
-  recurrence: { special: [], sort: true, filter: true, group: false, generation: null },
+  recurrence: { special: ['recurrenceDisplay'], sort: true, filter: true, group: false, generation: null },
 };
 
 const SORT_LABELS: Readonly<Record<BaseColumnTypeId, readonly [string, string] | null>> = {
@@ -200,5 +200,43 @@ describe('column menu composition by column type', () => {
     const menu = menuFor(column, { pendingFileLinks: { count: 2, confirmLabel: '确认整列链接' } });
     expect(sectionsOf(menu.options)[0]).toEqual(['special-file-confirm']);
     expect(menu.commands.get('special:file-confirm')).toEqual({ kind: 'confirmFileLinks' });
+  });
+});
+
+describe('format submenu examples', () => {
+  /** 子菜单里每项的“名称 + 右侧示例”，示例用 2026-12-14、14:30、1234567.891。 */
+  function submenuRows(column: BaseGridColumn, submenuClass: string): string[] {
+    const submenu = menuFor(column).options.find(
+      option => option.className === `base-grid__menu-opt--special-${submenuClass}`
+    );
+    return (submenu?.children ?? []).filter(child => !child.isSeparator).map(child =>
+      [child.text, child.shortcut].filter(Boolean).join(' ')
+    );
+  }
+
+  it('shows each date and time format with the same sample day and time as the confirmed preview', () => {
+    const datetime: BaseGridColumn = { id: 'c_dt', label: '开始', type: 'datetime', width: 160 };
+    expect(submenuRows(datetime, 'dateFormat')).toEqual([
+      '标准 2026-12-14',
+      '斜杠 2026/12/14',
+      '长格式 2026年12月14日',
+      '美式 12/14/2026',
+      '欧式 14/12/2026',
+      '相对 今天 / 3 天后',
+    ]);
+    expect(submenuRows(datetime, 'timeFormat')).toEqual(['24 小时 14:30', '12 小时 下午 2:30']);
+  });
+
+  it('lists abbreviation next to the thousands separator with its sample', () => {
+    const budget: BaseGridColumn = { id: 'c_n', label: '预算', type: 'number', width: 160 };
+    expect(submenuRows(budget, 'numberFormat')).toEqual([
+      '自动 1234567.891',
+      '整数 1234568',
+      '1 位小数 1234567.9',
+      '2 位小数 1234567.89',
+      '千分位',
+      '大数缩写 123.5万',
+      '更多格式…',
+    ]);
   });
 });
