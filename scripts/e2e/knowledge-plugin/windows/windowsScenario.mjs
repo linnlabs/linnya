@@ -542,6 +542,7 @@ try {
   if (application) {
     try {
       await application.stop();
+      assert.equal(application.child.exitCode, 0, '知识库验收结束后 Desktop 应正常退出');
     } catch (error) {
       failed ??= error;
     }

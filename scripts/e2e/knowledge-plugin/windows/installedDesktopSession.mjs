@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { connectCdp } from '../../../development/features/desktop-probe/infrastructure/cdpClient.mjs';
+import { connectCdp, requestWindowClose } from '../../../development/features/desktop-probe/infrastructure/cdpClient.mjs';
 
 export async function until(read, ready, label, timeout = 120_000) {
   const deadline = Date.now() + timeout;
@@ -159,7 +159,7 @@ export async function launchInstalledDesktop(executable, root) {
     async stop() {
       try {
         if (child.exitCode === null && child.signalCode === null) {
-          if (cdp?.connected) await this.evaluate('void window.electronAPI.windowAction("close")');
+          if (cdp?.connected) await requestWindowClose(cdp, 120_000);
           else child.kill();
           await Promise.race([
             exited,

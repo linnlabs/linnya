@@ -71,6 +71,7 @@
 - `pnpm run test:desktop-probe:idle` 让真实隐藏实例空闲 10 分钟，验证帧率、定时器和截图。
 - `node scripts/development/features/desktop-probe/acceptance/model-retention.acceptance.mjs` 在隐藏实例注册合成模型，核对重启保留凭据、缺凭据时模型仍在但不可用、重启不能清空或重建已回收的实例。只检查凭据文件是否存在，不采集内容。
 - 场景脚本复用 CDP 与动作模块。交互回归继续走真实应用的正式导航、读写和持久化合同。
+- 由页面发起关窗的场景使用 [requestWindowClose](./infrastructure/cdpClient.mjs)。Main 可能在 CDP 回执送达前销毁页面，只有已发出的关窗请求允许对端先断开。场景仍须在清理前独立验证 Desktop 正常退出，重启场景还要核对恢复后的界面。普通求值、发送前断连、主动断开、协议错误和超时仍报错。
 
 探针位于开发脚本层，产品代码与安装包不依赖它。Electron 升级时先跑玩具验收检查窗口拦截、调试协议与截图行为。
 
