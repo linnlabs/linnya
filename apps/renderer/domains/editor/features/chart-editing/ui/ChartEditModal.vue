@@ -69,9 +69,11 @@
                   :model-value="comboSeriesType(index)"
                   :options="comboTypeOptions"
                   variant="minimal"
+                  :bordered="false"
                   font-size="var(--font-size-footnote)"
                   use-portal-to-body
                   show-selected-checkmark
+                  :class-names="{ trigger: 'chart-edit-modal__series-type-trigger' }"
                   :trigger-aria-label="editorMessage('editor.chart.grid.seriesType')"
                   @update:model-value="value => onComboTypeChange(index, value)"
                 />
@@ -234,10 +236,11 @@ const tabs = computed(() => [
   { id: 'data', label: editorMessage('editor.chart.editor.tab.data') },
   { id: 'source', label: editorMessage('editor.chart.editor.tab.source') },
 ])
+// CustomSelect 触发按钮读取选中项的 text 字段；若只写 label 会导致列头按钮只剩箭头无文字。
 const comboTypeOptions = computed<CustomSelectOption<ComboSeriesType>[]>(() => [
-  { value: 'bar', label: editorMessage('editor.chart.type.bar') },
-  { value: 'line', label: editorMessage('editor.chart.type.line') },
-  { value: 'area', label: editorMessage('editor.chart.type.area') },
+  { value: 'bar', text: editorMessage('editor.chart.type.bar') },
+  { value: 'line', text: editorMessage('editor.chart.type.line') },
+  { value: 'area', text: editorMessage('editor.chart.type.area') },
 ])
 const dataGrid = ref<DataGridExposed | null>(null)
 const sourceHost = ref<HTMLElement | null>(null)

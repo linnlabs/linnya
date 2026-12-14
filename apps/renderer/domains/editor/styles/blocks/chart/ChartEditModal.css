@@ -114,8 +114,20 @@
   overflow-wrap: anywhere;
 }
 
-.chart-edit-modal__series-type {
+/* CustomSelect 默认 width: 100%，在表格列头 flex 行里会撑满整格并把系列名输入框挤出单元格；
+   改为按内容宽度收缩，并收紧箭头间距，使类型按钮与系列名输入框在同一列头内完整可见且可点。 */
+.chart-edit-modal .chart-edit-modal__series-type {
+  --linnya-ui-select-arrow-inset: var(--space-1);
+  --linnya-ui-select-arrow-gap: var(--space-1);
+
+  width: auto;
   flex-shrink: 0;
+}
+
+.chart-edit-modal .chart-edit-modal__series-type .chart-edit-modal__series-type-trigger {
+  min-width: 0;
+  height: var(--control-height-sm);
+  padding-left: var(--space-1-5);
 }
 
 .chart-edit-modal__diagnostic {
