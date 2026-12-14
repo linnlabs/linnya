@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { defaultGridMessageTranslate } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { buildColumnMenuOptions, type ColumnMenuOptionsInput } from './columnMenuOptions';
+import { columnSortLabels } from './columnMenuRegistry';
 import { buildColumnMenuActions, buildColumnMenuQueryActions } from './gridColumnMenu';
+import { isColumnSortable } from './gridViewQuery';
 
 type Generation = 'submenu' | 'image' | null;
 
@@ -40,6 +42,30 @@ const EXPECTED: Readonly<Record<BaseColumnTypeId, ExpectedMenu>> = {
   file: { special: [], sort: true, filter: true, group: false, generation: 'submenu' },
   assignee: { special: [], sort: false, filter: true, group: false, generation: null },
   recurrence: { special: [], sort: true, filter: true, group: false, generation: null },
+};
+
+const SORT_LABELS: Readonly<Record<BaseColumnTypeId, readonly [string, string] | null>> = {
+  text: ['A → Z', 'Z → A'],
+  url: ['A → Z', 'Z → A'],
+  email: ['A → Z', 'Z → A'],
+  file: ['A → Z', 'Z → A'],
+  color: ['A → Z', 'Z → A'],
+  number: ['1 → 9', '9 → 1'],
+  currency: ['1 → 9', '9 → 1'],
+  percent: ['1 → 9', '9 → 1'],
+  rating: ['1 → 9', '9 → 1'],
+  autonumber: ['1 → 9', '9 → 1'],
+  phone: ['0 → 9', '9 → 0'],
+  date: ['最早 → 最晚', '最晚 → 最早'],
+  datetime: ['最早 → 最晚', '最晚 → 最早'],
+  checkbox: ['未勾选在前', '已勾选在前'],
+  select: ['按选项顺序', '按选项倒序'],
+  status: ['按选项顺序', '按选项倒序'],
+  recurrence: ['下次执行最早在前', '下次执行最晚在前'],
+  multi_select: null,
+  relation: null,
+  image: null,
+  assignee: null,
 };
 
 function menuFor(column: BaseGridColumn, overrides: Partial<ColumnMenuOptionsInput> = {}) {
@@ -104,6 +130,16 @@ describe('column menu composition by column type', () => {
       if (leaf.isSeparator || leaf.value === 'gen:submenu') continue;
       expect(menu.commands.has(String(leaf.value))).toBe(true);
     }
+  });
+
+  it.each(BASE_COLUMN_TYPE_IDS)('%s column sort items say how that type orders values', type => {
+    const column: BaseGridColumn = { id: 'c1', label: '列', type, width: 140 };
+    const labels = buildColumnMenuQueryActions({ column, translate: defaultGridMessageTranslate })
+      .filter(item => item.id === 'sortAsc' || item.id === 'sortDesc')
+      .map(item => item.label);
+    expect(labels).toEqual(SORT_LABELS[type] ?? []);
+    // 说法登记与后端校验用的能力表必须一致：能排序的都有说法，不能排序的都没有。
+    expect(columnSortLabels(type, defaultGridMessageTranslate) !== null).toBe(isColumnSortable(type));
   });
 
   it('puts the file confirmation first while links still wait for confirmation', () => {

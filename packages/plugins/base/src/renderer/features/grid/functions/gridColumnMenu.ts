@@ -20,6 +20,7 @@ import type {
   GridColumnMenuQueryActionItem,
 } from '../definitions/columnMenuTypes';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { columnSortLabels } from './columnMenuRegistry';
 import {
   getAvailableComparisonsForColumn,
   isColumnGroupable,
@@ -397,16 +398,19 @@ export function buildColumnMenuQueryActions(params: {
   const items: GridColumnMenuQueryActionItem[] = [];
   const primarySort = params.sorts?.[0];
 
-  if (isColumnSortable(params.column.type)) {
+  const sortLabels = isColumnSortable(params.column.type)
+    ? columnSortLabels(params.column.type, translate)
+    : null;
+  if (sortLabels) {
     items.push(
       {
         id: 'sortAsc',
-        label: formatGridMessage(translate, 'base.grid.column.menu.sortAsc'),
+        label: sortLabels.asc,
         active: primarySort?.columnId === params.column.id && primarySort.direction === 'asc',
       },
       {
         id: 'sortDesc',
-        label: formatGridMessage(translate, 'base.grid.column.menu.sortDesc'),
+        label: sortLabels.desc,
         active: primarySort?.columnId === params.column.id && primarySort.direction === 'desc',
       }
     );

@@ -3,6 +3,7 @@ import type { BaseFilter, BaseSort, BaseView, BaseViewOrder } from '@plugin/base
 import { createApp, h, nextTick, ref } from 'vue';
 import { describe, expect, it } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { buildColumnMenuQueryActions } from '../functions/gridColumnMenu';
 import BaseGridViewToolbar from './BaseGridViewToolbar.vue';
 
 describe('BaseGridViewToolbar', () => {
@@ -161,6 +162,16 @@ describe('BaseGridViewToolbar', () => {
       }
       expect(sortsRef.value).toHaveLength(3);
       expect(sortsRef.value.map(s => s.columnId)).toEqual(['c_text', 'c_num', 'c_date']);
+      // 每行方向的说法跟着该行的列类型走，与列头菜单的排序两项是同一套文字。
+      const directionTexts = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-sort-column-id] .base-grid-toolbar__sort-dir')
+      ).map(el => el.textContent?.trim());
+      const menuSortLabels = sortsRef.value.map(sort => {
+        const column = allColumns.find(col => col.id === sort.columnId)!;
+        return buildColumnMenuQueryActions({ column }).find(item => item.id === 'sortAsc')?.label;
+      });
+      expect(directionTexts).toEqual(['A → Z', '1 → 9', '最早 → 最晚']);
+      expect(directionTexts).toEqual(menuSortLabels);
       expect(document.querySelector<HTMLButtonElement>('[data-sort-add="true"]')?.disabled).toBe(
         true
       );
