@@ -62,4 +62,27 @@ describe('搜索相关度与原文高亮', () => {
     ]);
     expect(matchesSearchQuery(['邮件箱'], 'yx', { subsequence: true })).toBe(false);
   });
+
+  it('看不见的别名只按词首、至少两个字符命中，汉字查询照常', () => {
+    const number = { aliases: ['Number', 'number'] };
+    const checkbox = { aliases: ['Checkbox', 'checkbox'] };
+    expect(matchesSearchQuery(['数字'], 'b', number)).toBe(false);
+    expect(matchesSearchQuery(['复选框'], 'b', checkbox)).toBe(false);
+    expect(matchesSearchQuery(['数字'], 'n', number)).toBe(false);
+    expect(matchesSearchQuery(['数字'], 'nu', number)).toBe(true);
+    expect(matchesSearchQuery(['复选框'], 'box', checkbox)).toBe(false);
+    expect(matchesSearchQuery(['复选框'], 'check', checkbox)).toBe(true);
+    // 看得见的文字仍按包含和拼音命中
+    expect(matchesSearchQuery(['货币'], 'b', { aliases: ['Currency'] })).toBe(true);
+    // 分隔符、小写转大写和连续汉字的第一个字都算词首
+    expect(matchesSearchQuery(['多选'], 'select', { aliases: ['multi_select'] })).toBe(true);
+    expect(matchesSearchQuery(['代码块'], 'block', { aliases: ['codeBlock'] })).toBe(true);
+    expect(matchesSearchQuery(['代码块'], 'lock', { aliases: ['codeBlock'] })).toBe(false);
+    expect(matchesSearchQuery(['Formula'], 'gongshi', { aliases: ['LaTeX 公式'] })).toBe(true);
+    expect(matchesSearchQuery(['Formula'], 'shi', { aliases: ['LaTeX 公式'] })).toBe(false);
+    expect(matchesSearchQuery(['Citation'], '文献', { aliases: ['参考文献'] })).toBe(true);
+    // 跳字也要从词首起步
+    expect(matchesSearchQuery(['代码块'], 'cblk', { subsequence: true, aliases: ['codeBlock'] })).toBe(true);
+    expect(matchesSearchQuery(['代码块'], 'ock', { subsequence: true, aliases: ['codeBlock'] })).toBe(false);
+  });
 });

@@ -5,7 +5,8 @@ function optionMatches<Value extends CustomSelectOptionValue>(
   option: CustomSelectOption<Value>,
   query: string,
 ): boolean {
-  return matchesSearchQuery([option.text ?? option.label ?? '', ...(option.keywords ?? [])], query);
+  // keywords 不显示，只作别名按词首命中，避免看不见的英文名让无关选项出现在结果里。
+  return matchesSearchQuery([option.text ?? option.label ?? ''], query, { aliases: option.keywords ?? [] });
 }
 
 /**

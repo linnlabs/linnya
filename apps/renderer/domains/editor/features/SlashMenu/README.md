@@ -61,7 +61,7 @@ src/
 
 [条目清单](./definitions/slashMenuItems.js)与它引入的[图表条目](../../blocks/ChartBlock/menu/chartSlashItems.ts)负责提供中文名称和同义词。补充“数学”“文献”等搜索入口只改条目的 `aliases`，拼音由中文推导，不另存全拼或首字母。
 
-[匹配函数](./functions/matchSlashMenuItem.ts)把标题、标识、快捷符号和别名交给 Renderer UI 的[文本搜索](../../../../../../packages/renderer-ui/docs/usage-guide.md#文本搜索)。短命令允许跳字，例如“cblk”找到代码块。匹配只决定条目是否出现，分组和顺序仍由斜杠扩展控制。
+[匹配函数](./functions/matchSlashMenuItem.ts)把菜单里看得见的标题和快捷符号、看不见的标识和别名分开交给 Renderer UI 的[文本搜索](../../../../../../packages/renderer-ui/docs/usage-guide.md#文本搜索)。标识和别名只按词首命中，单个字母只看标题和它的拼音。短命令允许跳字，例如“cblk”找到代码块。匹配只决定条目是否出现，分组和顺序仍由斜杠扩展控制。
 
 ## 定位与动效（当前实现）
 
