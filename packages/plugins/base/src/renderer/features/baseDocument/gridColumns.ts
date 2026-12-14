@@ -17,7 +17,6 @@ export function gridColumns(layout: BaseLayout, visible: readonly BaseColumn[], 
     choiceDisplay: col.choiceDisplay,
     options: col.options,
     generation: col.generation,
-    multiline: col.settings?.multiline,
   });
   return {
     columns: visible.map(project),

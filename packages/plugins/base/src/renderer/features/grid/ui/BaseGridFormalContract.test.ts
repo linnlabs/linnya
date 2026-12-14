@@ -63,7 +63,7 @@ describe('BaseGrid formal page prop contract', () => {
       },
     ];
     const columns: readonly BaseGridColumn[] = [
-      { id: 'title', label: '标题', type: 'text', width: 160, tagId: 't1', multiline: true },
+      { id: 'title', label: '标题', type: 'text', width: 160, tagId: 't1', settings: { multiline: true } },
       {
         id: 'status',
         label: '状态',

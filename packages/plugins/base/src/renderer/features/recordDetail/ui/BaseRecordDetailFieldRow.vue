@@ -195,7 +195,7 @@ function onActivateKeydown(event: KeyboardEvent): void {
         :multiline="
           shouldUseMultilineEditor({
             registration,
-            columnMultiline: entry.column.settings?.multiline ?? entry.column.multiline,
+            columnMultiline: entry.column.settings?.multiline,
             rowHeight: 56,
             draft: editSession.draft,
           })

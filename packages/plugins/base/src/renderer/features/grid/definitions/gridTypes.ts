@@ -51,7 +51,6 @@ export interface BaseGridColumn {
   readonly type: BaseColumnTypeId;
   readonly width: number;
   readonly readonly?: boolean;
-  readonly multiline?: boolean;
   readonly settings?: BaseColumnFormat;
   readonly tagId?: string;
   readonly targetTagId?: string;

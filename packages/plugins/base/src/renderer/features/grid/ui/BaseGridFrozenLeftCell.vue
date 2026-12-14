@@ -154,7 +154,7 @@ const isPopoverEditing = computed(() =>
     :data-image-drop-active="isImageDropTarget ? 'true' : undefined"
     :data-issue="issueMessage ? 'true' : undefined"
     :data-text-single-line="
-      column.type === 'text' && (column.settings?.multiline ?? column.multiline) === false
+      column.type === 'text' && column.settings?.multiline === false
         ? 'true'
         : undefined
     "
@@ -173,7 +173,7 @@ const isPopoverEditing = computed(() =>
       :multiline="
         shouldUseMultilineEditor({
           registration,
-          columnMultiline: column.settings?.multiline ?? column.multiline,
+          columnMultiline: column.settings?.multiline,
           rowHeight,
           draft: editSession.draft,
         })

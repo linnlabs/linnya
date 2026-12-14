@@ -479,7 +479,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       { id: 'c0', label: '标题', type: 'text', width: 180 },
       { id: 'c1', label: '金额', type: 'number', width: 120 },
       { id: 'c2', label: '状态', type: 'text', width: 120 },
-      { id: 'c3', label: '详细说明', type: 'text', width: 220, multiline: true },
+      { id: 'c3', label: '详细说明', type: 'text', width: 220, settings: { multiline: true } },
       { id: 'c4', label: '封面图', type: 'image', width: 140 },
     ];
     const table: BaseGridTableSource = {

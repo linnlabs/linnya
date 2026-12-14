@@ -220,7 +220,7 @@ function hasRectEdge(
       "
       :data-text-single-line="
         entry.column.type === 'text' &&
-        (entry.column.settings?.multiline ?? entry.column.multiline) === false
+        entry.column.settings?.multiline === false
           ? 'true'
           : undefined
       "
@@ -244,7 +244,7 @@ function hasRectEdge(
         :multiline="
           shouldUseMultilineEditor({
             registration: entry.registration,
-            columnMultiline: entry.column.settings?.multiline ?? entry.column.multiline,
+            columnMultiline: entry.column.settings?.multiline,
             rowHeight: props.rowHeight,
             draft: props.editSession.draft,
           })

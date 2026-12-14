@@ -293,7 +293,7 @@ function handleSubmit(): void {
         <template v-if="!clearValue">
           <CustomTextarea
             control-class="base-table-text-control"
-            v-if="activeColumn.type === 'text' && (activeColumn.settings?.multiline ?? activeColumn.multiline) === true"
+            v-if="activeColumn.type === 'text' && activeColumn.settings?.multiline === true"
             :model-value="textDraft"
             :placeholder="tGrid('base.grid.batch.editTextPlaceholder')"
             :disabled="submitting"

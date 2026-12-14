@@ -55,7 +55,7 @@ export function createAllTypesDevPreset(options: {
     : STATUS_OPTIONS.map(opt => opt.id ?? null);
 
   const columns: readonly BaseGridColumn[] = [
-    { id: 'c0', label: '任务标题', type: 'text', width: 196, multiline: true, tagId: 'tag_dev' },
+    { id: 'c0', label: '任务标题', type: 'text', width: 196, settings: { multiline: true }, tagId: 'tag_dev' },
     { id: 'c1', label: '预算', type: 'number', width: 110, tagId: 'tag_dev' },
     { id: 'c2', label: '状态', type: 'status', width: 132, options: activeStatusOptions, tagId: 'tag_dev' },
     { id: 'c3', label: '优先级', type: 'select', width: 112, options: PRIORITY_OPTIONS, tagId: 'tag_dev' },

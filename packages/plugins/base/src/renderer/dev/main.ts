@@ -186,7 +186,6 @@ const fixture = createDevGridFixture({
             ? {
                 ...col,
                 settings: change.settings,
-                multiline: change.settings.multiline,
               }
             : col
         );
@@ -243,7 +242,7 @@ const initialColumns: BaseGridColumn[] = r8Enhanced
         label: index === 0 ? '标题' : index % 2 === 1 ? `数值 ${index}` : `文本 ${index}`,
         type: index > 0 && index % 2 === 1 ? 'number' : 'text',
         width: index === 0 ? 180 : BASE_GRID_DEFAULT_COLUMN_WIDTH,
-        multiline: index > 0 && index % 2 === 0,
+        settings: { multiline: index > 0 && index % 2 === 0 },
         readonly: readonlyColumnId === id,
         tagId: 'tag_dev',
       };
