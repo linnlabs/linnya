@@ -7,6 +7,7 @@ import {
   blockEventsToDocJson,
   blockEventsToRootBlockNodes,
   buildTableRowsFromTableModel,
+  hydrateMarkdownInlineProjectionCitations,
 } from './index'
 
 /** 能表达段落、但没有 horizontalRuleBlock 的最小 Schema。 */
@@ -305,6 +306,86 @@ describe('markdownRuntime materializer', () => {
       expect(() => blockEventsToDocJson([event], schemaWithoutHorizontalRule)).toThrow('水平分割线')
       expect(() => blockEventToRootBlockNode(event, schemaWithoutHorizontalRule)).toThrow('水平分割线')
       expect(() => blockEventsToRootBlockNodes([event], schemaWithoutHorizontalRule)).toThrow('水平分割线')
+    })
+  })
+
+  describe('citation projection hydration', () => {
+    it('merges split text fragments before hydrating citations across paragraphs and tables while skipping code', () => {
+      let nextId = 1
+      const hydration = {
+        iz8bq6: {
+          sourceType: 'web' as const,
+          url: 'https://example.com/tides',
+          title: '海岸年鉴',
+          snippet: '来源摘要',
+          authors: ['Alice'],
+        },
+      }
+      const docJson = blockEventsToDocJson(
+        [
+          {
+            block_type: 'BaseBlock',
+            structured_content: [
+              { type: 'text', text: '来源 ' },
+              { type: 'text', text: '[' },
+              { type: 'text', text: '@iz8bq6' },
+              { type: 'text', text: ']' },
+              { type: 'text', text: ' 与代码 ' },
+              { type: 'text', text: '[@iz8bq6]', marks: [{ type: 'code' }] },
+            ],
+          },
+          {
+            block_type: 'TableBlock',
+            attrs: {
+              with_header_row: true,
+              alignments: ['left'],
+              header: [{ content: [{ type: 'text', text: '记录' }] }],
+              rows: [
+                {
+                  cells: [
+                    {
+                      content: [
+                        { type: 'text', text: '[' },
+                        { type: 'text', text: '@iz8bq6' },
+                        { type: 'text', text: ']' },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+          {
+            block_type: 'CodeBlock',
+            language: 'markdown',
+            raw_content_fallback: '[@iz8bq6]',
+          },
+        ],
+        workspaceMarkdownSchemaLite,
+        {
+          hydrateProjection: projection =>
+            hydrateMarkdownInlineProjectionCitations(projection, hydration, {
+              generateCitationId: () => `cit-${nextId++}`,
+            }),
+        }
+      )
+
+      const doc = workspaceMarkdownSchemaLite.nodeFromJSON(docJson)
+      doc.check()
+      const citations: Array<Record<string, unknown>> = []
+      doc.descendants(node => {
+        if (node.type.name === 'citationNode') citations.push({ ...node.attrs })
+      })
+      expect(citations).toHaveLength(2)
+      expect(citations[0]).toMatchObject({
+        citationId: 'cit-1',
+        ref: 'iz8bq6',
+        sourceType: 'web',
+        url: 'https://example.com/tides',
+        title: '海岸年鉴',
+        authors: ['Alice'],
+      })
+      expect(citations[1]).toMatchObject({ citationId: 'cit-2', ref: 'iz8bq6' })
     })
   })
 })

@@ -125,8 +125,7 @@
 }
 
 .conversation-image-draft-item__remove svg,
-.conversation-image-draft-item__retry svg,
-.conversation-image-attachment-picker svg {
+.conversation-image-draft-item__retry svg {
   width: 100%;
   height: 100%;
 }
@@ -138,31 +137,7 @@
   color: var(--color-error-text);
 }
 
-.conversation-image-attachment-picker {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--input-footer-control-height);
-  height: var(--input-footer-control-height);
-  padding: var(--space-1);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-sm);
-}
-
-.conversation-image-attachment-picker:hover:not(:disabled) {
-  color: var(--color-text-primary);
-  background: var(--color-bg-hover);
-}
-
-.conversation-image-attachment-picker:disabled {
-  color: var(--color-text-muted);
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
+/* 添加图片按钮本身由 renderer-ui IconButton 自持外框与图标尺寸，不再依赖输入底栏的局部高度变量。 */
 .conversation-image-attachment-picker__input {
   display: none;
 }

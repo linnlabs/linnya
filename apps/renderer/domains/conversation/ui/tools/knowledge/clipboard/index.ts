@@ -1,7 +1,7 @@
 export { RENDERED_ANSWER_TRANSFER_PORT_KEY } from './definitions/renderedAnswerTransfer';
 export {
   copyRenderedAnswersToClipboard,
-  exportRenderedAnswersAsDocument,
+  exportAnswersAsDocument,
 } from './richClipboardActions';
 export { useRenderedAnswerTransfer } from './orchestration/useRenderedAnswerTransfer';
 export { useRenderedAnswerTransferHost } from './orchestration/useRenderedAnswerTransferHost';

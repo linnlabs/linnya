@@ -78,6 +78,7 @@ export const rendererUiRuntimeEntries = Object.freeze([
     'isColorPickerOptionCurrent',
     'isMiddleTruncateTextTruncated',
     'isModalOverlayOpen',
+    'loadSearchPinyin',
     'localDateTimeToDate',
     'matchesSearchQuery',
     'matchSearchText',

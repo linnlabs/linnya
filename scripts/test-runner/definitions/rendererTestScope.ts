@@ -19,6 +19,9 @@ export const RENDERER_HOST_INTEGRATION_TESTS = [
   'apps/renderer/domains/conversation/features/research-run-presentation/researchDocumentSubmission.integration.test.ts',
   'apps/renderer/domains/conversation/features/research-run-presentation/researchRunPresentation.integration.test.ts',
   'apps/renderer/domains/conversation/features/research-run-presentation/researchCompletion.integration.test.ts',
+  // 回答另存为文档与富复制：用真实 Host Markdown parser 走编辑器导入链，确认源 Markdown 原样落成文档节点与引用。
+  'apps/renderer/domains/conversation/ui/tools/knowledge/export/saveTurnAnswerAsDocument.spec.ts',
+  'apps/renderer/domains/conversation/ui/tools/knowledge/clipboard/richClipboardActions.spec.ts',
 
   'apps/renderer/shared/utils/markdownSerializer.test.ts',
   'apps/renderer/app/plugins/builtin/platform.renderer.test.ts',

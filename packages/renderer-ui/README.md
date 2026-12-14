@@ -19,7 +19,7 @@ deep import，或重新建立 Host 级通用组件杂物目录。完整消费示
 ## 公开入口
 
 - 包根：BaseButton、IconButton、`resolveIconButtonElement`、Skeleton、SkeletonBlock、SkeletonRows、CommandBar、FloatingToolbar、ToolbarGroup、ToolbarButton、ToolbarColorButton、ToolbarColorSymbol、ToolbarMenuButton、`containsWithControlledPopups`、DropdownPanel、DropdownTransition、ActionButtons、CharacterCount、CustomCheckbox、CustomRadio、Switch、TagChip、SegmentedTabs、PageSectionHeader、ScrollToBottomButton、MiddleTruncateText（及 `renderMiddleTruncateText`、`isMiddleTruncateTextTruncated`、纯函数 `splitMiddleTruncateText`；单行名称截中间，见[使用指南](./docs/usage-guide.md)“名称的中间截断”）、CustomTextInput、InlineTextInput、SecretInput、CustomTextarea、CustomNumberInput、CustomSlider、CustomSelect、BaseDropdown、TextPopover、Modal、AlertDialog、ImagePreviewModal、DataGrid（及纯函数 `parseTabularText`）、FilterMenu、FilterConditionChip、看板与详情栏样式原语（`BOARD_CLASSES` 等、`DETAIL_PANE_CLASSES`，见“看板与详情栏”）、NavList、NavListItem、`useModalPresence`、MonthCalendar、SimpleDatePicker、TimePicker、RecurrenceFields（及纯函数 `localDateTimeToDate`、`toLocalTime`、`toggleRecurrenceWeekday`）、ColorPickerPanel、DraggablePanel、HoverTooltip、NotificationBar、`applyTextareaAutoResize`、锚定浮层定位（`useAnchoredPosition` 等，见“锚定浮层定位”）、颜色/面板/Tooltip 定位纯函数、Tooltip 窗口焦点 port、`useHoverTooltipService`、浮层栈（`useModalOverlay`、`useEscapeLayer`，弃用的 `useModalFocus`，见“浮层栈”）、`useImagePreviewSource`、界面调度函数（见“界面时序”）、Renderer UI overlay layer 常量/纯函数，以及对应公开 props/value/variant/option/section/geometry/notification/classNames 类型。`CustomSelect` 可通过 `optionLabelOverflow` 为受宽度约束的选项启用省略（末尾或中间，`middle-ellipsis` 用于文件名、文档名）或 hover 滚动，通过 `showOptionLabelTooltip` 控制被截断的长选项是否使用浏览器原生 tooltip（只在悬停时标签确实被截断才出现，文字完整可见的选项没有提示；信息面板的值也不拿值本身当提示），通过 `optionsMotionDirection` 指定面板在触发器下方还是上方（Portal 面板以它为首选、放不下翻到另一侧），`optionsGap` 指定面板离触发器的距离（默认 4px，工具条与底栏上的按钮式菜单传 8），`optionsAlign` 指定面板左沿（`start`，默认）还是右沿（`end`）对齐触发器，入场按它从对应的角长出来；`showSelectedCheckmark` 在可直接选中的选项右侧为选中项显示对勾（预留定宽槽位，默认关闭）；`searchable` 在菜单顶部加搜索框按选项文字与 `keywords` 筛选（自 3.35.0，见使用指南“菜单与下拉”）。`usePortalToBody` 时面板默认与触发器同宽，以像素给出的 `minWidth` 可以撑宽（不超过视口），翻转与收边都按这个宽度计算。选项可用 `description` 在标签下方加一行说明；`variant` 除 `danger` 外还有 `warning`，用警示色加粗标签，表达需要留意但不是破坏性的选项。`selected-value` 插槽可把触发器内容换成图标等；`triggerTooltip` 让触发器改用共享提示服务的悬停提示（不再有原生 `title`），没有 `triggerAriaLabel` 时它也是可访问名称。默认值保持既有菜单行为。新增导出必须属于跨业务稳定 UI 能力，并同步 runtime entry catalog。
-- 包根还导出[文本搜索](#文本搜索)纯函数 `matchSearchText`、`matchesSearchQuery` 与类型 `SearchMatchOptions`、`SearchTextMatch`、`SearchMatchRange`。
+- 包根还导出[文本搜索](#文本搜索)纯函数 `matchSearchText`、`matchesSearchQuery`、按需加载拼音读音表的 `loadSearchPinyin` 与类型 `SearchMatchOptions`、`SearchTextMatch`、`SearchMatchRange`。
 - `/font-stack`：Office/CJK/Latin 候选字体栈、CSS `font-family` 格式化与公开结果类型；这是无 Vue、DOM、CSS、Host 状态的纯叶子入口。
 - `/icons`：无业务语义的平台图标。3.31.0 新增 `ArrowSortIcon`（排序）、`ChevronCircleIcon`（下拉选择）、`GridIcon`（网格）、`GroupListIcon`（分组列表）、`LineSpacingIcon`（行距）、`NumberSymbolIcon`（数字）、`PersonIcon`（人员）和 `StopCircleIcon`（停止）。
 - `/localization`：组件 message、fallback、resolver 与注入合同。
@@ -348,7 +348,7 @@ Enter / Shift+Enter 上下移动，上下键换行，左右键在光标到头时
 
 ## 文本搜索
 
-自 3.36.0 起，短文本排序和高亮用 `matchSearchText`，多字段过滤用 `matchesSearchQuery`。二者忽略大小写，将全角 ASCII 和全角空格逐字折为半角。按空白分词，每个词都要命中，顺序不限。单词相关度从高到低依次为完全相同、开头、包含、拼音、可选的原文子序列。多词取最低档。仅当词含拉丁字母且原文含汉字时尝试拼音，支持全拼、首字母、混合输入和多音字。
+自 3.36.0 起，短文本排序和高亮用 `matchSearchText`，多字段过滤用 `matchesSearchQuery`。二者忽略大小写，将全角 ASCII 和全角空格逐字折为半角。按空白分词，每个词都要命中，顺序不限。单词相关度从高到低依次为完全相同、开头、包含、拼音、可选的原文子序列。多词取最低档。仅当词是纯拉丁字母且原文含汉字时尝试拼音，支持全拼、首字母和两者混打，从某个汉字开头起算；多音字按词取读音（自 3.38.0）。读音表第一次需要时才加载。
 
 `CustomSelect` 的 `searchable` 用显示文字与 `keywords` 联合筛选一级选项，保留菜单顺序和有结果的组。业务负责提供同义词，无需维护拼音表。跳字匹配默认关闭，适用于有标识缩写的短菜单。空查询、区间下标及输入示例见[使用指南](./docs/usage-guide.md#文本搜索)，公开类型见[搜索定义](./src/features/text-search/definitions/textSearch.ts)。
 
@@ -442,4 +442,4 @@ Host 只加载一次 `/styles.css`，插件不得导入 package CSS，也不得�
 菜单尺寸、滚动或焦点时序改动另运行 `pnpm --dir packages/renderer-ui run test:browser`：使用本仓 Electron/Chromium 与独立临时 profile、Vite 页面和端口验证原生按键／滚轮、170/171 项、两级、manual/Teleport、三主题及自定义内容，不连接 Desktop Backend。完整 Workspace 转移、Editor 与插件页面仍按消费者验收，不能以此 harness 代替。
 
 
-浮层的数值范围复用 `@linnya/foundation`。拼音匹配由浏览器可用的 `pinyin-match`（MIT）提供，词典随 Host 打包。独立 consumer 从 tarball 引用搜索函数，验证运行依赖能从包自身解析。
+浮层的数值范围复用 `@linnya/foundation`。拼音读音由浏览器可用的 `pinyin-pro`（MIT）按词给出，匹配规则在本包内实现；读音表随 Host 打包为单独的按需加载块，不进首屏。独立 consumer 从 tarball 引用搜索函数，验证运行依赖能从包自身解析。

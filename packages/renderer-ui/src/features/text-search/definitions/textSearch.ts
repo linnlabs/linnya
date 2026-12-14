@@ -19,6 +19,16 @@ export interface SearchMatchOptions {
   readonly subsequence?: boolean;
 }
 
+export interface SearchFilterOptions extends SearchMatchOptions {
+  /**
+   * 界面上不显示的别名：英文名、内部标识、同义词。用户看不到它们，命中必须让人一眼能想到：
+   * 只认至少两个字符、从某个词的开头开始的命中，不在词中间找子串，汉字别名的拼音也必须从头对上。
+   * 否则输入“b”会因为看不见的 Number、Checkbox 带出“数字”“复选框”，结果看起来是乱的。
+   * 汉字查询词照常按子串命中汉字别名，用户主动打出的中文同义词意图明确。
+   */
+  readonly aliases?: readonly string[];
+}
+
 /**
  * 各种命中方式的相关度档位，越像用户想要的越高。
  * 多个词的搜索取最弱那个词的档位：每个词都要命中，整体只和最勉强的那个一样好。

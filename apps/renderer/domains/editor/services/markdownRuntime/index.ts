@@ -1,6 +1,10 @@
 export { parseMarkdownToBlockEvents } from './parser'
 export { collectEditorImageSources } from './imageSources'
 export {
+  hydrateMarkdownInlineProjectionCitations,
+  type MarkdownCitationProjectionOptions,
+} from './citationProjection'
+export {
   projectionFromFragments,
   blockEventToInlineProjection,
   blockEventsToInlineProjection,

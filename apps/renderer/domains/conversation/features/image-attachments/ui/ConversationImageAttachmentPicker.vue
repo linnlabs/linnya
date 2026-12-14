@@ -1,15 +1,15 @@
 <template>
-  <button
+  <!-- 使用平台 IconButton 自持按钮与图标尺寸，避免在消息编辑框等非输入底栏容器中缺少底栏变量而导致 SVG 失控放大。 -->
+  <IconButton
     v-if="showTrigger"
-    type="button"
     class="conversation-image-attachment-picker"
+    :label="title"
     :disabled="disabled"
-    :data-linnya-tooltip="title"
-    :aria-label="title"
+    size="sm"
     @click="openPicker"
   >
     <ImageIcon />
-  </button>
+  </IconButton>
   <input
     ref="inputRef"
     class="conversation-image-attachment-picker__input"
@@ -24,6 +24,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
+import { IconButton } from '@linnya/renderer-ui';
 import { ImageIcon } from '@linnya/renderer-ui/icons';
 import type { ConversationImageAttachmentPickerHandle } from '../definitions/conversationImageAttachmentPicker';
 

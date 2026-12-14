@@ -1370,7 +1370,8 @@ describe('CustomSelect 搜索', () => {
     const { host } = mountSearchableSelect(onUpdate);
     await open(host);
     await type('dx');
-    expect(visibleLabels()).toEqual(['单选', '多选']);
+    // 拼音读音表在打开带搜索的菜单时才开始加载；输入早于加载完成时，结果在加载完成后自动补上。
+    await vi.waitFor(() => expect(visibleLabels()).toEqual(['单选', '多选']));
     await type('yx');
     expect(visibleLabels()).toEqual(['邮箱']);
     expect(Array.from(document.querySelectorAll('.custom-select__options [role="presentation"]'))

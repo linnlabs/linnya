@@ -1223,9 +1223,9 @@ importers:
       overlayscrollbars:
         specifier: 2.15.1
         version: 2.15.1
-      pinyin-match:
-        specifier: 1.2.10
-        version: 1.2.10
+      pinyin-pro:
+        specifier: 3.29.5
+        version: 3.29.5
     devDependencies:
       '@vitejs/plugin-vue':
         specifier: ^5.2.1
@@ -5538,8 +5538,8 @@ packages:
       typescript:
         optional: true
 
-  pinyin-match@1.2.10:
-    resolution: {integrity: sha512-Xo1uMd9n56/xP2EAn7yfApnTmAGCLGqxFIm1fuOnSMty0xhqRF3+ZwVjp2yWFD/alv60RUWa/cZoQSeTSp1HxA==}
+  pinyin-pro@3.29.5:
+    resolution: {integrity: sha512-Fk5YoRmtdHqJWqAuzYVG/NzvzeCbaG+ZEwbY6Nbps3QAIrvQQEtcm49frcyCM8i2b5najnzPDtYqrHRYTTiuwQ==}
 
   pirates@4.0.7:
     resolution: {integrity: sha512-TfySrs/5nm8fQJDcBDuUng3VOUKsd7S+zqvbOTiGXHfxX4wK31ard+hoNuvkicM/2YFzlpDgABOevKSsB4G/FA==}
@@ -11131,7 +11131,7 @@ snapshots:
     optionalDependencies:
       typescript: 5.9.3
 
-  pinyin-match@1.2.10: {}
+  pinyin-pro@3.29.5: {}
 
   pirates@4.0.7: {}
 

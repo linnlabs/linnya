@@ -9,7 +9,7 @@
       <DocumentSurface />
       <!-- 收起后的胶囊在字数左侧：字数始终贴右，不随格式栏收起展开移动。 -->
       <div
-        v-if="activeDocument?.type === 'editor'"
+        v-if="showFooterEnd"
         ref="footerEnd"
         class="document-pane__footer-end"
       >
@@ -26,7 +26,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, provide, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, provide, ref, watch, type Ref } from 'vue';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
 import { documentPaneFollowsSidebarTransition } from '@/app/layout/functions/workspacePaneGeometry';
 import { useEditorDocumentSettingsStore } from '@/domains/editor/features/DocumentSettings';
@@ -48,32 +48,51 @@ const activeDocument = computed(() => layoutState.value.activeDocument);
 const showCommandBar = computed(
   () => activeDocument.value?.type === 'editor' && editorDocumentSettings.menuBarVisible,
 );
+/** 右下底栏承接收起后的格式胶囊与字数统计；仅在至少展示其中一项时挂载，避免空容器占位。 */
+const showFooterEnd = computed(
+  () =>
+    activeDocument.value?.type === 'editor' &&
+    (!editorDocumentSettings.menuBarVisible || editorDocumentSettings.characterCountVisible),
+);
 
 /**
- * 窗格底部是命令条与其它底部浮条（如修订工具条）共用的区域。命令条显示时把它的实际高度交给 CSS，
- * 由 DocumentPane.css 算出 `--document-pane-bottom-reserve`：其它底部浮条至少离底这么多，叠在命令条上方。
- * 量实际高度而不是写死数字，命令条的按钮尺寸来自 renderer-ui，这里不复制。
+ * 窗格底部由居中命令条、右下底栏（收起胶囊/字数）与其它底部浮条（如修订工具条）共用。
+ * 居中命令条展开或收起成右下底栏时，都实测当前底部常驻控件的实际高度交给 CSS，
+ * 由 DocumentPane.css 算出 `--document-pane-bottom-reserve`：其它底部浮条叠在其上方，
+ * 避免在窄栏或双栏下与右下角按钮互相遮挡。量实际高度而不是写死偏移，组件尺寸仍归 renderer-ui。
  */
 const commandBarDock = ref<HTMLElement | null>(null);
+const footerEnd = ref<HTMLElement | null>(null);
 const commandBarHeight = ref(0);
-let commandBarObserver: ResizeObserver | null = null;
+const footerEndHeight = ref(0);
 
-watch(commandBarDock, (element) => {
-  commandBarObserver?.disconnect();
-  commandBarObserver = null;
-  commandBarHeight.value = 0;
-  if (!element) return;
-  commandBarObserver = new ResizeObserver(() => {
-    commandBarHeight.value = element.offsetHeight;
+function observeElementHeight(target: Ref<HTMLElement | null>, height: Ref<number>): () => void {
+  let observer: ResizeObserver | null = null;
+  const measure = (element: HTMLElement) => {
+    height.value = element.offsetHeight;
+  };
+  watch(target, (element) => {
+    observer?.disconnect();
+    observer = null;
+    height.value = 0;
+    if (!element) return;
+    measure(element);
+    observer = new ResizeObserver(() => measure(element));
+    observer.observe(element);
   });
-  commandBarObserver.observe(element);
-});
+  return () => observer?.disconnect();
+}
 
-onBeforeUnmount(() => commandBarObserver?.disconnect());
+const stopCommandBarObserve = observeElementHeight(commandBarDock, commandBarHeight);
+const stopFooterEndObserve = observeElementHeight(footerEnd, footerEndHeight);
+
+onBeforeUnmount(() => {
+  stopCommandBarObserve();
+  stopFooterEndObserve();
+});
 
 /** 格式栏收起成右下角胶囊、胶囊展开回格式栏时的变形动画；切换来源不限于按钮（设置页开关同样生效）。 */
 const paneBody = ref<HTMLElement | null>(null);
-const footerEnd = ref<HTMLElement | null>(null);
 useCommandBarDockMorph({
   container: paneBody,
   bar: () => commandBarDock.value?.querySelector<HTMLElement>('.linnya-command-bar') ?? null,
@@ -81,8 +100,10 @@ useCommandBarDockMorph({
   expanded: () => editorDocumentSettings.menuBarVisible,
 });
 
+const bottomDockHeight = computed(() => Math.max(commandBarHeight.value, footerEndHeight.value));
+
 const bodyStyle = computed(() => ({
-  '--document-pane-command-bar-height': `${commandBarHeight.value}px`,
+  '--document-pane-bottom-dock-height': `${bottomDockHeight.value}px`,
 }));
 
 /**
