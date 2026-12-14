@@ -75,6 +75,7 @@ import { setupBlockRefSnapshotSync } from '../shared/utils/blockRefSnapshotSync'
 // ✅ 统一块跳转协议：大文档 placeholder 会先 hydrate 再滚动，普通文档走快路径。
 import { scrollEditorToBlock as scrollEditorToBlockWithHandshake } from '../features/RenderVirtualization';
 import { resolveCurrentEditorMessage } from '../functions/resolveCurrentEditorMessage';
+import { matchesAiWritingShortcut } from '../features/AiWriting/keyboard/AiInteraction';
 
 // ================================================================================
 // 状态与初始化区域
@@ -376,8 +377,8 @@ async function handleCreateAnnotationWithContent(event) {
 
 // --- 全局键盘事件处理 ---
 function handleGlobalKeyDown(event) {
-  // 检测 Ctrl+J 或 Cmd+J
-  if ((event.ctrlKey || event.metaKey) && event.key === 'j') {
+  // 检测 Ctrl+J 或 Cmd+J（与 AiInteraction 共用大小写无关匹配，避免大写锁定时漏拦默认行为）
+  if (matchesAiWritingShortcut(event)) {
     // 检查编辑器实例是否存在且有 view 和 view.dom
     if (editor.value && editor.value.view && editor.value.view.dom) {
       // 检查事件的目标是否在编辑器 DOM 内部

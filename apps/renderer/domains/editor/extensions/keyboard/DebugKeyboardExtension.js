@@ -21,9 +21,14 @@ export const DebugKeyboardExtension = Extension.create({
           handleKeyDown(view, event) {
             // 仅在开发环境中启用 (可选)
             if (!import.meta.env.DEV) return false;
-            
+            // 统一按小写匹配字母键并排除其他修饰键，避免大写锁定时 Alt+D/N/P 调试快捷键失效。
+            if (!event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) {
+              return false;
+            }
+            const normalizedKey = typeof event.key === 'string' ? event.key.toLowerCase() : '';
+
             // 检查是否按下 Alt + D 组合键
-            if (event.altKey && event.key === 'd') {
+            if (normalizedKey === 'd') {
               console.group('编辑器调试信息');
               console.log('触发时间:', new Date().toLocaleTimeString());
               console.log('编辑器状态:', extension.editor.view.state);
@@ -41,7 +46,7 @@ export const DebugKeyboardExtension = Extension.create({
             }
             
             // Alt + N 查看光标所在节点
-            if (event.altKey && event.key === 'n') {
+            if (normalizedKey === 'n') {
               const { state } = view;
               const { selection } = state;
               const { from } = selection;
@@ -59,7 +64,7 @@ export const DebugKeyboardExtension = Extension.create({
             }
             
             // Alt + P 打印完整路径
-            if (event.altKey && event.key === 'p') {
+            if (normalizedKey === 'p') {
               const { state } = view;
               const { selection } = state;
               const { from } = selection;
