@@ -6,6 +6,14 @@ import { TextSelection, AllSelection, Selection } from 'prosemirror-state';
 import { CellSelection } from '@tiptap/pm/tables';
 import { containsWithControlledPopups } from '@linnya/renderer-ui';
 
+/**
+ * 查找跳转等程序化选区事务携带的抑制标记。
+ * 携带该 meta 的事务会阻止选区格式工具条弹出，直到选区折叠或出现新的非抑制用户选区。
+ */
+export const SUPPRESS_FLOATING_TOOLBAR_META = 'floatingToolbarSuppressSelection';
+
+const floatingToolbarPluginKey = new PluginKey('floatingToolbarPlugin');
+
 // 计算悬浮工具栏位置的基础逻辑
 // 文本选区：默认放在选区首行上方，与选区起点左对齐，不挡住正在读的下一行；
 // 上方放不下（选区贴着文档区顶部）时翻到选区末行下方。横向收拢在文档窗格 / 视口安全边距内。
@@ -95,13 +103,21 @@ class FloatingToolbarView {
     this.isMouseDown = false;
     this.mouseDownInsideEditor = false;
     this.selectionKeyOnMouseDown = null;
+    this.pendingBlurTarget = null;
 
     this.handleMouseDown = this.handleMouseDown.bind(this);
     this.handleMouseUp = this.handleMouseUp.bind(this);
+    this.handleBlurCapture = this.handleBlurCapture.bind(this);
+    this.handleFocusOut = this.handleFocusOut.bind(this);
     this.handleDocumentMouseDown = this.handleDocumentMouseDown.bind(this);
 
     // 监听鼠标按下/抬起，避免在拖动选择过程中就显示工具栏
     this.editorView.dom.addEventListener('mousedown', this.handleMouseDown, true);
+    // 捕获阶段先记录 blur 的 relatedTarget：Tiptap 会在 blur 阶段同步派发事务触发 update()，
+    // 此时浏览器尚未把 document.activeElement 切换为目标控件（如工具条按钮或受控下拉项），
+    // 需要借助 pendingBlurTarget 识别焦点正移向工具条内部，避免点开下拉菜单时把浮条误关。
+    this.editorView.dom.addEventListener('blur', this.handleBlurCapture, true);
+    this.editorView.dom.addEventListener('focusout', this.handleFocusOut);
     window.addEventListener('mouseup', this.handleMouseUp, true);
     // 监听整个文档的点击，用于点击其它区域时关闭工具栏
     document.addEventListener('mousedown', this.handleDocumentMouseDown, true);
@@ -109,7 +125,37 @@ class FloatingToolbarView {
     this.update(editorView, null);
   }
 
-  update(editorView) {
+  isNodeInsideFloatingToolbar(target) {
+    if (!(target instanceof Node)) return false;
+    const toolbars = document.querySelectorAll('[data-editor-floating-toolbar]');
+    return Array.from(toolbars).some((toolbar) => containsWithControlledPopups(toolbar, target));
+  }
+
+  // 仅当焦点位于编辑器正文或选区工具条（含移到 body 的受控下拉面板）内时，才视为处于选区编辑上下文。
+  // 焦点移至查找框、侧栏或落到 document.body 时，不允许由后台事务（如查找定位或清除高亮）弹出或残留格式工具条。
+  isFocusWithinEditorOrToolbar(editorView) {
+    if (editorView?.hasFocus?.()) return true;
+    if (this.isNodeInsideFloatingToolbar(document.activeElement)) return true;
+    return this.isNodeInsideFloatingToolbar(this.pendingBlurTarget);
+  }
+
+  handleBlurCapture(event) {
+    this.pendingBlurTarget = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+  }
+
+  handleFocusOut(event) {
+    const relatedTarget = event.relatedTarget;
+    const editorDOM = this.editorView?.dom;
+    this.pendingBlurTarget = null;
+    if (relatedTarget instanceof Node) {
+      if ((editorDOM && editorDOM.contains(relatedTarget)) || this.isNodeInsideFloatingToolbar(relatedTarget)) {
+        return;
+      }
+    }
+    floatingToolbarService.close();
+  }
+
+  update(editorView, prevState) {
     // 拖拽选择过程中不显示工具栏，只在鼠标松开并确认选区后再决定是否展示
     if (this.isMouseDown && this.mouseDownInsideEditor) {
       floatingToolbarService.close();
@@ -118,6 +164,28 @@ class FloatingToolbarView {
 
     if (!this.editor || !this.editor.isEditable) {
       floatingToolbarService.close();
+      return;
+    }
+
+    // 查找等程序化定位选区不触发选区格式工具条（即便正文已聚焦，例如按 Mod+G 跳转匹配）。
+    if (floatingToolbarPluginKey.getState(editorView.state)?.suppressed) {
+      floatingToolbarService.close();
+      return;
+    }
+
+    if (!this.isFocusWithinEditorOrToolbar(editorView)) {
+      floatingToolbarService.close();
+      return;
+    }
+
+    // 工具条已打开且文档与选区都未变化时（例如焦点从正文切入浮条自身按钮或下拉菜单触发 Tiptap blur 事务），
+    // 不重复重建 provider items，避免卸载并重置正在交互的下拉菜单。
+    if (
+      floatingToolbarService.state.isOpen &&
+      prevState &&
+      prevState.doc.eq(editorView.state.doc) &&
+      prevState.selection.eq(editorView.state.selection)
+    ) {
       return;
     }
 
@@ -216,8 +284,7 @@ class FloatingToolbarView {
     const editorDOM = this.editorView?.dom;
 
     // 点在浮动工具栏里（含它展开、移到 body 的下拉菜单）时忽略：选个标题级别、点个色块不能先把浮条关掉。
-    const toolbars = document.querySelectorAll('[data-editor-floating-toolbar]');
-    if (target instanceof Node && Array.from(toolbars).some((toolbar) => containsWithControlledPopups(toolbar, target))) {
+    if (this.isNodeInsideFloatingToolbar(target)) {
       return;
     }
 
@@ -232,9 +299,12 @@ class FloatingToolbarView {
 
   destroy() {
     clearTimeout(this.selectionTimer);
+    this.pendingBlurTarget = null;
     // 清理事件监听
     if (this.editorView && this.editorView.dom) {
       this.editorView.dom.removeEventListener('mousedown', this.handleMouseDown, true);
+      this.editorView.dom.removeEventListener('blur', this.handleBlurCapture, true);
+      this.editorView.dom.removeEventListener('focusout', this.handleFocusOut);
     }
     window.removeEventListener('mouseup', this.handleMouseUp, true);
     document.removeEventListener('mousedown', this.handleDocumentMouseDown, true);
@@ -253,7 +323,21 @@ export const FloatingToolbarExtension = Extension.create({
 
     return [
       new Plugin({
-        key: new PluginKey('floatingToolbarPlugin'),
+        key: floatingToolbarPluginKey,
+        state: {
+          init() {
+            return { suppressed: false };
+          },
+          apply(tr, pluginState, _oldState, newState) {
+            if (tr.getMeta(SUPPRESS_FLOATING_TOOLBAR_META) === true) {
+              return { suppressed: true };
+            }
+            if (newState.selection.empty || tr.selectionSet) {
+              return pluginState.suppressed ? { suppressed: false } : pluginState;
+            }
+            return pluginState;
+          },
+        },
         view: (editorView) => {
           return new FloatingToolbarView(editorView, tiptapEditor);
         },

@@ -23,6 +23,9 @@ export function handleOpenFindReplace({ editor, event }) {
     return false
   }
 
+  if (!store.isPanelVisible) {
+    editor.commands.captureSearchOrigin?.()
+  }
   // 无论面板是否已打开都触发 showPanel，确保快捷键总能把焦点拉回查找输入框。
   store.showPanel()
 
@@ -84,13 +87,13 @@ export function handleCloseFindReplace({ editor, event }) {
 
   event.preventDefault()
 
-  // 隐藏面板并清除搜索
-  store.hidePanel()
-  store.reset()
-
+  // 先在保留当前匹配与初始位置的前提下清理搜索并归还正文光标，再隐藏面板，避免 store.reset 先清空匹配。
   if (editor.commands.clearSearch) {
-    editor.commands.clearSearch()
+    editor.commands.clearSearch({ restoreFocus: true })
+  } else {
+    store.reset()
   }
+  store.hidePanel()
 
   return true
 }

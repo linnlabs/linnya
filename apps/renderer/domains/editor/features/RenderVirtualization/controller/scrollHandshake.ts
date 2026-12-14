@@ -55,6 +55,8 @@ export interface ScrollToBlockOptions {
   select?: SelectMode
   /** 是否在设置选区后聚焦正文；默认 true，查找面板内导航传 false 保持焦点留在查找框。 */
   focus?: boolean
+  /** 附加到最终选区事务的 ProseMirror meta（例如查找定位标记，避免与用户主动划选混淆）。 */
+  transactionMeta?: Readonly<Record<string, unknown>>
   timeoutMs?: number
   temporaryPinMs?: number
   scrollContainer?: HTMLElement | null
@@ -303,11 +305,23 @@ async function prepareHydratedRootBlock(params: {
   }
 }
 
+function applyTransactionMeta(
+  tr: Transaction,
+  transactionMeta?: Readonly<Record<string, unknown>>
+): Transaction {
+  if (!transactionMeta) return tr
+  for (const [key, value] of Object.entries(transactionMeta)) {
+    tr.setMeta(key, value)
+  }
+  return tr
+}
+
 function setSelection(
   editor: ScrollHandshakeEditor,
   pos: number,
   select: SelectMode,
-  shouldFocus = true
+  shouldFocus = true,
+  transactionMeta?: Readonly<Record<string, unknown>>
 ): void {
   if (select === 'none') return
 
@@ -317,7 +331,7 @@ function setSelection(
       ? NodeSelection.create(state.doc, pos)
       : TextSelection.near(state.doc.resolve(Math.min(pos + 1, state.doc.content.size)))
 
-  editor.view.dispatch(state.tr.setSelection(selection))
+  editor.view.dispatch(applyTransactionMeta(state.tr.setSelection(selection), transactionMeta))
   if (shouldFocus) {
     editor.commands?.focus?.()
   }
@@ -415,7 +429,13 @@ export async function scrollEditorToBlock(
     return hydrated
   }
 
-  setSelection(editor, hydrated.located.pos, options.select ?? 'node', options.focus !== false)
+  setSelection(
+    editor,
+    hydrated.located.pos,
+    options.select ?? 'node',
+    options.focus !== false,
+    options.transactionMeta
+  )
   scrollDomIntoView(hydrated.dom, options)
 
   return { ok: true, blockId, pos: hydrated.located.pos }
@@ -486,6 +506,7 @@ export async function positionTextSelectionWithHandshake(
     | 'keepAlivePort'
     | 'waitFrame'
     | 'focus'
+    | 'transactionMeta'
     | 'scrollBehavior'
     | 'scrollBlock'
     | 'scrollContainer'
@@ -516,7 +537,9 @@ export async function positionTextSelectionWithHandshake(
     ? TextSelection.near(latestState.doc.resolve(safeFrom))
     : TextSelection.create(latestState.doc, safeFrom, safeTo)
   const shouldFocus = options.focus !== false
-  editor.view.dispatch(latestState.tr.setSelection(selection).scrollIntoView())
+  editor.view.dispatch(
+    applyTransactionMeta(latestState.tr.setSelection(selection).scrollIntoView(), options.transactionMeta)
+  )
   if (shouldFocus) {
     editor.commands?.focus?.()
   } else {

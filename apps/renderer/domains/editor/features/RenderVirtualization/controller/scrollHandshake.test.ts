@@ -573,4 +573,28 @@ describe('scrollEditorToBlock', () => {
     expect(editor.commands?.focus).not.toHaveBeenCalled()
     expect(scrollIntoViewSpy).toHaveBeenCalled()
   })
+
+  it('将 transactionMeta 附加到最终选区事务，便于下游区分程序化定位', async () => {
+    const { editor } = createEditor(['block-a'], 1)
+    const capturedMeta: Array<unknown> = []
+    const baseDispatch = editor.view.dispatch
+    editor.view.dispatch = (tr) => {
+      capturedMeta.push(tr.getMeta('suppressToolbar'))
+      baseDispatch(tr)
+    }
+
+    const textResult = await positionTextSelectionWithHandshake(editor, 2, 5, {
+      focus: false,
+      transactionMeta: { suppressToolbar: true },
+    })
+    expect(textResult.ok).toBe(true)
+
+    const blockResult = await scrollEditorToBlock(editor, 'block-a', {
+      select: 'node',
+      focus: false,
+      transactionMeta: { suppressToolbar: true },
+    })
+    expect(blockResult.ok).toBe(true)
+    expect(capturedMeta).toEqual([true, true])
+  })
 })
