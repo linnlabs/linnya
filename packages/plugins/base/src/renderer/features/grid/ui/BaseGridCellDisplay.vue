@@ -312,7 +312,7 @@ function onUrlClick(event: MouseEvent): void {
   <!-- 多选列“图形加文字”：每个选项一个色点加名字，和单选同一种画法；超出两个同样收成 +N。 -->
   <span
     v-else-if="displayKind === 'multi_select' && effectiveChoiceDisplay === 'symbol_text'"
-    class="base-grid__cell-chips"
+    class="base-grid__cell-chips base-grid__cell-chips--symbol-text"
     :class="{ 'base-grid__cell-chips--wrap': wrapChips }"
     data-cell-kind="multi_select"
     data-choice-display="symbol_text"

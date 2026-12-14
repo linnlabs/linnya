@@ -1,5 +1,5 @@
 /*
- * 列显示格式带来的格子画法：百分比进度条、评分圆点、只显示色块。
+ * 列显示格式带来的格子画法：百分比进度条、评分圆点、多选的图形加文字。
  * 单独成文件是因为 baseGridCells.css 已超过 700 行；这里只放“同一类型换一种画法”的样式。
  */
 
@@ -38,4 +38,9 @@
 /* 评分圆点：库里的椭圆是描边，评到的那几个填实，和星形的实心 / 空心同一个意思。 */
 .base-grid__rating-star--filled > svg[data-icon='ellipse'] {
   fill: currentColor;
+}
+
+/* 多选“图形加文字”：项与项之间没有标签底色分隔，4px 会让上一项的字贴着下一项的色点。 */
+.base-grid__cell-chips--symbol-text {
+  gap: var(--space-2);
 }
