@@ -1,4 +1,5 @@
 import type {
+  BaseRowQuery,
   BaseRowWindowSource,
   BaseSort,
   BaseView,
@@ -59,6 +60,8 @@ export interface GridColumnMenuOptions {
   readonly restoreHiddenColumn: (columnId: string) => Promise<boolean>;
   readonly refreshWindow: () => void;
   readonly translate?: Ref<GridTranslateFn>;
+  /** 按整张表计数（不套当前视图），评分上限调低前数超限的格用。 */
+  readonly countTableRows: (query: BaseRowQuery) => Promise<number>;
   /** 关联列菜单“关联到”要的目标表；不给就不出这一项。 */
   readonly listRelationTables?: (columnId: string) => Promise<readonly BaseGridRelationTargetTable[]>;
   /** 打开关联列的目标表。 */

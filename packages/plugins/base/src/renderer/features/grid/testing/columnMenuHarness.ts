@@ -2,6 +2,7 @@ import type {
   BaseColumnMutation,
   BaseColumnOperations,
   BaseColumnPreview,
+  BaseRowQuery,
   BaseRowWindowSource,
   BaseViewLayoutTarget,
 } from '@plugin/base/shared';
@@ -97,12 +98,12 @@ export function createColumnOpsHarness(overrides?: Partial<BaseColumnOperations>
 export function setupColumnMenuWithHistory(
   column: BaseGridColumn,
   otherColumns: readonly BaseGridColumn[] = [],
-  sourceOverrides: Partial<BaseRowWindowSource> = {}
+  countTableRows: (query: BaseRowQuery) => Promise<number> = async () => 0
 ) {
   const harness = createColumnOpsHarness();
   let target: BaseViewLayoutTarget = { viewId: 'v1', expectedLayoutRevision: 3 };
   // 撤销历史从数据源的 layoutTarget 读当前布局版本，写成功后一并换成新版本。
-  const source = ref<BaseRowWindowSource>({ ...harness.source, ...sourceOverrides });
+  const source = ref<BaseRowWindowSource>(harness.source);
   const updateLayoutRevision = (revision: number) => {
     target = { ...target, expectedLayoutRevision: revision };
     source.value = { ...source.value, layoutTarget: target };
@@ -124,6 +125,7 @@ export function setupColumnMenuWithHistory(
       hideColumn: async () => true,
       restoreHiddenColumn: async () => true,
       refreshWindow: () => undefined,
+      countTableRows,
       onRecordColumnUndo: step => history.recordStep(step),
     });
     return { menu, history };

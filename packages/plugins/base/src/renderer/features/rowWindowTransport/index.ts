@@ -41,6 +41,7 @@ import type {
   BaseColumnOperations,
   BaseGridOperations,
   BaseTableChange,
+  BaseRowQuery,
   BaseRowWindowRequest,
   BaseWindowRow,
 } from '../../../shared/definitions/rowWindow';
@@ -284,6 +285,14 @@ export function createBaseRendererRowSource(
       );
     },
   };
+}
+
+/**
+ * 不套当前视图的计数。页面数据源的 count 会换成当前视图的筛选，列设置要按整张表判断时
+ * （例如评分上限调低前数超限的格）走这里。
+ */
+export async function countTableRows(query: BaseRowQuery) {
+  return countSchema.parse(await invoke({ op: 'count', request: query }));
 }
 
 /** 可关联的表；名字去掉文档树里的扩展名，选择器、列头菜单和新建行提示里只给人看表名。 */

@@ -65,6 +65,7 @@ describe('useGridColumnMenu', () => {
       hideColumn: async () => true,
       restoreHiddenColumn,
       refreshWindow,
+      countTableRows: async () => 0,
     });
 
     // 改名遇到 similar_name 时提示用户二次确认，再带 allowSimilar: true 提交成功。
@@ -154,6 +155,7 @@ describe('useGridColumnMenu', () => {
       hideColumn: async () => true,
       restoreHiddenColumn: async () => true,
       refreshWindow: vi.fn(),
+        countTableRows: async () => 0,
     });
 
     menu.openEditDialog(columns[2]);
@@ -219,6 +221,7 @@ describe('useGridColumnMenu', () => {
       hideColumn: async () => true,
       restoreHiddenColumn: async () => true,
       refreshWindow: vi.fn(),
+        countTableRows: async () => 0,
       onRecordColumnUndo: step => recorded.push(step),
     });
 
@@ -396,6 +399,7 @@ describe('useGridColumnMenu', () => {
         hideColumn: async () => true,
         restoreHiddenColumn: async () => true,
         refreshWindow: vi.fn(),
+        countTableRows: async () => 0,
         listRelationTables: async () => tables,
         openRelationTable: async table => {
           opened.push(table.id);

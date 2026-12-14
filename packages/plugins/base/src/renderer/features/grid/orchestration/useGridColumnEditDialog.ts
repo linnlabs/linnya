@@ -5,6 +5,7 @@ import type {
   BaseColumnOption,
   BaseColumnPreview,
   BaseColumnTypeId,
+  BaseRowQuery,
   BaseRowWindowSource,
   BaseViewLayoutTarget,
 } from '@plugin/base/shared';
@@ -90,6 +91,10 @@ export interface GridColumnEditDialogOptions {
   readonly getLayoutTarget: () => BaseViewLayoutTarget;
   readonly updateLayoutRevision: (revision: number, viewId?: string) => void;
   readonly translate?: Ref<GridTranslateFn>;
+  /**
+   * 按整张表计数，不套当前视图的筛选。不能用 source.count：页面数据源会把查询换成当前视图的条件。
+   */
+  readonly countTableRows: (query: BaseRowQuery) => Promise<number>;
   /** 读关联列的目标表；不给时对话框里不出“关联到”。 */
   readonly listRelationTables?: (columnId: string) => Promise<readonly BaseGridRelationTargetTable[]>;
 }
@@ -161,7 +166,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
   }
 
   function countRatingsAbove(column: BaseGridColumn, max: number): Promise<number> {
-    return options.source.value.count(ratingsAboveQuery(options.containerId.value, column.id, max));
+    return options.countTableRows(ratingsAboveQuery(options.containerId.value, column.id, max));
   }
 
   /**

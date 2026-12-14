@@ -22,11 +22,9 @@ const score: BaseGridColumn = {
 
 function setup(overCount: number, column: BaseGridColumn = score) {
   const counted: BaseRowQuery[] = [];
-  const t = setupColumnMenuWithHistory(column, [], {
-    count: async query => {
-      counted.push(query);
-      return overCount;
-    },
+  const t = setupColumnMenuWithHistory(column, [], async query => {
+    counted.push(query);
+    return overCount;
   });
   disposers.push(t.dispose);
   return { ...t, counted };

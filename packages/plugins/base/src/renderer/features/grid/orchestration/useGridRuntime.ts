@@ -30,6 +30,7 @@ import { useGridInlineCreation } from './useGridInlineCreation';
 import { useTableUndoHistory } from './useTableUndoHistory';
 import { getWorkspaceNavigationPort } from '@plugin/renderer/workspaceNavigation';
 import { listRelationTargetTables } from '../functions/gridLinkedRow';
+import { countTableRows } from '../../rowWindowTransport';
 
 /**
  * 网格运行时薄装配层：按职责组合列布局、窗口缓存、视口滚动、选区键盘与就地编辑。
@@ -355,6 +356,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     restoreHiddenColumn: structureOps.restoreHiddenColumn,
     refreshWindow: refreshActiveRows,
     translate: options.translate,
+    countTableRows,
     listRelationTables: columnId => listRelationTargetTables(options.table.value, columnId),
     // 目标表一定在本工作区的树上，项目由宿主按节点找，不用这里传。
     openRelationTable: table =>
