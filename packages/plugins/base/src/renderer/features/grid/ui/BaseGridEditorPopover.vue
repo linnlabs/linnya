@@ -4,7 +4,7 @@ import type { JsonValue } from '@app/schemas';
 import {
   DROPDOWN_SURFACE_CLASSES,
   DropdownTransition,
-
+  isModalOverlayOpen,
   rendererUiOverlayLayer,
   useAnchoredPosition,
   useEscapeLayer,
@@ -116,7 +116,8 @@ useBasePopoverPress({
     type: 'pointerdown',
     active: () => !props.session.conflict,
     boundaries: () => [panelRef.value],
-    keepOpen: target => Boolean(props.keepOpenOnPointerDown?.(target) ||
+    // 模态层盖住整页时，按下属于模态层本身（点背景只关它），不算点到编辑浮层外面。
+    keepOpen: target => Boolean(isModalOverlayOpen() || props.keepOpenOnPointerDown?.(target) ||
       (target instanceof Element && target.closest(`.${DROPDOWN_SURFACE_CLASSES.root}, .linnya-dropdown-panel, .custom-select__options, .linnya-time-picker__panel`))),
     onOutside: () => emit('commit', 'blur'),
 });

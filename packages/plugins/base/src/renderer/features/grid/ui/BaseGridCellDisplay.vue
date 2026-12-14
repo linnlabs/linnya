@@ -22,6 +22,7 @@ import {
   splitStoredColors,
 } from '../../../../shared/features/displayColumns/displayValues';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
+import { useGridImagePreview } from '../orchestration/useGridImagePreview';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -171,13 +172,12 @@ async function copyValue(): Promise<void> {
   }, 1500);
 }
 
-interface ImagePreviewState {
-  readonly src: string;
-  readonly alt: string;
-  readonly sourceElement: HTMLElement | null;
-}
-
-const imagePreview = shallowRef<ImagePreviewState | null>(null);
+const {
+  target: imagePreview,
+  visible: imagePreviewVisible,
+  open: showImagePreview,
+  close: closeImagePreview,
+} = useGridImagePreview();
 
 function openImagePreview(
   asset: { readonly id: string; readonly url: string | null },
@@ -185,15 +185,11 @@ function openImagePreview(
 ): void {
   if (!asset.url) return;
   const sourceElement = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-  imagePreview.value = {
+  void showImagePreview({
     src: asset.url,
     alt: tGrid('base.grid.image.thumbnailAlt', { id: asset.id }),
     sourceElement,
-  };
-}
-
-function closeImagePreview(): void {
-  imagePreview.value = null;
+  });
 }
 
 function onUrlClick(event: MouseEvent): void {
@@ -395,7 +391,7 @@ function onUrlClick(event: MouseEvent): void {
     </span>
     <ImagePreviewModal
       v-if="imagePreview"
-      :is-visible="true"
+      :is-visible="imagePreviewVisible"
       :src="imagePreview.src"
       :alt="imagePreview.alt"
       :source-element="imagePreview.sourceElement"

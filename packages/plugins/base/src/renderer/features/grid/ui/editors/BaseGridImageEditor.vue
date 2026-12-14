@@ -26,6 +26,7 @@ import {
   extractImageFilesFromDataTransfer,
   hasImageFilesInDataTransfer,
 } from '../../functions/gridImageFiles';
+import { useGridImagePreview } from '../../orchestration/useGridImagePreview';
 
 const props = withDefaults(
   defineProps<{
@@ -53,22 +54,23 @@ const imageLibraryLoading = ref(false);
 const hasAnyProjectImages = ref(false);
 const imagePicking = ref(false);
 const isDragOver = shallowRef(false);
-const previewImage = shallowRef<{
-  readonly src: string;
-  readonly alt: string;
-  readonly sourceElement: HTMLElement | null;
-} | null>(null);
+const {
+  target: previewImage,
+  visible: previewVisible,
+  open: showPreview,
+  close: closePreview,
+} = useGridImagePreview();
 let imageLibraryGen = 0;
 
 function openPreview(assetId: string, event: MouseEvent): void {
   const url = props.table.resolveAssetUrl?.(assetId);
   if (!url) return;
   const sourceElement = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-  previewImage.value = {
+  void showPreview({
     src: url,
     alt: tGrid('base.grid.image.thumbnailAlt', { id: assetId }),
     sourceElement,
-  };
+  });
 }
 
 async function uploadDroppedOrPastedFiles(files: readonly File[]): Promise<void> {
@@ -343,11 +345,11 @@ const showCellEmptyState = computed(() => !hasCellImages.value && !showLibraryNo
 
     <ImagePreviewModal
       v-if="previewImage"
-      :is-visible="true"
+      :is-visible="previewVisible"
       :src="previewImage.src"
       :alt="previewImage.alt"
       :source-element="previewImage.sourceElement"
-      @close="previewImage = null"
+      @close="closePreview"
     />
   </div>
 </template>
