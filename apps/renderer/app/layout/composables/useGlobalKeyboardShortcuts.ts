@@ -15,6 +15,27 @@ import { requestSave } from '@/domains/workspace/services/file-manager/index';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 
 /**
+ * 判断键盘事件是否命中纯主修饰键（Mac 为 Cmd、非 Mac 为 Ctrl）加单个字母键。
+ *
+ * 中文说明：
+ * - 大写锁定开启时 event.key 会变为大写字母（'F' / 'S'），统一转小写比较以免快捷键失效；
+ * - 显式排除 Shift、Alt 及相反主修饰键，避免把 Cmd+Shift+F/S 或 macOS 全屏快捷键 Ctrl+Cmd+F 误判为查找/保存。
+ */
+function matchesPrimaryLetterShortcut(
+  event: KeyboardEvent,
+  letter: 'f' | 's',
+  isMac: boolean,
+): boolean {
+  const hasPrimaryModifier = isMac
+    ? event.metaKey && !event.ctrlKey
+    : event.ctrlKey && !event.metaKey;
+  if (!hasPrimaryModifier || event.shiftKey || event.altKey) {
+    return false;
+  }
+  return event.key.toLowerCase() === letter;
+}
+
+/**
  * 全局键盘快捷键 composable
  * 
  * 自动在组件挂载时注册监听器，卸载时清理
@@ -30,8 +51,8 @@ export function useGlobalKeyboardShortcuts() {
    */
   const handleGlobalKeyDown = async (event: KeyboardEvent) => {
     const isMac = /Mac|iPod|iPhone|iPad/.test(navigator.platform);
-    const isModF = (isMac ? event.metaKey : event.ctrlKey) && event.key === 'f';
-    const isModS = (isMac ? event.metaKey : event.ctrlKey) && event.key === 's';
+    const isModF = matchesPrimaryLetterShortcut(event, 'f', isMac);
+    const isModS = matchesPrimaryLetterShortcut(event, 's', isMac);
     
     // 处理保存快捷键 (Ctrl+S / Cmd+S)
     if (isModS) {
