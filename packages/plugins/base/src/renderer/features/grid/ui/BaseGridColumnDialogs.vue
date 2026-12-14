@@ -5,7 +5,7 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { GridOptionCategory, GridOptionColor } from '../functions/gridColumnMenu';
-import type { GridActiveColumnDialog } from '../orchestration/useGridColumnMenu';
+import type { GridActiveColumnDialog } from '../orchestration/useGridColumnEditDialog';
 import BaseGridEditColumnDialog, {
   type EditColumnDraftPatch,
 } from './BaseGridEditColumnDialog.vue';

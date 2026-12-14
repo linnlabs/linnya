@@ -8,6 +8,7 @@ import type {
 import { computed, ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { TableUndoStep } from '../functions/tableUndoStack';
 import { useGridColumnMenu } from './useGridColumnMenu';
 
 function createColumnOpsHarness(overrides?: Partial<BaseColumnOperations>) {
@@ -269,5 +270,60 @@ describe('useGridColumnMenu', () => {
       },
       expectedLayoutRevision: 4,
     });
+  });
+
+  it('records a format undo snapshot that only carries the keys the column type accepts', async () => {
+    const harness = createColumnOpsHarness();
+    let target: BaseViewLayoutTarget = { viewId: 'v1', expectedLayoutRevision: 3 };
+    const recorded: TableUndoStep[] = [];
+    // 这一列从数字改成了货币，设置里还留着数字列的千分位和前缀；撤回时带回去会被后端拒绝。
+    const price: BaseGridColumn = {
+      id: 'c4',
+      label: '报价',
+      type: 'currency',
+      width: 140,
+      tagId: 'tag_1',
+      settings: { currency: 'USD', decimalPlaces: 2, useGrouping: true, prefix: '$' },
+    };
+    const menu = useGridColumnMenu({
+      source: ref(harness.source),
+      containerId: ref('base_1'),
+      resolvedColumns: computed(() => [...columns, price]),
+      hiddenColumns: computed(() => []),
+      getLayoutTarget: () => target,
+      updateLayoutRevision: revision => {
+        target = { ...target, expectedLayoutRevision: revision };
+      },
+      hideColumn: async () => true,
+      restoreHiddenColumn: async () => true,
+      refreshWindow: vi.fn(),
+      onRecordColumnUndo: step => recorded.push(step),
+    });
+
+    menu.openEditDialog(price);
+    expect(menu.activeDialog.value?.typeSettings).toEqual({ currency: 'USD', decimalPlaces: 2 });
+    menu.updateEditDraft({ typeSettings: { currency: 'EUR', decimalPlaces: 2 } });
+    expect(await menu.submitEdit(false)).toBe(true);
+
+    expect(harness.applied).toEqual([
+      {
+        kind: 'format',
+        containerId: 'base_1',
+        columnId: 'c4',
+        tagId: 'tag_1',
+        expectedLayoutRevision: 3,
+        settings: { currency: 'EUR', decimalPlaces: 2 },
+      },
+    ]);
+    expect(recorded).toEqual([
+      {
+        kind: 'columnFormat',
+        columnId: 'c4',
+        columnLabel: '报价',
+        tagId: 'tag_1',
+        beforeFormat: { currency: 'USD', decimalPlaces: 2 },
+        afterFormat: { currency: 'EUR', decimalPlaces: 2 },
+      },
+    ]);
   });
 });

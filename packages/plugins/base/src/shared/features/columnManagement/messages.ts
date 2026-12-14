@@ -57,7 +57,7 @@ export const columnFormat = z.strictObject({
 }) satisfies z.ZodType<BaseColumnFormat>;
 // 格式跟随本表的呈现类型，外部改型时会按新的类型重新投影。各类型能带的键见 BASE_COLUMN_FORMAT_KEYS。
 export function acceptsColumnFormat(type: BaseColumnTypeId, settings: z.infer<typeof columnFormat>) {
-  const allowed: readonly string[] = BASE_COLUMN_FORMAT_KEYS[type] ?? [];
+  const allowed: readonly string[] = BASE_COLUMN_FORMAT_KEYS[type];
   return Object.keys(settings).every(key => allowed.includes(key));
 }
 const version = { expectedLayoutRevision: revision };

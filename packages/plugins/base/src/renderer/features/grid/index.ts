@@ -318,11 +318,11 @@ export {
 } from './functions/gridVisibleColumns';
 export type { GridColumnVisibilityEntry } from './functions/gridVisibleColumns';
 export type {
-  GridActiveColumnDialog,
   GridColumnMenuNotice,
   GridColumnPendingUndo,
   GridOpenColumnMenu,
-} from './orchestration/useGridColumnMenu';
+} from './definitions/columnMenuTypes';
+export type { GridActiveColumnDialog } from './orchestration/useGridColumnEditDialog';
 export {
   DEFAULT_GRID_PASTE_LIMITS,
   DEFAULT_MAX_PASTE_ROWS,

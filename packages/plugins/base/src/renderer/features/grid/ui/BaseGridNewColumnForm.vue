@@ -20,8 +20,6 @@ import {
 } from '../definitions/gridMessages';
 import {
   createDefaultStatusOptionDrafts,
-  displaySettingsOf,
-  isDisplaySettingsColumnType,
   isOptionEditableColumnType,
   listColumnTypeGroups,
   normalizeEditableColumnOptions,
@@ -30,6 +28,7 @@ import {
   type GridOptionCategory,
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
+import { columnFormatOf, isDisplaySettingsColumnType } from '../functions/columnFormat';
 import BaseGridColumnTypeSelect from './BaseGridColumnTypeSelect.vue';
 import BaseGridDisplayTypeSettings from './BaseGridDisplayTypeSettings.vue';
 
@@ -263,7 +262,7 @@ function handleSubmit(): void {
 
   localError.value = null;
   const settings = isDisplaySettingsColumnType(type.value)
-    ? displaySettingsOf(type.value, typeSettings.value)
+    ? columnFormatOf(type.value, typeSettings.value)
     : {};
   emit('submit', {
     name: trimmedName,

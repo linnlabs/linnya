@@ -27,7 +27,7 @@ import type {
   GridColumnMenuQueryActionId,
   GridColumnMenuQueryActionItem,
 } from '../functions/gridColumnMenu';
-import type { GridOpenColumnMenu } from '../orchestration/useGridColumnMenu';
+import type { GridOpenColumnMenu } from '../definitions/columnMenuTypes';
 import type { GenerationHeaderState } from '../orchestration/useGridGeneration';
 
 export type GridColumnGenerationAction =

@@ -21,14 +21,14 @@ import {
   findRemovedExistingOptions,
   formatPreviewSampleValue,
   isChoiceDisplayColumnType,
-  isDisplaySettingsColumnType,
   isOptionEditableColumnType,
   listChangeableColumnTypeGroups,
   type GridOptionCategory,
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
+import { isDisplaySettingsColumnType } from '../functions/columnFormat';
 import { formatNumberWithColumnFormat } from '../functions/numberFormat';
-import type { GridActiveColumnDialog } from '../orchestration/useGridColumnMenu';
+import type { GridActiveColumnDialog } from '../orchestration/useGridColumnEditDialog';
 import BaseGridColumnTypeSelect from './BaseGridColumnTypeSelect.vue';
 import BaseGridDisplayTypeSettings from './BaseGridDisplayTypeSettings.vue';
 import BaseGridOptionListEditor from './BaseGridOptionListEditor.vue';

@@ -205,7 +205,7 @@ function mutate(
     const col = readLayout(db, table).columns.find(c => c.columnId === request.columnId);
     if (!col) throw new ColumnFailure('field_not_available', '这张表中没有这一列。');
     const { settings } = request;
-    if (!BASE_COLUMN_FORMAT_KEYS[col.type] || !acceptsColumnFormat(col.type, settings))
+    if (BASE_COLUMN_FORMAT_KEYS[col.type].length === 0 || !acceptsColumnFormat(col.type, settings))
       throw new ColumnFailure(
         'invalid_definition',
         '这些显示设置不适用于此列：数字格式用于数字列，单行或多行用于文字列，币种用于货币列，评分上限用于评分列，前缀和位数用于自动编号列。'

@@ -186,7 +186,6 @@ const fixture = createDevGridFixture({
             ? {
                 ...col,
                 settings: change.settings,
-                decimalPlaces: change.settings.decimalPlaces,
                 multiline: change.settings.multiline,
               }
             : col

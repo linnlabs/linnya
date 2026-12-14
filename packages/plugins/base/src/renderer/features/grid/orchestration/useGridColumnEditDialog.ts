@@ -1,0 +1,511 @@
+import type {
+  BaseChoiceDisplay,
+  BaseColumnChangeResult,
+  BaseColumnOption,
+  BaseColumnPreview,
+  BaseColumnTypeId,
+  BaseRowWindowSource,
+  BaseViewLayoutTarget,
+} from '@plugin/base/shared';
+import { shallowRef, type Ref } from 'vue';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  resolveGridText,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
+import type { BaseGridColumn } from '../definitions/gridTypes';
+import {
+  columnFormatDraftOf,
+  editedColumnFormat,
+  type ColumnFormatDraft,
+} from '../functions/columnFormat';
+import {
+  createNextOptionDraft,
+  createOptionDraftsFromColumn,
+  isChoiceDisplayColumnType,
+  isOptionEditableColumnType,
+  normalizeEditableColumnOptions,
+  resolveColumnChoiceDisplay,
+  type EditableColumnOptionDraft,
+  type GridOptionCategory,
+  type GridOptionColor,
+} from '../functions/gridColumnMenu';
+import type { TableUndoStep } from '../functions/tableUndoStack';
+import type { GridColumnFormatCommit } from './useGridColumnFormatCommit';
+import type { GridColumnMutations } from './useGridColumnMutations';
+
+export interface GridActiveColumnDialog extends ColumnFormatDraft {
+  readonly kind: 'edit';
+  readonly column: BaseGridColumn;
+  readonly draftName: string;
+  readonly allowSimilarPrompt: boolean;
+  readonly targetType: BaseColumnTypeId;
+  readonly previewLoading: boolean;
+  readonly preview: BaseColumnPreview | null;
+  readonly previewStale: boolean;
+  readonly drafts: readonly EditableColumnOptionDraft[];
+  readonly choiceDisplay: BaseChoiceDisplay;
+  readonly busy: boolean;
+  readonly error: string | null;
+}
+
+export type GridColumnEditDraftPatch = Partial<
+  ColumnFormatDraft & {
+    readonly draftName: string;
+    readonly choiceDisplay: BaseChoiceDisplay;
+  }
+>;
+
+export interface GridColumnEditDialogOptions {
+  readonly source: Ref<BaseRowWindowSource>;
+  readonly containerId: Ref<string>;
+  readonly mutations: Pick<
+    GridColumnMutations,
+    'applyColumnMutation' | 'finishCommittedColumnMutation' | 'formatError'
+  >;
+  readonly formatCommit: GridColumnFormatCommit;
+  readonly getLayoutTarget: () => BaseViewLayoutTarget;
+  readonly updateLayoutRevision: (revision: number, viewId?: string) => void;
+  readonly translate?: Ref<GridTranslateFn>;
+}
+
+function optionDraftsChanged(
+  original: readonly BaseColumnOption[] | undefined,
+  drafts: readonly EditableColumnOptionDraft[]
+): boolean {
+  const initialDrafts = createOptionDraftsFromColumn(original);
+  return (
+    drafts.length !== initialDrafts.length ||
+    drafts.some((draft, index) => {
+      const orig = initialDrafts[index];
+      return (
+        !orig ||
+        draft.id !== orig.id ||
+        draft.name.trim() !== orig.name ||
+        draft.category !== orig.category ||
+        draft.color !== orig.color
+      );
+    })
+  );
+}
+
+/**
+ * 编辑列对话框：列名、改类型预览与确认、格式、选项与显示方式。
+ * 保存时按“改类型 → 改名 → 格式 → 显示方式 → 选项”的顺序逐项提交，任何一步失败就停在对话框里显示原因，
+ * 已成功的步骤照常记撤销。
+ */
+export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
+  const getTranslate = (): GridTranslateFn =>
+    options.translate?.value ?? defaultGridMessageTranslate;
+
+  const activeDialog = shallowRef<GridActiveColumnDialog | null>(null);
+  let previewGeneration = 0;
+  let nextOptionDraftSeq = 0;
+
+  function closeDialog(): void {
+    previewGeneration += 1;
+    activeDialog.value = null;
+  }
+
+  function openEditDialog(column: BaseGridColumn): void {
+    previewGeneration += 1;
+    activeDialog.value = {
+      kind: 'edit',
+      column,
+      draftName: column.label,
+      allowSimilarPrompt: false,
+      targetType: column.type,
+      previewLoading: false,
+      preview: null,
+      previewStale: false,
+      drafts: createOptionDraftsFromColumn(column.options),
+      choiceDisplay: resolveColumnChoiceDisplay(column),
+      ...columnFormatDraftOf(column),
+      busy: false,
+      error: null,
+    };
+  }
+
+  function updateEditDraft(patch: GridColumnEditDraftPatch): void {
+    const dialog = activeDialog.value;
+    if (!dialog || dialog.busy) return;
+    activeDialog.value = {
+      ...dialog,
+      ...patch,
+      ...(patch.draftName !== undefined ? { allowSimilarPrompt: false } : {}),
+      error: null,
+    };
+  }
+
+  // ---------- 编辑选项 ----------
+  function addOptionDraft(): void {
+    const dialog = activeDialog.value;
+    if (!dialog || dialog.busy) return;
+    nextOptionDraftSeq += 1;
+    const colType = isOptionEditableColumnType(dialog.column.type) ? dialog.column.type : 'select';
+    activeDialog.value = {
+      ...dialog,
+      drafts: [
+        ...dialog.drafts,
+        createNextOptionDraft(dialog.drafts, colType, `new:${nextOptionDraftSeq}`),
+      ],
+      error: null,
+    };
+  }
+
+  function removeOptionDraft(key: string): void {
+    const dialog = activeDialog.value;
+    if (!dialog || dialog.busy) return;
+    activeDialog.value = {
+      ...dialog,
+      drafts: dialog.drafts.filter(item => item.key !== key),
+      error: null,
+    };
+  }
+
+  function updateOptionDraft(
+    key: string,
+    patch: Partial<{
+      readonly name: string;
+      readonly category: GridOptionCategory | '';
+      readonly color: GridOptionColor | '';
+    }>
+  ): void {
+    const dialog = activeDialog.value;
+    if (!dialog || dialog.busy) return;
+    activeDialog.value = {
+      ...dialog,
+      drafts: dialog.drafts.map(item => (item.key === key ? { ...item, ...patch } : item)),
+      error: null,
+    };
+  }
+
+  function moveOptionDraft(index: number, delta: -1 | 1): void {
+    const dialog = activeDialog.value;
+    if (!dialog || dialog.busy) return;
+    const nextIndex = index + delta;
+    if (nextIndex < 0 || nextIndex >= dialog.drafts.length) return;
+    const nextDrafts = dialog.drafts.slice();
+    const [moved] = nextDrafts.splice(index, 1);
+    nextDrafts.splice(nextIndex, 0, moved);
+    activeDialog.value = { ...dialog, drafts: nextDrafts, error: null };
+  }
+
+  // ---------- 改类型预览 ----------
+  async function requestTypePreview(
+    column: BaseGridColumn,
+    targetType: BaseColumnTypeId,
+    opts?: { readonly preserveStaleNotice?: boolean }
+  ): Promise<boolean> {
+    const translate = getTranslate();
+    const ops = options.source.value.columnOperations;
+    const current = activeDialog.value;
+    if (!current) return false;
+    if (!ops) {
+      activeDialog.value = {
+        ...current,
+        previewLoading: false,
+        preview: null,
+        error: formatGridMessage(translate, 'base.grid.column.operationsUnavailable'),
+      };
+      return false;
+    }
+
+    const myGeneration = ++previewGeneration;
+    activeDialog.value = {
+      ...current,
+      targetType,
+      previewLoading: true,
+      preview: null,
+      previewStale: opts?.preserveStaleNotice ? current.previewStale : false,
+      error: opts?.preserveStaleNotice ? current.error : null,
+    };
+
+    try {
+      const receipt = await ops.previewType({
+        containerId: options.containerId.value,
+        columnId: column.id,
+        ...(column.tagId ? { tagId: column.tagId } : {}),
+        type: targetType,
+      });
+      if (myGeneration !== previewGeneration) return false;
+      const latest = activeDialog.value;
+      if (!latest) return false;
+      if (!receipt.ok) {
+        activeDialog.value = {
+          ...latest,
+          previewLoading: false,
+          preview: null,
+          error: resolveGridText(translate, receipt.message),
+        };
+        return false;
+      }
+      activeDialog.value = {
+        ...latest,
+        previewLoading: false,
+        preview: receipt.result,
+        error: opts?.preserveStaleNotice ? latest.error : null,
+      };
+      return true;
+    } catch (error) {
+      if (myGeneration !== previewGeneration) return false;
+      const latest = activeDialog.value;
+      if (!latest) return false;
+      activeDialog.value = {
+        ...latest,
+        previewLoading: false,
+        preview: null,
+        error: options.mutations.formatError(error),
+      };
+      return false;
+    }
+  }
+
+  async function selectChangeTypeTarget(targetType: BaseColumnTypeId): Promise<void> {
+    const dialog = activeDialog.value;
+    if (!dialog || dialog.busy) return;
+    if (targetType === dialog.column.type) {
+      previewGeneration += 1;
+      activeDialog.value = {
+        ...dialog,
+        targetType,
+        previewLoading: false,
+        preview: null,
+        previewStale: false,
+        error: null,
+      };
+      return;
+    }
+    await requestTypePreview(dialog.column, targetType);
+  }
+
+  async function refreshTypePreview(): Promise<boolean> {
+    const dialog = activeDialog.value;
+    if (!dialog || dialog.busy) return false;
+    if (dialog.targetType === dialog.column.type) return false;
+    return requestTypePreview(dialog.column, dialog.targetType);
+  }
+
+  // ---------- 保存 ----------
+  async function submitEdit(allowSimilar = false): Promise<boolean> {
+    const dialog = activeDialog.value;
+    if (!dialog || dialog.kind !== 'edit' || dialog.busy || dialog.previewLoading) return false;
+    const translate = getTranslate();
+    const trimmedName = dialog.draftName.trim();
+    if (!trimmedName) {
+      activeDialog.value = {
+        ...dialog,
+        error: formatGridMessage(translate, 'base.grid.column.renameEmpty'),
+      };
+      return false;
+    }
+
+    const col = dialog.column;
+    const nameChanged = trimmedName !== col.label;
+    const typeChanged = dialog.targetType !== col.type;
+
+    if (typeChanged && (!dialog.preview || dialog.preview.type !== dialog.targetType)) {
+      await requestTypePreview(col, dialog.targetType);
+      return false;
+    }
+
+    // 改类型时格式、显示方式和选项都按新类型重来，这一次只提交类型与名称。
+    const nextFormat = typeChanged ? null : editedColumnFormat(col, dialog);
+    const displayChanged =
+      !typeChanged &&
+      isChoiceDisplayColumnType(col.type) &&
+      dialog.choiceDisplay !== resolveColumnChoiceDisplay(col);
+
+    let normalizedOptions: readonly BaseColumnOption[] | null = null;
+    if (
+      !typeChanged &&
+      isOptionEditableColumnType(col.type) &&
+      optionDraftsChanged(col.options, dialog.drafts)
+    ) {
+      const normalized = normalizeEditableColumnOptions(dialog.drafts, translate);
+      if (!normalized.ok) {
+        activeDialog.value = { ...dialog, error: normalized.message };
+        return false;
+      }
+      normalizedOptions = normalized.options;
+    }
+
+    if (!typeChanged && !nameChanged && !nextFormat && !displayChanged && !normalizedOptions) {
+      activeDialog.value = null;
+      return true;
+    }
+
+    activeDialog.value = { ...dialog, busy: true, previewStale: false, error: null };
+    let latestResult: BaseColumnChangeResult | null = null;
+    let lastUndoChangeId: string | null = null;
+    const recordedUndoSteps: TableUndoStep[] = [];
+    let currentColumn = col;
+
+    const failWith = (message: string, extra?: Partial<GridActiveColumnDialog>): false => {
+      activeDialog.value = {
+        ...dialog,
+        column: currentColumn,
+        busy: false,
+        error: message,
+        ...extra,
+      };
+      return false;
+    };
+
+    // 1. 若修改类型，优先执行 confirm 以使用预览对应的 expectedLayoutRevision。
+    if (typeChanged && dialog.preview) {
+      const receipt = await options.mutations.applyColumnMutation({
+        kind: 'confirm',
+        containerId: options.containerId.value,
+        columnId: currentColumn.id,
+        ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+        type: dialog.targetType,
+        confirmation: dialog.preview,
+        expectedLayoutRevision: dialog.preview.expectedLayoutRevision,
+      });
+      if (!receipt.ok) {
+        if (receipt.code === 'preview_stale') {
+          activeDialog.value = {
+            ...dialog,
+            busy: false,
+            preview: null,
+            previewStale: true,
+            error: formatGridMessage(translate, 'base.grid.column.changeTypeStale'),
+          };
+          await requestTypePreview(currentColumn, dialog.targetType, {
+            preserveStaleNotice: true,
+          });
+          return false;
+        }
+        activeDialog.value = {
+          ...dialog,
+          busy: false,
+          error: resolveGridText(translate, receipt.message),
+        };
+        return false;
+      }
+      options.updateLayoutRevision(receipt.result.revision);
+      latestResult = receipt.result;
+      if (receipt.result.changeId) {
+        lastUndoChangeId = receipt.result.changeId;
+        recordedUndoSteps.push({
+          kind: 'columnChange',
+          columnId: currentColumn.id,
+          columnLabel: currentColumn.label,
+          ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+          changeId: receipt.result.changeId,
+          operation: 'changeType',
+        });
+      }
+      currentColumn = { ...currentColumn, type: dialog.targetType };
+    }
+
+    // 2. 重命名
+    if (nameChanged) {
+      const receipt = await options.mutations.applyColumnMutation({
+        kind: 'rename',
+        containerId: options.containerId.value,
+        columnId: currentColumn.id,
+        ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+        name: trimmedName,
+        ...(allowSimilar ? { allowSimilar: true } : {}),
+        expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+      });
+      if (!receipt.ok) {
+        return failWith(resolveGridText(translate, receipt.message), {
+          allowSimilarPrompt: receipt.code === 'similar_name',
+        });
+      }
+      options.updateLayoutRevision(receipt.result.revision);
+      latestResult = receipt.result;
+      if (receipt.result.changeId) {
+        lastUndoChangeId = receipt.result.changeId;
+        recordedUndoSteps.push({
+          kind: 'columnChange',
+          columnId: currentColumn.id,
+          columnLabel: trimmedName,
+          ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+          changeId: receipt.result.changeId,
+          operation: 'rename',
+        });
+      }
+      currentColumn = { ...currentColumn, label: trimmedName };
+    }
+
+    // 3. 格式（与列头菜单里的格式切换走同一条写入与撤回路径）
+    if (nextFormat) {
+      const committed = await options.formatCommit.commitColumnFormat(
+        currentColumn,
+        nextFormat,
+        trimmedName
+      );
+      if (!committed.ok) return failWith(committed.message);
+      latestResult = committed.result;
+      recordedUndoSteps.push(committed.undoStep);
+    }
+
+    // 4. 选项显示方式
+    if (displayChanged) {
+      const committed = await options.formatCommit.commitColumnDisplay(
+        currentColumn,
+        dialog.choiceDisplay,
+        trimmedName
+      );
+      if (!committed.ok) return failWith(committed.message);
+      latestResult = committed.result;
+      recordedUndoSteps.push(committed.undoStep);
+    }
+
+    // 5. 选项列表
+    if (normalizedOptions) {
+      const receipt = await options.mutations.applyColumnMutation({
+        kind: 'options',
+        containerId: options.containerId.value,
+        columnId: currentColumn.id,
+        ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+        options: normalizedOptions,
+        expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+      });
+      if (!receipt.ok) return failWith(resolveGridText(translate, receipt.message));
+      options.updateLayoutRevision(receipt.result.revision);
+      latestResult = receipt.result;
+      if (receipt.result.changeId) {
+        lastUndoChangeId = receipt.result.changeId;
+        recordedUndoSteps.push({
+          kind: 'columnChange',
+          columnId: currentColumn.id,
+          columnLabel: trimmedName,
+          ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+          changeId: receipt.result.changeId,
+          operation: 'options',
+        });
+      }
+    }
+
+    if (latestResult) {
+      options.mutations.finishCommittedColumnMutation(
+        { ...latestResult, changeId: lastUndoChangeId },
+        trimmedName,
+        recordedUndoSteps
+      );
+    }
+    activeDialog.value = null;
+    return true;
+  }
+
+  return {
+    activeDialog,
+    openEditDialog,
+    closeDialog,
+    updateEditDraft,
+    submitEdit,
+    addOptionDraft,
+    removeOptionDraft,
+    updateOptionDraft,
+    moveOptionDraft,
+    selectChangeTypeTarget,
+    refreshTypePreview,
+  };
+}
+

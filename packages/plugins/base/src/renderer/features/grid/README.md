@@ -17,8 +17,9 @@
 | [`functions/gridClipboard.ts`](./functions/gridClipboard.ts) | TSV 与 HTML 选区序列化（保留引号、换行、空格子、前导零）、对外公式中性化及单次复制上限校验 |
 | [`functions/gridPasteAndFill.ts`](./functions/gridPasteAndFill.ts) 与 [`gridClipboardParsing.ts`](./functions/gridClipboardParsing.ts) | TSV/HTML 矩阵解析、活动格/选区展开、非文本列按共享语义规则解析与向下/向右类型化填充规划，以及整批原子校验与逐格问题收集 |
 | [`functions/gridStructureOps.ts`](./functions/gridStructureOps.ts) | 列宽钳制（最窄 64px）与已加载行自适应估算、首列固定下的列拖序与隐藏校验、无排序约束下的行手动拖序规划 |
-| [`functions/gridColumnMenu.ts`](./functions/gridColumnMenu.ts) | 列头菜单动作生成、21 种列类型及选项类别/颜色选项、四种显示设置列（货币、百分比、评分、自动编号）的设置归一、编辑选项归一化校验与视图失效引用提示格式化 |
-| [`orchestration/`](./orchestration) | 按职责拆分的编排模块：滚动与窗口（`useGridViewportScroll`、`useRowWindowController`、`measureRuntimeScrollCap`）、列布局（`useGridColumnLayout`）、选区与键盘（`useGridSelectionAndKeyboard`）、就地编辑与异常/冲突恢复（`useGridEditController`）、跨窗口复制（`useGridCopyController`）、粘贴与填充（`useGridPasteAndFill`）、列/行交互操作（`useGridStructureOps`）、列头菜单与列管理对话框（`useGridColumnMenu`）以及薄入口组合器 `useGridRuntime` |
+| [`functions/gridColumnMenu.ts`](./functions/gridColumnMenu.ts) | 列头菜单动作生成、21 种列类型及选项类别/颜色选项、编辑选项归一化校验与视图失效引用提示格式化 |
+| [`functions/columnFormat.ts`](./functions/columnFormat.ts) | 列显示设置按类型取键（键表是共享的 `BASE_COLUMN_FORMAT_KEYS`，撤回快照只含本类型认的键）、编辑列对话框的格式草稿与改动判断 |
+| [`orchestration/`](./orchestration) | 按职责拆分的编排模块：滚动与窗口（`useGridViewportScroll`、`useRowWindowController`、`measureRuntimeScrollCap`）、列布局（`useGridColumnLayout`）、选区与键盘（`useGridSelectionAndKeyboard`）、就地编辑与异常/冲突恢复（`useGridEditController`）、跨窗口复制（`useGridCopyController`）、粘贴与填充（`useGridPasteAndFill`）、列/行交互操作（`useGridStructureOps`）、列头菜单（`useGridColumnMenu`，组合列变更写入通道 `useGridColumnMutations`、格式与显示方式提交 `useGridColumnFormatCommit`、编辑列对话框 `useGridColumnEditDialog`）以及薄入口组合器 `useGridRuntime` |
 | [`ui/`](./ui) | 组合各网格视图的 `BaseGrid.vue`、`BaseGridHeader.vue`、`BaseGridStatusBanners.vue`、`BaseGridCellDisplay.vue`、`BaseGridCellEditor.vue`（`layout="in-flow"` 供记录详情原位编辑）、`BaseGridEditorPopover.vue`（网格与详情共用的浮层编辑表面）、`BaseGridFloatingEditor.vue`（网格格子锚定与滚出视口处理）、`BaseGridRowMenu.vue`（网格行菜单与详情“更多”共用）、`ui/editors/`、`BaseGridColumnMenu.vue` 与 `BaseGridColumnDialogs.vue` |
 | [`styles/`](./styles) | `baseGrid.css`、`baseGridCells.css` 与 `baseGridColumnMenu.css`，全部消费 `@linnya/renderer-ui` 语义与刻度令牌 |
 

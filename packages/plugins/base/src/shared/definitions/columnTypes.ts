@@ -78,10 +78,11 @@ export function isFindableColumn(type: BaseColumnTypeId): boolean {
 
 /**
  * 每种列类型在列格式设置里可以带的键。格式只改显示，不改存储值；
- * 没有列出的类型不接受格式设置。
+ * 空数组的类型不接受格式设置。逐个类型列出：新增类型时必须在这里表态，
+ * 前端撤回快照、菜单和后端校验都按这张表取键，给某类型加格式只改这一处。
  */
 export const BASE_COLUMN_FORMAT_KEYS: Readonly<
-  Partial<Record<BaseColumnTypeId, readonly (keyof BaseColumnFormat)[]>>
+  Record<BaseColumnTypeId, readonly (keyof BaseColumnFormat)[]>
 > = {
   text: ['multiline'],
   number: ['decimalPlaces', 'useGrouping', 'prefix', 'suffix'],
@@ -89,6 +90,21 @@ export const BASE_COLUMN_FORMAT_KEYS: Readonly<
   percent: ['decimalPlaces'],
   rating: ['ratingMax'],
   autonumber: ['prefix', 'digits'],
+  date: [],
+  datetime: [],
+  checkbox: [],
+  select: [],
+  multi_select: [],
+  url: [],
+  status: [],
+  relation: [],
+  image: [],
+  file: [],
+  assignee: [],
+  recurrence: [],
+  phone: [],
+  email: [],
+  color: [],
 };
 
 export type BaseValidationResult =

@@ -380,10 +380,10 @@ export const recurrenceCellEditorRegistration: GridCellEditorRegistration = {
   interactionMode: 'popover',
   displayKind: 'recurrence',
   allowDirectType: false,
-  formatDisplay(value, context) {
-    // 周期显示文字由宿主通过 presentation 交付，不在网格里重算业务规则。
-    if (context?.presentationText !== undefined) return context.presentationText;
-    return value === null || value === undefined ? '' : '';
+  formatDisplay(_value, context) {
+    // 周期显示文字（“每周一 9:00 · 下次 …”）只由宿主按语言和时区算好经 presentation 交付，
+    // 网格不重算业务规则；行还没带上 presentation 时宁可空着，也不把原始结构显示出来。
+    return context?.presentationText ?? '';
   },
   toDraft(value, context) {
     return this.formatDisplay(value, context);

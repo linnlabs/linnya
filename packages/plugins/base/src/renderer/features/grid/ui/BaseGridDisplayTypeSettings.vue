@@ -24,7 +24,7 @@ import {
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { DisplaySettingsColumnType } from '../functions/gridColumnMenu';
+import type { DisplaySettingsColumnType } from '../functions/columnFormat';
 
 /**
  * 货币、百分比、评分、自动编号四种列的显示设置。新建列和编辑列共用这一份，
@@ -47,7 +47,7 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   return formatGridMessage(props.translate, key, params);
 }
 
-/** 设为 undefined 表示回到默认；提交前由 displaySettingsOf 去掉没设的键。 */
+/** 设为 undefined 表示回到默认；提交前由 columnFormatOf 去掉没设的键。 */
 function patch(next: BaseColumnFormat): void {
   emit('update:settings', { ...props.settings, ...next });
 }

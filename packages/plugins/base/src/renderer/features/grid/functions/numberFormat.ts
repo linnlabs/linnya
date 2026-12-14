@@ -9,15 +9,10 @@ export interface ResolvedNumberFormat {
 }
 
 export function resolveColumnNumberFormat(
-  column?: Pick<BaseGridColumn, 'settings' | 'decimalPlaces'>
+  column?: Pick<BaseGridColumn, 'settings'>
 ): ResolvedNumberFormat {
   const settings: BaseColumnFormat | undefined = column?.settings;
-  const decimalPlaces =
-    typeof settings?.decimalPlaces === 'number'
-      ? settings.decimalPlaces
-      : typeof column?.decimalPlaces === 'number'
-        ? column.decimalPlaces
-        : undefined;
+  const decimalPlaces = settings?.decimalPlaces;
   return {
     ...(decimalPlaces !== undefined ? { decimalPlaces } : {}),
     useGrouping: settings?.useGrouping === true,
@@ -34,7 +29,7 @@ export function resolveColumnNumberFormat(
  */
 export function formatNumberWithColumnFormat(
   value: number,
-  column?: Pick<BaseGridColumn, 'settings' | 'decimalPlaces'>,
+  column?: Pick<BaseGridColumn, 'settings'>,
   options?: { readonly fallbackMaxFractionDigits?: number }
 ): string {
   if (!Number.isFinite(value)) return String(value);

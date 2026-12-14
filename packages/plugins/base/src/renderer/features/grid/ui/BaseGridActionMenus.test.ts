@@ -3,7 +3,7 @@ import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/loca
 import { describe, expect, it } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
 import type { BaseGridColumn } from '../definitions/gridTypes';
-import type { GridOpenColumnMenu } from '../orchestration/useGridColumnMenu';
+import type { GridOpenColumnMenu } from '../definitions/columnMenuTypes';
 import BaseGridColumnMenu from './BaseGridColumnMenu.vue';
 import BaseGridRowMenu, { type GridOpenRowMenu } from './BaseGridRowMenu.vue';
 

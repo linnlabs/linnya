@@ -68,7 +68,7 @@ export interface FormattedStatisticCell {
  */
 function statisticNumberText(
   value: number,
-  column: Pick<BaseGridColumn, 'type' | 'settings' | 'decimalPlaces'>,
+  column: Pick<BaseGridColumn, 'type' | 'settings'>,
   options?: { readonly average?: boolean }
 ): string {
   if (column.type === 'currency') return formatCurrency(value, column.settings);
@@ -83,7 +83,7 @@ function statisticNumberText(
 export function formatStatisticCellDisplay(input: {
   readonly stat: BaseStatistic;
   readonly stats: BaseColumnStatistics | undefined;
-  readonly column: Pick<BaseGridColumn, 'type' | 'settings' | 'decimalPlaces'>;
+  readonly column: Pick<BaseGridColumn, 'type' | 'settings'>;
   readonly translate?: GridTranslateFn;
 }): FormattedStatisticCell {
   const translate = input.translate ?? defaultGridMessageTranslate;
