@@ -128,9 +128,11 @@ provide('editor', editor)
 // 搜索
 editor.commands.search('搜索词', { matchCase: true, wholeWord: false })
 
-// 导航
+// 导航（默认聚焦正文，供正文内 Mod+G / Shift+Mod+G 使用；面板内传 { focus: false } 保持焦点留在查找框）
 editor.commands.findNext()
 editor.commands.findPrev()
+editor.commands.findNext({ focus: false })
+editor.commands.findPrev({ focus: false })
 
 // 替换
 editor.commands.replaceCurrent('替换词')

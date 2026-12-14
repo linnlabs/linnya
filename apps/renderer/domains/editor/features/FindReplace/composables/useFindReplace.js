@@ -71,12 +71,12 @@ export function useFindReplace(editor, store) {
   return {
     performSearch,
 
-    findNext() {
-      editor.value?.commands.findNext()
+    findNext(options) {
+      editor.value?.commands.findNext(options)
     },
 
-    findPrev() {
-      editor.value?.commands.findPrev()
+    findPrev(options) {
+      editor.value?.commands.findPrev(options)
     },
 
     replaceCurrent(term) {

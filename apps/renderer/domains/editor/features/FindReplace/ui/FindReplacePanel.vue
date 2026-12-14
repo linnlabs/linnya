@@ -36,6 +36,7 @@
               class="find-replace-nav-btn"
               :tooltip-text="`${editorMessage('editor.findReplace.previous')} (Shift+Enter)`"
               :disabled="!hasMatches"
+              @mousedown.prevent
               @click="handlePrev"
             >
               <ChevronIcon
@@ -49,6 +50,7 @@
               class="find-replace-nav-btn"
               :tooltip-text="`${editorMessage('editor.findReplace.next')} (Enter)`"
               :disabled="!hasMatches"
+              @mousedown.prevent
               @click="handleNext"
             >
               <ChevronIcon
@@ -264,19 +266,28 @@ watch([isPanelVisible, focusRequestVersion], ([visible], [wasVisible]) => {
   }
 }, { flush: 'post' })
 
+function keepSearchInputFocused() {
+  // 面板内导航不把焦点移回正文；若通过鼠标从别处点导航按钮，也将焦点收回到查找框以便连续按键导航。
+  if (document.activeElement !== searchInputRef.value) {
+    searchInputRef.value?.focus({ preventScroll: true })
+  }
+}
+
 // Handlers
 function handleNext() {
   if (!hasMatches.value) return
   if (editor.value?.commands) {
-    editor.value.commands.findNext()
+    editor.value.commands.findNext({ focus: false })
   }
+  keepSearchInputFocused()
 }
 
 function handlePrev() {
   if (!hasMatches.value) return
   if (editor.value?.commands) {
-    editor.value.commands.findPrev()
+    editor.value.commands.findPrev({ focus: false })
   }
+  keepSearchInputFocused()
 }
 
 function handleReplaceCurrent() {

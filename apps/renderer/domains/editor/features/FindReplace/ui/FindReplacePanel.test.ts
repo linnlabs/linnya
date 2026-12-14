@@ -330,4 +330,44 @@ describe('FindReplacePanel 首次打开与选项交互', () => {
     await nextTick();
     expect(document.activeElement).toBe(searchInput);
   });
+
+  it('查找面板内按 Enter、Shift+Enter 或点上下按钮时以不聚焦正文模式导航并保持焦点在查找框', async () => {
+    const { store, host, editorBody } = mountLazyFindReplaceHost();
+    store.setMatches([
+      { from: 1, to: 3, text: '潮位', editorType: 'main' },
+      { from: 8, to: 10, text: '潮位', editorType: 'main' },
+    ]);
+    store.showPanel();
+    await waitForPanelMounted(host);
+    await nextTick();
+
+    const searchInput = host.querySelector<HTMLInputElement>('.find-replace-input');
+    const prevButton = host.querySelector<HTMLButtonElement>('button[aria-label="上一个"]');
+    const nextButton = host.querySelector<HTMLButtonElement>('button[aria-label="下一个"]');
+    expect(searchInput).not.toBeNull();
+    expect(prevButton).not.toBeNull();
+    expect(nextButton).not.toBeNull();
+    expect(document.activeElement).toBe(searchInput);
+
+    searchInput!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(mockEditorState.findNext).toHaveBeenLastCalledWith({ focus: false });
+    expect(document.activeElement).toBe(searchInput);
+
+    searchInput!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(mockEditorState.findPrev).toHaveBeenLastCalledWith({ focus: false });
+    expect(document.activeElement).toBe(searchInput);
+
+    // 即使焦点先前在正文，点面板上下按钮后也会保持不抢焦点回正文并收回焦点到查找框。
+    editorBody.focus();
+    expect(document.activeElement).toBe(editorBody);
+    expect(nextButton!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))).toBe(false);
+    nextButton!.click();
+    expect(mockEditorState.findNext).toHaveBeenLastCalledWith({ focus: false });
+    expect(document.activeElement).toBe(searchInput);
+
+    expect(prevButton!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))).toBe(false);
+    prevButton!.click();
+    expect(mockEditorState.findPrev).toHaveBeenLastCalledWith({ focus: false });
+    expect(document.activeElement).toBe(searchInput);
+  });
 });

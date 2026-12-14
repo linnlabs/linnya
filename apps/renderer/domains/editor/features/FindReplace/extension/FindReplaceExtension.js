@@ -18,32 +18,26 @@ import {
 } from '../keyboard/FindReplaceKeys.js'
 import { positionTextSelectionWithHandshake, scrollEditorToBlock, findRootBlockIdAtDocumentPosition } from '../../RenderVirtualization'
 
-function focusAndScrollToMatch(match, view, storage) {
-  if (!match || !view || view.isDestroyed) return
+function navigateToMatch(match, editor, storage, options = {}) {
+  const view = editor?.view
+  if (!match || !editor || editor.isDestroyed || !view || view.isDestroyed) return
 
-  view.focus()
+  // 仅当调用方来自正文快捷键等需要切回正文的入口时聚焦编辑器；
+  // 从查找面板按 Enter / Shift+Enter 或点击上下按钮导航时传 focus: false，避免把焦点从查找框拉回正文。
+  const shouldFocus = options.focus !== false
+  if (shouldFocus) {
+    view.focus()
+  }
   storage.cancelScroll?.()
   storage.cancelScroll = onNextFrame(() => {
     storage.cancelScroll = null
-    if (view.isDestroyed) return
-    const editor = {
-        get state() {
-          return view.state
-        },
-        view,
-        isDestroyed: view.isDestroyed,
-        commands: {
-          focus: () => {
-            view.focus()
-            return true
-          },
-        },
-      }
+    if (editor.isDestroyed || !editor.view || editor.view.isDestroyed) return
+    // 直接传入真实 editor 实例，确保虚拟化水合握手查询到同一个 RootBlockRuntimeRegistry。
     if (match.replaceable === false) {
       const blockId = findRootBlockIdAtDocumentPosition(editor, match.from)
-      if (blockId) void scrollEditorToBlock(editor, blockId, { select: 'node' })
+      if (blockId) void scrollEditorToBlock(editor, blockId, { select: 'node', focus: shouldFocus })
     } else {
-      void positionTextSelectionWithHandshake(editor, match.from, match.to)
+      void positionTextSelectionWithHandshake(editor, match.from, match.to, { focus: shouldFocus })
     }
   })
 }
@@ -100,26 +94,28 @@ export const FindReplaceExtension = Extension.create({
     return {
       setActiveMatchIndex: index => ({ state, dispatch }) => setActiveMatchCommand(index)(state, dispatch),
       search: (searchTerm, options = {}) => ({ state, dispatch }) => searchCommand(searchTerm, options)(state, dispatch),
-      findNext: () => ({ state, dispatch, view }) => {
+      findNext: (options = {}) => ({ state, dispatch }) => {
         const pluginState = getPluginState(state)
         if (!pluginState || pluginState.matches.length === 0) return false
+        if (!dispatch) return true
 
         const nextIndex = (pluginState.activeIndex + 1) % pluginState.matches.length
         this.options.store.setActiveMatchIndex(nextIndex)
         setActiveMatchCommand(nextIndex)(state, dispatch)
-        focusAndScrollToMatch(getPluginState(this.editor.state)?.matches[nextIndex], view, this.storage)
+        navigateToMatch(getPluginState(this.editor.state)?.matches[nextIndex], this.editor, this.storage, options)
         return true
       },
-      findPrev: () => ({ state, dispatch, view }) => {
+      findPrev: (options = {}) => ({ state, dispatch }) => {
         const pluginState = getPluginState(state)
         if (!pluginState || pluginState.matches.length === 0) return false
+        if (!dispatch) return true
 
         const previousIndex = pluginState.activeIndex <= 0
           ? pluginState.matches.length - 1
           : pluginState.activeIndex - 1
         this.options.store.setActiveMatchIndex(previousIndex)
         setActiveMatchCommand(previousIndex)(state, dispatch)
-        focusAndScrollToMatch(getPluginState(this.editor.state)?.matches[previousIndex], view, this.storage)
+        navigateToMatch(getPluginState(this.editor.state)?.matches[previousIndex], this.editor, this.storage, options)
         return true
       },
       replaceCurrent: replaceTerm => ({ state, dispatch }) => {

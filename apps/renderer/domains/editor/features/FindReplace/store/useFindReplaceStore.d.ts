@@ -51,12 +51,7 @@ export type FindReplaceStore = Store<
     isPanelVisible: boolean
     focusRequestVersion: number
   },
-  {
-    hasMatches: boolean
-    currentMatch: FindMatch | null
-    matchCount: number
-    displayPosition: string
-  },
+  FindReplaceStoreGetters,
   FindReplaceStoreActions
 >
 
@@ -73,11 +68,6 @@ export const useFindReplaceStore: StoreDefinition<
     isPanelVisible: boolean
     focusRequestVersion: number
   },
-  {
-    hasMatches: boolean
-    currentMatch: FindMatch | null
-    matchCount: number
-    displayPosition: string
-  },
+  FindReplaceStoreGetters,
   FindReplaceStoreActions
 >
