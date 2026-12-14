@@ -60,6 +60,11 @@ export interface CustomSelectOption<
   /** 开启搜索时，除显示文字外还能命中这项的词（英文名、别名、内部标识），不显示出来。 */
   keywords?: readonly string[];
   selected?: boolean;
+  /**
+   * 开关项（自 3.39.0）：`selected` 表示开着。动作菜单里按 `menuitemcheckbox` 暴露、用 `aria-checked` 表达开关；
+   * 开着时只打勾，不铺选中底色，和同一菜单里“几选一”的当前项区分开。开关项总有对勾槽位，不依赖 `showSelectedCheckmark`。
+   */
+  toggle?: boolean;
   allowDirectSelect?: boolean;
   shortcut?: string;
   variant?: CustomSelectOptionVariant;

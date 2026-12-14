@@ -137,8 +137,14 @@ export function buildColumnMenuOptions(input: ColumnMenuOptionsInput): ColumnMen
       text: node.label,
       className,
       ...(node.selected ? { selected: true } : {}),
+      ...(node.toggle ? { toggle: true } : {}),
       ...(node.example !== undefined
-        ? { shortcut: node.example, shortcutClassName: 'base-grid__menu-example' }
+        ? {
+            shortcut: node.example,
+            shortcutClassName: node.selected
+              ? 'base-grid__menu-example base-grid__menu-example--current'
+              : 'base-grid__menu-example',
+          }
         : {}),
     };
   };
@@ -187,9 +193,12 @@ export function buildColumnMenuOptions(input: ColumnMenuOptionsInput): ColumnMen
   return { options, commands, showSelectedCheckmark: hasSelectedOption(options) };
 }
 
+/** 开关项自带对勾槽位（组件库保证），不因为它开着就让整份菜单都留出对勾位。 */
 function hasSelectedOption(options: readonly MenuOption[]): boolean {
   return options.some(
-    option => option.selected === true || hasSelectedOption(option.children ?? [])
+    option =>
+      (option.selected === true && option.toggle !== true) ||
+      hasSelectedOption(option.children ?? [])
   );
 }
 

@@ -28,6 +28,7 @@ import { buildColumnMenuOptions } from '../functions/columnMenuOptions';
 
 const MENU_CLASS_NAMES: CustomSelectClassNames = Object.freeze({
   options: 'base-grid__action-menu-options',
+  submenu: 'base-grid__action-submenu',
 });
 
 const props = withDefaults(
@@ -202,6 +203,7 @@ useEscapeLayer({
           :show-selected-checkmark="menuModel?.showSelectedCheckmark ?? false"
           :trigger-aria-label="menuAriaLabel"
           :options-max-height="optionsMaxHeight"
+          min-width="160px"
           :class-names="MENU_CLASS_NAMES"
           @update:model-value="handleSelectOption"
           @close="handleMenuClose"

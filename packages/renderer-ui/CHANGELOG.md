@@ -2,6 +2,11 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.39.0 - 2026-12-15
+
+- `CustomSelectOption` 新增 `toggle`：开关项，`selected` 表示开着。动作菜单里按 `menuitemcheckbox` 暴露并用 `aria-checked` 表达开关，不再标 `aria-current`；开着时只显示强调色对勾，文字、字重和底色同普通项，和同一菜单里“几选一”的当前项区分开。开关项总有对勾槽位，不依赖 `showSelectedCheckmark`；打开子菜单时初始焦点不落在开着的开关项上。
+- 没有用 `toggle` 的菜单外观与行为不变。用到它的插件（目前是 Base）把兼容范围提到 `^3.39.0`。
+
 ## 3.38.0 - 2026-12-14
 
 - 拼音改为按词取读音：多音字只认它在这个词里的读音，不再按全部读音匹配。“日期”的“期”读 qī，输入 j、ji、rj 不再找到“日期”“周期”；“单选”“折线图”“组合图”也不再被 s、c、g 这类非常用读音带出。拼音由 `pinyin-pro`（MIT）提供，替换原来的 `pinyin-match`。

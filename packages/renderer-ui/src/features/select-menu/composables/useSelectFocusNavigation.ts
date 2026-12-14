@@ -128,7 +128,10 @@ export function useSelectFocusNavigation({
 
   function focusFirstOrSelected(panel: HTMLElement | null) {
     if (!(panel instanceof HTMLElement)) return;
-    const selected = panel.querySelector('button.select-option.linnya-ui-is-selected:not(:disabled)');
+    // 开着的开关项不是“当前选中的那一项”，不抢初始焦点。
+    const selected = panel.querySelector(
+      'button.select-option.linnya-ui-is-selected:not(.linnya-ui-is-toggle):not(:disabled)'
+    );
     const firstEnabled = panel.querySelector('button.select-option:not(:disabled)');
     const target = selected ?? firstEnabled;
     if (!(target instanceof HTMLElement)) return;

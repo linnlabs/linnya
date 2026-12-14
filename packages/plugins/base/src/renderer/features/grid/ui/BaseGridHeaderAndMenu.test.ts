@@ -511,7 +511,8 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
       await flushUi();
       const panel = activeMenuPanel()!;
       const menuEl = panel.querySelector<HTMLElement>('[role="menu"]') ?? panel;
-      const items = Array.from(menuEl.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      // 文字列最上面是“自动换行”开关项（menuitemcheckbox），一并算进键盘移动的顺序。
+      const items = Array.from(menuEl.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]'));
       const targetIdx = items.findIndex(el => el.classList.contains(targetClass));
       expect(targetIdx).toBeGreaterThanOrEqual(0);
       // CustomSelect 打开菜单时自动聚焦首项（index 0），按 ArrowDown 逐项移动 roving focus 至目标项。
