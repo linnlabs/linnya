@@ -24,7 +24,6 @@ const READ_OUTER_HTML_SCRIPT = 'document.documentElement.outerHTML';
 const READINESS_SCRIPT = buildReadinessSampleScript();
 const SCROLL_PROBE_SCRIPT = buildScrollProbeScript();
 const SCROLL_STEP_SCRIPT = buildScrollStepScript();
-const DOM_CAPTURE_SCRIPT = buildDomCaptureScript();
 
 export function createRenderedPageCapture(options: {
   settleDelayMs: number;
@@ -128,6 +127,9 @@ export function createRenderedPageCapture(options: {
     }
   }
 
+  // 采集器随单次渲染任务创建。只传此前未受阻的主区字数，不跨进程保存第二份页面正文。
+  let previouslyVisibleChars = 0;
+
   async function performBoundedScroll(
     taskDeadline: number,
     extractReserveMs: number,
@@ -140,7 +142,7 @@ export function createRenderedPageCapture(options: {
     let current = parseBrowserScrollProbe(
       await executeScript(SCROLL_PROBE_SCRIPT, `网页在 ${renderTimeoutMs}ms 内未响应滚动探测。`).catch(() => null),
     );
-    if (!current || current.scrollHeight <= current.viewportHeight * 1.05 || current.atBottom) {
+    if (!current || current.accessBarrier || current.scrollHeight <= current.viewportHeight * 1.05 || current.atBottom) {
       return { lazyContentIncomplete: false };
     }
     if (current.mainTextLength >= maxScrollTextChars) {
@@ -159,6 +161,7 @@ export function createRenderedPageCapture(options: {
       if (!parseBrowserScrollProbe(stepped)) {
         return { lazyContentIncomplete: false };
       }
+      previouslyVisibleChars = Math.max(previouslyVisibleChars, current.mainTextLength);
       stepsRun += 1;
 
       const waitMs = Math.min(scrollStepDelayMs, Math.max(0, scrollDeadline - Date.now()));
@@ -171,7 +174,7 @@ export function createRenderedPageCapture(options: {
       const next = parseBrowserScrollProbe(
         await executeScript(SCROLL_PROBE_SCRIPT, `网页在 ${renderTimeoutMs}ms 内未响应滚动后探测。`).catch(() => null),
       );
-      if (!next) return { lazyContentIncomplete: false };
+      if (!next || next.accessBarrier) return { lazyContentIncomplete: false };
 
       // 虚拟列表在原行节点上替换内容，高度和字数可以完全不变。回到原位置重新采集，
       // 保留可核实的起始窗口；最终访问屏障判定仍在当前页面执行。
@@ -205,7 +208,7 @@ export function createRenderedPageCapture(options: {
   ): Promise<{ readonly html: string; readonly capture?: WebPageRenderCaptureMetadata }> {
     let rawCapture: unknown;
     try {
-      rawCapture = await executeScript(DOM_CAPTURE_SCRIPT, `网页在 ${renderTimeoutMs}ms 内未完成 DOM 提取。`);
+      rawCapture = await executeScript(buildDomCaptureScript(previouslyVisibleChars), `网页在 ${renderTimeoutMs}ms 内未完成 DOM 提取。`);
     } catch (error: unknown) {
       if (error instanceof WebPageRenderError && (error.kind === 'render_timeout' || error.kind === 'aborted' || error.kind === 'total_timeout' || error.kind === 'unavailable' || error.kind === 'render_process_gone')) {
         throw error;

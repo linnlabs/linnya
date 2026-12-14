@@ -379,7 +379,7 @@ Reader 服务地址与环境变量名由 Web Read 自己的静态服务定义拥
 - `WebPageRenderer` port 由 Electron main 显式注入 backend bundle；渲染 worker/runtime 禁止进入 backend bundle。默认渲染 provider 只在质量信号命中后惰性创建
 - HTTP 请求地址或最终地址含显式 SPA 路由时，HTML 首页和协商返回的首页 Markdown 都须经客户端渲染才能作为目标页正文。普通页内锚点和已验证的下载文件沿用原读取方式。
 - ARIA 表格按行或单元格声明的列号定位，计算前面各行仍占用的列。未挂载的中间列标记为“未呈现”，显式索引相互冲突时按可确定的坐标列出已取得的内容。
-- 静态抽取与浏览器采集都在主区不足 500 字时检查主区内的可见密码框或验证码。没有明确主区时看去掉外围的 body，排除顶栏、导航、侧栏、页脚、隐藏控件和验证码角标。外部 CSS 与浮层是否实际遮住视口由 Chromium 判断，浮层须挡住 3×3 采样点的多数。可读的同源 `srcdoc` 由浏览器内联，使用子文档有效基址解析附件，来源归于父页面。受阻的辅助框留有 `embedded_frame_blocked` 提示。
+- 静态抽取与浏览器采集都在主区不足 500 字时检查主区内的可见密码框或验证码。没有明确主区时看去掉外围的 body，排除顶栏、导航、侧栏、页脚、隐藏控件和验证码角标。外部 CSS 与浮层是否实际遮住视口由 Chromium 判断，浮层须挡住 3×3 采样点的多数。滚动开始前已有的登录墙仍拒绝。受控滚动后才出现的登录遮罩，若主区可见字数未低于遮罩前的高水位，交付仍在页面里的正文并提示 `login_overlay_after_scroll`；主区被移除或缩成摘要时报告 `login_required`。可读的同源 `srcdoc` 由浏览器内联，使用子文档有效基址解析附件，来源归于父页面。受阻的辅助框留有 `embedded_frame_blocked` 提示。
 - 缓存路由身份 version 17 包含渲染开关和选中 Reader，并使旧表格遗漏、旧纯文本抽取、旧 Accept 策略、误删折叠正文、5 万字截断快照、SPA hash 路由串页、渲染端非 2xx 错误页误接纳、动态页面局部信号漏升级、浏览器内采集（主区就绪/同源内联 iframe/受控滚动）之前，以及固定列与表头被当作浮层删除、正文充足的页面被误判登录墙或验证码时期的缓存自然 miss；同一路由固定请求表示偏好，条件请求仅复用该路由记录的 validator 和正文。开关渲染或切换 Reader 自然 miss，只替换 Key 不强制 miss。
 - 同源内容 `iframe`（`embedded_same_origin_iframe`）、主区内联隐藏长正文（`hidden_main_content`）或水合壳、超长 JSON-LD `articleBody`（`dynamic_content_pending`）提示可以渲染一次。HTTP 已取得合格正文时，渲染关闭、不可用、超时、主响应 403 或渲染未取得合格正文，均交付首跳正文并附 `render_fallback`，不再转托管或计入访问拦截。取消、总时限和策略拒绝仍为终态。首跳只有元数据或正文不合格时，上述信号仍要求升级。SPA hash 路由始终不能用首页代替。JSON-LD `articleBody` 与内联隐藏文本不直接作为正文或写入 Evidence。
 

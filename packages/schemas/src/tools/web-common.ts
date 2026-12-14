@@ -83,6 +83,7 @@ export const WEB_DOCUMENT_WARNING_VALUES = [
   'embedded_same_origin_iframe',
   'inlined_same_origin_iframe',
   'embedded_frame_blocked',
+  'login_overlay_after_scroll',
   'hidden_main_content',
   'dynamic_content_pending',
   'embedded_code_pending',

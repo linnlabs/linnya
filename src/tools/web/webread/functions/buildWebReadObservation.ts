@@ -191,6 +191,9 @@ export function buildWebReadObservation(params: BuildWebReadObservationParams): 
           ...(params.warnings.includes('render_fallback')
             ? ['Rendering was unavailable or did not yield usable text. This is the HTTP page as received. Dynamic content may be missing.']
             : []),
+          ...(params.warnings.includes('login_overlay_after_scroll')
+            ? ['A sign-in overlay appeared after scrolling. The previously visible article text remained on the page and is included here.']
+            : []),
           ...(params.warnings.includes('embedded_frame_blocked')
             ? ['The public page was readable. An embedded frame required access verification and its contents were omitted.']
             : []),

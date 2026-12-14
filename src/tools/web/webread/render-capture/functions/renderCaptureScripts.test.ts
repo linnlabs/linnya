@@ -200,6 +200,23 @@ describe('浏览器采集脚本行为与严格四步顺序', () => {
     expect(payload!.html).toBe('');
   });
 
+  it('滚动后才出现的登录框保留已有正文，正文缩短或出现验证码仍拒绝', () => {
+    const dom = createDomSandbox(`<html><body><main>${'公开内容'.repeat(250)}</main></body></html>`);
+    const before = parseBrowserScrollProbe(dom.run(buildScrollProbeScript()));
+    if (!before) throw new Error('滚动探针没有返回正文');
+    expect(before.accessBarrier).toBeUndefined();
+    dom.document.body.insertAdjacentHTML('beforeend', '<div role="dialog">登录后继续<input type="password"></div>');
+    expect(parseBrowserScrollProbe(dom.run(buildScrollProbeScript()))?.accessBarrier).toBe('login_required');
+    const capture = () => parseBrowserCapturePayload(dom.run(buildDomCaptureScript(before.mainTextLength)));
+    expect(capture()?.warnings).toContain('login_overlay_after_scroll');
+    expect(capture()?.html).toContain('公开内容');
+    dom.document.querySelector('div')?.insertAdjacentHTML('beforeend', '<div data-sitekey="fixture">验证码</div>');
+    expect(capture()?.accessBarrier).toBe('captcha');
+    dom.document.querySelector('[data-sitekey]')?.remove();
+    dom.document.querySelector('main')?.replaceChildren('公开内容'.repeat(150));
+    expect(capture()).toMatchObject({ html: '', accessBarrier: 'login_required' });
+  });
+
   it('第二步在计算样式剪枝前保护可展开折叠正文与 details，同时仍排除内部隐藏旧值，且保留 opacity: 0 与懒加载图', () => {
     const styles = new WeakMap<Element, ComputedStyleSpec>();
     const dom = createDomSandbox(

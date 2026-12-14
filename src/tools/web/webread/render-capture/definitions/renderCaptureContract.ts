@@ -25,6 +25,7 @@ export interface BrowserReadinessSample {
 }
 
 export interface BrowserScrollProbe {
+  readonly accessBarrier?: BrowserCaptureAccessBarrier;
   /** 起始行的有界标识，仅用于识别滚动时的替换，不进入日志或 Evidence。 */
   readonly firstRow?: string;
   readonly scrollY: number;
@@ -39,6 +40,7 @@ export type BrowserCaptureAccessBarrier = 'login_required' | 'captcha';
 export const BROWSER_CAPTURE_WARNING_VALUES = [
   'inlined_same_origin_iframe',
   'embedded_frame_blocked',
+  'login_overlay_after_scroll',
   'lazy_content_incomplete',
   'capture_truncated',
   'sparse_rendered_page',

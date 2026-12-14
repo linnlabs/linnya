@@ -10,7 +10,6 @@ import {
   type BrowserScrollProbe,
 } from '../definitions/renderCaptureContract';
 
-const MAX_CAPTURE_WARNINGS = 4;
 const MAX_CAPTURE_FRAME_RESOURCES = 16;
 const MAX_FRAME_URL_CHARS = 2_048;
 const MAX_FRAME_LABEL_CHARS = 200;
@@ -93,8 +92,11 @@ export function parseBrowserScrollProbe(value: unknown): BrowserScrollProbe | nu
   ) {
     return null;
   }
+  const accessBarrier = parseAccessBarrier(value['accessBarrier']);
+  if (value['accessBarrier'] !== undefined && !accessBarrier) return null;
   const firstRow = value['firstRow'];
   return { scrollY, scrollHeight, viewportHeight, mainTextLength, atBottom,
+    ...(accessBarrier ? { accessBarrier } : {}),
     ...(typeof firstRow === 'string' && firstRow.length <= 192 ? { firstRow } : {}),
   };
 }
@@ -121,7 +123,6 @@ export function parseBrowserCapturePayload(value: unknown): BrowserCapturePayloa
     for (const item of rawWarnings) {
       if (typeof item !== 'string' || !isBrowserCaptureWarning(item)) continue;
       if (!warnings.includes(item)) warnings.push(item);
-      if (warnings.length >= MAX_CAPTURE_WARNINGS) break;
     }
   }
 

@@ -1,3 +1,4 @@
+import { ACCESS_BARRIER_SCRIPT } from './accessBarrierScript';
 import { READABLE_DOM_SCRIPT } from './readableDomScript';
 
 /** 浏览器端就绪采样脚本：同时返回 body 可见字数与排除外围噪音/固定遮罩后的主区可见字数。 */
@@ -98,7 +99,11 @@ export function buildScrollProbeScript(): string {
   return `(() => {
 ${READABLE_DOM_SCRIPT}
 ${SCROLL_HELPER_SCRIPT}
-  return readScrollProbe();
+${ACCESS_BARRIER_SCRIPT}
+  var probe = readScrollProbe();
+  var barrier = detectAccessBarrier(document, probe.mainTextLength) || foregroundFrameBarrier(document);
+  if (barrier) probe.accessBarrier = barrier;
+  return probe;
 })()`;
 }
 
