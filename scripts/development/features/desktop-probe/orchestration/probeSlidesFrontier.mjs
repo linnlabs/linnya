@@ -58,6 +58,9 @@ function slidesSurfaces(run, seed) {
     // 行内编辑器不是弹层，Esc 只结束编辑，不按关闭弹层判定。
     if (await visible('.slides-inline-text-editor')) await run.action('Esc 结束文字编辑', 'press', undefined, { key: 'Escape' });
     await run.openDocument(ids[document], label);
+    // 新副本里第一次打开演示稿时插件页面和它的界面状态异步挂载，等两者就绪再读视图状态。
+    await run.match(`Boolean(document.querySelector('.document-pane .slides-view') &&
+      document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s.get('slides-ui'))`, '演示稿界面挂载');
     // 上一个界面可能停在平铺视图、放大倍数或折叠列表，统一回到单页适应窗口再进入下一层。
     if (document !== 'draft') {
       if (await visible('.deck-navigator__view[aria-label=单页视图][aria-pressed=false]')) await click('回到单页视图', '.deck-navigator__view[aria-label=单页视图]');
