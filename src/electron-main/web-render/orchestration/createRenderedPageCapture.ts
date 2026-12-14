@@ -20,6 +20,7 @@ import {
 } from '../functions/assessRenderReadiness';
 
 const READINESS_POLL_INTERVAL_MS = 200;
+const SCROLL_TEXT_GROWTH_CHARS = 40;
 const READ_OUTER_HTML_SCRIPT = 'document.documentElement.outerHTML';
 const READINESS_SCRIPT = buildReadinessSampleScript();
 const SCROLL_PROBE_SCRIPT = buildScrollProbeScript();
@@ -145,18 +146,11 @@ export function createRenderedPageCapture(options: {
     if (!current || current.accessBarrier || current.scrollHeight <= current.viewportHeight * 1.05 || current.atBottom) {
       return { lazyContentIncomplete: false };
     }
-    if (current.mainTextLength >= maxScrollTextChars) {
-      return { lazyContentIncomplete: true };
-    }
-
     const firstWindow = current;
-    let anyGrowth = false;
-    let lastStepGrew = false;
+    let observedTextGrowth = false;
     let stepsRun = 0;
-    while (stepsRun < maxScrollSteps) {
-      if (Date.now() >= scrollDeadline) {
-        return { lazyContentIncomplete: anyGrowth && (!current.atBottom || lastStepGrew) };
-      }
+    // 步数、时长、字数只是滚动预算。一次挂载的长文已经在 DOM 中，无须滚动也能完整采集。
+    while (stepsRun < maxScrollSteps && Date.now() < scrollDeadline && current.mainTextLength < maxScrollTextChars) {
       const stepped = await executeScript(SCROLL_STEP_SCRIPT, `网页在 ${renderTimeoutMs}ms 内未响应滚动动作。`).catch(() => null);
       if (!parseBrowserScrollProbe(stepped)) {
         return { lazyContentIncomplete: false };
@@ -187,20 +181,12 @@ export function createRenderedPageCapture(options: {
       }
       const textDelta = next.mainTextLength - current.mainTextLength;
       const heightDelta = next.scrollHeight - current.scrollHeight;
-      lastStepGrew = textDelta >= 40 || heightDelta >= 50;
-      if (lastStepGrew) anyGrowth = true;
+      // 高度变化可能只是重新排版，允许继续观察，但只有主区文字实际增长才提示缺失。
+      observedTextGrowth ||= next.mainTextLength - firstWindow.mainTextLength >= SCROLL_TEXT_GROWTH_CHARS;
       current = next;
-
-      if (current.mainTextLength >= maxScrollTextChars) {
-        return { lazyContentIncomplete: anyGrowth || !current.atBottom };
-      }
-      // 这一步没有新内容不代表后面没有：进入视口才加载的区块可能在更下面。没到底就继续往下滚，
-      // 仍受步数、时长与字数三重上限；到底且这一步没有新内容才结束。
-      if (!lastStepGrew && current.atBottom && dataRequestsInFlight() === 0) {
-        return { lazyContentIncomplete: false };
-      }
+      if (current.atBottom && textDelta < SCROLL_TEXT_GROWTH_CHARS && heightDelta < 50 && dataRequestsInFlight() === 0) break;
     }
-    return { lazyContentIncomplete: anyGrowth && (!current.atBottom || lastStepGrew) };
+    return { lazyContentIncomplete: observedTextGrowth && !current.atBottom };
   }
 
   async function captureRenderedDocument(

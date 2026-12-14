@@ -437,6 +437,13 @@ async function run(): Promise<void> {
       </body></html>`);
       return;
     }
+    if (route === '/complete-long-article') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      response.end(`<main></main><script>
+        document.querySelector('main').innerHTML = ('<p>' + '完整长文的段落内容。'.repeat(100) + '</p>').repeat(180) + '<p>全文最后一段</p>';
+      </script>`);
+      return;
+    }
     if (route === '/recycled-rows') {
       response.writeHead(200, { 'Content-Type': 'text/html' });
       response.end(`<main style="height:3000px"><ul id="rows"></ul></main><script>
@@ -473,7 +480,7 @@ async function run(): Promise<void> {
     }
     if (route === '/viewport-lazy') {
       // 进入视口才加载：占位块在 2.2 屏处（按视口高度算，与窗口尺寸无关），IntersectionObserver 看到它才去取数。
-      // 滚动第一步看不到任何增长，第二步才看到；放得更深会落到最后一步才加载，那时按规则应标不完整。
+      // 滚动第一步看不到任何增长，第二步才看到；最后一步即使有增长，到底也不标不完整。
       response.setHeader('Content-Type', 'text/html; charset=utf-8');
       response.end(`<!doctype html><html><head><title>进入视口才加载</title></head><body>
         <main>
@@ -1107,6 +1114,11 @@ async function run(): Promise<void> {
       };
 
       // 6. 3 屏懒加载与无限追加刹车
+      const complete = await phase2RenderProvider.read({ url: `${origin}/complete-long-article` });
+      assert.ok(complete.charCount >= 150_000);
+      assert.match(complete.content, /全文最后一段/);
+      assert.equal(complete.truncated, false);
+      assert.ok(!complete.warnings.includes('lazy_content_incomplete'));
       const recycled = await phase2RenderProvider.read({ url: `${origin}/recycled-rows` });
       assert.match(recycled.content, /Public fiscal item FIRST 0/);
       assert.doesNotMatch(recycled.content, /Public fiscal item SECOND/);

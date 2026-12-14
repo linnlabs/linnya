@@ -793,6 +793,34 @@ describe('WebPageRenderWorker', () => {
     await worker.dispose();
   });
 
+  it.each([
+    { page: '首屏已有完整长文', initial: 150_000, final: 150_000, bottom: false, steps: 0 },
+    { page: '最后一步增长到上限并且到底', initial: 1_000, final: 150_000, bottom: true, steps: 1 },
+    { page: '最后一步追加后到底', initial: 1_000, final: 2_000, bottom: true, steps: 1 },
+    { page: '排版增高但正文没变', initial: 1_000, final: 1_000, bottom: false, steps: 1 },
+  ])('受控滚动：$page 时不提示正文不全', async ({ initial, final, bottom, steps }) => {
+    const runtime = new FakeRenderRuntime();
+    const page = new FakeRenderWindow();
+    let scrolls = 0;
+    page.executeImpl = async script => {
+      if (script.includes('window.scrollTo')) scrolls++;
+      if (script.includes('readScrollProbe')) return {
+        scrollY: scrolls * 900, viewportHeight: 900, scrollHeight: bottom ? 1_800 : 3_600 + scrolls * 100,
+        mainTextLength: scrolls ? final : initial, atBottom: bottom && scrolls > 0,
+      };
+      if (script.includes('outDoc')) return { html: '<main>正文</main>', mainTextLength: final };
+      return { readyState: 'complete', textLength: initial, mainTextLength: initial, scriptCount: 1 };
+    };
+    runtime.nextWindow = page;
+    const worker = createWorker(runtime, {
+      maxScrollSteps: 1, scrollStepDelayMs: 5, maxSettleDelayMs: 50, renderTimeoutMs: 500, totalTimeoutMs: 2_000,
+    });
+    const result = await worker.render({ url: 'https://example.com/complete' });
+    await worker.dispose();
+    expect(scrolls).toBe(steps);
+    expect(result.capture?.warnings ?? []).not.toContain('lazy_content_incomplete');
+  });
+
   it('受控滚动：第一步没有新内容但没到底时继续往下滚，到底后结束且不标不完整', async () => {
     const runtime = new FakeRenderRuntime();
     const lazyWindow = new FakeRenderWindow();
