@@ -1,4 +1,4 @@
-import type { BaseRowBacklink } from '@plugin/base/shared';
+import type { BaseRowBacklink, BaseWindowRow } from '@plugin/base/shared';
 import type { BaseGridColumn } from '../../grid';
 
 export interface BaseRecordDetailFieldEntry {
@@ -39,3 +39,34 @@ export interface BaseRecordDetailNavigationState {
   readonly canPrev: boolean;
   readonly canNext: boolean;
 }
+
+export interface BaseRecordDetailLoadResult {
+  readonly rowId: string;
+  readonly row: BaseWindowRow | null;
+  readonly nav: BaseRecordDetailNavigationState;
+  readonly notFound: boolean;
+}
+
+/**
+ * 打开详情前预读的结果（或超过慢读阈值后移交给面板的在途读取）。
+ * token 用于确保同一份预读快照只被消费一次，后续刷新仍走实时查询。
+ */
+export type BaseRecordDetailPreload =
+  | {
+      readonly kind: 'pending';
+      readonly token: number;
+      readonly rowId: string;
+      readonly promise: Promise<BaseRecordDetailLoadResult | null>;
+    }
+  | {
+      readonly kind: 'loaded';
+      readonly token: number;
+      readonly rowId: string;
+      readonly result: BaseRecordDetailLoadResult;
+    }
+  | {
+      readonly kind: 'error';
+      readonly token: number;
+      readonly rowId: string;
+      readonly error: unknown;
+    };

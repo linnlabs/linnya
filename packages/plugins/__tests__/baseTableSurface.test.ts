@@ -245,3 +245,113 @@ it('reattaches two document pages to one externally started batch and controls t
   }
   expect(listeners.size).toBe(0);
 });
+
+it('preloads record detail before mounting BaseRecordDetailPanel and keeps the same panel on repeated same-row clicks', async () => {
+  const { createApp, nextTick } = await import('vue');
+  const { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } = await import('@linnya/renderer-ui/localization');
+  registerMessageCatalogs(baseMessages);
+  const pinia = createPinia();
+  useLocalizationStore(pinia).setCurrentLocale('zh-CN');
+
+  const memory = createMemoryRowWindowSource({ rows: 3, columns: 2, delayMs: 0 });
+  const locateSpy = vi.spyOn(memory.source, 'locate');
+
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1100);
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1100);
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400);
+
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const observedTitles: string[] = [];
+  const observedPositions: string[] = [];
+  const observer = new MutationObserver(() => {
+    const title = root.querySelector('[data-detail-title="true"]')?.textContent?.trim();
+    const pos = root.querySelector('[data-detail-position="true"]')?.textContent?.trim();
+    if (title) observedTitles.push(title);
+    if (pos) observedPositions.push(pos);
+  });
+  observer.observe(root, { childList: true, subtree: true, characterData: true });
+
+  const app = createApp({
+    render: () =>
+      h(BaseTable, {
+        table: {
+          ...memory,
+          columnIds: ['c0'],
+          hiddenColumns: [{ id: 'c1', type: 'text', label: '隐藏列', width: 140 }],
+        },
+        view: {
+          id: 'v_grid',
+          name: '表格',
+          type: 'grid',
+          visibleColumns: [{ columnId: 'c0' }],
+          order: { hasSort: false, sorts: [] },
+          filter: { kind: 'all', terms: [] },
+          group: null,
+          rowHeight: 36,
+        },
+        columns: [{ id: 'c0', type: 'text', label: '标题', width: 180 }],
+        emptyText: '',
+      }),
+  }).use(pinia);
+  app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+    message: (_key, fallback) => fallback,
+  });
+
+  try {
+    app.mount(root);
+    await vi.waitFor(() => {
+      expect(
+        root.querySelector('[data-row-action="expand-detail"][data-row-id="r1"]')
+      ).not.toBeNull();
+    });
+
+    const expandR1 = root.querySelector<HTMLButtonElement>(
+      '[data-row-action="expand-detail"][data-row-id="r1"]'
+    )!;
+    locateSpy.mockClear();
+    expandR1.click();
+
+    await vi.waitFor(() => {
+      expect(root.querySelector('[data-record-detail-panel="true"]')).not.toBeNull();
+    });
+    const firstPanel = root.querySelector('[data-record-detail-panel="true"]')!;
+    expect(root.querySelector('[data-detail-position="true"]')?.textContent?.trim()).toBe(
+      '表格 · 第 2 / 3 条'
+    );
+    expect(root.querySelector('[data-detail-hidden-toggle="true"]')?.textContent).toContain(
+      '1 个隐藏字段'
+    );
+    expect(observedTitles.some(t => t.includes('正在读取记录'))).toBe(false);
+    expect(observedPositions.some(p => p.includes('不在当前结果中'))).toBe(false);
+    expect(locateSpy).toHaveBeenCalledTimes(1);
+
+    // 反复点击同一行（模拟重复点击与双击）不得重挂载，不得重新读取，不得闪烁。
+    expandR1.click();
+    expandR1.click();
+    await nextTick();
+    await Promise.resolve();
+    expect(root.querySelector('[data-record-detail-panel="true"]')).toBe(firstPanel);
+    expect(locateSpy).toHaveBeenCalledTimes(1);
+    expect(observedTitles.some(t => t.includes('正在读取记录'))).toBe(false);
+    expect(observedPositions.some(p => p.includes('不在当前结果中'))).toBe(false);
+
+    // 切换到另一行 r0：仍保持同一面板节点原地切换。
+    const expandR0 = root.querySelector<HTMLButtonElement>(
+      '[data-row-action="expand-detail"][data-row-id="r0"]'
+    )!;
+    expandR0.click();
+    await vi.waitFor(() => {
+      expect(root.querySelector('[data-detail-position="true"]')?.textContent?.trim()).toBe(
+        '表格 · 第 1 / 3 条'
+      );
+    });
+    expect(root.querySelector('[data-record-detail-panel="true"]')).toBe(firstPanel);
+  } finally {
+    observer.disconnect();
+    app.unmount();
+    root.remove();
+    vi.restoreAllMocks();
+  }
+});

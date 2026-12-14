@@ -1,14 +1,21 @@
 import type { JsonValue } from '@app/schemas';
 import type { BaseRowChange, BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
 import { computed, effectScope, ref } from 'vue';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   defaultGridMessageTranslate,
   type BaseGridColumn,
   type BaseGridTableSource,
+  type GridGroupSection,
 } from '../../grid';
+import { groupedDetail } from '../../baseDocument/groupedDetail';
+import type { BaseRecordDetailPreload } from '../definitions/recordDetailTypes';
 import { useRecordDetail } from './useRecordDetail';
+
+async function flushMicrotasks(turns = 16): Promise<void> {
+  for (let i = 0; i < turns; i += 1) await Promise.resolve();
+}
 
 function createDetailTestSource(initialRows: readonly BaseWindowRow[]) {
   const rows = initialRows.map(r => ({ ...r, cells: { ...r.cells } }));
@@ -137,7 +144,7 @@ describe('useRecordDetail', () => {
     );
     if (!detail) throw new Error('expected detail');
 
-    for (let i = 0; i < 8; i += 1) await Promise.resolve();
+    await flushMicrotasks();
 
     // 确认请求了全部列（包含隐藏列 c_secret、c_rel）。
     expect(fixture.readWindowCalls[0]?.columnIds).toEqual(['c_title', 'c_budget', 'c_secret', 'c_rel']);
@@ -171,7 +178,7 @@ describe('useRecordDetail', () => {
 
     // 点击“上一条”按降序视图顺序切到 r1（index=1）。
     expect(await detail.goPrev()).toBe(true);
-    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    await flushMicrotasks();
     expect(rowIdRef.value).toBe('r1');
     expect(detail.record.value?.cells.c_title).toBe('第二条记录');
     expect(detail.nav.value).toEqual({ index: 1, total: 3, canPrev: true, canNext: true });
@@ -212,7 +219,7 @@ describe('useRecordDetail', () => {
     );
     if (!detail) throw new Error('expected detail');
 
-    for (let i = 0; i < 8; i += 1) await Promise.resolve();
+    await flushMicrotasks();
 
     // 开始编辑隐藏列 c_secret。
     detail.editController.startEdit({ rowIndex: 0, column: hiddenColumns[0] });
@@ -220,7 +227,7 @@ describe('useRecordDetail', () => {
 
     // 另一页更新了同一行，编辑期间不得打断草稿。
     fixture.mutateExternally('r0', 'c_secret', '远端已提交');
-    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    await flushMicrotasks();
     expect(detail.editController.session.value?.draft).toBe('我的隐藏草稿');
 
     // 提交触发 version_conflict 并保留后端原文与草稿。
@@ -230,8 +237,301 @@ describe('useRecordDetail', () => {
 
     // 取消编辑后自动回放被推迟的刷新，看到远端最新值。
     detail.editController.cancelEdit();
-    for (let i = 0; i < 8; i += 1) await Promise.resolve();
+    await flushMicrotasks();
     expect(detail.record.value?.cells.c_secret).toBe('远端已提交');
+    scope.stop();
+  });
+
+  it('consumes a preloaded snapshot synchronously without entering loading state or re-reading', async () => {
+    const fixture = createDetailTestSource([
+      {
+        rowId: 'r0',
+        version: 2,
+        cells: { c_title: '首帧即内容', c_budget: 500, c_secret: '隐藏值', c_rel: null },
+      },
+    ]);
+    const locateSpy = vi.spyOn(fixture.source, 'locate');
+    const countSpy = vi.spyOn(fixture.source, 'count');
+    const preloadedRef = ref<BaseRecordDetailPreload | null>({
+      kind: 'loaded',
+      token: 1,
+      rowId: 'r0',
+      result: {
+        rowId: 'r0',
+        row: fixture.rows[0],
+        notFound: false,
+        nav: { index: 0, total: 1, canPrev: false, canNext: false },
+      },
+    });
+    const rowIdRef = ref<string | null>('r0');
+    const tableRef = ref<BaseGridTableSource>({
+      source: fixture.source,
+      containerId: 'tbl_1',
+      columnIds: visibleColumns.map(c => c.id),
+      sorts: [],
+    });
+
+    const scope = effectScope();
+    const detail = scope.run(() =>
+      useRecordDetail({
+        table: computed(() => tableRef.value),
+        rowId: computed(() => rowIdRef.value),
+        columns: computed(() => visibleColumns),
+        hiddenColumns: computed(() => hiddenColumns),
+        editorRegistry: computed(() => DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+        translate: computed(() => defaultGridMessageTranslate),
+        preloaded: computed(() => preloadedRef.value),
+        onSelectRow: next => {
+          rowIdRef.value = next;
+        },
+      })
+    );
+    if (!detail) throw new Error('expected detail');
+
+    // 挂载同步即拿到完整记录与已确认的位置，从未进入 loading。
+    expect(detail.loading.value).toBe(false);
+    expect(detail.record.value?.cells.c_title).toBe('首帧即内容');
+    expect(detail.record.value?.cells.c_secret).toBe('隐藏值');
+    expect(detail.nav.value).toEqual({ index: 0, total: 1, canPrev: false, canNext: false });
+    expect(detail.navResolved.value).toBe(true);
+    expect(locateSpy).not.toHaveBeenCalled();
+    expect(countSpy).not.toHaveBeenCalled();
+    expect(fixture.readWindowCalls).toHaveLength(0);
+
+    scope.stop();
+  });
+
+  it('keeps navResolved false while loading and marks it true once a filtered-out record resolves via container fallback', async () => {
+    let resolveLocate!: (idx: number | null) => void;
+    const locatePromise = new Promise<number | null>(resolve => {
+      resolveLocate = resolve;
+    });
+    const row: BaseWindowRow = {
+      rowId: 'r_hidden',
+      version: 1,
+      cells: { c_title: '被筛选排除的记录', c_budget: 99, c_secret: '密', c_rel: null },
+    };
+    const source: BaseRowWindowSource = {
+      async locate(q, id) {
+        if (q.filter) return locatePromise;
+        return id === row.rowId ? 0 : null;
+      },
+      async count() {
+        return 3;
+      },
+      async readWindow() {
+        return { start: 0, rows: [row], nextCursor: null };
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: false, code: 'not_found', message: 'stub' };
+      },
+    };
+    const rowIdRef = ref<string | null>('r_hidden');
+    const tableRef = ref<BaseGridTableSource>({
+      source,
+      containerId: 'tbl_1',
+      columnIds: visibleColumns.map(c => c.id),
+      filter: { kind: 'all', terms: [] },
+      sorts: [],
+    });
+
+    const scope = effectScope();
+    const detail = scope.run(() =>
+      useRecordDetail({
+        table: computed(() => tableRef.value),
+        rowId: computed(() => rowIdRef.value),
+        columns: computed(() => visibleColumns),
+        hiddenColumns: computed(() => hiddenColumns),
+        editorRegistry: computed(() => DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+        translate: computed(() => defaultGridMessageTranslate),
+        onSelectRow: next => {
+          rowIdRef.value = next;
+        },
+      })
+    );
+    if (!detail) throw new Error('expected detail');
+
+    // 读取中：navResolved 为 false，避免把“尚未读完”误报成“不在当前结果中”。
+    expect(detail.loading.value).toBe(true);
+    expect(detail.navResolved.value).toBe(false);
+
+    resolveLocate(null);
+    await flushMicrotasks();
+
+    // 读完后经全表兜底拿回记录并确认不在当前视图结果中。
+    expect(detail.loading.value).toBe(false);
+    expect(detail.record.value?.rowId).toBe('r_hidden');
+    expect(detail.nav.value).toEqual({ index: null, total: 3, canPrev: false, canNext: false });
+    expect(detail.navResolved.value).toBe(true);
+    scope.stop();
+  });
+
+  it('surfaces preloaded errors without swallowing them and keeps navResolved false', () => {
+    const fixture = createDetailTestSource([]);
+    const preloadedRef = ref<BaseRecordDetailPreload | null>({
+      kind: 'error',
+      token: 1,
+      rowId: 'r0',
+      error: new Error('disk offline'),
+    });
+    const rowIdRef = ref<string | null>('r0');
+    const tableRef = ref<BaseGridTableSource>({
+      source: fixture.source,
+      containerId: 'tbl_1',
+      columnIds: visibleColumns.map(c => c.id),
+      sorts: [],
+    });
+
+    const scope = effectScope();
+    const detail = scope.run(() =>
+      useRecordDetail({
+        table: computed(() => tableRef.value),
+        rowId: computed(() => rowIdRef.value),
+        columns: computed(() => visibleColumns),
+        hiddenColumns: computed(() => hiddenColumns),
+        editorRegistry: computed(() => DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+        translate: computed(() => defaultGridMessageTranslate),
+        preloaded: computed(() => preloadedRef.value),
+        onSelectRow: next => {
+          rowIdRef.value = next;
+        },
+      })
+    );
+    if (!detail) throw new Error('expected detail');
+
+    expect(detail.loading.value).toBe(false);
+    expect(detail.loadError.value).toContain('disk offline');
+    expect(detail.navResolved.value).toBe(false);
+    expect(fixture.readWindowCalls).toHaveLength(0);
+    scope.stop();
+  });
+
+  it('navigates across adjacent multi-select groups containing the same row without loading flicker', async () => {
+    const groupRows: Readonly<Record<string, readonly BaseWindowRow[]>> = {
+      tech: [
+        { rowId: 'r1', version: 1, cells: { c_title: '科技单标签', c_budget: 10, c_secret: null, c_rel: null } },
+        { rowId: 'r_shared', version: 1, cells: { c_title: '跨组双标签', c_budget: 20, c_secret: null, c_rel: null } },
+      ],
+      fin: [
+        { rowId: 'r_shared', version: 1, cells: { c_title: '跨组双标签', c_budget: 20, c_secret: null, c_rel: null } },
+        { rowId: 'r2', version: 1, cells: { c_title: '财经单标签', c_budget: 30, c_secret: null, c_rel: null } },
+      ],
+    };
+    const sections: readonly GridGroupSection[] = [
+      {
+        groupIndex: 0,
+        key: 'tech',
+        keyId: 's:tech',
+        count: 2,
+        collapsed: false,
+        headerFlatIndex: 0,
+        firstDataFlatIndex: 1,
+        endFlatIndex: 2,
+        visibleDataCount: 2,
+        dataStartIndex: 0,
+      },
+      {
+        groupIndex: 1,
+        key: 'fin',
+        keyId: 's:fin',
+        count: 2,
+        collapsed: false,
+        headerFlatIndex: 3,
+        firstDataFlatIndex: 4,
+        endFlatIndex: 5,
+        visibleDataCount: 2,
+        dataStartIndex: 2,
+      },
+    ];
+    const baseSource: BaseRowWindowSource = {
+      async locate(q, rowId) {
+        const key = typeof q.group?.key === 'string' ? q.group.key : '';
+        const list = groupRows[key] ?? [];
+        const idx = list.findIndex(r => r.rowId === rowId);
+        return idx >= 0 ? idx : null;
+      },
+      async count(q) {
+        const key = typeof q.group?.key === 'string' ? q.group.key : '';
+        return (groupRows[key] ?? []).length;
+      },
+      async readWindow(req) {
+        const key = typeof req.group?.key === 'string' ? req.group.key : '';
+        const start = req.window.kind === 'range' ? req.window.start : 0;
+        const list = groupRows[key] ?? [];
+        return { start, rows: list.slice(start, start + req.window.limit), nextCursor: null };
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: false, code: 'not_found', message: 'stub' };
+      },
+    };
+    const activeCell = ref<{ rowId: string | null; rowIndex: number } | null>({
+      rowId: 'r_shared',
+      rowIndex: 2,
+    });
+    const grouped = groupedDetail(baseSource, { columnId: 'c_tags' }, sections, () => activeCell.value);
+    const locateSpy = vi.spyOn(grouped, 'locate');
+
+    const rowIdRef = ref<string | null>('r_shared');
+    const tableRef = ref<BaseGridTableSource>({
+      source: grouped,
+      containerId: 'tbl_grouped',
+      columnIds: visibleColumns.map(c => c.id),
+      filter: { kind: 'all', terms: [] },
+      sorts: [],
+    });
+
+    const scope = effectScope();
+    const detail = scope.run(() =>
+      useRecordDetail({
+        table: computed(() => tableRef.value),
+        rowId: computed(() => rowIdRef.value),
+        columns: computed(() => visibleColumns),
+        hiddenColumns: computed(() => hiddenColumns),
+        editorRegistry: computed(() => DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+        translate: computed(() => defaultGridMessageTranslate),
+        onSelectRow: next => {
+          // 模拟父层不重挂载，同一 rowId 保持不变。
+          rowIdRef.value = next;
+        },
+      })
+    );
+    if (!detail) throw new Error('expected detail');
+
+    await flushMicrotasks();
+    expect(detail.nav.value).toEqual({ index: 1, total: 4, canPrev: true, canNext: true });
+    expect(grouped.getCurrentGroupKeyId('r_shared')).toBe('s:tech');
+
+    locateSpy.mockClear();
+    expect(await detail.goNext()).toBe(true);
+    // 同行跨组切换直接接纳预读结果，不进入 loading，不重发 locate。
+    expect(detail.loading.value).toBe(false);
+    expect(detail.nav.value).toEqual({ index: 2, total: 4, canPrev: true, canNext: true });
+    expect(grouped.getCurrentGroupKeyId('r_shared')).toBe('s:fin');
+    expect(locateSpy).not.toHaveBeenCalled();
+
+    // 继续下一条应进入财经组的 r2，而不是卡在上一组。
+    expect(await detail.goNext()).toBe(true);
+    await flushMicrotasks();
+    expect(rowIdRef.value).toBe('r2');
+    expect(detail.nav.value).toEqual({ index: 3, total: 4, canPrev: true, canNext: false });
+
+    // 退回上一条回到财经组 r_shared，再退回科技组 r_shared。
+    expect(await detail.goPrev()).toBe(true);
+    await flushMicrotasks();
+    expect(rowIdRef.value).toBe('r_shared');
+    expect(detail.nav.value).toEqual({ index: 2, total: 4, canPrev: true, canNext: true });
+
+    expect(await detail.goPrev()).toBe(true);
+    expect(detail.loading.value).toBe(false);
+    expect(detail.nav.value).toEqual({ index: 1, total: 4, canPrev: true, canNext: true });
+    expect(grouped.getCurrentGroupKeyId('r_shared')).toBe('s:tech');
+
     scope.stop();
   });
 });
