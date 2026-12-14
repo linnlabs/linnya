@@ -2,6 +2,13 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.35.0 - 2026-12-14
+
+- `CustomSelect` 新增 `searchable`：菜单顶部放一个搜索框，按选项文字筛选一级选项，分组标题只在组内还有命中项时保留，分隔线在筛选时去掉，没有命中项时显示“没有匹配项”。打开菜单时焦点进搜索框、高亮当前值；上下方向键移动高亮、Enter 选中高亮项，焦点一直留在搜索框（`aria-activedescendant` 指向高亮项）；输入法组字时的方向键和回车留给输入法。只有下面的列表滚动，搜索框不会盖住高亮项；搜索框不在 listbox 里，listbox 语义移到列表那一层。`searchPlaceholder` 设占位文字，不传时为“搜索”。手动模式与 `panel` 插槽不支持搜索。
+- 选项新增 `keywords`：搜索时额外能命中这项的词（英文名、别名、内部标识），不显示。
+- 共享文案新增 `shared.customSelect.searchPlaceholder`、`shared.customSelect.noMatches`。
+- 用到搜索的插件（目前是 Base）把兼容范围提到 `^3.35.0`；其他现有 `^3.0.0` 插件保持兼容，无需改动。
+
 ## 3.34.0 - 2026-12-13
 
 - 包内样式整体放进 CSS 层 `linnya-ui`（普通组件在 `linnya-ui.base`，FilterMenu、RecurrenceFields 这类要压过别的包内组件的组合类样式在 `linnya-ui.composites`）。没有放进层的样式，也就是 Host 的业务样式和插件样式，总是胜过包内样式，与装载顺序、特异性高低都无关。此前包的 CSS 先于 Host 装载，同权重靠先后取胜，调整一行 import 就会悄悄变样；FilterMenu 与 CustomSelect 触发器的悬停规则同权重靠顺序取胜的那条，现在靠层取胜。Host 在 `app/styles/index.css` 里声明 `@layer linnya-reset, linnya-ui;`，把 reset 放进更低的层。第三方 OverlayScrollbars 的基础样式与本包的覆盖式滚动条主题不分层，沿用原来的特异性与装载顺序。单独引用的 `tokens.css` 不分层。`styles.css` 现在是层声明加两行导入，原来的有序清单移到 `styles/package.css`。

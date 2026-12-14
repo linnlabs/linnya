@@ -170,6 +170,40 @@
   background: inherit;
 }
 
+/*
+  带搜索的菜单：搜索框固定在顶部，只有下面的列表滚动，键盘高亮的项不会被搜索框盖住。
+  面板的最大高度照旧作用在整个面板上，列表在剩余空间里滚动。
+*/
+.custom-select__options.select-options--searchable {
+  overflow: hidden;
+}
+
+.custom-select__options .select-options-search {
+  flex-shrink: 0;
+}
+
+/* 菜单开着时焦点一直在搜索框里，常亮的强调色描边会盖过列表；键盘位置由高亮项表达。 */
+.custom-select__options .select-options-search .select-options-search__control:focus:not(:disabled) {
+  border-color: transparent;
+}
+
+.custom-select__options .select-options-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.custom-select__options .select-options-empty {
+  margin: 0;
+  padding: var(--space-3) var(--space-2);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  text-align: center;
+}
+
 .custom-select__options.select-options--minimal .select-option {
   height: auto;
   padding: 3px var(--space-2-5);

@@ -59,6 +59,7 @@
             'select-options', 
             { 
               'select-options--minimal': variant === 'minimal',
+              'select-options--searchable': searchable && !hasPanelSlot,
               'select-options--panel': hasPanelSlot,
               'select-options--portal': isPortalMode,
               'select-options--align-end': !isPortalMode && optionsAlign === 'end',
@@ -67,9 +68,9 @@
           ]"
           :style="optionsPanelStyle"
           :id="optionsPanelId"
-          :role="hasPanelSlot ? undefined : semanticRole"
-          :aria-label="hasPanelSlot ? undefined : (triggerAriaLabel || triggerTitle)"
-          :aria-orientation="hasPanelSlot ? undefined : 'vertical'"
+          :role="panelHoldsOptionList ? semanticRole : undefined"
+          :aria-label="panelHoldsOptionList ? (triggerAriaLabel || triggerTitle) : undefined"
+          :aria-orientation="panelHoldsOptionList ? 'vertical' : undefined"
           @mouseenter="keepSubmenuOpen"
           @mouseleave="handleMainMenuLeave"
           @keydown="handleOptionsKeydown"
@@ -82,6 +83,34 @@
 
           <!-- 默认模式：渲染 options 列表 -->
           <template v-else>
+            <!-- 带搜索时，搜索框不属于选项列表：列表单独承担 listbox 语义并自己滚动，搜索框固定在上方。 -->
+            <div
+              v-if="searchable"
+              class="select-options-search"
+            >
+              <CustomTextInput
+                ref="searchInputRef"
+                :model-value="searchQuery"
+                type="search"
+                size="compact"
+                control-class="select-options-search__control"
+                :placeholder="resolvedSearchPlaceholder"
+                :aria-label="resolvedSearchPlaceholder"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded="true"
+                :aria-controls="optionsListId"
+                :aria-activedescendant="activeOptionId"
+                autocomplete="off"
+                spellcheck="false"
+                @update:model-value="searchQuery = $event"
+                @keydown="handleSearchKeydown"
+              >
+                <template #icon>
+                  <SearchIcon />
+                </template>
+              </CustomTextInput>
+            </div>
             <div
               v-if="$slots['options-header']"
               :class="['select-options-header', classNames.optionsHeader]"
@@ -89,28 +118,71 @@
             >
               <slot name="options-header" />
             </div>
-            <!-- @vue-generic {Value} -->
-            <CustomSelectOptionList
-              :options="options"
-              :model-value="modelValue"
-              :semantic-role="semanticRole"
-              :enable-keyboard-nav="enableKeyboardNav"
-              :selected-index="selectedIndex"
-              :hovered-option-with-children="hoveredOptionWithChildren"
-              :submenu-panel-id="submenuPanelId"
-              :show-submenu-state="true"
-              :class-names="classNames"
-              :option-label-overflow="optionLabelOverflow"
-              :show-option-label-tooltip="showOptionLabelTooltip"
-              :show-selected-checkmark="showSelectedCheckmark"
-            :mark-selected-branches="semanticRole === 'listbox'"
-              @activate="activateOption"
-              @hover="handleOptionHover"
-              @open-submenu="handleOptionSubmenuOpen"
-              @update-inline-number="updateInlineNumberValueDirect"
-              @adjust-inline-number="adjustInlineNumber"
-              @confirm-inline-number="confirmInlineNumber"
-            />
+            <template v-if="searchable">
+              <div
+                :id="optionsListId"
+                class="select-options-list"
+                data-linnya-scrollbar="large"
+                :role="semanticRole"
+                :aria-label="triggerAriaLabel || triggerTitle"
+                aria-orientation="vertical"
+              >
+                <!-- @vue-generic {Value} -->
+                <CustomSelectOptionList
+                  :options="visibleOptions"
+                  :model-value="modelValue"
+                  :semantic-role="semanticRole"
+                  :enable-keyboard-nav="true"
+                  :option-id-prefix="optionIdPrefix"
+                  :selected-index="selectedIndex"
+                  :hovered-option-with-children="hoveredOptionWithChildren"
+                  :submenu-panel-id="submenuPanelId"
+                  :show-submenu-state="true"
+                  :class-names="classNames"
+                  :option-label-overflow="optionLabelOverflow"
+                  :show-option-label-tooltip="showOptionLabelTooltip"
+                  :show-selected-checkmark="showSelectedCheckmark"
+                  :mark-selected-branches="semanticRole === 'listbox'"
+                  @activate="activateOption"
+                  @hover="handleOptionHover"
+                  @open-submenu="handleOptionSubmenuOpen"
+                  @update-inline-number="updateInlineNumberValueDirect"
+                  @adjust-inline-number="adjustInlineNumber"
+                  @confirm-inline-number="confirmInlineNumber"
+                />
+              </div>
+              <p
+                v-if="visibleOptions.length === 0"
+                class="select-options-empty"
+                role="status"
+              >
+                {{ sharedComponentMessage('shared.customSelect.noMatches') }}
+              </p>
+            </template>
+            <template v-else>
+              <!-- @vue-generic {Value} -->
+              <CustomSelectOptionList
+                :options="options"
+                :model-value="modelValue"
+                :semantic-role="semanticRole"
+                :enable-keyboard-nav="enableKeyboardNav"
+                :selected-index="selectedIndex"
+                :hovered-option-with-children="hoveredOptionWithChildren"
+                :submenu-panel-id="submenuPanelId"
+                :show-submenu-state="true"
+                :class-names="classNames"
+                :option-label-overflow="optionLabelOverflow"
+                :show-option-label-tooltip="showOptionLabelTooltip"
+                :show-selected-checkmark="showSelectedCheckmark"
+                :mark-selected-branches="semanticRole === 'listbox'"
+                @activate="activateOption"
+                @hover="handleOptionHover"
+                @open-submenu="handleOptionSubmenuOpen"
+                @update-inline-number="updateInlineNumberValueDirect"
+                @adjust-inline-number="adjustInlineNumber"
+                @confirm-inline-number="confirmInlineNumber"
+              />
+            </template>
           </template>
         </div>
       </DropdownTransition>
@@ -258,6 +330,7 @@ import type {
   DropdownElementReference,
 } from '../definitions/selectMenu';
 import { adjustInlineNumberValue, findSelectedOption, normalizeInlineNumberValue } from '../functions/selectOptionValue';
+import { filterSelectOptions } from '../functions/filterSelectOptions';
 import DropdownTransition from './DropdownTransition.vue';
 import { useDropdown } from '../composables/useDropdown';
 import { useDropdownPanelPosition } from '../composables/useDropdownPanelPosition';
@@ -266,7 +339,8 @@ import { useKeyboardNavigation } from '../composables/useKeyboardNavigation';
 import { useSelectFocusNavigation } from '../composables/useSelectFocusNavigation';
 import { useEscapeLayer } from '../../overlays';
 import CustomSelectOptionList from './CustomSelectOptionList.vue';
-import { ChevronIcon } from '../../../icons';
+import { ChevronIcon, SearchIcon } from '../../../icons';
+import { CustomTextInput } from '../../text-entry';
 import { useSharedComponentLocalization } from '../../../localization';
 import { hoverTooltipAttributes, useHoverTooltipService } from '../../feedback';
 
@@ -307,6 +381,13 @@ interface CustomSelectProps {
   hideArrow?: boolean;
   externalTriggerRef?: DropdownElementReference;
   enableKeyboardNav?: boolean;
+  /**
+   * 在菜单顶部放一个搜索框，按选项文字和 keywords 筛选一级选项。打开菜单时焦点进搜索框，
+   * 上下方向键移动高亮、Enter 选中高亮项；只有下面的列表滚动。用于选项多到需要找的菜单，手动模式与 panel 插槽不支持。
+   */
+  searchable?: boolean;
+  /** 搜索框占位文字，也是它的可访问名称；不传时为“搜索”。 */
+  searchPlaceholder?: string;
   usePortalToBody?: boolean;
   onSelect?: ((value: Value) => void) | null;
   parentIsOpen?: boolean;
@@ -344,6 +425,8 @@ const props = withDefaults(defineProps<CustomSelectProps>(), {
   hideArrow: false,
   externalTriggerRef: null,
   enableKeyboardNav: false,
+  searchable: false,
+  searchPlaceholder: '',
   usePortalToBody: false,
   onSelect: null,
   parentIsOpen: true,
@@ -366,12 +449,24 @@ const selectInstanceId = useId();
 const optionsPanelId = `${selectInstanceId}-options`;
 const submenuPanelId = `${selectInstanceId}-submenu`;
 const nestedSubmenuPanelId = `${selectInstanceId}-nested-submenu`;
+const optionsListId = `${selectInstanceId}-list`;
+const optionIdPrefix = `${selectInstanceId}-option`;
 
 // Refs
 const selectRef = ref<HTMLElement | null>(null);
 const optionsRef = ref<HTMLElement | null>(null);
 const submenuRef = ref<HTMLElement | null>(null);
 const nestedSubmenuRef = ref<HTMLElement | null>(null);
+const searchInputRef = ref<InstanceType<typeof CustomTextInput> | null>(null);
+
+const searchQuery = ref('');
+const visibleOptions = computed(() => (
+  props.searchable ? filterSelectOptions(props.options, searchQuery.value) : props.options
+));
+// 面板自身是否就是选项列表：自定义面板没有列表，带搜索时列表在面板里单独一层。
+const panelHoldsOptionList = computed(() => !hasPanelSlot.value && !props.searchable);
+// 高亮项导航只在创建时决定：编辑器补全菜单和带搜索的菜单焦点都不在选项上，由高亮表示键盘位置。
+const highlightNavigation = props.enableKeyboardNav || props.searchable;
 // 通过 getter 暴露只读 prop，保留泛型字段的准确类型，也不会向 props 写回。
 const externalTriggerRefProp = toRef(() => props.externalTriggerRef);
 
@@ -460,6 +555,7 @@ const {
   close,
   closeSubmenu,
   closeNestedSubmenu: forceCloseNestedSubmenu,
+  focusOnOpen: () => focusOpenedPanel(),
 });
 
 // 菜单开着时 Escape 只关菜单，不会连同它所在的弹窗一起关掉；焦点在触发器上也算。
@@ -479,14 +575,55 @@ const {
   selectedIndex,
   onKeyDown,
   updateSelectedIndex,
+  resetSelectedIndex,
 } = useKeyboardNavigation({
-  // 中文说明：把 props.options 以 ref 形式传入，确保选项更新（例如 SlashMenu 输入 query 过滤）时
-  // 键盘导航能拿到最新 options，而不是初始快照。
-  options: toRef(() => props.options),
+  // 中文说明：以 ref 形式传入当前显示的选项，确保选项更新（例如 SlashMenu 输入 query 过滤、搜索框筛选）时
+  // 键盘导航能拿到最新 options，而不是初始快照。筛选后高亮回到第一项。
+  options: visibleOptions,
   optionsRef,
   onSelect: selectOption,
-  enabled: props.enableKeyboardNav,
+  enabled: highlightNavigation,
 });
+
+const resolvedSearchPlaceholder = computed(() => (
+  props.searchPlaceholder || sharedComponentMessage('shared.customSelect.searchPlaceholder')
+));
+const activeOptionId = computed(() => (
+  selectedIndex.value >= 0 ? `${optionIdPrefix}-${selectedIndex.value}` : undefined
+));
+
+/** 菜单打开后焦点的落点：带搜索时进搜索框、高亮当前值并滚到看得见；否则聚焦选中项或首项。 */
+function focusOpenedPanel(): void {
+  if (!props.searchable) {
+    focusCurrentOption();
+    return;
+  }
+  const selectedIndexInList = visibleOptions.value.findIndex(option => (
+    !option.isGroup && !option.isSeparator && !option.disabled && option.value === props.modelValue
+  ));
+  if (selectedIndexInList >= 0) updateSelectedIndex(selectedIndexInList);
+  else resetSelectedIndex();
+  searchInputRef.value?.focus();
+  void nextTick(() => {
+    optionsRef.value
+      ?.querySelector('.select-option.linnya-ui-is-keyboard-selected')
+      ?.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+function handleSearchKeydown(event: KeyboardEvent): void {
+  // 输入法组字时，方向键和回车用来挑候选词、上屏，不能移动高亮或选中选项。
+  if (event.isComposing) return;
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter') {
+    // 焦点留在搜索框，方向键只移动高亮。不冒泡给面板，否则面板会把真实焦点搬到选项上；
+    // 回车也不能冒泡出去提交外层表单或弹窗，没有命中项时同样吞掉。
+    event.stopPropagation();
+    if (!onKeyDown({ event })) event.preventDefault();
+    return;
+  }
+  // Home / End 在输入框里移动光标，不让面板拿去跳到首尾项。
+  if (event.key === 'Home' || event.key === 'End') event.stopPropagation();
+}
 
 const resolvedPlaceholder = computed(() => (
   props.placeholder || sharedComponentMessage('shared.customSelect.placeholder')
@@ -593,7 +730,7 @@ const handleOptionHover = (option: CustomSelectOption<Value>, event: MouseEvent,
   submenuHandleOptionHover(option, event);
 
   // 更新键盘导航的选中索引
-  if (props.enableKeyboardNav && !option.isSeparator && !option.isGroup && !option.disabled) {
+  if (highlightNavigation && !option.isSeparator && !option.isGroup && !option.disabled) {
     updateSelectedIndex(index);
   }
 };
@@ -672,8 +809,10 @@ function confirmInlineNumber(option: CustomSelectOption<Value>) {
 
 // 监听 isOpen 变化，关闭时清理子菜单
 watch(computedIsOpen, (newValue, oldValue) => {
+  // 每次打开都从完整列表开始。放在打开时清空：关闭时清空会让列表在退场动画里突然变回全长。
+  if (newValue && !oldValue) searchQuery.value = '';
   if (newValue && !oldValue && !props.manualMode && props.autoFocusOption) {
-    void nextTick(focusCurrentOption);
+    void nextTick(focusOpenedPanel);
   }
   if (oldValue && !newValue) {
     forceCloseNestedSubmenu();

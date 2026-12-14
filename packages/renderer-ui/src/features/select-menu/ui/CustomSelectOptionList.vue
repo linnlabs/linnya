@@ -20,6 +20,7 @@
     <component
       v-else
       :is="optionElementTag(option)"
+      :id="optionIdPrefix ? `${optionIdPrefix}-${index}` : undefined"
       :type="optionElementTag(option) === 'button' ? 'button' : undefined"
       class="select-option"
       :class="[
@@ -161,6 +162,8 @@ interface CustomSelectOptionListProps {
   semanticRole?: CustomSelectSemanticRole;
   enableKeyboardNav?: boolean;
   selectedIndex?: number;
+  /** 给每项一个 `前缀-序号` 的 id，供搜索框用 aria-activedescendant 指向高亮项。 */
+  optionIdPrefix?: string;
   hoveredOptionWithChildren?: CustomSelectOption<Value> | null;
   submenuPanelId?: string;
   showSubmenuState?: boolean;
