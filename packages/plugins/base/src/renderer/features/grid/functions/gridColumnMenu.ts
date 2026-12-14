@@ -8,6 +8,8 @@ import {
   type BaseView,
 } from '@plugin/base/shared';
 import {
+  GRID_MESSAGES_EN,
+  GRID_MESSAGES_ZH,
   defaultGridMessageTranslate,
   formatGridMessage,
   resolveGridText,
@@ -349,6 +351,8 @@ export type ColumnTypeGroupId = 'basic' | 'choice' | 'relation' | 'auto';
 export interface ColumnTypeChoice {
   readonly value: BaseColumnTypeId;
   readonly text: string;
+  /** 搜索时也能命中的词：中英文名都算（中文界面里输 url、email 也找得到），再加类型标识。 */
+  readonly keywords: readonly string[];
 }
 
 export interface ColumnTypeChoiceGroup {
@@ -400,10 +404,14 @@ export function listColumnTypeGroups(
   isOffered: (type: BaseColumnTypeId) => boolean = () => true
 ): readonly ColumnTypeChoiceGroup[] {
   return COLUMN_TYPE_GROUPS.flatMap(group => {
-    const types = group.types.filter(isOffered).map(type => ({
-      value: type,
-      text: formatGridMessage(translate, COLUMN_TYPE_LABEL_KEYS[type]),
-    }));
+    const types = group.types.filter(isOffered).map(type => {
+      const labelKey = COLUMN_TYPE_LABEL_KEYS[type];
+      return {
+        value: type,
+        text: formatGridMessage(translate, labelKey),
+        keywords: [GRID_MESSAGES_ZH[labelKey], GRID_MESSAGES_EN[labelKey], type],
+      };
+    });
     return types.length > 0
       ? [{ id: group.id, label: formatGridMessage(translate, group.labelKey), types }]
       : [];

@@ -320,6 +320,7 @@ defineExpose({
     :model-value="type"
     :groups="typeGroups"
     :label="tGrid('base.grid.column.createTypeLabel')"
+    :search-placeholder="tGrid('base.grid.column.typeSearchPlaceholder')"
     :disabled="busy"
     data-new-col-type="true"
     @update:model-value="selectColumnType"

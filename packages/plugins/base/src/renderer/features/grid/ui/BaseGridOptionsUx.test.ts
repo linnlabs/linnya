@@ -6,7 +6,7 @@ import type {
   BaseRowWindowSource,
 } from '@plugin/base/shared';
 import { createApp, h, nextTick, ref, shallowRef, type ShallowRef } from 'vue';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import { resolveOptionColorTokens } from '../functions/cellValueParsing';
 import {
@@ -129,6 +129,14 @@ function createInteractiveChoiceSource(options: {
   return { table, rows, appliedMutations, writtenCells };
 }
 
+
+// 列类型下拉打开时会把高亮项滚到可见，jsdom 不实现滚动；这里只验证选择与焦点。
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+});
+afterAll(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+});
 describe('option UX helpers', () => {
   it('auto-cycles unused colors, prefills 3 status options, detects removed existing options, and folds option names', () => {
     expect(pickNextOptionColor([])).toBe('blue');

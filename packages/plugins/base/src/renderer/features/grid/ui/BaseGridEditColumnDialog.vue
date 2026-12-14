@@ -231,6 +231,7 @@ function onNameKeydown(event: KeyboardEvent): void {
           :model-value="dialog.targetType"
           :groups="typeGroups"
           :label="tGrid('base.grid.column.createTypeLabel')"
+          :search-placeholder="tGrid('base.grid.column.typeSearchPlaceholder')"
           :disabled="dialog.busy || dialog.column.type === 'autonumber'"
           data-edit-col-type="true"
           @update:model-value="emit('selectTargetType', $event)"

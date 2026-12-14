@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import { createDevGridFixture } from '../../../dev/devGridAdapter';
@@ -44,6 +44,14 @@ async function pickColumnType(scope: ParentNode, typeLabel: string): Promise<voi
   await nextTick();
 }
 
+
+// 列类型下拉打开时会把高亮项滚到可见，jsdom 不实现滚动；这里只验证选择与焦点。
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+});
+afterAll(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+});
 describe('BaseGridNewColumnPopover (type menu & placement)', () => {
   it('picks the column type from the grouped menu, Escape closes only the menu, and submits options with placement', async () => {
     const host = document.createElement('div');
@@ -118,8 +126,20 @@ describe('BaseGridNewColumnPopover (type menu & placement)', () => {
       );
       expect(visible.value).toBe(true);
 
-      await pickColumnType(popover!, '单选');
-      expect(typeTrigger.textContent).toContain('单选');
+      // 菜单顶部可以搜索：英文名也能命中，回车选中第一个命中项
+      typeTrigger.click();
+      const searchMenu = await openTypeMenu();
+      const typeSearch = document.body.querySelector<HTMLInputElement>('input[placeholder="搜索列类型"]')!;
+      expect(document.activeElement).toBe(typeSearch);
+      typeSearch.value = 'select';
+      typeSearch.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      expect(
+        Array.from(searchMenu.querySelectorAll<HTMLElement>('[role="option"]')).map(item => item.textContent?.trim())
+      ).toEqual(['单选', '多选']);
+      typeSearch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await vi.waitFor(() => expect(typeTrigger.textContent).toContain('单选'));
+      await nextTick();
       expect(typeTrigger.querySelector('[data-column-type-icon="select"]')).not.toBeNull();
 
       // 切到“单选”后出现“选项（每行一个）”输入框；留空点击“创建列”报内联校验错不提交
