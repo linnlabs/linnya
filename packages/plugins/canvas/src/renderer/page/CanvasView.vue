@@ -1,5 +1,6 @@
 <template>
   <section
+    ref="surfaceRoot"
     class="linnya-canvas"
     :style="cardFrameStyle"
     @keydown="keydown"
@@ -313,7 +314,8 @@ import { CanvasShortcutPanel, readCanvasPageShortcut } from '../features/accessi
 import { CanvasMinimap } from '../features/minimap';
 import { CanvasDocumentDetail, canvasDocumentDetailTarget } from '../features/documentDetail';
 
-const stage = ref<HTMLElement | null>(null),
+const surfaceRoot = ref<HTMLElement | null>(null),
+  stage = ref<HTMLElement | null>(null),
   editorHost = ref<HTMLElement | null>(null),
   staging = ref<HTMLElement | null>(null),
   imagePicker = ref<HTMLInputElement | null>(null);
@@ -572,7 +574,13 @@ onMounted(async () => {
   try {
     page = openCanvasPage(
       session.documentId,
-      { stage: host, editor: editorElement, staging: rasterHost, descriptionId },
+      {
+        surface: surfaceRoot.value ?? undefined,
+        stage: host,
+        editor: editorElement,
+        staging: rasterHost,
+        descriptionId,
+      },
       {
         run,
         report,

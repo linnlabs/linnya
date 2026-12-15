@@ -1,5 +1,13 @@
-import type { AnyExtension, JSONContent, MarkdownRendererHelpers } from '@tiptap/core';
+import type {
+  AnyExtension,
+  JSONContent,
+  MarkdownParseHelpers,
+  MarkdownRendererHelpers,
+  MarkdownToken,
+} from '@tiptap/core';
 import { TableKit, renderTableToMarkdown } from '@tiptap/extension-table';
+import { isRecord } from '@linnya/foundation';
+import { splitInlineTokensIntoBlocks } from './portableImageBlocks';
 
 /**
  * 匹配竖线前紧跟奇数个反斜杠的模式（如 LaTeX 范数 `\|x\|`）。
@@ -9,6 +17,111 @@ import { TableKit, renderTableToMarkdown } from '@tiptap/extension-table';
  * 普通 `$|x|$` 仍按 GFM 写成 `$\|x\|$`。
  */
 const ODD_BACKSLASH_BEFORE_PIPE = /(?:^|[^\\])(?:\\\\)*\\\|/;
+const TABLE_CELL_BR_HTML = /^<br\s*\/?>$/i;
+
+type TableCellAlign = 'left' | 'right' | 'center';
+
+function normalizeTableCellAlign(value: unknown): TableCellAlign | null {
+  if (value === 'left' || value === 'right' || value === 'center') return value;
+  return null;
+}
+
+function isBrHtmlToken(token: MarkdownToken): boolean {
+  if (token.type !== 'html') return false;
+  const raw = typeof token.raw === 'string' ? token.raw : typeof token.text === 'string' ? token.text : '';
+  return TABLE_CELL_BR_HTML.test(raw.trim());
+}
+
+/**
+ * 把行内格式 token 内部嵌套的 `<br>` 转成官方 `br` token。
+ * 原因：`@tiptap/markdown` 默认只在浏览器存在 DOMParser 时把 `<br>` 解析为 hardBreak，
+ * Node 侧会落成字面文本 `"<br>"`；在 token 层直接统一可保证两端结果一致。
+ */
+function normalizeNestedBrTokens(tokens: readonly MarkdownToken[]): MarkdownToken[] {
+  return tokens.map(token => {
+    if (isBrHtmlToken(token)) {
+      return { type: 'br', raw: '  \n' };
+    }
+    if (Array.isArray(token.tokens)) {
+      return { ...token, tokens: normalizeNestedBrTokens(token.tokens) };
+    }
+    return token;
+  });
+}
+
+/**
+ * 按单元格顶层 `<br>` 把 marked 词法拆分成逻辑块。
+ * 原因：`renderTableToMarkdown` 用 `<br>` 连接单元格里的多个块级子节点（如文字段与图片、多个段落），
+ * 而字面文本中的 `<br>` 会被转义为 `&lt;br&gt;` 并进入 `text` token，不会与 `html` token 混淆。
+ */
+function splitCellTokensByBr(tokens: readonly MarkdownToken[]): MarkdownToken[][] {
+  const segments: MarkdownToken[][] = [[]];
+  for (const token of tokens) {
+    if (isBrHtmlToken(token)) {
+      segments.push([]);
+      continue;
+    }
+    segments[segments.length - 1].push(
+      Array.isArray(token.tokens)
+        ? { ...token, tokens: normalizeNestedBrTokens(token.tokens) }
+        : token,
+    );
+  }
+  return segments;
+}
+
+function readCellTokens(cell: unknown): MarkdownToken[] {
+  if (!isRecord(cell) || !Array.isArray(cell.tokens)) return [];
+  return cell.tokens.filter((item): item is MarkdownToken => isRecord(item));
+}
+
+function parsePortableTableCell(
+  cell: unknown,
+  cellType: 'tableHeader' | 'tableCell',
+  columnAlignment: unknown,
+  helpers: MarkdownParseHelpers,
+): JSONContent {
+  const cellAlign = isRecord(cell) ? cell.align : undefined;
+  const align = normalizeTableCellAlign(columnAlignment ?? cellAlign);
+  const attrs = align ? { align } : {};
+  const segments = splitCellTokensByBr(readCellTokens(cell));
+  const wrapParagraph = (content: JSONContent[]) => ({ type: 'paragraph', content });
+  const blocks = segments.flatMap(segment =>
+    splitInlineTokensIntoBlocks(segment, helpers, wrapParagraph),
+  );
+  return helpers.createNode(
+    cellType,
+    attrs,
+    blocks.length > 0 ? blocks : [{ type: 'paragraph', content: [] }],
+  );
+}
+
+function parsePortableTableFromMarkdown(
+  token: MarkdownToken,
+  helpers: MarkdownParseHelpers,
+): JSONContent {
+  const rows: JSONContent[] = [];
+  const rawAlign: unknown = token.align;
+  const alignments: readonly unknown[] = Array.isArray(rawAlign) ? rawAlign : [];
+  const rawHeader: unknown = token.header;
+  if (Array.isArray(rawHeader)) {
+    const headerCells = rawHeader.map((cell, index) =>
+      parsePortableTableCell(cell, 'tableHeader', alignments[index], helpers),
+    );
+    rows.push(helpers.createNode('tableRow', {}, headerCells));
+  }
+  const rawRows: unknown = token.rows;
+  if (Array.isArray(rawRows)) {
+    for (const row of rawRows) {
+      if (!Array.isArray(row)) continue;
+      const bodyCells = row.map((cell, index) =>
+        parsePortableTableCell(cell, 'tableCell', alignments[index], helpers),
+      );
+      rows.push(helpers.createNode('tableRow', {}, bodyCells));
+    }
+  }
+  return helpers.createNode('table', undefined, rows);
+}
 
 function needsEncodedTableMath(node: JSONContent): boolean {
   if (node.type === 'inlineMath') {
@@ -99,7 +212,8 @@ function renderPortableTableToMarkdown(
 }
 
 /**
- * 便携 Markdown 表格扩展：复用官方 TableKit 的 schema、解析与对齐，仅补齐单元格竖线转义。
+ * 便携 Markdown 表格扩展：复用官方 TableKit 的 schema 与对齐，补齐单元格竖线转义以及
+ * 图片与 `<br>` 多段内容的无 DOM 往返解析。
  */
 export const PortableTableKit: AnyExtension = TableKit.configure().extend({
   addExtensions() {
@@ -107,6 +221,9 @@ export const PortableTableKit: AnyExtension = TableKit.configure().extend({
     return children.map(child => {
       if (child.name !== 'table') return child;
       return child.configure().extend({
+        parseMarkdown(token: MarkdownToken, helpers: MarkdownParseHelpers) {
+          return parsePortableTableFromMarkdown(token, helpers);
+        },
         renderMarkdown(node: JSONContent, helpers: MarkdownRendererHelpers) {
           return renderPortableTableToMarkdown(node, helpers);
         },

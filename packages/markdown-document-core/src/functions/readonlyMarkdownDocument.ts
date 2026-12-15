@@ -148,6 +148,8 @@ const readonlyNodes: Record<string, NodeSpec> = {
       width: { default: null },
       height: { default: null },
       assetId: { default: null, validate: 'string|null' },
+      linkHref: { default: null, validate: 'string|null' },
+      linkTitle: { default: null, validate: 'string|null' },
     },
     toDOM: node => {
       const attrs: Record<string, unknown> = {
@@ -158,6 +160,8 @@ const readonlyNodes: Record<string, NodeSpec> = {
         height: node.attrs.height,
       };
       if (typeof node.attrs.assetId === 'string') attrs['data-asset-id'] = node.attrs.assetId;
+      if (typeof node.attrs.linkHref === 'string') attrs['data-link-href'] = node.attrs.linkHref;
+      if (typeof node.attrs.linkTitle === 'string') attrs['data-link-title'] = node.attrs.linkTitle;
       return ['img', attrs];
     },
   },
