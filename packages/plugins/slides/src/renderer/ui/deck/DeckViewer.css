@@ -41,7 +41,8 @@
 
 .deck-viewer .deck-viewer__draft-failure-guidance {
   margin: 0;
-  color: var(--color-text-placeholder);
+  /* 失败页唯一的下一步指引，属于正文说明；占位色只给可忽略的提示，在舞台底色上达不到对比度要求。 */
+  color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
   text-align: center;
 }
