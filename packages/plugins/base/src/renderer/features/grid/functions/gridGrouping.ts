@@ -19,6 +19,7 @@ import {
   formatInstantText,
 } from '../../../../shared/features/displayColumns/dateDisplay';
 import { currentUiLocale } from '../../../shared/functions/uiLocale';
+import { statusIconKind, type StatusIconKind } from './statusOptionGroups';
 
 export type GridGroupOptionColorTokens = ReturnType<typeof resolveOptionColorTokens>;
 
@@ -92,7 +93,7 @@ export interface GridGroupHeaderPresentation {
   readonly label: string;
   readonly isEmpty: boolean;
   readonly isUnavailable?: boolean;
-  readonly statusCategory?: 'todo' | 'doing' | 'review' | 'done' | 'canceled';
+  readonly statusCategory?: StatusIconKind;
   readonly optionTokens?: GridGroupOptionColorTokens;
 }
 
@@ -505,7 +506,7 @@ export function formatGroupHeaderPresentation(
     return {
       label: matched?.name ?? key,
       isEmpty: false,
-      ...(column.type === 'status' ? { statusCategory: matched?.category ?? 'todo' } : {}),
+      ...(column.type === 'status' ? { statusCategory: statusIconKind(matched?.category) } : {}),
       optionTokens: resolveOptionColorTokens(matched?.color),
     };
   }

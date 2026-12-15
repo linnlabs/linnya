@@ -51,3 +51,44 @@ describe('BaseGridCellDisplay rating', () => {
     expect(mountRating(3)).toEqual({ empty: false, stars: 5, filled: 3 });
   });
 });
+
+/** 没有类别的状态（暂停、阻塞）不能被领取，不能画成待办的空心圆。 */
+describe('BaseGridCellDisplay status without a category', () => {
+  const statusColumn: BaseGridColumn = {
+    id: 'c_status',
+    label: '状态',
+    type: 'status',
+    width: 120,
+    options: [
+      { id: 'ready', name: '可开工', category: 'todo', color: 'gray' },
+      { id: 'paused', name: '暂停', color: 'orange' },
+    ],
+  };
+
+  function iconOf(value: string) {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGridCellDisplay, {
+          column: statusColumn,
+          registration: resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'status'),
+          value,
+        }),
+    });
+    app.mount(host);
+    const graphic = host.querySelector('.base-grid__status-graphic');
+    const result = {
+      category: graphic?.getAttribute('data-status-category'),
+      icon: graphic?.querySelector('svg')?.getAttribute('data-icon'),
+    };
+    app.unmount();
+    host.remove();
+    return result;
+  }
+
+  it('draws a neutral dash for an uncategorized option and the open circle only for todo', () => {
+    expect(iconOf('ready')).toEqual({ category: 'todo', icon: 'progress-circle' });
+    expect(iconOf('paused')).toEqual({ category: 'none', icon: 'subtract' });
+  });
+});

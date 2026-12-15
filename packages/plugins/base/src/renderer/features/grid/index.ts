@@ -544,6 +544,9 @@ export {
   resolveVisibleCardFields,
 } from './functions/cardFieldDisplay';
 export { formatCardField } from './functions/cardFieldDisplay';
+export { statusIconKind } from './functions/statusOptionGroups';
+export type { StatusIconKind } from './functions/statusOptionGroups';
+export { default as BaseStatusIcon } from './ui/BaseStatusIcon.vue';
 export type { ResolvedCardFields } from './functions/cardFieldDisplay';
 export { useGridEditController } from './orchestration/useGridEditController';
 export type { GridEditControllerOptions } from './orchestration/useGridEditController';

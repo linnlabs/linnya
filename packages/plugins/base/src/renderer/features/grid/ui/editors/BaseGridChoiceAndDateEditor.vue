@@ -10,10 +10,7 @@ import {
 import {
   AddIcon,
   CheckmarkIcon,
-  ClockIcon,
-  ProgressCircleIcon,
   SearchIcon,
-  SubtractCircleIcon,
 } from '@linnya/renderer-ui/icons';
 import type { BaseColumnOption } from '@plugin/base/shared';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -39,7 +36,8 @@ import {
   hasMatchingOptionName,
   pickNextOptionColor,
 } from '../../functions/gridColumnMenu';
-import { groupStatusOptions } from '../../functions/statusOptionGroups';
+import { groupStatusOptions, statusIconKind } from '../../functions/statusOptionGroups';
+import BaseStatusIcon from '../BaseStatusIcon.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -402,17 +400,7 @@ onMounted(() => {
                 class="base-grid__status-graphic"
                 :style="{ color: resolveOptionColorTokens(entry.option.color).dot }"
               >
-                <ProgressCircleIcon
-                  v-if="(entry.option.category ?? 'todo') === 'todo'"
-                  progress="empty"
-                />
-                <ProgressCircleIcon v-else-if="entry.option.category === 'doing'" progress="half" />
-                <ClockIcon v-else-if="entry.option.category === 'review'" />
-                <ProgressCircleIcon
-                  v-else-if="entry.option.category === 'done'"
-                  progress="complete"
-                />
-                <SubtractCircleIcon v-else />
+                <BaseStatusIcon :kind="statusIconKind(entry.option.category)" />
               </span>
               <span
                 v-else-if="session.columnType === 'multi_select'"

@@ -12,11 +12,11 @@ import {
   ExternalLinkIcon,
   ImageIcon,
   LinkIcon,
-  ProgressCircleIcon,
-  SubtractCircleIcon,
 } from '@linnya/renderer-ui/icons';
 import { computed, shallowRef } from 'vue';
 import StarIcon from '../../../icon/StarIcon.vue';
+import BaseStatusIcon from './BaseStatusIcon.vue';
+import { statusIconKind } from '../functions/statusOptionGroups';
 import {
   isRatingValue,
   ratingMaxOf,
@@ -89,7 +89,7 @@ const singleOption = computed(() => {
   const matched = props.column.options?.find(opt => opt.id === props.value);
   return {
     name: matched?.name ?? (formattedText.value || props.value),
-    category: matched?.category ?? 'todo',
+    iconKind: statusIconKind(matched?.category),
     hasCategory: Boolean(matched?.category),
     tokens: resolveOptionColorTokens(matched?.color),
   };
@@ -276,14 +276,10 @@ function onUrlClick(event: MouseEvent): void {
         v-if="displayKind === 'status' || singleOption.hasCategory"
         class="base-grid__status-graphic"
         :style="{ color: singleOption.tokens.dot }"
-        :data-status-category="singleOption.category"
+        :data-status-category="singleOption.iconKind"
         aria-hidden="true"
       >
-        <ProgressCircleIcon v-if="singleOption.category === 'todo'" progress="empty" />
-        <ProgressCircleIcon v-else-if="singleOption.category === 'doing'" progress="half" />
-        <ClockIcon v-else-if="singleOption.category === 'review'" />
-        <ProgressCircleIcon v-else-if="singleOption.category === 'done'" progress="complete" />
-        <SubtractCircleIcon v-else />
+        <BaseStatusIcon :kind="singleOption.iconKind" />
       </span>
       <span
         v-else

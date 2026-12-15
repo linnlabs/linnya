@@ -120,4 +120,25 @@ describe('boardModel', () => {
     expect(win.slots[1].top).toBe(fullOverflowHeight + 8);
     expect(win.slots[2].top).toBe(fullOverflowHeight + 8 + emptyHeight + 8);
   });
+
+  it('gives status lanes without a category a neutral icon instead of the todo circle', () => {
+    const column: BaseGridColumn = {
+      id: 's',
+      label: '状态',
+      type: 'status',
+      width: 120,
+      options: [
+        { id: 'ready', name: '可开工', category: 'todo' },
+        { id: 'paused', name: '暂停' },
+      ],
+    };
+    const lanes = buildBoardLanes(column, [{ key: 'gone', count: 1 }]);
+    expect(lanes.map(l => [l.key, l.statusCategory])).toEqual([
+      ['ready', 'todo'],
+      ['paused', 'none'],
+      // 选项已删除、只剩旧值的泳道同样不知道类别。
+      ['gone', 'none'],
+      [null, null],
+    ]);
+  });
 });
