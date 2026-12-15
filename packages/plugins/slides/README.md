@@ -250,6 +250,11 @@ host 不复制 presentation 字段。
   structured/freeform compiler 各自修补。
 - 设计技能和质量检查不给固定版式：不提供版式函数、坐标模板、灰稿或版式编号，也不规定“几成页面要有图”“必须有呼吸页”这类配额；骨架分布等多样性指标只观察，不设门槛。构图由每页要表达的关系和视觉主角推出，放不下就换构图或拆页，不为凑构图增删内容。原因是固定版式会让 Agent 为填版式而删改内容，早期自动布局链正因此退役（见 [backend/engine](./src/backend/engine/README.md)）。版式与图片手法只写成文字参考并注明“仅供参考，不是约束”，进技能前先做有无对照实验。同理不内置纹样库或装饰素材包，技能只教按题材从实物找图形。
   内置灵感是经过对照实验后的例外：它是一整套视觉系统，附一份占位样张，Agent 照用颜色、字体和版面骨架，但页型按内容挑，样张没有的页按灵感说明搭，仍不为填满样张的格子增删内容；样张只放占位文字和占位图片，不带素材。
+- 界面上的失败说明只在显示层按当前语言生成。读取层和后台抛带类型的错误（例如
+  `features/documentRuntime/definitions/viewVersionMismatchError.ts`），store 只记失败原因和原文；
+  用户能据此动手的原因单列一句说明，其余统一成一句简短说明，原文进可复制的错误日志（`SlidesDraftFailureLog`）
+  或诊断日志（`shared/failureDetail.ts` 加 `warnSlides`）。不要把 `error.message` 直接显示给用户：
+  后台原文是固定语言，Host 的插件 IPC 也只传 `error` 文本和 `userMessage`，不传 Slides 自己的 `code`。
 - 仓库里的样例、测试数据和对外展示案例只用可商用图片；用户文稿的署名引用规则由技能 [`references/assets.md`](./resources/skills/slides-design/references/assets.md) 负责。
 - 直接 PPTX 文档导入目前没有对外 IPC 入口；`slides:template-import`
   只服务模板上传。重新接入文档导入前，需要先补 imported deck 到 Konva

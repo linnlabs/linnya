@@ -7,13 +7,14 @@ import {
   type PresentationExportImageWidth,
 } from '@plugin/slides/shared/presentationExport';
 import type { PresentationExportUiFormat } from '../definitions/presentationExportUi';
+import type { PresentationExportFailure } from '../definitions/presentationExportFailure';
 
 export const usePresentationExportStore = defineStore('slides-presentation-export', () => {
   const activeDialog = ref<PresentationExportUiFormat | null>(null);
   const chartMode = ref<PresentationExportChartMode>(DEFAULT_PRESENTATION_EXPORT_CHART_MODE);
   const imageWidthPx = ref<PresentationExportImageWidth>(DEFAULT_PRESENTATION_EXPORT_IMAGE_WIDTH);
   const isExporting = ref(false);
-  const errorMessage = ref<string | null>(null);
+  const failure = ref<PresentationExportFailure | null>(null);
   const completedImagePages = ref(0);
   const totalImagePages = ref(0);
 
@@ -21,7 +22,7 @@ export const usePresentationExportStore = defineStore('slides-presentation-expor
     activeDialog.value = format;
     chartMode.value = DEFAULT_PRESENTATION_EXPORT_CHART_MODE;
     imageWidthPx.value = DEFAULT_PRESENTATION_EXPORT_IMAGE_WIDTH;
-    errorMessage.value = null;
+    failure.value = null;
     completedImagePages.value = 0;
     totalImagePages.value = 0;
   }
@@ -31,7 +32,7 @@ export const usePresentationExportStore = defineStore('slides-presentation-expor
     activeDialog.value = null;
     chartMode.value = DEFAULT_PRESENTATION_EXPORT_CHART_MODE;
     imageWidthPx.value = DEFAULT_PRESENTATION_EXPORT_IMAGE_WIDTH;
-    errorMessage.value = null;
+    failure.value = null;
     completedImagePages.value = 0;
     totalImagePages.value = 0;
   }
@@ -46,7 +47,7 @@ export const usePresentationExportStore = defineStore('slides-presentation-expor
 
   function startExport(): void {
     isExporting.value = true;
-    errorMessage.value = null;
+    failure.value = null;
     completedImagePages.value = 0;
     totalImagePages.value = 0;
   }
@@ -60,9 +61,9 @@ export const usePresentationExportStore = defineStore('slides-presentation-expor
     isExporting.value = false;
   }
 
-  function failExport(message: string): void {
+  function failExport(value: PresentationExportFailure): void {
     isExporting.value = false;
-    errorMessage.value = message;
+    failure.value = value;
   }
 
   function $reset(): void {
@@ -70,7 +71,7 @@ export const usePresentationExportStore = defineStore('slides-presentation-expor
     chartMode.value = DEFAULT_PRESENTATION_EXPORT_CHART_MODE;
     imageWidthPx.value = DEFAULT_PRESENTATION_EXPORT_IMAGE_WIDTH;
     isExporting.value = false;
-    errorMessage.value = null;
+    failure.value = null;
     completedImagePages.value = 0;
     totalImagePages.value = 0;
   }
@@ -80,7 +81,7 @@ export const usePresentationExportStore = defineStore('slides-presentation-expor
     chartMode,
     imageWidthPx,
     isExporting,
-    errorMessage,
+    failure,
     completedImagePages,
     totalImagePages,
     open,

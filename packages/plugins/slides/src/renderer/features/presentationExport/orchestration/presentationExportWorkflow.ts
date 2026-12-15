@@ -10,6 +10,10 @@ import {
 } from '../functions/presentationExportOptions';
 import { usePresentationExportStore } from '../store/presentationExportStore';
 import { usePresentationExportMessages } from '../ui/usePresentationExportMessages';
+import { describePresentationExportFailure } from '../functions/describePresentationExportFailure';
+import type { PresentationExportFailure } from '../definitions/presentationExportFailure';
+import { readFailureDetail } from '../../../shared/failureDetail';
+import { warnSlides } from '../../../shared/diagnosticLogging';
 
 export async function runPresentationExport(format: PresentationExportUiFormat): Promise<void> {
   const exportStore = usePresentationExportStore();
@@ -32,7 +36,13 @@ export async function runPresentationExport(format: PresentationExportUiFormat):
       return;
     }
 
-    await saveSlidesDocument(nodeId);
+    try {
+      await saveSlidesDocument(nodeId);
+    } catch (error) {
+      // 保存屏障的说明本来就是写给用户的，照原样给出，用户处理后再导出。
+      fail({ reason: 'save_blocked', explanation: error instanceof Error ? error.message : String(error) });
+      return;
+    }
 
     const exportId = globalThis.crypto.randomUUID();
     const stopProgress = format === 'images'
@@ -56,8 +66,13 @@ export async function runPresentationExport(format: PresentationExportUiFormat):
     exportStore.close();
     showWorkspaceNotification(message('slides.export.notice.exported', { fileName: result.fileName }), 'success', 2500);
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    exportStore.failExport(reason);
-    showWorkspaceNotification(message('slides.export.notice.failed', { reason }), 'error', 4000);
+    const detail = readFailureDetail(error);
+    warnSlides('PresentationExport', 'export failed', { format, detail });
+    fail({ reason: 'unexpected', detail });
+  }
+
+  function fail(failure: PresentationExportFailure): void {
+    exportStore.failExport(failure);
+    showWorkspaceNotification(describePresentationExportFailure(failure, message).notice, 'error', 4000);
   }
 }

@@ -32,11 +32,16 @@
         </SlidesStatusState>
         <SlidesStatusState
           v-else-if="deckError"
-          :title="deckError"
+          :title="documentRuntimeMessage(presentationReadFailureMessageKey(deckError))"
           :action-label="slidesPreviewMessage('slides.preview.action.retry')"
           tone="error"
           @action="reload"
-        />
+        >
+          <!-- 原文语言不随界面切换，只放进可复制的错误日志，不当说明显示。 -->
+          <div class="deck-viewer__draft-failure-content">
+            <SlidesDraftFailureLog :log="deckError.detail" />
+          </div>
+        </SlidesStatusState>
         <SlidesStatusState
           v-else-if="!deckPreview"
           :title="slidesPreviewMessage('slides.preview.empty.noPreview')"
@@ -121,7 +126,8 @@
 import { useElementClipboard } from '../../features/elementClipboard';
 import { SlideEditingCommandBar, useEditingCommands } from '../../features/editingCommands';
 
-import { useSlidesDocumentRuntime } from '../../features/documentRuntime';
+import { DOCUMENT_RUNTIME_FALLBACKS, presentationReadFailureMessageKey, useSlidesDocumentRuntime, type DocumentRuntimeMessageKey } from '../../features/documentRuntime';
+import { useLocalization } from '@app/localization';
 import { computed } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useSlidesStore } from '../../features/documentRuntime';
@@ -161,6 +167,8 @@ const textInput = useTextInputSession(manualEditSubmission);
 const { hasFailedTextDraft } = storeToRefs(useSlidesEditingInteractionStore());
 const { manualEditingMessage } = useManualEditingLocalization();
 const { slidesPreviewMessage } = useSlidesPreviewLocalization();
+const { message: translate } = useLocalization();
+const documentRuntimeMessage = (key: DocumentRuntimeMessageKey) => translate(key, DOCUMENT_RUNTIME_FALLBACKS[key]);
 
 const {
   deckPreview,

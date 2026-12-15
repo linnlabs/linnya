@@ -107,7 +107,7 @@ describe('DeckViewer document transition', () => {
       },
       warnings: [],
     } });
-    installTestPresentation({ error: 'old render failure' });
+    installTestPresentation({ error: { reason: 'unexpected', detail: 'Error: old render failure' } });
 
     const host = document.createElement('div');
     document.body.append(host);

@@ -19,6 +19,7 @@ export type ManualEditingMessageKey =
   | 'slides.manualEditing.error.commandReused'
   | 'slides.manualEditing.error.staleBase'
   | 'slides.manualEditing.error.saveFailed'
+  | 'slides.manualEditing.error.copyFailed'
   | 'slides.manualEditing.error.presentationRefreshFailed'
   | 'slides.manualEditing.error.buildImageUnavailable'
   | 'slides.manualEditing.error.buildEnvironmentUnavailable'
@@ -71,6 +72,7 @@ export const MANUAL_EDITING_MESSAGE_FALLBACKS = {
   'slides.manualEditing.error.draftPresent': 'AI 编辑产生了待修复草稿，已刷新当前文稿。',
   'slides.manualEditing.error.commandReused': '编辑请求身份发生冲突，请重新操作。',
   'slides.manualEditing.error.staleBase': '文稿已被其他操作更新，已刷新到最新版本。',
+  'slides.manualEditing.error.copyFailed': '复制失败，请重新复制。',
   'slides.manualEditing.error.saveFailed': '保存人工编辑失败。',
   'slides.manualEditing.error.presentationRefreshFailed': '修改已保存，但画面刷新失败。可重试刷新，或继续选择和编辑。',
   'slides.manualEditing.error.buildImageUnavailable': '文稿里有图片无法读取，这次修改没有保存。',
@@ -119,6 +121,7 @@ const MANUAL_EDITING_EN_US_MESSAGES = {
   'slides.manualEditing.error.draftPresent': 'An AI edit has an unresolved draft. The presentation was refreshed.',
   'slides.manualEditing.error.commandReused': 'The edit request identity conflicted. Please try the edit again.',
   'slides.manualEditing.error.staleBase': 'Another operation updated the presentation. The latest version was loaded.',
+  'slides.manualEditing.error.copyFailed': 'Copy failed. Please copy again.',
   'slides.manualEditing.error.saveFailed': 'Failed to save the manual edit.',
   'slides.manualEditing.error.presentationRefreshFailed': 'Changes saved, but the preview refresh failed. Retry refreshing or continue editing.',
   'slides.manualEditing.error.buildImageUnavailable': 'An image in this presentation cannot be read. This edit was not saved.',

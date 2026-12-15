@@ -10,6 +10,9 @@ import { useSlidesElementClipboardStore } from '../store/slidesElementClipboardS
 import type { SlideClipboardContent } from '../definitions/elementClipboard';
 import type { SlidesInsertedObject } from '@plugin/slides/shared/authoringEditing';
 import { advanceClipboardPastPlacedObjects, offsetForPaste } from '../functions/clipboardPlacement';
+import { useManualEditingLocalization } from '../../manualEditing/ui';
+import { readFailureDetail } from '../../../shared/failureDetail';
+import { warnSlides } from '../../../shared/diagnosticLogging';
 
 /** 同稿会话剪贴板保存完整作者值；粘贴每次生成新身份，切稿即清空。 */
 export function createElementClipboard(submission: ManualEditSubmissionPort) {
@@ -20,6 +23,7 @@ export function createElementClipboard(submission: ManualEditSubmissionPort) {
   const clipboard = useSlidesElementClipboardStore();
   const text = useTextInputSession(submission);
   const busy = ref(false);
+  const { manualEditingMessage } = useManualEditingLocalization();
   watch(() => slides.currentDeckId, () => clipboard.write(null));
   const canCopy = computed(() => editingEnabled.value && !busy.value && manualSelection.selectedTargets.length > 0
     && manualSelection.selectedTargets.every(target => target.capabilities.includes('copy')));
@@ -31,7 +35,8 @@ export function createElementClipboard(submission: ManualEditSubmissionPort) {
     const targets = manualSelection.selectedTargets.map(target => target.authoringRef);
     busy.value = true;
     try {
-      await submission.flush();
+      // 之前的修改没保存成功时，原因已经在舞台横幅里，不再叠一条提示。
+      if (!await submission.flush().then(() => true, () => false)) return null;
       const documentId = slides.currentDeckId;
       const state = slides.documentBuildState;
       if (!documentId || state?.state !== 'ready') return null;
@@ -39,7 +44,9 @@ export function createElementClipboard(submission: ManualEditSubmissionPort) {
       const objects = await slidesApi.copyObjects(documentId, manual.history?.revisionId ?? state.versionId, targets);
       return slides.currentDeckId === documentId ? { documentId, objects } : null;
     } catch (error) {
-      if (error instanceof Error) manual.setNotice(error.message);
+      // 后台原文不随界面语言切换（最常见的是读取期间文稿已变化）：横幅只给说明，原文进诊断日志。
+      warnSlides('ElementClipboard', 'copy failed', { detail: readFailureDetail(error) });
+      manual.setNotice(manualEditingMessage('slides.manualEditing.error.copyFailed'));
       return null;
     } finally {
       busy.value = false;

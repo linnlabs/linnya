@@ -5,6 +5,9 @@ import { useSlidesStore } from '../../documentRuntime';
 import { useManualEditSubmission, useSlidesManualSubmissionStore } from '../../manualEditing/submission';
 import { importSlideImage } from './importSlideImage';
 import { IMAGE_EDITING_MESSAGES, type ImageEditingMessageKey } from '../definitions/imageEditingMessages';
+import { ImageFileUnreadableError } from '../definitions/imageFileUnreadableError';
+import { readFailureDetail } from '../../../shared/failureDetail';
+import { warnSlides } from '../../../shared/diagnosticLogging';
 
 export function useImageEditing() {
   const slides = useSlidesStore();
@@ -21,15 +24,25 @@ export function useImageEditing() {
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024) { manual.setNotice(message('imageLimit')); return; }
     busy.value = true;
     try {
-      await submission.flush();
+      // 之前的修改没保存成功时，原因已经在舞台横幅里，不再叠一条提示。
+      if (!await submission.flush().then(() => true, () => false)) return;
       const documentId = slides.currentDeckId;
       const revision = manual.history?.revisionId ?? slides.documentBuildState?.versionId;
       if (!documentId) return;
       const image = await importSlideImage(documentId, file);
-      if (slides.currentDeckId !== documentId || (manual.history?.revisionId ?? slides.documentBuildState?.versionId) !== revision) throw new Error(message('changed'));
+      if (slides.currentDeckId !== documentId || (manual.history?.revisionId ?? slides.documentBuildState?.versionId) !== revision) {
+        manual.setNotice(message('changed'));
+        return;
+      }
       await submission.enqueue({ operation: { op: 'set_image', targetKind: 'image', target: selected.authoringRef, assetId: image.assetId } }).settled;
     } catch (error) {
-      manual.setNotice(error instanceof Error ? error.message : message('failed'));
+      // 后台原文不随界面语言切换：横幅只给说明，原文进诊断日志。
+      if (error instanceof ImageFileUnreadableError) {
+        manual.setNotice(message('unreadable'));
+      } else {
+        warnSlides('ImageEditing', 'replace failed', { detail: readFailureDetail(error) });
+        manual.setNotice(message('failed'));
+      }
     } finally {
       busy.value = false;
     }
