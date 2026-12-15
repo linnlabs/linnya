@@ -164,6 +164,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
       rowIndex: params.rowIndex,
       currentValue: row.cells[params.column.id],
       presentationText: row.presentation?.[params.column.id]?.text,
+      relationItems: row.presentation?.[params.column.id]?.relationItems,
       expectedVersion: row.version,
       readonly: params.column.readonly,
       initialText: params.initialText,

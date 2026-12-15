@@ -81,6 +81,8 @@ const highlightedIndex = ref(0);
 // ---------- 关系列搜索与合法目标表解析 ----------
 const relationLoading = ref(false);
 const relationCandidates = ref<readonly BaseGridRelationCandidate[]>([]);
+// 已选标签的名字先取格子里宿主给的标题，再由每次搜索到的候选补充；
+// 候选最多 50 条，只靠候选会让不在前 50 条里的已选目标显示成 ID。
 const relationTitleCache = ref<Readonly<Record<string, BaseGridRelationCandidate>>>({});
 const relationTargetTables = ref<readonly BaseGridRelationTargetTable[]>([]);
 const relationTablesLoading = ref(false);
@@ -221,6 +223,18 @@ async function loadRelationCandidates(query: string): Promise<void> {
     if (myGen === relationSearchGen) relationLoading.value = false;
   }
 }
+
+// 同一个编辑器可能接着编辑另一格，按会话带来的标题补进缓存，不只在挂载时取一次。
+watch(
+  () => props.session.initialRelationItems,
+  items => {
+    if (!items?.length) return;
+    const next: Record<string, BaseGridRelationCandidate> = { ...relationTitleCache.value };
+    for (const item of items) next[`${item.kind}:${item.id}`] = item;
+    relationTitleCache.value = next;
+  },
+  { immediate: true }
+);
 
 watch(
   () => [props.session.columnType, props.session.filterQuery] as const,
@@ -417,7 +431,12 @@ onMounted(() => {
     data-editor-type="relation"
     @keydown="onRelationKeydown"
   >
-    <div v-if="selectedRelationTargets.length > 0" class="base-grid__relation-selected">
+    <!-- 点候选、移除已选都不抢走搜索框的焦点：键盘处理绑在弹层上，焦点掉到页面后方向键和 ⌘↩ 就失效了。 -->
+    <div
+      v-if="selectedRelationTargets.length > 0"
+      class="base-grid__relation-selected"
+      @mousedown.prevent
+    >
       <TagChip
         v-for="target in selectedRelationTargets"
         :key="`${target.kind}:${target.id}`"
@@ -468,6 +487,7 @@ onMounted(() => {
             data-relation-create-row="true"
             :data-relation-create-table-id="targetTable.id"
             @mouseenter="highlightedIndex = index"
+            @mousedown.prevent
             @click="triggerCreateLinkedRow(targetTable)"
           >
             <span class="base-grid__picker-option-icon" aria-hidden="true">
@@ -504,6 +524,7 @@ onMounted(() => {
           :data-relation-candidate-id="candidate.id"
           :data-in-trash="candidate.inTrash ? 'true' : undefined"
           @mouseenter="highlightedIndex = index"
+          @mousedown.prevent
           @click="toggleRelationTarget(candidate)"
         >
           <span class="base-grid__picker-option-icon" aria-hidden="true">

@@ -51,6 +51,10 @@ function createRelationGridHarness(options?: {
   /** 第一行关联格的初始目标，省略时关联“既有客户”一条记录。 */
   readonly firstRowTargets?: readonly { readonly kind: 'record' | 'document'; readonly id: string }[];
   readonly failCreateMessage?: string;
+  /** 候选搜索只返回这么多条，模拟目标表很大、已选目标不在前几条候选里。 */
+  readonly candidateLimit?: number;
+  /** 读可新建记录的表失败时抛出的原因。 */
+  readonly failTargetTablesMessage?: string;
 }) {
   const containerId = `rel-create-${Math.random().toString(36).slice(2, 8)}`;
   clearTableUndoHistory(containerId);
@@ -254,11 +258,15 @@ function createRelationGridHarness(options?: {
     sorts: [],
     searchRelationTargets: async ({ query }) => {
       const folded = query.trim().toLowerCase();
-      return folded
+      const matches = folded
         ? targetRows.filter(item => item.title.toLowerCase().includes(folded))
         : [...targetRows];
+      return matches.slice(0, options?.candidateLimit ?? matches.length);
     },
-    listRelationTargetTables: async () => targetTables,
+    listRelationTargetTables: async () => {
+      if (options?.failTargetTablesMessage) throw new Error(options.failTargetTablesMessage);
+      return targetTables;
+    },
   };
 
   const restoreGeometry = stubViewportGeometry();
@@ -516,5 +524,63 @@ describe('BaseGrid relation cell left without changes', () => {
     expect(cellText).toContain('既有客户');
     expect(cellText).not.toContain('doc_outline');
     expect(cellText).not.toContain('target_existing');
+  });
+});
+
+describe('BaseGrid relation editor names and failures', () => {
+  const cleanups: Array<() => void> = [];
+
+  afterEach(() => {
+    while (cleanups.length > 0) cleanups.pop()?.();
+  });
+
+  // 目标表很大时，已选目标常常不在候选的前几十条里；已选标签仍要显示标题，不能退成目标 ID。
+  it('shows titles of selected targets that are not among the loaded candidates', async () => {
+    const harness = createRelationGridHarness({
+      initialTargets: [
+        { kind: 'record', id: 'target_first', title: '排在前面的客户' },
+        { kind: 'record', id: 'target_far', title: '排在很后面的客户' },
+      ],
+      firstRowTargets: [{ kind: 'record', id: 'target_far' }],
+      candidateLimit: 1,
+    });
+    cleanups.push(harness.cleanup);
+    await flushMicrotasks();
+
+    harness.host
+      .querySelector<HTMLElement>('.base-grid__cell[data-row-id="r0"][data-column-id="c1"]')!
+      .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await flushMicrotasks();
+
+    const candidateIds = [
+      ...document.body.querySelectorAll<HTMLElement>('[data-relation-candidate-id]'),
+    ].map(el => el.dataset.relationCandidateId);
+    expect(candidateIds).toEqual(['target_first']);
+    const selected = document.body.querySelector('.base-grid__relation-selected')?.textContent ?? '';
+    expect(selected).toContain('排在很后面的客户');
+    expect(selected).not.toContain('target_far');
+  });
+
+  // 读可新建记录的表出错时要说出来，不能当成“没有表”悄悄不给新建，也不能把表 ID 当表名。
+  it('reports a failure to load the tables a new linked record can go into', async () => {
+    const harness = createRelationGridHarness({ failTargetTablesMessage: '连接已断开' });
+    cleanups.push(harness.cleanup);
+    await flushMicrotasks();
+
+    harness.host
+      .querySelector<HTMLElement>('.base-grid__cell[data-row-id="r1"][data-column-id="c1"]')!
+      .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await flushMicrotasks();
+    const searchInput = document.body.querySelector<HTMLInputElement>(
+      'input[data-relation-search="true"], [data-relation-search="true"] input'
+    );
+    searchInput!.value = '全新客户';
+    searchInput!.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushMicrotasks();
+
+    const alert = document.body.querySelector('[data-editor-type="relation"] [role="alert"]');
+    expect(alert?.textContent).toContain('连接已断开');
+    expect(document.body.querySelector('[data-relation-create-row="true"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('tbl_customers');
   });
 });

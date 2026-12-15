@@ -1,5 +1,9 @@
 import type { JsonValue } from '@app/schemas';
-import type { BaseCellWriteReceipt, BaseColumnTypeId } from '@plugin/base/shared';
+import type {
+  BaseCellWriteReceipt,
+  BaseColumnTypeId,
+  BaseRelationItem,
+} from '@plugin/base/shared';
 import type {
   GridCellDisplayContext,
   GridCellEditorRegistration,
@@ -57,6 +61,11 @@ export interface GridEditSession {
   readonly conflict: GridEditConflict | null;
   readonly submitting: boolean;
   readonly replaceOnEntry: boolean;
+  /**
+   * 关系格打开编辑时宿主已算好的目标标题。已选标签按它显示名字：候选每次最多 50 条，
+   * 已选目标不在当前候选里（或候选还在加载）时不能退成目标 ID。
+   */
+  readonly initialRelationItems?: readonly BaseRelationItem[];
 }
 
 export interface BeginCellEditInput {
@@ -67,6 +76,7 @@ export interface BeginCellEditInput {
   readonly rowIndex: number;
   readonly currentValue: JsonValue | undefined;
   readonly presentationText?: string;
+  readonly relationItems?: readonly BaseRelationItem[];
   readonly expectedVersion: number;
   readonly readonly?: boolean;
   readonly initialText?: string;
@@ -134,6 +144,7 @@ export function beginCellEdit(input: BeginCellEditInput): GridEditSession | null
     conflict: null,
     submitting: false,
     replaceOnEntry,
+    ...(input.relationItems ? { initialRelationItems: input.relationItems } : {}),
   };
 }
 

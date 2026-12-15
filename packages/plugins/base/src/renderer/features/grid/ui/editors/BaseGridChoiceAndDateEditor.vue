@@ -403,6 +403,7 @@ onMounted(() => {
             :aria-selected="isOptionSelected(entry.option.id) ? 'true' : 'false'"
             :data-option-id="entry.option.id"
             @mouseenter="highlightedIndex = entry.flatIndex"
+            @mousedown.prevent
             @click="selectOption(entry.option)"
           >
             <span class="base-grid__picker-option-icon" aria-hidden="true">
@@ -465,6 +466,7 @@ onMounted(() => {
             aria-selected="false"
             data-choice-create-option="true"
             @mouseenter="highlightedIndex = flatOrderedOptions.length"
+            @mousedown.prevent
             @click="triggerCreateOption"
           >
             <span class="base-grid__picker-option-icon" aria-hidden="true">
