@@ -5,6 +5,8 @@ import type {
 } from '@plugin/backend/semanticRecords';
 import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
 import { TaskFailure, type TaskBindings } from './resolveTaskBindings';
+import type { BaseColumnRole } from '../../../../shared/definitions/columnOperations';
+import { unclaimableOptionIds } from '../../../../shared/features/agentAccess/columnAccess';
 type Category = NonNullable<SemanticSelectOption['category']>;
 /**
  * 对话里的执行线：主 Agent 的各次根运行（用户每发一条消息起一次）算同一条线 `main`，
@@ -61,10 +63,30 @@ export function waitingForUser(
     (category === 'todo' && assignee?.kind === 'user' && reviewAction === 'return')
   );
 }
+/**
+ * 任务命令走不出来的行：进行中却没有领取者（没人能交付或放弃），待审核却没有交付记录
+ * （审核的人没有交付说明可读）。待审核本来就没有领取者（交付时领取已结束），所以看交付记录。
+ * 先解绑角色、导入历史台账再绑回就会留下这种行；人用放回待办或退回把它们带回流程。
+ */
+export function strandedKind(
+  category: string | null | undefined,
+  claimed: boolean,
+  delivered: boolean
+): 'unclaimed' | 'undelivered' | null {
+  if (category === 'doing' && !claimed) return 'unclaimed';
+  if (category === 'review' && !delivered) return 'undelivered';
+  return null;
+}
 export function candidateProblem(bindings: TaskBindings, row: SemanticRecord, caller: TaskCaller) {
   if (row.claimedByConversationId) return new TaskFailure('already_claimed', '任务已被领取。');
   if (categoryOf(bindings, row) !== 'todo')
     return new TaskFailure('not_todo', '任务当前不在待办类别。');
+  const option = row.values[bindings.status.columnId];
+  if (typeof option === 'string' && unclaimableOptionIds(bindings.status).has(option))
+    return new TaskFailure(
+      'not_claimable',
+      `任务的状态「${bindings.status.options?.find(o => o.id === option)?.name ?? option}」标为不可领取，等人分诊后才能领。`
+    );
   const assigned = assignedTo(fieldValue(row, bindings.roles.assignee));
   // 具名指派按宿主登记的 Agent 匹配，领取后的所有权仍归发起对话。
   if (
@@ -155,45 +177,86 @@ export function transition(
     : todoOptionToRestore(bindings, claimedFrom);
 }
 
-/** 普通格子与批量命令也受同一状态约定约束，否则可以跳过审核或替其他对话写回。 */
+/**
+ * 别的对话领着的行上，Agent 仍能写的任务角色。领取者手里的说明会因此过时，
+ * 它交付时按版本被挡下、重读后再交付。其余角色（状态、执行者、依据、产出、前置、优先级、到期）
+ * 等领取结束；没有绑定任务角色的列不受限。要放开一个角色只改这一处。
+ */
+export const ROLES_WRITABLE_WHILE_CLAIMED_BY_OTHER: readonly BaseColumnRole[] = ['instructions'];
+
+/** 新建时空格就是没填（CSV 导入的空格解成 null）：不算写了这一列，状态照样取默认值。 */
+export function providedCell(change: SemanticRecordChange, columnId: string) {
+  return (
+    (change.kind === 'create' || change.kind === 'set') &&
+    Object.prototype.hasOwnProperty.call(change.cells, columnId) &&
+    !(change.kind === 'create' && change.cells[columnId]?.value === null)
+  );
+}
+
+/**
+ * Agent 登记新行、没写状态时落到的选项：待办类别里第一个“不可领取”的（例如“待分诊”），
+ * 等人分诊后才会被领走；没有这种选项时取待办类别的第一个。
+ */
+export function registrationOption(bindings: TaskBindings) {
+  const unclaimable = unclaimableOptionIds(bindings.status);
+  return (
+    bindings.status.options?.find(o => unclaimable.has(o.id))?.id ?? optionFor(bindings, 'todo')
+  );
+}
+
+/**
+ * 普通格子与批量命令也受同一状态约定约束，否则可以跳过审核或替其他对话写回。
+ * 哪些列 Agent 根本不能写由列权限决定（在调用这里之前已核对），这里只管任务流程：
+ * 状态跨类别必须走任务命令；登记只能落在待办；别的对话领着的行只能补说明。
+ */
 export function guardAgentWrite(
   change: SemanticRecordChange,
   bindings: TaskBindings,
   current: SemanticRecord | null,
   conversationId: string | undefined
 ): SemanticRecordChange {
-  if (current?.claimedByConversationId && current.claimedByConversationId !== conversationId)
-    throw new TaskFailure('already_claimed', '任务已由其他对话领取。');
-  if (change.kind !== 'create' && change.kind !== 'set') return change;
-  // 新建时空格就是没填（CSV 导入的空格解成 null）：不算替人定到期、优先级，状态照样取待办默认值。
-  const provided = (id: string) =>
-    Object.prototype.hasOwnProperty.call(change.cells, id) &&
-    !(change.kind === 'create' && change.cells[id]?.value === null);
-  for (const col of [bindings.roles.due, bindings.roles.priority])
-    if (col && provided(col.columnId))
-      throw new TaskFailure(
-        'human_field',
-        `列「${col.label ?? col.columnId}」是任务的到期或优先级，由人设置；Agent 写入时不能填这一列，新建时可以留空。`,
-        col.columnId
-      );
-  const status = bindings.status.columnId;
-  if (change.kind === 'set') {
-    if (Object.prototype.hasOwnProperty.call(change.cells, status))
-      throw new TaskFailure('task_action_required', '状态变更请使用任务命令。', status);
+  const claimedByOther =
+    !!current?.claimedByConversationId && current.claimedByConversationId !== conversationId;
+  if (change.kind !== 'create' && change.kind !== 'set') {
+    if (claimedByOther) throw new TaskFailure('already_claimed', '任务已由其他对话领取。');
     return change;
   }
-  const value = provided(status) ? change.cells[status]?.value : undefined;
-  if (
-    value !== undefined &&
-    !bindings.status.options?.some(o => o.id === value && o.category === 'todo')
-  )
+  const status = bindings.status;
+  if (claimedByOther) {
+    const held = Object.entries(bindings.roles).find(
+      ([role, col]) =>
+        !ROLES_WRITABLE_WHILE_CLAIMED_BY_OTHER.some(open => open === role) &&
+        providedCell(change, col.columnId)
+    );
+    if (held)
+      throw new TaskFailure(
+        'already_claimed',
+        `任务已由其他对话领取：这时只能补充任务说明或改没有任务角色的列，列「${held[1].label ?? held[1].columnId}」要等领取结束。`,
+        held[1].columnId
+      );
+  }
+  if (change.kind === 'set') {
+    if (!providedCell(change, status.columnId)) return change;
+    // 同一类别里换选项（例如“待分诊”改成“可开工”）是分诊，不改流程；跨类别会跳过领取或审核。
+    const next = status.options?.find(o => o.id === change.cells[status.columnId]?.value);
+    const before = current ? categoryOf(bindings, current) : undefined;
+    if (!next?.category || next.category !== before)
+      throw new TaskFailure(
+        'task_action_required',
+        `列「${status.label ?? status.columnId}」是任务状态：Agent 只能在同一类别里换选项，改到别的类别请用任务命令（claim、submit、release），通过、退回、取消由人在界面里做。`,
+        status.columnId
+      );
+    return change;
+  }
+  const value = providedCell(change, status.columnId) ? change.cells[status.columnId]?.value : undefined;
+  if (value !== undefined && !status.options?.some(o => o.id === value && o.category === 'todo'))
     throw new TaskFailure(
       'not_todo',
-      `列「${bindings.status.label ?? status}」是任务状态，Agent 登记时只能选待办类别的选项。`,
-      status
+      `列「${status.label ?? status.columnId}」是任务状态，Agent 登记时只能选待办类别的选项。`,
+      status.columnId
     );
   return {
     ...change,
-    cells: { ...change.cells, [status]: { value: value ?? optionFor(bindings, 'todo') } },
+    cells: { ...change.cells, [status.columnId]: { value: value ?? registrationOption(bindings) } },
   };
 }

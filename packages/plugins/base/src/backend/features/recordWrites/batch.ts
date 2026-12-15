@@ -2,7 +2,7 @@ import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { taskBindings } from '../tasks/bindings';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
-import { guardAgentWrite } from '../tasks/functions/taskRules';
+import { guardAgentChange } from './agentGuard';
 import { errorToString } from '@linnya/foundation';
 import {
   writeSemanticRecordChunks,
@@ -113,17 +113,17 @@ export async function writeRowBatch(
               throw new TaskFailure('task_action_required', '状态变更请使用任务命令。');
             return write(changes);
           }
-          const guarded = bindings
-            ? changes.map((change, index) => {
-                preparingIndex = committed + index;
-                return guardAgentWrite(
-                  change,
-                  bindings,
-                  change.kind === 'create' ? null : records.read(change.id),
-                  guard.conversationId
-                );
-              })
-            : changes;
+          // 列权限对所有表生效，不只是任务表。
+          const guarded = changes.map((change, index) => {
+            preparingIndex = committed + index;
+            return guardAgentChange(
+              change,
+              layout,
+              bindings,
+              change.kind === 'create' ? null : records.read(change.id),
+              guard.conversationId
+            );
+          });
           preparingIndex = null;
           return write(guarded);
         })()

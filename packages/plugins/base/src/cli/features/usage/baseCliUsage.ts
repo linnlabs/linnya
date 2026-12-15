@@ -23,16 +23,19 @@ csv export TABLE [--view VIEW]
 预检返回按名称匹配的字段、前 20 行（sample 单格超过 200 字截断）及错误数。--create-types '{"数量":"number","标签":"multi_select"}' 可为未知表头指定 text、number、date、select、multi_select。选项从文件值收集，多选用 JSON 名称数组。--create 仍可新建文本列。写进百分比列的 CSV 列里，带 % 的格子按百分数读；预检的 columns[].plainPercentCells 大于 0 表示有不带 % 的数，导入前必须用 --percent-plain '{"占比":"percent"}' 指定按百分数（25 即 25%），或用 "fraction" 指定按小数（0.25 即 25%），不指定会拒绝导入。导入任务表时，预检按导入的同一套任务规则检查每一行：填了到期或优先级、状态不是待办选项的行算作问题，issues 给出行号、CSV 列和原因（这两列留空可以，状态留空取待办）。--skip-invalid 跳过整行，result.skipped 给出源行号和原因；默认遇到坏格停止。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数，created 按 CSV 行号（含表头计）列出这次调用新写的行 ID；续写时只列这次写入的行。超过 500 行时 created 只给首尾各 10 行，另给 createdTotal 与省略数 createdOmitted，中间的行用 read rows 按行序读。外部终端经 linnya tools call 传文件时单次请求有大小上限（linnya doctor 的 limits.max_request_bytes），超限时把 CSV 按行切成几份，每份带表头、各用一个幂等键导入。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
 
 task list TABLE [--view VIEW] / task next TABLE [--view VIEW]
-列出符合当前执行者的待办，next 取第一条。没有可领的任务时 next 返回 {task:null, reason, blocked, inProgress, inReview}：reason 说明几条被前置、指派或产出挡住，几条进行中、待审核，blocked 按失败码给数量和一条示例。这时不要轮询等待，结束本轮并把原因告诉用户。先按指派，再按优先选项顺序、到期日、行 ID。前置未完成、产出文档正在使用、已领取的任务均不会入选。具名 Agent 指派按宿主提供的当前 Agent ID 匹配；外部终端使用外部执行者身份。list、next、mine、waiting 的每条任务带 title、statusName、priorityName（选项显示名）；roles 仍是原值（选项 ID）。标题超过 200 字、说明超过 300 字截断并以“…（已截断）”结尾，全文用 read row。
+列出符合当前执行者的待办，next 取第一条。没有可领的任务时 next 返回 {task:null, reason, blocked, inProgress, inReview}：reason 说明几条还在等人分诊、几条被前置、指派或产出挡住，几条进行中、待审核，blocked 按失败码给数量和一条示例。这时不要轮询等待，结束本轮并把原因告诉用户。先按指派，再按优先选项顺序、到期日、行 ID。前置未完成、产出文档正在使用、已领取的任务均不会入选。具名 Agent 指派按宿主提供的当前 Agent ID 匹配；外部终端使用外部执行者身份。list、next、mine、waiting 的每条任务带 title、statusName、priorityName（选项显示名）；roles 仍是原值（选项 ID）。标题超过 200 字、说明超过 300 字截断并以“…（已截断）”结尾，全文用 read row。
 task mine / task waiting
 mine 返回当前可信对话正在处理的行、最后活动时间。waiting 返回本项目待审核及退回给用户的待办。普通表没有任务结果。
 task claim TABLE ROW 行version 幂等键
 task release TABLE ROW 行version 幂等键
 task submit TABLE ROW 行version 幂等键 "交付说明"
 task takeover TABLE ROW 行version 幂等键
-claim 成功回执的 inputs、outputs 列出依据和产出：文档带 title、locator（workspace:/ 地址，可直接 read_file），表记录带 title、所在 table 和按列名的 fields，单格超过 1000 字截断，完整内容用 read row。claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy；后两者的说明给出相关行的标题、ID 和当前状态。submit 需要同一对话仍拥有进行中任务；失败码 not_claimant 或 claim_revoked。release 由原对话释放，状态回到领取前的那个待办选项。同一对话里，子 Agent 领取的任务只有它自己能 submit 或 release，主 Agent 和其他子 Agent 收到 not_claimant；子 Agent 中途结束或卡住时，主 Agent 用 takeover 接手，回执与 claim 相同，之后由主 Agent 交付或放弃。takeover 只能由主 Agent 调用（否则 main_agent_required），任务已在主 Agent 手上时返回 not_held_by_subagent。幂等键按对话保存，本对话另一个 Agent 用过的键返回 idempotency_conflict，换键重试。
+claim 成功回执的 inputs、outputs 列出依据和产出：文档带 title、locator（workspace:/ 地址，可直接 read_file），表记录带 title、所在 table 和按列名的 fields，单格超过 1000 字截断，完整内容用 read row。claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy、not_claimable（状态标为不可领取，等人分诊）；prerequisites_incomplete、output_busy 的说明给出相关行的标题、ID 和当前状态。submit 需要同一对话仍拥有进行中任务；失败码 not_claimant 或 claim_revoked；revision_conflict 说“有人补充了内容”时先 read row 重读，再带新版本交付。release 由原对话释放，状态回到领取前的那个待办选项。同一对话里，子 Agent 领取的任务只有它自己能 submit 或 release，主 Agent 和其他子 Agent 收到 not_claimant；子 Agent 中途结束或卡住时，主 Agent 用 takeover 接手，回执与 claim 相同，之后由主 Agent 交付或放弃。takeover 只能由主 Agent 调用（否则 main_agent_required），任务已在主 Agent 手上时返回 not_held_by_subagent。幂等键按对话保存，本对话另一个 Agent 用过的键返回 idempotency_conflict，换键重试。
 放回待办、取消、通过、退回只能由界面上的人操作，Agent 和外部命令调用 task reclaim / approve / return 收到 user_interface_required。人把进行中的任务改到其他状态时，原领取结束，之后 submit 或 release 收到 claim_revoked。版本过期先重新读取；重送原请求须沿用原键、版本和内容。
-任务表由状态角色启用，角色可选 assignee、due、priority、inputs、outputs、prerequisites、instructions。write add / write batch 登记时默认取第一个 todo 类别的选项。需要变更状态时使用任务命令。到期和优先级由人填写。
+任务表由状态角色启用，角色可选 assignee、due、priority、inputs、outputs、prerequisites、instructions。write add / write batch 登记时状态只能选 todo 类别，留空时取第一个标为不可领取的 todo 选项，没有就取第一个 todo 选项。普通写入只能在同一类别里换状态（分诊），跨类别用任务命令（否则 task_action_required）。别的对话领着的行只能写 instructions 和没有任务角色的列（否则 already_claimed）。read row 对活动任务行带 taskNotes（交付说明、退回意见、通过时留的话）。
+列权限：人可在界面把任一列设为不允许 Agent 编辑，之后写值、改名、改类型、改选项、改格式、删除、撤回都返回 agent_edit_disabled（带 fieldId），新建时这一列留空、复制行时不带过去。read structure 的 agentLockedColumns 列出这些列（reason 为 setting 或 approvalGate），approvalGate 给出“通过”绑定的门列和值，lapsed 为 true 表示门列或选项已删。
+structure column-unclaimable TABLE 状态FIELD 布局revision [选项ID ...]  把状态列的 todo 选项标为不可领取，不给选项即清除；状态列不允许 Agent 编辑时同样返回 agent_edit_disabled。
+structure column-access TABLE FIELD 布局revision allow|deny / structure column-gate TABLE FIELD 布局revision 值  列权限和验收门只能由人在界面里设，命令行返回 user_interface_required。
 
 read structure TABLE
 read view TABLE VIEW
@@ -89,7 +92,7 @@ write add TABLE --file conversation:/cells.json
 write set TABLE ROW 行version FIELD JSON值
 write link-new TABLE ROW 行version FIELD TARGET_TABLE "新行标题"
 在关系列接受的目标表创建一行，并追加到来源格已有关系。两个表都可用节点 ID 或 workspace:/ 路径。回执中的 targetRowId 是新行，version 属于来源行。revision_conflict 时两表都没写，先重读来源行。关联已有项目文档用 write set，提交要保留的完整 targets 数组。
-write duplicate TABLE ROW 行version  在源行之后创建副本（相邻位置无间隙时追加表尾），返回新 rowId、version。任务副本回到待办。
+write duplicate TABLE ROW 行version  在源行之后创建副本（相邻位置无间隙时追加表尾），返回新 rowId、version。任务副本回到待办，不允许 Agent 编辑的列留空。
 write delete TABLE ROW 行version
 write restore TABLE ROW 行version
 delete 将行移入回收站；恢复时用 read row 返回的当前版本。要一起恢复多行，用 write batch --mode atomic 传 1–500 个 {"op":"restore","rowId":"行ID","revision":回收后的版本}。任一行版本过期时整批不写。命令行写入不进入界面撤销栈。

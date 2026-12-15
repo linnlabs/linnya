@@ -5,6 +5,7 @@ import { settingsSchema } from '../../../shared/features/generation/messages';
 import { checkSettings, requireTextInputColumns } from '../generation/settings';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import { columnReceipt } from './receipt';
+import { applyColumnRule } from './columnRules';
 import { tableTag } from './tableTag';
 import { placeColumn } from './placeColumn';
 import { saveDisplaySnapshot } from './displaySnapshot';
@@ -174,6 +175,12 @@ function mutate(
       changed: true,
     };
   }
+  if (
+    request.kind === 'agentAccess' ||
+    request.kind === 'claimability' ||
+    request.kind === 'approvalGate'
+  )
+    return applyColumnRule(db, projectId, layout, request);
   if (request.kind === 'create') {
     const viewId = request.viewId ?? layout.views[0]?.id;
     const tagId = tableTag(db, layout, request.tagId, 'new-column');

@@ -125,6 +125,17 @@ export const mutation = z.discriminatedUnion('kind', [
   target.extend({ kind: z.literal('options'), options: optionsPatch, ...version }),
   typeTarget.extend({ kind: z.literal('confirm'), confirmation, ...relationTarget, ...version }),
   z.strictObject({ kind: z.literal('undo'), containerId: id, changeId: id, ...version }),
+  target.extend({ kind: z.literal('agentAccess'), agentEditable: z.boolean(), ...version }),
+  target.extend({
+    kind: z.literal('claimability'),
+    unclaimableOptionIds: z.array(id),
+    ...version,
+  }),
+  target.extend({
+    kind: z.literal('approvalGate'),
+    value: z.union([id, z.literal(true)]).nullable(),
+    ...version,
+  }),
 ]) satisfies z.ZodType<BaseColumnMutation>;
 const roleTarget = z.strictObject({ containerId: id, tagId: id.optional() });
 export const rolePatch = z.partialRecord(z.enum(BASE_COLUMN_ROLES), id.nullable());

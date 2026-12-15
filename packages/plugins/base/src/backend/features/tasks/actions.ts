@@ -1,5 +1,11 @@
 import { readDocumentSourceKey } from '@plugin/backend/documentHistory';
-import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
+import type {
+  SemanticRecord,
+  SemanticRecordPort,
+  SemanticRecordValue,
+} from '@plugin/backend/semanticRecords';
+import { approvalGateState } from '../../../shared/features/agentAccess/columnAccess';
+import type { BaseLayout } from '../baseDocument/layout';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import { createHolderReader, readClaimedFrom, replayHandoff, saveHandoff } from './handoffs';
 import { claimEndSummary } from '../../../shared/features/tasks/claimEndNotice';
@@ -7,7 +13,7 @@ import { recordTitle } from '../rowWindow/relationTitles';
 import { describeHandoffTargets } from './handoffTargets';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
-import { requireBaseProject } from '../baseDocument/content';
+import { readLayout, requireBaseProject } from '../baseDocument/content';
 import {
   isHumanAction,
   mainLine,
@@ -15,7 +21,7 @@ import {
   transition,
   type TaskCaller,
 } from './functions/taskRules';
-import { TaskFailure } from './functions/resolveTaskBindings';
+import { TaskFailure, type TaskBindings } from './functions/resolveTaskBindings';
 import { taskScope } from './query';
 import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
 import { priorReview, latestPageReviews, saveReview } from './reviews';
@@ -41,6 +47,24 @@ function changeOwnership(
       `宿主未能登记对话领取者：${result.kind}`
     );
   return result.receipt.revision;
+}
+/**
+ * 通过时把验收门记为通过，和状态在同一次写入里提交，来源跟着这次操作记为人；
+ * 重新交付或退回时门若还是“通过”就清掉，免得门和审核状态各说各的。门失效时什么都不写。
+ */
+function approvalGateCells(
+  layout: BaseLayout,
+  fields: TaskBindings,
+  row: SemanticRecord,
+  action: TaskAction['action']
+): Record<string, { value: SemanticRecordValue | null }> {
+  const gate = approvalGateState(layout);
+  if (gate?.kind !== 'active' || gate.column.columnId === fields.status.columnId) return {};
+  const id = gate.column.columnId;
+  if (action === 'approve') return { [id]: { value: gate.value } };
+  if ((action === 'submit' || action === 'return') && row.values[id] === gate.value)
+    return { [id]: { value: gate.value === true ? false : null } };
+  return {};
 }
 export function actOnTask(
   db: PluginSqliteDatabasePort,
@@ -127,11 +151,20 @@ export function actOnTask(
     const before = row.values[fields.status.columnId];
     const claimedFrom = action === 'claim' && typeof before === 'string' ? before : undefined;
     if (row.revision !== revision)
-      throw new TaskFailure('revision_conflict', `任务已变更，当前版本 ${row.revision}。`);
+      throw new TaskFailure(
+        'revision_conflict',
+        action === 'submit'
+          ? // 领着的行上别人仍能补任务说明；交付前要看到补的内容，所以按版本挡下，并说清下一步，免得原样重试。
+            `有人补充了内容，先重读再交付：用 read row 读这一行（当前版本 ${row.revision}），看过任务说明和依据后带新版本交付。`
+          : `任务已变更，当前版本 ${row.revision}。`
+      );
     // 领取结束标记只能由当前版本的显式领取清除。先领取再写进行中，二者仍共用外层事务。
     const statusRevision =
       action === 'claim' ? changeOwnership(records, 'claim', rowId, revision) : revision;
-    const cells = { [fields.status.columnId]: { value: status } };
+    const cells = {
+      [fields.status.columnId]: { value: status },
+      ...approvalGateCells(readLayout(db, table), fields, row, action),
+    };
     const result =
       (action === 'reclaim' || action === 'cancel') && row.claimedByConversationId
         ? records.revokeClaim(event, {

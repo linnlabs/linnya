@@ -96,6 +96,7 @@ export function createDevProjectManagementHost(options: {
       note,
       assignee,
       due: i % 3 === 0 ? null : `2026-${month}-${day}`,
+      stranded: null,
     });
     const st = tableStats.get(spec.id)!;
     st.total += 1;

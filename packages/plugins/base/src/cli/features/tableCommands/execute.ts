@@ -15,12 +15,16 @@ import { readStale } from '../../../backend/features/generation/selection';
 import { actOnTask } from '../../../backend/features/tasks/actions';
 import { TaskFailure } from '../../../backend/features/tasks/functions/resolveTaskBindings';
 import { queryTasks } from '../../../backend/features/tasks/query';
+import { readTaskNotes } from '../../../backend/features/tasks/noteHistory';
+import { taskBindings } from '../../../backend/features/tasks/bindings';
 import { handoffCaller } from '../../../backend/features/tasks/gridProjection';
 import {
   isHumanAction,
   type TaskCaller,
 } from '../../../backend/features/tasks/functions/taskRules';
 import { executeColumnMessage } from '../../../backend/features/columnManagement/executeMessage';
+import { describeAgentRules } from '../../../shared/features/agentAccess/columnAccess';
+import { agentColumnChangeProblem } from '../../../backend/features/columnManagement/agentColumnAccess';
 import { changeColumn, createColumns } from '../../../backend/features/columnManagement/manageColumns';
 import { createSpec } from '../../../shared/features/columnManagement/messages';
 import { createSpecs } from '../columns/parse';
@@ -235,6 +239,8 @@ export async function executeBaseCommand(
   }
   if (command.kind === 'column') {
     const message = command.message(table, file);
+    const problem = agentColumnChangeProblem(db, message);
+    if (problem) return { ok: false as const, ...problem };
     return executeColumnMessage(
       db,
       projectId,
@@ -252,8 +258,10 @@ export async function executeBaseCommand(
       result: { revision: layout.revision, view: viewProjection(layout, command.viewId).view },
     };
   }
-  if (command.kind === 'layout')
-    return { ok: true as const, result: { tableId: table, ...readLayout(db, table) } };
+  if (command.kind === 'layout') {
+    const layout = readLayout(db, table);
+    return { ok: true as const, result: { tableId: table, ...layout, ...describeAgentRules(layout) } };
+  }
   if (
     command.kind === 'viewAdd' ||
     command.kind === 'viewUpdate' ||
@@ -321,11 +329,11 @@ export async function executeBaseCommand(
         title: command.title,
       }, { conversationId: context.conversationId });
     case 'duplicateRow':
-      return duplicateRow(runtime, {
-        containerId: table,
-        rowId: command.rowId,
-        expectedVersion: command.expectedVersion,
-      });
+      return duplicateRow(
+        runtime,
+        { containerId: table, rowId: command.rowId, expectedVersion: command.expectedVersion },
+        { conversationId: context.conversationId }
+      );
     case 'backlinks':
       return {
         ok: true as const,
@@ -437,9 +445,14 @@ export async function executeBaseCommand(
             layout.columns,
             runtime.access
           );
+          // 任务行带上交付说明、退回意见和通过时留的话，Agent 不用另找交接历史。
+          // 回收站里的行也能读，但它已不是活动任务，没有交接历史可给。
+          const notes = !row.inTrash && taskBindings(db, projectId, table, layout)
+            ? { taskNotes: readTaskNotes(db, projectId, runtime.access.records, table, row.id) }
+            : {};
           return {
             ok: true as const,
-            result: { ...projected, positionKey: row.positionKey, columnLabels },
+            result: { ...projected, positionKey: row.positionKey, columnLabels, ...notes },
           };
         })
         .deferred();

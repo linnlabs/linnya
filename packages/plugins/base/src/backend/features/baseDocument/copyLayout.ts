@@ -104,6 +104,10 @@ export function copyBaseLayout(
   return storedLayoutSchema.parse({
     ...content,
     tableTagId,
+    // 门跟着列换新身份；代表通过的选项 ID 属于字段，副本字段沿用原 ID。门列已删时同样换成那个失效身份。
+    ...(content.approvalGate && {
+      approvalGate: { ...content.approvalGate, columnId: field(content.approvalGate.columnId) },
+    }),
     columns: columns.map(col => {
       if (!col.generation) return col;
       const settings = col.generation.settings;

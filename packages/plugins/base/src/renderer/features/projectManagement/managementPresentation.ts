@@ -108,6 +108,7 @@ export function encodeManagementTaskToWindowRow(task: ManagementTask): BaseWindo
       category: task.category,
       waiting: task.waiting,
       note: task.note,
+      stranded: task.stranded,
       assigneeName,
       assigneeLabel,
       due: task.due,
@@ -131,6 +132,7 @@ export function decodeWindowRowToManagementTask(row: BaseWindowRow): ManagementT
     note: typeof cells.note === 'string' ? cells.note : '',
     assignee: assigneeLabel ? { label: assigneeLabel } : assigneeName,
     due: typeof cells.due === 'string' ? cells.due : null,
+    stranded: cells.stranded === 'unclaimed' || cells.stranded === 'undelivered' ? cells.stranded : null,
   };
 }
 

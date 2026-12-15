@@ -14,6 +14,7 @@ import {
   formatTaskMessage,
   sortAndSliceTaskNotes,
   type BaseGridTaskNoteEntry,
+  type BaseGridTaskNoteKind,
   type BaseGridTaskRowState,
   type GridTaskNotice,
   type GridTranslateFn,
@@ -51,6 +52,11 @@ const emit = defineEmits<{
   clearNotice: [];
 }>();
 
+const NOTE_KIND_LABELS: Readonly<Record<BaseGridTaskNoteKind, TaskMessageKey>> = {
+  return: 'base.grid.task.noteKindReturn',
+  submit: 'base.grid.task.noteKindSubmit',
+  approve: 'base.grid.task.noteKindApprove',
+};
 const returnFormOpen = ref(false);
 const returnDraft = ref('');
 const returnFormRef = ref<HTMLElement | null>(null);
@@ -416,11 +422,7 @@ function handleReturnKeydown(event: KeyboardEvent): void {
                     : 'base-detail-task__note-badge--submit'
                 "
               >
-                {{
-                  entry.kind === 'return'
-                    ? tTask('base.grid.task.noteKindReturn')
-                    : tTask('base.grid.task.noteKindSubmit')
-                }}
+                {{ tTask(NOTE_KIND_LABELS[entry.kind]) }}
               </span>
               <span v-if="entry.authorLabel" class="base-detail-task__note-author">
                 {{ entry.authorLabel }}

@@ -6,7 +6,7 @@ import type { BaseWindowRow } from './rowWindow';
  */
 export type BaseGridTaskActionKind = 'reclaim' | 'cancel' | 'approve' | 'return';
 
-export type BaseGridTaskNoteKind = 'return' | 'submit';
+export type BaseGridTaskNoteKind = 'return' | 'submit' | 'approve';
 
 export interface BaseGridTaskNoteEntry {
   readonly id: string;

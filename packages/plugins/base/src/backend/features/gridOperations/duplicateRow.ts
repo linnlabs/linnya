@@ -4,14 +4,17 @@ import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteT
 import type { BaseGridRowTarget, BaseRowEditReceipt } from '../../../shared/definitions/rowWindow';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { taskBindings } from '../tasks/bindings';
-import { optionFor } from '../tasks/functions/taskRules';
+import { optionFor, registrationOption } from '../tasks/functions/taskRules';
+import { agentLockedColumns } from '../../../shared/features/agentAccess/columnAccess';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
 import { InputFailure } from '../recordWrites/prepareChange';
 import { positionForDuplicate } from './rowPlacement';
 
 export function duplicateRow(
   runtime: ReturnType<BaseRowsFor>,
-  { containerId, rowId, expectedVersion }: BaseGridRowTarget
+  { containerId, rowId, expectedVersion }: BaseGridRowTarget,
+  /** Agent 复制时传入：不允许它编辑的列不带过去，任务状态按 Agent 登记的规则落位。 */
+  agent?: { readonly conversationId?: string }
 ): BaseRowEditReceipt {
   const {
     db,
@@ -30,15 +33,18 @@ export function duplicateRow(
       const tag = records.readOwnedTagId(containerId);
       const fields = tag ? createSemanticFieldPort(db, projectId, tag).list() : [];
       const generated = new Set(fields.filter(field => field.generated).map(field => field.id));
+      // 复制等于替这些列写值；不允许 Agent 编辑的列在副本里留空，由人再填。
+      const locked = new Set(agent ? agentLockedColumns(layout).map(l => l.column.columnId) : []);
       const cells: Record<string, SemanticRecordCellWrite> = {};
       for (const col of layout.columns) {
         const id = col.columnId;
         // 复制行与新增行一样，由 Host 在同一次写入分配新的编号。
         if (generated.has(id)) continue;
         if (id === tasks?.status.columnId) {
-          cells[id] = { value: optionFor(tasks, 'todo') };
+          cells[id] = { value: agent ? registrationOption(tasks) : optionFor(tasks, 'todo') };
           continue;
         }
+        if (locked.has(id)) continue;
         const value = original.values[id];
         if (value === undefined) continue;
         // 复制已有生成结果时保留模型与依据摘要。普通格子的来源由宿主记为本次复制者。

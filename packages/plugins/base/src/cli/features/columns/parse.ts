@@ -209,6 +209,45 @@ export function parseColumnCommand(
         }),
       };
     }
+    case 'structure column-access':
+    case 'structure column-gate': {
+      // 这两项只给界面上的人改；命令仍然解析，好让 Agent 得到明确的 user_interface_required，而不是“未知命令”。
+      const [table, columnId, expectedLayoutRevision, value] = readPositionals(
+        z.tuple([id, id, revision, id]),
+        args
+      );
+      return {
+        kind: 'column',
+        table,
+        message: containerId => ({
+          op: 'columnChange',
+          request:
+            command === 'structure column-access'
+              ? { kind: 'agentAccess', containerId, columnId, expectedLayoutRevision, agentEditable: value === 'allow' }
+              : { kind: 'approvalGate', containerId, columnId, expectedLayoutRevision, value },
+        }),
+      };
+    }
+    case 'structure column-unclaimable': {
+      const [table, columnId, expectedLayoutRevision, ...optionIds] = readPositionals(
+        z.tuple([id, id, revision], id),
+        args
+      );
+      return {
+        kind: 'column',
+        table,
+        message: containerId => ({
+          op: 'columnChange',
+          request: {
+            kind: 'claimability',
+            containerId,
+            columnId,
+            expectedLayoutRevision,
+            unclaimableOptionIds: optionIds,
+          },
+        }),
+      };
+    }
     case 'structure column-rename': {
       const { positionals, values } = parseArgs({
         args,

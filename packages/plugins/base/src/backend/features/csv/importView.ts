@@ -19,10 +19,10 @@ import { parseCsv } from './delimitedText';
 import { hasPercentMark } from '../../../shared/features/displayColumns/displayValues';
 import type { BaseColumn } from '../baseDocument/layout';
 import type { BaseLayout } from '../../../shared/features/baseDocument/layout';
-import { createChangePreparation } from '../recordWrites/prepareChange';
+import { createChangePreparation, InputFailure } from '../recordWrites/prepareChange';
 import { taskBindings } from '../tasks/bindings';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
-import { guardAgentWrite } from '../tasks/functions/taskRules';
+import { guardAgentChange } from '../recordWrites/agentGuard';
 import { clipSampleRows, summarizeCreated, type CreatedRow } from './agentReceipt';
 
 type Runtime = ReturnType<BaseRowsFor>;
@@ -75,11 +75,11 @@ function csvRowItem(
   };
 }
 /**
- * Agent 导入任务表时，每一行还要过任务规则（到期、优先级由人设置，登记只能选待办），
+ * Agent 导入时，每一行还要过列权限（所有表）和任务规则（登记只能选待办），
  * 由成批写入在写锁里检查。预检逐行跑同一个检查，免得预检说没问题、导入却在第一行失败。
  * 格子本身解不出来的行已经报过，这里跳过。
  */
-function* csvTaskRuleIssues(
+function* csvAgentRuleIssues(
   runtime: Runtime,
   table: string,
   layout: BaseLayout,
@@ -92,21 +92,21 @@ function* csvTaskRuleIssues(
   skip: ReadonlySet<number>
 ) {
   const bindings = taskBindings(agent.db, agent.project, table, layout);
-  if (!bindings) return;
   const convert = createChangePreparation(runtime, table, layout);
   // 要新建的列还不在表里，也不可能是任务角色列，只拿已对上的列检查。
   const columns = planned.map(({ match, column }) => (match && column ? column : null));
   for (const [i, row] of rows.entries()) {
     if (skip.has(i + 2)) continue;
     try {
-      guardAgentWrite(
+      guardAgentChange(
         convert(csvRowItem(columns, names, row, decode, percentPlain)),
+        layout,
         bindings,
         null,
         agent.conversationId
       );
     } catch (error) {
-      if (!(error instanceof TaskFailure)) throw error;
+      if (!(error instanceof TaskFailure) && !(error instanceof InputFailure)) throw error;
       const j = columns.findIndex(column => column?.columnId === error.fieldId);
       yield { row: i + 2, column: j >= 0 ? names[j] : '', reason: error.message };
     }
@@ -131,7 +131,7 @@ function* csvRowIssues(
     yield issue;
   }
   if (agent)
-    yield* csvTaskRuleIssues(runtime, table, layout, planned, names, rows, decode, percentPlain, agent, badRows);
+    yield* csvAgentRuleIssues(runtime, table, layout, planned, names, rows, decode, percentPlain, agent, badRows);
 }
 /** 每个 CSV 列里写进百分比列、又不带 % 的非空格子数；只有这些格子要选读法。 */
 function plainPercentCells(rows: string[][], columns: ReturnType<typeof planCsvColumns>) {

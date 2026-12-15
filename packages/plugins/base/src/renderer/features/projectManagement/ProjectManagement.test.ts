@@ -86,6 +86,7 @@ function buildMockDataset(totalTasks: number): {
       note: isWaiting ? `意见 #${i + 1}` : '',
       assignee: i % 3 === 0 ? { label: 'base.creator.user' } : i % 3 === 1 ? '林栖' : null,
       due: i % 2 === 0 ? '2026-12-15' : null,
+      stranded: null,
     });
   }
   const tables: ManagementPage['tables'] = [
@@ -253,6 +254,7 @@ describe('ProjectManagement windowed rendering', () => {
       note: '已完成',
       assignee: { label: 'base.creator.user' },
       due: '2026-12-20',
+      stranded: 'undelivered',
     };
     const taskB: ManagementTask = {
       ...taskA,

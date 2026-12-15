@@ -6,7 +6,8 @@ import type {
 import { InputFailure, lastPositionKey, nextAppendKey } from '../recordWrites/prepareChange';
 import { taskBindings } from '../tasks/bindings';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
-import { guardAgentWrite } from '../tasks/functions/taskRules';
+import { guardAgentChange } from '../recordWrites/agentGuard';
+import { optionFor } from '../tasks/functions/taskRules';
 import type { SemanticRecordChange } from '@plugin/backend/semanticRecords';
 import type { BaseRowsFor } from './runtime';
 import { titleField } from './relationTitles';
@@ -32,9 +33,7 @@ export function createLinkedRow(
       const row = records.read(rowId);
       if (!row || row.inTrash || row.containerId !== containerId)
         throw new InputFailure('record_unavailable', '要建立关联的记录已不在这张表中。');
-      const originBindings = caller
-        ? taskBindings(runtime.db, runtime.projectId, containerId, layout)
-        : null;
+      const originBindings = taskBindings(runtime.db, runtime.projectId, containerId, layout);
       const targetBindings = taskBindings(runtime.db, runtime.projectId, targetTableId, target);
       const value = row.values[columnId];
       const targets =
@@ -49,7 +48,12 @@ export function createLinkedRow(
         cells: { [field]: { value: title } },
       };
       const created = records.write(
-        targetBindings ? guardAgentWrite(create, targetBindings, null, caller?.conversationId) : create
+        caller
+          ? guardAgentChange(create, target, targetBindings, null, caller.conversationId)
+          : targetBindings
+            ? // 人在界面里新建的任务行和普通新增行一样从待办第一个选项开始。
+              { ...create, cells: { ...create.cells, [targetBindings.status.columnId]: { value: optionFor(targetBindings, 'todo') } } }
+            : create
       );
       if (created.kind !== 'written') throw new InputFailure(created.kind, '未能在关联表中新建记录。');
       const targetRowId = created.receipt.id;
@@ -65,7 +69,7 @@ export function createLinkedRow(
         },
       };
       const linked = records.write(
-        originBindings ? guardAgentWrite(link, originBindings, row, caller?.conversationId) : link
+        caller ? guardAgentChange(link, layout, originBindings, row, caller.conversationId) : link
       );
       if (linked.kind !== 'written')
         throw new InputFailure(

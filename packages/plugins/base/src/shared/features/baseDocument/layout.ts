@@ -62,6 +62,10 @@ const columnSchema = z
     defaultTitleFieldName: name.optional(),
     generation: generationDefinition.optional(),
     settings: columnFormat.optional(),
+    // 列权限只在关掉时存：缺省就是允许 Agent 编辑，旧表不用迁移。
+    agentEditable: z.literal(false).optional(),
+    // 状态列里 Agent 领任务时跳过的选项（例如“待分诊”）。只认待办类别，选项改到别的类别即失效。
+    unclaimableOptionIds: z.array(id).min(1).optional(),
   })
   .refine(
     col => !col.settings || acceptsColumnFormat(col.type, col.settings),
@@ -118,10 +122,20 @@ export const viewChangeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('duplicate'), id, newId: id, name }),
 ]);
 export type ViewChange = z.infer<typeof viewChangeSchema>;
+/**
+ * “通过”绑定的验收门：本表的一列（单选或复选框）加一个代表通过的值（选项 ID，复选框是 true）。
+ * 门不是新概念，只是人点通过时顺手写的那一格；列或选项被删时按失效绑定保留原 ID，不报错也不换成别的。
+ */
+export const approvalGateSchema = z.strictObject({
+  columnId: id,
+  value: z.union([id, z.literal(true)]),
+});
+export type BaseApprovalGate = z.infer<typeof approvalGateSchema>;
 const layoutObject = z.strictObject({
   tableTagId: id.optional(),
   formatVersion: z.literal(2),
   revision: z.int().nonnegative(),
+  approvalGate: approvalGateSchema.optional(),
   columns: z.array(columnSchema),
   views: z.array(viewSchema),
 });

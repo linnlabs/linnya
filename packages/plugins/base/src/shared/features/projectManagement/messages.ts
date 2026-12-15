@@ -39,6 +39,8 @@ export const managementPage = z.object({
         ])
         .nullable(),
       due: z.string().nullable(),
+      /** 进行中却没有领取者（unclaimed）、待审核却没有交付记录（undelivered）；正常为 null。 */
+      stranded: z.enum(['unclaimed', 'undelivered']).nullable(),
     })
   ),
   tables: z.array(

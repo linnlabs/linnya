@@ -7,6 +7,8 @@ export interface NoCandidateFacts {
 }
 
 const blockedLabels: Readonly<Record<string, string>> = {
+  // 不是没活：这些行还在等人分诊，分完就能领。
+  not_claimable: '还在等人分诊',
   prerequisites_incomplete: '前置未完成',
   assignee_mismatch: '指派给了别的执行者',
   output_busy: '产出正被别的任务使用',

@@ -1,0 +1,456 @@
+import assert from 'node:assert/strict';
+import { expect, it } from 'vitest';
+import { z } from 'zod';
+import { duplicateWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/duplicateWorkspaceDocument';
+import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
+import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
+import { readLayout } from '../base/src/backend/features/baseDocument/content';
+import { setRoles } from '../base/src/backend/features/columnManagement/roles';
+import { writeRowBatch } from '../base/src/backend/features/recordWrites/batch';
+import { setColumnValues } from '../base/src/backend/features/gridOperations/setColumnValues';
+import { importCsv, previewCsv } from '../base/src/backend/features/csv/importView';
+import { readManagementWindow } from '../base/src/backend/features/projectManagement/taskWindow';
+import { readBaseBacklinks } from '../base/src/backend/features/rowWindow/backlinks';
+import { describeAgentRules } from '../base/src/shared/features/agentAccess/columnAccess';
+import type { BaseColumnMutation } from '../base/src/shared/definitions/columnOperations';
+import type { BaseCommandReceipt } from '../base/src/shared/definitions/view';
+import { taskTable } from './fixtures/baseTaskTable';
+
+function ok<T>(result: BaseCommandReceipt<T>) {
+  assert(result.ok, JSON.stringify(result));
+  return result.result;
+}
+type Fixture = Awaited<ReturnType<typeof taskTable>>;
+type WithoutRevision<T> = T extends unknown ? Omit<T, 'expectedLayoutRevision'> : never;
+/** 界面上的人改列：和界面走同一个后端入口，版本取当前的。 */
+function human(p: Fixture, table: string, request: WithoutRevision<BaseColumnMutation>) {
+  const mutation: BaseColumnMutation = {
+    ...request,
+    expectedLayoutRevision: readLayout(p.db, table).revision,
+  };
+  return changeColumn(p.db, p.projectId, mutation);
+}
+const rowState = z.object({ result: z.object({ cells: z.record(z.string(), z.unknown()) }).passthrough() });
+const revisionOf = (p: Fixture, id: string) => String(p.records.read(id)?.revision);
+
+// 列权限对所有表的所有 Agent 写入入口生效；人的操作不受影响。
+it('keeps an agent out of a column a person locked on a plain table across every write entry', async ({
+  onTestFinished,
+}) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const plain = p.otherId;
+  const add = (name: string, type: 'text' | 'number') =>
+    ok(
+      changeColumn(p.db, p.projectId, {
+        kind: 'create',
+        containerId: plain,
+        viewId: null,
+        expectedLayoutRevision: readLayout(p.db, plain).revision,
+        name,
+        type,
+      })
+    ).columnId;
+  const price = add('报价', 'number'),
+    memo = add('备注', 'text');
+  const runtime = p.rowsFor(p.db, p.projectId);
+  const agent = { db: p.db, project: p.projectId, conversationId: 'editor' };
+  const created = await writeRowBatch(runtime, plain, [{ op: 'add', cells: { [price]: 10, [memo]: '初稿' } }], 'atomic', undefined, agent);
+  assert(created.ok && created.result.receipts);
+  const row = created.result.receipts[0].id;
+  ok(human(p, plain, { kind: 'agentAccess', containerId: plain, columnId: price, agentEditable: false }));
+  // 结构读取先告诉 Agent 哪些列不能写，不用靠报错去试。
+  expect(await p.cli(['read', 'structure', plain])).toMatchObject({
+    result: { agentLockedColumns: [{ columnId: price, label: '报价', reason: 'setting' }] },
+  });
+  const refused = { ok: false, code: 'agent_edit_disabled', message: expect.stringContaining('列「报价」设为不允许 Agent 编辑') };
+  // 单格。
+  expect(await p.cli(['write', 'set', plain, row, revisionOf(p, row), price, '12'])).toMatchObject({
+    ...refused,
+    failure: { fieldId: price },
+  });
+  expect(await p.cli(['write', 'set', plain, row, revisionOf(p, row), memo, '"复核"'])).toMatchObject({ ok: true });
+  // 批量新建：这一列留空可以，填了就整批拒绝。
+  expect(
+    await writeRowBatch(runtime, plain, [{ op: 'add', cells: { [memo]: '新行' } }], 'atomic', undefined, agent)
+  ).toMatchObject({ ok: true });
+  expect(
+    await writeRowBatch(runtime, plain, [{ op: 'add', cells: { [price]: 5 } }], 'atomic', undefined, agent)
+  ).toMatchObject(refused);
+  // 整列设值。
+  expect(
+    await setColumnValues(runtime, { containerId: plain, columnId: price, rows: [{ rowId: row, expectedVersion: p.records.read(row)?.revision ?? 0 }], value: 7 }, { kind: 'cli', conversationId: 'editor' })
+  ).toMatchObject(refused);
+  // CSV 预检和导入用同一个检查，并指明行和列。
+  const text = ['备注,报价', '导入一,', '导入二,9'].join('\n');
+  expect(previewCsv(p.db, p.projectId, runtime, plain, text, {}, agent)).toMatchObject({
+    issues: [{ row: 3, column: '报价', reason: expect.stringContaining('不允许 Agent 编辑') }],
+  });
+  expect(previewCsv(p.db, p.projectId, runtime, plain, text)).toMatchObject({ invalidCells: 0 });
+  expect(
+    await importCsv(
+      p.db,
+      p.projectId,
+      runtime,
+      { containerId: plain, createColumns: [], expectedRevision: readLayout(p.db, plain).revision, text, key: 'csv' },
+      undefined,
+      agent
+    )
+  ).toMatchObject({ ok: false, committed: 0, failedRow: 3 });
+  // 复制行：不允许的列不带过去，其余照抄。
+  const copied = z
+    .object({ result: z.object({ rowId: z.string() }) })
+    .parse(await p.cli(['write', 'duplicate', plain, row, revisionOf(p, row)]));
+  expect(p.records.read(copied.result.rowId)?.values).toMatchObject({ [memo]: '复核' });
+  expect(p.records.read(copied.result.rowId)?.values[price]).toBeUndefined();
+  // 改名、改格式、删除、撤回都算改这一列，同样挡下；复制列不受限。
+  const layoutRevision = () => String(readLayout(p.db, plain).revision);
+  expect(await p.cli(['structure', 'column-rename', plain, price, layoutRevision(), '单价'])).toMatchObject(refused);
+  expect(await p.cli(['structure', 'column-delete', plain, price, layoutRevision()])).toMatchObject(refused);
+  const renamed = ok(human(p, plain, { kind: 'rename', containerId: plain, columnId: price, name: '单价' }));
+  assert(renamed.changeId);
+  expect(await p.cli(['structure', 'column-undo', plain, layoutRevision(), renamed.changeId])).toMatchObject({
+    code: 'agent_edit_disabled',
+  });
+  // 列权限只能人在界面里改：命令行放权返回 user_interface_required。
+  expect(await p.cli(['structure', 'column-access', plain, price, layoutRevision(), 'allow'])).toMatchObject({
+    ok: false,
+    code: 'user_interface_required',
+  });
+  // 人照常写，放开后 Agent 也能写。
+  expect(
+    await setColumnValues(runtime, { containerId: plain, columnId: price, rows: [{ rowId: row, expectedVersion: p.records.read(row)?.revision ?? 0 }], value: 8 }, { kind: 'renderer' })
+  ).toMatchObject({ ok: true });
+  ok(human(p, plain, { kind: 'agentAccess', containerId: plain, columnId: price, agentEditable: true }));
+  expect(readLayout(p.db, plain).columns.find(c => c.columnId === price)).not.toHaveProperty('agentEditable');
+  expect(await p.cli(['write', 'set', plain, row, revisionOf(p, row), price, '12'])).toMatchObject({ ok: true });
+});
+
+// 关联新建同时写两张表：目标表的标题列和来源行的关系列都受列权限约束。
+it('applies column locks to both tables when an agent creates a linked row', async ({ onTestFinished }) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const row = p.seed({ [p.roles.status]: p.todo, [p.roles.instructions]: '第一章' });
+  ok(human(p, p.table, { kind: 'agentAccess', containerId: p.table, columnId: p.roles.prerequisites, agentEditable: false }));
+  expect(
+    await p.cli(['write', 'link-new', p.table, row, revisionOf(p, row), p.roles.prerequisites, p.table, '序章'])
+  ).toMatchObject({ ok: false, code: 'agent_edit_disabled' });
+  // 失败不留半截：目标表里没有新建“序章”。
+  expect(JSON.stringify(await p.cli(['read', 'find', p.table, '序章']))).not.toContain('"rowId"');
+});
+
+// 规则 1 和 2 在任务表上的整条链：登记落到等人分诊，分诊后才能领，领着时别人只能补说明。
+it('registers into triage, lets an agent triage within a category, and only lets triaged rows be claimed', async ({
+  onTestFinished,
+}) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const status = p.roles.status;
+  const options = readLayout(p.db, p.table).columns.find(c => c.columnId === status)?.options ?? [];
+  // 人给状态列加一个“待分诊”（待办类别），排在“排队”前面并标为不可领取。
+  ok(
+    human(p, p.table, {
+      kind: 'options',
+      containerId: p.table,
+      columnId: status,
+      options: [{ name: '待分诊', category: 'todo' }, ...options],
+    })
+  );
+  const triage = readLayout(p.db, p.table).columns.find(c => c.columnId === status)?.options?.[0].id;
+  assert(triage);
+  ok(human(p, p.table, { kind: 'claimability', containerId: p.table, columnId: status, unclaimableOptionIds: [triage] }));
+  // 只有待办类别能标。
+  expect(
+    human(p, p.table, { kind: 'claimability', containerId: p.table, columnId: status, unclaimableOptionIds: [p.doing] })
+  ).toMatchObject({ ok: false, code: 'invalid_definition' });
+  const runtime = p.rowsFor(p.db, p.projectId);
+  const agent = { db: p.db, project: p.projectId, conversationId: 'editor' };
+  const registered = await writeRowBatch(runtime, p.table, [{ op: 'add', cells: { [p.roles.instructions]: '第二章' } }], 'atomic', undefined, agent);
+  assert(registered.ok && registered.result.receipts);
+  const row = registered.result.receipts[0].id;
+  // 不写状态时落到第一个不可领取的选项。
+  expect(p.records.read(row)?.values[status]).toBe(triage);
+  // 不是没活：next 说清这条还在等人分诊，指名领取返回明确的失败码。
+  expect(await p.cli(['task', 'next', p.table])).toMatchObject({
+    result: { task: null, reason: expect.stringContaining('1 条待办还在等人分诊'), blocked: { not_claimable: { count: 1 } } },
+  });
+  expect(await p.cli(['task', 'claim', p.table, row, revisionOf(p, row), 'early'])).toMatchObject({
+    code: 'not_claimable',
+    message: expect.stringContaining('「待分诊」标为不可领取'),
+  });
+  // 状态列允许编辑：同一类别里换选项就是分诊；跨类别仍要任务命令。
+  expect(await p.cli(['write', 'set', p.table, row, revisionOf(p, row), status, JSON.stringify(p.doing)])).toMatchObject({
+    code: 'task_action_required',
+  });
+  expect(await p.cli(['write', 'set', p.table, row, revisionOf(p, row), status, JSON.stringify(p.todo)])).toMatchObject({
+    ok: true,
+  });
+  // 允许编辑时登记可以直接选可领取的选项。
+  expect(
+    await writeRowBatch(runtime, p.table, [{ op: 'add', cells: { [p.roles.instructions]: '第三章', [status]: p.todo } }], 'atomic', undefined, agent)
+  ).toMatchObject({ ok: true });
+  // 人关掉状态列的权限后：分诊、登记时选状态都要人来，登记照样落到“待分诊”。
+  ok(human(p, p.table, { kind: 'agentAccess', containerId: p.table, columnId: status, agentEditable: false }));
+  expect(await p.cli(['write', 'set', p.table, row, revisionOf(p, row), status, JSON.stringify(triage)])).toMatchObject({
+    code: 'agent_edit_disabled',
+  });
+  expect(
+    await writeRowBatch(runtime, p.table, [{ op: 'add', cells: { [p.roles.instructions]: '第四章', [status]: p.todo } }], 'atomic', undefined, agent)
+  ).toMatchObject({ ok: false, code: 'agent_edit_disabled' });
+  const fourth = await writeRowBatch(runtime, p.table, [{ op: 'add', cells: { [p.roles.instructions]: '第四章' } }], 'atomic', undefined, agent);
+  assert(fourth.ok && fourth.result.receipts);
+  expect(p.records.read(fourth.result.receipts[0].id)?.values[status]).toBe(triage);
+  // 不可领取标记算状态列的设置，状态列锁住时 Agent 也不能改它。
+  expect(
+    await p.cli(['structure', 'column-unclaimable', p.table, status, String(readLayout(p.db, p.table).revision)])
+  ).toMatchObject({ code: 'agent_edit_disabled' });
+  // 分好的那条可以领。
+  expect(await p.cli(['task', 'claim', p.table, row, revisionOf(p, row), 'go'])).toMatchObject({ ok: true });
+  // 别的对话：状态等角色不能写，说明可以补，没有角色的列（这里没有）同理。
+  expect(
+    await p.cli(['write', 'set', p.table, row, revisionOf(p, row), p.roles.instructions, '"再加一节"'], 'other')
+  ).toMatchObject({ ok: true });
+  expect(
+    await p.cli(['write', 'set', p.table, row, revisionOf(p, row), p.roles.assignee, 'null'], 'other')
+  ).toMatchObject({ code: 'already_claimed', failure: { fieldId: p.roles.assignee } });
+  // 选项改到别的类别后标记失效：登记退回到待办第一个选项。
+  const current = readLayout(p.db, p.table).columns.find(c => c.columnId === status)?.options ?? [];
+  ok(
+    human(p, p.table, {
+      kind: 'options',
+      containerId: p.table,
+      columnId: status,
+      options: current.map(o => (o.id === triage ? { ...o, category: 'canceled' } : o)),
+    })
+  );
+  ok(human(p, p.table, { kind: 'agentAccess', containerId: p.table, columnId: status, agentEditable: true }));
+  const fifth = await writeRowBatch(runtime, p.table, [{ op: 'add', cells: { [p.roles.instructions]: '第五章' } }], 'atomic', undefined, agent);
+  assert(fifth.ok && fifth.result.receipts);
+  expect(p.records.read(fifth.result.receipts[0].id)?.values[status]).toBe(p.todo);
+});
+
+// 规则 3：通过绑定本表的一列当验收门；人通过时一步写状态、门和留言，退回或重新交付时清掉门。
+it('records the approval gate and the approver note in one step and clears the gate on return and resubmit', async ({
+  onTestFinished,
+}) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const gate = ok(
+    changeColumn(p.db, p.projectId, {
+      kind: 'create',
+      containerId: p.table,
+      viewId: null,
+      expectedLayoutRevision: readLayout(p.db, p.table).revision,
+      name: '用户验收',
+      type: 'select',
+      options: [{ name: '待验' }, { name: '已通过' }],
+    })
+  ).columnId;
+  const [pending, passed] = readLayout(p.db, p.table).columns.find(c => c.columnId === gate)?.options?.map(o => o.id) ?? [];
+  assert(pending && passed);
+  // 命令行不能绑门；状态列不能当门；人在界面里绑上后这一列自动不允许 Agent 编辑，绑定期间不能单独放开。
+  expect(
+    await p.cli(['structure', 'column-gate', p.table, gate, String(readLayout(p.db, p.table).revision), passed])
+  ).toMatchObject({ code: 'user_interface_required' });
+  expect(
+    human(p, p.table, { kind: 'approvalGate', containerId: p.table, columnId: p.roles.status, value: p.done })
+  ).toMatchObject({ ok: false, code: 'invalid_definition' });
+  ok(human(p, p.table, { kind: 'approvalGate', containerId: p.table, columnId: gate, value: passed }));
+  expect(
+    human(p, p.table, { kind: 'agentAccess', containerId: p.table, columnId: gate, agentEditable: true })
+  ).toMatchObject({ ok: false, code: 'invalid_definition' });
+  expect(describeAgentRules(readLayout(p.db, p.table))).toMatchObject({
+    agentLockedColumns: [{ columnId: gate, reason: 'approvalGate' }],
+    approvalGate: { columnId: gate, value: passed, lapsed: false },
+  });
+  const row = p.seed({ [p.roles.status]: p.todo, [p.roles.instructions]: '第六章' });
+  expect(await p.cli(['write', 'set', p.table, row, revisionOf(p, row), gate, JSON.stringify(passed)])).toMatchObject({
+    code: 'agent_edit_disabled',
+    message: expect.stringContaining('验收门'),
+  });
+  const claim = async (key: string) =>
+    expect(await p.cli(['task', 'claim', p.table, row, revisionOf(p, row), key])).toMatchObject({ ok: true });
+  const submit = async (key: string, note: string) =>
+    expect(await p.cli(['task', 'submit', p.table, row, revisionOf(p, row), key, note])).toMatchObject({ ok: true });
+  // 人手动记过“已通过”的门（例如审核中先验过了），退回时清掉。
+  const markPassed = () => {
+    const current = p.records.read(row);
+    assert(current);
+    assert(
+      p.records.write({ kind: 'set', id: row, expectedRevision: current.revision, cells: { [gate]: { value: passed } } }).kind ===
+        'written'
+    );
+  };
+  await claim('c1');
+  await submit('s1', '初稿交付');
+  markPassed();
+  expect(p.ui({ table: p.table, rowId: row, revision: p.records.read(row)?.revision, key: 'r1', action: 'return', note: '第二节重写' })).toMatchObject({ ok: true });
+  expect(p.records.read(row)?.values[gate]).toBeUndefined();
+  await claim('c2');
+  markPassed();
+  await submit('s2', '已重写');
+  expect(p.records.read(row)?.values[gate]).toBeUndefined();
+  // 不留话也一步通过；留话时和状态、门同一次提交，来源记为人。
+  const version = p.records.read(row)?.revision;
+  const approve = { table: p.table, rowId: row, revision: version, key: 'a1', action: 'approve', note: '读过，可以发' };
+  expect(p.ui(approve)).toMatchObject({ ok: true });
+  expect(p.records.read(row)?.values).toMatchObject({ [p.roles.status]: p.done, [gate]: passed });
+  expect(p.records.read(row)?.revision).toBe((version ?? 0) + 1);
+  expect(p.records.readCellSource(row, gate)).toMatchObject({ kind: 'user' });
+  // 重送同一请求不再写一次；同一个键换内容是冲突。
+  expect(p.ui(approve)).toMatchObject({ ok: true, result: { version: (version ?? 0) + 1 } });
+  expect(p.records.read(row)?.revision).toBe((version ?? 0) + 1);
+  expect(p.ui({ ...approve, note: '改主意了' })).toMatchObject({ ok: false, code: 'idempotency_conflict' });
+  // 通过时留的话在审核记录、命令行读行里都读得到。
+  expect(p.ui({ action: 'notes', table: p.table, rowId: row })).toMatchObject({
+    result: [
+      { kind: 'approve', note: '读过，可以发' },
+      { kind: 'submit', note: '已重写' },
+      { kind: 'return', note: '第二节重写' },
+      { kind: 'submit', note: '初稿交付' },
+    ],
+  });
+  expect(rowState.parse(await p.cli(['read', 'row', p.table, row])).result).toMatchObject({
+    taskNotes: [{ kind: 'approve', note: '读过，可以发' }, { kind: 'submit' }, { kind: 'return' }, { kind: 'submit' }],
+  });
+  // 不留话的通过：一步完成，不产生空记录。
+  const second = p.seed({ [p.roles.status]: p.review });
+  expect(p.ui({ table: p.table, rowId: second, revision: p.records.read(second)?.revision, key: 'a2', action: 'approve' })).toMatchObject({
+    ok: true,
+  });
+  expect(p.records.read(second)?.values[gate]).toBe(passed);
+  expect(p.ui({ action: 'notes', table: p.table, rowId: second })).toMatchObject({ result: [] });
+});
+
+// 复制表时规则跟着走；门列或标记的选项被删时按失效绑定处理，不报错也不换成别的。
+it('carries the rules into a copied table and lets them lapse when the referenced column or option is deleted', async ({
+  onTestFinished,
+}) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const gate = ok(
+    changeColumn(p.db, p.projectId, {
+      kind: 'create',
+      containerId: p.table,
+      viewId: null,
+      expectedLayoutRevision: readLayout(p.db, p.table).revision,
+      name: '已验收',
+      type: 'checkbox',
+    })
+  ).columnId;
+  ok(human(p, p.table, { kind: 'approvalGate', containerId: p.table, columnId: gate, value: true }));
+  ok(human(p, p.table, { kind: 'claimability', containerId: p.table, columnId: p.roles.status, unclaimableOptionIds: [p.todo] }));
+  ok(human(p, p.table, { kind: 'agentAccess', containerId: p.table, columnId: p.roles.due, agentEditable: false }));
+  const { nodeId: copy } = await duplicateWorkspaceDocument({
+    workspace: p.context.workspaceService,
+    resolveProvider: createWorkspaceDocumentLifecycleProviderResolver({ db: p.db, ...p.context }),
+    nodeId: p.table,
+  });
+  const copied = readLayout(p.db, copy);
+  const label = (name: string) => copied.columns.find(c => c.label === name);
+  const copiedGate = label('已验收'),
+    copiedStatus = label('交付环节'),
+    copiedDue = label('交期');
+  assert(copiedGate && copiedStatus && copiedDue);
+  expect(copiedGate.columnId).not.toBe(gate);
+  // 字段 ID 换新，选项 ID 不变。
+  expect(copied.approvalGate).toEqual({ columnId: copiedGate.columnId, value: true });
+  expect(copiedStatus.unclaimableOptionIds).toEqual([p.todo]);
+  expect(copiedDue.agentEditable).toBe(false);
+  expect(describeAgentRules(copied).agentLockedColumns.map(c => c.columnId).sort()).toEqual(
+    [copiedGate.columnId, copiedDue.columnId].sort()
+  );
+  // 原表删掉门列：门失效，通过照常一步完成、不写门；Agent 读结构能看到门已失效。
+  ok(human(p, p.table, { kind: 'remove', containerId: p.table, columnId: gate }));
+  expect(await p.cli(['read', 'structure', p.table])).toMatchObject({
+    result: { approvalGate: { columnId: gate, lapsed: true } },
+  });
+  const row = p.seed({ [p.roles.status]: p.review });
+  expect(p.ui({ table: p.table, rowId: row, revision: p.records.read(row)?.revision, key: 'a', action: 'approve' })).toMatchObject({
+    ok: true,
+  });
+  // 删掉标记的选项：标记失效，不影响别的选项；副本不受原表删除影响。
+  const options = readLayout(p.db, p.table).columns.find(c => c.columnId === p.roles.status)?.options ?? [];
+  ok(
+    human(p, p.table, {
+      kind: 'options',
+      containerId: p.table,
+      columnId: p.roles.status,
+      options: [{ name: '新排队', category: 'todo' }, ...options.filter(o => o.id !== p.todo)],
+    })
+  );
+  const fresh = p.seed({ [p.roles.status]: readLayout(p.db, p.table).columns.find(c => c.columnId === p.roles.status)?.options?.[0].id ?? '' });
+  expect(await p.cli(['task', 'claim', p.table, fresh, revisionOf(p, fresh), 'k'])).toMatchObject({ ok: true });
+  expect(readLayout(p.db, copy).approvalGate).toEqual({ columnId: copiedGate.columnId, value: true });
+});
+
+// 改绑后任务命令走不出来的行在项目管理页按行标出，人用已有的放回待办、退回把它们带回流程。
+it('lists stranded rows one by one and lets a person put them back or return them', async ({ onTestFinished }) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const unclaimed = p.seed({ [p.roles.status]: p.doing, [p.roles.instructions]: '历史进行中' }),
+    undelivered = p.seed({ [p.roles.status]: p.review, [p.roles.instructions]: '历史待审核' }),
+    normal = p.seed({ [p.roles.status]: p.todo, [p.roles.instructions]: '正常待办' });
+  const read = () => readManagementWindow(p.db, p.projectId, p.records, 'all', 0, 50);
+  const flag = (id: string) => read().rows.find(r => r.rowId === id)?.stranded;
+  expect([flag(unclaimed), flag(undelivered), flag(normal)]).toEqual(['unclaimed', 'undelivered', null]);
+  expect(p.ui({ table: p.table, rowId: unclaimed, revision: p.records.read(unclaimed)?.revision, key: 'back', action: 'reclaim' })).toMatchObject({
+    ok: true,
+  });
+  expect(p.ui({ table: p.table, rowId: undelivered, revision: p.records.read(undelivered)?.revision, key: 'ret', action: 'return', note: '补一份交付说明' })).toMatchObject({
+    ok: true,
+  });
+  expect(p.records.read(unclaimed)?.values[p.roles.status]).toBe(p.todo);
+  expect(p.records.read(undelivered)?.values[p.roles.status]).toBe(p.todo);
+  expect([flag(unclaimed), flag(undelivered)]).toEqual([null, null]);
+});
+
+// 被引用卡片：普通表有状态列时显示状态；任务表只对依据、产出这类关系提示“改后未动”。
+it('shows the source status on backlink cards and flags stale sources only for input and output relations', async ({
+  onTestFinished,
+}) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const create = (table: string, spec: { name: string; type: 'relation' | 'status'; options?: { name: string; category: 'todo' | 'done' }[] }) =>
+    ok(
+      changeColumn(p.db, p.projectId, {
+        kind: 'create',
+        containerId: table,
+        viewId: null,
+        expectedLayoutRevision: readLayout(p.db, table).revision,
+        ...spec,
+        ...(spec.type === 'relation' ? { targetTableId: p.table } : {}),
+      })
+    ).columnId;
+  const inputs = create(p.table, { name: '依据', type: 'relation' });
+  ok(setRoles(p.db, p.projectId, { containerId: p.table, expectedLayoutRevision: readLayout(p.db, p.table).revision, roles: { inputs } }));
+  const target = p.seed({ [p.roles.status]: p.todo, [p.roles.instructions]: '人物设定' });
+  const link = { kind: 'relation', targets: [{ kind: 'record', id: target }] } as const;
+  const waiting = p.seed({ [p.roles.status]: p.todo, [p.roles.prerequisites]: link }),
+    reading = p.seed({ [p.roles.status]: p.todo, [inputs]: link });
+  // 普通表：有状态类型的列时卡片显示状态，而不是标题后第一列。
+  const plain = p.otherId;
+  const plainLink = create(plain, { name: '关联任务', type: 'relation' });
+  const plainStatus = create(plain, { name: '验收', type: 'status', options: [{ name: '待验', category: 'todo' }] });
+  const pending = readLayout(p.db, plain).columns.find(c => c.columnId === plainStatus)?.options?.[0].id;
+  assert(pending);
+  const plainRow = p.records.write({
+    kind: 'create',
+    containerId: plain,
+    expectedRevision: 0,
+    positionKey: 'a',
+    cells: { [plainLink]: { value: link }, [plainStatus]: { value: pending } },
+  });
+  assert(plainRow.kind === 'written');
+  // 目标之后改了值，三个来源都没再动。
+  const current = p.records.read(target);
+  assert(current);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  p.records.write({ kind: 'set', id: target, expectedRevision: current.revision, cells: { [p.roles.instructions]: { value: '人物设定（改）' } } });
+  const access = p.rowsFor(p.db, p.projectId).access;
+  const cards = readBaseBacklinks(p.db, p.projectId, access, id => readLayout(p.db, id), p.table, target);
+  const card = (id: string) => cards.find(c => c.id === id)?.source;
+  expect(card(reading)?.staleSince).toEqual(expect.any(Number));
+  expect(card(waiting)?.staleSince).toBeNull();
+  expect(card(plainRow.receipt.id)).toMatchObject({ side: { text: '待验' }, staleSince: expect.any(Number) });
+});
