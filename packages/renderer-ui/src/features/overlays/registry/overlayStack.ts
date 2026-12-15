@@ -97,6 +97,8 @@ function createOverlayStack(view: Window): OverlayStack {
 
   // 整个 document 只有这一个 keydown 监听：Escape 交给最上面的层，Tab 由最上面的模态层圈住。
   function handleKeyDown(event: KeyboardEvent): void {
+    // 输入法组字中的按键归输入法：拼音选字时按 Esc 是取消候选，不能顺带关掉弹窗。
+    if (event.isComposing) return;
     if (event.key === 'Escape') dispatchEscape(event);
     else if (event.key === 'Tab') containTab(event);
   }

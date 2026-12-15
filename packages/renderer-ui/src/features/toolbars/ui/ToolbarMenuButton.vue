@@ -34,7 +34,7 @@
           @pointerdown.stop
           @contextmenu.prevent
           @keydown.stop
-          @keydown.esc.stop.prevent="close(true)"
+          @keydown.esc.stop="closeOnEscape"
         >
           <!-- @vue-generic {Value} -->
           <CustomSelect
@@ -137,6 +137,12 @@ const optionsMaxHeight = ref('');
 function close(restoreFocus: boolean) {
   open.value = false;
   if (restoreFocus) trigger.value?.focus();
+}
+function closeOnEscape(event: KeyboardEvent) {
+  // 面板里的输入框组字时按 Esc 是取消候选，不关菜单。
+  if (event.isComposing) return;
+  event.preventDefault();
+  close(true);
 }
 function closePanel() {
   close(true);
