@@ -95,6 +95,11 @@ const OPEN_TAG_RE = /<([A-Z][\w-]*)(?=[\s/>]|$)/gi
 const CLOSE_TAG_RE = /<\/\s*([A-Z][\w-]*)(?=[\s/>]|$)/gi
 const TAG_NAME_AT_START_RE = /^<\s*(?:\/\s*)?([A-Z][\w-]*)/i
 
+/** 块开头的元素标签名（小写）；注释、文档类型声明、处理指令不是元素，返回空串。 */
+function readElementTagName(rawContent: string): string {
+  return (rawContent.trimStart().match(TAG_NAME_AT_START_RE)?.[1] ?? '').toLowerCase()
+}
+
 function findTagCloseIndexOutsideQuotes(html: string) {
   let inSingle = false
   let inDouble = false
@@ -504,7 +509,9 @@ export function applyFixHtmlInlineTokens(md: MarkdownIt, options: FixHtmlInlineO
       if (t.type === 'html_block') {
         const rawContent = String(t.content || '')
         // Support both opening (<tag ...>) and closing (</tag>) blocks.
-        const tag = (rawContent.match(/<\s*(?:\/\s*)?([^\s>/]+)/)?.[1] ?? '').toLowerCase()
+        // 只认合法标签名：注释、<!DOCTYPE>、<?...?> 不是元素，没有闭合标签，进栈会把后面所有段落吞进来；
+        // 标签名还会拼进下面的正则，注释里的 `[` 会让正则抛错。
+        const tag = readElementTagName(rawContent)
         const isClosingTag = /^\s*<\s*\//.test(rawContent)
 
         if (!isClosingTag) {
@@ -720,8 +727,7 @@ export function applyFixHtmlInlineTokens(md: MarkdownIt, options: FixHtmlInlineO
     for (let i = 0; i < toks.length; i++) {
       const t = toks[i] as Token & { content?: string, children: any[], loading?: boolean }
       if (t.type === 'html_block') {
-        const rawTag = t.content?.match(/<([^\s>/]+)/)?.[1] ?? ''
-        const tag = rawTag.toLowerCase()
+        const tag = readElementTagName(String(t.content ?? ''))
         // Keep custom tags as html_block so block-level custom components work.
 
         if (customTagSet.has(tag)) {
@@ -752,7 +758,7 @@ export function applyFixHtmlInlineTokens(md: MarkdownIt, options: FixHtmlInlineO
         }
 
         // Do not attempt to convert or close comments/doctypes/processing-instructions
-        if (tag.startsWith('!') || tag.startsWith('?')) {
+        if (!tag) {
           t.loading = false
           continue
         }
