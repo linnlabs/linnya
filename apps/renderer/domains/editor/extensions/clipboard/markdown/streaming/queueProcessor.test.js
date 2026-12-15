@@ -2,6 +2,7 @@
 // 测试：当 StreamingParser 返回 TableBlock 事件时，queueProcessor 能正确调用 createRootBlock
 // 并使用 contentType: 'table' 及合理的子节点结构。
 
+import { createRequire } from 'node:module';
 import { describe, it, expect, vi } from 'vitest';
 
 // NodeFinder 在 insertNewRootBlock 末尾用于根据 id 查找新插入节点的位置。
@@ -192,5 +193,47 @@ describe('queueProcessor - TableBlock integration', () => {
     );
     // 公式是叶节点；schema.create的null与空数组都表示无子节点，不锁定stub的入参表达。
     expect(dataContentBlock.content[2].content ?? []).toEqual([]);
+  });
+
+  it('streams nested list fenced code and subsequent list numbering consistently through real StreamingParser', () => {
+    const require = createRequire(import.meta.url);
+    const { StreamingParser } = require('../../../../../../../../packages/parser-wasm/pkg-node/parser_wasm.js');
+    const { editor, createRootBlockSpy } = createFakeEditor();
+    const chunks = ['1. 外\n   - 内\n   ', '  ```t', 's\n     const a = {\n', '       b,\n     };\n     ``', '`\n2. 外二'];
+
+    const parser = new StreamingParser();
+    const collectedEvents = [];
+    try {
+      // 模拟跨围栏与缩进边界分片到达的流式文本。
+      for (const chunk of chunks) {
+        collectedEvents.push(...parser.process_chunk(chunk));
+      }
+      collectedEvents.push(...parser.finalize_parsing());
+    } finally {
+      parser.free?.();
+    }
+
+    const pluginState = {
+      currentInsertPos: null,
+      initialBlockContext: null,
+      hasProcessedFirstEventYet: false,
+    };
+    processQueue(editor, pluginState, collectedEvents, { finalize: true });
+
+    const created = createRootBlockSpy.mock.calls.map(([arg]) => ({
+      contentType: arg.contentType,
+      language: arg.blockAttrs.language,
+      listType: arg.blockAttrs.listType,
+      level: arg.blockAttrs.level,
+      start: arg.blockAttrs.start,
+      text: (arg.contentChildren ?? []).map(node => node.text ?? '').join(''),
+    }));
+
+    expect(created).toEqual([
+      { contentType: 'ListItemBlock', language: undefined, listType: 'ordered', level: 0, start: 1, text: '外' },
+      { contentType: 'ListItemBlock', language: undefined, listType: 'bullet', level: 1, start: null, text: '内' },
+      { contentType: 'CodeBlock', language: 'ts', listType: undefined, level: undefined, start: undefined, text: 'const a = {\n  b,\n};' },
+      { contentType: 'ListItemBlock', language: undefined, listType: 'ordered', level: 0, start: 2, text: '外二' },
+    ]);
   });
 });

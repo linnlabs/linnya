@@ -1,3 +1,5 @@
+use crate::containers::{match_containers, parse_list_item, Container, LineCursor};
+use crate::fenced_code::{self, code_block_event, CodeFence};
 use crate::inline::parse_inline_markdown_to_fragments;
 use crate::model::{BlockEvent, BlockType};
 use crate::table::{
@@ -5,14 +7,11 @@ use crate::table::{
     parse_table_markdown_to_model,
 };
 use crate::{
-    HEADING_RE, HR_RE, LATEX_START_BRACKET_RE,
-    LATEX_START_DOLLAR_RE, LATEX_START_EQUATION_RE, LIST_ITEM_RE, QUOTE_RE,
-    HTML_COMMENT_START_RE,
+    HEADING_RE, HR_RE, HTML_COMMENT_START_RE, LATEX_START_BRACKET_RE, LATEX_START_DOLLAR_RE,
+    LATEX_START_EQUATION_RE,
 };
 
 mod state;
-
-use crate::fenced_code::{self, CodeFence};
 
 use state::{BlockState, DelimMatcher, LatexType};
 
@@ -21,6 +20,10 @@ use state::{BlockState, DelimMatcher, LatexType};
 pub(crate) struct StreamingParserCore {
     pub(crate) buffer: String,
     current_block_state: BlockState,
+    // 追踪当前激活的列表/引用容器，用于判定任意嵌套深度下的围栏与缩进代码块。
+    containers: Vec<Container>,
+    // CommonMark §4.4：四格缩进代码块不能中断段落或紧跟无空行的列表/引用文本行。
+    can_start_indented_code: bool,
     // 保留已消费前缀的行间隔状态；chunk 边界不能把紧凑列表变松散。
     trailing_line_breaks: u8,
     previous_event_is_list: bool,
@@ -53,6 +56,8 @@ impl StreamingParserCore {
         StreamingParserCore {
             buffer: String::new(),
             current_block_state: BlockState::Idle,
+            containers: Vec::new(),
+            can_start_indented_code: true,
             trailing_line_breaks: 2,
             previous_event_is_list: false,
         }
@@ -60,14 +65,74 @@ impl StreamingParserCore {
 
     fn line_breaks_after(mut count: u8, prefix: &str) -> u8 {
         for ch in prefix.chars() {
-            if ch == '\n' { count = (count + 1).min(2); }
-            else if !ch.is_whitespace() { count = 0; }
+            if ch == '\n' {
+                count = (count + 1).min(2);
+            } else if !ch.is_whitespace() {
+                count = 0;
+            }
         }
         count
     }
 
     fn blank_before_offset(&self, offset: usize) -> bool {
         Self::line_breaks_after(self.trailing_line_breaks, &self.buffer[..offset]) >= 2
+    }
+
+    fn flush_paragraph(state: &mut BlockState, events: &mut Vec<BlockEvent>) {
+        if let BlockState::InParagraph { mut lines } =
+            std::mem::replace(state, BlockState::Idle)
+        {
+            Self::flush_base_paragraph(events, &mut lines);
+        }
+    }
+
+    fn emit_table_block(
+        events: &mut Vec<BlockEvent>,
+        header_line: &str,
+        align_line: &str,
+        body_lines: &[String],
+    ) {
+        let mut table_text = String::new();
+        table_text.push_str(header_line);
+        table_text.push('\n');
+        table_text.push_str(align_line);
+        table_text.push('\n');
+        for line in body_lines {
+            table_text.push_str(line);
+            table_text.push('\n');
+        }
+
+        if let Some(table_event) = parse_table_markdown_to_model(&table_text) {
+            events.push(table_event);
+        } else if !table_text.trim().is_empty() {
+            let trimmed = table_text.trim();
+            let fragments = parse_inline_markdown_to_fragments(trimmed);
+            events.push(BlockEvent {
+                block_type: BlockType::BaseBlock,
+                raw_content_fallback: Some(trimmed.to_string()),
+                structured_content: Some(fragments),
+                language: None,
+                level: None,
+                list_type: None,
+                list_level: None,
+                attrs: None,
+            });
+        }
+    }
+
+    fn retain_meaningful_events(events: &mut Vec<BlockEvent>) {
+        events.retain(|event| {
+            event.block_type == BlockType::HorizontalRuleBlock
+                || event.block_type == BlockType::CodeBlock
+                || event
+                    .raw_content_fallback
+                    .as_ref()
+                    .map_or(false, |s| !s.trim().is_empty())
+                || event
+                    .structured_content
+                    .as_ref()
+                    .map_or(false, |sc| !sc.is_empty())
+        });
     }
 
     /// 处理一个文本 chunk，返回新增产生的 BlockEvent 列表。
@@ -83,58 +148,16 @@ impl StreamingParserCore {
     pub(crate) fn finalize_parsing(&mut self) -> Vec<BlockEvent> {
         let mut events = self.extract_blocks_from_buffer(true);
 
-        match &self.current_block_state {
-            BlockState::InCodeBlock(fence, accumulated_code) => {
-                events.push(fence.event(accumulated_code));
+        match std::mem::replace(&mut self.current_block_state, BlockState::Idle) {
+            BlockState::InCodeBlock { fence, content, .. } => {
+                events.push(fence.event(&content));
             }
-            BlockState::InQuoteBlock(current_quote_content_raw) => {
-                let final_raw_content =
-                    format!("{}{}", current_quote_content_raw, self.buffer).trim().to_string();
-                if !final_raw_content.is_empty() {
-                    let fragments = parse_inline_markdown_to_fragments(&final_raw_content);
-                    events.push(BlockEvent {
-                        block_type: BlockType::QuoteBlock,
-                        raw_content_fallback: Some(final_raw_content.clone()),
-                        structured_content: Some(fragments),
-                        language: None,
-                        level: None,
-                        list_type: None,
-                        list_level: None,
-                        attrs: None,
-                    });
-                } else if !current_quote_content_raw.trim().is_empty() {
-                    let trimmed_quote_content = current_quote_content_raw.trim().to_string();
-                    if !trimmed_quote_content.is_empty() {
-                        let fragments = parse_inline_markdown_to_fragments(&trimmed_quote_content);
-                        events.push(BlockEvent {
-                            block_type: BlockType::QuoteBlock,
-                            raw_content_fallback: Some(trimmed_quote_content.clone()),
-                            structured_content: Some(fragments),
-                            language: None,
-                            level: None,
-                            list_type: None,
-                            list_level: None,
-                            attrs: None,
-                        });
-                    }
-                }
+            BlockState::InIndentedCodeBlock { content, .. } => {
+                // CommonMark §4.4：缩进代码块尾部的空行不属于代码正文，直接丢弃 pending_blanks。
+                events.push(code_block_event(&content, None));
             }
-            BlockState::InHeadingBlock(level, content_raw) => {
-                let final_raw_content =
-                    format!("{}{}", content_raw, self.buffer).trim().to_string();
-                if !final_raw_content.is_empty() {
-                    let fragments = parse_inline_markdown_to_fragments(&final_raw_content);
-                    events.push(BlockEvent {
-                        block_type: BlockType::HeadingBlock,
-                        raw_content_fallback: Some(final_raw_content.clone()),
-                        structured_content: Some(fragments),
-                        language: None,
-                        level: Some(*level),
-                        list_type: None,
-                        list_level: None,
-                        attrs: None,
-                    });
-                }
+            BlockState::InParagraph { mut lines } => {
+                Self::flush_base_paragraph(&mut events, &mut lines);
             }
             BlockState::InHtmlComment(accumulated_comment) => {
                 let final_comment = format!("{}{}", accumulated_comment, self.buffer);
@@ -143,9 +166,8 @@ impl StreamingParserCore {
                 }
             }
             BlockState::InLatexBlock {
-                latex_type: _,
-                matcher: _,
                 accumulated_content,
+                ..
             } => {
                 let final_content =
                     format!("{}{}", accumulated_content, self.buffer).trim().to_string();
@@ -167,83 +189,16 @@ impl StreamingParserCore {
                 align_line,
                 body_lines,
             } => {
-                // finalize 时，如果仍处于表格状态，则认为缓冲区中的剩余内容也属于最后一行
-                let mut table_text = String::new();
-                table_text.push_str(header_line);
-                table_text.push('\n');
-                table_text.push_str(align_line);
-                table_text.push('\n');
-                for line in body_lines {
-                    table_text.push_str(line);
-                    table_text.push('\n');
-                }
-                if !self.buffer.is_empty() {
-                    table_text.push_str(&self.buffer);
-                    if !self.buffer.ends_with('\n') {
-                        table_text.push('\n');
-                    }
-                }
-
-                if let Some(table_event) = parse_table_markdown_to_model(&table_text) {
-                    events.push(table_event);
-                } else if !table_text.trim().is_empty() {
-                    // 如果表格解析失败，退化为普通 BaseBlock，避免丢失内容
-                    let fragments = parse_inline_markdown_to_fragments(table_text.trim());
-                    events.push(BlockEvent {
-                        block_type: BlockType::BaseBlock,
-                        raw_content_fallback: Some(table_text.trim().to_string()),
-                        structured_content: Some(fragments),
-                        language: None,
-                        level: None,
-                        list_type: None,
-                        list_level: None,
-                        attrs: None,
-                    });
-                }
+                Self::emit_table_block(&mut events, &header_line, &align_line, &body_lines);
             }
-            BlockState::Idle => {
-                if !self.buffer.trim().is_empty() {
-                    // 注意：不要用 trim()，它会移除段落首部缩进，从而破坏列表缩进层级。
-                    // 这里只裁掉尾部空白，保留首部缩进语义。
-                    let buffer_trimmed_content = self.buffer.trim_end().to_string();
-                    let (block_events_from_buffer, _) = self.parse_paragraph_content(&buffer_trimmed_content, self.blank_before_offset(0));
-
-                    if !block_events_from_buffer.is_empty() {
-                        events.extend(block_events_from_buffer);
-                    } else {
-                        let fragments =
-                            parse_inline_markdown_to_fragments(&buffer_trimmed_content);
-                        events.push(BlockEvent {
-                            block_type: BlockType::BaseBlock,
-                            raw_content_fallback: Some(buffer_trimmed_content.clone()),
-                            structured_content: Some(fragments),
-                            language: None,
-                            level: None,
-                            list_type: None,
-                            list_level: None,
-                            attrs: None,
-                        });
-                    }
-                }
-            }
+            BlockState::Idle => {}
         }
 
         self.buffer.clear();
-        self.current_block_state = BlockState::Idle;
+        self.containers.clear();
+        self.can_start_indented_code = true;
 
-        events.retain(|event| {
-            event.block_type == BlockType::HorizontalRuleBlock
-                || event.block_type == BlockType::CodeBlock
-                || event
-                    .raw_content_fallback
-                    .as_ref()
-                    .map_or(false, |s| !s.trim().is_empty())
-                || event
-                    .structured_content
-                    .as_ref()
-                    .map_or(false, |sc| !sc.is_empty())
-        });
-
+        Self::retain_meaningful_events(&mut events);
         crate::promote_standalone_images(&mut events);
         crate::normalize_list_spacing(&mut events, &mut self.previous_event_is_list);
         events
@@ -270,6 +225,22 @@ impl StreamingParserCore {
         });
     }
 
+    fn match_latex_opener(rest: &str) -> Option<(LatexType, &'static str, &'static [u8])> {
+        if LATEX_START_DOLLAR_RE.is_match(rest) {
+            Some((LatexType::Dollar, "$$", b"$$"))
+        } else if LATEX_START_BRACKET_RE.is_match(rest) {
+            Some((LatexType::Bracket, "\\[", b"\\]"))
+        } else if LATEX_START_EQUATION_RE.is_match(rest) {
+            Some((
+                LatexType::Equation,
+                "\\begin{equation}",
+                b"\\end{equation}",
+            ))
+        } else {
+            None
+        }
+    }
+
     /// 从当前 buffer 中提取尽可能多的完整块。
     fn extract_blocks_from_buffer(&mut self, is_final: bool) -> Vec<BlockEvent> {
         let mut events = Vec::new();
@@ -286,145 +257,190 @@ impl StreamingParserCore {
             }
 
             match self.current_block_state {
-                BlockState::Idle => {
-                    if current_slice.starts_with('\n') {
-                        consumed_offset += 1;
+                BlockState::Idle | BlockState::InParagraph { .. } => {
+                    let Some((line, consumed)) = fenced_code::first_line(current_slice, is_final)
+                    else {
+                        break;
+                    };
+                    let has_newline = current_slice[..consumed].ends_with('\n');
+
+                    // 纯空行：冲刷段落，关闭未延续的引用容器但保留外层列表容器。
+                    if LineCursor::new(line).is_blank() {
+                        Self::flush_paragraph(&mut self.current_block_state, &mut events);
+                        let (matched, _) = match_containers(line, &self.containers);
+                        self.containers.truncate(matched);
+                        self.can_start_indented_code = true;
+                        consumed_offset += consumed;
                         continue;
                     }
-                    
-                    if let Some((line, consumed)) = fenced_code::first_line(current_slice, is_final) {
-                        if let Some(fence) = CodeFence::open(line) {
-                            consumed_offset += consumed;
-                            self.current_block_state = BlockState::InCodeBlock(fence, String::new());
-                            continue;
-                        }
+
+                    let (matched, mut cursor) = match_containers(line, &self.containers);
+                    let mut new_containers = self.containers[..matched].to_vec();
+                    while cursor.try_consume_blockquote() {
+                        new_containers.push(Container::BlockQuote);
                     }
-                    // 只搜索当前段落，不能越过空行提前消费后面的表格或 LaTeX 等块。
-                    let paragraph_limit = current_slice.find("\n\n").map_or(current_slice.len(), |end| end + 1);
-                    let fence_open = fenced_code::find_open(&current_slice[..paragraph_limit], is_final);
-                    // 也不能把尚未传完的 opener 按其它块规则提前消费。
-                    if !is_final && !current_slice.contains('\n') {
-                        break;
+                    let has_blockquote = new_containers
+                        .iter()
+                        .any(|container| matches!(container, Container::BlockQuote));
+
+                    // 引用内的空行（例如 `>` 或 `>   `）：保留引用与外层列表容器，且允许后续缩进代码。
+                    if cursor.is_blank() {
+                        Self::flush_paragraph(&mut self.current_block_state, &mut events);
+                        self.containers = new_containers;
+                        self.can_start_indented_code = true;
+                        consumed_offset += consumed;
+                        continue;
                     }
 
-                    // CommonMark type 2 HTML block 可以中断段落，且允许最多三个前导空格。
-                    if let Some(comment_start) = HTML_COMMENT_START_RE.find(&current_slice[..paragraph_limit]).filter(|comment| {
-                        fence_open.as_ref().map_or(true, |(offset, _, _)| comment.start() < *offset)
-                    }) {
-                        if comment_start.start() > 0 {
-                            let prefix = current_slice[..comment_start.start()].trim_end();
-                            let (mut prefix_events, _) = self.parse_paragraph_content(prefix, self.blank_before_offset(consumed_offset));
-                            events.append(&mut prefix_events);
-                            consumed_offset += comment_start.start();
-                            continue;
-                        }
+                    // 1. 围栏代码块（支持顶层、任意嵌套列表、引用及引用套列表/列表套引用）。
+                    if let Some(fence) = CodeFence::open_from_cursor(&cursor) {
+                        Self::flush_paragraph(&mut self.current_block_state, &mut events);
+                        self.containers = new_containers.clone();
+                        self.can_start_indented_code = true;
+                        self.current_block_state = BlockState::InCodeBlock {
+                            containers: new_containers,
+                            fence,
+                            content: String::new(),
+                        };
+                        consumed_offset += consumed;
+                        continue;
+                    }
 
-                        if let Some(comment_line_len) =
-                            Self::complete_html_comment_line_len(current_slice)
-                        {
-                            events.push(Self::html_comment_event(
-                                &current_slice[..comment_line_len],
-                            ));
-                            consumed_offset += comment_line_len + 1;
+                    let relative_indent = cursor.peek_indent_columns();
+                    let rest = cursor.rest_string();
+                    let is_idle = matches!(self.current_block_state, BlockState::Idle);
+
+                    // 2. CommonMark type 2 HTML block（0-3 列相对缩进）。
+                    if !has_blockquote
+                        && relative_indent <= 3
+                        && HTML_COMMENT_START_RE.is_match(&rest)
+                    {
+                        Self::flush_paragraph(&mut self.current_block_state, &mut events);
+                        self.containers = new_containers;
+                        self.can_start_indented_code = true;
+                        if line.contains("-->") {
+                            events.push(Self::html_comment_event(&rest));
                         } else {
                             self.current_block_state =
-                                BlockState::InHtmlComment(current_slice.to_string());
-                            consumed_offset += current_slice.len();
+                                BlockState::InHtmlComment(current_slice[..consumed].to_string());
                         }
+                        consumed_offset += consumed;
                         continue;
                     }
 
-                    // 先检查水平分割线
-                    let hr_line = current_slice.lines().next().unwrap_or("");
-                    if HR_RE.is_match(hr_line) {
-                        let trimmed_hr_line = hr_line.trim();
-                        if HR_RE
-                            .find(trimmed_hr_line)
-                            .map_or(false, |m| m.as_str() == trimmed_hr_line)
-                        {
-                            if !trimmed_hr_line.starts_with('*') {
-                                events.push(BlockEvent {
-                                    block_type: BlockType::HorizontalRuleBlock,
-                                    raw_content_fallback: None,
-                                    structured_content: None,
-                                    language: None,
-                                    level: None,
-                                    list_type: None,
-                                    list_level: None,
-                                    attrs: None,
-                                });
-
-                                let line_len_to_consume = hr_line.len();
-                                consumed_offset += line_len_to_consume;
-                                if consumed_offset < self.buffer.len()
-                                    && self.buffer.as_bytes()[consumed_offset] == b'\n'
-                                {
-                                    consumed_offset += 1;
+                    // 3. 表格开头（header 行 + 对齐行，0-3 列相对缩进）。
+                    if !has_blockquote
+                        && relative_indent <= 3
+                        && looks_like_table_header_line(&rest)
+                    {
+                        match fenced_code::first_line(&current_slice[consumed..], is_final) {
+                            None if !is_final => {
+                                // 只有表头行完整，保守等待下一个 chunk 补齐对齐行。
+                                break;
+                            }
+                            Some((second_line, second_consumed)) => {
+                                let (_, second_cursor) =
+                                    match_containers(second_line, &new_containers);
+                                let second_rest = second_cursor.rest_string();
+                                if is_alignment_line(&second_rest) {
+                                    Self::flush_paragraph(&mut self.current_block_state, &mut events);
+                                    self.containers = new_containers;
+                                    self.can_start_indented_code = true;
+                                    self.current_block_state = BlockState::InTableBlock {
+                                        header_line: rest.into_owned(),
+                                        align_line: second_rest.into_owned(),
+                                        body_lines: Vec::new(),
+                                    };
+                                    consumed_offset += consumed + second_consumed;
+                                    continue;
                                 }
+                            }
+                            None => {}
+                        }
+                    }
+
+                    // 4. 水平分割线（0-3 列相对缩进，避免把缩进代码里的 `----` 误判为分割线）。
+                    if !has_blockquote && relative_indent <= 3 && HR_RE.is_match(&rest) {
+                        let trimmed_hr = rest.trim();
+                        if HR_RE
+                            .find(trimmed_hr)
+                            .map_or(false, |m| m.as_str() == trimmed_hr)
+                        {
+                            Self::flush_paragraph(&mut self.current_block_state, &mut events);
+                            self.containers = new_containers;
+                            self.can_start_indented_code = true;
+                            events.push(BlockEvent {
+                                block_type: BlockType::HorizontalRuleBlock,
+                                raw_content_fallback: None,
+                                structured_content: None,
+                                language: None,
+                                level: None,
+                                list_type: None,
+                                list_level: None,
+                                attrs: None,
+                            });
+                            consumed_offset += consumed;
+                            continue;
+                        }
+                    }
+
+                    // 5. LaTeX 块开始（0-3 列相对缩进）。
+                    if !has_blockquote && relative_indent <= 3 {
+                        if let Some((latex_type, delim_str, end_pattern)) =
+                            Self::match_latex_opener(&rest)
+                        {
+                            Self::flush_paragraph(&mut self.current_block_state, &mut events);
+                            self.containers = new_containers;
+                            self.can_start_indented_code = true;
+                            let search_from = cursor.byte_pos();
+                            let delim_end = search_from
+                                + line[search_from..].find(delim_str).unwrap_or(0)
+                                + delim_str.len();
+                            self.current_block_state = BlockState::InLatexBlock {
+                                latex_type,
+                                matcher: DelimMatcher::new(end_pattern),
+                                accumulated_content: String::new(),
+                            };
+                            consumed_offset += delim_end;
+                            continue;
+                        }
+                    }
+
+                    // 6. 列表项（含任意层级平铺列表项；引用内四格缩进优先按缩进代码处理）。
+                    let quote_indented_code =
+                        has_blockquote && is_idle && self.can_start_indented_code && relative_indent >= 4;
+                    if !quote_indented_code {
+                        if let Some(item) = parse_list_item(&cursor) {
+                            Self::flush_paragraph(&mut self.current_block_state, &mut events);
+                            new_containers.push(Container::ListItem(item.content_indent));
+
+                            // 列表首行直接开围栏（如 `- ```ts` 或 `- > ```ts`）。
+                            let mut after_item_cursor = item.after_indent_cursor;
+                            let mut fence_containers = new_containers.clone();
+                            while after_item_cursor.try_consume_blockquote() {
+                                fence_containers.push(Container::BlockQuote);
+                            }
+                            if let Some(fence) = CodeFence::open_from_cursor(&after_item_cursor) {
+                                self.containers = fence_containers.clone();
+                                self.can_start_indented_code = true;
+                                self.current_block_state = BlockState::InCodeBlock {
+                                    containers: fence_containers,
+                                    fence,
+                                    content: String::new(),
+                                };
+                                consumed_offset += consumed;
                                 continue;
                             }
-                        }
-                    }
 
-                    // LaTeX 块开始：$$
-                    if let Some(m) = LATEX_START_DOLLAR_RE.find(current_slice) {
-                        if m.start() == 0 {
-                            consumed_offset += m.end();
-                            self.current_block_state = BlockState::InLatexBlock {
-                                latex_type: LatexType::Dollar,
-                                matcher: DelimMatcher::new(b"$$"),
-                                accumulated_content: String::new(),
-                            };
-                            continue;
-                        }
-                    }
-
-                    // LaTeX 块开始：\[ \]
-                    if let Some(m) = LATEX_START_BRACKET_RE.find(current_slice) {
-                        if m.start() == 0 {
-                            consumed_offset += m.end();
-                            self.current_block_state = BlockState::InLatexBlock {
-                                latex_type: LatexType::Bracket,
-                                matcher: DelimMatcher::new(b"\\]"),
-                                accumulated_content: String::new(),
-                            };
-                            continue;
-                        }
-                    }
-
-                    // LaTeX 块开始：\begin{equation}
-                    if let Some(m) = LATEX_START_EQUATION_RE.find(current_slice) {
-                        if m.start() == 0 {
-                            consumed_offset += m.end();
-                            self.current_block_state = BlockState::InLatexBlock {
-                                latex_type: LatexType::Equation,
-                                matcher: DelimMatcher::new(b"\\end{equation}"),
-                                accumulated_content: String::new(),
-                            };
-                            continue;
-                        }
-                    }
-
-                    // 引用块开始
-                    if let Some(m) = QUOTE_RE.find(current_slice) {
-                        if m.start() == 0 {
-                            let line_content = m.as_str();
-                            let quote_captures = QUOTE_RE.captures(line_content).unwrap();
-                            let quote_text =
-                                quote_captures.name("content").unwrap().as_str().to_string();
-
-                            self.current_block_state =
-                                BlockState::InQuoteBlock(quote_text.clone());
-                            consumed_offset += m.end();
-                            if consumed_offset < self.buffer.len()
-                                && self.buffer.as_bytes()[consumed_offset] == b'\n'
-                            {
-                                if !quote_text.trim().is_empty() {
-                                    let fragments =
-                                        parse_inline_markdown_to_fragments(&quote_text);
+                            self.containers = new_containers;
+                            self.can_start_indented_code = false;
+                            if has_blockquote {
+                                let quote_text = rest.trim().to_string();
+                                if !quote_text.is_empty() {
+                                    let fragments = parse_inline_markdown_to_fragments(&quote_text);
                                     events.push(BlockEvent {
                                         block_type: BlockType::QuoteBlock,
-                                        raw_content_fallback: Some(quote_text.clone()),
+                                        raw_content_fallback: Some(quote_text),
                                         structured_content: Some(fragments),
                                         language: None,
                                         level: None,
@@ -433,60 +449,92 @@ impl StreamingParserCore {
                                         attrs: None,
                                     });
                                 }
-                                consumed_offset += 1;
-                                self.current_block_state = BlockState::Idle;
+                            } else if !item.content_trimmed_start.trim().is_empty() {
+                                let raw_text = item.content_trimmed_start.to_string();
+                                let indent_level = (item.leading_cols_from_line_start / 2) as u8;
+                                let list_type = if item.is_ordered {
+                                    Some("ordered".to_string())
+                                } else {
+                                    Some("bullet".to_string())
+                                };
+                                let blank_before = self.blank_before_offset(consumed_offset);
+                                let fragments = parse_inline_markdown_to_fragments(&raw_text);
+                                events.push(BlockEvent {
+                                    block_type: BlockType::ListItemBlock,
+                                    raw_content_fallback: Some(raw_text),
+                                    structured_content: Some(fragments),
+                                    language: None,
+                                    level: Some(indent_level),
+                                    list_type,
+                                    list_level: Some(indent_level),
+                                    attrs: Some(crate::list_item_attributes(
+                                        item.marker,
+                                        blank_before,
+                                    )),
+                                });
                             }
+                            consumed_offset += consumed;
                             continue;
                         }
                     }
 
-                    // 1. 优先检查是否是表格开头（header 行 + 对齐行）
-                    if let Some(first_newline) = current_slice.find('\n') {
-                        let first_line = &current_slice[..first_newline];
-                        if looks_like_table_header_line(first_line) {
-                            let rest = &current_slice[first_newline + 1..];
-                            if let Some(second_newline) = rest.find('\n') {
-                                let second_line = &rest[..second_newline];
-                                if is_alignment_line(second_line) {
-                                    // 识别为表格头部：进入 InTableBlock 状态
-                                    self.current_block_state = BlockState::InTableBlock {
-                                        header_line: first_line.to_string(),
-                                        align_line: second_line.to_string(),
-                                        body_lines: Vec::new(),
-                                    };
-                                    consumed_offset += first_newline + 1 + second_newline + 1;
-                                    continue;
-                                }
-                            } else {
-                                // 只有 header 行完整，等待下一个 chunk 补齐对齐行
+                    // 7. 标题（0-3 列相对缩进，避免把缩进代码里的 `# comment` 误判为标题）。
+                    if !has_blockquote && relative_indent <= 3 {
+                        if let Some(captures) = HEADING_RE.captures(&rest) {
+                            Self::flush_paragraph(&mut self.current_block_state, &mut events);
+                            self.containers = new_containers;
+                            self.can_start_indented_code = true;
+                            let level = captures.name("level").unwrap().as_str().len() as u8;
+                            let heading_content =
+                                captures.name("content").unwrap().as_str().trim().to_string();
+                            if !heading_content.is_empty() {
+                                let fragments =
+                                    parse_inline_markdown_to_fragments(&heading_content);
+                                events.push(BlockEvent {
+                                    block_type: BlockType::HeadingBlock,
+                                    raw_content_fallback: Some(heading_content),
+                                    structured_content: Some(fragments),
+                                    language: None,
+                                    level: Some(level),
+                                    list_type: None,
+                                    list_level: None,
+                                    attrs: None,
+                                });
                             }
+                            consumed_offset += consumed;
+                            continue;
                         }
                     }
 
-                    // 围栏可直接中断普通段落；先交给已有段落规则处理前文，围栏由下一轮接纳。
-                    if let Some((offset, _, _)) = fence_open {
-                        let (mut prefix_events, _) = self.parse_paragraph_content(&current_slice[..offset], self.blank_before_offset(consumed_offset));
-                        events.append(&mut prefix_events);
-                        consumed_offset += offset;
+                    // 8. 四格缩进代码块（CommonMark §4.4：仅在非段落续行、非紧跟列表/引用正文时生效）。
+                    if is_idle && self.can_start_indented_code && relative_indent >= 4 {
+                        cursor.consume_columns(4);
+                        let mut content = cursor.rest_string().into_owned();
+                        if has_newline {
+                            content.push('\n');
+                        }
+                        self.containers = new_containers.clone();
+                        self.can_start_indented_code = true;
+                        self.current_block_state = BlockState::InIndentedCodeBlock {
+                            containers: new_containers,
+                            content,
+                            pending_blanks: Vec::new(),
+                        };
+                        consumed_offset += consumed;
                         continue;
                     }
 
-                    // 2. 检查段落（\n\n 分隔）
-                    if let Some(para_end_idx) = current_slice.find("\n\n") {
-                        let paragraph_slice = &current_slice[..para_end_idx];
-                        // 注意：不要 trim()，避免移除段落首行的缩进（列表缩进会因此丢失）。
-                        let (mut block_events_from_para, _) =
-                            self.parse_paragraph_content(paragraph_slice.trim_end(), self.blank_before_offset(consumed_offset));
-
-                        if !block_events_from_para.is_empty() {
-                            events.append(&mut block_events_from_para);
-                        } else if !paragraph_slice.trim().is_empty() {
-                            let raw_para_content = paragraph_slice.trim().to_string();
-                            let fragments =
-                                parse_inline_markdown_to_fragments(&raw_para_content);
+                    // 9. 引用正文行。
+                    if has_blockquote {
+                        Self::flush_paragraph(&mut self.current_block_state, &mut events);
+                        self.containers = new_containers;
+                        self.can_start_indented_code = false;
+                        let quote_text = rest.trim().to_string();
+                        if !quote_text.is_empty() {
+                            let fragments = parse_inline_markdown_to_fragments(&quote_text);
                             events.push(BlockEvent {
-                                block_type: BlockType::BaseBlock,
-                                raw_content_fallback: Some(raw_para_content.clone()),
+                                block_type: BlockType::QuoteBlock,
+                                raw_content_fallback: Some(quote_text),
                                 structured_content: Some(fragments),
                                 language: None,
                                 level: None,
@@ -495,194 +543,95 @@ impl StreamingParserCore {
                                 attrs: None,
                             });
                         }
-                        consumed_offset += para_end_idx + 2;
+                        consumed_offset += consumed;
                         continue;
                     }
 
-                    // 3. 单行块
-                    if let Some(newline_pos) = current_slice.find('\n') {
-                        let line_to_check = &current_slice[..newline_pos];
-
-                        // 如果这一行“看起来像”表格表头，则不要在这里立刻消费。
-                        // 否则会把潜在的表头行当作普通段落行解析掉，导致后续
-                        // 再收到对齐行时，无法拼出完整的表格结构。
-                        //
-                        // 这里选择“保守等待”：让表头行保留在 buffer 中，直到
-                        // 下一次有新的 chunk 到达，再由前面的
-                        // looks_like_table_header_line + is_alignment_line 逻辑
-                        // 一并识别为表格开始。
-                        if looks_like_table_header_line(line_to_check) {
-                            break;
+                    // 10. 普通段落行：去掉容器缩进与行首 ASCII 空白（保留中文全角空格与行尾硬换行空格）。
+                    self.containers = new_containers;
+                    self.can_start_indented_code = false;
+                    let para_line = rest.trim_start_matches([' ', '\t']);
+                    match &mut self.current_block_state {
+                        BlockState::InParagraph { lines } => {
+                            lines.push('\n');
+                            lines.push_str(para_line);
                         }
-
-                        // 注意：不要 trim()，避免移除行首缩进（列表缩进会因此丢失）。
-                        let (mut block_events_from_line, _) =
-                            self.parse_paragraph_content(line_to_check.trim_end(), self.blank_before_offset(consumed_offset));
-
-                        let is_plain_base_line =
-                            block_events_from_line.len() == 1
-                                && block_events_from_line[0].block_type == BlockType::BaseBlock;
-
-                        if !block_events_from_line.is_empty() && !is_plain_base_line {
-                            events.append(&mut block_events_from_line);
-                            consumed_offset += newline_pos + 1;
-                            continue;
-                        }
-                    }
-
-                    // 4. 列表项
-                    if let Some(m) = LIST_ITEM_RE.find(current_slice) {
-                        if m.start() == 0 {
-                            let list_captures = LIST_ITEM_RE.captures(m.as_str()).unwrap();
-                            let indent_str = list_captures.name("indent").unwrap().as_str();
-                            let marker = list_captures.name("marker").map(|m| m.as_str()).unwrap_or("");
-                            let list_content =
-                                list_captures.name("content").unwrap().as_str().to_string();
-                            let indent_level = (indent_str.len() / 2) as u8;
-                            let list_type = if marker.chars().next().map_or(false, |c| c.is_ascii_digit()) {
-                                Some("ordered".to_string())
-                            } else {
-                                Some("bullet".to_string())
+                        BlockState::Idle => {
+                            self.current_block_state = BlockState::InParagraph {
+                                lines: para_line.to_string(),
                             };
-
-                            if let Some(nl_pos) = current_slice[m.start()..].find('\n') {
-                                let complete_item_content =
-                                    &current_slice[m.start()..m.start() + nl_pos];
-                                let complete_captures =
-                                    LIST_ITEM_RE.captures(complete_item_content).unwrap();
-                                let complete_content = complete_captures
-                                    .name("content")
-                                    .unwrap()
-                                    .as_str()
-                                    .to_string();
-
-                                if !complete_content.trim().is_empty() {
-                                    let fragments =
-                                        parse_inline_markdown_to_fragments(&complete_content);
-                                    events.push(BlockEvent {
-                                        block_type: BlockType::ListItemBlock,
-                                        raw_content_fallback: Some(complete_content.clone()),
-                                        structured_content: Some(fragments),
-                                        language: None,
-                                        level: Some(indent_level),
-                                        list_type: list_type.clone(),
-                                        list_level: Some(indent_level),
-                                        attrs: Some(crate::list_item_attributes(marker, self.blank_before_offset(consumed_offset))),
-                                    });
-                                }
-                                consumed_offset += nl_pos + 1;
-                                continue;
-                            }
                         }
-                    }
-
-                    // 5. 标题
-                    if let Some(newline_pos) = current_slice.find('\n') {
-                        let line_to_check = &current_slice[..newline_pos];
-                        if let Some(h_match) = HEADING_RE.find(line_to_check) {
-                            if h_match.start() == 0 {
-                                let heading_captures =
-                                    HEADING_RE.captures(h_match.as_str()).unwrap();
-                                let level = heading_captures
-                                    .name("level")
-                                    .unwrap()
-                                    .as_str()
-                                    .len() as u8;
-                                let heading_content = heading_captures
-                                    .name("content")
-                                    .unwrap()
-                                    .as_str()
-                                    .trim()
-                                    .to_string();
-
-                                if !heading_content.trim().is_empty() {
-                                    let fragments =
-                                        parse_inline_markdown_to_fragments(&heading_content);
-                                    events.push(BlockEvent {
-                                        block_type: BlockType::HeadingBlock,
-                                        raw_content_fallback: Some(heading_content.clone()),
-                                        structured_content: Some(fragments),
-                                        language: None,
-                                        level: Some(level),
-                                        list_type: None,
-                                        list_level: None,
-                                        attrs: None,
-                                    });
-                                }
-                                consumed_offset += newline_pos + 1;
-                                continue;
-                            }
-                        }
-                    }
-
-                    // 无更多可解析内容，等待更多数据或 finalize
-                    break;
-                }
-                BlockState::InCodeBlock(ref fence, ref mut accumulated_code) => {
-                    let Some((line, consumed)) = fenced_code::first_line(current_slice, is_final) else {
-                        break;
-                    };
-                    if fence.closes(line) {
-                        events.push(fence.event(accumulated_code));
-                        self.current_block_state = BlockState::Idle;
-                    } else {
-                        fence.append_line(accumulated_code, line, current_slice[..consumed].ends_with('\n'));
+                        _ => unreachable!(),
                     }
                     consumed_offset += consumed;
                     continue;
                 }
-                BlockState::InQuoteBlock(ref mut current_quote_content) => {
-                    if let Some(newline_pos) = current_slice.find('\n') {
-                        let line_part = &current_slice[..newline_pos];
-                        current_quote_content.push_str(line_part);
-                        let final_content = current_quote_content.trim().to_string();
-                        if !final_content.is_empty() {
-                            let fragments =
-                                parse_inline_markdown_to_fragments(&final_content);
-                            events.push(BlockEvent {
-                                block_type: BlockType::QuoteBlock,
-                                raw_content_fallback: Some(final_content.clone()),
-                                structured_content: Some(fragments),
-                                language: None,
-                                level: None,
-                                list_type: None,
-                                list_level: None,
-                                attrs: None,
-                            });
-                        }
-                        consumed_offset += newline_pos + 1;
+                BlockState::InCodeBlock {
+                    ref containers,
+                    ref fence,
+                    ref mut content,
+                } => {
+                    let Some((line, consumed)) = fenced_code::first_line(current_slice, is_final)
+                    else {
+                        break;
+                    };
+                    let (matched, mut cursor) = match_containers(line, containers);
+                    if matched < containers.len() {
+                        // 非空行缩进不足或引用结束：按 CommonMark 容器规则提前闭合围栏并重解析本行。
+                        events.push(fence.event(content));
+                        self.containers.truncate(matched);
+                        self.can_start_indented_code = true;
+                        self.current_block_state = BlockState::Idle;
+                        continue;
+                    }
+                    if fence.closes_from_cursor(&cursor) {
+                        events.push(fence.event(content));
+                        self.can_start_indented_code = true;
                         self.current_block_state = BlockState::Idle;
                     } else {
-                        current_quote_content.push_str(current_slice);
-                        consumed_offset += current_slice.len();
+                        fence.append_cursor_line(
+                            content,
+                            &mut cursor,
+                            current_slice[..consumed].ends_with('\n'),
+                        );
                     }
+                    consumed_offset += consumed;
                     continue;
                 }
-                BlockState::InHeadingBlock(level, ref mut current_heading_content) => {
-                    if let Some(newline_pos) = current_slice.find('\n') {
-                        let line_part = &current_slice[..newline_pos];
-                        current_heading_content.push_str(line_part);
-                        let final_content = current_heading_content.trim().to_string();
-                        if !final_content.is_empty() {
-                            let fragments =
-                                parse_inline_markdown_to_fragments(&final_content);
-                            events.push(BlockEvent {
-                                block_type: BlockType::HeadingBlock,
-                                raw_content_fallback: Some(final_content.clone()),
-                                structured_content: Some(fragments),
-                                language: None,
-                                level: Some(level),
-                                list_type: None,
-                                list_level: None,
-                                attrs: None,
-                            });
-                        }
-                        consumed_offset += newline_pos + 1;
-                        self.current_block_state = BlockState::Idle;
-                    } else {
-                        current_heading_content.push_str(current_slice);
-                        consumed_offset += current_slice.len();
+                BlockState::InIndentedCodeBlock {
+                    ref containers,
+                    ref mut content,
+                    ref mut pending_blanks,
+                } => {
+                    let Some((line, consumed)) = fenced_code::first_line(current_slice, is_final)
+                    else {
+                        break;
+                    };
+                    let (matched, mut cursor) = match_containers(line, containers);
+                    if matched == containers.len() && cursor.is_blank() {
+                        cursor.consume_columns(4);
+                        pending_blanks.push(cursor.rest_string().into_owned());
+                        consumed_offset += consumed;
+                        continue;
                     }
+                    if matched == containers.len() && cursor.peek_indent_columns() >= 4 {
+                        for blank in pending_blanks.drain(..) {
+                            content.push_str(&blank);
+                            content.push('\n');
+                        }
+                        cursor.consume_columns(4);
+                        content.push_str(&cursor.rest_string());
+                        if current_slice[..consumed].ends_with('\n') {
+                            content.push('\n');
+                        }
+                        consumed_offset += consumed;
+                        continue;
+                    }
+                    // 遇到非缩进行或退出容器：结束缩进代码块并丢弃尾部空行，交回 Idle 重解析本行。
+                    events.push(code_block_event(content, None));
+                    self.containers.truncate(matched);
+                    self.can_start_indented_code = true;
+                    self.current_block_state = BlockState::Idle;
                     continue;
                 }
                 BlockState::InHtmlComment(ref mut accumulated_comment) => {
@@ -695,6 +644,7 @@ impl StreamingParserCore {
                         let consumed_from_slice = comment_line_len + 1 - previous_len;
                         consumed_offset += consumed_from_slice;
                         self.current_block_state = BlockState::Idle;
+                        self.can_start_indented_code = true;
                     } else {
                         accumulated_comment.push_str(current_slice);
                         consumed_offset += current_slice.len();
@@ -744,6 +694,7 @@ impl StreamingParserCore {
                             consumed_in_slice = idx + 1;
                             matcher.reset_after_match();
                             self.current_block_state = BlockState::Idle;
+                            self.can_start_indented_code = true;
                             found_end_marker = true;
                             break;
                         } else {
@@ -768,193 +719,32 @@ impl StreamingParserCore {
                 } => {
                     // 在表格状态下，逐行消费：只要行看起来像表格 body 行，就加入 body_lines；
                     // 一旦遇到非表格行，则结束表格，并让该非表格行交由 Idle 重新解析。
-                    if let Some(newline_pos) = current_slice.find('\n') {
-                        let line = &current_slice[..newline_pos];
-                        if looks_like_table_body_row(line) {
-                            body_lines.push(line.to_string());
-                            consumed_offset += newline_pos + 1;
-                        } else {
-                            // 构造完整表格 markdown
-                            let mut table_text = String::new();
-                            table_text.push_str(header_line);
-                            table_text.push('\n');
-                            table_text.push_str(align_line);
-                            table_text.push('\n');
-                            for l in body_lines.iter() {
-                                table_text.push_str(l);
-                                table_text.push('\n');
-                            }
-
-                            if let Some(table_event) =
-                                parse_table_markdown_to_model(&table_text)
-                            {
-                                events.push(table_event);
-                            } else if !table_text.trim().is_empty() {
-                                let fragments =
-                                    parse_inline_markdown_to_fragments(table_text.trim());
-                                events.push(BlockEvent {
-                                    block_type: BlockType::BaseBlock,
-                                    raw_content_fallback: Some(
-                                        table_text.trim().to_string(),
-                                    ),
-                                    structured_content: Some(fragments),
-                                    language: None,
-                                    level: None,
-                                    list_type: None,
-                                    list_level: None,
-                                    attrs: None,
-                                });
-                            }
-
-                            // 不消费当前非表格行，让 Idle 状态重新解析
-                            self.current_block_state = BlockState::Idle;
-                        }
-                    } else {
-                        // 当前 slice 不包含完整一行，等待更多数据
+                    let Some((line, consumed)) = fenced_code::first_line(current_slice, is_final)
+                    else {
                         break;
+                    };
+                    if looks_like_table_body_row(line) {
+                        body_lines.push(line.to_string());
+                        consumed_offset += consumed;
+                    } else {
+                        Self::emit_table_block(&mut events, header_line, align_line, body_lines);
+                        self.current_block_state = BlockState::Idle;
+                        self.can_start_indented_code = true;
                     }
                 }
             }
         }
 
         if consumed_offset > 0 {
-            self.trailing_line_breaks = Self::line_breaks_after(self.trailing_line_breaks, &self.buffer[..consumed_offset]);
+            self.trailing_line_breaks = Self::line_breaks_after(
+                self.trailing_line_breaks,
+                &self.buffer[..consumed_offset],
+            );
             self.buffer = self.buffer[consumed_offset..].to_string();
         }
 
-        events.retain(|event| {
-            event.block_type == BlockType::HorizontalRuleBlock
-                || event.block_type == BlockType::CodeBlock
-                || event
-                    .raw_content_fallback
-                    .as_ref()
-                    .map_or(false, |s| !s.trim().is_empty())
-                || event
-                    .structured_content
-                    .as_ref()
-                    .map_or(false, |sc| !sc.is_empty())
-        });
-
+        Self::retain_meaningful_events(&mut events);
         events
-    }
-
-    /// 段落级内容解析辅助方法。
-    fn parse_paragraph_content(&self, content: &str, first_line_blank: bool) -> (Vec<BlockEvent>, usize) {
-        let mut events = Vec::new();
-        let mut parsed_len = 0;
-        let mut base_paragraph = String::new();
-
-        if content.trim().is_empty() {
-            return (events, parsed_len);
-        }
-
-        let mut previous_line_blank = first_line_blank;
-        for line in content.lines() {
-            let blank_before = previous_line_blank;
-            previous_line_blank = line.trim().is_empty();
-            parsed_len += line.len() + 1;
-
-            if line.trim().is_empty() {
-                Self::flush_base_paragraph(&mut events, &mut base_paragraph);
-                continue;
-            }
-
-            if let Some(captures) = HEADING_RE.captures(line) {
-                Self::flush_base_paragraph(&mut events, &mut base_paragraph);
-                let level = captures.name("level").unwrap().as_str().len() as u8;
-                let heading_content =
-                    captures.name("content").unwrap().as_str().to_string();
-
-                if !heading_content.trim().is_empty() {
-                    let fragments = parse_inline_markdown_to_fragments(&heading_content);
-                    events.push(BlockEvent {
-                        block_type: BlockType::HeadingBlock,
-                        raw_content_fallback: Some(heading_content.clone()),
-                        structured_content: Some(fragments),
-                        language: None,
-                        level: Some(level),
-                        list_type: None,
-                        list_level: None,
-                        attrs: None,
-                    });
-                }
-            } else if HR_RE.is_match(line) {
-                Self::flush_base_paragraph(&mut events, &mut base_paragraph);
-                if HR_RE
-                    .find(line.trim())
-                    .map_or(false, |m| m.as_str() == line.trim())
-                {
-                    events.push(BlockEvent {
-                        block_type: BlockType::HorizontalRuleBlock,
-                        raw_content_fallback: None,
-                        structured_content: None,
-                        language: None,
-                        level: None,
-                        list_type: None,
-                        list_level: None,
-                        attrs: None,
-                    });
-                } else {
-                    let raw_text = line.to_string();
-                    let fragments = parse_inline_markdown_to_fragments(&raw_text);
-                    events.push(BlockEvent {
-                        block_type: BlockType::BaseBlock,
-                        raw_content_fallback: Some(raw_text.clone()),
-                        structured_content: Some(fragments),
-                        language: None,
-                        level: None,
-                        list_type: None,
-                        list_level: None,
-                        attrs: None,
-                    });
-                }
-            } else if let Some(captures) = LIST_ITEM_RE.captures(line) {
-                Self::flush_base_paragraph(&mut events, &mut base_paragraph);
-                let raw_text = captures.name("content").unwrap().as_str().to_string();
-                let indent_level =
-                    (captures.name("indent").unwrap().as_str().len() / 2) as u8;
-                let marker = captures.name("marker").map(|m| m.as_str()).unwrap_or("");
-                let list_type = if marker.chars().next().map_or(false, |c| c.is_ascii_digit()) {
-                    Some("ordered".to_string())
-                } else {
-                    Some("bullet".to_string())
-                };
-                let fragments = parse_inline_markdown_to_fragments(&raw_text);
-                events.push(BlockEvent {
-                    block_type: BlockType::ListItemBlock,
-                    raw_content_fallback: Some(raw_text.clone()),
-                    structured_content: Some(fragments),
-                    language: None,
-                    level: Some(indent_level),
-                    list_type,
-                    list_level: Some(indent_level),
-                    attrs: Some(crate::list_item_attributes(marker, blank_before)),
-                });
-            } else if let Some(captures) = QUOTE_RE.captures(line) {
-                Self::flush_base_paragraph(&mut events, &mut base_paragraph);
-                let raw_text = captures.name("content").unwrap().as_str().to_string();
-                let fragments = parse_inline_markdown_to_fragments(&raw_text);
-                events.push(BlockEvent {
-                    block_type: BlockType::QuoteBlock,
-                    raw_content_fallback: Some(raw_text.clone()),
-                    structured_content: Some(fragments),
-                    language: None,
-                    level: None,
-                    list_type: None,
-                    list_level: None,
-                    attrs: None,
-                });
-            } else {
-                if !base_paragraph.is_empty() {
-                    base_paragraph.push('\n');
-                }
-                base_paragraph.push_str(line);
-            }
-        }
-
-        Self::flush_base_paragraph(&mut events, &mut base_paragraph);
-
-        (events, parsed_len)
     }
 }
 
