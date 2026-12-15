@@ -195,6 +195,7 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @update-option="columnMenu.updateOptionDraft"
     @move-option="columnMenu.moveOptionDraft"
     @select-target-type="columnMenu.selectChangeTypeTarget"
+    @select-relation-target="columnMenu.selectRelationTarget"
     @refresh-type-preview="columnMenu.refreshTypePreview"
   />
 

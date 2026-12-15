@@ -85,9 +85,10 @@ export interface BaseGridTableSource {
     readonly targetTableId?: string;
     readonly query: string;
   }) => Promise<readonly BaseGridRelationCandidate[]>;
+  /** 给列 ID 时只列这一关系列能关联的表；不给时列本项目全部的表，供选关系列的目标。 */
   readonly listRelationTargetTables?: (
     containerId: string,
-    columnId: string
+    columnId?: string
   ) => Promise<readonly BaseGridRelationTargetTable[]>;
   readonly listReferenceImageFields?: (
     containerId: string,

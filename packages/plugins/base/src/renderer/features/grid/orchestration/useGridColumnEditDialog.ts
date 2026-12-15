@@ -21,7 +21,11 @@ import type {
   GridRelationTargetState,
 } from '../definitions/columnMenuTypes';
 import type { BaseGridColumn, BaseGridRelationTargetTable } from '../definitions/gridTypes';
-import { loadedRelationTarget, pendingRelationTarget } from '../functions/relationTarget';
+import {
+  loadedRelationTarget,
+  pendingRelationTarget,
+  relationTargetRequest,
+} from '../functions/relationTarget';
 import {
   columnFormatDraftOf,
   editedColumnFormat,
@@ -59,6 +63,8 @@ export interface GridActiveColumnDialog extends ColumnFormatDraft {
   readonly choiceDisplay: BaseChoiceDisplay;
   /** 关联列关联到哪张表，对话框里只读显示；不是关联列为 null。 */
   readonly relationTarget: GridRelationTargetState | null;
+  /** 把别的列改成关联时选的目标；目标类型不是关联时为 null。 */
+  readonly relationChoice: GridRelationChoice | null;
   /**
    * 评分上限调低时数过的超限格数。草稿里的上限与它一致时对话框显示提示，再点保存才写入；
    * 改了上限就要重新数。
@@ -66,6 +72,17 @@ export interface GridActiveColumnDialog extends ColumnFormatDraft {
   readonly ratingCap: GridRatingCapCheck | null;
   readonly busy: boolean;
   readonly error: string | null;
+}
+
+/**
+ * 改成关联列时的目标选择。与新建关系列同一条规则：选一张表或不限目标，二选一才能保存。
+ * 已经是关联列的改目标会改数据含义，不在这里。
+ */
+export interface GridRelationChoice {
+  /** 本项目的表；还在读时为 null。 */
+  readonly tables: readonly BaseGridRelationTargetTable[] | null;
+  /** 选择器的取值：空串表示没选，其余见 relationTargetRequest。 */
+  readonly value: string;
 }
 
 export interface GridRatingCapCheck {
@@ -95,8 +112,11 @@ export interface GridColumnEditDialogOptions {
    * 按整张表计数，不套当前视图的筛选。不能用 source.count：页面数据源会把查询换成当前视图的条件。
    */
   readonly countTableRows: (query: BaseRowQuery) => Promise<number>;
-  /** 读关联列的目标表；不给时对话框里不出“关联到”。 */
-  readonly listRelationTables?: (columnId: string) => Promise<readonly BaseGridRelationTargetTable[]>;
+  /**
+   * 读关联列的目标表；不给时对话框里不出“关联到”，改成关联时只能选不限目标。
+   * 不带列 ID 时列本项目全部的表。
+   */
+  readonly listRelationTables?: (columnId?: string) => Promise<readonly BaseGridRelationTargetTable[]>;
 }
 
 function optionDraftsChanged(
@@ -156,6 +176,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       drafts: createOptionDraftsFromColumn(column.options),
       choiceDisplay: resolveColumnChoiceDisplay(column),
       relationTarget: options.listRelationTables ? pendingRelationTarget(column) : null,
+      relationChoice: null,
       ...columnFormatDraftOf(column),
       ratingCap: null,
       ...(preset ?? {}),
@@ -196,6 +217,31 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     }
     const dialog = activeDialog.value;
     if (dialog?.column.id === column.id) activeDialog.value = { ...dialog, ...patch };
+  }
+
+  /** 改成关联时读本项目的表给选择器。读失败照实报错，仍可选不限目标。 */
+  async function loadRelationChoices(column: BaseGridColumn): Promise<void> {
+    const list = options.listRelationTables;
+    let patch: Pick<GridActiveColumnDialog, 'error'> & { readonly tables: readonly BaseGridRelationTargetTable[] };
+    try {
+      patch = { tables: list ? await list() : [], error: null };
+    } catch (error) {
+      patch = { tables: [], error: options.mutations.formatError(error) };
+    }
+    const dialog = activeDialog.value;
+    // 读的过程中换了列或改选了别的类型，这次结果作废。
+    if (dialog?.column.id !== column.id || !dialog.relationChoice) return;
+    activeDialog.value = {
+      ...dialog,
+      relationChoice: { ...dialog.relationChoice, tables: patch.tables },
+      ...(patch.error ? { error: patch.error } : {}),
+    };
+  }
+
+  function selectRelationTarget(value: string): void {
+    const dialog = activeDialog.value;
+    if (!dialog?.relationChoice || dialog.busy) return;
+    activeDialog.value = { ...dialog, relationChoice: { ...dialog.relationChoice, value }, error: null };
   }
 
   function updateEditDraft(patch: GridColumnEditDraftPatch): void {
@@ -344,10 +390,18 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
         previewLoading: false,
         preview: null,
         previewStale: false,
+        relationChoice: null,
         error: null,
       };
       return;
     }
+    // 目标只在确认时交给后端：值的转换与目标无关，预览不需要它。
+    const choosingTarget = targetType === 'relation';
+    activeDialog.value = {
+      ...dialog,
+      relationChoice: choosingTarget ? (dialog.relationChoice ?? { tables: null, value: '' }) : null,
+    };
+    if (choosingTarget && !dialog.relationChoice) void loadRelationChoices(dialog.column);
     await requestTypePreview(dialog.column, targetType);
   }
 
@@ -380,6 +434,8 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       await requestTypePreview(col, dialog.targetType);
       return false;
     }
+    // 改成关联必须先选目标，保存按钮在没选时已不可用；这里挡住键盘回车等其他入口。
+    if (dialog.relationChoice?.value === '') return false;
 
     // 改类型时格式、显示方式和选项都按新类型重来，这一次只提交类型与名称。
     const nextFormat = typeChanged ? null : editedColumnFormat(col, dialog);
@@ -450,6 +506,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
         columnId: currentColumn.id,
         ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
         type: dialog.targetType,
+        ...(dialog.relationChoice ? relationTargetRequest(dialog.relationChoice.value) : {}),
         confirmation: dialog.preview,
         expectedLayoutRevision: dialog.preview.expectedLayoutRevision,
       });
@@ -595,6 +652,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     updateOptionDraft,
     moveOptionDraft,
     selectChangeTypeTarget,
+    selectRelationTarget,
     refreshTypePreview,
   };
 }

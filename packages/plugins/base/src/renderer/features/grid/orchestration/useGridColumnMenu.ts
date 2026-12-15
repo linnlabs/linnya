@@ -62,8 +62,11 @@ export interface GridColumnMenuOptions {
   readonly translate?: Ref<GridTranslateFn>;
   /** 按整张表计数（不套当前视图），评分上限调低前数超限的格用。 */
   readonly countTableRows: (query: BaseRowQuery) => Promise<number>;
-  /** 关联列菜单“关联到”要的目标表；不给就不出这一项。 */
-  readonly listRelationTables?: (columnId: string) => Promise<readonly BaseGridRelationTargetTable[]>;
+  /**
+   * 关联列菜单“关联到”要的目标表；不给就不出这一项。不带列 ID 时列本项目全部的表，
+   * 编辑列把别的列改成关联时从中选目标。
+   */
+  readonly listRelationTables?: (columnId?: string) => Promise<readonly BaseGridRelationTargetTable[]>;
   /** 打开关联列的目标表。 */
   readonly openRelationTable?: (table: BaseGridRelationTargetTable) => Promise<void>;
 }
@@ -342,6 +345,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     moveOptionDraft: editDialog.moveOptionDraft,
     appendOptionToColumn: mutations.appendOptionToColumn,
     selectChangeTypeTarget: editDialog.selectChangeTypeTarget,
+    selectRelationTarget: editDialog.selectRelationTarget,
     refreshTypePreview: editDialog.refreshTypePreview,
     undoLastColumnChange: mutations.undoLastColumnChange,
   };

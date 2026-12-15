@@ -39,6 +39,7 @@ import type { GridActiveColumnDialog } from '../orchestration/useGridColumnEditD
 import BaseGridColumnTypeSelect from './BaseGridColumnTypeSelect.vue';
 import BaseGridDisplayTypeSettings from './BaseGridDisplayTypeSettings.vue';
 import BaseGridOptionListEditor from './BaseGridOptionListEditor.vue';
+import BaseGridRelationTargetSelect from './BaseGridRelationTargetSelect.vue';
 
 type EditDialogState = Extract<GridActiveColumnDialog, { readonly kind: 'edit' }>;
 
@@ -68,6 +69,7 @@ const emit = defineEmits<{
   close: [];
   'update:draft': [patch: EditColumnDraftPatch];
   selectTargetType: [type: BaseColumnTypeId];
+  selectRelationTarget: [value: string];
   refreshTypePreview: [];
   addOption: [];
   removeOption: [key: string];
@@ -192,6 +194,8 @@ const canSave = computed(() => {
   if (props.dialog.busy || props.dialog.previewLoading) return false;
   if (!props.dialog.draftName.trim()) return false;
   if (isChangingType.value) {
+    // 改成关联时与新建关系列一样，必须选一张表或不限目标。
+    if (props.dialog.relationChoice?.value === '') return false;
     return (
       props.dialog.preview !== null && props.dialog.preview.type === props.dialog.targetType
     );
@@ -283,6 +287,23 @@ function onNameKeydown(event: KeyboardEvent): void {
       </label>
 
       <template v-if="isChangingType">
+        <label
+          v-if="dialog.relationChoice"
+          class="base-grid__dialog-field"
+          data-edit-col-target="true"
+        >
+          <span class="base-grid__dialog-field-label">
+            {{ tGrid('base.grid.column.createTargetTableLabel') }}
+          </span>
+          <BaseGridRelationTargetSelect
+            :model-value="dialog.relationChoice.value"
+            :tables="dialog.relationChoice.tables ?? []"
+            :disabled="dialog.busy || dialog.relationChoice.tables === null"
+            :translate="translate"
+            @update:model-value="emit('selectRelationTarget', $event)"
+          />
+        </label>
+
         <p
           v-if="dialog.previewStale"
           class="base-grid__dialog-warning"

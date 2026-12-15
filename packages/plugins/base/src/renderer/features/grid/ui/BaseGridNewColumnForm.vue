@@ -1,10 +1,5 @@
 <script setup lang="ts">
-import {
-  CustomSelect,
-  CustomTextInput,
-  CustomTextarea,
-  type CustomSelectOption,
-} from '@linnya/renderer-ui';
+import { CustomTextInput, CustomTextarea } from '@linnya/renderer-ui';
 import type {
   BaseColumnFormat,
   BaseColumnOption,
@@ -31,11 +26,13 @@ import {
 import { columnFormatOf, isDisplaySettingsColumnType } from '../functions/columnFormat';
 import BaseGridColumnTypeSelect from './BaseGridColumnTypeSelect.vue';
 import BaseGridDisplayTypeSettings from './BaseGridDisplayTypeSettings.vue';
+import BaseGridRelationTargetSelect from './BaseGridRelationTargetSelect.vue';
 
 export interface BaseGridCreateColumnSubmitPayload {
   readonly name: string;
   readonly type: BaseColumnTypeId;
   readonly options?: readonly BaseColumnOption[];
+  /** 关系列目标选择器的取值：表 ID 或 RELATION_ANY_TARGET，由提交方用 relationTargetRequest 换成请求。 */
   readonly targetTableId?: string;
   /** 货币、百分比、评分、自动编号的显示设置；自动编号的前缀和位数要在建列时定，存量行按它编号。 */
   readonly settings?: BaseColumnFormat;
@@ -137,10 +134,6 @@ const insertHintText = computed(() => {
 });
 
 const typeGroups = computed(() => listColumnTypeGroups(props.translate));
-
-const relationTableOptions = computed<readonly CustomSelectOption<string>[]>(() =>
-  props.relationTables.map(item => ({ value: item.id, text: item.name }))
-);
 
 const displayError = computed(() => localError.value ?? (props.error || null));
 const canSubmit = computed(() => Boolean(name.value.trim()) && !props.busy);
@@ -352,11 +345,11 @@ defineExpose({
     <span class="base-grid__new-col-hint">
       {{ tGrid('base.grid.column.createTargetTableLabel') }}
     </span>
-    <CustomSelect
+    <BaseGridRelationTargetSelect
       :model-value="targetTableId"
-      :options="relationTableOptions"
+      :tables="relationTables"
       :disabled="busy"
-      use-portal-to-body
+      :translate="translate"
       data-create-col-target="true"
       @update:model-value="targetTableId = $event"
     />

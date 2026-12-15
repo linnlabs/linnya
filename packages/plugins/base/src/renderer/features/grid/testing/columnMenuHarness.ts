@@ -9,7 +9,7 @@ import type {
 import { computed, effectScope, ref } from 'vue';
 import type { GridColumnSettingCommand } from '../definitions/columnMenuTypes';
 import { defaultGridMessageTranslate } from '../definitions/gridMessages';
-import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridRelationTargetTable } from '../definitions/gridTypes';
 import { buildColumnMenuOptions } from '../functions/columnMenuOptions';
 import { useGridColumnMenu } from '../orchestration/useGridColumnMenu';
 import { clearTableUndoHistory, useTableUndoHistory } from '../orchestration/useTableUndoHistory';
@@ -94,11 +94,13 @@ export function createColumnOpsHarness(overrides?: Partial<BaseColumnOperations>
 /**
  * 搭一张表：列头菜单 + 表级撤销历史，与网格里的接法相同（撤销步交给历史记录）。
  * 用菜单项 id 取它的命令，拿到的与菜单组件是同一份。
+ * relationTables 是本项目的表：“关联到”与改成关联时的选表器都从这里读，不给就不接这一通道。
  */
 export function setupColumnMenuWithHistory(
   column: BaseGridColumn,
   otherColumns: readonly BaseGridColumn[] = [],
-  countTableRows: (query: BaseRowQuery) => Promise<number> = async () => 0
+  countTableRows: (query: BaseRowQuery) => Promise<number> = async () => 0,
+  relationTables?: readonly BaseGridRelationTargetTable[]
 ) {
   const harness = createColumnOpsHarness();
   let target: BaseViewLayoutTarget = { viewId: 'v1', expectedLayoutRevision: 3 };
@@ -126,6 +128,7 @@ export function setupColumnMenuWithHistory(
       restoreHiddenColumn: async () => true,
       refreshWindow: () => undefined,
       countTableRows,
+      ...(relationTables && { listRelationTables: async () => relationTables }),
       onRecordColumnUndo: step => history.recordStep(step),
     });
     return { menu, history };

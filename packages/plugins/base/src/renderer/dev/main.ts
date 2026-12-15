@@ -167,7 +167,11 @@ const fixture = createDevGridFixture({
       hiddenColumnsRef.value = applyOpts(hiddenColumnsRef.value);
     } else if (change.kind === 'changeType') {
       const applyType = (list: readonly BaseGridColumn[]) =>
-        list.map(col => (col.id === change.columnId ? { ...col, type: change.type } : col));
+        list.map(col =>
+          col.id === change.columnId
+            ? { ...col, type: change.type, targetTableId: change.targetTableId }
+            : col
+        );
       allColumnsRef.value = applyType(allColumnsRef.value);
       columnsRef.value = applyType(columnsRef.value);
       hiddenColumnsRef.value = applyType(hiddenColumnsRef.value);

@@ -36,6 +36,7 @@ const emit = defineEmits<{
   ];
   moveOption: [index: number, delta: -1 | 1];
   selectTargetType: [type: BaseColumnTypeId];
+  selectRelationTarget: [value: string];
   refreshTypePreview: [];
 }>();
 </script>
@@ -49,6 +50,7 @@ const emit = defineEmits<{
     @close="emit('close')"
     @update:draft="emit('update:editDraft', $event)"
     @select-target-type="emit('selectTargetType', $event)"
+    @select-relation-target="emit('selectRelationTarget', $event)"
     @refresh-type-preview="emit('refreshTypePreview')"
     @add-option="emit('addOption')"
     @remove-option="emit('removeOption', $event)"

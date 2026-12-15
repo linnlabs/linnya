@@ -68,10 +68,11 @@ export async function resolveRelationTargetTables(
 /**
  * 列头菜单“关联到”用：读这一列能关联的表。与上面不同，读失败照实报错，
  * 不退回列定义——菜单要据此区分“表已删除”，读不到时不能当成没有表。
+ * 不给列 ID 时列本项目全部的表，编辑列把别的列改成关联时从中选目标。
  */
 export function listRelationTargetTables(
   table: BaseGridTableSource,
-  columnId: string
+  columnId?: string
 ): Promise<readonly BaseGridRelationTargetTable[]> {
   return table.listRelationTargetTables
     ? table.listRelationTargetTables(table.containerId, columnId)

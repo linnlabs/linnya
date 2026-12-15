@@ -27,7 +27,13 @@ export type DevColumnChangeEvent =
       readonly columnId: string;
       readonly options: readonly BaseColumnOption[];
     }
-  | { readonly kind: 'changeType'; readonly columnId: string; readonly type: BaseColumnTypeId }
+  | {
+      readonly kind: 'changeType';
+      readonly columnId: string;
+      readonly type: BaseColumnTypeId;
+      /** 改成关联时选的表；不限目标或改成别的类型时没有。 */
+      readonly targetTableId?: string;
+    }
   | { readonly kind: 'display'; readonly columnId: string; readonly choiceDisplay: BaseChoiceDisplay }
   | { readonly kind: 'format'; readonly columnId: string; readonly settings: BaseColumnFormat }
   | { readonly kind: 'undo'; readonly changeId: string };
@@ -124,6 +130,11 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
           columnDefRevision += 1;
           return { ok: false, code: 'preview_stale', message: '表布局已变化，请重新预览。' };
         }
+        // 与真实后端同一条规则：改成关联必须二选一，其他类型不能带目标。
+        const choseTarget = Boolean(request.targetTableId) !== Boolean(request.anyTarget);
+        if (request.type === 'relation' ? !choseTarget : request.targetTableId || request.anyTarget) {
+          return { ok: false, code: 'invalid_definition', message: '请选择要关联的表，或选不限目标（项目里的文档和记录）。' };
+        }
         const expectedImpact = `${request.columnId}:${request.type}:r${columnDefRevision}`;
         if (
           request.confirmation.definitionRevision !== columnDefRevision ||
@@ -140,6 +151,7 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
           kind: 'changeType',
           columnId: request.columnId,
           type: request.type,
+          ...(request.targetTableId ? { targetTableId: request.targetTableId } : {}),
         });
         return { ok: true, result: { columnId: request.columnId, revision, changeId } };
       }

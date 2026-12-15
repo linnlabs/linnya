@@ -5,6 +5,7 @@ import {
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
+import { relationTargetRequest } from '../functions/relationTarget';
 import type { useGridStructureOps } from './useGridStructureOps';
 import type { useTableUndoHistory } from './useTableUndoHistory';
 import type {
@@ -94,11 +95,7 @@ export function useGridAddColumn(options: {
         type: payload.type,
         ...(payload.options ? { options: payload.options } : {}),
         ...(payload.settings ? { settings: payload.settings } : {}),
-        ...(payload.targetTableId === 'project:any'
-          ? { anyTarget: true }
-          : payload.targetTableId
-            ? { targetTableId: payload.targetTableId }
-            : {}),
+        ...relationTargetRequest(payload.targetTableId ?? ''),
         ...(payload.placement ? { placement: payload.placement } : {}),
         ...(payload.allowSimilar ? { allowSimilar: true } : {}),
       });

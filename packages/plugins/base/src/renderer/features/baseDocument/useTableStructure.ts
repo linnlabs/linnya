@@ -2,6 +2,7 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import {
   recordTableUndoStep,
+  relationTargetRequest,
   type BaseGridAddColumnRequest,
   type BaseGridNewColumnPlacement,
   type BaseGridNewColumnSubmitPayload,
@@ -14,7 +15,6 @@ import { appendTableRow, readRelationTables } from '../rowWindowTransport';
 
 export function useTableStructure(
   current: () => BaseGridTableSource,
-  translate: (key: string) => string,
   onColumnCreated?: (columnId: string) => void
 ) {
   const open = ref(false),
@@ -67,12 +67,9 @@ export function useTableStructure(
       active = false;
     });
     try {
+      // “不限目标”由选择器自己补在末尾，这里只给本项目的表。
       const list = await readRelationTables(current().containerId);
-      if (active)
-        tables.value = [
-          ...list,
-          { id: 'project:any', name: translate('base.document.anyProjectTarget') },
-        ];
+      if (active) tables.value = list;
     } catch (e) {
       if (active) error.value = errorToString(e);
     }
@@ -112,7 +109,7 @@ export function useTableStructure(
       return receipt;
     });
   }
-  async function addColumn(spec: BaseGridNewColumnSubmitPayload) {
+  async function addColumn({ targetTableId, ...spec }: BaseGridNewColumnSubmitPayload) {
     const { source, containerId } = current();
     const layout = source.layoutTarget;
     const activePlacement =
@@ -125,9 +122,7 @@ export function useTableStructure(
         layout &&
         source.columnOperations?.apply({
           ...spec,
-          ...(spec.targetTableId === 'project:any'
-            ? { targetTableId: undefined, anyTarget: true }
-            : {}),
+          ...relationTargetRequest(targetTableId ?? ''),
           ...(activePlacement ? { placement: activePlacement } : {}),
           containerId,
           ...layout,

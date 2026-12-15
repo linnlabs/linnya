@@ -1,3 +1,4 @@
+import type { BaseRelationTargetChoice } from '@plugin/base/shared';
 import { formatColumnMenuMessage } from '../definitions/columnMenuMessages';
 import type { GridRelationTargetState } from '../definitions/columnMenuTypes';
 import type { GridTranslateFn } from '../definitions/gridMessages';
@@ -36,4 +37,13 @@ export function relationTargetLabel(state: GridRelationTargetState, translate: G
   return state.kind === 'table'
     ? formatColumnMenuMessage(translate, 'base.grid.column.menu.relationTarget', { table: state.table.name })
     : formatColumnMenuMessage(translate, RELATION_TARGET_NOTE_KEYS[state.kind]);
+}
+
+/** 关系列目标选择器里“不限目标”的取值；表的节点 ID 不会是这个字面量。 */
+export const RELATION_ANY_TARGET = 'project:any';
+
+/** 选择器的取值换成列请求里的目标：选了表带 targetTableId，不限目标带 anyTarget，没选（空串）不带。 */
+export function relationTargetRequest(choice: string): BaseRelationTargetChoice {
+  if (choice === RELATION_ANY_TARGET) return { anyTarget: true };
+  return choice ? { targetTableId: choice } : {};
 }

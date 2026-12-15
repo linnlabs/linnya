@@ -572,6 +572,7 @@ export type {
   TableUndoStackState,
   TableUndoStep,
 } from './functions/tableUndoStack';
+export { RELATION_ANY_TARGET, relationTargetRequest } from './functions/relationTarget';
 export {
   clearTableUndoHistory,
   hasTableUndoHistory,

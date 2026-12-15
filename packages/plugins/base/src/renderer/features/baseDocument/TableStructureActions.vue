@@ -21,7 +21,6 @@ const {
   similarName,
 } = useTableStructure(
   () => props.table,
-  key => props.translate(key),
   columnId => emit('columnCreated', columnId)
 );
 defineExpose({ start, addRow, insertIndicator, addColumnActive, open, error, clearError });
