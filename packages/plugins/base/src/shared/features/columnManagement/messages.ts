@@ -125,6 +125,7 @@ export const mutation = z.discriminatedUnion('kind', [
   target.extend({ kind: z.literal('options'), options: optionsPatch, ...version }),
   typeTarget.extend({ kind: z.literal('confirm'), confirmation, ...relationTarget, ...version }),
   z.strictObject({ kind: z.literal('undo'), containerId: id, changeId: id, ...version }),
+  target.extend({ kind: z.literal('unique'), unique: z.boolean(), ...version }),
   target.extend({ kind: z.literal('agentAccess'), agentEditable: z.boolean(), ...version }),
   target.extend({
     kind: z.literal('claimability'),
@@ -166,6 +167,7 @@ const preview = confirmation.extend({
   ),
 }) satisfies z.ZodType<BaseColumnPreview>;
 const changed = z.strictObject({
+  unique: z.boolean().optional(),
   columnId: id,
   revision,
   changeId: id.nullable(),
@@ -173,7 +175,11 @@ const changed = z.strictObject({
   savedFiltersSkipped: revision.optional(),
   removedBindings: z.array(z.strictObject({ role: id, fieldId: id })).optional(),
 }) satisfies z.ZodType<BaseColumnChangeResult>;
-const rejected = z.strictObject({ ok: z.literal(false), code: id, message: id });
+export const duplicateValues = z.strictObject({
+  fieldId: id, count: revision,
+  samples: z.array(z.strictObject({ value: z.string(), rowId: id, conflictId: id })),
+});
+const rejected = z.strictObject({ ok: z.literal(false), code: id, message: id, duplicates: duplicateValues.optional() });
 export const previewResult = z.discriminatedUnion('ok', [
   rejected,
   z.strictObject({ ok: z.literal(true), result: preview }),
@@ -202,11 +208,11 @@ export const setRolesResult = z.discriminatedUnion('ok', [
   }),
 ]);
 
-/** 只把列菜单的预览、确认和撤回交给字段线程，布局与字段沿用同一个事务。 */
+/** 把可能扫描整列的唯一约束、预览、确认和撤回交给字段线程，布局与字段沿用同一个事务。 */
 type ChangeMessage = Extract<ColumnMessage, { op: 'columnChange' }>;
 type ColumnFieldWork = Extract<ColumnMessage, { op:'columnPreview' }>
-  | (ChangeMessage & { request: Extract<ChangeMessage['request'], { kind:'confirm' | 'undo' }> });
+  | (ChangeMessage & { request: Extract<ChangeMessage['request'], { kind:'confirm' | 'undo' | 'unique' }> });
 export function isColumnFieldWork(message: ColumnMessage): message is ColumnFieldWork {
   return message.op === 'columnPreview' || (message.op === 'columnChange' &&
-    (message.request.kind === 'confirm' || message.request.kind === 'undo'));
+    (message.request.kind === 'confirm' || message.request.kind === 'undo' || message.request.kind === 'unique'));
 }

@@ -207,3 +207,5 @@ Schema provider 的静态合同由 `schema-provider-contract.test.ts` 检查；r
 ### 工作区连接的事务
 
 工作区主进程和插件 Worker 可以同时写同一个 WAL 文件。需要提交写入时使用 [工作区写事务入口](../../../../infra/sqlite/workspaceWriteTransaction.ts)，在读业务前置条件前取得写锁。嵌套调用继续使用 SQLite 保存点。跨多次读取的一致快照显式选择 deferred，允许其他连接在读取期间提交。插件旧合同里的直接调用和 immediate 均通过宿主取得写锁。
+
+v88→v89 由语义层建立记录唯一约束与键表，旧字段默认无约束，不扫描或改写旧记录。版本升级防止不维护唯一键的旧宿主继续写入。

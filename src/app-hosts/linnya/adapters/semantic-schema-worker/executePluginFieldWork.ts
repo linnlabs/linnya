@@ -11,7 +11,7 @@ import { saveWorkspaceNodeTextSnapshot } from 'src/features/workspace/infrastruc
 import { createWorkspaceWriteTransaction } from 'src/infra/sqlite/workspaceWriteTransaction';
 import { withScopedPluginModules } from 'src/shared/host-module-resolution/functions/withScopedPluginModules';
 import { createHostSemanticLayer } from '../../application/semantic-schema/orchestration/createHostSemanticLayer';
-import { createSemanticFieldPort } from '../../application/semantic-schema/orchestration/createSemanticFieldPort';
+import { createSemanticFieldPort, createRecordUniquePort } from '../../application/semantic-schema/orchestration/createSemanticFieldPort';
 import { readDatabasePluginRuntimeState } from '../../plugin-registry/pluginRuntimeState';
 import { recordPluginDocumentChange } from '../../application/run-document-changes/orchestration/recordPluginDocumentChange';
 import type { SchemaWorkerInput } from './schemaWorker';
@@ -66,7 +66,7 @@ export function executePluginFieldWork(
     ['@app/schemas/plugins/manifest', manifest],
     ['@plugin/backend/workspaceDocumentProjection', workspaceDocumentProjection],
     ['@plugin/backend/semanticTags', semanticTags],
-    ['@plugin/backend/semanticFields', { createSemanticFieldPort }],
+    ['@plugin/backend/semanticFields', { createSemanticFieldPort, createRecordUniquePort }],
     ['@plugin/backend/workspaceWriteTransaction', { createWorkspaceWriteTransaction: transaction }],
     [
       '@plugin/backend/workspaceRuntime',

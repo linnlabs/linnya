@@ -1,3 +1,4 @@
+import { indexRecordValues } from './records/recordUniqueKeys';
 import {attributeChangedCells} from './records/recordCellSources';
 import { storeReferenceCells } from './records/referenceValues';
 import type { SemanticValue } from '@app/schemas/semantic-field-values';
@@ -64,6 +65,7 @@ export function recordSemanticObjectVersion(db: Database.Database, input: {
   statements.current.run(...columns, input.revision, JSON.stringify(current), input.at);
   statements.snapshot.run(...columns, input.revision, JSON.stringify(input.tagIds), JSON.stringify(input.values), input.at);
   if (input.kind === 'record') {
+    indexRecordValues(db, input.id, input.values);
     if (input.previous) attributeChangedCells(db,input.id,input.previous,input.values,input.at);
     statements.claim.run(input.revision,input.id);
     statements.pruneClaim.run(input.id,input.revision-KEPT_SEMANTIC_VERSIONS);

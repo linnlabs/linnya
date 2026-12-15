@@ -54,7 +54,7 @@ export function readBaseContent(db: DocumentTypeBackendReadDatabase, id: string)
 export function readLayout(db: PluginSqliteDatabasePort, id: string): BaseLayout {
   const layout = documentLayout(readStoredContent(db, id));
   return layout.columns.some(c => c.tagId)
-    ? projectManagedLayout(db, requireBaseProject(db, id), layout)
+    ? projectManagedLayout(db, requireBaseProject(db, id), id, layout)
     : projectFields(layout, () => undefined);
 }
 export function projectStructure(content: z.infer<typeof contentSchema>) {

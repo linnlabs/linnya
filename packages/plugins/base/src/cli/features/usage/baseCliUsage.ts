@@ -19,7 +19,7 @@ TABLE 用表的节点 ID 或 workspace:/ 路径。视图和行用稳定 ID；写
 csv preview TABLE [--match 列] --file conversation:/rows.csv [--fields JSON] [--create-types JSON] [--percent-plain JSON]
 csv import TABLE [--match 列] --file conversation:/rows.csv --revision 预检revision --key 原幂等键 [--create 未匹配列名 ...] [--fields JSON] [--create-types JSON] [--percent-plain JSON] [--skip-invalid] [--view VIEW]
 csv export TABLE [--view VIEW]
-预检和导入都加 --match 列，按已有普通文本列精确匹配来新增或更新，createdCount、updatedCount、conflictCount 按行计数。--key 仍是导入幂等键。
+预检和导入都加 --match 列，按普通文本列原文或唯一列的比较规则匹配来新增或更新，createdCount、updatedCount、conflictCount 按行计数。--key 仍是导入幂等键。
 表头默认按目标表的列名匹配。要改映已匹配列或指定异名列，预检和导入都传 --fields '{"CSV表头":"目标字段ID"}'，把目标 ID 设为 null 会跳过该表头，其余列仍按名称匹配。
 预检返回按名称匹配的字段、前 20 行（sample 单格超过 200 字截断）及前 20 个问题 issues。issuesTotal 是问题总数，issuesTruncated 表示是否还有未列出的问题。--create-types '{"数量":"number","标签":"multi_select"}' 可为未知表头指定 text、number、date、select、multi_select。选项从文件值收集，多选用 JSON 名称数组。--create 仍可新建文本列。写进百分比列的 CSV 列里，带 % 的格子按百分数读；预检的 columns[].plainPercentCells 大于 0 表示有不带 % 的数，导入前必须用 --percent-plain '{"占比":"percent"}' 指定按百分数（25 即 25%），或用 "fraction" 指定按小数（0.25 即 25%），不指定会拒绝导入。导入任务表时，预检按导入的同一套任务规则检查每一行：写了禁止编辑的列、违反任务或领取规则的行算作问题，issues 给出行号、CSV 列和原因。--skip-invalid 跳过整行，result.skipped 给出源行号和原因；默认遇到坏格停止。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数，created 按 CSV 行号（含表头计）列出这次调用新写的行 ID；续写时只列这次写入的行。超过 500 行时 created 只给首尾各 10 行，另给 createdTotal 与省略数 createdOmitted，中间的行用 read rows 按行序读。外部终端经 linnya tools call 传文件时单次请求有大小上限（linnya doctor 的 limits.max_request_bytes），超限时把 CSV 按行切成几份，每份带表头、各用一个幂等键导入。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
 
@@ -62,6 +62,9 @@ structure column-duplicate TABLE FIELD 布局revision VIEW [--tag 标签ID] [--a
 复制字段定义、格式、生成设置与所有活动行的值，返回可整体撤回的 changeId。自动编号列的副本不照抄号码，按表里现在的行序从 1 重新编号。目标视图在来源列右侧插入，其他视图末尾追加；不会触发生成。
 structure column-format TABLE FIELD 布局revision --file conversation:/format.json
 完整替换列的显示设置，传 {} 恢复默认，键不属于该列类型时整份拒绝。数字可设 decimalPlaces（${BASE_DECIMAL_PLACES_RANGE.min}–${BASE_DECIMAL_PLACES_RANGE.max}）、useGrouping、abbreviate（大数缩写，界面按语言写万/亿或 K/M/B，命令行读出仍是完整数字）、prefix、suffix（前后缀各最多 ${BASE_AFFIX_MAX_LENGTH} 字，自动编号的 prefix 同此）；文字可设 multiline；货币可设 currency（${BASE_CURRENCY_CODES.join('/')}，默认 CNY）、decimalPlaces（默认按币种，日元、韩元 0 位，其余 2 位）与 useGrouping（默认 true）；百分比可设 decimalPlaces 与 percentDisplay（number/bar）；评分可设 ratingMax（${BASE_RATING_MAX_RANGE.min}–${BASE_RATING_MAX_RANGE.max}，默认 ${BASE_RATING_MAX_RANGE.default}，调低时已有的超限分数原样保留、界面按数字显示）与 ratingIcon（star/dot）；自动编号可设 prefix 与 digits（补零位数 ${BASE_AUTONUMBER_DIGITS_RANGE.min}–${BASE_AUTONUMBER_DIGITS_RANGE.max}，1 即不补零）；日期可设 dateFormat（standard/slash/long/us/eu/relative，默认 standard 即 YYYY-MM-DD）；日期时间可设 dateFormat 与 timeFormat（24h/12h）；网址可设 urlDisplay（full/domain）；颜色可设 colorDisplay（swatch_text/swatch）；周期可设 recurrenceDisplay（rule/next）。这些都只改界面显示，数据、筛选、排序、read 读出的值及 CSV 原值不变。
+structure column-unique TABLE FIELD 布局revision on|off [--tag 标签ID]
+文字、数字、网址、电话、邮箱、日期、时刻可设不允许重复，默认关闭。开启后 read structure 的 columns[].unique 为 true。按本表活动行比较，忽略首尾空白和全半角，只有邮箱忽略大小写，时刻按同一瞬间比较。空值不占用，复制行留空。已有重复返回 duplicate_values 和 duplicates.count、samples；类型不支持返回 unique_unsupported；被锁的列返回 agent_edit_disabled。写入和恢复冲突返回 unique_conflict，先检查已有行或批次 conflicts 指出的行列。CSV 先预检，--skip-invalid 可跳过冲突行。
+
 structure column-display TABLE FIELD 布局revision symbol_text|tag  设置本表单选、多选或状态列的图形加文字或标签外观，read structure 读取 choiceDisplay。
 structure column-rename TABLE FIELD 布局revision 新名 [--tag 标签ID] [--allow-similar]
 structure column-delete TABLE FIELD 布局revision [--tag 标签ID]
@@ -90,12 +93,12 @@ AI 列配置在 read structure 的 columns[].generation。用 read row TABLE ROW
 write set-column TABLE FIELD --file conversation:/changes.json
 FIELD 可用字段 ID 或列名。文件含 rows（1–500 个 {rowId,expectedVersion}）和 value。多选提交完整的选项名或 ID 数组；版本冲突时整批未写，rowId 指明冲突行。状态列沿用上述任务规则。
 write upsert TABLE --key 列 --file conversation:/rows.json [--idempotency-key 键]
-文件是一行格值（与 write add 相同）或多行格值数组。仅按已有普通文本列原文精确匹配，未命中就新增，命中一条就更新，命中多条返回 ambiguous_match 和 rowIds。空白值与输入中重复的值都会拒绝，整批不写。幂等键按表和对话保存，重试带原键和原内容。
+文件是一行格值（与 write add 相同）或多行格值数组。按开启不允许重复的列查唯一键，未开启时只按普通文本列原文精确匹配，未命中就新增，命中一条就更新，命中多条返回 ambiguous_match 和 rowIds。空白值与输入中重复的值都会拒绝，整批不写。幂等键按表和对话保存，重试带原键和原内容。
 write add TABLE --file conversation:/cells.json
 write set TABLE ROW 行version FIELD JSON值
 write link-new TABLE ROW 行version FIELD TARGET_TABLE "新行标题"
 在关系列接受的目标表创建一行，并追加到来源格已有关系。两个表都可用节点 ID 或 workspace:/ 路径。回执中的 targetRowId 是新行，version 属于来源行。revision_conflict 时两表都没写，先重读来源行。关联已有项目文档用 write set，提交要保留的完整 targets 数组。
-write duplicate TABLE ROW 行version  在源行之后创建副本（相邻位置无间隙时追加表尾），返回新 rowId、version。任务副本回到待办，不允许 Agent 编辑的列留空。
+write duplicate TABLE ROW 行version  在源行之后创建副本（相邻位置无间隙时追加表尾），返回新 rowId、version。任务副本回到待办，唯一列和不允许 Agent 编辑的列留空。
 write delete TABLE ROW 行version
 write restore TABLE ROW 行version
 delete 将行移入回收站；恢复时用 read row 返回的当前版本。要一起恢复多行，用 write batch --mode atomic 传 1–500 个 {"op":"restore","rowId":"行ID","revision":回收后的版本}。任一行版本过期时整批不写。命令行写入不进入界面撤销栈。
@@ -105,7 +108,7 @@ cells.json 示例：{"供应商":"甲","报价":12.5,"阶段":"待审"}。键用
 关系列用 {"kind":"relation","targets":[{"kind":"document","id":"目标ID"}]}（亦可引用 record）；图片用 {"kind":"assets","assetIds":["图片ID"],"selectedAssetId":null}；文件列写本机绝对路径，多个用字符串数组，例如 ["/Users/me/合同/报价单.pdf"]，不收相对路径和 ~ 开头的路径，写入后在界面上显示“等你确认”，Agent 打不开也读不到这些文件；执行者用 {"kind":"actor","actor":{"kind":"external"}} 或带 id 的 user/agent；周期用 {"kind":"schedule","schedule":{"kind":"daily","time":"09:00"},"nextAt":null}，亦支持 weekdays、weekly（weekdays 为升序 1–7）、monthly（day 为 1–28 或 last），不重复时 schedule 为 null。亦支持 once、hourly、cron 时间表；有效性与最短间隔由宿主检验。宿主计算 nextAt，读回的是保存后的时刻。附件须是本项目已登记的资产，agent ID 须已注册。
 普通表可自由改状态。要同时登记状态和领取者，把两个字段放在同一个 op:set 的 cells 中，共用一个行版本；同版本的另一笔写入会返回 revision_conflict。任务领取和交付使用 task 命令。
 write batch 的 rows.json 是操作数组，op 可选 add、set、delete、restore、move，例如 [{"op":"add","cells":{"price":12}},{"op":"add","cells":{"price":8}}]。已有行可写 {"op":"set","rowId":"行ID","revision":1,"cells":{"price":10}}、{"op":"delete","rowId":"行ID","revision":1} 或 {"op":"move","rowId":"行ID","revision":1,"positionKey":"0000000005"}。新增默认追加，也可指定 positionKey。位置键为非空字符串，按字节顺序排列，同键按行 ID 排。
-auto 在 1–500 项时整批提交，超过 500 项分批。atomic 超过 500 项会拒绝整批。chunked 每批最多 50 项，批间至少 5 毫秒。一批中任一项失败整批回滚；分批失败保留前面已提交的批次。失败回执的 committed 为已提交项数，failedIndex 和 firstUncommitted 从 0 起算。firstUncommitted 为数字时，修正后从该下标重送。若为 null，先核对结果；宿主未确认这一批的提交状态。版本冲突先重读行。移动只更新行序，回执中的行内容版本可保持原值。单批成功回执按文件顺序返回 ID 和版本，大批量返回计数，可按视图读回。
+有唯一约束的表跨段整批提交或撤回。其他表的 auto 在 1–500 项时整批提交，超过 500 项分批。atomic 超过 500 项会拒绝整批。chunked 每批最多 50 项，批间至少 5 毫秒。一批中任一项失败整批回滚；分批失败保留前面已提交的批次。失败回执的 committed 为已提交项数，failedIndex 和 firstUncommitted 从 0 起算。firstUncommitted 为数字时，修正后从该下标重送。若为 null，先核对结果；宿主未确认这一批的提交状态。版本冲突先重读行。移动只更新行序，回执中的行内容版本可保持原值。单批成功回执按文件顺序返回 ID 和版本，大批量返回计数，可按视图读回。
 `;
 /** 一条命令在总说明里的用法行；参数出错时随说明给出，调用方不必再翻整份说明。 */
 export function commandUsage(argv: readonly string[]) {

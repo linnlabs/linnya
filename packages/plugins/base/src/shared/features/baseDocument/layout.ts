@@ -64,6 +64,8 @@ const columnSchema = z
     settings: columnFormat.optional(),
     // 列权限只在关掉时存：缺省就是允许 Agent 编辑，旧表不用迁移。
     agentEditable: z.literal(false).optional(),
+    // 仅活动布局投影这个只读标志，约束由宿主记录层持有。
+    unique: z.literal(true).optional(),
     // 状态列里 Agent 领任务时跳过的选项（例如“待分诊”）。只认待办类别，选项改到别的类别即失效。
     unclaimableOptionIds: z.array(id).min(1).optional(),
   })
@@ -144,6 +146,7 @@ function validateLayout(stored: boolean) {
     const check = (valid: boolean, message: string) => {
       if (!valid) ctx.addIssue({ code: 'custom', message });
     };
+    if (stored) check(layout.columns.every(c => c.unique === undefined), '唯一约束不写入文档布局');
     const fields = new Map(layout.columns.map(c => [c.columnId, c]));
     check(fields.size === layout.columns.length, '字段绑定重复');
     check(new Set(layout.views.map(v => v.id)).size === layout.views.length, '视图 ID 重复');

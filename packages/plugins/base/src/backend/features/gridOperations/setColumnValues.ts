@@ -56,6 +56,11 @@ export async function setColumnValues(
       code: result.code,
       message: result.message,
       ...(result.failedIndex !== null && { rowId: rows[result.failedIndex].rowId }),
+      ...(result.conflicts && {
+        issues: result.conflicts.flatMap(issue =>
+          issue.rowId ? [{ rowId: issue.rowId, code: result.code }] : []
+        ),
+      }),
     };
   const receipts = result.result.receipts;
   if (!receipts) throw new Error('原子批次缺少写入回执。');

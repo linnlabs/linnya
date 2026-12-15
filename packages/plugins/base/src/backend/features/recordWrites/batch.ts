@@ -1,3 +1,4 @@
+import { uniqueIssues, uniqueMessage, type UniqueIssue } from './uniqueConflicts';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { taskBindings } from '../tasks/bindings';
@@ -17,6 +18,12 @@ import { InputFailure, createChangePreparation } from './prepareChange';
 import { writeFailureMessage } from './writeFailureMessage';
 import { readableIssues } from '../inputIssues/readableIssues';
 
+class AtomicBatchRejection extends Error {
+  constructor(readonly rejection: Extract<SemanticRecordBatchResult, { kind: 'rejected' }>) {
+    super(rejection.failure.kind);
+  }
+}
+
 export type BatchMode = 'auto' | 'atomic' | 'chunked';
 export const atomicRowLimit = 500;
 export async function writeRowBatch(
@@ -35,6 +42,7 @@ export async function writeRowBatch(
 ) {
   let committed = 0,
     batches = 0;
+  let conflicts: UniqueIssue[] | undefined;
   const rejected = (
     failedIndex: number | null,
     failure: SemanticRecordWriteFailure | { kind: string; message: string; fieldId?: string },
@@ -42,7 +50,19 @@ export async function writeRowBatch(
   ) => ({
     ok: false as const,
     code: failure.kind,
-    message: 'message' in failure ? failure.message : writeFailureMessage(failure),
+    message:
+      'message' in failure
+        ? failure.message
+        : failure.kind === 'unique_conflict'
+          ? (conflicts?.[0]?.message ??
+            uniqueMessage(
+              runtime.access.records,
+              runtime.layoutFor(table),
+              failure.fieldId,
+              failure.conflictId
+            ))
+          : writeFailureMessage(failure),
+    ...(conflicts?.length && { conflicts }),
     committed,
     batches,
     firstUncommitted,
@@ -114,13 +134,39 @@ export async function writeRowBatch(
     }
     return result;
   }
+  // 有唯一约束时，不可将前一段永久提交后才发现后一段重复。仍按宿主上限分段，共用外层写锁。
+  function atomicChunks(
+    changes: readonly SemanticRecordChange[]
+  ): Extract<SemanticRecordBatchResult, { kind: 'rejected' }> | undefined {
+    try {
+      createWorkspaceWriteTransaction(runtime.db, () => {
+        for (let start = 0; start < changes.length; start += atomicRowLimit) {
+          const result = commit(changes.slice(start, start + atomicRowLimit));
+          if (result.kind === 'rejected')
+            throw new AtomicBatchRejection({
+              ...result,
+              changeIndex: result.changeIndex === null ? null : start + result.changeIndex,
+            });
+        }
+      })();
+    } catch (error) {
+      committed = 0;
+      batches = 0;
+      if (error instanceof AtomicBatchRejection) return error.rejection;
+      throw error;
+    }
+  }
   try {
     if (signal?.aborted) throw new InputFailure('cancelled', '命令已取消。');
     // 宿主接收已解析的记录操作，输入不合法时在启动导入前就给出文件行号。
     const changes = prepare(items);
-    const result = chunked
-      ? (await writeSemanticRecordChunks({ ...records, writeBatch: commit }, changes)).rejection
-      : commit(changes);
+    const result = !chunked
+      ? commit(changes)
+      : !checkpoint && runtime.layoutFor(table).columns.some(c => c.unique)
+        ? atomicChunks(changes)
+        : (await writeSemanticRecordChunks({ ...records, writeBatch: commit }, changes)).rejection;
+    if (result?.kind === 'rejected' && result.failure.kind === 'unique_conflict')
+      conflicts = uniqueIssues(runtime, table, runtime.layoutFor(table), changes);
     if (result?.kind === 'rejected')
       return rejected(
         result.changeIndex === null ? null : committed + result.changeIndex,

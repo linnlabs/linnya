@@ -84,7 +84,7 @@ export interface BaseCellWrite {
 }
 export type BaseCellWriteReceipt = BaseCommandReceipt<
   { readonly rowId: string; readonly columnId: string; readonly version: number },
-  'not_found' | 'version_conflict' | 'invalid_value'
+  'not_found' | 'version_conflict' | 'invalid_value' | 'unique_conflict'
 >;
 
 export interface BaseRowChange {
@@ -142,6 +142,7 @@ export type BaseGridChunkReceipt =
       readonly message: string;
       readonly rowId?: string;
       readonly columnId?: string;
+      readonly conflicts?: readonly BaseGridCellAddress[];
     };
 
 export interface BaseGridRowBatch {
@@ -150,7 +151,7 @@ export interface BaseGridRowBatch {
 }
 export type BaseRowBatchReceipt = BaseCommandReceipt<
   readonly { readonly rowId: string; readonly version: number }[]
->;
+> & { readonly conflicts?: readonly BaseGridCellAddress[] };
 export type BaseSetColumnRequest = BaseGridRowBatch & {
   readonly columnId: string;
   readonly value: JsonValue;

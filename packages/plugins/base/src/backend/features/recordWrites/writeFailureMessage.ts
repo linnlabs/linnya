@@ -6,6 +6,8 @@ import type { SemanticRecordWriteFailure } from '@plugin/backend/semanticRecords
  */
 export function writeFailureMessage(failure: SemanticRecordWriteFailure): string {
   switch (failure.kind) {
+    case 'unique_conflict':
+      return `字段 ${failure.fieldId} 的值已由记录 ${failure.conflictId} 使用。`;
     case 'revision_conflict':
       return `行 ${failure.id} 已被改过，当前版本 ${failure.currentRevision}；请重新读取这一行，确认内容后用当前版本重写。`;
     case 'claimed_by_other':

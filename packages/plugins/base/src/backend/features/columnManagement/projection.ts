@@ -1,6 +1,7 @@
 import { canSort, validGroup, viewFilter } from '../recordQuery/viewConditions';
 import { readSemanticTagNames } from '@plugin/backend/semanticTags';
 import {
+  createRecordUniquePort,
   createSemanticFieldPort,
   type SemanticFieldDefinition,
 } from '@plugin/backend/semanticFields';
@@ -56,13 +57,14 @@ export function presentedType(
 export function projectManagedLayout(
   db: PluginSqliteDatabasePort,
   projectId: string,
+  containerId: string,
   layout: BaseLayout
 ): BaseLayout {
   const tags = readSemanticTagNames(db, [
     ...new Set(layout.columns.flatMap(c => (c.tagId ? [c.tagId] : []))),
   ]);
   const fieldsByTag = new Map<string, Map<string, SemanticFieldDefinition>>();
-  return projectFields(layout, (tagId, id) => {
+  const projected = projectFields(layout, (tagId, id) => {
     let fields = fieldsByTag.get(tagId);
     if (!fields) {
       const tag = tags.get(tagId);
@@ -73,6 +75,9 @@ export function projectManagedLayout(
     }
     return fields.get(id);
   });
+  const unique = new Set(createRecordUniquePort(db, projectId, containerId).list());
+  for (const column of projected.columns) if (unique.has(column.columnId)) column.unique = true;
+  return projected;
 }
 export function projectFields(
   layout: BaseLayout,

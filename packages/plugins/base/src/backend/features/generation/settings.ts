@@ -39,6 +39,7 @@ export function checkSettings(
   settings: BaseGenerationSettings
 ) {
   const column = layout.columns.find(c => c.columnId === output);
+  if (column?.unique) throw new ColumnFailure('unique_unsupported', '设置生成列之前请先关闭“不允许重复”。');
   if (
     !column ||
     !isGenerationOutputType(column.type) ||

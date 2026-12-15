@@ -1,3 +1,4 @@
+import { uniqueIssues } from './uniqueConflicts';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { JsonValueSchema } from '@app/schemas';
@@ -84,10 +85,28 @@ export function upsertRows(
       );
       const changes = rows.map((row, i) => {
         index = i;
-        return prepare(row);
+        return prepare(row, i);
       });
+      // 匹配键以外也可能写入唯一字段，失败时要能按输入行、列找到整批冲突。
+      const conflicts = uniqueIssues(
+        runtime,
+        table,
+        layout,
+        changes.map(plan => plan.change),
+        field
+      );
+      if (conflicts.length)
+        return {
+          ok: false as const,
+          code: 'unique_conflict',
+          committed: 0,
+          failedIndex: conflicts[0].index,
+          fieldId: conflicts[0].fieldId,
+          message: conflicts[0].message,
+          conflicts,
+        };
       index = undefined;
-      const receipts = commitMatchedRows(runtime, changes, signal);
+      const receipts = commitMatchedRows(runtime, table, changes, signal);
       const createdCount = receipts.filter(r => r.op === 'add').length;
       const result = {
         committed: receipts.length,
@@ -114,6 +133,8 @@ export function upsertRows(
       failedIndex: index,
       fieldId: error.fieldId,
       message: index === undefined ? error.message : `第 ${index + 1} 项：${error.message}`,
+      ...(error instanceof MatchFailure &&
+        error.inputIndices && { inputIndices: error.inputIndices }),
       ...(error instanceof MatchFailure && error.rowIds && { rowIds: error.rowIds }),
     };
   }

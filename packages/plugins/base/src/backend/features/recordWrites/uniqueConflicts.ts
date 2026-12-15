@@ -1,0 +1,103 @@
+import { createRecordUniquePort } from '@plugin/backend/semanticFields';
+import type { SemanticRecordChange, SemanticRecordPort } from '@plugin/backend/semanticRecords';
+import type { BaseLayout } from '../baseDocument/layout';
+import type { BaseRowsFor } from '../rowWindow/runtime';
+import { recordTitle, titleField } from '../rowWindow/relationTitles';
+
+export function uniqueMessage(
+  records: SemanticRecordPort,
+  layout: BaseLayout,
+  fieldId: string,
+  conflictId: string
+) {
+  const row = records.read(conflictId);
+  const title = row && recordTitle(row, titleField(layout.columns));
+  const label = layout.columns.find(c => c.columnId === fieldId)?.label ?? fieldId;
+  return `列「${label}」不允许重复，已有记录「${title ?? '未命名记录'}」（${conflictId}）使用了这个值。`;
+}
+
+export interface UniqueIssue {
+  index: number;
+  rowId?: string;
+  fieldId: string;
+  conflictId?: string;
+  conflictIndex?: number;
+  message: string;
+}
+
+/** 分段粘贴和批量恢复的每个输入都有正式行 ID，向界面交付可直接定位的冲突格。 */
+export function conflictCells(issues: readonly UniqueIssue[]) {
+  return issues.flatMap(({ rowId, fieldId }) => (rowId ? [{ rowId, columnId: fieldId }] : []));
+}
+
+/** CSV 预检及批量失败定位。仅用于解释，写入仍由宿主的唯一键裁决。批内相同键的各行都列出。 */
+export function uniqueIssues(
+  runtime: ReturnType<BaseRowsFor>,
+  table: string,
+  layout: BaseLayout,
+  changes: readonly SemanticRecordChange[],
+  matchedField?: string
+) {
+  const issues: UniqueIssue[] = [];
+  const { records } = runtime.access;
+  for (const column of layout.columns) {
+    const fieldId = column.columnId;
+    if (!column.unique || fieldId === matchedField) continue;
+    const inputs = changes.flatMap<{ index: number; rowId: string | undefined; value: unknown }>(
+      (change, index) => {
+        if (change.kind === 'restore')
+          return [{ index, rowId: change.id, value: records.read(change.id)?.values[fieldId] }];
+        if (!('cells' in change) || !(fieldId in change.cells)) return [];
+        return [
+          {
+            index,
+            rowId: change.kind === 'set' ? change.id : undefined,
+            value: change.cells[fieldId].value,
+          },
+        ];
+      }
+    );
+    if (!inputs.length) continue;
+    const hits = createRecordUniquePort(runtime.db, runtime.projectId, table).lookup(
+      fieldId,
+      inputs.map(input => input.value)
+    );
+    const first = new Map<string, number>();
+    const reported = new Set<string>();
+    function pair(i: number, j: number) {
+      const { index, rowId } = inputs[i];
+      const other = inputs[j];
+      issues.push({
+        index,
+        rowId,
+        fieldId,
+        conflictId: other.rowId,
+        conflictIndex: other.index,
+        message: `列「${column.label ?? fieldId}」不允许重复，输入第 ${index + 1} 项与第 ${other.index + 1} 项重复。`,
+      });
+    }
+    hits.forEach((hit, i) => {
+      if (!hit) return;
+      const { index, rowId } = inputs[i];
+      if (hit.owner) {
+        if (hit.owner.id !== rowId)
+          issues.push({
+            index,
+            rowId,
+            fieldId,
+            conflictId: hit.owner.id,
+            message: uniqueMessage(records, layout, fieldId, hit.owner.id),
+          });
+        return;
+      }
+      const prior = first.get(hit.key);
+      if (prior === undefined) first.set(hit.key, i);
+      else {
+        if (!reported.has(hit.key)) pair(prior, i);
+        reported.add(hit.key);
+        pair(i, prior);
+      }
+    });
+  }
+  return issues;
+}

@@ -1,3 +1,4 @@
+import { uniqueIssues } from '../recordWrites/uniqueConflicts';
 import type { AgentWritePlan } from '../tasks/functions/taskRules';
 import { commitMatchedRows, matchingColumn, prepareMatchedRows } from '../recordWrites/matchRows';
 import { createHash } from 'node:crypto';
@@ -111,7 +112,7 @@ function* csvAgentRuleIssues(
     } catch (error) {
       if (!(error instanceof TaskFailure) && !(error instanceof InputFailure)) throw error;
       const j = columns.findIndex(column => column?.columnId === error.fieldId);
-      yield { row: i + 2, column: j >= 0 ? names[j] : '', reason: error.message };
+      yield { row: i + 2, column: j >= 0 ? names[j] : '', reason: error.message, code: error.code };
     }
   }
 }
@@ -147,7 +148,7 @@ function* csvRowIssues(
       badRows
     );
 }
-/** 匹配模式下，坏格、匹配冲突与写权限一并预检，按源行去重统计。新建的列在建好后才有正式 ID。 */
+/** 匹配导入或写到唯一字段时，批内冲突要跨整份文件统计。新建的列在建好后才有正式 ID。 */
 function matchCsv(
   runtime: Runtime,
   table: string,
@@ -159,44 +160,86 @@ function matchCsv(
   mapping: BaseCsvMapping,
   agent?: AgentCaller
 ) {
-  if (mapping.match === undefined) return;
-  const field = matchingColumn(layout, mapping.match).columnId;
+  const field =
+    mapping.match === undefined ? undefined : matchingColumn(layout, mapping.match).columnId;
+  if (!field && !planned.some(item => item.column?.unique)) return;
   const columns = planned.map(plan => (plan.match && plan.column ? plan.column : null));
   const keyIndex = columns.findIndex(column => column?.columnId === field);
-  if (keyIndex < 0)
+  if (field && keyIndex < 0)
     throw new InputFailure('invalid_match_column', 'CSV 必须包含并映射指定的匹配列。', field);
-  const issues = [...csvCellIssues(rows, planned, decode, mapping.percentPlain)];
+  const issues: BaseCsvPreview['issues'][number][] = [
+    ...csvCellIssues(rows, planned, decode, mapping.percentPlain),
+  ];
   const bad = new Set(issues.map(issue => issue.row));
-  const prepare = prepareMatchedRows(
-    runtime,
-    table,
-    layout,
-    field,
-    rows.map(row => row[keyIndex]),
-    agent?.conversationId
-  );
+  // 匹配使用解码后的数值与时刻。无效格沿用逐格问题，不参与键冲突统计。
+  const keyColumn = columns[keyIndex];
+  const prepare =
+    field && keyColumn
+      ? prepareMatchedRows(
+          runtime,
+          table,
+          layout,
+          field,
+          rows.map((row, i) =>
+            bad.has(i + 2)
+              ? null
+              : decode(keyColumn, row[keyIndex], mapping.percentPlain?.[names[keyIndex]])
+          ),
+          agent?.conversationId
+        )
+      : undefined;
+  const convert = createChangePreparation(runtime, table, layout);
+  const bindings =
+    !prepare && agent ? taskBindings(runtime.db, runtime.projectId, table, layout) : null;
   const valid: { row: number; plan: AgentWritePlan }[] = [];
   for (const [i, row] of rows.entries()) {
     if (bad.has(i + 2)) continue;
     try {
-      valid.push({
-        row: i + 2,
-        plan: prepare(csvRowItem(columns, names, row, decode, mapping.percentPlain).cells),
-      });
+      const item = csvRowItem(columns, names, row, decode, mapping.percentPlain);
+      if (prepare) valid.push({ row: i + 2, plan: prepare(item.cells, i) });
+      else {
+        const change = convert(item);
+        const plan = agent
+          ? guardAgentChange(change, layout, bindings, null, agent.conversationId, runtime)
+          : { change };
+        valid.push({ row: i + 2, plan });
+      }
     } catch (error) {
       if (!(error instanceof InputFailure || error instanceof TaskFailure)) throw error;
       const j = columns.findIndex(column => column?.columnId === error.fieldId);
-      issues.push({ row: i + 2, column: names[j < 0 ? keyIndex : j], reason: error.message });
+      issues.push({
+        row: i + 2,
+        column: names[j < 0 ? keyIndex : j],
+        reason: error.message,
+        code: error.code,
+      });
     }
   }
-  const createdCount = valid.filter(item => item.plan.change.kind === 'create').length;
+  const conflicts = uniqueIssues(
+    runtime,
+    table,
+    layout,
+    valid.map(item => item.plan.change),
+    field
+  );
+  const skipped = new Set(conflicts.map(c => c.index));
+  for (const issue of conflicts) {
+    const j = columns.findIndex(col => col?.columnId === issue.fieldId);
+    const reason =
+      issue.conflictIndex === undefined
+        ? issue.message
+        : `不允许重复，与 CSV 第 ${valid[issue.conflictIndex].row} 行重复。`;
+    issues.push({ row: valid[issue.index].row, column: names[j], reason, code: 'unique_conflict' });
+  }
+  const accepted = valid.filter((_, i) => !skipped.has(i));
+  const createdCount = accepted.filter(item => item.plan.change.kind === 'create').length;
   return {
-    valid,
+    valid: accepted,
     issues: issues.sort((a, b) => a.row - b.row),
     counts: {
       createdCount,
-      updatedCount: valid.length - createdCount,
-      conflictCount: rows.length - valid.length,
+      updatedCount: accepted.length - createdCount,
+      conflictCount: rows.length - accepted.length,
     },
   };
 }
@@ -361,6 +404,7 @@ export async function importCsv(
           committed: 0,
           total: rows.length,
           ...matched?.counts,
+          ...('code' in issue && typeof issue.code === 'string' && { code: issue.code }),
           failedRow: issue.row,
           message: reason,
           skipped: [],
@@ -409,6 +453,7 @@ export async function importCsv(
       }
       const written = commitMatchedRows(
         runtime,
+        table,
         plan.valid.map(item => item.plan),
         signal
       );
@@ -445,7 +490,7 @@ export async function importCsv(
     ])
     .parse(JSON.parse(state.mapping));
   const { ids, skipped, ...counts } = stored;
-  if (req.match !== undefined)
+  if ('createdCount' in counts)
     return {
       ok: true as const,
       committed: state.committed,
@@ -507,6 +552,7 @@ export async function importCsv(
         committed: saved.parse(read()).committed,
         ...receipt,
         ...createdReceipt(),
+        code: result.code,
         message: result.message,
         failedRow:
           result.failedIndex === null ? null : valid[state.committed + result.failedIndex].row,

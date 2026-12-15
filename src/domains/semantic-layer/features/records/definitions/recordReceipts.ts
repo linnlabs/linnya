@@ -3,6 +3,7 @@ import { SemanticTargetSchema } from '@app/schemas/semantic-field-values';
 
 export { SemanticRecordGeneratedSourceSchema as generatedSource, SemanticRecordCellSourceSchema as cellSource } from '@app/schemas/semantic-field-values';
 const failure = z.union([
+  z.object({ kind: z.literal('unique_conflict'), id: z.string(), fieldId: z.string(), conflictId: z.string() }),
   z.object({ kind: z.enum(['revision_conflict','claimed_by_other','claim_revoked']), id: z.string(), currentRevision: z.number() }),
   z.object({
     kind: z.literal('assertion_failed'),

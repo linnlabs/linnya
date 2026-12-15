@@ -7,7 +7,7 @@ import { assertPluginRuntimeEnabled } from './pluginRuntime';
 import { publishWorkspaceDocumentUpdated, Logger } from './workspaceRuntime';
 import type * as Contract from '@linnya/plugin-host-contract/backend/semanticFields';
 import { documentHookConnection } from '../../app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
-import { createSemanticFieldPort as openFields } from '../../app-hosts/linnya/application/semantic-schema';
+import { createSemanticFieldPort as openFields, createRecordUniquePort as openUnique } from '../../app-hosts/linnya/application/semantic-schema';
 import { runPluginRecordWrite } from '../../app-hosts/linnya/application/semantic-records/orchestration/pluginRecordActor';
 import { requirePluginHostDatabase } from './pluginHostDatabase';
 
@@ -38,6 +38,11 @@ export const createSemanticFieldPort: typeof Contract.createSemanticFieldPort = 
     confirmType: bind(fields.confirmType),
     undo: bind(fields.undo),
   };
+};
+
+export const createRecordUniquePort: typeof Contract.createRecordUniquePort = (database, projectId, containerId) => {
+  const port = openUnique(requirePluginHostDatabase(database, 'Semantic fields'), projectId, containerId);
+  return { ...port, set: (...args) => runPluginRecordWrite(() => port.set(...args)) };
 };
 
 export const runRendererFieldWork: typeof Contract.runRendererFieldWork = async (

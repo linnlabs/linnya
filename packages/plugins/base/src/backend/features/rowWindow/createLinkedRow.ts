@@ -1,3 +1,4 @@
+import { uniqueMessage } from '../recordWrites/uniqueConflicts';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import type {
   BaseCreateLinkedRow,
@@ -55,6 +56,8 @@ export function createLinkedRow(
               { ...create, cells: { ...create.cells, [targetBindings.status.columnId]: { value: optionFor(targetBindings, 'todo') } } }
             : create
       );
+      if (created.kind === 'unique_conflict')
+        throw new InputFailure(created.kind, uniqueMessage(records, target, created.fieldId, created.conflictId));
       if (created.kind !== 'written') throw new InputFailure(created.kind, '未能在关联表中新建记录。');
       const targetRowId = created.receipt.id;
       // 版本冲突或已有边失效须撤销刚建的目标，因此失败穿出同一写事务后再转回执。

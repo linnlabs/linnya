@@ -109,7 +109,8 @@ const writtenRows = z.strictObject({
   ok: z.literal(true),
   result: z.array(z.strictObject({ rowId: id, version })),
 });
-export const rowBatchSchema = z.discriminatedUnion('ok', [rowFailure, writtenRows]);
+const batchFailure = rowFailure.extend({ conflicts: z.array(address).optional() });
+export const rowBatchSchema = z.discriminatedUnion('ok', [batchFailure, writtenRows]);
 export const setColumnResult = z.discriminatedUnion('ok', [
   failure.extend({ rowId: id.optional(), issues: z.array(z.strictObject({ rowId: id, code: id })).optional() }),
   writtenRows,
@@ -130,7 +131,7 @@ export const pasteReceiptSchema = z.discriminatedUnion('ok', [
 ]);
 
 export const chunkReceiptSchema = z.discriminatedUnion('ok', [
-  rowFailure.extend({ committedRows: version, rowId: id.optional(), columnId: id.optional() }),
+  batchFailure.extend({ committedRows: version, rowId: id.optional(), columnId: id.optional() }),
   z.strictObject({ ok: z.literal(true), result: z.strictObject({ committedRows: version }) }),
 ]);
 

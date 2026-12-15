@@ -184,7 +184,7 @@ export async function executeBaseCommand(
       ? { ok: true as const, result }
       : {
           ok: false as const,
-          code: 'csv_import_failed',
+          code: 'code' in result && typeof result.code==='string'?result.code:'csv_import_failed',
           message: result.message ?? '导入失败',
           result,
         };

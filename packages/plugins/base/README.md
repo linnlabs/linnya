@@ -186,9 +186,9 @@
 
 `linnya-base --help` 列出三组命令、可用参数、视图与操作文件的 JSON 示例和失败回执的读法。`read structure` 读取本表绑定和布局修订。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read view` 取单个视图与布局修订，`read groups` 列出当前视图的组键与计数，`read find` 分页返回命中行号，`matches` 另给每个命中的行 ID、行版本 `version` 和标题，`--field` 可用列名或字段 ID。`read rows`、`read find` 可用 `--group-key` 指定返回的 JSON 组键。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write delete` 把行移入回收站。活动窗口随即移除这行，`read row` 仍可按 ID 读取其 `inTrash`、值、位置和新版本。`write restore` 用该版本恢复原行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
 
-按编号同步时，用 `write upsert TABLE --key 列 --file conversation:/rows.json [--idempotency-key 键]`。文件是和 `write add` 相同的一行格值或这样的行数组。匹配列只能是已有的普通文本列（不含生成列），接受字段 ID 或唯一列名。按整表活动行精确比较原文，区分大小写、空格和前导零。空白键、同批重复键或一键命中多条都会拒绝，`ambiguous_match` 的 `rowIds` 给出全部命中行。没有匹配就新增，唯一匹配就只写传入的列，沿用普通写入的权限、任务和领取规则。提交在同一写事务中完成，`createdCount`、`updatedCount` 与按输入顺序排列的 `receipts`（`id`、`revision`、`op`）说明结果。传幂等键时，插件在 `base_upsert_receipts` 按表和对话保存成功回执。同键同内容重放原回执，换内容返回 `idempotency_conflict`。这不限制其他写入重复编号。
+按编号同步时，用 `write upsert TABLE --key 列 --file conversation:/rows.json [--idempotency-key 键]`。文件是和 `write add` 相同的一行格值或这样的行数组。匹配列接受字段 ID 或唯一列名。普通文本列按整表活动行精确比较原文，区分大小写、空格和前导零。开启[不允许重复](#列的不允许重复)的列直接查唯一键，比较规则与写入一致。空白键、同批重复键或一键命中多条都会拒绝，`ambiguous_match` 的 `rowIds` 给出全部命中行。没有匹配就新增，唯一匹配就只写传入的列，沿用普通写入的权限、任务和领取规则。提交在同一写事务中完成，`createdCount`、`updatedCount` 与按输入顺序排列的 `receipts`（`id`、`revision`、`op`）说明结果。传幂等键时，插件在 `base_upsert_receipts` 按表和对话保存成功回执。同键同内容重放原回执，换内容返回 `idempotency_conflict`。未开启唯一约束时，其他写入仍可以重复编号。
 
-视图规格、补丁、新行和批量操作从 `conversation:/` 文件读取。`write batch` 默认在 500 项以内一次原子提交，超过 500 项或显式 `--mode chunked` 时使用宿主的 `writeSemanticRecordChunks`。它每批至多写 50 项，批间释放写锁并等待至少 5 毫秒。导入先校验文件与列值，输入错误在首次写入前返回。开始分批后，每次等待结束都会再核对表归属、字段绑定和追加位置。发生业务拒绝时返回失败项下标和首个未提交下标，已提交的前缀保留。单批成功返回按输入顺序排列的行 ID 与版本，大文件分批成功返回批数和总项数。每个已提交批次向订阅中的页面推送一次变更集合。
+视图规格、补丁、新行和批量操作从 `conversation:/` 文件读取。开启唯一约束的表上，`write batch` 和一次 `writeCellChunks` 请求按宿主上限分段，所有段共用一个事务，以免后续重复造成部分写入。显式允许部分提交的 Renderer 传输仍会拆为多次请求，不能跨请求撤回。其他表的 `write batch` 默认在 500 项以内一次原子提交，超过 500 项或显式 `--mode chunked` 时使用宿主的 `writeSemanticRecordChunks`。它每批至多写 50 项，批间释放写锁并等待至少 5 毫秒。导入先校验文件与列值，输入错误在首次写入前返回。开始分批后，每次等待结束都会再核对表归属、字段绑定和追加位置。发生业务拒绝时返回失败项下标和首个未提交下标，已提交的前缀保留。单批成功返回按输入顺序排列的行 ID 与版本，大文件分批成功返回批数和总项数。每个已提交批次向订阅中的页面推送一次变更集合。
 
 [命令集成测试](../__tests__/baseCli.sqlite.integration.test.ts) 经宿主的 CLI bridge 和会话文件暂存，从预置字段的项目文档库与记录内存合同读写，核对 5,000 行报价分批后的次序、视图投影、版本冲突与失败回滚。[窗口集成测试](../__tests__/baseRowWindows.sqlite.integration.test.ts) 覆盖 Renderer 请求经插件 IPC 到达同一记录端口和提交后的推送。[视图集成测试](../__tests__/baseViews.sqlite.integration.test.ts) 覆盖布局与引用预览。
 
@@ -251,6 +251,14 @@
 CLI 在其 Host 调用范围内为语义记录端口登记实际写入。批量记录、整列设值、CSV 导入、复制记录、关联新建和任务状态写入共用这条路径。复制列产生的新格也计入审阅。字段改型沿用字段定义与改型回执。
 
 插件迁移使用 `base_agent_review_groups` 保存执行者、run ID、写入版本和改动计数，`base_agent_review_records` 按记录保存改动和查看状态。`node_id` 和 `group_id` 标识审阅组，`node_id` 和 `source_key` 确保同表同来源只有一个未完成组。审阅事实与该次记录写入一起提交。行窗口推送触发摘要刷新，查看与完成审阅通过 `base:agent-review-changed` 通知打开的页面重读组状态。
+
+## 列的不允许重复
+
+`structure column-unique TABLE FIELD 布局revision on|off [--tag 标签ID]` 和 `columnOperations.apply` 的 `kind: 'unique'` 共用入口。请求包含 `containerId`、`columnId`、`expectedLayoutRevision`、布尔值 `unique`。成功返回 `columnId`、`revision`、`unique` 和空的 `changeId`。设置可直接开关，相同设置不升版本。`read structure` 与活动布局中只有开启的列带 `unique: true`。规则只保存在宿主的[记录唯一约束](../../../src/domains/semantic-layer/README.md#记录唯一约束)中，按容器和字段隔离，布局只投影。人和有该列编辑权限的 Agent 都能改。
+
+文字、数字、网址、电话、邮箱、日期和时刻可开启，其他列返回 `unique_unsupported`。金额和比例通常重复且显示值会舍入，不作为编号。自动编号由宿主单独分配。生成列与此开关互斥。空值与纯空白不占用，文字忽略首尾空格和全半角，只有邮箱同时忽略大小写。时刻按绝对毫秒比较。开关不改已有值。开启有重复时返回 `duplicate_values`，`duplicates.count` 是每个值除第一行外的重复行数之和，`samples` 最多五项，每项带 `value`、`rowId`、`conflictId`。
+
+单格和恢复冲突返回 `unique_conflict`，说明带占用者标题与 ID。批量回执的 `conflicts` 用从零开始的 `index`、`fieldId` 和已有的 `rowId` 定位，`conflictIndex` 指向同批另一项，`conflictId` 指向已有记录。普通粘贴和填充在 `cells` 标识冲突格和随之回滚的格。`writeCellChunks` 和 `restoreRows` 的失败回执在 `conflicts` 列出冲突格的 `rowId` 和 `columnId`。撤销、重做按当前约束写回，冲突整批拒绝。回收释放占用，恢复须重新取得。复制行留空，复制整份文档独立复制开关与键。复制单列默认关闭。字段软删除保留约束，撤回删除继续使用。改型和撤回在提交时重查，值合并则整次撤回，目标类型不支持时先关闭约束。
 
 ## 列权限
 
@@ -353,7 +361,7 @@ AI 列从依据列的列头菜单创建：文字类列可建文字或图片生�
 
 命令行 `csv preview` 的 `issues` 最多列出 20 个问题，`issuesTotal` 是问题总数，`issuesTruncated` 表示列表是否截断。同一行可能有多个问题。
 
-命令行 `csv preview` 和 `csv import` 可同时加 `--match 列`，匹配规则与 `write upsert` 相同，`--key` 仍是导入幂等键。匹配列必须已映射，留空的格会清空已有值，未映射的列保持原样。`createdCount`、`updatedCount`、`conflictCount` 按行统计可新增、可更新和无法写入的记录（包括无效格、权限和任务规则冲突）。严格模式有问题不写，`--skip-invalid` 跳过问题行。匹配导入在一个事务重新检查当前表并写入，期间没有其他写入插队。从预检到导入之间若数据有变，以导入时为准。常规追加仍按批次断点续写。
+命令行 `csv preview` 和 `csv import` 可同时加 `--match 列`，匹配规则与 `write upsert` 相同，`--key` 仍是导入幂等键。匹配列必须已映射，留空的格会清空已有值，未映射的列保持原样。`createdCount`、`updatedCount`、`conflictCount` 按行统计可新增、可更新和无法写入的记录（包括无效格、权限和任务规则冲突）。严格模式有问题不写，`--skip-invalid` 跳过问题行。匹配导入在一个事务重新检查当前表并写入，期间没有其他写入插队。从预检到导入之间若数据有变，以导入时为准。追加涉及唯一列时也会预检整份文件并在同一事务提交，同批重复的各行都算冲突，`--skip-invalid` 可跳过。其他追加仍按批次断点续写。
 
 空表引导中的「导入 CSV」直接打开文件选择与预览弹窗，也可以从表文档右上角的菜单导入或导出。选择「导出 CSV」或 `linnya-base csv export TABLE [--view VIEW]`。导出固定筛选、排序及可见列顺序，分页中如果视图或记录版本变化就停止并提示重试。文件以 UTF-8 BOM 开头。CLI 将它写到当前会话并返回定位符，导入也接受无 BOM 的文件。导入已有表时先选文件预览，或用 `csv preview TABLE --file conversation:/rows.csv`。按目标表的列名精确匹配，预检给出字段类型、前 20 行、无效格总数及前 20 个问题。已匹配表头可以改映到本表另一列或跳过。未知表头可以新建文字、数字、日期、单选或多选列，选择项从文件值生成。Agent 从 CLI 导入任务表时，预检还按导入时的同一套任务规则逐行检查：写了禁止编辑的列、新登记时状态不是待办选项、更新时违反任务或领取规则都会给出行号和列。界面上的人导入不受这些规则限制。勾选跳过坏行后只导入可解析的整行，完成清单逐行给出含表头在内的记录序号及原因。语法损坏或列数不齐的文件仍须先修正。重复表头及列数不一致会报错。CSV 表头与目标列名不同的情况下，CLI 预检和导入均可传 `--fields '{"原表头":"目标字段ID"}'`。目标 ID 为 `null` 表示跳过。`--create-types` 接收表头到新列类型的 JSON 映射，`--percent-plain` 指定写进百分比列的表头里不带 % 的数怎么读（见下表“百分比”）。`--skip-invalid` 返回 `skipped` 清单，`committed` 只计实际写入；CLI 导入的回执还用 `created` 按 CSV 行号列出这次调用新写的行 ID，供随后建关联，超过 500 行时只给首尾各 10 行和 `createdTotal`、`createdOmitted`，免得一万行的清单撑满 Agent 的上下文；CLI 预检的示例单格超过 200 字截断；相同文件、选项与幂等键可继续未完成的批次。
 
@@ -414,7 +422,7 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 ### 复制行
 
-`write duplicate TABLE ROW VERSION` 与界面的 `source.operations.duplicateRow({containerId,rowId,expectedVersion})` 在同一写事务中核对源行并将副本插在其后。历史相邻行的位置键没有间隙时，副本追加到表尾。普通值、关联目标和图片资产沿用原值。有生成来源的生成列沿用模型与依据摘要，无需重新生成。新记录有独立的身份、版本和活动历史。任务表沿用指派字段，在第一个待办选项重新开始（Agent 复制时按登记规则落到“不可领取”的待办选项），领取者为空。Agent 复制时不允许它编辑的列在副本里留空。源行被回收或版本过期时返回失败，整次复制不写入。
+`write duplicate TABLE ROW VERSION` 与界面的 `source.operations.duplicateRow({containerId,rowId,expectedVersion})` 在同一写事务中核对源行并将副本插在其后。历史相邻行的位置键没有间隙时，副本追加到表尾。开启“不允许重复”的列留空。其余普通值、关联目标和图片资产沿用原值。有生成来源的生成列沿用模型与依据摘要，无需重新生成。新记录有独立的身份、版本和活动历史。任务表沿用指派字段，在第一个待办选项重新开始（Agent 复制时按登记规则落到“不可领取”的待办选项），领取者为空。Agent 复制时不允许它编辑的列在副本里留空。源行被回收或版本过期时返回失败，整次复制不写入。
 
 ### 分组、列格式和统计
 

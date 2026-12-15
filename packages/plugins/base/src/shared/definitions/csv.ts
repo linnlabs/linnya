@@ -33,7 +33,7 @@ export interface BaseCsvPreview {
   readonly createdCount?: number;
   readonly updatedCount?: number;
   readonly conflictCount?: number;
-  readonly issues: readonly { row: number; column: string; reason: string }[];
+  readonly issues: readonly { code?: string; row: number; column: string; reason: string }[];
 }
 export interface BaseCsvImportRequest extends BaseCsvMapping {
   readonly skipInvalidRows?: boolean;

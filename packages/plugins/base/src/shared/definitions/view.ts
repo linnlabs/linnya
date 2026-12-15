@@ -71,4 +71,17 @@ export interface BaseView {
 
 export type BaseCommandReceipt<Result, Code extends string = string> =
   | { readonly ok: true; readonly result: Result }
-  | { readonly ok: false; readonly code: Code; readonly message: string };
+  | {
+      readonly ok: false;
+      readonly code: Code;
+      readonly message: string;
+      readonly duplicates?: {
+        readonly fieldId: string;
+        readonly count: number;
+        readonly samples: readonly {
+          readonly value: string;
+          readonly rowId: string;
+          readonly conflictId: string;
+        }[];
+      };
+    };

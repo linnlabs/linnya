@@ -209,6 +209,19 @@ export function parseColumnCommand(
         }),
       };
     }
+    case 'structure column-unique': {
+      const { positionals, values } = parseArgs({ args, allowPositionals: true, options: tagOption });
+      const [table, columnId, expectedLayoutRevision, mode] = readPositionals(
+        z.tuple([id, id, revision, z.enum(['on', 'off'])]), positionals
+      );
+      return {
+        kind: 'column', table,
+        message: containerId => ({
+          op: 'columnChange',
+          request: { kind: 'unique', containerId, columnId, tagId: values.tag, expectedLayoutRevision, unique: mode === 'on' },
+        }),
+      };
+    }
     case 'structure column-access':
     case 'structure column-gate': {
       // 这两项只给界面上的人改；命令仍然解析，好让 Agent 得到明确的 user_interface_required，而不是“未知命令”。

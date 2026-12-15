@@ -1,3 +1,4 @@
+import { RecordUniqueConflict } from './recordUniqueKeys';
 import { createRecordFieldDuplicator } from './duplicateRecordField';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { callingConversation, createRecordActivity } from './recordActivity';
@@ -124,6 +125,7 @@ export function createSqliteRecordPort(
             );
       return { kind: 'written', receipt };
     } catch (error) {
+      if (error instanceof RecordUniqueConflict) return error.failure;
       if (!(error instanceof SemanticLayerError)) throw error;
       if (change.kind === 'create' && error.code === 'unknown_tag') return {kind:'container_unavailable',containerId:change.containerId};
       const fieldId = error.details?.fieldId;
@@ -196,7 +198,12 @@ export function createSqliteRecordPort(
     }
     let revision = row.revision;
     if (inTrash !== (change.kind === 'trash')) {
-      revision = setRecordTrashState(db,layer,project,id,revision,change.kind);
+      try {
+        revision = setRecordTrashState(db,layer,project,id,revision,change.kind);
+      } catch (error) {
+        if (error instanceof RecordUniqueConflict) return error.failure;
+        throw error;
+      }
     }
     return { kind: 'written', receipt: { id, revision } };
   }

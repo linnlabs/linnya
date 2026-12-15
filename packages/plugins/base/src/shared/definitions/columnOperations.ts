@@ -164,6 +164,7 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
         readonly confirmation: BaseColumnConfirmation;
       })
   | { readonly kind: 'undo'; readonly containerId: string; readonly changeId: string }
+  | (BaseColumnTarget & { readonly kind: 'unique'; readonly unique: boolean })
   /** 列权限。只有界面上的人能改，否则 Agent 能自己给自己放权。 */
   | (BaseColumnTarget & { readonly kind: 'agentAccess'; readonly agentEditable: boolean })
   /** 状态列里领任务时跳过的待办选项；空数组清除。算状态列的设置，Agent 能否改跟着状态列的权限走。 */
@@ -178,6 +179,7 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
   | (BaseColumnTarget & { readonly kind: 'approvalGate'; readonly value: string | true | null })
 );
 export interface BaseColumnChangeResult {
+  readonly unique?: boolean;
   readonly columnId: string;
   readonly revision: number;
   /** 新建字段与已撤回的操作没有可撤回批次。 */

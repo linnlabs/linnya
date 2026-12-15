@@ -39,7 +39,7 @@ export type { HostSchemaMigration, MigrationFunction } from './types';
 export const HOST_SCHEMA_BASELINE_VERSION = 61;
 
 /** 当前 Host Schema 版本。修改既有表或数据语义时必须递增。 */
-export const SCHEMA_VERSION = 88;
+export const SCHEMA_VERSION = 89;
 
 /**
  * v61 基线之后的受支持迁移。
@@ -104,4 +104,6 @@ export const migrations: readonly HostSchemaMigration[] = [
       }
     },
   },
+  // 旧宿主不会维护唯一键。由语义层建空表，已有字段默认没有约束。
+  { fromVersion: 88, migrate() {} },
 ];

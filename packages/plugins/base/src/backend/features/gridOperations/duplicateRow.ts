@@ -39,7 +39,7 @@ export function duplicateRow(
       for (const col of layout.columns) {
         const id = col.columnId;
         // 复制行与新增行一样，由 Host 在同一次写入分配新的编号。
-        if (generated.has(id)) continue;
+        if (generated.has(id) || col.unique) continue;
         if (id === tasks?.status.columnId) {
           cells[id] = { value: agent ? registrationOption(tasks) : optionFor(tasks, 'todo') };
           continue;

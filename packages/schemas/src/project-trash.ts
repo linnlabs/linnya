@@ -61,6 +61,7 @@ export const ProjectTrashResultSchema = z.discriminatedUnion('kind', [
     name: z.string(),
     parentId: id.nullable(),
   }),
+  z.object({ kind: z.literal('unique_conflict'), id, fieldId: id, conflictId: id, message: z.string() }),
   z.object({ kind: z.literal('restore_document_first'), documentId: id }),
   z.object({ kind: z.literal('cancelled') }),
   z.object({ kind: z.literal('not_found') }),

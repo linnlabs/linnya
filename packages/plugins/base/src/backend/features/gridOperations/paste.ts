@@ -1,3 +1,4 @@
+import { conflictCells, uniqueIssues } from '../recordWrites/uniqueConflicts';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { JsonValueSchema, type JsonValue } from '@app/schemas';
@@ -66,6 +67,7 @@ export async function pasteCellChunks(
   return {
     ok: false,
     committedRows: batch.committed,
+    ...(batch.conflicts && { conflicts: conflictCells(batch.conflicts) }),
     code: batch.code,
     message: batch.message,
     rowId: batch.failedIndex === null ? undefined : grouped.rows[batch.failedIndex].rowId,
@@ -95,12 +97,19 @@ export function pasteCells(
   confirmation?: GridClaimConfirmation
 ): BaseGridPasteReceipt {
   const problems = new Map<string, InputFailure>();
+  const duplicates = new Map<string, Set<string>>();
   function reject(code: string, message: string): BaseGridPasteReceipt {
     return {
       ok: false,
       code,
       message,
       cells: cells.map(({ rowId, columnId }) => {
+        if (duplicates.size)
+          return {
+            rowId,
+            columnId,
+            code: duplicates.get(rowId)?.has(columnId) ? 'unique_conflict' : 'rolled_back',
+          };
         const issue = problems.get(rowId);
         const failed = issue && (!issue.fieldId || issue.fieldId === columnId);
         return {
@@ -147,6 +156,16 @@ export function pasteCells(
           if (!(error instanceof InputFailure)) throw error;
           problems.set(row.rowId, error);
         }
+      }
+      const conflicts = uniqueIssues(runtime, table, layout, changes);
+      if (conflicts.length) {
+        for (const { rowId, fieldId } of conflicts) {
+          if (!rowId) continue;
+          const fields = duplicates.get(rowId) ?? new Set<string>();
+          fields.add(fieldId);
+          duplicates.set(rowId, fields);
+        }
+        return reject('unique_conflict', conflicts[0].message);
       }
       // 先报所有真实冲突，整批可写时才请求一次确认。屏幕外的行也按数据库中的领取状态判断。
       if (!problems.size) {

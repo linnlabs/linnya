@@ -66,3 +66,16 @@ export declare function createSemanticFieldPort(database: PluginSqliteDatabaseLi
 export declare function runRendererFieldWork(database: PluginSqliteDatabaseLike, event: unknown, payload: unknown): Promise<unknown>;
 export type PluginFieldWorkerEntry = (database: import('./toolRuntime').PluginSqliteDatabasePort,
   payload: unknown, recordChange: import('./documentChange').BackendPluginDocumentChangeRecorder) => unknown;
+
+/** 约束只作用于当前项目的指定容器，字段定义仍可由多个标签共享。 */
+export interface SemanticRecordUniquePort {
+  list(): readonly string[];
+  /** 传 null 解除。返回是否有变更，已有冲突时整次撤回并抛出 duplicate_values。 */
+  set(tagId: string, fieldId: string, rule: { ignoreCase: boolean } | null): boolean;
+  /** 与输入同序。空值返回 null，非空交回实际比较键和可选的现有记录。 */
+  lookup(fieldId: string, values: readonly unknown[]): readonly ({
+    readonly key: string;
+    readonly owner: { readonly id: string; readonly revision: number } | null;
+  } | null)[];
+}
+export declare function createRecordUniquePort(database: PluginSqliteDatabaseLike, projectId: string, containerId: string): SemanticRecordUniquePort;

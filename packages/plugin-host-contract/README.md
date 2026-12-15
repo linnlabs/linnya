@@ -83,6 +83,8 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 
 数字改为文字时，可在 `previewType` 与 `confirmType` 或 `withTypeConfirmation` 的 `numberToText` 参数传入相同的 `SemanticNumberToText` 纯函数。它只接收数字，按发起方规则转换工作区内该字段的全部已填值和标签默认值。样例的 `to` 展示转换结果，确认时逐格复核整列结果。省略时沿用普通数字写法。函数在执行字段操作的线程中创建，不随预览回执传输。
 
+`@plugin/backend/semanticFields` 的 `createRecordUniquePort` 按数据库、项目和容器打开。`list` 返回开启唯一约束的字段 ID，`set` 接受标签 ID、字段 ID 和带 `ignoreCase` 的规则，传 `null` 解除，返回是否改变。`lookup` 按输入顺序返回比较键和占用记录的 ID 与修订，空值返回 `null`。启用时重复报 `duplicate_values`，不支持的存储报 `unique_unsupported`。记录写入与恢复冲突返回 `unique_conflict`，带 `id`、`fieldId`、`conflictId`。见[记录唯一约束](../../src/domains/semantic-layer/README.md#记录唯一约束)。
+
 字段端口支持八种基础存储及对象引用、资产引用、执行者、周期。创建对象引用字段可以指定目标标签。改型到对象引用时，`confirmType` 与 `withTypeConfirmation` 的最后一个参数 `targetTagId` 指定目标标签，校验与新建相同：必须是活动标签，其他目标类型传了就返回 `invalid_definition`。省略时不限目标，与原有调用一致。目标不影响值的转换，预览不需要它；撤回改型会恢复改型前的目标。改型到结构存储时，已填的异类值计入预览的清空数；结构值转文本保留完整 JSON。标签可按插件命名空间读写角色与字段 ID 的绑定。字段创建者及按稳定选项 ID 查询的创建者来自宿主上下文，旧定义可能没有记录。
 
 - 窗口限定一个活动容器，支持手动顺序或一至三个标量字段排序、按字段投影和双向翻页。每列的空值在升降序均排最后，全列并列时按行位置和 ID 升序。总数和从零开始的行定位各自带读取水位。定位命中后用 `at` 读取包含该行的一窗。游标绑定项目、查询、排序及数据、字段定义、容器顺序水位。收到 `repaginate` 时丢弃该查询的旧锚点，重新取窗。

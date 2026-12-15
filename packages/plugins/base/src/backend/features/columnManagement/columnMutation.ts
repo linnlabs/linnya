@@ -10,9 +10,9 @@ import { tableTag } from './tableTag';
 import { placeColumn } from './placeColumn';
 import { saveDisplaySnapshot } from './displaySnapshot';
 import { readSemanticTagNames } from '@plugin/backend/semanticTags';
-import { activeGeneration, presentedType } from './projection';
+import { activeGeneration, presentedType, projectManagedLayout } from './projection';
 import { randomUUID } from 'node:crypto';
-import { createSemanticFieldPort, type SemanticFieldPort } from '@plugin/backend/semanticFields';
+import { createRecordUniquePort, createSemanticFieldPort, type SemanticFieldPort } from '@plugin/backend/semanticFields';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import type { BaseCommandReceipt } from '../../../shared/definitions/view';
@@ -123,6 +123,13 @@ type Mutation = Exclude<BaseColumnMutation, { kind: 'duplicate' }>
   | (Extract<BaseColumnMutation, { kind: 'duplicate' }> & { duplicateField: DuplicateField });
 
 type Prepared = { confirm?: () => ReturnType<SemanticFieldPort['confirmType']>; undo?: () => ReturnType<SemanticFieldPort['undo']> };
+
+/** 只有适合作身份或编号的值才支持唯一。金额和比例允许重复，显示精度也会隐藏差异。 */
+function uniqueRule(type: BaseColumnTypeId, generated: boolean) {
+  if (generated || !['text', 'number', 'phone', 'url', 'email', 'date', 'datetime'].includes(type))
+    throw new ColumnFailure('unique_unsupported', '此列类型不支持“不允许重复”。改型前请先关闭该设置。');
+  return { ignoreCase: type === 'email' };
+}
 
 function mutate(
   db: PluginSqliteDatabasePort,
@@ -266,6 +273,17 @@ function mutate(
     };
   }
   const { col, field, fields, tagId } = resolveField(db, projectId, layout, request);
+  if (request.kind === 'unique') {
+    const type = presentedType(col, field);
+    const rule = uniqueRule(type, !!activeGeneration(col, type));
+    const changed = createRecordUniquePort(db, projectId, table).set(tagId, field.id, request.unique ? rule : null);
+    return {
+      // 旧字段首次管理时随布局明确其标签，约束本身只保存在记录层。
+      layout: col.tagId ? layout : { ...layout, columns: layout.columns.map(c => c === col ? { ...c, tagId } : c) },
+      changed,
+      result: { columnId: field.id, unique: request.unique, changeId: null },
+    };
+  }
   if (request.kind === 'duplicate') {
     const active = readLayout(db, table);
     const original = active.columns.find(c => c.columnId === field.id);
@@ -449,7 +467,19 @@ export function applyColumnMutation(
         projectId,
         request.containerId,
         request.expectedLayoutRevision,
-        layout => mutate(db, projectId, layout, request, prepared),
+        layout => {
+          const updated = mutate(db, projectId, layout, request, prepared);
+          if (request.kind === 'confirm' || request.kind === 'undo') {
+            // 同存储的改型不进宿主改型流程。邮箱与普通文字切换时也要在同一事务重新判重。
+            const active = projectManagedLayout(db, projectId, request.containerId, updated.layout);
+            const column = active.columns.find(c => c.columnId === updated.result.columnId);
+            if (column?.unique && column.tagId)
+              createRecordUniquePort(db, projectId, request.containerId).set(
+                column.tagId, column.columnId, uniqueRule(column.type, !!column.generation)
+              );
+          }
+          return updated;
+        },
         recordChange
       );
       return { ...saved.result, revision: saved.layout.revision };

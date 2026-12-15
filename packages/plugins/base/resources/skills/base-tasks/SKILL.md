@@ -38,4 +38,4 @@ metadata:
 
 **别的对话领着的行**只能补任务说明或改没有任务角色的列，其余返回 `already_claimed`。状态列允许 Agent 编辑时，普通写入可改为暂停、阻塞、待办、取消或完成等选项。进入进行中须用 `task claim`，进入待审核须用 `task submit` 附交付说明（`task_action_required`）。本人离开进行中会在同一事务结束领取，同一对话也要由持有的执行线操作。绑定验收门后（包括绑定失效但尚未解除），已完成类别只允许人选（`approval_required`），交付后等人审核。直接改状态不写验收门或审核结论。
 
-复制现有任务用 `write duplicate`，副本从待办开始，不允许 Agent 编辑的列在副本里留空。统一改标签或指派用 `write set-column`，每行须带当前版本。登记只能选待办类别。登记已有产出文档时，用关系值里的 `document` 目标；产出是目标表中的新记录时，`write link-new` 可一起创建和关联。改列、视图、筛选、统计及 CSV 映射见 `base-tables` 和 `linnya-base --help`。
+复制现有任务用 `write duplicate`，副本从待办开始，唯一列和不允许 Agent 编辑的列留空。任务编号列在 `read structure` 里标为 `unique: true` 时，遇到 `unique_conflict` 先按回执核对已有任务，避免重复登记。统一改标签或指派用 `write set-column`，每行须带当前版本。登记只能选待办类别。登记已有产出文档时，用关系值里的 `document` 目标；产出是目标表中的新记录时，`write link-new` 可一起创建和关联。改列、视图、筛选、统计及 CSV 映射见 `base-tables` 和 `linnya-base --help`。

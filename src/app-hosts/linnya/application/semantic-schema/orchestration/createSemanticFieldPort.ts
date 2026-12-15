@@ -1,9 +1,10 @@
+import { readWorkspaceDocumentMetadata } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
 import { createHostSemanticLayer } from './createHostSemanticLayer';
 import type Database from 'better-sqlite3';
 import type { SemanticSchemaOperation } from '@app/schemas';
 import { requireSupportedFieldStorage } from '@app/schemas/semantic-field-values';
 import type { SemanticFieldPort } from '@linnya/plugin-host-contract/backend/semanticFields';
-import { SemanticLayerError, type SemanticPropertyDefinition } from 'src/domains/semantic-layer';
+import { createSqliteRecordUniquePort, SemanticLayerError, type SemanticPropertyDefinition } from 'src/domains/semantic-layer';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { applySemanticSchemaOperation, withSemanticSchemaOperation, withSemanticSchemaUndo } from './manageSemanticSchema';
 
@@ -116,4 +117,12 @@ export function createSemanticFieldPort(db: Database.Database, projectId: string
     },
     undo: id => withUndo(id,commit=>commit()),
   };
+}
+
+/** 即使调用方持有旧端口，读键和设置时也以当前项目归属为准。 */
+export function createRecordUniquePort(db: Database.Database, projectId: string, containerId: string) {
+  return createSqliteRecordUniquePort(db, containerId, () => {
+    if (readWorkspaceDocumentMetadata(db, containerId)?.projectId !== projectId)
+      throw new SemanticLayerError('object_not_found', '记录容器不可用');
+  });
 }

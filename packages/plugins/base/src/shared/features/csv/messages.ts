@@ -49,7 +49,10 @@ export const csvPreview = z.object({
   ),
   sample: z.array(z.array(z.string())),
   invalidCells: z.number(),
-  issues: z.array(z.object({ row: z.number(), column: z.string(), reason: z.string() })),
+  conflictCount: z.int().optional(),
+  updatedCount: z.int().optional(),
+  createdCount: z.int().optional(),
+  issues: z.array(z.object({ code: z.string().optional(), row: z.number(), column: z.string(), reason: z.string() })),
 }) satisfies z.ZodType<BaseCsvPreview>;
 export const exportedCsv = z.object({
   fileName: z.string(),
@@ -58,6 +61,10 @@ export const exportedCsv = z.object({
 });
 export const csvImportResult = z.object({
   ok: z.boolean(),
+  code: z.string().optional(),
+  conflictCount: z.int().optional(),
+  updatedCount: z.int().optional(),
+  createdCount: z.int().optional(),
   committed: z.number(),
   total: z.number(),
   message: z.string().optional(),
