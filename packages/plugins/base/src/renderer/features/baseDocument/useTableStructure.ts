@@ -2,19 +2,20 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import {
   recordTableUndoStep,
-  relationTargetRequest,
+  submitNewColumns,
   type BaseGridAddColumnRequest,
   type BaseGridNewColumnPlacement,
   type BaseGridNewColumnSubmitPayload,
   type BaseGridTableSource,
+  type GridTranslateFn,
 } from '../grid';
-import type { BaseColumnChangeResult } from '../../../shared/definitions/columnOperations';
 import type { BaseCommandReceipt } from '../../../shared/definitions/view';
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
 import { appendTableRow, readRelationTables } from '../rowWindowTransport';
 
 export function useTableStructure(
   current: () => BaseGridTableSource,
+  translate: GridTranslateFn,
   onColumnCreated?: (columnId: string) => void
 ) {
   const open = ref(false),
@@ -109,35 +110,36 @@ export function useTableStructure(
       return receipt;
     });
   }
-  async function addColumn({ targetTableId, ...spec }: BaseGridNewColumnSubmitPayload) {
+  async function addColumn(payload: BaseGridNewColumnSubmitPayload) {
     const { source, containerId } = current();
     const layout = source.layoutTarget;
+    const ops = source.columnOperations;
     const activePlacement =
-      spec.placement ??
+      payload.placement ??
       (placement.value
         ? { anchorColumnId: placement.value.anchorColumnId, side: placement.value.side }
         : undefined);
-    const created = await submit<BaseColumnChangeResult>(
-      async () =>
-        layout &&
-        source.columnOperations?.apply({
-          ...spec,
-          ...relationTargetRequest(targetTableId ?? ''),
-          ...(activePlacement ? { placement: activePlacement } : {}),
-          containerId,
-          ...layout,
-          kind: 'create',
-        }),
-      spec.name
-    );
-    if (created?.columnId) {
+    const created = await submit(async () => {
+      if (!layout || !ops) return undefined;
+      const result = await submitNewColumns(
+        ops,
+        translate,
+        { containerId, ...layout },
+        { ...payload, ...(activePlacement ? { placement: activePlacement } : {}) }
+      );
+      return result.ok ? { ok: true as const, result: result.columns } : result;
+    }, payload.name);
+    const first = created?.[0];
+    if (!created || !first) return;
+    // 一起建的几列各记一步，撤销时从最后建的一列开始逐列移除。
+    for (const column of created) {
       recordTableUndoStep(containerId, {
         kind: 'columnCreate',
-        columnId: created.columnId,
-        columnLabel: spec.name,
+        columnId: column.columnId,
+        columnLabel: column.name,
       });
-      onColumnCreated?.(created.columnId);
     }
+    onColumnCreated?.(first.columnId);
   }
   function clearError() {
     error.value = '';

@@ -25,6 +25,7 @@ import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
 } from '../functions/cellEditors';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
+import { taskColumnHolders } from '../functions/taskColumns';
 import { formatInvalidReferenceNotices } from '../functions/gridColumnMenu';
 import { countFilterConditions } from '../functions/gridViewQuery';
 import type { GenerationKind } from '../functions/gridGeneration';
@@ -372,6 +373,7 @@ function isRowActive(rowIndex: number): boolean {
 }
 
 const allColumns = computed(() => [...resolvedColumns.value, ...resolvedHiddenColumns.value]);
+const taskHolders = computed(() => taskColumnHolders(allColumns.value));
 const selectedRowIds = computed<readonly string[]>(() => {
   if (
     rowSelection.state.value.mode === 'explicit' &&
@@ -706,6 +708,7 @@ const bottomOverlayContent = computed(() => {
       :error="internalAddPopover.error"
       :similar-name="internalAddPopover.similarName"
       :default-target-table-id="props.table.containerId"
+      :task-holders="taskHolders"
       :translate="translate"
       @close="closeInternalAddPopover"
       @submit="payload => void submitInternalAddPopover(payload)"

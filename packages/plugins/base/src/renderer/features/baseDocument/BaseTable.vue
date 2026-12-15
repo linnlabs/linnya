@@ -402,6 +402,7 @@ defineExpose({ dismissCellSelection });
     ref="structure"
     v-if="table?.source.columnOperations"
     :table="table"
+    :columns="allColumns"
     :translate="translate"
     @column-created="onColumnCreated"
   />

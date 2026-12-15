@@ -246,7 +246,7 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
       expect(trigger).not.toBeNull();
       trigger!.click();
 
-      // 菜单经 portal 挂到 body；最后一项是“自动”组的周期
+      // 菜单经 portal 挂到 body；“自动”组的末项周期排在“任务”组之前，同样可以直接点
       const menu = await vi.waitFor(() => {
         const found = document.body.querySelector<HTMLElement>('[role="listbox"][aria-label="列类型"]');
         if (!found) throw new Error('列类型菜单未打开');
@@ -254,7 +254,8 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
       });
       const options = Array.from(menu.querySelectorAll<HTMLElement>('[role="option"]'));
       expect(options.length).toBeGreaterThanOrEqual(13);
-      options[options.length - 1]!.click();
+      const taskStart = options.findIndex(item => item.textContent?.includes('任务状态'));
+      options[taskStart - 1]!.click();
       await nextTick();
       expect(typeChanges).toEqual(['recurrence']);
     } finally {
@@ -284,13 +285,14 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
     const app = createApp({
       render: () =>
         h(BaseGridColumnDialogs, {
+          allColumns: [],
           dialog: {
             kind: 'edit',
             focusSection: null,
             column,
             draftName: column.label,
             allowSimilarPrompt: false,
-            targetType: column.type,
+            targetKind: column.type,
             previewLoading: false,
             preview: null,
             previewStale: false,

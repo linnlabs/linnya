@@ -2,6 +2,7 @@ import type {
   BaseChoiceDisplay,
   BaseColumnFormat,
   BaseColumnOption,
+  BaseColumnRole,
   BaseColumnTypeId,
   BaseGenerationAvailability,
   BaseGenerationSettings,
@@ -74,6 +75,12 @@ export interface BaseGridColumn {
   readonly agentLock?: BaseAgentLockReason;
   /** 开启了“不允许重复”；只有活动布局带这个标志。 */
   readonly unique?: true;
+  /** 任务用途：按本表活动布局推导，与列名无关，每种用途一张表最多一列。 */
+  readonly taskRole?: BaseColumnRole;
+  /** 验收列的“通过”“未通过”两个选项 ID，名称和颜色可改，ID 不变。 */
+  readonly acceptance?: { readonly passedId: string; readonly rejectedId: string };
+  /** 任务状态列里标为待分诊的选项 ID；显示时用 toTaskOptions 换成待分诊类别。 */
+  readonly unclaimableOptionIds?: readonly string[];
 }
 
 /**

@@ -98,7 +98,7 @@ describe('lowering the rating maximum', () => {
 
     const host = document.createElement('div');
     document.body.appendChild(host);
-    const app = createApp({ render: () => h(BaseGridColumnDialogs, { dialog }) });
+    const app = createApp({ render: () => h(BaseGridColumnDialogs, { dialog, allColumns: [] }) });
     app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fallback) => fallback });
     disposers.push(() => {
       app.unmount();

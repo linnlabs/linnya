@@ -26,6 +26,7 @@ import type { FrozenColumnEntry, VirtualColumnEntry } from '../orchestration/use
 import type { GenerationHeaderState } from '../orchestration/useGridGeneration';
 import type { ColumnDragState } from '../orchestration/useGridStructureOps';
 import BaseGridColumnTypeIcon from './BaseGridColumnTypeIcon.vue';
+import { columnKindOf, taskColumnHeaderTip } from '../functions/taskColumns';
 
 const props = withDefaults(
   defineProps<{
@@ -329,7 +330,22 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             left: `${entry.stickyLeft}px`,
           }"
         >
+          <!-- 任务列的图标带悬停说明；普通列的图标只是类型标记，不加提示。 -->
+          <span
+            v-if="entry.column.taskRole"
+            class="base-grid__header-task"
+            role="img"
+            :aria-label="taskColumnHeaderTip(translate, entry.column) ?? undefined"
+            :data-linnya-tooltip="taskColumnHeaderTip(translate, entry.column) ?? undefined"
+            :data-header-task-column="columnKindOf(entry.column)"
+          >
+            <BaseGridColumnTypeIcon
+              :type="columnKindOf(entry.column)"
+              class="base-grid__header-type-icon"
+            />
+          </span>
           <BaseGridColumnTypeIcon
+            v-else
             :type="entry.column.type"
             class="base-grid__header-type-icon"
           />
@@ -506,7 +522,22 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             transform: `translateX(${entry.offsetInTrack}px)`,
           }"
         >
+          <!-- 任务列的图标带悬停说明；普通列的图标只是类型标记，不加提示。 -->
+          <span
+            v-if="entry.column.taskRole"
+            class="base-grid__header-task"
+            role="img"
+            :aria-label="taskColumnHeaderTip(translate, entry.column) ?? undefined"
+            :data-linnya-tooltip="taskColumnHeaderTip(translate, entry.column) ?? undefined"
+            :data-header-task-column="columnKindOf(entry.column)"
+          >
+            <BaseGridColumnTypeIcon
+              :type="columnKindOf(entry.column)"
+              class="base-grid__header-type-icon"
+            />
+          </span>
           <BaseGridColumnTypeIcon
+            v-else
             :type="entry.column.type"
             class="base-grid__header-type-icon"
           />

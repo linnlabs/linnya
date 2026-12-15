@@ -17,7 +17,7 @@ import {
   supportsUniqueValues,
   type BaseChoiceDisplay,
   type BaseColumnFormat,
-  type BaseColumnTypeId,
+  type BaseTaskColumnType,
 } from '@plugin/base/shared';
 import { computed, onMounted, ref } from 'vue';
 import {
@@ -32,9 +32,21 @@ import {
   isChoiceDisplayColumnType,
   isOptionEditableColumnType,
   listChangeableColumnTypeGroups,
-  type GridOptionCategory,
+  type GridDraftOptionCategory,
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
+import type { BaseGridColumn } from '../definitions/gridTypes';
+import {
+  columnKindOf,
+  columnKindTarget,
+  isTaskColumnType,
+  listTaskColumnChoices,
+  previewMatchesKind,
+  taskColumnDescription,
+  taskColumnHolders,
+  taskColumnLabel,
+  type GridColumnKind,
+} from '../functions/taskColumns';
 import { isDisplaySettingsColumnType } from '../functions/columnFormat';
 import { formatNumberWithColumnFormat } from '../functions/numberFormat';
 import { currentUiLocale } from '../../../shared/functions/uiLocale';
@@ -69,6 +81,8 @@ export interface EditColumnDraftPatch {
 const props = withDefaults(
   defineProps<{
     dialog: EditDialogState;
+    /** 本表全部列（含隐藏列），改类型时据此标出已有的任务列。 */
+    allColumns: readonly BaseGridColumn[];
     translate?: GridTranslateFn;
   }>(),
   {
@@ -79,7 +93,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: [];
   'update:draft': [patch: EditColumnDraftPatch];
-  selectTargetType: [type: BaseColumnTypeId];
+  selectTargetType: [kind: GridColumnKind];
   selectRelationTarget: [value: string];
   refreshTypePreview: [];
   addOption: [];
@@ -88,7 +102,7 @@ const emit = defineEmits<{
     key: string,
     patch: Partial<{
       readonly name: string;
-      readonly category: GridOptionCategory | '';
+      readonly category: GridDraftOptionCategory | '';
       readonly color: GridOptionColor | '';
     }>,
   ];
@@ -110,7 +124,35 @@ function tFormat(key: ColumnFormatMessageKey): string {
   return formatColumnFormatMessage(props.translate, key);
 }
 
-const isChangingType = computed(() => props.dialog.targetType !== props.dialog.column.type);
+const currentKind = computed(() => columnKindOf(props.dialog.column));
+const isChangingType = computed(() => props.dialog.targetKind !== currentKind.value);
+/** 任务列的种类：改类型时看目标，否则看当前列。 */
+const taskKind = computed<BaseTaskColumnType | null>(() =>
+  isTaskColumnType(props.dialog.targetKind) ? props.dialog.targetKind : null
+);
+const taskChoices = computed(() =>
+  listTaskColumnChoices(
+    props.translate,
+    taskColumnHolders(props.allColumns, props.dialog.column.id),
+    'change'
+  )
+);
+/** 改成同一存储的任务列（如单选改优先级、人员改负责人）时，说明已有内容不变。 */
+const convertKeepsText = computed(() => {
+  const kind = taskKind.value;
+  if (!isChangingType.value || !kind) return '';
+  return columnKindTarget(kind).type === props.dialog.column.type
+    ? tGrid('base.grid.taskColumn.convertKeeps', { type: taskColumnLabel(props.translate, kind) })
+    : '';
+});
+const showNoStatusHint = computed(
+  () =>
+    taskKind.value !== null &&
+    taskKind.value !== 'task_status' &&
+    !taskColumnHolders(props.allColumns, props.dialog.column.id).has('task_status')
+);
+const isAcceptance = computed(() => !isChangingType.value && props.dialog.column.taskRole === 'acceptance');
+const isTaskStatus = computed(() => !isChangingType.value && props.dialog.column.taskRole === 'status');
 const isNumberColumn = computed(
   () => !isChangingType.value && props.dialog.column.type === 'number'
 );
@@ -215,7 +257,7 @@ const canSave = computed(() => {
     // 改成关联时与新建关系列一样，必须选一张表或不限目标。
     if (props.dialog.relationChoice?.value === '') return false;
     return (
-      props.dialog.preview !== null && props.dialog.preview.type === props.dialog.targetType
+      props.dialog.preview !== null && previewMatchesKind(props.dialog.preview, props.dialog.targetKind)
     );
   }
   return true;
@@ -294,8 +336,10 @@ function onNameKeydown(event: KeyboardEvent): void {
           {{ tGrid('base.grid.column.createTypeLabel') }}
         </span>
         <BaseGridColumnTypeSelect
-          :model-value="dialog.targetType"
+          :model-value="dialog.targetKind"
           :groups="typeGroups"
+          :task-choices="taskChoices"
+          :task-group-label="tGrid('base.grid.taskColumn.group')"
           :label="tGrid('base.grid.column.createTypeLabel')"
           :search-placeholder="tGrid('base.grid.column.typeSearchPlaceholder')"
           :disabled="dialog.busy || dialog.column.type === 'autonumber'"
@@ -303,6 +347,16 @@ function onNameKeydown(event: KeyboardEvent): void {
           @update:model-value="emit('selectTargetType', $event)"
         />
       </label>
+
+      <p v-if="taskKind" class="base-grid__dialog-hint" data-edit-col-task-desc="true">
+        {{ isAcceptance ? tGrid('base.grid.taskColumn.acceptanceHint') : taskColumnDescription(translate, taskKind) }}
+      </p>
+      <p v-if="convertKeepsText" class="base-grid__dialog-hint" data-edit-col-convert-keeps="true">
+        {{ convertKeepsText }}
+      </p>
+      <p v-if="showNoStatusHint" class="base-grid__dialog-hint" data-edit-col-no-status="true">
+        {{ tGrid('base.grid.taskColumn.noStatus') }}
+      </p>
 
       <template v-if="isChangingType">
         <label
@@ -528,6 +582,8 @@ function onNameKeydown(event: KeyboardEvent): void {
             :drafts="dialog.drafts"
             :busy="dialog.busy"
             :removed-existing-names="removedExistingOptionNames"
+            :with-triage="isTaskStatus"
+            :fixed-set="isAcceptance"
             :translate="translate"
             @add-option="emit('addOption')"
             @remove-option="emit('removeOption', $event)"

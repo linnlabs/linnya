@@ -1,10 +1,14 @@
-import type { BaseColumnTypeId } from '@plugin/base/shared';
+import type { BaseColumnTypeId, BaseTaskColumnType } from '@plugin/base/shared';
 import {
+  BookIcon,
   CalendarIcon,
+  ChartBarIcon,
   CheckmarkIcon,
   ChevronCircleIcon,
   ClockIcon,
+  DocumentArrowIcon,
   DocumentIcon,
+  DocumentTextIcon,
   ExternalLinkIcon,
   ImageIcon,
   LinkIcon,
@@ -13,8 +17,10 @@ import {
   PersonIcon,
   ProgressCircleIcon,
   RefreshIcon,
+  ShieldCheckmarkIcon,
   TagIcon,
   TextIcon,
+  TimelineIcon,
 } from '@linnya/renderer-ui/icons';
 import { defineComponent, h, type Component } from 'vue';
 import CurrencyIcon from '../../../icon/CurrencyIcon.vue';
@@ -53,4 +59,20 @@ export const COLUMN_TYPE_ICONS: Readonly<Record<BaseColumnTypeId, Component>> = 
   rating: StarIcon,
   autonumber: NumberedListIcon,
   color: PaletteIcon,
+};
+
+/**
+ * 任务列的图标。任务列在布局里仍是状态、人员、单选、日期等显示类型，图标按用途另取，
+ * 让人一眼认出哪些列参与 Agent 的领取和交付；任务状态与普通状态共用进度圈，靠强调色区分。
+ */
+export const TASK_COLUMN_ICONS: Readonly<Record<BaseTaskColumnType, Component>> = {
+  task_status: StatusColumnIcon,
+  task_assignee: PersonIcon,
+  task_priority: ChartBarIcon,
+  task_due: CalendarIcon,
+  task_brief: DocumentTextIcon,
+  task_inputs: BookIcon,
+  task_outputs: DocumentArrowIcon,
+  task_prerequisites: TimelineIcon,
+  task_acceptance: ShieldCheckmarkIcon,
 };

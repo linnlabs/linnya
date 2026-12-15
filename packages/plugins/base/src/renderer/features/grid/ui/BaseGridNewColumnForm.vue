@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { CustomTextInput, CustomTextarea } from '@linnya/renderer-ui';
-import type {
-  BaseColumnFormat,
-  BaseColumnOption,
-  BaseColumnPlacement,
-  BaseColumnTypeId,
+import { CustomCheckbox, CustomTextInput, CustomTextarea, TagChip } from '@linnya/renderer-ui';
+import {
+  TASK_COLUMN_OPTIONS,
+  type BaseColumnFormat,
+  type BaseColumnOptionInput,
+  type BaseColumnPlacement,
+  type BaseColumnTypeId,
+  type BaseTaskColumnType,
 } from '@plugin/base/shared';
 import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import {
@@ -24,6 +26,18 @@ import {
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
 import { columnFormatOf, isDisplaySettingsColumnType } from '../functions/columnFormat';
+import { resolveOptionColorTokens } from '../functions/cellValueParsing';
+import {
+  TASK_COLUMN_ORDER,
+  TASK_COMPANION_DEFAULTS,
+  columnKindTarget,
+  defaultTaskColumnOptions,
+  isTaskColumnType,
+  listTaskColumnChoices,
+  taskColumnDescription,
+  taskColumnLabel,
+  type GridColumnKind,
+} from '../functions/taskColumns';
 import BaseGridColumnTypeSelect from './BaseGridColumnTypeSelect.vue';
 import BaseGridDisplayTypeSettings from './BaseGridDisplayTypeSettings.vue';
 import BaseGridRelationTargetSelect from './BaseGridRelationTargetSelect.vue';
@@ -31,7 +45,11 @@ import BaseGridRelationTargetSelect from './BaseGridRelationTargetSelect.vue';
 export interface BaseGridCreateColumnSubmitPayload {
   readonly name: string;
   readonly type: BaseColumnTypeId;
-  readonly options?: readonly BaseColumnOption[];
+  /** 选的是任务列时的种类；显示类型和任务用途由提交方按它展开。 */
+  readonly taskType?: BaseTaskColumnType;
+  /** 第一次添加任务状态时一起建的任务列，走批量建列一次完成。 */
+  readonly companions?: readonly BaseTaskColumnType[];
+  readonly options?: readonly BaseColumnOptionInput[];
   /** 关系列目标选择器的取值：表 ID 或 RELATION_ANY_TARGET，由提交方用 relationTargetRequest 换成请求。 */
   readonly targetTableId?: string;
   /** 货币、百分比、评分、自动编号的显示设置；自动编号的前缀和位数要在建列时定，存量行按它编号。 */
@@ -65,6 +83,8 @@ const props = withDefaults(
     relationTables?: readonly { readonly id: string; readonly name: string }[];
     defaultTargetTableId?: string;
     initialType?: BaseColumnTypeId;
+    /** 本表已有的任务列（种类 → 列名），类型菜单据此置灰。 */
+    taskHolders?: ReadonlyMap<BaseTaskColumnType, string>;
     translate?: GridTranslateFn;
   }>(),
   {
@@ -75,6 +95,7 @@ const props = withDefaults(
     relationTables: () => [],
     defaultTargetTableId: '',
     initialType: 'text',
+    taskHolders: () => new Map(),
     translate: defaultGridMessageTranslate,
   }
 );
@@ -98,6 +119,45 @@ const autoFilledStatusOptions = shallowRef(false);
 const targetTableId = ref(props.defaultTargetTableId);
 const typeSettings = ref<BaseColumnFormat>({});
 const localError = ref<string | null>(null);
+const taskType = ref<BaseTaskColumnType | null>(null);
+/** 按任务列种类自动填的列名；人改过名就不再跟着换。 */
+const autoName = ref('');
+const companions = ref<BaseTaskColumnType[]>([]);
+
+const selectValue = computed<GridColumnKind>(() => taskType.value ?? type.value);
+const taskChoices = computed(() => listTaskColumnChoices(props.translate, props.taskHolders, 'create'));
+const showCompanions = computed(
+  () => taskType.value === 'task_status' && !props.taskHolders.has('task_status')
+);
+const companionChoices = computed(() =>
+  TASK_COLUMN_ORDER.filter(kind => kind !== 'task_status' && !props.taskHolders.has(kind)).map(kind => ({
+    kind,
+    label: taskColumnLabel(props.translate, kind),
+    description: taskColumnDescription(props.translate, kind),
+  }))
+);
+const taskDescription = computed(() =>
+  taskType.value ? taskColumnDescription(props.translate, taskType.value) : ''
+);
+const showNoStatusHint = computed(
+  () => taskType.value !== null && taskType.value !== 'task_status' && !props.taskHolders.has('task_status')
+);
+/** 一起建多列时按钮写明列数；只建一列时由弹层用原来的文字。 */
+const submitLabel = computed(() =>
+  showCompanions.value && companions.value.length > 0
+    ? tGrid('base.grid.taskColumn.createCount', { count: companions.value.length + 1 })
+    : null
+);
+/** 任务状态和验收的选项由默认值给出，建好后在列设置里改；优先级照常用文本框，预填默认的四档。 */
+const showOptionsText = computed(
+  () => isChoiceColumnType.value && taskType.value !== 'task_status' && taskType.value !== 'task_acceptance'
+);
+const acceptanceOptions = computed(() =>
+  (TASK_COLUMN_OPTIONS.acceptance ?? []).map(option => ({
+    name: option.name,
+    background: resolveOptionColorTokens(option.color ?? undefined).bg,
+  }))
+);
 
 const isChoiceColumnType = computed(() => isOptionEditableColumnType(type.value));
 
@@ -154,6 +214,9 @@ function resetState(): void {
   targetTableId.value = props.defaultTargetTableId;
   typeSettings.value = {};
   localError.value = null;
+  taskType.value = null;
+  autoName.value = '';
+  companions.value = [];
 }
 
 function focusName(): void {
@@ -174,13 +237,39 @@ watch(
   { immediate: true }
 );
 
-function selectColumnType(nextType: BaseColumnTypeId): void {
+function selectColumnType(kind: GridColumnKind): void {
   if (props.busy) return;
+  const nextType = columnKindTarget(kind).type;
+  const nextTask = isTaskColumnType(kind) ? kind : null;
+  if (!name.value.trim() || name.value === autoName.value) {
+    const suggested = nextTask ? taskColumnLabel(props.translate, nextTask) : '';
+    name.value = suggested;
+    autoName.value = suggested;
+  }
+  const taskChanged = nextTask !== taskType.value;
+  taskType.value = nextTask;
+  if (taskChanged) {
+    companions.value =
+      nextTask === 'task_status' && !props.taskHolders.has('task_status')
+        ? TASK_COMPANION_DEFAULTS.filter(companion => !props.taskHolders.has(companion))
+        : [];
+    if (nextTask === 'task_priority') {
+      optionsText.value = (defaultTaskColumnOptions(props.translate, nextTask) ?? [])
+        .map(option => option.name)
+        .join('\n');
+      autoFilledStatusOptions.value = true;
+    } else if (autoFilledStatusOptions.value) {
+      optionsText.value = '';
+      autoFilledStatusOptions.value = false;
+    }
+  }
   const changed = nextType !== type.value;
   type.value = nextType;
   // 不同类型的设置互不通用（货币的小数位与百分比的不是一回事），换类型就从头设。
   if (changed) typeSettings.value = {};
-  if (nextType === 'status') {
+  if (nextTask) {
+    // 任务列的默认选项在上面按种类处理，不走普通状态列的预填。
+  } else if (nextType === 'status') {
     if (!optionsText.value.trim()) {
       optionsText.value = defaultStatusOptionsLines();
       autoFilledStatusOptions.value = true;
@@ -197,6 +286,11 @@ function selectColumnType(nextType: BaseColumnTypeId): void {
   }
   // 换类型会增减下方的选项、关联表等输入，弹层要按新高度重新摆放。
   void nextTick(() => emit('layoutChange'));
+}
+
+function setCompanions(value: boolean | readonly (string | number | boolean)[]): void {
+  if (typeof value === 'boolean') return;
+  companions.value = value.filter((kind): kind is BaseTaskColumnType => typeof kind === 'string' && isTaskColumnType(kind));
 }
 
 function handleOptionsInput(nextValue: string): void {
@@ -224,7 +318,7 @@ function handleSubmit(): void {
   if (!trimmedName) return;
 
   let resolvedOptions: BaseGridCreateColumnSubmitPayload['options'];
-  if (isOptionEditableColumnType(type.value)) {
+  if (showOptionsText.value) {
     const lines = optionsText.value
       .split(/\r?\n/)
       .map(line => line.trim())
@@ -260,9 +354,13 @@ function handleSubmit(): void {
   emit('submit', {
     name: trimmedName,
     type: type.value,
+    ...(taskType.value ? { taskType: taskType.value } : {}),
+    ...(showCompanions.value && companions.value.length > 0
+      ? { companions: TASK_COLUMN_ORDER.filter(kind => companions.value.includes(kind)) }
+      : {}),
     ...(resolvedOptions ? { options: resolvedOptions } : {}),
     ...(Object.keys(settings).length > 0 ? { settings } : {}),
-    ...(type.value === 'relation' && targetTableId.value
+    ...(type.value === 'relation' && !taskType.value && targetTableId.value
       ? { targetTableId: targetTableId.value }
       : {}),
     allowSimilar: confirmSimilar.value,
@@ -278,6 +376,7 @@ function handleSubmit(): void {
 }
 
 defineExpose({
+  submitLabel,
   canSubmit,
   confirmSimilar,
   focusName,
@@ -309,8 +408,10 @@ defineExpose({
   </div>
 
   <BaseGridColumnTypeSelect
-    :model-value="type"
+    :model-value="selectValue"
     :groups="typeGroups"
+    :task-choices="taskChoices"
+    :task-group-label="tGrid('base.grid.taskColumn.group')"
     :label="tGrid('base.grid.column.createTypeLabel')"
     :search-placeholder="tGrid('base.grid.column.typeSearchPlaceholder')"
     :disabled="busy"
@@ -318,8 +419,43 @@ defineExpose({
     @update:model-value="selectColumnType"
   />
 
+  <template v-if="taskType">
+    <p class="base-grid__new-col-hint" data-new-col-task-hint="true">{{ taskDescription }}</p>
+    <p v-if="taskType === 'task_status'" class="base-grid__new-col-hint" data-new-col-status-defaults="true">
+      {{ tGrid('base.grid.taskColumn.statusDefaults') }}
+    </p>
+    <p v-if="showNoStatusHint" class="base-grid__new-col-hint" data-new-col-no-status="true">
+      {{ tGrid('base.grid.taskColumn.noStatus') }}
+    </p>
+    <div v-if="taskType === 'task_acceptance'" class="base-grid__new-col-fixed-options" data-new-col-acceptance="true">
+      <TagChip
+        v-for="option in acceptanceOptions"
+        :key="option.name"
+        :label="option.name"
+        :background-color="option.background"
+        text-color="var(--color-text-primary)"
+      />
+    </div>
+    <div v-if="showCompanions" class="base-grid__new-col-companions" data-new-col-companions="true">
+      <span class="base-grid__new-col-hint">{{ tGrid('base.grid.taskColumn.companionsLabel') }}</span>
+      <CustomCheckbox
+        v-for="choice in companionChoices"
+        :key="choice.kind"
+        :model-value="companions"
+        :value="choice.kind"
+        :disabled="busy"
+        :data-new-col-companion="choice.kind"
+        :class-names="{ label: 'base-grid__new-col-companion-label' }"
+        @update:model-value="setCompanions"
+      >
+        <span class="base-grid__new-col-companion-name">{{ choice.label }}</span>
+        <span class="base-grid__new-col-companion-desc">{{ choice.description }}</span>
+      </CustomCheckbox>
+    </div>
+  </template>
+
   <label
-    v-if="isChoiceColumnType"
+    v-if="showOptionsText"
     class="base-grid__new-col-options"
   >
     <span class="base-grid__new-col-hint">
@@ -339,7 +475,7 @@ defineExpose({
   </label>
 
   <label
-    v-if="type === 'relation'"
+    v-if="type === 'relation' && !taskType"
     class="base-grid__new-col-relation"
   >
     <span class="base-grid__new-col-hint">

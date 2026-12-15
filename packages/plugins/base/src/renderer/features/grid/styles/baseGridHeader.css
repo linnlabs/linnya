@@ -37,6 +37,19 @@
   color: var(--color-text-tertiary);
 }
 
+/* 任务列的图标外层承接悬停说明，不随标题收缩。 */
+.base-grid__header-task {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+/* 任务列图标在列头、详情、类型选择器里都用强调色，和普通列区分；放在类型图标的通用颜色之后覆盖。 */
+.base-grid__header-type-icon.base-grid__task-column-icon,
+.base-grid__task-column-icon {
+  color: var(--color-accent);
+}
+
 .base-grid__header-title {
   display: inline-flex;
   align-items: center;

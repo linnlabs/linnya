@@ -3,6 +3,7 @@ import {
   isChoiceDisplayColumnType,
   type BaseChoiceDisplay,
   type BaseColumnOption,
+  type BaseColumnOptionInput,
   type BaseColumnTypeId,
   type BaseView,
 } from '@plugin/base/shared';
@@ -21,6 +22,11 @@ import type { BaseGridColumn } from '../definitions/gridTypes';
 
 export type GridOptionCategory = NonNullable<BaseColumnOption['category']>;
 export type GridOptionColor = NonNullable<BaseColumnOption['color']>;
+/**
+ * 编辑中的选项类别。待分诊只用于任务状态列：存储时是待办加本表的不领取标记，
+ * 后端按 BaseColumnOptionInput 收下后自己拆开，界面不另写转换。
+ */
+export type GridDraftOptionCategory = NonNullable<BaseColumnOptionInput['category']>;
 
 const OPTION_CATEGORY_ORDER: readonly GridOptionCategory[] = [
   'todo',
@@ -71,12 +77,12 @@ export interface EditableColumnOptionDraft {
   readonly key: string;
   readonly id?: string;
   readonly name: string;
-  readonly category: GridOptionCategory | '';
+  readonly category: GridDraftOptionCategory | '';
   readonly color: GridOptionColor | '';
 }
 
 export type NormalizeColumnOptionsResult =
-  | { readonly ok: true; readonly options: readonly BaseColumnOption[] }
+  | { readonly ok: true; readonly options: readonly BaseColumnOptionInput[] }
   | { readonly ok: false; readonly message: string };
 
 export interface GridInvalidReferenceNotice {
@@ -354,11 +360,26 @@ export function listChangeableColumnTypeGroups(
   return listColumnTypeGroups(translate, type => type !== 'autonumber' || type === currentType);
 }
 
+/** 任务状态列多一个“待分诊”，排在待办前面，并说明 Agent 不领取。 */
 export function listOptionCategorySelectOptions(
-  translate: GridTranslateFn = defaultGridMessageTranslate
-): readonly { readonly value: GridOptionCategory | ''; readonly text: string }[] {
+  translate: GridTranslateFn = defaultGridMessageTranslate,
+  withTriage = false
+): readonly {
+  readonly value: GridDraftOptionCategory | '';
+  readonly text: string;
+  readonly description?: string;
+}[] {
   return [
     { value: '', text: formatGridMessage(translate, 'base.grid.optionCategory.none') },
+    ...(withTriage
+      ? [
+          {
+            value: 'triage' as const,
+            text: formatGridMessage(translate, 'base.grid.taskColumn.triage'),
+            description: formatGridMessage(translate, 'base.grid.taskColumn.triageHint'),
+          },
+        ]
+      : []),
     ...OPTION_CATEGORY_ORDER.map(category => ({
       value: category,
       text: formatGridMessage(translate, OPTION_CATEGORY_LABEL_KEYS[category]),
@@ -454,7 +475,7 @@ export function buildColumnMenuActions(params: {
 }
 
 export function createOptionDraftsFromColumn(
-  options: readonly BaseColumnOption[] | undefined
+  options: readonly BaseColumnOptionInput[] | undefined
 ): readonly EditableColumnOptionDraft[] {
   return (options ?? []).map((opt, index) => ({
     key: opt.id ? `id:${opt.id}` : `idx:${index}`,
@@ -470,7 +491,7 @@ export function normalizeEditableColumnOptions(
   translate: GridTranslateFn = defaultGridMessageTranslate
 ): NormalizeColumnOptionsResult {
   const seen = new Set<string>();
-  const normalized: BaseColumnOption[] = [];
+  const normalized: BaseColumnOptionInput[] = [];
 
   for (let i = 0; i < drafts.length; i += 1) {
     const draft = drafts[i];

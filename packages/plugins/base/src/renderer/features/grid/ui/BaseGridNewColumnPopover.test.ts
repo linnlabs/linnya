@@ -117,14 +117,14 @@ describe('BaseGridNewColumnPopover (type menu & placement)', () => {
       nameInput.dispatchEvent(new Event('input', { bubbles: true }));
       await nextTick();
 
-      // 列类型用标准下拉菜单：按 基础 / 选项 / 关联 / 自动 分组，每项带类型图标，当前类型标为选中
+      // 列类型用标准下拉菜单：按 基础 / 选项 / 关联 / 自动 / 任务 分组，每项带类型图标，当前类型标为选中
       const typeTrigger = columnTypeTrigger(popover!);
       typeTrigger.click();
       const typeMenu = await openTypeMenu();
       const groupTitles = Array.from(
         typeMenu.querySelectorAll<HTMLElement>('[role="presentation"]')
       ).map(el => el.textContent?.trim());
-      expect(groupTitles).toEqual(['基础', '选项', '关联', '自动']);
+      expect(groupTitles).toEqual(['基础', '选项', '关联', '自动', '任务']);
       const textOption = Array.from(typeMenu.querySelectorAll<HTMLElement>('[role="option"]')).find(
         item => item.textContent?.trim() === '文字'
       )!;

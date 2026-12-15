@@ -19,7 +19,7 @@ import {
   listOptionCategorySelectOptions,
   listOptionColorSelectOptions,
   type EditableColumnOptionDraft,
-  type GridOptionCategory,
+  type GridDraftOptionCategory,
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
 
@@ -49,11 +49,17 @@ const props = withDefaults(
     drafts: readonly EditableColumnOptionDraft[];
     busy?: boolean;
     removedExistingNames?: readonly string[];
+    /** 任务状态列：类别里多一个“待分诊”。 */
+    withTriage?: boolean;
+    /** 验收列：两个选项固定，只能改名称和颜色，不能增删和排序。 */
+    fixedSet?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
     busy: false,
     removedExistingNames: () => [],
+    withTriage: false,
+    fixedSet: false,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -65,7 +71,7 @@ const emit = defineEmits<{
     key: string,
     patch: Partial<{
       readonly name: string;
-      readonly category: GridOptionCategory | '';
+      readonly category: GridDraftOptionCategory | '';
       readonly color: GridOptionColor | '';
     }>,
   ];
@@ -76,10 +82,11 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   return formatGridMessage(props.translate, key, params);
 }
 
-const categorySelectOptions = computed<readonly CustomSelectOption<GridOptionCategory | ''>[]>(() =>
-  listOptionCategorySelectOptions(props.translate).map(item => ({
+const categorySelectOptions = computed<readonly CustomSelectOption<GridDraftOptionCategory | ''>[]>(() =>
+  listOptionCategorySelectOptions(props.translate, props.withTriage).map(item => ({
     value: item.value,
     text: item.text,
+    ...(item.description ? { description: item.description } : {}),
   }))
 );
 
@@ -159,7 +166,7 @@ const removedWarningText = computed(() => {
             </template>
           </CustomSelect>
         </div>
-        <div class="base-grid__option-row-actions">
+        <div v-if="!fixedSet" class="base-grid__option-row-actions">
           <IconButton
             size="xs"
             variant="ghost"
@@ -193,7 +200,7 @@ const removedWarningText = computed(() => {
       </div>
     </div>
 
-    <div class="base-grid__option-toolbar">
+    <div v-if="!fixedSet" class="base-grid__option-toolbar">
       <BaseButton
         variant="secondary"
         size="sm"

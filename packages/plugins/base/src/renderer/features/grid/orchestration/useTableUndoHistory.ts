@@ -20,6 +20,7 @@ import {
   type TableUndoStackState,
   type TableUndoStep,
 } from '../functions/tableUndoStack';
+import { taskColumnChangeNotice } from '../functions/taskColumns';
 
 export interface GridUndoToolbarState {
   readonly canUndo: boolean;
@@ -177,6 +178,8 @@ interface ApplyOutcome {
   readonly skippedCount: number;
   readonly errorMessage: string | null;
   readonly conflictNotice?: string | null;
+  /** 成功但要告诉人的结果，例如撤销删除时本表已有同类任务列，只恢复成普通列。 */
+  readonly infoNotice?: string | null;
   /** 后端一次性撤回（如列 changeId undo）不支持重做时不压入 redoStack。 */
   readonly pushToOppositeStack?: boolean;
   /** 永久冲突类错误（如 undo_conflict）不重新放回原栈，但展示错误提示。 */
@@ -310,6 +313,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         appliedCount: 1,
         skippedCount: 0,
         errorMessage: null,
+        infoNotice: taskColumnChangeNotice(translate, receipt.result),
         pushToOppositeStack: false,
         ...(step.operation === 'duplicate' ? { removedColumnId: step.columnId } : {}),
         ...(step.operation === 'remove' ? { restoredColumnId: step.columnId } : {}),
@@ -407,6 +411,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       appliedCount: 1,
       skippedCount: 0,
       errorMessage: null,
+      infoNotice: taskColumnChangeNotice(translate, redoReceipt.result),
       restoredColumnId: step.columnId,
     };
   }
@@ -906,6 +911,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     let skippedCount = 0;
     let errorMessage: string | null = null;
     let conflictNotice: string | null = null;
+    let infoNotice: string | null = null;
     let structural = false;
     let restoredDelete = false;
     let pushToOppositeStack = true;
@@ -984,6 +990,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
         conflictNotice = res.conflictNotice ?? null;
+        infoNotice = res.infoNotice ?? null;
         pushToOppositeStack = res.pushToOppositeStack ?? true;
         discardOnFailure = res.discardOnFailure ?? false;
         removedColumnId = res.removedColumnId;
@@ -1019,6 +1026,9 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         step.undoNoticeKey
       ) {
         resolvedNotice = formatGridMessage(getTranslate(), step.undoNoticeKey);
+        resolvedNoticeIsError = false;
+      } else if (appliedCount > 0 && infoNotice) {
+        resolvedNotice = infoNotice;
         resolvedNoticeIsError = false;
       }
       bucket.notice.value = resolvedNotice;

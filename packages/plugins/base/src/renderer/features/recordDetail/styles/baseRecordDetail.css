@@ -184,6 +184,10 @@
   color: var(--color-text-tertiary);
 }
 
+.base-record-detail__field-icon.base-grid__task-column-icon {
+  color: var(--color-accent);
+}
+
 .base-record-detail__field-name {
   color: var(--color-text-secondary);
   font-size: var(--font-size-footnote);

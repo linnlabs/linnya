@@ -47,6 +47,7 @@ function mountEditDialog() {
       return dialog
         ? h(BaseGridEditColumnDialog, {
             dialog,
+            allColumns: [],
             onSelectTargetType: t.menu.selectChangeTypeTarget,
             onSelectRelationTarget: t.menu.selectRelationTarget,
             onSubmit: (allowSimilar: boolean) => void t.menu.submitEdit(allowSimilar),

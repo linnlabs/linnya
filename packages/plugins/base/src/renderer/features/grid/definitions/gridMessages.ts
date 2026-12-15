@@ -4,6 +4,7 @@ import {
   COLUMN_STRUCTURE_MESSAGES_ZH,
 } from './columnStructureMessages';
 import { ROW_WRITE_MESSAGES_EN, ROW_WRITE_MESSAGES_ZH } from './rowWriteMessages';
+import { TASK_COLUMN_MESSAGES_EN, TASK_COLUMN_MESSAGES_ZH } from './taskColumnMessages';
 import { VIEW_QUERY_MESSAGES_EN, VIEW_QUERY_MESSAGES_ZH } from './viewQueryMessages';
 
 export type GridTranslateFn = (message: string) => string;
@@ -201,6 +202,7 @@ export const GRID_MESSAGES_ZH = {
   ...COLUMN_STRUCTURE_MESSAGES_ZH,
   ...VIEW_QUERY_MESSAGES_ZH,
   ...ROW_WRITE_MESSAGES_ZH,
+  ...TASK_COLUMN_MESSAGES_ZH,
 } as const;
 
 export type GridMessageKey = keyof typeof GRID_MESSAGES_ZH;
@@ -408,6 +410,7 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   ...COLUMN_STRUCTURE_MESSAGES_EN,
   ...VIEW_QUERY_MESSAGES_EN,
   ...ROW_WRITE_MESSAGES_EN,
+  ...TASK_COLUMN_MESSAGES_EN,
 };
 
 export const GRID_SHARED_MESSAGE_FALLBACKS = {

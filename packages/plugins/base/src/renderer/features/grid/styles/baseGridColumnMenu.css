@@ -290,6 +290,10 @@
   color: var(--color-text-tertiary);
 }
 
+.base-grid__column-type-value-icon.base-grid__task-column-icon {
+  color: var(--color-accent);
+}
+
 .base-grid__column-type-value-label {
   min-width: 0;
   overflow: hidden;
@@ -302,6 +306,36 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+/* 验收列的两个固定选项，只展示，创建后在列设置里改名称和颜色。 */
+.base-grid__new-col-fixed-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* 第一次添加任务状态时一起建的列：每项一行，名称后跟一句用途，说明过长时换行而不撑宽弹层。 */
+.base-grid__new-col-companions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.base-grid__new-col-companion-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.base-grid__new-col-companion-name {
+  color: var(--color-text-primary);
+}
+
+.base-grid__new-col-companion-desc {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
 }
 
 .base-grid__new-col-actions {

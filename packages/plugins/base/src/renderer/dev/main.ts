@@ -137,7 +137,9 @@ const fixture = createDevGridFixture({
         label: change.name,
         type: change.type,
         width: BASE_GRID_DEFAULT_COLUMN_WIDTH,
+        ...(change.taskRole ? { taskRole: change.taskRole } : {}),
         ...(change.options ? { options: change.options } : {}),
+        ...(change.unclaimableOptionIds ? { unclaimableOptionIds: change.unclaimableOptionIds } : {}),
         ...(change.settings ? { settings: change.settings } : {}),
         ...(change.targetTableId ? { targetTableId: change.targetTableId } : {}),
       };
@@ -170,7 +172,7 @@ const fixture = createDevGridFixture({
       const applyType = (list: readonly BaseGridColumn[]) =>
         list.map(col =>
           col.id === change.columnId
-            ? { ...col, type: change.type, targetTableId: change.targetTableId }
+            ? { ...col, type: change.type, taskRole: change.taskRole, targetTableId: change.targetTableId }
             : col
         );
       allColumnsRef.value = applyType(allColumnsRef.value);

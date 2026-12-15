@@ -23,7 +23,20 @@ export function createColumnOpsHarness(overrides?: Partial<BaseColumnOperations>
   let previewCalls = 0;
 
   const columnOperations: BaseColumnOperations = {
-    createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
+    // 批量建列按单列新建逐条记进 applied，测试可以照常核对每一列的规格；整批只升一次版本。
+    createMany: async request => {
+      revision += 1;
+      const columns = request.columns.map((spec, index) => {
+        applied.push({
+          ...spec,
+          kind: 'create',
+          containerId: request.containerId,
+          expectedLayoutRevision: request.expectedLayoutRevision,
+        });
+        return { columnId: `c_new_${index + 1}`, name: spec.name };
+      });
+      return { ok: true, result: { columns, revision } };
+    },
     listTags: async () => [{ id: 'tag_1', name: '任务' }],
     previewType: async req => {
       previewCalls += 1;

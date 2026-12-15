@@ -1,0 +1,300 @@
+// @vitest-environment jsdom
+import assert from 'node:assert/strict';
+import { computed, effectScope, ref } from 'vue';
+import { expect, it } from 'vitest';
+import { z } from 'zod';
+import { withActionActor } from 'src/domains/action-ledger';
+import { readLayout } from '../base/src/backend/features/baseDocument/content';
+import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
+import { executeColumnMessage } from '../base/src/backend/features/columnManagement/executeMessage';
+import type { BaseColumnOperations, BaseRowWindowSource } from '../base/src/shared';
+import {
+  changeResult,
+  columnMessage,
+  createManyResult,
+  previewResult,
+  tagsResult,
+} from '../base/src/shared/features/columnManagement/messages';
+import { gridColumns } from '../base/src/renderer/features/baseDocument/gridColumns';
+import {
+  GRID_MESSAGES_EN,
+  defaultGridMessageTranslate,
+  formatGridMessage,
+} from '../base/src/renderer/features/grid/definitions/gridMessages';
+import type { BaseGridColumn } from '../base/src/renderer/features/grid/definitions/gridTypes';
+import {
+  TASK_COMPANION_DEFAULTS,
+  listTaskColumnChoices,
+  taskColumnHolders,
+} from '../base/src/renderer/features/grid/functions/taskColumns';
+import { submitNewColumns } from '../base/src/renderer/features/grid/orchestration/submitNewColumns';
+import { useGridColumnMenu } from '../base/src/renderer/features/grid/orchestration/useGridColumnMenu';
+import {
+  clearTableUndoHistory,
+  useTableUndoHistory,
+} from '../base/src/renderer/features/grid/orchestration/useTableUndoHistory';
+import { createColumnOpsHarness } from '../base/src/renderer/features/grid/testing/columnMenuHarness';
+import { attachProjectCli } from './fixtures/baseCli';
+import { baseWorkspace } from './fixtures/baseProject';
+
+const added = z.object({ columnId: z.string() });
+const newRow = z.object({ receipts: z.tuple([z.object({ id: z.string() })]) });
+const runActor = {
+  kind: 'run',
+  runId: 'base-run',
+  rootRunId: 'base-run',
+  parentRunId: null,
+  toolCallId: null,
+  conversationId: 'base-test',
+} as const;
+const englishMessages = new Map<string, string>(Object.entries(GRID_MESSAGES_EN));
+const english = (key: string) => englishMessages.get(key) ?? key;
+const zh = defaultGridMessageTranslate;
+
+/** 只替换跨进程传输：网格的列操作直接进后端的同一个消息入口，回执照常按合同解析。 */
+function columnOperations(db: Parameters<typeof executeColumnMessage>[0], projectId: string): BaseColumnOperations {
+  const run = (message: unknown) =>
+    withActionActor({ kind: 'user' }, () => executeColumnMessage(db, projectId, columnMessage.parse(message)));
+  return {
+    createMany: async request => createManyResult.parse(run({ op: 'columnCreateMany', request })),
+    listTags: async containerId => tagsResult.parse(run({ op: 'columnTags', request: { containerId } })).result,
+    previewType: async request => previewResult.parse(run({ op: 'columnPreview', request })),
+    apply: async request => changeResult.parse(run({ op: 'columnChange', request })),
+  };
+}
+
+async function fixture() {
+  const p = await attachProjectCli(await baseWorkspace());
+  const { tableId: table, db, projectId, command, locator } = p;
+  const layout = () => readLayout(db, table);
+  const add = (input: unknown) =>
+    command(['structure', 'column-add', table, String(layout().revision), '--file', locator], input);
+  const task = (args: string[]) => command(['task', args[0], table, ...args.slice(1)], undefined, 0, false, runActor);
+  const ops = columnOperations(db, projectId);
+  const columns = (): readonly BaseGridColumn[] => gridColumns(layout(), layout().columns).columns;
+  return { ...p, table, layout, add, task, ops, columns };
+}
+
+/** 网格里的列头菜单加表级撤销历史，接真实后端；每次写入后按新布局重新投影列。 */
+function gridMenu(p: Awaited<ReturnType<typeof fixture>>) {
+  const columns = ref(p.columns());
+  const target = () => ({ viewId: null, expectedLayoutRevision: p.layout().revision });
+  const source = ref<BaseRowWindowSource>({
+    ...createColumnOpsHarness(p.ops).source,
+    layoutTarget: target(),
+  });
+  const refresh = () => {
+    columns.value = p.columns();
+    source.value = { ...source.value, layoutTarget: target() };
+  };
+  const scope = effectScope();
+  const built = scope.run(() => {
+    const history = useTableUndoHistory({
+      containerId: ref(p.table),
+      source,
+      updateLayoutRevision: refresh,
+    });
+    const menu = useGridColumnMenu({
+      source,
+      containerId: ref(p.table),
+      resolvedColumns: computed(() => columns.value),
+      hiddenColumns: computed(() => []),
+      getLayoutTarget: target,
+      updateLayoutRevision: refresh,
+      hideColumn: async () => true,
+      restoreHiddenColumn: async () => true,
+      refreshWindow: refresh,
+      countTableRows: async () => 0,
+      onRecordColumnUndo: step => history.recordStep(step),
+    });
+    return { menu, history };
+  });
+  assert(built);
+  const column = (label: string) => {
+    const found = columns.value.find(c => c.label === label);
+    assert(found, `找不到列 ${label}`);
+    return found;
+  };
+  return {
+    ...built,
+    column,
+    /** 别处的写入（新建列弹层）后，页面经变更推送重读布局；这里直接重读。 */
+    refresh,
+    dispose: () => {
+      scope.stop();
+      clearTableUndoHistory(p.table);
+    },
+  };
+}
+
+it('creates a task table from the type menu in one write, named in the interface language, and then marks those types as added', async ({
+  onTestFinished,
+}) => {
+  const p = await fixture();
+  onTestFinished(p.close);
+  const { columnId: title } = added.parse(await p.add({ type: 'text', name: '标题' }));
+  // 插入位置相对视图里的可见列，与网格从列头“在右侧插入”时一样。
+  editLayout(p.db, p.projectId, p.table, p.layout().revision, {
+    kind: 'add',
+    view: {
+      id: 'all',
+      type: 'grid',
+      name: '全部',
+      visibleColumns: [{ columnId: title }],
+      filter: { match: 'all', conditions: [] },
+      order: { hasSort: false, sorts: [] },
+      group: null,
+      rowHeight: 36,
+    },
+  });
+  const before = p.layout().revision;
+
+  const created = await submitNewColumns(
+    p.ops,
+    english,
+    { containerId: p.table, viewId: 'all', expectedLayoutRevision: before },
+    {
+      name: 'Task status',
+      type: 'status',
+      taskType: 'task_status',
+      companions: TASK_COMPANION_DEFAULTS,
+      allowSimilar: false,
+      placement: { anchorColumnId: title, side: 'right' },
+    }
+  );
+
+  assert(created.ok, created.ok ? '' : created.message);
+  const names = ['Task status', 'Assignee', 'Priority', 'Due date', 'Task brief'];
+  expect(created.columns.map(c => c.name)).toEqual(names);
+  // 一个事务建完，布局只升一次；插在右侧时仍按界面上的先后排开。
+  const layout = p.layout();
+  expect(layout.revision).toBe(before + 1);
+  const label = (id: string) => layout.columns.find(c => c.columnId === id);
+  expect(layout.views[0]?.visibleColumns.map(c => [label(c.columnId)?.label, label(c.columnId)?.taskRole])).toEqual([
+    ['标题', undefined],
+    ['Task status', 'status'],
+    ['Assignee', 'assignee'],
+    ['Priority', 'priority'],
+    ['Due date', 'due'],
+    ['Task brief', 'instructions'],
+  ]);
+  const status = layout.columns.find(c => c.taskRole === 'status');
+  expect(status?.options?.map(o => [o.name, o.category])).toEqual([
+    ['Triage', 'todo'],
+    ['To do', 'todo'],
+    ['In progress', 'doing'],
+    ['In review', 'review'],
+    ['Done', 'done'],
+    ['Canceled', 'canceled'],
+  ]);
+  expect(status?.unclaimableOptionIds).toEqual([status?.options?.[0]?.id]);
+  expect(layout.columns.find(c => c.taskRole === 'priority')?.options?.map(o => o.name)).toEqual([
+    'Urgent',
+    'High',
+    'Normal',
+    'Low',
+  ]);
+
+  const choices = listTaskColumnChoices(english, taskColumnHolders(p.columns()), 'create');
+  expect(Object.fromEntries(choices.map(c => [c.value, c.disabledReason]))).toEqual({
+    task_status: 'Added: Task status',
+    task_assignee: 'Added: Assignee',
+    task_priority: 'Added: Priority',
+    task_due: 'Added: Due date',
+    task_brief: 'Added: Task brief',
+    task_inputs: null,
+    task_outputs: null,
+    task_prerequisites: null,
+    task_acceptance: null,
+  });
+});
+
+it('converts a column to task status in the edit dialog, edits triage, explains refusals and says what undo could not restore', async ({
+  onTestFinished,
+}) => {
+  const p = await fixture();
+  onTestFinished(p.close);
+  await p.add({ type: 'text', name: '标题' });
+  await p.add({ type: 'select', name: '阶段', options: [{ name: '未分类' }] });
+  const grid = gridMenu(p);
+  onTestFinished(grid.dispose);
+  const { menu, history } = grid;
+  const dialog = () => {
+    const current = menu.activeDialog.value;
+    assert(current);
+    return current;
+  };
+
+  // 没有待办类别的选项时说清要先做什么，不留在含糊的失败上。
+  menu.openEditDialog(grid.column('阶段'));
+  await menu.selectChangeTypeTarget('task_status');
+  expect(dialog().error).toBe(formatGridMessage(zh, 'base.grid.taskColumn.missingTodo'));
+  menu.closeDialog();
+
+  menu.openEditDialog(grid.column('阶段'));
+  menu.updateOptionDraft(dialog().drafts[0]!.key, { category: 'todo' });
+  menu.addOptionDraft();
+  menu.updateOptionDraft(dialog().drafts[1]!.key, { name: '进行', category: 'doing' });
+  expect(await menu.submitEdit()).toBe(true);
+
+  menu.openEditDialog(grid.column('阶段'));
+  await menu.selectChangeTypeTarget('task_status');
+  expect(dialog().preview?.taskRole).toBe('status');
+  expect(await menu.submitEdit()).toBe(true);
+  expect(grid.column('阶段')).toMatchObject({ type: 'status', taskRole: 'status' });
+
+  // 待分诊只在任务状态列的类别里出现；保存后本表记下不领取标记，再打开仍显示待分诊。
+  menu.openEditDialog(grid.column('阶段'));
+  menu.addOptionDraft();
+  menu.updateOptionDraft(dialog().drafts[2]!.key, { name: '排队', category: 'todo' });
+  menu.updateOptionDraft(dialog().drafts[0]!.key, { category: 'triage' });
+  expect(await menu.submitEdit()).toBe(true);
+  const stage = grid.column('阶段');
+  expect(stage.unclaimableOptionIds).toEqual([stage.options?.[0]?.id]);
+  menu.openEditDialog(stage);
+  expect(dialog().drafts.map(d => [d.name, d.category])).toEqual([
+    ['未分类', 'triage'],
+    ['进行', 'doing'],
+    ['排队', 'todo'],
+  ]);
+  menu.closeDialog();
+
+  // 有任务正被领取时，改类型和删除都被拒，提示写明条数。
+  const rowId = newRow.parse(
+    await p.command(['write', 'add', p.table, '--file', p.locator], { 阶段: '排队' })
+  ).receipts[0].id;
+  await p.task(['claim', rowId, '1', 'only']);
+  const claimed = formatGridMessage(zh, 'base.grid.taskColumn.claimed', { count: 1 });
+  menu.openEditDialog(grid.column('阶段'));
+  await menu.selectChangeTypeTarget('select');
+  expect(dialog().error).toBe(claimed);
+  menu.closeDialog();
+  expect(await menu.removeColumnDirect(grid.column('阶段'))).toBe(false);
+  expect(menu.notice.value).toEqual({ text: claimed, isError: true });
+  await p.task(['release', rowId, '3', rowId]);
+
+  // 撤销把任务说明改回普通列这一步时，本表已有新的任务说明列，只能恢复成普通列，并照实告诉人。
+  const brief = await submitNewColumns(
+    p.ops,
+    zh,
+    { containerId: p.table, viewId: null, expectedLayoutRevision: p.layout().revision },
+    { name: '说明', type: 'text', taskType: 'task_brief', allowSimilar: false }
+  );
+  assert(brief.ok, brief.ok ? '' : brief.message);
+  grid.refresh();
+  menu.openEditDialog(grid.column('说明'));
+  await menu.selectChangeTypeTarget('text');
+  expect(await menu.submitEdit()).toBe(true);
+  const replacement = await submitNewColumns(
+    p.ops,
+    zh,
+    { containerId: p.table, viewId: null, expectedLayoutRevision: p.layout().revision },
+    { name: '要求', type: 'text', taskType: 'task_brief', allowSimilar: false }
+  );
+  assert(replacement.ok, replacement.ok ? '' : replacement.message);
+  grid.refresh();
+  await history.undo();
+  expect(history.notice.value).toBe(formatGridMessage(zh, 'base.grid.taskColumn.undoSkipped'));
+  expect(history.noticeIsError.value).toBe(false);
+  expect(p.layout().columns.filter(c => c.taskRole === 'instructions').map(c => c.label)).toEqual(['要求']);
+});

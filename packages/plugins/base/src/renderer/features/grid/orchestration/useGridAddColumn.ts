@@ -5,7 +5,7 @@ import {
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import { relationTargetRequest } from '../functions/relationTarget';
+import { submitNewColumns } from './submitNewColumns';
 import type { useGridStructureOps } from './useGridStructureOps';
 import type { useTableUndoHistory } from './useTableUndoHistory';
 import type {
@@ -86,34 +86,30 @@ export function useGridAddColumn(options: {
     internalAddPopover.value = { ...current, busy: true, error: null };
     try {
       const target = options.currentLayoutTarget();
-      const receipt = await ops.apply({
-        kind: 'create',
-        containerId: options.table.containerId,
-        viewId: target.viewId,
-        expectedLayoutRevision: target.expectedLayoutRevision,
-        name: payload.name,
-        type: payload.type,
-        ...(payload.options ? { options: payload.options } : {}),
-        ...(payload.settings ? { settings: payload.settings } : {}),
-        ...relationTargetRequest(payload.targetTableId ?? ''),
-        ...(payload.placement ? { placement: payload.placement } : {}),
-        ...(payload.allowSimilar ? { allowSimilar: true } : {}),
-      });
-      if (!receipt.ok) {
+      const submitted = await submitNewColumns(
+        ops,
+        options.translate,
+        {
+          containerId: options.table.containerId,
+          viewId: target.viewId,
+          expectedLayoutRevision: target.expectedLayoutRevision,
+        },
+        payload
+      );
+      if (!submitted.ok) {
         internalAddPopover.value = {
           ...current,
           busy: false,
-          error: resolveGridText(options.translate, receipt.message),
-          similarName: receipt.code === 'similar_name' ? payload.name : null,
+          error: submitted.message,
+          similarName: submitted.code === 'similar_name' ? payload.name : null,
         };
         return;
       }
-      options.updateLayoutRevision(receipt.result.revision);
-      options.recordStep({
-        kind: 'columnCreate',
-        columnId: receipt.result.columnId,
-        columnLabel: payload.name,
-      });
+      options.updateLayoutRevision(submitted.revision);
+      // 一起建的几列各记一步，撤销时从最后建的一列开始逐列移除。
+      for (const column of submitted.columns) {
+        options.recordStep({ kind: 'columnCreate', columnId: column.columnId, columnLabel: column.name });
+      }
       internalAddPopover.value = null;
     } catch (error) {
       internalAddPopover.value = {

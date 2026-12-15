@@ -5,6 +5,12 @@ export {
   type ExecuteRecordRowActionResult,
 } from './functions/gridRecordAction';
 export { executeCreateLinkedRow } from './functions/gridLinkedRow';
+export { submitNewColumns } from './orchestration/submitNewColumns';
+export {
+  columnKindOf,
+  taskColumnHolders,
+  type GridColumnKind,
+} from './functions/taskColumns';
 export type {
   CreateLinkedRowRequestPayload,
   ExecuteCreateLinkedRowInput,

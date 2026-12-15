@@ -9,6 +9,7 @@ import {
   BaseGridCellEditor,
   BaseGridCellSourceBadge,
   BaseGridColumnTypeIcon,
+  columnKindOf,
   formatGenerationMessage,
   resolveCellEditorRegistration,
   resolveGridText,
@@ -153,7 +154,7 @@ function onActivateKeydown(event: KeyboardEvent): void {
     :data-detail-field-wide="isWideField ? 'true' : undefined"
   >
     <div class="base-record-detail__field-key">
-      <BaseGridColumnTypeIcon :type="entry.column.type" class="base-record-detail__field-icon" />
+      <BaseGridColumnTypeIcon :type="columnKindOf(entry.column)" class="base-record-detail__field-icon" />
       <span class="base-record-detail__field-name">{{ entry.column.label }}</span>
       <!-- 重新生成放在字段名一行，悬停或键盘聚焦该字段时出现，不压在值上。 -->
       <IconButton

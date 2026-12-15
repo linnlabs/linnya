@@ -127,7 +127,21 @@ export function enhanceDevPresetForR8(params: {
     options?.map(opt => (opt.id ? opt : { ...opt, id: `opt_dev_${++optionIdSeq}` }));
 
   const columnOperations: BaseColumnOperations = {
-    createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
+    // 批量建列逐列走单列新建，演示页只关心建出来的列，一次只升一次版本的细节由真实后端保证。
+    async createMany(request) {
+      const created: { columnId: string; name: string }[] = [];
+      for (const spec of request.columns) {
+        const receipt = await columnOperations.apply({
+          ...spec,
+          kind: 'create',
+          containerId: request.containerId,
+          expectedLayoutRevision: request.expectedLayoutRevision,
+        });
+        if (!receipt.ok) return receipt;
+        created.push({ columnId: receipt.result.columnId, name: spec.name });
+      }
+      return { ok: true, result: { columns: created, revision: layoutRevision } };
+    },
     listTags: async () => [{ id: 'tag_dev', name: '演示表' }],
     previewType: async () => ({ ok: false, code: 'unsupported', message: '演示模式暂不预览改型。' }),
     async apply(mutation) {
@@ -137,6 +151,7 @@ export function enhanceDevPresetForR8(params: {
           id,
           label: mutation.name,
           type: mutation.type,
+          ...(mutation.taskRole ? { taskRole: mutation.taskRole } : {}),
           width: mutation.type === 'image' ? 148 : 180,
           ...(mutation.options ? { options: assignOptionIds(toStoredTaskOptions(mutation.options).options) } : {}),
           ...(mutation.targetTableId ? { targetTableId: mutation.targetTableId } : {}),

@@ -31,6 +31,9 @@ export function gridColumns(layout: BaseLayout, visible: readonly BaseColumn[], 
       generation: col.generation,
       ...(agentLock ? { agentLock } : {}),
       ...(col.unique ? { unique: col.unique } : {}),
+      ...(col.taskRole ? { taskRole: col.taskRole } : {}),
+      ...(col.acceptance ? { acceptance: col.acceptance } : {}),
+      ...(col.unclaimableOptionIds ? { unclaimableOptionIds: col.unclaimableOptionIds } : {}),
     };
   };
   return {

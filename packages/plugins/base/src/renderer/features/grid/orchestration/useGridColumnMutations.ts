@@ -18,6 +18,7 @@ import {
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { findOptionByName, isOptionEditableColumnType, pickNextOptionColor } from '../functions/gridColumnMenu';
 import type { TableUndoStep } from '../functions/tableUndoStack';
+import { formatTaskColumnFailure, taskColumnChangeNotice } from '../functions/taskColumns';
 
 export interface GridColumnMutationsOptions {
   readonly source: Ref<BaseRowWindowSource>;
@@ -84,7 +85,8 @@ export function useGridColumnMutations(options: GridColumnMutationsOptions) {
     } else {
       pendingUndo.value = result.changeId ? { changeId: result.changeId, columnLabel } : null;
     }
-    notice.value = null;
+    const taskNotice = taskColumnChangeNotice(getTranslate(), result);
+    notice.value = taskNotice ? { text: taskNotice, isError: false } : null;
     options.refreshWindow();
   }
 
@@ -155,7 +157,11 @@ export function useGridColumnMutations(options: GridColumnMutationsOptions) {
       expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
     });
     if (!receipt.ok) {
-      showNotice(resolveGridText(getTranslate(), receipt.message), true);
+      // 任务状态列正被领取时不可删，提示写明有几条在领取。
+      showNotice(
+        formatTaskColumnFailure(getTranslate(), receipt) ?? resolveGridText(getTranslate(), receipt.message),
+        true
+      );
       return false;
     }
     const undoSteps: TableUndoStep[] = receipt.result.changeId
@@ -259,7 +265,8 @@ export function useGridColumnMutations(options: GridColumnMutationsOptions) {
       }
       options.updateLayoutRevision(receipt.result.revision);
       pendingUndo.value = null;
-      notice.value = null;
+      const taskNotice = taskColumnChangeNotice(translate, receipt.result);
+      notice.value = taskNotice ? { text: taskNotice, isError: false } : null;
       options.refreshWindow();
       return true;
     } finally {

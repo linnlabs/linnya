@@ -188,6 +188,7 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
   <BaseGridColumnDialogs
     v-if="columnMenu.activeDialog.value"
     :dialog="columnMenu.activeDialog.value"
+    :all-columns="allColumns"
     :translate="translate"
     @close="columnMenu.closeDialog"
     @update:edit-draft="columnMenu.updateEditDraft"

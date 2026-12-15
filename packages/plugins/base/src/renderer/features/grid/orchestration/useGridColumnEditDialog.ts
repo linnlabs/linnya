@@ -3,9 +3,8 @@ import {
   type BaseChoiceDisplay,
   type BaseColumnChangeResult,
   type BaseColumnFormat,
-  type BaseColumnOption,
+  type BaseColumnOptionInput,
   type BaseColumnPreview,
-  type BaseColumnTypeId,
   type BaseCommandReceipt,
   type BaseRowQuery,
   type BaseRowWindowSource,
@@ -43,10 +42,18 @@ import {
   normalizeEditableColumnOptions,
   resolveColumnChoiceDisplay,
   type EditableColumnOptionDraft,
-  type GridOptionCategory,
+  type GridDraftOptionCategory,
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
 import type { TableUndoStep } from '../functions/tableUndoStack';
+import {
+  columnKindOf,
+  columnKindTarget,
+  columnOptionsForEditing,
+  formatTaskColumnFailure,
+  previewMatchesKind,
+  type GridColumnKind,
+} from '../functions/taskColumns';
 import type { GridColumnFormatCommit } from './useGridColumnFormatCommit';
 import type { GridColumnMutations } from './useGridColumnMutations';
 
@@ -57,7 +64,8 @@ export interface GridActiveColumnDialog extends ColumnFormatDraft {
   readonly focusSection: GridColumnEditSection | null;
   readonly draftName: string;
   readonly allowSimilarPrompt: boolean;
-  readonly targetType: BaseColumnTypeId;
+  /** 选中的类型；任务列是九种任务列之一，落到布局里是显示类型加任务用途。 */
+  readonly targetKind: GridColumnKind;
   readonly previewLoading: boolean;
   readonly preview: BaseColumnPreview | null;
   readonly previewStale: boolean;
@@ -143,7 +151,7 @@ export interface GridColumnEditDialogOptions {
 }
 
 function optionDraftsChanged(
-  original: readonly BaseColumnOption[] | undefined,
+  original: readonly BaseColumnOptionInput[],
   drafts: readonly EditableColumnOptionDraft[]
 ): boolean {
   const initialDrafts = createOptionDraftsFromColumn(original);
@@ -192,11 +200,11 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       focusSection,
       draftName: column.label,
       allowSimilarPrompt: false,
-      targetType: column.type,
+      targetKind: columnKindOf(column),
       previewLoading: false,
       preview: null,
       previewStale: false,
-      drafts: createOptionDraftsFromColumn(column.options),
+      drafts: createOptionDraftsFromColumn(columnOptionsForEditing(column)),
       choiceDisplay: resolveColumnChoiceDisplay(column),
       relationTarget: options.listRelationTables ? pendingRelationTarget(column) : null,
       relationChoice: null,
@@ -314,7 +322,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     key: string,
     patch: Partial<{
       readonly name: string;
-      readonly category: GridOptionCategory | '';
+      readonly category: GridDraftOptionCategory | '';
       readonly color: GridOptionColor | '';
     }>
   ): void {
@@ -341,7 +349,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
   // ---------- 改类型预览 ----------
   async function requestTypePreview(
     column: BaseGridColumn,
-    targetType: BaseColumnTypeId,
+    targetKind: GridColumnKind,
     opts?: { readonly preserveStaleNotice?: boolean }
   ): Promise<boolean> {
     const translate = getTranslate();
@@ -361,19 +369,21 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     const myGeneration = ++previewGeneration;
     activeDialog.value = {
       ...current,
-      targetType,
+      targetKind,
       previewLoading: true,
       preview: null,
       previewStale: opts?.preserveStaleNotice ? current.previewStale : false,
       error: opts?.preserveStaleNotice ? current.error : null,
     };
 
+    const { type, taskRole } = columnKindTarget(targetKind);
     try {
       const receipt = await ops.previewType({
         containerId: options.containerId.value,
         columnId: column.id,
         ...(column.tagId ? { tagId: column.tagId } : {}),
-        type: targetType,
+        type,
+        ...(taskRole ? { taskRole } : {}),
       });
       if (myGeneration !== previewGeneration) return false;
       const latest = activeDialog.value;
@@ -383,7 +393,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
           ...latest,
           previewLoading: false,
           preview: null,
-          error: resolveGridText(translate, receipt.message),
+          error: formatTaskColumnFailure(translate, receipt) ?? resolveGridText(translate, receipt.message),
         };
         return false;
       }
@@ -408,14 +418,14 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     }
   }
 
-  async function selectChangeTypeTarget(targetType: BaseColumnTypeId): Promise<void> {
+  async function selectChangeTypeTarget(targetKind: GridColumnKind): Promise<void> {
     const dialog = activeDialog.value;
     if (!dialog || dialog.busy) return;
-    if (targetType === dialog.column.type) {
+    if (targetKind === columnKindOf(dialog.column)) {
       previewGeneration += 1;
       activeDialog.value = {
         ...dialog,
-        targetType,
+        targetKind,
         previewLoading: false,
         preview: null,
         previewStale: false,
@@ -425,20 +435,21 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       return;
     }
     // 目标只在确认时交给后端：值的转换与目标无关，预览不需要它。
-    const choosingTarget = targetType === 'relation';
+    // 依据、产出、前置任务也是关系存储，但目标由任务用途决定，不在这里选。
+    const choosingTarget = targetKind === 'relation';
     activeDialog.value = {
       ...dialog,
       relationChoice: choosingTarget ? (dialog.relationChoice ?? { tables: null, value: '' }) : null,
     };
     if (choosingTarget && !dialog.relationChoice) void loadRelationChoices(dialog.column);
-    await requestTypePreview(dialog.column, targetType);
+    await requestTypePreview(dialog.column, targetKind);
   }
 
   async function refreshTypePreview(): Promise<boolean> {
     const dialog = activeDialog.value;
     if (!dialog || dialog.busy) return false;
-    if (dialog.targetType === dialog.column.type) return false;
-    return requestTypePreview(dialog.column, dialog.targetType);
+    if (dialog.targetKind === columnKindOf(dialog.column)) return false;
+    return requestTypePreview(dialog.column, dialog.targetKind);
   }
 
   // ---------- 保存 ----------
@@ -457,10 +468,10 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
 
     const col = dialog.column;
     const nameChanged = trimmedName !== col.label;
-    const typeChanged = dialog.targetType !== col.type;
+    const typeChanged = dialog.targetKind !== columnKindOf(col);
 
-    if (typeChanged && (!dialog.preview || dialog.preview.type !== dialog.targetType)) {
-      await requestTypePreview(col, dialog.targetType);
+    if (typeChanged && (!dialog.preview || !previewMatchesKind(dialog.preview, dialog.targetKind))) {
+      await requestTypePreview(col, dialog.targetKind);
       return false;
     }
     // 改成关联必须先选目标，保存按钮在没选时已不可用；这里挡住键盘回车等其他入口。
@@ -491,11 +502,11 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       isChoiceDisplayColumnType(col.type) &&
       dialog.choiceDisplay !== resolveColumnChoiceDisplay(col);
 
-    let normalizedOptions: readonly BaseColumnOption[] | null = null;
+    let normalizedOptions: readonly BaseColumnOptionInput[] | null = null;
     if (
       !typeChanged &&
       isOptionEditableColumnType(col.type) &&
-      optionDraftsChanged(col.options, dialog.drafts)
+      optionDraftsChanged(columnOptionsForEditing(col), dialog.drafts)
     ) {
       const normalized = normalizeEditableColumnOptions(dialog.drafts, translate);
       if (!normalized.ok) {
@@ -553,12 +564,15 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
 
     // 1. 若修改类型，优先执行 confirm 以使用预览对应的 expectedLayoutRevision。
     if (typeChanged && dialog.preview) {
+      // 不带任务用途表示改回普通列；任务列的目标表由后端按用途定，不带关系目标。
+      const target = columnKindTarget(dialog.targetKind);
       const receipt = await options.mutations.applyColumnMutation({
         kind: 'confirm',
         containerId: options.containerId.value,
         columnId: currentColumn.id,
         ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
-        type: dialog.targetType,
+        type: target.type,
+        ...(target.taskRole ? { taskRole: target.taskRole } : {}),
         ...(dialog.relationChoice ? relationTargetRequest(dialog.relationChoice.value) : {}),
         confirmation: dialog.preview,
         expectedLayoutRevision: dialog.preview.expectedLayoutRevision,
@@ -572,7 +586,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
             previewStale: true,
             error: formatGridMessage(translate, 'base.grid.column.changeTypeStale'),
           };
-          await requestTypePreview(currentColumn, dialog.targetType, {
+          await requestTypePreview(currentColumn, dialog.targetKind, {
             preserveStaleNotice: true,
           });
           return false;
@@ -580,7 +594,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
         activeDialog.value = {
           ...dialog,
           busy: false,
-          error: resolveGridText(translate, receipt.message),
+          error: formatTaskColumnFailure(translate, receipt) ?? resolveGridText(translate, receipt.message),
         };
         return false;
       }
@@ -597,7 +611,8 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
           operation: 'changeType',
         });
       }
-      currentColumn = { ...currentColumn, type: dialog.targetType };
+      // 后续步骤只用列 ID 和标签，任务用途由刷新后的布局带回。
+      currentColumn = { ...currentColumn, type: target.type };
     }
 
     // 2. 重命名

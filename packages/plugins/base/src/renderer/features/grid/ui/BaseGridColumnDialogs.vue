@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { BaseColumnTypeId } from '@plugin/base/shared';
 import {
   defaultGridMessageTranslate,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { GridOptionCategory, GridOptionColor } from '../functions/gridColumnMenu';
+import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { GridDraftOptionCategory, GridOptionColor } from '../functions/gridColumnMenu';
+import type { GridColumnKind } from '../functions/taskColumns';
 import type { GridActiveColumnDialog } from '../orchestration/useGridColumnEditDialog';
 import BaseGridEditColumnDialog, {
   type EditColumnDraftPatch,
@@ -13,6 +14,8 @@ import BaseGridEditColumnDialog, {
 withDefaults(
   defineProps<{
     dialog: GridActiveColumnDialog | null;
+    /** 本表全部列（含隐藏列），改类型时据此标出已有的任务列。 */
+    allColumns: readonly BaseGridColumn[];
     translate?: GridTranslateFn;
   }>(),
   {
@@ -30,12 +33,12 @@ const emit = defineEmits<{
     key: string,
     patch: Partial<{
       readonly name: string;
-      readonly category: GridOptionCategory | '';
+      readonly category: GridDraftOptionCategory | '';
       readonly color: GridOptionColor | '';
     }>,
   ];
   moveOption: [index: number, delta: -1 | 1];
-  selectTargetType: [type: BaseColumnTypeId];
+  selectTargetType: [kind: GridColumnKind];
   selectRelationTarget: [value: string];
   refreshTypePreview: [];
   locateDuplicate: [rowId: string];
@@ -47,6 +50,7 @@ const emit = defineEmits<{
   <BaseGridEditColumnDialog
     v-if="dialog?.kind === 'edit'"
     :dialog="dialog"
+    :all-columns="allColumns"
     :translate="translate"
     @close="emit('close')"
     @update:draft="emit('update:editDraft', $event)"

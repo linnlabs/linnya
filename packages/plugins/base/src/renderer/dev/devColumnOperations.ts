@@ -1,14 +1,17 @@
 import { toStoredTaskOptions } from '@plugin/base/shared';
 import type {
   BaseChoiceDisplay,
+  BaseColumnCreateSpec,
   BaseColumnFormat,
   BaseColumnMutation,
   BaseColumnOperations,
   BaseColumnOption,
   BaseColumnPlacement,
   BaseColumnPreview,
+  BaseColumnRole,
   BaseColumnTypeId,
 } from '@plugin/base/shared';
+import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
 
 export type DevColumnChangeEvent =
   | {
@@ -16,7 +19,9 @@ export type DevColumnChangeEvent =
       readonly columnId: string;
       readonly name: string;
       readonly type: BaseColumnTypeId;
+      readonly taskRole?: BaseColumnRole;
       readonly options?: readonly BaseColumnOption[];
+      readonly unclaimableOptionIds?: readonly string[];
       readonly targetTableId?: string;
       readonly settings?: BaseColumnFormat;
       readonly placement?: BaseColumnPlacement;
@@ -32,6 +37,8 @@ export type DevColumnChangeEvent =
       readonly kind: 'changeType';
       readonly columnId: string;
       readonly type: BaseColumnTypeId;
+      /** 改成任务列时的用途；改回普通列时没有。 */
+      readonly taskRole?: BaseColumnRole;
       /** 改成关联时选的表；不限目标或改成别的类型时没有。 */
       readonly targetTableId?: string;
     }
@@ -57,11 +64,42 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
   let optionIdSeq = 0;
   let createdColSeq = 0;
   let forceStaleOnce = Boolean(deps.stalePreviewOnce);
-  const assignOptionIds = (options: readonly BaseColumnOption[] | undefined) =>
-    options?.map(opt => (opt.id ? opt : { ...opt, id: `opt_dev_${++optionIdSeq}` }));
+  const assignOptionIds = (options: readonly BaseColumnOption[] | undefined): SemanticSelectOption[] | undefined =>
+    options?.map(opt => (opt.id ? { ...opt, id: opt.id } : { ...opt, id: `opt_dev_${++optionIdSeq}` }));
+
+  /** 单列新建和批量建列共用：合成数据也按任务用途记下待分诊标记，开发页能看到任务列的样子。 */
+  function createColumn(spec: BaseColumnCreateSpec): string {
+    createdColSeq += 1;
+    const columnId = `c_dev_${createdColSeq}`;
+    const stored = spec.options && toStoredTaskOptions(spec.options);
+    const assignedOptions = stored && assignOptionIds(stored.options);
+    const unclaimable = stored && assignedOptions ? stored.unclaimableOptionIds(assignedOptions) : [];
+    deps.onColumnChange?.({
+      kind: 'create',
+      columnId,
+      name: spec.name,
+      type: spec.type,
+      ...(spec.taskRole ? { taskRole: spec.taskRole } : {}),
+      ...(assignedOptions ? { options: assignedOptions } : {}),
+      ...(unclaimable.length ? { unclaimableOptionIds: unclaimable } : {}),
+      ...(spec.settings ? { settings: spec.settings } : {}),
+      ...(spec.targetTableId ? { targetTableId: spec.targetTableId } : {}),
+      ...(spec.placement ? { placement: spec.placement } : {}),
+    });
+    return columnId;
+  }
 
   return {
-    createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
+    async createMany(request) {
+      if (request.containerId !== deps.containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      if (request.expectedLayoutRevision !== deps.getLayoutRevision()) {
+        return { ok: false, code: 'version_conflict', message: '视图布局已变更，请刷新后重试。' };
+      }
+      const columns = request.columns.map(spec => ({ columnId: createColumn(spec), name: spec.name }));
+      return { ok: true, result: { columns, revision: deps.bumpLayoutRevision() } };
+    },
     async listTags(id) {
       if (id !== deps.containerId) throw new RangeError('找不到合成数据容器。');
       return [{ id: 'tag_dev', name: '开发标签' }];
@@ -78,6 +116,7 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
         definitionRevision: columnDefRevision,
         impactKey: `${request.columnId}:${request.type}:r${columnDefRevision}`,
         type: request.type,
+        ...(request.taskRole ? { taskRole: request.taskRole } : {}),
         affected,
         cleared,
         samples:
@@ -132,6 +171,7 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
           kind: 'changeType',
           columnId: request.columnId,
           type: request.type,
+          ...(request.taskRole ? { taskRole: request.taskRole } : {}),
           ...(request.targetTableId ? { targetTableId: request.targetTableId } : {}),
         });
         return { ok: true, result: { columnId: request.columnId, revision, changeId } };
@@ -146,19 +186,7 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
       }
       if (request.kind === 'create') {
         const revision = deps.bumpLayoutRevision();
-        createdColSeq += 1;
-        const columnId = `c_dev_${createdColSeq}`;
-        const assignedOptions = assignOptionIds(request.options && toStoredTaskOptions(request.options).options);
-        deps.onColumnChange?.({
-          kind: 'create',
-          columnId,
-          name: request.name,
-          type: request.type,
-          ...(assignedOptions ? { options: assignedOptions } : {}),
-          ...(request.settings ? { settings: request.settings } : {}),
-          ...(request.targetTableId ? { targetTableId: request.targetTableId } : {}),
-          ...(request.placement ? { placement: request.placement } : {}),
-        });
+        const columnId = createColumn(request);
         return { ok: true, result: { columnId, revision, changeId: null } };
       }
       if (!deps.columnIndex.has(request.columnId)) {
