@@ -1,7 +1,7 @@
 import { connectCdp, evaluate, findPage, requestWindowClose } from '../../development/features/desktop-probe/infrastructure/cdpClient.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,8 +23,39 @@ const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'linnya-paralle
 const renderers = [];
 const applications = [];
 const packageJson = JSON.parse(await readFile(path.join(repositoryRoot, 'package.json'), 'utf8'));
-const pluginDirectories = discoverWorkspaceDiskBackendPlugins(repositoryRoot).map(plugin => plugin.packageDir);
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// 源码开发态的插件来源信任同时校验 checkout 路径与 realpath，不能把整个 packages 或插件目录做成跨仓软链。
+// 独立 worktree 夹具物化正式插件目录及运行时制品，与真实 checkout 走同一套来源校验，不放宽信任规则。
+async function prepareWorktreeCheckout(directory) {
+  for (const artifact of ['extraResources', 'dist', 'src']) {
+    await symlink(path.join(repositoryRoot, artifact), path.join(directory, artifact), 'junction');
+  }
+  const packagesDir = path.join(directory, 'packages');
+  const pluginsDir = path.join(packagesDir, 'plugins');
+  await mkdir(pluginsDir, { recursive: true });
+  for (const entry of await readdir(path.join(repositoryRoot, 'packages'), { withFileTypes: true })) {
+    if (entry.name === 'plugins') continue;
+    await symlink(
+      path.join(repositoryRoot, 'packages', entry.name),
+      path.join(packagesDir, entry.name),
+      entry.isDirectory() ? 'junction' : 'file',
+    );
+  }
+  const workspacePlugins = discoverWorkspaceDiskBackendPlugins(repositoryRoot);
+  assert.ok(workspacePlugins.length > 0, '工作区应至少发现一个磁盘 backend 插件');
+  for (const plugin of workspacePlugins) {
+    const targetDir = path.join(pluginsDir, path.basename(plugin.packageDir));
+    await mkdir(targetDir, { recursive: true });
+    for (const item of ['package.json', 'plugin.json', 'dist', 'resources']) {
+      try {
+        await cp(path.join(plugin.packageDir, item), path.join(targetDir, item), { recursive: true });
+      } catch (error) {
+        if (error?.code !== 'ENOENT') throw error;
+      }
+    }
+  }
+}
 
 async function waitFor(label, read, app, timeout = 60_000) {
   const end = Date.now() + timeout;
@@ -40,6 +71,8 @@ async function waitFor(label, read, app, timeout = 60_000) {
 }
 
 function launch(directory, rendererUrl, instanceRoot = directory) {
+  const pluginDirectories = discoverWorkspaceDiskBackendPlugins(directory).map(plugin => plugin.packageDir);
+  assert.ok(pluginDirectories.length > 0, `工作目录缺少正式磁盘插件来源: ${directory}`);
   const env = { ...process.env };
   // 准入与路径均使用正式开发默认值，不继承调用者可能指定的共享目标。
   for (const key of [
@@ -121,8 +154,8 @@ try {
   for (const label of ['worktree-a', 'worktree-b', 'worktree-c']) {
     const directory = path.join(root, label);
     await mkdir(directory);
-    for (const artifact of ['extraResources', 'dist', 'src', 'packages']) {
-      await symlink(path.join(repositoryRoot, artifact), path.join(directory, artifact), 'junction');
+    if (label === 'worktree-c') {
+      await prepareWorktreeCheckout(directory);
     }
     const renderer = await startRendererDevelopmentServer();
     renderers.push(renderer);
@@ -134,6 +167,8 @@ try {
   const descriptors = await Promise.all(instances.map(handshake));
   for (const app of instances) {
     assert.ok(app.output.includes(`profile=${path.join(app.instanceRoot, '_dev_electron')}`));
+    // 每个实例按自身 cwd 的正式开发插件目录加载，防止独立 worktree 误借用主检出路径或退化为未加载。
+    assert.ok(app.output.includes(path.join(app.directory, 'packages', 'plugins', 'knowledge', 'dist', 'backend', 'index.cjs')));
     const dataRoot = path.join(app.instanceRoot, '_dev_data');
     assert.ok(await readFile(path.join(dataRoot, '.linnya-development-data.json'), 'utf8'));
     // 日志与配置必须跟随实例，而不是仅移动 workspace.sqlite。
