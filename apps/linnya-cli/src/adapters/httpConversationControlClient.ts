@@ -136,10 +136,14 @@ export async function createHttpConversationControlClient(
     async execute(request, requestOptions): Promise<ConversationControlSuccessResponse> {
       requireCapability(connectedHandshake.capabilities, request.command);
       const encoded = JSON.stringify(request);
-      if (Buffer.byteLength(encoded, 'utf8') > connectedHandshake.limits.max_request_bytes) {
+      const size = Buffer.byteLength(encoded, 'utf8');
+      const limit = connectedHandshake.limits.max_request_bytes;
+      // 只说“超限”时调用方不知道要切多小、该怎么办；写出这次大小、上限和办法。
+      if (size > limit) {
         throw new LinnyaCliError(
           'invalid_request',
-          'Command exceeds the running App request size limit',
+          `Command is ${size} bytes, over the running App request size limit of ${limit} bytes. `
+            + 'Split the input into smaller parts (for example, a large file by rows) and send each part in its own command.',
           false,
           request.command,
         );
