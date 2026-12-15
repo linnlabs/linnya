@@ -904,6 +904,7 @@ describe('conversation-local file removal', () => {
     ['xargs', 'ls | xargs rm -f'],
     ['unlink', 'unlink x.csv'],
     ['zsh glob qualifier', 'rm *(e:true:)'],
+    ['redirection', 'rm -f a > /tmp/x'],
     ['shell keyword', 'if true; then rm -f data.csv; fi'],
   ])('still asks for approval: %s', (_label, command) => {
     expect(decide(command)).toBe('approval_required');
@@ -926,6 +927,75 @@ describe('conversation-local file removal', () => {
   it('keeps the rule finding for the same command when no conversation scope is given', () => {
     expect(matchFixedRiskRule({ command: 'rm -f data.csv', platform: 'macos', shellSemanticsId: 'zsh' }))
       .toMatchObject({ status: 'matched', findings: [{ ruleId: 'macos.delete.rm' }] });
+  });
+});
+
+describe('conversation-local move and rename', () => {
+  const ROOT = '/tmp/linnya-conversations/abc';
+  const decide = (command: string, cwd = ROOT, conversationRoot: string | null = ROOT) => evaluateCommandAuthorization({
+    proposal: proposal({ command, cwd }),
+    permissionRequirement: permissionRequirement('selected_level'),
+    platform: 'macos',
+    shellSemanticsId: 'zsh',
+    conversationApprovals: [],
+    ...(conversationRoot ? { conversationRoot } : {}),
+  }).status;
+
+  it.each([
+    'mv spn.html w48.ods',
+    'mv -f draft.md out/report.md',
+    'mv -nv -- a.csv b.csv',
+    'mv tmp_*.json archive',
+    'mv 下载.csv 结果.csv && rm -f 下载.log',
+  ])('does not ask before renaming files inside the conversation directory: %s', command => {
+    expect(decide(command)).toBe('authorized');
+    expect(decide(command, `${ROOT}/sub`)).toBe('authorized');
+  });
+
+  it.each([
+    ['parent escape in source', 'mv ../other.csv x.csv'],
+    ['parent escape in target', 'mv x.csv ../x.csv'],
+    ['absolute target', 'mv x.csv /etc/hosts'],
+    ['home target', 'mv x.csv ~/x.csv'],
+    ['trailing slash target', 'mv x.csv link/'],
+    ['variable target', 'mv x.csv $TARGET'],
+    ['command substitution', 'mv $(ls) out'],
+    ['directory change', 'cd /tmp && mv a b'],
+    ['nested shell', "bash -c 'mv a b'"],
+    ['sudo wrapper', 'sudo mv a b'],
+    ['xargs', 'ls | xargs mv -t out'],
+    ['unknown option', 'mv -i a b'],
+    ['redirection', 'mv a b > /tmp/x'],
+    ['zsh glob qualifier', 'mv *(e:true:) out'],
+    ['shell keyword', 'if true; then mv a b; fi'],
+  ])('still asks for approval: %s', (_label, command) => {
+    expect(decide(command)).toBe('approval_required');
+  });
+
+  it('still asks when the cwd is outside the conversation directory or the root is unknown', () => {
+    expect(decide('mv a.csv b.csv', '/tmp/linnya-conversations/other')).toBe('approval_required');
+    expect(decide('mv a.csv b.csv', ROOT, null)).toBe('approval_required');
+  });
+
+  it.each(['mv $(cat list.txt) out', 'ls | xargs mv -t out', 'mv `ls` out'])(
+    'flags moves whose sources come from xargs or an unquoted command substitution: %s',
+    command => {
+      expect(matchFixedRiskRule({ command, platform: 'macos', shellSemanticsId: 'zsh' }))
+        .toMatchObject({ status: 'matched', findings: [{ ruleId: 'macos.move-overwrite-rename.move' }] });
+    },
+  );
+
+  it('keeps asking for Windows moves and renames because Windows has no write boundary', () => {
+    for (const command of ['Move-Item a.csv b.csv', 'Rename-Item a.csv b.csv', 'move a.csv b.csv', 'ren a.csv b.csv']) {
+      expect(evaluateCommandAuthorization({
+        proposal: proposal({ command, cwd: ROOT }),
+        permissionRequirement: permissionRequirement('selected_level'),
+        platform: 'windows',
+        shellSemanticsId: 'powershell-7',
+        conversationApprovals: [],
+        conversationRoot: ROOT,
+      }).status).toBe('approval_required');
+    }
   });
 });
 

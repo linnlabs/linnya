@@ -68,6 +68,16 @@ command-authorization/
 
 任何一条不满足仍按删除审批。`rm` 段后紧跟未加引号的命令替换（`rm $(…)`、`` rm `…` ``）视为有删除目标，同样审批。这是放宽而非收紧，已记住的对话批准含义不变，因此不提升 matcher revision。
 
+### 本会话目录内的改名与移动
+
+`macos.move-overwrite-rename.move` 与上面的删除同口径豁免（Agent 下载后改名、整理自己的过程文件）：同一组前提由 `conversationLocalOperands` 一处判断，`mv` 的选项只允许 `-f`、`-n`、`-v` 或 `--`，源和目标（至少两个操作数）全部满足字面相对路径限制。
+
+- 目标已存在时会被覆盖。被覆盖的只能是本会话目录内的字面路径，正是删除豁免本来就能删的范围，不放宽风险；
+- 源或目标末段是符号链接时，`mv` 改名的是链接本身；中间目录或目标目录是指向外部的符号链接时纯文本判断看不出来，这一点与删除豁免相同，由 macOS 标准档的文件写入沙箱限制；
+- Windows 的 `Move-Item`、`move`、`Rename-Item`、`ren` 等不做这条豁免：Windows 标准档没有写入边界，Windows 的删除也没有对应豁免。
+
+`mv` 段由 `xargs` 补参数，或后面紧跟未加引号的命令替换（`mv $(…) out`）时，源不在本段参数里，与删除规则一样视为有操作数并要求审批（两个平台共用 `takesOperandsBeyondTokens`）。改名豁免是放宽，补上的 `xargs`/命令替换判断只新增命中，可记忆的简单命令不含这两种写法，因此不提升 matcher revision。
+
 ### zsh 语法覆盖
 
 macOS 扫描器（`scanCommandRiskLexemes`）额外认识下面几种写法，PowerShell 与 cmd 不受影响：

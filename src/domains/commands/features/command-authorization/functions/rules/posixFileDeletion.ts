@@ -3,6 +3,7 @@ import {
   type commandSegmentFacts,
   hasFlag,
   nonOptionArguments,
+  takesOperandsBeyondTokens,
 } from './commandRiskLexicalFacts';
 
 type CommandFacts = ReturnType<typeof commandSegmentFacts>;
@@ -18,9 +19,7 @@ export function isPosixRemoval(
   return (fact.executable === 'rm' || fact.executable === 'rmdir' || fact.executable === 'unlink')
     && (
       nonOptionArguments(fact.executableTokens).length > 0
-      || fact.originalTokens[0]?.toLocaleLowerCase('en-US') === 'xargs'
-      // 未加引号的 $(...) / `...` 被扫描成紧随其后的 substitution 段，删除目标在那里。
-      || followingSegment?.separatorBefore === 'substitution'
+      || takesOperandsBeyondTokens(fact, followingSegment)
     )
     && !hasFlag(fact.executableTokens, '--help', '--version');
 }

@@ -15,6 +15,7 @@ import {
   hasPowerShellWhatIf,
   isRemotePath,
   nonOptionArguments,
+  takesOperandsBeyondTokens,
 } from './commandRiskLexicalFacts';
 
 import { isLinnyaScheduleMutation } from './linnyaScheduleMutation';
@@ -178,11 +179,15 @@ export function matchesWindowsRiskRule(
         && !hasFlag(executableTokens, '-n', '--dry-run')
       ));
     case 'move_powershell':
-      return facts.some(({ executable, executableTokens }) => (
-        ['move-item', 'move', 'mi', 'mv', 'rename-item', 'rename', 'ren', 'rni'].includes(executable)
-        && nonOptionArguments(executableTokens).length >= 2
-        && !hasPowerShellWhatIf(executableTokens)
-        && !hasFlag(executableTokens, '-?', '--help')
+      // Windows 没有文件写入边界，不做 macOS 那样的本会话目录内改名豁免（Windows 的删除同样没有）。
+      return facts.some((fact, index) => (
+        ['move-item', 'move', 'mi', 'mv', 'rename-item', 'rename', 'ren', 'rni'].includes(fact.executable)
+        && (
+          nonOptionArguments(fact.executableTokens).length >= 2
+          || takesOperandsBeyondTokens(fact, scan.segments[index + 1])
+        )
+        && !hasPowerShellWhatIf(fact.executableTokens)
+        && !hasFlag(fact.executableTokens, '-?', '--help')
       ));
     case 'overwrite_copy_force':
       return facts.some(({ executable, executableTokens }) => (
