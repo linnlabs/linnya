@@ -6,7 +6,6 @@ import type { BaseRecordAccess } from '../../adapters/baseHost';
 import { columnContext } from '../baseDocument/columns';
 import type { BaseColumn } from '../baseDocument/layout';
 import { baseColumnTypes } from '../columnTypes';
-import { formatNumberCell } from './presentation';
 import { relationTitles } from './relationTitles';
 
 /**
@@ -28,8 +27,6 @@ export function createCellText(
     const ctx = columnContext(access, col);
     const label = rule.storedLabel(json, ctx);
     if (label === undefined) return { text: '（已不适用的旧值）', fits: false };
-    if (col.type === 'number' && typeof value === 'number' && col.settings)
-      return { text: formatNumberCell(value, col.settings), fits: true };
     if (typeof value === 'object' && 'kind' in value) {
       // 关系里的目标现在可能已回收；标题读法与网格一致，读不到时显示记录或文档 ID。
       if (value.kind === 'relation')

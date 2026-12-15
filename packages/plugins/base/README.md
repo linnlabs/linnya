@@ -404,6 +404,16 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 显示格式只改格子里怎么写，存储值、排序、筛选、CSV 和 Agent 读到的 `cells` 不变。日期的六种写法是标准 `2026-12-14`、斜杠、长格式（`2026年12月14日`，英文界面 `Dec 14, 2026`）、美式 `12/14/2026`、欧式 `14/12/2026`、相对；相对只在前后 7 天内写“今天”“明天”“3 天前”，更远的按长格式，每次显示时取当时的日期。按天分组的组头跟这一列的写法，周和月的组头不变。数字缩写在中文界面用万、亿，英文界面用 K、M、B，最多 1 位小数；底部统计的总和与平均值也跟着缩写。货币不提供缩写：金额要看到确切的分位，缩写后的“万”也无法粘贴回去。复制格子时日期按这一列的写法（相对日期复制成长格式），缩写的数字复制完整值，数字的前缀、后缀和千分位照显示复制，粘贴或输入时只去掉这一列自己的前缀、后缀（别的单位不猜），粘贴回同一列能读回原值；美式和欧式按这一列自己的顺序读，不靠猜。关系、图片、负责人、周期四种结构化列粘贴文字一律拒收并说明原因（要在编辑器里选目标），自动编号只读；21 种列逐个复制再粘回的用例在 [`columnDisplayFormats.test.ts`](./src/renderer/features/grid/functions/columnDisplayFormats.test.ts)。规则在 [`dateDisplay.ts`](./src/shared/features/displayColumns/dateDisplay.ts) 和 [`numberDisplay.ts`](./src/shared/features/displayColumns/numberDisplay.ts)，前后端共用。
 
+#### 列格式在各个表面怎么显示
+
+同一列的显示格式在四个地方出现：网格；看板和画廊的卡片；记录详情的字段；记录摘要（详情里的改动记录新旧值、“被引用”列表每行末尾的摘要）。
+
+- **文字类格式各处一致。** 卡片和详情的字段与网格走同一份显示规则（[`cellEditorRegistrations.ts`](./src/renderer/features/grid/functions/cellEditorRegistrations.ts)、[`displayColumnRegistrations.ts`](./src/renderer/features/grid/functions/displayColumnRegistrations.ts)）。记录摘要由后端按列类型的 `label` 写（[`scalarColumns.ts`](./src/backend/features/columnTypes/functions/scalarColumns.ts)、[`displayColumns.ts`](./src/backend/features/columnTypes/functions/displayColumns.ts)），用的是同一批共享格式函数（[`displayColumns/`](./src/shared/features/displayColumns)）。所以日期写法、钟点写法、小数位、千分位、前后缀、币种、编号前缀与位数、评分的“4/5”、周期规则在四处写法相同。
+- **图形类格式只在网格、卡片和详情里画。** 进度条在网格里画，卡片和详情写百分数；评分的星形或圆点、颜色的色块在网格、卡片和详情里都画（颜色选了只显示色块时这三处都不写色值）。记录摘要只写文字：百分数、“4/5”、色值。
+- **摘要写完整值的两处。** 数字列开了大数缩写，网格、卡片和详情按界面语言写“123.5万”或“1.2M”，摘要写完整数字；网址列选了只显示域名，摘要仍写完整网址。摘要是核对改了什么用的，不省略。
+- **摘要的语言。** 摘要在后端生成，拿不到界面语言，和其中的“是/否”“N 张图片”一样按中文写。标准、斜杠、美式、欧式日期和 24 小时钟点与英文界面逐字相同；长格式、相对日期和 12 小时钟点在英文界面会看到中文字样。
+- **给 Agent 的文字另有规则。** 命令行 `read rows` 的 `presentation` 和领取回执的字段用 `text`：数字带前后缀和小数位但不缩写，日期和时刻写存储原值（`2026-12-14`、带时区的 ISO 时刻），方便 Agent 比较和写回。
+
 评分上限调低（菜单或编辑列对话框）时先数超过新上限的格，有的话在编辑列对话框里写明有几格，再点一次保存才写入；这些格的分数不动，只是按数字显示，上限调回去就恢复成图标。
 
 编辑列对话框只读显示关联列的目标表，已经是关联列的不能在这里换目标表。别的列改成关联列时，对话框出现与新建列相同的选表器（[`BaseGridRelationTargetSelect`](./src/renderer/features/grid/ui/BaseGridRelationTargetSelect.vue)），选本项目的一张表或“项目里的文档和记录”（不限目标），没选不能保存；目标随确认请求一起提交。也可以用 `structure column-format TABLE FIELD REV --file conversation:/format.json` 替换本表列的显示设置。每种列能带哪些键只看 [`BASE_COLUMN_FORMAT_KEYS`](./src/shared/definitions/columnTypes.ts)，带了别的类型的键整份拒绝：数字 `decimalPlaces`（0–20）、`useGrouping`、`abbreviate`（大数缩写）、`prefix`、`suffix`；文字 `multiline`；货币 `currency`（12 种，符号与默认小数位按 Intl 的货币规则，人民币写 ¥、日元写 JP¥）、`decimalPlaces`、`useGrouping`（默认开）；百分比 `decimalPlaces`、`percentDisplay`；评分 `ratingMax`、`ratingIcon`；自动编号 `prefix`、`digits`；日期 `dateFormat`；日期时间 `dateFormat`、`timeFormat`；网址 `urlDisplay`；颜色 `colorDisplay`；周期 `recurrenceDisplay`。各键取值见 [`columnOperations.ts`](./src/shared/definitions/columnOperations.ts)。例如给金额设两位小数、千分位及货币前缀后，`presentation` 提供格式化文字，`cells`、排序、统计和 CSV 继续使用存储原值。百分号和“万”按单位文字显示，数值换算由录入者决定。传空对象恢复默认格式。

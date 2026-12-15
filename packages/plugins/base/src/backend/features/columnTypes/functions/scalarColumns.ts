@@ -2,6 +2,18 @@ import { isSemanticCalendarDate, semanticInstantMillis } from '@app/schemas';
 import { z } from 'zod';
 import type { BaseColumnContext } from '../../../../shared/definitions/columnTypes';
 import { defineColumnType, type ColumnRule } from './defineColumnType';
+import { formatColumnNumber } from '../../../../shared/features/displayColumns/numberDisplay';
+import {
+  formatCalendarDayText,
+  formatInstantText,
+} from '../../../../shared/features/displayColumns/dateDisplay';
+
+/**
+ * 详情里的改动记录、被引用摘要按列格式写，和网格看到的同一个样子；给 Agent 的 `text` 仍是存储原值，
+ * 方便它拿去比较和写回。这些摘要在后端生成、拿不到界面语言，与“是/否”“N 张图片”一样按中文写：
+ * 标准、斜杠、美式、欧式和 24 小时写法与英文界面也逐字相同，只有长格式、相对日期和 12 小时的字样是中文。
+ */
+const SUMMARY_LOCALE = 'zh-CN';
 
 export const foldText = (text: string) => text.normalize('NFKC').toLowerCase();
 const emptyText = (text: string) => text === '';
@@ -51,6 +63,8 @@ export const scalarColumns = {
     expected: '有限数字',
 
     text: String,
+    // 大数缩写只在网格里用（要按界面语言写万或 K），摘要写完整数字。
+    label: (value, column) => (column.settings ? formatColumnNumber(value, column.settings) : String(value)),
     sort: value => value,
   }),
   date: defineColumnType('date', {
@@ -58,6 +72,8 @@ export const scalarColumns = {
     expected: 'YYYY-MM-DD 日历日',
 
     text: String,
+    label: (value, column) =>
+      formatCalendarDayText(value, column.settings?.dateFormat, { locale: SUMMARY_LOCALE }),
     sort: String,
   }),
   datetime: defineColumnType('datetime', {
@@ -65,6 +81,10 @@ export const scalarColumns = {
     expected: '带时区、最多精确到毫秒的 ISO 时刻',
 
     text: String,
+    label: (value, column) => {
+      const millis = semanticInstantMillis(value);
+      return millis === null ? value : formatInstantText(millis, column.settings, { locale: SUMMARY_LOCALE });
+    },
     sort: semanticInstantMillis,
   }),
   checkbox: defineColumnType('checkbox', {
