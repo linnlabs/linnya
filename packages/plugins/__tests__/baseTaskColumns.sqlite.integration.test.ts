@@ -466,7 +466,7 @@ it.for(['add', 'convert', 'rename'])(
       { type: 'task_status' },
     ]);
     const [due, date, status] = layout().columns;
-    const stored = () => readStoredContent(db, table);
+    const stored = () => readStoredContent(p.hookDb, table);
     const before = stored();
     editLayout(db, projectId, otherId, 0, { kind: 'bind', columns: [due] });
     const target = { containerId: otherId, columnId: due.columnId, type: 'text' as const };
