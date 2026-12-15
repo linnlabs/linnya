@@ -13,7 +13,7 @@
   object-fit: contain;
   align-self: center;
   /* 与编辑舞台的页面外框一致：白色页面放在白色弹窗里时，靠这圈边界看出页面范围和贴边内容。 */
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   box-shadow:
     0 2px 12px var(--shadow-color-sm),
     0 0 0 1px var(--shadow-color-xs);
