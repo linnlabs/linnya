@@ -11,10 +11,11 @@ import { renderPortableInlineChildren } from './portableCode';
 
 const EMPTY_PARAGRAPH_MARKDOWN = '&nbsp;';
 const NBSP_CHAR = '\u00A0';
-const INLINE_IMG_HTML = /^<img\b([^>]*?)\/?>$/i;
-const INLINE_ANCHOR_OPEN_HTML = /^<a\b([^>]*)>$/i;
+// 连字符也是标签名的一部分，正则的单词边界会把 <img-card> 等自定义标签误当成图片或样式。
+const INLINE_IMG_HTML = /^<img(?=\s|\/?>)([^>]*?)\/?>$/i;
+const INLINE_ANCHOR_OPEN_HTML = /^<a(?=\s|>)([^>]*)>$/i;
 const INLINE_ANCHOR_CLOSE_HTML = /^<\/a\s*>$/i;
-const INLINE_PAIRED_TAG_OPEN_HTML = /^<(b|strong|i|em|u|s|del|sup|sub|picture)\b[^>]*>$/i;
+const INLINE_PAIRED_TAG_OPEN_HTML = /^<(b|strong|i|em|u|s|del|sup|sub|picture)(?=\s|>)[^>]*>$/i;
 const INLINE_PAIRED_TAG_CLOSE_HTML = /^<\/(b|strong|i|em|u|s|del|sup|sub|picture)\s*>$/i;
 const INLINE_MARK_TOKEN_BY_TAG: Readonly<Record<string, string>> = {
   b: 'strong',

@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { assertPortableMarkdownDocument, parseMarkdownDocument, serializeMarkdownDocument } from '../index';
 
 describe('portable Markdown document conversion', () => {
+  it.each(['前<img-card src="x">后', '前<a-card href="x">字</a>后', '前<strong-tag>字</strong>后'])(
+    '保留与图片、链接或样式同前缀的标签原文 %s', markdown => {
+      expect(parseMarkdownDocument(markdown)).toEqual({
+        type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: markdown }] }],
+      });
+    },
+  );
+
   it('无 DOM 的 Node 中保留标题、列表、行内格式和代码围栏', () => {
     expect(typeof globalThis.document).toBe('undefined');
     const markdown = '## 标题\n\n正文 **重点** 与 [链接](https://example.com)\n\n- 第一项\n- 第二项\n\n```ts\nconst value = 1\n```';

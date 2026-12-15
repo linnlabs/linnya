@@ -232,9 +232,9 @@ pub(crate) fn parse_inline_markdown_to_fragments(markdown_text: &str) -> Vec<Con
             PulldownEvent::InlineHtml(html_content) => {
                 if !html_content.is_empty() {
                     let html_str = html_content.into_string();
-                    let lower_html = html_str.trim().to_lowercase();
-                    // 将常见的换行标签解析为 HardBreak
-                    if lower_html.starts_with("<br") && lower_html.ends_with(">") {
+                    // InlineHtml 已校验标签语法，只比较完整标签名，避免吞掉 <brand>、<br-card>。
+                    let tag = html_str.split([' ', '\t', '\n', '\r', '/', '>']).next();
+                    if tag.is_some_and(|name| name.eq_ignore_ascii_case("<br")) {
                         fragments.push(ContentFragment {
                             r#type: "hardBreak".to_string(),
                             text: None,
@@ -320,6 +320,18 @@ pub(crate) fn parse_inline_markdown_to_fragments(markdown_text: &str) -> Vec<Con
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_complete_br_tag_breaks_the_line() {
+        for tag in ["<br>", "<BR/>", "<br />", "<Br class='gap'>"] {
+            let fragments = parse_inline_markdown_to_fragments(&format!("a{tag}b"));
+            assert_eq!(fragments[1].r#type, "hardBreak", "{tag}");
+        }
+        for source in ["a<brand>b", "a<br-card>b", "a<Br2>b", "a</br>b"] {
+            let fragments = parse_inline_markdown_to_fragments(source);
+            assert_eq!(fragments.iter().filter_map(|f| f.text.as_deref()).collect::<String>(), source);
+        }
+    }
 
     #[test]
     fn math_preserves_surrounding_marks_without_leaking_them_to_following_text() {
