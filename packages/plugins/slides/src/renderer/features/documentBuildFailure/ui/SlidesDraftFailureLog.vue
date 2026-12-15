@@ -26,7 +26,7 @@
         :aria-label="copyButtonTitle"
         @click="copyLog"
       >
-        <CopyIcon />
+        <CopyIcon :copied="copyFeedback === 'copied'" />
       </button>
     </div>
 
