@@ -60,7 +60,7 @@
       <!-- 有库检索失败时不写“没有匹配”：失败原因已在上方，再写“没有匹配”会让人以为检索成功、只是没找到。 -->
       <template v-if="store.kbResults.length === 0 && !store.kbLoading && !store.hasKbErrors">
         <div class="no-results">
-          {{ localQuery.trim() ? editorMessage('editor.citation.kb.noResults') : editorMessage('editor.citation.kb.startSearch') }}
+          {{ emptyStateMessage }}
         </div>
       </template>
       <template v-else>
@@ -134,6 +134,38 @@ const searchInputRef = ref<HTMLInputElement | null>(null)
 // 本地搜索关键词（与 store 同步）
 const localQuery = ref('')
 
+// 记录最近一次实际完成且无错误的检索条件，避免“未关联库/未勾选库/尚未点击搜索”时误报未找到匹配结果。
+const lastExecutedSearch = ref<{ query: string; kbIdsKey: string } | null>(null)
+
+const currentKbIdsKey = computed(() => [...store.selectedKbIds].sort().join('\0'))
+
+const hasExecutedCurrentSearch = computed(() => {
+  const last = lastExecutedSearch.value
+  const query = localQuery.value.trim()
+  return (
+    last !== null &&
+    query.length > 0 &&
+    last.query === query &&
+    last.kbIdsKey === currentKbIdsKey.value
+  )
+})
+
+const emptyStateMessage = computed(() => {
+  if (store.availableKbs.length === 0) {
+    return editorMessage('editor.citation.kb.noLinkedKnowledgeBase')
+  }
+  if (store.selectedKbIds.length === 0) {
+    return editorMessage('editor.citation.kb.selectKnowledgeBase')
+  }
+  if (hasExecutedCurrentSearch.value) {
+    return editorMessage('editor.citation.kb.noResults')
+  }
+  if (localQuery.value.trim().length > 0) {
+    return editorMessage('editor.citation.kb.pressEnterToSearch')
+  }
+  return editorMessage('editor.citation.kb.startSearch')
+})
+
 // 是否可以搜索
 const canSearch = computed(() => {
   return (
@@ -176,7 +208,13 @@ function cancelSearch() {
   searchController = null
 }
 onUnmounted(cancelSearch)
-watch(() => store.visible, visible => { if (!visible) cancelSearch() })
+watch(() => store.visible, (visible) => {
+  if (!visible) {
+    cancelSearch()
+    localQuery.value = ''
+    lastExecutedSearch.value = null
+  }
+})
 
 
 /**
@@ -189,6 +227,9 @@ async function runSearch() {
   const controller = new AbortController()
   searchController = controller
   const projectId = props.projectId
+  const submittedQuery = localQuery.value.trim()
+  const submittedKbIdsKey = currentKbIdsKey.value
+  lastExecutedSearch.value = null
   store.setKbLoading(true)
   store.clearKbErrors()
   store.clearKbResultSelection()
@@ -205,7 +246,7 @@ async function runSearch() {
       signal: controller.signal,
       kbIds: [...store.selectedKbIds],
       kbIdToName,
-      query: localQuery.value.trim(),
+      query: submittedQuery,
       editorMessage,
       topKPerKb: 5,
       topKFinal: 15,
@@ -215,13 +256,22 @@ async function runSearch() {
     store.setKbResults(result.results)
 
     // 设置错误信息
-    for (const [kbId, error] of Object.entries(result.errorsByKbId)) {
+    const errorEntries = Object.entries(result.errorsByKbId)
+    for (const [kbId, error] of errorEntries) {
       store.setKbError(kbId, error)
+    }
+    if (errorEntries.length === 0) {
+      lastExecutedSearch.value = { query: submittedQuery, kbIdsKey: submittedKbIdsKey }
     }
   } catch (error) {
     if (controller.signal.aborted) return
     console.error('[CitationKbTab] 搜索失败:', error)
+    lastExecutedSearch.value = null
     store.setKbResults([])
+    store.setKbError(
+      'search',
+      error instanceof Error ? error.message : editorMessage('editor.citation.kb.searchFailed')
+    )
   } finally {
     if (searchController === controller) {
       searchController = null
