@@ -7,14 +7,6 @@ import { recordTitle, titleField } from '../rowWindow/relationTitles';
 import { positionsAfter } from './rowPlacement';
 import { endClaimByStatusEdit } from '../tasks/statusEdit';
 import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
-import type { BaseLayout } from '../baseDocument/layout';
-
-/** 泳道值只能是该列的一个选项 ID 或空（未设置泳道）；结束领取的路径不经通用写入准备，在这里校验。 */
-function requireLaneOption(col: BaseLayout['columns'][number], value: unknown) {
-  if (value === null) return null;
-  if (typeof value === 'string' && col.options?.some(option => option.id === value)) return value;
-  throw new InputFailure('invalid_value', '目标泳道不是该列的选项。');
-}
 
 export function moveBoardCard(
   db: PluginSqliteDatabasePort,
@@ -31,32 +23,37 @@ export function moveBoardCard(
       if (col?.type !== 'select' && col?.type !== 'status')
         throw new InputFailure('invalid_lane', '看板须按单选或状态列分列。');
       const { records } = runtime.access;
-      const row = claim ? records.read(rowId) : null;
+      let ending: { title?: string } | undefined;
+      // 同类别拖动和无领取者的行都只改值，不能由是否带授权来判断是否需要结束领取。
+      const change = createChangePreparation(
+        runtime,
+        containerId,
+        layout,
+        claim &&
+          (row => {
+            ending = { title: recordTitle(row, titleField(layout.columns)) };
+          })
+      )({ op: 'set', rowId, revision: expectedVersion, cells: { [columnId]: value } });
+      if (change.kind !== 'set') throw new Error('看板移动需要修改记录。');
       const [positionKey] = positionsAfter(records, containerId, afterRowId, new Set([rowId]));
-      // 相同值可能保留行版本。用写回回执定位，第二笔失败必须抛出以回滚整次拖动。
-      const set = claim
-        ? endClaimByStatusEdit(
-            db,
-            records,
-            claim.event,
-            {
-              containerId,
-              rowId,
-              expectedRevision: expectedVersion,
-              columnId,
-              title: row ? recordTitle(row, titleField(layout.columns)) : undefined,
-              value: requireLaneOption(col, value),
-              label: col.options?.find(option => option.id === value)?.name,
-            },
-            claim.claimEnd
-          )
-        : records.write(
-            createChangePreparation(
-              runtime,
-              containerId,
-              layout
-            )({ op: 'set', rowId, revision: expectedVersion, cells: { [columnId]: value } })
-          );
+      const set =
+        ending && claim
+          ? endClaimByStatusEdit(
+              db,
+              records,
+              claim.event,
+              {
+                containerId,
+                rowId,
+                expectedRevision: expectedVersion,
+                cells: change.cells,
+                title: ending.title,
+                label: col.options?.find(option => option.id === change.cells[columnId].value)
+                  ?.name,
+              },
+              claim.claimEnd
+            )
+          : records.write(change);
       if (set.kind !== 'written') throw new InputFailure(set.kind, `分列更新失败：${set.kind}`);
       const move = records.write({
         kind: 'move',

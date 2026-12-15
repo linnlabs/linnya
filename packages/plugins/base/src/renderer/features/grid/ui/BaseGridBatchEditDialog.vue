@@ -122,7 +122,7 @@ const chunkCount = computed(() =>
   Math.ceil(Math.max(0, props.selectedCount) / BATCH_SET_COLUMN_CHUNK_SIZE)
 );
 
-const showChunkNotice = computed(() => props.selectedCount > BATCH_SET_COLUMN_CHUNK_SIZE);
+const showChunkNotice = computed(() => props.table.source.taskStatusId !== selectedColumnId.value && props.selectedCount > BATCH_SET_COLUMN_CHUNK_SIZE);
 
 const canClearActiveColumn = computed(() => {
   const col = activeColumn.value;

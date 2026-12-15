@@ -25,10 +25,7 @@ export async function writeRowBatch(
   items: readonly unknown[],
   mode: BatchMode,
   signal?: AbortSignal,
-  guard?: { db: PluginSqliteDatabasePort; project: string } & (
-    | { conversationId?: string }
-    | { rendererBulkColumn: string }
-  ),
+  guard?: { db: PluginSqliteDatabasePort; project: string; conversationId?: string },
   checkpoint?: {
     db: PluginSqliteDatabasePort;
     advance(count: number): void;
@@ -108,11 +105,6 @@ export async function writeRowBatch(
             }
           }
           const bindings = taskBindings(guard.db, guard.project, table, layout);
-          if ('rendererBulkColumn' in guard) {
-            if (bindings?.status.columnId === guard.rendererBulkColumn)
-              throw new TaskFailure('task_action_required', '状态变更请使用任务命令。');
-            return write(changes);
-          }
           // 列权限对所有表生效，不只是任务表。
           const guarded = changes.map((change, index) => {
             preparingIndex = committed + index;

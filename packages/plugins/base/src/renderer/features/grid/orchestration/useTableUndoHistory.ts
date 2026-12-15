@@ -454,12 +454,14 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           value: direction === 'undo' ? c.beforeValue : c.afterValue,
         }));
 
-      // writeCells 单次原子上限为 500 行；超过 500 行时按行切块依次提交，确保单步撤销同样支持大批量设值。
+      // 任务状态的整批撤销同样要在一个事务里，不能跳过冲突行后留下半批新状态。
+      const atomicStatus = entries.every(item => item.columnId === source.taskStatusId);
+      if (atomicStatus && skippedCount) return { appliedCount: 0, skippedCount: entries.length, errorMessage: null };
       const rowChunks: TableUndoCellEntry[][] = [];
       let currentChunk: TableUndoCellEntry[] = [];
       let currentChunkRowIds = new Set<string>();
       for (const entry of candidates) {
-        if (!currentChunkRowIds.has(entry.rowId) && currentChunkRowIds.size >= 500) {
+        if (!atomicStatus && !currentChunkRowIds.has(entry.rowId) && currentChunkRowIds.size >= 500) {
           rowChunks.push(currentChunk);
           currentChunk = [];
           currentChunkRowIds = new Set<string>();
@@ -490,7 +492,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           continue;
         }
 
-        if (!isConflictFailureCode(firstTry.code)) {
+        if (atomicStatus || !isConflictFailureCode(firstTry.code)) {
           return {
             appliedCount,
             skippedCount,

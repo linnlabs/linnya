@@ -29,6 +29,7 @@ import { claimEndNotice } from '../../../shared/features/tasks/claimEndNotice';
 
 export interface PendingStatusChange {
   readonly claimant: string;
+  readonly batchCount?: number;
   /** 新状态名；清空状态时为空串。 */
   readonly status: string;
   /** 确认时带上是否同时停掉原对话当前的回复；取消时传 null。 */
@@ -92,6 +93,22 @@ export function useTableView() {
       ),
       stopActiveRun,
     };
+  }, async changes => {
+    const doc = document.value;
+    const target = doc?.layout.taskTarget;
+    if (!target || !changes.length || changes.some(c => c.containerId !== doc.documentId || c.columnId !== target.statusId)) return null;
+    pendingStatusChange.value?.resolve(null);
+    const choice = await new Promise<{ readonly stopActiveRun: boolean } | null>(resolve => {
+      pendingStatusChange.value = { claimant: '', status: '', batchCount: changes.length, resolve };
+    });
+    pendingStatusChange.value = null;
+    if (!choice) return null;
+    return changes.map(change => {
+      const option = statusOption(change);
+      return { projectId: target.projectId, id: change.rowId, expectedRevision: change.expectedVersion,
+        notice: claimEndNotice(change.rowId, option ? { kind: 'status', label: option.name } : { kind: 'cleared' }),
+        stopActiveRun: choice.stopActiveRun };
+    });
   });
   // 人直接改状态格或拖动看板卡片时，若对话正领着这条任务且新状态离开进行中，先确认再写：
   // 改状态会结束领取，和“放回待办 / 取消任务”按钮是同一件事，不能悄悄发生。
@@ -212,6 +229,7 @@ export function useTableView() {
     const { groups, find } = transport;
     const source: BaseRowWindowSource = {
       ...transport,
+      taskStatusId: layout.taskTarget?.statusId,
       generation: {
         ...transport.generation,
         configure(request) {

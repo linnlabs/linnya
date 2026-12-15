@@ -3,7 +3,7 @@ import type { BaseColumnTypeId, BaseWindowRow } from '@plugin/base/shared';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 
 export const BATCH_SET_COLUMN_CHUNK_SIZE = 500;
-export const BATCH_SET_COLUMN_MAX_ROWS = 5000;
+export { MAX_BULK_EDIT_ROWS as BATCH_SET_COLUMN_MAX_ROWS } from '../../../../shared/definitions/rowWindow';
 
 /** 批量编辑时用一个文本框、按格子登记项解析草稿的列类型。 */
 export const REGISTRATION_DRAFT_COLUMN_TYPES: readonly BaseColumnTypeId[] = [

@@ -1,6 +1,10 @@
 import { statusEditProblem } from '../tasks/statusEdit';
 import { JsonValueSchema } from '@app/schemas';
-import type { SemanticRecordChange, SemanticRecordPort } from '@plugin/backend/semanticRecords';
+import type {
+  SemanticRecord,
+  SemanticRecordChange,
+  SemanticRecordPort,
+} from '@plugin/backend/semanticRecords';
 import { z } from 'zod';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { baseColumnTypes } from '../columnTypes';
@@ -80,7 +84,13 @@ export function resolveColumn(layout: BaseLayout, key: string) {
     key
   );
 }
-export function createChangePreparation(runtime: Runtime, table: string, layout: BaseLayout) {
+export function createChangePreparation(
+  runtime: Runtime,
+  table: string,
+  layout: BaseLayout,
+  // 批量改格要先列出所有需要人确认的领取，确认后用同一行的全部格值一次交给宿主。
+  onClaimEnd?: (row: SemanticRecord, columnId: string) => void
+) {
   const position = appendPositions(runtime.access.records, table);
   // 每批用同一份字段选项解析所有输入，避免每一格都向宿主重新读取定义。
   const contexts = new Map<string, ReturnType<typeof columnContext>>();
@@ -90,6 +100,11 @@ export function createChangePreparation(runtime: Runtime, table: string, layout:
     if (item.op !== 'add') {
       if (!row || row.containerId !== table)
         throw new InputFailure('record_unavailable', '这条记录已不在这张表中。');
+      if (onClaimEnd && item.op === 'set') {
+        if (row.inTrash) throw new InputFailure('record_unavailable', '记录已移入回收站。');
+        if (row.revision !== item.revision)
+          throw new InputFailure('revision_conflict', '记录已被修改。');
+      }
       if (item.op === 'restore' || item.op === 'delete')
         return {
           kind: item.op === 'delete' ? 'trash' : 'restore',
@@ -117,8 +132,11 @@ export function createChangePreparation(runtime: Runtime, table: string, layout:
     if (runtime.projectTasks && row?.claimedByConversationId) {
       const values = Object.fromEntries(entries.map(([id, cell]) => [id, cell.value]));
       const problem = statusEditProblem(runtime.db, runtime.projectId, layout, row, values);
-      if (problem)
-        throw new InputFailure('user_interface_required', problem.message, problem.fieldId);
+      if (problem) {
+        if (!onClaimEnd)
+          throw new InputFailure('user_interface_required', problem.message, problem.fieldId);
+        onClaimEnd(row, problem.fieldId);
+      }
     }
     return item.op === 'add'
       ? {

@@ -167,19 +167,13 @@ export function useGridBatchWriter(options: GridPasteAndFillOptions) {
     const failingEntries = directFailures.length > 0 ? directFailures : params.receipt.cells;
     const hasRolledBackCells = params.receipt.cells.some(item => item.code === 'rolled_back');
     const isWholeBatchRollback = hasRolledBackCells || params.rowIndexByRowId.size > 1;
-    const isClaimedTaskRejection =
-      params.receipt.code === 'user_interface_required' ||
-      failingEntries.some(item => item.code === 'user_interface_required');
     const resolvedMessage = resolveGridText(translate, params.receipt.message);
     // 多行粘贴触发后端原子回滚时，顶部摘要明确告知整批未写入，避免误以为普通行已落库。
-    const summaryMessage =
-      isWholeBatchRollback && isClaimedTaskRejection
-        ? formatGridMessage(translate, 'base.grid.batch.claimedTaskRejected')
-        : isWholeBatchRollback
-          ? formatGridMessage(translate, 'base.grid.batch.atomicRollbackRejected', {
-              reason: resolvedMessage,
-            })
-          : resolvedMessage;
+    const summaryMessage = isWholeBatchRollback
+      ? formatGridMessage(translate, 'base.grid.batch.atomicRollbackRejected', {
+          reason: resolvedMessage,
+        })
+      : resolvedMessage;
     const mappedIssues: GridBatchCellIssue[] = failingEntries.map(item => ({
       rowIndex: params.rowIndexByRowId.get(item.rowId) ?? params.fallbackStartRow,
       rowId: item.rowId,

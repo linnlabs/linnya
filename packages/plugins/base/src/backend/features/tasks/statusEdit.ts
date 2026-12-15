@@ -32,7 +32,7 @@ export function statusEditProblem(
 
 /**
  * 人改状态并结束领取：经宿主一次性授权改值、结束领取、登记给原对话的通知，同一事务记下原因。
- * 状态格编辑和看板拖到别的泳道都走这里，原因文案和审核记录因此一致；调用方负责外层事务。
+ * 状态格编辑、批量写格和看板拖到别的泳道都走这里，原因文案和审核记录因此一致；调用方负责外层事务。
  */
 export function endClaimByStatusEdit(
   db: PluginSqliteDatabasePort,
@@ -43,8 +43,7 @@ export function endClaimByStatusEdit(
     readonly rowId: string;
     readonly title: string | undefined;
     readonly expectedRevision: number;
-    readonly columnId: string;
-    readonly value: SemanticRecordCellWrite['value'];
+    readonly cells: Readonly<Record<string, SemanticRecordCellWrite>>;
     /** 新状态名；清空状态时为 undefined。 */
     readonly label: string | undefined;
   },
@@ -53,7 +52,7 @@ export function endClaimByStatusEdit(
   const revoked = records.revokeClaim(event, {
     id: edit.rowId,
     expectedRevision: edit.expectedRevision,
-    cells: { [edit.columnId]: { value: edit.value } },
+    cells: edit.cells,
     ...claimEnd,
     summary: claimEndSummary(edit.title, edit.label === undefined
       ? { kind: 'cleared' }

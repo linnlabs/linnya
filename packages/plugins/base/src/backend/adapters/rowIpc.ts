@@ -163,9 +163,9 @@ function handleRowRequest(
     case 'writeCellChunks':
       return pasteCellChunks(runtime, msg.request.containerId, msg.request.cells, context?.signal);
     case 'setColumnValues':
-      return setColumnValues(runtime, msg.request, { kind: 'renderer' }, context?.signal);
+      return setColumnValues(runtime, msg.request, { kind: 'renderer', event, claimEnds: msg.claimEnds }, context?.signal);
     case 'writeCells':
-      return pasteCells(db, runtime, msg.request.containerId, msg.request.cells);
+      return pasteCells(db, runtime, msg.request.containerId, msg.request.cells, { event, claimEnds: msg.claimEnds });
     case 'delta':
       return source.delta(msg.request, msg.known);
     case 'window':

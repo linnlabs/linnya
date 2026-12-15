@@ -113,6 +113,7 @@ export type BaseRowEditReceipt = BaseCommandReceipt<{
   readonly rowId: string;
   readonly version: number;
 }>;
+export const MAX_BULK_EDIT_ROWS = 5000;
 export type BaseGridCellInput = Omit<BaseCellWrite, 'containerId'>;
 export type BaseGridCellAddress = Pick<BaseGridCellInput, 'rowId' | 'columnId'>;
 /** 逐格回执与输入同序；同一行多个格子共用一次行版本更新。 */
@@ -161,6 +162,7 @@ export type BaseSetColumnReceipt =
       readonly code: string;
       readonly message: string;
       readonly rowId?: string;
+      readonly issues?: readonly { rowId: string; code: string }[];
     };
 export interface BaseCreateLinkedRow extends BaseGridRowTarget {
   readonly columnId: string;
@@ -285,6 +287,7 @@ export interface BaseColumnStatistics {
   };
 }
 export interface BaseRowWindowSource {
+  readonly taskStatusId?: string;
   readonly agentReview?: BaseAgentReviewPort;
   statistics?(query: BaseRowQuery, columnIds?: readonly string[]): Promise<{
     readonly count: number;

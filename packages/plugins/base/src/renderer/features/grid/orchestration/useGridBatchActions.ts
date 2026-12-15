@@ -121,7 +121,8 @@ export function useGridBatchActions(deps: {
         return false;
       }
 
-      const chunks = chunkBatchRows(rows, BATCH_SET_COLUMN_CHUNK_SIZE);
+      const taskStatus = deps.sourceRef.value.taskStatusId === columnId;
+      const chunks = taskStatus ? [rows] : chunkBatchRows(rows, BATCH_SET_COLUMN_CHUNK_SIZE);
       const committedEntries: TableUndoCellEntry[] = [];
       let committedCount = 0;
 
@@ -143,11 +144,22 @@ export function useGridBatchActions(deps: {
               deps.notifyStatisticsDataChanged?.();
             }
           }
-          if (receipt.code === 'task_action_required') {
-            batchEditError.value = formatGridMessage(
-              translate,
-              'base.grid.batch.editTaskStatusRequired'
-            );
+          if (receipt.code === 'cancelled') return false;
+          if (taskStatus && receipt.issues?.length) {
+            batchEditError.value = receipt.issues
+              .map(issue => {
+                const row = formatBatchConflictRowLabel({
+                  rowId: issue.rowId,
+                  rows: chunk,
+                  titleColumnId: titleColId,
+                });
+                if (issue.code === 'record_unavailable')
+                  return formatGridMessage(translate, 'base.grid.batch.editRemovedRow', { row });
+                if (issue.code === 'revision_conflict')
+                  return formatGridMessage(translate, 'base.grid.batch.editConflictRow', { row });
+                return `${row} · ${resolveGridText(translate, receipt.message)}`;
+              })
+              .join(' ');
           } else if (
             receipt.code === 'version_conflict' ||
             receipt.code === 'revision_conflict' ||
@@ -205,7 +217,7 @@ export function useGridBatchActions(deps: {
       if (committedEntries.length > 0) {
         deps.undoHistory.recordStep({ kind: 'cellWrites', cells: committedEntries });
       }
-      if (isStructuredColumnType(targetColumn.type) || deps.displayGrouped.value) {
+      if (taskStatus || isStructuredColumnType(targetColumn.type) || deps.displayGrouped.value) {
         deps.refreshActiveRows();
       }
       batchEditDialogOpen.value = false;

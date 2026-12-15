@@ -1,3 +1,4 @@
+import type { RecordClaimRevocationTarget } from '@app/schemas';
 import { agentReviewTransport } from '../agentReview';
 import { z } from 'zod';
 import { generationOperations } from './generation';
@@ -120,7 +121,10 @@ export function createBaseRendererRowSource(
   /** 这次写格会结束对话领取时，返回授权所需的项目和结束选项；不结束领取返回 undefined。 */
   claimRevocation?: (
     request: BaseCellWrite
-  ) => ({ readonly projectId: string } & BaseClaimEndOptions) | undefined
+  ) => ({ readonly projectId: string } & BaseClaimEndOptions) | undefined,
+  confirmBatch?: (
+    changes: readonly BaseCellWrite[]
+  ) => Promise<readonly RecordClaimRevocationTarget[] | null>
 ): BaseRowWindowSource &
   Required<
     Pick<BaseRowWindowSource, 'statistics' | 'groups' | 'find' | 'subscribeTable' | 'generation'>
@@ -129,6 +133,22 @@ export function createBaseRendererRowSource(
       Required<Pick<BaseGridOperations, 'moveRows' | 'deleteRows' | 'restoreRows'>>;
     columnOperations: BaseColumnOperations;
   } {
+  async function confirmAndWrite(message: object, changes: readonly BaseCellWrite[]) {
+    const targets = await confirmBatch?.(changes);
+    if (!targets) return null;
+    // 点击确认时同步取得这一批行的授权，通知和停答选项与后端逐行提交的内容完全相同。
+    const claimEnds = Object.fromEntries(
+      targets.map(({ id, notice, stopActiveRun }) => [id, { notice, stopActiveRun }])
+    );
+    const reply = await invokeRendererPluginClaimRevocation<unknown>(
+      basePluginMeta.id,
+      rowInvoke,
+      targets,
+      { ...message, claimEnds }
+    );
+    if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
+    return reply.data;
+  }
   return {
     generation: generationOperations,
     agentReview: agentReviewTransport,
@@ -214,11 +234,14 @@ export function createBaseRendererRowSource(
         const pending = [...rows.values()];
         let committedRows = 0;
         for (let i = 0; i < pending.length; i += 50) {
-          const receipt = chunkReceiptSchema.parse(await invoke({
-            op: 'writeCellChunks',
-            request: { ...request, cells: pending.slice(i, i + 50).flat() },
-          }));
-          if (!receipt.ok) return { ...receipt, committedRows: committedRows + receipt.committedRows };
+          const receipt = chunkReceiptSchema.parse(
+            await invoke({
+              op: 'writeCellChunks',
+              request: { ...request, cells: pending.slice(i, i + 50).flat() },
+            })
+          );
+          if (!receipt.ok)
+            return { ...receipt, committedRows: committedRows + receipt.committedRows };
           committedRows += receipt.result.committedRows;
         }
         return { ok: true, result: { committedRows } };
@@ -227,10 +250,36 @@ export function createBaseRendererRowSource(
         return saveViewSettings({ ...target, patch: { statistics } });
       },
       async setColumnValues(request) {
-        return setColumnResult.parse(await invoke({ op: 'setColumnValues', request }));
+        const message = { op: 'setColumnValues', request };
+        const result = setColumnResult.parse(await invoke(message));
+        if (result.ok || result.code !== 'user_interface_required' || !confirmBatch) return result;
+        const ids = new Set(result.issues?.map(issue => issue.rowId));
+        const { containerId, columnId, value } = request;
+        const confirmed = await confirmAndWrite(
+          message,
+          request.rows
+            .filter(row => ids.has(row.rowId))
+            .map(row => ({ ...row, containerId, columnId, value }))
+        );
+        return confirmed === null
+          ? { ok: false, code: 'cancelled', message: 'base.grid.task.batchCancelled' }
+          : setColumnResult.parse(confirmed);
       },
       async writeCells(request) {
-        return pasteReceiptSchema.parse(await invoke({ op: 'writeCells', request }));
+        const message = { op: 'writeCells', request };
+        const result = pasteReceiptSchema.parse(await invoke(message));
+        if (result.ok || result.code !== 'user_interface_required' || !confirmBatch) return result;
+        const confirmed = await confirmAndWrite(
+          message,
+          request.cells.flatMap((cell, i) =>
+            result.cells[i].code === 'user_interface_required'
+              ? [{ ...cell, containerId: request.containerId }]
+              : []
+          )
+        );
+        return confirmed === null
+          ? { ...result, code: 'cancelled', message: 'base.grid.task.batchCancelled' }
+          : pasteReceiptSchema.parse(confirmed);
       },
       async saveViewColumns(request) {
         return savedColumnsSchema.parse(await invoke({ op: 'saveViewColumns', request }));

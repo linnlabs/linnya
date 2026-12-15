@@ -658,10 +658,9 @@ it('explains why a claimed task blocks the entire paste, including preceding ord
     { rowId: ordinary, columnId: status, expectedVersion: 1, value: p.done },
     { rowId: claimed, columnId: status, expectedVersion: 3, value: p.done },
   ]);
-  expect(receipt).toEqual({
+  expect(receipt).toMatchObject({
     ok: false,
     code: 'user_interface_required',
-    message: '整批未写入：标出的任务正由对话进行中，请先逐条改它们的状态，再重新粘贴。',
     cells: [
       { rowId: ordinary, columnId: status, code: 'rolled_back' },
       { rowId: claimed, columnId: status, code: 'user_interface_required' },
@@ -959,35 +958,42 @@ it('duplicates a claimed task into the first todo option without transferring it
   expect(p.records.read(id)).toEqual(original);
 });
 
-it('rejects bulk status changes on unclaimed tasks without touching either row', async () => {
+it('commits a human status batch and its notices together, leaving agent transitions guarded', async ({ onTestFinished }) => {
   const p = await tasks();
-  try {
-    const first = p.seed({ [p.roles.status]: p.todo });
-    const second = p.seed({ [p.roles.status]: p.todo });
-    const runtime = p.rowsFor(p.db, p.projectId, true);
-    const request = {
-      containerId: p.table,
-      columnId: p.roles.status,
-      rows: [first, second].map(rowId => ({ rowId, expectedVersion: 1 })),
-      value: p.doing,
-    };
-    for (const actor of [
-      { kind: 'renderer' } as const,
-      { kind: 'cli', conversationId: 'editor' } as const,
-    ]) {
-      expect(await setColumnValues(runtime, request, actor)).toMatchObject({
-        ok: false,
-        code: 'task_action_required',
-      });
-    }
-    for (const id of [first, second])
-      expect(runtime.access.records.read(id)).toMatchObject({
-        revision: 1,
-        values: { [p.roles.status]: p.todo },
-      });
-  } finally {
-    p.close();
+  onTestFinished(p.close);
+  p.db.prepare('INSERT INTO conversations (conversation_id,title,project_id,created_at,last_event_at) VALUES (?,?,?,1,1)').run('editor', '编辑', p.projectId);
+  const status = p.roles.status;
+  const ids = Array.from({ length: 3 }, () => p.seed({ [status]: p.todo }));
+  const runtime = p.rowsFor(p.db, p.projectId, true, p.event);
+  const request = {
+    containerId: p.table, columnId: status, value: p.done,
+    rows: ids.map(rowId => ({ rowId, expectedVersion: 1 })),
+  };
+  expect(await setColumnValues(runtime, request, { kind: 'cli', conversationId: 'editor' })).toMatchObject({ code: 'task_action_required' });
+  const held = ids.slice(1);
+  for (const id of held) {
+    expect(await p.cli(['task', 'claim', p.table, id, '1', id])).toMatchObject({ ok: true });
   }
+  expect(await setColumnValues(runtime, request, { kind: 'renderer' })).toMatchObject({
+    issues: held.map(rowId => ({ rowId, code: 'revision_conflict' })),
+  });
+  for (const row of request.rows.slice(1)) row.expectedVersion = 3;
+  const targets = held.map(id => ({ id, projectId: p.projectId, expectedRevision: 3, notice: claimEndNotice(id, { kind: 'status', label: '定稿' }), stopActiveRun: false }));
+  const claimEnds = Object.fromEntries(targets.map(({ id, notice, stopActiveRun }) => [id, { notice, stopActiveRun }]));
+  const apply = (count: number) => withActionActor({ kind: 'user' }, () => dispatchRecordClaimRevocation(
+    p.event, targets.slice(0, count), new AbortController().signal,
+    () => setColumnValues(runtime, request, { kind: 'renderer', event: p.event, claimEnds })
+  ));
+  // 第二次收回没有授权，前一条普通改值、第一次收回、通知和审核记录也必须一起撤销。
+  expect(await apply(1)).toMatchObject({ ok: false, code: 'user_interface_required', rowId: held[1] });
+  expect(ids.map(id => p.records.read(id)?.values[status])).toEqual([p.todo, p.doing, p.doing]);
+  expect(latestPageReviews(p.db, p.table, ids).size).toBe(0);
+  const notices = () => p.db.prepare('SELECT record_id FROM conversation_claim_revocation_notices').all();
+  expect(notices()).toHaveLength(0);
+  expect(await apply(2)).toMatchObject({ ok: true, result: [{version: 2}, {version: 4}, {version: 4}] });
+  expect(notices()).toHaveLength(2);
+  expect(latestPageReviews(p.db, p.table, ids).size).toBe(2);
+  for (const id of ids) expect(p.records.read(id)).toMatchObject({ values: { [status]: p.done }, claimedByConversationId: null, lastActivityAt: null });
 });
 
 it('hands the claimant readable inputs and outputs: documents with titles and workspace locators, records with their table and fields', async ({

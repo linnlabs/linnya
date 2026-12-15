@@ -39,6 +39,10 @@ export const TASK_MESSAGES_ZH = {
   'base.grid.task.cancelTaskTitleClaimed': '取消任务 · {claimant} 正在做',
   'base.grid.task.cancelTaskMessage': '任务改为取消，不会再被领取。原领取的对话会收到通知，之后的提交会被拒绝。',
   'base.grid.task.cancelTaskConfirm': '取消任务',
+  'base.grid.task.batchEndTitle': '结束 {count} 条任务的领取？',
+  'base.grid.task.batchEndMessage': '改状态会通知原领取对话并拒绝它们之后的提交。撤销会恢复格值，不会重新领取。',
+  'base.grid.task.batchEndConfirm': '结束领取并修改',
+  'base.grid.task.batchCancelled': '已取消修改。',
   'base.grid.task.statusChangeTitle': '改为「{status}」· {claimant} 正在做',
   'base.grid.task.statusChangeMessage': '改状态会结束这次领取。原领取的对话会收到通知，之后的提交会被拒绝。',
   'base.grid.task.statusChangeConfirm': '改为「{status}」',
@@ -102,6 +106,10 @@ export const TASK_MESSAGES_EN: Readonly<Record<TaskMessageKey, string>> = {
   'base.grid.task.cancelTaskMessage':
     'The task is marked as canceled and can no longer be claimed. The claiming conversation is notified, and its later submissions will be rejected.',
   'base.grid.task.cancelTaskConfirm': 'Cancel task',
+  'base.grid.task.batchEndTitle': 'End claims on {count} tasks?',
+  'base.grid.task.batchEndMessage': 'The claiming conversations will be notified and later submissions rejected. Undo restores cell values only. It will not restart claims.',
+  'base.grid.task.batchEndConfirm': 'End claims and save',
+  'base.grid.task.batchCancelled': 'Changes canceled.',
   'base.grid.task.statusChangeTitle': 'Change to “{status}” · {claimant} is working on it',
   'base.grid.task.statusChangeMessage':
     'Changing the status ends this claim. The claiming conversation is notified, and its later submissions will be rejected.',
