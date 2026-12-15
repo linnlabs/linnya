@@ -247,7 +247,7 @@ describe('PresentationExportRuntime', () => {
 
     // App Server 反向 RPC 只透传 Error.message，剥离 Node error.code，仍须识别标准 fs 错误码。
     vi.mocked(ports.commitArtifact).mockRejectedValueOnce(
-      new Error("App Server RPC handler_failed: EROFS: read-only file system, open '/mnt/ro/.deck.tmp'"),
+      new Error("App Server RPC handler_failed: EROFS: read-only file system, open '/readonly/.deck.tmp'"),
     );
     await expect(runtime.export({
       nodeId: 'deck-1', targetToken: 't2', format: 'pptx', chartMode: 'native',
