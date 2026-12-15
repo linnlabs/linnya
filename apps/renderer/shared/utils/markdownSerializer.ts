@@ -12,11 +12,18 @@ import {
 
 // 类型定义
 type NodeSerializer = (state: MarkdownSerializerState, node: ProsemirrorNode, parent: ProsemirrorNode, index: number) => void
+type MarkBoundaryResolver = (
+  state: MarkdownSerializerState,
+  mark: ProseMirrorMark,
+  parent: ProsemirrorNode,
+  index: number,
+) => string
 type MarkSerializer = {
-  open: string | ((state: MarkdownSerializerState, mark: ProseMirrorMark) => string)
-  close: string | ((state: MarkdownSerializerState, mark: ProseMirrorMark) => string)
+  open: string | MarkBoundaryResolver
+  close: string | MarkBoundaryResolver
   mixable?: boolean
   expelEnclosingWhitespace?: boolean
+  escape?: boolean
 }
 
 /**
@@ -87,6 +94,68 @@ function normalizeSerializeOptions(options: unknown): Record<string, unknown> {
 function hasEmptyMarkdownAnnotationTarget(node: ProsemirrorNode): boolean {
   const child = node.firstChild
   return child?.type.name === 'baseBlock' && child.content.size === 0
+}
+
+function hasInlineCodeMark(node: ProsemirrorNode): boolean {
+  return node.marks.some(mark => mark.type.name === 'code')
+}
+
+function isInnermostInlineCodeNode(node: ProsemirrorNode): boolean {
+  const lastMark = node.marks[node.marks.length - 1]
+  return node.isText && lastMark?.type.name === 'code'
+}
+
+/**
+ * 为当前行内代码段计算 CommonMark 安全反引号围栏与首尾空格填充。
+ *
+ * - 当 `code` 是最内层 mark 时，prosemirror-markdown 逐节点触发 open/close，直接读取该节点文本；
+ * - 当 `code` 外还叠有 revisionMark 等透传 mark 时，跨相邻同组节点连续打开/关闭，需要汇总整段文本，
+ *   确保 open 与 close 算出相同长度的反引号围栏。
+ */
+function readInlineCodeSpanContent(parent: ProsemirrorNode, index: number, side: 'open' | 'close'): string {
+  const anchorIndex = side === 'open' ? index : index - 1
+  if (anchorIndex < 0 || anchorIndex >= parent.childCount) return ''
+  const anchor = parent.child(anchorIndex)
+  if (!hasInlineCodeMark(anchor)) return ''
+  if (isInnermostInlineCodeNode(anchor)) {
+    return anchor.text ?? ''
+  }
+
+  let start = anchorIndex
+  while (start > 0) {
+    const prev = parent.child(start - 1)
+    if (!hasInlineCodeMark(prev) || isInnermostInlineCodeNode(prev)) break
+    start -= 1
+  }
+  let end = anchorIndex
+  while (end + 1 < parent.childCount) {
+    const next = parent.child(end + 1)
+    if (!hasInlineCodeMark(next) || isInnermostInlineCodeNode(next)) break
+    end += 1
+  }
+  let combined = ''
+  for (let i = start; i <= end; i += 1) {
+    combined += parent.child(i).text ?? ''
+  }
+  return combined
+}
+
+function computeInlineCodeDelimiter(content: string, side: 'open' | 'close'): string {
+  // code span 内反斜杠不是转义：必须选用严格长于正文反引号序列的 delimiter，避免插入字面反斜杠。
+  const longest = (content.match(/`+/g) ?? []).reduce((length, run) => Math.max(length, run.length), 0)
+  const fence = '`'.repeat(longest + 1)
+  const needsPadding =
+    /^`|`$/.test(content) || (/^ .* $/.test(content) && /[^ ]/.test(content))
+  if (!needsPadding) return fence
+  return side === 'open' ? `${fence} ` : ` ${fence}`
+}
+
+function selectCodeBlockFence(language: string, content: string): string {
+  // 反引号 info string 禁止包含反引号，语言含反引号时改用 tilde 围栏；围栏长度严格大于正文中最长同类序列。
+  const marker = language.includes('`') ? '~' : '`'
+  const runs = content.match(marker === '`' ? /`+/g : /~+/g) ?? []
+  const fenceLength = runs.reduce((length, run) => Math.max(length, run.length + 1), 3)
+  return marker.repeat(fenceLength)
 }
 
 function renderListItem(state: MarkdownSerializerState, node: ProsemirrorNode, continueList: boolean) {
@@ -199,18 +268,20 @@ const nodes: { [key: string]: NodeSerializer } = {
   },
   codeBlock(state, node) {
     const lineBreakStyle = getLineBreakStyle(state)
+    const language = typeof node.attrs.language === 'string' ? node.attrs.language : ''
+    const fence = selectCodeBlockFence(language, node.textContent)
 
     if (lineBreakStyle === 'newline') {
       // "newline" 模式：所有内容都在一行，包括代码块
-      state.write('```' + (node.attrs.language || '') + '\\n')
+      state.write(fence + language + '\\n')
       state.write(node.textContent.replace(/\n/g, '\\n')) // 将代码中的换行也转为字面量
-      state.write('\\n```\\n\\n')
+      state.write('\\n' + fence + '\\n\\n')
     } else {
       // 标准模式
-      state.write('```' + (node.attrs.language || '') + '\n')
+      state.write(fence + language + '\n')
       state.text(node.textContent, false)
       state.ensureNewLine()
-      state.write('```')
+      state.write(fence)
       state.closeBlock(node)
     }
   },
@@ -278,10 +349,14 @@ const nodes: { [key: string]: NodeSerializer } = {
     const originalTextSerializer = nodesBag['text']
     const originalHardBreakSerializer = nodesBag['hardBreak']
 
-    nodesBag['text'] = (currentState: MarkdownSerializerState, textNode: ProsemirrorNode) => {
-      if (textNode.text) {
-        // Replace any newline characters with a space.
-        currentState.text(textNode.text.replace(/\r\n?|\n/g, ' '))
+    nodesBag['text'] = (currentState: MarkdownSerializerState, textNode: ProsemirrorNode, parent: ProsemirrorNode, index: number) => {
+      if (!textNode.text) return
+      const flattened = textNode.text.replace(/\r\n?|\n/g, ' ')
+      if (typeof originalTextSerializer === 'function') {
+        const normalizedNode = flattened === textNode.text ? textNode : textNode.type.schema.text(flattened, textNode.marks)
+        ;(originalTextSerializer as NodeSerializer)(currentState, normalizedNode, parent, index)
+      } else {
+        currentState.text(flattened, false)
       }
     }
 
@@ -401,8 +476,14 @@ const marks: { [key: string]: MarkSerializer } = {
   bold: { open: '**', close: '**', mixable: true, expelEnclosingWhitespace: true },
   // 斜体（对应 tiptap 的 mark 名称：italic）
   italic: { open: '*', close: '*', mixable: true, expelEnclosingWhitespace: true },
-  // 行内代码
-  code: { open: '`', close: '`', mixable: true, expelEnclosingWhitespace: true },
+  // 行内代码：不转义内部字符、不把代码内空格挤出反引号，并按正文自动选择足够长的反引号围栏
+  code: {
+    open: (_state, _mark, parent, index) =>
+      computeInlineCodeDelimiter(readInlineCodeSpanContent(parent, index, 'open'), 'open'),
+    close: (_state, _mark, parent, index) =>
+      computeInlineCodeDelimiter(readInlineCodeSpanContent(parent, index, 'close'), 'close'),
+    escape: false,
+  },
   // 删除线
   strike: { open: '~~', close: '~~', mixable: true, expelEnclosingWhitespace: true },
   link: {
@@ -480,11 +561,15 @@ export function createMarkdownSerializer(settings: MarkdownExportSettings = {}) 
     }
   }
 
-  // 重写文本节点以支持转义
+  // 重写文本节点以支持转义：行内代码内与显式关闭转义的上下文不插入反斜杠，
+  // 且已由 escapeText 转义的文本传 escape=false，避免 prosemirror-markdown 二次转义。
   customNodes.text = (state: MarkdownSerializerState, node: ProsemirrorNode) => {
-    if (node.text) {
-      state.text(escapeText(node.text))
+    if (!node.text) return
+    if (hasInlineCodeMark(node) || !escapeSpecialChars) {
+      state.text(node.text, false)
+      return
     }
+    state.text(escapeText(node.text), false)
   }
 
   const serializer = new MarkdownSerializer(customNodes, marks)
