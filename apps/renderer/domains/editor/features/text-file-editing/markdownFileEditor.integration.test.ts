@@ -123,4 +123,61 @@ describe('独立 Markdown 文件编辑', () => {
     editor.commands.undo();
     expect(session.readContent()).toBe(content);
   });
+
+  it('连续三次修改无关文字并保存时，列表代码块不丢失且缩进与行内 $$ 空格零漂移', () => {
+    const F = '```';
+    const prefix = '---\nname: list-code-skill\ndescription: 列表代码块无损验证\n---\n';
+    const body = [
+      '# 运维步骤',
+      '',
+      '说明段落：尾部标记 V0',
+      '',
+      '1. 编号步骤带代码块',
+      `   ${F}sh`,
+      '   git pull',
+      '     two-space-indent',
+      `   ${F}`,
+      '   - 编号下圆点子项带代码块',
+      `     ${F}sh`,
+      '     pnpm test',
+      `     ${F}`,
+      '',
+      '- 圆点项后接四格缩进代码块',
+      `    ${F}json`,
+      '    { "ok": true }',
+      `    ${F}`,
+      '',
+      '正文与独立 `$$` 公式块及 `` `code` `` 示例。',
+      '',
+    ].join('\n');
+
+    let current = prefix + body;
+    for (let round = 1; round <= 3; round += 1) {
+      const session = createMarkdownFileEditor({
+        content: current,
+        label: 'SKILL.md',
+        readonly: false,
+        onChange: () => {},
+      });
+      editor = session.editor;
+      expect(session.readContent()).toBe(current);
+      // 仅改首段无关字样，模拟用户反复打开编辑保存三次。
+      const docText = editor.state.doc.textContent;
+      expect(docText).toContain('git pull');
+      expect(docText).toContain('pnpm test');
+      expect(docText).toContain('{ "ok": true }');
+      editor.commands.insertContentAt(editor.state.doc.content.size, {
+        type: 'paragraph',
+        content: [{ type: 'text', text: `第${round}次修订` }],
+      });
+      const saved = session.readContent();
+      expect(saved).toContain(`1. 编号步骤带代码块\n   ${F}sh\n   git pull\n     two-space-indent\n   ${F}`);
+      expect(saved).toContain(`   - 编号下圆点子项带代码块\n     ${F}sh\n     pnpm test\n     ${F}`);
+      expect(saved).toContain(`- 圆点项后接四格缩进代码块\n  ${F}json\n  { "ok": true }\n  ${F}`);
+      expect(saved).toContain('正文与独立 `$$` 公式块及 `` `code` `` 示例。');
+      editor.destroy();
+      editor = undefined;
+      current = saved;
+    }
+  });
 });
