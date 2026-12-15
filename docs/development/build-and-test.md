@@ -315,7 +315,7 @@ macOS [全量本地 CI](../../scripts/development/features/local-ci/README.md#�
 ## 并行 Desktop 回归
 
 完成 `pnpm run dev:electron --build-only` 后，macOS 可运行 `pnpm run test:development:parallel-desktop`。
-该 gate 用当前正式构建产物启动三个临时开发实例（其中两个直接在同一 checkout 设置独立实例根），覆盖 Renderer/API/Qdrant 端口、profile、CLI 描述、
+该 gate 用当前正式构建产物启动三个临时开发实例（其中两个在同一 checkout 设置独立实例根，第三个在独立临时工作目录物化正式插件来源），通过探针隐藏窗口并隔离启动失败的原生消息框，验证全过程不抢占前台焦点，覆盖 Renderer/API/Qdrant 端口、profile、CLI 描述、
 向量数据隔离、同目录单实例和独立退出；不读取开发者数据库或调用模型，结束后清理临时进程与文件。
 Windows 的 profile 与动态端口逻辑共用同一实现，仍需 Windows 真机验收；该 gate 不代替平台发布验收。
 
