@@ -26,7 +26,8 @@ const SLIDES_PREVIEW_EN_US_MESSAGES = {
 } as const satisfies Readonly<Record<SlidesPreviewMessageKey, string>>;
 
 export const SLIDES_PREVIEW_MESSAGE_CATALOG: MessageCatalogContribution = {
-  owner: 'slides-preview',
+  // owner 必须全局唯一：同名 owner 后注册的会整张顶掉先注册的文案表。
+  owner: 'slides-preview-render-state',
   catalogs: {
     'zh-CN': SLIDES_PREVIEW_MESSAGE_FALLBACKS,
     'en-US': SLIDES_PREVIEW_EN_US_MESSAGES,
