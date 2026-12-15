@@ -22,7 +22,7 @@
           class="source-selection-prompt__textarea"
           autocomplete="off"
           :disabled="disabled"
-          placeholder="随意修改..."
+          :placeholder="message('slides.aiPrompt.placeholder')"
           rows="1"
           @input="resizeTextarea"
           @keydown="handleTextareaKeydown"
@@ -31,8 +31,8 @@
           <button
             class="source-selection-prompt__button source-selection-prompt__cancel"
             type="button"
-            title="取消"
-            aria-label="取消"
+            :title="message('slides.aiPrompt.cancel')"
+            :aria-label="message('slides.aiPrompt.cancel')"
             @click="cancel"
           >
             <CloseIcon class="source-selection-prompt__icon" />
@@ -41,8 +41,8 @@
             class="source-selection-prompt__button source-selection-prompt__submit"
             type="submit"
             :disabled="disabled || instruction.trim().length === 0"
-            title="发送给 AI"
-            aria-label="发送给 AI"
+            :title="message('slides.aiPrompt.send')"
+            :aria-label="message('slides.aiPrompt.send')"
           >
             <EnterIcon class="source-selection-prompt__icon" />
           </button>
@@ -63,7 +63,9 @@ import {
 import type { SourceSelectableElement } from '../definitions/sourceSelectionTypes';
 import { resolveStageSurfacePosition, type StageSurfaceSize } from '../../../shared/stageSurfacePlacement';
 import type { SourceSelectionPromptAnchor } from '../functions/sourceSelectionPromptAnchor';
+import { useSourceSelectionMessages } from './useSourceSelectionMessages';
 
+const message = useSourceSelectionMessages();
 const props = defineProps<{
   targets: readonly SourceSelectableElement[];
   anchor: SourceSelectionPromptAnchor | null;
@@ -79,9 +81,9 @@ const instruction = ref('');
 const formRef = ref<HTMLFormElement | null>(null);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
-const targetLabel = computed(() =>
-  props.targets.length === 1 ? '1 个元素' : `${props.targets.length} 个元素`,
-);
+const targetLabel = computed(() => props.targets.length === 1
+  ? message('slides.aiPrompt.oneElement')
+  : message('slides.aiPrompt.elementCount', { count: props.targets.length }));
 
 // 首帧按样式表的常见尺寸摆放，挂载后立即按实际尺寸重算（多行输入会长高）。
 const surfaceSize = shallowRef<StageSurfaceSize>({ width: 420, height: 40 });

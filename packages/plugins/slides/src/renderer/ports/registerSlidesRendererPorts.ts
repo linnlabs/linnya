@@ -54,9 +54,11 @@ import {
 } from '../features/documentReference';
 import { clearRenderableImageSourceCache } from '../services/renderAssetSource';
 import { validateSlidesElementAiEditStructuredContext } from '../features/elementAiEdit/functions/elementAiEditStructuredContextRequirement';
+import { ELEMENT_AI_EDIT_FALLBACKS } from '../features/elementAiEdit/definitions/elementAiEditMessages';
 import { slidesApi } from '../services/slidesApi';
-import { registerMessageCatalogs } from '@app/localization';
+import { registerMessageCatalogs, useLocalization } from '@app/localization';
 import { SLIDES_MESSAGE_CATALOGS } from './slidesMessageCatalogs';
+import { SLIDES_CONTRIBUTION_FALLBACKS } from './slidesContributionMessages';
 
 function readSlidesDeckPageContextInput(): SlidesDeckPageContextInput {
   const slidesStore = useSlidesStore();
@@ -117,7 +119,13 @@ export function registerSlidesRendererPorts(): void {
 
   registerDocumentReferenceRuntimeHandler({
     documentType: SLIDES_DOCUMENT_TYPE,
-    referenceLabel: '幻灯片引用',
+    // Host 每次展示时读取这个字段；用取值器让它跟随界面语言。
+    get referenceLabel() {
+      return useLocalization().message(
+        'slides.contribution.referenceLabel',
+        SLIDES_CONTRIBUTION_FALLBACKS['slides.contribution.referenceLabel'],
+      );
+    },
     getCurrentDocumentId() {
       return useSlidesStore().currentDeckId;
     },
@@ -177,7 +185,10 @@ export function registerSlidesRendererPorts(): void {
 
   registerRendererStructuredContextRequirement({
     id: 'slides.element-ai-edit-context',
-    validate: validateSlidesElementAiEditStructuredContext,
+    validate: input => validateSlidesElementAiEditStructuredContext(input, useLocalization().message(
+      'slides.elementAiEdit.error.missingSourceContext',
+      ELEMENT_AI_EDIT_FALLBACKS['slides.elementAiEdit.error.missingSourceContext'],
+    )),
   });
 }
 

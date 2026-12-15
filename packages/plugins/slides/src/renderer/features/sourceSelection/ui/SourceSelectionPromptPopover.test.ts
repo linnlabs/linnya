@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick } from 'vue';
+import { createPinia } from 'pinia';
 import SourceSelectionPromptPopover from './SourceSelectionPromptPopover.vue';
 import type {
   SourceSelectableElement,
@@ -55,6 +56,7 @@ function mountPrompt(handlers: {
     onSubmit: handlers.onSubmit,
     onCancel: handlers.onCancel,
   });
+  app.use(createPinia());
   app.mount(host);
   mountedApps.push(() => {
     app.unmount();

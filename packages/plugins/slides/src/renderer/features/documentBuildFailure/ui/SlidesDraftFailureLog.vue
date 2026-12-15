@@ -12,22 +12,20 @@
           class="slides-draft-failure-log__chevron"
           :class="{ 'is-expanded': expanded }"
         />
-        <span>错误日志</span>
+        <span>{{ titleLabel }}</span>
       </button>
 
-      <button
-        type="button"
+      <IconButton
         class="slides-draft-failure-log__copy"
         :class="{
           'is-copied': copyFeedback === 'copied',
           'is-failed': copyFeedback === 'failed',
         }"
-        :title="copyButtonTitle"
-        :aria-label="copyButtonTitle"
+        :label="copyButtonTitle"
         @click="copyLog"
       >
         <CopyIcon :copied="copyFeedback === 'copied'" />
-      </button>
+      </IconButton>
     </div>
 
     <pre
@@ -39,8 +37,10 @@
 
 <script setup lang="ts">
 import { computed, getCurrentScope, ref } from 'vue';
-import { useTimer } from '@linnya/renderer-ui';
+import { useLocalization } from '@app/localization';
+import { IconButton, useTimer } from '@linnya/renderer-ui';
 import { ChevronIcon, CopyIcon } from '@linnya/renderer-ui/icons';
+import { DOCUMENT_BUILD_FAILURE_FALLBACKS } from '../definitions/documentBuildFailureMessages';
 
 const props = defineProps<{
   log: string;
@@ -53,10 +53,14 @@ const copyFeedback = ref<'idle' | 'copied' | 'failed'>('idle');
 const scope = getCurrentScope();
 const copyFeedbackTimer = useTimer();
 
+const localization = useLocalization();
+const message = (key: keyof typeof DOCUMENT_BUILD_FAILURE_FALLBACKS): string =>
+  localization.message(key, DOCUMENT_BUILD_FAILURE_FALLBACKS[key]);
+const titleLabel = computed(() => message('slides.buildFailureLog.title'));
 const copyButtonTitle = computed(() => {
-  if (copyFeedback.value === 'copied') return '已复制错误日志';
-  if (copyFeedback.value === 'failed') return '复制错误日志失败';
-  return '复制错误日志';
+  if (copyFeedback.value === 'copied') return message('slides.buildFailureLog.copied');
+  if (copyFeedback.value === 'failed') return message('slides.buildFailureLog.copyFailed');
+  return message('slides.buildFailureLog.copy');
 });
 
 function settleCopyFeedback(next: 'copied' | 'failed'): void {

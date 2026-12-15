@@ -18,8 +18,8 @@
     <template #footer>
       <div class="slides-export-modal__footer">
         <ActionButtons
-          :primary-action-text="isExporting ? '导出中…' : '导出'"
-          secondary-action-text="取消"
+          :primary-action-text="message(isExporting ? 'slides.export.exporting' : 'slides.export.confirm')"
+          :secondary-action-text="message('slides.export.cancel')"
           :is-primary-action-disabled="isExporting"
           :is-secondary-action-disabled="isExporting"
           @primary-click="runPresentationExport(format)"
@@ -38,12 +38,14 @@ import { Modal } from '@linnya/renderer-ui';
 import type { PresentationExportUiFormat } from '../definitions/presentationExportUi';
 import { runPresentationExport } from '../orchestration/presentationExportWorkflow';
 import { usePresentationExportStore } from '../store/presentationExportStore';
+import { usePresentationExportMessages } from './usePresentationExportMessages';
 
 const props = defineProps<{
   readonly format: PresentationExportUiFormat;
   readonly title: string;
 }>();
 
+const message = usePresentationExportMessages();
 const exportStore = usePresentationExportStore();
 const { activeDialog, errorMessage, isExporting } = storeToRefs(exportStore);
 const isVisible = computed(() => activeDialog.value === props.format);

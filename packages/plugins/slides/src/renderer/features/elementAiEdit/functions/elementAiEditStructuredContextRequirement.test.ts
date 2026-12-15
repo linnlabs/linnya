@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { validateSlidesElementAiEditStructuredContext } from './elementAiEditStructuredContextRequirement';
 
+const MISSING_CONTEXT = '缺少源码上下文';
 const slidesPrompt = '修改第 1 页选中的 1 个元素：这个能不能搞成矩形';
 
 describe('validateSlidesElementAiEditStructuredContext', () => {
@@ -8,7 +9,7 @@ describe('validateSlidesElementAiEditStructuredContext', () => {
     expect(validateSlidesElementAiEditStructuredContext({
       prompt: '帮我总结一下这个项目',
       options: {},
-    })).toEqual({ ok: true });
+    }, MISSING_CONTEXT)).toEqual({ ok: true });
   });
 
   it('allows slides element edit when selected-slides-element fence is present', () => {
@@ -25,7 +26,7 @@ describe('validateSlidesElementAiEditStructuredContext', () => {
           ].join('\n'),
         }],
       },
-    })).toEqual({ ok: true });
+    }, MISSING_CONTEXT)).toEqual({ ok: true });
   });
 
   it('blocks legacy contextBefore + documentFragment payloads for slides element edits', () => {
@@ -44,9 +45,9 @@ describe('validateSlidesElementAiEditStructuredContext', () => {
           '</slides_element_source_context>',
         ].join('\n'),
       },
-    })).toEqual({
+    }, MISSING_CONTEXT)).toEqual({
       ok: false,
-      message: '点选编辑缺少精确源码上下文。请刷新演示文稿后重新选择元素再发送。',
+      message: MISSING_CONTEXT,
     });
   });
 
@@ -54,9 +55,9 @@ describe('validateSlidesElementAiEditStructuredContext', () => {
     expect(validateSlidesElementAiEditStructuredContext({
       prompt: slidesPrompt,
       options: {},
-    })).toEqual({
+    }, MISSING_CONTEXT)).toEqual({
       ok: false,
-      message: '点选编辑缺少精确源码上下文。请刷新演示文稿后重新选择元素再发送。',
+      message: MISSING_CONTEXT,
     });
   });
 
@@ -86,9 +87,9 @@ describe('validateSlidesElementAiEditStructuredContext', () => {
           contextBefore: 'source_file_inode: deck-1',
         },
       },
-    })).toEqual({
+    }, MISSING_CONTEXT)).toEqual({
       ok: false,
-      message: '点选编辑缺少精确源码上下文。请刷新演示文稿后重新选择元素再发送。',
+      message: MISSING_CONTEXT,
     });
   });
 });

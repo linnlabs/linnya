@@ -9,6 +9,7 @@ import {
   buildPresentationExportTargetRequest,
 } from '../functions/presentationExportOptions';
 import { usePresentationExportStore } from '../store/presentationExportStore';
+import { usePresentationExportMessages } from '../ui/usePresentationExportMessages';
 
 export async function runPresentationExport(format: PresentationExportUiFormat): Promise<void> {
   const exportStore = usePresentationExportStore();
@@ -16,12 +17,14 @@ export async function runPresentationExport(format: PresentationExportUiFormat):
   const nodeId = slidesStore.currentDeckId;
   if (!nodeId || exportStore.activeDialog !== format || exportStore.isExporting) return;
 
+  const message = usePresentationExportMessages();
   exportStore.startExport();
   try {
     const targetResult = await requestExportArtifactTarget(
       buildPresentationExportTargetRequest({
         title: slidesStore.deckPreview?.title ?? '演示文稿',
         format,
+        message,
       }),
     );
     if (targetResult.status === 'cancelled') {
@@ -51,10 +54,10 @@ export async function runPresentationExport(format: PresentationExportUiFormat):
     ).finally(() => stopProgress?.());
     exportStore.finishExport();
     exportStore.close();
-    showWorkspaceNotification(`已导出 ${result.fileName}`, 'success', 2500);
+    showWorkspaceNotification(message('slides.export.notice.exported', { fileName: result.fileName }), 'success', 2500);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    exportStore.failExport(message);
-    showWorkspaceNotification(`导出失败：${message}`, 'error', 4000);
+    const reason = error instanceof Error ? error.message : String(error);
+    exportStore.failExport(reason);
+    showWorkspaceNotification(message('slides.export.notice.failed', { reason }), 'error', 4000);
   }
 }

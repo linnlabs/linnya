@@ -15,8 +15,8 @@
         />
         <SlidesStatusState
           v-else-if="documentBuildState?.state === 'draft'"
-          title="PPT 编译失败"
-          action-label="重新检查"
+          :title="slidesPreviewMessage('slides.preview.error.compileFailed')"
+          :action-label="slidesPreviewMessage('slides.preview.action.recheck')"
           tone="error"
           @action="reload"
         >
@@ -26,20 +26,20 @@
               :log="draftFailureLog"
             />
             <p class="deck-viewer__draft-failure-guidance">
-              请让 AI 修复源码后重新编译。
+              {{ slidesPreviewMessage('slides.preview.error.compileGuidance') }}
             </p>
           </div>
         </SlidesStatusState>
         <SlidesStatusState
           v-else-if="deckError"
           :title="deckError"
-          action-label="重试"
+          :action-label="slidesPreviewMessage('slides.preview.action.retry')"
           tone="error"
           @action="reload"
         />
         <SlidesStatusState
           v-else-if="!deckPreview"
-          title="无预览数据"
+          :title="slidesPreviewMessage('slides.preview.empty.noPreview')"
         />
         <SlideGridView v-else-if="deckViewMode === 'grid'" />
         <SlideStage
@@ -81,7 +81,7 @@
           class="stage-manual-edit-error"
           role="status"
         >
-          部分人工修改因原对象或生成逻辑变化未应用。请让 AI 检查源码及历史，恢复需要的修改。
+          {{ manualEditingMessage('slides.manualEditing.notice.suspendedEdits') }}
         </div>
 
         <!-- 顶部居中的文稿命令条浮在舞台上，不进入布局；幻灯片位置不随它出现或消失。 -->
@@ -128,6 +128,7 @@ import type { SourceSelectionEditSubmitPayload } from '../../features/sourceSele
 import { DeckNavigatorBar, SlideGridView } from '../../features/deckNavigator';
 import { StageZoomControls, clampStageZoomPercent, type StageZoomMenuAction } from '../../features/stageZoom';
 import { useManualEditingLocalization } from '../../features/manualEditing/ui';
+import { useSlidesPreviewLocalization } from '../../features/previewRenderState/ui/useSlidesPreviewLocalization';
 import { useSlidesManualSubmissionStore, useManualEditSubmission } from '../../features/manualEditing/submission';
 import { useManualEditingEnabled } from '../../features/manualEditing/selection';
 
@@ -149,6 +150,7 @@ const { handleClipboardShortcut } = useElementClipboard();
 const { handleHistoryShortcut } = useEditingCommands();
 const manualEditSubmission = useManualEditSubmission();
 const { manualEditingMessage } = useManualEditingLocalization();
+const { slidesPreviewMessage } = useSlidesPreviewLocalization();
 
 const {
   deckPreview,

@@ -31,6 +31,7 @@ export type ManualEditingMessageKey =
   | 'slides.manualEditing.refreshPresentation'
   | 'slides.manualEditing.notice.dismiss'
   | 'slides.manualEditing.notice.nonStatic'
+  | 'slides.manualEditing.notice.suspendedEdits'
   | 'slides.manualEditing.action.insertText'
   | 'slides.manualEditing.action.insertRectangle'
   | 'slides.manualEditing.action.insertCircle'
@@ -82,6 +83,7 @@ export const MANUAL_EDITING_MESSAGE_FALLBACKS = {
   'slides.manualEditing.refreshPresentation': '重试刷新',
   'slides.manualEditing.notice.dismiss': '关闭提示',
   'slides.manualEditing.notice.nonStatic': '无法{action}。请让 AI 先将源码中的页面列表改为静态列表。',
+  'slides.manualEditing.notice.suspendedEdits': '部分人工修改因原对象或生成逻辑变化未应用。请让 AI 检查源码及历史，恢复需要的修改。',
   'slides.manualEditing.action.insertText': '插入文字',
   'slides.manualEditing.action.insertRectangle': '插入矩形',
   'slides.manualEditing.action.insertCircle': '插入圆形',
@@ -128,6 +130,7 @@ const MANUAL_EDITING_EN_US_MESSAGES = {
   'slides.manualEditing.refreshPresentation': 'Retry refresh',
   'slides.manualEditing.notice.dismiss': 'Dismiss',
   'slides.manualEditing.notice.nonStatic': 'Cannot {action}. Ask AI to make the slide list static in the source code first.',
+  'slides.manualEditing.notice.suspendedEdits': 'Some manual edits were not applied because the original objects or the generation logic changed. Ask AI to check the source and history and restore the edits you need.',
   'slides.manualEditing.action.insertText': 'insert text',
   'slides.manualEditing.action.insertRectangle': 'insert a rectangle',
   'slides.manualEditing.action.insertCircle': 'insert a circle',
