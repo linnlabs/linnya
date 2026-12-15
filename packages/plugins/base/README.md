@@ -278,7 +278,7 @@ Agent 自己动手的任务一律用 `task claim` 领取、用 `task submit` 交
 
 直接改格不产生领取、交付、验收门值或审核结论。持有任务的执行线在进行中类别内换选项保留领取，离开时在同一事务结束领取。直接改待审核也会结束领取，不会补交付记录。成功回执仅在本次写入涉及无人领取的进行中或无交付记录的待审核行时，附 `result.strandedTasks`，其中 `doing`、`review` 分别为两类行数，`message` 说明领取和交付命令。`write set-column` 的 `result` 是逐行数组，`strandedTasks` 与它同层。提示不影响成功退出码 0。CSV 预检和导入只统计可导入的行。
 
-别的对话领着的行上，Agent 只能写任务说明（`instructions` 角色）和没有绑定任务角色的列，其余角色等领取结束（`already_claimed`，带 `fieldId`）；能写的角色列在 [taskRules.ts](./src/backend/features/tasks/functions/taskRules.ts) 的 `ROLES_WRITABLE_WHILE_CLAIMED_BY_OTHER`。领取者手里的说明因此可能过时：它交付时按版本被挡下，`revision_conflict` 的说明写“有人补充了内容，先重读再交付”和当前版本，重读后带新版本交付即可。
+别的对话领着的行上，Agent 只能写任务说明（`instructions` 角色）和没有绑定任务角色的列，其余角色等领取结束（`already_claimed`，带 `fieldId`）；能写的角色列在 [taskRules.ts](./src/backend/features/tasks/functions/taskRules.ts) 的 `ROLES_WRITABLE_WHILE_CLAIMED_BY_OTHER`。成批同步常带上没变的格子：这些行上值没变的角色格，以及绑定验收门后已完成行的状态格，会从写入里去掉，不报错，也不改来源。领取者手里的说明因此可能过时：它交付时按版本被挡下，`revision_conflict` 的说明写“有人补充了内容，先重读再交付”和当前版本，重读后带新版本交付即可。
 
 状态列的待办选项可以标“不可领取”（布局里状态列的 `unclaimableOptionIds`，`columnOperations.apply` 的 `kind: 'claimability'`，命令行 `structure column-unclaimable`）。只有待办类别的选项能标，选项改到别的类别或被删后标记失效；标记算状态列的设置，Agent 能不能改跟着状态列的权限走。`task next` 跳过这些行，指名 `task claim` 返回 `not_claimable`，没有候选时 `blocked` 单列 `not_claimable`，说明写“还在等人分诊”，Agent 由此知道不是没活。
 

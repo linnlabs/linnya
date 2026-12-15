@@ -252,6 +252,60 @@ it('syncs five task states without taking ownership, repeats safely and rejects 
   expect(records.read(existing)?.claimedByConversationId).toBe('another');
 });
 
+it('repeats a sync over approved and held rows, skips their unchanged cells and still blocks real changes', async ({
+  onTestFinished,
+}) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { table, roles, command, records } = p;
+  const upsert = ['write', 'upsert', table, '--key', '提纲', '--file', p.locator];
+  const status = p.layout().columns.find(c => c.columnId === roles.status);
+  const gate = p.layout().columns.find(c => c.columnId === roles.priority)?.options?.[0].id;
+  if (!gate) throw new Error('缺少验收选项');
+  const approved = p.seed({ [roles.instructions]: '甲', [roles.status]: p.done });
+  const held = p.seed({
+    [roles.instructions]: '乙',
+    [roles.status]: p.todo,
+    [roles.due]: '2026-12-20',
+  });
+  expect(
+    changeColumn(p.db, p.projectId, {
+      kind: 'approvalGate',
+      containerId: table,
+      columnId: roles.priority,
+      expectedLayoutRevision: p.layout().revision,
+      value: gate,
+    })
+  ).toMatchObject({ ok: true });
+  expect(
+    await p.cli(
+      ['task', 'claim', table, held, String(records.read(held)?.revision), 'take'],
+      'another'
+    )
+  ).toMatchObject({ ok: true });
+  const name = (category: string) => status?.options?.find(o => o.category === category)?.name;
+  const due = p.layout().columns.find(c => c.columnId === roles.due)?.label;
+  if (!due) throw new Error('缺少到期列');
+  const rows = [
+    { 提纲: '甲', 交付环节: name('done') },
+    { 提纲: '乙', 交付环节: name('doing'), [due]: '2026-12-20' },
+    { 提纲: '丙', 交付环节: name('todo') },
+  ];
+  const before = [approved, held].map(id => records.read(id));
+  expect(await command(upsert, rows)).toMatchObject({ createdCount: 1, updatedCount: 2 });
+  expect([approved, held].map(id => records.read(id))).toEqual(before);
+  // 人写的“已完成”仍记在人名下，同步没有把它改记成 Agent。
+  const source = await command(['read', 'row', table, approved, '--sources']);
+  expect(source).toMatchObject({ sources: { [roles.status]: { kind: 'user' } } });
+  expect(
+    await command(upsert, [{ 提纲: '乙', 交付环节: name('doing'), [due]: '2026-12-21' }], 1)
+  ).toMatchObject({ code: 'already_claimed', committed: 0 });
+  expect(await command(upsert, [{ 提纲: '丙', 交付环节: name('done') }], 1)).toMatchObject({
+    code: 'approval_required',
+    committed: 0,
+  });
+});
+
 it('reports only synced rows in add, matched CSV and replay, and restarts duplicates and linked tasks in todo', async ({
   onTestFinished,
 }) => {

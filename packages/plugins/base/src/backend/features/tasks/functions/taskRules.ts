@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type {
   SemanticRecord,
   SemanticRecordChange,
@@ -217,6 +218,26 @@ export function providedCell(change: SemanticRecordChange, columnId: string) {
 }
 
 /**
+ * 把外部台账同步进来时，每行会带上全部列，其中大多没变。别的对话领着的行、人已点过通过的行，
+ * 值没变的格子不算 Agent 改动：既不能让整批失败，也不能把人写的来源换成 Agent，所以直接从这次写入里去掉。
+ */
+function withoutUnchangedCells(
+  change: Extract<SemanticRecordChange, { kind: 'create' | 'set' }>,
+  current: SemanticRecord | null,
+  columnIds: readonly string[]
+) {
+  if (change.kind === 'create' || !current) return change;
+  const cells = Object.fromEntries(
+    Object.entries(change.cells).filter(
+      ([id, cell]) =>
+        !columnIds.includes(id) ||
+        !isDeepStrictEqual(cell?.value ?? null, current.values[id] ?? null)
+    )
+  );
+  return { ...change, cells };
+}
+
+/**
  * Agent 登记新行、没写状态时落到的选项：待办类别里第一个“不可领取”的（例如“待分诊”），
  * 等人分诊后才会被领走；没有这种选项时取待办类别的第一个。
  */
@@ -236,7 +257,7 @@ export interface AgentWritePlan {
 
 /** 预检与提交共用这个决定。直接改格不生成交付说明、审核意见或验收门值。 */
 export function guardAgentWrite(
-  change: SemanticRecordChange,
+  requested: SemanticRecordChange,
   bindings: TaskBindings,
   current: SemanticRecord | null,
   conversationId: string | undefined,
@@ -248,12 +269,23 @@ export function guardAgentWrite(
 ): AgentWritePlan {
   const claimedByOther =
     !!current?.claimedByConversationId && current.claimedByConversationId !== conversationId;
-  if (change.kind !== 'create' && change.kind !== 'set') {
+  if (requested.kind !== 'create' && requested.kind !== 'set') {
     if (claimedByOther)
       throw new TaskFailure('already_claimed', describe(current, current.claimedByConversationId));
-    return { change };
+    return { change: requested };
   }
   const status = bindings.status;
+  const approved =
+    statusContext.gated && !!current && categoryOf(bindings, current) === 'done';
+  const change = withoutUnchangedCells(
+    requested,
+    current,
+    claimedByOther
+      ? Object.values(bindings.roles).map(column => column.columnId)
+      : approved
+        ? [status.columnId]
+        : []
+  );
   if (claimedByOther) {
     const held = Object.entries(bindings.roles).find(
       ([role, col]) =>

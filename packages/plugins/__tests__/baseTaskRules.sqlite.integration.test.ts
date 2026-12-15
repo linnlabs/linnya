@@ -213,8 +213,8 @@ it('registers into triage, lets an agent triage within a category, and only lets
     await p.cli(['write', 'set', p.table, row, revisionOf(p, row), p.roles.instructions, '"再加一节"'], 'other')
   ).toMatchObject({ ok: true });
   expect(
-    await p.cli(['write', 'set', p.table, row, revisionOf(p, row), p.roles.assignee, 'null'], 'other')
-  ).toMatchObject({ code: 'already_claimed', failure: { fieldId: p.roles.assignee } });
+    await p.cli(['write', 'set', p.table, row, revisionOf(p, row), p.roles.due, '"2026-12-30"'], 'other')
+  ).toMatchObject({ code: 'already_claimed', failure: { fieldId: p.roles.due } });
   // 选项改到别的类别后标记失效：登记退回到待办第一个选项。
   const current = readLayout(p.db, p.table).columns.find(c => c.columnId === status)?.options ?? [];
   ok(
