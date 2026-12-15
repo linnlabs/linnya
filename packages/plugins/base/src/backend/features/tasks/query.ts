@@ -6,9 +6,10 @@ import type {
   SemanticRecordCursor,
   SemanticRecordPort,
   SemanticRecordRelationTarget,
+  SemanticRecordValue,
 } from '@plugin/backend/semanticRecords';
 import { relationStateText } from '../rowWindow/presentation';
-import { relationTitles } from '../rowWindow/relationTitles';
+import { recordTitle, relationTitles } from '../rowWindow/relationTitles';
 import { listWorkspaceDocumentIds } from '@plugin/backend/workspaceDocumentProjection';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { readLayout } from '../baseDocument/content';
@@ -98,6 +99,19 @@ export function taskScope(
   return { tables, bindings, requireBindings, claimProblem };
 }
 export type TaskListing = 'list' | 'next' | 'mine' | 'waiting';
+/**
+ * 任务列表里的说明只给开头，够判断是哪件事；全文用 read row 读（领取回执里的长格也是这样）。
+ * 一张表几十条任务、每条几千字说明时，整份列表会撑满 Agent 的上下文。
+ */
+const listedInstructionsLimit = 300;
+function listedRoleValue(role: string, value: SemanticRecordValue | null) {
+  return role === 'instructions' && typeof value === 'string' && value.length > listedInstructionsLimit
+    ? `${value.slice(0, listedInstructionsLimit)}…（已截断）`
+    : value;
+}
+function optionName(col: TaskBindings['status'] | undefined, value: SemanticRecordValue | undefined) {
+  return col?.options?.find(o => o.id === value)?.name ?? null;
+}
 export function queryTasks(
   db: PluginSqliteDatabasePort,
   project: string,
@@ -146,7 +160,12 @@ export function queryTasks(
         do {
           const page = records.readWindow({
             query,
-            fieldIds: Object.values(fields.roles).map(c => c.columnId),
+            fieldIds: [
+              ...new Set([
+                ...Object.values(fields.roles).map(c => c.columnId),
+                ...(fields.titleId ? [fields.titleId] : []),
+              ]),
+            ],
             limit: 200,
             start: after ? { kind: 'after', cursor: after } : undefined,
           });
@@ -190,14 +209,18 @@ export function queryTasks(
                 tableId: id,
                 rowId: row.id,
                 version: row.revision,
+                // 标题和选项名让 Agent 不用再读行就知道是哪件事；roles 里仍是选项 ID，供后续命令使用。
+                title: recordTitle(row, fields.titleId) ?? null,
                 status,
+                statusName: optionName(fields.status, fieldValue(row, fields.status)),
+                priorityName: optionName(fields.roles.priority, fieldValue(row, fields.roles.priority)),
                 assignee: assigned,
                 claimedByConversationId: row.claimedByConversationId,
                 lastActivityAt: row.lastActivityAt,
                 roles: Object.fromEntries(
                   Object.entries(fields.roles).map(([role, col]) => [
                     role,
-                    fieldValue(row, col) ?? null,
+                    listedRoleValue(role, fieldValue(row, col) ?? null),
                   ])
                 ),
                 lastReview: review,

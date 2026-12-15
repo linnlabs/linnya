@@ -154,6 +154,7 @@ export function parseBaseCommand(argv: readonly string[]) {
           start: { type: 'string' },
           cursor: { type: 'string' },
           'group-key': { type: 'string' },
+          sources: { type: 'boolean' },
         },
       });
       const [table] = z.tuple([id]).parse(positionals);
@@ -170,6 +171,7 @@ export function parseBaseCommand(argv: readonly string[]) {
         viewId: values.view,
         groupKey: readGroupKey(values['group-key']),
         window,
+        sources: values.sources === true,
       } as const;
     }
     case 'structure view-reorder':

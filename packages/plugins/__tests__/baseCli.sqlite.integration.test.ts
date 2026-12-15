@@ -9,6 +9,8 @@ import {
 } from '@plugin/backend/workspaceDocumentProjection';
 import { initializeTemplate } from '../base/src/backend/features/projectTemplates/initialize';
 import { rowSchema } from '../base/src/shared/features/rowWindow/messages';
+/** CLI 的 read rows 默认不带每格来源。 */
+const cliRowSchema = rowSchema.omit({ sources: true });
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -539,6 +541,13 @@ it('retains per-cell authors and values across trash and versioned restore throu
       version: revision + 2,
       sources: { [first]: { kind: 'run', runId, toolCallId: actor.toolCallId } },
     });
+    // 成页读默认不带每格来源，要追来源时显式打开。
+    expect(await p.command(['read', 'rows', table])).toMatchObject({
+      rows: [expect.not.objectContaining({ sources: expect.anything() })],
+    });
+    expect(await p.command(['read', 'rows', table, '--sources'])).toMatchObject({
+      rows: [{ sources: { [first]: { kind: 'run', runId } } }],
+    });
     await p.command(['write', 'set', table, id, String(revision + 2), first, 'null']);
     expect(await detail()).toMatchObject({
       cells: { [first]: null },
@@ -807,7 +816,7 @@ it('evaluates a saved due view at query time and keeps its cutoff across CLI pag
       expect(await p.command(read)).toMatchObject({ rows: [] });
       now.mockReturnValue(value.nextAt);
       const page = z
-        .object({ nextCursor: z.string(), rows: z.array(rowSchema) })
+        .object({ nextCursor: z.string(), rows: z.array(cliRowSchema) })
         .parse(await p.command(read));
       expect(page.rows.map(r => r.rowId)).toEqual([batch.receipts[0].id]);
       now.mockReturnValue(value.nextAt + 1000);
@@ -1151,7 +1160,7 @@ it('keeps a calendar view relative across local dates and its cursor anchored to
         exitCode
       );
     const read = ['read', 'rows', table, '--view', 'schedule'];
-    const page = z.object({ rows: z.array(rowSchema), nextCursor: z.string().nullable() });
+    const page = z.object({ rows: z.array(cliRowSchema), nextCursor: z.string().nullable() });
     const cases = [
       ['today', ['晨间', '午后'], ['晨间', '午后']],
       [

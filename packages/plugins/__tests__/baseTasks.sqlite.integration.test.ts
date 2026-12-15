@@ -1419,6 +1419,13 @@ it('preflights an agent CSV import with the same task rules the import enforces'
     agent
   );
   expect(skipped).toMatchObject({ ok: true, committed: 2, skipped: [{ row: 3 }, { row: 4 }] });
+  // 回执按文件行号给出新行 ID，导入后建关联不用再整表读。
+  assert(skipped.ok && 'created' in skipped);
+  expect(skipped.created.map(({ row }) => row)).toEqual([2, 5]);
+  expect(skipped.created.map(({ id }) => p.records.read(id)?.values[p.roles.instructions])).toEqual([
+    '第一章',
+    '第四章',
+  ]);
   // 严格导入零行失败，不占用幂等键；只有跳过坏行的那次留下了导入记录。
   expect(
     p.db.prepare('SELECT intent FROM base_csv_imports WHERE table_id=?').all(p.table)
@@ -1464,4 +1471,32 @@ it('reports rows left in progress without a claimant or in review without a deli
   const again = rebind(p.roles.status);
   assert(again.ok);
   expect(again.result.strandedTasks).toMatchObject({ doing: 1, review: 1 });
+});
+
+// 任务列表要让 Agent 不再读行就知道是哪件事，又不能被几千字的说明撑满上下文。
+it('lists tasks with their titles and option names and shortens long instructions', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const priorities = p.layout().columns.find(c => c.columnId === p.roles.priority)?.options;
+  assert(priorities?.[0]);
+  const long = '序'.repeat(400);
+  const rowId = p.seed({
+    [p.roles.status]: p.todo,
+    [p.roles.instructions]: long,
+    [p.roles.priority]: priorities[0].id,
+  });
+  const listed = z
+    .object({ result: z.array(z.object({ rowId: z.string(), roles: z.record(z.string(), z.unknown()) }).passthrough()) })
+    .parse(await p.cli(['task', 'list', p.table]));
+  expect(listed.result).toMatchObject([
+    { rowId, title: long, statusName: '排队', priorityName: '紧急' },
+  ]);
+  const instructions = listed.result[0].roles.instructions;
+  expect(instructions).toBe(`${'序'.repeat(300)}…（已截断）`);
+  expect(listed.result[0].roles.status).toBe(p.todo);
+  expect(await p.cli(['read', 'row', p.table, rowId])).toMatchObject({
+    result: { cells: { [p.roles.instructions]: long } },
+  });
 });

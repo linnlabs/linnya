@@ -27,7 +27,12 @@ export async function writeRowBatch(
     | { conversationId?: string }
     | { rendererBulkColumn: string }
   ),
-  checkpoint?: { db: PluginSqliteDatabasePort; advance(count: number): void; report?(): void }
+  checkpoint?: {
+    db: PluginSqliteDatabasePort;
+    advance(count: number): void;
+    /** 一批提交之后调用，带这一批新写记录的回执。 */
+    report?(receipts: readonly SemanticRecordWriteReceipt[]): void;
+  }
 ) {
   let committed = 0,
     batches = 0;
@@ -125,7 +130,7 @@ export async function writeRowBatch(
       committed += result.receipts.length;
       batches++;
       receipts = result.receipts;
-      checkpoint?.report?.();
+      checkpoint?.report?.(result.receipts);
     }
     return result;
   }

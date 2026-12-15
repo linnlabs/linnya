@@ -348,11 +348,16 @@ export async function executeBaseCommand(
         columnIds: columns.map(c => c.columnId),
         window: command.window,
       });
+      const readable = withDisplayText(page.rows, columns, runtime.access);
       return {
         ok: true as const,
         result: {
           ...page,
-          ...withDisplayText(page.rows, columns, runtime.access),
+          ...readable,
+          // 每格来源约 250 字节，成页读时比内容本身还大；只有要追来源时才用 --sources 带上。
+          rows: command.sources
+            ? readable.rows
+            : readable.rows.map(({ sources: _omitted, ...row }) => row),
           ...notices,
         },
       };

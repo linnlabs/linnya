@@ -326,6 +326,10 @@ export async function importCsv(
   });
   const decode = csvDecoder(db, project, runtime.access);
   let failedRow = committed + 2;
+  // Agent 导入后常要给新行建关联；回执按文件行号给出这次写入的行 ID，免得再整表读一遍。
+  // 界面导入用不上，不收集（大文件的 ID 清单不该常驻在任务状态里）。
+  const created: { row: number; id: string }[] = [];
+  const withCreated = cli ? { created } : {};
   try {
     const items = valid.slice(committed).map(entry => {
       failedRow = entry.row;
@@ -343,7 +347,11 @@ export async function importCsv(
         if (!updated) throw new Error('另一个调用已推进本次导入，请用原键重试。');
         committed += count;
       },
-      report() {
+      report(receipts) {
+        if (cli) {
+          const first = state.committed + created.length;
+          receipts.forEach((written, i) => created.push({ row: valid[first + i].row, id: written.id }));
+        }
         progress?.(committed);
       },
     });
@@ -352,16 +360,18 @@ export async function importCsv(
         ok: false as const,
         committed: saved.parse(read()).committed,
         ...receipt,
+        ...withCreated,
         message: result.message,
         failedRow:
           result.failedIndex === null ? null : valid[state.committed + result.failedIndex].row,
       };
-    return { ok: true as const, committed, ...receipt };
+    return { ok: true as const, committed, ...receipt, ...withCreated };
   } catch (error) {
     return {
       ok: false as const,
       committed: saved.parse(read()).committed,
       ...receipt,
+      ...withCreated,
       failedRow,
       message: errorToString(error),
     };
