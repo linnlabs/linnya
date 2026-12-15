@@ -9,6 +9,7 @@ import type {
 } from '../definitions/messageCatalog';
 
 const catalogsByOwner = new Map<string, Map<LinnyaLocale, MessageCatalog>>();
+const contributionsByOwner = new Map<string, MessageCatalogContribution>();
 const localizationRegistryRevision = ref(0);
 
 function bumpRevision(): void {
@@ -59,6 +60,9 @@ function validateCatalogContribution(contribution: MessageCatalogContribution): 
 }
 
 export function registerMessageCatalogs(contribution: MessageCatalogContribution): void {
+  // 已发布的旧版插件停用时不注销文案，再启用会交来同一个对象；内容没有变，不算重复注册。
+  // 同名但不是同一个对象的仍然报错，否则先注册的整张表会被静默替换。
+  if (contributionsByOwner.get(contribution.owner) === contribution) return;
   validateCatalogContribution(contribution);
 
   const ownerCatalogs = new Map<LinnyaLocale, MessageCatalog>();
@@ -70,10 +74,12 @@ export function registerMessageCatalogs(contribution: MessageCatalogContribution
   }
 
   catalogsByOwner.set(contribution.owner, ownerCatalogs);
+  contributionsByOwner.set(contribution.owner, contribution);
   bumpRevision();
 }
 
 export function unregisterMessageCatalogOwner(owner: string): void {
+  contributionsByOwner.delete(owner);
   if (catalogsByOwner.delete(owner)) {
     bumpRevision();
   }
@@ -95,5 +101,6 @@ export function useLocalizationRegistryRevision(): Readonly<Ref<number>> {
 
 export function clearLocalizationRegistryForTest(): void {
   catalogsByOwner.clear();
+  contributionsByOwner.clear();
   bumpRevision();
 }

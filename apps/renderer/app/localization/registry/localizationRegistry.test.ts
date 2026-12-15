@@ -63,6 +63,22 @@ describe('localizationRegistry', () => {
     })).toThrow('message key 冲突');
   });
 
+  it('旧版插件停用时不注销，再启用交来同一份文案时照常可用', () => {
+    const catalog = {
+      owner: 'canvas',
+      catalogs: { 'zh-CN': { 'canvas.title': '画布' } },
+    };
+    registerMessageCatalogs(catalog);
+    registerMessageCatalogs(catalog);
+
+    expect(resolveRegisteredMessage('zh-CN', 'canvas.title')).toBe('画布');
+
+    unregisterMessageCatalogOwner('canvas');
+    expect(resolveRegisteredMessage('zh-CN', 'canvas.title')).toBeNull();
+    registerMessageCatalogs(catalog);
+    expect(resolveRegisteredMessage('zh-CN', 'canvas.title')).toBe('画布');
+  });
+
   it('rejects duplicate owner registration without overwriting existing messages', () => {
     registerMessageCatalogs({
       owner: 'slides.panel',
