@@ -49,7 +49,7 @@ const props = withDefaults(
     drafts: readonly EditableColumnOptionDraft[];
     busy?: boolean;
     removedExistingNames?: readonly string[];
-    /** 任务状态列：类别里多一个“待分诊”。 */
+    /** 任务状态列：类别里多一个“待分诊”，类别带说明，菜单放宽到说明能读成一两行。 */
     withTriage?: boolean;
     /** 验收列：两个选项固定，只能改名称和颜色，不能增删和排序。 */
     fixedSet?: boolean;
@@ -176,6 +176,7 @@ const removedWarningText = computed(() => {
             :options="categorySelectOptions"
             :placeholder="tGrid('base.grid.column.optionsCategoryPlaceholder')"
             :disabled="busy"
+            :min-width="withTriage ? '200px' : undefined"
             use-portal-to-body
             data-option-category-select="true"
             @update:model-value="emit('updateOption', item.key, { category: $event })"
