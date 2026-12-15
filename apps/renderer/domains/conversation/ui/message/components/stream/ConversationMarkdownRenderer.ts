@@ -27,6 +27,7 @@ import {
 import type { ConversationCitationDependencySnapshot } from '@app/schemas'
 import {
   getMarkdown,
+  isUnsafeHtmlUrl,
   parseMarkdownToStructure,
   type CodeBlockNode,
   type MathBlockNode,
@@ -345,6 +346,11 @@ function renderNode(
       const href = hasStringProp(node, 'href') ? String((node as RecordLike).href) : '#'
       const title = (node as RecordLike).title
       const children = getChildren((node as RecordLike).children)
+      // 渲染端自己再校验一次链接地址：上游只对 Markdown 链接语法做协议校验，
+      // 正文里的原始 HTML `<a href="javascript:…">` 会原样变成链接节点。危险地址只显示链接文字。
+      if (isUnsafeHtmlUrl(href, { tagName: 'a', attrName: 'href' })) {
+        return h('span', { class: 'md-link-blocked' }, children.map(child => renderNode(child, ctx)))
+      }
       if (isMarkdownFileLocatorCandidate(href)) {
         return h(ConversationResourceLinkNode, {
           key: href,

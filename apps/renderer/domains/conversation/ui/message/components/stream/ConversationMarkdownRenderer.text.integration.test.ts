@@ -7,7 +7,7 @@ import ConversationMarkdownRenderer from './ConversationMarkdownRenderer';
 
 // 公式与代码块组件换成只显示原文的替身：这里验证的是“哪些文字成了公式、哪些保持原文”，
 // 不验证 KaTeX 排版本身。
-const { mathStub, codeStub, emptyStub } = vi.hoisted(() => {
+const { mathStub, codeStub, resourceLinkStub, emptyStub } = vi.hoisted(() => {
   const nodeProp = { type: Object as PropType<{ content?: string, code?: string }>, required: true };
   return {
     mathStub: {
@@ -24,6 +24,13 @@ const { mathStub, codeStub, emptyStub } = vi.hoisted(() => {
         return h('pre', { 'data-code': '' }, this.node.code ?? '');
       },
     },
+    resourceLinkStub: {
+      name: 'ResourceLinkStub',
+      props: { href: { type: String, required: true } },
+      render(this: { href: string }) {
+        return h('span', { 'data-resource-link': this.href });
+      },
+    },
     emptyStub: { name: 'EmptyStub', render: () => null },
   };
 });
@@ -34,7 +41,7 @@ vi.mock('./ConversationMathBlockNode.vue', () => ({ __esModule: true, default: m
 vi.mock('../markstream/ConversationCodeBlockNode.vue', () => ({ default: codeStub }));
 vi.mock('../markstream/ConversationReferenceNode.vue', () => ({ default: emptyStub }));
 vi.mock('../citation/ConversationCitationNode.vue', () => ({ default: emptyStub }));
-vi.mock('../../../../features/resource-link/ui/ConversationResourceLinkNode.vue', () => ({ default: emptyStub }));
+vi.mock('../../../../features/resource-link/ui/ConversationResourceLinkNode.vue', () => ({ default: resourceLinkStub }));
 
 /**
  * 对话正文的文字保真：用户在回答里看到的字，必须是模型写出的字减去正式的 Markdown 标记。
@@ -132,6 +139,29 @@ describe('ConversationMarkdownRenderer text fidelity', () => {
     expect([...root.querySelectorAll('th')].map(cell => cell.textContent)).toEqual(['名称', '说明']);
     expect([...root.querySelectorAll('td')].map(cell => cell.textContent)).toEqual(['a|b', 'x|y', '粗', '尾|']);
     expect(root.querySelector('td code')?.textContent).toBe('x|y');
+  });
+
+  it('never turns dangerous addresses or raw HTML into live elements', async () => {
+    const root = await renderFinished([
+      '- [脚本](javascript:alert(1))、[大写](JAVASCRIPT:alert(1))、[数据](data:text/html,x)、[vb](vbscript:x)',
+      '- [文件](file:///Users/a/b.md)、[工作区](workspace:/docs/a.md)',
+      '- <img src="x" onerror="alert(1)"> 与 <span style="color:red" onclick="alert(1)">红字</span>',
+      '- 前 <a href="JaVaScRiPt:alert(1)">内联 a 标签</a> 后，<a href="data:text/html,x">数据</a>',
+      '',
+      '<iframe src="https://example.com"></iframe>',
+      '',
+      '<script>alert(1)</script>',
+    ].join('\n'));
+
+    const hrefs = [...root.querySelectorAll('a')].map(anchor => anchor.getAttribute('href') ?? '');
+    expect(hrefs.filter(href => /^\s*(javascript|vbscript|data):/i.test(href))).toEqual([]);
+    expect(root.querySelectorAll('img, iframe, script, [style], [onclick], [onerror]')).toHaveLength(0);
+    // 文件与工作区链接交给 resource-link owner 校验，不当成普通外链打开。
+    expect([...root.querySelectorAll('[data-resource-link]')].map(el => el.getAttribute('data-resource-link'))).toEqual([
+      'file:///Users/a/b.md',
+      'workspace:/docs/a.md',
+    ]);
+    expect(root.textContent).toContain('内联 a 标签');
   });
 
   it('never drops text that is already on screen while an answer streams in character by character', async () => {
