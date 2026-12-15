@@ -176,7 +176,7 @@ test('系统调用只写日志，原生文件和消息对话框按取消结束',
   class BrowserWindow { id = 12; }
   class Notification extends EventEmitter { show() { unexpected(); } }
   const electron = {
-    BrowserWindow, Notification, ipcMain: new EventEmitter(),
+    BrowserWindow, Notification, app: new EventEmitter(), ipcMain: new EventEmitter(),
     clipboard: { writeText: unexpected },
     shell: { openExternal: unexpected, showItemInFolder: unexpected, openPath: unexpected },
     dialog: { showOpenDialog: unexpected, showSaveDialog: unexpected, showMessageBox: unexpected, showErrorBox: unexpected },
@@ -203,12 +203,17 @@ test('系统调用只写日志，原生文件和消息对话框按取消结束',
     expect(closed).toBe(true);
     electron.clipboard.writeText('private clipboard');
     electron.ipcMain.emit('linnya-probe:clipboard-effect', {}, 'cut');
+    const session = new EventEmitter();
+    electron.app.emit('session-created', session);
+    const download = new Event('will-download', { cancelable: true });
+    session.emit('will-download', download);
+    expect(download.defaultPrevented).toBe(true);
     const lines = readFileSync(journal, 'utf8').trim().split('\n').map(line => JSON.parse(line));
     expect(lines.map(line => line.method)).toEqual([
       'shell.openExternal', 'shell.showItemInFolder', 'shell.openPath', 'dialog.showOpenDialog',
       'dialog.showSaveDialog', 'dialog.showMessageBox', 'dialog.showMessageBox.result',
       'dialog.showMessageBox', 'dialog.showMessageBox.result', 'dialog.showErrorBox',
-      'Notification.show', 'clipboard.writeText', 'renderer.clipboard.cut',
+      'Notification.show', 'clipboard.writeText', 'renderer.clipboard.cut', 'session.will-download',
     ]);
     expect(lines[0].args).toEqual(['https://example.invalid']);
     expect(lines[3].args).toEqual([{ windowId: 12 }, { properties: ['openFile'] }]);
@@ -291,6 +296,7 @@ test('跨提交比较忽略诊断行列，保留界面文案和覆盖变化', ()
     rows: [{ id: 'Panel.vue#/button[1]@on:click', line: 70, status: 'verified' }],
     checkpoints: [{ label: '设置', text: '打开设置', fields: [] }],
   };
+  expect(() => compareProbeExplorations(initial, { ...initial, checksOnly: true })).toThrow(/执行范围/u);
   const revised = { ...initial, gitHead: 'head', rows: [{ ...initial.rows[0], line: 12, column: 4 }] };
   expect(compareProbeExplorations(initial, revised)).toMatchObject({
     checkpoints: [], removed: [], added: [], changedCoverage: [],
@@ -329,4 +335,102 @@ test('不同触发器的同值选项分别进入队列，覆盖账本仍沿用�
   const candidates = [...frontierCandidates({ entries }, 'settings', new Map()).values()];
   expect(candidates).toHaveLength(2);
   expect(candidates[0].ids).toEqual(candidates[1].ids);
+});
+
+test('编辑器审计丢弃已折返的路径，不把其他副本的历史接进当前步骤', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'probe-editor-audit-'));
+  try {
+    mkdirSync(join(root, 'artifacts'));
+    const audit = createExplorerAudit(root, 'editor');
+    const actions = [];
+    const page = { text: '正文', theme: 'light', screen: '样本.md', entries: [], fields: [], layers: [], geometry: [], alerts: [] };
+    async function visit(label, branch, editor) {
+      const screenshot = await audit.capture({ ...page, editor }, { label, branch, actionIndex: actions.length },
+        async () => ({ width: 1400, height: 900, buffer: Buffer.from(label) }));
+      actions.push({ label, branch, screenshot });
+    }
+    await visit('打开文档', 0, {});
+    await visit('选择正文', 0, { selection: '正文' });
+    await visit('取消选区', 0, {});
+    await visit('展开菜单', 0, { menu: true });
+    await visit('从搜索进入', 1, { selection: '正文' });
+    await visit('插入批注', 1, { comment: true });
+    audit.artifacts(actions);
+    const manifest = JSON.parse(readFileSync(join(root, 'artifacts', 'states', 'manifest.json'), 'utf8'));
+    expect(manifest.map(item => item.steps)).toEqual([
+      ['打开文档'], ['从搜索进入'], ['打开文档', '展开菜单'], ['从搜索进入', '插入批注'],
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('编辑器遍历区分块与行列菜单，允许本地格式操作并阻止真实模型提交', () => {
+  const button = {
+    visible: true, nativeControl: true, role: 'button', menuValue: null,
+    sourceIds: [], listeners: ['click'], context: { owners: [], editorTarget: true },
+  };
+  const entries = [
+    { ...button, name: '删除线' },
+    { ...button, name: '删除', menuValue: 'delete', menuArea: 'editor-block' },
+    { ...button, name: '删除', menuValue: 'delete', menuArea: 'editor-table' },
+    { ...button, name: '生成', context: { ...button.context, editorIntent: 'model' } },
+    { ...button, name: '旁边窗格的按钮', context: { owners: [], editorTarget: false } },
+  ];
+  const jobs = [...frontierCandidates({ entries }, 'editor', new Map()).values()];
+  expect(jobs.filter(item => item.destructive).flatMap(item => item.ids)).toEqual(['menu:editor-block:delete', 'menu:editor-table:delete']);
+  expect(jobs.filter(item => !item.blocked && !item.destructive).map(item => item.entry.name)).toEqual(['删除线']);
+  expect(jobs.find(item => item.entry.name === '生成').blocked).toBe('requires-model');
+});
+
+test('对话图片载入与点击分开记账，队列不能重放未授权的发送和审批', () => {
+  const file = 'apps/renderer/domains/conversation/ImageRenderer.vue';
+  const template = '<template><img @load="loaded" @error="failed" /><button @click="preview">预览</button></template>';
+  const expected = listVueSourceEntries(parse(template).descriptor.template.ast, file);
+  const [image, preview] = expected;
+  const ledger = createCoverageLedger(expected, 'chat');
+  const ids = ledger.observedBindings([[image.id, 'onLoad'], [preview.id, 'onClick']]);
+  ledger.exercise(ids);
+  const { totals } = summarizePilotCoverage(ledger.rows(), [{ ids }], {});
+  expect(ids).toEqual([preview.id]);
+  expect(totals).toEqual({ offline: 2, eligible: 1, operated: 1, excluded: 1, seen: 2 });
+  const entry = { visible: true, role: 'button', nativeControl: true, listeners: ['click'], menuValue: null };
+  const entries = ['预览', '发送', '允许本次'].map(name => ({
+    ...entry, name, sourceIds: [name === '预览' ? preview.id : name], context: { owners: [], chatTarget: name === '预览' },
+  }));
+  const jobs = frontierCandidates({ entries }, 'chat', new Map(expected.map(row => [row.id, row])));
+  expect([...jobs.values()].map(job => job.entry.name)).toEqual(['预览']);
+});
+
+test('演示稿遍历可以展开 AI 输入但不提交，缩放手柄按拖动处理，工具卡片和未挂载模板不进分母', () => {
+  const button = {
+    visible: true, nativeControl: true, role: 'button', menuValue: null,
+    sourceIds: [], listeners: ['click'], context: { owners: [], slidesTarget: true },
+  };
+  const entries = [
+    { ...button, name: '让 AI 修改（⌘K）' },
+    { ...button, name: '提交', context: { ...button.context, slidesIntent: 'model' } },
+    { ...button, name: '右下', context: { ...button.context, slidesDrag: true } },
+    { ...button, name: '删除', menuValue: 'delete', menuArea: 'slides-thumbnail' },
+    { ...button, name: '创建副本', menuValue: 'duplicate', menuArea: 'slides-more' },
+    { ...button, name: '侧栏里的按钮', context: { owners: [], slidesTarget: false } },
+  ];
+  const jobs = [...frontierCandidates({ entries }, 'slides', new Map()).values()];
+  expect(jobs.find(job => job.entry.name === '提交').blocked).toBe('requires-model');
+  expect(jobs.filter(job => job.entry.name === '右下').map(job => job.operation)).toEqual(['drag']);
+  expect(jobs.filter(job => job.destructive).flatMap(job => job.ids)).toEqual(['menu:slides-thumbnail:delete']);
+  expect(jobs.filter(job => !job.blocked && !job.destructive).map(job => job.entry.name)).toEqual(['让 AI 修改（⌘K）', '右下', '创建副本']);
+
+  const renderer = 'packages/plugins/slides/src/renderer/';
+  const rows = [
+    { id: 'card', file: `${renderer}tool-cards/PptPlanApprovalCard.vue`, bindings: [{ argument: 'click' }] },
+    { id: 'template', file: `${renderer}ui/templates/TemplateList.vue`, bindings: [{ argument: 'action' }] },
+    { id: 'forward', file: `${renderer}ui/SlidesView.vue`, bindings: [{ argument: 'source-edit-submit' }] },
+    { id: 'preview', file: `${renderer}features/presentationPreview/ui/PresentationReadonlyPreview.vue`, bindings: [{ argument: 'click' }] },
+  ];
+  const { rows: summarized, totals } = summarizePilotCoverage(rows, [], {});
+  expect(totals).toMatchObject({ offline: 4, excluded: 3, eligible: 1 });
+  expect(Object.fromEntries(summarized.map(row => [row.id, row.category]))).toEqual({
+    card: 'outside-pilot', template: 'unmounted', forward: 'requires-model', preview: 'content',
+  });
 });

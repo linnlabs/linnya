@@ -1,9 +1,9 @@
 import { ProbeError } from '../definitions/probeContract.mjs';
 
 export function compareProbeExplorations(before, after) {
-  const configuration = report => [report.version, report.pilot, report.seed?.size, report.seed?.projects, report.seed?.documents];
+  const configuration = report => [report.version, report.pilot, Boolean(report.checksOnly), report.seed?.size, report.seed?.projects, report.seed?.documents];
   if (before.version !== 1 || JSON.stringify(configuration(before)) !== JSON.stringify(configuration(after))) {
-    throw new ProbeError('COMPARISON_MISMATCH', '对账需要同一个试点和同样规模的合成种子');
+    throw new ProbeError('COMPARISON_MISMATCH', '对账需要相同试点、执行范围和种子规模');
   }
   if (before.failure || after.failure || before.budgetExhausted || after.budgetExhausted) {
     throw new ProbeError('COMPARISON_INCOMPLETE', '两份试点报告均需跑完才能比较');

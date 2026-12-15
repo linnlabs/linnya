@@ -42,6 +42,7 @@ const CONTROL_LINE_PREFIX = 'command_control: ';
  *   kind: 'assistant_text',
  *   id: string,
  *   content: string,
+ *   reasoning?: string,
  *   hold?: string,
  *   afterProcess?: { sourceToolCallId: string, maxWaits: number, waitTimeoutMs: number },
  *   expectToolObservation?: { id: string, includes: string },
@@ -49,7 +50,7 @@ const CONTROL_LINE_PREFIX = 'command_control: ';
  * }} AssistantTextStep
  */
 
-/** @typedef {ToolCallStep | AssistantTextStep} DeterministicChatStep */
+/** @typedef {ToolCallStep | AssistantTextStep | {kind: 'http_error', id: string, status: 400 | 429 }} DeterministicChatStep */
 
 function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -254,6 +255,7 @@ function buildToolCallFrames(model, step, messages) {
 function buildTextFrames(model, step) {
   const id = `chatcmpl-deterministic-${step.id}`;
   return [
+    ...(step.reasoning ? [sseFrame({ id, object: 'chat.completion.chunk', created: 1, model, choices: [{ index: 0, delta: { role: 'assistant', reasoning_content: step.reasoning }, finish_reason: null }] })] : []),
     sseFrame({ id, object: 'chat.completion.chunk', created: 1, model, choices: [{ index: 0, delta: { role: 'assistant', content: step.content }, finish_reason: null }] }),
     sseFrame({ id, object: 'chat.completion.chunk', created: 1, model, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }),
     'data: [DONE]\n\n',
@@ -265,7 +267,7 @@ function validateScript(sessionId, steps) {
   if (!Array.isArray(steps) || steps.length === 0) failContract(`会话 ${sessionId} 没有脚本步骤`);
   const ids = new Set();
   for (const step of steps) {
-    if (!isRecord(step) || !['tool_call', 'assistant_text'].includes(step.kind)) {
+    if (!isRecord(step) || !['tool_call', 'assistant_text', 'http_error'].includes(step.kind)) {
       failContract(`会话 ${sessionId} 包含无效脚本步骤`);
     }
     requireNonEmptyString(step.id, `会话 ${sessionId} 的 step.id`);
@@ -275,7 +277,12 @@ function validateScript(sessionId, steps) {
     if (ids.has(step.id)) failContract(`会话 ${sessionId} 的 step.id 重复: ${step.id}`);
     ids.add(step.id);
     if (step.citeToolResult !== undefined) requireNonEmptyString(step.citeToolResult, 'citeToolResult');
+    if (step.kind === 'http_error') {
+      if (![400, 429].includes(step.status)) failContract('仅模拟请求失败或限流');
+      continue;
+    }
     if (step.kind === 'assistant_text') {
+      if (step.reasoning !== undefined) requireNonEmptyString(step.reasoning, 'reasoning');
       if (step.afterProcess) {
         requireNonEmptyString(step.afterProcess.sourceToolCallId, 'sourceToolCallId');
         requirePositiveSafeInteger(step.afterProcess.maxWaits, 'maxWaits');
@@ -416,6 +423,13 @@ export async function startDeterministicOpenAiChatServer(
         return;
       }
 
+      // 失败也要推进脚本，才能让自动重试和手动恢复经过真实的 Provider 错误处理。
+      if (step.kind === 'http_error') {
+        session.cursor += 1;
+        response.writeHead(step.status, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ error: { message: '合成请求失败', code: step.status === 429 ? 'rate_limit_exceeded' : 'invalid_request_error' } }));
+        return;
+      }
       let frames;
       if (step.kind === 'tool_call') {
         frames = buildToolCallFrames(body.model, step, body.messages);

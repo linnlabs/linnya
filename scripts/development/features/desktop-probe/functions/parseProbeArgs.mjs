@@ -11,8 +11,8 @@ const definitions = {
   reload: {},
   snapshot: { string: ['within', 'max-lines', 'grep', 'role'], boolean: ['all', 'json', 'attach'] },
   'source-ledger': {},
-  seed: { string: ['projects'] },
-  explore: { string: ['from', 'max-actions', 'max-seconds'] },
+  seed: { string: ['projects', 'window'] },
+  explore: { string: ['window', 'from', 'max-actions', 'max-seconds'], boolean: ['checks-only'] },
   'compare-exploration': {},
   discover: { string: ['within', 'hover', 'max-hovers'] },
   effects: { string: ['since'] },
@@ -135,6 +135,7 @@ export function parseProbeArgs([command = 'help', ...args]) {
     usage(error.message);
   }
   const { values, positionals } = parsed;
+  if (['seed', 'explore'].includes(command) && values.window !== undefined) oneOf(values.window, ['hidden'], '--window');
   // 这两处按 CSS 选择器查询，text= 写进去会变成浏览器的选择器语法错误。
   if (command === 'wait' && values.selector?.startsWith('text=')) {
     usage('wait 的 --selector 只接受 CSS 选择器', '按文字等待用 wait --text <文字>。');

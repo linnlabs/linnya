@@ -25,6 +25,13 @@ module.exports = function interceptDesktopEffects(electron, journal, { explore, 
     };
   }
 
+  // 网页生成的 blob 下载不经过系统保存对话框。只记录下载意图，避免写进用户的下载目录。
+  electron.app.on('session-created', session => {
+    session.on('will-download', event => {
+      event.preventDefault();
+      record('session.will-download', []);
+    });
+  });
   intercept(shell, 'shell', 'openExternal', async () => {});
   intercept(shell, 'shell', 'showItemInFolder', () => {});
   intercept(shell, 'shell', 'openPath', async () => '');
