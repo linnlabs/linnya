@@ -353,3 +353,82 @@ it('浏览器编辑器创建的边界行内格式与非 1 起始编号列表写�
     sourceEditor.destroy();
   }
 });
+
+describe('read-only task list checkboxes', () => {
+  it('marks read-only fragment task checkboxes non-focusable and non-toggleable while preserving checked state without disabled', () => {
+    const content = parseMarkdownDocument('- [ ] 待办任务\n- [x] 已完成任务');
+    const host = document.createElement('div');
+    host.className = 'markdown-document-content';
+    host.append(createMarkdownDocumentFragment(content, document));
+    document.body.append(host);
+    try {
+      const checkboxes = Array.from(host.querySelectorAll<HTMLInputElement>("ul[data-type='taskList'] input[type='checkbox']"));
+      expect(checkboxes).toHaveLength(2);
+      expect(checkboxes[0].checked).toBe(false);
+      expect(checkboxes[1].checked).toBe(true);
+      for (const box of checkboxes) {
+        expect(box.disabled).toBe(false);
+        expect(box.getAttribute('tabindex')).toBe('-1');
+        expect(box.getAttribute('aria-readonly')).toBe('true');
+      }
+
+      checkboxes[0].click();
+      checkboxes[1].click();
+      expect(checkboxes[0].checked).toBe(false);
+      expect(checkboxes[1].checked).toBe(true);
+
+      const spaceEvent = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+      checkboxes[0].dispatchEvent(spaceEvent);
+      expect(spaceEvent.defaultPrevented).toBe(true);
+      expect(checkboxes[0].checked).toBe(false);
+    } finally {
+      host.remove();
+    }
+  });
+
+  it('syncs task checkbox read-only attributes with Tiptap editable state without breaking editable toggles', async () => {
+    const { Editor } = await import('@tiptap/core');
+    const { createMarkdownDocumentExtensions } = await import('../index');
+    const source = '- [ ] 第一项\n- [x] 第二项';
+    const element = document.createElement('div');
+    document.body.append(element);
+    const editor = new Editor({
+      element,
+      extensions: createMarkdownDocumentExtensions(),
+      content: source,
+      contentType: 'markdown',
+      editable: false,
+    });
+    try {
+      const boxes = () =>
+        Array.from(element.querySelectorAll<HTMLInputElement>("ul[data-type='taskList'] input[type='checkbox']"));
+      expect(boxes()).toHaveLength(2);
+      expect(boxes()[0].disabled).toBe(false);
+      expect(boxes()[0].getAttribute('tabindex')).toBe('-1');
+      expect(boxes()[0].getAttribute('aria-readonly')).toBe('true');
+      expect(boxes()[0].checked).toBe(false);
+      expect(boxes()[1].checked).toBe(true);
+
+      boxes()[0].click();
+      expect(boxes()[0].checked).toBe(false);
+
+      // 切回可编辑态后恢复原生聚焦与勾选能力，再切回只读态重新锁定。
+      editor.setEditable(true, false);
+      await Promise.resolve();
+      expect(boxes()[0].hasAttribute('tabindex')).toBe(false);
+      expect(boxes()[0].hasAttribute('aria-readonly')).toBe(false);
+      boxes()[0].click();
+      expect(boxes()[0].checked).toBe(true);
+
+      editor.setEditable(false, false);
+      await Promise.resolve();
+      expect(boxes()[0].getAttribute('tabindex')).toBe('-1');
+      expect(boxes()[0].getAttribute('aria-readonly')).toBe('true');
+      boxes()[0].click();
+      expect(boxes()[0].checked).toBe(true);
+    } finally {
+      editor.destroy();
+      element.remove();
+    }
+  });
+});

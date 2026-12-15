@@ -59,6 +59,18 @@
 .markdown-document-content ul[data-type='taskList'] > li > div > p:last-child {
   margin-bottom: 0;
 }
+/* 只读任务项不加 disabled，保持复选框原样不发灰；在 label 与 input 上同时阻断指针，避免点击 label 转发触发切换。 */
+.markdown-document-content
+  ul[data-type='taskList']
+  > li
+  > label:has(> input[type='checkbox'][aria-readonly='true']),
+.markdown-document-content
+  ul[data-type='taskList']
+  > li
+  > label
+  > input[type='checkbox'][aria-readonly='true'] {
+  pointer-events: none;
+}
 .markdown-document-content blockquote {
   margin: 0.5em 0;
   padding-inline-start: 0.8em;

@@ -51,9 +51,27 @@ describe('独立 Markdown 文件编辑', () => {
 
   it('只读文件不可输入；外部刷新替换内容不触发编辑事件', () => {
     const onChange = vi.fn();
-    const session = createMarkdownFileEditor({ content: '# 只读', label: 'SKILL.md', readonly: true, onChange });
+    const session = createMarkdownFileEditor({
+      content: '# 只读\n\n- [ ] 待办\n- [x] 已完成\n',
+      label: 'SKILL.md',
+      readonly: true,
+      onChange,
+    });
     editor = session.editor;
     expect(editor.view.dom.getAttribute('contenteditable')).toBe('false');
+    const boxes = Array.from(editor.view.dom.querySelectorAll<HTMLInputElement>("ul[data-type='taskList'] input[type='checkbox']"));
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0].checked).toBe(false);
+    expect(boxes[1].checked).toBe(true);
+    for (const box of boxes) {
+      expect(box.disabled).toBe(false);
+      expect(box.getAttribute('tabindex')).toBe('-1');
+      expect(box.getAttribute('aria-readonly')).toBe('true');
+    }
+    boxes[0].click();
+    expect(boxes[0].checked).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+
     session.replaceContent('# 外部更新\n');
     expect(editor.view.dom.querySelector('h1')?.textContent).toBe('外部更新');
     expect(session.readContent()).toBe('# 外部更新\n');

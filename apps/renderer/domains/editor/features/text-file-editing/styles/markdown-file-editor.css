@@ -102,3 +102,15 @@
   flex: 1;
   min-width: 0;
 }
+
+.markdown-file-editor-control
+  ul[data-type='taskList']
+  > li
+  > label:has(> input[type='checkbox'][aria-readonly='true']),
+.markdown-file-editor-control
+  ul[data-type='taskList']
+  > li
+  > label
+  > input[type='checkbox'][aria-readonly='true'] {
+  pointer-events: none;
+}
