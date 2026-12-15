@@ -145,6 +145,8 @@ function inspectScene(within, geometryWithin, checkOverflow) {
     }
     const controls = [...geometryRoot.querySelectorAll('button,h1,h2,h3')].filter(visible)
     .filter(element => {
+      // 画布在负层级暂存排版用 DOM，标题只供位图出图，不在命令条的可交互层。
+      if (geometryWithin === '.linnya-canvas' && element.closest('.canvas-raster-staging')) return false;
       const ownSurface = element.closest(`${layerSelector},${separatePanels}`);
       return !ownSurface || ownSurface === geometryRoot;
     })
@@ -200,6 +202,23 @@ function inspectScene(within, geometryWithin, checkOverflow) {
       expanded: [...document.querySelectorAll('.conversation-chat-surface [aria-expanded=true]')].map(node => node.classList[0]),
       selection: String(getSelection()),
     } : undefined,
+    // WebGL 像素不在 DOM 中。读页面已安装的投影，把只变了卡片、选区、相机的状态也交给整窗审计。
+    canvas: geometryWithin === '.linnya-canvas' && !within ? (() => {
+      const page = document.querySelector('.linnya-canvas')?.__vueParentComponent?.setupState;
+      const surface = page?.surface;
+      if (!surface) return null;
+      const snapshot = surface.session.state.snapshot.value;
+      const stats = surface.readPresentationStats();
+      return {
+        documentId: snapshot?.documentId, sequence: snapshot?.sequence, camera: page.camera,
+        cards: stats.cards, edges: stats.edges, bitmaps: stats.bitmaps, selection: page.selection,
+        edge: surface.connections.selected.value?.id, hover: surface.hoveredCard.value?.id,
+        editor: page.draft?.id, lockedReader: page.lockedReaderId, readonly: page.readonly,
+        detail: page.detailCard?.id, integrity: surface.integrityNotice.value,
+        scroll: [...document.querySelectorAll('.canvas-locked-reader *,.canvas-document-detail *')]
+          .filter(node => node.scrollTop).map(node => node.scrollTop),
+      };
+    })() : undefined,
     // 画布内容画在 Konva 的 canvas 上，DOM 文本看不到加粗、改色和移动。按像素摘要区分画面，并带上页序、视图与选区。
     slides: slides && !within ? (() => {
       const stores = document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s;
