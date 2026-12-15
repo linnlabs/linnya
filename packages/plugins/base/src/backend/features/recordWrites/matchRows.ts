@@ -1,9 +1,9 @@
-import type { SemanticRecordChange } from '@plugin/backend/semanticRecords';
+import type { AgentWritePlan } from '../tasks/functions/taskRules';
 import type { BaseLayout } from '../baseDocument/layout';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { scanRecords } from '../rowWindow/scanRecords';
 import { taskBindings } from '../tasks/bindings';
-import { guardAgentChange } from './agentGuard';
+import { guardAgentChange, writeAgentPlans } from './agentGuard';
 import { atomicRowLimit } from './batch';
 import { createChangePreparation, InputFailure, resolveColumn } from './prepareChange';
 import { writeFailureMessage } from './writeFailureMessage';
@@ -102,19 +102,23 @@ export function prepareMatchedRows(
 /** 调用方从查找匹配开始就持有写锁。宿主每次最多接收 500 行，后段失败要抛出，让外层整批回滚。 */
 export function commitMatchedRows(
   runtime: Runtime,
-  changes: readonly SemanticRecordChange[],
+  changes: readonly AgentWritePlan[],
   signal?: AbortSignal
 ) {
   const receipts: { id: string; revision: number; op: 'add' | 'set' }[] = [];
   for (let start = 0; start < changes.length; start += atomicRowLimit) {
     signal?.throwIfAborted();
-    const batch = runtime.access.records.writeBatch(changes.slice(start, start + atomicRowLimit));
+    const batch = writeAgentPlans(runtime, changes.slice(start, start + atomicRowLimit));
     if (batch.kind === 'rejected') {
       const index = batch.changeIndex === null ? '' : `第 ${start + batch.changeIndex + 1} 项：`;
       throw new InputFailure(batch.failure.kind, index + writeFailureMessage(batch.failure));
     }
     batch.receipts.forEach(({ id, revision }, i) =>
-      receipts.push({ id, revision, op: changes[start + i].kind === 'create' ? 'add' : 'set' })
+      receipts.push({
+        id,
+        revision,
+        op: changes[start + i].change.kind === 'create' ? 'add' : 'set',
+      })
     );
   }
   return receipts;

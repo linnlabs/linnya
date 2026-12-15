@@ -1,5 +1,6 @@
 import { describeClaim } from '../tasks/holder';
-import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import { createHolderReader, submissionNotes, saveHandoff } from '../tasks/handoffs';
+import type { BaseRowsFor } from '../rowWindow/runtime';
 import type { SemanticRecord, SemanticRecordChange } from '@plugin/backend/semanticRecords';
 import {
   agentLockedColumns,
@@ -7,7 +8,13 @@ import {
 } from '../../../shared/features/agentAccess/columnAccess';
 import type { BaseColumn, BaseLayout } from '../baseDocument/layout';
 import type { TaskBindings } from '../tasks/functions/resolveTaskBindings';
-import { guardAgentWrite, providedCell } from '../tasks/functions/taskRules';
+import {
+  guardAgentWrite,
+  providedCell,
+  mainLine,
+  executionLine,
+  type AgentWritePlan,
+} from '../tasks/functions/taskRules';
 import { InputFailure } from './prepareChange';
 
 /** 列权限挡下 Agent 时的统一失败：写明列名和原因，并带 fieldId 供成批写入和 CSV 预检指出是哪一列。 */
@@ -33,8 +40,8 @@ export function guardAgentChange(
   bindings: TaskBindings | null,
   current: SemanticRecord | null,
   conversationId: string | undefined,
-  context: { db: PluginSqliteDatabasePort; projectId: string }
-): SemanticRecordChange {
+  context: ReturnType<BaseRowsFor>
+): AgentWritePlan {
   const generated = layout.columns.find(
     column =>
       column.generation &&
@@ -50,8 +57,63 @@ export function guardAgentChange(
   for (const { column, reason } of agentLockedColumns(layout))
     if (providedCell(change, column.columnId)) throw agentLockFailure(column, reason);
   return bindings
-    ? guardAgentWrite(change, bindings, current, conversationId, (row, owner) =>
-        describeClaim(context.db, context.projectId, row, owner)
+    ? guardAgentWrite(
+        change,
+        bindings,
+        current,
+        conversationId,
+        (row, owner) => describeClaim(context.db, context.projectId, row, owner),
+        {
+          gated: !!layout.approvalGate,
+          lines: (row, owner) => ({
+            holder:
+              createHolderReader(context.db, row.containerId)(row.id, owner)?.line ?? mainLine,
+            caller: executionLine(context.access.records.readCaller()),
+          }),
+          delivered: row => submissionNotes(context.db, row.containerId, [row.id]).has(row.id),
+        }
       )
-    : change;
+    : { change };
+}
+
+/** 调用方持有写事务。先写整批格子，再结束本人领取，回执必须给出释放后的最终版本。 */
+export function writeAgentPlans(
+  runtime: ReturnType<BaseRowsFor>,
+  plans: readonly AgentWritePlan[]
+) {
+  const { records } = runtime.access;
+  const result = records.writeBatch(plans.map(plan => plan.change));
+  if (result.kind === 'rejected') return result;
+  const receipts = result.receipts.map((written, i) => {
+    const { release, change } = plans[i];
+    if (!release) return written;
+    const ended = records.write({
+      kind: 'release',
+      id: written.id,
+      expectedRevision: written.revision,
+    });
+    if (ended.kind !== 'written')
+      throw new InputFailure(ended.kind, '未能结束领取，状态变更已撤回。');
+    // 登记主动释放，否则再次 release 会误报“被人收回”。空说明不会出现在审核意见中。
+    const action = 'release' as const;
+    const rowId = written.id;
+    saveHandoff(
+      runtime.db,
+      release.table,
+      release.conversation,
+      { action, rowId, revision: change.expectedRevision, key: crypto.randomUUID(), note: '' },
+      {
+        action,
+        rowId,
+        line: release.line,
+        version: ended.receipt.revision,
+        note: '',
+        inputs: [],
+        outputs: [],
+        returnNote: null,
+      }
+    );
+    return ended.receipt;
+  });
+  return { kind: 'written' as const, receipts };
 }

@@ -978,7 +978,7 @@ it('commits a human status batch and its notices together, leaving agent transit
     containerId: p.table, columnId: status, value: p.done,
     rows: ids.map(rowId => ({ rowId, expectedVersion: 1 })),
   };
-  expect(await setColumnValues(runtime, request, { kind: 'cli', conversationId: 'editor' })).toMatchObject({ code: 'task_action_required' });
+  expect(await setColumnValues(runtime, { ...request, value: p.review }, { kind: 'cli', conversationId: 'editor' })).toMatchObject({ code: 'task_action_required' });
   const held = ids.slice(1);
   for (const id of held) {
     expect(await p.cli(['task', 'claim', p.table, id, '1', id])).toMatchObject({ ok: true });

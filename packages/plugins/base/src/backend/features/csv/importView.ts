@@ -1,4 +1,4 @@
-import type { SemanticRecordChange } from '@plugin/backend/semanticRecords';
+import type { AgentWritePlan } from '../tasks/functions/taskRules';
 import { commitMatchedRows, matchingColumn, prepareMatchedRows } from '../recordWrites/matchRows';
 import { createHash } from 'node:crypto';
 import { errorToString } from '@linnya/foundation';
@@ -175,13 +175,13 @@ function matchCsv(
     rows.map(row => row[keyIndex]),
     agent?.conversationId
   );
-  const valid: { row: number; change: SemanticRecordChange }[] = [];
+  const valid: { row: number; plan: AgentWritePlan }[] = [];
   for (const [i, row] of rows.entries()) {
     if (bad.has(i + 2)) continue;
     try {
       valid.push({
         row: i + 2,
-        change: prepare(csvRowItem(columns, names, row, decode, mapping.percentPlain).cells),
+        plan: prepare(csvRowItem(columns, names, row, decode, mapping.percentPlain).cells),
       });
     } catch (error) {
       if (!(error instanceof InputFailure || error instanceof TaskFailure)) throw error;
@@ -189,7 +189,7 @@ function matchCsv(
       issues.push({ row: i + 2, column: names[j < 0 ? keyIndex : j], reason: error.message });
     }
   }
-  const createdCount = valid.filter(item => item.change.kind === 'create').length;
+  const createdCount = valid.filter(item => item.plan.change.kind === 'create').length;
   return {
     valid,
     issues: issues.sort((a, b) => a.row - b.row),
@@ -409,7 +409,7 @@ export async function importCsv(
       }
       const written = commitMatchedRows(
         runtime,
-        plan.valid.map(item => item.change),
+        plan.valid.map(item => item.plan),
         signal
       );
       const created = written.flatMap((item, i) =>

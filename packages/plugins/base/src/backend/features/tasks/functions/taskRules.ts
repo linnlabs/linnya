@@ -140,6 +140,15 @@ export function requireTakeover(
     throw new TaskFailure('not_held_by_subagent', '这条任务已由主 Agent 持有，可直接交付或放弃。');
   return agent;
 }
+function requireHolderLine(holderLine: string, line: string) {
+  if (holderLine !== line)
+    throw new TaskFailure(
+      'not_claimant',
+      line === mainLine
+        ? '这条任务由本对话里的子 Agent 领取，只有它能交付或放弃；要接着做，先用 task takeover 接手。'
+        : '这条任务不是你这个子 Agent 领取的（由主 Agent 或其他子 Agent 持有），只有持有者能交付或放弃。'
+    );
+}
 export function transition(
   action: 'claim' | 'release' | 'submit' | 'approve' | 'return' | 'reclaim' | 'cancel',
   bindings: TaskBindings,
@@ -169,13 +178,7 @@ export function transition(
   }
   if (action === 'submit' || action === 'release') {
     const agent = requireConversationClaim(bindings, row, caller);
-    if (holderLine !== agent.line)
-      throw new TaskFailure(
-        'not_claimant',
-        agent.line === mainLine
-          ? '这条任务由本对话里的子 Agent 领取，只有它能交付或放弃；要接着做，先用 task takeover 接手。'
-          : '这条任务不是你这个子 Agent 领取的（由主 Agent 或其他子 Agent 持有），只有持有者能交付或放弃。'
-      );
+    requireHolderLine(holderLine, agent.line);
     return action === 'submit'
       ? optionFor(bindings, 'review')
       : todoOptionToRestore(bindings, claimedFrom);
@@ -228,24 +231,30 @@ export function registrationOption(bindings: TaskBindings) {
   );
 }
 
-/**
- * 普通格子与批量命令也受同一状态约定约束，否则可以跳过审核或替其他对话写回。
- * 哪些列 Agent 根本不能写由列权限决定（在调用这里之前已核对），这里只管任务流程：
- * 状态跨类别必须走任务命令；登记只能落在待办；别的对话领着的行只能补说明。
- */
+export interface AgentWritePlan {
+  change: SemanticRecordChange;
+  release?: { conversation: string; line: string; table: string };
+}
+
+/** 预检与提交共用这个决定。直接改格不生成交付说明、审核意见或验收门值。 */
 export function guardAgentWrite(
   change: SemanticRecordChange,
   bindings: TaskBindings,
   current: SemanticRecord | null,
   conversationId: string | undefined,
-  describe: (row: SemanticRecord, owner: string) => string
-): SemanticRecordChange {
+  describe: (row: SemanticRecord, owner: string) => string,
+  statusContext: {
+    gated: boolean;
+    lines(row: SemanticRecord, owner: string): { holder: string; caller: string };
+    delivered(row: SemanticRecord): boolean;
+  }
+): AgentWritePlan {
   const claimedByOther =
     !!current?.claimedByConversationId && current.claimedByConversationId !== conversationId;
   if (change.kind !== 'create' && change.kind !== 'set') {
     if (claimedByOther)
       throw new TaskFailure('already_claimed', describe(current, current.claimedByConversationId));
-    return change;
+    return { change };
   }
   const status = bindings.status;
   if (claimedByOther) {
@@ -262,17 +271,45 @@ export function guardAgentWrite(
       );
   }
   if (change.kind === 'set') {
-    if (!providedCell(change, status.columnId)) return change;
-    // 同一类别里换选项（例如“待分诊”改成“可开工”）是分诊，不改流程；跨类别会跳过领取或审核。
+    if (!providedCell(change, status.columnId)) return { change };
     const next = status.options?.find(o => o.id === change.cells[status.columnId]?.value);
-    const before = current ? categoryOf(bindings, current) : undefined;
-    if (!next?.category || next.category !== before)
+    const before = current && categoryOf(bindings, current);
+    // 暂停、阻塞等未分类的选项也是合法状态。清空不是选项。
+    if (!next)
       throw new TaskFailure(
         'task_action_required',
-        `列「${status.label ?? status.columnId}」是任务状态：Agent 只能在同一类别里换选项，改到别的类别请用任务命令（claim、submit、release），通过、退回、取消由人在界面里做。`,
+        '请选择一个任务状态，不能清空。',
         status.columnId
       );
-    return change;
+    if (next.category === 'done' && statusContext.gated)
+      throw new TaskFailure(
+        'approval_required',
+        '本表绑定了验收门，只有人可以改为已完成。请用 task submit 交付后等人审核。',
+        status.columnId
+      );
+    if (next.category === 'doing' && (before !== 'doing' || !current?.claimedByConversationId))
+      throw new TaskFailure(
+        'task_action_required',
+        '进入进行中需要有效领取，请先用 task claim 领取待办任务。',
+        status.columnId
+      );
+    if (
+      next.category === 'review' &&
+      (!current || before !== 'review' || !statusContext.delivered(current))
+    )
+      throw new TaskFailure(
+        'task_action_required',
+        '进入待审核需要交付说明，请领取后用 task submit 交付。',
+        status.columnId
+      );
+    if (current?.claimedByConversationId) {
+      const conversation = current.claimedByConversationId;
+      const { holder, caller } = statusContext.lines(current, conversation);
+      requireHolderLine(holder, caller);
+      if (next.category !== 'doing')
+        return { change, release: { conversation, line: caller, table: current.containerId } };
+    }
+    return { change };
   }
   const value = providedCell(change, status.columnId)
     ? change.cells[status.columnId]?.value
@@ -284,7 +321,12 @@ export function guardAgentWrite(
       status.columnId
     );
   return {
-    ...change,
-    cells: { ...change.cells, [status.columnId]: { value: value ?? registrationOption(bindings) } },
+    change: {
+      ...change,
+      cells: {
+        ...change.cells,
+        [status.columnId]: { value: value ?? registrationOption(bindings) },
+      },
+    },
   };
 }

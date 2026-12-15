@@ -717,16 +717,16 @@ it('registers work from a staged file and protects status in single and atomic b
         ),
       })
       .parse(await p.command(['read', 'structure', table]));
-    const done = layout.columns
+    const doing = layout.columns
       .find(c => c.columnId === status)
-      ?.options?.find(o => o.category === 'done');
-    if (!done) throw new Error('缺少完成选项');
+      ?.options?.find(o => o.category === 'doing');
+    if (!doing) throw new Error('缺少进行中选项');
     expect(
       await p.command(
         ['write', 'batch', table, '--mode', 'atomic', '--file', p.locator],
         [
           { op: 'add', cells: { [title]: '不应登记' } },
-          { op: 'set', rowId: registered.id, revision: 1, cells: { [status]: done.id } },
+          { op: 'set', rowId: registered.id, revision: 1, cells: { [status]: doing.id } },
         ],
         1
       )

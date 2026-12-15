@@ -2,7 +2,7 @@ import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { taskBindings } from '../tasks/bindings';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
-import { guardAgentChange } from './agentGuard';
+import { guardAgentChange, writeAgentPlans } from './agentGuard';
 import { errorToString } from '@linnya/foundation';
 import {
   writeSemanticRecordChunks,
@@ -72,10 +72,10 @@ export async function writeRowBatch(
     if (signal?.aborted) throw new InputFailure('cancelled', '命令已取消。');
     // 等待期间其他连接可能追加行或修改字段；按新的表尾及活动定义解释这一批。
     const changes = committed ? prepare(items.slice(committed, committed + batch.length)) : batch;
-    function write(changesToWrite: readonly SemanticRecordChange[]) {
+    function write(apply: () => SemanticRecordBatchResult) {
       writing = true;
       const persist = () => {
-        const result = records.writeBatch(changesToWrite);
+        const result = apply();
         if (result.kind === 'written') checkpoint?.advance(result.receipts.length);
         return result;
       };
@@ -103,9 +103,9 @@ export async function writeRowBatch(
             );
           });
           preparingIndex = null;
-          return write(guarded);
+          return write(() => writeAgentPlans(runtime, guarded));
         })()
-      : write(changes);
+      : write(() => records.writeBatch(changes));
     if (result.kind === 'written') {
       committed += result.receipts.length;
       batches++;
@@ -127,7 +127,7 @@ export async function writeRowBatch(
         result.failure
       );
   } catch (error) {
-    if (writing)
+    if (writing && !(error instanceof InputFailure))
       return rejected(null, { kind: 'commit_unknown', message: errorToString(error) }, null);
     if (error instanceof TaskFailure)
       return rejected(preparingIndex, {

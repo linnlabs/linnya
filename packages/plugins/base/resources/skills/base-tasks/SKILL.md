@@ -36,6 +36,6 @@ metadata:
 
 **派子 Agent 做任务时。** 领取、交付和放弃要由同一个 Agent 完成：让子 Agent 自己 `task claim` 和 `task submit`，幂等键带上自己的区分（例如章节名），不要几个子 Agent 共用同一个键。子 Agent 领取的任务，主 Agent 不能直接替它交付或放弃（返回 `not_claimant`）。子 Agent 已经结束却没交付、或你要接着它的进度做时，先 `task takeover TABLE ROW 行version 幂等键` 接手，回执和领取一样带依据与产出，之后由你交付或放弃。
 
-**别的对话领着的行**只能补任务说明或改没有任务角色的列，其余返回 `already_claimed`。状态只能在同一类别里改（例如把“待分诊”改成“可开工”，前提是状态列允许 Agent 编辑），跨类别用 `task` 命令。
+**别的对话领着的行**只能补任务说明或改没有任务角色的列，其余返回 `already_claimed`。状态列允许 Agent 编辑时，普通写入可改为暂停、阻塞、待办、取消或完成等选项。进入进行中须用 `task claim`，进入待审核须用 `task submit` 附交付说明（`task_action_required`）。本人离开进行中会在同一事务结束领取，同一对话也要由持有的执行线操作。绑定验收门后（包括绑定失效但尚未解除），已完成类别只允许人选（`approval_required`），交付后等人审核。直接改状态不写验收门或审核结论。
 
-复制现有任务用 `write duplicate`，副本从待办开始，不允许 Agent 编辑的列在副本里留空。统一改标签或指派用 `write set-column`，每行须带当前版本。领取权和任务状态仍走 `task` 命令。登记已有产出文档时，用关系值里的 `document` 目标；产出是目标表中的新记录时，`write link-new` 可一起创建和关联。改列、视图、筛选、统计及 CSV 映射见 `base-tables` 和 `linnya-base --help`。
+复制现有任务用 `write duplicate`，副本从待办开始，不允许 Agent 编辑的列在副本里留空。统一改标签或指派用 `write set-column`，每行须带当前版本。登记只能选待办类别。登记已有产出文档时，用关系值里的 `document` 目标；产出是目标表中的新记录时，`write link-new` 可一起创建和关联。改列、视图、筛选、统计及 CSV 映射见 `base-tables` 和 `linnya-base --help`。

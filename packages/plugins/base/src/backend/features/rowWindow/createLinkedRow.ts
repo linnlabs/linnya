@@ -49,7 +49,7 @@ export function createLinkedRow(
       };
       const created = records.write(
         caller
-          ? guardAgentChange(create, target, targetBindings, null, caller.conversationId, runtime)
+          ? guardAgentChange(create, target, targetBindings, null, caller.conversationId, runtime).change
           : targetBindings
             ? // 人在界面里新建的任务行和普通新增行一样从待办第一个选项开始。
               { ...create, cells: { ...create.cells, [targetBindings.status.columnId]: { value: optionFor(targetBindings, 'todo') } } }
@@ -69,7 +69,7 @@ export function createLinkedRow(
         },
       };
       const linked = records.write(
-        caller ? guardAgentChange(link, layout, originBindings, row, caller.conversationId, runtime) : link
+        caller ? guardAgentChange(link, layout, originBindings, row, caller.conversationId, runtime).change : link
       );
       if (linked.kind !== 'written')
         throw new InputFailure(

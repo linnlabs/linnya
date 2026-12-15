@@ -178,7 +178,7 @@ it('registers into triage, lets an agent triage within a category, and only lets
     code: 'not_claimable',
     message: expect.stringContaining('「待分诊」标为不可领取'),
   });
-  // 状态列允许编辑：同一类别里换选项就是分诊；跨类别仍要任务命令。
+  // 状态列允许编辑：同一类别里换选项就是分诊；进入进行中仍须领取。
   expect(await p.cli(['write', 'set', p.table, row, revisionOf(p, row), status, JSON.stringify(p.doing)])).toMatchObject({
     code: 'task_action_required',
   });
@@ -505,4 +505,99 @@ it('passes a release note to the next claimant once, preserves assignment and di
   expect(await cli(['read', 'row', table, rowId])).toMatchObject({
     result: { taskNotes: history },
   });
+});
+
+it('releases only the writing agent’s own claim and requires a real delivery and human approval', async ({
+  onTestFinished,
+}) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const {
+    table,
+    roles: { status, instructions },
+  } = p;
+  const options = p.layout().columns.find(col => col.columnId === status)?.options ?? [];
+  ok(
+    human(p, table, {
+      kind: 'options',
+      containerId: table,
+      columnId: status,
+      options: [...options, { name: '暂停' }, { name: '校对中', category: 'doing' }],
+    })
+  );
+  const row = p.seed({ [status]: p.todo, [instructions]: '篇一' });
+  const set = (value: string, conversation = 'editor', line?: string) =>
+    p.cli(
+      ['write', 'set', table, row, revisionOf(p, row), status, JSON.stringify(value)],
+      conversation,
+      false,
+      line
+    );
+  expect(await set(p.review)).toMatchObject({
+    code: 'task_action_required',
+    message: expect.stringContaining('task submit'),
+  });
+  expect(
+    await p.cli(['task', 'claim', table, row, '1', 'claim'], 'editor', false, 'child')
+  ).toMatchObject({ ok: true });
+  expect(await set(p.done, 'other')).toMatchObject({
+    code: 'already_claimed',
+    message: expect.stringContaining('editor'),
+  });
+  expect(await set(p.canceled)).toMatchObject({ code: 'not_claimant' });
+  expect(await set('校对中', 'editor', 'child')).toMatchObject({ ok: true });
+  expect(p.records.read(row)?.claimedByConversationId).toBe('editor');
+  expect(await set('暂停', 'editor', 'child')).toMatchObject({
+    ok: true,
+    result: { receipts: [{ revision: 6 }] },
+  });
+  expect(p.records.read(row)).toMatchObject({
+    claimedByConversationId: null,
+    lastActivityAt: null,
+    revision: 6,
+  });
+  expect(await p.cli(['task', 'release', table, row, '6', 'again'])).toMatchObject({
+    code: 'not_claimed',
+  });
+  expect(await set(p.done)).toMatchObject({ ok: true });
+  const gate = p.roles.priority;
+  const value = p.layout().columns.find(col => col.columnId === gate)?.options?.[0].id;
+  assert(value);
+  ok(human(p, table, { kind: 'approvalGate', containerId: table, columnId: gate, value }));
+  expect(await set(p.todo)).toMatchObject({ ok: true });
+  expect(await set(p.done)).toMatchObject({
+    code: 'approval_required',
+    message: expect.stringContaining('等人审核'),
+  });
+  expect(await p.cli(['read', 'row', table, row])).toMatchObject({ result: { taskNotes: [] } });
+  const runtime = p.rowsFor(p.db, p.projectId);
+  const agent = { db: p.db, project: p.projectId, conversationId: 'editor' };
+  const text = '提纲,交付环节\n篇一,定稿\n篇二,弃稿';
+  expect(
+    previewCsv(p.db, p.projectId, runtime, table, text, { match: '提纲' }, agent)
+  ).toMatchObject({
+    conflictCount: 2,
+    issues: [
+      { row: 2, reason: expect.stringContaining('验收门') },
+      { row: 3, reason: expect.stringContaining('待办') },
+    ],
+  });
+  expect(
+    await importCsv(
+      p.db,
+      p.projectId,
+      runtime,
+      {
+        containerId: table,
+        key: 'cancel',
+        expectedRevision: p.layout().revision,
+        text: '提纲,交付环节\n篇一,弃稿',
+        match: '提纲',
+        createColumns: [],
+      },
+      undefined,
+      agent
+    )
+  ).toMatchObject({ committed: 1 });
+  expect(p.records.read(row)?.values).toEqual({ [status]: p.canceled, [instructions]: '篇一' });
 });

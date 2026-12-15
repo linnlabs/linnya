@@ -31,7 +31,7 @@ it('matches exact active keys, replays the original receipt and rejects ambiguou
   expect(await command(['read', 'find', table, '001', '--field', '提纲'])).toMatchObject({
     matches: [{ rowId: first.id, version: 2 }],
   });
-  expect(await command(upsert, { 提纲: '001', 交付环节: '定稿' }, 1)).toMatchObject({
+  expect(await command(upsert, { 提纲: '001', 交付环节: '校稿' }, 1)).toMatchObject({
     code: 'task_action_required',
   });
   expect(await command(upsert, [{ 提纲: '003' }, { 提纲: '003' }], 1)).toMatchObject({
@@ -152,4 +152,30 @@ it('reports the full CSV issue count and gives usable examples to correct batch 
   expect(
     await command(batch, add({ kind: 'relation', targets: [{ kind: 'record', id: row }] }))
   ).toMatchObject({ committed: 1 });
+});
+
+it('applies direct task transitions in every staged write and rolls back a blocked batch', async ({
+  onTestFinished,
+}) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { table, command, locator, roles } = p;
+  const row = p.seed({ [roles.instructions]: '稿件一', [roles.status]: p.todo });
+  const batch = ['write', 'batch', table, '--file', locator];
+  const done = { op: 'set', rowId: row, revision: 1, cells: { 交付环节: '定稿' } };
+  expect(await command(batch, [done, { op: 'add', cells: { 交付环节: '定稿' } }], 1)).toMatchObject(
+    { code: 'not_todo', committed: 0 }
+  );
+  await command(batch, [done]);
+  await command(['write', 'set-column', table, '交付环节', '--file', locator], {
+    rows: [{ rowId: row, expectedVersion: 2 }],
+    value: '弃稿',
+  });
+  expect(
+    await command(['write', 'upsert', table, '--key', '提纲', '--file', locator], {
+      提纲: '稿件一',
+      交付环节: '排队',
+    })
+  ).toMatchObject({ updatedCount: 1 });
+  expect(p.records.read(row)).toMatchObject({ revision: 4, values: { [roles.status]: p.todo } });
 });
