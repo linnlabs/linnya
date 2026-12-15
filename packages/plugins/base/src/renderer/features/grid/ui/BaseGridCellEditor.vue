@@ -271,6 +271,7 @@ onBeforeUnmount(() => {
         variant="plain"
         tone="accent"
         size="sm"
+        class="base-grid__conflict-open"
         data-open-unique-conflict="true"
         @mousedown.prevent
         @click="emit('openConflictRecord')"

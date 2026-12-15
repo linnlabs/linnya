@@ -41,9 +41,22 @@
     minmax(0, 0.9fr) minmax(0, 2fr);
 }
 
+/* 表名列让出一部分宽度给“我的待处理任务”，英文表头（My pending tasks）在常见宽度下也能完整显示。 */
 .base-management__table--tables {
-  --base-management-columns: minmax(0, 2.2fr) minmax(0, 0.6fr) minmax(0, 1.1fr) minmax(0, 0.7fr)
-    minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1fr);
+  --base-management-columns: minmax(0, 1.8fr) minmax(0, 0.6fr) minmax(0, 1.1fr) minmax(0, 0.8fr)
+    minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/*
+ * 状态页签不折行：英文标签较长，放不下时整排横向滚动。
+ * white-space 会继承到页签按钮里，不必引用组件内部的类名。
+ */
+.base-management__status-tabs {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: thin;
 }
 
 .base-management__header,

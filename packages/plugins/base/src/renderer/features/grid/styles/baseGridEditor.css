@@ -211,11 +211,18 @@
  */
 .base-grid__editor-error--actionable {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--space-1-5);
+  flex-direction: column;
+  align-items: flex-start;
   box-sizing: border-box;
   width: 100%;
   white-space: normal;
   pointer-events: auto;
+}
+
+/*
+ * 冲突提示里“打开该记录”另起一行，文字与上面的说明左对齐：
+ * 按钮自带左右内边距，用等量负外边距抵掉，悬停底色仍留出内边距。
+ */
+.base-grid__conflict-open {
+  margin-inline-start: calc(-1 * var(--space-3));
 }

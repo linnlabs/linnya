@@ -30,7 +30,7 @@ export const RECORD_DETAIL_MESSAGES_ZH = {
   'base.detail.backlinksLoadFailed': '读取关联记录失败：{reason}',
   'base.detail.backlinkCrossTableMeta': '{table} · {field}',
   'base.detail.backlinkStale': '此后未修改',
-  'base.detail.backlinkStaleTip': '此卡片于 {time} 修改后，此记录未再修改',
+  'base.detail.backlinkStaleTip': '此卡片于 {time} 修改后，此记录未再修改。',
   'base.detail.backlinkStaleLine': '此卡片于 {time} 修改后，有 {count} 条记录未再修改',
   'base.detail.backlinkShowAll': '查看全部 {count} 条',
   'base.detail.backlinkShowLess': '收起',
@@ -45,7 +45,7 @@ export const RECORD_DETAIL_MESSAGES_ZH = {
   'base.detail.historyRestoredRow': '从回收站恢复',
   'base.detail.historyValuesGone': '修改了{columns}，当时的值已不再保留',
   'base.detail.historyRestore': '恢复此值',
-  'base.detail.historyRestoreTip': '将“{field}”改回“{value}”，记为一次新改动',
+  'base.detail.historyRestoreTip': '将“{field}”改回“{value}”，记为一次新改动。',
   'base.detail.historyOpenConversation': '打开对话',
   'base.detail.historyTruncated': '每条记录保留最近 50 次改动，更早的改动不再保留。',
 } as const;

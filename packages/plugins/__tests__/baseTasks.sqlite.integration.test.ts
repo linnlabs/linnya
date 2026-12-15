@@ -898,7 +898,7 @@ it('keeps ownership and status together when a person reclaims or edits a task',
   expect(p.records.read(pending)?.revision).toBe(1);
 });
 
-it('shows project assignees by name and keeps the record write time when a table is renamed', async ({
+it('shows project assignees and agent table creators by name and keeps the record write time when a table is renamed', async ({
   onTestFinished,
 }) => {
   const p = await tasks();
@@ -937,6 +937,13 @@ it('shows project assignees by name and keeps the record write time when a table
   expect(at).toEqual(expect.any(Number));
   p.context.workspaceService.renameNode(p.table, '修改表名.base');
   expect(written()).toBe(at);
+  // Agent 建的表按项目目录显示 Agent 的当前名字，不显示内部 ID。
+  p.db
+    .prepare('UPDATE base_documents SET creator_json=? WHERE node_id=?')
+    .run(JSON.stringify({ kind: 'run', agentId: 'default' }), p.table);
+  expect(readManagementTables(p.db, p.projectId, p.records).find(t => t.id === p.table)?.creator).toBe(
+    '研究助理'
+  );
   agents.mockReturnValue([]);
   expect(window().find(row => row.rowId === agent)?.assignee).toEqual({
     label: 'base.management.unknownAssignee',

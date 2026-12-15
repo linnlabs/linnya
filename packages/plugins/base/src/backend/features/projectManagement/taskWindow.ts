@@ -25,6 +25,7 @@ import {
 import { taskScope } from '../tasks/query';
 import { submissionNotes } from '../tasks/handoffs';
 import { latestPageReviews, latestReturnedRowIds } from '../tasks/reviews';
+import { createHandlerNames } from '../tasks/holder';
 import { creatorLabel } from './creator';
 
 type TaskWithActor = Omit<ManagementPage['tasks'][number], 'assignee'> & {
@@ -240,7 +241,8 @@ export function readManagementTables(
   return db
     .transaction(() => {
       const scope = taskScope(db, project, records),
-        workspace = createWorkspaceService(db);
+        workspace = createWorkspaceService(db),
+        names = createHandlerNames(db, project);
       const lastWritten = records.readLastWrittenAt([...scope.tables]);
       return [...scope.tables].sort().flatMap(id => {
         const node = workspace.getNode(id);
@@ -256,7 +258,7 @@ export function readManagementTables(
             doing: read ? read('doing', 0, 0).total : null,
             waiting: read ? read('waiting', 0, 0).total : null,
             updated: lastWritten[id] ?? null,
-            creator: creatorLabel(db, id),
+            creator: creatorLabel(db, id, names.agent),
           },
         ];
       });

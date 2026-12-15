@@ -71,7 +71,9 @@ function tTask(key: TaskMessageKey, params?: Readonly<Record<string, string | nu
         :data-detail-task-note-kind="entry.kind"
       >
         <div class="base-detail-task__note-meta">
+          <!-- 交接说明组里只有一种说明，标签会和组标题重复；审核记录组要分清交付、退回和通过才带标签。 -->
           <span
+            v-if="group === 'review'"
             class="base-detail-task__note-badge"
             :class="
               entry.kind === 'return'

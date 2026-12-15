@@ -126,12 +126,14 @@ async function submitCreateTable(): Promise<void> {
       <template v-if="ready">
         <PageSectionHeader :title="label('tasks')" :heading-level="2" title-size="compact">
           <template #tabs>
-            <SegmentedTabs
-              :model-value="filter"
-              :tabs="filterTabs"
-              :aria-label="label('status')"
-              @update:model-value="emit('update:filter', $event)"
-            />
+            <div class="base-management__status-tabs">
+              <SegmentedTabs
+                :model-value="filter"
+                :tabs="filterTabs"
+                :aria-label="label('status')"
+                @update:model-value="emit('update:filter', $event)"
+              />
+            </div>
           </template>
         </PageSectionHeader>
         <p v-if="taskTotal === 0" class="base-management__empty">
@@ -150,6 +152,7 @@ async function submitCreateTable(): Promise<void> {
               :key="key"
               class="base-management__cell"
               role="columnheader"
+              :data-linnya-tooltip="label(key)"
               >{{ label(key) }}</span
             >
           </div>
@@ -278,6 +281,7 @@ async function submitCreateTable(): Promise<void> {
               class="base-management__cell"
               :class="{ 'base-management__cell--numeric': numericColumns.has(key) }"
               role="columnheader"
+              :data-linnya-tooltip="label(key)"
               >{{ label(key) }}</span
             >
           </div>
