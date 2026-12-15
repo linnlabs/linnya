@@ -1,3 +1,4 @@
+import { resolveEditorScrollRoot } from '../../../../ui/runtime/resolveEditorScrollRoot';
 import { TableMap } from '@tiptap/pm/tables';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
@@ -255,8 +256,7 @@ export function findEditorPageScrollContainer(
 ): PageScrollContainer | null {
   if (!editor) return null;
 
-  const editorShell = editor.view.dom.closest('.editor-shell');
-  return isHTMLElement(editorShell) ? editorShell : window;
+  return resolveEditorScrollRoot(editor) ?? window;
 }
 
 export function findTableHorizontalScrollContainer(

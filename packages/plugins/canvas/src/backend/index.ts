@@ -30,7 +30,9 @@ import { createCanvasPreviewCapability } from './adapters/createCanvasPreviewCap
 import { createCanvasImageRuntime } from './orchestration/createCanvasImageRuntime';
 
 /** 实例拥有运行态，测试与多个Host可分别装配，模块不保存可变的全局运行状态。 */
-export function createCanvasBackendPlugin(): PluginBackendContribution {
+export function createCanvasBackendPlugin(): PluginBackendContribution<
+  ReturnType<typeof createCanvasDocumentHook>
+> {
   const paths = resolveCanvasArtifactPaths();
   const logger = new Logger('CanvasLifecycle');
   let capabilities: ReturnType<typeof createCanvasBackendCapabilities> | null = null;

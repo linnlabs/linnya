@@ -32,26 +32,8 @@ export function handleAnnotationCreate({ event, $cursor, editor, getPosUtils, de
   const rootBlockId = blockInfo.rootBlock.node.attrs.id;
 
   // 已有批注的段落不在这里拦：创建入口统一决定，列模式下不重复新建，卡片模式下打开该段卡片。
-  try {
-    let createAnnotationFn = null;
-    if (typeof editor.triggerAnnotationCreate === 'function') {
-      createAnnotationFn = editor.triggerAnnotationCreate;
-    } else {
-       const appInstance = window.__APP_INSTANCE__;
-       if (appInstance && typeof appInstance.config.globalProperties.$triggerAnnotationCreate === 'function') {
-         createAnnotationFn = appInstance.config.globalProperties.$triggerAnnotationCreate;
-       } 
-    }
-
-    if (createAnnotationFn) {
-      debugLog(`[AnnotationKeys] 调用 triggerAnnotationCreate 函数 for block ${rootBlockId}`);
-      createAnnotationFn(rootBlockId); 
-    } else {
-      console.error('[AnnotationKeys] 无法访问批注创建函数。请确保 $triggerAnnotationCreate 已正确挂载。');
-    }
-  } catch (error) {
-    console.error('[AnnotationKeys] 触发批注创建时出错:', error);
-  }
+  debugLog(`[AnnotationKeys] 请求为 block ${rootBlockId} 创建批注`);
+  editor.emit('requestAnnotationCreate', { blockId: rootBlockId });
 
   return true; 
 } 

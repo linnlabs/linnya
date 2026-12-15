@@ -20,7 +20,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
       .filter(name => name.startsWith(markerPrefix))
       .map(name => element.getAttribute(name))
       .sort();
-  const panel = { chat: '.conversation-chat-surface,.app-header-right,.sidebar-shell,.citation-popover,.conversation-reference-hover,.context-window-usage-panel-wrapper,.image-preview-modal', editor: '.document-pane,.header-tool-panel,.draggable-panel,[data-editor-floating-toolbar],.editor-citation-popover,.table-structure-chrome,.document-reference-return,.outline-sidebar,.reading-typography-panel,.latex-input-panel,.image-resize-panel,.text-selection-link-form,.text-selection-color-panel,.ai-writing-container-horizontal,.table-size-selector,.editor-command-bar', sidebar: '.sidebar-shell', settings: '.settings-modal-overlay', overview: '.project-overview', slides: '.document-pane,.app-header-right [aria-label=更多菜单]' }[pilot];
+  const panel = { canvas: '.linnya-canvas,.canvas-portal-menu,.canvas-color-palette,.canvas-settings-page,.app-header-right,.sidebar-shell,.canvas-history-preview', chat: '.conversation-chat-surface,.app-header-right,.sidebar-shell,.citation-popover,.conversation-reference-hover,.context-window-usage-panel-wrapper,.image-preview-modal', editor: '.document-pane,.header-tool-panel,.draggable-panel,[data-editor-floating-toolbar],.editor-citation-popover,.table-structure-chrome,.document-reference-return,.outline-sidebar,.reading-typography-panel,.latex-input-panel,.image-resize-panel,.text-selection-link-form,.text-selection-color-panel,.ai-writing-container-horizontal,.table-size-selector,.editor-command-bar', sidebar: '.sidebar-shell', settings: '.settings-modal-overlay', overview: '.project-overview', slides: '.document-pane,.app-header-right [aria-label=更多菜单]' }[pilot];
   const appScene = pilot === 'sidebar'
     ? document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s.get('layout')?.state.scene.kind
     : undefined;
@@ -130,6 +130,19 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
   // 选项值在不同菜单里可能重名（缩略图与浮条都有“创建副本”），按所属菜单分开记账。演示稿的菜单都是手动模式的
   // CustomSelect，没有 aria-controls 可回溯触发器，只能按菜单名和产品声明的选项值认。子菜单的入口项没有声明值，
   // 跟随同一菜单里其他选项的归属；一项都认不出的菜单（对话输入的添加菜单等）不属于演示稿。
+  function canvasMenuArea(element) {
+    if (!element.hasAttribute(optionMarker)) return null;
+    const menu = element.closest('[role=menu],[role=listbox]');
+    const has = value => menu?.querySelector(`[${optionMarker}="${value}"]`);
+    if (has('shortcuts')) return 'canvas-zoom';
+    if (has('tree-keyboard')) return 'canvas-layout';
+    if (has('card') || has('titles')) return 'canvas-settings';
+    if (has('label') || has('reverse') || has('direction:none') || has('direction-none') || has('shape-curve')) return 'canvas-edge';
+    // 标题栏和文件树也用相同的弹出菜单，不能把宿主的文档类型或添加附件算在画布卡片上。
+    if (['new', 'copy', 'fit-selection', 'front', 'left', 'distribute-x', 'grid'].some(has) ||
+      /^(tag|status):/u.test(element.getAttribute(optionMarker))) return 'canvas-card';
+    return null;
+  }
   function slidesValueArea(value) {
     if (/^(?:export-(?:pptx|images)|document-(?:history|backlinks))$/u.test(value)) return 'slides-header';
     if (value === 'fit' || /^\d+$/u.test(value)) return 'slides-zoom';
@@ -191,7 +204,7 @@ function collectSurface({ within, hover, markerPrefix, optionMarker, pilot, edit
       name: labeledChoice ? getAccessibleName(element.control) || element.innerText : getAccessibleName(element),
       menuValue: element.getAttribute(optionMarker), testId: element.getAttribute('data-testid'),
       opensSubmenu: element.getAttribute('aria-haspopup') === 'menu' && element.hasAttribute(optionMarker),
-      menuArea: pilot === 'editor' ? editorMenuArea(element) : pilot === 'slides' ? slidesMenuArea(element) : element.closest('.sidebar-project-menu-wrapper') ? 'workspace-project'
+      menuArea: pilot === 'canvas' ? canvasMenuArea(element) : pilot === 'editor' ? editorMenuArea(element) : pilot === 'slides' ? slidesMenuArea(element) : element.closest('.sidebar-project-menu-wrapper') ? 'workspace-project'
         : element.closest('.tree-item-menu-wrapper,.context-menu-container') ? 'workspace-node'
           : element.closest('.project-conversation-more') ? 'overview-conversation'
             : element.closest('.project-overview-filter__menu') ? 'overview-saved-filter' : null,

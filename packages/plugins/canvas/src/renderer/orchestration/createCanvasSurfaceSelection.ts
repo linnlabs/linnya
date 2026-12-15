@@ -3,9 +3,13 @@ import { createCanvasConnectionEditing } from '../features/connections';
 import { createCanvasElementActions } from '../features/elementEditing';
 import { createCanvasSectionEditing } from '../features/sectionEditing';
 import { createCanvasCardTags } from '../features/cardTags';
-import { mergeCanvasSelection } from '../features/selection';
 import { createCanvasCardOpening } from './createCanvasCardOpening';
 import { installCanvasReadonlyProjection } from './installCanvasReadonlyProjection';
+import {
+  createCanvasSelectionSwitch,
+  settleCanvasEditing,
+  writeCanvasSelection,
+} from './createCanvasSelectionSwitch';
 
 import { createCanvasSurfaceCreation } from './createCanvasSurfaceCreation';
 import { canvasSelectionOutlineCenter } from '../kernel/cardFrame';
@@ -41,27 +45,16 @@ export function createCanvasSurfaceSelection({
     // 不写进 renderNotice：那里是 GPU 状态的常驻提示，没有时机清除；这条只属于这次编辑。
     prepared: (id, outcome) => state.setPreviewUnavailable(outcome === 'unavailable' ? id : null),
   });
-  async function trySelect(ids: readonly CanvasCardId[], additive = false) {
-    opening.cancel();
-    // 先换到新选区再收尾草稿：草稿一结束，编辑中的卡会按“仍被选中”露出浮条与连线点，
-    // 等保存回来才清掉，看起来就是先闪一下选中。收尾失败时恢复原选区，草稿仍在。
-    const previous = selection.ids.value;
-    const apply = (next: readonly CanvasCardId[]) => {
-      if (state.hoveredId.value && next.length === 1 && state.hoveredId.value !== next[0]) {
-        state.setHovered(null);
-        kernel.setHoveredCard(null);
-      }
-      selection.select(next);
-      kernel.setSelection(next);
-    };
-    apply(mergeCanvasSelection(previous, ids, additive));
-    if (!(await finish()) || !(await connections.saveLabel())) {
-      apply(previous);
-      return false;
-    }
-    if (ids.length || !additive) await connections.select(null);
-    return true;
-  }
+  const settleEditing = (next?: readonly CanvasCardId[]) =>
+    settleCanvasEditing({ finish, connections, sections }, next);
+  const trySelect = createCanvasSelectionSwitch({
+    state,
+    selection,
+    kernel,
+    cancelOpening: opening.cancel,
+    settle: settleEditing,
+    clearEdgeSelection: () => connections.select(null),
+  });
   const select = async (ids: readonly CanvasCardId[], additive = false) => {
     await trySelect(ids, additive);
   };
@@ -70,10 +63,7 @@ export function createCanvasSurfaceSelection({
     createText: async (point, from) => {
       await createText(point, '', from);
     },
-    clearCards: () => {
-      selection.select([]);
-      kernel.setSelection([]);
-    },
+    clearCards: () => writeCanvasSelection({ selection, kernel }, []),
     report,
     readDisplayVersion: () => state.displayVersion.value,
     readAnchorInset: zoom =>
@@ -100,6 +90,7 @@ export function createCanvasSurfaceSelection({
     drafts,
     opening,
     connections,
+    settleEditing: () => settleEditing(),
     readViewport,
   });
   // 构造能力不启动immediate订阅；组合根完成意图分发后再显式安装。
@@ -121,6 +112,7 @@ export function createCanvasSurfaceSelection({
   return {
     opening,
     connections,
+    settleEditing: () => settleEditing(),
     sections,
     tags,
     trySelect,

@@ -97,7 +97,7 @@ it('pastes across cold group blocks without modifying records in another group',
   try {
     const group = column('分组'),
       title = column('标题');
-    const records = createSemanticRecordPort(p.db, p.projectId);
+    const records = createSemanticRecordPort(p.hookDb, p.projectId);
     const ids: string[] = [];
     // 入库顺序和屏幕组序相反，误用全表偏移时会写中合法但不属于选区的记录。
     for (let start = 0; start < 1200; start += 400) {
@@ -182,7 +182,7 @@ it('counts and edits a record with two group memberships exactly once', async ()
       title = column('标题');
     const opts = readLayout(p.db, p.tableId).columns.find(c => c.columnId === group)?.options;
     assert(opts?.length === 2);
-    const records = createSemanticRecordPort(p.db, p.projectId);
+    const records = createSemanticRecordPort(p.hookDb, p.projectId);
     const row = records.write({
       kind: 'create',
       containerId: p.tableId,

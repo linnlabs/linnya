@@ -26,6 +26,11 @@
       "@transcription/*": [
         "src/features/transcription/*"
       ],
+      "@plugin/base/backend": ["packages/plugins/base/src/backend/index.ts"],
+      "@plugin/base/renderer": ["packages/plugins/base/src/renderer/index.ts"],
+      "@plugin/canvas/backend-test-support": ["packages/plugins/canvas/src/backend/test-support.ts"],
+      "@plugin/canvas/shared": ["packages/plugins/canvas/src/shared/index.ts"],
+      "@plugin/backend/pluginCli": ["packages/plugin-host-contract/backend/pluginCli.ts"],
       "@plugin/knowledge/renderer": ["packages/plugins/knowledge/src/renderer/index.ts"],
       "@plugin/knowledge/shared": ["packages/plugins/knowledge/src/shared/index.ts"],
       "@plugin/slides/shared": [

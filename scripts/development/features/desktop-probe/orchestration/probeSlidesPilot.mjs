@@ -1,8 +1,6 @@
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { ProbeError } from '../definitions/probeContract.mjs';
 import { waitFor } from '../infrastructure/cdpClient.mjs';
-import { bandPngBytes } from './probeSlidesSeed.mjs';
+export { allowSyntheticImages } from './probeSyntheticImages.mjs';
 
 const stores = 'document.querySelector("#app").__vue_app__.config.globalProperties.$pinia._s';
 const thumbnail = page => `.deck-navigator [draggable=true][aria-label="第 ${page} 页"]`;
@@ -71,17 +69,6 @@ async function settled(run, description) {
     previous = current;
   }
   return previous;
-}
-
-// HTML 文件框不经过 Electron dialog。整个分叉都由 CDP 接管，只交回写进实例目录的合成 PNG，系统不弹窗。
-export async function allowSyntheticImages(cdp, root) {
-  const file = join(root, 'slides-sample.png');
-  writeFileSync(file, bandPngBytes(), { mode: 0o600 });
-  cdp.onEvent(({ method, params }) => {
-    if (method === 'Page.fileChooserOpened') void cdp.send('DOM.setFileInputFiles', { files: [file], backendNodeId: params.backendNodeId });
-  });
-  await cdp.send('Page.enable');
-  await cdp.send('Page.setInterceptFileChooserDialog', { enabled: true });
 }
 
 export async function runSlidesPilot(run, seed) {

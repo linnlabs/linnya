@@ -10,6 +10,7 @@ import { claimEndNotice } from '../base/src/shared/features/tasks/claimEndNotice
 import { moveBoardCard } from '../base/src/backend/features/gridOperations/moveBoardCard';
 import { dispatchRecordClaimRevocation } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
 import { latestPageReviews } from '../base/src/backend/features/tasks/reviews';
+import { mainLine } from '../base/src/backend/features/tasks/functions/taskRules';
 import { withActionActor } from 'src/domains/action-ledger';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { pasteCells } from '../base/src/backend/features/gridOperations/paste';
@@ -19,6 +20,8 @@ import { readLayout } from '../base/src/backend/features/baseDocument/content';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
 import { setRoles } from '../base/src/backend/features/columnManagement/roles';
 
+import type { BaseColumnOption } from '../base/src/shared/definitions/columnOperations';
+import { createdRowsReceipt } from './fixtures/baseCsvImport';
 import { taskTable as tasks } from './fixtures/baseTaskTable';
 
 it('checks a real task against prerequisites, deliverable occupancy and conversation ownership without stealing an inactive claim', async ({
@@ -143,7 +146,7 @@ it('preserves the inactivity timestamp when the owning conversation lists its ta
   const time = records.read(active)?.lastActivityAt;
   assert(typeof time === 'number');
   vi.useFakeTimers({ toFake: ['Date'] });
-  onTestFinished(() => vi.useRealTimers());
+  onTestFinished(() => { vi.useRealTimers(); });
   vi.setSystemTime(time + 90 * 60_000);
   expect(await cli(['task', 'mine'])).toMatchObject({
     result: [{ rowId: active, claimedByConversationId: 'editor', lastActivityAt: time }],
@@ -288,17 +291,17 @@ it('serializes competing task commands, rolls back a rejected host claim, and ke
     key,
     ...(note ? [note] : []),
   ];
-  // 即使插件收到了对话字符串，Core 缺少真实调用者也会拒绝。验证先写的状态和幂等回执一起回滚。
+  // 给足插件侧身份，只让宿主因缺少真实调用者拒绝领取。失败后待办状态和幂等键都要可复用。
   expect(() =>
     actOnTask(
       p.db,
       p.projectId,
       p.rowsFor(p.db, p.projectId).access,
       table,
-      { kind: 'agent', conversationId: 'candidate-a' },
+      { kind: 'agent', conversationId: 'candidate-a', line: mainLine },
       { action: 'claim', rowId: row, revision: 1, key: 'first', note: '' }
     )
-  ).toThrow('对话');
+  ).toThrow('宿主未能登记对话领取者');
   expect(records.read(row)).toMatchObject({
     revision: 1,
     claimedByConversationId: null,
@@ -1221,7 +1224,7 @@ it('returns released and returned tasks to the todo option they were claimed fro
   const p = await tasks();
   onTestFinished(p.close);
   const statusOptions = () => p.layout().columns.find(c => c.columnId === p.roles.status)?.options ?? [];
-  const setOptions = (options: readonly { id?: string; name: string; category?: 'todo' }[]) => {
+  const setOptions = (options: readonly BaseColumnOption[]) => {
     const res = changeColumn(p.db, p.projectId, {
       kind: 'options',
       containerId: p.table,
@@ -1340,9 +1343,9 @@ it('preflights an agent CSV import with the same task rules the import enforces'
   );
   expect(skipped).toMatchObject({ ok: true, committed: 2, skipped: [{ row: 3 }, { row: 4 }] });
   // 回执按文件行号给出新行 ID，导入后建关联不用再整表读。
-  assert(skipped.ok && 'created' in skipped);
-  expect(skipped.created.map(({ row }) => row)).toEqual([2, 5]);
-  expect(skipped.created.map(({ id }) => p.records.read(id)?.values[p.roles.instructions])).toEqual([
+  const { created } = createdRowsReceipt.parse(skipped);
+  expect(created.map(({ row }) => row)).toEqual([2, 5]);
+  expect(created.map(({ id }) => p.records.read(id)?.values[p.roles.instructions])).toEqual([
     '第一章',
     '第四章',
   ]);
@@ -1379,7 +1382,7 @@ it('reports rows left in progress without a claimant or in review without a deli
   const delivered = p.seed({ [p.roles.status]: p.todo });
   const rebound = rebind(p.roles.status);
   assert(rebound.ok, JSON.stringify(rebound));
-  expect(rebound.result.strandedTasks).toMatchObject({ doing: 1, review: 1 });
+  expect(rebound.result).toMatchObject({ strandedTasks: { doing: 1, review: 1 } });
   // 正常流程留下的进行中、待审核不算。
   expect(await p.cli(['task', 'claim', p.table, delivered, '1', 'claim'])).toMatchObject({ ok: true });
   expect(await p.cli(['task', 'submit', p.table, delivered, '3', 'submit', '完成'])).toMatchObject({
@@ -1390,7 +1393,7 @@ it('reports rows left in progress without a claimant or in review without a deli
   expect(rebind(null)).toMatchObject({ ok: true });
   const again = rebind(p.roles.status);
   assert(again.ok);
-  expect(again.result.strandedTasks).toMatchObject({ doing: 1, review: 1 });
+  expect(again.result).toMatchObject({ strandedTasks: { doing: 1, review: 1 } });
 });
 
 // 任务列表要让 Agent 不再读行就知道是哪件事，又不能被几千字的说明撑满上下文。

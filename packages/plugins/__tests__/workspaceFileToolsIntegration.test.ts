@@ -599,7 +599,7 @@ function makeSlidesCoordinatorHarness(params?: {
         currentRevisionId: params.existing.versionId ?? 'slides-existing-version-1',
         currentRevision: params.existing.versionNumber ?? 1,
         deckSpec: DECK_SPEC,
-        pptxBuffer: Buffer.from('pptx'),
+        pptxArtifact: { state: 'ready', revisionId: params.existing.versionId ?? 'slides-existing-version-1', buffer: Buffer.from('pptx') },
         deckSource: params.existing.source,
         sourceHash: 'source-hash-existing',
         title: DECK_SPEC.title,
@@ -620,7 +620,7 @@ function makeSlidesCoordinatorHarness(params?: {
       currentRevisionId: 'slides-version-1',
       currentRevision: 1,
       deckSpec: DECK_SPEC,
-      pptxBuffer: Buffer.from('pptx'),
+      pptxArtifact: { state: 'ready', revisionId: 'slides-version-1', buffer: Buffer.from('pptx') },
       deckSource: input.source,
       sourceHash: 'source-hash-1',
       title: DECK_SPEC.title,
@@ -646,7 +646,7 @@ function makeSlidesCoordinatorHarness(params?: {
       currentRevisionId: versionId,
       currentRevision: nextVersionNumber,
       deckSpec: DECK_SPEC,
-      pptxBuffer: Buffer.from('pptx'),
+      pptxArtifact: { state: 'ready', revisionId: versionId, buffer: Buffer.from('pptx') },
       deckSource: input.source,
       sourceHash: `source-hash-${nextVersionNumber}`,
       title: DECK_SPEC.title,
@@ -1617,6 +1617,7 @@ describe('list_files / read_file', () => {
     const fixture = createMarkdownFileToolFixture([]);
     try {
       attachCitationSourceResolver(fixture.context, {
+        resolveSourcesByUrl: async () => [],
         async resolveSources() {
           return [
             {

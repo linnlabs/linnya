@@ -1,4 +1,5 @@
 export { default as CanvasCommandBar } from './ui/CanvasCommandBar.vue';
+export { canvasChromeInsets } from './functions/canvasChromeInsets';
 export { default as CanvasSelectionBar } from './ui/CanvasSelectionBar.vue';
 export { default as CanvasStatusArea } from './ui/CanvasStatusArea.vue';
 export { default as CanvasZoomControls } from './ui/CanvasZoomControls.vue';

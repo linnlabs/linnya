@@ -19,7 +19,7 @@ function ok<T>(result: BaseCommandReceipt<T>) {
 it('opens filtered and grouped copies immediately and keeps edits, hidden columns and row links local in both directions', async ({
   onTestFinished,
 }) => {
-  const { db, projectId, tableId, context, close } = await baseWorkspace();
+  const { db, hookDb, projectId, tableId, context, close } = await baseWorkspace();
   onTestFinished(close);
   const { access, source } = createBaseRows()(db, projectId);
   const layout = (id: string) => readLayout(db, id);
@@ -106,7 +106,7 @@ it('opens filtered and grouped copies immediately and keeps edits, hidden column
     nodeId: tableId,
   });
   const copied = layout(copy);
-  expect(readBaseContent(db, copy)).toEqual(copied);
+  expect(readBaseContent(hookDb, copy)).toEqual(copied);
   const [cq, cs, cl, ch] = copied.columns.map(c => c.columnId);
   expect(copied.columns[2].targetTagId).toBe(copied.tableTagId);
   for (const view of copied.views) {

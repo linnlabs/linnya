@@ -3,7 +3,7 @@
     :visible="store.visible"
     width="560px"
     height="auto"
-    container-selector=".editor-shell"
+    :get-container="() => resolveEditorScrollRoot(editor)"
     initial-position="top-right"
     :position-offset="{ top: 16, right: 24 }"
     @close="handleClose"
@@ -56,6 +56,7 @@
  * - 处理引用插入动作
  */
 
+import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScrollRoot'
 import { watch, onMounted, onUnmounted, computed } from 'vue'
 import './styles/WebManualCitationForm.css'
 import { DraggablePanel } from '@linnya/renderer-ui'

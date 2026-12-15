@@ -79,7 +79,7 @@ async function studio(execute: GenerationExecution) {
     assert(result.ok, JSON.stringify(result));
     return result.result.columnId;
   }
-  const { records } = openBaseRecords({ db: p.db, projectId: p.projectId });
+  const { records } = openBaseRecords({ db: p.hookDb, projectId: p.projectId });
   async function cli(argv: string[]) {
     const cmd = plugin.pluginCli?.prepare({
       argv,

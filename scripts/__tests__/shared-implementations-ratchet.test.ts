@@ -14,6 +14,8 @@ import { SHARED_IMPLEMENTATION_RULES } from '../guards/shared-implementations/de
 
 describe('共享实现棘轮', () => {
   it.each([
+    ['apps/renderer/domains/editor/ui/Panel.vue', "node.closest('.editor-shell')", 'EDITOR-scroll-root'],
+    ['apps/renderer/domains/editor/features/outline/position.ts', 'node.closest<HTMLElement>(".editor-shell")', 'EDITOR-scroll-root'],
     ['packages/plugins/slides/src/backend/engine/Compiler.ts', 'const imgOpts: PptxGenJS.ImageProps = {};', 'SLIDES-image-props'],
     ['packages/plugins/slides/src/backend/engine/Compiler.ts', 'private buildGroupTransform(group, parent) {}', 'SLIDES-freeform-transform'],
     ['packages/plugins/slides/src/renderer/features/other/registry.ts', 'function waitForConsumer(pending, signal) {}', 'SLIDES-resource-consumer'],

@@ -116,6 +116,11 @@ it('真实审阅组件用正文呈现删除身份，只读禁恢复但仍可逐�
     expect(root.querySelector('.canvas-agent-review-panel')?.textContent).toContain('原始删除标题');
     expect(root.textContent).toContain('原始删除标题');
     expect(root.textContent).not.toContain('c1');
+    // 卡上的说明浮窗只在悬停或聚焦标记时出现；悬停后它的“恢复”与审阅条里的一样，只读时禁用。
+    expect(root.querySelector('.canvas-review-popover')).toBeNull();
+    root.querySelector('.canvas-review-indicator')?.dispatchEvent(new Event('pointerenter'));
+    await nextTick();
+    expect(root.querySelector('.canvas-review-popover')).not.toBeNull();
     const restore = [...root.querySelectorAll('button')].filter(
       button => button.textContent?.trim() === '恢复'
     );

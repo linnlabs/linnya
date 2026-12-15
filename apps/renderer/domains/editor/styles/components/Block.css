@@ -6,9 +6,12 @@
  * 作用：为根块提供视觉边界和交互效果
  */
 .root-block-outer {
-  --editor-block-selection-overlay: color-mix(in srgb, var(--color-accent-strong-light) 70%, var(--color-accent));
-
   border-radius: var(--radius-md);
+}
+
+/* 占位只有一个空的定位壳。相邻块替换时不必给数千个空壳计算并继承选中颜色。 */
+.root-block-outer:not(.root-block-virtual-placeholder) {
+  --editor-block-selection-overlay: color-mix(in srgb, var(--color-accent-strong-light) 70%, var(--color-accent));
 }
 
 /*
@@ -16,12 +19,18 @@
  * 中文说明：placeholder NodeView 不暴露 contentDOM，只负责保留离屏块的高度与 id。
  */
 .root-block-outer.root-block-virtual-placeholder {
-  contain: layout style paint;
+  /* 换窗由 ProseMirror 重建节点，空壳自身没有视觉状态需要过渡。 */
+  transition: none;
 }
 
 .root-block-outer.root-block-virtual-placeholder .root-block {
   /* 高度由外壳独占；子层再次继承会把块前 padding 重复计入占位高度。 */
   transition: none;
+}
+
+.root-block-virtual-placeholder > .root-block::after {
+  /* 保留批注依赖的正文定位壳，省去零高度的选中遮罩及其命中测试。 */
+  content: none;
 }
 
 .block-revision-indicator-row {
@@ -499,48 +508,6 @@
 .quote-block-outer.is-empty[data-placeholder][data-indent="3"]::before {
   left: calc(1rem + 60px); /* 考虑margin-left */
 }
-
-/* 
- * 代码块视觉样式
- */
-.code-block-outer {
-  position: relative; /* 确保外层容器可以定位控件 */
-}
-
-.code-block {
-  position: relative; /* 确保内部可以定位 */
-}
-
-.code-block pre {
-  /* 未设块背景色时保持默认灰底；设置块背景色后改用 --root-block-bg，与段落、引用等块表现一致。 */
-  background-color: var(--root-block-bg, var(--code-block-bg));
-  font-family: var(--font-family-mono, "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace); /* 等宽字体 */
-  padding: 1em;
-  padding-top: 2em; /* 为控件留出空间 */
-  padding-bottom: 1em; /* 为控件留出空间 */
-  border-radius: var(--radius-md);
-  overflow-x: auto;
-  overflow-y: hidden; /* 禁用垂直滚动 */
-  white-space: pre;
-  margin: 0;
-  line-height: var(--line-height-normal); /* 调整行高，让代码看起来更紧凑 */
-  position: relative; /* 为了定位 ::before 伪元素 */
-  transition: background-color var(--duration-medium) var(--ease-standard); /* 背景色过渡动画 */
-  scrollbar-width: thin; /* Firefox 滚动条宽度 */
-  scrollbar-color: var(--scrollbar-thumb-color) transparent; /* 与 small 档一致；代码块 DOM 由编辑器生成，不挂属性 */
-}
-
-.code-block code {
-  font-family: inherit;
-  background: none;
-  color: inherit;
-  padding: 0;
-  font-size: 0.85em; /* 略微缩小代码字体 */
-}
-
-/* ① 只负责高度（横向滚动条） */
-
-/* ③ 滑块主体 */
 
 /* 
  * LaTeX 块视觉样式

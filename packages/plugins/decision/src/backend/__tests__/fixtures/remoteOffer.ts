@@ -7,7 +7,7 @@ export function remoteOfferModel(): DecisionModel {
   return { obligations: [],
     title: '合成offer取舍', question: '结余与书面远程条件均满足时优先A',
     inputs: [
-      ...[['a_income',30000],['a_cost',12000],['b_income',26000],['b_cost',9000],['minimum',16000]].map(([id,value])=>({ quantityType: 'money',id:String(id),label:String(id),kind:'fact' as const,value:Number(value),unit:'CNY/月',origin:'合成用户给定',status:'available' as const})),
+      ...[['a_income',30000],['a_cost',12000],['b_income',26000],['b_cost',9000],['minimum',16000]].map<DecisionModel['inputs'][number]>(([id,value])=>({ quantityType: 'money',id:String(id),label:String(id),kind:'fact' as const,value:Number(value),unit:'CNY/月',origin:'合成用户给定',status:'available' as const})),
       { quantityType: 'other',id:'a_remote',label:'A有适用的全远程书面确认',kind:'fact',value:null,origin:'用户表示尚未确定',status:'available'},
       { quantityType: 'other',id:'b_remote',label:'B有适用的全远程书面确认',kind:'fact',value:true,origin:'用户明确确认',status:'available'},
       { quantityType: 'other',id:'preference',label:'均满足时偏好A',kind:'preference',value:'A_then_B',origin:'用户明确偏好',status:'available'},

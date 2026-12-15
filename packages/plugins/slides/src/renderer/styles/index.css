@@ -1,11 +1,11 @@
-.editor-shell.for-slides {
+.app-scene-shell.for-slides {
   overflow: hidden;
   padding: 0;
   height: 100%;
   min-height: 0;
 }
 
-.editor-shell.for-slides .scroll-content-wrapper,
+.app-scene-shell.for-slides .scroll-content-wrapper,
 .document-surface--slides {
   height: 100%;
   min-height: 0;

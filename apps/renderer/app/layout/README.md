@@ -101,6 +101,10 @@ app/layout/
     └── layout-variables.css
 ```
 
+## 场景与文档的滚动边界
+
+`AppLayout.vue` 的 `.app-scene-shell` 持有场景修饰类。工作台只把高度传给直属包装层，知识库和插件商店由场景容器负责纵向滚动。`styles/editor-shell.css` 保留两层共用的基础样式。Markdown 的 `.editor-shell` 位于各自的 `MarkdownDocumentSurface` 内，正文滚动与文末留白留在这里。插件的 `shellClass` 作用于外层，不能把场景高度套到嵌套的正文包装层。
+
 ## 分层职责
 
 | 层级 | 职责 | 禁止 |

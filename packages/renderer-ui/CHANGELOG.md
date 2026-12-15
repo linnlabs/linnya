@@ -2,10 +2,14 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
-## 3.40.0 - 2026-12-15
+## 3.41.0 - 2026-12-15
 
 - `CustomSelectOption` 新增 `toggle`：开关项，`selected` 表示开着。动作菜单里按 `menuitemcheckbox` 暴露并用 `aria-checked` 表达开关，不再标 `aria-current`；开着时只显示强调色对勾，文字、字重和底色同普通项，和同一菜单里“几选一”的当前项区分开。开关项总有对勾槽位，不依赖 `showSelectedCheckmark`；打开子菜单时初始焦点不落在开着的开关项上。
-- 没有用 `toggle` 的菜单外观与行为不变。用到它的插件（目前是 Base）把兼容范围提到 `^3.40.0`。
+- 没有用 `toggle` 的菜单外观与行为不变。用到它的插件（目前是 Base）把兼容范围提到 `^3.41.0`。
+
+## 3.40.0 - 2026-12-15
+
+- `DraggablePanel` 新增可选 `getContainer`，按当前实例读取定位、拖动和调宽边界，避免分栏面板跨入其他窗格。已有 `containerSelector` 用法不变。
 
 ## 3.39.1 - 2026-12-15
 

@@ -28,6 +28,11 @@ import {
   type MarkdownSyntaxMarkName,
 } from '../../shared/functions/markdownMarkPriority';
 import { escapePipeTableCell } from '../../shared/functions/pipeTableRow';
+import {
+  escapeMarkdownBlockStart,
+  protectMarkdownLeadingWhitespace,
+  protectQuoteLeadingWhitespace,
+} from '../../shared/functions/markdownBlockStart';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -145,16 +150,6 @@ function escapeText(text: string): string {
     .replace(/~/g, '\\~')
     .replace(/&(?=(?:#\d+|#x[\da-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);)/g, '\\&')
     .replace(/<(?=[!/?a-zA-Z])/g, '\\<');
-}
-
-function escapeBlockStart(text: string): string {
-  // 行首的字面 \[ 不能与 display math opener 冲突；实体在内联解析后仍是普通左括号。
-  return text.replace(/^([ \t]*)\\\[/gm, '$1&#91;')
-    .replace(/^([ \t]*)(#{1,6})(?=\s|$)/gm, '$1\\$2')
-    .replace(/^([ \t]*)>/gm, '$1\\>')
-    .replace(/^([ \t]*)([-+])(?=\s|$)/gm, '$1\\$2')
-    .replace(/^([ \t]*\d+)([.)])(?=\s|$)/gm, '$1\\$2')
-    .replace(/^([ \t]*)(=+|-+)(?=\s*$)/gm, '$1\\$2');
 }
 
 function escapeInlineCodeText(text: string): string {
@@ -420,19 +415,19 @@ function serializeBlockChild(
 
   if (type === 'baseBlock') {
     const inline = serializeInline(node, { inCodeBlock: false, projectInlineText, projectInlineNode });
-    return escapeBlockStart(inline).trimEnd();
+    return escapeMarkdownBlockStart(inline).trimEnd();
   }
 
   if (type === 'headingBlock') {
     const level = getNumberAttr(attrs, 'level') ?? 1;
     const hashes = repeat('#', Math.max(1, Math.min(6, Math.floor(level))));
     const inline = serializeInline(node, { inCodeBlock: false, projectInlineText, projectInlineNode });
-    return `${hashes} ${inline}`.trimEnd();
+    return `${hashes} ${protectMarkdownLeadingWhitespace(inline)}`.trimEnd();
   }
 
   if (type === 'quoteBlock') {
     const inline = serializeInline(node, { inCodeBlock: false, projectInlineText, projectInlineNode });
-    const body = inline.length > 0 ? inline : '';
+    const body = inline.length > 0 ? protectQuoteLeadingWhitespace(inline) : '';
     return prefixEveryLine(body, '> ').trimEnd();
   }
 
@@ -471,7 +466,9 @@ function serializeBlockChild(
       ? `${Math.max(0, Math.floor(start))}${sourceMarker === ')' ? ')' : '.'} `
       : `${sourceMarker === '+' || sourceMarker === '*' ? sourceMarker : '-'} `;
     const indent = repeat('  ', Math.max(0, Math.floor(level)));
-    const inline = serializeInline(node, { inCodeBlock: false, projectInlineText, projectInlineNode });
+    const inline = protectMarkdownLeadingWhitespace(
+      serializeInline(node, { inCodeBlock: false, projectInlineText, projectInlineNode })
+    );
 
     // 处理多行：后续行按“缩进 + 两个空格”对齐到文本起始位置（简化的 hanging indent）
     const lines = inline.split(/\r?\n/);

@@ -13,3 +13,4 @@ export {
 } from './functions/createCanvasDocumentSurface';
 export type { CanvasDocumentSurfacePresentation } from './definitions/canvasDocumentSurface';
 export { chooseCanvasRasterBatchSize } from './functions/chooseCanvasRasterBatchSize';
+export { CANVAS_CARD_FACE_STYLE_VERSION } from './functions/canvasCardFaceStyleVersion';

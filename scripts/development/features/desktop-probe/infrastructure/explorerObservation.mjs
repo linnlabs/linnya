@@ -145,13 +145,17 @@ function inspectScene(within, geometryWithin, checkOverflow) {
     }
     const controls = [...geometryRoot.querySelectorAll('button,h1,h2,h3')].filter(visible)
     .filter(element => {
+      // 画布在负层级暂存排版用 DOM，标题只供位图出图，不在命令条的可交互层。
+      if (geometryWithin === '.linnya-canvas' && element.closest('.canvas-raster-staging')) return false;
       const ownSurface = element.closest(`${layerSelector},${separatePanels}`);
       return !ownSurface || ownSurface === geometryRoot;
     })
     .map(element => {
       // 目录和代码工具条本来就浮在正文之上。只比较同一层的控件，标题按文字范围而非整行布局盒计。
       // 移除键覆盖渐隐的标签尾部，图片悬浮操作覆盖预览，无模型引导覆盖整个输入区。保留同层按钮间的检查，另验证实际命中和改序。
-      const plane = chat ? element.closest('.ai-assistant-quote-preview__pill-close,.ai-assistant-input__model-setup-overlay,.conversation-image-edit__preview,.conversation-image-draft-item__preview') : editor && element.closest('.outline-sidebar,.outline-toggle-button,.code-block-controls,.document-pane__footer-end,.editor-command-bar,[data-editor-floating-toolbar]');
+      // 展开的审阅详情会临时盖住状态栏和边缘提示。常驻审阅条仍要与方向按钮比较，收起详情也不会移走它。
+      const plane = geometryWithin === '.linnya-canvas' ? element.closest('.canvas-agent-review-panel') :
+        chat ? element.closest('.ai-assistant-quote-preview__pill-close,.ai-assistant-input__model-setup-overlay,.conversation-image-edit__preview,.conversation-image-draft-item__preview') : editor && element.closest('.outline-sidebar,.outline-toggle-button,.code-block-controls,.document-pane__footer-end,.editor-command-bar,[data-editor-floating-toolbar]');
       // 斜杠刚插入的空标题只有占位换行，文字范围宽度为零，需要量承接输入的标题本身。
       if (!editor || element.matches('button') || !element.textContent.trim()) return { element, plane, box: bounds(element) };
       const range = document.createRange();
@@ -200,6 +204,23 @@ function inspectScene(within, geometryWithin, checkOverflow) {
       expanded: [...document.querySelectorAll('.conversation-chat-surface [aria-expanded=true]')].map(node => node.classList[0]),
       selection: String(getSelection()),
     } : undefined,
+    // WebGL 像素不在 DOM 中。读页面已安装的投影，把只变了卡片、选区、相机的状态也交给整窗审计。
+    canvas: geometryWithin === '.linnya-canvas' && !within ? (() => {
+      const page = document.querySelector('.linnya-canvas')?.__vueParentComponent?.setupState;
+      const surface = page?.surface;
+      if (!surface) return null;
+      const snapshot = surface.session.state.snapshot.value;
+      const stats = surface.readPresentationStats();
+      return {
+        documentId: snapshot?.documentId, sequence: snapshot?.sequence, camera: page.camera,
+        cards: stats.cards, edges: stats.edges, bitmaps: stats.bitmaps, selection: page.selection,
+        edge: surface.connections.selected.value?.id, hover: surface.hoveredCard.value?.id,
+        editor: page.draft?.id, lockedReader: page.lockedReaderId, readonly: page.readonly,
+        detail: page.detailCard?.id, integrity: surface.integrityNotice.value,
+        scroll: [...document.querySelectorAll('.canvas-locked-reader *,.canvas-document-detail *')]
+          .filter(node => node.scrollTop).map(node => node.scrollTop),
+      };
+    })() : undefined,
     // 画布内容画在 Konva 的 canvas 上，DOM 文本看不到加粗、改色和移动。按像素摘要区分画面，并带上页序、视图与选区。
     slides: slides && !within ? (() => {
       const stores = document.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia?._s;

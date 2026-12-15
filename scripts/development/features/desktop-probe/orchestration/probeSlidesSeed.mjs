@@ -1,35 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
-import { deflateSync, crc32 } from 'node:zlib';
+import { bandPngBytes } from './probeSyntheticImages.mjs';
 import { ProbeError } from '../definitions/probeContract.mjs';
 import { evaluate, waitFor } from '../infrastructure/cdpClient.mjs';
 import { performAction } from './probeActions.mjs';
 import { openWorkspaceObject } from './probeOpen.mjs';
-
-// 与文档和对话共用同一组色带，三块纯色便于在截图里认出合成图，不依赖外部图片。
-export function bandPngBytes(width = 480, height = 216) {
-  const bands = [[0xde, 0xef, 0xd9], [0x72, 0xb8, 0xba], [0x33, 0x63, 0x8a]];
-  const rows = [];
-  for (let y = 0; y < height; y++) {
-    const [r, g, b] = bands[Math.min(2, Math.floor(y * 3 / height))];
-    const row = Buffer.alloc(1 + width * 3);
-    for (let x = 0; x < width; x++) row.set([r, g, b], 1 + x * 3);
-    rows.push(row);
-  }
-  const chunk = (type, data) => {
-    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
-    const length = Buffer.alloc(4);
-    length.writeUInt32BE(data.length);
-    const crc = Buffer.alloc(4);
-    crc.writeUInt32BE(crc32(body));
-    return Buffer.concat([length, body, crc]);
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header.set([8, 2, 0, 0, 0], 8);
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
-}
 
 const text = (name, content, fields) => `const ${name} = createText(${JSON.stringify(content)});\n` +
   Object.entries(fields).map(([key, value]) => `${name}.${key} = ${JSON.stringify(value)};`).join('\n');

@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { debuglog } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import { ProbeError } from '../definitions/probeContract.mjs';
 import { compareExplorerScenes, judgeExplorerAction, sceneFingerprint, targetUnavailable } from '../functions/probeExplorerRules.mjs';
@@ -11,6 +12,7 @@ import { capturePage, probeLogs } from './probeObservation.mjs';
 import { locateTarget, reloadProbePage, resolveTarget, settlePage } from './probePage.mjs';
 import { openWorkspaceObject } from './probeOpen.mjs';
 
+const trace = debuglog('probe-explorer');
 const geometryScopes = {
   chat: '.conversation-chat-surface',
   editor: '.document-pane',
@@ -18,9 +20,10 @@ const geometryScopes = {
   overview: '.project-overview',
   settings: '.settings-modal-overlay',
   slides: '.slides-view',
+  canvas: '.linnya-canvas',
 };
 // 文档类试点按打开的文档和当前界面命名截图，并在目标消失时记为前置阻塞而不是产品报错。
-const documentPilots = ['editor', 'chat', 'slides'];
+const documentPilots = ['editor', 'chat', 'slides', 'canvas'];
 
 export async function createProbeExplorerRun({ cdp, session, pilot, record, budget, branch }) {
   const { coverage, actions, audit, comparisons, checkpoints, visibleNames } = record;
@@ -34,7 +37,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
 
   async function scene(options = {}) {
     const observed = await observeExplorerScene(cdp, options.within, geometryScopes[pilot]);
-    const scan = await discoverProbeEntries(cdp, phase === 'regression' && pilot !== 'editor' ? options : { ...options, pilot, [pilot + 'Region']: region });
+    const scan = await discoverProbeEntries(cdp, phase === 'regression' && !['editor', 'canvas'].includes(pilot) ? options : { ...options, pilot, [pilot + 'Region']: region });
     for (const entry of [...scan.entries, ...scan.hovers.flatMap(hover => hover.revealed)]) {
       coverage.see(entry);
       if (entry.visible && !entry.disabled && entry.inView && (entry.listeners.length || entry.nativeControl) && entry.name) {
@@ -106,7 +109,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       }
       throw error;
     }
-    if (['editor', 'slides'].includes(pilot) && result.opened) step.label = `打开 ${result.opened.title} · ${label}`;
+    if (['editor', 'slides', 'canvas'].includes(pilot) && result.opened) step.label = `打开 ${result.opened.title} · ${label}`;
     if (quiet) await sleep(quiet);
     let after = await scene();
     if (after.pending) {
@@ -143,6 +146,11 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
     coverage.exercise(ids, { blocked: finding ? 'action-requires-confirmation' : undefined });
     if (verify && !finding) coverage.exercise(direct, { verified: true });
     const measured = { ...step, ids, events, outcome: finding ? 'finding' : 'pass', rules, effects, network: network - startRequests };
+    if (pilot === 'canvas') {
+      Object.assign(measured, { focus: after.focus, canvas: after.canvas, at: target?.point ?? result.at });
+      if (result.from) measured.drag = { from: result.from, to: result.to, baseline: result.baseline, samples: result.samples };
+      trace('%d %s %s %j %j', actions.length, step.label, measured.outcome, after.focus?.slice(0, 2), after.canvas?.selection);
+    }
     actions.push(measured);
     measured.screenshot = await photo(after, label, { finding });
     return { before, after, ids, direct, finding };
@@ -160,6 +168,14 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
     setRegion(selector, label) { region = selector; surface = label; },
     startFrontier() { phase = 'frontier'; },
     evaluate: expression => evaluate(cdp, expression),
+    // 连续刻度之间不能插入截图或等稳定帧，否则系统把它们当成三次独立平移。
+    async wheelBurst(label, target, dy, count) {
+      consume(count);
+      return measure(label, 'scroll', async chosen => {
+        for (let i = 0; i < count; i++) await performAction(cdp, { command: 'scroll', target: chosen, dx: 0, dy }, false);
+        return { settled: await settlePage(cdp) };
+      }, { target });
+    },
     async dropImage(selector, file) {
       consume(1);
       return measure('拖入合成分区图', 'drop', async chosen => {
@@ -170,7 +186,7 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
       }, { target: { selector } });
     },
     // HTML 拖放不能靠普通鼠标事件完成。截获浏览器生成的拖动数据，再在落点依次派发进入、经过和放下。
-    async dragTo(label, source, destination) {
+    async dragTo(label, source, destination, { verifyHover } = {}) {
       consume(1);
       return measure(label, 'html-drag', async chosen => {
         const from = await locateTarget(cdp, chosen);
@@ -187,13 +203,20 @@ export async function createProbeExplorerRun({ cdp, session, pilot, record, budg
             await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 });
           }
           await waitFor(() => data, '浏览器拖动数据', 2000);
-          for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp.send('Input.dispatchDragEvent', { type, x: to.x, y: to.y, data });
+          const hover = async () => {
+            for (const type of ['dragEnter', 'dragOver']) await cdp.send('Input.dispatchDragEvent', { type, x: to.x, y: to.y, data });
+            return { settled: true };
+          };
+          // 文件树落点预览和文件夹拒绝提示只在松手前存在，保留拖动途中的实测结果和截图。
+          if (verifyHover) await measure(`${label} · 悬停`, 'drag-over', hover, { verify: verifyHover });
+          else await hover();
+          await cdp.send('Input.dispatchDragEvent', { type: 'drop', x: to.x, y: to.y, data });
           await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: to.x, y: to.y, button: 'left', buttons: 0, clickCount: 1 });
         } finally {
           off();
           await cdp.send('Input.setInterceptDrags', { enabled: false });
         }
-        return { settled: await settlePage(cdp) };
+        return { settled: await settlePage(cdp), at: [to.x, to.y] };
       }, { target: source });
     },
     async pasteImage(prepare) {

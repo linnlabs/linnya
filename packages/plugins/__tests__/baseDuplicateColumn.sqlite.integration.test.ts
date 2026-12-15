@@ -40,7 +40,7 @@ async function setup(path?: string) {
   });
   assert(field.ok);
   const columnId = field.result.columnId;
-  const records = createSemanticRecordPort(db, projectId);
+  const records = createSemanticRecordPort(w.hookDb, projectId);
   const duplicate = () =>
     changeColumn(db, projectId, { ...target(), kind: 'duplicate', columnId, viewId });
   return { ...w, viewId, columnId, layout, target, records, duplicate };

@@ -4,12 +4,23 @@
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum BlockState {
     Idle,
-    /// 代码块内部状态：(开围栏事实, 累积的代码内容)
-    InCodeBlock(crate::fenced_code::CodeFence, String),
-    /// 引用块内部状态：累积引用内容
-    InQuoteBlock(String),
-    /// 标题块内部状态：(级别, 累积内容)
-    InHeadingBlock(u8, String),
+    /// 普通段落累积状态：可跨多行，直到空行或被块级语法中断。
+    InParagraph {
+        lines: String,
+    },
+    /// 围栏代码块内部状态：保留所在容器前缀、开围栏事实与累积正文。
+    InCodeBlock {
+        containers: Vec<crate::containers::Container>,
+        fence: crate::fenced_code::CodeFence,
+        content: String,
+    },
+    /// 四格缩进代码块内部状态（CommonMark §4.4）：暂存中间/尾部空行，
+    /// 仅当后续继续出现缩进代码行时冲刷中间空行，尾部空行在闭合时丢弃。
+    InIndentedCodeBlock {
+        containers: Vec<crate::containers::Container>,
+        content: String,
+        pending_blanks: Vec<String>,
+    },
     /// CommonMark type 2 HTML block 的原文。
     ///
     /// 不能在看到 `-->` 时立即结束：CommonMark 把终止符所在整行都算入
@@ -23,6 +34,7 @@ pub(crate) enum BlockState {
     },
     /// 表格块内部状态：缓存完整的 Markdown 表头、对齐行和数据行文本，待结束时统一解析。
     InTableBlock {
+        containers: Vec<crate::containers::Container>,
         header_line: String,
         align_line: String,
         body_lines: Vec<String>,

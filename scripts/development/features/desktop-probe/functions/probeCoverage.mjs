@@ -6,6 +6,7 @@ export function coverageIds(entry, scope) {
     const value = entry.menuValue.startsWith('move-to-project:') ? 'move-to-project:*' :
       entry.menuValue.replace(/\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/giu, '<seed-item>');
     const prefix = `menu:${entry.menuArea ?? scope}:`;
+    if (entry.menuArea === 'canvas-card' && /^(tag|status):.+/u.test(value)) return [prefix + value.split(':')[0] + ':*'];
     return value.startsWith('new-document:') && entry.menuArea === 'workspace-node'
       ? [prefix + value, prefix + 'new-document:*'] : [prefix + value];
   }
@@ -45,6 +46,8 @@ export function createCoverageLedger(expected, scope) {
         loaded.add(row.file);
         // 生命周期和首次装载通知不能代替操作。保留原始事件，便于区分点击和被动挂载。
         if (scope === 'chat' && (passiveChatBinding(row) || /^on(Ready|TimelinePositionsChange|ScrollToBottomVisibilityChange|LayoutChange|LoadBeforeRequested|LoadAfterRequested)/u.test(event))) continue;
+        // 画布测量浮条和报告挂载状态不会触发业务操作。
+        if (scope === 'canvas' && /^on(Measure|Visible|Error|Focusout)$/u.test(event)) continue;
         // 切页时列表会自动滚到当前页，滚动回调不代表用户动作；历史封面的 phase 只报告加载阶段。
         if (scope === 'slides' && /^on(Scroll|Phase)$/u.test(event)) continue;
         if (scope === 'editor' && /^on(RegisterDragHandle|EditorMounted|HeightChange|AutoResize|Autoresize|Load$|Loaded|Active$)/u.test(event)) continue;

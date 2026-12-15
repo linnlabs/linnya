@@ -482,3 +482,354 @@ it('同类强调互相嵌套时只留一层，非法实体按原文保留，整�
     expect(serializeMarkdownDocument(parseMarkdownDocument(exported)), source).toBe(exported);
   }
 });
+
+it('按位置与写法矩阵验证代码块、列表、行内代码与自定义语法无损且多次读写完全稳定', async () => {
+  const { Marked } = await import('marked');
+  const standardMarked = new Marked({ gfm: true });
+  const F = '```';
+  const F4 = '````';
+
+  type AnyJson = { type?: string; text?: string; attrs?: Record<string, unknown>; content?: AnyJson[] };
+  const collectRawText = (node: AnyJson): string =>
+    (node.text ?? '') + (node.content ?? []).map(collectRawText).join('\n');
+  const collectCodeBlocks = (node: AnyJson): string[] => [
+    ...(node.type === 'codeBlock' ? [collectRawText(node)] : []),
+    ...(node.content ?? []).flatMap(collectCodeBlocks),
+  ];
+  const collectMarkedCodes = (tokens: ReadonlyArray<Record<string, unknown>>): string[] =>
+    tokens.flatMap(token => {
+      if (token.type === 'code' && typeof token.text === 'string' && token.text.trim()) return [token.text];
+      const childTokens = Array.isArray(token.tokens) ? (token.tokens as Record<string, unknown>[]) : [];
+      const items = Array.isArray(token.items) ? (token.items as Record<string, unknown>[]) : [];
+      return [...collectMarkedCodes(childTokens), ...collectMarkedCodes(items)];
+    });
+  const indentLines = (text: string, indent: string) =>
+    text.split('\n').map(line => (line.length > 0 ? `${indent}${line}` : '')).join('\n');
+
+  const forms: ReadonlyArray<{ readonly name: string; readonly block: string; readonly mustKeep: readonly string[] }> = [
+    { name: '标准围栏代码块', block: `${F}sh\ngit pull\n  two\n${F}`, mustKeep: ['git pull\n  two'] },
+    { name: '缩进2格围栏代码块', block: `  ${F}json\n  {"ok": true}\n  ${F}`, mustKeep: ['{"ok": true}'] },
+    { name: '嵌套三反引号代码块', block: `${F4}md\n${F}ts\nconst x = 1\n${F}\n${F4}`, mustKeep: ['```ts\nconst x = 1\n```'] },
+    { name: '含空行代码块', block: `${F}js\nconst a = 1;\n\nconst b = 2;\n${F}`, mustKeep: ['const a = 1;\n\nconst b = 2;'] },
+    { name: '含美元与反引号行内代码', block: '正文与 `$$`、`` `code` ``、```` ```fence ```` 说明', mustKeep: ['$$', '`code`', '```fence'] },
+    { name: '运算符与版本符正文', block: '状态 loading===true 且 autoClosed!==true，Visual C++ 与 `C++`，Node@^12.0.0 || ^14.0.0，$merge and $patch', mustKeep: ['loading===true', 'autoClosed!==true', 'Visual C++', 'Node@^12.0.0 || ^14.0.0', '$merge and $patch'] },
+    { name: '多行续行与第二段', block: '第一行说明\n续行内容\n\n第二段文字', mustKeep: ['第一行说明', '续行内容', '第二段文字'] },
+    { name: 'HTML块后接代码块', block: `<details>\n  <summary>展开</summary>\n\n${F}js\nmatch("a", "b"); // [0, 1]\n${F}\n\n</details>`, mustKeep: ['match("a", "b"); // [0, 1]'] },
+  ];
+
+  const locations: ReadonlyArray<{ readonly name: string; readonly wrap: (block: string) => string }> = [
+    { name: '顶层', wrap: block => block },
+    { name: '无序列表', wrap: block => `- 项\n${indentLines(block, '  ')}` },
+    { name: '有序列表个位', wrap: block => `1. 步骤\n${indentLines(block, '   ')}` },
+    { name: '有序列表两位', wrap: block => `10. 步骤\n${indentLines(block, '    ')}` },
+    { name: '有序下无序子项', wrap: block => `1. 外层\n   - 内层\n${indentLines(block, '     ')}` },
+    { name: '任务项', wrap: block => `- [ ] 待办\n${indentLines(block, '  ')}` },
+    { name: '引用块', wrap: block => block.split('\n').map(line => (line ? `> ${line}` : '>')).join('\n') },
+  ];
+
+  const assertLosslessAndStable = (label: string, source: string, mustKeep: readonly string[] = []) => {
+    const doc = parseMarkdownDocument(source) as AnyJson;
+    expect(() => assertPortableMarkdownDocument(doc), label).not.toThrow();
+    const rawText = collectRawText(doc);
+    const codeBlocks = collectCodeBlocks(doc);
+    // 通用断言 1：对照 marked 标准分词，源文中的每个代码块原文（含缩进）都不丢不变。
+    for (const expectedCode of collectMarkedCodes(standardMarked.lexer(source) as Record<string, unknown>[])) {
+      expect(codeBlocks, `${label}: 丢失或改写代码块 ${JSON.stringify(expectedCode)}`).toContain(expectedCode);
+    }
+    for (const snippet of mustKeep) {
+      expect(rawText, `${label}: 丢失片段 ${snippet}`).toContain(snippet);
+    }
+    // 通用断言 2：连续 4 轮读写严格收敛于第一次写出，不出现缩进或空格累积漂移。
+    const s1 = serializeMarkdownDocument(doc);
+    expect(parseMarkdownDocument(s1), `${label}: 二次解析结果漂移`).toEqual(doc);
+    let cur = s1;
+    for (let round = 0; round < 3; round += 1) {
+      cur = serializeMarkdownDocument(parseMarkdownDocument(cur));
+      expect(cur, `${label}: 第 ${round + 2} 次写出漂移`).toBe(s1);
+    }
+  };
+
+  for (const location of locations) {
+    for (const form of forms) {
+      assertLosslessAndStable(`${location.name} × ${form.name}`, location.wrap(form.block), form.mustKeep);
+    }
+  }
+
+  // 从真实文档归纳的额外边界写法
+  const extraCases: ReadonlyArray<readonly [string, string, readonly string[]]> = [
+    ['顶层1格缩进围栏', ` ${F}js\n const a = 1;\n ${F}`, ['const a = 1;']],
+    ['圆点项4格缩进围栏', `- 说明\n    ${F}\n    { "id": 1 }\n    ${F}`, ['{ "id": 1 }']],
+    ['制表符缩进围栏', `* 项\n\n\t${F}js\n\tparseFromString(x)\n\t${F}`, ['parseFromString(x)']],
+    ['行内代码含$$不劈段', 'The default delimiters are `$...$` and `$$...$$` for display math, e.g. `\\(...\\)` and `\\[...\\]`.', ['$...$', '$$...$$', '\\(...\\)', '\\[...\\]']],
+    ['相邻加粗行内代码不粘连', '- `static `**`from`**`(?union<[T], RopeSequence<T>>) → RopeSequence<T>`', ['static ', 'from', '(?union<[T], RopeSequence<T>>)']],
+    ['混排任务与普通列表', '- [ ] 任务一\n- 普通项\n- [x] 任务二', ['任务一', '普通项', '任务二']],
+    ['宽松任务列表', '- [ ] 第一项\n\n- [x] 第二项', ['第一项', '第二项']],
+    ['有序列表内勾选文字保留', '1. [x] 编号内勾选文字', ['[x]', '编号内勾选文字']],
+    ['相邻表格不叠加空行', '| A |\n| --- |\n| 1 |\n\n| B |\n| --- |\n| 2 |', ['A', 'B']],
+    ['多行Setext标题', '第一行标题\n第二行标题\n---', ['第一行标题', '第二行标题']],
+    ['行内成对HTML与图片', '由 <b><a href="https://example.com">组织</a></b> 与 <sup>**作者 [甲](https://example.com/a)**</sup> 及 <picture><img src="https://example.com/logo.svg" alt="徽标"></picture> 提供', ['组织', '作者', '甲']],
+    ['表格内跨br链接图片与下标', '| <a href="https://example.com/u"><img src="https://example.com/u.png" alt="头像"><br><sub><b>昵称</b></sub></a> |\n| --- |\n| OK |', ['昵称', 'OK']],
+    ['合法行内样式与公式保留', '++下划线++ ==高亮== ~下标~ H~2~O ^上标^ ^two words^ $E=mc^2$ $\\text{\\$5}$\n\n$$\n\\frac{a}{b}\n$$', ['下划线', '高亮', '下标', '上标', 'two words']],
+  ];
+  for (const [label, source, mustKeep] of extraCases) {
+    assertLosslessAndStable(label, source, mustKeep);
+  }
+});
+
+it('编辑器创建的下划线、高亮、上下标与行内公式在各容器内写出再读回后格式不丢失，安全场景仍保持短写法', () => {
+  type InlineNode = {
+    type: string;
+    text?: string;
+    attrs?: Record<string, unknown>;
+    marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
+  };
+  const text = (value: string, ...markNames: string[]): InlineNode => ({
+    type: 'text',
+    text: value,
+    ...(markNames.length > 0
+      ? {
+          marks: markNames.map(type =>
+            type === 'highlight' ? { type, attrs: { color: null } } : { type },
+          ),
+        }
+      : {}),
+  });
+  const math = (latex: string): InlineNode => ({ type: 'inlineMath', attrs: { latex } });
+
+  const inlineCases: ReadonlyArray<{
+    readonly name: string;
+    readonly content: readonly InlineNode[];
+    readonly expectShorthand?: string;
+  }> = [
+    { name: '下划线英文词内', content: [text('foo'), text('bar', 'underline'), text('baz')] },
+    { name: '下划线英文词尾', content: [text('foo'), text('bar', 'underline')] },
+    { name: '下划线数字后', content: [text('10'), text('2', 'underline'), text('3')] },
+    { name: '下划线中文短写法', content: [text('前文'), text('标记', 'underline'), text('后文')], expectShorthand: '++标记++' },
+    { name: '下划线含C++代码', content: [text('看'), text('C++', 'code', 'underline'), text('处')] },
+    { name: '高亮内容带等号', content: [text('看 '), text('a=b', 'highlight'), text(' 处')] },
+    { name: '高亮中文短写法', content: [text('前文'), text('标记', 'highlight'), text('后文')], expectShorthand: '==标记==' },
+    { name: '上标含空格后接字母', content: [text('x '), text('a b', 'superscript'), text('c')] },
+    { name: '下标含空格后接字母不误成删除线', content: [text('x '), text('a b', 'subscript'), text('c')] },
+    { name: '删除线紧邻下标', content: [text('甲', 'strike'), text('乙', 'subscript')] },
+    { name: '公式后接字母', content: [text('第 '), math('n'), text('th 项')] },
+    { name: '公式后接数字', content: [math('x'), text('2 次')] },
+    { name: '两个公式相邻', content: [math('a'), math('b')] },
+    { name: '公式首尾空格', content: [text('看 '), math(' a '), text(' 处')] },
+    { name: '公式前是美元号', content: [text('价 $'), math('a'), text(' 处')] },
+    { name: '公式常规短写法', content: [text('第'), math('n'), text('项')], expectShorthand: '$n$' },
+  ];
+
+  const normalizeInline = (nodes: readonly InlineNode[]) =>
+    nodes.map(node => [
+      node.type,
+      node.text ?? node.attrs?.latex ?? null,
+      (node.marks ?? []).map(mark => mark.type).sort(),
+    ]);
+
+  const containers: ReadonlyArray<{
+    readonly name: string;
+    readonly build: (content: readonly InlineNode[]) => Record<string, unknown>;
+    readonly extractInline: (doc: Record<string, unknown>) => readonly InlineNode[];
+  }> = [
+    {
+      name: '段落',
+      build: content => ({ type: 'doc', content: [{ type: 'paragraph', content: [...content] }] }),
+      extractInline: doc =>
+        (((doc.content as Array<Record<string, unknown>>)?.[0]?.content as InlineNode[]) ?? []),
+    },
+    {
+      name: '标题',
+      build: content => ({
+        type: 'doc',
+        content: [{ type: 'heading', attrs: { level: 2 }, content: [...content] }],
+      }),
+      extractInline: doc =>
+        (((doc.content as Array<Record<string, unknown>>)?.[0]?.content as InlineNode[]) ?? []),
+    },
+    {
+      name: '表格单元格',
+      build: content => ({
+        type: 'doc',
+        content: [
+          {
+            type: 'table',
+            content: [
+              {
+                type: 'tableRow',
+                content: [{ type: 'tableHeader', content: [{ type: 'paragraph', content: [text('列')] }] }],
+              },
+              {
+                type: 'tableRow',
+                content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [...content] }] }],
+              },
+            ],
+          },
+        ],
+      }),
+      extractInline: doc => {
+        const table = (doc.content as Array<Record<string, unknown>>)[0];
+        const row = (table.content as Array<Record<string, unknown>>)[1];
+        const cell = (row.content as Array<Record<string, unknown>>)[0];
+        const paragraph = (cell.content as Array<Record<string, unknown>>)[0];
+        return (paragraph.content as InlineNode[]) ?? [];
+      },
+    },
+    {
+      name: '列表项',
+      build: content => ({
+        type: 'doc',
+        content: [
+          {
+            type: 'bulletList',
+            content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [...content] }] }],
+          },
+        ],
+      }),
+      extractInline: doc => {
+        const list = (doc.content as Array<Record<string, unknown>>)[0];
+        const item = (list.content as Array<Record<string, unknown>>)[0];
+        const paragraph = (item.content as Array<Record<string, unknown>>)[0];
+        return (paragraph.content as InlineNode[]) ?? [];
+      },
+    },
+    {
+      name: '任务项',
+      build: content => ({
+        type: 'doc',
+        content: [
+          {
+            type: 'taskList',
+            content: [
+              {
+                type: 'taskItem',
+                attrs: { checked: true },
+                content: [{ type: 'paragraph', content: [...content] }],
+              },
+            ],
+          },
+        ],
+      }),
+      extractInline: doc => {
+        const list = (doc.content as Array<Record<string, unknown>>)[0];
+        const item = (list.content as Array<Record<string, unknown>>)[0];
+        const paragraph = (item.content as Array<Record<string, unknown>>)[0];
+        return (paragraph.content as InlineNode[]) ?? [];
+      },
+    },
+  ];
+
+  for (const container of containers) {
+    for (const item of inlineCases) {
+      const label = `${container.name} × ${item.name}`;
+      const doc = container.build(item.content);
+      const md1 = serializeMarkdownDocument(doc);
+      if (item.expectShorthand) {
+        expect(md1, `${label}: 应保持短写法`).toContain(item.expectShorthand);
+      }
+      const reparsed = parseMarkdownDocument(md1) as Record<string, unknown>;
+      expect(normalizeInline(container.extractInline(reparsed)), `${label}: ${md1}`).toEqual(
+        normalizeInline(item.content),
+      );
+      expect(serializeMarkdownDocument(reparsed), `${label}: 二次写出应完全稳定`).toBe(md1);
+    }
+  }
+
+  // 读取边界不得回退放宽：以下正文中的符号组合必须继续保持纯文本。
+  const plainSources = [
+    'Install Visual C++ and `Desktop development with C++` first.',
+    'Check a === b !== c in code docs.',
+    'Use $merge and $patch safely.',
+    'Supports ^12.0.0 || ^14.0.0 versions.',
+  ];
+  for (const source of plainSources) {
+    const parsed = parseMarkdownDocument(source);
+    const json = JSON.stringify(parsed);
+    expect(json, source).not.toMatch(/"type":"(underline|highlight|superscript|subscript|inlineMath)"/);
+    expect(serializeMarkdownDocument(parsed), source).toBe(source);
+  }
+});
+
+it('不从 1 开始的编号列表紧跟段落或引用块时补空行写出，读回仍是有序列表而非普通文字', () => {
+  const para = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const ol = (start: number, text: string) => ({
+    type: 'orderedList',
+    attrs: { start, type: null },
+    content: [{ type: 'listItem', content: [para(text)] }],
+  });
+
+  const cases: ReadonlyArray<{
+    readonly name: string;
+    readonly doc: Record<string, unknown>;
+    readonly expectedMarkdown: string;
+  }> = [
+    {
+      name: '无序列表项内段落后接非 1 编号列表',
+      doc: {
+        type: 'doc',
+        content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [para('甲'), ol(10, '乙')] }] }],
+      },
+      expectedMarkdown: '- 甲\n\n  10. 乙',
+    },
+    {
+      name: '任务项内段落后接非 1 编号列表',
+      doc: {
+        type: 'doc',
+        content: [
+          {
+            type: 'taskList',
+            content: [{ type: 'taskItem', attrs: { checked: false }, content: [para('甲'), ol(10, '乙')] }],
+          },
+        ],
+      },
+      expectedMarkdown: '- [ ] 甲\n\n  10. 乙',
+    },
+    {
+      name: '引用块内段落后接非 1 编号列表',
+      doc: {
+        type: 'doc',
+        content: [{ type: 'blockquote', content: [para('甲'), ol(10, '乙')] }],
+      },
+      expectedMarkdown: '> 甲\n>\n> 10. 乙',
+    },
+    {
+      name: '列表项内引用块后接非 1 编号列表不被吸入引用',
+      doc: {
+        type: 'doc',
+        content: [
+          {
+            type: 'orderedList',
+            attrs: { start: 4, type: null },
+            content: [
+              {
+                type: 'listItem',
+                content: [para('甲'), { type: 'blockquote', content: [para('第二段')] }, ol(10, '乙')],
+              },
+            ],
+          },
+        ],
+      },
+      expectedMarkdown: '4. 甲\n   > 第二段\n\n   10. 乙',
+    },
+    {
+      name: '引用块内嵌套列表项的段落后接非 1 编号列表',
+      doc: {
+        type: 'doc',
+        content: [
+          {
+            type: 'blockquote',
+            content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [para('甲'), ol(3, '乙')] }] }],
+          },
+        ],
+      },
+      expectedMarkdown: '> - 甲\n>\n>   3. 乙',
+    },
+  ];
+
+  for (const item of cases) {
+    const md = serializeMarkdownDocument(item.doc);
+    expect(md, item.name).toBe(item.expectedMarkdown);
+    const reparsed = parseMarkdownDocument(md);
+    expect(reparsed, item.name).toEqual(item.doc);
+    expect(serializeMarkdownDocument(reparsed), `${item.name}: 二次写出应稳定`).toBe(md);
+  }
+});

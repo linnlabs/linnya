@@ -3,6 +3,7 @@
     :is-visible="Boolean(draft)"
     :title="t('canvas.selection.editImage')"
     width="560px"
+    max-height="800px"
     :close-on-overlay-click="!editor.state.busy.value"
     :close-on-esc="!editor.state.busy.value"
     @close="editor.dismiss()"

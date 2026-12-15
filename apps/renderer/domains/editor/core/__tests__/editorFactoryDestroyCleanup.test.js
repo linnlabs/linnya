@@ -45,7 +45,7 @@ function createTestEditor() {
     annotationStoreInstance: ref(null),
     layoutManagerInstance: ref(null),
     cleanupBlockEventHandler: ref(null),
-    handleCreateAnnotationWithContent: vi.fn(),
+    handleCreateAnnotationRequest: vi.fn(),
     onReadyCallback: vi.fn(),
     findReplaceStore: null,
   });

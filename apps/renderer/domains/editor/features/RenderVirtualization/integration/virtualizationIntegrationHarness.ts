@@ -145,7 +145,7 @@ export function createVirtualizationIntegrationHarness(params: {
   estimatedDocumentHeight?: number
   maxWindowBlockCount?: number
   /**
-   * 按工作台的真实层级搭 DOM：外层有一个同名但不滚动的 `.editor-shell`，
+   * 刻意复现旧工作台的冲突层级：外层有一个同名但不滚动的 `.editor-shell`，
    * 文档自己的滚动容器（scrollRoot）在它里面，正文又在 scrollRoot 里面。
    */
   workspaceStageLayout?: boolean

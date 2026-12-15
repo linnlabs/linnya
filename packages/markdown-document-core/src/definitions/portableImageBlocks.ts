@@ -7,12 +7,26 @@ import type {
   RenderContext,
 } from '@tiptap/core';
 import { isRecord } from '@linnya/foundation';
+import { renderPortableInlineChildren } from './portableCode';
 
 const EMPTY_PARAGRAPH_MARKDOWN = '&nbsp;';
 const NBSP_CHAR = '\u00A0';
 const INLINE_IMG_HTML = /^<img\b([^>]*?)\/?>$/i;
 const INLINE_ANCHOR_OPEN_HTML = /^<a\b([^>]*)>$/i;
 const INLINE_ANCHOR_CLOSE_HTML = /^<\/a\s*>$/i;
+const INLINE_PAIRED_TAG_OPEN_HTML = /^<(b|strong|i|em|u|s|del|sup|sub|picture)\b[^>]*>$/i;
+const INLINE_PAIRED_TAG_CLOSE_HTML = /^<\/(b|strong|i|em|u|s|del|sup|sub|picture)\s*>$/i;
+const INLINE_MARK_TOKEN_BY_TAG: Readonly<Record<string, string>> = {
+  b: 'strong',
+  strong: 'strong',
+  i: 'em',
+  em: 'em',
+  u: 'underline',
+  s: 'del',
+  del: 'del',
+  sup: 'superscript',
+  sub: 'subscript',
+};
 const HTML_ATTR_PATTERN =
   /([a-zA-Z_:][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
@@ -98,18 +112,35 @@ function isInlineAnchorClose(token: MarkdownToken): boolean {
   return raw !== null && INLINE_ANCHOR_CLOSE_HTML.test(raw);
 }
 
-function containsImageToken(tokens: readonly MarkdownToken[]): boolean {
-  return tokens.some(
-    token =>
-      token.type === 'image' ||
-      (Array.isArray(token.tokens) && containsImageToken(token.tokens)),
-  );
+function readInlinePairedTagOpen(token: MarkdownToken): string | null {
+  const raw = readInlineHtmlRaw(token);
+  if (!raw) return null;
+  const match = INLINE_PAIRED_TAG_OPEN_HTML.exec(raw);
+  return match ? match[1].toLowerCase() : null;
+}
+
+function readInlinePairedTagClose(token: MarkdownToken): string | null {
+  const raw = readInlineHtmlRaw(token);
+  if (!raw) return null;
+  const match = INLINE_PAIRED_TAG_CLOSE_HTML.exec(raw);
+  return match ? match[1].toLowerCase() : null;
+}
+
+function extractImageTokens(tokens: readonly MarkdownToken[]): MarkdownToken[] {
+  const images: MarkdownToken[] = [];
+  for (const token of tokens) {
+    if (token.type === 'image') images.push(token);
+    else if (Array.isArray(token.tokens)) images.push(...extractImageTokens(token.tokens));
+  }
+  return images;
 }
 
 /**
- * 在纯 token 层把行内 HTML `<img>` 与 `<a href="…"><img …></a>` 转为标准 `image` / `link` token。
- * 原因：`@tiptap/markdown` 在浏览器有 DOMParser 时会经 `toInlineContent` 静默丢弃块级 `image`，
- * 而在 Node 侧又会把它落成纯文本再转义成 `&lt;img&gt;`；提前在词法层统一处理可让两端结果一致且不丢图。
+ * 在纯 token 层把行内 HTML `<img>`、`<a href="…">…</a>` 及便携 schema 已支持的常见行内成对标签
+ *（`<b>`/`<strong>`、`<i>`/`<em>`、`<u>`、`<s>`/`<del>`、`<sup>`/`<sub>` 与含图的 `<picture>`）
+ * 转为标准 token。
+ * 原因：`@tiptap/markdown` 在浏览器有 DOMParser 时会丢弃块级 `image`（如 `<picture><img></picture>`），
+ * 在 Node 无 DOMParser 时会把这些行内标签拼成转义纯文本，既破坏两端一致，又会让内嵌 URL 在二次解析时被 GFM autolink 改写。
  */
 export function preprocessInlineImageHtmlTokens(
   tokens: readonly MarkdownToken[],
@@ -129,7 +160,7 @@ export function preprocessInlineImageHtmlTokens(
       }
       if (closeIndex !== -1) {
         const inner = preprocessInlineImageHtmlTokens(tokens.slice(index + 1, closeIndex));
-        if (containsImageToken(inner)) {
+        if (inner.length > 0) {
           const raw = tokens
             .slice(index, closeIndex + 1)
             .map(item => (typeof item.raw === 'string' ? item.raw : ''))
@@ -143,6 +174,49 @@ export function preprocessInlineImageHtmlTokens(
           });
           index = closeIndex;
           continue;
+        }
+      }
+    }
+
+    const pairedTag = readInlinePairedTagOpen(token);
+    if (pairedTag) {
+      let closeIndex = -1;
+      let depth = 1;
+      for (let cursor = index + 1; cursor < tokens.length; cursor += 1) {
+        if (readInlinePairedTagOpen(tokens[cursor]) === pairedTag) {
+          depth += 1;
+        } else if (readInlinePairedTagClose(tokens[cursor]) === pairedTag) {
+          depth -= 1;
+          if (depth === 0) {
+            closeIndex = cursor;
+            break;
+          }
+        }
+      }
+      if (closeIndex !== -1) {
+        const inner = preprocessInlineImageHtmlTokens(tokens.slice(index + 1, closeIndex));
+        if (pairedTag === 'picture') {
+          const images = extractImageTokens(inner);
+          if (images.length > 0) {
+            result.push(...images);
+            index = closeIndex;
+            continue;
+          }
+        } else {
+          const markTokenType = INLINE_MARK_TOKEN_BY_TAG[pairedTag];
+          if (markTokenType && inner.length > 0) {
+            const raw = tokens
+              .slice(index, closeIndex + 1)
+              .map(item => (typeof item.raw === 'string' ? item.raw : ''))
+              .join('');
+            result.push({
+              type: markTokenType,
+              raw,
+              tokens: inner,
+            });
+            index = closeIndex;
+            continue;
+          }
         }
       }
     }
@@ -290,154 +364,15 @@ export function splitInlineTokensIntoBlocks(
   return blocks.length > 0 ? blocks : [wrapInline([])];
 }
 
-function isEmptyParagraph(node: JSONContent | undefined): boolean {
-  return node?.type === 'paragraph' && (!Array.isArray(node.content) || node.content.length === 0);
-}
-
-/**
- * 列表项与任务项的 schema 均要求 `paragraph block*`；当首块是图片、标题或引用等非段落节点时
- * 补一个前置空段，避免 `Node.check()` 抛错，并在写出时还原到列表标记行。
- */
-function normalizeListItemBlocks(blocks: readonly JSONContent[]): JSONContent[] {
-  if (blocks.length === 0) return [{ type: 'paragraph', content: [] }];
-  if (blocks[0].type === 'paragraph') return [...blocks];
-  return [{ type: 'paragraph', content: [] }, ...blocks];
-}
-
-function isSameLineOrderedListToken(token: MarkdownToken): boolean {
-  const nested = Array.isArray(token.tokens) ? token.tokens[0] : undefined;
-  return Boolean(
-    typeof token.text === 'string' &&
-      token.text.length > 0 &&
-      Array.isArray(token.tokens) &&
-      token.tokens.length === 1 &&
-      nested?.type === 'list' &&
-      Boolean(nested.ordered) &&
-      nested.raw === token.text,
-  );
-}
-
-function parsePortableListItem(
-  token: MarkdownToken,
-  helpers: MarkdownParseHelpers,
-): JSONContent | JSONContent[] {
-  if (token.type !== 'list_item') return [];
-  const wrapParagraph = (content: JSONContent[]) => helpers.createNode('paragraph', undefined, content);
-  const parseBlockChildren = helpers.parseBlockChildren ?? helpers.parseChildren;
-
-  if (isSameLineOrderedListToken(token)) {
-    const text = typeof token.text === 'string' ? token.text : '';
-    const inlineTokens = helpers.tokenizeInline
-      ? helpers.tokenizeInline(text)
-      : [{ type: 'text', raw: text, text }];
-    const content = normalizeListItemBlocks(
-      splitInlineTokensIntoBlocks(inlineTokens, helpers, wrapParagraph),
-    );
-    return { type: 'listItem', content };
-  }
-
-  const rawTokens = Array.isArray(token.tokens) ? token.tokens : [];
-  const blocks: JSONContent[] = [];
-  let pendingBlockTokens: MarkdownToken[] = [];
-  const flushBlockTokens = () => {
-    if (pendingBlockTokens.length === 0) return;
-    blocks.push(...parseBlockChildren(pendingBlockTokens));
-    pendingBlockTokens = [];
-  };
-
-  for (const child of rawTokens) {
-    if (child.type === 'text') {
-      flushBlockTokens();
-      if (Array.isArray(child.tokens) && child.tokens.length > 0) {
-        blocks.push(...splitInlineTokensIntoBlocks(child.tokens, helpers, wrapParagraph));
-      } else if (typeof child.text === 'string' && child.text.length > 0) {
-        blocks.push(wrapParagraph([{ type: 'text', text: child.text }]));
-      }
-    } else {
-      pendingBlockTokens.push(child);
+function normalizeHeadingInlineBreaks(content: readonly JSONContent[]): JSONContent[] {
+  // Setext 多行标题可带软换行 `\n`，而 ATX 标题（`## …`）只能占单行；
+  // 将标题内非代码的软换行收成空格，避免写出成 `## 第一行\n第二行` 后二次读回把第二行拆成普通段落。
+  return content.map(node => {
+    if (node.type === 'text' && typeof node.text === 'string' && !isCodeMarkedText(node) && node.text.includes('\n')) {
+      return { ...node, text: node.text.replace(/\s*\n\s*/g, ' ') };
     }
-  }
-  flushBlockTokens();
-
-  return { type: 'listItem', content: normalizeListItemBlocks(blocks) };
-}
-
-function parsePortableTaskItem(token: MarkdownToken, helpers: MarkdownParseHelpers): JSONContent {
-  const wrapParagraph = (content: JSONContent[]) => helpers.createNode('paragraph', {}, content);
-  const blocks: JSONContent[] = [];
-  if (Array.isArray(token.tokens) && token.tokens.length > 0) {
-    blocks.push(...splitInlineTokensIntoBlocks(token.tokens, helpers, wrapParagraph));
-  } else if (typeof token.text === 'string' && token.text.length > 0) {
-    blocks.push(wrapParagraph([{ type: 'text', text: token.text }]));
-  }
-  const nestedTokens: unknown = token.nestedTokens;
-  if (Array.isArray(nestedTokens) && nestedTokens.length > 0) {
-    const validNested = nestedTokens.filter((item): item is MarkdownToken => isRecord(item));
-    if (validNested.length > 0) {
-      blocks.push(...helpers.parseChildren(validNested));
-    }
-  }
-  return helpers.createNode(
-    'taskItem',
-    { checked: Boolean(token.checked) },
-    normalizeListItemBlocks(blocks),
-  );
-}
-
-type MarkdownRenderFn = (
-  node: JSONContent,
-  helpers: MarkdownRendererHelpers,
-  ctx: RenderContext,
-) => string;
-
-/**
- * 列表项/任务项以“前置空段 + 非段落首块”开头时，把该首块直接放到标记同一行（如 `- ![图](…)`、
- * `1. ![图](…)`、`- [x] ![图](…)`），避免写出 `- \n  ![图](…)` 导致 marked 无法将其认作列表项。
- */
-function renderPortableListItem(
-  node: JSONContent,
-  helpers: MarkdownRendererHelpers,
-  ctx: RenderContext,
-  baseRender: MarkdownRenderFn,
-): string {
-  const content = Array.isArray(node.content) ? node.content : [];
-  if (content.length < 2 || !isEmptyParagraph(content[0]) || isEmptyParagraph(content[1])) {
-    return baseRender(node, helpers, ctx);
-  }
-
-  const firstRendered = helpers.renderChildren([content[1]]);
-  if (!firstRendered.includes('\n')) {
-    return baseRender({ ...node, content: content.slice(1) }, helpers, ctx);
-  }
-
-  // 多行首块（如列表项内直接放引用块或代码块）保留第 1 行在标记行，后续行按列表标记宽度缩进。
-  const markerPrefix = baseRender(
-    { ...node, content: [{ type: 'paragraph', content: [] }] },
-    helpers,
-    ctx,
-  );
-  const configuredIndent = helpers.indent('');
-  const continuationIndent =
-    ctx.parentType === 'orderedList' && markerPrefix.length > configuredIndent.length
-      ? ' '.repeat(markerPrefix.length)
-      : configuredIndent;
-  const lines = firstRendered.split('\n');
-  let output = `${markerPrefix}${lines[0]}`;
-  for (let index = 1; index < lines.length; index += 1) {
-    output += `\n${continuationIndent}${lines[index]}`;
-  }
-  for (let index = 2; index < content.length; index += 1) {
-    const child = content[index];
-    const childRendered = helpers.renderChild
-      ? helpers.renderChild(child, index)
-      : helpers.renderChildren([child]);
-    const indentedChild = childRendered
-      .split('\n')
-      .map(line => `${continuationIndent}${line}`)
-      .join('\n');
-    output += child.type === 'paragraph' ? `\n\n${indentedChild}` : `\n${indentedChild}`;
-  }
-  return output;
+    return node;
+  });
 }
 
 function parsePortableParagraph(
@@ -474,7 +409,7 @@ function parsePortableHeading(
   const level = typeof token.depth === 'number' && token.depth >= 1 ? token.depth : 1;
   const tokens = Array.isArray(token.tokens) ? token.tokens : [];
   return splitInlineTokensIntoBlocks(tokens, helpers, content =>
-    helpers.createNode('heading', { level }, content),
+    helpers.createNode('heading', { level }, normalizeHeadingInlineBreaks(content)),
   );
 }
 
@@ -492,9 +427,15 @@ function parsePortableLink(
   return applyLinkToMixedInlineNodes(parsed, href, title);
 }
 
+type MarkdownRenderFn = (
+  node: JSONContent,
+  helpers: MarkdownRendererHelpers,
+  ctx: RenderContext,
+) => string;
+
 /**
- * 为含行内内容的块级扩展和链接标记统一接入按图片拆块与链接图片保留规则。
- * 递归进入组合扩展（如 StarterKit），无需另写重复定义。
+ * 为段落、标题和链接标记统一接入按图片拆块、链接图片保留与安全行内代码写出规则。
+ * 列表的解析与写出由 `portableLists.ts` 独立负责，避免两类职责混在同一文件里膨胀。
  */
 export function configurePortableImageBlocks(extension: AnyExtension): AnyExtension {
   if (extension.type === 'mark' && extension.name === 'link') {
@@ -505,9 +446,17 @@ export function configurePortableImageBlocks(extension: AnyExtension): AnyExtens
     });
   }
   if (extension.type === 'node' && extension.name === 'paragraph') {
+    const baseRender = extension.config.renderMarkdown as MarkdownRenderFn | undefined;
     return extension.configure().extend({
       parseMarkdown(token: MarkdownToken, helpers: MarkdownParseHelpers) {
         return parsePortableParagraph(token, helpers);
+      },
+      renderMarkdown(node: JSONContent, helpers: MarkdownRendererHelpers, ctx: RenderContext) {
+        const content = Array.isArray(node.content) ? node.content : [];
+        if (content.length === 0) {
+          return baseRender ? baseRender(node, helpers, ctx) : '';
+        }
+        return renderPortableInlineChildren(content, helpers);
       },
     });
   }
@@ -516,62 +465,14 @@ export function configurePortableImageBlocks(extension: AnyExtension): AnyExtens
       parseMarkdown(token: MarkdownToken, helpers: MarkdownParseHelpers) {
         return parsePortableHeading(token, helpers);
       },
-    });
-  }
-  if (extension.type === 'node' && extension.name === 'orderedList') {
-    return extension.configure().extend({
-      parseMarkdown(token: MarkdownToken, helpers: MarkdownParseHelpers) {
-        if (token.type !== 'list' || !token.ordered) return [];
-        const items = Array.isArray(token.items) ? token.items : [];
-        // 上游 OrderedList.parseMarkdown 绕开了 ListItem.parseMarkdown，导致有序列表内图片不走统一拆块规则。
-        const content = helpers.parseChildren(items);
-        const attrs: Record<string, unknown> = {};
-        if (typeof token.start === 'number' && token.start !== 1) attrs.start = token.start;
-        if (typeof token.typeMarker === 'string' && token.typeMarker.length > 0) {
-          attrs.type = token.typeMarker;
-        }
-        return Object.keys(attrs).length > 0
-          ? { type: 'orderedList', attrs, content }
-          : { type: 'orderedList', content };
+      renderMarkdown(node: JSONContent, helpers: MarkdownRendererHelpers) {
+        const rawLevel = node.attrs?.level;
+        const level = typeof rawLevel === 'number' && rawLevel >= 1 ? rawLevel : 1;
+        const content = Array.isArray(node.content) ? node.content : [];
+        if (content.length === 0) return '';
+        const rendered = renderPortableInlineChildren(content, helpers).replace(/\s*\n\s*/g, ' ');
+        return `${'#'.repeat(level)} ${rendered}`;
       },
-    });
-  }
-  if (extension.type === 'node' && extension.name === 'listItem') {
-    const baseRender = extension.config.renderMarkdown as MarkdownRenderFn | undefined;
-    return extension.configure().extend({
-      parseMarkdown(token: MarkdownToken, helpers: MarkdownParseHelpers) {
-        return parsePortableListItem(token, helpers);
-      },
-      ...(baseRender
-        ? {
-            renderMarkdown(
-              node: JSONContent,
-              helpers: MarkdownRendererHelpers,
-              ctx: RenderContext,
-            ) {
-              return renderPortableListItem(node, helpers, ctx, baseRender);
-            },
-          }
-        : {}),
-    });
-  }
-  if (extension.type === 'node' && extension.name === 'taskItem') {
-    const baseRender = extension.config.renderMarkdown as MarkdownRenderFn | undefined;
-    return extension.configure().extend({
-      parseMarkdown(token: MarkdownToken, helpers: MarkdownParseHelpers) {
-        return parsePortableTaskItem(token, helpers);
-      },
-      ...(baseRender
-        ? {
-            renderMarkdown(
-              node: JSONContent,
-              helpers: MarkdownRendererHelpers,
-              ctx: RenderContext,
-            ) {
-              return renderPortableListItem(node, helpers, ctx, baseRender);
-            },
-          }
-        : {}),
     });
   }
   if (extension.type === 'extension' && typeof extension.config.addExtensions === 'function') {

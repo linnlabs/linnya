@@ -20,7 +20,7 @@ const handlers = new Map<string, BackendPluginIpcHandler>();
 beforeEach(() => {
   vi.spyOn(models, 'readGenerationAvailability').mockResolvedValue({
     text: { available: true },
-    image: { available: true },
+    image: { available: true, shape: 'size' },
   });
   vi.spyOn(models, 'subscribeModelConfigurationChanges').mockReturnValue(() => {});
   installGridIpcBridge(handlers);
@@ -87,7 +87,7 @@ it('opens a record the grouped view filters out and pages the detail in on-scree
 
     vi.spyOn(workspace, 'readWorkspaceDocument').mockImplementation(async () => ({
       success: true,
-      data: { content: readBaseContent(p.db, p.tableId) },
+      data: { content: readBaseContent(p.hookDb, p.tableId) },
     }));
     vi.spyOn(workspace, 'notifyWorkspaceDocumentOpened').mockResolvedValue({ success: true });
     vi.spyOn(workspace, 'subscribeWorkspaceMutations').mockReturnValue(() => {});

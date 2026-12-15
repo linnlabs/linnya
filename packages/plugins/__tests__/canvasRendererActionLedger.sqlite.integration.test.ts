@@ -1,5 +1,7 @@
+import { canvasRendererIntegration } from './fixtures/canvasRendererIntegration';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   canvasPluginMigrations,
   createCanvasBackendPlugin,
@@ -50,7 +52,7 @@ let agentSide: ReturnType<typeof createCanvasDocumentRuntime>;
 let next = 0;
 const registry = () => {
   const value = createBackendRendererRequestRegistry();
-  registerPluginInvokeRequest(value, () => db);
+  registerPluginInvokeRequest(value, () => db, async () => { throw new Error('画布提交不应触发领取撤销'); });
   registerDocumentHistoryRequests({ getDb: () => db }, value);
   return value;
 };
@@ -63,13 +65,10 @@ beforeEach(() => {
     ...CORE_SCHEMAS, ...WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS, ...DOCUMENT_REFERENCE_SCHEMAS,
     ...CONVERSATION_SCHEMAS, ...ASSET_LEDGER_SCHEMAS, ...ACTION_LEDGER_SCHEMAS,
   ]) db.exec(ddl);
-  for (const migration of canvasPluginMigrations) migration.up(db);
+  const migrationDb = adaptPluginMigrationDatabase(db);
+  for (const migration of canvasPluginMigrations) migration.up(migrationDb);
   installPluginHostTestRuntime({ installedPluginIds: ['platform', 'canvas'], enabledPluginIds: ['platform', 'canvas'] });
-  installBackendRendererIntegrationPort({
-    publishTranscriptionProgress: vi.fn(), publishWorkspaceMutation: vi.fn(), publishPluginRendererPush: vi.fn(),
-    publishTodosChanged: vi.fn(), publishModelsChanged: vi.fn(), publishConversationActivityChanged: vi.fn(),
-    publishPluginsChanged: vi.fn(),
-  });
+  installBackendRendererIntegrationPort(canvasRendererIntegration());
   backendPluginRegistry.register(platformBackendPlugin);
   plugin = createCanvasBackendPlugin();
   backendPluginRegistry.register(plugin, { allowPluginCli: true });

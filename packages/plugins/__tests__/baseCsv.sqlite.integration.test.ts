@@ -1,3 +1,4 @@
+import { createdRowsReceipt } from './fixtures/baseCsvImport';
 import { openCsvExport } from '../base/src/backend/features/csv/exportView';
 import * as rendererPush from '@plugin/backend/pluginRendererPush';
 import { createBackendPluginRendererEvent } from 'src/plugin-sdk/backend/pluginIpcRuntime';
@@ -602,13 +603,13 @@ it('keeps agent import receipts and preflight samples short for large files', as
   expect(small).not.toHaveProperty('createdTotal');
 
   const large = await importCsv(db, projectId, runtime, request('large', csv(520, 'b')), undefined, agent);
-  assert(large.ok && 'created' in large && large.created);
+  const { created } = createdRowsReceipt.parse(large);
   expect(large).toMatchObject({ committed: 520, createdTotal: 520, createdOmitted: 500 });
-  expect(large.created.map(item => item.row)).toEqual([
+  expect(created.map(item => item.row)).toEqual([
     ...Array.from({ length: 10 }, (_, i) => i + 2),
     ...Array.from({ length: 10 }, (_, i) => i + 512),
   ]);
-  const ids = new Set(runtime.access.records.readRows(tableId, large.created.map(c => c.id), []).map(r => r.id));
+  const ids = new Set(runtime.access.records.readRows(tableId, created.map(c => c.id), []).map(r => r.id));
   expect(ids.size).toBe(20);
   // 界面导入不收集 created。
   const human = await importCsv(db, projectId, runtime, request('human', csv(3, 'c')));

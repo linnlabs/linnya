@@ -8,6 +8,7 @@ import { useFindReplaceStore } from '../store/useFindReplaceStore';
 import FindReplacePanel from './FindReplacePanel.vue';
 
 const mockEditorState = vi.hoisted(() => ({
+  dom: document.createElement('div'),
   search: vi.fn(),
   findNext: vi.fn(),
   findPrev: vi.fn(),
@@ -19,6 +20,7 @@ const mockEditorState = vi.hoisted(() => ({
 vi.mock('@/shared/stores/ui', () => ({
   useUIStore: () => ({
     getEditor: () => ({
+      view: { dom: mockEditorState.dom },
       commands: {
         search: mockEditorState.search,
         findNext: mockEditorState.findNext,
@@ -110,7 +112,7 @@ function mountLazyFindReplaceHost() {
   });
   document.body.append(shell);
 
-  const editorBody = document.createElement('div');
+  const editorBody = mockEditorState.dom;
   editorBody.className = 'ProseMirror';
   editorBody.tabIndex = 0;
   editorBody.setAttribute('contenteditable', 'true');
@@ -248,6 +250,26 @@ describe('FindReplacePanel 首次打开与选项交互', () => {
     expect(left).toBe(959);
     expect(left).toBeGreaterThanOrEqual(0);
     expect(right).toBeLessThanOrEqual(1400);
+  });
+
+  it('文档在左栏且外层同名时，查找面板留在正文滚动区域内', async () => {
+    stubPanelLayoutSize(417, 160);
+    const { store, host, shell } = mountLazyFindReplaceHost();
+    const outer = document.createElement('div');
+    outer.className = 'editor-shell';
+    outer.getBoundingClientRect = () => new DOMRect(260, 36, 1180, 864);
+    shell.getBoundingClientRect = () => new DOMRect(260, 36, 660, 864);
+    document.body.append(outer);
+    outer.append(shell);
+    cleanups.push(() => outer.remove());
+
+    store.showPanel();
+    const panel = await waitForPanelMounted(host);
+    await nextTick();
+    await nextFrame();
+    const left = Number.parseFloat(panel.style.left);
+    expect(left).toBeGreaterThanOrEqual(shell.getBoundingClientRect().left);
+    expect(left + panel.offsetWidth).toBeLessThanOrEqual(shell.getBoundingClientRect().right);
   });
 
   it('鼠标点击区分大小写、全字匹配和正则表达式的标签与方框都能切换选中，且输入搜索词后不被重置', async () => {

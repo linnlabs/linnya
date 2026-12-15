@@ -5,6 +5,8 @@ export interface CardRasterKey {
   readonly material: string;
   readonly lod: number;
   readonly font: string;
+  /** 卡面样式内容的摘要；样式更新后旧位图不能再复用。 */
+  readonly style: string;
   readonly uiScale: number;
 }
 export interface CardRasterRequest {

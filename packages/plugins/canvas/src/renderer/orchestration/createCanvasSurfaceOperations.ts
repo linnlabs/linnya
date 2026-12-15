@@ -1,3 +1,4 @@
+import { nextTick } from 'vue';
 import { type CanvasArrangeRequest, type CanvasCardId } from '@plugin/canvas/shared';
 import type { CanvasResizeEdge } from '../features/cardResizing';
 import { canvasTextEntryFocused } from '../functions/canvasTextEntryFocused';
@@ -30,12 +31,14 @@ export function createCanvasSurfaceOperations({
       });
       layout.state.setDirection(request.direction);
       layout.state.setTreeKeyboard(request.algorithm === 'tree');
+      // 树状键盘模式的提示要先进底栏，适应视图量到加高后的底栏，才不会把最下面一排卡放到提示下面。
+      await nextTick();
       fit(Boolean(selection.ids.value.length));
     },
     async connect() {
       if (await finish()) await connections.select(await actions.connect());
     },
-    prepareMutation: async () => (await finish()) && (await connections.saveLabel()),
+    prepareMutation: commands.settleEditing,
     prepareDetail: (id: CanvasCardId) => {
       kernel.finishTransitions([id]);
       state.advanceDisplay();

@@ -20,7 +20,7 @@ function requireRuntime(): KnowledgeRuntime {
   return runtime;
 }
 
-const contribution: PluginBackendContribution = {
+const contribution = {
   meta: knowledgePluginMeta,
   ownedTables: knowledgeManifest.ownedTables,
   pluginMigrations: knowledgePluginMigrations,
@@ -58,5 +58,5 @@ const contribution: PluginBackendContribution = {
       disposeTools = undefined;
     },
   }],
-};
+} satisfies PluginBackendContribution;
 export default contribution;

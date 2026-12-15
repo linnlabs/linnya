@@ -7,6 +7,7 @@ import { createCanvasTextCreation } from '../../features/textCreation';
 import { createCanvasKeyboardHandler } from '../../features/accessibility';
 import { createCanvasViewportCommands } from '../createCanvasViewportCommands';
 import { createCanvasTreeCreation } from '../createCanvasTreeCreation';
+import { NO_CANVAS_VIEWPORT_INSETS } from '../../kernel/navigation';
 
 const identity = { schemaVersion: 1, revision: 1, order: 'a0', locked: false, color: 'white', createdBy: { kind: 'user', conversationId: null, runId: null }, updatedBy: { kind: 'user', conversationId: null, runId: null }, createdAt: 0, updatedAt: 0 };
 const card = (id: string, x: number, y: number) => CanvasTextCardSchema.parse({ ...identity, id, type: 'text', x, y, width: 280, height: 180, parentId: null, data: { contentVersion: 1, content: createCanvasPlainTextDocument(id) } });
@@ -20,7 +21,7 @@ async function fixture() {
   let camera: CanvasCamera = { x: 0, y: 0, zoom: 0.75 }, selected = [source.id];
   const cards = () => session.state.snapshot.value?.elements.filter((element): element is CanvasCard => element.type !== 'edge') ?? [];
   const canvas = document.createElement('canvas'); Object.defineProperties(canvas, { clientWidth: { value: 800 }, clientHeight: { value: 600 } });
-  const viewport = createCanvasViewportCommands({ kernel: { canvas, fit: () => {}, readCamera: () => camera, setCamera: value => { camera = value; }, animateCamera: () => {}, finishTransitions: () => {}, readEdgeGeometry: () => null }, setCamera: () => {}, refresh: () => {}, cards, selected: () => [], elements: () => snapshot.elements, select: async () => true, selectEdge: async () => true });
+  const viewport = createCanvasViewportCommands({ kernel: { canvas, readCamera: () => camera, setCamera: value => { camera = value; }, animateCamera: () => {}, finishTransitions: () => {}, readEdgeGeometry: () => null }, setCamera: () => {}, refresh: () => {}, cards, selected: () => [], elements: () => snapshot.elements, select: async () => true, selectEdge: async () => true, readInsets: () => NO_CANVAS_VIEWPORT_INSETS });
   const arrange = vi.fn(async (request: CanvasArrangeRequest): ReturnType<CanvasArrangementPort['arrange']> => {
     const created = card('c2', 5000, 3000); snapshot = { ...snapshot, sequence: 1, elements: [...snapshot.elements, created] };
     return { diagnostics: [], computation: null, replayed: false, commit: { documentId: 'doc', requestId: request.requestId, sequence: 1, refs: { $created: created.id }, results: request.operations.map((operation, index) => ({ index, id: operation.op === 'connect' ? edge.id : created.id, status: 'applied', reason: null })) } };

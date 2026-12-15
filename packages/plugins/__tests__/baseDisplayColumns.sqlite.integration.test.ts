@@ -1,3 +1,4 @@
+import type { BaseLayout } from '../base/src/shared/features/baseDocument/layout';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
@@ -310,8 +311,9 @@ it('does not guess whether plain numbers in a percent column are 25% or 0.25%: p
 
     // 没选读法：整次导入被拒，一行都不写。读法指到非百分比列多半是写错了列名，也拒绝。
     const refused = await importCsv(db, projectId, runtime, request('percent-unread'));
-    expect(refused).toMatchObject({ ok: false, committed: 0 });
-    expect(refused.message).toContain('「占比」有 1 格不带 %');
+    expect(refused).toMatchObject({
+      ok: false, committed: 0, message: expect.stringContaining('「占比」有 1 格不带 %'),
+    });
     expect(await shares()).toEqual([]);
     expect(() =>
       previewCsv(db, projectId, runtime, tableId, text, { percentPlain: { 标题: 'percent' } })
@@ -481,7 +483,7 @@ it('does not sort by a color column and flags a color sort saved earlier as an i
       source.count({ containerId: tableId, sorts: [{ columnId: tint, direction: 'asc' }] })
     ).rejects.toThrow('不支持标量排序');
 
-    const view = {
+    const view: BaseLayout['views'][number] = {
       id: 'palette',
       name: '配色',
       type: 'grid',
@@ -490,9 +492,9 @@ it('does not sort by a color column and flags a color sort saved earlier as an i
       order: { hasSort: false, sorts: [] },
       rowHeight: 36,
       group: null,
-    } as const;
+    };
     editLayout(db, projectId, tableId, readLayout(db, tableId).revision, { kind: 'add', view });
-    const colorSort = { hasSort: true, sorts: [{ columnId: tint, direction: 'asc' as const }] };
+    const colorSort: typeof view.order = { hasSort: true, sorts: [{ columnId: tint, direction: 'asc' }] };
     expect(() =>
       editLayout(db, projectId, tableId, readLayout(db, tableId).revision, {
         kind: 'update',

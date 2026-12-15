@@ -153,13 +153,14 @@ const panelStyle = computed<CSSProperties>(() => {
 });
 
 function getContainerBounds(): DraggablePanelBounds {
-  if (props.containerSelector) {
-    const container = document.querySelector(props.containerSelector);
-    if (container) {
-      const rect = container.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-      }
+  // 面板可跨文档复用，不能缓存首次打开时的 DOM，也不能借用同名的其他窗格。
+  const container = props.getContainer
+    ? props.getContainer()
+    : props.containerSelector && document.querySelector(props.containerSelector);
+  if (container) {
+    const rect = container.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
     }
   }
 

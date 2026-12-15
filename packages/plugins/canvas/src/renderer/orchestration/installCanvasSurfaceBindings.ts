@@ -4,6 +4,7 @@ import { createCanvasRestoreDraftParticipants } from './createCanvasRestoreDraft
 import { installCanvasDisplayProjection } from './installCanvasDisplayProjection';
 import { installCanvasEditorProjection } from './installCanvasEditorProjection';
 import { installCanvasHistoryRestore } from './installCanvasHistoryRestore';
+import { installCanvasSelectionPruning } from './installCanvasSelectionPruning';
 import { installCanvasSurfaceClipboard } from './installCanvasSurfaceClipboard';
 import { installCanvasSurfaceDoubleClick } from './installCanvasSurfaceDoubleClick';
 
@@ -25,6 +26,7 @@ export function installCanvasSurfaceBindings({
   const { connections, actions, select, createText } = commands;
   // immediate只读投影会同步清掉kernel预览并回发意图，必须在分发能力装配完后安装。
   const stopReadonly = commands.installReadonly();
+  const stopSelectionPruning = installCanvasSelectionPruning({ session, selection, kernel });
   const projection = installCanvasEditorProjection({
     host: options.editorHost,
     editor,
@@ -54,10 +56,12 @@ export function installCanvasSurfaceBindings({
     report,
     refreshEditorInk: projection.refreshInk,
     beforeFirstElements: elements => {
-      const opening = resolveCanvasOpeningCamera(openingMemory.read(), elements, {
-        width: kernel.canvas.clientWidth,
-        height: kernel.canvas.clientHeight,
-      });
+      const opening = resolveCanvasOpeningCamera(
+        openingMemory.read(),
+        elements,
+        { width: kernel.canvas.clientWidth, height: kernel.canvas.clientHeight },
+        options.readChromeInsets?.()
+      );
       if (opening) {
         kernel.setCamera(opening);
         state.setCamera(kernel.readCamera());
@@ -114,6 +118,7 @@ export function installCanvasSurfaceBindings({
   });
   return {
     stopReadonly,
+    stopSelectionPruning,
     projection,
     stopDisplay,
     stopDoubleClick,

@@ -1,3 +1,5 @@
+import { canvasRendererIntegration } from './fixtures/canvasRendererIntegration';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,7 +8,7 @@ import Database from 'better-sqlite3';
 import sharp from 'sharp';
 import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
 import { CommandAgentRunIdSchema } from '@app/schemas/commands';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   canvasPluginMigrations,
   createCanvasBackendPlugin,
@@ -81,15 +83,12 @@ beforeEach(() => {
     ...CORE_SCHEMAS, ...WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS, ...DOCUMENT_REFERENCE_SCHEMAS,
     ...CONVERSATION_SCHEMAS, ...ASSET_LEDGER_SCHEMAS, ...ACTION_LEDGER_SCHEMAS,
   ]) db.exec(ddl);
-  for (const migration of canvasPluginMigrations) migration.up(db);
+  const migrationDb = adaptPluginMigrationDatabase(db);
+  for (const migration of canvasPluginMigrations) migration.up(migrationDb);
   installPluginHostTestRuntime({ installedPluginIds: ['platform', 'canvas'], enabledPluginIds: ['platform', 'canvas'] });
   backendPluginRegistry.register(platformBackendPlugin);
   backendPluginRegistry.register(createCanvasBackendPlugin(), { allowPluginCli: true });
-  installBackendRendererIntegrationPort({
-    publishTranscriptionProgress: vi.fn(), publishWorkspaceMutation: vi.fn(), publishPluginRendererPush: vi.fn(),
-    publishTodosChanged: vi.fn(), publishModelsChanged: vi.fn(), publishConversationActivityChanged: vi.fn(),
-    publishPluginsChanged: vi.fn(),
-  });
+  installBackendRendererIntegrationPort(canvasRendererIntegration());
   projectId = createProjectLifecycle(db).create({ name: '画布账本' });
   runtime = createCanvasDocumentRuntime(db);
   canvasId = runtime.create({ projectId, parentId: null, name: '板.canvas' });
@@ -106,7 +105,7 @@ beforeEach(() => {
     runtimeFor: () => runtime,
     referencesFor: () => runtime.references,
     capabilities: {
-      computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} } as never,
+      computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} },
       measurement: {
         async measureBatch(request) { return request.cards.map(card => ({ ref: card.ref, width: card.width, height: 120 })); },
         async measure(request) { return { width: request.width, height: 120 }; },
@@ -572,5 +571,64 @@ describe('画布正文中的图片经 CLI 写入与读回往返', () => {
     const reread = after.elements.find(el => el.id === card.id);
     if (!reread || reread.type !== 'text') throw new Error('expected updated text card');
     expect(reread.data.content).toEqual(card.data.content);
+  });
+
+  it('Agent 写入编号步骤代码块、嵌套圆点代码块、四格缩进代码块与行内 $$ 并多次读回写回保持无损稳定', async () => {
+    const F = '```';
+    const listCodeMarkdown = [
+      '1. 拉取更新',
+      `   ${F}sh`,
+      '   git pull',
+      '     two-space',
+      `   ${F}`,
+      '   - 子步骤',
+      `     ${F}sh`,
+      '     pnpm test',
+      `     ${F}`,
+      '',
+      '- 配置片段',
+      `    ${F}json`,
+      '    { "ok": true }',
+      `    ${F}`,
+      '',
+      '正文含 `$$` 与 `` `code` ``。',
+    ].join('\n');
+
+    const created = await callFromShell(
+      ['apply', 'workspace:/板.canvas', '--ops-file', 'list-code.json', '--request-id', 'list-code-add'],
+      { files: { 'list-code.json': JSON.stringify([{ op: 'add', type: 'text', text: listCodeMarkdown }]) } },
+    );
+    expect(created.exitCode, `${created.stdout}\n${created.stderr}`).toBe(0);
+
+    const snapshot = runtime.read(canvasId);
+    expect(snapshot.integrity).toBeUndefined();
+    const card = snapshot.elements.find(el => el.type === 'text');
+    if (!card || card.type !== 'text') throw new Error('expected text card');
+
+    const shown1 = await callFromShell(['show', 'workspace:/板.canvas', card.id]);
+    expect(shown1.exitCode, `${shown1.stdout}\n${shown1.stderr}`).toBe(0);
+    const body1 = (JSON.parse(shown1.stdout) as { elements: Array<{ text: string }> }).elements[0]?.text ?? '';
+    expect(body1).toContain(`1. 拉取更新\n   ${F}sh\n   git pull\n     two-space\n   ${F}`);
+    expect(body1).toContain(`   - 子步骤\n     ${F}sh\n     pnpm test\n     ${F}`);
+    expect(body1).toContain(`- 配置片段\n  ${F}json\n  { "ok": true }\n  ${F}`);
+    expect(body1).toContain('正文含 `$$` 与 `` `code` ``。');
+
+    // 再写回并二次 show：内容、缩进与空格完全一致。
+    const updated = await callFromShell(
+      ['apply', 'workspace:/板.canvas', '--ops-file', 'list-code-rt.json', '--request-id', 'list-code-rt'],
+      {
+        files: {
+          'list-code-rt.json': JSON.stringify([
+            { op: 'update', id: card.id, revision: card.revision, text: body1 },
+          ]),
+        },
+      },
+    );
+    expect(updated.exitCode, `${updated.stdout}\n${updated.stderr}`).toBe(0);
+
+    const shown2 = await callFromShell(['show', 'workspace:/板.canvas', card.id]);
+    expect(shown2.exitCode, `${shown2.stdout}\n${shown2.stderr}`).toBe(0);
+    const body2 = (JSON.parse(shown2.stdout) as { elements: Array<{ text: string }> }).elements[0]?.text ?? '';
+    expect(body2).toBe(body1);
   });
 });

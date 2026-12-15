@@ -7,7 +7,7 @@ import type {
 } from '@tiptap/core';
 import { TableKit, renderTableToMarkdown } from '@tiptap/extension-table';
 import { isRecord } from '@linnya/foundation';
-import { splitInlineTokensIntoBlocks } from './portableImageBlocks';
+import { preprocessInlineImageHtmlTokens, splitInlineTokensIntoBlocks } from './portableImageBlocks';
 
 /**
  * 匹配竖线前紧跟奇数个反斜杠的模式（如 LaTeX 范数 `\|x\|`）。
@@ -84,7 +84,7 @@ function parsePortableTableCell(
   const cellAlign = isRecord(cell) ? cell.align : undefined;
   const align = normalizeTableCellAlign(columnAlignment ?? cellAlign);
   const attrs = align ? { align } : {};
-  const segments = splitCellTokensByBr(readCellTokens(cell));
+  const segments = splitCellTokensByBr(preprocessInlineImageHtmlTokens(readCellTokens(cell)));
   const wrapParagraph = (content: JSONContent[]) => ({ type: 'paragraph', content });
   const blocks = segments.flatMap(segment =>
     splitInlineTokensIntoBlocks(segment, helpers, wrapParagraph),
@@ -208,7 +208,8 @@ function renderPortableTableToMarkdown(
         }
       : {}),
   };
-  return renderTableToMarkdown(preparedNode, cellHelpers);
+  // 上游 `renderTableToMarkdown` 首尾各带一个 `\n`，在相邻表格或列表项内与块分隔符叠加出多余空行并破坏往返。
+  return renderTableToMarkdown(preparedNode, cellHelpers).replace(/^\n+|\n+$/g, '');
 }
 
 /**

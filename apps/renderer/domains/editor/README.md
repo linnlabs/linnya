@@ -20,6 +20,10 @@
 - Revision / Pending 性能链路：[Revision](./features/Revision/README.md)
 - 侧栏收放等窗格宽度过渡期间只逐帧重排视口附近的块：[width-transition-layout](./features/width-transition-layout/README.md)
 
+### 滚动容器
+
+滚动监听、阅读位置、可见区测量和浮层边界统一通过 [resolveEditorScrollRoot](./ui/runtime/resolveEditorScrollRoot.ts) 读取。传当前编辑器或其正文节点，按最近祖先解析工作台文档的 `.editor-shell` 或独立文件的 `.text-file-editor-viewport`。无需等到内容溢出才绑定。编辑器还没进入所属容器时，等挂载后重新取。全局查找会混入对话输入框或其他文档，`guard:shared-implementations` 会拦截直接查找 `.editor-shell` 的写法。
+
 ### 独立文件编辑
 
 脚本等独立原文文件通过 [`text-file.ts`](./text-file.ts) 消费 `TextFileEditor`，实现位于
@@ -29,7 +33,11 @@
 Shift+Enter 也不会拆块。语言由文件后缀决定，关闭围栏语言选择菜单；未知后缀明确使用 plaintext。
 YAML、脚本、空白与换行直接作为文本进入节点，不执行 Markdown 导入或序列化；
 各文件的读取、保存、冲突检查和预览仍由消费方的业务 owner 拥有。切换文件由消费方通过文件身份重建组件，
-避免撤销历史串到另一个文件。样式统一从 Editor domain 的样式入口装配。
+避免撤销历史串到另一个文件。文件编辑器自己带样式：`FileEditorViewport` / `MarkdownFileEditor` 在组件里引入各自的 CSS，
+CodeBlock 的视觉样式（`styles/blocks/code/CodeBlockView.css`）随 NodeView 一起加载，不依赖 `styles/index.css`。原因是
+总样式入口随工作区文档表面（`MarkdownDocumentSurface`）惰性加载，设置里的 Skill 详情等入口不会先打开文档，样式就缺失。
+每份 CSS 只能走一条加载路径（组件引入，或总入口 `@import`），不要两边都引：重复载入会让同一份规则在级联里的位置改变。
+文件编辑区自己声明 `user-select: text`：应用全局默认不可选中文字，而 `.ProseMirror` 的可选中声明在总入口里。
 
 独立文件的双轴滚动使用 Renderer UI Scroll 的 Linnya 主题与悬停显示策略。CodeBlock 的
 `scrollMode: 'external'` 将滚动委托给文件视口，避免嵌套原生横向滚动条；普通文档围栏仍保持块内滚动。
@@ -343,10 +351,10 @@ Shell pending 投影调度必须以 `RenderVirtualizationEngine` 的 hydrated wi
 滚动窗口事实源集中在 `features/RenderVirtualization/controller/renderVirtualizationEngine.ts`：
 
 - 它是 editor 级单例状态机，负责 rAF 合批、scrollTop 窗口计算、hydrate/dehydrate、交互保活和真实高度回写；
-- 主窗口输入来自 ProseMirror doc 的 rootBlock 顺序、`BlockHeightCache`、editor-shell scrollTop / clientHeight；普通滚动走 height cache 便宜路径。只有拖动滚动条远跳、外部 `editor-scroll` 或已知窗口漂移时，才额外采样当前屏幕真实命中的 `.root-block-outer`，再按文档顺序向前后扩成渲染窗口。这个 DOM 命中只允许留在 RenderVirtualizationEngine 内部，业务模块不能重复采样。
+- 普通滚动按帧合并，依据视口单点命中的根块和 ProseMirror 文档顺序选窗。锚点在安全区内就复用窗口，移出后分批预取。高度缓存负责占位和估算，只有 DOM 未命中才用估高选窗。
 - `BlockHeightCache` 同时维护元素自身高度与布局高度（元素高度 + marginTop + marginBottom）。当前 RootBlock 留白归内部 padding、margin 为零，测量结果已含排版留白；placeholder 直接复用该高度，不能再次追加间距。缓存仍保留显式 margin 测量能力，避免外部布局扩展时漏算。
 - 滚动窗口 hydrate/dehydrate 是 engine 的原子事务：当前窗口需要 hydrate 的 blockId 和旧窗口需要 dehydrate 的 blockId 必须在同一次 ProseMirror transaction 里写入 `renderVirtualizationPlugin`。pointer/focus/IME/toolbar 这类局部保活也已经收口到 `KeepAliveRegistry -> renderWindowCommitter` 的同步 pin/unpin 提交链路，不再经过第二套 rAF 队列；否则旧队列会覆盖当前窗口，表现为 `requestedHydrate>0` 但当前屏仍是 placeholder。
-- 普通滚动走 rAF 合批和 height cache 便宜路径；拖动滚动条这类远距离跳转走 `scroll-jump` 同步刷新，并启用当前屏幕 DOM 采样。浏览器有时会把拖动到中段拆成多次小 scroll，单次 delta 不够触发 `scroll-jump`，但累计误差已经足够让窗口错位；engine 因此还有一个低频 `scroll-correction`，当累计滚过几屏后同步采样当前屏幕。远跳 / 累计纠偏时 engine 会先采样浏览器当前屏幕真实命中的 `.root-block-outer`，再围绕这些真实屏幕块扩窗；只有采样不到 DOM 时才退回单 anchor / 高度缓存估算。这样可以避免“engine hydrate 的窗口”和“用户实际看到的窗口”分叉，同时不把 `elementsFromPoint` 变成每帧滚动税。这个纠偏路径只属于 RenderVirtualizationEngine，业务模块不要各自监听滚动或重复采样 DOM。
+- 按住原生滚动条拖动期间保留窗口，松手停稳后才做多点 DOM 纠偏。普通滚轮、触控板在纠偏后累计移动半屏即恢复预览。选窗、采样与补齐集中在虚拟化引擎内，业务模块不重复执行。
 - DOM 采样纠偏会触发 placeholder → hydrated NodeView 切换，真实块高度通常会比 placeholder 高，pending header / diff 出现后更明显。engine 在这条路径上必须保持视觉锚点：水合前记录采样窗口中位块的屏幕 top，水合后按同一块 top 的差值补偿 `scrollTop`。否则用户拖到中段或底部时，当前屏幕会被上方新增高度推走，表现为“往下滚显示变多、往上滚显示变少”或中段长白屏。
 - 输出分为 `visibleBlockIds` 和 `hydratedBlockIds`，业务模块只能消费真实已 hydrated 的 blockId；
 - pending 投影和块级 chrome 都读这份状态，不再保留各自 `requestAnimationFrame + elementsFromPoint` 的 fallback；
@@ -467,7 +475,7 @@ R1 前置能力已经拆到 `features/RenderVirtualization/view`：
 - `controller/keyboardPreHydration.ts`：键盘跨 rootBlock 前的预水合。它在 editor DOM 的 keydown capture 阶段只同步 hydrate 可确定的目标块：方向键覆盖相邻块，Ctrl+Home/End 与 Cmd+Home/End / Cmd+ArrowUp/Down 覆盖文档首尾块；不写 pin，避免键盘临时状态误释放其他保活来源。
 - `controller/scrollHandshake.ts`：统一 `blockId/pos -> hydrate/pin -> 等待 hydrated DOM -> selection/scroll` 协议。等待依据是 NodeView 生命周期事件，不是逐帧轮询 DOM；默认超时给到 `600ms`，低性能设备遇到主线程长任务时也不会因为旧的短超时过早失败。目录、会话引用、Workspace ref、Review 批注定位都应走这个入口；AnnotationPanel 保存/取消后恢复光标到块尾走 `positionCursorAtBlockEndWithHandshake`，AI 批注流式插入结束后的最终光标走 `positionTextSelectionWithHandshake`；AI 流式写入结束后的最终光标也走 `positionTextSelectionWithHandshake`；FindReplace 主编辑器命中、BlockActionMenu 打开历史后的文本选区收缩走 `positionTextSelectionWithHandshake`；拖拽移动后恢复 source 块尾光标走 `positionCursorAtBlockEndWithHandshake`。块级 Revision Accept/Reject 这种不需要滚动但需要进入块内部的交互走 `hydrateRootBlockForInteraction`，先短暂 pin，再按需把 canonical-only pending 投影成 `revisionMark`。调用方不再直接对 placeholder 块执行 `nodeDOM/coordsAtPos/setSelection`。
 
-当前 `virtualRootBlockRendering` 默认开启，但只在 `rootBlock >= 1500` 且当前文档进入 direct-state 大文档加载链路时激活；小文档仍保持原有 hydrated 路径。大文档 direct-state 会先给首屏附近一个初始 hydrated 窗口，其余块按 placeholder 协议渲染；文档加载事件到达后，engine 会按当前真实视口和高度缓存重新规划窗口，覆盖“切回文档时滚动位置不在开头”的场景。窗口 overscan 默认约 `1.5` 屏，最小 `900px`；窗口块数按平均块高动态推导，保留 `220` 的稳定下限，并用 `480` 的硬上限保护内存。可见块高度会被记录到 `blockHeightCacheRegistry`，后续 placeholder 创建时复用真实高度，降低滚动条抖动。未知块的 placeholder 默认高度为 `120px`；rootBlock 已移除全局 `content-visibility` 估高，避免 hydrated 块滚入视口时从估算高度跳到真实高度。selection 块已经具备基础保活；composition 输入、块内 pointerdown、块内 focus 会通过 `KeepAliveRegistry` pin 当前块，结束后成对释放。BlockChrome 的修订工具栏、历史模式和拖拽状态已经改为通过 `keepAliveEvents` 声明保活；AnnotationPanel 的创建 / 编辑 / 悬停面板也会通过同一协议声明 `annotation` 保活；AI Writing Prompt 打开期间会通过 `ai-writing` reason 保活目标块；SlashMenu 打开期间会通过 `interaction-open` 保活 trigger 所在块；ImageBlock 的 resize / preview 浮层、CodeBlock 的语言菜单也通过 `interaction-open` 保活所在 rootBlock；TableBlock 的坐标轴和单元格 handle 会把 table/cell position 解析为 rootBlockId 后声明 `interaction-open` 保活，跨块方向键进入表格会走 `positionTextSelectionWithHandshake`，表格内部 Enter / Tab / Shift+Tab 的 TextSelection 必须落在 `tableCellContentBlock` 内容区，ArrowUp / ArrowDown 的自定义几何回退会深度遍历嵌套 inline 文本行并把垂直空白坐标夹回真实文本行，点击类入口统一归一化 DOM target 后再查询 closest，Table AI 选区上下文统一通过 `tableAiSelectionContext.ts` 从最新 doc 刷新 table node、校验保存 rect、修正输出列插入坐标，侧边栏激活期间使用独立 `table-ai` reason 保活表格 rootBlock；ImageBlock 命令插入、粘贴 / 拖放插入后都会选中新图片节点，让 selection keep-alive 接管保活；通用 `createRootBlock` 会按内容类型选择 TextSelection 或 NodeSelection，避免 atom 块被错误设置文本光标。方向键在块边界移动时会先预水合相邻 placeholder 块，Ctrl+Home/End 与 Cmd+Home/End / Cmd+ArrowUp/Down 会先预水合文档首尾目标块，再交给 ProseMirror 原生 keydown 链路。业务 UI 不直接碰虚拟化 controller。外部按 blockId 跳转、AnnotationPanel 块尾光标恢复、AnnotationPanel AI 插入后光标定位、AI 流式写入结束光标定位、FindReplace 主编辑器命中跳转、BlockActionMenu 历史入口选区收缩、拖拽移动后光标恢复、块级 Revision Accept/Reject、AI Writing 取消恢复光标已经接入 handshake。`renderVirtualizationPlugin` 生成 hydrated decorations 时复用 `blockPosIndex`，避免 selection 频繁变化时为了少量 active block 全量扫描 10000 个 rootBlock。后续交互排查与阶段收口记录在 `docs/virtualization-evolution-roadmap.md`，性能回归记录在 `docs/perf-baseline-2026-Q2.md`，继续按这个协议收束新出现的深层 position 命令。
+当前 `virtualRootBlockRendering` 默认开启，但只在 `rootBlock >= 1500` 且当前文档进入 direct-state 大文档加载链路时激活；小文档仍保持原有 hydrated 路径。大文档 direct-state 会先给首屏附近一个初始 hydrated 窗口，其余块按 placeholder 协议渲染；文档加载事件到达后，engine 会按当前真实视口和高度缓存重新规划窗口，覆盖“切回文档时滚动位置不在开头”的场景。窗口块数按平均块高和预取范围动态推导，参数与依据见 [RenderVirtualization 窗口规划](./features/RenderVirtualization/README.md#窗口规划)。可见块高度会被记录到 `blockHeightCacheRegistry`，后续 placeholder 创建时复用真实高度，降低滚动条抖动。未知块的 placeholder 默认高度为 `120px`；rootBlock 已移除全局 `content-visibility` 估高，避免 hydrated 块滚入视口时从估算高度跳到真实高度。selection 块已经具备基础保活；composition 输入、块内 pointerdown、块内 focus 会通过 `KeepAliveRegistry` pin 当前块，结束后成对释放。BlockChrome 的修订工具栏、历史模式和拖拽状态已经改为通过 `keepAliveEvents` 声明保活；AnnotationPanel 的创建 / 编辑 / 悬停面板也会通过同一协议声明 `annotation` 保活；AI Writing Prompt 打开期间会通过 `ai-writing` reason 保活目标块；SlashMenu 打开期间会通过 `interaction-open` 保活 trigger 所在块；ImageBlock 的 resize / preview 浮层、CodeBlock 的语言菜单也通过 `interaction-open` 保活所在 rootBlock；TableBlock 的坐标轴和单元格 handle 会把 table/cell position 解析为 rootBlockId 后声明 `interaction-open` 保活，跨块方向键进入表格会走 `positionTextSelectionWithHandshake`，表格内部 Enter / Tab / Shift+Tab 的 TextSelection 必须落在 `tableCellContentBlock` 内容区，ArrowUp / ArrowDown 的自定义几何回退会深度遍历嵌套 inline 文本行并把垂直空白坐标夹回真实文本行，点击类入口统一归一化 DOM target 后再查询 closest，Table AI 选区上下文统一通过 `tableAiSelectionContext.ts` 从最新 doc 刷新 table node、校验保存 rect、修正输出列插入坐标，侧边栏激活期间使用独立 `table-ai` reason 保活表格 rootBlock；ImageBlock 命令插入、粘贴 / 拖放插入后都会选中新图片节点，让 selection keep-alive 接管保活；通用 `createRootBlock` 会按内容类型选择 TextSelection 或 NodeSelection，避免 atom 块被错误设置文本光标。方向键在块边界移动时会先预水合相邻 placeholder 块，Ctrl+Home/End 与 Cmd+Home/End / Cmd+ArrowUp/Down 会先预水合文档首尾目标块，再交给 ProseMirror 原生 keydown 链路。业务 UI 不直接碰虚拟化 controller。外部按 blockId 跳转、AnnotationPanel 块尾光标恢复、AnnotationPanel AI 插入后光标定位、AI 流式写入结束光标定位、FindReplace 主编辑器命中跳转、BlockActionMenu 历史入口选区收缩、拖拽移动后光标恢复、块级 Revision Accept/Reject、AI Writing 取消恢复光标已经接入 handshake。`renderVirtualizationPlugin` 生成 hydrated decorations 时复用 `blockPosIndex`，避免 selection 频繁变化时为了少量 active block 全量扫描 10000 个 rootBlock。后续交互排查与阶段收口记录在 `docs/virtualization-evolution-roadmap.md`，性能回归记录在 `docs/perf-baseline-2026-Q2.md`，继续按这个协议收束新出现的深层 position 命令。
 
 相关开关：
 
@@ -713,7 +721,7 @@ placeholder 的 `min-height` 直接消费测量结果，内部 body 不得再次
 
 主要样式入口在：
 
-- `apps/renderer/domains/editor/styles/components/Block.css`
+- `apps/renderer/domains/editor/styles/components/Block.css`（只放所有块共用的外壳；某个块自己的视觉样式放在 `styles/blocks/<块>/`，并由该块的 NodeView 自行引入）
 
 通常需要关心：
 

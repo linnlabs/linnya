@@ -291,7 +291,9 @@ export function createVirtualViewportTracker(
         return
       }
 
-      if (hasAuthoritativeCorrection) {
+      // 纠偏会引起小幅滚动回声。相对纠偏点已累计移动半屏时，用户可能正连续翻页，
+      // 不能一直压到三屏的累计纠偏阈值才开始补正文。
+      if (hasAuthoritativeCorrection && correctionDelta < scrollRoot.clientHeight / 2) {
         scheduleSettledCorrection(scrollRoot)
         publishViewportTrackerPerf({
           decision: 'post-correction-preview-suppressed',
@@ -304,12 +306,10 @@ export function createVirtualViewportTracker(
           lastDomCorrectionScrollTop,
           timestamp: now,
         })
-        // 中文说明：DOM sample correction 产出的窗口是当前滚动位置的权威窗口。
-        // 近距离原生 scroll 回声只安排下一次稳定纠偏，不能再用 height-cache 预览
-        // 把刚水合好的 220 块窗口缩回 58 块，否则会出现空白/正常状态闪烁。
         return
       }
 
+      hasAuthoritativeCorrection = false
       scheduleSettledCorrection(scrollRoot)
       publishViewportTrackerPerf({
         decision: 'scroll-scheduled',

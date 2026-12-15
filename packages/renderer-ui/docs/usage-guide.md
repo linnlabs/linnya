@@ -64,7 +64,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 数据表格 | `@linnya/renderer-ui` 的 `DataGrid` | 可直接编辑的行列数据（图表数据、简单数值表）：表头与第一列可编辑，键盘移动，整块粘贴；受控，增删与粘贴以事件交给调用方。 |
 | 确认/提醒对话框 | `@linnya/renderer-ui` 的 `AlertDialog` | 基于 `Modal` 和 `ActionButtons` 的通用确认框。 |
 | 图片预览 | `@linnya/renderer-ui` 的 `ImagePreviewModal` | 全屏图片预览；业务占位内容走 slot，节点样式扩展走 `classNames`；传入 `sourceElement`（用 `useImagePreviewSource()` 在点击处记录缩略图）时从缩略图展开。 |
-| 可拖拽面板 | `@linnya/renderer-ui` 的 `DraggablePanel` | 编辑器/画布内浮层，支持拖拽和可选 resize；业务内部节点样式通过 `classNames` 扩展。 |
+| 可拖拽面板 | `@linnya/renderer-ui` 的 `DraggablePanel` | 编辑器/画布内浮层，支持拖拽和可选 resize。分栏时用 `getContainer` 指定当前实例的边界，业务内部节点样式通过 `classNames` 扩展。 |
 | 悬浮提示 | `@linnya/renderer-ui` 的 `HoverTooltip` | 简短说明，不用于承载复杂交互；插件直接依赖 package，不接触 Electron adapter。 |
 | 通知条 | `@linnya/renderer-ui` 的 `NotificationBar` | 纯展示组件；Host 全局状态、计时与 CharacterCount 避让由 `app/notification` 负责。 |
 | 页块标题 | `@linnya/renderer-ui` 的 `PageSectionHeader` | 页面或面板分区标题。 |
@@ -173,7 +173,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 
 选项较少、需要让当前选择在菜单里一眼可辨时（例如界面语言），传入 `show-selected-checkmark`：每个可直接选中的选项右侧保留一个定宽对勾槽位，选中项显示对勾，未选中项留空，切换选择时标签宽度不变；对勾颜色跟随选中项文字色，槽位对辅助技术隐藏，选中语义仍由 `aria-selected` 表达。带子菜单的父项右侧已有箭头、行内数字项右侧是输入控件，不占槽位。菜单面板与触发器同宽，触发器按内容收缩时可能装不下“文字 + 槽位”，调用方需要给选择器根节点（`class` 会落在它上面）设置合适的 `min-width`，业务不要复制菜单模板。默认值是 `false`，不会改变既有菜单外观。
 
-同一个动作菜单里既有“几选一”又有开关（例如“2 位小数”和“千分位”）时，开关项给 `toggle: true`（自 3.40.0），用 `selected` 表示开着。它按 `menuitemcheckbox` 暴露、由 `aria-checked` 表达状态，开着时只显示强调色对勾，不铺选中底色，免得和当前选中的那一档看起来一样。开关项总有对勾槽位，不需要另开 `show-selected-checkmark`。
+同一个动作菜单里既有“几选一”又有开关（例如“2 位小数”和“千分位”）时，开关项给 `toggle: true`（自 3.41.0），用 `selected` 表示开着。它按 `menuitemcheckbox` 暴露、由 `aria-checked` 表达状态，开着时只显示强调色对勾，不铺选中底色，免得和当前选中的那一档看起来一样。开关项总有对勾槽位，不需要另开 `show-selected-checkmark`。
 
 ### 名称的中间截断
 

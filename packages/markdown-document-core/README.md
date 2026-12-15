@@ -18,7 +18,13 @@
 
 节点沿用官方 `inlineMath` / `blockMath`，公式属性为 `latex`。行内样式包括 underline、highlight、textStyle（仅 color）、subscript、superscript；不开放字体或字号属性。JSON 准入同时检查未知属性、公式/颜色值类型与 ProseMirror 内容结构。
 
-Markdown 使用 `++下划线++`、`==高亮==`、`~下标~`、`^上标^`、`$行内公式$` 与独立 `$$` 公式块。颜色使用官方 shortcode 形式 `[textStyle color="%23C00"]正文[/textStyle]` / `[highlight color="yellow"]正文[/highlight]`，属性值按 URI 编码转义；没有颜色的 highlight 仍输出 `==正文==`。这些 handlers 不经过 HTML/DOMParser，因此 Node 与 Renderer 解析一致。空或换行的行内公式用 `[inlineMath latex="…"]` 显式表示，公式里的 `\$` 保留为 TeX 转义，不误当结束符。由于 `image` 在本包 schema 中为块级节点，段落、标题、列表项（无序与有序）、任务项、引用及表格单元格共用同一套纯 token 拆块规则（`portableImageBlocks`）：将图文同段、标题/列表/任务项夹图以及行内 HTML `<img>`/`<a><img></a>` 按图片边界拆分为合法块序列（标题文字保留原级别，列表/任务项在首块非段落时补前置空段并于写出时还原至标记行），外层链接经图片的可选 `linkHref`/`linkTitle` 属性无损往返为 `[![…](…)](…)`。便携表格（`PortableTableKit`）同时统一转义单元格内竖线并在纯 token 层拆分 `<br>` 多段内容，确保 Node 与 Renderer 下往返一致。普通 Markdown 强调、链接与代码规则继续复用官方扩展。
+Markdown 使用 `++下划线++`、`==高亮==`、`~下标~`、`^上标^`、`$行内公式$` 与独立 `$$` 公式块。颜色使用官方 shortcode 形式 `[textStyle color="%23C00"]正文[/textStyle]` / `[highlight color="yellow"]正文[/highlight]`，属性值按 URI 编码转义；没有颜色的 highlight 仍优先输出 `==正文==`。这些 handlers 不经过 HTML/DOMParser，因此 Node 与 Renderer 解析一致。块公式 `$$` 仅在行首触发，行内公式与自定义标记（`++`、`==`、`~`、`^`）的读取与写出在 `portableInlineSyntax` 中共用同一份边界函数：读取侧拒绝紧邻敏感字符、首尾空白、内部冲突分隔符与未闭合反引号，避免把行内 `` `$$` ``、`C++`、`===`、`$merge/$patch` 或 semver `^12.0.0` 误拆成公式/样式；写出侧在段落、标题、表格单元格、列表项与任务项共享同一路径，短写法满足边界时继续输出短写法，不满足时仅回退到已有显式形态（`[inlineMath latex="…"]`、`[highlight]…[/highlight]`、`<u>`、`<sup>`、`<sub>`），保证编辑器创建出的任意格式往返不丢失且普通文档不退化。公式里的 `\$` 保留为 TeX 转义，不误当结束符。
+
+列表、代码块与图片拆块各自按职责分文件维护：
+- **列表（`portableLists`）**：禁用上游 `OrderedList` 与 `TaskList` 会丢失嵌套代码块和累加缩进的自定义行扫描分词器，统一回落到 marked 标准 CommonMark/GFM `list` 分词（Markdown 有序列表采用标准十进制编号，HTML 粘贴 `<ol type>` 不受影响）；无序与任务项混排按连续段拆分；列表项与任务项共用按标记列宽对齐的写出规则，空行不写尾随空格，并在段落、HTML 块、水平线、表格、块公式、非 `1` 起始有序列表（CommonMark §5.2 仅允许 `1.` 打断段落）及引用块收口等边界补空行，确保多次读写稳定。
+- **代码块与行内代码（`portableCode`）**：`codeBlock` 接受 CommonMark 允许的 0～3 格缩进围栏代码块与 4 格缩进代码块（包括宿主替换同名高亮 NodeView 后的扩展）；代码块与含反引号的行内代码写出时自动选用长于正文中最大连续反引号串的围栏，防止嵌套 Markdown 示例或 `` `` `code` `` `` 损坏。
+- **图片拆块与行内 HTML（`portableImageBlocks`）**：由于 `image` 在本包 schema 中为块级节点，段落、标题、列表项（无序与有序）、任务项、引用及表格单元格共用 `splitInlineTokensIntoBlocks` 纯 token 拆块规则，将图文同段、标题/列表/任务项夹图与行内 HTML `<img>`/`<a>…</a>`/成对内联标签及含图 `<picture>` 统一转为标准节点（标题保留原级别并将多行 Setext 软换行收成空格，列表/任务项首块非段落时补前置空段并于写出时折回标记行），外层链接经图片的可选 `linkHref`/`linkTitle` 属性无损往返为 `[![…](…)](…)`。
+- **表格与 HTML 块（`portableTable`、`htmlBlock`）**：便携表格统一转义单元格内竖线、在纯 token 层先做行内 HTML 预处理再按 `<br>` 拆段，并去掉表格与 `fileHtmlBlock` 首尾多余换行，确保相邻表格/HTML 块及 Node 与 Renderer 两端往返一致。普通 Markdown 强调、链接规则继续复用官方扩展，同类强调嵌套只保留一层。
 
 交互公式与只读 DOM 使用同一 KaTeX 信任、错误与 displayMode 配置，禁止 TeX 授予 HTML/链接权限。只读 fragment 会生成真实排版 DOM，调用方加载 `style.css` 即同时带上对应公式字体；不创建 Editor 或 NodeView。HTML 源文仍保持原有只读原文行为。
 
@@ -53,6 +59,7 @@ Tiptap 固定为 3.31.3，mathematics 的 peer 仅接受 KaTeX 0.16～0.18。本
 - `./workspace-charts` 拥有唯一图表规则、主题、option、懒加载运行时和静态 SVG 出图；Editor 阅读面、PDF 和预览都消费它。预览按当前主题和宽度出图，重内容没有第二套简化实现。
 - `./workspace-citations` 拥有引用去重、编号和参考文献派生/格式化。稳定文档引用只显示静态身份和标题，不递归挂载其他预览。
 - 行内文档引用（`@`）的外观只在 `./style.css` 定义一次，预览 CSS 不另行覆盖；颜色只取 currentColor，随纸色与主题变化，渲染 worker 无 Host token 也能正确绘制。标签图标位与编辑器、画布同一 DOM 合同，本包不带图标资源：调用方经可选 `referenceIcon` 提供图标节点，在量高前就位；缺省只显示标题。
+- 任务列表（`- [ ]`）的外观只在 `./style.css` 定义一次：不显示圆点，复选框与首行文字同一行，嵌套任务列表与普通列表各自按层级缩进。只用 `currentColor` 与 `em`，渲染 worker 无 Host token 也能正确绘制。选择器写成 `ul[data-type='taskList'] > li`，不要写 `li[data-type='taskItem']`：只读 fragment 的 `<li>` 带 `data-type="taskItem"`，而编辑态上游 TaskItem 的 NodeView 只给 `<li>` 写 `data-checked`，选择子项标记会让规则在编辑态失效。画布卡片自己的列表缩进规则（`canvasMediaContent.css`）优先级与本包规则相当，所以它为任务列表单独收回缩进。Skill 文件编辑器（`.markdown-file-editor-control`）使用 Host 的间距 token 与自己的层级节奏，样式留在它自己的 owner，没有并入本包；改任务列表外观时两处各自对照，避免漂移。正式 Workspace 正文的 schema 没有任务列表，`- [ ]` 在那里只是普通列表文字。
 - 链接保持用户可读外观，点击不直接导航；文档打开和预览交互由统一外壳负责。dispose 或 abort 立即移除测量 DOM 和已交付正文，不留下异步复活的旧内容。
 
 ## 正式 Workspace 表格呈现

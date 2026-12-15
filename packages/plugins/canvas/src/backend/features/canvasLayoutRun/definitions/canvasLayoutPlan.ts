@@ -26,4 +26,7 @@ export interface CanvasLayoutAlgorithm {
 }
 
 /** 纯规则计划没有时钟；真实线程执行完成后才补充computation。 */
-export type CanvasLayoutPlan = Pick<CanvasLayoutResult, 'sequence' | 'operations' | 'diagnostics'>;
+export type CanvasLayoutPlan = Pick<
+  CanvasLayoutResult,
+  'sequence' | 'operations' | 'placedIds' | 'diagnostics'
+>;
