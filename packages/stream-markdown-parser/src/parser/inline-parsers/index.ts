@@ -446,8 +446,8 @@ export function parseInlineTokens(
       return
     }
 
-    // math 公式 $ 只出现一个并且在末尾，优化掉
-    if (Array.from(content.matchAll(/\$/g)).length === 1 && content.endsWith('$')) {
+    // math 公式 $ 只出现一个并且在末尾，优化掉（只限流式文末：写完的“价格是 5$”里 $ 是正文）
+    if (isStreamingTail(token) && Array.from(content.matchAll(/\$/g)).length === 1 && content.endsWith('$')) {
       content = content.slice(0, -1)
     }
 

@@ -80,6 +80,7 @@ const ORDINARY_TEXT = [
   '缺乏**多跳推理（Multi-hop Reasoning）**与**隐性关联发现（Serendipity）**的痛点',
   '当 a<b 时成立',
   '如果 x < y，返回 1',
+  '价格是 5$',
 ]
 
 describe('completed answers keep every character in order', () => {
@@ -123,7 +124,7 @@ describe('streaming the same text character by character', () => {
   // 去掉强调与代码标记后比较：流式过程中可以暂时不显示半个标记，但不能丢掉或挪动任何文字。
   const withoutMarkers = (text: string) => text.replace(/[*~`]/g, '')
 
-  // 最后一段里有没配上对的 `**` 或反引号：流式时按“正在打字”显示，写完才按原文，
+  // 最后一段里有没配上对的 `**`、反引号或末尾的 `$`：流式时按“正在打字”显示，写完才按原文，
   // 这些例子的最终形态以完成态为准（渲染端在写完时会按完成态重解析）。
   const endsMidMarker = new Set([
     'applies_to: apps/renderer/**',
@@ -133,6 +134,7 @@ describe('streaming the same text character by character', () => {
     '**`a`：**说明',
     '用**`code`**命令',
     '缺乏**多跳推理（Multi-hop Reasoning）**与**隐性关联发现（Serendipity）**的痛点',
+    '价格是 5$',
   ])
 
   const samples = [
@@ -147,8 +149,8 @@ describe('streaming the same text character by character', () => {
       const prefix = source.slice(0, end)
       const shown = withoutMarkers(visibleText(parseStreaming(prefix)).replace(/\s+/g, ''))
       const expected = withoutMarkers(prefix.replace(/\s+/g, ''))
-      // 文末可能暂时少一个刚打出的 `(`，其余必须一字不差。
-      expect([expected, expected.replace(/\($/, '')]).toContain(shown)
+      // 文末可能暂时少一个刚打出的 `(` 或 `$`（可能是链接或公式的开头），其余必须一字不差。
+      expect([expected, expected.replace(/[($]$/, '')]).toContain(shown)
     }
     if (!endsMidMarker.has(source))
       expect(parseStreaming(source)).toEqual(parseComplete(source))
