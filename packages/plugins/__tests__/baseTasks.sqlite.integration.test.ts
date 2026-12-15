@@ -1347,3 +1347,34 @@ it('returns released and returned tasks to the todo option they were claimed fro
   await act(['task', 'release', p.table, rowId, String(rev), 'release-3']);
   expect(p.records.read(rowId)?.values[p.roles.status]).toBe(p.todo);
 });
+
+// 没有类别的状态选项（例如“暂停”）不是待办：项目管理页不能把这些行归进待办，也不能让它们无处可找。
+it('lists rows whose status option has no category under the other filter only', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const options = p.layout().columns.find(c => c.columnId === p.roles.status)?.options ?? [];
+  const changed = changeColumn(p.db, p.projectId, {
+    kind: 'options',
+    containerId: p.table,
+    expectedLayoutRevision: p.layout().revision,
+    columnId: p.roles.status,
+    options: [...options, { name: '暂停' }],
+  });
+  assert(changed.ok, JSON.stringify(changed));
+  const paused = p.layout().columns.find(c => c.columnId === p.roles.status)?.options?.at(-1)?.id;
+  assert(paused);
+  const pausedRow = p.seed({ [p.roles.status]: paused, [p.roles.instructions]: '等供应商回复' });
+  const todoRow = p.seed({ [p.roles.status]: p.todo });
+  const { readManagementWindow } = await import(
+    '../base/src/backend/features/projectManagement/taskWindow'
+  );
+  const read = (filter: 'other' | 'todo') =>
+    readManagementWindow(p.db, p.projectId, p.records, filter, 0, 10);
+  expect(read('other')).toMatchObject({
+    total: 1,
+    rows: [{ rowId: pausedRow, title: '等供应商回复', status: '暂停', category: '' }],
+  });
+  expect(read('todo')).toMatchObject({ total: 1, rows: [{ rowId: todoRow }] });
+});

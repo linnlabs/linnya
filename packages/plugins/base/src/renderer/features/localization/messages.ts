@@ -99,6 +99,7 @@ const zh = {
   'base.management.review': '待审核',
   'base.management.done': '完成',
   'base.management.canceled': '取消',
+  'base.management.other': '其他',
   'base.management.noTasks': '没有符合条件的任务',
 
   ...GALLERY_MESSAGES_ZH,
@@ -194,6 +195,7 @@ const en: Record<keyof typeof zh, string> = {
   'base.management.review': 'In review',
   'base.management.done': 'Done',
   'base.management.canceled': 'Cancelled',
+  'base.management.other': 'Other',
   'base.management.noTasks': 'No matching tasks',
 
   ...GALLERY_MESSAGES_EN,

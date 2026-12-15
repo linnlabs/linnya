@@ -78,6 +78,15 @@ function tableTasks(
       ? { ...base, where: [{ kind: 'any_of', fieldId: fields.status.columnId, optionIds }] }
       : null;
   }
+  /** 状态不属于任何类别的行：选项没有类别，或状态留空。 */
+  function uncategorized(): SemanticRecordQuery {
+    const optionIds = fields.status.options?.filter(o => o.category).map(o => o.id) ?? [];
+    return {
+      containerId: id,
+      sort: { kind: 'manual' },
+      where: [{ kind: 'none_of', fieldId: fields.status.columnId, optionIds }],
+    };
+  }
   function project(rows: readonly SemanticRecord[]) {
     const ids = rows.map(r => r.id),
       reviews = latestPageReviews(db, id, ids),
@@ -117,7 +126,7 @@ function tableTasks(
       return records.readRows(id, visible, [assignee.columnId])
         .some(row => assignedTo(fieldValue(row, assignee))?.kind === 'user');
     })();
-    const query = queryFor(
+    const query = filter === 'other' ? uncategorized() : queryFor(
       filter === 'all'
         ? []
         : filter === 'waiting'

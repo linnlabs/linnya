@@ -118,6 +118,7 @@ function buildMockDataset(totalTasks: number): {
     ['review', tasks.filter(t => t.category === 'review')],
     ['done', tasks.filter(t => t.category === 'done')],
     ['canceled', tasks.filter(t => t.category === 'canceled')],
+    ['other', tasks.filter(t => t.category === '')],
   ]);
   return { tasks, tables, byFilter };
 }

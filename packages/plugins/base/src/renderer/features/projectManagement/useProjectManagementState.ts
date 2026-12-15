@@ -39,7 +39,7 @@ import {
   type VirtualManagementTaskSlot,
 } from './useManagementTaskWindow';
 
-const EXTRA_COUNT_FILTERS = ['todo', 'review', 'canceled'] as const;
+const EXTRA_COUNT_FILTERS = ['todo', 'review', 'canceled', 'other'] as const;
 
 export type CreateProjectTableResult = OperationResultWithData<CreateWorkspaceDocumentOutput>;
 
