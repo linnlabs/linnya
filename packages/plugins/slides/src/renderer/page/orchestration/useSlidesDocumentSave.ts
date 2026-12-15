@@ -25,7 +25,7 @@ export function useSlidesDocumentSave(submission: ManualEditSubmissionPort): voi
         await submission.flush();
         // 等待期间仍允许交互；退出前把这段时间的新输入也交给同一队列。
       } while (editing.textSession.phase === 'editing' && editing.textSession.draft !== editing.textSession.baseline);
-      if (editing.textDrafts.some(draft => draft.status === 'failed')) {
+      if (editing.hasFailedTextDraft) {
         throw new Error(message('slides.manualEditing.error.textDraftRetained'));
       }
       return true;
@@ -34,7 +34,7 @@ export function useSlidesDocumentSave(submission: ManualEditSubmissionPort): voi
   watch(() => {
     const session = editing.textSession;
     return manual.submission.phase === 'submitting' || manual.queue.length > 0
-      || editing.textDrafts.some(draft => draft.status === 'failed')
+      || editing.hasFailedTextDraft
       || (session.phase === 'editing' && session.draft !== session.baseline);
   }, dirty => {
     if (getActiveFileSession()?.documentId === slides.currentDeckId) markActiveFileDirty(dirty);

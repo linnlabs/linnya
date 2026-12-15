@@ -29,6 +29,7 @@ export type ManualEditingMessageKey =
   | 'slides.manualEditing.error.validationDocumentMissing'
   | 'slides.manualEditing.error.validationHistoryEmpty'
   | 'slides.manualEditing.refreshPresentation'
+  | 'slides.manualEditing.discardUnsavedText'
   | 'slides.manualEditing.notice.dismiss'
   | 'slides.manualEditing.notice.nonStatic'
   | 'slides.manualEditing.notice.suspendedEdits'
@@ -81,6 +82,7 @@ export const MANUAL_EDITING_MESSAGE_FALLBACKS = {
   'slides.manualEditing.error.validationDocumentMissing': '找不到这份演示文稿，这次修改没有保存。',
   'slides.manualEditing.error.validationHistoryEmpty': '当前没有可撤销或重做的修改。',
   'slides.manualEditing.refreshPresentation': '重试刷新',
+  'slides.manualEditing.discardUnsavedText': '放弃未保存的文字',
   'slides.manualEditing.notice.dismiss': '关闭提示',
   'slides.manualEditing.notice.nonStatic': '无法{action}。请让 AI 先将源码中的页面列表改为静态列表。',
   'slides.manualEditing.notice.suspendedEdits': '部分人工修改因原对象或生成逻辑变化未应用。请让 AI 检查源码及历史，恢复需要的修改。',
@@ -128,6 +130,7 @@ const MANUAL_EDITING_EN_US_MESSAGES = {
   'slides.manualEditing.error.validationDocumentMissing': 'This presentation could not be found. This edit was not saved.',
   'slides.manualEditing.error.validationHistoryEmpty': 'There is nothing to undo or redo.',
   'slides.manualEditing.refreshPresentation': 'Retry refresh',
+  'slides.manualEditing.discardUnsavedText': 'Discard unsaved text',
   'slides.manualEditing.notice.dismiss': 'Dismiss',
   'slides.manualEditing.notice.nonStatic': 'Cannot {action}. Ask AI to make the slide list static in the source code first.',
   'slides.manualEditing.notice.suspendedEdits': 'Some manual edits were not applied because the original objects or the generation logic changed. Ask AI to check the source and history and restore the edits you need.',

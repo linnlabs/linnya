@@ -48,36 +48,42 @@
           @source-edit-submit="emit('sourceEditSubmit', $event)"
         />
 
+        <!-- 失败草稿存在期间横幅常驻：后续动作会清掉失败原因，但“放弃”入口不能跟着消失。 -->
         <div
-          v-if="manualEditError"
+          v-if="stageBannerText"
           class="stage-manual-edit-error"
           role="status"
         >
-          {{ manualEditError }}
+          {{ stageBannerText }}
           <button
-            v-if="manualEditingStore.pendingPresentationRevision !== null"
+            v-if="manualEditError && manualEditingStore.pendingPresentationRevision !== null"
             class="manual-edit-error__retry"
             @click="manualEditSubmission.refreshPresentation"
           >
             {{ manualEditingMessage('slides.manualEditing.refreshPresentation') }}
           </button>
-        </div>
-        <div
-          v-else-if="manualEditNotice"
-          class="stage-manual-edit-error"
-          role="status"
-        >
-          {{ manualEditNotice }}
           <button
+            v-if="!manualEditError && manualEditNotice"
             class="manual-edit-error__retry"
             @click="manualEditingStore.setNotice(null)"
           >
             {{ manualEditingMessage('slides.manualEditing.notice.dismiss') }}
           </button>
+          <!-- 正在重新编辑这份草稿时，按下按钮不能先结束输入（那会把草稿再提交一次）：
+               声明为输入会话控件，并保留输入框焦点，由放弃动作自己收起输入。 -->
+          <button
+            v-if="hasFailedTextDraft"
+            class="manual-edit-error__retry"
+            v-bind="{ [TEXT_SESSION_CONTROL_ATTRIBUTE]: '' }"
+            @mousedown.prevent
+            @click="textInput.discardFailedDrafts"
+          >
+            {{ manualEditingMessage('slides.manualEditing.discardUnsavedText') }}
+          </button>
         </div>
 
         <div
-          v-if="suspendedManualEditCount && !manualEditError && !manualEditNotice"
+          v-if="suspendedManualEditCount && !stageBannerText"
           class="stage-manual-edit-error"
           role="status"
         >
@@ -131,6 +137,8 @@ import { useManualEditingLocalization } from '../../features/manualEditing/ui';
 import { useSlidesPreviewLocalization } from '../../features/previewRenderState/ui/useSlidesPreviewLocalization';
 import { useSlidesManualSubmissionStore, useManualEditSubmission } from '../../features/manualEditing/submission';
 import { useManualEditingEnabled } from '../../features/manualEditing/selection';
+import { useSlidesEditingInteractionStore, useTextInputSession } from '../../features/editingInteraction';
+import { TEXT_SESSION_CONTROL_ATTRIBUTE } from '../../features/textEditing';
 
 defineProps<{
   sourceEditBusy?: boolean;
@@ -149,6 +157,8 @@ const manualEditingEnabled = useManualEditingEnabled();
 const { handleClipboardShortcut } = useElementClipboard();
 const { handleHistoryShortcut } = useEditingCommands();
 const manualEditSubmission = useManualEditSubmission();
+const textInput = useTextInputSession(manualEditSubmission);
+const { hasFailedTextDraft } = storeToRefs(useSlidesEditingInteractionStore());
 const { manualEditingMessage } = useManualEditingLocalization();
 const { slidesPreviewMessage } = useSlidesPreviewLocalization();
 
@@ -183,6 +193,8 @@ const showLoading = computed(() => {
   if (deckPreview.value && renderLoading.value && !renderModel.value) return true;
   return false;
 });
+const stageBannerText = computed(() => manualEditError.value ?? manualEditNotice.value
+  ?? (hasFailedTextDraft.value ? manualEditingMessage('slides.manualEditing.error.textDraftRetained') : null));
 const suspendedManualEditCount = computed(() => deckPreview.value?.warnings.filter(warning => warning.code === 'manual_edit_suspended').length ?? 0);
 
 const draftFailureLog = computed(() => {
