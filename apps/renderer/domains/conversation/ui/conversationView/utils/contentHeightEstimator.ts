@@ -13,7 +13,7 @@ import {
   type ParsedNode,
   type ReferenceNode,
   type TableNode,
-} from '../../../../../../../packages/stream-markdown-parser/src/index.ts';
+} from 'stream-markdown-parser';
 import { parseMarkdownWithBlockFallback } from '../../message/components/stream/parseMarkdownWithBlockFallback';
 import type { BaseMessage, ToolCallMessage } from '../../../types';
 import type { EstimationRegistry } from './estimationRegistry';

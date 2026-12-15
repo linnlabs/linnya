@@ -704,6 +704,7 @@
     "prosemirror-transform": "^1.9.0",
     "prosemirror-view": "^1.40.1",
     "sharp": "^0.35.5",
+    "stream-markdown-parser": "1.2.36",
     "tiktoken": "^1.0.22",
     "tippy.js": "^6.3.7",
     "tldts": "7.0.19",

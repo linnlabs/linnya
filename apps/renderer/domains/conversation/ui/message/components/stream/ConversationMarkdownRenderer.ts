@@ -1,9 +1,9 @@
 /**
  * @file ConversationMarkdownRenderer.ts
- * @description 会话侧“解析器内嵌 + 自研渲染层”的 Markdown 渲染组件
+ * @description 会话侧“上游解析器 + 自研渲染层”的 Markdown 渲染组件
  *
  * 设计目标：
- * - 只依赖我们内嵌维护的 `stream-markdown-parser`（解析输出 AST）
+ * - 解析只用上游 npm 包 `stream-markdown-parser` 的公开接口（解析输出 AST），不在仓内修补它的输出
  * - 渲染层完全由我们掌控：默认用原生 HTML 标签输出，不要求为每个节点写独立 Vue 组件
  * - 只对“必须自定义”的节点使用自研组件（目前：code_block / math_* / reference）
  *

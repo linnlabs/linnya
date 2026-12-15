@@ -86,8 +86,6 @@ export default defineConfig({
       { find: /^@linnya\/text-measurement-core$/, replacement: path.resolve(import.meta.dirname, 'packages/text-measurement-core/src/index.ts') },
       { find: /^@linnya\/citation-domain\/conversation-presentation$/, replacement: path.resolve(import.meta.dirname, 'src/domains/citation/conversation-presentation.ts') },
       { find: /^@linnya\/citation-domain\/markdown-reference$/, replacement: path.resolve(import.meta.dirname, 'src/domains/citation/markdown-reference.ts') },
-      // 与 vite.config.mjs / tsconfig.json 保持一致，renderer 集成测试直接读取仓内 Markdown 解析器源码。
-      { find: /^stream-markdown-parser$/, replacement: path.resolve(import.meta.dirname, 'packages/stream-markdown-parser/src/index.ts') },
 
       // 跨 owner 测试只读取正式公开入口；其投影必须早于通用 SDK alias。
       ...publicPluginAliases,

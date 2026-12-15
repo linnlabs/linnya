@@ -245,11 +245,11 @@ try {
     if (index === 0) {
       const firstLoad = await app.cdp.evaluate(`(async () => {
         window.__developmentFirstLoadMarker = 'keep-page';
-        const parser = await import('/packages/stream-markdown-parser/src/index.ts');
-        const html = parser.getMarkdown().render('# Warm Markdown');
+        // 对话 Markdown 渲染入口首次动态加载会连带加载 npm 解析器的预构建产物。
+        const markdownRenderer = await import('/apps/renderer/domains/conversation/ui/message/components/stream/ConversationMarkdownRenderer.ts');
         const plugin = await import('/packages/plugins/slides/src/renderer/index.ts');
         const chartRuntime = await import('/packages/plugins/slides/src/renderer/features/renderChartResources/functions/runtime/echartsCoreRuntime.ts');
-        return { markdown: html.includes('<h1>Warm Markdown</h1>'),
+        return { markdown: markdownRenderer.default.name === 'ConversationMarkdownRenderer',
           plugin: plugin.slidesRendererPlugin.meta.id,
           chartRuntime: typeof chartRuntime.echarts.init };
       })()`);

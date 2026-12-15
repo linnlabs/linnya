@@ -257,7 +257,7 @@ surface。面板没有关闭按钮，只通过再次点击触发器、点击外�
 
 | 内容 | 渲染方式 |
 |---|---|
-| Conversation 正文、工具卡内 Markdown | `MarkstreamRenderer` → `packages/stream-markdown-parser` |
+| Conversation 正文、工具卡内 Markdown | `MarkstreamRenderer` → npm 包 `stream-markdown-parser` |
 | Workspace `presentation.kind='text'` | `<pre>` 语义，保留原始空白 |
 | `tool_output_read.window_text` | 同上 |
 

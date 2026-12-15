@@ -211,7 +211,6 @@ export default defineConfig(async ({ command }) => {
         }
         warn(warning)
       },
-      // 确保 stream-markdown-parser 的依赖能被正确解析
       output: {
         manualChunks: resolveRendererManualChunk,
       }

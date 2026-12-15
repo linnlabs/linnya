@@ -105,11 +105,11 @@ describe('ConversationMarkdownRenderer streaming scheduling', () => {
     expect(mountPoint?.textContent).toContain('tail grows');
   });
 
-  it('shows an unclosed ** at the streaming tail as bold, then as written once the answer completes', async () => {
+  it('keeps 2**32 as written while streaming and after completion without remounting the finished paragraph', async () => {
     const fixture = mountStreamingRenderer('stable paragraph\n\nthe limit is 2**32');
     await flushStreamingParse();
     const stableParagraph = mountPoint?.querySelectorAll('p')[0];
-    expect(mountPoint?.querySelector('strong')?.textContent).toBe('32');
+    expect(mountPoint?.querySelectorAll('p')[1]?.textContent).toBe('the limit is 2**32');
 
     fixture.isStreaming.value = false;
     await nextTick();
@@ -121,12 +121,12 @@ describe('ConversationMarkdownRenderer streaming scheduling', () => {
   });
 
   it('never changes ordinary text that only looks like emphasis markers', async () => {
-    const fixture = mountStreamingRenderer('上限是 1024 * 1024 字节，~~旧价：~~新价');
+    const fixture = mountStreamingRenderer('上限是 1024 * 1024 字节，路径 apps/renderer/** 和 2**32');
     fixture.isStreaming.value = false;
     await nextTick();
     await nextTick();
 
-    expect(mountPoint?.textContent).toBe('上限是 1024 * 1024 字节，~~旧价：~~新价');
+    expect(mountPoint?.textContent).toBe('上限是 1024 * 1024 字节，路径 apps/renderer/** 和 2**32');
     expect(mountPoint?.querySelector('em, s, del, strong')).toBeNull();
   });
 });
