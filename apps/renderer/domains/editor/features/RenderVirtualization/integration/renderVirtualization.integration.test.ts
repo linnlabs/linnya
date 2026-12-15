@@ -6,6 +6,7 @@ import { SCROLL_SETTLE_CORRECTION_MS } from '../renderVirtualizationConstants'
 import { resolveBlockChromeRenderPlans } from '../../../ui/blockChromeHost/functions/resolveBlockChromeRenderPlans'
 import { resolveBlockChromeHostSurfaceTargets } from '../../../ui/blockChromeHost/functions/resolveBlockChromeHostSurfaceTargets'
 import type { ActiveChromeBlock } from '../../../ui/blockChromeHost/definitions/activeChromeBlocks'
+import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScrollRoot'
 import { createVirtualizationIntegrationHarness, type VirtualizationIntegrationHarness } from './virtualizationIntegrationHarness'
 
 function createTargetReadyBlockIds(
@@ -173,6 +174,38 @@ describe('RenderVirtualization integration harness', () => {
     expect(afterReleaseSnapshot.reason).toBe('scroll-correction')
     expect(afterReleaseSnapshot.hydratedBlockIds).not.toEqual(initialSnapshot.hydratedBlockIds)
     expect(afterReleaseSnapshot.scrollTop).toBe(3600)
+  })
+
+  it('工作台里打开大文档：引擎先于正文挂载建好，外层还有同名不滚动的 shell，滚动正文后视口照样补齐', () => {
+    harness = createVirtualizationIntegrationHarness({
+      blockCount: 120,
+      maxWindowBlockCount: 8,
+      clientHeight: 240,
+      estimatedDocumentHeight: 14400,
+      workspaceStageLayout: true,
+      deferEditorMount: true,
+      getScrollRoot: resolveEditorScrollRoot,
+    })
+    harness.flushAllFrames()
+
+    // 编辑器组件挂载完成：正文进入文档，滚动容器就绪后同步一次（对应 syncScrollRootReady）
+    harness.mountEditor()
+    harness.engine.refreshNow({ type: 'scheduled', label: 'scroll-root-ready' })
+    harness.flushAllFrames()
+    const topWindow = harness.engine.getSnapshot().hydratedBlockIds
+    expect(topWindow).toContain('block-0')
+
+    // 用户滚到中间：引擎必须听到正文所在容器的滚动，把那一屏补上
+    harness.setScrollTop(3600)
+    harness.scrollRoot.dispatchEvent(new Event('scroll'))
+    harness.flushAllFrames()
+    vi.advanceTimersByTime(SCROLL_SETTLE_CORRECTION_MS + 1)
+    harness.flushAllFrames()
+
+    const afterScroll = harness.engine.getSnapshot()
+    expect(afterScroll.scrollTop).toBe(3600)
+    expect(afterScroll.hydratedBlockIds).toContain('block-30')
+    expect(afterScroll.hydratedBlockIds).not.toContain('block-0')
   })
 
   it('cleanup cancels queued refreshes and clears runtime handles owned by the engine lifecycle', () => {

@@ -145,7 +145,6 @@ let isSidebarAnimating = false;
 let needsSidebarFinalLayoutRecalc = false;
 const editorVirtualizationRuntime = setupEditorVirtualizationRuntime({
   getEditor: () => editor.value,
-  getScrollRoot: () => scrollContainer instanceof HTMLElement ? scrollContainer : document.querySelector('.editor-shell'),
 });
 const blockVisibilityManager = editorVirtualizationRuntime.blockVisibilityManager;
 const renderVirtualizationEngine = editorVirtualizationRuntime.renderVirtualizationEngine;
@@ -201,10 +200,8 @@ const handleSidebarAnimationEnd = () => {
 async function scrollEditorToBlock(blockId) {
   if (typeof blockId !== 'string' || blockId.trim().length === 0) return;
 
-  const container = scrollContainer instanceof HTMLElement
-    ? scrollContainer
-    : document.querySelector('.editor-shell');
-  if (!(container instanceof HTMLElement)) return;
+  const container = editorVirtualizationRuntime.getScrollRoot();
+  if (!container) return;
 
   const currentEditor = editor.value;
   if (!currentEditor?.state?.doc || !currentEditor?.view) return;
@@ -511,7 +508,9 @@ onMounted(async () => {
   // 真正插入 document。等到下一帧后再解析 editor-shell，避免把父级挂载时序误判
   // 为缺少滚动容器。
   await new Promise((resolve) => requestAnimationFrame(resolve));
-  const editorElement = editor.value?.view?.dom?.closest('.editor-shell') ?? document.querySelector('.editor-shell');
+  // 只认当前 Editor 自己所在的 shell。工作台外层也有同名的 .editor-shell（不滚动），
+  // 全局查询会拿到它，滚动监听和虚拟化都会失效。
+  const editorElement = editorVirtualizationRuntime.getScrollRoot();
   if (editorElement) {
     scrollContainer = editorElement;
     scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
