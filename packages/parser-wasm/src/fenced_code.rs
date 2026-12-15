@@ -1,3 +1,4 @@
+use crate::containers::LineCursor;
 use crate::model::{BlockEvent, BlockType};
 
 /// 围栏只在解析期间保留；持久化层只需要语言与字面正文。
@@ -11,11 +12,17 @@ pub(crate) struct CodeFence {
 
 impl CodeFence {
     pub(crate) fn open(line: &str) -> Option<Self> {
-        let indent = line.bytes().take_while(|byte| *byte == b' ').count();
+        Self::open_from_cursor(&LineCursor::new(line))
+    }
+
+    pub(crate) fn open_from_cursor(cursor: &LineCursor<'_>) -> Option<Self> {
+        let indent = cursor.peek_indent_columns();
         if indent > 3 {
             return None;
         }
-        let rest = &line[indent..];
+        let mut c = *cursor;
+        c.consume_columns(indent);
+        let rest = c.rest_raw();
         let marker = *rest.as_bytes().first()?;
         if marker != b'`' && marker != b'~' {
             return None;
@@ -38,11 +45,17 @@ impl CodeFence {
     }
 
     pub(crate) fn closes(&self, line: &str) -> bool {
-        let indent = line.bytes().take_while(|byte| *byte == b' ').count();
+        self.closes_from_cursor(&LineCursor::new(line))
+    }
+
+    pub(crate) fn closes_from_cursor(&self, cursor: &LineCursor<'_>) -> bool {
+        let indent = cursor.peek_indent_columns();
         if indent > 3 {
             return false;
         }
-        let rest = &line[indent..];
+        let mut c = *cursor;
+        c.consume_columns(indent);
+        let rest = c.rest_raw();
         let length = rest.bytes().take_while(|byte| *byte == self.marker).count();
         length >= self.length
             && rest[length..]
@@ -51,41 +64,40 @@ impl CodeFence {
     }
 
     pub(crate) fn append_line(&self, content: &mut String, line: &str, has_newline: bool) {
-        // Tab 按四列停靠点参与缩进；只展开被 opener 缩进去掉一部分的 tab。
-        let mut consumed_bytes = 0;
-        let mut columns = 0;
-        for byte in line.bytes() {
-            if columns >= self.indent {
-                break;
-            }
-            match byte {
-                b' ' => columns += 1,
-                b'\t' => columns += 4 - columns % 4,
-                _ => break,
-            }
-            consumed_bytes += 1;
-        }
-        for _ in self.indent..columns {
-            content.push(' ');
-        }
-        content.push_str(&line[consumed_bytes..]);
+        let mut cursor = LineCursor::new(line);
+        self.append_cursor_line(content, &mut cursor, has_newline);
+    }
+
+    pub(crate) fn append_cursor_line(
+        &self,
+        content: &mut String,
+        cursor: &mut LineCursor<'_>,
+        has_newline: bool,
+    ) {
+        // Tab 按四列停靠点参与缩进；只展开被容器与 opener 缩进去掉一部分的 tab。
+        cursor.consume_columns(self.indent);
+        content.push_str(&cursor.rest_string());
         if has_newline {
             content.push('\n');
         }
     }
 
     pub(crate) fn event(&self, content: &str) -> BlockEvent {
-        // 编辑器文本不存围栏前的一个结构性换行；其余空白与空行必须原样保留。
-        BlockEvent {
-            block_type: BlockType::CodeBlock,
-            raw_content_fallback: Some(content.strip_suffix('\n').unwrap_or(content).to_string()),
-            structured_content: None,
-            language: self.language.clone(),
-            level: None,
-            list_type: None,
-            list_level: None,
-            attrs: None,
-        }
+        code_block_event(content, self.language.clone())
+    }
+}
+
+pub(crate) fn code_block_event(content: &str, language: Option<String>) -> BlockEvent {
+    // 编辑器文本不存围栏/块末尾的一个结构性换行；其余空白与空行必须原样保留。
+    BlockEvent {
+        block_type: BlockType::CodeBlock,
+        raw_content_fallback: Some(content.strip_suffix('\n').unwrap_or(content).to_string()),
+        structured_content: None,
+        language,
+        level: None,
+        list_type: None,
+        list_level: None,
+        attrs: None,
     }
 }
 

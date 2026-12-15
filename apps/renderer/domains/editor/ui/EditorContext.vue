@@ -27,7 +27,6 @@ import { useFindReplaceStore } from '../features/FindReplace'
 // --- 特性模块导入 ---
 import {
   startCreatingAnnotation,
-  confirmCreatingAnnotation,
 } from '../features/Annotation'
 import { resolveAnnotationRootBlockId } from '../features/Annotation/functions/rootBlockIdResolver'
 import { requestBlockAnnotation } from '../features/Annotation/commands/AnnoRequestCommands'
@@ -75,7 +74,6 @@ import { requestSave } from '../../workspace/services/file-manager/index';
 import { setupBlockRefSnapshotSync } from '../shared/utils/blockRefSnapshotSync';
 // ✅ 统一块跳转协议：大文档 placeholder 会先 hydrate 再滚动，普通文档走快路径。
 import { scrollEditorToBlock as scrollEditorToBlockWithHandshake } from '../features/RenderVirtualization';
-import { resolveCurrentEditorMessage } from '../functions/resolveCurrentEditorMessage';
 import { matchesAiWritingShortcut } from '../features/AiWriting/keyboard/AiInteraction';
 
 // ================================================================================
@@ -87,7 +85,6 @@ const uiStore = useUIStore()
 const fileStore = useFileStore()
 const notificationStore = useNotificationStore()
 const findReplaceStore = useFindReplaceStore()
-const editorMessage = resolveCurrentEditorMessage
 
 // --- 编辑器实例引用 ---
 const editor = ref(null)
@@ -167,6 +164,8 @@ function flushAnnotationLayoutFrame() {
 }
 
 const handleScroll = () => {
+  // 卡片由图标锚点跟随滚动，没有批注列需要避让。切回列时 Host 会在面板挂载后重新布局。
+  if (annotationPresentation.mode.value !== 'column') return;
   isScrolling = true;
   // 中文说明：RenderVirtualizationEngine 自己监听 editor-shell 滚动并决定
   // height-cache / DOM 采样路径。这里不再重复调度 engine，避免同一滚动帧
@@ -334,64 +333,6 @@ async function handleCreateAnnotationRequest(blockId) {
   }
 }
 
-// +++ 新增：处理创建带内容的批注请求 +++
-async function handleCreateAnnotationWithContent(event) {
-  console.log('🔥 [EditorContext] handleCreateAnnotationWithContent 被调用了！', event);
-  
-  const { blockId, content, author } = event;
-  if (!blockId || !content) {
-    console.warn('[EditorContext] handleCreateAnnotationWithContent: 缺少 blockId 或 content');
-    return;
-  }
-  const rootBlockId = resolveAnnotationRootBlockId(editor.value, blockId)
-  if (!rootBlockId) {
-    console.warn('[EditorContext] handleCreateAnnotationWithContent: 无法解析 rootBlockId', { blockId })
-    return
-  }
-
-  console.log('🔥 [EditorContext] 为 blockId:', rootBlockId, '创建批注，内容:', content);
-  notificationStore.show(editorMessage('editor.annotation.toast.creating'), 'info');
-
-  try {
-    // 直接调用 Annotation 命令创建并填充批注
-    // a. 开始创建过程，这会在UI上显示一个空的输入框
-    console.log('🔥 [EditorContext] 调用 startCreatingAnnotation...');
-    const annotationId = await startCreatingAnnotation({
-      blockId: rootBlockId,
-      author,
-      annotationStore: annotationStoreInstance.value,
-      panelPositionManager: layoutManagerInstance.value
-    });
-    
-    if (annotationId) {
-      console.log('🔥 [EditorContext] startCreatingAnnotation 成功，annotationId:', annotationId);
-      // b. 确认创建，并填入转录内容
-      console.log('🔥 [EditorContext] 调用 confirmCreatingAnnotation...');
-      const confirmedId = await confirmCreatingAnnotation({
-        blockId: rootBlockId,
-        content: content,
-        annotationStore: annotationStoreInstance.value,
-        panelPositionManager: layoutManagerInstance.value,
-      });
-      
-      if (confirmedId) {
-        console.log('🔥 [EditorContext] confirmCreatingAnnotation 成功，confirmedId:', confirmedId);
-        notificationStore.show(editorMessage('editor.annotation.toast.created'), 'success', 2000);
-      } else {
-        throw new Error(editorMessage('editor.annotation.error.confirmFailed'));
-      }
-    } else {
-       throw new Error(editorMessage('editor.annotation.error.startFailed'));
-  }
-  } catch (error) {
-    console.error('[EditorContext] 创建批注时出错:', error);
-    notificationStore.show(
-      editorMessage('editor.annotation.toast.createFailed'),
-      'error',
-    );
-  }
-}
-
 // --- 全局键盘事件处理 ---
 function handleGlobalKeyDown(event) {
   // 检测 Ctrl+J 或 Cmd+J（与 AiInteraction 共用大小写无关匹配，避免大写锁定时漏拦默认行为）
@@ -466,7 +407,7 @@ onMounted(async () => {
     annotationStoreInstance,
     layoutManagerInstance,
     cleanupBlockEventHandler,
-    handleCreateAnnotationWithContent,
+    handleCreateAnnotationRequest,
     onReadyCallback: onEditorReady,
     findReplaceStore
   });
@@ -492,12 +433,6 @@ onMounted(async () => {
     console.warn('[EditorContext] 安装 blockRefSnapshotSync 失败：', e);
   }
   
-  // 挂载批注创建函数到全局应用实例
-  const appInstance = window.__APP_INSTANCE__;
-  if (appInstance) {
-    appInstance.config.globalProperties.$triggerAnnotationCreate = handleCreateAnnotationRequest;
-  }
-
   // +++ 注意：窗口关闭监听器已移至 App.vue，因为它是应用级别的事件 +++
   
   // +++ 新增：在编辑器DOM可用后，设置滚动监听 +++
@@ -506,8 +441,7 @@ onMounted(async () => {
   // 真正插入 document。等到下一帧后再解析 editor-shell，避免把父级挂载时序误判
   // 为缺少滚动容器。
   await new Promise((resolve) => requestAnimationFrame(resolve));
-  // 只认当前 Editor 自己所在的 shell。工作台外层也有同名的 .editor-shell（不滚动），
-  // 全局查询会拿到它，滚动监听和虚拟化都会失效。
+  // 与虚拟化共用同一滚动根，避免分栏或嵌套时监听另一个编辑器。
   const editorElement = editorVirtualizationRuntime.getScrollRoot();
   if (editorElement) {
     scrollContainer = editorElement;

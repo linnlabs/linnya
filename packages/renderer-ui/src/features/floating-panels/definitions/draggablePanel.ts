@@ -40,6 +40,7 @@ export interface DraggablePanelProps {
   readonly width?: string;
   readonly height?: string;
   readonly resizable?: boolean;
+  readonly getContainer?: () => Element | null;
   readonly containerSelector?: string | null;
   readonly initialPosition?: DraggablePanelInitialPosition;
   readonly variant?: DraggablePanelVariant;

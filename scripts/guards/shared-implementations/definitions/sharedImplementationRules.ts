@@ -66,6 +66,14 @@ const COLOR_VISION_MATRIX_PREFIXES = [
 
 export const SHARED_IMPLEMENTATION_RULES: readonly SharedImplementationRule[] = [
   {
+    id: 'EDITOR-scroll-root',
+    pattern: /\b(?:closest|querySelector)(?:\?\.)?\s*(?:<[^>]+>)?\s*\(\s*['"`]\.editor-shell['"`]/gu,
+    wholeSource: true,
+    scope: ['apps/renderer/domains/editor/'],
+    owners: ['apps/renderer/domains/editor/ui/runtime/resolveEditorScrollRoot.ts'],
+    use: '通过 ui/runtime/resolveEditorScrollRoot 从当前编辑器或正文节点解析滚动容器，兼顾工作台和独立文件。',
+  },
+  {
     id: 'FOUNDATION-error-to-string',
     wholeSource: true,
     structuralPrimitive: 'errorToString',

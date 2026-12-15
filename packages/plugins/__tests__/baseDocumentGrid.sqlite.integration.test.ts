@@ -25,7 +25,7 @@ const handlers = new Map<string, BackendPluginIpcHandler>();
 beforeEach(() => {
   vi.spyOn(models, 'readGenerationAvailability').mockResolvedValue({
     text: { available: true },
-    image: { available: true },
+    image: { available: true, shape: 'size' },
   });
   vi.spyOn(models, 'subscribeModelConfigurationChanges').mockReturnValue(() => {});
   installGridIpcBridge(handlers);
@@ -99,7 +99,7 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
     );
     vi.spyOn(workspace, 'readWorkspaceDocument').mockImplementation(async ({ documentId }) => ({
       success: true,
-      data: { content: readBaseContent(p.db, documentId) },
+      data: { content: readBaseContent(p.hookDb, documentId) },
     }));
     vi.spyOn(workspace, 'notifyWorkspaceDocumentOpened').mockResolvedValue({ success: true });
     vi.spyOn(workspace, 'subscribeWorkspaceMutations').mockReturnValue(() => {});
@@ -228,7 +228,7 @@ it('saves visible column widths and order without the record port, retains the h
     expect(
       await saveViewColumns({ ...request, expectedLayoutRevision: revision + 1, visibleColumns })
     ).toMatchObject({ ok: true, result: { viewId, revision: revision + 2 } });
-    expect(readBaseContent(p.db, containerId)).toMatchObject({
+    expect(readBaseContent(p.hookDb, containerId)).toMatchObject({
       views: [{ id: viewId, visibleColumns }],
       columns: [
         { columnId: 'vendor' },
@@ -290,7 +290,7 @@ it('opens a view with a deleted filter, names the skipped condition and keeps th
       },
     });
     // 先冻结文档 Hook 的旧响应，再经真实 IPC 打开。页面必须拿到最新字段定义。
-    const content = readBaseContent(p.db, p.tableId);
+    const content = readBaseContent(p.hookDb, p.tableId);
     // 此用例的旧表在内存库里，工作线程无法打开它。经原行通道调用同一列作业入口；
     // 独立 Desktop 基准覆盖真正的用户请求分派和线程连接。预览不得登记文档修改。
     vi.spyOn(semanticFields, 'runRendererFieldWork').mockImplementationOnce(
@@ -373,7 +373,7 @@ it('keeps the open source cell readable when a referenced row is trashed in anot
     });
     vi.spyOn(workspace, 'readWorkspaceDocument').mockResolvedValue({
       success: true,
-      data: { content: readBaseContent(p.db, p.tableId) },
+      data: { content: readBaseContent(p.hookDb, p.tableId) },
     });
     vi.spyOn(workspace, 'notifyWorkspaceDocumentOpened').mockResolvedValue({ success: true });
     vi.spyOn(workspace, 'subscribeWorkspaceMutations').mockReturnValue(() => {});
@@ -433,7 +433,7 @@ async function openRecordPages() {
   const backend = await import('@plugin/backend/pluginRendererPush');
   const p = await baseWorkspace();
   const { db, projectId, tableId: containerId } = p;
-  const records = createSemanticRecordPort(db, projectId);
+  const records = createSemanticRecordPort(p.hookDb, projectId);
   const session = { type: 'base', documentId: containerId };
   const listeners = new Set<(event: unknown) => void>();
   const opened = new Map<HTMLElement, ReturnType<typeof createApp>>();
@@ -456,7 +456,7 @@ async function openRecordPages() {
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(600);
   vi.spyOn(workspace, 'readWorkspaceDocument').mockImplementation(async () => ({
     success: true,
-    data: { content: readBaseContent(db, containerId) },
+    data: { content: readBaseContent(p.hookDb, containerId) },
   }));
   vi.spyOn(workspace, 'notifyWorkspaceDocumentOpened').mockResolvedValue({ success: true });
   vi.spyOn(workspace, 'subscribeWorkspaceMutations').mockReturnValue(() => {});
@@ -794,7 +794,7 @@ it('offers only rows of the relation target and reopens a grouped view with its 
     ).toMatchObject({ ok: true });
     vi.spyOn(workspace, 'readWorkspaceDocument').mockResolvedValue({
       success: true,
-      data: { content: readBaseContent(p.db, p.tableId) },
+      data: { content: readBaseContent(p.hookDb, p.tableId) },
     });
     vi.spyOn(workspace, 'notifyWorkspaceDocumentOpened').mockResolvedValue({ success: true });
     vi.spyOn(workspace, 'subscribeWorkspaceMutations').mockReturnValue(() => {});
@@ -852,7 +852,7 @@ it('changes an open gallery from daily to monthly groups and restores its collap
     );
     vi.spyOn(workspace, 'readWorkspaceDocument').mockImplementation(async () => ({
       success: true,
-      data: { content: readBaseContent(p.db, p.tableId) },
+      data: { content: readBaseContent(p.hookDb, p.tableId) },
     }));
     vi.spyOn(workspace, 'notifyWorkspaceDocumentOpened').mockResolvedValue({ success: true });
     vi.spyOn(workspace, 'subscribeWorkspaceMutations').mockReturnValue(() => {});

@@ -8,7 +8,7 @@
  */
 
 import type { ToolContext } from 'src/tools/types';
-import type Database from 'better-sqlite3';
+import { requirePluginHostDatabase } from './pluginHostDatabase';
 import { resolveWorkspaceFileToolRuntime } from 'src/tools/workspace/shared/fileToolContext';
 import { resolveWorkspaceVfsNode } from 'src/features/workspace/vfs/orchestration/resolveWorkspaceVfsNode';
 import type { ResolveWorkspaceVfsNodeResult } from 'src/features/workspace/vfs/orchestration/resolveWorkspaceVfsNode';
@@ -20,6 +20,7 @@ import { createWorkspaceMutationPublisher } from 'src/features/workspace/orchest
 import { createWorkspaceDocumentUpdatedEvent } from 'src/features/workspace/functions/createWorkspaceDocumentMutationEvent';
 import path from 'node:path';
 import type {
+  PluginSqliteDatabaseLike,
   PluginLoggerConstructor,
   PluginLoggerPort,
   PluginWorkspaceDocumentUpdatedPayload,
@@ -82,8 +83,9 @@ function isToolContextLike(value: unknown): value is ToolContext {
   return typeof value === 'object' && value !== null;
 }
 
-export function createWorkspaceService(db: Database.Database): PluginWorkspaceServicePort {
-  return new WorkspaceService(db, {
+export function createWorkspaceService(db: PluginSqliteDatabaseLike): PluginWorkspaceServicePort {
+  // 插件只持有窄合同，Host 需要在同一连接上读写工作区，保留调用方的事务边界。
+  return new WorkspaceService(requirePluginHostDatabase(db, 'Workspace service'), {
     mutationPublisher: createWorkspaceMutationPublisher(),
   });
 }

@@ -433,7 +433,9 @@
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
 }
-.canvas-agent-review-panel > * + * {
+/* 全局样式中的通配相邻选择器会让 Chromium 在其他长列表换行时也重算整棵子树。
+   只排除面板首项，保持原来的分隔线和选择器权重。 */
+.canvas-agent-review-panel > :where(:not(:first-child)) {
   border-top: var(--border-width-hairline) solid var(--color-border-light);
 }
 .canvas-agent-review-error {

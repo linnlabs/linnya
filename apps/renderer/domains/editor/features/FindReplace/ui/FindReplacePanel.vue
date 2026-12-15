@@ -3,7 +3,7 @@
     :visible="isPanelVisible"
     width="auto"
     height="auto"
-    container-selector=".editor-shell"
+    :get-container="() => resolveEditorScrollRoot(editor)"
     initial-position="top-right"
     :position-offset="{ top: 16, right: 24 }"
     @close="handleClose"
@@ -132,6 +132,7 @@
 </template>
 
 <script setup>
+import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScrollRoot'
 import { ref, watch, computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useFindReplaceStore } from '../store/useFindReplaceStore'

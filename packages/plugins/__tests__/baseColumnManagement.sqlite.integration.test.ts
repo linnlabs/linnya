@@ -1,8 +1,8 @@
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import Database from 'better-sqlite3';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { adaptDocumentTypeBackendDatabase } from 'src/app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
 import type { ViewChange } from '../base/src/backend/features/baseDocument/layout';
 import assert from 'node:assert/strict';
 import { expect, it, vi } from 'vitest';
@@ -62,7 +62,7 @@ it('removes generation from stored columns on conversion, restoring it only thro
     ...p.target(), kind: 'create', name: '摘要结果', type: 'text', viewId: null, generation,
   }));
   const stored = () => {
-    const content = readStoredContent(p.db, p.containerId);
+    const content = readStoredContent(p.hookDb, p.containerId);
     assert(content.formatVersion === 2);
     return content.columns.find(column => column.columnId === columnId);
   };
@@ -223,7 +223,7 @@ it('adds fields to each view; deletion disables saved references and undo restor
     assert(editor);
     const open = () =>
       editor({
-        db: adaptDocumentTypeBackendDatabase(p.db),
+        db: p.hookDb,
         documentId: p.containerId,
         documentName: '报价.base',
       });
@@ -369,8 +369,9 @@ it('adopts a pre-migration binding and restores its selected value from the save
         kind: 'bind',
         columns: [{ columnId: field.id, type: 'status' }],
       });
+      const migrationDb = adaptPluginMigrationDatabase(db);
       for (const migration of p.plugin.pluginMigrations ?? [])
-        if (migration.version > 1) migration.up(db);
+        if (migration.version > 1) migration.up(migrationDb);
       const options = {
         kind: 'options',
         columnId: field.id,

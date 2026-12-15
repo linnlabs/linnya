@@ -12,10 +12,9 @@ export const DEFAULT_PLACEHOLDER_ROOT_BLOCK_HEIGHT = 120
 // 默认外边距为零，避免窗口坐标系在测量结果之外重复累计块间距。
 export const DEFAULT_ROOT_BLOCK_LAYOUT_MARGIN_AFTER = 0
 
-// 中文说明：阶段 1 先把入屏 hydrated 数量压下来。默认只预取约 0.75 屏；
-// 小屏幕仍保留 900px 下限，避免滚动稍快就露出 placeholder。
+// 混排时一屏能跨过十几块。给下一次整屏滚动留出正文，避免换窗前先露出占位。
 export const DEFAULT_RENDER_WINDOW_OVERSCAN_VIEWPORTS = 0.75
-export const MIN_RENDER_WINDOW_OVERSCAN_PX = 900
+export const MIN_RENDER_WINDOW_OVERSCAN_PX = 1440
 
 // 中文说明：当前瓶颈已经从“全量 DOM”转移到“单轮创建 Vue NodeView”。
 // 1500 块压测中，同一轮创建 100+ 个 Vue BlockView 会让 Vue/Tiptap 的后续 flush 队列卡住事件循环；

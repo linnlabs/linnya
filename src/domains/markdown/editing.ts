@@ -3,6 +3,11 @@ export { preserveUserPresentation } from './features/edit-preservation/functions
 export { assertProseMirrorJsonMatchesSchema } from './features/normalization/functions/assertProseMirrorJsonMatchesSchema';
 export { escapePipeTableCell, hasUnescapedPipe, splitPipeTableRow } from './shared/functions/pipeTableRow';
 export {
+  escapeMarkdownBlockStart,
+  protectMarkdownLeadingWhitespace,
+  protectQuoteLeadingWhitespace,
+} from './shared/functions/markdownBlockStart';
+export {
   MARKDOWN_INLINE_MARK_PRIORITY,
   compareMarkdownInlineMarkPriority,
   getMarkdownInlineMarkPriority,

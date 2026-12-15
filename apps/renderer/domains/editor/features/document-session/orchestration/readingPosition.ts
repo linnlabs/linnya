@@ -1,3 +1,4 @@
+import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScrollRoot';
 import type { Editor } from '@tiptap/core';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { keepPlacedSelectionOnInitialFocus } from '../../../core/initialFocusPolicy';
@@ -6,8 +7,8 @@ import { fromReadingBlockPoint, toReadingBlockPoint } from '../functions/reading
 import { readReadingPosition, saveReadingPosition } from '../store/readingPositions';
 
 function readScrollContainer(editor: Editor): HTMLElement | null {
-  const container = editor.view.dom.closest('.editor-shell');
-  return container instanceof HTMLElement && container.isConnected && container.clientHeight > 0 ? container : null;
+  const container = resolveEditorScrollRoot(editor);
+  return container?.isConnected && container.clientHeight > 0 ? container : null;
 }
 
 /**

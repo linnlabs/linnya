@@ -29,19 +29,30 @@ pnpm run build:wasm
 `wasm-pack`。`pnpm run dev:electron` 与正式打包入口会主动执行
 `build:wasm`，不存在读取旧产物的 fallback。
 
-## 围栏代码合同
+## 围栏与缩进代码合同
 
-StreamingParser 与 blocks API 共用围栏规则：至少三个连续反引号或 tilde，
-最多三个前导空格；closing fence 必须同字符、长度不短于 opener，尾部只能是空格或 tab。
-反引号 opener 的 info string 不能含反引号；language 取 info string 的首个词，
-不会猜测或删除正文中的语言名称。规则依据 [CommonMark 4.5](https://spec.commonmark.org/0.31.2/#fenced-code-blocks)。
+StreamingParser 与 blocks API 共用同一份 Rust 块级解析实现。围栏规则依据
+[CommonMark 4.5](https://spec.commonmark.org/0.31.2/#fenced-code-blocks)：至少三个连续反引号或
+tilde，相对当前激活容器最多三个前导空格；closing fence 必须同字符、长度不短于 opener，尾部只能是空格或 tab。
+反引号 opener 的 info string 不能含反引号；language 取 info string 的首个词，不会猜测或删除正文中的语言名称。
 
-解析状态保留 marker、长度与 opener 缩进，等完整行或 EOF 再判定围栏，分片位置不改变结果。
-正文按 opener 缩进去除最多相应列数，保留其余空格、tab、空行及空代码块；CRLF 规范化为 LF。
+解析器按 CommonMark §2.2 / §5.1 / §5.2 追踪当前激活的列表项（有序/无序/任务项，任意嵌套深度）与引用容器（含引用套列表、列表套引用）前缀：
+- 围栏正文先剥离所在容器前缀，再按 opener 相对缩进剥离最多相应列数（tab 按四列停靠点展开，仅拆开跨边界的 tab），保留代码自身的缩进、字面 tab、空行与空代码块；CRLF 规范化为 LF。
+- 未闭合围栏在流式过程中继续累积正文；遇到缩进不足以延续所在列表项的非空行或引用结束时按容器边界闭合，文件结束时也输出真实 `CodeBlock`。
+- 对外仍保持平铺的 `BlockEvent` 结构（`ListItemBlock` 携带 `list_level` 与 `attrs.start/marker/separatorBefore`，`CodeBlock` 为独立块），导出后再读入保持编号、层级与正文稳定。
+
+四格缩进代码块（CommonMark §4.4）在非段落续行、非紧跟无空行列表/引用文本行时识别为无语言 `CodeBlock`：
+相对当前激活容器缩进至少 4 列（或 1 个 tab）起块，逐行剥离容器前缀与 4 列缩进，保留中间空行并丢弃尾部空行；
+不能中断普通段落。为避免误伤硬盘上既有文件或 Agent 输出的中文首行缩进散文（常用四个半角空格或全角空格 `　　` 开头），
+当四格缩进块的第一行首个非空白字符是中日韩文字或全角/中文标点时，按普通段落解析（顶层保留行首空白，列表等容器内的续段在剥离容器缩进后不留多余空白）；其余（ASCII 代码等）仍按 `CodeBlock` 解析。
+编辑器写出端对含行首空白的段落使用数字字符引用（`&#x20;` / `&#x09;`）保护首个空白，确保任意行首空格、Tab 与块起始符组合写出再读均保持 `BaseBlock` 与原文不变。
+在平铺文档模型中，带 4+ 前导空格的独立列表项（如 `    - 项`）仍优先按 `ListItemBlock` 解析，以保证深层列表单块修订与写出再读稳定；
+普通嵌套引用（如 `> > 内层`、`>> 两层`）只剥离最外层 `>`、保留内层 `>` 原文以避免写出丢层级，而嵌套引用内的围栏/缩进代码块仍按完整容器栈剥离全部外层 `>` 前缀。
+
 块事件采用编辑器文本合同：结尾至多去掉一个行分隔 LF，导出时由 serializer 补回；
 不能使用 trim，也不能把代码中的 Markdown、HTML comment 或 citation 解释为文档结构。
 围栏拼写和附加 info 元数据不进入持久化 schema，承诺 canonical 内容等价，不承诺源码逐字复原。
-此规则不扩展现有列表/引用容器解析能力，也不代表整个解析器通过 CommonMark conformance。
+任意 chunk 切分边界下产出相同的事件序列；此规则仍不代表整个解析器通过完整 CommonMark conformance。
 
 ## 行内样式合同
 

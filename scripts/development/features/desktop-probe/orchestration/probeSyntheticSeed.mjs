@@ -8,7 +8,7 @@ const cliRoot = new URL('../../../../../apps/linnya-cli/src/orchestration/', imp
 const seedManifestFile = root => join(root, 'synthetic-seed.json');
 const projectName = 'Probe Explore 001';
 
-async function openSeedCommandClient(session) {
+export async function openSeedCommandClient(session) {
   const { runCli } = await tsImport('./runCli.ts', cliRoot.href);
   const { createConversationControlConnection } = await tsImport('./createConversationControlConnection.ts', cliRoot.href);
   const client = await createConversationControlConnection({ connectionFile: session.connectionFile }).connect();
@@ -60,21 +60,25 @@ export async function createSyntheticSeed(name, size, projectCount, connect) {
       projects.push({ label, id: project.project_id });
     }
     projects.reverse();
-    const files = ['editor', 'chat', 'slides'].includes(size) ? [] : sampleDocuments(size);
+    const files = ['editor', 'chat', 'slides', 'canvas'].includes(size) ? [] : sampleDocuments(size);
     for (const [path, content] of files) {
       await cli('tools', 'call', 'write_file', '--project', projects[0].id,
         '--args-json', JSON.stringify({ locator: `workspace:/${path}`, content }));
     }
     let chat;
     let editor;
+    let canvas;
     let slides;
     let manifestWrites;
-    if (['editor', 'chat', 'slides'].includes(size)) {
+    if (['editor', 'chat', 'slides', 'canvas'].includes(size)) {
       const { cdp } = await connect(name);
       try {
         if (size === 'chat') {
           const { createChatSeed } = await import('./probeChatSeed.mjs');
           chat = await createChatSeed(cli, session, projects[0].id, cdp);
+        } else if (size === 'canvas') {
+          const { createCanvasSeed } = await import('./probeCanvasSeed.mjs');
+          canvas = await createCanvasSeed(cli, session, projects[0].id, cdp);
         } else if (size === 'slides') {
           const { createSlidesSeed } = await import('./probeSlidesSeed.mjs');
           ({ ids: slides, writes: manifestWrites } = await createSlidesSeed(cli, session, projects[0].id, cdp));
@@ -87,8 +91,8 @@ export async function createSyntheticSeed(name, size, projectCount, connect) {
       }
     }
     manifest = {
-      version: 1, size, projectCount, chat, editor, slides, slidesWrites: manifestWrites,
-      documents: chat ? 1 : editor ? Object.keys(editor).length : slides ? Object.keys(slides).length : files.length,
+      version: 1, size, projectCount, chat, editor, canvas, slides, slidesWrites: manifestWrites,
+      documents: canvas ? Object.keys(canvas).length : chat ? 1 : editor ? Object.keys(editor).length : slides ? Object.keys(slides).length : files.length,
       primary: { name: projectName, id: projects[0].id }, projects,
     };
   } finally {

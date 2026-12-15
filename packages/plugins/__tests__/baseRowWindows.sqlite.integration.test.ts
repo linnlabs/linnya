@@ -360,7 +360,7 @@ it('moves a selection across a page boundary and recycles up to 500 rows in one 
   const p = await legacyBaseWorkspace();
   try {
     const { createSemanticRecordPort } = await import('@plugin/backend/semanticRecords');
-    const records = createSemanticRecordPort(p.db, p.projectId),
+    const records = createSemanticRecordPort(p.hookDb, p.projectId),
       containerId = p.tableId;
     const seed = (table: string, offset: number, length: number) => {
       const batch = records.writeBatch(

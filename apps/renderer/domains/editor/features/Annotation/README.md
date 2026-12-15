@@ -143,26 +143,13 @@ const idealLeft = blockRect.right - layerRect.left + handleRightOffset + panelGa
 
 ## 3. 性能优化策略
 
-在拥有大量批注的文档中，频繁的滚动事件可能导致性能问题。我们采用了两种关键技术来确保滚动体验的绝对流畅。
+### 3.1. 滚动时按摆法调度
 
-### 3.1. `requestAnimationFrame`：平滑渲染
+`EditorContext.vue` 只在列模式下按帧合并滚动引起的布局请求。卡片模式没有批注列，`AnnotationPopover` 通过图标锚点跟随滚动，图标离开窗格时关闭。不要为滚动中的卡片计算全文面板位置。切回列模式后，`BlockChromeHostAnnotationPanel.vue` 会等面板挂进当前编辑器的浮层，再请求一次完整布局。
 
-所有由滚动事件触发的位置重算请求 (`recalculateAllPositions`) 都被包裹在 `requestAnimationFrame` (rAF) 中。
+### 3.2. 可见性过滤的边界
 
-*   **作用**：`rAF` 将多次高频的滚动事件回调合并为一次，并安排在浏览器下一次重绘之前执行。
-*   **优点**：
-    *   **避免布局抖动**：防止在一帧内进行多次无效的计算和DOM读写。
-    *   **提升流畅度**：确保动画（滚动）与浏览器的渲染周期同步，减少卡顿和掉帧。
-
-### 3.2. `IntersectionObserver`：增量计算
-
-这是最大程度优化性能的关键。我们不再在滚动时计算所有面板的位置，而只计算**当前可见**的。
-
-*   **工作原理**：我们使用 `IntersectionObserver` 来高效地监听所有带批注的文本块 (`.root-block-outer`)。Observer 在第一个 owner block 真正挂载时才创建，root 取当前 Editor 最近的 `.editor-shell`，而不是初始化阶段的全局第一个 shell。它会维护一个 `visibleBlockIds` 集合，其中只包含当前在视口中可见的块 ID。
-*   **应用**：当 `recalculateAllPositions(false)` (滚动模式) 被调用时，它会先用 `visibleBlockIds` 过滤一遍，**只为那些当前可见的批注面板执行位置计算和重叠避让**。
-*   **效果**：这极大地减少了滚动时的计算量。无论文档有多长、批注有多少，计算开销都只与当前屏幕上可见的批-注数量成正比，确保了在极端情况下的高性能表现。
-
-在需要全局更新的场景（如拖拽移动块），我们会调用 `recalculateAllPositions(true)`，此时会临时跳过 `IntersectionObserver` 过滤，以确保整个文档的批注布局正确无误。
+`IntersectionObserver` 在第一个所属块挂载后通过 `resolveEditorScrollRoot` 取当前 Editor 的滚动容器为根，维护 `visibleBlockIds`。列模式的滚动刷新只在初步位置计算时按该集合过滤，随后仍需按文档顺序对所有面板执行重叠避让。拖拽等需要重置理想位置的场景也要全量更新。批注密集时，全局避让的成本随批注总数增长。
 
 ### 3.3. 与编辑器虚拟化的关系：当前不建议继续下钻改造
 
@@ -299,7 +286,9 @@ Annotation/
 │   ├── PanelFinder.js
 │   └── AnnoLayoutManager.js
 ├── definitions/
-│   └── annotationLayout.ts         # 摆法、尺寸常量、图标状态
+│   ├── annotationLayout.ts         # 摆法、尺寸常量、图标状态
+│   ├── annotationEditorEvents.ts   # 快捷键、段落菜单经 Editor 事件请求新建批注
+│   └── annotationShortcut.ts       # 新建批注的按键与菜单标注
 ├── functions/
 │   └── resolveAnnotationLayout.ts  # 摆法判断、列宽分档、图标状态
 ├── ui/

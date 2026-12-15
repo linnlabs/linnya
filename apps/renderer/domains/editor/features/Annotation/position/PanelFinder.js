@@ -6,6 +6,8 @@
  * 专注于查找DOM中的批注面板元素和相关元素
  */
 
+import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScrollRoot';
+
 export function createPanelFinder(editor) {
   const escapeCssAttributeValue = (value) => {
     if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
@@ -17,8 +19,7 @@ export function createPanelFinder(editor) {
   /**
    * 读取当前 Annotation 实例所属的 ProseMirror DOM。
    *
-   * 中文说明：WorkspaceStage 外层和 Markdown Document Surface 内层都可能存在
-   * `.editor-shell/.scroll-content-wrapper`。所有查询必须从当前 editor owner 向外或
+   * 中文说明：场景和文档都包含 `.scroll-content-wrapper`。所有查询必须从当前 editor owner 向外或
    * 向内解析，禁止回退到 document 全局查询，否则右侧 pane 会把外层横向偏移重复计算。
    */
   const findEditorRoot = () => {
@@ -81,7 +82,7 @@ export function createPanelFinder(editor) {
    * @returns {Element|null} - 编辑器滚动容器元素或null
    */
   const findEditorShell = () => {
-    const editorShell = findEditorRoot()?.closest('.editor-shell');
+    const editorShell = resolveEditorScrollRoot(editor);
     if (!editorShell) {
       console.error('[PanelFinder] findEditorShell: 当前 editor 未挂载到 .editor-shell');
       return null;

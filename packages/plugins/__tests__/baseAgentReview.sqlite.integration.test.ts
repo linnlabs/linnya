@@ -1,3 +1,4 @@
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { agentReviewRecordsMigration } from '../base/src/backend/features/agentReview';
 import { createAgentChangeRecorder } from '../base/src/backend/features/agentReview/orchestration/recordAgentChanges';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
@@ -25,7 +26,7 @@ it('orders a set of review records using the view filter and displayed group ord
   onTestFinished(p.close);
   const { db, tableId: containerId, projectId } = p;
   const source = createBaseRows()(db, projectId).source;
-  const port = createSemanticRecordPort(db, projectId);
+  const port = createSemanticRecordPort(p.hookDb, projectId);
   const rankField = changeColumn(db, projectId, {
     kind: 'create',
     containerId,
@@ -96,7 +97,7 @@ it('reviews actual Agent changes by conversation and executor across committed r
   const notify = vi.spyOn(push, 'broadcastRendererPluginMessage').mockImplementation(() => {});
   onTestFinished(() => notify.mockRestore());
   const { db, tableId: table, projectId, context, plugin } = p;
-  const port = createSemanticRecordPort(db, projectId);
+  const port = createSemanticRecordPort(p.hookDb, projectId);
   const [title, notes, date] = ['标题', '备注', '期限'].map(name => {
     const result = changeColumn(db, projectId, {
       kind: 'create',
@@ -319,7 +320,7 @@ it('preserves old review groups, counts, and viewed cells through the split-tabl
   };
   p.db.prepare('INSERT INTO base_agent_review_groups VALUES (?,?,?,?)')
     .run(p.tableId, group.id, 'old-source', JSON.stringify(group));
-  createWorkspaceWriteTransaction(p.db, () => agentReviewRecordsMigration.up(p.db))();
+  createWorkspaceWriteTransaction(p.db, () => agentReviewRecordsMigration.up(adaptPluginMigrationDatabase(p.db)))();
   const request = (message: object) =>
     handleAgentReview({ getServices: () => p.context }, {}, { containerId: p.tableId, ...message });
   expect(baseAgentGroupSummariesSchema.parse(request({ op: 'list' }))).toMatchObject([

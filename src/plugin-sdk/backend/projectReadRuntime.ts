@@ -33,7 +33,7 @@ export function getPluginProjectReadPort(): PluginProjectReadPort {
   };
 }
 
-export type { ProjectAgentEntry } from '@linnya/plugin-host-contract/backend/projectReadRuntime';
+export type { PluginProjectReadPort, ProjectAgentEntry } from '@linnya/plugin-host-contract/backend/projectReadRuntime';
 
 export function listProjectAgents(projectId: string): readonly ProjectAgentEntry[] {
   return readProjectAgents(getDatabaseService().getDb(), projectId);

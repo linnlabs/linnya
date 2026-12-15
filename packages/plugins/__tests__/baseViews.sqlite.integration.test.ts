@@ -63,7 +63,7 @@ it('persists independent view layouts and reads a bounded, filtered reference wi
         }))
       ).kind
     ).toBe('written');
-    const small = readSmallTable(db, tableId, p.open, 'review');
+    const small = readSmallTable(p.hookDb, tableId, p.open, 'review');
     expect(small.total).toBe(11);
     expect(small.rows).toEqual(
       Array.from({ length: 8 }, (_, i) => [`供应商${10 - i}`, (10 - i).toFixed(2)])
@@ -80,7 +80,7 @@ it('persists independent view layouts and reads a bounded, filtered reference wi
     });
     // sourceKey 是任务交付回执比对“交付后是否改过”用的版本标记，只读投影必须带出。
     expect(
-      hook.readVfsContent({ db, nodeId: tableId, nodeName: '报价', nodePath: '报价.base' })
+      hook.readVfsContent({ db: p.hookDb, nodeId: tableId, nodeName: '报价', nodePath: '报价.base' })
         ?.metadata
     ).toEqual({ readOnlyProjection: true, sourceKey: expect.any(String) });
     expect(() =>
@@ -96,7 +96,7 @@ it('persists independent view layouts and reads a bounded, filtered reference wi
     const [original, copy] = readLayout(db, tableId).views;
     expect(copy).toEqual({ ...original, id: 'copy', name: '复核副本' });
     edit(4, { kind: 'remove', id: 'review' });
-    expect(readSmallTable(db, tableId, p.open, 'copy')).toMatchObject({
+    expect(readSmallTable(p.hookDb, tableId, p.open, 'copy')).toMatchObject({
       total: small.total,
       rows: small.rows,
     });
@@ -166,7 +166,7 @@ it('opens historical view conditions without rewriting their stored intent and u
       patch: { rowHeight: 56 },
     });
     const { readStoredContent } = await import('../base/src/backend/features/baseDocument/content');
-    expect(readStoredContent(db, tableId)).toMatchObject({
+    expect(readStoredContent(p.hookDb, tableId)).toMatchObject({
       views: [{ filter, group, rowHeight: 56 }],
     });
     editLayout(db, projectId, tableId, initial.revision + 1, {
@@ -177,7 +177,7 @@ it('opens historical view conditions without rewriting their stored intent and u
         group: null,
       },
     });
-    expect(readStoredContent(db, tableId)).toMatchObject({
+    expect(readStoredContent(p.hookDb, tableId)).toMatchObject({
       views: [{ filter: valid, group: null }],
     });
     expect(view().invalidReferences).toBeUndefined();

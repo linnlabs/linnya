@@ -101,7 +101,9 @@ function areWindowsEqual(left: readonly string[], right: readonly string[]): boo
 
 function resolveWindowEdgeGuard(windowBlockCount: number): number {
   const safeWindowCount = Math.max(1, windowBlockCount)
-  const preferredGuard = Math.max(6, Math.floor(safeWindowCount * 0.16))
+  // 锚点在视口中间。混排文档一屏可见约 14 块，原先 16% 的余量刚够半屏，
+  // 下一个滚轮事件送达时，视口下沿就已越过有正文的部分。
+  const preferredGuard = Math.max(6, Math.floor(safeWindowCount / 3))
   const maxUsefulGuard = Math.max(1, Math.floor((safeWindowCount - 1) / 2))
   return Math.min(preferredGuard, maxUsefulGuard)
 }
@@ -141,15 +143,16 @@ export function selectStableWindowAroundAnchor(params: {
     }
   }
 
-  // 中文说明：anchor 碰到安全边界后，只把窗口平移到刚好恢复安全余量。
-  // 这比重新居中更适合连续滚动：每轮只替换本次滚动跨过的一小段，避免 50+ 个块的批量 mount/unmount 尖峰。
+  // 每次只挪一块会让连续滚动的每一帧都重挂节点并重算相邻块样式。
+  // 一次预取一小段，同时在另一端留下安全余量，避免下一帧反向换回。
+  const minimumShift = Math.max(1, Math.min(16, safeWindowCount - 2 * edgeGuard))
   let shiftedFirstIndex = firstIndex
   if (!hasEnoughHeadroomAfter) {
-    const requiredForwardShift = anchorIndex - (lastIndex - edgeGuard)
-    shiftedFirstIndex = firstIndex + Math.max(1, requiredForwardShift)
+    // 首屏估高修正后窗口可能变大，应先扩展尾部，避免直接跳过仍在视口里的块。
+    shiftedFirstIndex = Math.max(lastIndex + minimumShift, anchorIndex + edgeGuard) - safeWindowCount + 1
   } else if (!hasEnoughHeadroomBefore) {
     const requiredBackwardShift = (firstIndex + edgeGuard) - anchorIndex
-    shiftedFirstIndex = firstIndex - Math.max(1, requiredBackwardShift)
+    shiftedFirstIndex = firstIndex - Math.max(minimumShift, requiredBackwardShift)
   }
 
   const maxStartIndex = Math.max(0, params.blockIds.length - safeWindowCount)
@@ -255,6 +258,16 @@ export function selectVisibleRenderWindow(params: {
         anchorBlockId: params.anchorBlockId,
         source: 'dom-anchor',
       }
+    }
+  }
+
+  // 首开尚未命中 DOM 时，文首窗口的起点已经确定。直接用估高算出的窗口容量，
+  // 避免扫描全文后又按像素截短，卸掉刚挂好的首批正文，第一屏滚动时再挂回来。
+  if (params.viewportTop === 0) {
+    return {
+      blockIds: params.blockIds.slice(0, params.maxWindowBlockCount),
+      anchorBlockId: null,
+      source: 'height-cache',
     }
   }
 

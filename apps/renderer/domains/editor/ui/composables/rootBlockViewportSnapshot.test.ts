@@ -69,6 +69,25 @@ describe('rootBlockViewportSnapshot', () => {
     expect(collectNearViewportRootBlockIds(root, null)).toEqual(['first', 'second']);
   });
 
+  it('在命中范围内跳过重复采样，首列落空和跨块后仍按原顺序收集', () => {
+    const root = document.createElement('div');
+    const first = createRootBlock('first');
+    const second = createRootBlock('second');
+    root.append(first, second);
+    setRect(root, { top: 0, bottom: 200 });
+    setRect(first, { top: 0, bottom: 100 });
+    setRect(second, { top: 100, bottom: 200 });
+    const hitTest = vi.fn((x: number, y: number) => {
+      if (y >= 100) return [second];
+      return x < 50 ? [] : [first];
+    });
+    Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: hitTest });
+
+    expect(collectNearViewportRootBlockIds(root, null)).toEqual(['first', 'second']);
+    // 首块探测两次，跨到第二块才重新探测。行间距变化不应反复测同一块。
+    expect(hitTest).toHaveBeenCalledTimes(3);
+  });
+
   it('does not measure every root block when browser point sampling is available', () => {
     const root = document.createElement('div');
     const visible = createRootBlock('visible');

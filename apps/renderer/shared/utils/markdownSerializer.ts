@@ -11,8 +11,11 @@ import {
 } from '@app/schemas'
 import {
   compareMarkdownInlineMarkPriority,
+  escapeMarkdownBlockStart,
   escapePipeTableCell,
   getMarkdownInlineMarkPriority,
+  protectMarkdownLeadingWhitespace,
+  protectQuoteLeadingWhitespace,
 } from '@linnya/markdown-domain/editing'
 
 // 类型定义
@@ -360,6 +363,25 @@ function selectCodeBlockFence(language: string, content: string): string {
   return marker.repeat(fenceLength)
 }
 
+function renderProtectedInline(
+  state: MarkdownSerializerState,
+  node: ProsemirrorNode,
+  fromBlockStart: boolean,
+  transform: (rendered: string) => string,
+): void {
+  const stateLike = state as unknown as OrderedMarkMarkdownSerializerState & {
+    options?: MarkdownSerializerOptionsLike
+  }
+  if (stateLike.options?.escapeSpecialChars === false) {
+    state.renderInline(node, fromBlockStart)
+    return
+  }
+  const start = stateLike.out.length
+  state.renderInline(node, fromBlockStart)
+  const rendered = stateLike.out.slice(start)
+  stateLike.out = stateLike.out.slice(0, start) + transform(rendered)
+}
+
 function renderListItem(state: MarkdownSerializerState, node: ProsemirrorNode, continueList: boolean) {
   const lineBreakStyle = getLineBreakStyle(state)
 
@@ -379,7 +401,11 @@ function renderListItem(state: MarkdownSerializerState, node: ProsemirrorNode, c
     state.write(`${node.attrs.marker === '+' || node.attrs.marker === '*' ? node.attrs.marker : '-'} `)
   }
 
-  state.renderInline(node)
+  if (lineBreakStyle === 'newline') {
+    state.renderInline(node)
+  } else {
+    renderProtectedInline(state, node, true, protectMarkdownLeadingWhitespace)
+  }
 
   if (lineBreakStyle === 'newline') {
     state.write('\\n')
@@ -437,8 +463,8 @@ const nodes: { [key: string]: NodeSerializer } = {
       return
     }
 
-    // 默认行为：类似于段落
-    state.renderInline(node)
+    // 默认行为：类似于段落；与后端序列化器共用行首空白与块起始符保护规则。
+    renderProtectedInline(state, node, true, escapeMarkdownBlockStart)
     state.closeBlock(node)
   },
   headingBlock(state, node) {
@@ -447,7 +473,11 @@ const nodes: { [key: string]: NodeSerializer } = {
     // 根据 level 属性生成对应数量的 '#'
     state.write(state.repeat('#', node.attrs.level) + ' ')
     // “## ”之后不再是行首，“1. 背景”这类标题不需要写成“1\\. 背景”。
-    state.renderInline(node, false)
+    if (lineBreakStyle === 'newline') {
+      state.renderInline(node, false)
+    } else {
+      renderProtectedInline(state, node, false, protectMarkdownLeadingWhitespace)
+    }
 
     if (lineBreakStyle === 'newline') {
       // "newline" 模式：使用字面量分隔符
@@ -461,7 +491,12 @@ const nodes: { [key: string]: NodeSerializer } = {
     const lineBreakStyle = getLineBreakStyle(state)
 
     state.write('> ')
-    state.renderInline(node)
+    // “> ”之后保留内层 `>`（嵌套引用），仅保护行首空白与会被误判为缩进代码的四格前缀。
+    if (lineBreakStyle === 'newline') {
+      state.renderInline(node, false)
+    } else {
+      renderProtectedInline(state, node, false, protectQuoteLeadingWhitespace)
+    }
 
     if (lineBreakStyle === 'newline') {
       state.write('\\n\\n')
@@ -480,10 +515,10 @@ const nodes: { [key: string]: NodeSerializer } = {
       state.write(node.textContent.replace(/\n/g, '\\n')) // 将代码中的换行也转为字面量
       state.write('\\n' + fence + '\\n\\n')
     } else {
-      // 标准模式
+      // 标准模式：与后端 markdownJsonSerializer 一致，固定写一个结构性换行以保留代码尾部空行。
       state.write(fence + language + '\n')
       state.text(node.textContent, false)
-      state.ensureNewLine()
+      state.write('\n')
       state.write(fence)
       state.closeBlock(node)
     }
@@ -721,8 +756,12 @@ export interface MarkdownExportSettings {
   labels?: MarkdownSerializerLabels
 }
 
-/** 正文里字面写出的标签和实体（`<b>`、`&amp;`）。库默认不转义它们，读回时会变成格式或别的字符；后端序列化也转义这两类。 */
-const LITERAL_HTML_PATTERN = /<(?=[!/?a-zA-Z])|&(?=(?:#\d+|#x[\da-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);)/g
+/**
+ * 正文里字面写出的标签、实体（`<b>`、`&amp;`），以及 `prosemirror-markdown` 按 `\w` 漏转义的连续下划线中间字符
+ * （`___` 会被库转成 `\__\_`，多行相逢时中间 `_` 会配对成斜体吞字）；后端序列化也转义这些字符。
+ */
+const LITERAL_HTML_PATTERN =
+  /<(?=[!/?a-zA-Z])|&(?=(?:#\d+|#x[\da-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);)|(?<=_)_(?=_|\\_)/g
 
 // 创建具有设置的序列化器工厂函数
 export function createMarkdownSerializer(settings: MarkdownExportSettings = {}) {
