@@ -8,7 +8,7 @@ import type { ParsedNode } from 'stream-markdown-parser';
  * 非追加更新（编辑、重试替换、最终纠正）不复用，避免旧节点遮蔽真实语义变化。
  *
  * 正文从“流式”变成“已写完”时，最后一个顶层块的 raw 可能没变、内容却不同：
- * 解析器只在整段正文的最末尾按“正在打字”显示半成品标记（如未闭合的 `**` 先显示为加粗），
+ * 解析器只在整段正文的最末尾按“正在打字”处理半成品标记（如未闭合的公式先显示为加载中），
  * 写完后要按原文显示。所以这一刻最后一块只有结构完全相同才复用。
  */
 export function reconcileStreamingMarkdownNodes(input: {

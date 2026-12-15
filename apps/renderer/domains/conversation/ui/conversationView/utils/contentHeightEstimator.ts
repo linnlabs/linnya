@@ -324,7 +324,7 @@ function estimateMarkdownContent(content: string, widthPx: number): Pick<CachedC
   // 解析出错时与渲染器一样按块退回原文估高；错误日志由渲染器记录，这里不重复记。
   const nodes = parseMarkdownWithBlockFallback(
     content,
-    block => parseMarkdownToStructure(block, markdown, { requireClosingStrong: true }),
+    block => parseMarkdownToStructure(block, markdown, { final: true }),
     () => {},
   );
   return {

@@ -16,7 +16,7 @@ export interface ConversationMarkdownRenderContext {
   readonly fadeNewText?: boolean;
   /** 淡入时，文字节点挂载时的整段文本是否也淡入（渲染器初次提交之后才长出来的节点）。 */
   readonly fadeInitialText?: boolean;
-  /** contentComplete：这段正文是否已写完（见 stream-markdown-parser 的 requireClosingStrong）。 */
+  /** contentComplete：这段正文是否已写完（对应 stream-markdown-parser 的 final）。 */
   readonly parseMarkdown: (content: string, contentComplete: boolean) => ParsedNode[];
   /** 对话轮次 ID（供引用 transfer DOM 标注归属）。 */
   readonly turnId?: string;

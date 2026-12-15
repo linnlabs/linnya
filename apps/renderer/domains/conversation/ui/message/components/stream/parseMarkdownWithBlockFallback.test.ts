@@ -8,7 +8,7 @@ const md = getMarkdown('block-fallback-test');
 /** 模拟解析器在某一块上抛错：含 `BOOM` 的块抛错，其余照常解析。 */
 function parseFailingOn(markdown: string, isLastBlock: boolean): ParsedNode[] {
   if (markdown.includes('BOOM')) throw new TypeError('boom');
-  return parseMarkdownToStructure(markdown, md, { requireClosingStrong: !isLastBlock });
+  return parseMarkdownToStructure(markdown, md, { final: !isLastBlock });
 }
 
 describe('parseMarkdownWithBlockFallback', () => {
@@ -34,7 +34,7 @@ describe('parseMarkdownWithBlockFallback', () => {
   });
 
   it('parses the whole message once when nothing fails', () => {
-    const parse = vi.fn((markdown: string) => parseMarkdownToStructure(markdown, md, { requireClosingStrong: true }));
+    const parse = vi.fn((markdown: string) => parseMarkdownToStructure(markdown, md, { final: true }));
     const onFailure = vi.fn();
 
     parseMarkdownWithBlockFallback('一段\n\n两段', parse, onFailure);

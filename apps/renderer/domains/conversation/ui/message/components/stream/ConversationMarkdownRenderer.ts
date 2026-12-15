@@ -509,12 +509,11 @@ export default defineComponent({
   setup(props) {
     const renderScheduling = inject(CONVERSATION_RENDER_SCHEDULING_PORT_KEY, null)
     // 同一个渲染实例复用同一个 md 对象，避免频繁 new
-    const md = getMarkdown('conversation-message', {
-      // 文件 locator 仍由 Conversation resource-link owner 做结构与权限校验；解析器只负责保留 AST。
-      allowedLinkProtocols: ['workspace', 'conversation', 'file'],
-    })
-    // contentComplete=false 时，解析器只把整段正文最末尾的半成品标记按“正在打字”显示；
-    // 写完的正文必须传 true，否则末尾的 `2**32`、`a<b` 之类会被当成没写完。
+    // 链接协议用上游默认校验：拦下 javascript:、vbscript:、data: 等危险链接，workspace:、conversation:、
+    // file: 照常产出链接节点；文件 locator 再由 Conversation resource-link owner 做结构与权限校验。
+    const md = getMarkdown('conversation-message')
+    // final=false 时，上游把文末的半成品标记（未闭合的链接、公式、代码等）按“正在打字”处理；
+    // 写完的正文必须传 final=true，否则末尾的 `2**32`、`价格是 5$` 之类会被当成没写完。
     // 解析抛错时只让出错的块按原文显示；流式中同一个错误每 50ms 会重现一次，只记一条日志。
     let lastLoggedParseError = ''
     const parseMarkdown = (markdown: string, contentComplete: boolean) => parseMarkdownWithBlockFallback(
@@ -522,7 +521,7 @@ export default defineComponent({
       (block, isLastBlock) => parseMarkdownToStructure(block, md, {
         customHtmlTags: ['details', 'summary', 'u'],
         preTransformTokens: normalizeSoftbreakTokens,
-        requireClosingStrong: contentComplete || !isLastBlock,
+        final: contentComplete || !isLastBlock,
       }),
       (failure) => {
         const errorText = String(failure.error)
