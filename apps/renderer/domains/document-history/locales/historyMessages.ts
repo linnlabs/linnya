@@ -1,4 +1,4 @@
-import { registerMessageCatalogs, useLocalization } from '@/app/localization';
+import { registerMessageCatalogs, unregisterMessageCatalogOwner, useLocalization } from '@/app/localization';
 
 const zh = {
   'history.title': '历史版本',
@@ -98,6 +98,9 @@ const en: Record<keyof typeof zh, string> = {
   'history.error.restore_failed': 'Restore failed. The current document was not replaced.',
 };
 registerMessageCatalogs({ owner: 'document-history', catalogs: { 'zh-CN': zh, 'en-US': en } });
+import.meta.hot?.dispose(() => {
+  unregisterMessageCatalogOwner('document-history');
+});
 export type HistoryMessageKey = keyof typeof zh;
 export function useHistoryMessages() {
   const locale = useLocalization();

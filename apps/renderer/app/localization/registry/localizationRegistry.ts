@@ -22,14 +22,10 @@ function assertNonEmpty(value: string, field: string): void {
 }
 
 function findConflictingOwner(
-  owner: string,
   locale: LinnyaLocale,
   key: string,
 ): string | null {
   for (const [registeredOwner, catalogs] of catalogsByOwner.entries()) {
-    if (registeredOwner === owner) {
-      continue;
-    }
     const catalog = catalogs.get(locale);
     if (catalog && Object.prototype.hasOwnProperty.call(catalog, key)) {
       return registeredOwner;
@@ -40,6 +36,9 @@ function findConflictingOwner(
 
 function validateCatalogContribution(contribution: MessageCatalogContribution): void {
   assertNonEmpty(contribution.owner, 'owner');
+  if (catalogsByOwner.has(contribution.owner)) {
+    throw new Error(`[localizationRegistry] owner 重复注册: ${contribution.owner}`);
+  }
 
   for (const locale of SUPPORTED_LINNYA_LOCALES) {
     const catalog = contribution.catalogs[locale];
@@ -49,7 +48,7 @@ function validateCatalogContribution(contribution: MessageCatalogContribution): 
 
     for (const key of Object.keys(catalog)) {
       assertNonEmpty(key, 'message key');
-      const conflictOwner = findConflictingOwner(contribution.owner, locale, key);
+      const conflictOwner = findConflictingOwner(locale, key);
       if (conflictOwner) {
         throw new Error(
           `[localizationRegistry] message key 冲突: ${locale}/${key} (${conflictOwner} / ${contribution.owner})`,

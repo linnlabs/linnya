@@ -3,7 +3,7 @@ import { createApp, h, nextTick } from 'vue';
 import { createPinia } from 'pinia';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { WorkspaceMutationEvent } from '@app/schemas';
-import { registerMessageCatalogs } from '@/app/localization';
+import { registerMessageCatalogs, unregisterMessageCatalogOwner } from '@/app/localization';
 import type { PresentationRenderModel } from '@plugin/slides/shared/renderModel';
 import { readDocumentReference } from '@plugin/renderer/documentReferences';
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
@@ -19,6 +19,7 @@ vi.mock('../../slideRasterization', () => ({
   renderSlideRasterToImageBitmap: raster.render,
 }));
 afterEach(() => {
+  unregisterMessageCatalogOwner(SLIDES_PREVIEW_MESSAGES.owner);
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });

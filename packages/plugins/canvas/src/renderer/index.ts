@@ -1,6 +1,6 @@
 import { defineAsyncComponent, type Component } from 'vue';
 import type { RendererPluginContribution } from '@plugin/renderer/pluginContribution';
-import { registerMessageCatalogs } from '@app/localization';
+import { registerMessageCatalogs, unregisterMessageCatalogOwner } from '@app/localization';
 import {
   registerSettingsContribution,
   unregisterSettingsContribution,
@@ -104,6 +104,7 @@ export const rendererPlugin: RendererPluginContribution = {
     stopPreferences?.();
     stopPreferences = null;
     unregisterSettingsContribution(CANVAS_SETTINGS_ID);
+    unregisterMessageCatalogOwner(CANVAS_MESSAGE_CATALOG.owner);
   },
   documentTypes: [
     {

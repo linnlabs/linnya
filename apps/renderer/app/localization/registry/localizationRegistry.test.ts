@@ -62,4 +62,54 @@ describe('localizationRegistry', () => {
       },
     })).toThrow('message key 冲突');
   });
+
+  it('rejects duplicate owner registration without overwriting existing messages', () => {
+    registerMessageCatalogs({
+      owner: 'slides.panel',
+      catalogs: {
+        'zh-CN': {
+          'slides.panel.title': '演示文稿',
+        },
+        'en-US': {
+          'slides.panel.title': 'Slides',
+        },
+      },
+    });
+
+    expect(() => registerMessageCatalogs({
+      owner: 'slides.panel',
+      catalogs: {
+        'zh-CN': {
+          'slides.panel.other': '其他',
+        },
+      },
+    })).toThrow('owner 重复注册: slides.panel');
+
+    expect(resolveRegisteredMessage('zh-CN', 'slides.panel.title')).toBe('演示文稿');
+    expect(resolveRegisteredMessage('en-US', 'slides.panel.title')).toBe('Slides');
+    expect(resolveRegisteredMessage('zh-CN', 'slides.panel.other')).toBeNull();
+  });
+
+  it('allows re-registering an owner after unregistering it first', () => {
+    registerMessageCatalogs({
+      owner: 'slides.panel',
+      catalogs: {
+        'en-US': {
+          'slides.panel.title': 'Old title',
+        },
+      },
+    });
+
+    unregisterMessageCatalogOwner('slides.panel');
+    registerMessageCatalogs({
+      owner: 'slides.panel',
+      catalogs: {
+        'en-US': {
+          'slides.panel.title': 'New title',
+        },
+      },
+    });
+
+    expect(resolveRegisteredMessage('en-US', 'slides.panel.title')).toBe('New title');
+  });
 });

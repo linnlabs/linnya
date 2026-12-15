@@ -1,11 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { useSlidesStore } from '../features/documentRuntime';
 import { useSlidesDocumentRuntime } from '../features/documentRuntime/orchestration/useSlidesDocumentRuntime';
 import { makePresentationView } from '../../shared/presentationViewSnapshot/testing/viewFixture';
 import { ViewVersionMismatchError } from '../features/documentRuntime/definitions/viewVersionMismatchError';
 import { DOCUMENT_RUNTIME_MESSAGES } from '../features/documentRuntime/definitions/documentRuntimeMessages';
-import { registerMessageCatalogs, useLocalizationStore } from '@/app/localization';
+import {
+  registerMessageCatalogs,
+  unregisterMessageCatalogOwner,
+  useLocalizationStore,
+} from '@/app/localization';
 
 const read = vi.hoisted(() => vi.fn());
 vi.mock('../features/documentRuntime/orchestration/readPresentationView', () => ({ readPresentationView: read }));
@@ -17,6 +21,7 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 
 describe('document snapshot installation', () => {
   beforeEach(() => { setActivePinia(createPinia()); read.mockReset(); });
+  afterEach(() => { unregisterMessageCatalogOwner(DOCUMENT_RUNTIME_MESSAGES.owner); });
   it('installs navigation and model together, preserving the latest user selection during refresh', async () => {
     const next = deferred<ReturnType<typeof candidate>>();
     read.mockResolvedValueOnce(candidate()).mockReturnValueOnce(next.promise);
