@@ -52,6 +52,7 @@ import { useStreamingRevealContent } from './useStreamingRevealContent'
 import { createMarkdownParseDebug } from './markdownParseDebug'
 import { createMarkdownParseScheduler, type MarkdownParseInput } from './createMarkdownParseScheduler'
 import { reconcileStreamingMarkdownNodes } from './reconcileStreamingMarkdownNodes'
+import { parseMarkdownWithBlockFallback } from './parseMarkdownWithBlockFallback'
 import ConversationResourceLinkNode from '../../../../features/resource-link/ui/ConversationResourceLinkNode.vue'
 import { isMarkdownFileLocatorCandidate } from '../../../../features/resource-link/functions/normalizeMarkdownFileLocatorHref'
 import { CONVERSATION_RENDER_SCHEDULING_PORT_KEY } from '../../../../definitions/conversationRenderScheduling'
@@ -514,11 +515,29 @@ export default defineComponent({
     })
     // contentComplete=false 时，解析器只把整段正文最末尾的半成品标记按“正在打字”显示；
     // 写完的正文必须传 true，否则末尾的 `2**32`、`a<b` 之类会被当成没写完。
-    const parseMarkdown = (markdown: string, contentComplete: boolean) => parseMarkdownToStructure(markdown, md, {
-      customHtmlTags: ['details', 'summary', 'u'],
-      preTransformTokens: normalizeSoftbreakTokens,
-      requireClosingStrong: contentComplete,
-    })
+    // 解析抛错时只让出错的块按原文显示；流式中同一个错误每 50ms 会重现一次，只记一条日志。
+    let lastLoggedParseError = ''
+    const parseMarkdown = (markdown: string, contentComplete: boolean) => parseMarkdownWithBlockFallback(
+      markdown,
+      (block, isLastBlock) => parseMarkdownToStructure(block, md, {
+        customHtmlTags: ['details', 'summary', 'u'],
+        preTransformTokens: normalizeSoftbreakTokens,
+        requireClosingStrong: contentComplete || !isLastBlock,
+      }),
+      (failure) => {
+        const errorText = String(failure.error)
+        if (errorText === lastLoggedParseError) return
+        lastLoggedParseError = errorText
+        console.error('[ConversationMarkdownRenderer] Markdown 解析失败，出错的块按原文显示', {
+          turnId: props.turnId,
+          contentLength: markdown.length,
+          contentComplete,
+          failedBlocks: failure.failedBlocks,
+          totalBlocks: failure.totalBlocks,
+          error: failure.error,
+        })
+      },
+    )
 
     const nodes = shallowRef<ParsedNode[]>([])
     const citationDisplayState: ConversationMarkdownRenderContext['citationDisplayState'] = {
