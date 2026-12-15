@@ -30,7 +30,8 @@ import { useGridInlineCreation } from './useGridInlineCreation';
 import { useTableUndoHistory } from './useTableUndoHistory';
 import { getWorkspaceNavigationPort } from '@plugin/renderer/workspaceNavigation';
 import { listRelationTargetTables } from '../functions/gridLinkedRow';
-import { countTableRows } from '../../rowWindowTransport';
+import { countTableRows, readTableRowsById } from '../../rowWindowTransport';
+import { windowRowTitle } from '../functions/gridBatchSetValues';
 
 /**
  * 网格运行时薄装配层：按职责组合列布局、窗口缓存、视口滚动、选区键盘与就地编辑。
@@ -358,6 +359,13 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     translate: options.translate,
     countTableRows,
     focusCell: focusCellById,
+    // 标题列是布局里的第一列，与批量设置冲突提示同一取法。
+    readRowTitles: async rowIds => {
+      const titleColumnId = columnLayout.allColumnIds.value[0];
+      if (!titleColumnId) return new Map();
+      const rows = await readTableRowsById(containerIdRef.value, [titleColumnId], rowIds);
+      return new Map(rows.map(row => [row.rowId, windowRowTitle(row, titleColumnId)]));
+    },
     listRelationTables: columnId => listRelationTargetTables(options.table.value, columnId),
     // 目标表一定在本工作区的树上，项目由宿主按节点找，不用这里传。
     openRelationTable: table =>

@@ -101,6 +101,11 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   return formatGridMessage(props.translate, key, params);
 }
 
+/** 重复值所在行的称呼；标题列为空或该行已不在表里时用“未命名记录”。 */
+function duplicateRowTitle(rowId: string): string {
+  return props.dialog.uniqueDuplicateTitles?.get(rowId) ?? tGrid('base.grid.edit.untitledRecord');
+}
+
 function tFormat(key: ColumnFormatMessageKey): string {
   return formatColumnFormatMessage(props.translate, key);
 }
@@ -592,7 +597,21 @@ function onNameKeydown(event: KeyboardEvent): void {
           :key="sample.rowId"
           class="base-grid__type-preview-item"
         >
-          <span class="base-grid__unique-duplicate-value">{{ sample.value }}</span>
+          <span class="base-grid__unique-duplicate-text">
+            <span class="base-grid__unique-duplicate-value">{{ sample.value }}</span>
+            <span
+              v-if="dialog.uniqueDuplicateTitles"
+              class="base-grid__unique-duplicate-rows"
+              data-unique-duplicate-pair="true"
+            >
+              {{
+                tGrid('base.grid.column.unique.duplicatePair', {
+                  row: duplicateRowTitle(sample.rowId),
+                  other: duplicateRowTitle(sample.conflictId),
+                })
+              }}
+            </span>
+          </span>
           <BaseButton
             variant="plain"
             tone="accent"

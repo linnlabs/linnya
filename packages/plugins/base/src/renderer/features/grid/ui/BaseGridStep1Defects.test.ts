@@ -237,6 +237,7 @@ describe('Step 1 legacy defects verification', () => {
             agentEditable: true,
             unique: false,
             uniqueDuplicates: null,
+            uniqueDuplicateTitles: null,
             prefix: '',
             suffix: '',
             typeSettings: {},

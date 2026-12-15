@@ -19,6 +19,11 @@
   border-top: var(--border-width-hairline) solid var(--color-border-light);
 }
 
+/* 同一分区里第二个开关与上一条说明拉开距离，读起来是两项设置而不是一段说明。 */
+.base-grid__dialog-section > .base-grid__dialog-hint + .base-grid__format-switch-row {
+  margin-top: var(--space-2);
+}
+
 .base-grid__format-affix-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -79,8 +84,21 @@
 }
 
 /* 开启“不允许重复”失败时列出的重复值：值可能很长，截断后留出“定位”按钮。 */
-.base-grid__unique-duplicate-value {
+.base-grid__unique-duplicate-text {
+  display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.base-grid__unique-duplicate-rows {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.base-grid__unique-duplicate-value {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

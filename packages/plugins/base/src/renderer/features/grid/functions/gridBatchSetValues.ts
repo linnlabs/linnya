@@ -52,6 +52,16 @@ export function chunkBatchRows<T>(
   return chunks;
 }
 
+/** 行在标题列上给人看的文字：先用显示文字，再用原值；都没有时为 null，由调用方决定怎么称呼。 */
+export function windowRowTitle(row: BaseWindowRow, titleColumnId: string): string | null {
+  const pres = row.presentation?.[titleColumnId]?.text?.trim();
+  if (pres) return pres;
+  const raw = row.cells[titleColumnId];
+  if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim();
+  if (typeof raw === 'number' || typeof raw === 'boolean') return String(raw);
+  return null;
+}
+
 export function formatBatchConflictRowLabel(input: {
   readonly rowId?: string;
   readonly rows: readonly BaseWindowRow[];
@@ -61,15 +71,7 @@ export function formatBatchConflictRowLabel(input: {
   if (!rowId) return '';
   const idx = rows.findIndex(r => r.rowId === rowId);
   if (idx >= 0) {
-    const row = rows[idx];
-    if (titleColumnId) {
-      const pres = row.presentation?.[titleColumnId]?.text?.trim();
-      if (pres) return pres;
-      const raw = row.cells[titleColumnId];
-      if (typeof raw === 'string' && raw.trim().length > 0) return raw.trim();
-      if (typeof raw === 'number' || typeof raw === 'boolean') return String(raw);
-    }
-    return `#${idx + 1}`;
+    return (titleColumnId ? windowRowTitle(rows[idx], titleColumnId) : null) ?? `#${idx + 1}`;
   }
   return rowId;
 }

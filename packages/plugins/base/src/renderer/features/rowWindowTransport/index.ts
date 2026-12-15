@@ -344,6 +344,33 @@ export async function countTableRows(query: BaseRowQuery) {
   return countSchema.parse(await invoke({ op: 'count', request: query }));
 }
 
+/**
+ * 按整张表读几行，不套当前视图：重复值可能落在被筛掉的行上。
+ * 每行先定位再读一行，只用于重复值列表这类最多几条的场合。已不在表里的行不出现在结果里。
+ */
+export async function readTableRowsById(
+  containerId: string,
+  columnIds: readonly string[],
+  rowIds: readonly string[]
+): Promise<readonly BaseWindowRow[]> {
+  const query: BaseRowQuery = { containerId, sorts: [] };
+  const rows = await Promise.all(
+    [...new Set(rowIds)].map(async rowId => {
+      const index = countSchema.nullable().parse(await invoke({ op: 'locate', request: query, rowId }));
+      if (index === null) return null;
+      const page = pageSchema.parse(
+        await invoke({
+          op: 'window',
+          request: { ...query, columnIds: [...columnIds], window: { kind: 'range', start: index, limit: 1 } },
+        })
+      );
+      const row = page.rows[0];
+      return row?.rowId === rowId ? row : null;
+    })
+  );
+  return rows.filter(row => row !== null);
+}
+
 /** 可关联的表；名字去掉文档树里的扩展名，选择器、列头菜单和新建行提示里只给人看表名。 */
 export async function readRelationTables(containerId: string, columnId?: string) {
   return tableChoices

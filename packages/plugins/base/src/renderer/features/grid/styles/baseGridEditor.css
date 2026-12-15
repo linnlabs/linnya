@@ -204,3 +204,18 @@
   white-space: nowrap;
   pointer-events: none;
 }
+
+/*
+ * 带“打开该记录”的唯一冲突提示：说明里有占用记录的标题，按格宽截成一行会看不全，按钮也点不到。
+ * 这一种在格宽内折行并接收点击。不加宽：靠近网格右缘的格加宽后会被网格区域裁掉。
+ */
+.base-grid__editor-error--actionable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-1-5);
+  box-sizing: border-box;
+  width: 100%;
+  white-space: normal;
+  pointer-events: auto;
+}

@@ -261,6 +261,7 @@ onBeforeUnmount(() => {
       v-if="errorMessage && !conflict"
       :id="editorErrorId"
       class="base-grid__editor-error"
+      :class="{ 'base-grid__editor-error--actionable': hasUniqueConflict }"
       role="alert"
     >
       {{ errorMessage }}

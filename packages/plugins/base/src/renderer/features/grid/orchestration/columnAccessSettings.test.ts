@@ -64,6 +64,10 @@ describe('编辑列对话框里的“不允许重复”', () => {
 
   function setup(apply?: BaseColumnOperations['apply']) {
     const focusCell = vi.fn(async () => 'focused');
+    // r4 已不在表里：读不到的行不在结果里，对话框改称“未命名记录”。
+    const readRowTitles = vi.fn(async (rowIds: readonly string[]) =>
+      new Map(rowIds.filter(id => id !== 'r4').map(id => [id, id === 'r5' ? null : `记录 ${id}`] as const))
+    );
     const harness = createColumnOpsHarness(apply ? { apply } : undefined);
     const menu = useGridColumnMenu({
       source: ref(harness.source),
@@ -77,12 +81,13 @@ describe('编辑列对话框里的“不允许重复”', () => {
       refreshWindow: () => undefined,
       countTableRows: async () => 0,
       focusCell,
+      readRowTitles,
     });
-    return { menu, harness, focusCell };
+    return { menu, harness, focusCell, readRowTitles };
   }
 
   it('已有重复时开启失败：留在对话框，说明重复数并列出重复的值，点定位后关对话框选中那一格', async () => {
-    const { menu, focusCell } = setup(async () => ({
+    const { menu, focusCell, readRowTitles } = setup(async () => ({
       ok: false,
       code: 'duplicate_values',
       message: '已有重复',
@@ -102,10 +107,16 @@ describe('编辑列对话框里的“不允许重复”', () => {
     const dialog = menu.activeDialog.value;
     expect(dialog?.error).toBe('此列已有 2 条重复记录，处理后方可开启。');
     expect(dialog?.uniqueDuplicates?.samples.map(sample => sample.value)).toEqual(['A01', 'B07']);
+    // 样本只带行 ID，失败后按整张表补读两侧记录的标题。
+    expect(readRowTitles).toHaveBeenCalledWith(['r2', 'r1', 'r5', 'r4']);
+    await vi.waitFor(() => expect(menu.activeDialog.value?.uniqueDuplicateTitles).not.toBeNull());
+    const titles = menu.activeDialog.value?.uniqueDuplicateTitles;
+    expect([titles?.get('r2'), titles?.get('r5'), titles?.has('r4')]).toEqual(['记录 r2', null, false]);
 
     // 关掉开关就不再显示上一次的重复列表。
     menu.updateEditDraft({ unique: false });
     expect(menu.activeDialog.value?.uniqueDuplicates).toBeNull();
+    expect(menu.activeDialog.value?.uniqueDuplicateTitles).toBeNull();
     menu.updateEditDraft({ unique: true });
     await menu.submitEdit(false);
 

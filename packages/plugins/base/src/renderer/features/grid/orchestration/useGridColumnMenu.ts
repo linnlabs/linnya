@@ -69,6 +69,7 @@ export interface GridColumnMenuOptions {
   readonly listRelationTables?: (columnId?: string) => Promise<readonly BaseGridRelationTargetTable[]>;
   /** 选中某行这一列的格（例如开启“不允许重复”失败时定位重复的行）。 */
   readonly focusCell?: (rowId: string, columnId: string) => Promise<unknown>;
+  readonly readRowTitles?: (rowIds: readonly string[]) => Promise<ReadonlyMap<string, string | null>>;
   /** 打开关联列的目标表。 */
   readonly openRelationTable?: (table: BaseGridRelationTargetTable) => Promise<void>;
 }

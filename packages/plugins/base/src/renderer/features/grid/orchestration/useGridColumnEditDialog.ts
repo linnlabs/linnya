@@ -78,6 +78,11 @@ export interface GridActiveColumnDialog extends ColumnFormatDraft {
   readonly unique: boolean;
   /** 开启“不允许重复”时后端找到的重复值；对话框按它列出重复的值和行。 */
   readonly uniqueDuplicates: GridUniqueDuplicates | null;
+  /**
+   * 重复值所在行的标题（行 ID → 标题，标题列为空时是 null）。失败后另读，读到前列表只显示值；
+   * 后端样本只带行 ID，没有标题。
+   */
+  readonly uniqueDuplicateTitles: ReadonlyMap<string, string | null> | null;
   readonly busy: boolean;
   readonly error: string | null;
 }
@@ -133,6 +138,8 @@ export interface GridColumnEditDialogOptions {
   readonly listRelationTables?: (columnId?: string) => Promise<readonly BaseGridRelationTargetTable[]>;
   /** 选中某行这一列的格；不给时重复值列表不能定位。 */
   readonly focusCell?: (rowId: string, columnId: string) => Promise<unknown>;
+  /** 按整张表读几行的标题；不给时重复值列表只显示值。 */
+  readonly readRowTitles?: (rowIds: readonly string[]) => Promise<ReadonlyMap<string, string | null>>;
 }
 
 function optionDraftsChanged(
@@ -198,6 +205,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       agentEditable: column.agentLock === undefined,
       unique: column.unique === true,
       uniqueDuplicates: null,
+      uniqueDuplicateTitles: null,
       ...(preset ?? {}),
       busy: false,
       error: null,
@@ -271,6 +279,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       ...patch,
       ...(patch.draftName !== undefined ? { allowSimilarPrompt: false } : {}),
       uniqueDuplicates: null,
+      uniqueDuplicateTitles: null,
       error: null,
     };
   }
@@ -523,6 +532,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       busy: true,
       previewStale: false,
       uniqueDuplicates: null,
+      uniqueDuplicateTitles: null,
       error: null,
     };
     let latestResult: BaseColumnChangeResult | null = null;
@@ -699,12 +709,15 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       });
       if (!receipt.ok) {
         if (receipt.code === 'duplicate_values' && receipt.duplicates) {
-          return failWith(
+          const duplicates = receipt.duplicates;
+          failWith(
             formatGridMessage(translate, 'base.grid.column.unique.duplicatesFound', {
-              count: receipt.duplicates.count,
+              count: duplicates.count,
             }),
-            { uniqueDuplicates: receipt.duplicates }
+            { uniqueDuplicates: duplicates, uniqueDuplicateTitles: null }
           );
+          void showDuplicateTitles(duplicates);
+          return false;
         }
         return failWith(resolveGridText(translate, receipt.message));
       }
@@ -721,6 +734,18 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     }
     activeDialog.value = null;
     return true;
+  }
+
+  /**
+   * 补上重复值两侧记录的标题。读完时对话框若已关闭、改了草稿或换了一批重复值，就丢弃结果。
+   */
+  async function showDuplicateTitles(duplicates: GridUniqueDuplicates): Promise<void> {
+    if (!options.readRowTitles) return;
+    const rowIds = duplicates.samples.flatMap(sample => [sample.rowId, sample.conflictId]);
+    const titles = await options.readRowTitles(rowIds);
+    const dialog = activeDialog.value;
+    if (dialog?.uniqueDuplicates !== duplicates) return;
+    activeDialog.value = { ...dialog, uniqueDuplicateTitles: titles };
   }
 
   /** 从重复值列表定位到那一行：先关对话框，再选中这一列的格，人可以直接改。 */
