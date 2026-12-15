@@ -23,7 +23,7 @@ export function useSlidesDocumentRuntime() {
 function presentReadFailure(error: unknown): unknown {
   if (!(error instanceof ViewVersionMismatchError)) return error;
   const key = 'slides.documentRuntime.error.viewVersionMismatch';
-  return new Error(useLocalization().message(key, DOCUMENT_RUNTIME_FALLBACKS[key]), { cause: error });
+  return new Error(useLocalization().message(key, DOCUMENT_RUNTIME_FALLBACKS[key]));
 }
 function createRuntime(store: ReturnType<typeof useSlidesStore>) {
   const presentedRevision = computed(() => {
