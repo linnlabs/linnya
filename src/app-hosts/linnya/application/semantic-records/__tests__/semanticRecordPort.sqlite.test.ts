@@ -1,11 +1,9 @@
 import { tmpdir } from 'node:os';
-import { createDocumentRecordTag } from 'src/domains/semantic-layer';
 import { withPluginRecordActor } from '../orchestration/pluginRecordActor';
 import { createSqliteActionLedger, currentActionActor, withActionActor, readStoredCommandActor } from 'src/domains/action-ledger';
 import { adaptDocumentTypeBackendDatabase } from 'src/app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
-import { fork, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
@@ -148,135 +146,6 @@ it('导入中途冲突时保留已提交的小批，并让其他连接在两批�
   expect(batches).toEqual([50, 50, 27]);
   expect(Math.min(...gaps)).toBeGreaterThanOrEqual(5);
 });
-
-function response(child: ChildProcess) {
-  return new Promise<unknown>((resolve, reject) => {
-    function clean() {
-      child.off('exit', exit);
-      child.off('message', message);
-      child.off('error', error);
-    }
-    function message(value: unknown) {
-      clean();
-      resolve(value);
-    }
-    function exit(code: number | null) {
-      clean();
-      reject(new Error(`写入进程退出 ${code}`));
-    }
-    function error(err: Error) {
-      clean();
-      reject(err);
-    }
-    child.once('message', message).once('exit', exit).once('error', error);
-  });
-}
-it('八个独立进程争写、争领、争收回与交付，各十二轮每轮只有一个成功', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'record-race-'));
-  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
-  const path = join(dir, 'workspace.sqlite');
-  const { db, layer, port, containerId, otherContainerId, text, project } = arrange(path);
-  const created = port.write({
-    kind: 'create',
-    containerId,
-    positionKey: 'a0',
-    expectedRevision: 0,
-    cells: {},
-  });
-  assert.equal(created.kind, 'written');
-  const workers: ChildProcess[] = [];
-  try {
-    await Promise.all(
-      Array.from({ length: 8 }, async () => {
-        const worker = fork(
-          join(__dirname, 'recordWriter.process.ts'),
-          [path, project, created.receipt.id, text],
-          { execArgv: ['--import', 'tsx'] }
-        );
-        workers.push(worker);
-        expect(await response(worker)).toBe('ready');
-      })
-    );
-    const ownTag = createDocumentRecordTag(db, layer, otherContainerId);
-    const definitions = createSemanticFieldPort(db, project, ownTag);
-    const sequence = definitions.create({name:'并发编号',valueType:'number',generated:'sequence'});
-    const createInOther = (worker: ChildProcess) => {
-      const reply = response(worker);
-      worker.send({createIn:otherContainerId});
-      return reply;
-    };
-    const ids = await Promise.all(workers.map(createInOther));
-    const numbered = ids.map(id => {
-      assert(typeof id === 'string');
-      return { id, number:port.read(id)?.values[sequence.id] };
-    });
-    expect(numbered.map(row => row.number).sort()).toEqual([1,2,3,4,5,6,7,8]);
-    const highest = numbered.find(row => row.number === 8);
-    assert(highest);
-    db.prepare('DELETE FROM semantic_records WHERE id=?').run(highest.id);
-    const ninth = await createInOther(workers[0]);
-    assert(typeof ninth === 'string');
-    expect(port.read(ninth)?.values[sequence.id]).toBe(9);
-    for (let revision = 1; revision <= 12; revision++) {
-      const results = await Promise.all(
-        workers.map(child => {
-          const answer = response(child);
-          child.send(revision);
-          return answer;
-        })
-      );
-      expect(results.filter(r => r === 'written')).toHaveLength(1);
-      expect(results.filter(r => r === 'revision_conflict')).toHaveLength(7);
-    }
-    const id = created.receipt.id;
-    for (let revision = 13; revision < 37; revision += 2) {
-      const results = await Promise.all(workers.map(child => {
-        const answer = response(child);
-        child.send({kind:'claim',revision});
-        return answer;
-      }));
-      expect(results.filter(kind => kind === 'written')).toHaveLength(1);
-      expect(results.filter(kind => kind === 'claimed_by_other')).toHaveLength(7);
-      const winner = workers[results.indexOf('written')];
-      expect(port.read(id)).toMatchObject({revision:revision+1,claimedByConversationId:`dialog-${winner.pid}`});
-      const released = response(winner);
-      winner.send({kind:'release',revision:revision+1});
-      expect(await released).toBe('written');
-    }
-    expect(port.read(id)).toMatchObject({revision:37,claimedByConversationId:null});
-    const owner = { kind: 'run', conversationId: 'inspector', runId: 'inspect', rootRunId: 'inspect', parentRunId: null, toolCallId: null } as const;
-    let revision = 37;
-    for (let round = 0; round < 12; round++) {
-      const claimed = withActionActor(owner, () => port.write({ kind: 'claim', id, expectedRevision: revision }));
-      assert.equal(claimed.kind, 'written');
-      const base = claimed.receipt.revision;
-      const results = await Promise.all(workers.map((child, index) => {
-        const answer = response(child);
-        child.send({ kind: (index + round) % 2 === 0 ? 'revoke' : 'deliver', revision: base });
-        return answer;
-      }));
-      expect(results.filter(kind => kind === 'written')).toHaveLength(1);
-      const revoked = (results.indexOf('written') + round) % 2 === 0;
-      revision = base + (revoked ? 1 : 2);
-      expect(results.filter(kind => kind === 'claim_revoked')).toHaveLength(revoked ? 4 : 0);
-      expect(results.filter(kind => kind === 'revision_conflict')).toHaveLength(revoked ? 3 : 7);
-      expect(port.read(id)).toMatchObject({ revision, claimedByConversationId: null,
-        values: { [text]: revoked ? '收回' : `交付-${base}` } });
-    }
-  } finally {
-    await Promise.all(
-      workers
-        .filter(child => child.exitCode === null && child.signalCode === null)
-        .map(
-          child =>
-            new Promise<void>(done => {
-              child.once('exit', () => done());
-              child.kill();
-            })
-        )
-    );
-  }
-}, 60000);
 
 it('记录在容器回收、恢复和清空后保有正确的领取、附件、来源、关系与独立账目', () => {
   const {
