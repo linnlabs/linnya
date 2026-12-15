@@ -149,19 +149,16 @@ function addMissingMark(nodes: readonly JSONContent[], type: string, attrs: Mark
 export function configurePortableNestedMarks(extension: AnyExtension): AnyExtension {
   if (extension.type === 'mark') {
     const { parseMarkdown: parse, name } = extension.config;
-    const underlinePatch =
-      name === 'underline'
-        ? {
-            markdownTokenizer: portableUnderlineTokenizer,
-            renderMarkdown: (node: JSONContent, helpers: MarkdownRendererHelpers) =>
-              formatGuardedMarkOutput('underline', helpers.renderChildren(node)),
-          }
-        : {};
-    if (!parse) {
-      return name === 'underline' ? extension.configure().extend(underlinePatch) : extension;
-    }
+    // Tiptap 先按跨度决定嵌套顺序，分隔符要等相邻文字和代码围栏全部确定后再选。
+    const guarded = name === 'bold' || name === 'italic' || name === 'strike' || name === 'underline';
+    const syntax = guarded ? {
+      ...(name === 'underline' ? { markdownTokenizer: portableUnderlineTokenizer } : {}),
+      renderMarkdown: (node: JSONContent, helpers: MarkdownRendererHelpers) =>
+        formatGuardedMarkOutput(name, helpers.renderChildren(node)),
+    } : {};
+    if (!parse) return guarded ? extension.configure().extend(syntax) : extension;
     return extension.configure().extend({
-      ...underlinePatch,
+      ...syntax,
       parseMarkdown(token: MarkdownToken, helpers: MarkdownParseHelpers) {
         // 上游部分标记（如下划线）的解析规则从 this.name 取自己的名字，不能脱离扩展单独调用。
         const result = parse.call({ name }, token, helpers);

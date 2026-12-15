@@ -609,6 +609,14 @@ it('编辑器创建的下划线、高亮、上下标与行内公式在各容器�
     readonly content: readonly InlineNode[];
     readonly expectShorthand?: string;
   }> = [
+    { name: '中文强调', content: [text('前'), text('注意：', 'bold'), text('请')], expectShorthand: '**注意：**' },
+    { name: '表情后紧接强调代码', content: [text('🙂'), text('code', 'bold', 'code'), text('后')], expectShorthand: '**`code`**' },
+    { name: '英文标点与粗体', content: [text('foo'), text('bar:', 'bold'), text('baz')] },
+    { name: '英文词中斜体', content: [text('foo'), text('“中文”', 'italic'), text('bar')] },
+    { name: '删除线与百分号', content: [text('100'), text('%', 'strike'), text('增长')] },
+    { name: '英文词中粗体代码', content: [text('foo'), text('code', 'bold', 'code'), text('bar')] },
+    { name: '粗斜体内含标点', content: [text('foo'), text('bar:', 'bold', 'italic'), text('baz')] },
+    { name: '粗体与删除线紧邻', content: [text('前'), text('x:', 'bold'), text(':y', 'strike'), text('后')] },
     { name: '下划线英文词内', content: [text('foo'), text('bar', 'underline'), text('baz')] },
     { name: '下划线英文词尾', content: [text('foo'), text('bar', 'underline')] },
     { name: '下划线数字后', content: [text('10'), text('2', 'underline'), text('3')] },
