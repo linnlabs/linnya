@@ -6,6 +6,8 @@
 
 每个编辑器各调用一次 `createMarkdownDocumentExtensions`，不要让多个编辑器复用同一份扩展数组。返回的 Markdown 扩展带着这个编辑器自己的 marked 实例（`createIsolatedMarked`），本包模块级的转换也用自己的一份。原因：`@tiptap/markdown` 默认把每个编辑器的分词函数登记到全局 marked 单例上，并且从不注销，销毁的编辑器连同它所在的界面（例如关掉的画布）都回收不了，全局分词表也越来越长。上游问题与修复见 ueberdosis/tiptap#8316、#8772、PR #8317；上游合并后，扩展选项可以直接接受 `new Marked()`，届时删掉这层包装。`createMarkdownDocumentFragment` 只使用调用方给出的 Document，生成的内容应放入 `.markdown-document-content`，并加载公开 `style.css`。
 
+独立实例使用 [marked-cjk-friendly](https://github.com/tats-u/markdown-cjk-friendly)，让中文标点、代码和链接紧邻汉字时的星号强调与双波浪删除线正常闭合。下划线仍按原生规则处理，单波浪下标仍优先由自定义分词器处理。与其他解析入口共用[文字及样式范围用例](../parser-wasm/fixtures/cjk-emphasis.json)，对变体选择符的已知差异在 [Node 测试](./src/__tests__/emphasis.node.test.ts) 中按原表记录。
+
 此包不拥有文档 ID/路径解析、引用权限、保存、修订、图片接管或模型调用。HTML 块默认显示源文，不执行嵌入内容；Host 如需 HTML 预览，应在自己的 NodeView 使用既有净化器。
 
 `assertMarkdownDocument` 返回已通过 `Node.check()` 的 Node，可接收诊断 owner 名；不修改传入 JSON 或 Editor state。Editor 与存储层共用 node/mark/attrs 的严格规则。

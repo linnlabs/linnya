@@ -14,6 +14,7 @@ import {
   type TokensList,
   type marked,
 } from 'marked';
+import markedCjkFriendly from 'marked-cjk-friendly';
 
 /**
  * 给一个 MarkdownManager 单独一份 marked。
@@ -32,7 +33,23 @@ import {
  * 上游合并 #8317（选项接受 Marked 实例，且默认各用一份）后删掉本文件。
  */
 export function createIsolatedMarked(): typeof marked {
-  const instance = new Marked();
+  const { tokenizer } = markedCjkFriendly();
+  const instance = new Marked({
+    tokenizer: {
+      // 只把星号与双波浪交给 CJK 扩展。返回 false 由 marked 继续按原生规则分词，
+      // 保留下划线的词内限制和单波浪下标的既有优先级。
+      emStrong(src, maskedSrc, prevChar) {
+        if (!src.startsWith('*')) return false;
+        return tokenizer?.emStrong?.call(this, src, maskedSrc, prevChar);
+      },
+      del(src, maskedSrc, prevChar) {
+        if (!src.startsWith('~~')) return false;
+        const token = tokenizer?.del?.call(this, src, maskedSrc, prevChar);
+        // 分隔符不能紧贴内部空白。遇到嵌套的「~~外 ~~内~~ 外~~」时，内层起点不能用来关闭外层。
+        return token && /\s$/u.test(token.text) ? false : token;
+      },
+    },
+  });
   function isolated(src: string, options: MarkedOptions & { async: true }): Promise<string>;
   function isolated(src: string, options: MarkedOptions & { async: false }): string;
   function isolated(src: string, options?: MarkedOptions | null): string | Promise<string>;
