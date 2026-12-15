@@ -1,7 +1,11 @@
 import type { Attributes, JSONContent, MarkdownParseHelpers, MarkdownRendererHelpers, MarkdownToken, MarkdownTokenizer } from '@tiptap/core';
 import { BlockMath, InlineMath } from '@tiptap/extension-mathematics';
 import { markdownMathOptions } from './markdownMathOptions';
-import { hasBalancedBackticks } from './portableCode';
+import {
+  canUseInlineMathShorthand,
+  formatExplicitInlineMath,
+  readPreviousTokenLastChar,
+} from './portableInlineSyntax';
 export { markdownMathOptions } from './markdownMathOptions';
 
 function findBlockMathStart(source: string): number {
@@ -27,17 +31,14 @@ function mathMarkdown(name: 'inlineMath' | 'blockMath') {
       if (!block) {
         const encoded = /^\[inlineMath latex="([^"\n]*)"\]/.exec(source);
         if (encoded) return { type: name, raw: encoded[0], latex: decodeURIComponent(encoded[1]) };
-        const previousRaw = tokens.length > 0 && typeof tokens[tokens.length - 1]?.raw === 'string'
-          ? String(tokens[tokens.length - 1].raw)
-          : '';
-        if (previousRaw.endsWith('$')) return undefined;
-        // 沿用 Pandoc/GFM 行内公式边界：起止 `$` 紧邻处不允许空白、结尾 `$` 后不紧跟 ASCII 字母/数字，
-        // 且不跨未闭合反引号，防止 `$merge and $patch`、`$5 and $10` 被误当公式吞掉 `$`。
-        const match = /^\$(?!\$|\s)((?:\\[^\n]|[^$\\\n])+?)\$(?!\$|[0-9a-zA-Z])/.exec(source);
+        const prevChar = readPreviousTokenLastChar(tokens);
+        // 与序列化写出共用唯一边界函数：沿用 Pandoc/GFM 行内公式边界，防止 `$merge and $patch`、`$5 and $10` 被误当公式吞掉 `$`。
+        const match = /^\$((?:\\[^\n]|[^$\\\n])+?)\$/.exec(source);
         if (!match) return undefined;
         const body = match[1];
-        if (/\s$/.test(body) || !hasBalancedBackticks(body)) return undefined;
-        return { type: name, raw: match[0], latex: body.trim() };
+        const nextChar = source[match[0].length] ?? '';
+        if (!canUseInlineMathShorthand(body, prevChar, nextChar)) return undefined;
+        return { type: name, raw: match[0], latex: body };
       }
       // 官方正则将 `\$` 当作结束符；保留 TeX 转义，并要求结束 `$$` 位于行尾或输入末尾。
       const match = /^\$\$((?:\\[\s\S]|(?!\$\$)[^\\])*)\$\$[ \t]*(?=\n|$)/.exec(source);
@@ -55,8 +56,8 @@ function mathMarkdown(name: 'inlineMath' | 'blockMath') {
       const latex: unknown = node.attrs?.latex;
       if (typeof latex !== 'string') throw new Error('markdown_math_source_invalid');
       if (block) return `$$\n${latex}\n$$`;
-      // 空行内公式和换行不能由 $…$ 无损表达，使用同一纯 tokenizer 的显式身份形态。
-      return !latex.trim() || latex.includes('\n') ? `[inlineMath latex="${encodeURIComponent(latex)}"]` : `$${latex}$`;
+      // 与分词器共用唯一边界函数；不满足短写法边界（空、换行、首尾空格等）时改用已有显式形态。
+      return canUseInlineMathShorthand(latex, '', '') ? `$${latex}$` : formatExplicitInlineMath(latex);
     },
   };
 }

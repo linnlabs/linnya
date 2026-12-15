@@ -4,14 +4,15 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import { Color, TextStyle } from '@tiptap/extension-text-style';
 import { z } from 'zod';
-import { hasBalancedBackticks } from './portableCode';
+import {
+  canUseHighlightShorthand,
+  canUseScriptShorthand,
+  canUseUnderlineShorthand,
+  formatGuardedMarkOutput,
+  readPreviousTokenLastChar,
+} from './portableInlineSyntax';
 
 const colorAttrs = z.object({ color: z.string().nullable().default(null) }).strict();
-
-function readPreviousTokenRaw(tokens: readonly MarkdownToken[]): string {
-  const last = tokens[tokens.length - 1];
-  return last && typeof last.raw === 'string' ? last.raw : '';
-}
 
 function contentTokens(token: MarkdownToken, helpers: MarkdownParseHelpers) {
   return helpers.parseInline(token.tokens ?? []);
@@ -23,26 +24,23 @@ function simpleMarkSyntax(name: 'subscript' | 'superscript', delimiter: '~' | '^
     level: 'inline',
     start: source => source.indexOf(delimiter),
     tokenize(source, tokens, lexer) {
-      if (readPreviousTokenRaw(tokens).endsWith(delimiter)) return undefined;
+      const prevChar = readPreviousTokenLastChar(tokens);
       const pattern =
-        delimiter === '~'
-          ? /^~(?!~|\s)((?:\\.|[^~\n])+?)~(?!~)/
-          : /^\^(?!\^|\s)((?:\\.|[^\^\n])+?)\^(?!\^)/;
+        delimiter === '~' ? /^~((?:\\[^\n]|[^~\n])+?)~/ : /^\^((?:\\[^\n]|[^\^\n])+?)\^/;
       const match = pattern.exec(source);
       if (!match) return undefined;
       const body = match[1];
-      // 拒绝首尾紧贴空白、跨未闭合反引号、以及含空白且紧接字母数字的片段（如 `^12.0.0 || ^14.0.0`、`2^n/2 ... 2^n`），
-      // 同时继续允许 `~下标~`、`^上标^`、`H~2~O` 与 `^hello world^`。
-      if (/\s$/.test(body) || !hasBalancedBackticks(body)) return undefined;
       const nextChar = source[match[0].length] ?? '';
-      if (/\s/.test(body) && /[0-9a-zA-Z]/.test(nextChar)) return undefined;
+      // 与序列化写出共用唯一边界函数，防止 `^12.0.0 || ^14.0.0`、`2^n/2 ... 2^n` 等正文被误吞。
+      if (!canUseScriptShorthand(delimiter, body, prevChar, nextChar)) return undefined;
       return { type: name, raw: match[0], tokens: lexer.inlineTokens(body) };
     },
   };
   return {
     markdownTokenizer: tokenizer,
     parseMarkdown: (token: MarkdownToken, helpers: MarkdownParseHelpers) => helpers.applyMark(name, contentTokens(token, helpers)),
-    renderMarkdown: (node: JSONContent, helpers: MarkdownRendererHelpers) => `${delimiter}${helpers.renderChildren(node)}${delimiter}`,
+    renderMarkdown: (node: JSONContent, helpers: MarkdownRendererHelpers) =>
+      formatGuardedMarkOutput(name, helpers.renderChildren(node)),
   };
 }
 
@@ -67,12 +65,13 @@ function colorMarkSyntax(name: 'highlight' | 'textStyle') {
         };
       }
       if (name !== 'highlight') return undefined;
-      // 拒绝匹配 `===` / `!==` 中的连续等号，且不跨换行或未闭合反引号，避免代码/说明里的相等运算符被误当高亮吞掉。
-      if (readPreviousTokenRaw(tokens).endsWith('=')) return undefined;
-      const plain = /^==(?!=|\s)([^=\n]+?)==(?!=)/.exec(source);
+      const prevChar = readPreviousTokenLastChar(tokens);
+      const plain = /^==([^=\n]+?)==/.exec(source);
       if (!plain) return undefined;
       const body = plain[1];
-      if (/\s$/.test(body) || !hasBalancedBackticks(body)) return undefined;
+      const nextChar = source[plain[0].length] ?? '';
+      // 与序列化写出共用唯一边界函数，拒绝 `===` / `!==` 与含 `=` / 未闭合反引号片段。
+      if (!canUseHighlightShorthand(body, prevChar, nextChar)) return undefined;
       return { type: name, raw: plain[0], attributes: { color: null }, tokens: lexer.inlineTokens(body) };
     },
   };
@@ -82,7 +81,9 @@ function colorMarkSyntax(name: 'highlight' | 'textStyle') {
     renderMarkdown(node: JSONContent, helpers: MarkdownRendererHelpers) {
       const attrs = colorAttrs.parse(node.attrs);
       const content = helpers.renderChildren(node);
-      if (name === 'highlight' && attrs.color === null) return `==${content}==`;
+      if (name === 'highlight' && attrs.color === null) {
+        return formatGuardedMarkOutput('highlight', content);
+      }
       const color = attrs.color === null ? '' : ` color="${encodeURIComponent(attrs.color)}"`;
       return `[${name}${color}]${content}[/${name}]`;
     },
@@ -92,19 +93,19 @@ function colorMarkSyntax(name: 'highlight' | 'textStyle') {
 /**
  * 约束上游 `underline`（`++…++`）分词边界：
  * 上游正则 `/^(\+\+)([\s\S]+?)(\+\+)/` 会把 `Visual C++ … `Desktop development with C++`` 跨反引号吞成下划线，
- * 破坏代码片段并丢失 `++`；要求起止 `++` 不紧邻标识符/空白/第三个 `+`，且不跨换行与未闭合反引号。
+ * 破坏代码片段并丢失 `++`；与序列化写出共用 `canUseUnderlineShorthand`。
  */
 const portableUnderlineTokenizer: MarkdownTokenizer = {
   name: 'underline',
   level: 'inline',
   start: source => source.indexOf('++'),
   tokenize(source, tokens, lexer) {
-    const previousRaw = readPreviousTokenRaw(tokens);
-    if (/[A-Za-z0-9_+]$/.test(previousRaw)) return undefined;
-    const match = /^\+\+(?![+\s])([^\n]+?)\+\+(?!\+)/.exec(source);
+    const prevChar = readPreviousTokenLastChar(tokens);
+    const match = /^\+\+([^\n]+?)\+\+/.exec(source);
     if (!match) return undefined;
     const body = match[1];
-    if (/[+\s]$/.test(body) || !hasBalancedBackticks(body)) return undefined;
+    const nextChar = source[match[0].length] ?? '';
+    if (!canUseUnderlineShorthand(body, prevChar, nextChar)) return undefined;
     return {
       type: 'underline',
       raw: match[0],
@@ -148,7 +149,14 @@ function addMissingMark(nodes: readonly JSONContent[], type: string, attrs: Mark
 export function configurePortableNestedMarks(extension: AnyExtension): AnyExtension {
   if (extension.type === 'mark') {
     const { parseMarkdown: parse, name } = extension.config;
-    const underlinePatch = name === 'underline' ? { markdownTokenizer: portableUnderlineTokenizer } : {};
+    const underlinePatch =
+      name === 'underline'
+        ? {
+            markdownTokenizer: portableUnderlineTokenizer,
+            renderMarkdown: (node: JSONContent, helpers: MarkdownRendererHelpers) =>
+              formatGuardedMarkOutput('underline', helpers.renderChildren(node)),
+          }
+        : {};
     if (!parse) {
       return name === 'underline' ? extension.configure().extend(underlinePatch) : extension;
     }

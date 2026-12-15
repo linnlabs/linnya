@@ -200,3 +200,156 @@ it('浏览器与 Node 对列表代码块、缩进围栏、含美元反引号代�
     editor.destroy();
   }
 });
+
+it('浏览器编辑器创建的边界行内格式与非 1 起始编号列表写出再读回后格式与结构仍在，且与 Node 一致', async () => {
+  const { Editor } = await import('@tiptap/core');
+  const { createMarkdownDocumentExtensions, serializeMarkdownDocument } = await import('../index');
+
+  const t = (text: string, ...markNames: string[]) => ({
+    type: 'text',
+    text,
+    ...(markNames.length > 0
+      ? {
+          marks: markNames.map(type =>
+            type === 'highlight' ? { type, attrs: { color: null } } : { type },
+          ),
+        }
+      : {}),
+  });
+  const m = (latex: string) => ({ type: 'inlineMath', attrs: { latex } });
+  const trickyInline = [
+    t('foo'),
+    t('bar', 'underline'),
+    t('baz 10'),
+    t('2', 'underline'),
+    t('3 '),
+    t('a=b', 'highlight'),
+    t(' x '),
+    t('a b', 'superscript'),
+    t('c y '),
+    t('a b', 'subscript'),
+    t('d '),
+    m('n'),
+    t('th '),
+    m('x'),
+    t('2 '),
+    m('a'),
+    m('b'),
+    t(' '),
+    m(' a '),
+    t(' 价 $'),
+    m('k'),
+    t(' 前文'),
+    t('短写', 'underline'),
+    t('后文'),
+  ];
+
+  const doc = {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 2 }, content: trickyInline },
+      { type: 'paragraph', content: trickyInline },
+      {
+        type: 'table',
+        content: [
+          {
+            type: 'tableRow',
+            content: [{ type: 'tableHeader', content: [{ type: 'paragraph', content: [t('列')] }] }],
+          },
+          {
+            type: 'tableRow',
+            content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: trickyInline }] }],
+          },
+        ],
+      },
+      {
+        type: 'bulletList',
+        content: [
+          {
+            type: 'listItem',
+            content: [
+              { type: 'paragraph', content: [t('foo'), t('bar', 'underline')] },
+              { type: 'blockquote', content: [{ type: 'paragraph', content: [t('引文')] }] },
+              {
+                type: 'orderedList',
+                attrs: { start: 10, type: null },
+                content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [m('n'), t('th')] }] }],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'taskList',
+        content: [
+          {
+            type: 'taskItem',
+            attrs: { checked: true },
+            content: [
+              { type: 'paragraph', content: [t('待办 '), t('a=b', 'highlight')] },
+              {
+                type: 'orderedList',
+                attrs: { start: 3, type: null },
+                content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [t('子步骤')] }] }],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'blockquote',
+        content: [
+          { type: 'paragraph', content: [t('引段')] },
+          {
+            type: 'orderedList',
+            attrs: { start: 10, type: null },
+            content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [t('条目')] }] }],
+          },
+        ],
+      },
+    ],
+  };
+
+  const sourceEditor = new Editor({ extensions: createMarkdownDocumentExtensions(), content: doc });
+  try {
+    const exported = sourceEditor.getMarkdown();
+    expect(exported).toBe(serializeMarkdownDocument(doc));
+    expect(exported).toContain('++短写++');
+    expect(exported).toContain('foo<u>bar</u>baz');
+    expect(exported).toContain('[highlight]a=b[/highlight]');
+    expect(exported).toContain('<sup>a b</sup>c');
+    expect(exported).toContain('<sub>a b</sub>d');
+    expect(exported).toContain('[inlineMath latex="n"]th');
+    expect(exported).toContain('$a$[inlineMath latex="b"]');
+    expect(exported).toContain('[inlineMath latex="%20a%20"]');
+    expect(exported).toContain('价 $[inlineMath latex="k"]');
+    expect(exported).toContain('> 引文\n\n  10. [inlineMath latex="n"]th');
+    expect(exported).toContain('- [x] 待办 [highlight]a=b[/highlight]\n\n  3. 子步骤');
+    expect(exported).toContain('> 引段\n>\n> 10. 条目');
+
+    const nodeReparsed = parseMarkdownDocument(exported);
+    const reopenedEditor = new Editor({
+      extensions: createMarkdownDocumentExtensions(),
+      content: exported,
+      contentType: 'markdown',
+    });
+    try {
+      expect(reopenedEditor.getJSON()).toEqual(nodeReparsed);
+      expect(reopenedEditor.getJSON()).toEqual(sourceEditor.getJSON());
+      expect(reopenedEditor.getMarkdown()).toBe(exported);
+
+      const host = document.createElement('article');
+      host.append(createMarkdownDocumentFragment(reopenedEditor.getJSON(), document));
+      expect(host.querySelectorAll('ol[start="10"]')).toHaveLength(2);
+      expect(host.querySelectorAll('ol[start="3"]')).toHaveLength(1);
+      expect(host.querySelectorAll('u').length).toBeGreaterThanOrEqual(4);
+      expect(host.querySelectorAll('sub').length).toBeGreaterThanOrEqual(3);
+      expect(host.querySelectorAll('sup').length).toBeGreaterThanOrEqual(3);
+      expect(host.querySelectorAll('s, del')).toHaveLength(0);
+    } finally {
+      reopenedEditor.destroy();
+    }
+  } finally {
+    sourceEditor.destroy();
+  }
+});

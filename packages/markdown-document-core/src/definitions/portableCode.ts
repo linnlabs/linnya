@@ -6,6 +6,13 @@ import type {
   MarkdownToken,
 } from '@tiptap/core';
 import CodeBlock from '@tiptap/extension-code-block';
+import {
+  createInlineSentinel,
+  createInlineSentinelPrefix,
+  isGuardedInlineMark,
+  resolveInlineSentinels,
+  withInlineMarkSentinels,
+} from './portableInlineSyntax';
 
 function longestCharRun(text: string, ch: string): number {
   let max = 0;
@@ -19,18 +26,6 @@ function longestCharRun(text: string, ch: string): number {
     }
   }
   return max;
-}
-
-/**
- * 判断片段内反引号数量是否为偶数；供行内公式与自定义行内标记分词共用，
- * 避免从代码片段外匹配到代码片段内的符号（如 `C++ … `Desktop development with C++``）而撕裂行内代码。
- */
-export function hasBalancedBackticks(text: string): boolean {
-  let count = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    if (text[index] === '`') count += 1;
-  }
-  return count % 2 === 0;
 }
 
 /**
@@ -117,37 +112,56 @@ function parsePortableCodeBlock(
   );
 }
 
+function needsGuardedInlineRendering(content: readonly JSONContent[]): boolean {
+  return content.some(
+    (node, index) =>
+      needsCustomCodespanRendering(node, index, content) ||
+      node.type === 'inlineMath' ||
+      Boolean(node.marks?.some(isGuardedInlineMark)),
+  );
+}
+
 /**
- * 渲染段落或标题的行内子节点；仅当存在含反引号或首尾空白的行内代码节点时，
- * 先用安全占位符交由上游处理外层标记边界，再按 CommonMark §6.1 规则替换回安全代码围栏。
+ * 统一渲染段落、标题、列表项、任务项与表格单元格中的行内子节点：
+ * - 含反引号、首尾空白或外层标记不一致的行内代码按 CommonMark §6.1 生成安全围栏；
+ * - 行内公式与下划线/无色高亮/上下标先用无冲突哨兵占住边界，等相邻文本与代码围栏就位后，
+ *   再按与分词器共用的同一套边界函数决定输出短写法还是显式形态，避免短写法写出后读不回来。
  */
 export function renderPortableInlineChildren(
   content: readonly JSONContent[],
   helpers: MarkdownRendererHelpers,
 ): string {
-  if (!content.some((node, index) => needsCustomCodespanRendering(node, index, content))) {
+  if (!needsGuardedInlineRendering(content)) {
     return helpers.renderChildren([...content]);
   }
-  const allText = content.map(node => (typeof node.text === 'string' ? node.text : '')).join('');
-  let seed = 'LNYCODESPAN';
-  while (allText.includes(seed)) seed += 'X';
+  const prefix = createInlineSentinelPrefix(content);
+  const codeReplacements = new Map<string, string>();
+  const mathLatexById = new Map<string, string>();
 
-  const replacements = new Map<string, string>();
   const rewritten = content.map((node, index) => {
-    if (!needsCustomCodespanRendering(node, index, content) || typeof node.text !== 'string') return node;
-    const placeholder = `${seed}${replacements.size}END`;
-    replacements.set(placeholder, formatMarkdownCodespan(node.text));
+    if (node.type === 'inlineMath') {
+      const latex: unknown = node.attrs?.latex;
+      if (typeof latex !== 'string') throw new Error('markdown_math_source_invalid');
+      const id = String(mathLatexById.size);
+      mathLatexById.set(id, latex);
+      const placeholder = createInlineSentinel(prefix, `M${id}`);
+      return node.marks && node.marks.length > 0
+        ? { type: 'text', text: placeholder, marks: node.marks }
+        : { type: 'text', text: placeholder };
+    }
+    if (!needsCustomCodespanRendering(node, index, content) || typeof node.text !== 'string') {
+      return node;
+    }
+    const placeholder = createInlineSentinel(prefix, `C${codeReplacements.size}`);
+    codeReplacements.set(placeholder, formatMarkdownCodespan(node.text));
     const remainingMarks = (node.marks ?? []).filter(mark => !isCodeMark(mark));
     return remainingMarks.length > 0
       ? { ...node, text: placeholder, marks: remainingMarks }
       : { type: 'text', text: placeholder };
   });
 
-  let rendered = helpers.renderChildren(rewritten);
-  for (const [placeholder, codespan] of replacements) {
-    rendered = rendered.replace(placeholder, () => codespan);
-  }
-  return rendered;
+  const rendered = withInlineMarkSentinels(prefix, () => helpers.renderChildren(rewritten));
+  return resolveInlineSentinels(rendered, prefix, codeReplacements, mathLatexById);
 }
 
 export const PortableCodeBlock = CodeBlock.extend({

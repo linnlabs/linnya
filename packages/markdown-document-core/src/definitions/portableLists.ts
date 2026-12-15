@@ -232,20 +232,29 @@ function listItemPrefixAndIndent(
   return { prefix: '- ', continuationIndent: '  ' };
 }
 
+function isNonOneOrderedList(node: JSONContent): boolean {
+  return (
+    node.type === 'orderedList' &&
+    typeof node.attrs?.start === 'number' &&
+    node.attrs.start !== 1
+  );
+}
+
 function needsBlankLineBetweenListChildren(prev: JSONContent, next: JSONContent): boolean {
   // 紧接段落、水平线（避免 `段落\n---` 被认成 Setext 标题）、HTML 块（CommonMark Type 6 需空行收口，
-  // 否则会吞掉后续代码块）或相邻同类列表/引用块时，必须插入空行保持块边界可逆。
+  // 否则会吞掉后续代码块）、表格、块公式或起始号非 1 的有序列表（CommonMark §5.2 规定只有 `1.` 能打断段落）
+  // 时必须插入空行；引用块后同样用空行收口，防止后续非 1 有序列表或图片被懒惰续行吸进引用块。
   if (
     next.type === 'paragraph' ||
     next.type === 'horizontalRule' ||
     next.type === 'fileHtmlBlock' ||
     next.type === 'table' ||
-    next.type === 'blockMath'
+    next.type === 'blockMath' ||
+    isNonOneOrderedList(next)
   ) {
     return true;
   }
-  if (prev.type === 'fileHtmlBlock') return true;
-  if (prev.type === 'blockquote' && next.type === 'blockquote') return true;
+  if (prev.type === 'fileHtmlBlock' || prev.type === 'blockquote') return true;
   if (
     (prev.type === 'bulletList' || prev.type === 'orderedList' || prev.type === 'taskList') &&
     prev.type === next.type
