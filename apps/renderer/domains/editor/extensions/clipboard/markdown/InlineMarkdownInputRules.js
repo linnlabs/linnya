@@ -2,6 +2,7 @@
 
 import { Extension } from '@tiptap/core';
 import { TextSelection } from 'prosemirror-state';
+import { isValidInputRuleRange } from '../../../functions/inputRuleRange';
 
 export const InlineMarkdownInputRules = Extension.create({
   name: 'inlineMarkdownInputRules',
@@ -12,6 +13,7 @@ export const InlineMarkdownInputRules = Extension.create({
       {
         find: /^xx\s$/, // 匹配 "xx" 后面跟一个空格
         handler: ({ state, range, match }) => {
+          if (!isValidInputRuleRange(state, range)) return null;
           const { tr, schema } = state;
           // 删除 "xx "
           tr.delete(range.from, range.to);
@@ -25,8 +27,9 @@ export const InlineMarkdownInputRules = Extension.create({
       },
       // 优先匹配加粗+斜体组合 (***文本***)
       {
-        find: /(\*{3})([^\*]+)(\*{3})/,
-        handler: ({ state, range, match, view }) => {
+        find: /(\*{3})([^\*]+)(\*{3})$/,
+        handler: ({ state, range, match }) => {
+          if (!isValidInputRuleRange(state, range)) return null;
           const text = match[2];
           const { tr, schema } = state;
           const boldMarkType = schema.marks.bold;
@@ -46,8 +49,9 @@ export const InlineMarkdownInputRules = Extension.create({
       
       // 加粗规则 (**文本**)
       {
-        find: /(?<!\*)\*\*([^\*]+)\*\*(?!\*)/,
+        find: /(?<!\*)\*\*([^\*]+)\*\*$/,
         handler: ({ state, range, match }) => {
+          if (!isValidInputRuleRange(state, range)) return null;
           const text = match[1];
           const { tr, schema } = state;
           const markType = schema.marks.bold;
@@ -63,8 +67,9 @@ export const InlineMarkdownInputRules = Extension.create({
       
       // 斜体规则 (*文本*)
       {
-        find: /(?<!\*)\*([^\*]+)\*(?!\*)/,
+        find: /(?<!\*)\*([^\*]+)\*$/,
         handler: ({ state, range, match }) => {
+          if (!isValidInputRuleRange(state, range)) return null;
           const text = match[1];
           const { tr, schema } = state;
           const markType = schema.marks.italic;
@@ -80,8 +85,9 @@ export const InlineMarkdownInputRules = Extension.create({
       
       // 删除线规则 (~~文本~~)
       {
-        find: /~~([^~]+)~~/,
+        find: /~~([^~]+)~~$/,
         handler: ({ state, range, match }) => {
+          if (!isValidInputRuleRange(state, range)) return null;
           const text = match[1];
           const { tr, schema } = state;
           const markType = schema.marks.strike;
@@ -97,15 +103,19 @@ export const InlineMarkdownInputRules = Extension.create({
       
       // 链接规则
       {
-        find: /\[([^\]]+)\]\(([^)]+)\)/,
-        handler: ({ state, match, chain }) => {
-          const [fullMatch, text, url] = match;
-          chain()
-            .deleteRange({ from: state.selection.from - fullMatch.length, to: state.selection.from })
-            .setLink({ href: url })
-            .insertContent(text)
-            .run();
-          return true;
+        find: /\[([^\]]+)\]\(([^)]+)\)$/,
+        handler: ({ state, range, match }) => {
+          if (!isValidInputRuleRange(state, range)) return null;
+          const [, text, url] = match;
+          const { tr, schema } = state;
+          const linkMarkType = schema.marks.link;
+          if (!linkMarkType) return null;
+          const mark = linkMarkType.create({ href: url });
+          tr.replaceWith(range.from, range.to, schema.text(text, [mark]));
+          const pos = range.from + text.length;
+          tr.setSelection(TextSelection.create(tr.doc, pos));
+          tr.setStoredMarks([]);
+          return tr;
         }
       },
     ];

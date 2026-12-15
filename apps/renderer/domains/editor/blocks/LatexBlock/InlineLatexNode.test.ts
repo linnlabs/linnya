@@ -143,3 +143,72 @@ describe('行内公式节点序列化、拖动与复制粘贴', () => {
     expect(collectInlineLatexNodes(instance)).toHaveLength(1)
   })
 })
+
+function simulateTextInput(instance: Editor, text: string): void {
+  const { from, to } = instance.state.selection
+  let handled = false
+  instance.view.someProp('handleTextInput', handler => {
+    if (handler(instance.view, from, to, text)) {
+      handled = true
+      return true
+    }
+    return false
+  })
+  if (!handled) {
+    instance.view.dispatch(instance.state.tr.insertText(text, from, to))
+  }
+}
+
+describe('行内公式输入规则在单字与多字符插入下的边界', () => {
+  it('一次性插入包含 $a+b$ 的整段文本时不越界报错且保留完整文本', () => {
+    const instance = createTestEditor({
+      type: 'doc',
+      content: [{ type: 'paragraph' }],
+    })
+    instance.commands.setTextSelection(1)
+
+    expect(() => simulateTextInput(instance, '前文 $a+b$ 后文')).not.toThrow()
+    expect(instance.state.doc.textContent).toBe('前文 $a+b$ 后文')
+    expect(collectInlineLatexNodes(instance)).toEqual([])
+  })
+
+  it('一次性插入以 $a+b$ 结尾的多字符文本时不越界、不吞前缀', () => {
+    const instance = createTestEditor({
+      type: 'doc',
+      content: [{ type: 'paragraph' }],
+    })
+    instance.commands.setTextSelection(1)
+
+    expect(() => simulateTextInput(instance, '前文 $a+b$')).not.toThrow()
+    expect(instance.state.doc.textContent).toBe('前文 $a+b$')
+    expect(collectInlineLatexNodes(instance)).toEqual([])
+
+    // 覆盖已有选区插入多字符文本时同样不能保留旧选区前缀。
+    instance.commands.setTextSelection({ from: 1, to: instance.state.doc.content.size - 1 })
+    expect(() => simulateTextInput(instance, '新前缀 $x+y$')).not.toThrow()
+    expect(instance.state.doc.textContent).toBe('新前缀 $x+y$')
+    expect(collectInlineLatexNodes(instance)).toEqual([])
+  })
+
+  it('逐字输入 $a+b$ 与 $$ 块级语法分隔行为保持正确', () => {
+    const instance = createTestEditor({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: '结果：' }] }],
+    })
+    instance.commands.setTextSelection(instance.state.doc.content.size - 1)
+
+    for (const ch of '$a+b$') {
+      simulateTextInput(instance, ch)
+    }
+    expect(collectInlineLatexNodes(instance)).toEqual([
+      { id: expect.any(String), latexSource: 'a+b' },
+    ])
+    expect(instance.state.doc.textContent).toBe('结果：')
+
+    // 连续 $$ 不应被误识别为行内公式。
+    for (const ch of ' $$x+y$') {
+      simulateTextInput(instance, ch)
+    }
+    expect(collectInlineLatexNodes(instance)).toHaveLength(1)
+  })
+})

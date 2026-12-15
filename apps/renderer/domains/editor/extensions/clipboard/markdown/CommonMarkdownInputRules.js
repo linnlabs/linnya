@@ -1,4 +1,5 @@
 import { Extension } from '@tiptap/core';
+import { isValidInputRuleRange } from '../../../functions/inputRuleRange';
 
 export const CommonMarkdownInputRules = Extension.create({
   name: 'commonMarkdownInputRules',
@@ -89,11 +90,11 @@ export const CommonMarkdownInputRules = Extension.create({
       // 图片规则 (从 MarkdownInputRules.js 迁移)
       {
         find: /!\[([^\]]+)\]\(([^)]+)\)$/,
-        handler: ({ state, match, chain }) => {
-          if (areRulesDisabled(state)) return false;
-          const [fullMatch, alt, src] = match;
+        handler: ({ state, range, match, chain }) => {
+          if (areRulesDisabled(state) || !isValidInputRuleRange(state, range)) return null;
+          const [, alt, src] = match;
           chain()
-            .deleteRange({ from: state.selection.from - fullMatch.length, to: state.selection.from })
+            .deleteRange({ from: range.from, to: range.to })
             .setImage({ src, alt })
             .run();
           return true;
