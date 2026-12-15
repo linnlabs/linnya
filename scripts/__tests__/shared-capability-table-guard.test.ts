@@ -25,14 +25,28 @@ describe('shared capability table guard', () => {
     expect(report.missingUsageGuideComponents).toEqual([]);
   });
 
-  // 全量 git archive 解包与清理约 8000 个跟踪文件在本机 APFS 约 2.5–4.5s，GitHub macOS runner 约 8–12s，显式声明 20s 上限。
   it(
     '在脱离 Git 元数据与相邻目录的独立导出树中可直接通过校验，且重命名公开导出时非零退出',
     { timeout: 20_000 },
     async () => {
       const isolatedRoot = mkdtempSync(path.join(tmpdir(), 'linnya-capability-table-guard-'));
       try {
-        const archive = execFileSync('git', ['archive', 'HEAD'], {
+        // 保留真实包导出链、路径映射和短表引用的源码与文档。隔离验收无需解包再删除整个应用和插件树。
+        const archive = execFileSync('git', [
+          'archive', 'HEAD', '--',
+          'package.json',
+          'tsconfig.json',
+          'packages',
+          ':(exclude)packages/plugins',
+          'scripts/build/renderer-ui-runtime/rendererUiRuntimeEntryCatalog.mjs',
+          'apps/renderer/app/localization',
+          'apps/renderer/domains/editor/shared/suggestion-popup',
+          'apps/renderer/domains/editor/features/SlashMenu/README.md',
+          'src/app-hosts/linnya/adapters/conversation-subdirectory',
+          'src/infra/sqlite/workspaceWriteTransaction.ts',
+          'src/shared/database/previewInRolledBackTransaction.ts',
+          'docs/development/code-quality.md',
+        ], {
           cwd: repositoryRoot,
           maxBuffer: 256 * 1024 * 1024,
         });
