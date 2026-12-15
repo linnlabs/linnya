@@ -39,8 +39,15 @@ export const THUMBNAIL_PIXEL_RATIO = typeof window !== 'undefined'
 /** PPT 舞台滚动边界留白（px） */
 export const SLIDE_STAGE_SCROLL_GUTTER = 48;
 
-/** 舞台顶部浮动命令条的下沿（top 12px + 条高 36px）。 */
-export const SLIDE_STAGE_COMMAND_BAR_BOTTOM = 48;
+/**
+ * 舞台顶部浮动命令条的几何（px）。命令条的位置与高度、适应缩放的留白、浮层避让都从这里取；
+ * 条高等于 renderer-ui CommandBar 的内边距加按钮高度。
+ */
+export const SLIDE_STAGE_COMMAND_BAR_TOP = 12;
+export const SLIDE_STAGE_COMMAND_BAR_HEIGHT = 36;
+export const SLIDE_STAGE_COMMAND_BAR_BOTTOM = SLIDE_STAGE_COMMAND_BAR_TOP + SLIDE_STAGE_COMMAND_BAR_HEIGHT;
+/** 属性浮条、AI 输入框在命令条下方让出的高度：条下沿再留 8px 间距。 */
+export const SLIDE_STAGE_COMMAND_BAR_RESERVED_TOP = SLIDE_STAGE_COMMAND_BAR_BOTTOM + 8;
 
 /** 适应窗口时幻灯片与命令条、底部导航和左右边缘之间统一的可见间距（px）。 */
 export const SLIDE_STAGE_FIT_GAP = 32;
