@@ -116,7 +116,10 @@ class OrderedMarkMarkdownSerializerState extends BaseMarkdownSerializerState {
         child.text !== undefined &&
         sameMarkSequence(previous.marks, effectiveMarks)
       ) {
-        previous.node = previous.node.withText(previous.node.text + child.text)
+        previous.node = previous.node.type.schema.text(
+          previous.node.text + child.text,
+          previous.node.marks,
+        )
         return
       }
       entries.push({ node: child, marks: effectiveMarks })
@@ -161,7 +164,7 @@ class OrderedMarkMarkdownSerializerState extends BaseMarkdownSerializerState {
         const match = /^(\s*)(.*)$/m.exec(node.text)
         if (match && match[1]) {
           leading += match[1]
-          node = match[2] ? node.withText(match[2]) : null
+          node = match[2] ? node.type.schema.text(match[2], node.marks) : null
           if (!node) marks = active.slice()
         }
       }
@@ -180,7 +183,7 @@ class OrderedMarkMarkdownSerializerState extends BaseMarkdownSerializerState {
         const match = /^(.*?)(\s*)$/m.exec(node.text)
         if (match && match[2]) {
           trailing = match[2]
-          node = match[1] ? node.withText(match[1]) : null
+          node = match[1] ? node.type.schema.text(match[1], node.marks) : null
           if (!node) marks = active.slice()
         }
       }

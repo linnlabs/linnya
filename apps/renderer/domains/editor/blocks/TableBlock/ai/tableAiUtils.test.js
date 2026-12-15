@@ -44,7 +44,7 @@ describe('TableBlock Markdown serialization pipe escaping', () => {
   it('escapes pipes and flattens newlines when serializing table selections and regions to Markdown', () => {
     const { doc, rootBlock, table, tableRow, tableHeader, tableCell, tableCellContentBlock } =
       tableSchema.nodes;
-    const cell = (type: typeof tableHeader | typeof tableCell, id: string, text: string) =>
+    const cell = (type, id, text) =>
       type.createChecked(null, tableCellContentBlock.createChecked({ id }, [tableSchema.text(text)]));
 
     const document = doc.createChecked(null, [
@@ -64,7 +64,7 @@ describe('TableBlock Markdown serialization pipe escaping', () => {
     ]);
 
     let tablePos = -1;
-    const cellPositions: number[] = [];
+    const cellPositions = [];
     document.descendants((node, pos) => {
       if (node.type.name === 'table' && tablePos < 0) tablePos = pos;
       if (node.type.name === 'tableHeader' || node.type.name === 'tableCell') cellPositions.push(pos);

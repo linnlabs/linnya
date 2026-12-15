@@ -260,7 +260,8 @@ describe('Markdown canonical projection round-trip', () => {
     for (const markdown of sharedCases) {
       const workspaceDoc = (await importMarkdownToDocJson(markdown)).docJson;
       const workspaceText = workspaceDoc?.content[0]?.content?.[0]?.content?.[0];
-      const portableDoc = parseMarkdownDocument(markdown) as {
+      const portableJson = parseMarkdownDocument(markdown);
+      const portableDoc = portableJson as {
         content: Array<{ content: Array<{ text?: string; marks?: Array<{ type: string; attrs?: Record<string, unknown> }> }> }>;
       };
       const portableText = portableDoc.content[0]?.content?.[0];
@@ -273,7 +274,7 @@ describe('Markdown canonical projection round-trip', () => {
           .sort((a, b) => a.type.localeCompare(b.type));
       expect(portableText?.text, markdown).toBe(workspaceText?.text);
       expect(normalizeMarks(portableText?.marks), markdown).toEqual(normalizeMarks(workspaceText?.marks));
-      expect(parseMarkdownDocument(serializeMarkdownDocument(portableDoc)), markdown).toEqual(portableDoc);
+      expect(parseMarkdownDocument(serializeMarkdownDocument(portableJson)), markdown).toEqual(portableJson);
     }
   });
 
