@@ -242,15 +242,21 @@ export function createDefaultStatusOptionDrafts(
   ];
 }
 
+/**
+ * 新建一个空选项草稿。普通状态列默认待办；任务状态列默认无类别：
+ * 待办会让 Agent 立刻领取用这个状态的行，用户新加的多是“暂停”“阻塞”这类不该被领取的状态，
+ * 要让 Agent 领取须由用户主动选待办。
+ */
 export function createNextOptionDraft(
   existingDrafts: readonly EditableColumnOptionDraft[],
   columnType: 'select' | 'multi_select' | 'status',
-  key: string
+  key: string,
+  taskStatus = false
 ): EditableColumnOptionDraft {
   return {
     key,
     name: '',
-    category: columnType === 'status' ? 'todo' : '',
+    category: columnType === 'status' && !taskStatus ? 'todo' : '',
     color: pickNextOptionColor(existingDrafts.map(item => item.color)),
   };
 }

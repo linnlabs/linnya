@@ -287,6 +287,51 @@ it('undoes a batch of new task columns in one step and redoes them in one step, 
   expect(grid.history.noticeIsError.value).toBe(false);
 });
 
+it('adds new task status options without a category so agents cannot claim them until the user picks to do', async ({
+  onTestFinished,
+}) => {
+  const p = await fixture();
+  onTestFinished(p.close);
+  await p.add({ type: 'text', name: '标题' });
+  await p.add({ type: 'task_status' });
+  await p.add({ type: 'status', name: '阶段', options: [{ name: '构思', category: 'todo' }] });
+  const grid = gridMenu(p);
+  onTestFinished(grid.dispose);
+  const { menu } = grid;
+  const dialog = () => {
+    const current = menu.activeDialog.value;
+    assert(current);
+    return current;
+  };
+  const taskStatus = p.columns().find(c => c.taskRole === 'status');
+  assert(taskStatus);
+
+  // 普通状态列的新选项仍默认待办；任务状态列的新选项不带类别。
+  menu.openEditDialog(grid.column('阶段'));
+  menu.addOptionDraft();
+  expect(dialog().drafts.at(-1)?.category).toBe('todo');
+  menu.closeDialog();
+
+  menu.openEditDialog(grid.column(taskStatus.label));
+  menu.addOptionDraft();
+  const added = dialog().drafts.at(-1);
+  assert(added);
+  expect(added.category).toBe('');
+  menu.updateOptionDraft(added.key, { name: '暂停' });
+  expect(await menu.submitEdit()).toBe(true);
+  expect(grid.column(taskStatus.label).options?.find(o => o.name === '暂停')?.category).toBeUndefined();
+
+  // 用了这个状态的行 Agent 领不了；用户改成待办后才能领取。
+  const rowId = newRow.parse(
+    await p.command(['write', 'add', p.table, '--file', p.locator], { [taskStatus.label]: '暂停' })
+  ).receipts[0].id;
+  expect(await p.command(['task', 'claim', p.table, rowId, '1', 'paused'], undefined, 1, false, runActor)).toMatchObject({
+    code: 'not_todo',
+  });
+  await p.command(['write', 'set', p.table, rowId, '1', taskStatus.label, '"待办"']);
+  await p.task(['claim', rowId, '2', 'todo']);
+});
+
 it('converts a column to task status in the edit dialog, edits triage, explains refusals and says what undo could not restore', async ({
   onTestFinished,
 }) => {
