@@ -11,6 +11,7 @@ import {
 } from '@app/schemas'
 import {
   compareMarkdownInlineMarkPriority,
+  escapePipeTableCell,
   getMarkdownInlineMarkPriority,
 } from '@linnya/markdown-domain/editing'
 
@@ -268,16 +269,8 @@ function shouldEscapeText(state: MarkdownSerializerState, node: ProsemirrorNode)
   return s.options?.escapeSpecialChars !== false && !hasInlineCodeMark(node)
 }
 
-/** 竖线在单元格里是列分隔符，行内代码和不转义模式下也必须写成 \|，否则这一行会多出一列。 */
-function escapeCellPipes(text: string): string {
-  return text.replace(/\|/g, '\\|')
-}
-
-/**
- * 单元格只能占一行，文字里的换行先压成空格。
- * prosemirror-markdown 遇到最内层的行内代码会直接拼出反引号和原文，不经过 text 序列化，所以它的竖线要在这里处理。
- */
-function prepareCellContent(cell: ProsemirrorNode): ProsemirrorNode {
+/** 单元格只能占一行，先压平文本节点中的换行，确保外层标记的空白收敛规则不跨行失配。 */
+function flattenCellTextNewlines(cell: ProsemirrorNode): ProsemirrorNode {
   const children: ProsemirrorNode[] = []
   cell.forEach(child => {
     if (!child.isText || !child.text) {
@@ -285,16 +278,9 @@ function prepareCellContent(cell: ProsemirrorNode): ProsemirrorNode {
       return
     }
     const flattened = child.text.replace(/\r\n?|\n/g, ' ')
-    // 序列化层保证行内代码始终在最内层（走 noEsc 路径，不经过 text 序列化），因此它的竖线要在此转义。
-    const text = hasInlineCodeMark(child) ? escapeCellPipes(flattened) : flattened
-    children.push(text === child.text ? child : cell.type.schema.text(text, child.marks))
+    children.push(flattened === child.text ? child : cell.type.schema.text(flattened, child.marks))
   })
   return cell.copy(Fragment.fromArray(children))
-}
-
-function getNodesBag(state: MarkdownSerializerState): Record<string, unknown> {
-  const s = state as unknown as MarkdownSerializerStateLike
-  return s.nodes ?? {}
 }
 
 export interface MarkdownSerializerLabels {
@@ -557,29 +543,26 @@ const nodes: { [key: string]: NodeSerializer } = {
     state.renderContent(node)
   },
   tableCellContentBlock(state, node) {
-    // 这里需要临时替换 text 和 hardBreak 的序列化，避免表格单元格中出现换行。
-    // 注意：state.nodes 在运行时存在，但类型未暴露，因此通过 getNodesBag 安全访问。
-    const nodesBag = getNodesBag(state)
-    const originalTextSerializer = nodesBag['text']
-    const originalHardBreakSerializer = nodesBag['hardBreak']
-
-    nodesBag['text'] = (currentState: MarkdownSerializerState, textNode: ProsemirrorNode) => {
-      if (!textNode.text) return
-      const text = shouldEscapeText(currentState, textNode) ? currentState.esc(textNode.text) : textNode.text
-      currentState.text(escapeCellPipes(text), false)
+    // 单元格内所有行内节点（普通文字、行内代码、链接地址/标题、行内公式、文档引用、引用标记等）
+    // 都可能写出字面 `|` 或换行；在独立子状态中序列化整格后再统一压平换行并转义 `|`，
+    // 与后端 markdownJsonSerializer 保持同一条 GFM 单元格规则，且不原地修改外层 state.nodes。
+    const stateLike = state as unknown as OrderedMarkMarkdownSerializerState
+    const cellNodes: { [key: string]: NodeSerializer } = {
+      ...(stateLike.nodes as { [key: string]: NodeSerializer }),
+      hardBreak: (currentState: MarkdownSerializerState) => {
+        // 在表格中，将 hardBreak 序列化为 <br> 标签
+        currentState.write('<br>')
+      },
     }
-
-    nodesBag['hardBreak'] = (currentState: MarkdownSerializerState, _node: ProsemirrorNode) => {
-      // 在表格中，将 hardBreak 序列化为 <br> 标签
-      currentState.write('<br>')
-    }
-
+    const cellState = new OrderedMarkMarkdownSerializerState(
+      cellNodes,
+      stateLike.marks,
+      { ...(stateLike.options ?? {}) },
+    )
     // 单元格不是块的开头，“- ”“1. ”在这里没有列表含义，不按行首规则转义。
-    state.renderInline(prepareCellContent(node), false)
-
-    // Restore the original serializers to not affect other parts of the document.
-    nodesBag['text'] = originalTextSerializer
-    nodesBag['hardBreak'] = originalHardBreakSerializer
+    cellState.renderInline(flattenCellTextNewlines(node), false)
+    const flattened = cellState.out.replace(/\r\n?|\n/g, ' ')
+    state.write(escapePipeTableCell(flattened))
   },
   bibliographyBlock(state, node) {
     /**

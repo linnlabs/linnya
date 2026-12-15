@@ -276,4 +276,65 @@ describe('Markdown canonical projection round-trip', () => {
       expect(parseMarkdownDocument(serializeMarkdownDocument(portableDoc)), markdown).toEqual(portableDoc);
     }
   });
+
+  it('round-trips table cells with inline math pipes, link pipes, and document references in backend projection', async () => {
+    const tableRoot: ProseMirrorJsonNode = {
+      type: 'rootBlock',
+      attrs: { id: 'r-math-table' },
+      content: [{
+        type: 'table',
+        attrs: { id: 't-math', blockType: 'table', withHeaderRow: true },
+        content: [
+          {
+            type: 'tableRow',
+            content: [
+              { type: 'tableHeader', attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null, style: null }, content: [{ type: 'tableCellContentBlock', attrs: { id: 'mh-1', blockType: 'tableCellContent' }, content: [{ type: 'text', text: 'Math' }] }] },
+              { type: 'tableHeader', attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null, style: null }, content: [{ type: 'tableCellContentBlock', attrs: { id: 'mh-2', blockType: 'tableCellContent' }, content: [{ type: 'text', text: 'Link' }] }] },
+            ],
+          },
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableCell',
+                attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null, style: null },
+                content: [{
+                  type: 'tableCellContentBlock',
+                  attrs: { id: 'mc-1', blockType: 'tableCellContent' },
+                  content: [
+                    { type: 'inlineLatex', attrs: { id: 'im-1', latexSource: '|x|' } },
+                    { type: 'text', text: ' ' },
+                    { type: 'inlineLatex', attrs: { id: 'im-2', latexSource: '\\|x\\|' } },
+                  ],
+                }],
+              },
+              {
+                type: 'tableCell',
+                attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null, style: null },
+                content: [{
+                  type: 'tableCellContentBlock',
+                  attrs: { id: 'mc-2', blockType: 'tableCellContent' },
+                  content: [{
+                    type: 'text',
+                    text: 'a|b',
+                    marks: [{ type: 'link', attrs: { href: 'https://example.com/?x=1|2', title: 'T|1' } }],
+                  }],
+                }],
+              },
+            ],
+          },
+        ],
+      }],
+    };
+
+    const canonical = serializeRootBlockToMarkdown(tableRoot);
+    expect(canonical).toContain('| $\\|x\\|$ $\\\\|x\\\\|$ | [a\\|b](https://example.com/?x=1\\|2 "T\\|1") |');
+    const reimported = await importPendingMarkdownRootBlock(canonical);
+    expect(reimported && serializeRootBlockToMarkdown(reimported)).toBe(canonical);
+    const cell1 = reimported?.content?.[0]?.content?.[1]?.content?.[0]?.content?.[0]?.content ?? [];
+    expect(cell1.filter(node => node.type === 'inlineLatex').map(node => node.attrs?.latexSource)).toEqual([
+      '|x|',
+      '\\|x\\|',
+    ]);
+  });
 });

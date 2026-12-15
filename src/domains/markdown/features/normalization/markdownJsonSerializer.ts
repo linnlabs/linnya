@@ -27,6 +27,7 @@ import {
   getMarkdownInlineMarkPriority,
   type MarkdownSyntaxMarkName,
 } from '../../shared/functions/markdownMarkPriority';
+import { escapePipeTableCell } from '../../shared/functions/pipeTableRow';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -390,7 +391,7 @@ function serializeTable(
         .trim();
 
       // | 必须转义，否则会破坏表格结构
-      cells.push(cellText.replace(/\|/g, '\\|'));
+      cells.push(escapePipeTableCell(cellText));
     }
 
     if (cells.length > 0) rows.push(cells);

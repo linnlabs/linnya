@@ -1,7 +1,7 @@
 /** Markdown 编辑保真的浏览器安全公开入口；不得引入数据库、导入器或 Host。 */
 export { preserveUserPresentation } from './features/edit-preservation/functions/preserveUserPresentation';
 export { assertProseMirrorJsonMatchesSchema } from './features/normalization/functions/assertProseMirrorJsonMatchesSchema';
-export { hasUnescapedPipe, splitPipeTableRow } from './shared/functions/pipeTableRow';
+export { escapePipeTableCell, hasUnescapedPipe, splitPipeTableRow } from './shared/functions/pipeTableRow';
 export {
   MARKDOWN_INLINE_MARK_PRIORITY,
   compareMarkdownInlineMarkPriority,
