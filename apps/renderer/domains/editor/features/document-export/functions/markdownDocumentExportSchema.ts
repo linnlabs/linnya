@@ -12,7 +12,7 @@ let cachedSchema: Promise<Schema> | null = null
  * 不创建 Editor、NodeView 或会话；registry 在第一次导出时才加载，窄入口的其他调用方
  * 不会因此带入完整 Editor 扩展。
  */
-function getMarkdownDocumentExportSchema(): Promise<Schema> {
+export function getMarkdownDocumentExportSchema(): Promise<Schema> {
   cachedSchema ??= import('../../../core/extensionRegistry').then(({ getAllExtensions }) =>
     getSchema(getAllExtensions({
       layoutManagerInstance: ref(null),

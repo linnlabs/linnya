@@ -5,6 +5,7 @@
  * 菜单只补充改变文档内容的入口，且仅在可编辑时出现。
  */
 
+import { ChartBarIcon, EditIcon } from '@linnya/renderer-ui/icons'
 import type { BlockMenuContext, BlockMenuProvider } from '../../../features/blockActionMenu/types'
 import { useChartEditingStore } from '../../../features/chart-editing'
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage'
@@ -26,11 +27,17 @@ export const chartBlockMenuProvider: BlockMenuProvider = {
     const rootBlockId: unknown = ctx.rootBlockNode.attrs['id']
     if (typeof rootBlockId === 'string' && useRevisionStore(ctx.editor).hasCanonicalPending(rootBlockId)) return []
     return [
-      { id: 'chart-caption', label: resolveCurrentEditorMessage('editor.figureCaption.edit'), action: ctx => editChart(ctx, 'caption') },
+      {
+        id: 'chart-caption',
+        label: resolveCurrentEditorMessage('editor.figureCaption.edit'),
+        iconComponent: EditIcon,
+        action: ctx => editChart(ctx, 'caption'),
+      },
       { id: 'separator-chart-1', type: 'separator', label: '' },
       {
         id: 'chart-edit',
         label: resolveCurrentEditorMessage('editor.chart.action.edit'),
+        iconComponent: ChartBarIcon,
         action: ctx => editChart(ctx),
       },
     ]

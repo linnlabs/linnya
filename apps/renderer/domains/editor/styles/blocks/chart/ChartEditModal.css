@@ -124,8 +124,6 @@
 .chart-edit-modal .chart-edit-modal__series-type .chart-edit-modal__series-type-trigger {
   min-width: 0;
   height: var(--control-height-sm);
-  /* variant="minimal" 的默认右内边距为 20px，而默认箭头距右 10px、宽 14px；右侧留 28px 避免文案贴住箭头。 */
-  padding-right: calc(var(--space-6) + var(--space-1));
 }
 
 .chart-edit-modal__diagnostic {

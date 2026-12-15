@@ -33,7 +33,6 @@ import stageZoomControlsStylesheet from './features/stageZoom/ui/StageZoomContro
 import slideStageStylesheet from './ui/preview/SlideStage.css?url';
 import slidesStatusStateStylesheet from './ui/shared/SlidesStatusState.css?url';
 import presentationExportModalStylesheet from './features/presentationExport/ui/PresentationExportModal.css?url';
-import templateListStylesheet from './ui/templates/TemplateList.css?url';
 import presentationActionCardStylesheet from './tool-cards/styles/PresentationActionCard.css?url';
 import presentationDirectionCardStylesheet from './tool-cards/styles/PresentationDirectionCard.css?url';
 import presentationInspectCardStylesheet from './tool-cards/styles/PresentationInspectCard.css?url';
@@ -124,7 +123,6 @@ const slidesStylesheets = [
   slideStageStylesheet,
   slidesStatusStateStylesheet,
   presentationExportModalStylesheet,
-  templateListStylesheet,
   presentationActionCardStylesheet,
   presentationDirectionCardStylesheet,
   presentationInspectCardStylesheet,

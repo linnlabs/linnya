@@ -8,8 +8,13 @@ export type * from '@linnya/plugin-host-contract/renderer/pluginMultipartUpload'
 let port: RendererPluginMultipartUploadPort | null = null;
 
 /** Host-only 安装；不经 artifact host module 或 shim 导出。 */
-export function installRendererPluginMultipartUploadPort(next: RendererPluginMultipartUploadPort): void {
+export function installRendererPluginMultipartUploadPort(next: RendererPluginMultipartUploadPort): () => void {
   port = next;
+  return () => {
+    if (port === next) {
+      port = null;
+    }
+  };
 }
 
 export function uploadRendererPluginMultipart(

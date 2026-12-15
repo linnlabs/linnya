@@ -10,7 +10,7 @@
           'notification-bar--has-actions': hasActions,
         },
       ]"
-      :style="{ right: `${right}px` }"
+      :style="{ right: `${right}px`, bottom: bottom === undefined ? undefined : `${bottom}px` }"
       :role="type === 'error' ? 'alert' : 'status'"
       :aria-live="type === 'error' ? 'assertive' : 'polite'"
     >
@@ -38,6 +38,7 @@ withDefaults(defineProps<NotificationBarProps>(), {
   visible: false,
   type: 'info',
   right: 20,
+  bottom: undefined,
   position: 'fixed',
 });
 

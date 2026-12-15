@@ -8,9 +8,7 @@ import type { ViewJsonRecord } from '@plugin/slides/shared/presentationViewSnaps
 import { useSlidesStore } from '../store/slidesDocumentStore';
 import { createActiveDeckRefreshCoordinator } from './createActiveDeckRefreshCoordinator';
 import { readPresentationView } from './readPresentationView';
-import { useLocalization } from '@app/localization';
-import { DOCUMENT_RUNTIME_FALLBACKS } from '../definitions/documentRuntimeMessages';
-import { ViewVersionMismatchError } from '../definitions/viewVersionMismatchError';
+import { classifyPresentationReadFailure } from '../functions/classifyPresentationReadFailure';
 
 const runtimes = new WeakMap<ReturnType<typeof useSlidesStore>, ReturnType<typeof createRuntime>>();
 export function useSlidesDocumentRuntime() {
@@ -18,12 +16,6 @@ export function useSlidesDocumentRuntime() {
   let runtime = runtimes.get(store);
   if (!runtime) { runtime = createRuntime(store); runtimes.set(store, runtime); }
   return runtime;
-}
-/** 打开和刷新共用：只有版本不一致需要用户动手，换成界面语言的说明；其他错误原样上抛。 */
-function presentReadFailure(error: unknown): unknown {
-  if (!(error instanceof ViewVersionMismatchError)) return error;
-  const key = 'slides.documentRuntime.error.viewVersionMismatch';
-  return new Error(useLocalization().message(key, DOCUMENT_RUNTIME_FALLBACKS[key]));
 }
 function createRuntime(store: ReturnType<typeof useSlidesStore>) {
   const presentedRevision = computed(() => {
@@ -56,8 +48,7 @@ function createRuntime(store: ReturnType<typeof useSlidesStore>) {
   });
   async function read(nodeId: string): Promise<void> {
     const epoch = store.state.epoch;
-    const candidate = await readPresentationView(nodeId, blocks, pages)
-      .catch((error: unknown) => { throw presentReadFailure(error); });
+    const candidate = await readPresentationView(nodeId, blocks, pages);
     const intent = pendingSelection;
     let confirmedRevision: number | null = null;
     if (intent?.epoch === epoch && candidate.installed.buildState.versionNumber > intent.base) {
@@ -85,7 +76,8 @@ function createRuntime(store: ReturnType<typeof useSlidesStore>) {
         if (!result.success) console.error('[Slides] notify-document-opened failed:', result.error);
       }
     } catch (error) {
-      if (store.state.epoch === epoch) store.setReadError(error instanceof Error ? error.message : String(error));
+      // 只记原因和原文；说明文字由界面按当前语言生成，切换语言后也跟着变。
+      if (store.state.epoch === epoch) store.setReadError(classifyPresentationReadFailure(error));
     }
   }
   async function refreshDeck(nodeId: string, expectedVersion?: number): Promise<void> {

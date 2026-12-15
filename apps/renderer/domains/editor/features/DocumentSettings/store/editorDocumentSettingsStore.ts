@@ -57,7 +57,6 @@ export const useEditorDocumentSettingsStore = defineStore('editorDocumentSetting
     menuBarVisible: false,
     characterCountVisible: true,
     characterCount: 0,
-    characterCountActualWidth: 0,
     blockHoverEnabled: false,
     spellcheckEnabled: true,
   }),
@@ -77,13 +76,6 @@ export const useEditorDocumentSettingsStore = defineStore('editorDocumentSetting
         return;
       }
       this.characterCount = count;
-    },
-
-    setCharacterCountActualWidth(width: number) {
-      if (!Number.isFinite(width) || width < 0) {
-        return;
-      }
-      this.characterCountActualWidth = width;
     },
 
     setBlockHoverEnabled(enabled: boolean) {

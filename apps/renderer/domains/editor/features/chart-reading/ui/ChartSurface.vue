@@ -7,55 +7,6 @@
     :aria-labelledby="spec.title ? titleId : undefined"
     :aria-describedby="spec.description ? descriptionId : undefined"
   >
-    <header class="chart-surface__header chart-surface__header--floating">
-      <div
-        class="chart-surface__actions"
-        role="toolbar"
-        :aria-label="editorMessage('editor.chart.toolbar.aria')"
-      >
-        <IconButton
-          v-if="!view.isDefault"
-          :label="editorMessage('editor.chart.action.resetView')"
-          @click.stop="actions.reset()"
-        >
-          <RefreshIcon />
-        </IconButton>
-        <CustomSelect
-          :model-value="null"
-          :options="copyOptions"
-          :title="editorMessage('editor.chart.action.copy')"
-          :trigger-aria-label="editorMessage('editor.chart.action.copy')"
-          semantic-role="menu"
-          variant="minimal"
-          :bordered="false"
-          :disabled="copying"
-          options-align="end"
-          :options-gap="8"
-          min-width="max-content"
-          :class-names="{
-            trigger: 'chart-surface__copy-trigger',
-            selectedValue: 'chart-surface__copy-value',
-            options: 'chart-surface__copy-options',
-          }"
-          @click.stop
-          @update:model-value="onCopy"
-        >
-          <template #arrow-icon>
-            <span
-              class="chart-surface__copy-icons"
-              aria-hidden="true"
-            >
-              <CopyIcon class="chart-surface__copy-symbol" />
-              <ChevronIcon
-                class="chart-surface__copy-chevron"
-                direction="right"
-              />
-            </span>
-          </template>
-        </CustomSelect>
-      </div>
-    </header>
-
     <div
       class="chart-surface__body"
       :data-legend="legendPosition"
@@ -67,7 +18,58 @@
         @toggle-series="actions.toggleSeries"
         @toggle-emphasis="actions.toggleEmphasis"
       />
-      <div class="chart-surface__plot-wrap">
+      <div
+        class="chart-surface__plot-wrap"
+        :class="{ 'has-right-axis': hasRightAxis }"
+      >
+        <header class="chart-surface__header chart-surface__header--floating">
+          <div
+            class="chart-surface__actions"
+            role="toolbar"
+            :aria-label="editorMessage('editor.chart.toolbar.aria')"
+          >
+            <IconButton
+              v-if="!view.isDefault"
+              :label="editorMessage('editor.chart.action.resetView')"
+              @click.stop="actions.reset()"
+            >
+              <RefreshIcon />
+            </IconButton>
+            <CustomSelect
+              :model-value="null"
+              :options="copyOptions"
+              :title="editorMessage('editor.chart.action.copy')"
+              :trigger-aria-label="editorMessage('editor.chart.action.copy')"
+              semantic-role="menu"
+              variant="minimal"
+              :bordered="false"
+              :disabled="copying"
+              options-align="end"
+              :options-gap="8"
+              min-width="max-content"
+              :class-names="{
+                trigger: 'chart-surface__copy-trigger',
+                selectedValue: 'chart-surface__copy-value',
+                options: 'chart-surface__copy-options',
+              }"
+              @click.stop
+              @update:model-value="onCopy"
+            >
+              <template #arrow-icon>
+                <span
+                  class="chart-surface__copy-icons"
+                  aria-hidden="true"
+                >
+                  <CopyIcon class="chart-surface__copy-symbol" />
+                  <ChevronIcon
+                    class="chart-surface__copy-chevron"
+                    direction="right"
+                  />
+                </span>
+              </template>
+            </CustomSelect>
+          </div>
+        </header>
         <div
           ref="plotRef"
           class="chart-surface__plot"
@@ -146,7 +148,7 @@ import { ChevronIcon, CopyIcon, RefreshIcon } from '@linnya/renderer-ui/icons'
 import type { MarkdownChartSpec } from '@app/schemas'
 import { useEditorLocalization } from '../../../ui/useEditorLocalization'
 import { useChartSurfaceRuntime } from '../orchestration/useChartSurfaceRuntime'
-import type { ChartReadingKey } from '@linnya/markdown-document-core/workspace-charts'
+import { hasSecondaryValueAxis, type ChartReadingKey } from '@linnya/markdown-document-core/workspace-charts'
 import ChartLegend from './ChartLegend.vue'
 import { FigureCaption } from '../../figure-caption'
 
@@ -189,6 +191,7 @@ const copyOptions = computed<readonly CustomSelectOption<'image' | 'markdown'>[]
 // 图例的 DOM 顺序与视觉顺序一致：上/左在绘图区之前，下/右在其后。
 const legendBefore = computed(() => (legendPosition.value === 'top' || legendPosition.value === 'left' ? legendPosition.value : null))
 const legendAfter = computed(() => (legendPosition.value === 'bottom' || legendPosition.value === 'right' ? legendPosition.value : null))
+const hasRightAxis = computed(() => hasSecondaryValueAxis(props.spec))
 const typeLabel = computed(() => editorMessage(`editor.chart.type.${props.spec.chartType}`))
 const plotLabel = computed(() => (props.spec.title ? `${typeLabel.value} · ${props.spec.title}` : typeLabel.value))
 

@@ -54,6 +54,13 @@ export function useComposerImageEntry(input: {
     if (imageEntryMessage.value) return imageEntryMessage.value;
     if (input.steerBlockedByAttachments.value) return conversationMessage('conversation.steer.attachmentsUnsupported');
     if (imageDraftStore.items.length === 0 || imageSubmitPreflight.value.ok) return '';
+    if (imageSubmitPreflight.value.reason === 'draft_failed') {
+      // 缩略图里放不下原因，发送被它挡住时在这里说明。
+      const failed = imageDraftStore.items.find(item => item.status === 'failed');
+      return failed?.status === 'failed'
+        ? conversationMessage(resolveImageAttachmentErrorMessage(failed.errorCode))
+        : '';
+    }
     if (imageSubmitPreflight.value.reason === 'model_unsupported') {
       return conversationMessage('conversation.error.imageModelUnsupported');
     }

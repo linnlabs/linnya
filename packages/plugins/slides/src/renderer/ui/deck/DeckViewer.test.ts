@@ -51,14 +51,6 @@ vi.mock('../../features/konvaPreview', () => ({
   isKonvaNodeSupported: () => true,
 }));
 
-vi.mock('../../features/sourceSelection', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../features/sourceSelection')>()),
-  resolveSourceSelectionAvailability: () => ({
-    canEnableMode: false,
-    label: '',
-  }),
-}));
-
 vi.mock('@linnya/renderer-ui/icons', () => ({
   AddIcon: { template: '<span />' },
   ChevronIcon: { template: '<span />' },
@@ -115,7 +107,7 @@ describe('DeckViewer document transition', () => {
       },
       warnings: [],
     } });
-    installTestPresentation({ error: 'old render failure' });
+    installTestPresentation({ error: { reason: 'unexpected', detail: 'Error: old render failure' } });
 
     const host = document.createElement('div');
     document.body.append(host);

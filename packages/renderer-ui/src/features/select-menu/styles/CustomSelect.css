@@ -73,6 +73,12 @@
   border: none;
 }
 
+/* 默认箭头绝对定位在右侧，文字要让出它的位置；只放图标或自带箭头的触发器保持原内边距。
+   :where 让这条不抬高优先级，调用方对触发器内边距的覆盖照常生效。 */
+.custom-select .select-trigger--minimal:where(:has(> .arrow-icon)) {
+  padding-right: calc(var(--linnya-ui-select-arrow-inset) + var(--linnya-ui-select-arrow-size) + var(--space-1));
+}
+
 .custom-select .select-trigger--minimal:hover:not(:disabled) {
   background-color: var(--color-bg-hover);
   border-color: transparent;
@@ -325,6 +331,8 @@
 .custom-select__options .option-shortcut,
 .custom-select__submenu .option-shortcut {
   flex-shrink: 0;
+  /* 面板按最长一行定宽，那一行带快捷键时两者之间没有富余空间，间距要自己留。 */
+  margin-inline-start: var(--space-4);
   font-size: 0.85em;
   color: var(--color-text-tertiary);
   opacity: 0.7;

@@ -25,14 +25,21 @@ export type {
 
 let activePort: RendererAiInvocationPort | undefined;
 
-export function registerRendererAiInvocationPort(port: RendererAiInvocationPort): void {
+export function registerRendererAiInvocationPort(port: RendererAiInvocationPort): () => void {
   if (activePort) {
-    if (activePort.id === port.id) return;
+    if (activePort.id === port.id) {
+      return () => {};
+    }
     throw new Error(
       `[renderer-ai-port] 重复注册 AI 调用端口：${activePort.id} / ${port.id}`
     );
   }
   activePort = port;
+  return () => {
+    if (activePort === port) {
+      activePort = undefined;
+    }
+  };
 }
 
 export function getRendererAiInvocationPort(): RendererAiInvocationPort | undefined {

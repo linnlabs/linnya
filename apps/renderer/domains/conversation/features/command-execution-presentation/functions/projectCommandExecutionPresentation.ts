@@ -19,12 +19,14 @@ import type {
 } from '@linnya/plugin-host-contract/renderer/toolUi';
 
 import type {
+  CommandExecutionOutcome,
   CommandExecutionOutputState,
   CommandExecutionPresentationData,
   CommandExecutionLifecyclePresentationData,
   ProcessCommandExecutionPresentationData,
   ShellCommandExecutionPresentationData,
 } from '../definitions/commandExecutionPresentation';
+import { resolveCommandExecutionOutcome } from './resolveCommandExecutionOutcome';
 import { isRecord } from '../../../utils/typeGuards';
 import { createConversationToolLocalizedTextDescriptor } from '../../../ui/tools/functions/createConversationToolTitleDescriptor';
 
@@ -409,44 +411,67 @@ function projectFailedProcessResult(
   };
 }
 
+const COMMAND_TITLE_BY_OUTCOME = {
+  starting: {
+    key: 'conversation.tool.command.starting',
+    shellKey: 'conversation.tool.command.shellStarting',
+    fallback: 'Preparing command',
+  },
+  running: {
+    key: 'conversation.tool.command.running',
+    shellKey: 'conversation.tool.command.shellRunning',
+    fallback: 'Running command',
+  },
+  completed: {
+    key: 'conversation.tool.command.completed',
+    shellKey: 'conversation.tool.command.shellCompleted',
+    fallback: 'Command completed',
+  },
+  // 标题只说命令运行过；退出码写在卡片底部的状态里。
+  exited_nonzero: {
+    key: 'conversation.tool.command.completed',
+    shellKey: 'conversation.tool.command.shellCompleted',
+    fallback: 'Command completed',
+  },
+  rejected: {
+    key: 'conversation.tool.command.rejected',
+    shellKey: 'conversation.tool.command.shellRejected',
+    fallback: 'Command rejected',
+  },
+  failed: {
+    key: 'conversation.tool.command.failed',
+    shellKey: 'conversation.tool.command.shellFailed',
+    fallback: 'Command failed',
+  },
+  cancelled: {
+    key: 'conversation.tool.command.cancelled',
+    shellKey: 'conversation.tool.command.shellCancelled',
+    fallback: 'Command cancelled',
+  },
+  timed_out: {
+    key: 'conversation.tool.command.timedOut',
+    shellKey: 'conversation.tool.command.shellTimedOut',
+    fallback: 'Command timed out',
+  },
+  stopped: {
+    key: 'conversation.tool.command.stopped',
+    shellKey: 'conversation.tool.command.shellStopped',
+    fallback: 'Command stopped',
+  },
+} as const satisfies Record<
+  CommandExecutionOutcome,
+  { readonly key: string; readonly shellKey: string; readonly fallback: string }
+>;
+
 export function projectCommandExecutionTitle(data: CommandExecutionPresentationData) {
-  const state = data.state;
-  const fallback =
-    state === 'starting'
-      ? 'Preparing command'
-      : state === 'running'
-        ? 'Running command'
-        : state === 'completed'
-          ? 'Command completed'
-          : state === 'rejected'
-            ? 'Command rejected'
-            : 'Command failed';
+  const { key, shellKey, fallback } =
+    COMMAND_TITLE_BY_OUTCOME[resolveCommandExecutionOutcome(data)];
   if (data.source !== 'shell' || data.kind === 'command_execution_lifecycle') {
-    const key =
-      state === 'starting'
-        ? 'conversation.tool.command.starting'
-        : state === 'running'
-          ? 'conversation.tool.command.running'
-          : state === 'completed'
-            ? 'conversation.tool.command.completed'
-            : state === 'rejected'
-              ? 'conversation.tool.command.rejected'
-              : 'conversation.tool.command.failed';
     return { text: { key, fallback } } as const;
   }
-  const key =
-    state === 'starting'
-      ? 'conversation.tool.command.shellStarting'
-      : state === 'running'
-        ? 'conversation.tool.command.shellRunning'
-        : state === 'completed'
-          ? 'conversation.tool.command.shellCompleted'
-          : state === 'rejected'
-            ? 'conversation.tool.command.shellRejected'
-            : 'conversation.tool.command.shellFailed';
   return {
     text: {
-      key,
+      key: shellKey,
       fallback: `${fallback}: ${data.command}`,
       params: { command: data.command },
     },

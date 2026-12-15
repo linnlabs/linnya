@@ -31,7 +31,7 @@
         type="text"
         class="search-input"
         :placeholder="editorMessage('editor.citation.kb.searchPlaceholder')"
-        @keydown.enter="handleSearch"
+        @keydown.enter="handleSearchEnter"
       />
       <BaseButton
         variant="primary"
@@ -278,6 +278,12 @@ async function runSearch() {
       store.setKbLoading(false)
     }
   }
+}
+
+function handleSearchEnter(event: KeyboardEvent) {
+  // 拼音选字时按回车是上屏，这时组字中的文字还没写进查询词。
+  if (event.isComposing) return
+  handleSearch()
 }
 
 function handleSearch() {

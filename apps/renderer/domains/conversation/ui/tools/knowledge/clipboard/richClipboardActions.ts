@@ -3,18 +3,19 @@
  * @description 对话侧“复制 / 导出”为公共工具函数（供 visual-row 操作行 / UiCardGroup 复用）
  *
  * 约束（中文，重要）：
- * - 不做 markdown -> html 的二次转换，避免与渲染层产生差异；
+ * - 复制与另存都只以回答的源 Markdown 为依据，不读对话界面：界面里有代码语言角标、
+ *   隐藏的“已复制”、公式的多份渲染文本和改写过的文件链接文字，都不属于回答内容；
  * - 复制优先写入 `text/html + text/plain`，让表格/列表保持结构；
- * - 引用水合依赖渲染产物中 `ConversationCitationNode` 输出的 `data-citation-ref/data-turn-id`；
  * - 失败语义显式化：返回结构化结果，由调用方决定 UI 提示。
  */
 
 import type { ConversationCitation } from '@app/schemas'
 import {
-  projectConversationCitationsToEditorHtml,
+  collectAnswerMarkdownCitationHydration,
   type AnswerMarkdownCitationSource,
-  type ConversationCitationEditorProjectionStats,
+  type ConversationCitationHydrationStats,
 } from '../../../../features/citation-presentation'
+import { getMarkdownClipboardHtmlPort } from '../../../../../../shared/ports/markdownClipboardHtmlPort'
 import {
   saveTurnAnswerAsDocument,
   type SaveTurnAnswerAsDocumentResult,
@@ -22,106 +23,40 @@ import {
 import type { ConversationMessageResolver } from '../../../../definitions/conversationMessages'
 
 // ============================================================================
-// 抽取已渲染 HTML（复用 Conversation 渲染层真实 DOM）
+// 富剪贴板复制（text/plain = 源 Markdown，text/html = 由源 Markdown 生成）
 // ============================================================================
 
-export interface ExtractRenderedAnswerHtmlParams {
-  /**
-   * 容器元素（按需回答渲染宿主 / UiCardGroup 根容器）
-   */
-  containerEl: HTMLElement | null
-  /**
-   * 复制片段 scope（用于调试 / 未来粘贴区分）
-   */
-  copyScope: string
-  /** 仅抽取明确归属当前操作行的回答；省略时保留 card 级多回答语义。 */
-  answerMessageIds?: readonly string[]
-}
-
-/**
- * 从已渲染 DOM 中提取“回答区域”的 HTML。
- *
- * 说明：
- * - `.message-type-final_answer` 来自 `Message.vue` 的 messageClasses；
- * - `.markstream-message-renderer` 来自 `MarkstreamRenderer.vue`；
- * - 最终返回的是一个 HTML 片段（非完整 document）。
- */
-export function extractRenderedAnswerHtml(params: ExtractRenderedAnswerHtmlParams): string {
-  const { containerEl, copyScope, answerMessageIds } = params
-  if (!containerEl) return ''
-
-  const targetMessageIds = answerMessageIds ? new Set(answerMessageIds) : null
-  const answerRenderRoots = Array.from(
-    containerEl.querySelectorAll<HTMLElement>(
-      '.message-type-final_answer .markstream-message-renderer'
-    )
-  ).filter(root => {
-    if (!targetMessageIds) return true
-    const messageElement = root.closest<HTMLElement>('[data-conversation-message-id]')
-    return (
-      messageElement !== null &&
-      targetMessageIds.has(messageElement.dataset.conversationMessageId ?? '')
-    )
-  })
-  if (answerRenderRoots.length === 0) return ''
-
-  const chunks: string[] = []
-  for (const root of answerRenderRoots) {
-    const html = root.innerHTML.trim()
-    if (!html) continue
-    chunks.push(`<div data-linnya-copy-scope="${copyScope}">${html}</div>`)
-  }
-
-  // 用分隔块保留“多条 final_answer”之间的自然间距
-  return chunks.join('<div style="height: 12px"></div>')
-}
-
-// ============================================================================
-// 富剪贴板复制（text/html + text/plain）+ 引用水合
-// ============================================================================
-
-export interface CopyRenderedAnswersToClipboardParams {
-  /** 容器元素（用于抽取渲染 HTML） */
-  containerEl: HTMLElement | null
-  /** 纯文本内容（用于 text/plain） */
-  plainText: string
-  /** 复制片段 scope */
-  copyScope: string
-  answerMessageIds?: readonly string[]
+export interface CopyAnswersToClipboardParams {
+  /** 回答源 Markdown 片段（每条 final_answer 的原始内容与 turnId） */
+  readonly sources: readonly AnswerMarkdownCitationSource[]
+  /** 复制片段 scope，编辑器粘贴时据此识别 Linnya 自己的富复制 */
+  readonly copyScope: string
   /** 引用查找函数（注入以避免直接依赖 store） */
-  findCitationByRef: (turnId: string, ref: string) => ConversationCitation | null
+  readonly findCitationByRef: (turnId: string, ref: string) => ConversationCitation | null
   /** 生成 citationId（每次复制生成新的 CitationNode 实例） */
-  generateCitationId: () => string
+  readonly generateCitationId: () => string
   /** 对话域文案解析器（由 UI 按当前语言注入） */
-  conversationMessage: ConversationMessageResolver
+  readonly conversationMessage: ConversationMessageResolver
 }
 
-export interface CopyRenderedAnswersToClipboardResult {
+export interface CopyAnswersToClipboardResult {
   /** 是否成功写入剪贴板 */
   success: boolean
   /** 实际是否写入了 text/html（富剪贴板） */
   wroteHtml: boolean
   /** 引用水合统计信息（可用于日志） */
-  hydrationStats?: ConversationCitationEditorProjectionStats
+  hydrationStats?: ConversationCitationHydrationStats
   /** 失败原因（成功时为空） */
   error?: string
 }
 
-export async function copyRenderedAnswersToClipboard(
-  params: CopyRenderedAnswersToClipboardParams
-): Promise<CopyRenderedAnswersToClipboardResult> {
-  const {
-    containerEl,
-    plainText,
-    copyScope,
-    answerMessageIds,
-    findCitationByRef,
-    generateCitationId,
-    conversationMessage,
-  } = params
+export async function copyAnswersToClipboard(
+  params: CopyAnswersToClipboardParams
+): Promise<CopyAnswersToClipboardResult> {
+  const { sources, copyScope, findCitationByRef, generateCitationId, conversationMessage } = params
 
-  const content = plainText
-  if (!content || !content.trim()) {
+  const markdown = sources.map(source => source.content).join('\n\n')
+  if (!markdown.trim()) {
     return {
       success: false,
       wroteHtml: false,
@@ -129,45 +64,36 @@ export async function copyRenderedAnswersToClipboard(
     }
   }
 
-  const renderedHtmlRaw = extractRenderedAnswerHtml({ containerEl, copyScope, answerMessageIds })
-
-  const canWriteRichClipboard =
-    typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard?.write === 'function'
-
-  // 默认使用原始 HTML；若支持富剪贴板，则对引用节点做水合
-  let finalHtml = renderedHtmlRaw
-  let hydrationStats: ConversationCitationEditorProjectionStats | undefined
-  if (canWriteRichClipboard && renderedHtmlRaw.trim()) {
-    const hydrated = projectConversationCitationsToEditorHtml({
-      renderedHtml: renderedHtmlRaw,
-      findCitationByRef,
-      generateCitationId,
-    })
-    finalHtml = hydrated.html
-    hydrationStats = hydrated.stats
-  }
-
   try {
-    if (canWriteRichClipboard) {
-      const items: Record<string, Blob> = {
-        'text/plain': new Blob([content], { type: 'text/plain' }),
-      }
-      if (finalHtml.trim()) {
-        items['text/html'] = new Blob([finalHtml], { type: 'text/html' })
-      }
-      await navigator.clipboard.write([new ClipboardItem(items)])
-      return { success: true, wroteHtml: !!finalHtml.trim(), hydrationStats }
+    if (typeof ClipboardItem === 'undefined' || typeof navigator.clipboard?.write !== 'function') {
+      // 没有富剪贴板能力时只写纯文本。
+      await navigator.clipboard.writeText(markdown)
+      return { success: true, wroteHtml: false }
     }
 
-    // 降级：至少保证纯文本可用
-    await navigator.clipboard.writeText(content)
-    return { success: true, wroteHtml: false }
+    const { citationHydration, stats } = collectAnswerMarkdownCitationHydration({
+      sources,
+      findCitationByRef,
+    })
+    const html = await getMarkdownClipboardHtmlPort().renderMarkdownClipboardHtml({
+      markdown,
+      citationHydration,
+      generateCitationId,
+    })
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        'text/plain': new Blob([markdown], { type: 'text/plain' }),
+        'text/html': new Blob([`<div data-linnya-copy-scope="${copyScope}">${html}</div>`], {
+          type: 'text/html',
+        }),
+      }),
+    ])
+    return { success: true, wroteHtml: true, hydrationStats: stats }
   } catch (e) {
-    console.error('[richClipboardActions] 复制渲染回答失败:', e)
+    console.error('[richClipboardActions] 复制回答失败:', e)
     return {
       success: false,
       wroteHtml: false,
-      hydrationStats,
       error: conversationMessage('conversation.turn.export.copyFailed'),
     }
   }

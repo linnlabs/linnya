@@ -1,0 +1,26 @@
+import type { CitationHydrationData } from '@/shared/utils/citationHydration'
+import { createMarkdownSerializer } from '@/shared/utils/markdownSerializer'
+import { renderClipboardDocumentHtml } from '../../../extensions/clipboard/functions/renderClipboardDocumentHtml'
+import { importMarkdownToDocJson } from '../../../services/markdownConversion'
+import { CLIPBOARD_FORMULA_ATOMS } from '../functions/clipboardFormulaAtoms'
+import { getMarkdownDocumentExportSchema } from '../functions/markdownDocumentExportSchema'
+
+/**
+ * 按 Markdown 源内容生成富剪贴板 HTML：先走与“导入成文档”同一条解析链，再用编辑器的复制渲染。
+ * 不需要打开任何文档，也不读任何已渲染的界面，所以复制结果里不会混进界面控件的文字。
+ */
+export async function renderMarkdownClipboardHtml(params: {
+  readonly markdown: string
+  /** 已接纳的引用来源快照；把正文里的 `[@ref]` 变成带完整来源的引用节点。 */
+  readonly citationHydration?: Readonly<Record<string, CitationHydrationData>>
+  readonly generateCitationId?: () => string
+}): Promise<string> {
+  const schema = await getMarkdownDocumentExportSchema()
+  const imported = await importMarkdownToDocJson({ ...params, schema })
+  if (!imported.docJson) throw new Error('[clipboard] Markdown 内容解析结果为空')
+  const doc = schema.nodeFromJSON(imported.docJson)
+  doc.check()
+  // 这份 Markdown 马上要再解析成 HTML，必须转义：不转义时，正文里字面的 *、行首的“1.”会变成真的格式。
+  const serializer = createMarkdownSerializer()
+  return renderClipboardDocumentHtml(doc, serializer, document, CLIPBOARD_FORMULA_ATOMS)
+}

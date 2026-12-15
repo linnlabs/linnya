@@ -10,8 +10,13 @@ export type * from '@linnya/plugin-host-contract/renderer/modelConfiguration';
 let registeredPort: RendererModelConfigurationPort | null = null;
 
 /** 仅 Host 组合根注册；artifact 的运行模块不导出该注册入口。 */
-export function installRendererModelConfigurationPort(port: RendererModelConfigurationPort): void {
+export function installRendererModelConfigurationPort(port: RendererModelConfigurationPort): () => void {
   registeredPort = port;
+  return () => {
+    if (registeredPort === port) {
+      registeredPort = null;
+    }
+  };
 }
 
 function port(): RendererModelConfigurationPort {

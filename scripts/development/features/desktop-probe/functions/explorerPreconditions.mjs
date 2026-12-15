@@ -45,14 +45,13 @@ function slidesPrecondition(row) {
   if (file.includes('/slides/src/renderer/tool-cards/')) {
     return ['outside-pilot', '对话里 Slides 工具调用的结果卡片，挂在对话时间线而不是文稿界面，须由对话试点回放 PPT 工具产生', true];
   }
-  if (file.endsWith('/TemplateList.vue')) return ['unmounted', '模板列表只引入了样式，当前文稿界面和插件入口都没有挂载它', true];
   // 交给 AI 的提交沿 SlideStage → DeckViewer → SlidesView → SlidesPage 逐层转发，只有模型运行会触发。
   if (row.bindings?.every(binding => binding.argument === 'source-edit-submit')) return ['requires-model', '交给 AI 修改需要启动模型运行', true];
   if (file.endsWith('/PresentationReadonlyPreview.vue')) {
     return ['content', '只读预览挂在项目概览看板的预览抽屉和对话输入的文档引用上，分别需要单选字段和已配置模型'];
   }
   if (conditions.some(value => value.includes('deckError'))) return ['content', '需要读取文稿失败的状态'];
-  if (conditions.some(value => /manualEditError|manualEditNotice/u.test(value))) return ['content', '需要人工保存失败或改稿提示'];
+  if (conditions.some(value => /stageBannerText|hasFailedTextDraft|suspendedManualEditCount/u.test(value))) return ['content', '需要保存失败、未保存的文字草稿或改稿提示'];
   if (conditions.some(value => value.includes('state.earlier.length'))) return ['content', '需要超过首屏数量的历史版本'];
   if (conditions.some(value => value.includes('row.mention'))) return ['content', '需要引用文稿某一页或段落的反向链接'];
   if (conditions.length) return ['context', `界面条件：${conditions.join('、')}`];

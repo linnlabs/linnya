@@ -206,3 +206,73 @@ describe('interactive run transitions', () => {
   });
 
 });
+
+function retryNotice(status: 'waiting' | 'retrying' | 'failed', executionId: string): SSEEvent {
+  return {
+    type: 'llm_retry',
+    id: `retry-${status}`,
+    conversation_id: 'conversation-retry',
+    turn_id: 'turn-retry',
+    run_id: RunIdSchema.parse('run-retry'),
+    execution_id: executionId,
+    lane: 'foreground',
+    visibility: 'conversation',
+    timestamp: 1,
+    retry_id: 'retry-1',
+    status,
+    category: 'rate_limit',
+    attempt: status === 'failed' ? 0 : 1,
+    max_retries: 3,
+    total_attempts: 1,
+    started_at: 1,
+    delay_ms: 0,
+    error: 'Too Many Requests',
+    error_code: 'llm.rate_limited',
+  };
+}
+
+describe('首轮请求就在重试时的运行状态', () => {
+  it('还没有任何其他事件时，进行中的重试说明本次执行已经开跑', () => {
+    const next = reduceInteractiveRunEvent(
+      { conversationId: 'conversation-retry', status: 'starting' },
+      retryNotice('waiting', 'execution-retry')
+    );
+
+    expect(next).toMatchObject({
+      status: 'running',
+      runId: 'run-retry',
+      executionId: 'execution-retry',
+    });
+  });
+
+  it('重试通知不能把已暂停的运行改回执行中，结束类通知也不改状态', () => {
+    const paused: InteractiveRunSnapshot = {
+      conversationId: 'conversation-retry',
+      runId: 'run-retry',
+      executionId: 'execution-retry',
+      status: 'paused',
+    };
+    const starting: InteractiveRunSnapshot = {
+      conversationId: 'conversation-retry',
+      status: 'starting',
+    };
+
+    expect(reduceInteractiveRunEvent(paused, retryNotice('waiting', 'execution-retry'))).toBe(paused);
+    expect(reduceInteractiveRunEvent(starting, retryNotice('failed', 'execution-retry'))).toBe(starting);
+  });
+
+  it('继续运行时忽略上一次执行迟到的重试通知', () => {
+    const continuing: InteractiveRunSnapshot = {
+      conversationId: 'conversation-retry',
+      runId: 'run-retry',
+      executionId: 'execution-old',
+      status: 'continuing',
+    };
+
+    expect(reduceInteractiveRunEvent(continuing, retryNotice('waiting', 'execution-old'))).toBe(continuing);
+    expect(reduceInteractiveRunEvent(continuing, retryNotice('waiting', 'execution-new'))).toMatchObject({
+      status: 'running',
+      executionId: 'execution-new',
+    });
+  });
+});

@@ -50,8 +50,13 @@ export async function listDocumentPreviewTypes() {
 }
 
 let rendererPort: RendererDocumentPreviewPort | null = null;
-export function registerRendererDocumentPreviewPort(port: RendererDocumentPreviewPort): void {
+export function registerRendererDocumentPreviewPort(port: RendererDocumentPreviewPort): () => void {
   rendererPort = port;
+  return () => {
+    if (rendererPort === port) {
+      rendererPort = null;
+    }
+  };
 }
 /** 预览卡片标出文档类型时用，与文件树同一图标；Host 端口未安装时返回 null。 */
 export function readDocumentPreviewTypeIcon(nodeType: string): Component | null {

@@ -5,11 +5,19 @@ import type { BaseView } from '../base/src/shared/definitions/view';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { createPinia } from 'pinia';
-import { expect, it, vi } from 'vitest';
-import { registerMessageCatalogs, useLocalizationStore } from '@app/localization';
+import { afterEach, expect, it, vi } from 'vitest';
+import {
+  registerMessageCatalogs,
+  unregisterMessageCatalogOwner,
+  useLocalizationStore,
+} from '@app/localization';
 import { baseMessages } from '../base/src/renderer/features/localization/messages';
 import BaseTable from '../base/src/renderer/features/baseDocument/BaseTable.vue';
 import { createMemoryRowWindowSource } from '../base/src/renderer/dev/memoryRowWindowSource';
+
+afterEach(() => {
+  unregisterMessageCatalogOwner(baseMessages.owner);
+});
 
 it('mounts the grid with named columns in the active language and keeps a columnless table off the record port', async () => {
   registerMessageCatalogs(baseMessages);

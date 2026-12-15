@@ -113,6 +113,24 @@ it('自绘面板：按对话框语义打开并先聚焦面板，面板内的关�
   expect(document.activeElement).toBe(trigger);
 });
 
+it('面板里的输入框组字时按 Esc 只取消候选，菜单和草稿都留着', async () => {
+  const { trigger } = mount(() => h(ToolbarMenuButton, { label: 'Link' }, {
+    default: () => h('span', 'link'),
+    panel: () => h('input', { class: 'link-input' }),
+  }));
+  trigger.click(); await flush();
+  const input = interactive('.link-input');
+  input?.focus();
+
+  input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }));
+  await flush();
+  expect(interactive('.link-input')).toBe(input);
+
+  input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  await flush();
+  expect(interactive('.link-input')).toBeNull();
+});
+
 it('禁用时不展开；不画箭头的“更多”按钮照常展开', async () => {
   const { trigger } = mount(() => h('div', [
     h(ToolbarMenuButton<string>, { label: 'Disabled', options, disabled: true }, { default: () => h('span', 'x') }),

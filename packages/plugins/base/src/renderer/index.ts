@@ -3,7 +3,7 @@ import agentReviewStyles from './features/agentReview/styles/agentReview.css?url
 import csvStyles from './features/csv/csvTransfer.css?url';
 import managementStyles from './features/projectManagement/management.css?url';
 import { managementContribution } from './features/projectManagement/contribution';
-import { registerMessageCatalogs } from '@app/localization';
+import { registerMessageCatalogs, unregisterMessageCatalogOwner } from '@app/localization';
 import MultitableIcon from './icon/MultitableIcon.vue';
 import type { RendererPluginContribution } from '@plugin/renderer/pluginContribution';
 import { baseFileType, basePluginMeta } from '../shared/manifest/basePlugin';
@@ -51,6 +51,9 @@ export const rendererPlugin: RendererPluginContribution = {
   ],
   activate() {
     registerMessageCatalogs(baseMessages);
+  },
+  deactivate() {
+    unregisterMessageCatalogOwner(baseMessages.owner);
   },
   documentTypes: [
     {

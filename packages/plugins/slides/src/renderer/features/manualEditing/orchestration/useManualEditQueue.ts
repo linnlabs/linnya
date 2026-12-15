@@ -1,4 +1,5 @@
-import { logSlidesVerbose } from '../../../shared/diagnosticLogging';
+import { logSlidesVerbose, warnSlides } from '../../../shared/diagnosticLogging';
+import { readFailureDetail } from '../../../shared/failureDetail';
 import { onScopeDispose, watch } from 'vue';
 import type { ManualEditIntent } from '../definitions/manualEditingTypes';
 import type { ManualEditQueueEntry, ManualEditSettlement, ManualEditSubmissionPort } from '../definitions/manualEditQueue';
@@ -120,7 +121,9 @@ export function useManualEditQueue(ports: ManualEditQueuePorts): ManualEditSubmi
       }
     } catch (error) {
       if (requestEpoch === epoch) {
-        fail(entry, commandId, error instanceof Error ? error.message : ports.message('slides.manualEditing.error.saveFailed'));
+        // 提交通道本身出错（不是后台给出的结果）：原文不随界面语言切换，只进诊断日志。
+        warnSlides('ManualEditQueue', 'submit failed', { commandId, detail: readFailureDetail(error) });
+        fail(entry, commandId, ports.message('slides.manualEditing.error.saveFailed'));
       }
     } finally {
       finish(null);

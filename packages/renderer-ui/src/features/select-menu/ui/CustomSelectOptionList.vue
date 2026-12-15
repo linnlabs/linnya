@@ -61,7 +61,7 @@
         class="select-option__main"
       >
         <component
-          :is="option.iconComponent"
+          :is="toRaw(option.iconComponent)"
           v-if="option.iconComponent"
           :class="['option-icon', option.iconClassName, classNames.optionIcon]"
         />
@@ -109,7 +109,7 @@
           :class="['option-shortcut', option.shortcutClassName, classNames.optionShortcut]"
         >{{ option.shortcut }}</span>
         <component
-          :is="option.rightIconComponent"
+          :is="toRaw(option.rightIconComponent)"
           v-if="option.rightIconComponent"
           class="option-right-icon"
         />
@@ -142,7 +142,9 @@
 </template>
 
 <script setup lang="ts" generic="Value extends CustomSelectOptionValue = CustomSelectOptionValue">
-import { ref } from 'vue';
+// 选项常来自调用方的响应式状态（比如编辑器菜单的 props），里面的图标组件会跟着变成代理对象；
+// 组件定义本身不需要响应式，渲染前取回原对象，否则 Vue 每个图标都告警一次。
+import { ref, toRaw } from 'vue';
 import type {
   CustomSelectClassNames,
   CustomSelectOption,

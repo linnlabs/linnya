@@ -26,6 +26,7 @@ export interface MessageCatalogContribution {
 }
 
 export declare function registerMessageCatalogs(contribution: MessageCatalogContribution): void;
+export declare function unregisterMessageCatalogOwner(owner: string): void;
 export declare function resolveLocalizedText(text: LocalizedText, options: {
   readonly locale: LinnyaLocale;
   readonly fallbackLocale: LinnyaLocale;

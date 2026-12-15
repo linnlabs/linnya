@@ -533,9 +533,12 @@ watch(() => treeStore.renameRequestNodeId, (newId) => {
 onMounted(() => {
     // 使用捕获阶段，优先于 TreeItem 的 click 触发关闭逻辑，体验更贴近 ProjectListView
     document.addEventListener('click', handleClickOutsideForMoreMenu, true);
+    // 右键不派发 click；不听 contextmenu 的话，右键别的行会和这个“更多”菜单叠在一起。
+    document.addEventListener('contextmenu', handleClickOutsideForMoreMenu, true);
 });
 
 onUnmounted(() => {
     document.removeEventListener('click', handleClickOutsideForMoreMenu, true);
+    document.removeEventListener('contextmenu', handleClickOutsideForMoreMenu, true);
 });
 </script>

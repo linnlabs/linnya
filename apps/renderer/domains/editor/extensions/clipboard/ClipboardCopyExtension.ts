@@ -22,8 +22,6 @@
  * - 只在选区内容本身能组成一篇文档时接管（跨块拖选、整块、块内一段文字都是：它们带着外层根块）。
  *   表格单元格选区不能，交回 ProseMirror 默认逻辑，只在其中带修订标记时先剥掉删除的字。
  */
-import MarkdownIt from 'markdown-it'
-import type { PluginSimple, PluginWithOptions } from 'markdown-it'
 import { Extension, type Editor } from '@tiptap/core'
 import { NodeSelection, Plugin, PluginKey, type Selection } from '@tiptap/pm/state'
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
@@ -31,74 +29,10 @@ import type { EditorView } from '@tiptap/pm/view'
 
 import { resolveCurrentEditorMessage } from '../../functions/resolveCurrentEditorMessage'
 import { acceptRevisionMarksInSlice } from '../../features/Revision/runtime'
-import { collectImageSources, ensureImageFiles, readExternalMarkdown, sliceRoots, type ExternalProjection } from '../../features/external-markdown'
+import { collectImageSources, ensureImageFiles, readExternalMarkdown, sliceRoots } from '../../features/external-markdown'
 import { INTERNAL_SLICE_MIME, type InternalSlicePayload } from './definitions/internalClipboard'
 import { deriveCitations, getBibliographyStyleId } from '../../features/citation/render/citationDerivation'
-import { renderClipboardCitationHtml } from './functions/renderClipboardCitationHtml'
-import { createClipboardChartEnv, installClipboardChartFenceRule } from './functions/renderClipboardChartFigure'
-import { useLocalizationStore } from '@app/localization'
-
-// markdown-it 插件（项目已依赖）
-import markdownItFootnote from 'markdown-it-footnote'
-import markdownItIns from 'markdown-it-ins'
-import markdownItMark from 'markdown-it-mark'
-import markdownItSub from 'markdown-it-sub'
-import markdownItSup from 'markdown-it-sup'
-import markdownItTaskCheckbox from 'markdown-it-task-checkbox'
-
-/**
- * markdown-it 插件类型适配（根因修复）
- *
- * 根因：
- * - `markdown-it` / `@types/markdown-it` / 部分插件包内置的类型定义，可能出现“同名 MarkdownIt 类型不一致”的情况，
- *   导致 `.use(plugin)` 在 TS 层报 “No overload matches this call”。
- *
- * 处理策略：
- * - 插件在运行时本质是函数（markdown-it 的插件约定）。
- * - 我们先把插件当作 unknown，再在运行时确认其为函数后，
- *   用 `unknown` -> `PluginSimple/PluginWithOptions` 的安全收敛喂给 `.use`。
- *
- * 注意：
- * - 这里严格禁止 `as any`（项目规范），只使用 `unknown` 做类型收敛。
- */
-function useMarkdownItPlugin(md: MarkdownIt, plugin: unknown): MarkdownIt {
-  if (typeof plugin !== 'function') return md
-  return md.use(plugin as unknown as PluginSimple)
-}
-
-function useMarkdownItPluginWithOptions(md: MarkdownIt, plugin: unknown, options: unknown): MarkdownIt {
-  if (typeof plugin !== 'function') return md
-  return md.use(plugin as unknown as PluginWithOptions<unknown>, options)
-}
-
-const baseMd = new MarkdownIt({
-  html: false, // 剪贴板输出只允许来自 Markdown 的语义化 HTML，禁止注入原始 HTML
-  breaks: false,
-  linkify: true,
-  typographer: true,
-})
-
-const md = useMarkdownItPluginWithOptions(
-  useMarkdownItPlugin(
-    useMarkdownItPlugin(
-      useMarkdownItPlugin(
-        useMarkdownItPlugin(
-          useMarkdownItPlugin(baseMd, markdownItFootnote),
-          markdownItIns,
-        ),
-        markdownItMark,
-      ),
-      markdownItSub,
-    ),
-    markdownItSup,
-  ),
-  // 任务列表：渲染为 <input type="checkbox" ...>，Notion/Word 通常能理解
-  markdownItTaskCheckbox,
-  { disabled: true, divWrap: false, divClass: 'md-task', idPrefix: 'md-task-' },
-)
-
-// 图表围栏在剪贴板 HTML 中渲染为 <figure>（规格 + 数据表），内部粘贴可无损还原。
-installClipboardChartFenceRule(md)
+import { renderClipboardDocumentHtml } from './functions/renderClipboardDocumentHtml'
 
 /**
  * 只有选区内容本身能组成一篇文档时才接管：跨块拖选、选中整块、块内一段文字（切片带着开口的根块）。
@@ -126,27 +60,6 @@ function sliceContainsNodeType(slice: Slice, nodeTypeName: string): boolean {
     return true
   })
   return found
-}
-
-function renderExternalHtml(view: EditorView, projection: ExternalProjection): string {
-  const chartEnv = createClipboardChartEnv({
-    ownerDocument: view.dom.ownerDocument,
-    locale: useLocalizationStore().currentLocale,
-    labels: {
-      category: resolveCurrentEditorMessage('editor.chart.table.category'),
-      series: resolveCurrentEditorMessage('editor.chart.table.series'),
-      value: resolveCurrentEditorMessage('editor.chart.table.value'),
-      share: resolveCurrentEditorMessage('editor.chart.table.share'),
-      dimension: resolveCurrentEditorMessage('editor.chart.table.dimension'),
-      pointLabel: resolveCurrentEditorMessage('editor.chart.table.pointLabel'),
-    },
-  })
-  return renderClipboardCitationHtml(
-    projection.doc,
-    projection.createHtmlSourceSerializer(),
-    value => md.render(value, chartEnv),
-    view.dom.ownerDocument,
-  )
 }
 
 /**
@@ -274,7 +187,7 @@ function handleCopyLikeEvent(editor: Editor, view: EditorView, event: Event, isC
     // 因此这里需要在 copy 时主动生成一份“可粘贴到外部”的参考文献 HTML。
     const bibliographyHtml = sliceContainsNodeType(slice, 'bibliographyBlock') ? buildBibliographyHtml(view) : ''
     // 内部富复制标记：供表格粘贴清洗器识别内部来源，避免误删表格外正文
-    clipboardData.setData('text/html', `<div data-linnya-copy-scope="1">${renderExternalHtml(view, projection)}${bibliographyHtml}</div>`)
+    clipboardData.setData('text/html', `<div data-linnya-copy-scope="1">${renderClipboardDocumentHtml(projection.doc, projection.createHtmlSourceSerializer(), view.dom.ownerDocument)}${bibliographyHtml}</div>`)
     clipboardData.setData('text/plain', projection.markdown)
     // 非标准，但不少应用会读取
     clipboardData.setData('text/markdown', projection.markdown)

@@ -3,6 +3,8 @@
  * 用于在前端将 markdown 格式的 pipe table 解析成表格块结构
  */
 
+import { hasUnescapedPipe, splitPipeTableRow } from '@linnya/markdown-domain/editing'
+
 /**
  * 解析后的表格数据结构
  */
@@ -18,19 +20,7 @@ export interface ParsedPipeTable {
  * @returns 单元格数组
  */
 function parseTableRow(line: string): string[] {
-  const trimmed = line.trim()
-  
-  // 移除首尾的 |
-  let content = trimmed
-  if (content.startsWith('|')) {
-    content = content.slice(1)
-  }
-  if (content.endsWith('|')) {
-    content = content.slice(0, -1)
-  }
-  
-  // 分割并清理单元格
-  return content.split('|').map((cell) => cell.trim())
+  return splitPipeTableRow(line)
 }
 
 /**
@@ -100,7 +90,7 @@ export function parsePipeTableMarkdown(markdown: string): ParsedPipeTable | null
     const candidateHeader = nonEmptyLines[i].line
     const candidateAlignment = nonEmptyLines[i + 1].line
 
-    if (!candidateHeader.includes('|')) continue
+    if (!hasUnescapedPipe(candidateHeader)) continue
     if (!isAlignmentRow(candidateAlignment)) continue
 
     headerLine = candidateHeader
@@ -126,8 +116,8 @@ export function parsePipeTableMarkdown(markdown: string): ParsedPipeTable | null
   const bodyRows: string[][] = []
   for (let i = startIndex + 2; i < nonEmptyLines.length; i++) {
     const line = nonEmptyLines[i].line
-    if (!line.includes('|')) {
-      // 一旦遇到不包含 '|' 的行，认为表格结束，后续内容忽略
+    if (!hasUnescapedPipe(line)) {
+      // 一旦遇到不包含未转义 '|' 的行，认为表格结束，后续内容忽略
       break
     }
     bodyRows.push(parseTableRow(line))

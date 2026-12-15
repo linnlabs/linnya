@@ -68,11 +68,14 @@ describe('ConversationImageAttachmentGallery 失败状态', () => {
     app.mount(host);
     await flush();
 
-    const statuses = [...host.querySelectorAll('.conversation-image-gallery__status.is-error')];
-    expect(statuses.map(element => [element.tagName, element.textContent?.trim()])).toEqual([
-      ['DIV', 'conversation.error.imagePreviewUnavailable'],
-      ['DIV', 'conversation.error.imagePreviewIntegrityFailed'],
-      ['BUTTON', 'conversation.error.imagePreviewFailed'],
+    // 缩略图放不下整句原因：格子里只有图标，原因在悬浮提示和无障碍名称里。
+    const statuses = [...host.querySelectorAll<HTMLElement>('.conversation-image-gallery__status.is-error')];
+    expect(statuses.map(element => [
+      element.tagName, element.textContent?.trim(), element.dataset['linnyaTooltip'],
+    ])).toEqual([
+      ['DIV', '', 'conversation.error.imagePreviewUnavailable'],
+      ['DIV', '', 'conversation.error.imagePreviewIntegrityFailed'],
+      ['BUTTON', '', 'conversation.error.imagePreviewFailed'],
     ]);
     expect(host.querySelectorAll('.is-retryable')).toHaveLength(1);
 
@@ -84,6 +87,23 @@ describe('ConversationImageAttachmentGallery 失败状态', () => {
     expect(loadImage).toHaveBeenLastCalledWith('asset-unreachable', expect.any(AbortSignal));
     expect(host.querySelectorAll('.conversation-image-gallery__status.is-error')).toHaveLength(2);
 
+    app.unmount();
+  });
+
+  it('大图结果模式有位置时直接写出原因', async () => {
+    loadImage.mockRejectedValue(new ConversationImagePreviewApiError('conversation.image.asset_not_found'));
+    const host = document.createElement('div');
+    document.body.append(host);
+    const app = createApp({
+      render: () => h(ConversationImageAttachmentGallery, {
+        attachments: [attachment('missing')], displayMode: 'result',
+      }),
+    });
+    app.mount(host);
+    await flush();
+
+    expect(host.querySelector('.conversation-image-gallery__status.is-error')?.textContent?.trim())
+      .toBe('conversation.error.imagePreviewUnavailable');
     app.unmount();
   });
 });

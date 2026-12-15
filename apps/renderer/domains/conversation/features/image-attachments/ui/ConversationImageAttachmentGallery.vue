@@ -35,25 +35,34 @@
       <div v-else-if="item.status === 'loading'" class="conversation-image-gallery__status">
         {{ conversationMessage('conversation.userMessage.image.loading') }}
       </div>
+      <!-- 缩略图格子只有 64px，整句原因放不下：只画图标，原因放进悬浮提示。 -->
       <button
         v-else-if="isRetryableImagePreviewError(item.errorCode)"
         type="button"
         class="conversation-image-gallery__status is-error is-retryable"
-        :title="conversationMessage('conversation.userMessage.image.retryNamed', {
+        :aria-label="conversationMessage('conversation.userMessage.image.retryNamed', {
           name: attachmentName(item),
         })"
+        :title="isResultMode ? conversationMessage('conversation.userMessage.image.retryNamed', {
+          name: attachmentName(item),
+        }) : undefined"
+        :data-linnya-tooltip="isResultMode ? undefined : errorReason(item.errorCode)"
         @click="retry(item.attachment.id)"
       >
         <RefreshIcon />
-        <span>{{ conversationMessage(resolveImageAttachmentErrorMessage(item.errorCode)) }}</span>
+        <span v-if="isResultMode">{{ errorReason(item.errorCode) }}</span>
       </button>
       <!-- 文件不在或已损坏时重试必然再失败，只给静态说明。 -->
       <div
         v-else
         class="conversation-image-gallery__status is-error"
-        :title="attachmentName(item)"
+        :role="isResultMode ? undefined : 'img'"
+        :aria-label="isResultMode ? undefined : errorReason(item.errorCode)"
+        :title="isResultMode ? attachmentName(item) : undefined"
+        :data-linnya-tooltip="isResultMode ? undefined : errorReason(item.errorCode)"
       >
-        <span>{{ conversationMessage(resolveImageAttachmentErrorMessage(item.errorCode)) }}</span>
+        <span v-if="isResultMode">{{ errorReason(item.errorCode) }}</span>
+        <DocumentErrorIcon v-else />
       </div>
     </article>
   </section>
@@ -69,9 +78,9 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { ConversationAttachmentRef } from '@app/schemas';
+import type { ConversationAttachmentRef, ConversationImageAttachmentErrorCode } from '@app/schemas';
 import { ImagePreviewModal, useImagePreviewSource } from '@linnya/renderer-ui';
-import { RefreshIcon } from '@linnya/renderer-ui/icons';
+import { DocumentErrorIcon, RefreshIcon } from '@linnya/renderer-ui/icons';
 import type { ConversationImagePreviewItem } from '../definitions/conversationImagePreview';
 import { isRetryableImagePreviewError } from '../functions/isRetryableImagePreviewError';
 import { resolveImageAttachmentErrorMessage } from '../functions/resolveImageAttachmentErrorMessage';
@@ -111,6 +120,10 @@ function resultItemStyle(attachment: ConversationAttachmentRef): Record<string, 
     'max-height': `${box.heightPx}px`,
     'aspect-ratio': `${attachment.width} / ${attachment.height}`,
   };
+}
+
+function errorReason(code: ConversationImageAttachmentErrorCode): string {
+  return conversationMessage(resolveImageAttachmentErrorMessage(code));
 }
 
 function attachmentName(item: ConversationImagePreviewItem): string {

@@ -279,6 +279,8 @@ function onConfirm(): void {
 
 /** Cmd/Ctrl + Enter 保存：表格与源码两个页签都适用。 */
 function onPaneKeydown(event: KeyboardEvent): void {
+  // 组字中的文字还没写进表单，这时保存会少掉最后一段。
+  if (event.isComposing) return
   if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
     event.preventDefault()
     onConfirm()

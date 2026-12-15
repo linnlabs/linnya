@@ -1,4 +1,5 @@
 import type { DocumentReferenceMarkdownBinding } from '@app/schemas';
+import { hasUnescapedPipe } from '@linnya/markdown-domain/editing';
 import { hydrateReferenceProjection } from './documentReferenceHydration';
 /**
  * Pending Revision 公共工具方法
@@ -115,7 +116,7 @@ export type PendingMarkdownResolutionResult =
   | PendingAtomicBlockResolution
 
 export function looksLikeTableMarkdown(markdown: string): boolean {
-  if (!markdown.includes('|')) {
+  if (!hasUnescapedPipe(markdown)) {
     return false
   }
 

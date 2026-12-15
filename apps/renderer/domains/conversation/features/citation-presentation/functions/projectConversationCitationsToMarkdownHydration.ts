@@ -1,11 +1,16 @@
 import type { ConversationCitation } from '@app/schemas';
 import { parseMarkdownCitationTokens } from '@linnya/citation-domain/markdown-reference';
 import type { CitationHydrationData } from '@/shared/utils/citationHydration';
-import type { ConversationCitationEditorProjectionStats } from './projectConversationCitationsToEditorHtml';
 
 export interface AnswerMarkdownCitationSource {
   readonly content: string;
   readonly turnId?: string;
+}
+
+export interface ConversationCitationHydrationStats {
+  total: number;
+  hydrated: number;
+  missing: Array<{ turnId: string; ref: string }>;
 }
 
 export interface CollectAnswerMarkdownCitationHydrationParams {
@@ -15,7 +20,7 @@ export interface CollectAnswerMarkdownCitationHydrationParams {
 
 export interface CollectAnswerMarkdownCitationHydrationResult {
   readonly citationHydration: Record<string, CitationHydrationData>;
-  readonly stats: ConversationCitationEditorProjectionStats;
+  readonly stats: ConversationCitationHydrationStats;
 }
 
 /**
@@ -56,7 +61,7 @@ export function collectAnswerMarkdownCitationHydration(
   params: CollectAnswerMarkdownCitationHydrationParams,
 ): CollectAnswerMarkdownCitationHydrationResult {
   const citationHydration: Record<string, CitationHydrationData> = {};
-  const stats: ConversationCitationEditorProjectionStats = {
+  const stats: ConversationCitationHydrationStats = {
     total: 0,
     hydrated: 0,
     missing: [],

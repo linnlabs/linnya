@@ -5,7 +5,10 @@ import type { RendererPluginContribution } from '@plugin/renderer/pluginContribu
 import knowledgeStylesheet from './styles/index.css?url';
 import { knowledgeDocumentActions } from './application/orchestration/knowledgeDocumentActions';
 import { knowledgeCitationSearch } from './application/knowledgeCitationSearch';
-import { ensureKnowledgeBaseLocalizationRegistered } from './orchestration/ensureKnowledgeBaseLocalizationRegistered';
+import {
+  ensureKnowledgeBaseLocalizationRegistered,
+  unregisterKnowledgeBaseLocalization,
+} from './orchestration/ensureKnowledgeBaseLocalizationRegistered';
 import { registerKnowledgeBaseModelConfigurationPorts } from './registrations/registerModelConfigurationPorts';
 import { disposeKnowledgeBaseRuntime, useKnowledgeBase } from './runtime.js';
 import { disposeKnowledgeGraphProgress } from './features/graph-progress/runtime';
@@ -22,6 +25,7 @@ function deactivate(): void {
   disposeKnowledgeGraphProgress();
   releaseModelImpact?.();
   releaseModelImpact = null;
+  unregisterKnowledgeBaseLocalization();
 }
 
 /** 应用槽由产品组合根授信；贡献只拥有自己的页面、命令与启停资源。 */

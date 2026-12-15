@@ -99,3 +99,21 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+.web-search-card .ws-note {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-tertiary);
+}
+
+/* 资料说明是逐段的文字，必须上下排；套状态行的横向布局会把几段挤成并排几栏。 */
+.web-search-card .ws-materials {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) 0 0;
+  color: var(--color-text-tertiary);
+}
+
+.web-search-card .ws-materials p {
+  margin: 0;
+}

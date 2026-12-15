@@ -16,8 +16,13 @@ const NOOP_SPAN: PerfSpanHandle = Object.freeze({
 let port: RendererPerfObservabilityPort | null = null;
 
 /** Host 组合根安装唯一性能观测端口；插件只消费下面的上报函数，不得自行安装。 */
-export function registerRendererPerfObservabilityPort(value: RendererPerfObservabilityPort): void {
+export function registerRendererPerfObservabilityPort(value: RendererPerfObservabilityPort): () => void {
   port = value;
+  return () => {
+    if (port === value) {
+      port = null;
+    }
+  };
 }
 
 export function clearRendererPerfObservabilityPortForTest(): void {

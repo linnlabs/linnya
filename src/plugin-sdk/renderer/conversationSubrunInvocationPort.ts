@@ -17,11 +17,16 @@ let activePort: RendererConversationSubrunInvocationPort | undefined;
 
 export function registerRendererConversationSubrunInvocationPort(
   port: RendererConversationSubrunInvocationPort,
-): void {
+): () => void {
   if (activePort) {
     throw new Error('[renderer-conversation-subrun-port] subrun invocation port 重复注册');
   }
   activePort = port;
+  return () => {
+    if (activePort === port) {
+      activePort = undefined;
+    }
+  };
 }
 
 export function clearRendererConversationSubrunInvocationPortForTest(): void {

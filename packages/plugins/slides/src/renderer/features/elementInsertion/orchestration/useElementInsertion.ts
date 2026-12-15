@@ -5,7 +5,9 @@ import type { SlidesInsertedObject } from '@plugin/slides/shared/authoringEditin
 import { useLocalization } from '@app/localization';
 import { useSlidesStore } from '../../documentRuntime';
 import { useSlidesRenderStore } from '../../../store/slidesRenderStore';
-import { importSlideImage } from '../../imageEditing';
+import { ImageFileUnreadableError, importSlideImage } from '../../imageEditing';
+import { readFailureDetail } from '../../../shared/failureDetail';
+import { warnSlides } from '../../../shared/diagnosticLogging';
 import { useManualEditSubmission, useSlidesManualSubmissionStore } from '../../manualEditing/submission';
 import { useTextInputSession } from '../../editingInteraction';
 import { INSERTION_MESSAGES } from '../definitions/insertionMessages';
@@ -45,7 +47,8 @@ export function useElementInsertion() {
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024) { manual.setNotice(message('slides.insert.imageLimit')); return; }
     busy.value = true;
     try {
-      await submission.flush();
+      // 之前的修改没保存成功时，原因已经在舞台横幅里，不再叠一条提示。
+      if (!await submission.flush().then(() => true, () => false)) return;
       const documentId = slides.currentDeckId;
       const revision = manual.history?.revisionId ?? slides.documentBuildState?.versionId;
       const index = slides.currentSlideIndex;
@@ -56,12 +59,21 @@ export function useElementInsertion() {
       const w = image.width * scale;
       const h = image.height * scale;
       const assetId = image.assetId;
-      if (slides.currentDeckId !== documentId || (manual.history?.revisionId ?? slides.documentBuildState?.versionId) !== revision || slides.currentSlideIndex !== index) throw new Error(message('slides.insert.changed'));
+      if (slides.currentDeckId !== documentId || (manual.history?.revisionId ?? slides.documentBuildState?.versionId) !== revision || slides.currentSlideIndex !== index) {
+        manual.setNotice(message('slides.insert.changed'));
+        return;
+      }
       const editKey = `inserted-${crypto.randomUUID()}`;
       await insert([{ kind: 'image', editKey, assetId, fit: 'contain', alt: file.name,
         box: { x: (size.width - w) / 2, y: (size.height - h) / 2, w, h } }], index, new Map([[editKey, image.previewSource]]));
     } catch (error) {
-      manual.setNotice(error instanceof Error ? error.message : message('slides.insert.failed'));
+      // 后台原文不随界面语言切换：横幅只给说明，原文进诊断日志。
+      if (error instanceof ImageFileUnreadableError) {
+        manual.setNotice(message('slides.insert.imageUnreadable'));
+      } else {
+        warnSlides('ElementInsertion', 'image insert failed', { detail: readFailureDetail(error) });
+        manual.setNotice(message('slides.insert.failed'));
+      }
     } finally {
       busy.value = false;
     }

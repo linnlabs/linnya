@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 import { createApp, h, nextTick } from 'vue';
 import { createPinia } from 'pinia';
-import { expect, it, vi } from 'vitest';
-import { registerMessageCatalogs, useLocalizationStore } from '@/app/localization';
+import { afterEach, expect, it, vi } from 'vitest';
+import {
+  registerMessageCatalogs,
+  unregisterMessageCatalogOwner,
+  useLocalizationStore,
+} from '@/app/localization';
 import type { PresentationRenderModel } from '@plugin/slides/shared/renderModel';
 import { SLIDES_HISTORY_MESSAGES } from '../definitions/historyMessages';
 import SlidesHistoryPreview from './SlidesHistoryPreview.vue';
 
 const ports = vi.hoisted(() => ({ read: vi.fn(), render: vi.fn() }));
+afterEach(() => unregisterMessageCatalogOwner(SLIDES_HISTORY_MESSAGES.owner));
 vi.mock('@plugin/renderer/pluginIpcClient', () => ({ invokeRendererPluginIpc: ports.read }));
 vi.mock('../../slideRasterization', () => ({
   createThumbnailRasterRequest: (slide: unknown) => slide,

@@ -24,16 +24,11 @@
       @regenerate-response="$emit('regenerate-response', $event)"
       @toggle-work-fold="$emit('toggle-work-fold', $event)"
     />
-    <ConversationAnswerRenderHost
-      ref="answerRenderHostRef"
-      :answers="activeTransferAnswers"
-      :width-px="answerRenderWidthPx"
-    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, provide, ref, type CSSProperties } from 'vue';
+import { computed, ref, type CSSProperties } from 'vue';
 import type { ConversationVisualTurnId } from '@app/schemas';
 import type { BaseMessage } from '../../../types';
 import type {
@@ -47,11 +42,6 @@ import type {
   ConversationVisualRowMeasureElement,
 } from '../definitions/conversationMessageCanvas';
 import { indexConversationVisualTurnMessages } from '../functions/indexConversationVisualTurnMessages';
-import {
-  ConversationAnswerRenderHost,
-  RENDERED_ANSWER_TRANSFER_PORT_KEY,
-  useRenderedAnswerTransferHost,
-} from '../../tools/knowledge/clipboard';
 import ConversationVisualRow from './ConversationVisualRow.vue';
 
 const props = withDefaults(defineProps<{
@@ -61,7 +51,6 @@ const props = withDefaults(defineProps<{
   heightPx?: number;
   measureElement?: ConversationVisualRowMeasureElement;
   activeRunIds?: readonly string[];
-  answerRenderWidthPx?: number;
   /** 状态行每秒更新，只交给最后一行，避免可见行全部跟着重渲染。 */
   trailingStatus?: ConversationMessageCanvasTrailingStatus | null;
   showsRunDocumentChanges?: boolean;
@@ -70,7 +59,6 @@ const props = withDefaults(defineProps<{
   heightPx: undefined,
   measureElement: undefined,
   activeRunIds: () => [],
-  answerRenderWidthPx: 720,
   trailingStatus: null,
   showsRunDocumentChanges: false,
 });
@@ -82,13 +70,6 @@ defineEmits<{
 }>();
 
 const hoveredVisualTurnId = ref<ConversationVisualTurnId | null>(null);
-const {
-  activeAnswers: activeTransferAnswers,
-  hostRef: answerRenderHostRef,
-  port: renderedAnswerTransferPort,
-} = useRenderedAnswerTransferHost();
-// 行操作属于消息画布能力。provider 必须与 visual-row 一起存续，不能绑在某个虚拟化宿主上。
-provide(RENDERED_ANSWER_TRANSFER_PORT_KEY, renderedAnswerTransferPort);
 const effectivePlacements = computed<readonly ConversationMessageCanvasRowPlacement[]>(() => (
   props.placements
   ?? props.items.map((item, index) => ({ item, index }))

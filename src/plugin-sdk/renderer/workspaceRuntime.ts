@@ -59,8 +59,13 @@ export function throwIfFileSessionOpenCancelled(session: FileSessionDescriptor):
 
 let workspaceRuntimePort: WorkspaceRuntimePort | null = null;
 
-export function registerWorkspaceRuntimePort(port: WorkspaceRuntimePort): void {
+export function registerWorkspaceRuntimePort(port: WorkspaceRuntimePort): () => void {
   workspaceRuntimePort = port;
+  return () => {
+    if (workspaceRuntimePort === port) {
+      workspaceRuntimePort = null;
+    }
+  };
 }
 
 export function resetWorkspaceRuntimePortForTests(): void {

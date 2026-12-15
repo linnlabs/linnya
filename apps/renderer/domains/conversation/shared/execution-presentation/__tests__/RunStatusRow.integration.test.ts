@@ -291,7 +291,7 @@ describe('运行状态信号的优先级', () => {
     expect(text({ ...base, runStatus: 'pausing', runMessages: loading })).toBe('conversation.runStatus.paused');
   });
 
-  it('上下文摘要进行中说“正在整理上下文”；只有本次执行的重试才说“网络不稳，正在重试”', () => {
+  it('上下文摘要进行中说“正在整理上下文”；只有本次执行的重试才说“正在重试”', () => {
     expect(text({ ...base, runMessages: [createTestSummarizationProgressMessage()] }))
       .toBe('conversation.runStatus.compacting');
 

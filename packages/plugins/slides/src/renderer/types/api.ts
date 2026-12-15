@@ -51,11 +51,5 @@ export type {
   SlidesSourceSlicesOutput as PptSourceSlicesOutput,
 } from '@plugin/slides/shared/documentSource';
 
-// ─── 模板 ───
-export type {
-  TemplateSpec,
-  TemplateSummary,
-} from '@plugin/slides/shared/templateSpec';
-
 // ─── 资源引用 ───
 export type { AssetRef } from '@plugin/slides/shared/deckSpec';

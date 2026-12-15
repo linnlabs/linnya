@@ -67,7 +67,7 @@ const manualEditSubmission = useManualEditQueue({
   readPresentedRevision: () => documentRuntime.presentedRevision.value,
   readSnapshot: () => ({ documentId: currentDeckId.value, buildState: documentBuildState.value,
     renderVersion: slidesRenderStore.renderModel?.version ?? null,
-    presentationError: slidesStore.presentationError ?? slidesRenderStore.renderError }),
+    presentationError: slidesStore.presentationError ?? slidesRenderStore.renderError?.detail ?? null }),
   createCommandId: () => crypto.randomUUID(),
   submit: command => slidesApi.submitManualEdit(command),
   preparePresentation: prepareSlidesPresentation,

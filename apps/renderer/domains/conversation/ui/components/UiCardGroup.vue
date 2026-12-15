@@ -1,6 +1,5 @@
 <template>
   <UiCardGroupHeader
-    ref="cardGroupShellRef"
     :header="header"
     :is-expanded="isExpanded"
     :is-active="isActive"
@@ -56,9 +55,10 @@ import UiCardGroupHeader from './UiCardGroupHeader.vue';
 import UiCardGroupBody from './UiCardGroupBody.vue';
 import { findCitationInMessages } from '../../features/citation-presentation';
 import {
-  copyRenderedAnswersToClipboard,
+  copyAnswersToClipboard,
   exportAnswersAsDocument,
-} from '../tools/knowledge/clipboard/richClipboardActions';
+  readAnswerCitationSources,
+} from '../tools/knowledge/clipboard';
 import { useConversationLocalization } from '../useConversationLocalization';
 import type { ConversationMessageKey } from '../../definitions/conversationMessages';
 import type {
@@ -112,9 +112,6 @@ const emit = defineEmits<{
 }>();
 const { conversationMessage } = useConversationLocalization();
 
-// 容器引用：用于从“已渲染 DOM”里抽取回答区 HTML（保证表格/列表结构）
-const cardGroupShellRef = ref<{ rootElement: HTMLElement | null } | null>(null);
-
 const collapsedByDefault = computed(() => {
   return props.header.collapsedByDefault;
 });
@@ -163,18 +160,16 @@ const omittedCount = computed(() => {
 // 抽取渲染 HTML / 复制 / 导出 的核心逻辑已下沉到公共工具（richClipboardActions.ts）
 
 /**
- * 计算本卡片“可见范围内”的回答内容（与窗口化渲染保持一致）。
+ * 本卡片“可见范围内”的回答（与窗口化渲染保持一致）。
  * - 若用户希望复制/导出完整历史，应先点击“显示全部”再操作。
  */
-const groupAnswerContent = computed(() => {
-  const answerMessages = visibleChildren.value.filter((msg) => msg.type === 'final_answer');
-  return answerMessages.map((msg) => msg.content).join('\n\n');
-});
+const groupAnswers = computed(() => visibleChildren.value.filter((msg) => msg.type === 'final_answer'));
+const hasGroupAnswerContent = computed(() => groupAnswers.value.some((msg) => msg.content.trim().length > 0));
 
 /**
  * 推导一个“日志用 turnId”：
  * - 优先读消息 metadata.turn_id（投影系统/子任务派生消息会注入该字段）；
- * - 如果缺失，则回退到 header.id，仅用于日志定位（引用水合依赖的是 DOM 上的 data-turn-id）。
+ * - 如果缺失，则回退到 header.id，仅用于日志定位。
  */
 const loggingTurnId = computed(() => {
   for (const m of visibleChildren.value) {
@@ -186,7 +181,7 @@ const loggingTurnId = computed(() => {
 
 const shouldShowActions = computed(() => {
   // 轮次完成操作只在非流式状态且存在回答内容时显示。
-  return !props.isStreaming && groupAnswerContent.value.trim().length > 0;
+  return !props.isStreaming && hasGroupAnswerContent.value;
 });
 
 const bodyBindings = computed(() => ({
@@ -229,15 +224,13 @@ function handleMouseEnterActions(): void {
  */
 const copyGroupAnswers = async (): Promise<void> => {
   try {
-    const content = groupAnswerContent.value;
-    if (!content.trim()) {
+    if (!hasGroupAnswerContent.value) {
       console.warn('[UiCardGroup] 没有可复制的回答内容', { headerId: props.header.id });
       return;
     }
 
-    const copyResult = await copyRenderedAnswersToClipboard({
-      containerEl: cardGroupShellRef.value?.rootElement ?? null,
-      plainText: content,
+    const copyResult = await copyAnswersToClipboard({
+      sources: readAnswerCitationSources(groupAnswers.value),
       copyScope: 'card-answer',
       findCitationByRef: (turnId, ref) => (
         findCitationInMessages(visibleChildren.value, turnId, ref)
@@ -281,24 +274,15 @@ const saveAsDocument = async (): Promise<void> => {
     savedStatus.value = 'saving';
     showSaveStatus(true);
 
-    const answerMessages = visibleChildren.value.filter((msg) => msg.type === 'final_answer');
-    const content = groupAnswerContent.value;
-    if (!content.trim()) {
+    if (!hasGroupAnswerContent.value) {
       console.warn('[UiCardGroup] 没有可保存的回答内容', { headerId: props.header.id });
       savedStatus.value = 'empty';
       scheduleSavedFeedbackReset(2000);
       return;
     }
 
-    // 直接消费回答源 Markdown 与依赖快照，避免渲染 DOM 中的 UI 控件和公式多重文本进入新文档。
     const result = await exportAnswersAsDocument({
-      sources: answerMessages.map((msg) => {
-        const rawTurnId = msg.metadata?.['turn_id'];
-        const turnId = typeof rawTurnId === 'string' && rawTurnId.trim().length > 0
-          ? rawTurnId.trim()
-          : undefined;
-        return { content: msg.content, turnId };
-      }),
+      sources: readAnswerCitationSources(groupAnswers.value),
       findCitationByRef: (turnId, ref) => (
         findCitationInMessages(visibleChildren.value, turnId, ref)
       ),
