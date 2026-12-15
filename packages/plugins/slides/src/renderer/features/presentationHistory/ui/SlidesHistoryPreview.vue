@@ -10,7 +10,7 @@ import { computed } from 'vue';
 import { useLocalization } from '@app/localization';
 import { SlidesHistoryPreviewSchema, parseSlidesCommand } from '@plugin/slides/shared/ipcCommands';
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
-import { SLIDES_IPC, SLIDES_PLUGIN_ID } from '@plugin/slides/shared/ipc';
+import { SLIDES_IPC, SlidesIpcError, SLIDES_PLUGIN_ID } from '@plugin/slides/shared/ipc';
 import type { PresentationRenderModel } from '@plugin/slides/shared/renderModel';
 import { PresentationReadonlyPreview } from '../../presentationPreview';
 import { SLIDES_HISTORY_FALLBACKS } from '../definitions/historyMessages';
@@ -36,7 +36,12 @@ async function read(): Promise<PresentationRenderModel> {
       versionId: props.versionId,
     })
   );
-  if (!response.success) throw new Error(response.error);
+  if (!response.success) {
+    throw new SlidesIpcError(response.error, {
+      failureKind: response.failureKind,
+      ...(response.userMessage ? { userMessage: response.userMessage } : {}),
+    });
+  }
   return response.data;
 }
 </script>

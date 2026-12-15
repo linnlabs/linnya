@@ -32,7 +32,7 @@
         </SlidesStatusState>
         <SlidesStatusState
           v-else-if="deckError"
-          :title="documentRuntimeMessage(presentationReadFailureMessageKey(deckError))"
+          :title="resolvePresentationReadFailureMessage(deckError, translate)"
           :action-label="slidesPreviewMessage('slides.preview.action.retry')"
           tone="error"
           @action="reload"
@@ -126,7 +126,7 @@
 import { useElementClipboard } from '../../features/elementClipboard';
 import { SlideEditingCommandBar, useEditingCommands } from '../../features/editingCommands';
 
-import { DOCUMENT_RUNTIME_FALLBACKS, presentationReadFailureMessageKey, useSlidesDocumentRuntime, type DocumentRuntimeMessageKey } from '../../features/documentRuntime';
+import { resolvePresentationReadFailureMessage, useSlidesDocumentRuntime } from '../../features/documentRuntime';
 import { useLocalization } from '@app/localization';
 import { computed } from 'vue';
 import { storeToRefs } from 'pinia';
@@ -168,7 +168,6 @@ const { hasFailedTextDraft } = storeToRefs(useSlidesEditingInteractionStore());
 const { manualEditingMessage } = useManualEditingLocalization();
 const { slidesPreviewMessage } = useSlidesPreviewLocalization();
 const { message: translate } = useLocalization();
-const documentRuntimeMessage = (key: DocumentRuntimeMessageKey) => translate(key, DOCUMENT_RUNTIME_FALLBACKS[key]);
 
 const {
   deckPreview,

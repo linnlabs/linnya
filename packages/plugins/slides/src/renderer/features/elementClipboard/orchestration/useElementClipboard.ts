@@ -2,6 +2,7 @@ import { useManualEditingEnabled } from '../../manualEditing/selection';
 import { useSlidesManualSelectionStore } from '../../manualEditing/selection';
 import type { ManualEditSubmissionPort } from '../../manualEditing/submission';
 import { computed, ref, watch } from 'vue';
+import { useLocalization } from '@app/localization';
 import { useSlidesStore } from '../../documentRuntime';
 import { useSlidesManualSubmissionStore } from '../../manualEditing/submission';
 import { ownsDocumentShortcut, useTextInputSession } from '../../editingInteraction';
@@ -11,6 +12,7 @@ import type { SlideClipboardContent } from '../definitions/elementClipboard';
 import type { SlidesInsertedObject } from '@plugin/slides/shared/authoringEditing';
 import { advanceClipboardPastPlacedObjects, offsetForPaste } from '../functions/clipboardPlacement';
 import { useManualEditingLocalization } from '../../manualEditing/ui';
+import { resolveSlidesBackendFailureMessage } from '../../../shared/backendFailureMessages';
 import { readFailureDetail } from '../../../shared/failureDetail';
 import { warnSlides } from '../../../shared/diagnosticLogging';
 
@@ -24,6 +26,7 @@ export function createElementClipboard(submission: ManualEditSubmissionPort) {
   const text = useTextInputSession(submission);
   const busy = ref(false);
   const { manualEditingMessage } = useManualEditingLocalization();
+  const { message: translate } = useLocalization();
   watch(() => slides.currentDeckId, () => clipboard.write(null));
   const canCopy = computed(() => editingEnabled.value && !busy.value && manualSelection.selectedTargets.length > 0
     && manualSelection.selectedTargets.every(target => target.capabilities.includes('copy')));
@@ -44,9 +47,12 @@ export function createElementClipboard(submission: ManualEditSubmissionPort) {
       const objects = await slidesApi.copyObjects(documentId, manual.history?.revisionId ?? state.versionId, targets);
       return slides.currentDeckId === documentId ? { documentId, objects } : null;
     } catch (error) {
-      // 后台原文不随界面语言切换（最常见的是读取期间文稿已变化）：横幅只给说明，原文进诊断日志。
+      // 后台原文不随界面语言切换：优先显示后台给出的稳定说明键，否则给通用说明，原文进诊断日志。
       warnSlides('ElementClipboard', 'copy failed', { detail: readFailureDetail(error) });
-      manual.setNotice(manualEditingMessage('slides.manualEditing.error.copyFailed'));
+      manual.setNotice(
+        resolveSlidesBackendFailureMessage(error, translate)
+          ?? manualEditingMessage('slides.manualEditing.error.copyFailed'),
+      );
       return null;
     } finally {
       busy.value = false;

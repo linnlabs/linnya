@@ -6,6 +6,7 @@ import { useLocalization } from '@app/localization';
 import { useSlidesStore } from '../../documentRuntime';
 import { useSlidesRenderStore } from '../../../store/slidesRenderStore';
 import { ImageFileUnreadableError, importSlideImage } from '../../imageEditing';
+import { resolveSlidesBackendFailureMessage } from '../../../shared/backendFailureMessages';
 import { readFailureDetail } from '../../../shared/failureDetail';
 import { warnSlides } from '../../../shared/diagnosticLogging';
 import { useManualEditSubmission, useSlidesManualSubmissionStore } from '../../manualEditing/submission';
@@ -67,12 +68,14 @@ export function useElementInsertion() {
       await insert([{ kind: 'image', editKey, assetId, fit: 'contain', alt: file.name,
         box: { x: (size.width - w) / 2, y: (size.height - h) / 2, w, h } }], index, new Map([[editKey, image.previewSource]]));
     } catch (error) {
-      // 后台原文不随界面语言切换：横幅只给说明，原文进诊断日志。
+      // 后台原文不随界面语言切换：优先显示后台给出的稳定说明键，否则给通用说明，原文进诊断日志。
       if (error instanceof ImageFileUnreadableError) {
         manual.setNotice(message('slides.insert.imageUnreadable'));
       } else {
         warnSlides('ElementInsertion', 'image insert failed', { detail: readFailureDetail(error) });
-        manual.setNotice(message('slides.insert.failed'));
+        manual.setNotice(
+          resolveSlidesBackendFailureMessage(error, translate) ?? message('slides.insert.failed'),
+        );
       }
     } finally {
       busy.value = false;

@@ -6,6 +6,7 @@ import { useManualEditSubmission, useSlidesManualSubmissionStore } from '../../m
 import { importSlideImage } from './importSlideImage';
 import { IMAGE_EDITING_MESSAGES, type ImageEditingMessageKey } from '../definitions/imageEditingMessages';
 import { ImageFileUnreadableError } from '../definitions/imageFileUnreadableError';
+import { resolveSlidesBackendFailureMessage } from '../../../shared/backendFailureMessages';
 import { readFailureDetail } from '../../../shared/failureDetail';
 import { warnSlides } from '../../../shared/diagnosticLogging';
 
@@ -36,12 +37,12 @@ export function useImageEditing() {
       }
       await submission.enqueue({ operation: { op: 'set_image', targetKind: 'image', target: selected.authoringRef, assetId: image.assetId } }).settled;
     } catch (error) {
-      // 后台原文不随界面语言切换：横幅只给说明，原文进诊断日志。
+      // 后台原文不随界面语言切换：优先显示后台给出的稳定说明键，否则给通用说明，原文进诊断日志。
       if (error instanceof ImageFileUnreadableError) {
         manual.setNotice(message('unreadable'));
       } else {
         warnSlides('ImageEditing', 'replace failed', { detail: readFailureDetail(error) });
-        manual.setNotice(message('failed'));
+        manual.setNotice(resolveSlidesBackendFailureMessage(error, translate) ?? message('failed'));
       }
     } finally {
       busy.value = false;

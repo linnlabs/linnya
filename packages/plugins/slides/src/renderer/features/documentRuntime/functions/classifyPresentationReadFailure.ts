@@ -1,17 +1,45 @@
+import {
+  readSlidesBackendFailureMessageRef,
+  resolveSlidesBackendFailureMessageByKey,
+  type SlidesLocalizationTranslate,
+} from '../../../shared/backendFailureMessages';
 import { readFailureDetail } from '../../../shared/failureDetail';
-import type { DocumentRuntimeMessageKey } from '../definitions/documentRuntimeMessages';
+import { DOCUMENT_RUNTIME_FALLBACKS } from '../definitions/documentRuntimeMessages';
 import type { PresentationReadFailure } from '../definitions/presentationReadFailure';
 import { ViewVersionMismatchError } from '../definitions/viewVersionMismatchError';
 
 export function classifyPresentationReadFailure(error: unknown): PresentationReadFailure {
-  return {
-    reason: error instanceof ViewVersionMismatchError ? 'view_version_mismatch' : 'unexpected',
-    detail: readFailureDetail(error),
-  };
+  const detail = readFailureDetail(error);
+  if (error instanceof ViewVersionMismatchError) {
+    return { reason: 'view_version_mismatch', detail };
+  }
+  const backendMessage = readSlidesBackendFailureMessageRef(error);
+  if (backendMessage) {
+    return {
+      reason: 'backend_message',
+      messageKey: backendMessage.key,
+      ...(backendMessage.params ? { messageParams: backendMessage.params } : {}),
+      detail,
+    };
+  }
+  return { reason: 'unexpected', detail };
 }
 
-export function presentationReadFailureMessageKey(failure: PresentationReadFailure): DocumentRuntimeMessageKey {
-  return failure.reason === 'view_version_mismatch'
-    ? 'slides.documentRuntime.error.viewVersionMismatch'
-    : 'slides.documentRuntime.error.readFailed';
+export function resolvePresentationReadFailureMessage(
+  failure: PresentationReadFailure,
+  translate: SlidesLocalizationTranslate,
+): string {
+  if (failure.reason === 'view_version_mismatch') {
+    const key = 'slides.documentRuntime.error.viewVersionMismatch';
+    return translate(key, DOCUMENT_RUNTIME_FALLBACKS[key]);
+  }
+  if (failure.reason === 'backend_message') {
+    return resolveSlidesBackendFailureMessageByKey(
+      failure.messageKey,
+      translate,
+      failure.messageParams,
+    );
+  }
+  const key = 'slides.documentRuntime.error.readFailed';
+  return translate(key, DOCUMENT_RUNTIME_FALLBACKS[key]);
 }

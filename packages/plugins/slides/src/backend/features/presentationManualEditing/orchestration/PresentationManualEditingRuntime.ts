@@ -33,6 +33,7 @@ import type {
 import {
   PresentationDraftConflictError,
   PresentationManualEditCommandConflictError,
+  PresentationNotFoundError,
   PresentationStaleBaseError,
   PresentationStaleSourceError,
   type PresentationDraftRepositoryPort,
@@ -98,7 +99,7 @@ export class PresentationManualEditingRuntime {
     documentId: string
   ): Promise<SlidesManualEditHistoryStatus> {
     const current = await this.deps.presentationRepo.getPresentation(documentId);
-    if (!current) throw new Error('演示文稿不存在。');
+    if (!current) throw new PresentationNotFoundError(documentId);
     const state = reconcileManualEditHistory(
       this.history.read(documentId),
       current.currentRevisionId

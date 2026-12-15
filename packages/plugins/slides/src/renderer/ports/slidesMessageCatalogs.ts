@@ -15,6 +15,7 @@ import { SLIDES_PREVIEW_MESSAGE_CATALOG } from '../features/previewRenderState/d
 import { SOURCE_SELECTION_MESSAGES } from '../features/sourceSelection/definitions/sourceSelectionMessages';
 import { STAGE_ZOOM_MESSAGE_CATALOG } from '../features/stageZoom/definitions/stageZoomMessageCatalog';
 import { SLIDES_TOOL_CARD_MESSAGE_CATALOG } from '../tool-cards/definitions/slidesToolCardMessageCatalog';
+import { SLIDES_BACKEND_FAILURE_MESSAGES } from '../shared/backendFailureMessages';
 import { SLIDES_CONTRIBUTION_MESSAGES } from './slidesContributionMessages';
 
 /** 插件激活时注册的全部文案表；新增一张表必须加到这里，并使用全局唯一的 owner。 */
@@ -36,4 +37,5 @@ export const SLIDES_MESSAGE_CATALOGS: readonly MessageCatalogContribution[] = [
   SOURCE_SELECTION_MESSAGES,
   PRESENTATION_EXPORT_MESSAGES,
   ELEMENT_AI_EDIT_MESSAGES,
+  SLIDES_BACKEND_FAILURE_MESSAGES,
 ];

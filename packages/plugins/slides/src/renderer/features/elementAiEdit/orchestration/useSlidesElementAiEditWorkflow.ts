@@ -3,6 +3,7 @@ import { storeToRefs } from 'pinia';
 import { useLocalization } from '@app/localization';
 import { requireRendererAiInvocationPort } from '@plugin/renderer/aiInvocationPort';
 import { slidesApi } from '../../../services/slidesApi';
+import { resolveSlidesBackendFailureMessage } from '../../../shared/backendFailureMessages';
 import { readFailureDetail } from '../../../shared/failureDetail';
 import { warnSlides } from '../../../shared/diagnosticLogging';
 import { useSlidesStore } from '../../documentRuntime';
@@ -71,9 +72,12 @@ export function useSlidesElementAiEditWorkflow() {
         userQuote: context.userQuote,
       });
     } catch (error) {
-      // 读取源码或发送消息的原文不随界面语言切换：只给说明，原文进诊断日志。
+      // 读取源码或发送消息的原文不随界面语言切换：优先显示后台稳定说明键，否则给通用说明，原文进诊断日志。
       warnSlides('ElementAiEdit', 'send failed', { detail: readFailureDetail(error) });
-      setWorkflowError(message('slides.elementAiEdit.error.sendFailed'));
+      setWorkflowError(
+        resolveSlidesBackendFailureMessage(error, localization.message)
+          ?? message('slides.elementAiEdit.error.sendFailed'),
+      );
       return false;
     } finally {
       isSubmitting.value = false;

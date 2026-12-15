@@ -20,6 +20,8 @@ export {
 export type { SlidesPromptKey } from './agentIdentity';
 
 export {
+  isSlidesBackendFailureMessageKey,
+  SLIDES_BACKEND_FAILURE_MESSAGE_KEYS,
   SLIDES_IPC,
   SLIDES_IPC_CHANNELS,
   SLIDES_PUSH_CHANNELS,
@@ -91,7 +93,9 @@ export type {
 } from './brushArtwork';
 export type {
   OperationResult,
+  SlidesBackendFailureMessageKey,
   SlidesIpcChannel,
+  SlidesIpcFailureKind,
   SlidesPushChannel,
 } from './ipc';
 export type {

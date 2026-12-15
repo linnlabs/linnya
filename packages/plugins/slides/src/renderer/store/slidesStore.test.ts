@@ -4,6 +4,7 @@ import { useSlidesStore } from '../features/documentRuntime';
 import { useSlidesDocumentRuntime } from '../features/documentRuntime/orchestration/useSlidesDocumentRuntime';
 import { makePresentationView } from '../../shared/presentationViewSnapshot/testing/viewFixture';
 import { ViewVersionMismatchError } from '../features/documentRuntime/definitions/viewVersionMismatchError';
+import { SlidesIpcError } from '@plugin/slides/shared/ipc';
 
 const read = vi.hoisted(() => vi.fn());
 vi.mock('../features/documentRuntime/orchestration/readPresentationView', () => ({ readPresentationView: read }));
@@ -46,6 +47,16 @@ describe('document snapshot installation', () => {
     read.mockRejectedValueOnce(new Error('演示文稿不存在。'));
     await runtime.loadDeck('deck');
     expect(store.deckError).toEqual({ reason: 'unexpected', detail: 'Error: 演示文稿不存在。' });
+    read.mockRejectedValueOnce(new SlidesIpcError('Presentation not found: deck', {
+      failureKind: 'application',
+      userMessage: { key: 'slides.backendError.documentNotFound', diagnostic: 'Presentation not found: deck' },
+    }));
+    await runtime.loadDeck('deck');
+    expect(store.deckError).toEqual({
+      reason: 'backend_message',
+      messageKey: 'slides.backendError.documentNotFound',
+      detail: 'SlidesIpcError (application): Presentation not found: deck',
+    });
     // 刷新失败不改写已显示的文稿，类型化的原因原样交给调用方。
     read.mockResolvedValueOnce(candidate()).mockRejectedValueOnce(new ViewVersionMismatchError(2, 1));
     await runtime.loadDeck('deck');

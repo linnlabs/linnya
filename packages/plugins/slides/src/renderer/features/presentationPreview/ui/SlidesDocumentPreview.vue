@@ -15,7 +15,7 @@ import { useLocalization } from '@app/localization';
 import { SlidesNodePayloadSchema, parseSlidesCommand } from '@plugin/slides/shared/ipcCommands';
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
 import { readDocumentReference } from '@plugin/renderer/documentReferences';
-import { SLIDES_IPC, SLIDES_PLUGIN_ID } from '@plugin/slides/shared/ipc';
+import { SLIDES_IPC, SlidesIpcError, SLIDES_PLUGIN_ID } from '@plugin/slides/shared/ipc';
 import type { PresentationRenderModel } from '@plugin/slides/shared/renderModel';
 import { SLIDES_PREVIEW_FALLBACKS } from '../definitions/previewMessages';
 import type { PresentationPreviewCover } from '../definitions/presentationPreview';
@@ -74,7 +74,12 @@ async function read(): Promise<PresentationRenderModel> {
     SLIDES_IPC.renderModel,
     parseSlidesCommand(SlidesNodePayloadSchema, { nodeId: props.documentId })
   );
-  if (!response.success) throw new Error(response.error);
+  if (!response.success) {
+    throw new SlidesIpcError(response.error, {
+      failureKind: response.failureKind,
+      ...(response.userMessage ? { userMessage: response.userMessage } : {}),
+    });
+  }
   // 私有IPC读取期间目标可能跨项目移动；不可把此前合法的异步正文交给新范围。
   await assertAvailable();
   return response.data;

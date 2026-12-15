@@ -31,11 +31,12 @@ export async function submitManualEdit(input: {
   try {
     result = await ports.submit(command);
   } catch (error) {
-    if (!(error instanceof SlidesIpcError) || !error.retryable) {
+    // 只有 Host 报告 delivery_unknown 时不能证明后台未写入，沿用同一 commandId 确认一次，由后端 receipt 收口；
+    // 后台明确返回的 application 失败或本地校验错误不重试。
+    if (!(error instanceof SlidesIpcError) || error.failureKind !== 'delivery_unknown') {
       ports.trace?.recordTransportFailure(command.commandId);
       throw error;
     }
-    // 后端明确允许的临时失败才重试，沿用 commandId 保持回执幂等。
     ports.trace?.recordTransportRetry(command.commandId);
     try {
       result = await ports.submit(command);

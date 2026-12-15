@@ -2,6 +2,10 @@ import type {
   PresentationPreviewPort,
   PresentationPreviewState,
 } from '../definitions/presentationPreview';
+import {
+  readSlidesBackendFailureMessageRef,
+  type SlidesBackendFailureMessageRef,
+} from '../../../shared/backendFailureMessages';
 import { presentationPreviewPageAfterRefresh } from '../functions/presentationPreviewPage';
 
 /** 只渲染并保留选中页，旧请求不能把图片写入新页。 */
@@ -12,8 +16,17 @@ export function createPresentationPreviewController(input: PresentationPreviewPo
   let generation = 0;
   let disposed = false;
   let abort: AbortController | undefined;
-  const publish = (phase: PresentationPreviewState['phase']) =>
-    input.publish({ model, bitmap, pageIndex: page, phase });
+  const publish = (
+    phase: PresentationPreviewState['phase'],
+    failureMessage?: SlidesBackendFailureMessageRef | null,
+  ) =>
+    input.publish({
+      model,
+      bitmap,
+      pageIndex: page,
+      phase,
+      ...(phase === 'failed' && failureMessage ? { failureMessage } : {}),
+    });
   function release(): void {
     bitmap?.close();
     bitmap = null;
@@ -40,7 +53,7 @@ export function createPresentationPreviewController(input: PresentationPreviewPo
       if (!disposed && ticket === generation) {
         input.report(error);
         release();
-        publish('failed');
+        publish('failed', readSlidesBackendFailureMessageRef(error));
       }
     }
   }
@@ -72,7 +85,7 @@ export function createPresentationPreviewController(input: PresentationPreviewPo
         // 读不到了（删除、移出项目）：旧文稿的页数和画面都不能留着。
         model = null;
         page = 0;
-        publish('failed');
+        publish('failed', readSlidesBackendFailureMessageRef(error));
       }
     }
   }

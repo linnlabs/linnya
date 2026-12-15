@@ -9,6 +9,8 @@ import { useSlidesManualSelectionStore } from '../../manualEditing/selection';
 import { provideManualEditSubmission, useSlidesManualSubmissionStore, type ManualEditIntent } from '../../manualEditing/submission';
 import { IMAGE_EDITING_MESSAGE_CATALOG } from '../definitions/imageEditingMessages';
 import { ImageFileUnreadableError } from '../definitions/imageFileUnreadableError';
+import { SlidesIpcError } from '@plugin/slides/shared/ipc';
+import { SLIDES_BACKEND_FAILURE_MESSAGES } from '../../../shared/backendFailureMessages';
 import { importSlideImage } from './importSlideImage';
 import { useImageEditing } from './useImageEditing';
 
@@ -18,6 +20,7 @@ afterEach(() => vi.restoreAllMocks());
 function mountImageEditing() {
   setActivePinia(createPinia());
   registerMessageCatalogs(IMAGE_EDITING_MESSAGE_CATALOG);
+  registerMessageCatalogs(SLIDES_BACKEND_FAILURE_MESSAGES);
   useLocalizationStore().setCurrentLocale('en-US');
   installTestPresentation({ documentId: 'deck', ...makePresentationView('deck', 1) });
   useSlidesManualSelectionStore().selectTargets([{ elementId: 'figure', nodeKind: 'image', targetKind: 'image', capabilities: [],
@@ -47,13 +50,41 @@ describe('replacing an image', () => {
     expect(intents).toEqual([]);
   });
 
-  it('gives a short explanation in the interface language for backend failures and keeps the original text in the diagnostic log', async () => {
+  it('prefers the backend userMessage key over the generic fallback and keeps the original text in the diagnostic log', async () => {
     const { editing, intents, manual } = mountImageEditing();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.mocked(importSlideImage).mockRejectedValueOnce(new Error('图片导入暂不可用。'));
+    vi.mocked(importSlideImage).mockRejectedValueOnce(new SlidesIpcError('Plugin document image asset failed: invalid_media', {
+      failureKind: 'application',
+      userMessage: {
+        key: 'slides.backendError.imageInvalidFormat',
+        diagnostic: 'Plugin document image asset failed: invalid_media',
+      },
+    }));
+    await editing.replaceFile(png());
+    expect(manual.notice).toContain('image format');
+    expect(manual.notice).not.toContain('retry');
+    expect(warn).toHaveBeenCalledWith(
+      'slides.image_editing.warning',
+      expect.objectContaining({
+        detail: 'SlidesIpcError (application): Plugin document image asset failed: invalid_media',
+      }),
+    );
+    expect(intents).toEqual([]);
+  });
+
+  it('gives a short explanation in the interface language when a backend failure has no recognized key', async () => {
+    const { editing, intents, manual } = mountImageEditing();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(importSlideImage).mockRejectedValueOnce(new SlidesIpcError('unknown crash', {
+      failureKind: 'application',
+      userMessage: { key: 'slides.backendError.unknownFutureKey' },
+    }));
     await editing.replaceFile(png());
     expect(manual.notice).toBe('Image import failed. Please retry.');
-    expect(warn).toHaveBeenCalledWith('slides.image_editing.warning', expect.objectContaining({ detail: 'Error: 图片导入暂不可用。' }));
+    expect(warn).toHaveBeenCalledWith(
+      'slides.image_editing.warning',
+      expect.objectContaining({ detail: 'SlidesIpcError (application): unknown crash' }),
+    );
     expect(intents).toEqual([]);
   });
 

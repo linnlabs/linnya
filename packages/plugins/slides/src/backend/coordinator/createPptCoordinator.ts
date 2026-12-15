@@ -33,7 +33,11 @@ import { PptxReader } from '../engine/parser/PptxReader';
 import { TemplateManager } from '../engine/template/TemplateManager';
 import type { SvgGraphicFallbackRasterizerPort } from '../engine/types';
 import type { BrushArtworkGeneratorPort } from '../engine/brushArtwork';
-import { PresentationDraftRepository, PresentationRepository } from '../persistence';
+import {
+  PresentationDraftRepository,
+  PresentationNotFoundError,
+  PresentationRepository,
+} from '../persistence';
 import {
   createPresentationImageSourceResolver,
   createReadOnlyPresentationImageSourceResolver,
@@ -167,7 +171,7 @@ export function createPptCoordinator(
     presentationDraftRepo,
     {
       importImage: (documentId, bytes) => revisionScope.run(documentId, async () => {
-        if (!await presentationRepo.getPresentation(documentId)) throw new Error('演示文稿不存在。');
+        if (!await presentationRepo.getPresentation(documentId)) throw new PresentationNotFoundError(documentId);
         const asset = await imageAssets.adoptImageBytes({ documentId, bytes, usageHint: 'slides:image' });
         imageBindings.bind({ presentationId: documentId, sourceIdentity: `document_asset:${asset.assetId}`, assetId: asset.assetId });
         return { assetId: asset.assetId, width: asset.width, height: asset.height };

@@ -34,7 +34,7 @@
         v-else-if="state.phase === 'failed'"
         role="alert"
       >
-        {{ labels.failed }}
+        {{ failedText }}
       </p>
       <p v-else-if="state.phase === 'empty'">
         {{ labels.empty }}
@@ -67,8 +67,10 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { useLocalization } from '@app/localization';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import type { PresentationRenderModel } from '@plugin/slides/shared/renderModel';
+import { resolveSlidesBackendFailureMessageByKey } from '../../../shared/backendFailureMessages';
 import {
   createThumbnailRasterRequest,
   renderSlideRasterToImageBitmap,
@@ -96,6 +98,16 @@ const state = shallowRef<PresentationPreviewState>({
   phase: 'loading',
 });
 const preview = ref<HTMLElement | null>(null);
+const { message: translate } = useLocalization();
+const failedText = computed(() =>
+  state.value.failureMessage
+    ? resolveSlidesBackendFailureMessageByKey(
+        state.value.failureMessage.key,
+        translate,
+        state.value.failureMessage.params,
+      )
+    : props.labels.failed,
+);
 const pageCount = computed(() => state.value.model?.slides.length ?? 0);
 const hasPrevious = computed(() => state.value.pageIndex > 0);
 const hasNext = computed(() => state.value.pageIndex + 1 < pageCount.value);

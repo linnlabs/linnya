@@ -1,3 +1,4 @@
+import { useLocalization } from '@app/localization';
 import { requestExportArtifactTarget } from '@plugin/renderer/exportArtifact';
 import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime';
 import { saveSlidesDocument } from '../../documentRuntime';
@@ -12,6 +13,7 @@ import { usePresentationExportStore } from '../store/presentationExportStore';
 import { usePresentationExportMessages } from '../ui/usePresentationExportMessages';
 import { describePresentationExportFailure } from '../functions/describePresentationExportFailure';
 import type { PresentationExportFailure } from '../definitions/presentationExportFailure';
+import { readSlidesBackendFailureMessageRef } from '../../../shared/backendFailureMessages';
 import { readFailureDetail } from '../../../shared/failureDetail';
 import { warnSlides } from '../../../shared/diagnosticLogging';
 
@@ -22,6 +24,7 @@ export async function runPresentationExport(format: PresentationExportUiFormat):
   if (!nodeId || exportStore.activeDialog !== format || exportStore.isExporting) return;
 
   const message = usePresentationExportMessages();
+  const { message: translate } = useLocalization();
   exportStore.startExport();
   try {
     const targetResult = await requestExportArtifactTarget(
@@ -68,11 +71,25 @@ export async function runPresentationExport(format: PresentationExportUiFormat):
   } catch (error) {
     const detail = readFailureDetail(error);
     warnSlides('PresentationExport', 'export failed', { format, detail });
-    fail({ reason: 'unexpected', detail });
+    const backendMessage = readSlidesBackendFailureMessageRef(error);
+    if (backendMessage) {
+      fail({
+        reason: 'backend_message',
+        messageKey: backendMessage.key,
+        ...(backendMessage.params ? { messageParams: backendMessage.params } : {}),
+        detail,
+      });
+    } else {
+      fail({ reason: 'unexpected', detail });
+    }
   }
 
   function fail(failure: PresentationExportFailure): void {
     exportStore.failExport(failure);
-    showWorkspaceNotification(describePresentationExportFailure(failure, message).notice, 'error', 4000);
+    showWorkspaceNotification(
+      describePresentationExportFailure(failure, message, translate).notice,
+      'error',
+      4000,
+    );
   }
 }
