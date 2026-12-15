@@ -92,7 +92,6 @@
 4	SCALE-05-spacing	apps/renderer/domains/settings/styles/setting-content.css
 1	MOTION-02-non-compositor-motion	apps/renderer/domains/workspace/styles/components/sidebar/CreateProjectModal.css
 1	SCALE-05-spacing	apps/renderer/domains/workspace/styles/components/sidebar/CreateProjectModal.css
-1	SCALE-06-z-index	apps/renderer/domains/workspace/styles/components/sidebar/ProjectListView.css
 2	MOTION-02-non-compositor-motion	apps/renderer/domains/workspace/styles/components/WorkspaceSidebar.css
 1	SCALE-05-spacing	apps/renderer/domains/workspace/styles/components/WorkspaceSidebar.css
 1	MOTION-02-non-compositor-motion	apps/renderer/domains/workspace/styles/features/todo/CreateTodoCard.css

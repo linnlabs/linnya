@@ -1,10 +1,8 @@
 import type { Box, PatchOperation, PatchSpec, ShapeStyle } from '@plugin/slides/shared';
 import type {
-  ApplyMasterOp,
   ElementLevelOp,
   InsertionEntry,
   PatchPlan,
-  ResolvedApplyMaster,
 } from './types.js';
 
 export class PatchPlanBuilder {
@@ -12,8 +10,6 @@ export class PatchPlanBuilder {
     const deletedSlides = new Set<number>();
     const insertions = new Map<number, InsertionEntry[]>();
     const elementOps = new Map<number, ElementLevelOp[]>();
-    const applyMasterOps = new Map<number, ApplyMasterOp>();
-    const resolvedApplyMasters = new Map<number, ResolvedApplyMaster>();
     let reorderOp: PatchPlan['reorderOp'] = null;
 
     for (const op of patchSpec.operations) {
@@ -53,7 +49,6 @@ export class PatchPlanBuilder {
         case 'modify_style':
         case 'modify_geometry':
         case 'reorder_layer':
-        case 'apply_master':
           break;
       }
     }
@@ -91,14 +86,6 @@ export class PatchPlanBuilder {
           PatchPlanBuilder.validateElementSlideMutation(op.op, op.target.slideNumber, slideCount, deletedSlides);
           break;
         }
-        case 'apply_master': {
-          PatchPlanBuilder.validateElementSlideMutation(op.op, op.slideNumber, slideCount, deletedSlides);
-          if (applyMasterOps.has(op.slideNumber)) {
-            throw new Error(`apply_master: multiple master operations for slide ${op.slideNumber} are not allowed`);
-          }
-          applyMasterOps.set(op.slideNumber, op);
-          break;
-        }
         default:
           break;
       }
@@ -108,8 +95,6 @@ export class PatchPlanBuilder {
       deletedSlides,
       insertions,
       elementOps,
-      applyMasterOps,
-      resolvedApplyMasters,
       reorderOp,
     };
   }
@@ -118,8 +103,6 @@ export class PatchPlanBuilder {
     return plan.deletedSlides.size === 0
       && plan.insertions.size === 0
       && plan.elementOps.size === 0
-      && plan.applyMasterOps.size === 0
-      && plan.resolvedApplyMasters.size === 0
       && !plan.reorderOp;
   }
 

@@ -6,7 +6,6 @@ import type {
   PresentationDocumentRecord,
   PresentationDraftRepositoryPort,
   PresentationRepositoryPort,
-  TemplateManagerPort,
   WorkspacePresentationPort,
 } from '@plugin/slides/backend-coordinator';
 import type { DeckSpec } from '@plugin/slides/shared';
@@ -123,10 +122,7 @@ describe('PptCoordinator', () => {
       refreshPresentationDeckSpec: vi.fn(async () => true),
       getRevisionSource: vi.fn(async () => null),
       listRevisions: vi.fn(async () => []),
-      saveTemplate: vi.fn(async () => 'template-1'),
-      getTemplate: vi.fn(async () => null),
-      listTemplates: vi.fn(async () => []),
-      incrementTemplateUsage: vi.fn(async () => {}),
+      getManualEditReceipt: vi.fn(async () => null),
     };
     draftRepo = {
       upsert: vi.fn(() => {
@@ -136,12 +132,6 @@ describe('PptCoordinator', () => {
       has: vi.fn(() => false),
       delete: vi.fn(() => {}),
     };
-    const templateManager: TemplateManagerPort = {
-      importFromPptx: vi.fn(async () => {
-        throw new Error('not used');
-      }),
-      getTheme: vi.fn(async () => null),
-    };
     const workspaceService: WorkspacePresentationPort = {
       createPresentationNode: vi.fn(async () => 'node-1'),
       deletePresentationNode: vi.fn(async () => {}),
@@ -150,7 +140,6 @@ describe('PptCoordinator', () => {
     coordinator = new PptCoordinator(
       deckAssembler,
       pptxReader,
-      templateManager,
       presentationRepo,
       workspaceService,
       undefined,
@@ -311,12 +300,6 @@ describe('PptCoordinator', () => {
     coordinator = new PptCoordinator(
       deckAssembler,
       pptxReader,
-      {
-        importFromPptx: vi.fn(async () => {
-          throw new Error('not used');
-        }),
-        getTheme: vi.fn(async () => null),
-      },
       presentationRepo,
       undefined,
       undefined,

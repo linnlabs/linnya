@@ -110,7 +110,6 @@ function precondition(row, limits) {
     return ['external-account', '需要已接入的官方供应商或授权会话', true];
   }
   if (/OllamaModelRegistrationForm/u.test(file)) return ['local-runtime', requirements['local-runtime'], true];
-  if (/ProjectListView\.vue/u.test(file)) return ['unmounted', '当前侧栏使用 SidebarProjectList，旧列表没有挂载点', true];
   if (/CreateProjectModal\.vue/u.test(file) && conditions.includes('!isEditMode') && row.tag === 'ActionButtons') {
     return ['requires-model', 'AI 辅助创建要求启动 Agent', true];
   }

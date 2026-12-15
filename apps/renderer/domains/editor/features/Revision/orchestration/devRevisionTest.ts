@@ -208,12 +208,10 @@ function escapeCssAttributeValue(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
 
+// 只认正文自己所在的 shell：工作台外层有同名但不滚动的 .editor-shell，全局查询会拿错。
 function findEditorScrollRoot(editorRoot: HTMLElement): HTMLElement | null {
   const closestShell = editorRoot.closest('.editor-shell')
-  if (closestShell instanceof HTMLElement) return closestShell
-
-  const documentShell = document.querySelector('.editor-shell')
-  return documentShell instanceof HTMLElement ? documentShell : null
+  return closestShell instanceof HTMLElement ? closestShell : null
 }
 
 /**

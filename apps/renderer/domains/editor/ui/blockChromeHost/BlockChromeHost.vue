@@ -72,7 +72,10 @@ import { useBlockActionMenuChromeSource } from './sources/useBlockActionMenuChro
 import { useRootBlockDraggingChromeSource } from './sources/useRootBlockDraggingChromeSource';
 import { useBlockHistoryChromeSource } from './sources/useBlockHistoryChromeSource';
 import { useRenderVirtualizationKeepAliveChromeSource } from './sources/useRenderVirtualizationKeepAliveChromeSource';
-import { useAnnotationChromeSource } from './sources/useAnnotationChromeSource';
+import {
+  useAnnotationChromeSource,
+  useAnnotationPinnedHandleSource,
+} from './sources/useAnnotationChromeSource';
 import { useRevisionToolbarChromeSource } from './sources/useRevisionToolbarChromeSource';
 import { useRootBlockHoverChromeSource } from './sources/useRootBlockHoverChromeSource';
 import { useAnnotationBlockHoverHighlight } from '../../features/Annotation/ui/useAnnotationBlockHoverHighlight';
@@ -117,6 +120,7 @@ const {
 } = useBlockChromeHostSurfaceTargets({
   editor: props.editor,
   activeChromeBlocks,
+  pinnedAnnotationHandleBlockIds: useAnnotationPinnedHandleSource(),
   renderVirtualizationEngine,
 });
 

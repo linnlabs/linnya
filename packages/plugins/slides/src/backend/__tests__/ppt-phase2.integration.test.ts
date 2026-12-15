@@ -1,8 +1,6 @@
 import { executeSlidesCliCommand } from '../features/presentationCli/orchestration/executeSlidesCliCommand';
 import { PresentationDraftRepository } from '../persistence';
 import { PresentationRevisionScope } from '../features/presentationSourceHistory';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,7 +10,6 @@ import { DeckAssembler } from '../engine/DeckAssembler.js';
 import { FreeformCompiler } from '../engine/FreeformCompiler.js';
 import { PptxReader } from '../engine/parser/PptxReader.js';
 import { StructuredCompiler } from '../engine/StructuredCompiler.js';
-import { TemplateManager } from '../engine/template/TemplateManager.js';
 import { PresentationRepository } from '../persistence';
 import { PRESENTATION_DOCUMENT_SCHEMAS } from '../persistence/schemas/presentation.schema';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace.js';
@@ -23,8 +20,6 @@ import {
 import { createSandboxEvaluatorTestRunner } from 'src/features/sandbox/testing/createSandboxEvaluatorTestRunner.js';
 import { WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/node-text-snapshot.schema.js';
 import { createInProcessPresentationBuildExecution } from '../features/presentationBuildExecution';
-
-const FIXTURES_DIR = join(__dirname, 'fixtures');
 
 const WORKSPACE_NODES_DDL = `
   CREATE TABLE IF NOT EXISTS workspace_nodes (
@@ -50,10 +45,6 @@ const testSource = [
   'compose({ title: "Phase 2 Test Deck", layout: "16x9", slides: [slide] });',
 ].join('\n');
 
-function loadFixture(name: string): Buffer {
-  return readFileSync(join(FIXTURES_DIR, name));
-}
-
 function createStack(db: Database.Database) {
   const workspaceService = new WorkspaceService(db);
   const structuredCompiler = new StructuredCompiler();
@@ -61,11 +52,9 @@ function createStack(db: Database.Database) {
   const deckAssembler = new DeckAssembler(structuredCompiler, freeformCompiler);
   const repository = new PresentationRepository(db);
   const pptxReader = new PptxReader();
-  const templateManager = new TemplateManager(pptxReader, repository);
   const coordinator = new PptCoordinator(
     deckAssembler,
     pptxReader,
-    templateManager,
     repository,
     {
       async createPresentationNode(options) {
@@ -87,7 +76,7 @@ function createStack(db: Database.Database) {
     new PresentationDraftRepository(db),
     { revisionScope: new PresentationRevisionScope(), buildExecution: createInProcessPresentationBuildExecution() },
   );
-  return { coordinator, deckAssembler, repository, templateManager };
+  return { coordinator, deckAssembler, repository };
 }
 
 describe('Phase 2 integration', () => {
@@ -150,24 +139,5 @@ describe('Phase 2 integration', () => {
     }, coordinator)).resolves.toEqual({
       exitCode: 3, stdout: '', stderr: 'slides.cli.presentation_unavailable: Presentation could not be found.\n',
     });
-  });
-
-  it('imports a PPTX as a template without mixing it into presentation history', async () => {
-    const { coordinator, templateManager } = createStack(db);
-    const sourcePptx = loadFixture('themed.pptx');
-
-    const template = await coordinator.importTemplate(sourcePptx, 'My Theme', 'A themed template');
-    const templates = await coordinator.listTemplates();
-    const stored = await templateManager.getTemplate(template.id);
-
-    expect(templates).toEqual([
-      expect.objectContaining({ id: template.id, name: 'My Theme' }),
-    ]);
-    expect(stored?.sourcePptxBuffer.equals(sourcePptx)).toBe(true);
-    expect(stored?.spec.theme.fonts?.major).toBe('Calibri Light');
-    expect(db.prepare('SELECT COUNT(*) AS count FROM presentation_documents').get())
-      .toEqual({ count: 0 });
-    expect(db.prepare('SELECT COUNT(*) AS count FROM presentation_revisions').get())
-      .toEqual({ count: 0 });
   });
 });

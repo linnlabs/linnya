@@ -756,21 +756,6 @@
       "count": 34
     }
   },
-  "packages/stream-markdown-parser/src/plugins/fixLinkTokens.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 7
-    }
-  },
-  "packages/stream-markdown-parser/src/plugins/fixListItem.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "packages/stream-markdown-parser/src/plugins/fixStrongTokens.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "packages/stream-markdown-parser/src/plugins/math.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4

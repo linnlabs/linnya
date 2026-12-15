@@ -78,6 +78,49 @@ describe('BaseDropdown 弹出菜单交互', () => {
     expect(document.body.querySelector('[data-testid="panel"]')).toBeNull();
   });
 
+  it('面板里被点的按钮在点击处理中被换掉时，不当成点了外面', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      setup() {
+        const isEditing = ref(false);
+        const closed = ref(false);
+        return () => h(BaseDropdown, {
+          manualMode: true,
+          isOpen: !closed.value,
+          onClose: () => { closed.value = true; },
+        }, {
+          content: () => (closed.value ? null : h('div', { 'data-testid': 'panel' }, [
+            // 点“编辑”后同一位置换成输入框：被点的按钮在 click 冒泡到 document 前已离开 DOM。
+            isEditing.value
+              ? h('textarea', { 'data-testid': 'editor' })
+              : h('button', {
+                type: 'button',
+                'data-testid': 'edit',
+                onClick: (event: MouseEvent) => {
+                  isEditing.value = true;
+                  // 真实点击在处理函数返回后先跑 Vue 更新、再冒泡到 document；测试里同步拿掉按钮来复现这个先后。
+                  if (event.currentTarget instanceof HTMLElement) event.currentTarget.remove();
+                },
+              }, 'edit'),
+          ])),
+        });
+      },
+    });
+    app.mount(host);
+    mountedDropdowns.push({ host, unmount: () => { app.unmount(); host.remove(); } });
+    await nextTick();
+
+    const edit = host.querySelector('[data-testid="edit"]');
+    if (!(edit instanceof HTMLButtonElement)) throw new Error('edit button not found');
+    edit.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    edit.click();
+    await nextTick();
+
+    expect(host.querySelector('[data-testid="editor"]')).toBeInstanceOf(HTMLTextAreaElement);
+    expect(host.querySelector('[data-testid="panel"]')).not.toBeNull();
+  });
+
   it('Escape 关闭并把焦点还给打开菜单的触发器', async () => {
     const mounted = mountDropdown();
     mountedDropdowns.push(mounted);

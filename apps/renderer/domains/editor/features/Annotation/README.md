@@ -59,6 +59,37 @@
 *   **解耦**：依然保持了批注渲染与 ProseMirror 文档流的完全解耦。
 *   **定位简化**：使得位置计算变得极其简单和健壮，不再需要复杂的 JavaScript 模拟滚动。
 
+### 1.3. 两种摆法：批注列与段落卡片
+
+批注在文档窗格里有两种摆法，展示的是同一份 store 里的批注，操作也是同一套（[`useAnnotationPanelActions`](./ui/useAnnotationPanelActions.js)）：
+
+*   **批注列（column）**：窗格放得下时，批注排成正文右侧的一列，即 1.2 的浮动层方案，行为与原来一致。
+*   **段落卡片（popover）**：窗格放不下时整列收起，不再把窗格撑出横向滚动。有批注的段落右侧常驻图标（两条以上显示条数，全部解决后变成对勾并变淡），点开是一张右沿对齐图标的卡片，列出这一段的全部批注；没有批注的段落仍是悬停才出现“添加批注”。
+
+**切换依据**（[`resolveAnnotationLayoutMode`](./functions/resolveAnnotationLayout.ts)）：
+
+*   按当前 Editor 所在**文档窗格**的宽度判断，不按视口；右栏、侧栏收放和拖动分隔线都会触发重判。窗格由布局管理器的 `getLayoutViewportElement()` 给出，不用全局查询。
+*   列需要的宽度 = 正文右边界 + 图标偏移 + 间距 + 列宽 + 右侧留白。列宽也按窗格宽度分档（原来按视口媒体查询，开着右栏时会落错档）。
+*   从卡片切回列要多出一段余量，拖动分隔线停在切换点附近时不会来回闪。
+
+**卡片的开关与草稿**（[`useAnnotationPresentation`](./ui/useAnnotationPresentation.ts)、[`AnnotationPopover`](./ui/AnnotationPopover.vue)）：
+
+*   卡片基于 renderer-ui 的锚定浮层定位、下拉面板与浮层栈：靠近窗口底部时翻到图标上方；Esc 只关最上一层（编辑框里的 Esc 只取消编辑）；滚动时卡片跟着图标走，图标滚出窗格时卡片关闭。
+*   点到卡片外面、再点一次图标、Esc 关卡片、图标滚出窗格时，按列模式“点外面”的规则收尾正在写的内容：编辑中的保存当前草稿，新建中有内容就确认，空的就取消。
+*   因窗格变宽切回列而收起卡片时**不收尾**：编辑草稿存在 store 的临时字段 `draftContent`，新建草稿本来就在 store，切回列后原样出现；再切回卡片时直接打开正在写的那一段。
+*   这一段最后一条批注被删掉、切换文档时，卡片自动关闭。
+
+**入口在两种摆法下的行为**（统一走 [`requestBlockAnnotation`](./commands/AnnoRequestCommands.ts)）：
+
+| 入口 | 段落没有批注 | 段落已有批注 |
+| --- | --- | --- |
+| 段落图标 | 新建草稿；卡片模式下草稿在卡片里写 | 列模式不响应（批注就在旁边）；卡片模式打开/关上这一段的卡片 |
+| 段落菜单“添加批注”、快捷键 | 同上 | 不重复新建；卡片模式打开这一段的卡片 |
+| 定位批注（从对话、审阅结果跳转） | — | 滚到该段后，卡片模式打开这一段的卡片 |
+| 审阅回写、文件式编辑回流 | 新批注写入文档后，卡片模式下该段立刻出现常驻图标 | 同左 |
+
+大文档（虚拟化）由中央 `BlockChromeHost` 挂图标：卡片模式下，已水合且有批注的块额外挂常驻图标，与悬停时的图标共用同一个 key，不会挂两份。开发期修订浮层不在这套规则内。
+
 ## 2. 核心定位系统
 
 批注面板的精确定位是本系统的核心。它由多个模块协同工作，确保面板能始终与对应的文本块在垂直方向上对齐，并优雅地处理重叠。
@@ -253,7 +284,8 @@ Annotation/
 │   ├── AnnoStateCommands.js
 │   ├── AnnoCreateCommands.js
 │   ├── AnnoMoveCommands.js
-│   └── AnnoDeleteCommands.js
+│   ├── AnnoDeleteCommands.js
+│   └── AnnoRequestCommands.ts      # 各入口“给这段写批注”的统一规则
 ├── config/
 │   └── contextConfig.ts
 ├── extensions/
@@ -266,12 +298,20 @@ Annotation/
 │   ├── PanelOverlapDetector.js
 │   ├── PanelFinder.js
 │   └── AnnoLayoutManager.js
+├── definitions/
+│   └── annotationLayout.ts         # 摆法、尺寸常量、图标状态
+├── functions/
+│   └── resolveAnnotationLayout.ts  # 摆法判断、列宽分档、图标状态
 ├── ui/
 │   ├── AnnotationDisplay.vue
 │   ├── AnnotationEditor.vue
-│   ├── AnnotationPanel.vue
+│   ├── AnnotationItem.vue          # 单条批注：新建 / 编辑 / 展示三态，列和卡片共用
+│   ├── AnnotationPanel.vue         # 批注列
+│   ├── AnnotationPopover.vue       # 段落卡片
 │   ├── NewAnnotation.vue
-│   └── AnnotationHandle.vue
+│   ├── AnnotationHandle.vue        # 段落右侧图标按钮
+│   ├── useAnnotationPanelActions.js
+│   └── useAnnotationPresentation.ts
 └── utils/
     └── autoResize.js
 ```

@@ -42,9 +42,6 @@ apps/renderer/domains/workspace/
     └── sidebar/
         ├── README.md                           
         │
-        ├── project-list/                       # 项目列表模块
-        |   └── ProjectListView.vue
-        │
         ├── file-tree/                          # 文件树模块
         │   ├── FileTreeView.vue
         │   └── TreeItem.vue
@@ -87,8 +84,7 @@ apps/renderer/domains/workspace/
 
 - `styles/components/WorkspaceSidebar.css`：侧边栏业务内容的共享行模型、局部文字 token、项目态 top/search/create 等通用规则；
 - `styles/components/file-tree/FileTreeView.css`：文件树容器、标题、空状态和文件树菜单；
-- `styles/components/file-tree/TreeItem.css`：文件树单行、缩进、chevron、文件/文件夹 icon、More 按钮、拖拽态；
-- `styles/components/sidebar/ProjectListView.css`：外层项目列表。
+- `styles/components/file-tree/TreeItem.css`：文件树单行、缩进、chevron、文件/文件夹 icon、More 按钮、拖拽态。
 
 文件树和项目/对话行必须共用 `.workspace-sidebar-row` 盒模型，避免三套列表在 1px 级别反复漂移。关键变量由 `.workspace-sidebar` 提供：
 

@@ -43,8 +43,12 @@ export interface VirtualizationIntegrationHarness {
   getVirtualizationState: () => RenderVirtualizationState
   registerHydratedRuntimeHandle: (blockId: string) => void
   syncRuntimeHandlesFromPluginState: () => void
+  /** 把正文挂进文档自己的滚动容器（deferEditorMount 时由测试决定何时挂）。 */
+  mountEditor: () => void
   cleanup: () => void
 }
+
+type HarnessEditor = RenderVirtualizationEngineEditor & ScrollHandshakeEditor
 
 interface IntegrationEditorView {
   state: EditorState
@@ -140,6 +144,15 @@ export function createVirtualizationIntegrationHarness(params: {
   clientHeight?: number
   estimatedDocumentHeight?: number
   maxWindowBlockCount?: number
+  /**
+   * 按工作台的真实层级搭 DOM：外层有一个同名但不滚动的 `.editor-shell`，
+   * 文档自己的滚动容器（scrollRoot）在它里面，正文又在 scrollRoot 里面。
+   */
+  workspaceStageLayout?: boolean
+  /** 正文先不挂进文档：真实页面里虚拟化引擎在编辑器组件挂载之前就建好了。 */
+  deferEditorMount?: boolean
+  /** 默认直接返回 scrollRoot；传入时按生产代码的取法解析。 */
+  getScrollRoot?: (editor: HarnessEditor) => HTMLElement | null
 }): VirtualizationIntegrationHarness {
   enableVirtualRootBlockRendering()
 
@@ -148,7 +161,20 @@ export function createVirtualizationIntegrationHarness(params: {
   let state = createState(blockIds)
   const editorRoot = document.createElement('div')
   const { scrollRoot, setScrollTop } = createMutableScrollTopElement(params.scrollTop ?? 0)
-  document.body.append(editorRoot, scrollRoot)
+  const outerShell = document.createElement('div')
+  if (params.workspaceStageLayout) {
+    outerShell.className = 'editor-shell for-workspace-stage'
+    scrollRoot.className = 'document-surface__editor-shell editor-shell'
+    outerShell.append(scrollRoot)
+    document.body.append(outerShell)
+  } else {
+    document.body.append(scrollRoot)
+  }
+  function mountEditor(): void {
+    if (params.workspaceStageLayout) scrollRoot.append(editorRoot)
+    else document.body.prepend(editorRoot)
+  }
+  if (!params.deferEditorMount) mountEditor()
   const clientHeight = params.clientHeight ?? 240
   const estimatedDocumentHeight = params.estimatedDocumentHeight ?? params.blockCount * 120
 
@@ -202,7 +228,7 @@ export function createVirtualizationIntegrationHarness(params: {
       )
     },
   }
-  const editor: RenderVirtualizationEngineEditor & ScrollHandshakeEditor = {
+  const editor: HarnessEditor = {
     isDestroyed: false,
     state,
     view: editorView,
@@ -217,7 +243,7 @@ export function createVirtualizationIntegrationHarness(params: {
   const cancelledFrameHandles = new Set<number>()
   const engine = createRenderVirtualizationEngine({
     getEditor: () => editor,
-    getScrollRoot: () => scrollRoot,
+    getScrollRoot: () => (params.getScrollRoot ? params.getScrollRoot(editor) : scrollRoot),
     overscanPx: 0,
     maxWindowBlockCount: params.maxWindowBlockCount,
     scheduleFrame(callback) {
@@ -299,6 +325,7 @@ export function createVirtualizationIntegrationHarness(params: {
     disableVirtualRootBlockRendering()
     editorRoot.remove()
     scrollRoot.remove()
+    outerShell.remove()
   }
 
   return {
@@ -314,6 +341,7 @@ export function createVirtualizationIntegrationHarness(params: {
     getVirtualizationState,
     registerHydratedRuntimeHandle,
     syncRuntimeHandlesFromPluginState,
+    mountEditor,
     cleanup,
   }
 }

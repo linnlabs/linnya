@@ -30,6 +30,8 @@ export const RENDERER_HOST_INTEGRATION_TESTS = [
   'apps/renderer/domains/editor/features/Revision/utils/pending/chart/__test__/chartPendingRevisionApplier.test.ts',
   'apps/renderer/domains/editor/services/editorService.integration.test.ts',
   'apps/renderer/domains/editor/features/Annotation/useAnnotationStore.test.js',
+  // 批注弹出卡片全流程：用真实文档 schema 建正文，确认新建、编辑、删除落在同一份批注数据上。
+  'apps/renderer/domains/editor/features/Annotation/ui/annotationPopoverFlow.test.js',
   'apps/renderer/domains/editor/extensions/clipboard/PlainTextMarkdownHandler.spec.ts',
   'apps/renderer/domains/editor/services/markdownRuntime/inlineProjection.spec.ts',
   'apps/renderer/domains/editor/services/markdownRuntime/materializer.spec.ts',

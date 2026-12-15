@@ -16,8 +16,6 @@ FindReplace/
 │   ├── FindReplacePanel.vue
 │   └── styles/
 │       └── findReplace.css
-├── composables/              # 组合式 API
-│   └── useFindReplace.js
 ├── keyboard/                   # 键盘处理
 │   └── FindReplaceKeys.js
 └── index.js                  # 导出入口
@@ -141,17 +139,6 @@ editor.commands.replaceAll('替换词')
 // 清除（关闭面板传 { restoreFocus: true } 会把焦点归还正文：有当前匹配收在匹配词末尾且不保留选中，无匹配回到打开查找前的位置）
 editor.commands.clearSearch()
 editor.commands.clearSearch({ restoreFocus: true })
-```
-
-### Composables
-
-```javascript
-import { useFindReplace } from '@/features/FindReplace'
-
-const { performSearch, findNext, findPrev, replaceCurrent, replaceAll } = useFindReplace(
-  editor,
-  store
-)
 ```
 
 ## 样式定制

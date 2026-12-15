@@ -25,8 +25,10 @@ export function useOutsideClick({ isInside, onOutside }: UseOutsideClickOptions)
 
   const handleOutsidePress = (event: MouseEvent): void => {
     if (!pressedSinceMount) return;
-    const target = event.target;
-    if (!(target instanceof Node) || isInside(target)) return;
+    if (!(event.target instanceof Node)) return;
+    // 按派发时的事件路径判断，不只看 target：浮层里的按钮常在自己的点击处理里当场换掉
+    // （查看 → 编辑、展开 → 收起），点击冒泡到 document 时它已离开 DOM，只看 target 会误判成点了外面。
+    if (event.composedPath().some(node => node instanceof Node && isInside(node))) return;
     onOutside();
   };
 

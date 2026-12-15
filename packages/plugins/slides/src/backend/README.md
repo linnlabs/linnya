@@ -250,8 +250,8 @@ mark 与复杂度预算；Renderer adapter 逐 layer 重置状态并解释局部
 - `presentation_documents` 每个文稿只保存一行 current
   materialization；`presentation_revisions`
   只保存源码 checkpoint/patch；重放按显式父身份连接，允许版本号稀疏，规则见
-  [源码历史](features/presentationSourceHistory/README.md)。模板原始 PPTX 属于
-  `presentation_templates`，不能与文稿当前 PPTX 混为一谈。
+  [源码历史](features/presentationSourceHistory/README.md)。历史表 `presentation_templates`
+  及其已有迁移因删表不可逆而保留，当前没有任何读写该表的后台代码或 IPC 通道。
 - current materialization 的查询必须按 use case 读取窄投影：状态和 source kind 只读 revision
   identity，generated preview 只读 `deck_spec_json + title`，Renderer RenderModel 只读
   `deck_source + deck_spec_json + title`；只有 inspect、原生导出、截图等确实需要 package bytes 的流程
