@@ -184,7 +184,7 @@
 
 ## 项目会话里的命令
 
-`linnya-base --help` 列出三组命令、可用参数、视图与操作文件的 JSON 示例和失败回执的读法。`read structure` 读取本表绑定和布局修订，按首个视图的可见顺序列出字段，隐藏列按绑定顺序附在末尾。无视图时使用绑定顺序。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read view` 取单个视图与布局修订，`read groups` 列出当前视图的组键与计数，`read find` 分页返回命中行号，`matches` 另给每个命中的行 ID、行版本 `version` 和标题，`--field` 可用列名或字段 ID。`read rows`、`read find` 可用 `--group-key` 指定返回的 JSON 组键。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write delete` 把行移入回收站。活动窗口随即移除这行，`read row` 仍可按 ID 读取其 `inTrash`、值、位置和新版本。`write restore` 用该版本恢复原行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
+`linnya-base --help` 每条命令列一行，`linnya-base write --help` 只列写入命令。运行 `linnya-base write upsert --help` 等子命令帮助查看该命令的参数、示例和回执规则。`read structure` 读取本表绑定和布局修订，按首个视图的可见顺序列出字段，隐藏列按绑定顺序附在末尾。无视图时使用绑定顺序。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read view` 取单个视图与布局修订，`read groups` 列出当前视图的组键与计数，`read find` 分页返回命中行号，`matches` 另给每个命中的行 ID、行版本 `version` 和标题，`--field` 可用列名或字段 ID。`read rows`、`read find` 可用 `--group-key` 指定返回的 JSON 组键。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write delete` 把行移入回收站。活动窗口随即移除这行，`read row` 仍可按 ID 读取其 `inTrash`、值、位置和新版本。`write restore` 用该版本恢复原行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
 
 按编号同步时，用 `write upsert TABLE --key 列 --file conversation:/rows.json [--idempotency-key 键]`。文件是和 `write add` 相同的一行格值或这样的行数组。匹配列接受字段 ID 或唯一列名。普通文本列按整表活动行精确比较原文，区分大小写、空格和前导零。开启[不允许重复](#列的不允许重复)的列直接查唯一键，比较规则与写入一致。空白键、同批重复键或一键命中多条都会拒绝，`ambiguous_match` 的 `rowIds` 给出全部命中行。没有匹配就新增，唯一匹配就只写传入的列，沿用普通写入的权限、任务和领取规则。提交在同一写事务中完成，`createdCount`、`updatedCount` 与按输入顺序排列的 `receipts`（`id`、`revision`、`op`）说明结果。传幂等键时，插件在 `base_upsert_receipts` 按表和对话保存成功回执。同键同内容重放原回执，换内容返回 `idempotency_conflict`。未开启唯一约束时，其他写入仍可以重复编号。
 
@@ -210,7 +210,7 @@
 
 百万条实机回归使用隔离的隐藏 Desktop。把新实例的 `probe up` JSON 交给 `scripts/benchmark/seedColumnMenuRetype.ts`，第二个参数为夹具信息输出路径。夹具通过 Desktop 创建报价表和列，打印新表 ID。用 `probe open <表 ID>` 打开表后，运行 `scripts/benchmark/column-menu-retype.mjs`，依次传入 up JSON、夹具信息和截图及测量文件的输出前缀。`--verify-rollback` 会在撤回的文档细账写入阶段注入失败，并在核对恢复前的状态后重新从工具栏撤回。
 
-网格从 `source.columnOperations` 取得标签列表、改型预览和列变更入口，确认和撤回带当前布局版本。CLI 的 `read column-tags`、`read column-preview` 与 `structure column-*` 走同一后端。命令行列参数先按字段 ID 查找，再按本表唯一列名查找。规格和视图文件内的字段引用仍使用稳定 ID。参数和会话文件样例见 `linnya-base --help`。文档 Hook 只能读取插件保存的展示快照，打开页面和 `read structure` 会通过完整连接重新读取宿主定义。其他入口改动字段后，离线文本投影可能落后于实时结构。
+网格从 `source.columnOperations` 取得标签列表、改型预览和列变更入口，确认和撤回带当前布局版本。CLI 的 `read column-tags`、`read column-preview` 与 `structure column-*` 走同一后端。命令行列参数先按字段 ID 查找，再按本表唯一列名查找。规格和视图文件内的字段引用仍使用稳定 ID。建列参数和会话文件样例见 `linnya-base structure column-add --help`。文档 Hook 只能读取插件保存的展示快照，打开页面和 `read structure` 会通过完整连接重新读取宿主定义。其他入口改动字段后，离线文本投影可能落后于实时结构。
 
 ## 表标签与任务列
 

@@ -9,7 +9,7 @@ metadata:
 
 # 在项目表中处理任务
 
-在当前项目的受管 Shell 运行 `linnya-base --help` 查看命令参数、文件格式和失败码。外部终端用法见 `base-tables` 技能。写入需要声明写权限。`.base` 文本是只读投影。`read structure` 的 `agentLockedColumns` 列出禁止 Agent 编辑的列，写入时省略这些列。
+在当前项目的受管 Shell 运行 `linnya-base --help` 查看命令总览，在具体命令后加 `--help` 查看参数、文件格式和失败码，例如 `linnya-base task claim --help`。外部终端用法见 `base-tables` 技能。写入需要声明写权限。`.base` 文本是只读投影。`read structure` 的 `agentLockedColumns` 列出禁止 Agent 编辑的列，写入时省略这些列。
 
 ## 一条命令添加任务列
 
