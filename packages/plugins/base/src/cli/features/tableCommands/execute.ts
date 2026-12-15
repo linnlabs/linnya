@@ -62,7 +62,7 @@ async function readInput(
   context: BackendPluginCliExecutionContext,
   locator: string
 ): Promise<unknown> {
-  if (!context.stageConversationFile) throw new Error('当前宿主没有交付会话文件读取能力。');
+  if (!context.stageConversationFile) throw new Error('当前宿主未提供会话文件读取能力。');
   const staged = await context.stageConversationFile(locator);
   const text = await readFile(staged.file.path, { encoding: 'utf8', signal: context.signal });
   return readJson(`文件 ${locator}`, text);
@@ -94,7 +94,7 @@ export async function executeBaseCommand(
     return identity;
   }
   if (command.kind === 'taskAction' && isHumanAction(command.request.action))
-    throw new TaskFailure('user_interface_required', '请在界面上改任务状态或审核任务。');
+    throw new TaskFailure('user_interface_required', '请在界面中修改任务状态或审核任务。');
   if (command.kind === 'taskProject') {
     const { records } = rowsFor(db, projectId).access;
     return {
@@ -108,7 +108,7 @@ export async function executeBaseCommand(
       locator?.kind === 'workspace'
         ? resolveWorkspaceDocumentPath(db, { projectId: project, path: locator.locator })?.id
         : input;
-    if (!id) throw new Error('找不到当前项目的表路径。');
+    if (!id) throw new Error('当前项目中未找到指定的表路径。');
     requireBaseProject(db, id, project);
     return id;
   }
@@ -144,7 +144,7 @@ export async function executeBaseCommand(
     }
   }
   if (command.kind === 'csvPreview' || command.kind === 'csvImport') {
-    if (!context.stageConversationFile) throw new Error('当前宿主没有交付会话文件读取能力。');
+    if (!context.stageConversationFile) throw new Error('当前宿主未提供会话文件读取能力。');
     const staged = await context.stageConversationFile(command.file);
     const text = await readFile(staged.file.path, { encoding: 'utf8', signal: context.signal });
     const runtime = rowsFor(db, projectId);
@@ -185,7 +185,7 @@ export async function executeBaseCommand(
       : {
           ok: false as const,
           code: 'code' in result && typeof result.code==='string'?result.code:'csv_import_failed',
-          message: result.message ?? '导入失败',
+          message: result.message ?? '导入失败。',
           result,
         };
   }
@@ -400,7 +400,7 @@ export async function executeBaseCommand(
           columns.filter(c => isFindableColumn(c.type)).map(c => c.columnId);
         if (!columnIds.length)
           throw new Error(
-            '此视图没有可查找的可见文本或网址列，请用 --field 指定表中的文本或网址列。'
+            '此视图中暂无可查找的可见列，请使用 --field 指定本表中支持查找的列。'
           );
         const found = await runtime.source.find(scoped, {
           columnIds,
@@ -446,7 +446,7 @@ export async function executeBaseCommand(
             return {
               ok: false as const,
               code: 'record_unavailable',
-              message: '目标行已不在这张表。',
+              message: '目标记录已不在本表中。',
             };
           // 只在追溯来源时查询每格的写入者。清格也有来源，要和格值在同一个读事务里取。
           const { access } = runtime;

@@ -13,7 +13,7 @@ export function uniqueMessage(
   const row = records.read(conflictId);
   const title = row && recordTitle(row, titleField(layout.columns));
   const label = layout.columns.find(c => c.columnId === fieldId)?.label ?? fieldId;
-  return `列「${label}」不允许重复，已有记录「${title ?? '未命名记录'}」（${conflictId}）使用了这个值。`;
+  return `该值已用于“${title ?? '未命名记录'}”（记录 ID ${conflictId}），列“${label}”不允许重复。`;
 }
 
 export interface UniqueIssue {
@@ -73,7 +73,7 @@ export function uniqueIssues(
         fieldId,
         conflictId: other.rowId,
         conflictIndex: other.index,
-        message: `列「${column.label ?? fieldId}」不允许重复，输入第 ${index + 1} 项与第 ${other.index + 1} 项重复。`,
+        message: `第 ${index + 1} 项与第 ${other.index + 1} 项的值相同，列“${column.label ?? fieldId}”不允许重复。`,
       });
     }
     hits.forEach((hit, i) => {

@@ -36,7 +36,7 @@ const isStringList = (raw: unknown): raw is readonly string[] =>
 export const displayColumns = {
   currency: defineColumnType('currency', {
     schema: finite,
-    expected: '金额数字，例如 1234.5，也认「¥1,234.50」「1234.5元」',
+    expected: '金额数字，例如 1234.5，也支持“¥1,234.50”和“1234.5元”',
     input: fromText(parseCurrencyText),
 
     text: (value, column) => currencyAgentText(value, column.settings),
@@ -70,7 +70,7 @@ export const displayColumns = {
     expected: '系统分配的编号',
     // 号码在新增行的同一次写入里由 Core 分配；人和 Agent 写进来会撞号或打乱次序。
     systemOnly: column =>
-      `${column.label ? `「${column.label}」` : '此列'}是自动编号，由系统在新增记录时分配，不能写入或清空。`,
+      `${column.label ? `「${column.label}」` : '此列'}是自动编号，由系统在新增记录时分配，不可写入或清空。`,
 
     text: (value, column) => formatAutonumber(value, column.settings),
     sort: value => value,
@@ -99,7 +99,7 @@ export const displayColumns = {
   color: defineColumnType('color', {
     schema: z.string(),
     writeAccepts: value => value.length <= 2_000,
-    expected: '色值，例如「#1F6FEB」「#abc」「rgb(31,111,235)」，几种颜色用逗号分开；不收带透明度的写法',
+    expected: '色值，例如「#1F6FEB」「#abc」「rgb(31,111,235)」，几种颜色用逗号分开；不支持带透明度的色值',
     // 认数组或逗号分开的文字，统一存成「#1F6FEB, #F2C94C」；任何一项认不出就整格不收。
     input: raw => {
       if (typeof raw !== 'string' && !isStringList(raw)) return raw;

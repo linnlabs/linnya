@@ -78,7 +78,7 @@ export function strandedKind(
   return null;
 }
 const unclaimedDoing =
-  '任务处于进行中，但没有对话领取。请先确认外部进度，需要在此执行时放回待办，再由符合指派的对话领取。';
+  '任务处于进行中，但无人领取。请先核对外部进度。如需在本表执行，请将任务移回待办，再由符合指派的对话领取。';
 export function candidateProblem(
   bindings: TaskBindings,
   row: SemanticRecord,
@@ -94,7 +94,7 @@ export function candidateProblem(
   if (typeof option === 'string' && unclaimableOptionIds(bindings.status).has(option))
     return new TaskFailure(
       'not_claimable',
-      `任务的状态「${bindings.status.options?.find(o => o.id === option)?.name ?? option}」标为不可领取，等人分诊后才能领。`
+      `当前状态“${bindings.status.options?.find(o => o.id === option)?.name ?? option}”属于待分诊类别，完成分诊后方可领取。`
     );
   const assigned = assignedTo(fieldValue(row, bindings.roles.assignee));
   // 具名指派按宿主登记的 Agent 匹配，领取后的所有权仍归发起对话。
@@ -114,7 +114,7 @@ function requireConversationClaim(bindings: TaskBindings, row: SemanticRecord, c
   if (categoryOf(bindings, row) !== 'doing' || !row.claimedByConversationId)
     throw new TaskFailure('claim_revoked', '当前对话已无有效领取，请停止写回并告知用户。');
   if (caller.kind === 'user' || row.claimedByConversationId !== caller.conversationId)
-    throw new TaskFailure('not_claimant', '需要领取这条任务的对话。');
+    throw new TaskFailure('not_claimant', '仅领取此任务的对话可执行此操作。');
   return caller;
 }
 /**
@@ -131,10 +131,10 @@ export function requireTakeover(
   if (agent.line !== mainLine)
     throw new TaskFailure(
       'main_agent_required',
-      '只有对话里的主 Agent 能接手子 Agent 领取的任务。'
+      '仅当前对话的主 Agent 可接手子 Agent 领取的任务。'
     );
   if (holderLine === mainLine)
-    throw new TaskFailure('not_held_by_subagent', '这条任务已由主 Agent 持有，可直接交付或放弃。');
+    throw new TaskFailure('not_held_by_subagent', '此任务已由主 Agent 持有，可直接交付或放弃。');
   return agent;
 }
 function requireHolderLine(holderLine: string, line: string) {
@@ -142,8 +142,8 @@ function requireHolderLine(holderLine: string, line: string) {
     throw new TaskFailure(
       'not_claimant',
       line === mainLine
-        ? '这条任务由本对话里的子 Agent 领取，只有它能交付或放弃；要接着做，先用 task takeover 接手。'
-        : '这条任务不是你这个子 Agent 领取的（由主 Agent 或其他子 Agent 持有），只有持有者能交付或放弃。'
+        ? '此任务由当前对话的子 Agent 领取，仅该子 Agent 可交付或放弃。主 Agent 如需继续执行，请先使用 task takeover 接手。'
+        : '此任务由主 Agent 或其他子 Agent 领取，仅领取者可交付或放弃。'
     );
 }
 export function transition(
@@ -168,10 +168,10 @@ export function transition(
     if (!revoked)
       throw new TaskFailure(
         'not_claimed',
-        category === 'doing' ? unclaimedDoing : '这条任务当前没有对话领取，无需释放。'
+        category === 'doing' ? unclaimedDoing : '此任务当前无人领取，无需释放。'
       );
     if (category === 'doing')
-      throw new TaskFailure('claim_revoked', `你的领取已结束。${unclaimedDoing}`);
+      throw new TaskFailure('claim_revoked', `当前领取已结束。${unclaimedDoing}`);
   }
   if (action === 'submit' || action === 'release') {
     const agent = requireConversationClaim(bindings, row, caller);
@@ -183,17 +183,17 @@ export function transition(
   if (caller.kind !== 'user')
     throw new TaskFailure(
       'user_interface_required',
-      '放回待办、取消、通过和退回需要宿主确认的人类操作。'
+      '移回待办、取消、通过和退回仅限用户在界面中操作。'
     );
   if (action === 'reclaim' || action === 'cancel') {
     if (category !== 'doing')
-      throw new TaskFailure('not_in_progress', '只有进行中的任务可以放回待办或取消。');
+      throw new TaskFailure('not_in_progress', '仅进行中的任务可移回待办或取消。');
     return action === 'reclaim'
       ? todoOptionToRestore(bindings, claimedFrom)
       : optionFor(bindings, 'canceled');
   }
   if (row.claimedByConversationId)
-    throw new TaskFailure('already_claimed', '请先由领取对话交付，仍被领取的行不能审核。');
+    throw new TaskFailure('already_claimed', '任务仍在执行中，请等待领取对话交付后再审核。');
   if (category !== 'review')
     throw new TaskFailure('not_in_review', '只有待审核的任务可以通过或退回。');
   return action === 'approve'
@@ -294,7 +294,7 @@ export function guardAgentWrite(
     if (held)
       throw new TaskFailure(
         'already_claimed',
-        `${describe(current, current.claimedByConversationId)}这时只能补充任务说明或改没有任务角色的列，列「${held[1].label ?? held[1].columnId}」要等领取结束。`,
+        `${describe(current, current.claimedByConversationId)}领取期间仅可补充任务说明或修改普通列。请在领取结束后修改列“${held[1].label ?? held[1].columnId}”。`,
         held[1].columnId
       );
   }
@@ -312,7 +312,7 @@ export function guardAgentWrite(
   if (!next)
     throw new TaskFailure(
       'task_action_required',
-      '请选择一个任务状态，不能清空。',
+      '任务状态不可清空，请选择一个状态。',
       status.columnId
     );
   if (next.category === 'done' && statusContext.gated)

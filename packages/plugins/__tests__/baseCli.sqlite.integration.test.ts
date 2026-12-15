@@ -1328,7 +1328,7 @@ it('lets an agent write cells by column name and option name, and reads option n
       .parse(await p.command(['write', 'add', table, '--file', p.locator], { 进度: '待办' }, 1));
     expect(wrongColumn.code).toBe('invalid_cell');
     expect(wrongColumn.message).toBe(
-      '这张表中没有「进度」这一列。现有的列：「名称」、「阶段」、「标签」。'
+      '本表中未找到列“进度”。现有列名为「名称」、「阶段」、「标签」。'
     );
     const wrongOption = z
       .object({ code: z.string(), message: z.string() })

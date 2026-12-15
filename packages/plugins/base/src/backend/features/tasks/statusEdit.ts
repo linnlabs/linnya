@@ -25,7 +25,7 @@ export function statusEditProblem(
     Object.prototype.hasOwnProperty.call(values, id) &&
     !bindings.status.options?.some(o => o.category === 'doing' && o.id === values[id])
   )
-    return { fieldId: id, message: '对话正在做这条任务，请在状态格中确认改状态。' };
+    return { fieldId: id, message: '对话正在执行此任务，请在任务状态单元格中确认状态更改。' };
 }
 
 /**

@@ -117,7 +117,7 @@ it('详情栏改动记录：倒序列出每列从什么改成什么，旧值可�
     expect(later.entries.find(entry => entry.columnIds.includes(stage))?.changes).toEqual([
       { columnId: stage, label: '阶段', beforeText: '', afterText: '（已不适用的旧值）', before: null, restorable: true },
     ]);
-    await expect(source.readHistory(p.otherId, row)).rejects.toThrow('这条记录不在这张表中');
+    await expect(source.readHistory(p.otherId, row)).rejects.toThrow('此记录不在本表中');
   } finally {
     p.close();
   }

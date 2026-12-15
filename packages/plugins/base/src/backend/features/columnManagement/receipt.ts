@@ -27,8 +27,15 @@ export function columnReceipt<T>(run: () => T, confirming = false): BaseCommandR
       if (confirming && error.code==='revision_conflict') return {ok:false,code:'preview_stale',message:error.message};
       if ('claimedCount' in error && typeof error.claimedCount === 'number')
         return { ok:false, code:error.code, message:error.message, claimedCount:error.claimedCount };
-      if (error.code === 'duplicate_values' && 'details' in error)
-        return { ok: false, code: error.code, message: error.message, duplicates: duplicateValues.parse(error.details) };
+      if (error.code === 'duplicate_values' && 'details' in error) {
+        const duplicates = duplicateValues.parse(error.details);
+        return {
+          ok: false,
+          code: error.code,
+          message: `此列已有 ${duplicates.count} 条重复记录，处理后方可开启。`,
+          duplicates,
+        };
+      }
       // similar_name 的候选名在宿主错误的 details 里；拼进说明，调用方才知道和哪个字段相近。
       const similar = similarCandidates.safeParse(error);
       const names = similar.success

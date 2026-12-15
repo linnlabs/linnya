@@ -12,8 +12,8 @@ function notice(doing: number, review: number): BaseStrandedTasks | null {
     doing,
     review,
     message:
-      `有 ${doing} 行在进行中却没有领取者，${review} 行在待审核却没有交付记录。` +
-      '直接改状态只用于同步、整理和纠正。自己要做请用 task claim，做完用 task submit。',
+      `有 ${doing} 条进行中的任务无人领取，${review} 条待审核的任务无交付记录。` +
+      '直接修改状态仅用于同步、整理和纠正。执行任务前请使用 task claim 领取，完成后使用 task submit 交付。',
   };
 }
 

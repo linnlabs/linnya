@@ -70,7 +70,7 @@ const formatKeysHint = Object.entries(BASE_COLUMN_FORMAT_KEYS)
   .filter(([, keys]) => keys.length > 0)
   .map(([type, keys]) => `${type} 可用 ${keys.join('、')}`)
   .join('；')
-  .concat('；其余类型没有格式设置。');
+  .concat('；其余类型不支持格式设置。');
 
 function resolveField(
   db: PluginSqliteDatabasePort,
@@ -79,16 +79,16 @@ function resolveField(
   target: BaseColumnTarget
 ) {
   const col = layout.columns.find(c => c.columnId === target.columnId);
-  if (!col) throw new ColumnFailure('field_not_available', '这张表中没有这一列。');
+  if (!col) throw new ColumnFailure('field_not_available', '本表中未找到此列。');
   const bindingTag = col.tagId ?? target.tagId;
-  if (!bindingTag) throw new ColumnFailure('invalid_tag', '请先指定这一列所属的标签。');
+  if (!bindingTag) throw new ColumnFailure('invalid_tag', '请先指定此列所属的标签。');
   const tags = readSemanticTagNames(db, target.tagId ? [bindingTag, target.tagId] : [bindingTag]);
   const tagId = tags.get(bindingTag)?.id;
   if (!tagId || (target.tagId && tags.get(target.tagId)?.id !== tagId))
-    throw new ColumnFailure('invalid_tag', '请核对这一列所属的标签。');
+    throw new ColumnFailure('invalid_tag', '请核对此列所属的标签。');
   const fields = createSemanticFieldPort(db, projectId, tagId);
   const field = fields.list().find(f => f.id === col.columnId);
-  if (!field) throw new ColumnFailure('field_not_available', '这个标签中已没有这一列。');
+  if (!field) throw new ColumnFailure('field_not_available', '此标签中未找到此列。');
   return { col, field, fields, tagId };
 }
 /**
@@ -107,7 +107,7 @@ function relationTargetTag(
 ): string | undefined {
   if (type !== 'relation') {
     if (choice.targetTableId || choice.anyTarget)
-      throw new ColumnFailure('invalid_definition', '只有关系列可以指定目标表。');
+      throw new ColumnFailure('invalid_definition', '仅关系列可指定目标表。');
     return undefined;
   }
   if (source?.valueType === 'object_refs') {
@@ -124,11 +124,11 @@ function relationTargetTag(
   if (!choice.targetTableId && !choice.anyTarget)
     throw new ColumnFailure(
       'invalid_definition',
-      '请选择要关联的表，或选不限目标（项目里的文档和记录）。'
+      '请选择目标表，或选择“不限目标”以关联本项目的文档和记录。'
     );
   if (!choice.targetTableId) return undefined;
   if (choice.anyTarget)
-    throw new ColumnFailure('invalid_definition', '不限目标和指定目标表只能选一个。');
+    throw new ColumnFailure('invalid_definition', '“不限目标”与指定目标表不可同时选择。');
   requireBaseProject(db, choice.targetTableId, projectId);
   return tableTag(db, documentLayout(readStoredContent(db, choice.targetTableId)));
 }
@@ -267,7 +267,7 @@ function mutate(
         ? tagId
         : relationTargetTag(db, projectId, request.type, request);
     if (request.settings && !acceptsColumnFormat(request.type, request.settings))
-      throw new ColumnFailure('invalid_definition', '这些显示设置不适用于此列类型。');
+      throw new ColumnFailure('invalid_definition', '显示设置与此列类型不符。');
     if (
       request.placement &&
       !readLayout(db, table)
@@ -313,10 +313,10 @@ function mutate(
   }
   if (request.kind === 'format') {
     const col = readLayout(db, table).columns.find(c => c.columnId === request.columnId);
-    if (!col) throw new ColumnFailure('field_not_available', '这张表中没有这一列。');
+    if (!col) throw new ColumnFailure('field_not_available', '本表中未找到此列。');
     const { settings } = request;
     if (BASE_COLUMN_FORMAT_KEYS[col.type].length === 0 || !acceptsColumnFormat(col.type, settings))
-      throw new ColumnFailure('invalid_definition', `这些显示设置不适用于此列：${formatKeysHint}`);
+      throw new ColumnFailure('invalid_definition', `显示设置与此列类型不符。${formatKeysHint}`);
     return {
       layout: {
         ...layout,
@@ -330,9 +330,9 @@ function mutate(
   }
   if (request.kind === 'display') {
     const active = readLayout(db, table).columns.find(c => c.columnId === request.columnId);
-    if (!active) throw new ColumnFailure('field_not_available', '这张表中没有这一列。');
+    if (!active) throw new ColumnFailure('field_not_available', '本表中未找到此列。');
     if (!isChoiceDisplayColumnType(active.type))
-      throw new ColumnFailure('invalid_definition', '只有单选、多选和状态列可切换选项显示方式。');
+      throw new ColumnFailure('invalid_definition', '仅单选、多选和状态列可切换选项显示方式。');
     return {
       layout: {
         ...layout,

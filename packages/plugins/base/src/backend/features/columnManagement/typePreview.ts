@@ -35,7 +35,7 @@ export function assertRetypable(
   if (presentedType(col, field) === 'autonumber' || type === 'autonumber')
     throw new ColumnFailure(
       'invalid_definition',
-      '自动编号由系统分配，不能改成其他类型；要编号请新建一列自动编号。'
+      '自动编号列不可与其他类型互相转换。如需自动编号，请新建自动编号列。'
     );
 }
 /** 共享字段只有一份值。按发起表的当前显示改写，不能沿用切换显示之前的旧格式。 */
@@ -66,7 +66,7 @@ export function typePreview(
   taskRole?: BaseColumnRole
 ): BaseColumnPreview {
   if (presentedType(col, field) === type && col.taskRole === taskRole)
-    throw new ColumnFailure('invalid_definition', '该列已经是这个类型。');
+    throw new ColumnFailure('invalid_definition', '此列已为所选类型。');
   assertRetypable(col, field, type);
   const storage = baseColumnTypes[type].storage;
   if (storage !== field.valueType)

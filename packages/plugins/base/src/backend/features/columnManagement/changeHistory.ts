@@ -66,7 +66,7 @@ export function readColumnChange(db: PluginSqliteDatabasePort, table: string, ch
   const saved = db
     .prepare('SELECT * FROM base_column_changes WHERE change_id = ? AND node_id = ?')
     .get(changeId, table);
-  if (!saved) throw new ColumnFailure('change_not_found', '这张表中没有可撤销的更改。');
+  if (!saved) throw new ColumnFailure('change_not_found', '本表暂无可撤回的更改。');
   return entry.parse(saved);
 }
 
@@ -81,7 +81,7 @@ export function undoColumnChange(
 ) {
   const history = readColumnChange(db, table, changeId);
   const col = columns.find(c => c.columnId === history.field_id);
-  if (!col) throw new ColumnFailure('undo_conflict', '这一列已从表中移除。');
+  if (!col) throw new ColumnFailure('undo_conflict', '此列已从本表移除。');
   const task = history.task_change;
   if (task && !isDeepStrictEqual(taskSnapshot(col), task.after))
     throw new ColumnFailure('undo_conflict', '此列的任务用途或选项已更改，无法撤回。');
@@ -108,17 +108,17 @@ export function undoColumnChange(
       ? undefined
       : generationDefinition.parse(JSON.parse(history.before_generation));
   if (generation && col.generation)
-    throw new ColumnFailure('undo_conflict', '这列后来配置了生成设置，无法撤销先前的改型。');
+    throw new ColumnFailure('undo_conflict', '此列已新增生成设置，无法撤回之前的类型更改。');
   const styleChanged = history.before_style !== history.after_style;
   if (styleChanged && (chosenDisplayType(col) !== history.after_style || (!task && col.taskRole)))
-    throw new ColumnFailure('undo_conflict', '这列的显示方式后来又改过，无法撤销先前的更改。');
+    throw new ColumnFailure('undo_conflict', '此列的显示方式或任务用途已更改，无法撤回之前的更改。');
   const fields = fieldsFor(history.tag_id);
   const localStorage = history.after_style && BASE_COLUMN_STORAGE[history.after_style];
   if (
     history.local_only &&
     fields.list().find(f => f.id === col.columnId)?.valueType !== localStorage
   )
-    throw new ColumnFailure('undo_conflict', '这列的类型已更改，无法撤销先前的显示设置。');
+    throw new ColumnFailure('undo_conflict', '此列类型已更改，无法恢复之前的显示设置。');
   const savedFiltersSkipped = history.local_only
     ? 0
     : (commit ? commit() : fields.undo(changeId)).savedFiltersSkipped;

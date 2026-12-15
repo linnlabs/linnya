@@ -60,7 +60,7 @@ export function presentedType(
   const chosen = chosenDisplayType(col);
   if (BASE_COLUMN_STORAGE[chosen] === field.valueType && chosen !== 'autonumber') return chosen;
   const type = BASE_COLUMN_TYPE_IDS.find(id => BASE_COLUMN_STORAGE[id] === field.valueType);
-  if (!type) throw new Error(`未知字段存储：${field.valueType}`);
+  if (!type) throw new Error(`未知的字段存储类型“${field.valueType}”。`);
   return type;
 }
 /** 布局保留稳定身份和原条件。按当前共享定义投影，使副本和撤回都能看见同一列的现状。 */

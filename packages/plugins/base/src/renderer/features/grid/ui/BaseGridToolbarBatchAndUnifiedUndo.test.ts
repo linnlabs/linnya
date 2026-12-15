@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { duplicateColumnInUseMessage } from '../../../../shared/features/columnManagement/messages';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type { JsonValue } from '@app/schemas';
 import type {
@@ -129,7 +130,7 @@ function createHarness(options?: {
           return {
             ok: false as const,
             code: 'undo_conflict',
-            message: '复制出的列仍在其他设置中使用，请先移除对这列的引用。',
+            message: duplicateColumnInUseMessage,
           };
         }
         const snap = columnSnapshots.get(mutation.changeId);
@@ -521,7 +522,7 @@ describe('BaseGrid toolbar in-place batch bar and unified undo stack', () => {
     toolbarUndoBtn.click();
     await flushUi();
     expect(host.querySelector('[data-grid-status-error="true"]')?.textContent).toContain(
-      '请先移除对这列的引用'
+      duplicateColumnInUseMessage
     );
 
     // 5. 继续按键盘 Ctrl+Z 撤销前一步重命名，验证撤销栈未卡死

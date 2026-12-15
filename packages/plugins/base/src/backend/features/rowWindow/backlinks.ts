@@ -37,7 +37,7 @@ export function readBaseBacklinks(
 ): BaseRowBacklink[] {
   const { records } = access;
   if (rowId !== undefined && records.read(rowId)?.containerId !== table)
-    throw new Error('这条记录不在这张表中。');
+    throw new Error('此记录不在本表中。');
   const links = records.readBacklinks(
     rowId === undefined ? { kind: 'document', id: table } : { kind: 'record', id: rowId }
   );

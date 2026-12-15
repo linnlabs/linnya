@@ -42,7 +42,7 @@ export function csvIpc(rowsFor: BaseRowsFor) {
       const key = JSON.stringify([ctx?.rendererSessionId, msg.containerId, msg.key]);
       const previous = jobs.get(key);
       if (msg.op !== 'import' && msg.op !== 'export') {
-        if (msg.op === 'status') return previous?.status ?? { state: 'failed', message: '找不到这次 CSV 操作。' };
+        if (msg.op === 'status') return previous?.status ?? { state: 'failed', message: '未找到此次 CSV 操作。' };
         if (msg.op === 'cancel') previous?.controller.abort();
         if (msg.op === 'release') previous?.release();
         return null;

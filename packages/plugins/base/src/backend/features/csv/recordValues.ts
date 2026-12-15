@@ -66,7 +66,7 @@ export function csvDecoder(
       documentTitles.set(nodeType, index);
     }
     const id = index.get(name);
-    if (!id) throw new Error(`文档标题不唯一或不存在：${name}`);
+    if (!id) throw new Error(`文档标题“${name}”不唯一或不存在。`);
     return { kind: 'document' as const, id };
   }
   const relations = new Map<string | undefined, Map<string, string | null>>();
@@ -77,7 +77,7 @@ export function csvDecoder(
     const option = (name: string) => {
       const key = semanticNameKey(name);
       const found = ctx.options.filter(o => semanticNameKey(o.label) === key);
-      if (found.length !== 1) throw new Error(`选项名称不唯一或不存在：${name}`);
+      if (found.length !== 1) throw new Error(`选项名称“${name}”不唯一或不存在。`);
       return found[0].id;
     };
     let value: unknown = raw;
@@ -115,11 +115,11 @@ export function csvDecoder(
             : [raw]
           ).map(name => {
             if (typeof name !== 'string') {
-              if ('unavailable' in name) throw new Error(`关系目标不可用：${name.title}`);
+              if ('unavailable' in name) throw new Error(`关联目标“${name.title}”不可用。`);
               return resolveDocument(name.documentType, name.title);
             }
             const id = index.get(name);
-            if (!id) throw new Error(`目标标题不唯一或不存在：${name}`);
+            if (!id) throw new Error(`目标标题“${name}”不唯一或不存在。`);
             return { kind: 'record', id };
           }),
         };

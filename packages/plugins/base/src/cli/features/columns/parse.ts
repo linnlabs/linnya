@@ -308,7 +308,7 @@ export function parseColumnCommand(
         command === 'structure column-options' &&
         (values['target-table'] || values['any-target'])
       )
-        throw new Error('只有 column-confirm 改成关系列时可以指定目标表。');
+        throw new Error('仅可在 column-confirm 更改为关系列时指定目标表。');
       const [table, columnId, expectedLayoutRevision, to] =
         command === 'structure column-options'
           ? readPositionals(z.tuple([id, id, revision]), positionals)

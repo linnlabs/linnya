@@ -209,7 +209,7 @@ it('syncs five task states without taking ownership, repeats safely and rejects 
   const strandedTasks = {
     doing: 1,
     review: 1,
-    message: expect.stringContaining('自己要做请用 task claim，做完用 task submit'),
+    message: expect.stringContaining('执行任务前请使用 task claim 领取，完成后使用 task submit 交付'),
   };
   expect(first).toMatchObject({ createdCount: 4, updatedCount: 1, strandedTasks });
   expect(await command(keyed, rows)).toEqual(first);

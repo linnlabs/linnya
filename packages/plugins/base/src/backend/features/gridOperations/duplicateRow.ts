@@ -26,9 +26,9 @@ export function duplicateRow(
       const layout = runtime.layoutFor(containerId);
       const original = records.read(rowId);
       if (!original || original.containerId !== containerId || original.inTrash)
-        return { ok: false, code: 'record_unavailable', message: '要复制的记录已不在这张表中。' };
+        return { ok: false, code: 'record_unavailable', message: '原记录已不在本表中。' };
       if (original.revision !== expectedVersion)
-        return { ok: false, code: 'revision_conflict', message: '要复制的记录已更改，请刷新后再复制。' };
+        return { ok: false, code: 'revision_conflict', message: '原记录已更改，请刷新后重新复制。' };
       const tasks = taskBindings(layout);
       const tag = records.readOwnedTagId(containerId);
       const fields = tag ? createSemanticFieldPort(db, projectId, tag).list() : [];
@@ -65,7 +65,7 @@ export function duplicateRow(
       });
       return created.kind === 'written'
         ? { ok: true, result: { rowId: created.receipt.id, version: created.receipt.revision } }
-        : { ok: false, code: created.kind, message: '未能复制这条记录。' };
+        : { ok: false, code: created.kind, message: '未能复制此记录。' };
     })();
   } catch (error) {
     if (error instanceof InputFailure || error instanceof TaskFailure)

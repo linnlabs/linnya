@@ -69,7 +69,7 @@ export function copyBaseLayout(
       if (tag.id !== tableTagId) collect(tag.id);
       if (!needed.size) break;
     }
-  if (needed.size) throw new Error('找不到副本字段的所属标签。');
+  if (needed.size) throw new Error('未找到副本字段的所属标签。');
   const titleBinding = content.columns.find(col => col.defaultTitleFieldName);
   const retainsTitle =
     titleBinding &&

@@ -150,7 +150,7 @@ export function pasteCells(
       for (const row of rows) {
         try {
           const change = prepare(row);
-          if (change.kind !== 'set') throw new Error('格子编辑必须生成 set 操作。');
+          if (change.kind !== 'set') throw new Error('编辑单元格须使用 set 操作。');
           changes.push(change);
         } catch (error) {
           if (!(error instanceof InputFailure)) throw error;
@@ -216,7 +216,7 @@ export function pasteCells(
         ok: true,
         result: cells.map(({ rowId, columnId }) => {
           const row = written.get(rowId);
-          if (!row) throw new Error('无法确认这条记录的粘贴结果，请刷新后核对。');
+          if (!row) throw new Error('无法确认此记录的粘贴结果，请刷新后核对。');
           return {
             rowId,
             columnId,

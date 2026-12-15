@@ -26,7 +26,7 @@ export function openCsvExport(
     .transaction(() => {
       const layout = runtime.layoutFor(table);
       const { columns, view } = viewProjection(layout, viewId);
-      if (!columns.length) throw new Error('视图没有可导出的列。');
+      if (!columns.length) throw new Error('此视图暂无可导出的列。');
       return {
         names: columns.map(c => c.label ?? c.columnId),
         columns,

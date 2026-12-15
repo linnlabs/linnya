@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { duplicateColumnInUseMessage } from '../../../../shared/features/columnManagement/messages';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type {
   BaseColumnMutation,
@@ -101,7 +102,7 @@ function createHeaderMenuHarness(opts?: { readonly undoConflict?: boolean }) {
           return {
             ok: false,
             code: 'undo_conflict',
-            message: '复制出的列仍在其他设置中使用，请先移除对这列的引用。',
+            message: duplicateColumnInUseMessage,
           };
         }
         layoutRevision += 1;
@@ -463,7 +464,7 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     expect(await gridRef.value?.undoLastColumnChange()).toBe(false);
     await flushUi();
     const errorLayer = host.querySelector<HTMLElement>('[data-grid-status-error="true"]');
-    expect(errorLayer?.textContent).toContain('请先移除对这列的引用');
+    expect(errorLayer?.textContent).toContain(duplicateColumnInUseMessage);
   });
 
   it('supports keyboard-driven right insert, duplicate with same-table source refresh undo, and freeze/unfreeze', async () => {

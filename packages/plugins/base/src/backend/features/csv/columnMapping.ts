@@ -25,7 +25,7 @@ function proposedColumn(
       }
     }
     if (!names.size)
-      throw new Error(`CSV 列「${name}」没有可用于建选项的名称，请改映到已有字段或跳过该列。`);
+      throw new Error(`CSV 列“${name}”中没有可用的选项名称。请选择已有字段或跳过此列。`);
     column.options = Array.from(names.values(), label => ({ id: label, name: label }));
   }
   return column;
@@ -47,7 +47,7 @@ export function planCsvColumns(
     types = new Map(Object.entries(mapping.createTypes ?? {}));
   const readings = Object.keys(mapping.percentPlain ?? {});
   for (const name of [...fields.keys(), ...types.keys(), ...readings])
-    if (!names.includes(name)) throw new Error(`CSV 中没有列 ${name}。`);
+    if (!names.includes(name)) throw new Error(`CSV 中未找到列“${name}”。`);
   const used = new Set<string>();
   const planned = names.map((name, index) => {
     const fieldId = fields.get(name),
@@ -56,12 +56,12 @@ export function planCsvColumns(
       fieldId === undefined ? (c.label ?? c.columnId) === name : c.columnId === fieldId
     );
     if (type && (matches.length || fields.has(name)))
-      throw new Error(`只能选择 CSV 中未匹配的列名新建：${name}。`);
-    if (matches.length > 1) throw new Error(`表中有多个字段叫 ${name}。`);
+      throw new Error(`CSV 列“${name}”已匹配，仅可为未匹配的列新建字段。`);
+    if (matches.length > 1) throw new Error(`本表中有多个名为“${name}”的字段。`);
     const match = matches[0];
-    if (!match && fieldId) throw new Error(`为 ${name} 指定的目标字段已不存在。`);
+    if (!match && fieldId) throw new Error(`为“${name}”指定的目标字段已不存在。`);
     if (match && used.has(match.columnId))
-      throw new Error(`多个 CSV 列指向同一目标字段：${name}。`);
+      throw new Error(`CSV 列“${name}”与其他列指向同一目标字段。`);
     if (match) used.add(match.columnId);
     const proposed = type ? proposedColumn(name, type, rows, index) : null;
     return {
@@ -74,6 +74,6 @@ export function planCsvColumns(
   // 读法只对写进百分比列的 CSV 列有意义；指到别的列多半是列名写错，不悄悄忽略。
   for (const name of readings)
     if (planned.find(entry => entry.name === name)?.column?.type !== 'percent')
-      throw new Error(`只有导入到百分比列的 CSV 列才能指定不带 % 的读法：${name}。`);
+      throw new Error(`仅当 CSV 列“${name}”导入百分比列时，才可指定不含 % 的数值的解析方式。`);
   return planned;
 }

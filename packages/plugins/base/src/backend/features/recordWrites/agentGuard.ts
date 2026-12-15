@@ -24,7 +24,7 @@ export function agentLockFailure(column: BaseColumn, reason: BaseAgentLockReason
     'agent_edit_disabled',
     reason === 'acceptance'
       ? `列「${label}」为验收列，验收结果仅可由用户填写。`
-      : `列「${label}」设为不允许 Agent 编辑，由人在界面里改。`,
+      : `列“${label}”不允许 Agent 编辑，请由用户在界面中修改。`,
     column.columnId
   );
 }
@@ -51,7 +51,7 @@ export function guardAgentChange(
   if (generated)
     throw new InputFailure(
       'generated_column_readonly',
-      '生成列不能通过此写入入口修改。',
+      '此操作不支持修改生成列。',
       generated.columnId
     );
   for (const { column, reason } of agentLockedColumns(layout))

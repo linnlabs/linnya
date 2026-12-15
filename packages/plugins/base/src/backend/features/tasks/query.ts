@@ -77,7 +77,7 @@ export function taskScope(
     if (blockers.length)
       return new TaskFailure(
         'prerequisites_incomplete',
-        `前置未完成或已不可用：${blockers.map(describeBlocker).join('、')}`
+        `以下前置任务未完成或不可用：${blockers.map(describeBlocker).join('、')}。`
       );
     const output = fields.roles.outputs;
     for (const edge of output ? records.readTargets(row.id, output.columnId) : []) {
@@ -157,7 +157,7 @@ export function queryTasks(
           const layout = readLayout(db, id),
             view = layout.views.find(v => v.id === viewId);
           if (!view || view.invalidReferences?.some(r => r.usage === 'filter'))
-            throw new TaskFailure('view_unavailable', '视图不存在或有失效筛选，请先核对视图。');
+            throw new TaskFailure('view_unavailable', '视图不存在或筛选条件已失效，请核对视图设置。');
           viewWhere = compileRecordQuery(layout, id, [], atQueryTime(view.filter)).where;
         }
         const query = {
@@ -213,7 +213,7 @@ export function queryTasks(
                 o => o.id === fieldValue(row, fields.roles.priority)
               ) ?? -1;
             const due = fieldValue(row, fields.roles.due);
-            const hint = mode === 'next' ? ` 全文请用 linnya-base read row ${id} ${row.id}` : '';
+            const hint = mode === 'next' ? ` 查看全文请使用 linnya-base read row ${id} ${row.id}` : '';
             results.push({
               assignmentRank: assigned ? 0 : 1,
               priority: priority < 0 ? Infinity : priority,

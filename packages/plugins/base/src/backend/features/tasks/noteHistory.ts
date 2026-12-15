@@ -24,7 +24,7 @@ export function readTaskNotes(
   taskScope(db, project, records).requireBindings(table);
   const row = records.read(rowId);
   if (!row || row.containerId !== table || row.inTrash)
-    throw new TaskFailure('record_unavailable', '当前表中没有这条活动任务。');
+    throw new TaskFailure('record_unavailable', '本表中未找到此活动任务。');
   // 同一行的版本跨交接和审核递增；旧记录缺少时间时也能还原发生顺序。
   return db
     .prepare(

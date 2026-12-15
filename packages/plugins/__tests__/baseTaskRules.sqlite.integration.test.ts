@@ -63,7 +63,7 @@ it('keeps an agent out of a column a person locked on a plain table across every
   expect(await p.cli(['read', 'structure', plain])).toMatchObject({
     result: { agentLockedColumns: [{ columnId: price, label: '报价', reason: 'setting' }] },
   });
-  const refused = { ok: false, code: 'agent_edit_disabled', message: expect.stringContaining('列「报价」设为不允许 Agent 编辑') };
+  const refused = { ok: false, code: 'agent_edit_disabled', message: expect.stringContaining('列“报价”不允许 Agent 编辑') };
   // 单格。
   expect(await p.cli(['write', 'set', plain, row, revisionOf(p, row), price, '12'])).toMatchObject({
     ...refused,
@@ -169,11 +169,11 @@ it('registers into triage, lets an agent triage within a category, and only lets
   expect(p.records.read(row)?.values[status]).toBe(triage);
   // 不是没活：next 说清这条还在等人分诊，指名领取返回明确的失败码。
   expect(await p.cli(['task', 'next', p.table])).toMatchObject({
-    result: { task: null, reason: expect.stringContaining('1 条待办还在等人分诊'), blocked: { not_claimable: { count: 1 } } },
+    result: { task: null, reason: expect.stringContaining('1 条待分诊'), blocked: { not_claimable: { count: 1 } } },
   });
   expect(await p.cli(['task', 'claim', p.table, row, revisionOf(p, row), 'early'])).toMatchObject({
     code: 'not_claimable',
-    message: expect.stringContaining('「待分诊」标为不可领取'),
+    message: expect.stringContaining('“待分诊”属于待分诊类别'),
   });
   // 同步外部进度只改状态，不会替人领取。
   expect(await p.cli(['write', 'set', p.table, row, revisionOf(p, row), status, JSON.stringify(p.doing)])).toMatchObject({
@@ -434,7 +434,7 @@ it('passes a release note to the next claimant once, preserves assignment and di
   for (const action of ['release', 'claim']) {
     const problem = await cli(['task', action, table, stranded, '1', action]);
     expect(problem.code).toBe(action === 'claim' ? 'not_todo' : 'not_claimed');
-    expect(problem.message).toContain('放回待办');
+    expect(problem.message).toContain('移回待办');
   }
   expect(await cli(['task', 'release', table, rowId, '1', 'empty'])).toMatchObject({
     code: 'not_claimed',

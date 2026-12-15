@@ -28,7 +28,7 @@ export function matchingColumn(layout: BaseLayout, key: string) {
   if ((!column.unique && column.type !== 'text') || column.generation)
     throw new InputFailure(
       'invalid_match_column',
-      '请选择普通文本列或已开启“不允许重复”的列匹配记录。',
+      '请选择普通文本列或已开启“不允许重复”的列作为匹配列。',
       column.columnId
     );
   return column;
@@ -103,7 +103,7 @@ export function prepareMatchedRows(
       const ids = hits.map(hit => hit.id);
       throw new MatchFailure(
         'ambiguous_match',
-        `「${key}」匹配多条记录，请先核对这些行：${ids.join('、')}。`,
+        `「${key}」匹配多条记录，请先核对以下记录：${ids.join('、')}。`,
         field,
         ids
       );

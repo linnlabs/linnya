@@ -109,7 +109,7 @@ export const structuredColumns = {
   }),
   file: defineColumnType('file', {
     schema: files,
-    expected: '本机文件或文件夹的绝对路径，一行一个，例如「/Users/me/合同/报价单.pdf」；不收相对路径和 ~ 开头的路径',
+    expected: '此电脑上文件或文件夹的绝对路径，每行一个，例如“/Users/me/合同/报价单.pdf”。不支持相对路径或以 ~ 开头的路径',
     input: fileLinksInput,
     empty: value => !value.locators.length,
     // 给 Agent 和 CSV 写完整路径，一行一个；给人看的一行文字只写文件名。

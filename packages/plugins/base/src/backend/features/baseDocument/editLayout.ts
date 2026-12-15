@@ -35,8 +35,8 @@ export class LayoutRevisionConflict extends Error {
   ) {
     super(
       expectedRevision > currentRevision
-        ? `提交的表格版本 ${expectedRevision} 比当前版本 ${currentRevision} 还新，版本号可能取错了；请重新读取表格结构，用当前版本重试。`
-        : `表格刚在别处被修改（这次基于版本 ${expectedRevision}，当前版本 ${currentRevision}），请重新读取后再试。`
+        ? `提交的表格版本 ${expectedRevision} 高于当前版本 ${currentRevision}。请重新读取表格结构并使用当前版本重试。`
+        : `表格已更新（提交版本 ${expectedRevision}，当前版本 ${currentRevision}）。请重新读取表格结构后重试。`
     );
   }
 }

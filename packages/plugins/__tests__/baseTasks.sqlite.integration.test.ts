@@ -99,7 +99,7 @@ it('checks a real task against prerequisites, deliverable occupancy and conversa
   // 领取者手里的说明已经过时：交付按版本挡下，说明要先重读，带新版本再交一次就过。
   expect(await cli(['task', 'submit', table, active, '2', 'send', '已补完章节'])).toMatchObject({
     code: 'revision_conflict',
-    message: expect.stringContaining('有人补充了内容，先重读再交付'),
+    message: expect.stringContaining('任务内容已更新。请使用 read row'),
   });
   expect(await cli(['task', 'submit', table, active, '3', 'send', '已补完章节'])).toMatchObject({
     ok: true,
@@ -301,7 +301,7 @@ it('serializes competing task commands, rolls back a rejected host claim, and ke
       { kind: 'agent', conversationId: 'candidate-a', line: mainLine },
       { action: 'claim', rowId: row, revision: 1, key: 'first', note: '' }
     )
-  ).toThrow('宿主未能登记对话领取者');
+  ).toThrow('未能登记领取对话');
   expect(records.read(row)).toMatchObject({
     revision: 1,
     claimedByConversationId: null,
@@ -826,7 +826,7 @@ it('keeps ownership and status together when a person reclaims or edits a task',
   });
   expect(latestPageReviews(p.db, p.table, [dropped]).get(dropped)).toMatchObject({
     action: 'cancel',
-    note: '用户取消任务。',
+    note: '用户已取消任务。',
   });
   expect(
     await p.cli(['task', 'submit', p.table, dropped, '3', 'deliver-dropped', '写完了'])
@@ -1083,7 +1083,7 @@ it('explains why task next has no candidate and tells the agent to stop instead 
   onTestFinished(p.close);
   const { table, roles: r, cli, seed } = p;
   expect(await cli(['task', 'next', table])).toMatchObject({
-    result: { task: null, reason: expect.stringContaining('表里没有待办任务'), inProgress: 0 },
+    result: { task: null, reason: expect.stringContaining('本表暂无待办任务'), inProgress: 0 },
   });
   const chapterOne = seed({ [r.status]: p.review, [r.instructions]: '第01章' });
   seed({ [r.status]: p.doing, [r.instructions]: '第03章' });
@@ -1098,7 +1098,7 @@ it('explains why task next has no candidate and tells the agent to stop instead 
     result: {
       task: null,
       reason:
-        '当前没有你能领的任务：1 条待办前置未完成，1 条进行中，1 条待审核。不要轮询等待；结束本轮，把原因告诉用户，等人推进后再继续。',
+        '当前暂无可领取的任务。1 条因前置任务未完成或不可用而暂不可领取，1 条进行中，1 条待审核。请结束本轮并向用户说明原因，无需轮询。',
       blocked: {
         prerequisites_incomplete: {
           count: 1,
@@ -1448,7 +1448,7 @@ it('lets an agent set priority until a person turns off agent editing for that c
   expect(await p.cli(['write', 'set', p.table, rowId, '2', p.roles.priority, normal])).toMatchObject({
     ok: false,
     code: 'agent_edit_disabled',
-    message: expect.stringContaining('列「级别」设为不允许 Agent 编辑，由人在界面里改'),
+    message: expect.stringContaining('列“级别”不允许 Agent 编辑，请由用户在界面中修改'),
     failure: { kind: 'agent_edit_disabled', fieldId: p.roles.priority },
   });
 });

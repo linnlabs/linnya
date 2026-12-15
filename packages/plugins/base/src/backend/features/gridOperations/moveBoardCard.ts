@@ -54,14 +54,14 @@ export function moveBoardCard(
               claim.claimEnd
             )
           : records.write(change);
-      if (set.kind !== 'written') throw new InputFailure(set.kind, `分列更新失败：${set.kind}`);
+      if (set.kind !== 'written') throw new InputFailure(set.kind, `分列更新失败（${set.kind}）。`);
       const move = records.write({
         kind: 'move',
         id: rowId,
         expectedRevision: set.receipt.revision,
         positionKey,
       });
-      if (move.kind !== 'written') throw new InputFailure(move.kind, `卡片落位失败：${move.kind}`);
+      if (move.kind !== 'written') throw new InputFailure(move.kind, `卡片移动失败（${move.kind}）。`);
       return { ok: true as const, result: { rowId, version: move.receipt.revision } };
     })();
   } catch (error) {

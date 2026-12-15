@@ -13,16 +13,16 @@ export type BaseClaimEndChange =
  * 行 ID 让 Agent 能和自己 `task mine` / `task claim` 用过的行对上。
  */
 export function claimEndNotice(rowId: string, change: BaseClaimEndChange): string {
-  const task = `你领取的任务（行 ${rowId}）`;
+  const task = `当前对话领取的任务（行 ${rowId}）`;
   const what =
     change.kind === 'reclaim'
-      ? `把${task}放回了待办`
+      ? `已将${task}移回待办`
       : change.kind === 'cancel'
-        ? `把${task}改为取消`
+        ? `已取消${task}`
         : change.kind === 'status'
-          ? `把${task}改为「${change.label}」`
-          : `清空了${task}的状态`;
-  return `用户在多维表格里${what}，你的领取已结束。停止这条任务的写回和相关文档修改，告诉用户你做到了哪里；不要自己重新领取，等用户明确让你继续。`;
+          ? `已将${task}的状态改为「${change.label}」`
+          : `已清空${task}的状态`;
+  return `用户${what}，当前领取已结束。请停止写回此任务及修改相关文档，并向用户说明进度。未经用户明确指示，不可重新领取。`;
 }
 
 /** 标题固定在撤回时，动作和未命名占位都留给界面按当前语言翻译。 */

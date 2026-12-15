@@ -68,7 +68,7 @@ export function initializeTemplate(
           { columns } = layout;
         const column = (name: string) => {
           const c = columns.find(c => c.columnId === fieldIds.get(name));
-          if (!c) throw new Error(`模板字段不存在：${name}`);
+          if (!c) throw new Error(`未找到模板字段“${name}”。`);
           return c;
         };
         for (const v of spec.views) {

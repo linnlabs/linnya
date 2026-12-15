@@ -39,7 +39,7 @@ export function copiedFilterTarget(
         const query = { containerId: destination, sort: { kind: 'manual' } } as const;
         const anchor = records.locate(query, offset + i);
         if (anchor.kind !== 'located' || !anchor.cursor)
-          throw new Error('找不到副本视图中的关系目标。');
+          throw new Error('未找到副本视图中的关系目标。');
         const result = records.readWindow({
           query,
           fieldIds: [],

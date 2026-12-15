@@ -76,7 +76,7 @@ const columnSchema = z
   })
   .refine(
     col => !col.settings || acceptsColumnFormat(col.type, col.settings),
-    '列设置与显示类型不符'
+    '列设置与显示类型不符。'
   );
 export type BaseColumn = z.infer<typeof columnSchema>;
 const editableView = viewSchema.omit({ invalidReferences: true, columnSlots: true });
@@ -116,7 +116,7 @@ export const viewOrderSchema = z.array(id);
 export const viewPatchSchema = editableView
   .omit({ id: true })
   .partial()
-  .refine(v => Object.keys(v).length > 0, '至少要改一项');
+  .refine(v => Object.keys(v).length > 0, '请至少修改一项设置。');
 export const viewChangeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('add'), view: editableView }),
   z.strictObject({
@@ -141,7 +141,7 @@ function validateLayout(stored: boolean) {
     const check = (valid: boolean, message: string) => {
       if (!valid) ctx.addIssue({ code: 'custom', message });
     };
-    if (stored) check(layout.columns.every(c => c.unique === undefined), '唯一约束不写入文档布局');
+    if (stored) check(layout.columns.every(c => c.unique === undefined), '唯一约束不可写入文档布局。');
     const roles = layout.columns.flatMap(c => c.taskRole ?? []);
     check(new Set(roles).size === roles.length, '每种任务列仅可添加一次。');
     for (const col of layout.columns) {
@@ -149,33 +149,33 @@ function validateLayout(stored: boolean) {
       check(!col.unclaimableOptionIds || col.taskRole === 'status', '仅任务状态列可设置待分诊。');
     }
     const fields = new Map(layout.columns.map(c => [c.columnId, c]));
-    check(fields.size === layout.columns.length, '字段绑定重复');
-    check(new Set(layout.views.map(v => v.id)).size === layout.views.length, '视图 ID 重复');
+    check(fields.size === layout.columns.length, '存在重复的字段绑定。');
+    check(new Set(layout.views.map(v => v.id)).size === layout.views.length, '视图 ID 重复。');
     for (const view of layout.views) {
       const visible = view.visibleColumns.map(c => c.columnId),
         sorts = view.order.sorts.map(s => s.columnId);
       check(
         new Set(visible).size === visible.length && new Set(sorts).size === sorts.length,
-        '视图中列重复'
+        '视图中存在重复列。'
       );
       const refs = [...visible, ...sorts, ...filterFields(view.filter)];
       if (view.coverColumnId) {
         const cover = fields.get(view.coverColumnId);
         check(
           view.type === 'gallery' && (cover?.type === 'image' || (stored && Boolean(cover?.tagId))),
-          '画廊封面须选本表的图片列'
+          '画廊封面须使用本表的图片列。'
         );
       }
       if (view.group) refs.push(view.group.columnId);
       check(
         refs.every(field => fields.has(field)),
-        `视图「${view.name}」引用了未绑定的字段`
+        `视图“${view.name}”引用了未绑定的字段。`
       );
       if (view.group?.dateUnit)
         check(
           (stored && Boolean(fields.get(view.group.columnId)?.tagId)) ||
             ['date', 'datetime'].includes(fields.get(view.group.columnId)?.type ?? ''),
-          '按日期分组需要日期列'
+          '按日期分组需要日期列。'
         );
     }
   });
