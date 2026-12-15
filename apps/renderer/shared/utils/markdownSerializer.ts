@@ -16,6 +16,8 @@ import {
   getMarkdownInlineMarkPriority,
   protectMarkdownLeadingWhitespace,
   protectQuoteLeadingWhitespace,
+  selectMarkdownHardBreakToken,
+  type MarkdownInlineHardBreakNeighbor,
 } from '@linnya/markdown-domain/editing'
 
 // 类型定义
@@ -771,13 +773,23 @@ export function createMarkdownSerializer(settings: MarkdownExportSettings = {}) 
   const customNodes = { ...nodes }
 
   // 添加 hardBreak 节点的自定义序列化逻辑
-  customNodes.hardBreak = (state: MarkdownSerializerState, _node: ProsemirrorNode) => {
+  customNodes.hardBreak = (
+    state: MarkdownSerializerState,
+    _node: ProsemirrorNode,
+    parent: ProsemirrorNode,
+    index: number,
+  ) => {
     if (lineBreakStyle === 'newline') {
       // "newline" 风格：写入字面量 `\n`
       state.write('\\n')
     } else {
-      // "standard" 风格：写入 Markdown 标准的硬换行（两个空格 + 换行符）
-      state.write('  \n')
+      const siblings: MarkdownInlineHardBreakNeighbor[] = []
+      parent.forEach(child => {
+        if (child.type.name === 'hardBreak') siblings.push({ kind: 'hardBreak' })
+        else if (child.isText) siblings.push({ kind: 'text', text: child.text ?? '' })
+        else siblings.push({ kind: 'atom' })
+      })
+      state.write(selectMarkdownHardBreakToken(parent.type.name, siblings, index))
     }
   }
 

@@ -1,3 +1,63 @@
+export interface MarkdownInlineHardBreakNeighbor {
+  readonly kind: 'text' | 'hardBreak' | 'atom';
+  readonly text?: string;
+}
+
+/**
+ * 判断 `hardBreak` 在当前块内能否使用 CommonMark `  \n` 表达，否则改写为 `<br>`。
+ *
+ * 原因：
+ * - 标题、引用、列表项与表格单元格在解析器中按单行块处理，字面换行会把单块拆成多块或丢掉尾部换行；
+ * - 普通段落里，块首/块尾、相邻硬换行或前邻水平空白处的 `  \n` 会被 CommonMark 吞掉空格、裁成空块或拆段。
+ */
+export function selectMarkdownHardBreakToken(
+  blockType: string,
+  siblings: readonly MarkdownInlineHardBreakNeighbor[],
+  index: number,
+): '  \n' | '<br>' {
+  if (blockType !== 'baseBlock') return '<br>';
+
+  let hasContentBefore = false;
+  let seenImmediatePrev = false;
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const item = siblings[i];
+    if (item.kind === 'hardBreak') break;
+    if (item.kind === 'atom') {
+      hasContentBefore = true;
+      seenImmediatePrev = true;
+      break;
+    }
+    const raw = item.text ?? '';
+    if (raw.length === 0) continue;
+    const newlineIndex = raw.lastIndexOf('\n');
+    const slice = newlineIndex >= 0 ? raw.slice(newlineIndex + 1) : raw;
+    if (!seenImmediatePrev) {
+      if (slice.length === 0) return '<br>';
+      seenImmediatePrev = true;
+      if (/[ \t]$/.test(slice)) return '<br>';
+    }
+    if (/\S/.test(slice)) {
+      hasContentBefore = true;
+      break;
+    }
+    if (newlineIndex >= 0) break;
+  }
+  if (!hasContentBefore) return '<br>';
+
+  for (let i = index + 1; i < siblings.length; i += 1) {
+    const item = siblings[i];
+    if (item.kind === 'hardBreak') return '<br>';
+    if (item.kind === 'atom') return '  \n';
+    const raw = item.text ?? '';
+    if (raw.length === 0) continue;
+    const newlineIndex = raw.indexOf('\n');
+    const slice = newlineIndex >= 0 ? raw.slice(0, newlineIndex) : raw;
+    if (/\S/.test(slice)) return '  \n';
+    if (newlineIndex >= 0) return '<br>';
+  }
+  return '<br>';
+}
+
 /**
  * 保护行首 ASCII 空白（空格 / Tab）：把每行首个空白写成数字字符引用（&#x20; / &#x09;），
  * 避免写出后再读时被当成四格缩进代码块、被前序列表容器吸收或被硬换行/列表/引用规则裁掉。

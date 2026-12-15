@@ -338,4 +338,27 @@ describe('Markdown canonical projection round-trip', () => {
       '\\|x\\|',
     ]);
   });
+
+  it('keeps edge-position hardBreaks stable on the first round-trip across blocks', async () => {
+    const samples = [
+      '第一行  \n第二行',
+      '前文含空格 <br>后文',
+      '<br>',
+      '<br> <br>',
+      '段落内<br><br>连续换行',
+      '### `a` <br> `b`',
+      '> 引用尾换行<br>',
+      '- 列表项<br>换行',
+    ];
+    for (const sample of samples) {
+      const firstDoc = (await importMarkdownToDocJson(sample)).docJson;
+      if (!firstDoc) throw new Error(`Missing doc for ${sample}`);
+      const once = project(firstDoc.content);
+      const secondDoc = (await importMarkdownToDocJson(once)).docJson;
+      if (!secondDoc) throw new Error(`Missing second doc for ${sample}`);
+      const twice = project(secondDoc.content);
+      expect(twice, sample).toBe(once);
+      expect(semantics(secondDoc), sample).toEqual(semantics(firstDoc));
+    }
+  });
 });

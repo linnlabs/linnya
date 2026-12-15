@@ -6,6 +6,8 @@ export {
   escapeMarkdownBlockStart,
   protectMarkdownLeadingWhitespace,
   protectQuoteLeadingWhitespace,
+  selectMarkdownHardBreakToken,
+  type MarkdownInlineHardBreakNeighbor,
 } from './shared/functions/markdownBlockStart';
 export {
   MARKDOWN_INLINE_MARK_PRIORITY,

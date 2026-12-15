@@ -606,4 +606,29 @@ describe('markdownSerializer', () => {
     expect(bodyRow?.content).toHaveLength(2);
     expect(bodyRow?.content?.[0]?.content?.[0]?.content?.[0]?.text).toBe('Q1 | Q2 规划');
   });
+
+  it('round-trips edge-position hardBreaks consistently with the backend serializer', async () => {
+    const samples = [
+      '第一行  \n第二行',
+      '前文含空格 <br>后文',
+      '<br>',
+      '段落内<br><br>连续换行',
+      '### `a` <br> `b`',
+      '> 引用尾换行<br>',
+      '- 列表项<br>换行',
+    ];
+    for (const sample of samples) {
+      const first = await importMarkdownToDocJson(sample);
+      if (!first.docJson) throw new Error(`Missing doc for ${sample}`);
+      const firstOutput = createMarkdownSerializer().serialize(
+        workspaceMarkdownSchemaLite.nodeFromJSON(first.docJson),
+      );
+      const second = await importMarkdownToDocJson(firstOutput);
+      if (!second.docJson) throw new Error(`Missing second doc for ${sample}`);
+      const secondOutput = createMarkdownSerializer().serialize(
+        workspaceMarkdownSchemaLite.nodeFromJSON(second.docJson),
+      );
+      expect(secondOutput, sample).toBe(firstOutput);
+    }
+  });
 });
