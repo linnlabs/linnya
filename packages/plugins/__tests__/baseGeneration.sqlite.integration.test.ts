@@ -63,7 +63,7 @@ async function studio(execute: GenerationExecution) {
   const layout = () => readLayout(p.db, containerId);
   function field(
     name: string,
-    type: 'text' | 'image' | 'relation' | 'file',
+    type: 'text' | 'image' | 'relation' | 'file' | 'checkbox',
     table = containerId,
     targetTableId?: string
   ) {
@@ -766,6 +766,71 @@ it('creates the result field and its generation settings together and rolls both
   expect(
     s.layout().columns.find(c => c.columnId === result.result.columnId)?.generation
   ).toMatchObject({ settings: { kind: 'text', inputColumnIds: [input] } });
+});
+
+// 复选框、关联这类列的值拼进提示词没有意义，组装时会被跳过；写入口当场拒绝，调用方才知道这一列不起作用。
+it('refuses non-text input columns when creating a generation column or saving its settings', async ({
+  onTestFinished,
+}) => {
+  const s = await studio(async () => {
+    throw new Error('保存设置不应启动模型');
+  });
+  onTestFinished(s.close);
+  const done = s.field('完成', 'checkbox'),
+    cover = s.field('封面', 'image'),
+    brief = s.field('简介', 'text');
+  const before = s.layout().columns.length;
+  const created = changeColumn(s.db, s.projectId, {
+    kind: 'create',
+    containerId: s.tableId,
+    name: '生成结果',
+    type: 'text',
+    viewId: null,
+    expectedLayoutRevision: s.layout().revision,
+    generation: { kind: 'text', template: '{{1}} {{2}}', inputColumnIds: [brief, done] },
+  });
+  assert(!created.ok);
+  expect(created).toMatchObject({ code: 'invalid_definition' });
+  expect(created.message).toContain('依据列「完成」是 checkbox 列');
+  expect(created.message).toContain('text、select');
+  // 拒绝时字段和设置一起回滚，不留半个生成列。
+  expect(s.layout().columns).toHaveLength(before);
+
+  const output = s.field('配图', 'image');
+  const revision = s.layout().revision;
+  await expect(
+    s.invoke({
+      op: 'configure',
+      columnId: output,
+      expectedLayoutRevision: revision,
+      settings: {
+        kind: 'image',
+        template: '{{1}}',
+        inputColumnIds: [cover],
+        count: 1,
+        shape: { kind: 'size', size: '1024x1024' },
+      },
+    })
+  ).rejects.toThrow('图片列请作参考图');
+  expect(s.layout().columns.find(c => c.columnId === output)?.generation).toBeUndefined();
+  expect(s.layout().revision).toBe(revision);
+
+  await s.invoke({
+    op: 'configure',
+    columnId: output,
+    expectedLayoutRevision: revision,
+    settings: {
+      kind: 'image',
+      template: '{{1}}',
+      inputColumnIds: [brief],
+      referenceColumnId: cover,
+      count: 1,
+      shape: { kind: 'size', size: '1024x1024' },
+    },
+  });
+  expect(s.layout().columns.find(c => c.columnId === output)?.generation).toMatchObject({
+    settings: { inputColumnIds: [brief], referenceColumnId: cover },
+  });
 });
 
 it.for([false, true])(

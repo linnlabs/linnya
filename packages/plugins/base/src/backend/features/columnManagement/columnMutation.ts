@@ -2,7 +2,7 @@ import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import { acceptsColumnFormat, duplicateColumnInUseMessage } from '../../../shared/features/columnManagement/messages';
 import { isDeepStrictEqual } from 'node:util';
 import { settingsSchema } from '../../../shared/features/generation/messages';
-import { checkSettings } from '../generation/settings';
+import { checkSettings, requireTextInputColumns } from '../generation/settings';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import { columnReceipt } from './receipt';
 import { tableTag } from './tableTag';
@@ -207,13 +207,9 @@ function mutate(
     };
     if (request.generation) {
       const active = readLayout(db, table);
-      checkSettings(
-        db,
-        projectId,
-        { ...active, columns: [...active.columns, column] },
-        field.id,
-        request.generation
-      );
+      const withColumn = { ...active, columns: [...active.columns, column] };
+      checkSettings(db, projectId, withColumn, field.id, request.generation);
+      requireTextInputColumns(withColumn, request.generation);
       column.generation = {
         revision: layout.revision + 1,
         settings: settingsSchema.parse(request.generation),

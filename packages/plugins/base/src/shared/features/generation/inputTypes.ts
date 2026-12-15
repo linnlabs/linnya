@@ -1,4 +1,4 @@
-import type { BaseColumnTypeId } from '../../definitions/columnTypes';
+import { BASE_COLUMN_TYPE_IDS, type BaseColumnTypeId } from '../../definitions/columnTypes';
 
 /**
  * 一列能以什么身份参与生成：
@@ -45,6 +45,11 @@ export function generationSourceRole(type: BaseColumnTypeId): GenerationSourceRo
 /** 能作依据列、把格子内容拼进提示词的列类型。 */
 export function isGenerationInputType(type: BaseColumnTypeId): boolean {
   return GENERATION_SOURCE_ROLES[type] === 'text';
+}
+
+/** 能作依据列的全部类型；拒绝时写进说明，调用方不用另查。 */
+export function generationInputTypes(): readonly BaseColumnTypeId[] {
+  return BASE_COLUMN_TYPE_IDS.filter(isGenerationInputType);
 }
 
 /**

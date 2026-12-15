@@ -50,10 +50,19 @@ it('经 CLI 复制生成列、格式及列宽，重新归因；同名失败与�
   const p = await attachProjectCli(await setup());
   try {
     const { db, projectId, tableId, viewId, records } = p;
+    // 依据列只能是文字类列，数字列建生成列会被拒绝。
+    const spec = changeColumn(db, projectId, {
+      ...p.target(),
+      kind: 'create',
+      viewId,
+      type: 'text',
+      name: '规格',
+    });
+    assert(spec.ok);
     const settings = {
       kind: 'text',
-      template: '数量 {{1}}',
-      inputColumnIds: [p.columnId],
+      template: '规格 {{1}}',
+      inputColumnIds: [spec.result.columnId],
     } as const;
     const field = changeColumn(db, projectId, {
       ...p.target(),
