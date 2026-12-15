@@ -9,7 +9,9 @@ import {
   type BaseColumnOptionInput,
 } from '../../../shared/definitions/taskColumns';
 import { toStoredTaskOptions } from '../../../shared/features/tasks/taskOptions';
-import { scanRecords } from '../rowWindow/scanRecords';
+import { clipAgentText } from '../../shared/clipAgentText';
+import { recordTitle, titleField } from '../rowWindow/relationTitles';
+import { scanRecordPages } from '../rowWindow/scanRecords';
 import { ColumnFailure } from './typePreview';
 
 export function checkTaskColumn(
@@ -35,15 +37,37 @@ export function checkTaskColumn(
 /** 宿主也可以直接领取记录，不能仅按进行中选项或插件交接记录估算。 */
 export function requireNoClaims(
   records: Pick<SemanticRecordPort, 'readWindow'>,
-  containerId: string
+  containerId: string,
+  columns: readonly BaseColumn[]
 ) {
+  const query = { containerId, sort: { kind: 'manual' } } as const;
+  const field = titleField(columns);
+  const samples: string[] = [];
+  const limit = 5;
   let count = 0;
-  for (const row of scanRecords(records, { containerId, sort: { kind: 'manual' } }, []))
-    if (row.claimedByConversationId) count++;
+  for (const page of scanRecordPages(records, query, [])) {
+    const held = page.rows.filter(row => row.claimedByConversationId);
+    count += held.length;
+    if (!held.length || samples.length === limit) continue;
+    // 大表仍然只扫描领取信息，仅给含有样例的窗口补读标题。字段线程只能通过窗口读取记录。
+    const titled = field && page.first
+      ? records.readWindow({
+          query, fieldIds: [field], limit: page.rows.length, start: { kind: 'at', cursor: page.first },
+        })
+      : page;
+    if (titled.kind !== 'page') throw new Error('读取记录窗口时数据已变化。');
+    for (const row of titled.rows) {
+      if (!row.claimedByConversationId) continue;
+      const title = recordTitle(row, field);
+      samples.push(title ? `「${clipAgentText(title, 200)}」（${row.id}）` : row.id);
+      if (samples.length === limit) break;
+    }
+  }
   if (count)
     throw new ColumnFailure(
       'task_status_claimed',
-      `有 ${count} 条任务正在被领取，结束领取后才能更改或删除此列。`,
+      `已有 ${count} 条任务被领取。结束领取后才能更改或删除此列。` +
+        `已领取的任务${count > limit ? `（前 ${limit} 条）` : ''}包括${samples.join('、')}。`,
       count
     );
 }

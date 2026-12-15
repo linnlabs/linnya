@@ -153,7 +153,11 @@ export function previewColumnType(
         const { col, field, fields } = resolveField(db, projectId, layout, request);
         checkTaskConversion(layout, col, field, request.type, request.taskRole);
         if (col.taskRole === 'status' && request.taskRole !== 'status')
-          requireNoClaims(openColumnRecords(db, projectId), request.containerId);
+          requireNoClaims(
+            openColumnRecords(db, projectId),
+            request.containerId,
+            readLayout(db, request.containerId).columns
+          );
         return typePreview(fields, field, col, request.type, layout.revision, request.taskRole);
       })
       .deferred()
@@ -213,7 +217,7 @@ function mutate(
         request.changeId,
         layout.columns,
         fieldsFor,
-        () => requireNoClaims(openColumnRecords(db, projectId), table),
+        () => requireNoClaims(openColumnRecords(db, projectId), table, readLayout(db, table).columns),
         prepared?.undo
       );
     const views = removedCopy
@@ -423,7 +427,7 @@ function mutate(
       ? { ...withoutTaskSettings(col), tagId }
       : { ...col, tagId, label: field.name };
   if (col.taskRole === 'status' && (request.kind === 'remove' || request.kind === 'confirm'))
-    requireNoClaims(openColumnRecords(db, projectId), table);
+    requireNoClaims(openColumnRecords(db, projectId), table, readLayout(db, table).columns);
   let options: ReturnType<typeof columnOptions> | undefined;
   let changeId: string,
     local = false;

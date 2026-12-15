@@ -306,6 +306,7 @@ it('checks claims again at confirmation and blocks deletion and undo from both e
       { name: '开始', category: 'doing' },
     ]
   );
+  await p.add({ type: 'text', name: '标题' });
   const enabled = await p.convert(columnId, 'task_status');
   const target = { containerId: table, columnId, type: 'status' as const };
   const preview = previewResult.parse(previewColumnType(db, projectId, target));
@@ -313,12 +314,15 @@ it('checks claims again at confirmation and blocks deletion and undo from both e
   const ids = [];
   for (const key of ['first', 'second']) {
     const id = newRow.parse(
-      await command(['write', 'add', table, '--file', p.locator], { 阶段: '排队' })
+      await command(['write', 'add', table, '--file', p.locator], { 标题: `核对 ${key}`, 阶段: '排队' })
     ).receipts[0].id;
     ids.push(id);
     await task(['claim', id, '1', key]);
   }
-  const refused = { code: 'task_status_claimed', claimedCount: 2 };
+  const blocked = await p.preview(columnId, 'status', 1);
+  for (const detail of ['核对 first', '核对 second', ...ids])
+    expect(blocked).toMatchObject({ message: expect.stringContaining(detail) });
+  const refused = { code: 'task_status_claimed', claimedCount: 2, message: expect.stringContaining(ids[0]) };
   const expectedLayoutRevision = p.layout().revision;
   expect(
     changeResult.parse(
