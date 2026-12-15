@@ -29,7 +29,11 @@
 Shift+Enter 也不会拆块。语言由文件后缀决定，关闭围栏语言选择菜单；未知后缀明确使用 plaintext。
 YAML、脚本、空白与换行直接作为文本进入节点，不执行 Markdown 导入或序列化；
 各文件的读取、保存、冲突检查和预览仍由消费方的业务 owner 拥有。切换文件由消费方通过文件身份重建组件，
-避免撤销历史串到另一个文件。样式统一从 Editor domain 的样式入口装配。
+避免撤销历史串到另一个文件。文件编辑器自己带样式：`FileEditorViewport` / `MarkdownFileEditor` 在组件里引入各自的 CSS，
+CodeBlock 的视觉样式（`styles/blocks/code/CodeBlockView.css`）随 NodeView 一起加载，不依赖 `styles/index.css`。原因是
+总样式入口随工作区文档表面（`MarkdownDocumentSurface`）惰性加载，设置里的 Skill 详情等入口不会先打开文档，样式就缺失。
+每份 CSS 只能走一条加载路径（组件引入，或总入口 `@import`），不要两边都引：重复载入会让同一份规则在级联里的位置改变。
+文件编辑区自己声明 `user-select: text`：应用全局默认不可选中文字，而 `.ProseMirror` 的可选中声明在总入口里。
 
 独立文件的双轴滚动使用 Renderer UI Scroll 的 Linnya 主题与悬停显示策略。CodeBlock 的
 `scrollMode: 'external'` 将滚动委托给文件视口，避免嵌套原生横向滚动条；普通文档围栏仍保持块内滚动。
@@ -713,7 +717,7 @@ placeholder 的 `min-height` 直接消费测量结果，内部 body 不得再次
 
 主要样式入口在：
 
-- `apps/renderer/domains/editor/styles/components/Block.css`
+- `apps/renderer/domains/editor/styles/components/Block.css`（只放所有块共用的外壳；某个块自己的视觉样式放在 `styles/blocks/<块>/`，并由该块的 NodeView 自行引入）
 
 通常需要关心：
 

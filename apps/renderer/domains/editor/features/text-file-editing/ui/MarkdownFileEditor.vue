@@ -11,6 +11,7 @@ import { onBeforeUnmount, shallowRef, watch } from 'vue';
 import { EditorContent } from '@tiptap/vue-3';
 import { createMarkdownFileEditor } from '../functions/createMarkdownFileEditor';
 import FileEditorViewport from './FileEditorViewport.vue';
+import '../styles/markdown-file-editor.css';
 
 const props = defineProps<{ modelValue: string; label: string; readonly?: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [content: string] }>();

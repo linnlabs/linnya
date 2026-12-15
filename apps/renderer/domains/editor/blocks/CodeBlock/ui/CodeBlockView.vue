@@ -117,6 +117,8 @@ import {
 } from '../../../features/RenderVirtualization';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 import { readCodeBlockLanguageOptions } from '../functions/codeBlockPresentation';
+// 视觉样式随 NodeView 加载：独立文件编辑器不装配编辑器总样式，不能指望别处已经加载过它。
+import '../../../styles/blocks/code/CodeBlockView.css';
 
 const props = defineProps(nodeViewProps);
 const renderVirtualizationKeepAlivePort = inject(RENDER_VIRTUALIZATION_KEEP_ALIVE_PORT_KEY, null);

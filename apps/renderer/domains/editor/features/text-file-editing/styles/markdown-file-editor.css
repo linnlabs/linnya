@@ -1,4 +1,5 @@
-.markdown-file-editor {
+/* 与 .text-file-editor 同为单类选择器，写成复合选择器让它不依赖两份样式的加载先后。 */
+.text-file-editor.markdown-file-editor {
   background: var(--color-bg-elevated);
 }
 
@@ -11,6 +12,8 @@
   line-height: var(--line-height-relaxed);
   color: var(--color-text-primary);
   overflow-wrap: anywhere;
+  /* 应用默认界面文字不可选（见 app/styles/global.css）；正文区域要自己开启，只读的内置 Skill 也要能选中复制。 */
+  user-select: text;
 }
 
 .markdown-file-editor-control > :first-child {
