@@ -56,6 +56,7 @@ export type {
 export {
   TASK_NOTES_DEFAULT_VISIBLE_LIMIT,
   sortAndSliceTaskNotes,
+  splitHandoffNotes,
 } from './functions/taskNotes';
 export type { SlicedTaskNotes } from './functions/taskNotes';
 export { formatTaskLastActivity, useGridTasks } from './orchestration/useGridTasks';

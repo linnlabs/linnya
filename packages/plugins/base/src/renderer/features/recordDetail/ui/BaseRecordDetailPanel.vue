@@ -257,6 +257,14 @@ function handleDetailRequestCancel(): void {
   tasks.requestHumanAction(rec, 'cancel');
 }
 
+async function handleDetailSubmitApprove(note: string): Promise<boolean> {
+  const rec = detail.record.value;
+  if (!rec) return false;
+  const ok = await tasks.executeTaskAction(rec, 'approve', note);
+  if (ok && note) void refreshTaskNotes();
+  return ok;
+}
+
 async function handleDetailSubmitReturn(note: string): Promise<boolean> {
   const rec = detail.record.value;
   if (!rec) return false;
@@ -1061,6 +1069,7 @@ useEscapeLayer({
               : null
           "
           :submit-return="handleDetailSubmitReturn"
+          :submit-approve="handleDetailSubmitApprove"
           :open-conversation="table.tasks?.openConversation"
           :translate="translate"
           @approve="handleDetailApprove"

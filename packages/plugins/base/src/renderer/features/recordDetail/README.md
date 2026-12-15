@@ -19,7 +19,8 @@
 | [`ui/BaseRecordDetailPanel.vue`](./ui/BaseRecordDetailPanel.vue) | 基于 `@linnya/renderer-ui` `DETAIL_PANE_CLASSES` 的详情栏根组件：标题原位编辑、头部导航与“更多”、字段区、被引用分区、字段浮层 |
 | [`ui/BaseRecordDetailHistory.vue`](./ui/BaseRecordDetailHistory.vue) | 改动记录分区：倒序列出谁、何时、哪列从什么改成什么，Agent 改的可打开对话，悬停显示“恢复这个值” |
 | [`ui/BaseRecordDetailFieldRow.vue`](./ui/BaseRecordDetailFieldRow.vue) | 单列字段项（左列 12px 列类型图标与字段名、右列字段值；长文本与图片名在上、值在下），直接复用网格的 `GridCellEditorRegistry`、`BaseGridCellDisplay`、`BaseGridCellEditor`（`layout="in-flow"`）与 `BaseGridCellSourceBadge` |
-| [`ui/BaseRecordDetailTaskSection.vue`](./ui/BaseRecordDetailTaskSection.vue) | 任务分区：经手人与对话、领取 / 交付时间、最近活动（与字段同一套左标签右值的属性行）、审核意见、通过 / 退回 / 放回待办 / 取消任务与退回说明表单 |
+| [`ui/BaseRecordDetailTaskSection.vue`](./ui/BaseRecordDetailTaskSection.vue) | 任务分区：经手人与对话、领取 / 交付时间、最近活动（与字段同一套左标签右值的属性行）、通过 / 填写意见并通过 / 退回 / 放回待办 / 取消任务，以及意见与退回表单（同一时间只开一个，开着时表单里的确认是唯一主操作） |
+| [`ui/BaseRecordDetailTaskNoteList.vue`](./ui/BaseRecordDetailTaskNoteList.vue) | 任务分区里的一组说明：“审核记录”（交付说明、退回意见、审核意见）和“交接说明”（释放时留给下一位领取者的话）各一组，按时间倒序默认展开最近 3 条 |
 | [`styles/baseRecordDetail.css`](./styles/baseRecordDetail.css) | 栏宽与标签列宽变量、左缘调宽把手、侧栏形态标题固定只滚正文、浮起形态、字段属性行排布、标题与字段值的原位编辑外观、空态（不覆写或复制 `.linnya-ui-detail-pane*`） |
 
 字段的浮层编辑（单选、多选、状态、日期、关系、图片、交给谁、周期）直接用网格的 `BaseGridEditorPopover`，“更多”菜单直接用网格的 `BaseGridRowMenu`，本目录不再各有一份。

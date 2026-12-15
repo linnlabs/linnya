@@ -49,3 +49,17 @@ export function sortAndSliceTaskNotes(
     hiddenCount: older.length,
   };
 }
+
+/**
+ * 交接说明（释放时写给下一位领取者的话）单独成组：它不是对交付的审核，
+ * 混在退回意见和交付说明里会让人误以为是审核结论。
+ */
+export function splitHandoffNotes(notes: readonly BaseGridTaskNoteEntry[] | undefined): {
+  readonly review: readonly BaseGridTaskNoteEntry[];
+  readonly handoff: readonly BaseGridTaskNoteEntry[];
+} {
+  const review: BaseGridTaskNoteEntry[] = [];
+  const handoff: BaseGridTaskNoteEntry[] = [];
+  for (const entry of notes ?? []) (entry.kind === 'release' ? handoff : review).push(entry);
+  return { review, handoff };
+}
