@@ -427,6 +427,12 @@ const COMMAND_TITLE_BY_OUTCOME = {
     shellKey: 'conversation.tool.command.shellCompleted',
     fallback: 'Command completed',
   },
+  // 标题只说命令运行过；退出码写在卡片底部的状态里。
+  exited_nonzero: {
+    key: 'conversation.tool.command.completed',
+    shellKey: 'conversation.tool.command.shellCompleted',
+    fallback: 'Command completed',
+  },
   rejected: {
     key: 'conversation.tool.command.rejected',
     shellKey: 'conversation.tool.command.shellRejected',

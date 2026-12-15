@@ -8,7 +8,10 @@ export function resolveCommandExecutionOutcome(
   data: CommandExecutionPresentationData
 ): CommandExecutionOutcome {
   const terminal = data.terminal;
-  if (data.state !== 'completed' || !terminal || terminal.outcome === 'exited') return data.state;
+  if (data.state !== 'completed' || !terminal) return data.state;
+  if (terminal.outcome === 'exited') {
+    return terminal.exitCode || terminal.signal !== null ? 'exited_nonzero' : 'completed';
+  }
   if (terminal.outcome === 'runtime_failure') return 'failed';
   if (terminal.reason === 'cancelled') return 'cancelled';
   return terminal.reason === 'timed_out' ? 'timed_out' : 'stopped';

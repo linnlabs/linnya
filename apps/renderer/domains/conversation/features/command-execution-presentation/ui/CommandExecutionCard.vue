@@ -307,6 +307,12 @@ const stateText = computed(() =>
 const outcome = computed(() => resolveCommandExecutionOutcome(data.value));
 const footerStatusText = computed(() => {
   const terminal = data.value.terminal;
+  if (terminal?.outcome === 'exited' && terminal.exitCode) {
+    return conversationMessage('conversation.tool.command.exitedWithCode', { code: terminal.exitCode });
+  }
+  if (terminal?.outcome === 'exited' && terminal.signal !== null) {
+    return conversationMessage('conversation.tool.command.exitedBySignal', { signal: terminal.signal });
+  }
   if (!terminal || terminal.outcome === 'exited') return stateText.value;
   if (terminal.outcome === 'runtime_failure') {
     return conversationMessage('conversation.tool.command.runtimeFailure');

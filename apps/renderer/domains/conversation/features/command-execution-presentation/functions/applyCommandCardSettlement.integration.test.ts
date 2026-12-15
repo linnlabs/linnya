@@ -153,12 +153,19 @@ describe('进程结束后的命令卡结局', () => {
     }
   });
 
-  it('正常退出仍按已运行展示，非零退出码由输出和状态说明', () => {
-    const data = { ...base, terminal: { outcome: 'exited', exitCode: 1, signal: null } as const };
+  it('自己结束的命令都按“已运行”展示，只有退出码为零才算成功', () => {
+    const cases = [
+      ['completed', { outcome: 'exited', exitCode: 0, signal: null }],
+      ['exited_nonzero', { outcome: 'exited', exitCode: 1, signal: null }],
+      ['exited_nonzero', { outcome: 'exited', exitCode: null, signal: 'SIGTERM' }],
+    ] as const;
 
-    expect(resolveCommandExecutionOutcome(data)).toBe('completed');
-    expect(projectCommandExecutionTitle(data).text.key).toBe(
-      'conversation.tool.command.shellCompleted'
-    );
+    for (const [outcome, terminal] of cases) {
+      const data = { ...base, terminal };
+      expect(resolveCommandExecutionOutcome(data)).toBe(outcome);
+      expect(projectCommandExecutionTitle(data).text.key).toBe(
+        'conversation.tool.command.shellCompleted'
+      );
+    }
   });
 });

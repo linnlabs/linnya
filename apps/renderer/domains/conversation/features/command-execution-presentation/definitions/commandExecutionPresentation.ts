@@ -23,6 +23,8 @@ export type CommandExecutionDisplayState =
  */
 export type CommandExecutionOutcome =
   | CommandExecutionDisplayState
+  /** 进程自己结束，但退出码非零或被信号结束；不一定是出错（grep 没找到也返回 1），所以不算失败。 */
+  | 'exited_nonzero'
   | 'cancelled'
   | 'timed_out'
   | 'stopped';
