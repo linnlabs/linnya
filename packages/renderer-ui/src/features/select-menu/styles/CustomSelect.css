@@ -331,6 +331,8 @@
 .custom-select__options .option-shortcut,
 .custom-select__submenu .option-shortcut {
   flex-shrink: 0;
+  /* 面板按最长一行定宽，那一行带快捷键时两者之间没有富余空间，间距要自己留。 */
+  margin-inline-start: var(--space-4);
   font-size: 0.85em;
   color: var(--color-text-tertiary);
   opacity: 0.7;
