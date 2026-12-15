@@ -325,7 +325,7 @@ export function commandUsage(argv: readonly string[]) {
   return commands.find(entry => entry.group === argv[0] && entry.action === argv[1])?.usage;
 }
 export function baseCliHelp(argv: readonly string[]): BackendPluginCliResult | undefined {
-  if (argv.length && (argv.length > 3 || argv.at(-1) !== '--help')) return undefined;
+  if (argv.length && (argv.length > 3 || argv[argv.length - 1] !== '--help')) return undefined;
   const path = argv.slice(0, -1);
   const entries = commands.filter(
     entry =>
