@@ -460,34 +460,19 @@ it('skips only protected task cells, leaves blocked-only rows intact and counts 
     conflictCount: 1,
     approvalRequiredCount: 3,
     skippedCells: expect.arrayContaining([
-      {
-        row: 2,
-        column: '交付环节',
-        matchValue: '甲',
-        reason: expect.any(String),
-        code: 'already_claimed',
-      },
-      {
-        row: 2,
-        column: '级别',
-        matchValue: '甲',
-        reason: expect.any(String),
-        code: 'already_claimed',
-      },
-      {
-        row: 3,
-        column: '交付环节',
-        matchValue: '乙',
-        reason: expect.any(String),
-        code: 'approval_required',
-      },
-      {
-        row: 5,
-        column: '交付环节',
-        matchValue: '丁',
-        reason: expect.any(String),
-        code: 'approval_required',
-      },
+      ...[['交付环节', '排队'], ['级别', '紧急']].map(([column, value]) => expect.objectContaining({
+        row: 2, column, value, matchValue: '甲', code: 'already_claimed',
+        reason: expect.stringContaining('editor'),
+        records: [{ rowId: held, title: null }],
+        claim: { kind: 'claimed', conversationId: 'editor', conversationTitle: null, agentLabel: null, at: expect.any(Number) },
+      })),
+      expect.objectContaining({
+        row: 3, column: '交付环节', value: '定稿', matchValue: '乙',
+        code: 'approval_required', records: [{ rowId: gated, title: null }],
+      }),
+      expect.objectContaining({
+        row: 5, column: '交付环节', value: '定稿', matchValue: '丁', code: 'approval_required',
+      }),
     ]),
   };
   expect(await command(['csv', 'preview', ...args, '--skip-invalid'])).toMatchObject(result);
@@ -496,8 +481,11 @@ it('skips only protected task cells, leaves blocked-only rows intact and counts 
       ...result,
       committed: 3,
       skipped: [
-        { row: 4, matchValue: '丙' },
-        { row: 6, matchValue: '戊' },
+        { row: 4, matchValue: '丙', code: 'approval_required', value: '定稿' },
+        { row: 6, matchValue: '戊', issues: [
+          { column: '交付环节', code: 'invalid_cell', value: '不存在' },
+          { column: '级别', code: 'invalid_cell', value: '错误' },
+        ] },
       ],
     });
   expect(records.read(held)).toMatchObject({

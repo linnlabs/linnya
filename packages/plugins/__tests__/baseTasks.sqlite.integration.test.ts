@@ -1319,7 +1319,7 @@ it('preflights an agent CSV import with the same task rules the import enforces'
     invalidCells: 1,
     strandedTasks: { doing: 1, review: 0 },
     issues: [
-      { row: 3, column: '交期', reason: expect.stringContaining('不允许 Agent 编辑') },
+      { row: 3, column: '交期', value: '2026-12-30', code: 'agent_edit_disabled', reason: expect.stringContaining('不允许 Agent 编辑') },
     ],
   });
   // 界面上的人导入不受任务规则限制。

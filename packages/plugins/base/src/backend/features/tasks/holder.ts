@@ -52,8 +52,9 @@ export function describeClaim(
     caller.conversationId === owner &&
     caller.line === (holder?.line ?? mainLine)
   )
-    return '当前对话已领取此任务，可直接继续执行，无需重复领取。';
-  const agent = names.agent(holder?.agentId ?? null);
+    return { message: '当前对话已领取此任务，可直接继续执行，无需重复领取。' };
+  const agentLabel = names.agentName(holder?.agentId ?? null);
+  const agent = agentLabel ?? holder?.agentId;
   const title = names.title(owner);
   const who = `对话${title ? `「${title}」` : ''}（${owner}）${agent ? `中的 ${agent} ` : ''}`;
   const claim = db
@@ -63,5 +64,14 @@ export function describeClaim(
     )
     .get(row.containerId, row.id, owner);
   const at = claim === undefined ? null : z.object({ at: z.number().nullable() }).parse(claim).at;
-  return `${who}已领取此任务（${at === null ? '领取时间未记录' : `领取时间 ${formatAgentTimestamp(at)}`}）。`;
+  return {
+    message: `${who}已领取此任务（${at === null ? '领取时间未记录' : `领取时间 ${formatAgentTimestamp(at)}`}）。`,
+    claim: {
+      kind: 'claimed' as const,
+      conversationId: owner,
+      conversationTitle: title,
+      agentLabel,
+      at,
+    },
+  };
 }

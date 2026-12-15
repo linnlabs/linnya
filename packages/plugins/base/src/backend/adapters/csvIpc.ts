@@ -34,6 +34,7 @@ export function csvIpc(rowsFor: BaseRowsFor) {
       ctx?.signal.throwIfAborted();
       if (msg.op === 'preview') {
         return previewCsv(db, project, rowsFor(db, project), msg.containerId, msg.text, {
+          match: msg.match,
           fields: msg.fields,
           createTypes: msg.createTypes,
           percentPlain: msg.percentPlain,

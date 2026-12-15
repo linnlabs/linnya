@@ -433,8 +433,8 @@ it('remaps matched headers and resumes valid rows with typed columns and the ori
     total: 55,
     committed: 53,
     skipped: [
-      { row: 6, reason: expect.stringContaining('成本') },
-      { row: 54, reason: expect.stringContaining('出版日') },
+      { row: 6, column: '成本', value: '无', code: 'invalid_cell', reason: expect.stringContaining('成本') },
+      { row: 54, column: '出版日', value: '本周', code: 'invalid_cell', reason: expect.stringContaining('出版日') },
     ],
   });
   expect(await importCsv(db, projectId, runtime, req)).toEqual(done);

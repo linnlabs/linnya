@@ -169,7 +169,7 @@ export async function executeBaseCommand(
         ok: true as const,
         result: {
           ...preview,
-          ...issueSummary(preview.issues, preview.invalidCells),
+          ...issueSummary(preview.issues, preview.issuesTotal),
         },
       };
     }

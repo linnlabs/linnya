@@ -1,3 +1,4 @@
+import type { BaseGridTaskHandler } from './tasks';
 import type { BaseStrandedTasks } from './columnOperations';
 import type { BaseColumnTypeId } from './columnTypes';
 
@@ -24,18 +25,33 @@ export interface BaseCsvMapping {
   readonly createTypes?: Readonly<Record<string, BaseCsvCreateType>>;
   readonly percentPlain?: Readonly<Record<string, BaseCsvPercentReading>>;
 }
-export interface BaseCsvSkippedRow {
+/** reason 保留命令行原文。界面按 code 和事实本地化，不能从句子中解析身份。 */
+export interface BaseCsvIssue {
   readonly row: number;
   readonly reason: string;
   readonly matchValue?: string | number;
-}
-export interface BaseCsvIssue extends BaseCsvSkippedRow {
   readonly column: string;
   readonly code?: string;
+  /** 问题格在 CSV 中的原文。与用来定位整行的 matchValue 独立。 */
+  readonly value?: string;
+  readonly records?: readonly { readonly rowId: string; readonly title: string | null }[];
+  /** 同文件另一条记录的序号，表头为第 1 行。 */
+  readonly line?: number;
+  readonly claim?: BaseGridTaskHandler;
+}
+export interface BaseCsvSkippedRow extends Omit<BaseCsvIssue, 'column'> {
+  /** 旧断点只保存了行号与原因。新回执顶层给首个问题，多项时 issues 保留每项原文和定位。 */
+  readonly column?: string;
+  readonly issues?: readonly BaseCsvIssue[];
 }
 export interface BaseCsvPreview {
   readonly strandedTasks?: BaseStrandedTasks;
-  readonly targets: readonly { fieldId: string; label: string; type: BaseColumnTypeId }[];
+  readonly targets: readonly {
+    fieldId: string;
+    label: string;
+    type: BaseColumnTypeId;
+    unique?: boolean;
+  }[];
   readonly revision: number;
   readonly count: number;
   readonly columns: readonly {
@@ -48,6 +64,8 @@ export interface BaseCsvPreview {
   }[];
   readonly sample: readonly (readonly string[])[];
   readonly invalidCells: number;
+  /** 一格可能有多种原因。issuesTotal 用于计算样例截断，冲突行数看 conflictCount。 */
+  readonly issuesTotal?: number;
   readonly createdCount?: number;
   readonly updatedCount?: number;
   readonly conflictCount?: number;

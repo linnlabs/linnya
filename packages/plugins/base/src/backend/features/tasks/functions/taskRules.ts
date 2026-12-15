@@ -1,3 +1,4 @@
+import type { BaseGridTaskHandler } from '../../../../shared/definitions/tasks';
 import { isDeepStrictEqual } from 'node:util';
 import type {
   SemanticRecord,
@@ -194,10 +195,7 @@ export function transition(
       : todoOptionToRestore(bindings, claimedFrom);
   }
   if (isHumanAction(action) && caller.kind !== 'user')
-    throw new TaskFailure(
-      'user_interface_required',
-      '移回待办、取消和通过仅限用户在界面中操作。'
-    );
+    throw new TaskFailure('user_interface_required', '移回待办、取消和通过仅限用户在界面中操作。');
   if (action === 'reclaim' || action === 'cancel') {
     if (category !== 'doing')
       throw new TaskFailure('not_in_progress', '仅进行中的任务可移回待办或取消。');
@@ -278,7 +276,10 @@ export function guardAgentWrite(
   bindings: TaskBindings,
   current: SemanticRecord | null,
   conversationId: string | undefined,
-  describe: (row: SemanticRecord, owner: string) => string,
+  describe: (
+    row: SemanticRecord,
+    owner: string
+  ) => { message: string; claim?: BaseGridTaskHandler },
   statusContext: {
     gated: boolean;
     onProtectedCell?: (issue: TaskFailure) => void;
@@ -289,7 +290,10 @@ export function guardAgentWrite(
     !!current?.claimedByConversationId && current.claimedByConversationId !== conversationId;
   if (requested.kind !== 'create' && requested.kind !== 'set') {
     if (claimedByOther)
-      throw new TaskFailure('already_claimed', describe(current, current.claimedByConversationId));
+      throw new TaskFailure(
+        'already_claimed',
+        describe(current, current.claimedByConversationId).message
+      );
     return { change: requested };
   }
   const status = bindings.status;
@@ -304,8 +308,8 @@ export function guardAgentWrite(
         : []
   );
   // 普通写入仍遇错即停。同步预检一次指出所有受保护的格，去掉它们后才能判断其余格能否写入。
-  function protect(fieldId: string, code: string, message: string) {
-    const issue = new TaskFailure(code, message, fieldId);
+  function protect(fieldId: string, code: string, message: string, claim?: BaseGridTaskHandler) {
+    const issue = new TaskFailure(code, message, fieldId, claim);
     if (!statusContext.onProtectedCell) throw issue;
     statusContext.onProtectedCell(issue);
     const cells = { ...change.cells };
@@ -313,7 +317,7 @@ export function guardAgentWrite(
     change = { ...change, cells };
   }
   if (claimedByOther) {
-    let description: string | undefined;
+    let description: ReturnType<typeof describe> | undefined;
     for (const [role, col] of Object.entries(bindings.roles)) {
       if (
         ROLES_WRITABLE_WHILE_CLAIMED_BY_OTHER.some(open => open === role) ||
@@ -324,7 +328,8 @@ export function guardAgentWrite(
       protect(
         col.columnId,
         'already_claimed',
-        `${description}领取期间仅可补充任务说明或修改普通列。请在领取结束后修改列“${col.label ?? col.columnId}”。`
+        `${description.message}领取期间仅可补充任务说明或修改普通列。请在领取结束后修改列“${col.label ?? col.columnId}”。`,
+        description.claim
       );
     }
   }

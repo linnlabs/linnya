@@ -10,6 +10,7 @@ import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { PluginMigrationDefinition } from '@plugin/backend/pluginMigration';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import type {
+  BaseCsvIssue,
   BaseCsvMapping,
   BaseCsvSkippedRow,
   BaseCsvImportRequest,
@@ -52,7 +53,13 @@ function* csvCellIssues(
       try {
         decode(column, row[j], percentPlain?.[name]);
       } catch (error) {
-        yield { row: i + 2, column: name, reason: errorToString(error) };
+        yield {
+          row: i + 2,
+          column: name,
+          value: row[j],
+          code: 'invalid_cell',
+          reason: errorToString(error),
+        };
       }
     }
   }
@@ -115,8 +122,15 @@ function* csvAgentRuleIssues(
       summary.add(plan);
     } catch (error) {
       if (!(error instanceof TaskFailure) && !(error instanceof InputFailure)) throw error;
-      const j = columns.findIndex(column => column?.columnId === error.fieldId);
-      yield { row: i + 2, column: j >= 0 ? names[j] : '', reason: error.message, code: error.code };
+      const field = error.fieldId ?? bindings?.status.columnId;
+      const j = columns.findIndex(column => column?.columnId === field);
+      yield {
+        row: i + 2,
+        column: j >= 0 ? names[j] : '',
+        value: row[j],
+        reason: error.message,
+        code: error.code,
+      };
     }
   }
 }
@@ -174,7 +188,12 @@ function matchCsv(
   if (field && keyIndex < 0)
     throw new InputFailure('invalid_match_column', 'CSV 必须包含并映射指定的匹配列。', field);
   const columnNames = new Map<string, string>();
-  for (const { column, name } of planned) if (column) columnNames.set(column.columnId, name);
+  const columnIndices = new Map<string, number>();
+  for (const [j, { column, name }] of planned.entries()) {
+    if (!column) continue;
+    columnNames.set(column.columnId, name);
+    columnIndices.set(column.columnId, j);
+  }
   const inputs = rows.map((row, i) => {
     const input: SyncInput = {
       row: i + 2,
@@ -200,6 +219,10 @@ function matchCsv(
       field,
       agent,
       columnNames,
+      valueAt(index, id) {
+        const j = columnIndices.get(id);
+        return j === undefined ? undefined : rows[index][j];
+      },
       skipInvalidRows: mapping.skipInvalidRows,
     }),
   };
@@ -228,7 +251,11 @@ export function previewCsv(
   const plain = plainPercentCells(rows, planned);
   const summary = taskWriteSummary(db, table);
   const matched = matchCsv(runtime, table, layout, planned, rows, decode, mapping, agent);
-  let invalidCells = 0;
+  let invalidCells = 0,
+    issuesTotal = 0;
+  let problemRowCount = 0;
+  const columnsWithIssues = new Set<string>();
+  let lastRow: number | undefined;
   const issues: BaseCsvPreview['issues'][number][] = [];
   // 还没选读法的百分比格子按小数试读：两种读法下能不能读成数是一样的，不算有错。
   for (const issue of matched?.issues ??
@@ -244,20 +271,35 @@ export function previewCsv(
       agent,
       summary
     )) {
-    invalidCells++;
+    // 同一格可能同时撞上已有记录和文件中的另一行。两个来源都报告，格数和行数分别去重。
+    issuesTotal++;
+    // 匹配预检按行排序；普通追加先检查解码，只对解码成功的行再检查任务规则。
+    if (lastRow !== issue.row) {
+      problemRowCount++;
+      columnsWithIssues.clear();
+      lastRow = issue.row;
+    }
+    if (!columnsWithIssues.has(issue.column)) invalidCells++;
+    columnsWithIssues.add(issue.column);
     if (issues.length < sampleLimit) issues.push(issue);
   }
   return {
     revision: layout.revision,
-    ...matched?.counts,
+    ...(matched?.counts ?? { conflictCount: problemRowCount }),
     ...(matched?.notices ?? summary.fields()),
     targets: layout.columns
       .filter(csvImportable)
-      .map(c => ({ fieldId: c.columnId, label: c.label ?? c.columnId, type: c.type })),
+      .map(c => ({
+        fieldId: c.columnId,
+        label: c.label ?? c.columnId,
+        type: c.type,
+        unique: c.unique === true,
+      })),
     count: rows.length,
     sample: agent ? clipSampleRows(rows.slice(0, 20)) : rows.slice(0, 20),
     issues,
     invalidCells,
+    issuesTotal,
     columns: planned.map(({ name, match, column, proposed }, j) => ({
       name,
       fieldId: match?.columnId ?? null,
@@ -266,6 +308,9 @@ export function previewCsv(
       plainPercentCells: plain[j],
     })),
   };
+}
+function csvIssueReason(issue: BaseCsvIssue) {
+  return `CSV 列「${issue.column}」：${issue.reason}`;
 }
 const saved = z.object({ digest: z.string(), mapping: z.string(), committed: z.int() });
 export async function importCsv(
@@ -355,7 +400,7 @@ export async function importCsv(
         skipped: [],
       };
     }
-    const skipped: BaseCsvSkippedRow[] = [];
+    const byRow = new Map<number, BaseCsvIssue[]>();
     // 首次严格导入先校验文件；零行失败时表结构与幂等键均保持原样。
     const decode = csvDecoder(db, project, runtime.access);
     const summary = taskWriteSummary(db, table);
@@ -373,30 +418,28 @@ export async function importCsv(
         cli,
         summary
       )) {
-      const reason = `CSV 列「${issue.column}」：${issue.reason}`;
       if (!req.skipInvalidRows)
         return {
           ok: false as const,
           committed: 0,
           total: rows.length,
           ...matched?.counts,
-          ...('code' in issue && typeof issue.code === 'string' && { code: issue.code }),
+          // 普通追加的解析失败原来只有整次导入错误码，保留调用方已使用的退出合同。
+          ...(matched || issue.code !== 'invalid_cell' ? { code: issue.code } : {}),
           failedRow: issue.row,
-          message: reason,
+          message: csvIssueReason(issue),
           skipped: [],
         };
-      const last = skipped[skipped.length - 1];
-      if (last?.row === issue.row)
-        skipped[skipped.length - 1] = { ...last, reason: `${last.reason}；${reason}` };
-      else
-        skipped.push({
-          row: issue.row,
-          reason,
-          ...('matchValue' in issue && { matchValue: issue.matchValue }),
-        });
+      const issues = byRow.get(issue.row) ?? [];
+      issues.push(issue);
+      byRow.set(issue.row, issues);
     }
-    // 任务规则的问题排在格子问题之后检查，按行号排回去。
-    skipped.sort((a, b) => a.row - b.row);
+    // 跳过清单按行计数。保留每个原因的列和引用，不能只把多条命令行文案连起来。
+    const skipped: BaseCsvSkippedRow[] = Array.from(byRow.values(), issues => ({
+      ...issues[0],
+      reason: issues.map(csvIssueReason).join('；'),
+      ...(issues.length > 1 && { issues }),
+    })).sort((a, b) => a.row - b.row);
     let version = revision;
     const ids = columns.map(({ column, match, proposed, name }) => {
       if (match || !proposed) return column?.columnId ?? null;

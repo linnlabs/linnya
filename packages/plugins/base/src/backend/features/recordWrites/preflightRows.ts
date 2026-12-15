@@ -9,9 +9,10 @@ import { taskBindings, TaskFailure } from '../tasks/functions/resolveTaskBinding
 import { withoutUnchangedCells, type AgentWritePlan } from '../tasks/functions/taskRules';
 import { taskWriteSummary } from '../tasks/strandedTasks';
 import { guardAgentChange } from './agentGuard';
-import { matchByIndex } from './matchRows';
+import { statusEditProblem } from '../tasks/statusEdit';
+import { MatchFailure, matchByIndex } from './matchRows';
 import { appendPositions, InputFailure } from './prepareChange';
-import { uniqueIssues } from './uniqueConflicts';
+import { uniqueIssues, uniqueOccupant } from './uniqueConflicts';
 
 type Runtime = ReturnType<BaseRowsFor>;
 export const sampleLimit = 20;
@@ -86,6 +87,8 @@ export function preflightRows(
     agent?: { conversationId?: string };
     skipInvalidRows?: boolean;
     columnNames: ReadonlyMap<string, string>;
+    /** 只在有问题时读取源文件原文，不能把解码后的选项 ID 当作用户输入。 */
+    valueAt?: (index: number, fieldId: string) => string | undefined;
   }
 ) {
   const { field, agent, columnNames } = options;
@@ -101,8 +104,14 @@ export function preflightRows(
   const bindings = taskBindings(layout);
   const nextPosition = appendPositions(runtime.access.records, table);
   const candidates: PlannedRow[] = [];
-  const problems: { index: number; error: InputFailure | TaskFailure }[] = [];
-  let matchedCount = 0;
+  type Problem = {
+    index: number;
+    error: InputFailure | TaskFailure;
+    conflictIndex?: number;
+    conflictId?: string;
+  };
+  const problems: Problem[] = [];
+  const matchedIds = new Map<number, string>();
   for (const [index, input] of inputs.entries()) {
     const { cells, row, errors } = input;
     const firstProblem = problems.length;
@@ -110,7 +119,17 @@ export function preflightRows(
     if (field && errors.some(error => error.fieldId === field)) continue;
     try {
       const current = find?.(index) ?? null;
-      if (current) matchedCount++;
+      if (current) matchedIds.set(index, current.id);
+      // CSV 无法取得结束领取的一次性授权。界面匹配更新也要和直接改格一样拒绝这类改动。
+      if (!agent && current?.claimedByConversationId) {
+        const problem = statusEditProblem(
+          layout,
+          current,
+          Object.fromEntries(Object.entries(cells).map(([id, cell]) => [id, cell.value]))
+        );
+        if (problem)
+          throw new TaskFailure('user_interface_required', problem.message, problem.fieldId);
+      }
       const requested: SemanticRecordChange = current
         ? { kind: 'set', id: current.id, expectedRevision: current.revision, cells }
         : {
@@ -153,13 +172,21 @@ export function preflightRows(
       problems.push({ index, error });
     }
   }
+  // 同一条已有记录可能被多行命中，整次预检只读一次标题，原文与结构化引用共用快照。
+  const occupants = new Map<string, ReturnType<typeof uniqueOccupant>>();
+  function occupant(id: string) {
+    const entry = occupants.get(id) ?? uniqueOccupant(runtime.access.records, layout, id);
+    occupants.set(id, entry);
+    return entry;
+  }
   // 冲突索引指向候选数组，回执要还原到原文件中的位置。
   const conflicts = uniqueIssues(
     runtime,
     table,
     layout,
     candidates.map(item => item.plan.change),
-    field
+    field,
+    occupant
   ).map(issue => ({
     ...issue,
     index: candidates[issue.index].index,
@@ -167,32 +194,52 @@ export function preflightRows(
       issue.conflictIndex === undefined ? undefined : candidates[issue.conflictIndex].index,
   }));
   const excluded = new Set(conflicts.map(issue => issue.index));
-  for (const { index, conflictIndex, fieldId, message } of conflicts) {
+  for (const { index, conflictIndex, conflictId, fieldId, message } of conflicts) {
     const reason =
       conflictIndex === undefined
         ? message
         : `该值与第 ${inputs[conflictIndex].row} 行重复，此列不允许重复。`;
-    problems.push({ index, error: new InputFailure('unique_conflict', reason, fieldId) });
+    problems.push({
+      index,
+      conflictIndex,
+      conflictId,
+      error: new InputFailure('unique_conflict', reason, fieldId),
+    });
   }
   const valid = candidates.filter(item => !excluded.has(item.index));
   const summary = taskWriteSummary(runtime.db, table);
   valid.forEach(({ plan }) => summary.add(plan));
-  const location = (index: number, error: InputFailure | TaskFailure) => {
+  const location = ({ index, error, conflictIndex, conflictId }: Problem) => {
     const { row, matchValue } = inputs[index];
-    const id = error.fieldId ?? field ?? '';
+    const id =
+      error.fieldId ?? (error instanceof TaskFailure ? bindings?.status.columnId : field) ?? '';
+    const value = options.valueAt?.(index, id);
+    const other =
+      error instanceof MatchFailure ? error.inputIndices?.find(i => i !== index) : conflictIndex;
+    // 同批另一个更新也可能有正式行 ID，它是文件内的冲突，不能误作表内占用者。
+    const recordId =
+      error instanceof TaskFailure
+        ? matchedIds.get(index)
+        : conflictIndex === undefined
+          ? conflictId
+          : undefined;
+    const recordIds =
+      error instanceof MatchFailure ? error.rowIds : recordId ? [recordId] : undefined;
     return {
       row,
       ...(matchValue !== undefined && { matchValue }),
       column: columnNames.get(id) ?? id,
       code: error.code,
       reason: error.message,
+      ...(value !== undefined && { value }),
+      ...(recordIds && { records: recordIds.map(occupant) }),
+      ...(other !== undefined && { line: inputs[other].row }),
+      ...(error instanceof TaskFailure && error.claim && { claim: error.claim }),
     };
   };
-  const issues = problems
-    .sort((a, b) => a.index - b.index)
-    .map(({ index, error }) => location(index, error));
+  const issues = problems.sort((a, b) => a.index - b.index).map(location);
   const skippedCells = valid.flatMap(item =>
-    item.protectedCells.map(error => location(item.index, error))
+    item.protectedCells.map(error => location({ index: item.index, error }))
   );
   const approvals = new Set(
     [...issues, ...skippedCells]
@@ -215,7 +262,7 @@ export function preflightRows(
       approvalRequiredCount: approvals.size,
       ...(skippedCells.length && { skippedCells }),
       ...(field && {
-        matchedCount,
+        matchedCount: matchedIds.size,
         changedCount: valid.filter(item => item.plan.change.kind === 'set' && item.changed).length,
         ...overwrittenCells(runtime, table, layout, inputs, valid),
       }),

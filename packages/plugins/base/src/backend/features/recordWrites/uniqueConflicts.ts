@@ -5,9 +5,16 @@ import type { BaseRowsFor } from '../rowWindow/runtime';
 import { recordTitle, titleField } from '../rowWindow/relationTitles';
 
 /** 占用这个值的记录；单格写入把它交给界面，由界面按语言写说明并提供打开入口。 */
-export function uniqueOccupant(records: SemanticRecordPort, layout: BaseLayout, conflictId: string) {
+export function uniqueOccupant(
+  records: SemanticRecordPort,
+  layout: BaseLayout,
+  conflictId: string
+) {
   const row = records.read(conflictId);
-  return { rowId: conflictId, title: (row && recordTitle(row, titleField(layout.columns))) ?? null };
+  return {
+    rowId: conflictId,
+    title: (row && recordTitle(row, titleField(layout.columns))) ?? null,
+  };
 }
 
 export function uniqueMessage(
@@ -16,7 +23,13 @@ export function uniqueMessage(
   fieldId: string,
   conflictId: string
 ) {
-  const { title } = uniqueOccupant(records, layout, conflictId);
+  return occupiedMessage(layout, fieldId, uniqueOccupant(records, layout, conflictId));
+}
+function occupiedMessage(
+  layout: BaseLayout,
+  fieldId: string,
+  { rowId: conflictId, title }: ReturnType<typeof uniqueOccupant>
+) {
   const label = layout.columns.find(c => c.columnId === fieldId)?.label ?? fieldId;
   return `该值已用于“${title ?? '未命名记录'}”（记录 ID ${conflictId}），列“${label}”不允许重复。`;
 }
@@ -41,7 +54,8 @@ export function uniqueIssues(
   table: string,
   layout: BaseLayout,
   changes: readonly SemanticRecordChange[],
-  matchedField?: string
+  matchedField?: string,
+  occupant = (id: string) => uniqueOccupant(runtime.access.records, layout, id)
 ) {
   const issues: UniqueIssue[] = [];
   const { records } = runtime.access;
@@ -91,7 +105,7 @@ export function uniqueIssues(
             rowId,
             fieldId,
             conflictId: hit.owner.id,
-            message: uniqueMessage(records, layout, fieldId, hit.owner.id),
+            message: occupiedMessage(layout, fieldId, occupant(hit.owner.id)),
           });
         return;
       }

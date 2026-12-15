@@ -1,3 +1,4 @@
+import type { BaseGridTaskHandler } from '../../../../shared/definitions/tasks';
 import type { BaseColumnRole } from '../../../../shared/definitions/taskColumns';
 import { titleField } from '../../rowWindow/relationTitles';
 import type { BaseColumn } from '../../baseDocument/layout';
@@ -6,7 +7,8 @@ export class TaskFailure extends Error {
     readonly code: string,
     message: string,
     /** 违反规则的那一列；成批写入和 CSV 预检据此指出是哪一列。 */
-    readonly fieldId?: string
+    readonly fieldId?: string,
+    readonly claim?: BaseGridTaskHandler
   ) {
     super(message);
   }

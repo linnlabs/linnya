@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { taskRow } from '../tasks/messages';
 import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
 import { CSV_CREATE_TYPES, CSV_PERCENT_READINGS } from '../../definitions/csv';
 import type { BaseCsvPreview, BaseCsvImportRequest } from '../../definitions/csv';
@@ -10,6 +11,7 @@ export const csvCreateTypes = z.record(z.string().min(1), z.enum(CSV_CREATE_TYPE
 export const csvPercentPlain = z.record(z.string().min(1), z.enum(CSV_PERCENT_READINGS));
 const source = container.extend({
   text: z.string(),
+  match: z.string().min(1).optional(),
   fields: csvFields.optional(),
   createTypes: csvCreateTypes.optional(),
   percentPlain: csvPercentPlain.optional(),
@@ -35,12 +37,20 @@ export const csvMessage = z.discriminatedUnion('op', [
   source.extend({ op: z.literal('preview') }),
   importRequest.extend({ op: z.literal('import') }),
 ]);
-export const skippedRow = z.object({
+const csvIssue = z.object({
   row: z.int(),
   reason: z.string(),
   matchValue: z.union([z.string(), z.number()]).optional(),
+  column: z.string(),
+  code: z.string().optional(),
+  value: z.string().optional(),
+  records: z.array(z.object({ rowId: z.string(), title: z.string().nullable() })).optional(),
+  line: z.int().optional(),
+  claim: taskRow.shape.handler,
 });
-const csvIssue = skippedRow.extend({ column: z.string(), code: z.string().optional() });
+export const skippedRow = csvIssue.partial({ column: true }).extend({
+  issues: z.array(csvIssue).optional(),
+});
 const cellLocation = z.object({
   row: z.int(),
   matchValue: z.union([z.string(), z.number()]),
@@ -61,7 +71,12 @@ export const syncReceipt = z.object({
 export const csvPreview = syncReceipt.extend({
   revision: z.number(),
   targets: z.array(
-    z.object({ fieldId: z.string(), label: z.string(), type: z.enum(BASE_COLUMN_TYPE_IDS) })
+    z.object({
+      fieldId: z.string(),
+      label: z.string(),
+      type: z.enum(BASE_COLUMN_TYPE_IDS),
+      unique: z.boolean().optional(),
+    })
   ),
   count: z.number(),
   columns: z.array(
@@ -75,6 +90,7 @@ export const csvPreview = syncReceipt.extend({
   ),
   sample: z.array(z.array(z.string())),
   invalidCells: z.number(),
+  issuesTotal: z.int().optional(),
   updatedCount: z.int().optional(),
   createdCount: z.int().optional(),
   issues: z.array(csvIssue),
