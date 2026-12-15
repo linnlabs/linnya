@@ -30,6 +30,11 @@ export interface CanvasSurfaceOptions {
   readonly descriptionId?: string;
   /** 页面上浮在舞台四边的界面此刻盖住多少；不给时视为没有浮层（例如测试里的裸舞台）。 */
   readonly readChromeInsets?: () => CanvasViewportInsets;
+  /**
+   * 顶部命令条与底栏挂入 DOM 后兑现的信号；首次打开且无记忆视角时等它就位再测遮挡并首次装入卡片，
+   * 保证首帧即落在与“适应视图”相同的位置，不先错位再跳。不给时立即装入。
+   */
+  readonly chromeReady?: Promise<void>;
 }
 export interface CanvasSurfacePorts {
   readonly document: CanvasDocumentPort;

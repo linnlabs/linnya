@@ -123,7 +123,12 @@ async function assembleCanvasSurface(
     bindings,
     viewport,
   });
-  const closeViewMemory = await openCanvasSurfaceAtRememberedView({ options, base, rendering });
+  const closeViewMemory = await openCanvasSurfaceAtRememberedView({
+    options,
+    base,
+    rendering,
+    isApplyingOpeningCamera: bindings.isApplyingOpeningCamera,
+  });
   const destroy = () => {
     closeViewMemory();
     dispose();

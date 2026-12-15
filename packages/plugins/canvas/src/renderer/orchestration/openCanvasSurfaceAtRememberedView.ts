@@ -10,6 +10,7 @@ export async function openCanvasSurfaceAtRememberedView({
   options,
   base,
   rendering,
+  isApplyingOpeningCamera,
 }: CanvasSurfaceViewMemoryOptions): Promise<() => void> {
   const { session, state, report, readAppearance } = base;
   const { kernel } = rendering;
@@ -26,7 +27,13 @@ export async function openCanvasSurfaceAtRememberedView({
   } catch (failure) {
     report(failure);
   }
-  const stopRemembering = watch(state.camera, camera => viewMemory.remember(camera));
+  const stopRemembering = watch(
+    state.camera,
+    camera => {
+      if (!isApplyingOpeningCamera?.()) viewMemory.remember(camera);
+    },
+    { flush: 'sync' }
+  );
   return () => {
     stopRemembering();
     viewMemory.flush();
