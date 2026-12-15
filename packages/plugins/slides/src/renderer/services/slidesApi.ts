@@ -5,7 +5,6 @@ import {
   SlidesCopyObjectsSchema,
   SlidesImportImageSchema,
   SlidesSourceSlicesSchema,
-  SlidesTemplateImportSchema,
   SlidesApprovedPaletteSchema,
   SlidesNodePayloadSchema,
 } from '@plugin/slides/shared/ipcCommands';
@@ -50,8 +49,6 @@ import type {
   PresentationInfo,
   PptSourceSliceTargetInput,
   PptSourceSlicesOutput,
-  TemplateSummary,
-  TemplateSpec,
 } from '../types/api';
 
 
@@ -177,21 +174,4 @@ export const slidesApi = {
     );
   },
 
-  /** 列出所有模板 */
-  async listTemplates(): Promise<TemplateSummary[]> {
-    return invokeSlidesIpc<TemplateSummary[]>(SLIDES_IPC.templatesList, {});
-  },
-
-  /** 导入模板（通过 plugin IPC 传输 ArrayBuffer） */
-  async importTemplate(file: File, name: string, description?: string): Promise<TemplateSpec> {
-    return invokeSlidesIpc<TemplateSpec>(
-      SLIDES_IPC.templateImport,
-      parseSlidesCommand(SlidesTemplateImportSchema, {
-        fileName: file.name,
-        name,
-        ...(description ? { description } : {}),
-        buffer: await file.arrayBuffer(),
-      })
-    );
-  },
 };
