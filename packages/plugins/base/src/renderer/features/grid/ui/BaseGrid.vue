@@ -426,7 +426,7 @@ function openUniqueConflictRecord(): void {
 
 const {
   internalAddPopover, effectiveInsertIndicator, effectiveAddColumnActive, requestAddOrInsertColumn,
-  handleHeaderAddColumn, closeInternalAddPopover, submitInternalAddPopover,
+  handleHeaderAddColumn, closeInternalAddPopover, submitInternalAddPopover, handleTaskTypeChange,
 } = useGridAddColumn({
   get table() { return props.table; },
   get translate() { return props.translate; },
@@ -709,7 +709,9 @@ const bottomOverlayContent = computed(() => {
       :similar-name="internalAddPopover.similarName"
       :default-target-table-id="props.table.containerId"
       :task-holders="taskHolders"
+      :has-records="internalAddPopover.hasRecords"
       :translate="translate"
+      @update:task-type="kind => void handleTaskTypeChange(kind)"
       @close="closeInternalAddPopover"
       @submit="payload => void submitInternalAddPopover(payload)"
     />

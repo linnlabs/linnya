@@ -1,4 +1,6 @@
 import { computed, getCurrentInstance, shallowRef } from 'vue';
+import type { BaseTaskColumnType } from '@plugin/base/shared';
+import { countTableRows } from '../../rowWindowTransport';
 import type { BaseGridTableSource } from '../definitions/gridTypes';
 import {
   formatGridMessage,
@@ -32,6 +34,8 @@ export function useGridAddColumn(options: {
     readonly busy: boolean;
     readonly error: string | null;
     readonly similarName: string | null;
+    /** 表里已有记录；选中任务状态后才数，未数前按没有处理。 */
+    readonly hasRecords: boolean;
   } | null>(null);
 
   const effectiveInsertIndicator = computed(() => {
@@ -68,11 +72,36 @@ export function useGridAddColumn(options: {
       busy: false,
       error: null,
       similarName: null,
+      hasRecords: false,
     };
   }
 
   function handleHeaderAddColumn(anchorEl: HTMLElement): void {
     requestAddOrInsertColumn({ anchorEl, fromHeader: true });
+  }
+
+  /**
+   * 选中任务状态时数一次整张表，不套视图筛选：被筛掉的旧记录同样会是空状态。
+   * 已有记录时表单说明旧记录要设为待办才能领取。
+   */
+  async function handleTaskTypeChange(taskType: BaseTaskColumnType | null): Promise<void> {
+    const opened = internalAddPopover.value;
+    if (!opened || taskType !== 'task_status') return;
+    try {
+      const count = await countTableRows({ containerId: options.table.containerId, sorts: [] });
+      const current = internalAddPopover.value;
+      if (current?.anchorEl === opened.anchorEl) internalAddPopover.value = { ...current, hasRecords: count > 0 };
+    } catch (error) {
+      const current = internalAddPopover.value;
+      if (current?.anchorEl !== opened.anchorEl) return;
+      internalAddPopover.value = {
+        ...current,
+        error:
+          error instanceof Error
+            ? resolveGridText(options.translate, error.message)
+            : formatGridMessage(options.translate, 'base.grid.column.operationsUnavailable'),
+      };
+    }
   }
 
   function closeInternalAddPopover(): void {
@@ -133,5 +162,6 @@ export function useGridAddColumn(options: {
     handleHeaderAddColumn,
     closeInternalAddPopover,
     submitInternalAddPopover,
+    handleTaskTypeChange,
   };
 }

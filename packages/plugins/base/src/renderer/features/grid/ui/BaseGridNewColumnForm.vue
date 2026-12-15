@@ -85,6 +85,8 @@ const props = withDefaults(
     initialType?: BaseColumnTypeId;
     /** 本表已有的任务列（种类 → 列名），类型菜单据此置灰。 */
     taskHolders?: ReadonlyMap<BaseTaskColumnType, string>;
+    /** 表里已有记录（按整张表，不套视图筛选）。选任务状态后由宿主数出来再传入。 */
+    hasRecords?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
@@ -96,12 +98,15 @@ const props = withDefaults(
     defaultTargetTableId: '',
     initialType: 'text',
     taskHolders: () => new Map(),
+    hasRecords: false,
     translate: defaultGridMessageTranslate,
   }
 );
 
 const emit = defineEmits<{
   'update:type': [type: BaseColumnTypeId];
+  /** 宿主据此在选中任务状态时数表里有没有记录。 */
+  'update:taskType': [taskType: BaseTaskColumnType | null];
   submit: [payload: BaseGridNewColumnSubmitPayload];
   layoutChange: [];
 }>();
@@ -249,6 +254,7 @@ function selectColumnType(kind: GridColumnKind): void {
   const taskChanged = nextTask !== taskType.value;
   taskType.value = nextTask;
   if (taskChanged) {
+    emit('update:taskType', nextTask);
     companions.value =
       nextTask === 'task_status' && !props.taskHolders.has('task_status')
         ? TASK_COMPANION_DEFAULTS.filter(companion => !props.taskHolders.has(companion))
@@ -429,6 +435,14 @@ defineExpose({
     <p class="base-grid__new-col-hint" data-new-col-task-hint="true">{{ taskDescription }}</p>
     <p v-if="taskType === 'task_status'" class="base-grid__new-col-hint" data-new-col-status-defaults="true">
       {{ tGrid('base.grid.taskColumn.statusDefaults') }}
+    </p>
+    <!-- 旧记录不自动填成待办，否则 Agent 会马上能领取全部旧记录；这里说明要怎样才能领取。 -->
+    <p
+      v-if="showCompanions && hasRecords"
+      class="base-grid__new-col-hint"
+      data-new-col-existing-records="true"
+    >
+      {{ tGrid('base.grid.taskColumn.existingRecords') }}
     </p>
     <p v-if="showNoStatusHint" class="base-grid__new-col-hint" data-new-col-no-status="true">
       {{ tGrid('base.grid.taskColumn.noStatus') }}

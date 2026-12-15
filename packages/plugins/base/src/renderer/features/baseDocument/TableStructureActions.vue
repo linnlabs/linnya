@@ -21,6 +21,8 @@ const {
   error,
   clearError,
   type,
+  taskType,
+  hasRecords,
   tables,
   anchorEl,
   placement,
@@ -49,9 +51,11 @@ defineExpose({ start, addRow, insertIndicator, addColumnActive, open, error, cle
     :default-target-table-id="table.containerId"
     :relation-tables="tables"
     :task-holders="taskHolders"
+    :has-records="hasRecords"
     :translate="translate"
     @close="close"
     @update:type="type = $event"
+    @update:task-type="taskType = $event"
     @submit="addColumn"
   />
 </template>

@@ -25,6 +25,7 @@ export const TASK_COLUMN_MESSAGES_ZH = {
   'base.grid.taskColumn.added': '已添加：{column}',
   'base.grid.taskColumn.createOnly': '仅可在新建列时选择',
   'base.grid.taskColumn.companionsLabel': '同时添加',
+  'base.grid.taskColumn.existingRecords': '已有记录的任务状态为空，设为“待办”后 Agent 才能领取。',
   'base.grid.taskColumn.statusDefaults':
     '默认选项：待分诊、待办、进行中、待审核、已完成、已取消。创建后可在列设置中修改。',
   'base.grid.taskColumn.createCount': '创建 {count} 列',
@@ -77,6 +78,8 @@ export const TASK_COLUMN_MESSAGES_EN: Readonly<Record<keyof typeof TASK_COLUMN_M
   'base.grid.taskColumn.added': 'Added: {column}',
   'base.grid.taskColumn.createOnly': 'Available only when adding a column',
   'base.grid.taskColumn.companionsLabel': 'Also add',
+  'base.grid.taskColumn.existingRecords':
+    'Existing records start with an empty task status. Agents can claim them after you set them to “To do”.',
   'base.grid.taskColumn.statusDefaults':
     'Default options: Triage, To do, In progress, In review, Done, Canceled. They can be changed in the column settings after creation.',
   'base.grid.taskColumn.createCount': 'Create {count} columns',

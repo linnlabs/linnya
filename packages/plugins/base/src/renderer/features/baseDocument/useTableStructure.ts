@@ -11,7 +11,8 @@ import {
 } from '../grid';
 import type { BaseCommandReceipt } from '../../../shared/definitions/view';
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
-import { appendTableRow, readRelationTables } from '../rowWindowTransport';
+import type { BaseTaskColumnType } from '../../../shared/definitions/taskColumns';
+import { appendTableRow, countTableRows, readRelationTables } from '../rowWindowTransport';
 
 export function useTableStructure(
   current: () => BaseGridTableSource,
@@ -22,6 +23,9 @@ export function useTableStructure(
     busy = ref(false),
     error = ref('');
   const type = ref<BaseColumnTypeId>('text');
+  const taskType = ref<BaseTaskColumnType | null>(null);
+  /** 表里已有记录；选中任务状态后才数，未数前按没有处理。 */
+  const hasRecords = ref(false);
   const tables = ref<readonly { id: string; name: string }[]>([]);
   const anchorEl = shallowRef<HTMLElement | null>(null);
   const placement = shallowRef<BaseGridNewColumnPlacement | null>(null);
@@ -54,6 +58,8 @@ export function useTableStructure(
       return;
     }
     type.value = 'text';
+    taskType.value = null;
+    hasRecords.value = false;
     error.value = '';
     similarName.value = undefined;
     anchorEl.value = nextAnchor;
@@ -71,6 +77,20 @@ export function useTableStructure(
       // “不限目标”由选择器自己补在末尾，这里只给本项目的表。
       const list = await readRelationTables(current().containerId);
       if (active) tables.value = list;
+    } catch (e) {
+      if (active) error.value = errorToString(e);
+    }
+  });
+  // 选中任务状态时数一次整张表，不套视图筛选：被筛掉的旧记录同样会是空状态。
+  watch(taskType, async (kind, _, onCleanup) => {
+    if (kind !== 'task_status') return;
+    let active = true;
+    onCleanup(() => {
+      active = false;
+    });
+    try {
+      const count = await countTableRows({ containerId: current().containerId, sorts: [] });
+      if (active) hasRecords.value = count > 0;
     } catch (e) {
       if (active) error.value = errorToString(e);
     }
@@ -147,6 +167,8 @@ export function useTableStructure(
     error,
     clearError,
     type,
+    taskType,
+    hasRecords,
     tables,
     anchorEl,
     placement,

@@ -53,6 +53,7 @@ const props = withDefaults(
     initialType?: BaseColumnTypeId;
     /** 本表已有的任务列（种类 → 列名），类型菜单据此置灰。 */
     taskHolders?: ReadonlyMap<BaseTaskColumnType, string>;
+    hasRecords?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
@@ -65,6 +66,7 @@ const props = withDefaults(
     defaultTargetTableId: '',
     initialType: 'text',
     taskHolders: () => new Map(),
+    hasRecords: false,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -72,6 +74,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: [];
   'update:type': [type: BaseColumnTypeId];
+  'update:taskType': [taskType: BaseTaskColumnType | null];
   submit: [payload: BaseGridNewColumnSubmitPayload];
 }>();
 
@@ -198,8 +201,10 @@ useEscapeLayer({
           :default-target-table-id="defaultTargetTableId"
           :initial-type="initialType"
           :task-holders="taskHolders"
+          :has-records="hasRecords"
           :translate="translate"
           @update:type="emit('update:type', $event)"
+          @update:task-type="emit('update:taskType', $event)"
           @submit="emit('submit', $event)"
           @layout-change="updatePosition"
         />
@@ -256,8 +261,10 @@ useEscapeLayer({
         :default-target-table-id="defaultTargetTableId"
         :initial-type="initialType"
         :task-holders="taskHolders"
+        :has-records="hasRecords"
         :translate="translate"
         @update:type="emit('update:type', $event)"
+        @update:task-type="emit('update:taskType', $event)"
         @submit="emit('submit', $event)"
       />
     </div>

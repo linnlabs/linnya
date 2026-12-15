@@ -487,12 +487,19 @@ describe('BaseGridNewColumnPopover (task columns)', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const submitted: BaseGridNewColumnSubmitPayload[] = [];
+    const taskTypes: (BaseTaskColumnType | null)[] = [];
+    // 宿主选中任务状态后才数记录，这里由测试按需改。
+    const hasRecords = ref(false);
     const app = createApp({
       setup: () => () =>
         h(BaseGridNewColumnPopover, {
           visible: true,
           anchorEl: null,
           taskHolders,
+          hasRecords: hasRecords.value,
+          'onUpdate:taskType': (kind: BaseTaskColumnType | null) => {
+            taskTypes.push(kind);
+          },
           onSubmit: payload => {
             submitted.push(payload);
           },
@@ -511,6 +518,8 @@ describe('BaseGridNewColumnPopover (task columns)', () => {
     return {
       scope,
       submitted,
+      taskTypes,
+      hasRecords,
       submit,
       dispose: () => {
         app.unmount();
@@ -545,6 +554,13 @@ describe('BaseGridNewColumnPopover (task columns)', () => {
         ['task_acceptance', false],
       ]);
       expect(view.submit().textContent?.trim()).toBe('创建 5 列');
+      // 宿主据此去数表里有没有记录；没有记录时不出说明，有记录时说明旧记录的状态为空。
+      expect(view.taskTypes).toEqual(['task_status']);
+      const existingNote = () => view.scope.querySelector('[data-new-col-existing-records="true"]');
+      expect(existingNote()).toBeNull();
+      view.hasRecords.value = true;
+      await nextTick();
+      expect(existingNote()?.textContent?.trim()).toBe('已有记录的任务状态为空，设为“待办”后 Agent 才能领取。');
 
       // 去掉截止日期、加上产出，按菜单里的先后提交。
       view.scope.querySelector<HTMLInputElement>('[data-new-col-companion="task_due"] input')?.click();
