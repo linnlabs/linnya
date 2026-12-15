@@ -14,7 +14,7 @@
 
 验证使用 `__tests__/embeddedMarkdown.integration.test.ts`，覆盖独立表面互不污染、真实 Markdown 往返、非法替换保护、只读与编辑切换。Host facade 的 provider、浏览器 protocol shim 与外部模块映射必须一起维护。
 
-异步插图可调用 `captureInsertion()` 保存一个随正文事务映射的插入锚点，准备完成后一次插入结构化节点。替换正文或销毁表面会取消未完成锚点，不能把迟到的图片插入下一份文档。`insertContent` 与锚点插入都先做同源严格 schema 校验。`resolveImageSource` 只把持久 src 投影为临时可显示地址，NodeView 不改 JSON；图片身份继续由调用方的资产归属与提交事务拥有。
+异步插图可调用 `captureInsertion(point?)` 保存一个随正文事务映射的插入锚点，准备完成后一次插入结构化节点。传入视口坐标（如外部拖放落点）时按 ProseMirror `posAtCoords` 定位纯插入点，不覆盖当前选区，落在编辑器内边距或正文下方空白时落到文首/文末或同行内沿；未传坐标或坐标不可映射时沿用当前选区书签。替换正文或销毁表面会取消未完成锚点，不能把迟到的图片插入下一份文档。`insertContent` 与锚点插入都先做同源严格 schema 校验。`resolveImageSource` 只把持久 src 投影为临时可显示地址，NodeView 不改 JSON；图片身份继续由调用方的资产归属与提交事务拥有。
 
 外层视口可通过可选`onNavigate`接收正文内捏合/Cmd滚轮与空格/中键拖动意图。普通滚动停留在正文内，拖动不转移焦点或结束编辑。Space正常输入立即发生；仅在真实拖动达到3屏幕像素时，把这次按住Space产生的事务步骤映射穿过后续输入后反转，不调用全局undo、不替换整个文档、不延迟键盘输入。重复Space、替换选区和Markdown输入规则属于该次输入；平移开始后，本次仍按住的Space默认输入被取消，直到Space松开，先松鼠标也不恢复重复输入。未达到拖动阈值的长按仍正常输入；IME开始、切卡、只读切换与销毁会释放临时手势。
 

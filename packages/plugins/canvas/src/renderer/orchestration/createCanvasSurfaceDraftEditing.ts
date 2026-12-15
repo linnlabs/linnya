@@ -35,8 +35,8 @@ function createLazyCanvasEditor(create: () => EmbeddedMarkdownEditor): EmbeddedM
     insertContent(content) {
       ensure()?.insertContent(content);
     },
-    captureInsertion() {
-      return ensure()?.captureInsertion() ?? { insert: () => false, cancel: () => undefined };
+    captureInsertion(point) {
+      return ensure()?.captureInsertion(point) ?? { insert: () => false, cancel: () => undefined };
     },
     setEditable(next) {
       editableState = next;
