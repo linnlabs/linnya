@@ -105,6 +105,11 @@ describe('CitationKbTab empty state', () => {
     expect(getEmptyText()).toBe(EDITOR_MESSAGE_FALLBACKS['editor.citation.kb.pressEnterToSearch'])
     expect(searchMocks.searchInMultipleKbs).not.toHaveBeenCalled()
 
+    // 拼音选字时的回车只上屏，不检索。
+    getInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }))
+    await nextTick()
+    expect(searchMocks.searchInMultipleKbs).not.toHaveBeenCalled()
+
     getInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await vi.waitFor(() => {
       expect(searchMocks.searchInMultipleKbs).toHaveBeenCalledTimes(1)

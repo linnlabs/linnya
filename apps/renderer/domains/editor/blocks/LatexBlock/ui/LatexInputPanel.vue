@@ -12,7 +12,7 @@
       v-if="latexStore.isPanelVisible"
       class="latex-input-panel"
       :style="panelStyle"
-      @keydown.esc.prevent="handleCancel"
+      @keydown.esc="handleEscapeKey"
     >
       <div class="latex-panel-main-content">
         <textarea
@@ -107,7 +107,16 @@ const handleInsertSymbol = (symbolData) => {
   });
 };
 
+const handleEscapeKey = (event) => {
+  // 拼音选字时按 Esc 是取消候选，不是放弃公式。
+  if (event.isComposing) return;
+  event.preventDefault();
+  handleCancel();
+};
+
 const handleEnterKey = (event) => {
+  // 组字中的回车是上屏，这时提交会丢掉正在输入的文字。
+  if (event.isComposing) return;
   if (!event.shiftKey) {
     // 只按了 Enter：阻止默认换行并提交
     event.preventDefault(); 

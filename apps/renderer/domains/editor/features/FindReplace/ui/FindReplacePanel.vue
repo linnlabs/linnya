@@ -14,7 +14,7 @@
     <div
       class="find-replace-panel"
       @keydown.stop
-      @keydown.escape.stop.prevent="handleClose"
+      @keydown.escape="handleEscapeKey"
     >
       <div class="find-replace-body">
         <!-- Search input -->
@@ -25,8 +25,8 @@
             type="text"
             class="find-replace-input"
             :placeholder="editorMessage('editor.findReplace.searchPlaceholder')"
-            @keydown.enter.exact.prevent="handleNext"
-            @keydown.enter.shift.exact.prevent="handlePrev"
+            @keydown.enter.exact="handleEnterKey($event, handleNext)"
+            @keydown.enter.shift.exact="handleEnterKey($event, handlePrev)"
           >
           <div class="find-replace-input-actions">
             <span class="find-replace-count">{{ displayPosition }}</span>
@@ -280,6 +280,19 @@ function keepSearchInputFocused() {
 }
 
 // Handlers
+// 拼音选字时的回车是上屏、Esc 是取消候选，都归输入法；组字中的文字还没写进查询词。
+function handleEnterKey(event, step) {
+  if (event.isComposing) return
+  event.preventDefault()
+  step()
+}
+
+function handleEscapeKey(event) {
+  if (event.isComposing) return
+  event.preventDefault()
+  handleClose()
+}
+
 function handleNext() {
   if (!hasMatches.value) return
   if (editor.value?.commands) {

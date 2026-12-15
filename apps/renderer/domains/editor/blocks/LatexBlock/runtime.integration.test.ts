@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from 'vue';
+import { createApp, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { Editor, Node } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
@@ -50,6 +50,34 @@ describe('公式编辑流程', () => {
       const input = host.querySelector('textarea');
       expect(document.activeElement).toBe(input);
       expect([input?.selectionStart, input?.selectionEnd]).toEqual([0, 1]);
+    } finally {
+      app.unmount();
+      host.remove();
+      surface.remove();
+    }
+  });
+
+  it('公式输入框组字时的回车和 Esc 不提交也不放弃', async () => {
+    const host = document.createElement('div');
+    const surface = document.createElement('div');
+    document.body.append(surface, host);
+    const pinia = createPinia();
+    const app = createApp(LatexInputPanel).use(pinia);
+    app.mount(host);
+    try {
+      const editor = new Editor({ extensions: [Document, Text, Paragraph, Formula] });
+      editors.push(editor);
+      const store = useLatexEditorStore(pinia);
+      store.showPanel('formula', 'x', surface, editor);
+      await nextTick();
+      const input = host.querySelector('textarea');
+      expect(input).not.toBeNull();
+
+      for (const key of ['Enter', 'Escape']) {
+        input?.dispatchEvent(new KeyboardEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true }));
+        await nextTick();
+        expect(store.isPanelVisible).toBe(true);
+      }
     } finally {
       app.unmount();
       host.remove();
