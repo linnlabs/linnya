@@ -8,7 +8,8 @@ repository = "https://github.com/linnlabs/linnya"
 
 [dependencies]
 wasm-bindgen = "0.2"
-pulldown-cmark = "0.13.0" # 或最新稳定版
+# CJK 强调与双波浪线闭合的版本选择和退出条件见 README。
+pulldown-cmark = { git = "https://github.com/pulldown-cmark/pulldown-cmark.git", rev = "92aeb745de81519b303f0bc9a6e30ccdf9912bd2" }
 serde = { version = "1.0", features = ["derive"] }
 serde-wasm-bindgen = { version = "0.6.0" } # 用于结构体到 JS 对象的转换
 js-sys = '0.3'
