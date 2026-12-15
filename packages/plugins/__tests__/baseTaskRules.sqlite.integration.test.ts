@@ -381,6 +381,43 @@ it('lists stranded rows one by one and lets a person put them back or return the
   expect(waiting().total).toBe(0);
 });
 
+// 负责人是用户时由用户自己执行，不经过领取和交付：不标卡住，也不因此列入待处理。
+it('does not flag or list tasks the user is doing as stranded', async ({ onTestFinished }) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const me = { kind: 'actor', actor: { kind: 'user', id: 'local' } } as const;
+  const external = { kind: 'actor', actor: { kind: 'external' } } as const;
+  const mineDoing = p.seed({ [p.roles.status]: p.doing, [p.roles.assignee]: me }),
+    mineReview = p.seed({ [p.roles.status]: p.review, [p.roles.assignee]: me }),
+    agentDoing = p.seed({ [p.roles.status]: p.doing, [p.roles.assignee]: external }),
+    nobodyReview = p.seed({ [p.roles.status]: p.review });
+  const all = () => readManagementWindow(p.db, p.projectId, p.records, 'all', 0, 50);
+  const flag = (id: string) => all().rows.find(r => r.rowId === id)?.stranded;
+  expect([flag(mineDoing), flag(mineReview), flag(agentDoing), flag(nobodyReview)]).toEqual([
+    null,
+    null,
+    'unclaimed',
+    'undelivered',
+  ]);
+  // 待审核本来就等人审核，与是否卡住无关；用户自己在做的进行中任务不列。
+  const waiting = readManagementWindow(p.db, p.projectId, p.records, 'waiting', 0, 50);
+  const expected = [mineReview, agentDoing, nobodyReview].sort();
+  expect(waiting.rows.map(r => r.rowId).sort()).toEqual(expected);
+  const listed = z
+    .object({ result: z.array(z.object({ rowId: z.string() }).passthrough()) })
+    .parse(await p.cli(['task', 'waiting']));
+  expect(listed.result.map(row => row.rowId).sort()).toEqual(expected);
+  // 写入回执用同一判断：把用户自己的任务同步为进行中不提示无人领取，指给外部执行者的照常提示。
+  const mineTodo = p.seed({ [p.roles.status]: p.todo, [p.roles.assignee]: me }),
+    agentTodo = p.seed({ [p.roles.status]: p.todo, [p.roles.assignee]: external });
+  const mineSynced = await p.cli(['write', 'set', p.table, mineTodo, revisionOf(p, mineTodo), p.roles.status, JSON.stringify(p.doing)]);
+  expect(mineSynced).toMatchObject({ ok: true });
+  expect(mineSynced.result).not.toHaveProperty('strandedTasks');
+  expect(
+    await p.cli(['write', 'set', p.table, agentTodo, revisionOf(p, agentTodo), p.roles.status, JSON.stringify(p.doing)])
+  ).toMatchObject({ ok: true, result: { strandedTasks: { doing: 1, review: 0 } } });
+});
+
 // 被引用卡片：普通表有状态列时显示状态；任务表只对依据、产出这类关系提示“此后未修改”。
 it('shows the source status on backlink cards and flags stale sources only for input and output relations', async ({
   onTestFinished,

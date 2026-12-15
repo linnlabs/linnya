@@ -59,7 +59,7 @@ export function assignedTo(value: SemanticRecordValue | undefined) {
 }
 /**
  * 等人处理的任务：待审核、退回给人的待办，以及进行中却没有对话领取的行。
- * 最后一种只有人能放回待办或改状态，不列在这里就只能切到“全部”或“进行中”才看得到。
+ * 最后一种只有人能移回待办或改状态，不列在这里就只能切到“全部”或“进行中”才看得到。
  */
 export function waitingForUser(
   category: string | null | undefined,
@@ -70,15 +70,20 @@ export function waitingForUser(
   return (
     category === 'review' ||
     (category === 'todo' && assignee?.kind === 'user' && reviewAction === 'return') ||
-    strandedKind(category, claimed, true) === 'unclaimed'
+    strandedKind(category, claimed, true, assignee) === 'unclaimed'
   );
 }
-/** 手动改格和外部同步只更新状态。项目窗口与写入回执按相同的领取、交付事实标记行。 */
+/**
+ * 手动改格和外部同步只更新状态。项目窗口、待处理列表与写入回执按相同的领取、交付事实标记行。
+ * 负责人是用户时由用户自己执行，不经过领取和交付，两种标记都不适用。
+ */
 export function strandedKind(
   category: string | null | undefined,
   claimed: boolean,
-  delivered: boolean
+  delivered: boolean,
+  assignee: ReturnType<typeof assignedTo>
 ): 'unclaimed' | 'undelivered' | null {
+  if (assignee?.kind === 'user') return null;
   if (category === 'doing' && !claimed) return 'unclaimed';
   if (category === 'review' && !delivered) return 'undelivered';
   return null;
@@ -256,7 +261,12 @@ export function registrationOption(bindings: TaskBindings) {
 export interface AgentWritePlan {
   change: SemanticRecordChange;
   /** 没写状态时省略。未分类的选项也属于显式写入，需覆盖同批前一次的提示。 */
-  status?: { category: SemanticSelectOption['category']; claimed: boolean };
+  status?: {
+    category: SemanticSelectOption['category'];
+    claimed: boolean;
+    /** 写入后的负责人：本次写了就取新值，否则沿用记录原值。 */
+    assignee: ReturnType<typeof assignedTo>;
+  };
   release?: { conversation: string; line: string; table: string };
 }
 
@@ -327,11 +337,16 @@ export function guardAgentWrite(
       '本表设有验收列，仅用户可将任务改为已完成。请使用 task submit 交付后等待审核。',
       status.columnId
     );
+  const assigneeColumn = bindings.roles.assignee;
   const plan: AgentWritePlan = {
     change,
     status: {
       category: next.category,
       claimed: !!current?.claimedByConversationId && next.category === 'doing',
+      assignee:
+        assigneeColumn && providedCell(change, assigneeColumn.columnId)
+          ? assignedTo(change.cells[assigneeColumn.columnId]?.value ?? undefined)
+          : assignedTo(current ? fieldValue(current, assigneeColumn) : undefined),
     },
   };
   if (current?.claimedByConversationId) {

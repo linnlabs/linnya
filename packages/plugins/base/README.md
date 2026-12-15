@@ -284,7 +284,7 @@ Agent 自己动手的任务一律用 `task claim` 领取、用 `task submit` 交
 
 登记时未填状态，默认取待办类别中第一个待分诊选项，没有就取第一个待办选项。复制行和关联新建仍从待办开始。更新时省略状态保留原值，显式清空任务状态会收到 `task_action_required`。状态列不允许 Agent 编辑时，显式写入返回 `agent_edit_disabled`，仍可使用任务命令。其他任务列的可写性同样由[列权限](#列权限)决定。
 
-直接改格不产生领取、交付、验收结论。持有任务的执行线在进行中类别内换选项保留领取，离开时在同一事务结束领取。直接改待审核也会结束领取，不会补交付记录。成功回执仅在本次写入涉及无人领取的进行中或无交付记录的待审核行时，附 `result.strandedTasks`，其中 `doing`、`review` 分别为两类行数，`message` 说明领取和交付命令。`write set-column` 的 `result` 是逐行数组，`strandedTasks` 与它同层。提示不影响成功退出码 0。CSV 预检和导入只统计可导入的行。
+直接改格不产生领取、交付、验收结论。持有任务的执行线在进行中类别内换选项保留领取，离开时在同一事务结束领取。直接改待审核也会结束领取，不会补交付记录。成功回执仅在本次写入涉及无人领取的进行中或无交付记录的待审核行（负责人是用户的行除外）时，附 `result.strandedTasks`，其中 `doing`、`review` 分别为两类行数，`message` 说明领取和交付命令。`write set-column` 的 `result` 是逐行数组，`strandedTasks` 与它同层。提示不影响成功退出码 0。CSV 预检和导入只统计可导入的行。
 
 其他对话已领取的记录仅可修改任务说明和普通列。修改其他任务列返回 `already_claimed` 和 `fieldId`。规则见 [taskRules.ts](./src/backend/features/tasks/functions/taskRules.ts)。重复同步时，已领取记录中未变更的任务单元格以及已通过记录中未变更的完成状态会从写入中移除，来源保持不变。任务说明更新后，领取者交付时会收到 `revision_conflict`，应重新读取并按最新版本交付。
 
@@ -422,7 +422,7 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 ### 项目任务窗口
 
-概览页通过 `base:project-management` 传 `{ op: 'window', projectId, filter, start, limit }`，收到 `{ start, total, rows }`。`start` 从零起，`limit` 为 1–500；超出末尾返回总数和空数组。`filter` 支持 `all`、`waiting`、`todo`、`doing`、`review`、`done`、`canceled`。按表 ID、表内手动行序排列，行沿用整页的任务字段。每行的 `stranded` 标出缺少领取或交付记录的行：`unclaimed` 是进行中却没有领取者，`undelivered` 是待审核却没有交付记录，正常为 `null`；判断与状态写入和改为任务状态时的提示共用 `strandedKind`。`waiting` 与命令行 `task waiting` 共用 `waitingForUser`：待审核行、退回给用户的待办，以及无人领取的进行中行都算等人处理，后者只有人能移回待办或改状态。界面把这两种标记放在任务名后面，任务名可截断，标记不收缩。`op: 'tables'` 单独读取表汇总，`op: 'count'` 读取待处理数。现有项目变化订阅使窗口失效，刷新时使用原筛选和起始行号。各次调用分别读取一份数据库快照。
+概览页通过 `base:project-management` 传 `{ op: 'window', projectId, filter, start, limit }`，收到 `{ start, total, rows }`。`start` 从零起，`limit` 为 1–500；超出末尾返回总数和空数组。`filter` 支持 `all`、`waiting`、`todo`、`doing`、`review`、`done`、`canceled`。按表 ID、表内手动行序排列，行沿用整页的任务字段。每行的 `stranded` 标出缺少领取或交付记录的行：`unclaimed` 是进行中却没有领取者，`undelivered` 是待审核却没有交付记录，正常为 `null`；负责人是用户的行由用户自己执行，不经过领取和交付，两种标记都不加。判断与状态写入和改为任务状态时的提示共用 `strandedKind`。`waiting` 与命令行 `task waiting` 共用 `waitingForUser`：待审核行、退回给用户的待办，以及无人领取的进行中行都算等人处理，后者只有人能移回待办或改状态。界面把这两种标记放在任务名后面，任务名可截断，标记不收缩。`op: 'tables'` 单独读取表汇总，`op: 'count'` 读取待处理数。现有项目变化订阅使窗口失效，刷新时使用原筛选和起始行号。各次调用分别读取一份数据库快照。
 
 ### 视图顺序与行高
 

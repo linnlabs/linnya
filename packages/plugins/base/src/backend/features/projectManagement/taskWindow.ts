@@ -118,7 +118,7 @@ function tableTasks(
         assignee: actor,
         due: typeof due === 'string' ? due : null,
         // 同步外部状态不会自动产生领取或交付。这里与写入回执使用同一判断。
-        stranded: strandedKind(category, !!row.claimedByConversationId, notes.has(row.id)),
+        stranded: strandedKind(category, !!row.claimedByConversationId, notes.has(row.id), actor),
       };
     });
   }

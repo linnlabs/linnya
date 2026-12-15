@@ -1,10 +1,14 @@
-import type { SemanticRecordPort, SemanticRecordQuery } from '@plugin/backend/semanticRecords';
+import type {
+  SemanticRecord,
+  SemanticRecordPort,
+  SemanticRecordQuery,
+} from '@plugin/backend/semanticRecords';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { BaseStrandedTasks } from '../../../shared/definitions/columnOperations';
 import { scanRecordPages } from '../rowWindow/scanRecords';
 import type { TaskBindings } from './functions/resolveTaskBindings';
 import { submissionNotes } from './handoffs';
-import { strandedKind, type AgentWritePlan } from './functions/taskRules';
+import { assignedTo, fieldValue, strandedKind, type AgentWritePlan } from './functions/taskRules';
 
 function notice(doing: number, review: number): BaseStrandedTasks | null {
   if (!doing && !review) return null;
@@ -25,7 +29,7 @@ export function taskWriteSummary(db: PluginSqliteDatabasePort, table: string) {
     review = new Set<string>();
   function add({ change, status }: AgentWritePlan) {
     if (!status && change.kind !== 'trash') return;
-    const kind = strandedKind(status?.category, !!status?.claimed, false);
+    const kind = strandedKind(status?.category, !!status?.claimed, false, status?.assignee ?? null);
     if (change.kind === 'create') {
       if (kind === 'unclaimed') createdDoing++;
       if (kind === 'undelivered') createdReview++;
@@ -65,8 +69,10 @@ export function countStrandedTasks(
     };
     return [...scanRecordPages(records, query, [])].flatMap(page => page.rows);
   }
+  const assignee = (row: SemanticRecord) => assignedTo(fieldValue(row, bindings.roles.assignee));
   const doing = rows('doing').filter(
-    row => strandedKind('doing', !!row.claimedByConversationId, false) === 'unclaimed'
+    row =>
+      strandedKind('doing', !!row.claimedByConversationId, false, assignee(row)) === 'unclaimed'
   ).length;
   const reviewRows = rows('review');
   const delivered = submissionNotes(
@@ -75,7 +81,7 @@ export function countStrandedTasks(
     reviewRows.map(row => row.id)
   );
   const review = reviewRows.filter(
-    row => strandedKind('review', false, delivered.has(row.id)) === 'undelivered'
+    row => strandedKind('review', false, delivered.has(row.id), assignee(row)) === 'undelivered'
   ).length;
   return notice(doing, review);
 }
