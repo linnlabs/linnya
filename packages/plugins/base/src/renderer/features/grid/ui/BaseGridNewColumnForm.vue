@@ -327,9 +327,15 @@ function handleSubmit(): void {
       localError.value = tGrid('base.grid.column.createOptionsRequired');
       return;
     }
+    // 优先级等任务列预填了默认选项：保留下来的默认名沿用默认颜色，其余按顺序取色。
+    const defaultColors = new Map(
+      (taskType.value ? (defaultTaskColumnOptions(props.translate, taskType.value) ?? []) : []).map(
+        option => [option.name, option.color ?? null] as const
+      )
+    );
     const usedColors: GridOptionColor[] = [];
     const drafts: EditableColumnOptionDraft[] = lines.map((line, index) => {
-      const color = pickNextOptionColor(usedColors);
+      const color = defaultColors.get(line) ?? pickNextOptionColor(usedColors);
       usedColors.push(color);
       return {
         key: `new_opt_${index}`,
