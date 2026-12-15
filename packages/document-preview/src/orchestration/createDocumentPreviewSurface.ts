@@ -113,8 +113,14 @@ export async function createDocumentPreviewSurface(
   icon.append(createDocumentPreviewIcon(document, input.icon ?? undefined));
   const name = document.createElement('span');
   name.className = 'document-preview-name';
-  // 卡片标题行窄，同名文档的版本号常在结尾：放不下时截中间。
-  renderMiddleTruncateText(name, preview.title ?? text.unavailableTitle);
+  const titleText = preview.title ?? text.unavailableTitle;
+  // 段落引用预览标题末尾已含段首摘录（以“…”或“（…）”结尾），用末尾省略避免与中间截断叠加出两处省略号；
+  // 整篇文档名或小节名放不下时截中间，保留结尾的版本号或小节名。
+  if (/…[）)]?$/u.test(titleText)) {
+    name.textContent = titleText;
+  } else {
+    renderMiddleTruncateText(name, titleText);
+  }
   title.append(icon, name);
   const body = document.createElement('div');
   body.className = 'document-preview-body';

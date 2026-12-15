@@ -84,4 +84,26 @@ describe('预览外壳文字按界面语言显示', () => {
     expect([...chinese.element.querySelectorAll('.markdown-document-reference-label')].map(e => e.textContent)).toEqual(['文档已删除', '其他项目的文档']);
     chinese.dispose();
   });
+  it('段落引用预览标题带末尾省略号时不叠加中间截断，整篇与小节标题仍用中间截断', async () => {
+    const excerptSurface = await surface({
+      documentId: 'doc',
+      title: '观测手记.md › 清晨记录潮位，午后再测一次，确认…',
+      nodeType: 'document',
+      status: 'preview_unavailable',
+    });
+    const excerptName = excerptSurface.element.querySelector('.document-preview-name');
+    expect(excerptName?.querySelector('.linnya-ui-middle-truncate')).toBeNull();
+    expect(excerptName?.textContent).toBe('观测手记.md › 清晨记录潮位，午后再测一次，确认…');
+    excerptSurface.dispose();
+
+    const sectionSurface = await surface({
+      documentId: 'doc',
+      title: '观测手记.md › 二、结论',
+      nodeType: 'document',
+      status: 'preview_unavailable',
+    });
+    const sectionName = sectionSurface.element.querySelector('.document-preview-name');
+    expect(sectionName?.querySelector('.linnya-ui-middle-truncate')).not.toBeNull();
+    sectionSurface.dispose();
+  });
 });
