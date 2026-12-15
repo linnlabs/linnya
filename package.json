@@ -5,7 +5,7 @@
   "type": "module",
   "description": "An agent-centered document database and extensible desktop workspace.",
   "main": "dist/main/loader.cjs",
-  "packageManager": "pnpm@10.20.0",
+  "packageManager": "pnpm@10.34.10",
   "engines": {
     "node": ">=24.18.0 <25",
     "pnpm": ">=10.20.0 <11"
