@@ -7,6 +7,7 @@ import type {
 } from '@tiptap/core';
 import { TableKit, renderTableToMarkdown } from '@tiptap/extension-table';
 import { isRecord } from '@linnya/foundation';
+import { splitInlineTokensIntoBlocks } from './portableImageBlocks';
 
 /**
  * 匹配竖线前紧跟奇数个反斜杠的模式（如 LaTeX 范数 `\|x\|`）。
@@ -69,75 +70,6 @@ function splitCellTokensByBr(tokens: readonly MarkdownToken[]): MarkdownToken[][
   return segments;
 }
 
-function isCodeMarkedText(node: JSONContent): boolean {
-  return (
-    node.type === 'text' &&
-    Array.isArray(node.marks) &&
-    node.marks.some(mark => mark.type === 'code')
-  );
-}
-
-function trimEdgeWhitespace(nodes: readonly JSONContent[], edge: 'start' | 'end'): JSONContent[] {
-  const result = [...nodes];
-  while (result.length > 0) {
-    const index = edge === 'start' ? 0 : result.length - 1;
-    const node = result[index];
-    if (node.type !== 'text' || typeof node.text !== 'string' || isCodeMarkedText(node)) {
-      break;
-    }
-    const trimmed =
-      edge === 'start' ? node.text.replace(/^[ \t]+/, '') : node.text.replace(/[ \t]+$/, '');
-    if (trimmed.length === 0) {
-      result.splice(index, 1);
-      continue;
-    }
-    if (trimmed !== node.text) {
-      result[index] = { ...node, text: trimmed };
-    }
-    break;
-  }
-  return result;
-}
-
-function stripUndefinedImageContent(node: JSONContent): JSONContent {
-  // `@tiptap/markdown` 给链接/强调套 mark 时会给非文本节点补 `content: undefined`；这里还原为干净图片节点。
-  return { type: 'image', ...(node.attrs ? { attrs: node.attrs } : {}) };
-}
-
-/**
- * 把单段行内解析结果转为合法的 `tableCell` / `tableHeader` 块级内容列表。
- * 原因：本包 `image` 是块级节点，不能作为 `paragraph` 的子节点；上游 `Table.parseMarkdown`
- * 直接把 `parseInline` 结果整包塞进 `paragraph`，遇到 `![](…)` 会抛 RangeError。
- */
-function splitInlineSegmentIntoBlocks(inlineNodes: readonly JSONContent[]): JSONContent[] {
-  if (!inlineNodes.some(node => node.type === 'image')) {
-    return [{ type: 'paragraph', content: [...inlineNodes] }];
-  }
-  const blocks: JSONContent[] = [];
-  let pendingInline: JSONContent[] = [];
-  let afterImage = false;
-  const flushParagraph = (beforeImage: boolean) => {
-    let content = pendingInline;
-    if (afterImage) content = trimEdgeWhitespace(content, 'start');
-    if (beforeImage) content = trimEdgeWhitespace(content, 'end');
-    pendingInline = [];
-    if (content.length > 0) {
-      blocks.push({ type: 'paragraph', content });
-    }
-  };
-  for (const node of inlineNodes) {
-    if (node.type === 'image') {
-      flushParagraph(true);
-      blocks.push(stripUndefinedImageContent(node));
-      afterImage = true;
-    } else {
-      pendingInline.push(node);
-    }
-  }
-  flushParagraph(false);
-  return blocks.length > 0 ? blocks : [{ type: 'paragraph', content: [] }];
-}
-
 function readCellTokens(cell: unknown): MarkdownToken[] {
   if (!isRecord(cell) || !Array.isArray(cell.tokens)) return [];
   return cell.tokens.filter((item): item is MarkdownToken => isRecord(item));
@@ -153,8 +85,9 @@ function parsePortableTableCell(
   const align = normalizeTableCellAlign(columnAlignment ?? cellAlign);
   const attrs = align ? { align } : {};
   const segments = splitCellTokensByBr(readCellTokens(cell));
+  const wrapParagraph = (content: JSONContent[]) => ({ type: 'paragraph', content });
   const blocks = segments.flatMap(segment =>
-    splitInlineSegmentIntoBlocks(segment.length > 0 ? helpers.parseInline(segment) : []),
+    splitInlineTokensIntoBlocks(segment, helpers, wrapParagraph),
   );
   return helpers.createNode(
     cellType,

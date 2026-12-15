@@ -6,7 +6,7 @@ import Database from 'better-sqlite3';
 import sharp from 'sharp';
 import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
 import { CommandAgentRunIdSchema } from '@app/schemas/commands';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   canvasPluginMigrations,
   createCanvasBackendPlugin,
@@ -363,11 +363,13 @@ describe('画布命令按实际读写申报权限，输入文件经 Host 暂存�
   });
 });
 
-describe('画布表格单元格中的图片经 CLI 写入与读回往返', () => {
-  it('Agent 写入含图片表格卡片与读回既有含图片表格卡片后写回均保留受管图片且画布不降级', async () => {
-    const storageRoot = await conversationRoot();
-    const appDataRoot = path.join(storageRoot, 'app-data');
-    const workspaceRoot = path.join(storageRoot, 'workspace');
+describe('画布正文中的图片经 CLI 写入与读回往返', () => {
+  let imageStorageRoot: string;
+
+  beforeAll(async () => {
+    imageStorageRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'canvas-cli-image-storage-'));
+    const appDataRoot = path.join(imageStorageRoot, 'app-data');
+    const workspaceRoot = path.join(imageStorageRoot, 'workspace');
     await Promise.all([fsp.mkdir(appDataRoot), fsp.mkdir(workspaceRoot)]);
     installRuntimePathRoots({
       developmentRoot: process.cwd(),
@@ -375,6 +377,13 @@ describe('画布表格单元格中的图片经 CLI 写入与读回往返', () =>
       workspaceRoot,
       workspaceRootIsCustom: true,
     });
+  });
+
+  afterAll(async () => {
+    await fsp.rm(imageStorageRoot, { recursive: true, force: true });
+  });
+
+  it('Agent 写入含图片表格卡片与读回既有含图片表格卡片后写回均保留受管图片且画布不降级', async () => {
     ensureManagedImageStoreBinding({ db });
 
     const pngBytes = await sharp({
@@ -498,5 +507,70 @@ describe('画布表格单元格中的图片经 CLI 写入与读回往返', () =>
       ]);
       expect(secondCell).toMatchObject([{ type: 'paragraph', content: [{ type: 'text', text: '已更新' }] }]);
     }
+  });
+
+  it('Agent 写入图文同段、带链接徽章、标题/列表/任务项内图片的卡片并读回写回均保留受管图片与链接', async () => {
+    ensureManagedImageStoreBinding({ db });
+
+    const pngBytes = await sharp({
+      create: { width: 16, height: 12, channels: 4, background: { r: 60, g: 150, b: 90, alpha: 1 } },
+    }).png().toBuffer();
+
+    const richMarkdown = [
+      '## 概览 ![头图](conversation:/badge.png)',
+      '',
+      '状态 [![构建](conversation:/badge.png)](https://example.com/ci) [![覆盖](conversation:/badge.png "图题")](https://example.com/cov "链题") 完成',
+      '',
+      '- ![列表图](conversation:/badge.png)',
+      '- 图文 ![列表图2](conversation:/badge.png)',
+      '',
+      '1. [![有序徽章](conversation:/badge.png)](https://example.com/order)',
+      '',
+      '- [x] [![任务徽章](conversation:/badge.png)](https://example.com/task) 验收',
+    ].join('\n');
+
+    const created = await callFromShell(
+      ['apply', 'workspace:/板.canvas', '--ops-file', 'rich.json', '--request-id', 'rich-img-add'],
+      {
+        files: {
+          'rich.json': JSON.stringify([{ op: 'add', type: 'text', text: richMarkdown }]),
+          'badge.png': pngBytes,
+        },
+      },
+    );
+    expect(created.exitCode, `${created.stdout}\n${created.stderr}`).toBe(0);
+
+    const snapshot = runtime.read(canvasId);
+    expect(snapshot.integrity).toBeUndefined();
+    const card = snapshot.elements.find(el => el.type === 'text');
+    if (!card || card.type !== 'text') throw new Error('expected text card');
+
+    const shown = await callFromShell(['show', 'workspace:/板.canvas', card.id]);
+    expect(shown.exitCode, `${shown.stdout}\n${shown.stderr}`).toBe(0);
+    const shownPayload = JSON.parse(shown.stdout) as { elements: Array<{ text: string }> };
+    const projectedBody = shownPayload.elements[0]?.text ?? '';
+    expect(projectedBody).toContain('## 概览');
+    expect(projectedBody).toContain('](https://example.com/ci)');
+    expect(projectedBody).toContain('](https://example.com/cov "链题")');
+    expect(projectedBody).toContain('](https://example.com/order)');
+    expect(projectedBody).toContain('](https://example.com/task)');
+
+    const updated = await callFromShell(
+      ['apply', 'workspace:/板.canvas', '--ops-file', 'roundtrip.json', '--request-id', 'rich-img-update'],
+      {
+        files: {
+          'roundtrip.json': JSON.stringify([
+            { op: 'update', id: card.id, revision: card.revision, text: projectedBody },
+          ]),
+        },
+      },
+    );
+    expect(updated.exitCode, `${updated.stdout}\n${updated.stderr}`).toBe(0);
+
+    const after = runtime.read(canvasId);
+    expect(after.integrity).toBeUndefined();
+    const reread = after.elements.find(el => el.id === card.id);
+    if (!reread || reread.type !== 'text') throw new Error('expected updated text card');
+    expect(reread.data.content).toEqual(card.data.content);
   });
 });

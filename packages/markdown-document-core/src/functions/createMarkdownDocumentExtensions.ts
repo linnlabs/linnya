@@ -5,6 +5,7 @@ import { Markdown } from '@tiptap/markdown';
 import { ManagedImage } from '../definitions/managedImage';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { PortableTableKit } from '../definitions/portableTable';
+import { configurePortableImageBlocks } from '../definitions/portableImageBlocks';
 import { PortableSubscript, PortableSuperscript, PortableTextStyle, PortableColor, PortableHighlight } from '../definitions/portableMarks';
 import { PortableInlineMath, PortableBlockMath } from '../definitions/portableMathematics';
 import { DocumentReferenceNode } from '../definitions/documentReference';
@@ -45,12 +46,14 @@ export function createMarkdownDocumentExtensions(overrides: Extensions = []): Ex
   const replacements = new Map(overrides.map(extension => [extension.name, extension]));
   const base: Extensions = [
     guardExtensionMarkInputRules(
-      configurePortableInlineCode(
-        StarterKit.configure({ codeBlock: false, trailingNode: false, link: { openOnClick: false } }),
+      configurePortableImageBlocks(
+        configurePortableInlineCode(
+          StarterKit.configure({ codeBlock: false, trailingNode: false, link: { openOnClick: false } }),
+        ),
       ),
     ),
     PortableSubscript, PortableSuperscript, PortableTextStyle, PortableColor, guardExtensionMarkInputRules(PortableHighlight), PortableInlineMath, PortableBlockMath,
-    CodeBlock, PortableTableKit, ManagedImage, TaskList, TaskItem.configure({ nested: true }), MarkdownHtmlBlock, DocumentReferenceNode,
+    CodeBlock, PortableTableKit, ManagedImage, TaskList, configurePortableImageBlocks(TaskItem.configure({ nested: true })), MarkdownHtmlBlock, DocumentReferenceNode,
     // 不用全局 marked：编辑器销毁后它登记的分词函数会永久留在全局单例上，连带整个编辑器回收不了（见 createIsolatedMarked）。
     Markdown.configure({ marked: createIsolatedMarked(), markedOptions: { gfm: true } }),
   ];

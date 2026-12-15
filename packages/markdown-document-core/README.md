@@ -18,7 +18,7 @@
 
 节点沿用官方 `inlineMath` / `blockMath`，公式属性为 `latex`。行内样式包括 underline、highlight、textStyle（仅 color）、subscript、superscript；不开放字体或字号属性。JSON 准入同时检查未知属性、公式/颜色值类型与 ProseMirror 内容结构。
 
-Markdown 使用 `++下划线++`、`==高亮==`、`~下标~`、`^上标^`、`$行内公式$` 与独立 `$$` 公式块。颜色使用官方 shortcode 形式 `[textStyle color="%23C00"]正文[/textStyle]` / `[highlight color="yellow"]正文[/highlight]`，属性值按 URI 编码转义；没有颜色的 highlight 仍输出 `==正文==`。这些 handlers 不经过 HTML/DOMParser，因此 Node 与 Renderer 解析一致。空或换行的行内公式用 `[inlineMath latex="…"]` 显式表示，公式里的 `\$` 保留为 TeX 转义，不误当结束符。便携表格（`PortableTableKit`）在官方表格扩展基础上统一转义单元格内竖线，并在纯 token 层拆分单元格内的 `<br>` 多段内容与块级图片，使含图片和多段换行的表格在 Node 与 Renderer 下都能无损往返且不触发 `paragraph` 内容约束错误。普通 Markdown 强调、链接、代码与列表规则继续复用官方扩展。
+Markdown 使用 `++下划线++`、`==高亮==`、`~下标~`、`^上标^`、`$行内公式$` 与独立 `$$` 公式块。颜色使用官方 shortcode 形式 `[textStyle color="%23C00"]正文[/textStyle]` / `[highlight color="yellow"]正文[/highlight]`，属性值按 URI 编码转义；没有颜色的 highlight 仍输出 `==正文==`。这些 handlers 不经过 HTML/DOMParser，因此 Node 与 Renderer 解析一致。空或换行的行内公式用 `[inlineMath latex="…"]` 显式表示，公式里的 `\$` 保留为 TeX 转义，不误当结束符。由于 `image` 在本包 schema 中为块级节点，段落、标题、列表项（无序与有序）、任务项、引用及表格单元格共用同一套纯 token 拆块规则（`portableImageBlocks`）：将图文同段、标题/列表/任务项夹图以及行内 HTML `<img>`/`<a><img></a>` 按图片边界拆分为合法块序列（标题文字保留原级别，列表/任务项在首块非段落时补前置空段并于写出时还原至标记行），外层链接经图片的可选 `linkHref`/`linkTitle` 属性无损往返为 `[![…](…)](…)`。便携表格（`PortableTableKit`）同时统一转义单元格内竖线并在纯 token 层拆分 `<br>` 多段内容，确保 Node 与 Renderer 下往返一致。普通 Markdown 强调、链接与代码规则继续复用官方扩展。
 
 交互公式与只读 DOM 使用同一 KaTeX 信任、错误与 displayMode 配置，禁止 TeX 授予 HTML/链接权限。只读 fragment 会生成真实排版 DOM，调用方加载 `style.css` 即同时带上对应公式字体；不创建 Editor 或 NodeView。HTML 源文仍保持原有只读原文行为。
 
@@ -28,7 +28,7 @@ Tiptap 固定为 3.31.3，mathematics 的 peer 仅接受 KaTeX 0.16～0.18。本
 
 `marked` 精确固定为 `@tiptap/markdown` 实际解析到的版本（现为 17.0.6），扩展选项的类型来自同一份声明。升级 Tiptap 时一起核对 [Markdown 扩展合同](https://tiptap.dev/docs/editor/markdown/guides/integrate-markdown-in-your-extension)。
 
-受管 image 可以携带可选的 `assetId`（字符串或 null），与 src 分开。DOM 使用 `data-asset-id` 保存身份，Host 可据此将展示地址替换为已接纳图片字节；本包不查资产库、不推断 URL 身份或执行接管。Markdown 的图片源地址仍由调用方准备，写回时的受管身份绑定由 Host 负责。
+受管 image 可以携带可选的 `assetId`（字符串或 null），与 src 分开，也可携带可选的 `linkHref` / `linkTitle`（字符串或 null）保留带链接图片与徽章的目标地址与标题（缺省为 null，旧 JSON 无需迁移）。DOM 分别使用 `data-asset-id`、`data-link-href`、`data-link-title` 保存身份，Host 可据此将展示地址替换为已接纳图片字节；只读预览不将图片包成可跳转 `<a>`。本包不查资产库、不推断 URL 身份或执行接管。Markdown 的图片源地址仍由调用方准备，写回时的受管身份绑定由 Host 负责。
 
 `./references` 是仅依赖 schemas 的纯 JSON 链接/稳定引用变换入口，供 Backend 与 Revision 复用已准入 Pending 身份；它不加载 Tiptap、DOM 或路径解析。引用标签上的文字（已删除、在其他项目、标题或通用“文档”）也只在这里定义一次（`documentReferenceLabel`），本包预览与编辑器标签共用，改文案只改这一处。引用一节或一段（引用节点的可选 `blockId`）的范围、标签和候选大纲也在这里：`readReferenceBlockRange`（标题块到下一个同级或更高标题之前，其他块只是自己）、`readReferenceBlockLabel`（“文档 › 上级 › 小节”，同名再补段首）、`readReferenceOutline`、`selectReferenceBlockDocument`（只留这一节的正文 JSON，供预览）。目标块已不在的引用与目标已删除的引用共用 `style.css` 里同一种失效外观（`data-block-status="missing"`）。`assertPortableMarkdownDocument` 使用本包唯一 canonical schema 做严格结构校验，Backend 不应另外构造近似 schema。
 
