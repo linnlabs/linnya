@@ -105,7 +105,7 @@ describe('编辑列对话框里的“不允许重复”', () => {
     expect(await menu.submitEdit(false)).toBe(false);
 
     const dialog = menu.activeDialog.value;
-    expect(dialog?.error).toBe('此列已有 2 条重复记录，处理后方可开启。');
+    expect(dialog?.error).toBe('此列已有 2 条重复记录，去重后才能开启。');
     expect(dialog?.uniqueDuplicates?.samples.map(sample => sample.value)).toEqual(['A01', 'B07']);
     // 样本只带行 ID，失败后按整张表补读两侧记录的标题。
     expect(readRowTitles).toHaveBeenCalledWith(['r2', 'r1', 'r5', 'r4']);

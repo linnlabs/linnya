@@ -15,7 +15,7 @@ export const BOARD_MESSAGES_ZH = {
   'base.board.moveTo': '移至',
   'base.board.moveConflict': '记录在移动前已被修改，卡片已回到原分组。',
   'base.board.moveFailed': '移动卡片失败，已恢复至原分组：{reason}',
-  'base.board.reorderDisabledSorted': '清除排序后，方可拖动卡片调整分组内的顺序。',
+  'base.board.reorderDisabledSorted': '清除排序后，才能拖动卡片调整分组内的顺序。',
   'base.board.reorderUnavailable': '当前不支持拖动卡片以调整顺序。',
   'base.board.reorderFailed': '调整顺序失败：{reason}',
   'base.board.clearNoticeAria': '关闭提示',

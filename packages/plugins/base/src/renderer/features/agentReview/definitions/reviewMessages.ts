@@ -32,7 +32,7 @@ export const REVIEW_MESSAGES_ZH = {
   'base.review.viewed': '已查看',
   'base.review.loadFailed': '无法读取改动组。',
   'base.review.updateFailed': '无法保存审阅状态。',
-  'base.review.newWrites': '该组有新的改动，查看后方可完成审阅。',
+  'base.review.newWrites': '该组有新的改动，查看后才能完成审阅。',
 };
 export const REVIEW_MESSAGES_EN: Record<keyof typeof REVIEW_MESSAGES_ZH, string> = {
   'base.review.barLabel': 'Agent change review',

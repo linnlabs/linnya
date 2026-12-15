@@ -126,7 +126,7 @@ export const COLUMN_STRUCTURE_MESSAGES_ZH = {
   'base.grid.column.access.headerLocked': '仅用户可编辑',
   'base.grid.column.unique.label': '不允许重复',
   'base.grid.column.unique.hint': '开启后，此列不接受重复的值，空值除外。',
-  'base.grid.column.unique.duplicatesFound': '此列已有 {count} 条重复记录，处理后方可开启。',
+  'base.grid.column.unique.duplicatesFound': '此列已有 {count} 条重复记录，去重后才能开启。',
   'base.grid.column.unique.locateRow': '定位',
   'base.grid.column.unique.duplicatePair': '“{row}”与“{other}”重复',
 } as const;
