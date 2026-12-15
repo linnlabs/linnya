@@ -302,7 +302,12 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       ...dialog,
       drafts: [
         ...dialog.drafts,
-        createNextOptionDraft(dialog.drafts, colType, `new:${nextOptionDraftSeq}`),
+        createNextOptionDraft(
+          dialog.drafts,
+          colType,
+          `new:${nextOptionDraftSeq}`,
+          dialog.column.taskRole === 'status'
+        ),
       ],
       error: null,
     };

@@ -242,15 +242,21 @@ export function createDefaultStatusOptionDrafts(
   ];
 }
 
+/**
+ * 新建一个空选项草稿。普通状态列默认待办；任务状态列默认无类别：
+ * 待办会让 Agent 立刻领取用这个状态的行，用户新加的多是“暂停”“阻塞”这类不该被领取的状态，
+ * 要让 Agent 领取须由用户主动选待办。
+ */
 export function createNextOptionDraft(
   existingDrafts: readonly EditableColumnOptionDraft[],
   columnType: 'select' | 'multi_select' | 'status',
-  key: string
+  key: string,
+  taskStatus = false
 ): EditableColumnOptionDraft {
   return {
     key,
     name: '',
-    category: columnType === 'status' ? 'todo' : '',
+    category: columnType === 'status' && !taskStatus ? 'todo' : '',
     color: pickNextOptionColor(existingDrafts.map(item => item.color)),
   };
 }
@@ -360,7 +366,11 @@ export function listChangeableColumnTypeGroups(
   return listColumnTypeGroups(translate, type => type !== 'autonumber' || type === currentType);
 }
 
-/** 任务状态列多一个“待分诊”，排在待办前面，并说明 Agent 不领取。 */
+/**
+ * 任务状态列多一个“待分诊”，排在待办前面，并说明 Agent 不领取。
+ * 任务状态列的“无类别”也要说明：暂停、阻塞这类状态只能放这里，领取只认待办类别，
+ * 派活和待处理清单只扫待办、进行中、待审核，所以这些行不会被 Agent 领取。
+ */
 export function listOptionCategorySelectOptions(
   translate: GridTranslateFn = defaultGridMessageTranslate,
   withTriage = false
@@ -370,7 +380,13 @@ export function listOptionCategorySelectOptions(
   readonly description?: string;
 }[] {
   return [
-    { value: '', text: formatGridMessage(translate, 'base.grid.optionCategory.none') },
+    {
+      value: '',
+      text: formatGridMessage(translate, 'base.grid.optionCategory.none'),
+      ...(withTriage
+        ? { description: formatGridMessage(translate, 'base.grid.taskColumn.noCategoryHint') }
+        : {}),
+    },
     ...(withTriage
       ? [
           {

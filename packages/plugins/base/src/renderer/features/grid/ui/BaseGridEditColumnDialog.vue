@@ -189,6 +189,15 @@ const choiceOptionsColumnType = computed<'select' | 'multi_select' | 'status' | 
 const showAgentAccess = computed(() => !isChangingType.value && !props.dialog.column.generation);
 // 验收列的结论只由人填写，这个开关固定关闭。
 const accessLockedByAcceptance = computed(() => props.dialog.column.agentLock === 'acceptance');
+/**
+ * 任务状态列关掉编辑权限后，Agent 仍会经领取、交付、退回等任务操作更新它（定下来的行为），
+ * 所以单独说明，不能沿用“不可修改此列”的原句。
+ */
+const agentAccessHintKey = computed(() => {
+  if (accessLockedByAcceptance.value) return 'base.grid.column.access.acceptanceHint';
+  if (isTaskStatus.value) return 'base.grid.column.access.taskStatusHint';
+  return 'base.grid.column.access.agentEditableHint';
+});
 const showUnique = computed(
   () => showAgentAccess.value && supportsUniqueValues(props.dialog.column.type)
 );
@@ -611,13 +620,7 @@ function onNameKeydown(event: KeyboardEvent): void {
           />
         </div>
         <p class="base-grid__dialog-hint">
-          {{
-            tGrid(
-              accessLockedByAcceptance
-                ? 'base.grid.column.access.acceptanceHint'
-                : 'base.grid.column.access.agentEditableHint'
-            )
-          }}
+          {{ tGrid(agentAccessHintKey) }}
         </p>
         <template v-if="showUnique">
           <div class="base-grid__format-switch-row">

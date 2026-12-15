@@ -31,6 +31,7 @@ export const TASK_COLUMN_MESSAGES_ZH = {
   'base.grid.taskColumn.createCount': '创建 {count} 列',
   'base.grid.taskColumn.triage': '待分诊',
   'base.grid.taskColumn.triageHint': 'Agent 不领取',
+  'base.grid.taskColumn.noCategoryHint': '不计入待办、进行中等类别，Agent 不领取',
   'base.grid.taskColumn.convertKeeps': '更改为“{type}”后，已有内容保持不变。',
   'base.grid.taskColumn.noStatus': '本表尚无“任务状态”列。添加该列后，Agent 才能领取任务。',
   'base.grid.taskColumn.headerTip': '任务列 · {type}：{description}',
@@ -87,6 +88,7 @@ export const TASK_COLUMN_MESSAGES_EN: Readonly<Record<keyof typeof TASK_COLUMN_M
   'base.grid.taskColumn.createCount': 'Create {count} columns',
   'base.grid.taskColumn.triage': 'Triage',
   'base.grid.taskColumn.triageHint': 'Agents do not claim',
+  'base.grid.taskColumn.noCategoryHint': 'Not counted as To do, In progress or another category. Agents do not claim',
   'base.grid.taskColumn.convertKeeps': 'After changing to “{type}”, existing content stays the same.',
   'base.grid.taskColumn.noStatus':
     'This table has no “Task status” column. Agents can claim tasks only after it is added.',

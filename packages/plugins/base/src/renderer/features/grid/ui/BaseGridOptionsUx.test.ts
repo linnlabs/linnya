@@ -14,6 +14,7 @@ import {
   OPTION_COLOR_LABEL_KEYS,
   createDefaultStatusOptionDrafts,
   findRemovedExistingOptions,
+  type EditableColumnOptionDraft,
   hasMatchingOptionName,
   pickNextOptionColor,
   type GridOptionColor,
@@ -333,6 +334,84 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
       const warning = document.querySelector<HTMLElement>('[data-options-removed-warning="true"]');
       expect(warning?.textContent).toContain('进行中');
       expect(warning?.textContent).toContain('清空');
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
+  it('puts the cursor in a new option name and explains that task actions still update a locked task status', async () => {
+    const column: BaseGridColumn = {
+      id: 'c_task',
+      label: '任务状态',
+      type: 'status',
+      width: 120,
+      taskRole: 'status',
+      options: [{ id: 'st_1', name: '待办', category: 'todo', color: 'gray' }],
+    };
+    const draftsRef = ref<readonly EditableColumnOptionDraft[]>([
+      { key: 'id:st_1', id: 'st_1', name: '待办', category: 'todo', color: 'gray' },
+    ]);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGridColumnDialogs, {
+          allColumns: [],
+          dialog: {
+            kind: 'edit',
+            focusSection: null,
+            column,
+            draftName: column.label,
+            allowSimilarPrompt: false,
+            targetKind: 'task_status',
+            previewLoading: false,
+            preview: null,
+            previewStale: false,
+            drafts: draftsRef.value,
+            choiceDisplay: 'symbol_text',
+            multiline: false,
+            decimalPlaces: null,
+            useGrouping: false,
+            abbreviate: false,
+            relationTarget: null,
+            relationChoice: null,
+            ratingCap: null,
+            agentEditable: false,
+            unique: false,
+            uniqueDuplicates: null,
+            uniqueDuplicateTitles: null,
+            prefix: '',
+            suffix: '',
+            typeSettings: {},
+            busy: false,
+            error: null,
+          },
+          // 与真实对话框一样整体替换 drafts，新行带新的 key。
+          onAddOption: () => {
+            draftsRef.value = [
+              ...draftsRef.value,
+              { key: 'new:1', name: '', category: '', color: 'blue' },
+            ];
+          },
+        }),
+    });
+
+    try {
+      app.mount(host);
+      await nextTick();
+
+      const accessSection = document.querySelector('[data-edit-section="access"]');
+      expect(accessSection?.textContent).toContain('领取、交付等任务操作仍会更新任务状态');
+
+      document.querySelector<HTMLButtonElement>('[data-option-add="true"]')?.click();
+      await nextTick();
+      await nextTick();
+
+      const nameInputs = document.querySelectorAll<HTMLElement>('[data-option-name-input="true"]');
+      expect(nameInputs).toHaveLength(2);
+      const active = document.activeElement;
+      expect(active).not.toBeNull();
+      expect(nameInputs[1]?.contains(active) || nameInputs[1] === active).toBe(true);
     } finally {
       app.unmount();
       host.remove();
