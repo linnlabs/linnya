@@ -50,7 +50,7 @@ import ConversationMarkdownBlock, {
 import StreamingText from './StreamingText'
 import { useStreamingRevealContent } from './useStreamingRevealContent'
 import { createMarkdownParseDebug } from './markdownParseDebug'
-import { createMarkdownParseScheduler } from './createMarkdownParseScheduler'
+import { createMarkdownParseScheduler, type MarkdownParseInput } from './createMarkdownParseScheduler'
 import { reconcileStreamingMarkdownNodes } from './reconcileStreamingMarkdownNodes'
 import ConversationResourceLinkNode from '../../../../features/resource-link/ui/ConversationResourceLinkNode.vue'
 import { isMarkdownFileLocatorCandidate } from '../../../../features/resource-link/functions/normalizeMarkdownFileLocatorHref'
@@ -447,7 +447,7 @@ function renderNode(
     case 'details': {
       const attrs = normalizeCustomAttrs((node as RecordLike).attrs)
       const content = hasStringProp(node, 'content') ? String((node as RecordLike).content) : ''
-      const children = ctx.parseMarkdown ? ctx.parseMarkdown(content) : []
+      const children = ctx.parseMarkdown ? ctx.parseMarkdown(content, !ctx.isStreaming) : []
       const mergedAttrs = {
         ...(attrs ?? {}),
         class: mergeClassValue(attrs?.class, 'md-details'),
@@ -512,9 +512,12 @@ export default defineComponent({
       // 文件 locator 仍由 Conversation resource-link owner 做结构与权限校验；解析器只负责保留 AST。
       allowedLinkProtocols: ['workspace', 'conversation', 'file'],
     })
-    const parseMarkdown = (markdown: string) => parseMarkdownToStructure(markdown, md, {
+    // contentComplete=false 时，解析器只把整段正文最末尾的半成品标记按“正在打字”显示；
+    // 写完的正文必须传 true，否则末尾的 `2**32`、`a<b` 之类会被当成没写完。
+    const parseMarkdown = (markdown: string, contentComplete: boolean) => parseMarkdownToStructure(markdown, md, {
       customHtmlTags: ['details', 'summary', 'u'],
       preTransformTokens: normalizeSoftbreakTokens,
+      requireClosingStrong: contentComplete,
     })
 
     const nodes = shallowRef<ParsedNode[]>([])
@@ -523,6 +526,7 @@ export default defineComponent({
       next: 1,
     }
     let parsedMarkdown = ''
+    let parsedContentComplete = false
     /**
      * 渲染器首次提交并渲染完之后才长出来的文字节点才需要整段淡入；
      * 挂载时已有的内容（虚拟列表重挂载、刷新恢复）直接显示，不做动画。
@@ -577,10 +581,13 @@ export default defineComponent({
         Math.max(MIN_REVEAL_PARSE_THROTTLE_MS, Math.ceil(parseCostEmaMs * 5)),
       )
     }
-    const parseAndSetNodes = (markdown: string, reason: 'immediate' | 'throttled') => {
+    const parseAndSetNodes = (
+      { markdown, contentComplete }: MarkdownParseInput,
+      reason: 'immediate' | 'throttled',
+    ) => {
       void reason
       const parseStartedAt = performance.now()
-      const nextNodes = parseMarkdown(markdown)
+      const nextNodes = parseMarkdown(markdown, contentComplete)
       parseCostEmaMs = parseCostEmaMs === 0
         ? performance.now() - parseStartedAt
         : parseCostEmaMs * 0.8 + (performance.now() - parseStartedAt) * 0.2
@@ -590,13 +597,19 @@ export default defineComponent({
         citationDisplayState.next = 1
         renderedBlockIndexes.clear()
       }
-      nodes.value = reconcileStreamingMarkdownNodes({
+      const reconciled = reconcileStreamingMarkdownNodes({
         previousMarkdown: parsedMarkdown,
         nextMarkdown: markdown,
         previousNodes: nodes.value,
         nextNodes,
+        contentJustCompleted: contentComplete && !parsedContentComplete,
       })
+      // 写完时的重解析多半与流式最后一版逐块相同：保持原数组，不让整组块重新渲染。
+      const unchanged = reconciled.length === nodes.value.length
+        && reconciled.every((node, index) => node === nodes.value[index])
+      if (!unchanged) nodes.value = reconciled
       parsedMarkdown = markdown
+      parsedContentComplete = contentComplete
       if (!initialCommitSeen) {
         initialCommitSeen = true
         void nextTick().then(() => { revealInitialText = true })
@@ -636,12 +649,13 @@ export default defineComponent({
       ([markdown, isStreaming]) => {
         // ✅ 性能策略：流式阶段节流解析；非流式则立即解析，保证最终态准确
         // 例外：开启 markdown debug 且命中高信号内容时，强制立即解析，便于定位公式漂移根因
+        const input = { markdown, contentComplete: !isStreaming }
         if (parseDebug.shouldParseImmediately(markdown)) {
-          parseScheduler.update(markdown, 'immediate')
+          parseScheduler.update(input, 'immediate')
         } else if (isStreaming) {
-          parseScheduler.update(markdown, 'throttled')
+          parseScheduler.update(input, 'throttled')
         } else {
-          parseScheduler.update(markdown, 'immediate')
+          parseScheduler.update(input, 'immediate')
         }
 
         parseDebug.inspect(markdown, nodes.value, isStreaming)

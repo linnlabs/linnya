@@ -319,7 +319,8 @@ function estimateMarkdownContent(content: string, widthPx: number): Pick<CachedC
   if (content.trim().length === 0) {
     return { height: 0, containsTable: false };
   }
-  const nodes = parseMarkdownToStructure(content, markdown);
+  // 估高对应写完后的显示：不能按流式规则把 `a<b` 之后的内容或文末半成品标记当作未写完而裁掉。
+  const nodes = parseMarkdownToStructure(content, markdown, { requireClosingStrong: true });
   return {
     height: estimateNodeCollectionHeight(nodes, widthPx),
     containsTable: nodes.some(node => node.type === 'table'),

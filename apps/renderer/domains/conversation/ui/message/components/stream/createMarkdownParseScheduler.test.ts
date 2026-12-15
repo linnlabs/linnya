@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createMarkdownParseScheduler } from './createMarkdownParseScheduler';
+import { createMarkdownParseScheduler, type MarkdownParseInput } from './createMarkdownParseScheduler';
+
+const streaming = (markdown: string): MarkdownParseInput => ({ markdown, contentComplete: false });
+const complete = (markdown: string): MarkdownParseInput => ({ markdown, contentComplete: true });
 
 describe('conversation Markdown parse scheduler', () => {
   afterEach(() => {
@@ -12,23 +15,36 @@ describe('conversation Markdown parse scheduler', () => {
     const parse = vi.fn();
     const scheduler = createMarkdownParseScheduler({ throttleMs: 50, parse });
 
-    scheduler.update('final answer', 'throttled');
-    scheduler.update('final answer', 'immediate');
+    scheduler.update(streaming('final answer'), 'throttled');
+    scheduler.update(complete('final answer'), 'immediate');
 
     expect(parse).toHaveBeenCalledTimes(1);
-    expect(parse).toHaveBeenLastCalledWith('final answer', 'immediate');
+    expect(parse).toHaveBeenLastCalledWith(complete('final answer'), 'immediate');
     vi.runAllTimers();
     expect(parse).toHaveBeenCalledTimes(1);
   });
 
-  it('does not resubmit the same AST when only streaming state changes', () => {
+  it('does not resubmit the same body in the same completion state', () => {
     const parse = vi.fn();
     const scheduler = createMarkdownParseScheduler({ throttleMs: 50, parse });
 
-    scheduler.update('stable answer', 'immediate');
-    scheduler.update('stable answer', 'immediate');
+    scheduler.update(complete('stable answer'), 'immediate');
+    scheduler.update(complete('stable answer'), 'immediate');
 
     expect(parse).toHaveBeenCalledTimes(1);
+  });
+
+  it('reparses an unchanged body once when it becomes complete', () => {
+    // 流式时文末未闭合的 `**` 显示为加粗；写完后同一段文字要按原文重新解析。
+    const parse = vi.fn();
+    const scheduler = createMarkdownParseScheduler({ throttleMs: 50, parse });
+
+    scheduler.update(streaming('limit 2**32'), 'immediate');
+    scheduler.update(complete('limit 2**32'), 'immediate');
+    scheduler.update(complete('limit 2**32'), 'immediate');
+
+    expect(parse).toHaveBeenCalledTimes(2);
+    expect(parse).toHaveBeenLastCalledWith(complete('limit 2**32'), 'immediate');
   });
 
   it('buffers only the latest streaming body while suspended and flushes once on resume', () => {
@@ -37,8 +53,8 @@ describe('conversation Markdown parse scheduler', () => {
     const scheduler = createMarkdownParseScheduler({ throttleMs: 50, parse });
 
     scheduler.setSuspended(true);
-    scheduler.update('first', 'throttled');
-    scheduler.update('first second', 'throttled');
+    scheduler.update(streaming('first'), 'throttled');
+    scheduler.update(streaming('first second'), 'throttled');
     vi.advanceTimersByTime(200);
 
     expect(parse).not.toHaveBeenCalled();
@@ -46,7 +62,7 @@ describe('conversation Markdown parse scheduler', () => {
     scheduler.setSuspended(false);
 
     expect(parse).toHaveBeenCalledTimes(1);
-    expect(parse).toHaveBeenLastCalledWith('first second', 'immediate');
+    expect(parse).toHaveBeenLastCalledWith(streaming('first second'), 'immediate');
   });
 
   it('cancels an armed throttle when width motion begins', () => {
@@ -54,9 +70,9 @@ describe('conversation Markdown parse scheduler', () => {
     const parse = vi.fn();
     const scheduler = createMarkdownParseScheduler({ throttleMs: 50, parse });
 
-    scheduler.update('before resize', 'throttled');
+    scheduler.update(streaming('before resize'), 'throttled');
     scheduler.setSuspended(true);
-    scheduler.update('during resize', 'throttled');
+    scheduler.update(streaming('during resize'), 'throttled');
     vi.advanceTimersByTime(200);
 
     expect(parse).not.toHaveBeenCalled();
@@ -65,7 +81,7 @@ describe('conversation Markdown parse scheduler', () => {
     vi.runAllTimers();
 
     expect(parse).toHaveBeenCalledTimes(1);
-    expect(parse).toHaveBeenLastCalledWith('during resize', 'immediate');
+    expect(parse).toHaveBeenLastCalledWith(streaming('during resize'), 'immediate');
   });
 
   it('does not flush buffered Markdown after disposal', () => {
@@ -73,7 +89,7 @@ describe('conversation Markdown parse scheduler', () => {
     const scheduler = createMarkdownParseScheduler({ throttleMs: 50, parse });
 
     scheduler.setSuspended(true);
-    scheduler.update('orphaned', 'throttled');
+    scheduler.update(streaming('orphaned'), 'throttled');
     scheduler.dispose();
     scheduler.setSuspended(false);
 
@@ -86,17 +102,17 @@ describe('conversation Markdown parse scheduler', () => {
     let interval = 16;
     const scheduler = createMarkdownParseScheduler({ throttleMs: () => interval, parse });
 
-    scheduler.update('a', 'throttled');
+    scheduler.update(streaming('a'), 'throttled');
     vi.advanceTimersByTime(15);
     expect(parse).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(parse).toHaveBeenLastCalledWith('a', 'throttled');
+    expect(parse).toHaveBeenLastCalledWith(streaming('a'), 'throttled');
 
     interval = 50;
-    scheduler.update('ab', 'throttled');
+    scheduler.update(streaming('ab'), 'throttled');
     vi.advanceTimersByTime(49);
     expect(parse).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(1);
-    expect(parse).toHaveBeenLastCalledWith('ab', 'throttled');
+    expect(parse).toHaveBeenLastCalledWith(streaming('ab'), 'throttled');
   });
 });

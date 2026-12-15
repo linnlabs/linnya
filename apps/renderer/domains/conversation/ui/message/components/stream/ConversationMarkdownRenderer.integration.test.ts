@@ -45,6 +45,7 @@ describe('ConversationMarkdownRenderer streaming scheduling', () => {
   function mountStreamingRenderer(initialContent: string) {
     vi.useFakeTimers();
     const content = ref(initialContent);
+    const isStreaming = ref(true);
     const isContentWidthChanging = ref(false);
     const Host = defineComponent({
       setup() {
@@ -53,7 +54,7 @@ describe('ConversationMarkdownRenderer streaming scheduling', () => {
         });
         return () => h(ConversationMarkdownRenderer, {
           content: content.value,
-          isStreaming: true,
+          isStreaming: isStreaming.value,
         });
       },
     });
@@ -63,7 +64,7 @@ describe('ConversationMarkdownRenderer streaming scheduling', () => {
     app = createApp(Host);
     app.mount(mountPoint);
 
-    return { content, isContentWidthChanging };
+    return { content, isStreaming, isContentWidthChanging };
   }
 
   async function flushStreamingParse(): Promise<void> {
@@ -102,5 +103,30 @@ describe('ConversationMarkdownRenderer streaming scheduling', () => {
 
     expect(mountPoint?.querySelectorAll('p')[0]).toBe(stableParagraph);
     expect(mountPoint?.textContent).toContain('tail grows');
+  });
+
+  it('shows an unclosed ** at the streaming tail as bold, then as written once the answer completes', async () => {
+    const fixture = mountStreamingRenderer('stable paragraph\n\nthe limit is 2**32');
+    await flushStreamingParse();
+    const stableParagraph = mountPoint?.querySelectorAll('p')[0];
+    expect(mountPoint?.querySelector('strong')?.textContent).toBe('32');
+
+    fixture.isStreaming.value = false;
+    await nextTick();
+    await nextTick();
+
+    expect(mountPoint?.querySelector('strong')).toBeNull();
+    expect(mountPoint?.querySelectorAll('p')[1]?.textContent).toBe('the limit is 2**32');
+    expect(mountPoint?.querySelectorAll('p')[0]).toBe(stableParagraph);
+  });
+
+  it('never changes ordinary text that only looks like emphasis markers', async () => {
+    const fixture = mountStreamingRenderer('上限是 1024 * 1024 字节，~~旧价：~~新价');
+    fixture.isStreaming.value = false;
+    await nextTick();
+    await nextTick();
+
+    expect(mountPoint?.textContent).toBe('上限是 1024 * 1024 字节，~~旧价：~~新价');
+    expect(mountPoint?.querySelector('em, s, del, strong')).toBeNull();
   });
 });
