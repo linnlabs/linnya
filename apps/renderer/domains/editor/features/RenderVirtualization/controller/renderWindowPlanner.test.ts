@@ -146,10 +146,28 @@ describe('planRenderWindowRefresh', () => {
     expect(heightCacheMocks.getLayoutHeight).not.toHaveBeenCalled()
   })
 
-  it('builds per-block height metrics only for the height-cache fallback path', () => {
+  it('文首暂时无法命中 DOM 时保留首批正文，不遍历整篇文档估高', () => {
+    stubElementsFromPoint([])
+    const plan = planRenderWindowRefresh({
+      editorState: createState(1000),
+      editorRoot: createEditorRoot(),
+      scrollRoot: createScrollRoot(),
+      reason: { type: 'content-loaded', source: 'file' },
+      previousScrollTop: 0,
+      overscanPx: 0,
+      maxWindowBlockCount: 32,
+      owner,
+    })
+
+    expect(plan.visibleBlockIds).toEqual(Array.from({ length: 32 }, (_, i) => `block-${i}`))
+    expect(heightCacheMocks.getLayoutHeight).not.toHaveBeenCalled()
+  })
+
+  it('builds per-block height metrics for a missed DOM anchor away from the document start', () => {
     const editorState = createState(12)
     const editorRoot = createEditorRoot()
     const scrollRoot = createScrollRoot()
+    vi.spyOn(editorRoot, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -200, 800, 1000))
     stubElementsFromPoint([])
 
     const plan = planRenderWindowRefresh({
@@ -165,6 +183,7 @@ describe('planRenderWindowRefresh', () => {
     })
 
     expect(plan.visibleWindow.source).toBe('height-cache')
+    expect(plan.visibleBlockIds[0]).toBe('block-2')
     expect(heightCacheMocks.getLayoutHeight).toHaveBeenCalledTimes(12)
   })
 })
