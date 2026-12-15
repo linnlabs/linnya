@@ -1,11 +1,10 @@
-import { watch } from 'vue';
 import { registerCanvasSaveParticipant } from '../features/canvasDocument';
-import { retainExistingCanvasSelection } from '../features/selection';
 import { createCanvasViewMemory, resolveCanvasOpeningCamera } from '../features/viewMemory';
 import { createCanvasRestoreDraftParticipants } from './createCanvasRestoreDraftParticipants';
 import { installCanvasDisplayProjection } from './installCanvasDisplayProjection';
 import { installCanvasEditorProjection } from './installCanvasEditorProjection';
 import { installCanvasHistoryRestore } from './installCanvasHistoryRestore';
+import { installCanvasSelectionPruning } from './installCanvasSelectionPruning';
 import { installCanvasSurfaceClipboard } from './installCanvasSurfaceClipboard';
 import { installCanvasSurfaceDoubleClick } from './installCanvasSurfaceDoubleClick';
 
@@ -27,14 +26,7 @@ export function installCanvasSurfaceBindings({
   const { connections, actions, select, createText } = commands;
   // immediate只读投影会同步清掉kernel预览并回发意图，必须在分发能力装配完后安装。
   const stopReadonly = commands.installReadonly();
-  // 卡片被撤销、删除或被别处改没时，选区随文档收缩；不靠各个消费方各自过滤。
-  const stopSelectionPruning = watch(session.state.snapshot, snapshot => {
-    if (!snapshot) return;
-    const kept = retainExistingCanvasSelection(selection.ids.value, snapshot.elements);
-    if (kept === selection.ids.value) return;
-    selection.select(kept);
-    kernel.setSelection(kept);
-  });
+  const stopSelectionPruning = installCanvasSelectionPruning({ session, selection, kernel });
   const projection = installCanvasEditorProjection({
     host: options.editorHost,
     editor,

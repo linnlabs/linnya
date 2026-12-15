@@ -56,18 +56,13 @@ export function clearCanvasLayoutObstacles(
     // 不是要避开的障碍（否则网格第一张卡留在原位时，其余卡会整体被推开一格），整组平移时一起走。
     // 锁定或此刻正被编辑的卡不跟着走，仍当障碍。
     const staying = cardsOf(plan).filter(
-      card =>
-        members.has(card.id) && !ids.has(card.id) && !card.locked && !editing.has(card.id)
+      card => members.has(card.id) && !ids.has(card.id) && !card.locked && !editing.has(card.id)
     );
     const stayingIds = new Set(staying.map(card => card.id));
     const bounds = canvasBounds([...cards, ...staying]);
     if (!bounds) continue;
     // 成员所在的分区包着成员本身，不能当作要避开的障碍。
-    const { parents, attached, following } = readAttachedMembers(
-      plan,
-      [...cards, ...staying],
-      ids
-    );
+    const { parents, attached, following } = readAttachedMembers(plan, [...cards, ...staying], ids);
     const occupied: CanvasRectangle[] = cardsOf(plan).filter(
       card =>
         !ids.has(card.id) &&

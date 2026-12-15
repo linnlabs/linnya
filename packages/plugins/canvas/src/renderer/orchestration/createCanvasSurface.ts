@@ -1,7 +1,6 @@
 import type { CanvasSurfaceOptions, CanvasSurfacePorts } from '../definitions/canvasSurface';
 import type { CanvasSurfaceRendering } from './definitions/canvasSurfaceComposition';
 import { createPixiCanvasKernel, type CanvasKernel, type CanvasKernelIntent } from '../kernel';
-import { NO_CANVAS_VIEWPORT_INSETS } from '../kernel/navigation';
 import { canvasKernelText } from '../features/localization';
 import { createCanvasSurfaceRendering } from './createCanvasSurfaceRendering';
 import { createCanvasSurfaceCommands } from './createCanvasSurfaceCommands';
@@ -13,7 +12,7 @@ import { createCanvasSurfaceOperations } from './createCanvasSurfaceOperations';
 import { createCanvasSurfacePresentation } from './createCanvasSurfacePresentation';
 import { createCanvasSurfaceSelection } from './createCanvasSurfaceSelection';
 import { createCanvasSurfaceSession } from './createCanvasSurfaceSession';
-import { createCanvasViewportCommands } from './createCanvasViewportCommands';
+import { createCanvasSurfaceViewport } from './createCanvasSurfaceViewport';
 import { installCanvasSurfaceBindings } from './installCanvasSurfaceBindings';
 import { openCanvasSurfaceAtRememberedView } from './openCanvasSurfaceAtRememberedView';
 
@@ -69,7 +68,6 @@ async function assembleCanvasSurface(
   if (options.descriptionId) kernel.canvas.setAttribute('aria-describedby', options.descriptionId);
   const rendering = createCanvasSurfaceRendering({ options, ports, base, kernel, handleIntent });
   track(() => releaseCreatedOwners(kernel, rendering));
-  const { refreshView } = rendering;
   // 回调在交互发生时读取 viewport；创建草稿/连线时不会提前读取尚未完成的装配。
   const readViewport = () => viewport;
   const drafts = createCanvasSurfaceDraftEditing({ options, ports, base, rendering, readViewport });
@@ -82,20 +80,7 @@ async function assembleCanvasSurface(
     drafts,
     readViewport,
   });
-  const viewport = createCanvasViewportCommands({
-    kernel,
-    setCamera: state.setCamera,
-    refresh: refreshView,
-    cards: base.cards,
-    selected: base.selected,
-    elements: () => base.session.state.snapshot.value?.elements ?? [],
-    select: selection.trySelect,
-    selectEdge: async id => {
-      await selection.connections.select(id);
-      return selection.connections.selected.value?.id === id;
-    },
-    readInsets: options.readChromeInsets ?? (() => NO_CANVAS_VIEWPORT_INSETS),
-  });
+  const viewport = createCanvasSurfaceViewport({ options, base, rendering, selection });
   const dispatch = createCanvasSurfaceIntentHandler({
     base,
     rendering,

@@ -57,6 +57,10 @@ export interface CanvasSurfaceBindingsOptions extends CanvasSurfaceComposition, 
   readonly drafts: SurfaceDrafts;
   readonly selection: SurfaceSelection;
 }
+export interface CanvasSurfaceViewportOptions extends CanvasSurfaceComposition {
+  readonly options: CanvasSurfaceOptions;
+  readonly selection: SurfaceSelection;
+}
 export interface CanvasSurfaceIntentOptions extends CanvasSurfaceComposition {
   readonly drafts: SurfaceDrafts;
   readonly selection: SurfaceSelection;
