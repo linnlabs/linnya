@@ -19,7 +19,7 @@ metadata:
 
 数组依次创建任务状态、负责人、优先级、截止日期、任务说明、依据、产出、前置任务和验收。每种最多一列，按需删去已有或不需要的项。仅任务状态是领取与交付所必需的。`name` 可改名，选项可省略。前置任务指向本表，依据、产出默认不限目标。验收列只允许用户编辑，审核通过或退回时自动记录结论，重新交付后清空。
 
-任务状态默认有待分诊、待办、进行中、待审核、已完成、已取消。待分诊（`triage`）不参与领取。已确认可以执行的任务登记时明确写入“待办”。要调整类别，用 `structure column-options` 提交完整选项数组，保留原选项的 `id`。已有列改为任务列时先 `read column-preview`，再 `structure column-confirm`。前置任务和验收仅可新建。改回普通类型会取消该列的任务用途。
+任务状态默认有待分诊、待办、进行中、待审核、已完成、已取消。待分诊（`triage`）不参与领取。已确认可以执行的任务登记时明确写入“待办”。要调整类别，用 `structure column-options` 提交完整选项数组，保留原选项的 `id`。已有列改为任务列时先 `read column-preview`，再 `structure column-confirm`。改为 `task_status` 至少需要一个 `todo` 类别的选项。收到 `task_status_missing_todo` 时，先将此列改为普通状态列（`status`），用 `structure column-options` 设置选项类别，再预览并确认改为 `task_status`。前置任务和验收仅可新建。改回普通类型会取消该列的任务用途。
 
 ## 处理任务
 

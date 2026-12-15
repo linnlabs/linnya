@@ -56,14 +56,11 @@ export function checkTaskConversion(
   role?: BaseColumnRole
 ) {
   checkTaskColumn(layout, type, role, source);
-  if (
-    role === 'status' &&
-    field.valueType === 'select' &&
-    !field.options.some(o => o.category === 'todo')
-  )
+  // 只有单选和多选会保留原选项。由其他值生成的选项没有类别，名称为“待办”也不例外。
+  if (role === 'status' && !field.options.some(o => o.category === 'todo'))
     throw new ColumnFailure(
       'task_status_missing_todo',
-      '任务状态列至少需要一个待办类别的选项。请先修改选项类别。'
+      '任务状态列至少需要一个待办类别的选项。请先将此列更改为“状态”类型，并为选项设置类别，再更改为“任务状态”。'
     );
 }
 

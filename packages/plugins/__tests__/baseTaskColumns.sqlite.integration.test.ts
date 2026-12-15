@@ -18,6 +18,7 @@ import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { gridTaskProjection } from '../base/src/backend/features/tasks/gridProjection';
 import {
   columnMessage,
+  confirmation,
   createManyResult,
   changeResult,
   previewResult,
@@ -510,5 +511,67 @@ it.for(['add', 'convert', 'rename'])(
     expect(layout().columns.filter(c => c.taskRole === 'due')).toHaveLength(
       operation === 'rename' ? 0 : 1
     );
+  }
+);
+
+it.for(['text', 'multi_select'])(
+  'rejects a %s conversion without a todo category at preview and confirmation, then accepts categorized options',
+  async (type, { onTestFinished }) => {
+    const p = await fixture();
+    onTestFinished(p.close);
+    const { table, command, locator, revision, layout } = p;
+    const { columnId } = added.parse(
+      await p.add({
+        type,
+        name: '进度',
+        ...(type === 'multi_select' && { options: [{ name: '待办' }] }),
+      })
+    );
+    const rowId = newRow.parse(
+      await command(['write', 'add', table, '--file', locator], {
+        进度: type === 'text' ? '待办' : ['待办'],
+      })
+    ).receipts[0].id;
+    const before = layout();
+    const row = await p.row(rowId);
+    const missing = {
+      code: 'task_status_missing_todo',
+      message: expect.stringContaining(
+        '请先将此列更改为“状态”类型，并为选项设置类别，再更改为“任务状态”。'
+      ),
+    };
+    expect(await p.preview(columnId, 'task_status', 1)).toMatchObject(missing);
+    // 同一存储目标的有效预览也不能代替任务用途校验。
+    const plan = confirmation.parse(await p.preview(columnId, 'status'));
+    expect(
+      await command(
+        [
+          'structure',
+          'column-confirm',
+          table,
+          columnId,
+          revision(),
+          'task_status',
+          '--file',
+          locator,
+        ],
+        { ...plan, taskRole: 'status' },
+        1
+      )
+    ).toMatchObject(missing);
+    expect(layout()).toEqual(before);
+    expect(await p.row(rowId)).toEqual(row);
+    if (type === 'text') await p.convert(columnId, 'status');
+    const option = layout().columns[0].options?.[0];
+    assert(option);
+    await command(
+      ['structure', 'column-options', table, columnId, revision(), '--file', locator],
+      [{ ...option, category: 'todo' }]
+    );
+    await p.convert(columnId, 'task_status');
+    expect(layout().columns[0]).toMatchObject({
+      taskRole: 'status',
+      options: [{ id: option.id, category: 'todo' }],
+    });
   }
 );

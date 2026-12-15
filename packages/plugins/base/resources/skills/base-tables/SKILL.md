@@ -23,7 +23,7 @@ metadata:
 
 数组依次创建任务状态、负责人、优先级、截止日期、任务说明、依据、产出、前置任务和验收。每种最多一列，按需删去已有或不需要的项。仅任务状态是领取与交付所必需的。`name` 可改名，选项可省略。前置任务指向本表，依据、产出默认不限目标。验收列只允许用户编辑，审核通过或退回时自动记录结论，重新交付后清空。
 
-任务状态默认有待分诊、待办、进行中、待审核、已完成、已取消。待分诊（`triage`）不参与领取。已确认可以执行的任务登记时明确写入“待办”。要调整类别，用 `structure column-options` 提交完整选项数组，保留原选项的 `id`。已有列改为任务列时先 `read column-preview`，再 `structure column-confirm`。前置任务和验收仅可新建。改回普通类型会取消该列的任务用途。
+任务状态默认有待分诊、待办、进行中、待审核、已完成、已取消。待分诊（`triage`）不参与领取。已确认可以执行的任务登记时明确写入“待办”。要调整类别，用 `structure column-options` 提交完整选项数组，保留原选项的 `id`。已有列改为任务列时先 `read column-preview`，再 `structure column-confirm`。改为 `task_status` 至少需要一个 `todo` 类别的选项。收到 `task_status_missing_todo` 时，先将此列改为普通状态列（`status`），用 `structure column-options` 设置选项类别，再预览并确认改为 `task_status`。前置任务和验收仅可新建。改回普通类型会取消该列的任务用途。
 
 **自己动手的任务一律用 `task claim` 和 `task submit`。** 直接写状态只用于同步、整理和纠正。状态列允许 Agent 编辑时，登记和更新均可选任意状态，包括进行中和待审核。别的对话领着时不能改状态（`already_claimed`）。本表有验收列时，仅用户可将任务改为已完成（`approval_required`），请交付后等人审核。任务新增不填状态时优先取待分诊选项，没有就取第一个待办选项。复制和关联新建从待办开始。持有者在进行中类别内换选项保留领取，离开时结束领取。直接改状态不会代领、代交付，也不写验收结论。`result.strandedTasks` 的 `doing` 和 `review` 分别提示进行中无人领取和待审核无交付的行数。`write set-column` 的 `strandedTasks` 与 `result` 同层。提示时命令仍成功，退出码为 0。协作流程见 `base-tasks` 技能。
 
