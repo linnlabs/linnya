@@ -7,6 +7,7 @@ import ImageBlockView from './ui/ImageBlockView.vue'
 import { selectInsertedImageNode } from './imageSelection'
 import { resolveCurrentEditorMessage } from '../../functions/resolveCurrentEditorMessage'
 import { estimateImageBlockHeight } from './functions/estimateImageBlockHeight'
+import { remapPastedImageIdentities } from './functions/remapPastedImageIdentities'
 
 /**
  * ImageBlock 扩展
@@ -241,6 +242,7 @@ export const ImageBlock = Node.create({
       new Plugin({
         key: new PluginKey('imageBlockClickHandler'),
         props: {
+          transformPasted: remapPastedImageIdentities,
           handleClickOn: (view, pos, node, nodePos) => {
             if (node.type.name !== this.name) {
               return false;
