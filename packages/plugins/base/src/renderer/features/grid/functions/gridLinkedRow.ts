@@ -6,7 +6,6 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type {
-  BaseGridColumn,
   BaseGridRelationTargetTable,
   BaseGridTableSource,
 } from '../definitions/gridTypes';
@@ -40,34 +39,10 @@ export type ExecuteCreateLinkedRowResult =
   | { readonly ok: false; readonly message: string };
 
 /**
- * 解析当前关系列可新建目标记录的合法目标表列表：
- * - 优先使用调用方注入的 listRelationTargetTables；
- * - 否则直接调用正式行窗口传输层 readRelationTables(containerId, columnId)；
- * - 无 Host IPC（如开发页或单测）时按列定义上的 targetTableId 回退。
- */
-export async function resolveRelationTargetTables(
-  table: BaseGridTableSource,
-  columnId: string,
-  column?: BaseGridColumn
-): Promise<readonly BaseGridRelationTargetTable[]> {
-  if (table.listRelationTargetTables) {
-    return table.listRelationTargetTables(table.containerId, columnId);
-  }
-  try {
-    const tables = await readRelationTables(table.containerId, columnId);
-    return tables;
-  } catch {
-    // 非宿主环境（单测或独立开发页）未挂载 IPC 时回退到列定义。
-  }
-  if (column?.targetTableId) {
-    return [{ id: column.targetTableId, name: column.targetTableId }];
-  }
-  return [];
-}
-
-/**
- * 列头菜单“关联到”用：读这一列能关联的表。与上面不同，读失败照实报错，
- * 不退回列定义——菜单要据此区分“表已删除”，读不到时不能当成没有表。
+ * 读这一列能关联的表：列头菜单“关联到”和关系格编辑器“新建一行”共用。
+ * 后端只列没删的表，目标表已删除时得到空列表（菜单写“目标已删除”，编辑器不给新建）；
+ * 读失败照实报错，不退回列定义——退回会把表 ID 当表名，也会把出错当成“没有表”。
+ * 开发页和单测由调用方注入 listRelationTargetTables，不靠吞掉 IPC 错误来回退。
  * 不给列 ID 时列本项目全部的表，编辑列把别的列改成关联时从中选目标。
  */
 export function listRelationTargetTables(

@@ -235,6 +235,7 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.relation.createLinkedRowInTable': '新建『{title}』（{table}）',
   'base.grid.relation.creatingLinkedRow': '正在新建『{title}』…',
   'base.grid.relation.createLinkedRowUnavailable': '当前无法新建关联记录。',
+  'base.grid.relation.targetTablesFailed': '读取可新建记录的表失败：{reason}',
   'base.grid.relation.undoUnlinkedOnly': '已解除关联，目标表中新建的记录仍保留。',
   'base.grid.assignee.searchPlaceholder': '搜索负责人',
   'base.grid.assignee.empty': '没有可选负责人',
@@ -696,6 +697,7 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.relation.createLinkedRowInTable': 'Create “{title}” ({table})',
   'base.grid.relation.creatingLinkedRow': 'Creating “{title}”…',
   'base.grid.relation.createLinkedRowUnavailable': 'Linked records cannot be created here.',
+  'base.grid.relation.targetTablesFailed': 'Could not load the tables to create a record in: {reason}',
   'base.grid.relation.undoUnlinkedOnly':
     'The link was removed. The new record in the target table was retained.',
   'base.grid.assignee.searchPlaceholder': 'Search assignees',

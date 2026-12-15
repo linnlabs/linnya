@@ -16,6 +16,7 @@ import {
   LinkIcon,
   SearchIcon,
 } from '@linnya/renderer-ui/icons';
+import { errorToString } from '@linnya/foundation';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -31,7 +32,7 @@ import type {
 } from '../../definitions/gridTypes';
 import type { GridEditCommitReason, GridEditSession } from '../../functions/cellEditors';
 import {
-  resolveRelationTargetTables,
+  listRelationTargetTables,
   type CreateLinkedRowRequestPayload,
 } from '../../functions/gridLinkedRow';
 import {
@@ -83,6 +84,8 @@ const relationCandidates = ref<readonly BaseGridRelationCandidate[]>([]);
 const relationTitleCache = ref<Readonly<Record<string, BaseGridRelationCandidate>>>({});
 const relationTargetTables = ref<readonly BaseGridRelationTargetTable[]>([]);
 const relationTablesLoading = ref(false);
+/** 读可新建记录的表失败时的原因；照实显示，不当成“没有表”悄悄隐藏新建入口。 */
+const relationTablesError = ref<string | null>(null);
 let relationSearchGen = 0;
 let relationTablesGen = 0;
 
@@ -104,21 +107,23 @@ async function loadRelationTargetTables(): Promise<void> {
   if (props.session.columnType !== 'relation' || !canCreateLinkedRowOp.value) {
     relationTargetTables.value = [];
     relationTablesLoading.value = false;
+    relationTablesError.value = null;
     return;
   }
   const myGen = ++relationTablesGen;
   relationTablesLoading.value = true;
+  relationTablesError.value = null;
   try {
-    const tables = await resolveRelationTargetTables(
-      props.table,
-      props.session.columnId,
-      props.session.column
-    );
+    // 目标表已删除时后端返回空列表，编辑器就不给“新建一行”；只有真出错才进 catch。
+    const tables = await listRelationTargetTables(props.table, props.session.columnId);
     if (myGen !== relationTablesGen) return;
     relationTargetTables.value = tables;
-  } catch {
+  } catch (error) {
     if (myGen !== relationTablesGen) return;
     relationTargetTables.value = [];
+    relationTablesError.value = tGrid('base.grid.relation.targetTablesFailed', {
+      reason: errorToString(error),
+    });
   } finally {
     if (myGen === relationTablesGen) relationTablesLoading.value = false;
   }
@@ -138,6 +143,7 @@ watch(
     } else {
       relationTargetTables.value = [];
       relationTablesLoading.value = false;
+      relationTablesError.value = null;
     }
   },
   { immediate: true }
@@ -515,6 +521,10 @@ onMounted(() => {
         </button>
       </div>
     </div>
+
+    <p v-if="relationTablesError" class="base-grid__popover-error" role="alert">
+      {{ relationTablesError }}
+    </p>
 
     <div class="base-grid__popover-footer">
       <BaseButton

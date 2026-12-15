@@ -7,10 +7,7 @@ export {
   executeRecordRowAction,
   type ExecuteRecordRowActionResult,
 } from './functions/gridRecordAction';
-export {
-  executeCreateLinkedRow,
-  resolveRelationTargetTables,
-} from './functions/gridLinkedRow';
+export { executeCreateLinkedRow } from './functions/gridLinkedRow';
 export type {
   CreateLinkedRowRequestPayload,
   ExecuteCreateLinkedRowInput,
