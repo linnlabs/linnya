@@ -10,6 +10,8 @@ import { amendCanvasPlanElement } from './fitCanvasPlanSections';
 
 const cardsOf = (plan: CanvasWorkingPlan): CanvasCard[] =>
   [...plan.elements.values()].flatMap(row => (row.element.type === 'edge' ? [] : [row.element]));
+const editingIds = (plan: CanvasWorkingPlan) =>
+  new Set(plan.claims.flatMap(claim => (claim.fields.length ? [claim.elementId] : [])));
 
 /**
  * 排布移动了分区时，计算位置恰好等于当前位置的成员不会有更新，但它仍按分区内的相对位置摆好，
@@ -21,9 +23,7 @@ function readAttachedMembers(
   ids: ReadonlySet<CanvasElementId>
 ) {
   const parents = new Set(cards.flatMap(card => (card.parentId ? [card.parentId] : [])));
-  const editing = new Set(
-    plan.claims.flatMap(claim => (claim.fields.length ? [claim.elementId] : []))
-  );
+  const editing = editingIds(plan);
   const attached = cardsOf(plan).filter(
     card =>
       !ids.has(card.id) &&
@@ -46,15 +46,34 @@ export function clearCanvasLayoutObstacles(
   movedIds: ReadonlySet<CanvasElementId>
 ): void {
   const relocated = new Set<CanvasElementId>();
+  const editing = editingIds(plan);
   for (const group of groups) {
+    const members = new Set(group);
     const ids = new Set(group.filter(id => movedIds.has(id)));
     const cards = cardsOf(plan).filter(card => ids.has(card.id));
-    const bounds = canvasBounds(cards);
+    if (!cards.length) continue;
+    // 组里算出位置恰好等于原位置的卡没有更新，但已经按排布摆好：它和移动的卡同属一组，
+    // 不是要避开的障碍（否则网格第一张卡留在原位时，其余卡会整体被推开一格），整组平移时一起走。
+    // 锁定或此刻正被编辑的卡不跟着走，仍当障碍。
+    const staying = cardsOf(plan).filter(
+      card =>
+        members.has(card.id) && !ids.has(card.id) && !card.locked && !editing.has(card.id)
+    );
+    const stayingIds = new Set(staying.map(card => card.id));
+    const bounds = canvasBounds([...cards, ...staying]);
     if (!bounds) continue;
     // 成员所在的分区包着成员本身，不能当作要避开的障碍。
-    const { parents, attached, following } = readAttachedMembers(plan, cards, ids);
+    const { parents, attached, following } = readAttachedMembers(
+      plan,
+      [...cards, ...staying],
+      ids
+    );
     const occupied: CanvasRectangle[] = cardsOf(plan).filter(
-      card => !ids.has(card.id) && !parents.has(card.id) && !attached.has(card.id)
+      card =>
+        !ids.has(card.id) &&
+        !stayingIds.has(card.id) &&
+        !parents.has(card.id) &&
+        !attached.has(card.id)
     );
     occupied.push(...plan.reservedRectangles);
     const candidates = (['right', 'left', 'bottom', 'top'] as const).map(side =>
@@ -73,7 +92,7 @@ export function clearCanvasLayoutObstacles(
       amendCanvasPlanElement(plan, card.id, { x: card.x + dx, y: card.y + dy }, ['x', 'y']);
       relocated.add(card.id);
     }
-    for (const card of following)
+    for (const card of [...staying, ...following.filter(card => !stayingIds.has(card.id))])
       amendCanvasPlanElement(plan, card.id, { x: card.x + dx, y: card.y + dy }, ['x', 'y']);
   }
   plan.results = plan.results.map(result =>

@@ -136,3 +136,55 @@ describe('arranging sections created in the same batch', () => {
     } finally { database.close(); }
   });
 });
+
+describe('arranging cards whose computed position equals their current one', () => {
+  /** 6 张同尺寸卡排成一行，第一张在原点：网格排布时它的格子恰好就是原位置，不会有更新。 */
+  const user: CanvasCommitActor = { source: { kind: 'user', conversationId: null, runId: null }, viewId: 'view' };
+  function seedRow(database: ReturnType<typeof fixture>) {
+    commitCanvasOperations({ database, actor: user, now: 1, request: { documentId: 'canvas', requestId: 'seed', operations: Array.from({ length: 6 }, (_, index) => ({
+      op: 'addText', content: createCanvasPlainTextDocument(`测点 ${index + 1}`), x: index * 250, y: 0, width: 215, height: 120,
+    })) } });
+    return readCanvasSnapshot(database, 'canvas');
+  }
+  const position = (elements: readonly CanvasElement[], id: string) => {
+    const card = elements.find(element => element.id === id);
+    if (!card || card.type === 'edge') throw new Error(`missing ${id}`);
+    return { x: card.x, y: card.y };
+  };
+
+  it('grid keeps the first card in the first cell instead of pushing the rest one row away from it', async () => {
+    const database = fixture();
+    try {
+      const before = seedRow(database);
+      const layout = await planCanvasLayout({ algorithm: 'grid', direction: 'right', requestId: 'arrange', snapshot: before }, layered);
+      expect(layout.operations.some(move => move.id === 'c1')).toBe(false);
+      const bound = bindCanvasLayout(layout, {});
+      const result = commitCanvasOperations({ database, actor: agent, now: 2, request: { documentId: 'canvas', requestId: 'arrange', operations: bound.operations, layoutGroups: bound.layoutGroups } });
+      expect(result.results.some(item => item.reason === 'placed_around_current_obstacle')).toBe(false);
+      const after = readCanvasSnapshot(database, 'canvas').elements;
+      expect(['c1', 'c2', 'c3', 'c4'].map(id => position(after, id))).toEqual([
+        { x: 0, y: 0 }, { x: 255, y: 0 }, { x: 510, y: 0 }, { x: 0, y: 160 },
+      ]);
+    } finally { database.close(); }
+  });
+
+  it('moves the card left in place together with the rest when an obstacle appears after the calculation', async () => {
+    const database = fixture();
+    try {
+      const before = seedRow(database);
+      const layout = await planCanvasLayout({ algorithm: 'grid', direction: 'right', requestId: 'arrange', snapshot: before }, layered);
+      commitCanvasOperations({ database, actor: user, now: 2, request: { documentId: 'canvas', requestId: 'obstacle', operations: [
+        { op: 'addText', content: createCanvasPlainTextDocument('后来的卡'), x: 300, y: 180, width: 215, height: 120 },
+      ] } });
+      const bound = bindCanvasLayout(layout, {});
+      commitCanvasOperations({ database, actor: agent, now: 3, request: { documentId: 'canvas', requestId: 'arrange', operations: bound.operations, layoutGroups: bound.layoutGroups } });
+      const after = readCanvasSnapshot(database, 'canvas').elements;
+      const first = position(after, 'c1');
+      expect(first).not.toEqual({ x: 0, y: 0 });
+      // 整组平移，格子之间的相对位置不变，留在原位的第一张也跟着走。
+      expect(['c2', 'c4'].map(id => position(after, id))).toEqual([
+        { x: first.x + 255, y: first.y }, { x: first.x, y: first.y + 160 },
+      ]);
+    } finally { database.close(); }
+  });
+});
