@@ -74,6 +74,7 @@ import { useAudioContentActions } from '../../runtime.js';
 import { computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useEditor, EditorContent } from '@tiptap/vue-3';
 import StarterKit from '@tiptap/starter-kit';
+import { guardExtensionMarkInputRules } from '../../../../functions/inputRuleRange';
 import { useAudioContentStore, useAudioRuntimeStore, useAudioEditorsStore } from '../../store/index.js';
 import { TimestampNode } from './TimestampExtension.js';
 import { BoldIcon } from '@linnya/renderer-ui/icons';
@@ -113,14 +114,14 @@ const lastEditedAt = computed(() => historyTime(content.value.notesLastEditedAt)
 const scrollFrame = useFrameBatch(() => scrollToBottom());
 const editor = useEditor({
   extensions: [
-    StarterKit.configure({
+    guardExtensionMarkInputRules(StarterKit.configure({
       heading: {
         levels: [1, 2, 3],
       },
       link: false,
       underline: false,
       listKeymap: false,
-    }),
+    })),
     TimestampNode.configure({
       getCurrentPlayTime: () => {
         // 从 Store 获取当前时间

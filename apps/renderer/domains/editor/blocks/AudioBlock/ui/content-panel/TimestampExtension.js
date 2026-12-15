@@ -1,5 +1,5 @@
-import { Node, mergeAttributes } from '@tiptap/core';
-import { InputRule } from '@tiptap/core';
+import { Node, mergeAttributes, InputRule } from '@tiptap/core';
+import { isValidInputRuleRange } from '../../../../functions/inputRuleRange';
 
 /**
  * 时间戳节点扩展
@@ -100,6 +100,9 @@ export const TimestampNode = Node.create({
       new InputRule({
         find: /@time$/,
         handler: ({ state, range, match }) => {
+          if (!isValidInputRuleRange(state, range)) {
+            return null;
+          }
           const { tr } = state;
           const start = range.from;
           const end = range.to;
