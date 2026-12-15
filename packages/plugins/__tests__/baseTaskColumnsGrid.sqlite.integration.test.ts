@@ -376,3 +376,59 @@ it('converts a column to task status in the edit dialog, edits triage, explains 
   expect(history.noticeIsError.value).toBe(false);
   expect(p.layout().columns.filter(c => c.taskRole === 'instructions').map(c => c.label)).toEqual(['要求']);
 });
+
+it('names the two acceptance options in the interface language and refuses any other count or a category', async ({
+  onTestFinished,
+}) => {
+  const p = await fixture();
+  onTestFinished(p.close);
+  await p.add({ type: 'text', name: 'Title' });
+
+  // 数量不对或带类别都拒绝，表不变。新建规格本身不接受选项 ID。
+  for (const options of [
+    [{ name: 'Passed' }],
+    [{ name: 'Passed' }, { name: 'Not passed' }, { name: 'Maybe' }],
+    [{ name: 'Passed', category: 'done' as const }, { name: 'Not passed' }],
+  ]) {
+    const receipt = await p.ops.apply({
+      kind: 'create',
+      containerId: p.table,
+      expectedLayoutRevision: p.layout().revision,
+      name: 'Acceptance',
+      type: 'select',
+      taskRole: 'acceptance',
+      viewId: null,
+      options,
+    });
+    expect(receipt).toMatchObject({ ok: false, code: 'fixed_acceptance_options' });
+  }
+  expect(p.layout().columns.some(c => c.taskRole === 'acceptance')).toBe(false);
+
+  const created = await submitNewColumns(
+    p.ops,
+    english,
+    { containerId: p.table, viewId: null, expectedLayoutRevision: p.layout().revision },
+    { name: 'Acceptance', type: 'select', taskType: 'task_acceptance', allowSimilar: false }
+  );
+  assert(created.ok, created.ok ? '' : created.message);
+  const acceptance = p.layout().columns.find(c => c.taskRole === 'acceptance');
+  // 名称按界面语言，ID 由后端登记，第一个是通过、第二个是未通过。
+  expect(acceptance?.options?.map(o => [o.name, o.color])).toEqual([
+    ['Passed', 'green'],
+    ['Not passed', 'red'],
+  ]);
+  expect(acceptance?.acceptance).toEqual({
+    passedId: acceptance?.options?.[0]?.id,
+    rejectedId: acceptance?.options?.[1]?.id,
+  });
+});
+
+it('keeps the default acceptance option names when the command line passes none', async ({ onTestFinished }) => {
+  const p = await fixture();
+  onTestFinished(p.close);
+  await p.add({ type: 'task_acceptance' });
+  expect(p.layout().columns.find(c => c.taskRole === 'acceptance')?.options?.map(o => o.name)).toEqual([
+    '通过',
+    '未通过',
+  ]);
+});

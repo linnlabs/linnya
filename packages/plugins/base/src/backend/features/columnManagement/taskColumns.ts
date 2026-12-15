@@ -64,13 +64,23 @@ export function checkTaskConversion(
     );
 }
 
-/** 验收结论与 ID 的对应关系只在创建时确定，以后仅按 ID 校验，允许重排、改名、改色。 */
+/**
+ * 验收结论与 ID 的对应关系只在创建时确定，以后仅按 ID 校验，允许重排、改名、改色。
+ * 新建时可以按“通过、未通过”的顺序给两个选项起名（界面按语言传），ID 仍由后端登记；不传就用默认名。
+ */
 export function columnOptions(
   input: readonly BaseColumnOptionInput[] | undefined,
   role?: BaseColumnRole,
   source?: BaseColumn
 ) {
-  if (role === 'acceptance' && input) {
+  if (role === 'acceptance' && input && !source) {
+    // 新建规格本身不接受选项 ID，这里只管数量和类别。
+    if (input.length !== 2 || input.some(o => o.category != null))
+      throw new ColumnFailure(
+        'fixed_acceptance_options',
+        '新建验收列时只能传两个选项名称，依次表示通过、未通过，不带类别。'
+      );
+  } else if (role === 'acceptance' && input) {
     const ids = new Set(input.map(o => o.id));
     if (
       !source?.acceptance ||

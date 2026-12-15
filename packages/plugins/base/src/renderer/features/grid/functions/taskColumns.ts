@@ -130,18 +130,19 @@ const DEFAULT_OPTION_NAME_KEYS: Readonly<Record<string, GridMessageKey>> = {
   高: 'base.grid.taskColumn.option.high',
   普通: 'base.grid.taskColumn.option.normal',
   低: 'base.grid.taskColumn.option.low',
+  通过: 'base.grid.taskColumn.option.passed',
+  未通过: 'base.grid.taskColumn.option.rejected',
 };
 
 /**
- * 新建时随列一起提交的默认选项。验收列必须省略：通过、未通过两个 ID 由后端在创建时登记。
- * 其他没有默认选项的用途也省略。
+ * 新建时随列一起提交的默认选项，名称随界面语言。验收列只传两个名称，依次表示通过、未通过，
+ * 两个 ID 仍由后端在创建时登记。没有默认选项的用途省略。
  */
 export function defaultTaskColumnOptions(
   translate: GridTranslateFn,
   kind: BaseTaskColumnType
 ): readonly BaseColumnOptionInput[] | undefined {
   const role = TASK_COLUMN_TYPES[kind].taskRole;
-  if (role === 'acceptance') return undefined;
   return TASK_COLUMN_OPTIONS[role]?.map(option => {
     const key = DEFAULT_OPTION_NAME_KEYS[option.name];
     return key ? { ...option, name: formatGridMessage(translate, key) } : option;

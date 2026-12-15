@@ -63,7 +63,7 @@ read column-preview TABLE FIELD 目标列类型 [--tag 标签ID]
 structure column-add TABLE 布局revision --file conversation:/column.json [--allow-similar]
 column.json 是一列的规格对象，回执给 columnId、changeId 和新 revision；要一次建多列，写成 1–100 个规格的数组，整批在一次事务里建完、只升一次 revision，回执的 columns 按文件顺序给出每列的 columnId 和 name。任一列失败整批不建，说明以“第 N 列「名称」”开头，改那一项后用原 revision 整批重送。同批新列不可互相引用（位置锚点、生成依据），如需引用请分批创建。--allow-similar 对整批生效。
 一条命令添加全部任务列时，column.json 写入 [{"type":"task_status"},{"type":"task_assignee"},{"type":"task_priority"},{"type":"task_due"},{"type":"task_brief"},{"type":"task_inputs"},{"type":"task_outputs"},{"type":"task_prerequisites"},{"type":"task_acceptance"}]。
-依次为任务状态、负责人、优先级、截止日期、任务说明、依据、产出、前置任务和验收。每种最多一列（duplicate_task_column），可省略 name 和 options。默认状态为待分诊、待办、进行中、待审核、已完成、已取消。前置任务指向本表，依据和产出默认不限目标。Agent 可创建空验收列，通过、退回和重新交付时分别自动写入通过、未通过和空值。
+依次为任务状态、负责人、优先级、截止日期、任务说明、依据、产出、前置任务和验收。每种最多一列（duplicate_task_column），可省略 name 和 options。默认状态为待分诊、待办、进行中、待审核、已完成、已取消。前置任务指向本表，依据和产出默认不限目标。Agent 可创建空验收列，通过、退回和重新交付时分别自动写入通过、未通过和空值。验收列的 options 只能是两个名称，依次表示通过、未通过；省略时名为通过、未通过。
 structure column-duplicate TABLE FIELD 布局revision VIEW [--tag 标签ID] [--allow-similar]
 复制字段定义、格式、生成设置与所有活动行的值，返回可整体撤回的 changeId。自动编号列的副本不照抄号码，按表里现在的行序从 1 重新编号。目标视图在来源列右侧插入，其他视图末尾追加；不会触发生成。任务列的副本为普通列。
 structure column-format TABLE FIELD 布局revision --file conversation:/format.json

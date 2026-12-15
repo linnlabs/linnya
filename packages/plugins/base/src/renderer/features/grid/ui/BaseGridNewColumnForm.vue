@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { CustomCheckbox, CustomTextInput, CustomTextarea, TagChip } from '@linnya/renderer-ui';
 import {
-  TASK_COLUMN_OPTIONS,
   type BaseColumnFormat,
   type BaseColumnOptionInput,
   type BaseColumnPlacement,
@@ -158,7 +157,7 @@ const showOptionsText = computed(
   () => isChoiceColumnType.value && taskType.value !== 'task_status' && taskType.value !== 'task_acceptance'
 );
 const acceptanceOptions = computed(() =>
-  (TASK_COLUMN_OPTIONS.acceptance ?? []).map(option => ({
+  (defaultTaskColumnOptions(props.translate, 'task_acceptance') ?? []).map(option => ({
     name: option.name,
     background: resolveOptionColorTokens(option.color ?? undefined).bg,
   }))

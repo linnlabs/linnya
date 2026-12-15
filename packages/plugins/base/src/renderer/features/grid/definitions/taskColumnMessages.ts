@@ -51,6 +51,8 @@ export const TASK_COLUMN_MESSAGES_ZH = {
   'base.grid.taskColumn.option.high': '高',
   'base.grid.taskColumn.option.normal': '普通',
   'base.grid.taskColumn.option.low': '低',
+  'base.grid.taskColumn.option.passed': '通过',
+  'base.grid.taskColumn.option.rejected': '未通过',
 } as const;
 
 export const TASK_COLUMN_MESSAGES_EN: Readonly<Record<keyof typeof TASK_COLUMN_MESSAGES_ZH, string>> = {
@@ -90,7 +92,7 @@ export const TASK_COLUMN_MESSAGES_EN: Readonly<Record<keyof typeof TASK_COLUMN_M
     'This table has no “Task status” column. Agents can claim tasks only after it is added.',
   'base.grid.taskColumn.headerTip': 'Task column · {type}: {description}',
   'base.grid.taskColumn.acceptanceHint':
-    'Approving records the pass option, returning records the fail option, and a new delivery clears the result.',
+    'Approving records “Passed”, returning records “Not passed”, and a new delivery clears the result.',
   'base.grid.taskColumn.acceptanceOptionsHint':
     'Option names and colors can be changed. Options cannot be added or removed.',
   'base.grid.taskColumn.claimed':
@@ -111,4 +113,6 @@ export const TASK_COLUMN_MESSAGES_EN: Readonly<Record<keyof typeof TASK_COLUMN_M
   'base.grid.taskColumn.option.high': 'High',
   'base.grid.taskColumn.option.normal': 'Normal',
   'base.grid.taskColumn.option.low': 'Low',
+  'base.grid.taskColumn.option.passed': 'Passed',
+  'base.grid.taskColumn.option.rejected': 'Not passed',
 };
