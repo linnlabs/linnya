@@ -546,6 +546,54 @@ it('keeps open grid and detail titles current when a referenced document is rena
   }
 });
 
+it.each(['all', 'filtered', 'grouped'])(
+  'shows the first external insert in an empty %s grid, including after deleting the last row',
+  async mode => {
+    const { db, projectId, containerId, records, session, mount, dispose } = await openRecordPages();
+    try {
+      const column = changeColumn(db, projectId, {
+        kind: 'create', containerId, expectedLayoutRevision: 0, name: '名称', type: 'text', viewId: null,
+      });
+      assert(column.ok);
+      const field = column.result.columnId;
+      editLayout(db, projectId, containerId, column.result.revision, {
+        kind: 'add',
+        view: {
+          id: 'visible', name: '当前记录', type: 'grid', visibleColumns: [{ columnId: field }],
+          rowHeight: 36, order: { hasSort: false, sorts: [] },
+          filter: { kind: 'all', terms: mode === 'filtered' ? [{ kind: 'equals', fieldId: field, value: '入选' }] : [] },
+          group: mode === 'grouped' ? { columnId: field } : null,
+        },
+      });
+      function add(value: string) {
+        const result = records.write({
+          kind: 'create', containerId, expectedRevision: 0, positionKey: value, cells: { [field]: { value } },
+        });
+        assert(result.kind === 'written');
+        return result.receipt;
+      }
+      if (mode === 'filtered') add('不显示');
+      await baseFileHandler.open(session);
+      const node = mount();
+      const empty = () => expect(node.querySelector('.base-grid__empty-guide')).toBeTruthy();
+      await vi.waitFor(empty);
+      for (const first of [true, false]) {
+        const row = add('入选');
+        await vi.waitFor(() => {
+          expect(node.querySelector(`[role=gridcell][data-row-id="${row.id}"]`)?.textContent).toContain('入选');
+          expect(node.querySelector('[data-grid-record-count]')?.getAttribute('data-record-count')).toBe('1');
+        });
+        if (first) {
+          expect(records.write({ kind: 'trash', id: row.id, expectedRevision: row.revision }).kind).toBe('written');
+          await vi.waitFor(empty);
+        }
+      }
+    } finally {
+      await dispose();
+    }
+  }
+);
+
 it('refreshes two open pages from committed SQLite changes and preserves a draft through a conflicting edit', async () => {
   const { createSemanticFieldPort } = await import('@plugin/backend/semanticFields');
   const { db, projectId, containerId, records, session, mount, close, listeners, pushes, deltas, dispose } = await openRecordPages();
