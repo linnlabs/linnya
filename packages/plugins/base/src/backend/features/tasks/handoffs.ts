@@ -41,6 +41,7 @@ const receipt = z.object({
   inputs: z.array(edge),
   outputs: z.array(edge),
   returnNote: z.string().nullable(),
+  releaseNote: z.string().optional(),
 });
 export type HandoffReceipt = z.input<typeof receipt>;
 const previous = z.object({ from_version: z.number(), receipt_json: z.string() });
@@ -74,6 +75,22 @@ export function replayHandoff(
       '本对话里的另一个 Agent 已用这个幂等键操作过这条任务；换一个键重试会看到任务的当前状态。'
     );
   return result;
+}
+
+const lastAction = z.object({
+  conversation: z.string(),
+  action: receipt.shape.action,
+  note: z.string(),
+});
+/** 只看最近的交接。按 release 筛选会把几轮前的旧说明带到本次领取。 */
+export function lastHandoff(db: PluginSqliteDatabasePort, table: string, row: string) {
+  const raw = db
+    .prepare(
+      `SELECT conversation_id AS conversation, action, note FROM base_task_handoffs
+    WHERE table_id=? AND row_id=? ORDER BY version DESC, rowid DESC LIMIT 1`
+    )
+    .get(table, row);
+  return raw === undefined ? null : lastAction.parse(raw);
 }
 
 const holderRow = z.object({
@@ -156,7 +173,9 @@ export function readClaimedFrom(db: PluginSqliteDatabasePort, table: string, row
       WHERE table_id=? AND row_id=? AND action='claim' ORDER BY version DESC, rowid DESC LIMIT 1`
     )
     .get(table, rowId);
-  return raw === undefined ? null : z.object({ claimedFrom: z.string().nullable() }).parse(raw).claimedFrom;
+  return raw === undefined
+    ? null
+    : z.object({ claimedFrom: z.string().nullable() }).parse(raw).claimedFrom;
 }
 export function submissionNotes(
   db: PluginSqliteDatabasePort,

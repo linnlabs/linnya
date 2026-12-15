@@ -1,7 +1,6 @@
 import { readDocumentSourceKey } from '@plugin/backend/documentHistory';
 import type { SemanticRecord, SemanticRecordPort } from '@plugin/backend/semanticRecords';
-import { listProjectAgents, type ProjectAgentEntry } from '@plugin/backend/projectReadRuntime';
-import { readProjectConversationTitles } from '@plugin/backend/conversationProjection';
+import { createHandlerNames } from './holder';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { BaseGridTaskHandler, BaseGridTaskRowState } from '../../../shared/definitions/tasks';
 import { categoryOf, executionLine, type TaskCaller } from './functions/taskRules';
@@ -29,30 +28,6 @@ export function gridTaskBindings(
   return layout.columns.some(c => c.type === 'status' || c.type === 'select')
     ? taskBindings(db, project, table, layout)
     : null;
-}
-
-/**
- * “谁在哪个对话里做”的读法：Agent 名按项目目录取当前显示名，对话标题按宿主只读投影取。
- * 同一页里同一个对话、同一个 Agent 只查一次。
- */
-function createHandlerNames(db: PluginSqliteDatabasePort, project: string) {
-  let agents: readonly ProjectAgentEntry[] | undefined;
-  const titles = new Map<string, string | null>();
-  return {
-    agent(agentId: string | null) {
-      if (!agentId) return null;
-      agents ??= listProjectAgents(project);
-      return agents.find(a => a.id === agentId)?.displayName ?? agentId;
-    },
-    title(conversationId: string) {
-      if (!titles.has(conversationId))
-        titles.set(
-          conversationId,
-          readProjectConversationTitles(db, project, [conversationId]).get(conversationId) ?? null
-        );
-      return titles.get(conversationId) ?? null;
-    },
-  };
 }
 
 export function gridTaskProjection(

@@ -1,4 +1,5 @@
 import { atQueryTime } from '../../../shared/features/rowWindow/filter';
+import { describeClaim } from './holder';
 import { submissionNotes } from './handoffs';
 import { compileRecordQuery } from '../recordQuery';
 import type {
@@ -59,7 +60,9 @@ export function taskScope(
     return `${label}当前${status ? `「${status.name}」` : '未设状态'}`;
   }
   function claimProblem(row: SemanticRecord, fields: TaskBindings, caller: TaskCaller) {
-    const problem = candidateProblem(fields, row, caller);
+    const problem = candidateProblem(fields, row, caller, owner =>
+      describeClaim(db, project, row, owner)
+    );
     if (problem) return problem;
     const before = fields.roles.prerequisites;
     const blockers = before
@@ -115,7 +118,10 @@ function listedRoleValue(role: string, value: SemanticRecordValue | null) {
     ? clipAgentText(value, listedInstructionsLimit)
     : value;
 }
-function optionName(col: TaskBindings['status'] | undefined, value: SemanticRecordValue | undefined) {
+function optionName(
+  col: TaskBindings['status'] | undefined,
+  value: SemanticRecordValue | undefined
+) {
   return col?.options?.find(o => o.id === value)?.name ?? null;
 }
 export function queryTasks(
@@ -219,7 +225,10 @@ export function queryTasks(
                 title: clipTitle(recordTitle(row, fields.titleId)),
                 status,
                 statusName: optionName(fields.status, fieldValue(row, fields.status)),
-                priorityName: optionName(fields.roles.priority, fieldValue(row, fields.roles.priority)),
+                priorityName: optionName(
+                  fields.roles.priority,
+                  fieldValue(row, fields.roles.priority)
+                ),
                 assignee: assigned,
                 claimedByConversationId: row.claimedByConversationId,
                 lastActivityAt: row.lastActivityAt,

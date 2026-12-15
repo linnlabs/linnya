@@ -105,7 +105,8 @@ function* csvAgentRuleIssues(
         layout,
         bindings,
         null,
-        agent.conversationId
+        agent.conversationId,
+        runtime
       );
     } catch (error) {
       if (!(error instanceof TaskFailure) && !(error instanceof InputFailure)) throw error;

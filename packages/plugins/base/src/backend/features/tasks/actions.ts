@@ -7,7 +7,13 @@ import type {
 import { approvalGateState } from '../../../shared/features/agentAccess/columnAccess';
 import type { BaseLayout } from '../baseDocument/layout';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
-import { createHolderReader, readClaimedFrom, replayHandoff, saveHandoff } from './handoffs';
+import {
+  createHolderReader,
+  lastHandoff,
+  readClaimedFrom,
+  replayHandoff,
+  saveHandoff,
+} from './handoffs';
 import { claimEndSummary } from '../../../shared/features/tasks/claimEndNotice';
 import { recordTitle } from '../rowWindow/relationTitles';
 import { describeHandoffTargets } from './handoffTargets';
@@ -115,6 +121,8 @@ export function actOnTask(
     }
     // 没有交接记录的领取（宿主直接建立的）按主 Agent 持有算。
     const owner = row.claimedByConversationId;
+    const previous =
+      !owner && (action === 'release' || action === 'claim') ? lastHandoff(db, table, rowId) : null;
     const holderLine = (owner && createHolderReader(db, table)(rowId, owner)?.line) || mainLine;
     const review = () => latestPageReviews(db, table, [rowId]).get(rowId);
     const edges = (col?: { columnId: string }) =>
@@ -145,7 +153,8 @@ export function actOnTask(
       row,
       caller,
       holderLine,
-      readClaimedFrom(db, table, rowId)
+      readClaimedFrom(db, table, rowId),
+      previous
     );
     // 领取前的待办选项（例如“可开工”），之后释放、放回待办或退回时回到它。
     const before = row.values[fields.status.columnId];
@@ -204,6 +213,9 @@ export function actOnTask(
           : changeOwnership(records, 'release', rowId, result.receipt.revision);
       const last = review();
       const saved = {
+        ...(action === 'claim' && previous?.action === 'release' && previous.note
+          ? { releaseNote: previous.note }
+          : {}),
         ...(action === 'claim' && caller.agentId ? { agentId: caller.agentId } : {}),
         line: caller.line,
         rowId,
@@ -213,7 +225,8 @@ export function actOnTask(
         inputs: edges(fields.roles.inputs),
         // 交付回执和任务状态同事务提交，重放原回执时不重新采样。
         outputs: edges(fields.roles.outputs).map(edge => {
-          if (action !== 'submit' || edge.state !== 'active' || edge.target.kind !== 'document') return edge;
+          if (action !== 'submit' || edge.state !== 'active' || edge.target.kind !== 'document')
+            return edge;
           const sourceKey = readDocumentSourceKey(db, project, edge.target.id);
           return sourceKey === null ? edge : { ...edge, sourceKey };
         }),

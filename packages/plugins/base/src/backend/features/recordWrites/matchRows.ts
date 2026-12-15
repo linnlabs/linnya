@@ -93,7 +93,8 @@ export function prepareMatchedRows(
       layout,
       bindings,
       hit ? records.read(hit.id) : null,
-      conversationId
+      conversationId,
+      runtime
     );
   };
 }

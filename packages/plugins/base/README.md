@@ -272,6 +272,8 @@ Agent 用 `write add` 或 `write batch` 登记，状态只能选待办类别的�
 
 `task next` 没有候选时返回 `task: null`，并用 `reason`、`blocked`（按失败码的数量和一条示例说明）、`inProgress`、`inReview` 说明待办为什么都领不了，提示 Agent 结束本轮而不是轮询；说明由 [noCandidate.ts](./src/backend/features/tasks/functions/noCandidate.ts) 生成。领取、释放与交付按表、对话和幂等键保存原回执。回执记下执行线：主 Agent 的各次根运行（含外部终端命令）算同一条线，每个子运行各算一条；宿主仍只认对话，执行线只用来让同一对话里并行的子 Agent 互不交付、放弃对方领的任务，主 Agent 用 `task takeover` 显式接手后才能处理子 Agent 领的任务（规则见 [taskRules.ts](./src/backend/features/tasks/functions/taskRules.ts)）。同一个幂等键被本对话另一条执行线用过时返回 `idempotency_conflict`，不把别人的回执当成自己的。领取回执带依据、产出和最近退回意见；依据和产出里的活动目标附可读信息：文档给 `title` 和 `locator`（`workspace:/` 地址），表记录给 `title`、所在表 `table`（ID、名称、地址）和按列名的 `fields` 显示文字，单格超过 1000 字截断。回收、悬空或不可见的目标只给身份和状态。展开见 [handoffTargets.ts](./src/backend/features/tasks/handoffTargets.ts)；提交保存交付说明，供人审核时读取。SQLite 集成用例和生产 CLI 共用记录端口的 `readCaller`、`claim` 和 `release`；三份同版本请求只成功一份。
 
+`already_claimed` 的说明带领取对话、可用的 Agent 名和领取时间。接手不重置领取时间，旧记录缺少时间时明确说明。`task release` 可在幂等键后附一句交接说明，非空内容进入审核记录（`taskNotes` 的 `kind` 为 `release`），下一次领取的 `releaseNote` 带出这句话，之后不再沿用。没有人领着时释放返回 `not_claimed`，被人结束领取的原对话仍收到 `claim_revoked`。导入时已是进行中但没有领取者的行不能直接领取或释放，须先由人在界面放回待办。负责人列记录指派，领取不会自动填它，释放和放回待办只清领取者和活动时间，保留指派。
+
 交付时在同一事务把各活动产出文档的正文 `sourceKey` 记入回执。待审核时按最近一次交付比对，任一可读版本变化，网格行尾、看板审核菜单和详情交付说明旁都会提醒。后端投影带出改过的文档 ID，详情按本记录关系列已显示的文档标题点名是哪几份，取不到名字时只说产出文档有修改。改名、移动、未提供版本的文档和旧回执不据此推断变化。重送同一命令保留原版本，退回后重新交付才更新比较依据。提醒不改写交付说明，也不影响通过和退回。
 
 本地 Renderer 可通过 `base:tasks` 读取项目待处理项、发出通过或退回命令。审核会把行改到完成或待办，保留指派。通过时可以留一句话（请求的可选 `note`），不留也一步完成；这句话和退回意见、交付说明一起出现在行的审核记录里（`notes` 的 `kind: 'approve'`），命令行 `read row` 对活动任务行返回同样的 `taskNotes`。

@@ -98,7 +98,8 @@ export async function writeRowBatch(
               layout,
               bindings,
               change.kind === 'create' ? null : records.read(change.id),
-              guard.conversationId
+              guard.conversationId,
+              runtime
             );
           });
           preparingIndex = null;

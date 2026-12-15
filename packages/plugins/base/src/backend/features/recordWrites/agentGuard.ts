@@ -1,3 +1,5 @@
+import { describeClaim } from '../tasks/holder';
+import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { SemanticRecord, SemanticRecordChange } from '@plugin/backend/semanticRecords';
 import {
   agentLockedColumns,
@@ -30,7 +32,8 @@ export function guardAgentChange(
   layout: BaseLayout,
   bindings: TaskBindings | null,
   current: SemanticRecord | null,
-  conversationId: string | undefined
+  conversationId: string | undefined,
+  context: { db: PluginSqliteDatabasePort; projectId: string }
 ): SemanticRecordChange {
   const generated = layout.columns.find(
     column =>
@@ -46,5 +49,9 @@ export function guardAgentChange(
     );
   for (const { column, reason } of agentLockedColumns(layout))
     if (providedCell(change, column.columnId)) throw agentLockFailure(column, reason);
-  return bindings ? guardAgentWrite(change, bindings, current, conversationId) : change;
+  return bindings
+    ? guardAgentWrite(change, bindings, current, conversationId, (row, owner) =>
+        describeClaim(context.db, context.projectId, row, owner)
+      )
+    : change;
 }

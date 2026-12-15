@@ -756,6 +756,12 @@ it('keeps ownership and status together when a person reclaims or edits a task',
       code: 'claim_revoked',
     }
   );
+  expect(await p.cli(['task', 'release', p.table, rowId, '3', 'stop'])).toMatchObject({
+    code: 'claim_revoked',
+  });
+  expect(await p.cli(['task', 'release', p.table, rowId, '4', 'stop'], 'other')).toMatchObject({
+    code: 'not_claimed',
+  });
   expect(await p.cli(['task', 'claim', p.table, rowId, '4', 'accept-again'])).toMatchObject({
     ok: true,
     result: { version: 6 },
@@ -1167,13 +1173,23 @@ it('lets only the claiming subagent deliver within one conversation, makes the m
     code: 'main_agent_required',
   });
   const held = version();
+  const busy = () => p.cli(['task', 'claim', p.table, row, held, 'other-claim'], 'other');
+  const claimed = await busy();
+  expect(claimed.message).toContain('写第二章 · 雨夜进城');
   const takeover = {
     ok: true,
     result: { action: 'takeover', line: 'main', inputs: [], outputs: [] },
   };
-  expect(await as(undefined, 'takeover', p.table, row, held, 'takeover-main')).toMatchObject(
-    takeover
-  );
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+  try {
+    expect(await as(undefined, 'takeover', p.table, row, held, 'takeover-main')).toMatchObject(
+      takeover
+    );
+  } finally {
+    later.mockRestore();
+  }
+  // 同一对话接手时不能把接手时间当成领取时间。
+  expect((await busy()).message).toBe(claimed.message);
   expect(version()).toBe(held);
   expect(await as(undefined, 'takeover', p.table, row, held, 'takeover-main')).toMatchObject(
     takeover

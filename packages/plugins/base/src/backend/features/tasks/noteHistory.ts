@@ -34,7 +34,7 @@ export function readTaskNotes(
       WHERE table_id=? AND row_id=? AND action IN ('return','approve')
       UNION ALL
       SELECT row_id, version, action, note, created_at FROM base_task_handoffs
-      WHERE table_id=? AND row_id=? AND action='submit'
+      WHERE table_id=? AND row_id=? AND action IN ('submit','release')
     ) WHERE trim(note)<>'' ORDER BY version DESC`
     )
     .all(table, rowId, table, rowId)

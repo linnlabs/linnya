@@ -55,6 +55,7 @@ const emit = defineEmits<{
 const NOTE_KIND_LABELS: Readonly<Record<BaseGridTaskNoteKind, TaskMessageKey>> = {
   return: 'base.grid.task.noteKindReturn',
   submit: 'base.grid.task.noteKindSubmit',
+  release: 'base.grid.task.noteKindRelease',
   approve: 'base.grid.task.noteKindApprove',
 };
 const returnFormOpen = ref(false);

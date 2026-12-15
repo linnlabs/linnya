@@ -26,7 +26,7 @@ export function parseTaskCommand(action: string, args: readonly string[]) {
     case 'return':
     case 'submit': {
       const [table, rowId, version, key, note] =
-        action === 'submit' || action === 'return'
+        action === 'submit' || action === 'return' || (action === 'release' && args.length === 5)
           ? readPositionals(z.tuple([id, id, revision, id, id]), args)
           : readPositionals(z.tuple([id, id, revision, id]), args);
       const request: TaskAction = { action, rowId, revision: version, key, note: note ?? '' };

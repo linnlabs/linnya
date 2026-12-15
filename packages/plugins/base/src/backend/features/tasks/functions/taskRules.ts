@@ -37,7 +37,10 @@ export function optionFor(bindings: TaskBindings, category: Category) {
  * 才取待办类别的第一个选项。
  */
 export function todoOptionToRestore(bindings: TaskBindings, claimedFrom: string | null) {
-  if (claimedFrom !== null && bindings.status.options?.some(o => o.id === claimedFrom && o.category === 'todo'))
+  if (
+    claimedFrom !== null &&
+    bindings.status.options?.some(o => o.id === claimedFrom && o.category === 'todo')
+  )
     return claimedFrom;
   return optionFor(bindings, 'todo');
 }
@@ -77,8 +80,17 @@ export function strandedKind(
   if (category === 'review' && !delivered) return 'undelivered';
   return null;
 }
-export function candidateProblem(bindings: TaskBindings, row: SemanticRecord, caller: TaskCaller) {
-  if (row.claimedByConversationId) return new TaskFailure('already_claimed', '任务已被领取。');
+const unclaimedDoing =
+  '任务处于进行中，但没有对话领取。请人在界面上将它放回待办，再由符合指派的对话领取。';
+export function candidateProblem(
+  bindings: TaskBindings,
+  row: SemanticRecord,
+  caller: TaskCaller,
+  describe: (owner: string) => string
+) {
+  if (row.claimedByConversationId)
+    return new TaskFailure('already_claimed', describe(row.claimedByConversationId));
+  if (categoryOf(bindings, row) === 'doing') return new TaskFailure('not_todo', unclaimedDoing);
   if (categoryOf(bindings, row) !== 'todo')
     return new TaskFailure('not_todo', '任务当前不在待办类别。');
   const option = row.values[bindings.status.columnId];
@@ -103,10 +115,7 @@ export function isHumanAction(action: string) {
 /** 进行中、仍由调用方所在对话领取；否则说明领取已经结束或不属于这个对话。 */
 function requireConversationClaim(bindings: TaskBindings, row: SemanticRecord, caller: TaskCaller) {
   if (categoryOf(bindings, row) !== 'doing' || !row.claimedByConversationId)
-    throw new TaskFailure(
-      'claim_revoked',
-      '任务已被人改为其他状态（放回待办、取消或其他），你的领取已结束。'
-    );
+    throw new TaskFailure('claim_revoked', '当前对话已无有效领取，请停止写回并告知用户。');
   if (caller.kind === 'user' || row.claimedByConversationId !== caller.conversationId)
     throw new TaskFailure('not_claimant', '需要领取这条任务的对话。');
   return caller;
@@ -139,10 +148,25 @@ export function transition(
   /** 当前领取所在的执行线；交付和放弃只认这条线。 */
   holderLine: string,
   /** 最近一次领取前的状态选项，回到待办时用；没有领取记录时为 null。 */
-  claimedFrom: string | null
+  claimedFrom: string | null,
+  previous: { conversation: string; action: string } | null
 ) {
   const category = categoryOf(bindings, row);
   if (action === 'claim') return optionFor(bindings, 'doing');
+  // 当前无人领取不代表调用者曾经领过。只有最近一次领取尚未由对话主动结束时才提示原领取者停止。
+  if (action === 'release' && !row.claimedByConversationId) {
+    const revoked =
+      caller.kind !== 'user' &&
+      previous?.conversation === caller.conversationId &&
+      (previous.action === 'claim' || previous.action === 'takeover');
+    if (!revoked)
+      throw new TaskFailure(
+        'not_claimed',
+        category === 'doing' ? unclaimedDoing : '这条任务当前没有对话领取，无需释放。'
+      );
+    if (category === 'doing')
+      throw new TaskFailure('claim_revoked', `你的领取已结束。${unclaimedDoing}`);
+  }
   if (action === 'submit' || action === 'release') {
     const agent = requireConversationClaim(bindings, row, caller);
     if (holderLine !== agent.line)
@@ -213,12 +237,14 @@ export function guardAgentWrite(
   change: SemanticRecordChange,
   bindings: TaskBindings,
   current: SemanticRecord | null,
-  conversationId: string | undefined
+  conversationId: string | undefined,
+  describe: (row: SemanticRecord, owner: string) => string
 ): SemanticRecordChange {
   const claimedByOther =
     !!current?.claimedByConversationId && current.claimedByConversationId !== conversationId;
   if (change.kind !== 'create' && change.kind !== 'set') {
-    if (claimedByOther) throw new TaskFailure('already_claimed', '任务已由其他对话领取。');
+    if (claimedByOther)
+      throw new TaskFailure('already_claimed', describe(current, current.claimedByConversationId));
     return change;
   }
   const status = bindings.status;
@@ -231,7 +257,7 @@ export function guardAgentWrite(
     if (held)
       throw new TaskFailure(
         'already_claimed',
-        `任务已由其他对话领取：这时只能补充任务说明或改没有任务角色的列，列「${held[1].label ?? held[1].columnId}」要等领取结束。`,
+        `${describe(current, current.claimedByConversationId)}这时只能补充任务说明或改没有任务角色的列，列「${held[1].label ?? held[1].columnId}」要等领取结束。`,
         held[1].columnId
       );
   }
@@ -248,7 +274,9 @@ export function guardAgentWrite(
       );
     return change;
   }
-  const value = providedCell(change, status.columnId) ? change.cells[status.columnId]?.value : undefined;
+  const value = providedCell(change, status.columnId)
+    ? change.cells[status.columnId]?.value
+    : undefined;
   if (value !== undefined && !status.options?.some(o => o.id === value && o.category === 'todo'))
     throw new TaskFailure(
       'not_todo',

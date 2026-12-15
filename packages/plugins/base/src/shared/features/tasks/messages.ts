@@ -50,7 +50,7 @@ export const taskRow = z.strictObject({
 });
 export const taskNote = z.strictObject({
   id,
-  kind: z.enum(['return', 'submit', 'approve']),
+  kind: z.enum(['return', 'submit', 'approve', 'release']),
   note: z.string(),
   createdAt: z.int().nullable(),
   authorLabel: z.string().nullable().optional(),

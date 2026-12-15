@@ -454,3 +454,55 @@ it('shows the source status on backlink cards and flags stale sources only for i
   expect(card(waiting)?.staleSince).toBeNull();
   expect(card(plainRow.receipt.id)).toMatchObject({ side: { text: '待验' }, staleSince: expect.any(Number) });
 });
+
+it('passes a release note to the next claimant once, preserves assignment and distinguishes an unclaimed import', async ({
+  onTestFinished,
+}) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const { cli, table, roles, seed } = p;
+  const rowId = seed({
+    [roles.status]: p.todo,
+    [roles.assignee]: { kind: 'actor', actor: { kind: 'external' } },
+  });
+  const stranded = seed({ [roles.status]: p.doing });
+  for (const action of ['release', 'claim']) {
+    const problem = await cli(['task', action, table, stranded, '1', action]);
+    expect(problem.code).toBe(action === 'claim' ? 'not_todo' : 'not_claimed');
+    expect(problem.message).toContain('放回待办');
+  }
+  expect(await cli(['task', 'release', table, rowId, '1', 'empty'])).toMatchObject({
+    code: 'not_claimed',
+  });
+  const start = ['task', 'claim', table, rowId, '1', 'start'];
+  expect(await cli(start, 'editor', true)).toMatchObject({ ok: true });
+  const busy = await cli(start, 'other', true);
+  expect(busy.code).toBe('already_claimed');
+  expect(busy.message).toContain('editor');
+  expect(busy.message).toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/u);
+  const note = '已完成第二章，请核对引用';
+  const release = ['task', 'release', table, rowId, '3', 'pause', note];
+  const released = await cli(release, 'editor', true);
+  expect(released).toMatchObject({ ok: true, result: { version: 5, note } });
+  expect(await cli(release, 'editor', true)).toEqual(released);
+  expect(p.records.read(rowId)).toMatchObject({
+    claimedByConversationId: null,
+    lastActivityAt: null,
+    values: { [roles.assignee]: { actor: { kind: 'external' } } },
+  });
+  const take = ['task', 'claim', table, rowId, '5', 'next'];
+  const next = await cli(take, 'other', true);
+  expect(next).toMatchObject({ ok: true, result: { releaseNote: note } });
+  expect(await cli(['task', 'release', table, rowId, '7', 'finish'], 'other', true)).toMatchObject({
+    ok: true,
+  });
+  const later = await cli(['task', 'claim', table, rowId, '9', 'later'], 'third', true);
+  expect(later.ok).toBe(true);
+  expect(later.result).not.toHaveProperty('releaseNote');
+  expect(await cli(take, 'other', true)).toEqual(next);
+  const history = [{ kind: 'release', note }];
+  expect(p.ui({ action: 'notes', table, rowId })).toMatchObject({ result: history });
+  expect(await cli(['read', 'row', table, rowId])).toMatchObject({
+    result: { taskNotes: history },
+  });
+});
