@@ -28,6 +28,7 @@ import {
   taskColumnHolders,
 } from '../base/src/renderer/features/grid/functions/taskColumns';
 import { submitNewColumns } from '../base/src/renderer/features/grid/orchestration/submitNewColumns';
+import { useGridAddColumn } from '../base/src/renderer/features/grid/orchestration/useGridAddColumn';
 import { useGridColumnMenu } from '../base/src/renderer/features/grid/orchestration/useGridColumnMenu';
 import {
   clearTableUndoHistory,
@@ -117,6 +118,7 @@ function gridMenu(p: Awaited<ReturnType<typeof fixture>>) {
   };
   return {
     ...built,
+    source,
     column,
     /** 别处的写入（新建列弹层）后，页面经变更推送重读布局；这里直接重读。 */
     refresh,
@@ -207,6 +209,82 @@ it('creates a task table from the type menu in one write, named in the interface
     task_prerequisites: null,
     task_acceptance: null,
   });
+});
+
+it('undoes a batch of new task columns in one step and redoes them in one step, saying what could only come back as a plain column', async ({
+  onTestFinished,
+}) => {
+  const p = await fixture();
+  onTestFinished(p.close);
+  await p.add({ type: 'text', name: '标题' });
+  const grid = gridMenu(p);
+  onTestFinished(grid.dispose);
+  const scope = effectScope();
+  onTestFinished(() => scope.stop());
+  const addColumn = scope.run(() =>
+    useGridAddColumn({
+      table: { source: grid.source.value, containerId: p.table, columnIds: [] },
+      translate: zh,
+      onAddColumn: () => {},
+      hasColumnOperations: () => true,
+      currentLayoutTarget: () => ({ viewId: null, expectedLayoutRevision: p.layout().revision }),
+      updateLayoutRevision: grid.refresh,
+      recordStep: step => grid.history.recordStep(step),
+    })
+  );
+  assert(addColumn);
+  const labels = () => p.layout().columns.map(c => [c.label, c.taskRole]);
+
+  addColumn.requestAddOrInsertColumn({ anchorEl: document.createElement('button') });
+  await addColumn.submitInternalAddPopover({
+    name: '任务状态',
+    type: 'status',
+    taskType: 'task_status',
+    companions: TASK_COMPANION_DEFAULTS,
+    allowSimilar: false,
+  });
+  const created = [
+    ['标题', undefined],
+    ['任务状态', 'status'],
+    ['负责人', 'assignee'],
+    ['优先级', 'priority'],
+    ['截止日期', 'due'],
+    ['任务说明', 'instructions'],
+  ];
+  expect(labels()).toEqual(created);
+
+  // 点一次“创建 5 列”只算一步：按一次撤销全部移除，撤销栈随之清空。
+  await grid.history.undo();
+  expect(labels()).toEqual([['标题', undefined]]);
+  expect(grid.history.toolbarState.value).toMatchObject({ canUndo: false, canRedo: true });
+  // 按一次重做全部恢复，任务用途照旧。
+  await grid.history.redo();
+  expect(labels()).toEqual(created);
+  expect(grid.history.toolbarState.value).toMatchObject({ canUndo: true, canRedo: false });
+
+  // 撤销后别处又建了任务状态列：重做时那一列只能恢复成普通列，提示规则与撤销删除时相同，其余几列照常恢复。
+  await grid.history.undo();
+  const rival = await submitNewColumns(
+    p.ops,
+    zh,
+    { containerId: p.table, viewId: null, expectedLayoutRevision: p.layout().revision },
+    { name: '进度', type: 'status', taskType: 'task_status', allowSimilar: false }
+  );
+  assert(rival.ok, rival.ok ? '' : rival.message);
+  grid.refresh();
+  await grid.history.redo();
+  // 恢复的列回到原来的位置，排在之后新建的“进度”前面。
+  expect(labels()).toEqual([
+    ['标题', undefined],
+    ['任务状态', undefined],
+    ['负责人', 'assignee'],
+    ['优先级', 'priority'],
+    ['截止日期', 'due'],
+    ['任务说明', 'instructions'],
+    ['进度', 'status'],
+  ]);
+  expect(grid.history.notice.value).toBe(formatGridMessage(zh, 'base.grid.taskColumn.undoSkipped'));
+  expect(grid.history.noticeIsError.value).toBe(false);
 });
 
 it('converts a column to task status in the edit dialog, edits triage, explains refusals and says what undo could not restore', async ({

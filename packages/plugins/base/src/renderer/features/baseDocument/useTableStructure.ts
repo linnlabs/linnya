@@ -131,14 +131,11 @@ export function useTableStructure(
     }, payload.name);
     const first = created?.[0];
     if (!created || !first) return;
-    // 一起建的几列各记一步，撤销时从最后建的一列开始逐列移除。
-    for (const column of created) {
-      recordTableUndoStep(containerId, {
-        kind: 'columnCreate',
-        columnId: column.columnId,
-        columnLabel: column.name,
-      });
-    }
+    // 一次提交建出的几列记成一步：按一次撤销全部移除，再按一次重做全部恢复。
+    recordTableUndoStep(containerId, {
+      kind: 'columnCreate',
+      columns: created.map(column => ({ columnId: column.columnId, columnLabel: column.name })),
+    });
     onColumnCreated?.(first.columnId);
   }
   function clearError() {

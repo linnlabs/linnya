@@ -530,8 +530,8 @@ const undoHistory = useTableUndoHistory({
   containerId: computed(() => props.table.containerId),
   source: computed(() => props.table.source),
   translate: computed(() => props.translate),
-  onAfterApply: ({ removedColumnId }) => {
-    if (removedColumnId && props.columns.some(col => col.id === removedColumnId)) return;
+  onAfterApply: ({ removedColumnIds }) => {
+    if (removedColumnIds.some(id => props.columns.some(col => col.id === id))) return;
     void runtime.reloadGallery();
     if (isGrouped.value) {
       void grouping.reloadGroups();

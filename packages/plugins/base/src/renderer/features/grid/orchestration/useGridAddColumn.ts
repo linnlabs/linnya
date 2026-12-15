@@ -106,10 +106,11 @@ export function useGridAddColumn(options: {
         return;
       }
       options.updateLayoutRevision(submitted.revision);
-      // 一起建的几列各记一步，撤销时从最后建的一列开始逐列移除。
-      for (const column of submitted.columns) {
-        options.recordStep({ kind: 'columnCreate', columnId: column.columnId, columnLabel: column.name });
-      }
+      // 一次提交建出的几列记成一步：按一次撤销全部移除，再按一次重做全部恢复。
+      options.recordStep({
+        kind: 'columnCreate',
+        columns: submitted.columns.map(column => ({ columnId: column.columnId, columnLabel: column.name })),
+      });
       internalAddPopover.value = null;
     } catch (error) {
       internalAddPopover.value = {

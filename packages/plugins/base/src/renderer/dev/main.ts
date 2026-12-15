@@ -617,8 +617,7 @@ const DevGridApp = defineComponent({
         if (receipt.result.columnId) {
           recordTableUndoStep(tableRef.value.containerId, {
             kind: 'columnCreate',
-            columnId: receipt.result.columnId,
-            columnLabel: payload.name,
+            columns: [{ columnId: receipt.result.columnId, columnLabel: payload.name }],
           });
         }
         createColOpenRef.value = false;

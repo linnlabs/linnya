@@ -65,13 +65,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         touchedStructuredInUndo = true;
       }
     },
-    onAfterApply: ({ structural, restoredDelete, removedColumnId, restoredColumnId }) => {
-      if (removedColumnId) {
-        pendingRemovedColumnIds.add(removedColumnId);
-      }
-      if (restoredColumnId) {
-        pendingRemovedColumnIds.delete(restoredColumnId);
-      }
+    onAfterApply: ({ structural, restoredDelete, removedColumnIds, restoredColumnIds }) => {
+      for (const columnId of removedColumnIds) pendingRemovedColumnIds.add(columnId);
+      for (const columnId of restoredColumnIds) pendingRemovedColumnIds.delete(columnId);
       if (restoredDelete) {
         structureOps.clearPendingRowRestore();
       }

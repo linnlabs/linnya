@@ -61,8 +61,8 @@ export interface UseTableUndoHistoryOptions {
   readonly onAfterApply?: (info: {
     readonly structural: boolean;
     readonly restoredDelete: boolean;
-    readonly removedColumnId?: string;
-    readonly restoredColumnId?: string;
+    readonly removedColumnIds: readonly string[];
+    readonly restoredColumnIds: readonly string[];
   }) => void;
 }
 
@@ -185,9 +185,9 @@ interface ApplyOutcome {
   /** 永久冲突类错误（如 undo_conflict）不重新放回原栈，但展示错误提示。 */
   readonly discardOnFailure?: boolean;
   /** 后端已移除但宿主布局尚未重载的列 ID，避免旧投影立即触发 readWindow 报错。 */
-  readonly removedColumnId?: string;
+  readonly removedColumnIds?: readonly string[];
   /** 后端已恢复的列 ID，用于解除暂挂移除过滤。 */
-  readonly restoredColumnId?: string;
+  readonly restoredColumnIds?: readonly string[];
 }
 
 /**
@@ -315,8 +315,8 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         errorMessage: null,
         infoNotice: taskColumnChangeNotice(translate, receipt.result),
         pushToOppositeStack: false,
-        ...(step.operation === 'duplicate' ? { removedColumnId: step.columnId } : {}),
-        ...(step.operation === 'remove' ? { restoredColumnId: step.columnId } : {}),
+        ...(step.operation === 'duplicate' ? { removedColumnIds: [step.columnId] } : {}),
+        ...(step.operation === 'remove' ? { restoredColumnIds: [step.columnId] } : {}),
       };
     }
 
@@ -363,56 +363,76 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     }
 
     // step.kind === 'columnCreate'
+    // 同一次提交建出的几列逐列处理；中途失败时已处理的列留下标记，这一步留在原栈，再按一次接着处理剩下的列。
+    // 每处理一列布局版本加一，下一列用上一列回执里的版本；看板、画廊的撤销没有接回写版本的入口，不能每次重读。
+    let revision = expectedLayoutRevision;
+    const removedColumnIds: string[] = [];
+    const restoredColumnIds: string[] = [];
     if (direction === 'undo') {
-      const receipt = await ops.apply({
-        kind: 'remove',
-        containerId,
-        columnId: step.columnId,
-        ...(step.tagId ? { tagId: step.tagId } : {}),
-        expectedLayoutRevision,
-      });
-      if (!receipt.ok) {
-        return {
-          appliedCount: 0,
-          skippedCount: 0,
-          errorMessage: resolveGridText(translate, receipt.message),
-        };
+      for (const column of [...step.columns].reverse()) {
+        if (column.redoChangeId) continue;
+        const receipt = await ops.apply({
+          kind: 'remove',
+          containerId,
+          columnId: column.columnId,
+          ...(step.tagId ? { tagId: step.tagId } : {}),
+          expectedLayoutRevision: revision,
+        });
+        if (!receipt.ok) {
+          return {
+            appliedCount: 0,
+            skippedCount: 0,
+            errorMessage: resolveGridText(translate, receipt.message),
+            removedColumnIds,
+          };
+        }
+        revision = receipt.result.revision;
+        options.updateLayoutRevision?.(revision);
+        column.redoChangeId = receipt.result.changeId;
+        removedColumnIds.push(column.columnId);
       }
-      options.updateLayoutRevision?.(receipt.result.revision);
-      step.redoChangeId = receipt.result.changeId;
       return {
         appliedCount: 1,
         skippedCount: 0,
         errorMessage: null,
-        pushToOppositeStack: Boolean(receipt.result.changeId),
-        removedColumnId: step.columnId,
+        pushToOppositeStack: step.columns.some(column => Boolean(column.redoChangeId)),
+        removedColumnIds,
       };
     }
 
-    if (!step.redoChangeId) {
+    const notices = new Set<string>();
+    for (const column of step.columns) {
+      if (!column.redoChangeId) continue;
+      const redoReceipt = await ops.apply({
+        kind: 'undo',
+        containerId,
+        changeId: column.redoChangeId,
+        expectedLayoutRevision: revision,
+      });
+      if (!redoReceipt.ok) {
+        return {
+          appliedCount: 0,
+          skippedCount: 0,
+          errorMessage: resolveGridText(translate, redoReceipt.message),
+          restoredColumnIds,
+        };
+      }
+      revision = redoReceipt.result.revision;
+      options.updateLayoutRevision?.(revision);
+      column.redoChangeId = null;
+      restoredColumnIds.push(column.columnId);
+      const notice = taskColumnChangeNotice(translate, redoReceipt.result);
+      if (notice) notices.add(notice);
+    }
+    if (restoredColumnIds.length === 0) {
       return { appliedCount: 0, skippedCount: 0, errorMessage: null, pushToOppositeStack: false };
     }
-    const redoReceipt = await ops.apply({
-      kind: 'undo',
-      containerId,
-      changeId: step.redoChangeId,
-      expectedLayoutRevision,
-    });
-    if (!redoReceipt.ok) {
-      return {
-        appliedCount: 0,
-        skippedCount: 0,
-        errorMessage: resolveGridText(translate, redoReceipt.message),
-      };
-    }
-    options.updateLayoutRevision?.(redoReceipt.result.revision);
-    step.redoChangeId = null;
     return {
       appliedCount: 1,
       skippedCount: 0,
       errorMessage: null,
-      infoNotice: taskColumnChangeNotice(translate, redoReceipt.result),
-      restoredColumnId: step.columnId,
+      infoNotice: notices.size > 0 ? [...notices].join('') : null,
+      restoredColumnIds,
     };
   }
 
@@ -916,8 +936,8 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     let restoredDelete = false;
     let pushToOppositeStack = true;
     let discardOnFailure = false;
-    let removedColumnId: string | undefined;
-    let restoredColumnId: string | undefined;
+    let removedColumnIds: readonly string[] = [];
+    let restoredColumnIds: readonly string[] = [];
 
     try {
       if (step.kind === 'cellWrites') {
@@ -993,8 +1013,8 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         infoNotice = res.infoNotice ?? null;
         pushToOppositeStack = res.pushToOppositeStack ?? true;
         discardOnFailure = res.discardOnFailure ?? false;
-        removedColumnId = res.removedColumnId;
-        restoredColumnId = res.restoredColumnId;
+        removedColumnIds = res.removedColumnIds ?? [];
+        restoredColumnIds = res.restoredColumnIds ?? [];
       }
 
       if (appliedCount > 0) {
@@ -1038,8 +1058,8 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         options.onAfterApply?.({
           structural,
           restoredDelete,
-          ...(removedColumnId ? { removedColumnId } : {}),
-          ...(restoredColumnId ? { restoredColumnId } : {}),
+          removedColumnIds,
+          restoredColumnIds,
         });
       }
 
