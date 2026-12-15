@@ -48,6 +48,8 @@ export const useLayoutStore = defineStore('layout', () => {
   };
 
   const workspaceStageWidth = ref(0);
+  /** 文档栏底部命令条与右下底栏的实测高度，只由 DocumentPane 写入；全局通知条据此避让。 */
+  const documentPaneBottomDockHeight = ref(0);
   /**
    * 侧栏按钮收放（或程序改侧栏宽度）的 CSS 过渡正在进行；拖拽分割条不算，拖拽是逐帧硬夹紧的实时布局。
    * 只由 useSidebarAnimationEvents 维护。AppLayout 据此关掉 Header 与右栏的二次过渡，DocumentPane 据此让正文只排视口附近的块。
@@ -124,6 +126,10 @@ export const useLayoutStore = defineStore('layout', () => {
     workspaceStageWidth.value = Math.max(0, Math.round(width));
   };
 
+  const setDocumentPaneBottomDockHeight = (height: number) => {
+    documentPaneBottomDockHeight.value = height;
+  };
+
   const setSidebarTransitionActive = (active: boolean) => {
     sidebarTransitionActive.value = active;
   };
@@ -138,6 +144,7 @@ export const useLayoutStore = defineStore('layout', () => {
     setDocumentOpening,
     restoreDocumentLayout,
     workspaceStageWidth,
+    documentPaneBottomDockHeight,
     sidebarTransitionActive,
     setSidebarMode,
     setSidebarNav,
@@ -155,6 +162,7 @@ export const useLayoutStore = defineStore('layout', () => {
     toggleWorkspaceRightPaneVisibility,
     setPreferredRightPaneWidth,
     setWorkspaceStageWidth,
+    setDocumentPaneBottomDockHeight,
     setSidebarTransitionActive,
     openBypassView,
   };

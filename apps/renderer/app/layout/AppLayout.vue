@@ -86,7 +86,6 @@
         <CharacterCount 
           v-if="isEditorChromeActive && editorDocumentSettings.characterCountVisible"
           :count="editorDocumentSettings.characterCount"
-          @width-change="editorDocumentSettings.setCharacterCountActualWidth"
         />
       </div>
     </div>
@@ -98,7 +97,10 @@
     <LatexInputPanel v-if="hasOpenedEditorDocument" />
     
     <!-- 通知栏 -->
-    <GlobalNotificationBar :reserved-trailing-width="notificationReservedTrailingWidth" />
+    <GlobalNotificationBar
+      :reserved-trailing-width="notificationPlacement.trailingWidth"
+      :bottom="notificationPlacement.bottom"
+    />
     
     <!-- 块操作菜单 -->
     <BlockActionMenu v-if="hasOpenedEditorDocument" />
@@ -114,6 +116,8 @@ import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
 import { useUIStore } from '@/shared/stores/ui';
 import { useLayoutStore } from './store/layoutStore';
 import { useEditorDocumentSettingsStore } from '@/domains/editor/features/DocumentSettings';
+import { useWorkspacePaneGeometry } from './composables/useWorkspacePaneGeometry';
+import { resolveNotificationPlacement } from './functions/notificationPlacement';
 
 // 布局组件
 import AppHeader from './AppHeader/index.vue';
@@ -188,15 +192,13 @@ watch(
   },
   { immediate: true },
 );
-const notificationReservedTrailingWidth = computed(() => {
-  const hasEditorCharacterCount =
-    (isEditorChromeActive.value || shellDocumentType.value === 'editor') &&
-    editorDocumentSettings.characterCountVisible;
-  if (!hasEditorCharacterCount) {
-    return 0;
-  }
-  return editorDocumentSettings.characterCountActualWidth + 10;
-});
+const { geometry: workspacePaneGeometry } = useWorkspacePaneGeometry();
+const notificationPlacement = computed(() => resolveNotificationPlacement({
+  isWorkspaceScene: isWorkspaceScene.value,
+  layoutMode: layoutStore.state.layoutMode,
+  rightPaneOccupiedWidth: workspacePaneGeometry.value.rightPaneOccupiedWidth,
+  documentBottomDockHeight: layoutStore.documentPaneBottomDockHeight,
+}));
 
 // 初始化 composables
 useGlobalKeyboardShortcuts();
