@@ -47,7 +47,6 @@ describe('Renderer module-resolution catalog', () => {
     ['@linnya/renderer-ui/font-stack', 'packages/renderer-ui/src/features/font-stack/index.ts'],
     ['@linnya/renderer-ui/scroll', 'packages/renderer-ui/src/scroll/index.ts'],
     ['@app/schemas', 'packages/schemas/src/index.ts'],
-    ['stream-markdown-parser', 'packages/stream-markdown-parser/src/index.ts'],
   ])('resolves %s to its canonical browser target', (specifier, relativeTarget) => {
     expect(resolveCatalogTarget(
       RENDERER_MODULE_RESOLUTION_CATALOG,

@@ -1,9 +1,9 @@
 <!--
   @file MarkstreamRenderer.vue
-  @description 会话消息 Markdown 渲染器（解析器内嵌 + 自研渲染层）
+  @description 会话消息 Markdown 渲染器（上游解析器 + 自研渲染层）
 
   背景：
-  - 我们已经把 markstream 的核心解析器拷进 `packages/stream-markdown-parser`
+  - 解析器使用上游 markstream 发布的 npm 包 `stream-markdown-parser`（精确版本见根 package.json），不在仓内保存副本
   - 由于会话消息的样式/组件高度自定义，直接使用 markstream-vue 的整套渲染层会带来大量样式重写成本
 
   当前策略：

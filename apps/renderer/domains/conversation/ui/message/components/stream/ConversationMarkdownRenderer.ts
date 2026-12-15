@@ -1,9 +1,9 @@
 /**
  * @file ConversationMarkdownRenderer.ts
- * @description 会话侧“解析器内嵌 + 自研渲染层”的 Markdown 渲染组件
+ * @description 会话侧“上游解析器 + 自研渲染层”的 Markdown 渲染组件
  *
  * 设计目标：
- * - 只依赖我们内嵌维护的 `stream-markdown-parser`（解析输出 AST）
+ * - 解析只用上游 npm 包 `stream-markdown-parser` 的公开接口（解析输出 AST），不在仓内修补它的输出
  * - 渲染层完全由我们掌控：默认用原生 HTML 标签输出，不要求为每个节点写独立 Vue 组件
  * - 只对“必须自定义”的节点使用自研组件（目前：code_block / math_* / reference）
  *
@@ -26,14 +26,13 @@ import {
 } from 'vue'
 import type { ConversationCitationDependencySnapshot } from '@app/schemas'
 import {
-  getMarkdown,
+  isUnsafeHtmlUrl,
   parseMarkdownToStructure,
   type CodeBlockNode,
   type MathBlockNode,
   type MathInlineNode,
   type ParsedNode,
   type ReferenceNode,
-  type MarkdownToken,
 } from 'stream-markdown-parser'
 
 import ConversationCodeBlockNode from '../markstream/ConversationCodeBlockNode.vue'
@@ -50,8 +49,10 @@ import ConversationMarkdownBlock, {
 import StreamingText from './StreamingText'
 import { useStreamingRevealContent } from './useStreamingRevealContent'
 import { createMarkdownParseDebug } from './markdownParseDebug'
-import { createMarkdownParseScheduler } from './createMarkdownParseScheduler'
+import { createMarkdownParseScheduler, type MarkdownParseInput } from './createMarkdownParseScheduler'
 import { reconcileStreamingMarkdownNodes } from './reconcileStreamingMarkdownNodes'
+import { createConversationMarkdown } from './createConversationMarkdown'
+import { parseMarkdownWithBlockFallback } from './parseMarkdownWithBlockFallback'
 import ConversationResourceLinkNode from '../../../../features/resource-link/ui/ConversationResourceLinkNode.vue'
 import { isMarkdownFileLocatorCandidate } from '../../../../features/resource-link/functions/normalizeMarkdownFileLocatorHref'
 import { CONVERSATION_RENDER_SCHEDULING_PORT_KEY } from '../../../../definitions/conversationRenderScheduling'
@@ -62,16 +63,35 @@ function isRecordLike(value: unknown): value is RecordLike {
   return typeof value === 'object' && value !== null
 }
 
+/**
+ * 子节点只按 `type` 认：渲染各分支自己检查要读的字段，从不读子节点的 `raw`。
+ * 不能再要求 `raw`：上游在流式中给“网址还没写完的链接”产出的节点没有 `raw`（与它声明的类型不符），
+ * 按 `raw` 过滤会让链接文字在打字过程中整段消失。
+ */
 function isParsedNodeLike(value: unknown): value is ParsedNode {
-  if (!isRecordLike(value)) return false
-  const type = value.type
-  const raw = value.raw
-  return typeof type === 'string' && typeof raw === 'string'
+  return isRecordLike(value) && typeof value.type === 'string'
 }
 
 function getChildren(value: unknown): ParsedNode[] {
   if (!Array.isArray(value)) return []
-  return value.filter(isParsedNodeLike)
+  return value.filter(isParsedNodeLike).flatMap(splitSoftbreaks)
+}
+
+/**
+ * 对话里单个回车就要换行：上游把单换行（softbreak）并进相邻文字节点的 `\n`，这里拆回“文字、硬换行、文字”。
+ *
+ * 为什么不在解析时改：给上游传 `preTransformTokens` 把 softbreak 改成 hardbreak 会关掉它的流式增量解析，
+ * 5 万字时每次解析从约 1.6ms 变成约 13ms。拆成和原来解析结果相同的节点序列，渲染出的 DOM、
+ * 流式淡入组件的位置、链接标题等读文字的地方都与原来一致。
+ * 估高（contentHeightEstimator）直接按文字里的 `\n` 计行，不需要这一步。
+ */
+function splitSoftbreaks(node: ParsedNode): ParsedNode[] {
+  const content = node.type === 'text' ? node.content : undefined
+  if (typeof content !== 'string' || !content.includes('\n')) return [node]
+  return content.split('\n').flatMap((line, index): ParsedNode[] => [
+    ...(index > 0 ? [{ type: 'hardbreak', raw: '\n' } satisfies ParsedNode] : []),
+    ...(line ? [{ type: 'text', content: line, raw: line } satisfies ParsedNode] : []),
+  ])
 }
 
 function readPlainText(nodes: ParsedNode[]): string {
@@ -99,22 +119,6 @@ function hasNumberProp(node: ParsedNode, key: string): boolean {
 function hasBooleanProp(node: ParsedNode, key: string): boolean {
   if (!isRecordLike(node)) return false
   return typeof (node as RecordLike)[key] === 'boolean'
-}
-
-function normalizeSoftbreakTokens(tokens: MarkdownToken[]): MarkdownToken[] {
-  const stack: MarkdownToken[] = [...tokens]
-  while (stack.length) {
-    const token = stack.pop()
-    if (!token) continue
-    if (token.type === 'softbreak') {
-      token.type = 'hardbreak'
-    }
-    const children = (token as { children?: MarkdownToken[] }).children
-    if (Array.isArray(children) && children.length) {
-      stack.push(...children)
-    }
-  }
-  return tokens
 }
 
 const REF_CHARSET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
@@ -342,6 +346,11 @@ function renderNode(
       const href = hasStringProp(node, 'href') ? String((node as RecordLike).href) : '#'
       const title = (node as RecordLike).title
       const children = getChildren((node as RecordLike).children)
+      // 渲染端自己再校验一次链接地址：上游只对 Markdown 链接语法做协议校验，
+      // 正文里的原始 HTML `<a href="javascript:…">` 会原样变成链接节点。危险地址只显示链接文字。
+      if (isUnsafeHtmlUrl(href, { tagName: 'a', attrName: 'href' })) {
+        return h('span', { class: 'md-link-blocked' }, children.map(child => renderNode(child, ctx)))
+      }
       if (isMarkdownFileLocatorCandidate(href)) {
         return h(ConversationResourceLinkNode, {
           key: href,
@@ -447,7 +456,7 @@ function renderNode(
     case 'details': {
       const attrs = normalizeCustomAttrs((node as RecordLike).attrs)
       const content = hasStringProp(node, 'content') ? String((node as RecordLike).content) : ''
-      const children = ctx.parseMarkdown ? ctx.parseMarkdown(content) : []
+      const children = ctx.parseMarkdown ? ctx.parseMarkdown(content, !ctx.isStreaming) : []
       const mergedAttrs = {
         ...(attrs ?? {}),
         class: mergeClassValue(attrs?.class, 'md-details'),
@@ -508,14 +517,33 @@ export default defineComponent({
   setup(props) {
     const renderScheduling = inject(CONVERSATION_RENDER_SCHEDULING_PORT_KEY, null)
     // 同一个渲染实例复用同一个 md 对象，避免频繁 new
-    const md = getMarkdown('conversation-message', {
-      // 文件 locator 仍由 Conversation resource-link owner 做结构与权限校验；解析器只负责保留 AST。
-      allowedLinkProtocols: ['workspace', 'conversation', 'file'],
-    })
-    const parseMarkdown = (markdown: string) => parseMarkdownToStructure(markdown, md, {
-      customHtmlTags: ['details', 'summary', 'u'],
-      preTransformTokens: normalizeSoftbreakTokens,
-    })
+    // 链接协议用上游默认校验：拦下 javascript:、vbscript:、data: 等危险链接，workspace:、conversation:、
+    // file: 照常产出链接节点；文件 locator 再由 Conversation resource-link owner 做结构与权限校验。
+    const md = createConversationMarkdown('conversation-message')
+    // final=false 时，上游把文末的半成品标记（未闭合的链接、公式、代码等）按“正在打字”处理；
+    // 写完的正文必须传 final=true，否则末尾的 `2**32`、`价格是 5$` 之类会被当成没写完。
+    // 解析抛错时只让出错的块按原文显示；流式中同一个错误每 50ms 会重现一次，只记一条日志。
+    let lastLoggedParseError = ''
+    const parseMarkdown = (markdown: string, contentComplete: boolean) => parseMarkdownWithBlockFallback(
+      markdown,
+      (block, isLastBlock) => parseMarkdownToStructure(block, md, {
+        customHtmlTags: ['details', 'summary', 'u'],
+        final: contentComplete || !isLastBlock,
+      }),
+      (failure) => {
+        const errorText = String(failure.error)
+        if (errorText === lastLoggedParseError) return
+        lastLoggedParseError = errorText
+        console.error('[ConversationMarkdownRenderer] Markdown 解析失败，出错的块按原文显示', {
+          turnId: props.turnId,
+          contentLength: markdown.length,
+          contentComplete,
+          failedBlocks: failure.failedBlocks,
+          totalBlocks: failure.totalBlocks,
+          error: failure.error,
+        })
+      },
+    )
 
     const nodes = shallowRef<ParsedNode[]>([])
     const citationDisplayState: ConversationMarkdownRenderContext['citationDisplayState'] = {
@@ -523,6 +551,7 @@ export default defineComponent({
       next: 1,
     }
     let parsedMarkdown = ''
+    let parsedContentComplete = false
     /**
      * 渲染器首次提交并渲染完之后才长出来的文字节点才需要整段淡入；
      * 挂载时已有的内容（虚拟列表重挂载、刷新恢复）直接显示，不做动画。
@@ -577,10 +606,13 @@ export default defineComponent({
         Math.max(MIN_REVEAL_PARSE_THROTTLE_MS, Math.ceil(parseCostEmaMs * 5)),
       )
     }
-    const parseAndSetNodes = (markdown: string, reason: 'immediate' | 'throttled') => {
+    const parseAndSetNodes = (
+      { markdown, contentComplete }: MarkdownParseInput,
+      reason: 'immediate' | 'throttled',
+    ) => {
       void reason
       const parseStartedAt = performance.now()
-      const nextNodes = parseMarkdown(markdown)
+      const nextNodes = parseMarkdown(markdown, contentComplete)
       parseCostEmaMs = parseCostEmaMs === 0
         ? performance.now() - parseStartedAt
         : parseCostEmaMs * 0.8 + (performance.now() - parseStartedAt) * 0.2
@@ -590,13 +622,19 @@ export default defineComponent({
         citationDisplayState.next = 1
         renderedBlockIndexes.clear()
       }
-      nodes.value = reconcileStreamingMarkdownNodes({
+      const reconciled = reconcileStreamingMarkdownNodes({
         previousMarkdown: parsedMarkdown,
         nextMarkdown: markdown,
         previousNodes: nodes.value,
         nextNodes,
+        contentJustCompleted: contentComplete && !parsedContentComplete,
       })
+      // 写完时的重解析多半与流式最后一版逐块相同：保持原数组，不让整组块重新渲染。
+      const unchanged = reconciled.length === nodes.value.length
+        && reconciled.every((node, index) => node === nodes.value[index])
+      if (!unchanged) nodes.value = reconciled
       parsedMarkdown = markdown
+      parsedContentComplete = contentComplete
       if (!initialCommitSeen) {
         initialCommitSeen = true
         void nextTick().then(() => { revealInitialText = true })
@@ -636,12 +674,13 @@ export default defineComponent({
       ([markdown, isStreaming]) => {
         // ✅ 性能策略：流式阶段节流解析；非流式则立即解析，保证最终态准确
         // 例外：开启 markdown debug 且命中高信号内容时，强制立即解析，便于定位公式漂移根因
+        const input = { markdown, contentComplete: !isStreaming }
         if (parseDebug.shouldParseImmediately(markdown)) {
-          parseScheduler.update(markdown, 'immediate')
+          parseScheduler.update(input, 'immediate')
         } else if (isStreaming) {
-          parseScheduler.update(markdown, 'throttled')
+          parseScheduler.update(input, 'throttled')
         } else {
-          parseScheduler.update(markdown, 'immediate')
+          parseScheduler.update(input, 'immediate')
         }
 
         parseDebug.inspect(markdown, nodes.value, isStreaming)

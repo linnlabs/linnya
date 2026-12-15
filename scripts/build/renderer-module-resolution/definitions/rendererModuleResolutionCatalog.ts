@@ -125,8 +125,6 @@ export const RENDERER_MODULE_RESOLUTION_CATALOG = [
     'exact'
   ),
   browser('@linnya/markdown-domain/editing', 'src/domains/markdown/editing.ts', 'exact'),
-  browser('stream-markdown-parser', 'packages/stream-markdown-parser/src/index.ts', 'exact'),
-  browser('stream-markdown-parser', 'packages/stream-markdown-parser/src', 'subpath'),
 
   facade('@plugin/renderer', 'src/plugin-sdk/renderer', 'subpath'),
   pluginEntry('@plugin/knowledge/renderer', 'packages/plugins/knowledge/src/renderer/index.ts', 'exact'),

@@ -69,6 +69,12 @@ const RENDERER_VENDOR_CHUNKS = [
     moduleFragments: ['/node_modules/pinyin-pro/'],
   },
   {
+    // 对话正文解析库的发布包把依赖打成一个文件，压缩后约 46 万字节；只经对话渲染的动态 import 进入：
+    // 独立成块，打开对话时才加载。不单列会落进首屏的 vendor-misc。
+    name: 'vendor-stream-markdown',
+    moduleFragments: ['/node_modules/stream-markdown-parser/'],
+  },
+  {
     name: 'vendor-validation',
     moduleFragments: ['/node_modules/zod/'],
   },
@@ -211,7 +217,6 @@ export default defineConfig(async ({ command }) => {
         }
         warn(warning)
       },
-      // 确保 stream-markdown-parser 的依赖能被正确解析
       output: {
         manualChunks: resolveRendererManualChunk,
       }

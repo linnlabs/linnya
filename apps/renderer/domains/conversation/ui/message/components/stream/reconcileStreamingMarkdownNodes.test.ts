@@ -19,6 +19,7 @@ describe('reconcileStreamingMarkdownNodes', () => {
       nextMarkdown: 'stable paragraph\n\ntail grows',
       previousNodes: [stable, active],
       nextNodes: [nextStable, nextActive],
+      contentJustCompleted: false,
     });
 
     expect(result[0]).toBe(stable);
@@ -34,6 +35,7 @@ describe('reconcileStreamingMarkdownNodes', () => {
       nextMarkdown: 'new prefix\n\nsame visible block',
       previousNodes: [previous],
       nextNodes: [replacement],
+      contentJustCompleted: false,
     });
 
     expect(result[0]).toBe(replacement);
@@ -52,8 +54,45 @@ describe('reconcileStreamingMarkdownNodes', () => {
       nextMarkdown: 'same raw plus',
       previousNodes: [previous],
       nextNodes: [differentType],
+      contentJustCompleted: false,
     });
 
     expect(result[0]).toBe(differentType);
+  });
+
+  it('replaces the last block when completion changes how its tail reads', () => {
+    // 流式时文末未闭合的 `**` 显示为加粗；写完后同一段 raw 要按原文显示，不能沿用旧节点。
+    const stable = text('stable paragraph');
+    const streamingTail: ParsedNode = {
+      type: 'paragraph',
+      raw: 'limit 2**32',
+      children: [text('limit 2'), { type: 'strong', raw: '**32**', children: [text('32')] }],
+    };
+    const completeTail: ParsedNode = { type: 'paragraph', raw: 'limit 2**32', children: [text('limit 2**32')] };
+
+    const result = reconcileStreamingMarkdownNodes({
+      previousMarkdown: 'stable paragraph\n\nlimit 2**32',
+      nextMarkdown: 'stable paragraph\n\nlimit 2**32',
+      previousNodes: [stable, streamingTail],
+      nextNodes: [text('stable paragraph'), completeTail],
+      contentJustCompleted: true,
+    });
+
+    expect(result[0]).toBe(stable);
+    expect(result[1]).toBe(completeTail);
+  });
+
+  it('keeps the last block object when completion does not change it', () => {
+    const tail = text('finished sentence');
+
+    const result = reconcileStreamingMarkdownNodes({
+      previousMarkdown: 'finished sentence',
+      nextMarkdown: 'finished sentence',
+      previousNodes: [tail],
+      nextNodes: [text('finished sentence')],
+      contentJustCompleted: true,
+    });
+
+    expect(result[0]).toBe(tail);
   });
 });

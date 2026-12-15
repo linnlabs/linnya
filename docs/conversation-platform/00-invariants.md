@@ -164,7 +164,7 @@ Renderer registry/projector 独立拥有工具卡的标题、图标、布局与 
 
 ### INV-22 · Markdown 只有一个解析入口
 
-所有需要 Markdown 的 Conversation 内容统一使用 `MarkstreamRenderer` 与 `packages/stream-markdown-parser`。合同声明为原样 text 的内容（Workspace `presentation.kind='text'`、`tool_output_read.window_text`）使用保留空白的文本渲染。这由结构化合同判别，不由组件猜内容。
+所有需要 Markdown 的 Conversation 内容统一使用 `MarkstreamRenderer` 与 npm 包 `stream-markdown-parser`。合同声明为原样 text 的内容（Workspace `presentation.kind='text'`、`tool_output_read.window_text`）使用保留空白的文本渲染。这由结构化合同判别，不由组件猜内容。
 
 ### INV-23 · 用户输入接纳只有一个入口
 

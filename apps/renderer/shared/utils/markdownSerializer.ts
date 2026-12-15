@@ -13,9 +13,13 @@ import {
   compareMarkdownInlineMarkPriority,
   escapeMarkdownBlockStart,
   escapePipeTableCell,
+  formatListItemInlineMarkdown,
   getMarkdownInlineMarkPriority,
   protectMarkdownLeadingWhitespace,
   protectQuoteLeadingWhitespace,
+  selectMarkdownHardBreakToken,
+  unescapeLeadingTaskListPrefix,
+  type MarkdownInlineHardBreakNeighbor,
 } from '@linnya/markdown-domain/editing'
 
 // 类型定义
@@ -402,9 +406,9 @@ function renderListItem(state: MarkdownSerializerState, node: ProsemirrorNode, c
   }
 
   if (lineBreakStyle === 'newline') {
-    state.renderInline(node)
+    renderProtectedInline(state, node, true, unescapeLeadingTaskListPrefix)
   } else {
-    renderProtectedInline(state, node, true, protectMarkdownLeadingWhitespace)
+    renderProtectedInline(state, node, true, formatListItemInlineMarkdown)
   }
 
   if (lineBreakStyle === 'newline') {
@@ -771,13 +775,23 @@ export function createMarkdownSerializer(settings: MarkdownExportSettings = {}) 
   const customNodes = { ...nodes }
 
   // 添加 hardBreak 节点的自定义序列化逻辑
-  customNodes.hardBreak = (state: MarkdownSerializerState, _node: ProsemirrorNode) => {
+  customNodes.hardBreak = (
+    state: MarkdownSerializerState,
+    _node: ProsemirrorNode,
+    parent: ProsemirrorNode,
+    index: number,
+  ) => {
     if (lineBreakStyle === 'newline') {
       // "newline" 风格：写入字面量 `\n`
       state.write('\\n')
     } else {
-      // "standard" 风格：写入 Markdown 标准的硬换行（两个空格 + 换行符）
-      state.write('  \n')
+      const siblings: MarkdownInlineHardBreakNeighbor[] = []
+      parent.forEach(child => {
+        if (child.type.name === 'hardBreak') siblings.push({ kind: 'hardBreak' })
+        else if (child.isText) siblings.push({ kind: 'text', text: child.text ?? '' })
+        else siblings.push({ kind: 'atom' })
+      })
+      state.write(selectMarkdownHardBreakToken(parent.type.name, siblings, index))
     }
   }
 

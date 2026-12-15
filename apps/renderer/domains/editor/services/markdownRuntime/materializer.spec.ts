@@ -59,6 +59,47 @@ describe('markdownRuntime materializer', () => {
     ])
   })
 
+  it('binds leading HTML comments to the first formal block and imports comment-only input into an empty baseBlock', () => {
+    const withBlock = blockEventsToDocJson(
+      [
+        { block_type: 'HtmlComment', raw_content_fallback: '<!-- 文件头注释 -->' },
+        { block_type: 'HeadingBlock', level: 1, raw_content_fallback: '标题' },
+        { block_type: 'HtmlComment', raw_content_fallback: '<!-- 标题后批注 -->' },
+      ],
+      workspaceMarkdownSchemaLite
+    )
+    const firstRoot = withBlock?.content[0] as {
+      content?: Array<{ type?: string }>
+      attrs?: { annotations?: Array<{ content?: string }> }
+    }
+    expect(withBlock?.content).toHaveLength(1)
+    expect(firstRoot.content?.[0]?.type).toBe('headingBlock')
+    expect(firstRoot.attrs?.annotations?.map(item => item.content)).toEqual([
+      '文件头注释',
+      '标题后批注',
+    ])
+
+    const commentOnly = blockEventsToDocJson(
+      [{ block_type: 'HtmlComment', raw_content_fallback: '<!-- 仅注释 -->' }],
+      workspaceMarkdownSchemaLite
+    )
+    const emptyRoot = commentOnly?.content[0] as {
+      content?: Array<{ type?: string; content?: unknown[] }>
+      attrs?: { annotations?: Array<{ content?: string }> }
+    }
+    expect(commentOnly?.content).toHaveLength(1)
+    expect(emptyRoot.content?.[0]?.type).toBe('baseBlock')
+    expect(emptyRoot.content?.[0]?.content ?? []).toEqual([])
+    expect(emptyRoot.attrs?.annotations?.map(item => item.content)).toEqual(['仅注释'])
+
+    expect(() =>
+      blockEventsToDocJson(
+        [{ block_type: 'HtmlComment', raw_content_fallback: '<!-- linnya-annotation:v1\n{bad}\n-->' }],
+        workspaceMarkdownSchemaLite
+      )
+    ).toThrow('canonical JSON 无效')
+  })
+
   it('materializes an empty annotation anchor as its own root block', () => {
     const docJson = blockEventsToDocJson(
       [

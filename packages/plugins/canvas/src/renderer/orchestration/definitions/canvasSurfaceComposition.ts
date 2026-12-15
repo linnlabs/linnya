@@ -78,6 +78,8 @@ export interface CanvasSurfaceOperationsOptions extends CanvasSurfaceBindingsOpt
 }
 export interface CanvasSurfaceViewMemoryOptions extends CanvasSurfaceComposition {
   readonly options: CanvasSurfaceOptions;
+  /** 正在写入首次自动适配相机时返回 true，避免把未动过的首帧相机当成用户记忆写盘。 */
+  readonly isApplyingOpeningCamera?: () => boolean;
 }
 export interface CanvasSurfaceDisposalOptions extends CanvasSurfaceComposition {
   readonly drafts: SurfaceDrafts;

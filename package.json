@@ -5,7 +5,7 @@
   "type": "module",
   "description": "An agent-centered document database and extensible desktop workspace.",
   "main": "dist/main/loader.cjs",
-  "packageManager": "pnpm@10.20.0",
+  "packageManager": "pnpm@10.34.10",
   "engines": {
     "node": ">=24.18.0 <25",
     "pnpm": ">=10.20.0 <11"
@@ -704,6 +704,7 @@
     "prosemirror-transform": "^1.9.0",
     "prosemirror-view": "^1.40.1",
     "sharp": "^0.35.5",
+    "stream-markdown-parser": "1.2.36",
     "tiktoken": "^1.0.22",
     "tippy.js": "^6.3.7",
     "tldts": "7.0.19",

@@ -33,12 +33,6 @@
       ],
       "@linnya/text-measurement-core": [
         "packages/text-measurement-core/src/index.ts"
-      ],
-      "stream-markdown-parser": [
-        "packages/stream-markdown-parser/src/index.ts"
-      ],
-      "stream-markdown-parser/*": [
-        "packages/stream-markdown-parser/src/*"
       ]
     }
   },

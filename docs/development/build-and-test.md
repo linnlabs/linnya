@@ -52,7 +52,6 @@ SHA-512 与发行锁一致，再生成 Source BOM；不能因为来源不是 npm
 
 判断依赖提示的影响范围时，区分产品构建和独立开发工具。
 
-- Desktop 通过 [Renderer 模块目录](../../scripts/build/renderer-module-resolution/definitions/rendererModuleResolutionCatalog.ts)直接编译 `stream-markdown-parser` 源码。该包的[独立构建](../../packages/stream-markdown-parser/tsdown.config.ts)才使用 tsdown 和 Rolldown。Rolldown 默认加载本机原生绑定，原生绑定不可用或显式要求 WASI 时才尝试可选的 WASM 绑定。其 `@emnapi/core` peer 提示与产品的 [Rust Markdown 解析器](../../packages/parser-wasm/README.md)无关。验证 WASI 兼容性时要确认实际加载的绑定。
 - ESLint 只用于开发和 CI。升级主版本前，同时核对 [根配置](../../eslint.config.js)使用的 `@eslint/js`、TypeScript 和 Vue 插件及解析器支持的版本范围，再验证自定义规则和代码检查基线。
 
 SRT 0.0.81 的配置 schema 已显式使用 `zod/v3`，可复用 Zod 4 包内的官方兼容入口。

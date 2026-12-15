@@ -25,7 +25,6 @@
 1	FOUNDATION-is-record	packages/plugins/slides/src/shared/documentSource/readStaticSlideOrder.ts
 1	FOUNDATION-is-record	packages/provider-catalog/src/features/catalog-admission/functions/projectLiveProviderModelMetadata.ts
 1	FOUNDATION-is-record	packages/schemas/src/markdown-chart/functions/serializeMarkdownChartSpec.ts
-1	FOUNDATION-is-record	packages/stream-markdown-parser/src/parser/index.ts
 1	FOUNDATION-is-record	src/app-hosts/linnya/adapters/backend-renderer-requests/functions/backendRendererRequestMailbox.ts
 1	FOUNDATION-is-record	src/app-hosts/linnya/adapters/backend-renderer-requests/functions/backendRendererRequestValueCodec.ts
 1	FOUNDATION-is-record	src/app-hosts/linnya/adapters/persistence/event-store/functions/runtimeEventStorageCodec.ts

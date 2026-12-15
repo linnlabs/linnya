@@ -2,10 +2,10 @@ import type { AnyExtension, Extensions } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { ManagedImage } from '../definitions/managedImage';
-import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { TaskList } from '@tiptap/extension-list';
 import { PortableTableKit } from '../definitions/portableTable';
 import { configurePortableImageBlocks } from '../definitions/portableImageBlocks';
-import { configurePortableLists } from '../definitions/portableLists';
+import { configurePortableLists, PortableTaskItem } from '../definitions/portableLists';
 import { PortableCodeBlock, configurePortableCodeBlock, configurePortableInlineCode } from '../definitions/portableCode';
 import { configurePortableNestedMarks, PortableSubscript, PortableSuperscript, PortableTextStyle, PortableColor, PortableHighlight } from '../definitions/portableMarks';
 import { PortableInlineMath, PortableBlockMath } from '../definitions/portableMathematics';
@@ -37,7 +37,7 @@ export function createMarkdownDocumentExtensions(overrides: Extensions = []): Ex
     PortableSubscript, PortableSuperscript, PortableTextStyle, PortableColor, guardExtensionMarkInputRules(PortableHighlight), PortableInlineMath, PortableBlockMath,
     PortableCodeBlock, PortableTableKit, ManagedImage,
     configurePortableLists(TaskList),
-    configurePortableLists(TaskItem.configure({ nested: true })),
+    PortableTaskItem,
     MarkdownHtmlBlock, DocumentReferenceNode,
     // 不用全局 marked：编辑器销毁后它登记的分词函数会永久留在全局单例上，连带整个编辑器回收不了（见 createIsolatedMarked）。
     Markdown.configure({ marked: createIsolatedMarked(), markedOptions: { gfm: true } }),

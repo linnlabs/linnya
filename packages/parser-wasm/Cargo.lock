@@ -108,9 +108,8 @@ dependencies = [
 
 [[package]]
 name = "pulldown-cmark"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e8bbe1a966bd2f362681a44f6edce3c2310ac21e4d5067a6e7ec396297a6ea0"
+version = "0.13.1"
+source = "git+https://github.com/pulldown-cmark/pulldown-cmark.git?rev=92aeb745de81519b303f0bc9a6e30ccdf9912bd2#92aeb745de81519b303f0bc9a6e30ccdf9912bd2"
 dependencies = [
  "bitflags",
  "getopts",
@@ -122,8 +121,7 @@ dependencies = [
 [[package]]
 name = "pulldown-cmark-escape"
 version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae"
+source = "git+https://github.com/pulldown-cmark/pulldown-cmark.git?rev=92aeb745de81519b303f0bc9a6e30ccdf9912bd2#92aeb745de81519b303f0bc9a6e30ccdf9912bd2"
 
 [[package]]
 name = "quote"

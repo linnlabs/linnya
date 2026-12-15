@@ -125,12 +125,6 @@
       ],
       "@shared/*": [
         "./shared/*"
-      ],
-      "stream-markdown-parser": [
-        "../../packages/stream-markdown-parser/src/index.ts"
-      ],
-      "stream-markdown-parser/*": [
-        "../../packages/stream-markdown-parser/src/*"
       ]
     }
   }

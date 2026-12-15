@@ -18,7 +18,16 @@
         "konva",
         "vue-konva"
       ],
-      "backendWatchConfig": "tsup.plugin.config.ts"
+      "backendWatchConfig": "tsup.plugin.config.ts",
+      "requiredOutputs": [
+        "dist/backend/index.cjs",
+        "dist/backend/raster-worker-preload.cjs",
+        "dist/backend/brush-worker-preload.cjs",
+        "dist/backend/presentation-build-worker.cjs",
+        "dist/cli/slides-cli.cjs",
+        "dist/raster-worker/worker.html",
+        "dist/brush-worker/worker.html"
+      ]
     }
   },
   "exports": {

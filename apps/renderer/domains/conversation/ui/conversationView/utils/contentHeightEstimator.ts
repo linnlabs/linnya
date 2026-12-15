@@ -1,5 +1,4 @@
 import {
-  getMarkdown,
   parseMarkdownToStructure,
   type CodeBlockNode,
   type DefinitionItemNode,
@@ -13,7 +12,9 @@ import {
   type ParsedNode,
   type ReferenceNode,
   type TableNode,
-} from '../../../../../../../packages/stream-markdown-parser/src/index.ts';
+} from 'stream-markdown-parser';
+import { createConversationMarkdown } from '../../message/components/stream/createConversationMarkdown';
+import { parseMarkdownWithBlockFallback } from '../../message/components/stream/parseMarkdownWithBlockFallback';
 import type { BaseMessage, ToolCallMessage } from '../../../types';
 import type { EstimationRegistry } from './estimationRegistry';
 import {
@@ -44,7 +45,7 @@ const READING_STYLE: TextStyleSpec = {
   lineHeightPx: READING_LINE_HEIGHT_PX,
 };
 
-const markdown = getMarkdown('conversation-estimation');
+const markdown = createConversationMarkdown('conversation-estimation');
 const textMeasureService = new TextMeasureService({
   primary: new BrowserPretextAdapter(),
   fallback: new HeuristicMeasureAdapter(),
@@ -319,7 +320,13 @@ function estimateMarkdownContent(content: string, widthPx: number): Pick<CachedC
   if (content.trim().length === 0) {
     return { height: 0, containsTable: false };
   }
-  const nodes = parseMarkdownToStructure(content, markdown);
+  // 估高对应写完后的显示：不能按流式规则把 `a<b` 之后的内容或文末半成品标记当作未写完而裁掉。
+  // 解析出错时与渲染器一样按块退回原文估高；错误日志由渲染器记录，这里不重复记。
+  const nodes = parseMarkdownWithBlockFallback(
+    content,
+    block => parseMarkdownToStructure(block, markdown, { final: true }),
+    () => {},
+  );
   return {
     height: estimateNodeCollectionHeight(nodes, widthPx),
     containsTable: nodes.some(node => node.type === 'table'),

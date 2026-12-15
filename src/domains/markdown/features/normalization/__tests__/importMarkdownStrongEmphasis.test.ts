@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { importMarkdownToDocJson } from '../importMarkdownToDocJson';
+import emphasisCases from '../../../../../../packages/parser-wasm/fixtures/cjk-emphasis.json';
+import { importMarkdownToDocJson, importMarkdownToDocJsonSync } from '../importMarkdownToDocJson';
 import { planMarkdownBlocks } from '../markdownBlockPlanner';
+import { serializeRootBlockToMarkdown } from '../markdownJsonSerializer';
 import { validateMarkdownDocJson } from '../schemaLite';
 import type { MarkdownDocJson, ProseMirrorJsonNode } from '../types';
 
@@ -9,13 +11,38 @@ function paragraphContent(document: MarkdownDocJson | null): ProseMirrorJsonNode
   return document?.content.map(root => root.content?.[0]?.content ?? []);
 }
 
+describe('工作区导入与写出遵循共用的 CJK 强调范围', () => {
+  it.each(emphasisCases)('$markdown', ({ markdown, text, ranges }) => {
+    const { docJson } = importMarkdownToDocJsonSync(markdown);
+    if (!docJson) throw new Error('未导入正文');
+    expect(docJson.content).toHaveLength(1);
+    const root = docJson.content[0];
+    const nodes = root.content?.[0]?.content ?? [];
+    expect(nodes.map(node => node.text).join('')).toBe(text);
+
+    // 链接和代码会切开文本节点。按可见文字的 UTF-16 偏移比较，避免把节点边界当作强调边界。
+    for (const mark of ['bold', 'italic', 'strike']) {
+      const actual = nodes.flatMap(node => Array.from(
+        { length: node.text?.length ?? 0 }, () => node.marks?.some(m => m.type === mark) ?? false,
+      ));
+      const expected = Array.from({ length: text.length }, (_, offset) =>
+        ranges.some(range => range.mark === mark && range.start <= offset && offset < range.end),
+      );
+      expect(actual, mark).toEqual(expected);
+    }
+
+    const written = serializeRootBlockToMarkdown(root);
+    const reread = importMarkdownToDocJsonSync(written).docJson;
+    expect(paragraphContent(reread)).toEqual([nodes]);
+  });
+});
+
 describe('真实 Markdown 导入的 strong 语义', () => {
   // CommonMark 0.31.2 §6.2 / example-425 允许 strong 嵌套；持久化 marks 应表达样式集合。
   // 必须使用真实 Node WASM，注入手写 BlockEvent 会漏掉事件栈到 marks 的转换缺陷。
   it.each([
     { name: '连续四星号', markdown: '****x****', boldText: 'x', tail: '' },
     { name: '内层结束后仍保留外层粗体', markdown: '**a **b** c** tail', boldText: 'a b c', tail: ' tail' },
-    { name: '全角标点使后续星号形成嵌套', markdown: '**甲）**乙**丙**。', boldText: '甲）乙丙', tail: '。' },
   ])('应导入合法嵌套粗体：$name', async ({ markdown, boldText, tail }) => {
     const { docJson } = await importMarkdownToDocJson(markdown);
     const expected: ProseMirrorJsonNode[] = [
@@ -122,12 +149,14 @@ describe('真实 Markdown 导入的 strong 语义', () => {
     expect(paragraphContent(docJson)).toEqual([expected]);
   });
 
-  it('空行阻断分隔符配对，但不能把原来的粗体意图视为已保留', async () => {
+  it('全角标点后的粗体在本段闭合，下一段独立配对', async () => {
     const { docJson } = await importMarkdownToDocJson('**甲）**乙\n\n**丙**。');
 
-    // 分段后的未配对星号成为正文；该用例防止把绕过异常误认为无损修复。
     expect(paragraphContent(docJson)).toEqual([
-      [{ type: 'text', text: '**甲）**乙' }],
+      [
+        { type: 'text', text: '甲）', marks: [{ type: 'bold' }] },
+        { type: 'text', text: '乙' },
+      ],
       [
         { type: 'text', text: '丙', marks: [{ type: 'bold' }] },
         { type: 'text', text: '。' },

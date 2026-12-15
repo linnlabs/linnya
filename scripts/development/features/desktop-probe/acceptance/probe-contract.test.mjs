@@ -11,7 +11,13 @@ import { resources as startupResources } from '../../build-session/definitions/e
 import { connectCdp, evaluatePromise } from '../infrastructure/cdpClient.mjs';
 import { repoRoot } from '../definitions/probeContract.mjs';
 import { buildFreshness, ensureFreshBuild } from '../orchestration/probeBuild.mjs';
-import { dependencyInstallMarkers, feedsDesktopBundle, judgeBuildFreshness } from '../functions/desktopBundleSources.mjs';
+import {
+  dependencyInstallMarkers,
+  feedsDesktopBundle,
+  feedsPluginBundle,
+  judgeBuildFreshness,
+  resolveWorkspaceDependencyDirs,
+} from '../functions/desktopBundleSources.mjs';
 import { readDesktopMainInspector } from '../functions/desktopLaunchMarkers.mjs';
 import { checkHeaderInvariants, trafficLightsRect } from '../functions/headerInvariants.mjs';
 import { launchOptions, parseProbeArgs } from '../functions/parseProbeArgs.mjs';
@@ -64,6 +70,34 @@ test('任一 Desktop 产物比源码旧就判过期；Renderer 与测试文件�
   assert.ok(feedsDesktopBundle('packages/plugins/slides/src/backend/deck.ts'));
   for (const path of ['packages/plugins/slides/src/renderer/Deck.vue', 'packages/renderer-ui/src/index.ts',
     'src/domains/x/x.test.ts', 'packages/schemas/README.md']) assert.ok(!feedsDesktopBundle(path), path);
+
+  // 插件磁盘产物（出图 worker、插件 renderer 与 backend）会打包 .vue / .css / src/renderer 与共享包，
+  // 只有文档、测试与 dist 产物目录不触发插件重建。
+  for (const path of [
+    'packages/plugins/canvas/src/renderer/page/CanvasView.vue',
+    'packages/plugins/canvas/src/renderer/hidden-render-worker/workerEntry.ts',
+    'packages/plugins/canvas/src/renderer/styles/canvas.css',
+    'packages/markdown-document-core/src/style.css',
+    'packages/renderer-ui/src/tokens.css',
+  ]) assert.ok(feedsPluginBundle(path), path);
+  for (const path of [
+    'packages/plugins/canvas/README.md',
+    'packages/plugins/canvas/docs/notes.ts',
+    'packages/plugins/canvas/src/renderer/orchestration/__tests__/a.ts',
+    'packages/markdown-document-core/src/markdown.test.ts',
+    'packages/plugins/canvas/dist/renderer/index.js',
+  ]) assert.ok(!feedsPluginBundle(path), path);
+
+  const graph = new Map([
+    ['@linnya/document-preview', { dir: 'packages/document-preview', dependencies: ['@linnya/markdown-document-core'] }],
+    ['@linnya/markdown-document-core', { dir: 'packages/markdown-document-core', dependencies: ['@linnya/foundation'] }],
+    ['@linnya/foundation', { dir: 'packages/foundation', dependencies: [] }],
+    ['@linnya/unrelated', { dir: 'packages/unrelated', dependencies: [] }],
+  ]);
+  assert.deepEqual(
+    resolveWorkspaceDependencyDirs(['@linnya/document-preview'], graph),
+    ['packages/document-preview', 'packages/foundation', 'packages/markdown-document-core'],
+  );
 });
 
 test('snapshot 过滤保留命中项的祖先链，按钮内同名文字不重复', () => {
@@ -265,6 +299,115 @@ test('工作区 dist 缺产物时，即使随包副本完整也判为过期', ()
     } } }));
     writeFileSync(join(root, 'extraResources/plugins/fixture/dist/backend.cjs'), 'complete bundled output');
     assert.deepEqual(buildFreshness(root), { stale: true, reason: '插件 fixture 缺少 dist/backend.cjs' });
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('插件的 renderer 样式、组件、共享依赖样式或源码比产物新时判为过期，文档与测试改动不误报', () => {
+  const root = mkdtempSync(join(tmpdir(), 'probe-plugin-css-dep-stale-'));
+  try {
+    execFileSync('git', ['init', '-q', root]);
+    writeFileSync(join(root, '.gitignore'), 'dist/\n');
+
+    const sharedLeaf = join(root, 'packages/shared-leaf');
+    const sharedMid = join(root, 'packages/shared-mid');
+    const unrelated = join(root, 'packages/unrelated');
+    const plugin = join(root, 'packages/plugins/fixture');
+    for (const dir of [
+      join(sharedLeaf, 'src'),
+      join(sharedMid, 'src'),
+      join(unrelated, 'src'),
+      join(plugin, 'src/renderer/hidden-render-worker'),
+      join(plugin, 'dist/backend'),
+      join(plugin, 'dist/renderer'),
+      join(plugin, 'dist/render-worker'),
+    ]) mkdirSync(dir, { recursive: true });
+
+    writeFileSync(join(sharedLeaf, 'package.json'), JSON.stringify({ name: '@linnya/shared-leaf' }));
+    writeFileSync(join(sharedLeaf, 'src/style.css'), '.task { pointer-events: none; }');
+    writeFileSync(join(sharedMid, 'package.json'), JSON.stringify({
+      name: '@linnya/shared-mid',
+      dependencies: { '@linnya/shared-leaf': 'workspace:*' },
+    }));
+    writeFileSync(join(sharedMid, 'src/index.ts'), 'export const mid = 1;');
+    writeFileSync(join(unrelated, 'package.json'), JSON.stringify({ name: '@linnya/unrelated' }));
+    writeFileSync(join(unrelated, 'src/style.css'), '.other {}');
+
+    writeFileSync(join(plugin, 'plugin.json'), JSON.stringify({ id: 'fixture' }));
+    writeFileSync(join(plugin, 'package.json'), JSON.stringify({
+      name: '@plugin/fixture',
+      dependencies: { '@linnya/shared-mid': 'workspace:*' },
+      linnya: {
+        development: {
+          backendLoading: 'disk',
+          backendWatchConfig: 'tsup.config.ts',
+          requiredOutputs: ['dist/backend/index.cjs', 'dist/renderer/index.js', 'dist/render-worker/worker.html'],
+        },
+      },
+    }));
+    writeFileSync(join(plugin, 'src/renderer/page.css'), '.card {}');
+    writeFileSync(join(plugin, 'src/renderer/hidden-render-worker/entry.ts'), 'export {};');
+    writeFileSync(join(plugin, 'README.md'), '# fixture');
+    writeFileSync(join(plugin, 'src/renderer/page.test.ts'), 'export {};');
+    writeFileSync(join(plugin, 'dist/backend/index.cjs'), 'backend');
+    writeFileSync(join(plugin, 'dist/renderer/index.js'), 'renderer');
+    writeFileSync(join(plugin, 'dist/render-worker/worker.html'), 'worker');
+    writeDesktopBundles(root);
+    writeHeadlessNodeRuntimeManifest(root);
+
+    // 所有源码统一设旧时间，产物设新时间：此时应为新鲜。
+    const oldFiles = [
+      join(sharedLeaf, 'package.json'),
+      join(sharedLeaf, 'src/style.css'),
+      join(sharedMid, 'package.json'),
+      join(sharedMid, 'src/index.ts'),
+      join(unrelated, 'package.json'),
+      join(unrelated, 'src/style.css'),
+      join(plugin, 'plugin.json'),
+      join(plugin, 'package.json'),
+      join(plugin, 'src/renderer/page.css'),
+      join(plugin, 'src/renderer/hidden-render-worker/entry.ts'),
+      join(plugin, 'README.md'),
+      join(plugin, 'src/renderer/page.test.ts'),
+    ];
+    for (const file of oldFiles) execFileSync('touch', ['-t', '202601010101', file]);
+    const outputs = [
+      join(plugin, 'dist/backend/index.cjs'),
+      join(plugin, 'dist/renderer/index.js'),
+      join(plugin, 'dist/render-worker/worker.html'),
+    ];
+    for (const output of outputs) execFileSync('touch', ['-t', '202601020101', output]);
+    assert.deepEqual(buildFreshness(root), { stale: false });
+
+    // 只改无关共享包的样式、插件 README 或测试文件：不触发重建。
+    execFileSync('touch', ['-t', '202601030101', join(unrelated, 'src/style.css')]);
+    execFileSync('touch', ['-t', '202601030101', join(plugin, 'README.md')]);
+    execFileSync('touch', ['-t', '202601030101', join(plugin, 'src/renderer/page.test.ts')]);
+    assert.deepEqual(buildFreshness(root), { stale: false });
+
+    // 只改插件 renderer 下的 CSS：必须判过期。
+    execFileSync('touch', ['-t', '202601040101', join(plugin, 'src/renderer/page.css')]);
+    assert.deepEqual(buildFreshness(root), {
+      stale: true,
+      reason: '插件 fixture packages/plugins/fixture/src/renderer/page.css 比 fixture/dist/backend/index.cjs 新',
+    });
+
+    // 重建产物后恢复新鲜；再只改间接依赖共享包的 CSS：也必须判过期。
+    for (const output of outputs) execFileSync('touch', ['-t', '202601050101', output]);
+    assert.deepEqual(buildFreshness(root), { stale: false });
+
+    execFileSync('touch', ['-t', '202601060101', join(sharedLeaf, 'src/style.css')]);
+    assert.deepEqual(buildFreshness(root), {
+      stale: true,
+      reason: '插件 fixture packages/shared-leaf/src/style.css 比 fixture/dist/backend/index.cjs 新',
+    });
+
+    // 只刷新了 backend，render-worker 仍是旧的：依然判过期。
+    execFileSync('touch', ['-t', '202601070101', join(plugin, 'dist/backend/index.cjs')]);
+    execFileSync('touch', ['-t', '202601070101', join(plugin, 'dist/renderer/index.js')]);
+    assert.deepEqual(buildFreshness(root), {
+      stale: true,
+      reason: '插件 fixture packages/shared-leaf/src/style.css 比 fixture/dist/render-worker/worker.html 新',
+    });
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

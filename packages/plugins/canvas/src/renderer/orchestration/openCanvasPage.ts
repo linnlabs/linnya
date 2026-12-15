@@ -42,6 +42,7 @@ export interface CanvasPageHosts {
   readonly staging: HTMLElement;
   readonly descriptionId: string;
   readonly readChromeInsets: () => CanvasViewportInsets;
+  readonly chromeReady?: Promise<void>;
 }
 
 /** 页面持有的界面状态：装配只通过这些回调写回，不另存一份。 */
@@ -98,6 +99,7 @@ export function openCanvasPage(
         documentId,
         descriptionId: hosts.descriptionId,
         readChromeInsets: hosts.readChromeInsets,
+        chromeReady: hosts.chromeReady,
       },
       {
         document: createCanvasDocumentPort(),
