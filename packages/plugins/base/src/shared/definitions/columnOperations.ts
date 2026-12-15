@@ -53,8 +53,13 @@ export type BaseColorDisplay = (typeof BASE_COLOR_DISPLAYS)[number];
 export const BASE_RECURRENCE_DISPLAYS = ['rule', 'next'] as const;
 export type BaseRecurrenceDisplay = (typeof BASE_RECURRENCE_DISPLAYS)[number];
 export const BASE_RATING_MAX_RANGE = { min: 3, max: 10, default: 5 } as const;
-/** 自动编号最多补到 10 位，再长的号码人已经读不过来。 */
-export const BASE_AUTONUMBER_MAX_DIGITS = 10;
+/**
+ * 自动编号补零位数。1 位就是不补零，界面把它叫“不补零”并存成不设；合同仍收 1，
+ * 已经存了 digits: 1 的布局照常能读。最多 10 位，再长的号码人已经读不过来。
+ */
+export const BASE_AUTONUMBER_DIGITS_RANGE = { min: 1, max: 10 } as const;
+/** 数字前后缀与自动编号前缀的最长字数；合同校验、设置框输入上限和命令行说明都读这一处。 */
+export const BASE_AFFIX_MAX_LENGTH = 40;
 /** 各列类型能用哪些键见 BASE_COLUMN_FORMAT_KEYS。 */
 export interface BaseColumnFormat {
   readonly multiline?: boolean;

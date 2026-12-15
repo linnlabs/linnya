@@ -10,7 +10,8 @@ import {
   type BaseColumnTypeId,
 } from '../../definitions/columnTypes';
 import {
-  BASE_AUTONUMBER_MAX_DIGITS,
+  BASE_AFFIX_MAX_LENGTH,
+  BASE_AUTONUMBER_DIGITS_RANGE,
   BASE_CHOICE_DISPLAYS,
   BASE_COLOR_DISPLAYS,
   BASE_COLUMN_ROLES,
@@ -58,11 +59,15 @@ export const columnFormat = z.strictObject({
   multiline: z.boolean().optional(),
   decimalPlaces: z.int().min(0).max(20).optional(),
   useGrouping: z.boolean().optional(),
-  prefix: z.string().max(40).optional(),
-  suffix: z.string().optional(),
+  prefix: z.string().max(BASE_AFFIX_MAX_LENGTH).optional(),
+  suffix: z.string().max(BASE_AFFIX_MAX_LENGTH).optional(),
   currency: z.enum(BASE_CURRENCY_CODES).optional(),
   ratingMax: z.int().min(BASE_RATING_MAX_RANGE.min).max(BASE_RATING_MAX_RANGE.max).optional(),
-  digits: z.int().min(1).max(BASE_AUTONUMBER_MAX_DIGITS).optional(),
+  digits: z
+    .int()
+    .min(BASE_AUTONUMBER_DIGITS_RANGE.min)
+    .max(BASE_AUTONUMBER_DIGITS_RANGE.max)
+    .optional(),
   abbreviate: z.boolean().optional(),
   dateFormat: z.enum(BASE_DATE_FORMATS).optional(),
   timeFormat: z.enum(BASE_TIME_FORMATS).optional(),

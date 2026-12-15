@@ -6,7 +6,8 @@ import {
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import {
-  BASE_AUTONUMBER_MAX_DIGITS,
+  BASE_AFFIX_MAX_LENGTH,
+  BASE_AUTONUMBER_DIGITS_RANGE,
   BASE_CURRENCY_CODES,
   BASE_RATING_MAX_RANGE,
   type BaseColumnFormat,
@@ -104,20 +105,21 @@ const ratingOptions = computed<readonly CustomSelectOption<string>[]>(() =>
   })
 );
 
-const digitOptions = computed<readonly CustomSelectOption<string>[]>(() => [
-  { value: AUTO, text: tGrid('base.grid.column.format.digitsNone') },
-  ...Array.from({ length: BASE_AUTONUMBER_MAX_DIGITS - 1 }, (_, i) => {
-    const value = String(i + 2);
-    return { value, text: value };
-  }),
-]);
+// 选项直接取合同的范围；最少的 1 位就是不补零，选它时存成不设，和从没设过一样。
+const { min: noPadding, max: maxDigits } = BASE_AUTONUMBER_DIGITS_RANGE;
+const digitOptions = computed<readonly CustomSelectOption<string>[]>(() =>
+  Array.from({ length: maxDigits - noPadding + 1 }, (_, i) => {
+    const value = String(noPadding + i);
+    return {
+      value,
+      text: i === 0 ? tGrid('base.grid.column.format.digitsNone') : value,
+    };
+  })
+);
 
 function onDigits(raw: string): void {
-  if (raw === AUTO) {
-    patch({ digits: undefined });
-    return;
-  }
-  patch({ digits: Number(raw) });
+  const digits = Number(raw);
+  patch({ digits: digits === noPadding ? undefined : digits });
 }
 
 function onPrefix(raw: string): void {
@@ -211,6 +213,7 @@ const previewText = computed(() => PREVIEW[props.type](props.settings));
             :model-value="settings.prefix ?? ''"
             :placeholder="tGrid('base.grid.column.format.autonumberPrefixPlaceholder')"
             :disabled="disabled"
+            :maxlength="BASE_AFFIX_MAX_LENGTH"
             data-format-prefix="true"
             @update:model-value="onPrefix"
           />
@@ -220,7 +223,7 @@ const previewText = computed(() => PREVIEW[props.type](props.settings));
             {{ tGrid('base.grid.column.format.digitsLabel') }}
           </span>
           <CustomSelect
-            :model-value="settings.digits === undefined ? 'auto' : String(settings.digits)"
+            :model-value="String(settings.digits ?? noPadding)"
             :options="digitOptions"
             :disabled="disabled"
             use-portal-to-body

@@ -9,7 +9,13 @@ import {
   type CustomSelectOption,
   type SegmentedTabItem,
 } from '@linnya/renderer-ui';
-import type { BaseChoiceDisplay, BaseColumnFormat, BaseColumnTypeId } from '@plugin/base/shared';
+import {
+  BASE_AFFIX_MAX_LENGTH,
+  BASE_CHOICE_DISPLAYS,
+  type BaseChoiceDisplay,
+  type BaseColumnFormat,
+  type BaseColumnTypeId,
+} from '@plugin/base/shared';
 import { computed, onMounted, ref } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -154,10 +160,9 @@ const textModeTabs = computed<readonly SegmentedTabItem[]>(() => [
 
 const selectedTextMode = computed<string>(() => (props.dialog.multiline ? 'multi' : 'single'));
 
-const choiceDisplayTabs = computed<readonly SegmentedTabItem[]>(() => [
-  { id: 'symbol_text', label: tGrid('base.grid.column.menu.choiceDisplaySymbolText') },
-  { id: 'tag', label: tGrid('base.grid.column.menu.choiceDisplayTag') },
-]);
+const choiceDisplayTabs = computed<readonly SegmentedTabItem[]>(() =>
+  BASE_CHOICE_DISPLAYS.map(id => ({ id, label: tFormat(`base.grid.format.choiceDisplay.${id}`) }))
+);
 
 const numberPreviewText = computed(() =>
   formatNumberWithColumnFormat(12345.678, {
@@ -408,6 +413,7 @@ function onNameKeydown(event: KeyboardEvent): void {
                 control-class="base-table-text-control"
                 :model-value="dialog.prefix"
                 :placeholder="tGrid('base.grid.column.format.prefixPlaceholder')"
+                :maxlength="BASE_AFFIX_MAX_LENGTH"
                 :disabled="dialog.busy"
                 data-format-prefix="true"
                 @update:model-value="val => emit('update:draft', { prefix: val })"
@@ -421,6 +427,7 @@ function onNameKeydown(event: KeyboardEvent): void {
                 control-class="base-table-text-control"
                 :model-value="dialog.suffix"
                 :placeholder="tGrid('base.grid.column.format.suffixPlaceholder')"
+                :maxlength="BASE_AFFIX_MAX_LENGTH"
                 :disabled="dialog.busy"
                 data-format-suffix="true"
                 @update:model-value="val => emit('update:draft', { suffix: val })"
@@ -484,12 +491,12 @@ function onNameKeydown(event: KeyboardEvent): void {
 
         <div v-if="showChoiceDisplay" class="base-grid__dialog-field">
           <span class="base-grid__dialog-field-label">
-            {{ tGrid('base.grid.column.menu.choiceDisplayTitle') }}
+            {{ tFormat('base.grid.column.format.choiceDisplayLabel') }}
           </span>
           <SegmentedTabs
             :model-value="dialog.choiceDisplay"
             :tabs="choiceDisplayTabs"
-            :ariaLabel="tGrid('base.grid.column.menu.choiceDisplayTitle')"
+            :ariaLabel="tFormat('base.grid.column.format.choiceDisplayLabel')"
             data-edit-col-choice-display="true"
             @update:model-value="val => handleChoiceDisplayChange(String(val))"
           />

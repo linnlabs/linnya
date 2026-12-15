@@ -1,4 +1,5 @@
 import {
+  BASE_CHOICE_DISPLAYS,
   BASE_COLOR_DISPLAYS,
   BASE_CURRENCY_CODES,
   BASE_DATE_FORMATS,
@@ -8,7 +9,6 @@ import {
   BASE_RECURRENCE_DISPLAYS,
   BASE_TIME_FORMATS,
   BASE_URL_DISPLAYS,
-  type BaseChoiceDisplay,
   type BaseColumnFormat,
   type BaseDateFormat,
 } from '@plugin/base/shared';
@@ -347,11 +347,6 @@ export function ratingSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[
   ];
 }
 
-const CHOICE_DISPLAY_LABEL_KEYS = {
-  symbol_text: 'base.grid.column.menu.choiceDisplaySymbolText',
-  tag: 'base.grid.column.menu.choiceDisplayTag',
-} as const satisfies Readonly<Record<BaseChoiceDisplay, string>>;
-
 function editOptionsItem(ctx: SettingsContext): Item {
   return editColumnItem(
     'editOptions',
@@ -363,16 +358,15 @@ function editOptionsItem(ctx: SettingsContext): Item {
 /** 单选、多选、状态：显示方式（图形加文字 / 标签）与编辑选项。 */
 export function choiceSettings(ctx: SettingsContext): GridColumnMenuSpecialNode[] {
   const current = resolveColumnChoiceDisplay(ctx.column);
-  const displays: readonly BaseChoiceDisplay[] = ['symbol_text', 'tag'];
   return [
     {
       kind: 'submenu',
       id: 'choiceDisplay',
-      label: formatGridMessage(ctx.translate, 'base.grid.column.menu.choiceDisplayTitle'),
-      children: displays.map(display => ({
+      label: formatOptionLabel(ctx, 'base.grid.column.format.choiceDisplayLabel'),
+      children: BASE_CHOICE_DISPLAYS.map(display => ({
         kind: 'item',
         id: `display-${display}`,
-        label: formatGridMessage(ctx.translate, CHOICE_DISPLAY_LABEL_KEYS[display]),
+        label: formatOptionLabel(ctx, `base.grid.format.choiceDisplay.${display}`),
         command: { kind: 'display', choiceDisplay: display },
         ...(display === current ? { selected: true } : {}),
       })),
