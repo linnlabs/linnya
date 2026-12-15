@@ -455,3 +455,44 @@ it('进入正文时精确预览不可用：只在这张卡编辑期间提示，�
   expect(status()).toEqual([]);
   surface.destroy();
 });
+
+it('撤销掉选中的副本后再 Shift 追加另一张卡：选区只剩真实存在的卡，浮条按一张卡显示', async () => {
+  prepareBrowser();
+  mockKernel();
+  const original = existingTextCard(),
+    other = CanvasTextCardSchema.parse({ ...original, id: 'c2', x: 400 }),
+    copy = CanvasTextCardSchema.parse({ ...original, id: 'c3', y: 260 });
+  const ports = createPorts({ elements: [original, other, copy] });
+  ports.document.undo = async request => ({
+    commit: {
+      documentId: request.documentId,
+      requestId: request.requestId,
+      sequence: 1,
+      results: [],
+      refs: {},
+    },
+    canUndo: false,
+    canRedo: true,
+  });
+  ports.document.changes = async documentId => ({
+    kind: 'snapshot',
+    snapshot: { schemaVersion: 1, documentId, sequence: 1, elements: [original, other] },
+  });
+  const surface = await createCanvasSurface({ ...createHosts(), documentId: 'canvas' }, ports);
+  try {
+    await surface.select([copy.id]);
+    await surface.undo('undo');
+    await nextTick();
+    expect(surface.selection.ids.value).toEqual([]);
+
+    await surface.select([other.id], true);
+    expect(surface.selection.ids.value).toEqual([other.id]);
+    expect(surface.selectedCards.value.map(card => card.id)).toEqual([other.id]);
+    // 连线要求恰好两张卡：被撤销的副本不能凑成第二张。
+    await expect(surface.actions.connect()).rejects.toThrow(
+      canvasText('canvas.error.pickTwoCards')
+    );
+  } finally {
+    surface.destroy();
+  }
+});

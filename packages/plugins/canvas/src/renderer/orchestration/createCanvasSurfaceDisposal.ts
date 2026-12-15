@@ -25,6 +25,7 @@ export function createCanvasSurfaceDisposal({
     removeSave();
     removeHistory();
     bindings.stopReadonly();
+    bindings.stopSelectionPruning();
     stopDisplay();
     projection.dispose();
     stopDoubleClick();
