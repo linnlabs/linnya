@@ -146,7 +146,7 @@ export function queryTasks(
         if (!fields) continue;
         scanned.push({ id, fields });
         const categories =
-          mode === 'mine' ? ['doing'] : mode === 'waiting' ? ['review', 'todo'] : ['todo'];
+          mode === 'mine' ? ['doing'] : mode === 'waiting' ? ['review', 'todo', 'doing'] : ['todo'];
         const options =
           fields.status.options
             ?.filter(o => o.category && categories.includes(o.category))
@@ -207,7 +207,11 @@ export function queryTasks(
               }
             }
             const review = reviews.get(row.id) ?? null;
-            if (mode === 'waiting' && !waitingForUser(status, assigned, review?.action)) continue;
+            if (
+              mode === 'waiting' &&
+              !waitingForUser(status, assigned, review?.action, !!row.claimedByConversationId)
+            )
+              continue;
             const priority =
               fields.roles.priority?.options?.findIndex(
                 o => o.id === fieldValue(row, fields.roles.priority)

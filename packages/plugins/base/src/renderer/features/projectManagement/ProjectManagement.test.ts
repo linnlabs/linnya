@@ -71,7 +71,10 @@ function buildMockDataset(totalTasks: number): {
             : category === 'done'
               ? '已完成'
               : '已取消';
-    const isWaiting = category === 'review' || (category === 'todo' && i % 20 === 1);
+    // 第 4 行是没有对话领取的进行中任务：后端把它标成“无人领取”并列入待处理。
+    const stranded = i === 3 ? ('unclaimed' as const) : null;
+    const isWaiting =
+      category === 'review' || (category === 'todo' && i % 20 === 1) || stranded !== null;
     if (category === 'done') done += 1;
     if (category === 'doing') doing += 1;
     if (isWaiting) waiting += 1;
@@ -86,7 +89,7 @@ function buildMockDataset(totalTasks: number): {
       note: isWaiting ? `意见 #${i + 1}` : '',
       assignee: i % 3 === 0 ? { label: 'base.creator.user' } : i % 3 === 1 ? '林栖' : null,
       due: i % 2 === 0 ? '2026-12-15' : null,
-      stranded: null,
+      stranded,
     });
   }
   const tables: ManagementPage['tables'] = [
@@ -439,6 +442,24 @@ describe('ProjectManagement windowed rendering', () => {
     );
     expect(rowsAfterRefresh.some(r => (r.textContent ?? '').includes('任务 #251'))).toBe(true);
     liveHarness.unmount();
+  });
+
+  it('marks unclaimed in-progress tasks next to the title in the waiting list', async () => {
+    const harness = createHarness({ totalTasks: 30 });
+    await flushUi();
+    const rows = Array.from(
+      harness.container.querySelectorAll<HTMLElement>(
+        '.base-management__table--tasks .base-management__row'
+      )
+    );
+    const marked = rows.filter(r => r.querySelector('[data-management-stranded]'));
+    expect(marked).toHaveLength(1);
+    expect(marked[0].textContent).toContain('任务 #4');
+    const badge = marked[0].querySelector<HTMLElement>('[data-management-stranded="unclaimed"]');
+    expect(badge?.textContent?.trim()).toBe('无人领取');
+    // 标记与任务名同在一格，状态格保持纯文字，窄宽时由任务名截断让位。
+    expect(badge?.closest('.base-management__cell--name')).not.toBeNull();
+    harness.unmount();
   });
 
   it('surfaces IPC failure into the error alert banner', async () => {

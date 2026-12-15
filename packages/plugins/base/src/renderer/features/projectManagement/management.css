@@ -130,6 +130,30 @@
   color: var(--color-text-primary);
 }
 
+.base-management__cell--with-badge {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.base-management__cell-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 卡住的任务：与网格里失效引用提示同一组警示色，只占一个小标签。 */
+.base-management__stranded {
+  flex: 0 0 auto;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
 .base-management__cell--muted {
   color: var(--color-text-tertiary);
 }

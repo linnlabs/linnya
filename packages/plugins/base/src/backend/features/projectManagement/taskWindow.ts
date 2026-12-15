@@ -102,7 +102,7 @@ function tableTasks(
         actor = assignedTo(fieldValue(row, fields.roles.assignee)),
         due = fieldValue(row, fields.roles.due),
         review = reviews.get(row.id);
-      const waiting = waitingForUser(category, actor, review?.action);
+      const waiting = waitingForUser(category, actor, review?.action, !!row.claimedByConversationId);
       return {
         tableId: id,
         table: name,
@@ -139,13 +139,17 @@ function tableTasks(
         ? []
         : filter === 'waiting'
           ? checkReturns
-            ? ['todo', 'review']
-            : ['review']
+            ? ['todo', 'review', 'doing']
+            : ['review', 'doing']
           : [filter]
     );
     if (!query) return { total: 0, rows };
-    if (checkReturns && fields.roles.assignee) {
-      const eligibilityFields = [fields.status.columnId, fields.roles.assignee.columnId];
+    // 进行中的行要看有没有对话领取，记录查询筛不出领取者，所以待处理窗口逐页核对。
+    if (filter === 'waiting') {
+      const eligibilityFields = [
+        fields.status.columnId,
+        ...(fields.roles.assignee ? [fields.roles.assignee.columnId] : []),
+      ];
       let total = 0,
         after: SemanticRecordPage['last'] = null;
       do {
@@ -165,7 +169,8 @@ function tableTasks(
           waitingForUser(
             categoryOf(fields, row),
             assignedTo(fieldValue(row, fields.roles.assignee)),
-            reviews.get(row.id)?.action
+            reviews.get(row.id)?.action,
+            !!row.claimedByConversationId
           )
         );
         const offset = Math.max(0, start - total);

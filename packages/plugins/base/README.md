@@ -416,7 +416,7 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 ### 项目任务窗口
 
-概览页通过 `base:project-management` 传 `{ op: 'window', projectId, filter, start, limit }`，收到 `{ start, total, rows }`。`start` 从零起，`limit` 为 1–500；超出末尾返回总数和空数组。`filter` 支持 `all`、`waiting`、`todo`、`doing`、`review`、`done`、`canceled`。按表 ID、表内手动行序排列，行沿用整页的任务字段。每行的 `stranded` 标出缺少领取或交付记录的行：`unclaimed` 是进行中却没有领取者，`undelivered` 是待审核却没有交付记录，正常为 `null`；判断与状态写入和改绑提示共用 `strandedKind`。`op: 'tables'` 单独读取表汇总，`op: 'count'` 读取待处理数。现有项目变化订阅使窗口失效，刷新时使用原筛选和起始行号。各次调用分别读取一份数据库快照。
+概览页通过 `base:project-management` 传 `{ op: 'window', projectId, filter, start, limit }`，收到 `{ start, total, rows }`。`start` 从零起，`limit` 为 1–500；超出末尾返回总数和空数组。`filter` 支持 `all`、`waiting`、`todo`、`doing`、`review`、`done`、`canceled`。按表 ID、表内手动行序排列，行沿用整页的任务字段。每行的 `stranded` 标出缺少领取或交付记录的行：`unclaimed` 是进行中却没有领取者，`undelivered` 是待审核却没有交付记录，正常为 `null`；判断与状态写入和改绑提示共用 `strandedKind`。`waiting` 与命令行 `task waiting` 共用 `waitingForUser`：待审核行、退回给用户的待办，以及无人领取的进行中行都算等人处理，后者只有人能移回待办或改状态。界面把这两种标记放在任务名后面，任务名可截断，标记不收缩。`op: 'tables'` 单独读取表汇总，`op: 'count'` 读取待处理数。现有项目变化订阅使窗口失效，刷新时使用原筛选和起始行号。各次调用分别读取一份数据库快照。
 
 ### 视图顺序与行高
 

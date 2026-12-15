@@ -396,6 +396,13 @@ it('lists stranded rows one by one and lets a person put them back or return the
   const read = () => readManagementWindow(p.db, p.projectId, p.records, 'all', 0, 50);
   const flag = (id: string) => read().rows.find(r => r.rowId === id)?.stranded;
   expect([flag(unclaimed), flag(undelivered), flag(normal)]).toEqual(['unclaimed', 'undelivered', null]);
+  // 两种卡住的行都只有人能处理，都列在“我的待处理任务”里；正常待办不列。
+  const waiting = () => readManagementWindow(p.db, p.projectId, p.records, 'waiting', 0, 50);
+  expect(waiting().rows.map(r => r.rowId).sort()).toEqual([unclaimed, undelivered].sort());
+  expect(waiting().total).toBe(2);
+  // 命令行的 task waiting 与项目窗口用同一条规则。
+  const listed = await p.cli(['task', 'waiting']);
+  expect(listed.result.map((row: { rowId: string }) => row.rowId).sort()).toEqual([unclaimed, undelivered].sort());
   expect(p.ui({ table: p.table, rowId: unclaimed, revision: p.records.read(unclaimed)?.revision, key: 'back', action: 'reclaim' })).toMatchObject({
     ok: true,
   });
@@ -405,6 +412,7 @@ it('lists stranded rows one by one and lets a person put them back or return the
   expect(p.records.read(unclaimed)?.values[p.roles.status]).toBe(p.todo);
   expect(p.records.read(undelivered)?.values[p.roles.status]).toBe(p.todo);
   expect([flag(unclaimed), flag(undelivered)]).toEqual([null, null]);
+  expect(waiting().total).toBe(0);
 });
 
 // 被引用卡片：普通表有状态列时显示状态；任务表只对依据、产出这类关系提示“改后未动”。

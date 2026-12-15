@@ -182,9 +182,24 @@ async function submitCreateTable(): Promise<void> {
                     emit('open', slot.task.tableId, slot.task.table, slot.task.rowId)
                   "
                 >
-                  <span class="base-management__cell base-management__cell--name" role="cell">{{
-                    slot.task.title
-                  }}</span>
+                  <!--
+                    卡住的标记跟在任务名后面：980 宽时状态列只有七十多像素，放在状态后面会被截掉；
+                    任务名可截断，标记不收缩。
+                  -->
+                  <span
+                    class="base-management__cell base-management__cell--name base-management__cell--with-badge"
+                    role="cell"
+                  >
+                    <span class="base-management__cell-text">{{ slot.task.title }}</span>
+                    <span
+                      v-if="slot.task.stranded"
+                      class="base-management__stranded"
+                      :data-management-stranded="slot.task.stranded"
+                      :data-linnya-tooltip="label(`stranded.${slot.task.stranded}Hint`)"
+                    >
+                      {{ label(`stranded.${slot.task.stranded}`) }}
+                    </span>
+                  </span>
                   <span class="base-management__cell" role="cell">{{ slot.task.tableLabel }}</span>
                   <span class="base-management__cell" role="cell">{{ slot.task.status }}</span>
                   <span class="base-management__cell" role="cell">{{ slot.task.assignee }}</span>

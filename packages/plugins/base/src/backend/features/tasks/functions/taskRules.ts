@@ -57,14 +57,20 @@ export function assignedTo(value: SemanticRecordValue | undefined) {
     ? value.actor
     : null;
 }
+/**
+ * 等人处理的任务：待审核、退回给人的待办，以及进行中却没有对话领取的行。
+ * 最后一种只有人能放回待办或改状态，不列在这里就只能切到“全部”或“进行中”才看得到。
+ */
 export function waitingForUser(
   category: string | null | undefined,
   assignee: ReturnType<typeof assignedTo>,
-  reviewAction: string | undefined
+  reviewAction: string | undefined,
+  claimed: boolean
 ) {
   return (
     category === 'review' ||
-    (category === 'todo' && assignee?.kind === 'user' && reviewAction === 'return')
+    (category === 'todo' && assignee?.kind === 'user' && reviewAction === 'return') ||
+    strandedKind(category, claimed, true) === 'unclaimed'
   );
 }
 /** 手动改格和外部同步只更新状态。项目窗口与写入回执按相同的领取、交付事实标记行。 */

@@ -464,17 +464,23 @@ it('summarizes active project tables and uses the task inbox for its badge', asy
   );
   const review = p.seed({ [p.roles.status]: p.review, [p.roles.instructions]: '核对结尾' });
   p.seed({ [p.roles.status]: p.done });
-  p.seed({ [p.roles.status]: p.doing });
+  // 进行中却没有对话领取：只有人能处理，也算等人处理。
+  const unclaimed = p.seed({ [p.roles.status]: p.doing });
   const result = projectManagement(p.db, p.projectId, p.records);
   expect(result.tables).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ id: p.table, total: 3, done: 1, doing: 1, waiting: 1 }),
+      expect.objectContaining({ id: p.table, total: 3, done: 1, doing: 1, waiting: 2 }),
       expect.objectContaining({ id: p.otherId, total: 0, done: null }),
     ])
   );
-  expect(result.tasks.filter(t => t.waiting)).toMatchObject([
-    { rowId: review, title: '核对结尾', status: '校稿' },
-  ]);
+  const waitingTasks = result.tasks.filter(t => t.waiting);
+  expect(waitingTasks).toHaveLength(2);
+  expect(waitingTasks).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ rowId: review, title: '核对结尾', status: '校稿' }),
+      expect.objectContaining({ rowId: unclaimed, stranded: 'unclaimed' }),
+    ])
+  );
   const { readManagementWindow } = await import(
     '../base/src/backend/features/projectManagement/taskWindow'
   );
@@ -482,10 +488,9 @@ it('summarizes active project tables and uses the task inbox for its badge', asy
   const window = readManagementWindow(p.db, p.projectId, p.records, 'all', 1, 1);
   expect(window).toEqual({ start: 1, total: 3, rows: result.tasks.slice(1, 2) });
   expect(at.mock.calls.map(([r]) => r.limit)).toEqual([1]);
-  expect(readManagementWindow(p.db, p.projectId, p.records, 'waiting', 0, 4)).toMatchObject({
-    total: 1,
-    rows: [{ rowId: review }],
-  });
+  const waitingWindow = readManagementWindow(p.db, p.projectId, p.records, 'waiting', 0, 4);
+  expect(waitingWindow.total).toBe(2);
+  expect(waitingWindow.rows.map(row => row.rowId).sort()).toEqual([review, unclaimed].sort());
   expect(readManagementWindow(p.db, p.projectId, p.records, 'done', 20, 1)).toEqual({
     start: 1,
     total: 1,
