@@ -8,6 +8,9 @@ import type { ViewJsonRecord } from '@plugin/slides/shared/presentationViewSnaps
 import { useSlidesStore } from '../store/slidesDocumentStore';
 import { createActiveDeckRefreshCoordinator } from './createActiveDeckRefreshCoordinator';
 import { readPresentationView } from './readPresentationView';
+import { useLocalization } from '@app/localization';
+import { DOCUMENT_RUNTIME_FALLBACKS } from '../definitions/documentRuntimeMessages';
+import { ViewVersionMismatchError } from '../definitions/viewVersionMismatchError';
 
 const runtimes = new WeakMap<ReturnType<typeof useSlidesStore>, ReturnType<typeof createRuntime>>();
 export function useSlidesDocumentRuntime() {
@@ -15,6 +18,12 @@ export function useSlidesDocumentRuntime() {
   let runtime = runtimes.get(store);
   if (!runtime) { runtime = createRuntime(store); runtimes.set(store, runtime); }
   return runtime;
+}
+/** 打开和刷新共用：只有版本不一致需要用户动手，换成界面语言的说明；其他错误原样上抛。 */
+function presentReadFailure(error: unknown): unknown {
+  if (!(error instanceof ViewVersionMismatchError)) return error;
+  const key = 'slides.documentRuntime.error.viewVersionMismatch';
+  return new Error(useLocalization().message(key, DOCUMENT_RUNTIME_FALLBACKS[key]), { cause: error });
 }
 function createRuntime(store: ReturnType<typeof useSlidesStore>) {
   const presentedRevision = computed(() => {
@@ -47,7 +56,8 @@ function createRuntime(store: ReturnType<typeof useSlidesStore>) {
   });
   async function read(nodeId: string): Promise<void> {
     const epoch = store.state.epoch;
-    const candidate = await readPresentationView(nodeId, blocks, pages);
+    const candidate = await readPresentationView(nodeId, blocks, pages)
+      .catch((error: unknown) => { throw presentReadFailure(error); });
     const intent = pendingSelection;
     let confirmedRevision: number | null = null;
     if (intent?.epoch === epoch && candidate.installed.buildState.versionNumber > intent.base) {

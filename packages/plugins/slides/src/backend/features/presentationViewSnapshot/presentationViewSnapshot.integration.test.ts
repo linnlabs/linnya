@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { PresentationViewSnapshotRuntime } from './orchestration/PresentationViewSnapshotRuntime';
 import { makePresentationView } from '../../../shared/presentationViewSnapshot/testing/viewFixture';
 import { readPresentationView } from '../../../renderer/features/documentRuntime/orchestration/readPresentationView';
+import { ViewVersionMismatchError } from '../../../renderer/features/documentRuntime/definitions/viewVersionMismatchError';
 import { ViewReadRequestSchema, type InstalledPresentationView, type ViewHeader, type ViewReadResponse } from '../../../shared/presentationViewSnapshot';
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock('@plugin/renderer/pluginIpcClient', () => ({ invokeRendererPluginIpc: invoke }));
@@ -92,7 +93,7 @@ it('rejects an old running backend without changing the installed caches, then r
   });
   invoke.mockClear();
   await expect(readPresentationView('deck', installed.blocks, installed.pages))
-    .rejects.toThrow('预览与后台版本不一致');
+    .rejects.toBeInstanceOf(ViewVersionMismatchError);
   expect(invoke).toHaveBeenCalledTimes(1);
   expect([...installed.blocks.entries()]).toEqual(cachedBlocks);
   expect([...installed.pages.entries()]).toEqual(cachedPages);

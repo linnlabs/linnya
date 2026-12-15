@@ -6,8 +6,6 @@ import { readViewImageBlock, restoreSlideContent, viewImageHashes, type Installe
 import { logSlidesVerbose } from '../../../shared/diagnosticLogging';
 import { unpackViewBlock } from '../functions/unpackViewBlock';
 import { readViewSnapshotResponse } from '../functions/readViewSnapshotResponse';
-import { useLocalization } from '@app/localization';
-import { DOCUMENT_RUNTIME_FALLBACKS } from '../definitions/documentRuntimeMessages';
 
 /** 块在完整候选拼装前由本次读取持有；不会因缓存驱逐缺失后续批次的基线。 */
 export async function readPresentationView(nodeId: string, cached: ReadonlyMap<string, ViewJsonRecord>, cachedPages: ReadonlyMap<string, SlideRenderModel>): Promise<{
@@ -27,10 +25,7 @@ export async function readPresentationView(nodeId: string, cached: ReadonlyMap<s
     const result = await invokeRendererPluginIpc<unknown>(SLIDES_PLUGIN_ID, SLIDES_IPC.viewSnapshot,
       { nodeId, knownHashes, ...(snapshotId !== undefined ? { snapshotId, offset } : {}) });
     if (!result.success) throw new Error(result.error);
-    response = readViewSnapshotResponse(result.data, useLocalization().message(
-      'slides.documentRuntime.error.viewVersionMismatch',
-      DOCUMENT_RUNTIME_FALLBACKS['slides.documentRuntime.error.viewVersionMismatch'],
-    ));
+    response = readViewSnapshotResponse(result.data);
     batches++; receivedBlocks += response.blocks.length;
     if (response.nodeId !== nodeId || (snapshotId !== undefined && snapshotId !== response.snapshotId)) {
       throw new Error('Slides view response identity mismatch');
