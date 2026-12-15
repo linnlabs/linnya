@@ -1,4 +1,5 @@
 import type { MarkdownIt, Token } from 'markdown-it-ts'
+import { isContentCompleteEnv } from './parseEnv'
 
 const VOID_TAGS = new Set([
   'area',
@@ -221,7 +222,7 @@ function splitTextToken(token: Token, content: string) {
   return nt
 }
 
-function fixStreamingHtmlInlineChildren(children: Token[], tagSet: Set<string>) {
+function fixStreamingHtmlInlineChildren(children: Token[], tagSet: Set<string>, contentComplete: boolean) {
   if (!children.length)
     return { children }
 
@@ -281,7 +282,8 @@ function fixStreamingHtmlInlineChildren(children: Token[], tagSet: Set<string>) 
   function processTextChunk(chunk: string, baseToken?: Token) {
     if (!chunk)
       return
-    const match = findFirstIncompleteTag(chunk, tagSet)
+    // 正文写完后不存在“写到一半的标签”，没有 `>` 的 `<b` 就是普通文字。
+    const match = contentComplete ? null : findFirstIncompleteTag(chunk, tagSet)
     if (!match) {
       splitCompleteHtmlFromText(chunk, baseToken)
       return
@@ -327,7 +329,7 @@ function fixStreamingHtmlInlineChildren(children: Token[], tagSet: Set<string>) 
       const content = tokenToRaw(child)
       const tagMatch = content.match(TAG_NAME_AT_START_RE)
       const tagName = (tagMatch?.[1] ?? '').toLowerCase()
-      if (tagName && tagSet.has(tagName) && findTagCloseIndexOutsideQuotes(content) === -1) {
+      if (!contentComplete && tagName && tagSet.has(tagName) && findTagCloseIndexOutsideQuotes(content) === -1) {
         // markdown-it may prematurely close a tag at a ">" inside a quoted
         // attribute value (e.g. `<a href="...a>b`), producing a broken html_inline
         // token. Treat it as a streaming mid-state and swallow until we see a
@@ -398,8 +400,9 @@ export function applyFixHtmlInlineTokens(md: MarkdownIt, options: FixHtmlInlineO
   // Streaming mid-state: suppress partial inline HTML in text tokens until the
   // tag is fully closed with `>`, then allow it to be tokenized as html_inline.
   md.core.ruler.after('inline', 'fix_html_inline_streaming', (state: unknown) => {
-    const s = state as unknown as { tokens?: Token[] }
+    const s = state as unknown as { tokens?: Token[], env?: unknown }
     const toks = s.tokens ?? []
+    const contentComplete = isContentCompleteEnv(s.env)
     for (const t of toks) {
       const tok = t as Token & { children?: Token[], content?: string, raw?: string }
       if (tok.type !== 'inline' || !Array.isArray(tok.children))
@@ -419,7 +422,7 @@ export function applyFixHtmlInlineTokens(md: MarkdownIt, options: FixHtmlInlineO
         continue
 
       try {
-        const fixed = fixStreamingHtmlInlineChildren(sourceChildren, commonHtmlTags)
+        const fixed = fixStreamingHtmlInlineChildren(sourceChildren, commonHtmlTags, contentComplete)
         tok.children = fixed.children
         if (fixed.pendingBuffer) {
           const idx = originalContent.lastIndexOf(fixed.pendingBuffer)

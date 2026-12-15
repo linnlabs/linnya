@@ -379,7 +379,12 @@ export type TransformTokensHook = (tokens: MarkdownToken[]) => MarkdownToken[]
 export interface ParseOptions {
   preTransformTokens?: TransformTokensHook
   postTransformTokens?: TransformTokensHook
-  // When true, require a closing `**` to parse strong; otherwise allow mid-state strong
+  /**
+   * true：正文已经写完（对话回答完成后、历史消息）。没配上对的 `**`、落单的反引号和
+   * 末尾的星号都按原文显示。
+   * 默认（false）：正文可能还在流式增长。只有整段正文最末尾的那一小段按“正在打字”处理：
+   * 没配上对的 `**` 先显示为加粗，末尾半个标记先不显示；其余位置与写完的正文相同。
+   */
   requireClosingStrong?: boolean
   /**
    * Custom HTML-like tag names that should be emitted as custom nodes
@@ -387,7 +392,7 @@ export interface ParseOptions {
    * Used by inline parsing; pair with `getMarkdown({ customHtmlTags })`
    * to enable mid-state suppression for the same tags during streaming.
    */
-  customHtmlTags?: string[]
+  customHtmlTags?: readonly string[]
   // When true, log the parsed tree structure for debugging
   debug?: boolean
 }

@@ -723,7 +723,7 @@
   },
   "packages/stream-markdown-parser/src/parser/inline-parsers/index.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 14
+      "count": 12
     }
   },
   "packages/stream-markdown-parser/src/parser/node-parsers/block-token-parser.ts": {
@@ -799,7 +799,7 @@
   },
   "packages/stream-markdown-parser/test/strong-link.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 4
+      "count": 3
     }
   },
   "packages/stream-markdown-parser/test/table-br.test.ts": {

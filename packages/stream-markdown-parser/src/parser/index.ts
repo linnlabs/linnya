@@ -1,6 +1,8 @@
 import type { MarkdownIt } from 'markdown-it-ts'
 import type { MarkdownToken, ParsedNode, ParseOptions } from '../types'
 import { parseInlineTokens } from './inline-parsers'
+import { markStreamingTail } from './inline-parsers/streaming-tail'
+import { createParseEnv } from '../plugins/parseEnv'
 import { parseCommonBlockToken } from './node-parsers/block-token-parser'
 import { parseBlockquote } from './node-parsers/blockquote-parser'
 import { containerTokenHandlers } from './node-parsers/container-token-handlers'
@@ -168,13 +170,15 @@ export function parseMarkdownToStructure(
   // 마지막에 남아있는 미완성 '<...'(예: '<fo', '</think') 꼬리 조각은
   // streaming 중간 상태에서 화면에 그대로 찍힐 수 있으므로, markdown-it
   // 파싱 전에 제거한다.
-  safeMarkdown = stripDanglingHtmlLikeTail(safeMarkdown)
+  // 只对可能还在增长的正文生效：写完的正文里 `x < y` 是普通文字，裁掉就是丢掉后面所有内容。
+  if (!options.requireClosingStrong)
+    safeMarkdown = stripDanglingHtmlLikeTail(safeMarkdown)
 
   // 块级公式：保证 "$$" 这一行能作为独立 block 被 math_block 规则命中
   safeMarkdown = normalizeStandaloneMathBlockDelimiters(safeMarkdown)
 
   // Get tokens from markdown-it
-  const tokens = md.parse(safeMarkdown, {})
+  const tokens = md.parse(safeMarkdown, createParseEnv(options.requireClosingStrong === true))
   // Defensive: ensure tokens is an array
   if (!tokens || !Array.isArray(tokens))
     return []
@@ -186,6 +190,9 @@ export function parseMarkdownToStructure(
   if (pre && typeof pre === 'function') {
     transformedTokens = pre(transformedTokens) || transformedTokens
   }
+  // 正文可能还在增长时，登记文末那一段，只有它可以按“正在打字”显示（见 streaming-tail）。
+  if (!options.requireClosingStrong)
+    markStreamingTail(transformedTokens)
 
   // Process the tokens into our structured format.
   // Note: markdown-it's `html_block` token.content can be normalized in ways

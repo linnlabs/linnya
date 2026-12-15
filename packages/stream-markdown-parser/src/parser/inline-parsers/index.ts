@@ -14,13 +14,12 @@ import { parseLinkToken } from './link-parser'
 import { parseMathInlineToken } from './math-inline-parser'
 import { parseReferenceToken } from './reference-parser'
 import { parseStrikethroughToken } from './strikethrough-parser'
+import { inheritStreamingTail, isStreamingTail, markAsStreamingTail } from './streaming-tail'
+import { splitUnrecognizedStrong } from './strong-fallback'
 import { parseStrongToken } from './strong-parser'
 import { parseSubscriptToken } from './subscript-parser'
 import { parseSuperscriptToken } from './superscript-parser'
 import { parseTextToken } from './text-parser'
-
-// Precompiled regexes used frequently in inline parsing
-const STRONG_PAIR_RE = /\*\*([\s\S]*?)\*\*/
 
 // Shared helper for building safe dynamic regex parts
 function escapeRegExp(str: string) {
@@ -60,135 +59,33 @@ export function parseInlineTokens(
     currentTextNode = null
   }
 
-  function handleEmphasisAndStrikethrough(content: string, token: MarkdownToken): boolean {
-    // strikethrough (~~)
-    if (/[^~]*~{2,}[^~]+/.test(content)) {
-      let idx = content.indexOf('~~')
-      if (idx === -1)
-        idx = 0
-      const _text = content.slice(0, idx)
-      if (_text) {
-        if (currentTextNode) {
-          currentTextNode.content += _text
-          currentTextNode.raw += _text
-        }
-        else {
-          currentTextNode = {
-            type: 'text',
-            content: String(_text ?? ''),
-            raw: String(token.content ?? ''),
-          }
-          result.push(currentTextNode)
-        }
+  /**
+   * markdown-it 已经判定为普通文字的内容，只在这里补认写完整的 `**` 加粗（规则见 strong-fallback）。
+   * 不再补认 `*` 与 `~~`：markdown-it 不认的就按原文显示，
+   * 否则 `1024 * 1024`、CSS 注释、`~~旧价：~~新价` 这类正常文字会丢字或乱序。
+   * 只负责输出节点，不移动外层下标 `i`。
+   */
+  function pushTextWithStrongFallback(content: string, streamingTail: boolean): boolean {
+    const segments = splitUnrecognizedStrong(content, { streamingTail })
+    if (!segments)
+      return false
+    segments.forEach((segment, index) => {
+      if (segment.kind === 'text') {
+        pushText(segment.text, segment.text)
+        return
       }
-      const strikethroughContent = content.slice(idx)
-      const { node } = parseStrikethroughToken([
-        { type: 's_open', tag: 's', content: '', markup: '*', info: '', meta: null },
-        { type: 'text', tag: '', content: strikethroughContent.replace(/~/g, ''), markup: '', info: '', meta: null },
-        { type: 's_close', tag: 's', content: '', markup: '*', info: '', meta: null },
-      ], 0)
-      resetCurrentTextNode()
-      pushNode(node)
-      i++
-      return true
-    }
-
-    // strong (**)
-    // Note: markdown-it may sometimes leave `**...**` as a plain text token
-    // (e.g. when wrapping inline HTML like `<font>...</font>`). In that case,
-    // we still want to recognize and parse the first strong pair.
-    if (/\*\*/.test(content)) {
-      const openIdx = content.indexOf('**')
-      const beforeText = openIdx > -1 ? content.slice(0, openIdx) : ''
-      if (beforeText) {
-        pushText(beforeText, beforeText)
-      }
-
-      if (openIdx === -1) {
-        i++
-        return true
-      }
-
-      // find the first matching closing ** pair in the content
-      const exec = STRONG_PAIR_RE.exec(content)
-      let inner = ''
-      let after = ''
-      if (exec && typeof exec.index === 'number') {
-        inner = exec[1]
-        after = content.slice(exec.index + exec[0].length)
-      }
-      else {
-        // no closing pair found: decide behavior based on strict option
-        if (requireClosingStrong) {
-          // 严格模式：不要硬匹配 strong，保留原文为普通文本
-          pushText(content, content)
-          i++
-          return true
-        }
-        // 非严格模式（原行为）：mid-state, take rest as inner
-        inner = content.slice(openIdx + 2)
-        after = ''
-      }
-
+      const innerToken: MarkdownToken = { type: 'text', tag: '', content: segment.text, markup: '', info: '', meta: null }
+      // 文末正在打字的加粗：里面的文字仍是文末，继续按流式规则处理。
+      if (streamingTail && index === segments.length - 1)
+        markAsStreamingTail(innerToken)
       const { node } = parseStrongToken([
         { type: 'strong_open', tag: 'strong', content: '', markup: '**', info: '', meta: null },
-        { type: 'text', tag: '', content: inner, markup: '', info: '', meta: null },
+        innerToken,
         { type: 'strong_close', tag: 'strong', content: '', markup: '**', info: '', meta: null },
-      ], 0, raw, options as any)
-
-      resetCurrentTextNode()
+      ], 0, raw, options)
       pushNode(node)
-
-      if (after) {
-        handleToken({
-          type: 'text',
-          content: after,
-          raw: after,
-        })
-        i--
-      }
-
-      i++
-      return true
-    }
-
-    // emphasis (*)
-    if (/[^*]*\*[^*]+/.test(content)) {
-      let idx = content.indexOf('*')
-      if (idx === -1)
-        idx = 0
-      const _text = content.slice(0, idx)
-      if (_text) {
-        if (currentTextNode) {
-          currentTextNode.content += _text
-          currentTextNode.raw += _text
-        }
-        else {
-          currentTextNode = { type: 'text', content: String(_text ?? ''), raw: String(token.content ?? '') }
-          result.push(currentTextNode)
-        }
-      }
-      const closeIndex = content.indexOf('*', idx + 1)
-      const emphasisContent = content.slice(idx, closeIndex > -1 ? closeIndex + 1 : undefined)
-      const { node } = parseEmphasisToken([
-        { type: 'em_open', tag: 'em', content: '', markup: '*', info: '', meta: null },
-        { type: 'text', tag: '', content: emphasisContent.replace(/\*/g, ''), markup: '', info: '', meta: null },
-        { type: 'em_close', tag: 'em', content: '', markup: '*', info: '', meta: null },
-      ], 0, options as any)
-
-      if (closeIndex !== -1 && closeIndex < content.length - 1) {
-        const afterContent = content.slice(closeIndex + 1)
-        if (afterContent) {
-          handleToken({ type: 'text', content: afterContent, raw: afterContent } as unknown as MarkdownToken)
-        }
-      }
-      resetCurrentTextNode()
-      pushNode(node)
-      i++
-      return true
-    }
-
-    return false
+    })
+    return true
   }
 
   function handleInlineCodeContent(content: string, _token: MarkdownToken): boolean {
@@ -212,17 +109,15 @@ export function parseInlineTokens(
       // Mid-state handling: for single backtick, emit an inline_code node so
       // editors can style it while typing; for multi-backtick runs, keep it as
       // plain text to avoid over-eager code spans.
+      // 只有流式文末的反引号才可能是“正在打的代码”；已写完的文字里落单的反引号按原文显示，
+      // 否则后半句会被当成代码、反引号本身也丢掉。
+      if (runLen === 1 && !isStreamingTail(_token))
+        return false
       if (runLen === 1) {
-        // beforeText 可能包含 strong/emphasis，需要递归处理
         const beforeText = content.slice(0, codeStart)
         const codeContent = content.slice(codeStart + 1)
-        if (beforeText) {
-          const handled = handleEmphasisAndStrikethrough(beforeText, _token)
-          if (!handled)
-            pushText(beforeText, beforeText)
-          else
-            i--
-        }
+        if (beforeText && !pushTextWithStrongFallback(beforeText, false))
+          pushText(beforeText, beforeText)
 
         pushParsed({ type: 'inline_code', code: codeContent, raw: String(codeContent) } as ParsedNode)
         i++
@@ -245,15 +140,9 @@ export function parseInlineTokens(
     const codeContent = content.slice(codeStart + runLen, codeEnd)
     const after = content.slice(codeEnd + runLen)
 
-    if (beforeText) {
-      // Try to parse emphasis/strong inside the pre-code fragment, without
-      // advancing the outer token index `i` permanently.
-      const handled = handleEmphasisAndStrikethrough(beforeText, _token)
-      if (!handled)
-        pushText(beforeText, beforeText)
-      else
-        i--
-    }
+    // 代码前的文字已经写完（后面跟着代码），不按流式文末处理。
+    if (beforeText && !pushTextWithStrongFallback(beforeText, false))
+      pushText(beforeText, beforeText)
 
     pushParsed({
       type: 'inline_code',
@@ -262,7 +151,7 @@ export function parseInlineTokens(
     } as ParsedNode)
 
     if (after) {
-      handleToken({ type: 'text', content: after, raw: after } as unknown as MarkdownToken)
+      handleToken(inheritStreamingTail(_token, { type: 'text', content: after, raw: after }))
       i--
     }
     i++
@@ -551,7 +440,8 @@ export function parseInlineTokens(
     let index = result.length - 1
     let content = String(token.content ?? '').replace(/\\/g, '')
 
-    if (token.content === '<' || (content === '1' && tokens[i - 1]?.tag === 'br')) {
+    // 流式文末刚打出的 `<` 可能是标签开头，先不显示；写完的正文里它是普通字符（如 `Promise<string>`）。
+    if ((token.content === '<' && isStreamingTail(token)) || (content === '1' && tokens[i - 1]?.tag === 'br')) {
       i++
       return
     }
@@ -579,17 +469,22 @@ export function parseInlineTokens(
       result.splice(index + 1)
 
     const nextToken = tokens[i + 1]
+    // 流式文末可能停在半个标记上（刚打出的 `*`、`` ` ``、`|`、链接的 `(`），先不显示；
+    // 已写完的文字里它们就是正文，一个都不能丢。
+    const streamingTail = isStreamingTail(token)
     if (pPreToken?.type === 'list_item_open' && /^\d$/.test(content)) {
       i++
       return
     }
-    if (content === '`' || content === '|' || content === '$' || /^\*+$/.test(content)) {
+    if (streamingTail && (content === '`' || content === '|' || content === '$' || /^\*+$/.test(content))) {
       i++
       return
     }
-    if (!nextToken && /[^\]]\s*\(\s*$/.test(content)) {
+    if (streamingTail && !nextToken && /[^\]]\s*\(\s*$/.test(content)) {
       content = content.replace(/\(\s*$/, '')
     }
+    if (streamingTail)
+      content = content.replace(/\*+$/, '')
     if (handleCheckboxLike(content))
       return
     const preToken = tokens[i - 1]
@@ -609,8 +504,10 @@ export function parseInlineTokens(
     if (tokens[i + 1]?.type !== 'link_open' && handleInlineLinkContent(content, token))
       return
 
-    if (handleEmphasisAndStrikethrough(content, token))
+    if (pushTextWithStrongFallback(content, streamingTail)) {
+      i++
       return
+    }
 
     // Drop empty text tokens to avoid spurious empty nodes before emphasis
     if (!content) {
@@ -621,16 +518,12 @@ export function parseInlineTokens(
 
     if (currentTextNode) {
       // Merge with the previous text node
-      currentTextNode.content += textNode.content.replace(/(\*+|\(|\\)$/, '')
+      currentTextNode.content += textNode.content
       currentTextNode.raw += textNode.raw
     }
     else {
       const maybeMath = preToken?.tag === 'br' && tokens[i - 2]?.content === '['
       // Start a new text node
-      const nextToken = tokens[i + 1]
-      if (!nextToken)
-        textNode.content = textNode.content.replace(/(\*+|\(|\\)$/, '')
-
       currentTextNode = textNode
       currentTextNode.center = maybeMath
       result.push(currentTextNode)
