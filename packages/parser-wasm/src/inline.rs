@@ -161,13 +161,20 @@ pub(crate) fn parse_inline_markdown_to_fragments(markdown_text: &str) -> Vec<Con
                 _ => {}
             },
             PulldownEvent::Code(inline_code) => {
+                // 行内代码内部不解析 Markdown 语法，但外层已打开的链接、粗体、斜体、删除线
+                // 属于该代码片段的合法格式，必须保留，否则读回后丢失外层语义。
+                let mut marks = project_active_marks(&current_marks);
+                let code_mark = Mark {
+                    r#type: "code".to_string(),
+                    attrs: None,
+                };
+                if !marks.contains(&code_mark) {
+                    marks.push(code_mark);
+                }
                 fragments.push(ContentFragment {
                     r#type: "text".to_string(), // 行内代码用 text + code mark 表示
                     text: Some(inline_code.into_string()),
-                    marks: vec![Mark {
-                        r#type: "code".to_string(),
-                        attrs: None,
-                    }],
+                    marks,
                     attrs: None,
                 });
             }
@@ -438,5 +445,60 @@ mod tests {
         );
         assert_eq!(formatted[1].marks[0].r#type, "bold");
         assert_eq!(formatted[3].marks[0].r#type, "code");
+    }
+
+    #[test]
+    fn inline_code_preserves_outer_link_and_emphasis_marks() {
+        for (markdown, expected_types) in [
+            ("[`foo`](https://example.com)", vec!["link", "code"]),
+            ("**`foo`**", vec!["bold", "code"]),
+            ("*`foo`*", vec!["italic", "code"]),
+            ("~~`foo`~~", vec!["strike", "code"]),
+            ("[**`foo`**](https://example.com)", vec!["link", "bold", "code"]),
+            ("**[`foo`](https://example.com)**", vec!["bold", "link", "code"]),
+            (
+                "[***~~`foo`~~***](https://example.com \"示例\")",
+                vec!["link", "italic", "bold", "strike", "code"],
+            ),
+        ] {
+            let fragments = parse_inline_markdown_to_fragments(markdown);
+            assert_eq!(fragments.len(), 1, "{markdown}");
+            assert_eq!(fragments[0].text.as_deref(), Some("foo"), "{markdown}");
+            assert_eq!(
+                fragments[0]
+                    .marks
+                    .iter()
+                    .map(|m| m.r#type.as_str())
+                    .collect::<Vec<_>>(),
+                expected_types,
+                "{markdown}"
+            );
+        }
+
+        let linked = parse_inline_markdown_to_fragments("[`foo`](https://example.com \"docs\") tail");
+        assert_eq!(linked.len(), 2);
+        assert_eq!(linked[0].marks[0].r#type, "link");
+        assert_eq!(
+            linked[0].marks[0].attrs,
+            Some(serde_json::json!({ "href": "https://example.com", "title": "docs" }))
+        );
+        assert_eq!(linked[0].marks[1].r#type, "code");
+        assert_eq!(linked[1].text.as_deref(), Some(" tail"));
+        assert!(linked[1].marks.is_empty());
+
+        let embedded = parse_inline_markdown_to_fragments("**a`x`b** tail");
+        assert_eq!(
+            embedded.iter().map(|f| f.text.as_deref()).collect::<Vec<_>>(),
+            vec![Some("a"), Some("x"), Some("b"), Some(" tail")]
+        );
+        assert_eq!(
+            embedded[1]
+                .marks
+                .iter()
+                .map(|m| m.r#type.as_str())
+                .collect::<Vec<_>>(),
+            vec!["bold", "code"]
+        );
+        assert!(embedded[3].marks.is_empty());
     }
 }

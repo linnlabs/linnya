@@ -275,7 +275,6 @@ const readonlyMarks: Record<string, MarkSpec> = {
         : ['span', {}, 0],
   },
   bold: { toDOM: () => ['strong', {}, 0] },
-  code: { excludes: '_', toDOM: () => ['code', {}, 0] },
   italic: { toDOM: () => ['em', {}, 0] },
   strike: { toDOM: () => ['s', {}, 0] },
   underline: { toDOM: () => ['u', {}, 0] },
@@ -295,6 +294,8 @@ const readonlyMarks: Record<string, MarkSpec> = {
           ]
         : ['mark', {}, 0],
   },
+  // 与 createMarkdownDocumentExtensions 中 priority: 50 的 code 保持同序，确保只读 DOM 嵌套与完整 schema 一致。
+  code: { excludes: 'code', toDOM: () => ['code', {}, 0] },
 };
 
 /**

@@ -57,3 +57,41 @@ it('clearing Markdown preserves a valid canonical document through serialization
     expect(parseMarkdownDocument(serializeMarkdownDocument(content))).toEqual(content);
   }
 });
+
+it('round-trips inline code nested inside links, emphasis marks, and table cells while rejecting duplicate code marks', () => {
+  const cases = [
+    { markdown: '[`foo`](https://example.com)', expectedMarks: ['code', 'link'] },
+    { markdown: '**`foo`**', expectedMarks: ['bold', 'code'] },
+    { markdown: '*`foo`*', expectedMarks: ['code', 'italic'] },
+    { markdown: '~~`foo`~~', expectedMarks: ['code', 'strike'] },
+    { markdown: '[**`foo`**](https://example.com)', expectedMarks: ['bold', 'code', 'link'] },
+    { markdown: '**a`x`b**', expectedMarks: null },
+  ];
+
+  for (const { markdown, expectedMarks } of cases) {
+    const parsed = parseMarkdownDocument(markdown);
+    expect(() => assertPortableMarkdownDocument(parsed)).not.toThrow();
+    if (expectedMarks) {
+      const paragraph = (parsed as { content: Array<{ content: Array<{ marks?: Array<{ type: string }> }> }> }).content[0];
+      const markTypes = (paragraph.content[0]?.marks ?? []).map(mark => mark.type).sort();
+      expect(markTypes, markdown).toEqual(expectedMarks);
+    }
+    const serialized = serializeMarkdownDocument(parsed);
+    expect(parseMarkdownDocument(serialized), markdown).toEqual(parsed);
+    expect(serializeMarkdownDocument(parseMarkdownDocument(serialized)), markdown).toBe(serialized);
+  }
+
+  const tableMarkdown = '| API |\n| --- |\n| [`read()`](https://example.com) |';
+  const parsedTable = parseMarkdownDocument(tableMarkdown);
+  const serializedTable = serializeMarkdownDocument(parsedTable);
+  expect(serializedTable).toContain('[`read()`](https://example.com)');
+  expect(parseMarkdownDocument(serializedTable)).toEqual(parsedTable);
+
+  expect(() => assertPortableMarkdownDocument({
+    type: 'doc',
+    content: [{
+      type: 'paragraph',
+      content: [{ type: 'text', text: 'dup', marks: [{ type: 'code' }, { type: 'code' }] }],
+    }],
+  })).toThrow('Invalid collection of marks');
+});

@@ -356,4 +356,94 @@ describe('markdownSerializer', () => {
 
     expect(readRows(parsedDoc)).toEqual(readRows(doc));
   });
+
+  it('orders inline code innermost across export, re-import, and re-export without changing schema mark order', async () => {
+    const { bold, italic, strike, code, link, revisionMark } = workspaceMarkdownSchemaLite.marks;
+    const { doc, rootBlock, baseBlock, table, tableRow, tableHeader, tableCell, tableCellContentBlock } =
+      workspaceMarkdownSchemaLite.nodes;
+    const href = 'https://example.com/docs';
+    const linkMark = link.create({ href });
+    const titledLinkMark = link.create({ href, title: '参考' });
+    const codeMark = code.create();
+    const boldMark = bold.create();
+    const italicMark = italic.create();
+    const strikeMark = strike.create();
+    const revMark = revisionMark.create({ revisionId: 'rev-1', changeType: 'insert', source: 'ai' });
+
+    const codeLinkText = workspaceMarkdownSchemaLite.text('fn()', [codeMark, linkMark]);
+    // 不改动 schema 的 mark 注册顺序：code 在 ProseMirror 节点里仍排在 link 之前。
+    expect(codeLinkText.marks.map(mark => mark.type.name)).toEqual(['code', 'link']);
+
+    const document = doc.createChecked(null, [
+      rootBlock.createChecked(
+        { id: 'r-code-link' },
+        baseBlock.createChecked({ id: 'b-code-link' }, [
+          codeLinkText,
+          workspaceMarkdownSchemaLite.text(' '),
+          workspaceMarkdownSchemaLite.text('api', [codeMark, titledLinkMark]),
+        ]),
+      ),
+      rootBlock.createChecked(
+        { id: 'r-code-emphasis' },
+        baseBlock.createChecked({ id: 'b-code-emphasis' }, [
+          workspaceMarkdownSchemaLite.text('boldCode', [boldMark, codeMark]),
+          workspaceMarkdownSchemaLite.text(' '),
+          workspaceMarkdownSchemaLite.text(' pad ', [boldMark, codeMark]),
+          workspaceMarkdownSchemaLite.text(' '),
+          workspaceMarkdownSchemaLite.text('italicCode', [italicMark, codeMark]),
+          workspaceMarkdownSchemaLite.text(' '),
+          workspaceMarkdownSchemaLite.text('strikeCode', [strikeMark, codeMark]),
+        ]),
+      ),
+      rootBlock.createChecked(
+        { id: 'r-code-link-bold' },
+        baseBlock.createChecked({ id: 'b-code-link-bold' }, [
+          workspaceMarkdownSchemaLite.text('both', [boldMark, codeMark, linkMark]),
+        ]),
+      ),
+      rootBlock.createChecked(
+        { id: 'r-code-revision' },
+        baseBlock.createChecked({ id: 'b-code-revision' }, [
+          workspaceMarkdownSchemaLite.text('foo', [codeMark]),
+          workspaceMarkdownSchemaLite.text('bar', [codeMark, revMark]),
+          workspaceMarkdownSchemaLite.text(' '),
+          workspaceMarkdownSchemaLite.text('revLink', [codeMark, linkMark, revMark]),
+        ]),
+      ),
+      rootBlock.createChecked(
+        { id: 'r-table-code-link' },
+        table.createChecked({ id: 't-code-link' }, [
+          tableRow.createChecked(null, [
+            tableHeader.createChecked(null, tableCellContentBlock.createChecked({ id: 'th-1' }, [
+              workspaceMarkdownSchemaLite.text('API'),
+            ])),
+            tableHeader.createChecked(null, tableCellContentBlock.createChecked({ id: 'th-2' }, [
+              workspaceMarkdownSchemaLite.text('Pipe'),
+            ])),
+          ]),
+          tableRow.createChecked(null, [
+            tableCell.createChecked(null, tableCellContentBlock.createChecked({ id: 'td-1' }, [
+              workspaceMarkdownSchemaLite.text('read()', [codeMark, linkMark]),
+            ])),
+            tableCell.createChecked(null, tableCellContentBlock.createChecked({ id: 'td-2' }, [
+              workspaceMarkdownSchemaLite.text('a|b', [boldMark, codeMark, linkMark]),
+            ])),
+          ]),
+        ]),
+      ),
+    ]);
+
+    const firstExport = createMarkdownSerializer().serialize(document);
+    expect(firstExport).toContain('[`fn()`](https://example.com/docs) [`api`](https://example.com/docs "参考")');
+    expect(firstExport).toContain('**`boldCode`** **`  pad  `** *`italicCode`* ~~`strikeCode`~~');
+    expect(firstExport).toContain('[**`both`**](https://example.com/docs)');
+    expect(firstExport).toContain('`foobar` [`revLink`](https://example.com/docs)');
+    expect(firstExport).toContain('| [`read()`](https://example.com/docs) | [**`a\\|b`**](https://example.com/docs) |');
+
+    const reimported = await importMarkdownToDocJson(firstExport);
+    if (!reimported.docJson) throw new Error('Missing reimported document');
+    const secondDoc = workspaceMarkdownSchemaLite.nodeFromJSON(reimported.docJson);
+    const secondExport = createMarkdownSerializer().serialize(secondDoc);
+    expect(secondExport).toBe(firstExport);
+  });
 });

@@ -1,14 +1,13 @@
 /**
  * @file InlineCode.ts
  * @description 自定义行内 code Mark：
- * - 允许与 `revisionMark` 共存（修订标记必须能覆盖在代码样式上）
- * - 仍然排斥其它语义 marks（bold/italic/strike/...），避免出现“代码里加粗”等不符合预期的组合
+ * - 允许与外层合法的 Markdown 格式（link/bold/italic/strike）以及 `revisionMark` 共存
+ * - 排斥自身重复（`code`）以及行内文字颜色/高亮（`textColor`/`textHighlight`）
  *
  * 根因说明（中文）：
- * - Tiptap/ProseMirror 默认的 `code` mark 通常会 `excludes: '_'`（排斥所有其它 marks）
- * - 当我们给“代码片段”同时加上 `revisionMark` 时，会触发 ProseMirror 校验：
- *   RangeError: Invalid collection of marks for node text: code,revisionMark
- * - 因此需要一个“仅放行 revisionMark”的 code mark。
+ * - Tiptap/ProseMirror 默认的 `code` mark 为 `excludes: '_'`（排斥所有其它 marks）
+ * - 行内代码在 CommonMark 中可以嵌套在链接、粗体、斜体、删除线内部，且修订标记必须能覆盖在代码上，
+ *   因此显式列出排斥列表并与持久化 `workspaceMarkdownSchema` 保持一致。
  */
 
 import { Mark } from '@tiptap/core'
@@ -17,13 +16,9 @@ export const InlineCodeMark = Mark.create({
   name: 'code',
 
   /**
-   * 关键：排斥常见格式 mark，但不排斥 revisionMark。
-   *
-   * 注意：
-   * - 这里使用显式列表而非 '_'，否则会把 revisionMark 也排斥掉。
-   * - 如果未来新增更多 marks（例如 link/underline），可按需补充到 excludes。
+   * 仅排斥自身重复以及颜色/高亮，放行链接、强调与修订标记，与持久化 schema 保持一致。
    */
-  excludes: 'bold italic strike textColor textHighlight',
+  excludes: 'code textColor textHighlight',
 
   // 告诉 ProseMirror：这是 code mark（会影响输入规则/排版行为）
   code: true,

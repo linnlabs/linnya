@@ -2,3 +2,9 @@
 export { preserveUserPresentation } from './features/edit-preservation/functions/preserveUserPresentation';
 export { assertProseMirrorJsonMatchesSchema } from './features/normalization/functions/assertProseMirrorJsonMatchesSchema';
 export { hasUnescapedPipe, splitPipeTableRow } from './shared/functions/pipeTableRow';
+export {
+  MARKDOWN_INLINE_MARK_PRIORITY,
+  compareMarkdownInlineMarkPriority,
+  getMarkdownInlineMarkPriority,
+  type MarkdownSyntaxMarkName,
+} from './shared/functions/markdownMarkPriority';
