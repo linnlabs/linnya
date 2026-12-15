@@ -245,8 +245,16 @@ export function parseColumnCommand(command: string, args: string[]): ColumnComma
       const { positionals, values } = parseArgs({
         args,
         allowPositionals: true,
-        options: { ...tagOption, ...fileOption },
+        options: {
+          ...tagOption,
+          ...fileOption,
+          // 改成关系列时与 column-add 规格里的 targetTableId / anyTarget 同义，二选一由后端核对。
+          'target-table': { type: 'string' },
+          'any-target': { type: 'boolean' },
+        },
       });
+      if (command === 'structure column-options' && (values['target-table'] || values['any-target']))
+        throw new Error('只有 column-confirm 改成关系列时可以指定目标表。');
       const targetArgs = z.tuple([id, id, revision]);
       const [table, columnId, expectedLayoutRevision, to] =
         command === 'structure column-options'
@@ -263,7 +271,14 @@ export function parseColumnCommand(command: string, args: string[]): ColumnComma
             request:
               to === undefined
                 ? { ...target, kind: 'options', options: input }
-                : { ...target, kind: 'confirm', type: to, confirmation: input },
+                : {
+                    ...target,
+                    kind: 'confirm',
+                    type: to,
+                    confirmation: input,
+                    targetTableId: values['target-table'],
+                    ...(values['any-target'] && { anyTarget: true }),
+                  },
           });
         },
       };

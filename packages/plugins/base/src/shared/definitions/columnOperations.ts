@@ -107,15 +107,21 @@ export interface BaseColumnConfirmation {
   readonly type: BaseColumnTypeId;
 }
 export type BaseColumnPreview = SemanticFieldTypePreview & BaseColumnConfirmation;
+/**
+ * 关系列的目标：选本项目的一张表（只能关联它的记录），或不限目标。
+ * 建关系列和把别的列改成关系列都必须二选一；其他类型两项都不能带。
+ */
+export interface BaseRelationTargetChoice {
+  /** 关系列按目标表的标签核验引用。 */
+  readonly targetTableId?: string;
+  /** 不限目标：同一格可关联本项目的文档和任意表的记录（例如任务依据：章纲文档加人物卡记录），不要求目标带特定表的记录标签。 */
+  readonly anyTarget?: true;
+}
 export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
-  | {
+  | (BaseRelationTargetChoice & {
       readonly kind: 'create';
       readonly containerId: string;
       readonly tagId?: string;
-      /** 关系列按目标表的标签核验引用。 */
-      readonly targetTableId?: string;
-      /** 不限目标：同一格可关联本项目的文档和任意表的记录（例如任务依据：章纲文档加人物卡记录），不要求目标带特定表的记录标签。 */
-      readonly anyTarget?: true;
       readonly viewId: string | null;
       readonly placement?: BaseColumnPlacement;
       readonly type: BaseColumnTypeId;
@@ -126,7 +132,7 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
       /** 建列时一并保存显示设置，例如评分上限、编号前缀；可用的键随类型而定。 */
       readonly settings?: BaseColumnFormat;
       readonly allowSimilar?: boolean;
-    }
+    })
   | (BaseColumnTarget & {
       readonly kind: 'rename';
       readonly name: string;
@@ -137,10 +143,11 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
   | (BaseColumnTarget & { readonly kind: 'duplicate'; readonly viewId: string; readonly allowSimilar?: boolean })
   | (BaseColumnTarget & { readonly kind: 'remove' })
   | (BaseColumnTarget & { readonly kind: 'options'; readonly options: readonly BaseColumnOption[] })
-  | (BaseColumnTypeTarget & {
-      readonly kind: 'confirm';
-      readonly confirmation: BaseColumnConfirmation;
-    })
+  | (BaseColumnTypeTarget &
+      BaseRelationTargetChoice & {
+        readonly kind: 'confirm';
+        readonly confirmation: BaseColumnConfirmation;
+      })
   | { readonly kind: 'undo'; readonly containerId: string; readonly changeId: string }
 );
 export interface BaseColumnChangeResult {

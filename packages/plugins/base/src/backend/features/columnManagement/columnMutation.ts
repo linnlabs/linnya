@@ -20,7 +20,9 @@ import type {
   BaseColumnMutation,
   BaseColumnTypeTarget,
   BaseColumnTarget,
+  BaseRelationTargetChoice,
 } from '../../../shared/definitions/columnOperations';
+import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
 import type { BaseLayout, BaseColumn } from '../baseDocument/layout';
 import { documentLayout, storedLayoutSchema } from '../../../shared/features/baseDocument/layout';
 import { readLayout, readStoredContent, requireBaseProject } from '../baseDocument/content';
@@ -60,6 +62,30 @@ function resolveField(
   if (!field) throw new ColumnFailure('field_not_available', '这个标签中已没有这一列。');
   return { col, field, fields, tagId };
 }
+/**
+ * 关系列的目标表换成宿主的目标标签。建关系列和把别的列改成关系列共用这一条规则：
+ * 必须选本项目的一张表或明确不限目标，不限目标时返回 undefined；不是关系列就两项都不能带。
+ */
+function relationTargetTag(
+  db: PluginSqliteDatabasePort,
+  projectId: string,
+  type: BaseColumnTypeId,
+  choice: BaseRelationTargetChoice
+): string | undefined {
+  if (type !== 'relation') {
+    if (choice.targetTableId || choice.anyTarget)
+      throw new ColumnFailure('invalid_definition', '只有关系列可以指定目标表。');
+    return undefined;
+  }
+  if (!choice.targetTableId && !choice.anyTarget)
+    throw new ColumnFailure('invalid_definition', '请选择要关联的表，或选不限目标（项目里的文档和记录）。');
+  if (!choice.targetTableId) return undefined;
+  if (choice.anyTarget)
+    throw new ColumnFailure('invalid_definition', '不限目标和指定目标表只能选一个。');
+  requireBaseProject(db, choice.targetTableId, projectId);
+  return tableTag(db, documentLayout(readStoredContent(db, choice.targetTableId)));
+}
+
 export function previewColumnType(
   db: PluginSqliteDatabasePort,
   projectId: string,
@@ -151,19 +177,7 @@ function mutate(
   if (request.kind === 'create') {
     const viewId = request.viewId ?? layout.views[0]?.id;
     const tagId = tableTag(db, layout, request.tagId, 'new-column');
-    let targetTagId: string | undefined;
-    if (request.type === 'relation') {
-      if (!request.targetTableId && !request.anyTarget)
-        throw new ColumnFailure('invalid_definition', '请选择要关联的表，或选不限目标（项目里的文档和记录）。');
-      if (request.targetTableId) {
-        if (request.anyTarget)
-          throw new ColumnFailure('invalid_definition', '不限目标和指定目标表只能选一个。');
-        requireBaseProject(db, request.targetTableId, projectId);
-        targetTagId = tableTag(db, documentLayout(readStoredContent(db, request.targetTableId)));
-      }
-    } else if (request.targetTableId || request.anyTarget) {
-      throw new ColumnFailure('invalid_definition', '只有关系列可以指定目标表。');
-    }
+    const targetTagId = relationTargetTag(db, projectId, request.type, request);
     if (request.settings && !acceptsColumnFormat(request.type, request.settings))
       throw new ColumnFailure('invalid_definition', '这些显示设置不适用于此列类型。');
     if (
@@ -339,7 +353,13 @@ function mutate(
       } else {
         const change = prepared?.confirm
           ? prepared.confirm()
-          : fields.confirmType(field.id, storage, confirmation, columnNumberToText(col, field, type));
+          : fields.confirmType(
+              field.id,
+              storage,
+              confirmation,
+              columnNumberToText(col, field, type),
+              relationTargetTag(db, projectId, type, request)
+            );
         if (change.kind === 'preview_stale') stale();
         changeId = change.changeId;
       }
@@ -400,11 +420,14 @@ export function applyColumnMutation(
     }
     const { fields, field, col } = resolveField(db, projectId, layout, request);
     assertRetypable(col, field, request.type);
+    // 先于同存储的本表改型核对：给非关系类型带目标同样要拒绝，不能因为走了本表路径就悄悄忽略。
+    const targetTagId = relationTargetTag(db, projectId, request.type, request);
     const storage = baseColumnTypes[request.type].storage;
     if (storage === field.valueType) return save();
+    // 旧文字不会自动匹配成目标表的记录，按改型的一般规则清空，预览里的清空数已经说明。
     return fields.withTypeConfirmation(
       field.id, storage, request.confirmation, confirm => save({ confirm }),
-      columnNumberToText(col, field, request.type)
+      columnNumberToText(col, field, request.type), targetTagId
     );
   }, request.kind === 'confirm');
 }

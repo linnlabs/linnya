@@ -76,10 +76,10 @@ export function acceptsColumnFormat(type: BaseColumnTypeId, settings: z.infer<ty
   return Object.keys(settings).every(key => allowed.includes(key));
 }
 const version = { expectedLayoutRevision: revision };
+const relationTarget = { targetTableId: id.optional(), anyTarget: z.literal(true).optional() };
 export const createSpec = z.strictObject({
   tagId: id.optional(),
-  targetTableId: id.optional(),
-  anyTarget: z.literal(true).optional(),
+  ...relationTarget,
   viewId: id.nullable().default(null),
   placement: z.strictObject({ anchorColumnId: id, side: z.enum(['left', 'right']) }).optional(),
   type,
@@ -115,7 +115,7 @@ export const mutation = z.discriminatedUnion('kind', [
     options: z.array(newOption.extend({ id: id.optional() })),
     ...version,
   }),
-  typeTarget.extend({ kind: z.literal('confirm'), confirmation, ...version }),
+  typeTarget.extend({ kind: z.literal('confirm'), confirmation, ...relationTarget, ...version }),
   z.strictObject({ kind: z.literal('undo'), containerId: id, changeId: id, ...version }),
 ]) satisfies z.ZodType<BaseColumnMutation>;
 const roleTarget = z.strictObject({ containerId: id, tagId: id.optional() });
