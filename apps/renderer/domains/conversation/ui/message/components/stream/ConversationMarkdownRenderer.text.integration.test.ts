@@ -117,6 +117,13 @@ describe('ConversationMarkdownRenderer text fidelity', () => {
     expect(root.textContent).toBe('价格 $5 到 $10 之间；用 $HOME 和 $PATH；$B 照常；设x为变量，E=mc^2 成立。');
   });
 
+  it('recognizes \\( \\) inline formulas on a line that also has $$ formulas', async () => {
+    const root = await renderFinished('公式 \\(a+b\\) 与 $$c$$ 成立');
+
+    expect([...root.querySelectorAll('[data-math]')].map(el => el.textContent)).toEqual(['a+b', 'c']);
+    expect(root.textContent).toBe('公式 a+b 与 c 成立');
+  });
+
   it('shows generic type brackets and comparisons as written', async () => {
     const root = await renderFinished('类型 Promise<string> 和 Array<number>，当 a<b 时。\n\n后面一段照常显示。');
 
