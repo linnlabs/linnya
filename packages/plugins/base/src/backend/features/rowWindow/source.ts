@@ -1,4 +1,4 @@
-import { uniqueMessage } from '../recordWrites/uniqueConflicts';
+import { uniqueMessage, uniqueOccupant } from '../recordWrites/uniqueConflicts';
 import { viewStatistics } from '../recordQuery/statistics';
 import { isFindableColumn } from '../../../shared/definitions/columnTypes';
 import { calendarGroups, calendarCondition, withinDateGroup } from '../recordQuery/dateGroups';
@@ -325,7 +325,12 @@ export function createRecordWindowSource(
         return { ok: true, result: { rowId, columnId, version } };
       }
       if (result.kind === 'unique_conflict')
-        return { ok: false, code: result.kind, message: uniqueMessage(records, layout, result.fieldId, result.conflictId) };
+        return {
+          ok: false,
+          code: result.kind,
+          message: uniqueMessage(records, layout, result.fieldId, result.conflictId),
+          conflict: uniqueOccupant(records, layout, result.conflictId),
+        };
       if (result.kind === 'revision_conflict')
         return {
           ok: false,

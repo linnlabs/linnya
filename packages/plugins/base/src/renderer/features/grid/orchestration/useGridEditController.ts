@@ -319,7 +319,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
     }
 
     const receipt = writeResult.value;
-    const outcome = applyEditWriteReceipt(prepared.session, receipt);
+    const outcome = applyEditWriteReceipt(prepared.session, receipt, getTranslate());
     if (outcome.done) {
       options.applyConfirmedWrite(
         current.rowId,

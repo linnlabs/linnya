@@ -92,6 +92,8 @@ it('rejects existing duplicates, protects locked settings and names the conflict
     ok: false,
     code: 'unique_conflict',
     message: expect.stringContaining('纸张'),
+    // 界面据此按语言写说明，并打开占用这个值的记录。
+    conflict: { rowId: first, title: '纸张' },
   });
   expect(
     await command(['write', 'set', table, second, '2', code, '"A01"'], undefined, 1)

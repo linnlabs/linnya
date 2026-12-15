@@ -67,6 +67,8 @@ export interface GridColumnMenuOptions {
    * 编辑列把别的列改成关联时从中选目标。
    */
   readonly listRelationTables?: (columnId?: string) => Promise<readonly BaseGridRelationTargetTable[]>;
+  /** 选中某行这一列的格（例如开启“不允许重复”失败时定位重复的行）。 */
+  readonly focusCell?: (rowId: string, columnId: string) => Promise<unknown>;
   /** 打开关联列的目标表。 */
   readonly openRelationTable?: (table: BaseGridRelationTargetTable) => Promise<void>;
 }
@@ -337,6 +339,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     openEditDialog,
     updateEditDraft: editDialog.updateEditDraft,
     submitEdit: editDialog.submitEdit,
+    locateDuplicateRow: editDialog.locateDuplicateRow,
     duplicateColumn: mutations.duplicateColumn,
     removeColumnDirect: mutations.removeColumnDirect,
     addOptionDraft: editDialog.addOptionDraft,

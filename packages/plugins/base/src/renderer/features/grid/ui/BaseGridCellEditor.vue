@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  BaseButton,
   applyTextareaAutoResize,
   rendererUiOverlayLayer,
   useAnchoredPosition,
@@ -7,6 +8,7 @@ import {
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type CSSProperties } from 'vue';
 import {
   defaultGridMessageTranslate,
+  formatGridMessage,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridRowHeight } from '../definitions/gridTypes';
@@ -27,6 +29,8 @@ const props = withDefaults(
     align: 'left' | 'right';
     errorMessage: string | null;
     conflict?: GridEditConflict | null;
+    /** 错误来自“不允许重复”时为 true，错误说明后面给出打开占用记录的入口。 */
+    hasUniqueConflict?: boolean;
     submitting: boolean;
     fieldLabel: string;
     multiline?: boolean;
@@ -42,6 +46,7 @@ const props = withDefaults(
   }>(),
   {
     conflict: null,
+    hasUniqueConflict: false,
     multiline: false,
     rowHeight: 36,
     maxEditorHeight: 240,
@@ -58,6 +63,7 @@ const emit = defineEmits<{
   resolveConflictUseMine: [];
   resolveConflictUseLatest: [];
   blurOutside: [event: FocusEvent];
+  openConflictRecord: [];
 }>();
 
 const shellRef = ref<HTMLDivElement | null>(null);
@@ -258,6 +264,18 @@ onBeforeUnmount(() => {
       role="alert"
     >
       {{ errorMessage }}
+      <!-- 按下时不让输入框失焦：失焦会按提交处理，输入的内容要原样留着。 -->
+      <BaseButton
+        v-if="hasUniqueConflict"
+        variant="plain"
+        tone="accent"
+        size="sm"
+        data-open-unique-conflict="true"
+        @mousedown.prevent
+        @click="emit('openConflictRecord')"
+      >
+        {{ formatGridMessage(translate, 'base.grid.edit.openUniqueConflict') }}
+      </BaseButton>
     </span>
     <Teleport to="body">
       <div

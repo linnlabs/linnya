@@ -25,6 +25,7 @@ export {
   BASE_COLUMN_TYPE_IDS,
   isFindableColumn,
   isNumberStorageColumn,
+  supportsUniqueValues,
 } from './definitions/columnTypes';
 export type * from './definitions/columnTypes';
 export type * from './definitions/rowWindow';

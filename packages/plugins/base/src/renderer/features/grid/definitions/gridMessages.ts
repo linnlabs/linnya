@@ -41,6 +41,9 @@ const GRID_CORE_MESSAGES_ZH = {
   'base.grid.conflict.useMine': '使用草稿',
   'base.grid.conflict.useLatest': '使用最新内容',
   'base.grid.edit.submitFailed': '提交失败：{reason}。可以重试。',
+  'base.grid.edit.uniqueConflict': '该值已用于“{title}”，此列不允许重复。',
+  'base.grid.edit.untitledRecord': '未命名记录',
+  'base.grid.edit.openUniqueConflict': '打开该记录',
   'base.grid.edit.submitUnknownError': '提交失败，连接可能已断开，可重试。',
   'base.grid.edit.submitTimeout': '提交超时，连接可能已断开，可重试或取消。',
   'base.grid.edit.conflictReadFailed': '单元格已被修改，但未能读取最新内容：{reason}。请重试。',
@@ -235,6 +238,10 @@ const GRID_CORE_MESSAGES_EN: Readonly<Record<keyof typeof GRID_CORE_MESSAGES_ZH,
   'base.grid.conflict.useMine': 'Use draft',
   'base.grid.conflict.useLatest': 'Use latest value',
   'base.grid.edit.submitFailed': 'The submission failed: {reason}. You may retry.',
+  'base.grid.edit.uniqueConflict':
+    'This value is already used by “{title}”. This column does not allow duplicates.',
+  'base.grid.edit.untitledRecord': 'Untitled record',
+  'base.grid.edit.openUniqueConflict': 'Open record',
   'base.grid.edit.submitUnknownError':
     'The submission failed. The connection may have been lost. Please retry.',
   'base.grid.edit.submitTimeout':

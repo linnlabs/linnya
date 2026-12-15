@@ -1,13 +1,15 @@
-import type {
-  BaseChoiceDisplay,
-  BaseColumnChangeResult,
-  BaseColumnFormat,
-  BaseColumnOption,
-  BaseColumnPreview,
-  BaseColumnTypeId,
-  BaseRowQuery,
-  BaseRowWindowSource,
-  BaseViewLayoutTarget,
+import {
+  supportsUniqueValues,
+  type BaseChoiceDisplay,
+  type BaseColumnChangeResult,
+  type BaseColumnFormat,
+  type BaseColumnOption,
+  type BaseColumnPreview,
+  type BaseColumnTypeId,
+  type BaseCommandReceipt,
+  type BaseRowQuery,
+  type BaseRowWindowSource,
+  type BaseViewLayoutTarget,
 } from '@plugin/base/shared';
 import { shallowRef, type Ref } from 'vue';
 import {
@@ -72,6 +74,10 @@ export interface GridActiveColumnDialog extends ColumnFormatDraft {
   readonly ratingCap: GridRatingCapCheck | null;
   /** 开关的草稿。绑成验收门的列总是 false 且不可改，见 BaseGridColumn.agentLock。 */
   readonly agentEditable: boolean;
+  /** “不允许重复”的草稿；类型不支持或是生成列时对话框不显示开关。 */
+  readonly unique: boolean;
+  /** 开启“不允许重复”时后端找到的重复值；对话框按它列出重复的值和行。 */
+  readonly uniqueDuplicates: GridUniqueDuplicates | null;
   readonly busy: boolean;
   readonly error: string | null;
 }
@@ -87,6 +93,10 @@ export interface GridRelationChoice {
   readonly value: string;
 }
 
+export type GridUniqueDuplicates = NonNullable<
+  Extract<BaseCommandReceipt<unknown>, { readonly ok: false }>['duplicates']
+>;
+
 export interface GridRatingCapCheck {
   readonly ratingMax: number;
   readonly overCount: number;
@@ -97,6 +107,7 @@ export type GridColumnEditDraftPatch = Partial<
     readonly draftName: string;
     readonly choiceDisplay: BaseChoiceDisplay;
     readonly agentEditable: boolean;
+    readonly unique: boolean;
   }
 >;
 
@@ -120,6 +131,8 @@ export interface GridColumnEditDialogOptions {
    * 不带列 ID 时列本项目全部的表。
    */
   readonly listRelationTables?: (columnId?: string) => Promise<readonly BaseGridRelationTargetTable[]>;
+  /** 选中某行这一列的格；不给时重复值列表不能定位。 */
+  readonly focusCell?: (rowId: string, columnId: string) => Promise<unknown>;
 }
 
 function optionDraftsChanged(
@@ -183,6 +196,8 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       ...columnFormatDraftOf(column),
       ratingCap: null,
       agentEditable: column.agentLock === undefined,
+      unique: column.unique === true,
+      uniqueDuplicates: null,
       ...(preset ?? {}),
       busy: false,
       error: null,
@@ -255,6 +270,7 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       ...dialog,
       ...patch,
       ...(patch.draftName !== undefined ? { allowSimilarPrompt: false } : {}),
+      uniqueDuplicates: null,
       error: null,
     };
   }
@@ -483,6 +499,11 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     // 列权限没有撤回批次：开关本身就是撤回方式。AI 生成列不接受这个设置，对话框里也不显示开关。
     const accessChanged =
       !typeChanged && !col.generation && dialog.agentEditable !== (col.agentLock === undefined);
+    const uniqueChanged =
+      !typeChanged &&
+      !col.generation &&
+      supportsUniqueValues(col.type) &&
+      dialog.unique !== (col.unique === true);
 
     if (
       !typeChanged &&
@@ -490,13 +511,20 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       !nextFormat &&
       !displayChanged &&
       !normalizedOptions &&
-      !accessChanged
+      !accessChanged &&
+      !uniqueChanged
     ) {
       activeDialog.value = null;
       return true;
     }
 
-    activeDialog.value = { ...dialog, busy: true, previewStale: false, error: null };
+    activeDialog.value = {
+      ...dialog,
+      busy: true,
+      previewStale: false,
+      uniqueDuplicates: null,
+      error: null,
+    };
     let latestResult: BaseColumnChangeResult | null = null;
     let lastUndoChangeId: string | null = null;
     const recordedUndoSteps: TableUndoStep[] = [];
@@ -659,6 +687,31 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
       latestResult = receipt.result;
     }
 
+    // 7. 不允许重复。已有重复时开启失败，留在对话框里列出重复的值，由人处理后再开。
+    if (uniqueChanged) {
+      const receipt = await options.mutations.applyColumnMutation({
+        kind: 'unique',
+        containerId: options.containerId.value,
+        columnId: currentColumn.id,
+        ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+        unique: dialog.unique,
+        expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+      });
+      if (!receipt.ok) {
+        if (receipt.code === 'duplicate_values' && receipt.duplicates) {
+          return failWith(
+            formatGridMessage(translate, 'base.grid.column.unique.duplicatesFound', {
+              count: receipt.duplicates.count,
+            }),
+            { uniqueDuplicates: receipt.duplicates }
+          );
+        }
+        return failWith(resolveGridText(translate, receipt.message));
+      }
+      options.updateLayoutRevision(receipt.result.revision);
+      latestResult = receipt.result;
+    }
+
     if (latestResult) {
       options.mutations.finishCommittedColumnMutation(
         { ...latestResult, changeId: lastUndoChangeId },
@@ -670,9 +723,18 @@ export function useGridColumnEditDialog(options: GridColumnEditDialogOptions) {
     return true;
   }
 
+  /** 从重复值列表定位到那一行：先关对话框，再选中这一列的格，人可以直接改。 */
+  function locateDuplicateRow(rowId: string): void {
+    const dialog = activeDialog.value;
+    if (!dialog || dialog.busy || !options.focusCell) return;
+    closeDialog();
+    void options.focusCell(rowId, dialog.column.id);
+  }
+
   return {
     activeDialog,
     openEditDialog,
+    locateDuplicateRow,
     confirmLoweredRatingMaxFromMenu,
     closeDialog,
     updateEditDraft,

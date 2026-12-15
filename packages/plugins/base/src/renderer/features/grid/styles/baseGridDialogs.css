@@ -77,3 +77,13 @@
   border: var(--border-width-hairline) solid var(--color-border-light);
   border-radius: var(--radius-sm);
 }
+
+/* 开启“不允许重复”失败时列出的重复值：值可能很长，截断后留出“定位”按钮。 */
+.base-grid__unique-duplicate-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+}

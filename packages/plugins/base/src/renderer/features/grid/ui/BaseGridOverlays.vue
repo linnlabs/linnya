@@ -68,6 +68,7 @@ const props = defineProps<{
   onConflictUseMine: () => void;
   onConflictUseLatest: () => void;
   onLocateEditedCell: () => void;
+  onOpenUniqueConflict: () => void;
 }>();
 
 const emit = defineEmits<{
@@ -141,6 +142,7 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @resolve-conflict-use-mine="onConflictUseMine"
     @resolve-conflict-use-latest="onConflictUseLatest"
     @locate-cell="onLocateEditedCell"
+    @open-conflict-record="onOpenUniqueConflict"
   />
 
   <BaseGridColumnMenu
@@ -197,6 +199,7 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @select-target-type="columnMenu.selectChangeTypeTarget"
     @select-relation-target="columnMenu.selectRelationTarget"
     @refresh-type-preview="columnMenu.refreshTypePreview"
+    @locate-duplicate="columnMenu.locateDuplicateRow"
   />
 
   <BaseGridGenerationDialog

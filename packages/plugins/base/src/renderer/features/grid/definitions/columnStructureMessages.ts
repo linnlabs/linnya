@@ -124,6 +124,10 @@ export const COLUMN_STRUCTURE_MESSAGES_ZH = {
   'base.grid.column.access.agentEditableHint': '关闭后，Agent 不可修改此列的内容和设置。',
   'base.grid.column.access.approvalGateHint': '验收结果仅可由用户填写。',
   'base.grid.column.access.headerLocked': '仅用户可编辑',
+  'base.grid.column.unique.label': '不允许重复',
+  'base.grid.column.unique.hint': '开启后，此列不接受重复的值，空值除外。',
+  'base.grid.column.unique.duplicatesFound': '此列已有 {count} 条重复记录，处理后方可开启。',
+  'base.grid.column.unique.locateRow': '定位',
 } as const;
 
 export const COLUMN_STRUCTURE_MESSAGES_EN: Readonly<
@@ -254,4 +258,10 @@ export const COLUMN_STRUCTURE_MESSAGES_EN: Readonly<
     'When off, Agents cannot change the values or settings of this column.',
   'base.grid.column.access.approvalGateHint': 'Only users can record the approval result.',
   'base.grid.column.access.headerLocked': 'Editable by users only',
+  'base.grid.column.unique.label': 'No duplicates',
+  'base.grid.column.unique.hint':
+    'When on, this column rejects duplicate values. Empty values are exempt.',
+  'base.grid.column.unique.duplicatesFound':
+    'This column has {count} duplicate records. Resolve them before turning this on.',
+  'base.grid.column.unique.locateRow': 'Locate',
 };

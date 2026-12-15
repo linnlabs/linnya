@@ -86,6 +86,8 @@ const props = defineProps<{
   isRowEditing: (rowId: string | undefined) => boolean;
   shouldShowRowExpandButton: ReturnType<typeof useGridHoverState>['shouldShowRowExpandButton'];
   handleOpenRowDetail: (rowIndex: number, rowId: string) => void;
+  /** 打开占用了编辑中这一格新值的记录（“不允许重复”冲突）。 */
+  handleOpenUniqueConflict: () => void;
   handleRowHandleClick: (
     rowIndex: number,
     record: BaseWindowRow,
@@ -361,6 +363,7 @@ function isEditorUpward(physicalTop: number): boolean {
           @resolve-conflict-use-mine="handleConflictUseMine"
           @resolve-conflict-use-latest="handleConflictUseLatest"
           @blur-outside="handleEditorBlurOutside"
+          @open-conflict-record="handleOpenUniqueConflict"
           @open-row-detail="handleOpenRowDetail"
           @fill-handle-mouse-down="onFillHandleMouseDown"
           @retry-generation="(colId, rowId) => generation.retryFailed(colId, [rowId])"
@@ -402,6 +405,7 @@ function isEditorUpward(physicalTop: number): boolean {
           @resolve-conflict-use-mine="handleConflictUseMine"
           @resolve-conflict-use-latest="handleConflictUseLatest"
           @blur-outside="handleEditorBlurOutside"
+          @open-conflict-record="handleOpenUniqueConflict"
           @fill-handle-mouse-down="onFillHandleMouseDown"
           @retry-generation="(colId, rowId) => generation.retryFailed(colId, [rowId])"
           @regenerate-cell="(colId, rowId) => generation.regenerateCell(colId, rowId)"

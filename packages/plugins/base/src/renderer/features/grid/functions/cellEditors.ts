@@ -10,7 +10,11 @@ import type {
   GridCellEditorRegistry,
   GridCellInteractionMode,
 } from '../definitions/cellEditorRegistry';
-import type { GridTranslateFn } from '../definitions/gridMessages';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type { BaseGridColumn, BaseGridRowHeight } from '../definitions/gridTypes';
 import { resolveCellEditorRegistration } from './cellEditorRegistrations';
 
@@ -59,6 +63,8 @@ export interface GridEditSession {
   readonly filterQuery: string;
   readonly errorMessage: string | null;
   readonly conflict: GridEditConflict | null;
+  /** 写入因“不允许重复”被拒时占用这个值的记录；编辑器保留输入，并提供打开该记录的入口。 */
+  readonly uniqueConflict?: { readonly rowId: string };
   readonly submitting: boolean;
   readonly replaceOnEntry: boolean;
   /**
@@ -148,16 +154,21 @@ export function beginCellEdit(input: BeginCellEditInput): GridEditSession | null
   };
 }
 
+/** 错误说明和它附带的“打开该记录”入口一起清掉，免得下一次别的错误旁边还挂着旧链接。 */
+function clearEditError({ uniqueConflict: _cleared, ...rest }: GridEditSession): GridEditSession {
+  return { ...rest, errorMessage: null };
+}
+
 export function updateEditDraft(session: GridEditSession, nextDraft: string): GridEditSession {
   if (session.draft === nextDraft && session.errorMessage === null) return session;
-  return { ...session, draft: nextDraft, errorMessage: null };
+  return { ...clearEditError(session), draft: nextDraft };
 }
 
 export function updateEditDraftValue(
   session: GridEditSession,
   nextValue: JsonValue
 ): GridEditSession {
-  return { ...session, draftValue: nextValue, errorMessage: null };
+  return { ...clearEditError(session), draftValue: nextValue };
 }
 
 export function updateEditFilterQuery(
@@ -178,7 +189,7 @@ export function prepareDirectValueCommit(
   return {
     kind: 'write',
     value: nextValue,
-    session: { ...session, draftValue: nextValue, submitting: true, errorMessage: null },
+    session: { ...clearEditError(session), draftValue: nextValue, submitting: true },
   };
 }
 
@@ -214,18 +225,34 @@ export function prepareEditCommit(
   return {
     kind: 'write',
     value: parsed.value,
-    session: { ...session, draftValue: parsed.value, submitting: true, errorMessage: null },
+    session: { ...clearEditError(session), draftValue: parsed.value, submitting: true },
   };
 }
 
 export function applyEditWriteReceipt(
   session: GridEditSession,
-  receipt: BaseCellWriteReceipt
+  receipt: BaseCellWriteReceipt,
+  translate: GridTranslateFn = defaultGridMessageTranslate
 ): EditWriteOutcome {
   if (receipt.ok) return { done: true, version: receipt.result.version };
+  const rest = clearEditError(session);
+  if (receipt.code === 'unique_conflict' && receipt.conflict) {
+    const { rowId, title } = receipt.conflict;
+    return {
+      done: false,
+      session: {
+        ...rest,
+        submitting: false,
+        errorMessage: formatGridMessage(translate, 'base.grid.edit.uniqueConflict', {
+          title: title ?? formatGridMessage(translate, 'base.grid.edit.untitledRecord'),
+        }),
+        uniqueConflict: { rowId },
+      },
+    };
+  }
   return {
     done: false,
-    session: { ...session, submitting: false, errorMessage: receipt.message },
+    session: { ...rest, submitting: false, errorMessage: receipt.message },
   };
 }
 

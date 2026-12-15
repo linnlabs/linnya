@@ -416,6 +416,12 @@ const { openRowMenu, openRowActionMenu, handleOpenRowDetail, handleRowHandleClic
   closeRowMenu, handleBodyContextMenu, handleRowMenuAction } =
   useGridRowMenu(grid, rowId => emit('openRowDetail', rowId));
 
+// 编辑中的格因“不允许重复”被拒时，打开占用这个值的记录。编辑器留着，输入的内容不丢。
+function openUniqueConflictRecord(): void {
+  const rowId = editController.session.value?.uniqueConflict?.rowId;
+  if (rowId) emit('openRowDetail', rowId);
+}
+
 const {
   internalAddPopover, effectiveInsertIndicator, effectiveAddColumnActive, requestAddOrInsertColumn,
   handleHeaderAddColumn, closeInternalAddPopover, submitInternalAddPopover,
@@ -591,6 +597,7 @@ const bottomOverlayContent = computed(() => {
         :is-row-editing="isRowEditing"
         :should-show-row-expand-button="shouldShowRowExpandButton"
         :handle-open-row-detail="handleOpenRowDetail"
+        :handle-open-unique-conflict="openUniqueConflictRecord"
         :handle-row-handle-click="handleRowHandleClick"
         @mousedown="onBodyMouseDown"
         @dblclick="onBodyDoubleClick"
@@ -682,6 +689,7 @@ const bottomOverlayContent = computed(() => {
       :on-conflict-use-mine="handleConflictUseMine"
       :on-conflict-use-latest="handleConflictUseLatest"
       :on-locate-edited-cell="locateEditedCell"
+      :on-open-unique-conflict="openUniqueConflictRecord"
       @open-model-settings="emit('openModelSettings', $event)"
       @close-row-menu="closeRowMenu"
       @select-row-menu-action="handleRowMenuAction"

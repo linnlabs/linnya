@@ -31,7 +31,7 @@ import { commitLayout, LayoutRevisionConflict } from '../baseDocument/editLayout
 import { baseColumnTypes } from '../columnTypes';
 import { readColumnChange, rememberChange, undoColumnChange } from './changeHistory';
 import { assertRetypable, ColumnFailure, columnNumberToText, typePreview, stale } from './typePreview';
-import { BASE_COLUMN_FORMAT_KEYS } from '../../../shared/definitions/columnTypes';
+import { BASE_COLUMN_FORMAT_KEYS, supportsUniqueValues } from '../../../shared/definitions/columnTypes';
 import { isChoiceDisplayColumnType } from '../../../shared/definitions/columnOperations';
 
 /**
@@ -124,9 +124,9 @@ type Mutation = Exclude<BaseColumnMutation, { kind: 'duplicate' }>
 
 type Prepared = { confirm?: () => ReturnType<SemanticFieldPort['confirmType']>; undo?: () => ReturnType<SemanticFieldPort['undo']> };
 
-/** 只有适合作身份或编号的值才支持唯一。金额和比例允许重复，显示精度也会隐藏差异。 */
+/** 支持的类型见 supportsUniqueValues；生成列与此开关互斥。 */
 function uniqueRule(type: BaseColumnTypeId, generated: boolean) {
-  if (generated || !['text', 'number', 'phone', 'url', 'email', 'date', 'datetime'].includes(type))
+  if (generated || !supportsUniqueValues(type))
     throw new ColumnFailure('unique_unsupported', '此列类型不支持“不允许重复”。改型前请先关闭该设置。');
   return { ignoreCase: type === 'email' };
 }

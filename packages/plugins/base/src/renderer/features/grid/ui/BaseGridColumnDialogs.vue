@@ -38,6 +38,7 @@ const emit = defineEmits<{
   selectTargetType: [type: BaseColumnTypeId];
   selectRelationTarget: [value: string];
   refreshTypePreview: [];
+  locateDuplicate: [rowId: string];
 }>();
 </script>
 
@@ -57,5 +58,6 @@ const emit = defineEmits<{
     @update-option="(key, patch) => emit('updateOption', key, patch)"
     @move-option="(index, delta) => emit('moveOption', index, delta)"
     @submit="emit('submitEdit', $event)"
+    @locate-duplicate="emit('locateDuplicate', $event)"
   />
 </template>

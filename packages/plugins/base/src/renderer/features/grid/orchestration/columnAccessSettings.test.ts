@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import type { BaseColumnOperations } from '@plugin/base/shared';
+import { computed, ref } from 'vue';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
-import { setupColumnMenuWithHistory } from '../testing/columnMenuHarness';
+import { createColumnOpsHarness, setupColumnMenuWithHistory } from '../testing/columnMenuHarness';
+import { useGridColumnMenu } from './useGridColumnMenu';
 
 const due: BaseGridColumn = { id: 'c_due', label: '截止日期', type: 'date', width: 140, tagId: 'tag_1' };
 
@@ -53,5 +56,85 @@ describe('编辑列对话框里的列权限', () => {
     expect(table.menu.activeDialog.value?.agentEditable).toBe(false);
     expect(await table.menu.submitEdit(false)).toBe(true);
     expect(table.harness.applied).toEqual([]);
+  });
+});
+
+describe('编辑列对话框里的“不允许重复”', () => {
+  const code: BaseGridColumn = { id: 'c_code', label: '货号', type: 'text', width: 140, tagId: 'tag_1' };
+
+  function setup(apply?: BaseColumnOperations['apply']) {
+    const focusCell = vi.fn(async () => 'focused');
+    const harness = createColumnOpsHarness(apply ? { apply } : undefined);
+    const menu = useGridColumnMenu({
+      source: ref(harness.source),
+      containerId: ref('base_1'),
+      resolvedColumns: computed(() => [code]),
+      hiddenColumns: computed(() => []),
+      getLayoutTarget: () => ({ viewId: 'v1', expectedLayoutRevision: 3 }),
+      updateLayoutRevision: () => undefined,
+      hideColumn: async () => true,
+      restoreHiddenColumn: async () => true,
+      refreshWindow: () => undefined,
+      countTableRows: async () => 0,
+      focusCell,
+    });
+    return { menu, harness, focusCell };
+  }
+
+  it('已有重复时开启失败：留在对话框，说明重复数并列出重复的值，点定位后关对话框选中那一格', async () => {
+    const { menu, focusCell } = setup(async () => ({
+      ok: false,
+      code: 'duplicate_values',
+      message: '已有重复',
+      duplicates: {
+        fieldId: 'c_code',
+        count: 2,
+        samples: [
+          { value: 'A01', rowId: 'r2', conflictId: 'r1' },
+          { value: 'B07', rowId: 'r5', conflictId: 'r4' },
+        ],
+      },
+    }));
+    menu.openEditDialog(code);
+    menu.updateEditDraft({ unique: true });
+    expect(await menu.submitEdit(false)).toBe(false);
+
+    const dialog = menu.activeDialog.value;
+    expect(dialog?.error).toBe('此列已有 2 条重复记录，处理后方可开启。');
+    expect(dialog?.uniqueDuplicates?.samples.map(sample => sample.value)).toEqual(['A01', 'B07']);
+
+    // 关掉开关就不再显示上一次的重复列表。
+    menu.updateEditDraft({ unique: false });
+    expect(menu.activeDialog.value?.uniqueDuplicates).toBeNull();
+    menu.updateEditDraft({ unique: true });
+    await menu.submitEdit(false);
+
+    menu.locateDuplicateRow('r5');
+    expect(menu.activeDialog.value).toBeNull();
+    expect(focusCell).toHaveBeenCalledWith('r5', 'c_code');
+  });
+
+  it('不支持的类型不提交唯一设置；支持的类型关掉时提交 unique: false', async () => {
+    const { menu, harness } = setup();
+    const rating: BaseGridColumn = { ...code, id: 'c_rate', type: 'rating' };
+    menu.openEditDialog(rating);
+    menu.updateEditDraft({ unique: true });
+    expect(await menu.submitEdit(false)).toBe(true);
+    expect(harness.applied).toEqual([]);
+
+    menu.openEditDialog({ ...code, unique: true });
+    expect(menu.activeDialog.value?.unique).toBe(true);
+    menu.updateEditDraft({ unique: false });
+    expect(await menu.submitEdit(false)).toBe(true);
+    expect(harness.applied).toEqual([
+      {
+        kind: 'unique',
+        containerId: 'base_1',
+        columnId: 'c_code',
+        tagId: 'tag_1',
+        unique: false,
+        expectedLayoutRevision: 3,
+      },
+    ]);
   });
 });

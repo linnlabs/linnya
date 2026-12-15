@@ -4,14 +4,19 @@ import type { BaseLayout } from '../baseDocument/layout';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { recordTitle, titleField } from '../rowWindow/relationTitles';
 
+/** 占用这个值的记录；单格写入把它交给界面，由界面按语言写说明并提供打开入口。 */
+export function uniqueOccupant(records: SemanticRecordPort, layout: BaseLayout, conflictId: string) {
+  const row = records.read(conflictId);
+  return { rowId: conflictId, title: (row && recordTitle(row, titleField(layout.columns))) ?? null };
+}
+
 export function uniqueMessage(
   records: SemanticRecordPort,
   layout: BaseLayout,
   fieldId: string,
   conflictId: string
 ) {
-  const row = records.read(conflictId);
-  const title = row && recordTitle(row, titleField(layout.columns));
+  const { title } = uniqueOccupant(records, layout, conflictId);
   const label = layout.columns.find(c => c.columnId === fieldId)?.label ?? fieldId;
   return `列「${label}」不允许重复，已有记录「${title ?? '未命名记录'}」（${conflictId}）使用了这个值。`;
 }

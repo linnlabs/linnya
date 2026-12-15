@@ -29,6 +29,24 @@ export const BASE_COLUMN_TYPE_IDS = [
 ] as const;
 export type BaseColumnTypeId = (typeof BASE_COLUMN_TYPE_IDS)[number];
 
+/**
+ * 可以开启“不允许重复”的显示类型：只有适合作身份或编号的值。金额和比例通常重复，显示精度也会隐藏差异；
+ * 自动编号由宿主单独分配。后端校验和编辑列对话框共用这一份。
+ */
+export const BASE_UNIQUE_COLUMN_TYPES = [
+  'text',
+  'number',
+  'phone',
+  'url',
+  'email',
+  'date',
+  'datetime',
+] as const satisfies readonly BaseColumnTypeId[];
+
+export function supportsUniqueValues(type: BaseColumnTypeId): boolean {
+  return (BASE_UNIQUE_COLUMN_TYPES as readonly BaseColumnTypeId[]).includes(type);
+}
+
 /** 状态列也可选用 select 存储；新增显示方式不需要分配新的存储标识。 */
 export type BaseStorageKind =
   | SemanticValueTypeValue

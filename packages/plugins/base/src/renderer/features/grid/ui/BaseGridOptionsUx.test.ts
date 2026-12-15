@@ -308,6 +308,8 @@ describe('BaseGridNewColumnPopover (modal mode) & BaseGridColumnDialogs option U
             relationChoice: null,
             ratingCap: null,
             agentEditable: true,
+            unique: false,
+            uniqueDuplicates: null,
             prefix: '',
             suffix: '',
             typeSettings: {},

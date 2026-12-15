@@ -47,6 +47,7 @@ const emit = defineEmits<{
   cancel: [];
   resolveConflictUseMine: [];
   resolveConflictUseLatest: [];
+  openConflictRecord: [];
   locateCell: [];
 }>();
 
@@ -135,6 +136,7 @@ function isViewportScrollbar(target: Node): boolean {
     @cancel="emit('cancel')"
     @resolve-conflict-use-mine="emit('resolveConflictUseMine')"
     @resolve-conflict-use-latest="emit('resolveConflictUseLatest')"
+    @open-conflict-record="emit('openConflictRecord')"
   >
     <template #notice>
       <div v-if="anchorState.offscreen" class="base-grid__offscreen-bar" role="status">

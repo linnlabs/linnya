@@ -2,6 +2,7 @@
 import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
 import type { JsonValue } from '@app/schemas';
 import {
+  BaseButton,
   DROPDOWN_SURFACE_CLASSES,
   DropdownTransition,
   isModalOverlayOpen,
@@ -13,6 +14,7 @@ import {
 import { computed, ref, type CSSProperties } from 'vue';
 import {
   defaultGridMessageTranslate,
+  formatGridMessage,
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
@@ -68,6 +70,7 @@ const emit = defineEmits<{
   cancel: [];
   resolveConflictUseMine: [];
   resolveConflictUseLatest: [];
+  openConflictRecord: [];
 }>();
 
 const panelRef = ref<HTMLDivElement | null>(null);
@@ -183,6 +186,16 @@ defineExpose({ update });
 
           <p v-if="resolvedError && !session.conflict" class="base-grid__popover-error" role="alert">
             {{ resolvedError }}
+            <BaseButton
+              v-if="session.uniqueConflict"
+              variant="plain"
+              tone="accent"
+              size="sm"
+              data-open-unique-conflict="true"
+              @click="emit('openConflictRecord')"
+            >
+              {{ formatGridMessage(translate, 'base.grid.edit.openUniqueConflict') }}
+            </BaseButton>
           </p>
 
           <BaseGridConflictPanel

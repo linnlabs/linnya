@@ -14,6 +14,7 @@ import {
   BASE_CHOICE_DISPLAYS,
   BASE_DECIMAL_PLACE_CHOICES,
   BASE_DECIMAL_PLACES_RANGE,
+  supportsUniqueValues,
   type BaseChoiceDisplay,
   type BaseColumnFormat,
   type BaseColumnTypeId,
@@ -62,6 +63,7 @@ export interface EditColumnDraftPatch {
   readonly suffix?: string;
   readonly typeSettings?: BaseColumnFormat;
   readonly agentEditable?: boolean;
+  readonly unique?: boolean;
 }
 
 const props = withDefaults(
@@ -92,6 +94,7 @@ const emit = defineEmits<{
   ];
   moveOption: [index: number, delta: -1 | 1];
   submit: [allowSimilar: boolean];
+  locateDuplicate: [rowId: string];
 }>();
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
@@ -139,6 +142,9 @@ const choiceOptionsColumnType = computed<'select' | 'multi_select' | 'status' | 
 const showAgentAccess = computed(() => !isChangingType.value && !props.dialog.column.generation);
 // 绑成验收门的列由门推出“不允许”，解绑前不能单独放开。
 const accessLockedByGate = computed(() => props.dialog.column.agentLock === 'approvalGate');
+const showUnique = computed(
+  () => showAgentAccess.value && supportsUniqueValues(props.dialog.column.type)
+);
 
 const modalWidth = computed(() => (choiceOptionsColumnType.value ? '580px' : '460px'));
 
@@ -552,6 +558,21 @@ function onNameKeydown(event: KeyboardEvent): void {
             )
           }}
         </p>
+        <template v-if="showUnique">
+          <div class="base-grid__format-switch-row">
+            <span class="base-grid__dialog-field-label">
+              {{ tGrid('base.grid.column.unique.label') }}
+            </span>
+            <Switch
+              :model-value="dialog.unique"
+              :disabled="dialog.busy"
+              :ariaLabel="tGrid('base.grid.column.unique.label')"
+              data-edit-col-unique="true"
+              @update:model-value="val => emit('update:draft', { unique: val })"
+            />
+          </div>
+          <p class="base-grid__dialog-hint">{{ tGrid('base.grid.column.unique.hint') }}</p>
+        </template>
       </div>
 
       <p
@@ -561,6 +582,28 @@ function onNameKeydown(event: KeyboardEvent): void {
       >
         {{ dialog.error }}
       </p>
+      <ul
+        v-if="dialog.uniqueDuplicates && dialog.uniqueDuplicates.samples.length > 0"
+        class="base-grid__type-preview-list"
+        data-unique-duplicates="true"
+      >
+        <li
+          v-for="sample in dialog.uniqueDuplicates.samples"
+          :key="sample.rowId"
+          class="base-grid__type-preview-item"
+        >
+          <span class="base-grid__unique-duplicate-value">{{ sample.value }}</span>
+          <BaseButton
+            variant="plain"
+            tone="accent"
+            size="sm"
+            :data-unique-duplicate-row="sample.rowId"
+            @click="emit('locateDuplicate', sample.rowId)"
+          >
+            {{ tGrid('base.grid.column.unique.locateRow') }}
+          </BaseButton>
+        </li>
+      </ul>
     </div>
 
     <template #footer>

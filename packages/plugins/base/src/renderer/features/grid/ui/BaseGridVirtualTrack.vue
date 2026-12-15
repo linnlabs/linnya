@@ -73,6 +73,7 @@ const emit = defineEmits<{
   resolveConflictUseMine: [];
   resolveConflictUseLatest: [];
   blurOutside: [event: FocusEvent];
+  openConflictRecord: [];
   fillHandleMouseDown: [event: MouseEvent];
   retryGeneration: [columnId: string, rowId: string];
   regenerateCell: [columnId: string, rowId: string];
@@ -238,6 +239,7 @@ function hasRectEdge(
         :align="entry.registration.align"
         :error-message="props.activeEditErrorMessage"
         :conflict="props.editSession.conflict"
+        :has-unique-conflict="Boolean(props.editSession.uniqueConflict)"
         :submitting="props.editSession.submitting"
         :field-label="entry.column.label"
         :translate="props.translate"
@@ -258,6 +260,7 @@ function hasRectEdge(
         @resolve-conflict-use-mine="emit('resolveConflictUseMine')"
         @resolve-conflict-use-latest="emit('resolveConflictUseLatest')"
         @blur-outside="emit('blurOutside', $event)"
+        @open-conflict-record="emit('openConflictRecord')"
       />
       <BaseGridCellDisplay
         v-else-if="props.record && props.isRichCellDisplay(entry.registration, entry.column)"

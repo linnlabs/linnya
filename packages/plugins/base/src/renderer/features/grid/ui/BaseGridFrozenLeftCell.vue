@@ -63,6 +63,7 @@ const emit = defineEmits<{
   resolveConflictUseMine: [];
   resolveConflictUseLatest: [];
   blurOutside: [event: FocusEvent];
+  openConflictRecord: [];
   openRowDetail: [rowIndex: number, rowId: string];
   fillHandleMouseDown: [event: MouseEvent];
   retryGeneration: [columnId: string, rowId: string];
@@ -167,6 +168,7 @@ const isPopoverEditing = computed(() =>
       :align="registration.align"
       :error-message="activeEditErrorMessage"
       :conflict="editSession.conflict"
+      :has-unique-conflict="Boolean(editSession.uniqueConflict)"
       :submitting="editSession.submitting"
       :field-label="column.label"
       :translate="translate"
@@ -187,6 +189,7 @@ const isPopoverEditing = computed(() =>
       @resolve-conflict-use-mine="emit('resolveConflictUseMine')"
       @resolve-conflict-use-latest="emit('resolveConflictUseLatest')"
       @blur-outside="emit('blurOutside', $event)"
+      @open-conflict-record="emit('openConflictRecord')"
     />
     <span v-else-if="isTitleColumn" class="base-grid__title-content">
       <BaseGridCellDisplay
