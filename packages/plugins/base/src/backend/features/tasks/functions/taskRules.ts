@@ -24,6 +24,8 @@ export type TaskCaller =
       kind: 'agent' | 'external';
       conversationId: string;
       agentId?: string | null;
+      /** 外部执行者自报的名称只用于留言署名，不能据此判断领取权。 */
+      executorName?: string;
       line: string;
     };
 export function optionFor(bindings: TaskBindings, category: Category) {
@@ -118,7 +120,7 @@ export function candidateProblem(
   return null;
 }
 export function isHumanAction(action: string) {
-  return action === 'reclaim' || action === 'cancel' || action === 'approve' || action === 'return';
+  return action === 'reclaim' || action === 'cancel' || action === 'approve';
 }
 /** 进行中、仍由调用方所在对话领取；否则说明领取已经结束或不属于这个对话。 */
 function requireConversationClaim(bindings: TaskBindings, row: SemanticRecord, caller: TaskCaller) {
@@ -191,10 +193,10 @@ export function transition(
       ? optionFor(bindings, 'review')
       : todoOptionToRestore(bindings, claimedFrom);
   }
-  if (caller.kind !== 'user')
+  if (isHumanAction(action) && caller.kind !== 'user')
     throw new TaskFailure(
       'user_interface_required',
-      '移回待办、取消、通过和退回仅限用户在界面中操作。'
+      '移回待办、取消和通过仅限用户在界面中操作。'
     );
   if (action === 'reclaim' || action === 'cancel') {
     if (category !== 'doing')

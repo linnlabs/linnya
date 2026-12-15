@@ -114,7 +114,7 @@ function tableTasks(
         category,
         waiting,
         note: waiting
-          ? ((category === 'review' ? notes.get(row.id) : undefined) ?? review?.note ?? '')
+          ? ((category === 'review' ? notes.get(row.id)?.note : undefined) ?? review?.note ?? '')
           : '',
         assignee: actor,
         due: typeof due === 'string' ? due : null,

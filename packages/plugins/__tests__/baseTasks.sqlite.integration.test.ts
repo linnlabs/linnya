@@ -716,7 +716,8 @@ it('keeps ownership and status together when a person reclaims or edits a task',
     claimedByConversationId: 'editor',
     values: { [p.roles.status]: p.doing },
   });
-  for (const action of ['reclaim', 'approve', 'return'])
+  expect(await p.cli(['task','return',p.table,rowId,'3','audit','再核对'])).toMatchObject({code:'already_claimed'});
+  for (const action of ['reclaim', 'approve'])
     expect(
       await p.cli([
         'task',
@@ -725,7 +726,6 @@ it('keeps ownership and status together when a person reclaims or edits a task',
         rowId,
         '3',
         'audit',
-        ...(action === 'return' ? ['再核对'] : []),
       ])
     ).toMatchObject({ code: 'user_interface_required' });
   const click = <T>(

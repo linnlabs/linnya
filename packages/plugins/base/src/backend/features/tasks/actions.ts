@@ -1,8 +1,5 @@
 import { readDocumentSourceKey } from '@plugin/backend/documentHistory';
-import type {
-  SemanticRecordPort,
-  SemanticRecordValue,
-} from '@plugin/backend/semanticRecords';
+import type { SemanticRecordPort, SemanticRecordValue } from '@plugin/backend/semanticRecords';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import {
   createHolderReader,
@@ -25,6 +22,7 @@ import {
   type TaskCaller,
 } from './functions/taskRules';
 import { TaskFailure, type TaskBindings } from './functions/resolveTaskBindings';
+import { createHandlerNames } from './holder';
 import { taskScope } from './query';
 import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
 import { priorReview, latestPageReviews, saveReview } from './reviews';
@@ -54,13 +52,15 @@ function changeOwnership(
 /** 结论与状态必须在同一次记录写入中提交，选项改名或重排不改变含义。 */
 function acceptanceCells(
   fields: TaskBindings,
-  action: TaskAction['action']
+  action: TaskAction['action'],
+  caller: TaskCaller
 ): Record<string, { value: SemanticRecordValue | null }> {
   const column = fields.roles.acceptance;
   if (!column?.acceptance) return {};
   const { passedId, rejectedId } = column.acceptance;
   if (action === 'approve') return { [column.columnId]: { value: passedId } };
-  if (action === 'return') return { [column.columnId]: { value: rejectedId } };
+  if (action === 'return' && caller.kind === 'user')
+    return { [column.columnId]: { value: rejectedId } };
   if (action === 'submit') return { [column.columnId]: { value: null } };
   return {};
 }
@@ -77,12 +77,17 @@ export function actOnTask(
     requireBaseProject(db, table, project);
     const { records } = access;
     const { action, rowId, revision, key, note } = request;
-    if (isHumanAction(action)) {
-      if (caller.kind !== 'user')
+    // 审核和交接分开保存。Agent 退回也走审核记录，但幂等键按对话和执行线隔离。
+    const reviewKey =
+      caller.kind === 'user'
+        ? key
+        : JSON.stringify(['return', caller.conversationId, caller.line, key]);
+    if (isHumanAction(action) || action === 'return') {
+      if (caller.kind !== 'user' && action !== 'return')
         throw new TaskFailure('user_interface_required', '请在界面中修改任务状态或审核任务。');
       if (action === 'return' && !note.trim())
         throw new TaskFailure('note_required', '请填写退回意见。');
-      const previous = priorReview(db, table, key);
+      const previous = priorReview(db, table, reviewKey);
       if (previous) {
         if (
           previous.rowId !== rowId ||
@@ -91,7 +96,7 @@ export function actOnTask(
           previous.version !== revision + 1
         )
           throw new TaskFailure('idempotency_conflict', '此幂等键已用于其他审核请求。');
-        return { rowId, version: previous.version, action, note };
+        return previous;
       }
     }
     const handoff =
@@ -102,6 +107,16 @@ export function actOnTask(
       const previous = replayHandoff(db, table, caller.conversationId, caller.line, request);
       if (previous) return previous;
     }
+    const author = () => {
+      if (caller.kind === 'user') return '用户';
+      const names = createHandlerNames(db, project);
+      return (
+        caller.executorName ??
+        names.agent(caller.agentId ?? null) ??
+        names.title(caller.conversationId) ??
+        caller.conversationId
+      );
+    };
     const scope = taskScope(db, project, records),
       fields = scope.requireBindings(table);
     const row = records.read(rowId);
@@ -116,7 +131,12 @@ export function actOnTask(
     const previous =
       !owner && (action === 'release' || action === 'claim') ? lastHandoff(db, table, rowId) : null;
     const holderLine = (owner && createHolderReader(db, table)(rowId, owner)?.line) || mainLine;
-    const review = () => latestPageReviews(db, table, [rowId]).get(rowId);
+    const returnFeedback = () => {
+      const last = latestPageReviews(db, table, [rowId]).get(rowId);
+      return last?.action === 'return'
+        ? { returnNote: last.note, returnNoteAuthorLabel: last.authorLabel }
+        : { returnNote: null };
+    };
     const edges = (col?: { columnId: string }) =>
       col ? describeHandoffTargets(db, access, records.readTargets(rowId, col.columnId)) : [];
     if (action === 'takeover') {
@@ -124,7 +144,6 @@ export function actOnTask(
       if (row.revision !== revision)
         throw new TaskFailure('revision_conflict', `任务已更改，当前版本为 ${row.revision}。`);
       // 宿主只认对话，接手不改宿主领取和行版本，只换交接记录里的执行线。回执与领取一样带齐依据和产出。
-      const last = review();
       const saved = {
         ...(agent.agentId ? { agentId: agent.agentId } : {}),
         line: agent.line,
@@ -134,7 +153,7 @@ export function actOnTask(
         note,
         inputs: edges(fields.roles.inputs),
         outputs: edges(fields.roles.outputs),
-        returnNote: last?.action === 'return' ? last.note : null,
+        ...returnFeedback(),
       };
       saveHandoff(db, table, agent.conversationId, request, saved);
       return saved;
@@ -164,7 +183,7 @@ export function actOnTask(
       action === 'claim' ? changeOwnership(records, 'claim', rowId, revision) : revision;
     const cells = {
       [fields.status.columnId]: { value: status },
-      ...acceptanceCells(fields, action),
+      ...acceptanceCells(fields, action, caller),
     };
     const result =
       (action === 'reclaim' || action === 'cancel') && row.claimedByConversationId
@@ -191,8 +210,8 @@ export function actOnTask(
                 },
               ],
               idempotencyKey:
-                caller.kind === 'user'
-                  ? `base:review:${table}:${key}`
+                caller.kind === 'user' || action === 'return'
+                  ? `base:review:${table}:${reviewKey}`
                   : JSON.stringify(['base:handoff', table, caller.conversationId, key]),
             }
           );
@@ -203,12 +222,12 @@ export function actOnTask(
         action === 'claim'
           ? result.receipt.revision
           : changeOwnership(records, 'release', rowId, result.receipt.revision);
-      const last = review();
       const saved = {
         ...(action === 'claim' && previous?.action === 'release' && previous.note
-          ? { releaseNote: previous.note }
+          ? { releaseNote: previous.note, releaseNoteAuthorLabel: previous.authorLabel }
           : {}),
         ...(action === 'claim' && caller.agentId ? { agentId: caller.agentId } : {}),
+        ...(note && { authorLabel: author() }),
         line: caller.line,
         rowId,
         version,
@@ -222,13 +241,14 @@ export function actOnTask(
           const sourceKey = readDocumentSourceKey(db, project, edge.target.id);
           return sourceKey === null ? edge : { ...edge, sourceKey };
         }),
-        returnNote: last?.action === 'return' ? last.note : null,
+        ...returnFeedback(),
       };
       saveHandoff(db, table, caller.conversationId, request, saved, claimedFrom);
       return saved;
     }
     const version = result.receipt.revision;
-    saveReview(db, table, rowId, version, action, note, key);
-    return { rowId, version, action, note };
+    const authorLabel = author();
+    saveReview(db, table, rowId, version, action, note, reviewKey, authorLabel);
+    return { rowId, version, action, note, authorLabel };
   })();
 }

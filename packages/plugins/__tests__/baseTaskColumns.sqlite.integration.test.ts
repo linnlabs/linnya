@@ -88,6 +88,11 @@ it('creates all nine task columns in one CLI write and completes two submission 
   expect(prerequisites.targetTagId).toBe(layout().tableTagId);
   assert(acceptance.acceptance && status.options);
   const { passedId, rejectedId } = acceptance.acceptance;
+  for (const empty of [[], ['   ']]) {
+    expect(await task(['return', 'row', '1', 'revision', ...empty], 2)).toMatchObject({
+      code: 'invalid_arguments', message: expect.stringContaining('task return'),
+    });
+  }
   const structure = await command(['read', 'structure', table]);
   expect(structure).toMatchObject({
     revision: 1,

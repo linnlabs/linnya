@@ -29,11 +29,12 @@ export function readTaskNotes(
   return db
     .prepare(
       `SELECT action || ':' || row_id || ':' || version AS id, action AS kind,
-    note, created_at AS createdAt FROM (
-      SELECT row_id, version, action, note, created_at FROM base_task_reviews
+    note, created_at AS createdAt, authorLabel FROM (
+      SELECT row_id, version, action, note, created_at, author_label AS authorLabel FROM base_task_reviews
       WHERE table_id=? AND row_id=? AND action IN ('return','approve')
       UNION ALL
-      SELECT row_id, version, action, note, created_at FROM base_task_handoffs
+      SELECT row_id, version, action, note, created_at,
+        coalesce(json_extract(receipt_json,'$.authorLabel'),conversation_id) AS authorLabel FROM base_task_handoffs
       WHERE table_id=? AND row_id=? AND action IN ('submit','release')
     ) WHERE trim(note)<>'' ORDER BY version DESC`
     )

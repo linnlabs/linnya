@@ -42,7 +42,12 @@ export function describeClaim(
   const names = createHandlerNames(db, project);
   const holder = createHolderReader(db, row.containerId)(row.id, owner);
   // 同一对话中的子运行不能替其他执行线交付，只有当前持有者可以直接继续。
-  if (caller && caller.kind !== 'user' && caller.conversationId === owner && caller.line === (holder?.line ?? mainLine))
+  if (
+    caller &&
+    caller.kind !== 'user' &&
+    caller.conversationId === owner &&
+    caller.line === (holder?.line ?? mainLine)
+  )
     return '当前对话已领取此任务，可直接继续执行，无需重复领取。';
   const agent = names.agent(holder?.agentId ?? null);
   const title = names.title(owner);

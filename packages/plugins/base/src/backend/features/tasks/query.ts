@@ -37,14 +37,16 @@ export function taskScope(
   const cache = new Map<string, TaskBindings | null>();
   function bindings(table: string) {
     if (!tables.has(table)) return null;
-    if (!cache.has(table))
-      cache.set(table, taskBindings(readLayout(db, table)));
+    if (!cache.has(table)) cache.set(table, taskBindings(readLayout(db, table)));
     return cache.get(table) ?? null;
   }
   function requireBindings(table: string) {
     const result = bindings(table);
     if (!result)
-      throw new TaskFailure('not_task_table', '本表尚无“任务状态”列。添加该列后，Agent 才能领取任务。');
+      throw new TaskFailure(
+        'not_task_table',
+        '本表尚无“任务状态”列。添加该列后，Agent 才能领取任务。'
+      );
     return result;
   }
   const title = relationTitles(db, records);
@@ -157,7 +159,10 @@ export function queryTasks(
           const layout = readLayout(db, id),
             view = layout.views.find(v => v.id === viewId);
           if (!view || view.invalidReferences?.some(r => r.usage === 'filter'))
-            throw new TaskFailure('view_unavailable', '视图不存在或筛选条件已失效，请核对视图设置。');
+            throw new TaskFailure(
+              'view_unavailable',
+              '视图不存在或筛选条件已失效，请核对视图设置。'
+            );
           viewWhere = compileRecordQuery(layout, id, [], atQueryTime(view.filter)).where;
         }
         const query = {
@@ -217,7 +222,8 @@ export function queryTasks(
                 o => o.id === fieldValue(row, fields.roles.priority)
               ) ?? -1;
             const due = fieldValue(row, fields.roles.due);
-            const hint = mode === 'next' ? ` 查看全文请使用 linnya-base read row ${id} ${row.id}` : '';
+            const hint =
+              mode === 'next' ? ` 查看全文请使用 linnya-base read row ${id} ${row.id}` : '';
             results.push({
               assignmentRank: assigned ? 0 : 1,
               priority: priority < 0 ? Infinity : priority,
@@ -244,7 +250,12 @@ export function queryTasks(
                   ])
                 ),
                 lastReview: review,
-                ...(status === 'review' ? { submissionNote: submitted?.get(row.id) ?? null } : {}),
+                ...(status === 'review'
+                  ? {
+                      submissionNote: submitted?.get(row.id)?.note ?? null,
+                      submissionNoteAuthorLabel: submitted?.get(row.id)?.authorLabel ?? null,
+                    }
+                  : {}),
               },
             });
           }

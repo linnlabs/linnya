@@ -504,7 +504,7 @@ it('passes a release note to the next claimant once, preserves assignment and di
   });
   const take = ['task', 'claim', table, rowId, '5', 'next'];
   const next = await cli(take, 'other', true);
-  expect(next).toMatchObject({ ok: true, result: { releaseNote: note } });
+  expect(next).toMatchObject({ ok: true, result: { releaseNote: note, releaseNoteAuthorLabel:'编辑' } });
   expect(await cli(['task', 'release', table, rowId, '7', 'finish'], 'other', true)).toMatchObject({
     ok: true,
   });
@@ -512,7 +512,7 @@ it('passes a release note to the next claimant once, preserves assignment and di
   expect(later.ok).toBe(true);
   expect(later.result).not.toHaveProperty('releaseNote');
   expect(await cli(take, 'other', true)).toEqual(next);
-  const history = [{ kind: 'release', note }];
+  const history = [{ kind: 'release', note, authorLabel:'编辑' }];
   expect(p.ui({ action: 'notes', table, rowId })).toMatchObject({ result: history });
   expect(await cli(['read', 'row', table, rowId])).toMatchObject({
     result: { taskNotes: history },
@@ -676,4 +676,54 @@ it('lets a person approve or return a synced review without a submission, includ
   expect(ui({ action: 'notes', table, rowId: other })).toMatchObject({
     result: [{ kind: 'submit' }, { kind: 'return' }],
   });
+});
+
+it('returns a submitted task with an attributed Agent note, leaving acceptance to the user', async ({
+  onTestFinished,
+}) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const { table, cli, roles, records } = p;
+  const gate = p.acceptance();
+  const id = p.seed({ [roles.status]: p.todo, [roles.instructions]: '修订' });
+  expect(await cli(['task', 'claim', table, id, '1', 'start'], 'writer')).toMatchObject({
+    ok: true,
+  });
+  expect(await cli(['task', 'claim', table, id, '3', 'repeat'], 'writer')).toMatchObject({
+    code: 'already_claimed',
+    message: expect.stringContaining('当前对话已领取'),
+  });
+  expect(await cli(['task', 'submit', table, id, '3', 'submit', '草稿'], 'writer')).toMatchObject({
+    ok: true,
+    result: { version: 5, authorLabel: 'writer' },
+  });
+  expect(await cli(['task', 'waiting'])).toMatchObject({
+    result: [{ submissionNote: '草稿', submissionNoteAuthorLabel: 'writer' }],
+  });
+  const send = ['task', 'return', table, id, '5', 'revision', '补充出处'];
+  const returned = await cli(send, 'manager', true);
+  expect(returned).toMatchObject({
+    ok: true,
+    result: { version: 6, note: '补充出处', authorLabel: '编辑' },
+  });
+  expect(await cli(send, 'manager', true)).toEqual(returned);
+  expect(await cli([...send.slice(0, -1), '其他意见'], 'manager', true)).toMatchObject({
+    code: 'idempotency_conflict',
+  });
+  expect(records.read(id)?.values[roles.status]).toBe(p.todo);
+  expect(records.read(id)?.values[gate.id]).toBeUndefined();
+  const notes = [
+    { kind: 'return', note: '补充出处', authorLabel: '编辑' },
+    { kind: 'submit', note: '草稿', authorLabel: 'writer' },
+  ];
+  expect(p.ui({ action: 'notes', table, rowId: id })).toMatchObject({ result: notes });
+  expect(await cli(['read', 'row', table, id])).toMatchObject({ result: { taskNotes: notes } });
+  expect(await cli(['task', 'claim', table, id, '6', 'again'], 'writer')).toMatchObject({
+    result: { returnNote: '补充出处', returnNoteAuthorLabel: '编辑' },
+  });
+  const second = p.seed({ [roles.status]: p.review, [gate.id]: gate.passedId });
+  expect(
+    await cli(['task', 'return', table, second, '1', 'revision', '再检查'], 'other')
+  ).toMatchObject({ ok: true });
+  expect(records.read(second)?.values[gate.id]).toBe(gate.passedId);
 });

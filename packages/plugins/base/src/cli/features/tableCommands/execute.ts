@@ -92,7 +92,7 @@ export async function executeBaseCommand(
     const identity = handoffCaller(records);
     if (identity.kind === 'user' || identity.conversationId !== context.conversationId)
       throw new TaskFailure('conversation_required', '任务命令需要宿主提供当前对话。');
-    return identity;
+    return {...identity,executorName:context.externalSender?.name};
   }
   if (command.kind === 'taskAction' && isHumanAction(command.request.action))
     throw new TaskFailure('user_interface_required', '请在界面中修改任务状态或审核任务。');

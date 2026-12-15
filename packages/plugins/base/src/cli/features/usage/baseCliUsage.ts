@@ -37,8 +37,9 @@ task claim TABLE ROW 行version 幂等键
 task release TABLE ROW 行version 幂等键 ["交接说明"]
 task submit TABLE ROW 行version 幂等键 "交付说明"
 task takeover TABLE ROW 行version 幂等键
+task return TABLE ROW 行version 幂等键 "退回意见"
 claim 成功回执的 inputs、outputs 列出依据和产出：文档带 title、locator（workspace:/ 地址，可直接 read_file），表记录带 title、所在 table 和按列名的 fields，单元格内容超过 1000 字截断，完整内容用 read row。claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy、not_claimable（任务待分诊，暂不可领取）；prerequisites_incomplete、output_busy 的说明给出相关行的标题、ID 和当前状态。submit 需要同一对话仍拥有进行中任务；失败码 not_claimant 或 claim_revoked；收到 revision_conflict 时请使用 read row 核对最新内容后再交付。release 由原对话释放，状态回到领取前的那个待办选项，保留指派。可附一句交接说明，下次领取时从 releaseNote 读取。无人领取时不可释放（not_claimed），进行中但无人领取时先核实外部进度，需要在这里接手时由人或获准编辑状态列的 Agent 改回待办。同一对话里，子 Agent 领取的任务只有它自己能 submit 或 release，主 Agent 和其他子 Agent 收到 not_claimant；子 Agent 中途结束或卡住时，主 Agent 用 takeover 接手，回执与 claim 相同，之后由主 Agent 交付或放弃。takeover 只能由主 Agent 调用（否则 main_agent_required），任务已在主 Agent 手上时返回 not_held_by_subagent。幂等键按对话保存，本对话另一个 Agent 用过的键返回 idempotency_conflict，换键重试。
-移回待办、取消、通过、退回这四个任务动作只允许界面上的人执行，Agent 和外部命令调用 task reclaim / approve / return 收到 user_interface_required。人把进行中的任务改到其他状态时，原领取结束，之后 submit 或 release 收到 claim_revoked。版本过期先重新读取；重送原请求须沿用原键、版本和内容。
+Agent 可将待审核任务退回待办，必须填写意见。意见与用户退回保存在同一份审核记录中，Agent 退回不写验收列。移回待办、取消和通过仅限界面用户操作，命令行返回 user_interface_required。人把进行中的任务改到其他状态时，原领取结束，之后 submit 或 release 收到 claim_revoked。版本过期先重新读取；重送原请求须沿用原键、版本和内容。
 添加任务状态列（task_status）后即可领取和交付。${statusSync}
 登记时省略状态优先取首个待分诊选项，没有时取首个待办选项。进行中类别内换选项保留领取，离开时在同一事务中结束领取。同一对话也须由领取的执行线操作。其他对话已领取的记录仅可修改任务说明和普通列（否则返回 already_claimed）。read row 对活动任务返回 taskNotes。
 read structure 的 agentLockedColumns 列出禁止 Agent 编辑的列。setting 表示用户关闭权限，acceptance 表示验收列。写值、改名、改类型、改选项、改格式、删除、撤回均返回 agent_edit_disabled（带 fieldId）。新增和复制时请留空。
@@ -63,7 +64,7 @@ read column-preview TABLE FIELD 目标列类型 [--tag 标签ID]
 structure column-add TABLE 布局revision --file conversation:/column.json [--allow-similar]
 column.json 是一列的规格对象，回执给 columnId、changeId 和新 revision；要一次建多列，写成 1–100 个规格的数组，整批在一次事务里建完、只升一次 revision，回执的 columns 按文件顺序给出每列的 columnId 和 name。任一列失败整批不建，说明以“第 N 列「名称」”开头，改那一项后用原 revision 整批重送。同批新列不可互相引用（位置锚点、生成依据），如需引用请分批创建。--allow-similar 对整批生效。
 一条命令添加全部任务列时，column.json 写入 [{"type":"task_status"},{"type":"task_assignee"},{"type":"task_priority"},{"type":"task_due"},{"type":"task_brief"},{"type":"task_inputs"},{"type":"task_outputs"},{"type":"task_prerequisites"},{"type":"task_acceptance"}]。
-依次为任务状态、负责人、优先级、截止日期、任务说明、依据、产出、前置任务和验收。每种最多一列（duplicate_task_column），可省略 name 和 options。默认状态为待分诊、待办、进行中、待审核、已完成、已取消。前置任务指向本表，依据和产出默认不限目标。Agent 可创建空验收列，通过、退回和重新交付时分别自动写入通过、未通过和空值。验收列的 options 只能是两个名称，依次表示通过、未通过；省略时名为通过、未通过。
+依次为任务状态、负责人、优先级、截止日期、任务说明、依据、产出、前置任务和验收。每种最多一列（duplicate_task_column），可省略 name 和 options。默认状态为待分诊、待办、进行中、待审核、已完成、已取消。前置任务指向本表，依据和产出默认不限目标。Agent 可创建空验收列，用户通过或退回时分别写入通过或未通过，重新交付时清空。验收列的 options 只能是两个名称，依次表示通过、未通过；省略时名为通过、未通过。
 structure column-duplicate TABLE FIELD 布局revision VIEW [--tag 标签ID] [--allow-similar]
 复制字段定义、格式、生成设置与所有活动行的值，返回可整体撤回的 changeId。自动编号列的副本不照抄号码，按表里现在的行序从 1 重新编号。目标视图在来源列右侧插入，其他视图末尾追加；不会触发生成。任务列的副本为普通列。
 structure column-format TABLE FIELD 布局revision --file conversation:/format.json
