@@ -36,6 +36,7 @@ import {
   resolveCanvasPrefetchViewport,
 } from '../functions/quantizeCanvasRasterRegions';
 import { canvasUserMessage } from '../features/localization';
+import { CANVAS_CARD_FACE_STYLE_VERSION } from '../features/cardRendering';
 
 const NO_EXTERNAL_CONTENT = { scope: '', revision: '' };
 const IDLE_ATLAS_SHRINK_MS = 1500;
@@ -195,7 +196,8 @@ class CanvasRasterPresentation {
         dpr: pixelRatio,
         material: 'body',
         lod: 0,
-        font: `${frame.font}/14/1.58/v2`,
+        font: `${frame.font}/14/1.58`,
+        style: CANVAS_CARD_FACE_STYLE_VERSION,
         uiScale: 1,
       }) + content;
     const baseKey = `${base}${external.scope}:${external.revision}`;

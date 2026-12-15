@@ -29,6 +29,17 @@ vi.mock('../../capabilities/textRasterization', async importOriginal => {
   };
   return { ...actual, createHtmlCardRasterizer: () => rasterizer };
 });
+// 卡面样式摘要由构建期样式内容决定；用例改它来模拟“应用升级后卡面样式变了”。
+const cardFaceStyle = vi.hoisted(() => ({ version: 'style-a' }));
+vi.mock('../../features/cardRendering', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../features/cardRendering')>();
+  return {
+    ...actual,
+    get CANVAS_CARD_FACE_STYLE_VERSION() {
+      return cardFaceStyle.version;
+    },
+  };
+});
 
 const source = { kind: 'user', conversationId: null, runId: null };
 const common = {
@@ -184,6 +195,7 @@ async function rememberFirstVisit() {
 }
 
 afterEach(() => {
+  cardFaceStyle.version = 'style-a';
   for (const view of opened.splice(0)) view.raster.dispose();
   document.body.replaceChildren();
 });
@@ -402,4 +414,40 @@ it('切回画布时无外部引用的自包含文字卡在内容与档位一致�
   expect(noteInstalls).toHaveLength(1);
   expect(noteInstalls[0]?.key).not.toBe('remembered');
   expect(visit2.raster.readStats().completed).toBe(1); // 仅 report 需要重新光栅
+});
+
+it.each([
+  { change: '卡面样式没变', next: 'style-a', reused: true },
+  { change: '卡面样式更新了', next: 'style-b', reused: false },
+])('切回画布时$change：自包含文字卡按样式身份决定直接复用还是重新出图', async ({ next, reused }) => {
+  const first = createMemory(null);
+  track(open({ memory: first.memory })).raster.refresh();
+  await vi.waitFor(() => expect(first.settled.has(note.id)).toBe(true));
+  const stamp = first.settled.get(note.id);
+  if (!stamp) throw new Error('missing stamp');
+
+  cardFaceStyle.version = next;
+  let available = true;
+  const again: CanvasRasterMemory = {
+    ready: Promise.resolve(),
+    connect() {},
+    remembers: id => id === note.id && available,
+    // 与真实卡面记忆一致：出图环境身份（base）对不上的记录不给出。
+    recall(id, base, authorized) {
+      if (id !== note.id || !available || base !== stamp.base) return null;
+      if (!authorized) return 'pending';
+      available = false;
+      return { bitmap: { width: 280, height: 180, close() {} }, portable: stamp.portable, scale: stamp.scale };
+    },
+    forget() {},
+    dismiss() {},
+    settled() {},
+    disconnect() {},
+  };
+  const view = track(open({ memory: again }));
+  view.raster.refresh();
+  await vi.waitFor(() => expect(view.installs.some(item => item.id === note.id)).toBe(true));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  // 文档卡每次都重新出图；文字卡只在样式变了时才多出一张。
+  expect(view.raster.readStats().completed).toBe(reused ? 1 : 2);
 });
