@@ -7,7 +7,7 @@ import {
 
 // 只变更新发行的授权清单，旧会话里的工具名、来源和结果全部保持原样。
 vi.mock('../knowledge/plugin.json', async importOriginal => {
-  const { default: manifest } = await importOriginal<typeof import('../knowledge/plugin.json')>();
+  const { default: manifest } = await importOriginal<{ default: typeof import('../knowledge/plugin.json') }>();
   return { default: { ...manifest, coreAgentTools: manifest.coreAgentTools.filter(tool => tool.name !== 'knowledge_search') } };
 });
 

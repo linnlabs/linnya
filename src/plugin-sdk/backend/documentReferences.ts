@@ -45,4 +45,5 @@ export function createDocumentReferenceMarkdownRuntime(db: Pick<PluginSqliteData
   return { ...runtime, dispose() { runtime.dispose(); scopes.delete(runtime); } };
 }
 
+export type { DocumentReferenceMarkdownRuntime } from '@linnya/plugin-host-contract/backend/documentReferences';
 export { ReferenceMarkdownError as DocumentReferenceMarkdownError } from 'src/domains/document-references';

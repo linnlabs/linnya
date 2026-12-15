@@ -1,0 +1,3 @@
+# Plugin integration vue-tsc debt baseline (packages/plugins/tsconfig.json)
+# This count may only decrease. See docs/development/build-and-test.md.
+Total errors: 0

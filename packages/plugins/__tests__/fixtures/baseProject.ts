@@ -1,3 +1,5 @@
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
+import { adaptDocumentTypeBackendDatabase, documentHookConnection } from 'src/app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
 import { ensureBuiltinBackendPluginsRegistered } from 'src/app-hosts/linnya/plugin-registry/builtin';
 import {
   registerDocumentTypeBackendHook,
@@ -29,12 +31,15 @@ export async function baseWorkspace(path = ':memory:', schemaVersion?: number, h
   const plugin = createBaseBackendPlugin();
   databaseService.initialize({
     lifecycleBootstrap(db) {
+      const migrationDb = adaptPluginMigrationDatabase(db);
       for (const migration of plugin.pluginMigrations ?? []) {
-        if (schemaVersion === undefined || migration.version <= schemaVersion) migration.up(db);
+        if (schemaVersion === undefined || migration.version <= schemaVersion) migration.up(migrationDb);
       }
     },
   });
   const db = databaseService.getDb();
+  // 让投影和语义记录按文档钩子的窄合同读取，原连接仅供宿主和测试数据准备使用。
+  const hookDb = adaptDocumentTypeBackendDatabase(db);
   const workspaceService = new WorkspaceService(db);
   const context = { databaseService, workspaceService };
   const projectId = createProjectLifecycle(db).create({ name: '供应商' });
@@ -50,7 +55,7 @@ export async function baseWorkspace(path = ':memory:', schemaVersion?: number, h
         formatVersion: 1,
         views: [],
         ...(!historical && {
-          tableTagId: createSemanticRecordPort(db, projectId).readOwnedTagId(node.id),
+          tableTagId: createSemanticRecordPort(hookDb, projectId).readOwnedTagId(node.id),
         }),
       })
     );
@@ -64,6 +69,7 @@ export async function baseWorkspace(path = ':memory:', schemaVersion?: number, h
     otherId = other.documentId;
   return {
     db,
+    hookDb,
     context,
     projectId,
     tableId,
@@ -84,7 +90,9 @@ export async function baseProject() {
     documents: [tableId, otherId].map(id => ({ id, revision: 1, inTrash: false, container: true })),
   });
   const open: OpenBaseRecords = scope => {
-    if (scope.projectId !== projectId || scope.db !== db) throw new Error('项目未绑定');
+    // 预览和文档钩子分别传入原连接和 Host 适配器，校验它们是否指向同一项目连接。
+    const connection = documentHookConnection(scope.db) ?? scope.db;
+    if (scope.projectId !== projectId || connection !== db) throw new Error('项目未绑定');
     return { records, optionsFor: () => [{ id: 'open', label: '待核实' }] };
   };
   editLayout(db, projectId, tableId, 0, {

@@ -1,3 +1,5 @@
+import { canvasRendererIntegration } from './fixtures/canvasRendererIntegration';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -29,7 +31,7 @@ import { clearBackendRendererIntegrationPortForTesting, installBackendRendererIn
 let root: string, appDataRoot: string, workspaceRoot: string, filename: string, projectId: string, caseDirectory: string;
 let database: Database.Database;
 let runtime: ReturnType<typeof createCanvasDocumentRuntime>;
-let publishPluginRendererPush: ReturnType<typeof vi.fn>;
+const publishPluginRendererPush = vi.fn(() => { expect(database.inTransaction).toBe(false); });
 const text = (value: string) => ({ op: 'addText', width: 240, height: 120, content: createCanvasPlainTextDocument(value) });
 const image = (assetId: string) => ({ op: 'addImage', width: 240, height: 120, data: { assetId, caption: '', alt: '', crop: null } });
 function viewIdFor(documentId: string): string { return `view:${documentId}`; }
@@ -63,13 +65,12 @@ beforeEach(async () => {
   // Windows runner 上刷盘与扫毒把这一步拖过 10 秒钩子上限；文件库仍保留，关库重开的用例要用到。
   database = new Database(filename); configureSqliteConnection(database);
   for (const ddl of [...CORE_SCHEMAS, ...WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS, ...DOCUMENT_REFERENCE_SCHEMAS, ...CONVERSATION_SCHEMAS, ...ASSET_LEDGER_SCHEMAS]) database.exec(ddl);
-  for (const migration of canvasPluginMigrations) migration.up(database);
+  const migrationDb = adaptPluginMigrationDatabase(database);
+  for (const migration of canvasPluginMigrations) migration.up(migrationDb);
   installPluginHostTestRuntime({ installedPluginIds: ['platform', 'canvas'], enabledPluginIds: ['platform', 'canvas'] });
   backendPluginRegistry.register(platformBackendPlugin); backendPluginRegistry.register(createCanvasBackendPlugin(), { allowPluginCli: true });
-  publishPluginRendererPush = vi.fn(() => { expect(database.inTransaction).toBe(false); });
-  installBackendRendererIntegrationPort({
-    publishTranscriptionProgress: vi.fn(), publishWorkspaceMutation: vi.fn(), publishPluginRendererPush, publishTodosChanged: vi.fn(), publishModelsChanged: vi.fn(), publishConversationActivityChanged: vi.fn(), publishPluginsChanged: vi.fn(),
-  });
+  publishPluginRendererPush.mockClear();
+  installBackendRendererIntegrationPort(canvasRendererIntegration(publishPluginRendererPush));
   projectId = createProjectLifecycle(database).create({ name: '历史集成' });
   runtime = createCanvasDocumentRuntime(database);
 });
@@ -104,7 +105,7 @@ it('keeps copied managed image bytes after the source canvas is removed, restart
   runtime.dispose(); database.close(); database = new Database(filename); configureSqliteConnection(database); runtime = createCanvasDocumentRuntime(database);
   runtime.read(destination, projectId, viewIdFor(destination));
   const { storeId } = ensureManagedImageStoreBinding({ db: database });
-  await collectOrphanManagedImageAssets({ db: database, appDataRoot, workspaceRoot, storeId, createdBeforeMs: Date.now() + 1, logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } });
+  await collectOrphanManagedImageAssets({ db: database, appDataRoot, storeId, createdBeforeMs: Date.now() + 1, logger: { warn: vi.fn() } });
   await restore(destination, target.versionId);
   expect(await images().readOwnedImage({ documentId: destination, assetId: asset.assetId })).toMatchObject({ dataUri: `data:image/png;base64,${bytes.toString('base64')}` });
   runtime.undo({ documentId: destination, viewId: viewIdFor(destination), requestId: 'undo-image-restore', direction: 'undo' }); expect(runtime.read(destination).elements).toEqual([]);

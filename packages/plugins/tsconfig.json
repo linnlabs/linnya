@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "lib": ["ES2024", "DOM", "DOM.Iterable"]
+  },
+  "include": [
+    "__tests__/**/*.ts",
+    "__tests__/**/*.tsx",
+    "__tests__/**/*.mts",
+    "__tests__/**/*.cts",
+    "../../src/**/*.d.ts",
+    "../../apps/renderer/env.d.ts",
+    "../../apps/renderer/types/*.d.ts",
+    "../../apps/renderer/shims-vue.d.ts"
+  ]
+}

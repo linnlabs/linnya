@@ -27,7 +27,7 @@ it.each(['novel', 'research'] as const)(
     const result = projectManagement(
       p.db,
       p.projectId,
-      createSemanticRecordPort(p.db, p.projectId)
+      createSemanticRecordPort(p.hookDb, p.projectId)
     );
     // 任务表不放示例：新项目里没有可领的任务，Agent 不会先领走一条假任务。
     expect(result.tasks).toEqual([]);

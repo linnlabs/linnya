@@ -57,7 +57,7 @@ export class PluginMigrationRunner {
 
     const appliedVersions: number[] = [];
     let toVersion = fromVersion;
-    const migrationDb = this.createMigrationDatabase();
+    const migrationDb = adaptPluginMigrationDatabase(this.db);
 
     const runPending = createWorkspaceWriteTransaction(this.db, () => {
       for (const migration of pending) {
@@ -125,22 +125,23 @@ export class PluginMigrationRunner {
       `)
       .run(currentVersion, pluginId, currentVersion);
   }
+}
 
-  private createMigrationDatabase(): PluginMigrationDatabase {
-    return {
-      exec: (sql: string) => {
-        this.db.exec(sql);
-      },
-      prepare: (sql: string): PluginMigrationStatement => {
-        const statement = this.db.prepare(sql);
-        return {
-          get: (...params: unknown[]) => statement.get(...params),
-          all: (...params: unknown[]) => statement.all(...params),
-          run: (...params: unknown[]) => statement.run(...params),
-        };
-      },
-    };
-  }
+/** 集成测试和正式升级必须交给迁移相同的数据库能力，避免迁移依赖原生连接的额外方法。 */
+export function adaptPluginMigrationDatabase(db: Database.Database): PluginMigrationDatabase {
+  return {
+    exec: (sql: string) => {
+      db.exec(sql);
+    },
+    prepare: (sql: string): PluginMigrationStatement => {
+      const statement = db.prepare(sql);
+      return {
+        get: (...params: unknown[]) => statement.get(...params),
+        all: (...params: unknown[]) => statement.all(...params),
+        run: (...params: unknown[]) => statement.run(...params),
+      };
+    },
+  };
 }
 
 function normalizeDeclaredMigrations(

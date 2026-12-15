@@ -5,7 +5,7 @@ import { decisionPluginCli } from './features/decision-cli/orchestration/prepare
 import { decisionMigrations } from './features/decision-record/persistence/migrations';
 import { decisionToolManifest } from './toolManifest';
 
-export const backendPlugin: PluginBackendContribution = {
+export const backendPlugin = {
   meta: decisionPluginMeta,
   agentDefinitions: [decisionAgent],
   toolClasses: decisionToolManifest.classes,
@@ -18,4 +18,4 @@ export const backendPlugin: PluginBackendContribution = {
   }],
   ownedTables: decisionManifest.ownedTables,
   pluginMigrations: decisionMigrations,
-};
+} satisfies PluginBackendContribution;

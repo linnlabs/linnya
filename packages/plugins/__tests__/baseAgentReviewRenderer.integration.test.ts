@@ -48,7 +48,8 @@ function fixtureReviewPort(
         window: { kind: 'range', start: 0, limit: Math.max(1, await source.count(query)) },
       });
       const visible = (window?.rows ?? []).map(row => byId.get(row.rowId))
-        .filter(record => record !== undefined && record.kind !== 'deleted');
+        .filter(record => record !== undefined)
+        .filter(record => record.kind !== 'deleted');
       const visibleIds = new Set(visible.map(record => record.rowId));
       const page = [...visible, ...records.filter(record => !visibleIds.has(record.rowId))]
         .slice(offset, offset + REVIEW_PAGE_SIZE);

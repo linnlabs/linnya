@@ -12,6 +12,7 @@ import { claimEndNotice } from '../base/src/shared/features/tasks/claimEndNotice
 import { moveBoardCard } from '../base/src/backend/features/gridOperations/moveBoardCard';
 import { dispatchRecordClaimRevocation } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
 import { latestPageReviews } from '../base/src/backend/features/tasks/reviews';
+import { mainLine } from '../base/src/backend/features/tasks/functions/taskRules';
 import { withActionActor } from 'src/domains/action-ledger';
 import { baseWorkspace } from './fixtures/baseProject';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
@@ -254,7 +255,7 @@ it('preserves the inactivity timestamp when the owning conversation lists its ta
   const time = records.read(active)?.lastActivityAt;
   assert(typeof time === 'number');
   vi.useFakeTimers({ toFake: ['Date'] });
-  onTestFinished(() => vi.useRealTimers());
+  onTestFinished(() => { vi.useRealTimers(); });
   vi.setSystemTime(time + 90 * 60_000);
   expect(await cli(['task', 'mine'])).toMatchObject({
     result: [{ rowId: active, claimedByConversationId: 'editor', lastActivityAt: time }],
@@ -399,17 +400,17 @@ it('serializes competing task commands, rolls back a rejected host claim, and ke
     key,
     ...(note ? [note] : []),
   ];
-  // 即使插件收到了对话字符串，Core 缺少真实调用者也会拒绝。验证先写的状态和幂等回执一起回滚。
+  // 给足插件侧身份，只让宿主因缺少真实调用者拒绝领取。失败后待办状态和幂等键都要可复用。
   expect(() =>
     actOnTask(
       p.db,
       p.projectId,
       p.rowsFor(p.db, p.projectId).access,
       table,
-      { kind: 'agent', conversationId: 'candidate-a' },
+      { kind: 'agent', conversationId: 'candidate-a', line: mainLine },
       { action: 'claim', rowId: row, revision: 1, key: 'first', note: '' }
     )
-  ).toThrow('对话');
+  ).toThrow('宿主未能登记对话领取者');
   expect(records.read(row)).toMatchObject({
     revision: 1,
     claimedByConversationId: null,

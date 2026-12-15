@@ -1,3 +1,4 @@
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { toolRegistry } from 'src/app-hosts/linnya/adapters/tools/toolRegistry';
 import { replacePluginSkillSourceRoots } from 'src/features/skills/pluginSkillSources';
 import { invalidateSkillCache } from 'src/features/skills/discovery';
@@ -52,7 +53,7 @@ const scope = { question: '核对两个合成课程的到达时间、费用和�
 class CliBridgeFixture extends BaseTool {
   readonly name = 'shell';
   readonly description = 'CLI transport fixture';
-  readonly parameters = { type: 'object' as const, properties: { operation: { type: 'string' as const } }, required: ['operation'] };
+  readonly parameters = { type: 'object' as const, properties: { operation: { type: 'string' as const, description: 'Prepare or receive a research job' } }, required: ['operation'] };
   async run(args: Record<string, unknown>, context: ToolContext) {
     const argv = args.operation === 'prepare'
       ? ['research', 'prepare', decisionId, '--expected-revision', '1', '--input', 'scope.json']
@@ -124,7 +125,8 @@ async function seed() {
   writeFileSync(join(directory, 'scope.json'), JSON.stringify(scope));
   projectId = createProjectLifecycle(fixture.db).create({ name: 'Managed decision research' });
   await fixture.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
-  for (const migration of decisionMigrations) migration.up(fixture.db);
+  const migrationDb = adaptPluginMigrationDatabase(fixture.db);
+  for (const migration of decisionMigrations) migration.up(migrationDb);
   const record = executeDecisionCommand({ kind: 'create', model: {
     title: '课程选择', question: '选一门可赶到的课',
     inputs: [{ quantityType: 'other', id: 'end', label: '下班时间', kind: 'fact', value: '18:00', origin: '用户', status: 'available' }],
@@ -138,7 +140,6 @@ async function seed() {
 async function start() {
   await fixture.flow.next({ conversation_id: conversationId, project_id: projectId,
     new_events: [{ type: 'user_input', content: '核对课程后再给建议', source: 'user', timestamp: 1 }],
-    selected_agent_id: 'decision_agent',
     options: { promptKey: 'decision_agent', model_id: 'scripted-test-model', reasoning_effort: 'low', project_metadata: { id: projectId } },
   }, () => {});
 }
@@ -265,7 +266,10 @@ describe('decision -> full research -> leaf reviews -> version-bound delivery', 
     expect(await view()).toMatchObject({ status: 'cancelled' });
     const job = createResearchJobRepository(fixture.db, projectId).read(requestId);
     expect(job.delivery).toBeUndefined();
-    expect((await fixture.runtime.supervisor.list({ conversationId, includeChildren: true })).runs.every(run => run.status === 'completed' || run.status === 'cancelled')).toBe(true);
+    // 会话查询本身就包含后代。先核对评审确实在结果里，以免空列表或仅根运行也能通过 every。
+    const { runs } = await fixture.runtime.supervisor.list({ conversationId });
+    expect(runs.find(run => run.agentSpecId === 'research_source_review_v1')?.status).toBe('cancelled');
+    expect(runs.every(run => run.status === 'completed' || run.status === 'cancelled')).toBe(true);
     expect(await (await createChildRunDeliveryReader({ hostContext: context(), conversationId, projectId, signal: new AbortController().signal })).observeDocument('workspace:/draft.md')).toMatchObject({ versionNumber: 1 });
   });
   it('委派目录和执行同时限制：决策只能调用完整研究，研究不能调用自身，叶子无委派工具', async () => {
@@ -285,7 +289,7 @@ describe('decision -> full research -> leaf reviews -> version-bound delivery', 
     const events = (await fixture.eventStore.readEvents(conversationId, { limit: 1000 })).events;
     const rejected = events.find(event => event.type === 'tool_output' && event.tool_call_id === 'invalid-scope');
     expect(rejected).toMatchObject({ status: 'error' });
-    expect((await fixture.runtime.supervisor.list({ conversationId, includeChildren: true })).runs).toHaveLength(1);
+    expect((await fixture.runtime.supervisor.list({ conversationId })).runs).toHaveLength(1);
     expect(createResearchJobRepository(fixture.db, projectId).list(decisionId)).toHaveLength(0);
   });
 
@@ -299,7 +303,7 @@ describe('decision -> full research -> leaf reviews -> version-bound delivery', 
     expect(events.find(event => event.type === 'tool_output' && event.tool_call_id === 'prepare-rejected'))
       .toMatchObject({ status: 'error', error: expect.stringContaining(materialState === 'missing' ? 'decision.not_found' : 'decision.invalid_model') });
     expect(createResearchJobRepository(fixture.db, projectId).list(decisionId)).toHaveLength(0);
-    expect((await fixture.runtime.supervisor.list({ conversationId, includeChildren: true })).runs).toHaveLength(1);
+    expect((await fixture.runtime.supervisor.list({ conversationId })).runs).toHaveLength(1);
   });
 
 });

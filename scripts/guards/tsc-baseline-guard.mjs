@@ -19,7 +19,7 @@ const explicitLogPath = explicitLogFileArg
 
 /**
  * 每个项目各有一份只降不升的错误总数基线。根项目覆盖迁移期的 aggregate graph；
- * Renderer 用 vue-tsc 的独立 profile，才能看到 .vue 文件里的类型错误。
+ * Renderer 和插件集成测试都需要 vue-tsc 才能检查实际组件的 props。
  */
 const PROJECTS = [
   {
@@ -40,6 +40,13 @@ const PROJECTS = [
     bin: 'vue-tsc',
     tsconfig: 'apps/renderer/tsconfig.json',
     baseline: '.baseline/renderer-typescript-errors.txt',
+  },
+  {
+    key: 'plugin-tests',
+    label: '插件集成测试 vue-tsc',
+    bin: 'vue-tsc',
+    tsconfig: 'packages/plugins/tsconfig.json',
+    baseline: '.baseline/plugin-tests-typescript-errors.txt',
   },
 ];
 

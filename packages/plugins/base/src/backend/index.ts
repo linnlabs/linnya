@@ -31,10 +31,11 @@ import {
   baseColumnChangeMigration,
 } from './features/baseDocument/migration';
 
+// 通用贡献只要求文档钩子摘要。校验合同的同时保留工厂实际返回的读写能力，供集成调用方检查。
 export function createBaseBackendPlugin(
   open: OpenBaseRecords = openBaseRecords,
   submit: typeof submitPluginGeneration = submitPluginGeneration
-): PluginBackendContribution {
+): PluginBackendContribution<ReturnType<typeof createBaseDocumentHook>> {
   const rowsFor = createBaseRows(open);
   const logger = new Logger('BaseGeneration');
   const batches = generationBatches(submit, containerId => {
