@@ -53,7 +53,7 @@ export const TASK_MESSAGES_ZH = {
   'base.grid.task.cancel': '取消',
   'base.grid.task.back': '返回',
   'base.grid.task.returnNoteLabel': '退回意见',
-  'base.grid.task.returnNotePlaceholder': '可填写退回原因或修改要求。',
+  'base.grid.task.returnNotePlaceholder': '写下退回原因或修改要求。',
   'base.grid.task.returnNoteHint': '下一位领取任务的 Agent 将收到退回意见。',
   'base.grid.task.returnConfirm': '确认退回',
   'base.grid.task.claimedByOtherConflict': '{claimant} 已先行处理此任务：{reason}',
