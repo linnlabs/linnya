@@ -17,7 +17,9 @@ export function createHandlerNames(db: PluginSqliteDatabasePort, project: string
   function agentName(agentId: string | null) {
     if (!agentId) return null;
     agents ??= listProjectAgents(project);
-    return agents.find(a => a.id === agentId)?.displayName ?? null;
+    // 宿主目录在名称和说明均为空时展示 ID。它可供定位，但不能作为真实署名保存。
+    const name = agents.find(a => a.id === agentId)?.displayName;
+    return name && name !== agentId ? name : null;
   }
   return {
     agentName,

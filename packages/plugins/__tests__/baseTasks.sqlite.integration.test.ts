@@ -354,7 +354,7 @@ it('serializes competing task commands, rolls back a rejected host claim, and ke
     })
   ).toMatchObject({ ok: true });
   const back = await cli(fields('claim', read().revision, 'second'), winner);
-  expect(back).toMatchObject({ ok: true, result: { returnNote: '请补原始出处' } });
+  expect(back).toMatchObject({ ok: true, result: { returnNote: '请补原始出处', returnNoteAuthorLabel: '用户' } });
   const second = fields('submit', read().revision, 'resubmit', '原始出处已补齐');
   const sent = await cli(second, winner);
   expect(sent.ok).toBe(true);
@@ -440,8 +440,11 @@ it('matches a named assignee using the registered agent of the current run', asy
   };
   expect(gridTasks.revocationProject(edit)).toBe(p.projectId);
   expect(
-    await p.cli(['task', 'release', p.table, row, String(edit.expectedVersion), 'pause'], 'owner')
-  ).toMatchObject({ ok: true });
+    await p.cli(['task', 'release', p.table, row, String(edit.expectedVersion), 'pause', '下次继续'], 'owner')
+  ).toMatchObject({ ok: true, result: { authorLabel: name } });
+  expect(p.ui({ action: 'notes', table: p.table, rowId: row })).toMatchObject({
+    result: [{ kind: 'release', authorKind: 'agent', authorLabel: name }],
+  });
   const released = await p.rowsFor(p.db, p.projectId, true).source.readWindow({
     containerId: p.table,
     sorts: [],
@@ -452,6 +455,15 @@ it('matches a named assignee using the registered agent of the current run', asy
   expect(
     gridTasks.revocationProject({ ...edit, expectedVersion: released.rows[0].version })
   ).toBeUndefined();
+  // 没有名称或说明时，目录会把 ID 作为显示名，不应把这个占位值写成署名。
+  list.mockReturnValue([{ id: 'default', displayName: 'default', assignable: true }]);
+  const review = p.seed({ [p.roles.status]: p.review });
+  expect(await p.cli(['task', 'return', p.table, review, '1', 'check', '补充资料'], 'owner')).toMatchObject({
+    result: { authorLabel: 'owner' },
+  });
+  expect(p.ui({ action: 'notes', table: p.table, rowId: review })).toMatchObject({
+    result: [{ kind: 'return', authorKind: 'agent', authorLabel: null }],
+  });
 });
 
 it('summarizes active project tables and uses the task inbox for its badge', async ({

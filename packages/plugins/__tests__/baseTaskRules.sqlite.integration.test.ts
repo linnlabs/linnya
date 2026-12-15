@@ -515,7 +515,7 @@ it('passes a release note to the next claimant once, preserves assignment and di
   expect(later.ok).toBe(true);
   expect(later.result).not.toHaveProperty('releaseNote');
   expect(await cli(take, 'other', true)).toEqual(next);
-  const history = [{ kind: 'release', note, authorLabel:'编辑' }];
+  const history = [{ kind: 'release', note, authorKind: 'agent', authorLabel: '编辑' }];
   expect(p.ui({ action: 'notes', table, rowId })).toMatchObject({ result: history });
   expect(await cli(['read', 'row', table, rowId])).toMatchObject({
     result: { taskNotes: history },
@@ -739,6 +739,26 @@ it('returns a submitted task with an attributed Agent note, leaving acceptance t
   const claimed = await cli(claim);
   expect(claimed).toMatchObject({ result: { returnNoteAuthorLabel: 'other' } });
   expect(await cli(claim)).toEqual(claimed);
+});
+
+it('keeps an unsigned release anonymous in history while the next claimant can trace it', async ({
+  onTestFinished,
+}) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const { table, cli, db } = p;
+  const rowId = p.seed({ [p.roles.status]: p.todo });
+  await cli(['task', 'claim', table, rowId, '1', 'claim'], 'previous');
+  await cli(['task', 'release', table, rowId, '3', 'release', '明天继续'], 'previous');
+  db.prepare(`UPDATE base_task_handoffs SET receipt_json = json_remove(receipt_json, '$.authorLabel')
+    WHERE row_id=? AND action='release'`).run(rowId);
+  expect(p.ui({ action: 'notes', table, rowId })).toMatchObject({
+    result: [{ kind: 'release', authorKind: 'agent', authorLabel: null }],
+  });
+  const claim = ['task', 'claim', table, rowId, '5', 'next'];
+  const next = await cli(claim);
+  expect(next).toMatchObject({ result: { releaseNote: '明天继续', releaseNoteAuthorLabel: 'previous' } });
+  expect(await cli(claim)).toEqual(next);
 });
 
 it('keeps external names and only uses a legacy handoff conversation as a CLI label', async ({
