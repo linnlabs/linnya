@@ -8,7 +8,7 @@
 
 import { EventEmitter } from 'node:events';
 import { transferableAbortController } from 'node:util';
-import { Worker } from 'node:worker_threads';
+import { createDiagnosticOutputWorker } from './diagnosticOutputWorker';
 import { v4 as uuidv4 } from 'uuid';
 
 import { Logger } from '../../shared/logger';
@@ -106,10 +106,7 @@ export class AudioProcessingQueue extends EventEmitter {
     readonly emitter: EventEmitter;
   }): void {
     try {
-      // App Server 的 stdout 专用于控制协议。解码器及其依赖的输出必须走诊断流。
-      const worker = new Worker(input.workerScript, { stdout: true, stderr: true });
-      worker.stdout?.pipe(process.stderr, { end: false });
-      worker.stderr?.pipe(process.stderr, { end: false });
+      const worker = createDiagnosticOutputWorker(input.workerScript);
       const controller = transferableAbortController();
       const owned: OwnedAudioWorker = {
         id: input.taskId,

@@ -12,7 +12,8 @@
 
 import type { WorkerHostRequestHandler } from '@linnya/plugin-host-contract/backend/worker/requests';
 import { createWorkerHostRequestSession } from './orchestration/createWorkerHostRequestSession';
-import { Worker } from 'worker_threads';
+import type { Worker } from 'node:worker_threads';
+import { createDiagnosticOutputWorker } from './diagnosticOutputWorker';
 import { EventEmitter } from 'events';
 import { calculateOptimalConcurrency } from './concurrency';
 import { readDiagnosticLogEnvelope } from '../../shared/logging';
@@ -178,7 +179,7 @@ export class WorkerThreadQueue<TPayload extends object> extends EventEmitter {
     this.emit('taskStarted', job);
 
     try {
-      const worker = new Worker(this.workerScript, {
+      const worker = createDiagnosticOutputWorker(this.workerScript, {
         workerData: {
           ...job.data,
           ...(this.hostData ? { [WORKER_HOST_DATA_KEY]: this.hostData } : {}),
@@ -187,13 +188,7 @@ export class WorkerThreadQueue<TPayload extends object> extends EventEmitter {
         },
         // 现有 Audio 等调用者保留原环境；插件队列由 Host 显式冻结最小环境。
         env: this.workerEnvironment ?? process.env,
-        // App Server 的 stdout 是控制协议。Worker/依赖的 console 只能走诊断流。
-        stdout: true,
-        stderr: true,
       });
-
-      worker.stdout?.pipe(process.stderr, { end: false });
-      worker.stderr?.pipe(process.stderr, { end: false });
       this.workers.push(worker);
       this.workerJobMap.set(job.id, worker);
 
