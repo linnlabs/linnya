@@ -278,8 +278,15 @@ export async function executeBaseCommand(
   }
   if (command.kind === 'layout') {
     const layout = readLayout(db, table);
-    const columns = layout.columns.map(column => column.taskRole === 'status'
-      ? {...column, options: toTaskOptions(column.options ?? [], column.unclaimableOptionIds)} : column);
+    // 与默认网格和 read rows 使用同一个视图顺序。隐藏列也属于表结构，按绑定顺序列在末尾。
+    const visible = viewProjection(layout).columns;
+    const visibleIds = new Set(visible.map(column => column.columnId));
+    const hidden = layout.columns.filter(column => !visibleIds.has(column.columnId));
+    const columns = [...visible, ...hidden].map(column =>
+      column.taskRole === 'status'
+        ? { ...column, options: toTaskOptions(column.options ?? [], column.unclaimableOptionIds) }
+        : column
+    );
     return { ok: true as const, result: { tableId: table, ...layout, columns, ...describeAgentRules(layout) } };
   }
   if (

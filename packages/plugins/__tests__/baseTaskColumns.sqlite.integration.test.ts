@@ -84,6 +84,30 @@ it('resolves a column name before checking permissions, previewing and committin
   });
 });
 
+it('reports bulk-created columns in grid order without dropping hidden fields', async ({
+  onTestFinished,
+}) => {
+  const p = await fixture();
+  onTestFinished(p.close);
+  const { table, command, revision, layout } = p;
+  await p.add([{ type: 'text', name: '标题' }, { type: 'text', name: '内部编号' }]);
+  const [title, hidden] = layout().columns;
+  await command(['structure', 'view-add', table, revision(), '--file', p.locator], {
+    id: 'grid', name: '表格', type: 'grid', group: null, rowHeight: 36,
+    visibleColumns: [{ columnId: title.columnId }],
+    filter: { kind: 'all', terms: [] }, order: { hasSort: false, sorts: [] },
+  });
+  // 每列都插到标题右边，视图顺序与字段创建顺序相反。
+  await p.add(specs.map(spec => ({
+    ...spec, placement: { anchorColumnId: title.columnId, side: 'right' },
+  })));
+  const visible = layout().views[0].visibleColumns;
+  expect(visible).toHaveLength(specs.length + 1);
+  expect(await command(['read', 'structure', table])).toMatchObject({
+    columns: [...visible, { columnId: hidden.columnId }],
+  });
+});
+
 it('creates all nine task columns in one CLI write and completes two submission and review cycles', async ({
   onTestFinished,
 }) => {
