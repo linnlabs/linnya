@@ -387,7 +387,9 @@
   flex: 0 1 180px;
   gap: var(--space-1-5);
   align-items: center;
-  min-width: 96px;
+  /* 扣掉图标、关闭位和边距后名称还剩约 4 个汉字宽，中间截断的头尾两段都写得出字。
+     再窄时扩展名放不下，两段各剩一个省略号，只能看到首字。放不下的标签靠横向滚动和“全部标签”。 */
+  min-width: 108px;
   height: 26px;
   padding: 0 var(--space-1) 0 var(--space-2-5);
   border-radius: var(--radius-md);
