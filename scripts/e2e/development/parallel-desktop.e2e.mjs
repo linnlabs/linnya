@@ -292,7 +292,7 @@ try {
   const foregroundPids = foreground.assertBackground(ownedPids);
   console.info(JSON.stringify({ success: true, desktopInstances: 3, rendererOrigins: renderers.map(item => item.url),
     apiPorts: descriptors.map(item => item.port), qdrantUrls, duplicateRejected: true, independentShutdown: true,
-    markdownAndPluginFirstLoad: true, hiddenWindow: true, backgroundVerified: true, foregroundSampleCount: foregroundPids.length }));
+    markdownAndPluginFirstLoad: true, hiddenWindow: true, backgroundVerified: true, foregroundAppCount: foregroundPids.length }));
 } catch (error) {
   console.error(error);
   // 诊断保存在运行目录外；finally 仍回收临时数据库与 profile。
