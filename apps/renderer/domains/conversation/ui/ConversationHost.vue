@@ -4,6 +4,7 @@
     class="conversation-host"
     ref="overlayScrollHostRef"
     :data-conversation-content-state="conversationContentState"
+    :data-conversation-timeline="isTimelineExpanded ? 'expanded' : undefined"
     :data-overlay-scroll-theme="useOwnScrollViewport ? 'linnya' : undefined"
     :data-overlay-scroll-visibility="useOwnScrollViewport ? 'strict-hover' : undefined"
   >
@@ -321,6 +322,10 @@ watch(timelineIndexStatus, (status, previousStatus) => {
   }
 });
 const hasTimelineMessages = computed(() => timelineMarkers.value.length > 0);
+// 时间轴展开时占着右侧一条，样式据此让底部浮动按钮避开它。
+const isTimelineExpanded = computed(() => (
+  !props.isTimelineCollapsed && hasTimelineMessages.value && !subrunDetailScope.value
+));
 const conversationContentState = computed(() => (
   subrunDetailScope.value
     ? 'filled'

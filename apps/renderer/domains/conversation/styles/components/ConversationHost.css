@@ -176,6 +176,14 @@
   );
 }
 
+/* 窄栏里内容列贴着时间轴，按钮按内容列对齐会压住圆点的点击区；展开时让到时间轴左侧。 */
+.conversation-host[data-conversation-content-state='filled'][data-conversation-timeline='expanded'] .panel-footer > .conversation-scroll-to-bottom {
+  right: max(
+    calc(var(--timeline-offset-right) + var(--timeline-width) + var(--space-1)),
+    calc((100% - var(--conversation-content-column-max-width)) / 2 + var(--conversation-content-side-gap))
+  );
+}
+
 .conversation-host-viewport[data-conversation-scroll-viewport='true'] .panel-footer {
   position: sticky;
   bottom: 0;
