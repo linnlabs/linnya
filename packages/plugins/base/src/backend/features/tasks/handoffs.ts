@@ -66,13 +66,13 @@ export function replayHandoff(
     request.action !== result.action ||
     request.note !== result.note
   )
-    throw new TaskFailure('idempotency_conflict', '这个对话已将幂等键用于另一项任务操作。');
+    throw new TaskFailure('idempotency_conflict', '当前对话已将此幂等键用于其他任务操作。');
   // 幂等键按对话保存，并行的子 Agent 容易用出同一个键（如 claim-行ID-版本）。
   // 不核对执行线，后来的子 Agent 会拿到前一个的领取回执，以为自己领到了。
   if ((result.line ?? mainLine) !== line)
     throw new TaskFailure(
       'idempotency_conflict',
-      '本对话里的另一个 Agent 已用这个幂等键操作过这条任务；换一个键重试会看到任务的当前状态。'
+      '当前对话中的其他 Agent 已使用此幂等键操作此任务。请更换幂等键后重试，以获取当前任务状态。'
     );
   return result;
 }

@@ -17,8 +17,7 @@ function createEditableGridFixture(): {
   const source: BaseRowWindowSource = {
     layoutTarget: { viewId: 'v1', expectedLayoutRevision: 1 },
     columnOperations: {
-      readRoles: async () => ({ ok: true, result: {} }),
-      setRoles: async () => ({ ok: true, result: { revision: 2, roles: {} } }),
+      createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
       listTags: async () => [],
       previewType: async () => ({ ok: false, code: 'unsupported', message: 'stub' }),
       apply: async () => ({ ok: true, result: { columnId: 'c2', revision: 2, changeId: null } }),

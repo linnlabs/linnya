@@ -14,7 +14,7 @@ import { recordTitle, relationTitles } from '../rowWindow/relationTitles';
 import { listWorkspaceDocumentIds } from '@plugin/backend/workspaceDocumentProjection';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { readLayout } from '../baseDocument/content';
-import { taskBindings } from './bindings';
+import { taskBindings } from './functions/resolveTaskBindings';
 import { TaskFailure, type TaskBindings } from './functions/resolveTaskBindings';
 import {
   waitingForUser,
@@ -38,13 +38,13 @@ export function taskScope(
   function bindings(table: string) {
     if (!tables.has(table)) return null;
     if (!cache.has(table))
-      cache.set(table, taskBindings(db, project, table, readLayout(db, table)));
+      cache.set(table, taskBindings(readLayout(db, table)));
     return cache.get(table) ?? null;
   }
   function requireBindings(table: string) {
     const result = bindings(table);
     if (!result)
-      throw new TaskFailure('not_task_table', '请先将本表的状态角色绑定到带类别的单选列。');
+      throw new TaskFailure('not_task_table', '本表尚无“任务状态”列。添加该列后，Agent 才能领取任务。');
     return result;
   }
   const title = relationTitles(db, records);
@@ -77,7 +77,7 @@ export function taskScope(
     if (blockers.length)
       return new TaskFailure(
         'prerequisites_incomplete',
-        `前置未完成或已不可用：${blockers.map(describeBlocker).join('、')}`
+        `以下前置任务未完成或不可用：${blockers.map(describeBlocker).join('、')}。`
       );
     const output = fields.roles.outputs;
     for (const edge of output ? records.readTargets(row.id, output.columnId) : []) {
@@ -157,7 +157,7 @@ export function queryTasks(
           const layout = readLayout(db, id),
             view = layout.views.find(v => v.id === viewId);
           if (!view || view.invalidReferences?.some(r => r.usage === 'filter'))
-            throw new TaskFailure('view_unavailable', '视图不存在或有失效筛选，请先核对视图。');
+            throw new TaskFailure('view_unavailable', '视图不存在或筛选条件已失效，请核对视图设置。');
           viewWhere = compileRecordQuery(layout, id, [], atQueryTime(view.filter)).where;
         }
         const query = {
@@ -217,7 +217,7 @@ export function queryTasks(
                 o => o.id === fieldValue(row, fields.roles.priority)
               ) ?? -1;
             const due = fieldValue(row, fields.roles.due);
-            const hint = mode === 'next' ? ` 全文请用 linnya-base read row ${id} ${row.id}` : '';
+            const hint = mode === 'next' ? ` 查看全文请使用 linnya-base read row ${id} ${row.id}` : '';
             results.push({
               assignmentRank: assigned ? 0 : 1,
               priority: priority < 0 ? Infinity : priority,

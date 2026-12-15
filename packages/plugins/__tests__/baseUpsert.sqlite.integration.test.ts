@@ -195,17 +195,7 @@ it('syncs five task states without taking ownership, repeats safely and rejects 
     交付环节,
   }));
   const existing = p.seed({ [roles.instructions]: rows[0].提纲, [roles.status]: p.doing });
-  const gate = p.layout().columns.find(c => c.columnId === roles.priority)?.options?.[0].id;
-  if (!gate) throw new Error('缺少验收选项');
-  const bind = (value: string | null) =>
-    changeColumn(p.db, p.projectId, {
-      kind: 'approvalGate',
-      containerId: table,
-      columnId: roles.priority,
-      expectedLayoutRevision: p.layout().revision,
-      value,
-    });
-  expect(bind(gate)).toMatchObject({ ok: true });
+  const {id:gate} = p.acceptance();
   expect(await command(upsert, rows, 1)).toMatchObject({
     code: 'approval_required',
     committed: 0,
@@ -213,13 +203,13 @@ it('syncs five task states without taking ownership, repeats safely and rejects 
   });
   expect(records.count({ containerId: table }).total).toBe(1);
   expect(records.read(existing)?.values[roles.status]).toBe(p.doing);
-  expect(bind(null)).toMatchObject({ ok: true });
+  expect(changeColumn(p.db,p.projectId,{kind:'remove',containerId:table,columnId:gate,expectedLayoutRevision:p.layout().revision})).toMatchObject({ ok: true });
   const keyed = [...upsert, '--idempotency-key', 'sync'];
   const first = await command(keyed, rows);
   const strandedTasks = {
     doing: 1,
     review: 1,
-    message: expect.stringContaining('自己要做请用 task claim，做完用 task submit'),
+    message: expect.stringContaining('执行任务前请使用 task claim 领取，完成后使用 task submit 交付'),
   };
   expect(first).toMatchObject({ createdCount: 4, updatedCount: 1, strandedTasks });
   expect(await command(keyed, rows)).toEqual(first);
@@ -260,23 +250,13 @@ it('repeats a sync over approved and held rows, skips their unchanged cells and 
   const { table, roles, command, records } = p;
   const upsert = ['write', 'upsert', table, '--key', '提纲', '--file', p.locator];
   const status = p.layout().columns.find(c => c.columnId === roles.status);
-  const gate = p.layout().columns.find(c => c.columnId === roles.priority)?.options?.[0].id;
-  if (!gate) throw new Error('缺少验收选项');
+  p.acceptance();
   const approved = p.seed({ [roles.instructions]: '甲', [roles.status]: p.done });
   const held = p.seed({
     [roles.instructions]: '乙',
     [roles.status]: p.todo,
     [roles.due]: '2026-12-20',
   });
-  expect(
-    changeColumn(p.db, p.projectId, {
-      kind: 'approvalGate',
-      containerId: table,
-      columnId: roles.priority,
-      expectedLayoutRevision: p.layout().revision,
-      value: gate,
-    })
-  ).toMatchObject({ ok: true });
   expect(
     await p.cli(
       ['task', 'claim', table, held, String(records.read(held)?.revision), 'take'],

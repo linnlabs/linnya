@@ -4,6 +4,7 @@ import { computed, onScopeDispose, shallowRef, watch, type Ref, type ShallowRef 
 import {
   defaultGridMessageTranslate,
   formatColumnUndoConflict,
+  isColumnUndoConflict,
   formatGridMessage,
   resolveGridText,
   type GridTranslateFn,
@@ -290,11 +291,11 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         expectedLayoutRevision,
       });
       if (!receipt.ok) {
-        if (receipt.code === 'undo_conflict') {
+        if (isColumnUndoConflict(receipt.code)) {
           return {
             appliedCount: 0,
             skippedCount: 0,
-            errorMessage: formatColumnUndoConflict(translate, receipt.message),
+            errorMessage: formatColumnUndoConflict(translate, receipt.code),
             discardOnFailure: true,
           };
         }

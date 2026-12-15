@@ -75,7 +75,7 @@ export function upsertRows(
         );
         const values = Object.fromEntries(entries);
         if (Object.keys(values).length !== entries.length)
-          throw new InputFailure('invalid_cell', '请勿用列名和字段 ID 重复填写同一列。');
+          throw new InputFailure('invalid_cell', '不可同时使用列名和字段 ID 填写同一列。');
         return values;
       });
       const prepare = prepareMatchedRows(

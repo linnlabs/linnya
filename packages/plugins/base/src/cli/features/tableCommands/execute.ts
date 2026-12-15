@@ -17,7 +17,7 @@ import { actOnTask } from '../../../backend/features/tasks/actions';
 import { TaskFailure } from '../../../backend/features/tasks/functions/resolveTaskBindings';
 import { queryTasks } from '../../../backend/features/tasks/query';
 import { readTaskNotes } from '../../../backend/features/tasks/noteHistory';
-import { taskBindings } from '../../../backend/features/tasks/bindings';
+import { taskBindings } from '../../../backend/features/tasks/functions/resolveTaskBindings';
 import { handoffCaller } from '../../../backend/features/tasks/gridProjection';
 import {
   isHumanAction,
@@ -27,8 +27,8 @@ import { executeColumnMessage } from '../../../backend/features/columnManagement
 import { describeAgentRules } from '../../../shared/features/agentAccess/columnAccess';
 import { agentColumnChangeProblem } from '../../../backend/features/columnManagement/agentColumnAccess';
 import { changeColumn, createColumns } from '../../../backend/features/columnManagement/manageColumns';
-import { createSpec } from '../../../shared/features/columnManagement/messages';
-import { createSpecs } from '../columns/parse';
+import { cliCreateSpec, cliCreateSpecs } from '../columns/parse';
+import { toTaskOptions } from '../../../shared/features/tasks/taskOptions';
 import { parseFileLocator } from '@app/schemas/file-locator';
 import type { BackendPluginCliExecutionContext } from '@plugin/backend/pluginCli';
 import { resolveWorkspaceDocumentPath } from '@plugin/backend/workspaceDocumentProjection';
@@ -62,7 +62,7 @@ async function readInput(
   context: BackendPluginCliExecutionContext,
   locator: string
 ): Promise<unknown> {
-  if (!context.stageConversationFile) throw new Error('当前宿主没有交付会话文件读取能力。');
+  if (!context.stageConversationFile) throw new Error('当前宿主未提供会话文件读取能力。');
   const staged = await context.stageConversationFile(locator);
   const text = await readFile(staged.file.path, { encoding: 'utf8', signal: context.signal });
   return readJson(`文件 ${locator}`, text);
@@ -94,7 +94,7 @@ export async function executeBaseCommand(
     return identity;
   }
   if (command.kind === 'taskAction' && isHumanAction(command.request.action))
-    throw new TaskFailure('user_interface_required', '请在界面上改任务状态或审核任务。');
+    throw new TaskFailure('user_interface_required', '请在界面中修改任务状态或审核任务。');
   if (command.kind === 'taskProject') {
     const { records } = rowsFor(db, projectId).access;
     return {
@@ -108,7 +108,7 @@ export async function executeBaseCommand(
       locator?.kind === 'workspace'
         ? resolveWorkspaceDocumentPath(db, { projectId: project, path: locator.locator })?.id
         : input;
-    if (!id) throw new Error('找不到当前项目的表路径。');
+    if (!id) throw new Error('当前项目中未找到指定的表路径。');
     requireBaseProject(db, id, project);
     return id;
   }
@@ -144,7 +144,7 @@ export async function executeBaseCommand(
     }
   }
   if (command.kind === 'csvPreview' || command.kind === 'csvImport') {
-    if (!context.stageConversationFile) throw new Error('当前宿主没有交付会话文件读取能力。');
+    if (!context.stageConversationFile) throw new Error('当前宿主未提供会话文件读取能力。');
     const staged = await context.stageConversationFile(command.file);
     const text = await readFile(staged.file.path, { encoding: 'utf8', signal: context.signal });
     const runtime = rowsFor(db, projectId);
@@ -185,7 +185,7 @@ export async function executeBaseCommand(
       : {
           ok: false as const,
           code: 'code' in result && typeof result.code==='string'?result.code:'csv_import_failed',
-          message: result.message ?? '导入失败',
+          message: result.message ?? '导入失败。',
           result,
         };
   }
@@ -225,7 +225,7 @@ export async function executeBaseCommand(
         db,
         projectId,
         {
-          ...readFileContent(command.file, createSpec, file),
+          ...readFileContent(command.file, cliCreateSpec, file),
           ...allowSimilar,
           kind: 'create',
           ...target,
@@ -237,7 +237,7 @@ export async function executeBaseCommand(
       projectId,
       {
         ...target,
-        columns: readFileContent(command.file, createSpecs, file).map(spec => ({
+        columns: readFileContent(command.file, cliCreateSpecs, file).map(spec => ({
           ...spec,
           ...allowSimilar,
         })),
@@ -249,7 +249,7 @@ export async function executeBaseCommand(
     const message = command.message(table, file);
     const problem = agentColumnChangeProblem(db, message);
     if (problem) return { ok: false as const, ...problem };
-    return executeColumnMessage(
+    const receipt = executeColumnMessage(
       db,
       projectId,
       message,
@@ -258,6 +258,11 @@ export async function executeBaseCommand(
         ? rowsFor(db, projectId).access.records.duplicateField
         : undefined
     );
+    if (receipt.ok && 'unclaimableOptionIds' in receipt.result && receipt.result.options) {
+      const {options,unclaimableOptionIds}=receipt.result;
+      return {ok:true as const,result:{...receipt.result,options:toTaskOptions(options,unclaimableOptionIds)}};
+    }
+    return receipt;
   }
   if (command.kind === 'view') {
     const layout = readLayout(db, table);
@@ -268,7 +273,9 @@ export async function executeBaseCommand(
   }
   if (command.kind === 'layout') {
     const layout = readLayout(db, table);
-    return { ok: true as const, result: { tableId: table, ...layout, ...describeAgentRules(layout) } };
+    const columns = layout.columns.map(column => column.taskRole === 'status'
+      ? {...column, options: toTaskOptions(column.options ?? [], column.unclaimableOptionIds)} : column);
+    return { ok: true as const, result: { tableId: table, ...layout, columns, ...describeAgentRules(layout) } };
   }
   if (
     command.kind === 'viewAdd' ||
@@ -393,7 +400,7 @@ export async function executeBaseCommand(
           columns.filter(c => isFindableColumn(c.type)).map(c => c.columnId);
         if (!columnIds.length)
           throw new Error(
-            '此视图没有可查找的可见文本或网址列，请用 --field 指定表中的文本或网址列。'
+            '此视图中暂无可查找的可见列，请使用 --field 指定本表中支持查找的列。'
           );
         const found = await runtime.source.find(scoped, {
           columnIds,
@@ -439,7 +446,7 @@ export async function executeBaseCommand(
             return {
               ok: false as const,
               code: 'record_unavailable',
-              message: '目标行已不在这张表。',
+              message: '目标记录已不在本表中。',
             };
           // 只在追溯来源时查询每格的写入者。清格也有来源，要和格值在同一个读事务里取。
           const { access } = runtime;
@@ -460,7 +467,7 @@ export async function executeBaseCommand(
           } = withDisplayText([detail], columns, access);
           // 任务行带上交付说明、退回意见和通过时留的话，Agent 不用另找交接历史。
           // 回收站里的行也能读，但它已不是活动任务，没有交接历史可给。
-          const notes = !row.inTrash && taskBindings(db, projectId, table, layout)
+          const notes = !row.inTrash && taskBindings(layout)
             ? { taskNotes: readTaskNotes(db, projectId, runtime.access.records, table, row.id) }
             : {};
           return {

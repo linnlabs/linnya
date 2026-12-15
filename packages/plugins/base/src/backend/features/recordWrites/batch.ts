@@ -2,7 +2,7 @@ import { taskWriteSummary } from '../tasks/strandedTasks';
 import { uniqueIssues, uniqueMessage, type UniqueIssue } from './uniqueConflicts';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
-import { taskBindings } from '../tasks/bindings';
+import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
 import { guardAgentChange, writeAgentPlans } from './agentGuard';
 import { errorToString } from '@linnya/foundation';
@@ -107,11 +107,11 @@ export async function writeRowBatch(
       writing = false;
       return result;
     }
-    // 在写锁里核对最新角色及领取者，成批写也不能绕过任务审核。
+    // 在写锁里核对当前任务列及领取者，成批写也不能绕过任务审核。
     const result = guard
       ? createWorkspaceWriteTransaction(guard.db, () => {
           const layout = runtime.layoutFor(table);
-          const bindings = taskBindings(guard.db, guard.project, table, layout);
+          const bindings = taskBindings(layout);
           // 列权限对所有表生效，不只是任务表。
           const guarded = changes.map((change, index) => {
             preparingIndex = committed + index;

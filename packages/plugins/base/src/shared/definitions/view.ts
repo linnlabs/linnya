@@ -75,6 +75,7 @@ export type BaseCommandReceipt<Result, Code extends string = string> =
       readonly ok: false;
       readonly code: Code;
       readonly message: string;
+      readonly claimedCount?: number;
       readonly duplicates?: {
         readonly fieldId: string;
         readonly count: number;

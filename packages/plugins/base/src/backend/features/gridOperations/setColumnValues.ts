@@ -19,7 +19,7 @@ export async function setColumnValues(
   if (actor.kind === 'renderer') {
     const column = runtime.layoutFor(containerId).columns.find(col => col.columnId === columnId);
     if (column?.generation)
-      return { ok: false, code: 'generated_column_readonly', message: '生成列不能批量修改。' };
+      return { ok: false, code: 'generated_column_readonly', message: '生成列不可批量修改。' };
     const result = pasteCells(
       runtime.db,
       runtime,

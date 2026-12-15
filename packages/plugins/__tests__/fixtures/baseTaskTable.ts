@@ -8,7 +8,6 @@ import { createBaseRows } from '../../base/src/backend/features/rowWindow/runtim
 import { handleTaskRequest } from '../../base/src/backend/adapters/taskIpc';
 import { readLayout } from '../../base/src/backend/features/baseDocument/content';
 import { changeColumn } from '../../base/src/backend/features/columnManagement/manageColumns';
-import { setRoles } from '../../base/src/backend/features/columnManagement/roles';
 import type { BaseColumnMutation } from '../../base/src/shared/definitions/columnOperations';
 import { baseWorkspace } from './baseProject';
 
@@ -16,8 +15,8 @@ import { baseWorkspace } from './baseProject';
  * 一张写稿任务表：状态（排队/写作中/校稿/定稿/弃稿）、提纲（说明）、执笔、交期、级别、依赖章节、稿件。
  * cli 以指定对话的身份跑 linnya-base，ui 以界面上的人的身份发任务请求。
  */
-export async function taskTable() {
-  const p = await baseWorkspace(),
+export async function taskTable(path?: string) {
+  const p = await baseWorkspace(path),
     { tableId: table, db, projectId } = p,
     rowsFor = createBaseRows();
   const commandLine = createBaseCli(rowsFor);
@@ -26,7 +25,7 @@ export async function taskTable() {
   function add(
     spec: Pick<
       Extract<BaseColumnMutation, { kind: 'create' }>,
-      'name' | 'type' | 'options' | 'targetTableId'
+      'name' | 'type' | 'taskRole' | 'options' | 'targetTableId'
     >
   ) {
     const res = changeColumn(db, projectId, {
@@ -40,7 +39,7 @@ export async function taskTable() {
     return res.result.columnId;
   }
   const status = add({
-    name: '交付环节',
+    name: '交付环节', taskRole: 'status',
     type: 'status',
     options: [
       { name: '排队', category: 'todo' },
@@ -50,19 +49,19 @@ export async function taskTable() {
       { name: '弃稿', category: 'canceled' },
     ],
   });
-  const instructions = add({ name: '提纲', type: 'text' }),
-    assignee = add({ name: '执笔', type: 'assignee' }),
-    due = add({ name: '交期', type: 'date' }),
-    priority = add({ name: '级别', type: 'select', options: [{ name: '紧急' }, { name: '常规' }] }),
-    prerequisites = add({ name: '依赖章节', type: 'relation', targetTableId: table }),
-    outputs = add({ name: '稿件', type: 'relation', targetTableId: p.otherId });
+  const instructions = add({ name: '提纲', taskRole: 'instructions', type: 'text' }),
+    assignee = add({ name: '执笔', taskRole: 'assignee', type: 'assignee' }),
+    due = add({ name: '交期', taskRole: 'due', type: 'date' }),
+    priority = add({ name: '级别', taskRole: 'priority', type: 'select', options: [{ name: '紧急' }, { name: '常规' }] }),
+    prerequisites = add({ name: '依赖章节', taskRole: 'prerequisites', type: 'relation', targetTableId: table }),
+    outputs = add({ name: '稿件', taskRole: 'outputs', type: 'relation', targetTableId: p.otherId });
   const roles = { status, instructions, assignee, due, priority, prerequisites, outputs };
-  const enabled = setRoles(db, projectId, {
-    containerId: table,
-    expectedLayoutRevision: layout().revision,
-    roles,
-  });
-  assert(enabled.ok);
+  function acceptance(name = '验收') {
+    const id = add({name, taskRole:'acceptance', type:'select'});
+    const result = layout().columns.find(c=>c.columnId===id)?.acceptance;
+    assert(result);
+    return {id,...result};
+  }
   const [todo, doing, review, done, canceled] =
     layout()
       .columns.find(c => c.columnId === status)
@@ -123,6 +122,7 @@ export async function taskTable() {
     rowsFor,
     records,
     roles,
+    acceptance,
     seed,
     cli,
     ui,

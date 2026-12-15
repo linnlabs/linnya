@@ -47,7 +47,7 @@ function rowChanges(runtime: ReturnType<BaseRowsFor>, msg: RowMessage): Semantic
   return rows.map(({ rowId: id, expectedVersion: expectedRevision }, i) => {
     const row = records.read(id);
     if (!row || row.containerId !== containerId || (msg.op === 'deleteRows' && row.inTrash))
-      throw new InputFailure('record_unavailable', '所选记录已不在这张表中。');
+      throw new InputFailure('record_unavailable', '所选记录已不在本表中。');
     if (msg.op === 'restoreRows' && !row.inTrash)
       throw new InputFailure('record_unavailable', '所选记录已不在回收站。');
     if (positions) return { kind: 'move', id, expectedRevision, positionKey: positions[i] };

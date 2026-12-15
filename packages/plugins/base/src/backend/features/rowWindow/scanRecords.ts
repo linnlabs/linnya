@@ -4,7 +4,7 @@ import type {
   SemanticRecordCursor,
 } from '@plugin/backend/semanticRecords';
 export function* scanRecordPages(
-  records: SemanticRecordPort,
+  records: Pick<SemanticRecordPort, 'readWindow'>,
   query: SemanticRecordQuery,
   fieldIds: readonly string[]
 ) {
@@ -22,6 +22,10 @@ export function* scanRecordPages(
   } while (cursor);
 }
 
-export function* scanRecords(records: SemanticRecordPort, query: SemanticRecordQuery, fieldIds: readonly string[]) {
+export function* scanRecords(
+  records: Pick<SemanticRecordPort, 'readWindow'>,
+  query: SemanticRecordQuery,
+  fieldIds: readonly string[]
+) {
   for (const page of scanRecordPages(records, query, fieldIds)) yield* page.rows;
 }

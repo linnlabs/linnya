@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { duplicateColumnInUseMessage } from '../../../../shared/features/columnManagement/messages';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type {
   BaseColumnMutation,
@@ -80,8 +81,7 @@ function createHeaderMenuHarness(opts?: { readonly undoConflict?: boolean }) {
   ];
 
   const columnOperations: BaseColumnOperations = {
-    readRoles: async () => ({ ok: true, result: {} }),
-    setRoles: async () => ({ ok: true, result: { revision: ++layoutRevision, roles: {} } }),
+    createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
     listTags: async () => [{ id: 'tag_1', name: '主表' }],
     previewType: async req => ({
       ok: true,
@@ -101,8 +101,8 @@ function createHeaderMenuHarness(opts?: { readonly undoConflict?: boolean }) {
         if (opts?.undoConflict) {
           return {
             ok: false,
-            code: 'undo_conflict',
-            message: '复制出的列仍在其他设置中使用，请先移除对此列的引用。',
+            code: 'duplicate_column_in_use',
+            message: 'Another view uses this copy.',
           };
         }
         layoutRevision += 1;
@@ -431,7 +431,7 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     expect(harness.columnsRef.value.find(c => c.id === 'c_note')?.label).toBe('补充备注');
   });
 
-  it('surfaces a clear error notice when undoing a duplicated column hits undo_conflict', async () => {
+  it('surfaces a clear error notice when undoing a duplicated column hits duplicate_column_in_use', async () => {
     cleanups.push(stubGeometry());
     const harness = createHeaderMenuHarness({ undoConflict: true });
     const host = document.createElement('div');
@@ -464,7 +464,7 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     expect(await gridRef.value?.undoLastColumnChange()).toBe(false);
     await flushUi();
     const errorLayer = host.querySelector<HTMLElement>('[data-grid-status-error="true"]');
-    expect(errorLayer?.textContent).toContain('请先移除对此列的引用');
+    expect(errorLayer?.textContent).toContain(duplicateColumnInUseMessage);
   });
 
   it('supports keyboard-driven right insert, duplicate with same-table source refresh undo, and freeze/unfreeze', async () => {

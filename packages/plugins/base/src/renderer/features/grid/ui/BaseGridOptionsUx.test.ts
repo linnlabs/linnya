@@ -1,3 +1,4 @@
+import { toStoredTaskOptions } from '@plugin/base/shared';
 // @vitest-environment jsdom
 import type { JsonValue } from '@app/schemas';
 import type {
@@ -74,12 +75,7 @@ function createInteractiveChoiceSource(options: {
       return { ok: true, result: { rowId: req.rowId, columnId: req.columnId, version: row.version } };
     },
     columnOperations: {
-      async readRoles() {
-        return { ok: true, result: {} };
-      },
-      async setRoles() {
-        return { ok: true, result: { revision: ++layoutRevision, roles: {} } };
-      },
+      createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
       async listTags() {
         return [{ id: 'tag_1', name: '主标签' }];
       },
@@ -90,7 +86,7 @@ function createInteractiveChoiceSource(options: {
         appliedMutations.push(mutation);
         layoutRevision += 1;
         if (mutation.kind === 'options') {
-          const assigned: BaseColumnOption[] = mutation.options.map(opt =>
+          const assigned: BaseColumnOption[] = toStoredTaskOptions(mutation.options).options.map(opt =>
             opt.id ? opt : { ...opt, id: `opt_new_${++optionSeq}` }
           );
           const syncColumns = () => {

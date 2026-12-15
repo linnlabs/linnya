@@ -1,3 +1,4 @@
+import { taskColumnsMigration } from './features/baseDocument/taskColumnsMigration';
 import { upsertMigration } from './features/recordWrites/upsert';
 import { creatorMigration } from './features/projectManagement/creator';
 import { csvIpc } from './adapters/csvIpc';
@@ -87,6 +88,7 @@ export function createBaseBackendPlugin(
       agentReviewRecordsMigration,
       columnGenerationUndoMigration,
       upsertMigration,
+      taskColumnsMigration,
     ],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),

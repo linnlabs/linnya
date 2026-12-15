@@ -33,7 +33,7 @@ function placementGap(
   moving: ReadonlySet<string>
 ) {
   if (afterRowId !== null && moving.has(afterRowId))
-    throw new InputFailure('invalid_position', '请选择一条未选中的记录作为移动位置。');
+    throw new InputFailure('invalid_position', '请选择所选范围外的记录作为移动位置。');
   const query = { containerId, sort: { kind: 'manual' as const } };
   let lower = '';
   let after: SemanticRecordCursor | null = null;
@@ -41,7 +41,7 @@ function placementGap(
     const anchor = records.read(afterRowId);
     const located = records.locateRow(query, afterRowId);
     if (!anchor || located.kind !== 'located' || !located.cursor)
-      throw new InputFailure('record_unavailable', '指定的前一条记录已不在这张表中。');
+      throw new InputFailure('record_unavailable', '指定的前一条记录已不在本表中。');
     lower = anchor.positionKey;
     after = located.cursor;
   }
@@ -84,7 +84,7 @@ export function positionsAfter(
   return Array.from({ length: Math.max(1, moving.size) }, () => {
     const next = between(lower, gap.upper);
     if (next === null)
-      throw new InputFailure('position_unavailable', '无法在这两条记录之间插入，请选择其他位置。');
+      throw new InputFailure('position_unavailable', '无法在指定记录之间插入，请选择其他位置。');
     lower = next;
     return lower;
   });

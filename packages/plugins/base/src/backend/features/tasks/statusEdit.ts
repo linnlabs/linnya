@@ -8,26 +8,24 @@ import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
 import { claimEndSummary } from '../../../shared/features/tasks/claimEndNotice';
 import { saveReview } from './reviews';
 import type { BaseLayout } from '../baseDocument/layout';
-import { taskBindings } from './bindings';
+import { taskBindings } from './functions/resolveTaskBindings';
 import { categoryOf } from './functions/taskRules';
 
 /** 人可以直接改状态；离开进行中时必须同时结束领取，否则下一位执行者永远领不到。 */
 export function statusEditProblem(
-  db: PluginSqliteDatabasePort,
-  project: string,
   layout: BaseLayout,
   row: SemanticRecord,
   values: Readonly<Record<string, unknown>>
 ) {
   if (!row.claimedByConversationId) return;
-  const bindings = taskBindings(db, project, row.containerId, layout);
+  const bindings = taskBindings(layout);
   if (!bindings || categoryOf(bindings, row) !== 'doing') return;
   const id = bindings.status.columnId;
   if (
     Object.prototype.hasOwnProperty.call(values, id) &&
     !bindings.status.options?.some(o => o.category === 'doing' && o.id === values[id])
   )
-    return { fieldId: id, message: '对话正在做这条任务，请在状态格中确认改状态。' };
+    return { fieldId: id, message: '对话正在执行此任务，请在任务状态单元格中确认状态更改。' };
 }
 
 /**

@@ -291,17 +291,15 @@ it('opens a view with a deleted filter, names the skipped condition and keeps th
     });
     // 先冻结文档 Hook 的旧响应，再经真实 IPC 打开。页面必须拿到最新字段定义。
     const content = readBaseContent(p.hookDb, p.tableId);
-    // 此用例的旧表在内存库里，工作线程无法打开它。经原行通道调用同一列作业入口；
-    // 独立 Desktop 基准覆盖真正的用户请求分派和线程连接。预览不得登记文档修改。
-    vi.spyOn(semanticFields, 'runRendererFieldWork').mockImplementationOnce(
-      async (_db, _event, payload) =>
-        runColumnFieldWork(p.db, payload, () => {
-          throw new Error('列预览写入了文档');
-        })
+    // 内存库不能跨线程打开。这里验证两次 IPC 分派与文档变更，磁盘库的打包线程由 baseColumnFieldWorker 覆盖。
+    const recordChange = vi.fn();
+    vi.spyOn(semanticFields, 'runRendererFieldWork').mockImplementation(
+      async (_db, _event, payload) => runColumnFieldWork(p.db, payload, recordChange)
     );
     expect(
       await ops.previewType({ containerId: p.tableId, columnId, type: 'number' })
     ).toMatchObject({ ok: true, result: { affected: 0, cleared: 0 } });
+    expect(recordChange).not.toHaveBeenCalled();
     const removed = await ops.apply({
       containerId: p.tableId,
       columnId,
@@ -309,6 +307,9 @@ it('opens a view with a deleted filter, names the skipped condition and keeps th
       expectedLayoutRevision: 2,
     });
     expect(removed.ok).toBe(true);
+    expect(recordChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ documentId: p.tableId, action: 'update' })
+    );
     vi.spyOn(workspace, 'readWorkspaceDocument').mockResolvedValue({
       success: true,
       data: { content },

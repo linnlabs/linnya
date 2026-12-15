@@ -32,7 +32,7 @@ const optionNames = (column: BaseColumnContext) => {
   const names = column.options.slice(0, 20).map(item => `「${item.label}」`);
   return names.length
     ? `${names.join('、')}${column.options.length > 20 ? ' 等' : ''}`
-    : '（此列还没有选项）';
+    : '（此列尚无选项）';
 };
 const choiceRule = {
   schema: z.string(),

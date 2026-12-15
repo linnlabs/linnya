@@ -125,8 +125,7 @@ function createGenerationGridFixture(options?: {
     layoutTarget: { viewId: 'v1', expectedLayoutRevision: 1 },
     generation,
     columnOperations: {
-      readRoles: async () => ({ ok: true, result: {} }),
-      setRoles: async () => ({ ok: true, result: { revision: 2, roles: {} } }),
+      createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
       listTags: async () => [{ id: 't1', name: '表' }],
       previewType: async () => ({ ok: false, code: 'unsupported', message: 'stub' }),
       async apply(mutation) {

@@ -10,6 +10,7 @@ import type { GridColumnMenuNotice, GridColumnPendingUndo } from '../definitions
 import {
   defaultGridMessageTranslate,
   formatColumnUndoConflict,
+  isColumnUndoConflict,
   formatGridMessage,
   resolveGridText,
   type GridTranslateFn,
@@ -250,8 +251,8 @@ export function useGridColumnMutations(options: GridColumnMutationsOptions) {
       });
       if (!receipt.ok) {
         const message =
-          receipt.code === 'undo_conflict'
-            ? formatColumnUndoConflict(translate, receipt.message)
+          isColumnUndoConflict(receipt.code)
+            ? formatColumnUndoConflict(translate, receipt.code)
             : resolveGridText(translate, receipt.message);
         notice.value = { isError: true, text: message };
         return false;

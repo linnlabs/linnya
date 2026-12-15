@@ -1,3 +1,4 @@
+import { toStoredTaskOptions } from '@plugin/base/shared';
 import type {
   BaseChoiceDisplay,
   BaseColumnFormat,
@@ -56,31 +57,11 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
   let optionIdSeq = 0;
   let createdColSeq = 0;
   let forceStaleOnce = Boolean(deps.stalePreviewOnce);
-  const roleBindings = new Map<string, string>();
   const assignOptionIds = (options: readonly BaseColumnOption[] | undefined) =>
     options?.map(opt => (opt.id ? opt : { ...opt, id: `opt_dev_${++optionIdSeq}` }));
 
   return {
-    async readRoles(request) {
-      if (request.containerId !== deps.containerId) {
-        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
-      }
-      return { ok: true, result: Object.fromEntries(roleBindings) };
-    },
-    async setRoles(request) {
-      if (request.containerId !== deps.containerId) {
-        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
-      }
-      if (request.expectedLayoutRevision !== deps.getLayoutRevision()) {
-        return { ok: false, code: 'version_conflict', message: '视图布局已变更，请刷新后重试。' };
-      }
-      for (const [role, fieldId] of Object.entries(request.roles)) {
-        if (fieldId === null) roleBindings.delete(role);
-        else if (typeof fieldId === 'string') roleBindings.set(role, fieldId);
-      }
-      const revision = deps.bumpLayoutRevision();
-      return { ok: true, result: { revision, roles: Object.fromEntries(roleBindings) } };
-    },
+    createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
     async listTags(id) {
       if (id !== deps.containerId) throw new RangeError('找不到合成数据容器。');
       return [{ id: 'tag_dev', name: '开发标签' }];
@@ -167,7 +148,7 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
         const revision = deps.bumpLayoutRevision();
         createdColSeq += 1;
         const columnId = `c_dev_${createdColSeq}`;
-        const assignedOptions = assignOptionIds(request.options);
+        const assignedOptions = assignOptionIds(request.options && toStoredTaskOptions(request.options).options);
         deps.onColumnChange?.({
           kind: 'create',
           columnId,
@@ -212,7 +193,7 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
         deps.onColumnChange?.({
           kind: 'options',
           columnId: request.columnId,
-          options: assignOptionIds(request.options) ?? [],
+          options: assignOptionIds(request.options && toStoredTaskOptions(request.options).options) ?? [],
         });
       }
       return { ok: true, result: { columnId: request.columnId, revision, changeId } };

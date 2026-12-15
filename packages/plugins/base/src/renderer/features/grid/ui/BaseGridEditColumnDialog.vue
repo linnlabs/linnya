@@ -145,8 +145,8 @@ const choiceOptionsColumnType = computed<'select' | 'multi_select' | 'status' | 
 
 // 列权限只在不改类型时显示（改类型这一次只提交类型与名称）；AI 生成列本来就不能由 Agent 直接写。
 const showAgentAccess = computed(() => !isChangingType.value && !props.dialog.column.generation);
-// 绑成验收门的列由门推出“不允许”，解绑前不能单独放开。
-const accessLockedByGate = computed(() => props.dialog.column.agentLock === 'approvalGate');
+// 验收列的结论只由人填写，这个开关固定关闭。
+const accessLockedByAcceptance = computed(() => props.dialog.column.agentLock === 'acceptance');
 const showUnique = computed(
   () => showAgentAccess.value && supportsUniqueValues(props.dialog.column.type)
 );
@@ -548,7 +548,7 @@ function onNameKeydown(event: KeyboardEvent): void {
           </span>
           <Switch
             :model-value="dialog.agentEditable"
-            :disabled="dialog.busy || accessLockedByGate"
+            :disabled="dialog.busy || accessLockedByAcceptance"
             :ariaLabel="tGrid('base.grid.column.access.agentEditableLabel')"
             data-edit-col-agent-editable="true"
             @update:model-value="val => emit('update:draft', { agentEditable: val })"
@@ -557,8 +557,8 @@ function onNameKeydown(event: KeyboardEvent): void {
         <p class="base-grid__dialog-hint">
           {{
             tGrid(
-              accessLockedByGate
-                ? 'base.grid.column.access.approvalGateHint'
+              accessLockedByAcceptance
+                ? 'base.grid.column.access.acceptanceHint'
                 : 'base.grid.column.access.agentEditableHint'
             )
           }}

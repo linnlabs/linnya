@@ -4,7 +4,7 @@ import type { SemanticRecord } from '@plugin/backend/semanticRecords';
 import type { BaseRowBacklink } from '../../../shared/definitions/rowWindow';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import type { BaseColumn, BaseLayout } from '../baseDocument/layout';
-import { gridTaskBindings } from '../tasks/gridProjection';
+import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { createCellText } from './cellText';
 import { recordTitle, titleField } from './relationTitles';
 
@@ -37,7 +37,7 @@ export function readBaseBacklinks(
 ): BaseRowBacklink[] {
   const { records } = access;
   if (rowId !== undefined && records.read(rowId)?.containerId !== table)
-    throw new Error('这条记录不在这张表中。');
+    throw new Error('此记录不在本表中。');
   const links = records.readBacklinks(
     rowId === undefined ? { kind: 'document', id: table } : { kind: 'record', id: rowId }
   );
@@ -52,7 +52,7 @@ export function readBaseBacklinks(
       const node = readWorkspaceDocumentIdentity(db, containerId);
       const usable = node?.projectId === projectId && node.deletedAt === null && node.nodeType === 'base';
       const layout = usable ? layoutFor(containerId) : null;
-      const tasks = layout && gridTaskBindings(db, projectId, containerId, layout);
+      const tasks = layout && taskBindings(layout);
       tables.set(
         containerId,
         node && layout

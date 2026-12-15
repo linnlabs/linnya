@@ -48,8 +48,8 @@ describe('编辑列对话框里的列权限', () => {
     expect(table.harness.applied[1]).toMatchObject({ agentEditable: true, expectedLayoutRevision: 4 });
   });
 
-  it('绑成验收门的列不提交列权限：开关为关，未改动时保存直接关闭', async () => {
-    const gate: BaseGridColumn = { ...due, type: 'select', agentLock: 'approvalGate' };
+  it('验收列不提交列权限：开关为关，未改动时保存直接关闭', async () => {
+    const gate: BaseGridColumn = { ...due, type: 'select', agentLock: 'acceptance' };
     const table = setupColumnMenuWithHistory(gate);
     dispose = table.dispose;
     table.menu.openEditDialog(gate);

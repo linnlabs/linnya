@@ -49,5 +49,5 @@ export function describeClaim(
     )
     .get(row.containerId, row.id, owner);
   const at = claim === undefined ? null : z.object({ at: z.number().nullable() }).parse(claim).at;
-  return `${who}已领取这条任务（${at === null ? '领取时间未记录' : `领取时间 ${formatAgentTimestamp(at)}`}）。`;
+  return `${who}已领取此任务（${at === null ? '领取时间未记录' : `领取时间 ${formatAgentTimestamp(at)}`}）。`;
 }

@@ -23,11 +23,7 @@ export function createColumnOpsHarness(overrides?: Partial<BaseColumnOperations>
   let previewCalls = 0;
 
   const columnOperations: BaseColumnOperations = {
-    readRoles: async () => ({ ok: true, result: {} }),
-    setRoles: async () => {
-      revision += 1;
-      return { ok: true, result: { revision, roles: {} } };
-    },
+    createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
     listTags: async () => [{ id: 'tag_1', name: '任务' }],
     previewType: async req => {
       previewCalls += 1;

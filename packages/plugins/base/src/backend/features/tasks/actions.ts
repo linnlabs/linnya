@@ -1,11 +1,8 @@
 import { readDocumentSourceKey } from '@plugin/backend/documentHistory';
 import type {
-  SemanticRecord,
   SemanticRecordPort,
   SemanticRecordValue,
 } from '@plugin/backend/semanticRecords';
-import { approvalGateState } from '../../../shared/features/agentAccess/columnAccess';
-import type { BaseLayout } from '../baseDocument/layout';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import {
   createHolderReader,
@@ -19,7 +16,7 @@ import { recordTitle } from '../rowWindow/relationTitles';
 import { describeHandoffTargets } from './handoffTargets';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
-import { readLayout, requireBaseProject } from '../baseDocument/content';
+import { requireBaseProject } from '../baseDocument/content';
 import {
   isHumanAction,
   mainLine,
@@ -50,26 +47,21 @@ function changeOwnership(
   if (result.kind !== 'written')
     throw new TaskFailure(
       result.kind === 'claimed_by_other' ? 'already_claimed' : result.kind,
-      `宿主未能登记对话领取者：${result.kind}`
+      `未能登记领取对话（${result.kind}）。`
     );
   return result.receipt.revision;
 }
-/**
- * 通过时把验收门记为通过，和状态在同一次写入里提交，来源跟着这次操作记为人；
- * 重新交付或退回时门若还是“通过”就清掉，免得门和审核状态各说各的。门失效时什么都不写。
- */
-function approvalGateCells(
-  layout: BaseLayout,
+/** 结论与状态必须在同一次记录写入中提交，选项改名或重排不改变含义。 */
+function acceptanceCells(
   fields: TaskBindings,
-  row: SemanticRecord,
   action: TaskAction['action']
 ): Record<string, { value: SemanticRecordValue | null }> {
-  const gate = approvalGateState(layout);
-  if (gate?.kind !== 'active' || gate.column.columnId === fields.status.columnId) return {};
-  const id = gate.column.columnId;
-  if (action === 'approve') return { [id]: { value: gate.value } };
-  if ((action === 'submit' || action === 'return') && row.values[id] === gate.value)
-    return { [id]: { value: gate.value === true ? false : null } };
+  const column = fields.roles.acceptance;
+  if (!column?.acceptance) return {};
+  const { passedId, rejectedId } = column.acceptance;
+  if (action === 'approve') return { [column.columnId]: { value: passedId } };
+  if (action === 'return') return { [column.columnId]: { value: rejectedId } };
+  if (action === 'submit') return { [column.columnId]: { value: null } };
   return {};
 }
 export function actOnTask(
@@ -87,7 +79,7 @@ export function actOnTask(
     const { action, rowId, revision, key, note } = request;
     if (isHumanAction(action)) {
       if (caller.kind !== 'user')
-        throw new TaskFailure('user_interface_required', '请在界面上改任务状态或审核任务。');
+        throw new TaskFailure('user_interface_required', '请在界面中修改任务状态或审核任务。');
       if (action === 'return' && !note.trim())
         throw new TaskFailure('note_required', '请填写退回意见。');
       const previous = priorReview(db, table, key);
@@ -98,7 +90,7 @@ export function actOnTask(
           previous.note !== note ||
           previous.version !== revision + 1
         )
-          throw new TaskFailure('idempotency_conflict', '该幂等键已经用于另一项审核。');
+          throw new TaskFailure('idempotency_conflict', '此幂等键已用于其他审核请求。');
         return { rowId, version: previous.version, action, note };
       }
     }
@@ -114,7 +106,7 @@ export function actOnTask(
       fields = scope.requireBindings(table);
     const row = records.read(rowId);
     if (!row || row.containerId !== table || row.inTrash)
-      throw new TaskFailure('record_unavailable', '当前表中没有这条活动任务。');
+      throw new TaskFailure('record_unavailable', '本表中未找到此活动任务。');
     if (action === 'claim') {
       const problem = scope.claimProblem(row, fields, caller);
       if (problem) throw problem;
@@ -130,7 +122,7 @@ export function actOnTask(
     if (action === 'takeover') {
       const agent = requireTakeover(fields, row, caller, holderLine);
       if (row.revision !== revision)
-        throw new TaskFailure('revision_conflict', `任务已变更，当前版本 ${row.revision}。`);
+        throw new TaskFailure('revision_conflict', `任务已更改，当前版本为 ${row.revision}。`);
       // 宿主只认对话，接手不改宿主领取和行版本，只换交接记录里的执行线。回执与领取一样带齐依据和产出。
       const last = review();
       const saved = {
@@ -164,15 +156,15 @@ export function actOnTask(
         'revision_conflict',
         action === 'submit'
           ? // 领着的行上别人仍能补任务说明；交付前要看到补的内容，所以按版本挡下，并说清下一步，免得原样重试。
-            `有人补充了内容，先重读再交付：用 read row 读这一行（当前版本 ${row.revision}），看过任务说明和依据后带新版本交付。`
-          : `任务已变更，当前版本 ${row.revision}。`
+            `任务内容已更新。请使用 read row 重新读取此记录（当前版本为 ${row.revision}），核对任务说明和依据后使用最新版本交付。`
+          : `任务已更改，当前版本为 ${row.revision}。`
       );
     // 领取结束标记只能由当前版本的显式领取清除。先领取再写进行中，二者仍共用外层事务。
     const statusRevision =
       action === 'claim' ? changeOwnership(records, 'claim', rowId, revision) : revision;
     const cells = {
       [fields.status.columnId]: { value: status },
-      ...approvalGateCells(readLayout(db, table), fields, row, action),
+      ...acceptanceCells(fields, action),
     };
     const result =
       (action === 'reclaim' || action === 'cancel') && row.claimedByConversationId
@@ -205,7 +197,7 @@ export function actOnTask(
             }
           );
     if (result.kind !== 'written')
-      throw new TaskFailure(result.kind, `任务操作未提交：${result.kind}`);
+      throw new TaskFailure(result.kind, `任务操作未提交（${result.kind}）。`);
     if (handoff && caller.kind !== 'user') {
       const version =
         action === 'claim'

@@ -39,7 +39,7 @@ export function saveGridView(
       return {
         ok: false,
         code: 'invalid_columns',
-        message: '可见列须来自当前表且不能重复，标题列须保留在首位。',
+        message: '可见列须来自本表且不可重复，标题列须保留在首位。',
       };
     const viewId = view?.id ?? randomUUID();
     const patch = 'patch' in request ? request.patch : { visibleColumns };

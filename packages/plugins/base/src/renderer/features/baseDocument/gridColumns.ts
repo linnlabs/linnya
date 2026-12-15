@@ -16,7 +16,7 @@ export function gridColumns(layout: BaseLayout, visible: readonly BaseColumn[], 
   const project = (col: BaseColumn) => {
     const label = col.label ?? col.columnId;
     const storedWidth = widths.get(col.columnId);
-    const agentLock = agentLockReason(layout, col);
+    const agentLock = agentLockReason(col);
     return {
       id: col.columnId,
       label,

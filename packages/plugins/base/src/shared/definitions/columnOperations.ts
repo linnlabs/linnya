@@ -1,3 +1,4 @@
+import type { BaseColumnRole, BaseColumnOptionInput } from './taskColumns';
 import type { BaseGenerationSettings } from './generation';
 import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
 import type { SemanticFieldTypePreview } from '@plugin/backend/semanticFields';
@@ -9,7 +10,9 @@ export const BASE_CHOICE_DISPLAYS = ['symbol_text', 'tag'] as const;
 export type BaseChoiceDisplay = (typeof BASE_CHOICE_DISPLAYS)[number];
 /** 能切换“图形加文字 / 标签”的列。前端菜单、对话框和后端写入、投影都按这一处判断。 */
 export type BaseChoiceDisplayColumnType = 'select' | 'multi_select' | 'status';
-export function isChoiceDisplayColumnType(type: BaseColumnTypeId): type is BaseChoiceDisplayColumnType {
+export function isChoiceDisplayColumnType(
+  type: BaseColumnTypeId
+): type is BaseChoiceDisplayColumnType {
   return type === 'select' || type === 'multi_select' || type === 'status';
 }
 /** 货币列可选的币种（常用的十二种）。一列一种币种，不做汇率换算；符号和默认小数位按 Intl 的货币规则。 */
@@ -112,13 +115,17 @@ export interface BaseColumnTarget {
   /** 旧绑定首次管理时指定真实所属标签；已登记的绑定可省略。 */
   readonly tagId?: string;
 }
-export type BaseColumnTypeTarget = BaseColumnTarget & { readonly type: BaseColumnTypeId };
+export type BaseColumnTypeTarget = BaseColumnTarget & {
+  readonly taskRole?: BaseColumnRole;
+  readonly type: BaseColumnTypeId;
+};
 export interface BaseColumnConfirmation {
   /** 确认沿用预览观察到的布局版本。 */
   readonly expectedLayoutRevision: number;
   readonly definitionRevision: number;
   readonly impactKey: string;
   /** select 和 status 共享存储，确认还须与预览时的呈现类型一致。 */
+  readonly taskRole?: BaseColumnRole;
   readonly type: BaseColumnTypeId;
 }
 export type BaseColumnPreview = SemanticFieldTypePreview & BaseColumnConfirmation;
@@ -139,11 +146,12 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
       readonly tagId?: string;
       readonly viewId: string | null;
       readonly placement?: BaseColumnPlacement;
+      readonly taskRole?: BaseColumnRole;
       readonly type: BaseColumnTypeId;
       /** 界面可把生成设置和结果字段一次建好。 */
       readonly generation?: BaseGenerationSettings;
       readonly name: string;
-      readonly options?: readonly Omit<SemanticSelectOption, 'id'>[];
+      readonly options?: readonly Omit<BaseColumnOptionInput, 'id'>[];
       /** 建列时一并保存显示设置，例如评分上限、编号前缀；可用的键随类型而定。 */
       readonly settings?: BaseColumnFormat;
       readonly allowSimilar?: boolean;
@@ -155,9 +163,16 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
     })
   | (BaseColumnTarget & { readonly kind: 'display'; readonly choiceDisplay: BaseChoiceDisplay })
   | (BaseColumnTarget & { readonly kind: 'format'; readonly settings: BaseColumnFormat })
-  | (BaseColumnTarget & { readonly kind: 'duplicate'; readonly viewId: string; readonly allowSimilar?: boolean })
+  | (BaseColumnTarget & {
+      readonly kind: 'duplicate';
+      readonly viewId: string;
+      readonly allowSimilar?: boolean;
+    })
   | (BaseColumnTarget & { readonly kind: 'remove' })
-  | (BaseColumnTarget & { readonly kind: 'options'; readonly options: readonly BaseColumnOption[] })
+  | (BaseColumnTarget & {
+      readonly kind: 'options';
+      readonly options: readonly BaseColumnOptionInput[];
+    })
   | (BaseColumnTypeTarget &
       BaseRelationTargetChoice & {
         readonly kind: 'confirm';
@@ -167,16 +182,6 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
   | (BaseColumnTarget & { readonly kind: 'unique'; readonly unique: boolean })
   /** 列权限。只有界面上的人能改，否则 Agent 能自己给自己放权。 */
   | (BaseColumnTarget & { readonly kind: 'agentAccess'; readonly agentEditable: boolean })
-  /** 状态列里领任务时跳过的待办选项；空数组清除。算状态列的设置，Agent 能否改跟着状态列的权限走。 */
-  | (BaseColumnTarget & {
-      readonly kind: 'claimability';
-      readonly unclaimableOptionIds: readonly string[];
-    })
-  /**
-   * 把这一列绑成“通过”的验收门，value 是代表通过的选项 ID（复选框传 true）；
-   * null 解除（这一列不是门时不改）。只有界面上的人能改。
-   */
-  | (BaseColumnTarget & { readonly kind: 'approvalGate'; readonly value: string | true | null })
 );
 export interface BaseColumnChangeResult {
   readonly unique?: boolean;
@@ -187,24 +192,25 @@ export interface BaseColumnChangeResult {
   /** 编辑中的格子需要立即取得宿主分配的稳定选项 ID。 */
   readonly options?: readonly SemanticSelectOption[];
   readonly savedFiltersSkipped?: number;
-  readonly removedBindings?: readonly { readonly role: string; readonly fieldId: string }[];
+  readonly skippedTaskRole?: BaseColumnRole;
+  readonly message?: string;
+  readonly strandedTasks?: BaseStrandedTasks;
+  readonly unclaimableOptionIds?: readonly string[];
 }
-export const BASE_COLUMN_ROLES = [
-  'status',
-  'assignee',
-  'due',
-  'priority',
-  'inputs',
-  'outputs',
-  'prerequisites',
-  'instructions',
-] as const;
-export type BaseColumnRole = (typeof BASE_COLUMN_ROLES)[number];
-export interface BaseRoleTarget {
+export type BaseColumnCreateSpec = Omit<
+  Extract<BaseColumnMutation, { kind: 'create' }>,
+  'kind' | 'containerId' | 'expectedLayoutRevision' | 'generation'
+>;
+export interface BaseCreateColumnsRequest {
   readonly containerId: string;
-  readonly tagId?: string;
+  readonly expectedLayoutRevision: number;
+  readonly columns: readonly BaseColumnCreateSpec[];
 }
-/** 改绑角色或直接写状态时，缺少领取或交付记录的行数。只提示，不阻止提交。 */
+export interface BaseCreateColumnsResult {
+  readonly columns: readonly { readonly columnId: string; readonly name: string }[];
+  readonly revision: number;
+}
+/** 设为任务状态或直接写状态时，缺少领取或交付记录的行数。只提示，不阻止提交。 */
 export interface BaseStrandedTasks {
   /** 进行中却没有领取者。 */
   readonly doing: number;
@@ -213,21 +219,9 @@ export interface BaseStrandedTasks {
   readonly message: string;
 }
 export interface BaseColumnOperations {
-  readRoles(request: BaseRoleTarget): Promise<BaseCommandReceipt<Readonly<Record<string, string>>>>;
-  /** 只改指定的角色；null 解除该绑定。 */
-  setRoles(
-    request: BaseRoleTarget & {
-      readonly expectedLayoutRevision: number;
-      readonly roles: Readonly<Partial<Record<BaseColumnRole, string | null>>>;
-    }
-  ): Promise<
-    BaseCommandReceipt<{
-      readonly revision: number;
-      readonly roles: Readonly<Record<string, string>>;
-      /** 改绑后有缺少领取或交付记录的行时才有。 */
-      readonly strandedTasks?: BaseStrandedTasks;
-    }>
-  >;
+  createMany(
+    request: BaseCreateColumnsRequest
+  ): Promise<BaseCommandReceipt<BaseCreateColumnsResult>>;
   listTags(containerId: string): Promise<readonly { readonly id: string; readonly name: string }[]>;
   previewType(request: BaseColumnTypeTarget): Promise<BaseCommandReceipt<BaseColumnPreview>>;
   apply(request: BaseColumnMutation): Promise<BaseCommandReceipt<BaseColumnChangeResult>>;

@@ -70,7 +70,7 @@ export interface BaseGridColumn {
     readonly revision: number;
     readonly settings: BaseGenerationSettings;
   };
-  /** Agent 不能编辑这一列的原因（关掉了列权限，或绑成了验收门）；允许编辑时不带。 */
+  /** Agent 不能编辑这一列的原因（关掉了列权限，或它是验收列）；允许编辑时不带。 */
   readonly agentLock?: BaseAgentLockReason;
   /** 开启了“不允许重复”；只有活动布局带这个标志。 */
   readonly unique?: true;

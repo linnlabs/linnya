@@ -72,7 +72,7 @@ export interface GridActiveColumnDialog extends ColumnFormatDraft {
    * 改了上限就要重新数。
    */
   readonly ratingCap: GridRatingCapCheck | null;
-  /** 开关的草稿。绑成验收门的列总是 false 且不可改，见 BaseGridColumn.agentLock。 */
+  /** 开关的草稿。验收列总是 false 且不可改，见 BaseGridColumn.agentLock。 */
   readonly agentEditable: boolean;
   /** “不允许重复”的草稿；类型不支持或是生成列时对话框不显示开关。 */
   readonly unique: boolean;

@@ -1,3 +1,4 @@
+import { toStoredTaskOptions } from '@plugin/base/shared';
 import type { JsonValue } from '@app/schemas';
 import type {
   BaseColumnOperations,
@@ -126,8 +127,7 @@ export function enhanceDevPresetForR8(params: {
     options?.map(opt => (opt.id ? opt : { ...opt, id: `opt_dev_${++optionIdSeq}` }));
 
   const columnOperations: BaseColumnOperations = {
-    readRoles: async () => ({ ok: true, result: { status: 'c2', assignee: 'c10', due: 'c6' } }),
-    setRoles: async () => ({ ok: true, result: { revision: ++layoutRevision, roles: {} } }),
+    createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
     listTags: async () => [{ id: 'tag_dev', name: '演示表' }],
     previewType: async () => ({ ok: false, code: 'unsupported', message: '演示模式暂不预览改型。' }),
     async apply(mutation) {
@@ -138,7 +138,7 @@ export function enhanceDevPresetForR8(params: {
           label: mutation.name,
           type: mutation.type,
           width: mutation.type === 'image' ? 148 : 180,
-          ...(mutation.options ? { options: assignOptionIds(mutation.options) } : {}),
+          ...(mutation.options ? { options: assignOptionIds(toStoredTaskOptions(mutation.options).options) } : {}),
           ...(mutation.targetTableId ? { targetTableId: mutation.targetTableId } : {}),
           ...(mutation.generation
             ? { generation: { revision: 1, settings: mutation.generation } }
@@ -167,7 +167,7 @@ export function enhanceDevPresetForR8(params: {
         };
       }
       if (mutation.kind === 'options') {
-        const assigned = assignOptionIds(mutation.options) ?? [];
+        const assigned = assignOptionIds(toStoredTaskOptions(mutation.options).options) ?? [];
         columns = columns.map(col =>
           col.id === mutation.columnId ? { ...col, options: assigned } : col
         );

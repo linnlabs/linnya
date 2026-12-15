@@ -4,7 +4,7 @@ import type { AgentWritePlan } from '../tasks/functions/taskRules';
 import type { BaseLayout } from '../baseDocument/layout';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { scanRecords } from '../rowWindow/scanRecords';
-import { taskBindings } from '../tasks/bindings';
+import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { guardAgentChange, writeAgentPlans } from './agentGuard';
 import { atomicRowLimit } from './batch';
 import { createChangePreparation, InputFailure, resolveColumn } from './prepareChange';
@@ -28,7 +28,7 @@ export function matchingColumn(layout: BaseLayout, key: string) {
   if ((!column.unique && column.type !== 'text') || column.generation)
     throw new InputFailure(
       'invalid_match_column',
-      '请选择普通文本列或已开启“不允许重复”的列匹配记录。',
+      '请选择普通文本列或已开启“不允许重复”的列作为匹配列。',
       column.columnId
     );
   return column;
@@ -84,7 +84,7 @@ export function prepareMatchedRows(
       matches.set(value, found);
     }
   }
-  const bindings = taskBindings(runtime.db, runtime.projectId, table, layout);
+  const bindings = taskBindings(layout);
   const prepare = createChangePreparation(runtime, table, layout);
   return (cells: Readonly<Record<string, unknown>>, index: number) => {
     const key = normalized[index];
@@ -103,7 +103,7 @@ export function prepareMatchedRows(
       const ids = hits.map(hit => hit.id);
       throw new MatchFailure(
         'ambiguous_match',
-        `「${key}」匹配多条记录，请先核对这些行：${ids.join('、')}。`,
+        `「${key}」匹配多条记录，请先核对以下记录：${ids.join('、')}。`,
         field,
         ids
       );

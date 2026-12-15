@@ -174,7 +174,7 @@ export function createRecordWindowSource(
       return viewStatistics(records, query, columns);
     },
     async groups(input, columnId) {
-      if (input.group) throw new Error('只支持一层分组，请从整个视图读取组列表。');
+      if (input.group) throw new Error('仅支持一层分组，请从完整视图中读取分组列表。');
       const { layout, query } = queryFor(input);
       const column = requireColumn(layout, columnId);
       if (!canGroup(column)) throw new Error(`${column.label ?? '此列'}不支持分组。`);
@@ -202,7 +202,7 @@ export function createRecordWindowSource(
       const { layout, query } = queryFor(input);
       for (const id of columnIds) {
         if (!isFindableColumn(requireColumn(layout, id).type))
-          throw new Error('只能在文字和网址列中查找。');
+          throw new Error('仅支持在文字和网址列中查找。');
       }
       return records.find(query, { fieldIds: columnIds, text, fromIndex, limit });
     },
@@ -292,11 +292,11 @@ export function createRecordWindowSource(
       const row = records.read(rowId),
         col = layout.columns.find(c => c.columnId === columnId);
       if (!col || !row || row.inTrash || row.containerId !== containerId)
-        return { ok: false, code: 'not_found', message: '目标单元格已不在。' };
+        return { ok: false, code: 'not_found', message: '目标单元格已不存在。' };
       const parsed = baseColumnTypes[col.type].parse(value, columnContext(access, col));
       if (!parsed.ok) return { ok: false, code: 'invalid_value', message: parsed.message };
       const problem =
-        projectTasks && statusEditProblem(db, projectId, layout, row, { [columnId]: parsed.value });
+        projectTasks && statusEditProblem(layout, row, { [columnId]: parsed.value });
       const change = {
         id: rowId,
         expectedRevision: expectedVersion,
@@ -335,7 +335,7 @@ export function createRecordWindowSource(
         return {
           ok: false,
           code: 'version_conflict',
-          message: '这条记录刚在别处被修改，请刷新后再试。',
+          message: '此记录已更改，请刷新后重试。',
         };
       if (
         result.kind === 'record_unavailable' ||

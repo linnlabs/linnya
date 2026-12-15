@@ -22,11 +22,11 @@ it('says why a layout revision was rejected and what to send instead', async () 
     // 版本号比当前还新：不是别处改了表，而是调用方取错了数，不能叫它去刷新。
     expect(failure.parse(await add('9', '出处', 1))).toMatchObject({
       code: 'version_conflict',
-      message: expect.stringContaining('提交的表格版本 9 比当前版本 1 还新'),
+      message: expect.stringContaining('提交的表格版本 9 高于当前版本 1'),
     });
     expect(failure.parse(await add('0', '出处', 1))).toMatchObject({
       code: 'version_conflict',
-      message: expect.stringContaining('这次基于版本 0，当前版本 1'),
+      message: expect.stringContaining('提交版本 0，当前版本 1'),
     });
   } finally {
     await p.close();
@@ -110,7 +110,7 @@ it('names the current row version when a row write is stale', async () => {
     );
     expect(stale).toMatchObject({
       code: 'revision_conflict',
-      message: `行 ${id} 已被改过，当前版本 ${revision}；请重新读取这一行，确认内容后用当前版本重写。`,
+      message: `记录 ${id} 已更改，当前版本为 ${revision}。请重新读取并核对内容后使用当前版本写入。`,
       failure: { kind: 'revision_conflict', id, currentRevision: revision },
     });
   } finally {

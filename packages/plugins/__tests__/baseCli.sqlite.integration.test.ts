@@ -424,7 +424,7 @@ it('manages shared columns through the CLI bridge and confirms a real SQLite rec
   }
 });
 
-it('patches only base roles through the CLI and reports the bindings disabled by deleting a field', async () => {
+it('restores task columns through the CLI without changing other field namespaces', async () => {
   const p = await attachProjectCli(await legacyBaseWorkspace());
   try {
     const { createHostSemanticLayer } = await import(
@@ -439,27 +439,15 @@ it('patches only base roles through the CLI and reports the bindings disabled by
         .parse(
           await p.command(['structure', 'column-add', table, revision, '--file', p.locator], spec)
         ).columnId;
-    const assignee = await add('0', { name: '负责人', type: 'assignee', tagId });
-    const due = await add('1', { name: '截止日', type: 'date' });
-    const port = createSemanticFieldPort(p.db, p.projectId, tagId);
-    port.setBindings('calendar', { end: due });
-    const set = (revision: string, roles: unknown, exit = 0) =>
-      p.command(['structure', 'column-roles', table, revision, '--file', p.locator], roles, exit);
-    await set('2', { assignee });
-    expect(await set('3', { due })).toEqual({ revision: 4, roles: { assignee, due } });
-    expect(await set('3', { assignee: null }, 1)).toMatchObject({ code: 'version_conflict' });
-    expect(await set('4', { assignee: 'unknown' }, 1)).toMatchObject({
-      code: 'field_not_available',
-    });
-    expect(await p.command(['read', 'column-roles', table])).toEqual({ assignee, due });
-    const removed = await p.command(['structure', 'column-delete', table, assignee, '4']);
-    expect(removed).toMatchObject({ removedBindings: [{ role: 'assignee', fieldId: assignee }] });
-    expect(await p.command(['read', 'column-roles', table])).toEqual({ due });
-    expect(port.bindings('calendar')).toEqual({ end: due });
-    const { changeId } = z.object({ changeId: z.string() }).parse(removed);
-    await p.command(['structure', 'column-undo', table, '5', changeId]);
-    expect(await p.command(['read', 'column-roles', table])).toEqual({ due, assignee });
-    expect(await set('6', { due: null })).toMatchObject({ roles: { assignee } });
+    const assignee = await add('0', {type:'task_assignee',tagId});
+    const due = await add('1',{name:'截止日',type:'task_due'});
+    const port = createSemanticFieldPort(p.db,p.projectId,tagId);
+    port.setBindings('calendar',{end:due});
+    const removed = await p.command(['structure','column-delete',table,assignee,'2']);
+    expect(await p.command(['read','structure',table])).toMatchObject({columns:[{taskRole:'due'}]});
+    const {changeId}=z.object({changeId:z.string()}).parse(removed);
+    await p.command(['structure','column-undo',table,'3',changeId]);
+    expect(await p.command(['read','structure',table])).toMatchObject({columns:[{taskRole:'assignee'},{taskRole:'due'}]});
     expect(port.bindings('calendar')).toEqual({ end: due });
   } finally {
     await p.close();
@@ -670,13 +658,13 @@ it('registers work from a staged file and can sync an external status before cla
     const field = (value: unknown) => z.object({ columnId: z.string() }).parse(value).columnId;
     const title = field(
       await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
-        type: 'text',
+        type: 'task_brief',
         name: '标题',
       })
     );
     const status = field(
       await p.command(['structure', 'column-add', table, '1', '--file', p.locator], {
-        type: 'status',
+        type: 'task_status',
         name: '状态',
         options: [
           { name: '排期', category: 'todo' },
@@ -685,10 +673,6 @@ it('registers work from a staged file and can sync an external status before cla
         ],
       })
     );
-    await p.command(['structure', 'column-roles', table, '2', '--file', p.locator], {
-      status,
-      instructions: title,
-    });
     const registered = receipt.parse(
       await p.command(['write', 'add', table, '--file', p.locator], { [title]: '修订摘要' })
     ).receipts[0];
@@ -1344,7 +1328,7 @@ it('lets an agent write cells by column name and option name, and reads option n
       .parse(await p.command(['write', 'add', table, '--file', p.locator], { 进度: '待办' }, 1));
     expect(wrongColumn.code).toBe('invalid_cell');
     expect(wrongColumn.message).toBe(
-      '这张表中没有「进度」这一列。现有的列：「名称」、「阶段」、「标签」。'
+      '本表中未找到列“进度”。现有列名为「名称」、「阶段」、「标签」。'
     );
     const wrongOption = z
       .object({ code: z.string(), message: z.string() })

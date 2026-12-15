@@ -25,7 +25,7 @@ import { hasPercentMark } from '../../../shared/features/displayColumns/displayV
 import type { BaseColumn } from '../baseDocument/layout';
 import type { BaseLayout } from '../../../shared/features/baseDocument/layout';
 import { createChangePreparation, InputFailure } from '../recordWrites/prepareChange';
-import { taskBindings } from '../tasks/bindings';
+import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
 import { guardAgentChange } from '../recordWrites/agentGuard';
 import { clipSampleRows, summarizeCreated, type CreatedRow } from './agentReceipt';
@@ -80,7 +80,7 @@ function csvRowItem(
   };
 }
 /**
- * Agent 导入时，每一行还要过列权限（所有表）和任务规则（如验收门限制），
+ * Agent 导入时，每一行还要过列权限（所有表）和任务规则（如验收列限制），
  * 由成批写入在写锁里检查。预检逐行跑同一个检查，免得预检说没问题、导入却在第一行失败。
  * 格子本身解不出来的行已经报过，这里跳过。
  */
@@ -97,9 +97,9 @@ function* csvAgentRuleIssues(
   skip: ReadonlySet<number>,
   summary: ReturnType<typeof taskWriteSummary>
 ) {
-  const bindings = taskBindings(agent.db, agent.project, table, layout);
+  const bindings = taskBindings(layout);
   const convert = createChangePreparation(runtime, table, layout);
-  // 要新建的列还不在表里，也不可能是任务角色列，只拿已对上的列检查。
+  // 要新建的列还不在表里，也不可能是任务列，只拿已对上的列检查。
   const columns = planned.map(({ match, column }) => (match && column ? column : null));
   for (const [i, row] of rows.entries()) {
     if (skip.has(i + 2)) continue;
@@ -196,7 +196,7 @@ function matchCsv(
       : undefined;
   const convert = createChangePreparation(runtime, table, layout);
   const bindings =
-    !prepare && agent ? taskBindings(runtime.db, runtime.projectId, table, layout) : null;
+    !prepare && agent ? taskBindings(layout) : null;
   const valid: { row: number; plan: AgentWritePlan }[] = [];
   for (const [i, row] of rows.entries()) {
     if (bad.has(i + 2)) continue;
@@ -234,7 +234,7 @@ function matchCsv(
     const reason =
       issue.conflictIndex === undefined
         ? issue.message
-        : `不允许重复，与 CSV 第 ${valid[issue.conflictIndex].row} 行重复。`;
+        : `该值与 CSV 第 ${valid[issue.conflictIndex].row} 行重复，此列不允许重复。`;
     issues.push({ row: valid[issue.index].row, column: names[j], reason, code: 'unique_conflict' });
   }
   const accepted = valid.filter((_, i) => !skipped.has(i));
@@ -400,7 +400,7 @@ export async function importCsv(
         committed: 0,
         total: rows.length,
         failedRow: null,
-        message: `CSV 列「${names[unread]}」有 ${count} 格不带 %，请选这些数按百分数（25 即 25%）还是按小数（0.25 即 25%）读。`,
+        message: `CSV 列“${names[unread]}”中有 ${count} 个单元格的值不含 %。请选择按百分数（25 表示 25%）或小数（0.25 表示 25%）导入。`,
         skipped: [],
       };
     }
@@ -540,7 +540,7 @@ export async function importCsv(
   const columns = ids.map(id => {
     if (id === null) return null;
     const c = layout.columns.find(c => c.columnId === id);
-    if (!c || !csvImportable(c)) throw new Error('要导入的列已不可用，请核对已导入的记录。');
+    if (!c || !csvImportable(c)) throw new Error('待导入的列已不可用，请核对已导入的记录。');
     return c;
   });
   const decode = csvDecoder(db, project, runtime.access);
@@ -563,7 +563,7 @@ export async function importCsv(
             'UPDATE base_csv_imports SET committed=committed+? WHERE table_id=? AND intent=? AND committed=? RETURNING committed'
           )
           .get(count, table, key, committed);
-        if (!updated) throw new Error('另一个调用已推进本次导入，请用原键重试。');
+        if (!updated) throw new Error('其他请求已更新导入进度，请使用原幂等键重试。');
         committed += count;
       },
       report(receipts) {

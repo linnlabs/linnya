@@ -36,7 +36,7 @@ export function lastPositionKey(records: SemanticRecordPort, containerId: string
     limit: 1,
     start: { kind: 'last' },
   });
-  if (last.kind !== 'page') throw new Error('无法读取表尾位置');
+  if (last.kind !== 'page') throw new Error('无法读取表尾位置。');
   return last.rows[0]?.positionKey ?? '';
 }
 /** 记录位置键可由别的入口生成；任意已有键都可以在其后追加一段有序的十进制尾数。 */
@@ -79,8 +79,8 @@ export function resolveColumn(layout: BaseLayout, key: string) {
   throw new InputFailure(
     'invalid_cell',
     named.length
-      ? `这张表有 ${named.length} 列都叫「${key}」，请改用字段 ID。`
-      : `这张表中没有「${key}」这一列。现有的列：${layout.columns.map(col => `「${col.label}」`).join('、')}。`,
+      ? `本表有 ${named.length} 列名为“${key}”，请改用字段 ID。`
+      : `本表中未找到列“${key}”。现有列名为${layout.columns.map(col => `「${col.label}」`).join('、')}。`,
     key
   );
 }
@@ -106,7 +106,7 @@ export function createChangePreparation(
     const row = item.op === 'add' ? null : runtime.access.records.read(item.rowId);
     if (item.op !== 'add') {
       if (!row || row.containerId !== table)
-        throw new InputFailure('record_unavailable', '这条记录已不在这张表中。');
+        throw new InputFailure('record_unavailable', '此记录已不在本表中。');
       if (onClaimEnd && item.op === 'set') {
         if (row.inTrash) throw new InputFailure('record_unavailable', '记录已移入回收站。');
         if (row.revision !== item.revision)
@@ -138,7 +138,7 @@ export function createChangePreparation(
     const writes = Object.fromEntries(entries);
     if (runtime.projectTasks && row?.claimedByConversationId) {
       const values = Object.fromEntries(entries.map(([id, cell]) => [id, cell.value]));
-      const problem = statusEditProblem(runtime.db, runtime.projectId, layout, row, values);
+      const problem = statusEditProblem(layout, row, values);
       if (problem) {
         if (!onClaimEnd)
           throw new InputFailure('user_interface_required', problem.message, problem.fieldId);

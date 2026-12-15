@@ -4,10 +4,9 @@ import { createHandlerNames } from './holder';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { BaseGridTaskHandler, BaseGridTaskRowState } from '../../../shared/definitions/tasks';
 import { categoryOf, executionLine, type TaskCaller } from './functions/taskRules';
-import { taskBindings } from './bindings';
+import { taskBindings } from './functions/resolveTaskBindings';
 import { createDeliveryReader, createHolderReader } from './handoffs';
 import { readLayout } from '../baseDocument/content';
-import type { BaseLayout } from '../baseDocument/layout';
 
 export function handoffCaller(records: SemanticRecordPort): TaskCaller {
   const caller = records.readCaller();
@@ -19,17 +18,6 @@ export function handoffCaller(records: SemanticRecordPort): TaskCaller {
     line: executionLine(caller),
   };
 }
-export function gridTaskBindings(
-  db: PluginSqliteDatabasePort,
-  project: string,
-  table: string,
-  layout: BaseLayout
-) {
-  return layout.columns.some(c => c.type === 'status' || c.type === 'select')
-    ? taskBindings(db, project, table, layout)
-    : null;
-}
-
 export function gridTaskProjection(
   db: PluginSqliteDatabasePort,
   project: string,
@@ -37,7 +25,7 @@ export function gridTaskProjection(
   table: string,
   layout = readLayout(db, table)
 ) {
-  const fields = gridTaskBindings(db, project, table, layout);
+  const fields = taskBindings(layout);
   if (!fields) return;
   const caller = handoffCaller(records);
   const names = createHandlerNames(db, project);
