@@ -13,6 +13,7 @@
 import type { ChartOption } from '../../definitions/chartOption'
 import type { ChartRenderContext } from '../../definitions/chartRender'
 import type { ChartDomains } from '../chartDomains'
+import { hasSecondaryValueAxis } from '../chartLayout'
 import { usesEndLabels } from '../chartLegend'
 import { formatChartAxisTick, formatChartDisplayValue, type NiceScale } from '../chartNumbers'
 import { withAlpha } from '@linnya/color-core'
@@ -403,7 +404,7 @@ export function buildCartesianOption(view: ChartReadingView, domains: ChartDomai
   const horizontal = isHorizontal(spec)
   const shown = shownCartesianSeries(view)
   const totals = categoryTotals(spec)
-  const hasSecondary = spec.chartType === 'combo' && spec.secondaryValueAxis !== undefined
+  const hasSecondary = hasSecondaryValueAxis(spec)
   const hasCaption = Boolean(spec.valueAxis?.title || spec.secondaryValueAxis?.title)
   const pureBar = shown.every(item => item.kind === 'bar')
   const endLabels = usesEndLabels(spec) && shown.length > 0

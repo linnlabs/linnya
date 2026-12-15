@@ -26,12 +26,22 @@
   gap: var(--space-3);
 }
 
-/* 操作栏浮在绘图区右上角，题注独立排在图下。 */
+/* 操作栏浮在绘图区右上角，题注独立排在图下。挂在绘图区容器里，右侧或顶部图例因此不会被它盖住。 */
 .chart-surface__header--floating {
   position: absolute;
   top: var(--space-2);
   right: var(--space-2);
   z-index: 2;
+}
+
+/* 次坐标轴的标题和顶部刻度正好画在绘图区右上角。这类图在绘图区上方给操作栏留一条（高度 = 触发器加内衬），
+   绘图区高度和图内版式不变。 */
+.chart-surface__plot-wrap.has-right-axis {
+  padding-top: calc(var(--space-6) + 2 * var(--space-0-5));
+}
+
+.chart-surface__plot-wrap.has-right-axis > .chart-surface__header--floating {
+  top: 0;
 }
 
 .chart-surface__actions {

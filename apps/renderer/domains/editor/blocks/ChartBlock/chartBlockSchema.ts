@@ -13,7 +13,7 @@ import {
   MarkdownChartSpecSchema,
   MarkdownChartSpecInvalidError,
 } from '@app/schemas'
-import { plotHeightOf, resolveLegendPosition } from '../../features/chart-reading'
+import { hasSecondaryValueAxis, plotHeightOf, resolveLegendPosition } from '../../features/chart-reading'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { generateBlockId } from '../../../../shared/utils/idUtils'
 import { CHART_FIGURE_SELECTOR, chartFigureDomSpec, readChartFigure } from './functions/chartFigureHtml'
@@ -93,4 +93,6 @@ export function estimateChartBlockHeight(node: ProseMirrorNode): number {
     + (spec.description ? Math.ceil(spec.description.length / 48) * 20 : 0)
     + (resolveLegendPosition(spec) === 'none' ? 0 : Math.ceil(legendItems / 4) * 28)
     + (spec.chartType === 'radar' ? 24 : 0)
+    // 次坐标轴图在绘图区上方给操作栏留的一条，见 ChartSurface.css。
+    + (hasSecondaryValueAxis(spec) ? 28 : 0)
 }
