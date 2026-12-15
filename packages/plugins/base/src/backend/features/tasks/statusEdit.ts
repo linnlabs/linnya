@@ -8,19 +8,17 @@ import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
 import { claimEndSummary } from '../../../shared/features/tasks/claimEndNotice';
 import { saveReview } from './reviews';
 import type { BaseLayout } from '../baseDocument/layout';
-import { taskBindings } from './bindings';
+import { taskBindings } from './functions/resolveTaskBindings';
 import { categoryOf } from './functions/taskRules';
 
 /** 人可以直接改状态；离开进行中时必须同时结束领取，否则下一位执行者永远领不到。 */
 export function statusEditProblem(
-  db: PluginSqliteDatabasePort,
-  project: string,
   layout: BaseLayout,
   row: SemanticRecord,
   values: Readonly<Record<string, unknown>>
 ) {
   if (!row.claimedByConversationId) return;
-  const bindings = taskBindings(db, project, row.containerId, layout);
+  const bindings = taskBindings(layout);
   if (!bindings || categoryOf(bindings, row) !== 'doing') return;
   const id = bindings.status.columnId;
   if (

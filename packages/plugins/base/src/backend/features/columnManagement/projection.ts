@@ -1,3 +1,4 @@
+import { TASK_COLUMNS } from '../../../shared/definitions/taskColumns';
 import { canSort, validGroup, viewFilter } from '../recordQuery/viewConditions';
 import { readSemanticTagNames } from '@plugin/backend/semanticTags';
 import {
@@ -19,6 +20,15 @@ import {
   isNumberStorageColumn,
   type BaseColumnTypeId,
 } from '../../../shared/definitions/columnTypes';
+
+export function withoutTaskSettings({
+  taskRole: _role,
+  unclaimableOptionIds: _marked,
+  acceptance: _acceptance,
+  ...column
+}: BaseColumn): BaseColumn {
+  return column;
+}
 
 type FieldDisplay = Pick<
   SemanticFieldDefinition,
@@ -88,9 +98,13 @@ export function projectFields(
     const field = lookup(col.tagId, col.columnId);
     if (!field) return [];
     const type = presentedType(col, field);
+    // 共享字段可能在另一张表改型。用途只适用于本表选择的显示类型，失配时仍可正常读取普通列。
+    const { taskRole } = col;
+    const compatible =
+      !taskRole || TASK_COLUMNS.some(item => item.taskRole === taskRole && item.type === type);
     return [
       {
-        ...col,
+        ...(compatible ? col : withoutTaskSettings(col)),
         type,
         label: col.defaultTitleFieldName === field.name ? '标题' : field.name,
         choiceDisplay: isChoiceDisplayColumnType(type) ? col.choiceDisplay : undefined,
@@ -129,21 +143,21 @@ export function projectFields(
     return {
       ...view,
       ...(view.frozenColumnCount !== undefined && {
-        frozenColumnCount: visibleColumns.length ? Math.min(view.frozenColumnCount, visibleColumns.length) : undefined,
+        frozenColumnCount: visibleColumns.length
+          ? Math.min(view.frozenColumnCount, visibleColumns.length)
+          : undefined,
       }),
       ...(view.coverColumnId &&
         active.get(view.coverColumnId)?.type !== 'image' && { coverColumnId: null }),
       ...(view.statistics && {
         statistics: Object.fromEntries(
-          Object.entries(view.statistics).filter(
-            ([id, metric]) => {
-              const col = active.get(id);
-              return (
-                col !== undefined &&
-                (metric === 'filled' || metric === 'unfilled' || isNumberStorageColumn(col.type))
-              );
-            }
-          )
+          Object.entries(view.statistics).filter(([id, metric]) => {
+            const col = active.get(id);
+            return (
+              col !== undefined &&
+              (metric === 'filled' || metric === 'unfilled' || isNumberStorageColumn(col.type))
+            );
+          })
         ),
       }),
       visibleColumns,

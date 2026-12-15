@@ -1,3 +1,4 @@
+import { TASK_COLUMN_TYPES } from '../../../shared/definitions/taskColumns';
 import { parseArgs } from 'node:util';
 import { ConversationFileLocatorSchema } from '@app/schemas/file-locator';
 import { z } from 'zod';
@@ -5,16 +6,27 @@ import { readFileContent, readOption, readPositionals } from '../arguments/readA
 import { BASE_CHOICE_DISPLAYS } from '../../../shared/definitions/columnOperations';
 import { BASE_COLUMN_TYPE_IDS } from '../../../shared/definitions/columnTypes';
 import {
+  COLUMN_ADD_BATCH_LIMIT,
   columnFormat,
   columnMessage,
   confirmation,
   createSpec,
   optionsPatch,
-  rolePatch,
 } from '../../../shared/features/columnManagement/messages';
 
+const TASK_TYPE_IDS = Object.keys(TASK_COLUMN_TYPES).filter(isTaskType);
+function targetType(type: (typeof BASE_COLUMN_TYPE_IDS)[number] | keyof typeof TASK_COLUMN_TYPES) {
+  if (isTaskType(type)) {
+    const definition = TASK_COLUMN_TYPES[type];
+    return { type: definition.type, taskRole: definition.taskRole };
+  }
+  return { type };
+}
+function isTaskType(type: string): type is keyof typeof TASK_COLUMN_TYPES {
+  return Object.prototype.hasOwnProperty.call(TASK_COLUMN_TYPES, type);
+}
 const id = z.string().min(1),
-  type = z.enum(BASE_COLUMN_TYPE_IDS);
+  type = z.union([z.enum(BASE_COLUMN_TYPE_IDS), z.enum(TASK_TYPE_IDS)]);
 const revision = z.string().regex(/^\d+$/u).transform(Number).pipe(z.int().nonnegative());
 export interface ColumnCommand {
   kind: 'column';
@@ -33,8 +45,19 @@ export interface ColumnAddCommand {
   expectedLayoutRevision: number;
   allowSimilar: boolean;
 }
-export const COLUMN_ADD_BATCH_LIMIT = 100;
-export const createSpecs = z.array(createSpec).min(1).max(COLUMN_ADD_BATCH_LIMIT);
+export const cliCreateSpec = createSpec
+  .omit({ taskRole: true })
+  .extend({ type, name: createSpec.shape.name.optional() })
+  .transform(({ type, name, ...rest }, ctx) => {
+    if (isTaskType(type))
+      return { ...rest, ...TASK_COLUMN_TYPES[type], name: name ?? TASK_COLUMN_TYPES[type].name };
+    if (name === undefined) {
+      ctx.addIssue({ code: 'invalid_type', expected: 'string', path: ['name'] });
+      return z.NEVER;
+    }
+    return { ...rest, type, name };
+  });
+export const cliCreateSpecs = z.array(cliCreateSpec).min(1).max(COLUMN_ADD_BATCH_LIMIT);
 /** 文件由宿主暂存之后才能取内容；表身份始终使用已在项目内解析的 ID。 */
 export function parseColumnCommand(
   command: string,
@@ -43,45 +66,6 @@ export function parseColumnCommand(
   const fileOption = { file: { type: 'string' } } as const,
     tagOption = { tag: { type: 'string' } } as const;
   switch (command) {
-    case 'read column-roles': {
-      const { positionals, values } = parseArgs({
-        args,
-        allowPositionals: true,
-        options: tagOption,
-      });
-      const [table] = readPositionals(z.tuple([id]), positionals);
-      return {
-        kind: 'column',
-        table,
-        message: containerId => ({
-          op: 'columnRoles',
-          request: { containerId, tagId: values.tag },
-        }),
-      };
-    }
-    case 'structure column-roles': {
-      const { positionals, values } = parseArgs({
-        args,
-        allowPositionals: true,
-        options: { ...tagOption, ...fileOption },
-      });
-      const [table, expectedLayoutRevision] = readPositionals(z.tuple([id, revision]), positionals);
-      const file = readOption('file', ConversationFileLocatorSchema, values.file);
-      return {
-        kind: 'column',
-        table,
-        file,
-        message: (containerId, input) => ({
-          op: 'columnSetRoles',
-          request: {
-            containerId,
-            expectedLayoutRevision,
-            tagId: values.tag,
-            roles: readFileContent(file, rolePatch, input),
-          },
-        }),
-      };
-    }
     case 'read column-tags': {
       const [table] = readPositionals(z.tuple([id]), args);
       return {
@@ -102,7 +86,7 @@ export function parseColumnCommand(
         table,
         message: containerId => ({
           op: 'columnPreview',
-          request: { containerId, columnId, tagId: values.tag, type: to },
+          request: { containerId, columnId, tagId: values.tag, ...targetType(to) },
         }),
       };
     }
@@ -210,40 +194,34 @@ export function parseColumnCommand(
       };
     }
     case 'structure column-unique': {
-      const { positionals, values } = parseArgs({ args, allowPositionals: true, options: tagOption });
+      const { positionals, values } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: tagOption,
+      });
       const [table, columnId, expectedLayoutRevision, mode] = readPositionals(
-        z.tuple([id, id, revision, z.enum(['on', 'off'])]), positionals
-      );
-      return {
-        kind: 'column', table,
-        message: containerId => ({
-          op: 'columnChange',
-          request: { kind: 'unique', containerId, columnId, tagId: values.tag, expectedLayoutRevision, unique: mode === 'on' },
-        }),
-      };
-    }
-    case 'structure column-access':
-    case 'structure column-gate': {
-      // 这两项只给界面上的人改；命令仍然解析，好让 Agent 得到明确的 user_interface_required，而不是“未知命令”。
-      const [table, columnId, expectedLayoutRevision, value] = readPositionals(
-        z.tuple([id, id, revision, id]),
-        args
+        z.tuple([id, id, revision, z.enum(['on', 'off'])]),
+        positionals
       );
       return {
         kind: 'column',
         table,
         message: containerId => ({
           op: 'columnChange',
-          request:
-            command === 'structure column-access'
-              ? { kind: 'agentAccess', containerId, columnId, expectedLayoutRevision, agentEditable: value === 'allow' }
-              : { kind: 'approvalGate', containerId, columnId, expectedLayoutRevision, value },
+          request: {
+            kind: 'unique',
+            containerId,
+            columnId,
+            tagId: values.tag,
+            expectedLayoutRevision,
+            unique: mode === 'on',
+          },
         }),
       };
     }
-    case 'structure column-unclaimable': {
-      const [table, columnId, expectedLayoutRevision, ...optionIds] = readPositionals(
-        z.tuple([id, id, revision], id),
+    case 'structure column-access': {
+      const [table, columnId, expectedLayoutRevision, mode] = readPositionals(
+        z.tuple([id, id, revision, z.enum(['allow', 'deny'])]),
         args
       );
       return {
@@ -252,11 +230,11 @@ export function parseColumnCommand(
         message: containerId => ({
           op: 'columnChange',
           request: {
-            kind: 'claimability',
+            kind: 'agentAccess',
             containerId,
             columnId,
             expectedLayoutRevision,
-            unclaimableOptionIds: optionIds,
+            agentEditable: mode === 'allow',
           },
         }),
       };
@@ -354,7 +332,7 @@ export function parseColumnCommand(
                 : {
                     ...target,
                     kind: 'confirm',
-                    type: to,
+                    ...targetType(to),
                     confirmation: readFileContent(file, confirmation, input),
                     targetTableId: values['target-table'],
                     ...(values['any-target'] && { anyTarget: true }),

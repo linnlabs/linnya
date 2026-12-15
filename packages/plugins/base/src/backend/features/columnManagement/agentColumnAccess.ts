@@ -9,7 +9,7 @@ import { readColumnChange } from './changeHistory';
 /**
  * Agent 改列结构前的检查。不允许 Agent 编辑的列，它也不能改名、改类型、改选项、改格式、
  * 改显示方式、删除，或撤回这一列上的更改，否则等于绕过列权限（例如删掉再建一列同名的）。
- * 列权限和验收门本身只给界面上的人改，否则 Agent 能自己给自己放权。复制列、建新列不受限。
+ * 列权限只给界面上的人改，否则 Agent 能自己给自己放权。复制列、建新列不受限。
  */
 export function agentColumnChangeProblem(
   db: PluginSqliteDatabasePort,
@@ -17,22 +17,21 @@ export function agentColumnChangeProblem(
 ): { code: string; message: string; fieldId?: string } | null {
   if (message.op !== 'columnChange') return null;
   const request = message.request;
-  if (request.kind === 'agentAccess' || request.kind === 'approvalGate')
+  if (request.kind === 'agentAccess')
     return {
       code: 'user_interface_required',
-      message:
-        request.kind === 'agentAccess'
-          ? '列是否允许 Agent 编辑只能由人在界面里设。'
-          : '“通过”绑定哪个验收门只能由人在界面里设。',
+      message: '仅用户可在界面中设置 Agent 编辑权限。',
     };
   if (request.kind === 'create' || request.kind === 'duplicate') return null;
   const table = request.containerId;
-  const columnId =
-    request.kind === 'undo' ? readColumnChange(db, table, request.changeId).field_id : request.columnId;
+  const history = request.kind === 'undo' ? readColumnChange(db, table, request.changeId) : undefined;
+  const columnId = request.kind === 'undo' ? history?.field_id : request.columnId;
+  if (history?.task_change?.before.taskRole === 'acceptance')
+    return { code: 'agent_edit_disabled', fieldId: columnId, message: '仅用户可恢复验收列。' };
   const active = readLayout(db, table);
   const column = active.columns.find(c => c.columnId === columnId);
   if (column) {
-    const reason = agentLockReason(active, column);
+    const reason = agentLockReason(column);
     return reason ? failure(agentLockFailure(column, reason)) : null;
   }
   // 已删的列不在活动布局里；撤回删除时看存储布局里这一列原来的设置。

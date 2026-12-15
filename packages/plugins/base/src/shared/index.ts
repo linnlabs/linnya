@@ -34,3 +34,5 @@ export { BASE_DEFAULT_IMAGE_SHAPES } from './definitions/generation';
 export type * from './definitions/generation';
 export type * from './definitions/csv';
 export type * from './definitions/tasks';
+export * from './definitions/taskColumns';
+export { toTaskOptions, toStoredTaskOptions } from './features/tasks/taskOptions';

@@ -14,7 +14,7 @@ import { recordTitle, relationTitles } from '../rowWindow/relationTitles';
 import { listWorkspaceDocumentIds } from '@plugin/backend/workspaceDocumentProjection';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { readLayout } from '../baseDocument/content';
-import { taskBindings } from './bindings';
+import { taskBindings } from './functions/resolveTaskBindings';
 import { TaskFailure, type TaskBindings } from './functions/resolveTaskBindings';
 import {
   waitingForUser,
@@ -38,13 +38,13 @@ export function taskScope(
   function bindings(table: string) {
     if (!tables.has(table)) return null;
     if (!cache.has(table))
-      cache.set(table, taskBindings(db, project, table, readLayout(db, table)));
+      cache.set(table, taskBindings(readLayout(db, table)));
     return cache.get(table) ?? null;
   }
   function requireBindings(table: string) {
     const result = bindings(table);
     if (!result)
-      throw new TaskFailure('not_task_table', '请先将本表的状态角色绑定到带类别的单选列。');
+      throw new TaskFailure('not_task_table', '本表尚无“任务状态”列。添加该列后，Agent 方可领取任务。');
     return result;
   }
   const title = relationTitles(db, records);

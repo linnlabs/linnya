@@ -1,11 +1,8 @@
 import { readDocumentSourceKey } from '@plugin/backend/documentHistory';
 import type {
-  SemanticRecord,
   SemanticRecordPort,
   SemanticRecordValue,
 } from '@plugin/backend/semanticRecords';
-import { approvalGateState } from '../../../shared/features/agentAccess/columnAccess';
-import type { BaseLayout } from '../baseDocument/layout';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import {
   createHolderReader,
@@ -19,7 +16,7 @@ import { recordTitle } from '../rowWindow/relationTitles';
 import { describeHandoffTargets } from './handoffTargets';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
-import { readLayout, requireBaseProject } from '../baseDocument/content';
+import { requireBaseProject } from '../baseDocument/content';
 import {
   isHumanAction,
   mainLine,
@@ -54,22 +51,17 @@ function changeOwnership(
     );
   return result.receipt.revision;
 }
-/**
- * 通过时把验收门记为通过，和状态在同一次写入里提交，来源跟着这次操作记为人；
- * 重新交付或退回时门若还是“通过”就清掉，免得门和审核状态各说各的。门失效时什么都不写。
- */
-function approvalGateCells(
-  layout: BaseLayout,
+/** 结论与状态必须在同一次记录写入中提交，选项改名或重排不改变含义。 */
+function acceptanceCells(
   fields: TaskBindings,
-  row: SemanticRecord,
   action: TaskAction['action']
 ): Record<string, { value: SemanticRecordValue | null }> {
-  const gate = approvalGateState(layout);
-  if (gate?.kind !== 'active' || gate.column.columnId === fields.status.columnId) return {};
-  const id = gate.column.columnId;
-  if (action === 'approve') return { [id]: { value: gate.value } };
-  if ((action === 'submit' || action === 'return') && row.values[id] === gate.value)
-    return { [id]: { value: gate.value === true ? false : null } };
+  const column = fields.roles.acceptance;
+  if (!column?.acceptance) return {};
+  const { passedId, rejectedId } = column.acceptance;
+  if (action === 'approve') return { [column.columnId]: { value: passedId } };
+  if (action === 'return') return { [column.columnId]: { value: rejectedId } };
+  if (action === 'submit') return { [column.columnId]: { value: null } };
   return {};
 }
 export function actOnTask(
@@ -172,7 +164,7 @@ export function actOnTask(
       action === 'claim' ? changeOwnership(records, 'claim', rowId, revision) : revision;
     const cells = {
       [fields.status.columnId]: { value: status },
-      ...approvalGateCells(readLayout(db, table), fields, row, action),
+      ...acceptanceCells(fields, action),
     };
     const result =
       (action === 'reclaim' || action === 'cancel') && row.claimedByConversationId

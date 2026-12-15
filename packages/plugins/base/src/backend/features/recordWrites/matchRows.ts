@@ -4,7 +4,7 @@ import type { AgentWritePlan } from '../tasks/functions/taskRules';
 import type { BaseLayout } from '../baseDocument/layout';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { scanRecords } from '../rowWindow/scanRecords';
-import { taskBindings } from '../tasks/bindings';
+import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { guardAgentChange, writeAgentPlans } from './agentGuard';
 import { atomicRowLimit } from './batch';
 import { createChangePreparation, InputFailure, resolveColumn } from './prepareChange';
@@ -84,7 +84,7 @@ export function prepareMatchedRows(
       matches.set(value, found);
     }
   }
-  const bindings = taskBindings(runtime.db, runtime.projectId, table, layout);
+  const bindings = taskBindings(layout);
   const prepare = createChangePreparation(runtime, table, layout);
   return (cells: Readonly<Record<string, unknown>>, index: number) => {
     const key = normalized[index];

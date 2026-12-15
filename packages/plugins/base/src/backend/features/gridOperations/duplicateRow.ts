@@ -3,7 +3,7 @@ import type { SemanticRecordCellWrite } from '@plugin/backend/semanticRecords';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import type { BaseGridRowTarget, BaseRowEditReceipt } from '../../../shared/definitions/rowWindow';
 import type { BaseRowsFor } from '../rowWindow/runtime';
-import { taskBindings } from '../tasks/bindings';
+import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { optionFor, registrationOption } from '../tasks/functions/taskRules';
 import { agentLockedColumns } from '../../../shared/features/agentAccess/columnAccess';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
@@ -29,7 +29,7 @@ export function duplicateRow(
         return { ok: false, code: 'record_unavailable', message: '要复制的记录已不在这张表中。' };
       if (original.revision !== expectedVersion)
         return { ok: false, code: 'revision_conflict', message: '要复制的记录已更改，请刷新后再复制。' };
-      const tasks = taskBindings(db, projectId, containerId, layout);
+      const tasks = taskBindings(layout);
       const tag = records.readOwnedTagId(containerId);
       const fields = tag ? createSemanticFieldPort(db, projectId, tag).list() : [];
       const generated = new Set(fields.filter(field => field.generated).map(field => field.id));
@@ -39,7 +39,8 @@ export function duplicateRow(
       for (const col of layout.columns) {
         const id = col.columnId;
         // 复制行与新增行一样，由 Host 在同一次写入分配新的编号。
-        if (generated.has(id) || col.unique) continue;
+        // 新任务尚未审核，原记录的验收结论不随记录复制。
+        if (generated.has(id) || col.unique || col.taskRole === 'acceptance') continue;
         if (id === tasks?.status.columnId) {
           cells[id] = { value: agent ? registrationOption(tasks) : optionFor(tasks, 'todo') };
           continue;

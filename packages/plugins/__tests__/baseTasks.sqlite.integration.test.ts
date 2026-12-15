@@ -18,7 +18,7 @@ import { handleTaskRequest } from '../base/src/backend/adapters/taskIpc';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
-import { setRoles } from '../base/src/backend/features/columnManagement/roles';
+import { previewColumnType } from '../base/src/backend/features/columnManagement/manageColumns';
 
 import type { BaseColumnOption } from '../base/src/shared/definitions/columnOperations';
 import { createdRowsReceipt } from './fixtures/baseCsvImport';
@@ -225,7 +225,7 @@ it('reviews only from the authenticated user entry, replays receipts and returns
   });
 });
 
-it('requires an authenticated reviewer and rejects an invalid role change without disabling pending work', async ({
+it('requires an authenticated reviewer and rejects an incompatible task column without disabling pending work', async ({
   onTestFinished,
 }) => {
   const p = await tasks();
@@ -237,10 +237,10 @@ it('requires an authenticated reviewer and rejects an invalid role change withou
   ).toMatchObject({ ok: false, code: 'user_interface_required' });
   const before = p.layout().revision;
   expect(
-    setRoles(p.db, p.projectId, {
+    changeColumn(p.db, p.projectId, {
       containerId: p.table,
       expectedLayoutRevision: before,
-      roles: { assignee: p.roles.instructions },
+      kind:'create', name:'错误列', type:'text', taskRole:'assignee', viewId:null,
     })
   ).toMatchObject({ ok: false, code: 'invalid_task_roles' });
   expect(p.layout().revision).toBe(before);
@@ -511,16 +511,9 @@ it('reads a task window spanning two tables in stable table and manual row order
     kind: 'create',
     viewId: null,
     name: '流程',
-    type: 'status',
-    options: [{ name: '待审', category: 'review' }],
+    type: 'status', taskRole:'status',
   });
   assert(col.ok);
-  const roles = setRoles(p.db, p.projectId, {
-    containerId: p.otherId,
-    expectedLayoutRevision: col.result.revision,
-    roles: { status: col.result.columnId },
-  });
-  assert(roles.ok);
   for (const key of ['b', 'a'])
     assert.equal(
       p.records.write({
@@ -1021,20 +1014,13 @@ it('hands the claimant readable inputs and outputs: documents with titles and wo
     containerId: table,
     expectedLayoutRevision: p.layout().revision,
     viewId: null,
-    name: '依据',
+    name: '依据', taskRole:'inputs',
     type: 'relation',
     // 依据不限目标：同一格里既有章纲文档又有人物卡记录，回执两类都要展开。
     anyTarget: true,
   });
   assert(created.ok, JSON.stringify(created));
   const inputs = created.result.columnId;
-  assert(
-    setRoles(db, projectId, {
-      containerId: table,
-      expectedLayoutRevision: p.layout().revision,
-      roles: { ...r, inputs },
-    }).ok
-  );
   const destTag = readLayout(db, p.otherId).tableTagId;
   assert(destTag);
   createHostSemanticLayer(db).tagObject(
@@ -1369,18 +1355,18 @@ it('preflights an agent CSV import with the same task rules the import enforces'
   });
 });
 
-// 解绑角色导入历史台账、再绑回时，绑回的回执要说出有多少行缺少领取或交付，只提示不阻止。
-it('reports rows left in progress without a claimant or in review without a delivery when task roles are rebound', async ({
+// 状态列更改为任务状态时，须提示缺少领取或交付的行数。
+it('reports rows left in progress without a claimant or in review without a delivery when a status column becomes a task column', async ({
   onTestFinished,
 }) => {
   const p = await tasks();
   onTestFinished(p.close);
-  const rebind = (status: string | null) =>
-    setRoles(p.db, p.projectId, {
-      containerId: p.table,
-      expectedLayoutRevision: p.layout().revision,
-      roles: { status },
-    });
+  const rebind = (status: string | null) => {
+    const target = {containerId:p.table,columnId:p.roles.status,type:'status' as const,...(status && {taskRole:'status' as const})};
+    const preview = previewColumnType(p.db,p.projectId,target);
+    if (!preview.ok) return preview;
+    return changeColumn(p.db,p.projectId,{kind:'confirm', ...target,expectedLayoutRevision:p.layout().revision,confirmation:preview.result});
+  };
   expect(rebind(null)).toMatchObject({ ok: true });
   p.seed({ [p.roles.status]: p.doing });
   p.seed({ [p.roles.status]: p.review });
@@ -1396,6 +1382,8 @@ it('reports rows left in progress without a claimant or in review without a deli
   });
   const claimed = p.seed({ [p.roles.status]: p.todo });
   expect(await p.cli(['task', 'claim', p.table, claimed, '1', 'claim-2'])).toMatchObject({ ok: true });
+  expect(rebind(null)).toMatchObject({ ok:false,code:'task_status_claimed',claimedCount:1 });
+  expect(await p.cli(['task','release',p.table,claimed,'3','release-2'])).toMatchObject({ok:true});
   expect(rebind(null)).toMatchObject({ ok: true });
   const again = rebind(p.roles.status);
   assert(again.ok);

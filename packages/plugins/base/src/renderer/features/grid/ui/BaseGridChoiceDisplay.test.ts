@@ -52,8 +52,7 @@ function createChoiceDisplayFixture() {
 
   let layoutRevision = 1;
   const columnOperations: BaseColumnOperations = {
-    readRoles: async () => ({ ok: true, result: {} }),
-    setRoles: async () => ({ ok: true, result: { revision: ++layoutRevision, roles: {} } }),
+    createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
     listTags: async () => [{ id: 'tag_1', name: '主表' }],
     previewType: async () => ({ ok: false, code: 'unsupported', message: 'unsupported' }),
     async apply(mutation) {

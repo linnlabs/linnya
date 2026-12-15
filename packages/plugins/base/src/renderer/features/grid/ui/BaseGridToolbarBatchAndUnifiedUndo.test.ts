@@ -107,8 +107,7 @@ function createHarness(options?: {
   const columnMutations: BaseColumnMutation[] = [];
 
   const columnOperations: BaseColumnOperations = {
-    readRoles: vi.fn(async () => ({ ok: true as const, result: {} })),
-    setRoles: vi.fn(async () => ({ ok: true as const, result: { revision: layoutRevision, roles: {} } })),
+    createMany: async () => ({ ok: false, code: 'unsupported', message: '此数据源不支持批量建列。' }),
     listTags: vi.fn(async () => []),
     previewType: vi.fn(async req => ({
       ok: true as const,

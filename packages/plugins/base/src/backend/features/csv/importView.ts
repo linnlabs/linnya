@@ -25,7 +25,7 @@ import { hasPercentMark } from '../../../shared/features/displayColumns/displayV
 import type { BaseColumn } from '../baseDocument/layout';
 import type { BaseLayout } from '../../../shared/features/baseDocument/layout';
 import { createChangePreparation, InputFailure } from '../recordWrites/prepareChange';
-import { taskBindings } from '../tasks/bindings';
+import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
 import { guardAgentChange } from '../recordWrites/agentGuard';
 import { clipSampleRows, summarizeCreated, type CreatedRow } from './agentReceipt';
@@ -80,7 +80,7 @@ function csvRowItem(
   };
 }
 /**
- * Agent 导入时，每一行还要过列权限（所有表）和任务规则（如验收门限制），
+ * Agent 导入时，每一行还要过列权限（所有表）和任务规则（如验收列限制），
  * 由成批写入在写锁里检查。预检逐行跑同一个检查，免得预检说没问题、导入却在第一行失败。
  * 格子本身解不出来的行已经报过，这里跳过。
  */
@@ -97,9 +97,9 @@ function* csvAgentRuleIssues(
   skip: ReadonlySet<number>,
   summary: ReturnType<typeof taskWriteSummary>
 ) {
-  const bindings = taskBindings(agent.db, agent.project, table, layout);
+  const bindings = taskBindings(layout);
   const convert = createChangePreparation(runtime, table, layout);
-  // 要新建的列还不在表里，也不可能是任务角色列，只拿已对上的列检查。
+  // 要新建的列还不在表里，也不可能是任务列，只拿已对上的列检查。
   const columns = planned.map(({ match, column }) => (match && column ? column : null));
   for (const [i, row] of rows.entries()) {
     if (skip.has(i + 2)) continue;
@@ -196,7 +196,7 @@ function matchCsv(
       : undefined;
   const convert = createChangePreparation(runtime, table, layout);
   const bindings =
-    !prepare && agent ? taskBindings(runtime.db, runtime.projectId, table, layout) : null;
+    !prepare && agent ? taskBindings(layout) : null;
   const valid: { row: number; plan: AgentWritePlan }[] = [];
   for (const [i, row] of rows.entries()) {
     if (bad.has(i + 2)) continue;

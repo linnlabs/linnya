@@ -138,7 +138,7 @@ export function createChangePreparation(
     const writes = Object.fromEntries(entries);
     if (runtime.projectTasks && row?.claimedByConversationId) {
       const values = Object.fromEntries(entries.map(([id, cell]) => [id, cell.value]));
-      const problem = statusEditProblem(runtime.db, runtime.projectId, layout, row, values);
+      const problem = statusEditProblem(layout, row, values);
       if (problem) {
         if (!onClaimEnd)
           throw new InputFailure('user_interface_required', problem.message, problem.fieldId);

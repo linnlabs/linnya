@@ -25,6 +25,8 @@ export function columnReceipt<T>(run: () => T, confirming = false): BaseCommandR
       typeof error.code === 'string'
     ) {
       if (confirming && error.code==='revision_conflict') return {ok:false,code:'preview_stale',message:error.message};
+      if ('claimedCount' in error && typeof error.claimedCount === 'number')
+        return { ok:false, code:error.code, message:error.message, claimedCount:error.claimedCount };
       if (error.code === 'duplicate_values' && 'details' in error)
         return { ok: false, code: error.code, message: error.message, duplicates: duplicateValues.parse(error.details) };
       // similar_name 的候选名在宿主错误的 details 里；拼进说明，调用方才知道和哪个字段相近。

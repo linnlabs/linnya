@@ -4,7 +4,7 @@ import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteT
 import { JsonValueSchema, type JsonValue } from '@app/schemas';
 import { MAX_BULK_EDIT_ROWS } from '../../../shared/definitions/rowWindow';
 import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
-import { taskBindings } from '../tasks/bindings';
+import { taskBindings } from '../tasks/functions/resolveTaskBindings';
 import { endClaimByStatusEdit } from '../tasks/statusEdit';
 import { recordTitle, titleField } from '../rowWindow/relationTitles';
 import { writeFailureMessage } from '../recordWrites/writeFailureMessage';
@@ -132,7 +132,7 @@ export function pasteCells(
       const layout = runtime.layoutFor(table);
       // 只有同一任务状态列的大批设值及其撤销能超过普通矩形粘贴上限。
       if (!rows.length || rows.length > atomicRowLimit) {
-        const statusId = taskBindings(db, runtime.projectId, table, layout)?.status.columnId;
+        const statusId = taskBindings(layout)?.status.columnId;
         if (
           !rows.length ||
           rows.length > MAX_BULK_EDIT_ROWS ||

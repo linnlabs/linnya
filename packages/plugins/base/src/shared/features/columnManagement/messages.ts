@@ -1,3 +1,4 @@
+import { TASK_COLUMNS } from '../../definitions/taskColumns';
 import { strandedTasksSchema } from '../tasks/messages';
 import { settingsInputSchema } from '../generation/messages';
 import { z } from 'zod';
@@ -16,7 +17,6 @@ import {
   BASE_DECIMAL_PLACES_RANGE,
   BASE_CHOICE_DISPLAYS,
   BASE_COLOR_DISPLAYS,
-  BASE_COLUMN_ROLES,
   BASE_CURRENCY_CODES,
   BASE_DATE_FORMATS,
   BASE_PERCENT_DISPLAYS,
@@ -41,18 +41,27 @@ const id = z.string().min(1),
   name = z.string().trim().min(1),
   revision = z.int().nonnegative();
 const type = z.enum(BASE_COLUMN_TYPE_IDS);
+export const taskRoleSchema = z.enum(TASK_COLUMNS.map(t => t.taskRole));
+const taskRole = taskRoleSchema.optional();
 export const newOption = z.strictObject({
   name,
   category: z.enum(SEMANTIC_OPTION_CATEGORIES).nullish(),
   color: z.enum(SEMANTIC_OPTION_COLORS).nullish(),
 });
 export const fieldOption = newOption.extend({ id });
+const inputOption = newOption.extend({
+  category: z.enum([...SEMANTIC_OPTION_CATEGORIES, 'triage']).nullish(),
+});
 /** 整列选项的新顺序与内容：带 id 的是保留的旧选项，不带的是新加的。 */
-export const optionsPatch = z.array(newOption.extend({ id: id.optional() }));
+export const optionsPatch = z.array(inputOption.extend({ id: id.optional() }));
 const target = z.strictObject({ containerId: id, columnId: id, tagId: id.optional() });
-export const typeTarget = target.extend({ type }) satisfies z.ZodType<BaseColumnTypeTarget>;
+export const typeTarget = target.extend({
+  type,
+  taskRole,
+}) satisfies z.ZodType<BaseColumnTypeTarget>;
 export const confirmation = z.object({
   type,
+  taskRole,
   expectedLayoutRevision: revision,
   definitionRevision: revision,
   impactKey: id,
@@ -84,7 +93,10 @@ export const columnFormat = z.strictObject({
   recurrenceDisplay: z.enum(BASE_RECURRENCE_DISPLAYS).optional(),
 }) satisfies z.ZodType<BaseColumnFormat>;
 // 格式跟随本表的呈现类型，外部改型时会按新的类型重新投影。各类型能带的键见 BASE_COLUMN_FORMAT_KEYS。
-export function acceptsColumnFormat(type: BaseColumnTypeId, settings: z.infer<typeof columnFormat>) {
+export function acceptsColumnFormat(
+  type: BaseColumnTypeId,
+  settings: z.infer<typeof columnFormat>
+) {
   const allowed: readonly string[] = BASE_COLUMN_FORMAT_KEYS[type];
   return Object.keys(settings).every(key => allowed.includes(key));
 }
@@ -96,12 +108,15 @@ export const createSpec = z.strictObject({
   viewId: id.nullable().default(null),
   placement: z.strictObject({ anchorColumnId: id, side: z.enum(['left', 'right']) }).optional(),
   type,
+  taskRole,
   name,
-  options: z.array(newOption).optional(),
+  options: z.array(inputOption).optional(),
   // 建列时一并保存的显示设置；是否适用于该类型由建列时核对（refine 过的对象不能再 extend）。
   settings: columnFormat.optional(),
   allowSimilar: z.boolean().optional(),
 });
+export const COLUMN_ADD_BATCH_LIMIT = 100;
+export const createSpecs = z.array(createSpec).min(1).max(COLUMN_ADD_BATCH_LIMIT);
 export const mutation = z.discriminatedUnion('kind', [
   createSpec.extend({
     kind: z.literal('create'),
@@ -121,32 +136,24 @@ export const mutation = z.discriminatedUnion('kind', [
     ...version,
   }),
   target.extend({ kind: z.literal('format'), settings: columnFormat, ...version }),
-  target.extend({ kind: z.literal('duplicate'), viewId: id, allowSimilar: z.boolean().optional(), ...version }),
+  target.extend({
+    kind: z.literal('duplicate'),
+    viewId: id,
+    allowSimilar: z.boolean().optional(),
+    ...version,
+  }),
   target.extend({ kind: z.literal('remove'), ...version }),
   target.extend({ kind: z.literal('options'), options: optionsPatch, ...version }),
   typeTarget.extend({ kind: z.literal('confirm'), confirmation, ...relationTarget, ...version }),
   z.strictObject({ kind: z.literal('undo'), containerId: id, changeId: id, ...version }),
   target.extend({ kind: z.literal('unique'), unique: z.boolean(), ...version }),
   target.extend({ kind: z.literal('agentAccess'), agentEditable: z.boolean(), ...version }),
-  target.extend({
-    kind: z.literal('claimability'),
-    unclaimableOptionIds: z.array(id),
-    ...version,
-  }),
-  target.extend({
-    kind: z.literal('approvalGate'),
-    value: z.union([id, z.literal(true)]).nullable(),
-    ...version,
-  }),
 ]) satisfies z.ZodType<BaseColumnMutation>;
-const roleTarget = z.strictObject({ containerId: id, tagId: id.optional() });
-export const rolePatch = z.partialRecord(z.enum(BASE_COLUMN_ROLES), id.nullable());
 export const columnMessage = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('columnTags'), request: z.strictObject({ containerId: id }) }),
-  z.strictObject({ op: z.literal('columnRoles'), request: roleTarget }),
   z.strictObject({
-    op: z.literal('columnSetRoles'),
-    request: roleTarget.extend({ ...version, roles: rolePatch }),
+    op: z.literal('columnCreateMany'),
+    request: z.strictObject({ containerId: id, ...version, columns: createSpecs }),
   }),
   z.strictObject({ op: z.literal('columnPreview'), request: typeTarget }),
   z.strictObject({ op: z.literal('columnChange'), request: mutation }),
@@ -174,13 +181,23 @@ const changed = z.strictObject({
   changeId: id.nullable(),
   options: z.array(fieldOption).optional(),
   savedFiltersSkipped: revision.optional(),
-  removedBindings: z.array(z.strictObject({ role: id, fieldId: id })).optional(),
+  skippedTaskRole: taskRole,
+  message: id.optional(),
+  strandedTasks: strandedTasksSchema.optional(),
+  unclaimableOptionIds: z.array(id).optional(),
 }) satisfies z.ZodType<BaseColumnChangeResult>;
 export const duplicateValues = z.strictObject({
-  fieldId: id, count: revision,
+  fieldId: id,
+  count: revision,
   samples: z.array(z.strictObject({ value: z.string(), rowId: id, conflictId: id })),
 });
-const rejected = z.strictObject({ ok: z.literal(false), code: id, message: id, duplicates: duplicateValues.optional() });
+const rejected = z.strictObject({
+  ok: z.literal(false),
+  code: id,
+  message: id,
+  claimedCount: revision.optional(),
+  duplicates: duplicateValues.optional(),
+});
 export const previewResult = z.discriminatedUnion('ok', [
   rejected,
   z.strictObject({ ok: z.literal(true), result: preview }),
@@ -190,28 +207,27 @@ export const changeResult = z.discriminatedUnion('ok', [
   z.strictObject({ ok: z.literal(true), result: changed }),
 ]);
 
-const roles = z.record(id, id);
-export const rolesResult = z.discriminatedUnion('ok', [
-  rejected,
-  z.strictObject({ ok: z.literal(true), result: roles }),
-]);
-export const setRolesResult = z.discriminatedUnion('ok', [
+export const createManyResult = z.discriminatedUnion('ok', [
   rejected,
   z.strictObject({
     ok: z.literal(true),
-    result: z.strictObject({
-      roles,
-      revision,
-      strandedTasks: strandedTasksSchema.optional(),
-    }),
+    result: z.strictObject({ columns: z.array(z.strictObject({ columnId: id, name })), revision }),
   }),
 ]);
 
 /** 把可能扫描整列的唯一约束、预览、确认和撤回交给字段线程，布局与字段沿用同一个事务。 */
 type ChangeMessage = Extract<ColumnMessage, { op: 'columnChange' }>;
-type ColumnFieldWork = Extract<ColumnMessage, { op:'columnPreview' }>
-  | (ChangeMessage & { request: Extract<ChangeMessage['request'], { kind:'confirm' | 'undo' | 'unique' }> });
+type ColumnFieldWork =
+  | Extract<ColumnMessage, { op: 'columnPreview' }>
+  | (ChangeMessage & {
+      request: Extract<ChangeMessage['request'], { kind: 'confirm' | 'undo' | 'unique' }>;
+    });
 export function isColumnFieldWork(message: ColumnMessage): message is ColumnFieldWork {
-  return message.op === 'columnPreview' || (message.op === 'columnChange' &&
-    (message.request.kind === 'confirm' || message.request.kind === 'undo' || message.request.kind === 'unique'));
+  return (
+    message.op === 'columnPreview' ||
+    (message.op === 'columnChange' &&
+      (message.request.kind === 'confirm' ||
+        message.request.kind === 'undo' ||
+        message.request.kind === 'unique'))
+  );
 }

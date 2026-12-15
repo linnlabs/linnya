@@ -5,8 +5,7 @@ import { generationOperations } from './generation';
 import {
   tagsResult,
   columnMessage,
-  rolesResult,
-  setRolesResult,
+  createManyResult,
   previewResult,
   changeResult,
 } from '../../../shared/features/columnManagement/messages';
@@ -161,11 +160,8 @@ export function createBaseRendererRowSource(
       return historyResult.parse(await invoke({ op: 'history', request: { containerId, rowId } }));
     },
     columnOperations: {
-      async readRoles(request) {
-        return rolesResult.parse(await invoke({ op: 'columnRoles', request }));
-      },
-      async setRoles(request) {
-        return setRolesResult.parse(await invoke({ op: 'columnSetRoles', request }));
+      async createMany(request) {
+        return createManyResult.parse(await invoke(columnMessage.parse({ op: 'columnCreateMany', request })));
       },
       async listTags(containerId) {
         return tagsResult.parse(await invoke({ op: 'columnTags', request: { containerId } }))

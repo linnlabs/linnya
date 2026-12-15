@@ -6,7 +6,7 @@ import type {
 } from '@plugin/backend/semanticRecords';
 import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
 import { TaskFailure, type TaskBindings } from './resolveTaskBindings';
-import type { BaseColumnRole } from '../../../../shared/definitions/columnOperations';
+import type { BaseColumnRole } from '../../../../shared/definitions/taskColumns';
 import { unclaimableOptionIds } from '../../../../shared/features/agentAccess/columnAccess';
 type Category = NonNullable<SemanticSelectOption['category']>;
 /**
@@ -202,9 +202,8 @@ export function transition(
 }
 
 /**
- * 别的对话领着的行上，Agent 仍能写的任务角色。领取者手里的说明会因此过时，
- * 它交付时按版本被挡下、重读后再交付。其余角色（状态、执行者、依据、产出、前置、优先级、到期）
- * 等领取结束；没有绑定任务角色的列不受限。要放开一个角色只改这一处。
+ * 其他对话领取后仍允许补充任务说明。为避免领取者依据过期的说明交付，
+ * 交付时核对版本并提示重读。其他任务列须等待领取结束，普通列不受此限制。
  */
 export const ROLES_WRITABLE_WHILE_CLAIMED_BY_OTHER: readonly BaseColumnRole[] = ['instructions'];
 
@@ -255,7 +254,7 @@ export interface AgentWritePlan {
   release?: { conversation: string; line: string; table: string };
 }
 
-/** 预检与提交共用这个决定。直接改格不生成交付说明、审核意见或验收门值。 */
+/** 预检与提交共用这个决定。直接改格不生成交付说明、审核意见或验收结论。 */
 export function guardAgentWrite(
   requested: SemanticRecordChange,
   bindings: TaskBindings,
@@ -319,7 +318,7 @@ export function guardAgentWrite(
   if (next.category === 'done' && statusContext.gated)
     throw new TaskFailure(
       'approval_required',
-      '本表绑定了验收门，只有人可以改为已完成。请用 task submit 交付后等人审核。',
+      '本表设有验收列，仅用户可将任务改为已完成。请使用 task submit 交付后等待审核。',
       status.columnId
     );
   const plan: AgentWritePlan = {

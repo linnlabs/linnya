@@ -1,5 +1,10 @@
+import type { BaseColumnRole } from '../../../shared/definitions/taskColumns';
 import { createHash } from 'node:crypto';
-import type { SemanticFieldPort, SemanticFieldDefinition, SemanticNumberToText } from '@plugin/backend/semanticFields';
+import type {
+  SemanticFieldPort,
+  SemanticFieldDefinition,
+  SemanticNumberToText,
+} from '@plugin/backend/semanticFields';
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
 import type { BaseColumnPreview } from '../../../shared/definitions/columnOperations';
 import type { BaseColumn } from '../baseDocument/layout';
@@ -9,7 +14,8 @@ import { presentedType } from './projection';
 export class ColumnFailure extends Error {
   constructor(
     readonly code: string,
-    message: string
+    message: string,
+    readonly claimedCount?: number
   ) {
     super(message);
   }
@@ -56,9 +62,10 @@ export function typePreview(
   field: SemanticFieldDefinition,
   col: BaseColumn,
   type: BaseColumnTypeId,
-  revision: number
+  revision: number,
+  taskRole?: BaseColumnRole
 ): BaseColumnPreview {
-  if (presentedType(col, field) === type)
+  if (presentedType(col, field) === type && col.taskRole === taskRole)
     throw new ColumnFailure('invalid_definition', '该列已经是这个类型。');
   assertRetypable(col, field, type);
   const storage = baseColumnTypes[type].storage;
@@ -67,14 +74,16 @@ export function typePreview(
       ...fields.previewType(field.id, storage, columnNumberToText(col, field, type)),
       expectedLayoutRevision: revision,
       type,
+      ...(taskRole && { taskRole }),
     };
   // 同存储的显示类型（状态与单选、数字与货币等）只改本表的呈现，无须让 Core 重写整列值。
   // 新写入才有的约束（邮箱格式、评分范围）不追溯旧值，旧值按存储原样显示。
   const impactKey = createHash('sha256')
-    .update(JSON.stringify([field, col, type, revision]))
+    .update(JSON.stringify([field, col, type, taskRole, revision]))
     .digest('hex');
   return {
     type,
+    ...(taskRole && { taskRole }),
     expectedLayoutRevision: revision,
     affected: 0,
     cleared: 0,

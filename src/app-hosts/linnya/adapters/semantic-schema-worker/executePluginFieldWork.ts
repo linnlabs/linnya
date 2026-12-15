@@ -1,3 +1,6 @@
+import { createSqliteRecordCollection } from 'src/domains/semantic-layer';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import type Database from 'better-sqlite3';
 import * as schemas from '@app/schemas';
@@ -11,7 +14,10 @@ import { saveWorkspaceNodeTextSnapshot } from 'src/features/workspace/infrastruc
 import { createWorkspaceWriteTransaction } from 'src/infra/sqlite/workspaceWriteTransaction';
 import { withScopedPluginModules } from 'src/shared/host-module-resolution/functions/withScopedPluginModules';
 import { createHostSemanticLayer } from '../../application/semantic-schema/orchestration/createHostSemanticLayer';
-import { createSemanticFieldPort, createRecordUniquePort } from '../../application/semantic-schema/orchestration/createSemanticFieldPort';
+import {
+  createSemanticFieldPort,
+  createRecordUniquePort,
+} from '../../application/semantic-schema/orchestration/createSemanticFieldPort';
 import { readDatabasePluginRuntimeState } from '../../plugin-registry/pluginRuntimeState';
 import { recordPluginDocumentChange } from '../../application/run-document-changes/orchestration/recordPluginDocumentChange';
 import type { SchemaWorkerInput } from './schemaWorker';
@@ -66,6 +72,25 @@ export function executePluginFieldWork(
     ['@app/schemas/plugins/manifest', manifest],
     ['@plugin/backend/workspaceDocumentProjection', workspaceDocumentProjection],
     ['@plugin/backend/semanticTags', semanticTags],
+    // 字段线程没有文档钩子注册表。只开放本插件文档的记录窗口，供改型在写锁内核对记录状态。
+    [
+      '@plugin/backend/semanticRecords',
+      {
+        createSemanticRecordPort(connection: Database.Database, project: string) {
+          const plugin = schemas.parsePluginManifest(
+            JSON.parse(readFileSync(join(work.artifactDirectory, 'plugin.json'), 'utf8'))
+          );
+          if (plugin.id !== work.pluginId) throw new Error('字段作业与插件清单中的标识不一致。');
+          const { readWindow } = createSqliteRecordCollection(connection, project, {
+            documents: {
+              read: id => workspaceDocumentProjection.readWorkspaceDocumentIdentity(connection, id),
+            },
+            acceptsRecords: type => !!plugin.ownedFileTypes?.some(file => file.nodeType === type),
+          });
+          return { readWindow };
+        },
+      },
+    ],
     ['@plugin/backend/semanticFields', { createSemanticFieldPort, createRecordUniquePort }],
     ['@plugin/backend/workspaceWriteTransaction', { createWorkspaceWriteTransaction: transaction }],
     [

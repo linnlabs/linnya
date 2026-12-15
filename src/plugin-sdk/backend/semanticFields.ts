@@ -1,3 +1,4 @@
+import { pluginMigrationConnection } from '../../features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { currentActionActor } from 'src/domains/action-ledger';
 import { getRegisteredBackendPluginDirectory } from '../../app-hosts/linnya/plugin-registry/registeredPluginDirectories';
 import { resolvePluginWorkerEntry } from '../../app-hosts/linnya/adapters/plugin-worker-queue/functions/resolvePluginWorkerEntry';
@@ -18,7 +19,7 @@ export const createSemanticFieldPort: typeof Contract.createSemanticFieldPort = 
   tagId
 ) => {
   const fields = openFields(
-    requirePluginHostDatabase(documentHookConnection(database) ?? database, 'Semantic fields'),
+    requirePluginHostDatabase(documentHookConnection(database) ?? pluginMigrationConnection(database) ?? database, 'Semantic fields'),
     projectId,
     tagId
   );

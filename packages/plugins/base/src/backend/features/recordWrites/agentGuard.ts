@@ -22,8 +22,8 @@ export function agentLockFailure(column: BaseColumn, reason: BaseAgentLockReason
   const label = column.label ?? column.columnId;
   return new InputFailure(
     'agent_edit_disabled',
-    reason === 'approvalGate'
-      ? `列「${label}」是“通过”的验收门，只在人点通过时写入，不允许 Agent 编辑。`
+    reason === 'acceptance'
+      ? `列「${label}」为验收列，验收结果仅可由用户填写。`
       : `列「${label}」设为不允许 Agent 编辑，由人在界面里改。`,
     column.columnId
   );
@@ -64,7 +64,7 @@ export function guardAgentChange(
         conversationId,
         (row, owner) => describeClaim(context.db, context.projectId, row, owner),
         {
-          gated: !!layout.approvalGate,
+          gated: !!bindings.roles.acceptance,
           lines: (row, owner) => ({
             holder:
               createHolderReader(context.db, row.containerId)(row.id, owner)?.line ?? mainLine,

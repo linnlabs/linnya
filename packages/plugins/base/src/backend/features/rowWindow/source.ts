@@ -296,7 +296,7 @@ export function createRecordWindowSource(
       const parsed = baseColumnTypes[col.type].parse(value, columnContext(access, col));
       if (!parsed.ok) return { ok: false, code: 'invalid_value', message: parsed.message };
       const problem =
-        projectTasks && statusEditProblem(db, projectId, layout, row, { [columnId]: parsed.value });
+        projectTasks && statusEditProblem(layout, row, { [columnId]: parsed.value });
       const change = {
         id: rowId,
         expectedRevision: expectedVersion,

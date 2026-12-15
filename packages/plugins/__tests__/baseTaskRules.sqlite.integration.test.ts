@@ -5,7 +5,6 @@ import { duplicateWorkspaceDocument } from 'src/features/workspace/document-life
 import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
-import { setRoles } from '../base/src/backend/features/columnManagement/roles';
 import { writeRowBatch } from '../base/src/backend/features/recordWrites/batch';
 import { setColumnValues } from '../base/src/backend/features/gridOperations/setColumnValues';
 import { importCsv, previewCsv } from '../base/src/backend/features/csv/importView';
@@ -154,16 +153,13 @@ it('registers into triage, lets an agent triage within a category, and only lets
       kind: 'options',
       containerId: p.table,
       columnId: status,
-      options: [{ name: '待分诊', category: 'todo' }, ...options],
+      options: [{ name: '待分诊', category: 'triage' }, ...options],
     })
   );
   const triage = readLayout(p.db, p.table).columns.find(c => c.columnId === status)?.options?.[0].id;
   assert(triage);
-  ok(human(p, p.table, { kind: 'claimability', containerId: p.table, columnId: status, unclaimableOptionIds: [triage] }));
-  // 只有待办类别能标。
-  expect(
-    human(p, p.table, { kind: 'claimability', containerId: p.table, columnId: status, unclaimableOptionIds: [p.doing] })
-  ).toMatchObject({ ok: false, code: 'invalid_definition' });
+  expect(p.layout().columns.find(c=>c.columnId===status)?.unclaimableOptionIds).toEqual([triage]);
+  expect(human(p,p.table,{kind:'options',containerId:p.table,columnId:p.roles.priority,options:[{name:'待分诊',category:'triage'}]})).toMatchObject({ok:false,code:'invalid_definition'});
   const runtime = p.rowsFor(p.db, p.projectId);
   const agent = { db: p.db, project: p.projectId, conversationId: 'editor' };
   const registered = await writeRowBatch(runtime, p.table, [{ op: 'add', cells: { [p.roles.instructions]: '第二章' } }], 'atomic', undefined, agent);
@@ -204,7 +200,7 @@ it('registers into triage, lets an agent triage within a category, and only lets
   expect(p.records.read(fourth.result.receipts[0].id)?.values[status]).toBe(triage);
   // 不可领取标记算状态列的设置，状态列锁住时 Agent 也不能改它。
   expect(
-    await p.cli(['structure', 'column-unclaimable', p.table, status, String(readLayout(p.db, p.table).revision)])
+    await p.cli(['structure', 'column-rename', p.table, status, String(readLayout(p.db, p.table).revision),'新状态'])
   ).toMatchObject({ code: 'agent_edit_disabled' });
   // 分好的那条可以领。
   expect(await p.cli(['task', 'claim', p.table, row, revisionOf(p, row), 'go'])).toMatchObject({ ok: true });
@@ -231,50 +227,30 @@ it('registers into triage, lets an agent triage within a category, and only lets
   expect(p.records.read(fifth.result.receipts[0].id)?.values[status]).toBe(p.todo);
 });
 
-// 规则 3：通过绑定本表的一列当验收门；人通过时一步写状态、门和留言，退回或重新交付时清掉门。
-it('records the approval gate and the approver note in one step and clears the gate on return and resubmit', async ({
-  onTestFinished,
-}) => {
+// 人通过或退回时与状态一起写入验收结论，重新交付时清空。
+it('records acceptance by stable option ID and clears the verdict on resubmission', async ({onTestFinished})=>{
   const p = await taskTable();
   onTestFinished(p.close);
-  const gate = ok(
-    changeColumn(p.db, p.projectId, {
-      kind: 'create',
-      containerId: p.table,
-      viewId: null,
-      expectedLayoutRevision: readLayout(p.db, p.table).revision,
-      name: '用户验收',
-      type: 'select',
-      options: [{ name: '待验' }, { name: '已通过' }],
-    })
-  ).columnId;
-  const [pending, passed] = readLayout(p.db, p.table).columns.find(c => c.columnId === gate)?.options?.map(o => o.id) ?? [];
-  assert(pending && passed);
-  // 命令行不能绑门；状态列不能当门；人在界面里绑上后这一列自动不允许 Agent 编辑，绑定期间不能单独放开。
-  expect(
-    await p.cli(['structure', 'column-gate', p.table, gate, String(readLayout(p.db, p.table).revision), passed])
-  ).toMatchObject({ code: 'user_interface_required' });
-  expect(
-    human(p, p.table, { kind: 'approvalGate', containerId: p.table, columnId: p.roles.status, value: p.done })
-  ).toMatchObject({ ok: false, code: 'invalid_definition' });
-  ok(human(p, p.table, { kind: 'approvalGate', containerId: p.table, columnId: gate, value: passed }));
+  const {id:gate, passedId:passed, rejectedId:rejected} = p.acceptance('用户验收');
+  const edit = {kind:'options',containerId:p.table,columnId:gate} as const;
+  expect(human(p,p.table,{...edit,options:[{id:passed,name:'过'}]})).toMatchObject({code:'fixed_acceptance_options'});
+  ok(human(p,p.table,{...edit,options:[{id:rejected,name:'重写',color:'blue'},{id:passed,name:'可发布',color:'orange'}]}));
   expect(
     human(p, p.table, { kind: 'agentAccess', containerId: p.table, columnId: gate, agentEditable: true })
   ).toMatchObject({ ok: false, code: 'invalid_definition' });
   expect(describeAgentRules(readLayout(p.db, p.table))).toMatchObject({
-    agentLockedColumns: [{ columnId: gate, reason: 'approvalGate' }],
-    approvalGate: { columnId: gate, value: passed, lapsed: false },
+    agentLockedColumns: [{ columnId: gate, reason: 'acceptance' }],
   });
   const row = p.seed({ [p.roles.status]: p.todo, [p.roles.instructions]: '第六章' });
   expect(await p.cli(['write', 'set', p.table, row, revisionOf(p, row), gate, JSON.stringify(passed)])).toMatchObject({
     code: 'agent_edit_disabled',
-    message: expect.stringContaining('验收门'),
+    message: expect.stringContaining('验收列'),
   });
   const claim = async (key: string) =>
     expect(await p.cli(['task', 'claim', p.table, row, revisionOf(p, row), key])).toMatchObject({ ok: true });
   const submit = async (key: string, note: string) =>
     expect(await p.cli(['task', 'submit', p.table, row, revisionOf(p, row), key, note])).toMatchObject({ ok: true });
-  // 人手动记过“已通过”的门（例如审核中先验过了），退回时清掉。
+  // 用户手动写过的通过结论在退回时更新。
   const markPassed = () => {
     const current = p.records.read(row);
     assert(current);
@@ -287,9 +263,8 @@ it('records the approval gate and the approver note in one step and clears the g
   await submit('s1', '初稿交付');
   markPassed();
   expect(p.ui({ table: p.table, rowId: row, revision: p.records.read(row)?.revision, key: 'r1', action: 'return', note: '第二节重写' })).toMatchObject({ ok: true });
-  expect(p.records.read(row)?.values[gate]).toBeUndefined();
+  expect(p.records.read(row)?.values[gate]).toBe(rejected);
   await claim('c2');
-  markPassed();
   await submit('s2', '已重写');
   expect(p.records.read(row)?.values[gate]).toBeUndefined();
   // 不留话也一步通过；留话时和状态、门同一次提交，来源记为人。
@@ -324,24 +299,13 @@ it('records the approval gate and the approver note in one step and clears the g
   expect(p.ui({ action: 'notes', table: p.table, rowId: second })).toMatchObject({ result: [] });
 });
 
-// 复制表时规则跟着走；门列或标记的选项被删时按失效绑定处理，不报错也不换成别的。
-it('carries the rules into a copied table and lets them lapse when the referenced column or option is deleted', async ({
-  onTestFinished,
-}) => {
+// 副本换用独立的字段身份和本表标签，选项 ID 保持不变。
+it('keeps acceptance, triage and self references independent on a copied table', async ({onTestFinished})=>{
   const p = await taskTable();
   onTestFinished(p.close);
-  const gate = ok(
-    changeColumn(p.db, p.projectId, {
-      kind: 'create',
-      containerId: p.table,
-      viewId: null,
-      expectedLayoutRevision: readLayout(p.db, p.table).revision,
-      name: '已验收',
-      type: 'checkbox',
-    })
-  ).columnId;
-  ok(human(p, p.table, { kind: 'approvalGate', containerId: p.table, columnId: gate, value: true }));
-  ok(human(p, p.table, { kind: 'claimability', containerId: p.table, columnId: p.roles.status, unclaimableOptionIds: [p.todo] }));
+  const {id:gate,passedId,rejectedId}=p.acceptance('已验收');
+  const statusOptions = p.layout().columns.find(c=>c.columnId===p.roles.status)?.options ?? [];
+  ok(human(p,p.table,{kind:'options',containerId:p.table,columnId:p.roles.status,options:statusOptions.map(o=>o.id===p.todo ? {...o, category:'triage'}:o)}));
   ok(human(p, p.table, { kind: 'agentAccess', containerId: p.table, columnId: p.roles.due, agentEditable: false }));
   const { nodeId: copy } = await duplicateWorkspaceDocument({
     workspace: p.context.workspaceService,
@@ -356,17 +320,17 @@ it('carries the rules into a copied table and lets them lapse when the reference
   assert(copiedGate && copiedStatus && copiedDue);
   expect(copiedGate.columnId).not.toBe(gate);
   // 字段 ID 换新，选项 ID 不变。
-  expect(copied.approvalGate).toEqual({ columnId: copiedGate.columnId, value: true });
+  expect(copiedGate.acceptance).toEqual({passedId,rejectedId});
+  expect(copied.columns.find(c=>c.taskRole==='prerequisites')?.targetTagId).toBe(copied.tableTagId);
+  expect(copied.tableTagId).not.toBe(p.layout().tableTagId);
   expect(copiedStatus.unclaimableOptionIds).toEqual([p.todo]);
   expect(copiedDue.agentEditable).toBe(false);
   expect(describeAgentRules(copied).agentLockedColumns.map(c => c.columnId).sort()).toEqual(
     [copiedGate.columnId, copiedDue.columnId].sort()
   );
-  // 原表删掉门列：门失效，通过照常一步完成、不写门；Agent 读结构能看到门已失效。
+  // 从原表删除验收列后，仍可通过任务，副本不受影响。
   ok(human(p, p.table, { kind: 'remove', containerId: p.table, columnId: gate }));
-  expect(await p.cli(['read', 'structure', p.table])).toMatchObject({
-    result: { approvalGate: { columnId: gate, lapsed: true } },
-  });
+  expect(p.layout().columns.some(c=>c.taskRole==='acceptance')).toBe(false);
   const row = p.seed({ [p.roles.status]: p.review });
   expect(p.ui({ table: p.table, rowId: row, revision: p.records.read(row)?.revision, key: 'a', action: 'approve' })).toMatchObject({
     ok: true,
@@ -383,7 +347,7 @@ it('carries the rules into a copied table and lets them lapse when the reference
   );
   const fresh = p.seed({ [p.roles.status]: readLayout(p.db, p.table).columns.find(c => c.columnId === p.roles.status)?.options?.[0].id ?? '' });
   expect(await p.cli(['task', 'claim', p.table, fresh, revisionOf(p, fresh), 'k'])).toMatchObject({ ok: true });
-  expect(readLayout(p.db, copy).approvalGate).toEqual({ columnId: copiedGate.columnId, value: true });
+  expect(readLayout(p.db,copy).columns.find(c=>c.taskRole==='acceptance')?.acceptance).toEqual({passedId,rejectedId});
 });
 
 // 项目管理页会标记缺少领取或交付的行，用户可以放回待办或退回。
@@ -413,7 +377,7 @@ it('shows the source status on backlink cards and flags stale sources only for i
 }) => {
   const p = await taskTable();
   onTestFinished(p.close);
-  const create = (table: string, spec: { name: string; type: 'relation' | 'status'; options?: { name: string; category: 'todo' | 'done' }[] }) =>
+  const create = (table: string, spec: { name: string; taskRole?: 'inputs'; type: 'relation' | 'status'; options?: { name: string; category: 'todo' | 'done' }[] }) =>
     ok(
       changeColumn(p.db, p.projectId, {
         kind: 'create',
@@ -424,8 +388,7 @@ it('shows the source status on backlink cards and flags stale sources only for i
         ...(spec.type === 'relation' ? { targetTableId: p.table } : {}),
       })
     ).columnId;
-  const inputs = create(p.table, { name: '依据', type: 'relation' });
-  ok(setRoles(p.db, p.projectId, { containerId: p.table, expectedLayoutRevision: readLayout(p.db, p.table).revision, roles: { inputs } }));
+  const inputs = create(p.table, { name: '依据', type: 'relation',taskRole:'inputs' });
   const target = p.seed({ [p.roles.status]: p.todo, [p.roles.instructions]: '人物设定' });
   const link = { kind: 'relation', targets: [{ kind: 'record', id: target }] } as const;
   const waiting = p.seed({ [p.roles.status]: p.todo, [p.roles.prerequisites]: link }),
@@ -560,14 +523,11 @@ it('preserves the holder within doing, releases on pause and protects gated comp
     code: 'not_claimed',
   });
   expect(await set(p.done)).toMatchObject({ ok: true });
-  const gate = p.roles.priority;
-  const value = p.layout().columns.find(col => col.columnId === gate)?.options?.[0].id;
-  assert(value);
-  ok(human(p, table, { kind: 'approvalGate', containerId: table, columnId: gate, value }));
+  p.acceptance();
   expect(await set(p.todo)).toMatchObject({ ok: true });
   expect(await set(p.done)).toMatchObject({
     code: 'approval_required',
-    message: expect.stringContaining('等人审核'),
+    message: expect.stringContaining('等待审核'),
   });
   expect(await p.cli(['read', 'row', table, row])).toMatchObject({ result: { taskNotes: [] } });
   const runtime = p.rowsFor(p.db, p.projectId);
@@ -579,7 +539,7 @@ it('preserves the holder within doing, releases on pause and protects gated comp
     conflictCount: 2,
     strandedTasks: { doing: 0, review: 1 },
     issues: [
-      { row: 2, reason: expect.stringContaining('验收门') },
+      { row: 2, reason: expect.stringContaining('验收列') },
       { row: 3, code: 'approval_required' },
     ],
   });
@@ -609,16 +569,7 @@ it('lets a person approve or return a synced review without a submission, includ
   const p = await taskTable();
   onTestFinished(p.close);
   const { table, roles, cli, records, ui } = p;
-  const gate = p.layout().columns.find(c => c.columnId === roles.priority)?.options?.[0].id;
-  assert(gate);
-  ok(
-    human(p, table, {
-      kind: 'approvalGate',
-      containerId: table,
-      columnId: roles.priority,
-      value: gate,
-    })
-  );
+  const {id: acceptance,passedId:gate} = p.acceptance();
   const row = p.seed({ [roles.status]: p.todo });
   expect(await cli(['task', 'claim', table, row, '1', 'take'])).toMatchObject({ ok: true });
   const edit = (id: string) =>
@@ -651,14 +602,14 @@ it('lets a person approve or return a synced review without a submission, includ
       return: { visible: true, disabled: false },
     });
     expect(ui({ action: 'notes', table, rowId })).toMatchObject({ result: [] });
-    expect(current.values[roles.priority]).toBeUndefined();
+    expect(current.values[acceptance]).toBeUndefined();
   }
   expect(ui({ action: 'approve', table, rowId: row, revision: 5, key: 'accept' })).toMatchObject({
     ok: true,
   });
   expect(records.read(row)?.values).toMatchObject({
     [roles.status]: p.done,
-    [roles.priority]: gate,
+    [acceptance]: gate,
   });
   expect(
     ui({ action: 'return', table, rowId: other, revision: 2, key: 'return', note: '请核对原稿' })

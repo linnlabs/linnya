@@ -47,7 +47,7 @@ export function taskWriteSummary(db: PluginSqliteDatabasePort, table: string) {
   return { add, fields };
 }
 
-/** 角色改绑检查的是整张表，与普通写入共用提示，但不改变任何行。 */
+/** 改为任务状态列时检查整张表，与普通写入共用提示，但不改变任何行。 */
 export function countStrandedTasks(
   db: PluginSqliteDatabasePort,
   records: SemanticRecordPort,
