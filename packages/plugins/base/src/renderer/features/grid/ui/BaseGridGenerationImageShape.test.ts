@@ -14,6 +14,7 @@ import type { ActiveGenerationBatch, ActiveGenerationDialog } from '../orchestra
 import BaseGridGenerationBar from './BaseGridGenerationBar.vue';
 import BaseGridGenerationCellBadge from './BaseGridGenerationCellBadge.vue';
 import BaseGridGenerationDialog from './BaseGridGenerationDialog.vue';
+import { clickFreshControl } from '../testing/clickFreshControl';
 
 const STUB_SOURCE: BaseRowWindowSource = {
   async readWindow() {
@@ -512,7 +513,8 @@ describe('Image generation references from a linked table', () => {
   async function openSelect(label: string) {
     const trigger = selectTrigger(label);
     if (!trigger) throw new Error(`找不到选择器：${label}`);
-    trigger.click();
+    // 关联表图片列的选择器在选好参考列后才挂上，可能和这次点击同一毫秒。
+    await clickFreshControl(trigger);
     await nextTick();
     const list = document.body.querySelector(`[role="listbox"][aria-label="${label}"]`);
     if (!list) throw new Error(`找不到选项列表：${label}`);

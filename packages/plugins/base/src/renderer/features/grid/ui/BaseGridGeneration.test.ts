@@ -14,6 +14,7 @@ import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTyp
 import { appendAssetsToValue, parseAssetsValue } from '../functions/cellValueParsing';
 import type { GenerationKind } from '../functions/gridGeneration';
 import BaseGrid from './BaseGrid.vue';
+import { clickFreshControl } from '../testing/clickFreshControl';
 
 function createGenerationGridFixture(options?: {
   readonly totalRows?: number;
@@ -268,11 +269,13 @@ describe('BaseGrid AI column UI', () => {
       return result;
     }
     async function select(selector: string, text: string) {
-      // 关联表图片列要等异步读取完才渲染下拉，菜单也经 portal 挂到 body；全量并发时一个 tick 内未必出现，等控件和选项真正出现再点。
+      // 关联表图片列要等异步读取完才渲染下拉，等控件真正出现再点；它可能和这次点击同一毫秒挂上。
       const trigger = await vi.waitFor(() => element(selector));
-      trigger.click();
+      await clickFreshControl(trigger);
+      // 只在这个触发器打开的菜单里找，不会取到前几次选择后还在退场的旧菜单。
       const option = await vi.waitFor(() => {
-        const found = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+        const panel = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
+        const found = [...(panel?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? [])]
           .find(item => item.textContent?.trim() === text);
         if (!found) throw new Error(`未找到选项：${text}`);
         return found;
