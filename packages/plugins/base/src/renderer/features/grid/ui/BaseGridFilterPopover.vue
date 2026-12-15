@@ -1,16 +1,12 @@
 <script setup lang="ts">
 import { useBasePopoverPress } from '../../../shared/orchestration/useBasePopoverPress';
-import { isNumberStorageColumn, type BaseFilter } from '@plugin/base/shared';
+import type { BaseFilter } from '@plugin/base/shared';
 import BaseToolbarPanel from '../../../shared/ui/BaseToolbarPanel.vue';
+import BaseGridFilterValueEditor from './BaseGridFilterValueEditor.vue';
 import {
   BaseButton,
-  CustomCheckbox,
-  CustomNumberInput,
   CustomSelect,
-  CustomTextInput,
   IconButton,
-  SimpleDatePicker,
-  TimePicker,
   useEscapeLayer,
   type CustomSelectOption,
   type CustomSelectOptionValue,
@@ -31,17 +27,7 @@ import type {
   BaseGridRelationCandidate,
   BaseGridTableSource,
 } from '../definitions/gridTypes';
-import {
-  actorIdentityKey,
-  formatCalendarDateFromDate,
-  formatDateTimeDisplay,
-  formatLocalIsoInstant,
-  parseCalendarDateToLocalDate,
-  parseDateCellInput,
-  parseDateTimeCellInput,
-  parseInstantToLocalDate,
-  resolveOptionColorTokens,
-} from '../functions/cellValueParsing';
+import { actorIdentityKey } from '../functions/cellValueParsing';
 import {
   buildFilterFromDrafts,
   compileFilterDraftEntry,
@@ -112,11 +98,6 @@ let nextDraftSeq = 0;
 const makeDraftId = (): string => `flt_${++nextDraftSeq}`;
 
 const colById = computed(() => new Map(props.columns.map(col => [col.id, col])));
-/** 货币、百分比等数字存储的列与数字列共用区间输入。 */
-function isNumberField(fieldId: string): boolean {
-  const col = colById.value.get(fieldId);
-  return col !== undefined && isNumberStorageColumn(col.type);
-}
 const matchKind = ref<BaseFilter['kind']>(props.filter.kind);
 const drafts = ref<GridFilterDraftRow[]>([]);
 const preservedGroups = ref<GridConditionGroup[]>([]);
@@ -244,7 +225,6 @@ onMounted(() => {
   void loadAssigneeCandidates();
 });
 
-
 // ---------- 下拉选项投影 ----------
 const matchKindOptions = computed<readonly CustomSelectOption<BaseFilter['kind']>[]>(() => [
   { value: 'all', text: tGrid('base.grid.filter.matchAll') },
@@ -254,11 +234,6 @@ const matchKindOptions = computed<readonly CustomSelectOption<BaseFilter['kind']
 const fieldOptions = computed<readonly CustomSelectOption<string>[]>(() =>
   props.columns.map(col => ({ value: col.id, text: col.label }))
 );
-
-const boolOptions = computed<readonly CustomSelectOption<string>[]>(() => [
-  { value: 'true', text: tGrid('base.grid.checkbox.yes') },
-  { value: 'false', text: tGrid('base.grid.checkbox.no') },
-]);
 
 const assigneeCandidateSelectOptions = computed<readonly CustomSelectOption<string>[]>(() => {
   if (!props.listAssigneeCandidates || !props.containerId) {
@@ -279,12 +254,6 @@ function operatorOptionsFor(column: BaseGridColumn | undefined): readonly Custom
     value: op,
     text: resolveGridText(props.translate, getComparisonMessageKey(op, column.type)),
   }));
-}
-
-function choiceSelectOptionsFor(column: BaseGridColumn | undefined): readonly CustomSelectOption<string>[] {
-  return (column?.options ?? [])
-    .filter((opt): opt is typeof opt & { readonly id: string } => typeof opt.id === 'string')
-    .map(opt => ({ value: opt.id, text: opt.name }));
 }
 
 function relationSelectOptionsFor(columnId: string): readonly CustomSelectOption<string>[] {
@@ -344,10 +313,10 @@ function replaceDraft(index: number, nextDraft: GridFilterDraftRow): void {
   commitCurrentFilter();
 }
 
-function patchDraft(index: number, patch: Partial<GridFilterDraftRow>): void {
+function updateDraft(index: number, update: (current: GridFilterDraftRow) => GridFilterDraftRow): void {
   const current = drafts.value[index];
   if (!current) return;
-  replaceDraft(index, { ...current, ...patch });
+  replaceDraft(index, update(current));
 }
 
 function updateDraftField(index: number, value: CustomSelectOptionValue): void {
@@ -367,26 +336,6 @@ function updateDraftOperator(index: number, value: CustomSelectOptionValue): voi
   replaceDraft(index, nextDraft);
 }
 
-function updateRelativeDays(index: number, raw: number | string): void {
-  patchDraft(index, { relativeDaysText: String(raw) });
-}
-
-function stepRelativeDays(index: number, delta: 1 | -1): void {
-  const current = drafts.value[index];
-  if (!current) return;
-  const parsed = Number(current.relativeDaysText.trim());
-  const base = Number.isInteger(parsed) && parsed >= 1 ? parsed : 7;
-  const next = Math.max(1, base + delta);
-  patchDraft(index, { relativeDaysText: String(next) });
-}
-
-function resolveRelativeDaysModel(draft: GridFilterDraftRow): number | '' {
-  const raw = draft.relativeDaysText.trim();
-  if (!raw) return '';
-  const num = Number(raw);
-  return Number.isFinite(num) ? num : '';
-}
-
 function removeDraft(index: number): void {
   drafts.value = drafts.value.filter((_, idx) => idx !== index);
   commitCurrentFilter();
@@ -402,124 +351,6 @@ function clearAllConditions(): void {
   preservedGroups.value = [];
   matchKind.value = 'all';
   commitCurrentFilter();
-}
-
-function toggleMultiOption(index: number, optionId: string): void {
-  const current = drafts.value[index];
-  if (!current) return;
-  const exists = current.optionIds.includes(optionId);
-  const nextOptionIds = exists
-    ? current.optionIds.filter(id => id !== optionId)
-    : [...current.optionIds, optionId];
-  replaceDraft(index, { ...current, optionIds: nextOptionIds });
-}
-
-function setSingleOption(index: number, value: CustomSelectOptionValue): void {
-  const current = drafts.value[index];
-  if (!current) return;
-  replaceDraft(index, { ...current, optionIds: [String(value)] });
-}
-
-function setRelationCandidate(index: number, value: CustomSelectOptionValue): void {
-  const current = drafts.value[index];
-  if (!current) return;
-  const raw = String(value);
-  const sep = raw.indexOf(':');
-  if (sep <= 0) return;
-  const kind = raw.slice(0, sep) === 'document' ? 'document' : 'record';
-  const id = raw.slice(sep + 1);
-  replaceDraft(index, { ...current, targetKind: kind, targetId: id });
-}
-
-function setAssigneeCandidate(index: number, value: CustomSelectOptionValue): void {
-  const current = drafts.value[index];
-  if (!current) return;
-  const raw = String(value);
-  if (raw === 'external') {
-    replaceDraft(index, { ...current, actorKind: 'external', actorId: '' });
-    return;
-  }
-  const sep = raw.indexOf(':');
-  if (sep <= 0) return;
-  const kind = raw.slice(0, sep) === 'agent' ? 'agent' : 'user';
-  const id = raw.slice(sep + 1);
-  replaceDraft(index, { ...current, actorKind: kind, actorId: id });
-}
-
-function currentAssigneeKey(draft: GridFilterDraftRow): string {
-  if (draft.actorKind === 'external') return 'external';
-  return draft.actorId ? `${draft.actorKind}:${draft.actorId}` : '';
-}
-
-function currentRelationKey(draft: GridFilterDraftRow): string {
-  return draft.targetId ? `${draft.targetKind}:${draft.targetId}` : '';
-}
-
-// ---------- 日期与日期时间辅助 ----------
-function resolveDraftDate(raw: string, isDateOnly: boolean): Date | null {
-  if (isDateOnly) {
-    const parsed = parseDateCellInput(raw);
-    if (parsed.ok && typeof parsed.value === 'string') {
-      return parseCalendarDateToLocalDate(parsed.value);
-    }
-    return null;
-  }
-  const parsed = parseDateTimeCellInput(raw);
-  if (parsed.ok && typeof parsed.value === 'string') {
-    return parseInstantToLocalDate(parsed.value);
-  }
-  return null;
-}
-
-function applyPickedDate(
-  index: number,
-  field: 'textValue' | 'minText' | 'maxText',
-  picked: Date | null,
-  isDateOnly: boolean
-): void {
-  const current = drafts.value[index];
-  if (!current || !picked) return;
-  if (isDateOnly) {
-    replaceDraft(index, { ...current, [field]: formatCalendarDateFromDate(picked) });
-    return;
-  }
-  const prev = resolveDraftDate(current[field], false);
-  const merged = new Date(
-    picked.getFullYear(),
-    picked.getMonth(),
-    picked.getDate(),
-    prev ? prev.getHours() : 9,
-    prev ? prev.getMinutes() : 0,
-    0,
-    0
-  );
-  replaceDraft(index, {
-    ...current,
-    [field]: formatDateTimeDisplay(formatLocalIsoInstant(merged)),
-  });
-}
-
-function applyPickedTime(
-  index: number,
-  field: 'textValue' | 'minText' | 'maxText',
-  picked: Date | null
-): void {
-  const current = drafts.value[index];
-  if (!current || !picked) return;
-  const prev = resolveDraftDate(current[field], false) ?? new Date();
-  const merged = new Date(
-    prev.getFullYear(),
-    prev.getMonth(),
-    prev.getDate(),
-    picked.getHours(),
-    picked.getMinutes(),
-    0,
-    0
-  );
-  replaceDraft(index, {
-    ...current,
-    [field]: formatDateTimeDisplay(formatLocalIsoInstant(merged)),
-  });
 }
 
 function formatPreservedGroupSummary(group: GridConditionGroup): string {
@@ -621,269 +452,17 @@ defineExpose({
               @update:model-value="updateDraftOperator(idx, $event)"
             />
 
-            <div
+            <BaseGridFilterValueEditor
               v-if="!isValueFreeOperator(draft.kind)"
-              class="base-grid-toolbar__filter-val"
-              data-filter-row-value="true"
-            >
-              <!-- 相对日期滚动天数：未来 N 天内 / 过去 N 天内 -->
-              <div
-                v-if="draft.kind === 'relative:next_days' || draft.kind === 'relative:past_days'"
-                class="base-grid-toolbar__filter-rel-days"
-                data-filter-relative-days-wrap="true"
-              >
-                <CustomNumberInput
-                  :model-value="resolveRelativeDaysModel(draft)"
-                  :min="1"
-                  :step="1"
-                  :input-width="76"
-                  :show-spin-buttons="true"
-                  :aria-label="tGrid('base.grid.filter.rel.daysAria')"
-                  data-filter-relative-days="true"
-                  @update:model-value="updateRelativeDays(idx, $event)"
-                  @step-up="stepRelativeDays(idx, 1)"
-                  @step-down="stepRelativeDays(idx, -1)"
-                />
-                <span class="base-grid-toolbar__filter-rel-unit">
-                  {{ tGrid('base.grid.filter.rel.daysUnit') }}
-                </span>
-              </div>
-
-              <!-- 勾选列 -->
-              <CustomSelect
-                v-else-if="colById.get(draft.fieldId)?.type === 'checkbox'"
-                :model-value="draft.boolValue ? 'true' : 'false'"
-                :options="boolOptions"
-                use-portal-to-body
-                @update:model-value="patchDraft(idx, { boolValue: String($event) === 'true' })"
-              />
-
-              <!-- 单选 / 状态：equals -->
-              <CustomSelect
-                v-else-if="
-                  (colById.get(draft.fieldId)?.type === 'select' ||
-                    colById.get(draft.fieldId)?.type === 'status') &&
-                  draft.kind === 'equals'
-                "
-                :model-value="draft.optionIds[0] ?? ''"
-                :options="choiceSelectOptionsFor(colById.get(draft.fieldId))"
-                :placeholder="tGrid('base.grid.filter.selectOptionsPlaceholder')"
-                use-portal-to-body
-                @update:model-value="setSingleOption(idx, $event)"
-              />
-
-              <!-- 单选 / 状态 / 多选：any_of / none_of -->
-              <div
-                v-else-if="draft.kind === 'any_of' || draft.kind === 'none_of'"
-                class="base-grid-toolbar__filter-options"
-                data-filter-multi-options="true"
-              >
-                <label
-                  v-for="opt in colById.get(draft.fieldId)?.options ?? []"
-                  :key="opt.id ?? opt.name"
-                  class="base-grid-toolbar__filter-option-pill"
-                  :data-filter-option-id="opt.id"
-                >
-                  <CustomCheckbox
-                    :model-value="Boolean(opt.id && draft.optionIds.includes(opt.id))"
-                    @update:model-value="opt.id && toggleMultiOption(idx, opt.id)"
-                  />
-                  <span
-                    class="base-grid-toolbar__filter-option-dot"
-                    :style="{ backgroundColor: resolveOptionColorTokens(opt.color).dot }"
-                    aria-hidden="true"
-                  />
-                  <span class="base-grid-toolbar__filter-option-name">{{ opt.name }}</span>
-                </label>
-              </div>
-
-              <!-- 关系列：references -->
-              <CustomSelect
-                v-else-if="draft.kind === 'references'"
-                :model-value="currentRelationKey(draft)"
-                :options="relationSelectOptionsFor(draft.fieldId)"
-                :placeholder="relationPlaceholder(draft)"
-                :disabled="!relationCandidatesByCol[draft.fieldId]?.length"
-                use-portal-to-body
-                data-filter-relation-select="true"
-                @update:model-value="setRelationCandidate(idx, $event)"
-              />
-
-              <!-- 负责人列：actor_is -->
-              <CustomSelect
-                v-else-if="draft.kind === 'actor_is'"
-                :model-value="currentAssigneeKey(draft)"
-                :options="assigneeCandidateSelectOptions"
-                :placeholder="currentAssigneeKey(draft)
-                  ? tGrid('base.grid.filter.assigneeUnavailable')
-                  : assigneeCandidateSelectOptions.length
-                    ? tGrid('base.grid.filter.selectAssigneePlaceholder')
-                    : (assigneeLoadError ?? tGrid('base.grid.assignee.empty'))"
-                :disabled="!assigneeCandidateSelectOptions.length"
-                use-portal-to-body
-                data-filter-assignee-select="true"
-                @update:model-value="setAssigneeCandidate(idx, $event)"
-              />
-
-              <!-- 日期列：单值与区间 -->
-              <div
-                v-else-if="colById.get(draft.fieldId)?.type === 'date' && draft.kind === 'between'"
-                class="base-grid-toolbar__filter-range"
-              >
-                <div class="base-grid-toolbar__filter-date-cell">
-                  <CustomTextInput
-                    class="base-grid-toolbar__filter-input"
-                    control-class="base-table-text-control"
-                    :model-value="draft.minText"
-                    :placeholder="tGrid('base.grid.date.placeholder')"
-                    data-filter-min-input="true"
-                    @update:model-value="patchDraft(idx, { minText: $event })"
-                  />
-                  <SimpleDatePicker
-                    :model-value="resolveDraftDate(draft.minText, true)"
-                    @update:model-value="applyPickedDate(idx, 'minText', $event, true)"
-                  />
-                </div>
-                <span class="base-grid-toolbar__filter-tilde" aria-hidden="true">~</span>
-                <div class="base-grid-toolbar__filter-date-cell">
-                  <CustomTextInput
-                    class="base-grid-toolbar__filter-input"
-                    control-class="base-table-text-control"
-                    :model-value="draft.maxText"
-                    :placeholder="tGrid('base.grid.date.placeholder')"
-                    data-filter-max-input="true"
-                    @update:model-value="patchDraft(idx, { maxText: $event })"
-                  />
-                  <SimpleDatePicker
-                    :model-value="resolveDraftDate(draft.maxText, true)"
-                    @update:model-value="applyPickedDate(idx, 'maxText', $event, true)"
-                  />
-                </div>
-              </div>
-              <div
-                v-else-if="colById.get(draft.fieldId)?.type === 'date'"
-                class="base-grid-toolbar__filter-date-cell"
-              >
-                <CustomTextInput
-                  class="base-grid-toolbar__filter-input"
-                  control-class="base-table-text-control"
-                  :model-value="draft.textValue"
-                  :placeholder="tGrid('base.grid.date.placeholder')"
-                  data-filter-value-input="true"
-                  @update:model-value="patchDraft(idx, { textValue: $event })"
-                />
-                <SimpleDatePicker
-                  :model-value="resolveDraftDate(draft.textValue, true)"
-                  @update:model-value="applyPickedDate(idx, 'textValue', $event, true)"
-                />
-              </div>
-
-              <!-- 日期时间 / 周期列：单值与区间 -->
-              <div
-                v-else-if="
-                  colById.get(draft.fieldId)?.type === 'datetime' && draft.kind === 'between'
-                "
-                class="base-grid-toolbar__filter-range base-grid-toolbar__filter-range--stacked"
-              >
-                <div class="base-grid-toolbar__filter-date-cell">
-                  <CustomTextInput
-                    class="base-grid-toolbar__filter-input"
-                    control-class="base-table-text-control"
-                    :model-value="draft.minText"
-                    :placeholder="tGrid('base.grid.datetime.placeholder')"
-                    data-filter-min-input="true"
-                    @update:model-value="patchDraft(idx, { minText: $event })"
-                  />
-                  <SimpleDatePicker
-                    :model-value="resolveDraftDate(draft.minText, false)"
-                    @update:model-value="applyPickedDate(idx, 'minText', $event, false)"
-                  />
-                  <TimePicker
-                    :model-value="resolveDraftDate(draft.minText, false)"
-                    :aria-label="tGrid('base.grid.datetime.timeLabel')"
-                    @update:model-value="applyPickedTime(idx, 'minText', $event)"
-                  />
-                </div>
-                <div class="base-grid-toolbar__filter-date-cell">
-                  <CustomTextInput
-                    class="base-grid-toolbar__filter-input"
-                    control-class="base-table-text-control"
-                    :model-value="draft.maxText"
-                    :placeholder="tGrid('base.grid.datetime.placeholder')"
-                    data-filter-max-input="true"
-                    @update:model-value="patchDraft(idx, { maxText: $event })"
-                  />
-                  <SimpleDatePicker
-                    :model-value="resolveDraftDate(draft.maxText, false)"
-                    @update:model-value="applyPickedDate(idx, 'maxText', $event, false)"
-                  />
-                  <TimePicker
-                    :model-value="resolveDraftDate(draft.maxText, false)"
-                    :aria-label="tGrid('base.grid.datetime.timeLabel')"
-                    @update:model-value="applyPickedTime(idx, 'maxText', $event)"
-                  />
-                </div>
-              </div>
-              <div
-                v-else-if="
-                  colById.get(draft.fieldId)?.type === 'datetime' ||
-                  colById.get(draft.fieldId)?.type === 'recurrence'
-                "
-                class="base-grid-toolbar__filter-date-cell"
-              >
-                <CustomTextInput
-                  class="base-grid-toolbar__filter-input"
-                  control-class="base-table-text-control"
-                  :model-value="draft.textValue"
-                  :placeholder="tGrid('base.grid.datetime.placeholder')"
-                  data-filter-value-input="true"
-                  @update:model-value="patchDraft(idx, { textValue: $event })"
-                />
-                <SimpleDatePicker
-                  :model-value="resolveDraftDate(draft.textValue, false)"
-                  @update:model-value="applyPickedDate(idx, 'textValue', $event, false)"
-                />
-                <TimePicker
-                  :model-value="resolveDraftDate(draft.textValue, false)"
-                  :aria-label="tGrid('base.grid.datetime.timeLabel')"
-                  @update:model-value="applyPickedTime(idx, 'textValue', $event)"
-                />
-              </div>
-
-              <!-- 数字区间 -->
-              <div
-                v-else-if="isNumberField(draft.fieldId) && draft.kind === 'between'"
-                class="base-grid-toolbar__filter-range"
-              >
-                <CustomTextInput
-                  class="base-grid-toolbar__filter-input"
-                  control-class="base-table-text-control"
-                  :model-value="draft.minText"
-                  :placeholder="tGrid('base.grid.filter.minPlaceholder')"
-                  data-filter-min-input="true"
-                  @update:model-value="patchDraft(idx, { minText: $event })"
-                />
-                <span class="base-grid-toolbar__filter-tilde" aria-hidden="true">~</span>
-                <CustomTextInput
-                  class="base-grid-toolbar__filter-input"
-                  control-class="base-table-text-control"
-                  :model-value="draft.maxText"
-                  :placeholder="tGrid('base.grid.filter.maxPlaceholder')"
-                  data-filter-max-input="true"
-                  @update:model-value="patchDraft(idx, { maxText: $event })"
-                />
-              </div>
-
-              <!-- 文本 / 网址 / 数字单值 -->
-              <CustomTextInput
-                v-else
-                control-class="base-table-text-control"
-                :model-value="draft.textValue"
-                :placeholder="tGrid('base.grid.filter.valuePlaceholder')"
-                data-filter-value-input="true"
-                @update:model-value="patchDraft(idx, { textValue: $event })"
-              />
-            </div>
+              :draft="draft"
+              :column="colById.get(draft.fieldId)"
+              :relation-options="relationSelectOptionsFor(draft.fieldId)"
+              :relation-placeholder="relationPlaceholder(draft)"
+              :assignee-options="assigneeCandidateSelectOptions"
+              :assignee-load-error="assigneeLoadError"
+              :translate="translate"
+              @change="updateDraft(idx, $event)"
+            />
 
             <!-- 值区可能折成多行（日期区间、多选项），删除钮固定在第一行控件的垂直中线上。 -->
             <span class="base-grid-toolbar__filter-remove">
