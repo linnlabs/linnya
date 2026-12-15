@@ -314,7 +314,7 @@ Agent 自己动手的任务一律用 `task claim` 领取、用 `task submit` 交
 
 普通表技能覆盖从空表到建列、填行、视图和导入；任务技能覆盖含任务状态列的表如何登记、领取和交付。参数、错误处置和两个技能见 [CLI 帮助](./src/cli/features/usage/baseCliUsage.ts)、[普通表技能](./resources/skills/base-tables/SKILL.md) 和 [任务技能](./resources/skills/base-tasks/SKILL.md)。
 
-详情面板在打开任务或行版本变化时单独读取该行的交付说明与退回意见。交接重试沿用原记录。交接、交付、退回回执和 `read row` 的 `taskNotes` 带 `authorLabel`，下次领取的交接说明带 `releaseNoteAuthorLabel`，`task waiting` 的交付说明带 `submissionNoteAuthorLabel`。外部执行者名称只作署名，不代表权限。未提供时按 Agent 名、对话标题或对话 ID 标识。插件迁移 14 为审核记录补充署名，旧审核来自用户，旧交接历史沿用原对话 ID。行窗口只携带协作状态；历史记录按行版本倒序，升级前没有保存的活动时间留空。
+详情面板在打开任务或行版本变化时单独读取该行的交付说明与退回意见。交接重试沿用原记录。插件迁移 14 为审核记录分别保存可空的真实名称和对话身份。旧审核来自用户，两项都为空。界面读取 `taskNotes` 时，`authorKind` 为 `user` 或 `agent`（含外部执行者），`authorLabel` 只给留言时的执行者名称或登记的 Agent 名。用户和无名 Agent（含旧交接）的名称为 `null`，界面按身份和语言显示。外部执行者名称只作署名，不代表权限。命令行交接、交付、退回回执和 `read row` 的 `taskNotes` 带 `authorLabel`，下次领取的交接说明带 `releaseNoteAuthorLabel`，`task waiting` 的交付说明带 `submissionNoteAuthorLabel`。仅命令行在输出时把无名留言者标为“用户”或对话 ID。行窗口只携带协作状态。历史记录按行版本倒序，升级前没有保存的活动时间留空。
 
 ### 记录详情冒烟
 
