@@ -1,5 +1,4 @@
 import {
-  getMarkdown,
   parseMarkdownToStructure,
   type CodeBlockNode,
   type DefinitionItemNode,
@@ -14,6 +13,7 @@ import {
   type ReferenceNode,
   type TableNode,
 } from 'stream-markdown-parser';
+import { createConversationMarkdown } from '../../message/components/stream/createConversationMarkdown';
 import { parseMarkdownWithBlockFallback } from '../../message/components/stream/parseMarkdownWithBlockFallback';
 import type { BaseMessage, ToolCallMessage } from '../../../types';
 import type { EstimationRegistry } from './estimationRegistry';
@@ -45,7 +45,7 @@ const READING_STYLE: TextStyleSpec = {
   lineHeightPx: READING_LINE_HEIGHT_PX,
 };
 
-const markdown = getMarkdown('conversation-estimation');
+const markdown = createConversationMarkdown('conversation-estimation');
 const textMeasureService = new TextMeasureService({
   primary: new BrowserPretextAdapter(),
   fallback: new HeuristicMeasureAdapter(),

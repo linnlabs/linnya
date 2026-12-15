@@ -157,6 +157,11 @@ describe('ConversationMarkdownRenderer text fidelity', () => {
     expect(root.textContent?.replace(/\s/g, '')).toBe('类型Promise<string>和Array<number>，当a<b时。后面一段照常显示。');
   });
 
+  it('keeps punctuation exactly as the model wrote it', async () => {
+    const written = `第(c)项，参数 a--b，He said "hi" and it's fine... +-5 (tm)`;
+    expect((await renderFinished(written)).textContent).toContain(written);
+  });
+
   it('ends a bare URL before Chinese punctuation', async () => {
     const root = await renderFinished('网址 https://e.com/a_b?c=1。后文，另见 https://e.com/x，完。');
 

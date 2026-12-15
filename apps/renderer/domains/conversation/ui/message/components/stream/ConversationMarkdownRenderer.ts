@@ -26,7 +26,6 @@ import {
 } from 'vue'
 import type { ConversationCitationDependencySnapshot } from '@app/schemas'
 import {
-  getMarkdown,
   isUnsafeHtmlUrl,
   parseMarkdownToStructure,
   type CodeBlockNode,
@@ -52,6 +51,7 @@ import { useStreamingRevealContent } from './useStreamingRevealContent'
 import { createMarkdownParseDebug } from './markdownParseDebug'
 import { createMarkdownParseScheduler, type MarkdownParseInput } from './createMarkdownParseScheduler'
 import { reconcileStreamingMarkdownNodes } from './reconcileStreamingMarkdownNodes'
+import { createConversationMarkdown } from './createConversationMarkdown'
 import { parseMarkdownWithBlockFallback } from './parseMarkdownWithBlockFallback'
 import ConversationResourceLinkNode from '../../../../features/resource-link/ui/ConversationResourceLinkNode.vue'
 import { isMarkdownFileLocatorCandidate } from '../../../../features/resource-link/functions/normalizeMarkdownFileLocatorHref'
@@ -519,7 +519,7 @@ export default defineComponent({
     // 同一个渲染实例复用同一个 md 对象，避免频繁 new
     // 链接协议用上游默认校验：拦下 javascript:、vbscript:、data: 等危险链接，workspace:、conversation:、
     // file: 照常产出链接节点；文件 locator 再由 Conversation resource-link owner 做结构与权限校验。
-    const md = getMarkdown('conversation-message')
+    const md = createConversationMarkdown('conversation-message')
     // final=false 时，上游把文末的半成品标记（未闭合的链接、公式、代码等）按“正在打字”处理；
     // 写完的正文必须传 final=true，否则末尾的 `2**32`、`价格是 5$` 之类会被当成没写完。
     // 解析抛错时只让出错的块按原文显示；流式中同一个错误每 50ms 会重现一次，只记一条日志。
