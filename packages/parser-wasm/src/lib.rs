@@ -8,6 +8,7 @@ use pulldown_cmark::{html as pulldown_html, Options as PulldownOptions, Parser a
 use regex::Regex;
 use once_cell::sync::Lazy;
 
+mod containers;
 mod model;
 mod fenced_code;
 #[cfg(test)]
@@ -22,16 +23,17 @@ use crate::inline::parse_inline_markdown_to_fragments;
 use crate::model::{BlockEvent, BlockType, ContentFragment, Mark};
 
 // --------- Regex 定义 ---------
-static HEADING_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*(?P<level>#{1,6})\s+(?P<content>.+)").unwrap());
-static QUOTE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*>\s*(?P<content>.*)").unwrap());
+// CommonMark 块级前导空白只认 ASCII 空格与制表符，不得用 `\s` 把中文全角空格（U+3000）当成缩进。
+static HEADING_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[ \t]*(?P<level>#{1,6})[ \t]+(?P<content>.+)").unwrap());
+static QUOTE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[ \t]*>[ \t]*(?P<content>.*)").unwrap());
 // Basic list item regex, does not handle indentation or complex nesting here.
 // That level of detail might be better handled by pulldown_cmark on the extracted block content if needed.
 // 支持：
 // - 无序列表：-, *, +
 // - 有序列表：1. / 1)
 static LIST_ITEM_RE: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"^(?P<indent>\s*)(?P<marker>[-*+]|\d+[.)])\s+(?P<content>.*)").unwrap());
-static HR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*(?:-{3,}|_{3,}|\*{3,})\s*$").unwrap());
+    Lazy::new(|| Regex::new(r"^(?P<indent>[ \t]*)(?P<marker>[-*+]|\d+[.)])[ \t]+(?P<content>.*)").unwrap());
+static HR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[ \t]*(?:-{3,}|_{3,}|\*{3,})[ \t]*$").unwrap());
 static HTML_COMMENT_START_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?m)^[ ]{0,3}<!--").unwrap());
 // LaTeX Block: For $$...$$ or \\[...\]
@@ -39,14 +41,14 @@ static HTML_COMMENT_START_RE: Lazy<Regex> =
 // Using non-greedy .*? for the content.
 
 // LaTeX 块的正则表达式定义
-static BLOCK_LATEX_RE_DOLLAR: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)^\s*\$\$(?P<content>.*?)\$\$").unwrap());
-static BLOCK_LATEX_RE_BRACKET: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)^\s*\\\[(?P<content>.*?)\\\]").unwrap());
-static BLOCK_LATEX_EQUATION_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)^\s*\\begin\{equation\}(?P<content>.*?)\\end\{equation\}").unwrap());
+static BLOCK_LATEX_RE_DOLLAR: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)^[ \t]*\$\$(?P<content>.*?)\$\$").unwrap());
+static BLOCK_LATEX_RE_BRACKET: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)^[ \t]*\\\[(?P<content>.*?)\\\]").unwrap());
+static BLOCK_LATEX_EQUATION_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)^[ \t]*\\begin\{equation\}(?P<content>.*?)\\end\{equation\}").unwrap());
 
 // LaTeX块开始标记的正则表达式
-static LATEX_START_DOLLAR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*\$\$").unwrap());
-static LATEX_START_BRACKET_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*\\\[").unwrap());
-static LATEX_START_EQUATION_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*\\begin\{equation\}").unwrap());
+static LATEX_START_DOLLAR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[ \t]*\$\$").unwrap());
+static LATEX_START_BRACKET_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[ \t]*\\\[").unwrap());
+static LATEX_START_EQUATION_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[ \t]*\\begin\{equation\}").unwrap());
 
 // LaTeX块结束标记的正则表达式
 static LATEX_END_DOLLAR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\$\$\s*").unwrap());
@@ -138,183 +140,9 @@ pub fn parse_markdown(markdown_input: &str, mode: &str) -> Result<JsValue, JsVal
 }
 
 fn legacy_parse_lines_to_block_events(markdown_input: &str) -> Vec<BlockEvent> {
-    let mut block_events: Vec<BlockEvent> = Vec::new();
-    let mut current_code_fence: Option<fenced_code::CodeFence> = None;
-    let mut current_code_content = String::new();
-    let mut current_html_comment: Option<String> = None;
-
-    let mut previous_line_blank = true;
-    for source_line in markdown_input.split_inclusive('\n') {
-        let line_content = source_line.strip_suffix('\n').unwrap_or(source_line);
-        let line_content = line_content.strip_suffix('\r').unwrap_or(line_content);
-        let blank_before = previous_line_blank;
-        previous_line_blank = line_content.trim().is_empty();
-        let mut event_generated_by_special_rule = false;
-        if let Some(comment) = current_html_comment.as_mut() {
-            if !comment.is_empty() {
-                comment.push('\n');
-            }
-            comment.push_str(line_content);
-            if line_content.contains("-->") {
-                block_events.push(BlockEvent {
-                    block_type: BlockType::HtmlComment,
-                    raw_content_fallback: current_html_comment.take(),
-                    structured_content: None,
-                    language: None,
-                    level: None,
-                    list_type: None,
-                    list_level: None,
-                    attrs: None,
-                });
-            }
-            event_generated_by_special_rule = true;
-        } else if let Some(fence) = current_code_fence.as_ref() {
-            if fence.closes(line_content) {
-                block_events.push(fence.event(&current_code_content));
-                current_code_content.clear();
-                current_code_fence = None;
-            } else {
-                fence.append_line(&mut current_code_content, line_content, source_line.ends_with('\n'));
-            }
-            event_generated_by_special_rule = true;
-        } else {
-            if HTML_COMMENT_START_RE.is_match(line_content) {
-                if line_content.contains("-->") {
-                    block_events.push(BlockEvent {
-                        block_type: BlockType::HtmlComment,
-                        raw_content_fallback: Some(line_content.trim().to_string()),
-                        structured_content: None,
-                        language: None,
-                        level: None,
-                        list_type: None,
-                        list_level: None,
-                        attrs: None,
-                    });
-                } else {
-                    current_html_comment = Some(line_content.trim_start().to_string());
-                }
-                event_generated_by_special_rule = true;
-            } else if let Some(fence) = fenced_code::CodeFence::open(line_content) {
-                current_code_fence = Some(fence);
-                event_generated_by_special_rule = true;
-            } else if let Some(caps) = HEADING_RE.captures(line_content) {
-                let level = caps.name("level").unwrap().as_str().len() as u8;
-                let raw_text = caps.name("content").unwrap().as_str().to_string();
-                let fragments = parse_inline_markdown_to_fragments(&raw_text);
-                block_events.push(BlockEvent { 
-                    block_type: BlockType::HeadingBlock, 
-                    raw_content_fallback: Some(raw_text.clone()), 
-                    structured_content: Some(fragments), 
-                    language: None, 
-                        level: Some(level),
-                        list_type: None,
-                        list_level: None,
-                        attrs: None,
-                });
-                event_generated_by_special_rule = true;
-            } else if HR_RE.is_match(line_content) {
-                 if HR_RE.find(line_content.trim()).map_or(false, |m| m.as_str() == line_content.trim()){
-                    block_events.push(BlockEvent { 
-                        block_type: BlockType::HorizontalRuleBlock, 
-                        raw_content_fallback: None, 
-                        structured_content: None, 
-                        language: None, 
-                        level: None,
-                        list_type: None,
-                        list_level: None,
-                        attrs: None,
-                    });
-                    event_generated_by_special_rule = true;
-                 } else { // Not a pure HR line, treat as BaseBlock
-                    let raw_text = line_content.to_string();
-                    let fragments = parse_inline_markdown_to_fragments(&raw_text);
-                    block_events.push(BlockEvent {
-                        block_type: BlockType::BaseBlock,
-                        raw_content_fallback: Some(raw_text.clone()),
-                        structured_content: Some(fragments),
-                        language: None,
-                        level: None,
-                        list_type: None,
-                        list_level: None,
-                        attrs: None,
-                    });
-                    event_generated_by_special_rule = true; // still true, as it was processed
-                 }
-            } else if let Some(captures) = LIST_ITEM_RE.captures(line_content) {
-                let raw_text = captures.name("content").unwrap().as_str().to_string();
-                let indent_level = (captures.name("indent").unwrap().as_str().len() / 2) as u8;
-                let marker = captures.name("marker").map(|m| m.as_str()).unwrap_or("");
-                let list_type = if marker.chars().next().map_or(false, |c| c.is_ascii_digit()) {
-                    Some("ordered".to_string())
-                } else {
-                    Some("bullet".to_string())
-                };
-                let fragments = parse_inline_markdown_to_fragments(&raw_text);
-                block_events.push(BlockEvent { 
-                    block_type: BlockType::ListItemBlock, 
-                    raw_content_fallback: Some(raw_text.clone()), 
-                    structured_content: Some(fragments), 
-                    language: None, 
-                    level: Some(indent_level), // Using level for indent here
-                    list_type,
-                    list_level: Some(indent_level),
-                    attrs: Some(crate::list_item_attributes(marker, blank_before)),
-                });
-                event_generated_by_special_rule = true;
-            } else if let Some(captures) = QUOTE_RE.captures(line_content) {
-                let raw_text = captures.name("content").unwrap().as_str().to_string();
-                let fragments = parse_inline_markdown_to_fragments(&raw_text);
-                block_events.push(BlockEvent { 
-                    block_type: BlockType::QuoteBlock, 
-                    raw_content_fallback: Some(raw_text.clone()), 
-                    structured_content: Some(fragments), 
-                    language: None, 
-                    level: None,
-                    list_type: None,
-                    list_level: None,
-                    attrs: None,
-                });
-                event_generated_by_special_rule = true;
-            }
-        }
-
-        if !event_generated_by_special_rule {
-            if !line_content.trim().is_empty() {
-                let raw_text = line_content.to_string();
-                let fragments = parse_inline_markdown_to_fragments(&raw_text);
-                block_events.push(BlockEvent {
-                    block_type: BlockType::BaseBlock,
-                    raw_content_fallback: Some(raw_text.clone()),
-                    structured_content: Some(fragments),
-                    language: None,
-                    level: None,
-                    list_type: None,
-                    list_level: None,
-                    attrs: None,
-                });
-            }
-        }
-    }
-
-    if let Some(fence) = current_code_fence {
-        block_events.push(fence.event(&current_code_content));
-    }
-
-    if let Some(comment) = current_html_comment {
-        block_events.push(BlockEvent {
-            block_type: BlockType::HtmlComment,
-            raw_content_fallback: Some(comment),
-            structured_content: None,
-            language: None,
-            level: None,
-            list_type: None,
-            list_level: None,
-            attrs: None,
-        });
-    }
-
-    promote_standalone_images(&mut block_events);
-    normalize_list_spacing(&mut block_events, &mut false);
+    let mut core = crate::streaming::StreamingParserCore::new();
+    let mut block_events = core.process_chunk(markdown_input);
+    block_events.extend(core.finalize_parsing());
     block_events
 }
 
