@@ -45,14 +45,12 @@
 
         <!-- 主内容区域 -->
         <div
-          class="editor-shell"
+          class="app-scene-shell"
           :class="{
             [documentShellClass]: !!documentShellClass,
             'for-non-editor': shellDocumentType !== 'editor',
-            // 项目初始化视图：需要占满可用高度，由内部自己管理布局与滚动
-            // 知识库视图：独立全屏页面，外层只传递高度，滚动由知识库列表/详情页内部管理
+            // 知识库和插件商店由场景容器滚动，滚动条才能贴主内容区右侧。
             'for-knowledge-base': isKnowledgeBaseScene,
-            // 插件视图：独立整页管理页，滚动由 editor-shell 统一管理
             'for-plugin-store': isPluginStoreScene,
             // 项目概览：整页一览表，表头固定、表体自己滚动
             'for-project-overview': isProjectOverviewScene,

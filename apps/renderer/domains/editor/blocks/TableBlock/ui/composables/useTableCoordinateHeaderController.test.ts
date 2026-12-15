@@ -283,6 +283,32 @@ describe('useTableCoordinateHeaderController', () => {
     document.body.innerHTML = '';
   });
 
+  it('同名容器嵌套时表格坐标头只跟随当前正文的纵向滚动', async () => {
+    const context = createEditorContext();
+    const outer = document.createElement('div');
+    outer.className = 'editor-shell';
+    document.body.append(outer);
+    outer.append(context.editorShell);
+    const api = shallowRef<ControllerApi>();
+    mountedApps.push(mountControllerHost({
+      visible: ref(true),
+      tableInfo: ref({ pos: context.tablePos }),
+      editor: shallowRef(context.editor),
+      getCellRect: createCellRectReader(context),
+      onApi: value => { api.value = value; },
+    }));
+    await waitFrame();
+
+    // 先改变正文位置、只派发外层事件，确保没有通过全局监听碰巧读到正确的值。
+    context.editorShell.scrollTop = 120;
+    outer.dispatchEvent(new Event('scroll'));
+    await waitFrame();
+    expect(api.value?.scrollTop.value).toBe(0);
+    context.editorShell.dispatchEvent(new Event('scroll'));
+    await waitFrame();
+    expect(api.value?.scrollTop.value).toBe(120);
+  });
+
   it('measures table headers and updates horizontal scroll through the bound table scroller', async () => {
     const context = createEditorContext();
     const visible = ref(true);

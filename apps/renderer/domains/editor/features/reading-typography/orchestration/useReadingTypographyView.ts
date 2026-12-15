@@ -1,3 +1,4 @@
+import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScrollRoot';
 import { computed, nextTick, watch, type Ref } from 'vue';
 import type { Editor } from '@tiptap/vue-3';
 import { preserveViewportDuringRelayout, type RenderVirtualizationEngine } from '../../RenderVirtualization';
@@ -31,7 +32,7 @@ export function useReadingTypographyView(options: ReadingTypographyViewOptions) 
     if (!editor || editor.isDestroyed || !container || !options.engine) return;
     void preserveViewportDuringRelayout({
       editorRoot: editor.view.dom,
-      scrollRoot: container.closest<HTMLElement>('.editor-shell'),
+      scrollRoot: resolveEditorScrollRoot(editor),
       engine: options.engine,
       applyLayoutChange: () => nextTick(),
     }).then(options.onRelayout);

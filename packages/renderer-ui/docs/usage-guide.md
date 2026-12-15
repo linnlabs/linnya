@@ -64,7 +64,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 数据表格 | `@linnya/renderer-ui` 的 `DataGrid` | 可直接编辑的行列数据（图表数据、简单数值表）：表头与第一列可编辑，键盘移动，整块粘贴；受控，增删与粘贴以事件交给调用方。 |
 | 确认/提醒对话框 | `@linnya/renderer-ui` 的 `AlertDialog` | 基于 `Modal` 和 `ActionButtons` 的通用确认框。 |
 | 图片预览 | `@linnya/renderer-ui` 的 `ImagePreviewModal` | 全屏图片预览；业务占位内容走 slot，节点样式扩展走 `classNames`；传入 `sourceElement`（用 `useImagePreviewSource()` 在点击处记录缩略图）时从缩略图展开。 |
-| 可拖拽面板 | `@linnya/renderer-ui` 的 `DraggablePanel` | 编辑器/画布内浮层，支持拖拽和可选 resize；业务内部节点样式通过 `classNames` 扩展。 |
+| 可拖拽面板 | `@linnya/renderer-ui` 的 `DraggablePanel` | 编辑器/画布内浮层，支持拖拽和可选 resize。分栏时用 `getContainer` 指定当前实例的边界，业务内部节点样式通过 `classNames` 扩展。 |
 | 悬浮提示 | `@linnya/renderer-ui` 的 `HoverTooltip` | 简短说明，不用于承载复杂交互；插件直接依赖 package，不接触 Electron adapter。 |
 | 通知条 | `@linnya/renderer-ui` 的 `NotificationBar` | 纯展示组件；Host 全局状态、计时与 CharacterCount 避让由 `app/notification` 负责。 |
 | 页块标题 | `@linnya/renderer-ui` 的 `PageSectionHeader` | 页面或面板分区标题。 |

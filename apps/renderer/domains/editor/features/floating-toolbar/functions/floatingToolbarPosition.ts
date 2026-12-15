@@ -7,6 +7,8 @@
  * - 优先放在目标上方，上方空间不足时翻转到选区下方；上下都放不下时贴编辑区上沿留安全边距，不侵入标签栏。
  */
 
+import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScrollRoot';
+
 export interface FloatingToolbarRect {
   readonly left: number;
   readonly top: number;
@@ -44,7 +46,7 @@ export function readEditorViewportBoundary(editorDom: Element | null | undefined
   const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0;
   const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
 
-  const container = editorDom?.closest?.('.editor-shell') ?? editorDom?.closest?.('.document-pane') ?? null;
+  const container = resolveEditorScrollRoot(editorDom) ?? editorDom?.closest?.('.document-pane') ?? null;
   const containerRect = container?.getBoundingClientRect();
   const hasContainer = isPositiveRect(containerRect);
 

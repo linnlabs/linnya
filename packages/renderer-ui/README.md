@@ -274,6 +274,8 @@ Alert 与 portal menu 同为 2100，视觉前后仍由同层 DOM 顺序决定；
 
 ## 可拖拽面板
 
+有多个同类容器时向 `DraggablePanel` 传 `getContainer`，定位、拖动和调宽时会重新读取当前实例的边界。它优先于全局 `containerSelector`，返回空或无可测尺寸时使用窗口边界。
+
 `DraggablePanel` 支持五种初始位置、数字或四边 position offset、可选容器边界、固定/auto 尺寸、拖拽和左右边缘调整宽度（3.8.0 起不再提供高度与角落手柄，手柄悬停只换光标、不画色条）。`variant="mini"` 保留轻量筛选/查找面板的既有密度；auto 宽度会隐藏宽度手柄。3.9.0 起面板四边同距 `--floating-panel-inset`，`height="auto"` 时高度完全由内容决定。组件继续阻止根节点和拖拽手柄的 `mousedown`/`touchstart` 冒泡，避免画布把面板交互误判为框选、节点拖拽或平移。
 
 普通原生属性会落在面板根节点；业务需要交互标记时由自身显式传入。指定内部节点的业务样式只能通过 `classNames.header/title/closeButton/body` 注入业务命名空间 class，不得覆盖 `.draggable-panel .panel-*` 等内部 selector。位置与 resize 规则同时以纯函数公开，供不渲染 Vue 的边界测试和同语义编排复用。

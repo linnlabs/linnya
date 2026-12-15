@@ -1,3 +1,4 @@
+import { resolveEditorScrollRoot } from '../runtime/resolveEditorScrollRoot'
 import { createRepeatingTimer, createTimer, nextFrame, onNextFrame } from '@linnya/renderer-ui';
 import { isObjectLike } from '@linnya/foundation';
 /**
@@ -552,23 +553,10 @@ export function generateMockRevisions(
 
 // ==================== 压测执行 ====================
 
-/**
- * 获取当前 Tiptap editor 实例。
- * 遍历已知的挂载点查找。
- */
+/** 只读 editorFactory 登记的工作台文档实例，避免把对话输入框作为基准文档。 */
 function getEditorInstance(): unknown | null {
-  // Tiptap 编辑器实例通常挂在 .ProseMirror 的父元素上
-  const proseMirrorEl = document.querySelector('.ProseMirror')
-  if (!proseMirrorEl) {
-    console.error('[PerfBench] 未找到 .ProseMirror 元素，编辑器可能未挂载')
-    return null
-  }
-
-  // 从 __vue_app__ 或全局变量中获取编辑器实例
-  // 这里做一个通用的查找
-  const win = window as unknown as Record<string, unknown>
-  if (win.__TIPTAP_EDITOR__) {
-    return win.__TIPTAP_EDITOR__
+  if ('__TIPTAP_EDITOR__' in window && window.__TIPTAP_EDITOR__) {
+    return window.__TIPTAP_EDITOR__
   }
 
   console.warn('[PerfBench] 未找到全局编辑器实例，请手动绑定: window.__TIPTAP_EDITOR__ = editor')
@@ -1207,29 +1195,10 @@ function readPositiveNumberOption(value: number | undefined): number | null {
 }
 
 function findEditorScrollRoot(): HTMLElement {
-  const selectors = [
-    '[data-editor-scroll-root="true"]',
-    '.editor-shell',
-    '.editor-scroll-root',
-  ]
-
-  for (const selector of selectors) {
-    const el = document.querySelector(selector)
-    if (el instanceof HTMLElement && el.scrollHeight > el.clientHeight) {
-      return el
-    }
-  }
-
-  const proseMirrorEl = document.querySelector('.ProseMirror')
-  const closestShell = proseMirrorEl?.closest('.editor-shell')
-  if (closestShell instanceof HTMLElement && closestShell.scrollHeight > closestShell.clientHeight) {
-    return closestShell
-  }
-
-  if (document.scrollingElement instanceof HTMLElement) {
-    return document.scrollingElement
-  }
-
+  // 分栏时首个 ProseMirror 可能是对话输入框。必须采样生成基准文档的那个实例。
+  const editor = getEditorInstance()
+  const root = isBenchmarkEditor(editor) ? resolveEditorScrollRoot(editor) : null
+  if (root) return root
   throw new Error('未找到可滚动的编辑器容器，请确认编辑器页面已打开')
 }
 

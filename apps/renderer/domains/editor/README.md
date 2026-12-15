@@ -20,6 +20,10 @@
 - Revision / Pending 性能链路：[Revision](./features/Revision/README.md)
 - 侧栏收放等窗格宽度过渡期间只逐帧重排视口附近的块：[width-transition-layout](./features/width-transition-layout/README.md)
 
+### 滚动容器
+
+滚动监听、阅读位置、可见区测量和浮层边界统一通过 [resolveEditorScrollRoot](./ui/runtime/resolveEditorScrollRoot.ts) 读取。传当前编辑器或其正文节点，按最近祖先解析工作台文档的 `.editor-shell` 或独立文件的 `.text-file-editor-viewport`。无需等到内容溢出才绑定。编辑器还没进入所属容器时，等挂载后重新取。全局查找会混入对话输入框或其他文档，`guard:shared-implementations` 会拦截直接查找 `.editor-shell` 的写法。
+
 ### 独立文件编辑
 
 脚本等独立原文文件通过 [`text-file.ts`](./text-file.ts) 消费 `TextFileEditor`，实现位于

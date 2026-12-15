@@ -1,3 +1,4 @@
+import { resolveEditorScrollRoot } from '../../../../ui/runtime/resolveEditorScrollRoot'
 import { useFrameBatch, useTimer } from '@linnya/renderer-ui'
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import type { Editor } from '@tiptap/core'
@@ -45,12 +46,6 @@ function shouldRunRevisionOverlay(editor: Editor | null): boolean {
     getFlag('blockChromeLayerEnabled') &&
     getFlag('revisionOverlayEnabled')
   )
-}
-
-function resolveScrollRoot(editor: Editor | null): HTMLElement | null {
-  const dom = readMountedEditorViewDom(editor)
-  const scrollRoot = dom?.closest('.editor-shell')
-  return scrollRoot instanceof HTMLElement ? scrollRoot : null
 }
 
 function nowMs(): number {
@@ -159,7 +154,7 @@ export function useRevisionOverlayLayer(
     const blocks = collectRevisionOverlayRootBlocks({
       editorRoot,
       overlayRoot,
-      scrollRoot: resolveScrollRoot(editor),
+      scrollRoot: resolveEditorScrollRoot(editorRoot),
       // 中文说明：pending header 已经迁移到 Shell NodeView 的文档流 slot。
       // overlay 只显示 hover/selection 的浮动工具栏，因此这里只测量 1-3 个被强制关注的块。
       includeBlockIds: forcedBlockIds,
@@ -207,7 +202,7 @@ export function useRevisionOverlayLayer(
     const editorRoot = readMountedEditorViewDom(editor)
     if (!editorRoot) return () => {}
 
-    const scrollRoot = resolveScrollRoot(editor)
+    const scrollRoot = resolveEditorScrollRoot(editorRoot)
     const schedule = () => scheduleRefresh()
 
     editorRoot.addEventListener('pointermove', handlePointerMove)

@@ -149,7 +149,7 @@ const idealLeft = blockRect.right - layerRect.left + handleRightOffset + panelGa
 
 ### 3.2. 可见性过滤的边界
 
-`IntersectionObserver` 在第一个所属块挂载后以当前 Editor 最近的 `.editor-shell` 为根，维护 `visibleBlockIds`。列模式的滚动刷新只在初步位置计算时按该集合过滤，随后仍需按文档顺序对所有面板执行重叠避让。拖拽等需要重置理想位置的场景也要全量更新。批注密集时，全局避让的成本随批注总数增长。
+`IntersectionObserver` 在第一个所属块挂载后通过 `resolveEditorScrollRoot` 取当前 Editor 的滚动容器为根，维护 `visibleBlockIds`。列模式的滚动刷新只在初步位置计算时按该集合过滤，随后仍需按文档顺序对所有面板执行重叠避让。拖拽等需要重置理想位置的场景也要全量更新。批注密集时，全局避让的成本随批注总数增长。
 
 ### 3.3. 与编辑器虚拟化的关系：当前不建议继续下钻改造
 

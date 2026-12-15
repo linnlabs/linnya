@@ -1,4 +1,5 @@
 // Markdown 上下文只认识 Editor 节点与选区；模型调用和应用状态由调用方负责。
+import { resolveEditorScrollRoot } from '../../ui/runtime/resolveEditorScrollRoot';
 import { NodeFinder } from '../../extensions/position/NodeFinder';
 // 🆕 导入 Markdown 序列化器
 import { createMarkdownSerializer } from '@/shared/utils/markdownSerializer';
@@ -332,15 +333,14 @@ export function getViewportContext(editor, options) {
   const editorDom = view.dom;
   const editorRect = editorDom.getBoundingClientRect();
   
-  // 🎯 直接查找 .editor-shell 作为滚动容器
-  const scrollContainer = editorDom.closest('.editor-shell');
+  const scrollContainer = resolveEditorScrollRoot(editorDom);
   
   let viewportRect;
   // 根据是否找到容器来获取其边界
   if (scrollContainer) {
     viewportRect = scrollContainer.getBoundingClientRect();
   } else {
-    console.warn('[aiContextUtils getViewportContext] 未找到 .editor-shell 滚动容器，将使用 window 作为回退。');
+    console.warn('[aiContextUtils getViewportContext] 未找到编辑器滚动容器，将使用 window 作为回退。');
     viewportRect = { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth };
   }
 
@@ -408,14 +408,14 @@ export async function getViewportDocumentView(editor, options = {}, extra = {}) 
   const editorRect = editorDom.getBoundingClientRect();
 
   // 复用与 getViewportContext 相同的可见区域计算逻辑
-  const scrollContainer = editorDom.closest('.editor-shell');
+  const scrollContainer = resolveEditorScrollRoot(editorDom);
 
   let viewportRect;
   if (scrollContainer) {
     viewportRect = scrollContainer.getBoundingClientRect();
   } else {
     console.warn(
-      '[aiContextUtils getViewportDocumentView] 未找到 .editor-shell 滚动容器，将使用 window 作为回退。'
+      '[aiContextUtils getViewportDocumentView] 未找到编辑器滚动容器，将使用 window 作为回退。'
     );
     viewportRect = { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth };
   }

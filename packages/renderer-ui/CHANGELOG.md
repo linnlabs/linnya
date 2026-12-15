@@ -2,6 +2,10 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.40.0 - 2026-12-15
+
+- `DraggablePanel` 新增可选 `getContainer`，按当前实例读取定位、拖动和调宽边界，避免分栏面板跨入其他窗格。已有 `containerSelector` 用法不变。
+
 ## 3.39.1 - 2026-12-15
 
 - 点击外部关闭改按点击时的事件路径判断：浮层里的按钮在自己的点击处理里被换掉（如“编辑”换成输入框）时，不再因为点击冒泡到 document 时它已离开 DOM 而误关浮层。`BaseDropdown`、`CustomSelect` 等共用 `useOutsideClick` 的浮层都受益，调用方无需改动。

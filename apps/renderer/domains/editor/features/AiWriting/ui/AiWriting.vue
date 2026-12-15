@@ -108,7 +108,7 @@ const positionStyle = computed(() => {
 const updateHorizontalPosition = () => {
   if (!writingContainerRef.value || !props.isVisible) return;
 
-  const targetElement = document.querySelector(".main-flow"); // Changed from '.editor-shell'
+  const targetElement = document.querySelector(".main-flow");
   if (!targetElement) {
     console.warn(
       "[AiWriting] Target element for centering (.main-flow) not found.",
