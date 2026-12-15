@@ -24,6 +24,7 @@
     </ToolbarGroup>
     <span
       v-if="limitationMessage && !multiple"
+      class="slides-element-property-toolbar__note"
       role="note"
     >{{ message(limitationMessage) }}</span>
     <template v-if="multiple">

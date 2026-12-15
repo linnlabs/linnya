@@ -2,8 +2,8 @@
   <div class="slides-view">
     <SlidesStatusState
       v-if="!hasOpenDeck"
-      title="未打开演示文稿"
-      description="请从左侧文件树或最近访问中打开一个演示文稿。"
+      :title="slidesPreviewMessage('slides.preview.empty.noDocumentTitle')"
+      :description="slidesPreviewMessage('slides.preview.empty.noDocumentDescription')"
     />
     <DeckViewer
       v-else
@@ -16,10 +16,13 @@
 <script setup lang="ts">
 import { useSlidesDocumentRuntime } from '../features/documentRuntime';
 import { watch } from 'vue';
+import { useLocalization } from '@app/localization';
+import { resolveSlidesBackendFailureMessage } from '../shared/backendFailureMessages';
 import { createElementClipboard, provideElementClipboard } from '../features/elementClipboard';
 import { createEditingCommands, provideEditingCommands } from '../features/editingCommands';
 import { storeToRefs } from 'pinia';
 import DeckViewer from '../ui/deck/DeckViewer.vue';
+import { useSlidesPreviewLocalization } from '../features/previewRenderState/ui/useSlidesPreviewLocalization';
 import SlidesStatusState from '../ui/shared/SlidesStatusState.vue';
 import { useSlidesRenderStore } from '../store/slidesRenderStore';
 import { useSlidesStore } from '../features/documentRuntime';
@@ -41,6 +44,7 @@ defineProps<{
   sourceEditBusy?: boolean;
 }>();
 
+const { slidesPreviewMessage } = useSlidesPreviewLocalization();
 const emit = defineEmits<{
   sourceEditSubmit: [payload: SourceSelectionEditSubmitPayload];
 }>();
@@ -56,6 +60,7 @@ const slidesUiStore = useSlidesUiStore();
 const presentationExportStore = usePresentationExportStore();
 const editingInteractionStore = useSlidesEditingInteractionStore();
 const { manualEditingMessage } = useManualEditingLocalization();
+const { message: translate } = useLocalization();
 
 const documentRuntime = useSlidesDocumentRuntime();
 watch(documentRuntime.presentedRevision, revision => {
@@ -65,12 +70,13 @@ const manualEditSubmission = useManualEditQueue({
   readPresentedRevision: () => documentRuntime.presentedRevision.value,
   readSnapshot: () => ({ documentId: currentDeckId.value, buildState: documentBuildState.value,
     renderVersion: slidesRenderStore.renderModel?.version ?? null,
-    presentationError: slidesStore.presentationError ?? slidesRenderStore.renderError }),
+    presentationError: slidesStore.presentationError ?? slidesRenderStore.renderError?.detail ?? null }),
   createCommandId: () => crypto.randomUUID(),
   submit: command => slidesApi.submitManualEdit(command),
   preparePresentation: prepareSlidesPresentation,
   refreshDocument: refreshSlidesDocumentPresentation,
   message: manualEditingMessage,
+  resolveBackendFailureMessage: error => resolveSlidesBackendFailureMessage(error, translate),
   trace: manualEditPresentationTrace,
 });
 provideManualEditSubmission(manualEditSubmission);

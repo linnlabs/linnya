@@ -1,9 +1,9 @@
 import { resolveAnnotationRootBlockId } from '../functions/rootBlockIdResolver';
 import { ROOT_BLOCK_DOM_CLASSES } from '../../../shared/rootBlockDomContract';
+// 列位置与“放不放得下这一列”的判断共用同一组几何常量。
+import { ANNOTATION_HANDLE_RIGHT_OFFSET, ANNOTATION_PANEL_GAP } from '../definitions/annotationLayout';
 
 const standardizePrecision = (num) => Math.round(num * 10) / 10;
-const ANNOTATION_HANDLE_RIGHT_OFFSET = 32;
-const ANNOTATION_PANEL_GAP = 6;
 
 function findRootBlockBodyElement(rootBlockOuterElement) {
   if (!rootBlockOuterElement) return null;

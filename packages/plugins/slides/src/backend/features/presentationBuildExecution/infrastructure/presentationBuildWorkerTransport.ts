@@ -1,4 +1,4 @@
-import { Worker } from 'node:worker_threads';
+import { createPluginWorkerThread } from '@plugin/backend/workerThread';
 
 export interface PresentationBuildWorkerTransport {
   postMessage(message: unknown, transferList?: readonly ArrayBuffer[]): void;
@@ -15,7 +15,8 @@ export type PresentationBuildWorkerTransportFactory = (
 export function createPresentationBuildWorkerTransport(
   workerPath: string,
 ): PresentationBuildWorkerTransport {
-  const worker = new Worker(workerPath, {
+  // 线程经 Host 创建：PptxGenJS 等依赖的打印只进诊断流，不会写坏 App Server 控制通道。
+  const worker = createPluginWorkerThread(workerPath, {
     name: 'slides-presentation-build',
   });
   return {

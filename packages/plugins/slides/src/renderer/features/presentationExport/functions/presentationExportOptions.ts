@@ -14,16 +14,24 @@ import type {
   PresentationExportMenuValue,
   PresentationExportUiFormat,
 } from '../definitions/presentationExportUi';
+import type {
+  PresentationExportMessageKey,
+  PresentationExportMessageResolver,
+} from '../definitions/presentationExportMessages';
 
-export const PRESENTATION_EXPORT_MENU_OPTIONS: readonly PresentationExportMenuOption[] = [
-  { value: 'export-pptx', text: '导出为 PPTX' },
-  { value: 'export-images', text: '导出为图片' },
-];
+export function buildPresentationExportMenuOptions(
+  message: PresentationExportMessageResolver,
+): readonly PresentationExportMenuOption[] {
+  return [
+    { value: 'export-pptx', text: message('slides.export.pptx.title') },
+    { value: 'export-images', text: message('slides.export.images.title') },
+  ];
+}
 
-const FORMAT_DIALOG_LABELS = {
-  pptx: { title: '导出为 PPTX', filterName: 'PowerPoint 演示文稿' },
-  images: { title: '导出为图片', filterName: 'PNG 图片压缩包' },
-} as const;
+const FORMAT_DIALOG_KEYS = {
+  pptx: { title: 'slides.export.pptx.title', filterName: 'slides.export.pptx.filterName' },
+  images: { title: 'slides.export.images.title', filterName: 'slides.export.images.filterName' },
+} as const satisfies Record<PresentationExportUiFormat, Record<string, PresentationExportMessageKey>>;
 
 export function resolvePresentationExportMenuFormat(
   value: string | number | boolean,
@@ -36,18 +44,20 @@ export function resolvePresentationExportMenuFormat(
 export function buildPresentationExportTargetRequest(input: {
   readonly title: string;
   readonly format: PresentationExportUiFormat;
+  readonly message: PresentationExportMessageResolver;
 }): ExportArtifactTargetRequest {
   const artifact = PRESENTATION_EXPORT_ARTIFACTS[input.format];
-  const labels = FORMAT_DIALOG_LABELS[input.format];
+  const keys = FORMAT_DIALOG_KEYS[input.format];
   return {
     pluginId: SLIDES_PLUGIN_ID,
     suggestedFileName: buildPresentationExportFileName(input.title, input.format),
     extension: artifact.extension,
     mediaType: artifact.mediaType,
+    // 系统保存对话框的文字由这里给出，按打开对话框时的界面语言取。
     labels: {
-      title: labels.title,
-      buttonLabel: '导出',
-      filterName: labels.filterName,
+      title: input.message(keys.title),
+      buttonLabel: input.message('slides.export.confirm'),
+      filterName: input.message(keys.filterName),
     },
   };
 }

@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue';
 import {
   selectSourceTargets,
-  resolveSourceSelectionPromptPosition,
+  resolveSourceSelectionPromptAnchor,
 } from '../../features/sourceSelection';
 import type { StageAiPrompt } from '../definitions/stageAiPrompt';
 
@@ -46,26 +46,18 @@ export function useStageAiPrompt(options: StageAiPrompt) {
     }
   );
 
-  const sourcePromptPosition = computed(() => {
+  const sourcePromptAnchor = computed(() => {
     void options.stageOverlayGeometryRevision.value;
     const slideRect = options.canvasShellRef.value?.getBoundingClientRect();
+    const stageRect = options.stageViewportRef.value?.getBoundingClientRect();
+    if (!slideRect || !stageRect) return null;
 
-    return resolveSourceSelectionPromptPosition({
+    return resolveSourceSelectionPromptAnchor({
       targets: aiTargets.value,
       renderScale: options.renderScale.value,
-      slideSize: options.actualSlideSize.value,
-      ...(slideRect
-        ? {
-            slideViewportRect: {
-              left: slideRect.left,
-              top: slideRect.top,
-            },
-            viewportSize: {
-              width: window.innerWidth,
-              height: window.innerHeight,
-            },
-          }
-        : {}),
+      slideOrigin: { left: slideRect.left, top: slideRect.top },
+      stageRect: { left: stageRect.left, top: stageRect.top, width: stageRect.width, height: stageRect.height },
+      reservedTop: options.reservedTop.value,
     });
   });
 
@@ -93,7 +85,7 @@ export function useStageAiPrompt(options: StageAiPrompt) {
     showAiPrompt,
     openAiPrompt,
     closeAiPrompt,
-    sourcePromptPosition,
+    sourcePromptAnchor,
     handleSourceEditSubmit,
   };
 }

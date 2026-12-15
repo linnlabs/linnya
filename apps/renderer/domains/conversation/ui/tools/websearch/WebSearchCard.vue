@@ -65,13 +65,13 @@
           {{ item.snippet }}
         </div>
         <template v-if="notesByRef.get(item.id)">
-          <p>
+          <p class="ws-note">
             {{ captureLabel(notesByRef.get(item.id)?.capture_kind)
             }}<span v-if="notesByRef.get(item.id)?.truncated">
               · {{ conversationMessage('conversation.tool.webSearch.truncated') }}</span>
           </p>
-          <p>{{ notesByRef.get(item.id)?.purpose }}</p>
-          <p v-if="notesByRef.get(item.id)?.warnings.length">
+          <p class="ws-note">{{ notesByRef.get(item.id)?.purpose }}</p>
+          <p v-if="notesByRef.get(item.id)?.warnings.length" class="ws-note">
             {{ conversationMessage('conversation.tool.webSearch.extractionFlags', {flags: notesByRef.get(item.id)?.warnings.join(', ') ?? ''}) }}
           </p>
         </template>
@@ -87,7 +87,7 @@
     </div>
     <section
       v-if="resultData?.materials"
-      class="ws-state"
+      class="ws-materials"
     >
       <p>{{ conversationMessage('conversation.tool.webSearch.materialNotice') }}</p>
       <p v-if="resultData.materials.notes_truncated">

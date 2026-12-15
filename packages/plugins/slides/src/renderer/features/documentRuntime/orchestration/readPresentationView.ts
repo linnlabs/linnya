@@ -1,6 +1,6 @@
 import type { SlideRenderModel } from '@plugin/slides/shared/renderModel';
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
-import { SLIDES_IPC, SLIDES_PLUGIN_ID } from '@plugin/slides/shared/ipc';
+import { SLIDES_IPC, SlidesIpcError, SLIDES_PLUGIN_ID } from '@plugin/slides/shared/ipc';
 import { readViewImageBlock, restoreSlideContent, viewImageHashes, type InstalledPresentationView,
   type ViewJsonRecord, type ViewReadResponse, type ViewHeader, type ViewManifest } from '@plugin/slides/shared/presentationViewSnapshot';
 import { logSlidesVerbose } from '../../../shared/diagnosticLogging';
@@ -24,7 +24,12 @@ export async function readPresentationView(nodeId: string, cached: ReadonlyMap<s
   do {
     const result = await invokeRendererPluginIpc<unknown>(SLIDES_PLUGIN_ID, SLIDES_IPC.viewSnapshot,
       { nodeId, knownHashes, ...(snapshotId !== undefined ? { snapshotId, offset } : {}) });
-    if (!result.success) throw new Error(result.error);
+    if (!result.success) {
+      throw new SlidesIpcError(result.error, {
+        failureKind: result.failureKind,
+        ...(result.userMessage ? { userMessage: result.userMessage } : {}),
+      });
+    }
     response = readViewSnapshotResponse(result.data);
     batches++; receivedBlocks += response.blocks.length;
     if (response.nodeId !== nodeId || (snapshotId !== undefined && snapshotId !== response.snapshotId)) {

@@ -69,9 +69,12 @@ const handleClickOutside = (event) => {
 onMounted(() => {
   // 使用捕获阶段的事件监听器，可以更早地处理点击事件
   document.addEventListener('click', handleClickOutside, true);
+  // 右键不派发 click：在别处右键时先收起这个菜单，再由新的右键处理决定开哪个。
+  document.addEventListener('contextmenu', handleClickOutside, true);
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleClickOutside, true);
+  document.removeEventListener('contextmenu', handleClickOutside, true);
 });
 </script>

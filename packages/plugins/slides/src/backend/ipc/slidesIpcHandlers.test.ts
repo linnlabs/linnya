@@ -1,12 +1,23 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { PluginDocumentImageAssetError } from '@plugin/backend/documentImageAsset';
 import type {
   DeckPreview,
   PresentationInfo,
   PresentationRenderModel,
   SlidesSourceSlicesOutput,
-  TemplateSpec,
-  TemplateSummary,
 } from '@plugin/slides/shared';
+import { CodegenPresentationError } from '../codegen/CodegenPresentationError';
+import { PresentationExportWriteError } from '../features/presentationExport/definitions/presentationExportErrors';
+import {
+  PresentationCopyDocumentChangedError,
+  PresentationCopyUnsupportedTargetError,
+  PresentationImageImportUnavailableError,
+} from '../features/presentationManualEditing/definitions/presentationObjectTransferErrors';
+import { SlidesPageRasterizationError } from '../features/presentationPageRasterization/definitions/presentationPageRasterization';
+import {
+  PresentationNotFoundError,
+  PresentationUnresolvedDraftError,
+} from '../persistence/definitions/presentationRepository';
 import {
   registerSlidesIpcHandlersForCoordinatorProvider,
   SLIDES_IPC_CHANNELS,
@@ -86,21 +97,6 @@ const sourceSlices: SlidesSourceSlicesOutput = {
   slices: [],
 };
 
-const template: TemplateSpec = {
-  id: 'template-1',
-  name: 'Template',
-  theme: {},
-  layouts: [],
-  masters: [],
-};
-
-const templateSummary: TemplateSummary = {
-  id: 'template-1',
-  name: 'Template',
-  usageCount: 0,
-  createdAt: 1,
-};
-
 function makeCoordinator(): SlidesIpcCoordinatorPort {
   return {
     readViewSnapshot: vi.fn(async () => { throw new Error('Snapshot read is outside this handler fixture'); }),
@@ -125,8 +121,6 @@ function makeCoordinator(): SlidesIpcCoordinatorPort {
       revisionId: 'version-2',
       revision: 2, history: { revisionId: 'version-2', undoDepth: 1, redoDepth: 0 },
     })),
-    listTemplates: vi.fn(async () => [templateSummary]),
-    importTemplate: vi.fn(async () => template),
     exportPresentation: vi.fn<SlidesIpcCoordinatorPort['exportPresentation']>(async request => ({
       format: request.format,
       fileName: 'deck.pptx',
@@ -172,19 +166,23 @@ describe('slides IPC handlers', () => {
   it('只接纳计划卡的单套编号，不能指定工作区或自行提交配色组合', async () => {
     const record = registerTestHandlers(makeCoordinator());
     for (const payload of [{}, { paletteId: ' ' }, { paletteId: 'pl0000-1', workspace: 'other' }]) {
-      await expect(invokeRegisteredHandler('slides:record-approved-palette', payload))
-        .resolves.toMatchObject({ success: false, code: 'validation' });
+      const response = await invokeRegisteredHandler('slides:record-approved-palette', payload);
+      expect(response).toMatchObject({ success: false });
+      expect(response).not.toHaveProperty('userMessage');
+      expect(response).not.toHaveProperty('code');
+      expect(response).not.toHaveProperty('retryable');
     }
     expect(record).not.toHaveBeenCalled();
   });
 
-  it('does not register a direct PPTX document import handler', () => {
+  it('does not register direct PPTX document import or retired template handlers', () => {
     const coordinator = makeCoordinator();
 
     registerTestHandlers(coordinator);
 
     const channels = registrations.map((item) => item.channel);
-    expect(channels).toContain('slides:template-import');
+    expect(channels).not.toContain('slides:templates-list');
+    expect(channels).not.toContain('slides:template-import');
     expect(channels).not.toContain('slides:import');
     expect(channels).not.toContain('slides:pptx-import');
     expect(channels).not.toContain('slides:generate');
@@ -202,8 +200,6 @@ describe('slides IPC handlers', () => {
     })).resolves.toEqual({
       success: false,
       error: '请求参数无效：targets',
-      code: 'validation',
-      retryable: false,
     });
     expect(coordinator.readSourceSlicesForAiEdit).not.toHaveBeenCalled();
   });
@@ -216,10 +212,140 @@ describe('slides IPC handlers', () => {
       documentId: 'presentation-1', bytes: bytes.buffer,
     })).resolves.toMatchObject({ success: true, data: { assetId: 'owned-image' } });
     expect(coordinator.importImage).toHaveBeenCalledExactlyOnceWith('presentation-1', bytes);
-    await expect(invokeRegisteredHandler('slides:import-image', {
+    const rejected = await invokeRegisteredHandler('slides:import-image', {
       documentId: 'presentation-1', base64: 'ChQe',
-    })).resolves.toMatchObject({ success: false, code: 'validation', retryable: false });
+    });
+    expect(rejected).toMatchObject({ success: false });
+    expect(rejected).not.toHaveProperty('userMessage');
     expect(coordinator.importImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('attaches stable userMessage keys only for actionable failures and keeps raw text in diagnostic', async () => {
+    const coordinator = makeCoordinator();
+    registerTestHandlers(coordinator);
+
+    vi.mocked(coordinator.importImage).mockRejectedValueOnce(new PluginDocumentImageAssetError('invalid_media'));
+    await expect(invokeRegisteredHandler('slides:import-image', {
+      documentId: 'presentation-1', bytes: Uint8Array.from([1, 2, 3]).buffer,
+    })).resolves.toEqual({
+      success: false,
+      error: 'Plugin document image asset failed: invalid_media',
+      userMessage: {
+        key: 'slides.backendError.imageInvalidFormat',
+        diagnostic: 'Plugin document image asset failed: invalid_media',
+      },
+    });
+
+    vi.mocked(coordinator.importImage).mockRejectedValueOnce(new PluginDocumentImageAssetError('media_limit_exceeded'));
+    await expect(invokeRegisteredHandler('slides:import-image', {
+      documentId: 'presentation-1', bytes: Uint8Array.from([1, 2, 3]).buffer,
+    })).resolves.toMatchObject({
+      success: false,
+      userMessage: { key: 'slides.backendError.imageTooLarge' },
+    });
+
+    vi.mocked(coordinator.importImage).mockRejectedValueOnce(new PresentationImageImportUnavailableError());
+    await expect(invokeRegisteredHandler('slides:import-image', {
+      documentId: 'presentation-1', bytes: Uint8Array.from([1, 2, 3]).buffer,
+    })).resolves.toMatchObject({
+      success: false,
+      userMessage: { key: 'slides.backendError.imageStoreUnavailable' },
+    });
+
+    vi.mocked(coordinator.copyObjects).mockRejectedValueOnce(new PresentationCopyDocumentChangedError());
+    await expect(invokeRegisteredHandler('slides:copy-objects', {
+      documentId: 'presentation-1',
+      revisionId: 'v1',
+      targets: [{ slideKey: 'overview', editKey: 'title' }],
+    })).resolves.toMatchObject({
+      success: false,
+      userMessage: { key: 'slides.backendError.copyDocumentChanged' },
+    });
+
+    vi.mocked(coordinator.copyObjects).mockRejectedValueOnce(new PresentationCopyUnsupportedTargetError('frame'));
+    await expect(invokeRegisteredHandler('slides:copy-objects', {
+      documentId: 'presentation-1',
+      revisionId: 'v1',
+      targets: [{ slideKey: 'overview', editKey: 'card' }],
+    })).resolves.toMatchObject({
+      success: false,
+      userMessage: { key: 'slides.backendError.copyUnsupportedTarget' },
+    });
+
+    vi.mocked(coordinator.exportPresentation).mockRejectedValueOnce(
+      new PresentationExportWriteError('target_unwritable', 'EACCES: permission denied'),
+    );
+    await expect(invokeRegisteredHandler('slides:export', {
+      nodeId: 'presentation-1', targetToken: 'target-1', format: 'pptx', chartMode: 'native',
+    })).resolves.toEqual({
+      success: false,
+      error: 'EACCES: permission denied',
+      userMessage: {
+        key: 'slides.backendError.exportTargetUnwritable',
+        diagnostic: 'EACCES: permission denied',
+      },
+    });
+
+    vi.mocked(coordinator.exportPresentation).mockRejectedValueOnce(
+      new PresentationExportWriteError('disk_full', 'ENOSPC: no space left on device'),
+    );
+    await expect(invokeRegisteredHandler('slides:export', {
+      nodeId: 'presentation-1', targetToken: 'target-1', format: 'pptx', chartMode: 'native',
+    })).resolves.toMatchObject({
+      success: false,
+      userMessage: { key: 'slides.backendError.exportDiskFull' },
+    });
+
+    vi.mocked(coordinator.exportPresentation).mockRejectedValueOnce(
+      new PresentationUnresolvedDraftError('export', 'slides.codegen.typecheck'),
+    );
+    await expect(invokeRegisteredHandler('slides:export', {
+      nodeId: 'presentation-1', targetToken: 'target-1', format: 'pptx', chartMode: 'native',
+    })).resolves.toMatchObject({
+      success: false,
+      userMessage: { key: 'slides.backendError.unresolvedDraft' },
+    });
+
+    vi.mocked(coordinator.exportPresentation).mockRejectedValueOnce(
+      new SlidesPageRasterizationError('slides.page-raster.pixel_budget_exceeded', 'too large'),
+    );
+    await expect(invokeRegisteredHandler('slides:export', {
+      nodeId: 'presentation-1', targetToken: 'target-1', format: 'pptx', chartMode: 'native',
+    })).resolves.toMatchObject({
+      success: false,
+      userMessage: { key: 'slides.backendError.exportResolutionTooLarge' },
+    });
+
+    vi.mocked(coordinator.readViewSnapshot).mockRejectedValueOnce(new PresentationNotFoundError('presentation-1'));
+    await expect(invokeRegisteredHandler('slides:view-snapshot', {
+      nodeId: 'presentation-1',
+      knownHashes: [],
+    })).resolves.toMatchObject({
+      success: false,
+      userMessage: { key: 'slides.backendError.documentNotFound' },
+    });
+
+    vi.mocked(coordinator.readSourceSlicesForAiEdit).mockRejectedValueOnce(
+      new CodegenPresentationError('source span 10-12 is out of range [1, 5]', 8),
+    );
+    await expect(invokeRegisteredHandler('slides:source-slices', {
+      nodeId: 'presentation-1',
+      conversationId: 'conv-1',
+      targets: [{ elementId: 'el-1', slideNumber: 1, kind: 'text', sourceSpan: { startLine: 10, endLine: 12 } }],
+    })).resolves.toMatchObject({
+      success: false,
+      userMessage: { key: 'slides.backendError.sourceSelectionStale' },
+    });
+
+    // 内部故障不附带 userMessage，留给界面按操作兜底。
+    vi.mocked(coordinator.exportPresentation).mockRejectedValueOnce(new Error('SQLITE_IOERR: disk I/O error'));
+    const internalFailure = await invokeRegisteredHandler('slides:export', {
+      nodeId: 'presentation-1', targetToken: 'target-1', format: 'pptx', chartMode: 'native',
+    });
+    expect(internalFailure).toEqual({
+      success: false,
+      error: 'SQLITE_IOERR: disk I/O error',
+    });
   });
 
   it('returns unresolved draft as build-state data instead of an IPC failure', async () => {
@@ -287,20 +413,9 @@ describe('slides IPC handlers', () => {
     expect(coordinator.submitManualEdit).toHaveBeenCalledWith(command, recordDocumentChange);
   });
 
-  it('transfers template buffers and strict export requests through OperationResult data', async () => {
+  it('transfers strict export requests through OperationResult data', async () => {
     const coordinator = makeCoordinator();
     registerTestHandlers(coordinator);
-
-    await expect(invokeRegisteredHandler('slides:template-import', {
-      fileName: 'template.pptx',
-      name: 'Template',
-      description: 'demo',
-      buffer: Uint8Array.from([1, 2, 3]),
-    })).resolves.toEqual({
-      success: true,
-      data: template,
-    });
-    expect(coordinator.importTemplate).toHaveBeenCalledWith(Buffer.from([1, 2, 3]), 'Template', 'demo');
 
     await expect(invokeRegisteredHandler('slides:export', {
       nodeId: 'presentation-1',
@@ -331,11 +446,11 @@ describe('slides IPC handlers', () => {
 
     expect(readCoordinator).not.toHaveBeenCalled();
 
-    await expect(invokeRegisteredHandler('slides:templates-list', undefined)).resolves.toEqual({
+    await expect(invokeRegisteredHandler('slides:preview', { nodeId: 'presentation-1' })).resolves.toEqual({
       success: true,
-      data: [templateSummary],
+      data: preview,
     });
     expect(readCoordinator).toHaveBeenCalledTimes(1);
-    expect(coordinator.listTemplates).toHaveBeenCalledTimes(1);
+    expect(coordinator.getPreview).toHaveBeenCalledWith('presentation-1');
   });
 });

@@ -74,6 +74,59 @@ describe('renderer SDK ports', () => {
     expect(() => registerRendererComposerCommandPort(port)).toThrow(/重复注册/);
   });
 
+  it('releases composer command port via its disposer and ignores stale disposers', () => {
+    const firstPort = {
+      addReference: vi.fn(() => 'first-ref'),
+      removeReference: vi.fn(),
+      focusInput: async () => true,
+    };
+    const secondPort = {
+      addReference: vi.fn(() => 'second-ref'),
+      removeReference: vi.fn(),
+      focusInput: async () => false,
+    };
+    const disposeFirst = registerRendererComposerCommandPort(firstPort);
+    disposeFirst();
+
+    expect(() => addComposerReference({
+      text: 'Node A',
+      pluginId: 'fixture-plugin',
+      kind: 'node',
+    })).toThrow(/composer command port 尚未注册/);
+
+    const disposeSecond = registerRendererComposerCommandPort(secondPort);
+    // 旧 disposer 重复调用不得影响已接管的新端口。
+    disposeFirst();
+    expect(addComposerReference({
+      text: 'Node B',
+      pluginId: 'fixture-plugin',
+      kind: 'node',
+    })).toBe('second-ref');
+
+    disposeSecond();
+  });
+
+  it('rejects duplicate subrun invocation port registration and releases via disposer', () => {
+    const firstStart = vi.fn(() => ({ runId: 'run-1', completion: Promise.resolve(), cancel: vi.fn() }));
+    const secondStart = vi.fn(() => ({ runId: 'run-2', completion: Promise.resolve(), cancel: vi.fn() }));
+    const disposeFirst = registerRendererConversationSubrunInvocationPort({ start: firstStart });
+
+    expect(() => registerRendererConversationSubrunInvocationPort({ start: secondStart })).toThrow(/重复注册/);
+
+    disposeFirst();
+    const disposeSecond = registerRendererConversationSubrunInvocationPort({ start: secondStart });
+    disposeFirst();
+    const handle = startConversationSubruns({
+      pluginId: 'fixture-plugin',
+      workerId: 'item-research',
+      prompt: 'Research',
+      activityFeature: 'fixture_research',
+      subruns: [{ description: 'Item', prompt: 'Research Item' }],
+    });
+    expect(handle.runId).toBe('run-2');
+    disposeSecond();
+  });
+
   it('forwards conversation subrun invocations and returns the run handle', async () => {
     const completion = Promise.resolve();
     const handle = { runId: 'run-1', completion, cancel: vi.fn() };

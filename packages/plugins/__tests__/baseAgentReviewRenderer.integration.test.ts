@@ -4,7 +4,11 @@ import assert from 'node:assert/strict';
 import { createApp, h, shallowRef } from 'vue';
 import { createPinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { registerMessageCatalogs, useLocalizationStore } from '@app/localization';
+import {
+  registerMessageCatalogs,
+  unregisterMessageCatalogOwner,
+  useLocalizationStore,
+} from '@app/localization';
 import { markReviewViewed } from '../base/src/backend/features/agentReview';
 import BaseTable from '../base/src/renderer/features/baseDocument/BaseTable.vue';
 import { createMemoryRowWindowSource } from '../base/src/renderer/dev/memoryRowWindowSource';
@@ -74,6 +78,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  unregisterMessageCatalogOwner(baseMessages.owner);
   vi.unstubAllGlobals();
 });
 

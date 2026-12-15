@@ -56,20 +56,20 @@
         </div>
       </template>
 
-      <button
+      <BaseButton
         v-else-if="lazyStatus === 'error'"
         class="deep-trace__retry"
-        type="button"
         @click.stop="retryLazyTrace"
       >
         {{ conversationMessage('conversation.tool.subrunTrace.retry') }}
-      </button>
+      </BaseButton>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue';
+import { BaseButton } from '@linnya/renderer-ui';
 import type { ConversationToolMessageStatus } from '@app/schemas';
 import { ExecutionProgressText, useToolExecutionActivity } from '../../../shared/execution-presentation';
 import { useLocalization } from '@app/localization';

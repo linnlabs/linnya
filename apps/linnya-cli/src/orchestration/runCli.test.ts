@@ -233,6 +233,197 @@ describe('runCli', () => {
     }
   );
 
+  it.each(['success', 'error'] as const)(
+    'tools call plugin_cli 使用 --input-file 时，发给 Host 保留全文，%s 回显只给文件名和字节数',
+    async status => {
+      const directory = await mkdtemp(join(tmpdir(), 'linnya-cli-input-file-'));
+      const inputFile = join(directory, 'batch.json');
+      const secretBody = `[{"op":"add","text":"整份画布操作批次_${'甲'.repeat(200)}"}]`;
+      await writeFile(inputFile, secretBody, 'utf8');
+
+      const storedToolArgs = {
+        plugin_id: 'canvas',
+        argv: ['apply', 'workspace:/a.canvas', '--ops-file', 'conversation:/inputs/batch.json'],
+        input_files: [{ name: 'batch.json', text: secretBody }],
+      };
+
+      const createExecute = (): ConversationControlClient['execute'] => async request => {
+        if (request.command === 'tools') {
+          expect(request).toMatchObject({
+            action: 'call',
+            tool_name: 'plugin_cli',
+            args: storedToolArgs,
+          });
+          return {
+            schema_version: 1,
+            ok: true,
+            command: 'tools',
+            action: 'call',
+            tool_name: 'plugin_cli',
+            conversation_reused: false,
+            receipt: {
+              conversation_id: 'conversation-1',
+              user_message_id: 'message-1',
+              turn_id: 'turn-1',
+              run_id: 'run-1',
+              execution_id: 'execution-1',
+              agent_id: 'default',
+              accepted_at: 1,
+            },
+          };
+        }
+        if (request.command === 'status') {
+          return {
+            schema_version: 1,
+            ok: true,
+            command: 'status',
+            conversation_id: request.conversation_id,
+            run: {
+              conversation_id: request.conversation_id,
+              run_id: 'run-1',
+              turn_id: 'turn-1',
+              execution_id: 'execution-1',
+              agent_id: 'default',
+              status: 'completed',
+              started_at: 1,
+              updated_at: 2,
+              terminal_at: 2,
+              command_approvals: [],
+              result_available: false,
+            },
+          };
+        }
+        if (request.command === 'messages') {
+          return {
+            schema_version: 1,
+            ok: true,
+            command: 'messages',
+            status: 'ready',
+            conversation_id: request.conversation_id,
+            messages: [
+              {
+                message_id: 'tool-message-1',
+                conversation_id: request.conversation_id,
+                turn_id: 'turn-1',
+                sort_seq: 2,
+                timestamp: 3,
+                content: status === 'success' ? 'ok' : 'failed',
+                merge_key: 'tool:run-1:call-1',
+                presentation: null,
+                run_id: 'run-1',
+                role: 'assistant',
+                message_type: 'tool_calls',
+                payload: {
+                  tool_call_id: 'call-1',
+                  tool_name: 'plugin_cli',
+                  status,
+                  phase: 'complete',
+                  args: storedToolArgs,
+                  data: { exit_code: status === 'success' ? 0 : 1 },
+                  started_at: 2,
+                  completed_at: 3,
+                },
+              },
+            ],
+            has_more_before: false,
+            has_more_after: false,
+            revision: 2,
+          };
+        }
+        throw new Error(`unexpected command ${request.command}`);
+      };
+
+      try {
+        const output = createIo();
+        await expect(runCli([
+          'tools', 'call', 'plugin_cli',
+          '--conversation', 'conversation-1',
+          '--args-json', JSON.stringify({
+            plugin_id: 'canvas',
+            argv: ['apply', 'workspace:/a.canvas', '--ops-file', 'conversation:/inputs/batch.json'],
+          }),
+          '--input-file', inputFile,
+          '--interval', '1',
+          '--timeout', '1000',
+        ], {
+          connection: connect(createClient(createExecute())),
+          io: output.io,
+          now: () => 10,
+          sleep: async () => undefined,
+        })).resolves.toBe(status === 'success' ? 0 : 8);
+
+        const printed = status === 'success' ? output.stdout() : output.stderr();
+        expect(printed).not.toContain('整份画布操作批次_');
+        expect(JSON.parse(printed)).toMatchObject({
+          ok: status === 'success',
+          tool: {
+            payload: {
+              tool_name: 'plugin_cli',
+              args: {
+                plugin_id: 'canvas',
+                argv: ['apply', 'workspace:/a.canvas', '--ops-file', 'conversation:/inputs/batch.json'],
+                input_files: [{ name: 'batch.json', bytes: Buffer.byteLength(secretBody, 'utf8') }],
+              },
+            },
+          },
+        });
+        // 确认没有就地改写持久消息里的入参对象。
+        expect(storedToolArgs.input_files[0]?.text).toBe(secretBody);
+
+        // --omit-args 照旧完全省略 args。
+        const omittedOutput = createIo();
+        await expect(runCli([
+          'tools', 'call', 'plugin_cli',
+          '--conversation', 'conversation-1',
+          '--args-json', JSON.stringify({
+            plugin_id: 'canvas',
+            argv: ['apply', 'workspace:/a.canvas', '--ops-file', 'conversation:/inputs/batch.json'],
+          }),
+          '--input-file', inputFile,
+          '--omit-args',
+          '--interval', '1',
+          '--timeout', '1000',
+        ], {
+          connection: connect(createClient(createExecute())),
+          io: omittedOutput.io,
+          now: () => 10,
+          sleep: async () => undefined,
+        })).resolves.toBe(status === 'success' ? 0 : 8);
+        const omittedPrinted = status === 'success' ? omittedOutput.stdout() : omittedOutput.stderr();
+        expect(omittedPrinted).not.toContain('整份画布操作批次_');
+        expect(JSON.parse(omittedPrinted).tool.payload).not.toHaveProperty('args');
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it('tools call --help 离线说明全部参数及默认值', async () => {
+    const output = createIo();
+    const connection: ConversationControlConnectionPort = { connect: vi.fn() };
+    await expect(runCli(['tools', 'call', '--help'], { connection, io: output.io })).resolves.toBe(0);
+    expect(connection.connect).not.toHaveBeenCalled();
+    const help = output.stdout();
+    for (const expected of [
+      'tools call options:',
+      '--conversation ID',
+      '--project ID',
+      '--new-session',
+      '--args-json JSON',
+      '--args-file PATH',
+      '--input-file PATH',
+      '--omit-args',
+      '--interval MS',
+      'default 250',
+      '--timeout MS',
+      'default 60000',
+      '--executor NAME',
+    ]) {
+      expect(help).toContain(expected);
+    }
+    expect(output.stderr()).toBe('');
+  });
+
   it('models 输出可复制到 send 参数的模型配置 ID', async () => {
     const execute: ConversationControlClient['execute'] = async request => {
       if (request.command !== 'models') throw new Error('unexpected command');

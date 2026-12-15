@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { describe, expect, it, vi } from 'vitest';
 import type { PresentationRenderModel } from '@plugin/slides/shared';
+import { PresentationExportWriteError } from '../definitions/presentationExportErrors';
 import type { PresentationExportRuntimePorts } from '../definitions/presentationExportPorts';
 import { PresentationExportRuntime } from './PresentationExportRuntime';
 
@@ -231,5 +232,38 @@ describe('PresentationExportRuntime', () => {
       src: { kind: 'data_uri' },
     });
     expect(ports.loadNativePptx).not.toHaveBeenCalled();
+  });
+
+  it('把落盘阶段的权限/只读和磁盘满错误归类为带类型写错误，不误判 RPC 或 token 错误', async () => {
+    const ports = createPorts();
+    const runtime = new PresentationExportRuntime(ports);
+
+    vi.mocked(ports.commitArtifact).mockRejectedValueOnce(
+      Object.assign(new Error("EACCES: permission denied, open '/readonly/deck.pptx'"), { code: 'EACCES' }),
+    );
+    await expect(runtime.export({
+      nodeId: 'deck-1', targetToken: 't1', format: 'pptx', chartMode: 'native',
+    })).rejects.toSatisfy(error => error instanceof PresentationExportWriteError && error.kind === 'target_unwritable');
+
+    // App Server 反向 RPC 只透传 Error.message，剥离 Node error.code，仍须识别标准 fs 错误码。
+    vi.mocked(ports.commitArtifact).mockRejectedValueOnce(
+      new Error("App Server RPC handler_failed: EROFS: read-only file system, open '/readonly/.deck.tmp'"),
+    );
+    await expect(runtime.export({
+      nodeId: 'deck-1', targetToken: 't2', format: 'pptx', chartMode: 'native',
+    })).rejects.toSatisfy(error => error instanceof PresentationExportWriteError && error.kind === 'target_unwritable');
+
+    vi.mocked(ports.commitArtifact).mockRejectedValueOnce(
+      new Error('App Server RPC handler_failed: ENOSPC: no space left on device, write'),
+    );
+    await expect(runtime.export({
+      nodeId: 'deck-1', targetToken: 't3', format: 'pptx', chartMode: 'native',
+    })).rejects.toSatisfy(error => error instanceof PresentationExportWriteError && error.kind === 'disk_full');
+
+    const rpcClosed = new Error('App Server RPC peer 已关闭');
+    vi.mocked(ports.commitArtifact).mockRejectedValueOnce(rpcClosed);
+    await expect(runtime.export({
+      nodeId: 'deck-1', targetToken: 't4', format: 'pptx', chartMode: 'native',
+    })).rejects.toBe(rpcClosed);
   });
 });

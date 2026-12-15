@@ -176,6 +176,8 @@ export function useSelectFocusNavigation({
   }
 
   function handleOptionsKeydown(event: KeyboardEvent) {
+    // 面板插槽里可以放输入框；拼音选字时的 Esc 和方向键归输入法。
+    if (event.isComposing) return;
     if (event.key === 'Escape') {
       // 自动模式由 CustomSelect 登记的浮层归属处理，焦点在触发器上时也一样。
       if (!unref(manualMode)) return;

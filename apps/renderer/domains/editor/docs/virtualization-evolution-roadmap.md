@@ -620,7 +620,7 @@ const dragState = useBlockDragState(blockId)
 
 `revision-indicator` 的最小 Host UI 桥已补上：裸 DOM RootBlock NodeView 暴露 `.root-block-revision-header` 文档流挂载点，Host 用 `canonical pending blockIds ∩ hydratedBlockIds` 决定哪些当前水合块要显示常驻修订状态行，`Revision/functions/readRevisionIndicatorSummary.ts` 只把 canonical pending 转成展示摘要，`BlockChromeHostRevisionIndicator.vue` 复用 `RevisionIndicator` 渲染。这个 surface 不属于 hover / focus active chrome，不调用 `getRevisionState()`、不扫描 mark、不触发 pending 投影，也不承接接受 / 拒绝命令；后续修订工具栏仍作为独立 surface 迁移。
 
-`revision-toolbar` 的最小 Host UI 桥已补上：`RevisionOverlayLayer` 继续作为 hover / selection 判断的单一来源，只发布需要显示 toolbar 的 blockId；虚拟化主路径中 Overlay 不再渲染按钮，`BlockChromeHostRevisionToolbar.vue` Teleport 到当前 `.root-block` 右上角，点击通过 `Revision/orchestration/applyBlockRevisionToolbarAction.ts` 回到 Revision feature。这样 Host 不复制 pending / selection 规则，也不直接操作 RevisionStore。
+`revision-toolbar` 的最小 Host UI 桥已补上：`RevisionOverlayLayer` 继续作为 hover / selection 判断的单一来源，只发布需要显示 toolbar 的 blockId；虚拟化主路径中 Overlay 不再渲染按钮，`BlockChromeHostRevisionToolbar.vue` Teleport 到当前 `.root-block` 顶部的修订状态行，点击通过 `Revision/orchestration/applyBlockRevisionToolbarAction.ts` 回到 Revision feature。这样 Host 不复制 pending / selection 规则，也不直接操作 RevisionStore。
 
 `history-panel` 的 Host UI 桥已补上：`BlockHistory/readModel.ts` 仍然只发布处于历史模式的 rootBlock；`BlockChromeHostHistoryPanel.vue` 直接 Teleport 到当前 `.root-block`，渲染历史头部、右侧对比面板和时间轴，并通过 `history-mode` keep-alive 租约保证当前块不被释放。恢复版本通过 `BlockHistory/orchestration/restoreBlockHistoryVersionForRootBlock.ts` 执行，恢复前是否需要“保存当前内容快照”的判断在 `BlockHistory/functions/readBlockHistoryPanelState.ts`，Host 不直接拼装版本恢复规则。
 

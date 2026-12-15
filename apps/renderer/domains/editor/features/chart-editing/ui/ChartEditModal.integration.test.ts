@@ -86,6 +86,16 @@ it('未改动时 Esc 可以退出，有待修格时仍能主动取消', async ()
   expect(cancel).toHaveBeenCalledTimes(2)
 })
 
+it('输入法组字时的 Esc 不关弹窗，保存快捷键也不提交组字中的内容', async () => {
+  const { cancel, confirm } = await openChart()
+  cell(0, 0).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }))
+  cell(0, 0).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, isComposing: true, bubbles: true, cancelable: true }))
+  expect(cancel).not.toHaveBeenCalled()
+  expect(confirm).not.toHaveBeenCalled()
+  cell(0, 0).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true }))
+  expect(confirm).toHaveBeenCalledTimes(1)
+})
+
 it('组合图数据表列头展示系列类型文案且类型选择器按内容收缩、不把系列名输入框挤出列宽', async () => {
   loadModalGridCss()
   const comboSource = JSON.stringify({

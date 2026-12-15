@@ -2,6 +2,7 @@ import { useManualEditingEnabled } from '../../manualEditing/selection';
 import { useSlidesManualSelectionStore } from '../../manualEditing/selection';
 import type { ManualEditSubmissionPort } from '../../manualEditing/submission';
 import { computed, ref, watch } from 'vue';
+import { useLocalization } from '@app/localization';
 import { useSlidesStore } from '../../documentRuntime';
 import { useSlidesManualSubmissionStore } from '../../manualEditing/submission';
 import { ownsDocumentShortcut, useTextInputSession } from '../../editingInteraction';
@@ -9,8 +10,11 @@ import { slidesApi } from '../../../services/slidesApi';
 import { useSlidesElementClipboardStore } from '../store/slidesElementClipboardStore';
 import type { SlideClipboardContent } from '../definitions/elementClipboard';
 import type { SlidesInsertedObject } from '@plugin/slides/shared/authoringEditing';
-
-const PASTE_OFFSET = 0.2;
+import { advanceClipboardPastPlacedObjects, offsetForPaste } from '../functions/clipboardPlacement';
+import { useManualEditingLocalization } from '../../manualEditing/ui';
+import { resolveSlidesBackendFailureMessage } from '../../../shared/backendFailureMessages';
+import { readFailureDetail } from '../../../shared/failureDetail';
+import { warnSlides } from '../../../shared/diagnosticLogging';
 
 /** 同稿会话剪贴板保存完整作者值；粘贴每次生成新身份，切稿即清空。 */
 export function createElementClipboard(submission: ManualEditSubmissionPort) {
@@ -21,6 +25,8 @@ export function createElementClipboard(submission: ManualEditSubmissionPort) {
   const clipboard = useSlidesElementClipboardStore();
   const text = useTextInputSession(submission);
   const busy = ref(false);
+  const { manualEditingMessage } = useManualEditingLocalization();
+  const { message: translate } = useLocalization();
   watch(() => slides.currentDeckId, () => clipboard.write(null));
   const canCopy = computed(() => editingEnabled.value && !busy.value && manualSelection.selectedTargets.length > 0
     && manualSelection.selectedTargets.every(target => target.capabilities.includes('copy')));
@@ -32,7 +38,8 @@ export function createElementClipboard(submission: ManualEditSubmissionPort) {
     const targets = manualSelection.selectedTargets.map(target => target.authoringRef);
     busy.value = true;
     try {
-      await submission.flush();
+      // 之前的修改没保存成功时，原因已经在舞台横幅里，不再叠一条提示。
+      if (!await submission.flush().then(() => true, () => false)) return null;
       const documentId = slides.currentDeckId;
       const state = slides.documentBuildState;
       if (!documentId || state?.state !== 'ready') return null;
@@ -40,7 +47,12 @@ export function createElementClipboard(submission: ManualEditSubmissionPort) {
       const objects = await slidesApi.copyObjects(documentId, manual.history?.revisionId ?? state.versionId, targets);
       return slides.currentDeckId === documentId ? { documentId, objects } : null;
     } catch (error) {
-      if (error instanceof Error) manual.setNotice(error.message);
+      // 后台原文不随界面语言切换：优先显示后台给出的稳定说明键，否则给通用说明，原文进诊断日志。
+      warnSlides('ElementClipboard', 'copy failed', { detail: readFailureDetail(error) });
+      manual.setNotice(
+        resolveSlidesBackendFailureMessage(error, translate)
+          ?? manualEditingMessage('slides.manualEditing.error.copyFailed'),
+      );
       return null;
     } finally {
       busy.value = false;
@@ -53,8 +65,7 @@ export function createElementClipboard(submission: ManualEditSubmissionPort) {
   }
   function pasteContent(content: SlideClipboardContent, clipboardAction: 'paste' | 'duplicate'): readonly SlidesInsertedObject[] | null {
     if (text.requestCommit() === 'blocked') return null;
-    const objects = content.objects.map(object => ({ ...object, editKey: `inserted-${crypto.randomUUID()}`,
-      box: { ...object.box, x: object.box.x + PASTE_OFFSET, y: object.box.y + PASTE_OFFSET } }));
+    const objects = offsetForPaste(content.objects);
     const documentId = slides.currentDeckId;
     const index = slides.currentSlideIndex;
     const previousSelection = manualSelection.selectedTargets.map(target => target.elementId).join('\0');
@@ -76,7 +87,12 @@ export function createElementClipboard(submission: ManualEditSubmissionPort) {
   }
   async function duplicate(): Promise<void> {
     const content = await readSelection();
-    if (content && canInsert.value) pasteContent(content, 'duplicate');
+    if (!content || !canInsert.value) return;
+    const objects = pasteContent(content, 'duplicate');
+    const copied = clipboard.content;
+    if (!objects || !copied) return;
+    const advanced = advanceClipboardPastPlacedObjects(copied, content.documentId, objects);
+    if (advanced) clipboard.write(advanced);
   }
   function handleClipboardShortcut(event: KeyboardEvent): void {
     if (!editingEnabled.value || !ownsDocumentShortcut(event) || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;

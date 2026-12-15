@@ -8,6 +8,7 @@ import type { ViewJsonRecord } from '@plugin/slides/shared/presentationViewSnaps
 import { useSlidesStore } from '../store/slidesDocumentStore';
 import { createActiveDeckRefreshCoordinator } from './createActiveDeckRefreshCoordinator';
 import { readPresentationView } from './readPresentationView';
+import { classifyPresentationReadFailure } from '../functions/classifyPresentationReadFailure';
 
 const runtimes = new WeakMap<ReturnType<typeof useSlidesStore>, ReturnType<typeof createRuntime>>();
 export function useSlidesDocumentRuntime() {
@@ -75,7 +76,8 @@ function createRuntime(store: ReturnType<typeof useSlidesStore>) {
         if (!result.success) console.error('[Slides] notify-document-opened failed:', result.error);
       }
     } catch (error) {
-      if (store.state.epoch === epoch) store.setReadError(error instanceof Error ? error.message : String(error));
+      // 只记原因和原文；说明文字由界面按当前语言生成，切换语言后也跟着变。
+      if (store.state.epoch === epoch) store.setReadError(classifyPresentationReadFailure(error));
     }
   }
   async function refreshDeck(nodeId: string, expectedVersion?: number): Promise<void> {

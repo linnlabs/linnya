@@ -5,6 +5,8 @@ import {
 } from '@app/schemas/commands';
 import type { ShellCommandExecutionPresentationData } from '../definitions/commandExecutionPresentation';
 import { applyCommandCardSettlement } from './applyCommandCardSettlement';
+import { projectCommandExecutionTitle } from './projectCommandExecutionPresentation';
+import { resolveCommandExecutionOutcome } from './resolveCommandExecutionOutcome';
 
 describe('command card durable settlement overlay', () => {
   it('只覆盖同 conversation 已筛选 handle 的终态和时间，保留命令、权限与输出', () => {
@@ -119,5 +121,51 @@ describe('command card durable settlement overlay', () => {
       state: 'completed',
       terminal: { outcome: 'terminated', reason: 'owner_ended' },
     });
+  });
+});
+
+describe('进程结束后的命令卡结局', () => {
+  const base: ShellCommandExecutionPresentationData = {
+    kind: 'command_execution',
+    source: 'shell',
+    state: 'completed',
+    command: 'sleep 60',
+    interactive: false,
+    observation: '',
+    incomplete: false,
+    incompleteReasons: [],
+  };
+
+  it('被取消、超时、随会话结束和运行时出错都不按“已运行”展示', () => {
+    const cases = [
+      ['cancelled', { outcome: 'terminated', reason: 'cancelled', exitCode: null, signal: null }],
+      ['timed_out', { outcome: 'terminated', reason: 'timed_out', exitCode: null, signal: null }],
+      ['stopped', { outcome: 'terminated', reason: 'owner_ended', exitCode: null, signal: null }],
+      ['failed', { outcome: 'runtime_failure', code: 'process_owner_unavailable' }],
+    ] as const;
+
+    for (const [outcome, terminal] of cases) {
+      const data = { ...base, terminal };
+      expect(resolveCommandExecutionOutcome(data)).toBe(outcome);
+      expect(projectCommandExecutionTitle(data).text.key).not.toBe(
+        'conversation.tool.command.shellCompleted'
+      );
+    }
+  });
+
+  it('自己结束的命令都按“已运行”展示，只有退出码为零才算成功', () => {
+    const cases = [
+      ['completed', { outcome: 'exited', exitCode: 0, signal: null }],
+      ['exited_nonzero', { outcome: 'exited', exitCode: 1, signal: null }],
+      ['exited_nonzero', { outcome: 'exited', exitCode: null, signal: 'SIGTERM' }],
+    ] as const;
+
+    for (const [outcome, terminal] of cases) {
+      const data = { ...base, terminal };
+      expect(resolveCommandExecutionOutcome(data)).toBe(outcome);
+      expect(projectCommandExecutionTitle(data).text.key).toBe(
+        'conversation.tool.command.shellCompleted'
+      );
+    }
   });
 });

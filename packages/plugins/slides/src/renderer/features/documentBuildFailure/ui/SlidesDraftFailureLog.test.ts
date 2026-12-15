@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick, type App } from 'vue';
+import { createPinia } from 'pinia';
 import SlidesDraftFailureLog from './SlidesDraftFailureLog.vue';
 
 vi.mock('@linnya/renderer-ui/icons', () => ({
@@ -23,6 +24,7 @@ function mountLog(log: string): HTMLElement {
   const host = document.createElement('div');
   document.body.append(host);
   mountedApp = createApp(SlidesDraftFailureLog, { log });
+  mountedApp.use(createPinia());
   mountedApp.mount(host);
   return host;
 }
@@ -73,7 +75,7 @@ describe('SlidesDraftFailureLog', () => {
 
     expect(writeText).toHaveBeenCalledWith('Sandbox execution failed');
     expect(copy?.classList.contains('is-copied')).toBe(true);
-    expect(copy?.title).toBe('已复制错误日志');
+    expect(copy?.getAttribute('aria-label')).toBe('已复制错误日志');
 
     vi.advanceTimersByTime(2_000);
     await nextTick();

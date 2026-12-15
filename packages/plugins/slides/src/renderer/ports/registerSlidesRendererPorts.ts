@@ -1,8 +1,6 @@
 import { createTimer } from '@linnya/renderer-ui';
 import { watch } from 'vue';
 import { useSlidesManualSelectionStore } from '../features/manualEditing/selection';
-import { IMAGE_EDITING_MESSAGE_CATALOG } from '../features/imageEditing';
-import { INSERTION_MESSAGE_CATALOG } from '../features/elementInsertion';
 import { useSlidesDocumentRuntime } from '../features/documentRuntime';
 /**
  * @file registerSlidesRendererPorts.ts
@@ -11,7 +9,7 @@ import { useSlidesDocumentRuntime } from '../features/documentRuntime';
  * 中文说明：
  * - 这里是阶段 2 的 renderer 逻辑插件边界；
  * - conversation / workspace 只通过 SDK port 调用，不再直接 import slides domain；
- * - 注册函数依赖各 port 自身的幂等逻辑，适配 HMR 和测试重复加载。
+ * - 重新加载或禁用再启用时必须先调用 unregisterSlidesRendererPorts 注销文案与端口。
  */
 
 import {
@@ -56,17 +54,15 @@ import {
 } from '../features/documentReference';
 import { clearRenderableImageSourceCache } from '../services/renderAssetSource';
 import { validateSlidesElementAiEditStructuredContext } from '../features/elementAiEdit/functions/elementAiEditStructuredContextRequirement';
+import { ELEMENT_AI_EDIT_FALLBACKS } from '../features/elementAiEdit/definitions/elementAiEditMessages';
 import { slidesApi } from '../services/slidesApi';
-import { registerMessageCatalogs } from '@app/localization';
-import { SLIDES_TOOL_CARD_MESSAGE_CATALOG } from '../tool-cards/definitions/slidesToolCardMessageCatalog';
-import { SLIDES_PREVIEW_MESSAGE_CATALOG } from '../features/previewRenderState/definitions/slidesPreviewMessageCatalog';
-import { SLIDES_PREVIEW_MESSAGES } from '../features/presentationPreview/definitions/previewMessages';
-import { SLIDES_HISTORY_MESSAGES } from '../features/presentationHistory/definitions/historyMessages';
-import { MANUAL_EDITING_MESSAGE_CATALOG } from '../features/manualEditing/ui';
-import { EDITING_COMMAND_MESSAGE_CATALOG } from '../features/editingCommands';
-import { ELEMENT_PROPERTY_MESSAGE_CATALOG } from '../features/elementProperties';
-import { DECK_NAVIGATOR_MESSAGE_CATALOG } from '../features/deckNavigator/definitions/deckNavigatorMessageCatalog';
-import { STAGE_ZOOM_MESSAGE_CATALOG } from '../features/stageZoom/definitions/stageZoomMessageCatalog';
+import {
+  registerMessageCatalogs,
+  unregisterMessageCatalogOwner,
+  useLocalization,
+} from '@app/localization';
+import { SLIDES_MESSAGE_CATALOGS } from './slidesMessageCatalogs';
+import { SLIDES_CONTRIBUTION_FALLBACKS } from './slidesContributionMessages';
 
 function readSlidesDeckPageContextInput(): SlidesDeckPageContextInput {
   const slidesStore = useSlidesStore();
@@ -102,17 +98,7 @@ function buildSlidesDocumentFragment(): string | null {
 }
 
 export function registerSlidesRendererPorts(): void {
-  registerMessageCatalogs(SLIDES_TOOL_CARD_MESSAGE_CATALOG);
-  registerMessageCatalogs(SLIDES_PREVIEW_MESSAGE_CATALOG);
-  registerMessageCatalogs(SLIDES_HISTORY_MESSAGES);
-  registerMessageCatalogs(SLIDES_PREVIEW_MESSAGES);
-  registerMessageCatalogs(MANUAL_EDITING_MESSAGE_CATALOG);
-  registerMessageCatalogs(EDITING_COMMAND_MESSAGE_CATALOG);
-  registerMessageCatalogs(INSERTION_MESSAGE_CATALOG);
-  registerMessageCatalogs(IMAGE_EDITING_MESSAGE_CATALOG);
-  registerMessageCatalogs(ELEMENT_PROPERTY_MESSAGE_CATALOG);
-  registerMessageCatalogs(DECK_NAVIGATOR_MESSAGE_CATALOG);
-  registerMessageCatalogs(STAGE_ZOOM_MESSAGE_CATALOG);
+  SLIDES_MESSAGE_CATALOGS.forEach(registerMessageCatalogs);
   registerPluginDocumentCreationHandler({
     id: 'slides.document-create',
     async createDocument({ projectId, parentId, name }) {
@@ -137,7 +123,13 @@ export function registerSlidesRendererPorts(): void {
 
   registerDocumentReferenceRuntimeHandler({
     documentType: SLIDES_DOCUMENT_TYPE,
-    referenceLabel: '幻灯片引用',
+    // Host 每次展示时读取这个字段；用取值器让它跟随界面语言。
+    get referenceLabel() {
+      return useLocalization().message(
+        'slides.contribution.referenceLabel',
+        SLIDES_CONTRIBUTION_FALLBACKS['slides.contribution.referenceLabel'],
+      );
+    },
     getCurrentDocumentId() {
       return useSlidesStore().currentDeckId;
     },
@@ -197,11 +189,15 @@ export function registerSlidesRendererPorts(): void {
 
   registerRendererStructuredContextRequirement({
     id: 'slides.element-ai-edit-context',
-    validate: validateSlidesElementAiEditStructuredContext,
+    validate: input => validateSlidesElementAiEditStructuredContext(input, useLocalization().message(
+      'slides.elementAiEdit.error.missingSourceContext',
+      ELEMENT_AI_EDIT_FALLBACKS['slides.elementAiEdit.error.missingSourceContext'],
+    )),
   });
 }
 
 export function unregisterSlidesRendererPorts(): void {
+  SLIDES_MESSAGE_CATALOGS.forEach(catalog => unregisterMessageCatalogOwner(catalog.owner));
   unregisterPluginDocumentCreationHandler('slides.document-create');
   unregisterDocumentReferenceRuntimeHandler(SLIDES_DOCUMENT_TYPE);
   unregisterRendererPageContextProvider('slides.page-context');

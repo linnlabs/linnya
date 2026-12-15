@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => {
@@ -80,23 +81,31 @@ describe('setupEditorVirtualizationRuntime', () => {
     )
   })
 
-  it('creates the visibility manager and render engine from one runtime boundary', () => {
-    const root = { nodeType: 1 }
-    const editor = createEditor()
-    const runtime = setupEditorVirtualizationRuntime({
-      getEditor: () => editor,
-      getScrollRoot: () => root,
-    })
+  it('引擎和可见性观察用同一个滚动容器：正文自己所在的 shell，不是外层同名的 shell', () => {
+    const outerShell = document.createElement('div')
+    outerShell.className = 'editor-shell for-workspace-stage'
+    const documentShell = document.createElement('div')
+    documentShell.className = 'document-surface__editor-shell editor-shell'
+    const editorDom = document.createElement('div')
+    outerShell.append(documentShell)
+    document.body.append(outerShell)
+    const editor = { ...createEditor(), view: { dom: editorDom } }
+    const runtime = setupEditorVirtualizationRuntime({ getEditor: () => editor })
 
     expect(runtime.blockVisibilityManager).toBe(mocks.visibilityManager)
     expect(runtime.renderVirtualizationEngine).toBe(mocks.renderVirtualizationEngine)
-    expect(mocks.createBlockVisibilityManager).toHaveBeenCalledWith({
-      getRoot: expect.any(Function),
-    })
-    expect(mocks.createRenderVirtualizationEngine).toHaveBeenCalledWith({
-      getEditor: expect.any(Function),
-      getScrollRoot: expect.any(Function),
-    })
+    const engineRoot = mocks.createRenderVirtualizationEngine.mock.calls[0][0].getScrollRoot
+    const visibilityRoot = mocks.createBlockVisibilityManager.mock.calls[0][0].getRoot
+
+    // 正文还没挂进文档：没有滚动容器，不能退回全局查到的外层 shell
+    expect(runtime.getScrollRoot()).toBeNull()
+    expect(engineRoot()).toBeNull()
+
+    documentShell.append(editorDom)
+    expect(runtime.getScrollRoot()).toBe(documentShell)
+    expect(engineRoot()).toBe(documentShell)
+    expect(visibilityRoot()).toBe(documentShell)
+    outerShell.remove()
   })
 
   it('installs shell bridges only after editor.eventBus is ready', () => {
@@ -104,7 +113,6 @@ describe('setupEditorVirtualizationRuntime', () => {
     const editor = createEditor({ withEventBus: false })
     const runtime = setupEditorVirtualizationRuntime({
       getEditor: () => editor,
-      getScrollRoot: () => ({ nodeType: 1 }),
     })
 
     expect(runtime.installShellRuntimeBridges()).toBe(false)
@@ -120,7 +128,6 @@ describe('setupEditorVirtualizationRuntime', () => {
     const editor = createEditor()
     const runtime = setupEditorVirtualizationRuntime({
       getEditor: () => editor,
-      getScrollRoot: () => ({ nodeType: 1 }),
     })
 
     expect(runtime.installShellRuntimeBridges()).toBe(true)
@@ -139,7 +146,6 @@ describe('setupEditorVirtualizationRuntime', () => {
   it('keeps editor-created and scroll-root-ready refreshes behind named runtime methods', () => {
     const runtime = setupEditorVirtualizationRuntime({
       getEditor: () => createEditor(),
-      getScrollRoot: () => ({ nodeType: 1 }),
     })
 
     runtime.scheduleEditorCreatedRefresh()
@@ -157,7 +163,6 @@ describe('setupEditorVirtualizationRuntime', () => {
     const editor = createEditor()
     const runtime = setupEditorVirtualizationRuntime({
       getEditor: () => editor,
-      getScrollRoot: () => ({ nodeType: 1 }),
     })
 
     runtime.installShellRuntimeBridges()
@@ -179,7 +184,6 @@ describe('setupEditorVirtualizationRuntime', () => {
   it('does not reset owner runtime when cleanup runs after editor is already gone', () => {
     const runtime = setupEditorVirtualizationRuntime({
       getEditor: () => null,
-      getScrollRoot: () => ({ nodeType: 1 }),
     })
 
     runtime.cleanup()

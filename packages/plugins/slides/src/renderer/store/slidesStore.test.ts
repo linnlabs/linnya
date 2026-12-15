@@ -3,6 +3,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import { useSlidesStore } from '../features/documentRuntime';
 import { useSlidesDocumentRuntime } from '../features/documentRuntime/orchestration/useSlidesDocumentRuntime';
 import { makePresentationView } from '../../shared/presentationViewSnapshot/testing/viewFixture';
+import { ViewVersionMismatchError } from '../features/documentRuntime/definitions/viewVersionMismatchError';
+import { SlidesIpcError } from '@plugin/slides/shared/ipc';
 
 const read = vi.hoisted(() => vi.fn());
 vi.mock('../features/documentRuntime/orchestration/readPresentationView', () => ({ readPresentationView: read }));
@@ -36,6 +38,31 @@ describe('document snapshot installation', () => {
     await expect(runtime.refreshDeck('deck', 2)).rejects.toThrow('Read failed');
     expect(store.renderModel?.version).toBe(1); expect(store.deckError).toBeNull();
     await runtime.refreshDeck('deck', 2); expect(store.renderModel?.version).toBe(2);
+  });
+  it('records why opening failed and keeps the original text for the error log, independent of the interface language', async () => {
+    const runtime = useSlidesDocumentRuntime(); const store = useSlidesStore();
+    read.mockRejectedValueOnce(new ViewVersionMismatchError(2, 1));
+    await runtime.loadDeck('deck');
+    expect(store.deckError).toEqual({ reason: 'view_version_mismatch', detail: expect.stringContaining('expected 2, received 1') });
+    read.mockRejectedValueOnce(new Error('演示文稿不存在。'));
+    await runtime.loadDeck('deck');
+    expect(store.deckError).toEqual({ reason: 'unexpected', detail: 'Error: 演示文稿不存在。' });
+    read.mockRejectedValueOnce(new SlidesIpcError('Presentation not found: deck', {
+      failureKind: 'application',
+      userMessage: { key: 'slides.backendError.documentNotFound', diagnostic: 'Presentation not found: deck' },
+    }));
+    await runtime.loadDeck('deck');
+    expect(store.deckError).toEqual({
+      reason: 'backend_message',
+      messageKey: 'slides.backendError.documentNotFound',
+      detail: 'SlidesIpcError (application): Presentation not found: deck',
+    });
+    // 刷新失败不改写已显示的文稿，类型化的原因原样交给调用方。
+    read.mockResolvedValueOnce(candidate()).mockRejectedValueOnce(new ViewVersionMismatchError(2, 1));
+    await runtime.loadDeck('deck');
+    await expect(runtime.refreshDeck('deck', 2)).rejects.toBeInstanceOf(ViewVersionMismatchError);
+    expect(store.renderModel?.version).toBe(1);
+    expect(store.deckError).toBeNull();
   });
   it('coalesces version events with command refreshes after a complete revision is installed', async () => {
     const next = deferred<ReturnType<typeof candidate>>();

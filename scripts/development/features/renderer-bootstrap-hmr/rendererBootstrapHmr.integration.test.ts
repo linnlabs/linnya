@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 import { expect, it, vi } from 'vitest';
 import { createRendererBootstrapHmrPlugin } from './createRendererBootstrapHmrPlugin';
 
-it('真实模块图在启动装配重执行前重载页面，普通Vue子组件仍独立热更新', async () => {
+it('真实模块图在启动装配重执行前重载页面（含原子保存），普通Vue子组件仍独立热更新', async () => {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'renderer-bootstrap-hmr-')));
   const source = path.join(root, 'apps/renderer/app');
   await mkdir(source, { recursive: true });
@@ -29,17 +29,41 @@ it('真实模块图在启动装配重执行前重载页面，普通Vue子组件�
   });
   const sent: unknown[] = [];
   const send = vi.spyOn(server.ws, 'send').mockImplementation(payload => { sent.push(payload); });
+  const hasJsUpdate = () => sent.some(payload => typeof payload === 'object' && payload !== null && Reflect.get(payload, 'type') === 'update');
+  const hasFullReload = () => sent.some(payload => typeof payload === 'object' && payload !== null && Reflect.get(payload, 'type') === 'full-reload');
   const transform = () => Promise.all(['/main.ts', ...Object.keys(files).map(file => '/apps/renderer/app/' + file)].map(file => server.transformRequest(file)));
   try {
     await server.listen(); await transform();
     await writeFile(path.join(source, 'deep.ts'), 'export const version = 2;');
     server.watcher.emit('change', path.join(source, 'deep.ts'));
     await vi.waitFor(() => expect(sent).toContainEqual({ type: 'full-reload', path: '*' }));
-    expect(sent.some(payload => typeof payload === 'object' && payload !== null && Reflect.get(payload, 'type') === 'update')).toBe(false);
+    expect(hasJsUpdate()).toBe(false);
+
+    sent.length = 0; await transform();
+    await writeFile(path.join(source, 'App.vue'), files['App.vue'].replace('<Child/>', '<Child /><span />'));
+    server.watcher.emit('unlink', path.join(source, 'App.vue'));
+    server.watcher.emit('add', path.join(source, 'App.vue'));
+    await vi.waitFor(() => expect(hasFullReload()).toBe(true));
+    expect(hasJsUpdate()).toBe(false);
+
+    sent.length = 0; await transform();
+    await writeFile(path.join(source, 'deep.ts'), 'export const version = 3;');
+    server.watcher.emit('unlink', path.join(source, 'deep.ts'));
+    server.watcher.emit('add', path.join(source, 'deep.ts'));
+    await vi.waitFor(() => expect(hasFullReload()).toBe(true));
+    expect(hasJsUpdate()).toBe(false);
+
     sent.length = 0; await transform();
     await writeFile(path.join(source, 'child.ts'), 'export const value = 2;');
     server.watcher.emit('change', path.join(source, 'child.ts'));
-    await vi.waitFor(() => expect(sent.some(payload => typeof payload === 'object' && payload !== null && Reflect.get(payload, 'type') === 'update')).toBe(true));
-    expect(sent).not.toContainEqual({ type: 'full-reload', path: '*' });
+    await vi.waitFor(() => expect(hasJsUpdate()).toBe(true));
+    expect(hasFullReload()).toBe(false);
+
+    sent.length = 0; await transform();
+    await writeFile(path.join(source, 'child.ts'), 'export const value = 3;');
+    server.watcher.emit('unlink', path.join(source, 'child.ts'));
+    server.watcher.emit('add', path.join(source, 'child.ts'));
+    await vi.waitFor(() => expect(hasJsUpdate()).toBe(true));
+    expect(hasFullReload()).toBe(false);
   } finally { send.mockRestore(); await server.close(); await rm(root, { recursive: true, force: true }); }
 });

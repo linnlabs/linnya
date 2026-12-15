@@ -1,7 +1,12 @@
 import { connectCdp, evaluate, findPage, requestWindowClose } from '../../development/features/desktop-probe/infrastructure/cdpClient.mjs';
+import { observeForegroundApps } from '../../development/features/desktop-probe/acceptance/probeAcceptance.mjs';
+import { defaultOptions } from '../../development/features/desktop-probe/definitions/probeContract.mjs';
+import { assertProbeWindow, prepareProbeBootstrap } from '../../development/features/desktop-probe/infrastructure/probeBootstrap.mjs';
+import { readProbeEffects } from '../../development/features/desktop-probe/infrastructure/probeEffectJournal.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdirSync } from 'node:fs';
+import { cp, mkdtemp, mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,8 +28,54 @@ const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'linnya-paralle
 const renderers = [];
 const applications = [];
 const packageJson = JSON.parse(await readFile(path.join(repositoryRoot, 'package.json'), 'utf8'));
-const pluginDirectories = discoverWorkspaceDiskBackendPlugins(repositoryRoot).map(plugin => plugin.packageDir);
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+let launchSequence = 0;
+
+function readEffectsSummary(probe) {
+  try {
+    return readProbeEffects(probe).entries;
+  } catch {
+    return [];
+  }
+}
+
+function assertNoNativeDialogs(app, label) {
+  const dialogs = readProbeEffects(app.probe).entries.filter(entry =>
+    entry.method === 'dialog.showMessageBox' || entry.method === 'dialog.showErrorBox');
+  assert.deepEqual(dialogs, [], `${label} 不应触发原生消息框`);
+}
+
+// 源码开发态的插件来源信任同时校验 checkout 路径与 realpath，不能把整个 packages 或插件目录做成跨仓软链。
+// 独立 worktree 夹具物化正式插件目录及运行时制品，与真实 checkout 走同一套来源校验，不放宽信任规则。
+async function prepareWorktreeCheckout(directory) {
+  for (const artifact of ['extraResources', 'dist', 'src']) {
+    await symlink(path.join(repositoryRoot, artifact), path.join(directory, artifact), 'junction');
+  }
+  const packagesDir = path.join(directory, 'packages');
+  const pluginsDir = path.join(packagesDir, 'plugins');
+  await mkdir(pluginsDir, { recursive: true });
+  for (const entry of await readdir(path.join(repositoryRoot, 'packages'), { withFileTypes: true })) {
+    if (entry.name === 'plugins') continue;
+    await symlink(
+      path.join(repositoryRoot, 'packages', entry.name),
+      path.join(packagesDir, entry.name),
+      entry.isDirectory() ? 'junction' : 'file',
+    );
+  }
+  const workspacePlugins = discoverWorkspaceDiskBackendPlugins(repositoryRoot);
+  assert.ok(workspacePlugins.length > 0, '工作区应至少发现一个磁盘 backend 插件');
+  for (const plugin of workspacePlugins) {
+    const targetDir = path.join(pluginsDir, path.basename(plugin.packageDir));
+    await mkdir(targetDir, { recursive: true });
+    for (const item of ['package.json', 'plugin.json', 'dist', 'resources']) {
+      try {
+        await cp(path.join(plugin.packageDir, item), path.join(targetDir, item), { recursive: true });
+      } catch (error) {
+        if (error?.code !== 'ENOENT') throw error;
+      }
+    }
+  }
+}
 
 async function waitFor(label, read, app, timeout = 60_000) {
   const end = Date.now() + timeout;
@@ -40,18 +91,31 @@ async function waitFor(label, read, app, timeout = 60_000) {
 }
 
 function launch(directory, rendererUrl, instanceRoot = directory) {
+  const pluginDirectories = discoverWorkspaceDiskBackendPlugins(directory).map(plugin => plugin.packageDir);
+  assert.ok(pluginDirectories.length > 0, `工作目录缺少正式磁盘插件来源: ${directory}`);
   const env = { ...process.env };
-  // 准入与路径均使用正式开发默认值，不继承调用者可能指定的共享目标。
+  // 准入与路径均使用正式开发默认值，不继承调用者可能指定的共享目标或探针覆盖项。
   for (const key of [
     'LINNYA_API_PORT', 'LINNYA_WORKSPACE_DIR', 'LINNYA_CLI_CONNECTION_FILE', 'LINNYA_DEV_INSTANCE_ROOT',
     'LINNYA_PLUGIN_ROOT', 'LINNYA_CONVERSATION_ROOT', 'ELECTRON_RUN_AS_NODE',
+    'LINNYA_PROBE_WINDOW', 'LINNYA_PROBE_KEEP_APP_IDENTITY', 'LINNYA_PROBE_EFFECTS_JOURNAL',
+    'LINNYA_PROBE_EXPLORE', 'LINNYA_PROBE_MESSAGE_BOXES', 'LINNYA_PROBE_WIDTH', 'LINNYA_PROBE_HEIGHT',
   ]) delete env[key];
+  const probeRoot = path.join(root, 'probe', `launch-${++launchSequence}`);
+  mkdirSync(probeRoot, { recursive: true, mode: 0o700 });
+  // 用探针统一隐藏窗口并隔离启动失败时的原生消息框与系统副作用，避免干扰前台或阻塞退出。
+  const probe = {
+    root: probeRoot,
+    options: { ...defaultOptions, explore: true },
+    logs: { effects: path.join(probeRoot, 'effects.jsonl') },
+  };
+  const bootstrap = prepareProbeBootstrap(probe);
   const child = spawn(electronPath, [
-    '--remote-debugging-port=0', path.join(repositoryRoot, 'dist/main/main.cjs'),
+    ...bootstrap.args, path.join(repositoryRoot, 'dist/main/main.cjs'),
   ], {
     cwd: directory,
     env: {
-      ...env, NODE_ENV: 'development', LINNYA_DEV_MODE: 'true', APP_VERSION: packageJson.version,
+      ...env, ...bootstrap.env, NODE_ENV: 'development', LINNYA_DEV_MODE: 'true', APP_VERSION: packageJson.version,
       VITE_DEV_SERVER_URL: rendererUrl,
       ...(instanceRoot !== directory ? { LINNYA_DEV_INSTANCE_ROOT: instanceRoot } : {}),
       MODEL_REGISTRY_DEFAULTS_PATH: path.join(repositoryRoot,
@@ -61,7 +125,7 @@ function launch(directory, rendererUrl, instanceRoot = directory) {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const app = { child, directory, instanceRoot, rendererUrl, output: '', exit: null, cdp: null, descendants: [] };
+  const app = { child, directory, instanceRoot, rendererUrl, probe, output: '', exit: null, cdp: null, descendants: [] };
   app.exit = new Promise((resolve, reject) => {
     child.once('error', reject);
     child.once('exit', (code, signal) => resolve({ code, signal }));
@@ -109,6 +173,25 @@ async function handshake(app) {
   return descriptor;
 }
 
+async function startInstanceQdrant(app) {
+  // 知识库向量服务已改为按需启动；创建并删除一个临时空库会检查 Qdrant 集合，不调用任何模型。
+  await waitFor('preload API', () => app.cdp.evaluate('typeof window.electronAPI?.["plugin:invoke"] === "function"'), app);
+  const result = await app.cdp.evaluate(`(async () => {
+    const created = await window.electronAPI['plugin:invoke']('knowledge', 'create', { name: 'parallel-desktop-probe' });
+    if (!created?.success || !created.data?.id) return { ok: false, stage: 'create', created };
+    const removed = await window.electronAPI['plugin:invoke']('knowledge', 'delete', { kbId: created.data.id });
+    if (!removed?.success) return { ok: false, stage: 'delete', removed };
+    return { ok: true };
+  })()`);
+  assert.equal(result?.ok, true, `trigger on-demand Qdrant failed: ${JSON.stringify(result)}`);
+  const match = await waitFor(
+    'Qdrant ready endpoint',
+    () => app.output.match(/Qdrant service started successfully on (127\.0\.0\.1:\d+)/u),
+    app,
+  );
+  return `http://${match[1]}`;
+}
+
 async function closeApp(app) {
   await requestWindowClose(app.cdp);
   const exit = await Promise.race([app.exit, pause(15_000).then(() => { throw new Error('Desktop close timed out'); })]);
@@ -117,12 +200,14 @@ async function closeApp(app) {
   assert.deepEqual(await waitForObservedExit(app.descendants), [], 'Desktop process tree empty');
 }
 
+const foreground = observeForegroundApps();
+
 try {
   for (const label of ['worktree-a', 'worktree-b', 'worktree-c']) {
     const directory = path.join(root, label);
     await mkdir(directory);
-    for (const artifact of ['extraResources', 'dist', 'src', 'packages']) {
-      await symlink(path.join(repositoryRoot, artifact), path.join(directory, artifact), 'junction');
+    if (label === 'worktree-c') {
+      await prepareWorktreeCheckout(directory);
     }
     const renderer = await startRendererDevelopmentServer();
     renderers.push(renderer);
@@ -130,10 +215,16 @@ try {
   }
   const instances = [...applications];
   await Promise.all(instances.map(app => waitFor('Desktop ready', () => app.output.includes('[Desktop] ready'), app)));
-  for (const app of instances) app.descendants = readDescendantIdentities(app.child.pid);
+  for (const app of instances) {
+    assertProbeWindow(app.output, app.probe.options.window);
+    assertNoNativeDialogs(app, path.basename(app.instanceRoot));
+    app.descendants = readDescendantIdentities(app.child.pid);
+  }
   const descriptors = await Promise.all(instances.map(handshake));
   for (const app of instances) {
     assert.ok(app.output.includes(`profile=${path.join(app.instanceRoot, '_dev_electron')}`));
+    // 每个实例按自身 cwd 的正式开发插件目录加载，防止独立 worktree 误借用主检出路径或退化为未加载。
+    assert.ok(app.output.includes(path.join(app.directory, 'packages', 'plugins', 'knowledge', 'dist', 'backend', 'index.cjs')));
     const dataRoot = path.join(app.instanceRoot, '_dev_data');
     assert.ok(await readFile(path.join(dataRoot, '.linnya-development-data.json'), 'utf8'));
     // 日志与配置必须跟随实例，而不是仅移动 workspace.sqlite。
@@ -143,13 +234,11 @@ try {
   assert.equal(new Set(descriptors.map(descriptor => descriptor.port)).size, 3);
   assert.equal(new Set(descriptors.map(descriptor => descriptor.app_instance_id)).size, 3);
   assert.equal(new Set(renderers.map(renderer => renderer.url)).size, 3);
-  const qdrantUrls = instances.map(app => {
-    const match = app.output.match(/Qdrant service started successfully on (127\.0\.0\.1:\d+)/u);
-    assert.ok(match, 'current Qdrant ready endpoint');
-    return `http://${match[1]}`;
-  });
-  assert.equal(new Set(qdrantUrls).size, 3);
   await Promise.all(instances.map(connectPage));
+  const qdrantUrls = await Promise.all(instances.map(startInstanceQdrant));
+  assert.equal(new Set(qdrantUrls).size, 3);
+  // Qdrant 按需拉起后刷新后代清单，确保关闭断言覆盖向量子进程。
+  for (const app of instances) app.descendants = readDescendantIdentities(app.child.pid);
   for (let index = 0; index < instances.length; index++) {
     const app = instances[index];
     await waitFor('Vue mounted', () => app.cdp.evaluate('document.querySelector("#app")?.childElementCount > 0'), app);
@@ -187,23 +276,36 @@ try {
   const duplicate = launch(instances[0].directory, instances[0].rendererUrl, instances[0].instanceRoot);
   const duplicateExit = await Promise.race([duplicate.exit, pause(10_000).then(() => { throw new Error('duplicate did not exit'); })]);
   assert.equal(duplicateExit.code, 0);
+  assert.ok(duplicate.output.includes('[probe-bootstrap] ok mode=hidden'));
   assert.ok(duplicate.output.includes('已有运行实例'));
+  assertNoNativeDialogs(duplicate, 'duplicate');
   await closeApp(instances[0]);
   await assert.rejects(readDescriptor(instances[0]), { code: 'ENOENT' });
   await Promise.all(instances.slice(1).map(handshake));
   assert.equal((await fetch(`${qdrantUrls[1]}/readyz`)).status, 200);
   await Promise.all(instances.slice(1).map(closeApp));
+  for (const app of applications) assertNoNativeDialogs(app, path.basename(app.instanceRoot));
+  const ownedPids = new Set(applications.flatMap(app => [
+    ...(app.child.pid ? [app.child.pid] : []),
+    ...app.descendants.map(descendant => descendant.pid),
+  ]));
+  const foregroundPids = foreground.assertBackground(ownedPids);
   console.info(JSON.stringify({ success: true, desktopInstances: 3, rendererOrigins: renderers.map(item => item.url),
-    apiPorts: descriptors.map(item => item.port), qdrantUrls, duplicateRejected: true, independentShutdown: true, markdownAndPluginFirstLoad: true }));
+    apiPorts: descriptors.map(item => item.port), qdrantUrls, duplicateRejected: true, independentShutdown: true,
+    markdownAndPluginFirstLoad: true, hiddenWindow: true, backgroundVerified: true, foregroundAppCount: foregroundPids.length }));
 } catch (error) {
   console.error(error);
   // 诊断保存在运行目录外；finally 仍回收临时数据库与 profile。
   const diagnosticPath = `${root}.log`;
-  await writeFile(diagnosticPath, applications.map(app =>
-    `${path.basename(app.directory)} pid=${app.child.pid}\n${app.output}`).join('\n\n'));
+  await writeFile(diagnosticPath, applications.map(app => {
+    const effects = readEffectsSummary(app.probe);
+    const effectsSection = effects.length > 0 ? `\n[probe-effects]\n${JSON.stringify(effects, null, 2)}` : '';
+    return `${path.basename(app.instanceRoot)} cwd=${app.directory} pid=${app.child.pid}\n${app.output}${effectsSection}`;
+  }).join('\n\n'));
   console.error(`并行 Desktop 诊断: ${diagnosticPath}`);
   throw error;
 } finally {
+  foreground.stop();
   for (const app of applications) {
     if (app.child.exitCode === null && app.child.signalCode === null) {
       app.descendants = readDescendantIdentities(app.child.pid);

@@ -4,8 +4,8 @@ import {
 } from './definitions/canvasComputationLimits';
 import type { CanvasComputationJob } from './definitions/canvasComputationJob';
 import { createCanvasComputationJob } from './createCanvasComputationJob';
-import { Worker } from 'node:worker_threads';
 import { Logger } from '@plugin/backend/workspaceRuntime';
+import { createPluginWorkerThread, type PluginWorkerThread } from '@plugin/backend/workerThread';
 import type { CanvasComputationRuntime } from '../../../shared';
 import type {
   CanvasComputationRequest,
@@ -18,14 +18,15 @@ export function createCanvasComputationRuntime(options: {
   readonly idleTimeoutMs?: number;
 }): CanvasComputationRuntime {
   const pending: CanvasComputationJob[] = [];
-  let running: { readonly worker: Worker; readonly cancel: () => void } | null = null;
-  let reusable: Worker | null = null;
+  let running: { readonly worker: PluginWorkerThread; readonly cancel: () => void } | null = null;
+  let reusable: PluginWorkerThread | null = null;
   let disposed = false;
   let idleTimeout: NodeJS.Timeout | undefined;
   let retiring: Promise<void> | undefined;
   const logger = new Logger('CanvasComputation');
-  function createWorker(): Worker {
-    const worker = new Worker(options.workerPath);
+  function createWorker(): PluginWorkerThread {
+    // 线程经 Host 创建，ELK 等依赖的打印只进诊断流，不会写坏 App Server 控制通道。
+    const worker = createPluginWorkerThread(options.workerPath, { name: 'canvas-computation' });
     worker.on('error', error => {
       if (reusable === worker) reusable = null;
       if (running?.worker !== worker)
@@ -36,7 +37,7 @@ export function createCanvasComputationRuntime(options: {
     });
     return worker;
   }
-  function retire(worker: Worker): void {
+  function retire(worker: PluginWorkerThread): void {
     reusable = null;
     retiring = worker.terminate().then(() => {
       retiring = undefined;

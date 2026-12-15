@@ -18,7 +18,6 @@
           v-if="editorDocumentSettings.characterCountVisible"
           class="document-pane__character-count"
           :count="editorDocumentSettings.characterCount"
-          @width-change="editorDocumentSettings.setCharacterCountActualWidth"
         />
       </div>
     </div>
@@ -89,6 +88,7 @@ const stopFooterEndObserve = observeElementHeight(footerEnd, footerEndHeight);
 onBeforeUnmount(() => {
   stopCommandBarObserve();
   stopFooterEndObserve();
+  layoutStore.setDocumentPaneBottomDockHeight(0);
 });
 
 /** 格式栏收起成右下角胶囊、胶囊展开回格式栏时的变形动画；切换来源不限于按钮（设置页开关同样生效）。 */
@@ -101,6 +101,8 @@ useCommandBarDockMorph({
 });
 
 const bottomDockHeight = computed(() => Math.max(commandBarHeight.value, footerEndHeight.value));
+// 全局通知条在文档栏之外，也要知道底栏多高才能叠在它上方。
+watch(bottomDockHeight, height => layoutStore.setDocumentPaneBottomDockHeight(height), { immediate: true });
 
 const bodyStyle = computed(() => ({
   '--document-pane-bottom-dock-height': `${bottomDockHeight.value}px`,

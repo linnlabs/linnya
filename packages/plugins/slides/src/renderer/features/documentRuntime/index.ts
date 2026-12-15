@@ -13,3 +13,9 @@ export { useSlidesDocumentRuntime } from './orchestration/useSlidesDocumentRunti
 export { useSlidesStore } from './store/slidesDocumentStore';
 export { usePresentedFrame } from './orchestration/usePresentedFrame';
 export type { PresentationFrame } from './definitions/documentPresentation';
+export type { PresentationReadFailure } from './definitions/presentationReadFailure';
+export {
+  classifyPresentationReadFailure,
+  resolvePresentationReadFailureMessage,
+} from './functions/classifyPresentationReadFailure';
+export { DOCUMENT_RUNTIME_FALLBACKS, type DocumentRuntimeMessageKey } from './definitions/documentRuntimeMessages';

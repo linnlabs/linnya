@@ -129,6 +129,7 @@ function buildNamedHostShim(
 const rendererHostShims = new Map<string, string>([
   ['/app-localization.js', buildNamedHostShim('@app/localization', [
     'registerMessageCatalogs',
+    'unregisterMessageCatalogOwner',
     'resolveLocalizedText',
     'resolveRegisteredMessage',
     'useLocalization',

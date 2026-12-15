@@ -30,7 +30,9 @@
     <div class="tool-card__header" @click="toggleErrorCollapse">
       <div class="tool-card__title">
         <span class="tool-card__name">
-          {{ retainErrorPresentation ? registryTitleText : conversationMessage('conversation.tool.error.title', { toolName }) }}
+          {{ retainErrorPresentation
+            ? registryTitleText
+            : conversationMessage('conversation.tool.error.title', { toolName: registryTitleText ?? toolName }) }}
         </span>
       </div>
       <div class="header-controls">
@@ -214,9 +216,11 @@
       </div>
     </div>
 
-    <div v-if="hasContent" v-show="!isCollapsed" class="tool-card__content">
-      {{ message.content }}
-    </div>
+    <div
+      v-if="hasContent"
+      v-show="!isCollapsed"
+      class="tool-card__content tool-card__content--diagnostic"
+    >{{ message.content }}</div>
   </div>
   </template>
 </template>

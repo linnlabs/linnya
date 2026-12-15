@@ -18,7 +18,6 @@
   <div
     class="app-layout"
     :class="{
-      'file-dropdown-is-open': uiStore.isFileDropdownOpen,
       'block-hover-enabled': editorDocumentSettings.blockHoverEnabled,
       'app-layout--sidebar-animating': isSidebarAnimating,
       'app-layout--sidebar-collapsed': !uiStore.sidebarVisible,
@@ -44,17 +43,6 @@
         <!-- 后台服务停止、重启或卡住时的全局说明 -->
         <BackendHealthStrip />
 
-        <!-- 目录侧边栏 (仅编辑器视图) -->
-        <OutlineSidebar 
-          v-if="isEditorChromeActive"
-        />
-
-        <!-- 目录切换按钮：组件在编辑器视图内常驻，内部用 v-show 跟随 hasHeadings。
-             这样大文档加载时 `hasHeadings=true` 只触发显隐，不额外触发组件挂载。 -->
-        <OutlineToggleButton 
-          v-if="isEditorChromeActive"
-        />
-
         <!-- 主内容区域 -->
         <div
           class="editor-shell"
@@ -77,17 +65,8 @@
         >
           <div class="scroll-content-wrapper">
             <slot></slot>
-            <!-- 批注层 (仅编辑器视图) -->
-            <div v-if="isEditorChromeActive" class="annotation-layer" />
           </div>
         </div>
-        
-        <!-- 字数显示 (仅编辑器视图) -->
-        <CharacterCount 
-          v-if="isEditorChromeActive && editorDocumentSettings.characterCountVisible"
-          :count="editorDocumentSettings.characterCount"
-          @width-change="editorDocumentSettings.setCharacterCountActualWidth"
-        />
       </div>
     </div>
     
@@ -98,7 +77,10 @@
     <LatexInputPanel v-if="hasOpenedEditorDocument" />
     
     <!-- 通知栏 -->
-    <GlobalNotificationBar :reserved-trailing-width="notificationReservedTrailingWidth" />
+    <GlobalNotificationBar
+      :reserved-trailing-width="notificationPlacement.trailingWidth"
+      :bottom="notificationPlacement.bottom"
+    />
     
     <!-- 块操作菜单 -->
     <BlockActionMenu v-if="hasOpenedEditorDocument" />
@@ -114,15 +96,15 @@ import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
 import { useUIStore } from '@/shared/stores/ui';
 import { useLayoutStore } from './store/layoutStore';
 import { useEditorDocumentSettingsStore } from '@/domains/editor/features/DocumentSettings';
+import { useWorkspacePaneGeometry } from './composables/useWorkspacePaneGeometry';
+import { resolveNotificationPlacement } from './functions/notificationPlacement';
 
 // 布局组件
 import AppHeader from './AppHeader/index.vue';
 import Sidebar from './sidebar/Sidebar.vue';
 import GlobalModals from './GlobalModals.vue';
 
-// 编辑器 chrome 只在 editor 文档激活时出现，按现有 v-if 条件延迟加载。
-const OutlineSidebar = defineAsyncComponent(() => import('@/domains/editor/features/outline/OutlineSidebar.vue'));
-const OutlineToggleButton = defineAsyncComponent(() => import('@/domains/editor/features/outline/OutlineToggleButton.vue'));
+// 编辑器全局弹层与菜单在首次打开 Markdown 文档后再按需加载，避免首屏提前拉入编辑器与 KaTeX chunk。
 const LatexInputPanel = defineAsyncComponent(() => import('@/domains/editor/blocks/LatexBlock/ui/LatexInputPanel.vue'));
 const BlockActionMenu = defineAsyncComponent(() => import('@/domains/editor/features/blockActionMenu/ui/BlockActionMenu.vue'));
 const MarkdownSourceDialog = defineAsyncComponent(() => import('@/domains/editor/features/external-markdown/ui/MarkdownSourceDialog.vue'));
@@ -131,7 +113,6 @@ const NoteExtractionDialog = defineAsyncComponent(() => import('@/domains/editor
 // 共享组件
 import { GlobalNotificationBar } from '@/app/notification';
 import { BackendHealthStrip } from '@/app/backend-health';
-import { CharacterCount } from '@linnya/renderer-ui';
 
 // Composables
 import { 
@@ -177,26 +158,21 @@ const documentShellClass = computed(() => {
   if (!documentType) return '';
   return getDocumentTypeByActiveType(documentType)?.shellClass ?? '';
 });
-// 中文说明：独立 MarkdownEditorPage 已由 WorkspaceStage 承接；平台 Markdown editor chrome
-// 只属于历史独立编辑页，不能在 workspace 文档 pane 上重复挂载。
-const isEditorChromeActive = computed(() => false);
 const hasOpenedEditorDocument = ref(false);
 watch(
-  () => isEditorChromeActive.value || shellDocumentType.value === 'editor',
+  () => shellDocumentType.value === 'editor',
   (active) => {
     if (active) hasOpenedEditorDocument.value = true;
   },
   { immediate: true },
 );
-const notificationReservedTrailingWidth = computed(() => {
-  const hasEditorCharacterCount =
-    (isEditorChromeActive.value || shellDocumentType.value === 'editor') &&
-    editorDocumentSettings.characterCountVisible;
-  if (!hasEditorCharacterCount) {
-    return 0;
-  }
-  return editorDocumentSettings.characterCountActualWidth + 10;
-});
+const { geometry: workspacePaneGeometry } = useWorkspacePaneGeometry();
+const notificationPlacement = computed(() => resolveNotificationPlacement({
+  isWorkspaceScene: isWorkspaceScene.value,
+  layoutMode: layoutStore.state.layoutMode,
+  rightPaneOccupiedWidth: workspacePaneGeometry.value.rightPaneOccupiedWidth,
+  documentBottomDockHeight: layoutStore.documentPaneBottomDockHeight,
+}));
 
 // 初始化 composables
 useGlobalKeyboardShortcuts();

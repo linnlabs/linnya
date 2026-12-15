@@ -26,12 +26,13 @@ export function createEditingCommands(submission: ManualEditSubmissionPort) {
   const hasDraft = computed(() => editing.textSession.phase === 'editing'
     && !editableTextEqual(editing.textSession.draft, editing.textSession.baseline));
   const pending = computed(() => manual.submission.phase === 'submitting' || manual.queue.length > 0);
-  const hasFailure = computed(() => editing.textDrafts.some(draft => draft.status === 'failed')
-    || (manual.errorMessage !== null && manual.submission.phase !== 'awaiting_frame'));
-  const canUndo = computed(() => !hasFailure.value && ((manual.history?.undoDepth ?? 0) > 0 || hasDraft.value || pending.value));
-  const canRedo = computed(() => !hasFailure.value && !hasDraft.value && !pending.value && (manual.history?.redoDepth ?? 0) > 0);
+  // 只有保留下来的失败文字是“还没保存的修改”。其他写入失败时预览已经撤回，没有东西待保存，
+  // 原因由舞台横幅说明；撤销记录没有被失败的写入改动，照常可用。
+  const hasUnsavedText = computed(() => editing.hasFailedTextDraft);
+  const canUndo = computed(() => !hasUnsavedText.value && ((manual.history?.undoDepth ?? 0) > 0 || hasDraft.value || pending.value));
+  const canRedo = computed(() => !hasUnsavedText.value && !hasDraft.value && !pending.value && (manual.history?.redoDepth ?? 0) > 0);
   const saveStatus = computed<EditingCommandMessageKey>(() => {
-    if (hasFailure.value) return 'slides.editingCommands.failed';
+    if (hasUnsavedText.value) return 'slides.editingCommands.failed';
     if (hasDraft.value || manualSelection.translationPreview !== null) return 'slides.editingCommands.editing';
     if (pending.value) return 'slides.editingCommands.saving';
     if (manual.pendingPresentationRevision !== null) return 'slides.editingCommands.refreshing';

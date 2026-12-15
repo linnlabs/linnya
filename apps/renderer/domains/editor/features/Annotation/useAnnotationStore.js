@@ -137,9 +137,12 @@ export function useAnnotationStore(options = {}) {
     const currentById = new Map(annotations.value.map(annotation => [annotation.id, annotation]))
     const persisted = readAnnotationsFromDocument(editor.state.doc).map(annotation => {
       const current = currentById.get(annotation.id)
+      const keepsEditing = preserveEditing && current?.state === 'editing'
       return {
         ...annotation,
-        state: preserveEditing && current?.state === 'editing' ? 'editing' : annotation.state,
+        state: keepsEditing ? 'editing' : annotation.state,
+        // 文档重建读模型（例如别处写入、审阅回写）时，正在编辑的那条保留用户还没保存的草稿。
+        ...(keepsEditing && typeof current.draftContent === 'string' ? { draftContent: current.draftContent } : {}),
         position: calculatePosition(annotation.blockId, current?.position),
       }
     })
@@ -280,6 +283,11 @@ export function useAnnotationStore(options = {}) {
     if (updates.position !== undefined) {
       if (!isPosition(updates.position)) return false
       current.position = updates.position
+    }
+
+    // 编辑中的草稿只在界面运行态里，不写进文档；保存时以 content 提交。
+    if (typeof updates.draftContent === 'string' && current.state === 'editing') {
+      current.draftContent = updates.draftContent
     }
 
     const hasPersistentUpdate = ['content', 'state', 'replies']

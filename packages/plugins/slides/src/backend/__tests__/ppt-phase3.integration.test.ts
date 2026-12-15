@@ -1,4 +1,3 @@
-import { PresentationDraftRepository } from '../persistence';
 import { PresentationRevisionScope } from '../features/presentationSourceHistory';
 import Database from 'better-sqlite3';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -9,7 +8,6 @@ import { DeckAssembler } from '../engine/DeckAssembler.js';
 import { FreeformCompiler } from '../engine/FreeformCompiler.js';
 import { PptxReader } from '../engine/parser/PptxReader.js';
 import { StructuredCompiler } from '../engine/StructuredCompiler.js';
-import { TemplateManager } from '../engine/template/TemplateManager.js';
 import { PresentationDraftRepository, PresentationRepository } from '../persistence';
 import { PRESENTATION_DOCUMENT_SCHEMAS } from '../persistence/schemas/presentation.schema';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace.js';
@@ -56,7 +54,6 @@ function createStack(db: Database.Database) {
   const coordinator = new PptCoordinator(
     deckAssembler,
     pptxReader,
-    new TemplateManager(pptxReader, repository),
     repository,
     {
       async createPresentationNode(options) {

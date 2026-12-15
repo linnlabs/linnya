@@ -1,6 +1,6 @@
 import { h, type Component } from 'vue';
 import type { CustomSelectOption } from '@linnya/renderer-ui';
-import { AlignObjectsIcon, BringToFrontIcon, DuplicateIcon, SendToBackIcon, TextAlignIcon } from '@linnya/renderer-ui/icons';
+import { AlignObjectsIcon, BringToFrontIcon, ChevronIcon, CopyIcon, DuplicateIcon, SendToBackIcon, TextAlignIcon } from '@linnya/renderer-ui/icons';
 import { formatEditingShortcut } from '../../../shared/editingShortcuts';
 import type { ElementLayerAvailability, ElementPropertyMenuValue } from '../definitions/elementPropertyTypes';
 import type { ElementPropertyMessageKey } from '../definitions/elementPropertyMessageCatalog';
@@ -11,6 +11,13 @@ const TEXT_ALIGN_ICONS: Record<'left' | 'center' | 'right', Component> = {
   left: () => h(TextAlignIcon, { alignment: 'left' }),
   center: () => h(TextAlignIcon, { alignment: 'center' }),
   right: () => h(TextAlignIcon, { alignment: 'right' }),
+};
+
+// 共享菜单只给有图标的条目留图标列：同一菜单里每一项都要有图标，文字起点才对齐。
+// 图标库没有专门的“上移一层／下移一层”图标，沿用应用里“上移／下移”已用的上下箭头。
+const LAYER_STEP_ICONS: Record<'forward' | 'backward', Component> = {
+  forward: () => h(ChevronIcon, { direction: 'up' }),
+  backward: () => h(ChevronIcon, { direction: 'down' }),
 };
 
 const OBJECT_ALIGN_ICONS: Record<'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom', Component> = {
@@ -49,8 +56,8 @@ export function arrangeMenu(message: Message, layer: ElementLayerAvailability | 
     toPage,
     { isSeparator: true },
     { value: 'layer:front', label: message('slides.elementProperties.layer.front'), iconComponent: BringToFrontIcon, disabled: !layer.front },
-    { value: 'layer:forward', label: message('slides.elementProperties.layer.forward'), disabled: !layer.forward },
-    { value: 'layer:backward', label: message('slides.elementProperties.layer.backward'), disabled: !layer.backward },
+    { value: 'layer:forward', label: message('slides.elementProperties.layer.forward'), iconComponent: LAYER_STEP_ICONS.forward, disabled: !layer.forward },
+    { value: 'layer:backward', label: message('slides.elementProperties.layer.backward'), iconComponent: LAYER_STEP_ICONS.backward, disabled: !layer.backward },
     { value: 'layer:back', label: message('slides.elementProperties.layer.back'), iconComponent: SendToBackIcon, disabled: !layer.back },
   ];
 }
@@ -58,7 +65,7 @@ export function arrangeMenu(message: Message, layer: ElementLayerAvailability | 
 export function moreMenu(message: Message, canCopy: boolean): CustomSelectOption<ElementPropertyMenuValue>[] {
   const reason = canCopy ? undefined : message('slides.elementProperties.copyUnavailable');
   return [
-    { value: 'copy', label: message('slides.elementProperties.copy'), shortcut: formatEditingShortcut('c'), disabled: !canCopy, disabledReason: reason },
+    { value: 'copy', label: message('slides.elementProperties.copy'), iconComponent: CopyIcon, shortcut: formatEditingShortcut('c'), disabled: !canCopy, disabledReason: reason },
     { value: 'duplicate', label: message('slides.elementProperties.duplicate'), iconComponent: DuplicateIcon, shortcut: formatEditingShortcut('d'), disabled: !canCopy },
   ];
 }

@@ -235,6 +235,20 @@
   min-width: 0;
   max-width: 100%;
   padding: 0;
+  /*
+   * 消息画布沿用页面默认的 16px；卡片正文不在这里定字号，子组件里没写字号的段落和按钮
+   * 就会比卡片标题还大。
+   */
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+/* 通用诊断卡直接放工具返回的原文，需要自己的内边距并保留换行。 */
+.tool-calls-message .tool-card__content--diagnostic {
+  padding: var(--space-1) var(--space-3) var(--space-3);
+  color: var(--color-text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .tool-calls-message .tool-card__content.no-padding {

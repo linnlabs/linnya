@@ -62,4 +62,70 @@ describe('localizationRegistry', () => {
       },
     })).toThrow('message key 冲突');
   });
+
+  it('旧版插件停用时不注销，再启用交来同一份文案时照常可用', () => {
+    const catalog = {
+      owner: 'canvas',
+      catalogs: { 'zh-CN': { 'canvas.title': '画布' } },
+    };
+    registerMessageCatalogs(catalog);
+    registerMessageCatalogs(catalog);
+
+    expect(resolveRegisteredMessage('zh-CN', 'canvas.title')).toBe('画布');
+
+    unregisterMessageCatalogOwner('canvas');
+    expect(resolveRegisteredMessage('zh-CN', 'canvas.title')).toBeNull();
+    registerMessageCatalogs(catalog);
+    expect(resolveRegisteredMessage('zh-CN', 'canvas.title')).toBe('画布');
+  });
+
+  it('rejects duplicate owner registration without overwriting existing messages', () => {
+    registerMessageCatalogs({
+      owner: 'slides.panel',
+      catalogs: {
+        'zh-CN': {
+          'slides.panel.title': '演示文稿',
+        },
+        'en-US': {
+          'slides.panel.title': 'Slides',
+        },
+      },
+    });
+
+    expect(() => registerMessageCatalogs({
+      owner: 'slides.panel',
+      catalogs: {
+        'zh-CN': {
+          'slides.panel.other': '其他',
+        },
+      },
+    })).toThrow('owner 重复注册: slides.panel');
+
+    expect(resolveRegisteredMessage('zh-CN', 'slides.panel.title')).toBe('演示文稿');
+    expect(resolveRegisteredMessage('en-US', 'slides.panel.title')).toBe('Slides');
+    expect(resolveRegisteredMessage('zh-CN', 'slides.panel.other')).toBeNull();
+  });
+
+  it('allows re-registering an owner after unregistering it first', () => {
+    registerMessageCatalogs({
+      owner: 'slides.panel',
+      catalogs: {
+        'en-US': {
+          'slides.panel.title': 'Old title',
+        },
+      },
+    });
+
+    unregisterMessageCatalogOwner('slides.panel');
+    registerMessageCatalogs({
+      owner: 'slides.panel',
+      catalogs: {
+        'en-US': {
+          'slides.panel.title': 'New title',
+        },
+      },
+    });
+
+    expect(resolveRegisteredMessage('en-US', 'slides.panel.title')).toBe('New title');
+  });
 });

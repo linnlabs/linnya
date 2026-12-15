@@ -304,7 +304,7 @@
 
 <script setup lang="ts">
 import { ToolActivityIndicator } from '@plugin/renderer/executionPresentation';
-import { computed, nextTick, onBeforeUnmount, ref, type Component, type ComponentPublicInstance } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, type ComponentPublicInstance } from 'vue';
 import {
   ActionButtons,
   CustomSelect,
@@ -315,7 +315,6 @@ import {
 } from '@linnya/renderer-ui';
 import {
   AddIcon,
-  DeleteIcon,
   DragHandleIcon,
 } from '@linnya/renderer-ui/icons';
 import { useSlidesToolCardLocalization } from '../ui/useSlidesToolCardLocalization';
@@ -330,7 +329,6 @@ interface PageMenuOption {
   text: string;
   disabled?: boolean;
   variant?: 'danger';
-  iconComponent?: Component;
 }
 
 interface PageMenuSeparatorOption {
@@ -451,7 +449,6 @@ function buildPageMenuOptions(pageIndex: number): PageMenuItem[] {
       text: slidesToolCardMessage('slides.plan.menu.delete'),
       disabled: pages.length <= 1,
       variant: 'danger',
-      iconComponent: DeleteIcon,
     },
   ];
 }

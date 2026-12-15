@@ -7,6 +7,7 @@
  * **副作用 (Side-effects):** 无副作用，纯文本处理
  */
 
+import { splitPipeTableRow } from '../../../../domains/markdown/editing';
 import { calculateVariance } from './mathUtils';
 
 /**
@@ -124,11 +125,7 @@ export function processTableRow(line: string): { cells: string[]; rowText: strin
     return null;
   }
 
-  let processedLine = trimmedLine;
-  if (processedLine.startsWith('|')) processedLine = processedLine.substring(1);
-  if (processedLine.endsWith('|')) processedLine = processedLine.slice(0, -1);
-
-  const cells = processedLine.split('|').map(c => c.trim());
+  const cells = splitPipeTableRow(trimmedLine);
   if (!cells.some(cell => cell.length > 0)) {
     return null;
   }

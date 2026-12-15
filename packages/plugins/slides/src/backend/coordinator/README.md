@@ -1,6 +1,6 @@
 # Slides Backend Coordinator
 
-`backend/coordinator` 是 Slides 后端用例编排层，负责把 engine、persistence、workspace、template、codegen 和图片来源解析器装配成 `PptCoordinator`，并向 tools、IPC、document hook 提供稳定业务入口。正式文稿只允许 source-first 创建和编辑。
+`backend/coordinator` 是 Slides 后端用例编排层，负责把 engine、persistence、workspace、codegen 和图片来源解析器装配成 `PptCoordinator`，并向 tools、IPC、document hook 提供稳定业务入口。正式文稿只允许 source-first 创建和编辑。
 
 coordinator 负责流程顺序、外部 port 协作和持久化时机，不负责具体 PPTX 编译、OOXML 解析、layout solver、lint 规则或 renderer 映射。
 
@@ -11,7 +11,7 @@ coordinator/
 ├── README.md                         # 本说明
 ├── index.ts                          # backend-coordinator 对外导出入口
 ├── PptCoordinator.ts                 # 用例门面：codegen、query、restore、screenshot、export 等
-├── createPptCoordinator.ts           # 生产装配工厂：engine、repo、workspace、template、image resolver
+├── createPptCoordinator.ts           # 生产装配工厂：engine、repo、workspace、image resolver
 ├── types.ts                          # coordinator port 与用例结果类型
 ├── sharedPptCoordinator.ts           # 插件 runtime effect 管理的共享 coordinator
 ├── presentationCodegenRuntime.ts     # deck.js source 构建、读写和生成协作
@@ -29,7 +29,7 @@ createPptCoordinator(db)
   -> workspace port
   -> image source resolver
   -> feature-owned presentation build execution port
-  -> engine compiler / reader / template / patch compiler
+  -> engine compiler / reader / patch compiler
   -> PptCoordinator
 ```
 
@@ -93,7 +93,7 @@ PptCoordinator.history.restore（versionId + expectedCurrentVersionId）
 
 ## 边界与依赖
 
-- coordinator 可以依赖 backend engine core、persistence repository、workspace port、template manager、codegen service 和工具 feedback builder。
+- coordinator 可以依赖 backend engine core、persistence repository、workspace port、codegen service 和工具 feedback builder。
 - production shared coordinator 必须注入共享 `presentationBuildExecution`；直接测试和 standalone CLI 才可使用 in-process adapter。coordinator 不拥有 Worker 队列或协议。
 - coordinator 不直接 import renderer，也不暴露 renderer-only 类型。
 - screenshot 只能消费 query runtime 返回的同一 current revision snapshot，不能分两次查询 render model 和 revision 元数据。

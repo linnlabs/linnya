@@ -62,7 +62,7 @@ Host侧集成测试会运行实际Canvas计算Worker，须先完成插件的back
 
 后台HTML绘制使用HiddenWorker通用`renderViewport`能力。当前串行任务先按输出物理像素调整所属窗口，再设置DPR并等待布局帧；排队任务不能提前改变在途任务视口。测高仅分配正文宽度与有限高度，不为长卡创建整张窗口。视口和输出共同受16384单边、16M像素上限约束；真实正文像素门禁覆盖交错DPR和尺寸，不能用paint成功替代文字存在。
 
-从文件树把文档拖进画布时，拖动途中就画出松手后文档卡的位置和大小（与真正落点同一算法），拖出画布即消失；拖文件夹时悬停就提示“文件夹不能放进画布”，也不接收放下；把当前画布拖到自己上松手时说明不能放进自己，与文档选择器不列出当前画布同一条规则。拖动途中浏览器只给数据类型、不给内容，所以分辨文件夹靠宿主文件树多放的 `application/x-tree-item-folder` 类型标记；条目 id 用 `application/x-tree-item-id`。这两个类型名属于 Host 公开合同（`WorkspaceTreeDragTypes`），画布从 `@plugin/renderer/workspaceRuntime` 读 `WORKSPACE_TREE_DRAG_TYPES`，不自己写字面量。提示由 `cardCreation` 的 `CanvasTreeDropOverlay` 画，样式在该 feature 的公开样式资源 `styles/canvasTreeDrop.css`。
+从文件树把文档拖进画布时，拖动途中就画出松手后文档卡的位置和大小（与真正落点同一算法），拖出画布即消失；拖文件夹时悬停就提示“文件夹不能放进画布”，也不接收放下；把当前画布拖到自己上松手时说明不能放进自己，与文档选择器不列出当前画布同一条规则。拖动途中浏览器只给数据类型、不给内容，所以分辨文件夹靠宿主文件树多放的 `application/x-tree-item-folder` 类型标记；条目 id 用 `application/x-tree-item-id`。这两个类型名属于 Host 公开合同（`WorkspaceTreeDragTypes`），画布从 `@plugin/renderer/workspaceRuntime` 读 `WORKSPACE_TREE_DRAG_TYPES`，不自己写字面量。提示由 `cardCreation` 的 `CanvasTreeDropOverlay` 画，样式在该 feature 的公开样式资源 `styles/canvasTreeDrop.css`。从外部拖入图片文件时，媒体输入在画布根容器的捕获阶段统一接管：落在正在编辑的文字卡正文内，按落点坐标走与粘贴同一条资产准备、暂存、只读和失败提示链插入正文；落在卡片外（包括空白画布、只读文档详情、锁定卡阅读器、正在编辑的分区标题与连线标签）维持新建图片卡，不污染单行输入框；非图片文件静默拦下默认行为，不带外部文件或文件树类型的编辑器内部拖拽保持放行。
 
 文档卡也使用同一纯DOM投影：标题、无封面摘要、封面及不可用状态。Worker只消费请求中明确提供的授权`summary`和`previewStatus`；引用权限状态优先于迟到的预览状态，失去访问权时不显示旧摘要或图片，缺metadata仅显示不可访问身份牌。
 

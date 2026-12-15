@@ -35,6 +35,40 @@ describe('createVirtualViewportTracker', () => {
     vi.useRealTimers()
   })
 
+  it('滚动容器换了以后跟到新容器：旧容器的滚动不再触发刷新，新容器的滚动照常刷新', () => {
+    const createScrollRoot = (): HTMLElement => {
+      const element = document.createElement('div')
+      setElementMetric(element, 'clientHeight', 800)
+      setElementMetric(element, 'scrollHeight', 5000)
+      setElementRect(element, { left: 0, right: 100, top: 0, bottom: 800 })
+      return element
+    }
+    // 引擎在编辑器挂进文档之前就会装一次监听，那时拿到的可能不是正文真正所在的容器
+    const staleRoot = createScrollRoot()
+    const documentRoot = createScrollRoot()
+    let currentRoot = staleRoot
+    const scheduleRefresh = vi.fn()
+    const tracker = createVirtualViewportTracker({
+      getScrollRoot: () => currentRoot,
+      nowMs: () => Date.now(),
+      refreshNow: vi.fn(),
+      scheduleRefresh,
+    })
+    tracker.install()
+
+    currentRoot = documentRoot
+    tracker.install()
+    staleRoot.scrollTop = 600
+    staleRoot.dispatchEvent(new Event('scroll'))
+    expect(scheduleRefresh).not.toHaveBeenCalled()
+
+    documentRoot.scrollTop = 600
+    documentRoot.dispatchEvent(new Event('scroll'))
+    expect(scheduleRefresh).toHaveBeenCalledWith({ type: 'scroll', source: 'native' })
+
+    tracker.cleanup()
+  })
+
   it('suppresses hydrate refreshes while the native scrollbar thumb is being dragged', () => {
     const scrollRoot = document.createElement('div')
     setElementMetric(scrollRoot, 'clientHeight', 800)

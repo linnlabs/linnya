@@ -6,6 +6,7 @@
  * - 显示属性信息（格式、大小、上传时间）
  */
 
+import { InfoIcon } from '@linnya/renderer-ui/icons';
 import type { BlockMenuProvider, BlockMenuContext } from '../../../features/blockActionMenu/types';
 import { useLocalizationStore } from '../../../../../app/localization';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
@@ -112,6 +113,7 @@ export const imageBlockMenuProvider: BlockMenuProvider = {
       {
         id: 'show-properties',
         label: editorMessage('editor.imageBlock.property.panelTitle'),
+        iconComponent: InfoIcon,
         isPanel: true,
         children: propertiesPanelItems,
       },

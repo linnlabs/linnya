@@ -18,6 +18,8 @@ const SELECTED_SLIDES_ELEMENT_FENCE_KIND = 'selected-slides-element';
  */
 export function validateSlidesElementAiEditStructuredContext(
   input: RendererStructuredContextRequirementInput,
+  /** 拦截时给用户看的原因，由调用方按界面语言提供。 */
+  missingContextMessage: string,
 ): RendererStructuredContextRequirementResult {
   if (!isSlidesElementAiEditRequest(input)) {
     return { ok: true };
@@ -36,7 +38,7 @@ export function validateSlidesElementAiEditStructuredContext(
 
   return {
     ok: false,
-    message: '点选编辑缺少精确源码上下文。请刷新演示文稿后重新选择元素再发送。',
+    message: missingContextMessage,
   };
 }
 

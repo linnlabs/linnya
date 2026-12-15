@@ -65,12 +65,7 @@ describe('resolveConversationMessage', () => {
         .replace('{date}', String(params?.date))
         .replace('{time}', String(params?.time)),
       { date: '2026-06-22', time: '1635' },
-    )).toBe('Deep Research 报告 - 2026-06-22 1635');
-
-    expect(resolveConversationMessage(
-      'conversation.turn.export.renderedHtmlMissing',
-      (_key, fallback) => fallback,
-    )).toBe('无法提取渲染 HTML');
+    )).toBe('回答 - 2026-06-22 1635');
   });
 
   it('resolves conversation flow error fallbacks', () => {

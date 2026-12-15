@@ -14,6 +14,7 @@ import {
   hasFlag,
   isRemotePath,
   nonOptionArguments,
+  takesOperandsBeyondTokens,
 } from './commandRiskLexicalFacts';
 
 import { isLinnyaScheduleMutation } from './linnyaScheduleMutation';
@@ -119,23 +120,24 @@ function isConversationLocalPathLiteral(token: string): boolean {
 }
 
 /**
- * 本会话工作目录里的普通文件删除不需要审批：Agent 先删后写自己建的过程文件，
- * 无人值守时不能卡在审批上。只有从命令文本与已核对 cwd 能证明“只删本会话目录内的
- * 普通文件”才放行：裸 rm、只带 -f/-v、目标全是不含 .. 的字面相对路径且不以 / 结尾、
- * 整条命令没有切目录和命令替换/嵌套脚本、cwd 真实路径在本会话根之内。不加 -r 时 rm
- * 删不了目录，遇到符号链接只删链接本身。任何一条不满足仍按删除审批。
+ * 本会话工作目录内文件操作豁免的共同前提，rm 与 mv 共用同一份，避免两条规则的限制各自漂移：
+ * 裸命令（无 sudo/xargs/env 等 wrapper、无保留字）、整条命令没有命令替换/嵌套脚本和切目录、
+ * cwd 真实路径在本会话根之内、选项只在给定集合里、操作数全是不含 .. 的字面相对路径且不以 / 结尾
+ * （拒绝变量、引号转义、~、zsh 限定符等，只允许普通文字和通配 * ?）。满足时返回操作数，否则返回 null。
  */
-function isConversationLocalFileRemoval(
+function conversationLocalOperands(
   fact: ReturnType<typeof allCommandFacts>[number],
   scan: CommandRiskLexicalScan,
   scope: CommandRiskExecutionScope | undefined,
-): boolean {
-  if (!scope?.cwdInsideConversationRoot) return false;
-  if (fact.executable !== 'rm' || fact.wrappers.length > 0) return false;
-  if (fact.originalTokens[0]?.toLocaleLowerCase('en-US') !== 'rm') return false;
-  if (scan.segments.some(segment => segment.separatorBefore === 'substitution')) return false;
-  if (allCommandFacts(scan).some(({ executable }) => DIRECTORY_CHANGERS.has(executable))) return false;
-  const targets: string[] = [];
+  executable: 'rm' | 'mv',
+  allowedOptions: RegExp,
+): readonly string[] | null {
+  if (!scope?.cwdInsideConversationRoot) return null;
+  if (fact.executable !== executable || fact.wrappers.length > 0) return null;
+  if (fact.originalTokens[0]?.toLocaleLowerCase('en-US') !== executable) return null;
+  if (scan.segments.some(segment => segment.separatorBefore === 'substitution')) return null;
+  if (allCommandFacts(scan).some(({ executable: name }) => DIRECTORY_CHANGERS.has(name))) return null;
+  const operands: string[] = [];
   let endOfOptions = false;
   for (const token of fact.executableTokens.slice(1)) {
     if (!endOfOptions && token === '--') {
@@ -143,12 +145,43 @@ function isConversationLocalFileRemoval(
       continue;
     }
     if (!endOfOptions && token.startsWith('-')) {
-      if (!/^-[fv]+$/u.test(token)) return false;
+      if (!allowedOptions.test(token)) return null;
       continue;
     }
-    targets.push(token);
+    operands.push(token);
   }
-  return targets.length > 0 && targets.every(isConversationLocalPathLiteral);
+  return operands.every(isConversationLocalPathLiteral) ? operands : null;
+}
+
+/**
+ * 本会话工作目录里的普通文件删除不需要审批：Agent 先删后写自己建的过程文件，
+ * 无人值守时不能卡在审批上。选项只允许 -f/-v：不加 -r 时 rm 删不了目录，遇到符号链接
+ * 只删链接本身。任何一条前提不满足仍按删除审批。
+ */
+function isConversationLocalFileRemoval(
+  fact: ReturnType<typeof allCommandFacts>[number],
+  scan: CommandRiskLexicalScan,
+  scope: CommandRiskExecutionScope | undefined,
+): boolean {
+  const targets = conversationLocalOperands(fact, scan, scope, 'rm', /^-[fv]+$/u);
+  return targets !== null && targets.length > 0;
+}
+
+/**
+ * 本会话工作目录内的改名/移动与 rm 同口径免审批（Agent 下载后改名、整理自己的过程文件）。
+ * 选项只允许 -f/-n/-v。源和目标都受同一组字面路径限制，所以：
+ * - 目标已存在会被覆盖：被覆盖的只能是本会话目录内的字面路径，正是 rm 豁免本来就能删的范围，没有放宽风险；
+ * - 源或目标末段是符号链接时，mv 改名的是链接本身，和 rm 只删链接一致；
+ * - 中间目录或目标目录是指向外部的符号链接时，纯文本判断看不出来，这一点与 rm 豁免相同，
+ *   由 macOS 标准档的文件写入沙箱兜住；Windows 没有写入边界，所以 Windows 的 move/ren 不做这条豁免。
+ */
+function isConversationLocalMove(
+  fact: ReturnType<typeof allCommandFacts>[number],
+  scan: CommandRiskLexicalScan,
+  scope: CommandRiskExecutionScope | undefined,
+): boolean {
+  const operands = conversationLocalOperands(fact, scan, scope, 'mv', /^-[fnv]+$/u);
+  return operands !== null && operands.length >= 2;
 }
 
 export function matchesMacosRiskRule(
@@ -174,10 +207,14 @@ export function matchesMacosRiskRule(
         && !hasFlag(executableTokens, '-n', '--dry-run')
       ));
     case 'move_macos':
-      return facts.some(({ executable, executableTokens }) => (
-        executable === 'mv'
-        && nonOptionArguments(executableTokens).length >= 2
-        && !hasFlag(executableTokens, '--help', '--version')
+      return facts.some((fact, index) => (
+        fact.executable === 'mv'
+        && (
+          nonOptionArguments(fact.executableTokens).length >= 2
+          || takesOperandsBeyondTokens(fact, scan.segments[index + 1])
+        )
+        && !hasFlag(fact.executableTokens, '--help', '--version')
+        && !isConversationLocalMove(fact, scan, scope)
       ));
     case 'overwrite_copy_force':
       return facts.some(({ executable, executableTokens }) => (

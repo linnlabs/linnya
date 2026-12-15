@@ -125,20 +125,26 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, nextTick, watch } from 'vue';
-import type { Component } from 'vue';
 import { useReviewStore } from '../../store/reviewStore';
 import { useReviewActions } from '../../runtime';
 import { useUIStore } from '@shared/stores/ui';
-import { BaseButton, CustomSelect, IconButton } from '@linnya/renderer-ui';
+import {
+  applyTextareaAutoResize,
+  BaseButton,
+  CustomSelect,
+  IconButton,
+  type CustomSelectOption,
+  type CustomSelectValue,
+} from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { EditIcon } from '@linnya/renderer-ui/icons';
+import { PersonIcon } from '@linnya/renderer-ui/icons';
 import type { ReviewAnnotation } from '../../types/reviewAnnotation';
 import { useEditorLocalization } from '../../../../ui/useEditorLocalization';
 import { readReviewAgentName } from '../../functions/reviewAgentPresentation';
 import type { ReviewAgent } from '../../definitions/reviewAgent';
-import { applyTextareaAutoResize } from '@linnya/renderer-ui';
 
 const reviewStore = useReviewStore();
 const reviewActions = useReviewActions();
@@ -211,27 +217,22 @@ watch(
 
 // --- 交互逻辑 ---
 
-type CustomSelectOption =
-  | { isGroup: true; label: string }
-  | { text: string; value: string; iconComponent?: Component }
-  | { isSeparator: true };
-
 const readAgentName = (agent: ReviewAgent) => readReviewAgentName(agent, editorMessage);
 
 const systemAgents = computed(() => reviewStore.selectableAgents.filter((a) => !a.isCustom));
 const customAgents = computed(() => reviewStore.selectableAgents.filter((a) => !!a.isCustom));
 
 // 构造给 CustomSelect 使用的选项列表（禁止逃避类型系统，显式建模）
-const agentOptions = computed<CustomSelectOption[]>(() => {
+const agentOptions = computed<CustomSelectOption<string>[]>(() => {
   const system = systemAgents.value;
   const custom = customAgents.value;
 
-  const options: CustomSelectOption[] = [];
+  const options: CustomSelectOption<string>[] = [];
 
   // 系统角色分组
   options.push({ isGroup: true, label: editorMessage('editor.review.setup.systemAgentsGroup') });
   system.forEach((agent) => {
-    options.push({ text: readAgentName(agent), value: agent.id });
+    options.push({ text: readAgentName(agent), value: agent.id, iconComponent: PersonIcon });
   });
 
   // 两组之间加分隔线（与 ModelConfig 的分组体验一致）
@@ -240,7 +241,7 @@ const agentOptions = computed<CustomSelectOption[]>(() => {
   // 自定义角色分组
   options.push({ isGroup: true, label: editorMessage('editor.review.setup.customAgentsGroup') });
   custom.forEach((agent) => {
-    options.push({ text: readAgentName(agent), value: agent.id });
+    options.push({ text: readAgentName(agent), value: agent.id, iconComponent: PersonIcon });
   });
   // “新建”固定放在自定义角色组里最后
   options.push({
@@ -252,13 +253,13 @@ const agentOptions = computed<CustomSelectOption[]>(() => {
   return options;
 });
 
-const handleAgentSelect = (value: string | number | null) => {
-  if (!value) return;
+const handleAgentSelect = (value: CustomSelectValue) => {
+  if (typeof value !== 'string' || !value) return;
   
   if (value === '__create_new__') {
     reviewStore.beginCreateCustomAgent();
   } else {
-    reviewStore.selectAgent(value as string);
+    reviewStore.selectAgent(value);
   }
 };
 

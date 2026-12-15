@@ -1,15 +1,15 @@
 <template>
-  <PresentationExportModalFrame format="pptx" title="导出为 PPTX">
+  <PresentationExportModalFrame format="pptx" :title="message('slides.export.pptx.title')">
     <p class="slides-export-modal__description">
-      导出后仍可在 PowerPoint 中编辑文字、形状和图表。
+      {{ message('slides.export.pptx.description') }}
     </p>
     <CustomCheckbox
       :model-value="convertChartsToImages"
       @update:model-value="updateChartMode"
     >
-      将图表转换为图片
+      {{ message('slides.export.pptx.chartsAsImages') }}
       <template #description>
-        保持与 Linnya 预览时的一致性；转换后图表不可编辑，图片使用透明背景。
+        {{ message('slides.export.pptx.chartsAsImagesHint') }}
       </template>
     </CustomCheckbox>
   </PresentationExportModalFrame>
@@ -20,7 +20,9 @@ import { computed } from 'vue';
 import { CustomCheckbox } from '@linnya/renderer-ui';
 import { usePresentationExportStore } from '../store/presentationExportStore';
 import PresentationExportModalFrame from './PresentationExportModalFrame.vue';
+import { usePresentationExportMessages } from './usePresentationExportMessages';
 
+const message = usePresentationExportMessages();
 const exportStore = usePresentationExportStore();
 const convertChartsToImages = computed(() => exportStore.chartMode === 'image');
 

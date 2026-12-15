@@ -5,7 +5,6 @@ import {
   SlidesCopyObjectsSchema,
   SlidesImportImageSchema,
 } from '@plugin/slides/shared/ipcCommands';
-import { SlidesIpcError } from '@plugin/slides/shared/ipc';
 import type {
   SlidesInsertedObject,
   SlidesImportedImage,
@@ -22,15 +21,12 @@ import type {
   SlidesSourceSliceTargetInput,
   SlidesSourceSlicesOutput,
   SlidesDocumentBuildState,
-  TemplateSpec,
-  TemplateSummary,
   PresentationExportRequest,
   PresentationExportResult,
   SlidesManualEditCommand,
   SlidesManualEditHistoryStatus,
   SlidesManualEditCommandResult,
 } from '@plugin/slides/shared';
-import * as z from 'zod';
 import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import {
   readBackendPluginRendererContext,
@@ -41,14 +37,13 @@ import {
   parseSlidesManualEditPayload,
   parsePresentationExportRequest,
   parseSlidesSourceSlicesPayload,
-  parseSlidesTemplateImportPayload,
-  readSlidesIpcErrorMessage,
   SLIDES_IPC,
   SLIDES_IPC_CHANNELS,
   SLIDES_PLUGIN_ID,
   type OperationResult,
   type SlidesIpcChannel,
 } from './contracts';
+import { createSlidesIpcOperationFailure } from './slidesIpcOperationFailure';
 
 export interface SlidesSourceSlicesForAiEditInput {
   readonly presentationId: string;
@@ -74,8 +69,6 @@ export interface SlidesIpcCoordinatorPort {
   getPreview(nodeId: string): Promise<DeckPreview>;
   getDocumentBuildState(nodeId: string): Promise<SlidesDocumentBuildState>;
   getRenderModel(nodeId: string): Promise<PresentationRenderModel>;
-  listTemplates(): Promise<TemplateSummary[]>;
-  importTemplate(buffer: Buffer, name: string, description?: string): Promise<TemplateSpec>;
   exportPresentation(request: PresentationExportRequest): Promise<PresentationExportResult>;
   readManualEditHistory(documentId: string): Promise<SlidesManualEditHistoryStatus>;
   submitManualEdit(
@@ -119,17 +112,7 @@ function registerSlidesResultHandler<T>(
       try {
         return toOperationResult(await handler(payload, readBackendPluginRendererContext(event)));
       } catch (error) {
-        return {
-          success: false,
-          error: readSlidesIpcErrorMessage(error),
-          code:
-            error instanceof SlidesIpcError
-              ? error.code
-              : error instanceof z.ZodError
-                ? 'validation'
-                : 'internal',
-          retryable: error instanceof SlidesIpcError && error.retryable,
-        };
+        return createSlidesIpcOperationFailure(error, channel);
       }
     }
   );
@@ -232,23 +215,6 @@ export function registerSlidesIpcHandlersForCoordinatorProvider(
         parseSlidesManualEditPayload(payload),
         context?.recordDocumentChange,
       );
-    }
-  );
-
-  registerSlidesResultHandler(
-    registerBackendPluginIpcHandler,
-    'slides:templates-list',
-    async () => {
-      return readCoordinator().listTemplates();
-    }
-  );
-
-  registerSlidesResultHandler(
-    registerBackendPluginIpcHandler,
-    'slides:template-import',
-    async payload => {
-      const parsed = parseSlidesTemplateImportPayload(payload);
-      return readCoordinator().importTemplate(parsed.buffer, parsed.name, parsed.description);
     }
   );
 

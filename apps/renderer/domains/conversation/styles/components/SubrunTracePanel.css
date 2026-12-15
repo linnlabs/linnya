@@ -86,6 +86,10 @@
   gap: var(--space-1-5);
 }
 
+.subrun-trace-panel .deep-trace__retry {
+  align-self: flex-start;
+}
+
 .subrun-trace-panel .deep-trace__row {
   display: flex;
   align-items: center;

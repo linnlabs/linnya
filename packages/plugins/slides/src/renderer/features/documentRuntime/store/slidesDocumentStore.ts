@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, shallowRef } from 'vue';
 import type { InstalledPresentationView } from '@plugin/slides/shared/presentationViewSnapshot';
 import type { DocumentPresentationState, PresentedFrameReceipt } from '../definitions/documentPresentation';
+import type { PresentationReadFailure } from '../definitions/presentationReadFailure';
 import { slidesMapper } from '../../../services/slidesMapper';
 
 /** 文稿视图只有一个可写引用；模型、导航、状态和选择在同一次写入接替。 */
@@ -37,7 +38,7 @@ export const useSlidesStore = defineStore('slides', () => {
     }
     state.value = { ...state.value, installed, selectedIndex, loading: false, error: null };
   }
-  function setReadError(error: string | null): void { state.value = { ...state.value, loading: false, error }; }
+  function setReadError(error: PresentationReadFailure | null): void { state.value = { ...state.value, loading: false, error }; }
   function setCurrentSlide(index: number): void {
     if (index < 0 || index >= slideCount.value) return;
     if (index !== currentSlideIndex.value) presentationError.value = null;

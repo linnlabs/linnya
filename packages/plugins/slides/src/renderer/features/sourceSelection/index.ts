@@ -23,15 +23,9 @@ export {
 } from './functions/sourceSelectionGeometry';
 export { resolveSlidePointerPoint } from './functions/slidePointerPoint';
 export {
-  resolveSourceSelectionPromptPosition,
-  type SourceSelectionPromptPosition,
-} from './functions/sourceSelectionPromptPosition';
-export {
-  resolveSourceSelectionAvailability,
-  formatSourceSelectionUnavailableReason,
-  type SourceSelectionAvailability,
-  type SourceSelectionUnavailableReason,
-} from './functions/sourceSelectionAvailability';
+  resolveSourceSelectionPromptAnchor,
+  type SourceSelectionPromptAnchor,
+} from './functions/sourceSelectionPromptAnchor';
 export { useSlideSourceSelectionInteraction } from './orchestration/useSlideSourceSelectionInteraction';
 export { useSlidesSourceSelectionStore } from './store/slidesSourceSelectionStore';
 export { default as SourceSelectionPromptPopover } from './ui/SourceSelectionPromptPopover.vue';

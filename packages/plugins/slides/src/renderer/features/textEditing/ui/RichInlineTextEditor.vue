@@ -14,6 +14,7 @@ import type { TextEditingTarget } from '../definitions/textEditingTypes';
 import type { InlineTextSelection } from '../definitions/richTextEditor';
 import { createInlineTextEditorStyle } from '../functions/createInlineTextEditorStyle';
 import { createRichTextEditor } from '../orchestration/createRichTextEditor';
+import { isTextSessionControl } from '../functions/isTextSessionControl';
 const props = defineProps<{ target: TextEditingTarget; modelValue: SlidesEditableTextContent; slideLeft: number; slideTop: number;
   renderScale: number; label: string; toolbarElements?: readonly (HTMLElement | null)[]; selectAll?: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [value: SlidesEditableTextContent]; commit: []; 'composition-start': []; 'composition-end': [];
@@ -30,7 +31,7 @@ function owns(target: EventTarget | null): boolean {
   return target instanceof Node && (host.value?.contains(target) === true || inToolbar(target));
 }
 function outsidePointer(event: PointerEvent): void {
-  if (owns(event.target)) return;
+  if (owns(event.target) || isTextSessionControl(event.target)) return;
   // 数字字段的 change 必须先应用到原选区，再把本次完整正文交给保存队列。
   const active = document.activeElement;
   if (active instanceof HTMLElement && inToolbar(active)) active.blur();

@@ -53,6 +53,7 @@ export function createVirtualViewportTracker(
   options: VirtualViewportTrackerOptions
 ): VirtualViewportTracker {
   let removeScrollListener: (() => void) | null = null
+  let installedScrollRoot: HTMLElement | null = null
   let removePointerListeners: (() => void) | null = null
   let lastObservedScrollTop: number | null = null
   let lastImmediateScrollRefreshAt = Number.NEGATIVE_INFINITY
@@ -159,8 +160,15 @@ export function createVirtualViewportTracker(
   }
 
   function install(): void {
-    if (removeScrollListener) return
     const scrollRoot = options.getScrollRoot()
+    // 中文说明：滚动容器以 getScrollRoot 的当前值为准。原来第一次装上就不再换，
+    // 引擎在编辑器挂进文档之前就会装一次，一旦那时拿错容器（外层同名的不滚动 shell），
+    // 之后滚动永远听不到，长文档滚动后只剩空白占位。Engine 每次刷新都会调用这里，
+    // 容器没变时直接返回；变了就从旧容器摘下、挂到新容器。
+    if (removeScrollListener && scrollRoot === installedScrollRoot) return
+    removeScrollListener?.()
+    removeScrollListener = null
+    installedScrollRoot = null
     if (!scrollRoot) {
       publishViewportTrackerPerf({
         decision: 'install-missing-root',
@@ -317,6 +325,7 @@ export function createVirtualViewportTracker(
       options.scheduleRefresh({ type: 'scroll', source: 'native' })
     }
     scrollRoot.addEventListener('scroll', onScroll, { passive: true })
+    installedScrollRoot = scrollRoot
     removeScrollListener = () => {
       scrollRoot.removeEventListener('scroll', onScroll)
       clearSettledCorrectionTimer()
@@ -337,6 +346,7 @@ export function createVirtualViewportTracker(
     cleanup() {
       removeScrollListener?.()
       removeScrollListener = null
+      installedScrollRoot = null
     },
     updateObservedScrollTop(scrollTop) {
       clearSettledCorrectionTimer()

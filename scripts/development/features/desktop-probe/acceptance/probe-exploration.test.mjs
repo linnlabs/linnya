@@ -402,7 +402,7 @@ test('对话图片载入与点击分开记账，队列不能重放未授权的�
   expect([...jobs.values()].map(job => job.entry.name)).toEqual(['预览']);
 });
 
-test('演示稿遍历可以展开 AI 输入但不提交，缩放手柄按拖动处理，工具卡片和未挂载模板不进分母', () => {
+test('演示稿遍历可以展开 AI 输入但不提交，缩放手柄按拖动处理，工具卡片不进分母，失败横幅写明需要什么前置', () => {
   const button = {
     visible: true, nativeControl: true, role: 'button', menuValue: null,
     sourceIds: [], listeners: ['click'], context: { owners: [], slidesTarget: true },
@@ -424,13 +424,13 @@ test('演示稿遍历可以展开 AI 输入但不提交，缩放手柄按拖动�
   const renderer = 'packages/plugins/slides/src/renderer/';
   const rows = [
     { id: 'card', file: `${renderer}tool-cards/PptPlanApprovalCard.vue`, bindings: [{ argument: 'click' }] },
-    { id: 'template', file: `${renderer}ui/templates/TemplateList.vue`, bindings: [{ argument: 'action' }] },
+    { id: 'banner', file: `${renderer}ui/deck/DeckViewer.vue`, bindings: [{ argument: 'click' }], conditions: ['stageBannerText', 'hasFailedTextDraft'] },
     { id: 'forward', file: `${renderer}ui/SlidesView.vue`, bindings: [{ argument: 'source-edit-submit' }] },
     { id: 'preview', file: `${renderer}features/presentationPreview/ui/PresentationReadonlyPreview.vue`, bindings: [{ argument: 'click' }] },
   ];
   const { rows: summarized, totals } = summarizePilotCoverage(rows, [], {});
-  expect(totals).toMatchObject({ offline: 4, excluded: 3, eligible: 1 });
+  expect(totals).toMatchObject({ offline: 4, excluded: 2, eligible: 2 });
   expect(Object.fromEntries(summarized.map(row => [row.id, row.category]))).toEqual({
-    card: 'outside-pilot', template: 'unmounted', forward: 'requires-model', preview: 'content',
+    card: 'outside-pilot', banner: 'content', forward: 'requires-model', preview: 'content',
   });
 });

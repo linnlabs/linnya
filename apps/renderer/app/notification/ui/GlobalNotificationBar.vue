@@ -4,6 +4,7 @@
     :message="notificationStore.message"
     :type="notificationStore.type"
     :right="right"
+    :bottom="bottom"
   />
 </template>
 
@@ -17,8 +18,10 @@ const BASE_RIGHT_MARGIN = 20;
 
 const props = withDefaults(defineProps<{
   readonly reservedTrailingWidth?: number;
+  readonly bottom?: number;
 }>(), {
   reservedTrailingWidth: 0,
+  bottom: undefined,
 });
 
 const notificationStore = useNotificationStore();

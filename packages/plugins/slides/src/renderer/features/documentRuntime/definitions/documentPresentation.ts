@@ -1,3 +1,4 @@
+import type { PresentationReadFailure } from './presentationReadFailure';
 import type { SlideRenderModel } from '@plugin/slides/shared/renderModel';
 import type { InstalledPresentationView } from '@plugin/slides/shared/presentationViewSnapshot';
 export interface DocumentPresentationState {
@@ -7,7 +8,7 @@ export interface DocumentPresentationState {
   readonly selectedIndex: number;
   readonly selectionEpoch: number;
   readonly loading: boolean;
-  readonly error: string | null;
+  readonly error: PresentationReadFailure | null;
 }
 
 export interface PendingStructureSelection {

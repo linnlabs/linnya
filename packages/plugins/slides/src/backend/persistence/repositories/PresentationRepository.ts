@@ -6,8 +6,6 @@ import { v4 as uuidv4 } from 'uuid';
 import { SLIDES_DOCUMENT_TYPE } from '@plugin/slides/shared/pluginMeta';
 import type {
   DeckSpec,
-  TemplateSpec,
-  TemplateSummary,
 } from '@plugin/slides/shared';
 import { createSlideLayoutKey } from '@plugin/slides/shared';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
@@ -44,7 +42,6 @@ import {
   type PresentationManualEditReceiptRecord,
   type PresentationRevisionOrigin,
   type PresentationRevisionRecord,
-  type PresentationTemplateRecord,
 } from '../definitions/presentationRepository.js';
 import {
   assertPresentationDocumentSourceHash,
@@ -79,25 +76,6 @@ interface RevisionRow extends Omit<SourceRevisionRow, 'source_checkpoint' | 'sou
   readonly created_at: number;
   readonly author_id: string | null;
   readonly origin: PresentationRevisionOrigin;
-}
-
-interface TemplateRow {
-  readonly id: string;
-  readonly name: string;
-  readonly description: string | null;
-  readonly template_spec_json: string;
-  readonly source_pptx_buffer: Buffer;
-  readonly created_at: number;
-  readonly updated_at: number;
-  readonly usage_count: number;
-}
-
-interface TemplateSummaryRow {
-  readonly id: string;
-  readonly name: string;
-  readonly description: string | null;
-  readonly usage_count: number;
-  readonly created_at: number;
 }
 
 interface WorkspaceProjectRow {
@@ -591,47 +569,6 @@ export class PresentationRepository implements PresentationRepositoryPort {
     return row !== undefined;
   }
 
-  async saveTemplate(template: TemplateSpec, sourcePptxBuffer: Buffer): Promise<string> {
-    const now = Date.now();
-    this.db.prepare(`
-      INSERT INTO presentation_templates
-        (id, name, description, template_spec_json, source_pptx_buffer, created_at, updated_at, usage_count)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 0)
-    `).run(
-      template.id,
-      template.name,
-      template.description ?? null,
-      JSON.stringify(template),
-      sourcePptxBuffer,
-      now,
-      now,
-    );
-    return template.id;
-  }
-
-  async getTemplate(templateId: string): Promise<PresentationTemplateRecord | null> {
-    const row = this.db.prepare(
-      'SELECT * FROM presentation_templates WHERE id = ?',
-    ).get(templateId);
-    return row === undefined ? null : this.mapTemplateRow(readTemplateRow(row));
-  }
-
-  async listTemplates(): Promise<TemplateSummary[]> {
-    const rows = this.db.prepare(
-      'SELECT id, name, description, usage_count, created_at FROM presentation_templates ORDER BY created_at DESC',
-    ).all();
-    return rows.map((row) => {
-      const summary = readTemplateSummaryRow(row);
-      return {
-        id: summary.id,
-        name: summary.name,
-        description: summary.description ?? undefined,
-        usageCount: summary.usage_count,
-        createdAt: summary.created_at,
-      };
-    });
-  }
-
   async listRecentDirectionUses(limit: number): Promise<PresentationDirectionUse[]> {
     const rows = this.db.prepare(
       `SELECT json_extract(deck_spec_json, '$.theme.direction.cardId') AS card_id,
@@ -660,12 +597,6 @@ export class PresentationRepository implements PresentationRepositoryPort {
         ...(accent ? { accent } : {}),
       }];
     });
-  }
-
-  async incrementTemplateUsage(templateId: string): Promise<void> {
-    this.db.prepare(
-      'UPDATE presentation_templates SET usage_count = usage_count + 1, updated_at = ? WHERE id = ?',
-    ).run(Date.now(), templateId);
   }
 
   private insertRevision(input: {
@@ -791,23 +722,6 @@ export class PresentationRepository implements PresentationRepositoryPort {
     return metadata ? { project_id: metadata.projectId } : null;
   }
 
-  private mapTemplateRow(row: TemplateRow): PresentationTemplateRecord {
-    const parsed: unknown = JSON.parse(row.template_spec_json);
-    if (!isTemplateSpec(parsed)) {
-      throw new Error(`Stored Slides template spec is invalid: ${row.id}`);
-    }
-    return {
-      id: row.id,
-      name: row.name,
-      description: row.description ?? undefined,
-      spec: parsed,
-      sourcePptxBuffer: row.source_pptx_buffer,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      usageCount: row.usage_count,
-    };
-  }
-
   private normalizeDeckSpecOrThrow(deckSpec: DeckSpec): DeckSpec {
     return normalizeStoredDeckSpecOrThrow(deckSpec);
   }
@@ -891,53 +805,6 @@ function isSourceRevisionRow(value: unknown): value is SourceRevisionRow {
     && isFiniteInteger(value.patch_bytes);
 }
 
-function readTemplateRow(value: unknown): TemplateRow {
-  if (
-    !isRecord(value)
-    || typeof value.id !== 'string'
-    || typeof value.name !== 'string'
-    || !isNullableString(value.description)
-    || typeof value.template_spec_json !== 'string'
-    || !Buffer.isBuffer(value.source_pptx_buffer)
-    || !isFiniteInteger(value.created_at)
-    || !isFiniteInteger(value.updated_at)
-    || !isFiniteInteger(value.usage_count)
-  ) {
-    throw new Error('Stored Slides template row is invalid.');
-  }
-  return {
-    id: value.id,
-    name: value.name,
-    description: value.description,
-    template_spec_json: value.template_spec_json,
-    source_pptx_buffer: value.source_pptx_buffer,
-    created_at: value.created_at,
-    updated_at: value.updated_at,
-    usage_count: value.usage_count,
-  };
-}
-
-function readTemplateSummaryRow(value: unknown): TemplateSummaryRow {
-  if (
-    !isRecord(value)
-    || typeof value.id !== 'string'
-    || typeof value.name !== 'string'
-    || !isNullableString(value.description)
-    || !isFiniteInteger(value.usage_count)
-    || !isFiniteInteger(value.created_at)
-  ) {
-    throw new Error('Stored Slides template summary row is invalid.');
-  }
-  return {
-    id: value.id,
-    name: value.name,
-    description: value.description,
-    usage_count: value.usage_count,
-    created_at: value.created_at,
-  };
-}
-
-
 function isFiniteInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value);
 }
@@ -954,12 +821,6 @@ function isManualEditReceiptRow(value: unknown): value is ManualEditReceiptRow {
 
 function isNullableString(value: unknown): value is string | null {
   return typeof value === 'string' || value === null;
-}
-
-function isTemplateSpec(value: unknown): value is TemplateSpec {
-  return isRecord(value)
-    && typeof value.id === 'string'
-    && typeof value.name === 'string';
 }
 
 function isPresentationRevisionOrigin(value: unknown): value is PresentationRevisionOrigin {

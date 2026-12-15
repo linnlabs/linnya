@@ -225,7 +225,8 @@ describe('overlay scroll adoption', () => {
     expect(overlayCall.params.bindings.viewportRef.value).toBe(viewport);
 
     app.unmount();
-  });
+    // 这条验证的就是首次加载消息模块的过程，不能提前加载；慢机器上光加载就要几秒。
+  }, 30_000);
 
   it('ConversationSidePane uses the Host viewport while visible and destroys it while hidden', async () => {
     const isActive = ref(true);

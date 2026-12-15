@@ -2,10 +2,21 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
-## 3.39.0 - 2026-12-15
+## 3.40.0 - 2026-12-15
 
 - `CustomSelectOption` 新增 `toggle`：开关项，`selected` 表示开着。动作菜单里按 `menuitemcheckbox` 暴露并用 `aria-checked` 表达开关，不再标 `aria-current`；开着时只显示强调色对勾，文字、字重和底色同普通项，和同一菜单里“几选一”的当前项区分开。开关项总有对勾槽位，不依赖 `showSelectedCheckmark`；打开子菜单时初始焦点不落在开着的开关项上。
-- 没有用 `toggle` 的菜单外观与行为不变。用到它的插件（目前是 Base）把兼容范围提到 `^3.39.0`。
+- 没有用 `toggle` 的菜单外观与行为不变。用到它的插件（目前是 Base）把兼容范围提到 `^3.40.0`。
+
+## 3.39.1 - 2026-12-15
+
+- 点击外部关闭改按点击时的事件路径判断：浮层里的按钮在自己的点击处理里被换掉（如“编辑”换成输入框）时，不再因为点击冒泡到 document 时它已离开 DOM 而误关浮层。`BaseDropdown`、`CustomSelect` 等共用 `useOutsideClick` 的浮层都受益，调用方无需改动。
+
+## 3.39.0 - 2026-12-15
+
+- 输入法组字中的按键不再当成操作：浮层栈不再因拼音选字时的 Esc 关闭弹窗或下拉，`AlertDialog` 不再因组字回车执行默认操作，`ToolbarMenuButton` 与 `CustomSelect` 面板里的输入框组字时按 Esc 不关菜单。调用方无需改动。
+- `NotificationBar` 新增可选 `bottom`（离底边的像素距离），Host 用它把通知叠在底部常驻控件上方；不传时位置不变。
+- `CustomSelect` 选项里的图标组件即使来自调用方的响应式状态，渲染时也按原对象处理，不再每个图标刷一条 Vue “Component that was made a reactive object” 告警。调用方无需改动。
+- `CustomSelect` 的 `minimal` 触发器显示默认箭头时，右内边距按箭头位置与尺寸变量推出（默认 28px），文字不再与箭头重叠；只放图标（`hideArrow`）或用 `arrow-icon` 插槽自带箭头的触发器不变。自己改过箭头尺寸的调用方在触发器类上设右内边距即可覆盖默认值。
 
 ## 3.38.0 - 2026-12-14
 

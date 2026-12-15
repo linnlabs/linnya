@@ -490,6 +490,8 @@ const handleHeaderToolOutsidePointerDown = (event: PointerEvent) => {
 };
 
 const handleHeaderToolKeydown = (event: KeyboardEvent) => {
+  // 审阅面板里有多行输入框，拼音选字时按 Esc 只取消候选。
+  if (event.isComposing) return;
   if (event.key === 'Escape' && (activeHeaderTool.value || showHistoryDropdown.value)) {
     activeHeaderTool.value = null;
     showHistoryDropdown.value = false;

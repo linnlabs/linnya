@@ -1,10 +1,10 @@
 <template>
-  <PresentationExportModalFrame format="images" title="导出为图片">
+  <PresentationExportModalFrame format="images" :title="message('slides.export.images.title')">
     <p class="slides-export-modal__description">
-      所有页面将导出为 PNG，并按页码顺序放入一个 ZIP 文件。
+      {{ message('slides.export.images.description') }}
     </p>
     <fieldset class="slides-export-modal__choice-group">
-      <legend>分辨率</legend>
+      <legend>{{ message('slides.export.images.resolution') }}</legend>
       <CustomRadio
         v-for="option in imageOptions"
         :key="option.value"
@@ -26,7 +26,7 @@
       <div
         class="slides-export-modal__progress-track"
         role="progressbar"
-        aria-label="图片导出进度"
+        :aria-label="message('slides.export.images.progressLabel')"
         :aria-valuenow="progressPercent"
         :aria-valuetext="progressLabel"
         aria-valuemin="0"
@@ -57,7 +57,9 @@ import {
 } from '../functions/presentationExportOptions';
 import { usePresentationExportStore } from '../store/presentationExportStore';
 import PresentationExportModalFrame from './PresentationExportModalFrame.vue';
+import { usePresentationExportMessages } from './usePresentationExportMessages';
 
+const message = usePresentationExportMessages();
 const exportStore = usePresentationExportStore();
 const slidesStore = useSlidesStore();
 const {
@@ -72,16 +74,19 @@ const progressPercent = computed(() => resolvePresentationImageExportProgressPer
   totalPages: totalImagePages.value,
 }));
 const progressLabel = computed(() => {
-  if (totalImagePages.value === 0) return '正在准备页面…';
-  if (completedImagePages.value === totalImagePages.value) return '页面已生成，正在保存…';
-  return `已完成 ${completedImagePages.value} / ${totalImagePages.value} 页`;
+  if (totalImagePages.value === 0) return message('slides.export.images.preparing');
+  if (completedImagePages.value === totalImagePages.value) return message('slides.export.images.saving');
+  return message('slides.export.images.progress', {
+    completed: completedImagePages.value,
+    total: totalImagePages.value,
+  });
 });
 
-const optionNames: Readonly<Record<PresentationExportImageWidth, string>> = {
-  1280: '标准',
-  1920: '高清',
+const optionNames = computed<Readonly<Record<PresentationExportImageWidth, string>>>(() => ({
+  1280: message('slides.export.images.standard'),
+  1920: message('slides.export.images.highDefinition'),
   3840: '4K',
-};
+}));
 
 const imageOptions = computed(() => PRESENTATION_EXPORT_IMAGE_WIDTHS.map(width => {
   const size = slidesStore.deckPreview
@@ -93,8 +98,10 @@ const imageOptions = computed(() => PRESENTATION_EXPORT_IMAGE_WIDTHS.map(width =
     : null;
   return {
     value: width,
-    label: optionNames[width],
-    description: size ? `${size.width} × ${size.height} 像素` : `${width} 像素宽`,
+    label: optionNames.value[width],
+    description: size
+      ? message('slides.export.images.pixelSize', { width: size.width, height: size.height })
+      : message('slides.export.images.pixelWidth', { width }),
   };
 }));
 

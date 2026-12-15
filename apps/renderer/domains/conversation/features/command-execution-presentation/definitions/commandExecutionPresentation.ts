@@ -18,6 +18,18 @@ export type CommandExecutionDisplayState =
   | 'failed';
 
 /**
+ * 卡片给用户看的结局。进程结束（`completed`）不等于跑成了：被取消、超时、随会话运行结束
+ * 是三种不同的结局，不能沿用“已运行”和成功色。
+ */
+export type CommandExecutionOutcome =
+  | CommandExecutionDisplayState
+  /** 进程自己结束，但退出码非零或被信号结束；不一定是出错（grep 没找到也返回 1），所以不算失败。 */
+  | 'exited_nonzero'
+  | 'cancelled'
+  | 'timed_out'
+  | 'stopped';
+
+/**
  * 终端输出区的结构化可用状态，由 Host 的 display.hasOutput 与 command_output_store 投影而来。
  * 界面按此状态展示本地化空态/不可用说明，不再把写给 Agent 的英文占位文本直接当终端输出。
  */

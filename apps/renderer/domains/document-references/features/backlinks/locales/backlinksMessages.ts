@@ -1,4 +1,4 @@
-import { registerMessageCatalogs, useLocalization } from '@/app/localization';
+import { registerMessageCatalogs, unregisterMessageCatalogOwner, useLocalization } from '@/app/localization';
 const zh = {
   'backlinks.title': '被引用',
   'backlinks.loading': '正在加载引用…',
@@ -50,6 +50,9 @@ const en: Record<keyof typeof zh, string> = {
   'backlinks.error': 'References or the source document are unavailable. Refresh and try again.',
 };
 registerMessageCatalogs({ owner: 'document-references', catalogs: { 'zh-CN': zh, 'en-US': en } });
+import.meta.hot?.dispose(() => {
+  unregisterMessageCatalogOwner('document-references');
+});
 export type BacklinksMessageKey = keyof typeof zh;
 export function useBacklinksMessages() {
   const locale = useLocalization();

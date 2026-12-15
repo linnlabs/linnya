@@ -83,3 +83,73 @@ it('每个编辑器用自己的 Markdown 分词：建了又销毁的编辑器不
   // 原先每建一个编辑器，全局单例上就多一批分词函数，并经它们永久留住整个编辑器和它所在的界面。
   expect(marked.defaults.extensions).toBeNull();
 });
+
+it('含图片与多段换行的表格在浏览器编辑器和只读 DOM 间往返一致且与 Node 解析同源', async () => {
+  const { Editor } = await import('@tiptap/core');
+  const { createMarkdownDocumentExtensions, serializeMarkdownDocument } = await import('../index');
+  const source = [
+    '| 图示 | 说明 |',
+    '| --- | --- |',
+    '| 单元格1<br>![图 A \\| B](asset:img-1 "标 \\| 题") | 第一行<br>第二行 |',
+  ].join('\n');
+  const parsed = parseMarkdownDocument(source);
+  const editor = new Editor({ extensions: createMarkdownDocumentExtensions(), content: source, contentType: 'markdown' });
+  try {
+    expect(editor.getJSON()).toEqual(parsed);
+    const exported = editor.getMarkdown();
+    expect(parseMarkdownDocument(exported)).toEqual(parsed);
+    expect(serializeMarkdownDocument(editor.getJSON())).toBe(exported);
+
+    const host = document.createElement('article');
+    host.append(createMarkdownDocumentFragment(parsed, document));
+    const img = host.querySelector('td img');
+    expect(img?.getAttribute('src')).toBe('asset:img-1');
+    expect(img?.getAttribute('alt')).toBe('图 A | B');
+    expect(img?.getAttribute('title')).toBe('标 | 题');
+    expect(host.querySelectorAll('td')[1]?.querySelectorAll('p')).toHaveLength(2);
+  } finally {
+    editor.destroy();
+  }
+});
+
+it('浏览器端解析图文混排、链接徽章、标题/列表/任务内图片与行内 HTML 图片不丢内容且往返稳定', async () => {
+  const { Editor } = await import('@tiptap/core');
+  const { createMarkdownDocumentExtensions, serializeMarkdownDocument } = await import('../index');
+  const source = [
+    '## 标题 ![头图](https://example.com/h.png)',
+    '',
+    '前文 [![徽章A](https://example.com/a.svg)](https://example.com/ci) [![徽章B](https://example.com/b.svg "图题")](https://example.com/docs "链题") 后文',
+    '',
+    '- ![列表纯图](https://example.com/li.png)',
+    '- 列表图文 ![列表图](https://example.com/li2.png)',
+    '',
+    '1. [![有序徽章](https://example.com/ol.svg)](https://example.com/ol)',
+    '',
+    '- [x] [![任务徽章](https://example.com/t.svg)](https://example.com/task) 说明',
+    '',
+    '文字 <img src="https://example.com/inline.png" alt="行内图"> 与 <a href="https://example.com/link"><img src="https://example.com/inline-badge.svg" alt="行内徽章"></a> 结尾',
+  ].join('\n');
+
+  const parsed = parseMarkdownDocument(source);
+  const editor = new Editor({ extensions: createMarkdownDocumentExtensions(), content: source, contentType: 'markdown' });
+  try {
+    expect(editor.getJSON()).toEqual(parsed);
+    const exported = editor.getMarkdown();
+    expect(exported).toContain('## 标题');
+    expect(exported).toContain('[![徽章A](https://example.com/a.svg)](https://example.com/ci)');
+    expect(exported).toContain('[![徽章B](https://example.com/b.svg "图题")](https://example.com/docs "链题")');
+    expect(exported).toContain('![行内图](https://example.com/inline.png)');
+    expect(exported).toContain('[![行内徽章](https://example.com/inline-badge.svg)](https://example.com/link)');
+    expect(parseMarkdownDocument(exported)).toEqual(parsed);
+    expect(serializeMarkdownDocument(parseMarkdownDocument(exported))).toBe(exported);
+
+    const host = document.createElement('article');
+    host.append(createMarkdownDocumentFragment(parsed, document));
+    expect(host.querySelectorAll('img')).toHaveLength(9);
+    // 预览只读 DOM 用 data-link-href 保存身份，不直接渲染可跳转的 <a> 包裹图片。
+    expect(host.querySelector('img[data-link-href="https://example.com/ci"]')).not.toBeNull();
+    expect(host.querySelector('a img')).toBeNull();
+  } finally {
+    editor.destroy();
+  }
+});

@@ -26,7 +26,7 @@ const finish = id => ({ kind: 'assistant_text', id, content: id });
 const FIRST_TURN = 40;
 // 第二轮的工具行要多于历史尾页（80 行），这样切回时这一轮的用户消息不在已加载窗口里。
 const LONG_TURN = 100;
-const APPROVAL_COMMAND = 'touch live-approval-source.txt && mv live-approval-source.txt live-approval-renamed.txt';
+const APPROVAL_COMMAND = 'mkdir live-approval-dir && rm -r live-approval-dir';
 const PAUSED_DOCUMENT = '暂停前写好的文档';
 const server = await startDeterministicOpenAiChatServer({ sessions: {
   'live-a': [
@@ -34,7 +34,7 @@ const server = await startDeterministicOpenAiChatServer({ sessions: {
     ...listCalls('a2', LONG_TURN, { at: LONG_TURN - 5, id: 'a2-running' }), finish('live-a-turn-2-finished'),
   ],
   'live-b': [...listCalls('b1', 40, { at: 30, id: 'b1-running' }), finish('live-b-turn-1-finished')],
-  // 默认权限下 mv 要用户批准（删除本对话目录里的文件反而被放行）；只改名测试实例自己对话目录里新建的文件。
+  // 本对话目录里的普通文件删除和改名都免审批，递归删除目录仍要用户批准；只删测试实例自己刚建的空目录。
   'live-c': [
     ...listCalls('c1', 5),
     { kind: 'tool_call', id: 'c-approval', name: 'shell', arguments: { kind: 'fixed', value: { command: APPROVAL_COMMAND } } },
@@ -293,7 +293,7 @@ try {
   await evidence.check('命令等批准时切走再切回，审批卡仍在；点“允许本次”后本轮继续跑完', async () => {
     await startNewConversation();
     await selectModel(modelC);
-    await send('#live-c 给一个临时文件改名。');
+    await send('#live-c 删掉一个临时文件夹。');
     // 发送按钮按下后才开始计时的下界；真实开始只会更早。
     const sentAt = Date.now();
     const readApproval = () => evaluate(`return document.querySelector('.command-approval-panel .command-approval-command')?.textContent?.trim() ?? null;`);

@@ -1,4 +1,4 @@
-import { registerMessageCatalogs, useLocalization } from '@app/localization';
+import { registerMessageCatalogs, unregisterMessageCatalogOwner, useLocalization } from '@app/localization';
 
 const zh = {
   installed: '已安装的 Skill', install: '从文件夹安装…', refresh: '刷新',
@@ -63,6 +63,10 @@ export type SkillMessageKey = keyof typeof zh;
 export type SkillMessageResolver = (key: SkillMessageKey, params?: Record<string, string | number>) => string;
 
 let registered = false;
+import.meta.hot?.dispose(() => {
+  unregisterMessageCatalogOwner('skills');
+  registered = false;
+});
 export function useSkillMessages(): SkillMessageResolver {
   if (!registered) {
     const entries = (values: Record<SkillMessageKey, string>) => Object.fromEntries(

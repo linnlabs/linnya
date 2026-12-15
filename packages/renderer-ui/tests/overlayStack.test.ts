@@ -55,6 +55,20 @@ afterEach(() => {
 });
 
 describe('浮层栈', () => {
+  it('输入法组字时的 Escape 只取消候选，不交给任何层', () => {
+    const stack = getOverlayStack(window);
+    const onEscape = vi.fn();
+    const release = stack.register({ onEscape });
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+      expect(onEscape).not.toHaveBeenCalled();
+      pressKey('Escape');
+      expect(onEscape).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+    }
+  });
+
   it('Escape 只交给最后入栈的层，出栈后再交给上一层', () => {
     const stack = getOverlayStack(window);
     const calls: string[] = [];

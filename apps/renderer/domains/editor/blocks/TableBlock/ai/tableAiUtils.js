@@ -10,6 +10,7 @@
  * - tableCoordinateUtils.js 中的坐标工具
  */
 
+import { escapePipeTableCell } from '@linnya/markdown-domain/editing';
 import { selectedRect } from '@tiptap/pm/tables';
 import { getCellOffsetAtLogicalPosition, getTableMap } from '../position/tableMapUtils.js';
 import { findCellAndTableInfoFromResolvedPos } from '../position/tableSelectionUtils.js';
@@ -248,14 +249,15 @@ export function serializeTableRegion(state, tableNode, tablePos, rect, format = 
     }
     
     case 'markdown': {
-      // Markdown表格
+      // Markdown表格：单元格单行化并按 GFM 转义竖线，避免破坏列结构
+      const formatCell = value => escapePipeTableCell(String(value || '').replace(/\r\n?|\n/g, ' '));
       const mdRows = [
-        headers.map(h => h || '').join(' | '),
+        headers.map(formatCell).join(' | '),
         headers.map(() => '---').join(' | ')
       ];
       
       dataRows.forEach(row => {
-        mdRows.push(row.map(cell => cell || '').join(' | '));
+        mdRows.push(row.map(formatCell).join(' | '));
       });
       
       return mdRows.join('\n');

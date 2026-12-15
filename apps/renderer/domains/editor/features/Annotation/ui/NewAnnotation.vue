@@ -226,9 +226,14 @@ const handleResizeLogic = (height) => {
 
 // 处理键盘事件
 const handleKeyDown = (event) => {
+  // 拼音选字时的回车和 Esc 归输入法：此时保存会丢字，取消会丢整条批注。
+  if (event.isComposing) return;
+
   // Esc 键 - 取消创建批注
+  // 浮层栈在 document 上收 Esc；拦住冒泡，免得一次 Esc 同时触发外层批注卡片的关闭。
   if (event.key === 'Escape') {
     event.preventDefault();
+    event.stopPropagation();
     onCancel('esc');
     return;
   }

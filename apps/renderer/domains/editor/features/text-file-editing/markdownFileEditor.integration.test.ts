@@ -71,4 +71,56 @@ describe('独立 Markdown 文件编辑', () => {
     expect(editor.commands.exitCode()).toBe(true);
     expect(editor.state.doc.lastChild?.type.name).toBe('paragraph');
   });
+
+  it('打开含混合图片、链接徽章与行内 HTML 图片的文件时保留原始字节，修改别处后不丢图片与链接', () => {
+    const prefix = '---\nname: badge-skill\ndescription: 图片测试\n---\n';
+    const body = [
+      '# 指南 ![头图](https://example.com/head.png)',
+      '',
+      '状态：[![构建](https://example.com/build.svg)](https://example.com/ci) [![版本](https://example.com/ver.svg)](https://example.com/release)',
+      '',
+      '- ![列表图](https://example.com/item.png)',
+      '- [x] [![任务徽章](https://example.com/task.svg)](https://example.com/task) 已完成',
+      '',
+      '| 徽章 | 说明 |',
+      '| --- | --- |',
+      '| [![表内徽章](https://example.com/t.svg)](https://example.com/t) | 正常 |',
+      '',
+      '<img src="https://example.com/standalone.png" width="200">',
+      '',
+      '说明 <img src="https://example.com/inline.png" alt="内联图"> 与 <a href="https://example.com/a"><img src="https://example.com/a.svg" alt="内联徽章"></a> 结束',
+      '',
+    ].join('\n');
+    const content = prefix + body;
+    const onChange = vi.fn();
+    const session = createMarkdownFileEditor({ content, label: 'SKILL.md', readonly: false, onChange });
+    editor = session.editor;
+
+    // 不修改时逐字节保留原文件，不触发脏状态。
+    expect(session.readContent()).toBe(content);
+    expect(onChange).not.toHaveBeenCalled();
+
+    // 在文末修改别处后保存，原有图片、链接徽章与独立/行内 HTML 图片均不丢失。
+    editor.commands.insertContentAt(editor.state.doc.content.size, {
+      type: 'paragraph',
+      content: [{ type: 'text', text: '补充说明' }],
+    });
+    const saved = session.readContent();
+    expect(saved).toContain('# 指南');
+    expect(saved).toContain('![头图](https://example.com/head.png)');
+    expect(saved).toContain('[![构建](https://example.com/build.svg)](https://example.com/ci)');
+    expect(saved).toContain('[![版本](https://example.com/ver.svg)](https://example.com/release)');
+    expect(saved).toContain('- ![列表图](https://example.com/item.png)');
+    expect(saved).toContain('- [x] [![任务徽章](https://example.com/task.svg)](https://example.com/task)');
+    expect(saved).toContain('[![表内徽章](https://example.com/t.svg)](https://example.com/t)');
+    expect(saved).toContain('<img src="https://example.com/standalone.png" width="200">');
+    expect(saved).toContain('![内联图](https://example.com/inline.png)');
+    expect(saved).toContain('[![内联徽章](https://example.com/a.svg)](https://example.com/a)');
+    expect(saved).toContain('补充说明');
+
+    // 撤销回初始态应恢复精确原始字节。
+    session.replaceContent(saved);
+    editor.commands.undo();
+    expect(session.readContent()).toBe(content);
+  });
 });

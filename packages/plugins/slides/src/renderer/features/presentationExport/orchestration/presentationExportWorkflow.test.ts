@@ -8,6 +8,12 @@ import type {
 import { registerSlidesDocumentSaveParticipant } from '../../documentRuntime';
 import { runPresentationExport } from './presentationExportWorkflow';
 import { usePresentationExportStore } from '../store/presentationExportStore';
+import { registerMessageCatalogs, useLocalization, useLocalizationStore } from '@/app/localization';
+import { SlidesIpcError } from '@plugin/slides/shared/ipc';
+import { SLIDES_BACKEND_FAILURE_MESSAGES } from '../../../shared/backendFailureMessages';
+import { PRESENTATION_EXPORT_MESSAGES } from '../definitions/presentationExportMessages';
+import { describePresentationExportFailure } from '../functions/describePresentationExportFailure';
+import { usePresentationExportMessages } from '../ui/usePresentationExportMessages';
 
 const requestTargetMock = vi.hoisted(() => vi.fn());
 const exportPresentationMock = vi.hoisted(() => vi.fn());
@@ -94,7 +100,7 @@ describe('runPresentationExport', () => {
     expect(exportPresentationMock).toHaveBeenCalledOnce();
   });
 
-  it('保存失败时不导出旧 revision，并在弹窗显示真实错误', async () => {
+  it('保存屏障拒绝时不导出旧 revision，照原样显示写给用户的说明，没有错误日志', async () => {
     const store = usePresentationExportStore();
     store.open('pptx');
     unregister = registerSlidesDocumentSaveParticipant({ readDocumentId: () => 'deck-1',
@@ -104,6 +110,74 @@ describe('runPresentationExport', () => {
     expect(exportPresentationMock).not.toHaveBeenCalled();
     expect(store.activeDialog).toBe('pptx');
     expect(showNotificationMock).toHaveBeenCalledWith('导出失败：Unsaved text', 'error', 4000);
+    expect(store.failure).toEqual({ reason: 'save_blocked', explanation: 'Unsaved text' });
+  });
+
+  it('后台导出失败无稳定键时按界面语言给兜底说明，原文和 failureKind 只进错误日志', async () => {
+    registerMessageCatalogs(PRESENTATION_EXPORT_MESSAGES);
+    registerMessageCatalogs(SLIDES_BACKEND_FAILURE_MESSAGES);
+    const store = usePresentationExportStore();
+    for (const [locale, text, notice] of [
+      ['zh-CN', '导出失败，请重试', '导出失败，原因见导出窗口。'],
+      ['en-US', 'Export failed. Try again', 'Export failed. See the export window for details.'],
+    ] as const) {
+      useLocalizationStore().setCurrentLocale(locale);
+      store.open('pptx');
+      requestTargetMock.mockResolvedValueOnce({ status: 'selected', target: { token: 'target', fileName: 'Deck.pptx' } });
+      exportPresentationMock.mockRejectedValueOnce(new SlidesIpcError('internal export crash', { failureKind: 'application' }));
+      await runPresentationExport('pptx');
+      const description = store.failure && describePresentationExportFailure(
+        store.failure,
+        usePresentationExportMessages(),
+        useLocalization().message,
+      );
+      expect(description?.text).toContain(text);
+      expect(description?.text).not.toContain('internal export crash');
+      expect(description?.log).toBe('SlidesIpcError (application): internal export crash');
+      expect(showNotificationMock).toHaveBeenLastCalledWith(notice, 'error', 4000);
+      expect(store.activeDialog).toBe('pptx');
+      store.close();
+    }
+  });
+
+  it('后台导出给出稳定说明键时优先按键翻译，并随界面语言切换', async () => {
+    registerMessageCatalogs(PRESENTATION_EXPORT_MESSAGES);
+    registerMessageCatalogs(SLIDES_BACKEND_FAILURE_MESSAGES);
+    const store = usePresentationExportStore();
+    useLocalizationStore().setCurrentLocale('zh-CN');
+    store.open('pptx');
+    requestTargetMock.mockResolvedValueOnce({ status: 'selected', target: { token: 'target', fileName: 'Deck.pptx' } });
+    exportPresentationMock.mockRejectedValueOnce(new SlidesIpcError('EACCES: permission denied', {
+      failureKind: 'application',
+      userMessage: {
+        key: 'slides.backendError.exportTargetUnwritable',
+        diagnostic: 'EACCES: permission denied',
+      },
+    }));
+    await runPresentationExport('pptx');
+    expect(store.failure).toMatchObject({
+      reason: 'backend_message',
+      messageKey: 'slides.backendError.exportTargetUnwritable',
+      detail: 'SlidesIpcError (application): EACCES: permission denied',
+    });
+    const zh = store.failure && describePresentationExportFailure(
+      store.failure,
+      usePresentationExportMessages(),
+      useLocalization().message,
+    );
+    expect(zh?.text).toContain('保存位置');
+    expect(zh?.text).not.toContain('EACCES');
+    expect(zh?.log).toBe('SlidesIpcError (application): EACCES: permission denied');
+
+    useLocalizationStore().setCurrentLocale('en-US');
+    const en = store.failure && describePresentationExportFailure(
+      store.failure,
+      usePresentationExportMessages(),
+      useLocalization().message,
+    );
+    expect(en?.text).toContain('save location');
+    expect(en?.text).not.toContain('EACCES');
+    store.close();
   });
 
   it('图片导出只接纳本次导出的页级进度，并在完成后取消订阅', async () => {

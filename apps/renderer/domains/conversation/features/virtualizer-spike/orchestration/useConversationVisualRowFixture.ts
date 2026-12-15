@@ -4,10 +4,6 @@ import type { EditUserMessageCommand, RegenerateUserMessageCommand } from '../..
 import type { BaseMessage } from '../../../types';
 import { projectConversationVisualRows } from '../../../ui/conversationView/logic/projectConversationVisualRows';
 import type { ConversationMessageVisualRow } from '../../../ui/messageCanvas';
-import { extractRenderedAnswerHtml } from '../../../ui/tools/knowledge/clipboard/richClipboardActions';
-import { projectConversationCitationsToEditorHtml } from '../../citation-presentation';
-import type { RenderedAnswerTransferPort } from '../../../ui/tools/knowledge/clipboard/definitions/renderedAnswerTransfer';
-import type { RenderedAnswerHostExposed } from '../../../ui/tools/knowledge/clipboard/orchestration/useRenderedAnswerTransferHost';
 import { resolveTurnFinalAnswers } from '../../../functions/resolveTerminalFinalAnswer';
 import type {
   VisualRowFixtureGateReport,
@@ -17,18 +13,8 @@ import { createConversationVisualRowFixtureMessages } from '../functions/createC
 import { waitForVirtualizerSpikeFrame, waitForVirtualizerSpikeFrames } from '../functions/recordVirtualizerSpikeFrames';
 import { createVueVirtualizerScrollBridge } from '../../../shared/virtualization/vueVirtualizerScrollBridge';
 
-interface ConversationVisualRowFixtureTransferHost {
-  readonly baselineAnswerHostRef: Ref<RenderedAnswerHostExposed | null>;
-  readonly renderedAnswerTransferPort: RenderedAnswerTransferPort;
-}
-
-function normalizeRenderedHtml(html: string): string {
-  return html.replace(/\s+/g, ' ').trim();
-}
-
 export function useConversationVisualRowFixture(
   scrollerRef: Ref<HTMLElement | null>,
-  transferHost: ConversationVisualRowFixtureTransferHost,
 ) {
   const messages = shallowRef<readonly BaseMessage[]>(createConversationVisualRowFixtureMessages());
   const gateReport = ref<VisualRowFixtureGateReport>({ status: 'idle', results: [] });
@@ -36,16 +22,8 @@ export function useConversationVisualRowFixture(
   // 否则会形成“测量 -> 重渲染 -> ref 重绑 -> 再测量”的递归更新。
   let measurementCount = 0;
   const measurementSnapshot = ref(0);
-  const lastTransfer = ref('none');
   const lastInteraction = ref('none');
   const rows = computed(() => projectConversationVisualRows(messages.value, { widthPx: 680 }));
-  const transferActionRow = computed(() => rows.value.find(
-    row => row.payload.id === 'visual-answer-1-terminal',
-  ) ?? null);
-  const transferBaselineAnswers = computed(() => {
-    const sourceIds = new Set(transferActionRow.value?.turnContext.sourceMessageIds ?? []);
-    return resolveTurnFinalAnswers(messages.value.filter(message => sourceIds.has(message.id)));
-  });
   const scrollBridge = createVueVirtualizerScrollBridge();
 
   const virtualizer = useVirtualizer<HTMLElement, HTMLElement>(computed(() => ({
@@ -86,30 +64,11 @@ export function useConversationVisualRowFixture(
     return resolveTurnFinalAnswers(messages.value.filter(message => sourceIds.has(message.id)));
   };
 
-  const buildRenderedTransfer = async (row: ConversationMessageVisualRow, kind: 'copy' | 'save') => {
-    const scroller = scrollerRef.value;
-    const rowElement = Array.from(
-      scroller?.querySelectorAll<HTMLElement>('[data-visual-row-key]') ?? [],
-    ).find(element => element.dataset.visualRowKey === row.key) ?? null;
-    const answers = readTurnAnswers(row);
-    const renderedHtml = await transferHost.renderedAnswerTransferPort.withRenderedAnswers(
-      { answers },
-      session => extractRenderedAnswerHtml({
-        containerEl: session.containerEl,
-        copyScope: 'turn-answer',
-        answerMessageIds: session.answerMessageIds,
-      }),
-    );
-    lastTransfer.value = `${kind}: ${row.payload.id}`;
-    return { renderedHtml, rowElement };
-  };
-
   const copyTurn = async (row: ConversationMessageVisualRow): Promise<void> => {
-    await buildRenderedTransfer(row, 'copy');
     await navigator.clipboard.writeText(readTurnAnswers(row).map(answer => answer.content).join('\n\n'));
   };
-  const saveTurn = async (row: ConversationMessageVisualRow): Promise<void> => {
-    await buildRenderedTransfer(row, 'save');
+  const saveTurn = (row: ConversationMessageVisualRow): void => {
+    lastInteraction.value = `save: ${row.payload.id}`;
   };
   const recordInteraction = (
     kind: 'edit' | 'regenerate',
@@ -135,58 +94,6 @@ export function useConversationVisualRowFixture(
       detail: `${timeline.length} ordered turn starts`,
     });
 
-    const firstAnswerIndex = rows.value.findIndex(row => row.payload.id === 'visual-answer-1-terminal');
-    if (firstAnswerIndex >= 0) {
-      virtualizer.value.scrollToIndex(firstAnswerIndex, { align: 'center' });
-    }
-    await waitForVirtualizerSpikeFrames(4);
-    const firstAnswerRow = rows.value[firstAnswerIndex];
-    const scroller = scrollerRef.value;
-    const transfer = firstAnswerRow ? await buildRenderedTransfer(firstAnswerRow, 'copy') : null;
-    const answerActionsMounted = !!transfer?.rowElement?.querySelector('.conversation-answer-actions');
-    const baselineContainer = transferHost.baselineAnswerHostRef.value?.rootElement ?? null;
-    const answerIds = transferBaselineAnswers.value.map(answer => answer.id);
-    const baselineHtml = extractRenderedAnswerHtml({
-      containerEl: baselineContainer,
-      copyScope: 'turn-answer',
-      answerMessageIds: answerIds,
-    });
-    const citation = {
-      ref: 'ab1234',
-      index: 1,
-      sourceType: 'knowledge_base' as const,
-      docId: 'fixture-doc',
-      blockId: 'fixture-block',
-      docTitle: 'Fixture citation',
-      snippet: 'Fixture citation snippet',
-    };
-    const hydrate = (html: string) => projectConversationCitationsToEditorHtml({
-      renderedHtml: html,
-      findCitationByRef: (_turnId, ref) => ref === citation.ref ? citation : null,
-      generateCitationId: () => 'fixture-citation-id',
-    });
-    const baselineHydrated = hydrate(baselineHtml);
-    const onDemandHydrated = hydrate(transfer?.renderedHtml ?? '');
-    const normalizedBaseline = normalizeRenderedHtml(baselineHydrated.html);
-    const normalizedOnDemand = normalizeRenderedHtml(onDemandHydrated.html);
-    const codeIsRendered = baselineContainer?.querySelector('.smart-code-block code')?.textContent
-      ?.includes('const stable = true') === true;
-    const answerOrderPreserved = normalizedOnDemand.indexOf('Evidence')
-      < normalizedOnDemand.indexOf('Transfer');
-    const hydrationStatsMatch = JSON.stringify(baselineHydrated.stats)
-      === JSON.stringify(onDemandHydrated.stats);
-    results.push({
-      label: 'on-demand rendered copy/export',
-      passed: !!transfer?.rowElement
-        && answerActionsMounted
-        && normalizedBaseline === normalizedOnDemand
-        && hydrationStatsMatch
-        && codeIsRendered
-        && answerOrderPreserved
-        && answerIds.length === 2,
-      detail: `${answerIds.length} answers, ${hydrationStatsMatch ? 'hydration equal' : 'hydration mismatch'}, ${codeIsRendered ? 'code rendered' : 'code empty'}`,
-    });
-
     const editRow = rows.value.find(row => row.payload.id === 'visual-user-2');
     results.push({
       label: 'edit context',
@@ -195,6 +102,7 @@ export function useConversationVisualRowFixture(
       detail: editRow ? `${editRow.payload.id} @ ${editRow.visualTurnId}` : 'missing row',
     });
 
+    const scroller = scrollerRef.value;
     const webSearchRowIndex = rows.value.findIndex(
       row => row.payload.id === 'visual-card-web-search',
     );
@@ -271,18 +179,16 @@ export function useConversationVisualRowFixture(
   return {
     gateReport,
     lastInteraction,
-    lastTransfer,
     measureElement,
     measurementSnapshot,
     messages,
     rows,
     runGates,
-    saveTurn,
     copyTurn,
+    saveTurn,
     recordInteraction,
     timelinePositions,
     totalSize,
-    transferBaselineAnswers,
     virtualRows,
   };
 }

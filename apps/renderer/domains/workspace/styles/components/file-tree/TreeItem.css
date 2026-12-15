@@ -119,8 +119,6 @@
   z-index: var(--linnya-ui-layer-popover);
 }
 
-/* 菜单过渡动画（与 ProjectListView 一致） */
-
 .workspace-sidebar .children-container {
   margin-left: 0;
 }

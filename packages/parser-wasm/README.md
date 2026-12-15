@@ -49,7 +49,7 @@ StreamingParser 与 blocks API 共用围栏规则：至少三个连续反引号�
 [`ContentFragment`](./src/model.rs) 的投影。解析事件保留完整嵌套栈；片段的
 `marks` 表达当前生效的样式集合，按类型与完整属性去重，保持首次出现的顺序。
 合法的同型嵌套 emphasis / strong / strikethrough 不生成重复 mark，内层结束也不结束外层样式。
-文本、软换行、硬换行、行内公式与保留为文本的 HTML 片段共享该投影；表格单元格复用同一行内解析入口。
+文本、行内代码、软换行、硬换行、行内公式与保留为文本的 HTML 片段共享该投影；表格单元格复用同一行内解析入口。行内代码在继承外层已打开的链接、粗体、斜体、删除线等 mark 后附加 `code`。
 公式的 marks 必须沿 Renderer 投影、物化和 Backend 导入保留，不能因公式是原子节点而清空。
 
 这里只生成格式语义，不依赖文档身份或持久化 schema。消费方仍执行自己的严格 schema
@@ -70,6 +70,7 @@ workspace，`private: true`，不单独发布 npm。
 列表事件的 `attrs.start` 保存实际非负数字（包括 0），`attrs.marker` 保存 `-/*/+` 或有序 delimiter
 `./)`。Node 和 Renderer 物化使用这份正式属性，不从去掉 marker 的正文推断。
 表格事件的 `alignments` 是列对齐的事实源，物化为 cell `align`，导出仍保留冒号位置。
+表格行按 GFM 规则先以未转义 `|` 切分单元格，再做行内解析：普通文字和行内代码中的 `\|` 都会还原为字面 `|`，行尾 `\|` 不作为外围边框删去，其余反斜杠转义原样留给行内解析器。
 
 `attrs.separatorBefore` 记录当前列表项前是否有空行：`tight` 表示单换行，`loose` 表示空行。
 Streaming core 保留已消费前缀的行间隔状态，因此 chunk 切分不会丢掉列表紧凑性。

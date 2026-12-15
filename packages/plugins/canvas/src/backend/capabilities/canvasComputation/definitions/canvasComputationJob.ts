@@ -1,4 +1,4 @@
-import type { Worker } from 'node:worker_threads';
+import type { PluginWorkerThread } from '@plugin/backend/workerThread';
 import type {
   CanvasComputationRequest,
   CanvasComputationResponse,
@@ -11,7 +11,7 @@ export interface CanvasComputationJob {
   readonly removeAbort: () => void;
 }
 export interface CanvasComputationJobOptions {
-  readonly worker: Worker;
+  readonly worker: PluginWorkerThread;
   readonly job: CanvasComputationJob;
   readonly timeoutMs: number;
   readonly finished: (reuse: boolean) => void;

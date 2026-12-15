@@ -330,6 +330,18 @@ export function nonOptionArguments(tokens: readonly string[]): readonly string[]
   ));
 }
 
+/**
+ * 文件操作的目标不全写在本段参数里：xargs 从标准输入补参数；未加引号的 $(...) / `...`
+ * 被扫描成紧随其后的 substitution 段，目标在那里。删除和移动规则都把这两种当成“有目标”。
+ */
+export function takesOperandsBeyondTokens(
+  fact: ReturnType<typeof commandSegmentFacts>,
+  followingSegment: CommandRiskLexicalSegment | undefined,
+): boolean {
+  return fact.originalTokens[0]?.toLocaleLowerCase('en-US') === 'xargs'
+    || followingSegment?.separatorBefore === 'substitution';
+}
+
 export function isRemotePath(token: string): boolean {
   if (/^[A-Za-z]:[\\/]/u.test(token)) return false;
   return /^(?:[^/@:\\s]+@)?[^/\\:\s]+:{1,2}.+/u.test(token);

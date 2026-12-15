@@ -31,6 +31,43 @@ export function readStaticSlideListNotice(
   return action && message('slides.manualEditing.notice.nonStatic', { action: message(action) });
 }
 
+// 构建失败的 summary 是给模型读的英文原文，界面按稳定 code 的类别给出本地化说明，不解析 summary。
+const IMAGE_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
+  'slides.asset.local_source_unavailable',
+  'slides.asset.store_unavailable',
+  'slides.svg.source_unavailable',
+  'slides.svg.store_unavailable',
+]);
+
+function buildFailureMessage(code: string): ManualEditingMessageKey {
+  if (IMAGE_UNAVAILABLE_CODES.has(code)) return 'slides.manualEditing.error.buildImageUnavailable';
+  if (code.startsWith('slides.environment.')) return 'slides.manualEditing.error.buildEnvironmentUnavailable';
+  return 'slides.manualEditing.error.buildFailed';
+}
+
+// 校验失败的 message 是后台给日志的中文原文；界面同样按 code 归类给本地化说明。
+const SOURCE_STRUCTURE_CODES: ReadonlySet<string> = new Set([
+  'compose_not_found',
+  'compose_ambiguous',
+  'manual_edits_not_literal',
+  'manual_edits_invalid',
+  'slides_not_static',
+  'slide_declaration_invalid',
+  'slide_structure_invalid',
+]);
+
+function validationFailureMessage(code: string): ManualEditingMessageKey {
+  if (SOURCE_STRUCTURE_CODES.has(code)) return 'slides.manualEditing.error.validationSourceStructure';
+  switch (code) {
+    case 'operation_invalid':
+    case 'insert_index_invalid': return 'slides.manualEditing.error.validationTargetChanged';
+    case 'source_too_large': return 'slides.manualEditing.error.validationSourceTooLarge';
+    case 'document_not_found': return 'slides.manualEditing.error.validationDocumentMissing';
+    case 'history_empty': return 'slides.manualEditing.error.validationHistoryEmpty';
+    default: return 'slides.manualEditing.error.saveFailed';
+  }
+}
+
 export function readManualEditErrorMessage(
   outcome: SubmitManualEditOutcome,
   message: ManualEditingMessageResolver,
@@ -41,8 +78,9 @@ export function readManualEditErrorMessage(
     case 'snapshot_unavailable':
       return message('slides.manualEditing.error.snapshotUnavailable');
     case 'validation_failed':
+      return message(validationFailureMessage(outcome.code));
     case 'build_failed':
-      return outcome.message;
+      return message(buildFailureMessage(outcome.code));
     case 'conflict':
       if (outcome.reason === 'draft_present') return message('slides.manualEditing.error.draftPresent');
       if (outcome.reason === 'command_reused') return message('slides.manualEditing.error.commandReused');

@@ -33,7 +33,6 @@ import stageZoomControlsStylesheet from './features/stageZoom/ui/StageZoomContro
 import slideStageStylesheet from './ui/preview/SlideStage.css?url';
 import slidesStatusStateStylesheet from './ui/shared/SlidesStatusState.css?url';
 import presentationExportModalStylesheet from './features/presentationExport/ui/PresentationExportModal.css?url';
-import templateListStylesheet from './ui/templates/TemplateList.css?url';
 import presentationActionCardStylesheet from './tool-cards/styles/PresentationActionCard.css?url';
 import presentationDirectionCardStylesheet from './tool-cards/styles/PresentationDirectionCard.css?url';
 import presentationInspectCardStylesheet from './tool-cards/styles/PresentationInspectCard.css?url';
@@ -45,6 +44,7 @@ import imageEditingStylesheet from './features/imageEditing/ui/ImageEditingContr
 import manualResizeStylesheet from './features/manualEditing/ui/ManualResizeHandles.css?url';
 import inlineTextEditorStylesheet from './features/textEditing/ui/InlineTextEditor.css?url';
 import { SLIDES_PERF_BUDGETS } from './observability/slidesPerfBudgets';
+import { SLIDES_CONTRIBUTION_FALLBACKS } from './ports/slidesContributionMessages';
 
 export { presentationToolConfigs } from './tool-cards/presentation';
 export {
@@ -123,12 +123,19 @@ const slidesStylesheets = [
   slideStageStylesheet,
   slidesStatusStateStylesheet,
   presentationExportModalStylesheet,
-  templateListStylesheet,
   presentationActionCardStylesheet,
   presentationDirectionCardStylesheet,
   presentationInspectCardStylesheet,
   pptPlanApprovalCardStylesheet,
 ] as const;
+
+function contributionText(key: keyof typeof SLIDES_CONTRIBUTION_FALLBACKS) {
+  return { key, fallback: SLIDES_CONTRIBUTION_FALLBACKS[key] };
+}
+const documentLabelText = contributionText('slides.contribution.documentLabel');
+const createLabelText = contributionText('slides.contribution.createLabel');
+const defaultNameText = contributionText('slides.contribution.defaultName');
+const agentChoiceAriaText = contributionText('slides.contribution.agentChoiceAria');
 
 export const slidesRendererPlugin: RendererPluginContribution = {
   meta: SLIDES_PLUGIN_META,
@@ -151,9 +158,12 @@ export const slidesRendererPlugin: RendererPluginContribution = {
       readonlyPreviewComponent: defineAsyncComponent(() => import('./features/presentationPreview/ui/SlidesDocumentPreview.vue')),
       historyPreviewComponent: defineAsyncComponent(() => import('./features/presentationHistory/ui/SlidesHistoryPreview.vue')),
       shellClass: 'for-slides',
-      label: '演示文稿',
-      createLabel: '新建演示文稿',
-      defaultName: '未命名演示文稿',
+      label: documentLabelText.fallback,
+      labelText: documentLabelText,
+      createLabel: createLabelText.fallback,
+      createLabelText,
+      defaultName: defaultNameText.fallback,
+      defaultNameText,
       iconComponent: SlidesIcon,
       iconClass: 'presentation-icon',
       createPriority: 40,
@@ -177,7 +187,8 @@ export const slidesRendererPlugin: RendererPluginContribution = {
       agentId: SLIDES_AGENT_ID,
       menuText: 'PPT',
       pillText: 'PPT',
-      ariaLabel: '已开启：PPT',
+      ariaLabel: agentChoiceAriaText.fallback,
+      ariaLocalizedText: agentChoiceAriaText,
       iconComponent: SlidesIcon,
     },
   ],

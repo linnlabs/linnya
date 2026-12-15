@@ -606,6 +606,8 @@ button.scheduled-task-run:focus-visible {
   min-width: 0;
   max-width: 168px;
   height: 26px;
+  /* 这一排用小一号的箭头（占右侧 18px），比默认箭头少让出一段。 */
+  padding-right: var(--space-5);
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);
 }

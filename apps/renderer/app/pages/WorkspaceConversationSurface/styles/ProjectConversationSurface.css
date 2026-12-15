@@ -41,3 +41,7 @@
   background-color: var(--color-border-light);
   margin: 0 var(--space-0-5);
 }
+
+.project-chat-suggestion-divider.is-hidden {
+  visibility: hidden;
+}

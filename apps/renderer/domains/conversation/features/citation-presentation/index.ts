@@ -6,13 +6,10 @@ export {
   projectMessageCitationDependencies,
 } from './functions/conversationCitationProjection';
 export {
-  projectConversationCitationsToEditorHtml,
-  type ConversationCitationEditorProjectionStats,
-} from './functions/projectConversationCitationsToEditorHtml';
-export {
   collectAnswerMarkdownCitationHydration,
   projectConversationCitationToHydrationData,
   type AnswerMarkdownCitationSource,
   type CollectAnswerMarkdownCitationHydrationParams,
   type CollectAnswerMarkdownCitationHydrationResult,
+  type ConversationCitationHydrationStats,
 } from './functions/projectConversationCitationsToMarkdownHydration';

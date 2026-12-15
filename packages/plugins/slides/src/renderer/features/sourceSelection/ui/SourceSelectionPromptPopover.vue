@@ -5,7 +5,6 @@
         ref="formRef"
         v-if="position && targets.length > 0"
         class="source-selection-prompt"
-        :class="`is-${position.placement}`"
         :style="promptStyle"
         @submit.prevent="submit"
         @pointerdown.stop
@@ -23,7 +22,7 @@
           class="source-selection-prompt__textarea"
           autocomplete="off"
           :disabled="disabled"
-          placeholder="随意修改..."
+          :placeholder="message('slides.aiPrompt.placeholder')"
           rows="1"
           @input="resizeTextarea"
           @keydown="handleTextareaKeydown"
@@ -32,8 +31,8 @@
           <button
             class="source-selection-prompt__button source-selection-prompt__cancel"
             type="button"
-            title="取消"
-            aria-label="取消"
+            :title="message('slides.aiPrompt.cancel')"
+            :aria-label="message('slides.aiPrompt.cancel')"
             @click="cancel"
           >
             <CloseIcon class="source-selection-prompt__icon" />
@@ -42,8 +41,8 @@
             class="source-selection-prompt__button source-selection-prompt__submit"
             type="submit"
             :disabled="disabled || instruction.trim().length === 0"
-            title="发送给 AI"
-            aria-label="发送给 AI"
+            :title="message('slides.aiPrompt.send')"
+            :aria-label="message('slides.aiPrompt.send')"
           >
             <EnterIcon class="source-selection-prompt__icon" />
           </button>
@@ -54,7 +53,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { applyTextareaAutoResize } from '@linnya/renderer-ui';
 import {
   CloseIcon,
@@ -62,11 +61,14 @@ import {
   LinnyaIcon,
 } from '@linnya/renderer-ui/icons';
 import type { SourceSelectableElement } from '../definitions/sourceSelectionTypes';
-import type { SourceSelectionPromptPosition } from '../functions/sourceSelectionPromptPosition';
+import { resolveStageSurfacePosition, type StageSurfaceSize } from '../../../shared/stageSurfacePlacement';
+import type { SourceSelectionPromptAnchor } from '../functions/sourceSelectionPromptAnchor';
+import { useSourceSelectionMessages } from './useSourceSelectionMessages';
 
+const message = useSourceSelectionMessages();
 const props = defineProps<{
   targets: readonly SourceSelectableElement[];
-  position: SourceSelectionPromptPosition | null;
+  anchor: SourceSelectionPromptAnchor | null;
   disabled?: boolean;
 }>();
 
@@ -79,20 +81,42 @@ const instruction = ref('');
 const formRef = ref<HTMLFormElement | null>(null);
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 
-const targetLabel = computed(() =>
-  props.targets.length === 1 ? '1 个元素' : `${props.targets.length} 个元素`,
-);
+const targetLabel = computed(() => props.targets.length === 1
+  ? message('slides.aiPrompt.oneElement')
+  : message('slides.aiPrompt.elementCount', { count: props.targets.length }));
 
+// 首帧按样式表的常见尺寸摆放，挂载后立即按实际尺寸重算（多行输入会长高）。
+const surfaceSize = shallowRef<StageSurfaceSize>({ width: 420, height: 40 });
+const position = computed(() => props.anchor
+  ? resolveStageSurfacePosition(props.anchor, surfaceSize.value, 'below')
+  : null);
 const promptStyle = computed(() => {
-  const position = props.position;
-  if (!position) {
+  const anchor = props.anchor;
+  if (!anchor || !position.value) {
     return {};
   }
   return {
-    left: `${position.leftPx}px`,
-    top: `${position.topPx}px`,
+    left: `${anchor.stageOrigin.left + position.value.left}px`,
+    top: `${anchor.stageOrigin.top + position.value.top}px`,
+    maxWidth: `${anchor.viewport.width - 16}px`,
   };
 });
+
+function measure(): void {
+  const form = formRef.value;
+  // 用布局尺寸：入场位移不影响结果。
+  if (!form || form.offsetWidth === 0) return;
+  if (form.offsetWidth !== surfaceSize.value.width || form.offsetHeight !== surfaceSize.value.height) {
+    surfaceSize.value = { width: form.offsetWidth, height: form.offsetHeight };
+  }
+}
+const sizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+watch(formRef, form => {
+  sizeObserver?.disconnect();
+  if (form) sizeObserver?.observe(form);
+  measure();
+}, { flush: 'post' });
+onBeforeUnmount(() => sizeObserver?.disconnect());
 
 function submit(): void {
   const value = instruction.value.trim();
@@ -139,12 +163,16 @@ function handleDocumentPointerDown(event: PointerEvent): void {
   cancel();
 }
 
+let focusedTargets = '';
 watch(
   [textareaRef, () => props.targets.map((target) => target.elementId).join('\u0000')],
   ([textarea, targets]) => {
     if (!textarea || !targets || props.disabled) return;
-    textarea.focus();
     resizeTextarea();
+    // 选区滚出舞台时输入框收起、滚回来重新挂载：只有焦点没被别处拿走时才还给它，不抢走正在别处输入的焦点。
+    if (targets === focusedTargets && document.activeElement !== document.body) return;
+    focusedTargets = targets;
+    textarea.focus();
   },
   { flush: 'post' },
 );

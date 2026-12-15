@@ -203,7 +203,9 @@
  * 批注高亮样式
  * 作用：当鼠标悬停在批注面板或关联块上时，高亮显示相关联的块
  */
-.annotation-highlight-block .root-block {
+/* 段落批注卡片打开期间，该段保持与悬停批注时相同的高亮。 */
+.annotation-highlight-block .root-block,
+.root-block:has(> .annotation-handle.is-open) {
   /* 移除了 outline 和 box-shadow，替换为背景色高亮 */
   background-color: var(--editor-block-hover-bg); /* 悬停时的背景色 */
   transition: background-color var(--duration-medium) var(--ease-standard); /* 添加过渡效果 */

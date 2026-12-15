@@ -306,6 +306,12 @@ Composer 的页面命令端口只开放引用增删和 `focusComposerInput()`。
 QueueManager 或暂停/恢复。任务和推理准入在入队时冻结，查询返回副本，运行态停用后拒绝新任务。
 runtime effect 关闭须等待 shutdown；`settled` 才表示线程及全部 Host 推理已停止。
 
+`backend/workerThread` 的 `createPluginWorkerThread(entryPath, {name?})` 给需要自己管线程的插件（常驻复用的计算线程、
+单线程构建器）创建一个 Node 线程。Host 只做一件事：线程的 stdout/stderr 接到诊断流。App Server 的 stdout 是控制协议，
+线程或其依赖打印一行就会让整个后台退出。线程何时创建、复用、终止仍归插件，Host 不托管、不做路径准入或环境裁剪；
+返回值只开放消息、`message`/`error`/`exit` 监听、`ref`/`unref` 与 `terminate`。插件 Backend 不能自己从
+`node:worker_threads` 取 `Worker`（ESLint 拦截，测试除外），任务队列形态仍用 `backend/workerQueue`。
+
 `backend/worker/databaseRuntime` 只打开 Host 冻结的工作区连接，交付 prepare/transaction/close。
 版本检查与 pragma 复用 Host connection-only opener，不自行迁移或运行插件 lifecycle；表的 ownedTables
 规则仍是可信 owner 边界，不声称 SQL 沙箱。Host 环境仅保留 OS 执行所需字段，不把凭据复制进线程。

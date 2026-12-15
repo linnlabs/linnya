@@ -349,6 +349,12 @@ describe('FindReplacePanel 首次打开与选项交互', () => {
     expect(nextButton).not.toBeNull();
     expect(document.activeElement).toBe(searchInput);
 
+    // 拼音选字时的回车和 Esc 归输入法：不跳匹配，也不关面板。
+    searchInput!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
+    searchInput!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }));
+    expect(mockEditorState.findNext).not.toHaveBeenCalled();
+    expect(store.isPanelVisible).toBe(true);
+
     searchInput!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     expect(mockEditorState.findNext).toHaveBeenLastCalledWith({ focus: false });
     expect(document.activeElement).toBe(searchInput);

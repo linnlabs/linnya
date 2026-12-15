@@ -53,6 +53,22 @@ const returnParentFactory = ':not(MethodDefinition[key.name="transaction"] Retur
 const transactionTestFiles = ['**/__tests__/**', '**/testkit/**', '**/test-utils/**', '**/testing/**', '**/fixtures/**', '**/*.test.*', '**/*.spec.*'];
 const sqliteWriteMessage = '工作区写事务使用 createWorkspaceWriteTransaction；只读快照显式使用 deferred。';
 
+// App Server 的 stdout 只承载控制协议帧；Node 默认把 Worker 的 stdout 接到父线程 stdout，
+// 线程里打印一行就会让后台按协议错误退出。Host 用 createDiagnosticOutputWorker，插件用 @plugin/backend/workerThread。
+const RAW_WORKER_MESSAGE = 'Worker 的输出必须走诊断流：Host 用 src/infra/task-queue/diagnosticOutputWorker 的 createDiagnosticOutputWorker，插件 Backend 用 @plugin/backend/workerThread 的 createPluginWorkerThread（任务队列形态用 @plugin/backend/workerQueue）。';
+const RAW_WORKER_IMPORT_PATHS = ['node:worker_threads', 'worker_threads'].map(name => ({
+  name,
+  importNames: ['Worker'],
+  allowTypeImports: true,
+  message: RAW_WORKER_MESSAGE,
+}));
+const rawWorkerSources = ['src/**/*.{cjs,cts,js,mjs,mts,ts}', 'packages/plugins/*/src/backend/**/*.{cjs,cts,js,mjs,mts,ts}'];
+const rawWorkerIgnores = [
+  'src/infra/task-queue/diagnosticOutputWorker.ts',
+  // 测试直接起线程验证 Worker 自身行为，不运行在 App Server 控制通道上。
+  '**/__tests__/**', '**/*.test.*', '**/*.spec.*',
+];
+
 const rendererReuseConsumerFiles = [
   'apps/renderer/**/*.{cjs,cts,js,mjs,mts,ts,tsx,vue}',
   'packages/plugins/*/src/renderer/**/*.{cjs,cts,js,mjs,mts,ts,tsx,vue}',
@@ -133,6 +149,11 @@ export default [
     rules: { '@typescript-eslint/no-unused-vars': 'off' },
   },
   {
+    files: rawWorkerSources,
+    ignores: rawWorkerIgnores,
+    rules: { 'no-restricted-imports': ['error', { paths: RAW_WORKER_IMPORT_PATHS }] },
+  },
+  {
     // 编辑时就提示构建路径的值导入。其他与 Host 共用的模块由构建门禁按实际 Worker 依赖图检查。
     files: [
       'packages/plugins/slides/src/backend/features/presentationBuildExecution/{functions,infrastructure}/**/*.ts',
@@ -148,7 +169,7 @@ export default [
           name: '@plugin/slides/shared',
           allowTypeImports: true,
           message: '构建 Worker 只能从 @plugin/slides/shared/* 语义子入口导入运行时值，避免加载插件清单和 Agent 身份。',
-        }],
+        }, ...RAW_WORKER_IMPORT_PATHS],
       }],
     },
   },
@@ -268,6 +289,8 @@ export default [
       'no-restricted-imports': [
         'error',
         {
+          // 同一规则的后一段配置会整体覆盖前一段，这里要带上 Worker 输出的限制。
+          paths: RAW_WORKER_IMPORT_PATHS,
           patterns: [
             {
               regex: '(^|/)src/(app-hosts|electron-main)/',

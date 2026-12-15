@@ -1,11 +1,12 @@
 import type { DeckPreview, SlidesDocumentBuildState, PresentationRenderModel } from '@plugin/slides/shared';
 import { useSlidesStore } from '..';
+import type { PresentationReadFailure } from '../definitions/presentationReadFailure';
 
 /** UI fixture 经同步 action 安装；不再给只读 selector 赋值。生产读取仍必须通过 wire 校验。 */
 export function installTestPresentation(input: {
   documentId?: string | null; preview?: DeckPreview | null;
   buildState?: SlidesDocumentBuildState | null; renderModel?: PresentationRenderModel | null;
-  error?: string | null; loading?: boolean;
+  error?: PresentationReadFailure | null; loading?: boolean;
 }): void {
   const store = useSlidesStore();
   const previous = store.state.installed;

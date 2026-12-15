@@ -7,7 +7,7 @@
 <template>
   <EditorContext>
     <template #default="{ editor }">
-      <div class="main-flow">
+      <div class="main-flow main-flow--editor">
         <EditorContent :editor="editor" />
       </div>
     </template>

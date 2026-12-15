@@ -86,7 +86,8 @@
 
 .slide-grid .slide-grid__empty {
   margin: 48px 0 0;
-  color: var(--color-text-placeholder);
+  /* 平铺视图里唯一的状态说明，与舞台空状态标题同用次要文字色；占位色在舞台底色上对比度不足。 */
+  color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
   text-align: center;
 }

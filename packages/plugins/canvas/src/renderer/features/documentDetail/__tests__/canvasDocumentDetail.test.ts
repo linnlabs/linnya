@@ -4,7 +4,11 @@ import { resolve } from 'node:path';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, render } from 'vue';
-import { registerMessageCatalogs, useLocalizationStore } from '@app/localization';
+import {
+  registerMessageCatalogs,
+  unregisterMessageCatalogOwner,
+  useLocalizationStore,
+} from '@app/localization';
 import { CanvasDocumentCardSchema, type CanvasRectangle } from '@plugin/canvas/shared';
 import type { CanvasDocumentDetailPort } from '../definitions/documentDetail';
 import { createCanvasDocumentDetail } from '../orchestration/createCanvasDocumentDetail';
@@ -17,7 +21,10 @@ beforeEach(() => {
   setActivePinia(createPinia());
   registerMessageCatalogs(CANVAS_MESSAGE_CATALOG);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  unregisterMessageCatalogOwner(CANVAS_MESSAGE_CATALOG.owner);
+  vi.restoreAllMocks();
+});
 
 function card() {
   return CanvasDocumentCardSchema.parse({

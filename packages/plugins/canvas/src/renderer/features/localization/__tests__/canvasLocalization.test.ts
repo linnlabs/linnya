@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, expect, it, vi } from 'vitest';
-import { registerMessageCatalogs, useLocalizationStore } from '@app/localization';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+  registerMessageCatalogs,
+  unregisterMessageCatalogOwner,
+  useLocalizationStore,
+} from '@app/localization';
 import { CanvasUserFailureCodeSchema } from '@plugin/canvas/shared';
 import {
   CANVAS_EN_MESSAGES,
@@ -15,6 +19,9 @@ const params = (text: string) => [...text.matchAll(/\{([A-Za-z0-9_.-]+)\}/g)].ma
 beforeEach(() => {
   setActivePinia(createPinia());
   registerMessageCatalogs(CANVAS_MESSAGE_CATALOG);
+});
+afterEach(() => {
+  unregisterMessageCatalogOwner(CANVAS_MESSAGE_CATALOG.owner);
 });
 it('中英文目录键一致、占位符一致，英文里没有中文', () => {
   const keys = Object.keys(CANVAS_ZH_MESSAGES);

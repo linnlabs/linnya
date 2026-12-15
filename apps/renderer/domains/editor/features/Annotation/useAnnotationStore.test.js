@@ -195,4 +195,33 @@ describe('useAnnotationStore document ownership', () => {
     expect(editor.state.doc.textContent).toContain('本地')
     expect(readAnnotationsFromDocument(editor.state.doc)[0].id).toBe('annotation-review')
   })
+
+  it('改到一半的批注草稿不写进文档，别处改正文或审阅回写批注时也不丢', async () => {
+    const editor = createEditor()
+    const store = reactive(useAnnotationStore({ editor }))
+    const panelPositionManager = {
+      calculateInitialPositionCSS: () => ({ top: '0px', left: '0px' }),
+      handleOverlapsOnly: async () => false,
+      invalidateLayoutCacheForAnnotation: () => undefined,
+      recalculateAllPositions: async () => false,
+    }
+    store.initialize()
+    await startCreatingAnnotation({ blockId: 'root-1', annotationStore: store, panelPositionManager })
+    const annotationId = await confirmCreatingAnnotation({
+      blockId: 'root-1',
+      content: '原来的批注',
+      annotationStore: store,
+      panelPositionManager,
+    })
+
+    store.updateAnnotation(annotationId, { state: 'editing' })
+    store.updateAnnotation(annotationId, { draftContent: '改到一半' })
+    editor.view.dispatch(editor.state.tr.insertText('别处的修改', 2))
+
+    expect(store.getAnnotationById(annotationId)).toMatchObject({ state: 'editing', draftContent: '改到一半' })
+    expect(readAnnotationsFromDocument(editor.state.doc)[0]).toMatchObject({ content: '原来的批注' })
+    expect(JSON.stringify(editor.state.doc.toJSON())).not.toContain('改到一半')
+
+    store.cleanup()
+  })
 })

@@ -20,11 +20,12 @@ export {
 export type { SlidesPromptKey } from './agentIdentity';
 
 export {
+  isSlidesBackendFailureMessageKey,
+  SLIDES_BACKEND_FAILURE_MESSAGE_KEYS,
   SLIDES_IPC,
   SLIDES_IPC_CHANNELS,
   SLIDES_PUSH_CHANNELS,
   SLIDES_PUSH_EVENTS,
-  SLIDES_TEMPLATE_IMPORT_MAX_BYTES,
 } from './ipc';
 export type {
   BrushArtworkArcMark,
@@ -91,7 +92,9 @@ export type {
 } from './brushArtwork';
 export type {
   OperationResult,
+  SlidesBackendFailureMessageKey,
   SlidesIpcChannel,
+  SlidesIpcFailureKind,
   SlidesPushChannel,
 } from './ipc';
 export type {
@@ -444,10 +447,6 @@ export type {
 export type {
   ThemeSpec,
 } from './visual';
-export type {
-  TemplateSpec,
-  TemplateSummary,
-} from './templateSpec';
 export type {
   CustomSlideLayout,
   RenderSlideSizeInches,

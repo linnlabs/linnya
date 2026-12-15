@@ -59,8 +59,18 @@
 }
 
 .conversation-image-draft-item__status.is-error {
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--color-error-text);
   background: color-mix(in srgb, var(--color-error-bg) 90%, var(--color-bg-surface));
+  border-radius: var(--radius-md);
+}
+
+.conversation-image-draft-item__status.is-error svg {
+  width: var(--space-5);
+  height: var(--space-5);
 }
 
 .conversation-image-draft-item__remove,

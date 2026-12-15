@@ -1,10 +1,12 @@
 import type { PresentationRenderModel } from '@plugin/slides/shared/renderModel';
+import type { SlidesBackendFailureMessageRef } from '../../../shared/backendFailureMessages';
 
 export interface PresentationPreviewState {
   readonly model: PresentationRenderModel | null;
   readonly bitmap: ImageBitmap | null;
   readonly pageIndex: number;
   readonly phase: 'loading' | 'ready' | 'failed' | 'empty';
+  readonly failureMessage?: SlidesBackendFailureMessageRef;
 }
 
 /** Host 预览里已经显示的封面图；字段与通用预览结果的 image 一致。 */

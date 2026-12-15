@@ -148,6 +148,8 @@ const readonlyNodes: Record<string, NodeSpec> = {
       width: { default: null },
       height: { default: null },
       assetId: { default: null, validate: 'string|null' },
+      linkHref: { default: null, validate: 'string|null' },
+      linkTitle: { default: null, validate: 'string|null' },
     },
     toDOM: node => {
       const attrs: Record<string, unknown> = {
@@ -158,6 +160,8 @@ const readonlyNodes: Record<string, NodeSpec> = {
         height: node.attrs.height,
       };
       if (typeof node.attrs.assetId === 'string') attrs['data-asset-id'] = node.attrs.assetId;
+      if (typeof node.attrs.linkHref === 'string') attrs['data-link-href'] = node.attrs.linkHref;
+      if (typeof node.attrs.linkTitle === 'string') attrs['data-link-title'] = node.attrs.linkTitle;
       return ['img', attrs];
     },
   },
@@ -275,7 +279,6 @@ const readonlyMarks: Record<string, MarkSpec> = {
         : ['span', {}, 0],
   },
   bold: { toDOM: () => ['strong', {}, 0] },
-  code: { excludes: '_', toDOM: () => ['code', {}, 0] },
   italic: { toDOM: () => ['em', {}, 0] },
   strike: { toDOM: () => ['s', {}, 0] },
   underline: { toDOM: () => ['u', {}, 0] },
@@ -295,6 +298,8 @@ const readonlyMarks: Record<string, MarkSpec> = {
           ]
         : ['mark', {}, 0],
   },
+  // 与 createMarkdownDocumentExtensions 中 priority: 50 的 code 保持同序，确保只读 DOM 嵌套与完整 schema 一致。
+  code: { excludes: 'code', toDOM: () => ['code', {}, 0] },
 };
 
 /**

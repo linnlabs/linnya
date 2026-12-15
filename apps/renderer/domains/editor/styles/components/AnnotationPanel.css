@@ -13,14 +13,18 @@
  * 批注面板容器 (.annotation-panel)
  * 作用：定义面板的基础视觉外观 - Notion卡片风格
  */
-.annotation-panel {
+/* 列面板与段落卡片里的 AI 按钮用同一个强调色。 */
+.annotation-panel,
+.annotation-popover {
   --annotation-ai-action-color: color-mix(in srgb, var(--color-info-text) 70%, var(--color-error));
+}
 
+.annotation-panel {
   position: absolute;
   z-index: 1000;
   display: none;
   box-sizing: border-box;
-  width: 250px;
+  /* 宽度由列组件按窗格宽度分档后内联给出（不按视口媒体查询），与“放不放得下这一列”的判断一致。 */
   max-height: none;
   overflow: visible;
   opacity: 0;
@@ -76,7 +80,8 @@
   font-size: var(--font-size-caption);                                 /* 更小的字体，从13px减少到11px */
 }
 
-.annotation-panel .ai-tag-chip {
+.annotation-panel .ai-tag-chip,
+.annotation-popover .ai-tag-chip {
   height: 16px;
   font-size: var(--font-size-caption);
 }
@@ -123,23 +128,30 @@
  * - 隐藏时间戳
  * - 显示操作按钮
  */
-.annotation-panel:hover .annotation-time {
+.annotation-panel:hover .annotation-time,
+.annotation-popover__item:hover .annotation-time {
   opacity: 0;
 }
 
-.annotation-panel:hover .annotation-icon-buttons {
+/* 列里悬停整张面板显示操作；卡片里一段有多条，只显示鼠标所在那一条的操作。 */
+.annotation-panel:hover .annotation-icon-buttons,
+.annotation-popover__item:hover .annotation-icon-buttons {
   opacity: 1;
   pointer-events: auto; /* 显示时允许点击 */
 }
 
 /* 编辑和新建状态下按钮始终可见，时间隐藏 */
 .annotation-panel.is-editing .annotation-time,
-.annotation-panel.is-creating .annotation-time {
+.annotation-panel.is-creating .annotation-time,
+.annotation-popover__item.is-editing .annotation-time,
+.annotation-popover__item.is-creating .annotation-time {
   opacity: 0;
 }
 
 .annotation-panel.is-editing .annotation-icon-buttons,
-.annotation-panel.is-creating .annotation-icon-buttons {
+.annotation-panel.is-creating .annotation-icon-buttons,
+.annotation-popover__item.is-editing .annotation-icon-buttons,
+.annotation-popover__item.is-creating .annotation-icon-buttons {
   opacity: 1;
   pointer-events: auto;
 }
@@ -185,14 +197,16 @@
 /* 
  * 已解决状态下的面板内容区域
  */
-.annotation-panel.is-resolved .annotation-content {
+.annotation-panel.is-resolved .annotation-content,
+.annotation-popover__item.is-resolved {
   opacity: 0.7;                                    /* 降低透明度 */
 }
 
 /* 
  * 已解决状态下的批注文本
  */
-.annotation-panel.is-resolved .annotation-text {
+.annotation-panel.is-resolved .annotation-text,
+.annotation-popover__item.is-resolved .annotation-text {
   color: var(--annotation-panel-resolved-text-color); /* 较浅的文本颜色 */
 }
 
@@ -498,14 +512,25 @@
   gap: var(--space-1);                                         /* 作者名称和标记间的间距 */
 }
 
-@media (max-width: 1200px) {
-  .annotation-panel {
-    width: 230px;
-  }
+
+/* ============================================= */
+/* == 13. 段落批注卡片 (Annotation Popover) == */
+/* ============================================= */
+
+/*
+ * 窗格放不下批注列时，点段落图标弹出的卡片（AnnotationPopover）。
+ * 定位、层级、阴影与进出场来自 DropdownPanel；这里只给卡片尺寸、底色和条目分隔。
+ * 用浮起的底色、不加边框，与浮在正文之上的其他面板一致；内容超出时在卡片内滚动。
+ */
+.linnya-dropdown-panel.annotation-popover {
+  width: 280px;
+  max-height: 360px;
+  padding: var(--space-3);
+  background-color: var(--color-bg-elevated);
 }
 
-@media (max-width: 1024px) {
-  .annotation-panel {
-    width: 210px;
-  }
+.annotation-popover__item + .annotation-popover__item {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 0.5px solid var(--annotation-panel-border);
 }
