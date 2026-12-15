@@ -2,7 +2,14 @@ import type { BaseStrandedTasks } from './columnOperations';
 import type { BaseColumnTypeId } from './columnTypes';
 
 // 文件列从 CSV 建出来时只记路径；这些路径在用户确认前显示“等你确认”，不会自动去查。
-export const CSV_CREATE_TYPES = ['text', 'number', 'date', 'select', 'multi_select', 'file'] as const;
+export const CSV_CREATE_TYPES = [
+  'text',
+  'number',
+  'date',
+  'select',
+  'multi_select',
+  'file',
+] as const;
 export type BaseCsvCreateType = (typeof CSV_CREATE_TYPES)[number];
 /**
  * 映射到百分比列的 CSV 列里，不带 % 的数怎么读：`percent` 是 25 即 25%，`fraction` 是 0.25 即 25%。
@@ -11,12 +18,21 @@ export type BaseCsvCreateType = (typeof CSV_CREATE_TYPES)[number];
 export const CSV_PERCENT_READINGS = ['percent', 'fraction'] as const;
 export type BaseCsvPercentReading = (typeof CSV_PERCENT_READINGS)[number];
 export interface BaseCsvMapping {
+  readonly skipInvalidRows?: boolean;
   readonly match?: string;
   readonly fields?: Readonly<Record<string, string | null>>;
   readonly createTypes?: Readonly<Record<string, BaseCsvCreateType>>;
   readonly percentPlain?: Readonly<Record<string, BaseCsvPercentReading>>;
 }
-export interface BaseCsvSkippedRow { readonly row: number; readonly reason: string }
+export interface BaseCsvSkippedRow {
+  readonly row: number;
+  readonly reason: string;
+  readonly matchValue?: string | number;
+}
+export interface BaseCsvIssue extends BaseCsvSkippedRow {
+  readonly column: string;
+  readonly code?: string;
+}
 export interface BaseCsvPreview {
   readonly strandedTasks?: BaseStrandedTasks;
   readonly targets: readonly { fieldId: string; label: string; type: BaseColumnTypeId }[];
@@ -35,10 +51,16 @@ export interface BaseCsvPreview {
   readonly createdCount?: number;
   readonly updatedCount?: number;
   readonly conflictCount?: number;
-  readonly issues: readonly { code?: string; row: number; column: string; reason: string }[];
+  readonly matchedCount?: number;
+  readonly changedCount?: number;
+  readonly approvalRequiredCount?: number;
+  readonly userOverwritesTotal?: number;
+  readonly userOverwritesTruncated?: boolean;
+  readonly userOverwrites?: readonly { row: number; matchValue: string | number; column: string }[];
+  readonly skippedCells?: readonly BaseCsvIssue[];
+  readonly issues: readonly BaseCsvIssue[];
 }
 export interface BaseCsvImportRequest extends BaseCsvMapping {
-  readonly skipInvalidRows?: boolean;
   readonly containerId: string;
   readonly text: string;
   /** 同一表内同一键只能用于相同文件及映射；断点按已提交的数据行数计。 */

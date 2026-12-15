@@ -4,10 +4,9 @@ import type { AgentWritePlan } from '../tasks/functions/taskRules';
 import type { BaseLayout } from '../baseDocument/layout';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { scanRecords } from '../rowWindow/scanRecords';
-import { taskBindings } from '../tasks/functions/resolveTaskBindings';
-import { guardAgentChange, writeAgentPlans } from './agentGuard';
+import { writeAgentPlans } from './agentGuard';
 import { atomicRowLimit } from './batch';
-import { createChangePreparation, InputFailure, resolveColumn } from './prepareChange';
+import { InputFailure, resolveColumn } from './prepareChange';
 import { writeFailureMessage } from './writeFailureMessage';
 
 type Runtime = ReturnType<BaseRowsFor>;
@@ -35,13 +34,12 @@ export function matchingColumn(layout: BaseLayout, key: string) {
 }
 
 /** 按整张表的活动行匹配，不取视图的筛选、标题或显示文字。一次只读匹配列，保留输入涉及的行。 */
-export function prepareMatchedRows(
+export function matchByIndex(
   runtime: Runtime,
   table: string,
   layout: BaseLayout,
   field: string,
-  keys: readonly unknown[],
-  conversationId: string | undefined
+  keys: readonly unknown[]
 ) {
   const { records } = runtime.access;
   const unique = layout.columns.find(c => c.columnId === field)?.unique;
@@ -69,7 +67,7 @@ export function prepareMatchedRows(
   // 未设置唯一的旧文本列继续按原文匹配，保留一键多行的歧义报告。
   if (!indexed) {
     const where =
-      first.size === 1 && typeof keys[0] === 'string'
+      keys.length === 1 && typeof keys[0] === 'string'
         ? [{ fieldId: field, kind: 'equals' as const, value: keys[0] }]
         : undefined;
     for (const row of scanRecords(
@@ -84,9 +82,7 @@ export function prepareMatchedRows(
       matches.set(value, found);
     }
   }
-  const bindings = taskBindings(layout);
-  const prepare = createChangePreparation(runtime, table, layout);
-  return (cells: Readonly<Record<string, unknown>>, index: number) => {
+  return (index: number) => {
     const key = normalized[index];
     if (typeof key !== 'string' || !key.trim())
       throw new MatchFailure('invalid_match_value', '匹配列必须填写非空值。', field);
@@ -109,17 +105,7 @@ export function prepareMatchedRows(
       );
     }
     const hit = hits[0];
-    const change = prepare(
-      hit ? { op: 'set', rowId: hit.id, revision: hit.revision, cells } : { op: 'add', cells }
-    );
-    return guardAgentChange(
-      change,
-      layout,
-      bindings,
-      hit ? records.read(hit.id) : null,
-      conversationId,
-      runtime
-    );
+    return hit ? records.read(hit.id) : null;
   };
 }
 
@@ -160,5 +146,9 @@ export function commitMatchedRows(
       })
     );
   }
-  return receipts;
+  // 预检只能比较输入值，正式回执以宿主提交后的版本为准（包括宿主规范化后的值）。
+  const changedCount = receipts.filter(
+    (item, i) => item.op === 'set' && item.revision !== changes[i].change.expectedRevision
+  ).length;
+  return { receipts, changedCount };
 }

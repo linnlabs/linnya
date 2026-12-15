@@ -7,7 +7,7 @@ import {
   type BaseAgentLockReason,
 } from '../../../shared/features/agentAccess/columnAccess';
 import type { BaseColumn, BaseLayout } from '../baseDocument/layout';
-import type { TaskBindings } from '../tasks/functions/resolveTaskBindings';
+import type { TaskBindings, TaskFailure } from '../tasks/functions/resolveTaskBindings';
 import {
   guardAgentWrite,
   providedCell,
@@ -40,7 +40,8 @@ export function guardAgentChange(
   bindings: TaskBindings | null,
   current: SemanticRecord | null,
   conversationId: string | undefined,
-  context: ReturnType<BaseRowsFor>
+  context: ReturnType<BaseRowsFor>,
+  onProtectedCell?: (issue: TaskFailure) => void
 ): AgentWritePlan {
   const generated = layout.columns.find(
     column =>
@@ -65,6 +66,7 @@ export function guardAgentChange(
         (row, owner) => describeClaim(context.db, context.projectId, row, owner),
         {
           gated: !!bindings.roles.acceptance,
+          onProtectedCell,
           lines: (row, owner) => ({
             holder:
               createHolderReader(context.db, row.containerId)(row.id, owner)?.line ?? mainLine,

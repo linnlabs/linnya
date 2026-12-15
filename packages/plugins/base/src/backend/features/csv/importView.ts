@@ -1,8 +1,8 @@
+import { skippedRow, syncReceipt } from '../../../shared/features/csv/messages';
 import { taskWriteSummary } from '../tasks/strandedTasks';
 import { strandedTasksSchema } from '../../../shared/features/tasks/messages';
-import { uniqueIssues } from '../recordWrites/uniqueConflicts';
-import type { AgentWritePlan } from '../tasks/functions/taskRules';
-import { commitMatchedRows, matchingColumn, prepareMatchedRows } from '../recordWrites/matchRows';
+import { preflightRows, sampleLimit, type SyncInput } from '../recordWrites/preflightRows';
+import { commitMatchedRows, matchingColumn } from '../recordWrites/matchRows';
 import { createHash } from 'node:crypto';
 import { errorToString } from '@linnya/foundation';
 import { z } from 'zod';
@@ -160,7 +160,6 @@ function matchCsv(
   table: string,
   layout: BaseLayout,
   planned: ReturnType<typeof planCsvColumns>,
-  names: string[],
   rows: string[][],
   decode: ReturnType<typeof csvDecoder>,
   mapping: BaseCsvMapping,
@@ -168,89 +167,41 @@ function matchCsv(
 ) {
   const field =
     mapping.match === undefined ? undefined : matchingColumn(layout, mapping.match).columnId;
-  if (!field && !planned.some(item => item.column?.unique)) return;
-  const columns = planned.map(plan => (plan.match && plan.column ? plan.column : null));
-  const keyIndex = columns.findIndex(column => column?.columnId === field);
+  const atomic = !!field || planned.some(item => item.column?.unique);
+  // 追加到带验收的任务表也可能只跳过状态格，仍沿用普通追加的分段与断点。
+  if (!atomic && !(agent && taskBindings(layout)?.roles.acceptance)) return;
+  const keyIndex = planned.findIndex(item => item.match?.columnId === field);
   if (field && keyIndex < 0)
     throw new InputFailure('invalid_match_column', 'CSV 必须包含并映射指定的匹配列。', field);
-  const issues: BaseCsvPreview['issues'][number][] = [
-    ...csvCellIssues(rows, planned, decode, mapping.percentPlain),
-  ];
-  const bad = new Set(issues.map(issue => issue.row));
-  // 匹配使用解码后的数值与时刻。无效格沿用逐格问题，不参与键冲突统计。
-  const keyColumn = columns[keyIndex];
-  const prepare =
-    field && keyColumn
-      ? prepareMatchedRows(
-          runtime,
-          table,
-          layout,
-          field,
-          rows.map((row, i) =>
-            bad.has(i + 2)
-              ? null
-              : decode(keyColumn, row[keyIndex], mapping.percentPlain?.[names[keyIndex]])
-          ),
-          agent?.conversationId
-        )
-      : undefined;
-  const convert = createChangePreparation(runtime, table, layout);
-  const bindings =
-    !prepare && agent ? taskBindings(layout) : null;
-  const valid: { row: number; plan: AgentWritePlan }[] = [];
-  for (const [i, row] of rows.entries()) {
-    if (bad.has(i + 2)) continue;
-    try {
-      const item = csvRowItem(columns, names, row, decode, mapping.percentPlain);
-      if (prepare) valid.push({ row: i + 2, plan: prepare(item.cells, i) });
-      else {
-        const change = convert(item);
-        const plan = agent
-          ? guardAgentChange(change, layout, bindings, null, agent.conversationId, runtime)
-          : { change };
-        valid.push({ row: i + 2, plan });
+  const columnNames = new Map<string, string>();
+  for (const { column, name } of planned) if (column) columnNames.set(column.columnId, name);
+  const inputs = rows.map((row, i) => {
+    const input: SyncInput = {
+      row: i + 2,
+      cells: {},
+      errors: [],
+      ...(field && { matchValue: row[keyIndex] }),
+    };
+    for (const [j, { column, name, proposed }] of planned.entries()) {
+      if (!column) continue;
+      try {
+        const value = decode(column, row[j], mapping.percentPlain?.[name]);
+        if (proposed) input.hasNewValue ||= value !== null;
+        else input.cells[column.columnId] = { value };
+      } catch (error) {
+        input.errors.push(new InputFailure('invalid_cell', errorToString(error), column.columnId));
       }
-    } catch (error) {
-      if (!(error instanceof InputFailure || error instanceof TaskFailure)) throw error;
-      const j = columns.findIndex(column => column?.columnId === error.fieldId);
-      issues.push({
-        row: i + 2,
-        column: names[j < 0 ? keyIndex : j],
-        reason: error.message,
-        code: error.code,
-      });
     }
-  }
-  const conflicts = uniqueIssues(
-    runtime,
-    table,
-    layout,
-    valid.map(item => item.plan.change),
-    field
-  );
-  const skipped = new Set(conflicts.map(c => c.index));
-  for (const issue of conflicts) {
-    const j = columns.findIndex(col => col?.columnId === issue.fieldId);
-    const reason =
-      issue.conflictIndex === undefined
-        ? issue.message
-        : `该值与 CSV 第 ${valid[issue.conflictIndex].row} 行重复，此列不允许重复。`;
-    issues.push({ row: valid[issue.index].row, column: names[j], reason, code: 'unique_conflict' });
-  }
-  const accepted = valid.filter((_, i) => !skipped.has(i));
-  // 被跳过的冲突行不能进入成功提示，预检与正式导入共用同一份选行结果。
-  const summary = taskWriteSummary(runtime.db, table);
-  for (const item of accepted) summary.add(item.plan);
-  const createdCount = accepted.filter(item => item.plan.change.kind === 'create').length;
+    return input;
+  });
   return {
-    valid: accepted,
-    notices: summary.fields(),
-    issues: issues.sort((a, b) => a.row - b.row),
-    counts: {
-      createdCount,
-      updatedCount: accepted.length - createdCount,
-      conflictCount: rows.length - accepted.length,
-    },
+    atomic,
+    ...preflightRows(runtime, table, layout, inputs, {
+      field,
+      agent,
+      columnNames,
+      skipInvalidRows: mapping.skipInvalidRows,
+    }),
   };
 }
 
@@ -276,7 +227,7 @@ export function previewCsv(
   const decode = csvDecoder(db, project, runtime.access);
   const plain = plainPercentCells(rows, planned);
   const summary = taskWriteSummary(db, table);
-  const matched = matchCsv(runtime, table, layout, planned, names, rows, decode, mapping, agent);
+  const matched = matchCsv(runtime, table, layout, planned, rows, decode, mapping, agent);
   let invalidCells = 0;
   const issues: BaseCsvPreview['issues'][number][] = [];
   // 还没选读法的百分比格子按小数试读：两种读法下能不能读成数是一样的，不算有错。
@@ -294,7 +245,7 @@ export function previewCsv(
       summary
     )) {
     invalidCells++;
-    if (issues.length < 20) issues.push(issue);
+    if (issues.length < sampleLimit) issues.push(issue);
   }
   return {
     revision: layout.revision,
@@ -408,7 +359,7 @@ export async function importCsv(
     // 首次严格导入先校验文件；零行失败时表结构与幂等键均保持原样。
     const decode = csvDecoder(db, project, runtime.access);
     const summary = taskWriteSummary(db, table);
-    const matched = matchCsv(runtime, table, layout, columns, names, rows, decode, req, cli);
+    const matched = matchCsv(runtime, table, layout, columns, rows, decode, req, cli);
     for (const issue of matched?.issues ??
       csvRowIssues(
         runtime,
@@ -437,7 +388,12 @@ export async function importCsv(
       const last = skipped[skipped.length - 1];
       if (last?.row === issue.row)
         skipped[skipped.length - 1] = { row: issue.row, reason: `${last.reason}；${reason}` };
-      else skipped.push({ row: issue.row, reason });
+      else
+        skipped.push({
+          row: issue.row,
+          reason,
+          ...('matchValue' in issue && { matchValue: issue.matchValue }),
+        });
     }
     // 任务规则的问题排在格子问题之后检查，按行号排回去。
     skipped.sort((a, b) => a.row - b.row);
@@ -459,7 +415,7 @@ export async function importCsv(
       return result.result.columnId;
     });
     if (!ids.some(Boolean)) throw new Error('请至少选择一列进行导入。');
-    if (matched) {
+    if (matched?.atomic) {
       let plan = matched;
       if (version !== revision) {
         // 创建列会给选项分配新 ID，重新走正式列解析。建列和记录写入共用外层事务。
@@ -467,7 +423,7 @@ export async function importCsv(
         const mapped = planCsvColumns(current, names, rows, {
           fields: Object.fromEntries(names.map((name, i) => [name, ids[i]])),
         });
-        const final = matchCsv(runtime, table, current, mapped, names, rows, decode, req, cli);
+        const final = matchCsv(runtime, table, current, mapped, rows, decode, req, cli);
         if (
           !final ||
           final.valid.some((item, i) => item.row !== matched.valid[i]?.row) ||
@@ -476,7 +432,7 @@ export async function importCsv(
           throw new InputFailure('invalid_cell', '新建列的值与预检结果不一致，请重新预检。');
         plan = final;
       }
-      const written = commitMatchedRows(
+      const { receipts: written, changedCount } = commitMatchedRows(
         runtime,
         table,
         plan.valid.map(item => item.plan),
@@ -485,7 +441,13 @@ export async function importCsv(
       const created = written.flatMap((item, i) =>
         item.op === 'add' ? [{ row: plan.valid[i].row, id: item.id }] : []
       );
-      const mapping = JSON.stringify({ ids, skipped, ...plan.counts, ...plan.notices });
+      const mapping = JSON.stringify({
+        ids,
+        skipped,
+        ...plan.counts,
+        ...(req.match && { changedCount }),
+        ...plan.notices,
+      });
       db.prepare('INSERT INTO base_csv_imports VALUES (?,?,?,?,?)').run(
         table,
         key,
@@ -497,9 +459,16 @@ export async function importCsv(
     }
     // 跳过清单随首次映射保存，断点重试时之前的坏行不会因选项变化而挤占偏移。
     // 续传与重放沿用首次预检的整份文件行数，不能只统计最后一个分段。
-    const notices = summary.fields();
+    const notices = matched
+      ? {
+          ...matched.notices,
+          conflictCount: matched.counts.conflictCount,
+          approvalRequiredCount: matched.counts.approvalRequiredCount,
+          skippedCells: matched.counts.skippedCells,
+        }
+      : summary.fields();
     const mapping = JSON.stringify(
-      req.skipInvalidRows || notices.strandedTasks ? { ids, skipped, ...notices } : ids
+      matched || req.skipInvalidRows || notices.strandedTasks ? { ids, skipped, ...notices } : ids
     );
     db.prepare('INSERT INTO base_csv_imports VALUES (?,?,?,?,0)').run(table, key, digest, mapping);
     return { mapping, committed: 0 };
@@ -509,13 +478,12 @@ export async function importCsv(
   const stored = z
     .union([
       idList.transform(ids => ({ ids, skipped: [] })),
-      z.object({
+      syncReceipt.extend({
         ids: idList,
-        skipped: z.array(z.object({ row: z.int(), reason: z.string() })),
+        skipped: z.array(skippedRow),
         strandedTasks: strandedTasksSchema.optional(),
         createdCount: z.int().optional(),
         updatedCount: z.int().optional(),
-        conflictCount: z.int().optional(),
       }),
     ])
     .parse(JSON.parse(state.mapping));
@@ -529,6 +497,10 @@ export async function importCsv(
       ...counts,
       ...state.created,
     };
+  // 续传按首次映射排除受保护的状态格，避免把原 CSV 中的完成状态再次交给写入端口。
+  const partial = new Map(
+    'skippedCells' in counts ? counts.skippedCells?.map(cell => [cell.row, cell.column]) : []
+  );
   const omitted = new Set(skipped.map(issue => issue.row));
   const valid = rows
     .map((cells, i) => ({ cells, row: i + 2 }))
@@ -552,7 +524,12 @@ export async function importCsv(
   try {
     const items = valid.slice(committed).map(entry => {
       failedRow = entry.row;
-      return csvRowItem(columns, names, entry.cells, decode, req.percentPlain);
+      const omittedColumn = partial.get(entry.row);
+      const selected =
+        omittedColumn === undefined
+          ? columns
+          : columns.map((col, j) => (names[j] === omittedColumn ? null : col));
+      return csvRowItem(selected, names, entry.cells, decode, req.percentPlain);
     });
     const result = await writeRowBatch(runtime, table, items, 'chunked', signal, cli, {
       db,

@@ -583,7 +583,7 @@ it('preserves the holder within doing, releases on pause and protects gated comp
   expect(
     previewCsv(p.db, p.projectId, runtime, table, text, { match: '提纲' }, agent)
   ).toMatchObject({
-    conflictCount: 2,
+    conflictCount: 0, approvalRequiredCount: 2,
     strandedTasks: { doing: 0, review: 1 },
     issues: [
       { row: 2, reason: expect.stringContaining('验收列') },

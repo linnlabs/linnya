@@ -231,16 +231,16 @@ export function providedCell(change: SemanticRecordChange, columnId: string) {
  * 把外部台账同步进来时，每行会带上全部列，其中大多没变。别的对话领着的行、人已点过通过的行，
  * 值没变的格子不算 Agent 改动：既不能让整批失败，也不能把人写的来源换成 Agent，所以直接从这次写入里去掉。
  */
-function withoutUnchangedCells(
+export function withoutUnchangedCells(
   change: Extract<SemanticRecordChange, { kind: 'create' | 'set' }>,
   current: SemanticRecord | null,
-  columnIds: readonly string[]
+  columnIds?: readonly string[]
 ) {
   if (change.kind === 'create' || !current) return change;
   const cells = Object.fromEntries(
     Object.entries(change.cells).filter(
       ([id, cell]) =>
-        !columnIds.includes(id) ||
+        (columnIds && !columnIds.includes(id)) ||
         !isDeepStrictEqual(cell?.value ?? null, current.values[id] ?? null)
     )
   );
@@ -279,6 +279,7 @@ export function guardAgentWrite(
   describe: (row: SemanticRecord, owner: string) => string,
   statusContext: {
     gated: boolean;
+    onProtectedCell?: (issue: TaskFailure) => void;
     lines(row: SemanticRecord, owner: string): { holder: string; caller: string };
   }
 ): AgentWritePlan {
@@ -290,9 +291,8 @@ export function guardAgentWrite(
     return { change: requested };
   }
   const status = bindings.status;
-  const approved =
-    statusContext.gated && !!current && categoryOf(bindings, current) === 'done';
-  const change = withoutUnchangedCells(
+  const approved = statusContext.gated && !!current && categoryOf(bindings, current) === 'done';
+  let change = withoutUnchangedCells(
     requested,
     current,
     claimedByOther
@@ -301,20 +301,48 @@ export function guardAgentWrite(
         ? [status.columnId]
         : []
   );
-  if (claimedByOther) {
-    const held = Object.entries(bindings.roles).find(
-      ([role, col]) =>
-        !ROLES_WRITABLE_WHILE_CLAIMED_BY_OTHER.some(open => open === role) &&
-        providedCell(change, col.columnId)
-    );
-    if (held)
-      throw new TaskFailure(
-        'already_claimed',
-        `${describe(current, current.claimedByConversationId)}领取期间仅可补充任务说明或修改普通列。请在领取结束后修改列“${held[1].label ?? held[1].columnId}”。`,
-        held[1].columnId
-      );
+  // 普通写入仍遇错即停。同步预检一次指出所有受保护的格，去掉它们后才能判断其余格能否写入。
+  function protect(fieldId: string, code: string, message: string) {
+    const issue = new TaskFailure(code, message, fieldId);
+    if (!statusContext.onProtectedCell) throw issue;
+    statusContext.onProtectedCell(issue);
+    const cells = { ...change.cells };
+    delete cells[fieldId];
+    change = { ...change, cells };
   }
-  if (!providedCell(change, status.columnId)) {
+  if (claimedByOther) {
+    let description: string | undefined;
+    for (const [role, col] of Object.entries(bindings.roles)) {
+      if (
+        ROLES_WRITABLE_WHILE_CLAIMED_BY_OTHER.some(open => open === role) ||
+        !providedCell(change, col.columnId)
+      )
+        continue;
+      description ??= describe(current, current.claimedByConversationId);
+      protect(
+        col.columnId,
+        'already_claimed',
+        `${description}领取期间仅可补充任务说明或修改普通列。请在领取结束后修改列“${col.label ?? col.columnId}”。`
+      );
+    }
+  }
+  const explicit = providedCell(change, status.columnId);
+  const next = explicit
+    ? status.options?.find(o => o.id === change.cells[status.columnId]?.value)
+    : undefined;
+  if (explicit && !next)
+    throw new TaskFailure(
+      'task_action_required',
+      '任务状态不可清空，请选择一个状态。',
+      status.columnId
+    );
+  if (next?.category === 'done' && statusContext.gated)
+    protect(
+      status.columnId,
+      'approval_required',
+      '本表设有验收列，仅用户可将任务改为已完成。请使用 task submit 交付后等待审核。'
+    );
+  if (!next || !providedCell(change, status.columnId)) {
     if (change.kind === 'set') return { change };
     return {
       change: {
@@ -323,20 +351,6 @@ export function guardAgentWrite(
       },
     };
   }
-  // 同步外部台账时，新增和更新都只陈述状态，不替实际执行人领取或交付。
-  const next = status.options?.find(o => o.id === change.cells[status.columnId]?.value);
-  if (!next)
-    throw new TaskFailure(
-      'task_action_required',
-      '任务状态不可清空，请选择一个状态。',
-      status.columnId
-    );
-  if (next.category === 'done' && statusContext.gated)
-    throw new TaskFailure(
-      'approval_required',
-      '本表设有验收列，仅用户可将任务改为已完成。请使用 task submit 交付后等待审核。',
-      status.columnId
-    );
   const assigneeColumn = bindings.roles.assignee;
   const plan: AgentWritePlan = {
     change,

@@ -40,7 +40,7 @@ export function lastPositionKey(records: SemanticRecordPort, containerId: string
   return last.rows[0]?.positionKey ?? '';
 }
 /** 记录位置键可由别的入口生成；任意已有键都可以在其后追加一段有序的十进制尾数。 */
-function appendPositions(records: SemanticRecordPort, containerId: string) {
+export function appendPositions(records: SemanticRecordPort, containerId: string) {
   let tail: string | undefined,
     explicitMax = '';
   return (explicit?: string) => {
@@ -84,6 +84,19 @@ export function resolveColumn(layout: BaseLayout, key: string) {
     key
   );
 }
+export function createCellPreparation(runtime: Runtime, layout: BaseLayout) {
+  // 每批用同一份字段选项解析所有输入，避免每一格都向宿主重新读取定义。
+  const contexts = new Map<string, ReturnType<typeof columnContext>>();
+  return (key: string, value: unknown) => {
+    const col = resolveColumn(layout, key);
+    const field = col.columnId;
+    const context = contexts.get(field) ?? columnContext(runtime.access, col);
+    contexts.set(field, context);
+    const result = baseColumnTypes[col.type].parse(value, context);
+    if (!result.ok) throw new InputFailure('invalid_cell', result.message, field);
+    return [field, { value: result.value }] as const;
+  };
+}
 export function createChangePreparation(
   runtime: Runtime,
   table: string,
@@ -92,14 +105,16 @@ export function createChangePreparation(
   onClaimEnd?: (row: SemanticRecord, columnId: string) => void
 ) {
   const position = appendPositions(runtime.access.records, table);
-  // 每批用同一份字段选项解析所有输入，避免每一格都向宿主重新读取定义。
-  const contexts = new Map<string, ReturnType<typeof columnContext>>();
+  const prepareCell = createCellPreparation(runtime, layout);
   return (raw: unknown): SemanticRecordChange => {
     const parsed = operation.safeParse(raw);
     if (!parsed.success) {
       // 判别键不匹配时 schema 没有分支详情，直接从命令定义列出允许的操作。
       if (parsed.error.issues.some(issue => issue.path[0] === 'op'))
-        throw new InputFailure('invalid_input', `op 只能是 ${operation.options.map(o => o.shape.op.value).join('、')}。`);
+        throw new InputFailure(
+          'invalid_input',
+          `op 只能是 ${operation.options.map(o => o.shape.op.value).join('、')}。`
+        );
       throw parsed.error;
     }
     const item = parsed.data;
@@ -126,15 +141,7 @@ export function createChangePreparation(
           positionKey: position(item.positionKey),
         };
     }
-    const entries = Object.entries(item.cells).map(([key, value]) => {
-      const col = resolveColumn(layout, key);
-      const field = col.columnId;
-      const context = contexts.get(field) ?? columnContext(runtime.access, col);
-      contexts.set(field, context);
-      const result = baseColumnTypes[col.type].parse(value, context);
-      if (!result.ok) throw new InputFailure('invalid_cell', result.message, field);
-      return [field, { value: result.value }] as const;
-    });
+    const entries = Object.entries(item.cells).map(([key, value]) => prepareCell(key, value));
     const writes = Object.fromEntries(entries);
     if (runtime.projectTasks && row?.claimedByConversationId) {
       const values = Object.fromEntries(entries.map(([id, cell]) => [id, cell.value]));

@@ -63,6 +63,7 @@ export function parseBaseCommand(argv: readonly string[]) {
       if (action === 'preview')
         return {
           kind: 'csvPreview',
+          skipInvalidRows:values['skip-invalid'],
           match: values.match,
           table,
           file: input,

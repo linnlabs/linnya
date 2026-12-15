@@ -108,13 +108,23 @@ it('previews the same matched CSV updates, inserts and conflicts as strict and s
   expect(p.layout().revision).toBe(revision);
   expect(p.records.read(id)?.revision).toBe(1);
   const result = await command([...load, '--skip-invalid']);
-  expect(result).toMatchObject({
-    ...counts,
-    committed: 2,
-    created: [{ row: 3 }],
-    skipped: [{ row: 4 }, { row: 5 }, { row: 6 }, { row: 7 }],
-  });
-  expect(await command([...load, '--skip-invalid'])).toMatchObject({ ...counts, committed: 2 });
+  const partial = {
+    createdCount: 1,
+    updatedCount: 2,
+    conflictCount: 3,
+    committed: 3,
+    skipped: [
+      { row: 4, matchValue: '重复' },
+      { row: 6, matchValue: '无效' },
+      { row: 7, matchValue: '' },
+    ],
+    skippedCells: [{ row: 5, column: '交期', matchValue: '已领' }],
+  };
+  expect(result).toMatchObject({ ...partial, created: [{ row: 3 }] });
+  expect(await command([...load, '--skip-invalid'])).toMatchObject(partial);
+  const extra = p.layout().columns.find(c => c.label === '备注');
+  if (!extra) throw new Error('缺少导入时新建的备注列');
+  expect(p.records.read(held)?.values[extra.columnId]).toBe('丁');
   expect(p.records.read(id)).toMatchObject({ revision: 2, values: { [roles.due]: '2026-12-17' } });
   expect(await command(['read', 'find', table, '新增'])).toMatchObject({
     matches: [{ version: 1 }],
@@ -195,7 +205,7 @@ it('syncs five task states without taking ownership, repeats safely and rejects 
     交付环节,
   }));
   const existing = p.seed({ [roles.instructions]: rows[0].提纲, [roles.status]: p.doing });
-  const {id:gate} = p.acceptance();
+  const { id: gate } = p.acceptance();
   expect(await command(upsert, rows, 1)).toMatchObject({
     code: 'approval_required',
     committed: 0,
@@ -203,13 +213,22 @@ it('syncs five task states without taking ownership, repeats safely and rejects 
   });
   expect(records.count({ containerId: table }).total).toBe(1);
   expect(records.read(existing)?.values[roles.status]).toBe(p.doing);
-  expect(changeColumn(p.db,p.projectId,{kind:'remove',containerId:table,columnId:gate,expectedLayoutRevision:p.layout().revision})).toMatchObject({ ok: true });
+  expect(
+    changeColumn(p.db, p.projectId, {
+      kind: 'remove',
+      containerId: table,
+      columnId: gate,
+      expectedLayoutRevision: p.layout().revision,
+    })
+  ).toMatchObject({ ok: true });
   const keyed = [...upsert, '--idempotency-key', 'sync'];
   const first = await command(keyed, rows);
   const strandedTasks = {
     doing: 1,
     review: 1,
-    message: expect.stringContaining('执行任务前请使用 task claim 领取，完成后使用 task submit 交付'),
+    message: expect.stringContaining(
+      '执行任务前请使用 task claim 领取，完成后使用 task submit 交付'
+    ),
   };
   expect(first).toMatchObject({ createdCount: 4, updatedCount: 1, strandedTasks });
   expect(await command(keyed, rows)).toEqual(first);
@@ -336,4 +355,217 @@ it('reports only synced rows in add, matched CSV and replay, and restarts duplic
     claimedByConversationId: null,
     values: { [roles.status]: p.review },
   });
+});
+
+it('reports only changed user cells, keeps unchanged sources and replays the original sync summary', async ({
+  onTestFinished,
+}) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { table, roles, command } = p;
+  const id = p.seed({
+    [roles.instructions]: '外部1',
+    [roles.due]: '2026-01-01',
+    [roles.status]: p.todo,
+  });
+  const args = [table, '--file', 'conversation:/sync.csv', '--match', '提纲'];
+  await writeFile(join(p.directory, 'sync.csv'), '提纲,交期,交付环节\n外部1,2026-01-02,排队');
+  const load = [
+    'csv',
+    'import',
+    ...args,
+    '--revision',
+    String(p.layout().revision),
+    '--key',
+    'overwrite',
+  ];
+  const counts = {
+    matchedCount: 1,
+    changedCount: 1,
+    userOverwritesTotal: 1,
+    userOverwrites: [{ row: 2, matchValue: '外部1', column: '交期' }],
+  };
+  expect(await command(['csv', 'preview', ...args])).toMatchObject(counts);
+  const actor = {
+    kind: 'run',
+    runId: 'sync',
+    rootRunId: 'sync',
+    parentRunId: null,
+    conversationId: 'base-test',
+    toolCallId: 'import',
+  } as const;
+  expect(await command(load, undefined, 0, false, actor)).toMatchObject(counts);
+  expect(await command(load, undefined, 0, false, actor)).toMatchObject(counts);
+  expect(await command(['read', 'row', table, id, '--sources'])).toMatchObject({
+    sources: { [roles.instructions]: { kind: 'user' }, [roles.due]: { kind: 'run' } },
+  });
+  const upsert = ['write', 'upsert', table, '--key', '提纲', '--file', p.locator];
+  expect(await command(upsert, { 提纲: '外部1', 交期: '2026-01-02' })).toMatchObject({
+    matchedCount: 1,
+    updatedCount: 1,
+    changedCount: 0,
+    userOverwritesTotal: 0,
+  });
+  expect(await command(upsert, { 提纲: '外部1', 交付环节: '校稿' })).toMatchObject({
+    matchedCount: 1,
+    changedCount: 1,
+    userOverwrites: [{ row: 1, matchValue: '外部1', column: '交付环节' }],
+  });
+});
+
+it('skips only protected task cells, leaves blocked-only rows intact and counts approval separately', async ({
+  onTestFinished,
+}) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { table, roles, records, command } = p;
+  p.acceptance();
+  const field = z
+    .object({ columnId: z.string() })
+    .parse(
+      await command(
+        ['structure', 'column-add', table, String(p.layout().revision), '--file', p.locator],
+        { name: '编号', type: 'text' }
+      )
+    ).columnId;
+  const [held, gated, only] = ['甲', '乙', '丙'].map(key =>
+    p.seed({ [field]: key, [roles.status]: p.todo })
+  );
+  expect(await p.cli(['task', 'claim', table, held, '1', 'busy'])).toMatchObject({ ok: true });
+  const args = [table, '--file', 'conversation:/sync.csv', '--match', '编号'];
+  await writeFile(
+    join(p.directory, 'sync.csv'),
+    '编号,交付环节,级别,提纲\n甲,排队,紧急,补充说明\n乙,定稿,,待审核\n丙,定稿,,\n丁,定稿,,新增'
+  );
+  const load = [
+    'csv',
+    'import',
+    ...args,
+    '--revision',
+    String(p.layout().revision),
+    '--key',
+    'partial',
+  ];
+  expect(await command(load, undefined, 1)).toMatchObject({ result: { committed: 0 } });
+  const result = {
+    matchedCount: 3,
+    changedCount: 2,
+    createdCount: 1,
+    conflictCount: 0,
+    approvalRequiredCount: 3,
+    skippedCells: expect.arrayContaining([
+      {
+        row: 2,
+        column: '交付环节',
+        matchValue: '甲',
+        reason: expect.any(String),
+        code: 'already_claimed',
+      },
+      {
+        row: 2,
+        column: '级别',
+        matchValue: '甲',
+        reason: expect.any(String),
+        code: 'already_claimed',
+      },
+      {
+        row: 3,
+        column: '交付环节',
+        matchValue: '乙',
+        reason: expect.any(String),
+        code: 'approval_required',
+      },
+      {
+        row: 5,
+        column: '交付环节',
+        matchValue: '丁',
+        reason: expect.any(String),
+        code: 'approval_required',
+      },
+    ]),
+  };
+  expect(await command(['csv', 'preview', ...args, '--skip-invalid'])).toMatchObject(result);
+  for (let i = 0; i < 2; i++)
+    expect(await command([...load, '--skip-invalid'])).toMatchObject({
+      ...result,
+      committed: 3,
+      skipped: [{ row: 4, matchValue: '丙' }],
+    });
+  expect(records.read(held)).toMatchObject({
+    claimedByConversationId: 'editor',
+    values: { [roles.status]: p.doing, [roles.instructions]: '补充说明' },
+  });
+  expect(records.read(held)?.values[roles.priority]).toBeUndefined();
+  expect(records.read(gated)?.values).toMatchObject({
+    [roles.status]: p.todo,
+    [roles.instructions]: '待审核',
+  });
+  expect(records.read(only)?.revision).toBe(1);
+  await writeFile(join(p.directory, 'sync.csv'), '提纲,交付环节\n续写,定稿\n,定稿');
+  const append = args.slice(0, 3);
+  expect(await command(['csv', 'preview', ...append])).toMatchObject({
+    approvalRequiredCount: 2,
+    conflictCount: 0,
+  });
+  expect(
+    await command([
+      'csv',
+      'import',
+      ...append,
+      '--revision',
+      String(p.layout().revision),
+      '--key',
+      'append',
+      '--skip-invalid',
+    ])
+  ).toMatchObject({
+    committed: 1,
+    skipped: [{ row: 3 }],
+    skippedCells: [{ row: 2, column: '交付环节' }],
+  });
+});
+
+it('reports all keyed input failures in input order with a bounded sample and writes nothing', async ({
+  onTestFinished,
+}) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { table, roles, command } = p;
+  const id = p.seed({ [roles.instructions]: '甲', [roles.status]: p.todo });
+  await p.cli(['task', 'claim', table, id, '1', 'claim']);
+  const args = ['write', 'upsert', table, '--key', '提纲', '--file', p.locator];
+  const items = [
+    { 提纲: '甲', 级别: '常规' },
+    { 提纲: '乙' },
+    { 提纲: '乙' },
+    { 提纲: '' },
+    { 提纲: '丙', 级别: '不存在', 交期: '错误日期' },
+    { 提纲: '丁' },
+  ];
+  expect(await command(args, items, 1)).toMatchObject({
+    committed: 0,
+    failedIndex: 0,
+    issuesTotal: 6,
+    issuesTruncated: false,
+    issues: [
+      { row: 1, code: 'already_claimed', matchValue: '甲' },
+      { row: 2, code: 'duplicate_match_value' },
+      { row: 3, code: 'duplicate_match_value' },
+      { row: 4, code: 'invalid_match_value' },
+      { row: 5, column: '级别' },
+      { row: 5, column: '交期' },
+    ],
+  });
+  expect(
+    await command(
+      args,
+      Array.from({ length: 23 }, () => ({ 提纲: '' })),
+      1
+    )
+  ).toMatchObject({
+    issuesTotal: 23,
+    issuesTruncated: true,
+    issues: expect.objectContaining({ length: 20 }),
+  });
+  expect(p.records.count({ containerId: table }).total).toBe(1);
 });

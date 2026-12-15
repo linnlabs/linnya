@@ -28,11 +28,37 @@ export const csvMessage = z.discriminatedUnion('op', [
     key: z.string().min(1).max(180),
     viewId: z.string().optional(),
   }),
-  container.extend({ op: z.enum(['cancel', 'status', 'release']), key: z.string().min(1).max(180) }),
+  container.extend({
+    op: z.enum(['cancel', 'status', 'release']),
+    key: z.string().min(1).max(180),
+  }),
   source.extend({ op: z.literal('preview') }),
   importRequest.extend({ op: z.literal('import') }),
 ]);
-export const csvPreview = z.object({
+export const skippedRow = z.object({
+  row: z.int(),
+  reason: z.string(),
+  matchValue: z.union([z.string(), z.number()]).optional(),
+});
+const csvIssue = skippedRow.extend({ column: z.string(), code: z.string().optional() });
+const cellLocation = z.object({
+  row: z.int(),
+  matchValue: z.union([z.string(), z.number()]),
+  column: z.string(),
+});
+// 旧幂等回执没有这几项，不根据已经改过的表反推当时的来源。
+export const syncReceipt = z.object({
+  conflictCount: z.int().optional(),
+  approvalRequiredCount: z.int().optional(),
+  skippedCells: z.array(csvIssue).optional(),
+  matchedCount: z.int().optional(),
+  changedCount: z.int().optional(),
+  userOverwritesTotal: z.int().optional(),
+  userOverwritesTruncated: z.boolean().optional(),
+  userOverwrites: z.array(cellLocation).optional(),
+});
+
+export const csvPreview = syncReceipt.extend({
   revision: z.number(),
   targets: z.array(
     z.object({ fieldId: z.string(), label: z.string(), type: z.enum(BASE_COLUMN_TYPE_IDS) })
@@ -49,26 +75,24 @@ export const csvPreview = z.object({
   ),
   sample: z.array(z.array(z.string())),
   invalidCells: z.number(),
-  conflictCount: z.int().optional(),
   updatedCount: z.int().optional(),
   createdCount: z.int().optional(),
-  issues: z.array(z.object({ code: z.string().optional(), row: z.number(), column: z.string(), reason: z.string() })),
+  issues: z.array(csvIssue),
 }) satisfies z.ZodType<BaseCsvPreview>;
 export const exportedCsv = z.object({
   fileName: z.string(),
   count: z.number(),
   unresolvedAssetIds: z.array(z.string()),
 });
-export const csvImportResult = z.object({
+export const csvImportResult = syncReceipt.extend({
   ok: z.boolean(),
   code: z.string().optional(),
-  conflictCount: z.int().optional(),
   updatedCount: z.int().optional(),
   createdCount: z.int().optional(),
   committed: z.number(),
   total: z.number(),
   message: z.string().optional(),
-  skipped: z.array(z.object({ row: z.int(), reason: z.string() })),
+  skipped: z.array(skippedRow),
   failedRow: z.number().nullable().optional(),
 });
 

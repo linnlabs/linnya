@@ -1,3 +1,4 @@
+import { issueSummary } from '../../../backend/features/recordWrites/preflightRows';
 import { upsertRows, upsertInput } from '../../../backend/features/recordWrites/upsert';
 import { createLinkedRow } from '../../../backend/features/rowWindow/createLinkedRow';
 import { isFindableColumn } from '../../../shared/definitions/columnTypes';
@@ -157,6 +158,7 @@ export async function executeBaseCommand(
         text,
         {
           match: command.match,
+          skipInvalidRows:command.skipInvalidRows,
           fields: command.fields,
           createTypes: command.createTypes,
           percentPlain: command.percentPlain,
@@ -167,8 +169,7 @@ export async function executeBaseCommand(
         ok: true as const,
         result: {
           ...preview,
-          issuesTotal: preview.invalidCells,
-          issuesTruncated: preview.issues.length < preview.invalidCells,
+          ...issueSummary(preview.issues, preview.invalidCells),
         },
       };
     }

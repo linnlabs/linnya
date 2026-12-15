@@ -1,6 +1,6 @@
-import { taskWriteSummary } from '../tasks/strandedTasks';
+import { syncReceipt } from '../../../shared/features/csv/messages';
+import { issueSummary, preflightRows, sampleLimit, type SyncInput } from './preflightRows';
 import { strandedTasksSchema } from '../../../shared/features/tasks/messages';
-import { uniqueIssues } from './uniqueConflicts';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { JsonValueSchema } from '@app/schemas';
@@ -8,8 +8,8 @@ import type { PluginMigrationDefinition } from '@plugin/backend/pluginMigration'
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
-import { commitMatchedRows, matchingColumn, MatchFailure, prepareMatchedRows } from './matchRows';
-import { InputFailure, resolveColumn } from './prepareChange';
+import { commitMatchedRows, matchingColumn, MatchFailure } from './matchRows';
+import { createCellPreparation, InputFailure } from './prepareChange';
 
 // 同一请求重试时，原先的新增已经变成一次匹配，不能拿第二次推导的 set 重放宿主的 create。
 export const upsertMigration: PluginMigrationDefinition = {
@@ -24,7 +24,7 @@ export const upsertMigration: PluginMigrationDefinition = {
 };
 const cells = z.record(z.string().min(1), JsonValueSchema);
 export const upsertInput = z.union([cells.transform(row => [row]), z.array(cells).min(1)]);
-const receipt = z.object({
+const receipt = syncReceipt.extend({
   strandedTasks: strandedTasksSchema.optional(),
   committed: z.int(),
   createdCount: z.int(),
@@ -48,7 +48,6 @@ export function upsertRows(
     createHash('sha256')
       .update(JSON.stringify([key, input]))
       .digest('hex');
-  let index: number | undefined;
   try {
     return createWorkspaceWriteTransaction(db, () => {
       if (intent) {
@@ -68,56 +67,58 @@ export function upsertRows(
       }
       const layout = runtime.layoutFor(table);
       const field = matchingColumn(layout, key).columnId;
+      const parse = createCellPreparation(runtime, layout);
       const rows = input.map((row, i) => {
-        index = i;
-        const entries = Object.entries(row).map(
-          ([name, value]) => [resolveColumn(layout, name).columnId, value] as const
-        );
-        const values = Object.fromEntries(entries);
-        if (Object.keys(values).length !== entries.length)
-          throw new InputFailure('invalid_cell', '不可同时使用列名和字段 ID 填写同一列。');
-        return values;
+        const item: SyncInput = { row: i + 1, cells: {}, errors: [] };
+        for (const [name, raw] of Object.entries(row)) {
+          try {
+            const [id, cell] = parse(name, raw);
+            if (id === field && (typeof raw === 'string' || typeof raw === 'number'))
+              item.matchValue = raw;
+            if (Object.prototype.hasOwnProperty.call(item.cells, id))
+              throw new InputFailure('invalid_cell', '不可同时使用列名和字段 ID 填写同一列。', id);
+            item.cells[id] = cell;
+          } catch (error) {
+            if (!(error instanceof InputFailure)) throw error;
+            item.errors.push(error);
+          }
+        }
+        return item;
       });
-      const prepare = prepareMatchedRows(
-        runtime,
-        table,
-        layout,
+      const check = preflightRows(runtime, table, layout, rows, {
         field,
-        rows.map(row => row[field]),
-        conversation
-      );
-      const changes = rows.map((row, i) => {
-        index = i;
-        return prepare(row, i);
+        agent: { conversationId: conversation },
+        columnNames: new Map(layout.columns.map(col => [col.columnId, col.label ?? col.columnId])),
       });
-      // 匹配键以外也可能写入唯一字段，失败时要能按输入行、列找到整批冲突。
-      const conflicts = uniqueIssues(
-        runtime,
-        table,
-        layout,
-        changes.map(plan => plan.change),
-        field
-      );
-      if (conflicts.length)
+      if (check.first) {
+        const { index, error } = check.first;
         return {
           ok: false as const,
-          code: 'unique_conflict',
+          code: error.code,
           committed: 0,
-          failedIndex: conflicts[0].index,
-          fieldId: conflicts[0].fieldId,
-          message: conflicts[0].message,
-          conflicts,
+          failedIndex: index,
+          fieldId: error.fieldId,
+          message: `第 ${index + 1} 项：${error.message}`,
+          ...issueSummary(check.issues),
+          conflictCount: check.counts.conflictCount,
+          approvalRequiredCount: check.counts.approvalRequiredCount,
+          ...(error instanceof MatchFailure &&
+            error.inputIndices && { inputIndices: error.inputIndices }),
+          ...(error instanceof MatchFailure && error.rowIds && { rowIds: error.rowIds }),
+          ...(check.conflicts.length && { conflicts: check.conflicts.slice(0, sampleLimit) }),
         };
-      index = undefined;
-      const receipts = commitMatchedRows(runtime, table, changes, signal);
-      const createdCount = receipts.filter(r => r.op === 'add').length;
-      const summary = taskWriteSummary(db, table);
-      changes.forEach(summary.add);
+      }
+      const { receipts, changedCount } = commitMatchedRows(
+        runtime,
+        table,
+        check.valid.map(item => item.plan),
+        signal
+      );
       const result = {
-        ...summary.fields(),
+        ...check.notices,
+        ...check.counts,
+        changedCount,
         committed: receipts.length,
-        createdCount,
-        updatedCount: receipts.length - createdCount,
         receipts,
       };
       if (intent)
@@ -136,12 +137,8 @@ export function upsertRows(
       ok: false as const,
       code: error.code,
       committed: 0,
-      failedIndex: index,
       fieldId: error.fieldId,
-      message: index === undefined ? error.message : `第 ${index + 1} 项：${error.message}`,
-      ...(error instanceof MatchFailure &&
-        error.inputIndices && { inputIndices: error.inputIndices }),
-      ...(error instanceof MatchFailure && error.rowIds && { rowIds: error.rowIds }),
+      message: error.message,
     };
   }
 }
