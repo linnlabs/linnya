@@ -29,7 +29,7 @@ Host 在 `@plugin/backend/semanticFields` 提供标签范围的字段端口。�
 
 `createRecordUniquePort` 在主连接和字段线程提供相同的项目、容器范围检查，唯一键读写和改型重查由[语义层](../../../../domains/semantic-layer/README.md#记录唯一约束)负责。
 
-磁盘插件可通过 `runRendererFieldWork` 把自己的界面字段操作送入同一工作区队列。Host 从已分派的 Renderer 事件确定插件与用户，加载该插件制品的 `dist/backend/field-work.cjs`；入口同步执行，参数和结果由插件校验。线程提供字段、标签、文档投影、保存文本快照及工作区写事务，提交前重新核对插件启用状态与取消信号。插件的文档细账使用同一连接，字段定义和文档刷新在提交成功后送回主线程。
+磁盘插件可通过 `runRendererFieldWork` 把自己的界面字段操作送入同一工作区队列。Host 从已分派的 Renderer 事件确定插件与用户，加载该插件制品的 `dist/backend/field-work.cjs`；入口同步执行，参数和结果由插件校验。主线程从已登记的清单取得本插件的文档类型，随作业发送。线程开放 `@app/schemas` 及其 `plugins/manifest` 入口、`@plugin/backend/` 下的 `semanticFields`、`semanticTags`、`semanticRecords`（仅本插件文档的 `readWindow`）、`workspaceDocumentProjection`、`workspaceRuntime`（文本快照和文档通知）与 `workspaceWriteTransaction`，提交前重新核对插件启用状态与取消信号。插件的文档细账使用同一连接，字段定义和文档刷新在提交成功后送回主线程。
 
 ## 保存的筛选
 

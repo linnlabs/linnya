@@ -1,5 +1,4 @@
-import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
-import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import type { SemanticFieldDefinition } from '@plugin/backend/semanticFields';
 import type { BaseColumn, BaseLayout } from '../baseDocument/layout';
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
@@ -35,11 +34,9 @@ export function checkTaskColumn(
 
 /** 宿主也可以直接领取记录，不能仅按进行中选项或插件交接记录估算。 */
 export function requireNoClaims(
-  db: PluginSqliteDatabasePort,
-  project: string,
+  records: Pick<SemanticRecordPort, 'readWindow'>,
   containerId: string
 ) {
-  const records = createSemanticRecordPort(db, project);
   let count = 0;
   for (const row of scanRecords(records, { containerId, sort: { kind: 'manual' } }, []))
     if (row.claimedByConversationId) count++;

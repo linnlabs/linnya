@@ -72,6 +72,12 @@ const formatKeysHint = Object.entries(BASE_COLUMN_FORMAT_KEYS)
   .join('；')
   .concat('；其余类型不支持格式设置。');
 
+// 字段线程只提供窗口读取。复制列需要的写能力由主线程单独传入。
+const openColumnRecords: (
+  db: PluginSqliteDatabasePort,
+  projectId: string
+) => Pick<SemanticRecordPort, 'readWindow'> = createSemanticRecordPort;
+
 function resolveField(
   db: PluginSqliteDatabasePort,
   projectId: string,
@@ -146,7 +152,7 @@ export function previewColumnType(
         const { col, field, fields } = resolveField(db, projectId, layout, request);
         checkTaskConversion(layout, col, field, request.type, request.taskRole);
         if (col.taskRole === 'status' && request.taskRole !== 'status')
-          requireNoClaims(db, projectId, request.containerId);
+          requireNoClaims(openColumnRecords(db, projectId), request.containerId);
         return typePreview(fields, field, col, request.type, layout.revision, request.taskRole);
       })
       .deferred()
@@ -206,7 +212,7 @@ function mutate(
         request.changeId,
         layout.columns,
         fieldsFor,
-        () => requireNoClaims(db, projectId, table),
+        () => requireNoClaims(openColumnRecords(db, projectId), table),
         prepared?.undo
       );
     const views = removedCopy
@@ -416,7 +422,7 @@ function mutate(
       ? { ...withoutTaskSettings(col), tagId }
       : { ...col, tagId, label: field.name };
   if (col.taskRole === 'status' && (request.kind === 'remove' || request.kind === 'confirm'))
-    requireNoClaims(db, projectId, table);
+    requireNoClaims(openColumnRecords(db, projectId), table);
   let options: ReturnType<typeof columnOptions> | undefined;
   let changeId: string,
     local = false;
@@ -573,7 +579,7 @@ export function applyColumnMutation(
                 bindings &&
                 countStrandedTasks(
                   db,
-                  createSemanticRecordPort(db, projectId),
+                  openColumnRecords(db, projectId),
                   request.containerId,
                   bindings
                 );

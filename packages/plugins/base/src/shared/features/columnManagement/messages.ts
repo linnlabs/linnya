@@ -215,19 +215,23 @@ export const createManyResult = z.discriminatedUnion('ok', [
   }),
 ]);
 
-/** 把可能扫描整列的唯一约束、预览、确认和撤回交给字段线程，布局与字段沿用同一个事务。 */
+/** 改名、删除与改型共用字段线程。复制列需要写记录，只能交给主线程。 */
 type ChangeMessage = Extract<ColumnMessage, { op: 'columnChange' }>;
+const fieldWorkKinds = [
+  'rename',
+  'remove',
+  'confirm',
+  'undo',
+  'unique',
+] as const satisfies readonly ChangeMessage['request']['kind'][];
 type ColumnFieldWork =
   | Extract<ColumnMessage, { op: 'columnPreview' }>
   | (ChangeMessage & {
-      request: Extract<ChangeMessage['request'], { kind: 'confirm' | 'undo' | 'unique' }>;
+      request: Extract<ChangeMessage['request'], { kind: (typeof fieldWorkKinds)[number] }>;
     });
 export function isColumnFieldWork(message: ColumnMessage): message is ColumnFieldWork {
   return (
     message.op === 'columnPreview' ||
-    (message.op === 'columnChange' &&
-      (message.request.kind === 'confirm' ||
-        message.request.kind === 'undo' ||
-        message.request.kind === 'unique'))
+    (message.op === 'columnChange' && fieldWorkKinds.some(kind => message.request.kind === kind))
   );
 }

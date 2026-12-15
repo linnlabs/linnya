@@ -50,7 +50,7 @@ export function taskWriteSummary(db: PluginSqliteDatabasePort, table: string) {
 /** 改为任务状态列时检查整张表，与普通写入共用提示，但不改变任何行。 */
 export function countStrandedTasks(
   db: PluginSqliteDatabasePort,
-  records: SemanticRecordPort,
+  records: Pick<SemanticRecordPort, 'readWindow'>,
   table: string,
   bindings: TaskBindings
 ): BaseStrandedTasks | null {

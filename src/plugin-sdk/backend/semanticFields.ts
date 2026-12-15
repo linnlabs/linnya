@@ -1,5 +1,6 @@
 import { pluginMigrationConnection } from '../../features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { currentActionActor } from 'src/domains/action-ledger';
+import { listFormatOwnershipRecords } from '../../app-hosts/linnya/plugin-registry/formatOwnershipCatalog';
 import { getRegisteredBackendPluginDirectory } from '../../app-hosts/linnya/plugin-registry/registeredPluginDirectories';
 import { resolvePluginWorkerEntry } from '../../app-hosts/linnya/adapters/plugin-worker-queue/functions/resolvePluginWorkerEntry';
 import { workspaceSchemaWorker } from '../../app-hosts/linnya/adapters/semantic-schema-worker/schemaWorker';
@@ -58,10 +59,13 @@ export const runRendererFieldWork: typeof Contract.runRendererFieldWork = async 
   assertPluginRuntimeEnabled({ pluginId, pluginName: pluginId, action: '执行字段作业' });
   const artifactDirectory = getRegisteredBackendPluginDirectory(pluginId);
   if (!artifactDirectory) throw new Error('字段作业所属的插件尚未加载');
+  const documentTypes = listFormatOwnershipRecords()
+    .filter(file => file.pluginId === pluginId)
+    .map(file => file.nodeType);
   const entryPath = resolvePluginWorkerEntry(artifactDirectory, 'dist/backend/field-work.cjs');
   const owner = workspaceSchemaWorker(requirePluginHostDatabase(database, 'Semantic fields'));
   const { pluginResult, documents } = await owner.plugin(
-    { entry: 'plugin', pluginId, artifactDirectory, entryPath, payload },
+    { entry: 'plugin', pluginId, documentTypes, artifactDirectory, entryPath, payload },
     actor,
     context.signal
   );

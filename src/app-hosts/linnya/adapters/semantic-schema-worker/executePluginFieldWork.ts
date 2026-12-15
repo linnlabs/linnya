@@ -1,6 +1,5 @@
 import { createSqliteRecordCollection } from 'src/domains/semantic-layer';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import type { SemanticRecordPort } from '@linnya/plugin-host-contract/backend/semanticRecords';
 import { createRequire } from 'node:module';
 import type Database from 'better-sqlite3';
 import * as schemas from '@app/schemas';
@@ -76,16 +75,15 @@ export function executePluginFieldWork(
     [
       '@plugin/backend/semanticRecords',
       {
-        createSemanticRecordPort(connection: Database.Database, project: string) {
-          const plugin = schemas.parsePluginManifest(
-            JSON.parse(readFileSync(join(work.artifactDirectory, 'plugin.json'), 'utf8'))
-          );
-          if (plugin.id !== work.pluginId) throw new Error('字段作业与插件清单中的标识不一致。');
+        createSemanticRecordPort(
+          connection: Database.Database,
+          project: string
+        ): Pick<SemanticRecordPort, 'readWindow'> {
           const { readWindow } = createSqliteRecordCollection(connection, project, {
             documents: {
               read: id => workspaceDocumentProjection.readWorkspaceDocumentIdentity(connection, id),
             },
-            acceptsRecords: type => !!plugin.ownedFileTypes?.some(file => file.nodeType === type),
+            acceptsRecords: type => work.documentTypes.includes(type),
           });
           return { readWindow };
         },
