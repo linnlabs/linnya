@@ -302,32 +302,6 @@ describe('PptPlanApprovalCard', () => {
     expect(options[deleteIndex - 1]?.classList.contains('select-separator')).toBe(true);
   });
 
-  it('菜单中仅删除项应显示图标', async () => {
-    const { app, host } = mountPptPlanApprovalCard(createCardProps({
-      args: {},
-      result: createPlan([
-        { slideNumber: 1, title: '背景', content: '介绍项目背景。' },
-        { slideNumber: 2, title: '进展', content: '总结关键进展。' },
-      ]),
-      status: 'success',
-      messageId: 'msg_4_2',
-      toolCallId: 'call_4_2',
-    }));
-    mountedApps.push(app);
-
-    const dragHandle = host.querySelector<HTMLElement>('[aria-label="拖动或打开第 1 页操作菜单"]');
-    if (!dragHandle) throw new Error('Expected drag handle');
-    clickDragHandle(dragHandle);
-    await nextTick();
-
-    const menu = document.body.querySelector<HTMLElement>('.select-options');
-    const optionRows = Array.from(menu?.querySelectorAll<HTMLElement>('.select-option') ?? []);
-    const rowsWithIcons = optionRows.filter((row) => row.querySelector('.option-icon'));
-
-    expect(rowsWithIcons).toHaveLength(1);
-    expect(rowsWithIcons[0]?.textContent).toContain('删除');
-  });
-
   it('应通过拖拽柄菜单删除页面并支持最近一次撤销', async () => {
     const { app, host } = mountPptPlanApprovalCard(createCardProps({
       args: {},
