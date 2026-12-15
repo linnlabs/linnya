@@ -119,7 +119,8 @@
 }
 
 .command-execution-card__status.is-rejected,
-.command-execution-card__status.is-failed {
+.command-execution-card__status.is-failed,
+.command-execution-card__status.is-timed_out {
   color: var(--color-error-text);
 }
 

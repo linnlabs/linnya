@@ -65,7 +65,7 @@
             :running-label="stateText"
             compact
           />
-          <span v-else class="command-execution-card__status" :class="`is-${data.state}`">
+          <span v-else class="command-execution-card__status" :class="`is-${outcome}`">
             {{ footerStatusText }}
           </span>
           <IconButton
@@ -136,6 +136,7 @@ import {
   projectCommandIncompleteReasonKeys,
   resolveCommandExecutionOutputPresentation,
 } from '../functions/projectCommandExecutionDetails';
+import { resolveCommandExecutionOutcome } from '../functions/resolveCommandExecutionOutcome';
 import PtyTerminalScreen from './PtyTerminalScreen.vue';
 import CommandProtectedInputDialog from './CommandProtectedInputDialog.vue';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
@@ -303,6 +304,7 @@ watch(canSubmitProtectedInput, available => {
 const stateText = computed(() =>
   conversationMessage(`conversation.tool.command.state.${data.value.state}`)
 );
+const outcome = computed(() => resolveCommandExecutionOutcome(data.value));
 const footerStatusText = computed(() => {
   const terminal = data.value.terminal;
   if (!terminal || terminal.outcome === 'exited') return stateText.value;
