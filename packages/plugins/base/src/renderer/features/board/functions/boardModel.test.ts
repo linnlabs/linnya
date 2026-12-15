@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BaseGridColumn } from '../../grid';
+import type { BaseBoardSelectableColumn } from '../definitions/boardTypes';
 import {
   buildBoardLanes,
   computeBoardCardHeightForFields,
@@ -122,7 +123,7 @@ describe('boardModel', () => {
   });
 
   it('gives status lanes without a category a neutral icon instead of the todo circle', () => {
-    const column: BaseGridColumn = {
+    const column: BaseBoardSelectableColumn = {
       id: 's',
       label: '状态',
       type: 'status',
