@@ -11,6 +11,14 @@
   background-color: transparent;
 }
 
+/*
+ * 普通格是 overflow: hidden，会让格子自己成为滚动容器，里面的按钮组就只能相对格子停住，贴不到视口右沿。
+ * 换成 clip：照样裁掉溢出，但不形成滚动容器。
+ */
+.base-grid__cell.base-grid__cell--task-end {
+  overflow: clip;
+}
+
 .base-grid[data-row-height='56'] .base-grid__cell--task-end:not(.base-grid__cell--editing),
 .base-grid[data-row-height='88'] .base-grid__cell--task-end:not(.base-grid__cell--editing),
 .base-grid[data-row-height='128'] .base-grid__cell--task-end:not(.base-grid__cell--editing) {
@@ -89,11 +97,22 @@
 }
 
 /* 领取者与最近活动常显；操作按钮仅在行悬停、选中、聚焦或提交中显现，避免满屏按钮墙。 */
+/*
+ * 协作列较宽，排在表尾时常伸出视口右沿，按钮组原本在列的最右端会被截掉。
+ * 让按钮组贴着视口右沿停住（sticky，与左侧冻结列同一机制）：列只露出一部分时按钮也完整可见，
+ * 不用加宽或固定整列。停住后会盖住左边的领取者文字，所以铺上与行相同的实底、悬停层和选中层。
+ */
 .base-grid-task__actions {
+  position: sticky;
+  right: var(--space-2);
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   flex: 0 0 auto;
+  padding-left: var(--space-2);
+  background-color: var(--color-bg-default);
+  background-image: var(--base-grid-hover-layer), var(--base-grid-selection-layer);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--duration-micro) var(--ease-standard);
