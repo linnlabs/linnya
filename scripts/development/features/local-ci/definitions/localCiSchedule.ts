@@ -93,6 +93,7 @@ export const LOCAL_CI_STEP_SCHEDULE: LocalCiSchedule = {
     },
     'test-shards': {
       'Install dependencies': 'build',
+      'Verify third-party notices': 'static',
       'Build WASM': 'build',
       'Build Backend and its workspace dependencies': 'build',
       'Build Canvas worker for Host integration tests': 'build',

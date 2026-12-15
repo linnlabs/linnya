@@ -36,6 +36,7 @@
 
 - 矩阵里有 macOS 时只跑 macOS 组合；其余组合在汇总里列为“只能由 GitHub 验证”。
 - 固定在 Linux 上的任务（架构门禁、公共包检查等）按可移植任务在 macOS 上跑；步骤条件里的 `runner.os` 一律按 `macOS` 判断。macOS 文件系统默认不区分大小写，导入路径大小写这类只在 Linux 暴露的问题仍要看 GitHub。
+- [第三方许可清单](../../../release/README.md)需要 macOS arm64 的可选依赖。`ci.yml` 在 macOS 公共测试第一分片安装后执行 `guard:ai-sdk-third-party-notice`，本地全量和预检合并分片后各执行一次。门禁只读安装图，其他平台会说明跳过全文比对的原因。
 - 只在 Windows 上跑的任务跳过。
 - `uses:` 的外部 action（checkout、setup-node、Rust 工具链等）不执行，由本机开发环境提供；Node 版本以 `.nvmrc` 为准。
 - 条件或命令里出现本地拿不到的值（`needs.*`、`github.*`、`secrets.*` 等）时，步骤标为“本地无法判断”并在汇总列出，不猜测。

@@ -9,7 +9,9 @@ import {
   CRAFT_AGENTS_OAUTH_NOTICE,
   FLUENT_SYSTEM_ICONS_NOTICE,
   MODELS_DEV_CATALOG_NOTICE,
+  UPDATE_ROOT_NOTICE,
 } from '../definitions/sourceDependencyBom';
+import { compareSourceNotices } from './compareSourceNotices';
 
 export const AI_SDK_NOTICE_FILE_NAME = 'THIRD_PARTY_NOTICES.txt';
 
@@ -198,16 +200,22 @@ function hasNoticeExtraResource(rootManifest: Record<string, unknown>): boolean 
 }
 
 export function validateAiSdkThirdPartyNotice(
-  rootDir: string
+  rootDir: string,
+  generatedNotice: string | undefined
 ): readonly AiSdkThirdPartyNoticeProblem[] {
   const problems: AiSdkThirdPartyNoticeProblem[] = [];
   try {
     const packages = readAiSdkReleasePackages(rootDir);
     const noticePath = path.join(rootDir, AI_SDK_NOTICE_FILE_NAME);
     if (!fs.existsSync(noticePath)) {
-      problems.push({ path: AI_SDK_NOTICE_FILE_NAME, message: '缺少第三方 NOTICE。' });
+      problems.push({ path: AI_SDK_NOTICE_FILE_NAME, message: `缺少第三方 NOTICE。${UPDATE_ROOT_NOTICE}` });
     } else {
       const notice = fs.readFileSync(noticePath, 'utf8');
+      if (generatedNotice !== undefined) {
+        const mismatch = compareSourceNotices(notice, generatedNotice);
+        if (mismatch) problems.push({ path: AI_SDK_NOTICE_FILE_NAME, message: mismatch });
+      }
+      // 这些署名是跨平台发布要求，即使生成器本身漏掉它们也要阻止发布。
       const missingFragments = [
         ...packages.map(packageInfo => `- ${packageInfo.name}@${packageInfo.version}`),
         'https://github.com/OpenRouterTeam/ai-sdk-provider',

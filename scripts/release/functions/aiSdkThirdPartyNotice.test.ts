@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  AI_SDK_NOTICE_FILE_NAME,
   createAiSdkThirdPartyNotice,
   readAiSdkReleasePackages,
   validateAiSdkThirdPartyNotice,
@@ -22,6 +24,15 @@ describe('AI SDK third-party release notice', () => {
     expect(notice).toContain('Copyright 2026 Craft Docs Ltd.');
     expect(notice).toContain('Source: https://github.com/OpenRouterTeam/ai-sdk-provider');
     expect(notice).toContain('Source: https://github.com/jagreehal/ai-sdk-ollama');
-    expect(validateAiSdkThirdPartyNotice(rootDir)).toEqual([]);
+    expect(validateAiSdkThirdPartyNotice(rootDir, undefined)).toEqual([]);
+  });
+
+  it('直接依赖与署名检查通过时仍拒绝整份清单与生成结果不符', () => {
+    const notice = readFileSync(path.join(rootDir, AI_SDK_NOTICE_FILE_NAME), 'utf8');
+    expect(validateAiSdkThirdPartyNotice(rootDir, notice)).toEqual([]);
+
+    const [problem] = validateAiSdkThirdPartyNotice(rootDir, `Updated project\n${notice}`);
+    expect(problem?.message).toContain('第 1 行');
+    expect(problem?.message).toContain('pnpm run generate:ai-sdk-third-party-notice');
   });
 });

@@ -63,10 +63,8 @@ function readNapiCanvasNativeNotice(
   return { ...evidence.notice, content };
 }
 
-export function generateSourceDependencyBom(
-  rootDir: string,
-  options: GenerateSourceDependencyBomOptions = {}
-): void {
+// 门禁与发行共用从真实安装图到最终文本的整条生成链。比对时不能先覆盖待检查的文件。
+export function buildSourceDependencyBom(rootDir: string) {
   const licenseReportResult = spawnSync(
     'pnpm',
     ['--filter', 'linnya...', 'licenses', 'list', '--prod', '--json'],
@@ -118,7 +116,14 @@ export function generateSourceDependencyBom(
       .join('\n');
     throw new Error(`Source dependency BOM 生成失败：\n${details}`);
   }
+  return { bom: result.bom, notice: result.notice };
+}
 
+export function generateSourceDependencyBom(
+  rootDir: string,
+  options: GenerateSourceDependencyBomOptions = {}
+): void {
+  const result = buildSourceDependencyBom(rootDir);
   const outputDirectory = path.join(rootDir, 'dist_release', 'bom');
   fs.mkdirSync(outputDirectory, { recursive: true });
   const target = `${process.platform}-${process.arch}`;

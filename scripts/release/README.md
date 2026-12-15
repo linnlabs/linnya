@@ -82,7 +82,7 @@ scripts/release/
 | `orchestration/generateCurrentRelease.ts`                      | 从 `release-notes.md` 生成前端 release 数据                                                                                    | `pnpm run release:generate`                                                                                   |
 | `orchestration/verifyRelease.ts`                               | 校验主应用 release 数据一致性                                                                                                  | `pnpm run release:verify`                                                                                     |
 | `orchestration/generateAiSdkThirdPartyNotice.ts`               | 兼容旧命令名，委托完整 Source dependency BOM 生成根发行 NOTICE，禁止再用 AI SDK 子集覆盖完整清单                              | `pnpm run generate:ai-sdk-third-party-notice`                                                                 |
-| `orchestration/verifyAiSdkThirdPartyNotice.ts`                 | 校验 AI SDK 版本、许可证、models.dev 署名、NOTICE 与安装包资源声明                                                             | `pnpm run guard:ai-sdk-third-party-notice`                                                                    |
+| `orchestration/verifyAiSdkThirdPartyNotice.ts`                 | 在 macOS arm64 比对整份根 NOTICE，各平台校验 AI SDK、必要署名与安装包资源声明                                                 | `pnpm run guard:ai-sdk-third-party-notice`                                                                    |
 | `orchestration/verifyDependencyLicenseEvidence.ts`             | 校验根应用 Unknown license 的精确版本、integrity、随包许可证 hash 和公开阻断项                                                 | `pnpm run guard:dependency-license-evidence`                                                                  |
 | `orchestration/generateSourceDependencyBom.ts`                 | 从安装后的生产依赖图生成无本机路径的版本、integrity、source、license 与 evidence hash 清单                                     | `pnpm run release:bom:source-dependencies`                                                                    |
 | `../build/orchestration/updateProductionPackageLock.mjs`       | 从最小 Desktop manifest 生成或复核独立 npm v3 lock，隔离用户 npm 配置与私有 registry，并可运行 frozen install smoke            | `release:lock:production:update` / `release:lock:production:verify` / `release:lock:production:install-smoke` |
@@ -131,6 +131,7 @@ macOS 正式构建接受 `security find-identity` 显示的完整 Developer ID A
 ```bash
 pnpm run release:bump 0.0.39
 pnpm run release:generate
+pnpm run generate:ai-sdk-third-party-notice
 pnpm run release:lock:production:verify
 pnpm run release:lock:production:audit
 pnpm run release:verify
@@ -166,13 +167,10 @@ cheerio（含 1.2）仍经 cheerio-select 2 和 css-select 5 依赖 css-what 6�
 两端还使用真实 ASAR 验证 Desktop 内容盘点；ASAR 列表的虚拟根按宿主分隔符转换，
 不能把 Windows 的归档路径误认为本机绝对路径，也不能放宽通用路径越界校验。
 
-生产依赖、移植源码和随产品分发的第三方目录数据都是发布合同的一部分。升级
-依赖、修改 supplemental notice 或更新 bundled catalog 来源后，必须重新运行
-`pnpm run generate:ai-sdk-third-party-notice` 并提交根目录
-`THIRD_PARTY_NOTICES.txt`。这个兼容命令使用完整 Source dependency BOM 生成链，不能只输出 AI SDK 子集。`release:verify` 与 `build:electron:prepare`
-都会执行同一份检查：AI SDK 依赖必须使用精确 semver、安装版本必须一致，外部目录数据和移植源码署名必须进入 NOTICE，并作为安装包
-`Resources/THIRD_PARTY_NOTICES.txt`
-发布。门禁不从网络猜测 license，也不接受手工维护的漂移版本表。
+根目录 `THIRD_PARTY_NOTICES.txt` 以 **macOS arm64** 的生产依赖图为准。主应用版本、生产依赖、补充声明或目录数据来源变化后，在该平台运行
+`pnpm run generate:ai-sdk-third-party-notice` 并提交清单。命令沿用历史名称，使用完整 Source dependency BOM 生成链。
+
+`guard:ai-sdk-third-party-notice`、`release:verify` 与 `build:electron:prepare` 共用同一检查。在 macOS arm64 上从安装图重新生成全文，在内存中比对，差异提示首行位置、涉及的包和更新命令。其他平台的可选依赖不同，明确报告跳过全文比对，仍校验 AI SDK 的精确版本和许可证、外部目录数据与移植源码署名，以及安装包的 `Resources/THIRD_PARTY_NOTICES.txt` 声明。
 
 版本化上游 SDK 修改同时保留被改文件的修改声明，并通过 Source BOM 的补充 NOTICE 随产品分发；
 Backend 内联可能移除源码注释，不能只靠 patch 文件声明。当前 DeepSeek 工具图片修改的

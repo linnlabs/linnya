@@ -1,3 +1,7 @@
+/** 可选原生依赖随系统和处理器变化，仓库只跟踪这一份安装图。 */
+export const ROOT_NOTICE_TARGET = 'darwin/arm64';
+export const UPDATE_ROOT_NOTICE = `请在 ${ROOT_NOTICE_TARGET} 上运行 pnpm run generate:ai-sdk-third-party-notice 并提交清单。`;
+
 export interface SourceDependencySupplementalNotice {
   readonly content: string;
   readonly id: string;
