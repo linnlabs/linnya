@@ -35,7 +35,7 @@ export function createCanvasSurfaceOperations({
     async connect() {
       if (await finish()) await connections.select(await actions.connect());
     },
-    prepareMutation: async () => (await finish()) && (await connections.saveLabel()),
+    prepareMutation: commands.settleEditing,
     prepareDetail: (id: CanvasCardId) => {
       kernel.finishTransitions([id]);
       state.advanceDisplay();

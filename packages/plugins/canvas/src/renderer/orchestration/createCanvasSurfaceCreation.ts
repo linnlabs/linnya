@@ -19,6 +19,7 @@ export function createCanvasSurfaceCreation({
   drafts,
   opening,
   connections,
+  settleEditing,
   readViewport,
 }: CanvasSurfaceCreationOptions) {
   const { session, layout, selection, state, cards } = base;
@@ -54,7 +55,7 @@ export function createCanvasSurfaceCreation({
   ) {
     opening.cancel();
     requireWritableCanvas(session.state.snapshot.value);
-    if (!(await finish()) || !(await connections.saveLabel())) return;
+    if (!(await settleEditing())) return;
     const target = point ?? placeInView(canvasTextCreationRectangle({ x: 0, y: 0 }, null));
     state.setHovered(null);
     kernel.setHoveredCard(null);

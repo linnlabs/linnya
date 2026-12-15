@@ -41,6 +41,17 @@ export function createCanvasSurfaceSelection({
     // 不写进 renderNotice：那里是 GPU 状态的常驻提示，没有时机清除；这条只属于这次编辑。
     prepared: (id, outcome) => state.setPreviewUnavailable(outcome === 'unavailable' ? id : null),
   });
+  /**
+   * 换选区、新建卡片或改动画布之前，正在编辑的东西走同一个收尾：文字卡正文、连线标签、分区标题。
+   * 换选区后仍只选着正在改标题的那个分区时（双击它进入改名、或在它上面再点一下）标题继续编辑；
+   * 否则先保存标题，比如编辑标题时拖进一张图片，新图片选中后标题框要收起。
+   */
+  async function settleEditing(next?: readonly CanvasCardId[]) {
+    if (!(await finish()) || !(await connections.saveLabel())) return false;
+    const titled = sections.state.draft.value?.id;
+    if (titled && !(next?.length === 1 && next[0] === titled)) await sections.save();
+    return true;
+  }
   async function trySelect(ids: readonly CanvasCardId[], additive = false) {
     opening.cancel();
     // 先换到新选区再收尾草稿：草稿一结束，编辑中的卡会按“仍被选中”露出浮条与连线点，
@@ -54,8 +65,9 @@ export function createCanvasSurfaceSelection({
       selection.select(next);
       kernel.setSelection(next);
     };
-    apply(mergeCanvasSelection(previous, ids, additive));
-    if (!(await finish()) || !(await connections.saveLabel())) {
+    const next = mergeCanvasSelection(previous, ids, additive);
+    apply(next);
+    if (!(await settleEditing(next))) {
       apply(previous);
       return false;
     }
@@ -100,6 +112,7 @@ export function createCanvasSurfaceSelection({
     drafts,
     opening,
     connections,
+    settleEditing: () => settleEditing(),
     readViewport,
   });
   // 构造能力不启动immediate订阅；组合根完成意图分发后再显式安装。
@@ -121,6 +134,7 @@ export function createCanvasSurfaceSelection({
   return {
     opening,
     connections,
+    settleEditing: () => settleEditing(),
     sections,
     tags,
     trySelect,

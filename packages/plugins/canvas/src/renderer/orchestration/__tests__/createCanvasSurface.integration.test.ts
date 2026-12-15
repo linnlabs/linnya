@@ -496,3 +496,56 @@ it('撤销掉选中的副本后再 Shift 追加另一张卡：选区只剩真实
     surface.destroy();
   }
 });
+
+it('改分区标题时换选到别的卡（例如拖进一张图片后选中它）：标题先保存、输入框收起；仍选着这个分区时继续编辑', async () => {
+  prepareBrowser();
+  mockKernel();
+  const note = existingTextCard();
+  const section = CanvasCardSchema.parse({
+    ...note,
+    id: 'c2',
+    type: 'section',
+    x: 0,
+    y: 300,
+    width: 400,
+    height: 240,
+    data: { title: '旧标题' },
+  });
+  const ports = createPorts({ elements: [note, section] });
+  const commit = vi.spyOn(ports.document, 'commit').mockImplementation(async request => ({
+    documentId: request.documentId,
+    requestId: request.requestId,
+    sequence: 1,
+    results: [{ index: 0, id: section.id, status: 'applied', reason: null }],
+    refs: {},
+  }));
+  ports.document.changes = async documentId => ({
+    kind: 'snapshot',
+    snapshot: {
+      schemaVersion: 1,
+      documentId,
+      sequence: 1,
+      elements: [note, { ...section, revision: 2, data: { title: '新标题' } }],
+    },
+  });
+  const surface = await createCanvasSurface({ ...createHosts(), documentId: 'canvas' }, ports);
+  try {
+    await surface.select([section.id]);
+    surface.sections.begin(section.id);
+    surface.sections.state.update('新标题');
+    // 再点一下同一个分区：标题照常编辑，不提交。
+    await surface.select([section.id]);
+    expect(surface.sections.state.draft.value?.value).toBe('新标题');
+    expect(commit).not.toHaveBeenCalled();
+
+    await surface.select([note.id]);
+    expect(surface.sections.state.draft.value).toBeNull();
+    expect(commit).toHaveBeenCalledOnce();
+    expect(commit.mock.calls[0]?.[0].operations).toEqual([
+      { op: 'update', id: section.id, baseRevision: 1, patch: { data: { title: '新标题' } } },
+    ]);
+    expect(surface.selection.ids.value).toEqual([note.id]);
+  } finally {
+    surface.destroy();
+  }
+});
