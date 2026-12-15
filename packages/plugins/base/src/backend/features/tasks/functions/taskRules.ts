@@ -94,7 +94,7 @@ export function candidateProblem(
   if (typeof option === 'string' && unclaimableOptionIds(bindings.status).has(option))
     return new TaskFailure(
       'not_claimable',
-      `当前状态“${bindings.status.options?.find(o => o.id === option)?.name ?? option}”属于待分诊类别，完成分诊后方可领取。`
+      `当前状态“${bindings.status.options?.find(o => o.id === option)?.name ?? option}”属于待分诊类别，完成分诊后才能领取。`
     );
   const assigned = assignedTo(fieldValue(row, bindings.roles.assignee));
   // 具名指派按宿主登记的 Agent 匹配，领取后的所有权仍归发起对话。

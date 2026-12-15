@@ -32,7 +32,7 @@ export function columnReceipt<T>(run: () => T, confirming = false): BaseCommandR
         return {
           ok: false,
           code: error.code,
-          message: `此列已有 ${duplicates.count} 条重复记录，处理后方可开启。`,
+          message: `此列已有 ${duplicates.count} 条重复记录，去重后才能开启。`,
           duplicates,
         };
       }

@@ -43,7 +43,7 @@ export function requireNoClaims(
   if (count)
     throw new ColumnFailure(
       'task_status_claimed',
-      `有 ${count} 条任务正在被领取，结束领取后方可更改或删除此列。`,
+      `有 ${count} 条任务正在被领取，结束领取后才能更改或删除此列。`,
       count
     );
 }

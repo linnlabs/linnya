@@ -44,7 +44,7 @@ export function taskScope(
   function requireBindings(table: string) {
     const result = bindings(table);
     if (!result)
-      throw new TaskFailure('not_task_table', '本表尚无“任务状态”列。添加该列后，Agent 方可领取任务。');
+      throw new TaskFailure('not_task_table', '本表尚无“任务状态”列。添加该列后，Agent 才能领取任务。');
     return result;
   }
   const title = relationTitles(db, records);
