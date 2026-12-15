@@ -281,15 +281,18 @@ it('records acceptance by stable option ID and clears the verdict on resubmissio
   // 通过时留的话在审核记录、命令行读行里都读得到。
   expect(p.ui({ action: 'notes', table: p.table, rowId: row })).toMatchObject({
     result: [
-      { kind: 'approve', note: '读过，可以发' },
+      { kind: 'approve', note: '读过，可以发', authorKind: 'user', authorLabel: null },
       { kind: 'submit', note: '已重写' },
-      { kind: 'return', note: '第二节重写' },
+      { kind: 'return', note: '第二节重写', authorKind: 'user', authorLabel: null },
       { kind: 'submit', note: '初稿交付' },
     ],
   });
   expect(rowState.parse(await p.cli(['read', 'row', p.table, row])).result).toMatchObject({
-    taskNotes: [{ kind: 'approve', note: '读过，可以发' }, { kind: 'submit' }, { kind: 'return' }, { kind: 'submit' }],
+    taskNotes: [{ kind: 'approve', note: '读过，可以发', authorLabel: '用户' }, { kind: 'submit' }, { kind: 'return' }, { kind: 'submit' }],
   });
+  expect(p.db.prepare('SELECT author_label FROM base_task_reviews WHERE row_id=?').all(row))
+    .toEqual([{ author_label: null }, { author_label: null }]);
+  expect(p.db.prepare(`SELECT receipt_json FROM base_task_handoffs WHERE row_id=? AND receipt_json LIKE '%用户%'`).all(row)).toEqual([]);
   // 不留话的通过：一步完成，不产生空记录。
   const second = p.seed({ [p.roles.status]: p.review });
   expect(p.ui({ table: p.table, rowId: second, revision: p.records.read(second)?.revision, key: 'a2', action: 'approve' })).toMatchObject({
@@ -716,7 +719,10 @@ it('returns a submitted task with an attributed Agent note, leaving acceptance t
     { kind: 'return', note: '补充出处', authorLabel: '编辑' },
     { kind: 'submit', note: '草稿', authorLabel: 'writer' },
   ];
-  expect(p.ui({ action: 'notes', table, rowId: id })).toMatchObject({ result: notes });
+  expect(p.ui({ action: 'notes', table, rowId: id })).toMatchObject({ result: [
+    { ...notes[0], authorKind: 'agent' },
+    { kind: 'submit', authorKind: 'agent', authorLabel: null },
+  ] });
   expect(await cli(['read', 'row', table, id])).toMatchObject({ result: { taskNotes: notes } });
   expect(await cli(['task', 'claim', table, id, '6', 'again'], 'writer')).toMatchObject({
     result: { returnNote: '补充出处', returnNoteAuthorLabel: '编辑' },
@@ -726,4 +732,33 @@ it('returns a submitted task with an attributed Agent note, leaving acceptance t
     await cli(['task', 'return', table, second, '1', 'revision', '再检查'], 'other')
   ).toMatchObject({ ok: true });
   expect(records.read(second)?.values[gate.id]).toBe(gate.passedId);
+  expect(p.ui({ action: 'notes', table, rowId: second })).toMatchObject({
+    result: [{ kind: 'return', authorKind: 'agent', authorLabel: null }],
+  });
+  const claim = ['task', 'claim', table, second, '2', 'claim-again'];
+  const claimed = await cli(claim);
+  expect(claimed).toMatchObject({ result: { returnNoteAuthorLabel: 'other' } });
+  expect(await cli(claim)).toEqual(claimed);
+});
+
+it('keeps external names and only uses a legacy handoff conversation as a CLI label', async ({
+  onTestFinished,
+}) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const { table, cli, db } = p;
+  const rowId = p.seed({ [p.roles.status]: p.todo });
+  const notes = () => p.ui({ action: 'notes', table, rowId });
+  expect(await cli(['task', 'claim', table, rowId, '1', 'start'], 'terminal', true)).toMatchObject({ ok: true });
+  const submit = ['task', 'submit', table, rowId, '3', 'done', '交稿'];
+  expect(await cli(submit, 'terminal', true)).toMatchObject({ result: { authorLabel: '编辑' } });
+  expect(notes()).toMatchObject({ result: [{ kind: 'submit', authorKind: 'agent', authorLabel: '编辑' }] });
+  // 早期交接只留了对话身份。详情不应直接展示 ID，命令行重放仍可定位交付者。
+  db.prepare(`UPDATE base_task_handoffs SET receipt_json = json_remove(receipt_json, '$.authorLabel')
+    WHERE row_id=? AND action='submit'`).run(rowId);
+  expect(notes()).toMatchObject({ result: [{ kind: 'submit', authorKind: 'agent', authorLabel: null }] });
+  expect(await cli(submit, 'terminal', true)).toMatchObject({ result: { authorLabel: 'terminal' } });
+  expect(await cli(['read', 'row', table, rowId])).toMatchObject({ result: { taskNotes: [{ authorLabel: 'terminal' }] } });
+  expect(await cli(['task', 'waiting'])).toMatchObject({ result: [{ submissionNoteAuthorLabel: 'terminal' }] });
+  expect(p.ui({ action: 'waiting', projectId: p.projectId })).toMatchObject({ result: [{ submissionNoteAuthorLabel: null }] });
 });

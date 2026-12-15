@@ -58,7 +58,8 @@ export const taskNote = z.strictObject({
   kind: z.enum(['return', 'submit', 'approve', 'release']),
   note: z.string(),
   createdAt: z.int().nullable(),
-  authorLabel: z.string().nullable().optional(),
+  authorKind: z.enum(['user', 'agent']),
+  authorLabel: z.string().nullable(),
 });
 export const taskNotesReply = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true), result: z.array(taskNote) }),

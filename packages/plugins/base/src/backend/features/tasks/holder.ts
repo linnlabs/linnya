@@ -14,11 +14,15 @@ import { createHolderReader } from './handoffs';
 export function createHandlerNames(db: PluginSqliteDatabasePort, project: string) {
   let agents: readonly ProjectAgentEntry[] | undefined;
   const titles = new Map<string, string | null>();
+  function agentName(agentId: string | null) {
+    if (!agentId) return null;
+    agents ??= listProjectAgents(project);
+    return agents.find(a => a.id === agentId)?.displayName ?? null;
+  }
   return {
+    agentName,
     agent(agentId: string | null) {
-      if (!agentId) return null;
-      agents ??= listProjectAgents(project);
-      return agents.find(a => a.id === agentId)?.displayName ?? agentId;
+      return agentName(agentId) ?? agentId;
     },
     title(conversationId: string) {
       if (!titles.has(conversationId))

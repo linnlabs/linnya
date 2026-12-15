@@ -37,7 +37,7 @@ export function handleTaskRequest(
     if (request.action === 'notes')
       return {
         ok: true,
-        result: readTaskNotes(db, project, access.records, request.table, request.rowId),
+        result: readTaskNotes(db, project, access.records, request.table, request.rowId, 'ui'),
       };
     const result =
       request.action === 'waiting'

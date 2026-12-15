@@ -480,7 +480,7 @@ export async function executeBaseCommand(
           // 任务行带上交付说明、退回意见和通过时留的话，Agent 不用另找交接历史。
           // 回收站里的行也能读，但它已不是活动任务，没有交接历史可给。
           const notes = !row.inTrash && taskBindings(layout)
-            ? { taskNotes: readTaskNotes(db, projectId, runtime.access.records, table, row.id) }
+            ? { taskNotes: readTaskNotes(db, projectId, runtime.access.records, table, row.id, 'cli') }
             : {};
           return {
             ok: true as const,

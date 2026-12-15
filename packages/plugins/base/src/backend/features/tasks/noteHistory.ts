@@ -4,6 +4,9 @@ import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { taskNote } from '../../../shared/features/tasks/messages';
 import { TaskFailure } from './functions/resolveTaskBindings';
 import { taskScope } from './query';
+import { noteAuthor, presentNote } from './noteAuthor';
+
+const storedNote = taskNote.omit({ authorKind: true }).extend(noteAuthor.shape);
 
 export const taskNoteTimeMigration: PluginMigrationDefinition = {
   version: 7,
@@ -19,7 +22,8 @@ export function readTaskNotes(
   project: string,
   records: SemanticRecordPort,
   table: string,
-  rowId: string
+  rowId: string,
+  audience: 'ui' | 'cli'
 ) {
   taskScope(db, project, records).requireBindings(table);
   const row = records.read(rowId);
@@ -29,15 +33,16 @@ export function readTaskNotes(
   return db
     .prepare(
       `SELECT action || ':' || row_id || ':' || version AS id, action AS kind,
-    note, created_at AS createdAt, authorLabel FROM (
-      SELECT row_id, version, action, note, created_at, author_label AS authorLabel FROM base_task_reviews
+    note, created_at AS createdAt, authorLabel, authorConversationId FROM (
+      SELECT row_id, version, action, note, created_at, author_label AS authorLabel,
+        author_conversation_id AS authorConversationId FROM base_task_reviews
       WHERE table_id=? AND row_id=? AND action IN ('return','approve')
       UNION ALL
       SELECT row_id, version, action, note, created_at,
-        coalesce(json_extract(receipt_json,'$.authorLabel'),conversation_id) AS authorLabel FROM base_task_handoffs
+        json_extract(receipt_json,'$.authorLabel'), conversation_id FROM base_task_handoffs
       WHERE table_id=? AND row_id=? AND action IN ('submit','release')
     ) WHERE trim(note)<>'' ORDER BY version DESC`
     )
     .all(table, rowId, table, rowId)
-    .map(raw => taskNote.parse(raw));
+    .map(raw => presentNote(storedNote.parse(raw), audience));
 }

@@ -3,6 +3,7 @@ import type { PluginMigrationDefinition } from '@plugin/backend/pluginMigration'
 import { SemanticTargetSchema } from '@app/schemas/semantic-field-values';
 import { z } from 'zod';
 import type { TaskAction } from './actions';
+import { cliAuthorLabel, noteAuthor } from './noteAuthor';
 import { TaskFailure } from './functions/resolveTaskBindings';
 import { mainLine } from './functions/taskRules';
 
@@ -40,13 +41,23 @@ const receipt = z.object({
   note: z.string(),
   inputs: z.array(edge),
   outputs: z.array(edge),
-  authorLabel: z.string().optional(),
-  releaseNoteAuthorLabel: z.string().optional(),
-  returnNoteAuthorLabel: z.string().optional(),
+  authorLabel: z.string().nullable().optional(),
+  releaseNoteAuthor: noteAuthor.optional(),
+  returnNoteAuthor: noteAuthor.optional(),
   returnNote: z.string().nullable(),
   releaseNote: z.string().optional(),
 });
 export type HandoffReceipt = z.input<typeof receipt>;
+/** 首次提交与重放都从同一份原始交接事实生成命令行回执。 */
+export function handoffReply(receipt: HandoffReceipt, conversation: string) {
+  const { returnNoteAuthor, releaseNoteAuthor, authorLabel, ...result } = receipt;
+  return {
+    ...result,
+    ...(result.note && { authorLabel: authorLabel ?? conversation }),
+    ...(releaseNoteAuthor && { releaseNoteAuthorLabel: cliAuthorLabel(releaseNoteAuthor) }),
+    ...(returnNoteAuthor && { returnNoteAuthorLabel: cliAuthorLabel(returnNoteAuthor) }),
+  };
+}
 const previous = z.object({ from_version: z.number(), receipt_json: z.string() });
 export function replayHandoff(
   db: PluginSqliteDatabasePort,
@@ -82,7 +93,7 @@ export function replayHandoff(
 
 const lastAction = z.object({
   conversation: z.string(),
-  authorLabel: z.string(),
+  authorLabel: z.string().nullable(),
   action: receipt.shape.action,
   note: z.string(),
 });
@@ -91,7 +102,7 @@ export function lastHandoff(db: PluginSqliteDatabasePort, table: string, row: st
   const raw = db
     .prepare(
       `SELECT conversation_id AS conversation, action, note,
-      coalesce(json_extract(receipt_json,'$.authorLabel'),conversation_id) AS authorLabel FROM base_task_handoffs
+      json_extract(receipt_json,'$.authorLabel') AS authorLabel FROM base_task_handoffs
     WHERE table_id=? AND row_id=? ORDER BY version DESC, rowid DESC LIMIT 1`
     )
     .get(table, row);
@@ -190,14 +201,14 @@ export function submissionNotes(
   const rows = db
     .prepare(
       `SELECT h.row_id AS rowId,h.note,
-        coalesce(json_extract(h.receipt_json,'$.authorLabel'),h.conversation_id) AS authorLabel FROM json_each(?) page JOIN base_task_handoffs h
+        json_extract(h.receipt_json,'$.authorLabel') AS authorLabel, h.conversation_id AS authorConversationId FROM json_each(?) page JOIN base_task_handoffs h
     ON h.table_id=? AND h.row_id=page.value AND h.action='submit' AND h.version=(SELECT max(s.version)
     FROM base_task_handoffs s WHERE s.table_id=h.table_id AND s.row_id=h.row_id AND s.action='submit')`
     )
     .all(JSON.stringify(ids), table);
   return new Map(
     rows.map(raw => {
-      const row = z.object({ rowId: z.string(), note: z.string(), authorLabel: z.string() }).parse(raw);
+      const row = noteAuthor.extend({ rowId: z.string(), note: z.string() }).parse(raw);
       return [row.rowId, row];
     })
   );

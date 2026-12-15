@@ -65,7 +65,7 @@ export function endClaimByStatusEdit(
       'reclaim',
       edit.label ? `用户将状态改为「${edit.label}」，领取结束。` : '用户清空状态，领取结束。',
       crypto.randomUUID(),
-      '用户'
+      { authorLabel: null, authorConversationId: null }
     );
   return revoked;
 }

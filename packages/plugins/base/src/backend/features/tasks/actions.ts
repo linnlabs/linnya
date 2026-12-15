@@ -3,6 +3,7 @@ import type { SemanticRecordPort, SemanticRecordValue } from '@plugin/backend/se
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import {
   createHolderReader,
+  handoffReply,
   lastHandoff,
   readClaimedFrom,
   replayHandoff,
@@ -23,6 +24,7 @@ import {
 } from './functions/taskRules';
 import { TaskFailure, type TaskBindings } from './functions/resolveTaskBindings';
 import { createHandlerNames } from './holder';
+import { noteAuthor, presentNote, type NoteAuthor } from './noteAuthor';
 import { taskScope } from './query';
 import type { BaseClaimEndOptions } from '../../../shared/definitions/tasks';
 import { priorReview, latestPageReviews, saveReview } from './reviews';
@@ -78,6 +80,7 @@ export function actOnTask(
     const { records } = access;
     const { action, rowId, revision, key, note } = request;
     // 审核和交接分开保存。Agent 退回也走审核记录，但幂等键按对话和执行线隔离。
+    const audience = caller.kind === 'user' ? 'ui' : 'cli';
     const reviewKey =
       caller.kind === 'user'
         ? key
@@ -96,7 +99,7 @@ export function actOnTask(
           previous.version !== revision + 1
         )
           throw new TaskFailure('idempotency_conflict', '此幂等键已用于其他审核请求。');
-        return previous;
+        return presentNote(previous, audience);
       }
     }
     const handoff =
@@ -105,18 +108,17 @@ export function actOnTask(
       if (caller.kind === 'user')
         throw new TaskFailure('conversation_required', '领取和交付需要可信对话。');
       const previous = replayHandoff(db, table, caller.conversationId, caller.line, request);
-      if (previous) return previous;
+      if (previous) return handoffReply(previous, caller.conversationId);
     }
-    const author = () => {
-      if (caller.kind === 'user') return '用户';
-      const names = createHandlerNames(db, project);
-      return (
-        caller.executorName ??
-        names.agent(caller.agentId ?? null) ??
-        names.title(caller.conversationId) ??
-        caller.conversationId
-      );
-    };
+    const author = (): NoteAuthor =>
+      caller.kind === 'user'
+        ? { authorLabel: null, authorConversationId: null }
+        : {
+            authorLabel:
+              caller.executorName ??
+              createHandlerNames(db, project).agentName(caller.agentId ?? null),
+            authorConversationId: caller.conversationId,
+          };
     const scope = taskScope(db, project, records),
       fields = scope.requireBindings(table);
     const row = records.read(rowId);
@@ -134,7 +136,7 @@ export function actOnTask(
     const returnFeedback = () => {
       const last = latestPageReviews(db, table, [rowId]).get(rowId);
       return last?.action === 'return'
-        ? { returnNote: last.note, returnNoteAuthorLabel: last.authorLabel }
+        ? { returnNote: last.note, returnNoteAuthor: noteAuthor.parse(last) }
         : { returnNote: null };
     };
     const edges = (col?: { columnId: string }) =>
@@ -156,7 +158,7 @@ export function actOnTask(
         ...returnFeedback(),
       };
       saveHandoff(db, table, agent.conversationId, request, saved);
-      return saved;
+      return handoffReply(saved, agent.conversationId);
     }
     const status = transition(
       action,
@@ -224,10 +226,16 @@ export function actOnTask(
           : changeOwnership(records, 'release', rowId, result.receipt.revision);
       const saved = {
         ...(action === 'claim' && previous?.action === 'release' && previous.note
-          ? { releaseNote: previous.note, releaseNoteAuthorLabel: previous.authorLabel }
+          ? {
+              releaseNote: previous.note,
+              releaseNoteAuthor: {
+                authorLabel: previous.authorLabel,
+                authorConversationId: previous.conversation,
+              },
+            }
           : {}),
         ...(action === 'claim' && caller.agentId ? { agentId: caller.agentId } : {}),
-        ...(note && { authorLabel: author() }),
+        ...(note && { authorLabel: author().authorLabel }),
         line: caller.line,
         rowId,
         version,
@@ -244,11 +252,11 @@ export function actOnTask(
         ...returnFeedback(),
       };
       saveHandoff(db, table, caller.conversationId, request, saved, claimedFrom);
-      return saved;
+      return handoffReply(saved, caller.conversationId);
     }
     const version = result.receipt.revision;
-    const authorLabel = author();
-    saveReview(db, table, rowId, version, action, note, reviewKey, authorLabel);
-    return { rowId, version, action, note, authorLabel };
+    const reviewer = author();
+    saveReview(db, table, rowId, version, action, note, reviewKey, reviewer);
+    return presentNote({ rowId, version, action, note, ...reviewer }, audience);
   })();
 }

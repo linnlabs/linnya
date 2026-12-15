@@ -1,5 +1,6 @@
 import { atQueryTime } from '../../../shared/features/rowWindow/filter';
 import { describeClaim } from './holder';
+import { presentNote } from './noteAuthor';
 import { submissionNotes } from './handoffs';
 import { compileRecordQuery } from '../recordQuery';
 import type {
@@ -139,6 +140,7 @@ export function queryTasks(
     .transaction(() => {
       const scope = taskScope(db, project, records);
       const results = [];
+      const audience = caller.kind === 'user' ? 'ui' : 'cli';
       // 只在 next 用：记下待办为什么被挡、扫过哪些任务表，没有候选时据此说明原因。
       const blocked = new Map<string, { count: number; example: string }>();
       const scanned: { id: string; fields: TaskBindings }[] = [];
@@ -212,6 +214,7 @@ export function queryTasks(
               }
             }
             const review = reviews.get(row.id) ?? null;
+            const submission = submitted?.get(row.id);
             if (
               mode === 'waiting' &&
               !waitingForUser(status, assigned, review?.action, !!row.claimedByConversationId)
@@ -249,11 +252,13 @@ export function queryTasks(
                     listedRoleValue(role, fieldValue(row, col) ?? null, hint),
                   ])
                 ),
-                lastReview: review,
+                lastReview: review && presentNote(review, audience),
                 ...(status === 'review'
                   ? {
-                      submissionNote: submitted?.get(row.id)?.note ?? null,
-                      submissionNoteAuthorLabel: submitted?.get(row.id)?.authorLabel ?? null,
+                      submissionNote: submission?.note ?? null,
+                      submissionNoteAuthorLabel: submission
+                        ? presentNote(submission, audience).authorLabel
+                        : null,
                     }
                   : {}),
               },
