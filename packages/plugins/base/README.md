@@ -210,7 +210,7 @@
 
 百万条实机回归使用隔离的隐藏 Desktop。把新实例的 `probe up` JSON 交给 `scripts/benchmark/seedColumnMenuRetype.ts`，第二个参数为夹具信息输出路径。夹具通过 Desktop 创建报价表和列，打印新表 ID。用 `probe open <表 ID>` 打开表后，运行 `scripts/benchmark/column-menu-retype.mjs`，依次传入 up JSON、夹具信息和截图及测量文件的输出前缀。`--verify-rollback` 会在撤回的文档细账写入阶段注入失败，并在核对恢复前的状态后重新从工具栏撤回。
 
-网格从 `source.columnOperations` 取得标签列表、改型预览和列变更入口，确认和撤回带当前布局版本。CLI 的 `read column-tags`、`read column-preview` 与 `structure column-*` 走同一后端，参数和会话文件样例见 `linnya-base --help`。文档 Hook 只能读取插件保存的展示快照，打开页面和 `read structure` 会通过完整连接重新读取宿主定义。其他入口改动字段后，离线文本投影可能落后于实时结构。
+网格从 `source.columnOperations` 取得标签列表、改型预览和列变更入口，确认和撤回带当前布局版本。CLI 的 `read column-tags`、`read column-preview` 与 `structure column-*` 走同一后端。命令行列参数先按字段 ID 查找，再按本表唯一列名查找。规格和视图文件内的字段引用仍使用稳定 ID。参数和会话文件样例见 `linnya-base --help`。文档 Hook 只能读取插件保存的展示快照，打开页面和 `read structure` 会通过完整连接重新读取宿主定义。其他入口改动字段后，离线文本投影可能落后于实时结构。
 
 ## 表标签与任务列
 

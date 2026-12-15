@@ -66,6 +66,24 @@ async function fixture() {
   return { ...p, table, layout, revision, add, preview, convert, undo, remove, row, task };
 }
 
+it('resolves a column name before checking permissions, previewing and committing structural changes', async ({
+  onTestFinished,
+}) => {
+  const p = await fixture();
+  onTestFinished(p.close);
+  const { table, command, revision, layout } = p;
+  await p.add([{ type: 'text', name: '编号' }, { type: 'task_acceptance' }]);
+  const [key, acceptance] = layout().columns;
+  await command(['structure', 'column-unique', table, '编号', revision(), 'on']);
+  await command(['structure', 'column-rename', table, '编号', revision(), '单号']);
+  expect(layout().columns[0]).toMatchObject({ columnId: key.columnId, unique: true, label: '单号' });
+  await p.convert('单号', 'number');
+  expect(layout().columns[0]).toMatchObject({ columnId: key.columnId, type: 'number' });
+  expect(await p.remove('验收', 1)).toMatchObject({
+    code: 'agent_edit_disabled', fieldId: acceptance.columnId,
+  });
+});
+
 it('creates all nine task columns in one CLI write and completes two submission and review cycles', async ({
   onTestFinished,
 }) => {

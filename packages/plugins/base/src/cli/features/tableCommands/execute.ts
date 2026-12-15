@@ -213,6 +213,7 @@ export async function executeBaseCommand(
       ok: true as const,
       result: readStale(db, projectId, rowsFor(db, projectId).access.records, {
         ...command,
+        columnId: resolveColumn(readLayout(db, table), command.columnId).columnId,
         containerId: table,
       }),
     };
@@ -248,6 +249,9 @@ export async function executeBaseCommand(
   }
   if (command.kind === 'column') {
     const message = command.message(table, file);
+    // 权限、预览和实际变更必须指向同一字段。文件中的嵌套引用仍使用稳定 ID。
+    if ('columnId' in message.request)
+      message.request.columnId = resolveColumn(readLayout(db, table), message.request.columnId).columnId;
     const problem = agentColumnChangeProblem(db, message);
     if (problem) return { ok: false as const, ...problem };
     const receipt = executeColumnMessage(
@@ -341,7 +345,7 @@ export async function executeBaseCommand(
     case 'createLinkedRow':
       return createLinkedRow(runtime, {
         containerId: table,
-        columnId: command.columnId,
+        columnId: resolveColumn(runtime.layoutFor(table), command.columnId).columnId,
         rowId: command.rowId,
         expectedVersion: command.expectedVersion,
         targetTableId: tableId(command.targetTable, projectId),
