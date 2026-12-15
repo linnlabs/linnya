@@ -19,6 +19,7 @@
 
 import { Node, mergeAttributes, InputRule } from '@tiptap/core';
 import { Plugin, PluginKey } from 'prosemirror-state';
+import { isValidInputRuleRange } from '../../functions/inputRuleRange';
 
 /**
  * 列引用节点的配置选项接口
@@ -224,6 +225,9 @@ export const ColumnReferenceNode = Node.create<ColumnReferenceNodeOptions>({
          * 副作用：修改编辑器状态，删除原文本并插入新节点
          */
         handler: ({ state, range, match }) => {
+          if (!isValidInputRuleRange(state, range)) {
+            return null;
+          }
           const { from } = range;
           const refKey = match[1];
 

@@ -9,6 +9,7 @@ import {
   publishRootBlockNodeViewUnmounted,
 } from '../state/nodeViewLifecycle'
 import {
+  getRootBlockRuntimeRegistry,
   registerRootBlockRuntimeHandle,
   type RootBlockRuntimeRegistryOwner,
   type RootBlockRuntimeHandle,
@@ -120,12 +121,15 @@ export function createRootBlockDomNodeView(
   const shell = createHydratedRootBlockDomShellElements()
   const { dom, contentDOM } = shell
 
+  let currentRuntimeHandle: RootBlockRuntimeHandle | null = null
   let unregisterRuntimeHandle: (() => void) | null = null
 
   function registerRuntime(): void {
     unregisterRuntimeHandle?.()
+    const nextHandle = createRuntimeHandle(currentBlockId, shell, options.getPos, () => destroyed)
+    currentRuntimeHandle = nextHandle
     unregisterRuntimeHandle = registerRootBlockRuntimeHandle(
-      createRuntimeHandle(currentBlockId, shell, options.getPos, () => destroyed),
+      nextHandle,
       options.runtimeRegistryOwner
     )
   }
@@ -147,7 +151,17 @@ export function createRootBlockDomNodeView(
     currentBlockId = readRootBlockId(currentNode) ?? ''
     syncRootBlockDom(shell, currentNode)
 
-    if (currentBlockId === previousBlockId) return
+    if (currentBlockId === previousBlockId) {
+      // 中文说明：若外部清空过当前 editor 的运行时表，被 ProseMirror 原地复用的 NodeView 须补注册句柄，
+      // 避免宿主 chrome 因找不到锚点而失效；句柄仍在表内时保持静默，不重复派发事件。
+      if (
+        currentBlockId &&
+        getRootBlockRuntimeRegistry(options.runtimeRegistryOwner).get(currentBlockId) !== currentRuntimeHandle
+      ) {
+        registerRuntime()
+      }
+      return
+    }
 
     publishRootBlockNodeViewUnmounted(
       {
@@ -195,6 +209,7 @@ export function createRootBlockDomNodeView(
     },
     destroy() {
       destroyed = true
+      currentRuntimeHandle = null
       unregisterRuntimeHandle?.()
       unregisterRuntimeHandle = null
       publishRootBlockNodeViewUnmounted(

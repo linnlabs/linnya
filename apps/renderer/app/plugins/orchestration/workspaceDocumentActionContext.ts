@@ -16,7 +16,7 @@ export function freezeWorkspaceDocumentActionContext(target: DocumentActionTarge
       // 在任何 await 之前同步锁定不可变 ProseMirror 文档快照，再按需加载序列化模块。
       const snapshotDoc = editor.state.doc;
       return import('@/shared/utils/markdownSerializer').then(({ createMarkdownSerializer }) => (
-        createMarkdownSerializer({ escapeSpecialChars: false }).serialize(snapshotDoc)
+        createMarkdownSerializer().serialize(snapshotDoc)
       ));
     },
     async readPersistedMarkdown(identity) {
@@ -27,7 +27,7 @@ export function freezeWorkspaceDocumentActionContext(target: DocumentActionTarge
         import('@/shared/utils/markdownSerializer'),
       ]);
       const document = await parseMarkdownDocumentForExport(result.data.content);
-      return createMarkdownSerializer({ escapeSpecialChars: false }).serialize(document);
+      return createMarkdownSerializer().serialize(document);
     },
   });
 }

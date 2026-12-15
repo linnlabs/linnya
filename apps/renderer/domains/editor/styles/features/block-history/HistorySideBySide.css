@@ -11,9 +11,11 @@
 /*
  * 历史右侧是只读 Editor，不能依赖 scoped deep；用根容器限定作用域，
  * 避免影响主编辑器里的 ProseMirror 实例。
+ * 左右两列采用等宽 Grid，这里与左侧 `.content` 一致保持 0 内边距，
+ * 避免右侧可用宽度被额外挤窄而比左侧多折行或顶部错位。
  */
 .history-side-by-side-panel .ProseMirror {
-  padding: var(--space-0-5);
+  padding: 0;
   outline: none;
 }
 

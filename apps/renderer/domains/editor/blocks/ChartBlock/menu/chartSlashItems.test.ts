@@ -35,4 +35,40 @@ describe('createChartSlashItems', () => {
       expect(editor.state.doc.textContent).toBe('')
     } finally { editor.destroy() }
   })
+
+  it('从失焦状态点击图表斜杠项时不会调度 rAF 把焦点抢回正文', () => {
+    const host = document.createElement('div')
+    const modalInput = document.createElement('input')
+    document.body.append(host, modalInput)
+    const frames: FrameRequestCallback[] = []
+    const originalRaf = globalThis.requestAnimationFrame
+    globalThis.requestAnimationFrame = (cb: FrameRequestCallback) => {
+      frames.push(cb)
+      return frames.length
+    }
+    const capture = Extension.create({
+      name: 'chartModalFocusCapture',
+      addCommands() {
+        return {
+          convertToSampleChart: () => () => {
+            modalInput.focus()
+            return true
+          },
+        }
+      },
+    })
+    const editor = new Editor({ element: host, extensions: [Document, Paragraph, Text, capture], content: '<p>/bar</p>' })
+    try {
+      expect(editor.isFocused).toBe(false)
+      items[0]?.command({ editor, range: { from: 1, to: 5 } })
+      expect(document.activeElement).toBe(modalInput)
+      for (const frame of frames) frame(performance.now())
+      expect(document.activeElement).toBe(modalInput)
+    } finally {
+      globalThis.requestAnimationFrame = originalRaf
+      editor.destroy()
+      host.remove()
+      modalInput.remove()
+    }
+  })
 })

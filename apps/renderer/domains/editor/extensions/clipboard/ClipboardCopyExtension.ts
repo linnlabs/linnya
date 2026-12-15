@@ -143,7 +143,7 @@ function renderExternalHtml(view: EditorView, projection: ExternalProjection): s
   })
   return renderClipboardCitationHtml(
     projection.doc,
-    projection.createSerializer(),
+    projection.createHtmlSourceSerializer(),
     value => md.render(value, chartEnv),
     view.dom.ownerDocument,
   )
