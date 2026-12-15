@@ -124,6 +124,33 @@ describe('ConversationMarkdownRenderer text fidelity', () => {
     expect(root.textContent).toBe('公式 a+b 与 c 成立');
   });
 
+  it('shows every single line break as a line break', async () => {
+    const root = await renderFinished([
+      '段落第一行',
+      '段落第二行',
+      '',
+      '- 列表项',
+      '  续行',
+      '',
+      '> 引用第一行',
+      '> 引用第二行',
+      '',
+      '链接 [跨',
+      '行](https://e.com) 加粗 **跨',
+      '行** 公式 $x$',
+      '紧跟一行',
+    ].join('\n'));
+
+    const html = [...root.querySelectorAll('p, li')].map(el => el.innerHTML.replace(/<!--[\s\S]*?-->/g, ''));
+    expect(html).toContain('段落第一行<br>段落第二行');
+    expect(root.querySelector('li')?.textContent).toBe('列表项续行');
+    expect(root.querySelector('li br')).not.toBeNull();
+    expect(root.querySelector('blockquote')?.innerHTML).toContain('引用第一行<br>引用第二行');
+    expect(root.querySelector('a')?.innerHTML).toBe('跨<br>行');
+    expect(root.querySelector('strong')?.innerHTML).toBe('跨<br>行');
+    expect(root.querySelector('[data-math]')?.nextElementSibling?.tagName).toBe('BR');
+  });
+
   it('shows generic type brackets and comparisons as written', async () => {
     const root = await renderFinished('类型 Promise<string> 和 Array<number>，当 a<b 时。\n\n后面一段照常显示。');
 

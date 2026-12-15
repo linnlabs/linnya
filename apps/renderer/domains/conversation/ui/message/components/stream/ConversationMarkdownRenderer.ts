@@ -34,7 +34,6 @@ import {
   type MathInlineNode,
   type ParsedNode,
   type ReferenceNode,
-  type MarkdownToken,
 } from 'stream-markdown-parser'
 
 import ConversationCodeBlockNode from '../markstream/ConversationCodeBlockNode.vue'
@@ -75,7 +74,24 @@ function isParsedNodeLike(value: unknown): value is ParsedNode {
 
 function getChildren(value: unknown): ParsedNode[] {
   if (!Array.isArray(value)) return []
-  return value.filter(isParsedNodeLike)
+  return value.filter(isParsedNodeLike).flatMap(splitSoftbreaks)
+}
+
+/**
+ * 对话里单个回车就要换行：上游把单换行（softbreak）并进相邻文字节点的 `\n`，这里拆回“文字、硬换行、文字”。
+ *
+ * 为什么不在解析时改：给上游传 `preTransformTokens` 把 softbreak 改成 hardbreak 会关掉它的流式增量解析，
+ * 5 万字时每次解析从约 1.6ms 变成约 13ms。拆成和原来解析结果相同的节点序列，渲染出的 DOM、
+ * 流式淡入组件的位置、链接标题等读文字的地方都与原来一致。
+ * 估高（contentHeightEstimator）直接按文字里的 `\n` 计行，不需要这一步。
+ */
+function splitSoftbreaks(node: ParsedNode): ParsedNode[] {
+  const content = node.type === 'text' ? node.content : undefined
+  if (typeof content !== 'string' || !content.includes('\n')) return [node]
+  return content.split('\n').flatMap((line, index): ParsedNode[] => [
+    ...(index > 0 ? [{ type: 'hardbreak', raw: '\n' } satisfies ParsedNode] : []),
+    ...(line ? [{ type: 'text', content: line, raw: line } satisfies ParsedNode] : []),
+  ])
 }
 
 function readPlainText(nodes: ParsedNode[]): string {
@@ -103,22 +119,6 @@ function hasNumberProp(node: ParsedNode, key: string): boolean {
 function hasBooleanProp(node: ParsedNode, key: string): boolean {
   if (!isRecordLike(node)) return false
   return typeof (node as RecordLike)[key] === 'boolean'
-}
-
-function normalizeSoftbreakTokens(tokens: MarkdownToken[]): MarkdownToken[] {
-  const stack: MarkdownToken[] = [...tokens]
-  while (stack.length) {
-    const token = stack.pop()
-    if (!token) continue
-    if (token.type === 'softbreak') {
-      token.type = 'hardbreak'
-    }
-    const children = (token as { children?: MarkdownToken[] }).children
-    if (Array.isArray(children) && children.length) {
-      stack.push(...children)
-    }
-  }
-  return tokens
 }
 
 const REF_CHARSET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
@@ -528,7 +528,6 @@ export default defineComponent({
       markdown,
       (block, isLastBlock) => parseMarkdownToStructure(block, md, {
         customHtmlTags: ['details', 'summary', 'u'],
-        preTransformTokens: normalizeSoftbreakTokens,
         final: contentComplete || !isLastBlock,
       }),
       (failure) => {
