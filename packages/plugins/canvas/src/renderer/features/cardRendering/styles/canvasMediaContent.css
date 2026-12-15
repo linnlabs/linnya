@@ -51,6 +51,11 @@
   margin: 0.38em 0 0.55em;
   padding-inline-start: 1.35em;
 }
+.canvas-editor-overlay .markdown-document-content ul[data-type='taskList'],
+.canvas-card-content.markdown-document-content ul[data-type='taskList'] {
+  /* 上一条给 ul/ol 留的缩进是为圆点准备的；任务列表没有圆点，复选框就在行首，保留缩进会让它整体右移。 */
+  padding-inline-start: 0;
+}
 .canvas-editor-overlay .markdown-document-content li + li,
 .canvas-card-content.markdown-document-content li + li {
   margin-top: 0.18em;

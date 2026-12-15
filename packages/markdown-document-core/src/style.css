@@ -36,6 +36,29 @@
 .markdown-document-content li > p:last-child {
   margin-bottom: 0;
 }
+/*
+ * 任务列表（GFM 任务项）：没有圆点，复选框与第一行文字同行。
+ * 用容器 ul[data-type='taskList'] 选子项，不能写 li[data-type='taskItem']：只读 toDOM 与 renderHTML 会给 li 写 data-type，
+ * 但编辑态上游 TaskItem 的 NodeView 只写 data-checked，按 li 的属性选会让画布编辑态整段失效。
+ * 只读片段、编辑态与隐藏出图共用，出图 worker 没有 Host token，所以只用 em。已完成项不划线不变淡，沿用复选框本身的状态。
+ */
+.markdown-document-content ul[data-type='taskList'] {
+  list-style: none;
+  padding-inline-start: 0;
+}
+.markdown-document-content ul[data-type='taskList'] > li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+}
+.markdown-document-content ul[data-type='taskList'] > li > div {
+  flex: 1;
+  min-width: 0;
+}
+/* 任务项正文在 div 里，上面的 li > p 规则够不着；末段不留段距，行距才与普通列表一致。 */
+.markdown-document-content ul[data-type='taskList'] > li > div > p:last-child {
+  margin-bottom: 0;
+}
 .markdown-document-content blockquote {
   margin: 0.5em 0;
   padding-inline-start: 0.8em;
