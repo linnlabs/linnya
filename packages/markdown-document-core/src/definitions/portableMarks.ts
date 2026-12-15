@@ -4,50 +4,115 @@ import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import { Color, TextStyle } from '@tiptap/extension-text-style';
 import { z } from 'zod';
+import { hasBalancedBackticks } from './portableCode';
 
 const colorAttrs = z.object({ color: z.string().nullable().default(null) }).strict();
+
+function readPreviousTokenRaw(tokens: readonly MarkdownToken[]): string {
+  const last = tokens[tokens.length - 1];
+  return last && typeof last.raw === 'string' ? last.raw : '';
+}
+
 function contentTokens(token: MarkdownToken, helpers: MarkdownParseHelpers) {
   return helpers.parseInline(token.tokens ?? []);
 }
+
 function simpleMarkSyntax(name: 'subscript' | 'superscript', delimiter: '~' | '^') {
   const tokenizer: MarkdownTokenizer = {
-    name, level: 'inline', start: source => source.indexOf(delimiter),
-    tokenize(source, _tokens, lexer) {
-      const pattern = delimiter === '~' ? /^~(?!~)((?:\\.|[^~\n])+?)~(?!~)/ : /^\^((?:\\.|[^\^\n])+?)\^/;
+    name,
+    level: 'inline',
+    start: source => source.indexOf(delimiter),
+    tokenize(source, tokens, lexer) {
+      if (readPreviousTokenRaw(tokens).endsWith(delimiter)) return undefined;
+      const pattern =
+        delimiter === '~'
+          ? /^~(?!~|\s)((?:\\.|[^~\n])+?)~(?!~)/
+          : /^\^(?!\^|\s)((?:\\.|[^\^\n])+?)\^(?!\^)/;
       const match = pattern.exec(source);
       if (!match) return undefined;
-      return { type: name, raw: match[0], tokens: lexer.inlineTokens(match[1]) };
+      const body = match[1];
+      // 拒绝首尾紧贴空白、跨未闭合反引号、以及含空白且紧接字母数字的片段（如 `^12.0.0 || ^14.0.0`、`2^n/2 ... 2^n`），
+      // 同时继续允许 `~下标~`、`^上标^`、`H~2~O` 与 `^hello world^`。
+      if (/\s$/.test(body) || !hasBalancedBackticks(body)) return undefined;
+      const nextChar = source[match[0].length] ?? '';
+      if (/\s/.test(body) && /[0-9a-zA-Z]/.test(nextChar)) return undefined;
+      return { type: name, raw: match[0], tokens: lexer.inlineTokens(body) };
     },
   };
-  return { markdownTokenizer: tokenizer,
+  return {
+    markdownTokenizer: tokenizer,
     parseMarkdown: (token: MarkdownToken, helpers: MarkdownParseHelpers) => helpers.applyMark(name, contentTokens(token, helpers)),
     renderMarkdown: (node: JSONContent, helpers: MarkdownRendererHelpers) => `${delimiter}${helpers.renderChildren(node)}${delimiter}`,
   };
 }
+
 /** 官方 shortcode 方言保留 color；不靠 HTML/DOMParser，后台和 Renderer 得到相同正文。 */
 function colorMarkSyntax(name: 'highlight' | 'textStyle') {
   const tokenizer: MarkdownTokenizer = {
-    name, level: 'inline', start: source => {
-      const shortcode = source.indexOf(`[${name}`); const plain = name === 'highlight' ? source.indexOf('==') : -1;
+    name,
+    level: 'inline',
+    start: source => {
+      const shortcode = source.indexOf(`[${name}`);
+      const plain = name === 'highlight' ? source.indexOf('==') : -1;
       return shortcode < 0 ? plain : plain < 0 ? shortcode : Math.min(shortcode, plain);
     },
-    tokenize(source, _tokens, lexer) {
+    tokenize(source, tokens, lexer) {
       const shortcode = new RegExp(`^\\[${name}(?: color="([^"\\n]*)")?\\]([\\s\\S]*?)\\[/${name}\\]`).exec(source);
-      if (shortcode) return { type: name, raw: shortcode[0], attributes: { color: shortcode[1] === undefined ? null : decodeURIComponent(shortcode[1]) }, tokens: lexer.inlineTokens(shortcode[2]) };
-      const plain = name === 'highlight' ? /^==([^=]+)==/.exec(source) : null;
-      return plain ? { type: name, raw: plain[0], attributes: { color: null }, tokens: lexer.inlineTokens(plain[1]) } : undefined;
+      if (shortcode) {
+        return {
+          type: name,
+          raw: shortcode[0],
+          attributes: { color: shortcode[1] === undefined ? null : decodeURIComponent(shortcode[1]) },
+          tokens: lexer.inlineTokens(shortcode[2]),
+        };
+      }
+      if (name !== 'highlight') return undefined;
+      // 拒绝匹配 `===` / `!==` 中的连续等号，且不跨换行或未闭合反引号，避免代码/说明里的相等运算符被误当高亮吞掉。
+      if (readPreviousTokenRaw(tokens).endsWith('=')) return undefined;
+      const plain = /^==(?!=|\s)([^=\n]+?)==(?!=)/.exec(source);
+      if (!plain) return undefined;
+      const body = plain[1];
+      if (/\s$/.test(body) || !hasBalancedBackticks(body)) return undefined;
+      return { type: name, raw: plain[0], attributes: { color: null }, tokens: lexer.inlineTokens(body) };
     },
   };
-  return { markdownTokenizer: tokenizer,
+  return {
+    markdownTokenizer: tokenizer,
     parseMarkdown: (token: MarkdownToken, helpers: MarkdownParseHelpers) => helpers.applyMark(name, contentTokens(token, helpers), colorAttrs.parse(token.attributes)),
     renderMarkdown(node: JSONContent, helpers: MarkdownRendererHelpers) {
-      const attrs = colorAttrs.parse(node.attrs); const content = helpers.renderChildren(node);
+      const attrs = colorAttrs.parse(node.attrs);
+      const content = helpers.renderChildren(node);
       if (name === 'highlight' && attrs.color === null) return `==${content}==`;
       const color = attrs.color === null ? '' : ` color="${encodeURIComponent(attrs.color)}"`;
       return `[${name}${color}]${content}[/${name}]`;
     },
   };
 }
+
+/**
+ * 约束上游 `underline`（`++…++`）分词边界：
+ * 上游正则 `/^(\+\+)([\s\S]+?)(\+\+)/` 会把 `Visual C++ … `Desktop development with C++`` 跨反引号吞成下划线，
+ * 破坏代码片段并丢失 `++`；要求起止 `++` 不紧邻标识符/空白/第三个 `+`，且不跨换行与未闭合反引号。
+ */
+const portableUnderlineTokenizer: MarkdownTokenizer = {
+  name: 'underline',
+  level: 'inline',
+  start: source => source.indexOf('++'),
+  tokenize(source, tokens, lexer) {
+    const previousRaw = readPreviousTokenRaw(tokens);
+    if (/[A-Za-z0-9_+]$/.test(previousRaw)) return undefined;
+    const match = /^\+\+(?![+\s])([^\n]+?)\+\+(?!\+)/.exec(source);
+    if (!match) return undefined;
+    const body = match[1];
+    if (/[+\s]$/.test(body) || !hasBalancedBackticks(body)) return undefined;
+    return {
+      type: 'underline',
+      raw: match[0],
+      text: body,
+      tokens: lexer.inlineTokens(body),
+    };
+  },
+};
 
 export const PortableSubscript = Subscript.extend(simpleMarkSyntax('subscript', '~'));
 export const PortableSuperscript = Superscript.extend(simpleMarkSyntax('superscript', '^'));
@@ -75,15 +140,20 @@ function addMissingMark(nodes: readonly JSONContent[], type: string, attrs: Mark
 }
 
 /**
- * 同一种标记套在自己里面（`_外 *内* 外_`、`**外 __内__ 外**`）时只保留一层，带属性的以里层为准。
+ * 同一种标记套在自己里面（`_外 *内* 外_`、`**外 __内__ 外**`）时只保留一层，带属性的以里层为准；
+ * 同时为 `underline` 接入安全的 `++…++` 边界分词。
  * 原因：上游按语法层级逐层追加，里层文字会带上两个相同标记，ProseMirror 校验直接抛 RangeError，整篇文档打不开。
  * 递归进入组合扩展（如 StarterKit），没有解析规则的标记和没有嵌套的正文都走原来的路径。
  */
 export function configurePortableNestedMarks(extension: AnyExtension): AnyExtension {
   if (extension.type === 'mark') {
     const { parseMarkdown: parse, name } = extension.config;
-    if (!parse) return extension;
+    const underlinePatch = name === 'underline' ? { markdownTokenizer: portableUnderlineTokenizer } : {};
+    if (!parse) {
+      return name === 'underline' ? extension.configure().extend(underlinePatch) : extension;
+    }
     return extension.configure().extend({
+      ...underlinePatch,
       parseMarkdown(token: MarkdownToken, helpers: MarkdownParseHelpers) {
         // 上游部分标记（如下划线）的解析规则从 this.name 取自己的名字，不能脱离扩展单独调用。
         const result = parse.call({ name }, token, helpers);

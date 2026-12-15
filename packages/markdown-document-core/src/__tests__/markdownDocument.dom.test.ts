@@ -153,3 +153,50 @@ it('浏览器端解析图文混排、链接徽章、标题/列表/任务内图�
     editor.destroy();
   }
 });
+
+it('浏览器与 Node 对列表代码块、缩进围栏、含美元反引号代码与行内成对 HTML 产生一致正文且多次读写稳定', async () => {
+  const { Editor } = await import('@tiptap/core');
+  const { createMarkdownDocumentExtensions, serializeMarkdownDocument } = await import('../index');
+  const F = '```';
+  const source = [
+    `1. 步骤一`,
+    `   ${F}sh`,
+    `   git pull`,
+    `     two`,
+    `   ${F}`,
+    `   - 子项`,
+    `     ${F}sh`,
+    `     echo ok`,
+    `     ${F}`,
+    ``,
+    `- 四格缩进代码`,
+    `    ${F}json`,
+    `    { "id": 1 }`,
+    `    ${F}`,
+    ``,
+    '正文含 `$$`、`` `code` ``、loading===true、Visual C++ 与 `C++`、$merge and $patch、Node@^12.0.0 || ^14.0.0。',
+    '',
+    '由 <b><a href="https://example.com">组织</a></b> 与 <picture><img src="https://example.com/logo.svg" alt="徽标"></picture> 维护。',
+  ].join('\n');
+
+  const parsed = parseMarkdownDocument(source);
+  const editor = new Editor({ extensions: createMarkdownDocumentExtensions(), content: source, contentType: 'markdown' });
+  try {
+    expect(editor.getJSON()).toEqual(parsed);
+    const s1 = editor.getMarkdown();
+    expect(s1).toContain('git pull\n     two');
+    expect(s1).toContain('echo ok');
+    expect(s1).toContain('{ "id": 1 }');
+    expect(s1).toContain('`$$`');
+    expect(s1).toContain('`` `code` ``');
+    expect(s1).toContain('loading===true');
+    expect(s1).toContain('Visual C++');
+    expect(s1).toContain('$merge and $patch');
+    expect(s1).toContain('[**组织**](https://example.com)');
+    expect(s1).toContain('![徽标](https://example.com/logo.svg)');
+    expect(parseMarkdownDocument(s1)).toEqual(parsed);
+    expect(serializeMarkdownDocument(parseMarkdownDocument(s1))).toBe(s1);
+  } finally {
+    editor.destroy();
+  }
+});

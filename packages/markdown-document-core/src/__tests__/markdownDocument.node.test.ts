@@ -482,3 +482,96 @@ it('同类强调互相嵌套时只留一层，非法实体按原文保留，整�
     expect(serializeMarkdownDocument(parseMarkdownDocument(exported)), source).toBe(exported);
   }
 });
+
+it('按位置与写法矩阵验证代码块、列表、行内代码与自定义语法无损且多次读写完全稳定', async () => {
+  const { Marked } = await import('marked');
+  const standardMarked = new Marked({ gfm: true });
+  const F = '```';
+  const F4 = '````';
+
+  type AnyJson = { type?: string; text?: string; attrs?: Record<string, unknown>; content?: AnyJson[] };
+  const collectRawText = (node: AnyJson): string =>
+    (node.text ?? '') + (node.content ?? []).map(collectRawText).join('\n');
+  const collectCodeBlocks = (node: AnyJson): string[] => [
+    ...(node.type === 'codeBlock' ? [collectRawText(node)] : []),
+    ...(node.content ?? []).flatMap(collectCodeBlocks),
+  ];
+  const collectMarkedCodes = (tokens: ReadonlyArray<Record<string, unknown>>): string[] =>
+    tokens.flatMap(token => {
+      if (token.type === 'code' && typeof token.text === 'string' && token.text.trim()) return [token.text];
+      const childTokens = Array.isArray(token.tokens) ? (token.tokens as Record<string, unknown>[]) : [];
+      const items = Array.isArray(token.items) ? (token.items as Record<string, unknown>[]) : [];
+      return [...collectMarkedCodes(childTokens), ...collectMarkedCodes(items)];
+    });
+  const indentLines = (text: string, indent: string) =>
+    text.split('\n').map(line => (line.length > 0 ? `${indent}${line}` : '')).join('\n');
+
+  const forms: ReadonlyArray<{ readonly name: string; readonly block: string; readonly mustKeep: readonly string[] }> = [
+    { name: '标准围栏代码块', block: `${F}sh\ngit pull\n  two\n${F}`, mustKeep: ['git pull\n  two'] },
+    { name: '缩进2格围栏代码块', block: `  ${F}json\n  {"ok": true}\n  ${F}`, mustKeep: ['{"ok": true}'] },
+    { name: '嵌套三反引号代码块', block: `${F4}md\n${F}ts\nconst x = 1\n${F}\n${F4}`, mustKeep: ['```ts\nconst x = 1\n```'] },
+    { name: '含空行代码块', block: `${F}js\nconst a = 1;\n\nconst b = 2;\n${F}`, mustKeep: ['const a = 1;\n\nconst b = 2;'] },
+    { name: '含美元与反引号行内代码', block: '正文与 `$$`、`` `code` ``、```` ```fence ```` 说明', mustKeep: ['$$', '`code`', '```fence'] },
+    { name: '运算符与版本符正文', block: '状态 loading===true 且 autoClosed!==true，Visual C++ 与 `C++`，Node@^12.0.0 || ^14.0.0，$merge and $patch', mustKeep: ['loading===true', 'autoClosed!==true', 'Visual C++', 'Node@^12.0.0 || ^14.0.0', '$merge and $patch'] },
+    { name: '多行续行与第二段', block: '第一行说明\n续行内容\n\n第二段文字', mustKeep: ['第一行说明', '续行内容', '第二段文字'] },
+    { name: 'HTML块后接代码块', block: `<details>\n  <summary>展开</summary>\n\n${F}js\nmatch("a", "b"); // [0, 1]\n${F}\n\n</details>`, mustKeep: ['match("a", "b"); // [0, 1]'] },
+  ];
+
+  const locations: ReadonlyArray<{ readonly name: string; readonly wrap: (block: string) => string }> = [
+    { name: '顶层', wrap: block => block },
+    { name: '无序列表', wrap: block => `- 项\n${indentLines(block, '  ')}` },
+    { name: '有序列表个位', wrap: block => `1. 步骤\n${indentLines(block, '   ')}` },
+    { name: '有序列表两位', wrap: block => `10. 步骤\n${indentLines(block, '    ')}` },
+    { name: '有序下无序子项', wrap: block => `1. 外层\n   - 内层\n${indentLines(block, '     ')}` },
+    { name: '任务项', wrap: block => `- [ ] 待办\n${indentLines(block, '  ')}` },
+    { name: '引用块', wrap: block => block.split('\n').map(line => (line ? `> ${line}` : '>')).join('\n') },
+  ];
+
+  const assertLosslessAndStable = (label: string, source: string, mustKeep: readonly string[] = []) => {
+    const doc = parseMarkdownDocument(source) as AnyJson;
+    expect(() => assertPortableMarkdownDocument(doc), label).not.toThrow();
+    const rawText = collectRawText(doc);
+    const codeBlocks = collectCodeBlocks(doc);
+    // 通用断言 1：对照 marked 标准分词，源文中的每个代码块原文（含缩进）都不丢不变。
+    for (const expectedCode of collectMarkedCodes(standardMarked.lexer(source) as Record<string, unknown>[])) {
+      expect(codeBlocks, `${label}: 丢失或改写代码块 ${JSON.stringify(expectedCode)}`).toContain(expectedCode);
+    }
+    for (const snippet of mustKeep) {
+      expect(rawText, `${label}: 丢失片段 ${snippet}`).toContain(snippet);
+    }
+    // 通用断言 2：连续 4 轮读写严格收敛于第一次写出，不出现缩进或空格累积漂移。
+    const s1 = serializeMarkdownDocument(doc);
+    expect(parseMarkdownDocument(s1), `${label}: 二次解析结果漂移`).toEqual(doc);
+    let cur = s1;
+    for (let round = 0; round < 3; round += 1) {
+      cur = serializeMarkdownDocument(parseMarkdownDocument(cur));
+      expect(cur, `${label}: 第 ${round + 2} 次写出漂移`).toBe(s1);
+    }
+  };
+
+  for (const location of locations) {
+    for (const form of forms) {
+      assertLosslessAndStable(`${location.name} × ${form.name}`, location.wrap(form.block), form.mustKeep);
+    }
+  }
+
+  // 从真实文档归纳的额外边界写法
+  const extraCases: ReadonlyArray<readonly [string, string, readonly string[]]> = [
+    ['顶层1格缩进围栏', ` ${F}js\n const a = 1;\n ${F}`, ['const a = 1;']],
+    ['圆点项4格缩进围栏', `- 说明\n    ${F}\n    { "id": 1 }\n    ${F}`, ['{ "id": 1 }']],
+    ['制表符缩进围栏', `* 项\n\n\t${F}js\n\tparseFromString(x)\n\t${F}`, ['parseFromString(x)']],
+    ['行内代码含$$不劈段', 'The default delimiters are `$...$` and `$$...$$` for display math, e.g. `\\(...\\)` and `\\[...\\]`.', ['$...$', '$$...$$', '\\(...\\)', '\\[...\\]']],
+    ['相邻加粗行内代码不粘连', '- `static `**`from`**`(?union<[T], RopeSequence<T>>) → RopeSequence<T>`', ['static ', 'from', '(?union<[T], RopeSequence<T>>)']],
+    ['混排任务与普通列表', '- [ ] 任务一\n- 普通项\n- [x] 任务二', ['任务一', '普通项', '任务二']],
+    ['宽松任务列表', '- [ ] 第一项\n\n- [x] 第二项', ['第一项', '第二项']],
+    ['有序列表内勾选文字保留', '1. [x] 编号内勾选文字', ['[x]', '编号内勾选文字']],
+    ['相邻表格不叠加空行', '| A |\n| --- |\n| 1 |\n\n| B |\n| --- |\n| 2 |', ['A', 'B']],
+    ['多行Setext标题', '第一行标题\n第二行标题\n---', ['第一行标题', '第二行标题']],
+    ['行内成对HTML与图片', '由 <b><a href="https://example.com">组织</a></b> 与 <sup>**作者 [甲](https://example.com/a)**</sup> 及 <picture><img src="https://example.com/logo.svg" alt="徽标"></picture> 提供', ['组织', '作者', '甲']],
+    ['表格内跨br链接图片与下标', '| <a href="https://example.com/u"><img src="https://example.com/u.png" alt="头像"><br><sub><b>昵称</b></sub></a> |\n| --- |\n| OK |', ['昵称', 'OK']],
+    ['合法行内样式与公式保留', '++下划线++ ==高亮== ~下标~ H~2~O ^上标^ ^two words^ $E=mc^2$ $\\text{\\$5}$\n\n$$\n\\frac{a}{b}\n$$', ['下划线', '高亮', '下标', '上标', 'two words']],
+  ];
+  for (const [label, source, mustKeep] of extraCases) {
+    assertLosslessAndStable(label, source, mustKeep);
+  }
+});
