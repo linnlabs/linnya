@@ -218,6 +218,28 @@ describe('editing interaction + real submission queue', () => {
     expect(w.presentedRevision.value).toBe(2);
   });
 
+  it('构建持续失败时，把文字改回已保存内容即放弃失败草稿，不再写入，也能离开文稿', async () => {
+    const w = createWorkflow();
+    const session = { documentId: 'deck', type: slidesFileHandler.type };
+    w.text.open(target); w.text.draft.value = '改过的文字'; w.text.requestCommit();
+    await nextTick();
+    w.failBuild(0, 'slides.asset.store_unavailable');
+    await flush();
+    await expect(slidesFileHandler.save?.({ reason: 'view-switch', session })).resolves.toBe(false);
+    expect(w.drafts.textDrafts.map(draft => [draft.content, draft.status])).toEqual([['改过的文字', 'failed']]);
+
+    w.text.open(target);
+    expect(w.text.draft.value).toBe('改过的文字');
+    w.text.draft.value = target.content;
+    expect(w.text.requestCommit()).toBe('closed');
+
+    expect(w.commands).toHaveLength(1);
+    expect(w.drafts.textDrafts).toEqual([]);
+    // 提示“未保存文字已保留”随草稿一起撤下。
+    expect(w.store.errorMessage).toBeNull();
+    await expect(slidesFileHandler.save?.({ reason: 'view-switch', session })).resolves.toBe(true);
+  });
+
   it('保存屏障传播失败，禁止把未提交队列当成已保存', async () => {
     const w = createWorkflow();
     w.text.open(target); w.text.draft.value = 'A'; w.text.requestCommit();
