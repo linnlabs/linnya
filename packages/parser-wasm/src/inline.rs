@@ -36,6 +36,51 @@ pub(crate) fn inline_options() -> PulldownOptions {
         | PulldownOptions::ENABLE_TASKLISTS
 }
 
+/// 只转换分词器确认的行内标签。等配对成功再改写两个事件，未闭合或带属性的标签仍按原文展示。
+/// 使用原有的 Markdown 样式栈，保留内部反引号、链接和同型嵌套，不解析或执行其他 HTML。
+fn pair_inline_emphasis(events: &mut [PulldownEvent<'_>]) {
+    let mut openings = Vec::new();
+    let mut image_depth = 0;
+    for index in 0..events.len() {
+        let html = match &events[index] {
+            PulldownEvent::Start(PulldownTag::Image { .. }) => {
+                image_depth += 1;
+                continue;
+            }
+            PulldownEvent::End(pulldown_cmark::TagEnd::Image) => {
+                image_depth -= 1;
+                continue;
+            }
+            PulldownEvent::InlineHtml(html) if image_depth == 0 => html.as_ref(),
+            _ => continue,
+        };
+        let Some(inner) = html.strip_prefix('<').and_then(|s| s.strip_suffix('>')) else {
+            continue;
+        };
+        let closing = inner.starts_with('/');
+        let name = inner.trim_start_matches('/').trim_end();
+        let tag = match name.split_ascii_whitespace().next() {
+            Some(s) if s.eq_ignore_ascii_case("strong") => PulldownTag::Strong,
+            Some(s) if s.eq_ignore_ascii_case("em") => PulldownTag::Emphasis,
+            Some(s) if s.eq_ignore_ascii_case("del") => PulldownTag::Strikethrough,
+            _ => continue,
+        };
+        if !closing {
+            // 带属性的同名内层也占一个配对位置，不能让它的结束标签提前关闭外层。
+            if !name.ends_with('/') {
+                openings.push((index, tag.to_end(), !name.contains(char::is_whitespace)));
+            }
+        } else if let Some((start, end, plain)) = openings.pop() {
+            if end != tag.to_end() {
+                openings.clear();
+            } else if plain {
+                events[start] = PulldownEvent::Start(tag);
+                events[index] = PulldownEvent::End(end);
+            }
+        }
+    }
+}
+
 /// 使用 pulldown-cmark 将一段 markdown 文本解析为内联片段序列。
 /// 这里只处理行内级元素（粗体、斜体、链接、删除线、代码、行内公式等），
 /// 块级结构（表格、标题、列表等）由外层块解析器负责。
@@ -56,10 +101,16 @@ pub(crate) fn parse_inline_markdown_to_fragments(markdown_text: &str) -> Vec<Con
     let guarded_markdown = format!("{INLINE_SENTINEL}{markdown_text}");
     let mut sentinel_remaining = INLINE_SENTINEL;
 
-    let parser = PulldownParser::new_ext(&guarded_markdown, options);
+    let mut parser = PulldownParser::new_ext(&guarded_markdown, options);
+    // 普通正文直接消费迭代器，只有可能出现结束标签时才需要回看开标签。
+    let mut paired = Vec::new();
+    if markdown_text.contains("</") {
+        paired.extend(parser.by_ref());
+        pair_inline_emphasis(&mut paired);
+    }
     let mut image: Option<(String, String, String, usize)> = None;
 
-    for event in parser {
+    for event in paired.into_iter().chain(parser) {
         // 图片标签内容是纯文本。先完整消费 Image，避免 alt 的文本/marks 泄漏到正文。
         if let Some((src, title, caption, depth)) = image.as_mut() {
             match event {
@@ -329,6 +380,32 @@ mod tests {
         }
         for source in ["a<brand>b", "a<br-card>b", "a<Br2>b", "a</br>b"] {
             let fragments = parse_inline_markdown_to_fragments(source);
+            assert_eq!(fragments.iter().filter_map(|f| f.text.as_deref()).collect::<String>(), source);
+        }
+    }
+
+    #[test]
+    fn paired_emphasis_preserves_code_and_stops_at_the_matching_tag() {
+        let fragments = parse_inline_markdown_to_fragments(
+            "a<strong><em>`b`</em><del>c:</del></strong>d",
+        );
+        assert_eq!(fragments.len(), 4);
+        assert!(fragments[0].marks.is_empty());
+        assert!(fragments[3].marks.is_empty());
+        for (index, expected) in [(1, vec!["bold", "italic", "code"]), (2, vec!["bold", "strike"])] {
+            let marks: Vec<_> = fragments[index].marks.iter().map(|m| m.r#type.as_str()).collect();
+            assert_eq!(marks, expected);
+        }
+    }
+
+    #[test]
+    fn unpaired_attributed_or_crossed_tags_remain_literal() {
+        for source in [
+            "a<strong>text", "a</strong>b", "a<em title='x'>b</em>",
+            "a<del-item>word</del>", "a<strong><em>b</strong></em>c",
+        ] {
+            let fragments = parse_inline_markdown_to_fragments(source);
+            assert!(fragments.iter().all(|f| f.marks.is_empty()), "{source}");
             assert_eq!(fragments.iter().filter_map(|f| f.text.as_deref()).collect::<String>(), source);
         }
     }
