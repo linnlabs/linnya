@@ -69,37 +69,29 @@
 </template>
 
 <script setup>
-import { ref, watchEffect, onMounted, nextTick } from 'vue'
+import { computed, ref, onMounted, nextTick } from 'vue'
 import { LinnyaIcon } from '@linnya/renderer-ui/icons';
 import { CheckmarkIcon } from '@linnya/renderer-ui/icons';
 import { CloseIcon as NoIcon } from '@linnya/renderer-ui/icons';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
+import { readEditingContent } from './useAnnotationPanelActions';
 
 const props = defineProps({
   panel: { type: Object, required: true }
 })
 
-const emit = defineEmits(['cancel', 'save', 'heightChanged', 'editor-mounted', 'ai-action'])
+const emit = defineEmits(['cancel', 'save', 'draft-change', 'heightChanged', 'editor-mounted', 'ai-action'])
 const { editorMessage } = useEditorLocalization();
 
-// 本地 ref 用于存储编辑中的内容
-// 使用本地 ref (editedContent) 而不是直接修改 props.panel.content 是为了：
-// 1. **隔离编辑状态**：用户的实时输入只修改本地副本，不直接影响 useAnnotationStore 中的原始数据。
-// 2. **支持取消操作**：如果用户取消编辑，原始数据未被更改，可以轻松恢复。
-// 3. **明确保存点**：只有在用户点击保存时，才将本地编辑的内容通过 'save' 事件传递出去，
-//    由父组件调用相应命令更新 useAnnotationStore。
-const editedContent = ref('');
+// 编辑中的文字是 store 里这条批注的临时草稿（draftContent），不是组件本地状态：
+// 窗格宽窄变化时批注在列和卡片之间搬家、大文档滚动时组件重挂，都不能丢掉用户正在改的内容。
+// 原文 content 保持不变，取消编辑时草稿随编辑态一起丢弃；只有保存才把草稿写成正文。
+const editedContent = computed({
+  get: () => readEditingContent(props.panel),
+  set: (content) => emit('draft-change', { annotationId: props.panel.id, content }),
+});
 // 添加对 textarea 的引用
 const textareaRef = ref(null);
-
-// 使用 watchEffect 监听 props.panel.content 的变化，初始化或重置 editedContent
-// 主要作用是在组件因状态变为 'editing' 而首次渲染时，
-// 或者在外部（理论上不应发生）导致 panel.content 变化时，
-// 将存储在 useAnnotationStore 中的原始批注内容复制到本地的 editedContent 中，
-// 作为用户编辑的起点。
-watchEffect(() => {
-  editedContent.value = props.panel.content || ''; // 当 panel 或 content 变化时更新
-});
 
 // 组件挂载后自动聚焦文本框
 onMounted(() => {
@@ -157,8 +149,10 @@ function handleKeyDown(event) {
   if (event.isComposing) return;
 
   // Esc 键 - 取消编辑
+  // 只退出编辑、不顺带关掉外层的批注卡片：浮层栈在 document 上收 Esc，这里拦住冒泡。
   if (event.key === 'Escape') {
     event.preventDefault();
+    event.stopPropagation();
     onCancel('esc');
     return;
   }

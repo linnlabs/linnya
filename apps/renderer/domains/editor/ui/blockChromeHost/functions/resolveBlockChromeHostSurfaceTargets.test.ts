@@ -62,6 +62,7 @@ describe('resolveBlockChromeHostSurfaceTargets', () => {
         targetReady: true,
       }],
       hydratedRevisionIndicatorBlockIds: ['root-a'],
+      hydratedPinnedAnnotationHandleBlockIds: [],
       getRuntimeHandle: (blockId) => blockId === 'root-a' ? handle : null,
     });
 
@@ -98,6 +99,7 @@ describe('resolveBlockChromeHostSurfaceTargets', () => {
         targetReady: true,
       }],
       hydratedRevisionIndicatorBlockIds: ['root-a'],
+      hydratedPinnedAnnotationHandleBlockIds: [],
       getRuntimeHandle: () => {
         readCount += 1;
         return null;
@@ -116,6 +118,7 @@ describe('resolveBlockChromeHostSurfaceTargets', () => {
       shouldRender: true,
       renderPlans: [],
       hydratedRevisionIndicatorBlockIds: ['root-pending'],
+      hydratedPinnedAnnotationHandleBlockIds: [],
       getRuntimeHandle: (blockId) => blockId === 'root-pending' ? handle : null,
     });
 
@@ -142,6 +145,7 @@ describe('resolveBlockChromeHostSurfaceTargets', () => {
         targetReady: true,
       }],
       hydratedRevisionIndicatorBlockIds: ['root-detached'],
+      hydratedPinnedAnnotationHandleBlockIds: [],
       getRuntimeHandle: (blockId) => blockId === 'root-detached' ? handle : null,
     });
 
@@ -169,6 +173,7 @@ describe('resolveBlockChromeHostSurfaceTargets', () => {
         targetReady: true,
       }],
       hydratedRevisionIndicatorBlockIds: [],
+      hydratedPinnedAnnotationHandleBlockIds: [],
     };
 
     const firstTargets = resolveBlockChromeHostSurfaceTargets({
@@ -183,5 +188,34 @@ describe('resolveBlockChromeHostSurfaceTargets', () => {
     expect(firstTargets).toHaveLength(1);
     expect(secondTargets).toHaveLength(1);
     expect(firstTargets[0]?.key).not.toBe(secondTargets[0]?.key);
+  });
+
+  it('窄窗格里有批注的已水合段落常驻批注图标；悬停同一段时复用同一个图标，不挂两份', () => {
+    const annotatedDom = createRuntimeDom();
+    const hoveredDom = createRuntimeDom();
+    const handles = new Map([
+      ['root-annotated', createHandle('root-annotated', annotatedDom)],
+      ['root-hovered', createHandle('root-hovered', hoveredDom)],
+    ]);
+
+    const targets = resolveBlockChromeHostSurfaceTargets({
+      shouldRender: true,
+      renderPlans: [{
+        blockId: 'root-hovered',
+        sources: ['hovered'],
+        surfaces: ['left-handle', 'annotation-handle'],
+        targetReady: true,
+      }],
+      hydratedRevisionIndicatorBlockIds: [],
+      hydratedPinnedAnnotationHandleBlockIds: ['root-hovered', 'root-annotated'],
+      getRuntimeHandle: (blockId) => handles.get(blockId) ?? null,
+    });
+
+    const annotationHandles = targets.filter((target) => target.kind === 'annotation-handle');
+    expect(annotationHandles.map((target) => target.blockId)).toEqual(['root-hovered', 'root-annotated']);
+    expect(annotationHandles[1]?.mountElement).toBe(annotatedDom.rootBlock);
+    // 常驻段落只挂批注图标，左侧拖拽手柄等其他 chrome 仍只跟着悬停走
+    expect(targets.filter((target) => target.blockId === 'root-annotated').map((target) => target.kind))
+      .toEqual(['annotation-handle']);
   });
 });

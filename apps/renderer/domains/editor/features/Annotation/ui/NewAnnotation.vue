@@ -230,8 +230,10 @@ const handleKeyDown = (event) => {
   if (event.isComposing) return;
 
   // Esc 键 - 取消创建批注
+  // 浮层栈在 document 上收 Esc；拦住冒泡，免得一次 Esc 同时触发外层批注卡片的关闭。
   if (event.key === 'Escape') {
     event.preventDefault();
+    event.stopPropagation();
     onCancel('esc');
     return;
   }

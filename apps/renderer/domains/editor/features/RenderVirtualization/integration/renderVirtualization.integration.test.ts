@@ -61,6 +61,7 @@ describe('RenderVirtualization integration harness', () => {
       shouldRender: true,
       renderPlans,
       hydratedRevisionIndicatorBlockIds: [hydratedBlockId, offscreenBlockId],
+      hydratedPinnedAnnotationHandleBlockIds: [],
       getRuntimeHandle: (blockId) => getRootBlockRuntimeRegistry(currentHarness.editor).getHydrated(blockId),
     })
 
@@ -118,6 +119,7 @@ describe('RenderVirtualization integration harness', () => {
         shouldRender: true,
         renderPlans,
         hydratedRevisionIndicatorBlockIds: [blockId],
+        hydratedPinnedAnnotationHandleBlockIds: [],
         getRuntimeHandle: (targetBlockId) => getRootBlockRuntimeRegistry(second.editor).getHydrated(targetBlockId),
       })
 

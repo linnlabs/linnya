@@ -47,8 +47,9 @@
   <!-- 批注按钮 -->
   <AnnotationHandle
     v-if="isRootBlock && blockActivation.renderAnnotation.value"
+    :block-id="annotationState.rootBlockId.value"
     :annotations="annotationState.annotationsForBlock.value"
-    @create-annotation="annotationState.onAnnotationClick"
+    @activate="annotationState.onAnnotationClick"
   />
 
   <!-- 修订工具栏（悬浮在块上方） -->

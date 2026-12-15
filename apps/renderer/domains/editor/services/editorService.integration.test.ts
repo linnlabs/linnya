@@ -139,6 +139,7 @@ it('大文档拒绝块修订后复用的 rootBlock 仍保留 runtime handle 与�
     shouldRender: true,
     renderPlans,
     hydratedRevisionIndicatorBlockIds: [],
+    hydratedPinnedAnnotationHandleBlockIds: [],
     getRuntimeHandle: blockId => getHydratedRootBlockRuntimeHandle(blockId, editor),
   });
   expect(surfaceTargets.some(target => target.kind === 'left-handle' && target.blockId === 'large-root-2')).toBe(true);

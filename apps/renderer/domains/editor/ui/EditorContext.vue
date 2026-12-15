@@ -30,6 +30,7 @@ import {
   confirmCreatingAnnotation,
 } from '../features/Annotation'
 import { resolveAnnotationRootBlockId } from '../features/Annotation/functions/rootBlockIdResolver'
+import { requestBlockAnnotation } from '../features/Annotation/commands/AnnoRequestCommands'
 
 // --- 核心应用模块导入 ---
 import { createEditor } from '../core/editorFactory'
@@ -59,9 +60,11 @@ import { setupEditorVirtualizationRuntime } from './runtime/setupEditorVirtualiz
 import {
   ANNOTATIONS_BY_BLOCK_ID_KEY,
   ANNOTATION_PANEL_POSITION_MANAGER_KEY,
+  ANNOTATION_PRESENTATION_KEY,
   ANNOTATION_RUNTIME_STORE_KEY,
   TRIGGER_ANNOTATION_CREATE_KEY,
 } from '../features/Annotation/definitions/injectionKeys'
+import { useAnnotationPresentation } from '../features/Annotation/ui/useAnnotationPresentation'
 import { EDITOR_KEY } from '../core/tokens'
 // +++ 块操作菜单：通过副作用导入自动注册，无需手动调用 +++
 import '../features/blockActionMenu'
@@ -219,7 +222,7 @@ async function scrollEditorToBlock(blockId) {
   isScrolling = true;
 }
 
-function handleLocateAnnotationEvent(evt) {
+async function handleLocateAnnotationEvent(evt) {
   // 只处理 CustomEvent 且带 detail.annotationId 的情况
   if (!(evt instanceof CustomEvent)) return;
   const detail = evt.detail;
@@ -240,7 +243,10 @@ function handleLocateAnnotationEvent(evt) {
     return;
   }
 
-  scrollEditorToBlock(annotation.blockId);
+  await scrollEditorToBlock(annotation.blockId);
+  // 卡片模式下批注不在正文旁边，滚到该段后直接打开它的卡片。
+  // 必须等滚动完成：图标还在窗格外时打开，卡片会因“图标滚出视野”立刻关掉。
+  annotationPresentation.revealBlock(annotation.blockId);
 }
 
 // +++ 新增：监听文件加载事件以更新字符数 +++
@@ -287,6 +293,14 @@ provide(ANNOTATIONS_BY_BLOCK_ID_KEY, computed(() => {
 
 provide(TRIGGER_ANNOTATION_CREATE_KEY, handleCreateAnnotationRequest)
 
+// 批注摆法（列 / 卡片）跟着当前 Editor 走；窗格放不下批注列时，所有入口都改为打开段落卡片。
+const annotationPresentation = useAnnotationPresentation({
+  editor,
+  annotationStore: annotationStoreInstance,
+  layoutManager: layoutManagerInstance,
+})
+provide(ANNOTATION_PRESENTATION_KEY, annotationPresentation)
+
 // ================================================================================
 // 辅助函数区域
 // ================================================================================
@@ -304,12 +318,20 @@ async function handleCreateAnnotationRequest(blockId) {
     console.error('[EditorContext] 创建批注失败：无法解析 rootBlockId', { blockId })
     return null
   }
-    
+
   try {
-    return await startCreatingAnnotation({
+    // 段落图标、段落菜单、快捷键都走这里：已有批注不重复新建，卡片模式下打开或在卡片里新建。
+    const annotationStore = annotationStoreInstance.value
+    const panelPositionManager = layoutManagerInstance.value
+    return await requestBlockAnnotation({
       blockId: rootBlockId,
-      annotationStore: annotationStoreInstance.value,
-      panelPositionManager: layoutManagerInstance.value
+      getAnnotationsByBlockId: annotationStore.getAnnotationsByBlockId,
+      createDraft: (targetBlockId) => startCreatingAnnotation({
+        blockId: targetBlockId,
+        annotationStore,
+        panelPositionManager,
+      }),
+      revealBlock: annotationPresentation.revealBlock,
     })
   } catch (error) {
     console.error(`[EditorContext] 调用 startCreatingAnnotation 命令时出错:`, error)

@@ -20,6 +20,7 @@ import {
   resolveAnnotationRootBlockIdFromEvent,
 } from '../../features/Annotation/functions/rootBlockIdResolver';
 import {
+  ANNOTATION_PRESENTATION_KEY,
   ANNOTATIONS_BY_BLOCK_ID_KEY,
   TRIGGER_ANNOTATION_CREATE_KEY,
 } from '../../features/Annotation/definitions/injectionKeys';
@@ -35,6 +36,8 @@ export interface UseBlockAnnotationsOptions {
 }
 
 export interface UseBlockAnnotationsReturn {
+  /** 批注挂靠的根块 ID */
+  rootBlockId: ComputedRef<string | null>;
   /** 是否悬停在块上 */
   isHovered: Ref<boolean>;
   /** 当前块的批注列表 */
@@ -72,6 +75,7 @@ export function useBlockAnnotations(options: UseBlockAnnotationsOptions): UseBlo
 
   // 注入触发创建的函数
   const triggerAnnotationCreate = inject(TRIGGER_ANNOTATION_CREATE_KEY, null);
+  const annotationPresentation = inject(ANNOTATION_PRESENTATION_KEY, null);
 
   // ==================== 状态 ====================
 
@@ -155,8 +159,8 @@ export function useBlockAnnotations(options: UseBlockAnnotationsOptions): UseBlo
 
   /**
    * 处理批注按钮点击
-   * - 如果已有批注，处理聚焦逻辑（TODO）
-   * - 如果没有批注，触发创建新批注
+   * - 已有批注：卡片模式下开关该段卡片，列模式下批注就在旁边，不响应
+   * - 没有批注：触发创建新批注（卡片模式下由创建入口打开卡片）
    */
   const onAnnotationClick = async (event: MouseEvent) => {
     const startedAt = nowMs();
@@ -183,7 +187,7 @@ export function useBlockAnnotations(options: UseBlockAnnotationsOptions): UseBlo
     const blockAnnotations = getAnnotationsByBlockId.value(blockId);
 
     if (blockAnnotations.length > 0) {
-      // 如果已有批注，处理聚焦逻辑 (TODO)
+      annotationPresentation?.toggleBlock(blockId);
       publishAnnotationInteractionPerf({
         kind: 'annotation-click',
         blockId,
@@ -214,6 +218,7 @@ export function useBlockAnnotations(options: UseBlockAnnotationsOptions): UseBlo
   // ==================== 清理函数 ====================
 
   return {
+    rootBlockId: currentRootBlockId,
     isHovered,
     annotationsForBlock,
     annotationCount,

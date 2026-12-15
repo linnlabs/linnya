@@ -23,6 +23,9 @@
   color: var(--annotation-entry-color); /* 设置默认图标颜色为浅灰色 */
   background-color: transparent; /* 默认背景透明 */
   border: 1px solid transparent; /* 默认边框透明 */
+  /* 入口是原生 button（键盘可达、读屏可读），去掉浏览器默认按钮的内边距与字体。 */
+  padding: 0;
+  font: inherit;
 }
 
 /* 批注手柄悬停效果 */
@@ -44,6 +47,43 @@
  */
 body:not([data-suppress-handle-hover]) .root-block-outer:hover .annotation-handle {
   opacity: 1; /* 完全不透明 */
+}
+
+/* 键盘到达批注入口时必须可见，焦点环由应用基线统一提供。 */
+.annotation-handle:focus-visible {
+  opacity: 1;
+}
+
+/*
+ * 窗格放不下批注列（卡片模式）时，有批注的段落常驻图标：批注被收起后只能靠它找到。
+ * 全部已解决的用更淡的颜色；卡片打开时保持按下的底色。
+ */
+.annotation-handle.is-pinned {
+  opacity: 1;
+  color: var(--color-text-secondary);
+}
+
+.annotation-handle.is-pinned.is-resolved {
+  color: var(--color-text-muted);
+}
+
+.annotation-handle.is-open {
+  opacity: 1;
+  color: var(--color-text-primary);
+  background-color: var(--annotation-entry-hover-bg);
+}
+
+/* 两条及以上在图标旁显示条数：按钮向右加宽，左沿与单图标时一致。 */
+.annotation-handle.has-count {
+  right: -38px;
+  width: 32px;
+  gap: var(--space-0-5);
+}
+
+.annotation-handle__count {
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  font-variant-numeric: tabular-nums;
 }
 
 /* 
