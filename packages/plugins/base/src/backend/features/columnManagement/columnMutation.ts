@@ -48,7 +48,7 @@ import type {
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
 import type { BaseLayout, BaseColumn } from '../baseDocument/layout';
 import { documentLayout, storedLayoutSchema } from '../../../shared/features/baseDocument/layout';
-import { readLayout, readStoredContent, requireBaseProject } from '../baseDocument/content';
+import { readLayout, readLayoutForEdit, readStoredContent, requireBaseProject } from '../baseDocument/content';
 import { commitLayout, LayoutRevisionConflict } from '../baseDocument/editLayout';
 import { baseColumnTypes } from '../columnTypes';
 import { readColumnChange, rememberChange, undoColumnChange } from './changeHistory';
@@ -148,7 +148,7 @@ export function previewColumnType(
     db
       .transaction(() => {
         requireBaseProject(db, request.containerId, projectId);
-        const layout = documentLayout(readStoredContent(db, request.containerId));
+        const layout = readLayoutForEdit(db, projectId, request.containerId);
         const { col, field, fields } = resolveField(db, projectId, layout, request);
         checkTaskConversion(layout, col, field, request.type, request.taskRole);
         if (col.taskRole === 'status' && request.taskRole !== 'status')

@@ -1,6 +1,6 @@
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { readDisplaySnapshot } from '../columnManagement/displaySnapshot';
-import { projectManagedLayout, projectFields } from '../columnManagement/projection';
+import { projectManagedLayout, projectFields, reconcileTaskColumns } from '../columnManagement/projection';
 import { z } from 'zod';
 import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
 import { readWorkspaceDocumentIdentity } from '@plugin/backend/workspaceDocumentProjection';
@@ -50,6 +50,9 @@ export function readBaseContent(db: DocumentTypeBackendReadDatabase, id: string)
   return content.columns.some(c => c.tagId)
     ? readDisplaySnapshot(db, content)
     : projectFields(content, () => undefined);
+}
+export function readLayoutForEdit(db: PluginSqliteDatabasePort, projectId: string, id: string) {
+  return reconcileTaskColumns(db, projectId, documentLayout(readStoredContent(db, id)));
 }
 export function readLayout(db: PluginSqliteDatabasePort, id: string): BaseLayout {
   const layout = documentLayout(readStoredContent(db, id));

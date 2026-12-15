@@ -11,14 +11,13 @@ import {
 } from '@plugin/backend/workspaceRuntime';
 import { baseFileType, basePluginMeta } from '../../../shared/manifest/basePlugin';
 import {
-  documentLayout,
   storedLayoutSchema,
   type BaseLayout,
 } from '../../../shared/features/baseDocument/layout';
 import {
   projectStructure,
   readBaseContent,
-  readStoredContent,
+  readLayoutForEdit,
   readLayout,
   requireBaseProject,
 } from './content';
@@ -85,7 +84,7 @@ export function commitLayout<T>(
 ) {
   const saved = createWorkspaceWriteTransaction(db, () => {
     requireBaseProject(db, id, projectId);
-    const layout = documentLayout(readStoredContent(db, id));
+    const layout = readLayoutForEdit(db, projectId, id);
     if (layout.revision !== expectedRevision)
       throw new LayoutRevisionConflict(expectedRevision, layout.revision);
     const { layout: updated, result, changed } = mutate(layout);

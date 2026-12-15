@@ -6,6 +6,7 @@ import { createBackendPluginRendererEvent } from 'src/plugin-sdk/backend/pluginI
 import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { handleTaskRequest } from '../base/src/backend/adapters/taskIpc';
 import { readLayout, readStoredContent } from '../base/src/backend/features/baseDocument/content';
+import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
 import { taskColumnsMigration } from '../base/src/backend/features/baseDocument/taskColumnsMigration';
 import { executeColumnMessage } from '../base/src/backend/features/columnManagement/executeMessage';
 import {
@@ -451,3 +452,63 @@ it('upgrades both layouts sharing a tag once, preserving acceptance IDs, triage 
   expect(readLayout(db, tableId).columns[0].taskRole).toBeUndefined();
   expect(readLayout(db, otherId)).toEqual(second);
 });
+
+it.for(['add', 'convert', 'rename'])(
+  'discards a mismatched shared role on the next layout write (%s) even if the other table undoes the change',
+  async (operation, { onTestFinished }) => {
+    const p = await fixture();
+    onTestFinished(p.close);
+    const { db, projectId, table, otherId, layout } = p;
+    await p.add([
+      { type: 'task_due', name: '交期' },
+      { type: 'date', name: '计划日期' },
+      { type: 'task_status' },
+    ]);
+    const [due, date, status] = layout().columns;
+    const stored = () => readStoredContent(db, table);
+    const before = stored();
+    editLayout(db, projectId, otherId, 0, { kind: 'bind', columns: [due] });
+    const target = { containerId: otherId, columnId: due.columnId, type: 'text' as const };
+    const preview = previewColumnType(db, projectId, target);
+    assert(preview.ok);
+    const result = changeColumn(db, projectId, {
+      kind: 'confirm',
+      ...target,
+      expectedLayoutRevision: preview.result.expectedLayoutRevision,
+      confirmation: preview.result,
+    });
+    assert(result.ok && result.result.changeId);
+    expect(layout().columns[0].type).toBe('text');
+    expect(layout().columns[0].taskRole).toBeUndefined();
+    if (operation === 'convert') await p.preview(date.columnId, 'task_due');
+    expect(stored()).toEqual(before);
+    if (operation === 'add') await p.add({ type: 'task_due', name: '截稿日' });
+    if (operation === 'convert') await p.convert(date.columnId, 'task_due');
+    if (operation === 'rename')
+      await p.command([
+        'structure',
+        'column-rename',
+        table,
+        date.columnId,
+        p.revision(),
+        '计划发布',
+      ]);
+    const written = stored();
+    assert(written.formatVersion === 2);
+    expect(written.columns[0].taskRole).toBeUndefined();
+    expect(written.columns[2].unclaimableOptionIds).toEqual(status.unclaimableOptionIds);
+    expect(
+      changeColumn(db, projectId, {
+        kind: 'undo',
+        containerId: otherId,
+        expectedLayoutRevision: result.result.revision,
+        changeId: result.result.changeId,
+      })
+    ).toMatchObject({ ok: true });
+    expect(layout().columns[0].type).toBe('date');
+    expect(layout().columns[0].taskRole).toBeUndefined();
+    expect(layout().columns.filter(c => c.taskRole === 'due')).toHaveLength(
+      operation === 'rename' ? 0 : 1
+    );
+  }
+);
