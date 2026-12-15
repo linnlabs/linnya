@@ -84,7 +84,7 @@ export const FILE_LINK_MESSAGES_ZH = {
   'base.file.repair.from': '原文件夹',
   'base.file.repair.to': '新位置',
   'base.file.repair.note':
-    '更新前，系统会请求允许 Linnya 访问新位置上的这些文件。仅更新能找到的文件，其余保持原样；本次替换可以撤回。',
+    '更新前，系统会请求允许 Linnya 访问新位置上的这些文件。仅更新已找到的文件，其余保持原样；本次替换可以撤回。',
   'base.file.repair.confirm': '更新为新位置',
   'base.file.repair.cancel': '取消',
   'base.file.repair.doneTitle': '已更新 {count} 个链接',

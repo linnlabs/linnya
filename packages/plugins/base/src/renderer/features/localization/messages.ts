@@ -71,7 +71,7 @@ const zh = {
   'base.csv.sample': '预览前 20 条记录',
   'base.csv.cancel': '停止导入',
   'base.csv.missingAssets': '无法读取的附件文件名',
-  'base.csv.loss': '关系导出为标题，图片只导出文件名，文件列只导出路径。',
+  'base.csv.loss': '关联列导出为标题，图片列仅导出文件名，文件列仅导出路径。',
 
   'base.template.novel': '小说写作',
   'base.template.novel.description': '人物、章节、设定与写作任务',

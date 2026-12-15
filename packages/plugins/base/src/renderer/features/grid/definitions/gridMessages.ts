@@ -187,8 +187,8 @@ const GRID_CORE_MESSAGES_ZH = {
   'base.grid.emptyGuide.filteredTitle': '无匹配记录',
   'base.grid.emptyGuide.filteredDescription': '可调整或清除筛选条件以查看其他记录。',
   'base.grid.emptyGuide.clearFilter': '清除筛选',
-  'base.grid.noColumns.hint': '此表尚无列。新建列后可创建和整理记录。',
-  'base.grid.noColumns.hintReadonly': '此表尚无列。',
+  'base.grid.noColumns.hint': '本表尚无列。新建列后可创建和整理记录。',
+  'base.grid.noColumns.hintReadonly': '本表尚无列。',
   'base.grid.noColumns.addColumn': '新建列',
 } as const;
 
