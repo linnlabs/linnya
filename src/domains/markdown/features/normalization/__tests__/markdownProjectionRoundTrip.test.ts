@@ -62,4 +62,88 @@ describe('Markdown canonical projection round-trip', () => {
     expect(second && semantics(second)).toEqual(semantics(first));
     expect(second && project(second.content)).toBe(output);
   });
+
+  it('preserves table cells containing escaped pipes across serialize and re-import round-trips', async () => {
+    const tableDoc: ProseMirrorJsonNode = {
+      type: 'rootBlock',
+      attrs: { id: 'root-table-pipes' },
+      content: [
+        {
+          type: 'table',
+          attrs: { id: 'table-pipes', blockType: 'table', withHeaderRow: true },
+          content: [
+            {
+              type: 'tableRow',
+              content: [
+                {
+                  type: 'tableHeader',
+                  attrs: { colspan: 1, rowspan: 1, colwidth: null, align: 'left', style: null },
+                  content: [{ type: 'tableCellContentBlock', attrs: { id: 'h1', blockType: 'tableCellContent' }, content: [{ type: 'text', text: 'Col|1' }] }],
+                },
+                {
+                  type: 'tableHeader',
+                  attrs: { colspan: 1, rowspan: 1, colwidth: null, align: 'right', style: null },
+                  content: [{ type: 'tableCellContentBlock', attrs: { id: 'h2', blockType: 'tableCellContent' }, content: [{ type: 'text', text: 'expr|2', marks: [{ type: 'code' }] }] }],
+                },
+              ],
+            },
+            {
+              type: 'tableRow',
+              content: [
+                {
+                  type: 'tableCell',
+                  attrs: { colspan: 1, rowspan: 1, colwidth: null, align: 'left', style: null },
+                  content: [{ type: 'tableCellContentBlock', attrs: { id: 'c1', blockType: 'tableCellContent' }, content: [{ type: 'text', text: 'a|b *raw*' }] }],
+                },
+                {
+                  type: 'tableCell',
+                  attrs: { colspan: 1, rowspan: 1, colwidth: null, align: 'right', style: null },
+                  content: [{ type: 'tableCellContentBlock', attrs: { id: 'c2', blockType: 'tableCellContent' }, content: [{ type: 'text', text: 'x|y', marks: [{ type: 'code' }] }] }],
+                },
+              ],
+            },
+            {
+              type: 'tableRow',
+              content: [
+                {
+                  type: 'tableCell',
+                  attrs: { colspan: 1, rowspan: 1, colwidth: null, align: 'left', style: null },
+                  content: [{ type: 'tableCellContentBlock', attrs: { id: 'c3', blockType: 'tableCellContent' }, content: [{ type: 'text', text: 'trailing|' }] }],
+                },
+                {
+                  type: 'tableCell',
+                  attrs: { colspan: 1, rowspan: 1, colwidth: null, align: 'right', style: null },
+                  content: [{ type: 'tableCellContentBlock', attrs: { id: 'c4', blockType: 'tableCellContent' }, content: [] }],
+                },
+              ],
+            },
+            {
+              type: 'tableRow',
+              content: [
+                {
+                  type: 'tableCell',
+                  attrs: { colspan: 1, rowspan: 1, colwidth: null, align: 'left', style: null },
+                  content: [{ type: 'tableCellContentBlock', attrs: { id: 'c5', blockType: 'tableCellContent' }, content: [] }],
+                },
+                {
+                  type: 'tableCell',
+                  attrs: { colspan: 1, rowspan: 1, colwidth: null, align: 'right', style: null },
+                  content: [{ type: 'tableCellContentBlock', attrs: { id: 'c6', blockType: 'tableCellContent' }, content: [{ type: 'text', text: 'a\\|b' }, { type: 'text', text: ' ' }, { type: 'text', text: 'c\\|d', marks: [{ type: 'code' }] }] }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const canonical = serializeRootBlockToMarkdown(tableDoc);
+    const reimported = await importPendingMarkdownRootBlock(canonical);
+    if (!reimported) throw new Error('Missing reimported table rootBlock');
+
+    expect(serializeRootBlockToMarkdown(reimported)).toBe(canonical);
+    const docRoundTrip = (await importMarkdownToDocJson(canonical)).docJson;
+    expect(docRoundTrip?.content.length).toBe(1);
+    expect(docRoundTrip?.content[0] && serializeRootBlockToMarkdown(docRoundTrip.content[0])).toBe(canonical);
+  });
 });

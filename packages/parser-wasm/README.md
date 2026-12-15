@@ -70,6 +70,7 @@ workspace，`private: true`，不单独发布 npm。
 列表事件的 `attrs.start` 保存实际非负数字（包括 0），`attrs.marker` 保存 `-/*/+` 或有序 delimiter
 `./)`。Node 和 Renderer 物化使用这份正式属性，不从去掉 marker 的正文推断。
 表格事件的 `alignments` 是列对齐的事实源，物化为 cell `align`，导出仍保留冒号位置。
+表格行按 GFM 规则先以未转义 `|` 切分单元格，再做行内解析：普通文字和行内代码中的 `\|` 都会还原为字面 `|`，行尾 `\|` 不作为外围边框删去，其余反斜杠转义原样留给行内解析器。
 
 `attrs.separatorBefore` 记录当前列表项前是否有空行：`tight` 表示单换行，`loose` 表示空行。
 Streaming core 保留已消费前缀的行间隔状态，因此 chunk 切分不会丢掉列表紧凑性。

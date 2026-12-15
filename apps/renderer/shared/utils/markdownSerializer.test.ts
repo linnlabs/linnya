@@ -298,4 +298,62 @@ describe('markdownSerializer', () => {
       expect(createMarkdownSerializer({ escapeSpecialChars }).serialize(doc)).toContain('| a\\|b 或 `x\\|y` | -5 |');
     }
   });
+
+  it('round-trips table cells containing pipes in plain text, inline code, trailing pipes and empty cells', async () => {
+    const schema = workspaceMarkdownSchemaLite.nodes;
+    const codeMark = workspaceMarkdownSchemaLite.marks.code.create();
+    const header = (id: string, ...content: ReturnType<typeof workspaceMarkdownSchemaLite.text>[]) =>
+      schema.tableHeader.create(null, schema.tableCellContentBlock.create({ id }, content));
+    const cell = (id: string, ...content: ReturnType<typeof workspaceMarkdownSchemaLite.text>[]) =>
+      schema.tableCell.create(null, schema.tableCellContentBlock.create({ id }, content));
+    const doc = schema.doc.create(null, schema.rootBlock.create({ id: 'root-t-rt' }, schema.table.create({ id: 'table-rt' }, [
+      schema.tableRow.create(null, [
+        header('h1', workspaceMarkdownSchemaLite.text('A|B')),
+        header('h2', workspaceMarkdownSchemaLite.text('code|col', [codeMark])),
+      ]),
+      schema.tableRow.create(null, [
+        cell('c1', workspaceMarkdownSchemaLite.text('普通 a|b 与 *字面*')),
+        cell('c2', workspaceMarkdownSchemaLite.text('foo | bar', [codeMark])),
+      ]),
+      schema.tableRow.create(null, [
+        cell('c3', workspaceMarkdownSchemaLite.text('行尾竖线|')),
+        cell('c4'),
+      ]),
+      schema.tableRow.create(null, [
+        cell('c5'),
+        cell('c6', workspaceMarkdownSchemaLite.text('a\\|b 与 '), workspaceMarkdownSchemaLite.text('x\\|y', [codeMark])),
+      ]),
+    ])));
+
+    const markdown = createMarkdownSerializer().serialize(doc);
+    const imported = await importMarkdownToDocJson(markdown);
+    if (!imported.docJson) throw new Error('Missing round-trip table document');
+
+    const parsedDoc = workspaceMarkdownSchemaLite.nodeFromJSON(imported.docJson);
+    const readRows = (root: typeof doc) => {
+      const rows: Array<Array<Array<{ text: string; marks: string[] }>>> = [];
+      root.descendants(node => {
+        if (node.type.name !== 'tableRow') return;
+        const rowCells: Array<Array<{ text: string; marks: string[] }>> = [];
+        node.forEach(tableCell => {
+          const runs: Array<{ text: string; marks: string[] }> = [];
+          tableCell.descendants(inner => {
+            if (!inner.isText || !inner.text) return;
+            const marks = inner.marks.map(mark => mark.type.name);
+            const previous = runs[runs.length - 1];
+            if (previous && previous.marks.join(',') === marks.join(',')) {
+              previous.text += inner.text;
+            } else {
+              runs.push({ text: inner.text, marks });
+            }
+          });
+          rowCells.push(runs);
+        });
+        rows.push(rowCells);
+      });
+      return rows;
+    };
+
+    expect(readRows(parsedDoc)).toEqual(readRows(doc));
+  });
 });
