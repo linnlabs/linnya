@@ -360,7 +360,11 @@ export function listChangeableColumnTypeGroups(
   return listColumnTypeGroups(translate, type => type !== 'autonumber' || type === currentType);
 }
 
-/** 任务状态列多一个“待分诊”，排在待办前面，并说明 Agent 不领取。 */
+/**
+ * 任务状态列多一个“待分诊”，排在待办前面，并说明 Agent 不领取。
+ * 任务状态列的“无类别”也要说明：暂停、阻塞这类状态只能放这里，领取只认待办类别，
+ * 派活和待处理清单只扫待办、进行中、待审核，所以这些行不会被 Agent 领取。
+ */
 export function listOptionCategorySelectOptions(
   translate: GridTranslateFn = defaultGridMessageTranslate,
   withTriage = false
@@ -370,7 +374,13 @@ export function listOptionCategorySelectOptions(
   readonly description?: string;
 }[] {
   return [
-    { value: '', text: formatGridMessage(translate, 'base.grid.optionCategory.none') },
+    {
+      value: '',
+      text: formatGridMessage(translate, 'base.grid.optionCategory.none'),
+      ...(withTriage
+        ? { description: formatGridMessage(translate, 'base.grid.taskColumn.noCategoryHint') }
+        : {}),
+    },
     ...(withTriage
       ? [
           {
