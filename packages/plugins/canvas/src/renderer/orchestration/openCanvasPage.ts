@@ -33,6 +33,7 @@ import { createCanvasDocumentConversionPort } from '../adapters/createCanvasDocu
 import { readCanvasTags } from '../adapters/readCanvasTags';
 import { createCanvasSurface } from './createCanvasSurface';
 import { canvasCardContentPorts } from './canvasCardContentPorts';
+import type { CanvasViewportInsets } from '../kernel/navigation';
 
 export interface CanvasPageHosts {
   readonly surface?: HTMLElement;
@@ -40,6 +41,7 @@ export interface CanvasPageHosts {
   readonly editor: HTMLElement;
   readonly staging: HTMLElement;
   readonly descriptionId: string;
+  readonly readChromeInsets: () => CanvasViewportInsets;
 }
 
 /** 页面持有的界面状态：装配只通过这些回调写回，不另存一份。 */
@@ -95,6 +97,7 @@ export function openCanvasPage(
         stagingHost: hosts.staging,
         documentId,
         descriptionId: hosts.descriptionId,
+        readChromeInsets: hosts.readChromeInsets,
       },
       {
         document: createCanvasDocumentPort(),

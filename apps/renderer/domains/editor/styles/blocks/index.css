@@ -15,7 +15,6 @@
 @import './latex/SymbolPalette.css';
 @import './image/ImageBlockView.css';
 @import './image/ImageResizePanel.css';
-@import './code/CodeBlockView.css';
 @import './audio/AudioPlayer.css';
 @import './audio/AudioStatusMessage.css';
 @import './audio/AudioWaveform.css';

@@ -75,3 +75,41 @@ it('线浮条避开上方卡片、连线与标签后选择下方位置', () => {
   });
   expect(point).toEqual({ x: 300, y: 314 });
 });
+it('线中点贴着舞台右边时，浮条平移回舞台内的空地，不退到压住起点卡的位置', () => {
+  // “跳到起点”后的样子：起点卡在中间，线向右伸出舞台，中点离右边只剩几十像素。
+  const start = { x: 226, y: 375, width: 208, height: 113 };
+  const point = canvasConnectionToolbarPosition({
+    midpoint: { x: 620, y: 431 },
+    size: { width: 269, height: 37 },
+    viewport: { width: 660, height: 864 },
+    cards: [start, { x: 319, y: 570, width: 262, height: 192 }],
+    line: [
+      { x: 434, y: 431 },
+      { x: 806, y: 431 },
+    ],
+    label: { x: 516, y: 422, width: 64, height: 18 },
+  });
+  const bar = { ...point, width: 269, height: 37 };
+  expect(bar.x + bar.width).toBeLessThanOrEqual(652);
+  expect(bar.x < start.x + start.width && bar.y + bar.height > start.y).toBe(false);
+});
+it('卡片铺满视口、找不到空地时允许遮盖，取压住卡片面积最小的位置', () => {
+  const viewport = { width: 600, height: 400 };
+  const point = canvasConnectionToolbarPosition({
+    midpoint: { x: 300, y: 200 },
+    size: { width: 200, height: 40 },
+    viewport,
+    // 整个视口被卡片铺满，只有下方那张卡顶部留着一条 30px 的缝。
+    cards: [
+      { x: 0, y: 0, width: 600, height: 185 },
+      { x: 0, y: 215, width: 600, height: 185 },
+    ],
+    line: [
+      { x: 0, y: 200 },
+      { x: 600, y: 200 },
+    ],
+    label: null,
+  });
+  // 上下两侧最近一档各压一张卡 200×25；右侧最近一档骑在缝上，上下各只压 5px，合计最少。
+  expect(point).toEqual({ x: 314, y: 180 });
+});

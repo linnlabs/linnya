@@ -13,16 +13,18 @@
   font-size: var(--font-size-sm);
   pointer-events: none;
 }
-/* 拖文件夹时跟着指针的说明：浏览器同时显示“不能放”的光标。表面与画布底部的状态提示相同（浮层底色与阴影）。 */
+/*
+ * 拖文件夹时跟着指针的说明：浏览器同时显示“不能放”的光标。表面与画布底部的状态提示相同（浮层底色与阴影）。
+ * 挂在 body 上由统一定位以舞台为边界摆放（坐标、position 都由定位样式给），这里只管层级和表面。
+ */
 .canvas-drop-refusal {
-  position: absolute;
-  z-index: 7;
+  z-index: var(--linnya-ui-layer-popover);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-md);
   background: var(--color-bg-elevated);
   box-shadow: var(--shadow-floating-panel);
   color: var(--color-text-primary);
   font-size: var(--font-size-sm);
-  white-space: nowrap;
+  width: max-content;
   pointer-events: none;
 }

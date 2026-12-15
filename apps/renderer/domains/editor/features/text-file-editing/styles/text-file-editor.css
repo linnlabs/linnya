@@ -32,6 +32,8 @@
   tab-size: 2;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  /* 应用默认界面文字不可选（见 app/styles/global.css）；正文区域要自己开启，只读的内置 Skill 也要能选中复制。 */
+  user-select: text;
 }
 
 .text-file-editor:focus-within {

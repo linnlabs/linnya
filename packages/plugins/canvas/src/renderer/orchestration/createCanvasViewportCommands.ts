@@ -68,6 +68,18 @@ function collectLocateRectangles(
     );
 }
 
+/**
+ * 把一组矩形整体放进舞台没被命令条、底栏盖住的那一块时的相机。
+ * 定位（动画飞过去）与适应视图（直接跳）共用，免得两处各自量舞台、各自漏掉浮层。
+ */
+function fittedCamera(
+  options: Pick<CanvasViewportCommandsOptions, 'kernel' | 'readInsets'>,
+  rectangles: readonly CanvasRectangle[]
+) {
+  const { clientWidth: width, clientHeight: height } = options.kernel.canvas;
+  return canvasFitCamera(rectangles, { width, height }, options.readInsets());
+}
+
 export function createCanvasViewportCommands(options: CanvasViewportCommandsOptions) {
   const history = createCameraHistory();
   const update = () => {
@@ -81,15 +93,13 @@ export function createCanvasViewportCommands(options: CanvasViewportCommandsOpti
         camera: options.kernel.readCamera(),
         width: options.kernel.canvas.clientWidth,
         height: options.kernel.canvas.clientHeight,
+        insets: options.readInsets(),
       })
     );
     update();
   };
   const fly = (rectangles: readonly CanvasRectangle[], recordHistory = true) => {
-    const camera = canvasFitCamera(rectangles, {
-      width: options.kernel.canvas.clientWidth,
-      height: options.kernel.canvas.clientHeight,
-    });
+    const camera = fittedCamera(options, rectangles);
     if (camera) {
       if (recordHistory && !camerasClose(options.kernel.readCamera(), camera))
         history.push(options.kernel.readCamera());
@@ -154,7 +164,8 @@ export function createCanvasViewportCommands(options: CanvasViewportCommandsOpti
       if (cards.length) {
         history.push(options.kernel.readCamera());
         options.kernel.finishTransitions(cards.map(card => card.id));
-        options.kernel.fit(cards);
+        const camera = fittedCamera(options, cards);
+        if (camera) options.kernel.setCamera(camera);
         update();
       }
     },

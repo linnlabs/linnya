@@ -49,10 +49,16 @@ export interface CanvasSurfaceCreationOptions extends CanvasSurfaceComposition {
   readonly drafts: SurfaceDrafts;
   readonly opening: ReturnType<typeof createCanvasCardOpening>;
   readonly connections: ReturnType<typeof createCanvasConnectionEditing>;
+  /** 新建前收尾所有正在编辑的东西；收尾失败（草稿仍在）时返回 false。 */
+  readonly settleEditing: () => Promise<boolean>;
   readonly readViewport: () => SurfaceViewport;
 }
 export interface CanvasSurfaceBindingsOptions extends CanvasSurfaceComposition, CanvasSurfaceHosts {
   readonly drafts: SurfaceDrafts;
+  readonly selection: SurfaceSelection;
+}
+export interface CanvasSurfaceViewportOptions extends CanvasSurfaceComposition {
+  readonly options: CanvasSurfaceOptions;
   readonly selection: SurfaceSelection;
 }
 export interface CanvasSurfaceIntentOptions extends CanvasSurfaceComposition {

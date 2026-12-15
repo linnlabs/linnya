@@ -20,26 +20,35 @@ export function resolveCanvasLayoutOptions(
   });
 }
 export function bindCanvasLayout(
-  layout: Pick<CanvasLayoutResult, 'operations'>,
+  layout: Pick<CanvasLayoutResult, 'operations' | 'placedIds'>,
   refs: Readonly<Record<string, CanvasElementId>>,
   groups: readonly (readonly string[])[] = []
 ) {
   const logical = new Map(Object.entries(refs).map(([ref, id]) => [id, ref]));
   const name = (id: string) => logical.get(CanvasCardIdSchema.parse(id)) ?? id;
   const moved = new Set<string>(layout.operations.map(move => move.id));
+  // 组里要带上算出位置恰好没变的卡：它们没有更新，但已经是排好的一部分；
+  // 只带移动的卡时，提交清障会把留在原位的组员当成障碍，整组被推开一格。
+  const placed = new Set<string>([...layout.placedIds, ...moved]);
   const assigned = new Set<string>();
   const layoutGroups = groups
-    .map(group => group.filter(id => moved.has(id)))
+    .map(group => group.filter(id => placed.has(id)))
     .filter(group => group.length)
     .map(group => {
       for (const id of group) assigned.add(id);
-      return group.map(name);
+      return group;
     });
-  const remaining = [...moved].filter(id => !assigned.has(id));
-  if (remaining.length) layoutGroups.push(remaining.map(name));
+  const remaining = [...placed].filter(id => !assigned.has(id));
+  if (remaining.length) layoutGroups.push(remaining);
   const operations: CanvasCommand[] = layout.operations.map(move => ({
     ...move,
     id: name(move.id),
   }));
-  return { operations, layoutGroups };
+  return {
+    operations,
+    // 整组都没动的组不参加提交清障。
+    layoutGroups: layoutGroups
+      .filter(group => group.some(id => moved.has(id)))
+      .map(group => group.map(name)),
+  };
 }

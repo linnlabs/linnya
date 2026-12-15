@@ -9,6 +9,7 @@ export function cardRasterKey(key: CardRasterKey): string {
     key.material,
     key.lod,
     key.font,
+    key.style,
     key.uiScale,
   ]);
 }

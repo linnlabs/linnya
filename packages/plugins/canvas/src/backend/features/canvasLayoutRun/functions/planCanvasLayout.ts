@@ -114,5 +114,10 @@ export async function planCanvasLayout(
       elementIds: scope.cards.map(card => card.id),
       message: '卡片位置已经符合排布',
     });
-  return { sequence: request.snapshot.sequence, operations, diagnostics };
+  return {
+    sequence: request.snapshot.sequence,
+    operations,
+    placedIds: positions.map(position => position.id),
+    diagnostics,
+  };
 }

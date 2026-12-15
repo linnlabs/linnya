@@ -21,6 +21,6 @@
 
 `features/user-skill-management`：`definitions` 拥有状态和中英文文案；`functions` 是分组与文件树的纯规则；`store` 仅同步持有状态；`orchestration` 调用 API、确认并提交动作；`infrastructure` 解析共享 schema、封装文件夹选择器；Vue 只呈现与连接交互。API 失败就近展示：详情打开时显示在弹窗底部，否则显示在列表上方。保存使用读取时的原文防止覆盖外部编辑。
 
-样式从 `styles/index.css` 进入 App 唯一样式装配，只消费语义 token，不覆写共享组件或其他 domain 内部样式；Tiptap 文件编辑控件的样式由 Editor domain 装配，Skills 只拥有外围布局。数据流为 Renderer API → Skills owner，与 Agent/CLI 共用文件操作。`preview` 持有选中 Skill 的入口文件事实；`detail` 仅在弹窗打开时持有当前编辑文件与草稿。两者有独立的读取语义，不再用弹窗当前文件推导卡片内容，也不重复保存弹窗打开标记。
+样式从 `styles/index.css` 进入 App 唯一样式装配，只消费语义 token，不覆写共享组件或其他 domain 内部样式；Tiptap 文件编辑控件的样式随 Editor domain 的文件编辑组件一起加载（不依赖工作区文档表面先载入总样式），Skills 只拥有外围布局。数据流为 Renderer API → Skills owner，与 Agent/CLI 共用文件操作。`preview` 持有选中 Skill 的入口文件事实；`detail` 仅在弹窗打开时持有当前编辑文件与草稿。两者有独立的读取语义，不再用弹窗当前文件推导卡片内容，也不重复保存弹窗打开标记。
 
 对话里的 `skill_manage` 一行结论由 conversation 域的 Skill 工具卡呈现，不在本域。

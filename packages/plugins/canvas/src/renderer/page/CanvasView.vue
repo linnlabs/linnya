@@ -45,8 +45,9 @@
       v-if="review"
       :review="review"
       :markers="markers"
-      :viewport="viewport"
+      :directions="edgeReviewHints"
       :readonly="readonly"
+      :stage="stage"
       @reveal="revealReview"
     />
     <CanvasConnectionControls
@@ -204,8 +205,15 @@
       @close="imagePreview = null"
     />
     <CanvasImageEditingControls v-if="imageEditing" :editor="imageEditing" />
-    <CanvasTreeDropOverlay :hint="dropHint" :camera="camera" />
+    <CanvasTreeDropOverlay :hint="dropHint" :camera="camera" :stage="stage" />
     <div class="canvas-bottom-dock">
+      <!-- 底边离屏提示放在底栏最上面：底栏随状态、小地图和审阅条换行向上长，提示跟着让开，不会被盖住或点到底栏按钮。 -->
+      <CanvasReviewDirectionHint
+        v-if="review && bottomReviewHint"
+        :hint="bottomReviewHint"
+        :review="review"
+        @reveal="revealReview"
+      />
       <CanvasStatusArea :items="statusItems">
         <CanvasWheelSuggestion v-if="wheelSuggestion" :suggestion="wheelSuggestion" />
       </CanvasStatusArea>
@@ -283,6 +291,8 @@ import {
   projectCanvasReviewMarkers,
   CanvasAgentReviewBar,
   CanvasReviewMarkers,
+  CanvasReviewDirectionHint,
+  projectCanvasReviewDirections,
   type CanvasReviewTarget,
 } from '../features/agentReview';
 import {
@@ -302,6 +312,7 @@ import { CanvasLayoutControls } from '../features/layoutCommands';
 import { CANVAS_RESIZE_EDGES } from '../features/cardResizing';
 import {
   CanvasCommandBar,
+  canvasChromeInsets,
   CanvasSelectionBar,
   CanvasStatusArea,
   CanvasZoomControls,
@@ -405,6 +416,13 @@ const markers = computed(() =>
       })
     : []
 );
+const reviewHints = computed(() => projectCanvasReviewDirections(markers.value, viewport.value));
+const edgeReviewHints = computed(() =>
+  reviewHints.value.filter(hint => hint.direction !== 'bottom')
+);
+const bottomReviewHint = computed(
+  () => reviewHints.value.find(hint => hint.direction === 'bottom') ?? null
+);
 const shownError = computed(
   () =>
     failure.value ??
@@ -417,6 +435,17 @@ const colorMenuOptions = computed(() => canvasColorMenuOptions());
 const selectionSummary = computed(() =>
   canvasSelectionSummary(surface.value?.selectedCards.value ?? [])
 );
+// 适应视图、定位与显露要躲开浮在舞台上的命令条与底栏；两者高度随按钮换行、状态提示与审阅条变化，用时现量。
+// 命令条在画布打开后才渲染，量不到就是还没有、不占地方。
+function readChromeInsets(stageElement: HTMLElement) {
+  const box = (selector: string) =>
+    surfaceRoot.value?.querySelector(selector)?.getBoundingClientRect() ?? null;
+  return canvasChromeInsets({
+    stage: stageElement.getBoundingClientRect(),
+    top: box('.canvas-command-dock'),
+    bottom: box('.canvas-bottom-dock'),
+  });
+}
 const statusItems = computed(() =>
   canvasStatusItems({
     surface: surface.value,
@@ -580,6 +609,7 @@ onMounted(async () => {
         editor: editorElement,
         staging: rasterHost,
         descriptionId,
+        readChromeInsets: () => readChromeInsets(host),
       },
       {
         run,

@@ -53,6 +53,7 @@ Tiptap 固定为 3.31.3，mathematics 的 peer 仅接受 KaTeX 0.16～0.18。本
 - `./workspace-charts` 拥有唯一图表规则、主题、option、懒加载运行时和静态 SVG 出图；Editor 阅读面、PDF 和预览都消费它。预览按当前主题和宽度出图，重内容没有第二套简化实现。
 - `./workspace-citations` 拥有引用去重、编号和参考文献派生/格式化。稳定文档引用只显示静态身份和标题，不递归挂载其他预览。
 - 行内文档引用（`@`）的外观只在 `./style.css` 定义一次，预览 CSS 不另行覆盖；颜色只取 currentColor，随纸色与主题变化，渲染 worker 无 Host token 也能正确绘制。标签图标位与编辑器、画布同一 DOM 合同，本包不带图标资源：调用方经可选 `referenceIcon` 提供图标节点，在量高前就位；缺省只显示标题。
+- 任务列表（`- [ ]`）的外观只在 `./style.css` 定义一次：不显示圆点，复选框与首行文字同一行，嵌套任务列表与普通列表各自按层级缩进。只用 `currentColor` 与 `em`，渲染 worker 无 Host token 也能正确绘制。选择器写成 `ul[data-type='taskList'] > li`，不要写 `li[data-type='taskItem']`：只读 fragment 的 `<li>` 带 `data-type="taskItem"`，而编辑态上游 TaskItem 的 NodeView 只给 `<li>` 写 `data-checked`，选择子项标记会让规则在编辑态失效。画布卡片自己的列表缩进规则（`canvasMediaContent.css`）优先级与本包规则相当，所以它为任务列表单独收回缩进。Skill 文件编辑器（`.markdown-file-editor-control`）使用 Host 的间距 token 与自己的层级节奏，样式留在它自己的 owner，没有并入本包；改任务列表外观时两处各自对照，避免漂移。正式 Workspace 正文的 schema 没有任务列表，`- [ ]` 在那里只是普通列表文字。
 - 链接保持用户可读外观，点击不直接导航；文档打开和预览交互由统一外壳负责。dispose 或 abort 立即移除测量 DOM 和已交付正文，不留下异步复活的旧内容。
 
 ## 正式 Workspace 表格呈现

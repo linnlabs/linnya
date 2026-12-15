@@ -79,6 +79,9 @@ export const CanvasLayoutResultSchema = z
   .object({
     sequence: z.number().int().nonnegative(),
     operations: z.array(CanvasLayoutMoveSchema),
+    // 本次排布放好的全部卡片，包括算出的位置恰好等于原位置、因此没有更新的卡。
+    // 提交时它们和移动的卡同属一组，不能被当成障碍把整组推开。
+    placedIds: z.array(CanvasCardIdSchema),
     diagnostics: z.array(CanvasLayoutDiagnosticSchema),
     computation: CanvasLayoutComputationSchema,
   })
