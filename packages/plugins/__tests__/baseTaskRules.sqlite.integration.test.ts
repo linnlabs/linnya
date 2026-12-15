@@ -386,7 +386,7 @@ it('carries the rules into a copied table and lets them lapse when the reference
   expect(readLayout(p.db, copy).approvalGate).toEqual({ columnId: copiedGate.columnId, value: true });
 });
 
-// 项目管理页会标记缺少领取或交付的行，用户可以放回待办或退回。
+// 项目管理页会标记缺少领取或交付的行，用户可以移回待办或退回。
 it('lists stranded rows one by one and lets a person put them back or return them', async ({ onTestFinished }) => {
   const p = await taskTable();
   onTestFinished(p.close);
@@ -415,7 +415,7 @@ it('lists stranded rows one by one and lets a person put them back or return the
   expect(waiting().total).toBe(0);
 });
 
-// 被引用卡片：普通表有状态列时显示状态；任务表只对依据、产出这类关系提示“改后未动”。
+// 被引用卡片：普通表有状态列时显示状态；任务表只对依据、产出这类关系提示“此后未修改”。
 it('shows the source status on backlink cards and flags stale sources only for input and output relations', async ({
   onTestFinished,
 }) => {

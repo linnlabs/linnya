@@ -36,13 +36,13 @@ export const COLUMN_FORMAT_MESSAGES_ZH = {
   'base.grid.format.rating.star': '星形',
   'base.grid.format.rating.dot': '圆点',
   'base.grid.format.url.full': '完整网址',
-  'base.grid.format.url.domain': '只显示域名',
+  'base.grid.format.url.domain': '仅显示域名',
   'base.grid.format.color.swatch_text': '色块加色值',
-  'base.grid.format.color.swatch': '只显示色块',
+  'base.grid.format.color.swatch': '仅显示色块',
   'base.grid.format.recurrence.rule': '规则',
   'base.grid.format.recurrence.next': '下次执行时间',
   'base.grid.column.format.ratingCapWarning':
-    '有 {count} 格的评分高于 {max}。改后这些格按数字显示，原来的分数不变，上限调回去就恢复成图标。再点一次保存确认。',
+    '有 {count} 个单元格的评分高于 {max}。修改后这些单元格以数字显示，原分数不变；上限调回后恢复为图标。再次点击“保存”以确认。',
 } as const;
 
 export type ColumnFormatMessageKey = keyof typeof COLUMN_FORMAT_MESSAGES_ZH;
@@ -84,7 +84,7 @@ export const COLUMN_FORMAT_MESSAGES_EN: Readonly<Record<ColumnFormatMessageKey, 
   'base.grid.format.recurrence.rule': 'Rule',
   'base.grid.format.recurrence.next': 'Next run',
   'base.grid.column.format.ratingCapWarning':
-    '{count} cell(s) are rated above {max}. They will show as plain numbers; the scores stay as they are and return to icons if you raise the maximum again. Save again to confirm.',
+    '{count} cells are rated above {max}. After the change they show as numbers; the scores are kept and show as icons again if the maximum is raised. Click Save again to confirm.',
 };
 
 export function formatColumnFormatMessage(

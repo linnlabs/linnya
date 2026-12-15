@@ -433,7 +433,7 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       const rows = () => groups[0].querySelectorAll<HTMLElement>('[data-detail-backlink-row]');
       expect(rows()).toHaveLength(5);
       expect(rows()[0].dataset.detailBacklinkRow).toBe('r_cross_7');
-      expect(rows()[0].textContent).toMatch(/改后未动.*待审核/s);
+      expect(rows()[0].textContent).toMatch(/此后未修改.*待审核/s);
       const more = groups[0].querySelector<HTMLButtonElement>('button[aria-expanded]')!;
       expect(more.textContent).toContain('查看全部 7 条');
       more.click();

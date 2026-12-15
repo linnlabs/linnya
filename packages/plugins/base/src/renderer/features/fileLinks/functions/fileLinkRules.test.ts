@@ -35,9 +35,9 @@ describe('文件状态说给用户', () => {
     expect(onWindows.caption).toBe('只在文件资源管理器中显示');
   });
 
-  it('导入、换电脑或 Agent 写进来的路径显示“等你确认”，菜单第一项是确认', () => {
+  it('导入、换电脑或 Agent 写进来的路径显示“待确认”，菜单第一项是确认', () => {
     const item = presentFileLink(loc('/Users/me/合同/报价单.pdf'), { state: 'unreachable', reason: 'needs_authorization' }, mac, 'mac');
-    expect(item.caption).toBe('等你确认');
+    expect(item.caption).toBe('待确认');
     expect(item.tone).toBe('pending');
     expect(menuForFileLink(item, mac, { writable: true })[0]).toMatchObject({ action: 'confirm' });
   });
@@ -59,7 +59,7 @@ describe('文件状态说给用户', () => {
     const ordered = orderForCell(stored);
     expect(ordered.map(item => item.name)).toEqual(['c.pdf', 'b.pdf', 'a.pdf']);
     expect(stored.map(item => item.name)).toEqual(['a.pdf', 'b.pdf', 'c.pdf']);
-    expect(summarizeHidden(ordered)).toEqual({ count: 2, tooltip: 'b.pdf（等你确认）；a.pdf' });
+    expect(summarizeHidden(ordered)).toEqual({ count: 2, tooltip: 'b.pdf（待确认）；a.pdf' });
   });
 });
 

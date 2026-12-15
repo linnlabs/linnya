@@ -54,7 +54,7 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.relatedImageColumnLabel': '关联表中的图片列',
   'base.grid.generation.relatedImageColumnPlaceholder': '选择图片列',
   'base.grid.generation.relatedImageColumnsLoading': '正在读取关联表的图片列…',
-  'base.grid.generation.relatedImageColumnsEmpty': '关联表没有图片列。',
+  'base.grid.generation.relatedImageColumnsEmpty': '关联表中尚无图片列。',
   'base.grid.generation.relatedImageColumnsError': '无法读取关联表的图片列。',
   'base.grid.generation.sampleSectionLabel': '首批生成',
   'base.grid.generation.sampleCount': '前 {count} 条记录',
@@ -68,7 +68,7 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.samplePreviewTitle': '首批生成结果（{done}/{total}）',
   'base.grid.generation.samplePreviewHint': '确认首批结果后，可选择其余记录的生成范围。',
   'base.grid.generation.scopeLabel': '生成范围',
-  'base.grid.generation.scopeEmpty': '空格',
+  'base.grid.generation.scopeEmpty': '空单元格',
   'base.grid.generation.scopeSelected': '选中的记录（{count} 条）',
   'base.grid.generation.scopeAll': '当前视图的全部记录',
   'base.grid.generation.scopeStale': '需要重新生成（{count} 条）',
@@ -114,7 +114,7 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.failureUnknownTooltip': '错误代码：{code}',
   'base.grid.generation.failureSeeDiagnosticLog': '原因见诊断日志',
   'base.grid.generation.barNothingToGenerate':
-    '「{column}」在所选范围内没有可生成的记录（已跳过 {skipped} 条）。',
+    '「{column}」在所选范围内无可生成的记录（已跳过 {skipped} 条）。',
   'base.grid.generation.barOpenRollout': '生成其余记录…',
   'base.grid.generation.barStop': '停止',
   'base.grid.generation.barRetryFailed': '重试失败项（{count}）',
@@ -125,8 +125,8 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.cellStaleInputs': '依据列已更改，需要重新生成。',
   'base.grid.generation.cellStaleSettings': '生成设置已更改，需要重新生成。',
   'base.grid.generation.cellManualOverride': '已手动修改',
-  'base.grid.generation.cellManualOverrideHint': '该单元格已手动修改，批量生成时将跳过此格。',
-  'base.grid.generation.cellRegenerateAria': '重新生成该格',
+  'base.grid.generation.cellManualOverrideHint': '该单元格已手动修改，批量生成时将跳过。',
+  'base.grid.generation.cellRegenerateAria': '重新生成该单元格',
 } as const;
 
 export type GenerationMessageKey = keyof typeof GENERATION_MESSAGES_ZH;
@@ -203,7 +203,7 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.scopeStale': 'Needs regeneration ({count} records)',
   'base.grid.generation.estimatedRows': 'This will generate {count} records',
   'base.grid.generation.overBatchLimitNotice':
-    'Your selection contains {count} records. You can generate up to {limit} at a time and will confirm each batch.',
+    'The selection contains {count} records. Up to {limit} can be generated at a time, and each batch is confirmed separately.',
   'base.grid.generation.startRollout': 'Generate {count} records',
   'base.grid.generation.startRolloutCapped': 'Generate records (up to {limit} in this batch)',
   'base.grid.generation.openModelSettings': 'Configure model',
@@ -248,9 +248,9 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.failureUserInterfaceRequired':
     'User interaction is required to start generation',
   'base.grid.generation.failureUnknownTooltip': 'Error code: {code}',
-  'base.grid.generation.failureSeeDiagnosticLog': 'See the diagnostic log for the reason',
+  'base.grid.generation.failureSeeDiagnosticLog': 'See the diagnostic log for the reason.',
   'base.grid.generation.barNothingToGenerate':
-    'There are no records to generate for “{column}” in this range ({skipped} skipped).',
+    'No records to generate for “{column}” in this range ({skipped} skipped).',
   'base.grid.generation.barOpenRollout': 'Generate remaining records…',
   'base.grid.generation.barStop': 'Stop',
   'base.grid.generation.barRetryFailed': 'Retry failed ({count})',
@@ -262,7 +262,7 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.cellStaleSettings': 'The settings have changed and require regeneration.',
   'base.grid.generation.cellManualOverride': 'Manual edit',
   'base.grid.generation.cellManualOverrideHint':
-    'Batch generation will skip this manually edited cell.',
+    'This cell was edited manually and is skipped by batch generation.',
   'base.grid.generation.cellRegenerateAria': 'Regenerate cell',
 };
 

@@ -107,6 +107,6 @@ describe('lowering the rating maximum', () => {
     app.mount(host);
     await nextTick();
     const warning = document.querySelector('[data-rating-cap-warning="true"]');
-    expect(warning?.textContent).toContain('有 4 格的评分高于 3');
+    expect(warning?.textContent).toContain('有 4 个单元格的评分高于 3');
   });
 });

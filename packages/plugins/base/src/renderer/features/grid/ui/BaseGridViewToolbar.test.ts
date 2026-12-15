@@ -372,7 +372,7 @@ describe('BaseGridViewToolbar', () => {
         maxInput.dispatchEvent(new Event('input', { bubbles: true }));
       }
       await nextTick();
-      expect(row2?.querySelector('[data-filter-row-hint="true"]')?.textContent).toContain('不能大于');
+      expect(row2?.querySelector('[data-filter-row-hint="true"]')?.textContent).toContain('不可大于');
       expect(filterRef.value.terms).toHaveLength(2);
 
       if (maxInput) {
@@ -478,7 +478,7 @@ describe('BaseGridViewToolbar', () => {
       expect(relationSelect?.textContent).toContain('读取目标记录失败');
       expect(relationSelect?.textContent).toContain('目标表读取超时');
       const assigneeSelect = assigneeRow?.querySelector('[data-filter-assignee-select="true"]');
-      expect(assigneeSelect?.textContent).toContain('读取负责人失败');
+      expect(assigneeSelect?.textContent).toContain('读取人员失败');
       expect(assigneeSelect?.textContent).toContain('成员列表不可用');
     } finally {
       app.unmount();

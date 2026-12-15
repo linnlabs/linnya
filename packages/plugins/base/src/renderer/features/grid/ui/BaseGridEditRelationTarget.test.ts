@@ -86,7 +86,7 @@ describe('edit column dialog: changing a column to relation', () => {
 
   it.each([
     { label: '任务表', expected: { targetTableId: 'tbl_tasks' } },
-    { label: '项目里的文档和记录', expected: { anyTarget: true } },
+    { label: '项目内的文档和记录', expected: { anyTarget: true } },
   ])('asks for the target before saving and sends “$label” with the confirmation', async ({ label, expected }) => {
     const { t, dispose } = mountEditDialog();
     cleanups.push(dispose);

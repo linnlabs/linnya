@@ -221,7 +221,7 @@ describe('useTableUndoHistory', () => {
     }
   });
 
-  it('版本冲突跳过：批量粘贴后外部修改其中一行时跳过该行并提示“有 N 格已被改动，未撤销”，不强行覆盖', async () => {
+  it('版本冲突跳过：批量粘贴后外部修改其中一行时跳过该行并提示“有 N 个单元格已被修改，未撤销”，不强行覆盖', async () => {
     const fixture = createDevGridFixture({ rows: 4, columns: 3, delayMs: 0 });
     const containerId = ref(fixture.containerId);
     const source = ref(fixture.source);
@@ -295,8 +295,8 @@ describe('useTableUndoHistory', () => {
       const res = await history.undo();
       expect(res.appliedCount).toBe(4);
       expect(res.skippedCount).toBe(2);
-      expect(res.notice).toBe('有 2 格已被改动，未撤销');
-      expect(history.notice.value).toBe('有 2 格已被改动，未撤销');
+      expect(res.notice).toBe('有 2 个单元格已被修改，未撤销');
+      expect(history.notice.value).toBe('有 2 个单元格已被修改，未撤销');
 
       expect((await readRow('r0'))?.cells.c0).toBe(r0.cells.c0);
       expect((await readRow('r2'))?.cells.c0).toBe(r2.cells.c0);

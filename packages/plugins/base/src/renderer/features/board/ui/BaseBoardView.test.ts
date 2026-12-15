@@ -148,11 +148,11 @@ describe('BaseBoardView', () => {
       await nextTick();
       expect(openedDetails).toEqual(['st_doing_1']);
 
-      // 卡片菜单“移到”收成子菜单，展开后选分组触发单格写入。
+      // 卡片菜单“移至”收成子菜单，展开后选分组触发单格写入。
       host.querySelector<HTMLButtonElement>('[data-board-card-menu="unset_0"]')?.click();
       await nextTick();
       const moveEntry = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
-        el => el.textContent?.trim() === '移到'
+        el => el.textContent?.trim() === '移至'
       );
       expect(moveEntry).not.toBeUndefined();
       expect(moveEntry?.getAttribute('aria-haspopup')).toBe('menu');
@@ -509,27 +509,27 @@ describe('BaseBoardView', () => {
         );
       });
 
-      // 进行中卡片菜单：“放回待办”在任务组，“取消任务”是危险操作，固定在分隔线后的最后一组。
+      // 进行中卡片菜单：“移回待办”在任务组，“取消任务”是危险操作，固定在分隔线后的最后一组。
       host.querySelector<HTMLButtonElement>('[data-board-card-menu="r_doing"]')?.click();
       await nextTick();
       const doingMenu = document.body.querySelector<HTMLElement>('[data-board-card-menu-panel="true"]')!;
-      expect(doingMenu.textContent).toContain('放回待办');
+      expect(doingMenu.textContent).toContain('移回待办');
       const doingItems = Array.from(doingMenu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
       const lastDoingItem = doingItems[doingItems.length - 1]!;
       expect(lastDoingItem.textContent?.trim()).toBe('取消任务');
       expect(lastDoingItem.classList.contains('linnya-ui-is-danger')).toBe(true);
       expect(lastDoingItem.previousElementSibling?.getAttribute('role')).toBe('separator');
-      const reclaimOpt = doingItems.find(item => item.textContent?.trim() === '放回待办')!;
+      const reclaimOpt = doingItems.find(item => item.textContent?.trim() === '移回待办')!;
       expect(reclaimOpt.classList.contains('linnya-ui-is-danger')).toBe(false);
       reclaimOpt.click();
       await nextTick();
 
-      expect(document.body.textContent).toContain('原领取的对话会收到通知');
-      // 勾选“同时停下”后，选择随放回待办一起交给任务端口。
+      expect(document.body.textContent).toContain('原领取对话会收到通知');
+      // 勾选“同时停下”后，选择随移回待办一起交给任务端口。
       document.body.querySelector<HTMLInputElement>('[data-task-stop-run="true"] input')!.click();
       await nextTick();
       const confirmBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.alert-dialog-footer button')).find(
-        btn => btn.textContent?.trim() === '放回待办'
+        btn => btn.textContent?.trim() === '移回待办'
       )!;
       confirmBtn.click();
       await vi.waitFor(() => {

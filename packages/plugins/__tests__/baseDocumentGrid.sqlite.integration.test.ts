@@ -725,7 +725,7 @@ it('refreshes two open pages from committed SQLite changes and preserves a draft
       }).kind
     ).toBe('written');
     undo?.click();
-    await vi.waitFor(() => expect(b.textContent).toContain('有 1 格已被改动，未撤销'));
+    await vi.waitFor(() => expect(b.textContent).toContain('有 1 个单元格已被修改，未撤销'));
     expect(records.read(id)?.values[field]).toBe('已由他处交稿');
     close(b);
     await new Promise<void>(resolve => queueMicrotask(resolve));

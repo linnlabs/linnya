@@ -3,10 +3,10 @@
  * 由 gridMessages 并入网格文案表，调用方仍按 GridMessageKey 取用；这里只放文字，不放取用逻辑。
  */
 export const ROW_WRITE_MESSAGES_ZH = {
-  'base.grid.batch.emptyClipboard': '剪贴板中没有可粘贴的单元格内容。',
+  'base.grid.batch.emptyClipboard': '剪贴板中无可粘贴的单元格内容。',
   'base.grid.batch.tooManyRows':
     '单次最多修改 {maxRows} 条记录，本次有 {rowCount} 条，未保存任何更改。请缩小范围或导入。',
-  'base.grid.batch.rowOutOfBounds': '当前视图只有 {total} 条记录，没有第 {row} 条。',
+  'base.grid.batch.rowOutOfBounds': '当前视图仅有 {total} 条记录，不存在第 {row} 条。',
   'base.grid.batch.colOutOfBounds': '第 {col} 列超出当前视图可见列数（共 {total} 列）。',
   'base.grid.batch.rowUnavailable': '第 {row} 条记录尚未加载，或已离开当前视图。',
   'base.grid.batch.readonlyColumn': '列“{column}”为只读，无法写入',
@@ -73,8 +73,8 @@ export const ROW_WRITE_MESSAGES_ZH = {
   'base.grid.batch.editCheckboxUnchecked': '未勾选',
   'base.grid.batch.editSelectPlaceholder': '选择选项…',
   'base.grid.batch.editNoOptions': '此列尚未配置选项。',
-  'base.grid.batch.editAssigneePlaceholder': '选择负责人…',
-  'base.grid.batch.editLoadingAssignees': '正在加载负责人…',
+  'base.grid.batch.editAssigneePlaceholder': '选择人员…',
+  'base.grid.batch.editLoadingAssignees': '正在加载人员…',
   'base.grid.batch.editChunkNotice':
     '已选 {count} 条记录，每批最多修改 {limit} 条。将分 {chunks} 批保存。',
   'base.grid.batch.editSubmitting': '正在修改…',
@@ -82,8 +82,8 @@ export const ROW_WRITE_MESSAGES_ZH = {
   'base.grid.batch.editUnavailable': '当前不支持批量修改记录。',
   'base.grid.batch.editTooMany': '单次最多修改 {maxRows} 条记录，已选 {count} 条。',
   'base.grid.batch.editRemovedRow': '记录「{row}」已不在表中，整批未写入。',
-  'base.grid.batch.editConflictRow': '记录「{row}」已被其他操作改动，整批未写入。',
-  'base.grid.batch.editConflictGeneric': '部分记录已被其他操作改动，整批未写入。',
+  'base.grid.batch.editConflictRow': '记录「{row}」已被其他操作修改，整批未写入。',
+  'base.grid.batch.editConflictGeneric': '部分记录已被其他操作修改，整批未写入。',
   'base.grid.batch.editPartialConflictRow':
     '前 {committed} 条记录已更新。记录「{row}」已被修改，第 {chunk} 批已停止。',
 } as const;
@@ -91,7 +91,7 @@ export const ROW_WRITE_MESSAGES_ZH = {
 export const ROW_WRITE_MESSAGES_EN: Readonly<Record<keyof typeof ROW_WRITE_MESSAGES_ZH, string>> = {
   'base.grid.batch.emptyClipboard': 'The clipboard contains no cell data to paste.',
   'base.grid.batch.tooManyRows':
-    'You can update up to {maxRows} records at once. This update includes {rowCount}, so nothing was saved. Select fewer records or use import.',
+    'Up to {maxRows} records can be updated at once. This update includes {rowCount}, so nothing was saved. Select fewer records or use import.',
   'base.grid.batch.rowOutOfBounds':
     'This view contains {total} records. Record {row} is outside that range.',
   'base.grid.batch.colOutOfBounds':
@@ -118,11 +118,11 @@ export const ROW_WRITE_MESSAGES_EN: Readonly<Record<keyof typeof ROW_WRITE_MESSA
   'base.grid.row.dragOutOfBounds': 'Drop the records within this view.',
   'base.grid.row.dragWithinGroup': 'Drag records within the same group to change their order.',
   'base.grid.row.dragTooMany':
-    'You can move up to {maxRows} records at once. {count} selected. Narrow your selection.',
+    'Up to {maxRows} records can be moved at once. {count} are selected. Select fewer records.',
   'base.grid.row.insertUnavailable': 'Record creation is unavailable here.',
   'base.grid.row.deleteUnavailable': 'Records cannot be moved to the trash here.',
   'base.grid.row.deleteTooMany':
-    'You can move up to {maxRows} records to trash at once. {count} selected. Narrow your selection.',
+    'Up to {maxRows} records can be moved to the trash at once. {count} are selected. Select fewer records.',
   'base.grid.row.deleteResolveFailed':
     'Some selected records could not be loaded. No records were moved to the trash.',
   'base.grid.row.reorderUnavailable': 'Drag reordering of records is unavailable here.',
@@ -142,8 +142,8 @@ export const ROW_WRITE_MESSAGES_EN: Readonly<Record<keyof typeof ROW_WRITE_MESSA
   'base.grid.batch.delete': 'Move to trash',
   'base.grid.batch.clearAria': 'Clear selection',
   'base.grid.batch.rangeTooLarge':
-    'You can select a range of up to {maxRows} records with Shift. Narrow your selection.',
-  'base.grid.batch.copyTooMany': 'You can copy up to {maxRows} records at once. {count} selected.',
+    'A Shift range can include up to {maxRows} records. Select fewer records.',
+  'base.grid.batch.copyTooMany': 'Up to {maxRows} records can be copied at once. {count} are selected.',
   'base.grid.row.menuAria': 'Record actions menu',
   'base.grid.row.menuOpenDetail': 'Open details',
   'base.grid.row.menuDuplicate': 'Duplicate record',
@@ -173,14 +173,14 @@ export const ROW_WRITE_MESSAGES_EN: Readonly<Record<keyof typeof ROW_WRITE_MESSA
   'base.grid.batch.editCheckboxUnchecked': 'Unchecked',
   'base.grid.batch.editSelectPlaceholder': 'Choose an option…',
   'base.grid.batch.editNoOptions': 'No options are configured for this column.',
-  'base.grid.batch.editAssigneePlaceholder': 'Choose an assignee…',
-  'base.grid.batch.editLoadingAssignees': 'Loading assignees…',
+  'base.grid.batch.editAssigneePlaceholder': 'Choose a person…',
+  'base.grid.batch.editLoadingAssignees': 'Loading people…',
   'base.grid.batch.editChunkNotice':
     '{count} records selected. Up to {limit} can be updated at once, so changes will be saved in {chunks} batches.',
   'base.grid.batch.editSubmitting': 'Updating…',
   'base.grid.batch.editConfirm': 'Apply to {count} records',
   'base.grid.batch.editUnavailable': 'Bulk editing of records is unavailable here.',
-  'base.grid.batch.editTooMany': 'You can edit up to {maxRows} records at once. {count} selected.',
+  'base.grid.batch.editTooMany': 'Up to {maxRows} records can be edited at once. {count} are selected.',
   'base.grid.batch.editRemovedRow': 'Record “{row}” is no longer in this table. Nothing was saved.',
   'base.grid.batch.editConflictRow':
     'Record “{row}” was modified by another operation. No changes in this batch were saved.',

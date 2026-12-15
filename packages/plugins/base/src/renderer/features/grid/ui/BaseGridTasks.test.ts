@@ -265,18 +265,18 @@ describe('Human task actions: reclaim / approve / return', () => {
         );
       doingRow.querySelector<HTMLButtonElement>('[data-task-action="cancel"]')?.click();
       await nextTick();
-      expect(document.body.textContent).toContain('任务改为取消，不会再被领取');
+      expect(document.body.textContent).toContain('任务将改为已取消，不再被领取');
       expect(dialogButton('取消')).toBeUndefined();
       dialogButton('返回')!.click();
       await nextTick();
       expect(portCalls).toHaveLength(0);
 
-      // 放回待办：确认框说明任何对话都能重新领取，确认后才执行 reclaim。
+      // 移回待办：确认框说明任何对话都能重新领取，确认后才执行 reclaim。
       doingRow.querySelector<HTMLButtonElement>('[data-task-action="reclaim"]')?.click();
       await nextTick();
       expect(portCalls).toHaveLength(0);
-      expect(document.body.textContent).toContain('任何对话都可以重新领取');
-      const confirmBtn = dialogButton('放回待办')!;
+      expect(document.body.textContent).toContain('任何对话均可重新领取');
+      const confirmBtn = dialogButton('移回待办')!;
       expect(confirmBtn).toBeDefined();
       confirmBtn.click();
 

@@ -12,8 +12,8 @@ export const REVIEW_MESSAGES_ZH = {
   'base.review.deleted': '删除 {records}',
   'base.review.records.one': '{count} 条记录',
   'base.review.records.many': '{count} 条记录',
-  'base.review.cells.one': '{count} 格',
-  'base.review.cells.many': '{count} 格',
+  'base.review.cells.one': '{count} 个单元格',
+  'base.review.cells.many': '{count} 个单元格',
   'base.review.kind.added': '新增',
   'base.review.kind.deleted': '删除',
   'base.review.untitled': '未命名记录',
@@ -32,7 +32,7 @@ export const REVIEW_MESSAGES_ZH = {
   'base.review.viewed': '已查看',
   'base.review.loadFailed': '无法读取改动组。',
   'base.review.updateFailed': '无法保存审阅状态。',
-  'base.review.newWrites': '该组有新的改动，请查看后再完成审阅。',
+  'base.review.newWrites': '该组有新的改动，查看后方可完成审阅。',
 };
 export const REVIEW_MESSAGES_EN: Record<keyof typeof REVIEW_MESSAGES_ZH, string> = {
   'base.review.barLabel': 'Agent change review',
@@ -68,6 +68,6 @@ export const REVIEW_MESSAGES_EN: Record<keyof typeof REVIEW_MESSAGES_ZH, string>
   'base.review.viewed': 'Viewed',
   'base.review.loadFailed': 'The change groups could not be loaded.',
   'base.review.updateFailed': 'The review status could not be saved.',
-  'base.review.newWrites': 'This group has new changes. Review them before finishing.',
+  'base.review.newWrites': 'This group has new changes. Review them before completing the review.',
 };
 export type ReviewMessageKey = keyof typeof REVIEW_MESSAGES_ZH;

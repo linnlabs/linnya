@@ -430,7 +430,7 @@ describe('记录详情面板交互', () => {
     expect(latest.querySelector('[data-detail-history-change="c_note"]')?.textContent).toMatch(/旧备注\s*→\s*未填写/);
     // 旧值已不合当前列定义时不给恢复。
     expect(latest.querySelector('[data-detail-history-change="c_tags"] [data-detail-history-restore="true"]')).toBeNull();
-    expect(first.querySelector('[data-detail-history-summary="true"]')?.textContent?.trim()).toBe('新建了这一行');
+    expect(first.querySelector('[data-detail-history-summary="true"]')?.textContent?.trim()).toBe('新建了此记录');
     expect(host.querySelector('[data-detail-history-truncated="true"]')).not.toBeNull();
 
     latest.querySelector<HTMLButtonElement>('[data-detail-history-change="c_note"] [data-detail-history-restore="true"]')!.click();

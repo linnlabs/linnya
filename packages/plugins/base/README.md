@@ -100,8 +100,8 @@
 
 打开默认项目的「文件」，点「多维表格」。下面的写入、撤回与恢复都可以在这个页面完成。每个关键动作后运行 `pnpm -s probe shot --name <实例>` 保存画面。布局较窄时拖宽文档与对话之间的分隔线，可以同时看到查找计数和跳转按钮。
 
-1. 确认新表有“标题”文本列和“表格”视图，再点表头末端的加号，依次建数字、日期、日期时间、复选框、单选、多选、网址、状态、关联、图片、负责人、周期列。单选、多选和状态各输入两个选项，每行一个。关系列选择本表为目标。用表尾「新建记录」准备五条记录，按手动行序核对新记录的位置。
-2. 在前两行填不同的标题。在首行逐格填数字、日期、时刻、勾选、选项和网址。关系列搜索已填的标题并确认，负责人选择一个候选，周期选「每天」。重新查看单元格，悬停标题核对人工来源。从空图片格添加项目图片，再打开编辑器核对封面和移除入口。
+1. 确认新表有“标题”文本列和“表格”视图，再点表头末端的加号，依次建数字、日期、日期时间、复选框、单选、多选、网址、状态、关联、图片、人员、周期列。单选、多选和状态各输入两个选项，每行一个。关系列选择本表为目标。用表尾「新建记录」准备五条记录，按手动行序核对新记录的位置。
+2. 在前两行填不同的标题。在首行逐格填数字、日期、时刻、勾选、选项和网址。关系列搜索已填的标题并确认，人员列选择一个候选，周期选「每天」。重新查看单元格，悬停标题核对人工来源。从空图片格添加项目图片，再打开编辑器核对封面和移除入口。
 3. 悬停数字列表头打开菜单，改名，再预览转文本。填过一个数字时，核对影响 1 格、清空 0 格后确认，读回原数字的文本。修改单选选项的名字与颜色，核对已有格子同步变化。隐藏列后从末端眼睛按钮恢复。删除一列并确认，再点「撤销」，核对表头与原值。
 4. 从首格按 Shift+→、Shift+↓ 选中两行两列，复制，到第三行首格粘贴。核对四个目标格，包括源区域中的空值。选中第三行首格，按 Shift+↓，点「移入回收站」，在提示中点「撤销」，核对行数及两个标题。
 5. 在工具条添加标题的子串筛选和排序，按状态分组。查找一个恰好在两个组中出现的标题，点下一项，核对高亮移到另一行。用 `CI=1 pnpm -s probe restart --name <实例> --mode bundled` 保留数据重启，再从「文件」打开同一表，检查筛选标签、排序数、组计数、查找词和命中数。验完用 `pnpm -s probe stop --name <实例>` 保留证据。
@@ -151,7 +151,7 @@
 
 列类型登记项的 `comparisons` 给出可用的记录比较。所有列均支持 `empty`、`not_empty`。文本、网址、电话、邮箱支持等值、否定和子串，颜色只支持包含与不包含，数字、货币、百分比、评分、自动编号、日期、时刻支持等值、否定、大小及闭区间，勾选支持 `checked` 和显式 `equals`，单选与状态支持等值和选项集合，多选支持选项集合，关系支持 `references`，执行者支持 `actor_is`。图片支持空值判断，周期还支持按下次执行时刻比较与判断到期。比较值和选项身份遵循记录合同。
 
-工具条的关系与负责人条件从本表的数据源选目标。关联候选为空时选择器不可用，已保存的条件仍可查看和移除。「行高」随当前视图保存，可选 36、56、88、128。日期与时刻列可在筛选根组或一层子组的 `relativeDates` 中使用 `today`、`this_week`、`this_month`、`overdue`、`next_days`、`past_days`。每项带 `fieldId` 与 `period`，后两种另带正整数 `days`，同组中的条件服从同一 `all` 或 `any`。自然日按查询开始时的本地时区计算，周一为周首。日期的滚动范围含今天共 N 天；时刻的滚动范围从当前钟点向前或向后 N 个日历日。过期比较分别取今天和当前时刻。继续读取同一游标沿用首窗时刻。
+工具条的关系与人员条件从本表的数据源选目标。关联候选为空时选择器不可用，已保存的条件仍可查看和移除。「行高」随当前视图保存，可选 36、56、88、128。日期与时刻列可在筛选根组或一层子组的 `relativeDates` 中使用 `today`、`this_week`、`this_month`、`overdue`、`next_days`、`past_days`。每项带 `fieldId` 与 `period`，后两种另带正整数 `days`，同组中的条件服从同一 `all` 或 `any`。自然日按查询开始时的本地时区计算，周一为周首。日期的滚动范围含今天共 N 天；时刻的滚动范围从当前钟点向前或向后 N 个日历日。过期比较分别取今天和当前时刻。继续读取同一游标沿用首窗时刻。
 
 历史 `match/conditions` 视图在读取时映射到条件树，更新筛选时保存新格式。旧 `eq false` 仍要求显式写入 false；`gte/lte` 展开成含等号的任选子组。仅当子组因字段失效而变空时跳过整个子组；原本为空的新版 `any` 匹配零行。历史条件或分组所用字段被删除或改为不兼容类型时，正文保留原配置，读取时返回 `invalidReferences`。新建、替换条件时直接报告不可用。
 
@@ -444,7 +444,7 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 列头菜单最上面一组是这一列自己的显示设置，每种类型有哪些项登记在 [`columnMenuRegistry.ts`](./src/renderer/features/grid/functions/columnMenuRegistry.ts)：文字列“自动换行”；数字列“数字格式”（整数、1 位、2 位小数，千分位，大数缩写，更多格式进编辑列对话框）；货币列“币种”“小数位”“千分位”；百分比列“小数位”“显示为”（数字或进度条）；评分列“上限”“图标”（星形或圆点）；日期列“日期格式”；日期时间列再加“时间格式”；网址列“显示为”（完整地址或只显示域名）；颜色列“显示为”（色块加色值或只显示色块）；周期列“显示为”（重复规则或下次执行时间）；单选、多选和状态列“显示方式”；选项类列“编辑选项…”；自动编号“编号设置…”；关联列最上面是“关联到：目标表名”，点它打开目标表，不限目标的列写“关联到：任意表”，目标表删除后写“关联到：目标已删除”（与关系格里的“目标已删除”同一说法），后两种不能点。菜单改设置与编辑列对话框走同一条写入和撤销，数据合同不变。
 
-显示格式只改格子里怎么写，存储值、排序、筛选、CSV 和 Agent 读到的 `cells` 不变。日期的六种写法是标准 `2026-12-14`、斜杠、长格式（`2026年12月14日`，英文界面 `Dec 14, 2026`）、美式 `12/14/2026`、欧式 `14/12/2026`、相对；相对只在前后 7 天内写“今天”“明天”“3 天前”，更远的按长格式，每次显示时取当时的日期。按天分组的组头跟这一列的写法，周和月的组头不变。数字缩写在中文界面用万、亿，英文界面用 K、M、B，最多 1 位小数；底部统计的总和与平均值也跟着缩写。货币不提供缩写：金额要看到确切的分位，缩写后的“万”也无法粘贴回去。复制格子时日期按这一列的写法（相对日期复制成长格式），缩写的数字复制完整值，数字的前缀、后缀和千分位照显示复制，粘贴或输入时只去掉这一列自己的前缀、后缀（别的单位不猜），粘贴回同一列能读回原值；美式和欧式按这一列自己的顺序读，不靠猜。关系、图片、负责人、周期四种结构化列粘贴文字一律拒收并说明原因（要在编辑器里选目标），自动编号只读；21 种列逐个复制再粘回的用例在 [`columnDisplayFormats.test.ts`](./src/renderer/features/grid/functions/columnDisplayFormats.test.ts)。规则在 [`dateDisplay.ts`](./src/shared/features/displayColumns/dateDisplay.ts) 和 [`numberDisplay.ts`](./src/shared/features/displayColumns/numberDisplay.ts)，前后端共用。
+显示格式只改格子里怎么写，存储值、排序、筛选、CSV 和 Agent 读到的 `cells` 不变。日期的六种写法是标准 `2026-12-14`、斜杠、长格式（`2026年12月14日`，英文界面 `Dec 14, 2026`）、美式 `12/14/2026`、欧式 `14/12/2026`、相对；相对只在前后 7 天内写“今天”“明天”“3 天前”，更远的按长格式，每次显示时取当时的日期。按天分组的组头跟这一列的写法，周和月的组头不变。数字缩写在中文界面用万、亿，英文界面用 K、M、B，最多 1 位小数；底部统计的总和与平均值也跟着缩写。货币不提供缩写：金额要看到确切的分位，缩写后的“万”也无法粘贴回去。复制格子时日期按这一列的写法（相对日期复制成长格式），缩写的数字复制完整值，数字的前缀、后缀和千分位照显示复制，粘贴或输入时只去掉这一列自己的前缀、后缀（别的单位不猜），粘贴回同一列能读回原值；美式和欧式按这一列自己的顺序读，不靠猜。关系、图片、人员、周期四种结构化列粘贴文字一律拒收并说明原因（要在编辑器里选目标），自动编号只读；21 种列逐个复制再粘回的用例在 [`columnDisplayFormats.test.ts`](./src/renderer/features/grid/functions/columnDisplayFormats.test.ts)。规则在 [`dateDisplay.ts`](./src/shared/features/displayColumns/dateDisplay.ts) 和 [`numberDisplay.ts`](./src/shared/features/displayColumns/numberDisplay.ts)，前后端共用。
 
 #### 列格式在各个表面怎么显示
 
@@ -460,7 +460,7 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 编辑列对话框只读显示关联列的目标表，已经是关联列的不能在这里换目标表。别的列改成关联列时，对话框出现与新建列相同的选表器（[`BaseGridRelationTargetSelect`](./src/renderer/features/grid/ui/BaseGridRelationTargetSelect.vue)），选本项目的一张表或“项目里的文档和记录”（不限目标），没选不能保存；目标随确认请求一起提交。也可以用 `structure column-format TABLE FIELD REV --file conversation:/format.json` 替换本表列的显示设置。每种列能带哪些键只看 [`BASE_COLUMN_FORMAT_KEYS`](./src/shared/definitions/columnTypes.ts)，带了别的类型的键整份拒绝：数字 `decimalPlaces`（0–20）、`useGrouping`、`abbreviate`（大数缩写）、`prefix`、`suffix`；文字 `multiline`；货币 `currency`（12 种，符号与默认小数位按 Intl 的货币规则，人民币写 ¥、日元写 JP¥）、`decimalPlaces`、`useGrouping`（默认开）；百分比 `decimalPlaces`、`percentDisplay`；评分 `ratingMax`、`ratingIcon`；自动编号 `prefix`、`digits`；日期 `dateFormat`；日期时间 `dateFormat`、`timeFormat`；网址 `urlDisplay`；颜色 `colorDisplay`；周期 `recurrenceDisplay`。各键取值见 [`columnOperations.ts`](./src/shared/definitions/columnOperations.ts)。例如给金额设两位小数、千分位及货币前缀后，`presentation` 提供格式化文字，`cells`、排序、统计和 CSV 继续使用存储原值。百分号和“万”按单位文字显示，数值换算由录入者决定。传空对象恢复默认格式。
 
-选中多行后，批量编辑栏可以把一个值写到同一列。`operations.setColumnValues({containerId,columnId,rows,value})` 及 `write set-column TABLE FIELD --file conversation:/changes.json` 可给 1–500 行设置相同值。文件包含 `rows`（每项有 `rowId`、`expectedVersion`）和 `value`。多选传完整的选项名或 ID 数组，负责人传执行者值。命令行的 `FIELD` 可用字段 ID 或本表列名。成功按输入顺序返回行 ID 和新版本。版本冲突会返回 `revision_conflict` 和首个冲突的 `rowId`，整批未写入。命令行沿用[任务状态直接写入规则](#任务行与审核)。界面批量编辑任务状态时，写入和撤销使用上述任务规则，超过 500 行也只提交一次。
+选中多行后，批量编辑栏可以把一个值写到同一列。`operations.setColumnValues({containerId,columnId,rows,value})` 及 `write set-column TABLE FIELD --file conversation:/changes.json` 可给 1–500 行设置相同值。文件包含 `rows`（每项有 `rowId`、`expectedVersion`）和 `value`。多选传完整的选项名或 ID 数组，人员列传执行者值。命令行的 `FIELD` 可用字段 ID 或本表列名。成功按输入顺序返回行 ID 和新版本。版本冲突会返回 `revision_conflict` 和首个冲突的 `rowId`，整批未写入。命令行沿用[任务状态直接写入规则](#任务行与审核)。界面批量编辑任务状态时，写入和撤销使用上述任务规则，超过 500 行也只提交一次。
 
 命令行用 `write link-new TABLE ROW VERSION FIELD TARGET_TABLE "标题"` 新建并追加一个关联目标。页面数据源提供相同的事务操作， `source.operations.createLinkedRow({containerId,rowId,columnId,expectedVersion,targetTableId,title})`。`readRelationTables(containerId,columnId)` 只给出符合字段目标标签的表；新目标的标题和来源行追加的边一起提交，成功回执给出 `targetRowId` 和来源行的 `version`。建关系列时也可选择“项目里的文档和记录”，候选同时列本项目的 Markdown、画布、演示文稿和所有表的记录，共 50 条，记录至少占一半；回收的文档不参与候选，这种列不提供“新建一行”。
 
