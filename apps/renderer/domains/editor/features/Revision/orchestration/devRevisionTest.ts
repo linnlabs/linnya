@@ -1,3 +1,4 @@
+import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScrollRoot'
 import { isObjectLike } from '@linnya/foundation';
 /**
  * @file __devRevisionTest.ts
@@ -208,12 +209,6 @@ function escapeCssAttributeValue(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
 
-// 只认正文自己所在的 shell：工作台外层有同名但不滚动的 .editor-shell，全局查询会拿错。
-function findEditorScrollRoot(editorRoot: HTMLElement): HTMLElement | null {
-  const closestShell = editorRoot.closest('.editor-shell')
-  return closestShell instanceof HTMLElement ? closestShell : null
-}
-
 /**
  * 开发工具只需要生成临时块 ID，避免依赖 JS 版 idUtils 带来的隐式宽类型。
  * 注意：必须是 `root-xxxxxxxx` / `block-xxxxxxxx`，否则 UniqueIdsExtension 会在打开后重写 ID，
@@ -334,7 +329,7 @@ function collectBlocks(editor: Editor): BlockSnapshot[] {
 
 function collectCurrentViewportBlockIds(editor: Editor): string[] {
   const editorRoot = editor.view.dom
-  const scrollRoot = findEditorScrollRoot(editorRoot)
+  const scrollRoot = resolveEditorScrollRoot(editorRoot)
   const blocks = collectSampledViewportRootBlocks({
     editorRoot,
     scrollRoot,

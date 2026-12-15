@@ -12,6 +12,7 @@ import {
   useLocalizationStore,
 } from '@app/localization';
 import { baseMessages } from '../base/src/renderer/features/localization/messages';
+import { createBaseRendererRowSource } from '../base/src/renderer/features/rowWindowTransport';
 import BaseTable from '../base/src/renderer/features/baseDocument/BaseTable.vue';
 import { createMemoryRowWindowSource } from '../base/src/renderer/dev/memoryRowWindowSource';
 
@@ -40,12 +41,7 @@ it('mounts the grid with named columns in the active language and keeps a column
               source: withColumnOps
                 ? {
                     ...table.source,
-                    columnOperations: {
-                      apply: async () => ({
-                        ok: true,
-                        result: { columnId: 'c_new', layoutRevision: 2 },
-                      }),
-                    },
+                    columnOperations: createBaseRendererRowSource().columnOperations,
                   }
                 : table.source,
             },

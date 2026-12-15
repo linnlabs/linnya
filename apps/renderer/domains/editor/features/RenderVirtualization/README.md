@@ -204,9 +204,9 @@ Editor 级虚拟化 wiring 统一收口在 `ui/runtime/setupEditorVirtualization
 
 滚动容器规则：
 
-- 不用全局 `document.querySelector('.editor-shell')`。工作台外层还有一个同名但不滚动的 `.editor-shell`，文档顺序在前，全局查询拿到的是它；engine 在 Editor 挂进文档之前就会装一次滚动监听，曾因此绑到外层，长文档（超过虚拟化阈值）滚动后正文一直是空白占位。
+- 不用全局 `document.querySelector('.editor-shell')`。工作台外层 `.app-scene-shell` 曾与正文同名，engine 在挂载前绑定了外层，导致长文档滚动后只剩空白占位。分栏时全局查找仍可能取得别的编辑器。
 - Editor 还没挂进文档时 `getScrollRoot()` 返回 null，不兜底；`viewportTracker.install()` 每次以 `getScrollRoot()` 当前值为准，容器变了就从旧容器摘下监听、挂到新容器。
-- 回归测试：`integration/renderVirtualization.integration.test.ts` 按工作台的真实层级（外层同名 shell、正文后挂载）验证滚动后视口补齐；`controller/viewportTracker.test.ts` 验证容器变化后监听跟着换。
+- 回归测试：`integration/renderVirtualization.integration.test.ts` 模拟旧工作台的同名外层和正文晚挂载，验证滚动后视口补齐；`controller/viewportTracker.test.ts` 验证容器变化后监听跟着换。
 
 `EditorContext.vue` 只负责提供 editor 生命周期，并把 runtime 返回的 `renderVirtualizationEngine`、`blockVisibilityManager` 继续通过 InjectionKey 暴露给子组件。不要在 `EditorContext.vue` 或其他 UI 组件里重新创建第二套 engine、visibility manager 或 pending projection bridge。
 

@@ -76,7 +76,7 @@ z-index/裁剪: 库不管 z-index，裁剪祖先 overflow: hidden 需 portal 或
 步骤 2：在 `TableCoordinateHeaders.vue` 侧实现
 - 保留现有列宽/行高测量逻辑（不动 UI 内容）。
 - 找到表格 DOM：`editor.view.nodeDOM(tablePos)`。
-- 找到滚动容器：`.scroll-content-wrapper`（或 `.editor-shell`，但 headers 必须是 `.scroll-content-wrapper` 的子元素）。
+- 纵向滚动由 `resolveEditorScrollRoot` 按当前正文解析。`.scroll-content-wrapper` 是内容包装层，不能用来监听正文滚动。
 - 若当前 DOM 树中 headers 不是挂载到 `.scroll-content-wrapper`，使用 `Teleport to=".scroll-content-wrapper"`（优先复用，不新增层）。
 - 将 `tableEl` 作为 `contextElement` 传递给子组件。
 

@@ -441,8 +441,7 @@ onMounted(async () => {
   // 真正插入 document。等到下一帧后再解析 editor-shell，避免把父级挂载时序误判
   // 为缺少滚动容器。
   await new Promise((resolve) => requestAnimationFrame(resolve));
-  // 只认当前 Editor 自己所在的 shell。工作台外层也有同名的 .editor-shell（不滚动），
-  // 全局查询会拿到它，滚动监听和虚拟化都会失效。
+  // 与虚拟化共用同一滚动根，避免分栏或嵌套时监听另一个编辑器。
   const editorElement = editorVirtualizationRuntime.getScrollRoot();
   if (editorElement) {
     scrollContainer = editorElement;

@@ -1,3 +1,4 @@
+import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScrollRoot';
 import type { DocumentReferencePresentation } from '@app/schemas';
 import type { Editor } from '@tiptap/core';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
@@ -53,10 +54,9 @@ async function landOnBlock(documentId: string, blockId: string, scope: Reference
   if (useFileStore().currentFilePath !== documentId) return 'superseded';
   const editor = getMarkdownDocumentEditorRuntimePort().getReadyEditor();
   if (!editor) return 'superseded';
-  const container = editor.view.dom.closest('.editor-shell');
   const located = await scrollEditorToBlock(editor, blockId, {
     select: 'cursor',
-    scrollContainer: container instanceof HTMLElement ? container : null,
+    scrollContainer: resolveEditorScrollRoot(editor),
     scrollMarginTop: TARGET_SCROLL_MARGIN_PX,
   });
   if (!located.ok || located.pos === undefined) return 'missing';

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
+import { adaptDocumentTypeBackendDatabase } from 'src/app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
 import { createProjectTable } from '../base/src/renderer/features/baseDocument/createProjectTable';
 import * as rowTransport from '../base/src/renderer/features/rowWindowTransport';
 import { readLayout, readStoredContent } from '../base/src/backend/features/baseDocument/content';
@@ -38,7 +40,8 @@ it('creates, opens, duplicates and trashes an empty base through Workspace', asy
     backendPluginRegistry.register(backendPlugin, { allowPluginCli: true });
     databaseService.initialize({
       lifecycleBootstrap(db) {
-        for (const migration of backendPlugin.pluginMigrations ?? []) migration.up(db);
+        const migrationDb = adaptPluginMigrationDatabase(db);
+        for (const migration of backendPlugin.pluginMigrations ?? []) migration.up(migrationDb);
       },
     });
     const db = databaseService.getDb();
@@ -113,7 +116,8 @@ it('creates, opens, duplicates and trashes an empty base through Workspace', asy
       views: [{ id: 'grid', name: '表格' }],
       tableTagId: expect.any(String),
     };
-    const storedBeforeTrash = readStoredContent(db, documentId);
+    const hookDb = adaptDocumentTypeBackendDatabase(db);
+    const storedBeforeTrash = readStoredContent(hookDb, documentId);
     const original = (await open(documentId)).content;
     expect(nodeId).not.toBe(documentId);
     expect(workspace.getNode(documentId)?.name).toBe('未命名多维表格.base');
@@ -142,7 +146,7 @@ it('creates, opens, duplicates and trashes an empty base through Workspace', asy
     await expect(open(documentId)).rejects.toThrow();
     await expect(copy(documentId)).rejects.toThrow();
     expect((await open(nodeId)).content).toMatchObject(content);
-    expect(readStoredContent(db, documentId)).toEqual(storedBeforeTrash);
+    expect(readStoredContent(hookDb, documentId)).toEqual(storedBeforeTrash);
 
     db.prepare('UPDATE base_documents SET content_json = ? WHERE node_id = ?').run(
       '{"formatVersion":2,"views":[]}',

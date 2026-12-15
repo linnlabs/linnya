@@ -1,4 +1,4 @@
-/* 外层页面容器：纵向滚动由 app 级 editor-shell 承担。 */
+/* 外层页面容器：纵向滚动由 app 级场景容器 承担。 */
 .kb-list-view {
   min-height: 100%;
   width: 100%;

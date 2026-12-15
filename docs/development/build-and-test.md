@@ -123,7 +123,7 @@ Renderer 业务代码由 Rollup 按依赖图和动态 import 分块；不要按 
 | Schemas package | `pnpm run test:schemas-package-gate` |
 | Provider catalog | `pnpm run test:provider-catalog-package-gate` |
 | Slides plugin | `pnpm --filter @plugin/slides typecheck` 与 `pnpm --filter @plugin/slides test` |
-| 全仓与 Renderer TypeScript 基线 | `pnpm run guard:tsc-baseline` |
+| 全仓、Renderer 与插件集成测试的 TypeScript 基线 | `pnpm run guard:tsc-baseline` |
 | 代码边界与格式 | `pnpm run lint:code`、`pnpm run lint:style`、`git diff --check` |
 
 凭据持久化变更需覆盖 App Server 的 `credentialPersistence.integration.test.ts` 与
@@ -163,8 +163,17 @@ Markdown 链接门禁使用 `pnpm run guard:markdown-links`。它按 Git 已跟�
 
 **代码检查基线。** `pnpm run lint:code` 在公共 CI 执行。规则只有 error 和 off 两档，只管正确性与边界，不检查排版（Canvas 的排版由它自己的 guard 用 Prettier 检查）。接入 CI 前已有的问题按文件和规则计数记在根目录 `eslint-suppressions.json`（ESLint 自带的批量压制），同一文件再出现同类问题就会失败；修掉旧问题后 lint 会提示基线过宽，运行 `pnpm run lint:code:prune` 收紧。基线里的路径相对于仓库根目录，所以插件自己的 `lint` 脚本也从根目录运行（`pnpm -w exec eslint … packages/plugins/<id>/src`），与根检查共用同一份基线。不要用 `--suppress-all` 把新问题写进基线，也不要为过门禁加 `eslint-disable`；确需例外时写成 `eslint-disable-next-line <规则> -- <原因>`。反复纠正 Agent 的同一种错误时，优先在 `eslint.config.js` 加一条带说明的规则，而不是在文档里多写一句提醒。
 
-全仓仍有来自渐进式 JavaScript/TypeScript 迁移的存量类型错误。`guard:tsc-baseline` 分别统计根项目聚合检查（`tsc -p tsconfig.json`，基线 `.baseline/typescript-errors.txt`，覆盖 Host、契约包、Shell E2E 与跨层/Renderer 测试）和 Renderer 生产 profile（`vue-tsc -p apps/renderer/tsconfig.json`，基线 `.baseline/renderer-typescript-errors.txt`，已清零并锁定 0 错误）的错误总数，只允许减少、不允许增加，并在公共 CI 执行；错误减少后运行 `pnpm run guard:tsc-baseline:update` 收紧基线。Shell E2E 的 `fixtures/` 与 `harness/` 已纳入根 TypeScript 发现范围，并在同一门禁中强制零错误；
-其错误不能被其他模块的基线下降抵消，也不能通过更新基线接纳。Renderer 路径别名由 `scripts/build/renderer-module-resolution/definitions/rendererModuleResolutionCatalog.ts` 唯一维护，变更后运行 `pnpm run generate:renderer-module-resolution` 并由 `pnpm run guard:renderer-module-resolution` 校验（规则见 [Renderer domains 工程配置](../../apps/renderer/domains/README.md#工程配置速记vite--tsconfig常见疑问)）。这个债务门禁不能代替改动 owner 的严格 typecheck，新代码不得以“总数没有增加”为理由引入新的类型问题。
+**类型检查基线。** 公共 CI 的 `pnpm run guard:tsc-baseline` 按项目独立统计错误。每份基线只允许下降，项目间不能抵消。错误减少后运行 `pnpm run guard:tsc-baseline:update` 收紧并暂存对应文件。新增错误必须修复，更新命令也会拒绝上调。
+
+| 检查范围 | 配置 | 基线 |
+| --- | --- | --- |
+| Host、契约包、Shell E2E 与跨层测试等，Shell E2E 的 fixtures 和 harness 单独要求零错误 | 根 `tsconfig.json`，使用 tsc | `.baseline/typescript-errors.txt` |
+| Renderer 生产代码 | `apps/renderer/tsconfig.json`，使用 vue-tsc | `.baseline/renderer-typescript-errors.txt` |
+| 插件与 Host 集成测试、夹具及其导入的源码 | `packages/plugins/tsconfig.json`，使用 vue-tsc 检查真实组件参数 | `.baseline/plugin-tests-typescript-errors.txt` |
+
+合入带新插件测试的分支时，目录内的 TypeScript 文件会自动纳入检查。沿用根项目与 Vitest 的入口别名，先合并夹具和调用合同，再运行上述门禁。插件集成项目与 Renderer 都已清零，无须登记新文件或手动调整基线。
+
+Renderer 路径别名由 `scripts/build/renderer-module-resolution/definitions/rendererModuleResolutionCatalog.ts` 唯一维护，变更后运行 `pnpm run generate:renderer-module-resolution` 并由 `pnpm run guard:renderer-module-resolution` 校验（规则见 [Renderer domains 工程配置](../../apps/renderer/domains/README.md#工程配置速记vite--tsconfig常见疑问)）。这个债务门禁不能代替改动 owner 的严格 typecheck，新代码不得以“总数没有增加”为理由引入新的类型问题。
 
 依赖升级后若大量错误集中在命名空间类型、公开导出或推断链上，应先验证实际 npm 包的声明产物，
 不能直接调高或重建基线把依赖回归记成存量债。Linnkit 只使用已发布的精确版本；声明问题在独立

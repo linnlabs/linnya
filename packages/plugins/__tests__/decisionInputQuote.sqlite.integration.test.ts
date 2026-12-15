@@ -1,3 +1,4 @@
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +14,7 @@ import { createProjectLifecycle } from 'src/domains/projects';
 import { decisionPluginCli } from '../decision/src/backend/features/decision-cli/orchestration/prepareDecisionCli';
 import { executeDecisionCommand } from '../decision/src/backend/features/decision-cli/orchestration/executeDecisionCommand';
 import { decisionMigrations } from '../decision/src/backend/features/decision-record/persistence/migrations';
-import { DecisionRecordSchema } from '../decision/src/shared';
+import { DecisionModelSchema, DecisionRecordSchema } from '../decision/src/shared';
 import { remoteOfferModel } from '../decision/src/backend/__tests__/fixtures/remoteOffer';
 
 let directory: string;
@@ -70,8 +71,9 @@ afterEach(async () => {
 async function seed() {
   projectId = createProjectLifecycle(fixture.db).create({ name: 'Source quote scope' });
   await fixture.eventStore.ensureConversation(conversationId, [], projectId, 'agent');
-  for (const migration of decisionMigrations) migration.up(fixture.db);
-  const output = executeDecisionCommand({ kind: 'create', model: remoteOfferModel() }, fixture.db, projectId);
+  const migrationDb = adaptPluginMigrationDatabase(fixture.db);
+  for (const migration of decisionMigrations) migration.up(migrationDb);
+  const output = executeDecisionCommand({ kind: 'create', model: DecisionModelSchema.parse(remoteOfferModel()) }, fixture.db, projectId);
   if (typeof output !== 'object' || output === null || !('record' in output)) throw new Error('Expected created record');
   decisionId = DecisionRecordSchema.parse(output.record).id;
   executeDecisionCommand({ kind: 'action_plan', id: decisionId, expectedRevision: 1,

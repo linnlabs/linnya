@@ -213,7 +213,7 @@ services/orchestration/projectionCommitPipeline.ts Vue live slot 的唯一提交
 | `pnpm run guard:context-compaction-legacy` | 已删除的 checkpoint 工具、step reset、预算提醒或专用摘要模型字段重新进入生产源码 |
 | `pnpm run test:context-compaction-gate` | 自动压缩的 root/child 隔离、取消传播、durable-before-fanout、live/reload、Provider wire、审计与旧机制零基线回退 |
 | `pnpm run guard:conversation-contract` | INV-57 执行合同混入展示配置，或 durable tool row 开始持久化派生 presentation |
-| `pnpm run guard:tsc-baseline`（`.baseline/typescript-errors.txt`、`.baseline/renderer-typescript-errors.txt`） | 全仓存量类型错误总数回退与 Renderer 独立 `vue-tsc` 零错误回归；不能代替 owner 严格 typecheck |
+| `pnpm run guard:tsc-baseline`（[项目范围与基线](../development/build-and-test.md#3-按改动范围验证)） | 全仓存量类型错误总数回退、Renderer 与插件集成测试各自的 `vue-tsc` 零错误回归。各 owner 还需运行自己的严格 typecheck |
 
 `guard:conversation-types-exports` 按 TypeScript AST 读取**实际导出符号**，不是统计 `export` 行数。迁移删除符号后运行 `pnpm run guard:conversation-types-exports:update`；该命令只会删除 baseline 中已消失的符号，发现新增或改名仍然失败。
 

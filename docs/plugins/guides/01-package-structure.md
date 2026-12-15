@@ -31,6 +31,8 @@ packages/plugins/<plugin-id>/
 - 包外只允许通过公开入口消费插件能力，不允许 deep import 插件内部文件。
 - 插件包调用宿主能力必须走 `@plugin/backend/*` 或 `@plugin/renderer/*` 窄门面（见 [11 宿主门面](./11-host-facades.md)）。这些门面的类型真源是契约包 `@linnya/plugin-host-contract`：插件 `tsconfig.json` 继承 `packages/plugins/tsconfig.base.json` 并用通配 `paths` 把 `@plugin/{backend,renderer}/*` 映射到契约包，供独立 typecheck/IDE 消费，不继承也不消费 Host Renderer profile（`apps/renderer/tsconfig.paths.generated.json`）。**禁止再用 `host-types/hostImports.d.ts` 之类手写桩镜像 host 类型**（已删并有守卫禁止复活）；新增门面先改契约包，见 [11 宿主门面](./11-host-facades.md)。
 
+插件与 Host 的集成测试和共用夹具在 `packages/plugins/__tests__/`。跨插件的 `packages/plugins/tsconfig.json` 只收录这个目录和环境声明，继承根项目的宿主别名，由 [TypeScript 基线门禁](../../development/build-and-test.md#3-按改动范围验证) 递归检查。插件包自身仍按上面的契约包映射独立检查。
+
 ## 公开入口
 
 命名约定（三面各一个）：

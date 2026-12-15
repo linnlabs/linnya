@@ -47,7 +47,7 @@ export function setupEditorVirtualizationRuntime(
   options: EditorVirtualizationRuntimeOptions
 ): EditorVirtualizationRuntime {
   // 中文说明：滚动容器由运行时按当前 Editor 的 DOM 归属解析，不再由调用方传入，
-  // 避免调用方在 Editor 挂进文档之前用全局查询兜底、把引擎绑到外层不滚动的同名 shell。
+  // 避免调用方在 Editor 挂进文档之前用全局查询兜底、把引擎绑到别的视口。
   const getScrollRoot = (): HTMLElement | null => resolveEditorScrollRoot(options.getEditor())
   const blockVisibilityManager = createBlockVisibilityManager({
     getRoot: getScrollRoot,

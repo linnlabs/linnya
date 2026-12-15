@@ -255,8 +255,9 @@ it('does not guess whether plain numbers in a percent column are 25% or 0.25%: p
 
     // 没选读法：整次导入被拒，一行都不写。读法指到非百分比列多半是写错了列名，也拒绝。
     const refused = await importCsv(db, projectId, runtime, request('percent-unread'));
-    expect(refused).toMatchObject({ ok: false, committed: 0 });
-    expect(refused.message).toContain('「占比」有 1 格不带 %');
+    expect(refused).toMatchObject({
+      ok: false, committed: 0, message: expect.stringContaining('「占比」有 1 格不带 %'),
+    });
     expect(await shares()).toEqual([]);
     expect(() =>
       previewCsv(db, projectId, runtime, tableId, text, { percentPlain: { 标题: 'percent' } })

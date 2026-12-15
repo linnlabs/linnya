@@ -194,7 +194,7 @@
 }
 
 /*
- * 详情页应该由 app 级 editor-shell 承担纵向滚动，这样滚动条固定在窗口最右侧。
+ * 详情页应该由 app 级场景容器 承担纵向滚动，这样滚动条固定在窗口最右侧。
  * FileUploadTab / FileManageTab 同时会被弹窗复用，所以只在详情页作用域内取消内部纵向滚动。
  */
 .kb-detail-view .upload-tab,

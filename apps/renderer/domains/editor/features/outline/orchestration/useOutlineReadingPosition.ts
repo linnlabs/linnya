@@ -1,3 +1,4 @@
+import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScrollRoot';
 import { onBeforeUnmount, watch } from 'vue';
 import type { Editor } from '@tiptap/core';
 import { useFrameBatch } from '@linnya/renderer-ui';
@@ -21,7 +22,7 @@ export function useOutlineReadingPosition(input: {
 
   function readPosition(): void {
     const editor = input.editor();
-    const scroller = editor?.view.dom.closest('.editor-shell');
+    const scroller = resolveEditorScrollRoot(editor);
     if (!editor || !scroller) return;
     const area = scroller.getBoundingClientRect();
     const content = editor.view.dom.getBoundingClientRect();
@@ -35,7 +36,7 @@ export function useOutlineReadingPosition(input: {
   }
 
   function schedule(event?: Event): void {
-    const scroller = input.editor()?.view.dom.closest('.editor-shell');
+    const scroller = resolveEditorScrollRoot(input.editor());
     if (event && event.target !== scroller) return;
     frame.request();
   }

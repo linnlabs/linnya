@@ -1,3 +1,5 @@
+import { canvasRendererIntegration } from './fixtures/canvasRendererIntegration';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,7 +8,7 @@ import Database from 'better-sqlite3';
 import sharp from 'sharp';
 import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
 import { CommandAgentRunIdSchema } from '@app/schemas/commands';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   canvasPluginMigrations,
   createCanvasBackendPlugin,
@@ -81,15 +83,12 @@ beforeEach(() => {
     ...CORE_SCHEMAS, ...WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS, ...DOCUMENT_REFERENCE_SCHEMAS,
     ...CONVERSATION_SCHEMAS, ...ASSET_LEDGER_SCHEMAS, ...ACTION_LEDGER_SCHEMAS,
   ]) db.exec(ddl);
-  for (const migration of canvasPluginMigrations) migration.up(db);
+  const migrationDb = adaptPluginMigrationDatabase(db);
+  for (const migration of canvasPluginMigrations) migration.up(migrationDb);
   installPluginHostTestRuntime({ installedPluginIds: ['platform', 'canvas'], enabledPluginIds: ['platform', 'canvas'] });
   backendPluginRegistry.register(platformBackendPlugin);
   backendPluginRegistry.register(createCanvasBackendPlugin(), { allowPluginCli: true });
-  installBackendRendererIntegrationPort({
-    publishTranscriptionProgress: vi.fn(), publishWorkspaceMutation: vi.fn(), publishPluginRendererPush: vi.fn(),
-    publishTodosChanged: vi.fn(), publishModelsChanged: vi.fn(), publishConversationActivityChanged: vi.fn(),
-    publishPluginsChanged: vi.fn(),
-  });
+  installBackendRendererIntegrationPort(canvasRendererIntegration());
   projectId = createProjectLifecycle(db).create({ name: '画布账本' });
   runtime = createCanvasDocumentRuntime(db);
   canvasId = runtime.create({ projectId, parentId: null, name: '板.canvas' });
@@ -106,7 +105,7 @@ beforeEach(() => {
     runtimeFor: () => runtime,
     referencesFor: () => runtime.references,
     capabilities: {
-      computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} } as never,
+      computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} },
       measurement: {
         async measureBatch(request) { return request.cards.map(card => ({ ref: card.ref, width: card.width, height: 120 })); },
         async measure(request) { return { width: request.width, height: 120 }; },

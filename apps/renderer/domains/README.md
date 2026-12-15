@@ -148,7 +148,7 @@ Renderer resolver profile 的允许入口与维护规则：
 
 在 `apps/renderer/app/layout/AppLayout.vue` 按需处理：
 
-- 需要全屏/特殊留白：在 `editor-shell` 上加一个 host 自有场景 class（参考 `for-workspace-stage` / `for-knowledge-base`）；插件文档的外壳样式必须放在插件自己的 `stylesheets` contribution 中
+- 需要全屏/特殊留白：在 `app-scene-shell` 上加一个 host 自有场景 class（参考 `for-workspace-stage` / `for-knowledge-base`）；插件文档的外壳样式必须放在插件自己的 `stylesheets` contribution 中
 - 只在某些场景出现的全局 UI：通过 scene selector 或 app/layout composable 判断，不读取 domain 内部状态
 
 ### 5) 找到“入口按钮/触发点”，调用你的 action

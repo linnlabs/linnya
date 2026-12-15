@@ -1,3 +1,4 @@
+import { resolveEditorScrollRoot } from '../../../ui/runtime/resolveEditorScrollRoot';
 import { computed, watch, type Ref } from 'vue';
 import type { Editor } from '@tiptap/vue-3';
 import { nextFrame } from '@linnya/renderer-ui';
@@ -37,7 +38,7 @@ export function useWidthTransitionLayout(options: WidthTransitionLayoutOptions) 
     if (!editor || editor.isDestroyed || !container || !options.engine) return;
     void preserveViewportDuringRelayout({
       editorRoot: editor.view.dom,
-      scrollRoot: container.closest<HTMLElement>('.editor-shell'),
+      scrollRoot: resolveEditorScrollRoot(editor),
       engine: options.engine,
       applyLayoutChange: async () => { await nextFrame(); },
     });

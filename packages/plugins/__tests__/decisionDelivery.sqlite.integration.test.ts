@@ -1,8 +1,10 @@
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { z } from 'zod';
+import { CommandAgentRunIdSchema, type CommandRunPermissionSnapshotV1 } from '@app/schemas/commands';
 import type { ToolContext } from 'src/tools/types';
 import { createDurableFlowHarness, installRecoveryModelFixture } from 'src/app-hosts/linnya/adapters/flow/__test-helpers__/createDurableFlowHarness';
 import { resetAgentRuntimeSingletonsForTest } from 'src/electron-main/services/agentRuntimeSingletons';
@@ -12,6 +14,7 @@ import { setPluginRuntimeStateForTests, clearPluginRuntimeStateForTests } from '
 import { replacePluginSkillSourceRoots } from 'src/features/skills/pluginSkillSources';
 import { invalidateSkillCache } from 'src/features/skills/discovery';
 import { createProjectLifecycle } from 'src/domains/projects';
+import { DecisionModelSchema } from '../decision/src/shared';
 import { backendPlugin } from '../decision/src/backend';
 import { decisionToolManifest } from '../decision/src/backend/toolManifest';
 import { rendererPlugin } from '../decision/src/renderer';
@@ -30,7 +33,15 @@ vi.mock('@plugin/backend/workspaceRuntime', async importOriginal => ({
 let dir: string; let fixture: Awaited<ReturnType<typeof createDurableFlowHarness>>; let project: string; let id: string;
 const conversation = 'decision-delivery-test';
 let toolResult = ''; 
-const permission = { status: 'available', snapshot: { protocol_version: 1, kind: 'command_run_permission_snapshot', root_agent_run_id: 'delivery-test', settings_revision: 0, conversation_revision: 0, source: 'global_setting', captured_at_ms: 1, permission_level: 'full_access', internal_data_access: 'allowed', gui_control: 'denied', local_ipc_control: 'denied', process_lifecycle: 'terminate_with_run' } };
+const permission = {
+  status: 'available',
+  snapshot: {
+    protocol_version: 1, kind: 'command_run_permission_snapshot', root_agent_run_id: CommandAgentRunIdSchema.parse('delivery-test'),
+    settings_revision: 0, conversation_revision: 0, source: 'global_setting', captured_at_ms: 1,
+    permission_level: 'full_access', internal_data_access: 'allowed', gui_control: 'denied', local_ipc_control: 'denied',
+    process_lifecycle: 'terminate_with_run',
+  },
+} satisfies NonNullable<ToolContext['commandRunPermission']>;
 class FixtureFinish extends DecisionFinishTool {
   override async run(args: Record<string, unknown>, context: ToolContext) {
     // 该 Flow fixture 无 Commands runtime；只注入等同生产 admission 的冻结权限。
@@ -49,15 +60,16 @@ beforeEach(async () => {
   replacePluginSkillSourceRoots([{ pluginId: 'decision', root: join(import.meta.dirname, '../decision/resources/skills') }]); invalidateSkillCache();
   project = createProjectLifecycle(fixture.db).create({ name: 'Delivery fixture' });
   await fixture.eventStore.ensureConversation(conversation, [], project, 'agent');
-  for (const migration of decisionMigrations) migration.up(fixture.db);
-  const created = executeDecisionCommand({ kind: 'create', model: deliveryPurchaseModel() }, fixture.db, project);
+  const migrationDb = adaptPluginMigrationDatabase(fixture.db);
+  for (const migration of decisionMigrations) migration.up(migrationDb);
+  const created = executeDecisionCommand({ kind: 'create', model: DecisionModelSchema.parse(deliveryPurchaseModel()) }, fixture.db, project);
   if (!created || typeof created !== 'object' || !('record' in created)) throw new Error('fixture'); id = created.record.id;
   executeDecisionCommand({ kind: 'recommend', id, expectedRevision: 1, recommendation: deliveryPurchaseAdvice() }, fixture.db, project);
 });
 afterEach(async () => { await new Promise(resolve => setTimeout(resolve, 0)); fixture?.close(); resetAgentRuntimeSingletonsForTest(); clearPluginRuntimeStateForTests(); vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }); });
 it('persists the exact program final answer once and completes without another LLM turn; history and tool card keep the same identity', async () => {
   await fixture.flow.next({ conversation_id: conversation, project_id: project,
-    new_events: [{ type: 'user_input', content: '交付当前建议', source: 'user', timestamp: 1 }], selected_agent_id: 'decision_agent',
+    new_events: [{ type: 'user_input', content: '交付当前建议', source: 'user', timestamp: 1 }],
     options: { promptKey: 'decision_agent', model_id: 'scripted-test-model', project_metadata: { id: project } },
   }, () => {});
   fixture.ai.assertAllTurnsConsumed(); expect(fixture.ai.getCalls()).toHaveLength(1);
@@ -84,7 +96,7 @@ it('persists the exact program final answer once and completes without another L
   expect(card.presentation(input).title?.text.params).toEqual({ revision: '2' });
   expect(card.compactStep(input).title.params).toEqual({ revision: '2' });
   expect(decisionToolManifest.allNames).toEqual(backendPlugin.toolClasses?.map(Tool => new Tool().name));
-  expect(backendPlugin.agentDefinitions?.[0].config.availableTools).toContain('decision_finish');
+  expect(backendPlugin.agentDefinitions?.[0].config?.availableTools).toContain('decision_finish');
   const history = (await fixture.eventStore.readEvents(conversation, { limit: 100 })).events;
   expect(history.filter(e => e.type === 'final_answer').map(e => e.content)).toEqual([receipt.control.finalAnswer]);
 });
@@ -95,8 +107,13 @@ it('rejects disabled, denied, read-only, stale, cross-project and cancelled deli
   await expect(tool.run({ ...args, answer: 'override' }, context)).rejects.toThrow();
   await expect(tool.run({ ...args, expectedRevision: 1 }, context)).rejects.toThrow('Revision conflict');
   await expect(tool.run(args, { ...context, workspaceProjectId: 'other' })).rejects.toThrow('not found');
-  for (const snapshot of [{ ...permission.snapshot, internal_data_access: 'denied' }, { ...permission.snapshot, permission_level: 'read_only' }]) {
-    await expect(tool.run(args, { ...context, commandRunPermission: { status: 'available', snapshot } })).rejects.toThrow('permission');
+  const restricted: CommandRunPermissionSnapshotV1[] = [
+    { ...permission.snapshot, internal_data_access: 'denied' },
+    { ...permission.snapshot, permission_level: 'read_only' },
+  ];
+  for (const snapshot of restricted) {
+    const deniedContext: ToolContext = { ...context, commandRunPermission: { status: 'available', snapshot } };
+    await expect(tool.run(args, deniedContext)).rejects.toThrow('permission');
   }
   const stop = new AbortController(); stop.abort(new Error('stop')); await expect(tool.run(args, { ...context, abortSignal: stop.signal })).rejects.toThrow('stop');
   filePort.available = false; await expect(tool.run(args, context)).rejects.toThrow('file capability'); filePort.available = true;

@@ -1,3 +1,5 @@
+import { canvasRendererIntegration } from './fixtures/canvasRendererIntegration';
+import { adaptPluginMigrationDatabase } from 'src/features/plugins/infrastructure/sqlite/plugin-migration.runner';
 import { JsonValueSchema } from '@app/schemas';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -44,15 +46,13 @@ function commitInView(input: { documentId: string; viewId: string; requestId: st
 beforeEach(() => {
   db = new Database(':memory:'); db.pragma('foreign_keys = ON');
   for (const ddl of [...CORE_SCHEMAS, ...WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS, ...DOCUMENT_REFERENCE_SCHEMAS, ...CONVERSATION_SCHEMAS, ...ASSET_LEDGER_SCHEMAS]) db.exec(ddl);
-  for (const migration of canvasPluginMigrations) migration.up(db);
+  const migrationDb = adaptPluginMigrationDatabase(db);
+  for (const migration of canvasPluginMigrations) migration.up(migrationDb);
   installPluginHostTestRuntime({ installedPluginIds: ['platform', 'canvas'], enabledPluginIds: ['platform', 'canvas'] });
   backendPluginRegistry.register(platformBackendPlugin);
   backendPluginRegistry.register(createCanvasBackendPlugin(), { allowPluginCli: true });
   push.mockClear();
-  installBackendRendererIntegrationPort({
-    publishTranscriptionProgress: vi.fn(), publishWorkspaceMutation: vi.fn(),
-    publishPluginRendererPush: push, publishTodosChanged: vi.fn(), publishModelsChanged: vi.fn(), publishConversationActivityChanged: vi.fn(), publishPluginsChanged: vi.fn(),
-  });
+  installBackendRendererIntegrationPort(canvasRendererIntegration(push));
   projectId = createProjectLifecycle(db).create({ name: '画布测试' });
   runtime = createCanvasDocumentRuntime(db);
 });
@@ -349,7 +349,7 @@ it('reports who changed what since a sequence or time, with last-modified source
   const root = await mkdtemp(path.join(tmpdir(), 'canvas-changes-test-'));
   const id = runtime.create({ projectId, parentId: null, name: '改动.canvas' });
   const services: import('@plugin/canvas/backend-test-support').CanvasCliServices = { runtimeFor: () => runtime, referencesFor: () => runtime.references,
-    capabilities: { computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} } as never,
+    capabilities: { computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} },
       measurement: { async measureBatch(request) { return request.cards.map(card => ({ ref: card.ref, width: card.width, height: 120 })); }, async measure(request) { return { width: request.width, height: 120 }; } },
       rendering: { async render() { throw new Error('not used'); } } } };
   const context = cliContext(root);
@@ -397,7 +397,7 @@ it('keeps named sections as one-level containers that fit their members through 
   const root = await mkdtemp(path.join(tmpdir(), 'canvas-section-test-'));
   const id = runtime.create({ projectId, parentId: null, name: '分区.canvas' });
   const services: import('@plugin/canvas/backend-test-support').CanvasCliServices = { runtimeFor: () => runtime, referencesFor: () => runtime.references,
-    capabilities: { computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} } as never,
+    capabilities: { computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} },
       measurement: { async measureBatch(request) { return request.cards.map(card => ({ ref: card.ref, width: card.width, height: 120 })); }, async measure(request) { return { width: request.width, height: 120 }; } },
       rendering: { async render() { throw new Error('not used'); } } } };
   const context = cliContext(root);
@@ -424,13 +424,13 @@ it('keeps named sections as one-level containers that fit their members through 
     for (const [card, section] of [['c2', 'c1'], ['c3', 'c1'], ['c5', 'c4']]) expect(inside(card, section), `${card} in ${section}`).toBe(true);
     const loose = element('c6'), homes = element('c4');
     expect(loose.x >= homes.x + homes.width || loose.y >= homes.y + homes.height || loose.x + loose.width <= homes.x).toBe(true);
-    const read = (await apply([])).value;
-    expect(read).toBeDefined();
     const projected = runtime.read(id);
     expect(projected.elements.filter(item => item.type === 'section')).toHaveLength(2);
-    const { executeCanvasCliCommand: execute } = await import('@plugin/canvas/backend-test-support');
-    const text = (await execute({ kind: 'read', path: 'workspace:/分区.canvas' }, context as never, root, services) as { text: string }).text;
-    expect(text).toMatch(/- \[c1\] section[^\n]*\n  分区：预算\n  - \[c2\] text[^\n]*\n    房租上限/);
+    // 空操作也可能返回错误对象，只有实际读取成功并返回分区层级才能证明投影正确。
+    const read = await executeCanvasCliCommand({ kind: 'read', path: 'workspace:/分区.canvas' }, context, root, services);
+    expect(read).toMatchObject({
+      text: expect.stringMatching(/- \[c1\] section[^\n]*\n  分区：预算\n  - \[c2\] text[^\n]*\n    房租上限/),
+    });
     // 只改归属：移到别的分区会排进该区，移出分区会挪到原区外。
     const moved = await apply([{ op: 'update', id: 'c3', revision: element('c3').revision, section: 'c4' }, { op: 'update', id: 'c2', revision: element('c2').revision, section: null }]);
     expect(moved.exitCode, JSON.stringify(moved.value)).toBe(0);
@@ -462,7 +462,7 @@ it('stores workspace tag ids on cards and reads, filters and follows merges thro
   const root = await mkdtemp(path.join(tmpdir(), 'canvas-tag-test-'));
   const id = runtime.create({ projectId, parentId: null, name: '标签.canvas' });
   const services: import('@plugin/canvas/backend-test-support').CanvasCliServices = { runtimeFor: () => runtime, referencesFor: () => runtime.references,
-    capabilities: { computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} } as never,
+    capabilities: { computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} },
       measurement: { async measureBatch(request) { return request.cards.map(card => ({ ref: card.ref, width: card.width, height: 120 })); }, async measure(request) { return { width: request.width, height: 120 }; } },
       rendering: { async render() { throw new Error('not used'); } } } };
   const context = cliContext(root);
@@ -517,7 +517,7 @@ it('keeps cards added to a section inside it and tells the Agent to arrange sect
   const root = await mkdtemp(path.join(tmpdir(), 'canvas-section-overlap-test-'));
   const id = runtime.create({ projectId, parentId: null, name: '分区重叠.canvas' });
   const services: import('@plugin/canvas/backend-test-support').CanvasCliServices = { runtimeFor: () => runtime, referencesFor: () => runtime.references,
-    capabilities: { computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} } as never,
+    capabilities: { computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} },
       measurement: { async measureBatch(request) { return request.cards.map(card => ({ ref: card.ref, width: card.width, height: 120 })); }, async measure(request) { return { width: request.width, height: 120 }; } },
       rendering: { async render() { throw new Error('not used'); } } } };
   const context = cliContext(root);
