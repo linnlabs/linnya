@@ -47,6 +47,7 @@ describe('markdownSerializer', () => {
     { before: '前', body: '注意：', after: '请', styles: ['bold', 'italic'], expected: '***注意：***' },
     { before: '用', body: 'code', after: '命令', styles: ['bold', 'code'], expected: '**`code`**' },
     { before: '看', body: '*字*', after: '后', styles: ['bold'], expected: '**\\*字\\***' },
+    { before: '看', body: '字*', after: '后', styles: ['bold', 'italic'], expected: '***字\\****' },
   ])('前后端写出并读回 $before $body $after 的完整样式', async ({ before, body, after, styles, expected }) => {
     const { nodes, marks } = workspaceMarkdownSchemaLite;
     const content = [

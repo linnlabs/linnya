@@ -616,6 +616,7 @@ it('编辑器创建的下划线、高亮、上下标与行内公式在各容器�
     { name: '删除线与百分号', content: [text('100'), text('%', 'strike'), text('增长')] },
     { name: '英文词中粗体代码', content: [text('foo'), text('code', 'bold', 'code'), text('bar')] },
     { name: '粗斜体内含标点', content: [text('foo'), text('bar:', 'bold', 'italic'), text('baz')] },
+    { name: '粗斜体末尾含星号', content: [text('前'), text('字*', 'bold', 'italic'), text('后')], expectShorthand: '***字\\****' },
     { name: '粗体与删除线紧邻', content: [text('前'), text('x:', 'bold'), text(':y', 'strike'), text('后')] },
     { name: '下划线英文词内', content: [text('foo'), text('bar', 'underline'), text('baz')] },
     { name: '下划线英文词尾', content: [text('foo'), text('bar', 'underline')] },
