@@ -351,7 +351,7 @@ export type {
 export type {
   GridPasteAndFillState,
   GridPendingPasteAppend,
-} from './orchestration/useGridPasteAndFill';
+} from './definitions/gridPasteAndFillTypes';
 export type {
   GridCellAddress,
   GridKeyboardMoveInput,
