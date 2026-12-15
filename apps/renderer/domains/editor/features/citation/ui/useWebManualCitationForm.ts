@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { WebManualFormInput } from '../adapters/webCitationAdapter'
 import { applyTextareaAutoResize } from '@linnya/renderer-ui'
 
@@ -10,6 +10,7 @@ import { applyTextareaAutoResize } from '@linnya/renderer-ui'
  */
 export interface WebManualCitationFormStoreAdapter {
   visible: boolean
+  focusRequestVersion?: number
   activeTab: string
   webManualForm: WebManualFormInput
   updateWebManualForm<K extends keyof WebManualFormInput>(
@@ -80,26 +81,26 @@ export function useWebManualCitationForm(
     store.resetWebManualForm()
   }
 
-  watch(
-    () => store.visible,
-    async (visible) => {
-      if (visible && store.activeTab === activeTabId) {
-        await nextTick()
-        focusFirstInput()
-        autoResizeSnippetTextarea()
-      }
+  function syncActiveTabFocus() {
+    focusFirstInput()
+    autoResizeSnippetTextarea()
+  }
+
+  // 首次按需懒加载挂载且直接落在 Web/Manual Tab 时（例如未启用知识库插件），需在 onMounted 聚焦首输入框。
+  onMounted(() => {
+    if (store.visible && store.activeTab === activeTabId) {
+      syncActiveTabFocus()
     }
-  )
+  })
 
   watch(
-    () => store.activeTab,
-    async (tab) => {
-      if (tab === activeTabId && store.visible) {
-        await nextTick()
-        focusFirstInput()
-        autoResizeSnippetTextarea()
+    [() => store.visible, () => store.activeTab, () => store.focusRequestVersion],
+    ([visible, tab]) => {
+      if (visible && tab === activeTabId) {
+        syncActiveTabFocus()
       }
-    }
+    },
+    { flush: 'post' }
   )
 
   return {

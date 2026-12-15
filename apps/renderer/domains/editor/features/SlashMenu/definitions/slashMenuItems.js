@@ -162,8 +162,12 @@ export function createSlashMenuItems(editorMessage) {
       aliases: ['cite', 'citation', '引用', '文献', 'ref'],
       group: insertGroup,
       command: async ({ editor, range }) => {
-        // 删除斜杠触发符
-        editor.chain().focus().deleteRange(range).run();
+        // 删除斜杠触发符时不调用 editor.chain().focus()：
+        // 编辑器失焦时 Tiptap 的 focus() 会通过 requestAnimationFrame 延迟聚焦正文，
+        // 晚于 CitationPanel 的搜索框聚焦执行并把焦点抢回 ProseMirror。
+        if (range && range.from !== range.to) {
+          editor.chain().deleteRange(range).run();
+        }
         
         // 动态导入 Citation 面板 store，避免循环依赖
         const { useCitationPanelStore } = await import('../../citation/store/useCitationPanelStore');

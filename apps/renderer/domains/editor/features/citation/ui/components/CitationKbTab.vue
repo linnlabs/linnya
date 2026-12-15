@@ -112,7 +112,7 @@ import { MiddleTruncateText } from '@linnya/renderer-ui';
  * - 处理结果选择与插入
  */
 
-import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useCitationPanelStore } from '../../store/useCitationPanelStore'
 import { searchInMultipleKbs, type CitationKbSearchItem } from '../../services/citationKbSearchService'
 import { BaseButton, CustomCheckbox } from '@linnya/renderer-ui'
@@ -174,26 +174,26 @@ const canSearch = computed(() => {
   )
 })
 
-// 面板打开时聚焦搜索框
-watch(
-  () => store.visible,
-  async (visible) => {
-    if (visible && store.activeTab === 'kb') {
-      await nextTick()
-      searchInputRef.value?.focus()
-    }
-  }
-)
+function focusSearchInput() {
+  searchInputRef.value?.focus()
+}
 
-// Tab 切换时聚焦
-watch(
-  () => store.activeTab,
-  async (tab) => {
-    if (tab === 'kb' && store.visible) {
-      await nextTick()
-      searchInputRef.value?.focus()
-    }
+// 面板首次按需懒加载挂载时 store.visible 已为 true，需在 onMounted 立即聚焦搜索框；
+// 后续显隐、切 Tab 或面板已打开期间再次触发打开，由 post watcher 在 v-show 生效后聚焦。
+onMounted(() => {
+  if (store.visible && store.activeTab === 'kb') {
+    focusSearchInput()
   }
+})
+
+watch(
+  [() => store.visible, () => store.activeTab, () => store.focusRequestVersion],
+  ([visible, activeTab]) => {
+    if (visible && activeTab === 'kb') {
+      focusSearchInput()
+    }
+  },
+  { flush: 'post' }
 )
 
 // 同步本地 query 到 store
