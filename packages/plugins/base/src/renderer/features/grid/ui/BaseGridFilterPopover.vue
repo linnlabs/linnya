@@ -16,6 +16,7 @@ import {
   type CustomSelectOptionValue,
 } from '@linnya/renderer-ui';
 import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
+import { errorToString } from '@linnya/foundation';
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -174,16 +175,23 @@ function commitCurrentFilter(forceClearRelativeDates = false): void {
 // ---------- 可选候选（关系目标与负责人）----------
 const assigneeCandidates = shallowRef<readonly BaseGridAssigneeCandidate[]>([]);
 const relationCandidatesByCol = ref<Record<string, readonly BaseGridRelationCandidate[]>>({});
+/** 候选读取失败的原因，代替“没有可选目标/负责人”写在选择框里。 */
+const assigneeLoadError = shallowRef<string | null>(null);
+const relationLoadErrorByCol = ref<Record<string, string>>({});
 const loadingRelationCols = new Set<string>();
 
 async function loadAssigneeCandidates(): Promise<void> {
   if (!props.listAssigneeCandidates || !props.containerId) return;
+  assigneeLoadError.value = null;
   try {
     const items = await props.listAssigneeCandidates(props.containerId);
     assigneeCandidates.value = items;
     if (items.length > 0) emit('cacheAssigneeLabels', items);
-  } catch {
+  } catch (error) {
     assigneeCandidates.value = [];
+    assigneeLoadError.value = tGrid('base.grid.assignee.loadFailed', {
+      reason: errorToString(error),
+    });
   }
 }
 
@@ -203,10 +211,16 @@ async function ensureRelationCandidates(column: BaseGridColumn): Promise<void> {
       [column.id]: items,
     };
     if (items.length > 0) emit('cacheRelationLabels', column.id, items);
-  } catch {
+  } catch (error) {
     relationCandidatesByCol.value = {
       ...relationCandidatesByCol.value,
       [column.id]: [],
+    };
+    relationLoadErrorByCol.value = {
+      ...relationLoadErrorByCol.value,
+      [column.id]: tGrid('base.grid.relation.candidatesFailed', {
+        reason: errorToString(error),
+      }),
     };
   } finally {
     loadingRelationCols.delete(column.id);
@@ -282,6 +296,8 @@ function relationSelectOptionsFor(columnId: string): readonly CustomSelectOption
 
 function relationPlaceholder(draft: GridFilterDraftRow): string {
   if (draft.targetId) return tGrid('base.grid.filter.targetUnavailable');
+  const failed = relationLoadErrorByCol.value[draft.fieldId];
+  if (failed) return failed;
   const candidates = relationCandidatesByCol.value[draft.fieldId];
   if (!props.searchRelationTargets || !props.containerId || candidates?.length === 0) {
     return tGrid('base.grid.filter.noTargets');
@@ -698,11 +714,11 @@ defineExpose({
                 v-else-if="draft.kind === 'actor_is'"
                 :model-value="currentAssigneeKey(draft)"
                 :options="assigneeCandidateSelectOptions"
-                :placeholder="tGrid(currentAssigneeKey(draft)
-                  ? 'base.grid.filter.assigneeUnavailable'
+                :placeholder="currentAssigneeKey(draft)
+                  ? tGrid('base.grid.filter.assigneeUnavailable')
                   : assigneeCandidateSelectOptions.length
-                    ? 'base.grid.filter.selectAssigneePlaceholder'
-                    : 'base.grid.assignee.empty')"
+                    ? tGrid('base.grid.filter.selectAssigneePlaceholder')
+                    : (assigneeLoadError ?? tGrid('base.grid.assignee.empty'))"
                 :disabled="!assigneeCandidateSelectOptions.length"
                 use-portal-to-body
                 data-filter-assignee-select="true"

@@ -55,6 +55,8 @@ function createRelationGridHarness(options?: {
   readonly candidateLimit?: number;
   /** 读可新建记录的表失败时抛出的原因。 */
   readonly failTargetTablesMessage?: string;
+  /** 搜索目标记录失败时抛出的原因。 */
+  readonly failSearchMessage?: string;
 }) {
   const containerId = `rel-create-${Math.random().toString(36).slice(2, 8)}`;
   clearTableUndoHistory(containerId);
@@ -257,6 +259,7 @@ function createRelationGridHarness(options?: {
     columnIds: ['c0', 'c1'],
     sorts: [],
     searchRelationTargets: async ({ query }) => {
+      if (options?.failSearchMessage) throw new Error(options.failSearchMessage);
       const folded = query.trim().toLowerCase();
       const matches = folded
         ? targetRows.filter(item => item.title.toLowerCase().includes(folded))
@@ -582,5 +585,22 @@ describe('BaseGrid relation editor names and failures', () => {
     expect(alert?.textContent).toContain('连接已断开');
     expect(document.body.querySelector('[data-relation-create-row="true"]')).toBeNull();
     expect(document.body.textContent).not.toContain('tbl_customers');
+  });
+
+  // 搜目标记录出错时照实说原因，不能显示成“没有匹配的目标记录”让人以为表里没有。
+  it('reports a failure to search target records instead of saying nothing matches', async () => {
+    const harness = createRelationGridHarness({ failSearchMessage: '目标表读取超时' });
+    cleanups.push(harness.cleanup);
+    await flushMicrotasks();
+
+    harness.host
+      .querySelector<HTMLElement>('.base-grid__cell[data-row-id="r1"][data-column-id="c1"]')!
+      .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await flushMicrotasks();
+
+    const alert = document.body.querySelector('[data-editor-type="relation"] [role="alert"]');
+    expect(alert?.textContent).toContain('读取目标记录失败');
+    expect(alert?.textContent).toContain('目标表读取超时');
+    expect(document.body.textContent).not.toContain('没有匹配的目标记录');
   });
 });

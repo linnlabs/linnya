@@ -11,6 +11,7 @@ import {
   Switch,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
+import { errorToString } from '@linnya/foundation';
 import { computed, shallowRef, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -76,6 +77,8 @@ const multiOptionDraft = shallowRef<readonly string[]>([]);
 const assigneeDraftKey = shallowRef('');
 const assigneeCandidates = shallowRef<readonly BaseGridAssigneeCandidate[]>([]);
 const assigneeLoading = shallowRef(false);
+/** 负责人候选读取失败的原因，显示在选择框里，不说成“没有可选负责人”。 */
+const assigneeLoadError = shallowRef<string | null>(null);
 const localError = shallowRef<string | null>(null);
 
 const activeColumn = computed<BaseGridColumn | null>(
@@ -144,6 +147,7 @@ watch(
     resetDraftForColumn(col);
     if (col?.type === 'assignee' && props.table.listAssigneeCandidates) {
       assigneeLoading.value = true;
+      assigneeLoadError.value = null;
       void props.table
         .listAssigneeCandidates(props.table.containerId)
         .then(list => {
@@ -152,8 +156,11 @@ watch(
             assigneeDraftKey.value = serializeActorKey(list[0].actor);
           }
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           assigneeCandidates.value = [];
+          assigneeLoadError.value = tGrid('base.grid.assignee.loadFailed', {
+            reason: errorToString(error),
+          });
         })
         .finally(() => {
           assigneeLoading.value = false;
@@ -393,7 +400,7 @@ function handleSubmit(): void {
             :placeholder="
               assigneeLoading
                 ? tGrid('base.grid.batch.editLoadingAssignees')
-                : tGrid('base.grid.batch.editAssigneePlaceholder')
+                : (assigneeLoadError ?? tGrid('base.grid.batch.editAssigneePlaceholder'))
             "
             :disabled="submitting || assigneeLoading || assigneeSelectOptions.length === 0"
             use-portal-to-body

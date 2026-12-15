@@ -88,6 +88,9 @@ const relationTargetTables = ref<readonly BaseGridRelationTargetTable[]>([]);
 const relationTablesLoading = ref(false);
 /** 读可新建记录的表失败时的原因；照实显示，不当成“没有表”悄悄隐藏新建入口。 */
 const relationTablesError = ref<string | null>(null);
+/** 候选读取失败时的原因：照实显示，不说成“没有匹配的目标记录”。负责人候选同理。 */
+const relationCandidatesError = ref<string | null>(null);
+const assigneeError = ref<string | null>(null);
 let relationSearchGen = 0;
 let relationTablesGen = 0;
 
@@ -184,6 +187,7 @@ async function loadRelationCandidates(query: string): Promise<void> {
   if (props.session.columnType !== 'relation') return;
   const myGen = ++relationSearchGen;
   relationLoading.value = true;
+  relationCandidatesError.value = null;
   try {
     let results: readonly BaseGridRelationCandidate[] = [];
     if (props.table.searchRelationTargets) {
@@ -219,6 +223,12 @@ async function loadRelationCandidates(query: string): Promise<void> {
     }
     relationTitleCache.value = nextCache;
     highlightedIndex.value = 0;
+  } catch (error) {
+    if (myGen !== relationSearchGen) return;
+    relationCandidates.value = [];
+    relationCandidatesError.value = tGrid('base.grid.relation.candidatesFailed', {
+      reason: errorToString(error),
+    });
   } finally {
     if (myGen === relationSearchGen) relationLoading.value = false;
   }
@@ -320,7 +330,15 @@ const assigneeFilter = ref('');
 async function loadAssigneeCandidates(): Promise<void> {
   if (props.session.columnType !== 'assignee') return;
   if (props.table.listAssigneeCandidates) {
-    assigneeCandidates.value = await props.table.listAssigneeCandidates(props.table.containerId);
+    assigneeError.value = null;
+    try {
+      assigneeCandidates.value = await props.table.listAssigneeCandidates(props.table.containerId);
+    } catch (error) {
+      assigneeCandidates.value = [];
+      assigneeError.value = tGrid('base.grid.assignee.loadFailed', {
+        reason: errorToString(error),
+      });
+    }
   } else {
     assigneeCandidates.value = [
       { actor: { kind: 'external' }, label: tGrid('base.grid.assignee.external') },
@@ -468,6 +486,9 @@ onMounted(() => {
     <div v-else-if="relationLoading" class="base-grid__popover-empty">
       {{ tGrid('base.grid.relation.loading') }}
     </div>
+    <p v-else-if="relationCandidatesError" class="base-grid__popover-error" role="alert">
+      {{ relationCandidatesError }}
+    </p>
     <div
       v-else-if="relationCandidates.length === 0 && creatableRelationTitle"
       class="base-grid__choice-scroll"
@@ -591,7 +612,10 @@ onMounted(() => {
       <template #icon><SearchIcon /></template>
     </CustomTextInput>
 
-    <div v-if="filteredAssignees.length === 0" class="base-grid__popover-empty">
+    <p v-if="assigneeError" class="base-grid__popover-error" role="alert">
+      {{ assigneeError }}
+    </p>
+    <div v-else-if="filteredAssignees.length === 0" class="base-grid__popover-empty">
       {{ tGrid('base.grid.assignee.empty') }}
     </div>
     <div v-else class="base-grid__choice-scroll" data-linnya-scrollbar="small">
