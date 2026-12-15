@@ -1,8 +1,27 @@
 import type { MarkdownIt } from 'markdown-it-ts'
-import type { MarkdownToken } from '../types'
+import type { MarkdownToken, MarkdownTokenLite } from '../types'
+
+interface CoreRuleTokenLike {
+  type?: string
+  children?: MarkdownToken[] | null
+}
+
+interface CoreRuleStateLike {
+  tokens?: CoreRuleTokenLike[]
+}
+
+interface LinkTokenLike extends MarkdownTokenLite {
+  type: 'link'
+  loading: boolean
+  href: string
+  title: string
+  text: string
+  children: MarkdownToken[]
+  raw: string
+}
 
 // Small helpers to reduce repetition when building token fragments
-function textToken(content: string) {
+function textToken(content: string): MarkdownTokenLite {
   return {
     type: 'text',
     content,
@@ -10,7 +29,7 @@ function textToken(content: string) {
   }
 }
 
-function pushEmOpen(arr: any[], type: number) {
+function pushEmOpen(arr: MarkdownToken[], type: number) {
   if (type === 1) {
     arr.push({ type: 'em_open', tag: 'em', nesting: 1 })
   }
@@ -23,7 +42,7 @@ function pushEmOpen(arr: any[], type: number) {
   }
 }
 
-function pushEmClose(arr: any[], type: number) {
+function pushEmClose(arr: MarkdownToken[], type: number) {
   if (type === 1) {
     arr.push({ type: 'em_close', tag: 'em', nesting: -1 })
   }
@@ -36,13 +55,13 @@ function pushEmClose(arr: any[], type: number) {
   }
 }
 
-function createLinkToken(text: string, href: string, loading: boolean) {
-  let title = ''
-  if (href.includes('"')) {
-    const temps = href.split('"')
-    href = temps[0].trim()
-    title = temps[1].trim()
-  }
+function buildLinkToken(
+  text: string,
+  href: string,
+  title: string,
+  loading: boolean,
+  childContent = text,
+): LinkTokenLike {
   return {
     type: 'link',
     loading,
@@ -52,12 +71,22 @@ function createLinkToken(text: string, href: string, loading: boolean) {
     children: [
       {
         type: 'text',
-        content: text,
-        raw: text,
+        content: childContent,
+        raw: childContent,
       },
     ],
     raw: String(`[${text}](${href})`),
   }
+}
+
+function createLinkToken(text: string, href: string, loading: boolean): LinkTokenLike {
+  let title = ''
+  if (href.includes('"')) {
+    const temps = href.split('"')
+    href = temps[0].trim()
+    title = temps[1].trim()
+  }
+  return buildLinkToken(text, href, title, loading)
 }
 
 export function applyFixLinkTokens(md: MarkdownIt) {
@@ -66,7 +95,7 @@ export function applyFixLinkTokens(md: MarkdownIt) {
   // so downstream code receives corrected token arrays during the same
   // parsing pass.
   md.core.ruler.after('inline', 'fix_link_tokens', (state: unknown) => {
-    const s = state as unknown as { tokens?: Array<{ type?: string, children?: any[] }> }
+    const s = state as CoreRuleStateLike
     const toks = s.tokens ?? []
     for (let i = 0; i < toks.length; i++) {
       const t = toks[i]
@@ -119,7 +148,7 @@ function fixLinkToken(tokens: MarkdownToken[]): MarkdownToken[] {
       if (match) {
         let beforeText = curToken.content!.slice(0, match.index)
         const emphasisMatch = beforeText.match(/(\*+)$/)
-        const replacerTokens = []
+        const replacerTokens: MarkdownToken[] = []
         if (emphasisMatch) {
           beforeText = beforeText.slice(0, emphasisMatch.index)
           if (beforeText)
@@ -204,7 +233,7 @@ function fixLinkToken(tokens: MarkdownToken[]): MarkdownToken[] {
     else if (curToken.type === 'link_open' && curToken.markup === 'linkify' && tokens[i - 1]?.type === 'text' && tokens[i - 1].content?.endsWith('(')) {
       if (tokens[i - 2]?.type === 'link_close') {
         // 合并link
-        const replacerTokens = []
+        const replacerTokens: MarkdownToken[] = []
         const text = (tokens[i - 3].content || '')
         let href = curToken.attrs?.find(attr => attr[0] === 'href')?.[1] || ''
 
@@ -223,21 +252,7 @@ function fixLinkToken(tokens: MarkdownToken[]): MarkdownToken[] {
           tokens.splice(i - 4, 8, ...replacerTokens)
         }
         else {
-          replacerTokens.push({
-            type: 'link',
-            loading: true,
-            href,
-            title: '',
-            text,
-            children: [
-              {
-                type: 'text',
-                content: href,
-                raw: href,
-              },
-            ],
-            raw: String(`[${text}](${href})`),
-          })
+          replacerTokens.push(buildLinkToken(text, href, '', true, href))
           tokens.splice(i - 4, 7, ...replacerTokens)
         }
         continue
@@ -274,7 +289,7 @@ function fixLinkToken(tokens: MarkdownToken[]): MarkdownToken[] {
       let deleteCount = 2
       const beforeText = tokens[i - 3]?.content || ''
       const emphasisMatch = beforeText.match(/^(\*+)$/)
-      const replacerTokens: any[] = []
+      const replacerTokens: MarkdownToken[] = []
       if (emphasisMatch) {
         deleteCount += 1
         const type = emphasisMatch[1].length
@@ -301,21 +316,7 @@ function fixLinkToken(tokens: MarkdownToken[]): MarkdownToken[] {
         }
       }
 
-      replacerTokens.push({
-        type: 'link',
-        loading: false,
-        href,
-        title,
-        text,
-        children: [
-          {
-            type: 'text',
-            content: text,
-            raw: text,
-          },
-        ],
-        raw: String(`[${text}](${href})`),
-      } as any)
+      replacerTokens.push(buildLinkToken(text, href, title, false))
       if (emphasisMatch) {
         const type = emphasisMatch[1].length
         pushEmClose(replacerTokens, type)
@@ -326,7 +327,7 @@ function fixLinkToken(tokens: MarkdownToken[]): MarkdownToken[] {
     }
     else if (curToken.content?.startsWith('](') && tokens[i - 1].markup?.includes('*') && tokens[i - 4]?.type === 'text' && tokens[i - 4].content?.endsWith('[')) {
       const type = tokens[i - 1].markup!.length
-      const replacerTokens = []
+      const replacerTokens: MarkdownToken[] = []
       const beforeText = tokens[i - 4].content!.slice(0, tokens[i - 4].content!.length - type)
       if (beforeText)
         replacerTokens.push(textToken(beforeText))
@@ -362,7 +363,7 @@ function fixLinkToken(tokens: MarkdownToken[]): MarkdownToken[] {
     }
     else if (curToken.content?.startsWith('](') && tokens[i - 1].type === 'strong_close' && tokens[i - 4]?.type === 'text' && tokens[i - 4]?.content?.includes('**[')) {
       // 此时的场景是 link 被 strong 包裹，link 中又包含了强调符号
-      const replacerTokens = []
+      const replacerTokens: MarkdownToken[] = []
       const beforeText = tokens[i - 4].content!.split('**[')[0]
       if (beforeText)
         replacerTokens.push(textToken(beforeText))
@@ -397,7 +398,7 @@ function fixLinkToken(tokens: MarkdownToken[]): MarkdownToken[] {
       continue
     }
     else if (curToken.type === 'strong_close' && tokens[i + 1]?.type === 'text' && tokens[i + 1].content?.includes('](') && tokens[i - 1].type === 'text' && /\[.*$/.test(tokens[i - 1].content || '')) {
-      const replacerTokens = []
+      const replacerTokens: MarkdownToken[] = []
       const [beforeText, afterText] = tokens[i - 1].content?.split('[') || ['', '']
       if (beforeText)
         replacerTokens.push(textToken(beforeText))
@@ -458,9 +459,9 @@ function fixLinkToken(tokens: MarkdownToken[]): MarkdownToken[] {
           href = tokens[i + 4].content || ''
         }
         const out: MarkdownToken[] = []
-        pushEmOpen(out as any[], 2)
+        pushEmOpen(out, 2)
         out.push(createLinkToken(finalLabel, href, false))
-        pushEmClose(out as any[], 2)
+        pushEmClose(out, 2)
         tokens.splice(i, 9, ...out)
         i -= (out.length - 1)
         continue

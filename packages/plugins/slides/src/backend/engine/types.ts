@@ -15,8 +15,6 @@ import type {
   SvgGraphicOwnedAssetRef,
   SvgGraphicResolvedAsset,
   StructuredSlideSpec,
-  TemplateSpec,
-  TemplateSummary,
   ThemeSpec,
 } from '@plugin/slides/shared';
 import type { PptxPaintCompileContext } from './visual/pptxPaintPatchPlan';
@@ -120,29 +118,6 @@ export interface PatchCompilerPort {
 
 export interface PptxReaderPort {
   parse(buffer: Buffer): Promise<PresentationInfo>;
-}
-
-export interface TemplateManagerPort {
-  getTemplate?(templateId: string): Promise<{
-    readonly sourcePptxBuffer?: Buffer;
-  } | null>;
-}
-
-export interface TemplateRecord {
-  readonly id: string;
-  readonly name: string;
-  readonly description?: string;
-  readonly spec: TemplateSpec;
-  readonly sourcePptxBuffer: Buffer;
-  readonly createdAt: number;
-  readonly updatedAt: number;
-  readonly usageCount: number;
-}
-
-export interface TemplateRepositoryPort {
-  saveTemplate(template: TemplateSpec, sourcePptxBuffer: Buffer): Promise<string>;
-  getTemplate(templateId: string): Promise<TemplateRecord | null>;
-  listTemplates(): Promise<TemplateSummary[]>;
 }
 
 /**

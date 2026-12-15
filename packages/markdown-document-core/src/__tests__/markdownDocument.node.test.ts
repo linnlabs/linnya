@@ -196,8 +196,8 @@ it('escapes pipes in portable table cells across text, code, links, math, images
   expect(reparsed).toEqual(doc);
   expect(serializeMarkdownDocument(reparsed)).toBe(exported);
 
-  // 单元格内包含图片时，alt 与 title 中的竖线也必须转义，避免拆列。
-  const imageTableExported = serializeMarkdownDocument({
+  // 单元格内包含图片时，alt 与 title 中的竖线必须转义，且写出后再读回与再次写出保持一致。
+  const imageTableDoc: import('@app/schemas').JsonValue = {
     type: 'doc',
     content: [{
       type: 'table',
@@ -205,8 +205,19 @@ it('escapes pipes in portable table cells across text, code, links, math, images
         {
           type: 'tableRow',
           content: [
-            { type: 'tableHeader', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Img' }] }] },
-            { type: 'tableHeader', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Note' }] }] },
+            {
+              type: 'tableHeader',
+              attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
+              content: [{
+                type: 'image',
+                attrs: { src: 'asset:header-img', alt: '表头图', title: null, width: null, height: null, assetId: null, linkHref: null, linkTitle: null },
+              }],
+            },
+            {
+              type: 'tableHeader',
+              attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Note' }] }],
+            },
           ],
         },
         {
@@ -214,18 +225,35 @@ it('escapes pipes in portable table cells across text, code, links, math, images
           content: [
             {
               type: 'tableCell',
+              attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
               content: [{
                 type: 'image',
-                attrs: { src: 'asset:img-1', alt: '图 A | B', title: '说明 | 1', width: null, height: null, assetId: null },
+                attrs: { src: 'asset:img-1', alt: '图 A | B', title: '说明 | 1', width: null, height: null, assetId: null, linkHref: null, linkTitle: null },
               }],
             },
-            { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'OK' }] }] },
+            {
+              type: 'tableCell',
+              attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
+              content: [
+                { type: 'paragraph', content: [{ type: 'text', text: '单元格1' }] },
+                {
+                  type: 'image',
+                  attrs: { src: 'asset:img-2', alt: '', title: null, width: null, height: null, assetId: null, linkHref: null, linkTitle: null },
+                },
+              ],
+            },
           ],
         },
       ],
     }],
-  });
+  };
+  const imageTableExported = serializeMarkdownDocument(imageTableDoc);
+  expect(imageTableExported).toContain('![表头图](asset:header-img)');
   expect(imageTableExported).toContain('![图 A \\| B](asset:img-1 "说明 \\| 1")');
+  expect(imageTableExported).toContain('单元格1<br>![](asset:img-2)');
+  const imageTableReparsed = parseMarkdownDocument(imageTableExported);
+  expect(imageTableReparsed).toEqual(imageTableDoc);
+  expect(serializeMarkdownDocument(imageTableReparsed)).toBe(imageTableExported);
 
   // 宿主覆写 documentReference.renderMarkdown 输出含竖线的文档链接时，单元格同样自动转义。
   const HostDocRef = DocumentReferenceNode.extend({
@@ -263,4 +291,194 @@ it('escapes pipes in portable table cells across text, code, links, math, images
   };
   expect(parsedRefTable.content[0].content[1].content).toHaveLength(2);
   expect(parsedRefTable.content[0].content[1].content[0].content[0].content?.[0]?.text).toBe('Q1 | Q2 规划');
+});
+
+it('round-trips table cells with inline-mixed images, linked images, multi-paragraphs, and literal <br> without DOMParser', () => {
+  // Agent 或外部 Markdown 在同一单元格里同行混排文字与图片、或多张图片、或链接包裹图片时，读回不报错且再次往返稳定。
+  const mixedMarkdown = [
+    '| 图文 | 多图 | 链接图 |',
+    '| :--- | :---: | ---: |',
+    '| 前文 ![图1](asset:img-1) 后文 | ![甲](asset:a) ![乙](asset:b) | [![点击](asset:link-img) 说明](https://example.com) |',
+  ].join('\n');
+  const mixedParsed = parseMarkdownDocument(mixedMarkdown);
+  const mixedSerialized = serializeMarkdownDocument(mixedParsed);
+  expect(mixedSerialized).toContain('前文<br>![图1](asset:img-1)<br>后文');
+  expect(mixedSerialized).toContain('![甲](asset:a)<br>![乙](asset:b)');
+  expect(mixedSerialized).toContain('[![点击](asset:link-img)](https://example.com)<br>[说明](https://example.com)');
+  expect(parseMarkdownDocument(mixedSerialized)).toEqual(mixedParsed);
+  expect(serializeMarkdownDocument(parseMarkdownDocument(mixedSerialized))).toBe(mixedSerialized);
+
+  // 多段落、空段、带格式的 <br> 与字面文本 `<br>` 在无 DOM 环境里准确区分且无损往返。
+  const multiParagraphDoc: import('@app/schemas').JsonValue = {
+    type: 'doc',
+    content: [{
+      type: 'table',
+      content: [
+        {
+          type: 'tableRow',
+          content: [
+            { type: 'tableHeader', attrs: { colspan: 1, rowspan: 1, colwidth: null, align: 'left' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: '多段' }] }] },
+            { type: 'tableHeader', attrs: { colspan: 1, rowspan: 1, colwidth: null, align: 'right' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: '字面标签' }] }] },
+          ],
+        },
+        {
+          type: 'tableRow',
+          content: [
+            {
+              type: 'tableCell',
+              attrs: { colspan: 1, rowspan: 1, colwidth: null, align: 'left' },
+              content: [
+                { type: 'paragraph', content: [{ type: 'text', text: '第一段', marks: [{ type: 'bold' }] }] },
+                { type: 'paragraph' },
+                { type: 'paragraph', content: [{ type: 'text', text: '第三段' }] },
+              ],
+            },
+            {
+              type: 'tableCell',
+              attrs: { colspan: 1, rowspan: 1, colwidth: null, align: 'right' },
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: '用 <br> 换行' }] }],
+            },
+          ],
+        },
+      ],
+    }],
+  };
+  const multiExported = serializeMarkdownDocument(multiParagraphDoc);
+  expect(multiExported).toContain('**第一段**<br><br>第三段');
+  expect(multiExported).toContain('用 &lt;br&gt; 换行');
+  expect(parseMarkdownDocument(multiExported)).toEqual(multiParagraphDoc);
+  expect(serializeMarkdownDocument(parseMarkdownDocument(multiExported))).toBe(multiExported);
+
+  // 单元格内行内格式包裹的 <br> 在 Node 与 DOM 下统一解析为 hardBreak，不落成字面 "<br>"。
+  const nestedBrParsed = parseMarkdownDocument('| 样式 |\n| --- |\n| **粗体<br>换行** |');
+  expect(nestedBrParsed).toEqual({
+    type: 'doc',
+    content: [{
+      type: 'table',
+      content: [
+        { type: 'tableRow', content: [{ type: 'tableHeader', attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null }, content: [{ type: 'paragraph', content: [{ type: 'text', text: '样式' }] }] }] },
+        {
+          type: 'tableRow',
+          content: [{
+            type: 'tableCell',
+            attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
+            content: [{
+              type: 'paragraph',
+              content: [
+                { type: 'text', text: '粗体', marks: [{ type: 'bold' }] },
+                { type: 'hardBreak' },
+                { type: 'text', text: '换行', marks: [{ type: 'bold' }] },
+              ],
+            }],
+          }],
+        },
+      ],
+    }],
+  });
+});
+
+it('按写法与所在位置矩阵稳定往返全部图片形态，并保留链接、标题语义与旧 JSON 兼容', () => {
+  const forms: ReadonlyArray<{
+    readonly name: string;
+    readonly markdown: string;
+    readonly images: number;
+    readonly linkedImages: number;
+    readonly texts: readonly string[];
+  }> = [
+    { name: '单图', markdown: '![图示](https://example.com/a.png)', images: 1, linkedImages: 0, texts: [] },
+    { name: '文后接图', markdown: '说明 ![图示](https://example.com/a.png)', images: 1, linkedImages: 0, texts: ['说明'] },
+    { name: '图后接文', markdown: '![图示](https://example.com/a.png) 说明', images: 1, linkedImages: 0, texts: ['说明'] },
+    { name: '前后夹图', markdown: '前文 ![图示](https://example.com/a.png) 后文', images: 1, linkedImages: 0, texts: ['前文', '后文'] },
+    { name: '带链接徽章', markdown: '[![徽章](https://example.com/b.svg)](https://example.com/ci)', images: 1, linkedImages: 1, texts: [] },
+    { name: '带图题与链题', markdown: '[![徽章](https://example.com/b.svg "图题")](https://example.com/ci "链题")', images: 1, linkedImages: 1, texts: [] },
+    { name: '连续多徽章', markdown: '[![甲](https://example.com/1.svg)](https://example.com/a) [![乙](https://example.com/2.svg)](https://example.com/b)', images: 2, linkedImages: 2, texts: [] },
+    { name: '链接内图文混排', markdown: '[![徽章](https://example.com/b.svg) 查看](https://example.com/ci)', images: 1, linkedImages: 1, texts: ['查看'] },
+    { name: '行内 HTML 图片', markdown: '文字 <img src="https://example.com/h.png" alt="内联图" title="图注"> 结尾', images: 1, linkedImages: 0, texts: ['文字', '结尾'] },
+    { name: '行内 HTML 链接图片', markdown: '文字 <a href="https://example.com/ci" title="链注"><img src="https://example.com/h.png" alt="内联徽章"></a> 结尾', images: 1, linkedImages: 1, texts: ['文字', '结尾'] },
+  ];
+
+  const locations: ReadonlyArray<{ readonly name: string; readonly wrap: (body: string) => string }> = [
+    { name: '段落', wrap: body => body },
+    { name: '标题', wrap: body => `## ${body}` },
+    { name: '无序列表', wrap: body => `- ${body}` },
+    { name: '有序列表', wrap: body => `1. ${body}` },
+    { name: '任务列表', wrap: body => `- [x] ${body}` },
+    { name: '引用', wrap: body => `> ${body}` },
+    { name: '表格表体', wrap: body => `| 列 |\n| --- |\n| ${body} |` },
+    { name: '表格表头', wrap: body => `| ${body} |\n| --- |\n| OK |` },
+    { name: '引用内无序列表', wrap: body => `> - ${body}` },
+    { name: '引用内标题', wrap: body => `> ## ${body}` },
+    { name: '引用内任务列表', wrap: body => `> - [x] ${body}` },
+    { name: '嵌套无序列表', wrap: body => `- 外层\n  - ${body}` },
+    { name: '嵌套任务列表', wrap: body => `- [ ] 外层\n  - [x] ${body}` },
+    { name: '列表内引用', wrap: body => `- 外层\n  > ${body}` },
+  ];
+
+  const collectNodes = (value: unknown, predicate: (node: Record<string, unknown>) => boolean): Record<string, unknown>[] => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
+    const node = value as Record<string, unknown>;
+    const found = predicate(node) ? [node] : [];
+    const children = Array.isArray(node.content) ? node.content : [];
+    return [...found, ...children.flatMap(child => collectNodes(child, predicate))];
+  };
+
+  for (const location of locations) {
+    for (const form of forms) {
+      const label = `${location.name} × ${form.name}`;
+      const markdown = location.wrap(form.markdown);
+      const parsed = parseMarkdownDocument(markdown);
+      const images = collectNodes(parsed, node => node.type === 'image');
+      expect(images, label).toHaveLength(form.images);
+      const linked = images.filter(img => {
+        const attrs = img.attrs as Record<string, unknown> | undefined;
+        return typeof attrs?.linkHref === 'string' && attrs.linkHref.length > 0;
+      });
+      expect(linked, label).toHaveLength(form.linkedImages);
+      const allText = collectNodes(parsed, node => node.type === 'text')
+        .map(node => String(node.text ?? ''))
+        .join(' ');
+      for (const expectedText of form.texts) {
+        expect(allText, label).toContain(expectedText);
+      }
+      if (location.name === '标题' && form.texts.length > 0) {
+        const headings = collectNodes(parsed, node => node.type === 'heading');
+        expect(headings.length, label).toBeGreaterThan(0);
+        for (const heading of headings) {
+          expect((heading.attrs as Record<string, unknown> | undefined)?.level, label).toBe(2);
+        }
+      }
+
+      const serialized = serializeMarkdownDocument(parsed);
+      expect(parseMarkdownDocument(serialized), label).toEqual(parsed);
+      expect(serializeMarkdownDocument(parseMarkdownDocument(serialized)), label).toBe(serialized);
+    }
+  }
+
+  // 旧文档 JSON 未携带 linkHref / linkTitle 时仍合法；类型非法时拒绝。
+  expect(() => assertPortableMarkdownDocument({
+    type: 'doc',
+    content: [{ type: 'image', attrs: { src: 'asset:legacy', alt: '旧图', title: null, width: null, height: null, assetId: 'legacy' } }],
+  })).not.toThrow();
+  expect(() => assertPortableMarkdownDocument({
+    type: 'doc',
+    content: [{ type: 'image', attrs: { src: 'asset:bad', linkHref: 123 } }],
+  })).toThrow();
+});
+
+it('同类强调互相嵌套时只留一层，非法实体按原文保留，整篇仍能打开并稳定往返', () => {
+  const cases: readonly (readonly [string, string])[] = [
+    ['_外 *内* 外_', '*外 内 外*'],
+    ['**外 __内__ 外**', '**外 内 外**'],
+    ['~~外 ~~内~~ 外~~', '~~外 内 外~~'],
+    // 中间隔着链接或另一种强调时同样成立。
+    ['_前 [文 *内*](https://example.com) 后_', '*前 [文 内](https://example.com) 后*'],
+    ['_前 **粗 *内* 粗** 后_', '*前 **粗 内 粗** 后*'],
+    ['| 列 |\n| --- |\n| _外 *内* 外_ |', '| *外 内 外* |'],
+    ['字 <img src="https://example.com/a.png" alt="&#99999999;&#x41;"> 尾', '![&#99999999;A](https://example.com/a.png)'],
+  ];
+  for (const [source, expected] of cases) {
+    const exported = serializeMarkdownDocument(parseMarkdownDocument(source));
+    expect(exported, source).toContain(expected);
+    expect(serializeMarkdownDocument(parseMarkdownDocument(exported)), source).toBe(exported);
+  }
 });

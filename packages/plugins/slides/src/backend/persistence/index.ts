@@ -33,5 +33,4 @@ export type {
   PresentationRepositoryPort,
   PresentationRevisionOrigin,
   PresentationRevisionRecord,
-  PresentationTemplateRecord,
 } from './definitions/presentationRepository';

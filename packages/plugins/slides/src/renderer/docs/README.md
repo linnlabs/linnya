@@ -51,7 +51,7 @@ src/renderer/
 ├── styles/                          # renderer 样式入口
 ├── tool-cards/                      # conversation tool card UI
 ├── types/                           # renderer 内部类型
-└── ui/                              # deck、preview、shared、shell、templates 组件
+└── ui/                              # deck、preview、shared、shell 组件
 ```
 
 ## 架构与数据流
@@ -187,8 +187,6 @@ renderer 不接收 PPTX 或 ZIP bytes，也不读取保存路径。菜单顺序�
 | `slides:inspect` | 获取 `PresentationInfo` |
 | `slides:source-slices` | 获取源码切片 |
 | `slides:export` | 生成 PPTX、图片 ZIP 或 PDF，并提交到 Host 一次性保存目标；不返回 artifact bytes |
-| `slides:templates-list` | 列出模板 |
-| `slides:template-import` | 上传 PPTX 作为模板来源 |
 
 文稿创建和 AI 编辑统一走 deck.js 的 `write_file / edit_file` 工具链；有限人工编辑走严格的 `slides:manual-edit` 命令，并仍然写回 deck.js 的 `compose.manualEdits`；新建空白幻灯片走同一命令，在 deck.js 中新增顶层 `createSlide` 声明并写入 `compose.slides`。当前没有直接 PPTX 文档导入到 editable deck 的 renderer 通道；接入前必须补 imported deck 到 Konva render-model 的保真验收。
 

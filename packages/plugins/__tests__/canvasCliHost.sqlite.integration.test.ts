@@ -3,9 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 
 import Database from 'better-sqlite3';
+import sharp from 'sharp';
 import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
 import { CommandAgentRunIdSchema } from '@app/schemas/commands';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   canvasPluginMigrations,
   createCanvasBackendPlugin,
@@ -46,6 +47,9 @@ import {
   installBackendRendererIntegrationPort,
 } from 'src/app-hosts/linnya/desktop-capabilities';
 import { installPluginHostTestRuntime, resetPluginHostTestRuntime } from 'src/plugin-sdk/backend/testRuntime';
+import { createDocumentImageAssetRuntime } from 'src/plugin-sdk/backend/documentImageAsset';
+import { installRuntimePathRoots } from 'src/shared/runtime-paths';
+import { ensureManagedImageStoreBinding } from 'src/domains/assets/features/managed-image-store-binding';
 import { PluginCliTool } from 'src/tools/commands/plugin_cli';
 import type { ToolContext } from 'src/tools/types';
 
@@ -212,12 +216,12 @@ const STANDARD_SHELL: PluginCliInvocationScope['permission'] = { internalDataAcc
 
 /** Linnya 自己的 Agent 在 Shell 里运行 `linnya canvas`：桥只给 Host 冻结的运行编号，不带执行者，权限是父 Shell 冻结的。 */
 async function callFromShell(argv: readonly string[], options: {
-  readonly files?: Record<string, string>;
+  readonly files?: Record<string, string | Uint8Array>;
   readonly permission?: PluginCliInvocationScope['permission'];
   readonly root?: string;
 } = {}) {
   const root = options.root ?? await conversationRoot();
-  for (const [name, text] of Object.entries(options.files ?? {})) await fsp.writeFile(path.join(root, name), text);
+  for (const [name, content] of Object.entries(options.files ?? {})) await fsp.writeFile(path.join(root, name), content);
   return invokePluginCliContribution({
     target: { kind: 'plugin', pluginId: 'canvas' },
     argv,
@@ -356,5 +360,217 @@ describe('画布命令按实际读写申报权限，输入文件经 Host 暂存�
     expect(stagedLocators).toEqual(['conversation:/ops.json', 'conversation:/linked.json']);
     expect(runtime.read(canvasId).elements).toHaveLength(1);
     expect(await fsp.readdir(path.join(root, '.staging'))).toEqual([]);
+  });
+});
+
+describe('画布正文中的图片经 CLI 写入与读回往返', () => {
+  let imageStorageRoot: string;
+
+  beforeAll(async () => {
+    imageStorageRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'canvas-cli-image-storage-'));
+    const appDataRoot = path.join(imageStorageRoot, 'app-data');
+    const workspaceRoot = path.join(imageStorageRoot, 'workspace');
+    await Promise.all([fsp.mkdir(appDataRoot), fsp.mkdir(workspaceRoot)]);
+    installRuntimePathRoots({
+      developmentRoot: process.cwd(),
+      appDataRoot,
+      workspaceRoot,
+      workspaceRootIsCustom: true,
+    });
+  });
+
+  afterAll(async () => {
+    await fsp.rm(imageStorageRoot, { recursive: true, force: true });
+  });
+
+  it('Agent 写入含图片表格卡片与读回既有含图片表格卡片后写回均保留受管图片且画布不降级', async () => {
+    ensureManagedImageStoreBinding({ db });
+
+    const pngBytes = await sharp({
+      create: { width: 16, height: 12, channels: 4, background: { r: 45, g: 120, b: 220, alpha: 1 } },
+    }).png().toBuffer();
+
+    // 路径一：Agent 直接经 linnya-canvas apply 写入含图片的表格卡片。
+    const createOps = JSON.stringify([
+      {
+        op: 'add',
+        type: 'text',
+        text: '| 图示 | 说明 |\n| --- | --- |\n| 单元格1<br>![结构图](conversation:/diagram.png) | 第一行<br>第二行 |',
+      },
+    ]);
+    const created = await callFromShell(
+      ['apply', 'workspace:/板.canvas', '--ops-file', 'ops.json', '--request-id', 'table-img-add'],
+      { files: { 'ops.json': createOps, 'diagram.png': pngBytes } },
+    );
+    expect(created.exitCode, `${created.stdout}\n${created.stderr}`).toBe(0);
+
+    const snapshotAfterAdd = runtime.read(canvasId);
+    expect(snapshotAfterAdd.integrity).toBeUndefined();
+    const card = snapshotAfterAdd.elements.find(element => element.type === 'text');
+    expect(card).toBeDefined();
+    if (!card || card.type !== 'text') throw new Error('expected text card');
+
+    // 检查单元格中图片已被接管为受管资产。
+    const cellNodes = card.data.content.content[0]?.content?.[1]?.content?.[0]?.content ?? [];
+    expect(cellNodes).toHaveLength(2);
+    expect(cellNodes[0]).toMatchObject({ type: 'paragraph', content: [{ type: 'text', text: '单元格1' }] });
+    const adoptedAssetId = cellNodes[1]?.attrs?.assetId;
+    expect(typeof adoptedAssetId).toBe('string');
+    expect(cellNodes[1]).toMatchObject({
+      type: 'image',
+      attrs: { src: `asset:${String(adoptedAssetId)}`, alt: '结构图', assetId: adoptedAssetId },
+    });
+
+    // 路径二：模拟用户在界面向表格单元格粘贴受管图片并保存后，Agent 经 show 读出再原样经 apply 写回。
+    runtime.read(canvasId, projectId, 'user-view');
+    const pastedAsset = await createDocumentImageAssetRuntime(db).prepareImageBytes({
+      documentId: canvasId,
+      bytes: pngBytes,
+    });
+    runtime.commit({
+      documentId: canvasId,
+      viewId: 'user-view',
+      requestId: 'user-paste-table-image',
+      operations: [{
+        op: 'addText',
+        width: 280,
+        height: 180,
+        content: {
+          type: 'doc',
+          content: [{
+            type: 'table',
+            content: [
+              {
+                type: 'tableRow',
+                content: [
+                  { type: 'tableHeader', attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null }, content: [{ type: 'paragraph', content: [{ type: 'text', text: '列A' }] }] },
+                  { type: 'tableHeader', attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null }, content: [{ type: 'paragraph', content: [{ type: 'text', text: '列B' }] }] },
+                ],
+              },
+              {
+                type: 'tableRow',
+                content: [
+                  {
+                    type: 'tableCell',
+                    attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null },
+                    content: [
+                      { type: 'paragraph', content: [{ type: 'text', text: '单元格1' }] },
+                      {
+                        type: 'image',
+                        attrs: { src: `asset:${pastedAsset.assetId}`, alt: '', title: null, width: null, height: null, assetId: pastedAsset.assetId },
+                      },
+                    ],
+                  },
+                  { type: 'tableCell', attrs: { colspan: 1, rowspan: 1, colwidth: null, align: null }, content: [{ type: 'paragraph', content: [{ type: 'text', text: '单元格2' }] }] },
+                ],
+              },
+            ],
+          }],
+        },
+      }],
+    });
+
+    const pastedCard = runtime.read(canvasId).elements.find(el => el.type === 'text' && el.id !== card.id);
+    if (!pastedCard || pastedCard.type !== 'text') throw new Error('expected pasted text card');
+
+    const shown = await callFromShell(['show', 'workspace:/板.canvas', pastedCard.id]);
+    expect(shown.exitCode, `${shown.stdout}\n${shown.stderr}`).toBe(0);
+    expect(shown.stdout).toContain(`单元格1<br>![](asset:${pastedAsset.assetId})`);
+
+    const updatedMarkdown = [
+      '| 列A | 列B |',
+      '| --- | --- |',
+      `| 单元格1<br>![](asset:${pastedAsset.assetId}) | 已更新 |`,
+    ].join('\n');
+    const updated = await callFromShell(
+      ['apply', 'workspace:/板.canvas', '--ops-file', 'update.json', '--request-id', 'table-img-update'],
+      {
+        files: {
+          'update.json': JSON.stringify([
+            { op: 'update', id: pastedCard.id, revision: pastedCard.revision, text: updatedMarkdown },
+          ]),
+        },
+      },
+    );
+    expect(updated.exitCode, `${updated.stdout}\n${updated.stderr}`).toBe(0);
+
+    const finalSnapshot = runtime.read(canvasId);
+    expect(finalSnapshot.integrity).toBeUndefined();
+    const reread = finalSnapshot.elements.find(el => el.id === pastedCard.id);
+    expect(reread?.type).toBe('text');
+    if (reread?.type === 'text') {
+      const firstCell = reread.data.content.content[0]?.content?.[1]?.content?.[0]?.content ?? [];
+      const secondCell = reread.data.content.content[0]?.content?.[1]?.content?.[1]?.content ?? [];
+      expect(firstCell).toMatchObject([
+        { type: 'paragraph', content: [{ type: 'text', text: '单元格1' }] },
+        { type: 'image', attrs: { src: `asset:${pastedAsset.assetId}`, assetId: pastedAsset.assetId } },
+      ]);
+      expect(secondCell).toMatchObject([{ type: 'paragraph', content: [{ type: 'text', text: '已更新' }] }]);
+    }
+  });
+
+  it('Agent 写入图文同段、带链接徽章、标题/列表/任务项内图片的卡片并读回写回均保留受管图片与链接', async () => {
+    ensureManagedImageStoreBinding({ db });
+
+    const pngBytes = await sharp({
+      create: { width: 16, height: 12, channels: 4, background: { r: 60, g: 150, b: 90, alpha: 1 } },
+    }).png().toBuffer();
+
+    const richMarkdown = [
+      '## 概览 ![头图](conversation:/badge.png)',
+      '',
+      '状态 [![构建](conversation:/badge.png)](https://example.com/ci) [![覆盖](conversation:/badge.png "图题")](https://example.com/cov "链题") 完成',
+      '',
+      '- ![列表图](conversation:/badge.png)',
+      '- 图文 ![列表图2](conversation:/badge.png)',
+      '',
+      '1. [![有序徽章](conversation:/badge.png)](https://example.com/order)',
+      '',
+      '- [x] [![任务徽章](conversation:/badge.png)](https://example.com/task) 验收',
+    ].join('\n');
+
+    const created = await callFromShell(
+      ['apply', 'workspace:/板.canvas', '--ops-file', 'rich.json', '--request-id', 'rich-img-add'],
+      {
+        files: {
+          'rich.json': JSON.stringify([{ op: 'add', type: 'text', text: richMarkdown }]),
+          'badge.png': pngBytes,
+        },
+      },
+    );
+    expect(created.exitCode, `${created.stdout}\n${created.stderr}`).toBe(0);
+
+    const snapshot = runtime.read(canvasId);
+    expect(snapshot.integrity).toBeUndefined();
+    const card = snapshot.elements.find(el => el.type === 'text');
+    if (!card || card.type !== 'text') throw new Error('expected text card');
+
+    const shown = await callFromShell(['show', 'workspace:/板.canvas', card.id]);
+    expect(shown.exitCode, `${shown.stdout}\n${shown.stderr}`).toBe(0);
+    const shownPayload = JSON.parse(shown.stdout) as { elements: Array<{ text: string }> };
+    const projectedBody = shownPayload.elements[0]?.text ?? '';
+    expect(projectedBody).toContain('## 概览');
+    expect(projectedBody).toContain('](https://example.com/ci)');
+    expect(projectedBody).toContain('](https://example.com/cov "链题")');
+    expect(projectedBody).toContain('](https://example.com/order)');
+    expect(projectedBody).toContain('](https://example.com/task)');
+
+    const updated = await callFromShell(
+      ['apply', 'workspace:/板.canvas', '--ops-file', 'roundtrip.json', '--request-id', 'rich-img-update'],
+      {
+        files: {
+          'roundtrip.json': JSON.stringify([
+            { op: 'update', id: card.id, revision: card.revision, text: projectedBody },
+          ]),
+        },
+      },
+    );
+    expect(updated.exitCode, `${updated.stdout}\n${updated.stderr}`).toBe(0);
+
+    const after = runtime.read(canvasId);
+    expect(after.integrity).toBeUndefined();
+    const reread = after.elements.find(el => el.id === card.id);
+    if (!reread || reread.type !== 'text') throw new Error('expected updated text card');
+    expect(reread.data.content).toEqual(card.data.content);
   });
 });

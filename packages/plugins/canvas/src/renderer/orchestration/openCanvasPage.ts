@@ -35,6 +35,7 @@ import { createCanvasSurface } from './createCanvasSurface';
 import { canvasCardContentPorts } from './canvasCardContentPorts';
 
 export interface CanvasPageHosts {
+  readonly surface?: HTMLElement;
   readonly stage: HTMLElement;
   readonly editor: HTMLElement;
   readonly staging: HTMLElement;
@@ -196,6 +197,7 @@ function attachCanvasPageParts(input: {
     createCanvasDocumentConversionPort()
   );
   const removeMediaInput = installCanvasMediaInput({
+    surface: hosts.surface,
     stage: hosts.stage,
     editor: hosts.editor,
     creation,

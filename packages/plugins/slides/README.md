@@ -176,8 +176,7 @@ plugin 或已打包 App 副本。
   `origin=restore` revision 提交；历史 revision 不保存 DeckSpec/PPTX。
 - `presentation_drafts` 绑定 `base_revision_id + base_revision`。绑定当前 revision 的 unresolved draft
   是 `read_file/edit_file/grep` 的 current VFS 源码事实；VFS 默认读取必须原样返回它，不能先要求源码通过语法、结构或编译检查。stale draft 不得成为 current VFS 来源，只有成功编译和提交才会删除 draft。
-- `presentation_templates.source_pptx_buffer`
-  是模板原始资产，语义独立；它不是文稿 PPTX 的第二份副本。
+- `presentation_templates` 表与已有数据库迁移保留不动（删表不可逆，历史工作区数据库仍可能存在该表），但模板功能无排期，读写它的后台代码、IPC 通道与模板管理器已移除。
 - `presentation_image_bindings` 保存源码图片身份首次接管后的 asset ID。源路径只保留来源身份语义，不是 live link；文档对实际字节的 durable ownership 由 Host `document_asset_links` 表达，Slides 不直接读写 asset ledger。
 - `presentation_svg_graphic_bindings` 由 `presentationSvgGraphicOwnership`
   feature 保存 SVG Graphic 源身份首次接管后的 canonical hash、尺寸事实与 asset ID。DeckSpec
@@ -252,8 +251,7 @@ host 不复制 presentation 字段。
   内置灵感是经过对照实验后的例外：它是一整套视觉系统，附一份占位样张，Agent 照用颜色、字体和版面骨架，但页型按内容挑，样张没有的页按灵感说明搭，仍不为填满样张的格子增删内容；样张只放占位文字和占位图片，不带素材。
 - 界面上的失败说明只在显示层按当前语言生成。后台在用户可据此动手解决的失败里通过 Host 的 `userMessage` 传入稳定的 Slides 文案键（定义在 `src/shared/ipc.ts` 的 `SLIDES_BACKEND_FAILURE_MESSAGE_KEYS`），原文放入 `error` 和 `userMessage.diagnostic`；内部故障不填键。渲染端通过 `SlidesIpcError` 保留 Host 的 `failureKind` 与 `userMessage`，显示层优先按后台给的键从 `renderer/shared/backendFailureMessages.ts` 翻译，没有键时才退回各操作的兜底说明；原文（连同 `failureKind`）进入可复制的错误日志（`SlidesDraftFailureLog`）或诊断日志（`shared/failureDetail.ts` 加 `warnSlides`）。不要把 `error.message` 直接显示给用户。
 - 仓库里的样例、测试数据和对外展示案例只用可商用图片；用户文稿的署名引用规则由技能 [`references/assets.md`](./resources/skills/slides-design/references/assets.md) 负责。
-- 直接 PPTX 文档导入目前没有对外 IPC 入口；`slides:template-import`
-  只服务模板上传。重新接入文档导入前，需要先补 imported deck 到 Konva
+- 直接 PPTX 文档导入目前没有对外 IPC 入口。重新接入文档导入前，需要先补 imported deck 到 Konva
   render-model 的保真验收。
 
 ## 测试入口

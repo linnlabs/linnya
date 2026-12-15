@@ -15,7 +15,6 @@ export type {
   PresentationPreviewSourceRecord,
   PresentationRenderSourceRecord,
   PresentationRepositoryPort,
-  TemplateManagerPort,
   WorkspacePresentationPort,
 } from './types';
 export type {

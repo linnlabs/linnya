@@ -17,10 +17,6 @@ export const SLIDES_IPC = {
   copyObjects: 'slides:copy-objects',
   manualEditHistory: 'slides:manual-edit-history',
   historyPreview: 'slides:history-preview',
-  templatesList: 'slides:templates-list',
-  // M6 决策：PPTX -> editable deck 的直接导入入口仍暂停。
-  // 这里仅允许上传 PPTX 作为模板来源；重新接入文档导入前必须先补 imported->Konva 保真验收。
-  templateImport: 'slides:template-import',
   export: 'slides:export',
 } as const;
 
@@ -37,8 +33,6 @@ export const SLIDES_IPC_CHANNELS = [
   SLIDES_IPC.importImage,
   SLIDES_IPC.manualEditHistory,
   SLIDES_IPC.manualEdit,
-  SLIDES_IPC.templatesList,
-  SLIDES_IPC.templateImport,
   SLIDES_IPC.export,
 ] as const;
 
@@ -52,8 +46,6 @@ export const SLIDES_PUSH_CHANNELS = [
 
 export type SlidesIpcChannel = typeof SLIDES_IPC_CHANNELS[number];
 export type SlidesPushChannel = typeof SLIDES_PUSH_CHANNELS[number];
-
-export const SLIDES_TEMPLATE_IMPORT_MAX_BYTES = 50 * 1024 * 1024;
 
 /**
  * 后台只在用户能据此动手解决的失败里附带这些稳定键；内部故障不填键，交由界面按操作给通用说明。

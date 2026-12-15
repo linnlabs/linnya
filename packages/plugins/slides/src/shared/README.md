@@ -35,7 +35,6 @@ shared/
 ├── deckPreview.ts                    # DeckPreview 合同
 ├── toolCapabilities.ts               # inspect/edit 工具能力 DTO 与构造规则
 ├── toolFeedback.ts                   # inspect feedback DTO 与 UI slim 规则
-├── templateSpec.ts                   # template summary/spec DTO
 ├── render-geometry/                  # render 几何、图表几何、文本测量几何纯规则
 ├── shapeGeometry/                    # preset/参数化/polygon/typed path 形状轮廓合同
 └── textLayout/                       # 文本布局合同、断行、line metrics、行级 IR
@@ -64,7 +63,6 @@ shared/
 | 导出合同 | `presentationExport/` | PPTX/图片/PDF 请求联合、图表模式、图片宽度和文件描述 |
 | 文本布局合同 | `textLayout/` | padding、wrap、autofit、断行、行高、行级 IR 权威 |
 | 工具反馈与公开结果 | `renderModel/editableTargets.ts`、`spatialTypes.ts`、`toolCapabilities.ts`、`toolFeedback.ts`、`pptPlanToolContract.ts`、`pptInspectToolContract.ts` | backend inspection 的完整中间反馈，以及 backend/Renderer 共用的最小 strict 工具结果 |
-| 模板合同 | `templateSpec.ts` | 模板摘要和模板 spec DTO |
 
 ## 边界与依赖
 
@@ -111,7 +109,7 @@ shared/
 
 ## 物理整理规则
 
-当前 shared 根目录仍保留 compose、parser preview、tool feedback、template 等横向合同。后续整理继续分小步进行：
+当前 shared 根目录仍保留 compose、parser preview、tool feedback 等横向合同。后续整理继续分小步进行：
 
 - 保留 `index.ts` public barrel 稳定。
 - 每次只迁移一个语义分组，例如 `composeContract/`、`previewContract/`、`toolFeedback/`。
@@ -138,6 +136,6 @@ Paint 的 `direction` 与 `angle` 二选一，接纳时统一为 OOXML 角度（
 
 ## IPC 命令准入
 
-`ipcCommands` 是浏览器安全的 Zod 命令入口；Renderer 与 Backend 使用同一 schema 和中文参数错误转换，复用 authoringEditing 的作者值 codec，不复制作者 key、富文本或插入对象规则。图片限制为 20 MB，模板限制为 50 MB，二者均接纳结构化克隆的二进制。来源定位、对象编辑、复制、历史查询和模板导入不再在 handler 内定义第二套 schema。
+`ipcCommands` 是浏览器安全的 Zod 命令入口；Renderer 与 Backend 使用同一 schema 和中文参数错误转换，复用 authoringEditing 的作者值 codec，不复制作者 key、富文本或插入对象规则。图片限制为 20 MB，接纳结构化克隆的二进制。来源定位、对象编辑、复制和历史查询不再在 handler 内定义第二套 schema。
 
 `valueRecord` 只持有排除 null/数组的基础对象守卫，供 codec 复用；字段白名单、作者值、版本和业务错误仍留在对应 owner，不汇总成万能 parser。

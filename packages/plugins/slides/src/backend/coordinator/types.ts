@@ -1,9 +1,6 @@
 import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import type {
   PresentationSourceKind,
-  TemplateSpec,
-  TemplateSummary,
-  ThemeSpec,
 } from '@plugin/slides/shared';
 import type {
   DeckAssembleOptions,
@@ -24,7 +21,6 @@ import type {
   PresentationPreviewSourceRecord,
   PresentationRenderSourceRecord,
   PresentationRepositoryPort,
-  PresentationTemplateRecord,
 } from '../persistence';
 
 export interface GeneratePresentationOptions {
@@ -39,12 +35,6 @@ export interface GeneratePresentationOptions {
 export interface GeneratePresentationResult {
   nodeId: string;
   versionId: string;
-}
-
-export interface TemplateManagerPort {
-  importFromPptx(buffer: Buffer, name: string, description?: string): Promise<TemplateSpec>;
-  getTheme(templateId: string): Promise<ThemeSpec | null>;
-  getTemplate?(templateId: string): Promise<PresentationTemplateRecord | null>;
 }
 
 export interface WorkspacePresentationPort {
@@ -68,7 +58,5 @@ export type {
   PresentationRenderSourceRecord,
   PresentationRepositoryPort,
   PresentationSourceKind,
-  PresentationTemplateRecord,
   PptxReaderPort,
-  TemplateSummary,
 };

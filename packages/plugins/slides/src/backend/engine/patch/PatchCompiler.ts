@@ -14,14 +14,12 @@ import type {
 } from '@plugin/slides/shared';
 import type {
   PatchCompilerPort,
-  PptxReaderPort,
   StructuredCompilerPort,
-  TemplateManagerPort,
 } from '../types';
 import { PptxPackageSanitizer } from '../pptx/PptxPackageSanitizer';
 import { PatchPlanBuilder } from './PatchPlanBuilder';
 import { PatchXmlEditor } from './PatchXmlEditor';
-import { buildSlideSequence, loadApplyMasterSources, loadInsertionSources } from './PatchAutomizerSupport';
+import { buildSlideSequence, loadInsertionSources } from './PatchAutomizerSupport';
 import type { AutomizerPort, AutomizerSlidePort } from './types';
 
 // ─── PatchCompiler ──────────────────────────────────────────────────────────
@@ -32,8 +30,6 @@ export class PatchCompiler implements PatchCompilerPort {
 
   constructor(
     private readonly structuredCompiler: StructuredCompilerPort,
-    private readonly templateManager?: TemplateManagerPort,
-    private readonly pptxReader?: PptxReaderPort,
   ) {}
 
   private createAutomizer(): AutomizerPort {
@@ -46,7 +42,6 @@ export class PatchCompiler implements PatchCompilerPort {
           loadRoot(buffer: Buffer): AutomizerPort;
           load(buffer: Buffer, name: string): AutomizerPort;
           addSlide(sourceLabel: string, slideNumber: number, callback?: (slide: AutomizerSlidePort) => void): void;
-          addMaster(sourceLabel: string, masterIndex: number): void;
           getJSZip(): Promise<JSZip>;
         };
       }
@@ -57,7 +52,6 @@ export class PatchCompiler implements PatchCompilerPort {
       loadRoot(buffer: Buffer): AutomizerPort;
       load(buffer: Buffer, name: string): AutomizerPort;
       addSlide(sourceLabel: string, slideNumber: number, callback?: (slide: AutomizerSlidePort) => void): void;
-      addMaster(sourceLabel: string, masterIndex: number): void;
       getJSZip(): Promise<JSZip>;
     });
 
@@ -84,7 +78,6 @@ export class PatchCompiler implements PatchCompilerPort {
     automizer.loadRoot(preparedSourceBuffer).load(preparedSourceBuffer, 'src');
 
     await loadInsertionSources(automizer, this.structuredCompiler, plan);
-    await loadApplyMasterSources(automizer, plan, this.templateManager, this.pptxReader);
 
     const slideOrder = PatchPlanBuilder.resolveSlideOrder(plan, slideCount);
     buildSlideSequence(automizer, plan, slideOrder);

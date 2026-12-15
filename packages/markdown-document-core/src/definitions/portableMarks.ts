@@ -1,4 +1,4 @@
-import type { Attributes, JSONContent, MarkdownParseHelpers, MarkdownRendererHelpers, MarkdownToken, MarkdownTokenizer } from '@tiptap/core';
+import type { AnyExtension, Attributes, JSONContent, MarkdownParseHelpers, MarkdownRendererHelpers, MarkdownToken, MarkdownTokenizer } from '@tiptap/core';
 import Highlight from '@tiptap/extension-highlight';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
@@ -59,3 +59,46 @@ export const PortableHighlight = Highlight.extend({
   ...colorMarkSyntax('highlight'),
   addAttributes() { const attributes: Attributes = this.parent?.() ?? {}; return { color: { ...attributes.color, validate: 'string|null' } }; },
 }).configure({ multicolor: true });
+
+type MarkAttrs = NonNullable<JSONContent['attrs']>;
+
+function hasMark(nodes: readonly JSONContent[], type: string): boolean {
+  return nodes.some(node => node.marks?.some(mark => mark.type === type) || hasMark(node.content ?? [], type));
+}
+
+function addMissingMark(nodes: readonly JSONContent[], type: string, attrs: MarkAttrs | undefined): JSONContent[] {
+  return nodes.map(node => {
+    if (node.type !== 'text') return node.content ? { ...node, content: addMissingMark(node.content, type, attrs) } : node;
+    const marks = node.marks ?? [];
+    return marks.some(mark => mark.type === type) ? node : { ...node, marks: [...marks, attrs ? { type, attrs } : { type }] };
+  });
+}
+
+/**
+ * 同一种标记套在自己里面（`_外 *内* 外_`、`**外 __内__ 外**`）时只保留一层，带属性的以里层为准。
+ * 原因：上游按语法层级逐层追加，里层文字会带上两个相同标记，ProseMirror 校验直接抛 RangeError，整篇文档打不开。
+ * 递归进入组合扩展（如 StarterKit），没有解析规则的标记和没有嵌套的正文都走原来的路径。
+ */
+export function configurePortableNestedMarks(extension: AnyExtension): AnyExtension {
+  if (extension.type === 'mark') {
+    const { parseMarkdown: parse, name } = extension.config;
+    if (!parse) return extension;
+    return extension.configure().extend({
+      parseMarkdown(token: MarkdownToken, helpers: MarkdownParseHelpers) {
+        // 上游部分标记（如下划线）的解析规则从 this.name 取自己的名字，不能脱离扩展单独调用。
+        const result = parse.call({ name }, token, helpers);
+        if (Array.isArray(result) || !('mark' in result)) return result;
+        const content = result.content ?? [];
+        return hasMark(content, result.mark) ? addMissingMark(content, result.mark, result.attrs) : result;
+      },
+    });
+  }
+  if (extension.type === 'extension' && typeof extension.config.addExtensions === 'function') {
+    return extension.configure().extend({
+      addExtensions() {
+        return (this.parent?.() ?? []).map(child => configurePortableNestedMarks(child));
+      },
+    });
+  }
+  return extension;
+}

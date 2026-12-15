@@ -14,9 +14,6 @@ export {
   PptxReader,
 } from './parser/PptxReader';
 export {
-  TemplateManager,
-} from './template/TemplateManager';
-export {
   InProcessSlidesEngineExecutionAdapter,
 } from './execution/InProcessSlidesEngineExecutionAdapter';
 export {

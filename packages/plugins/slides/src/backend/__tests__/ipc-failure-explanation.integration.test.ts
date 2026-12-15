@@ -14,8 +14,6 @@ import {
   type PresentationInfo,
   type PresentationRenderModel,
   type SlidesSourceSlicesOutput,
-  type TemplateSpec,
-  type TemplateSummary,
 } from '@plugin/slides/shared';
 import {
   registerSlidesIpcHandlersForCoordinatorProvider,
@@ -84,8 +82,6 @@ function createCoordinatorStub(): SlidesIpcCoordinatorPort {
     presentationId: 'deck-1', title: 'Deck', versionId: 'v1', sourceOrigin: 'compiled',
     sourceKey: 'deck.js', totalLines: 10, slices: [],
   };
-  const template: TemplateSpec = { id: 't1', name: 'T', theme: {}, layouts: [], masters: [] };
-  const templateSummary: TemplateSummary = { id: 't1', name: 'T', usageCount: 0, createdAt: 1 };
   return {
     readViewSnapshot: vi.fn(async () => { throw new Error('unused'); }),
     importImage: vi.fn(async () => ({ assetId: 'owned', width: 100, height: 100 })),
@@ -102,8 +98,6 @@ function createCoordinatorStub(): SlidesIpcCoordinatorPort {
       status: 'committed' as const, commandId: command.commandId, documentId: command.documentId,
       revisionId: 'v2', revision: 2, history: { revisionId: 'v2', undoDepth: 1, redoDepth: 0 },
     })),
-    listTemplates: vi.fn(async () => [templateSummary]),
-    importTemplate: vi.fn(async () => template),
     exportPresentation: vi.fn(async request => ({
       format: request.format, fileName: 'Deck.pptx', byteLength: 4,
     })),

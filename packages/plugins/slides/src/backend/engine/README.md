@@ -29,7 +29,6 @@ backend/engine/
 ├── shared/                    # engine 内跨子模块共享纯算法
 ├── svgGraphic/                # SVG Graphic admission、canonicalization 与 PPTX 语义
 ├── mathFormula/               # 受控公式 compiler、MathJax SVG/OMML 双投影与 PPTX patch
-├── template/                  # 模板导入与主题读取
 ├── text/                      # 文本测量、render-model text layout、PPTX text options
 └── visual/                    # Paint 编译适配、typed OOXML patch plan 与视觉默认值
 ```
@@ -117,7 +116,7 @@ PresentationInfo 或 RenderModel
 - parser render-model：`packages/plugins/slides/src/backend/engine/parser/render-model/**/*.test.ts`
 - patch：`packages/plugins/slides/src/backend/engine/patch/__tests__/*.test.ts`
 - pptx 包处理：`packages/plugins/slides/src/backend/engine/pptx/__tests__/*.test.ts`
-- template、text、visual、SVG：对应子目录 `*.test.ts`
+- text、visual、SVG：对应子目录 `*.test.ts`
 - 插件全量：`pnpm run test:plugin:slides`
 
 

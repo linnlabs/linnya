@@ -17,8 +17,6 @@ import type {
   SlidesDocumentBuildState,
   SlidesSourceSliceTargetInput,
   SlidesSourceSlicesOutput,
-  TemplateSpec,
-  TemplateSummary,
 } from '@plugin/slides/shared';
 import type { PresentationInspectionResult } from '../features/presentationInspection';
 import type { PresentationRevisionScope, PresentationHistoryRuntime } from '../features/presentationSourceHistory';
@@ -31,7 +29,6 @@ import type {
   PresentationDraftRepositoryPort,
   PresentationRepositoryPort,
   PptxReaderPort,
-  TemplateManagerPort,
   WorkspacePresentationPort,
 } from './types.js';
 import type { DeckPreview, PresentationInfo, PresentationRenderModel } from '@plugin/slides/shared';
@@ -121,7 +118,6 @@ export class PptCoordinator {
   constructor(
     deckAssembler: DeckAssemblerPort,
     pptxReader: PptxReaderPort,
-    private readonly templateManager: TemplateManagerPort,
     private readonly presentationRepo: PresentationRepositoryPort,
     private readonly workspaceService: WorkspacePresentationPort | undefined,
     private readonly imageSourceResolver: ImageSourceResolverPort | undefined,
@@ -421,29 +417,6 @@ export class PptCoordinator {
     recordDocumentChange?: BackendPluginDocumentChangeRecorder,
   ): Promise<SlidesManualEditCommandResult> {
     return this.codegenRuntime.submitManualEdit(command, recordDocumentChange);
-  }
-
-  /** 导入模板 */
-  async importTemplate(buffer: Buffer, name: string, description?: string): Promise<TemplateSpec> {
-    return this.templateManager.importFromPptx(buffer, name, description);
-  }
-
-  /** 列出模板 */
-  async listTemplates(): Promise<TemplateSummary[]> {
-    return this.presentationRepo.listTemplates();
-  }
-
-  /** 获取模板主题（工具/编排层使用） */
-  async getTemplateTheme(templateId: string) {
-    return this.templateManager.getTheme(templateId);
-  }
-
-  /** 获取模板完整记录（工具/编排层使用） */
-  async getTemplate(templateId: string) {
-    if (!this.templateManager.getTemplate) {
-      throw new Error('Template manager does not support getTemplate.');
-    }
-    return this.templateManager.getTemplate(templateId);
   }
 }
 

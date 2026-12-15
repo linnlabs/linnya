@@ -194,7 +194,7 @@ const renameValue = ref('');
 const isSubmittingRename = ref(false);
 const isConfirmingRename = ref(false); // 新增：防止重复调用 confirmRename
 
-// More 下拉菜单（与 ProjectListView 一致：按钮锚点定位 + Teleport + 共享过渡）
+// More 下拉菜单：按钮锚点定位 + Teleport + 共享过渡
 const isMoreMenuOpen = ref(false);
 const menuTarget = ref(null);
 const moreButton = ref(null);
@@ -338,7 +338,7 @@ const handleContextMenu = (event) => {
 };
 
 /**
- * More 按钮点击：打开“锚点下拉菜单”（位置/动画与 ProjectListView 一致）
+ * More 按钮点击：打开锚点下拉菜单
  */
 const toggleMoreMenu = (event) => {
     // 避免触发 TreeItem 的单击选择/展开逻辑
@@ -531,7 +531,7 @@ watch(() => treeStore.renameRequestNodeId, (newId) => {
 
 // --- Lifecycle Hooks for Rename Listener ---
 onMounted(() => {
-    // 使用捕获阶段，优先于 TreeItem 的 click 触发关闭逻辑，体验更贴近 ProjectListView
+    // 使用捕获阶段，优先于 TreeItem 的 click 触发关闭逻辑
     document.addEventListener('click', handleClickOutsideForMoreMenu, true);
     // 右键不派发 click；不听 contextmenu 的话，右键别的行会和这个“更多”菜单叠在一起。
     document.addEventListener('contextmenu', handleClickOutsideForMoreMenu, true);
