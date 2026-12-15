@@ -164,6 +164,8 @@ function flushAnnotationLayoutFrame() {
 }
 
 const handleScroll = () => {
+  // 卡片由图标锚点跟随滚动，没有批注列需要避让。切回列时 Host 会在面板挂载后重新布局。
+  if (annotationPresentation.mode.value !== 'column') return;
   isScrolling = true;
   // 中文说明：RenderVirtualizationEngine 自己监听 editor-shell 滚动并决定
   // height-cache / DOM 采样路径。这里不再重复调度 engine，避免同一滚动帧

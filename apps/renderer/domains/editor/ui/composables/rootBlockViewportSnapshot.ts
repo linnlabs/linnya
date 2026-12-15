@@ -198,12 +198,18 @@ export function collectSampledViewportRootBlocks(
   const viewportRect = readSamplingViewportRect(editorRoot, scrollRoot);
   if (!viewportRect) return result;
 
+  // 根块在文档流中纵向排列。同一外壳内的其它采样点只会重复命中这块，
+  // Chromium 每次 elementsFromPoint 却仍会遍历离屏占位。边界和未命中点照常探测。
+  let lastHitRect: DOMRect | undefined;
   for (const point of buildSampleCoordinates(viewportRect, rowStepPx, xFractions)) {
     if (result.length >= maxItems) break;
+    if (lastHitRect && point.x > lastHitRect.left && point.x < lastHitRect.right
+      && point.y > lastHitRect.top && point.y < lastHitRect.bottom) continue;
 
     for (const target of document.elementsFromPoint(point.x, point.y)) {
       const rootBlock = findRootBlockOuterFromElement(target, editorRoot);
       if (!rootBlock) continue;
+      lastHitRect = rootBlock.getBoundingClientRect();
       addRootBlockCandidate(result, seen, rootBlock, maxItems);
       break;
     }

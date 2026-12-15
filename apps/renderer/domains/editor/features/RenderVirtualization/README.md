@@ -79,16 +79,17 @@ Revision、Annotation、toolbar 不能自己监听滚动、全量扫 DOM 或用 
 
 窗口规划由 `renderWindowPlanner.ts` 和 `renderWindowMath.ts` 完成：
 
-- 普通滚动先读取当前视口的单点 DOM anchor，再围绕该 rootBlock 按块数量选窗口。
-- 普通滚动如果 anchor 仍在当前 hydrated 窗口的安全区里，会复用现有窗口，不立刻重新居中，避免每一小段滚动都触发 20+ 个块的 hydrate/dehydrate。
-- 普通滚动如果 anchor 碰到当前窗口安全边界，只按恢复安全余量所需的块数小步平移窗口；不能重新围绕 anchor 居中，否则 5000+ 块连续滚动会周期性触发 50+ 个块的批量 mount/unmount 尖峰。
-- `BlockHeightCache` 不再是窗口事实源；它只负责 placeholder 占位、总高度估算，以及 DOM anchor 缺失时的兜底窗口。
+- 普通滚动以视口单点命中的根块为锚点。锚点到窗口两端通常各留约三分之一窗口。安全区内复用原窗口，移出后平移到能恢复余量的位置，并尽量一次预取 16 块。小窗口按两端余量之间的可用空间缩小批次。窗口变大时先向滚动方向扩展，保留交集，仅提交进出窗口的差集。
+- `BlockHeightCache` 负责占位、总高度估算和 DOM 未命中时的窗口选择。在文首，起点已知，直接取按平均高度计算的窗口容量，避免先扫描全文再把首批已挂载正文截短。离开文首后未命中才按逐块高度定位。
 - 远距离拖动滚动条时，如果输入层确认用户正按住原生滚动条拇指，拖拽期间不提交 hydrate/dehydrate 窗口，只记录 `scrollTop` 并延后到停止后的 `scroll-correction`。原因是 hydrated DOM 与 placeholder 即使高度只差几像素，也会改变整篇 `scrollHeight`，让浏览器把滚动条拇指重新映射到鼠标下方或上方。
-- 非滚动条拖拽的普通滚轮 / 触控板滚动仍使用单点 DOM anchor 选窗口；停止滚动后才用 `scroll-correction` 多点采样当前屏幕真实命中的 `.root-block-outer`。
-- 外部 `editor-scroll` 和停止后的累计漂移纠偏可以 DOM sample；普通原生 scroll 不做多行 DOM sample，只做轻量 anchor。
-- `viewportTracker` 只负责把滚动输入合并成 typed reason；即使是远距离拖动滚动条，也必须交给 Engine 的下一帧刷新，不能在 `scroll` 回调里同步跑 DOM 采样、PM 提交或高度测量。
-- DOM sample 只属于 RenderVirtualization 内部，业务模块不能重复采样。
-- `renderVirtualizationConstants.ts` 集中管理调优参数：overscan 默认约 `1.5` 屏，窗口块数按平均块高动态推导，并用上限保护内存。
+- 普通滚轮和触控板滚动走单点 DOM anchor。纠偏后只抑制累计位移不到半屏的滚动回声，达到半屏就恢复逐帧选窗，避免等到三屏才开始补正文。停稳后仍用 `scroll-correction` 多点采样。
+- `viewportTracker` 只负责把滚动输入合并成 typed reason。即使是远距离跳转，也交给 Engine 在下一帧刷新，不在滚动回调里同步采样、提交事务或测高。
+- 停稳纠偏与外部 `editor-scroll` 的多点采样沿用原有行列顺序和中位块。根块在文档流中纵向排列，落在刚命中的同一外壳内部的采样点可跳过，边界、未命中或超出外壳范围时继续探测。业务模块不能重复采样。
+- `renderVirtualizationConstants.ts` 中，每侧预取取 `0.75` 屏与 `1440px` 的较大值。窗口按视口加两侧预取距离除以平均块高，再留 25% 余量，默认限制在 32–96 块。
+
+调参依据来自 864px 高的混排视口。每屏约 14 块，原先 900px 预取下的窗口约 50 块，16% 的边缘余量只够放下锚点到视口边界的半屏。连续滚动 900px 前需要在这一侧再留约一屏。扩大预取后通常有约 65–70 块，三分之一约 22 块。每次预取约一屏能减少逐块替换引起的相邻样式重算。调参时同时检查连续小步、整屏滚轮、反向和停稳后的可见正文。
+
+占位保留正文定位壳、排版留白和测量高度，省去空壳的选中遮罩、选中色继承与过渡。换窗时浏览器仍会因相邻块间距检查离屏兄弟节点，避免在全局样式中使用通配相邻选择器，防止重算扩展到整棵子树。
 
 高度缓存有两个概念：
 
@@ -118,7 +119,7 @@ CSS 只根据这些外壳属性决定相邻块间隔，不依赖入屏后才存�
 3. 在 DOM sample 路径保持视觉锚点。
 4. 从 plugin state 读回真实 hydrated 集合。
 
-滚动热路径里不要每帧重测整个 hydrated window。提交后只同步测量本次新增 hydrate 的块；header、图片、表格等后续布局变化通过显式 `remeasureHydratedWindow(...)` 或后续刷新回写高度缓存。这样文本块先 paint，滚动条不会被 220 个 `getBoundingClientRect()` 同步读拖住。
+纠偏等需要测高的提交只同步测量本次新增 hydrate 的块。header、图片、表格等后续布局变化通过显式 `remeasureHydratedWindow(...)` 或后续刷新回写高度缓存。
 
 direct-state 首开是例外：前几个 hydrated rootBlock 已经来自初始 plugin state，`file-content-loaded` 刷新时可能没有“本次新增 hydrate”。这时必须测量当前 hydrated window 来 seed `BlockHeightCache`，并立刻把已存在 placeholder 的 `min-height` 同步到新的缓存高度。否则未知 placeholder 会以默认 `120px` 起跑，滚动过程中再塌到真实均值，表现为滚动条回弹、不跟手和自动滚动追逐变化中的 `maxScrollTop`。
 

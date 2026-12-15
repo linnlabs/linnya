@@ -169,50 +169,29 @@ describe('renderWindowMath', () => {
     })
   })
 
-  it('shifts the current hydrated window instead of recentering when the anchor reaches the edge', () => {
-    const blockIds = Array.from({ length: 120 }, (_, index) => `block-${index}`)
-    const { metrics } = buildRootBlockMetrics(blockIds, () => 100)
-    const window = selectVisibleRenderWindow({
+  it.each([76, 23])('滚到窗口边缘 %i 时保留交集并提前覆盖下一屏', (index) => {
+    const blockIds = Array.from({ length: 120 }, (_, i) => `block-${i}`)
+    const currentWindowBlockIds = blockIds.slice(20, 80)
+    const options = {
       blockIds,
-      metrics,
       viewportTop: 0,
-      viewportBottom: 200,
+      viewportBottom: 840,
       overscanPx: 0,
-      maxWindowBlockCount: 60,
-      anchorBlockId: 'block-76',
-      currentWindowBlockIds: blockIds.slice(20, 80),
+      maxWindowBlockCount: currentWindowBlockIds.length,
+      anchorBlockId: blockIds[index],
       allowStableWindowReuse: true,
       preferDomSampling: false,
-    })
+    }
+    const shifted = selectVisibleRenderWindow({ ...options, currentWindowBlockIds })
 
-    expect(window).toEqual({
-      blockIds: blockIds.slice(26, 86),
-      anchorBlockId: 'block-76',
-      source: 'dom-anchor-shift',
-    })
-  })
-
-  it('shifts the current hydrated window backward when the anchor reaches the leading edge', () => {
-    const blockIds = Array.from({ length: 120 }, (_, index) => `block-${index}`)
-    const { metrics } = buildRootBlockMetrics(blockIds, () => 100)
-    const window = selectVisibleRenderWindow({
-      blockIds,
-      metrics,
-      viewportTop: 0,
-      viewportBottom: 200,
-      overscanPx: 0,
-      maxWindowBlockCount: 60,
-      anchorBlockId: 'block-23',
-      currentWindowBlockIds: blockIds.slice(20, 80),
-      allowStableWindowReuse: true,
-      preferDomSampling: false,
-    })
-
-    expect(window).toEqual({
-      blockIds: blockIds.slice(14, 74),
-      anchorBlockId: 'block-23',
-      source: 'dom-anchor-shift',
-    })
+    expect(shifted.source).toBe('dom-anchor-shift')
+    expect(shifted.anchorBlockId).toBe(blockIds[index])
+    expect(shifted.blockIds).toHaveLength(currentWindowBlockIds.length)
+    expect(shifted.blockIds).toContain('block-50')
+    // 混排一屏约 14 块，向任一方向多走一屏都还应在已挂载范围内。
+    expect(shifted.blockIds).toEqual(expect.arrayContaining(blockIds.slice(index - 14, index + 15)))
+    const repeated = selectVisibleRenderWindow({ ...options, currentWindowBlockIds: shifted.blockIds })
+    expect(repeated.source).toBe('dom-anchor-reuse')
   })
 
   it('reuses a window at the document boundary even when the anchor cannot keep trailing headroom', () => {

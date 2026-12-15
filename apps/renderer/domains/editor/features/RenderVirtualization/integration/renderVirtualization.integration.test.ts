@@ -146,6 +146,52 @@ describe('RenderVirtualization integration harness', () => {
     }
   })
 
+  it('停稳后再滚一屏，下一帧只切换窗口两端的块，停下后可见正文仍然完整', () => {
+    const current = createVirtualizationIntegrationHarness({
+      blockCount: 160,
+      clientHeight: 840,
+      maxWindowBlockCount: 48,
+    })
+    harness = current
+    // 模拟一屏 14 段的正文。真实命中位置来自滚动容器，不依赖缓存估高。
+    const blocks = Array.from({ length: 160 }, (_, index) => {
+      const block = document.createElement('div')
+      block.className = 'root-block-outer'
+      block.dataset.id = `block-${index}`
+      current.editorRoot.append(block)
+      return block
+    })
+    const hitTest = (_x: number, y: number) => [blocks[Math.floor((current.scrollRoot.scrollTop + y) / 60)]]
+    Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: hitTest })
+    try {
+      current.setScrollTop(60 * 60)
+      const before = current.engine.refreshNow('scroll-correction').hydratedBlockIds
+      for (const offset of [120, 360, 840]) {
+        current.setScrollTop(60 * 60 + offset)
+        current.scrollRoot.dispatchEvent(new Event('scroll'))
+      }
+      current.flushAllFrames()
+      const moving = current.engine.getSnapshot()
+      const after = moving.hydratedBlockIds
+      expect(moving.reason).toBe('scroll')
+      expect(moving.requestedHydrateBlockIds.length).toBeGreaterThan(0)
+      expect(moving.requestedHydrateBlockIds).toEqual(after.filter(id => !before.includes(id)))
+      expect(moving.requestedDehydrateBlockIds).toEqual(before.filter(id => !after.includes(id)))
+      // 这一屏以及下一小步将露出的段落都要有正文，不能等停止纠偏才补。
+      const visible = Array.from({ length: 14 }, (_, index) => `block-${74 + index}`)
+      expect(after).toEqual(expect.arrayContaining(visible))
+      expect(before).not.toContain('block-92')
+      expect(current.getVirtualizationState().hydratedSet.has('block-92')).toBe(true)
+
+      vi.advanceTimersByTime(SCROLL_SETTLE_CORRECTION_MS + 1)
+      const settled = current.engine.getSnapshot()
+      expect(settled.reason).toBe('scroll-correction')
+      expect(settled.hydratedBlockIds).toEqual(expect.arrayContaining(visible))
+    } finally {
+      Reflect.deleteProperty(document, 'elementsFromPoint')
+    }
+  })
+
   it('keeps hydrated window stable while dragging the native scrollbar and refreshes after release', () => {
     harness = createVirtualizationIntegrationHarness({
       blockCount: 120,

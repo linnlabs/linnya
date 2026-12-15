@@ -6,9 +6,12 @@
  * 作用：为根块提供视觉边界和交互效果
  */
 .root-block-outer {
-  --editor-block-selection-overlay: color-mix(in srgb, var(--color-accent-strong-light) 70%, var(--color-accent));
-
   border-radius: var(--radius-md);
+}
+
+/* 占位只有一个空的定位壳。相邻块替换时不必给数千个空壳计算并继承选中颜色。 */
+.root-block-outer:not(.root-block-virtual-placeholder) {
+  --editor-block-selection-overlay: color-mix(in srgb, var(--color-accent-strong-light) 70%, var(--color-accent));
 }
 
 /*
@@ -16,12 +19,18 @@
  * 中文说明：placeholder NodeView 不暴露 contentDOM，只负责保留离屏块的高度与 id。
  */
 .root-block-outer.root-block-virtual-placeholder {
-  contain: layout style paint;
+  /* 换窗由 ProseMirror 重建节点，空壳自身没有视觉状态需要过渡。 */
+  transition: none;
 }
 
 .root-block-outer.root-block-virtual-placeholder .root-block {
   /* 高度由外壳独占；子层再次继承会把块前 padding 重复计入占位高度。 */
   transition: none;
+}
+
+.root-block-virtual-placeholder > .root-block::after {
+  /* 保留批注依赖的正文定位壳，省去零高度的选中遮罩及其命中测试。 */
+  content: none;
 }
 
 .block-revision-indicator-row {
