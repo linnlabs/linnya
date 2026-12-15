@@ -2,9 +2,12 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LINNYA_CLI_EXIT, type ConversationControlClient } from '../definitions/cli';
 import { exitCodeForError } from '../functions/projectCliError';
+import { ConversationControlCommandRequestSchema } from '@app/schemas';
+import { createHttpConversationControlClient } from '../adapters/httpConversationControlClient';
+import { createClient as clientFixture } from './conversationClient.fixture';
 import { executeToolCall } from './executeToolCall';
 
 const imageBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
@@ -78,11 +81,7 @@ describe('executeToolCall', () => {
   it('工具结果带图片时读取已复核的原件，写成本地文件并在输出里给出路径', async () => {
     const reads: unknown[] = [];
     const result = await executeToolCall({
-      client: {
-        descriptor: {} as ConversationControlClient['descriptor'],
-        handshake: { limits: { min_watch_interval_ms: 1, max_watch_timeout_ms: 60_000 } },
-        execute: createClient(reads),
-      } as unknown as ConversationControlClient,
+      client: clientFixture(createClient(reads)),
       request: {
         schema_version: 1, command: 'tools', action: 'call', tool_name: 'read_file', project_id: 'project-1',
         args: { locator: 'file:///tmp/report.pdf', view: 'page_image', pages: '1' },
@@ -158,11 +157,7 @@ describe('executeToolCall：plugin_cli 的产物换成本机路径', () => {
       };
 
       const result = await executeToolCall({
-        client: {
-          descriptor: {} as ConversationControlClient['descriptor'],
-          handshake: { limits: { min_watch_interval_ms: 1, max_watch_timeout_ms: 60_000 } },
-          execute,
-        } as unknown as ConversationControlClient,
+        client: clientFixture(execute),
         request: {
           schema_version: 1, command: 'tools', action: 'call', tool_name: 'plugin_cli', project_id: 'project-1',
           args: { plugin_id: 'slides', argv: ['export', '--presentation', 'deck-1'] },
@@ -234,11 +229,7 @@ describe('executeToolCall：plugin_cli 的产物换成本机路径', () => {
       };
 
       const result = await executeToolCall({
-        client: {
-          descriptor: {} as ConversationControlClient['descriptor'],
-          handshake: { limits: { min_watch_interval_ms: 1, max_watch_timeout_ms: 60_000 } },
-          execute,
-        } as unknown as ConversationControlClient,
+        client: clientFixture(execute),
         request: {
           schema_version: 1, command: 'tools', action: 'call', tool_name: 'core_cli', project_id: 'project-1',
           args: { argv: ['diff', 'workspace:/notes.md', '--out'] },
@@ -290,11 +281,7 @@ describe('executeToolCall：运行没有正常完成', () => {
       throw new Error(`unexpected command ${request.command}`);
     };
     return executeToolCall({
-      client: {
-        descriptor: {} as ConversationControlClient['descriptor'],
-        handshake: { limits: { min_watch_interval_ms: 1, max_watch_timeout_ms: 60_000 } },
-        execute,
-      } as unknown as ConversationControlClient,
+      client: clientFixture(execute),
       request: {
         schema_version: 1, command: 'tools', action: 'call', tool_name: 'plugin_cli', project_id: 'project-1',
         args: { plugin_id: 'canvas', argv: ['--help'] },
@@ -331,5 +318,60 @@ describe('executeToolCall：运行没有正常完成', () => {
       error: { code: 'TOOL_CRASHED', message: 'tool node crashed', recoverable: false },
     })).rejects.toMatchObject({ code: 'internal_error', message: 'tool node crashed', retryable: false });
     expect(exitCodeForError('internal_error')).toBe(LINNYA_CLI_EXIT.internal);
+  });
+});
+
+describe('已接纳工具的 HTTP 查询', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  async function call(scenario: 'slow' | 'exit' | 'deadline', calls: string[]) {
+    const fixture = clientFixture(createClient([]));
+    const client = await createHttpConversationControlClient({
+      descriptor: fixture.descriptor,
+      requestTimeoutMs: 100,
+      fetchImplementation: async (url, init) => {
+        if (String(url).endsWith('/handshake')) return Response.json(fixture.handshake);
+        const request = ConversationControlCommandRequestSchema.parse(JSON.parse(String(init?.body)));
+        const first = !calls.includes(request.command);
+        calls.push(request.command);
+        if (request.command === 'status' && scenario === 'exit') throw new Error('ECONNREFUSED');
+        if ((request.command === 'status' || request.command === 'messages') && first) {
+          return new Promise<Response>((_, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+          });
+        }
+        return Response.json(await fixture.execute(request));
+      },
+    });
+    return executeToolCall({
+      client, intervalMs: 10, timeoutMs: scenario === 'deadline' ? 150 : 1000,
+      request: { schema_version: 1, command: 'tools', action: 'call', tool_name: 'read_file',
+        project_id: 'project-1', args: {} },
+      saveAttachment: async () => 'saved',
+    });
+  }
+
+  it('状态和结果各超时一次后仍能取到同一次执行的结果，不重发工具', async () => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    const result = expect(call('slow', calls)).resolves.toMatchObject({ ok: true, run_id: 'run-1' });
+    await vi.advanceTimersByTimeAsync(250);
+    await result;
+    expect(calls).toEqual(['tools', 'status', 'status', 'messages', 'messages', 'tools']);
+  });
+
+  it('应用退出后立即报告连接断开', async () => {
+    const calls: string[] = [];
+    await expect(call('exit', calls)).rejects.toMatchObject({ code: 'stale_connection' });
+    expect(calls).toEqual(['tools', 'status']);
+  });
+
+  it('状态和消息共用总时限，最后一次请求只等剩余时间', async () => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    const result = expect(call('deadline', calls)).rejects.toMatchObject({ code: 'result_unavailable' });
+    await vi.advanceTimersByTimeAsync(150);
+    await result;
+    expect(calls).toEqual(['tools', 'status', 'status', 'messages']);
   });
 });

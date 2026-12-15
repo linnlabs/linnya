@@ -16,6 +16,7 @@ import {
   collectConversationFileLocators,
   type ConversationFileCandidate,
 } from '../functions/collectConversationFileLocators';
+import { pollConversation } from './pollConversation';
 import { watchConversationStatus } from './watchConversationStatus';
 
 interface ExecuteToolCallOptions {
@@ -121,7 +122,7 @@ export async function executeToolCall(options: ExecuteToolCallOptions) {
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? (durationMs => new Promise(resolve => setTimeout(resolve, durationMs)));
   const startedAt = now();
-  const accepted = await options.client.execute(options.request);
+  const accepted = await options.client.execute(options.request, { remainingMs: options.timeoutMs });
   if (accepted.command !== 'tools' || accepted.action !== 'call') {
     throw new LinnyaCliError(
       'protocol_incompatible',
@@ -141,6 +142,7 @@ export async function executeToolCall(options: ExecuteToolCallOptions) {
     },
     intervalMs: options.intervalMs,
     timeoutMs: options.timeoutMs,
+    startedAt,
     writeFrame: () => undefined,
     now,
     sleep,
@@ -164,14 +166,20 @@ export async function executeToolCall(options: ExecuteToolCallOptions) {
     );
   }
 
-  while (true) {
-    const response = await options.client.execute({
+  for await (const response of pollConversation({
+    client: options.client,
+    intervalMs: options.intervalMs,
+    deadline: startedAt + options.timeoutMs,
+    now,
+    sleep,
+    request: {
       schema_version: CONVERSATION_CONTROL_SCHEMA_VERSION,
       command: 'messages',
       conversation_id: accepted.receipt.conversation_id,
       window: 'tail',
       limit: 200,
-    });
+    },
+  })) {
     if (response.command !== 'messages') {
       throw new LinnyaCliError(
         'protocol_incompatible',
@@ -225,14 +233,11 @@ export async function executeToolCall(options: ExecuteToolCallOptions) {
         );
       }
     }
-    if (now() - startedAt >= options.timeoutMs) {
-      throw new LinnyaCliError(
-        'result_unavailable',
-        `Tool result projection timed out after ${options.timeoutMs}ms`,
-        true,
-        'tools',
-      );
-    }
-    await sleep(options.intervalMs);
   }
+  throw new LinnyaCliError(
+    'result_unavailable',
+    `Tool result projection timed out after ${options.timeoutMs}ms`,
+    true,
+    'tools',
+  );
 }

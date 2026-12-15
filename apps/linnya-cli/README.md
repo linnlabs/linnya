@@ -331,8 +331,7 @@ Shell 审批与 `respond --approve` 无关。`status` 和 `status --watch` 返�
 与 `stop --timeout`
 分别控制恢复接纳和停止结算等待。stop 未传 run 时先选择并固定一个活跃 foreground
 root
-run；网络响应丢失最多重试一次，始终使用同一 run、共用等待预算。重查已终止 run 会返回其真实终态，不会误停同会话的新 run。只有 exact
-stop 自动重试；send/respond/resume/approval-reply 不盲重试。resume 的 fence 在首次接纳后即失效，响应丢失时应先用 exact
+run；网络响应丢失最多重试一次，始终使用同一 run、共用等待预算。重查已终止 run 会返回其真实终态，不会误停同会话的新 run。`status --watch` 与 `tools call` 的状态和消息查询在单次响应超时后继续轮询，直到总时限。工具接纳、状态和结果共用同一时限。应用断开时立即报错。写请求中只有指定运行的 stop 自动重试，工具调用本身不会重发。resume 的 fence 在首次接纳后即失效，响应丢失时应先用 exact
 status 确认新的 execution，不能重复发送或自动推进。超时仅表示结果尚未确认，不代表 App 没有执行；错误会给出精确重查命令。watch 超时也不会停止后端运行。
 
 CLI 与 Host 的控制协议版本以 [`CONVERSATION_CONTROL_PROTOCOL_VERSION`](../../packages/schemas/src/conversation-control/protocol.ts) 为准。
