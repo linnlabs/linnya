@@ -58,6 +58,16 @@ export const BASE_RATING_MAX_RANGE = { min: 3, max: 10, default: 5 } as const;
  * 已经存了 digits: 1 的布局照常能读。最多 10 位，再长的号码人已经读不过来。
  */
 export const BASE_AUTONUMBER_DIGITS_RANGE = { min: 1, max: 10 } as const;
+/**
+ * 数字、货币、百分比的小数位。合同、两处设置框的选项和命令行说明都读这一处。
+ * 上限沿用合同一直接受的 20（命令行早就能写到 20），收窄会让已存的表读不出来。
+ */
+export const BASE_DECIMAL_PLACES_RANGE = { min: 0, max: 20 } as const;
+/** 小数位的选项：从范围逐一列出，两处设置框共用，不各写一份。 */
+export const BASE_DECIMAL_PLACE_CHOICES: readonly number[] = Array.from(
+  { length: BASE_DECIMAL_PLACES_RANGE.max - BASE_DECIMAL_PLACES_RANGE.min + 1 },
+  (_, i) => BASE_DECIMAL_PLACES_RANGE.min + i
+);
 /** 数字前后缀与自动编号前缀的最长字数；合同校验、设置框输入上限和命令行说明都读这一处。 */
 export const BASE_AFFIX_MAX_LENGTH = 40;
 /** 各列类型能用哪些键见 BASE_COLUMN_FORMAT_KEYS。 */

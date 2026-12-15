@@ -64,7 +64,7 @@ const SAMPLE_DAY_LATER = '2026-12-17';
 const SAMPLE_MOMENT = new Date(2026, 11, 14, 14, 30);
 /** 数字列菜单里直接列出的小数位；其余位数在“更多格式…”里设。 */
 const NUMBER_MENU_DECIMALS = [0, 1, 2] as const;
-/** 货币、百分比的小数位与编辑列对话框给的范围相同。 */
+/** 货币、百分比在菜单里直接列出的小数位；菜单只放常用几档，当前值不在其中时补上，其余位数在编辑列对话框里设（范围见 BASE_DECIMAL_PLACES_RANGE）。 */
 const DISPLAY_DECIMALS = [0, 1, 2, 3, 4] as const;
 
 function settingsOf(column: BaseGridColumn): BaseColumnFormat {

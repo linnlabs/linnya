@@ -9,6 +9,7 @@ import {
   BASE_AFFIX_MAX_LENGTH,
   BASE_AUTONUMBER_DIGITS_RANGE,
   BASE_CURRENCY_CODES,
+  BASE_DECIMAL_PLACE_CHOICES,
   BASE_RATING_MAX_RANGE,
   type BaseColumnFormat,
   type BaseCurrencyCode,
@@ -81,7 +82,7 @@ const decimalOptions = computed<readonly CustomSelectOption<string>[]>(() => [
   ...(props.type === 'percent'
     ? [{ value: AUTO, text: tGrid('base.grid.column.format.decimalAuto') }]
     : []),
-  ...[0, 1, 2, 3, 4].map(n => ({ value: String(n), text: String(n) })),
+  ...BASE_DECIMAL_PLACE_CHOICES.map(n => ({ value: String(n), text: String(n) })),
 ]);
 
 const decimalValue = computed(() => {

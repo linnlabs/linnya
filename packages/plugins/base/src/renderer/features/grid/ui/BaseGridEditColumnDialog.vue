@@ -12,6 +12,8 @@ import {
 import {
   BASE_AFFIX_MAX_LENGTH,
   BASE_CHOICE_DISPLAYS,
+  BASE_DECIMAL_PLACE_CHOICES,
+  BASE_DECIMAL_PLACES_RANGE,
   type BaseChoiceDisplay,
   type BaseColumnFormat,
   type BaseColumnTypeId,
@@ -140,13 +142,7 @@ const typeGroups = computed(() =>
 
 const decimalOptions = computed<readonly CustomSelectOption<string>[]>(() => [
   { value: 'auto', text: tGrid('base.grid.column.format.decimalAuto') },
-  { value: '0', text: '0' },
-  { value: '1', text: '1' },
-  { value: '2', text: '2' },
-  { value: '3', text: '3' },
-  { value: '4', text: '4' },
-  { value: '6', text: '6' },
-  { value: '8', text: '8' },
+  ...BASE_DECIMAL_PLACE_CHOICES.map(n => ({ value: String(n), text: String(n) })),
 ]);
 
 const selectedDecimalValue = computed<string>(() =>
@@ -214,7 +210,7 @@ function handleDecimalChange(raw: string): void {
     return;
   }
   const parsed = Number.parseInt(raw, 10);
-  if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 20) {
+  if (Number.isInteger(parsed) && parsed >= BASE_DECIMAL_PLACES_RANGE.min && parsed <= BASE_DECIMAL_PLACES_RANGE.max) {
     emit('update:draft', { decimalPlaces: parsed });
   }
 }

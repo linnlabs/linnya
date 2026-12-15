@@ -12,6 +12,7 @@ import {
 import {
   BASE_AFFIX_MAX_LENGTH,
   BASE_AUTONUMBER_DIGITS_RANGE,
+  BASE_DECIMAL_PLACES_RANGE,
   BASE_CHOICE_DISPLAYS,
   BASE_COLOR_DISPLAYS,
   BASE_COLUMN_ROLES,
@@ -57,7 +58,11 @@ export const confirmation = z.object({
 });
 export const columnFormat = z.strictObject({
   multiline: z.boolean().optional(),
-  decimalPlaces: z.int().min(0).max(20).optional(),
+  decimalPlaces: z
+    .int()
+    .min(BASE_DECIMAL_PLACES_RANGE.min)
+    .max(BASE_DECIMAL_PLACES_RANGE.max)
+    .optional(),
   useGrouping: z.boolean().optional(),
   prefix: z.string().max(BASE_AFFIX_MAX_LENGTH).optional(),
   suffix: z.string().max(BASE_AFFIX_MAX_LENGTH).optional(),
