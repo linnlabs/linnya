@@ -36,4 +36,17 @@ describe('选区属性工具条的可见边界', () => {
     }
     expect(resolveElementPropertyToolbarPosition({ selection: { left: 610, top: 100, width: 100, height: 50 }, viewport }, surface)).toBeNull();
   });
+
+  it('选区比可视区高且顶部滚出时，浮条停在命令条下方而不是被夹到顶边', () => {
+    const reservedTop = 56;
+    for (const selection of [
+      { left: 100, top: -900, width: 400, height: 2000 },
+      { left: 100, top: -200, width: 400, height: 230 },
+    ]) {
+      const position = resolveElementPropertyToolbarPosition({ selection, viewport, reservedTop }, surface);
+      expect(position?.top).toBeGreaterThanOrEqual(reservedTop);
+      expect((position?.top ?? 0) + surface.height).toBeLessThanOrEqual(viewport.height);
+    }
+  });
 });
+
