@@ -20,7 +20,7 @@
 
 节点沿用官方 `inlineMath` / `blockMath`，公式属性为 `latex`。行内样式包括 underline、highlight、textStyle（仅 color）、subscript、superscript；不开放字体或字号属性。JSON 准入同时检查未知属性、公式/颜色值类型与 ProseMirror 内容结构。
 
-粗体、斜体、删除线与其他行内样式一样，等相邻内容、代码和链接展开后再决定分隔符。读取与写出共用 [Foundation 的 Markdown 邻接判断](../foundation/README.md#已有能力)。优先写星号和双波浪线，只有符号无法配对时才使用成对行内标签 `strong`、`em`、`del`，不改动正文字符。
+粗体、斜体、删除线与其他行内样式一样，等相邻内容、代码和链接展开后再决定分隔符。交叉选区从内向外闭合，仍延续的样式在下一段重开。读取与写出共用 [Foundation 的 Markdown 邻接判断](../foundation/README.md#已有能力)。优先写星号和双波浪线，只有符号无法配对时才使用成对行内标签 `strong`、`em`、`del`，不改动正文字符。
 
 Markdown 使用 `++下划线++`、`==高亮==`、`~下标~`、`^上标^`、`$行内公式$` 与独立 `$$` 公式块。颜色使用官方 shortcode 形式 `[textStyle color="%23C00"]正文[/textStyle]` / `[highlight color="yellow"]正文[/highlight]`，属性值按 URI 编码转义；没有颜色的 highlight 仍优先输出 `==正文==`。这些 handlers 不经过 HTML/DOMParser，因此 Node 与 Renderer 解析一致。块公式 `$$` 仅在行首触发，行内公式与自定义标记（`++`、`==`、`~`、`^`）的读取与写出在 `portableInlineSyntax` 中共用同一份边界函数：读取侧拒绝紧邻敏感字符、首尾空白、内部冲突分隔符与未闭合反引号，避免把行内 `` `$$` ``、`C++`、`===`、`$merge/$patch` 或 semver `^12.0.0` 误拆成公式/样式；写出侧在段落、标题、表格单元格、列表项与任务项共享同一路径，短写法满足边界时继续输出短写法，不满足时仅回退到已有显式形态（`[inlineMath latex="…"]`、`[highlight]…[/highlight]`、`<u>`、`<sup>`、`<sub>`），保证编辑器创建出的任意格式往返不丢失且普通文档不退化。公式里的 `\$` 保留为 TeX 转义，不误当结束符。
 

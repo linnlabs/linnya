@@ -5,6 +5,8 @@ function canFollowDelimiter(before: string, delimiter: string, first: string): b
   const run = before.slice(-4).match(/(?<![\\*])\*{1,3}$|(?<![\\~])~~$/u)?.[0];
   if (!run) return true;
   if (run === delimiter) return false;
+  // 交叉选区的内层在外层结束后继续。三个闭星号再紧接开星号，会把两个起点不同的范围配错。
+  if (run === '***' && delimiter !== '~~') return false;
   const previous = before.slice(0, -run.length);
   // GFM 的星号与波浪线紧贴时，不能依赖另一种分隔符充当外侧标点。
   const joint = markdownEmphasisFlanking(previous, first);

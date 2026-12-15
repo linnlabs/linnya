@@ -390,31 +390,23 @@ export function resolveInlineSentinels(
       stack.push({ mark: item.mark, chunks: [] });
       continue;
     }
-    const top = stack[stack.length - 1];
-    if (top.mark === item.mark && stack.length > 1) {
-      stack.pop();
-      const parent = stack[stack.length - 1];
-      const body = top.chunks.join('');
-      const before = readPreviousChunk(parent.chunks);
-      const nextItem = items[index + 1];
-      const after = nextItem?.kind === 'text' ? nextItem.value : '';
-      parent.chunks.push(wrapGuardedMark(item.mark, body, before, after));
-    } else {
-      // 理论上 @tiptap/markdown 始终按 LIFO 闭合；极端异常交叉时回退为显式闭合，不泄露哨兵。
-      let matchIndex = -1;
-      for (let stackIndex = stack.length - 1; stackIndex > 0; stackIndex -= 1) {
-        if (stack[stackIndex].mark === item.mark) {
-          matchIndex = stackIndex;
-          break;
-        }
+    // 跨过链接的交叉选区可能按「开斜、开粗、闭斜、闭粗」到达。
+    // 先从内向外闭合，再重开仍延续的标记，避免把重叠部分及后文的样式一起丢掉。
+    let closing = stack.length - 1;
+    while (closing > 0 && stack[closing].mark !== item.mark) closing--;
+    if (!closing) continue;
+    const nextItem = items[index + 1];
+    for (let depth = stack.length - 1; depth >= closing; depth--) {
+      const frame = stack[depth];
+      const parent = stack[depth - 1];
+      const body = frame.chunks.join('');
+      const after = depth === closing && nextItem?.kind === 'text' ? nextItem.value : '';
+      if (frame.mark && body) {
+        parent.chunks.push(wrapGuardedMark(frame.mark, body, readPreviousChunk(parent.chunks), after));
       }
-      if (matchIndex > 0) {
-        const innerTail = stack.splice(matchIndex);
-        const target = innerTail[0];
-        const body = innerTail.map(frame => frame.chunks.join('')).join('');
-        stack[stack.length - 1].chunks.push(wrapExplicitGuardedMark(target.mark ?? item.mark, body));
-      }
+      frame.chunks.length = 0;
     }
+    stack.splice(closing, 1);
   }
 
   while (stack.length > 1) {

@@ -24,6 +24,14 @@ describe('便携正文的中日韩强调范围', () => {
     expect(parseMarkdownDocument(written)).toEqual(parsed);
   });
 
+  it('交叉强调延伸到链接之后，重叠部分和后文均保留各自的样式', () => {
+    const source = '*甲**乙[丙](url)***<strong>丁</strong>';
+    const parsed = parseMarkdownDocument(source);
+    const written = serializeMarkdownDocument(parsed);
+    expect(parseMarkdownDocument(written)).toEqual(parsed);
+    expect(written).toBe(source);
+  });
+
   it('单波浪保持下标，双波浪只划去选中的旧值', () => {
     const source = 'H~2~O、~单波浪：~后文、~~旧价：~~新价';
     const doc = assertMarkdownDocument(parseMarkdownDocument(source), schema);
