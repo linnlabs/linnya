@@ -2,27 +2,27 @@
   <section class="template-list">
     <header class="template-list-header">
       <h2 class="template-list-title">
-        模板
+        {{ message('slides.templates.title') }}
       </h2>
       <span class="template-list-count">{{ templates.length }}</span>
     </header>
 
     <SlidesStatusState
       v-if="loading"
-      title="正在加载模板"
+      :title="message('slides.templates.loading')"
       tone="loading"
     />
     <SlidesStatusState
       v-else-if="error"
       :title="error"
-      action-label="重试"
+      :action-label="message('slides.templates.retry')"
       tone="error"
       @action="loadTemplates"
     />
     <SlidesStatusState
       v-else-if="templates.length === 0"
-      title="暂无模板"
-      description="可以通过导入 PPTX 模板逐步丰富模板库"
+      :title="message('slides.templates.empty')"
+      :description="message('slides.templates.emptyDescription')"
     />
 
     <div
@@ -48,7 +48,7 @@
             {{ template.description }}
           </p>
           <p class="template-card-meta">
-            创建于 {{ formatDate(template.createdAt) }} · 使用 {{ template.usageCount }} 次
+            {{ message('slides.templates.meta', { date: formatDate(template.createdAt), count: template.usageCount }) }}
           </p>
         </div>
       </article>
@@ -62,6 +62,12 @@ import type { TemplateSummary } from '../../types/api';
 import { slidesApi } from '../../services/slidesApi';
 import SlidesStatusState from '../shared/SlidesStatusState.vue';
 import { DocumentIcon } from '@linnya/renderer-ui/icons';
+import { useLocalization, type MessageParams } from '@app/localization';
+import { TEMPLATE_LIST_FALLBACKS } from '../definitions/templateListMessages';
+
+const localization = useLocalization();
+const message = (key: keyof typeof TEMPLATE_LIST_FALLBACKS, params?: MessageParams): string =>
+  localization.message(key, TEMPLATE_LIST_FALLBACKS[key], params);
 
 const templates = ref<TemplateSummary[]>([]);
 const loading = ref(false);
@@ -75,7 +81,7 @@ async function loadTemplates() {
     templates.value = await slidesApi.listTemplates();
   } catch (cause) {
     console.error('[TemplateList] 模板加载失败:', cause);
-    error.value = cause instanceof Error ? cause.message : '加载模板失败';
+    error.value = cause instanceof Error ? cause.message : message('slides.templates.loadFailed');
     templates.value = [];
   } finally {
     loading.value = false;
@@ -84,10 +90,10 @@ async function loadTemplates() {
 
 function formatDate(timestamp: number): string {
   if (!timestamp) {
-    return '未知时间';
+    return message('slides.templates.unknownTime');
   }
 
-  return new Date(timestamp).toLocaleDateString('zh-CN', {
+  return new Date(timestamp).toLocaleDateString(localization.currentLocale.value, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',

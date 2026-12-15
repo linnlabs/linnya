@@ -17,7 +17,7 @@
         <span v-else class="presentation-name" :title="resultAction.title">
           <MiddleTruncateText :text="resultAction.title" />
         </span>
-        <span>。</span>
+        <span>{{ slidesToolCardMessage('slides.tool.export.period') }}</span>
       </div>
 
       <div v-if="summaryLines.length > 0" class="summary-list">
@@ -29,7 +29,7 @@
     </div>
 
     <div v-else-if="presentation.status === 'error'" class="error-state">
-      <span>PPT 工具执行失败</span>
+      <span>{{ slidesToolCardMessage('slides.tool.export.failed') }}</span>
     </div>
   </div>
 </template>
@@ -41,6 +41,7 @@ import { computed } from 'vue';
 import { getWorkspaceNavigationPort } from '@plugin/renderer/workspaceNavigation';
 import type { ToolCardPresentation } from '@linnya/plugin-host-contract/renderer/toolUi';
 import type { SlidesExportPresentationData } from '../definitions/slidesToolPresentation';
+import { useSlidesToolCardLocalization } from '../ui/useSlidesToolCardLocalization';
 
 interface ResultAction {
   verb: string;
@@ -54,25 +55,28 @@ const props = defineProps<{
 }>();
 
 const navigation = getWorkspaceNavigationPort();
+const { slidesToolCardMessage } = useSlidesToolCardLocalization();
 
 const presentationId = computed(() => props.presentation.data.presentationId ?? undefined);
 const resultAction = computed<ResultAction | null>(() => {
   const title = props.presentation.data.fileName;
   if (!title) return null;
   return {
-    verb: '已导出',
+    verb: slidesToolCardMessage('slides.tool.export.done'),
     title,
     canOpen: !!presentationId.value,
   };
 });
 const summaryLines = computed(() => {
   const sizeBytes = props.presentation.data.sizeBytes;
-  return sizeBytes === null ? [] : [`文件大小：${Math.round(sizeBytes / 1024)} KB`];
+  return sizeBytes === null ? [] : [slidesToolCardMessage('slides.tool.export.fileSize', {
+    size: Math.round(sizeBytes / 1024),
+  })];
 });
 
 const loadingText = computed(() => {
   if (props.presentation.status !== 'loading') return '';
-  return '正在处理演示文稿...';
+  return slidesToolCardMessage('slides.tool.export.loading');
 });
 
 function openPresentation() {

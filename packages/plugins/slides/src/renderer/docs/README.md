@@ -198,6 +198,9 @@ renderer 不接收 PPTX 或 ZIP bytes，也不读取保存路径。菜单顺序�
 - Slides 工具卡的标题、按钮、状态、placeholder、校验和无障碍文案统一归
   `tool-cards/definitions/slidesToolCardMessageCatalog.ts`，Vue 通过当前 feature 的 localization hook
   解析；`zh-CN` 与 `en-US` key 必须成对完整，禁止把固定中文重新写回组件。
+- 其他界面文字（页面状态、弹窗、浮层、菜单、报错和无障碍名称）同样走文案表：各 feature 在自己的 `definitions/`
+  定义，统一登记到 `ports/slidesMessageCatalogs.ts`。每张表的 owner 必须全局唯一，同名 owner 会互相整张覆盖。
+  发给 Agent 并随会话持久化的文本不属于界面文案，不按界面语言切换。
 - 新增 store 状态前先判断是否能从已有 deck/render/session 状态派生；避免重复存储造成不同步。
 - 新增 RenderNode 或视觉字段时，必须先扩 shared render schema 和后端 mapper，再接 `konvaPreview` builder。
 - 背景、形状填充与描边统一消费 [`../../../docs/visual-paint-contract.md`](../../../docs/visual-paint-contract.md) 的 Paint；主预览、缩略图和 hidden raster 禁止分叉渐变规则。

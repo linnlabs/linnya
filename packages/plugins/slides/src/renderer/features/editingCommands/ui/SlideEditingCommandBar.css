@@ -1,7 +1,6 @@
-/* 舞台顶部居中的文稿命令条（表面来自 renderer-ui CommandBar）：浮动表面，不进入布局，幻灯片位置不随它变化。下沿 48px 与 SLIDE_STAGE_COMMAND_BAR_BOTTOM 一致。 */
+/* 舞台顶部居中的文稿命令条（表面来自 renderer-ui CommandBar）：浮动表面，不进入布局，幻灯片位置不随它变化。上沿与高度由组件按 shared/constants 的命令条几何绑定。 */
 .slides-editing-command-bar {
   position: absolute;
-  top: 12px;
   left: 50%;
   z-index: 10;
   transform: translateX(-50%);

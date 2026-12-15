@@ -1,4 +1,4 @@
-import { readInsertedObjects, type SlidesInsertedObject } from '@plugin/slides/shared/authoringEditing';
+import { isManualTranslationOnGrid, quantizeManualTranslation, readInsertedObjects, type SlidesInsertedObject } from '@plugin/slides/shared/authoringEditing';
 import type { SlidesManualEditSourceOperation } from '../definitions/manualEditSourceOperation.js';
 import { SLIDES_TEXT_STYLE_FIELDS, readSlidesTextStylePatch, patchWholeTextContent, isEditableTextContent } from '@plugin/slides/shared/authoringEditing';
 import type ts from 'typescript';
@@ -8,6 +8,7 @@ import {
   type SlidesManualEdits,
   type SlidesManualSlideEdits,
   type SlidesManualTargetEdit,
+  type SlidesManualTranslation,
 } from '@plugin/slides/shared';
 import {
   getSlidesTypeScriptRuntime,
@@ -260,10 +261,9 @@ function applyTargetOperation(
   }
 
   if (operation.op === 'set_visual_size') {
-    const translation = operation.translationDelta ? {
-      dx: (existing && 'translation' in existing ? existing.translation?.dx ?? 0 : 0) + operation.translationDelta.dx,
-      dy: (existing && 'translation' in existing ? existing.translation?.dy ?? 0 : 0) + operation.translationDelta.dy,
-    } : undefined;
+    const translation = operation.translationDelta
+      ? addTranslation(existing && 'translation' in existing ? existing.translation : undefined, operation.translationDelta)
+      : undefined;
 
     if (operation.targetKind === 'shape') {
       const shape = existing?.kind === 'shape' ? existing : undefined;
@@ -289,10 +289,7 @@ function applyTargetOperation(
     ? existing.translation
     : undefined;
   const translation = operation.op === 'translate_by'
-    ? {
-        dx: (previousTranslation?.dx ?? 0) + operation.delta.dx,
-        dy: (previousTranslation?.dy ?? 0) + operation.delta.dy,
-      }
+    ? addTranslation(previousTranslation, operation.delta)
     : operation.translation;
   if (operation.targetKind === 'text') {
     return {
@@ -327,6 +324,19 @@ function applyTargetOperation(
     };
   }
   return { kind: operation.targetKind, editKey: operation.target.editKey, translation };
+}
+
+/**
+ * 两个格点位移相加只会带出二进制尾数，回到格点是纯去噪；非格点位移保留原值，
+ * 否则连续微移会逐步累积舍入误差。
+ */
+function addTranslation(
+  previous: SlidesManualTranslation | undefined,
+  delta: SlidesManualTranslation,
+): SlidesManualTranslation {
+  const sum = { dx: (previous?.dx ?? 0) + delta.dx, dy: (previous?.dy ?? 0) + delta.dy };
+  const onGrid = isManualTranslationOnGrid(delta) && (!previous || isManualTranslationOnGrid(previous));
+  return onGrid ? quantizeManualTranslation(sum) : sum;
 }
 
 function assertExistingKind(

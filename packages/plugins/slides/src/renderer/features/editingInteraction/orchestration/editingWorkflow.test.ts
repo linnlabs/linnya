@@ -70,7 +70,13 @@ function createWorkflow(message: ManualEditQueuePorts['message'] = key => key) {
     item.resolve({ status: 'validation_failed', commandId: item.command.commandId,
       documentId: item.command.documentId, code, message: 'Cannot rewrite source' });
   }
-  return { presentedRevision, present: (revision: number) => { presentedRevision.value = revision; }, ...workflow, commands, submit, refresh, documentId, revision, commit, reject };
+  function failBuild(index: number, code: string): void {
+    const item = commands[index];
+    if (!item) throw new Error(`Missing command ${index}`);
+    item.resolve({ status: 'build_failed', commandId: item.command.commandId, documentId: item.command.documentId,
+      code, message: 'The managed image store is unavailable.', retryable: true });
+  }
+  return { presentedRevision, present: (revision: number) => { presentedRevision.value = revision; }, ...workflow, commands, submit, refresh, documentId, revision, commit, reject, failBuild };
 }
 
 async function flush() { await Promise.resolve(); await nextTick(); await Promise.resolve(); await nextTick(); }
@@ -212,10 +218,32 @@ describe('editing interaction + real submission queue', () => {
     expect(w.presentedRevision.value).toBe(2);
   });
 
+  it('构建持续失败时，把文字改回已保存内容即放弃失败草稿，不再写入，也能离开文稿', async () => {
+    const w = createWorkflow();
+    const session = { documentId: 'deck', type: slidesFileHandler.type };
+    w.text.open(target); w.text.draft.value = '改过的文字'; w.text.requestCommit();
+    await nextTick();
+    w.failBuild(0, 'slides.asset.store_unavailable');
+    await flush();
+    await expect(slidesFileHandler.save?.({ reason: 'view-switch', session })).resolves.toBe(false);
+    expect(w.drafts.textDrafts.map(draft => [draft.content, draft.status])).toEqual([['改过的文字', 'failed']]);
+
+    w.text.open(target);
+    expect(w.text.draft.value).toBe('改过的文字');
+    w.text.draft.value = target.content;
+    expect(w.text.requestCommit()).toBe('closed');
+
+    expect(w.commands).toHaveLength(1);
+    expect(w.drafts.textDrafts).toEqual([]);
+    // 提示“未保存文字已保留”随草稿一起撤下。
+    expect(w.store.errorMessage).toBeNull();
+    await expect(slidesFileHandler.save?.({ reason: 'view-switch', session })).resolves.toBe(true);
+  });
+
   it('保存屏障传播失败，禁止把未提交队列当成已保存', async () => {
     const w = createWorkflow();
     w.text.open(target); w.text.draft.value = 'A'; w.text.requestCommit();
-    const saving = expect(w.queue.flush()).rejects.toThrow('Cannot rewrite source');
+    const saving = expect(w.queue.flush()).rejects.toThrow('slides.manualEditing.error.validationTargetChanged');
     w.reject(0); await saving;
     expect(w.drafts.textDrafts[0]?.status).toBe('failed');
   });
@@ -254,6 +282,46 @@ describe('editing interaction + real submission queue', () => {
     w.documentId.value = 'another';
     expect(w.store.notice).toBeNull();
     expect(w.documentId.value).toBe('another');
+  });
+
+  it('文稿构建持续失败时，失败的插入显示本地化原因，之后仍能通过 Host 保存并切换文稿', async () => {
+    registerMessageCatalogs(MANUAL_EDITING_MESSAGE_CATALOG);
+    useLocalizationStore().setCurrentLocale('zh-CN');
+    const w = createWorkflow(useManualEditingLocalization().manualEditingMessage);
+    const session = { documentId: 'deck', type: slidesFileHandler.type };
+    const ticket = w.queue.enqueue(insert(textObject));
+    await nextTick();
+    // 离开前的保存屏障正好赶上这次失败：这一次如实报告失败，用户能看到原因。
+    const switching = slidesFileHandler.save?.({ reason: 'view-switch', session });
+    w.failBuild(0, 'slides.asset.store_unavailable');
+    await expect(ticket.settled).resolves.toMatchObject({ status: 'failed' });
+    await expect(switching).resolves.toBe(false);
+    expect(w.store.errorMessage).toContain('图片无法读取');
+    expect(w.store.errorMessage).not.toContain('managed image store');
+    // 失败已撤回预览且没有保留文字，再次切稿不能被同一个旧失败一直挡住。
+    await expect(slidesFileHandler.save?.({ reason: 'view-switch', session })).resolves.toBe(true);
+    useLocalizationStore().setCurrentLocale('en-US');
+    w.queue.enqueue(insert(textObject));
+    await nextTick();
+    w.failBuild(1, 'slides.environment.build_executor_busy');
+    await flush();
+    expect(w.store.errorMessage).toContain('build service');
+  });
+
+  it.each([
+    ['zh-CN', 'compose_ambiguous', '请让 AI 整理源码'],
+    ['en-US', 'compose_ambiguous', 'Ask AI to tidy up'],
+    ['en-US', 'operation_invalid', 'Select it again'],
+  ] as const)('校验失败按 %s 界面语言说明原因（%s），不显示后台原文', async (locale, code, expected) => {
+    registerMessageCatalogs(MANUAL_EDITING_MESSAGE_CATALOG);
+    useLocalizationStore().setCurrentLocale(locale);
+    const w = createWorkflow(useManualEditingLocalization().manualEditingMessage);
+    w.queue.enqueue(insert(textObject));
+    await nextTick();
+    w.reject(0, code);
+    await flush();
+    expect(w.store.errorMessage).toContain(expected);
+    expect(w.store.errorMessage).not.toContain('Cannot rewrite source');
   });
 
   it('非静态页面拒绝插入时，排在后面的真实文字草稿仍然阻止切稿', async () => {

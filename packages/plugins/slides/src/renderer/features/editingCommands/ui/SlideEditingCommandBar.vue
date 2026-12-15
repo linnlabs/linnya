@@ -1,6 +1,7 @@
 <template>
   <CommandBar
     class="slides-editing-command-bar"
+    :style="barGeometry"
     :aria-label="message('slides.editingCommands.label')"
     @pointerdown.stop
     @mousedown="preserveCanvasFocus"
@@ -54,9 +55,11 @@ import { preserveCanvasFocus } from '../../editingInteraction';
 import { CommandBar, ToolbarButton, ToolbarGroup } from '@linnya/renderer-ui';
 import { CheckmarkIcon, PasteIcon, RedoIcon, UndoIcon } from '@linnya/renderer-ui/icons';
 import { useLocalization } from '@app/localization';
+import { SLIDE_STAGE_COMMAND_BAR_HEIGHT, SLIDE_STAGE_COMMAND_BAR_TOP } from '../../../shared/constants';
 import { EDITING_COMMAND_MESSAGES, type EditingCommandMessageKey } from '../definitions/editingCommandMessages';
 import { useEditingCommands } from '../ports/editingCommands';
 import { useDelayedSaveStatus } from '../orchestration/useDelayedSaveStatus';
+const barGeometry = { top: `${SLIDE_STAGE_COMMAND_BAR_TOP}px`, height: `${SLIDE_STAGE_COMMAND_BAR_HEIGHT}px` };
 const { canPaste, paste } = useElementClipboard();
 const { canUndo, canRedo, saveStatus, runHistory } = useEditingCommands();
 const shownStatus = useDelayedSaveStatus(saveStatus);

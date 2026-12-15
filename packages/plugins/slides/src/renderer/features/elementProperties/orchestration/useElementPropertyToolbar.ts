@@ -1,7 +1,7 @@
 import { containsWithControlledPopups } from '@linnya/renderer-ui';
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch, type Ref } from 'vue';
-import type { ElementPropertyAnchor, ElementPropertySize } from '../definitions/elementPropertyToolbar';
-import { resolveElementPropertyToolbarPosition } from '../functions/elementPropertyToolbarGeometry';
+import { resolveStageSurfacePosition, type StageSurfaceSize } from '../../../shared/stageSurfacePlacement';
+import type { ElementPropertyAnchor } from '../definitions/elementPropertyToolbar';
 
 /**
  * 仅拥有浮条本身的位置和键盘、指针交接，不读取选择 store，也不消费画布指针。
@@ -13,9 +13,9 @@ export function useElementPropertyToolbar(options: {
   readonly deleteSelected: () => void;
   readonly toolbarElement: Readonly<Ref<HTMLElement | null>>;
 }) {
-  const toolbarSize = shallowRef<ElementPropertySize | null>(null);
+  const toolbarSize = shallowRef<StageSurfaceSize | null>(null);
   const position = computed(() => toolbarSize.value
-    ? resolveElementPropertyToolbarPosition(options.anchor.value, toolbarSize.value)
+    ? resolveStageSurfacePosition(options.anchor.value, toolbarSize.value, 'above')
     : null);
 
   function handoffNumberInput(event: PointerEvent): void {

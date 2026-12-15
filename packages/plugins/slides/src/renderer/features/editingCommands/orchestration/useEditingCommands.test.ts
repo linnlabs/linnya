@@ -9,6 +9,7 @@ import { useSlidesStore } from '../../documentRuntime';
 import { provideManualEditSubmission, useSlidesManualSubmissionStore, type ManualEditSettlement, type ManualEditSubmissionPort } from '../../manualEditing/submission';
 import { createEditingCommands } from './useEditingCommands';
 import { provideEditingCommands, useEditingCommands } from '../ports/editingCommands';
+import { useSlidesEditingInteractionStore } from '../../editingInteraction';
 
 function mountCommands(port: ManualEditSubmissionPort) {
   let commands: ReturnType<typeof useEditingCommands> | undefined;
@@ -47,6 +48,36 @@ describe('useEditingCommands history', () => {
     await running;
     expect(slides.currentSlideIndex).toBe(2);
     expect(manualSelection.revealRequest).toEqual({ targets });
+    unmount();
+  });
+});
+
+describe('useEditingCommands 保存状态', () => {
+  it('非文字修改失败撤回后不再报未保存，撤销仍可用；保留着的失败文字才算未保存', () => {
+    setActivePinia(createPinia());
+    const manual = useSlidesManualSubmissionStore();
+    manual.setHistory({ revisionId: 'v2', undoDepth: 1, redoDepth: 0 });
+    manual.setError('文稿里有图片无法读取，这次修改没有保存。');
+    const { commands, unmount } = mountCommands({
+      enqueue: vi.fn(() => ({ clientOperationId: 'unused', settled: new Promise<ManualEditSettlement>(() => {}) })),
+      flush: vi.fn(async () => {}),
+      refreshPresentation: vi.fn(async () => {}),
+    });
+    expect(commands.saveStatus.value).toBe('slides.editingCommands.saved');
+    expect(commands.canUndo.value).toBe(true);
+
+    useSlidesEditingInteractionStore().setTextDrafts([{
+      sessionId: 'session', clientOperationId: 'text', content: '保留输入', status: 'failed',
+      target: {
+        elementId: 'badge', targetKind: 'shape', authoringRef: { slideKey: 'overview', editKey: 'badge' },
+        content: 'Original', origin: { x: 1, y: 1 }, width: 3, height: 1, rotation: 0,
+        padding: { top: 0, right: 0, bottom: 0, left: 0 }, verticalOffset: 0,
+        fontFamily: 'Arial', fontSizePt: 18, appliedFontScale: 1, fontWeight: 'normal', fontStyle: 'normal',
+        color: '#000000', textAlign: 'left', lineHeight: 1.2, opacity: 1,
+      },
+    }]);
+    expect(commands.saveStatus.value).toBe('slides.editingCommands.failed');
+    expect(commands.canUndo.value).toBe(false);
     unmount();
   });
 });

@@ -13,7 +13,6 @@
   border-left: none;
   border-radius: 6px;
   box-shadow: var(--shadow-md);
-  transform: translateX(-50%);
 }
 
 .source-selection-prompt__icon-mark {
@@ -127,5 +126,5 @@
 .source-selection-prompt-pop-enter-from,
 .source-selection-prompt-pop-leave-to {
   opacity: 0;
-  transform: translateX(-50%) translateY(8px);
+  transform: translateY(8px);
 }

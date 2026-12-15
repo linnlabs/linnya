@@ -28,7 +28,8 @@
 
 .slides-status-state .status-description {
   margin: 0;
-  color: var(--color-text-placeholder);
+  /* 说明写的是下一步怎么做（打开文稿、导入模板），不是可忽略的提示，用次要文字色保证对比度。 */
+  color: var(--color-text-secondary);
   font-size: 12px;
 }
 

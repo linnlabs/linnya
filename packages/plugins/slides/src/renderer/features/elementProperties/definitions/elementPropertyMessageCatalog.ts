@@ -100,7 +100,7 @@ export const ELEMENT_PROPERTY_MESSAGE_FALLBACKS = {
   'slides.elementProperties.selectionCount': '{count} 个对象',
   'slides.elementProperties.size': '尺寸',
   'slides.elementProperties.deleteElement': '删除元素',
-  'slides.elementProperties.sizeHint': '拖动右侧、底部或右下角手柄调整尺寸 · 英寸',
+  'slides.elementProperties.sizeHint': '也可以拖动选框上的手柄调整',
   'slides.elementProperties.mixedColor': '非纯色',
   'slides.elementProperties.colorPlane': '选择饱和度与明度',
   'slides.elementProperties.hue': '色相',
@@ -119,8 +119,8 @@ export const ELEMENT_PROPERTY_MESSAGE_FALLBACKS = {
   'slides.elementProperties.textColor': '文字颜色',
   'slides.elementProperties.fillColor': '填充颜色',
   'slides.elementProperties.customColor': '自定义颜色',
-  'slides.elementProperties.width': '宽',
-  'slides.elementProperties.height': '高',
+  'slides.elementProperties.width': '宽（英寸）',
+  'slides.elementProperties.height': '高（英寸）',
   'slides.elementProperties.deleteFrame': '删除 Frame 及其中所有元素',
 } as const satisfies Readonly<Record<ElementPropertyMessageKey, string>>;
 
@@ -160,7 +160,7 @@ const ELEMENT_PROPERTY_EN_US_MESSAGES = {
   'slides.elementProperties.selectionCount': '{count} objects',
   'slides.elementProperties.size': 'Size',
   'slides.elementProperties.deleteElement': 'Delete element',
-  'slides.elementProperties.sizeHint': 'Drag the right, bottom or bottom-right handle · inches',
+  'slides.elementProperties.sizeHint': 'Or drag the selection handles',
   'slides.elementProperties.mixedColor': 'Non-solid',
   'slides.elementProperties.colorPlane': 'Choose saturation and brightness',
   'slides.elementProperties.hue': 'Hue',
@@ -179,8 +179,8 @@ const ELEMENT_PROPERTY_EN_US_MESSAGES = {
   'slides.elementProperties.textColor': 'Text color',
   'slides.elementProperties.fillColor': 'Fill color',
   'slides.elementProperties.customColor': 'Custom color',
-  'slides.elementProperties.width': 'Width',
-  'slides.elementProperties.height': 'Height',
+  'slides.elementProperties.width': 'Width (in)',
+  'slides.elementProperties.height': 'Height (in)',
   'slides.elementProperties.deleteFrame': 'Delete Frame and all its elements',
 } as const satisfies Readonly<Record<ElementPropertyMessageKey, string>>;
 

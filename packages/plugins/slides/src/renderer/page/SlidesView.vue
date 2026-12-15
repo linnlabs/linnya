@@ -2,8 +2,8 @@
   <div class="slides-view">
     <SlidesStatusState
       v-if="!hasOpenDeck"
-      title="未打开演示文稿"
-      description="请从左侧文件树或最近访问中打开一个演示文稿。"
+      :title="slidesPreviewMessage('slides.preview.empty.noDocumentTitle')"
+      :description="slidesPreviewMessage('slides.preview.empty.noDocumentDescription')"
     />
     <DeckViewer
       v-else
@@ -20,6 +20,7 @@ import { createElementClipboard, provideElementClipboard } from '../features/ele
 import { createEditingCommands, provideEditingCommands } from '../features/editingCommands';
 import { storeToRefs } from 'pinia';
 import DeckViewer from '../ui/deck/DeckViewer.vue';
+import { useSlidesPreviewLocalization } from '../features/previewRenderState/ui/useSlidesPreviewLocalization';
 import SlidesStatusState from '../ui/shared/SlidesStatusState.vue';
 import { useSlidesRenderStore } from '../store/slidesRenderStore';
 import { useSlidesStore } from '../features/documentRuntime';
@@ -41,6 +42,7 @@ defineProps<{
   sourceEditBusy?: boolean;
 }>();
 
+const { slidesPreviewMessage } = useSlidesPreviewLocalization();
 const emit = defineEmits<{
   sourceEditSubmit: [payload: SourceSelectionEditSubmitPayload];
 }>();

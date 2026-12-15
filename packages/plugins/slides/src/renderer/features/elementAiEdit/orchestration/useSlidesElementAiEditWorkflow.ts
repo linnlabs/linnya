@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import { storeToRefs } from 'pinia';
+import { useLocalization } from '@app/localization';
 import { requireRendererAiInvocationPort } from '@plugin/renderer/aiInvocationPort';
 import { slidesApi } from '../../../services/slidesApi';
 import { useSlidesStore } from '../../documentRuntime';
@@ -8,12 +9,16 @@ import {
   buildSlidesElementAiEditSourceTargets,
 } from '../functions/elementAiEditContext';
 import type { SlidesElementAiEditSubmitPayload } from '../definitions/elementAiEditTypes';
+import { ELEMENT_AI_EDIT_FALLBACKS } from '../definitions/elementAiEditMessages';
 
 export function useSlidesElementAiEditWorkflow() {
   const slidesStore = useSlidesStore();
   const aiInvocationPort = requireRendererAiInvocationPort();
   const { currentDeckId } = storeToRefs(slidesStore);
   const isSubmitting = ref(false);
+  const localization = useLocalization();
+  const message = (key: keyof typeof ELEMENT_AI_EDIT_FALLBACKS): string =>
+    localization.message(key, ELEMENT_AI_EDIT_FALLBACKS[key]);
 
   async function submitElementAiEdit(payload: SlidesElementAiEditSubmitPayload): Promise<boolean> {
     if (isSubmitting.value) {
@@ -22,11 +27,11 @@ export function useSlidesElementAiEditWorkflow() {
 
     const presentationId = currentDeckId.value;
     if (!presentationId) {
-      setWorkflowError('当前没有打开的演示文稿，无法发送点选编辑。');
+      setWorkflowError(message('slides.elementAiEdit.error.noDocument'));
       return false;
     }
     if (payload.targets.length === 0) {
-      setWorkflowError('请先选中至少一个可编辑元素。');
+      setWorkflowError(message('slides.elementAiEdit.error.noTarget'));
       return false;
     }
 
@@ -36,7 +41,7 @@ export function useSlidesElementAiEditWorkflow() {
         agentChoiceId: 'ppt',
       });
       if (!conversation?.conversationId) {
-        setWorkflowError('无法创建 PPT AI 会话，请重新打开侧边栏后再试。');
+        setWorkflowError(message('slides.elementAiEdit.error.noConversation'));
         return false;
       }
 
@@ -46,7 +51,7 @@ export function useSlidesElementAiEditWorkflow() {
         targets: buildSlidesElementAiEditSourceTargets(payload),
       });
       if (sourceSlices.sourceOrigin === 'draft' || sourceSlices.draftStatus) {
-        setWorkflowError('当前 deck.js 有未修复草稿。请先让 AI 修复草稿，再继续点选编辑。');
+        setWorkflowError(message('slides.elementAiEdit.error.draftPresent'));
         return false;
       }
 
@@ -64,15 +69,15 @@ export function useSlidesElementAiEditWorkflow() {
         userQuote: context.userQuote,
       });
     } catch (error) {
-      setWorkflowError(error instanceof Error ? error.message : '点选编辑发送失败。');
+      setWorkflowError(error instanceof Error ? error.message : message('slides.elementAiEdit.error.sendFailed'));
       return false;
     } finally {
       isSubmitting.value = false;
     }
   }
 
-  function setWorkflowError(message: string): void {
-    aiInvocationPort.reportError(message);
+  function setWorkflowError(reason: string): void {
+    aiInvocationPort.reportError(reason);
   }
 
   return {

@@ -76,7 +76,7 @@
           <SourceSelectionPromptPopover
             v-if="showAiPrompt"
             :targets="aiTargets"
-            :position="sourcePromptPosition"
+            :anchor="sourcePromptAnchor"
             :disabled="sourceEditBusy"
             @submit="handleSourceEditSubmit"
             @cancel="closeAiPrompt"
@@ -178,7 +178,7 @@
 
 <script setup lang="ts">
 import { useSlidesUiStore } from '../../store/slidesUiStore';
-import { INCHES_TO_PX } from '../../shared/constants';
+import { INCHES_TO_PX, SLIDE_STAGE_COMMAND_BAR_RESERVED_TOP } from '../../shared/constants';
 import { useStagePointerRouting } from '../../page/orchestration/useStagePointerRouting';
 import { useStageAiPrompt } from '../../page/orchestration/useStageAiPrompt';
 import { useStageToolbarVisibility } from '../../page/orchestration/useStageToolbarVisibility';
@@ -233,6 +233,8 @@ const slidesStore = useSlidesStore();
 const renderStore = useSlidesRenderStore();
 const manualEditingStore = useSlidesManualSubmissionStore();
 const manualEditingEnabled = useManualEditingEnabled();
+/** 文稿可编辑时舞台顶部常驻命令条，贴选区的浮层都让出这一段。 */
+const stageReservedTop = computed(() => manualEditingEnabled.value ? SLIDE_STAGE_COMMAND_BAR_RESERVED_TOP : 0);
   const manualEditingStoreSelection = useSlidesManualSelectionStore();
 const { manualEditingMessage } = useManualEditingLocalization();
 const { slidesPreviewMessage } = useSlidesPreviewLocalization();
@@ -453,8 +455,7 @@ function duplicateSelection(): void { void duplicateElementSelection(); }
 
 const manualPropertyAnchor = useElementPropertyAnchor({
   target: manualAnchorTarget,
-  // 文稿可编辑时舞台顶部常驻命令条（top 12px + 36px 高），浮条翻到对象下方避让。
-  reservedTop: computed(() => manualEditingEnabled.value ? 56 : 0),
+  reservedTop: stageReservedTop,
   slideElement: canvasShellRef,
   viewportElement: scrollHostRef,
   renderScale,
@@ -468,8 +469,9 @@ const { handleStageBlankPointerDown, handleStagePointerDown, handleStagePointerM
   focusCanvas: () => { if (!textEditorTarget.value) scrollHostRef.value?.focus({ preventScroll: true }); },
 });
 
-const { aiTargets, canAskAi, showAiPrompt, openAiPrompt, closeAiPrompt, sourcePromptPosition, handleSourceEditSubmit } = useStageAiPrompt({
-  manualSelectedTargets, displayedSlide, selectedSourceTargets, canSelectSourceElements, stageOverlayGeometryRevision, canvasShellRef, renderScale, actualSlideSize, preparingSlideVisuals, activeSlideId,
+const { aiTargets, canAskAi, showAiPrompt, openAiPrompt, closeAiPrompt, sourcePromptAnchor, handleSourceEditSubmit } = useStageAiPrompt({
+  manualSelectedTargets, displayedSlide, selectedSourceTargets, canSelectSourceElements, stageOverlayGeometryRevision, canvasShellRef, renderScale, preparingSlideVisuals, activeSlideId,
+  stageViewportRef: scrollHostRef, reservedTop: stageReservedTop,
   finishText: submitTextEdit,
   clearSourceSelection: resetSourceSelection,
   focusCanvas: () => scrollHostRef.value?.focus({ preventScroll: true }),

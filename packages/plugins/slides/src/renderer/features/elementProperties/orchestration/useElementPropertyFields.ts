@@ -5,6 +5,7 @@ import type { NumberInputValue } from '@linnya/renderer-ui';
 import type { ManualEditableTarget } from '../../manualEditing/selection';
 import type { ElementPropertyOperation } from '../definitions/elementPropertyTypes';
 import type { ElementPropertyNumberField } from '../definitions/elementPropertyToolbar';
+import { roundSizeForDisplay } from '../functions/sizeFieldDisplay';
 import { createFillColorOperation, createTextStyleOperation, createVisualSizeOperation, resolveVisualSizeAfterDimensionChange } from '../functions/elementPropertyOperations';
 
 export function useElementPropertyFields(options: {
@@ -26,7 +27,9 @@ export function useElementPropertyFields(options: {
   watch([identity, () => options.target.value.visualSize?.height], () => { height.value = baseline('height'); }, { immediate: true });
   function baseline(field: ElementPropertyNumberField): NumberInputValue {
     if (field === 'fontSize' && textStyle.value) return textStyle.value.fontSizePt ?? '';
-    return field === 'fontSize' ? options.target.value.textEditing?.fontSizePt ?? 14 : options.target.value.visualSize?.[field] ?? 1;
+    if (field === 'fontSize') return options.target.value.textEditing?.fontSizePt ?? 14;
+    const size = options.target.value.visualSize?.[field];
+    return size === undefined ? 1 : roundSizeForDisplay(size);
   }
   function draft(field: ElementPropertyNumberField) { return field === 'fontSize' ? fontSize : field === 'width' ? width : height; }
   function submit(operation: ElementPropertyOperation | null): void {

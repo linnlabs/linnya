@@ -7,7 +7,7 @@ export async function importSlideImage(documentId: string, file: File): Promise<
   const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error);
-    reader.onload = () => reader.result instanceof ArrayBuffer ? resolve(reader.result) : reject(new Error('无法读取图片。'));
+    reader.onload = () => reader.result instanceof ArrayBuffer ? resolve(reader.result) : reject(new Error('Unable to read image.'));
     reader.readAsArrayBuffer(file);
   });
   const dataUri = await new Promise<string>((resolve, reject) => {

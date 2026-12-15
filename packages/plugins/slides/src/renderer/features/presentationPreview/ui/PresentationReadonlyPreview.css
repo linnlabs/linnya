@@ -12,6 +12,11 @@
   max-height: min(460px, 45dvh);
   object-fit: contain;
   align-self: center;
+  /* 与编辑舞台的页面外框一致：白色页面放在白色弹窗里时，靠这圈边界看出页面范围和贴边内容。 */
+  border-radius: var(--radius-sm);
+  box-shadow:
+    0 2px 12px var(--shadow-color-sm),
+    0 0 0 1px var(--shadow-color-xs);
 }
 .slides-readonly-stage {
   flex: 1;
@@ -84,6 +89,9 @@
   width: 100%;
   height: auto;
   max-height: none;
+  /* 文档预览接在 Host 封面原来的位置，外框随封面容器，不另加页面阴影。 */
+  border-radius: 0;
+  box-shadow: none;
 }
 /* 翻页条叠在幻灯片底部，不另占一行（负外边距把它拉回幻灯片内）；容器比幻灯片矮时粘在可见范围的底边。 */
 .slides-document-preview .slides-readonly-navigation {

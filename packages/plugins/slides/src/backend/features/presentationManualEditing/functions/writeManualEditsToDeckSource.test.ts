@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { typecheckCodegenSource } from '../../../sandbox/codegenTypecheck/typecheckCodegenSource';
 import {
   insertObjectsInDeckSource,
+  readManualEditsFromDeckSource,
   SlidesManualEditSourceError,
   writeManualEditsToDeckSource,
 } from './writeManualEditsToDeckSource';
@@ -156,8 +157,23 @@ describe('writeManualEditsToDeckSource', () => {
     expect(second.manualEdits.slides[0].targets[0]).toEqual({
       kind: 'text',
       editKey: 'headline',
-      translation: { dx: 0.2, dy: 0.19999999999999998 },
+      translation: { dx: 0.2, dy: 0.2 },
     });
+  });
+
+  it('非格点位移连续累加不逐步舍入：96 次一像素微移正好一英寸', () => {
+    let source = BASE_SOURCE;
+    for (let step = 0; step < 96; step += 1) {
+      source = writeManualEditsToDeckSource(source, {
+        op: 'translate_by',
+        target: { slideKey: 'overview', editKey: 'headline' },
+        targetKind: 'text',
+        delta: { dx: 1 / 96, dy: 0 },
+      }).source;
+    }
+
+    const [target] = readManualEditsFromDeckSource(source).slides[0].targets;
+    expect(target && 'translation' in target ? target.translation?.dx : undefined).toBeCloseTo(1, 10);
   });
 
   it('合并 v2 样式和尺寸时保留同一目标的其他人工值', () => {

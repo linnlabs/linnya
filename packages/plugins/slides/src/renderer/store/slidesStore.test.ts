@@ -3,6 +3,9 @@ import { createPinia, setActivePinia } from 'pinia';
 import { useSlidesStore } from '../features/documentRuntime';
 import { useSlidesDocumentRuntime } from '../features/documentRuntime/orchestration/useSlidesDocumentRuntime';
 import { makePresentationView } from '../../shared/presentationViewSnapshot/testing/viewFixture';
+import { ViewVersionMismatchError } from '../features/documentRuntime/definitions/viewVersionMismatchError';
+import { DOCUMENT_RUNTIME_MESSAGES } from '../features/documentRuntime/definitions/documentRuntimeMessages';
+import { registerMessageCatalogs, useLocalizationStore } from '@/app/localization';
 
 const read = vi.hoisted(() => vi.fn());
 vi.mock('../features/documentRuntime/orchestration/readPresentationView', () => ({ readPresentationView: read }));
@@ -36,6 +39,19 @@ describe('document snapshot installation', () => {
     await expect(runtime.refreshDeck('deck', 2)).rejects.toThrow('Read failed');
     expect(store.renderModel?.version).toBe(1); expect(store.deckError).toBeNull();
     await runtime.refreshDeck('deck', 2); expect(store.renderModel?.version).toBe(2);
+  });
+  it('explains a frontend and backend version mismatch in the interface language on open and on refresh', async () => {
+    registerMessageCatalogs(DOCUMENT_RUNTIME_MESSAGES);
+    useLocalizationStore().setCurrentLocale('en-US');
+    const explanation = 'The Slides preview and backend versions do not match.';
+    const runtime = useSlidesDocumentRuntime(); const store = useSlidesStore();
+    read.mockRejectedValueOnce(new ViewVersionMismatchError(2, 1));
+    await runtime.loadDeck('deck');
+    expect(store.deckError).toContain(explanation);
+    read.mockResolvedValueOnce(candidate()).mockRejectedValueOnce(new ViewVersionMismatchError(2, 1));
+    await runtime.loadDeck('deck');
+    await expect(runtime.refreshDeck('deck', 2)).rejects.toThrow(explanation);
+    expect(store.renderModel?.version).toBe(1);
   });
   it('coalesces version events with command refreshes after a complete revision is installed', async () => {
     const next = deferred<ReturnType<typeof candidate>>();

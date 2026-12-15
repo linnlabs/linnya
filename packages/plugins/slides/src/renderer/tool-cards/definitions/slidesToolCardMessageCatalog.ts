@@ -19,6 +19,18 @@ export type SlidesToolCardMessageKey =
   | 'slides.tool.compact.plan'
   | 'slides.tool.compact.inspect'
   | 'slides.tool.compact.export'
+  | 'slides.tool.export.done'
+  | 'slides.tool.export.period'
+  | 'slides.tool.export.fileSize'
+  | 'slides.tool.export.loading'
+  | 'slides.tool.export.failed'
+  | 'slides.tool.inspect.loading'
+  | 'slides.tool.inspect.slideCount'
+  | 'slides.tool.inspect.slideTitle'
+  | 'slides.tool.inspect.elementCount'
+  | 'slides.tool.inspect.editableTargetCount'
+  | 'slides.tool.inspect.openSlide'
+  | 'slides.tool.inspect.failed'
   | 'slides.plan.heading'
   | 'slides.plan.status.approved'
   | 'slides.plan.status.modified'
@@ -105,6 +117,18 @@ export const SLIDES_TOOL_CARD_MESSAGE_FALLBACKS = {
   'slides.tool.compact.plan': '规划演示文稿',
   'slides.tool.compact.inspect': '检查演示文稿',
   'slides.tool.compact.export': '导出演示文稿',
+  'slides.tool.export.done': '已导出',
+  'slides.tool.export.period': '。',
+  'slides.tool.export.fileSize': '文件大小：{size} KB',
+  'slides.tool.export.loading': '正在处理演示文稿...',
+  'slides.tool.export.failed': 'PPT 工具执行失败',
+  'slides.tool.inspect.loading': '正在检查演示文稿...',
+  'slides.tool.inspect.slideCount': '共 {count} 页',
+  'slides.tool.inspect.slideTitle': '第 {number} 页',
+  'slides.tool.inspect.elementCount': '{count} 个元素',
+  'slides.tool.inspect.editableTargetCount': '{count} 个可编辑目标',
+  'slides.tool.inspect.openSlide': '打开此页',
+  'slides.tool.inspect.failed': 'PPT 检查失败',
   'slides.plan.heading': '演示文稿大纲',
   'slides.plan.status.approved': '已批准，Agent 继续执行。',
   'slides.plan.status.modified': '已提交修改，Linnya 将重新生成大纲。',
@@ -191,6 +215,18 @@ export const SLIDES_TOOL_CARD_MESSAGE_CATALOG: MessageCatalogContribution = {
       'slides.tool.compact.plan': 'Plan presentation',
       'slides.tool.compact.inspect': 'Inspect presentation',
       'slides.tool.compact.export': 'Export presentation',
+      'slides.tool.export.done': 'Exported',
+      'slides.tool.export.period': '.',
+      'slides.tool.export.fileSize': 'File size: {size} KB',
+      'slides.tool.export.loading': 'Processing presentation...',
+      'slides.tool.export.failed': 'The PPT tool failed',
+      'slides.tool.inspect.loading': 'Inspecting presentation...',
+      'slides.tool.inspect.slideCount': 'Slides: {count}',
+      'slides.tool.inspect.slideTitle': 'Slide {number}',
+      'slides.tool.inspect.elementCount': 'Elements: {count}',
+      'slides.tool.inspect.editableTargetCount': 'Editable targets: {count}',
+      'slides.tool.inspect.openSlide': 'Open slide',
+      'slides.tool.inspect.failed': 'PPT inspection failed',
       'slides.plan.heading': 'Presentation Outline',
       'slides.plan.status.approved': 'Approved. The Agent will continue.',
       'slides.plan.status.modified': 'Changes submitted. Linnya will regenerate the outline.',

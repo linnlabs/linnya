@@ -10,8 +10,10 @@ export interface StageAiPrompt {
   readonly canSelectSourceElements: Ref<boolean>;
   readonly stageOverlayGeometryRevision: Ref<number>;
   readonly canvasShellRef: Ref<HTMLElement | null>;
+  readonly stageViewportRef: Ref<HTMLElement | null>;
+  /** 舞台顶部常驻命令条占用的高度。 */
+  readonly reservedTop: Ref<number>;
   readonly renderScale: Ref<number>;
-  readonly actualSlideSize: Ref<{ width: number; height: number }>;
   readonly preparingSlideVisuals: Ref<boolean>;
   readonly activeSlideId: Ref<string | null>;
   finishText(): void;
