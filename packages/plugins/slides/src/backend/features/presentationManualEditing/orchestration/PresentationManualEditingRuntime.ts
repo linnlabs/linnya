@@ -3,6 +3,7 @@ import { isDeckLayoutCurrent } from '@plugin/slides/shared/deckSpec';
 import { changeManualLayer } from '../functions/changeManualLayer.js';
 import { moveSlideInDeckSource } from '../functions/moveSlideInDeckSource.js';
 import { insertObjectsAtSlide } from '../functions/insertObjectsAtSlide.js';
+import { quantizeManualEditGeometry } from '../functions/quantizeManualEditGeometry.js';
 import { ManualEditHistoryStore } from '../store/manualEditHistoryStore.js';
 import {
   advanceManualEditHistory,
@@ -185,14 +186,16 @@ export class PresentationManualEditingRuntime {
     );
     this.history.write(command.documentId, historyState);
 
+    // 收据摘要按原命令计算；源码写入和画面投影都读取量化后的同一份操作。
+    const operation = quantizeManualEditGeometry(command.operation);
     let source = current.deckSource;
     let projection: ManualEditDeckProjection = { kind: 'requires_full_compile' };
     let restoreVersion: string | undefined;
     try {
-      switch (command.operation.op) {
+      switch (operation.op) {
         case 'undo':
         case 'redo': {
-          restoreVersion = manualEditHistoryTarget(historyState, command.operation.op);
+          restoreVersion = manualEditHistoryTarget(historyState, operation.op);
           if (!restoreVersion || !this.deps.restoreRevision)
             return this.validationFailure(command, 'history_empty', '当前没有可撤销或重做的编辑。');
           break;
@@ -201,8 +204,8 @@ export class PresentationManualEditingRuntime {
           source = changeManualLayer(
             current.deckSource,
             current.deckSpec,
-            command.operation.target,
-            command.operation.direction
+            operation.target,
+            operation.direction
           );
           break;
         }
@@ -210,15 +213,15 @@ export class PresentationManualEditingRuntime {
           source = insertObjectsAtSlide(
             current.deckSource,
             current.deckSpec.slides.length,
-            command.operation.index,
-            command.operation.objects
+            operation.index,
+            operation.objects
           );
           break;
         }
         case 'insert_blank_slide': {
           const backgroundColor = resolveInsertedSlideBackgroundColor(current.deckSpec.theme);
           const insertion = insertBlankSlideIntoDeckSource(current.deckSource, {
-            index: command.operation.index,
+            index: operation.index,
             slideCount: current.deckSpec.slides.length,
             backgroundColor,
           });
@@ -226,19 +229,19 @@ export class PresentationManualEditingRuntime {
           projection = projectBlankSlideInsertion(
             current.deckSpec,
             insertion,
-            command.operation.index,
+            operation.index,
             backgroundColor
           );
           break;
         }
         case 'batch': {
-          const operations = prepareManualEditBatch(current.deckSpec, command.operation.operations);
+          const operations = prepareManualEditBatch(current.deckSpec, operation.operations);
           const written = writeManualEditBatchToDeckSource(current.deckSource, operations);
           source = written.source;
           projection = { kind: 'projected', deckSpec: current.deckSpec };
-          for (const operation of command.operation.operations) {
+          for (const entry of operation.operations) {
             if (projection.kind !== 'projected') break;
-            projection = projectManualEditToDeckSpec(projection.deckSpec, operation);
+            projection = projectManualEditToDeckSpec(projection.deckSpec, entry);
           }
           projection = relocateProjectedInsertions(projection, written);
           break;
@@ -247,15 +250,15 @@ export class PresentationManualEditingRuntime {
           source = moveSlideInDeckSource(
             current.deckSource,
             current.deckSpec.slides.length,
-            command.operation.index,
-            command.operation.toIndex
+            operation.index,
+            operation.toIndex
           );
           break;
         }
         case 'duplicate_slide':
         case 'delete_slide': {
           source = rewriteSlideStructureInDeckSource(current.deckSource, {
-            ...command.operation,
+            ...operation,
             slideCount: current.deckSpec.slides.length,
           });
           projection = { kind: 'requires_full_compile' };
@@ -272,18 +275,18 @@ export class PresentationManualEditingRuntime {
         case 'delete_target': {
           const sourceOperation = prepareManualEditSourceOperation(
             current.deckSpec,
-            command.operation
+            operation
           );
           const written = writeManualEditsToDeckSource(current.deckSource, sourceOperation);
           source = written.source;
           projection = relocateProjectedInsertions(
-            projectManualEditToDeckSpec(current.deckSpec, command.operation),
+            projectManualEditToDeckSpec(current.deckSpec, operation),
             written
           );
           break;
         }
         default: {
-          const unsupported: never = command.operation;
+          const unsupported: never = operation;
           throw new Error(`Unsupported manual edit operation: ${JSON.stringify(unsupported)}`);
         }
       }
