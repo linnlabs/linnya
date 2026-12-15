@@ -1,3 +1,4 @@
+import type { BaseStrandedTasks } from './columnOperations';
 import type { BaseColumnTypeId } from './columnTypes';
 
 // 文件列从 CSV 建出来时只记路径；这些路径在用户确认前显示“等你确认”，不会自动去查。
@@ -17,6 +18,7 @@ export interface BaseCsvMapping {
 }
 export interface BaseCsvSkippedRow { readonly row: number; readonly reason: string }
 export interface BaseCsvPreview {
+  readonly strandedTasks?: BaseStrandedTasks;
   readonly targets: readonly { fieldId: string; label: string; type: BaseColumnTypeId }[];
   readonly revision: number;
   readonly count: number;

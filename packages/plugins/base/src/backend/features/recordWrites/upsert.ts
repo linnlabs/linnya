@@ -1,3 +1,5 @@
+import { taskWriteSummary } from '../tasks/strandedTasks';
+import { strandedTasksSchema } from '../../../shared/features/tasks/messages';
 import { uniqueIssues } from './uniqueConflicts';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -23,6 +25,7 @@ export const upsertMigration: PluginMigrationDefinition = {
 const cells = z.record(z.string().min(1), JsonValueSchema);
 export const upsertInput = z.union([cells.transform(row => [row]), z.array(cells).min(1)]);
 const receipt = z.object({
+  strandedTasks: strandedTasksSchema.optional(),
   committed: z.int(),
   createdCount: z.int(),
   updatedCount: z.int(),
@@ -108,7 +111,10 @@ export function upsertRows(
       index = undefined;
       const receipts = commitMatchedRows(runtime, table, changes, signal);
       const createdCount = receipts.filter(r => r.op === 'add').length;
+      const summary = taskWriteSummary(db, table);
+      changes.forEach(summary.add);
       const result = {
+        ...summary.fields(),
         committed: receipts.length,
         createdCount,
         updatedCount: receipts.length - createdCount,

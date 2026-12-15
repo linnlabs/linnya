@@ -4,13 +4,50 @@ import type { BaseStrandedTasks } from '../../../shared/definitions/columnOperat
 import { scanRecordPages } from '../rowWindow/scanRecords';
 import type { TaskBindings } from './functions/resolveTaskBindings';
 import { submissionNotes } from './handoffs';
-import { strandedKind } from './functions/taskRules';
+import { strandedKind, type AgentWritePlan } from './functions/taskRules';
 
-/**
- * 任务规则只在写入那一刻检查，先解绑角色、导入历史台账再绑回，就会留下任务命令走不出来的行
- * （判断见 strandedKind）。改绑时这里只统计并提示，不改数据：怎么处理这些行由人决定，
- * 项目管理页按行标出它们。
- */
+function notice(doing: number, review: number): BaseStrandedTasks | null {
+  if (!doing && !review) return null;
+  return {
+    doing,
+    review,
+    message:
+      `有 ${doing} 行在进行中却没有领取者，${review} 行在待审核却没有交付记录。` +
+      '直接改状态只用于同步、整理和纠正。自己要做请用 task claim，做完用 task submit。',
+  };
+}
+
+/** 只统计本次显式写状态的行。新增逐行计数，已有行以最后一次写入为准，交付记录一次按 ID 读取。 */
+export function taskWriteSummary(db: PluginSqliteDatabasePort, table: string) {
+  let createdDoing = 0,
+    createdReview = 0;
+  const doing = new Set<string>(),
+    review = new Set<string>();
+  function add({ change, status }: AgentWritePlan) {
+    if (!status && change.kind !== 'trash') return;
+    const kind = strandedKind(status?.category, !!status?.claimed, false);
+    if (change.kind === 'create') {
+      if (kind === 'unclaimed') createdDoing++;
+      if (kind === 'undelivered') createdReview++;
+      return;
+    }
+    doing.delete(change.id);
+    review.delete(change.id);
+    if (kind === 'unclaimed') doing.add(change.id);
+    if (kind === 'undelivered') review.add(change.id);
+  }
+  function fields(): { strandedTasks?: BaseStrandedTasks } {
+    const delivered = review.size ? submissionNotes(db, table, [...review]).size : 0;
+    const strandedTasks = notice(
+      createdDoing + doing.size,
+      createdReview + review.size - delivered
+    );
+    return strandedTasks ? { strandedTasks } : {};
+  }
+  return { add, fields };
+}
+
+/** 角色改绑检查的是整张表，与普通写入共用提示，但不改变任何行。 */
 export function countStrandedTasks(
   db: PluginSqliteDatabasePort,
   records: SemanticRecordPort,
@@ -40,12 +77,5 @@ export function countStrandedTasks(
   const review = reviewRows.filter(
     row => strandedKind('review', false, delivered.has(row.id)) === 'undelivered'
   ).length;
-  if (!doing && !review) return null;
-  return {
-    doing,
-    review,
-    message:
-      `有 ${doing} 行在进行中却没有领取者，${review} 行在待审核却没有交付记录。` +
-      '任务命令领不到也交付不了这些行；请在界面把它们改到合适的状态。',
-  };
+  return notice(doing, review);
 }

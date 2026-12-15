@@ -1,5 +1,5 @@
 import { describeClaim } from '../tasks/holder';
-import { createHolderReader, submissionNotes, saveHandoff } from '../tasks/handoffs';
+import { createHolderReader, saveHandoff } from '../tasks/handoffs';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import type { SemanticRecord, SemanticRecordChange } from '@plugin/backend/semanticRecords';
 import {
@@ -70,7 +70,6 @@ export function guardAgentChange(
               createHolderReader(context.db, row.containerId)(row.id, owner)?.line ?? mainLine,
             caller: executionLine(context.access.records.readCaller()),
           }),
-          delivered: row => submissionNotes(context.db, row.containerId, [row.id]).has(row.id),
         }
       )
     : { change };

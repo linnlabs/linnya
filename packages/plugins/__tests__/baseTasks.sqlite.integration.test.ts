@@ -967,7 +967,7 @@ it('duplicates a claimed task into the first todo option without transferring it
   expect(p.records.read(id)).toEqual(original);
 });
 
-it('commits a human status batch and its notices together, leaving agent transitions guarded', async ({ onTestFinished }) => {
+it('commits a human status batch and its notices together and reports unsubmitted agent edits', async ({ onTestFinished }) => {
   const p = await tasks();
   onTestFinished(p.close);
   p.db.prepare('INSERT INTO conversations (conversation_id,title,project_id,created_at,last_event_at) VALUES (?,?,?,1,1)').run('editor', '编辑', p.projectId);
@@ -978,7 +978,12 @@ it('commits a human status batch and its notices together, leaving agent transit
     containerId: p.table, columnId: status, value: p.done,
     rows: ids.map(rowId => ({ rowId, expectedVersion: 1 })),
   };
-  expect(await setColumnValues(runtime, { ...request, value: p.review }, { kind: 'cli', conversationId: 'editor' })).toMatchObject({ code: 'task_action_required' });
+  const external = p.seed({ [status]: p.todo });
+  expect(await setColumnValues(runtime, {
+    ...request, value: p.review, rows: [{ rowId: external, expectedVersion: 1 }],
+  }, { kind: 'cli', conversationId: 'editor' })).toMatchObject({
+    ok: true, result: [{ rowId: external, version: 2 }], strandedTasks: { doing: 0, review: 1 },
+  });
   const held = ids.slice(1);
   for (const id of held) {
     expect(await p.cli(['task', 'claim', p.table, id, '1', id])).toMatchObject({ ok: true });
@@ -1311,12 +1316,12 @@ it('preflights an agent CSV import with the same task rules the import enforces'
     agentEditable: false,
   });
   assert(locked.ok, JSON.stringify(locked));
-  const text = ['提纲,交期,交付环节', '第一章,,排队', '第二章,2026-12-30,排队', '第三章,,写作中', '第四章,,'].join('\n');
+  const text = ['提纲,交期,交付环节', '第一章,,排队', '第二章,2026-12-30,写作中', '第三章,,写作中', '第四章,,'].join('\n');
   expect(previewCsv(p.db, p.projectId, runtime, p.table, text, {}, agent)).toMatchObject({
-    invalidCells: 2,
+    invalidCells: 1,
+    strandedTasks: { doing: 1, review: 0 },
     issues: [
       { row: 3, column: '交期', reason: expect.stringContaining('不允许 Agent 编辑') },
-      { row: 4, column: '交付环节', reason: expect.stringContaining('待办类别') },
     ],
   });
   // 界面上的人导入不受任务规则限制。
@@ -1341,12 +1346,13 @@ it('preflights an agent CSV import with the same task rules the import enforces'
     undefined,
     agent
   );
-  expect(skipped).toMatchObject({ ok: true, committed: 2, skipped: [{ row: 3 }, { row: 4 }] });
+  expect(skipped).toMatchObject({ ok: true, committed: 3, skipped: [{ row: 3 }], strandedTasks: { doing: 1, review: 0 } });
   // 回执按文件行号给出新行 ID，导入后建关联不用再整表读。
   const { created } = createdRowsReceipt.parse(skipped);
-  expect(created.map(({ row }) => row)).toEqual([2, 5]);
+  expect(created.map(({ row }) => row)).toEqual([2, 4, 5]);
   expect(created.map(({ id }) => p.records.read(id)?.values[p.roles.instructions])).toEqual([
     '第一章',
+    '第三章',
     '第四章',
   ]);
   // 严格导入零行失败，不占用幂等键；只有跳过坏行的那次留下了导入记录。
@@ -1363,7 +1369,7 @@ it('preflights an agent CSV import with the same task rules the import enforces'
   });
 });
 
-// 解绑角色导入历史台账、再绑回时，绑回的回执要说出有多少行是任务命令走不出来的，只提示不阻止。
+// 解绑角色导入历史台账、再绑回时，绑回的回执要说出有多少行缺少领取或交付，只提示不阻止。
 it('reports rows left in progress without a claimant or in review without a delivery when task roles are rebound', async ({
   onTestFinished,
 }) => {

@@ -66,11 +66,7 @@ export function waitingForUser(
     (category === 'todo' && assignee?.kind === 'user' && reviewAction === 'return')
   );
 }
-/**
- * 任务命令走不出来的行：进行中却没有领取者（没人能交付或放弃），待审核却没有交付记录
- * （审核的人没有交付说明可读）。待审核本来就没有领取者（交付时领取已结束），所以看交付记录。
- * 先解绑角色、导入历史台账再绑回就会留下这种行；人用放回待办或退回把它们带回流程。
- */
+/** 手动改格和外部同步只更新状态。项目窗口与写入回执按相同的领取、交付事实标记行。 */
 export function strandedKind(
   category: string | null | undefined,
   claimed: boolean,
@@ -81,7 +77,7 @@ export function strandedKind(
   return null;
 }
 const unclaimedDoing =
-  '任务处于进行中，但没有对话领取。请人在界面上将它放回待办，再由符合指派的对话领取。';
+  '任务处于进行中，但没有对话领取。请先确认外部进度，需要在此执行时放回待办，再由符合指派的对话领取。';
 export function candidateProblem(
   bindings: TaskBindings,
   row: SemanticRecord,
@@ -233,6 +229,8 @@ export function registrationOption(bindings: TaskBindings) {
 
 export interface AgentWritePlan {
   change: SemanticRecordChange;
+  /** 没写状态时省略。未分类的选项也属于显式写入，需覆盖同批前一次的提示。 */
+  status?: { category: SemanticSelectOption['category']; claimed: boolean };
   release?: { conversation: string; line: string; table: string };
 }
 
@@ -246,7 +244,6 @@ export function guardAgentWrite(
   statusContext: {
     gated: boolean;
     lines(row: SemanticRecord, owner: string): { holder: string; caller: string };
-    delivered(row: SemanticRecord): boolean;
   }
 ): AgentWritePlan {
   const claimedByOther =
@@ -270,63 +267,42 @@ export function guardAgentWrite(
         held[1].columnId
       );
   }
-  if (change.kind === 'set') {
-    if (!providedCell(change, status.columnId)) return { change };
-    const next = status.options?.find(o => o.id === change.cells[status.columnId]?.value);
-    const before = current && categoryOf(bindings, current);
-    // 暂停、阻塞等未分类的选项也是合法状态。清空不是选项。
-    if (!next)
-      throw new TaskFailure(
-        'task_action_required',
-        '请选择一个任务状态，不能清空。',
-        status.columnId
-      );
-    if (next.category === 'done' && statusContext.gated)
-      throw new TaskFailure(
-        'approval_required',
-        '本表绑定了验收门，只有人可以改为已完成。请用 task submit 交付后等人审核。',
-        status.columnId
-      );
-    if (next.category === 'doing' && (before !== 'doing' || !current?.claimedByConversationId))
-      throw new TaskFailure(
-        'task_action_required',
-        '进入进行中需要有效领取，请先用 task claim 领取待办任务。',
-        status.columnId
-      );
-    if (
-      next.category === 'review' &&
-      (!current || before !== 'review' || !statusContext.delivered(current))
-    )
-      throw new TaskFailure(
-        'task_action_required',
-        '进入待审核需要交付说明，请领取后用 task submit 交付。',
-        status.columnId
-      );
-    if (current?.claimedByConversationId) {
-      const conversation = current.claimedByConversationId;
-      const { holder, caller } = statusContext.lines(current, conversation);
-      requireHolderLine(holder, caller);
-      if (next.category !== 'doing')
-        return { change, release: { conversation, line: caller, table: current.containerId } };
-    }
-    return { change };
+  if (!providedCell(change, status.columnId)) {
+    if (change.kind === 'set') return { change };
+    return {
+      change: {
+        ...change,
+        cells: { ...change.cells, [status.columnId]: { value: registrationOption(bindings) } },
+      },
+    };
   }
-  const value = providedCell(change, status.columnId)
-    ? change.cells[status.columnId]?.value
-    : undefined;
-  if (value !== undefined && !status.options?.some(o => o.id === value && o.category === 'todo'))
+  // 同步外部台账时，新增和更新都只陈述状态，不替实际执行人领取或交付。
+  const next = status.options?.find(o => o.id === change.cells[status.columnId]?.value);
+  if (!next)
     throw new TaskFailure(
-      'not_todo',
-      `列「${status.label ?? status.columnId}」是任务状态，Agent 登记时只能选待办类别的选项。`,
+      'task_action_required',
+      '请选择一个任务状态，不能清空。',
       status.columnId
     );
-  return {
-    change: {
-      ...change,
-      cells: {
-        ...change.cells,
-        [status.columnId]: { value: value ?? registrationOption(bindings) },
-      },
+  if (next.category === 'done' && statusContext.gated)
+    throw new TaskFailure(
+      'approval_required',
+      '本表绑定了验收门，只有人可以改为已完成。请用 task submit 交付后等人审核。',
+      status.columnId
+    );
+  const plan: AgentWritePlan = {
+    change,
+    status: {
+      category: next.category,
+      claimed: !!current?.claimedByConversationId && next.category === 'doing',
     },
   };
+  if (current?.claimedByConversationId) {
+    const conversation = current.claimedByConversationId;
+    const { holder, caller } = statusContext.lines(current, conversation);
+    requireHolderLine(holder, caller);
+    if (next.category !== 'doing')
+      plan.release = { conversation, line: caller, table: current.containerId };
+  }
+  return plan;
 }

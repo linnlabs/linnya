@@ -1,3 +1,4 @@
+import type { BaseStrandedTasks } from '../../../shared/definitions/columnOperations';
 import type {
   BaseSetColumnReceipt,
   BaseSetColumnRequest,
@@ -11,7 +12,7 @@ export async function setColumnValues(
   request: BaseSetColumnRequest,
   actor: ({ kind: 'renderer' } & GridClaimConfirmation) | { kind: 'cli'; conversationId?: string },
   signal?: AbortSignal
-): Promise<BaseSetColumnReceipt> {
+): Promise<BaseSetColumnReceipt & { strandedTasks?: BaseStrandedTasks }> {
   const { containerId, columnId, rows, value } = request;
   if (new Set(rows.map(row => row.rowId)).size !== rows.length)
     return { ok: false, code: 'duplicate_row', message: '批量修改时，每条记录只能选择一次。' };
@@ -64,5 +65,10 @@ export async function setColumnValues(
     };
   const receipts = result.result.receipts;
   if (!receipts) throw new Error('原子批次缺少写入回执。');
-  return { ok: true, result: receipts.map(r => ({ rowId: r.id, version: r.revision })) };
+  // set-column 的 result 一直是数组。提示放在 CLI 回执外层，保持原有逐行结果。
+  return {
+    ok: true,
+    result: receipts.map(r => ({ rowId: r.id, version: r.revision })),
+    ...(result.result.strandedTasks && { strandedTasks: result.result.strandedTasks }),
+  };
 }

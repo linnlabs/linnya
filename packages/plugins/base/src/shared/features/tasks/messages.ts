@@ -1,6 +1,11 @@
 import { z } from 'zod';
 const id = z.string().min(1);
 export const taskInvoke = 'base:tasks';
+export const strandedTasksSchema = z.strictObject({
+  doing: z.int().nonnegative(),
+  review: z.int().nonnegative(),
+  message: id,
+});
 const reviewTarget = z.strictObject({
   table: id,
   rowId: id,

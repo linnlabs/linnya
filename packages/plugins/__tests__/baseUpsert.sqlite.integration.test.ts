@@ -31,7 +31,7 @@ it('matches exact active keys, replays the original receipt and rejects ambiguou
   expect(await command(['read', 'find', table, '001', '--field', '提纲'])).toMatchObject({
     matches: [{ rowId: first.id, version: 2 }],
   });
-  expect(await command(upsert, { 提纲: '001', 交付环节: '校稿' }, 1)).toMatchObject({
+  expect(await command(upsert, { 提纲: '001', 交付环节: null }, 1)).toMatchObject({
     code: 'task_action_required',
   });
   expect(await command(upsert, [{ 提纲: '003' }, { 提纲: '003' }], 1)).toMatchObject({
@@ -163,10 +163,13 @@ it('applies direct task transitions in every staged write and rolls back a block
   const row = p.seed({ [roles.instructions]: '稿件一', [roles.status]: p.todo });
   const batch = ['write', 'batch', table, '--file', locator];
   const done = { op: 'set', rowId: row, revision: 1, cells: { 交付环节: '定稿' } };
-  expect(await command(batch, [done, { op: 'add', cells: { 交付环节: '定稿' } }], 1)).toMatchObject(
-    { code: 'not_todo', committed: 0 }
-  );
-  await command(batch, [done]);
+  expect(
+    await command(batch, [done, { op: 'add', cells: { 交付环节: '不存在的选项' } }], 1)
+  ).toMatchObject({ code: 'invalid_cell', committed: 0 });
+  expect(await command(batch, [done, { op: 'add', cells: { 交付环节: '校稿' } }])).toMatchObject({
+    committed: 2,
+    strandedTasks: { doing: 0, review: 1 },
+  });
   await command(['write', 'set-column', table, '交付环节', '--file', locator], {
     rows: [{ rowId: row, expectedVersion: 2 }],
     value: '弃稿',
@@ -178,4 +181,125 @@ it('applies direct task transitions in every staged write and rolls back a block
     })
   ).toMatchObject({ updatedCount: 1 });
   expect(p.records.read(row)).toMatchObject({ revision: 4, values: { [roles.status]: p.todo } });
+});
+
+it('syncs five task states without taking ownership, repeats safely and rejects the whole sync behind a gate', async ({
+  onTestFinished,
+}) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { table, roles, command, records } = p;
+  const upsert = ['write', 'upsert', table, '--key', '提纲', '--file', p.locator];
+  const rows = ['排队', '写作中', '校稿', '弃稿', '定稿'].map((交付环节, index) => ({
+    提纲: `外部编号${index}`,
+    交付环节,
+  }));
+  const existing = p.seed({ [roles.instructions]: rows[0].提纲, [roles.status]: p.doing });
+  const gate = p.layout().columns.find(c => c.columnId === roles.priority)?.options?.[0].id;
+  if (!gate) throw new Error('缺少验收选项');
+  const bind = (value: string | null) =>
+    changeColumn(p.db, p.projectId, {
+      kind: 'approvalGate',
+      containerId: table,
+      columnId: roles.priority,
+      expectedLayoutRevision: p.layout().revision,
+      value,
+    });
+  expect(bind(gate)).toMatchObject({ ok: true });
+  expect(await command(upsert, rows, 1)).toMatchObject({
+    code: 'approval_required',
+    committed: 0,
+    failedIndex: 4,
+  });
+  expect(records.count({ containerId: table }).total).toBe(1);
+  expect(records.read(existing)?.values[roles.status]).toBe(p.doing);
+  expect(bind(null)).toMatchObject({ ok: true });
+  const keyed = [...upsert, '--idempotency-key', 'sync'];
+  const first = await command(keyed, rows);
+  const strandedTasks = {
+    doing: 1,
+    review: 1,
+    message: expect.stringContaining('自己要做请用 task claim，做完用 task submit'),
+  };
+  expect(first).toMatchObject({ createdCount: 4, updatedCount: 1, strandedTasks });
+  expect(await command(keyed, rows)).toEqual(first);
+  const { receipts } = z
+    .object({ receipts: z.array(z.object({ id: z.string(), revision: z.number() })) })
+    .parse(first);
+  const snapshot = () => receipts.map(({ id }) => records.read(id));
+  const before = snapshot();
+  expect(before.map(row => row?.values[roles.status])).toEqual([
+    p.todo,
+    p.doing,
+    p.review,
+    p.canceled,
+    p.done,
+  ]);
+  expect(before.every(row => row?.claimedByConversationId === null)).toBe(true);
+  // 不带幂等键再同步，走实际匹配写入，不能重复创建或产生领取、交付或新版本。
+  expect(await command(upsert, rows)).toMatchObject({
+    createdCount: 0,
+    updatedCount: 5,
+    strandedTasks,
+  });
+  expect(snapshot()).toEqual(before);
+  expect(records.count({ containerId: table }).total).toBe(5);
+  expect(p.ui({ action: 'notes', table, rowId: receipts[2].id })).toMatchObject({ result: [] });
+  expect(
+    await p.cli(['task', 'claim', table, existing, String(receipts[0].revision), 'take'], 'another')
+  ).toMatchObject({ ok: true });
+  expect(await command(upsert, rows, 1)).toMatchObject({ code: 'already_claimed', committed: 0 });
+  expect(records.read(existing)?.claimedByConversationId).toBe('another');
+});
+
+it('reports only synced rows in add, matched CSV and replay, and restarts duplicates and linked tasks in todo', async ({
+  onTestFinished,
+}) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { table, roles, command, records } = p;
+  const added = await command(['write', 'add', table, '--file', p.locator], {
+    提纲: '外部',
+    交付环节: '写作中',
+  });
+  expect(added).toMatchObject({ strandedTasks: { doing: 1, review: 0 } });
+  const row = z.object({ receipts: z.array(z.object({ id: z.string() })) }).parse(added)
+    .receipts[0].id;
+  const copy = z
+    .object({ rowId: z.string() })
+    .parse(await command(['write', 'duplicate', table, row, '1']));
+  expect(records.read(copy.rowId)?.values[roles.status]).toBe(p.todo);
+  const link = z
+    .object({ targetRowId: z.string() })
+    .parse(
+      await command(['write', 'link-new', table, row, '1', roles.prerequisites, table, '关联'])
+    );
+  expect(records.read(link.targetRowId)?.values[roles.status]).toBe(p.todo);
+  const args = [table, '--file', 'conversation:/sync.csv', '--match', '提纲'];
+  await writeFile(
+    join(p.directory, 'sync.csv'),
+    '提纲,交付环节\n关联,校稿\n新增,写作中\n完成,定稿'
+  );
+  const counts = {
+    createdCount: 2,
+    updatedCount: 1,
+    conflictCount: 0,
+    strandedTasks: { doing: 1, review: 1 },
+  };
+  expect(await command(['csv', 'preview', ...args])).toMatchObject({ ...counts, issues: [] });
+  const load = [
+    'csv',
+    'import',
+    ...args,
+    '--key',
+    'matched-sync',
+    '--revision',
+    String(p.layout().revision),
+  ];
+  expect(await command(load)).toMatchObject({ ...counts, committed: 3 });
+  expect(await command(load)).toMatchObject({ ...counts, committed: 3 });
+  expect(records.read(link.targetRowId)).toMatchObject({
+    claimedByConversationId: null,
+    values: { [roles.status]: p.review },
+  });
 });

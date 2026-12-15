@@ -12,6 +12,11 @@ import {
 } from '../../../shared/definitions/columnOperations';
 import type { BackendPluginCliResult } from '@plugin/backend/pluginCli';
 
+const statusSync =
+  '自己动手的任务一律用 task claim 和 task submit。直接写状态只用于同步、整理和纠正，不会代领、代交付或写审核结论和验收门。' +
+  '状态列允许 Agent 编辑时，新增和更新均可选任意状态。其他对话领着时不能改（already_claimed），验收门仍绑定时只有人能选已完成（approval_required）。' +
+  '进行中无人领取或待审核没有交付时，成功回执的 result.strandedTasks 分别给出 doing、review 行数和 message，退出码为 0。';
+
 const usage = `linnya-base — 在当前 App 的已授权项目中操作多维表格
 建空表先用宿主 write_file，参数 {"locator":"workspace:/选题库.base","content":""}。新表已有“标题”文本列与“表格”视图，用 read structure 取 ID。已有表直接读取。规格文件写在当前会话目录，命令用 conversation:/文件名 引用。
 TABLE 用表的节点 ID 或 workspace:/ 路径。视图和行用稳定 ID；写格子时字段可用字段 ID 或本表列名，单选、状态、多选的值可用选项名或 ID。数据命令成功时从 JSON 的 result 取结果，失败时看 code 和 message。先用 read structure 查看字段绑定、视图和布局 revision；read rows 和 read row 返回行 version。以下每行以 linnya-base 开头。
@@ -22,6 +27,7 @@ csv export TABLE [--view VIEW]
 预检和导入都加 --match 列，按普通文本列原文或唯一列的比较规则匹配来新增或更新，createdCount、updatedCount、conflictCount 按行计数。--key 仍是导入幂等键。
 表头默认按目标表的列名匹配。要改映已匹配列或指定异名列，预检和导入都传 --fields '{"CSV表头":"目标字段ID"}'，把目标 ID 设为 null 会跳过该表头，其余列仍按名称匹配。
 预检返回按名称匹配的字段、前 20 行（sample 单格超过 200 字截断）及前 20 个问题 issues。issuesTotal 是问题总数，issuesTruncated 表示是否还有未列出的问题。--create-types '{"数量":"number","标签":"multi_select"}' 可为未知表头指定 text、number、date、select、multi_select。选项从文件值收集，多选用 JSON 名称数组。--create 仍可新建文本列。写进百分比列的 CSV 列里，带 % 的格子按百分数读；预检的 columns[].plainPercentCells 大于 0 表示有不带 % 的数，导入前必须用 --percent-plain '{"占比":"percent"}' 指定按百分数（25 即 25%），或用 "fraction" 指定按小数（0.25 即 25%），不指定会拒绝导入。导入任务表时，预检按导入的同一套任务规则检查每一行：写了禁止编辑的列、违反任务或领取规则的行算作问题，issues 给出行号、CSV 列和原因。--skip-invalid 跳过整行，result.skipped 给出源行号和原因；默认遇到坏格停止。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数，created 按 CSV 行号（含表头计）列出这次调用新写的行 ID；续写时只列这次写入的行。超过 500 行时 created 只给首尾各 10 行，另给 createdTotal 与省略数 createdOmitted，中间的行用 read rows 按行序读。外部终端经 linnya tools call 传文件时单次请求有大小上限（linnya doctor 的 limits.max_request_bytes），超限时把 CSV 按行切成几份，每份带表头、各用一个幂等键导入。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
+${statusSync}预检和导入只统计可导入的行。
 
 task list TABLE [--view VIEW] / task next TABLE [--view VIEW]
 列出符合当前执行者的待办，next 取第一条。没有可领的任务时 next 返回 {task:null, reason, blocked, inProgress, inReview}：reason 说明几条还在等人分诊、几条被前置、指派或产出挡住，几条进行中、待审核，blocked 按失败码给数量和一条示例。这时不要轮询等待，结束本轮并把原因告诉用户。先按指派，再按优先选项顺序、到期日、行 ID。前置未完成、产出文档正在使用、已领取的任务均不会入选。具名 Agent 指派按宿主提供的当前 Agent ID 匹配；外部终端使用外部执行者身份。list、next、mine、waiting 的每条任务带 title、statusName、priorityName（选项显示名）；roles 仍是原值（选项 ID）。标题超过 200 字、说明超过 300 字截断，全文用 read row。next 在截断处给出带表和行 ID 的补读命令。
@@ -31,9 +37,10 @@ task claim TABLE ROW 行version 幂等键
 task release TABLE ROW 行version 幂等键 ["交接说明"]
 task submit TABLE ROW 行version 幂等键 "交付说明"
 task takeover TABLE ROW 行version 幂等键
-claim 成功回执的 inputs、outputs 列出依据和产出：文档带 title、locator（workspace:/ 地址，可直接 read_file），表记录带 title、所在 table 和按列名的 fields，单格超过 1000 字截断，完整内容用 read row。claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy、not_claimable（状态标为不可领取，等人分诊）；prerequisites_incomplete、output_busy 的说明给出相关行的标题、ID 和当前状态。submit 需要同一对话仍拥有进行中任务；失败码 not_claimant 或 claim_revoked；revision_conflict 说“有人补充了内容”时先 read row 重读，再带新版本交付。release 由原对话释放，状态回到领取前的那个待办选项，保留指派。可附一句交接说明，下次领取时从 releaseNote 读取。无人领取时不能释放（not_claimed），进行中但无人领取时由人在界面放回待办。同一对话里，子 Agent 领取的任务只有它自己能 submit 或 release，主 Agent 和其他子 Agent 收到 not_claimant；子 Agent 中途结束或卡住时，主 Agent 用 takeover 接手，回执与 claim 相同，之后由主 Agent 交付或放弃。takeover 只能由主 Agent 调用（否则 main_agent_required），任务已在主 Agent 手上时返回 not_held_by_subagent。幂等键按对话保存，本对话另一个 Agent 用过的键返回 idempotency_conflict，换键重试。
-放回待办、取消、通过、退回只能由界面上的人操作，Agent 和外部命令调用 task reclaim / approve / return 收到 user_interface_required。人把进行中的任务改到其他状态时，原领取结束，之后 submit 或 release 收到 claim_revoked。版本过期先重新读取；重送原请求须沿用原键、版本和内容。
-任务表由状态角色启用，角色可选 assignee、due、priority、inputs、outputs、prerequisites、instructions。write add / write batch 登记时状态只能选 todo 类别，留空时取第一个标为不可领取的 todo 选项，没有就取第一个 todo 选项。状态列允许 Agent 编辑时，普通写入可改为暂停、阻塞、待办、取消或完成等选项。进入进行中须用 task claim，进入待审核须用 task submit 附交付说明（task_action_required）。本人离开进行中会在同一事务结束领取，同一对话也要由持有的执行线操作。绑定验收门后（包括绑定失效但尚未解除），已完成类别只允许人选（approval_required），交付后等人审核。直接改状态不写验收门或审核结论。别的对话领着的行只能写 instructions 和没有任务角色的列（否则 already_claimed）。read row 对活动任务行带 taskNotes（释放时的交接说明、交付说明、退回意见、通过时留的话）。
+claim 成功回执的 inputs、outputs 列出依据和产出：文档带 title、locator（workspace:/ 地址，可直接 read_file），表记录带 title、所在 table 和按列名的 fields，单格超过 1000 字截断，完整内容用 read row。claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy、not_claimable（状态标为不可领取，等人分诊）；prerequisites_incomplete、output_busy 的说明给出相关行的标题、ID 和当前状态。submit 需要同一对话仍拥有进行中任务；失败码 not_claimant 或 claim_revoked；revision_conflict 说“有人补充了内容”时先 read row 重读，再带新版本交付。release 由原对话释放，状态回到领取前的那个待办选项，保留指派。可附一句交接说明，下次领取时从 releaseNote 读取。无人领取时不能释放（not_claimed），进行中但无人领取时先核实外部进度，需要在这里接手时由人或获准编辑状态列的 Agent 改回待办。同一对话里，子 Agent 领取的任务只有它自己能 submit 或 release，主 Agent 和其他子 Agent 收到 not_claimant；子 Agent 中途结束或卡住时，主 Agent 用 takeover 接手，回执与 claim 相同，之后由主 Agent 交付或放弃。takeover 只能由主 Agent 调用（否则 main_agent_required），任务已在主 Agent 手上时返回 not_held_by_subagent。幂等键按对话保存，本对话另一个 Agent 用过的键返回 idempotency_conflict，换键重试。
+放回待办、取消、通过、退回这四个任务动作只允许界面上的人执行，Agent 和外部命令调用 task reclaim / approve / return 收到 user_interface_required。人把进行中的任务改到其他状态时，原领取结束，之后 submit 或 release 收到 claim_revoked。版本过期先重新读取；重送原请求须沿用原键、版本和内容。
+任务表由状态角色启用，角色可选 assignee、due、priority、inputs、outputs、prerequisites、instructions。${statusSync}
+登记时省略状态取第一个标为不可领取的 todo 选项，没有就取第一个 todo 选项。本人在进行中类别内换选项保留领取，离开时同一事务结束领取，同一对话也须由持有的执行线操作。验收门失效但未解除时仍须交付后等人审核。别的对话领着的行只能写 instructions 和没有任务角色的列（否则 already_claimed）。read row 对活动任务行带 taskNotes（释放时的交接说明、交付说明、退回意见、通过时留的话）。
 列权限：人可在界面把任一列设为不允许 Agent 编辑，之后写值、改名、改类型、改选项、改格式、删除、撤回都返回 agent_edit_disabled（带 fieldId），新建时这一列留空、复制行时不带过去。read structure 的 agentLockedColumns 列出这些列（reason 为 setting 或 approvalGate），approvalGate 给出“通过”绑定的门列和值，lapsed 为 true 表示门列或选项已删。
 structure column-unclaimable TABLE 状态FIELD 布局revision [选项ID ...]  把状态列的 todo 选项标为不可领取，不给选项即清除；状态列不允许 Agent 编辑时同样返回 agent_edit_disabled。
 structure column-access TABLE FIELD 布局revision allow|deny / structure column-gate TABLE FIELD 布局revision 值  列权限和验收门只能由人在界面里设，命令行返回 user_interface_required。
@@ -54,7 +61,7 @@ backlinks 返回引用目标行的来源记录 ID 和 fieldId，省略 ROW 查�
 read column-tags TABLE
 read column-roles TABLE [--tag 标签ID]
 structure column-roles TABLE 布局revision --file conversation:/roles.json [--tag 标签ID]
-roles.json 示例：{"status":"状态字段ID","assignee":"执行者字段ID","due":null}。省略的角色保留，null 解除。改绑后有进行中却没有领取者、待审核却没有交付记录的行时，回执的 result.strandedTasks 给出两类行数和说明；改绑照常生效，请告诉用户在界面处理这些行。删列回执的 removedBindings 列出失效角色。
+roles.json 示例：{"status":"状态字段ID","assignee":"执行者字段ID","due":null}。省略的角色保留，null 解除。改绑后有进行中却没有领取者、待审核却没有交付记录的行时，回执的 result.strandedTasks 给出两类行数和说明；改绑照常生效，先核对这些行的实际进度。删列回执的 removedBindings 列出失效角色。
 read column-preview TABLE FIELD 目标列类型 [--tag 标签ID]
 structure column-add TABLE 布局revision --file conversation:/column.json [--allow-similar]
 column.json 是一列的规格对象，回执给 columnId、changeId 和新 revision；要一次建多列，写成 1–100 个规格的数组，整批在一次事务里建完、只升一次 revision，回执的 columns 按文件顺序给出每列的 columnId 和 name。任一列失败整批不建，说明以“第 N 列「名称」”开头，改那一项后用原 revision 整批重送。同批新列不能互相引用（位置锚点、生成依据），要引用就分两次建。--allow-similar 对整批生效。
@@ -91,7 +98,7 @@ read generation-stale TABLE FIELD [--view VIEW] [--offset 0] [--limit 100]
 AI 列配置在 read structure 的 columns[].generation。用 read row TABLE ROW --sources 读取结果和 sources；read generation-stale 每页扫描 1–500 行，使用 nextOffset 续查，返回 inputsChanged 和 settingsChanged。命令行可准备输入列，生成结果列只读。开始或重试生成必须由人在表格界面确认，命令行会收到 user_interface_required。
 
 write set-column TABLE FIELD --file conversation:/changes.json
-FIELD 可用字段 ID 或列名。文件含 rows（1–500 个 {rowId,expectedVersion}）和 value。多选提交完整的选项名或 ID 数组；版本冲突时整批未写，rowId 指明冲突行。状态列沿用上述任务规则。
+FIELD 可用字段 ID 或列名。文件含 rows（1–500 个 {rowId,expectedVersion}）和 value。多选提交完整的选项名或 ID 数组；版本冲突时整批未写，rowId 指明冲突行。write set-column 保留 result 逐行数组，任务提示 strandedTasks 与 result 同层。
 write upsert TABLE --key 列 --file conversation:/rows.json [--idempotency-key 键]
 文件是一行格值（与 write add 相同）或多行格值数组。按开启不允许重复的列查唯一键，未开启时只按普通文本列原文精确匹配，未命中就新增，命中一条就更新，命中多条返回 ambiguous_match 和 rowIds。空白值与输入中重复的值都会拒绝，整批不写。幂等键按表和对话保存，重试带原键和原内容。
 write add TABLE --file conversation:/cells.json
@@ -106,7 +113,8 @@ write move TABLE ROW 行version 新位置键
 write batch TABLE --file conversation:/rows.json [--mode auto|atomic|chunked]
 cells.json 示例：{"供应商":"甲","报价":12.5,"阶段":"待审"}。键用字段 ID 或本表列名，列名重名时须用 ID。数字与布尔值使用 JSON 原类型，文本使用双引号，null 清格。单选和状态用选项名或 ID，多选用名称或 ID 列表；名称找不到时回执列出现有选项。日期用 YYYY-MM-DD，时刻带时区。货币写数字，也认 "¥1,234.50"；百分比写小数 0.25 或带百分号的 "25%"；评分写 0 到上限的整数，也认 "4/5"；电话写文字；邮箱须有 @ 和带点的域名；颜色写 "#1F6FEB"、"#abc" 或 "rgb(31,111,235)"，几种颜色用逗号分开或写成数组，不收带透明度的写法。自动编号由系统在新增行时分配，写入和清空都会被拒绝。read rows 的 presentation 给出 "1234.50 CNY"、"25%"、"4/5"、"HT-0012" 这类显示文字。
 关系列用 {"kind":"relation","targets":[{"kind":"document","id":"目标ID"}]}（亦可引用 record）；图片用 {"kind":"assets","assetIds":["图片ID"],"selectedAssetId":null}；文件列写本机绝对路径，多个用字符串数组，例如 ["/Users/me/合同/报价单.pdf"]，不收相对路径和 ~ 开头的路径，写入后在界面上显示“等你确认”，Agent 打不开也读不到这些文件；执行者用 {"kind":"actor","actor":{"kind":"external"}} 或带 id 的 user/agent；周期用 {"kind":"schedule","schedule":{"kind":"daily","time":"09:00"},"nextAt":null}，亦支持 weekdays、weekly（weekdays 为升序 1–7）、monthly（day 为 1–28 或 last），不重复时 schedule 为 null。亦支持 once、hourly、cron 时间表；有效性与最短间隔由宿主检验。宿主计算 nextAt，读回的是保存后的时刻。附件须是本项目已登记的资产，agent ID 须已注册。
-普通表可自由改状态。要同时登记状态和领取者，把两个字段放在同一个 op:set 的 cells 中，共用一个行版本；同版本的另一笔写入会返回 revision_conflict。任务领取和交付使用 task 命令。
+${statusSync}
+新增不写状态时取首个标为不可领取的待办选项，没有就取首个待办选项。复制行和关联新建的任务从待办开始。持有者在进行中类别内换选项保留领取，改到待审核等其他类别会结束领取。
 write batch 的 rows.json 是操作数组，op 可选 add、set、delete、restore、move，例如 [{"op":"add","cells":{"price":12}},{"op":"add","cells":{"price":8}}]。已有行可写 {"op":"set","rowId":"行ID","revision":1,"cells":{"price":10}}、{"op":"delete","rowId":"行ID","revision":1} 或 {"op":"move","rowId":"行ID","revision":1,"positionKey":"0000000005"}。新增默认追加，也可指定 positionKey。位置键为非空字符串，按字节顺序排列，同键按行 ID 排。
 有唯一约束的表跨段整批提交或撤回。其他表的 auto 在 1–500 项时整批提交，超过 500 项分批。atomic 超过 500 项会拒绝整批。chunked 每批最多 50 项，批间至少 5 毫秒。一批中任一项失败整批回滚；分批失败保留前面已提交的批次。失败回执的 committed 为已提交项数，failedIndex 和 firstUncommitted 从 0 起算。firstUncommitted 为数字时，修正后从该下标重送。若为 null，先核对结果；宿主未确认这一批的提交状态。版本冲突先重读行。移动只更新行序，回执中的行内容版本可保持原值。单批成功回执按文件顺序返回 ID 和版本，大批量返回计数，可按视图读回。
 `;

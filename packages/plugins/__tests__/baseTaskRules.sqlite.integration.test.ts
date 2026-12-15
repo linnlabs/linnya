@@ -9,6 +9,7 @@ import { setRoles } from '../base/src/backend/features/columnManagement/roles';
 import { writeRowBatch } from '../base/src/backend/features/recordWrites/batch';
 import { setColumnValues } from '../base/src/backend/features/gridOperations/setColumnValues';
 import { importCsv, previewCsv } from '../base/src/backend/features/csv/importView';
+import { gridTaskProjection } from '../base/src/backend/features/tasks/gridProjection';
 import { readManagementWindow } from '../base/src/backend/features/projectManagement/taskWindow';
 import { readBaseBacklinks } from '../base/src/backend/features/rowWindow/backlinks';
 import { describeAgentRules } from '../base/src/shared/features/agentAccess/columnAccess';
@@ -178,10 +179,11 @@ it('registers into triage, lets an agent triage within a category, and only lets
     code: 'not_claimable',
     message: expect.stringContaining('「待分诊」标为不可领取'),
   });
-  // 状态列允许编辑：同一类别里换选项就是分诊；进入进行中仍须领取。
+  // 同步外部进度只改状态，不会替人领取。
   expect(await p.cli(['write', 'set', p.table, row, revisionOf(p, row), status, JSON.stringify(p.doing)])).toMatchObject({
-    code: 'task_action_required',
+    ok: true, result: { strandedTasks: { doing: 1, review: 0 } },
   });
+  expect(p.records.read(row)?.claimedByConversationId).toBeNull();
   expect(await p.cli(['write', 'set', p.table, row, revisionOf(p, row), status, JSON.stringify(p.todo)])).toMatchObject({
     ok: true,
   });
@@ -384,7 +386,7 @@ it('carries the rules into a copied table and lets them lapse when the reference
   expect(readLayout(p.db, copy).approvalGate).toEqual({ columnId: copiedGate.columnId, value: true });
 });
 
-// 改绑后任务命令走不出来的行在项目管理页按行标出，人用已有的放回待办、退回把它们带回流程。
+// 项目管理页会标记缺少领取或交付的行，用户可以放回待办或退回。
 it('lists stranded rows one by one and lets a person put them back or return them', async ({ onTestFinished }) => {
   const p = await taskTable();
   onTestFinished(p.close);
@@ -507,7 +509,7 @@ it('passes a release note to the next claimant once, preserves assignment and di
   });
 });
 
-it('releases only the writing agent’s own claim and requires a real delivery and human approval', async ({
+it('preserves the holder within doing, releases on pause and protects gated completion', async ({
   onTestFinished,
 }) => {
   const p = await taskTable();
@@ -533,10 +535,6 @@ it('releases only the writing agent’s own claim and requires a real delivery a
       false,
       line
     );
-  expect(await set(p.review)).toMatchObject({
-    code: 'task_action_required',
-    message: expect.stringContaining('task submit'),
-  });
   expect(
     await p.cli(['task', 'claim', table, row, '1', 'claim'], 'editor', false, 'child')
   ).toMatchObject({ ok: true });
@@ -545,7 +543,9 @@ it('releases only the writing agent’s own claim and requires a real delivery a
     message: expect.stringContaining('editor'),
   });
   expect(await set(p.canceled)).toMatchObject({ code: 'not_claimant' });
-  expect(await set('校对中', 'editor', 'child')).toMatchObject({ ok: true });
+  const continued = await set('校对中', 'editor', 'child');
+  expect(continued.ok).toBe(true);
+  expect(continued.result).not.toHaveProperty('strandedTasks');
   expect(p.records.read(row)?.claimedByConversationId).toBe('editor');
   expect(await set('暂停', 'editor', 'child')).toMatchObject({
     ok: true,
@@ -572,14 +572,15 @@ it('releases only the writing agent’s own claim and requires a real delivery a
   expect(await p.cli(['read', 'row', table, row])).toMatchObject({ result: { taskNotes: [] } });
   const runtime = p.rowsFor(p.db, p.projectId);
   const agent = { db: p.db, project: p.projectId, conversationId: 'editor' };
-  const text = '提纲,交付环节\n篇一,定稿\n篇二,弃稿';
+  const text = '提纲,交付环节\n篇一,定稿\n篇二,定稿\n篇三,校稿';
   expect(
     previewCsv(p.db, p.projectId, runtime, table, text, { match: '提纲' }, agent)
   ).toMatchObject({
     conflictCount: 2,
+    strandedTasks: { doing: 0, review: 1 },
     issues: [
       { row: 2, reason: expect.stringContaining('验收门') },
-      { row: 3, reason: expect.stringContaining('待办') },
+      { row: 3, code: 'approval_required' },
     ],
   });
   expect(
@@ -600,4 +601,81 @@ it('releases only the writing agent’s own claim and requires a real delivery a
     )
   ).toMatchObject({ committed: 1 });
   expect(p.records.read(row)?.values).toEqual({ [status]: p.canceled, [instructions]: '篇一' });
+});
+
+it('lets a person approve or return a synced review without a submission, including after the holder leaves doing', async ({
+  onTestFinished,
+}) => {
+  const p = await taskTable();
+  onTestFinished(p.close);
+  const { table, roles, cli, records, ui } = p;
+  const gate = p.layout().columns.find(c => c.columnId === roles.priority)?.options?.[0].id;
+  assert(gate);
+  ok(
+    human(p, table, {
+      kind: 'approvalGate',
+      containerId: table,
+      columnId: roles.priority,
+      value: gate,
+    })
+  );
+  const row = p.seed({ [roles.status]: p.todo });
+  expect(await cli(['task', 'claim', table, row, '1', 'take'])).toMatchObject({ ok: true });
+  const edit = (id: string) =>
+    cli(['write', 'set', table, id, revisionOf(p, id), roles.status, '"校稿"']);
+  const direct = await edit(row);
+  expect(direct).toMatchObject({
+    ok: true,
+    result: { receipts: [{ revision: 5 }], strandedTasks: { doing: 0, review: 1 } },
+  });
+  expect(records.read(row)).toMatchObject({
+    claimedByConversationId: null,
+    lastActivityAt: null,
+    values: { [roles.status]: p.review },
+  });
+  expect(await cli(['task', 'mine'])).toMatchObject({ result: [] });
+  const other = p.seed({ [roles.status]: p.todo });
+  expect(await edit(other)).toMatchObject({
+    ok: true,
+    result: { strandedTasks: { doing: 0, review: 1 } },
+  });
+  const reviews = readManagementWindow(p.db, p.projectId, records, 'review', 0, 10);
+  expect(reviews.rows.map(r => r.stranded)).toEqual(['undelivered', 'undelivered']);
+  const grid = gridTaskProjection(p.db, p.projectId, records, table);
+  assert(grid);
+  for (const rowId of [row, other]) {
+    const current = records.read(rowId);
+    assert(current);
+    expect(grid.row(current).actions).toMatchObject({
+      approve: { visible: true, disabled: false },
+      return: { visible: true, disabled: false },
+    });
+    expect(ui({ action: 'notes', table, rowId })).toMatchObject({ result: [] });
+    expect(current.values[roles.priority]).toBeUndefined();
+  }
+  expect(ui({ action: 'approve', table, rowId: row, revision: 5, key: 'accept' })).toMatchObject({
+    ok: true,
+  });
+  expect(records.read(row)?.values).toMatchObject({
+    [roles.status]: p.done,
+    [roles.priority]: gate,
+  });
+  expect(
+    ui({ action: 'return', table, rowId: other, revision: 2, key: 'return', note: '请核对原稿' })
+  ).toMatchObject({ ok: true });
+  expect(records.read(other)?.values[roles.status]).toBe(p.todo);
+  expect(await cli(['task', 'claim', table, other, '3', 'take-return'], 'other')).toMatchObject({
+    ok: true,
+    result: { returnNote: '请核对原稿' },
+  });
+  expect(
+    await cli(['task', 'submit', table, other, '5', 'submit', '已核对'], 'other')
+  ).toMatchObject({ ok: true });
+  // 同步已有交付的待审核行时，回执和项目窗口都能识别原来的真实交付。
+  const synced = await edit(other);
+  expect(synced.ok).toBe(true);
+  expect(synced.result).not.toHaveProperty('strandedTasks');
+  expect(ui({ action: 'notes', table, rowId: other })).toMatchObject({
+    result: [{ kind: 'submit' }, { kind: 'return' }],
+  });
 });

@@ -117,7 +117,7 @@ function tableTasks(
           : '',
         assignee: actor,
         due: typeof due === 'string' ? due : null,
-        // 按行标出任务命令走不出来的行，人在这里放回待办或退回；null 表示正常。
+        // 同步外部状态不会自动产生领取或交付。这里与写入回执使用同一判断。
         stranded: strandedKind(category, !!row.claimedByConversationId, notes.has(row.id)),
       };
     });

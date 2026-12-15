@@ -1,3 +1,4 @@
+import { taskWriteSummary } from '../tasks/strandedTasks';
 import { uniqueIssues, uniqueMessage, type UniqueIssue } from './uniqueConflicts';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
@@ -86,6 +87,7 @@ export async function writeRowBatch(
     return changes;
   }
   const records = runtime.access.records;
+  const summary = taskWriteSummary(runtime.db, table);
   let receipts: readonly SemanticRecordWriteReceipt[] = [];
   let writing = false;
   function commit(batch: readonly SemanticRecordChange[]): SemanticRecordBatchResult {
@@ -123,7 +125,9 @@ export async function writeRowBatch(
             );
           });
           preparingIndex = null;
-          return write(() => writeAgentPlans(runtime, guarded));
+          const result = write(() => writeAgentPlans(runtime, guarded));
+          if (result.kind === 'written') guarded.forEach(summary.add);
+          return result;
         })()
       : write(() => records.writeBatch(changes));
     if (result.kind === 'written') {
@@ -196,6 +200,6 @@ export async function writeRowBatch(
   }
   return {
     ok: true as const,
-    result: chunked ? { committed, batches } : { committed, batches, receipts },
+    result: { committed, batches, ...(!chunked && { receipts }), ...summary.fields() },
   };
 }

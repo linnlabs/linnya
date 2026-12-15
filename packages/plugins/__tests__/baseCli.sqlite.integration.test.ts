@@ -663,7 +663,7 @@ it('round-trips a saved review query, group windows and search offsets through t
   }
 });
 
-it('registers work from a staged file and protects status in single and atomic batch commands', async () => {
+it('registers work from a staged file and can sync an external status before claiming a task', async () => {
   const p = await attachProjectCli(await baseWorkspace());
   try {
     const table = p.tableId;
@@ -725,16 +725,17 @@ it('registers work from a staged file and protects status in single and atomic b
       await p.command(
         ['write', 'batch', table, '--mode', 'atomic', '--file', p.locator],
         [
-          { op: 'add', cells: { [title]: '不应登记' } },
+          { op: 'add', cells: { [title]: '外部校对', [status]: doing.id } },
           { op: 'set', rowId: registered.id, revision: 1, cells: { [status]: doing.id } },
-        ],
-        1
+        ]
       )
-    ).toMatchObject({ code: 'task_action_required', committed: 0, failedIndex: 1 });
+    ).toMatchObject({ committed: 2, strandedTasks: { doing: 2, review: 0 } });
+    expect(await task(['mine'])).toEqual([]);
+    await p.command(['write', 'set', table, registered.id, '2', status, '"排期"']);
     expect(await task(['list', table])).toHaveLength(1);
-    expect(await task(['claim', table, registered.id, '1', 'claim'], false)).toMatchObject({
+    expect(await task(['claim', table, registered.id, '3', 'claim'], false)).toMatchObject({
       action: 'claim',
-      version: 3,
+      version: 5,
     });
     expect(await task(['mine'])).toMatchObject([{ rowId: registered.id, status: 'doing' }]);
   } finally {

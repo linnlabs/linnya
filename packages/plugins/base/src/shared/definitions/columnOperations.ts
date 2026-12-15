@@ -204,7 +204,7 @@ export interface BaseRoleTarget {
   readonly containerId: string;
   readonly tagId?: string;
 }
-/** 改绑任务角色后，任务命令走不出来的行数；只提示，不阻止改绑。 */
+/** 改绑角色或直接写状态时，缺少领取或交付记录的行数。只提示，不阻止提交。 */
 export interface BaseStrandedTasks {
   /** 进行中却没有领取者。 */
   readonly doing: number;
@@ -224,7 +224,7 @@ export interface BaseColumnOperations {
     BaseCommandReceipt<{
       readonly revision: number;
       readonly roles: Readonly<Record<string, string>>;
-      /** 改绑后有任务命令走不出来的行时才有。 */
+      /** 改绑后有缺少领取或交付记录的行时才有。 */
       readonly strandedTasks?: BaseStrandedTasks;
     }>
   >;

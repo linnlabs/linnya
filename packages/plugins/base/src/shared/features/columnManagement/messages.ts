@@ -1,3 +1,4 @@
+import { strandedTasksSchema } from '../tasks/messages';
 import { settingsInputSchema } from '../generation/messages';
 import { z } from 'zod';
 import {
@@ -201,9 +202,7 @@ export const setRolesResult = z.discriminatedUnion('ok', [
     result: z.strictObject({
       roles,
       revision,
-      strandedTasks: z
-        .strictObject({ doing: z.int(), review: z.int(), message: z.string() })
-        .optional(),
+      strandedTasks: strandedTasksSchema.optional(),
     }),
   }),
 ]);
