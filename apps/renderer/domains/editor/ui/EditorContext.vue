@@ -36,8 +36,6 @@ import { createEditor } from '../core/editorFactory'
 import { NODE_GROUPS } from '../extensions/core/schema'
 
 // --- 共享模块导入 ---
-// Components
-// CharacterCountDisplay 已移至 AppLayout.vue
 // Utils
 import {
   ANNOTATION_LAYOUT_RECALC_REASON,

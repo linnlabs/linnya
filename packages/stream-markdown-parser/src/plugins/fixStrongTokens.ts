@@ -1,12 +1,21 @@
 import type { MarkdownIt } from 'markdown-it-ts'
-import type { MarkdownToken } from 'stream-markdown-parser'
+import type { MarkdownToken } from '../types'
+
+interface CoreRuleTokenLike {
+  type?: string
+  children?: MarkdownToken[] | null
+}
+
+interface CoreRuleStateLike {
+  tokens?: CoreRuleTokenLike[]
+}
 
 export function applyFixStrongTokens(md: MarkdownIt) {
   // Run after inline tokenization to normalize strong/em tokens in
   // each inline token's children. This ensures downstream inline
   // parsers receive a normalized token list.
   md.core.ruler.after('inline', 'fix_strong_tokens', (state: unknown) => {
-    const s = state as unknown as { tokens?: Array<{ type?: string, children?: any[] }> }
+    const s = state as CoreRuleStateLike
     const toks = s.tokens ?? []
     for (let i = 0; i < toks.length; i++) {
       const t = toks[i]
