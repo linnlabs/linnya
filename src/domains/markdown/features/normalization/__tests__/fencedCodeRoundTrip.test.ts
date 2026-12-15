@@ -91,8 +91,14 @@ describe('fenced code canonical round-trip through real Node WASM', () => {
       '>          return 1',
       '>      ~~~',
       '',
-      '    缩进代码',
-      '      第二行',
+      '    const line1 = 1;',
+      '      const line2 = 2;',
+      '',
+      '> 外层',
+      '> > 内层引用',
+      '> 外层二',
+      '',
+      '    中文四格缩进段落',
     ].join('\n');
 
     const first = await importMarkdownToDocJson(markdown);
@@ -122,7 +128,11 @@ describe('fenced code canonical round-trip through real Node WASM', () => {
       { type: 'quoteBlock', language: undefined, level: undefined, start: undefined, text: '1. 引用列表' },
       { type: 'quoteBlock', language: undefined, level: undefined, start: undefined, text: '- 子项' },
       { type: 'codeBlock', language: 'py', level: undefined, start: undefined, text: 'def f():\n    return 1' },
-      { type: 'codeBlock', language: '', level: undefined, start: undefined, text: '缩进代码\n  第二行' },
+      { type: 'codeBlock', language: '', level: undefined, start: undefined, text: 'const line1 = 1;\n  const line2 = 2;' },
+      { type: 'quoteBlock', language: undefined, level: undefined, start: undefined, text: '外层' },
+      { type: 'quoteBlock', language: undefined, level: undefined, start: undefined, text: '> 内层引用' },
+      { type: 'quoteBlock', language: undefined, level: undefined, start: undefined, text: '外层二' },
+      { type: 'baseBlock', language: undefined, level: undefined, start: undefined, text: '    中文四格缩进段落' },
     ]);
 
     const pmDoc = workspaceMarkdownSchemaLite.nodeFromJSON(first.docJson);
@@ -148,5 +158,58 @@ describe('fenced code canonical round-trip through real Node WASM', () => {
         };
       }),
     ).toEqual(blockSummaries);
+    expect(serializedOnce).toContain('> > 内层引用');
+  });
+
+  it('round-trips editor paragraphs with leading spaces, tabs, and block-like prefixes', async () => {
+    const samples = [
+      '    四个半角空格开头的段落',
+      '    ascii_four_spaces()',
+      '  两个空格开头',
+      '\tTab 开头的段落',
+      '\u3000\u3000全角空格开头',
+      '    # 看着像标题',
+      '    - 像列表',
+      '  1. 像有序列表',
+      '  1) 像括号列表',
+      '  > 像引用',
+      '$$ 不是块公式',
+    ];
+    const blocks = [
+      {
+        type: 'rootBlock',
+        content: [{ type: 'listItemBlock', attrs: { listType: 'bullet', level: 0, marker: '-' }, content: [{ type: 'text', text: '前序列表项' }] }],
+      },
+      ...samples.map(text => ({
+        type: 'rootBlock',
+        content: [{ type: 'baseBlock', content: [{ type: 'text', text }] }],
+      })),
+      {
+        type: 'rootBlock',
+        content: [{ type: 'quoteBlock', content: [{ type: 'text', text: '> 内层引用' }] }],
+      },
+      {
+        type: 'rootBlock',
+        content: [{ type: 'quoteBlock', content: [{ type: 'text', text: '    quote_leading_spaces' }] }],
+      },
+    ];
+    const markdown = blocks.map(block => serializeRootBlockToMarkdown(block)).join('\n\n');
+    const imported = await importMarkdownToDocJson(markdown);
+    if (!imported.docJson) throw new Error('Expected round-tripped docJson');
+
+    const summaries = imported.docJson.content.map(root => {
+      const inner = root.content?.[0];
+      return {
+        type: inner?.type,
+        text: (inner?.content ?? []).map(child => child.text ?? '').join(''),
+      };
+    });
+    expect(summaries).toEqual([
+      { type: 'listItemBlock', text: '前序列表项' },
+      ...samples.map(text => ({ type: 'baseBlock', text })),
+      { type: 'quoteBlock', text: '> 内层引用' },
+      { type: 'quoteBlock', text: '    quote_leading_spaces' },
+    ]);
+    expect(markdown).toContain('> > 内层引用');
   });
 });

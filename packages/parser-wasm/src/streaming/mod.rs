@@ -1,4 +1,7 @@
-use crate::containers::{match_containers, parse_list_item, Container, LineCursor};
+use crate::containers::{
+    match_containers, match_containers_with_first_quote, parse_list_item,
+    starts_with_cjk_or_fullwidth_punct, Container, LineCursor,
+};
 use crate::fenced_code::{self, code_block_event, CodeFence};
 use crate::inline::parse_inline_markdown_to_fragments;
 use crate::model::{BlockEvent, BlockType};
@@ -19,12 +22,14 @@ use state::{BlockState, DelimMatcher, LatexType};
 /// 对外由 wasm 层的 `StreamingParser` 包一层，统一做 JsValue 序列化。
 pub(crate) struct StreamingParserCore {
     pub(crate) buffer: String,
+    // 指向 buffer 中尚未消费的起始字节偏移，避免小片流式下反复整段搬移剩余内容。
+    buffer_start: usize,
     current_block_state: BlockState,
     // 追踪当前激活的列表/引用容器，用于判定任意嵌套深度下的围栏与缩进代码块。
     containers: Vec<Container>,
     // CommonMark §4.4：四格缩进代码块不能中断段落或紧跟无空行的列表/引用文本行。
     can_start_indented_code: bool,
-    // 保留已消费前缀的行间隔状态；chunk 边界不能把紧凑列表变松散。
+    // 随消费前缀增量维护的行间隔计数，保持 O(N) 线性时间，chunk 边界不能把紧凑列表变松散。
     trailing_line_breaks: u8,
     previous_event_is_list: bool,
 }
@@ -43,18 +48,10 @@ impl StreamingParserCore {
         }
     }
 
-    /// 返回 CommonMark type 2 HTML block 的完整行长度（不含换行符）。
-    /// `-->` 后同一行的内容仍属于 HTML block，必须一并保留。
-    fn complete_html_comment_line_len(input: &str) -> Option<usize> {
-        let closing_end = input.find("-->")? + 3;
-        input[closing_end..]
-            .find('\n')
-            .map(|relative| closing_end + relative)
-    }
-
     pub(crate) fn new() -> Self {
         StreamingParserCore {
             buffer: String::new(),
+            buffer_start: 0,
             current_block_state: BlockState::Idle,
             containers: Vec::new(),
             can_start_indented_code: true,
@@ -72,10 +69,6 @@ impl StreamingParserCore {
             }
         }
         count
-    }
-
-    fn blank_before_offset(&self, offset: usize) -> bool {
-        Self::line_breaks_after(self.trailing_line_breaks, &self.buffer[..offset]) >= 2
     }
 
     fn flush_paragraph(state: &mut BlockState, events: &mut Vec<BlockEvent>) {
@@ -160,7 +153,8 @@ impl StreamingParserCore {
                 Self::flush_base_paragraph(&mut events, &mut lines);
             }
             BlockState::InHtmlComment(accumulated_comment) => {
-                let final_comment = format!("{}{}", accumulated_comment, self.buffer);
+                let tail = &self.buffer[self.buffer_start..];
+                let final_comment = format!("{}{}", accumulated_comment, tail);
                 if !final_comment.trim().is_empty() {
                     events.push(Self::html_comment_event(&final_comment));
                 }
@@ -169,8 +163,9 @@ impl StreamingParserCore {
                 accumulated_content,
                 ..
             } => {
+                let tail = &self.buffer[self.buffer_start..];
                 let final_content =
-                    format!("{}{}", accumulated_content, self.buffer).trim().to_string();
+                    format!("{}{}", accumulated_content, tail).trim().to_string();
                 if !final_content.is_empty() {
                     events.push(BlockEvent {
                         block_type: BlockType::LatexBlock,
@@ -188,6 +183,7 @@ impl StreamingParserCore {
                 header_line,
                 align_line,
                 body_lines,
+                ..
             } => {
                 Self::emit_table_block(&mut events, &header_line, &align_line, &body_lines);
             }
@@ -195,6 +191,7 @@ impl StreamingParserCore {
         }
 
         self.buffer.clear();
+        self.buffer_start = 0;
         self.containers.clear();
         self.can_start_indented_code = true;
 
@@ -244,7 +241,9 @@ impl StreamingParserCore {
     /// 从当前 buffer 中提取尽可能多的完整块。
     fn extract_blocks_from_buffer(&mut self, is_final: bool) -> Vec<BlockEvent> {
         let mut events = Vec::new();
-        let mut consumed_offset = 0;
+        let mut consumed_offset = self.buffer_start;
+        let mut line_breaks = self.trailing_line_breaks;
+        let mut last_counted = self.buffer_start;
 
         loop {
             if consumed_offset >= self.buffer.len() {
@@ -274,14 +273,16 @@ impl StreamingParserCore {
                         continue;
                     }
 
-                    let (matched, mut cursor) = match_containers(line, &self.containers);
+                    let (matched, mut cursor, mut first_quote_cursor) =
+                        match_containers_with_first_quote(line, &self.containers);
                     let mut new_containers = self.containers[..matched].to_vec();
                     while cursor.try_consume_blockquote() {
+                        if first_quote_cursor.is_none() {
+                            first_quote_cursor = Some(cursor);
+                        }
                         new_containers.push(Container::BlockQuote);
                     }
-                    let has_blockquote = new_containers
-                        .iter()
-                        .any(|container| matches!(container, Container::BlockQuote));
+                    let has_blockquote = first_quote_cursor.is_some();
 
                     // 引用内的空行（例如 `>` 或 `>   `）：保留引用与外层列表容器，且允许后续缩进代码。
                     if cursor.is_blank() {
@@ -309,6 +310,11 @@ impl StreamingParserCore {
                     let relative_indent = cursor.peek_indent_columns();
                     let rest = cursor.rest_string();
                     let is_idle = matches!(self.current_block_state, BlockState::Idle);
+                    // 四格缩进块首行以中日韩文字或全角标点开头时，按中文首行缩进段落读取，其余按代码读取。
+                    let can_open_indented_code = is_idle
+                        && self.can_start_indented_code
+                        && relative_indent >= 4
+                        && !starts_with_cjk_or_fullwidth_punct(&rest);
 
                     // 2. CommonMark type 2 HTML block（0-3 列相对缩进）。
                     if !has_blockquote
@@ -344,9 +350,10 @@ impl StreamingParserCore {
                                 let second_rest = second_cursor.rest_string();
                                 if is_alignment_line(&second_rest) {
                                     Self::flush_paragraph(&mut self.current_block_state, &mut events);
-                                    self.containers = new_containers;
+                                    self.containers = new_containers.clone();
                                     self.can_start_indented_code = true;
                                     self.current_block_state = BlockState::InTableBlock {
+                                        containers: new_containers,
                                         header_line: rest.into_owned(),
                                         align_line: second_rest.into_owned(),
                                         body_lines: Vec::new(),
@@ -406,9 +413,8 @@ impl StreamingParserCore {
                         }
                     }
 
-                    // 6. 列表项（含任意层级平铺列表项；引用内四格缩进优先按缩进代码处理）。
-                    let quote_indented_code =
-                        has_blockquote && is_idle && self.can_start_indented_code && relative_indent >= 4;
+                    // 6. 列表项（含任意层级平铺列表项；引用内四格缩进代码优先按缩进代码处理）。
+                    let quote_indented_code = has_blockquote && can_open_indented_code;
                     if !quote_indented_code {
                         if let Some(item) = parse_list_item(&cursor) {
                             Self::flush_paragraph(&mut self.current_block_state, &mut events);
@@ -434,8 +440,8 @@ impl StreamingParserCore {
 
                             self.containers = new_containers;
                             self.can_start_indented_code = false;
-                            if has_blockquote {
-                                let quote_text = rest.trim().to_string();
+                            if let Some(quote_cursor) = first_quote_cursor {
+                                let quote_text = quote_cursor.rest_string().trim().to_string();
                                 if !quote_text.is_empty() {
                                     let fragments = parse_inline_markdown_to_fragments(&quote_text);
                                     events.push(BlockEvent {
@@ -450,14 +456,19 @@ impl StreamingParserCore {
                                     });
                                 }
                             } else if !item.content_trimmed_start.trim().is_empty() {
-                                let raw_text = item.content_trimmed_start.to_string();
+                                let raw_text = item.content_trimmed_start.trim_end().to_string();
                                 let indent_level = (item.leading_cols_from_line_start / 2) as u8;
                                 let list_type = if item.is_ordered {
                                     Some("ordered".to_string())
                                 } else {
                                     Some("bullet".to_string())
                                 };
-                                let blank_before = self.blank_before_offset(consumed_offset);
+                                line_breaks = Self::line_breaks_after(
+                                    line_breaks,
+                                    &self.buffer[last_counted..consumed_offset],
+                                );
+                                last_counted = consumed_offset;
+                                let blank_before = line_breaks >= 2;
                                 let fragments = parse_inline_markdown_to_fragments(&raw_text);
                                 events.push(BlockEvent {
                                     block_type: BlockType::ListItemBlock,
@@ -506,8 +517,9 @@ impl StreamingParserCore {
                         }
                     }
 
-                    // 8. 四格缩进代码块（CommonMark §4.4：仅在非段落续行、非紧跟列表/引用正文时生效）。
-                    if is_idle && self.can_start_indented_code && relative_indent >= 4 {
+                    // 8. 四格缩进代码块（CommonMark §4.4：仅在非段落续行、非紧跟列表/引用正文、
+                    // 且首行不以中日韩文字或全角标点开头时生效）。
+                    if can_open_indented_code {
                         cursor.consume_columns(4);
                         let mut content = cursor.rest_string().into_owned();
                         if has_newline {
@@ -524,12 +536,12 @@ impl StreamingParserCore {
                         continue;
                     }
 
-                    // 9. 引用正文行。
-                    if has_blockquote {
+                    // 9. 引用正文行：平铺模型下只剥掉最外层 `>`，保留内层 `>` 以免嵌套引用写出丢层级。
+                    if let Some(quote_cursor) = first_quote_cursor {
                         Self::flush_paragraph(&mut self.current_block_state, &mut events);
                         self.containers = new_containers;
                         self.can_start_indented_code = false;
-                        let quote_text = rest.trim().to_string();
+                        let quote_text = quote_cursor.rest_string().trim().to_string();
                         if !quote_text.is_empty() {
                             let fragments = parse_inline_markdown_to_fragments(&quote_text);
                             events.push(BlockEvent {
@@ -547,10 +559,15 @@ impl StreamingParserCore {
                         continue;
                     }
 
-                    // 10. 普通段落行：去掉容器缩进与行首 ASCII 空白（保留中文全角空格与行尾硬换行空格）。
+                    // 10. 普通段落行：顶层保留行首空白（兼容编辑器/旧版与中文四格缩进）；
+                    // 列表等容器内的续段在剥离容器缩进后不再保留多余前导空白。
+                    let para_line = if new_containers.is_empty() {
+                        rest.as_ref()
+                    } else {
+                        rest.trim_start_matches([' ', '\t'])
+                    };
                     self.containers = new_containers;
                     self.can_start_indented_code = false;
-                    let para_line = rest.trim_start_matches([' ', '\t']);
                     match &mut self.current_block_state {
                         BlockState::InParagraph { lines } => {
                             lines.push('\n');
@@ -635,19 +652,17 @@ impl StreamingParserCore {
                     continue;
                 }
                 BlockState::InHtmlComment(ref mut accumulated_comment) => {
-                    let previous_len = accumulated_comment.len();
-                    let combined = format!("{}{}", accumulated_comment, current_slice);
-                    if let Some(comment_line_len) =
-                        Self::complete_html_comment_line_len(&combined)
-                    {
-                        events.push(Self::html_comment_event(&combined[..comment_line_len]));
-                        let consumed_from_slice = comment_line_len + 1 - previous_len;
-                        consumed_offset += consumed_from_slice;
+                    // 按完整行线性累积，避免分片输入长 HTML 注释时反复整段拼接重扫。
+                    let Some((line, consumed)) = fenced_code::first_line(current_slice, is_final)
+                    else {
+                        break;
+                    };
+                    accumulated_comment.push_str(&current_slice[..consumed]);
+                    consumed_offset += consumed;
+                    if line.contains("-->") {
+                        events.push(Self::html_comment_event(accumulated_comment));
                         self.current_block_state = BlockState::Idle;
                         self.can_start_indented_code = true;
-                    } else {
-                        accumulated_comment.push_str(current_slice);
-                        consumed_offset += current_slice.len();
                     }
                     continue;
                 }
@@ -713,21 +728,26 @@ impl StreamingParserCore {
                     }
                 }
                 BlockState::InTableBlock {
+                    ref containers,
                     ref header_line,
                     ref align_line,
                     ref mut body_lines,
                 } => {
-                    // 在表格状态下，逐行消费：只要行看起来像表格 body 行，就加入 body_lines；
-                    // 一旦遇到非表格行，则结束表格，并让该非表格行交由 Idle 重新解析。
+                    // 在表格状态下，逐行消费：剥离与表头一致的容器前缀，
+                    // 只要行看起来像表格 body 行，就加入 body_lines；
+                    // 一旦遇到非表格行或退出容器，则结束表格并交由 Idle 重新解析本行。
                     let Some((line, consumed)) = fenced_code::first_line(current_slice, is_final)
                     else {
                         break;
                     };
-                    if looks_like_table_body_row(line) {
-                        body_lines.push(line.to_string());
+                    let (matched, cursor) = match_containers(line, containers);
+                    let table_row = cursor.rest_string();
+                    if matched == containers.len() && looks_like_table_body_row(&table_row) {
+                        body_lines.push(table_row.into_owned());
                         consumed_offset += consumed;
                     } else {
                         Self::emit_table_block(&mut events, header_line, align_line, body_lines);
+                        self.containers.truncate(matched);
                         self.current_block_state = BlockState::Idle;
                         self.can_start_indented_code = true;
                     }
@@ -735,12 +755,21 @@ impl StreamingParserCore {
             }
         }
 
-        if consumed_offset > 0 {
-            self.trailing_line_breaks = Self::line_breaks_after(
-                self.trailing_line_breaks,
-                &self.buffer[..consumed_offset],
+        if consumed_offset > self.buffer_start {
+            line_breaks = Self::line_breaks_after(
+                line_breaks,
+                &self.buffer[last_counted..consumed_offset],
             );
-            self.buffer = self.buffer[consumed_offset..].to_string();
+            self.trailing_line_breaks = line_breaks;
+            if consumed_offset >= self.buffer.len() {
+                self.buffer.clear();
+                self.buffer_start = 0;
+            } else if consumed_offset >= 4096 && consumed_offset * 2 >= self.buffer.len() {
+                self.buffer.drain(..consumed_offset);
+                self.buffer_start = 0;
+            } else {
+                self.buffer_start = consumed_offset;
+            }
         }
 
         Self::retain_meaningful_events(&mut events);

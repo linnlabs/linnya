@@ -346,22 +346,22 @@ fn unclosed_container_fences_close_when_leaving_container_or_at_eof() {
 }
 
 #[test]
-fn indented_code_blocks_follow_commonmark_without_hijacking_paragraphs_or_fullwidth_cjk() {
-    let indented = "    缩进代码\n      第二行\n\n    # literal\n    ----\n    sprintf(\"%2$s %3$s\")";
+fn indented_code_blocks_follow_commonmark_without_hijacking_paragraphs_or_cjk_prose() {
+    let indented = "    const x = 1;\n      const y = 2;\n\n    # literal\n    ----\n    sprintf(\"%2$s %3$s\")";
     let expected = parse(&[indented]);
     assert_eq!(expected.len(), 1);
     assert_eq!(expected[0].block_type, BlockType::CodeBlock);
     assert_eq!(expected[0].language, None);
     assert_eq!(
         expected[0].raw_content_fallback.as_deref(),
-        Some("缩进代码\n  第二行\n\n# literal\n----\nsprintf(\"%2$s %3$s\")")
+        Some("const x = 1;\n  const y = 2;\n\n# literal\n----\nsprintf(\"%2$s %3$s\")")
     );
     for (offset, _) in indented.char_indices() {
         assert_same_events(&parse(&[&indented[..offset], &indented[offset..]]), &expected);
     }
 
-    // 列表项空行后相对缩进 >= 4 列也是缩进代码块；0-3 列仍是普通续段。
-    let list_indented = "- 项\n\n        import x\n          from y\n\n1. 一\n\n   续段";
+    // 列表项空行后相对缩进 >= 4 列且首行非 CJK 时是缩进代码块；0-3 列或中文续段仍是普通续段且不留多余空格。
+    let list_indented = "- 项\n\n        import x\n          from y\n\n1. 一\n\n    说明文字（四格）\n\n- a\n\n      六格缩进的续段";
     let events = parse(&[list_indented]);
     assert_eq!(
         events.iter().map(|e| e.block_type.clone()).collect::<Vec<_>>(),
@@ -370,20 +370,164 @@ fn indented_code_blocks_follow_commonmark_without_hijacking_paragraphs_or_fullwi
             BlockType::CodeBlock,
             BlockType::ListItemBlock,
             BlockType::BaseBlock,
+            BlockType::ListItemBlock,
+            BlockType::BaseBlock,
         ]
     );
     assert_eq!(events[1].raw_content_fallback.as_deref(), Some("  import x\n    from y"));
-    assert_eq!(events[3].raw_content_fallback.as_deref(), Some("续段"));
+    assert_eq!(events[3].raw_content_fallback.as_deref(), Some("说明文字（四格）"));
+    assert_eq!(events[5].raw_content_fallback.as_deref(), Some("六格缩进的续段"));
 
-    // 缩进代码不能中断普通段落，也不能误伤全角空格首行缩进的中文段落。
-    let prose = "普通段落\n    续行不是代码\n\n\u{3000}\u{3000}中文全角首行缩进。";
+    // 四格缩进块首行以中日韩文字或全角标点开头时按普通段落读并保留行首空白；
+    // 顶层 1-3 格前导空白与全角空格同样原样保留，且缩进不能中断前一段落。
+    let prose = "普通段落\n    续行不是代码\n\n    中文四格缩进的一段话，其实是散文。\n\n    “中文引号开头”\n\n  两个空格开头\n\n\u{3000}\u{3000}中文全角首行缩进。\n\n> 引用\n\n    四格";
     let prose_events = parse(&[prose]);
     assert_eq!(
         prose_events.iter().map(|e| e.block_type.clone()).collect::<Vec<_>>(),
-        vec![BlockType::BaseBlock, BlockType::BaseBlock]
+        vec![
+            BlockType::BaseBlock,
+            BlockType::BaseBlock,
+            BlockType::BaseBlock,
+            BlockType::BaseBlock,
+            BlockType::BaseBlock,
+            BlockType::QuoteBlock,
+            BlockType::BaseBlock,
+        ]
     );
     assert_eq!(
         prose_events[1].raw_content_fallback.as_deref(),
+        Some("    中文四格缩进的一段话，其实是散文。")
+    );
+    assert_eq!(
+        prose_events[2].raw_content_fallback.as_deref(),
+        Some("    “中文引号开头”")
+    );
+    assert_eq!(
+        prose_events[3].raw_content_fallback.as_deref(),
+        Some("  两个空格开头")
+    );
+    assert_eq!(
+        prose_events[4].raw_content_fallback.as_deref(),
         Some("\u{3000}\u{3000}中文全角首行缩进。")
     );
+    assert_eq!(prose_events[6].raw_content_fallback.as_deref(), Some("    四格"));
+
+    // 全角空格不是 CommonMark 块级前导空白，后面的 `#`/`---`/`\[`/`$$` 不应触发块级语法。
+    let fullwidth_prefixes = "\u{3000}\u{3000}### 非标题\n\n\u{3000}\u{3000}---\n\n\u{3000}\u{3000}\\[1\\]\n\n\u{3000}\u{3000}$$ 非公式";
+    let fw_events = parse(&[fullwidth_prefixes]);
+    assert_eq!(
+        fw_events.iter().map(|e| e.block_type.clone()).collect::<Vec<_>>(),
+        vec![
+            BlockType::BaseBlock,
+            BlockType::BaseBlock,
+            BlockType::BaseBlock,
+            BlockType::BaseBlock,
+        ]
+    );
+}
+
+#[test]
+fn protected_leading_whitespace_entities_decode_across_all_chunk_splits() {
+    let cases = [
+        ("&#x20;   四个半角空格开头的段落", "    四个半角空格开头的段落"),
+        ("&#x20; 两个空格开头", "  两个空格开头"),
+        ("&#x09;Tab 开头的段落", "\tTab 开头的段落"),
+        ("&#x20;   # 看着像标题", "    # 看着像标题"),
+        ("&#x20;   - 像列表", "    - 像列表"),
+        ("&#x20;   code_like()", "    code_like()"),
+    ];
+    for (markdown, expected_text) in cases {
+        let expected = parse(&[markdown]);
+        assert_eq!(expected.len(), 1, "{markdown}");
+        assert_eq!(expected[0].block_type, BlockType::BaseBlock, "{markdown}");
+        let decoded: String = expected[0]
+            .structured_content
+            .as_ref()
+            .expect("structured content")
+            .iter()
+            .filter_map(|f| f.text.as_deref())
+            .collect();
+        assert_eq!(decoded, expected_text, "{markdown}");
+        // 切在 `&#x20;` / `&#x09;` 任意字符中间，流式结果必须与整篇一致。
+        for (offset, _) in markdown.char_indices() {
+            assert_same_events(&parse(&[&markdown[..offset], &markdown[offset..]]), &expected);
+        }
+    }
+}
+
+#[test]
+fn nested_blockquotes_preserve_inner_markers_and_nested_code_blocks() {
+    let nested_quote = "> 外层\n> > 内层引用\n> 外层二\n\n>> 两层\n\n> > > 三层\n\n> > ```ts\n> > const a = 1;\n> >   const b = 2;\n> > ```\n> > 后续内层";
+    let expected = parse(&[nested_quote]);
+    assert_eq!(
+        expected.iter().map(|e| e.block_type.clone()).collect::<Vec<_>>(),
+        vec![
+            BlockType::QuoteBlock,
+            BlockType::QuoteBlock,
+            BlockType::QuoteBlock,
+            BlockType::QuoteBlock,
+            BlockType::QuoteBlock,
+            BlockType::CodeBlock,
+            BlockType::QuoteBlock,
+        ]
+    );
+    assert_eq!(expected[0].raw_content_fallback.as_deref(), Some("外层"));
+    assert_eq!(expected[1].raw_content_fallback.as_deref(), Some("> 内层引用"));
+    assert_eq!(expected[2].raw_content_fallback.as_deref(), Some("外层二"));
+    assert_eq!(expected[3].raw_content_fallback.as_deref(), Some("> 两层"));
+    assert_eq!(expected[4].raw_content_fallback.as_deref(), Some("> > 三层"));
+    assert_eq!(expected[5].language.as_deref(), Some("ts"));
+    assert_eq!(
+        expected[5].raw_content_fallback.as_deref(),
+        Some("const a = 1;\n  const b = 2;")
+    );
+    assert_eq!(expected[6].raw_content_fallback.as_deref(), Some("> 后续内层"));
+
+    for (offset, _) in nested_quote.char_indices() {
+        assert_same_events(
+            &parse(&[&nested_quote[..offset], &nested_quote[offset..]]),
+            &expected,
+        );
+    }
+}
+
+#[test]
+fn list_item_raw_fallback_trims_trailing_whitespace_and_scales_linearly() {
+    let trailing = "- **打开文件**  \n1. 第二项\t \n";
+    let events = parse(&[trailing]);
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].raw_content_fallback.as_deref(), Some("**打开文件**"));
+    assert_eq!(events[1].raw_content_fallback.as_deref(), Some("第二项"));
+
+    // 验证大量列表项在整篇与小片流式下的间距判定和结果一致。
+    let mut big = String::new();
+    for idx in 0..2000 {
+        big.push_str(&format!("- item {idx}\n"));
+        if idx % 100 == 99 {
+            big.push('\n');
+        }
+    }
+    let whole = parse(&[&big]);
+    assert_eq!(whole.len(), 2000);
+    assert_eq!(
+        whole[1].attrs.as_ref().unwrap()["separatorBefore"].as_str(),
+        Some("tight")
+    );
+    assert_eq!(
+        whole[100].attrs.as_ref().unwrap()["separatorBefore"].as_str(),
+        Some("loose")
+    );
+    let mut chunked_core = StreamingParserCore::new();
+    let mut chunked = Vec::new();
+    let mut pos = 0;
+    while pos < big.len() {
+        let mut next = (pos + 40).min(big.len());
+        while !big.is_char_boundary(next) {
+            next += 1;
+        }
+        chunked.extend(chunked_core.process_chunk(&big[pos..next]));
+        pos = next;
+    }
+    chunked.extend(chunked_core.finalize_parsing());
+    assert_same_events(&chunked, &whole);
 }

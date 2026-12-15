@@ -34,6 +34,7 @@ pub(crate) enum BlockState {
     },
     /// 表格块内部状态：缓存完整的 Markdown 表头、对齐行和数据行文本，待结束时统一解析。
     InTableBlock {
+        containers: Vec<crate::containers::Container>,
         header_line: String,
         align_line: String,
         body_lines: Vec<String>,

@@ -152,11 +152,29 @@ pub(crate) fn match_containers<'a>(
     line: &'a str,
     containers: &[Container],
 ) -> (usize, LineCursor<'a>) {
+    let (matched, cursor, _) = match_containers_with_first_quote(line, containers);
+    (matched, cursor)
+}
+
+/// 匹配当前激活的容器前缀，同时记录首次消费 `>` 后的游标位置，
+/// 以便普通引用行保持平铺模型下的内层 `>` 原文（不丢失嵌套层级），
+/// 而围栏/缩进代码块仍按完整容器栈剥离全部外层前缀。
+pub(crate) fn match_containers_with_first_quote<'a>(
+    line: &'a str,
+    containers: &[Container],
+) -> (usize, LineCursor<'a>, Option<LineCursor<'a>>) {
     let mut cursor = LineCursor::new(line);
     let mut matched = 0;
+    let mut first_quote_cursor = None;
     for container in containers {
         let ok = match container {
-            Container::BlockQuote => cursor.try_consume_blockquote(),
+            Container::BlockQuote => {
+                let consumed = cursor.try_consume_blockquote();
+                if consumed && first_quote_cursor.is_none() {
+                    first_quote_cursor = Some(cursor);
+                }
+                consumed
+            }
             Container::ListItem(required) => cursor.try_consume_list_indent(*required),
         };
         if !ok {
@@ -164,7 +182,54 @@ pub(crate) fn match_containers<'a>(
         }
         matched += 1;
     }
-    (matched, cursor)
+    (matched, cursor, first_quote_cursor)
+}
+
+/// 判断四格缩进块首行的首个非空白字符是否为中日韩文字或全角/中文标点。
+/// 硬盘上已有的中文文档与 Agent 生成的正文常以四个半角空格做首行缩进；
+/// 这类行按普通段落读取并保留行首空白，其余（ASCII 代码等）按 CommonMark §4.4 读为代码块。
+pub(crate) fn starts_with_cjk_or_fullwidth_punct(text: &str) -> bool {
+    let Some(ch) = text.trim_start_matches([' ', '\t']).chars().next() else {
+        return false;
+    };
+    is_cjk_or_fullwidth_punct(ch)
+}
+
+fn is_cjk_or_fullwidth_punct(ch: char) -> bool {
+    matches!(
+        ch,
+        // CJK 符号与标点（含全角空格 U+3000、顿号、句号、书名号、方头括号等）
+        '\u{3000}'..='\u{303F}'
+            // 日文平假名 / 片假名与片假名扩展
+            | '\u{3040}'..='\u{30FF}'
+            | '\u{31F0}'..='\u{31FF}'
+            // 注音符号
+            | '\u{3100}'..='\u{312F}'
+            | '\u{31A0}'..='\u{31BF}'
+            // 韩文字母与音节
+            | '\u{1100}'..='\u{11FF}'
+            | '\u{3130}'..='\u{318F}'
+            | '\u{AC00}'..='\u{D7AF}'
+            // CJK 部首与表意文字（基本区、扩展 A-I、兼容表意文字）
+            | '\u{2E80}'..='\u{2EFF}'
+            | '\u{2F00}'..='\u{2FDF}'
+            | '\u{3400}'..='\u{4DBF}'
+            | '\u{4E00}'..='\u{9FFF}'
+            | '\u{F900}'..='\u{FAFF}'
+            | '\u{20000}'..='\u{2EE5F}'
+            | '\u{2F800}'..='\u{2FA1F}'
+            | '\u{30000}'..='\u{323AF}'
+            // 竖排/兼容/小写标点及全角标点与符号
+            | '\u{FE10}'..='\u{FE1F}'
+            | '\u{FE30}'..='\u{FE6F}'
+            | '\u{FF01}'..='\u{FF60}'
+            | '\u{FFE0}'..='\u{FFE6}'
+            // 中文常用弯引号
+            | '\u{2018}'
+            | '\u{2019}'
+            | '\u{201C}'
+            | '\u{201D}'
+    )
 }
 
 pub(crate) struct ParsedListItem<'a> {

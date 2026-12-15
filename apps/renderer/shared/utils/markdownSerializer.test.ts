@@ -259,17 +259,21 @@ describe('markdownSerializer', () => {
     const text = (value: string) => workspaceMarkdownSchemaLite.text(value);
     const paragraphs = [
       '价格 (a_b) 3*4 *强调* #1 [x] snake_case 约~ 100 > 50 | C:\\dir',
-      '# 不是标题', '- 不是列表', '+ 不是列表', '1. 不是编号', '> 不是引用', '<b>标签</b> 与 &amp; 实体',
+      '# 不是标题', '- 不是列表', '+ 不是列表', '1. 不是编号', '1) 不是括号编号', '> 不是引用', '<b>标签</b> 与 &amp; 实体',
+      '    四个半角空格开头的段落', '    ascii_four_spaces()', '  两个空格开头', '\tTab 开头的段落', '　　全角空格开头',
+      '    # 看着像标题', '    - 像列表', '  1. 像有序列表',
     ];
     const doc = schema.doc.create(null, [
       ...paragraphs.map((value, index) => schema.rootBlock.create(
         { id: `root-p${index}` }, schema.baseBlock.create({ id: `base-p${index}` }, text(value)),
       )),
       schema.rootBlock.create({ id: 'root-h' }, schema.headingBlock.create({ id: 'head-1', level: 2 }, text('1. 背景'))),
+      schema.rootBlock.create({ id: 'root-q' }, schema.quoteBlock.create({ id: 'quote-1' }, text('> 内层引用'))),
     ]);
 
     const markdown = createMarkdownSerializer().serialize(doc);
     expect(markdown).toContain('## 1. 背景');
+    expect(markdown).toContain('> > 内层引用');
     const imported = await importMarkdownToDocJson(markdown);
     if (!imported.docJson) throw new Error('Missing round-trip document');
     const blocks: string[] = [];
@@ -279,6 +283,7 @@ describe('markdownSerializer', () => {
     expect(blocks).toEqual([
       ...paragraphs.map(value => `baseBlock:${value}`),
       'headingBlock:1. 背景',
+      'quoteBlock:> 内层引用',
     ]);
   });
 

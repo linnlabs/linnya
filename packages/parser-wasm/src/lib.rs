@@ -23,16 +23,17 @@ use crate::inline::parse_inline_markdown_to_fragments;
 use crate::model::{BlockEvent, BlockType, ContentFragment, Mark};
 
 // --------- Regex 定义 ---------
-static HEADING_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*(?P<level>#{1,6})\s+(?P<content>.+)").unwrap());
-static QUOTE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*>\s*(?P<content>.*)").unwrap());
+// CommonMark 块级前导空白只认 ASCII 空格与制表符，不得用 `\s` 把中文全角空格（U+3000）当成缩进。
+static HEADING_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[ \t]*(?P<level>#{1,6})[ \t]+(?P<content>.+)").unwrap());
+static QUOTE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[ \t]*>[ \t]*(?P<content>.*)").unwrap());
 // Basic list item regex, does not handle indentation or complex nesting here.
 // That level of detail might be better handled by pulldown_cmark on the extracted block content if needed.
 // 支持：
 // - 无序列表：-, *, +
 // - 有序列表：1. / 1)
 static LIST_ITEM_RE: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"^(?P<indent>\s*)(?P<marker>[-*+]|\d+[.)])\s+(?P<content>.*)").unwrap());
-static HR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*(?:-{3,}|_{3,}|\*{3,})\s*$").unwrap());
+    Lazy::new(|| Regex::new(r"^(?P<indent>[ \t]*)(?P<marker>[-*+]|\d+[.)])[ \t]+(?P<content>.*)").unwrap());
+static HR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[ \t]*(?:-{3,}|_{3,}|\*{3,})[ \t]*$").unwrap());
 static HTML_COMMENT_START_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?m)^[ ]{0,3}<!--").unwrap());
 // LaTeX Block: For $$...$$ or \\[...\]
@@ -40,14 +41,14 @@ static HTML_COMMENT_START_RE: Lazy<Regex> =
 // Using non-greedy .*? for the content.
 
 // LaTeX 块的正则表达式定义
-static BLOCK_LATEX_RE_DOLLAR: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)^\s*\$\$(?P<content>.*?)\$\$").unwrap());
-static BLOCK_LATEX_RE_BRACKET: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)^\s*\\\[(?P<content>.*?)\\\]").unwrap());
-static BLOCK_LATEX_EQUATION_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)^\s*\\begin\{equation\}(?P<content>.*?)\\end\{equation\}").unwrap());
+static BLOCK_LATEX_RE_DOLLAR: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)^[ \t]*\$\$(?P<content>.*?)\$\$").unwrap());
+static BLOCK_LATEX_RE_BRACKET: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)^[ \t]*\\\[(?P<content>.*?)\\\]").unwrap());
+static BLOCK_LATEX_EQUATION_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)^[ \t]*\\begin\{equation\}(?P<content>.*?)\\end\{equation\}").unwrap());
 
 // LaTeX块开始标记的正则表达式
-static LATEX_START_DOLLAR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*\$\$").unwrap());
-static LATEX_START_BRACKET_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*\\\[").unwrap());
-static LATEX_START_EQUATION_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*\\begin\{equation\}").unwrap());
+static LATEX_START_DOLLAR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[ \t]*\$\$").unwrap());
+static LATEX_START_BRACKET_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[ \t]*\\\[").unwrap());
+static LATEX_START_EQUATION_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[ \t]*\\begin\{equation\}").unwrap());
 
 // LaTeX块结束标记的正则表达式
 static LATEX_END_DOLLAR_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\$\$\s*").unwrap());
