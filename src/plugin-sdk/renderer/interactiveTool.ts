@@ -25,8 +25,13 @@ export type {
 
 let interactiveToolPort: RendererInteractiveToolPort | null = null;
 
-export function registerRendererInteractiveToolPort(port: RendererInteractiveToolPort): void {
+export function registerRendererInteractiveToolPort(port: RendererInteractiveToolPort): () => void {
   interactiveToolPort = port;
+  return () => {
+    if (interactiveToolPort === port) {
+      interactiveToolPort = null;
+    }
+  };
 }
 
 export function clearRendererInteractiveToolPortForTest(): void {

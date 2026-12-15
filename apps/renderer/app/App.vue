@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useHoverTooltipService } from '@linnya/renderer-ui';
 
 // 布局组件
@@ -46,7 +46,10 @@ import { registerMarkdownDocumentEditorRuntimePort } from '@/shared/ports/markdo
 import { useProjectDocumentSurfacePreparation } from './layout/composables/useProjectDocumentSurfacePreparation';
 import { useWorkspaceVfsRuntimeContextSync } from './layout/composables/useWorkspaceVfsRuntimeContextSync';
 import { useWorkspaceMutationSubscription } from './layout/composables/useWorkspaceMutationSubscription';
-import { ensureBuiltinRendererPluginsRegistered } from './plugins/builtin';
+import {
+  disposeBuiltinRendererPlugins,
+  ensureBuiltinRendererPluginsRegistered,
+} from './plugins/builtin';
 import { useEnabledPluginsStore } from './plugins/enabledPluginsStore';
 import { useNavigationScope } from '@/app/navigation';
 import { useActiveDocumentPluginAvailabilityGuard } from './plugins/useActiveDocumentPluginAvailabilityGuard';
@@ -226,6 +229,11 @@ onBeforeUnmount(() => {
   disposeWindowCloseRequest();
   disposeWindowCloseRequest = () => {};
   unsubscribePluginChanges();
+});
+
+onUnmounted(() => {
+  // 等全部子组件完成卸载后再释放内置端口与平台插件，避免子组件卸载钩子读到未注册端口。
+  disposeBuiltinRendererPlugins();
 });
 </script>
 

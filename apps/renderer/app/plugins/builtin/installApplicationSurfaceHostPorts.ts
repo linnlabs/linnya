@@ -6,11 +6,24 @@ import { createRendererModelConfigurationPort } from '../orchestration/createRen
 import { createRendererPluginMultipartUploadPort } from '../orchestration/createRendererPluginMultipartUploadPort';
 
 /** 产品组合根只安装固定上传槽位；具体插件是否获准由 backend 装配来源决定。 */
-export function installApplicationSurfaceHostPorts(): void {
-  installRendererModelConfigurationPort(createRendererModelConfigurationPort());
-  installRendererPluginMultipartUploadPort(createRendererPluginMultipartUploadPort({
-    readAvailability: readRendererPluginAvailability,
-    subscribeAvailability: subscribeRendererPluginAvailability,
-    post: (path, request) => apiMultipartPost(path, request.formData, request),
-  }));
+export function installApplicationSurfaceHostPorts(): () => void {
+  const disposeModelConfiguration = installRendererModelConfigurationPort(
+    createRendererModelConfigurationPort(),
+  );
+  try {
+    const disposeMultipartUpload = installRendererPluginMultipartUploadPort(
+      createRendererPluginMultipartUploadPort({
+        readAvailability: readRendererPluginAvailability,
+        subscribeAvailability: subscribeRendererPluginAvailability,
+        post: (path, request) => apiMultipartPost(path, request.formData, request),
+      }),
+    );
+    return () => {
+      disposeMultipartUpload();
+      disposeModelConfiguration();
+    };
+  } catch (error) {
+    disposeModelConfiguration();
+    throw error;
+  }
 }

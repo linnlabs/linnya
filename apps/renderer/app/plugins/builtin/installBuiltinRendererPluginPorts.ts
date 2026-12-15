@@ -239,8 +239,8 @@ async function startHistoryIsolatedRun(request: RendererAiHistoryIsolatedRunRequ
   }
 }
 
-function installWorkspaceRuntimePort(): void {
-  registerWorkspaceRuntimePort({
+function installWorkspaceRuntimePort(): () => void {
+  return registerWorkspaceRuntimePort({
     subscribeMutations: subscribeToWorkspaceMutation,
     getCurrentProjectId: () => useNavigationScope().currentProjectId,
     getActiveFileSession,
@@ -279,16 +279,16 @@ function localizeWorkspaceFailure<T>(
   return { ...result, userMessage: { ...(result.userMessage ?? { key: fallbackKey }), fallback: text } };
 }
 
-function installInteractiveToolPort(): void {
-  registerRendererInteractiveToolPort({
+function installInteractiveToolPort(): () => void {
+  return registerRendererInteractiveToolPort({
     concludeInteractiveToolInteraction(options) {
       return useToolingFlowOrchestrator().concludeInteractiveToolInteraction(options);
     },
   });
 }
 
-function installComposerCommandPort(): void {
-  registerRendererComposerCommandPort({
+function installComposerCommandPort(): () => void {
+  return registerRendererComposerCommandPort({
     async focusInput() {
       const layout = useLayoutStore();
       if (layout.state.layoutMode === 'editor-centric' && !layout.state.conversationPane.visible) layout.openConversationInRightPane();
@@ -304,27 +304,42 @@ function installComposerCommandPort(): void {
   });
 }
 
-export function installBuiltinRendererPluginPorts(): void {
-  registerRendererPluginRuntimePort(createRendererPluginRuntimePort());
-  registerRendererPerfObservabilityPort(createRendererPerfObservabilityPort());
-  installApplicationSurfaceHostPorts();
-  registerRendererDocumentPreviewPort({
-    ...createDocumentPreviewRendererPort(),
-    readTypeIcon: readDocumentTypeIcon,
-  });
-  registerToolPresentationProjectionPort(createToolPresentationProjectionPort());
-  registerToolCompactStepProjectionPort(createToolCompactStepProjectionPort());
-  registerKnowledgeSearchHistoryPort({ readCitationSnapshot: readHistoricalKnowledgeSnapshot });
-  registerKnowledgeCitationSearchPort(createKnowledgeCitationSearchPort());
-  installWorkspaceRuntimePort();
-  installInteractiveToolPort();
-  installComposerCommandPort();
-  registerRendererConversationSubrunInvocationPort(createConversationSubrunInvocationPort());
-  registerRendererAiInvocationPort({
-    id: 'linnya.conversation-ai',
-    startHistoryIsolatedRun,
-    ensureConversation,
-    sendMessage,
-    reportError,
-  });
+export function installBuiltinRendererPluginPorts(): () => void {
+  const disposers: Array<() => void> = [];
+  let disposed = false;
+  const disposeAll = (): void => {
+    if (disposed) return;
+    disposed = true;
+    while (disposers.length > 0) {
+      disposers.pop()?.();
+    }
+  };
+  try {
+    disposers.push(registerRendererPluginRuntimePort(createRendererPluginRuntimePort()));
+    disposers.push(registerRendererPerfObservabilityPort(createRendererPerfObservabilityPort()));
+    disposers.push(installApplicationSurfaceHostPorts());
+    disposers.push(registerRendererDocumentPreviewPort({
+      ...createDocumentPreviewRendererPort(),
+      readTypeIcon: readDocumentTypeIcon,
+    }));
+    disposers.push(registerToolPresentationProjectionPort(createToolPresentationProjectionPort()));
+    disposers.push(registerToolCompactStepProjectionPort(createToolCompactStepProjectionPort()));
+    disposers.push(registerKnowledgeSearchHistoryPort({ readCitationSnapshot: readHistoricalKnowledgeSnapshot }));
+    disposers.push(registerKnowledgeCitationSearchPort(createKnowledgeCitationSearchPort()));
+    disposers.push(installWorkspaceRuntimePort());
+    disposers.push(installInteractiveToolPort());
+    disposers.push(installComposerCommandPort());
+    disposers.push(registerRendererConversationSubrunInvocationPort(createConversationSubrunInvocationPort()));
+    disposers.push(registerRendererAiInvocationPort({
+      id: 'linnya.conversation-ai',
+      startHistoryIsolatedRun,
+      ensureConversation,
+      sendMessage,
+      reportError,
+    }));
+    return disposeAll;
+  } catch (error) {
+    disposeAll();
+    throw error;
+  }
 }
