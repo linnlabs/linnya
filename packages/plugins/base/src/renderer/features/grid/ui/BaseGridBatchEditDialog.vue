@@ -192,7 +192,7 @@ function handleSubmit(): void {
       resolvedValue = textDraft.value.length > 0 ? textDraft.value : null;
       break;
     case 'number': {
-      const parsed = parseNumberCellInput(numberDraft.value);
+      const parsed = parseNumberCellInput(numberDraft.value, { column: col });
       if (!parsed.ok) {
         localError.value = formatGridMessage(props.translate, 'base.grid.batch.editInvalidNumber');
         return;

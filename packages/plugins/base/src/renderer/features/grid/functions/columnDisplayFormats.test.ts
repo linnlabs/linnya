@@ -296,3 +296,155 @@ describe('recurrence', () => {
     expect(display(column('recurrence'), null)).toBe('');
   });
 });
+
+describe('number prefix and suffix', () => {
+  it('pastes a copied number with the column’s own prefix and suffix back as the original value', () => {
+    const col = column('number', { prefix: '约 ', suffix: ' 件', useGrouping: true, decimalPlaces: 2 });
+    const text = copy(col, 1234.5);
+    expect(text).toBe('约 1,234.50 件');
+    expect(paste(col, text)).toEqual({ ok: true, value: 1234.5 });
+    // 只认这一列自己的修饰：别的单位不猜，照样报错。
+    expect(paste(col, '1,234.50 kg')).toMatchObject({ ok: false });
+    expect(paste(column('number'), '约 12 件')).toMatchObject({ ok: false });
+  });
+});
+
+/**
+ * 21 种列逐个复制再粘回同一列。写成按类型的完整表，新增列类型时编译就会要求在这里写明它属于哪一种：
+ * 能读回原值、粘贴文字不收（结构化值要用编辑器选目标），或者只读。
+ * 复制带上宿主给的显示文字（presentation），和网格复制时拿到的一样。
+ */
+describe('copy then paste back into the same column, for every column type', () => {
+  const options = [
+    { id: 'o1', name: '草稿' },
+    { id: 'o2', name: '定稿' },
+  ];
+  type Case =
+    | {
+        readonly kind: 'round_trip';
+        readonly col: BaseGridColumn;
+        readonly value: JsonValue;
+        readonly presentation?: string;
+      }
+    | { readonly kind: 'paste_refused'; readonly col: BaseGridColumn; readonly value: JsonValue; readonly presentation: string }
+    | { readonly kind: 'read_only'; readonly col: BaseGridColumn };
+  const cases: Record<BaseColumnTypeId, readonly Case[]> = {
+    text: [{ kind: 'round_trip', col: column('text'), value: '00123, “引号”' }],
+    number: [
+      { kind: 'round_trip', col: column('number'), value: -42.125 },
+      {
+        kind: 'round_trip',
+        col: column('number', { prefix: '¥', suffix: '元', useGrouping: true }),
+        value: 1234567.5,
+        presentation: '¥1,234,567.5元',
+      },
+      {
+        kind: 'round_trip',
+        col: column('number', { suffix: ' kg', abbreviate: true }),
+        value: 2_500_000,
+        presentation: '2500000 kg',
+      },
+    ],
+    date: [{ kind: 'round_trip', col: column('date', { dateFormat: 'long' }), value: '2026-03-04' }],
+    datetime: [
+      {
+        kind: 'round_trip',
+        col: column('datetime', { dateFormat: 'eu', timeFormat: '12h' }),
+        value: formatLocalIsoInstant(new Date(2026, 2, 4, 14, 30)),
+      },
+    ],
+    checkbox: [
+      { kind: 'round_trip', col: column('checkbox'), value: true },
+      { kind: 'round_trip', col: column('checkbox'), value: false },
+    ],
+    select: [{ kind: 'round_trip', col: { ...column('select'), options }, value: 'o2' }],
+    multi_select: [{ kind: 'round_trip', col: { ...column('multi_select'), options }, value: ['o2', 'o1'] }],
+    url: [{ kind: 'round_trip', col: column('url'), value: 'https://example.com/a?b=1' }],
+    status: [{ kind: 'round_trip', col: { ...column('status'), options }, value: 'o1' }],
+    relation: [
+      {
+        kind: 'paste_refused',
+        col: column('relation'),
+        value: { kind: 'relation', targets: [{ kind: 'record', id: 'r1' }] },
+        presentation: '第一章',
+      },
+    ],
+    image: [
+      {
+        kind: 'paste_refused',
+        col: column('image'),
+        value: { kind: 'assets', assetIds: ['a1'], selectedAssetId: 'a1' },
+        presentation: 'a1',
+      },
+    ],
+    file: [
+      {
+        kind: 'round_trip',
+        col: column('file'),
+        value: {
+          kind: 'files',
+          locators: [
+            'file:///Users/me/%E5%90%88%E5%90%8C/%E6%8A%A5%E4%BB%B7%E5%8D%95.pdf',
+            'file:///Users/me/%E5%90%88%E5%90%8C',
+          ],
+        },
+        presentation: '/Users/me/合同/报价单.pdf\n/Users/me/合同',
+      },
+    ],
+    assignee: [
+      {
+        kind: 'paste_refused',
+        col: column('assignee'),
+        value: { kind: 'actor', actor: { kind: 'user', id: 'local' } },
+        presentation: '我',
+      },
+    ],
+    recurrence: [
+      {
+        kind: 'paste_refused',
+        col: column('recurrence'),
+        value: { kind: 'schedule', schedule: { kind: 'daily', time: '09:00' }, nextAt: null },
+        presentation: '每天 09:00',
+      },
+    ],
+    currency: [{ kind: 'round_trip', col: column('currency', { currency: 'EUR' }), value: 1234.5 }],
+    percent: [
+      { kind: 'round_trip', col: column('percent', { decimalPlaces: 1 }), value: 0.125 },
+      { kind: 'round_trip', col: column('percent', { percentDisplay: 'bar' }), value: 0.25 },
+    ],
+    phone: [{ kind: 'round_trip', col: column('phone'), value: '+86 138 0000 0000' }],
+    email: [{ kind: 'round_trip', col: column('email'), value: 'a.b@example.com' }],
+    rating: [{ kind: 'round_trip', col: column('rating', { ratingMax: 10 }), value: 7 }],
+    autonumber: [{ kind: 'read_only', col: column('autonumber', { prefix: 'HT-', digits: 4 }) }],
+    color: [
+      { kind: 'round_trip', col: column('color'), value: '#1F6FEB, #F2C94C' },
+      { kind: 'round_trip', col: column('color', { colorDisplay: 'swatch' }), value: '#1F6FEB' },
+    ],
+  };
+
+  for (const locale of ['zh-CN', 'en-US']) {
+    it(`reads the original value back or says why it cannot (${locale})`, () => {
+      setLocale(locale);
+      for (const [type, list] of Object.entries(cases)) {
+        for (const item of list) {
+          const reg = registration(item.col.type);
+          if (item.kind === 'read_only') {
+            expect(reg.editable, type).toBe(false);
+            continue;
+          }
+          const text = formatCellCopyText(reg, item.value, {
+            column: item.col,
+            ...(item.presentation !== undefined ? { presentationText: item.presentation } : {}),
+          });
+          const back = paste(item.col, text);
+          if (item.kind === 'round_trip') expect(back, `${type} ${text}`).toEqual({ ok: true, value: item.value });
+          else
+            expect(back, `${type} ${text}`).toEqual({
+              ok: false,
+              message: 'base.grid.validation.structuredPasteUnsupported',
+            });
+        }
+      }
+    });
+  }
+});

@@ -42,3 +42,17 @@ export function formatColumnNumber(
         : { maximumSignificantDigits: 21 };
   return `${prefix}${new Intl.NumberFormat('en-US', { useGrouping, ...precision }).format(safeValue)}${suffix}`;
 }
+
+/**
+ * 把本列格式写出的数字文字还原成可解析的数字文字：去掉本列自己的前缀、后缀。
+ * 复制格子得到 `约 1,234 件`，粘回同一列要读回 1234，所以只认这一列设置里的修饰，
+ * 不猜别的单位；千分位由通用数字规则处理。
+ */
+export function stripColumnNumberAffixes(text: string, settings: BaseColumnFormat | undefined): string {
+  let rest = text.trim();
+  const prefix = settings?.prefix?.trim() ?? '';
+  const suffix = settings?.suffix?.trim() ?? '';
+  if (prefix && rest.startsWith(prefix)) rest = rest.slice(prefix.length).trimStart();
+  if (suffix && rest.endsWith(suffix)) rest = rest.slice(0, rest.length - suffix.length).trimEnd();
+  return rest;
+}
