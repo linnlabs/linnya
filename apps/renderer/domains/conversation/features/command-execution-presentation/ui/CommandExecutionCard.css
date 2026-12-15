@@ -141,6 +141,9 @@
   width: auto;
   gap: 5px;
   padding-inline: var(--space-1-5);
+  /* 与同一行的运行状态同级；按钮默认沿用正文字号会比状态大出一截。 */
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
   white-space: nowrap;
 }
 

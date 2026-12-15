@@ -21,6 +21,12 @@
 .subrun-detail__state {
   padding: var(--space-6) 0;
   color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+.subrun-detail__state p {
+  margin: 0 0 var(--space-2);
 }
 
 .subrun-detail-footer__surface {

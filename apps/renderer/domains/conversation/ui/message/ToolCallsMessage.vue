@@ -214,9 +214,11 @@
       </div>
     </div>
 
-    <div v-if="hasContent" v-show="!isCollapsed" class="tool-card__content">
-      {{ message.content }}
-    </div>
+    <div
+      v-if="hasContent"
+      v-show="!isCollapsed"
+      class="tool-card__content tool-card__content--diagnostic"
+    >{{ message.content }}</div>
   </div>
   </template>
 </template>
