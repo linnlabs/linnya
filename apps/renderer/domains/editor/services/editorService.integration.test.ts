@@ -132,7 +132,7 @@ it('大文档拒绝块修订后复用的 rootBlock 仍保留 runtime handle 与�
   expect(secondHandle?.getChromeAnchor()).toBeInstanceOf(HTMLElement);
 
   const renderPlans = resolveBlockChromeRenderPlans({
-    activeBlocks: [{ blockId: 'large-root-2', sources: ['hover'] }],
+    activeBlocks: [{ blockId: 'large-root-2', sources: ['hovered'] }],
     targetReadyBlockIds: new Set(['large-root-2']),
   });
   const surfaceTargets = resolveBlockChromeHostSurfaceTargets({

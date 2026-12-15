@@ -148,7 +148,7 @@ function simulateTextInput(instance: Editor, text: string): void {
   const { from, to } = instance.state.selection
   let handled = false
   instance.view.someProp('handleTextInput', handler => {
-    if (handler(instance.view, from, to, text)) {
+    if (handler(instance.view, from, to, text, () => instance.state.tr.insertText(text, from, to))) {
       handled = true
       return true
     }

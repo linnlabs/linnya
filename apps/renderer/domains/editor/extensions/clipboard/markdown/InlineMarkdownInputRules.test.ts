@@ -25,7 +25,7 @@ function simulateTextInput(instance: Editor, text: string): void {
   const { from, to } = instance.state.selection
   let handled = false
   instance.view.someProp('handleTextInput', handler => {
-    if (handler(instance.view, from, to, text)) {
+    if (handler(instance.view, from, to, text, () => instance.state.tr.insertText(text, from, to))) {
       handled = true
       return true
     }
@@ -38,7 +38,7 @@ function simulateTextInput(instance: Editor, text: string): void {
 
 function createEditor(
   content = '<p></p>',
-  insertedImages: Array<{ src: string; alt: string }> = [],
+  insertedImages: Array<{ src: string; alt?: string }> = [],
 ): Editor {
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -46,7 +46,7 @@ function createEditor(
     name: 'imageCommandStub',
     addCommands() {
       return {
-        setImage: (attrs: { src: string; alt: string }) => () => {
+        setImage: (attrs: { src: string; alt?: string }) => () => {
           insertedImages.push(attrs)
           return true
         },

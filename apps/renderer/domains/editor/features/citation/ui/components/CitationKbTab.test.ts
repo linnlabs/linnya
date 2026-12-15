@@ -154,8 +154,8 @@ describe('CitationKbTab empty state', () => {
       'editor.citation.kb.selectKnowledgeBase',
     ]
     for (const key of keys) {
-      expect(EDITOR_MESSAGE_CATALOG.catalogs['zh-CN'][key]).toBeTruthy()
-      expect(EDITOR_MESSAGE_CATALOG.catalogs['en-US'][key]).toBeTruthy()
+      expect(EDITOR_MESSAGE_CATALOG.catalogs['zh-CN']?.[key]).toBeTruthy()
+      expect(EDITOR_MESSAGE_CATALOG.catalogs['en-US']?.[key]).toBeTruthy()
     }
   })
 })

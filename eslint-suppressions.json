@@ -140,9 +140,6 @@
     }
   },
   "apps/renderer/domains/editor/blocks/LatexBlock/InlineLatexNode.js": {
-    "no-unused-vars": {
-      "count": 1
-    },
     "no-useless-escape": {
       "count": 1
     }
@@ -283,7 +280,7 @@
   },
   "apps/renderer/domains/editor/extensions/clipboard/markdown/InlineMarkdownInputRules.js": {
     "no-unused-vars": {
-      "count": 3
+      "count": 2
     },
     "no-useless-escape": {
       "count": 3
@@ -293,11 +290,6 @@
     "no-prototype-builtins": {
       "count": 1
     },
-    "no-unused-vars": {
-      "count": 3
-    }
-  },
-  "apps/renderer/domains/editor/extensions/core/UniqueIdsExtension.js": {
     "no-unused-vars": {
       "count": 3
     }
