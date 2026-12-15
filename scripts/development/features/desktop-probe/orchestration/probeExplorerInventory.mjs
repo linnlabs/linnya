@@ -11,6 +11,7 @@ const menuSources = {
   'workspace-node': 'apps/renderer/domains/workspace/ui/sidebar/functions/nodeContextMenuModel.ts',
 };
 const pilotSources = {
+  canvas: /^packages\/plugins\/canvas\/src\/renderer\//u,
   chat: /^apps\/renderer\/(?:domains\/conversation\/|app\/pages\/WorkspaceConversationSurface\/|app\/layout\/AppHeader\/HeaderHistoryButtons\.vue$)/u,
   editor: /^apps\/renderer\/domains\/editor\//u,
   // 版本历史和被引用面板由 Core 提供，但只从当前文稿的“更多”菜单进入，属于演示稿的使用路径。
@@ -21,6 +22,7 @@ const pilotSources = {
 };
 // 这些动态菜单不在 Vue 模板上绑定单个删除按钮，必须从选项值判定。保留原来的模板分母。
 const destructiveMenus = {
+  canvas: ['menu:canvas-card:delete', 'menu:canvas-edge:delete'],
   chat: ['menu:chat:delete'],
   editor: ['menu:editor-block:delete', 'menu:editor-table:delete'],
   sidebar: ['menu:workspace-project:delete', 'menu:workspace-node:delete', 'menu:sidebar:delete'],
@@ -133,6 +135,40 @@ function chatInventory(entries) {
   return [...rows, ...options.values()];
 }
 
+// 同一命令在浮条与右键中复用，但卡片和连线的删除、锁定分别操作两种对象，不能混为一项。
+function canvasMenuInventory() {
+  const root = 'packages/plugins/canvas/src/renderer/';
+  const rows = new Map();
+  for (const [area, relative] of [
+    ['card', 'features/cardTags/functions/canvasTagMenu.ts'],
+    ['card', 'functions/canvasMenuActions.ts'], ['card', 'features/canvasChrome/definitions/canvasArrangeItems.ts'],
+    ['layout', 'features/layoutCommands/ui/CanvasLayoutControls.vue'], ['zoom', 'features/canvasChrome/functions/canvasZoomMenu.ts'],
+    ['edge', 'features/connections/functions/canvasConnectionMenu.ts'], ['edge', 'features/connections/ui/CanvasConnectionControls.vue'],
+    ['settings', 'features/materialSetting/ui/CanvasSettingsPage.vue'],
+  ]) {
+    const file = root + relative;
+    const raw = readFileSync(join(repoRoot, file), 'utf8');
+    function add(value, line) {
+      const id = `menu:canvas-${area}:${value}`;
+      rows.set(id, { id, file, line, provenance: 'menu' });
+    }
+    let field;
+    readProperties(file, (key, value, line) => {
+      // 各样式组先声明 field，再列举该组的 value，最终选项值在组件中由这两部分组成。
+      if (area === 'edge' && key === 'field') field = value;
+      if (key === 'value') add(field ? `${field}:${value}` : value, line);
+    });
+    const lineOf = token => raw.slice(0, raw.indexOf(token)).split('\n').length;
+    if (area === 'zoom') for (const value of raw.match(/const PRESETS = \[([^\]]+)\]/u)[1].split(', ')) add(value, lineOf('const PRESETS'));
+    if (relative.endsWith('/canvasTagMenu.ts')) {
+      for (const prefix of ['tag:', 'status:']) add(prefix + '*', lineOf('value: `' + prefix));
+      add('status:', lineOf('value: NO_STATUS'));
+    }
+    if (area === 'layout') add(raw.match(/const TREE_KEYBOARD = '([^']+)'/u)[1], lineOf('const TREE_KEYBOARD'));
+  }
+  return [...rows.values()];
+}
+
 function slidesMenuInventory() {
   const root = 'packages/plugins/slides/src/renderer/features/';
   const rows = new Map();
@@ -171,6 +207,7 @@ export function readPilotInventory(pilot) {
   const expected = entries.filter(entry => match.test(entry.file)).map(entry => ({ ...entry, provenance: 'source' }));
   if (pilot === 'chat') expected.push(...chatInventory(entries));
   if (pilot === 'editor') expected.push(...editorMenuInventory());
+  if (pilot === 'canvas') expected.push(...canvasMenuInventory());
   if (pilot === 'slides') expected.push(...slidesMenuInventory());
   if (pilot === 'sidebar') {
     for (const [menu, file] of Object.entries(menuSources)) {
