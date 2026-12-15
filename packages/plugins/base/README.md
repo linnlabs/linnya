@@ -383,7 +383,7 @@ AI 列从依据列的列头菜单创建：文字类列可建文字或图片生�
 
 命令行 `csv preview` 的 `issues` 最多列出 20 个问题，`issuesTotal` 是问题总数，`issuesTruncated` 表示列表是否截断。`invalidCells` 按格计数，`conflictCount` 按行计数。界面预检与导入均可传 `match`，预检的 `targets` 标明 `unique`。匹配更新若会结束领取，须先在状态格中确认，导入不能代替确认。
 
-`issues`、`skippedCells` 和整行跳过清单 `skipped` 用 `row`、`column`、`value` 表示文件行号、表头和原始格值。`matchValue` 单独指匹配列。`records` 给出已有记录的 `rowId` 与可空的 `title`，`line` 是文件内与本格重复的另一行（表头为第 1 行）。`already_claimed` 的 `claim` 给出领取对话、登记名称与时间。整行跳过时顶层给首个问题，多项时 `issues` 按预检顺序列全。`reason` 保留命令行整句，界面可按 `code` 和这些字段写本地化说明。重放时沿用导入当时的明细，旧回执可能只有行号和原因。
+`issues`、`skippedCells` 和整行跳过清单 `skipped` 用 `row`、`column`、`value` 表示文件行号、表头和原始格值。`matchValue` 单独指匹配列。`records` 给出已有记录的 `rowId` 与可空的 `title`，`line` 是文件内与本格重复的另一行（表头为第 1 行）。`already_claimed` 的 `claim` 给出领取对话、登记名称与时间。同一格既被表中记录占用又在文件中重复时，预检分别列出两条原因。整行跳过时顶层给首个问题，多项时 `issues` 按预检顺序列全，`skipped` 每行仅一项。`reason` 保留命令行整句，界面可按 `code` 和这些字段写本地化说明。重放时沿用导入当时的明细，旧回执可能只有行号和原因。
 
 命令行 `csv preview` 和 `csv import` 可同时加 `--match 列`，匹配规则与 `write upsert` 相同，`--key` 仍是导入幂等键。匹配列必须已映射，留空的格会清空已有值，未映射的列保持原样。`createdCount` 是可新增行数，`conflictCount` 统计冲突行，需用户完成的行单列为 `approvalRequiredCount`。严格模式有问题不写。预检和导入都可用 `--skip-invalid`，其他对话已领取时只跳过受保护的任务格，需用户确认完成时只跳过状态格。新增时省略状态按登记规则取默认值。`skippedCells` 列出部分写入时跳过的行、列与原因。没有其他可写变化、含无效格或违反列权限等规则时仍整行跳过，记入 `skipped`。指定匹配列后两份清单均带 `matchValue`。匹配导入在一个事务重新检查当前表并写入，期间没有其他写入插队。从预检到导入之间若数据有变，以导入时为准。追加涉及唯一列时也会预检整份文件并在同一事务提交，同批重复的各行都算冲突，`--skip-invalid` 可跳过。其他追加仍按批次断点续写。
 

@@ -117,8 +117,13 @@ export function preflightRows(
     const firstProblem = problems.length;
     for (const error of errors) problems.push({ index, error });
     if (field && errors.some(error => error.fieldId === field)) continue;
+    const match = find?.(index);
+    if (match?.errors) {
+      for (const error of match.errors) problems.push({ index, error });
+      continue;
+    }
     try {
-      const current = find?.(index) ?? null;
+      const current = match?.current ?? null;
       if (current) matchedIds.set(index, current.id);
       // CSV 无法取得结束领取的一次性授权。界面匹配更新也要和直接改格一样拒绝这类改动。
       if (!agent && current?.claimedByConversationId) {

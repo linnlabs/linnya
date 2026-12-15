@@ -85,27 +85,35 @@ export function matchByIndex(
   return (index: number) => {
     const key = normalized[index];
     if (typeof key !== 'string' || !key.trim())
-      throw new MatchFailure('invalid_match_value', '匹配列必须填写非空值。', field);
-    if (repeated.has(key))
-      throw new MatchFailure(
-        'duplicate_match_value',
-        `输入中「${key}」重复，请合并后再写入。`,
-        field,
-        undefined,
-        repeated.get(key)
+      return { errors: [new MatchFailure('invalid_match_value', '匹配列必须填写非空值。', field)] };
+    // 输入重复和表内歧义是两件事。保留原先首个错误的顺序，也让预检一次列出两处问题。
+    const errors: MatchFailure[] = [];
+    const indices = repeated.get(key);
+    if (indices)
+      errors.push(
+        new MatchFailure(
+          'duplicate_match_value',
+          `输入中「${key}」重复，请合并后再写入。`,
+          field,
+          undefined,
+          indices
+        )
       );
     const hits = matches.get(key) ?? [];
     if (hits.length > 1) {
       const ids = hits.map(hit => hit.id);
-      throw new MatchFailure(
-        'ambiguous_match',
-        `「${key}」匹配多条记录，请先核对以下记录：${ids.join('、')}。`,
-        field,
-        ids
+      errors.push(
+        new MatchFailure(
+          'ambiguous_match',
+          `「${key}」匹配多条记录，请先核对以下记录：${ids.join('、')}。`,
+          field,
+          ids
+        )
       );
     }
+    if (errors.length) return { errors };
     const hit = hits[0];
-    return hit ? records.read(hit.id) : null;
+    return { current: hit ? records.read(hit.id) : null };
   };
 }
 

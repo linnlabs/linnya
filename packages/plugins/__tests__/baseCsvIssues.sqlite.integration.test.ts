@@ -1,11 +1,15 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
 import { importCsv, previewCsv } from '../base/src/backend/features/csv/importView';
 import { csvIpc } from '../base/src/backend/adapters/csvIpc';
 import {
+  csvImportResult,
   csvPreview,
   csvTransferStatus,
 } from '../base/src/shared/features/csv/messages';
+import { attachProjectCli } from './fixtures/baseCli';
 import { taskTable } from './fixtures/baseTaskTable';
 
 it('keeps mapped values and all matching titles through desktop preview, import and replay', async ({
@@ -154,5 +158,110 @@ it('preserves the reason for a protected status and requires confirmation to end
       [roles.status]: p.doing,
       [roles.due]: '2026-12-24',
     },
+  });
+});
+
+it('lists occupied values and repeated file rows together without counting a skipped row twice', async ({
+  onTestFinished,
+}) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { table, command, roles } = p;
+  await command(['structure', 'column-unique', table, '提纲', String(p.layout().revision), 'on']);
+  const rowId = p.seed({ [roles.instructions]: 'A01' });
+  await writeFile(join(p.directory, 'items.csv'), '货号,交期\n坏行,不是日期\nＡ01,\n空白,\nA01,');
+  const args = [
+    table,
+    '--file',
+    'conversation:/items.csv',
+    '--fields',
+    JSON.stringify({ 货号: roles.instructions }),
+  ];
+  const preview = csvPreview.parse(await command(['csv', 'preview', ...args]));
+  const occupied = { code: 'unique_conflict', column: '货号', records: [{ rowId, title: 'A01' }] };
+  const file = { code: 'unique_conflict', column: '货号' };
+  const badDate = { row: 2, code: 'invalid_cell', value: '不是日期' };
+  const first = [
+    { ...occupied, row: 3, value: 'Ａ01' },
+    { ...file, row: 3, value: 'Ａ01', line: 5 },
+  ];
+  const other = [
+    { ...occupied, row: 5, value: 'A01' },
+    { ...file, row: 5, value: 'A01', line: 3 },
+  ];
+  expect(preview).toMatchObject({
+    targets: expect.arrayContaining([
+      expect.objectContaining({ fieldId: roles.instructions, unique: true }),
+    ]),
+    conflictCount: 3,
+    invalidCells: 3,
+    issues: [badDate, ...first, ...other],
+  });
+  expect(preview.issues[1].reason).toBe(
+    `该值已用于“A01”（记录 ID ${rowId}），列“提纲”不允许重复。`
+  );
+  expect(preview.issues[4].reason).toBe('该值与第 3 行重复，此列不允许重复。');
+  const load = [
+    'csv',
+    'import',
+    ...args,
+    '--skip-invalid',
+    '--revision',
+    String(preview.revision),
+    '--key',
+    'both',
+  ];
+  for (let i = 0; i < 2; i++) {
+    const result = csvImportResult.parse(await command(load));
+    expect(result).toMatchObject({
+      committed: 1,
+      conflictCount: 3,
+      skipped: [badDate, { ...first[0], issues: first }, { ...other[0], issues: other }],
+    });
+    expect(result.skipped[2].reason).toBe(
+      `CSV 列「货号」：${preview.issues[3].reason}；CSV 列「货号」：${preview.issues[4].reason}`
+    );
+  }
+  expect(p.records.count({ containerId: table }).total).toBe(2);
+});
+
+it('reports both ambiguous matches and duplicate input keys for the same rows', async ({
+  onTestFinished,
+}) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { table, command, roles } = p;
+  const ids = [1, 2].map(() => p.seed({ [roles.instructions]: '重复' }));
+  await writeFile(join(p.directory, 'keys.csv'), '提纲\n重复\n重复');
+  const args = [table, '--file', 'conversation:/keys.csv', '--match', '提纲'];
+  const issues = [2, 3].map(row => [
+    { row, code: 'duplicate_match_value', line: row === 2 ? 3 : 2 },
+    {
+      row,
+      code: 'ambiguous_match',
+      records: expect.arrayContaining(ids.map(rowId => ({ rowId, title: '重复' }))),
+    },
+  ]);
+  expect(await command(['csv', 'preview', ...args])).toMatchObject({
+    conflictCount: 2,
+    invalidCells: 2,
+    issuesTotal: 4,
+    issues: issues.flat(),
+  });
+  expect(
+    await command([
+      'csv',
+      'import',
+      ...args,
+      '--key',
+      'both-keys',
+      '--revision',
+      String(p.layout().revision),
+      '--skip-invalid',
+    ])
+  ).toMatchObject({
+    committed: 0,
+    conflictCount: 2,
+    skipped: issues.map(group => ({ issues: group })),
   });
 });

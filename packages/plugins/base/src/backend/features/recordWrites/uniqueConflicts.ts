@@ -45,7 +45,11 @@ export interface UniqueIssue {
 
 /** 分段粘贴和批量恢复的每个输入都有正式行 ID，向界面交付可直接定位的冲突格。 */
 export function conflictCells(issues: readonly UniqueIssue[]) {
-  return issues.flatMap(({ rowId, fieldId }) => (rowId ? [{ rowId, columnId: fieldId }] : []));
+  // 同一格可同时与表内和批内值重复，粘贴和恢复只需定位一次。
+  const cells = new Map<string, { rowId: string; columnId: string }>();
+  for (const { rowId, fieldId } of issues)
+    if (rowId) cells.set(JSON.stringify([rowId, fieldId]), { rowId, columnId: fieldId });
+  return [...cells.values()];
 }
 
 /** CSV 预检及批量失败定位。仅用于解释，写入仍由宿主的唯一键裁决。批内相同键的各行都列出。 */
@@ -99,15 +103,15 @@ export function uniqueIssues(
       if (!hit) return;
       const { index, rowId } = inputs[i];
       if (hit.owner) {
-        if (hit.owner.id !== rowId)
-          issues.push({
-            index,
-            rowId,
-            fieldId,
-            conflictId: hit.owner.id,
-            message: occupiedMessage(layout, fieldId, occupant(hit.owner.id)),
-          });
-        return;
+        // 保留本行原值是合法更新。其他行撞上已有值后仍要参加文件内判重。
+        if (hit.owner.id === rowId) return;
+        issues.push({
+          index,
+          rowId,
+          fieldId,
+          conflictId: hit.owner.id,
+          message: occupiedMessage(layout, fieldId, occupant(hit.owner.id)),
+        });
       }
       const prior = first.get(hit.key);
       if (prior === undefined) first.set(hit.key, i);
