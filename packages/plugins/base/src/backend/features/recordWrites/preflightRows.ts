@@ -105,6 +105,7 @@ export function preflightRows(
   let matchedCount = 0;
   for (const [index, input] of inputs.entries()) {
     const { cells, row, errors } = input;
+    const firstProblem = problems.length;
     for (const error of errors) problems.push({ index, error });
     if (field && errors.some(error => error.fieldId === field)) continue;
     try {
@@ -121,15 +122,10 @@ export function preflightRows(
           };
       const protectedCells: TaskFailure[] = [];
       const plan = agent
-        ? guardAgentChange(
-            requested,
-            layout,
-            bindings,
-            current,
-            agent.conversationId,
-            runtime,
-            issue => protectedCells.push(issue)
-          )
+        ? guardAgentChange(requested, layout, bindings, current, agent.conversationId, runtime, {
+            onColumnIssue: error => problems.push({ index, error }),
+            onProtectedCell: issue => protectedCells.push(issue),
+          })
         : { change: requested };
       // 校验后才去掉相同值，列权限和任务授权仍生效。重跑不应让未改动的格子失去用户来源。
       const change = plan.change;
@@ -145,11 +141,13 @@ export function preflightRows(
             ([id, cell]) =>
               cell.value !== null && !protectedCells.some(issue => issue.fieldId === id)
           );
-      if (protectedCells.length && (!options.skipInvalidRows || !writable || errors.length)) {
+      // 解析和列权限问题始终阻止整行，只有任务保护可在明确要求时按格跳过。
+      const invalid = problems.length > firstProblem;
+      if (protectedCells.length && (!options.skipInvalidRows || !writable || invalid)) {
         for (const error of protectedCells) problems.push({ index, error });
         continue;
       }
-      if (!errors.length) candidates.push({ index, row, plan, changed, protectedCells });
+      if (!invalid) candidates.push({ index, row, plan, changed, protectedCells });
     } catch (error) {
       if (!(error instanceof InputFailure || error instanceof TaskFailure)) throw error;
       problems.push({ index, error });

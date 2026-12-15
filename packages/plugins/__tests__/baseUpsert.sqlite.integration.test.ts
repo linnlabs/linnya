@@ -60,8 +60,14 @@ it('matches exact active keys, replays the original receipt and rejects ambiguou
       agentEditable: false,
     })
   ).toMatchObject({ ok: true });
-  expect(await command(upsert, { 提纲: '1', 级别: '紧急' }, 1)).toMatchObject({
+  p.acceptance();
+  expect(await command(upsert, { 提纲: '1', 级别: '紧急', 验收: '通过' }, 1)).toMatchObject({
     code: 'agent_edit_disabled',
+    issuesTotal: 2,
+    issues: [
+      { column: '级别', code: 'agent_edit_disabled' },
+      { column: '验收', code: 'agent_edit_disabled' },
+    ],
   });
 });
 
@@ -489,7 +495,10 @@ it('skips only protected task cells, leaves blocked-only rows intact and counts 
     expect(await command([...load, '--skip-invalid'])).toMatchObject({
       ...result,
       committed: 3,
-      skipped: [{ row: 4, matchValue: '丙' }, { row: 6, matchValue: '戊' }],
+      skipped: [
+        { row: 4, matchValue: '丙' },
+        { row: 6, matchValue: '戊' },
+      ],
     });
   expect(records.read(held)).toMatchObject({
     claimedByConversationId: 'editor',
@@ -568,4 +577,45 @@ it('reports all keyed input failures in input order with a bounded sample and wr
     issues: expect.objectContaining({ length: 20 }),
   });
   expect(p.records.count({ containerId: table }).total).toBe(1);
+});
+
+it('counts user edits and required approvals past the shared preview sample limit', async ({
+  onTestFinished,
+}) => {
+  const p = await attachProjectCli(await taskTable());
+  onTestFinished(p.close);
+  const { roles, command, table } = p;
+  p.acceptance();
+  const rows = Array.from({ length: 21 }, (_, i) => {
+    const key = `外部${i + 1}`;
+    p.seed({ [roles.instructions]: key, [roles.status]: p.todo, [roles.due]: '2026-01-01' });
+    return { 提纲: key, 交期: '2026-01-02', 交付环节: '定稿' };
+  });
+  const upsert = ['write', 'upsert', table, '--key', '提纲', '--file', p.locator];
+  expect(await command(upsert, rows, 1)).toMatchObject({
+    committed: 0,
+    issuesTotal: 21,
+    issuesTruncated: true,
+    approvalRequiredCount: 21,
+    conflictCount: 0,
+  });
+  const csv = ['csv', 'preview', table, '--match', '提纲', '--file', 'conversation:/batch.csv'];
+  await writeFile(
+    join(p.directory, 'batch.csv'),
+    ['提纲,交期', ...rows.map(r => `${r.提纲},${r.交期}`)].join('\n')
+  );
+  const summary = {
+    matchedCount: 21,
+    changedCount: 21,
+    userOverwritesTotal: 21,
+    userOverwritesTruncated: true,
+    userOverwrites: rows.slice(0, 20).map(r => ({ matchValue: r.提纲, column: '交期' })),
+  };
+  expect(await command(csv)).toMatchObject(summary);
+  expect(
+    await command(
+      upsert,
+      rows.map(({ 提纲, 交期 }) => ({ 提纲, 交期 }))
+    )
+  ).toMatchObject(summary);
 });

@@ -41,22 +41,24 @@ export function guardAgentChange(
   current: SemanticRecord | null,
   conversationId: string | undefined,
   context: ReturnType<BaseRowsFor>,
-  onProtectedCell?: (issue: TaskFailure) => void
+  preflight?: {
+    onColumnIssue(issue: InputFailure): void;
+    onProtectedCell(issue: TaskFailure): void;
+  }
 ): AgentWritePlan {
-  const generated = layout.columns.find(
-    column =>
-      column.generation &&
-      'cells' in change &&
-      Object.prototype.hasOwnProperty.call(change.cells, column.columnId)
-  );
-  if (generated)
-    throw new InputFailure(
-      'generated_column_readonly',
-      '此操作不支持修改生成列。',
-      generated.columnId
-    );
+  // 同步预检要把同一行的所有列权限问题一起交给调用方。普通写入仍在首个错误处拒绝。
+  function rejectColumn(issue: InputFailure) {
+    if (!preflight) throw issue;
+    preflight.onColumnIssue(issue);
+  }
+  if ('cells' in change)
+    for (const column of layout.columns)
+      if (column.generation && Object.prototype.hasOwnProperty.call(change.cells, column.columnId))
+        rejectColumn(
+          new InputFailure('generated_column_readonly', '此操作不支持修改生成列。', column.columnId)
+        );
   for (const { column, reason } of agentLockedColumns(layout))
-    if (providedCell(change, column.columnId)) throw agentLockFailure(column, reason);
+    if (providedCell(change, column.columnId)) rejectColumn(agentLockFailure(column, reason));
   return bindings
     ? guardAgentWrite(
         change,
@@ -66,7 +68,7 @@ export function guardAgentChange(
         (row, owner) => describeClaim(context.db, context.projectId, row, owner),
         {
           gated: !!bindings.roles.acceptance,
-          onProtectedCell,
+          onProtectedCell: preflight?.onProtectedCell,
           lines: (row, owner) => ({
             holder:
               createHolderReader(context.db, row.containerId)(row.id, owner)?.line ?? mainLine,
