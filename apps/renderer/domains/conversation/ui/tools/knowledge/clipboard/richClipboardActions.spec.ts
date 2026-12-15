@@ -26,10 +26,10 @@ vi.mock('@/domains/editor/services/markdownRuntime/parser', async () => {
   return { parseMarkdownToBlockEvents: parseMarkdownToBlocksInNode };
 });
 
-// 复制第一次执行才加载整套编辑器导出模块，慢机器上要好几秒。加载不是这里要验证的行为，
+// 导出 schema 第一次用到时才加载整个编辑器扩展注册表，慢机器上要好几秒。加载不是这里要验证的行为，
 // 放在用例外先完成，不占用例自己的时限。
 beforeAll(async () => {
-  await import('@/domains/editor/document-export');
+  await import('@/domains/editor/core/extensionRegistry');
 }, 60_000);
 
 const editors: Editor[] = [];
