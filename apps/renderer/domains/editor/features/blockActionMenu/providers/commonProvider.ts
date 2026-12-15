@@ -10,7 +10,9 @@
  */
 
 import type { BlockMenuProvider, BlockMenuContext } from '../types';
+import { Fragment, Slice } from '@tiptap/pm/model';
 import { TextSelection } from 'prosemirror-state';
+import { remapPastedAnnotations } from '../../Annotation/runtime';
 import {
   BulletListIcon,
   CommentAddIcon,
@@ -136,18 +138,22 @@ const duplicateBlock = (ctx: BlockMenuContext) => {
     }
     
     const { node, pos } = rootBlockInfo;
-    
-    // 复制节点的 JSON 表示
-    const nodeJSON = node.toJSON();
-        
+
+    // 复用粘贴身份重建链路（图片、公式、图表、表格格、文档引用、文献引用与批注），
+    // 确保块菜单“创建副本”与剪贴板粘贴同样不会让副本和原块共享节点 ID。
+    let duplicatedSlice = new Slice(Fragment.from(node), 0, 0);
+    editor.view.someProp('transformPasted', (transform) => {
+      duplicatedSlice = transform(duplicatedSlice, editor.view, false);
+    });
+    duplicatedSlice = remapPastedAnnotations(duplicatedSlice);
+
     // 计算插入位置（当前块后面）
     const insertPos = pos + node.nodeSize;
-    
-    // 插入复制的节点
-    editor.chain()
-      .focus()
-      .insertContentAt(insertPos, nodeJSON)
-      .run();
+
+    // 插入重建身份后的副本
+    const tr = editor.state.tr.insert(insertPos, duplicatedSlice.content).scrollIntoView();
+    editor.view.dispatch(tr);
+    editor.commands.focus();
     
     // @ts-ignore - import.meta.env 在构建时可用
     if (import.meta.env?.DEV) {

@@ -1,34 +1,106 @@
 //src/renderer/extensions/plugins/UniqueIdsPlugin.js
 
 /**
- * 确保所有 rootBlock 和相关的 contentBlock (如 headingBlock) 节点都有一个唯一的 ID
- * 
- * 这个插件会检查指定类型的节点，如果它们没有 ID 或者 ID 重复，
- * 就会生成一个新的 ID 并替换旧的 ID。
- * 
+ * 确保所有带节点 ID 的块与行内节点（rootBlock、contentBlock、tableCellContentBlock、inlineLatex）
+ * 在文档内拥有唯一且合法的 ID。
+ *
+ * - 粘贴前通过 transformPasted 预先为副本分配新 ID，避免粘到原节点之前时由全局去重反而改掉原节点身份；
+ * - 同编辑器内的拖动移动（view.dragging.move）保留原 ID；
+ * - appendTransaction 作为兜底，补齐缺失/非法 ID 并去重任何通过命令直接插入产生的重复 ID。
  */
 
-import { Extension } from '@tiptap/core'; // <--- 导入 Extension
+import { Extension } from '@tiptap/core';
+import { Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from 'prosemirror-state';
 import { DocumentBlockIdSchema } from '@app/schemas';
-import { generateRootBlockId } from '../../../../shared/utils/idUtils';
-import { NODE_GROUPS } from './schema'; // <--- 导入节点组定义
+import { generateBlockId, generateRootBlockId } from '../../../../shared/utils/idUtils';
+import { NODE_GROUPS } from './schema';
 
 export const ensureUniqueIdsPluginKey = new PluginKey('ensureUniqueIds');
 
-// --- 将原来的函数逻辑包装进 Extension.create ---
+const CONTENT_BLOCK_TYPES = new Set(NODE_GROUPS.BLOCK_CONTENT.split('|'));
+const NESTED_ID_NODE_TYPES = new Set(['tableCellContentBlock', 'inlineLatex']);
+// 这些块内部不含需要分配独立 ID 的子节点，遍历时可直接剪枝。
+const NO_CHILD_ID_BLOCK_TYPES = new Set([
+  'codeBlock',
+  'latexBlock',
+  'chartBlock',
+  'imageBlock',
+  'horizontalRuleBlock',
+  'bibliographyBlock',
+]);
+
+function generateReplacementIdForNode(node) {
+  const name = node.type.name;
+  if (name === 'rootBlock') {
+    return generateRootBlockId();
+  }
+  if (CONTENT_BLOCK_TYPES.has(name) && node.attrs.id !== undefined) {
+    // 既有内容块去重沿用 generateRootBlockId，保持与现有补发格式契约一致。
+    return generateRootBlockId();
+  }
+  if (NESTED_ID_NODE_TYPES.has(name) && node.attrs.id !== undefined) {
+    return generateBlockId();
+  }
+  return null;
+}
+
+function remapPastedNodeIds(node) {
+  if (node.isText) return node;
+  const nextId = generateReplacementIdForNode(node);
+  if (node.isLeaf) {
+    return nextId ? node.type.create({ ...node.attrs, id: nextId }, null, node.marks) : node;
+  }
+  const shouldDescend = !NO_CHILD_ID_BLOCK_TYPES.has(node.type.name);
+  let nextContent = node.content;
+  if (shouldDescend && node.childCount > 0) {
+    let changed = false;
+    const children = [];
+    node.content.forEach((child) => {
+      const remapped = remapPastedNodeIds(child);
+      if (remapped !== child) changed = true;
+      children.push(remapped);
+    });
+    if (changed) {
+      nextContent = Fragment.fromArray(children);
+    }
+  }
+  if (nextId) {
+    return node.type.create({ ...node.attrs, id: nextId }, nextContent, node.marks);
+  }
+  return nextContent === node.content ? node : node.copy(nextContent);
+}
+
+export function remapPastedNodeIdentities(slice) {
+  let changed = false;
+  const children = [];
+  slice.content.forEach((node) => {
+    const remapped = remapPastedNodeIds(node);
+    if (remapped !== node) changed = true;
+    children.push(remapped);
+  });
+  if (!changed) return slice;
+  return new Slice(Fragment.fromArray(children), slice.openStart, slice.openEnd);
+}
+
 export const UniqueIdsExtension = Extension.create({
-  name: 'uniqueIdsExtension', // Tiptap 扩展的名称
+  name: 'uniqueIdsExtension',
 
-  // --- 添加 addProseMirrorPlugins 方法 ---
   addProseMirrorPlugins() {
-    // 在这里创建并返回插件实例
-
-    return [ // 必须返回一个数组
+    return [
       new Plugin({
-        key: ensureUniqueIdsPluginKey, // 使用之前定义的 Key
+        key: ensureUniqueIdsPluginKey,
+        props: {
+          transformPasted(slice, view) {
+            // 同编辑器内拖拽移动会经过 handleDrop -> transformPasted；移动保留原身份，复制/粘贴才换新 ID。
+            if (view?.dragging?.move) {
+              return slice;
+            }
+            return remapPastedNodeIdentities(slice);
+          },
+        },
         appendTransaction(transactions, oldState, newState) {
-          // --- 优化：只在文档实际改变时才检查 --- 
+          // 只在文档实际改变时才检查
           const docChanged = transactions.some(tr => tr.docChanged);
           if (!docChanged) {
             return null;
@@ -42,67 +114,35 @@ export const UniqueIdsExtension = Extension.create({
           }
 
           let fixTr = null;
-          const ids = new Set(); // 用于跟踪整个文档中已使用的 ID
-          let fixCount = 0;
-          const contentBlockTypes = NODE_GROUPS.BLOCK_CONTENT.split('|'); // 获取内容块类型列表
+          const ids = new Set();
 
-          newState.doc.descendants((node, pos, parent) => {
-            let nodeTypeToCheck = null;
-            
-            // 检查是否为 rootBlock
-            if (node.type.name === 'rootBlock') {
-              nodeTypeToCheck = 'rootBlock';
-            }
-            // 检查是否为需要检查 ID 的 contentBlock
-            else if (contentBlockTypes.includes(node.type.name) && node.attrs.id !== undefined) {
-              // 只有定义了 id 属性的 contentBlock 才需要检查
-              // 例如：headingBlock 通常有 id, baseBlock 可能没有
-              nodeTypeToCheck = node.type.name; 
-            }
+          newState.doc.descendants((node, pos) => {
+            if (node.isText) return false;
 
-            // 如果是需要检查的类型
-            if (nodeTypeToCheck) {
-              let needsFix = false;
-              let reason = '';
+            const replacementId = generateReplacementIdForNode(node);
+            if (replacementId) {
               const currentId = node.attrs.id;
-
               // 只补缺失或后端不认的 id，不按格式改名：后端写入准入用同一条 DocumentBlockIdSchema，
               // 已存进去的 id（手写夹具 root-table-a、旧版占位块 <uuid>-inner）一旦在首次编辑时被换新，
               // 按旧 id 记录的待定修订、投影账本与 Accept 基线就都找不到这个块。
-              if (!DocumentBlockIdSchema.safeParse(currentId).success) {
-                needsFix = true;
-                reason = `Invalid or missing ID`;
-              } else if (ids.has(currentId)) {
-                needsFix = true;
-                reason = `Duplicate ID`;
-              }
+              const needsFix = !DocumentBlockIdSchema.safeParse(currentId).success || ids.has(currentId);
 
               if (needsFix) {
-                fixCount++;
-                // 使用通用的 UUID 生成函数
-                const newId = generateRootBlockId(); // 假设这个函数生成通用 UUID
-                
                 if (!fixTr) {
                   fixTr = newState.tr;
                 }
-
                 try {
-                  // 更新节点属性，只修改 id
-                  fixTr.setNodeMarkup(pos, null, { ...node.attrs, id: newId });
-                  ids.add(newId); // 将 *新* ID 加入集合
+                  fixTr.setNodeMarkup(pos, null, { ...node.attrs, id: replacementId });
+                  ids.add(replacementId);
                 } catch (e) {
-                  console.error(`[EnsureUniqueIdsPlugin] setNodeMarkup failed for ${nodeTypeToCheck} at pos ${pos}:`, e);
+                  console.error(`[EnsureUniqueIdsPlugin] setNodeMarkup failed for ${node.type.name} at pos ${pos}:`, e);
                 }
               } else {
-                ids.add(currentId); // 将 *有效且唯一* 的 ID 加入集合
+                ids.add(currentId);
               }
-              
-              // --- 关键修改：如果是 rootBlock，继续深入；如果是 contentBlock，则停止 --- 
-              return node.type.name === 'rootBlock'; 
             }
-            
-            // 对于其他类型的节点，默认继续遍历子节点 (除非有特定理由停止)
-            return true;
+
+            return !node.isLeaf && !NO_CHILD_ID_BLOCK_TYPES.has(node.type.name);
           });
 
           return fixTr;
@@ -112,5 +152,4 @@ export const UniqueIdsExtension = Extension.create({
   },
 });
 
-// --- 修改默认导出 ---
 export default UniqueIdsExtension;
