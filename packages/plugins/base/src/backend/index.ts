@@ -1,3 +1,4 @@
+import { upsertMigration } from './features/recordWrites/upsert';
 import { creatorMigration } from './features/projectManagement/creator';
 import { csvIpc } from './adapters/csvIpc';
 import { csvProgress } from '../shared/features/csv/messages';
@@ -84,6 +85,7 @@ export function createBaseBackendPlugin(
       agentReviewMigration,
       agentReviewRecordsMigration,
       columnGenerationUndoMigration,
+      upsertMigration,
     ],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),

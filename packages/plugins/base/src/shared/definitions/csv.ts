@@ -10,6 +10,7 @@ export type BaseCsvCreateType = (typeof CSV_CREATE_TYPES)[number];
 export const CSV_PERCENT_READINGS = ['percent', 'fraction'] as const;
 export type BaseCsvPercentReading = (typeof CSV_PERCENT_READINGS)[number];
 export interface BaseCsvMapping {
+  readonly match?: string;
   readonly fields?: Readonly<Record<string, string | null>>;
   readonly createTypes?: Readonly<Record<string, BaseCsvCreateType>>;
   readonly percentPlain?: Readonly<Record<string, BaseCsvPercentReading>>;
@@ -29,6 +30,9 @@ export interface BaseCsvPreview {
   }[];
   readonly sample: readonly (readonly string[])[];
   readonly invalidCells: number;
+  readonly createdCount?: number;
+  readonly updatedCount?: number;
+  readonly conflictCount?: number;
   readonly issues: readonly { row: number; column: string; reason: string }[];
 }
 export interface BaseCsvImportRequest extends BaseCsvMapping {

@@ -1,3 +1,4 @@
+import { InputFailure } from '../backend/features/recordWrites/prepareChange';
 import { TaskFailure } from '../backend/features/tasks/functions/resolveTaskBindings';
 import type {
   BackendPluginCliContribution,
@@ -90,7 +91,7 @@ export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContributio
                   {
                     ok: false,
                     code:
-                      error instanceof TaskFailure
+                      error instanceof TaskFailure || error instanceof InputFailure
                         ? error.code
                         : error instanceof LayoutRevisionConflict
                           ? 'version_conflict'

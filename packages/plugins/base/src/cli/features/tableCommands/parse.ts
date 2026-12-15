@@ -41,6 +41,7 @@ export function parseBaseCommand(argv: readonly string[]) {
           'percent-plain': { type: 'string' },
           'skip-invalid': { type: 'boolean' },
           key: { type: 'string' },
+          match: { type: 'string' },
           revision: { type: 'string' },
           view: { type: 'string' },
         },
@@ -62,6 +63,7 @@ export function parseBaseCommand(argv: readonly string[]) {
       if (action === 'preview')
         return {
           kind: 'csvPreview',
+          match: values.match,
           table,
           file: input,
           fields,
@@ -70,6 +72,7 @@ export function parseBaseCommand(argv: readonly string[]) {
         } as const;
       return {
         kind: 'csvImport',
+        match: values.match,
         table,
         file: input,
         key: readOption('key', id.max(180), values.key),
@@ -214,6 +217,16 @@ export function parseBaseCommand(argv: readonly string[]) {
     case 'structure view-delete': {
       const [table, viewId, revision] = readPositionals(z.tuple([id, id, index]), args);
       return { kind: 'viewDelete', table, viewId, revision } as const;
+    }
+    case 'write upsert': {
+      const { values, positionals } = parseArgs({ args, allowPositionals: true,
+        options: { file: { type: 'string' }, key: { type: 'string' }, 'idempotency-key': { type: 'string' } },
+      });
+      const [table] = readPositionals(z.tuple([id]), positionals);
+      return { kind: 'upsert', table, key: readOption('key', id, values.key),
+        file: readOption('file', file, values.file),
+        intent: readOption('idempotency-key', id.max(180).optional(), values['idempotency-key']),
+      } as const;
     }
     case 'write add': {
       const [table, , locator] = readPositionals(z.tuple([id, z.literal('--file'), file]), args);

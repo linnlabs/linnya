@@ -184,7 +184,9 @@
 
 ## 项目会话里的命令
 
-`linnya-base --help` 列出三组命令、可用参数、视图与操作文件的 JSON 示例和失败回执的读法。`read structure` 读取本表绑定和布局修订。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read view` 取单个视图与布局修订，`read groups` 列出当前视图的组键与计数，`read find` 分页返回命中行号，`matches` 另给每个命中的行 ID 和标题。`read rows`、`read find` 可用 `--group-key` 指定返回的 JSON 组键。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write delete` 把行移入回收站。活动窗口随即移除这行，`read row` 仍可按 ID 读取其 `inTrash`、值、位置和新版本。`write restore` 用该版本恢复原行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
+`linnya-base --help` 列出三组命令、可用参数、视图与操作文件的 JSON 示例和失败回执的读法。`read structure` 读取本表绑定和布局修订。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read view` 取单个视图与布局修订，`read groups` 列出当前视图的组键与计数，`read find` 分页返回命中行号，`matches` 另给每个命中的行 ID、行版本 `version` 和标题，`--field` 可用列名或字段 ID。`read rows`、`read find` 可用 `--group-key` 指定返回的 JSON 组键。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write delete` 把行移入回收站。活动窗口随即移除这行，`read row` 仍可按 ID 读取其 `inTrash`、值、位置和新版本。`write restore` 用该版本恢复原行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
+
+按编号同步时，用 `write upsert TABLE --key 列 --file conversation:/rows.json [--idempotency-key 键]`。文件是和 `write add` 相同的一行格值或这样的行数组。匹配列只能是已有的普通文本列（不含生成列），接受字段 ID 或唯一列名。按整表活动行精确比较原文，区分大小写、空格和前导零。空白键、同批重复键或一键命中多条都会拒绝，`ambiguous_match` 的 `rowIds` 给出全部命中行。没有匹配就新增，唯一匹配就只写传入的列，沿用普通写入的权限、任务和领取规则。提交在同一写事务中完成，`createdCount`、`updatedCount` 与按输入顺序排列的 `receipts`（`id`、`revision`、`op`）说明结果。传幂等键时，插件在 `base_upsert_receipts` 按表和对话保存成功回执。同键同内容重放原回执，换内容返回 `idempotency_conflict`。这不限制其他写入重复编号。
 
 视图规格、补丁、新行和批量操作从 `conversation:/` 文件读取。`write batch` 默认在 500 项以内一次原子提交，超过 500 项或显式 `--mode chunked` 时使用宿主的 `writeSemanticRecordChunks`。它每批至多写 50 项，批间释放写锁并等待至少 5 毫秒。导入先校验文件与列值，输入错误在首次写入前返回。开始分批后，每次等待结束都会再核对表归属、字段绑定和追加位置。发生业务拒绝时返回失败项下标和首个未提交下标，已提交的前缀保留。单批成功返回按输入顺序排列的行 ID 与版本，大文件分批成功返回批数和总项数。每个已提交批次向订阅中的页面推送一次变更集合。
 
@@ -347,7 +349,9 @@ AI 列从依据列的列头菜单创建：文字类列可建文字或图片生�
 
 ### CSV 交换
 
-空表引导中的「导入 CSV」直接打开文件选择与预览弹窗，也可以从表文档右上角的菜单导入或导出。选择「导出 CSV」或 `linnya-base csv export TABLE [--view VIEW]`。导出固定筛选、排序及可见列顺序，分页中如果视图或记录版本变化就停止并提示重试。文件以 UTF-8 BOM 开头。CLI 将它写到当前会话并返回定位符，导入也接受无 BOM 的文件。导入已有表时先选文件预览，或用 `csv preview TABLE --file conversation:/rows.csv`。按目标表的列名精确匹配，预检给出字段类型、前 20 行、无效格总数及前 20 个问题。已匹配表头可以改映到本表另一列或跳过。未知表头可以新建文字、数字、日期、单选或多选列，选择项从文件值生成。Agent 从 CLI 导入任务表时，预检还按导入时的同一套任务规则逐行检查：填了到期或优先级（由人设置）、状态不是待办选项的行算作问题，给出行号和列；这两列留空、状态留空都可以，状态取待办。界面上的人导入不受这些规则限制。勾选跳过坏行后只导入可解析的整行，完成清单逐行给出含表头在内的记录序号及原因。语法损坏或列数不齐的文件仍须先修正。重复表头及列数不一致会报错。CSV 表头与目标列名不同的情况下，CLI 预检和导入均可传 `--fields '{"原表头":"目标字段ID"}'`。目标 ID 为 `null` 表示跳过。`--create-types` 接收表头到新列类型的 JSON 映射，`--percent-plain` 指定写进百分比列的表头里不带 % 的数怎么读（见下表“百分比”）。`--skip-invalid` 返回 `skipped` 清单，`committed` 只计实际写入；CLI 导入的回执还用 `created` 按 CSV 行号列出这次调用新写的行 ID，供随后建关联，超过 500 行时只给首尾各 10 行和 `createdTotal`、`createdOmitted`，免得一万行的清单撑满 Agent 的上下文；CLI 预检的示例单格超过 200 字截断；相同文件、选项与幂等键可继续未完成的批次。
+命令行 `csv preview` 和 `csv import` 可同时加 `--match 列`，匹配规则与 `write upsert` 相同，`--key` 仍是导入幂等键。匹配列必须已映射，留空的格会清空已有值，未映射的列保持原样。`createdCount`、`updatedCount`、`conflictCount` 按行统计可新增、可更新和无法写入的记录（包括无效格、权限和任务规则冲突）。严格模式有问题不写，`--skip-invalid` 跳过问题行。匹配导入在一个事务重新检查当前表并写入，期间没有其他写入插队。从预检到导入之间若数据有变，以导入时为准。常规追加仍按批次断点续写。
+
+空表引导中的「导入 CSV」直接打开文件选择与预览弹窗，也可以从表文档右上角的菜单导入或导出。选择「导出 CSV」或 `linnya-base csv export TABLE [--view VIEW]`。导出固定筛选、排序及可见列顺序，分页中如果视图或记录版本变化就停止并提示重试。文件以 UTF-8 BOM 开头。CLI 将它写到当前会话并返回定位符，导入也接受无 BOM 的文件。导入已有表时先选文件预览，或用 `csv preview TABLE --file conversation:/rows.csv`。按目标表的列名精确匹配，预检给出字段类型、前 20 行、无效格总数及前 20 个问题。已匹配表头可以改映到本表另一列或跳过。未知表头可以新建文字、数字、日期、单选或多选列，选择项从文件值生成。Agent 从 CLI 导入任务表时，预检还按导入时的同一套任务规则逐行检查：写了禁止编辑的列、新登记时状态不是待办选项、更新时违反任务或领取规则都会给出行号和列。界面上的人导入不受这些规则限制。勾选跳过坏行后只导入可解析的整行，完成清单逐行给出含表头在内的记录序号及原因。语法损坏或列数不齐的文件仍须先修正。重复表头及列数不一致会报错。CSV 表头与目标列名不同的情况下，CLI 预检和导入均可传 `--fields '{"原表头":"目标字段ID"}'`。目标 ID 为 `null` 表示跳过。`--create-types` 接收表头到新列类型的 JSON 映射，`--percent-plain` 指定写进百分比列的表头里不带 % 的数怎么读（见下表“百分比”）。`--skip-invalid` 返回 `skipped` 清单，`committed` 只计实际写入；CLI 导入的回执还用 `created` 按 CSV 行号列出这次调用新写的行 ID，供随后建关联，超过 500 行时只给首尾各 10 行和 `createdTotal`、`createdOmitted`，免得一万行的清单撑满 Agent 的上下文；CLI 预检的示例单格超过 200 字截断；相同文件、选项与幂等键可继续未完成的批次。
 
 | 列 | CSV 表示 |
 | --- | --- |

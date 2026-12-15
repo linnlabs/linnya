@@ -89,21 +89,6 @@ export async function writeRowBatch(
     const result = guard
       ? createWorkspaceWriteTransaction(guard.db, () => {
           const layout = runtime.layoutFor(table);
-          const generated = new Set(
-            layout.columns.filter(c => c.generation).map(c => c.columnId)
-          );
-          for (const [index, change] of changes.entries()) {
-            const field =
-              'cells' in change && Object.keys(change.cells).find(id => generated.has(id));
-            if (field) {
-              preparingIndex = committed + index;
-              throw new InputFailure(
-                'generated_column_readonly',
-                '生成列不能通过此写入入口修改。',
-                field
-              );
-            }
-          }
           const bindings = taskBindings(guard.db, guard.project, table, layout);
           // 列权限对所有表生效，不只是任务表。
           const guarded = changes.map((change, index) => {

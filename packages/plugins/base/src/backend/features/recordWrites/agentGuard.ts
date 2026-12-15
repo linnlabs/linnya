@@ -32,6 +32,18 @@ export function guardAgentChange(
   current: SemanticRecord | null,
   conversationId: string | undefined
 ): SemanticRecordChange {
+  const generated = layout.columns.find(
+    column =>
+      column.generation &&
+      'cells' in change &&
+      Object.prototype.hasOwnProperty.call(change.cells, column.columnId)
+  );
+  if (generated)
+    throw new InputFailure(
+      'generated_column_readonly',
+      '生成列不能通过此写入入口修改。',
+      generated.columnId
+    );
   for (const { column, reason } of agentLockedColumns(layout))
     if (providedCell(change, column.columnId)) throw agentLockFailure(column, reason);
   return bindings ? guardAgentWrite(change, bindings, current, conversationId) : change;

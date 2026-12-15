@@ -1,3 +1,4 @@
+import { upsertRows, upsertInput } from '../../../backend/features/recordWrites/upsert';
 import { createLinkedRow } from '../../../backend/features/rowWindow/createLinkedRow';
 import { isFindableColumn } from '../../../shared/definitions/columnTypes';
 import { duplicateRow } from '../../../backend/features/gridOperations/duplicateRow';
@@ -157,6 +158,7 @@ export async function executeBaseCommand(
           table,
           text,
           {
+            match: command.match,
             fields: command.fields,
             createTypes: command.createTypes,
             percentPlain: command.percentPlain,
@@ -308,6 +310,9 @@ export async function executeBaseCommand(
   }
   const runtime = rowsFor(db, projectId);
   switch (command.kind) {
+    case 'upsert':
+      return upsertRows(runtime, table, command.key, readFileContent(command.file, upsertInput, file),
+        context.conversationId, command.intent, context.signal);
     case 'setColumn':
       return setColumnValues(
         runtime,
@@ -343,7 +348,8 @@ export async function executeBaseCommand(
     case 'statistics':
     case 'groups':
     case 'find': {
-      const { view, columns } = viewProjection(runtime.layoutFor(table), command.viewId);
+      const layout = runtime.layoutFor(table);
+      const { view, columns } = viewProjection(layout, command.viewId);
       const asOf =
         (command.kind === 'rows' && command.window.kind === 'cursor'
           ? readCursorTime(command.window.after)
@@ -377,7 +383,7 @@ export async function executeBaseCommand(
       };
       if (command.kind === 'find') {
         const columnIds =
-          command.columnIds ??
+          command.columnIds?.map(key => resolveColumn(layout, key).columnId) ??
           columns.filter(c => isFindableColumn(c.type)).map(c => c.columnId);
         if (!columnIds.length)
           throw new Error(
@@ -389,7 +395,7 @@ export async function executeBaseCommand(
           fromIndex: command.fromIndex,
           limit: command.limit,
         });
-        const titleColumnId = titleField(runtime.layoutFor(table).columns);
+        const titleColumnId = titleField(layout.columns);
         return {
           ok: true as const,
           result: {

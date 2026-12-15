@@ -1,3 +1,5 @@
+import type { SemanticRecordChange } from '@plugin/backend/semanticRecords';
+import { commitMatchedRows, matchingColumn, prepareMatchedRows } from '../recordWrites/matchRows';
 import { createHash } from 'node:crypto';
 import { errorToString } from '@linnya/foundation';
 import { z } from 'zod';
@@ -131,14 +133,77 @@ function* csvRowIssues(
     yield issue;
   }
   if (agent)
-    yield* csvAgentRuleIssues(runtime, table, layout, planned, names, rows, decode, percentPlain, agent, badRows);
+    yield* csvAgentRuleIssues(
+      runtime,
+      table,
+      layout,
+      planned,
+      names,
+      rows,
+      decode,
+      percentPlain,
+      agent,
+      badRows
+    );
 }
+/** 匹配模式下，坏格、匹配冲突与写权限一并预检，按源行去重统计。新建的列在建好后才有正式 ID。 */
+function matchCsv(
+  runtime: Runtime,
+  table: string,
+  layout: BaseLayout,
+  planned: ReturnType<typeof planCsvColumns>,
+  names: string[],
+  rows: string[][],
+  decode: ReturnType<typeof csvDecoder>,
+  mapping: BaseCsvMapping,
+  agent?: AgentCaller
+) {
+  if (mapping.match === undefined) return;
+  const field = matchingColumn(layout, mapping.match).columnId;
+  const columns = planned.map(plan => (plan.match && plan.column ? plan.column : null));
+  const keyIndex = columns.findIndex(column => column?.columnId === field);
+  if (keyIndex < 0)
+    throw new InputFailure('invalid_match_column', 'CSV 必须包含并映射指定的匹配列。', field);
+  const issues = [...csvCellIssues(rows, planned, decode, mapping.percentPlain)];
+  const bad = new Set(issues.map(issue => issue.row));
+  const prepare = prepareMatchedRows(
+    runtime,
+    table,
+    layout,
+    field,
+    rows.map(row => row[keyIndex]),
+    agent?.conversationId
+  );
+  const valid: { row: number; change: SemanticRecordChange }[] = [];
+  for (const [i, row] of rows.entries()) {
+    if (bad.has(i + 2)) continue;
+    try {
+      valid.push({
+        row: i + 2,
+        change: prepare(csvRowItem(columns, names, row, decode, mapping.percentPlain).cells),
+      });
+    } catch (error) {
+      if (!(error instanceof InputFailure || error instanceof TaskFailure)) throw error;
+      const j = columns.findIndex(column => column?.columnId === error.fieldId);
+      issues.push({ row: i + 2, column: names[j < 0 ? keyIndex : j], reason: error.message });
+    }
+  }
+  const createdCount = valid.filter(item => item.change.kind === 'create').length;
+  return {
+    valid,
+    issues: issues.sort((a, b) => a.row - b.row),
+    counts: {
+      createdCount,
+      updatedCount: valid.length - createdCount,
+      conflictCount: rows.length - valid.length,
+    },
+  };
+}
+
 /** 每个 CSV 列里写进百分比列、又不带 % 的非空格子数；只有这些格子要选读法。 */
 function plainPercentCells(rows: string[][], columns: ReturnType<typeof planCsvColumns>) {
   return columns.map(({ column }, j) =>
-    column?.type === 'percent'
-      ? rows.filter(row => row[j] && !hasPercentMark(row[j])).length
-      : 0
+    column?.type === 'percent' ? rows.filter(row => row[j] && !hasPercentMark(row[j])).length : 0
   );
 }
 export function previewCsv(
@@ -156,15 +221,28 @@ export function previewCsv(
   const planned = planCsvColumns(layout, names, rows, mapping);
   const decode = csvDecoder(db, project, runtime.access);
   const plain = plainPercentCells(rows, planned);
+  const matched = matchCsv(runtime, table, layout, planned, names, rows, decode, mapping, agent);
   let invalidCells = 0;
   const issues: BaseCsvPreview['issues'][number][] = [];
   // 还没选读法的百分比格子按小数试读：两种读法下能不能读成数是一样的，不算有错。
-  for (const issue of csvRowIssues(runtime, table, layout, planned, names, rows, decode, mapping.percentPlain, agent)) {
+  for (const issue of matched?.issues ??
+    csvRowIssues(
+      runtime,
+      table,
+      layout,
+      planned,
+      names,
+      rows,
+      decode,
+      mapping.percentPlain,
+      agent
+    )) {
     invalidCells++;
     if (issues.length < 20) issues.push(issue);
   }
   return {
     revision: layout.revision,
+    ...matched?.counts,
     targets: layout.columns
       .filter(csvImportable)
       .map(c => ({ fieldId: c.columnId, label: c.label ?? c.columnId, type: c.type })),
@@ -199,22 +277,30 @@ export async function importCsv(
   const fields = Object.entries(req.fields ?? {}).sort(compareNames);
   // 无显式映射时沿用原摘要，升级前未完成的导入仍能用原键继续。
   const typeEntries = Object.entries(req.createTypes ?? {});
-  const digestFor = (entries: typeof typeEntries) => createHash('sha256').update(JSON.stringify([
-    req.text,
-    [...create].sort(),
-    req.viewId ?? null,
-    ...(fields.length ? [fields] : []),
-    ...(req.createTypes || req.skipInvalidRows
-      ? [
-          {
-            types: entries,
-            skipInvalidRows: req.skipInvalidRows === true,
-          },
-        ]
-      : []),
-    // 读法只在指定时进摘要，升级前未完成的导入仍能用原键继续；换读法续传会被拒绝。
-    ...(req.percentPlain ? [{ percentPlain: Object.entries(req.percentPlain).sort(compareNames) }] : []),
-  ])).digest('hex');
+  const digestFor = (entries: typeof typeEntries) =>
+    createHash('sha256')
+      .update(
+        JSON.stringify([
+          req.text,
+          ...(req.match !== undefined ? [{ match: req.match }] : []),
+          [...create].sort(),
+          req.viewId ?? null,
+          ...(fields.length ? [fields] : []),
+          ...(req.createTypes || req.skipInvalidRows
+            ? [
+                {
+                  types: entries,
+                  skipInvalidRows: req.skipInvalidRows === true,
+                },
+              ]
+            : []),
+          // 读法只在指定时进摘要，升级前未完成的导入仍能用原键继续；换读法续传会被拒绝。
+          ...(req.percentPlain
+            ? [{ percentPlain: Object.entries(req.percentPlain).sort(compareNames) }]
+            : []),
+        ])
+      )
+      .digest('hex');
   const digest = digestFor([...typeEntries].sort(compareNames));
   const read = () =>
     db
@@ -228,7 +314,10 @@ export async function importCsv(
     if (previous) {
       const value = saved.parse(previous);
       // 已落库的旧导入保留重试能力；新键的摘要与本机区域设置无关。
-      if (value.digest !== digest && value.digest !== digestFor([...typeEntries].sort(([a], [b]) => a.localeCompare(b))))
+      if (
+        value.digest !== digest &&
+        value.digest !== digestFor([...typeEntries].sort(([a], [b]) => a.localeCompare(b)))
+      )
         throw new Error('此幂等键已用于不同文件或映射。');
       return { mapping: value.mapping, committed: value.committed };
     }
@@ -261,13 +350,16 @@ export async function importCsv(
     const skipped: BaseCsvSkippedRow[] = [];
     // 首次严格导入先校验文件；零行失败时表结构与幂等键均保持原样。
     const decode = csvDecoder(db, project, runtime.access);
-    for (const issue of csvRowIssues(runtime, table, layout, columns, names, rows, decode, req.percentPlain, cli)) {
+    const matched = matchCsv(runtime, table, layout, columns, names, rows, decode, req, cli);
+    for (const issue of matched?.issues ??
+      csvRowIssues(runtime, table, layout, columns, names, rows, decode, req.percentPlain, cli)) {
       const reason = `CSV 列「${issue.column}」：${issue.reason}`;
       if (!req.skipInvalidRows)
         return {
           ok: false as const,
           committed: 0,
           total: rows.length,
+          ...matched?.counts,
           failedRow: issue.row,
           message: reason,
           skipped: [],
@@ -297,6 +389,41 @@ export async function importCsv(
       return result.result.columnId;
     });
     if (!ids.some(Boolean)) throw new Error('请至少选择一列进行导入。');
+    if (matched) {
+      let plan = matched;
+      if (version !== revision) {
+        // 创建列会给选项分配新 ID，重新走正式列解析。建列和记录写入共用外层事务。
+        const current = runtime.layoutFor(table);
+        const mapped = planCsvColumns(current, names, rows, {
+          fields: Object.fromEntries(names.map((name, i) => [name, ids[i]])),
+        });
+        const final = matchCsv(runtime, table, current, mapped, names, rows, decode, req, cli);
+        if (
+          !final ||
+          final.valid.some((item, i) => item.row !== matched.valid[i]?.row) ||
+          final.valid.length !== matched.valid.length
+        )
+          throw new InputFailure('invalid_cell', '新建列的值与预检结果不一致，请重新预检。');
+        plan = final;
+      }
+      const written = commitMatchedRows(
+        runtime,
+        plan.valid.map(item => item.change),
+        signal
+      );
+      const created = written.flatMap((item, i) =>
+        item.op === 'add' ? [{ row: plan.valid[i].row, id: item.id }] : []
+      );
+      const mapping = JSON.stringify({ ids, skipped, ...plan.counts });
+      db.prepare('INSERT INTO base_csv_imports VALUES (?,?,?,?,?)').run(
+        table,
+        key,
+        digest,
+        mapping,
+        written.length
+      );
+      return { mapping, committed: written.length, created: summarizeCreated(created) };
+    }
     // 跳过清单随首次映射保存，断点重试时之前的坏行不会因选项变化而挤占偏移。
     const mapping = JSON.stringify(req.skipInvalidRows ? { ids, skipped } : ids);
     db.prepare('INSERT INTO base_csv_imports VALUES (?,?,?,?,0)').run(table, key, digest, mapping);
@@ -304,12 +431,28 @@ export async function importCsv(
   })();
   if (state.ok === false) return state;
   const idList = z.array(z.string().nullable());
-  const { ids, skipped } = z
+  const stored = z
     .union([
       idList.transform(ids => ({ ids, skipped: [] })),
-      z.object({ ids: idList, skipped: z.array(z.object({ row: z.int(), reason: z.string() })) }),
+      z.object({
+        ids: idList,
+        skipped: z.array(z.object({ row: z.int(), reason: z.string() })),
+        createdCount: z.int().optional(),
+        updatedCount: z.int().optional(),
+        conflictCount: z.int().optional(),
+      }),
     ])
     .parse(JSON.parse(state.mapping));
+  const { ids, skipped, ...counts } = stored;
+  if (req.match !== undefined)
+    return {
+      ok: true as const,
+      committed: state.committed,
+      total: rows.length,
+      skipped,
+      ...counts,
+      ...state.created,
+    };
   const omitted = new Set(skipped.map(issue => issue.row));
   const valid = rows
     .map((cells, i) => ({ cells, row: i + 2 }))
@@ -321,8 +464,7 @@ export async function importCsv(
   const columns = ids.map(id => {
     if (id === null) return null;
     const c = layout.columns.find(c => c.columnId === id);
-    if (!c || !csvImportable(c))
-      throw new Error('要导入的列已不可用，请核对已导入的记录。');
+    if (!c || !csvImportable(c)) throw new Error('要导入的列已不可用，请核对已导入的记录。');
     return c;
   });
   const decode = csvDecoder(db, project, runtime.access);
@@ -351,7 +493,9 @@ export async function importCsv(
       report(receipts) {
         if (cli) {
           const first = state.committed + created.length;
-          receipts.forEach((written, i) => created.push({ row: valid[first + i].row, id: written.id }));
+          receipts.forEach((written, i) =>
+            created.push({ row: valid[first + i].row, id: written.id })
+          );
         }
         progress?.(committed);
       },

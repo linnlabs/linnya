@@ -16,11 +16,12 @@ const usage = `linnya-base — 在当前 App 的已授权项目中操作多维�
 建空表先用宿主 write_file，参数 {"locator":"workspace:/选题库.base","content":""}。新表已有“标题”文本列与“表格”视图，用 read structure 取 ID。已有表直接读取。规格文件写在当前会话目录，命令用 conversation:/文件名 引用。
 TABLE 用表的节点 ID 或 workspace:/ 路径。视图和行用稳定 ID；写格子时字段可用字段 ID 或本表列名，单选、状态、多选的值可用选项名或 ID。数据命令成功时从 JSON 的 result 取结果，失败时看 code 和 message。先用 read structure 查看字段绑定、视图和布局 revision；read rows 和 read row 返回行 version。以下每行以 linnya-base 开头。
 
-csv preview TABLE --file conversation:/rows.csv [--fields JSON] [--create-types JSON] [--percent-plain JSON]
-csv import TABLE --file conversation:/rows.csv --revision 预检revision --key 原幂等键 [--create 未匹配列名 ...] [--fields JSON] [--create-types JSON] [--percent-plain JSON] [--skip-invalid] [--view VIEW]
+csv preview TABLE [--match 列] --file conversation:/rows.csv [--fields JSON] [--create-types JSON] [--percent-plain JSON]
+csv import TABLE [--match 列] --file conversation:/rows.csv --revision 预检revision --key 原幂等键 [--create 未匹配列名 ...] [--fields JSON] [--create-types JSON] [--percent-plain JSON] [--skip-invalid] [--view VIEW]
 csv export TABLE [--view VIEW]
+预检和导入都加 --match 列，按已有普通文本列精确匹配来新增或更新，createdCount、updatedCount、conflictCount 按行计数。--key 仍是导入幂等键。
 表头默认按目标表的列名匹配。要改映已匹配列或指定异名列，预检和导入都传 --fields '{"CSV表头":"目标字段ID"}'，把目标 ID 设为 null 会跳过该表头，其余列仍按名称匹配。
-预检返回按名称匹配的字段、前 20 行（sample 单格超过 200 字截断）及错误数。--create-types '{"数量":"number","标签":"multi_select"}' 可为未知表头指定 text、number、date、select、multi_select。选项从文件值收集，多选用 JSON 名称数组。--create 仍可新建文本列。写进百分比列的 CSV 列里，带 % 的格子按百分数读；预检的 columns[].plainPercentCells 大于 0 表示有不带 % 的数，导入前必须用 --percent-plain '{"占比":"percent"}' 指定按百分数（25 即 25%），或用 "fraction" 指定按小数（0.25 即 25%），不指定会拒绝导入。导入任务表时，预检按导入的同一套任务规则检查每一行：填了到期或优先级、状态不是待办选项的行算作问题，issues 给出行号、CSV 列和原因（这两列留空可以，状态留空取待办）。--skip-invalid 跳过整行，result.skipped 给出源行号和原因；默认遇到坏格停止。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数，created 按 CSV 行号（含表头计）列出这次调用新写的行 ID；续写时只列这次写入的行。超过 500 行时 created 只给首尾各 10 行，另给 createdTotal 与省略数 createdOmitted，中间的行用 read rows 按行序读。外部终端经 linnya tools call 传文件时单次请求有大小上限（linnya doctor 的 limits.max_request_bytes），超限时把 CSV 按行切成几份，每份带表头、各用一个幂等键导入。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
+预检返回按名称匹配的字段、前 20 行（sample 单格超过 200 字截断）及错误数。--create-types '{"数量":"number","标签":"multi_select"}' 可为未知表头指定 text、number、date、select、multi_select。选项从文件值收集，多选用 JSON 名称数组。--create 仍可新建文本列。写进百分比列的 CSV 列里，带 % 的格子按百分数读；预检的 columns[].plainPercentCells 大于 0 表示有不带 % 的数，导入前必须用 --percent-plain '{"占比":"percent"}' 指定按百分数（25 即 25%），或用 "fraction" 指定按小数（0.25 即 25%），不指定会拒绝导入。导入任务表时，预检按导入的同一套任务规则检查每一行：写了禁止编辑的列、违反任务或领取规则的行算作问题，issues 给出行号、CSV 列和原因。--skip-invalid 跳过整行，result.skipped 给出源行号和原因；默认遇到坏格停止。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数，created 按 CSV 行号（含表头计）列出这次调用新写的行 ID；续写时只列这次写入的行。超过 500 行时 created 只给首尾各 10 行，另给 createdTotal 与省略数 createdOmitted，中间的行用 read rows 按行序读。外部终端经 linnya tools call 传文件时单次请求有大小上限（linnya doctor 的 limits.max_request_bytes），超限时把 CSV 按行切成几份，每份带表头、各用一个幂等键导入。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
 
 task list TABLE [--view VIEW] / task next TABLE [--view VIEW]
 列出符合当前执行者的待办，next 取第一条。没有可领的任务时 next 返回 {task:null, reason, blocked, inProgress, inReview}：reason 说明几条还在等人分诊、几条被前置、指派或产出挡住，几条进行中、待审核，blocked 按失败码给数量和一条示例。这时不要轮询等待，结束本轮并把原因告诉用户。先按指派，再按优先选项顺序、到期日、行 ID。前置未完成、产出文档正在使用、已领取的任务均不会入选。具名 Agent 指派按宿主提供的当前 Agent ID 匹配；外部终端使用外部执行者身份。list、next、mine、waiting 的每条任务带 title、statusName、priorityName（选项显示名）；roles 仍是原值（选项 ID）。标题超过 200 字、说明超过 300 字截断并以“…（已截断）”结尾，全文用 read row。
@@ -44,7 +45,7 @@ read statistics TABLE [--view VIEW]
 返回筛选后的 count 和各字段 filled、unfilled；数字、货币、百分比、评分列的 numeric 含 sum、average、min、max（百分比按存储的小数计）。view-update 的 statistics 对象按字段 ID 指定一个指标，传空对象清除。
 read groups TABLE [--view VIEW]
 read find TABLE 搜索文字 [--view VIEW] [--field FIELD ...] [--group-key JSON] [--start 0] [--limit 50]
-read view 返回视图配置、失效引用和表 revision。日期/时刻的 group.dateUnit 可设 day、week、month；组键分别为本地 YYYY-MM-DD、ISO 周 YYYY-Www（周一起算）、YYYY-MM，空值用 null。groups 返回当前分组列的 groups 与 version；多选行可以属于多个组。--group-key 传返回的原始 JSON 键，例如 '"open"'、42 或 null。find 默认在可见的文本、网址、电话、邮箱、颜色列中查子串，重复 --field 可指定查找列；indices 为当前视图或组内从零起的行号；matches 按同一顺序给每个命中的 index、rowId 和标题（超过 200 字截断）。用最后命中序号加一作为下一页的 --start，少于 limit 个即末页。比较 version，水位变化时从头查。
+read view 返回视图配置、失效引用和表 revision。日期/时刻的 group.dateUnit 可设 day、week、month；组键分别为本地 YYYY-MM-DD、ISO 周 YYYY-Www（周一起算）、YYYY-MM，空值用 null。groups 返回当前分组列的 groups 与 version；多选行可以属于多个组。--group-key 传返回的原始 JSON 键，例如 '"open"'、42 或 null。find 默认在可见的文本、网址、电话、邮箱、颜色列中查子串，重复 --field 可指定查找列（列名或字段 ID）；indices 为当前视图或组内从零起的行号；matches 按同一顺序给每个命中的 index、rowId、行 version 和标题（超过 200 字截断）。用最后命中序号加一作为下一页的 --start，少于 limit 个即末页。比较 version，水位变化时从头查。
 read row TABLE ROW
 read backlinks TABLE [ROW]  省略 ROW 查引用表文档的来源。fieldLabel 为来源列名，source 给出可打开的项目、表和行。
 backlinks 返回引用目标行的来源记录 ID 和 fieldId，省略 ROW 查询表文档。read rows 与 read row 的原值见 cells（按字段 ID），columnLabels 给出各字段 ID 的列名；选项、关系、执行者等与原值不同的显示文字见 presentation。逐个读取关系目标用该格的 relationItems（kind、id、title），标题可能含顿号，不能拆分 text 还原目标。
@@ -88,6 +89,8 @@ AI 列配置在 read structure 的 columns[].generation。用 read row 读取结
 
 write set-column TABLE FIELD --file conversation:/changes.json
 FIELD 可用字段 ID 或列名。文件含 rows（1–500 个 {rowId,expectedVersion}）和 value。多选提交完整的选项名或 ID 数组；版本冲突时整批未写，rowId 指明冲突行。任务表状态角色列使用任务命令。
+write upsert TABLE --key 列 --file conversation:/rows.json [--idempotency-key 键]
+文件是一行格值（与 write add 相同）或多行格值数组。仅按已有普通文本列原文精确匹配，未命中就新增，命中一条就更新，命中多条返回 ambiguous_match 和 rowIds。空白值与输入中重复的值都会拒绝，整批不写。幂等键按表和对话保存，重试带原键和原内容。
 write add TABLE --file conversation:/cells.json
 write set TABLE ROW 行version FIELD JSON值
 write link-new TABLE ROW 行version FIELD TARGET_TABLE "新行标题"

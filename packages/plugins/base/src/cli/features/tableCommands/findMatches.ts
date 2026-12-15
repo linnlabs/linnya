@@ -27,7 +27,7 @@ export async function findMatches(
   indices: readonly number[],
   titleColumnId: string | undefined
 ) {
-  const byIndex = new Map<number, { rowId: string; title: string | null }>();
+  const byIndex = new Map<number, { rowId: string; version: number; title: string | null }>();
   for (const run of findHitRuns(indices)) {
     const page = await source.readWindow({
       ...query,
@@ -38,6 +38,7 @@ export async function findMatches(
       const value = titleColumnId ? row.cells[titleColumnId] : undefined;
       byIndex.set(page.start + offset, {
         rowId: row.rowId,
+        version: row.version,
         title: typeof value === 'string' && value.trim() ? clipAgentText(value, FIND_TITLE_LIMIT) : null,
       });
     });
