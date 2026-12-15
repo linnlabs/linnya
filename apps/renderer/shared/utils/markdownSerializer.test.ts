@@ -254,4 +254,48 @@ describe('markdownSerializer', () => {
     expect(output).toContain('| `[@ref]` |');
   });
 
+  it('restores literal text after export and re-import, including line starts and literal HTML', async () => {
+    const schema = workspaceMarkdownSchemaLite.nodes;
+    const text = (value: string) => workspaceMarkdownSchemaLite.text(value);
+    const paragraphs = [
+      '价格 (a_b) 3*4 *强调* #1 [x] snake_case 约~ 100 > 50 | C:\\dir',
+      '# 不是标题', '- 不是列表', '+ 不是列表', '1. 不是编号', '> 不是引用', '<b>标签</b> 与 &amp; 实体',
+    ];
+    const doc = schema.doc.create(null, [
+      ...paragraphs.map((value, index) => schema.rootBlock.create(
+        { id: `root-p${index}` }, schema.baseBlock.create({ id: `base-p${index}` }, text(value)),
+      )),
+      schema.rootBlock.create({ id: 'root-h' }, schema.headingBlock.create({ id: 'head-1', level: 2 }, text('1. 背景'))),
+    ]);
+
+    const markdown = createMarkdownSerializer().serialize(doc);
+    expect(markdown).toContain('## 1. 背景');
+    const imported = await importMarkdownToDocJson(markdown);
+    if (!imported.docJson) throw new Error('Missing round-trip document');
+    const blocks: string[] = [];
+    workspaceMarkdownSchemaLite.nodeFromJSON(imported.docJson).descendants(node => {
+      if (node.isTextblock) blocks.push(`${node.type.name}:${node.textContent}`);
+    });
+    expect(blocks).toEqual([
+      ...paragraphs.map(value => `baseBlock:${value}`),
+      'headingBlock:1. 背景',
+    ]);
+  });
+
+  it('keeps table columns intact when a cell contains pipes', () => {
+    const schema = workspaceMarkdownSchemaLite.nodes;
+    const codeMark = workspaceMarkdownSchemaLite.marks.code.create();
+    const cell = (id: string, ...content: ReturnType<typeof workspaceMarkdownSchemaLite.text>[]) =>
+      schema.tableCell.create(null, schema.tableCellContentBlock.create({ id }, content));
+    const doc = schema.doc.create(null, schema.rootBlock.create({ id: 'root-t' }, schema.table.create({ id: 'table-1' },
+      schema.tableRow.create(null, [
+        cell('c1', workspaceMarkdownSchemaLite.text('a|b 或 '), workspaceMarkdownSchemaLite.text('x|y', [codeMark])),
+        cell('c2', workspaceMarkdownSchemaLite.text('-5')),
+      ]),
+    )));
+    // GFM 里行内代码中的竖线同样是列分隔符；给人看的纯文本也要保住列数。
+    for (const escapeSpecialChars of [true, false]) {
+      expect(createMarkdownSerializer({ escapeSpecialChars }).serialize(doc)).toContain('| a\\|b 或 `x\\|y` | -5 |');
+    }
+  });
 });

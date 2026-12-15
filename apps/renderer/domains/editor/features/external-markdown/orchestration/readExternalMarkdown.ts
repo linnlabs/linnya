@@ -17,8 +17,8 @@ export interface ExternalProjection {
   readonly acceptedRoots: readonly ProseMirrorNode[]
   readonly markdown: string
   readonly summary: ExternalMarkdownSummary
-  /** 新建一个外部用序列化器（图片写本机路径）；富文本 HTML 由它的结果渲染。 */
-  readonly createSerializer: () => MarkdownSerializer
+  /** 富文本 HTML 的 Markdown 来源（图片写本机路径）。结果会再解析一次，所以要转义，正文里的“# ”“*”才不会变成格式。 */
+  readonly createHtmlSourceSerializer: () => MarkdownSerializer
 }
 
 export function sliceRoots(slice: Slice): ProseMirrorNode[] {
@@ -35,9 +35,8 @@ export function readExternalMarkdown(editor: Editor, slice: Slice): ExternalProj
   const external = prepareExternalRoots(accepted.roots, lookup)
   const doc = editor.state.schema.topNodeType.create(null, external.roots)
   const labels = buildEditorMarkdownSerializerLabels(resolveCurrentEditorMessage)
-  const createSerializer = (): MarkdownSerializer => {
-    // 剪贴板不转义特殊字符，外部应用读 text/plain 时不会看到多余的反斜杠。
-    const serializer = createMarkdownSerializer({ escapeSpecialChars: false, labels })
+  const createSerializer = (escapeSpecialChars: boolean): MarkdownSerializer => {
+    const serializer = createMarkdownSerializer({ escapeSpecialChars, labels })
     serializer.nodes.imageBlock = (state, node) => {
       const path = typeof node.attrs.src === 'string' ? lookup(node.attrs.src) : null
       if (!path) throw new Error('外部图片缺少本机路径：没有文件的图片应在 prepareExternalRoots 中已去掉')
@@ -49,7 +48,8 @@ export function readExternalMarkdown(editor: Editor, slice: Slice): ExternalProj
   return {
     doc,
     acceptedRoots: accepted.roots,
-    markdown: createSerializer().serialize(doc),
+    // 给人看的纯文本不转义，外部应用读 text/plain 时不会看到多余的反斜杠。
+    markdown: createSerializer(false).serialize(doc),
     summary: {
       blocks: roots.length,
       pendingBlocks: accepted.pendingBlocks,
@@ -57,6 +57,6 @@ export function readExternalMarkdown(editor: Editor, slice: Slice): ExternalProj
       missingImages: external.missingImages,
       annotations: external.annotations,
     },
-    createSerializer,
+    createHtmlSourceSerializer: () => createSerializer(true),
   }
 }

@@ -1,6 +1,6 @@
 // apps/renderer/shared/utils/markdownSerializer.ts
 import { MarkdownSerializer, MarkdownSerializerState } from 'prosemirror-markdown'
-import { Mark as ProseMirrorMark, Node as ProsemirrorNode } from 'prosemirror-model'
+import { Fragment, Mark as ProseMirrorMark, Node as ProsemirrorNode } from 'prosemirror-model'
 import {
   serializeMarkdownImage,
   MarkdownAnnotationsSchema,
@@ -38,6 +38,7 @@ type MarkSerializer = {
 type LineBreakStyle = 'newline'
 
 type MarkdownSerializerOptionsLike = {
+  escapeSpecialChars?: boolean
   lineBreakStyle?: LineBreakStyle
   labels?: MarkdownSerializerLabels
 }
@@ -50,6 +51,35 @@ type MarkdownSerializerStateLike = MarkdownSerializerState & {
 function getLineBreakStyle(state: MarkdownSerializerState): LineBreakStyle | undefined {
   const s = state as unknown as MarkdownSerializerStateLike
   return s.options?.lineBreakStyle
+}
+
+function shouldEscapeText(state: MarkdownSerializerState, node: ProsemirrorNode): boolean {
+  const s = state as unknown as MarkdownSerializerStateLike
+  // 行内代码里反斜杠是字面内容，任何设置下都不转义。
+  return s.options?.escapeSpecialChars !== false && !hasInlineCodeMark(node)
+}
+
+/** 竖线在单元格里是列分隔符，行内代码和不转义模式下也必须写成 \|，否则这一行会多出一列。 */
+function escapeCellPipes(text: string): string {
+  return text.replace(/\|/g, '\\|')
+}
+
+/**
+ * 单元格只能占一行，文字里的换行先压成空格。
+ * prosemirror-markdown 遇到最内层的行内代码会直接拼出反引号和原文，不经过 text 序列化，所以它的竖线要在这里处理。
+ */
+function prepareCellContent(cell: ProsemirrorNode): ProsemirrorNode {
+  const children: ProsemirrorNode[] = []
+  cell.forEach(child => {
+    if (!child.isText || !child.text) {
+      children.push(child)
+      return
+    }
+    const flattened = child.text.replace(/\r\n?|\n/g, ' ')
+    const text = isInnermostInlineCodeNode(child) ? escapeCellPipes(flattened) : flattened
+    children.push(text === child.text ? child : cell.type.schema.text(text, child.marks))
+  })
+  return cell.copy(Fragment.fromArray(children))
 }
 
 function getNodesBag(state: MarkdownSerializerState): Record<string, unknown> {
@@ -244,7 +274,8 @@ const nodes: { [key: string]: NodeSerializer } = {
 
     // 根据 level 属性生成对应数量的 '#'
     state.write(state.repeat('#', node.attrs.level) + ' ')
-    state.renderInline(node)
+    // “## ”之后不再是行首，“1. 背景”这类标题不需要写成“1\\. 背景”。
+    state.renderInline(node, false)
 
     if (lineBreakStyle === 'newline') {
       // "newline" 模式：使用字面量分隔符
@@ -349,15 +380,10 @@ const nodes: { [key: string]: NodeSerializer } = {
     const originalTextSerializer = nodesBag['text']
     const originalHardBreakSerializer = nodesBag['hardBreak']
 
-    nodesBag['text'] = (currentState: MarkdownSerializerState, textNode: ProsemirrorNode, parent: ProsemirrorNode, index: number) => {
+    nodesBag['text'] = (currentState: MarkdownSerializerState, textNode: ProsemirrorNode) => {
       if (!textNode.text) return
-      const flattened = textNode.text.replace(/\r\n?|\n/g, ' ')
-      if (typeof originalTextSerializer === 'function') {
-        const normalizedNode = flattened === textNode.text ? textNode : textNode.type.schema.text(flattened, textNode.marks)
-        ;(originalTextSerializer as NodeSerializer)(currentState, normalizedNode, parent, index)
-      } else {
-        currentState.text(flattened, false)
-      }
+      const text = shouldEscapeText(currentState, textNode) ? currentState.esc(textNode.text) : textNode.text
+      currentState.text(escapeCellPipes(text), false)
     }
 
     nodesBag['hardBreak'] = (currentState: MarkdownSerializerState, _node: ProsemirrorNode) => {
@@ -365,7 +391,8 @@ const nodes: { [key: string]: NodeSerializer } = {
       currentState.write('<br>')
     }
 
-    state.renderInline(node)
+    // 单元格不是块的开头，“- ”“1. ”在这里没有列表含义，不按行首规则转义。
+    state.renderInline(prepareCellContent(node), false)
 
     // Restore the original serializers to not affect other parts of the document.
     nodesBag['text'] = originalTextSerializer
@@ -519,33 +546,18 @@ const marks: { [key: string]: MarkSerializer } = {
 
 // 导出设置类型
 export interface MarkdownExportSettings {
+  /** 默认 true，结果可以无损读回。false 只用于给人看的纯文本剪贴板，不能再按 Markdown 解析。 */
   escapeSpecialChars?: boolean
   lineBreakStyle?: 'standard' | 'newline'
   labels?: MarkdownSerializerLabels
 }
 
+/** 正文里字面写出的标签和实体（`<b>`、`&amp;`）。库默认不转义它们，读回时会变成格式或别的字符；后端序列化也转义这两类。 */
+const LITERAL_HTML_PATTERN = /<(?=[!/?a-zA-Z])|&(?=(?:#\d+|#x[\da-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);)/g
+
 // 创建具有设置的序列化器工厂函数
 export function createMarkdownSerializer(settings: MarkdownExportSettings = {}) {
-  const { escapeSpecialChars = true, lineBreakStyle = 'standard' } = settings
-
-  // 创建带有特殊字符转义功能的文本处理函数
-  const escapeText = (text: string) => {
-    if (!escapeSpecialChars) return text
-
-    return text
-      .replace(/\\/g, '\\\\') // 反斜杠
-      .replace(/\*/g, '\\*') // 星号
-      .replace(/_/g, '\\_') // 下划线
-      .replace(/#/g, '\\#') // 井号
-      .replace(/\[/g, '\\[') // 左方括号
-      .replace(/\]/g, '\\]') // 右方括号
-      .replace(/\(/g, '\\(') // 左圆括号
-      .replace(/\)/g, '\\)') // 右圆括号
-      .replace(/`/g, '\\`') // 反引号
-      .replace(/~/g, '\\~') // 波浪号
-      .replace(/>/g, '\\>') // 大于号
-      .replace(/\|/g, '\\|') // 竖线
-  }
+  const { lineBreakStyle = 'standard' } = settings
 
   // 修改节点序列化规则以支持设置
   const customNodes = { ...nodes }
@@ -561,18 +573,13 @@ export function createMarkdownSerializer(settings: MarkdownExportSettings = {}) 
     }
   }
 
-  // 重写文本节点以支持转义：行内代码内与显式关闭转义的上下文不插入反斜杠，
-  // 且已由 escapeText 转义的文本传 escape=false，避免 prosemirror-markdown 二次转义。
+  // 转义只由 prosemirror-markdown 做一次：它只转有 Markdown 含义的字符，并处理行首的“# ”“- ”“1. ”。
+  // 在这里再叠一层自写的替换会得到两层反斜杠，或漏掉行首规则，使正文在重新打开后变成标题或列表。
   customNodes.text = (state: MarkdownSerializerState, node: ProsemirrorNode) => {
-    if (!node.text) return
-    if (hasInlineCodeMark(node) || !escapeSpecialChars) {
-      state.text(node.text, false)
-      return
-    }
-    state.text(escapeText(node.text), false)
+    if (node.text) state.text(node.text, shouldEscapeText(state, node))
   }
 
-  const serializer = new MarkdownSerializer(customNodes, marks)
+  const serializer = new MarkdownSerializer(customNodes, marks, { escapeExtraCharacters: LITERAL_HTML_PATTERN })
 
   // 包装 serialize 方法以应用最终处理
   const originalSerialize = serializer.serialize.bind(serializer)
