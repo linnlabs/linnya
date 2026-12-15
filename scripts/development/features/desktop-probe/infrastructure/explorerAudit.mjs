@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { stateAuditManifest } from '../functions/stateAuditManifest.mjs';
 import { auditStateId } from '../functions/probeExplorerRules.mjs';
 import { writeArtifact } from './instanceStore.mjs';
 
@@ -35,6 +36,7 @@ export function createExplorerAudit(root, pilot) {
         if (!states.size) mkdirSync(folder, { mode: 0o700 });
         writeFileSync(join(root, 'artifacts', file), buffer, { mode: 0o600 });
         states.set(id, { id, file, width, height, bytes: buffer.length, branch, actionIndex, label,
+          theme: scene.theme, screen: scene.screen,
           group: scene.layers.length ? 'layer' : 'view', checkpoints: [] });
       }
       const state = states.get(id);
@@ -44,8 +46,12 @@ export function createExplorerAudit(root, pilot) {
       return id;
     },
     screenshots: () => [...states.values()],
-    artifacts() {
+    artifacts(actions) {
       const images = [...states.values()];
+      if (['editor', 'chat', 'slides'].includes(pilot) && images.length) {
+        const manifest = stateAuditManifest(images, actions);
+        writeFileSync(join(folder, 'manifest.json'), JSON.stringify(manifest, null, 2), { mode: 0o600 });
+      }
       return [
         writeArtifact(root, 'audit', 'md', auditIndex(pilot, images)),
         ...images.map(({ file, width, height, bytes }) => ({ path: join(root, 'artifacts', file), width, height, bytes })),

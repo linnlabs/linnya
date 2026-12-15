@@ -286,6 +286,24 @@ describe('deterministic OpenAI-compatible full App harness', () => {
     expect(JSON.stringify(server.observations())).not.toMatch(/RESPONSE_SECRET|REQUEST_SECRET/);
   });
 
+  it('限流和请求失败分别只消费一步，恢复后依次投递思考与回答', async () => {
+    const server = await startDeterministicOpenAiChatServer({ sessions: { history: [
+      { kind: 'http_error', id: 'busy', status: 429 },
+      { kind: 'http_error', id: 'invalid', status: 400 },
+      { kind: 'assistant_text', id: 'ready', reasoning: '核对读数', content: '结果一致' },
+    ] } });
+    servers.push(server);
+    const next = () => rawChatRequest(server.apiBaseFor('history'));
+    for (const status of [429, 400]) {
+      const failure = await next();
+      expect(failure.status).toBe(status);
+      expect((await failure.json()).error.code).toBe(status === 429 ? 'rate_limit_exceeded' : 'invalid_request_error');
+    }
+    const response = await next();
+    expect(await response.text()).toMatch(/"reasoning_content":"核对读数".*"content":"结果一致".*\[DONE\]/su);
+    server.assertComplete();
+  });
+
   it('不同 session 可并行等待，同一 session 的重入请求不会重复消费脚本游标', async () => {
     const server = await startDeterministicOpenAiChatServer({
       sessions: {

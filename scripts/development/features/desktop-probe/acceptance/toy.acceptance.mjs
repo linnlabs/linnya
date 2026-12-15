@@ -21,7 +21,7 @@ try {
   // 旧版留下的无主锁目录也应当能直接接管。
   const ownerFile = join(`${root}.lock`, 'owner.json');
   mkdirSync(`${root}.lock`, { recursive: true });
-  const up = await run('up', '--entry', 'toy', '--size', '960x640');
+  const up = await run('up', '--window', 'hidden', '--entry', 'toy', '--size', '960x640');
   assert.ok(readSession(root).processes.some(entry => entry.pid === up.electron.pid));
   assert.ok(!Object.hasOwn(up, 'processes'));
   const messageBox = await run('eval', '--main', `(async () => {
@@ -116,7 +116,7 @@ try {
   mkdirSync(join(root, 'workspace'), { recursive: true });
   writeFileSync(retainedFile, 'existing isolated data');
   assert.equal((await probe('discover')).error?.code, 'NOT_EXPLORING');
-  const restarted = await run('restart', '--explore');
+  const restarted = await run('restart', '--window', 'hidden', '--explore');
   assert.equal(readFileSync(retainedFile, 'utf8'), 'existing isolated data');
   assert.notEqual(restarted.supervisor.pid, up.supervisor.pid);
   assert.equal((await run('eval', "localStorage.getItem('restart-test')")).value, 'kept');
@@ -136,6 +136,21 @@ try {
     ['renderer.clipboard.copy', []], ['renderer.clipboard.cut', []], ['renderer.clipboard.paste', []],
     ['renderer.clipboard.writeText', []], ['Notification.show', []],
   ]);
+  await run('eval', `(() => {
+    window.addEventListener('copy', event => {
+      event.clipboardData.setData('application/x-sample', '合成块引用');
+      event.preventDefault();
+    }, { once: true });
+    window.addEventListener('paste', event => {
+      const data = event.clipboardData;
+      window.pastedReference = [data.getData('application/x-sample'), data.files.length];
+      event.preventDefault();
+    }, { once: true });
+  })()`);
+  await run('press', 'Meta+C');
+  await run('press', 'Meta+V');
+  await run('wait', '--expr', 'Boolean(window.pastedReference)');
+  assert.deepEqual((await run('eval', 'window.pastedReference')).value, ['合成块引用', 0]);
   const discovery = await run('discover', '--hover', '#hover-row');
   const verified = discovery.entries.find(entry => entry.name === '检查点击');
   assert.deepEqual(verified.sourceIds, []);
@@ -198,7 +213,7 @@ try {
   signalOwner(restarted.supervisor, 'SIGKILL');
   await waitFor(() => !sameProcess(restarted.supervisor), '看管进程强制退出', 5000);
   assert.ok(sameProcess(restarted.electron));
-  const recovered = await run('up', '--entry', 'toy', '--size', '960x640');
+  const recovered = await run('up', '--window', 'hidden', '--entry', 'toy', '--size', '960x640');
   assert.notEqual(recovered.electron.pid, restarted.electron.pid);
   assert.equal((await run('eval', "localStorage.getItem('restart-test')")).value, 'kept');
   const expired = new Date(Date.now() - 31 * 60_000);

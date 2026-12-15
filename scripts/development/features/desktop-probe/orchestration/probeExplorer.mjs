@@ -6,23 +6,32 @@ import { instanceRoot, writeArtifact } from '../infrastructure/instanceStore.mjs
 import { createExplorerAudit } from '../infrastructure/explorerAudit.mjs';
 import { readPilotInventory, scanDiagnosticCopy } from './probeExplorerInventory.mjs';
 import { runOverviewPilot, runSettingsPilot, runSidebarPilot } from './probeExplorerPilots.mjs';
+import { exerciseEditorTransitions } from './probeEditorTransitions.mjs';
+import { exploreEditorFrontier } from './probeEditorFrontier.mjs';
+import { exerciseEditorChecks, runEditorPilot } from './probeEditorPilot.mjs';
+import { ProbeError } from '../definitions/probeContract.mjs';
 import { createProbeExplorerRun } from './probeExplorerRun.mjs';
 import { changeProbeInstance, probeStatus } from './probeInstances.mjs';
 import { readStoppedProbeSeed, requireUnusedProbeName } from './probeSyntheticSeed.mjs';
 import { createCoverageLedger } from '../functions/probeCoverage.mjs';
 import { createExplorationBudget } from '../functions/probeExplorerRules.mjs';
 import { exploreFrontier } from './probeFrontier.mjs';
-import { prepareConversationFixture, prepareConversationWorkFiles, prepareOverviewFixture } from './probeOverviewFixture.mjs';
+import { copySeedAppData, prepareConversationFixture, prepareConversationWorkFiles, prepareOverviewFixture } from './probeOverviewFixture.mjs';
 import { exerciseEmptyBoard, exerciseOverviewConversations, exerciseOverviewCoverage, exerciseSavedFilterEdits } from './probeOverviewCoverage.mjs';
 import { exerciseSidebarAssets } from './probeSidebarAssets.mjs';
 import { exerciseSettingsCoverage, prepareOfflineModelCatalog } from './probeSettingsCoverage.mjs';
 import { summarizePilotCoverage } from '../functions/explorerPreconditions.mjs';
 
-const pilots = { sidebar: runSidebarPilot, overview: runOverviewPilot, settings: runSettingsPilot };
+const pilots = { editor: runEditorPilot, sidebar: runSidebarPilot, overview: runOverviewPilot, settings: runSettingsPilot };
 
-export async function runProbeExplorer({ pilot, name, from, maxActions, maxSeconds, connect }) {
+export async function runProbeExplorer({ pilot, name, from, maxActions, maxSeconds, checksOnly, connect }) {
   requireUnusedProbeName(name);
   const { seed, cloneData } = readStoppedProbeSeed(from);
+  for (const kind of ['chat', 'editor', 'slides']) {
+    if ((pilot === kind) !== (seed.size === kind)) throw new ProbeError('SEED_REQUIRED', `${kind} 试点与种子必须配套使用`);
+  }
+  const chat = pilot === 'chat' ? await import('./probeChatPilot.mjs') : undefined;
+  const slides = pilot === 'slides' ? { ...await import('./probeSlidesPilot.mjs'), ...await import('./probeSlidesFrontier.mjs') } : undefined;
   const inventory = readPilotInventory(pilot);
   const copyReferences = scanDiagnosticCopy();
   const seedDatabase = join(cloneData, 'workspace', 'workspace.sqlite');
@@ -35,7 +44,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
   const audit = createExplorerAudit(root, pilot);
   const record = {
     coverage: createCoverageLedger(inventory, pilot), actions: [], audit,
-    comparisons: [], checkpoints: [], visibleNames: new Set(),
+    geometryOrigins: new Map(), comparisons: [], checkpoints: [], visibleNames: new Set(),
   };
   const branches = [];
   const fixtureChecks = [];
@@ -52,7 +61,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
       fixtureChecks.push({ label, branch, outcome: 'blocked-by-precondition', code: error.code, message: error.message });
     }
   }
-  async function fork(instance, regression, traverse) {
+  async function fork(instance, regression, traverse, setup = false) {
     budget.consume(0);
     const launch = { name: instance, explore: true, window: 'hidden' };
     session = await changeProbeInstance('up', launch, {
@@ -60,7 +69,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
         await prepareOfflineModelCatalog(clone.root);
         // 命令权限 owner 在 App Server 启动时读取各对话的显式档位，须在副本启动前放入夹具。
         await prepareConversationFixture(clone, seed.primary.id, { permissionFixture: true, workFiles: false });
-      } : undefined,
+      } : chat ? (clone => chat.prepareChatClone(clone, seed.primary.id, { setup, traverse })) : slides && copySeedAppData,
     });
     const started = performance.now();
     const stopSampling = startExplorerMemorySampling(session.root);
@@ -69,7 +78,29 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
     try {
       ({ cdp } = await connect(instance));
       const run = await createProbeExplorerRun({ cdp, session, pilot, record, budget, branch });
-      if (regression) await pilots[pilot](run, seed);
+      if (slides) {
+        await slides.allowSyntheticImages(cdp, session.root);
+        if (regression) {
+          await slides.runSlidesPilot(run, seed);
+          await slides.exerciseSlidesChecks(run, seed, (label, execute) => fixtureCheck(label, branch, execute));
+        } else await slides.exploreSlidesFrontier(run, { pilot, seed, inventory, frontier, queue, branch },
+          (label, execute) => fixtureCheck(label, branch, execute));
+        return;
+      }
+      if (regression && !chat) await pilots[pilot](run, seed);
+      const check = (label, execute) => fixtureCheck(label, branch, execute);
+      if (setup) return await chat.exploreChatSetup(run, seed, check);
+      if (chat) {
+        await chat.exploreChat({ cdp, session, run, seed, regression, check, fixtureChecks, pilot, inventory, frontier, queue, branch });
+        return;
+      }
+      if (pilot === 'editor') {
+        if (regression) {
+          await exerciseEditorChecks(run, seed, check);
+          await exerciseEditorTransitions(run, seed, check);
+        } else await exploreEditorFrontier(run, { pilot, seed, inventory, frontier, queue, branch }, check);
+        return;
+      }
       if (traverse) {
         if (pilot === 'settings') mkdirSync(join(session.root, 'home', '.codex'), { recursive: true });
         const projectId = seed.primary.id;
@@ -112,9 +143,10 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
   try {
     // 删除文档与保存筛选均是专项重放的最后一步，遍历另开干净分叉。设置沿用已保存的回环模型作为前置。
     await fork(name, true, pilot === 'settings');
-    if (pilot !== 'settings') await fork(`frontier-${randomUUID()}`, false, true);
+    if (!checksOnly && pilot !== 'settings') await fork(`frontier-${randomUUID()}`, false, true);
     // 上一个危险动作已丢弃整个分叉。队列只保留结构 ID 和复原路径，不持有旧窗口或元素引用。
-    while (queue.pending.size) await fork(`frontier-${randomUUID()}`, pilot === 'settings', true);
+    while (queue.pending.size || queue.moreSurfaces) await fork(`frontier-${randomUUID()}`, pilot === 'settings', true);
+    if (chat && !checksOnly) await fork(`frontier-${randomUUID()}`, false, false, true);
   } catch (error) {
     if (!session) throw error;
     if (error.code !== 'ACTION_BUDGET') failure = { code: error.code ?? 'EXPLORATION_FAILED', message: error.message };
@@ -145,7 +177,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
     failure = { code: 'SEED_CHANGED', message: '运行期间合成种子数据库发生变化' };
   }
   const report = {
-    version: 1, pilot, gitHead: session.gitHead, seed: { from, size: seed.size, projects: seed.projectCount, documents: seed.documents },
+    version: 1, pilot, checksOnly, gitHead: session.gitHead, seed: { from, size: seed.size, projects: seed.projectCount, documents: seed.documents },
     clone: { ...session.dataClone, sourceDatabaseUnchanged, sha256: beforeSeed }, budgetExhausted, limits, failure,
     counts, totals, rows, actions: record.actions, frontier, fixtureChecks,
     comparisons: record.comparisons, findings, checkpoints: record.checkpoints,
@@ -157,7 +189,7 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
     exclusions: [
       { action: '登录或 OAuth', reason: '需要受控授权回调' },
       { action: '外部服务请求', reason: '只对显式配置的本机模型夹具发起请求' },
-      { action: '系统或跨应用剪贴板、系统文件输入', reason: '探索只使用页面内的合成剪贴板和取消式原生选框' },
+      { action: '系统或跨应用剪贴板、系统文件输入', reason: chat ? '只用内存剪贴板和副本内的合成 PNG，系统下载已拦截' : '探索只使用页面内的合成剪贴板和取消式原生选框' },
     ],
   };
   const destinationPatterns = {
@@ -171,6 +203,6 @@ export async function runProbeExplorer({ pilot, name, from, maxActions, maxSecon
   }));
   const artifacts = [writeArtifact(root, 'coverage-ledger', 'json', JSON.stringify(report, null, 2))];
   artifacts.push(writeArtifact(root, 'diagnostic-copy', 'json', JSON.stringify(copyReview, null, 2)));
-  artifacts.push(...audit.artifacts());
+  artifacts.push(...audit.artifacts(record.actions));
   return { ok: !failure, failure, pilot, counts, totals, actions, findings: findings.length, budgetExhausted, artifacts };
 }

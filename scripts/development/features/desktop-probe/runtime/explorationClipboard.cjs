@@ -14,6 +14,8 @@ contextBridge.executeInMainWorld({
     const nativeEdit = Document.prototype.execCommand;
     const operations = { c: 'copy', x: 'cut', v: 'paste' };
     let contents = [];
+    // copy 事件里 setData 保存的是字符串。自定义编辑器切片也要原样送回 paste，不能按 MIME 前缀猜成附件。
+    const stringItems = new WeakSet();
 
     function storeText(text) {
       contents = [new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }) })];
@@ -43,6 +45,7 @@ contextBridge.executeInMainWorld({
         contents = [new ClipboardItem(Object.fromEntries(data.types.map(type => [
           type, new Blob([data.getData(type)], { type }),
         ])))];
+        stringItems.add(contents[0]);
       } else if (standard) {
         const hasSelection = typeof target.selectionStart === 'number';
         storeText(hasSelection ? target.value.slice(target.selectionStart, target.selectionEnd) : String(window.getSelection()));
@@ -55,7 +58,7 @@ contextBridge.executeInMainWorld({
       for (const item of contents) {
         for (const type of item.types) {
           const blob = await item.getType(type);
-          if (type.startsWith('text/')) data.setData(type, await blob.text());
+          if (stringItems.has(item) || type.startsWith('text/')) data.setData(type, await blob.text());
           else data.items.add(new File([blob], 'probe-clipboard', { type }));
         }
       }

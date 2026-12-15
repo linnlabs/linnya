@@ -188,13 +188,25 @@ export async function inspectTarget(cdp, objectId, waitForStable = true) {
         frames = ['x','y','width','height'].every(key => Math.abs(next[key] - result[key]) < 0.25) ? frames + 1 : 0;
         result = next;
       }
-      const x = (Math.max(0, result.left) + Math.min(innerWidth, result.right)) / 2;
-      const y = (Math.max(0, result.top) + Math.min(innerHeight, result.bottom)) / 2;
+      // 横向列表等滚动容器会裁掉仍在窗口内的子元素。可见范围取窗口与各层裁剪祖先的交集，
+      // 完全被裁掉时视为不在视口内，先滚入再点；部分可见时点交集中心，避免点到容器外相邻面板。
+      let [left, top, right, bottom] = [Math.max(0, result.left), Math.max(0, result.top), Math.min(innerWidth, result.right), Math.min(innerHeight, result.bottom)];
+      // fixed 定位脱离祖先的滚动裁剪，走到它为止。
+      for (let child = this, node = this.parentElement; node && node !== document.body && getComputedStyle(child).position !== 'fixed';
+        child = node, node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+        const clip = node.getBoundingClientRect();
+        left = Math.max(left, clip.left); top = Math.max(top, clip.top);
+        right = Math.min(right, clip.right); bottom = Math.min(bottom, clip.bottom);
+      }
+      const x = (left + right) / 2;
+      const y = (top + bottom) / 2;
       const hit = document.elementFromPoint(x, y);
       return {
         ...result, x, y, connected: this.isConnected, stable: !stable || frames >= 2,
         visible: this.checkVisibility() && result.width > 0 && result.height > 0,
-        inView: result.right > 0 && result.bottom > 0 && result.left < innerWidth && result.top < innerHeight,
+        inView: right > left && bottom > top,
         hitsTarget: this.contains(hit), blockedBy: hit?.outerHTML.slice(0, 180), disabled: this.matches(':disabled,[aria-disabled="true"]')
       };
     }`,
