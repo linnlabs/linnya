@@ -17,6 +17,16 @@ metadata:
 
 向用户汇报建表、建列、填行或改值的结果时，表 ID、行 ID 和 revision 只取自这一轮读到的 `ok: true` 回执；命令没执行或失败时如实说还没做成，不要凭推测给出这些值。
 
+## 在 Linnya 外的终端里操作（外部 Agent）
+
+上面的步骤按 Linnya 内置 Agent 的受管 Shell 写。从终端用 `linnya` 命令操作时，按下面改写，命令和失败码不变：
+
+- **命令。** 每条 `linnya-base 子命令 参数…` 改成 `linnya tools call plugin_cli --project 项目ID --omit-args --args-json '{"plugin_id":"base","argv":["read","structure","workspace:/选题库.base"]}'`。`argv` 是 `linnya-base` 后面的各个参数，一项一个字符串；参数里本身带 JSON（例如 `--create-types`）时，把整个参数对象写进一个 JSON 文件，改用 `--args-file 文件路径`，省去 Shell 转义。`--omit-args` 让输出不再回显参数和附带文件的全文。建空表照样用 `tools call write_file`。
+- **读回执。** 先看外层 `ok`。成功时 `linnya-base` 的 JSON 回执是 `tool.payload.data.stdout` 这个字符串，要再解析一次，再看它的 `ok`；插件命令失败时外层 `ok: false`，退出码不为 0，插件回执在 `tool.payload.error`。
+- **文件。** 受管 Shell 里写进会话目录的 `column.json`、`rows.json`、CSV，外部 Agent 写成本机文件，用 `--input-file 绝对路径` 带上：Linnya 先把它放到会话目录的 `conversation:/inputs/<文件名>`，`argv` 里的 `--file` 就写这个地址。一次调用带一个文件。相对路径按 `linnya` 进程的工作目录解析，不一定是你的 Shell 目录；读不到时报错会写出解析后的完整路径，改用绝对路径即可。
+- **会话续用。** 只给 `--project` 时，同一调用方 30 分钟内用过、此刻空闲的工具会话会被续用，回执里 `conversation_reused` 为 `true`，之前放进 `conversation:/inputs/` 的文件还在。隔了 30 分钟以上、那段会话正忙或加了 `--new-session` 时会开新会话，新会话里找不到之前的文件（`READ_FILE_NOT_FOUND`）。要接着用同一批文件，传 `--conversation` 加上回执里的 `conversation_id`，或者重新用 `--input-file` 带上。
+- **一次建多列。** 数据来自表格文件时，不要逐列 `column-add`：把数据存成 CSV（第一行是列名），先 `csv preview TABLE --file conversation:/inputs/文件名.csv --create-types '{"篇幅":"number","标签":"multi_select","截稿":"date","优先":"select"}'`，核对 `columns[].type` 和 `issues`；再 `csv import TABLE --file 同一地址 --revision 预检revision --key 幂等键 --create 篇幅 --create 标签 --create 截稿 --create 优先 --create-types 同一份JSON`，一次调用就建好这些列并写入全部行。多选格写 JSON 名称数组，如 `["科技","生活"]`；选项从文件值收集。
+
 按需查看 `linnya-base <命令> --help`：
 
 - `write duplicate` 复制一行；`write set-column` 给多行设同一值，带每行版本，任一冲突整批回滚。
