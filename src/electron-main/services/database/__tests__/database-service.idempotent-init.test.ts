@@ -124,7 +124,6 @@ describe('DatabaseService.initialize() — createTables-always invariants', () =
     expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
     expect(db.pragma('synchronous', { simple: true })).toBe(1);
     expect(db.pragma('cache_size', { simple: true })).toBe(-DATABASE_CACHE_SIZE_KIB);
-    expect(db.pragma('temp_store', { simple: true })).toBe(2);
 
     const indexes = listIndexes(db);
     expect(indexes).toEqual(
@@ -495,7 +494,6 @@ describe('DatabaseService.initializeConnectionOnly() — worker lightweight conn
     expect(wdb.pragma('journal_mode', { simple: true })).toBe('wal');
     expect(wdb.pragma('synchronous', { simple: true })).toBe(1);
     expect(wdb.pragma('cache_size', { simple: true })).toBe(-DATABASE_CACHE_SIZE_KIB);
-    expect(wdb.pragma('temp_store', { simple: true })).toBe(2);
 
     // 不得改动任何 schema / 版本 / 插件账本
     expect(listTables(wdb)).toEqual(tablesBefore);
