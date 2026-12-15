@@ -5,6 +5,9 @@ import type {
   BaseColumnTypeId,
   BaseGenerationAvailability,
   BaseGenerationSettings,
+  BaseRowQuery,
+  BaseRowWindow,
+  BaseRowWindowRequest,
   BaseRowWindowSource,
   BaseSort,
   BaseView,
@@ -68,7 +71,24 @@ export interface BaseGridColumn {
   };
 }
 
+/**
+ * 按给定查询读：容器、筛选、排序、查询时刻都照调用方传的用，不套当前视图。
+ * 要读全表、读别的条件（例如详情里已被筛掉的记录、整列扫描）时只能用它；
+ * 表格页的 `BaseGridTableSource.source` 是按当前视图读的，类型不同，传不进来。
+ */
+export interface BaseQueryRowReader {
+  readonly reads: 'given-query';
+  readWindow(request: BaseRowWindowRequest): Promise<BaseRowWindow>;
+  count(query: BaseRowQuery): Promise<number>;
+  locate(query: BaseRowQuery, rowId: string): Promise<number | null>;
+}
+
 export interface BaseGridTableSource {
+  /**
+   * 按当前视图读。表格页里筛选、排序、查询时刻和日期分组粒度一律取当前视图，调用方传的这几项会被替换，
+   * 只有分组键、窗口和列按传入的用（网格、看板、画廊都按视图读，所以这样最省事）。
+   * 要按别的条件读，用表格页另给的 `BaseQueryRowReader`。
+   */
   readonly source: BaseRowWindowSource;
   readonly containerId: string;
   readonly columnIds: readonly string[];

@@ -537,7 +537,7 @@ it('stops delivery for a closed renderer session and releases remaining pages wh
   }
 });
 
-it('navigates expanded groups in screen order while backlinks retain container order', async ({
+it('navigates expanded groups in screen order while whole-table reads keep container order', async ({
   onTestFinished,
 }) => {
   const p = await baseProject();
@@ -559,6 +559,9 @@ it('navigates expanded groups in screen order while backlinks retain container o
   );
   const { buildGroupSections } = await import(
     '../base/src/renderer/features/grid/functions/gridGrouping'
+  );
+  const { readRowsByQuery } = await import(
+    '../base/src/renderer/features/rowWindowTransport/queryRowReader'
   );
   const { source } = createBaseRows(p.open)(p.db, p.projectId);
   const query = { containerId: p.tableId, sorts: [], filter: { kind: 'all', terms: [] } } as const;
@@ -586,7 +589,8 @@ it('navigates expanded groups in screen order while backlinks retain container o
   expect(await collapsed.count(query)).toBe(1);
   expect(await collapsed.locate(query, first.id)).toBeNull();
   expect(await collapsed.locate(query, empty.id)).toBe(0);
-  expect(await collapsed.locate({ containerId: p.tableId, sorts: [] }, first.id)).toBe(1);
+  // 折叠组里的记录（例如从被引用列表点进来）按全表读，走按给定查询读的入口，仍是录入顺序里的第二条。
+  expect(await readRowsByQuery(source).locate({ containerId: p.tableId, sorts: [] }, first.id)).toBe(1);
 });
 
 it('tracks and switches group occurrences for a multi-select row appearing in two expanded groups', async ({

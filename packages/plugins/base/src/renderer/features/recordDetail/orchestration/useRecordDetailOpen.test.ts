@@ -1,3 +1,4 @@
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import type { JsonValue } from '@app/schemas';
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
 import { effectScope } from 'vue';
@@ -75,6 +76,7 @@ describe('useRecordDetailOpen', () => {
     const ctrl = scope.run(() =>
       useRecordDetailOpen({
         resolveTable: () => table,
+        tableRows: () => readRowsByQuery(table.source),
         columns: () => visibleColumns,
         hiddenColumns: () => hiddenColumns,
       })
@@ -139,6 +141,7 @@ describe('useRecordDetailOpen', () => {
     const ctrl = scope.run(() =>
       useRecordDetailOpen({
         resolveTable: () => table,
+        tableRows: () => readRowsByQuery(table.source),
         columns: () => visibleColumns,
         hiddenColumns: () => hiddenColumns,
       })
@@ -193,6 +196,7 @@ describe('useRecordDetailOpen', () => {
     const ctrl = scope.run(() =>
       useRecordDetailOpen({
         resolveTable: () => table,
+        tableRows: () => readRowsByQuery(table.source),
         columns: () => visibleColumns,
         hiddenColumns: () => [],
       })
@@ -247,6 +251,7 @@ describe('useRecordDetailOpen', () => {
     const ctrl = scope.run(() =>
       useRecordDetailOpen({
         resolveTable: () => table,
+        tableRows: () => readRowsByQuery(table.source),
         columns: () => visibleColumns,
         hiddenColumns: () => [],
       })
@@ -317,6 +322,7 @@ describe('useRecordDetailOpen', () => {
     const ctrl = scope.run(() =>
       useRecordDetailOpen({
         resolveTable: () => table,
+        tableRows: () => readRowsByQuery(table.source),
         columns: () => visibleColumns,
         hiddenColumns: () => [],
         resolveTargetOccurrenceKey: () => activeGroup,

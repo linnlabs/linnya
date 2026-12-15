@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import type { JsonValue } from '@app/schemas';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type {
@@ -129,6 +130,7 @@ async function mountPanel(options: MountOptions) {
     render: () =>
       h(BaseRecordDetailPanel, {
         table: options.table,
+        tableRows: readRowsByQuery(options.table.source),
         rowId: openRowId.value,
         columns: options.columns,
         viewName: options.viewName,

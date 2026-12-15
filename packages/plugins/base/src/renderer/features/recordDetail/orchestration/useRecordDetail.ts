@@ -23,6 +23,7 @@ import {
   useGridEditController,
   type BaseGridColumn,
   type BaseGridTableSource,
+  type BaseQueryRowReader,
   type GridCellEditorRegistry,
   type GridTranslateFn,
 } from '../../grid';
@@ -43,7 +44,10 @@ import { readRecordDetail } from './readRecordDetail';
 const MAX_BACKLINK_TITLE_RESOLVES = 24;
 
 export interface UseRecordDetailOptions {
+  /** 按当前视图读：本条的位置、上下条。 */
   readonly table: ComputedRef<BaseGridTableSource>;
+  /** 按给定查询读：被筛掉的本条、同表的被引用记录按全表读。 */
+  readonly tableRows: ComputedRef<BaseQueryRowReader>;
   readonly rowId: ComputedRef<string | null>;
   readonly columns: ComputedRef<readonly BaseGridColumn[]>;
   readonly hiddenColumns: ComputedRef<readonly BaseGridColumn[]>;
@@ -190,7 +194,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
       sorts: [],
     };
     try {
-      const located = await options.table.value.source.locate(containerQuery, link.id);
+      const located = await options.tableRows.value.locate(containerQuery, link.id);
       if (located === null) {
         return {
           rowId: link.id,
@@ -202,7 +206,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
           staleSince: null,
         };
       }
-      const win = await options.table.value.source.readWindow({
+      const win = await options.tableRows.value.readWindow({
         ...containerQuery,
         columnIds: [titleCol.id],
         window: { kind: 'range', start: located, limit: 1 },
@@ -374,6 +378,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     try {
       const result = await readRecordDetail({
         table: options.table.value,
+        tableRows: options.tableRows.value,
         rowId: targetRowId,
         columnIds: allColumnIds.value,
         isStale: () => myGen !== loadGeneration,

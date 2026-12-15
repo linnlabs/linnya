@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readRowsByQuery } from '../base/src/renderer/features/rowWindowTransport/queryRowReader';
 import assert from 'node:assert/strict';
 import { createApp, h, shallowRef } from 'vue';
 import { createPinia } from 'pinia';
@@ -117,6 +118,7 @@ it('selects review targets and clears markers when a cell or its record is opene
     render: () =>
       h(BaseTable, {
         table,
+        tableRows: readRowsByQuery(memory.source),
         emptyText: 'No columns',
         columns: [
           { id: 'c0', label: 'Title', width: 140, type: 'text' },
@@ -233,6 +235,7 @@ it('uses current row and column order for the review list and skips filtered or 
     render: () =>
       h(BaseTable, {
         table: table.value,
+        tableRows: readRowsByQuery(memory.source),
         emptyText: 'No columns',
         columns: columns.filter(column => table.value.columnIds.includes(column.id)),
       }),

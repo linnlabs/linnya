@@ -100,9 +100,8 @@ const selectedRelationTargets = computed(
 
 const isRelationBusy = computed(() => props.session.submitting || props.creatingLinkedRow);
 
-const canSearchRelation = computed(() =>
-  Boolean(props.table.searchRelationTargets || props.session.column?.targetTableId)
-);
+// 候选只来自宿主的关系搜索：表格的行数据源按当前视图读，拿它读目标表会被换回本表的筛选和容器。
+const canSearchRelation = computed(() => Boolean(props.table.searchRelationTargets));
 
 const canCreateLinkedRowOp = computed(() =>
   Boolean(!props.session.column?.readonly && props.table.source.operations?.createLinkedRow)
@@ -184,37 +183,18 @@ function triggerCreateLinkedRow(targetTable: BaseGridRelationTargetTable): void 
 }
 
 async function loadRelationCandidates(query: string): Promise<void> {
-  if (props.session.columnType !== 'relation') return;
+  const search = props.table.searchRelationTargets;
+  if (props.session.columnType !== 'relation' || !search) return;
   const myGen = ++relationSearchGen;
   relationLoading.value = true;
   relationCandidatesError.value = null;
   try {
-    let results: readonly BaseGridRelationCandidate[] = [];
-    if (props.table.searchRelationTargets) {
-      results = await props.table.searchRelationTargets({
-        containerId: props.table.containerId,
-        columnId: props.session.columnId,
-        targetTableId: props.session.column?.targetTableId,
-        query,
-      });
-    } else if (props.session.column?.targetTableId) {
-      // 未提供专用搜索回调时，回退从同一数据源读取目标表前 50 行标题做筛选。
-      const page = await props.table.source.readWindow({
-        containerId: props.session.column.targetTableId,
-        sorts: [],
-        columnIds: [props.table.columnIds[0] ?? 'c0'],
-        window: { kind: 'range', start: 0, limit: 50 },
-      });
-      const folded = query.trim().toLowerCase();
-      results = page.rows
-        .map(row => {
-          const firstVal = Object.values(row.cells)[0];
-          const title =
-            typeof firstVal === 'string' && firstVal.trim().length > 0 ? firstVal : row.rowId;
-          return { kind: 'record' as const, id: row.rowId, title };
-        })
-        .filter(item => !folded || item.title.toLowerCase().includes(folded));
-    }
+    const results = await search({
+      containerId: props.table.containerId,
+      columnId: props.session.columnId,
+      targetTableId: props.session.column?.targetTableId,
+      query,
+    });
     if (myGen !== relationSearchGen) return;
     relationCandidates.value = results;
     const nextCache: Record<string, BaseGridRelationCandidate> = { ...relationTitleCache.value };

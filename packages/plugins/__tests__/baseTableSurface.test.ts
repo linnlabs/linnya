@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { readRowsByQuery } from '../base/src/renderer/features/rowWindowTransport/queryRowReader';
 import type { BaseRecoverableGenerationBatch } from '../base/src/shared/definitions/generation';
 import type { BaseView } from '../base/src/shared/definitions/view';
 import { createSSRApp, h } from 'vue';
@@ -26,6 +27,7 @@ it('mounts the grid with named columns in the active language and keeps a column
       createSSRApp({
         render: () =>
           h(BaseTable, {
+            tableRows: readRowsByQuery(table.source),
             table: {
               ...table,
               columnIds,
@@ -187,6 +189,7 @@ it('reattaches two document pages to one externally started batch and controls t
       render: () =>
         h(BaseTable, {
           table,
+          tableRows: readRowsByQuery(table.source),
           emptyText: '',
           columns: [
             { id: 'c0', type: 'text', label: '题目', width: 160 },
@@ -276,6 +279,7 @@ it('preloads record detail before mounting BaseRecordDetailPanel and keeps the s
   const app = createApp({
     render: () =>
       h(BaseTable, {
+        tableRows: readRowsByQuery(memory.source),
         table: {
           ...memory,
           columnIds: ['c0'],

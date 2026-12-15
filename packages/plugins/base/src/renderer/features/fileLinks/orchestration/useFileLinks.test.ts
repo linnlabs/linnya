@@ -1,3 +1,4 @@
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 // @vitest-environment jsdom
 import {
   formatHostFileLocator,
@@ -126,7 +127,7 @@ function startFileLinks(input: {
       port: input.port,
       platform: 'mac',
       translate: () => (key: string) => key,
-      table: () => ({ containerId: 't1', source: input.table.source, columns: [{ id: COLUMN, label: '合同文件', type: 'file' }] }),
+      table: () => ({ containerId: 't1', source: input.table.source, rows: readRowsByQuery(input.table.source), columns: [{ id: COLUMN, label: '合同文件', type: 'file' }] }),
       recordRevision: () => revision.value,
       recordUndo: cells => undo.recordStep({ kind: 'cellWrites', cells }),
       undoLast: () => undo.undo(),

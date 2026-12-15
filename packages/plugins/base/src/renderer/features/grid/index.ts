@@ -149,6 +149,7 @@ export type {
   BaseGridScrollMetrics,
   BaseGridTableSource,
   BaseGridVisibleRowRange,
+  BaseQueryRowReader,
   GridRecordActionId,
   GridRowMenuActionId,
 } from './definitions/gridTypes';

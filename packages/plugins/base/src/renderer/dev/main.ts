@@ -1,3 +1,4 @@
+import { readRowsByQuery } from '../features/rowWindowTransport/queryRowReader';
 import { registerMessageCatalogs, useLocalization } from '@app/localization';
 import type { BaseFilter, BaseView, BaseViewOrder } from '@plugin/base/shared';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
@@ -755,6 +756,7 @@ const DevGridApp = defineComponent({
           ]),
           h(BaseRecordDetailPanel, {
             table: tableRef.value,
+            tableRows: readRowsByQuery(tableRef.value.source),
             rowId: openDetailRowIdRef.value,
             columns: columnsRef.value,
             hiddenColumns: hiddenColumnsRef.value,

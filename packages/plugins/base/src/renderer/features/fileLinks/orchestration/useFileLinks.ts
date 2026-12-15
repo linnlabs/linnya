@@ -10,6 +10,7 @@ import type { LocalFileLinksPort } from '@plugin/renderer/localFileLinks';
 import { computed, onScopeDispose, reactive, shallowRef, watch } from 'vue';
 import type { BaseColumnTypeId } from '../../../../shared/definitions/columnTypes';
 import type { BaseRowWindowSource } from '../../../../shared/definitions/rowWindow';
+import type { BaseQueryRowReader } from '../../grid/definitions/gridTypes';
 import { resolveGridText, type GridTranslateFn } from '../../grid/messages';
 import type {
   FileLinkCellTarget,
@@ -55,8 +56,10 @@ const CHECKING: FileLinkDisplayStatus = { state: 'checking' };
 
 export interface FileLinksTableSource {
   readonly containerId: string;
-  /** 用全表数据源：统计和整批修复都要看整列，不受当前视图筛选影响，也不占网格的窗口缓存。 */
-  readonly source: Pick<BaseRowWindowSource, 'readWindow' | 'writeCell' | 'operations'>;
+  /** 写入走表格的数据源（单格写入、批量写入）。 */
+  readonly source: Pick<BaseRowWindowSource, 'writeCell' | 'operations'>;
+  /** 读按给定查询：统计和整批修复都要看整列，不受当前视图筛选影响，也不占网格的窗口缓存。 */
+  readonly rows: BaseQueryRowReader;
   readonly columns: readonly { readonly id: string; readonly label: string; readonly type: BaseColumnTypeId }[];
 }
 
@@ -261,7 +264,7 @@ export function useFileLinks(options: UseFileLinksOptions) {
     };
     let cursor: string | null = null;
     do {
-      const page = await table.source.readWindow({
+      const page = await table.rows.readWindow({
         ...base,
         window: cursor === null ? { kind: 'range', start: 0, limit: SCAN_PAGE_ROWS } : { kind: 'cursor', after: cursor, limit: SCAN_PAGE_ROWS },
       });

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
 import { createApp, h, nextTick } from 'vue';
@@ -348,6 +349,7 @@ describe('Human task actions: reclaim / approve / return', () => {
       render: () =>
         h(BaseRecordDetailPanel, {
           table,
+          tableRows: readRowsByQuery(table.source),
           rowId: 'r_review',
           columns,
         }),
@@ -401,6 +403,7 @@ describe('Human task actions: reclaim / approve / return', () => {
       render: () =>
         h(BaseRecordDetailPanel, {
           table,
+          tableRows: readRowsByQuery(table.source),
           rowId: 'r_doing_locked',
           columns,
         }),
@@ -433,6 +436,7 @@ describe('Human task actions: reclaim / approve / return', () => {
       render: () =>
         h(BaseRecordDetailPanel, {
           table,
+          tableRows: readRowsByQuery(table.source),
           rowId: 'r_todo',
           columns,
         }),

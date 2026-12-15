@@ -29,7 +29,7 @@ const {
   reviewRevision,
   setEditing,
   error,
-  detailSource,
+  tableRows,
   editorRegistry,
   actionError,
   clearActionError,
@@ -107,7 +107,7 @@ function dismissFloatingError() {
       :review-revision="reviewRevision"
       @editing="setEditing"
       :columns="projection.columns"
-      :detail-source="detailSource"
+      :table-rows="tableRows"
       :editor-registry="editorRegistry"
       :row-height="projection.rowHeight"
       :empty-text="t(baseText('base.document.empty'))"

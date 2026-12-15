@@ -1,3 +1,4 @@
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import type { JsonValue } from '@app/schemas';
 import type { BaseRowChange, BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
 import { computed, effectScope, ref } from 'vue';
@@ -132,6 +133,7 @@ describe('useRecordDetail', () => {
     const detail = scope.run(() =>
       useRecordDetail({
         table: computed(() => tableRef.value),
+        tableRows: computed(() => readRowsByQuery(tableRef.value.source)),
         rowId: computed(() => rowIdRef.value),
         columns: computed(() => visibleColumns),
         hiddenColumns: computed(() => hiddenColumns),
@@ -207,6 +209,7 @@ describe('useRecordDetail', () => {
     const detail = scope.run(() =>
       useRecordDetail({
         table: computed(() => tableRef.value),
+        tableRows: computed(() => readRowsByQuery(tableRef.value.source)),
         rowId: computed(() => rowIdRef.value),
         columns: computed(() => visibleColumns),
         hiddenColumns: computed(() => hiddenColumns),
@@ -275,6 +278,7 @@ describe('useRecordDetail', () => {
     const detail = scope.run(() =>
       useRecordDetail({
         table: computed(() => tableRef.value),
+        tableRows: computed(() => readRowsByQuery(tableRef.value.source)),
         rowId: computed(() => rowIdRef.value),
         columns: computed(() => visibleColumns),
         hiddenColumns: computed(() => hiddenColumns),
@@ -342,6 +346,7 @@ describe('useRecordDetail', () => {
     const detail = scope.run(() =>
       useRecordDetail({
         table: computed(() => tableRef.value),
+        tableRows: computed(() => readRowsByQuery(tableRef.value.source)),
         rowId: computed(() => rowIdRef.value),
         columns: computed(() => visibleColumns),
         hiddenColumns: computed(() => hiddenColumns),
@@ -389,6 +394,7 @@ describe('useRecordDetail', () => {
     const detail = scope.run(() =>
       useRecordDetail({
         table: computed(() => tableRef.value),
+        tableRows: computed(() => readRowsByQuery(tableRef.value.source)),
         rowId: computed(() => rowIdRef.value),
         columns: computed(() => visibleColumns),
         hiddenColumns: computed(() => hiddenColumns),
@@ -490,6 +496,7 @@ describe('useRecordDetail', () => {
     const detail = scope.run(() =>
       useRecordDetail({
         table: computed(() => tableRef.value),
+        tableRows: computed(() => readRowsByQuery(tableRef.value.source)),
         rowId: computed(() => rowIdRef.value),
         columns: computed(() => visibleColumns),
         hiddenColumns: computed(() => hiddenColumns),

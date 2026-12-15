@@ -1,5 +1,6 @@
 import { DEFAULT_BLOCK_SIZE, DEFAULT_MAX_CACHED_BLOCKS } from '../grid';
 import { createTaskPort } from '../rowWindowTransport/tasks';
+import { readRowsByQuery } from '../rowWindowTransport/queryRowReader';
 import { useGenerationModels } from './generationModels';
 import { useLocalization } from '@app/localization';
 import { gridMessage } from '../localization/messages';
@@ -206,6 +207,7 @@ export function useTableView() {
     const relationGroup = layout.columns.find(
       col => col.type === 'relation' && col.columnId === view?.group?.columnId
     )?.columnId;
+    // 按当前视图读：筛选、排序、查询时刻、日期分组粒度换成当前视图的，分组键、窗口和列保留调用方传的。
     const viewQuery = (input: BaseRowQuery) => ({ ...input, ...query });
     const { groups, find } = transport;
     const source: BaseRowWindowSource = {
@@ -370,17 +372,17 @@ export function useTableView() {
       setEditing(active);
     },
     error,
-    // 详情分别使用视图查询与全表查询，后者用于解析被当前筛选排除的引用。
-    detailSource: {
+    // 按给定查询读的入口：详情、文件列扫描等要自己定查询的读取走这里，不经过上面按当前视图读的 source。
+    tableRows: readRowsByQuery({
       ...transport,
-      readWindow: (request: Parameters<typeof transport.readWindow>[0]) =>
+      readWindow: request =>
         display.read(
           () => transport.readWindow(request),
           e => {
             actionError.value = errorToString(e);
           }
         ),
-    },
+    }),
     editorRegistry: display.registry,
     actionError: computed(() => actionError.value || saveError.value),
     clearActionError() {

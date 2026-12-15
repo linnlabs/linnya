@@ -39,6 +39,7 @@ import {
   waitForSyncedOptionId,
   type BaseGridColumn,
   type BaseGridTableSource,
+  type BaseQueryRowReader,
   type BaseGridTaskActionRequest,
   type BaseGridTaskNoteEntry,
   type CreateLinkedRowRequestPayload,
@@ -76,7 +77,10 @@ import BaseRecordDetailTaskSection from './BaseRecordDetailTaskSection.vue';
 
 const props = withDefaults(
   defineProps<{
+    /** 按当前视图读的表：位置和上下条。 */
     table: BaseGridTableSource;
+    /** 按给定查询读：被当前筛选排除的本条、同表的被引用记录按全表读。 */
+    tableRows: BaseQueryRowReader;
     rowId: string | null;
     columns: readonly BaseGridColumn[];
     hiddenColumns?: readonly BaseGridColumn[];
@@ -156,6 +160,7 @@ let savedFocusTarget: HTMLElement | null = null;
 
 const detail = useRecordDetail({
   table: computed(() => props.table),
+  tableRows: computed(() => props.tableRows),
   rowId: computed(() => props.rowId),
   columns: computed(() => props.columns),
   hiddenColumns: computed(() => props.hiddenColumns ?? props.table.hiddenColumns ?? []),

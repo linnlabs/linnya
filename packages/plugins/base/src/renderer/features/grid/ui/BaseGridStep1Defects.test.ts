@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import type { JsonValue } from '@app/schemas';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
@@ -174,6 +175,7 @@ describe('Step 1 legacy defects verification', () => {
       render: () =>
         h(BaseRecordDetailPanel, {
           table: detailTable,
+          tableRows: readRowsByQuery(detailTable.source),
           rowId: 'r1',
           columns,
         }),

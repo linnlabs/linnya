@@ -1,3 +1,4 @@
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 // @vitest-environment jsdom
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
@@ -108,7 +109,7 @@ describe('BaseRecordDetailPanel task notes', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const app = createApp({
-      render: () => h(BaseRecordDetailPanel, { table, rowId: 'r_notes', columns }),
+      render: () => h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns }),
     });
     app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
     try {
@@ -136,7 +137,7 @@ describe('BaseRecordDetailPanel task notes', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const app = createApp({
-      render: () => h(BaseRecordDetailPanel, { table, rowId: 'r_notes', columns }),
+      render: () => h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns }),
     });
     app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
 
@@ -193,7 +194,7 @@ describe('BaseRecordDetailPanel task notes', () => {
       const host = document.createElement('div');
       document.body.appendChild(host);
       const app = createApp({
-        render: () => h(BaseRecordDetailPanel, { table, rowId: 'r_notes', columns }),
+        render: () => h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns }),
       });
       app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });
       try {
@@ -218,7 +219,7 @@ describe('BaseRecordDetailPanel task notes', () => {
       const app = createApp({
         render: () => [
           h(BaseGrid, { table, columns }),
-          h(BaseRecordDetailPanel, { table, rowId: 'r_notes', columns }),
+          h(BaseRecordDetailPanel, { table, tableRows: readRowsByQuery(table.source), rowId: 'r_notes', columns }),
         ],
       });
       app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, { message: (_k, fb) => fb });

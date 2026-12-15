@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readRowsByQuery } from '../../rowWindowTransport/queryRowReader';
 import type {
   BaseChoiceDisplay,
   BaseColumnMutation,
@@ -147,6 +148,7 @@ describe('choiceDisplay switching and rendering across grid, board, and detail',
           }),
           h(BaseRecordDetailPanel, {
             table,
+            tableRows: readRowsByQuery(table.source),
             rowId: 'r0',
             columns: columnsRef.value,
           }),

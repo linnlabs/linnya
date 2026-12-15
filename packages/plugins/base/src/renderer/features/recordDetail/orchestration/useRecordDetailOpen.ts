@@ -1,6 +1,6 @@
 import { useTimer } from '@linnya/renderer-ui';
 import { computed, onScopeDispose, shallowRef } from 'vue';
-import type { BaseGridColumn, BaseGridTableSource } from '../../grid';
+import type { BaseGridColumn, BaseGridTableSource, BaseQueryRowReader } from '../../grid';
 import type { BaseRecordDetailPreload } from '../definitions/recordDetailTypes';
 import { mergeAllDetailColumns } from '../functions/recordDetailFields';
 import { readRecordDetail } from './readRecordDetail';
@@ -14,7 +14,10 @@ import { readRecordDetail } from './readRecordDetail';
 export const DETAIL_PRELOAD_FALLBACK_MS = 150;
 
 export interface UseRecordDetailOpenOptions {
+  /** 按当前视图读的表（详情的位置和上下条）。 */
   readonly resolveTable: () => BaseGridTableSource | undefined;
+  /** 按给定查询读：记录被当前筛选排除时按全表回读。 */
+  readonly tableRows: () => BaseQueryRowReader;
   readonly columns: () => readonly BaseGridColumn[];
   readonly hiddenColumns: () => readonly BaseGridColumn[];
   /** 分组网格中用于识别用户此次点击对应的分组；非分组视图返回 null。 */
@@ -119,6 +122,7 @@ export function useRecordDetailOpen(options: UseRecordDetailOpenOptions) {
       const columnIds = currentColumnIds();
       void readRecordDetail({
         table,
+        tableRows: options.tableRows(),
         rowId,
         columnIds,
         isStale: () => myGen !== openGeneration,
@@ -175,6 +179,7 @@ export function useRecordDetailOpen(options: UseRecordDetailOpenOptions) {
     let handedOff = false;
     const readPromise = readRecordDetail({
       table,
+      tableRows: options.tableRows(),
       rowId,
       columnIds,
       isStale: () => myGen !== openGeneration,
