@@ -348,10 +348,13 @@ function handleClickOutside(event: MouseEvent): void {
 
 onMounted(() => {
   document.addEventListener('click', handleClickOutside);
+  // 右键不派发 click；打开新菜单的一方常拦下 contextmenu，所以在捕获阶段听。
+  document.addEventListener('contextmenu', handleClickOutside, true);
 });
 
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside);
+  document.removeEventListener('contextmenu', handleClickOutside, true);
   stopAutoUpdate();
 });
 

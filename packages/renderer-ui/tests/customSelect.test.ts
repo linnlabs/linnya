@@ -1132,6 +1132,35 @@ describe('手动模式菜单的点击外部关闭', () => {
     await flushRendering();
     expect(mounted.host.querySelector('button.select-option')).toBeNull();
   });
+
+  it('右键打开的菜单不会被打开它的那次右键关掉；在别处右键时收起，即使那里拦下了事件', async () => {
+    const mounted = mountRowMenu();
+    mountedSelects.push(mounted);
+    const elsewhere = document.createElement('div');
+    elsewhere.addEventListener('contextmenu', event => event.stopPropagation());
+    document.body.appendChild(elsewhere);
+    const rightPress = (): PointerEvent => new PointerEvent('pointerdown', { bubbles: true, button: 2 });
+    const rightClick = (): MouseEvent => new MouseEvent('contextmenu', { bubbles: true, button: 2 });
+
+    // 菜单由行上的 contextmenu 处理打开，这次右键的捕获阶段在菜单挂载前就已经过去。
+    mounted.row.dispatchEvent(rightPress());
+    mounted.row.addEventListener('contextmenu', () => { void mounted.open(); }, { once: true });
+    mounted.row.dispatchEvent(rightClick());
+    await flushRendering();
+    const option = mounted.host.querySelector('button.select-option');
+    expect(option).not.toBeNull();
+
+    option?.dispatchEvent(rightPress());
+    option?.dispatchEvent(rightClick());
+    await flushRendering();
+    expect(mounted.host.querySelector('button.select-option')).not.toBeNull();
+
+    elsewhere.dispatchEvent(rightPress());
+    elsewhere.dispatchEvent(rightClick());
+    await flushRendering();
+    expect(mounted.host.querySelector('button.select-option')).toBeNull();
+    elsewhere.remove();
+  });
 });
 
 describe('CustomSelect 收起后的焦点归还', () => {
