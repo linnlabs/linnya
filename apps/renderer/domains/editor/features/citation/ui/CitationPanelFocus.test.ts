@@ -172,4 +172,17 @@ describe('CitationPanel focus management', () => {
     expect(urlInput).not.toBeNull()
     expect(document.activeElement).toBe(urlInput)
   })
+
+  it('焦点在搜索框里按 Esc 关闭面板；拼音选字时按 Esc 只取消候选', async () => {
+    const { store, appHost } = mountLazyCitationHarness({ knowledgeAvailable: true })
+    store.open('kb')
+    await flushTicksAndAnimationFrames()
+    const searchInput = appHost.querySelector<HTMLInputElement>('.search-input')!
+    expect(document.activeElement).toBe(searchInput)
+
+    searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: true }))
+    expect(store.visible).toBe(true)
+    searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    expect(store.visible).toBe(false)
+  })
 })

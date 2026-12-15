@@ -9,7 +9,8 @@
     @close="handleClose"
   >
     <template #title>{{ editorMessage('editor.citation.panel.title') }}</template>
-    <div class="citation-panel" @keydown.stop>
+    <!-- 面板内按键不冒泡到文档（避免触发编辑器快捷键），所以 Esc 要在面板上单独接；面板外的 Esc 仍由文档监听处理。 -->
+    <div class="citation-panel" @keydown.stop @keydown.escape="handlePanelEscape">
       <!-- Tab 切换 -->
       <div class="citation-tabs">
         <button
@@ -198,6 +199,13 @@ function handleClose() {
 }
 
 // ============ 键盘快捷键处理 ============
+
+function handlePanelEscape(e: KeyboardEvent) {
+  // 拼音选字时按 Esc 是取消候选，不是关面板。
+  if (e.isComposing) return
+  e.preventDefault()
+  store.close()
+}
 
 function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && store.visible) {
