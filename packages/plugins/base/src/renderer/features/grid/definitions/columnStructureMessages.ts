@@ -122,6 +122,8 @@ export const COLUMN_STRUCTURE_MESSAGES_ZH = {
   'base.grid.column.format.textLinesHint': '采用单行设置时，文字的显示与编辑均限制为一行。',
   'base.grid.column.access.agentEditableLabel': '允许 Agent 编辑',
   'base.grid.column.access.agentEditableHint': '关闭后，Agent 不可修改此列的内容和设置。',
+  'base.grid.column.access.taskStatusHint':
+    '关闭后，Agent 不可直接修改此列的内容和设置，领取、交付等任务操作仍会更新任务状态。',
   'base.grid.column.access.acceptanceHint': '验收结果仅可由用户填写。',
   'base.grid.column.access.headerLocked': '仅用户可编辑',
   'base.grid.column.unique.label': '不允许重复',
@@ -257,6 +259,8 @@ export const COLUMN_STRUCTURE_MESSAGES_EN: Readonly<
   'base.grid.column.access.agentEditableLabel': 'Allow Agent edits',
   'base.grid.column.access.agentEditableHint':
     'When off, Agents cannot change the values or settings of this column.',
+  'base.grid.column.access.taskStatusHint':
+    'When off, Agents cannot change the values or settings of this column directly. Claiming, delivering and other task actions still update the task status.',
   'base.grid.column.access.acceptanceHint': 'Only users can record the approval result.',
   'base.grid.column.access.headerLocked': 'Editable by users only',
   'base.grid.column.unique.label': 'No duplicates',
