@@ -1,5 +1,5 @@
 import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
-import type { DeckSpec, TemplateSpec, TemplateSummary } from '@plugin/slides/shared';
+import type { DeckSpec } from '@plugin/slides/shared';
 import type { SlidesDocumentBuildState } from '@plugin/slides/shared/documentSource';
 import type { DocumentVersionSummary } from '@app/schemas';
 import type { PresentationBuildFailureCode } from '../../features/presentationBuildFailure';
@@ -256,18 +256,7 @@ export interface PresentationDraftRepositoryPort {
   delete(nodeId: string): void;
 }
 
-export interface PresentationTemplateRecord {
-  readonly id: string;
-  readonly name: string;
-  readonly description?: string;
-  readonly spec: TemplateSpec;
-  readonly sourcePptxBuffer: Buffer;
-  readonly createdAt: number;
-  readonly updatedAt: number;
-  readonly usageCount: number;
-}
-
-/** current 文稿读模型的窄查询端口；query runtime 不依赖 mutation/history/template 能力。 */
+/** current 文稿读模型的窄查询端口；query runtime 不依赖 mutation 与 history 能力。 */
 export interface PresentationDocumentQueryPort {
   getPresentationViewSource(nodeId: string): Promise<PresentationViewSourceRecord | null>;
   getPresentation(nodeId: string): Promise<PresentationDocumentRecord | null>;
@@ -320,8 +309,4 @@ export interface PresentationRepositoryPort extends PresentationDocumentQueryPor
   getRevisionSource(nodeId: string, revision: number): Promise<string | null>;
   listRevisions(nodeId: string): Promise<PresentationRevisionRecord[]>;
   getManualEditReceipt(commandId: string): Promise<PresentationManualEditReceiptRecord | null>;
-  saveTemplate(template: TemplateSpec, sourcePptxBuffer: Buffer): Promise<string>;
-  getTemplate(templateId: string): Promise<PresentationTemplateRecord | null>;
-  listTemplates(): Promise<TemplateSummary[]>;
-  incrementTemplateUsage(templateId: string): Promise<void>;
 }

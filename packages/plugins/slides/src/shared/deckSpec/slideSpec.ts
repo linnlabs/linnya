@@ -142,13 +142,6 @@ export type PatchOperation =
   | {
       op: 'reorder_slides';
       order: number[];
-    }
-  | {
-      op: 'apply_master';
-      slideNumber: number;
-      templateId: string;
-      masterName?: string;
-      layoutName?: string;
     };
 
 /**
@@ -156,7 +149,7 @@ export type PatchOperation =
  */
 export type DeferredPatchOperation = Extract<
   PatchOperation,
-  { op: 'modify_style' | 'apply_master' }
+  { op: 'modify_style' }
 >;
 
 export interface PatchSpec {

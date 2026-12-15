@@ -7,7 +7,6 @@ export {
   SlidesCopyObjectsSchema,
   SlidesSourceSlicesSchema,
   SlidesImportImageSchema,
-  SlidesTemplateImportSchema,
   SLIDES_IMAGE_IMPORT_MAX_BYTES,
 } from './definitions/slidesCommandSchemas';
 

@@ -26,7 +26,6 @@ export {
   SLIDES_IPC_CHANNELS,
   SLIDES_PUSH_CHANNELS,
   SLIDES_PUSH_EVENTS,
-  SLIDES_TEMPLATE_IMPORT_MAX_BYTES,
 } from './ipc';
 export type {
   BrushArtworkArcMark,
@@ -448,10 +447,6 @@ export type {
 export type {
   ThemeSpec,
 } from './visual';
-export type {
-  TemplateSpec,
-  TemplateSummary,
-} from './templateSpec';
 export type {
   CustomSlideLayout,
   RenderSlideSizeInches,

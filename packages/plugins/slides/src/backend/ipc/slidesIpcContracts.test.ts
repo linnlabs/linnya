@@ -7,11 +7,9 @@ import {
 import {
   parseSlidesSourceSlicesPayload,
   parseSlidesManualEditPayload,
-  parseSlidesTemplateImportPayload,
   SLIDES_IPC,
   SLIDES_IPC_CHANNELS,
   SLIDES_PLUGIN_ID,
-  SLIDES_TEMPLATE_IMPORT_MAX_BYTES,
 } from './index';
 
 describe('slides backend IPC contracts', () => {
@@ -39,10 +37,11 @@ describe('slides backend IPC contracts', () => {
     expect(SLIDES_IPC_CHANNELS).toBe(PACKAGE_SLIDES_IPC_CHANNELS);
   });
 
-  it('keeps direct PPTX document import paused while allowing template import', () => {
+  it('keeps direct PPTX document import and retired template channels off the IPC surface', () => {
     const channels: readonly string[] = [...SLIDES_IPC_CHANNELS];
 
-    expect(channels).toContain('slides:template-import');
+    expect(channels).not.toContain('slides:templates-list');
+    expect(channels).not.toContain('slides:template-import');
     expect(channels).not.toContain('slides:import');
     expect(channels).not.toContain('slides:pptx-import');
     expect(channels).not.toContain('slides:generate');
@@ -76,24 +75,6 @@ describe('slides backend IPC contracts', () => {
       conversationId: 'conversation-1',
       targets: [],
     })).toThrow();
-  });
-
-  it('normalizes template import binary payloads to Buffer', () => {
-    const input = Uint8Array.from([1, 2, 3]);
-
-    const parsed = parseSlidesTemplateImportPayload({
-      fileName: 'template.pptx',
-      name: 'Template',
-      description: 'demo',
-      buffer: input,
-    });
-
-    expect(parsed).toMatchObject({
-      fileName: 'template.pptx',
-      name: 'Template',
-      description: 'demo',
-    });
-    expect(Buffer.compare(parsed.buffer, Buffer.from([1, 2, 3]))).toBe(0);
   });
 
   it('strictly parses the version snapshot and supported manual edit operations', () => {
@@ -207,14 +188,6 @@ describe('slides backend IPC contracts', () => {
     expect(() => parseSlidesManualEditPayload({
       ...payload,
       operation: { ...payload.operation, ignored: true },
-    })).toThrow();
-  });
-
-  it('enforces a template upload size limit before importing PPTX content', () => {
-    expect(() => parseSlidesTemplateImportPayload({
-      fileName: 'too-large.pptx',
-      name: 'Too Large',
-      buffer: new ArrayBuffer(SLIDES_TEMPLATE_IMPORT_MAX_BYTES + 1),
     })).toThrow();
   });
 });

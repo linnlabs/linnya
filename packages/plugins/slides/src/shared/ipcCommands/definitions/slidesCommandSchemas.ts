@@ -1,5 +1,4 @@
 import * as z from 'zod';
-import { SLIDES_TEMPLATE_IMPORT_MAX_BYTES } from '../../ipc';
 import { PptPlanLookDataSchema } from '../../pptPlanToolContract';
 import {
   SLIDES_AUTHORING_KEY_PATTERN,
@@ -215,17 +214,6 @@ export const SlidesImportImageSchema = z
     bytes: binary.refine(
       value => value.byteLength > 0 && value.byteLength <= SLIDES_IMAGE_IMPORT_MAX_BYTES,
       '图片大小必须在 20 MB 内'
-    ),
-  })
-  .strict();
-export const SlidesTemplateImportSchema = z
-  .object({
-    fileName: identity,
-    name: identity,
-    description: identity.nullish().transform(value => value ?? undefined),
-    buffer: binary.refine(
-      value => value.byteLength > 0 && value.byteLength <= SLIDES_TEMPLATE_IMPORT_MAX_BYTES,
-      '模板大小必须在 50 MB 内'
     ),
   })
   .strict();

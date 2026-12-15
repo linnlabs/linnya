@@ -5,8 +5,6 @@ import type {
   PresentationInfo,
   PresentationRenderModel,
   SlidesSourceSlicesOutput,
-  TemplateSpec,
-  TemplateSummary,
 } from '@plugin/slides/shared';
 import { CodegenPresentationError } from '../codegen/CodegenPresentationError';
 import { PresentationExportWriteError } from '../features/presentationExport/definitions/presentationExportErrors';
@@ -99,21 +97,6 @@ const sourceSlices: SlidesSourceSlicesOutput = {
   slices: [],
 };
 
-const template: TemplateSpec = {
-  id: 'template-1',
-  name: 'Template',
-  theme: {},
-  layouts: [],
-  masters: [],
-};
-
-const templateSummary: TemplateSummary = {
-  id: 'template-1',
-  name: 'Template',
-  usageCount: 0,
-  createdAt: 1,
-};
-
 function makeCoordinator(): SlidesIpcCoordinatorPort {
   return {
     readViewSnapshot: vi.fn(async () => { throw new Error('Snapshot read is outside this handler fixture'); }),
@@ -138,8 +121,6 @@ function makeCoordinator(): SlidesIpcCoordinatorPort {
       revisionId: 'version-2',
       revision: 2, history: { revisionId: 'version-2', undoDepth: 1, redoDepth: 0 },
     })),
-    listTemplates: vi.fn(async () => [templateSummary]),
-    importTemplate: vi.fn(async () => template),
     exportPresentation: vi.fn<SlidesIpcCoordinatorPort['exportPresentation']>(async request => ({
       format: request.format,
       fileName: 'deck.pptx',
@@ -194,13 +175,14 @@ describe('slides IPC handlers', () => {
     expect(record).not.toHaveBeenCalled();
   });
 
-  it('does not register a direct PPTX document import handler', () => {
+  it('does not register direct PPTX document import or retired template handlers', () => {
     const coordinator = makeCoordinator();
 
     registerTestHandlers(coordinator);
 
     const channels = registrations.map((item) => item.channel);
-    expect(channels).toContain('slides:template-import');
+    expect(channels).not.toContain('slides:templates-list');
+    expect(channels).not.toContain('slides:template-import');
     expect(channels).not.toContain('slides:import');
     expect(channels).not.toContain('slides:pptx-import');
     expect(channels).not.toContain('slides:generate');
@@ -431,20 +413,9 @@ describe('slides IPC handlers', () => {
     expect(coordinator.submitManualEdit).toHaveBeenCalledWith(command, recordDocumentChange);
   });
 
-  it('transfers template buffers and strict export requests through OperationResult data', async () => {
+  it('transfers strict export requests through OperationResult data', async () => {
     const coordinator = makeCoordinator();
     registerTestHandlers(coordinator);
-
-    await expect(invokeRegisteredHandler('slides:template-import', {
-      fileName: 'template.pptx',
-      name: 'Template',
-      description: 'demo',
-      buffer: Uint8Array.from([1, 2, 3]),
-    })).resolves.toEqual({
-      success: true,
-      data: template,
-    });
-    expect(coordinator.importTemplate).toHaveBeenCalledWith(Buffer.from([1, 2, 3]), 'Template', 'demo');
 
     await expect(invokeRegisteredHandler('slides:export', {
       nodeId: 'presentation-1',
@@ -475,11 +446,11 @@ describe('slides IPC handlers', () => {
 
     expect(readCoordinator).not.toHaveBeenCalled();
 
-    await expect(invokeRegisteredHandler('slides:templates-list', undefined)).resolves.toEqual({
+    await expect(invokeRegisteredHandler('slides:preview', { nodeId: 'presentation-1' })).resolves.toEqual({
       success: true,
-      data: [templateSummary],
+      data: preview,
     });
     expect(readCoordinator).toHaveBeenCalledTimes(1);
-    expect(coordinator.listTemplates).toHaveBeenCalledTimes(1);
+    expect(coordinator.getPreview).toHaveBeenCalledWith('presentation-1');
   });
 });

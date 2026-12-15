@@ -3,7 +3,7 @@
  * @description Slides coordinator 装配工厂（阶段 5BA：已从 host application 迁入包内）。
  *
  * 中文说明：
- * - 这里负责把 engine（compiler/reader/template）、persistence（repository）、
+ * - 这里负责把 engine（compiler/reader）、persistence（repository）、
  *   workspace 节点能力与图片来源解析器装配成 `PptCoordinator`；
  * - workspace 节点操作与日志通过 `@plugin/backend/workspaceRuntime` 窄门面消费；
  * - conversation 图片路径通过 host 注入的窄 port 解析；Markdown 私有媒体不在这里
@@ -30,7 +30,6 @@ import {
 } from '@plugin/backend/workspaceRuntime';
 import { PptPresentationQueryService } from '../engine/coordinator/PptPresentationQueryService';
 import { PptxReader } from '../engine/parser/PptxReader';
-import { TemplateManager } from '../engine/template/TemplateManager';
 import type { SvgGraphicFallbackRasterizerPort } from '../engine/types';
 import type { BrushArtworkGeneratorPort } from '../engine/brushArtwork';
 import {
@@ -117,7 +116,6 @@ export function createPptCoordinator(
       ?? createPresentationSvgGraphicFallbackRasterizer(),
   });
   const pptxReader = new PptxReader();
-  const templateManager = new TemplateManager(pptxReader, presentationRepo);
 
   const historicalImages = createReadOnlyPresentationImageSourceResolver({ bindingReader: imageBindings, documentImageAssets: imageAssets });
   const historicalSvgOwner = createReadOnlyPresentationSvgGraphicOwner({ bindingRepository: svgBindings, documentSvgAssets: svgAssets });
@@ -148,7 +146,6 @@ export function createPptCoordinator(
   return new PptCoordinator(
     deckAssembler,
     pptxReader,
-    templateManager,
     presentationRepo,
     {
       async createPresentationNode(options) {

@@ -21,8 +21,6 @@ import type {
   SlidesSourceSliceTargetInput,
   SlidesSourceSlicesOutput,
   SlidesDocumentBuildState,
-  TemplateSpec,
-  TemplateSummary,
   PresentationExportRequest,
   PresentationExportResult,
   SlidesManualEditCommand,
@@ -39,7 +37,6 @@ import {
   parseSlidesManualEditPayload,
   parsePresentationExportRequest,
   parseSlidesSourceSlicesPayload,
-  parseSlidesTemplateImportPayload,
   SLIDES_IPC,
   SLIDES_IPC_CHANNELS,
   SLIDES_PLUGIN_ID,
@@ -72,8 +69,6 @@ export interface SlidesIpcCoordinatorPort {
   getPreview(nodeId: string): Promise<DeckPreview>;
   getDocumentBuildState(nodeId: string): Promise<SlidesDocumentBuildState>;
   getRenderModel(nodeId: string): Promise<PresentationRenderModel>;
-  listTemplates(): Promise<TemplateSummary[]>;
-  importTemplate(buffer: Buffer, name: string, description?: string): Promise<TemplateSpec>;
   exportPresentation(request: PresentationExportRequest): Promise<PresentationExportResult>;
   readManualEditHistory(documentId: string): Promise<SlidesManualEditHistoryStatus>;
   submitManualEdit(
@@ -220,23 +215,6 @@ export function registerSlidesIpcHandlersForCoordinatorProvider(
         parseSlidesManualEditPayload(payload),
         context?.recordDocumentChange,
       );
-    }
-  );
-
-  registerSlidesResultHandler(
-    registerBackendPluginIpcHandler,
-    'slides:templates-list',
-    async () => {
-      return readCoordinator().listTemplates();
-    }
-  );
-
-  registerSlidesResultHandler(
-    registerBackendPluginIpcHandler,
-    'slides:template-import',
-    async payload => {
-      const parsed = parseSlidesTemplateImportPayload(payload);
-      return readCoordinator().importTemplate(parsed.buffer, parsed.name, parsed.description);
     }
   );
 

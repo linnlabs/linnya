@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';import { PatchCompiler } from '../engine/patch/PatchCompiler.js';import { StructuredCompiler } from '../engine/StructuredCompiler.js';import { PptxReader } from '../engine/parser/PptxReader.js';
 import type { DeckSpec, PatchSpec, StructuredSlideSpec } from '@plugin/slides/shared';
 
@@ -72,98 +72,6 @@ async function makeBuffer(titles: string[]): Promise<Buffer> {
 async function countSlides(buffer: Buffer): Promise<number> {
   const info = await pptxReader.parse(buffer);
   return info.slideCount;
-}
-
-async function buildMasterTemplate(layoutName = 'Imported Layout'): Promise<Buffer> {
-  const zip = new JSZip();
-
-  zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8"?>
-    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-      <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-      <Default Extension="xml" ContentType="application/xml"/>
-      <Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>
-      <Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>
-      <Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>
-      <Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>
-      <Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>
-    </Types>`);
-
-  zip.file('ppt/presentation.xml', `<?xml version="1.0" encoding="UTF-8"?>
-    <p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
-      xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-      xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
-      <p:sldMasterIdLst>
-        <p:sldMasterId id="2147483648" r:id="rId1"/>
-      </p:sldMasterIdLst>
-      <p:sldIdLst>
-        <p:sldId id="256" r:id="rId2"/>
-      </p:sldIdLst>
-      <p:sldSz cx="12192000" cy="6858000"/>
-    </p:presentation>`);
-
-  zip.file('ppt/_rels/presentation.xml.rels', `<?xml version="1.0" encoding="UTF-8"?>
-    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>
-      <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/>
-    </Relationships>`);
-
-  zip.file('ppt/slides/slide1.xml', `<?xml version="1.0" encoding="UTF-8"?>
-    <p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
-      xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-      xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
-      <p:cSld><p:spTree/></p:cSld>
-    </p:sld>`);
-
-  zip.file('ppt/slides/_rels/slide1.xml.rels', `<?xml version="1.0" encoding="UTF-8"?>
-    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
-    </Relationships>`);
-
-  zip.file('ppt/slideLayouts/slideLayout1.xml', `<?xml version="1.0" encoding="UTF-8"?>
-    <p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
-      xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-      xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
-      <p:cSld name="${layoutName}">
-        <p:spTree/>
-      </p:cSld>
-    </p:sldLayout>`);
-
-  zip.file('ppt/slideLayouts/_rels/slideLayout1.xml.rels', `<?xml version="1.0" encoding="UTF-8"?>
-    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/>
-    </Relationships>`);
-
-  zip.file('ppt/slideMasters/slideMaster1.xml', `<?xml version="1.0" encoding="UTF-8"?>
-    <p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
-      xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-      xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
-      <p:cSld name="Imported Master">
-        <p:spTree/>
-      </p:cSld>
-    </p:sldMaster>`);
-
-  zip.file('ppt/slideMasters/_rels/slideMaster1.xml.rels', `<?xml version="1.0" encoding="UTF-8"?>
-    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
-      <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/>
-    </Relationships>`);
-
-  zip.file('ppt/theme/theme1.xml', `<?xml version="1.0" encoding="UTF-8"?>
-    <a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Imported Theme">
-      <a:themeElements>
-        <a:clrScheme name="Imported Colors">
-          <a:dk1><a:srgbClr val="000000"/></a:dk1>
-          <a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
-          <a:accent1><a:srgbClr val="00AAFF"/></a:accent1>
-        </a:clrScheme>
-        <a:fontScheme name="Imported Fonts">
-          <a:majorFont><a:latin typeface="Imported Major"/></a:majorFont>
-          <a:minorFont><a:latin typeface="Imported Minor"/></a:minorFont>
-        </a:fontScheme>
-      </a:themeElements>
-    </a:theme>`);
-
-  return zip.generateAsync({ type: 'nodebuffer' });
 }
 
 describe('PatchCompiler', () => {
@@ -537,51 +445,6 @@ describe('PatchCompiler', () => {
     const frontIndex = slideXml.indexOf(`name="${frontShape!.name}"`);
 
     expect(backIndex).toBeGreaterThan(frontIndex);
-  });
-
-  // ─── apply_master ─────────────────────────────────────────────────────
-
-  it('applies a template layout to a slide', async () => {
-    const templateBuffer = await buildMasterTemplate('Imported Layout');
-    const templateManager = {
-      getTemplate: vi.fn(async () => ({
-        id: 'template-1',
-        name: 'Imported Template',
-        description: undefined,
-        spec: {
-          id: 'template-1',
-          name: 'Imported Template',
-          theme: { colors: {}, fonts: { major: 'Imported Major', minor: 'Imported Minor' } },
-          layouts: ['Imported Layout'],
-          masters: ['Imported Master'],
-        },
-        sourcePptxBuffer: templateBuffer,
-        createdAt: 0,
-        updatedAt: 0,
-        usageCount: 0,
-      })),
-    };
-    const patchCompilerWithTemplates = new PatchCompiler(
-      structuredCompiler,
-      templateManager,
-      pptxReader,
-    );
-    const source = await makeBuffer(['Slide 1']);
-
-    const result = await patchCompilerWithTemplates.compile(source, {
-      type: 'patch',
-      operations: [
-        {
-          op: 'apply_master',
-          slideNumber: 1,
-          templateId: 'template-1',
-          layoutName: 'Imported Layout',
-        },
-      ],
-    });
-
-    const info = await pptxReader.parse(result);
-    expect(info.slides[0].layoutName).toBe('Imported Layout');
   });
 
   // ─── 验证 ─────────────────────────────────────────────────────────────

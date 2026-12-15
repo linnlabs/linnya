@@ -9,7 +9,7 @@
 
 ## 根目录 `*.pptx`
 
-reader、import、template 与 patch 的原始 OOXML 夹具，例如
+reader、import 与 patch 的原始 OOXML 夹具，例如
 `simple.pptx`、`themed.pptx`、`with-chart.pptx`。它们不是生成引擎输出样本。
 
 这三个文件由 Linnya 项目在 2026-04-02 的 AI PPT Phase

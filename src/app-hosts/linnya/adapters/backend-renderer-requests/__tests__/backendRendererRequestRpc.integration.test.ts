@@ -111,7 +111,7 @@ describe('Backend Renderer request RPC', () => {
     } finally { pair.dispose(); }
   });
 
-  it('50 MiB Slides 模板走外部二进制 mailbox，RPC frame 保持有界并清理精确目录', async () => {
+  it('50 MiB 插件二进制请求走外部二进制 mailbox，RPC frame 保持有界并清理精确目录', async () => {
     temporaryRoot = await mkdtemp(path.join(os.tmpdir(), 'linnya-renderer-mailbox-'));
     const pair = createPair(temporaryRoot, registry => {
       registry.handle('plugin:invoke', request => {
@@ -135,7 +135,7 @@ describe('Backend Renderer request RPC', () => {
       pair.gateway.invoke('plugin:invoke', [
         {
           pluginId: 'slides',
-          channel: 'slides:template-import',
+          channel: 'slides:binary-upload',
           payload: { buffer: bytes },
         },
       ])
