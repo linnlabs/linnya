@@ -105,10 +105,14 @@ loader。无论成功失败都会整体清理临时 root，因此本机旧 artif
    policy。
 5. 含 renderer entry 时确认 peer range、manifest range 和生成的
    `latest.json.rendererUi` 一致，且当前 Host 满足。
-6. 构建插件并生成 artifact。
-7. 确认外置 content BOM 可重算且不含本机绝对路径；它是内容清单，不替代 NOTICE/许可证归因。
-8. dry-run 上传 → 真上传 → 跑 R2 smoke。
-9. 确认前端插件详情页能看到新版本与更新说明。
+6. 对照上一个主应用发布版本以来新增的 Host 模块（`@plugin/renderer/*`、`@plugin/backend/*`）、
+   已有模块新增导出与 Vue 宿主白名单，核对并同步上调 `plugin.json` 的 `compat.minApp`；
+   若插件依赖下一主应用版本才提供的 Host 能力，须与根 `package.json#version` 升版在同一提交中上调，
+   避免本地与 CI 加载时触发 `appVersion < minApp` 校验失败。
+7. 构建插件并生成 artifact。
+8. 确认外置 content BOM 可重算且不含本机绝对路径；它是内容清单，不替代 NOTICE/许可证归因。
+9. dry-run 上传 → 真上传 → 跑 R2 smoke。
+10. 确认前端插件详情页能看到新版本与更新说明。
 
 ## 新插件发布配置入口
 
