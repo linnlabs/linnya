@@ -221,7 +221,7 @@ describe('editing interaction + real submission queue', () => {
   it('保存屏障传播失败，禁止把未提交队列当成已保存', async () => {
     const w = createWorkflow();
     w.text.open(target); w.text.draft.value = 'A'; w.text.requestCommit();
-    const saving = expect(w.queue.flush()).rejects.toThrow('Cannot rewrite source');
+    const saving = expect(w.queue.flush()).rejects.toThrow('slides.manualEditing.error.validationTargetChanged');
     w.reject(0); await saving;
     expect(w.drafts.textDrafts[0]?.status).toBe('failed');
   });
@@ -284,6 +284,22 @@ describe('editing interaction + real submission queue', () => {
     w.failBuild(1, 'slides.environment.build_executor_busy');
     await flush();
     expect(w.store.errorMessage).toContain('build service');
+  });
+
+  it.each([
+    ['zh-CN', 'compose_ambiguous', '请让 AI 整理源码'],
+    ['en-US', 'compose_ambiguous', 'Ask AI to tidy up'],
+    ['en-US', 'operation_invalid', 'Select it again'],
+  ] as const)('校验失败按 %s 界面语言说明原因（%s），不显示后台原文', async (locale, code, expected) => {
+    registerMessageCatalogs(MANUAL_EDITING_MESSAGE_CATALOG);
+    useLocalizationStore().setCurrentLocale(locale);
+    const w = createWorkflow(useManualEditingLocalization().manualEditingMessage);
+    w.queue.enqueue(insert(textObject));
+    await nextTick();
+    w.reject(0, code);
+    await flush();
+    expect(w.store.errorMessage).toContain(expected);
+    expect(w.store.errorMessage).not.toContain('Cannot rewrite source');
   });
 
   it('非静态页面拒绝插入时，排在后面的真实文字草稿仍然阻止切稿', async () => {

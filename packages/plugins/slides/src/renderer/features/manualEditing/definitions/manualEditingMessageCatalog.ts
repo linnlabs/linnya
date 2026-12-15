@@ -23,6 +23,11 @@ export type ManualEditingMessageKey =
   | 'slides.manualEditing.error.buildImageUnavailable'
   | 'slides.manualEditing.error.buildEnvironmentUnavailable'
   | 'slides.manualEditing.error.buildFailed'
+  | 'slides.manualEditing.error.validationSourceStructure'
+  | 'slides.manualEditing.error.validationTargetChanged'
+  | 'slides.manualEditing.error.validationSourceTooLarge'
+  | 'slides.manualEditing.error.validationDocumentMissing'
+  | 'slides.manualEditing.error.validationHistoryEmpty'
   | 'slides.manualEditing.refreshPresentation'
   | 'slides.manualEditing.notice.dismiss'
   | 'slides.manualEditing.notice.nonStatic'
@@ -69,6 +74,11 @@ export const MANUAL_EDITING_MESSAGE_FALLBACKS = {
   'slides.manualEditing.error.buildImageUnavailable': '文稿里有图片无法读取，这次修改没有保存。',
   'slides.manualEditing.error.buildEnvironmentUnavailable': '编译服务暂时不可用，这次修改没有保存，请稍后再试。',
   'slides.manualEditing.error.buildFailed': '文稿重新编译失败，这次修改没有保存。',
+  'slides.manualEditing.error.validationSourceStructure': '这份文稿的源码结构暂时不支持手动修改，这次修改没有保存。请让 AI 整理源码后再试。',
+  'slides.manualEditing.error.validationTargetChanged': '目标对象已经变化或不支持这项修改，这次修改没有保存。请重新选择后再试。',
+  'slides.manualEditing.error.validationSourceTooLarge': '文稿源码超过大小上限，这次修改没有保存。请让 AI 精简源码。',
+  'slides.manualEditing.error.validationDocumentMissing': '找不到这份演示文稿，这次修改没有保存。',
+  'slides.manualEditing.error.validationHistoryEmpty': '当前没有可撤销或重做的修改。',
   'slides.manualEditing.refreshPresentation': '重试刷新',
   'slides.manualEditing.notice.dismiss': '关闭提示',
   'slides.manualEditing.notice.nonStatic': '无法{action}。请让 AI 先将源码中的页面列表改为静态列表。',
@@ -110,6 +120,11 @@ const MANUAL_EDITING_EN_US_MESSAGES = {
   'slides.manualEditing.error.buildImageUnavailable': 'An image in this presentation cannot be read. This edit was not saved.',
   'slides.manualEditing.error.buildEnvironmentUnavailable': 'The build service is temporarily unavailable. This edit was not saved; try again shortly.',
   'slides.manualEditing.error.buildFailed': 'The presentation failed to rebuild. This edit was not saved.',
+  'slides.manualEditing.error.validationSourceStructure': 'The source code of this presentation does not support manual editing yet. This edit was not saved. Ask AI to tidy up the source code and try again.',
+  'slides.manualEditing.error.validationTargetChanged': 'The object has changed or does not support this edit. This edit was not saved. Select it again and retry.',
+  'slides.manualEditing.error.validationSourceTooLarge': 'The presentation source code exceeds the size limit. This edit was not saved. Ask AI to shorten the source code.',
+  'slides.manualEditing.error.validationDocumentMissing': 'This presentation could not be found. This edit was not saved.',
+  'slides.manualEditing.error.validationHistoryEmpty': 'There is nothing to undo or redo.',
   'slides.manualEditing.refreshPresentation': 'Retry refresh',
   'slides.manualEditing.notice.dismiss': 'Dismiss',
   'slides.manualEditing.notice.nonStatic': 'Cannot {action}. Ask AI to make the slide list static in the source code first.',
