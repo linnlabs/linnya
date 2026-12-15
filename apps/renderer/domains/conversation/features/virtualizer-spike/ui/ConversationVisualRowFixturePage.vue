@@ -26,7 +26,6 @@
         {{ result.label }}: {{ result.detail }}
       </span>
       <span>{{ rows.length }} rows / {{ measurementSnapshot }} measurements</span>
-      <span>{{ lastTransfer }}</span>
       <span>{{ lastInteraction }}</span>
     </section>
 
@@ -57,16 +56,6 @@
         </div>
       </div>
     </div>
-    <ConversationAnswerRenderHost
-      ref="baselineAnswerHostRef"
-      :answers="transferBaselineAnswers"
-      :width-px="680"
-    />
-    <ConversationAnswerRenderHost
-      ref="answerRenderHostRef"
-      :answers="activeTransferAnswers"
-      :width-px="680"
-    />
   </main>
 </template>
 
@@ -74,10 +63,6 @@
 import { provide, ref } from 'vue';
 import { useConversationVisualRowFixture } from '../orchestration/useConversationVisualRowFixture';
 import ConversationVisualRowCanvasItem from './ConversationVisualRowCanvasItem.vue';
-import ConversationAnswerRenderHost from '../../../ui/tools/knowledge/clipboard/ui/ConversationAnswerRenderHost.vue';
-import { useRenderedAnswerTransferHost } from '../../../ui/tools/knowledge/clipboard/orchestration/useRenderedAnswerTransferHost';
-import type { RenderedAnswerHostExposed } from '../../../ui/tools/knowledge/clipboard/orchestration/useRenderedAnswerTransferHost';
-import { RENDERED_ANSWER_TRANSFER_PORT_KEY } from '../../../ui/tools/knowledge/clipboard/definitions/renderedAnswerTransfer';
 import { CONVERSATION_RENDER_SCOPE_KEY } from '../../../definitions/conversationRenderScope';
 import { MESSAGE_ENTRY_ANIMATION_PORT_KEY } from '../../../definitions/messageEntryAnimation';
 import { SUBRUN_DETAIL_NAVIGATION_PORT_KEY } from '../../subrun-detail/navigation';
@@ -88,32 +73,20 @@ provide(CONVERSATION_RENDER_SCOPE_KEY, { conversationId: 'visual-row-fixture' })
 provide(MESSAGE_ENTRY_ANIMATION_PORT_KEY, { isPending: () => false, consume: () => {} });
 
 const scrollerRef = ref<globalThis.HTMLElement | null>(null);
-const baselineAnswerHostRef = ref<RenderedAnswerHostExposed | null>(null);
-const {
-  activeAnswers: activeTransferAnswers,
-  hostRef: answerRenderHostRef,
-  port: renderedAnswerTransferPort,
-} = useRenderedAnswerTransferHost();
-provide(RENDERED_ANSWER_TRANSFER_PORT_KEY, renderedAnswerTransferPort);
 const {
   gateReport,
   lastInteraction,
-  lastTransfer,
   measureElement,
   measurementSnapshot,
   messages,
   rows,
   runGates,
-  saveTurn,
   copyTurn,
+  saveTurn,
   recordInteraction,
   totalSize,
-  transferBaselineAnswers,
   virtualRows,
-} = useConversationVisualRowFixture(scrollerRef, {
-  baselineAnswerHostRef,
-  renderedAnswerTransferPort,
-});
+} = useConversationVisualRowFixture(scrollerRef);
 // 夹具保留父卡画布，详情入口只记录正式导航请求。
 provide(SUBRUN_DETAIL_NAVIGATION_PORT_KEY, {
   open: scope => { lastInteraction.value = `open subrun: ${scope.subrunId}`; },
