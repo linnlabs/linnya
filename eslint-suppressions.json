@@ -279,9 +279,6 @@
     }
   },
   "apps/renderer/domains/editor/extensions/clipboard/markdown/InlineMarkdownInputRules.js": {
-    "no-unused-vars": {
-      "count": 2
-    },
     "no-useless-escape": {
       "count": 3
     }

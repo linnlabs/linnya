@@ -9,22 +9,6 @@ export const InlineMarkdownInputRules = Extension.create({
 
   addInputRules() {
     return [
-      // ULTRA-SIMPLE TEST RULE (放在最前面)
-      {
-        find: /^xx\s$/, // 匹配 "xx" 后面跟一个空格
-        handler: ({ state, range, match }) => {
-          if (!isValidInputRuleRange(state, range)) return null;
-          const { tr, schema } = state;
-          // 删除 "xx "
-          tr.delete(range.from, range.to);
-          // 插入 "TEST"
-          tr.insertText('TEST', range.from);
-          // 更新光标位置
-          const pos = range.from + 'TEST'.length;
-          tr.setSelection(TextSelection.create(tr.doc, pos));
-          return tr;
-        }
-      },
       // 优先匹配加粗+斜体组合 (***文本***)
       {
         find: /(\*{3})([^\*]+)(\*{3})$/,
