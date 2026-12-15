@@ -83,6 +83,10 @@ beforeEach(() => {
         component: defineComponent({ setup() { genericCardMounted = true; return () => h('div', 'Generic custom card'); } }),
         presentation: () => ({ data: {} }),
       },
+      titled_tool: {
+        component: defineComponent({ setup: () => () => h('div') }),
+        presentation: () => ({ data: {}, title: { text: { key: 'test.titled-tool', fallback: '阅读 潮位记录' } } }),
+      },
     },
   });
   useEnabledPluginsStore().seedFromRegisteredRendererPlugins();
@@ -145,6 +149,13 @@ describe('research tool errors through the real message shell', () => {
     await settle();
     expect(host.querySelector('.tool-error-card')?.textContent).toContain(reason);
     expect(genericCardMounted).toBe(false);
+  });
+
+  it('names a failed registered tool by its own title instead of the internal tool name', async () => {
+    const host = await mount(failedMessage('titled_tool'));
+    const name = host.querySelector('.tool-card__name')?.textContent;
+    expect(name).toContain('阅读 潮位记录');
+    expect(name).not.toContain('titled_tool');
   });
 
   it('keeps the ordinary actionable error directly visible and delegates its existing repair action', async () => {

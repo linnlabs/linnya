@@ -30,7 +30,9 @@
     <div class="tool-card__header" @click="toggleErrorCollapse">
       <div class="tool-card__title">
         <span class="tool-card__name">
-          {{ retainErrorPresentation ? registryTitleText : conversationMessage('conversation.tool.error.title', { toolName }) }}
+          {{ retainErrorPresentation
+            ? registryTitleText
+            : conversationMessage('conversation.tool.error.title', { toolName: registryTitleText ?? toolName }) }}
         </span>
       </div>
       <div class="header-controls">
