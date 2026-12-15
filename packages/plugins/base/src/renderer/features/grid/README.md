@@ -22,7 +22,7 @@
 | [`functions/columnFormat.ts`](./functions/columnFormat.ts) | 列显示设置按类型取键（键表是共享的 `BASE_COLUMN_FORMAT_KEYS`，撤回快照只含本类型认的键）、编辑列对话框的格式草稿与改动判断 |
 | [`orchestration/`](./orchestration) | 按职责拆分的编排模块：滚动与窗口（`useGridViewportScroll`、`useRowWindowController`、`measureRuntimeScrollCap`）、列布局（`useGridColumnLayout`）、选区与键盘（`useGridSelectionAndKeyboard`）、就地编辑与异常/冲突恢复（`useGridEditController`）、跨窗口复制（`useGridCopyController`）、粘贴与填充（`useGridPasteAndFill`，组合成批写入与问题格 `useGridBatchWriter`、超出表底先确认再追加行 `useGridPasteAppend`、填充柄 `useGridFillHandle`）、列/行交互操作（`useGridStructureOps`）、列头菜单（`useGridColumnMenu`，组合列变更写入通道 `useGridColumnMutations`、格式与显示方式提交 `useGridColumnFormatCommit`、编辑列对话框 `useGridColumnEditDialog`）以及薄入口组合器 `useGridRuntime` |
 | [`ui/`](./ui) | 组合各网格视图的 `BaseGrid.vue`、`BaseGridHeader.vue`、`BaseGridStatusBanners.vue`、`BaseGridCellDisplay.vue`、`BaseGridCellEditor.vue`（`layout="in-flow"` 供记录详情原位编辑）、`BaseGridEditorPopover.vue`（网格与详情共用的浮层编辑表面）、`BaseGridFloatingEditor.vue`（网格格子锚定与滚出视口处理）、`BaseGridRowMenu.vue`（网格行菜单与详情“更多”共用）、`ui/editors/`、`BaseGridColumnMenu.vue` 与 `BaseGridColumnDialogs.vue` |
-| [`styles/`](./styles) | `baseGrid.css`、`baseGridCells.css` 与 `baseGridColumnMenu.css`，全部消费 `@linnya/renderer-ui` 语义与刻度令牌 |
+| [`styles/`](./styles) | 入口 `baseGrid.css` 按固定先后引入各分块：骨架 `baseGridLayout.css`、格内编辑 `baseGridEditor.css`、列头 `baseGridHeader.css`、行首控制 `baseGridRowControls.css`、底部统计 `baseGridSummary.css`、对话框内容 `baseGridDialogs.css`，以及格子、列菜单、工具条、生成与任务各自的样式；同等权重的规则靠先后生效，调整引入顺序前先核对覆盖关系。全部消费 `@linnya/renderer-ui` 语义与刻度令牌 |
 
 ## 关键不变量
 
