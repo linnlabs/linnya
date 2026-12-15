@@ -96,7 +96,34 @@ describe('Workspace Markdown 与生产 Editor schema conformance', () => {
 
     expect(editorSchema.marks.underline).toBeUndefined()
     expect(Object.keys(editorSchema.marks.link.spec.attrs ?? {})).toEqual(['href', 'title'])
+    expect(editorSchema.marks.code.spec.excludes).toBe(workspaceMarkdownSchemaLite.marks.code.spec.excludes)
     expect(extensionNames).not.toContain('listKeymap')
+  })
+
+  it('行内代码与链接、强调和修订标记的组合在持久化 schema 与生产 Editor 中一致', () => {
+    const editorSchema = createProductionEditorSchema()
+    const docJson = convertBlockEventsToDocJson([
+      {
+        block_type: 'ParagraphBlock',
+        structured_content: [
+          {
+            type: 'text',
+            text: 'fn()',
+            marks: [
+              { type: 'link', attrs: { href: 'https://example.com' } },
+              { type: 'bold' },
+              { type: 'code' },
+            ],
+          },
+        ],
+      },
+    ])
+    if (!docJson) throw new Error('后端未生成 code+link+bold fixture')
+
+    const parsed = parseEditorDocumentJson(docJson, editorSchema)
+    const textNode = parsed.firstChild?.firstChild?.firstChild
+    expect(textNode?.text).toBe('fn()')
+    expect(textNode?.marks.map(mark => mark.type.name)).toEqual(['bold', 'code', 'link'])
   })
 
   it('后端生成的 Link 文档可被生产 Editor schema 严格解析', () => {

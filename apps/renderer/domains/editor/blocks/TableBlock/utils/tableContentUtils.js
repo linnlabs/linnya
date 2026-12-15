@@ -22,6 +22,7 @@
  * - 导航相关工具：tableNavigationUtils.js
  */
 
+import { escapePipeTableCell } from '@linnya/markdown-domain/editing';
 import { getCellOffsetAtLogicalPosition, getTableMap } from '../position/tableMapUtils';
 import { findCellAndTableInfoFromResolvedPos } from '../position/tableSelectionUtils';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
@@ -529,8 +530,8 @@ function formatAsMarkdown(data) {
   // 添加数据行
   for (let i = 0; i < data.length; i++) {
     const row = data[i];
-    // 确保每个单元格都有值，避免表格错位
-    const cells = row.map(cell => cell || '');
+    // 确保每个单元格单行且竖线已按 GFM 转义，避免破坏列结构
+    const cells = row.map(cell => escapePipeTableCell(String(cell || '').replace(/\r\n?|\n/g, ' ')));
     rows.push(`| ${cells.join(' | ')} |`);
     
     // 第一行后添加分隔行

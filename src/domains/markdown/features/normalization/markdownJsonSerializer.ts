@@ -23,6 +23,11 @@ import {
   encodeMarkdownEmptyBlockAnnotationAnchorComment,
   encodeMarkdownAnnotationComment,
 } from '@app/schemas';
+import {
+  getMarkdownInlineMarkPriority,
+  type MarkdownSyntaxMarkName,
+} from '../../shared/functions/markdownMarkPriority';
+import { escapePipeTableCell } from '../../shared/functions/pipeTableRow';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -163,25 +168,35 @@ function escapeLinkHref(href: string): string {
   return href.replace(/([()])/g, '\\$1');
 }
 
-type MarkWrapper = { open: string; close: string; priority: number; expelWhitespace?: boolean };
+type MarkWrapper = {
+  type: MarkdownSyntaxMarkName;
+  open: string;
+  close: string;
+  priority: number;
+  expelWhitespace?: boolean;
+};
 
 function getMarkWrapper(mark: JsonMark): MarkWrapper | null {
   const type = typeof mark.type === 'string' ? mark.type : null;
   if (!type) return null;
+  const priority = getMarkdownInlineMarkPriority(type);
+  if (priority === null) return null;
 
-  // 约定：link 应该是“最外层”包裹，使得 [**bold**](url) 成立
+  // 优先级与前端序列化器共用：链接最外、强调居中、行内代码最内，避免反引号吞掉外层语法。
   if (type === 'link') {
     const attrs = isRecord(mark.attrs) ? (mark.attrs as JsonRecord) : {};
     const href = getStringAttr(attrs, 'href');
     if (!href || href.trim().length === 0) return null;
     const safeHref = escapeLinkHref(href);
-    return { open: '[', close: `](${safeHref})`, priority: 0 };
+    const title = getStringAttr(attrs, 'title');
+    const titlePart = title && title.length > 0 ? ` "${title.replace(/"/g, '\\"')}"` : '';
+    return { type: 'link', open: '[', close: `](${safeHref}${titlePart})`, priority };
   }
 
-  if (type === 'code') return { open: '`', close: '`', priority: 10 };
-  if (type === 'bold') return { open: '**', close: '**', priority: 20, expelWhitespace: true };
-  if (type === 'italic') return { open: '*', close: '*', priority: 30, expelWhitespace: true };
-  if (type === 'strike') return { open: '~~', close: '~~', priority: 40, expelWhitespace: true };
+  if (type === 'bold') return { type: 'bold', open: '**', close: '**', priority, expelWhitespace: true };
+  if (type === 'italic') return { type: 'italic', open: '*', close: '*', priority, expelWhitespace: true };
+  if (type === 'strike') return { type: 'strike', open: '~~', close: '~~', priority, expelWhitespace: true };
+  if (type === 'code') return { type: 'code', open: '`', close: '`', priority };
 
   // 其他 marks（例如 textColor/highlight/underline）暂不导出为 Markdown 语法：
   // - 这是导出能力的缺失，而不是“猜测性修复”；
@@ -251,7 +266,7 @@ function renderInlineSegments(segments: readonly InlineSegment[], depth = 0): st
       end += 1;
     }
     const content = renderInlineSegments(segments.slice(index, end), depth + 1);
-    if (wrapper.priority === 10) {
+    if (wrapper.type === 'code') {
       // code span 中反斜杠不是转义：用更长 delimiter，避免改写字面代码。
       const longest = (content.match(/`+/g) ?? []).reduce((length, run) => Math.max(length, run.length), 0);
       const fence = '`'.repeat(longest + 1);
@@ -376,7 +391,7 @@ function serializeTable(
         .trim();
 
       // | 必须转义，否则会破坏表格结构
-      cells.push(cellText.replace(/\|/g, '\\|'));
+      cells.push(escapePipeTableCell(cellText));
     }
 
     if (cells.length > 0) rows.push(cells);

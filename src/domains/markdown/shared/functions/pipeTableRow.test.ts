@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasUnescapedPipe, splitPipeTableRow } from './pipeTableRow';
+import { escapePipeTableCell, hasUnescapedPipe, splitPipeTableRow } from './pipeTableRow';
 
 describe('pipeTableRow', () => {
   it('unescapes \\| inside plain text and inline code without splitting columns', () => {
@@ -35,5 +35,12 @@ describe('pipeTableRow', () => {
     expect(hasUnescapedPipe('a\\|b | c')).toBe(true);
     expect(hasUnescapedPipe('a \\| b')).toBe(false);
     expect(hasUnescapedPipe('\\|')).toBe(false);
+  });
+
+  it('escapes pipes in table cell content so splitPipeTableRow restores original cells', () => {
+    const cells = ['a|b', '$|x|$', '$\\|x\\|$', '[Q1 | Q2](workspace:/q1.md)'];
+    const row = `| ${cells.map(escapePipeTableCell).join(' | ')} |`;
+    expect(row).toBe('| a\\|b | $\\|x\\|$ | $\\\\|x\\\\|$ | [Q1 \\| Q2](workspace:/q1.md) |');
+    expect(splitPipeTableRow(row)).toEqual(cells);
   });
 });

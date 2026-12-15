@@ -9,6 +9,11 @@ import {
   encodeMarkdownEmptyBlockAnnotationAnchorComment,
   encodeMarkdownAnnotationComment,
 } from '@app/schemas'
+import {
+  compareMarkdownInlineMarkPriority,
+  escapePipeTableCell,
+  getMarkdownInlineMarkPriority,
+} from '@linnya/markdown-domain/editing'
 
 // 类型定义
 type NodeSerializer = (state: MarkdownSerializerState, node: ProsemirrorNode, parent: ProsemirrorNode, index: number) => void
@@ -48,6 +53,214 @@ type MarkdownSerializerStateLike = MarkdownSerializerState & {
   nodes?: Record<string, unknown>
 }
 
+type MarkdownSerializerStateConstructor = new (
+  nodes: { [key: string]: NodeSerializer },
+  marks: { [key: string]: MarkSerializer },
+  options: Record<string, unknown>,
+) => MarkdownSerializerState & {
+  out: string
+  atBlockStart: boolean
+  marks: { [key: string]: MarkSerializer }
+  nodes: Record<string, unknown>
+  getMark(name: string): MarkSerializer
+}
+
+const BaseMarkdownSerializerState =
+  MarkdownSerializerState as unknown as MarkdownSerializerStateConstructor
+
+function sameMarkSequence(
+  left: readonly ProseMirrorMark[],
+  right: readonly ProseMirrorMark[],
+): boolean {
+  if (left.length !== right.length) return false
+  for (let i = 0; i < left.length; i += 1) {
+    if (!left[i].eq(right[i])) return false
+  }
+  return true
+}
+
+/**
+ * 覆写 prosemirror-markdown 的 renderInline：
+ * - 不修改 ProseMirror schema 的 mark 注册顺序，改为在序列化阶段按共享 Markdown 语法优先级重排
+ *   （链接最外，粗体/斜体/删除线居中，行内代码最内）；
+ * - 过滤修订、颜色、高亮这类不产出 Markdown 语法的透传 mark，并合并因此相邻同构的文本节点，
+ *   避免透传 mark 切裂反引号或阻断行内代码的 noEsc 路径。
+ */
+class OrderedMarkMarkdownSerializerState extends BaseMarkdownSerializerState {
+  private orderSyntaxMarks(rawMarks: readonly ProseMirrorMark[]): ProseMirrorMark[] {
+    const syntaxMarks: ProseMirrorMark[] = []
+    for (const mark of rawMarks) {
+      // 保留 prosemirror-markdown 对未注册 mark 的严格报错行为。
+      this.getMark(mark.type.name)
+      if (getMarkdownInlineMarkPriority(mark.type.name) !== null) {
+        syntaxMarks.push(mark)
+      }
+    }
+    syntaxMarks.sort((left, right) =>
+      compareMarkdownInlineMarkPriority(left.type.name, right.type.name),
+    )
+    return syntaxMarks
+  }
+
+  override renderInline(parent: ProsemirrorNode, fromBlockStart = true): void {
+    this.atBlockStart = fromBlockStart
+    const entries: Array<{ node: ProsemirrorNode; marks: ProseMirrorMark[] }> = []
+    parent.forEach(child => {
+      const effectiveMarks = this.orderSyntaxMarks(child.marks)
+      const previous = entries[entries.length - 1]
+      if (
+        previous &&
+        previous.node.isText &&
+        child.isText &&
+        previous.node.text !== undefined &&
+        child.text !== undefined &&
+        sameMarkSequence(previous.marks, effectiveMarks)
+      ) {
+        previous.node = previous.node.type.schema.text(
+          previous.node.text + child.text,
+          previous.node.marks,
+        )
+        return
+      }
+      entries.push({ node: child, marks: effectiveMarks })
+    })
+
+    const normalizedParent = parent.copy(Fragment.fromArray(entries.map(entry => entry.node)))
+    const active: ProseMirrorMark[] = []
+    let trailing = ''
+
+    const progress = (
+      entry: { node: ProsemirrorNode; marks: ProseMirrorMark[] } | null,
+      index: number,
+    ): void => {
+      let node: ProsemirrorNode | null = entry ? entry.node : null
+      let marks: ProseMirrorMark[] = entry ? entry.marks.slice() : []
+
+      if (node && node.type.name === this.options.hardBreakNodeName) {
+        marks = marks.filter(mark => {
+          if (index + 1 === entries.length) return false
+          const next = entries[index + 1]
+          return mark.isInSet(next.marks) && (!next.node.isText || /\S/.test(next.node.text ?? ''))
+        })
+      }
+
+      let leading = trailing
+      trailing = ''
+
+      const hasCodeSpan =
+        marks.length > 0 && this.getMark(marks[marks.length - 1].type.name).escape === false
+
+      // 行内代码中的首尾空格是字面代码内容，不能被外层粗体/斜体挤到反引号之外。
+      if (
+        node &&
+        node.isText &&
+        node.text &&
+        !hasCodeSpan &&
+        marks.some(mark => {
+          const info = this.getMark(mark.type.name)
+          return Boolean(info?.expelEnclosingWhitespace) && !mark.isInSet(active)
+        })
+      ) {
+        const match = /^(\s*)(.*)$/m.exec(node.text)
+        if (match && match[1]) {
+          leading += match[1]
+          node = match[2] ? node.type.schema.text(match[2], node.marks) : null
+          if (!node) marks = active.slice()
+        }
+      }
+
+      if (
+        node &&
+        node.isText &&
+        node.text &&
+        !hasCodeSpan &&
+        marks.some(mark => {
+          const info = this.getMark(mark.type.name)
+          const nextMarks = index + 1 < entries.length ? entries[index + 1].marks : []
+          return Boolean(info?.expelEnclosingWhitespace) && !mark.isInSet(nextMarks)
+        })
+      ) {
+        const match = /^(.*?)(\s*)$/m.exec(node.text)
+        if (match && match[2]) {
+          trailing = match[2]
+          node = match[1] ? node.type.schema.text(match[1], node.marks) : null
+          if (!node) marks = active.slice()
+        }
+      }
+
+      const inner = marks.length > 0 ? marks[marks.length - 1] : null
+      const noEsc = Boolean(inner && this.getMark(inner.type.name).escape === false)
+      const len = marks.length - (noEsc ? 1 : 0)
+
+      outer: for (let i = 0; i < len; i += 1) {
+        const mark = marks[i]
+        if (!this.getMark(mark.type.name).mixable) break
+        for (let j = 0; j < active.length; j += 1) {
+          const other = active[j]
+          if (!this.getMark(other.type.name).mixable) break
+          if (mark.eq(other)) {
+            if (i > j) {
+              marks = marks
+                .slice(0, j)
+                .concat(mark)
+                .concat(marks.slice(j, i))
+                .concat(marks.slice(i + 1, len))
+            } else if (j > i) {
+              marks = marks
+                .slice(0, i)
+                .concat(marks.slice(i + 1, j))
+                .concat(mark)
+                .concat(marks.slice(j, len))
+            }
+            continue outer
+          }
+        }
+      }
+
+      let keep = 0
+      while (keep < Math.min(active.length, len) && marks[keep].eq(active[keep])) {
+        keep += 1
+      }
+      while (keep < active.length) {
+        const popped = active.pop()
+        if (popped) {
+          this.text(this.markString(popped, false, normalizedParent, index), false)
+        }
+      }
+
+      if (leading) this.text(leading)
+
+      if (node) {
+        while (active.length < len) {
+          const add = marks[active.length]
+          active.push(add)
+          this.text(this.markString(add, true, normalizedParent, index), false)
+          this.atBlockStart = false
+        }
+        if (noEsc && inner && node.isText) {
+          this.text(
+            this.markString(inner, true, normalizedParent, index) +
+              (node.text ?? '') +
+              this.markString(inner, false, normalizedParent, index + 1),
+            false,
+          )
+        } else {
+          this.render(node, normalizedParent, index)
+        }
+        this.atBlockStart = false
+      }
+
+      if (node?.isText && node.nodeSize > 0) {
+        this.atBlockStart = false
+      }
+    }
+
+    entries.forEach((entry, index) => progress(entry, index))
+    progress(null, entries.length)
+    this.atBlockStart = false
+  }
+}
+
 function getLineBreakStyle(state: MarkdownSerializerState): LineBreakStyle | undefined {
   const s = state as unknown as MarkdownSerializerStateLike
   return s.options?.lineBreakStyle
@@ -59,16 +272,8 @@ function shouldEscapeText(state: MarkdownSerializerState, node: ProsemirrorNode)
   return s.options?.escapeSpecialChars !== false && !hasInlineCodeMark(node)
 }
 
-/** 竖线在单元格里是列分隔符，行内代码和不转义模式下也必须写成 \|，否则这一行会多出一列。 */
-function escapeCellPipes(text: string): string {
-  return text.replace(/\|/g, '\\|')
-}
-
-/**
- * 单元格只能占一行，文字里的换行先压成空格。
- * prosemirror-markdown 遇到最内层的行内代码会直接拼出反引号和原文，不经过 text 序列化，所以它的竖线要在这里处理。
- */
-function prepareCellContent(cell: ProsemirrorNode): ProsemirrorNode {
+/** 单元格只能占一行，先压平文本节点中的换行，确保外层标记的空白收敛规则不跨行失配。 */
+function flattenCellTextNewlines(cell: ProsemirrorNode): ProsemirrorNode {
   const children: ProsemirrorNode[] = []
   cell.forEach(child => {
     if (!child.isText || !child.text) {
@@ -76,15 +281,9 @@ function prepareCellContent(cell: ProsemirrorNode): ProsemirrorNode {
       return
     }
     const flattened = child.text.replace(/\r\n?|\n/g, ' ')
-    const text = isInnermostInlineCodeNode(child) ? escapeCellPipes(flattened) : flattened
-    children.push(text === child.text ? child : cell.type.schema.text(text, child.marks))
+    children.push(flattened === child.text ? child : cell.type.schema.text(flattened, child.marks))
   })
   return cell.copy(Fragment.fromArray(children))
-}
-
-function getNodesBag(state: MarkdownSerializerState): Record<string, unknown> {
-  const s = state as unknown as MarkdownSerializerStateLike
-  return s.nodes ?? {}
 }
 
 export interface MarkdownSerializerLabels {
@@ -130,44 +329,17 @@ function hasInlineCodeMark(node: ProsemirrorNode): boolean {
   return node.marks.some(mark => mark.type.name === 'code')
 }
 
-function isInnermostInlineCodeNode(node: ProsemirrorNode): boolean {
-  const lastMark = node.marks[node.marks.length - 1]
-  return node.isText && lastMark?.type.name === 'code'
-}
-
 /**
- * 为当前行内代码段计算 CommonMark 安全反引号围栏与首尾空格填充。
- *
- * - 当 `code` 是最内层 mark 时，prosemirror-markdown 逐节点触发 open/close，直接读取该节点文本；
- * - 当 `code` 外还叠有 revisionMark 等透传 mark 时，跨相邻同组节点连续打开/关闭，需要汇总整段文本，
- *   确保 open 与 close 算出相同长度的反引号围栏。
+ * 读取当前行内代码段全文以计算 CommonMark 安全反引号围栏与首尾空格填充。
+ * `OrderedMarkMarkdownSerializerState.renderInline` 已过滤透传 mark 并合并相邻同构文本节点，
+ * 因此当前节点即完整的代码段正文。
  */
 function readInlineCodeSpanContent(parent: ProsemirrorNode, index: number, side: 'open' | 'close'): string {
   const anchorIndex = side === 'open' ? index : index - 1
   if (anchorIndex < 0 || anchorIndex >= parent.childCount) return ''
   const anchor = parent.child(anchorIndex)
   if (!hasInlineCodeMark(anchor)) return ''
-  if (isInnermostInlineCodeNode(anchor)) {
-    return anchor.text ?? ''
-  }
-
-  let start = anchorIndex
-  while (start > 0) {
-    const prev = parent.child(start - 1)
-    if (!hasInlineCodeMark(prev) || isInnermostInlineCodeNode(prev)) break
-    start -= 1
-  }
-  let end = anchorIndex
-  while (end + 1 < parent.childCount) {
-    const next = parent.child(end + 1)
-    if (!hasInlineCodeMark(next) || isInnermostInlineCodeNode(next)) break
-    end += 1
-  }
-  let combined = ''
-  for (let i = start; i <= end; i += 1) {
-    combined += parent.child(i).text ?? ''
-  }
-  return combined
+  return anchor.text ?? ''
 }
 
 function computeInlineCodeDelimiter(content: string, side: 'open' | 'close'): string {
@@ -374,29 +546,26 @@ const nodes: { [key: string]: NodeSerializer } = {
     state.renderContent(node)
   },
   tableCellContentBlock(state, node) {
-    // 这里需要临时替换 text 和 hardBreak 的序列化，避免表格单元格中出现换行。
-    // 注意：state.nodes 在运行时存在，但类型未暴露，因此通过 getNodesBag 安全访问。
-    const nodesBag = getNodesBag(state)
-    const originalTextSerializer = nodesBag['text']
-    const originalHardBreakSerializer = nodesBag['hardBreak']
-
-    nodesBag['text'] = (currentState: MarkdownSerializerState, textNode: ProsemirrorNode) => {
-      if (!textNode.text) return
-      const text = shouldEscapeText(currentState, textNode) ? currentState.esc(textNode.text) : textNode.text
-      currentState.text(escapeCellPipes(text), false)
+    // 单元格内所有行内节点（普通文字、行内代码、链接地址/标题、行内公式、文档引用、引用标记等）
+    // 都可能写出字面 `|` 或换行；在独立子状态中序列化整格后再统一压平换行并转义 `|`，
+    // 与后端 markdownJsonSerializer 保持同一条 GFM 单元格规则，且不原地修改外层 state.nodes。
+    const stateLike = state as unknown as OrderedMarkMarkdownSerializerState
+    const cellNodes: { [key: string]: NodeSerializer } = {
+      ...(stateLike.nodes as { [key: string]: NodeSerializer }),
+      hardBreak: (currentState: MarkdownSerializerState) => {
+        // 在表格中，将 hardBreak 序列化为 <br> 标签
+        currentState.write('<br>')
+      },
     }
-
-    nodesBag['hardBreak'] = (currentState: MarkdownSerializerState, _node: ProsemirrorNode) => {
-      // 在表格中，将 hardBreak 序列化为 <br> 标签
-      currentState.write('<br>')
-    }
-
+    const cellState = new OrderedMarkMarkdownSerializerState(
+      cellNodes,
+      stateLike.marks,
+      { ...(stateLike.options ?? {}) },
+    )
     // 单元格不是块的开头，“- ”“1. ”在这里没有列表含义，不按行首规则转义。
-    state.renderInline(prepareCellContent(node), false)
-
-    // Restore the original serializers to not affect other parts of the document.
-    nodesBag['text'] = originalTextSerializer
-    nodesBag['hardBreak'] = originalHardBreakSerializer
+    cellState.renderInline(flattenCellTextNewlines(node), false)
+    const flattened = cellState.out.replace(/\r\n?|\n/g, ' ')
+    state.write(escapePipeTableCell(flattened))
   },
   bibliographyBlock(state, node) {
     /**
@@ -579,19 +748,19 @@ export function createMarkdownSerializer(settings: MarkdownExportSettings = {}) 
     if (node.text) state.text(node.text, shouldEscapeText(state, node))
   }
 
-  const serializer = new MarkdownSerializer(customNodes, marks, { escapeExtraCharacters: LITERAL_HTML_PATTERN })
+  const serializerOptions = { escapeExtraCharacters: LITERAL_HTML_PATTERN }
+  const serializer = new MarkdownSerializer(customNodes, marks, serializerOptions)
 
-  // 包装 serialize 方法以应用最终处理
-  const originalSerialize = serializer.serialize.bind(serializer)
   serializer.serialize = function (content: ProsemirrorNode, options?: unknown) {
-    // 将 markdown-it 风格的 options 传递给 state
-    // 这使得我们可以在节点序列化函数中访问 lineBreakStyle
-    const stateOptions = { ...normalizeSerializeOptions(options), ...settings }
-
-    // @ts-expect-error - ProseMirror-markdown 的类型定义未暴露自定义 state options
-    const result = originalSerialize(content, stateOptions)
-
-    return result
+    // 使用自定义 State 子类按共享 Markdown 语法优先级序列化 marks，并传入 lineBreakStyle 等选项。
+    const stateOptions = {
+      ...serializerOptions,
+      ...normalizeSerializeOptions(options),
+      ...settings,
+    }
+    const state = new OrderedMarkMarkdownSerializerState(customNodes, marks, stateOptions)
+    state.renderContent(content)
+    return state.out
   }
 
   return serializer

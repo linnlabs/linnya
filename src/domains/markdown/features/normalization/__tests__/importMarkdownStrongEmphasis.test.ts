@@ -108,11 +108,11 @@ describe('真实 Markdown 导入的 strong 语义', () => {
       expected: [{ type: 'text', text: 'x', marks: [{ type: 'bold' }, { type: 'italic' }] }],
     },
     {
-      name: '行内代码遵守既有 code 排斥 bold 合同且不结束外层粗体',
+      name: '行内代码保留外层粗体且不结束外层粗体',
       markdown: '**a`x`b**',
       expected: [
         { type: 'text', text: 'a', marks: [{ type: 'bold' }] },
-        { type: 'text', text: 'x', marks: [{ type: 'code' }] },
+        { type: 'text', text: 'x', marks: [{ type: 'bold' }, { type: 'code' }] },
         { type: 'text', text: 'b', marks: [{ type: 'bold' }] },
       ],
     },

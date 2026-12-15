@@ -356,4 +356,249 @@ describe('markdownSerializer', () => {
 
     expect(readRows(parsedDoc)).toEqual(readRows(doc));
   });
+
+  it('orders inline code innermost across export, re-import, and re-export without changing schema mark order', async () => {
+    const { bold, italic, strike, code, link, revisionMark } = workspaceMarkdownSchemaLite.marks;
+    const { doc, rootBlock, baseBlock, table, tableRow, tableHeader, tableCell, tableCellContentBlock } =
+      workspaceMarkdownSchemaLite.nodes;
+    const href = 'https://example.com/docs';
+    const linkMark = link.create({ href });
+    const titledLinkMark = link.create({ href, title: '参考' });
+    const codeMark = code.create();
+    const boldMark = bold.create();
+    const italicMark = italic.create();
+    const strikeMark = strike.create();
+    const revMark = revisionMark.create({ revisionId: 'rev-1', changeType: 'insert', source: 'ai' });
+
+    const codeLinkText = workspaceMarkdownSchemaLite.text('fn()', [codeMark, linkMark]);
+    // 不改动 schema 的 mark 注册顺序：code 在 ProseMirror 节点里仍排在 link 之前。
+    expect(codeLinkText.marks.map(mark => mark.type.name)).toEqual(['code', 'link']);
+
+    const document = doc.createChecked(null, [
+      rootBlock.createChecked(
+        { id: 'r-code-link' },
+        baseBlock.createChecked({ id: 'b-code-link' }, [
+          codeLinkText,
+          workspaceMarkdownSchemaLite.text(' '),
+          workspaceMarkdownSchemaLite.text('api', [codeMark, titledLinkMark]),
+        ]),
+      ),
+      rootBlock.createChecked(
+        { id: 'r-code-emphasis' },
+        baseBlock.createChecked({ id: 'b-code-emphasis' }, [
+          workspaceMarkdownSchemaLite.text('boldCode', [boldMark, codeMark]),
+          workspaceMarkdownSchemaLite.text(' '),
+          workspaceMarkdownSchemaLite.text(' pad ', [boldMark, codeMark]),
+          workspaceMarkdownSchemaLite.text(' '),
+          workspaceMarkdownSchemaLite.text('italicCode', [italicMark, codeMark]),
+          workspaceMarkdownSchemaLite.text(' '),
+          workspaceMarkdownSchemaLite.text('strikeCode', [strikeMark, codeMark]),
+        ]),
+      ),
+      rootBlock.createChecked(
+        { id: 'r-code-link-bold' },
+        baseBlock.createChecked({ id: 'b-code-link-bold' }, [
+          workspaceMarkdownSchemaLite.text('both', [boldMark, codeMark, linkMark]),
+        ]),
+      ),
+      rootBlock.createChecked(
+        { id: 'r-code-revision' },
+        baseBlock.createChecked({ id: 'b-code-revision' }, [
+          workspaceMarkdownSchemaLite.text('foo', [codeMark]),
+          workspaceMarkdownSchemaLite.text('bar', [codeMark, revMark]),
+          workspaceMarkdownSchemaLite.text(' '),
+          workspaceMarkdownSchemaLite.text('revLink', [codeMark, linkMark, revMark]),
+        ]),
+      ),
+      rootBlock.createChecked(
+        { id: 'r-table-code-link' },
+        table.createChecked({ id: 't-code-link' }, [
+          tableRow.createChecked(null, [
+            tableHeader.createChecked(null, tableCellContentBlock.createChecked({ id: 'th-1' }, [
+              workspaceMarkdownSchemaLite.text('API'),
+            ])),
+            tableHeader.createChecked(null, tableCellContentBlock.createChecked({ id: 'th-2' }, [
+              workspaceMarkdownSchemaLite.text('Pipe'),
+            ])),
+          ]),
+          tableRow.createChecked(null, [
+            tableCell.createChecked(null, tableCellContentBlock.createChecked({ id: 'td-1' }, [
+              workspaceMarkdownSchemaLite.text('read()', [codeMark, linkMark]),
+            ])),
+            tableCell.createChecked(null, tableCellContentBlock.createChecked({ id: 'td-2' }, [
+              workspaceMarkdownSchemaLite.text('a|b', [boldMark, codeMark, linkMark]),
+            ])),
+          ]),
+        ]),
+      ),
+    ]);
+
+    const firstExport = createMarkdownSerializer().serialize(document);
+    expect(firstExport).toContain('[`fn()`](https://example.com/docs) [`api`](https://example.com/docs "参考")');
+    expect(firstExport).toContain('**`boldCode`** **`  pad  `** *`italicCode`* ~~`strikeCode`~~');
+    expect(firstExport).toContain('[**`both`**](https://example.com/docs)');
+    expect(firstExport).toContain('`foobar` [`revLink`](https://example.com/docs)');
+    expect(firstExport).toContain('| [`read()`](https://example.com/docs) | [**`a\\|b`**](https://example.com/docs) |');
+
+    const reimported = await importMarkdownToDocJson(firstExport);
+    if (!reimported.docJson) throw new Error('Missing reimported document');
+    const secondDoc = workspaceMarkdownSchemaLite.nodeFromJSON(reimported.docJson);
+    const secondExport = createMarkdownSerializer().serialize(secondDoc);
+    expect(secondExport).toBe(firstExport);
+  });
+
+  it('escapes pipes in table-cell inline math, links, document references, and citations and round-trips formulas', async () => {
+    const {
+      doc,
+      rootBlock,
+      table,
+      tableRow,
+      tableHeader,
+      tableCell,
+      tableCellContentBlock,
+      inlineLatex,
+      citationNode,
+    } = workspaceMarkdownSchemaLite.nodes;
+    const linkMark = workspaceMarkdownSchemaLite.marks.link.create({
+      href: 'https://example.com/?a=1|2',
+      title: 'A | B',
+    });
+    const boldMark = workspaceMarkdownSchemaLite.marks.bold.create();
+
+    const document = doc.createChecked(null, [
+      rootBlock.createChecked(
+        { id: 'r-tbl-inline' },
+        table.createChecked({ id: 't-inline' }, [
+          tableRow.createChecked(null, [
+            tableHeader.createChecked(null, tableCellContentBlock.createChecked({ id: 'h-1' }, [
+              workspaceMarkdownSchemaLite.text('Formula'),
+            ])),
+            tableHeader.createChecked(null, tableCellContentBlock.createChecked({ id: 'h-2' }, [
+              workspaceMarkdownSchemaLite.text('Norm & Or'),
+            ])),
+            tableHeader.createChecked(null, tableCellContentBlock.createChecked({ id: 'h-3' }, [
+              workspaceMarkdownSchemaLite.text('Link'),
+            ])),
+          ]),
+          tableRow.createChecked(null, [
+            tableCell.createChecked(null, tableCellContentBlock.createChecked({ id: 'c-1' }, [
+              inlineLatex.create({ id: 'm-1', latexSource: '|x|' }),
+              workspaceMarkdownSchemaLite.text(' '),
+              inlineLatex.create({ id: 'm-2', latexSource: 'a | b' }, null, [boldMark]),
+            ])),
+            tableCell.createChecked(null, tableCellContentBlock.createChecked({ id: 'c-2' }, [
+              inlineLatex.create({ id: 'm-3', latexSource: '\\|x\\|' }),
+              workspaceMarkdownSchemaLite.text(' '),
+              inlineLatex.create({ id: 'm-4', latexSource: 'a || b' }),
+            ])),
+            tableCell.createChecked(null, tableCellContentBlock.createChecked({ id: 'c-3' }, [
+              workspaceMarkdownSchemaLite.text('k|v', [linkMark]),
+            ])),
+          ]),
+        ]),
+      ),
+    ]);
+
+    for (const escapeSpecialChars of [true, false]) {
+      const exported = createMarkdownSerializer({ escapeSpecialChars }).serialize(document);
+      expect(exported).toContain('| $\\|x\\|$ **$a \\| b$** | $\\\\|x\\\\|$ $a \\|\\| b$ | [k\\|v](https://example.com/?a=1\\|2 "A \\| B") |');
+    }
+
+    const exported = createMarkdownSerializer().serialize(document);
+    const reimported = await importMarkdownToDocJson(exported);
+    if (!reimported.docJson) throw new Error('Missing reimported inline math table document');
+    const parsedDoc = workspaceMarkdownSchemaLite.nodeFromJSON(reimported.docJson);
+
+    const formulas: Array<{ latexSource: string; marks: string[] }> = [];
+    const links: Array<{ text: string; href: string; title: string | null }> = [];
+    parsedDoc.descendants(node => {
+      if (node.type.name === 'inlineLatex') {
+        formulas.push({
+          latexSource: String(node.attrs.latexSource),
+          marks: node.marks.map(mark => mark.type.name),
+        });
+      }
+      if (node.isText && node.text) {
+        const foundLink = node.marks.find(mark => mark.type.name === 'link');
+        if (foundLink) {
+          links.push({
+            text: node.text,
+            href: String(foundLink.attrs.href),
+            title: typeof foundLink.attrs.title === 'string' ? foundLink.attrs.title : null,
+          });
+        }
+      }
+    });
+
+    expect(formulas).toEqual([
+      { latexSource: '|x|', marks: [] },
+      { latexSource: 'a | b', marks: ['bold'] },
+      { latexSource: '\\|x\\|', marks: [] },
+      { latexSource: 'a || b', marks: [] },
+    ]);
+    expect(links).toEqual([
+      { text: 'k|v', href: 'https://example.com/?a=1|2', title: 'A | B' },
+    ]);
+    expect(createMarkdownSerializer().serialize(parsedDoc)).toBe(exported);
+
+    // 表格单元格内的引用节点若写出竖线同样转义，保持列数不被拆开。
+    const citationTable = doc.createChecked(null, [
+      rootBlock.createChecked(
+        { id: 'r-tbl-cit' },
+        table.createChecked({ id: 't-cit' }, [
+          tableRow.createChecked(null, [
+            tableHeader.createChecked(null, tableCellContentBlock.createChecked({ id: 'ch-1' }, [workspaceMarkdownSchemaLite.text('Cite')])),
+            tableHeader.createChecked(null, tableCellContentBlock.createChecked({ id: 'ch-2' }, [workspaceMarkdownSchemaLite.text('Note')])),
+          ]),
+          tableRow.createChecked(null, [
+            tableCell.createChecked(null, tableCellContentBlock.createChecked({ id: 'cc-1' }, [citationNode.create({ citationId: 'cit-1', ref: 'ref|1' })])),
+            tableCell.createChecked(null, tableCellContentBlock.createChecked({ id: 'cc-2' }, [workspaceMarkdownSchemaLite.text('OK')])),
+          ]),
+        ]),
+      ),
+    ]);
+    const citationMarkdown = createMarkdownSerializer().serialize(citationTable);
+    expect(citationMarkdown).toContain('| [@ref\\|1] | OK |');
+    const reimportedCit = await importMarkdownToDocJson(citationMarkdown);
+    expect(reimportedCit.docJson?.content[0]?.content?.[0]?.content?.[1]?.content).toHaveLength(2);
+
+    // 文档引用在表格单元格里写出含竖线的文档标题时同样按 GFM 转义，避免拆列。
+    const docRefSchema = new Schema({
+      nodes: {
+        doc: { content: 'table+' },
+        text: { group: 'inline' },
+        table: { content: 'tableRow+' },
+        tableRow: { content: '(tableHeader | tableCell)+' },
+        tableHeader: { content: 'tableCellContentBlock+' },
+        tableCell: { content: 'tableCellContentBlock+' },
+        tableCellContentBlock: { content: 'inline*' },
+        documentReference: {
+          inline: true,
+          group: 'inline',
+          atom: true,
+          attrs: { title: { default: '' } },
+          documentReferenceMarkdown: (node: { attrs: { title: string } }) =>
+            `[${node.attrs.title}](workspace:/docs/plan.md)`,
+        },
+      },
+    });
+    const refTable = docRefSchema.nodes.doc.create(null, [
+      docRefSchema.nodes.table.create(null, [
+        docRefSchema.nodes.tableRow.create(null, [
+          docRefSchema.nodes.tableHeader.create(null, docRefSchema.nodes.tableCellContentBlock.create(null, docRefSchema.text('Ref'))),
+          docRefSchema.nodes.tableHeader.create(null, docRefSchema.nodes.tableCellContentBlock.create(null, docRefSchema.text('Note'))),
+        ]),
+        docRefSchema.nodes.tableRow.create(null, [
+          docRefSchema.nodes.tableCell.create(null, docRefSchema.nodes.tableCellContentBlock.create(null, docRefSchema.nodes.documentReference.create({ title: 'Q1 | Q2 规划' }))),
+          docRefSchema.nodes.tableCell.create(null, docRefSchema.nodes.tableCellContentBlock.create(null, docRefSchema.text('OK'))),
+        ]),
+      ]),
+    ]);
+    const refMarkdown = createMarkdownSerializer().serialize(refTable);
+    expect(refMarkdown).toContain('| [Q1 \\| Q2 规划](workspace:/docs/plan.md) | OK |');
+    const reimportedRef = await importMarkdownToDocJson(refMarkdown);
+    const bodyRow = reimportedRef.docJson?.content[0]?.content?.[0]?.content?.[1];
+    expect(bodyRow?.content).toHaveLength(2);
+    expect(bodyRow?.content?.[0]?.content?.[0]?.content?.[0]?.text).toBe('Q1 | Q2 规划');
+  });
 });

@@ -75,6 +75,16 @@ describe('readonlyMarkdownSchema 与完整 Tiptap 扩展 Schema 严格一致', (
               text: '链接',
               marks: [{ type: 'link', attrs: { href: 'https://example.com', title: '示例' } }],
             },
+            {
+              type: 'text',
+              text: '链接代码',
+              marks: [
+                { type: 'link', attrs: { href: 'https://example.com', title: null } },
+                { type: 'bold' },
+                { type: 'italic' },
+                { type: 'code' },
+              ],
+            },
             { type: 'hardBreak' },
             { type: 'inlineMath', attrs: { latex: 'E = mc^2' } },
             {

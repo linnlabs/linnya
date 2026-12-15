@@ -306,7 +306,8 @@ const marks: Record<string, MarkSpec> = {
   italic: {},
   strike: {},
   code: {
-    excludes: 'bold italic strike textColor textHighlight',
+    // 行内代码允许与外层链接、强调和修订标记共存，但排斥自身重复以及文字颜色/高亮。
+    excludes: 'code textColor textHighlight',
   },
   link: {
     attrs: {

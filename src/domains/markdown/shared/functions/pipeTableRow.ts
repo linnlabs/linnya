@@ -55,3 +55,11 @@ export function hasUnescapedPipe(line: string): boolean {
   }
   return false;
 }
+
+/**
+ * 转义 GFM 表格单元格内容中的竖线，避免被当作列分隔符。
+ * 单元格只能占一行，写出阶段对整格应用同一条规则，覆盖普通文字、行内代码、链接、公式与引用等全部行内节点。
+ */
+export function escapePipeTableCell(text: string): string {
+  return text.replace(/\|/g, '\\|');
+}
