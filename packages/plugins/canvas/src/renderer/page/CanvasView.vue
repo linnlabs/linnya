@@ -45,7 +45,7 @@
       v-if="review"
       :review="review"
       :markers="markers"
-      :viewport="viewport"
+      :directions="edgeReviewHints"
       :readonly="readonly"
       @reveal="revealReview"
     />
@@ -206,6 +206,13 @@
     <CanvasImageEditingControls v-if="imageEditing" :editor="imageEditing" />
     <CanvasTreeDropOverlay :hint="dropHint" :camera="camera" />
     <div class="canvas-bottom-dock">
+      <!-- 底边离屏提示放在底栏最上面：底栏随状态、小地图和审阅条换行向上长，提示跟着让开，不会被盖住或点到底栏按钮。 -->
+      <CanvasReviewDirectionHint
+        v-if="review && bottomReviewHint"
+        :hint="bottomReviewHint"
+        :review="review"
+        @reveal="revealReview"
+      />
       <CanvasStatusArea :items="statusItems">
         <CanvasWheelSuggestion v-if="wheelSuggestion" :suggestion="wheelSuggestion" />
       </CanvasStatusArea>
@@ -283,6 +290,8 @@ import {
   projectCanvasReviewMarkers,
   CanvasAgentReviewBar,
   CanvasReviewMarkers,
+  CanvasReviewDirectionHint,
+  projectCanvasReviewDirections,
   type CanvasReviewTarget,
 } from '../features/agentReview';
 import {
@@ -404,6 +413,13 @@ const markers = computed(() =>
         documentTitles: documentTitles.value,
       })
     : []
+);
+const reviewHints = computed(() => projectCanvasReviewDirections(markers.value, viewport.value));
+const edgeReviewHints = computed(() =>
+  reviewHints.value.filter(hint => hint.direction !== 'bottom')
+);
+const bottomReviewHint = computed(
+  () => reviewHints.value.find(hint => hint.direction === 'bottom') ?? null
 );
 const shownError = computed(
   () =>

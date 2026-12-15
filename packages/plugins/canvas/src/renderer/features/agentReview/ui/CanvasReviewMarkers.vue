@@ -51,59 +51,41 @@
         </div>
       </div>
     </div>
-    <button
+    <CanvasReviewDirectionHint
       v-for="hint in directions"
       :key="hint.direction"
-      type="button"
-      class="canvas-review-direction"
-      :class="hint.direction"
-      :aria-label="
-        t('canvas.review.marker.offscreen', {
-          side: t(`canvas.side.${hint.direction}`),
-          count: hint.targets.length,
-        })
-      "
-      @click="revealFirst(hint)"
-    >
-      <ChevronIcon :direction="chevrons[hint.direction]" class="canvas-review-direction-icon" />
-      {{ hint.targets.length }}
-    </button>
+      :hint="hint"
+      :review="review"
+      @reveal="emit('reveal', $event)"
+    />
   </div>
 </template>
 <script setup lang="ts">
 import { computed } from 'vue';
 import { BaseButton } from '@linnya/renderer-ui';
 import { canvasText as t } from '../../localization';
-import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import type {
   CanvasReviewDirection,
   CanvasReviewMarker,
   CanvasReviewTarget,
 } from '../definitions/agentReview';
-import { projectCanvasReviewDirections } from '../functions/projectCanvasReviewMarkers';
+import CanvasReviewDirectionHint from './CanvasReviewDirectionHint.vue';
 import type { createCanvasAgentReview } from '../orchestration/createCanvasAgentReview';
 const props = withDefaults(
   defineProps<{
     markers: readonly CanvasReviewMarker[];
     review: ReturnType<typeof createCanvasAgentReview>;
     readonly?: boolean;
-    viewport?: { readonly width: number; readonly height: number };
+    /** 浮在舞台边缘的离屏提示；底边的提示由页面放进底部控件栏，不经过这里，免得被底栏盖住。 */
+    directions?: readonly CanvasReviewDirection[];
   }>(),
-  { viewport: undefined }
+  { directions: () => [] }
 );
 const emit = defineEmits<{ reveal: [target: CanvasReviewTarget] }>();
 const busy = computed(() => props.review.state.busy.value);
-const directions = computed(() =>
-  props.viewport ? projectCanvasReviewDirections(props.markers, props.viewport) : []
-);
-const chevrons = { left: 'left', right: 'right', top: 'up', bottom: 'down' } as const;
 function reveal(target: CanvasReviewTarget) {
   props.review.focus(target.id);
   emit('reveal', target);
   void props.review.review(target.id, target.groupId);
-}
-function revealFirst(hint: CanvasReviewDirection) {
-  const target = hint.targets[0];
-  if (target) reveal(target);
 }
 </script>
