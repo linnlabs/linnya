@@ -7,7 +7,7 @@ import type { ReferenceOutlineEntry } from '@linnya/markdown-document-core/refer
  * label 为空串表示块里没有文字（例如图片）或就是文档标题，标签只显示文档名。
  */
 export type DocumentReferenceBlockState =
-  | { readonly status: 'found'; readonly label: string }
+  | { readonly status: 'found'; readonly label: string; readonly kind?: 'section' | 'block' }
   | { readonly status: 'missing' };
 
 /** @ 候选的一行：整篇文档，或它下面的一个小节。 */

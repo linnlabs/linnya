@@ -7,7 +7,7 @@ import { defineComponent } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { DocumentReferenceCandidate, DocumentReferencePresentation } from '@app/schemas';
-import { readReferenceBlockLabel, readReferenceOutline } from '@linnya/markdown-document-core/references';
+import { readReferenceBlockLabel, readReferenceBlockRange, readReferenceOutline } from '@linnya/markdown-document-core/references';
 import { BaseBlock } from '../../../blocks/BaseBlock';
 import { HeadingBlock } from '../../../blocks/HeadingBlock';
 import { ClipboardCopyExtension } from '../../../extensions/clipboard/ClipboardCopyExtension';
@@ -108,8 +108,11 @@ function port(): DocumentReferenceUiPort {
     resolve: vi.fn(async () => interview),
     readCached: () => interview,
     resolveBlock: vi.fn(async (_documentId: string, blockId: string) => {
-      const label = readReferenceBlockLabel(roots(), blockId, interview.title);
-      return label === null ? { status: 'missing' as const } : { status: 'found' as const, label };
+      const currentRoots = roots();
+      const label = readReferenceBlockLabel(currentRoots, blockId, interview.title);
+      if (label === null) return { status: 'missing' as const };
+      const kind = readReferenceBlockRange(currentRoots, blockId)?.kind;
+      return kind ? { status: 'found' as const, label, kind } : { status: 'found' as const, label };
     }),
     readOutline: vi.fn(async () => readReferenceOutline(roots(), interview.title)),
     subscribe: () => () => {},
@@ -359,5 +362,52 @@ describe('引用一节或一段', () => {
     await openDocumentOccurrence({ projectId: 'project', document: opened, blockId: 'gone', hit: null, returnTo });
     expect(host.notify).toHaveBeenCalledWith('那一处已经改动，已打开文档', 'info');
     expect(referenceReturnState.current).toBeNull();
+  });
+
+  it('段落引用与带段首摘录的标签用末尾省略而不叠加中间截断，整篇与小节引用仍保留中间截断', async () => {
+    targetDoc = createEditor([
+      heading('t', 1, '供应商访谈纪要'),
+      heading('sec', 2, '二、结论'),
+      paragraph('long-para', '清晨记录潮位，午后再测一次，确认没有遗漏。'),
+    ]);
+    const refPort = port();
+
+    const paragraphView = createDocumentReferenceNodeView(
+      { documentId: 'interview', referenceId: 'ref-para', blockId: 'long-para' },
+      refPort,
+      { readSourceDocumentId: () => 'weekly' }
+    );
+    const sectionView = createDocumentReferenceNodeView(
+      { documentId: 'interview', referenceId: 'ref-sec', blockId: 'sec' },
+      refPort,
+      { readSourceDocumentId: () => 'weekly' }
+    );
+    const wholeDocView = createDocumentReferenceNodeView(
+      { documentId: 'interview', referenceId: 'ref-doc', blockId: null },
+      refPort,
+      { readSourceDocumentId: () => 'weekly' }
+    );
+
+    try {
+      await vi.waitFor(() => {
+        expect(paragraphView.dom.getAttribute('aria-label')).toBe('供应商访谈纪要.md › 清晨记录潮位，午后再测一次，确认…');
+        expect(sectionView.dom.getAttribute('aria-label')).toBe('供应商访谈纪要.md › 二、结论');
+        expect(wholeDocView.dom.getAttribute('aria-label')).toBe('供应商访谈纪要.md');
+      });
+
+      const paraLabel = paragraphView.dom.querySelector('[data-document-reference-label]');
+      expect(paraLabel?.querySelector('.linnya-ui-middle-truncate')).toBeNull();
+      expect(paraLabel?.textContent).toBe('供应商访谈纪要.md › 清晨记录潮位，午后再测一次，确认…');
+
+      const secLabel = sectionView.dom.querySelector('[data-document-reference-label]');
+      expect(secLabel?.querySelector('.linnya-ui-middle-truncate')).not.toBeNull();
+
+      const docLabel = wholeDocView.dom.querySelector('[data-document-reference-label]');
+      expect(docLabel?.querySelector('.linnya-ui-middle-truncate')).not.toBeNull();
+    } finally {
+      paragraphView.destroy();
+      sectionView.destroy();
+      wholeDocView.destroy();
+    }
   });
 });

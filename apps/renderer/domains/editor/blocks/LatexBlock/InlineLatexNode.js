@@ -6,15 +6,19 @@ import { TextSelection } from 'prosemirror-state'
 import { generateBlockId } from '../../../../shared/utils/idUtils'
 import { NodeSelection } from 'prosemirror-state'
 import { useLatexEditorStore } from './store/latexEditor'
+import { isValidInputRuleRange } from '../../functions/inputRuleRange'
 
 // 输入规则: Matches $...$
 // 捕获美元符号之间的内容
-// 避免匹配单个 $ 或 $$，且不匹配 $$...$$
+// 避免匹配单个 $ 或 $$，且不匹配 $$...$$；锚定输入末尾 $ 防止多字符插入中间命中导致越界。
 const inlineLatexInputRule = new InputRule({
-  find: /(?<!\$)\$([^\$]+?)\$(?!\$)/,
+  find: /(?<!\$)\$([^\$]+?)\$$/,
   handler: ({ state, range, match }) => {
+    if (!isValidInputRuleRange(state, range)) {
+      return null
+    }
     const { tr } = state
-    const [fullMatch, latexSource] = match
+    const [, latexSource] = match
 
     const start = range.from
     const end = range.to

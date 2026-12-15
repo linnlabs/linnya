@@ -120,6 +120,9 @@
 .markdown-document-reference-label {
   overflow: hidden;
   text-overflow: ellipsis;
+  /* ProseMirror 自带 .ProseMirror [contenteditable="false"] { white-space: normal }，会在节点视图根元素上覆盖外层 nowrap；
+     这里直接声明 nowrap，保证段落引用走原生末尾省略时仍保持单行不折行。 */
+  white-space: nowrap;
 }
 /* 目标文档已删除或移出项目，以及编辑器里引用的那一节已不在（data-block-status，标签文字写明原因）：同一种失效外观。 */
 .markdown-document-reference:is(

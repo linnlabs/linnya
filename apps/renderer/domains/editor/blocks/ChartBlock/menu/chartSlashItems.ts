@@ -56,7 +56,8 @@ export function createChartSlashItems(editorMessage: EditorMessageResolver, grou
       aliases: aliasesOf(chartType, title),
       group,
       command: ({ editor, range }) => {
-        editor.chain().focus().deleteRange(range).convertToSampleChart(chartType).run()
+        // convertToSampleChart 会立即打开图表编辑弹窗；不调用 focus() 避免 rAF 延迟把焦点抢回正文
+        editor.chain().deleteRange(range).convertToSampleChart(chartType).run()
       },
     }
   })
