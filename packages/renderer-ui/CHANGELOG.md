@@ -2,6 +2,10 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.38.1 - 2026-12-15
+
+- `CustomSelect` 选项里的图标组件即使来自调用方的响应式状态，渲染时也按原对象处理，不再每个图标刷一条 Vue “Component that was made a reactive object” 告警。调用方无需改动。
+
 ## 3.38.0 - 2026-12-14
 
 - 拼音改为按词取读音：多音字只认它在这个词里的读音，不再按全部读音匹配。“日期”的“期”读 qī，输入 j、ji、rj 不再找到“日期”“周期”；“单选”“折线图”“组合图”也不再被 s、c、g 这类非常用读音带出。拼音由 `pinyin-pro`（MIT）提供，替换原来的 `pinyin-match`。
