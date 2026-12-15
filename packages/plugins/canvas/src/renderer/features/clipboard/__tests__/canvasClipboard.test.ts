@@ -2,7 +2,11 @@
 import { Blob as NodeBlob } from 'node:buffer';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { registerMessageCatalogs, useLocalizationStore } from '@app/localization';
+import {
+  registerMessageCatalogs,
+  unregisterMessageCatalogOwner,
+  useLocalizationStore,
+} from '@app/localization';
 import { CanvasTextCardSchema } from '@plugin/canvas/shared';
 import { CANVAS_CLIPBOARD_MIME, installCanvasClipboard } from '..';
 import type { CanvasClipboardPort } from '../definitions/canvasClipboardPort';
@@ -10,7 +14,10 @@ import { CANVAS_MESSAGE_CATALOG } from '../../localization';
 const card = CanvasTextCardSchema.parse({ id: 'c1', type: 'text', schemaVersion: 1, revision: 1, order: 'a0', locked: false, color: 'white', createdBy: { kind: 'user', conversationId: null, runId: null }, updatedBy: { kind: 'user', conversationId: null, runId: null }, createdAt: 0, updatedAt: 0, x: 0, y: 0, width: 280, height: 180, parentId: null, data: { contentVersion: 1, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '粗体', marks: [{ type: 'bold' }] }] }] } } });
 class Item { constructor(readonly values: Record<string, Blob | Promise<Blob>>) {} get types() { return Object.keys(this.values); } async getType(type: string) { const value = await this.values[type]; if (!value) throw new Error('missing format'); return value; } }
 beforeEach(() => { setActivePinia(createPinia()); registerMessageCatalogs(CANVAS_MESSAGE_CATALOG); });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  unregisterMessageCatalogOwner(CANVAS_MESSAGE_CATALOG.owner);
+  vi.unstubAllGlobals();
+});
 function fixture() {
   let contents: Item[] = [];
   vi.stubGlobal('ClipboardItem', Item); vi.stubGlobal('Blob', NodeBlob);

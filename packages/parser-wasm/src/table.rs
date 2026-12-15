@@ -140,21 +140,60 @@ fn build_table_model(markdown: &str) -> Option<TableModel> {
 }
 
 /// 将一条 pipe table 行拆分为若干单元格文本，做适度空白修剪。
+///
+/// 按 GFM 表格规则先按未转义 `|` 切分，再把单元格文本交给行内解析：
+/// - `\|` 表示单元格内容里的字面 `|`（行内代码里也同样先还原）；
+/// - 其余反斜杠转义保持原样留给行内解析；
+/// - 只有行首/行尾是未转义 `|` 时才去掉外围边框，行尾 `\|` 不能被误删。
 pub(crate) fn split_pipe_line(line: &str) -> Vec<String> {
-    // 去掉首尾空白
-    let mut s = line.trim().to_string();
-
-    // 去掉行首/行尾多余的竖线
-    if s.starts_with('|') {
-        s.remove(0);
-    }
-    if s.ends_with('|') {
-        s.pop();
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
     }
 
-    s.split('|')
+    let mut raw_cells: Vec<String> = Vec::new();
+    let mut current = String::new();
+    let mut chars = trimmed.chars().peekable();
+
+    while let Some(ch) = chars.next() {
+        if ch == '\\' && chars.peek() == Some(&'|') {
+            chars.next();
+            current.push('|');
+        } else if ch == '|' {
+            raw_cells.push(current);
+            current = String::new();
+        } else {
+            current.push(ch);
+        }
+    }
+    raw_cells.push(current);
+
+    if raw_cells.first().is_some_and(|cell| cell.is_empty()) {
+        raw_cells.remove(0);
+    }
+    if raw_cells.last().is_some_and(|cell| cell.is_empty()) {
+        raw_cells.pop();
+    }
+
+    raw_cells
+        .into_iter()
         .map(|cell| cell.trim().to_string())
-        .collect::<Vec<_>>()
+        .collect()
+}
+
+/// 判断一行中是否包含至少一个未转义的 `|`。
+pub(crate) fn has_unescaped_pipe(line: &str) -> bool {
+    let mut chars = line.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' && chars.peek() == Some(&'|') {
+            chars.next();
+            continue;
+        }
+        if ch == '|' {
+            return true;
+        }
+    }
+    false
 }
 
 /// 解析对齐说明单元格（例如 `---`, `:---`, `---:`, `:---:`）为 TableAlignment。
@@ -180,11 +219,10 @@ pub(crate) fn parse_alignment_spec(spec: &str) -> TableAlignment {
 /// 这里的判断相对宽松：只要能按 `|` 切成至少 1 个单元格，并且这一行不是纯空白，就认为有潜力。
 pub(crate) fn looks_like_table_header_line(line: &str) -> bool {
     let trimmed = line.trim();
-    if trimmed.is_empty() {
+    if trimmed.is_empty() || !has_unescaped_pipe(trimmed) {
         return false;
     }
-    let cells = split_pipe_line(trimmed);
-    !cells.is_empty() && line.contains('|')
+    !split_pipe_line(trimmed).is_empty()
 }
 
 /// 判断是否为合法的对齐行（第二行），要求每个单元格只由 `:` 和 `-` 组成，且至少包含一个 `-`。
@@ -213,11 +251,10 @@ pub(crate) fn is_alignment_line(line: &str) -> bool {
 /// 判断一行是否看起来像表格的数据行：只要能拆成至少 1 个单元格即可。
 pub(crate) fn looks_like_table_body_row(line: &str) -> bool {
     let trimmed = line.trim();
-    if trimmed.is_empty() {
+    if trimmed.is_empty() || !has_unescaped_pipe(trimmed) {
         return false;
     }
-    let cells = split_pipe_line(trimmed);
-    !cells.is_empty() && line.contains('|')
+    !split_pipe_line(trimmed).is_empty()
 }
 
 #[cfg(test)]
@@ -282,6 +319,88 @@ mod tests {
             Some("col")
         );
         assert_eq!(model.rows.len(), 1);
+    }
+
+    #[test]
+    fn split_pipe_line_respects_escaped_pipes_trailing_pipes_and_empty_cells() {
+        assert_eq!(
+            split_pipe_line(r"| a\|b | `c\|d` |"),
+            vec!["a|b", "`c|d`"]
+        );
+        assert_eq!(
+            split_pipe_line(r"| a | b\|"),
+            vec!["a", "b|"]
+        );
+        assert_eq!(
+            split_pipe_line(r"| a | b\| |"),
+            vec!["a", "b|"]
+        );
+        assert_eq!(
+            split_pipe_line(r"| a | b\||"),
+            vec!["a", "b|"]
+        );
+        assert_eq!(
+            split_pipe_line(r"\|a | b"),
+            vec!["|a", "b"]
+        );
+        assert_eq!(split_pipe_line("| | b |"), vec!["", "b"]);
+        assert_eq!(split_pipe_line("| a | |"), vec!["a", ""]);
+        assert_eq!(split_pipe_line("|  |  |"), vec!["", ""]);
+        assert_eq!(split_pipe_line("||"), vec![""]);
+        assert_eq!(split_pipe_line("|"), Vec::<String>::new());
+        assert_eq!(
+            split_pipe_line(r"| \*star\* | a\\b | a\\\|b | `a\\|b` |"),
+            vec![r"\*star\*", r"a\\b", r"a\\|b", r"`a\|b`"]
+        );
+    }
+
+    #[test]
+    fn escaped_pipes_only_do_not_trigger_table_detection() {
+        assert!(!looks_like_table_header_line(r"foo \| bar"));
+        assert!(!looks_like_table_body_row(r"foo \| bar"));
+        assert!(looks_like_table_header_line(r"| foo \| bar |"));
+        assert!(looks_like_table_body_row(r"| foo \|"));
+    }
+
+    #[test]
+    fn build_table_model_preserves_escaped_pipes_in_text_code_trailing_and_empty_cells() {
+        let markdown = concat!(
+            "| Head\\|1 | `H\\|2` |\n",
+            "| :--- | ---: |\n",
+            "| a\\|b | `x\\|y` |\n",
+            "| \\*raw\\* | end\\|\n",
+            "|  | a\\\\\\|b |\n",
+            "| `c\\\\|d` |  |\n",
+        );
+
+        let cell_text = |cell: &TableCellModel| -> String {
+            cell.content
+                .iter()
+                .filter_map(|fragment| fragment.text.as_deref())
+                .collect()
+        };
+
+        let model = build_table_model(markdown).expect("table with escaped pipes should parse");
+        assert_eq!(model.header.len(), 2);
+        assert_eq!(cell_text(&model.header[0]), "Head|1");
+        assert_eq!(cell_text(&model.header[1]), "H|2");
+        assert_eq!(model.header[1].content[0].marks[0].r#type, "code");
+
+        assert_eq!(model.rows.len(), 4);
+        assert_eq!(cell_text(&model.rows[0].cells[0]), "a|b");
+        assert_eq!(cell_text(&model.rows[0].cells[1]), "x|y");
+        assert_eq!(model.rows[0].cells[1].content[0].marks[0].r#type, "code");
+
+        assert_eq!(cell_text(&model.rows[1].cells[0]), "*raw*");
+        assert!(model.rows[1].cells[0].content.iter().all(|f| f.marks.is_empty()));
+        assert_eq!(cell_text(&model.rows[1].cells[1]), "end|");
+
+        assert!(model.rows[2].cells[0].content.is_empty());
+        assert_eq!(cell_text(&model.rows[2].cells[1]), r"a\|b");
+
+        assert_eq!(cell_text(&model.rows[3].cells[0]), r"c\|d");
+        assert_eq!(model.rows[3].cells[0].content[0].marks[0].r#type, "code");
+        assert!(model.rows[3].cells[1].content.is_empty());
     }
 }
 

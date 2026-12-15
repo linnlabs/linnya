@@ -50,6 +50,7 @@ import { RootBlock } from './schema/RootBlock'
 
 // --- 核心应用扩展 ---
 import coreAppExtensions from '../extensions/core'
+import { guardExtensionMarkInputRules } from '../functions/inputRuleRange'
 
 // --- 共享模块导入 ---
 import { BaseBlock, HeadingBlock, HorizontalRuleBlock, ListItemBlock, QuoteBlock } from '../blocks'
@@ -158,8 +159,8 @@ export function getAllExtensions(dependencies: ExtensionDependencies): Extension
       throttleDelay: 200
     }),
     
-    // 精选 StarterKit 插件
-    StarterKit.configure({
+    // 精选 StarterKit 插件（保护上游 Bold/Italic/Strike markInputRule 免受多字符插入越界影响）
+    guardExtensionMarkInputRules(StarterKit.configure({
       document: false,
       paragraph: false,
       heading: false,
@@ -185,7 +186,7 @@ export function getAllExtensions(dependencies: ExtensionDependencies): Extension
         depth: 100,
         newGroupDelay: 500,
       },
-    }),
+    })),
     
     // 交互扩展
     ClipboardListener, // 必须最先加载，确保 PasteRegistry 先初始化

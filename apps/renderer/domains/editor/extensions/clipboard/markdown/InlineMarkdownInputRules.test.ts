@@ -3,10 +3,13 @@
 import { Editor, Extension, Mark } from '@tiptap/core'
 import Document from '@tiptap/extension-document'
 import Paragraph from '@tiptap/extension-paragraph'
+import StarterKit from '@tiptap/starter-kit'
 import Text from '@tiptap/extension-text'
 import { afterEach, describe, expect, it } from 'vitest'
 import LinkMark from '../../../marks/Link'
+import { TimestampNode } from '../../../blocks/AudioBlock/ui/content-panel/TimestampExtension'
 import { ColumnReferenceNode } from '../../../blocks/TableBlock/ColumnReferenceNode'
+import { guardExtensionMarkInputRules } from '../../../functions/inputRuleRange'
 import { CommonMarkdownInputRules } from './CommonMarkdownInputRules'
 import { InlineMarkdownInputRules } from './InlineMarkdownInputRules'
 
@@ -131,5 +134,67 @@ describe('Markdown 与列引用输入规则在多字符插入与逐字输入下�
     }
     expect(instance.state.doc.textContent).toBe('见官网 重点 ')
     expect(insertedImages).toEqual([{ alt: '图', src: 'https://example.com/a.png' }])
+  })
+
+  it('配合真实 StarterKit 的加粗、斜体、删除线与时间戳规则整段插入时不越界且不破坏后续正文', () => {
+    const samples = [
+      '前文 **粗体**',
+      '前文 __粗体__',
+      '前文 *斜体*',
+      '前文 _斜体_',
+      '前文 ~~删除~~',
+      '前文 @time',
+    ]
+
+    for (const sample of samples) {
+      const host = document.createElement('div')
+      document.body.appendChild(host)
+      const instance = new Editor({
+        element: host,
+        extensions: [
+          guardExtensionMarkInputRules(StarterKit.configure({
+            code: false,
+            link: false,
+            underline: false,
+            listKeymap: false,
+          })),
+          LinkMark,
+          InlineMarkdownInputRules,
+          TimestampNode.configure({ getCurrentPlayTime: () => 65 }),
+        ],
+        content: '<p></p>',
+      })
+      editor = instance
+      instance.commands.setTextSelection(1)
+      expect(() => simulateTextInput(instance, sample)).not.toThrow()
+      expect(instance.state.doc.textContent).toBe(sample)
+      instance.destroy()
+      editor = null
+
+      const trailingHost = document.createElement('div')
+      document.body.appendChild(trailingHost)
+      const trailing = '这是原本位于光标之后的文字内容'
+      const trailingInstance = new Editor({
+        element: trailingHost,
+        extensions: [
+          guardExtensionMarkInputRules(StarterKit.configure({
+            code: false,
+            link: false,
+            underline: false,
+            listKeymap: false,
+          })),
+          LinkMark,
+          InlineMarkdownInputRules,
+          TimestampNode.configure({ getCurrentPlayTime: () => 65 }),
+        ],
+        content: `<p>${trailing}</p>`,
+      })
+      editor = trailingInstance
+      trailingInstance.commands.setTextSelection(1)
+      expect(() => simulateTextInput(trailingInstance, sample)).not.toThrow()
+      expect(trailingInstance.state.doc.textContent).toBe(`${sample}${trailing}`)
+      trailingInstance.destroy()
+      editor = null
+    }
   })
 })

@@ -119,6 +119,34 @@ function createTh(text: string) {
     children: null,
   }]
 }
+function splitPipeHeaderCells(line: string): string[] {
+  const trimmed = line.trim()
+  if (!trimmed)
+    return []
+  const cells: string[] = []
+  let current = ''
+  for (let index = 0; index < trimmed.length; index += 1) {
+    const ch = trimmed[index]
+    if (ch === '\\' && trimmed[index + 1] === '|') {
+      current += '|'
+      index += 1
+      continue
+    }
+    if (ch === '|') {
+      cells.push(current)
+      current = ''
+      continue
+    }
+    current += ch
+  }
+  cells.push(current)
+  if (cells.length > 0 && cells[0] === '')
+    cells.shift()
+  if (cells.length > 0 && cells[cells.length - 1] === '')
+    cells.pop()
+  return cells.map(cell => cell.trim())
+}
+
 export function fixTableTokens(tokens: MarkdownToken[]): MarkdownToken[] {
   const fixedTokens = [...tokens]
   if (tokens.length < 3)
@@ -131,7 +159,7 @@ export function fixTableTokens(tokens: MarkdownToken[]): MarkdownToken[] {
 
     if (!tcontent.includes('\n') && /^\|(?:[^|\n]+\|?)+/.test(tcontent)) {
       // 解析 table
-      const body = childContent.slice(1).split('|').map(i => i.trim()).filter(Boolean).flatMap(i => createTh(i))
+      const body = splitPipeHeaderCells(childContent).filter(Boolean).flatMap(i => createTh(i))
       const insert = ([
         ...createStart(),
         ...body,
@@ -141,7 +169,7 @@ export function fixTableTokens(tokens: MarkdownToken[]): MarkdownToken[] {
     }
     else if (/^\|(?:[^|\n]+\|)+\n\|:?-/.test(tcontent)) {
       // 解析 table
-      const body = childContent.slice(1, -1).split('|').map(i => i.trim()).flatMap(i => createTh(i))
+      const body = splitPipeHeaderCells(childContent).flatMap(i => createTh(i))
       const insert = ([
         ...createStart(),
         ...body,

@@ -9,6 +9,7 @@ import { PortableSubscript, PortableSuperscript, PortableTextStyle, PortableColo
 import { PortableInlineMath, PortableBlockMath } from '../definitions/portableMathematics';
 import { DocumentReferenceNode } from '../definitions/documentReference';
 import { createIsolatedMarked } from './createIsolatedMarked';
+import { guardExtensionMarkInputRules } from './inputRuleRange';
 import { MarkdownHtmlBlock } from '../definitions/htmlBlock';
 
 /**
@@ -18,8 +19,10 @@ import { MarkdownHtmlBlock } from '../definitions/htmlBlock';
 export function createMarkdownDocumentExtensions(overrides: Extensions = []): Extensions {
   const replacements = new Map(overrides.map(extension => [extension.name, extension]));
   const base: Extensions = [
-    StarterKit.configure({ codeBlock: false, trailingNode: false, link: { openOnClick: false } }),
-    PortableSubscript, PortableSuperscript, PortableTextStyle, PortableColor, PortableHighlight, PortableInlineMath, PortableBlockMath,
+    guardExtensionMarkInputRules(
+      StarterKit.configure({ codeBlock: false, trailingNode: false, link: { openOnClick: false } }),
+    ),
+    PortableSubscript, PortableSuperscript, PortableTextStyle, PortableColor, guardExtensionMarkInputRules(PortableHighlight), PortableInlineMath, PortableBlockMath,
     CodeBlock, TableKit, ManagedImage, TaskList, TaskItem.configure({ nested: true }), MarkdownHtmlBlock, DocumentReferenceNode,
     // 不用全局 marked：编辑器销毁后它登记的分词函数会永久留在全局单例上，连带整个编辑器回收不了（见 createIsolatedMarked）。
     Markdown.configure({ marked: createIsolatedMarked(), markedOptions: { gfm: true } }),

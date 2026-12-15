@@ -9,7 +9,7 @@ import { useSlidesDocumentRuntime } from '../features/documentRuntime';
  * 中文说明：
  * - 这里是阶段 2 的 renderer 逻辑插件边界；
  * - conversation / workspace 只通过 SDK port 调用，不再直接 import slides domain；
- * - 注册函数依赖各 port 自身的幂等逻辑，适配 HMR 和测试重复加载。
+ * - 重新加载或禁用再启用时必须先调用 unregisterSlidesRendererPorts 注销文案与端口。
  */
 
 import {
@@ -56,7 +56,11 @@ import { clearRenderableImageSourceCache } from '../services/renderAssetSource';
 import { validateSlidesElementAiEditStructuredContext } from '../features/elementAiEdit/functions/elementAiEditStructuredContextRequirement';
 import { ELEMENT_AI_EDIT_FALLBACKS } from '../features/elementAiEdit/definitions/elementAiEditMessages';
 import { slidesApi } from '../services/slidesApi';
-import { registerMessageCatalogs, useLocalization } from '@app/localization';
+import {
+  registerMessageCatalogs,
+  unregisterMessageCatalogOwner,
+  useLocalization,
+} from '@app/localization';
 import { SLIDES_MESSAGE_CATALOGS } from './slidesMessageCatalogs';
 import { SLIDES_CONTRIBUTION_FALLBACKS } from './slidesContributionMessages';
 
@@ -193,6 +197,7 @@ export function registerSlidesRendererPorts(): void {
 }
 
 export function unregisterSlidesRendererPorts(): void {
+  SLIDES_MESSAGE_CATALOGS.forEach(catalog => unregisterMessageCatalogOwner(catalog.owner));
   unregisterPluginDocumentCreationHandler('slides.document-create');
   unregisterDocumentReferenceRuntimeHandler(SLIDES_DOCUMENT_TYPE);
   unregisterRendererPageContextProvider('slides.page-context');

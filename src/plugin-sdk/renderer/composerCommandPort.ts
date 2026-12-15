@@ -18,11 +18,18 @@ export type {
 
 let activePort: RendererComposerCommandPort | undefined;
 
-export function registerRendererComposerCommandPort(port: RendererComposerCommandPort): void {
+export function registerRendererComposerCommandPort(
+  port: RendererComposerCommandPort,
+): () => void {
   if (activePort) {
     throw new Error('[renderer-composer-command-port] composer command port 重复注册');
   }
   activePort = port;
+  return () => {
+    if (activePort === port) {
+      activePort = undefined;
+    }
+  };
 }
 
 export function clearRendererComposerCommandPortForTest(): void {

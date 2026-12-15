@@ -9,7 +9,7 @@
 本模块负责：
 
 - 保存并切换 Renderer 当前语言，同步 `document` 的语言属性和桌面主窗口恢复对话框的语言；
-- 按 owner 注册、注销并查询 message catalog，拒绝不同 owner 的同语言 key 冲突；
+- 按 owner 注册、注销并查询 message catalog，拒绝同名 owner 注册另一份文案，也拒绝不同 owner 的同语言 key 冲突（热更新、插件重载或测试替换时必须先注销再注册；同一个对象再次注册视为已注册，兼容停用时不注销的旧版插件）；
 - 按“当前语言 → fallback 语言 → 调用方 fallback”解析 `LocalizedText`；
 - 为 Vue 组件和非 Vue 调用方提供同一套解析入口；
 - 向 `@linnya/renderer-ui` 提供默认文案解析 port。

@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { ConversationSelectedAgentIdSchema, PromptKeys } from '@app/schemas';
 import { requireRendererAiInvocationPort } from '@plugin/renderer/aiInvocationPort';
 import {
@@ -261,6 +261,13 @@ vi.mock('@shared/utils/idUtils', () => ({
 }));
 
 describe('installBuiltinRendererPluginPorts AI invocation port', () => {
+  let disposeBuiltinPorts: (() => void) | null = null;
+
+  afterEach(() => {
+    disposeBuiltinPorts?.();
+    disposeBuiltinPorts = null;
+  });
+
   beforeEach(async () => {
     setActivePinia(createPinia());
     clearRendererComposerCommandPortForTest();
@@ -308,7 +315,27 @@ describe('installBuiltinRendererPluginPorts AI invocation port', () => {
         });
       }
     });
-    installBuiltinRendererPluginPorts();
+    disposeBuiltinPorts = installBuiltinRendererPluginPorts();
+  });
+
+  it('releases composer and subrun ports via disposer so reinstallation succeeds without duplicate errors', () => {
+    expect(() => installBuiltinRendererPluginPorts()).toThrow(/重复注册/);
+
+    disposeBuiltinPorts?.();
+    disposeBuiltinPorts = null;
+
+    expect(() => addComposerReference({
+      text: 'After dispose',
+      pluginId: 'fixture-plugin',
+      kind: 'node',
+    })).toThrow(/尚未注册/);
+
+    disposeBuiltinPorts = installBuiltinRendererPluginPorts();
+    expect(addComposerReference({
+      text: 'After reinstall',
+      pluginId: 'fixture-plugin',
+      kind: 'node',
+    })).toBe('reference-1');
   });
 
   it('binds composer reference commands without exposing the conversation feature', () => {

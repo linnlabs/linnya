@@ -5,7 +5,8 @@
  */
 export function containsWithControlledPopups(container: Element, node: Node): boolean {
   if (container.contains(node)) return true;
-  for (const trigger of container.querySelectorAll('[aria-expanded="true"][aria-controls]')) {
+  // 消费包直接编译这份源码，没开 DOM.Iterable 时直接遍历 NodeList 会报类型错误。
+  for (const trigger of Array.from(container.querySelectorAll('[aria-expanded="true"][aria-controls]'))) {
     const id = trigger.getAttribute('aria-controls');
     if (id && container.ownerDocument.getElementById(id)?.contains(node)) return true;
   }

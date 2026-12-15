@@ -2,7 +2,11 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { effectScope, nextTick, ref, computed } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerMessageCatalogs, useLocalizationStore } from '@/app/localization';
+import {
+  registerMessageCatalogs,
+  unregisterMessageCatalogOwner,
+  useLocalizationStore,
+} from '@/app/localization';
 import { markActiveFileDirty } from '@plugin/renderer/workspaceRuntime';
 import type { SlidesInsertedObject, SlidesManualEditCommand, SlidesManualEditCommandResult } from '@plugin/slides/shared/authoringEditing';
 import { type ManualEditIntent, type ManualEditQueuePorts, useManualEditQueue, useSlidesManualSubmissionStore } from '../../manualEditing/submission';
@@ -102,7 +106,10 @@ const nonStaticActions: readonly { intent: ManualEditIntent; zh: string; en: str
 
 describe('editing interaction + real submission queue', () => {
   beforeEach(() => setActivePinia(createPinia()));
-  afterEach(() => { for (const scope of scopes.splice(0)) scope.stop(); });
+  afterEach(() => {
+    for (const scope of scopes.splice(0)) scope.stop();
+    unregisterMessageCatalogOwner(MANUAL_EDITING_MESSAGE_CATALOG.owner);
+  });
 
   it('releases input immediately, retains its preview, and keeps a newer session intact across old receipts', async () => {
     const w = createWorkflow();
