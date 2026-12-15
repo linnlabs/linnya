@@ -17,6 +17,12 @@ import { csvDecoder } from './recordValues';
 import { csvImportable, planCsvColumns } from './columnMapping';
 import { parseCsv } from './delimitedText';
 import { hasPercentMark } from '../../../shared/features/displayColumns/displayValues';
+import type { BaseColumn } from '../baseDocument/layout';
+import type { BaseLayout } from '../../../shared/features/baseDocument/layout';
+import { createChangePreparation } from '../recordWrites/prepareChange';
+import { taskBindings } from '../tasks/bindings';
+import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
+import { guardAgentWrite } from '../tasks/functions/taskRules';
 
 type Runtime = ReturnType<BaseRowsFor>;
 export const csvMigration: PluginMigrationDefinition = {
@@ -45,6 +51,87 @@ function* csvCellIssues(
     }
   }
 }
+/** 把一行 CSV 解成一条新增记录的输入。预检和导入共用，预检才能按导入时的同一套规则检查。 */
+function csvRowItem(
+  columns: readonly (BaseColumn | null)[],
+  names: readonly string[],
+  row: readonly string[],
+  decode: ReturnType<typeof csvDecoder>,
+  percentPlain: BaseCsvMapping['percentPlain']
+) {
+  return {
+    op: 'add' as const,
+    cells: Object.fromEntries(
+      columns.flatMap((col, j) => {
+        if (!col) return [];
+        try {
+          return [[col.columnId, decode(col, row[j], percentPlain?.[names[j]])]];
+        } catch (error) {
+          throw new Error(`CSV 列「${names[j]}」：${errorToString(error)}`);
+        }
+      })
+    ),
+  };
+}
+/**
+ * Agent 导入任务表时，每一行还要过任务规则（到期、优先级由人设置，登记只能选待办），
+ * 由成批写入在写锁里检查。预检逐行跑同一个检查，免得预检说没问题、导入却在第一行失败。
+ * 格子本身解不出来的行已经报过，这里跳过。
+ */
+function* csvTaskRuleIssues(
+  runtime: Runtime,
+  table: string,
+  layout: BaseLayout,
+  planned: ReturnType<typeof planCsvColumns>,
+  names: readonly string[],
+  rows: string[][],
+  decode: ReturnType<typeof csvDecoder>,
+  percentPlain: BaseCsvMapping['percentPlain'],
+  agent: AgentCaller,
+  skip: ReadonlySet<number>
+) {
+  const bindings = taskBindings(agent.db, agent.project, table, layout);
+  if (!bindings) return;
+  const convert = createChangePreparation(runtime, table, layout);
+  // 要新建的列还不在表里，也不可能是任务角色列，只拿已对上的列检查。
+  const columns = planned.map(({ match, column }) => (match && column ? column : null));
+  for (const [i, row] of rows.entries()) {
+    if (skip.has(i + 2)) continue;
+    try {
+      guardAgentWrite(
+        convert(csvRowItem(columns, names, row, decode, percentPlain)),
+        bindings,
+        null,
+        agent.conversationId
+      );
+    } catch (error) {
+      if (!(error instanceof TaskFailure)) throw error;
+      const j = columns.findIndex(column => column?.columnId === error.fieldId);
+      yield { row: i + 2, column: j >= 0 ? names[j] : '', reason: error.message };
+    }
+  }
+}
+type AgentCaller = { db: PluginSqliteDatabasePort; project: string; conversationId?: string };
+/** 文件里会让导入失败的格子：先是解不出来的格子，Agent 导入时再加上违反任务规则的行。 */
+function* csvRowIssues(
+  runtime: Runtime,
+  table: string,
+  layout: BaseLayout,
+  planned: ReturnType<typeof planCsvColumns>,
+  names: readonly string[],
+  rows: string[][],
+  decode: ReturnType<typeof csvDecoder>,
+  percentPlain: BaseCsvMapping['percentPlain'],
+  agent: AgentCaller | undefined
+) {
+  const badRows = new Set<number>();
+  for (const issue of csvCellIssues(rows, planned, decode, percentPlain)) {
+    badRows.add(issue.row);
+    yield issue;
+  }
+  if (agent)
+    yield* csvTaskRuleIssues(runtime, table, layout, planned, names, rows, decode, percentPlain, agent, badRows);
+}
 /** 每个 CSV 列里写进百分比列、又不带 % 的非空格子数；只有这些格子要选读法。 */
 function plainPercentCells(rows: string[][], columns: ReturnType<typeof planCsvColumns>) {
   return columns.map(({ column }, j) =>
@@ -59,7 +146,9 @@ export function previewCsv(
   runtime: Runtime,
   table: string,
   text: string,
-  mapping: BaseCsvMapping = {}
+  mapping: BaseCsvMapping = {},
+  /** Agent 预检时给出，与导入时成批写入的任务检查对应；界面上的人导入不受任务规则限制。 */
+  agent?: AgentCaller
 ): BaseCsvPreview {
   const { names, rows } = parseCsv(text);
   const layout = runtime.layoutFor(table);
@@ -69,7 +158,7 @@ export function previewCsv(
   let invalidCells = 0;
   const issues: BaseCsvPreview['issues'][number][] = [];
   // 还没选读法的百分比格子按小数试读：两种读法下能不能读成数是一样的，不算有错。
-  for (const issue of csvCellIssues(rows, planned, decode, mapping.percentPlain)) {
+  for (const issue of csvRowIssues(runtime, table, layout, planned, names, rows, decode, mapping.percentPlain, agent)) {
     invalidCells++;
     if (issues.length < 20) issues.push(issue);
   }
@@ -170,7 +259,8 @@ export async function importCsv(
     }
     const skipped: BaseCsvSkippedRow[] = [];
     // 首次严格导入先校验文件；零行失败时表结构与幂等键均保持原样。
-    for (const issue of csvCellIssues(rows, columns, csvDecoder(db, project, runtime.access), req.percentPlain)) {
+    const decode = csvDecoder(db, project, runtime.access);
+    for (const issue of csvRowIssues(runtime, table, layout, columns, names, rows, decode, req.percentPlain, cli)) {
       const reason = `CSV 列「${issue.column}」：${issue.reason}`;
       if (!req.skipInvalidRows)
         return {
@@ -186,6 +276,8 @@ export async function importCsv(
         skipped[skipped.length - 1] = { row: issue.row, reason: `${last.reason}；${reason}` };
       else skipped.push({ row: issue.row, reason });
     }
+    // 任务规则的问题排在格子问题之后检查，按行号排回去。
+    skipped.sort((a, b) => a.row - b.row);
     let version = revision;
     const ids = columns.map(({ column, match, proposed, name }) => {
       if (match || !proposed) return column?.columnId ?? null;
@@ -236,21 +328,8 @@ export async function importCsv(
   let failedRow = committed + 2;
   try {
     const items = valid.slice(committed).map(entry => {
-      const row = entry.cells;
       failedRow = entry.row;
-      return {
-        op: 'add',
-        cells: Object.fromEntries(
-          columns.flatMap((col, j) => {
-            if (!col) return [];
-            try {
-              return [[col.columnId, decode(col, row[j], req.percentPlain?.[names[j]])]];
-            } catch (error) {
-              throw new Error(`CSV 列「${names[j]}」：${errorToString(error)}`);
-            }
-          })
-        ),
-      };
+      return csvRowItem(columns, names, entry.cells, decode, req.percentPlain);
     });
     const result = await writeRowBatch(runtime, table, items, 'chunked', signal, cli, {
       db,

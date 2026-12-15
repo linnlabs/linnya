@@ -175,6 +175,14 @@ export interface BaseRoleTarget {
   readonly containerId: string;
   readonly tagId?: string;
 }
+/** 改绑任务角色后，任务命令走不出来的行数；只提示，不阻止改绑。 */
+export interface BaseStrandedTasks {
+  /** 进行中却没有领取者。 */
+  readonly doing: number;
+  /** 待审核却没有交付记录。 */
+  readonly review: number;
+  readonly message: string;
+}
 export interface BaseColumnOperations {
   readRoles(request: BaseRoleTarget): Promise<BaseCommandReceipt<Readonly<Record<string, string>>>>;
   /** 只改指定的角色；null 解除该绑定。 */
@@ -187,6 +195,8 @@ export interface BaseColumnOperations {
     BaseCommandReceipt<{
       readonly revision: number;
       readonly roles: Readonly<Record<string, string>>;
+      /** 改绑后有任务命令走不出来的行时才有。 */
+      readonly strandedTasks?: BaseStrandedTasks;
     }>
   >;
   listTags(containerId: string): Promise<readonly { readonly id: string; readonly name: string }[]>;

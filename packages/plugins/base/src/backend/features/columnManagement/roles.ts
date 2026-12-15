@@ -13,6 +13,8 @@ import { commitLayout } from '../baseDocument/editLayout';
 import { columnReceipt } from './receipt';
 import { tableTag } from './tableTag';
 import { ColumnFailure } from './typePreview';
+import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
+import { countStrandedTasks } from '../tasks/strandedTasks';
 
 function roleScope(db: PluginSqliteDatabasePort, project: string, target: BaseRoleTarget) {
   requireBaseProject(db, target.containerId, project);
@@ -49,14 +51,17 @@ export function setRoles(
         }
         // 合同按命名空间整体替换。保留调用方未触及的角色，包括其他版本登记的角色。
         const changed = Object.keys(request.roles).some(role => before[role] !== roles[role]);
-        if (changed) {
-          resolveTaskBindings(roles, active.columns);
-          scope.fields.setBindings(basePluginMeta.id, roles);
-        }
-        return { layout, result: roles, changed };
+        if (!changed) return { layout, result: { roles }, changed };
+        const bindings = resolveTaskBindings(roles, active.columns);
+        scope.fields.setBindings(basePluginMeta.id, roles);
+        // 改绑只提示已有的异常行，不阻止：这些行怎么处理由人决定。
+        const stranded =
+          bindings &&
+          countStrandedTasks(db, createSemanticRecordPort(db, project), request.containerId, bindings);
+        return { layout, result: { roles, ...(stranded ? { strandedTasks: stranded } : {}) }, changed };
       },
       recordChange
     );
-    return { roles: saved.result, revision: saved.layout.revision };
+    return { ...saved.result, revision: saved.layout.revision };
   });
 }

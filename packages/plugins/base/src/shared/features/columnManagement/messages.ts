@@ -171,7 +171,16 @@ export const rolesResult = z.discriminatedUnion('ok', [
 ]);
 export const setRolesResult = z.discriminatedUnion('ok', [
   rejected,
-  z.strictObject({ ok: z.literal(true), result: z.strictObject({ roles, revision }) }),
+  z.strictObject({
+    ok: z.literal(true),
+    result: z.strictObject({
+      roles,
+      revision,
+      strandedTasks: z
+        .strictObject({ doing: z.int(), review: z.int(), message: z.string() })
+        .optional(),
+    }),
+  }),
 ]);
 
 /** 只把列菜单的预览、确认和撤回交给字段线程，布局与字段沿用同一个事务。 */

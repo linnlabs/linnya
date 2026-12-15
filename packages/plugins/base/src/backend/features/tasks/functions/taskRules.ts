@@ -165,21 +165,33 @@ export function guardAgentWrite(
   if (current?.claimedByConversationId && current.claimedByConversationId !== conversationId)
     throw new TaskFailure('already_claimed', '任务已由其他对话领取。');
   if (change.kind !== 'create' && change.kind !== 'set') return change;
+  // 新建时空格就是没填（CSV 导入的空格解成 null）：不算替人定到期、优先级，状态照样取待办默认值。
+  const provided = (id: string) =>
+    Object.prototype.hasOwnProperty.call(change.cells, id) &&
+    !(change.kind === 'create' && change.cells[id]?.value === null);
   for (const col of [bindings.roles.due, bindings.roles.priority])
-    if (col && Object.prototype.hasOwnProperty.call(change.cells, col.columnId))
-      throw new TaskFailure('human_field', '到期和优先级由人设置。');
+    if (col && provided(col.columnId))
+      throw new TaskFailure(
+        'human_field',
+        `列「${col.label ?? col.columnId}」是任务的到期或优先级，由人设置；Agent 写入时不能填这一列，新建时可以留空。`,
+        col.columnId
+      );
   const status = bindings.status.columnId;
   if (change.kind === 'set') {
     if (Object.prototype.hasOwnProperty.call(change.cells, status))
-      throw new TaskFailure('task_action_required', '状态变更请使用任务命令。');
+      throw new TaskFailure('task_action_required', '状态变更请使用任务命令。', status);
     return change;
   }
-  const value = change.cells[status]?.value;
+  const value = provided(status) ? change.cells[status]?.value : undefined;
   if (
     value !== undefined &&
     !bindings.status.options?.some(o => o.id === value && o.category === 'todo')
   )
-    throw new TaskFailure('not_todo', '登记必须选择待办类别。');
+    throw new TaskFailure(
+      'not_todo',
+      `列「${bindings.status.label ?? status}」是任务状态，Agent 登记时只能选待办类别的选项。`,
+      status
+    );
   return {
     ...change,
     cells: { ...change.cells, [status]: { value: value ?? optionFor(bindings, 'todo') } },

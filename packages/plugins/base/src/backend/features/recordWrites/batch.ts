@@ -145,7 +145,11 @@ export async function writeRowBatch(
     if (writing)
       return rejected(null, { kind: 'commit_unknown', message: errorToString(error) }, null);
     if (error instanceof TaskFailure)
-      return rejected(preparingIndex, { kind: error.code, message: error.message });
+      return rejected(preparingIndex, {
+        kind: error.code,
+        message: error.message,
+        ...(error.fieldId ? { fieldId: error.fieldId } : {}),
+      });
     if (error instanceof InputFailure)
       return rejected(preparingIndex, {
         kind: error.code,

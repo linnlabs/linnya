@@ -7,7 +7,9 @@ import type { BaseColumn } from '../../baseDocument/layout';
 export class TaskFailure extends Error {
   constructor(
     readonly code: string,
-    message: string
+    message: string,
+    /** 违反规则的那一列；成批写入和 CSV 预检据此指出是哪一列。 */
+    readonly fieldId?: string
   ) {
     super(message);
   }

@@ -14,7 +14,7 @@ csv preview TABLE --file conversation:/rows.csv [--fields JSON] [--create-types 
 csv import TABLE --file conversation:/rows.csv --revision 预检revision --key 原幂等键 [--create 未匹配列名 ...] [--fields JSON] [--create-types JSON] [--percent-plain JSON] [--skip-invalid] [--view VIEW]
 csv export TABLE [--view VIEW]
 表头默认按目标表的列名匹配。要改映已匹配列或指定异名列，预检和导入都传 --fields '{"CSV表头":"目标字段ID"}'，把目标 ID 设为 null 会跳过该表头，其余列仍按名称匹配。
-预检返回按名称匹配的字段、前 20 行及错误数。--create-types '{"数量":"number","标签":"multi_select"}' 可为未知表头指定 text、number、date、select、multi_select。选项从文件值收集，多选用 JSON 名称数组。--create 仍可新建文本列。写进百分比列的 CSV 列里，带 % 的格子按百分数读；预检的 columns[].plainPercentCells 大于 0 表示有不带 % 的数，导入前必须用 --percent-plain '{"占比":"percent"}' 指定按百分数（25 即 25%），或用 "fraction" 指定按小数（0.25 即 25%），不指定会拒绝导入。--skip-invalid 跳过整行，result.skipped 给出源行号和原因；默认遇到坏格停止。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
+预检返回按名称匹配的字段、前 20 行及错误数。--create-types '{"数量":"number","标签":"multi_select"}' 可为未知表头指定 text、number、date、select、multi_select。选项从文件值收集，多选用 JSON 名称数组。--create 仍可新建文本列。写进百分比列的 CSV 列里，带 % 的格子按百分数读；预检的 columns[].plainPercentCells 大于 0 表示有不带 % 的数，导入前必须用 --percent-plain '{"占比":"percent"}' 指定按百分数（25 即 25%），或用 "fraction" 指定按小数（0.25 即 25%），不指定会拒绝导入。导入任务表时，预检按导入的同一套任务规则检查每一行：填了到期或优先级、状态不是待办选项的行算作问题，issues 给出行号、CSV 列和原因（这两列留空可以，状态留空取待办）。--skip-invalid 跳过整行，result.skipped 给出源行号和原因；默认遇到坏格停止。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
 
 task list TABLE [--view VIEW] / task next TABLE [--view VIEW]
 列出符合当前执行者的待办，next 取第一条。没有可领的任务时 next 返回 {task:null, reason, blocked, inProgress, inReview}：reason 说明几条被前置、指派或产出挡住，几条进行中、待审核，blocked 按失败码给数量和一条示例。这时不要轮询等待，结束本轮并把原因告诉用户。先按指派，再按优先选项顺序、到期日、行 ID。前置未完成、产出文档正在使用、已领取的任务均不会入选。具名 Agent 指派按宿主提供的当前 Agent ID 匹配；外部终端使用外部执行者身份。
@@ -44,7 +44,7 @@ backlinks 返回引用目标行的来源记录 ID 和 fieldId，省略 ROW 查�
 read column-tags TABLE
 read column-roles TABLE [--tag 标签ID]
 structure column-roles TABLE 布局revision --file conversation:/roles.json [--tag 标签ID]
-roles.json 示例：{"status":"状态字段ID","assignee":"执行者字段ID","due":null}。省略的角色保留，null 解除。删列回执的 removedBindings 列出失效角色。
+roles.json 示例：{"status":"状态字段ID","assignee":"执行者字段ID","due":null}。省略的角色保留，null 解除。改绑后有进行中却没有领取者、待审核却没有交付记录的行时，回执的 result.strandedTasks 给出两类行数和说明；改绑照常生效，请告诉用户在界面处理这些行。删列回执的 removedBindings 列出失效角色。
 read column-preview TABLE FIELD 目标列类型 [--tag 标签ID]
 structure column-add TABLE 布局revision --file conversation:/column.json [--allow-similar]
 structure column-duplicate TABLE FIELD 布局revision VIEW [--tag 标签ID] [--allow-similar]

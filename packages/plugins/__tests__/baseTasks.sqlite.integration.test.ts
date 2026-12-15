@@ -1378,3 +1378,90 @@ it('lists rows whose status option has no category under the other filter only',
   });
   expect(read('todo')).toMatchObject({ total: 1, rows: [{ rowId: todoRow }] });
 });
+
+// Agent 导入任务表时，预检要报出导入会撞上的任务规则，并指明行和列；预检说没问题，导入就不该在第一行失败。
+it('preflights an agent CSV import with the same task rules the import enforces', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const { importCsv, previewCsv } = await import('../base/src/backend/features/csv/importView');
+  const runtime = p.rowsFor(p.db, p.projectId);
+  const agent = { db: p.db, project: p.projectId, conversationId: 'editor' };
+  const text = ['提纲,交期,交付环节', '第一章,,排队', '第二章,2026-12-30,排队', '第三章,,写作中', '第四章,,'].join('\n');
+  expect(previewCsv(p.db, p.projectId, runtime, p.table, text, {}, agent)).toMatchObject({
+    invalidCells: 2,
+    issues: [
+      { row: 3, column: '交期', reason: expect.stringContaining('由人设置') },
+      { row: 4, column: '交付环节', reason: expect.stringContaining('待办类别') },
+    ],
+  });
+  // 界面上的人导入不受任务规则限制。
+  expect(previewCsv(p.db, p.projectId, runtime, p.table, text)).toMatchObject({ invalidCells: 0 });
+  const request = {
+    containerId: p.table,
+    createColumns: [],
+    expectedRevision: p.layout().revision,
+    text,
+  };
+  expect(await importCsv(p.db, p.projectId, runtime, { ...request, key: 'strict' }, undefined, agent)).toMatchObject({
+    ok: false,
+    committed: 0,
+    failedRow: 3,
+    message: expect.stringContaining('CSV 列「交期」'),
+  });
+  const skipped = await importCsv(
+    p.db,
+    p.projectId,
+    runtime,
+    { ...request, key: 'skip', skipInvalidRows: true },
+    undefined,
+    agent
+  );
+  expect(skipped).toMatchObject({ ok: true, committed: 2, skipped: [{ row: 3 }, { row: 4 }] });
+  // 严格导入零行失败，不占用幂等键；只有跳过坏行的那次留下了导入记录。
+  expect(
+    p.db.prepare('SELECT intent FROM base_csv_imports WHERE table_id=?').all(p.table)
+  ).toEqual([{ intent: 'skip' }]);
+  const { readManagementWindow } = await import(
+    '../base/src/backend/features/projectManagement/taskWindow'
+  );
+  // 状态留空的第四章照常取待办默认值。
+  expect(readManagementWindow(p.db, p.projectId, p.records, 'todo', 0, 10)).toMatchObject({
+    total: 2,
+    rows: [{ title: '第一章' }, { title: '第四章' }],
+  });
+});
+
+// 解绑角色导入历史台账、再绑回时，绑回的回执要说出有多少行是任务命令走不出来的，只提示不阻止。
+it('reports rows left in progress without a claimant or in review without a delivery when task roles are rebound', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const rebind = (status: string | null) =>
+    setRoles(p.db, p.projectId, {
+      containerId: p.table,
+      expectedLayoutRevision: p.layout().revision,
+      roles: { status },
+    });
+  expect(rebind(null)).toMatchObject({ ok: true });
+  p.seed({ [p.roles.status]: p.doing });
+  p.seed({ [p.roles.status]: p.review });
+  p.seed({ [p.roles.status]: p.todo });
+  const delivered = p.seed({ [p.roles.status]: p.todo });
+  const rebound = rebind(p.roles.status);
+  assert(rebound.ok, JSON.stringify(rebound));
+  expect(rebound.result.strandedTasks).toMatchObject({ doing: 1, review: 1 });
+  // 正常流程留下的进行中、待审核不算。
+  expect(await p.cli(['task', 'claim', p.table, delivered, '1', 'claim'])).toMatchObject({ ok: true });
+  expect(await p.cli(['task', 'submit', p.table, delivered, '3', 'submit', '完成'])).toMatchObject({
+    ok: true,
+  });
+  const claimed = p.seed({ [p.roles.status]: p.todo });
+  expect(await p.cli(['task', 'claim', p.table, claimed, '1', 'claim-2'])).toMatchObject({ ok: true });
+  expect(rebind(null)).toMatchObject({ ok: true });
+  const again = rebind(p.roles.status);
+  assert(again.ok);
+  expect(again.result.strandedTasks).toMatchObject({ doing: 1, review: 1 });
+});
