@@ -15,6 +15,10 @@ metadata:
 4. **改值。** `read row TABLE ROW` 返回当前 `version`。单行和分页读取默认都不返回逐格来源，需要核对谁写入时加 `--sources`；`read rows` 和 `read row` 的 `columnLabels` 给出字段 ID 对应的列名，选项格的选项名在 `presentation`。单格用 `write set TABLE ROW VERSION 列名 JSON值`。一次改多个单元格，用上述批量命令，操作改为 `{"op":"set","rowId":"行ID","revision":1,"cells":{"状态":"写作中","标签":["科技"]}}`，把 `1` 换成读到的版本。遇 `revision_conflict` 先重读评估。返回 `agent_edit_disabled` 时这一列被人设为不允许 Agent 编辑（`read structure` 的 `agentLockedColumns` 事先列出），去掉这一列重试并告诉用户哪一列要他来填，不要改名、删列或换一列绕过。
 5. **视图与验收。** 只要求建表填行时，默认表格就能打开和读写，核对后即可交付。需要看板时，用 `structure view-add TABLE REV --file conversation:/view.json`，规格为 `{"id":"board","name":"进度","type":"kanban","filter":{"kind":"all","terms":[]},"group":{"columnId":"状态字段ID"},"order":{"hasSort":false,"sorts":[]},"rowHeight":36}`。`read rows TABLE [--view VIEW]` 核对实际值、`read groups` 核对分列数量。按当前视图汇总用 `read statistics TABLE --view VIEW`。
 
+## 镜像外部台账
+
+镜像表选普通“状态”列（`status`），Agent 可写全部状态，记录不进入待处理任务，也没有领取和验收限制。将编号列设为不允许重复，依次执行 `csv preview --match 编号` 和 `csv import --match 编号`。预检先核对 `userOverwrites`，导入后看 `changedCount`。实测 351 行共两次调用，逐格一致，重跑无变化。需要在表中领取、交付和验收时才使用任务列。
+
 ## 一条命令添加任务列
 
 新表先用 `write_file` 创建内容为空的 `.base` 文件。用 `linnya-base read structure TABLE` 取得 `revision`（下文的 `REV`）和各列的 `taskRole`。将以下数组写入 `conversation:/columns.json`，再运行一次 `linnya-base structure column-add TABLE REV --file conversation:/columns.json`。

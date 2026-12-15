@@ -30,6 +30,8 @@ metadata:
 
 ## 按视图领取并在原会话交付
 
+开始一项独立的新任务时，在首次 `linnya tools call --project` 调用中加 `--new-session`，否则会续用同名执行者的旧会话，其中可能还有未完成的任务。
+
 下例的 `T` 是表 ID，`V` 是 `read structure` 返回的视图 ID。先用 `task mine` 确认没有未完工作。外部终端用源码仓库启动时，先用 `node --version` 确认 Node.js `>=24.18.0 <25`，`pnpm -s linnya:cli` 启动失败却没输出时去掉 `-s` 看原因。安装版直接用 `linnya`。
 
 1. 在受管 Shell 用 `linnya-base task next T --view V`。外部终端对应 `linnya tools call plugin_cli --project P --executor 编辑 --omit-args --args-json '{"plugin_id":"base","argv":["task","next","T","--view","V"]}'`，把 `P` 换成项目 ID。保存外层回执的 `conversation_id` 为 `C`，确认外层 `ok`，再解析 `tool.payload.data.stdout` 核对内层 `ok`。以下每次调用都要核对两层结果。
